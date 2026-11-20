@@ -28,7 +28,7 @@ interface Conn {
   count: number;
 }
 
-const BOT_NAMES: Record<BotStyle, string> = { easy: 'ไอ้ด่าง', bold: 'พี่หมู', hard: 'ป้าแจ่ม' };
+export const BOT_NAMES: Record<BotStyle, string> = { easy: 'ไอ้ด่าง', bold: 'พี่หมู', hard: 'ป้าแจ่ม' };
 export const BOT_DELAY_MS = 800;
 const MAX_CONNECTIONS = 24;
 const MAX_MSGS_PER_SEC = 20;
@@ -298,6 +298,7 @@ export class TableDO extends DurableObject<Env> {
     if (this.space === 'default') return;
     const summary: TableSummary = {
       table: this.table,
+      game: 'pokdeng',
       phase: s.phase,
       round: s.round,
       players: s.seats.filter((x) => x !== null).map((x) => ({ name: x.name, bot: !!x.bot })),

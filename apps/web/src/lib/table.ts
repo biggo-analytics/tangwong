@@ -1,9 +1,17 @@
 import { signal } from '@preact/signals';
-import type { PokView } from '@tangwong/games';
-import type { TableClientMsg, TableServerMsg, ThrowItem } from '@tangwong/protocol';
+import type { DummyView, PokView } from '@tangwong/games';
+import type { DummyClientMsg, TableClientMsg, ThrowItem } from '@tangwong/protocol';
 
 type WithoutV<T> = T extends unknown ? Omit<T, 'v'> : never;
 export type TableOut = WithoutV<TableClientMsg>;
+export type DummyOut = WithoutV<DummyClientMsg>;
+
+type ServerMsg<V> =
+  | { v: 1; t: 'welcome'; you: string }
+  | { v: 1; t: 'state'; view: V }
+  | { v: 1; t: 'say'; seat: number; text: string }
+  | { v: 1; t: 'throw'; from: number; seat: number; item: ThrowItem }
+  | { v: 1; t: 'error'; code: string; message: string };
 
 const ERRORS: Record<string, string> = {
   not_your_turn: 'ยังไม่ถึงตาคุณ',
@@ -15,9 +23,9 @@ const ERRORS: Record<string, string> = {
   rate_limited: 'กดเร็วเกินไป',
 };
 
-/** Live connection to one table (TableDO). The server is authoritative; this only mirrors the player view. */
-export class TableConnection {
-  readonly view = signal<PokView | null>(null);
+/** Live connection to one game table. The server is authoritative; this only mirrors the player view. */
+export class GameConnection<V, Out extends { t: string }> {
+  readonly view = signal<V | null>(null);
   readonly you = signal<string>('');
   readonly online = signal(false);
   onSay?: (seat: number, text: string) => void;
@@ -43,7 +51,7 @@ export class TableConnection {
       this.online.value = true;
       this.retries = 0;
     };
-    ws.onmessage = (e) => this.handle(JSON.parse(String(e.data)) as TableServerMsg);
+    ws.onmessage = (e) => this.handle(JSON.parse(String(e.data)) as ServerMsg<V>);
     ws.onclose = () => {
       if (this.ws !== ws) return;
       this.online.value = false;
@@ -62,12 +70,12 @@ export class TableConnection {
     this.ws = null;
   }
 
-  send(msg: TableOut) {
+  send(msg: Out) {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ v: 1, ...msg }));
     else this.onError?.('กำลังต่อโต๊ะใหม่ ลองอีกครั้ง');
   }
 
-  private handle(m: TableServerMsg) {
+  private handle(m: ServerMsg<V>) {
     switch (m.t) {
       case 'welcome':
         this.you.value = m.you;
@@ -87,3 +95,8 @@ export class TableConnection {
     }
   }
 }
+
+/** Pok Deng table (TableDO). */
+export class TableConnection extends GameConnection<PokView, TableOut> {}
+/** Dummy table (DummyDO). */
+export class DummyConnection extends GameConnection<DummyView, DummyOut> {}

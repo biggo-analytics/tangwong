@@ -15,6 +15,7 @@ import { BoardModal } from './Board';
 import { CallOverlay, ScreenStage } from './Call';
 import { ChatPanel } from './Chat';
 import { ConfirmButton, Icon, Modal, Portrait } from './common';
+import { DummyTable } from './Dummy';
 import { LeagueModal } from './League';
 import { InviteModal, MembersModal } from './Members';
 import { NextEvent, ScheduleModal } from './Schedule';
@@ -217,7 +218,8 @@ function HouseShell({ view }: { view: HouseView }) {
         table.value = 'pok-1';
         return;
       case 'sit-dummy':
-        toast('ดัมมี่กำลังจะมา: รอยืนยันกติกาจากหลายแหล่งก่อนเปิดให้เล่นจริง', 3600);
+        w.sitAt(330, 160, 'up');
+        table.value = 'dum-1';
         return;
       case 'tv':
         void media.setShare(!media.share.value);
@@ -298,6 +300,7 @@ function HouseShell({ view }: { view: HouseView }) {
         : prompt?.[1];
   const tablesLive = house.tables.value;
   const pok = tablesLive.find((t) => t.table === 'pok-1');
+  const dum = tablesLive.find((t) => t.table === 'dum-1');
   const offline = members.value.filter((m) => m.uid !== self.uid && !ents.some((e) => e.uid === m.uid));
   const myPid = ensurePerson(self.uid, self.name, self.look);
 
@@ -373,9 +376,19 @@ function HouseShell({ view }: { view: HouseView }) {
           <article class="wong px">
             <div class="wong-top">
               <b>ดัมมี่</b>
-              <span class="pill wait">เร็ว ๆ นี้</span>
+              <span class={`pill ${dum?.phase === 'play' ? 'live' : 'wait'}`}>
+                {dum?.round ? `ตาที่ ${dum.round}` : 'ยังไม่เริ่ม'}
+              </span>
             </div>
-            <p>แคร่ไม้ไผ่ · รอยืนยันกติกาก่อนเปิด</p>
+            <p>{dum?.players.length ? dum.players.map((p) => p.name).join(', ') : 'แคร่ไม้ไผ่ · 2–4 คน เติมบอทได้'}</p>
+            <div class="wong-foot">
+              <span class="seats">
+                {dum?.players.length ?? 0}/{dum?.seats ?? 4}
+              </span>
+              <button type="button" class="btn sm primary" onClick={() => act('sit-dummy')}>
+                เข้าวง
+              </button>
+            </div>
           </article>
           <h2>ออนไลน์ตอนนี้</h2>
           <ul class="people">
@@ -782,19 +795,30 @@ function HouseShell({ view }: { view: HouseView }) {
         </div>
       </main>
 
-      {table.value && (
-        <TableView
-          houseId={view.id}
-          table={table.value}
-          house={house}
-          onClose={() => {
-            table.value = null;
-            worldRef.current?.stand();
-            void refreshChips();
-          }}
-          onChips={refreshChips}
-        />
-      )}
+      {table.value &&
+        (table.value.startsWith('dum-') ? (
+          <DummyTable
+            houseId={view.id}
+            table={table.value}
+            house={house}
+            onClose={() => {
+              table.value = null;
+              worldRef.current?.stand();
+            }}
+          />
+        ) : (
+          <TableView
+            houseId={view.id}
+            table={table.value}
+            house={house}
+            onClose={() => {
+              table.value = null;
+              worldRef.current?.stand();
+              void refreshChips();
+            }}
+            onChips={refreshChips}
+          />
+        ))}
       <ScheduleModal open={modal.value === 'sched'} house={house} onClose={() => (modal.value = null)} />
       <LeagueModal
         open={modal.value === 'league'}

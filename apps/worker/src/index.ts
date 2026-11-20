@@ -34,12 +34,13 @@ import {
 import { iceServers } from './ice';
 
 export { BankDO } from './bank-do';
+export { DummyDO } from './dummy-do';
 export { FileDO } from './file-do';
 export { SpaceDO } from './space-do';
 export { TableDO } from './table-do';
 
 export const HOUSE_ID = /^[a-z0-9]{10}$/;
-export const TABLE_ID = /^pok-[1-4]$/;
+export const TABLE_ID = /^(pok-[1-4]|dum-[12])$/;
 const HINT = { locationHint: 'apac' } as const;
 
 type App = { Bindings: Env; Variables: { session: Session | null } };
@@ -253,16 +254,24 @@ app.get('/api/houses/:id/ws', async (c) => {
   );
 });
 
-function tableStub(c: Context<App>, id: string) {
+function tableName(c: Context<App>): string {
   const table = c.req.param('table') ?? '';
   if (!TABLE_ID.test(table)) throw fail(404, 'no_table');
+  return table;
+}
+
+function tableStub(c: Context<App>, id: string) {
+  const table = tableName(c);
+  if (!table.startsWith('pok-')) throw fail(404, 'no_table');
   return { table, stub: c.env.TABLE.get(c.env.TABLE.idFromName(`${id}:${table}`), HINT) };
 }
 
 app.get('/api/houses/:id/tables/:table/ws', async (c) => {
   if (c.req.header('Upgrade') !== 'websocket') throw fail(400, 'expected_websocket');
   const { s, id } = await member(c);
-  const { table, stub } = tableStub(c, id);
+  const table = tableName(c);
+  const ns = table.startsWith('dum-') ? c.env.DUMMY : c.env.TABLE;
+  const stub = ns.get(ns.idFromName(`${id}:${table}`), HINT);
   return stub.fetch(
     forward(c, { 'x-tw-uid': s.uid, 'x-tw-name': encodeURIComponent(s.name), 'x-tw-space': id, 'x-tw-table': table }),
   );

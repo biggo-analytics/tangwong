@@ -1,4 +1,4 @@
-import type { DrawGuessView, LogEvent, PokView, Reveal, RoundResult } from '@tangwong/games';
+import type { DrawGuessView, DummyView, LogEvent, PokView, Reveal, RoundResult } from '@tangwong/games';
 import * as v from 'valibot';
 import type { Look } from './look';
 import type { Dir } from './move';
@@ -51,6 +51,37 @@ export const TableClientSchema = v.variant('t', [
   v.object({ v: V, t: v.literal('throw'), item: ThrowItemSchema, seat }),
 ]);
 export type TableClientMsg = v.InferOutput<typeof TableClientSchema>;
+
+const CARD = v.pipe(v.string(), v.regex(/^(A|[2-9]|10|J|Q|K)[SHDC]$/));
+const cardList = (min: number, max: number) => v.pipe(v.array(CARD), v.minLength(min), v.maxLength(max));
+const pileIndex = intIn(0, 51);
+const meldIndex = intIn(0, 40);
+const dummySeat = intIn(0, 3);
+
+/** Client → Dummy table. Cards are codes like "10H" or "QS"; the server checks they are really in your hand. */
+export const DummyClientSchema = v.variant('t', [
+  v.object({ v: V, t: v.literal('sit'), seat: dummySeat }),
+  v.object({ v: V, t: v.literal('leave') }),
+  v.object({ v: V, t: v.literal('start') }),
+  v.object({ v: V, t: v.literal('addBot'), seat: dummySeat, style: BotStyleSchema }),
+  v.object({ v: V, t: v.literal('kickBot'), seat: dummySeat }),
+  v.object({ v: V, t: v.literal('draw') }),
+  v.object({ v: V, t: v.literal('pick'), at: pileIndex, with: cardList(2, 12) }),
+  v.object({ v: V, t: v.literal('meld'), cards: cardList(3, 13) }),
+  v.object({ v: V, t: v.literal('layoff'), meld: meldIndex, cards: cardList(1, 12) }),
+  v.object({ v: V, t: v.literal('discard'), card: CARD }),
+  v.object({
+    v: V,
+    t: v.literal('knock'),
+    pick: v.optional(v.object({ at: pileIndex, with: cardList(2, 12) })),
+    melds: v.pipe(v.array(cardList(3, 13)), v.maxLength(10)),
+    layoffs: v.pipe(v.array(v.object({ meld: meldIndex, cards: cardList(1, 12) })), v.maxLength(20)),
+    last: CARD,
+  }),
+  v.object({ v: V, t: v.literal('end') }),
+  v.object({ v: V, t: v.literal('say'), text: shortText(60) }),
+]);
+export type DummyClientMsg = v.InferOutput<typeof DummyClientSchema>;
 
 const IceSchema = v.object({
   candidate: v.pipe(v.string(), v.maxLength(1024)),
@@ -231,7 +262,8 @@ export interface HouseEvent {
 }
 export interface TableSummary {
   table: string;
-  phase: PokView['phase'];
+  game: 'pokdeng' | 'dummy';
+  phase: PokView['phase'] | DummyView['phase'];
   round: number;
   players: { name: string; bot: boolean }[];
   seats: number;
@@ -292,6 +324,12 @@ export type SpaceServerMsg =
   | { v: 1; t: 'dg.guess'; uid: string; name: string; text: string; ok: boolean }
   | { v: 1; t: 'kicked' }
   | { v: 1; t: 'error'; code: string };
+
+export type DummyServerMsg =
+  | { v: 1; t: 'welcome'; you: string }
+  | { v: 1; t: 'state'; view: DummyView }
+  | { v: 1; t: 'say'; seat: number; text: string }
+  | { v: 1; t: 'error'; code: string; message: string };
 
 export type TableServerMsg =
   | { v: 1; t: 'welcome'; you: string }
