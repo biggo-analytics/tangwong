@@ -11,31 +11,35 @@ apps/worker        Cloudflare Worker: Hono API + Durable Objects
                      SpaceDO  บ้าน: presence, เดิน (binary 6 byte), แชท + ประวัติ, zone, ห้องกระซิบ, ปาของ, เคาะประตู
                      TableDO  โต๊ะ: เกมแบบ authoritative, สับ + commit + ตัด, playerView, alarm สำหรับเวลาและบอท, log ตาย้อนหลัง
                      BankDO   ก๊วน: ledger แบบ double-entry, idempotent, buy-in/escrow/cash-out, โอน, ยืม/คืน, เงินเดือน
-packages/games     กติกาแบบ pure function ใช้ร่วม server/client: ป๊อกเด้ง, บอท 3 ระดับ, โค้ช, SHA-256 แบบ sync
+                     DummyDO  วงดัมมี่: engine, บอท, timer (แต้มแมตช์ ไม่ใช้ชิป)
+                     FileDO   ไฟล์ที่แชร์ในบ้าน (SQLite ชิ้นละ 1 MB, โควตา, เก็บ 30 วัน)
+                     AccountDO login Google/LINE (เก็บเป็น HMAC), รหัสผูกกลุ่ม LINE
+packages/games     กติกาแบบ pure function ใช้ร่วม server/client: ป๊อกเด้ง, ดัมมี่, วาดทายคำ, บอท 3 ระดับ, โค้ช, SHA-256 แบบ sync
 packages/protocol  Valibot schema ของทุกข้อความ (มี v ทุกข้อความ) + การเข้ารหัสการเดินแบบ binary
 ```
 
 ## Milestones
 
-| M                      | ขอบเขต                                                                                                                                                       | สถานะ                                                                                  |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
-| **M0 Foundation**      | monorepo, TS strict, Biome, Vitest, wrangler, CI (lint, typecheck, test, bundle budget, e2e, preview, deploy), PWA                                           | ✅ เสร็จ                                                                                |
-| **M1 Pixel world**     | บ้านจริง: guest login (คุกกี้ลงลายเซ็น), สร้างบ้าน, ลิงก์ชวนหมดอายุได้, role owner/mod/member, เดิน/เห็นกัน, แชททั้งบ้าน/คนใกล้, ห้องกระซิบล็อกได้ + เคาะประตู, ปาของ, อีโมต, แจ้งเตือน | ✅ เสร็จ · เหลือ LINE/Google login (ต้องใช้ client id ของเจ้าของระบบ)                       |
-| **M2 Voice/Video**     | WebRTC P2P mesh: เสียงตามระยะ (ยิ่งใกล้ยิ่งดัง), กล้องเป็นไทล์เหนือหัว, แชร์จอ, คอลทั้งบ้าน, push-to-talk, เลือกอุปกรณ์, ตัดเสียงรบกวน, TURN (ใส่ key)                             | ✅ เสร็จสำหรับก๊วน ≤ 8 คน · เหลือ Realtime SFU สำหรับวงใหญ่                                  |
-| **M3 Table + ป๊อกเด้ง**  | TableDO, คนจริง + บอท 3 ระดับ, สับ + commit–reveal + ตัด/เคาะ/สับใหม่, บีบไพ่, timer, คนดู + ส่องไพ่, โค้ช, ตรวจความยุติธรรม, replay, การ์ดไฮไลต์                            | ✅ เสร็จ                                                                                |
-| **M4 Chip economy**    | ledger, escrow, เงินเดือนรายวัน, โอนชิป, ประวัติ                                                                                                                   | ✅ เสร็จ · ยืม/ทวงมีใน BankDO แต่ยังไม่มีหน้า UI                                               |
-| **M5 ดัมมี่**             | ค้นกติกาหลายแหล่ง → engine + house rules + บอท                                                                                                                  | ⚪ รอ spec (ป้าย "เร็ว ๆ นี้" ในบ้าน)                                                       |
-| **M6 Social fun**      | บอร์ดโน้ต, ไวท์บอร์ด (เก็บถาวร), ลีก/เหรียญ/ฉายา, สรุปคืนนี้, วิทยุ 8 บิต, เตือนให้พัก                                                                                        | ✅ เสร็จ · เหลือวาดทายคำ, แชร์ไฟล์ (ต้องเปิด R2)                                             |
-| **M7 Community**       | นัดวง + RSVP + แชร์ลง LINE                                                                                                                                     | ✅ เสร็จ · เหลือเตือนอัตโนมัติเข้า LINE กลุ่ม (ต้องใช้ LINE Messaging API token), room editor, ธีม |
-| **M8 Polish & launch** | perf budget (มีใน CI), a11y (Biome a11y rules), security headers + CSP, rate limit                                                                            | 🟡 เหลือ load test, PDPA notice, usage meter                                            |
+| M                      | ขอบเขต                                                                                                                                                      | สถานะ                                                      |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| **M0 Foundation**      | monorepo, TS strict, Biome, Vitest, wrangler, CI (lint, typecheck, test, bundle budget, e2e, preview, deploy), PWA                                          | ✅ เสร็จ                                                    |
+| **M1 Pixel world**     | บ้านจริง: guest login + login Google/LINE (ไม่บังคับ), สร้างบ้าน, ลิงก์ชวนหมดอายุได้, role owner/mod/member, เดิน/เห็นกัน, แชท, ห้องกระซิบ + เคาะประตู, ปาของ, อีโมต, แจ้งเตือน | ✅ เสร็จ                                                    |
+| **M2 Voice/Video**     | WebRTC P2P mesh: เสียงตามระยะ, กล้องเหนือหัว, แชร์จอ, คอลทั้งบ้าน, push-to-talk, เลือกอุปกรณ์, ตัดเสียงรบกวน, TURN (ใส่ key), จำกัด 8 สายต่อคน                              | ✅ เสร็จสำหรับก๊วน ≤ 8 คนต่อคอล · เหลือ Realtime SFU สำหรับวงใหญ่ |
+| **M3 Table + ป๊อกเด้ง**  | TableDO, คนจริง + บอท 3 ระดับ, สับ + commit–reveal + ตัด/เคาะ/สับใหม่, บีบไพ่, timer, คนดู + ส่องไพ่, โค้ช, ตรวจความยุติธรรม, replay, การ์ดไฮไลต์                           | ✅ เสร็จ                                                    |
+| **M4 Chip economy**    | ledger, escrow, เงินเดือนรายวัน, โอนชิป, ประวัติ                                                                                                                  | ✅ เสร็จ · ยืม/ทวงมีใน BankDO แต่ยังไม่มีหน้า UI                   |
+| **M5 ดัมมี่**             | ค้นกติกา 11 แหล่ง → `docs/design/games/dummy.md` → engine + house rules + บอท 3 ระดับ + UI + E2E                                                                | ✅ เสร็จ (แต้มแมตช์ ไม่ใช้ชิป)                                   |
+| **M6 Social fun**      | บอร์ดโน้ต, ไวท์บอร์ด, วาดทายคำ, แชร์ไฟล์ (เก็บใน DO ไม่ต้องใช้ R2), ลีก/เหรียญ/ฉายา, สรุปคืนนี้, วิทยุ 8 บิต, เตือนให้พัก                                                         | ✅ เสร็จ                                                    |
+| **M7 Community**       | นัดวง + RSVP + แชร์ลง LINE + บอทโพสต์นัดและเตือนก่อน 30 นาทีในกลุ่ม LINE (ใส่ key)                                                                                    | ✅ เสร็จ · เหลือ room editor, ธีม                             |
+| **M8 Polish & launch** | perf budget (มีใน CI), a11y (Biome a11y rules), security headers + CSP, rate limit                                                                           | 🟡 เหลือ load test, PDPA notice, usage meter                |
 
 ## งานถัดไป (เรียงตามลำดับ)
 
 1. **Deploy** ขึ้นบัญชี Cloudflare ของคุณ (ดู `docs/DEPLOY.md`) แล้วเล่นจริงกับก๊วน เก็บ feedback
-2. **Phase 2 research**: ตรวจกติกาป๊อกเด้งและดัมมี่จากหลายแหล่ง ปรับค่าเริ่มต้นของ house rules แล้วทำดัมมี่
-3. **LINE login + เตือนนัดเข้า LINE กลุ่ม** (ต้องสร้าง LINE Developers channel ของคุณเอง)
-4. **Realtime SFU** เมื่อมีวงใหญ่กว่า 8 คน
-5. แชร์ไฟล์ (R2), วาดทายคำ, room editor และธีมบ้าน
+2. ใส่ key ที่ต้องใช้บัญชีของคุณ (ไม่บังคับ): TURN, Google/LINE login, LINE bot · โค้ดพร้อมและมี test แล้ว
+3. ทดสอบเสียงจริงข้ามเน็ตต่างบ้าน (E2E ใช้ไมค์/กล้องจำลองในเครื่องเดียว)
+4. **Realtime SFU** เมื่อมีคอลใหญ่กว่า 8 คน (ต้องสร้าง Realtime app ในบัญชี)
+5. ตรวจกติกาป๊อกเด้งจากหลายแหล่งแบบที่ทำกับดัมมี่ แล้วปรับค่าเริ่มต้น
+6. room editor, ธีมบ้าน, หน้า UI ยืม/คืนชิป, PDPA notice
 
 ## คำสั่งที่ใช้บ่อย
 

@@ -6,3 +6,12 @@ ALLOWED_ORIGINS=http://localhost:5173
 # Optional: Cloudflare Realtime TURN for strict networks
 # TURN_KEY_ID=
 # TURN_KEY_API_TOKEN=
+# Optional: sign in with Google (OAuth client "Web application"; redirect URI <origin>/api/auth/google/callback)
+# GOOGLE_CLIENT_ID=
+# GOOGLE_CLIENT_SECRET=
+# Optional: sign in with LINE (LINE Login channel; callback URL <origin>/api/auth/line/callback)
+# LINE_LOGIN_CHANNEL_ID=
+# LINE_LOGIN_CHANNEL_SECRET=
+# Optional: LINE group reminders (Messaging API channel; webhook URL <origin>/api/line/webhook)
+# LINE_BOT_CHANNEL_SECRET=
+# LINE_BOT_ACCESS_TOKEN=

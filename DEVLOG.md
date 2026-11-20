@@ -101,3 +101,23 @@
 **บั๊กที่เจอและแก้**: class `.center` ชน CSS เดิม · ที่นั่งโต๊ะซ้อนกัน → จัดวางซ้าย/ขวา/บน · ตาราง ลีก ชน `.who` · Esc ของ modal พลาดในแท็บพื้นหลัง → `useLayoutEffect` + focus dialog · `confirm()` → ปุ่มยืนยันสองจังหวะ
 
 **ยังไม่ได้ทำ (ต้องใช้บัญชี/ข้อมูลของผู้ใช้ หรือรอ spec)**: deploy จริง (รอผู้ใช้สั่ง), LINE/Google login, เตือนเข้า LINE กลุ่มอัตโนมัติ, ดัมมี่ (รอค้นกติกา), แชร์ไฟล์ (R2), วาดทายคำ, Realtime SFU สำหรับวงใหญ่ · ยังไม่ได้ git commit
+
+## 2026-11-21 (เช้า): ขึ้น GitHub + ทำงานที่ค้างทั้งหมด
+
+ผู้ใช้สั่ง "ทำเลย" กับรายการที่ค้าง + "เอาขึ้น git https://github.com/biggo-analytics/ เป็น public" + "สร้าง README ภาษาอังกฤษให้ครบ"
+
+**ทำแล้ว**
+
+- GitHub: สร้าง repo สาธารณะ `biggo-analytics/tangwong` แล้ว push · ตั้ง commit email ของ repo เป็น GitHub noreply (ไม่ให้อีเมลส่วนตัวขึ้น public) · CI ผ่าน · ยังไม่ได้เลือก license
+- README ภาษาอังกฤษแบบครบ (features, stack, architecture, config, tests, deploy, security, limits, roadmap)
+- **แชร์ไฟล์**: `FileDO` เก็บใน SQLite ของ DO (ไม่ต้องใช้ R2) · แนบ/วาง/ลากไฟล์ในแชท · แท็บไฟล์บนบอร์ด · ADR 0009
+- **วาดทายคำ**: reducer ใน `packages/games/src/drawguess` · SpaceDO ถือคำลับ จับเวลาด้วย alarm · คำศัพท์ 142 คำเขียนเอง
+- **ดัมมี่**: ให้ subagent ค้นกติกา 11 แหล่ง → `docs/design/games/dummy.md` · engine + บอท 3 ระดับ + `DummyDO` + UI · แต้มแมตช์ ไม่ใช้ชิป · ADR 0010
+- **Login Google/LINE** (ไม่บังคับ): OIDC + PKCE, เก็บตัวตนเป็น HMAC ใน `AccountDO`, ผูก guest เดิม, เครื่องใหม่ได้บัญชีเดิม · ADR 0011
+- **บอท LINE กลุ่ม** (ไม่บังคับ): รหัสผูกกลุ่มใช้ครั้งเดียว · โพสต์นัดใหม่ + เตือนก่อน 30 นาที · webhook ตรวจลายเซ็น
+- **คอลใหญ่**: จำกัด 8 สายต่อคน (คนแชร์จอก่อน แล้วคนใกล้สุด) + แจ้งผู้ใช้ · SFU ยังเป็นงานถัดไป
+- Test: games 77 · protocol 6 · worker 36 · web 7 + PWA 3 · e2e 5 · lint/typecheck ผ่าน
+
+**ตัดสินใจ**: ไฟล์อยู่ใน DO ไม่ใช้ R2 · ดัมมี่ไม่แตะชิปและไม่เข้าลีก · ตรวจ ID token ด้วย iss/aud/exp/nonce (ได้ตรงจาก token endpoint) · ใช้ Messaging API เพราะ LINE Notify ปิดแล้ว · alarm ของ SpaceDO ใช้ร่วมกันระหว่างวาดทายคำกับเตือนนัด
+
+**ยังต้องใช้บัญชีของผู้ใช้**: deploy Cloudflare, TURN key, Google OAuth client, LINE Login channel, LINE Messaging API channel, Realtime SFU · และเลือก license ของ repo สาธารณะ

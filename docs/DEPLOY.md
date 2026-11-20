@@ -19,11 +19,22 @@ pnpm deploy                              # build เว็บ แล้ว wrang
 - **โดเมนของตัวเอง**: เพิ่ม `routes` ใน `apps/worker/wrangler.jsonc` หรือผูก Custom Domain ใน dashboard ถ้ามีหลายโดเมน ใส่ใน `ALLOWED_ORIGINS` (คั่นด้วย comma)
 - **TURN (เพื่อนบางคนอยู่หลัง NAT/บริษัทที่ต่อ P2P ไม่ได้)**: สร้าง TURN key ใน Cloudflare dashboard → Realtime → TURN แล้ว
   `npx wrangler secret put TURN_KEY_ID` และ `npx wrangler secret put TURN_KEY_API_TOKEN`
+- **Login ด้วย Google** (ไม่บังคับ): Google Cloud Console → APIs & Services → Credentials → OAuth client ID แบบ Web application
+  - Authorized redirect URI: `https://<host>/api/auth/google/callback`
+  - `npx wrangler secret put GOOGLE_CLIENT_ID` และ `GOOGLE_CLIENT_SECRET`
+- **Login ด้วย LINE** (ไม่บังคับ): LINE Developers → สร้าง Provider → channel แบบ LINE Login (เปิด Web app)
+  - Callback URL: `https://<host>/api/auth/line/callback` · เปิด OpenID Connect
+  - `npx wrangler secret put LINE_LOGIN_CHANNEL_ID` และ `LINE_LOGIN_CHANNEL_SECRET`
+- **เตือนนัดเข้ากลุ่ม LINE** (ไม่บังคับ): LINE Developers → channel แบบ Messaging API (ได้ LINE Official Account เป็นบอท)
+  - Webhook URL: `https://<host>/api/line/webhook` · เปิด Use webhook · เปิด "Allow bot to join group chats" · ปิดข้อความตอบกลับอัตโนมัติ
+  - ออก Channel access token (long-lived) แล้ว `npx wrangler secret put LINE_BOT_CHANNEL_SECRET` และ `LINE_BOT_ACCESS_TOKEN`
+  - ใช้งาน: เพิ่มบอทเข้ากลุ่มเพื่อน → ในบ้านเปิด "นัดวง" → "ผูกกลุ่ม LINE" → พิมพ์ `ตั้งวง <รหัส>` ในกลุ่ม
+  - แผนฟรีของ LINE OA มีโควตาข้อความต่อเดือน นับตามจำนวนคนในกลุ่ม
 - **Deploy อัตโนมัติจาก GitHub**: ใส่ `CLOUDFLARE_API_TOKEN` (สิทธิ์ Workers Scripts:Edit) และ `CLOUDFLARE_ACCOUNT_ID` ใน repo secrets แล้ว push เข้า `main` (CI ต้องผ่าน lint, typecheck, test, e2e ก่อน)
 
 ## หลัง deploy ตรวจอะไรบ้าง
 
-1. `https://<host>/api/health` ต้องได้ `{"ok":true,...}`
+1. `https://<host>/api/health` ต้องได้ `{"ok":true,...}` · `https://<host>/api/auth/providers` บอกว่าเปิด login แบบไหนบ้าง
 2. เปิดหน้าเว็บ ตั้งชื่อ สร้างบ้าน ส่งลิงก์ชวนให้อีกเครื่อง แล้วลองคุยเสียง
 3. Workers Logs ใน dashboard ไม่มี error
 

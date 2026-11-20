@@ -52,7 +52,9 @@ The name _ตั้งวง_ (tâng wong) means "to gather in a circle", the wa
 - **House-wide call** mode, **push-to-talk** (hold Space), noise suppression, device selection, per-person volume and deafen.
 - **Chat**: house-wide or near-only, with history and unread badges.
 - **Board**: sticky notes and a shared real-time whiteboard.
+- **File sharing**: attach, paste or drop files into the chat (up to 10 MB each). Pictures show inline; every file is also listed on the board.
 - **Schedule** (นัดวง): plan a game night, RSVP yes/maybe/no, and share the invite to LINE.
+- **LINE group reminders** (optional): link the house to your friends' LINE group, and a bot posts new game nights and a reminder 30 minutes before they start.
 - **Break reminders** for long sessions.
 
 ### Games
@@ -63,12 +65,15 @@ The name _ตั้งวง_ (tâng wong) means "to gather in a circle", the wa
   - Turn timers, coach tips, banter lines, and throwing items at the table.
   - **Verifiable deals**: every deck is committed with SHA-256 before the cut and revealed after the round.
   - Round **replay** and shareable **highlight cards** (PNG).
+- **Dummy (ดัมมี่)**, the Thai rummy, for 2–4 players with bots: head card, สเปโต, the "born" rule, lay-offs, knocks (dark, suit, dark suit) and the common discard penalties. A knock hint and pick-up options help new players. Played for match points, not chips. The rules are documented in [`docs/design/games/dummy.md`](docs/design/games/dummy.md).
+- **Draw & guess (วาดทายคำ)** on the board: one person draws a secret word, the others type guesses; faster guesses score more. Points only.
 - **Chip bank and league**: daily allowance, transfers between friends, league table, tonight's summary, badges and titles.
 - **Spectators** can watch a table without sitting.
 
 ### Membership
 
 - **No sign-up**: pick a name and avatar and you're in (signed guest session).
+- **Optional sign-in with LINE or Google** to use the same account on several devices. Only `openid profile` is requested; no email.
 - **Invite links** signed with HMAC and valid for 1–30 days.
 - **Roles**: owner, moderator, member. Owners can promote moderators; staff can remove members, and a removed member is disconnected immediately and cannot rejoin with an old link.
 
@@ -129,6 +134,9 @@ flowchart LR
 | **SpaceDO**                             | One house: members and roles, presence, interest-managed movement relay, chat history, WebRTC signalling, notes, schedule, whiteboard and table summaries                               |
 | **TableDO**                             | One card table: authoritative game state, bots, turn timers via alarms, the replay log and the per-player view                                                                          |
 | **BankDO**                              | The house chip ledger: double-entry postings with idempotency keys, escrow for tables, the daily allowance, transfers and league statistics                                             |
+| **DummyDO**                             | One Dummy table: authoritative state, per-player views, bots and turn timers (points only, no chips)                                                                                    |
+| **FileDO**                              | Files shared in one house, stored in 1 MB chunks in SQLite with a quota and 30-day retention (no R2 needed)                                                                             |
+| **AccountDO**                           | Global directory: hashed sign-in identities → account, linked profiles, and one-time LINE group link codes                                                                              |
 | **Web client** (`apps/web`)             | Preact UI, canvas engine, WebSocket clients, media and WebRTC mesh, PWA shell                                                                                                           |
 | **`@tangwong/games`**                   | Pure, deterministic game reducers, bots, coach and commit–reveal helpers                                                                                                                |
 | **`@tangwong/protocol`**                | Versioned Valibot message schemas and the binary movement format                                                                                                                        |
@@ -159,13 +167,18 @@ apps/
   worker/              Cloudflare Worker
     src/index.ts       Hono routes and security middleware
     src/auth.ts        Session cookies, invite tokens, HMAC helpers
-    src/space-do.ts    House Durable Object
-    src/table-do.ts    Table Durable Object
+    src/space-do.ts    House Durable Object (also draw & guess and LINE reminders)
+    src/table-do.ts    Pok Deng table Durable Object
+    src/dummy-do.ts    Dummy table Durable Object
     src/bank-do.ts     Chip ledger Durable Object
+    src/file-do.ts     Shared files Durable Object
+    src/account-do.ts  Sign-in identities and LINE link codes
+    src/oauth.ts       Optional Google / LINE sign-in (OIDC + PKCE)
+    src/line.ts        LINE Messaging API (webhook signature, push, reply)
     src/ice.ts         STUN / TURN configuration
     test/              Integration tests that run inside workerd
 packages/
-  games/               Pok Deng rules, bots, coach, SHA-256, commit–reveal (pure TypeScript)
+  games/               Pok Deng, Dummy and draw & guess rules, bots, coach, SHA-256, commit–reveal (pure TypeScript)
   protocol/            Shared message schemas and types
 docs/
   adr/                 Architecture decision records
@@ -234,17 +247,20 @@ Run from the repository root:
 
 Worker variables live in `apps/worker/wrangler.jsonc` (`vars`). Secrets go in `apps/worker/.dev.vars` locally and in `wrangler secret put` for production.
 
-| Name                 | Kind   | Required | Description                                                                                                                                                      |
-| -------------------- | ------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SESSION_SECRET`     | secret | **yes**  | At least 32 random characters. Signs session cookies and invite links. If it is missing or too short, the API refuses every request with `server_misconfigured`. |
-| `ALLOWED_ORIGINS`    | var    | no       | Extra origins allowed to call the API, comma-separated. The Worker's own origin is always allowed. Local dev uses `http://localhost:5173`.                       |
-| `APP_NAME`           | var    | no       | Display name of the app (default `ตั้งวง`).                                                                                                                        |
-| `TURN_KEY_ID`        | secret | no       | Cloudflare Realtime TURN key ID. Enables TURN relays for strict NATs and corporate networks.                                                                     |
-| `TURN_KEY_API_TOKEN` | secret | no       | API token for that TURN key.                                                                                                                                     |
+| Name                                                 | Kind   | Required | Description                                                                                                                                                      |
+| ---------------------------------------------------- | ------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SESSION_SECRET`                                     | secret | **yes**  | At least 32 random characters. Signs session cookies and invite links. If it is missing or too short, the API refuses every request with `server_misconfigured`. |
+| `ALLOWED_ORIGINS`                                    | var    | no       | Extra origins allowed to call the API, comma-separated. The Worker's own origin is always allowed. Local dev uses `http://localhost:5173`.                       |
+| `APP_NAME`                                           | var    | no       | Display name of the app (default `ตั้งวง`).                                                                                                                        |
+| `TURN_KEY_ID`                                        | secret | no       | Cloudflare Realtime TURN key ID. Enables TURN relays for strict NATs and corporate networks.                                                                     |
+| `TURN_KEY_API_TOKEN`                                 | secret | no       | API token for that TURN key.                                                                                                                                     |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`           | secret | no       | Enables "Continue with Google". Redirect URI: `<origin>/api/auth/google/callback`.                                                                               |
+| `LINE_LOGIN_CHANNEL_ID`, `LINE_LOGIN_CHANNEL_SECRET` | secret | no       | Enables "Continue with LINE" (LINE Login channel). Callback URL: `<origin>/api/auth/line/callback`.                                                              |
+| `LINE_BOT_CHANNEL_SECRET`, `LINE_BOT_ACCESS_TOKEN`   | secret | no       | Enables LINE group reminders (Messaging API channel). Webhook URL: `<origin>/api/line/webhook`.                                                                  |
 
-Bindings (from `wrangler.jsonc`): `SPACE`, `TABLE` and `BANK` (Durable Objects), `LIMITER` (Workers rate limiting, 30 writes per minute per user and bucket) and `ASSETS` (static assets with SPA fallback).
+Bindings (from `wrangler.jsonc`): `SPACE`, `TABLE`, `DUMMY`, `BANK`, `FILES` and `ACCOUNTS` (Durable Objects), `LIMITER` (Workers rate limiting, 30 writes per minute per user and bucket) and `ASSETS` (static assets with SPA fallback).
 
-Game house rules (Pok Deng multipliers, bets, buy-in, timers, number of seats, cut and reshuffle options) are defined and validated in [`packages/games/src/pokdeng/rules.ts`](packages/games/src/pokdeng/rules.ts).
+Game house rules (Pok Deng multipliers, bets, buy-in, timers, number of seats, cut and reshuffle options) are defined and validated in [`packages/games/src/pokdeng/rules.ts`](packages/games/src/pokdeng/rules.ts). Dummy options (seats, turn time, match target, bonuses, penalty, meld before born) live in `DummyRulesSchema` in [`packages/games/src/dummy/game.ts`](packages/games/src/dummy/game.ts).
 
 ---
 
@@ -255,14 +271,14 @@ pnpm lint && pnpm typecheck && pnpm test
 pnpm e2e
 ```
 
-| Suite      | Where                                  | Covers                                                                                                                                                                                                                                                                                        |
-| ---------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Game rules | `packages/games/test`                  | Hand evaluation, settlement (zero-sum, capped by stack), deal verification, bots, SHA-256 checked against WebCrypto, property-based tests with fast-check                                                                                                                                     |
-| Protocol   | `packages/protocol/test`               | Schemas, size limits, binary movement encoding                                                                                                                                                                                                                                                |
-| Worker     | `apps/worker/test` (runs in `workerd`) | Sessions, CSRF and origin checks, oversized bodies, houses, invites, roles, kick/ban, ICE endpoint, realtime house (presence, chat, near-chat, signalling, notes, schedule, whiteboard), a full table round, no card leaks to other players, replay API, ledger, allowance, transfers, league |
-| Web unit   | `apps/web/test` (happy-dom)            | Formatting, storage, API client, house and table connections against a fake WebSocket                                                                                                                                                                                                         |
-| PWA        | `apps/web/scripts/pwa.test.mjs`        | No inline scripts, service-worker registration, precache list, CSP headers                                                                                                                                                                                                                    |
-| End-to-end | `apps/web/e2e` (Chrome)                | Two independent users: profile, house, invite link, chat, board, schedule, microphone and a **connected WebRTC peer**, a full Pok Deng round, allowance, league, removal; installability and security headers                                                                                 |
+| Suite      | Where                                  | Covers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ---------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Game rules | `packages/games/test`                  | Pok Deng hand evaluation and settlement, deal verification, SHA-256 checked against WebCrypto; Dummy melds, scoring, knocks, every penalty, stock-out and timeouts, plus property tests that play bot-only Dummy matches to the end while checking that all 52 cards are conserved; draw & guess turns, scoring and secrecy                                                                                                                                                                                                                                                                                 |
+| Protocol   | `packages/protocol/test`               | Schemas, size limits, binary movement encoding                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Worker     | `apps/worker/test` (runs in `workerd`) | Sessions, CSRF and origin checks, oversized bodies, houses, invites, roles, kick/ban, ICE endpoint, realtime house (presence, chat, near-chat, signalling, notes, schedule, whiteboard), a full table round, no card leaks to other players, replay API, ledger, allowance, transfers, league; file upload, safe serving, quota and eviction; draw & guess over the socket with alarms; Dummy with a bot over WebSockets; sign-in with a mocked provider (linking, second device, bad state/nonce/audience/issuer, open-redirect guard); LINE webhook signature, group linking, announcements and reminders |
+| Web unit   | `apps/web/test` (happy-dom)            | Formatting, storage, API client, house and table connections against a fake WebSocket                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| PWA        | `apps/web/scripts/pwa.test.mjs`        | No inline scripts, service-worker registration, precache list, CSP headers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| End-to-end | `apps/web/e2e` (Chrome)                | Two independent users: profile, house, invite link, chat, board, schedule, microphone and a **connected WebRTC peer**, a full Pok Deng round, allowance, league, removal; file sharing in chat and on the board; a draw & guess round; Dummy against a bot; installability and security headers                                                                                                                                                                                                                                                                                                             |
 
 The end-to-end suite uses Chrome's fake media devices, so it needs no camera or microphone. Voice between two different home networks still needs a manual check.
 
@@ -301,7 +317,10 @@ See [`docs/DEPLOY.md`](docs/DEPLOY.md) for the full checklist (Thai).
 - **Rate limits**: 20 house messages/s (80/s for WebRTC signalling), 20 table messages/s, movement ≤ 10 Hz, 30 API writes per minute per user.
 - **Headers**: strict CSP with `script-src 'self'` and no inline scripts, `frame-ancestors 'none'`, `nosniff`, `Referrer-Policy`, COOP, and a `Permissions-Policy` that allows camera, microphone and display capture only for the app itself. API responses are `no-store`.
 - **Media privacy**: WebRTC is end-to-end encrypted (DTLS-SRTP) between peers. Offers from peers outside your hearing range or private room are ignored. Turning the microphone or camera off stops the track. Nothing is recorded.
-- **Stored data**: nickname, avatar, the last 300 chat messages per house, notes, events, whiteboard strokes and chip statistics. No email, phone number or IP address is stored.
+- **Shared files**: raw `application/octet-stream` uploads with the origin check, members only. Only raster images render inline; everything else (including SVG and HTML) is a download with a `sandbox` CSP, `nosniff` and same-origin CORP.
+- **Optional sign-in**: OpenID Connect with PKCE, state and nonce; `openid profile` scope only; identities are stored as HMACs; redirects only to same-site paths.
+- **LINE bot**: webhooks are verified with `x-line-signature`; link codes are one-time and expire after 30 minutes; group messages are not stored.
+- **Stored data**: nickname, avatar, the last 300 chat messages per house, notes, events, whiteboard strokes, chip statistics, shared files (30 days) and a linked LINE group id. No email, phone number or IP address is stored.
 
 Please report vulnerabilities privately to the maintainers rather than in a public issue. See [`SECURITY.md`](SECURITY.md).
 
@@ -309,7 +328,7 @@ Please report vulnerabilities privately to the maintainers rather than in a publ
 
 ## Fair dealing
 
-Card games use **commit–reveal with a player cut**:
+Pok Deng uses **commit–reveal with a player cut** (Dummy uses the same commitment without the cut):
 
 1. The server shuffles with `crypto.getRandomValues` (rejection sampling, no modulo bias).
 2. It publishes `SHA-256(deck | salt)` before anyone sees a card.
@@ -322,16 +341,17 @@ Clients only ever receive their own hand. Tests assert that no other player's ca
 
 ## Limits and quotas
 
-| Limit                                        | Value                                        |
-| -------------------------------------------- | -------------------------------------------- |
-| People connected to one house                | 50                                           |
-| Movement relay radius                        | 640 px                                       |
-| Voice and near-chat radius                   | 160 px                                       |
-| Recommended people in one voice/video mesh   | about 8 (P2P mesh). Larger calls need an SFU |
-| Chat history kept per house                  | 300 messages                                 |
-| Notes / whiteboard strokes / upcoming events | 60 / 800 / 30                                |
-| Daily chip allowance                         | 200 chips per member per Bangkok day         |
-| Starting chips                               | 1,000                                        |
+| Limit                                        | Value                                                            |
+| -------------------------------------------- | ---------------------------------------------------------------- |
+| People connected to one house                | 50                                                               |
+| Movement relay radius                        | 640 px                                                           |
+| Voice and near-chat radius                   | 160 px                                                           |
+| Voice/video links per person                 | 8 (screen sharers first, then nearest). Larger calls need an SFU |
+| Shared files                                 | 10 MB per file, 100 MB per house, kept 30 days                   |
+| Chat history kept per house                  | 300 messages                                                     |
+| Notes / whiteboard strokes / upcoming events | 60 / 800 / 30                                                    |
+| Daily chip allowance                         | 200 chips per member per Bangkok day                             |
+| Starting chips                               | 1,000                                                            |
 
 ---
 
@@ -356,11 +376,12 @@ Status as of November 2026. Details are in [`docs/plan/ROADMAP.md`](docs/plan/RO
 - [x] Chip bank, allowance, transfers, league
 - [x] Guest sessions, invite links, roles, removal
 - [x] PWA, CI, end-to-end tests with WebRTC
-- [ ] File sharing in the house
-- [ ] Draw & guess on the board
-- [ ] Dummy (ดัมมี่), the Thai rummy
-- [ ] Optional Google / LINE sign-in and LINE group reminders
-- [ ] SFU (Cloudflare Realtime) for large calls
+- [x] File sharing in the house
+- [x] Draw & guess on the board
+- [x] Dummy (ดัมมี่), the Thai rummy, with bots
+- [x] Optional Google / LINE sign-in and LINE group reminders
+- [ ] SFU (Cloudflare Realtime) for calls larger than about 8 people
+- [ ] Room editor and house themes
 
 ---
 
@@ -375,6 +396,7 @@ Status as of November 2026. Details are in [`docs/plan/ROADMAP.md`](docs/plan/RO
 | Deployment                         | [`docs/DEPLOY.md`](docs/DEPLOY.md)                                             |
 | Security                           | [`SECURITY.md`](SECURITY.md)                                                   |
 | Asset licences                     | [`docs/ASSET_LICENSES.md`](docs/ASSET_LICENSES.md)                             |
+| Dummy rules and sources            | [`docs/design/games/dummy.md`](docs/design/games/dummy.md)                     |
 | Working log                        | [`DEVLOG.md`](DEVLOG.md)                                                       |
 | Original UI prototype              | [`docs/design/mockups/tangwong-ui.html`](docs/design/mockups/tangwong-ui.html) |
 
