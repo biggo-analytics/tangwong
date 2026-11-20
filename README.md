@@ -1,30 +1,391 @@
-# ตั้งวง (TangWong)
+# TangWong (ตั้งวง)
 
-บ้านพิกเซลให้ก๊วนเพื่อนมาล้อมวงเล่นไพ่ คุยเสียง วิดีโอ แชท และแชร์จอด้วยกัน บน Cloudflare Workers + Durable Objects
-ใช้ชิปในเกมเท่านั้น ไม่มีมูลค่าเป็นเงิน เติมด้วยเงินจริงหรือแลกเป็นเงินไม่ได้
+[![CI](https://github.com/biggo-analytics/tangwong/actions/workflows/ci.yml/badge.svg)](https://github.com/biggo-analytics/tangwong/actions/workflows/ci.yml)
 
-## เริ่มใช้งานในเครื่อง
+**TangWong** is a pixel-art virtual house for a group of friends. You walk around a shared Thai-style house, talk to whoever is near you with proximity voice and video, share your screen, chat, and sit down at a table to play Thai card games together with friends or bots.
+
+It runs entirely on the Cloudflare free tier (Workers + Durable Objects + Static Assets) and installs as an app from Chrome (PWA).
+
+> **Chips have no monetary value.** Chips cannot be bought with real money and cannot be cashed out. Every member gets a daily allowance of free chips. The app contains no gambling games, top-ups, or payment flows.
+
+The name *ตั้งวง* (tâng wong) means "to gather in a circle", the way friends sit around a mat to eat, talk and play cards.
+
+---
+
+## Contents
+
+- [Features](#features)
+- [Tech stack](#tech-stack)
+- [Architecture](#architecture)
+- [Repository layout](#repository-layout)
+- [Getting started](#getting-started)
+- [Scripts](#scripts)
+- [Configuration](#configuration)
+- [Testing](#testing)
+- [Deployment](#deployment)
+- [Security model](#security-model)
+- [Fair dealing](#fair-dealing)
+- [Limits and quotas](#limits-and-quotas)
+- [Project principles](#project-principles)
+- [Roadmap](#roadmap)
+- [Documentation](#documentation)
+- [Contributing](#contributing)
+- [License](#license)
+
+---
+
+## Features
+
+### The house
+- **Pixel world** drawn entirely in code on a Canvas 2D: rooms, yard, lights, day/night mode, and an 8-bit radio. No image or sound files.
+- **Customisable avatars** with skin tone, hair, hairstyle, shirt colour and pattern.
+- **Movement**: WASD or arrow keys, Shift to run, click to walk, click a person for actions.
+- **Interactions**: emotes, throwing items at friends, speech bubbles, statuses (free / busy / away …).
+- **Whisper room**: a private zone that only people inside can hear. It can be locked, and outsiders can knock.
+
+### Talk and meet
+- **Proximity voice**: you hear people within a radius, and they get louder as you get closer.
+- **Video bubbles**: your camera appears as a live tile above your avatar.
+- **Screen sharing** with a full-screen stage.
+- **House-wide call** mode, **push-to-talk** (hold Space), noise suppression, device selection, per-person volume and deafen.
+- **Chat**: house-wide or near-only, with history and unread badges.
+- **Board**: sticky notes and a shared real-time whiteboard.
+- **Schedule** (นัดวง): plan a game night, RSVP yes/maybe/no, and share the invite to LINE.
+- **Break reminders** for long sessions.
+
+### Games
+- **Pok Deng (ป๊อกเด้ง)** for 2–9 seats, playable by any mix of real players and bots at three levels (easy / bold / hard):
+  - Shuffle with a cryptographic RNG, a **player cut** (ตัดไพ่), knock, or a requested reshuffle.
+  - **Card squeeze** (บีบไพ่): drag to peel your cards open.
+  - Turn timers, coach tips, banter lines, and throwing items at the table.
+  - **Verifiable deals**: every deck is committed with SHA-256 before the cut and revealed after the round.
+  - Round **replay** and shareable **highlight cards** (PNG).
+- **Chip bank and league**: daily allowance, transfers between friends, league table, tonight's summary, badges and titles.
+- **Spectators** can watch a table without sitting.
+
+### Membership
+- **No sign-up**: pick a name and avatar and you're in (signed guest session).
+- **Invite links** signed with HMAC and valid for 1–30 days.
+- **Roles**: owner, moderator, member. Owners can promote moderators; staff can remove members, and a removed member is disconnected immediately and cannot rejoin with an old link.
+
+### App
+- **Installable PWA** with offline fallback and a service worker that precaches only hashed build assets.
+- Thai UI with keyboard support, focus management and ARIA labels.
+
+---
+
+## Tech stack
+
+| Layer | Technology | Why |
+| --- | --- | --- |
+| Language | TypeScript 5.9 (`strict`, `noUncheckedIndexedAccess`) | One language for server, client and game rules |
+| Monorepo | pnpm 10 workspaces + Turborepo 2 | Game rules and protocol are shared by server and client |
+| Lint / format | Biome 2 | One fast tool for lint, format and a11y rules |
+| Runtime | Cloudflare Workers | Edge close to users, generous free tier |
+| HTTP API | Hono 4 | Small, typed, standard middleware |
+| State and realtime | Durable Objects (SQLite storage) + WebSocket Hibernation + alarms | One authoritative object per house, table and bank. Idle objects cost nothing |
+| Validation | Valibot 1 | Tiny, tree-shakable schemas used on both sides |
+| Auth | HMAC-SHA256 signed cookies (Web Crypto) + signed invite tokens | No passwords and no user database |
+| Voice / video / screen | WebRTC P2P mesh, signalling through the house Durable Object, Cloudflare STUN, optional Cloudflare TURN | No media server needed for small groups |
+| Frontend | Vite 8 + Preact 10 + @preact/signals | About 60 KB of gzipped JS, React-style components |
+| World rendering | Canvas 2D with code-drawn pixel art | No asset licensing issues, tiny payload, recolourable avatars |
+| Sound | Web Audio, synthesised in code | No audio files |
+| PWA | Web App Manifest + Service Worker | Installable from Chrome, fast start, offline page |
+| Unit / integration tests | Vitest 4 + fast-check + `@cloudflare/vitest-plugin` (runs inside `workerd`) + happy-dom | Durable Objects, WebSockets and the ledger are tested in the production runtime |
+| End-to-end tests | Playwright + Google Chrome with fake camera and microphone | Two real browser users, including a real WebRTC connection |
+| CI/CD | GitHub Actions | lint → typecheck → test → bundle budget → e2e → deploy |
+| Observability | Workers Logs with structured JSON logs | Errors are visible in the Cloudflare dashboard |
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Browser[PWA in Chrome]
+    UI[Preact UI + Canvas world]
+    SW[Service worker]
+    RTC[WebRTC mesh]
+  end
+  UI -- HTTPS JSON + signed cookie --> W[Worker / Hono<br/>auth, origin check, rate limit]
+  UI -- WebSocket: JSON + binary movement --> SP[SpaceDO<br/>one per house]
+  UI -- WebSocket JSON --> TB[TableDO<br/>one per table]
+  W --> SP & TB & BK
+  TB -- RPC buyIn / cashOut / recordRound --> BK[BankDO<br/>chips for one house]
+  TB -- RPC tableUpdate --> SP
+  RTC <-. signalling via SpaceDO .-> SP
+  RTC <== audio / video / screen, P2P via STUN/TURN ==> RTC
+  W -- static assets + _headers --> UI
+```
+
+| Component | Responsibility |
+| --- | --- |
+| **Worker** (`apps/worker/src/index.ts`) | REST API, session cookies, invite links, origin and content-type checks, rate limiting, and forwarding WebSockets to Durable Objects with identity headers that only the Worker can set |
+| **SpaceDO** | One house: members and roles, presence, interest-managed movement relay, chat history, WebRTC signalling, notes, schedule, whiteboard and table summaries |
+| **TableDO** | One card table: authoritative game state, bots, turn timers via alarms, the replay log and the per-player view |
+| **BankDO** | The house chip ledger: double-entry postings with idempotency keys, escrow for tables, the daily allowance, transfers and league statistics |
+| **Web client** (`apps/web`) | Preact UI, canvas engine, WebSocket clients, media and WebRTC mesh, PWA shell |
+| **`@tangwong/games`** | Pure, deterministic game reducers, bots, coach and commit–reveal helpers |
+| **`@tangwong/protocol`** | Versioned Valibot message schemas and the binary movement format |
+
+Design principles:
+- Game reducers are pure functions `(state, action, { rng, now }) → state | reject`. Only `playerView(state, playerId)` is ever sent to a client.
+- Durable Objects are fully event-driven (WebSocket Hibernation and alarms), with no timers that keep them awake.
+- Every inbound message is schema-validated, size-limited and rate-limited.
+- On the client, `lib/` (logic and connections, tested with a fake WebSocket) is kept separate from `ui/` (components).
+
+More diagrams, including the invite and table sequence diagrams, are in [`docs/design/architecture.md`](docs/design/architecture.md).
+
+---
+
+## Repository layout
+
+```
+apps/
+  web/                 Vite + Preact client (PWA)
+    src/art/           Code-drawn pixel art, map data, icons, synthesised sounds
+    src/world/         Canvas engine: movement, collision, camera, avatars, video tiles, hearing radius
+    src/lib/           API client, signals store, house and table connections, media, WebRTC mesh
+    src/ui/            Screens: profile, home, house, chat, call, table, board, schedule, league, members
+    public/            Manifest, service worker, _headers (CSP and security headers), offline page
+    e2e/               Playwright end-to-end tests
+    test/              Unit tests (happy-dom)
+  worker/              Cloudflare Worker
+    src/index.ts       Hono routes and security middleware
+    src/auth.ts        Session cookies, invite tokens, HMAC helpers
+    src/space-do.ts    House Durable Object
+    src/table-do.ts    Table Durable Object
+    src/bank-do.ts     Chip ledger Durable Object
+    src/ice.ts         STUN / TURN configuration
+    test/              Integration tests that run inside workerd
+packages/
+  games/               Pok Deng rules, bots, coach, SHA-256, commit–reveal (pure TypeScript)
+  protocol/            Shared message schemas and types
+docs/
+  adr/                 Architecture decision records
+  design/              Architecture, tech stack, UI prototype
+  plan/ROADMAP.md      Milestones and status
+  DEPLOY.md            Deployment guide (Thai)
+  ASSET_LICENSES.md    Asset and licence log
+DEVLOG.md              Working log
+SECURITY.md            Security model (Thai)
+```
+
+---
+
+## Getting started
+
+### Prerequisites
+
+- **Node.js 22** or newer
+- **pnpm 10** (`corepack enable` picks up the version pinned in `package.json`)
+- **Google Chrome**, only for the end-to-end tests
+- A Cloudflare account is **not** needed for local development. Wrangler runs everything locally.
+
+### Install and run
+
+```bash
+git clone https://github.com/biggo-analytics/tangwong.git
+cd tangwong
+pnpm install
+
+# Local secrets (never commit this file)
+cp apps/worker/.dev.vars.example apps/worker/.dev.vars
+node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+# paste the output as SESSION_SECRET in apps/worker/.dev.vars
+
+pnpm dev      # Vite on http://localhost:5173 with hot reload, Worker on :8787 (proxied)
+# or
+pnpm start    # production build served by the Worker on http://localhost:8787
+```
+
+Open the app, choose a name and an avatar, create a house, then copy the invite link from the house.
+
+**Trying it as two people on one machine:** open `http://127.0.0.1:8787` and `http://localhost:8787` side by side. They are different origins, so each gets its own session cookie. With `pnpm start`, Chrome also offers **Install app** from the address bar.
+
+---
+
+## Scripts
+
+Run from the repository root:
+
+| Command | What it does |
+| --- | --- |
+| `pnpm dev` | Vite dev server and `wrangler dev` together (Turborepo) |
+| `pnpm start` | Build the web app and serve it from the local Worker on port 8787 |
+| `pnpm build` | Build all packages |
+| `pnpm lint` | Biome lint and format check |
+| `pnpm format` | Apply Biome formatting |
+| `pnpm typecheck` | `tsc --noEmit` in every package |
+| `pnpm test` | Unit and integration tests in every package |
+| `pnpm e2e` | Playwright end-to-end tests in Chrome (starts its own Worker on port 8788) |
+| `pnpm check` | lint + typecheck + test + e2e |
+| `pnpm deploy` | Build the web app and `wrangler deploy` |
+
+---
+
+## Configuration
+
+Worker variables live in `apps/worker/wrangler.jsonc` (`vars`). Secrets go in `apps/worker/.dev.vars` locally and in `wrangler secret put` for production.
+
+| Name | Kind | Required | Description |
+| --- | --- | --- | --- |
+| `SESSION_SECRET` | secret | **yes** | At least 32 random characters. Signs session cookies and invite links. If it is missing or too short, the API refuses every request with `server_misconfigured`. |
+| `ALLOWED_ORIGINS` | var | no | Extra origins allowed to call the API, comma-separated. The Worker's own origin is always allowed. Local dev uses `http://localhost:5173`. |
+| `APP_NAME` | var | no | Display name of the app (default `ตั้งวง`). |
+| `TURN_KEY_ID` | secret | no | Cloudflare Realtime TURN key ID. Enables TURN relays for strict NATs and corporate networks. |
+| `TURN_KEY_API_TOKEN` | secret | no | API token for that TURN key. |
+
+Bindings (from `wrangler.jsonc`): `SPACE`, `TABLE` and `BANK` (Durable Objects), `LIMITER` (Workers rate limiting, 30 writes per minute per user and bucket) and `ASSETS` (static assets with SPA fallback).
+
+Game house rules (Pok Deng multipliers, bets, buy-in, timers, number of seats, cut and reshuffle options) are defined and validated in [`packages/games/src/pokdeng/rules.ts`](packages/games/src/pokdeng/rules.ts).
+
+---
+
+## Testing
+
+```bash
+pnpm lint && pnpm typecheck && pnpm test
+pnpm e2e
+```
+
+| Suite | Where | Covers |
+| --- | --- | --- |
+| Game rules | `packages/games/test` | Hand evaluation, settlement (zero-sum, capped by stack), deal verification, bots, SHA-256 checked against WebCrypto, property-based tests with fast-check |
+| Protocol | `packages/protocol/test` | Schemas, size limits, binary movement encoding |
+| Worker | `apps/worker/test` (runs in `workerd`) | Sessions, CSRF and origin checks, oversized bodies, houses, invites, roles, kick/ban, ICE endpoint, realtime house (presence, chat, near-chat, signalling, notes, schedule, whiteboard), a full table round, no card leaks to other players, replay API, ledger, allowance, transfers, league |
+| Web unit | `apps/web/test` (happy-dom) | Formatting, storage, API client, house and table connections against a fake WebSocket |
+| PWA | `apps/web/scripts/pwa.test.mjs` | No inline scripts, service-worker registration, precache list, CSP headers |
+| End-to-end | `apps/web/e2e` (Chrome) | Two independent users: profile, house, invite link, chat, board, schedule, microphone and a **connected WebRTC peer**, a full Pok Deng round, allowance, league, removal; installability and security headers |
+
+The end-to-end suite uses Chrome's fake media devices, so it needs no camera or microphone. Voice between two different home networks still needs a manual check.
+
+---
+
+## Deployment
+
+Everything fits in the Cloudflare free tier.
 
 ```bash
 pnpm install
-cp apps/worker/.dev.vars.example apps/worker/.dev.vars   # แล้วใส่ SESSION_SECRET แบบสุ่ม
-pnpm dev        # เปิด http://localhost:5173
-pnpm start      # หรือแบบ production ที่ http://localhost:8787 (ติดตั้งเป็นแอปใน Chrome ได้)
+npx wrangler login
+cd apps/worker
+node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))" | npx wrangler secret put SESSION_SECRET
+cd ../..
+pnpm deploy
 ```
 
-## ตรวจคุณภาพ
+You get `https://tangwong.<your-subdomain>.workers.dev`. Check `https://<host>/api/health`, then create a house and invite a second device.
 
-```bash
-pnpm lint && pnpm typecheck && pnpm test   # unit + integration (รันใน workerd จริง)
-pnpm e2e                                   # Playwright: 2 คน, ลิงก์ชวน, แชท, บอร์ด, นัด, WebRTC, ป๊อกเด้ง, ลีก, เชิญออก
-```
+- **Custom domain**: add `routes` in `wrangler.jsonc` or attach a Custom Domain in the dashboard. Add any extra origins to `ALLOWED_ORIGINS`.
+- **TURN**: create a TURN key under *Realtime → TURN* in the Cloudflare dashboard, then `wrangler secret put TURN_KEY_ID` and `wrangler secret put TURN_KEY_API_TOKEN`.
+- **Continuous deployment**: add the `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit) and `CLOUDFLARE_ACCOUNT_ID` repository secrets. Pushes to `main` then deploy after lint, typecheck, tests and e2e pass. Pull requests upload a preview version. Without these secrets the deploy steps are skipped.
+- **Rollback**: `npx wrangler rollback`. Durable Object data is kept.
 
-## Deploy
+See [`docs/DEPLOY.md`](docs/DEPLOY.md) for the full checklist (Thai).
 
-ดู `docs/DEPLOY.md` (ใช้ free tier ได้ทั้งหมด)
+---
 
-## เอกสาร
+## Security model
 
-- Tech stack: `docs/design/tech-stack.md` · สถาปัตยกรรม: `docs/design/architecture.md`
-- แผนงาน: `docs/plan/ROADMAP.md` · การตัดสินใจ: `docs/adr/` · ความปลอดภัย: `SECURITY.md`
-- ต้นแบบ UI: `docs/design/mockups/tangwong-ui.html` · บันทึกการทำงาน: `DEVLOG.md`
+- **Identity**: the `tw_session` cookie is an HMAC-SHA256 signed payload. It is `HttpOnly`, `SameSite=Lax`, and `Secure` on HTTPS. There are no passwords to leak.
+- **Authorisation**: every house request checks membership in the SpaceDO. Identity reaches Durable Objects only through `x-tw-*` headers that the Worker sets after stripping any sent by the client. Tables never trust a player ID inside a message.
+- **CSRF and cross-site WebSocket hijacking**: the `Origin` header is checked on every state-changing request and every WebSocket upgrade. POST bodies must be `application/json` and at most 8 KB.
+- **Input**: every message is validated with a versioned Valibot schema and size-limited (4 KB for tables, 16 KB for the house). Control characters are rejected. The UI renders through Preact and never uses `innerHTML` with user data.
+- **Rate limits**: 20 house messages/s (80/s for WebRTC signalling), 20 table messages/s, movement ≤ 10 Hz, 30 API writes per minute per user.
+- **Headers**: strict CSP with `script-src 'self'` and no inline scripts, `frame-ancestors 'none'`, `nosniff`, `Referrer-Policy`, COOP, and a `Permissions-Policy` that allows camera, microphone and display capture only for the app itself. API responses are `no-store`.
+- **Media privacy**: WebRTC is end-to-end encrypted (DTLS-SRTP) between peers. Offers from peers outside your hearing range or private room are ignored. Turning the microphone or camera off stops the track. Nothing is recorded.
+- **Stored data**: nickname, avatar, the last 300 chat messages per house, notes, events, whiteboard strokes and chip statistics. No email, phone number or IP address is stored.
+
+Please report vulnerabilities privately to the maintainers rather than in a public issue. See [`SECURITY.md`](SECURITY.md).
+
+---
+
+## Fair dealing
+
+Card games use **commit–reveal with a player cut**:
+
+1. The server shuffles with `crypto.getRandomValues` (rejection sampling, no modulo bias).
+2. It publishes `SHA-256(deck | salt)` before anyone sees a card.
+3. A player cuts the deck (or knocks, or asks for one reshuffle).
+4. After the round the server reveals the deck and salt, and any client can run `verifyDeal` to check that the committed deck, the cut and the dealt cards all match.
+
+Clients only ever receive their own hand. Tests assert that no other player's cards, deck order or salt appear in any message.
+
+---
+
+## Limits and quotas
+
+| Limit | Value |
+| --- | --- |
+| People connected to one house | 50 |
+| Movement relay radius | 640 px |
+| Voice and near-chat radius | 160 px |
+| Recommended people in one voice/video mesh | about 8 (P2P mesh). Larger calls need an SFU |
+| Chat history kept per house | 300 messages |
+| Notes / whiteboard strokes / upcoming events | 60 / 800 / 30 |
+| Daily chip allowance | 200 chips per member per Bangkok day |
+| Starting chips | 1,000 |
+
+---
+
+## Project principles
+
+- **No real money**: chips only, with no top-up, cash-out or settlement in baht. Any future monetisation is limited to cosmetics or subscriptions.
+- **No gambling games**: the app does not include games such as Hi-Lo, Tua, Fish-Prawn-Crab, Baccarat or slots, and the UI never uses casino or betting vocabulary.
+- **Original assets only**: all graphics and sounds are drawn or synthesised in code. Any third-party asset must be CC0 or properly licensed and recorded in [`docs/ASSET_LICENSES.md`](docs/ASSET_LICENSES.md).
+- **Inspired, not copied**: other virtual-office products were studied for features and UX only. No code, sprites, tilesets, sounds, text, logos or branding were copied.
+- Documentation for the team is written in Thai with English technical terms. Code, file names and commit messages are in English.
+
+---
+
+## Roadmap
+
+Status as of November 2026. Details are in [`docs/plan/ROADMAP.md`](docs/plan/ROADMAP.md).
+
+- [x] Pixel house, avatars, movement, emotes, whisper room
+- [x] Proximity voice, video bubbles, screen share, house call, push-to-talk
+- [x] Chat, notes, whiteboard, schedule with RSVP, break reminders
+- [x] Pok Deng with bots, cut and squeeze, verifiable deals, replay and highlight cards
+- [x] Chip bank, allowance, transfers, league
+- [x] Guest sessions, invite links, roles, removal
+- [x] PWA, CI, end-to-end tests with WebRTC
+- [ ] File sharing in the house
+- [ ] Draw & guess on the board
+- [ ] Dummy (ดัมมี่), the Thai rummy
+- [ ] Optional Google / LINE sign-in and LINE group reminders
+- [ ] SFU (Cloudflare Realtime) for large calls
+
+---
+
+## Documentation
+
+| Topic | File |
+| --- | --- |
+| Tech stack and code map | [`docs/design/tech-stack.md`](docs/design/tech-stack.md) |
+| Architecture and sequence diagrams | [`docs/design/architecture.md`](docs/design/architecture.md) |
+| Architecture decision records | [`docs/adr/`](docs/adr) |
+| Roadmap | [`docs/plan/ROADMAP.md`](docs/plan/ROADMAP.md) |
+| Deployment | [`docs/DEPLOY.md`](docs/DEPLOY.md) |
+| Security | [`SECURITY.md`](SECURITY.md) |
+| Asset licences | [`docs/ASSET_LICENSES.md`](docs/ASSET_LICENSES.md) |
+| Working log | [`DEVLOG.md`](DEVLOG.md) |
+| Original UI prototype | [`docs/design/mockups/tangwong-ui.html`](docs/design/mockups/tangwong-ui.html) |
+
+---
+
+## Contributing
+
+1. Read `DEVLOG.md` and `docs/plan/ROADMAP.md` first.
+2. Create a branch, make your change, and add or update tests next to it.
+3. Run `pnpm check` (lint, typecheck, tests and e2e) before opening a pull request.
+4. Keep game logic pure and inside `packages/games`. Add new message types to `packages/protocol` with a schema.
+5. Record significant design decisions as a new ADR in `docs/adr/`.
+
+Commit messages are in English, in the imperative mood ("Add file sharing", not "Added file sharing").
+
+---
+
+## License
+
+No open-source license has been chosen yet, so all rights are reserved by the authors. Please open an issue if you would like to use the code.
