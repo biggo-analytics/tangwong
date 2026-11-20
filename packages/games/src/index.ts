@@ -4,6 +4,8 @@ import { applyPok, createTable, type PokAction, type PokState, type PokView, vie
 import { type HouseRules, parseRules } from './pokdeng/rules';
 
 export * from './cards';
+export * from './drawguess/game';
+export { DG_WORDS } from './drawguess/words';
 export * from './framework';
 export * from './pokdeng/bot';
 export * from './pokdeng/game';

@@ -13,10 +13,14 @@
     "bindings": [
       { "name": "SPACE", "class_name": "SpaceDO" },
       { "name": "TABLE", "class_name": "TableDO" },
-      { "name": "BANK", "class_name": "BankDO" }
+      { "name": "BANK", "class_name": "BankDO" },
+      { "name": "FILES", "class_name": "FileDO" }
     ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SpaceDO", "TableDO", "BankDO"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["SpaceDO", "TableDO", "BankDO"] },
+    { "tag": "v2", "new_sqlite_classes": ["FileDO"] }
+  ],
   // Write endpoints: 30 requests per minute per user and bucket (Workers rate limiting binding).
   "ratelimits": [{ "name": "LIMITER", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } }],
   // SESSION_SECRET is a secret: `wrangler secret put SESSION_SECRET` (prod) or .dev.vars (local).

@@ -1075,3 +1075,106 @@ button.squeeze {
   color: var(--ink-3);
   width: 28px;
 }
+
+/* ---------- shared files ---------- */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.chat.dropping {
+  outline: 3px dashed var(--leaf);
+  outline-offset: -6px;
+}
+.chat li .fmsg {
+  color: inherit;
+  text-decoration: none;
+}
+.fmsg.img img {
+  image-rendering: auto;
+  max-height: 220px;
+  object-fit: contain;
+}
+.files .dropbox {
+  cursor: pointer;
+  margin: 0 0 8px;
+}
+.files .dropbox.busy {
+  opacity: 0.6;
+  cursor: progress;
+}
+.files .dropbox:focus-within {
+  outline: 2px solid var(--leaf);
+}
+.fquota {
+  font-size: 12px;
+  margin: 0 0 8px;
+}
+.flist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 46vh;
+  overflow: auto;
+}
+.flist li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px;
+  border-radius: 10px;
+  background: var(--card-2);
+}
+.flist .fmsg {
+  color: inherit;
+  text-decoration: none;
+}
+.fby {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+/* ---------- draw & guess ---------- */
+.wbwrap.readonly canvas {
+  cursor: default;
+}
+.dgword {
+  color: var(--chili);
+}
+.dghint {
+  letter-spacing: 0.15em;
+}
+.dgctl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.dgctl select {
+  font: inherit;
+  font-size: 12.5px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+}
+@media (max-width: 640px) {
+  .flist li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .fby {
+    display: none;
+  }
+}

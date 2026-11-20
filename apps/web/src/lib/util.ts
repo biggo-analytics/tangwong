@@ -44,3 +44,9 @@ export function storeSet(key: string, value: unknown) {
     // private mode or storage disabled: settings simply are not remembered
   }
 }
+
+export function bytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10 * 1024 ? 1 : 0)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}

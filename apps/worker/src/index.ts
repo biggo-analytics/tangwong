@@ -1,8 +1,13 @@
 import {
   type BankView,
+  FILE_ID,
+  FileNameSchema,
+  FileTypeSchema,
   HouseNameSchema,
   type HouseView,
+  INLINE_IMAGE_TYPES,
   type LeagueRow,
+  MAX_FILE_BYTES,
   type Me,
   ProfileSchema,
   ROLES,
@@ -29,6 +34,7 @@ import {
 import { iceServers } from './ice';
 
 export { BankDO } from './bank-do';
+export { FileDO } from './file-do';
 export { SpaceDO } from './space-do';
 export { TableDO } from './table-do';
 
@@ -58,6 +64,10 @@ function allowedOrigins(c: Context<App>): Set<string> {
   return new Set([own, ...extra]);
 }
 
+/** File uploads are the only non-JSON write: a raw `application/octet-stream` body (also CSRF-safe). */
+const UPLOAD_PATH = /^\/api\/houses\/[a-z0-9]{10}\/files$/;
+const isUpload = (c: Context<App>) => c.req.method === 'POST' && UPLOAD_PATH.test(c.req.path);
+
 app.use('/api/*', async (c, next) => {
   const secret = c.env.SESSION_SECRET;
   if (!secret || secret.length < 32) throw fail(500, 'server_misconfigured');
@@ -66,18 +76,23 @@ app.use('/api/*', async (c, next) => {
   const stateChanging = c.req.method !== 'GET' && c.req.method !== 'HEAD';
   const upgrade = c.req.header('Upgrade') === 'websocket';
   if ((stateChanging || upgrade) && origin && !allowedOrigins(c).has(origin)) throw fail(403, 'bad_origin');
-  if (stateChanging && !upgrade && !(c.req.header('Content-Type') ?? '').startsWith('application/json'))
-    throw fail(400, 'json_required');
+  if (stateChanging && !upgrade) {
+    const type = c.req.header('Content-Type') ?? '';
+    if (isUpload(c) ? type !== 'application/octet-stream' : !type.startsWith('application/json'))
+      throw fail(400, isUpload(c) ? 'binary_required' : 'json_required');
+  }
   c.set('session', await readSession(secret, getCookie(c, SESSION_COOKIE)));
   await next();
   if (c.res.status !== 101) {
-    c.res.headers.set('Cache-Control', 'no-store');
+    if (!c.res.headers.has('Cache-Control')) c.res.headers.set('Cache-Control', 'no-store');
     c.res.headers.set('X-Content-Type-Options', 'nosniff');
     c.res.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   }
 });
 
-app.use('/api/*', bodyLimit({ maxSize: 8 * 1024, onError: (c) => c.json({ error: 'body_too_large' }, 413) }));
+const smallBody = bodyLimit({ maxSize: 8 * 1024, onError: (c) => c.json({ error: 'body_too_large' }, 413) });
+const fileBody = bodyLimit({ maxSize: MAX_FILE_BYTES, onError: (c) => c.json({ error: 'file_too_large' }, 413) });
+app.use('/api/*', (c, next) => (isUpload(c) ? fileBody(c, next) : smallBody(c, next)));
 
 async function body<S extends v.GenericSchema>(c: Context<App>, schema: S): Promise<v.InferOutput<S>> {
   let raw: unknown;
@@ -108,6 +123,7 @@ async function limit(c: Context<App>, bucket: string) {
 const secureCookie = (c: Context<App>) => new URL(c.req.url).protocol === 'https:';
 const space = (c: Context<App>, id: string) => c.env.SPACE.get(c.env.SPACE.idFromName(id), HINT);
 const bank = (c: Context<App>, id: string) => c.env.BANK.get(c.env.BANK.idFromName(id), HINT);
+const files = (c: Context<App>, id: string) => c.env.FILES.get(c.env.FILES.idFromName(id), HINT);
 
 function houseId(c: Context<App>): string {
   const id = c.req.param('id') ?? '';
@@ -329,6 +345,68 @@ app.get('/api/houses/:id/audit', async (c) => {
   const { id, role } = await member(c);
   if (role !== 'owner') throw fail(403, 'owner_only');
   return c.json(await bank(c, id).audit());
+});
+
+// ---------- shared files (แชร์ไฟล์) ----------
+app.post('/api/houses/:id/files', async (c) => {
+  const { s, id } = await member(c);
+  await limit(c, 'file');
+  const name = v.safeParse(FileNameSchema, c.req.query('name') ?? '');
+  if (!name.success) throw fail(400, 'bad_name');
+  const type = v.safeParse(FileTypeSchema, c.req.query('type') || 'application/octet-stream');
+  const data = await c.req.arrayBuffer();
+  const r = await files(c, id).put({
+    uid: s.uid,
+    by: s.name,
+    name: name.output,
+    type: type.success ? type.output : 'application/octet-stream',
+    data,
+  });
+  if ('error' in r)
+    throw r.error === 'too_large' ? new HTTPException(413, { message: 'file_too_large' }) : fail(400, 'empty_file');
+  const house = space(c, id);
+  await house.shareFile(r.file);
+  await house.filesRemoved(r.removed);
+  return c.json({ file: r.file }, 201);
+});
+
+app.get('/api/houses/:id/files', async (c) => {
+  const { id } = await member(c);
+  return c.json(await files(c, id).list());
+});
+
+function fileId(c: Context<App>): string {
+  const fid = c.req.param('fid') ?? '';
+  if (!FILE_ID.test(fid)) throw fail(404, 'no_file');
+  return fid;
+}
+
+app.get('/api/houses/:id/files/:fid', async (c) => {
+  const { id } = await member(c);
+  const r = await files(c, id).get(fileId(c));
+  if (!r) throw fail(404, 'no_file');
+  // Only raster images render in the page; anything else (HTML, SVG, PDF, scripts) is a download.
+  const inline = INLINE_IMAGE_TYPES.includes(r.file.type) && c.req.query('dl') === undefined;
+  const filename = encodeURIComponent(r.file.name).replace(/['()*]/g, (ch) => `%${ch.charCodeAt(0).toString(16)}`);
+  return new Response(r.data, {
+    headers: {
+      'Content-Type': inline ? r.file.type : 'application/octet-stream',
+      'Content-Length': String(r.file.size),
+      'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${filename}`,
+      'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
+      'Cross-Origin-Resource-Policy': 'same-origin',
+      'Cache-Control': 'private, max-age=604800, immutable',
+    },
+  });
+});
+
+app.post('/api/houses/:id/files/:fid/delete', async (c) => {
+  const { s, id, role } = await member(c);
+  const fid = fileId(c);
+  const r = await files(c, id).remove(fid, s.uid, role !== 'member');
+  if (!r.ok) throw fail(r.code === 'no_file' ? 404 : 403, r.code);
+  await space(c, id).filesRemoved([fid]);
+  return c.json({ ok: true });
 });
 
 app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404));

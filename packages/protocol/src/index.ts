@@ -1,4 +1,4 @@
-import type { LogEvent, PokView, Reveal, RoundResult } from '@tangwong/games';
+import type { DrawGuessView, LogEvent, PokView, Reveal, RoundResult } from '@tangwong/games';
 import * as v from 'valibot';
 import type { Look } from './look';
 import type { Dir } from './move';
@@ -113,8 +113,46 @@ export const SpaceClientSchema = v.variant('t', [
   v.object({ v: V, t: v.literal('event.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
   v.object({ v: V, t: v.literal('wb.stroke'), stroke: StrokeSchema }),
   v.object({ v: V, t: v.literal('wb.clear') }),
+  // Draw & guess (วาดทายคำ). The server owns the secret word, the timer and the scores.
+  v.object({ v: V, t: v.literal('dg.join') }),
+  v.object({ v: V, t: v.literal('dg.leave') }),
+  v.object({ v: V, t: v.literal('dg.start'), laps: intIn(1, 3) }),
+  v.object({ v: V, t: v.literal('dg.stroke'), stroke: StrokeSchema }),
+  v.object({ v: V, t: v.literal('dg.clear') }),
+  v.object({ v: V, t: v.literal('dg.guess'), text: shortText(40) }),
+  v.object({ v: V, t: v.literal('dg.skip') }),
+  v.object({ v: V, t: v.literal('dg.stop') }),
 ]);
 export type SpaceClientMsg = v.InferOutput<typeof SpaceClientSchema>;
+
+// ---- shared files ----
+/** Largest single upload. Files live in the house's FileDO (Durable Object SQLite), not R2. */
+export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+/** Total bytes kept per house; the oldest files are removed first. */
+export const HOUSE_FILE_QUOTA = 100 * 1024 * 1024;
+export const FILE_KEEP_DAYS = 30;
+/** Raster images are shown inline. Everything else (including SVG and HTML) is served as a download. */
+export const INLINE_IMAGE_TYPES: readonly string[] = [
+  'image/png',
+  'image/jpeg',
+  'image/gif',
+  'image/webp',
+  'image/avif',
+];
+export const FILE_ID = /^f[A-Za-z0-9]{15}$/;
+export const FileNameSchema = v.pipe(
+  v.string(),
+  v.trim(),
+  v.minLength(1),
+  v.maxLength(120),
+  v.regex(/^[^\p{Cc}/\\]*$/u, 'bad_name'),
+);
+export const FileTypeSchema = v.pipe(
+  v.string(),
+  v.toLowerCase(),
+  v.maxLength(100),
+  v.regex(/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/),
+);
 
 export type Parsed<T> = { ok: true; msg: T } | { ok: false; error: string };
 
@@ -155,6 +193,15 @@ export interface PeerInfo {
   lock: boolean;
   call: boolean;
 }
+export interface SharedFile {
+  id: string;
+  name: string;
+  type: string;
+  size: number;
+  uid: string;
+  by: string;
+  at: number;
+}
 export interface ChatMsg {
   id: number;
   uid: string;
@@ -162,6 +209,8 @@ export interface ChatMsg {
   text: string;
   scope: 'all' | 'near';
   at: number;
+  /** Set when the message announces a shared file. */
+  file?: SharedFile;
 }
 export interface Note {
   id: number;
@@ -214,6 +263,8 @@ export type SpaceServerMsg =
       events: HouseEvent[];
       strokes: Stroke[];
       tables: TableSummary[];
+      dg: DrawGuessView;
+      dgStrokes: Stroke[];
     }
   | { v: 1; t: 'join'; peer: PeerInfo }
   | { v: 1; t: 'leave'; sid: number }
@@ -234,6 +285,11 @@ export type SpaceServerMsg =
   | { v: 1; t: 'wb.stroke'; stroke: Stroke; sid: number }
   | { v: 1; t: 'wb.clear' }
   | { v: 1; t: 'tables'; tables: TableSummary[] }
+  | { v: 1; t: 'file.del'; ids: string[] }
+  | { v: 1; t: 'dg'; game: DrawGuessView }
+  | { v: 1; t: 'dg.stroke'; stroke: Stroke }
+  | { v: 1; t: 'dg.clear' }
+  | { v: 1; t: 'dg.guess'; uid: string; name: string; text: string; ok: boolean }
   | { v: 1; t: 'kicked' }
   | { v: 1; t: 'error'; code: string };
 

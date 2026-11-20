@@ -4,6 +4,7 @@ import { me } from '../lib/store';
 import { clock } from '../lib/util';
 import { ensurePerson } from '../world/people';
 import { Icon, Portrait } from './common';
+import { FileCard, shareFiles } from './Files';
 
 export function ChatPanel({
   house,
@@ -16,7 +17,9 @@ export function ChatPanel({
 }) {
   const [scope, setScope] = useState<'all' | 'near'>('all');
   const [text, setText] = useState('');
+  const [over, setOver] = useState(false);
   const list = useRef<HTMLOListElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const msgs = house.chat.value;
   const members = new Map(house.roster.value.map((p) => [p.uid, p]));
@@ -41,7 +44,22 @@ export function ChatPanel({
   };
 
   return (
-    <section class="chat px" aria-label="แชทในบ้าน">
+    <section
+      class={`chat px${over ? ' dropping' : ''}`}
+      aria-label="แชทในบ้าน"
+      onDragOver={(e) => {
+        if (!e.dataTransfer?.types.includes('Files')) return;
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        if (!e.dataTransfer?.files.length) return;
+        e.preventDefault();
+        setOver(false);
+        void shareFiles(house, e.dataTransfer.files);
+      }}
+    >
       <header>
         <h3>แชทในบ้าน</h3>
         <button type="button" class="icon-btn" aria-label="ปิดแชท" onClick={onClose}>
@@ -75,15 +93,44 @@ export function ChatPanel({
                   {clock(m.at)}
                   {m.scope === 'near' ? ' · คนใกล้ ๆ' : ''}
                 </time>
-                <p>{m.text}</p>
+                {m.file ? <FileCard house={house.id} file={m.file} /> : <p>{m.text}</p>}
               </div>
             </li>
           );
         })}
       </ol>
       <form onSubmit={send}>
+        <button
+          type="button"
+          class="icon-btn"
+          aria-label="แนบไฟล์ (หรือวาง/ลากไฟล์มาที่แชท)"
+          onClick={() => picker.current?.click()}
+        >
+          <Icon name="clip" />
+        </button>
+        <input
+          ref={picker}
+          type="file"
+          multiple
+          class="sr-only"
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={(e) => {
+            const el = e.target as HTMLInputElement;
+            void shareFiles(house, el.files).finally(() => {
+              el.value = '';
+            });
+          }}
+        />
         <input
           ref={input}
+          onPaste={(e) => {
+            const files = e.clipboardData?.files;
+            if (files?.length) {
+              e.preventDefault();
+              void shareFiles(house, files);
+            }
+          }}
           value={text}
           maxLength={300}
           placeholder={scope === 'near' ? 'กระซิบคนใกล้ ๆ…' : 'พิมพ์แซวเพื่อน…'}

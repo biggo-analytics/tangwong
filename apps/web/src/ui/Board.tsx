@@ -1,9 +1,11 @@
 import type { Stroke } from '@tangwong/protocol';
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import { me, toast } from '../lib/store';
 import { clock, day } from '../lib/util';
-import { Icon, Modal } from './common';
+import { ConfirmButton, Icon, Modal } from './common';
+import { FilesPane } from './Files';
 
 const NOTE_COLORS = ['#FFE58A', '#FFC2CF', '#BFE3FF', '#C9F2C7', '#E3D4FF'];
 const NOTE_NAMES = ['เหลือง', 'ชมพู', 'ฟ้า', 'เขียว', 'ม่วง'];
@@ -30,26 +32,33 @@ function drawStroke(g: CanvasRenderingContext2D, s: Stroke) {
   g.restore();
 }
 
-function Whiteboard({ house }: { house: HouseSession }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const [color, setColor] = useState(0);
-  const [width, setWidth] = useState(4);
-  const [erase, setErase] = useState(false);
+type Pen = { color: number; width: number; erase: boolean };
 
+/**
+ * Shared drawing surface: replays `strokes()`, listens for remote strokes and, when `enabled`,
+ * turns pointer input into normalised strokes sent in chunks of up to 300 points.
+ */
+function useSketch(
+  ref: { current: HTMLCanvasElement | null },
+  o: {
+    strokes: () => Stroke[];
+    listen: (fn: (s: Stroke | null) => void) => () => void;
+    send: (s: Stroke) => void;
+    enabled: boolean;
+    pen: Pen;
+  },
+) {
+  const { color, width, erase } = o.pen;
   useEffect(() => {
     const cv = ref.current!;
     const g = cv.getContext('2d')!;
     const redraw = () => {
       g.clearRect(0, 0, cv.width, cv.height);
-      for (const s of house.strokes) drawStroke(g, s);
+      for (const s of o.strokes()) drawStroke(g, s);
     };
     redraw();
-    const prev = house.onStroke;
-    house.onStroke = (s) => {
-      prev?.(s);
-      if (s) drawStroke(g, s);
-      else redraw();
-    };
+    const unlisten = o.listen((s) => (s ? drawStroke(g, s) : redraw()));
+    if (!o.enabled) return unlisten;
     let cur: number[] | null = null;
     const pt = (e: PointerEvent) => {
       const r = cv.getBoundingClientRect();
@@ -61,8 +70,7 @@ function Whiteboard({ house }: { house: HouseSession }) {
     const flush = (final: boolean) => {
       if (!cur || cur.length < 2) return;
       const s: Stroke = { c: color, w: erase ? 24 : width, e: erase, p: cur.slice(0, 400) };
-      house.send({ t: 'wb.stroke', stroke: s });
-      house.strokes.push(s);
+      o.send(s);
       // continue a long line as a new stroke that starts where this one ended
       cur = final ? null : cur.slice(-2);
     };
@@ -90,53 +98,282 @@ function Whiteboard({ house }: { house: HouseSession }) {
     cv.addEventListener('pointerup', up);
     cv.addEventListener('pointercancel', up);
     return () => {
-      house.onStroke = prev;
+      unlisten();
       cv.removeEventListener('pointerdown', down);
       cv.removeEventListener('pointermove', move);
       cv.removeEventListener('pointerup', up);
       cv.removeEventListener('pointercancel', up);
     };
-  }, [color, width, erase]);
+  }, [color, width, erase, o.enabled]);
+}
 
+function PenTools({ pen, setPen, children }: { pen: Pen; setPen: (p: Pen) => void; children?: ComponentChildren }) {
+  return (
+    <div class="wbtools">
+      {PEN_COLORS.map((c, i) => (
+        <button
+          type="button"
+          key={c}
+          class="sw3"
+          style={{ '--c': c }}
+          aria-pressed={!pen.erase && pen.color === i}
+          aria-label={`สีที่ ${i + 1}`}
+          onClick={() => setPen({ ...pen, color: i, erase: false })}
+        />
+      ))}
+      <select
+        value={String(pen.width)}
+        aria-label="ขนาดปากกา"
+        onChange={(e) => setPen({ ...pen, width: Number((e.target as HTMLSelectElement).value) })}
+      >
+        <option value="2">เส้นเล็ก</option>
+        <option value="4">เส้นกลาง</option>
+        <option value="9">เส้นใหญ่</option>
+      </select>
+      <button
+        type="button"
+        class="btn sm"
+        aria-pressed={pen.erase}
+        onClick={() => setPen({ ...pen, erase: !pen.erase })}
+      >
+        <Icon name="eraser" />
+        ยางลบ
+      </button>
+      {children}
+    </div>
+  );
+}
+
+function Whiteboard({ house }: { house: HouseSession }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [pen, setPen] = useState<Pen>({ color: 0, width: 4, erase: false });
+  useSketch(ref, {
+    strokes: () => house.strokes,
+    listen: (fn) => {
+      const prev = house.onStroke;
+      house.onStroke = (s) => {
+        prev?.(s);
+        fn(s);
+      };
+      return () => {
+        house.onStroke = prev;
+      };
+    },
+    send: (s) => {
+      house.send({ t: 'wb.stroke', stroke: s });
+      house.strokes.push(s);
+    },
+    enabled: true,
+    pen,
+  });
   return (
     <section class="bpane">
-      <div class="wbtools">
-        {PEN_COLORS.map((c, i) => (
-          <button
-            type="button"
-            key={c}
-            class="sw3"
-            style={{ '--c': c }}
-            aria-pressed={!erase && color === i}
-            aria-label={`สีที่ ${i + 1}`}
-            onClick={() => {
-              setColor(i);
-              setErase(false);
-            }}
-          />
-        ))}
-        <select
-          value={String(width)}
-          aria-label="ขนาดปากกา"
-          onChange={(e) => setWidth(Number((e.target as HTMLSelectElement).value))}
-        >
-          <option value="2">เส้นเล็ก</option>
-          <option value="4">เส้นกลาง</option>
-          <option value="9">เส้นใหญ่</option>
-        </select>
-        <button type="button" class="btn sm" aria-pressed={erase} onClick={() => setErase(!erase)}>
-          <Icon name="eraser" />
-          ยางลบ
-        </button>
+      <PenTools pen={pen} setPen={setPen}>
         <button type="button" class="btn sm" onClick={() => house.send({ t: 'wb.clear' })}>
           <Icon name="trash" />
           ล้างกระดาน
         </button>
-      </div>
+      </PenTools>
       <div class="wbwrap">
         <canvas ref={ref} width={1280} height={720} aria-label="ไวท์บอร์ด วาดด้วยเมาส์หรือนิ้ว" />
       </div>
       <p class="muted wbnote">วาดสด ทุกคนในบ้านเห็นพร้อมกัน และยังอยู่ให้คนที่เข้ามาทีหลังเห็น</p>
+    </section>
+  );
+}
+
+function useNow(active: boolean) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!active) return;
+    const t = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(t);
+  }, [active]);
+  return now;
+}
+
+function DrawGuess({ house }: { house: HouseSession }) {
+  const self = me.value!;
+  const game = house.dg.value;
+  const ref = useRef<HTMLCanvasElement>(null);
+  const logRef = useRef<HTMLOListElement>(null);
+  const [pen, setPen] = useState<Pen>({ color: 0, width: 4, erase: false });
+  const [guess, setGuess] = useState('');
+  const [laps, setLaps] = useState(1);
+  const drawing = game?.phase === 'draw';
+  const amDrawer = drawing && game?.drawer?.uid === self.uid;
+  const inGame = !!game?.players.some((p) => p.uid === self.uid && p.here);
+  const guessedIt = !!game?.players.find((p) => p.uid === self.uid)?.guessed;
+  const staff = house.role.value !== 'member';
+  const now = useNow(drawing || game?.phase === 'reveal');
+  const left = game ? Math.max(0, Math.ceil((game.endsAt - now) / 1000)) : 0;
+  const log = house.dgLog.value;
+
+  useSketch(ref, {
+    strokes: () => house.dgStrokes,
+    listen: (fn) => {
+      house.onDgStroke = fn;
+      return () => {
+        house.onDgStroke = undefined;
+      };
+    },
+    send: (s) => {
+      house.send({ t: 'dg.stroke', stroke: s });
+      house.dgStrokes.push(s);
+    },
+    enabled: !!amDrawer,
+    pen,
+  });
+  useEffect(() => {
+    logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
+  }, [log.length]);
+
+  const submit = (e: Event) => {
+    e.preventDefault();
+    const t = guess.trim();
+    if (!t) return;
+    house.send({ t: 'dg.guess', text: t });
+    setGuess('');
+  };
+
+  let headline: ComponentChildren = 'กดเข้าวง แล้วเริ่มเกมเมื่อมีเพื่อนอย่างน้อย 2 คน';
+  if (game?.phase === 'draw' && amDrawer)
+    headline = (
+      <span>
+        คำของคุณ: <b class="dgword">{game.word}</b>
+      </span>
+    );
+  else if (game?.phase === 'draw')
+    headline = (
+      <span>
+        {game.drawer?.name} กำลังวาด ·{' '}
+        {game.word ? (
+          <b class="dgword">{game.word}</b>
+        ) : (
+          <b class="dghint">
+            <span class="sr-only">คำมี {game.len} ตัว </span>
+            <span aria-hidden="true">
+              {game.hint}
+              {' _'.repeat(Math.max(0, game.len - (game.hint ? 1 : 0)))}
+            </span>
+          </b>
+        )}
+      </span>
+    );
+  else if (game?.phase === 'reveal')
+    headline = (
+      <span>
+        เฉลย: <b class="dgword">{game.last?.word}</b> · ทายถูก {game.last?.guessed ?? 0} คน
+      </span>
+    );
+  else if (game?.phase === 'over') headline = 'จบเกมแล้ว ดูคะแนนด้านขวา เริ่มใหม่ได้เลย';
+
+  const ranked = [...(game?.players ?? [])].sort((a, b) => b.score - a.score);
+
+  return (
+    <section class="bpane">
+      <div class="dg">
+        <div>
+          <div class="dg-top">
+            <span aria-live="polite">{headline}</span>
+            {(drawing || game?.phase === 'reveal') && (
+              <span class="dgtime" role="timer" aria-label={`เหลือ ${left} วินาที`}>
+                {left}
+              </span>
+            )}
+          </div>
+          {amDrawer && (
+            <PenTools pen={pen} setPen={setPen}>
+              <button type="button" class="btn sm" onClick={() => house.send({ t: 'dg.clear' })}>
+                <Icon name="trash" />
+                ล้าง
+              </button>
+              <button type="button" class="btn sm" onClick={() => house.send({ t: 'dg.skip' })}>
+                เปลี่ยนคำ
+              </button>
+            </PenTools>
+          )}
+          <div class={`wbwrap${amDrawer ? '' : ' readonly'}`}>
+            <canvas
+              ref={ref}
+              width={1280}
+              height={720}
+              aria-label={amDrawer ? 'กระดานวาด วาดคำของคุณให้เพื่อนทาย' : 'ภาพที่เพื่อนกำลังวาด'}
+            />
+          </div>
+        </div>
+        <div class="dg-side">
+          <div class="dgscore">
+            <b>{game && game.rounds > 0 && game.phase !== 'idle' ? `ตาที่ ${game.round}/${game.rounds}` : 'คนในวง'}</b>
+            {ranked.length === 0 && <span class="muted">ยังไม่มีใครเข้าวง</span>}
+            {ranked.map((p) => (
+              <span key={p.uid} class={p.here ? '' : 'muted'}>
+                {p.guessed ? '✓ ' : ''}
+                {p.uid === self.uid ? 'คุณ' : p.name}
+                {game?.drawer?.uid === p.uid && drawing ? ' ✏️' : ''} · {p.score} แต้ม
+              </span>
+            ))}
+          </div>
+          <ol id="dgLog" ref={logRef} aria-live="polite">
+            {log.map((l) => (
+              <li key={l.id} class={l.ok ? 'ok' : ''}>
+                <b>{l.uid === self.uid ? 'คุณ' : l.name}</b>
+                {l.ok ? 'ทายถูก!' : l.text}
+              </li>
+            ))}
+          </ol>
+          <form id="dgForm" onSubmit={submit}>
+            <input
+              value={guess}
+              maxLength={40}
+              placeholder={amDrawer ? 'คุณเป็นคนวาด' : guessedIt ? 'ทายถูกแล้ว รอเพื่อน' : 'พิมพ์คำที่ทาย…'}
+              aria-label="คำที่ทาย"
+              autoComplete="off"
+              disabled={!drawing || amDrawer || guessedIt || !inGame}
+              onInput={(e) => setGuess((e.target as HTMLInputElement).value)}
+            />
+            <button class="btn sm primary" type="submit" disabled={!drawing || amDrawer || guessedIt || !inGame}>
+              ทาย
+            </button>
+          </form>
+          <div class="dgctl">
+            {inGame ? (
+              <button type="button" class="btn sm ghost" onClick={() => house.send({ t: 'dg.leave' })}>
+                ออกจากวง
+              </button>
+            ) : (
+              <button type="button" class="btn sm" onClick={() => house.send({ t: 'dg.join' })}>
+                เข้าวง
+              </button>
+            )}
+            {inGame && !drawing && game?.phase !== 'reveal' && (
+              <>
+                <select
+                  value={String(laps)}
+                  aria-label="จำนวนรอบ"
+                  onChange={(e) => setLaps(Number((e.target as HTMLSelectElement).value))}
+                >
+                  <option value="1">วาดคนละ 1 ครั้ง</option>
+                  <option value="2">วาดคนละ 2 ครั้ง</option>
+                  <option value="3">วาดคนละ 3 ครั้ง</option>
+                </select>
+                <button type="button" class="btn sm primary" onClick={() => house.send({ t: 'dg.start', laps })}>
+                  เริ่มเกม
+                </button>
+              </>
+            )}
+            {(drawing || game?.phase === 'reveal') && (game?.host === self.uid || staff) && (
+              <ConfirmButton
+                class="btn sm ghost"
+                label="จบเกม"
+                confirm="จบเลย?"
+                onConfirm={() => house.send({ t: 'dg.stop' })}
+              />
+            )}
+          </div>
+          <p class="muted wbnote">ทายถูกเร็วได้แต้มมาก คนวาดได้ 5 แต้มต่อคนที่ทายถูก ครึ่งเวลาจะใบ้ตัวแรกให้ (แต้มสนุก ๆ ไม่ใช่ชิป)</p>
+        </div>
+      </div>
     </section>
   );
 }
@@ -207,19 +444,48 @@ function Notes({ house }: { house: HouseSession }) {
   );
 }
 
-export function BoardModal({ open, house, onClose }: { open: boolean; house: HouseSession; onClose: () => void }) {
-  const [tab, setTab] = useState<'notes' | 'wb'>('notes');
+export type BoardTab = 'notes' | 'wb' | 'dg' | 'files';
+const TABS: [BoardTab, string][] = [
+  ['notes', 'โน้ตบนบอร์ด'],
+  ['wb', 'ไวท์บอร์ด'],
+  ['dg', 'วาดทายคำ'],
+  ['files', 'ไฟล์'],
+];
+
+export function BoardModal({
+  open,
+  house,
+  onClose,
+  initial = 'notes',
+}: {
+  open: boolean;
+  house: HouseSession;
+  onClose: () => void;
+  initial?: BoardTab;
+}) {
+  const [tab, setTab] = useState<BoardTab>(initial);
+  useEffect(() => {
+    if (open) setTab(initial);
+  }, [open, initial]);
   return (
-    <Modal open={open} onClose={onClose} icon="note" title="บอร์ดใต้ถุน" sub="แปะโน้ตให้ทั้งบ้านเห็น หรือวาดเล่นด้วยกันบนไวท์บอร์ด">
+    <Modal
+      open={open}
+      onClose={onClose}
+      icon="note"
+      title="บอร์ดใต้ถุน"
+      sub="แปะโน้ต วาดเล่นด้วยกัน เล่นวาดทายคำ หรือแชร์ไฟล์ให้ทั้งบ้าน"
+    >
       <div class="tabs btabs" role="tablist">
-        <button type="button" role="tab" aria-selected={tab === 'notes'} onClick={() => setTab('notes')}>
-          โน้ตบนบอร์ด
-        </button>
-        <button type="button" role="tab" aria-selected={tab === 'wb'} onClick={() => setTab('wb')}>
-          ไวท์บอร์ด
-        </button>
+        {TABS.map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
+            {label}
+          </button>
+        ))}
       </div>
-      {tab === 'notes' ? <Notes house={house} /> : <Whiteboard house={house} />}
+      {tab === 'notes' && <Notes house={house} />}
+      {tab === 'wb' && <Whiteboard house={house} />}
+      {tab === 'dg' && <DrawGuess house={house} />}
+      {tab === 'files' && <FilesPane house={house} />}
     </Modal>
   );
 }

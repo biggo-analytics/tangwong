@@ -1,4 +1,5 @@
 import { batch, signal } from '@preact/signals';
+import type { DrawGuessView } from '@tangwong/games';
 import {
   type ChatMsg,
   type Dir,
@@ -42,6 +43,14 @@ export interface Notice {
 export type ConnStatus = 'connecting' | 'open' | 'retrying' | 'kicked' | 'closed';
 
 const MAX_CHAT = 200;
+
+export interface GuessLine {
+  id: number;
+  uid: string;
+  name: string;
+  text: string;
+  ok: boolean;
+}
 const wsUrl = (path: string) => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${path}`;
 
 /**
@@ -63,6 +72,11 @@ export class HouseSession {
   readonly unseen = signal(0);
   readonly strokeRev = signal(0);
   strokes: Stroke[] = [];
+  /** Draw & guess: the game as this member may see it, its guesses, and the current drawing. */
+  readonly dg = signal<DrawGuessView | null>(null);
+  readonly dgLog = signal<GuessLine[]>([]);
+  dgStrokes: Stroke[] = [];
+  onDgStroke?: (s: Stroke | null) => void;
   readonly ents = new Map<number, Ent>();
   chatOpen = false;
 
@@ -78,6 +92,7 @@ export class HouseSession {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private stopped = false;
   private noticeId = 0;
+  private guessId = 0;
 
   constructor(
     readonly id: string,
@@ -173,10 +188,13 @@ export class HouseSession {
           this.tables.value = m.tables;
           this.strokes = m.strokes;
           this.strokeRev.value += 1;
+          this.dg.value = m.dg;
+          this.dgStrokes = m.dgStrokes;
           this.syncRoster();
           this.status.value = 'open';
         });
         this.onStroke?.(null);
+        this.onDgStroke?.(null);
         this.onWelcome?.();
         return;
       case 'join':
@@ -252,6 +270,34 @@ export class HouseSession {
         return;
       case 'tables':
         this.tables.value = m.tables;
+        return;
+      case 'file.del': {
+        const gone = new Set(m.ids);
+        this.chat.value = this.chat.value.filter((c) => !c.file || !gone.has(c.file.id));
+        return;
+      }
+      case 'dg': {
+        const prev = this.dg.value;
+        this.dg.value = m.game;
+        const mine = m.game.phase === 'draw' && m.game.drawer?.uid === this.uid;
+        if (mine && (prev?.phase !== 'draw' || prev.drawer?.uid !== this.uid || prev.round !== m.game.round))
+          this.notify('ตาคุณวาดแล้ว เปิดบอร์ด → วาดทายคำ', 'info');
+        if (m.game.phase === 'draw' && prev?.round !== m.game.round) this.dgLog.value = [];
+        return;
+      }
+      case 'dg.stroke':
+        this.dgStrokes.push(m.stroke);
+        this.onDgStroke?.(m.stroke);
+        return;
+      case 'dg.clear':
+        this.dgStrokes = [];
+        this.onDgStroke?.(null);
+        return;
+      case 'dg.guess':
+        this.dgLog.value = [
+          ...this.dgLog.value,
+          { id: ++this.guessId, uid: m.uid, name: m.name, text: m.text, ok: m.ok },
+        ].slice(-80);
         return;
       case 'kicked':
         this.status.value = 'kicked';

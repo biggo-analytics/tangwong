@@ -1,27 +1,5 @@
-import { type BrowserContext, expect, type Page, test } from '@playwright/test';
-
-// Record every RTCPeerConnection so the test can check that voice/video really connected.
-const TRACK_PCS = `(() => {
-  const Orig = window.RTCPeerConnection;
-  window.__pcs = [];
-  window.RTCPeerConnection = function (...args) { const pc = new Orig(...args); window.__pcs.push(pc); return pc; };
-  window.RTCPeerConnection.prototype = Orig.prototype;
-})();`;
-
-async function person(ctx: BrowserContext, errors: string[]): Promise<Page> {
-  await ctx.addInitScript(TRACK_PCS);
-  const page = await ctx.newPage();
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => {
-    if (m.type() === 'error' && !/fonts\.g|Failed to load resource/.test(m.text())) errors.push(m.text());
-  });
-  return page;
-}
-
-async function onboard(page: Page, name: string) {
-  await page.getByLabel('ชื่อที่เพื่อนเรียก').fill(name);
-  await page.getByRole('button', { name: /^เข้าบ้าน$/ }).click();
-}
+import { expect, type Page, test } from '@playwright/test';
+import { onboard, person } from './helpers';
 
 test('two friends meet in a house: invite, presence, chat, board, schedule, voice, a round of pok deng, league and moderation', async ({
   browser,

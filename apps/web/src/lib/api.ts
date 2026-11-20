@@ -1,4 +1,4 @@
-import type { BankView, HouseView, LeagueRow, Look, Me, Role, RoundRecord } from '@tangwong/protocol';
+import type { BankView, HouseView, LeagueRow, Look, Me, Role, RoundRecord, SharedFile } from '@tangwong/protocol';
 
 export class ApiError extends Error {
   constructor(
@@ -24,6 +24,11 @@ const MESSAGES: Record<string, string> = {
   cannot_remove_owner: 'เชิญเจ้าของบ้านออกไม่ได้',
   bad_origin: 'คำขอนี้มาจากเว็บอื่น ระบบจึงไม่รับ',
   internal: 'ระบบขัดข้อง ลองใหม่อีกครั้ง',
+  file_too_large: 'ไฟล์ใหญ่เกิน 10 MB',
+  empty_file: 'ไฟล์ว่าง ส่งไม่ได้',
+  bad_name: 'ชื่อไฟล์ใช้ไม่ได้ ลองเปลี่ยนชื่อไฟล์ก่อน',
+  no_file: 'ไม่พบไฟล์นี้ อาจถูกลบไปแล้ว',
+  binary_required: 'ส่งไฟล์ไม่สำเร็จ',
   network: 'ต่อเน็ตไม่ได้ ลองใหม่อีกครั้ง',
 };
 export const errorText = (e: unknown) =>
@@ -48,6 +53,24 @@ async function req<T>(method: 'GET' | 'POST', path: string, body?: unknown): Pro
 
 const h = (id: string) => `/api/houses/${encodeURIComponent(id)}`;
 
+async function uploadFile(id: string, file: File): Promise<SharedFile> {
+  const q = new URLSearchParams({ name: file.name || 'file', type: file.type || 'application/octet-stream' });
+  let res: Response;
+  try {
+    res = await fetch(`${h(id)}/files?${q}`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: file,
+    });
+  } catch {
+    throw new ApiError(0, 'network');
+  }
+  const data = (await res.json().catch(() => ({}))) as { error?: string; file?: SharedFile };
+  if (!res.ok || !data.file) throw new ApiError(res.status, data.error ?? `http_${res.status}`);
+  return data.file;
+}
+
 export const api = {
   me: () => req<{ me: Me | null }>('GET', '/api/me').then((r) => r.me),
   saveMe: (name: string, look: Look) => req<{ me: Me }>('POST', '/api/me', { name, look }).then((r) => r.me),
@@ -67,6 +90,10 @@ export const api = {
   transfer: (id: string, to: string, amount: number, key: string, memo?: string) =>
     req<{ balance: number }>('POST', `${h(id)}/bank/transfer`, { to, amount, key, memo }),
   league: (id: string) => req<{ league: LeagueRow[] }>('GET', `${h(id)}/league`).then((r) => r.league),
+  upload: uploadFile,
+  files: (id: string) => req<{ files: SharedFile[]; used: number }>('GET', `${h(id)}/files`),
+  deleteFile: (id: string, fid: string) => req('POST', `${h(id)}/files/${fid}/delete`),
+  fileUrl: (id: string, fid: string, download = false) => `${h(id)}/files/${fid}${download ? '?dl=1' : ''}`,
   rounds: (id: string, table: string) =>
     req<{ rounds: RoundRecord[] }>('GET', `${h(id)}/tables/${table}/rounds?limit=20`).then((r) => r.rounds),
 };

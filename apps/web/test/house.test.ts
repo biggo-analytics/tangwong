@@ -35,6 +35,20 @@ const welcome: SpaceServerMsg = {
   events: [],
   strokes: [],
   tables: [],
+  dg: {
+    phase: 'idle',
+    round: 0,
+    rounds: 0,
+    host: null,
+    drawer: null,
+    len: 0,
+    hint: '',
+    endsAt: 0,
+    word: null,
+    players: [],
+    last: null,
+  },
+  dgStrokes: [],
 };
 
 beforeEach(() => {
@@ -48,6 +62,43 @@ afterEach(() => {
 });
 
 describe('HouseSession', () => {
+  it('tracks draw & guess and removes deleted files from chat', () => {
+    const h = new HouseSession('abcdefghij', 'me');
+    h.connect();
+    const ws = FakeWebSocket.instances[0]!;
+    ws.open();
+    ws.receive(welcome);
+    const file = { id: 'fAAAAAAAAAAAAAAA', name: 'a.png', type: 'image/png', size: 3, uid: 'x', by: 'x', at: 1 };
+    ws.receive({ v: 1, t: 'chat', msg: { id: 5, uid: 'x', name: 'x', text: 'a.png', scope: 'all', at: 1, file } });
+    expect(h.chat.value).toHaveLength(1);
+    ws.receive({ v: 1, t: 'file.del', ids: [file.id] });
+    expect(h.chat.value).toHaveLength(0);
+
+    const strokes: unknown[] = [];
+    h.onDgStroke = (s) => strokes.push(s);
+    ws.receive({
+      v: 1,
+      t: 'dg',
+      game: {
+        ...(welcome as Extract<SpaceServerMsg, { t: 'welcome' }>).dg,
+        phase: 'draw',
+        round: 1,
+        rounds: 2,
+        drawer: { uid: 'me', name: 'ฉัน' },
+        word: 'ช้าง',
+        len: 3,
+      },
+    });
+    expect(h.notices.value[0]?.text).toContain('ตาคุณวาด');
+    ws.receive({ v: 1, t: 'dg.stroke', stroke: { c: 0, w: 2, e: false, p: [1, 2] } });
+    ws.receive({ v: 1, t: 'dg.guess', uid: 'u2', name: 'บอย', text: 'ม้า', ok: false });
+    expect(h.dgStrokes).toHaveLength(1);
+    expect(h.dgLog.value.map((l) => l.text)).toEqual(['ม้า']);
+    ws.receive({ v: 1, t: 'dg.clear' });
+    expect(h.dgStrokes).toHaveLength(0);
+    expect(strokes).toEqual([{ c: 0, w: 2, e: false, p: [1, 2] }, null]);
+  });
+
   it('builds state from the welcome and keeps it current', () => {
     const h = new HouseSession('abcdefghij', 'me');
     h.connect();

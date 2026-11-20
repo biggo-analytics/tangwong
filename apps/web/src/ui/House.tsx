@@ -82,6 +82,21 @@ export function HouseApp({ id, invite }: { id: string; invite: string | null }) 
   return <HouseShell view={view} />;
 }
 
+const HOUSE_ERRORS: Record<string, string> = {
+  rate_limited: 'ส่งถี่เกินไป รอสักครู่',
+  not_allowed: 'คุณไม่มีสิทธิ์ทำรายการนี้',
+  bad_time: 'เวลานัดต้องอยู่ภายใน 60 วันข้างหน้า',
+  too_many_events: 'นัดเต็มแล้ว ลบนัดเก่าก่อน',
+  dg_need_players: 'วาดทายคำต้องมีอย่างน้อย 2 คนในวง',
+  dg_not_player: 'กดเข้าวงก่อน',
+  dg_full: 'วงวาดทายคำเต็มแล้ว',
+  dg_running: 'กำลังเล่นอยู่',
+  dg_skipped: 'เปลี่ยนคำได้ครั้งเดียวต่อตา',
+  dg_guessed: 'มีคนทายถูกแล้ว เปลี่ยนคำไม่ได้',
+  dg_too_many_strokes: 'วาดเยอะเกินไปแล้ว ลองล้างแล้ววาดใหม่',
+  dg_not_allowed: 'เฉพาะคนเริ่มเกมหรือผู้ดูแลบ้าน',
+};
+
 function HouseShell({ view }: { view: HouseView }) {
   const self = me.value!;
   const rt = useMemo(() => {
@@ -168,6 +183,15 @@ function HouseShell({ view }: { view: HouseView }) {
     }, every * 60_000);
     return () => clearTimeout(t);
   }, [modal.value === 'break']);
+
+  // errors the house reports over the socket, in Thai
+  useEffect(() => {
+    const code = house.lastError.value;
+    if (!code) return;
+    house.lastError.value = null;
+    const text = HOUSE_ERRORS[code];
+    if (text) toast(text);
+  }, [house.lastError.value]);
 
   // members change when someone new joins
   const rosterUids = useComputed(() => house.roster.value.map((p) => p.uid).join(','));

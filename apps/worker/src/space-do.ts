@@ -1,5 +1,20 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
+  cryptoRng,
+  DG_MAX_STROKES,
+  type DrawGuessState,
+  dgDeadline,
+  dgGuess,
+  dgInitial,
+  dgJoin,
+  dgLeave,
+  dgSkip,
+  dgStart,
+  dgStop,
+  dgTick,
+  dgView,
+} from '@tangwong/games';
+import {
   type ChatMsg,
   decodeMove,
   encodeRelay,
@@ -15,6 +30,7 @@ import {
   parseMessage,
   type Role,
   type Rsvp,
+  type SharedFile,
   SpaceClientSchema,
   type SpaceServerMsg,
   type Stroke,
@@ -56,6 +72,15 @@ export function canHear(a: PeerInfo, b: PeerInfo): boolean {
 /** Interfaces have no index signature; SqlStorage rows need one. */
 type Plain<T> = { [K in keyof T]: T[K] };
 type MemberRow = { uid: string; name: string; look: string; role: Role; joined: number; banned: number };
+type ChatRow = Omit<ChatMsg, 'file'> & { file: string | null };
+
+/** Schema changes after v0, applied in order and recorded in kv('schema'). Never edit a shipped entry. */
+const MIGRATIONS = [
+  `ALTER TABLE chat ADD COLUMN file TEXT;
+   ALTER TABLE chat ADD COLUMN fid TEXT;
+   CREATE INDEX IF NOT EXISTS chat_fid ON chat(fid);
+   CREATE TABLE IF NOT EXISTS dg_strokes(id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL);`,
+];
 
 /**
  * One house (บ้านของก๊วน): membership and roles, presence, movement relay within an interest area,
@@ -75,6 +100,17 @@ export class SpaceDO extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, name TEXT NOT NULL, game TEXT NOT NULL, at INTEGER NOT NULL, note TEXT NOT NULL, rsvp TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS strokes(id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS tables(tbl TEXT PRIMARY KEY, data TEXT NOT NULL);`);
+    this.migrate();
+  }
+
+  private migrate() {
+    const row = this.sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'schema'").toArray()[0];
+    const from = row ? Number(row.v) : 0;
+    if (from >= MIGRATIONS.length) return;
+    this.ctx.storage.transactionSync(() => {
+      for (const step of MIGRATIONS.slice(from)) this.sql.exec(step);
+      this.sql.exec("INSERT OR REPLACE INTO kv(k, v) VALUES ('schema', ?)", String(MIGRATIONS.length));
+    });
   }
 
   // ---------- membership (RPC from the Worker) ----------
@@ -206,6 +242,124 @@ export class SpaceDO extends DurableObject<Env> {
       .map((r) => JSON.parse(r.data) as TableSummary);
   }
 
+  /** FileDO stored a new upload: announce it in the house chat. */
+  async shareFile(file: SharedFile): Promise<void> {
+    const at = Date.now();
+    const row = this.sql
+      .exec<{ id: number }>(
+        "INSERT INTO chat(uid, name, text, scope, at, file, fid) VALUES (?, ?, ?, 'all', ?, ?, ?) RETURNING id",
+        file.uid,
+        file.by,
+        file.name,
+        at,
+        JSON.stringify(file),
+        file.id,
+      )
+      .one();
+    const msg: ChatMsg = { id: row.id, uid: file.uid, name: file.by, text: file.name, scope: 'all', at, file };
+    this.broadcast({ v: 1, t: 'chat', msg });
+  }
+
+  /** Files were deleted or expired: drop their chat announcements everywhere. */
+  async filesRemoved(ids: string[]): Promise<void> {
+    if (ids.length === 0) return;
+    for (const id of ids) this.sql.exec('DELETE FROM chat WHERE fid = ?', id);
+    this.broadcast({ v: 1, t: 'file.del', ids });
+  }
+
+  // ---------- draw & guess ----------
+  private dg(): DrawGuessState {
+    const row = this.sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'dg'").toArray()[0];
+    return row ? (JSON.parse(row.v) as DrawGuessState) : dgInitial();
+  }
+
+  private dgStrokes(): Stroke[] {
+    return this.sql
+      .exec<{ data: string }>('SELECT data FROM dg_strokes ORDER BY id')
+      .toArray()
+      .map((r) => JSON.parse(r.data) as Stroke);
+  }
+
+  /** Save, wake up at the next deadline, and send every peer their own view (only some may see the word). */
+  private dgCommit(prev: DrawGuessState, next: DrawGuessState) {
+    if (next === prev) return;
+    this.sql.exec("INSERT OR REPLACE INTO kv(k, v) VALUES ('dg', ?)", JSON.stringify(next));
+    const newTurn =
+      next.phase === 'draw' && (prev.phase !== 'draw' || prev.turn !== next.turn || prev.word !== next.word);
+    if (newTurn) {
+      this.sql.exec('DELETE FROM dg_strokes');
+      this.broadcast({ v: 1, t: 'dg.clear' });
+    }
+    const due = dgDeadline(next);
+    if (due !== null) void this.ctx.storage.setAlarm(due);
+    else void this.ctx.storage.deleteAlarm();
+    for (const { ws, p } of this.peers()) this.send(ws, { v: 1, t: 'dg', game: dgView(next, p.uid) });
+  }
+
+  override async alarm(): Promise<void> {
+    const prev = this.dg();
+    this.dgCommit(prev, dgTick(prev, Date.now(), cryptoRng()));
+  }
+
+  private dgMessage(
+    ws: WebSocket,
+    me: Peer,
+    m: Extract<v.InferOutput<typeof SpaceClientSchema>, { t: `dg.${string}` }>,
+  ) {
+    const s = this.dg();
+    const now = Date.now();
+    const staff = me.role === 'owner' || me.role === 'mod';
+    const fail = (code: string) => this.send(ws, { v: 1, t: 'error', code: `dg_${code}` });
+    switch (m.t) {
+      case 'dg.join': {
+        const r = dgJoin(s, me.uid, me.name);
+        if (!r.ok) return fail(r.code);
+        this.dgCommit(s, r.state);
+        return this.send(ws, { v: 1, t: 'dg', game: dgView(r.state, me.uid) });
+      }
+      case 'dg.leave':
+        return this.dgCommit(s, dgLeave(s, me.uid, now));
+      case 'dg.start': {
+        const r = dgStart(s, me.uid, m.laps, now, cryptoRng());
+        return r.ok ? this.dgCommit(s, r.state) : fail(r.code);
+      }
+      case 'dg.skip': {
+        const r = dgSkip(s, me.uid, now, cryptoRng());
+        return r.ok ? this.dgCommit(s, r.state) : fail(r.code);
+      }
+      case 'dg.stop': {
+        const r = dgStop(s, me.uid, staff);
+        return r.ok ? this.dgCommit(s, r.state) : fail(r.code);
+      }
+      case 'dg.stroke':
+      case 'dg.clear': {
+        if (s.phase !== 'draw' || s.drawer !== me.uid) return fail('not_drawer');
+        if (m.t === 'dg.clear') {
+          this.sql.exec('DELETE FROM dg_strokes');
+          return this.broadcast({ v: 1, t: 'dg.clear' });
+        }
+        const n = this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM dg_strokes').one().n;
+        if (n >= DG_MAX_STROKES) return fail('too_many_strokes');
+        this.sql.exec('INSERT INTO dg_strokes(data) VALUES (?)', JSON.stringify(m.stroke));
+        return this.broadcast({ v: 1, t: 'dg.stroke', stroke: m.stroke }, me.sid);
+      }
+      case 'dg.guess': {
+        const r = dgGuess(s, me.uid, m.text, now);
+        if (!r.ok) return fail(r.code);
+        // A correct guess is announced without the word.
+        this.broadcast({
+          v: 1,
+          t: 'dg.guess',
+          uid: me.uid,
+          name: me.name,
+          text: r.correct ? '' : m.text,
+          ok: r.correct,
+        });
+        return this.dgCommit(s, r.state);
+      }
+    }
+  }
+
   // ---------- realtime ----------
   private peers(): { ws: WebSocket; p: Peer }[] {
     return this.ctx.getWebSockets().map((ws) => ({ ws, p: ws.deserializeAttachment() as Peer }));
@@ -270,6 +424,8 @@ export class SpaceDO extends DurableObject<Env> {
       events: this.events(),
       strokes: this.strokes(),
       tables: this.tableList(),
+      dg: dgView(this.dg(), uid),
+      dgStrokes: this.dgStrokes(),
     });
     this.broadcast({ v: 1, t: 'join', peer: info(peer) }, sid);
     return new Response(null, { status: 101, webSocket: client });
@@ -277,11 +433,12 @@ export class SpaceDO extends DurableObject<Env> {
 
   private recentChat(): ChatMsg[] {
     return this.sql
-      .exec<Plain<ChatMsg>>(
-        "SELECT id, uid, name, text, scope, at FROM chat WHERE scope = 'all' ORDER BY id DESC LIMIT 60",
+      .exec<ChatRow>(
+        "SELECT id, uid, name, text, scope, at, file FROM chat WHERE scope = 'all' ORDER BY id DESC LIMIT 60",
       )
       .toArray()
-      .reverse();
+      .reverse()
+      .map(({ file, ...m }) => (file ? { ...m, file: JSON.parse(file) as SharedFile } : m));
   }
 
   private notes(): Note[] {
@@ -454,6 +611,8 @@ export class SpaceDO extends DurableObject<Env> {
       case 'wb.clear':
         this.sql.exec('DELETE FROM strokes');
         return this.broadcast({ v: 1, t: 'wb.clear' });
+      default:
+        return this.dgMessage(ws, me, m);
     }
   }
 
@@ -472,7 +631,14 @@ export class SpaceDO extends DurableObject<Env> {
     } catch {
       // already closed
     }
-    if (me) this.broadcast({ v: 1, t: 'leave', sid: me.sid }, me.sid);
+    if (!me) return;
+    this.broadcast({ v: 1, t: 'leave', sid: me.sid }, me.sid);
+    // Leave draw & guess once the member has no other open connection.
+    const still = this.peers().some(({ ws: other, p }) => other !== ws && p.uid === me.uid);
+    if (!still) {
+      const s = this.dg();
+      this.dgCommit(s, dgLeave(s, me.uid, Date.now()));
+    }
   }
 
   private send(ws: WebSocket, msg: SpaceServerMsg) {
