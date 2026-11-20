@@ -89,6 +89,7 @@
 ผู้ใช้ขอ "ทำต่อให้เสร็จทั้งหมด ทดสอบด้วย ตื่นเช้ามาพร้อมใช้งาน · มีประสิทธิภาพ มีมาตรฐาน ปลอดภัย ดูแลรักษาง่าย"
 
 **ทำแล้ว**
+
 - Auth: guest session คุกกี้ลงลายเซ็น HMAC (HttpOnly, SameSite=Lax, Secure) · บ้าน + ลิงก์ชวนหมดอายุได้ · role owner/mod/member · เชิญออก = ban + ตัดการเชื่อมต่อ
 - Worker: Hono routes ใหม่ (me, houses, join, invite, leave, kick, role, ws, tables, rounds, bank, salary, transfer, league, audit, ice) · เช็ก Origin, JSON-only, body limit 8 KB, rate limit binding, security headers
 - SpaceDO: สมาชิก, chat + near/whisper, signalling WebRTC, บอร์ดโน้ต, นัด + RSVP, ไวท์บอร์ดเก็บถาวร, สรุปโต๊ะ · TableDO: ตัวตนจาก Worker, คืนที่นั่งคนที่ปิดโต๊ะ, รายงานโต๊ะเข้าบ้าน, ส่งสถิติลีก · BankDO: stats/daily/board, hasSalary
