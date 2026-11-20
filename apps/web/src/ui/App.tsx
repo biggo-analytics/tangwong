@@ -1,0 +1,55 @@
+import { useEffect } from 'preact/hooks';
+import { api } from '../lib/api';
+import { me, route, toasts } from '../lib/store';
+import { Home } from './Home';
+import { HouseApp } from './House';
+import { ProfileForm } from './Profile';
+
+export function App() {
+  useEffect(() => {
+    api
+      .me()
+      .then((m) => {
+        me.value = m;
+      })
+      .catch(() => {
+        me.value = null;
+      });
+  }, []);
+
+  const r = route.value;
+  let page = null;
+  if (me.value === undefined)
+    page = (
+      <main class="center-page">
+        <p class="muted">กำลังโหลด…</p>
+      </main>
+    );
+  else if (!me.value)
+    page = (
+      <main class="center-page onboard">
+        <div class="onboard-intro">
+          <img src="/icons/icon-192.png" alt="" width={72} height={72} />
+          <h1>ตั้งวง</h1>
+          <p>บ้านพิกเซลให้ก๊วนเพื่อนมาล้อมวงเล่นไพ่ คุยเสียง วิดีโอ แชท และแชร์จอด้วยกัน</p>
+          {r.name === 'house' && <p class="pill live">มีคนชวนคุณเข้าบ้าน ตั้งชื่อก่อนแล้วเข้าได้เลย</p>}
+        </div>
+        <ProfileForm title="คุณชื่ออะไร" />
+      </main>
+    );
+  else if (r.name === 'house') page = <HouseApp key={r.id} id={r.id} invite={r.invite} />;
+  else page = <Home />;
+
+  return (
+    <>
+      {page}
+      <div id="toasts" role="status" aria-live="polite">
+        {toasts.value.map((t) => (
+          <div class="toast" key={t.id}>
+            {t.text}
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}

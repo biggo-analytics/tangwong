@@ -1,0 +1,26 @@
+{
+  "name": "tangwong",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.17.1",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "start": "pnpm --filter @tangwong/web build && pnpm --filter @tangwong/worker dev",
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "e2e": "pnpm --filter @tangwong/web e2e",
+    "typecheck": "turbo run typecheck",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm e2e",
+    "deploy": "pnpm --filter @tangwong/web build && pnpm --filter @tangwong/worker run deploy"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.8",
+    "turbo": "2.11.13",
+    "typescript": "5.9.3"
+  }
+}

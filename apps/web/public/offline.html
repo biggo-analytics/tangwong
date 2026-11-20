@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#4A4FE0">
+<title>ตั้งวง · ออฟไลน์</title>
+<style>
+:root{--bg:#F3F2EE;--card:#fff;--ink:#252A47;--ink2:#646A85;--accent:#4A4FE0}
+@media (prefers-color-scheme:dark){:root{--bg:#12131C;--card:#1C1E2C;--ink:#ECEDF6;--ink2:#A2A6BE;--accent:#8F93FF}}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);font-family:"Anuphan","Noto Sans Thai",system-ui,sans-serif;padding:16px}
+main{max-width:360px;text-align:center;background:var(--card);border-radius:20px;padding:28px 24px;box-shadow:0 10px 30px rgba(0,0,0,.12)}
+img{width:72px;height:72px;image-rendering:pixelated;border-radius:16px}
+h1{font-size:22px;margin:14px 0 6px}
+p{color:var(--ink2);margin:0 0 18px;line-height:1.5}
+button{font:inherit;font-weight:600;padding:10px 18px;border:0;border-radius:12px;background:var(--accent);color:#fff;cursor:pointer}
+</style>
+</head>
+<body>
+<main>
+  <img src="/icons/icon-192.png" alt="">
+  <h1>ตอนนี้ออฟไลน์อยู่</h1>
+  <p>ใต้ถุนต้องต่อเน็ตถึงจะเจอเพื่อนในก๊วน ต่อเน็ตแล้วกดลองใหม่ได้เลย</p>
+  <button type="button" onclick="location.reload()">ลองใหม่</button>
+</main>
+</body>
+</html>

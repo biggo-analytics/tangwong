@@ -1,0 +1,167 @@
+import type { Member, Role } from '@tangwong/protocol';
+import { useEffect, useState } from 'preact/hooks';
+import { api, errorText } from '../lib/api';
+import { me, toast } from '../lib/store';
+import { ensurePerson } from '../world/people';
+import { ConfirmButton, Icon, Modal, Portrait } from './common';
+
+export function InviteModal({
+  open,
+  houseId,
+  houseName,
+  onClose,
+}: {
+  open: boolean;
+  houseId: string;
+  houseName: string;
+  onClose: () => void;
+}) {
+  const [days, setDays] = useState(7);
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    if (!open) return;
+    setUrl('');
+    api
+      .invite(houseId, days)
+      .then((r) => setUrl(r.url))
+      .catch((e) => toast(errorText(e)));
+  }, [open, days]);
+  const text = `มาล้อมวงที่ ${houseName} ใน ตั้งวง กัน กดลิงก์นี้เพื่อเข้าบ้าน (ใช้ได้ ${days} วัน): ${url}`;
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast('คัดลอกลิงก์ชวนแล้ว');
+    } catch {
+      toast('คัดลอกไม่ได้ ลองเลือกข้อความแล้วคัดลอกเอง');
+    }
+  };
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      icon="invite"
+      title="ชวนเพื่อนเข้าบ้าน"
+      sub="ใครมีลิงก์นี้ก็เข้าบ้านได้ ส่งเฉพาะคนในก๊วน"
+      size="sm"
+    >
+      <div class="invite">
+        <label class="field">
+          ลิงก์ชวน
+          <input readOnly value={url || 'กำลังสร้างลิงก์…'} onFocus={(e) => (e.target as HTMLInputElement).select()} />
+        </label>
+        <label class="field">
+          ใช้ได้นาน
+          <select value={String(days)} onChange={(e) => setDays(Number((e.target as HTMLSelectElement).value))}>
+            <option value="1">1 วัน</option>
+            <option value="7">7 วัน</option>
+            <option value="30">30 วัน</option>
+          </select>
+        </label>
+        <div class="row">
+          <button type="button" class="btn primary" disabled={!url} onClick={() => void copy()}>
+            คัดลอกลิงก์
+          </button>
+          <a
+            class="btn"
+            target="_blank"
+            rel="noopener noreferrer"
+            href={url ? `https://line.me/R/share?text=${encodeURIComponent(text)}` : undefined}
+          >
+            ส่งทาง LINE
+          </a>
+          {'share' in navigator && (
+            <button
+              type="button"
+              class="btn"
+              disabled={!url}
+              onClick={() => void navigator.share({ title: 'ตั้งวง', text, url }).catch(() => undefined)}
+            >
+              แชร์
+            </button>
+          )}
+        </div>
+        <p class="fine">ลิงก์หมดอายุเองตามเวลาที่เลือก ถ้าเชิญใครออกจากบ้าน เขาจะใช้ลิงก์เดิมกลับเข้ามาไม่ได้</p>
+      </div>
+    </Modal>
+  );
+}
+
+const ROLE_TEXT: Record<Role, string> = { owner: 'เจ้าของบ้าน', mod: 'ผู้ช่วยดูแล', member: 'สมาชิก' };
+
+export function MembersModal(props: {
+  open: boolean;
+  houseId: string;
+  members: Member[];
+  role: Role;
+  online: Set<string>;
+  onClose: () => void;
+  onChanged: () => void;
+}) {
+  const self = me.value!;
+  return (
+    <Modal
+      open={props.open}
+      onClose={props.onClose}
+      icon="friends"
+      title="สมาชิกในบ้าน"
+      sub="เจ้าของบ้านตั้งผู้ช่วยดูแลได้ ผู้ช่วยเชิญคนป่วนออกได้"
+      size="md"
+    >
+      <ul class="members">
+        {props.members.map((m) => {
+          const canKick =
+            m.uid !== self.uid &&
+            m.role !== 'owner' &&
+            (props.role === 'owner' || (props.role === 'mod' && m.role === 'member'));
+          return (
+            <li key={m.uid}>
+              <Portrait pid={ensurePerson(m.uid, m.name, m.look)} />
+              <div class="pinfo">
+                <b>
+                  {m.name}
+                  {m.uid === self.uid && <em>คุณ</em>}
+                </b>
+                <span>
+                  {ROLE_TEXT[m.role]} · {props.online.has(m.uid) || m.uid === self.uid ? 'ออนไลน์' : 'ออฟไลน์'}
+                </span>
+              </div>
+              {props.role === 'owner' && m.role !== 'owner' && (
+                <button
+                  type="button"
+                  class="btn sm"
+                  onClick={() =>
+                    void api
+                      .setRole(props.houseId, m.uid, m.role === 'mod' ? 'member' : 'mod')
+                      .then(props.onChanged)
+                      .catch((e) => toast(errorText(e)))
+                  }
+                >
+                  {m.role === 'mod' ? 'ถอดผู้ช่วย' : 'ตั้งเป็นผู้ช่วย'}
+                </button>
+              )}
+              {canKick && (
+                <ConfirmButton
+                  class="btn sm stop"
+                  label="เชิญออก"
+                  confirm="ยืนยัน"
+                  onConfirm={() =>
+                    void api
+                      .kick(props.houseId, m.uid)
+                      .then(() => {
+                        toast(`เชิญ ${m.name} ออกแล้ว`);
+                        props.onChanged();
+                      })
+                      .catch((e) => toast(errorText(e)))
+                  }
+                />
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <p class="fine pad">
+        <Icon name="shield" /> คนที่ถูกเชิญออกจะถูกตัดการเชื่อมต่อทันทีและใช้ลิงก์ชวนเดิมกลับเข้ามาไม่ได้
+      </p>
+    </Modal>
+  );
+}

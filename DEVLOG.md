@@ -1,0 +1,102 @@
+# DEVLOG: ตั้งวง (TangWong)
+
+> เปิด session ให้อ่านไฟล์นี้ก่อน ปิด session ให้บันทึกว่าทำอะไรไป ตัดสินใจอะไร อะไรค้าง และงานถัดไป
+
+## 2026-11-20: Session 1
+
+**ทำแล้ว**
+
+- ผู้ใช้เปลี่ยนชื่อโปรเจกต์จาก Taitoon (ใต้ถุน) เป็น **ตั้งวง (TangWong)** ให้ใช้เป็น `APP_NAME` ใน config เมื่อเริ่มเขียนโค้ด
+- สำรวจห้องตัวอย่างของ Pixel Base (`?s=woklx6`) โดยเข้าแบบปิดไมค์และกล้อง → `docs/research/pixel-base-ui-notes.md`
+- สร้างต้นแบบ UI ไฟล์เดียว → `docs/design/mockups/tangwong-ui.html` (artifact: https://claude.ai/artifact/HoovQM6mx8G7QmvkH2QTV2)
+  - ฉากใต้ถุนที่เดินได้ (WASD/ลูกศร/คลิก, Shift วิ่ง, E นั่ง), วงรัศมีเสียง, zone, สลับกลางวัน/กลางคืน, NPC ตัวอย่าง, แชท, emote, ปาของ, วิทยุ chiptune
+  - Modal "ตั้งวง" เลือกเกม พร้อม chip กติกาบ้านที่เปิดปิดได้
+  - วงป๊อกเด้งที่เล่นจริงได้ 1 ตา: ลงชิป แจก จั่ว/ไม่จั่ว (มีวงแหวนจับเวลา) เปิดไพ่ จ่ายชิป อวดไพ่ เติมบอท และตรวจความยุติธรรมด้วย SHA-256 commit–reveal
+  - ภาพ pixel ทุกชิ้นวาดด้วยโค้ด (canvas/SVG) ไม่มี asset ภายนอก ส่วนฟอนต์มาจาก Google Fonts
+
+**ตัดสินใจ**
+
+- ภาษาภาพ: panel ขอบหยักแบบพิกเซลพร้อมเงาแข็ง สีหลักคราม (`#2D4BA0`) สีรองขมิ้น (`#E7B12F`) ฟอนต์ Anuphan / Chakra Petch / Pixelify Sans
+- หลังไพ่เป็นลายผ้าขาวม้า, ปาของ 4 อย่าง (ไข่ รองเท้าแตะ ดอกไม้ หัวใจ), คำใน UI ใช้ "ลงชิป" ไม่ใช้คำที่สื่อถึงการพนัน
+
+**ข้อจำกัดของต้นแบบ**
+
+- กติกาป๊อกเด้งในต้นแบบเป็นแบบย่อ (ป๊อก > ตอง > เรียง > ผี > แต้ม) ยังไม่ได้ cross-check ตาม Phase 2
+- ไมค์ กล้อง และแชร์จอเป็นแค่หน้าตา สับไพ่ฝั่ง client (ของจริงต้องทำใน TableDO)
+- ยังไม่ได้บันทึก screenshot ลง `docs/research/screens/` และยังไม่ได้ดู network/console ของ Pixel Base
+
+**ค้าง / ถัดไป**
+
+- รอ feedback จากผู้ใช้เรื่องต้นแบบ UI (ทิศทางภาพ, layout, ความรู้สึก)
+- Phase 1 ตาม prompt ยังไม่ครบ: feature inventory, tech observations, benchmarks
+- ห้ามเขียนโค้ด production จนกว่าผู้ใช้จะอนุมัติ Phase 1–4
+
+## 2026-11-20: Session 1 (ต่อ) · ต้นแบบ UI v2
+
+**ผู้ใช้ขอเพิ่ม**
+
+1. ปรับหน้าตาให้ใกล้ Gather (gather.town/virtual-office) มากขึ้น
+2. ฟีเจอร์ virtual office: แชร์ไฟล์ แชร์จอ คอลวิดีโอทั้งบ้าน คุยด้วยเสียง และแชท
+3. ทุกเกมต้องเล่นกับคนจริงออนไลน์ได้ และเติมบอทเป็นเพื่อนได้
+4. ป๊อกเด้งต้องมีการสับไพ่และตัดไพ่
+5. ไพ่ต้องดูชัดขึ้น
+
+**ทำแล้ว** (`docs/design/mockups/tangwong-ui.html`, artifact เดิม version 2)
+
+- หน้าตาแบบ Gather: HUD เป็นการ์ดมุมมน เงานุ่ม สีเน้นคราม-ม่วง แผนที่โทนพาสเทลสว่างขึ้น ป้ายชื่อเป็น pill สีเข้ม ป้ายรวมชื่อทั้งวง และ video tile ลอยเหนือหัวคนที่อยู่ในระยะเสียง การ์ด "กำลังเล่นอยู่ตรงนี้" มีปุ่มปิดเสียงและเข้าร่วม ส่วน dock เป็นแถบสีเข้ม
+- เสียง: ไมค์มี popover เลือกอุปกรณ์ แสดงระดับเสียง ตัดเสียงรบกวน กดค้าง Space เพื่อพูด และสไลเดอร์ปรับระยะได้ยิน (ปรับวงรัศมีจริง)
+- คอลทั้งบ้าน: ตาราง video tile, คนทยอยเข้าคอล, ตัวบ่งชี้คนพูด, ยกมือ, รีแอค, ย่อคอลไปเดินเล่นได้, ป้ายแจ้งว่าไม่มีการบันทึก
+- แชร์จอ: เลือกได้ 3 แบบ (แท็บ หน้าต่าง ทั้งจอ) แสดงเป็น PiP ในบ้าน, ขึ้นจอใหญ่ในคอล และขึ้นทีวีในแผนที่
+- แชทแบ่ง ทั้งบ้าน/คนใกล้ ๆ, มีตัวบอกว่ากำลังพิมพ์, แนบไฟล์ และลากไฟล์มาวางได้ มีแท็บไฟล์ของบ้านและเปิดดูรูปขนาดใหญ่ได้
+- ป๊อกเด้ง: เจ้ามือสับไพ่ (มี animation), หมุนคนตัด, ผู้เล่นเลือกจุดตัดเองหรือเคาะไม่ตัด และขอสับใหม่ได้ตาละครั้ง ค่าล็อก commit ทำบนสำรับก่อนตัด แล้วหน้าตรวจความยุติธรรมตรวจทั้ง hash และการตัด
+- ที่นั่งว่าง: ชวนคนจริงที่ออนไลน์ (ตอบรับหรือปฏิเสธได้) หรือเติมบอท 3 ระดับ (ไอ้ด่าง ง่าย, พี่หมู กลาง, ป้าแจ่ม ยาก) ซึ่งตัดสินใจและลงชิปต่างกัน และสั่งให้บอทลุกได้
+- ไพ่ใหม่: พื้นขาว ดอกเป็น vector ตัวเลขใช้ Kanit มีมุมบนและล่าง ไพ่หน้าคน (J/Q/K) มีกรอบ ขนาดใหญ่ขึ้น (ของเรา 76×106 px)
+
+**ข้อจำกัด**
+
+- หน้า artifact ใช้กล้อง ไมค์ จับภาพหน้าจอ และ WebRTC ไม่ได้ ภาพในคอลและจอที่แชร์จึงเป็นของจำลอง ไฟล์ที่แชร์อยู่ในเบราว์เซอร์ผู้ใช้เท่านั้น
+- คนในบ้านทั้งหมดยังเป็นข้อมูลตัวอย่าง ยังไม่มี multiplayer จริง
+
+**ถัดไป**
+
+- รอผู้ใช้เลือกฟีเจอร์เพิ่มเติมจากรายการข้อเสนอ แล้วกลับไปทำ Phase 1 ให้ครบ
+
+## 2026-11-21: Session 1 (ต่อ) · ต้นแบบ v3 + เริ่มระบบจริง
+
+**ต้นแบบ UI v3** (artifact version 3, เปิด capability room/user/db/downloads)
+
+- บีบไพ่ (ลากจากมุมขวาล่างเพื่อเปิด), โค้ชคิดโอกาสจริง, banter ของบอท, replay ทีละจังหวะ, การ์ดไฮไลต์ PNG (บันทึกรูป/ส่งเข้าแชท/แชร์ข้อความลง LINE)
+- นัดวง + RSVP + ตัวอย่างข้อความ LINE, กระดิ่งแจ้งเตือน (เพื่อนออนไลน์), โหมดคนดู + ส่องไพ่, ลีก/เหรียญ 12 แบบ/สรุปคืนนี้
+- บอร์ดใต้ถุน (โน้ตที่ทุกคนเห็น), ไวท์บอร์ดสด, วาดทายคำ, ห้องกระซิบล็อกได้ + เคาะประตู, เมนูจัดการคน (owner), เตือนให้พัก + หน้าพัก
+- multiplayer จริงใน artifact: เพื่อนที่เปิดลิงก์เดียวกันจะเห็นกันเดินผ่าน `room` presence ส่วนแชท โน้ตบอร์ด และนัดวงเก็บใน `db` (collection `chat`, `board`, `events`) ปาของ วาดไวท์บอร์ด และวาดทายคำส่งผ่าน room topic
+- ทดสอบอัตโนมัติใน Chrome ครบทุก flow ไม่มี error ที่ console และทดสอบ db ด้วยการเขียน probe แล้วลบออก
+
+**ระบบจริง (monorepo)** — ผู้ใช้สั่งให้เริ่มพัฒนาแล้ว
+
+- `packages/games`: ป๊อกเด้ง (สับ, commit, ตัด/เคาะ/สับใหม่, แจก, จั่ว, timeout, settle แบบ zero-sum มี cap, หมุนเจ้ามือ/คนตัด), playerView, บอท 3 ระดับ, โค้ช, SHA-256 แบบ sync · 43 test, coverage 98%
+- `packages/protocol`: Valibot schema + binary move 6/8 byte · 4 test
+- `apps/worker`: Hono + SpaceDO/TableDO/BankDO (hibernation, alarm, SQLite, escrow) · 9 test ใน workerd รวมเกมจริงผ่าน WebSocket
+- `apps/web`: PWA (manifest, sw, icons, offline, ปุ่มติดตั้ง) · 3 test · ตรวจใน Chrome แล้วว่าติดตั้งได้ และเล่นจริงกับ worker ใน `wrangler dev` ได้
+- CI: lint, typecheck, test, bundle budget, preview (PR), deploy (main) · ADR 0001–0005, `docs/design/architecture.md`, `docs/plan/ROADMAP.md`
+- ขนาด worker bundle 133 KiB (gzip 34 KiB)
+
+**ตัดสินใจ**: raw DO API แทน PartyServer · escrow แทนเขียน ledger ทุกตา · commit ก่อนตัด · PWA เฉพาะแอปจริง (artifact รัน service worker ไม่ได้)
+
+**ค้าง / ถัดไป**: ต่อ UI ต้นแบบกับ WebSocket จริง, auth (Arctic + D1) + invite, Phase 2 research กติกา, Realtime SFU, client React + Phaser, ใส่ Cloudflare secrets ใน GitHub · ยังไม่ได้ commit git (รอผู้ใช้สั่ง)
+
+## 2026-11-21 (กลางคืน): ระบบจริงพร้อมใช้งาน
+
+ผู้ใช้ขอ "ทำต่อให้เสร็จทั้งหมด ทดสอบด้วย ตื่นเช้ามาพร้อมใช้งาน · มีประสิทธิภาพ มีมาตรฐาน ปลอดภัย ดูแลรักษาง่าย"
+
+**ทำแล้ว**
+- Auth: guest session คุกกี้ลงลายเซ็น HMAC (HttpOnly, SameSite=Lax, Secure) · บ้าน + ลิงก์ชวนหมดอายุได้ · role owner/mod/member · เชิญออก = ban + ตัดการเชื่อมต่อ
+- Worker: Hono routes ใหม่ (me, houses, join, invite, leave, kick, role, ws, tables, rounds, bank, salary, transfer, league, audit, ice) · เช็ก Origin, JSON-only, body limit 8 KB, rate limit binding, security headers
+- SpaceDO: สมาชิก, chat + near/whisper, signalling WebRTC, บอร์ดโน้ต, นัด + RSVP, ไวท์บอร์ดเก็บถาวร, สรุปโต๊ะ · TableDO: ตัวตนจาก Worker, คืนที่นั่งคนที่ปิดโต๊ะ, รายงานโต๊ะเข้าบ้าน, ส่งสถิติลีก · BankDO: stats/daily/board, hasSalary
+- Web: เขียนใหม่ด้วย Vite + Preact + signals (ยกหน้าตาและ pixel art จากต้นแบบ v3) · โลก canvas, ไทล์กล้องเหนือหัว, WebRTC mesh (เสียงตามระยะ, ห้องกระซิบ, คอลทั้งบ้าน, แชร์จอ, push-to-talk, เลือกอุปกรณ์), โต๊ะป๊อกเด้ง (บีบไพ่, ตัด/เคาะ/สับใหม่, โค้ช, ตรวจสำรับ, replay, การ์ดไฮไลต์), บอร์ด, นัดวง, ลีก/เหรียญ/สรุปคืนนี้/โอนชิป/เงินเดือน, สมาชิก, ลิงก์ชวน, เตือนให้พัก, วิทยุ
+- PWA: manifest, service worker precache hashed assets, `_headers` (CSP ไม่มี inline script)
+- Test: games 43 · protocol 6 · worker 19 · web unit 6 · PWA 3 · e2e Playwright 2 (2 คนจริง + WebRTC connected) รัน 4 รอบติดผ่าน 8/8
+- Docs: tech-stack, DEPLOY, SECURITY, ASSET_LICENSES, ADR 0006–0008, architecture (Mermaid), ROADMAP
+
+**บั๊กที่เจอและแก้**: class `.center` ชน CSS เดิม · ที่นั่งโต๊ะซ้อนกัน → จัดวางซ้าย/ขวา/บน · ตาราง ลีก ชน `.who` · Esc ของ modal พลาดในแท็บพื้นหลัง → `useLayoutEffect` + focus dialog · `confirm()` → ปุ่มยืนยันสองจังหวะ
+
+**ยังไม่ได้ทำ (ต้องใช้บัญชี/ข้อมูลของผู้ใช้ หรือรอ spec)**: deploy จริง (รอผู้ใช้สั่ง), LINE/Google login, เตือนเข้า LINE กลุ่มอัตโนมัติ, ดัมมี่ (รอค้นกติกา), แชร์ไฟล์ (R2), วาดทายคำ, Realtime SFU สำหรับวงใหญ่ · ยังไม่ได้ git commit

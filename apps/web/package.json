@@ -1,0 +1,28 @@
+{
+  "name": "@tangwong/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run && vite build && node --test scripts/pwa.test.mjs",
+    "typecheck": "tsc --noEmit -p .",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@preact/signals": "2.11.4",
+    "@tangwong/games": "workspace:*",
+    "@tangwong/protocol": "workspace:*",
+    "preact": "10.29.2",
+    "valibot": "1.5.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "happy-dom": "21.0.4",
+    "typescript": "5.9.3",
+    "vite": "8.3.8",
+    "vitest": "4.1.12"
+  }
+}

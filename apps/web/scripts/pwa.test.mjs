@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist');
+const read = (f) => fs.readFileSync(path.join(dist, f));
+const pngSize = (buf) => {
+  assert.deepEqual([...buf.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+  return [buf.readUInt32BE(16), buf.readUInt32BE(20)];
+};
+
+test('manifest meets Chrome installability requirements', () => {
+  const m = JSON.parse(read('manifest.webmanifest'));
+  assert.ok(m.name && m.short_name);
+  assert.equal(m.display, 'standalone');
+  assert.ok(m.start_url.startsWith('/'));
+  const sizes = new Set(m.icons.map((i) => i.sizes));
+  assert.ok(sizes.has('192x192') && sizes.has('512x512'));
+  assert.ok(m.icons.some((i) => i.purpose === 'maskable'));
+  for (const icon of m.icons) {
+    const [w, h] = pngSize(read(icon.src.slice(1)));
+    assert.equal(`${w}x${h}`, icon.sizes);
+  }
+});
+
+test('index links the manifest, loads the app bundle that registers the service worker', () => {
+  const html = read('index.html').toString();
+  assert.match(html, /^<!doctype html>/);
+  assert.match(html, /<link rel="manifest" href="\/manifest.webmanifest">/);
+  assert.match(html, /<title>ตั้งวง<\/title>/);
+  assert.match(html, /<script type="module" crossorigin src="\/assets\/index-[\w-]+\.js"><\/script>/);
+  const js = fs.readdirSync(path.join(dist, 'assets')).find((f) => f.endsWith('.js'));
+  const bundle = read(`assets/${js}`).toString();
+  assert.match(bundle, /serviceWorker/);
+  assert.match(bundle, /beforeinstallprompt/);
+  assert.doesNotMatch(html, /<script>(?!<\/script>)/, 'no inline scripts (CSP script-src self)');
+});
+
+test('service worker is versioned, caches the shell and never caches the API', () => {
+  const sw = read('sw.js').toString();
+  assert.doesNotMatch(sw, /__BUILD_VERSION__/);
+  assert.match(sw, /startsWith\('\/api\/'\)/);
+  for (const f of ['/offline.html', '/icons/icon-192.png', '/manifest.webmanifest']) assert.ok(sw.includes(`"${f}"`));
+  assert.match(sw, /"\/assets\/index-[\w-]+\.js"/, 'precaches the hashed bundle');
+  assert.ok(read('offline.html').toString().includes('ออฟไลน์'));
+  pngSize(read('icons/apple-touch-icon.png'));
+  const headers = read('_headers').toString();
+  assert.match(headers, /Content-Security-Policy: default-src 'self'; script-src 'self';/);
+  assert.match(headers, /frame-ancestors 'none'/);
+});

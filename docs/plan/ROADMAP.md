@@ -1,0 +1,57 @@
+# แผนการพัฒนา ตั้งวง (TangWong)
+
+> อัปเดต 2026-11-21 · ต้นแบบ UI v3: `docs/design/mockups/tangwong-ui.html` (https://claude.ai/artifact/HoovQM6mx8G7QmvkH2QTV2)
+> ต้นแบบ v3 ใช้เป็นสเปกหน้าตาและพฤติกรรม ส่วนระบบจริงอยู่ใน monorepo นี้และรันบน Cloudflare free tier
+
+## สถาปัตยกรรม (ดูรายละเอียดใน `docs/design/architecture.md`)
+
+```
+apps/web           Vite + Preact PWA: หน้าแรก, บ้าน, โต๊ะ, แชท, คอล, บอร์ด, นัดวง, ลีก (ติดตั้งใน Chrome ได้)
+apps/worker        Cloudflare Worker: Hono API + Durable Objects
+                     SpaceDO  บ้าน: presence, เดิน (binary 6 byte), แชท + ประวัติ, zone, ห้องกระซิบ, ปาของ, เคาะประตู
+                     TableDO  โต๊ะ: เกมแบบ authoritative, สับ + commit + ตัด, playerView, alarm สำหรับเวลาและบอท, log ตาย้อนหลัง
+                     BankDO   ก๊วน: ledger แบบ double-entry, idempotent, buy-in/escrow/cash-out, โอน, ยืม/คืน, เงินเดือน
+packages/games     กติกาแบบ pure function ใช้ร่วม server/client: ป๊อกเด้ง, บอท 3 ระดับ, โค้ช, SHA-256 แบบ sync
+packages/protocol  Valibot schema ของทุกข้อความ (มี v ทุกข้อความ) + การเข้ารหัสการเดินแบบ binary
+```
+
+## Milestones
+
+| M                      | ขอบเขต                                                                                                                                                       | สถานะ                                                                                  |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| **M0 Foundation**      | monorepo, TS strict, Biome, Vitest, wrangler, CI (lint, typecheck, test, bundle budget, e2e, preview, deploy), PWA                                           | ✅ เสร็จ                                                                                |
+| **M1 Pixel world**     | บ้านจริง: guest login (คุกกี้ลงลายเซ็น), สร้างบ้าน, ลิงก์ชวนหมดอายุได้, role owner/mod/member, เดิน/เห็นกัน, แชททั้งบ้าน/คนใกล้, ห้องกระซิบล็อกได้ + เคาะประตู, ปาของ, อีโมต, แจ้งเตือน | ✅ เสร็จ · เหลือ LINE/Google login (ต้องใช้ client id ของเจ้าของระบบ)                       |
+| **M2 Voice/Video**     | WebRTC P2P mesh: เสียงตามระยะ (ยิ่งใกล้ยิ่งดัง), กล้องเป็นไทล์เหนือหัว, แชร์จอ, คอลทั้งบ้าน, push-to-talk, เลือกอุปกรณ์, ตัดเสียงรบกวน, TURN (ใส่ key)                             | ✅ เสร็จสำหรับก๊วน ≤ 8 คน · เหลือ Realtime SFU สำหรับวงใหญ่                                  |
+| **M3 Table + ป๊อกเด้ง**  | TableDO, คนจริง + บอท 3 ระดับ, สับ + commit–reveal + ตัด/เคาะ/สับใหม่, บีบไพ่, timer, คนดู + ส่องไพ่, โค้ช, ตรวจความยุติธรรม, replay, การ์ดไฮไลต์                            | ✅ เสร็จ                                                                                |
+| **M4 Chip economy**    | ledger, escrow, เงินเดือนรายวัน, โอนชิป, ประวัติ                                                                                                                   | ✅ เสร็จ · ยืม/ทวงมีใน BankDO แต่ยังไม่มีหน้า UI                                               |
+| **M5 ดัมมี่**             | ค้นกติกาหลายแหล่ง → engine + house rules + บอท                                                                                                                  | ⚪ รอ spec (ป้าย "เร็ว ๆ นี้" ในบ้าน)                                                       |
+| **M6 Social fun**      | บอร์ดโน้ต, ไวท์บอร์ด (เก็บถาวร), ลีก/เหรียญ/ฉายา, สรุปคืนนี้, วิทยุ 8 บิต, เตือนให้พัก                                                                                        | ✅ เสร็จ · เหลือวาดทายคำ, แชร์ไฟล์ (ต้องเปิด R2)                                             |
+| **M7 Community**       | นัดวง + RSVP + แชร์ลง LINE                                                                                                                                     | ✅ เสร็จ · เหลือเตือนอัตโนมัติเข้า LINE กลุ่ม (ต้องใช้ LINE Messaging API token), room editor, ธีม |
+| **M8 Polish & launch** | perf budget (มีใน CI), a11y (Biome a11y rules), security headers + CSP, rate limit                                                                            | 🟡 เหลือ load test, PDPA notice, usage meter                                            |
+
+## งานถัดไป (เรียงตามลำดับ)
+
+1. **Deploy** ขึ้นบัญชี Cloudflare ของคุณ (ดู `docs/DEPLOY.md`) แล้วเล่นจริงกับก๊วน เก็บ feedback
+2. **Phase 2 research**: ตรวจกติกาป๊อกเด้งและดัมมี่จากหลายแหล่ง ปรับค่าเริ่มต้นของ house rules แล้วทำดัมมี่
+3. **LINE login + เตือนนัดเข้า LINE กลุ่ม** (ต้องสร้าง LINE Developers channel ของคุณเอง)
+4. **Realtime SFU** เมื่อมีวงใหญ่กว่า 8 คน
+5. แชร์ไฟล์ (R2), วาดทายคำ, room editor และธีมบ้าน
+
+## คำสั่งที่ใช้บ่อย
+
+```
+pnpm install
+pnpm dev          # Vite (http://localhost:5173) + wrangler dev (8787) พร้อม hot reload
+pnpm start        # build แล้วเสิร์ฟแบบ production ที่ http://localhost:8787 (ติดตั้งเป็นแอปได้)
+pnpm e2e          # Playwright: 2 คนจริง + WebRTC
+pnpm test         # test ทุก package (games coverage ≥ 90%)
+pnpm typecheck && pnpm lint
+pnpm deploy       # ต้อง login wrangler ก่อน
+```
+
+## ข้อจำกัดที่ต้องจำ
+
+- ชิปไม่มีมูลค่าเป็นเงิน ห้ามเติมหรือแลกเป็นเงินจริง
+- ใน DO ห้ามมี `setInterval` หรือ tick loop ให้ใช้ alarm อย่างเดียว เพื่อให้ hibernate ได้
+- ทุกข้อความจาก client ต้องผ่าน schema และ rate limit (มีแล้วใน TableDO/SpaceDO)
+- กติกาในต้นแบบเป็นแบบย่อ ค่าเริ่มต้นใน engine อาจเปลี่ยนหลังทำ Phase 2

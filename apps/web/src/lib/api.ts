@@ -1,0 +1,72 @@
+import type { BankView, HouseView, LeagueRow, Look, Me, Role, RoundRecord } from '@tangwong/protocol';
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+  ) {
+    super(code);
+  }
+}
+
+const MESSAGES: Record<string, string> = {
+  no_session: 'ต้องตั้งชื่อก่อนเข้าบ้าน',
+  not_member: 'ยังไม่ได้เป็นสมาชิกบ้านนี้ ต้องมีลิงก์ชวนจากคนในบ้าน',
+  bad_invite: 'ลิงก์ชวนนี้ใช้ไม่ได้หรือหมดอายุแล้ว ขอลิงก์ใหม่จากคนในบ้าน',
+  banned: 'คุณถูกเชิญออกจากบ้านนี้แล้ว',
+  no_house: 'ไม่พบบ้านนี้',
+  rate_limited: 'ทำรายการถี่เกินไป รอสักครู่แล้วลองใหม่',
+  insufficient: 'ชิปไม่พอ',
+  no_member: 'ไม่พบสมาชิกคนนี้',
+  not_allowed: 'คุณไม่มีสิทธิ์ทำรายการนี้',
+  owner_only: 'เฉพาะเจ้าของบ้าน',
+  owner_cannot_leave: 'เจ้าของบ้านออกจากบ้านตัวเองไม่ได้',
+  cannot_remove_owner: 'เชิญเจ้าของบ้านออกไม่ได้',
+  bad_origin: 'คำขอนี้มาจากเว็บอื่น ระบบจึงไม่รับ',
+  internal: 'ระบบขัดข้อง ลองใหม่อีกครั้ง',
+  network: 'ต่อเน็ตไม่ได้ ลองใหม่อีกครั้ง',
+};
+export const errorText = (e: unknown) =>
+  e instanceof ApiError ? (MESSAGES[e.code] ?? e.code) : e instanceof Error ? e.message : String(e);
+
+async function req<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      credentials: 'same-origin',
+      headers: method === 'POST' ? { 'Content-Type': 'application/json' } : undefined,
+      body: method === 'POST' ? JSON.stringify(body ?? {}) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, 'network');
+  }
+  const data = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) throw new ApiError(res.status, data.error ?? `http_${res.status}`);
+  return data as T;
+}
+
+const h = (id: string) => `/api/houses/${encodeURIComponent(id)}`;
+
+export const api = {
+  me: () => req<{ me: Me | null }>('GET', '/api/me').then((r) => r.me),
+  saveMe: (name: string, look: Look) => req<{ me: Me }>('POST', '/api/me', { name, look }).then((r) => r.me),
+  logout: () => req('POST', '/api/logout'),
+  createHouse: (name: string) => req<{ house: HouseView }>('POST', '/api/houses', { name }).then((r) => r.house),
+  house: (id: string) => req<{ house: HouseView }>('GET', h(id)).then((r) => r.house),
+  join: (id: string, invite: string) =>
+    req<{ house: HouseView }>('POST', `${h(id)}/join`, { invite }).then((r) => r.house),
+  invite: (id: string, days = 7) => req<{ invite: string; url: string }>('POST', `${h(id)}/invite`, { days }),
+  leave: (id: string) => req('POST', `${h(id)}/leave`),
+  kick: (id: string, uid: string) => req('POST', `${h(id)}/members/${uid}/kick`),
+  setRole: (id: string, uid: string, role: Exclude<Role, 'owner'>) =>
+    req('POST', `${h(id)}/members/${uid}/role`, { role }),
+  ice: (id: string) => req<{ iceServers: RTCIceServer[] }>('GET', `${h(id)}/ice`).then((r) => r.iceServers),
+  bank: (id: string) => req<BankView>('GET', `${h(id)}/bank`),
+  salary: (id: string) => req<{ balance: number }>('POST', `${h(id)}/bank/salary`),
+  transfer: (id: string, to: string, amount: number, key: string, memo?: string) =>
+    req<{ balance: number }>('POST', `${h(id)}/bank/transfer`, { to, amount, key, memo }),
+  league: (id: string) => req<{ league: LeagueRow[] }>('GET', `${h(id)}/league`).then((r) => r.league),
+  rounds: (id: string, table: string) =>
+    req<{ rounds: RoundRecord[] }>('GET', `${h(id)}/tables/${table}/rounds?limit=20`).then((r) => r.rounds),
+};

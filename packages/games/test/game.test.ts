@@ -1,0 +1,228 @@
+import { describe, expect, it } from 'vitest';
+import {
+  applyPok,
+  botBets,
+  botStep,
+  code,
+  createTable,
+  freshDeck,
+  type PokAction,
+  type PokState,
+  parseRules,
+  pokdeng,
+  type Result,
+  seededRng,
+  verifyDeal,
+  viewPok,
+} from '../src/index';
+
+const RULES = parseRules({ maxSeats: 6, rotateDealerEvery: 2, turnSeconds: 10, cutSeconds: 10 });
+let now = 1_000;
+const rng = seededRng(99);
+const ctx = () => ({ rng, now });
+
+function must(r: Result<PokState>): PokState {
+  if (!r.ok) throw new Error(`${r.code}: ${r.message}`);
+  return r.state;
+}
+const act = (s: PokState, a: PokAction) => must(applyPok(s, a, ctx()));
+
+/** A full deck whose first cards are `prefix`, the rest in natural order. */
+function craft(prefix: string[]): string {
+  const rest = freshDeck()
+    .map(code)
+    .filter((c) => !prefix.includes(c));
+  return [...prefix, ...rest].join(',');
+}
+
+function table(): PokState {
+  let s = createTable(RULES);
+  s = act(s, { t: 'sit', seat: 0, id: 'dealer', name: 'เจ๊หน่อย', chips: 5000 });
+  s = act(s, { t: 'sit', seat: 1, id: 'a', name: 'แพรว', chips: 2000 });
+  s = act(s, { t: 'sit', seat: 2, id: 'b', name: 'พี่หมู', chips: 2000, bot: 'hard' });
+  s = act(s, { t: 'bet', id: 'a', amount: 100 });
+  s = act(s, { t: 'bet', id: 'b', amount: 50 });
+  return s;
+}
+
+/** Start a round and deal from a crafted deck (order: seat1, seat2, dealer, seat1, seat2, dealer, draws…). */
+function dealt(s: PokState, prefix: string[]): PokState {
+  let t = act(s, { t: 'start', id: 'a' });
+  expect(t.phase).toBe('cut');
+  t = { ...t, preDeck: craft(prefix) };
+  return act(t, { t: 'cut', id: t.seats[t.cutter!]!.id, at: 0 });
+}
+
+const totalChips = (s: PokState) => s.seats.reduce((a, x) => a + (x?.chips ?? 0), 0);
+
+describe('ป๊อกเด้ง round flow', () => {
+  it('plays a full round: pok reveals early, draw, dealer stands, zero-sum settle', () => {
+    const s0 = table();
+    const before = totalChips(s0);
+    // a: 5S KH (5) · b: 9S QH (pok 9) · dealer: 6C KD (6) · a draws 3D → 8 points
+    let s = dealt(s0, ['5S', '9S', '6C', 'KH', 'QH', 'KD', '3D']);
+    expect(s.phase).toBe('deciding');
+    expect(s.seats[2]!.revealed).toBe(true);
+    expect(s.turn).toBe(1);
+    expect(applyPok(s, { t: 'draw', id: 'b' }, ctx())).toMatchObject({ ok: false, code: 'not_your_turn' });
+    s = act(s, { t: 'draw', id: 'a' });
+    expect(s.phase).toBe('dealer');
+    expect(s.turn).toBe(0);
+    s = act(s, { t: 'stand', id: 'dealer' });
+    expect(s.phase).toBe('settled');
+    expect(s.results.find((r) => r.id === 'a')).toMatchObject({ delta: 100, label: '8 แต้ม' });
+    expect(s.results.find((r) => r.id === 'b')).toMatchObject({ delta: 50, label: 'ป๊อกเก้า' });
+    expect(s.results.find((r) => r.id === 'dealer')!.delta).toBe(-150);
+    expect(totalChips(s)).toBe(before);
+    expect(pokdeng.isRoundOver(s)).toBe(true);
+    expect(pokdeng.score(s).reduce((a, d) => a + d.delta, 0)).toBe(0);
+  });
+
+  it('ends the round at once when the dealer has pok', () => {
+    const s = dealt(table(), ['5S', '2S', '9S', 'KH', '4D', 'KC']);
+    expect(s.phase).toBe('settled');
+    expect(s.results.find((r) => r.id === 'a')!.delta).toBe(-100);
+    expect(s.results.find((r) => r.id === 'b')!.delta).toBe(-50);
+  });
+
+  it('caps losses at the chips a player has and payouts at the dealer’s chips', () => {
+    let s = createTable(RULES);
+    s = act(s, { t: 'sit', seat: 0, id: 'dealer', name: 'd', chips: 60 });
+    s = act(s, { t: 'sit', seat: 1, id: 'a', name: 'a', chips: 10 });
+    s = act(s, { t: 'sit', seat: 2, id: 'b', name: 'b', chips: 500 });
+    s = act(s, { t: 'bet', id: 'a', amount: 10 });
+    s = act(s, { t: 'bet', id: 'b', amount: 100 });
+    const before = totalChips(s);
+    // a: 2C 3D (5) · b: 9D KD (pok 9, deng ×2) · dealer: 3S 3H then draws 3C → tong ×5
+    s = dealt(s, ['2C', '9D', '3S', '3D', 'KD', '3H', '3C']);
+    s = act(s, { t: 'stand', id: 'a' });
+    s = act(s, { t: 'draw', id: 'dealer' });
+    expect(s.phase).toBe('settled');
+    const byId = Object.fromEntries(s.results.map((r) => [r.id, r.delta]));
+    expect(byId.b).toBe(60 + 10); // dealer can pay only what it holds after collecting from a
+    expect(byId.a).toBe(-10);
+    expect(totalChips(s)).toBe(before);
+    expect(s.seats.every((x) => !x || x.chips >= 0)).toBe(true);
+  });
+
+  it('times out the cut as a knock and idle turns as stand', () => {
+    let s = act(table(), { t: 'start', id: 'a' });
+    expect(applyPok(s, { t: 'timeout' }, ctx())).toMatchObject({ ok: false, code: 'not_due' });
+    now += 11_000;
+    s = act(s, { t: 'timeout' });
+    expect(s.cut).toBe(0);
+    expect(s.log.some((e) => e.k === 'knock')).toBe(true);
+    while (s.phase === 'deciding' || s.phase === 'dealer') {
+      now += 11_000;
+      s = act(s, { t: 'timeout' });
+    }
+    expect(s.phase).toBe('settled');
+    expect(applyPok(s, { t: 'timeout' }, ctx())).toMatchObject({ ok: false });
+  });
+
+  it('allows one reshuffle for the cutter and changes the commitment', () => {
+    let s = act(table(), { t: 'start', id: 'a' });
+    const cutter = s.seats[s.cutter!]!.id;
+    const first = s.commit;
+    s = act(s, { t: 'reshuffle', id: cutter });
+    expect(s.commit).not.toBe(first);
+    expect(applyPok(s, { t: 'reshuffle', id: cutter }, ctx())).toMatchObject({ ok: false, code: 'no_reshuffle' });
+    expect(applyPok(s, { t: 'cut', id: 'dealer', at: 3 }, ctx())).toMatchObject({ ok: false, code: 'not_cutter' });
+    expect(applyPok(s, { t: 'cut', id: cutter, at: 60 }, ctx())).toMatchObject({ ok: false, code: 'bad_cut' });
+  });
+
+  it('rotates the cutter and the dealer', () => {
+    let s = table();
+    const cutters: number[] = [];
+    for (let round = 0; round < 2; round++) {
+      s = act(s, { t: 'start', id: 'a' });
+      cutters.push(s.cutter!);
+      s = act(s, { t: 'cut', id: s.seats[s.cutter!]!.id, at: 5 });
+      while (s.phase === 'deciding' || s.phase === 'dealer') s = act(s, { t: 'stand', id: s.seats[s.turn!]!.id });
+    }
+    expect(new Set(cutters).size).toBe(2);
+    expect(s.dealer).toBe(1);
+  });
+
+  it('skips the cut when the house rule turns it off', () => {
+    let s = createTable(parseRules({ cut: false }));
+    s = act(s, { t: 'sit', seat: 0, id: 'd', name: 'd', chips: 500 });
+    s = act(s, { t: 'sit', seat: 1, id: 'p', name: 'p', chips: 500 });
+    s = act(s, { t: 'start', id: 'p' });
+    expect(['deciding', 'dealer', 'settled']).toContain(s.phase);
+    expect(s.cutter).toBeNull();
+  });
+
+  it('rejects invalid moves with a reason', () => {
+    const s = table();
+    const r = (a: PokAction) => applyPok(s, a, ctx());
+    expect(r({ t: 'sit', seat: 1, id: 'z', name: 'z', chips: 1 })).toMatchObject({ code: 'seat_taken' });
+    expect(r({ t: 'sit', seat: 9, id: 'z', name: 'z', chips: 1 })).toMatchObject({ code: 'bad_seat' });
+    expect(r({ t: 'sit', seat: 4, id: 'a', name: 'a', chips: 1 })).toMatchObject({ code: 'already_seated' });
+    expect(r({ t: 'sit', seat: 4, id: 'z', name: 'z', chips: -1 })).toMatchObject({ code: 'bad_chips' });
+    expect(r({ t: 'bet', id: 'a', amount: 5 })).toMatchObject({ code: 'bet_range' });
+    expect(r({ t: 'bet', id: 'dealer', amount: 50 })).toMatchObject({ code: 'dealer_no_bet' });
+    expect(r({ t: 'bet', id: 'nobody', amount: 50 })).toMatchObject({ code: 'not_seated' });
+    expect(r({ t: 'start', id: 'nobody' })).toMatchObject({ code: 'not_seated' });
+    expect(r({ t: 'draw', id: 'a' })).toMatchObject({ code: 'not_your_turn' });
+    expect(r({ t: 'leave', id: 'nobody' })).toMatchObject({ code: 'not_seated' });
+    expect(r({ t: 'peek', id: 'nobody', on: true })).toMatchObject({ code: 'not_seated' });
+    const noBets = act(act(s, { t: 'bet', id: 'a', amount: 0 }), { t: 'bet', id: 'b', amount: 0 });
+    expect(applyPok(noBets, { t: 'start', id: 'a' }, ctx())).toMatchObject({ code: 'no_players' });
+    const inRound = act(s, { t: 'start', id: 'a' });
+    expect(applyPok(inRound, { t: 'leave', id: 'a' }, ctx())).toMatchObject({ code: 'in_round' });
+    expect(applyPok(inRound, { t: 'bet', id: 'a', amount: 50 }, ctx())).toMatchObject({ code: 'in_round' });
+    expect(applyPok(inRound, { t: 'start', id: 'a' }, ctx())).toMatchObject({ code: 'in_round' });
+    expect(applyPok(inRound, { t: 'sit', seat: 4, id: 'z', name: 'z', chips: 1 }, ctx())).toMatchObject({
+      code: 'in_round',
+    });
+  });
+
+  it('moves the dealer chair when the dealer leaves between rounds', () => {
+    const s = act(table(), { t: 'leave', id: 'dealer' });
+    expect(s.dealer).toBe(1);
+    expect(act(s, { t: 'leave', id: 'b' }).seats[2]).toBeNull();
+  });
+});
+
+describe('player views keep secrets', () => {
+  it('shows only your own hand, hides the deck, and reveals everything after settling', () => {
+    let s = table();
+    s = act(s, { t: 'peek', id: 'b', on: true });
+    s = act(s, { t: 'start', id: 'a' });
+    s = act(s, { t: 'cut', id: s.seats[s.cutter!]!.id, at: 17 });
+    const mine = viewPok(s, 'a');
+    expect(mine.you).toBe(1);
+    expect(mine.seats[1]!.cards.every((c) => c !== null)).toBe(true);
+    if (!s.seats[0]!.revealed) expect(mine.seats[0]!.cards.every((c) => c === null)).toBe(true);
+    const json = JSON.stringify(mine);
+    expect(json).not.toContain(s.salt);
+    expect(json).not.toContain('preDeck":"');
+    const spectator = viewPok(s, null);
+    expect(spectator.you).toBeNull();
+    expect(spectator.seats[2]!.cards.every((c) => c !== null)).toBe(true);
+    expect(spectator.seats[1]!.cards.every((c) => c === null) || s.seats[1]!.revealed).toBe(true);
+    while (s.phase === 'deciding' || s.phase === 'dealer') s = act(s, { t: 'stand', id: s.seats[s.turn!]!.id });
+    const after = viewPok(s, 'a');
+    expect(after.seats.filter(Boolean).every((x) => x!.cards.every((c) => c !== null))).toBe(true);
+    expect(verifyDeal(after.reveal!)).toEqual({ hashOk: true, cutOk: true });
+    expect(after.reveal!.cut).toBe(17);
+  });
+});
+
+describe('bots', () => {
+  it('cut for a bot cutter, decide on bot turns, and bet between rounds', () => {
+    let s = createTable(RULES);
+    s = act(s, { t: 'sit', seat: 0, id: 'd', name: 'd', chips: 3000, bot: 'hard' });
+    s = act(s, { t: 'sit', seat: 1, id: 'x', name: 'x', chips: 800, bot: 'bold' });
+    s = act(s, { t: 'sit', seat: 2, id: 'y', name: 'y', chips: 800, bot: 'easy' });
+    for (const a of botBets(s, { rng: seededRng(1), now })) s = act(s, a);
+    s = act(s, { t: 'start', id: 'x' });
+    let guard = 0;
+    for (let a = botStep(s, ctx()); a && guard < 20; a = botStep(s, ctx()), guard++) s = act(s, a);
+    expect(s.phase).toBe('settled');
+    expect(botStep(s, ctx())).toBeNull();
+    expect(pokdeng.bot.step(s, ctx())).toBeNull();
+    expect(botBets(act(s, { t: 'start', id: 'x' }), ctx())).toEqual([]);
+  });
+});

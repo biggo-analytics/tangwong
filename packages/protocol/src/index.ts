@@ -1,0 +1,284 @@
+import type { LogEvent, PokView, Reveal, RoundResult } from '@tangwong/games';
+import * as v from 'valibot';
+import type { Look } from './look';
+import type { Dir } from './move';
+
+export * from './look';
+export * from './move';
+
+/** Every JSON message carries `v`. Bump it on breaking changes; servers reject unknown versions. */
+export const PROTOCOL_VERSION = 1 as const;
+/** Table frames are small. */
+export const MAX_MESSAGE_BYTES = 4096;
+/** House frames may carry WebRTC session descriptions. */
+export const MAX_SPACE_MESSAGE_BYTES = 16_384;
+
+const V = v.literal(PROTOCOL_VERSION);
+const intIn = (min: number, max: number) => v.pipe(v.number(), v.integer(), v.minValue(min), v.maxValue(max));
+const shortText = (max: number) =>
+  v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(max), v.regex(/^[^\p{Cc}]*$/u));
+const seat = intIn(0, 8);
+const sid = intIn(1, 65_535);
+
+export const BotStyleSchema = v.picklist(['easy', 'bold', 'hard']);
+export const ThrowItemSchema = v.picklist(['egg', 'slipper', 'flower', 'heart']);
+export type ThrowItem = v.InferOutput<typeof ThrowItemSchema>;
+export const EMOTES = ['wave', 'laugh', 'clap', 'heart', 'fire', 'cry', 'wow', 'pray'] as const;
+export type Emote = (typeof EMOTES)[number];
+export const STATUSES = ['free', 'busy', 'away'] as const;
+export type Status = (typeof STATUSES)[number];
+export const GAMES = ['pokdeng', 'dummy', 'board', 'hangout'] as const;
+export type GameKind = (typeof GAMES)[number];
+export const RSVPS = ['yes', 'maybe', 'no'] as const;
+export type Rsvp = (typeof RSVPS)[number];
+export const ROLES = ['owner', 'mod', 'member'] as const;
+export type Role = (typeof ROLES)[number];
+
+/** Client → TableDO. The player id always comes from the authenticated connection, never from the message. */
+export const TableClientSchema = v.variant('t', [
+  v.object({ v: V, t: v.literal('sit'), seat }),
+  v.object({ v: V, t: v.literal('leave') }),
+  v.object({ v: V, t: v.literal('bet'), amount: intIn(0, 100_000) }),
+  v.object({ v: V, t: v.literal('start') }),
+  v.object({ v: V, t: v.literal('cut'), at: intIn(0, 51) }),
+  v.object({ v: V, t: v.literal('reshuffle') }),
+  v.object({ v: V, t: v.literal('draw') }),
+  v.object({ v: V, t: v.literal('stand') }),
+  v.object({ v: V, t: v.literal('peek'), on: v.boolean() }),
+  v.object({ v: V, t: v.literal('addBot'), seat, style: BotStyleSchema }),
+  v.object({ v: V, t: v.literal('kickBot'), seat }),
+  v.object({ v: V, t: v.literal('say'), text: shortText(60) }),
+  v.object({ v: V, t: v.literal('throw'), item: ThrowItemSchema, seat }),
+]);
+export type TableClientMsg = v.InferOutput<typeof TableClientSchema>;
+
+const IceSchema = v.object({
+  candidate: v.pipe(v.string(), v.maxLength(1024)),
+  sdpMid: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(64)))),
+  sdpMLineIndex: v.optional(v.nullable(intIn(0, 64))),
+  usernameFragment: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(256)))),
+});
+export const RtcSignalSchema = v.variant('kind', [
+  v.object({
+    kind: v.literal('sdp'),
+    type: v.picklist(['offer', 'answer']),
+    sdp: v.pipe(v.string(), v.maxLength(15_000)),
+  }),
+  v.object({ kind: v.literal('ice'), candidate: v.nullable(IceSchema) }),
+  v.object({ kind: v.literal('bye') }),
+  /** "Please call me": the peer with the lower session id always makes the offer. */
+  v.object({ kind: v.literal('hi') }),
+]);
+export type RtcSignal = v.InferOutput<typeof RtcSignalSchema>;
+
+/** Whiteboard coordinates are normalised to 0..1000 so every screen size draws the same picture. */
+export const StrokeSchema = v.object({
+  c: intIn(0, 7),
+  w: intIn(1, 24),
+  e: v.boolean(),
+  p: v.pipe(v.array(intIn(0, 1000)), v.minLength(2), v.maxLength(400)),
+});
+export type Stroke = v.InferOutput<typeof StrokeSchema>;
+
+/** Client → SpaceDO (JSON). Movement uses the binary format in move.ts. */
+export const SpaceClientSchema = v.variant('t', [
+  v.object({ v: V, t: v.literal('chat'), text: shortText(300), scope: v.picklist(['all', 'near']) }),
+  v.object({ v: V, t: v.literal('say'), text: shortText(60) }),
+  v.object({
+    v: V,
+    t: v.literal('state'),
+    zone: v.pipe(v.string(), v.regex(/^[a-z0-9-]{0,20}$/)),
+    status: v.picklist(STATUSES),
+    mic: v.boolean(),
+    cam: v.boolean(),
+    share: v.boolean(),
+    sit: v.boolean(),
+    lock: v.boolean(),
+    call: v.boolean(),
+  }),
+  v.object({ v: V, t: v.literal('throw'), item: ThrowItemSchema, to: sid }),
+  v.object({ v: V, t: v.literal('emote'), e: v.picklist(EMOTES) }),
+  v.object({ v: V, t: v.literal('knock'), to: sid }),
+  v.object({ v: V, t: v.literal('rtc'), to: sid, data: RtcSignalSchema }),
+  v.object({ v: V, t: v.literal('note.add'), text: shortText(200), color: intIn(0, 4) }),
+  v.object({ v: V, t: v.literal('note.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+  v.object({
+    v: V,
+    t: v.literal('event.add'),
+    game: v.picklist(GAMES),
+    at: intIn(0, 8_640_000_000_000),
+    note: v.pipe(v.string(), v.trim(), v.maxLength(120), v.regex(/^[^\p{Cc}]*$/u)),
+  }),
+  v.object({ v: V, t: v.literal('event.rsvp'), id: intIn(1, Number.MAX_SAFE_INTEGER), rsvp: v.picklist(RSVPS) }),
+  v.object({ v: V, t: v.literal('event.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+  v.object({ v: V, t: v.literal('wb.stroke'), stroke: StrokeSchema }),
+  v.object({ v: V, t: v.literal('wb.clear') }),
+]);
+export type SpaceClientMsg = v.InferOutput<typeof SpaceClientSchema>;
+
+export type Parsed<T> = { ok: true; msg: T } | { ok: false; error: string };
+
+/** Size-limit, JSON-parse and validate one incoming text frame. */
+export function parseMessage<S extends v.GenericSchema>(
+  schema: S,
+  raw: string,
+  maxBytes = MAX_MESSAGE_BYTES,
+): Parsed<v.InferOutput<S>> {
+  if (raw.length > maxBytes) return { ok: false, error: 'too_large' };
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return { ok: false, error: 'bad_json' };
+  }
+  const r = v.safeParse(schema, data);
+  if (!r.success) return { ok: false, error: r.issues[0]?.message ?? 'invalid' };
+  return { ok: true, msg: r.output };
+}
+
+// ---- shared shapes (server builds them, client reads them) ----
+export interface PeerInfo {
+  sid: number;
+  uid: string;
+  name: string;
+  look: Look;
+  role: Role;
+  x: number;
+  y: number;
+  dir: Dir;
+  zone: string;
+  status: Status;
+  mic: boolean;
+  cam: boolean;
+  share: boolean;
+  sit: boolean;
+  lock: boolean;
+  call: boolean;
+}
+export interface ChatMsg {
+  id: number;
+  uid: string;
+  name: string;
+  text: string;
+  scope: 'all' | 'near';
+  at: number;
+}
+export interface Note {
+  id: number;
+  uid: string;
+  name: string;
+  text: string;
+  color: number;
+  at: number;
+}
+export interface HouseEvent {
+  id: number;
+  uid: string;
+  name: string;
+  game: GameKind;
+  at: number;
+  note: string;
+  rsvp: Record<string, Rsvp>;
+}
+export interface TableSummary {
+  table: string;
+  phase: PokView['phase'];
+  round: number;
+  players: { name: string; bot: boolean }[];
+  seats: number;
+}
+export interface Member {
+  uid: string;
+  name: string;
+  look: Look;
+  role: Role;
+  joined: number;
+}
+export interface HouseInfo {
+  id: string;
+  name: string;
+  owner: string;
+  created: number;
+}
+
+export type SpaceServerMsg =
+  | {
+      v: 1;
+      t: 'welcome';
+      sid: number;
+      house: HouseInfo;
+      role: Role;
+      peers: PeerInfo[];
+      chat: ChatMsg[];
+      notes: Note[];
+      events: HouseEvent[];
+      strokes: Stroke[];
+      tables: TableSummary[];
+    }
+  | { v: 1; t: 'join'; peer: PeerInfo }
+  | { v: 1; t: 'leave'; sid: number }
+  | { v: 1; t: 'chat'; msg: ChatMsg }
+  | { v: 1; t: 'say'; sid: number; text: string }
+  | ({ v: 1; t: 'state'; sid: number } & Pick<
+      PeerInfo,
+      'zone' | 'status' | 'mic' | 'cam' | 'share' | 'sit' | 'lock' | 'call'
+    >)
+  | { v: 1; t: 'throw'; from: number; to: number; item: ThrowItem }
+  | { v: 1; t: 'emote'; sid: number; e: Emote }
+  | { v: 1; t: 'knock'; from: number }
+  | { v: 1; t: 'rtc'; from: number; data: RtcSignal }
+  | { v: 1; t: 'note'; note: Note }
+  | { v: 1; t: 'note.del'; id: number }
+  | { v: 1; t: 'event'; event: HouseEvent }
+  | { v: 1; t: 'event.del'; id: number }
+  | { v: 1; t: 'wb.stroke'; stroke: Stroke; sid: number }
+  | { v: 1; t: 'wb.clear' }
+  | { v: 1; t: 'tables'; tables: TableSummary[] }
+  | { v: 1; t: 'kicked' }
+  | { v: 1; t: 'error'; code: string };
+
+export type TableServerMsg =
+  | { v: 1; t: 'welcome'; you: string }
+  | { v: 1; t: 'state'; view: PokView }
+  | { v: 1; t: 'say'; seat: number; text: string }
+  | { v: 1; t: 'throw'; from: number; seat: number; item: ThrowItem }
+  | { v: 1; t: 'error'; code: string; message: string };
+
+// ---- HTTP API shapes ----
+export interface Me {
+  uid: string;
+  name: string;
+  look: Look;
+}
+export interface HouseView extends HouseInfo {
+  role: Role;
+  members: Member[];
+}
+export interface BankView {
+  balance: number;
+  salaryToday: boolean;
+  history: { tx: string; amount: number; at: number }[];
+}
+export interface LeagueRow {
+  uid: string;
+  name: string;
+  look: Look | null;
+  balance: number;
+  rounds: number;
+  wins: number;
+  net: number;
+  best: number;
+  bestLabel: string | null;
+  today: { rounds: number; wins: number; net: number };
+}
+export interface RoundRecord {
+  round: number;
+  at: number;
+  log: LogEvent[];
+  results: RoundResult[];
+  reveal: Reveal | null;
+}
+export interface ApiError {
+  error: string;
+  message?: string;
+}

@@ -1,0 +1,266 @@
+import { batch, signal } from '@preact/signals';
+import {
+  type ChatMsg,
+  type Dir,
+  decodeRelay,
+  type Emote,
+  encodeMove,
+  type HouseEvent,
+  type HouseInfo,
+  type Move,
+  type Note,
+  type PeerInfo,
+  type Role,
+  type RtcSignal,
+  type SpaceClientMsg,
+  type SpaceServerMsg,
+  type Stroke,
+  type TableSummary,
+  type ThrowItem,
+} from '@tangwong/protocol';
+
+type WithoutV<T> = T extends unknown ? Omit<T, 'v'> : never;
+export type OutMsg = WithoutV<SpaceClientMsg>;
+
+/** Render state for another person in the house. Mutated every frame; never put in a signal. */
+export interface Ent extends PeerInfo {
+  tx: number;
+  ty: number;
+  walk: number;
+  moving: boolean;
+  say?: { text: string; until: number };
+  emote?: { e: Emote; until: number };
+}
+
+export interface Notice {
+  id: number;
+  text: string;
+  at: number;
+  kind: 'join' | 'knock' | 'event' | 'info';
+}
+
+export type ConnStatus = 'connecting' | 'open' | 'retrying' | 'kicked' | 'closed';
+
+const MAX_CHAT = 200;
+const wsUrl = (path: string) => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${path}`;
+
+/**
+ * One live connection to a house (SpaceDO). Owns UI signals (roster, chat, board, schedule, tables)
+ * and the per-frame render state of other people. Reconnects with backoff.
+ */
+export class HouseSession {
+  readonly status = signal<ConnStatus>('connecting');
+  readonly house = signal<HouseInfo | null>(null);
+  readonly role = signal<Role>('member');
+  readonly sid = signal(0);
+  readonly roster = signal<PeerInfo[]>([]);
+  readonly chat = signal<ChatMsg[]>([]);
+  readonly unread = signal(0);
+  readonly notes = signal<Note[]>([]);
+  readonly events = signal<HouseEvent[]>([]);
+  readonly tables = signal<TableSummary[]>([]);
+  readonly notices = signal<Notice[]>([]);
+  readonly unseen = signal(0);
+  readonly strokeRev = signal(0);
+  strokes: Stroke[] = [];
+  readonly ents = new Map<number, Ent>();
+  chatOpen = false;
+
+  onWelcome?: () => void;
+  onRtc?: (from: number, data: RtcSignal) => void;
+  onStroke?: (s: Stroke | null) => void;
+  onThrow?: (from: number, to: number, item: ThrowItem) => void;
+  onKnock?: (from: number) => void;
+  onLeave?: (sid: number) => void;
+
+  private ws: WebSocket | null = null;
+  private retries = 0;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private stopped = false;
+  private noticeId = 0;
+
+  constructor(
+    readonly id: string,
+    readonly uid: string,
+  ) {}
+
+  connect() {
+    this.stopped = false;
+    if (this.timer) clearTimeout(this.timer);
+    const ws = new WebSocket(wsUrl(`/api/houses/${this.id}/ws`));
+    ws.binaryType = 'arraybuffer';
+    this.ws = ws;
+    this.status.value = this.retries ? 'retrying' : 'connecting';
+    ws.onmessage = (e) => {
+      if (typeof e.data === 'string') this.handle(JSON.parse(e.data) as SpaceServerMsg);
+      else this.relay(e.data as ArrayBuffer);
+    };
+    ws.onclose = (e) => {
+      if (this.ws !== ws) return;
+      this.ws = null;
+      if (this.stopped || this.status.value === 'kicked' || e.code === 4003) {
+        if (e.code === 4003) this.status.value = 'kicked';
+        return;
+      }
+      this.status.value = 'retrying';
+      const delay = Math.min(15_000, 800 * 2 ** this.retries) * (0.75 + Math.random() * 0.5);
+      this.retries += 1;
+      this.timer = setTimeout(() => this.connect(), delay);
+    };
+  }
+
+  close() {
+    this.stopped = true;
+    if (this.timer) clearTimeout(this.timer);
+    this.ws?.close(1000);
+    this.ws = null;
+    this.status.value = 'closed';
+  }
+
+  get open() {
+    return this.ws?.readyState === WebSocket.OPEN;
+  }
+
+  send(msg: OutMsg) {
+    if (this.open) this.ws!.send(JSON.stringify({ v: 1, ...msg }));
+  }
+
+  sendMove(m: Move) {
+    if (this.open) this.ws!.send(encodeMove(m));
+  }
+
+  peer(sid: number): Ent | undefined {
+    return this.ents.get(sid);
+  }
+
+  notify(text: string, kind: Notice['kind'] = 'info') {
+    this.notices.value = [{ id: ++this.noticeId, text, at: Date.now(), kind }, ...this.notices.value].slice(0, 30);
+    this.unseen.value += 1;
+  }
+
+  private relay(buf: ArrayBuffer) {
+    const r = decodeRelay(buf);
+    const e = r && this.ents.get(r.sid);
+    if (!r || !e) return;
+    e.tx = r.x;
+    e.ty = r.y;
+    e.dir = r.dir as Dir;
+  }
+
+  private syncRoster() {
+    this.roster.value = [...this.ents.values()].map(
+      ({ tx: _x, ty: _y, walk: _w, moving: _m, say: _s, emote: _e, ...p }) => p,
+    );
+  }
+
+  private addEnt(p: PeerInfo) {
+    this.ents.set(p.sid, { ...p, tx: p.x, ty: p.y, walk: 0, moving: false });
+  }
+
+  private handle(m: SpaceServerMsg) {
+    switch (m.t) {
+      case 'welcome':
+        this.retries = 0;
+        batch(() => {
+          this.ents.clear();
+          for (const p of m.peers) this.addEnt(p);
+          this.sid.value = m.sid;
+          this.house.value = m.house;
+          this.role.value = m.role;
+          this.chat.value = m.chat;
+          this.notes.value = m.notes;
+          this.events.value = m.events;
+          this.tables.value = m.tables;
+          this.strokes = m.strokes;
+          this.strokeRev.value += 1;
+          this.syncRoster();
+          this.status.value = 'open';
+        });
+        this.onStroke?.(null);
+        this.onWelcome?.();
+        return;
+      case 'join':
+        this.addEnt(m.peer);
+        this.syncRoster();
+        this.notify(`${m.peer.name} เข้าบ้านแล้ว`, 'join');
+        return;
+      case 'leave':
+        this.ents.delete(m.sid);
+        this.syncRoster();
+        this.onLeave?.(m.sid);
+        return;
+      case 'state': {
+        const e = this.ents.get(m.sid);
+        if (!e) return;
+        const { v: _v, t: _t, sid: _s, ...st } = m;
+        Object.assign(e, st);
+        this.syncRoster();
+        return;
+      }
+      case 'chat': {
+        this.chat.value = [...this.chat.value, m.msg].slice(-MAX_CHAT);
+        if (!this.chatOpen && m.msg.uid !== this.uid) this.unread.value += 1;
+        const e = [...this.ents.values()].find((x) => x.uid === m.msg.uid);
+        if (e) e.say = { text: m.msg.text.slice(0, 60), until: performance.now() + 5000 };
+        return;
+      }
+      case 'say': {
+        const e = this.ents.get(m.sid);
+        if (e) e.say = { text: m.text, until: performance.now() + 3500 };
+        return;
+      }
+      case 'emote': {
+        const e = this.ents.get(m.sid);
+        if (e) e.emote = { e: m.e, until: performance.now() + 2600 };
+        return;
+      }
+      case 'throw':
+        this.onThrow?.(m.from, m.to, m.item);
+        return;
+      case 'knock':
+        this.notify(`${this.ents.get(m.from)?.name ?? 'มีคน'} เคาะประตูห้องกระซิบ`, 'knock');
+        this.onKnock?.(m.from);
+        return;
+      case 'rtc':
+        this.onRtc?.(m.from, m.data);
+        return;
+      case 'note':
+        this.notes.value = [m.note, ...this.notes.value.filter((n) => n.id !== m.note.id)];
+        return;
+      case 'note.del':
+        this.notes.value = this.notes.value.filter((n) => n.id !== m.id);
+        return;
+      case 'event': {
+        const known = this.events.value.some((e) => e.id === m.event.id);
+        this.events.value = [...this.events.value.filter((e) => e.id !== m.event.id), m.event].sort(
+          (a, b) => a.at - b.at,
+        );
+        if (!known && m.event.uid !== this.uid) this.notify(`${m.event.name} นัดวงใหม่`, 'event');
+        return;
+      }
+      case 'event.del':
+        this.events.value = this.events.value.filter((e) => e.id !== m.id);
+        return;
+      case 'wb.stroke':
+        this.strokes.push(m.stroke);
+        this.onStroke?.(m.stroke);
+        return;
+      case 'wb.clear':
+        this.strokes = [];
+        this.strokeRev.value += 1;
+        this.onStroke?.(null);
+        return;
+      case 'tables':
+        this.tables.value = m.tables;
+        return;
+      case 'kicked':
+        this.status.value = 'kicked';
+        return;
+      case 'error':
+        this.lastError.value = m.code;
+        return;
+    }
+  }
+
+  readonly lastError = signal<string | null>(null);
+}

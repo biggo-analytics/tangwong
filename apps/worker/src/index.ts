@@ -1,0 +1,336 @@
+import {
+  type BankView,
+  HouseNameSchema,
+  type HouseView,
+  type LeagueRow,
+  type Me,
+  ProfileSchema,
+  ROLES,
+} from '@tangwong/protocol';
+import { type Context, Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { getCookie } from 'hono/cookie';
+import { HTTPException } from 'hono/http-exception';
+import * as v from 'valibot';
+import {
+  bangkokDay,
+  checkInvite,
+  clearCookie,
+  issueInvite,
+  issueSession,
+  newUid,
+  randomId,
+  readSession,
+  SESSION_COOKIE,
+  type Session,
+  sessionCookie,
+  UID_RE,
+} from './auth';
+import { iceServers } from './ice';
+
+export { BankDO } from './bank-do';
+export { SpaceDO } from './space-do';
+export { TableDO } from './table-do';
+
+export const HOUSE_ID = /^[a-z0-9]{10}$/;
+export const TABLE_ID = /^pok-[1-4]$/;
+const HINT = { locationHint: 'apac' } as const;
+
+type App = { Bindings: Env; Variables: { session: Session | null } };
+const app = new Hono<App>();
+
+// ---------- cross-cutting: errors, headers, origin, session ----------
+app.onError((err, c) => {
+  if (err instanceof HTTPException) return c.json({ error: err.message }, err.status);
+  console.error(JSON.stringify({ msg: 'unhandled', path: c.req.path, error: String(err) }));
+  return c.json({ error: 'internal' }, 500);
+});
+
+const fail = (status: 400 | 401 | 403 | 404 | 409 | 429 | 500, code: string) =>
+  new HTTPException(status, { message: code });
+
+function allowedOrigins(c: Context<App>): Set<string> {
+  const own = new URL(c.req.url).origin;
+  const extra = (c.env.ALLOWED_ORIGINS ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return new Set([own, ...extra]);
+}
+
+app.use('/api/*', async (c, next) => {
+  const secret = c.env.SESSION_SECRET;
+  if (!secret || secret.length < 32) throw fail(500, 'server_misconfigured');
+  // CSRF / cross-site WebSocket hijacking: browsers always send Origin on these; it must be ours.
+  const origin = c.req.header('Origin');
+  const stateChanging = c.req.method !== 'GET' && c.req.method !== 'HEAD';
+  const upgrade = c.req.header('Upgrade') === 'websocket';
+  if ((stateChanging || upgrade) && origin && !allowedOrigins(c).has(origin)) throw fail(403, 'bad_origin');
+  if (stateChanging && !upgrade && !(c.req.header('Content-Type') ?? '').startsWith('application/json'))
+    throw fail(400, 'json_required');
+  c.set('session', await readSession(secret, getCookie(c, SESSION_COOKIE)));
+  await next();
+  if (c.res.status !== 101) {
+    c.res.headers.set('Cache-Control', 'no-store');
+    c.res.headers.set('X-Content-Type-Options', 'nosniff');
+    c.res.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  }
+});
+
+app.use('/api/*', bodyLimit({ maxSize: 8 * 1024, onError: (c) => c.json({ error: 'body_too_large' }, 413) }));
+
+async function body<S extends v.GenericSchema>(c: Context<App>, schema: S): Promise<v.InferOutput<S>> {
+  let raw: unknown;
+  try {
+    raw = await c.req.json();
+  } catch {
+    throw fail(400, 'bad_json');
+  }
+  const r = v.safeParse(schema, raw);
+  if (!r.success) throw new HTTPException(400, { message: r.issues[0]?.message ?? 'invalid' });
+  return r.output;
+}
+
+function me(c: Context<App>): Session {
+  const s = c.get('session');
+  if (!s) throw fail(401, 'no_session');
+  return s;
+}
+
+/** Per-user (or per-IP) limit on write endpoints. Uses the Workers rate-limit binding when configured. */
+async function limit(c: Context<App>, bucket: string) {
+  if (!c.env.LIMITER) return;
+  const who = c.get('session')?.uid ?? c.req.header('CF-Connecting-IP') ?? 'anon';
+  const { success } = await c.env.LIMITER.limit({ key: `${bucket}:${who}` });
+  if (!success) throw fail(429, 'rate_limited');
+}
+
+const secureCookie = (c: Context<App>) => new URL(c.req.url).protocol === 'https:';
+const space = (c: Context<App>, id: string) => c.env.SPACE.get(c.env.SPACE.idFromName(id), HINT);
+const bank = (c: Context<App>, id: string) => c.env.BANK.get(c.env.BANK.idFromName(id), HINT);
+
+function houseId(c: Context<App>): string {
+  const id = c.req.param('id') ?? '';
+  if (!HOUSE_ID.test(id)) throw fail(404, 'no_house');
+  return id;
+}
+
+async function member(c: Context<App>) {
+  const s = me(c);
+  const id = houseId(c);
+  const r = await space(c, id).member(s.uid);
+  if (!r.exists) throw fail(404, 'no_house');
+  if (!r.member) throw fail(403, r.banned ? 'banned' : 'not_member');
+  return { s, id, role: r.member.role };
+}
+
+/** Forward a WebSocket upgrade to a Durable Object with identity headers that only the Worker can set. */
+function forward(c: Context<App>, extra: Record<string, string>): Request {
+  const headers = new Headers(c.req.raw.headers);
+  for (const k of [...headers.keys()]) if (k.startsWith('x-tw-')) headers.delete(k);
+  for (const [k, val] of Object.entries(extra)) headers.set(k, val);
+  return new Request(c.req.raw, { headers });
+}
+
+// ---------- routes ----------
+app.get('/api/health', (c) => c.json({ ok: true, app: c.env.APP_NAME }));
+
+app.get('/api/me', (c) => {
+  const s = c.get('session');
+  return c.json({ me: s ? ({ uid: s.uid, name: s.name, look: s.look } satisfies Me) : null });
+});
+
+/** Create a guest profile, or update the name and look of the current one (the uid never changes). */
+app.post('/api/me', async (c) => {
+  await limit(c, 'me');
+  const p = await body(c, ProfileSchema);
+  const uid = c.get('session')?.uid ?? newUid();
+  const session: Session = { uid, name: p.name, look: p.look };
+  c.header('Set-Cookie', sessionCookie(await issueSession(c.env.SESSION_SECRET, session), secureCookie(c)));
+  return c.json({ me: session satisfies Me });
+});
+
+app.post('/api/logout', (c) => {
+  c.header('Set-Cookie', clearCookie(secureCookie(c)));
+  return c.json({ ok: true });
+});
+
+app.post('/api/houses', async (c) => {
+  const s = me(c);
+  await limit(c, 'house');
+  const { name } = await body(c, v.object({ name: HouseNameSchema }));
+  const id = randomId(10);
+  const view = await space(c, id).create({ id, name, owner: { uid: s.uid, name: s.name, look: s.look } });
+  if (!view) throw fail(409, 'id_taken');
+  await bank(c, id).open(s.uid);
+  return c.json({ house: view satisfies HouseView }, 201);
+});
+
+app.get('/api/houses/:id', async (c) => {
+  const { s, id } = await member(c);
+  const view = await space(c, id).view(s.uid, { name: s.name, look: s.look });
+  if (!view) throw fail(404, 'no_house');
+  return c.json({ house: view });
+});
+
+app.post('/api/houses/:id/join', async (c) => {
+  const s = me(c);
+  const id = houseId(c);
+  await limit(c, 'join');
+  const { invite } = await body(c, v.object({ invite: v.pipe(v.string(), v.maxLength(80)) }));
+  const stub = space(c, id);
+  const r = await stub.member(s.uid);
+  if (!r.exists) throw fail(404, 'no_house');
+  if (r.banned) throw fail(403, 'banned');
+  if (!r.member && !(await checkInvite(c.env.SESSION_SECRET, id, invite))) throw fail(403, 'bad_invite');
+  const view = await stub.join({ uid: s.uid, name: s.name, look: s.look });
+  if (!view) throw fail(403, 'cannot_join');
+  await bank(c, id).open(s.uid);
+  return c.json({ house: view });
+});
+
+app.post('/api/houses/:id/invite', async (c) => {
+  const { id } = await member(c);
+  await limit(c, 'invite');
+  const { days } = await body(c, v.object({ days: v.optional(v.pipe(v.number(), v.minValue(1), v.maxValue(30)), 7) }));
+  const invite = await issueInvite(c.env.SESSION_SECRET, id, days);
+  return c.json({ invite, url: `${new URL(c.req.url).origin}/h/${id}?invite=${invite}` });
+});
+
+app.post('/api/houses/:id/leave', async (c) => {
+  const { s, id, role } = await member(c);
+  if (role === 'owner') throw fail(409, 'owner_cannot_leave');
+  await space(c, id).remove(s.uid, s.uid, false);
+  return c.json({ ok: true });
+});
+
+app.post('/api/houses/:id/members/:uid/kick', async (c) => {
+  const { s, id } = await member(c);
+  const target = c.req.param('uid');
+  if (!UID_RE.test(target)) throw fail(404, 'no_member');
+  const r = await space(c, id).remove(s.uid, target, true);
+  if (!r.ok) throw fail(403, r.code);
+  return c.json({ ok: true });
+});
+
+app.post('/api/houses/:id/members/:uid/role', async (c) => {
+  const { s, id } = await member(c);
+  const target = c.req.param('uid');
+  if (!UID_RE.test(target)) throw fail(404, 'no_member');
+  const { role } = await body(c, v.object({ role: v.picklist(ROLES.filter((r) => r !== 'owner')) }));
+  const r = await space(c, id).setRole(s.uid, target, role);
+  if (!r.ok) throw fail(403, r.code);
+  return c.json({ ok: true });
+});
+
+/** STUN, plus short-lived TURN credentials when the account has a TURN key. Members only. */
+app.get('/api/houses/:id/ice', async (c) => {
+  await member(c);
+  return c.json({ iceServers: await iceServers(c.env) });
+});
+
+app.get('/api/houses/:id/ws', async (c) => {
+  if (c.req.header('Upgrade') !== 'websocket') throw fail(400, 'expected_websocket');
+  const { s, id } = await member(c);
+  return space(c, id).fetch(
+    forward(c, { 'x-tw-uid': s.uid, 'x-tw-name': encodeURIComponent(s.name), 'x-tw-look': JSON.stringify(s.look) }),
+  );
+});
+
+function tableStub(c: Context<App>, id: string) {
+  const table = c.req.param('table') ?? '';
+  if (!TABLE_ID.test(table)) throw fail(404, 'no_table');
+  return { table, stub: c.env.TABLE.get(c.env.TABLE.idFromName(`${id}:${table}`), HINT) };
+}
+
+app.get('/api/houses/:id/tables/:table/ws', async (c) => {
+  if (c.req.header('Upgrade') !== 'websocket') throw fail(400, 'expected_websocket');
+  const { s, id } = await member(c);
+  const { table, stub } = tableStub(c, id);
+  return stub.fetch(
+    forward(c, { 'x-tw-uid': s.uid, 'x-tw-name': encodeURIComponent(s.name), 'x-tw-space': id, 'x-tw-table': table }),
+  );
+});
+
+app.get('/api/houses/:id/tables/:table/rounds', async (c) => {
+  const { id } = await member(c);
+  const { stub } = tableStub(c, id);
+  const n = Number(c.req.query('limit') ?? 20);
+  return c.json({ rounds: await stub.rounds(Number.isInteger(n) && n > 0 ? Math.min(n, 50) : 20) });
+});
+
+app.get('/api/houses/:id/bank', async (c) => {
+  const { s, id } = await member(c);
+  const b = bank(c, id);
+  const [balance, salaryToday, history] = await Promise.all([
+    b.balance(s.uid),
+    b.hasSalary(s.uid, bangkokDay()),
+    b.history(s.uid, 30),
+  ]);
+  return c.json({ balance, salaryToday, history } satisfies BankView);
+});
+
+app.post('/api/houses/:id/bank/salary', async (c) => {
+  const { s, id } = await member(c);
+  const r = await bank(c, id).salary({ account: s.uid, day: bangkokDay() });
+  if (!r.ok) throw fail(409, r.code);
+  return c.json({ ok: true, balance: r.balances[s.uid] ?? (await bank(c, id).balance(s.uid)) });
+});
+
+app.post('/api/houses/:id/bank/transfer', async (c) => {
+  const { s, id } = await member(c);
+  await limit(c, 'transfer');
+  const p = await body(
+    c,
+    v.object({
+      to: v.pipe(v.string(), v.regex(UID_RE)),
+      amount: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(1_000_000)),
+      key: v.pipe(v.string(), v.regex(/^[A-Za-z0-9_-]{8,64}$/)),
+      memo: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(80))),
+    }),
+  );
+  const target = await space(c, id).member(p.to);
+  if (!target.member) throw fail(404, 'no_member');
+  const r = await bank(c, id).transfer({
+    from: s.uid,
+    to: p.to,
+    amount: p.amount,
+    key: `tr:${s.uid}:${p.key}`,
+    memo: p.memo,
+  });
+  if (!r.ok) throw fail(409, r.code);
+  return c.json({ ok: true, balance: r.balances[s.uid] });
+});
+
+app.get('/api/houses/:id/league', async (c) => {
+  const { id } = await member(c);
+  const [members, rows] = await Promise.all([space(c, id).members(), bank(c, id).board(bangkokDay())]);
+  const byUid = new Map(rows.map((r) => [r.uid, r]));
+  const league: LeagueRow[] = members.map((m) => {
+    const r = byUid.get(m.uid);
+    return {
+      uid: m.uid,
+      name: m.name,
+      look: m.look,
+      balance: r?.balance ?? 0,
+      rounds: r?.rounds ?? 0,
+      wins: r?.wins ?? 0,
+      net: r?.net ?? 0,
+      best: r?.best ?? 0,
+      bestLabel: r?.bestLabel ?? null,
+      today: r?.today ?? { rounds: 0, wins: 0, net: 0 },
+    };
+  });
+  league.sort((a, b) => b.balance - a.balance);
+  return c.json({ league });
+});
+
+app.get('/api/houses/:id/audit', async (c) => {
+  const { id, role } = await member(c);
+  if (role !== 'owner') throw fail(403, 'owner_only');
+  return c.json(await bank(c, id).audit());
+});
+
+app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404));
+
+export default app;

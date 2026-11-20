@@ -1,0 +1,98 @@
+import { SELF } from 'cloudflare:test';
+import type { HouseView, Look } from '@tangwong/protocol';
+
+export const ORIGIN = 'https://tangwong.test';
+export const LOOK: Look = { skin: 1, hair: 2, style: 'bob', shirt: 3, pattern: 'stripe' };
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export async function waitFor<T>(fn: () => T | undefined | Promise<T | undefined>, timeout = 3000): Promise<T> {
+  const t0 = Date.now();
+  for (;;) {
+    const v = await fn();
+    if (v !== undefined && v !== null && v !== false) return v;
+    if (Date.now() - t0 > timeout) throw new Error('waitFor timed out');
+    await sleep(10);
+  }
+}
+
+export interface ApiOpts {
+  method?: string;
+  body?: unknown;
+  cookie?: string;
+  origin?: string | null;
+  headers?: Record<string, string>;
+}
+
+export function api(path: string, o: ApiOpts = {}): Promise<Response> {
+  const headers: Record<string, string> = { ...o.headers };
+  if (o.cookie) headers.Cookie = o.cookie;
+  if (o.origin !== null) headers.Origin = o.origin ?? ORIGIN;
+  if (o.body !== undefined) headers['Content-Type'] = 'application/json';
+  return SELF.fetch(`${ORIGIN}${path}`, {
+    method: o.method ?? (o.body !== undefined ? 'POST' : 'GET'),
+    headers,
+    body: o.body !== undefined ? JSON.stringify(o.body) : undefined,
+  });
+}
+
+export async function json<T>(res: Response | Promise<Response>): Promise<T> {
+  return (await (await res).json()) as T;
+}
+
+/** Create a guest profile and return its cookie and uid. */
+export async function signup(name: string): Promise<{ cookie: string; uid: string }> {
+  const res = await api('/api/me', { body: { name, look: LOOK } });
+  if (res.status !== 200) throw new Error(`signup failed: ${res.status} ${await res.text()}`);
+  const cookie = (res.headers.get('Set-Cookie') ?? '').split(';')[0]!;
+  const { me } = (await res.json()) as { me: { uid: string } };
+  return { cookie, uid: me.uid };
+}
+
+export async function newHouse(cookie: string, name = 'บ้านทดสอบ'): Promise<HouseView> {
+  const res = await api('/api/houses', { body: { name }, cookie });
+  if (res.status !== 201) throw new Error(`create house failed: ${res.status} ${await res.text()}`);
+  return ((await res.json()) as { house: HouseView }).house;
+}
+
+export async function inviteAndJoin(owner: string, guest: string, house: string): Promise<void> {
+  const { invite } = await json<{ invite: string }>(api(`/api/houses/${house}/invite`, { body: {}, cookie: owner }));
+  const res = await api(`/api/houses/${house}/join`, { body: { invite }, cookie: guest });
+  if (res.status !== 200) throw new Error(`join failed: ${res.status} ${await res.text()}`);
+}
+
+export interface Client<T extends { t: string }> {
+  ws: WebSocket;
+  msgs: T[];
+  bins: Uint8Array[];
+  send(o: Record<string, unknown>): void;
+  next<K extends T['t']>(t: K, pred?: (m: Extract<T, { t: K }>) => boolean): Promise<Extract<T, { t: K }>>;
+}
+
+export async function connect<T extends { t: string }>(path: string, cookie: string): Promise<Client<T>> {
+  const res = await SELF.fetch(`${ORIGIN}${path}`, {
+    headers: { Upgrade: 'websocket', Cookie: cookie, Origin: ORIGIN },
+  });
+  if (res.status !== 101 || !res.webSocket) throw new Error(`upgrade failed: ${res.status}`);
+  const ws = res.webSocket;
+  const msgs: T[] = [];
+  const bins: Uint8Array[] = [];
+  ws.accept();
+  ws.addEventListener('message', (e) => {
+    const data: unknown = e.data;
+    if (typeof data === 'string') msgs.push(JSON.parse(data) as T);
+    else if (data instanceof ArrayBuffer) bins.push(new Uint8Array(data));
+    else if (ArrayBuffer.isView(data)) bins.push(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
+    else if (data instanceof Blob) void data.arrayBuffer().then((b) => bins.push(new Uint8Array(b)));
+  });
+  return {
+    ws,
+    msgs,
+    bins,
+    send: (o) => ws.send(JSON.stringify({ v: 1, ...o })),
+    next: (t, pred) =>
+      waitFor(() => {
+        const i = msgs.findIndex((m) => m.t === t && (!pred || pred(m as never)));
+        return i >= 0 ? (msgs.splice(i, 1)[0] as Extract<T, { t: typeof t }>) : undefined;
+      }) as Promise<never>,
+  };
+}

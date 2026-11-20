@@ -1,0 +1,8 @@
+# Copy to .dev.vars for local development. Generate with:
+# node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+SESSION_SECRET=replace-with-at-least-32-random-characters
+# Vite dev server (pnpm dev) proxies /api from this origin
+ALLOWED_ORIGINS=http://localhost:5173
+# Optional: Cloudflare Realtime TURN for strict networks
+# TURN_KEY_ID=
+# TURN_KEY_API_TOKEN=
