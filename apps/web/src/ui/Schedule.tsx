@@ -1,16 +1,12 @@
-import { GAMES, type GameKind, type HouseEvent, type Rsvp } from '@tangwong/protocol';
+import { GAME_LABELS, GAMES, type GameKind, type HouseEvent, type Rsvp } from '@tangwong/protocol';
 import { useEffect, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import { me, toast } from '../lib/store';
 import { clock, day, until } from '../lib/util';
 import { Icon, Modal } from './common';
+import { LineGroupLink } from './SignIn';
 
-export const GAME_NAMES: Record<GameKind, string> = {
-  pokdeng: 'ป๊อกเด้ง',
-  dummy: 'ดัมมี่',
-  board: 'บอร์ดเกม',
-  hangout: 'คอลคุยเล่น',
-};
+export const GAME_NAMES: Record<GameKind, string> = GAME_LABELS;
 const RSVP_TEXT: Record<Rsvp, string> = { yes: 'มา', maybe: 'อาจจะ', no: 'ไม่มา' };
 
 function lineText(ev: HouseEvent, house: string) {
@@ -172,11 +168,9 @@ export function ScheduleModal({ open, house, onClose }: { open: boolean; house: 
           <button class="btn primary" type="submit">
             สร้างนัด
           </button>
-          <p class="fine">
-            แจ้งเตือนอัตโนมัติเข้า LINE กลุ่มต้องตั้งค่า LINE Messaging API ของก๊วนก่อน (ดูคู่มือใน docs) ตอนนี้กดแชร์นัดลง LINE เองได้
-          </p>
         </form>
       </div>
+      {open && house.house.value && <LineGroupLink house={house.house.value.id} staff={staff} />}
     </Modal>
   );
 }

@@ -1583,3 +1583,55 @@ fieldset.d-hand {
   padding: 0;
   min-width: 0;
 }
+
+/* ---------- sign-in and LINE group ---------- */
+.signin {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.signin .btn {
+  text-decoration: none;
+}
+.btn.line {
+  background: #06c755;
+  color: #fff;
+}
+.btn.google {
+  background: #fff;
+  color: #1f1f1f;
+  box-shadow: inset 0 0 0 1px #dadce0;
+}
+.onboard-or {
+  display: flex;
+  justify-content: center;
+  margin-top: 12px;
+}
+.home-card.account p {
+  margin: 6px 0 10px;
+}
+.linegroup {
+  margin: 0 20px 18px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--card-2);
+  font-size: 13.5px;
+}
+.linegroup h3 {
+  font: 600 14px var(--f-body);
+  margin-bottom: 6px;
+}
+.linegroup ol {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.linegroup .code {
+  font-family: ui-monospace, monospace;
+  letter-spacing: 0.08em;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--card);
+}

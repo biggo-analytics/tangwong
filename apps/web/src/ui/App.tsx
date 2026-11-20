@@ -4,8 +4,10 @@ import { me, route, toasts } from '../lib/store';
 import { Home } from './Home';
 import { HouseApp } from './House';
 import { ProfileForm } from './Profile';
+import { SignInButtons, useLoginResult } from './SignIn';
 
 export function App() {
+  useLoginResult();
   useEffect(() => {
     api
       .me()
@@ -35,6 +37,9 @@ export function App() {
           {r.name === 'house' && <p class="pill live">มีคนชวนคุณเข้าบ้าน ตั้งชื่อก่อนแล้วเข้าได้เลย</p>}
         </div>
         <ProfileForm title="คุณชื่ออะไร" />
+        <div class="onboard-or">
+          <SignInButtons next={location.pathname + location.search} />
+        </div>
       </main>
     );
   else if (r.name === 'house') page = <HouseApp key={r.id} id={r.id} invite={r.invite} />;

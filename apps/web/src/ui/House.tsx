@@ -185,6 +185,12 @@ function HouseShell({ view }: { view: HouseView }) {
     return () => clearTimeout(t);
   }, [modal.value === 'break']);
 
+  // large calls: tell people why some friends are not heard
+  const capped = world?.capped.value ?? 0;
+  useEffect(() => {
+    if (capped > 0) toast(`คนในคอลเยอะ: ต่อเสียงกับ 8 คนที่ใกล้ที่สุดก่อน (อีก ${capped} คนเดินเข้าไปใกล้ ๆ เพื่อคุย)`, 4200);
+  }, [capped > 0]);
+
   // errors the house reports over the socket, in Thai
   useEffect(() => {
     const code = house.lastError.value;

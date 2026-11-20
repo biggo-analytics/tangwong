@@ -29,6 +29,7 @@ const MESSAGES: Record<string, string> = {
   bad_name: 'ชื่อไฟล์ใช้ไม่ได้ ลองเปลี่ยนชื่อไฟล์ก่อน',
   no_file: 'ไม่พบไฟล์นี้ อาจถูกลบไปแล้ว',
   binary_required: 'ส่งไฟล์ไม่สำเร็จ',
+  line_disabled: 'ยังไม่ได้ตั้งค่า LINE bot ของระบบ',
   network: 'ต่อเน็ตไม่ได้ ลองใหม่อีกครั้ง',
 };
 export const errorText = (e: unknown) =>
@@ -90,6 +91,10 @@ export const api = {
   transfer: (id: string, to: string, amount: number, key: string, memo?: string) =>
     req<{ balance: number }>('POST', `${h(id)}/bank/transfer`, { to, amount, key, memo }),
   league: (id: string) => req<{ league: LeagueRow[] }>('GET', `${h(id)}/league`).then((r) => r.league),
+  providers: () => req<{ google: boolean; line: boolean }>('GET', '/api/auth/providers'),
+  line: (id: string) => req<{ enabled: boolean; linked: boolean }>('GET', `${h(id)}/line`),
+  lineLink: (id: string) => req<{ code: string; expiresInMin: number }>('POST', `${h(id)}/line/link`),
+  lineUnlink: (id: string) => req('POST', `${h(id)}/line/unlink`),
   upload: uploadFile,
   files: (id: string) => req<{ files: SharedFile[]; used: number }>('GET', `${h(id)}/files`),
   deleteFile: (id: string, fid: string) => req('POST', `${h(id)}/files/${fid}/delete`),

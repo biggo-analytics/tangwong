@@ -1,0 +1,159 @@
+import { SELF } from 'cloudflare:test';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { api, json, LOOK, newHouse, ORIGIN, signup } from './helpers';
+
+const b64 = (o: unknown) =>
+  btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o))))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replace(/=+$/, '');
+const idToken = (claims: Record<string, unknown>) => `${b64({ alg: 'RS256' })}.${b64(claims)}.sig`;
+
+/** Start a sign-in and return what the browser would carry to the callback. */
+async function start(provider: 'google' | 'line', cookie = '', next = '/h/abcdefghij') {
+  const res = await SELF.fetch(`${ORIGIN}/api/auth/${provider}/start?next=${encodeURIComponent(next)}`, {
+    headers: cookie ? { Cookie: cookie } : {},
+    redirect: 'manual',
+  });
+  expect(res.status).toBe(302);
+  const url = new URL(res.headers.get('Location')!);
+  const flow = (res.headers.get('Set-Cookie') ?? '').split(';')[0]!;
+  return { url, flow, state: url.searchParams.get('state')!, nonce: url.searchParams.get('nonce')! };
+}
+
+function provide(claims: Record<string, unknown>, status = 200) {
+  const calls: { url: string; body: string }[] = [];
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    calls.push({ url, body: String(init?.body ?? '') });
+    return new Response(JSON.stringify({ id_token: idToken(claims), access_token: 'x' }), { status });
+  });
+  return calls;
+}
+
+async function callback(provider: string, flow: string, q: Record<string, string>, cookie = '') {
+  return SELF.fetch(`${ORIGIN}/api/auth/${provider}/callback?${new URLSearchParams(q)}`, {
+    headers: { Cookie: [flow, cookie].filter(Boolean).join('; ') },
+    redirect: 'manual',
+  });
+}
+const sessionOf = (res: Response) =>
+  res.headers
+    .getSetCookie()
+    .find((c) => c.startsWith('tw_session='))
+    ?.split(';')[0];
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('sign in with Google or LINE', () => {
+  it('lists configured providers', async () => {
+    expect(await json(api('/api/auth/providers'))).toEqual({ google: true, line: true });
+  });
+
+  it('redirects to the provider with PKCE, state and nonce, asking for openid profile only', async () => {
+    const { url, flow } = await start('line');
+    expect(url.origin + url.pathname).toBe('https://access.line.me/oauth2/v2.1/authorize');
+    expect(url.searchParams.get('scope')).toBe('openid profile');
+    expect(url.searchParams.get('code_challenge_method')).toBe('S256');
+    expect(url.searchParams.get('redirect_uri')).toBe(`${ORIGIN}/api/auth/line/callback`);
+    expect(url.searchParams.get('client_id')).toBe('1650000000');
+    expect(flow).toMatch(/^tw_oauth=/);
+  });
+
+  it('links the guest on this device, then signs in on a new device as the same account', async () => {
+    const guest = await signup('แพรว');
+    const house = await newHouse(guest.cookie, 'บ้านของแพรว');
+    const s1 = await start('google', guest.cookie, `/h/${house.id}`);
+    const calls = provide({
+      iss: 'https://accounts.google.com',
+      aud: 'google-test-client',
+      sub: 'google-user-1',
+      exp: Date.now() / 1000 + 600,
+      nonce: s1.nonce,
+      name: 'Praew G',
+    });
+    const r1 = await callback('google', s1.flow, { code: 'abc', state: s1.state }, guest.cookie);
+    expect(r1.status).toBe(302);
+    expect(r1.headers.get('Location')).toBe(`/h/${house.id}`);
+    expect(calls[0]!.url).toBe('https://oauth2.googleapis.com/token');
+    expect(calls[0]!.body).toContain('code_verifier=');
+    const linked = sessionOf(r1)!;
+    const me1 = await json<{ me: { uid: string; name: string; provider: string } }>(api('/api/me', { cookie: linked }));
+    expect(me1.me).toEqual({ uid: guest.uid, name: 'แพรว', look: LOOK, provider: 'google' });
+
+    // a profile change on a linked account follows it to other devices
+    await api('/api/me', { body: { name: 'แพรวา', look: LOOK }, cookie: linked });
+
+    // a second device with no session
+    const s2 = await start('google');
+    vi.restoreAllMocks();
+    provide({
+      iss: 'accounts.google.com',
+      aud: ['google-test-client'],
+      sub: 'google-user-1',
+      exp: Date.now() / 1000 + 600,
+      nonce: s2.nonce,
+    });
+    const r2 = await callback('google', s2.flow, { code: 'def', state: s2.state });
+    const me2 = await json<{ me: { uid: string; name: string } }>(api('/api/me', { cookie: sessionOf(r2)! }));
+    expect(me2.me.uid).toBe(guest.uid);
+    expect(me2.me.name).toBe('แพรวา');
+    expect((await api(`/api/houses/${house.id}`, { cookie: sessionOf(r2)! })).status).toBe(200);
+  });
+
+  it('creates a new account for a first sign-in without a guest session', async () => {
+    const s = await start('line');
+    provide({
+      iss: 'https://access.line.me',
+      aud: '1650000000',
+      sub: 'U123',
+      exp: Date.now() / 1000 + 60,
+      nonce: s.nonce,
+      name: 'บอย',
+    });
+    const r = await callback('line', s.flow, { code: 'c', state: s.state });
+    const me = await json<{ me: { uid: string; name: string; provider: string } }>(
+      api('/api/me', { cookie: sessionOf(r)! }),
+    );
+    expect(me.me).toMatchObject({ name: 'บอย', provider: 'line' });
+    expect(me.me.uid).toMatch(/^u[A-Za-z0-9]{20}$/);
+  });
+
+  it('rejects a wrong state, nonce, audience or issuer, and a missing flow cookie', async () => {
+    const base = { iss: 'https://access.line.me', aud: '1650000000', sub: 'U9', exp: Date.now() / 1000 + 60 };
+    const cases: [Record<string, unknown>, (s: Awaited<ReturnType<typeof start>>) => Record<string, string>][] = [
+      [{ ...base }, () => ({ code: 'c', state: 'not-the-state' })],
+      [{ ...base, nonce: 'wrong' }, (s) => ({ code: 'c', state: s.state })],
+      [{ ...base, aud: 'someone-else' }, (s) => ({ code: 'c', state: s.state })],
+      [{ ...base, iss: 'https://evil.example' }, (s) => ({ code: 'c', state: s.state })],
+    ];
+    for (const [claims, q] of cases) {
+      const s = await start('line');
+      vi.restoreAllMocks();
+      provide({ nonce: s.nonce, ...claims });
+      const r = await callback('line', s.flow, q(s));
+      expect(r.headers.get('Location')).toBe('/?login=failed');
+      expect(sessionOf(r)).toBeUndefined();
+    }
+    const s = await start('line');
+    const r = await callback('line', '', { code: 'c', state: s.state });
+    expect(r.headers.get('Location')).toBe('/?login=expired');
+  });
+
+  it('only redirects back to same-site paths', async () => {
+    const s = await start('line', '', '//evil.example/x');
+    provide({
+      iss: 'https://access.line.me',
+      aud: '1650000000',
+      sub: 'U5',
+      exp: Date.now() / 1000 + 60,
+      nonce: s.nonce,
+    });
+    const r = await callback('line', s.flow, { code: 'c', state: s.state });
+    expect(r.headers.get('Location')).toBe('/');
+  });
+
+  it('returns 404 for unknown providers', async () => {
+    expect((await api('/api/auth/facebook/start')).status).toBe(404);
+  });
+});

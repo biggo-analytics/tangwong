@@ -5,6 +5,7 @@ import { api, errorText } from '../lib/api';
 import { installApp, installPrompt, knownHouses, me, navigate, rememberHouse, toast } from '../lib/store';
 import { Icon, Modal } from './common';
 import { ProfileForm } from './Profile';
+import { AccountCard } from './SignIn';
 
 /** Landing page after sign-in: your houses, create a house, open an invite link. */
 export function Home() {
@@ -72,6 +73,7 @@ export function Home() {
       </header>
 
       <section class="home-grid">
+        <AccountCard />
         <div class="px home-card">
           <h2>บ้านของฉัน</h2>
           {knownHouses.value.length ? (

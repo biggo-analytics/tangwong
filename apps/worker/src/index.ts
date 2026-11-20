@@ -9,6 +9,7 @@ import {
   type LeagueRow,
   MAX_FILE_BYTES,
   type Me,
+  NameSchema,
   ProfileSchema,
   ROLES,
 } from '@tangwong/protocol';
@@ -32,7 +33,22 @@ import {
   UID_RE,
 } from './auth';
 import { iceServers } from './ice';
+import { LINK_TEXT, type LineEvent, lineBotEnabled, lineReply, verifyLineSignature } from './line';
+import {
+  begin,
+  enabled,
+  finish,
+  flowCookie,
+  identityKey,
+  OAUTH_COOKIE,
+  PROVIDERS,
+  type Provider,
+  providers,
+  readFlow,
+  safeNext,
+} from './oauth';
 
+export { AccountDO } from './account-do';
 export { BankDO } from './bank-do';
 export { DummyDO } from './dummy-do';
 export { FileDO } from './file-do';
@@ -67,6 +83,7 @@ function allowedOrigins(c: Context<App>): Set<string> {
 
 /** File uploads are the only non-JSON write: a raw `application/octet-stream` body (also CSRF-safe). */
 const UPLOAD_PATH = /^\/api\/houses\/[a-z0-9]{10}\/files$/;
+const LINE_HOOK = '/api/line/webhook';
 const isUpload = (c: Context<App>) => c.req.method === 'POST' && UPLOAD_PATH.test(c.req.path);
 
 app.use('/api/*', async (c, next) => {
@@ -93,7 +110,10 @@ app.use('/api/*', async (c, next) => {
 
 const smallBody = bodyLimit({ maxSize: 8 * 1024, onError: (c) => c.json({ error: 'body_too_large' }, 413) });
 const fileBody = bodyLimit({ maxSize: MAX_FILE_BYTES, onError: (c) => c.json({ error: 'file_too_large' }, 413) });
-app.use('/api/*', (c, next) => (isUpload(c) ? fileBody(c, next) : smallBody(c, next)));
+const hookBody = bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.json({ error: 'body_too_large' }, 413) });
+app.use('/api/*', (c, next) =>
+  isUpload(c) ? fileBody(c, next) : c.req.path === LINE_HOOK ? hookBody(c, next) : smallBody(c, next),
+);
 
 async function body<S extends v.GenericSchema>(c: Context<App>, schema: S): Promise<v.InferOutput<S>> {
   let raw: unknown;
@@ -124,6 +144,7 @@ async function limit(c: Context<App>, bucket: string) {
 const secureCookie = (c: Context<App>) => new URL(c.req.url).protocol === 'https:';
 const space = (c: Context<App>, id: string) => c.env.SPACE.get(c.env.SPACE.idFromName(id), HINT);
 const bank = (c: Context<App>, id: string) => c.env.BANK.get(c.env.BANK.idFromName(id), HINT);
+const accounts = (c: Context<App>) => c.env.ACCOUNTS.get(c.env.ACCOUNTS.idFromName('accounts'), HINT);
 const files = (c: Context<App>, id: string) => c.env.FILES.get(c.env.FILES.idFromName(id), HINT);
 
 function houseId(c: Context<App>): string {
@@ -152,19 +173,73 @@ function forward(c: Context<App>, extra: Record<string, string>): Request {
 // ---------- routes ----------
 app.get('/api/health', (c) => c.json({ ok: true, app: c.env.APP_NAME }));
 
+const meOf = (s: Session): Me => ({ uid: s.uid, name: s.name, look: s.look, provider: s.provider });
+
 app.get('/api/me', (c) => {
   const s = c.get('session');
-  return c.json({ me: s ? ({ uid: s.uid, name: s.name, look: s.look } satisfies Me) : null });
+  return c.json({ me: s ? meOf(s) : null });
 });
 
 /** Create a guest profile, or update the name and look of the current one (the uid never changes). */
 app.post('/api/me', async (c) => {
   await limit(c, 'me');
   const p = await body(c, ProfileSchema);
-  const uid = c.get('session')?.uid ?? newUid();
-  const session: Session = { uid, name: p.name, look: p.look };
+  const current = c.get('session');
+  const session: Session = { uid: current?.uid ?? newUid(), name: p.name, look: p.look, provider: current?.provider };
+  if (session.provider) await accounts(c).saveProfile(session.uid, session.name, session.look);
   c.header('Set-Cookie', sessionCookie(await issueSession(c.env.SESSION_SECRET, session), secureCookie(c)));
-  return c.json({ me: session satisfies Me });
+  return c.json({ me: meOf(session) });
+});
+
+// ---------- optional sign-in with Google / LINE ----------
+app.get('/api/auth/providers', (c) => c.json(providers(c.env)));
+
+function provider(c: Context<App>): Provider {
+  const p = c.req.param('provider') as Provider;
+  if (!PROVIDERS.includes(p) || !enabled(c.env, p)) throw fail(404, 'no_provider');
+  return p;
+}
+const callbackUrl = (c: Context<App>, p: Provider) => `${new URL(c.req.url).origin}/api/auth/${p}/callback`;
+
+app.get('/api/auth/:provider/start', async (c) => {
+  const p = provider(c);
+  await limit(c, 'auth');
+  const { url, cookie } = await begin(c.env, p, callbackUrl(c, p), c.req.query('next') ?? '/');
+  c.header('Set-Cookie', flowCookie(cookie, secureCookie(c)));
+  return c.redirect(url, 302);
+});
+
+app.get('/api/auth/:provider/callback', async (c) => {
+  const p = provider(c);
+  const back = (code: string) => {
+    c.header('Set-Cookie', flowCookie('', secureCookie(c), 0));
+    return c.redirect(`/?login=${code}`, 302);
+  };
+  const flow = await readFlow(c.env.SESSION_SECRET, getCookie(c, OAUTH_COOKIE));
+  if (!flow) return back('expired');
+  if (c.req.query('error')) return back('cancelled');
+  const code = c.req.query('code');
+  const state = c.req.query('state');
+  if (!code || !state || code.length > 2048 || state.length > 256) return back('failed');
+  const r = await finish(c.env, p, flow, code, state, callbackUrl(c, p));
+  if (!r.ok) {
+    console.error(JSON.stringify({ msg: 'sign-in failed', provider: p, code: r.code }));
+    return back('failed');
+  }
+  const current = c.get('session');
+  const name = v.safeParse(NameSchema, r.name.slice(0, 24));
+  const account = await accounts(c).resolve({
+    key: await identityKey(c.env.SESSION_SECRET, p, r.sub),
+    provider: p,
+    current: current ? { uid: current.uid, name: current.name, look: current.look } : null,
+    fresh: { uid: newUid(), name: name.success ? name.output : 'เพื่อนใหม่' },
+  });
+  const session: Session = { uid: account.uid, name: account.name, look: account.look, provider: p };
+  c.header('Set-Cookie', flowCookie('', secureCookie(c), 0));
+  c.header('Set-Cookie', sessionCookie(await issueSession(c.env.SESSION_SECRET, session), secureCookie(c)), {
+    append: true,
+  });
+  return c.redirect(safeNext(flow.next), 302);
 });
 
 app.post('/api/logout', (c) => {
@@ -250,7 +325,12 @@ app.get('/api/houses/:id/ws', async (c) => {
   if (c.req.header('Upgrade') !== 'websocket') throw fail(400, 'expected_websocket');
   const { s, id } = await member(c);
   return space(c, id).fetch(
-    forward(c, { 'x-tw-uid': s.uid, 'x-tw-name': encodeURIComponent(s.name), 'x-tw-look': JSON.stringify(s.look) }),
+    forward(c, {
+      'x-tw-uid': s.uid,
+      'x-tw-name': encodeURIComponent(s.name),
+      'x-tw-look': JSON.stringify(s.look),
+      'x-tw-origin': new URL(c.req.url).origin,
+    }),
   );
 });
 
@@ -354,6 +434,61 @@ app.get('/api/houses/:id/audit', async (c) => {
   const { id, role } = await member(c);
   if (role !== 'owner') throw fail(403, 'owner_only');
   return c.json(await bank(c, id).audit());
+});
+
+// ---------- LINE group reminders ----------
+app.get('/api/houses/:id/line', async (c) => {
+  const { id } = await member(c);
+  const info = await space(c, id).lineInfo();
+  return c.json({ enabled: lineBotEnabled(c.env), linked: info.linked });
+});
+
+async function staff(c: Context<App>) {
+  const m = await member(c);
+  if (m.role === 'member') throw fail(403, 'not_allowed');
+  return m;
+}
+
+app.post('/api/houses/:id/line/link', async (c) => {
+  const { id } = await staff(c);
+  if (!lineBotEnabled(c.env)) throw fail(409, 'line_disabled');
+  await limit(c, 'line');
+  return c.json({ code: await accounts(c).newLineCode(id), expiresInMin: 30 });
+});
+
+app.post('/api/houses/:id/line/unlink', async (c) => {
+  const { id } = await staff(c);
+  await space(c, id).setLineGroup(null);
+  return c.json({ ok: true });
+});
+
+/** LINE calls this for messages in groups where the bot is a member. Always answer 200 quickly. */
+app.post(LINE_HOOK, async (c) => {
+  if (!lineBotEnabled(c.env)) throw fail(404, 'not_found');
+  const raw = await c.req.text();
+  if (!(await verifyLineSignature(c.env.LINE_BOT_CHANNEL_SECRET!, raw, c.req.header('x-line-signature'))))
+    throw fail(401, 'bad_signature');
+  let events: LineEvent[] = [];
+  try {
+    events = ((JSON.parse(raw) as { events?: LineEvent[] }).events ?? []).slice(0, 20);
+  } catch {
+    throw fail(400, 'bad_json');
+  }
+  for (const e of events) {
+    const group = e.source?.groupId ?? e.source?.roomId;
+    const m = e.type === 'message' && e.message?.type === 'text' ? LINK_TEXT.exec(e.message.text ?? '') : null;
+    if (!m || !group || !e.replyToken) continue;
+    const house = await accounts(c).useLineCode(m[1]!.toUpperCase());
+    if (!house) {
+      c.executionCtx.waitUntil(lineReply(c.env, e.replyToken, 'รหัสนี้ใช้ไม่ได้หรือหมดอายุแล้ว ขอรหัสใหม่จากหน้าบ้านในตั้งวง'));
+      continue;
+    }
+    const name = await space(c, house).setLineGroup(group);
+    c.executionCtx.waitUntil(
+      lineReply(c.env, e.replyToken, `ผูกกลุ่มนี้กับบ้าน "${name}" แล้ว จะแจ้งเมื่อมีนัดวงใหม่ และเตือนก่อนเริ่ม 30 นาที`),
+    );
+  }
+  return c.json({ ok: true });
 });
 
 // ---------- shared files (แชร์ไฟล์) ----------

@@ -18,6 +18,7 @@ import {
   type ChatMsg,
   decodeMove,
   encodeRelay,
+  GAME_LABELS,
   type HouseEvent,
   type HouseInfo,
   type HouseView,
@@ -37,6 +38,7 @@ import {
   type TableSummary,
 } from '@tangwong/protocol';
 import * as v from 'valibot';
+import { lineBotEnabled, linePush, whenText } from './line';
 
 interface Peer extends PeerInfo {
   win: number;
@@ -80,7 +82,10 @@ const MIGRATIONS = [
    ALTER TABLE chat ADD COLUMN fid TEXT;
    CREATE INDEX IF NOT EXISTS chat_fid ON chat(fid);
    CREATE TABLE IF NOT EXISTS dg_strokes(id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL);`,
+  'ALTER TABLE events ADD COLUMN reminded INTEGER NOT NULL DEFAULT 0;',
 ];
+/** LINE group reminder before a scheduled game. */
+export const REMIND_BEFORE_MS = 30 * 60_000;
 
 /**
  * One house (บ้านของก๊วน): membership and roles, presence, movement relay within an interest area,
@@ -267,6 +272,84 @@ export class SpaceDO extends DurableObject<Env> {
     this.broadcast({ v: 1, t: 'file.del', ids });
   }
 
+  // ---------- LINE group ----------
+  private kv(k: string): string | null {
+    return this.sql.exec<{ v: string }>('SELECT v FROM kv WHERE k = ?', k).toArray()[0]?.v ?? null;
+  }
+
+  private setKv(k: string, value: string | null) {
+    if (value === null) this.sql.exec('DELETE FROM kv WHERE k = ?', k);
+    else this.sql.exec('INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)', k, value);
+  }
+
+  async lineInfo(): Promise<{ linked: boolean; name: string }> {
+    return { linked: this.kv('line') !== null, name: this.house()?.name ?? '' };
+  }
+
+  /** Link (group id) or unlink (null) the house's LINE group. */
+  async setLineGroup(group: string | null): Promise<string> {
+    this.setKv('line', group);
+    this.scheduleAlarm();
+    return this.house()?.name ?? '';
+  }
+
+  private houseUrl(): string {
+    const origin = this.kv('origin');
+    const house = this.house();
+    return origin && house ? `${origin}/h/${house.id}` : '';
+  }
+
+  private notifyLine(text: string) {
+    const group = this.kv('line');
+    if (!group || !lineBotEnabled(this.env)) return;
+    this.ctx.waitUntil(linePush(this.env, group, text));
+  }
+
+  private sendReminders(now: number) {
+    if (!this.kv('line') || !lineBotEnabled(this.env)) return;
+    const due = this.sql
+      .exec<{ id: number }>(
+        'SELECT id FROM events WHERE reminded = 0 AND at <= ? AND at > ? ORDER BY at',
+        now + REMIND_BEFORE_MS,
+        now - 5 * 60_000,
+      )
+      .toArray();
+    for (const { id } of due) {
+      this.sql.exec('UPDATE events SET reminded = 1 WHERE id = ?', id);
+      const ev = this.event(id);
+      if (!ev) continue;
+      const names = new Map(
+        this.sql
+          .exec<{ uid: string; name: string }>('SELECT uid, name FROM members')
+          .toArray()
+          .map((m) => [m.uid, m.name]),
+      );
+      const coming = Object.entries(ev.rsvp)
+        .filter(([, r]) => r === 'yes')
+        .map(([uid]) => names.get(uid))
+        .filter(Boolean);
+      const mins = Math.max(1, Math.round((ev.at - now) / 60_000));
+      this.notifyLine(
+        `⏰ อีก ${mins} นาที วง${GAME_LABELS[ev.game]} ${whenText(ev.at)}${ev.note ? `\n${ev.note}` : ''}\nมาแน่: ${coming.join(', ') || '-'}\n${this.houseUrl()}`,
+      );
+    }
+  }
+
+  /** One alarm serves draw & guess timers and LINE reminders: wake at whichever comes first. */
+  private scheduleAlarm() {
+    const times: number[] = [];
+    const dg = dgDeadline(this.dg());
+    if (dg !== null) times.push(dg);
+    if (this.kv('line') && lineBotEnabled(this.env)) {
+      const next = this.sql
+        .exec<{ at: number | null }>('SELECT MIN(at) AS at FROM events WHERE reminded = 0 AND at > ?', Date.now())
+        .one().at;
+      if (next !== null) times.push(Math.max(Date.now() + 1000, next - REMIND_BEFORE_MS));
+    }
+    if (times.length) void this.ctx.storage.setAlarm(Math.min(...times));
+    else void this.ctx.storage.deleteAlarm();
+  }
+
   // ---------- draw & guess ----------
   private dg(): DrawGuessState {
     const row = this.sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'dg'").toArray()[0];
@@ -290,15 +373,16 @@ export class SpaceDO extends DurableObject<Env> {
       this.sql.exec('DELETE FROM dg_strokes');
       this.broadcast({ v: 1, t: 'dg.clear' });
     }
-    const due = dgDeadline(next);
-    if (due !== null) void this.ctx.storage.setAlarm(due);
-    else void this.ctx.storage.deleteAlarm();
+    this.scheduleAlarm();
     for (const { ws, p } of this.peers()) this.send(ws, { v: 1, t: 'dg', game: dgView(next, p.uid) });
   }
 
   override async alarm(): Promise<void> {
+    const now = Date.now();
     const prev = this.dg();
-    this.dgCommit(prev, dgTick(prev, Date.now(), cryptoRng()));
+    this.dgCommit(prev, dgTick(prev, now, cryptoRng()));
+    this.sendReminders(now);
+    this.scheduleAlarm();
   }
 
   private dgMessage(
@@ -382,6 +466,8 @@ export class SpaceDO extends DurableObject<Env> {
     const row = this.memberRow(uid);
     if (!house || !row || row.banned) return new Response('not a member', { status: 403 });
     if (this.ctx.getWebSockets().length >= MAX_PEERS) return new Response('house is full', { status: 503 });
+    const origin = req.headers.get('x-tw-origin');
+    if (origin && /^https?:\/\/[^/]+$/.test(origin) && origin !== this.kv('origin')) this.setKv('origin', origin);
     const name = safeDecode(req.headers.get('x-tw-name')) || row.name;
     const look = parseLook(req.headers.get('x-tw-look') ?? row.look);
     const sid = this.nextSid();
@@ -584,8 +670,14 @@ export class SpaceDO extends DurableObject<Env> {
           )
           .one();
         this.sql.exec('DELETE FROM events WHERE at < ?', now - 7 * 86_400_000);
+        // Starting within the reminder window: the announcement below is the reminder.
+        if (m.at - now <= REMIND_BEFORE_MS) this.sql.exec('UPDATE events SET reminded = 1 WHERE id = ?', row.id);
         const event = this.event(row.id);
         if (event) this.broadcast({ v: 1, t: 'event', event });
+        this.notifyLine(
+          `📅 ${me.name} นัดวง${GAME_LABELS[m.game]} ${whenText(m.at)}${m.note ? `\n${m.note}` : ''}\nตอบว่ามาไม่มาในบ้าน: ${this.houseUrl()}`,
+        );
+        this.scheduleAlarm();
         return;
       }
       case 'event.rsvp': {
@@ -599,6 +691,7 @@ export class SpaceDO extends DurableObject<Env> {
         const event = this.event(m.id);
         if (!event || (event.uid !== me.uid && !staff)) return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
         this.sql.exec('DELETE FROM events WHERE id = ?', m.id);
+        this.scheduleAlarm();
         return this.broadcast({ v: 1, t: 'event.del', id: m.id });
       }
       case 'wb.stroke': {

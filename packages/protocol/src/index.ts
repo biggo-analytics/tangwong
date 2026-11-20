@@ -29,6 +29,12 @@ export const STATUSES = ['free', 'busy', 'away'] as const;
 export type Status = (typeof STATUSES)[number];
 export const GAMES = ['pokdeng', 'dummy', 'board', 'hangout'] as const;
 export type GameKind = (typeof GAMES)[number];
+export const GAME_LABELS: Record<GameKind, string> = {
+  pokdeng: 'ป๊อกเด้ง',
+  dummy: 'ดัมมี่',
+  board: 'บอร์ดเกม',
+  hangout: 'คอลคุยเล่น',
+};
 export const RSVPS = ['yes', 'maybe', 'no'] as const;
 export type Rsvp = (typeof RSVPS)[number];
 export const ROLES = ['owner', 'mod', 'member'] as const;
@@ -343,6 +349,8 @@ export interface Me {
   uid: string;
   name: string;
   look: Look;
+  /** Signed in with Google or LINE; absent for guests. */
+  provider?: 'google' | 'line' | undefined;
 }
 export interface HouseView extends HouseInfo {
   role: Role;

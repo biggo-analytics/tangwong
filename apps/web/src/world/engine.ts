@@ -26,6 +26,8 @@ export const ITEMS: Record<ThrowItem, { name: string; spin: number; react: strin
 };
 export const STATUS_HEX = { free: '#3DDC84', busy: '#F2B92E', away: '#9AA0B5' } as const;
 export const PRIVATE_ZONES = new Set(['whisper']);
+/** Most peers this client opens voice/video links to (the mesh grows as n²; an SFU is the next step). */
+export const MAX_MEDIA_LINKS = 8;
 const WHISPER_DOOR: A.Rect = [528, 300, 6, 22];
 const SPAWN = { x: 344, y: 386 };
 
@@ -91,6 +93,8 @@ function rrect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: 
 export class World {
   readonly zone = signal<A.Zone>(A.UNDER);
   readonly nearby = signal<number[]>([]);
+  /** People left out of the mesh because of {@link MAX_MEDIA_LINKS}. */
+  readonly capped = signal(0);
   readonly zoomLevel = signal(2.5);
   radius = 112;
   self: Self = { ...SPAWN, dir: 'up', walk: 0, moving: false, sit: false };
@@ -427,6 +431,17 @@ export class World {
       if (call || (priv ? myZone === e.zone : d <= this.radius * 1.5 + 40)) allowed.add(e.sid);
       this.c.mesh.setVolume(e.sid, call ? 1 : hear ? clamp(1.25 - d / this.radius, 0.3, 1) : 0);
     }
+    // A P2P mesh gets heavy past ~8 links: keep screen sharers first, then the nearest people.
+    if (wanted.size > MAX_MEDIA_LINKS) {
+      const rank = (sid: number) => {
+        const e = this.c.house.ents.get(sid)!;
+        return (e.share ? 0 : 1e6) + Math.hypot(e.x - me.x, e.y - me.y);
+      };
+      const keep = [...wanted].sort((a, b) => rank(a) - rank(b)).slice(0, MAX_MEDIA_LINKS);
+      if (this.capped.value !== wanted.size - keep.length) this.capped.value = wanted.size - keep.length;
+      wanted.clear();
+      for (const sid of keep) wanted.add(sid);
+    } else if (this.capped.value !== 0) this.capped.value = 0;
     this.c.mesh.update(wanted, allowed);
     const prev = this.nearby.value;
     if (prev.length !== near.length || prev.some((s, i) => s !== near[i])) this.nearby.value = near;

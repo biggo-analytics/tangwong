@@ -1,0 +1,100 @@
+import { DurableObject } from 'cloudflare:workers';
+import { DEFAULT_LOOK, type Look } from '@tangwong/protocol';
+
+/**
+ * Global directory (one instance, `idFromName('accounts')`): linked sign-in identities → TangWong uid,
+ * the latest profile of linked accounts (so a new device gets the same name and look), and short-lived
+ * codes that connect a LINE group to a house. Identity keys are HMACs, never raw provider ids.
+ */
+export class AccountDO extends DurableObject<Env> {
+  private sql: SqlStorage;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS identities(k TEXT PRIMARY KEY, provider TEXT NOT NULL, uid TEXT NOT NULL, at INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS identities_uid ON identities(uid);
+      CREATE TABLE IF NOT EXISTS profiles(uid TEXT PRIMARY KEY, name TEXT NOT NULL, look TEXT NOT NULL, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS line_codes(code TEXT PRIMARY KEY, house TEXT NOT NULL, exp INTEGER NOT NULL);`);
+  }
+
+  /**
+   * Sign-in finished. A known identity returns its account. A new one is linked to the guest who is
+   * signed in on this device, or becomes a new account.
+   */
+  async resolve(p: {
+    key: string;
+    provider: string;
+    current: { uid: string; name: string; look: Look } | null;
+    fresh: { uid: string; name: string };
+  }): Promise<{ uid: string; name: string; look: Look; how: 'existing' | 'linked' | 'new' }> {
+    const row = this.sql.exec<{ uid: string }>('SELECT uid FROM identities WHERE k = ?', p.key).toArray()[0];
+    if (row) {
+      const prof = this.profile(row.uid);
+      return { uid: row.uid, name: prof?.name ?? p.fresh.name, look: prof?.look ?? DEFAULT_LOOK, how: 'existing' };
+    }
+    const who = p.current ?? { uid: p.fresh.uid, name: p.fresh.name, look: DEFAULT_LOOK };
+    const now = Date.now();
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec(
+        'INSERT INTO identities(k, provider, uid, at) VALUES (?, ?, ?, ?)',
+        p.key,
+        p.provider,
+        who.uid,
+        now,
+      );
+      this.sql.exec(
+        'INSERT OR REPLACE INTO profiles(uid, name, look, at) VALUES (?, ?, ?, ?)',
+        who.uid,
+        who.name,
+        JSON.stringify(who.look),
+        now,
+      );
+    });
+    return { ...who, how: p.current ? 'linked' : 'new' };
+  }
+
+  private profile(uid: string): { name: string; look: Look } | null {
+    const r = this.sql
+      .exec<{ name: string; look: string }>('SELECT name, look FROM profiles WHERE uid = ?', uid)
+      .toArray()[0];
+    return r ? { name: r.name, look: JSON.parse(r.look) as Look } : null;
+  }
+
+  /** Keep the profile of a linked account current. Ignored for accounts that never linked a sign-in. */
+  async saveProfile(uid: string, name: string, look: Look): Promise<void> {
+    this.sql.exec(
+      'UPDATE profiles SET name = ?, look = ?, at = ? WHERE uid = ?',
+      name,
+      JSON.stringify(look),
+      Date.now(),
+      uid,
+    );
+  }
+
+  async linkedProviders(uid: string): Promise<string[]> {
+    return this.sql
+      .exec<{ provider: string }>('SELECT DISTINCT provider FROM identities WHERE uid = ? ORDER BY provider', uid)
+      .toArray()
+      .map((r) => r.provider);
+  }
+
+  // ---------- LINE group link codes ----------
+  async newLineCode(house: string, ttlMs = 30 * 60_000): Promise<string> {
+    const now = Date.now();
+    this.sql.exec('DELETE FROM line_codes WHERE exp < ? OR house = ?', now, house);
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code = '';
+    for (const b of crypto.getRandomValues(new Uint8Array(6))) code += alphabet[b % alphabet.length];
+    this.sql.exec('INSERT OR REPLACE INTO line_codes(code, house, exp) VALUES (?, ?, ?)', code, house, now + ttlMs);
+    return code;
+  }
+
+  /** One-time: returns the house and forgets the code. */
+  async useLineCode(code: string): Promise<string | null> {
+    const r = this.sql
+      .exec<{ house: string }>('DELETE FROM line_codes WHERE code = ? AND exp >= ? RETURNING house', code, Date.now())
+      .toArray()[0];
+    return r?.house ?? null;
+  }
+}

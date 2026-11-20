@@ -15,12 +15,13 @@
       { "name": "TABLE", "class_name": "TableDO" },
       { "name": "BANK", "class_name": "BankDO" },
       { "name": "FILES", "class_name": "FileDO" },
-      { "name": "DUMMY", "class_name": "DummyDO" }
+      { "name": "DUMMY", "class_name": "DummyDO" },
+      { "name": "ACCOUNTS", "class_name": "AccountDO" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["SpaceDO", "TableDO", "BankDO"] },
-    { "tag": "v2", "new_sqlite_classes": ["FileDO", "DummyDO"] }
+    { "tag": "v2", "new_sqlite_classes": ["FileDO", "DummyDO", "AccountDO"] }
   ],
   // Write endpoints: 30 requests per minute per user and bucket (Workers rate limiting binding).
   "ratelimits": [{ "name": "LIMITER", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } }],

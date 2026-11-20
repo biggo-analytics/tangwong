@@ -66,6 +66,8 @@ const SessionSchema = v.object({
   u: v.pipe(v.string(), v.regex(UID_RE)),
   n: NameSchema,
   l: LookSchema,
+  /** Signed in with this provider (absent for guests). */
+  p: v.optional(v.picklist(['google', 'line'])),
   exp: v.number(),
 });
 
@@ -73,11 +75,21 @@ export interface Session {
   uid: string;
   name: string;
   look: Look;
+  provider?: 'google' | 'line' | undefined;
 }
 
 export async function issueSession(secret: string, s: Session, now = Date.now()): Promise<string> {
   const body = b64url(
-    enc.encode(JSON.stringify({ v: 1, u: s.uid, n: s.name, l: s.look, exp: Math.floor(now / 1000) + SESSION_TTL_S })),
+    enc.encode(
+      JSON.stringify({
+        v: 1,
+        u: s.uid,
+        n: s.name,
+        l: s.look,
+        p: s.provider,
+        exp: Math.floor(now / 1000) + SESSION_TTL_S,
+      }),
+    ),
   );
   return `${body}.${await sign(secret, `session|${body}`)}`;
 }
@@ -94,7 +106,7 @@ export async function readSession(
   try {
     const parsed = v.safeParse(SessionSchema, JSON.parse(dec.decode(fromB64url(body))));
     if (!parsed.success || parsed.output.exp * 1000 < now) return null;
-    return { uid: parsed.output.u, name: parsed.output.n, look: parsed.output.l };
+    return { uid: parsed.output.u, name: parsed.output.n, look: parsed.output.l, provider: parsed.output.p };
   } catch {
     return null;
   }
