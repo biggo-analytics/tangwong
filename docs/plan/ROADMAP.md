@@ -34,7 +34,7 @@ packages/protocol  Valibot schema ของทุกข้อความ (ม�
 
 ## งานถัดไป (เรียงตามลำดับ)
 
-1. **Deploy** ขึ้นบัญชี Cloudflare ของคุณ (ดู `docs/DEPLOY.md`) แล้วเล่นจริงกับก๊วน เก็บ feedback
+1. ✅ Deploy แล้ว (2026-11-21) · เล่นจริงกับก๊วน เก็บ feedback · ใส่ GitHub secrets เพื่อให้ CI deploy อัตโนมัติ
 2. ใส่ key ที่ต้องใช้บัญชีของคุณ (ไม่บังคับ): TURN, Google/LINE login, LINE bot · โค้ดพร้อมและมี test แล้ว
 3. ทดสอบเสียงจริงข้ามเน็ตต่างบ้าน (E2E ใช้ไมค์/กล้องจำลองในเครื่องเดียว)
 4. **Realtime SFU** เมื่อมีคอลใหญ่กว่า 8 คน (ต้องสร้าง Realtime app ในบัญชี)

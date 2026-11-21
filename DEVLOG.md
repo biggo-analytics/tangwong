@@ -121,3 +121,12 @@
 **ตัดสินใจ**: ไฟล์อยู่ใน DO ไม่ใช้ R2 · ดัมมี่ไม่แตะชิปและไม่เข้าลีก · ตรวจ ID token ด้วย iss/aud/exp/nonce (ได้ตรงจาก token endpoint) · ใช้ Messaging API เพราะ LINE Notify ปิดแล้ว · alarm ของ SpaceDO ใช้ร่วมกันระหว่างวาดทายคำกับเตือนนัด
 
 **ยังต้องใช้บัญชีของผู้ใช้**: deploy Cloudflare, TURN key, Google OAuth client, LINE Login channel, LINE Messaging API channel, Realtime SFU · และเลือก license ของ repo สาธารณะ
+
+## 2026-11-21: Deploy ขึ้น Cloudflare
+
+- ผู้ใช้สั่ง "Deploy" · deploy Worker `tangwong` ไปบัญชี Cloudflare ของ biggo-analytics (workers.dev) · version `18368786`
+- SESSION_SECRET สุ่มใหม่ ส่งผ่าน `--secrets-file` (ไฟล์ชั่วคราว ลบแล้ว ไม่ได้แสดงค่า)
+- ตรวจหลัง deploy: health, security headers/CSP, กันคำขอข้ามเว็บ (403), สร้างบ้าน + ลิงก์ชวน + WebSocket + แชท + แชร์ไฟล์ + ชิป/เงินเดือน + โต๊ะป๊อกเด้ง + แจกดัมมี่ ผ่านทั้งหมด · หน้าเว็บใน Chrome ไม่มี error, service worker ทำงาน
+- บ้านทดสอบที่สร้างระหว่างตรวจ 2 หลัง ("บ้านทดสอบระบบ (ลบได้)") ไม่มีใครเข้าถึงได้ ยังไม่มี API ลบบ้าน
+- CI ยังไม่ deploy อัตโนมัติ จนกว่าจะใส่ `CLOUDFLARE_API_TOKEN` และ `CLOUDFLARE_ACCOUNT_ID` ใน GitHub secrets
+- Login Google/LINE, LINE bot, TURN ยังปิดอยู่ (ยังไม่ได้ใส่ key)
