@@ -8,6 +8,7 @@ export default defineConfig({
       miniflare: {
         bindings: {
           SESSION_SECRET: 'test-secret-that-is-long-enough-for-hmac-0123456789',
+          ADMIN_TOKEN: 'admin-test-token-that-is-long-enough-0123456789',
           GOOGLE_CLIENT_ID: 'google-test-client',
           GOOGLE_CLIENT_SECRET: 'google-test-secret',
           LINE_LOGIN_CHANNEL_ID: '1650000000',

@@ -102,13 +102,13 @@ function EraseAll() {
 
 /** Privacy notice under Thailand's Personal Data Protection Act B.E. 2562 (2019), section 23. */
 export function Privacy() {
-  const [about, setAbout] = useState<{ app: string; contact: string | null } | undefined>(undefined);
+  const [about, setAbout] = useState<{ app: string; contact: string | null; idleDays: number } | undefined>(undefined);
   useEffect(() => {
     document.title = 'นโยบายความเป็นส่วนตัว · ตั้งวง';
     api
       .about()
       .then(setAbout)
-      .catch(() => setAbout({ app: 'ตั้งวง', contact: null }));
+      .catch(() => setAbout({ app: 'ตั้งวง', contact: null, idleDays: 90 }));
     return () => {
       document.title = 'ตั้งวง';
     };
@@ -226,6 +226,10 @@ export function Privacy() {
           </table>
         </div>
         <p>
+          <b>บ้านที่ไม่มีสมาชิกคนไหนเข้าเลย {about?.idleDays ?? 90} วัน จะถูกลบทั้งหลังอัตโนมัติ</b> รวมแชท โน้ต นัด ไฟล์ ชิป
+          และผลเกมของบ้านนั้น เจ้าของบ้านลบเองก่อนได้ทุกเมื่อ
+        </p>
+        <p>
           คุกกี้ที่ใช้มีเฉพาะที่จำเป็น: <code>tw_session</code> จำว่าคุณคือใคร (1 ปี) และ <code>tw_oauth</code> ใช้ระหว่างเข้าสู่ระบบ (10
           นาที) ไม่มีคุกกี้โฆษณาหรือคุกกี้วิเคราะห์ สถิติการเข้าชมของ Cloudflare ไม่ใช้คุกกี้ เราไม่ขายข้อมูล ไม่ใช้ทำโฆษณา และไม่ทำโปรไฟล์ของคุณ
         </p>
@@ -288,6 +292,7 @@ export function Privacy() {
               <li>ในบ้าน เปิดเมนู อื่น ๆ แล้วกด "ออกและลบข้อมูลของฉัน"</li>
               <li>ลบไฟล์ที่ตัวเองแชร์ได้ทุกเมื่อ</li>
               <li>เจ้าของบ้านลบบ้านทั้งหลังได้ที่ สมาชิก</li>
+              <li>ถ้าถูกเชิญออกจากบ้านแล้วเข้าไปลบเองไม่ได้ ขอผ่านช่องทางติดต่อด้านบน ผู้ดูแลระบบลบให้ได้</li>
               <li>ลบทุกอย่างพร้อมกันที่ปุ่มท้ายหน้านี้</li>
             </ul>
           </li>

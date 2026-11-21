@@ -78,7 +78,7 @@ export const api = {
   saveMe: (name: string, look: Look) => req<{ me: Me }>('POST', '/api/me', { name, look }).then((r) => r.me),
   logout: () => req('POST', '/api/logout'),
   deleteAccount: () => req('POST', '/api/me/delete'),
-  about: () => req<{ app: string; contact: string | null }>('GET', '/api/about'),
+  about: () => req<{ app: string; contact: string | null; idleDays: number }>('GET', '/api/about'),
   createHouse: (name: string) => req<{ house: HouseView }>('POST', '/api/houses', { name }).then((r) => r.house),
   house: (id: string) => req<{ house: HouseView }>('GET', h(id)).then((r) => r.house),
   join: (id: string, invite: string) =>

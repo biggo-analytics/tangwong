@@ -1,6 +1,11 @@
 // Optional secrets (not in wrangler.jsonc, so `wrangler types` does not know them).
 interface Env {
   /**
+   * Bearer token for the operator endpoints under /api/admin (at least 32 characters). Unset = disabled.
+   * Generate and set it yourself: see docs/DEPLOY.md. Never commit it.
+   */
+  ADMIN_TOKEN?: string;
+  /**
    * How to reach whoever runs this deployment about personal data: an e-mail address or an https:// link.
    * Shown on /privacy. Set it as a secret (`wrangler secret put PRIVACY_CONTACT`) so it stays out of the repo.
    */

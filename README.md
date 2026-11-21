@@ -258,12 +258,14 @@ Worker variables live in `apps/worker/wrangler.jsonc` (`vars`). Secrets go in `a
 | `APP_NAME`                                           | var    | no       | Display name of the app (default `ตั้งวง`).                                                                                                                                               |
 | `TURN_KEY_ID`                                        | secret | no       | Cloudflare Realtime TURN key ID. Enables TURN relays for strict NATs and corporate networks.                                                                                            |
 | `TURN_KEY_API_TOKEN`                                 | secret | no       | API token for that TURN key.                                                                                                                                                            |
+| `HOUSE_IDLE_DAYS`                                    | var    | no       | A house nobody has entered for this many days is erased automatically (default `90`). Shown on `/privacy`.                                                                              |
+| `ADMIN_TOKEN`                                        | secret | no       | Enables the operator endpoints under `/api/admin` and `pnpm admin` (at least 32 characters). See [ADR 0013](docs/adr/0013-operator-tools-and-idle-houses.md).                           |
 | `PRIVACY_CONTACT`                                    | secret | no       | An e-mail address or `https://` link for personal-data requests, shown on `/privacy`. A secret so it stays out of the public repo. Without it, `/privacy` points to the GitHub project. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`           | secret | no       | Enables "Continue with Google". Redirect URI: `<origin>/api/auth/google/callback`.                                                                                                      |
 | `LINE_LOGIN_CHANNEL_ID`, `LINE_LOGIN_CHANNEL_SECRET` | secret | no       | Enables "Continue with LINE" (LINE Login channel). Callback URL: `<origin>/api/auth/line/callback`.                                                                                     |
 | `LINE_BOT_CHANNEL_SECRET`, `LINE_BOT_ACCESS_TOKEN`   | secret | no       | Enables LINE group reminders (Messaging API channel). Webhook URL: `<origin>/api/line/webhook`.                                                                                         |
 
-Bindings (from `wrangler.jsonc`): `SPACE`, `TABLE`, `DUMMY`, `BANK`, `FILES` and `ACCOUNTS` (Durable Objects), `LIMITER` (Workers rate limiting, 30 writes per minute per user and bucket) and `ASSETS` (static assets with SPA fallback).
+Bindings (from `wrangler.jsonc`): `SPACE`, `TABLE`, `DUMMY`, `BANK`, `FILES`, `ACCOUNTS` and `DIRECTORY` (Durable Objects), `LIMITER` (Workers rate limiting, 30 writes per minute per user and bucket) and `ASSETS` (static assets with SPA fallback).
 
 Game house rules (Pok Deng multipliers, which ace straights count, the dealer's catch, bets, buy-in, timers, number of seats, cut and reshuffle options) are defined and validated in [`packages/games/src/pokdeng/rules.ts`](packages/games/src/pokdeng/rules.ts). Dummy options (seats, turn time, match target, bonuses, penalty, meld before born) live in `DummyRulesSchema` in [`packages/games/src/dummy/game.ts`](packages/games/src/dummy/game.ts).
 
@@ -310,6 +312,7 @@ The project's own instance runs at **https://tangwong.biggo-analytics.dev**, a W
 - **Custom domain**: set `routes` to `[{ "pattern": "<host>", "custom_domain": true }]`; Cloudflare creates the DNS record and certificate. The Worker accepts requests from its own origin on every address, so `ALLOWED_ORIGINS` is only for other front-ends. If the zone has WAF **rate limiting rules**, exclude this hostname: one page load is more than 10 requests, and a zone rule otherwise answers 429 (error 1015). The app has its own per-user limits.
 - **TURN**: create a TURN key under _Realtime → TURN_ in the Cloudflare dashboard, then `wrangler secret put TURN_KEY_ID` and `wrangler secret put TURN_KEY_API_TOKEN`.
 - **Continuous deployment**: add the `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit) and `CLOUDFLARE_ACCOUNT_ID` repository secrets. Pushes to `main` then deploy after lint, typecheck, tests and e2e pass. Pull requests upload a preview version. Without these secrets the deploy steps are skipped.
+- **Operator tools**: `pnpm admin houses | house <id> | delete <id> --yes | forget <house> <uid> --yes | forget-account <uid> --yes | sweep`, with the token in `~/.tangwong-admin-token` (see `docs/DEPLOY.md`).
 - **Rollback**: `npx wrangler rollback`. Durable Object data is kept.
 
 See [`docs/DEPLOY.md`](docs/DEPLOY.md) for the full checklist (Thai).

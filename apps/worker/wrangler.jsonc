@@ -16,17 +16,20 @@
       { "name": "BANK", "class_name": "BankDO" },
       { "name": "FILES", "class_name": "FileDO" },
       { "name": "DUMMY", "class_name": "DummyDO" },
-      { "name": "ACCOUNTS", "class_name": "AccountDO" }
+      { "name": "ACCOUNTS", "class_name": "AccountDO" },
+      { "name": "DIRECTORY", "class_name": "DirectoryDO" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["SpaceDO", "TableDO", "BankDO"] },
-    { "tag": "v2", "new_sqlite_classes": ["FileDO", "DummyDO", "AccountDO"] }
+    { "tag": "v2", "new_sqlite_classes": ["FileDO", "DummyDO", "AccountDO"] },
+    { "tag": "v3", "new_sqlite_classes": ["DirectoryDO"] }
   ],
   // Write endpoints: 30 requests per minute per user and bucket (Workers rate limiting binding).
   "ratelimits": [{ "name": "LIMITER", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } }],
   // SESSION_SECRET is a secret: `wrangler secret put SESSION_SECRET` (prod) or .dev.vars (local).
-  "vars": { "APP_NAME": "ตั้งวง", "ALLOWED_ORIGINS": "" },
+  // HOUSE_IDLE_DAYS: a house nobody has entered for this many days is erased automatically.
+  "vars": { "APP_NAME": "ตั้งวง", "ALLOWED_ORIGINS": "", "HOUSE_IDLE_DAYS": "90" },
   "observability": { "enabled": true },
   "upload_source_maps": true,
   // Production address. A Workers Custom Domain: Cloudflare creates the DNS record and the certificate.

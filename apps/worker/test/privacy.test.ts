@@ -10,9 +10,10 @@ type M = SpaceServerMsg;
 
 describe('privacy: notice and erasure', () => {
   it('the privacy page learns the service name and the contact, which is optional', async () => {
-    const about = await json<{ app: string; contact: string | null }>(api('/api/about'));
+    const about = await json<{ app: string; contact: string | null; idleDays: number }>(api('/api/about'));
     expect(about.app).toBe('ตั้งวง');
     expect(about.contact).toBeNull();
+    expect(about.idleDays).toBe(90);
   });
 
   it('a member can leave and erase their chat, notes, events, replies, files and league rows', async () => {

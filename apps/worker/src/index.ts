@@ -32,6 +32,7 @@ import {
   sessionCookie,
   UID_RE,
 } from './auth';
+import { directory } from './house-wipe';
 import { iceServers } from './ice';
 import { LINK_TEXT, type LineEvent, lineBotEnabled, lineReply, verifyLineSignature } from './line';
 import {
@@ -50,6 +51,7 @@ import {
 
 export { AccountDO } from './account-do';
 export { BankDO } from './bank-do';
+export { DirectoryDO } from './directory-do';
 export { DummyDO } from './dummy-do';
 export { FileDO } from './file-do';
 export { SpaceDO } from './space-do';
@@ -174,7 +176,13 @@ function forward(c: Context<App>, extra: Record<string, string>): Request {
 app.get('/api/health', (c) => c.json({ ok: true, app: c.env.APP_NAME }));
 
 /** What the privacy page needs: the service name and how to reach whoever runs this deployment. */
-app.get('/api/about', (c) => c.json({ app: c.env.APP_NAME, contact: c.env.PRIVACY_CONTACT?.trim() || null }));
+app.get('/api/about', (c) =>
+  c.json({
+    app: c.env.APP_NAME,
+    contact: c.env.PRIVACY_CONTACT?.trim() || null,
+    idleDays: Number(c.env.HOUSE_IDLE_DAYS) || 90,
+  }),
+);
 
 const meOf = (s: Session): Me => ({ uid: s.uid, name: s.name, look: s.look, provider: s.provider });
 
@@ -355,14 +363,9 @@ app.post('/api/houses/:id/delete', async (c) => {
   if (role !== 'owner') throw fail(403, 'owner_only');
   await limit(c, 'house');
   const { name } = await body(c, v.object({ name: v.pipe(v.string(), v.maxLength(80)) }));
+  // the SpaceDO erases its tables, chips and files too, and drops the house from the directory
   const r = await space(c, id).destroy(s.uid, name);
   if (!r.ok) throw fail(r.code === 'name_mismatch' ? 400 : 403, r.code);
-  const tables = ['pok-1', 'pok-2', 'pok-3', 'pok-4'].map((t) =>
-    c.env.TABLE.get(c.env.TABLE.idFromName(`${id}:${t}`), HINT).wipe(),
-  );
-  const dummies = ['dum-1', 'dum-2'].map((t) => c.env.DUMMY.get(c.env.DUMMY.idFromName(`${id}:${t}`), HINT).wipe());
-  await Promise.all([...tables, ...dummies, bank(c, id).wipe(), files(c, id).wipe()]);
-  console.log(JSON.stringify({ msg: 'house deleted', house: id }));
   return c.json({ ok: true });
 });
 
@@ -602,6 +605,80 @@ app.post('/api/houses/:id/files/:fid/delete', async (c) => {
   if (!r.ok) throw fail(r.code === 'no_file' ? 404 : 403, r.code);
   await space(c, id).filesRemoved([fid]);
   return c.json({ ok: true });
+});
+
+// ---------- operator tools (only when the ADMIN_TOKEN secret is set) ----------
+const digest = async (s: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+
+async function admin(c: Context<App>) {
+  const token = c.env.ADMIN_TOKEN;
+  if (!token || token.length < 32) throw fail(404, 'not_found');
+  const got = /^Bearer (.+)$/.exec(c.req.header('Authorization') ?? '')?.[1] ?? '';
+  // compare fixed-length digests in constant time
+  if (!crypto.subtle.timingSafeEqual(await digest(got), await digest(token))) throw fail(401, 'bad_admin_token');
+  await limit(c, 'admin');
+}
+const houseParam = (c: Context<App>) => {
+  const id = c.req.param('id') ?? '';
+  if (!HOUSE_ID.test(id)) throw fail(404, 'no_house');
+  return id;
+};
+const uidParam = (c: Context<App>) => {
+  const uid = c.req.param('uid') ?? '';
+  if (!UID_RE.test(uid)) throw fail(404, 'no_member');
+  return uid;
+};
+
+/** Every house the directory knows, least recently active first. */
+app.get('/api/admin/houses', async (c) => {
+  await admin(c);
+  return c.json({ idleDays: Number(c.env.HOUSE_IDLE_DAYS), houses: await directory(c.env).list(500) });
+});
+
+/** A summary of one house (no chat, no member names). Works for houses missing from the directory too. */
+app.get('/api/admin/houses/:id', async (c) => {
+  await admin(c);
+  const info = await space(c, houseParam(c)).adminInfo();
+  if (!info) throw fail(404, 'no_house');
+  return c.json({ house: info });
+});
+
+/** Erase a house now, with its tables, chips and files. */
+app.post('/api/admin/houses/:id/delete', async (c) => {
+  await admin(c);
+  const id = houseParam(c);
+  if (!(await space(c, id).adminErase())) throw fail(404, 'no_house');
+  return c.json({ ok: true });
+});
+
+/** Erasure request for one person in one house, also for someone who was removed (PDPA section 33). */
+app.post('/api/admin/houses/:id/members/:uid/forget', async (c) => {
+  await admin(c);
+  const id = houseParam(c);
+  const uid = uidParam(c);
+  const r = await space(c, id).adminForget(uid);
+  if (!r.ok) throw fail(r.code === 'no_house' ? 404 : 409, r.code);
+  const removed = await files(c, id).removeBy(uid);
+  await Promise.all([space(c, id).filesRemoved(removed), bank(c, id).forget(uid)]);
+  return c.json({ ok: true, files: removed.length });
+});
+
+/** Erase an account's linked sign-ins and saved profile. */
+app.post('/api/admin/accounts/:uid/forget', async (c) => {
+  await admin(c);
+  await accounts(c).forget(uidParam(c));
+  return c.json({ ok: true });
+});
+
+/** Erase every listed house that has been idle past HOUSE_IDLE_DAYS (each house also does this by itself). */
+app.post('/api/admin/sweep', async (c) => {
+  await admin(c);
+  const now = Date.now();
+  const idleMs = Number(c.env.HOUSE_IDLE_DAYS) * 86_400_000;
+  const stale = (await directory(c.env).list(1000)).filter((h) => h.active + idleMs <= now);
+  const erased: string[] = [];
+  for (const h of stale) if (await space(c, h.id).expireIfIdle(now)) erased.push(h.id);
+  return c.json({ checked: stale.length, erased });
 });
 
 app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404));

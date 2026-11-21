@@ -38,6 +38,15 @@ pnpm deploy                              # build เว็บ แล้ว wrang
   - ใส่อีเมลหรือลิงก์ https:// ค่านี้จะแสดงบนหน้า `/privacy`
   - ตั้งเป็น secret เพื่อไม่ให้อีเมลอยู่ใน repo สาธารณะ
   - ถ้าไม่ตั้ง หน้า `/privacy` จะชี้ไปหน้าโครงการบน GitHub แทน
+- **เครื่องมือผู้ดูแลระบบ** (`pnpm admin`): สร้าง token แล้วตั้งเป็น secret ทำครั้งเดียว ค่า token ไม่แสดงออกมา
+
+  ```bash
+  openssl rand -base64 48 | tr -d '\n' > ~/.tangwong-admin-token && chmod 600 ~/.tangwong-admin-token
+  cd apps/worker && npx wrangler secret put ADMIN_TOKEN < ~/.tangwong-admin-token
+  ```
+
+  แล้วใช้ `pnpm admin houses` (รายชื่อบ้าน), `pnpm admin delete <id> --yes`, `pnpm admin forget <บ้าน> <uid> --yes` (คำขอลบข้อมูล), `pnpm admin sweep`
+- **ลบบ้านที่ไม่มีคนเข้า**: ตั้งใน `vars.HOUSE_IDLE_DAYS` (ค่าเริ่ม 90 วัน)
 - **Deploy อัตโนมัติจาก GitHub**: ใส่ `CLOUDFLARE_API_TOKEN` (สิทธิ์ Workers Scripts:Edit) และ `CLOUDFLARE_ACCOUNT_ID` ใน repo secrets แล้ว push เข้า `main` (CI ต้องผ่าน lint, typecheck, test, e2e ก่อน)
 
 ## หลัง deploy ตรวจอะไรบ้าง

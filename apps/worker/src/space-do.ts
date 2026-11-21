@@ -16,6 +16,7 @@ import {
 } from '@tangwong/games';
 import {
   type ChatMsg,
+  DEFAULT_LOOK,
   decodeMove,
   encodeRelay,
   GAME_LABELS,
@@ -38,6 +39,7 @@ import {
   type TableSummary,
 } from '@tangwong/protocol';
 import * as v from 'valibot';
+import { directory, wipeHouseParts } from './house-wipe';
 import { lineBotEnabled, linePush, whenText } from './line';
 import { wipeStorage } from './wipe';
 
@@ -86,7 +88,9 @@ const MIGRATIONS = [
   'ALTER TABLE events ADD COLUMN reminded INTEGER NOT NULL DEFAULT 0;',
 ];
 /** LINE group reminder before a scheduled game. */
-export const REMIND_BEFORE_MS = 30 * 60_000;
+export /** Record activity at most this often (each record also tells the house directory). */
+const ACTIVE_STEP_MS = 6 * 3_600_000;
+const REMIND_BEFORE_MS = 30 * 60_000;
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS members(uid TEXT PRIMARY KEY, name TEXT NOT NULL, look TEXT NOT NULL, role TEXT NOT NULL, joined INTEGER NOT NULL, banned INTEGER NOT NULL DEFAULT 0);
@@ -152,12 +156,14 @@ export class SpaceDO extends DurableObject<Env> {
         house.created,
       );
     });
+    await this.touch(house.created);
     return this.view(p.owner.uid);
   }
 
   async member(uid: string): Promise<{ exists: boolean; banned: boolean; member: Member | null }> {
     const exists = this.house() !== null;
     const r = exists ? this.memberRow(uid) : undefined;
+    if (r && !r.banned) await this.touch();
     return { exists, banned: !!r?.banned, member: r && !r.banned ? this.toMember(r) : null };
   }
 
@@ -231,6 +237,14 @@ export class SpaceDO extends DurableObject<Env> {
     const row = this.memberRow(uid);
     if (!row || row.banned) return { ok: false, code: 'no_member' };
     if (row.role === 'owner') return { ok: false, code: 'owner_cannot_leave' };
+    this.eraseContent(uid);
+    const left = await this.remove(uid, uid, false);
+    if (left.ok) this.broadcast({ v: 1, t: 'purge', uid });
+    return left;
+  }
+
+  /** Chat, notes, events and replies to other events written by `uid`. */
+  private eraseContent(uid: string) {
     this.ctx.storage.transactionSync(() => {
       this.sql.exec('DELETE FROM chat WHERE uid = ?', uid);
       this.sql.exec('DELETE FROM notes WHERE uid = ?', uid);
@@ -245,9 +259,6 @@ export class SpaceDO extends DurableObject<Env> {
       }
     });
     this.scheduleAlarm();
-    const left = await this.remove(uid, uid, false);
-    if (left.ok) this.broadcast({ v: 1, t: 'purge', uid });
-    return left;
   }
 
   /** The owner hands the house to another member and stays on as a moderator. */
@@ -282,10 +293,94 @@ export class SpaceDO extends DurableObject<Env> {
     if (!house) return { ok: false, code: 'no_house' };
     if (this.memberRow(by)?.role !== 'owner') return { ok: false, code: 'owner_only' };
     if (name.trim() !== house.name) return { ok: false, code: 'name_mismatch' };
+    await this.eraseHouse('owner');
+    return { ok: true };
+  }
+
+  // ---------- activity, idle expiry and operator tools ----------
+  private idleMs(): number {
+    const days = Number(this.env.HOUSE_IDLE_DAYS);
+    return (Number.isFinite(days) && days >= 1 ? days : 90) * 86_400_000;
+  }
+
+  /** When a member last used the house (the creation time for houses from before this was recorded). */
+  private lastActive(): number {
+    return Number(this.kv('active') ?? this.house()?.created ?? 0);
+  }
+
+  /** A member used the house: push the idle deadline back and tell the directory, at most every few hours. */
+  private async touch(now = Date.now()) {
+    const house = this.house();
+    if (!house || now - Number(this.kv('active') ?? 0) < ACTIVE_STEP_MS) return;
+    this.setKv('active', String(now));
+    this.scheduleAlarm();
+    try {
+      await directory(this.env).touch({ id: house.id, name: house.name, created: house.created, active: now });
+    } catch (e) {
+      console.error(JSON.stringify({ msg: 'directory touch failed', house: house.id, error: String(e) }));
+    }
+  }
+
+  /** Erase the house when nobody has come in for HOUSE_IDLE_DAYS and nobody is inside right now. */
+  async expireIfIdle(now = Date.now()): Promise<boolean> {
+    if (!this.house() || this.ctx.getWebSockets().length > 0 || now < this.lastActive() + this.idleMs()) return false;
+    await this.eraseHouse('idle');
+    return true;
+  }
+
+  /** Disconnect everyone and erase the house with its tables, chips and files, then drop it from the directory. */
+  private async eraseHouse(reason: 'owner' | 'idle' | 'admin') {
+    const house = this.house();
+    if (!house) return;
+    await wipeHouseParts(this.env, house.id);
     await wipeStorage(this.ctx, () => {
       this.sql.exec(SCHEMA);
       this.migrate();
     });
+    await directory(this.env).remove(house.id);
+    console.log(JSON.stringify({ msg: 'house erased', house: house.id, reason }));
+  }
+
+  /** Operator: a summary without any chat or member details. */
+  async adminInfo(): Promise<(HouseInfo & { active: number; members: number; banned: number; online: number }) | null> {
+    const house = this.house();
+    if (!house) return null;
+    const count = (banned: 0 | 1) =>
+      this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM members WHERE banned = ?', banned).one().n;
+    return {
+      ...house,
+      active: this.lastActive(),
+      members: count(0),
+      banned: count(1),
+      online: this.ctx.getWebSockets().length,
+    };
+  }
+
+  /** Operator: erase the whole house. */
+  async adminErase(): Promise<boolean> {
+    if (!this.house()) return false;
+    await this.eraseHouse('admin');
+    return true;
+  }
+
+  /**
+   * Operator: carry out an erasure request (PDPA section 33), including for people who were removed and can no
+   * longer reach the house. A ban stays in force, but under a neutral name.
+   */
+  async adminForget(uid: string): Promise<{ ok: true } | { ok: false; code: string }> {
+    if (!this.house()) return { ok: false, code: 'no_house' };
+    const row = this.memberRow(uid);
+    if (row?.role === 'owner') return { ok: false, code: 'owner_cannot_leave' };
+    if (row && !row.banned) return this.forget(uid);
+    this.eraseContent(uid);
+    if (row)
+      this.sql.exec(
+        'UPDATE members SET name = ?, look = ? WHERE uid = ?',
+        'ลบข้อมูลแล้ว',
+        JSON.stringify(DEFAULT_LOOK),
+        uid,
+      );
+    this.broadcast({ v: 1, t: 'purge', uid });
     return { ok: true };
   }
 
@@ -415,6 +510,7 @@ export class SpaceDO extends DurableObject<Env> {
         .one().at;
       if (next !== null) times.push(Math.max(Date.now() + 1000, next - REMIND_BEFORE_MS));
     }
+    if (this.house()) times.push(this.lastActive() + this.idleMs());
     if (times.length) void this.ctx.storage.setAlarm(Math.min(...times));
     else void this.ctx.storage.deleteAlarm();
   }
@@ -448,6 +544,7 @@ export class SpaceDO extends DurableObject<Env> {
 
   override async alarm(): Promise<void> {
     const now = Date.now();
+    if (await this.expireIfIdle(now)) return;
     const prev = this.dg();
     this.dgCommit(prev, dgTick(prev, now, cryptoRng()));
     this.sendReminders(now);
@@ -537,6 +634,7 @@ export class SpaceDO extends DurableObject<Env> {
     if (this.ctx.getWebSockets().length >= MAX_PEERS) return new Response('house is full', { status: 503 });
     const origin = req.headers.get('x-tw-origin');
     if (origin && /^https?:\/\/[^/]+$/.test(origin) && origin !== this.kv('origin')) this.setKv('origin', origin);
+    await this.touch();
     const name = safeDecode(req.headers.get('x-tw-name')) || row.name;
     const look = parseLook(req.headers.get('x-tw-look') ?? row.look);
     const sid = this.nextSid();
