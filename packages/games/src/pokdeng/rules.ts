@@ -4,9 +4,8 @@ import type { Card } from '../cards';
 const int = (min: number, max: number) => v.pipe(v.number(), v.integer(), v.minValue(min), v.maxValue(max));
 
 /**
- * House rules. Every point where sources disagree is a setting here.
- * Defaults follow the simplified rules used in prototype v3 and are pending the Phase 2 research
- * (docs/design/games/pokdeng.md).
+ * House rules. Every point where sources disagree is a setting here. Defaults follow the majority of the
+ * 13 sources in docs/design/games/pokdeng.md.
  */
 export const HouseRulesSchema = v.object({
   /** Multiplier for two cards of the same suit or a pair (สองเด้ง). */
@@ -19,10 +18,12 @@ export const HouseRulesSchema = v.object({
   straight: v.optional(int(1, 10), 3),
   /** Straight in one suit. */
   straightFlush: v.optional(int(1, 10), 5),
-  /** Three picture cards that are not a straight (ผี / เซียน). */
+  /** Three picture cards, J-Q-K included (สามเหลือง). */
   sian: v.optional(int(1, 10), 3),
-  /** Whether Q-K-A counts as a straight. */
-  allowQKA: v.optional(v.boolean(), true),
+  /** Which ace straights count: Q-K-A ('high'), A-2-3 ('low') or both. K-A-2 never does. */
+  aceStraight: v.optional(v.picklist(['both', 'high', 'low']), 'both'),
+  /** The dealer may settle everyone holding three (or two) cards before drawing (เจ้ามือจับ). */
+  dealerCatch: v.optional(v.boolean(), true),
   /** Offer the cut (ตัดไพ่) to a rotating player before dealing. */
   cut: v.optional(v.boolean(), true),
   /** How many reshuffles the cutter may request per round. */
@@ -38,11 +39,17 @@ export const HouseRulesSchema = v.object({
 });
 
 export type HouseRules = v.InferOutput<typeof HouseRulesSchema>;
-export const parseRules = (input: unknown): HouseRules => v.parse(HouseRulesSchema, input ?? {});
+export function parseRules(input: unknown): HouseRules {
+  const raw = (input ?? {}) as Record<string, unknown>;
+  // tables saved before `aceStraight` existed stored `allowQKA: false` to turn Q-K-A off
+  if (raw.allowQKA === false && raw.aceStraight === undefined)
+    return v.parse(HouseRulesSchema, { ...raw, aceStraight: 'low' });
+  return v.parse(HouseRulesSchema, raw);
+}
 export const DEFAULT_RULES: HouseRules = parseRules({});
 
-/** 1 normal points · 2 sian · 3 straight · 4 three of a kind · 5 pok. */
-export type Category = 1 | 2 | 3 | 4 | 5;
+/** 1 points · 2 สามเหลือง · 3 straight · 4 straight flush · 5 three of a kind (ตอง) · 6 pok. */
+export type Category = 1 | 2 | 3 | 4 | 5 | 6;
 export interface HandEval {
   cat: Category;
   /** Tie-breaker within the category (points, or rank for straights and tong). */
@@ -65,24 +72,21 @@ export function evaluate(cards: readonly Card[], rules: HouseRules = DEFAULT_RUL
   if (cards.length === 2) {
     const deng = sameSuit || first.r === cards[1]!.r;
     const mult = deng ? rules.dengTwo : 1;
-    if (pts >= 8) return { cat: 5, pts, mult, pok: true, label: `ป๊อก${POK_WORDS[pts]}${deng ? ' สองเด้ง' : ''}` };
+    if (pts >= 8) return { cat: 6, pts, mult, pok: true, label: `ป๊อก${POK_WORDS[pts]}${deng ? ' สองเด้ง' : ''}` };
     return { cat: 1, pts, mult, pok: false, label: ptsLabel(pts) + (deng ? ' · สองเด้ง' : '') };
   }
   const rs = cards.map((c) => c.r).sort((a, b) => a - b);
   const [a, b, c] = rs as [number, number, number];
-  if (a === c) return { cat: 4, pts: a, mult: rules.tong, pok: false, label: 'ตอง' };
-  const run = b === a + 1 && c === b + 1;
-  const qka = rules.allowQKA && a === 1 && b === 12 && c === 13;
+  if (a === c) return { cat: 5, pts: a, mult: rules.tong, pok: false, label: 'ตอง' };
+  // J-Q-K is three picture cards (สามเหลือง), not a straight; A-2-3 and Q-K-A depend on the house
+  const run = b === a + 1 && c === b + 1 && a !== 11 && !(a === 1 && rules.aceStraight === 'high');
+  const qka = rules.aceStraight !== 'low' && a === 1 && b === 12 && c === 13;
   if (run || qka) {
-    return {
-      cat: 3,
-      pts: qka ? 14 : c,
-      mult: sameSuit ? rules.straightFlush : rules.straight,
-      pok: false,
-      label: sameSuit ? 'เรียงดอกเดียวกัน' : 'เรียง',
-    };
+    const top = qka ? 14 : c;
+    if (sameSuit) return { cat: 4, pts: top, mult: rules.straightFlush, pok: false, label: 'สเตรทฟลัช' };
+    return { cat: 3, pts: top, mult: rules.straight, pok: false, label: 'เรียง' };
   }
-  if (a >= 11) return { cat: 2, pts: 0, mult: rules.sian, pok: false, label: 'ผี (เซียน)' };
+  if (a >= 11) return { cat: 2, pts: 0, mult: rules.sian, pok: false, label: 'สามเหลือง' };
   return {
     cat: 1,
     pts,

@@ -185,6 +185,89 @@ describe('ป๊อกเด้ง round flow', () => {
   });
 });
 
+describe('เจ้ามือจับ: the dealer settles a group before drawing', () => {
+  // a: 2C 4D (6) stands · b: 3C 2D draws 10C (5, three cards) · dealer: 7S KH (7) · dealer's draw: 9H
+  const DECK = ['2C', '3C', '7S', '4D', '2D', 'KH', '10C', '9H'];
+  const toDealer = () => {
+    let s = dealt(table(), DECK);
+    s = act(s, { t: 'stand', id: 'a' });
+    s = act(s, { t: 'draw', id: 'b' });
+    expect(s.phase).toBe('dealer');
+    return s;
+  };
+
+  it('catches the three-card players at 7, then draws against the rest', () => {
+    const before = totalChips(table());
+    let s = toDealer();
+    expect(applyPok(s, { t: 'catch', id: 'a', group: 3 }, ctx())).toMatchObject({ ok: false, code: 'not_your_turn' });
+    s = act(s, { t: 'catch', id: 'dealer', group: 3 });
+    expect(s.phase).toBe('dealer');
+    expect(s.results).toEqual([{ seat: 2, id: 'b', label: '5 แต้ม', delta: -50 }]);
+    // everyone now sees the caught hand and the dealer's two cards; a's hand stays hidden
+    const va = viewPok(s, 'a');
+    expect(va.seats[2]!.cards).toEqual(['3C', '2D', '10C']);
+    expect(va.seats[0]!.cards).toEqual(['7S', 'KH']);
+    expect(viewPok(s, 'b').seats[1]!.cards).toEqual([null, null]);
+    expect(applyPok(s, { t: 'catch', id: 'dealer', group: 3 }, ctx())).toMatchObject({
+      ok: false,
+      code: 'nobody_to_catch',
+    });
+    expect(viewPok(s, 'dealer').catchable).toEqual({ 2: 1, 3: 0 });
+
+    s = act(s, { t: 'draw', id: 'dealer' }); // 7S KH 9H → 6 points, a ties at 6
+    expect(applyPok(s, { t: 'catch', id: 'dealer', group: 2 }, ctx())).toMatchObject({ ok: false });
+    expect(s.phase).toBe('settled');
+    const byId = Object.fromEntries(s.results.map((r) => [r.id, r.delta]));
+    expect(byId).toEqual({ b: -50, a: 0, dealer: 50 });
+    expect(totalChips(s)).toBe(before);
+    expect(s.log.some((e) => e.k === 'catch' && e.n === 3)).toBe(true);
+  });
+
+  it('ends the round when the dealer catches every group', () => {
+    let s = toDealer();
+    s = act(s, { t: 'catch', id: 'dealer', group: 3 });
+    s = act(s, { t: 'catch', id: 'dealer', group: 2 });
+    expect(s.phase).toBe('settled');
+    const byId = Object.fromEntries(s.results.map((r) => [r.id, r.delta]));
+    expect(byId).toEqual({ b: -50, a: -100, dealer: 150 });
+    expect(s.seats[0]!.hand).toHaveLength(2);
+  });
+
+  it('never offers a ป๊อก hand to catch, and ends the round once only ป๊อก hands are left', () => {
+    // a: 9S KC (pok 9) · b: 3C 2D draws 10C (5) · dealer: 7S KH (7)
+    let s = dealt(table(), ['9S', '3C', '7S', 'KC', '2D', 'KH', '10C']);
+    s = act(s, { t: 'draw', id: 'b' });
+    expect(s.phase).toBe('dealer');
+    expect(viewPok(s, 'dealer').catchable).toEqual({ 2: 0, 3: 1 });
+    expect(applyPok(s, { t: 'catch', id: 'dealer', group: 2 }, ctx())).toMatchObject({ code: 'nobody_to_catch' });
+    s = act(s, { t: 'catch', id: 'dealer', group: 3 });
+    expect(s.phase).toBe('settled');
+    const byId = Object.fromEntries(s.results.map((r) => [r.id, r.delta]));
+    expect(byId).toEqual({ b: -50, a: 100, dealer: -50 });
+  });
+
+  it('can be turned off by the house rules', () => {
+    let s = createTable(parseRules({ ...RULES, dealerCatch: false }));
+    s = act(s, { t: 'sit', seat: 0, id: 'dealer', name: 'd', chips: 5000 });
+    s = act(s, { t: 'sit', seat: 1, id: 'a', name: 'a', chips: 2000 });
+    s = act(s, { t: 'sit', seat: 2, id: 'b', name: 'b', chips: 2000 });
+    s = act(s, { t: 'bet', id: 'a', amount: 100 });
+    s = act(s, { t: 'bet', id: 'b', amount: 50 });
+    s = dealt(s, DECK);
+    s = act(s, { t: 'stand', id: 'a' });
+    s = act(s, { t: 'draw', id: 'b' });
+    expect(applyPok(s, { t: 'catch', id: 'dealer', group: 3 }, ctx())).toMatchObject({ ok: false, code: 'no_catch' });
+  });
+
+  it('a bot dealer with 5 or more points catches the three-card players first', () => {
+    let s = toDealer();
+    s = { ...s, seats: s.seats.map((x, i) => (i === 0 && x ? { ...x, bot: 'hard' as const } : x)) };
+    expect(botStep(s, ctx())).toEqual({ t: 'catch', id: 'dealer', group: 3 });
+    s = act(s, botStep(s, ctx())!);
+    expect(botStep(s, ctx())?.t).toMatch(/draw|stand/);
+  });
+});
+
 describe('player views keep secrets', () => {
   it('shows only your own hand, hides the deck, and reveals everything after settling', () => {
     let s = table();

@@ -38,7 +38,7 @@ export interface RoundResult {
 
 export interface LogEvent {
   round: number;
-  k: 'deal' | 'draw' | 'stand' | 'auto' | 'cut' | 'knock' | 'reshuffle' | 'pok' | 'settle';
+  k: 'deal' | 'draw' | 'stand' | 'auto' | 'cut' | 'knock' | 'reshuffle' | 'pok' | 'catch' | 'settle';
   seat?: number;
   c?: string;
   n?: number;
@@ -82,6 +82,8 @@ export type PokAction =
   | { t: 'cut'; id: string; at: number }
   | { t: 'draw'; id: string }
   | { t: 'stand'; id: string }
+  /** The dealer, still on two cards, settles every player holding `group` cards now (เจ้ามือจับ). */
+  | { t: 'catch'; id: string; group: 2 | 3 }
   | { t: 'timeout' };
 
 const LOG_LIMIT = 400;
@@ -222,32 +224,41 @@ function endTurn(s: PokState, i: number, ctx: GameCtx) {
   }
 }
 
-function settle(s: PokState) {
+const unsettled = (s: PokState) => participants(s).filter((j) => !s.results.some((r) => r.seat === j));
+const isPok = (s: PokState, j: number) => evaluate(s.seats[j]!.hand, s.rules).pok;
+
+/** Players still waiting for the dealer who hold `group` cards. A ป๊อก is already face up and beats the dealer anyway. */
+export function catchable(s: PokState, group: 2 | 3): number[] {
+  return unsettled(s).filter((j) => s.seats[j]!.hand.length === group && !isPok(s, j));
+}
+
+/** Pay out `seats` against the dealer's hand as it is now. Chips move one way or the other, never created. */
+function settleSeats(s: PokState, seats: number[]) {
   const dealer = s.seats[s.dealer]!;
   const dEval = evaluate(dealer.hand, s.rules);
-  const start = dealer.chips;
-  let bank = dealer.chips;
   dealer.revealed = true;
-  s.results = [];
-  for (const j of participants(s)) {
+  for (const j of seats) {
     const p = s.seats[j]!;
     p.revealed = true;
     const ev = evaluate(p.hand, s.rules);
     let d = payout(ev, dEval, p.bet);
-    if (d < 0) {
-      d = -Math.min(-d, p.chips);
-      bank -= d;
-    } else if (d > 0) {
-      d = Math.min(d, bank);
-      bank -= d;
-    }
+    if (d < 0) d = -Math.min(-d, p.chips);
+    else if (d > 0) d = Math.min(d, dealer.chips);
     p.chips += d;
+    dealer.chips -= d;
     s.results.push({ seat: j, id: p.id, label: ev.label, delta: d });
     log(s, { k: 'settle', seat: j, delta: d, label: ev.label });
   }
-  dealer.chips = bank;
-  s.results.push({ seat: s.dealer, id: dealer.id, label: dEval.label, delta: bank - start });
-  log(s, { k: 'settle', seat: s.dealer, delta: bank - start, label: dEval.label });
+}
+
+/** Settle everyone the dealer has not caught yet, then close the round. */
+function settle(s: PokState) {
+  const dealer = s.seats[s.dealer]!;
+  settleSeats(s, unsettled(s));
+  const dEval = evaluate(dealer.hand, s.rules);
+  const delta = -s.results.reduce((a, r) => a + r.delta, 0);
+  s.results.push({ seat: s.dealer, id: dealer.id, label: dEval.label, delta });
+  log(s, { k: 'settle', seat: s.dealer, delta, label: dEval.label });
   s.phase = 'settled';
   s.turn = null;
   s.deadline = null;
@@ -388,6 +399,23 @@ export function applyPok(state: PokState, action: PokAction, ctx: GameCtx): Resu
       endTurn(s, i, ctx);
       return ok(s);
     }
+    case 'catch': {
+      const i = seatIndex(s, action.id);
+      if (i < 0 || s.phase !== 'dealer' || s.turn !== i) return reject('not_your_turn', 'ยังไม่ถึงตาเจ้ามือ');
+      if (!s.rules.dealerCatch) return reject('no_catch', 'วงนี้ไม่ได้เปิดให้เจ้ามือจับ');
+      if (s.seats[i]!.hand.length !== 2) return reject('cannot_catch', 'จับได้ก่อนจั่วใบที่สามเท่านั้น');
+      if (action.group !== 2 && action.group !== 3) return reject('bad_group', 'จับได้แค่คนที่ถือสองใบหรือสามใบ');
+      const group = catchable(s, action.group);
+      if (!group.length) return reject('nobody_to_catch', `ไม่มีคนถือ${action.group === 3 ? 'สาม' : 'สอง'}ใบให้จับ`);
+      log(s, { k: 'catch', seat: i, n: action.group });
+      settleSeats(s, group);
+      // only ป๊อก hands left: the dealer's third card cannot change their result
+      if (unsettled(s).every((j) => isPok(s, j))) {
+        s.seats[i]!.done = true;
+        settle(s);
+      } else s.deadline = ctx.now + s.rules.turnSeconds * 1000;
+      return ok(s);
+    }
     case 'timeout': {
       if (s.deadline === null || ctx.now < s.deadline) return reject('not_due', 'ยังไม่หมดเวลา');
       if (s.phase === 'cut') {
@@ -436,6 +464,8 @@ export interface PokView {
   results: RoundResult[];
   reveal: Reveal | null;
   rules: HouseRules;
+  /** How many players the dealer could catch right now, by cards held (0 when catching is not possible). */
+  catchable: { 2: number; 3: number };
   log: LogEvent[];
 }
 
@@ -485,6 +515,10 @@ export function viewPok(s: PokState, viewerId: string | null): PokView {
     results: s.results.map((r) => ({ ...r })),
     reveal: s.reveal ? { ...s.reveal } : null,
     rules: s.rules,
+    catchable:
+      s.phase === 'dealer' && s.rules.dealerCatch && s.seats[s.dealer]?.hand.length === 2
+        ? { 2: catchable(s, 2).length, 3: catchable(s, 3).length }
+        : { 2: 0, 3: 0 },
     log,
   };
 }

@@ -51,6 +51,8 @@ function logText(e: LogEvent, name: (seat?: number) => string): string | null {
       return `${name(e.seat)} ไม่จั่ว`;
     case 'auto':
       return `${name(e.seat)} หมดเวลา`;
+    case 'catch':
+      return `${name(e.seat)} จับ${e.n === 3 ? 'สาม' : 'สอง'}ใบ`;
     case 'settle':
       return `${name(e.seat)} ${e.label ?? ''} ${signed(e.delta ?? 0)}`;
     default:
@@ -310,8 +312,21 @@ export function TableView(props: {
           รอ {name(turnSeat ?? undefined)} ตัดสินใจ {left !== null && `· ${left} วิ`}
         </span>
       );
+    // the dealer, still on two cards, may settle a whole group first (เจ้ามือจับ)
+    const catch3 = view.catchable[3];
+    const catch2 = view.catchable[2];
     return (
       <div class="decide-row">
+        {catch3 > 0 && (
+          <button type="button" class="btn lg" onClick={() => send({ t: 'catch', group: 3 })}>
+            จับสามใบ ({catch3} คน)
+          </button>
+        )}
+        {catch2 > 0 && (
+          <button type="button" class="btn lg" onClick={() => send({ t: 'catch', group: 2 })}>
+            จับสองใบ ({catch2} คน)
+          </button>
+        )}
         <button
           type="button"
           class="btn gold lg"
@@ -488,7 +503,8 @@ export function TableView(props: {
               props.house.roster.value.find((p) => p.uid === s.id)?.look ??
                 (isMe ? self.look : { skin: 1, hair: 0, style: 'short', shirt: 7, pattern: 'none' }),
             );
-          const result = view?.phase === 'settled' ? view.results.find((r) => r.seat === i) : undefined;
+          // players the dealer caught (จับ) see their result before the round ends
+          const result = view?.results.find((r) => r.seat === i);
           const turn = turnSeat === i && view?.deadline;
           return (
             <div

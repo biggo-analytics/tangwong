@@ -198,6 +198,9 @@ export class TableDO extends DurableObject<Env> {
       case 'cut':
         this.act({ t: 'cut', id: conn.pid, at: m.at }, ws);
         return;
+      case 'catch':
+        this.act({ t: 'catch', id: conn.pid, group: m.group }, ws);
+        return;
       case 'reshuffle':
       case 'draw':
       case 'stand':

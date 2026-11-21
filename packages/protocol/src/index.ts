@@ -50,6 +50,8 @@ export const TableClientSchema = v.variant('t', [
   v.object({ v: V, t: v.literal('reshuffle') }),
   v.object({ v: V, t: v.literal('draw') }),
   v.object({ v: V, t: v.literal('stand') }),
+  /** Dealer only, before the third card: settle everyone holding 3 (or 2) cards now (เจ้ามือจับ). */
+  v.object({ v: V, t: v.literal('catch'), group: v.picklist([2, 3]) }),
   v.object({ v: V, t: v.literal('peek'), on: v.boolean() }),
   v.object({ v: V, t: v.literal('addBot'), seat, style: BotStyleSchema }),
   v.object({ v: V, t: v.literal('kickBot'), seat }),
@@ -329,6 +331,8 @@ export type SpaceServerMsg =
   | { v: 1; t: 'dg.clear' }
   | { v: 1; t: 'dg.guess'; uid: string; name: string; text: string; ok: boolean }
   | { v: 1; t: 'role'; uid: string; role: Role }
+  /** A member left and erased their messages, notes, events and replies. */
+  | { v: 1; t: 'purge'; uid: string }
   | { v: 1; t: 'kicked' }
   | { v: 1; t: 'deleted' }
   | { v: 1; t: 'error'; code: string };

@@ -1,7 +1,7 @@
 import { type Card, code, freshDeck } from '../cards';
 import type { BotStyle, GameCtx } from '../framework';
 import type { Rng } from '../rng';
-import type { PokAction, PokState } from './game';
+import { catchable, type PokAction, type PokState } from './game';
 import { DEFAULT_RULES, evaluate, type HouseRules, points } from './rules';
 
 export function botBet(style: BotStyle, chips: number, rules: HouseRules, rng: Rng): number {
@@ -11,9 +11,14 @@ export function botBet(style: BotStyle, chips: number, rules: HouseRules, rng: R
 }
 
 /** Whether a bot (or a bot dealer) takes the third card. */
-export function botDraw(cards: readonly Card[], style: BotStyle | 'dealer', rng: Rng): boolean {
+export function botDraw(
+  cards: readonly Card[],
+  style: BotStyle | 'dealer',
+  rng: Rng,
+  rules: HouseRules = DEFAULT_RULES,
+): boolean {
   const p = points(cards);
-  const deng = evaluate(cards).mult > 1;
+  const deng = evaluate(cards, rules).mult > 1;
   switch (style) {
     case 'hard':
       return p <= 3 || (p === 4 && !deng) || (p === 5 && !deng && rng.int(100) < 45);
@@ -24,6 +29,13 @@ export function botDraw(cards: readonly Card[], style: BotStyle | 'dealer', rng:
     case 'dealer':
       return p <= 4 || (p === 5 && rng.int(2) === 0);
   }
+}
+
+/** A bot dealer catches the three-card players at 5 points or more, or at 4 with a deng (เด้ง). */
+export function botCatches(cards: readonly Card[], rules: HouseRules = DEFAULT_RULES): boolean {
+  if (cards.length !== 2) return false;
+  const ev = evaluate(cards, rules);
+  return ev.pts >= 5 || (ev.pts === 4 && ev.mult > 1);
 }
 
 /** Cut position for a bot cutter; 0 means knock. */
@@ -41,8 +53,13 @@ export function botStep(s: PokState, ctx: GameCtx): PokAction | null {
   if ((s.phase === 'deciding' || s.phase === 'dealer') && s.turn !== null) {
     const seat = s.seats[s.turn];
     if (seat?.bot) {
+      if (s.phase === 'dealer') {
+        // a dealer with a good two-card hand settles the three-card players first, then decides on the rest
+        const group = catchable(s, 3);
+        if (group.length && botCatches(seat.hand, s.rules)) return { t: 'catch', id: seat.id, group: 3 };
+      }
       const style = s.phase === 'dealer' ? 'dealer' : seat.bot;
-      return { t: botDraw(seat.hand, style, ctx.rng) ? 'draw' : 'stand', id: seat.id };
+      return { t: botDraw(seat.hand, style, ctx.rng, s.rules) ? 'draw' : 'stand', id: seat.id };
     }
   }
   return null;
@@ -91,7 +108,7 @@ export function coachAdvice(cards: readonly Card[], rules: HouseRules = DEFAULT_
     const ev = evaluate(three, rules);
     if (np > cur.pts) better++;
     sum += np;
-    if (ev.cat >= 2 || ev.mult >= rules.dengThree) bonus++;
+    if (ev.cat >= 2 || ev.mult >= rules.dengThree) bonus++; // any special hand, or a three-card deng
   }
   const losesDeng = cur.mult > 1;
   let verdict: CoachAdvice['verdict'];
