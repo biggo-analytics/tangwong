@@ -47,6 +47,15 @@ test('service worker is versioned, caches the shell and never caches the API', (
   assert.ok(read('offline.html').toString().includes('ออฟไลน์'));
   pngSize(read('icons/apple-touch-icon.png'));
   const headers = read('_headers').toString();
-  assert.match(headers, /Content-Security-Policy: default-src 'self'; script-src 'self';/);
+  // our own scripts only, plus Cloudflare Web Analytics (cookieless; the zone injects it, with SRI)
+  assert.match(
+    headers,
+    /Content-Security-Policy: default-src 'self'; script-src 'self' https:\/\/static\.cloudflareinsights\.com;/,
+  );
+  assert.doesNotMatch(
+    headers,
+    /unsafe-inline'[^;]*;[^\n]*script-src|script-src[^;]*unsafe-inline/,
+    'no inline scripts allowed',
+  );
   assert.match(headers, /frame-ancestors 'none'/);
 });

@@ -7,7 +7,10 @@
 - **CSRF / Cross-site WebSocket**: เช็ก `Origin` ทุกคำขอที่เปลี่ยนข้อมูลและทุก WebSocket upgrade · POST ต้องเป็น `application/json` · body ≤ 8 KB
 - **Input**: ทุกข้อความผ่าน Valibot (มี `v` version) จำกัดขนาด (โต๊ะ 4 KB, บ้าน 16 KB) และห้ามอักขระควบคุม · UI render ด้วย Preact (escape อัตโนมัติ) ไม่ใช้ `innerHTML` กับข้อมูลผู้ใช้
 - **Rate limit**: WebSocket บ้าน 20 ข้อความ/วิ (signalling 80/วิ), โต๊ะ 20/วิ, การเดิน ≤ 10 Hz, API เขียน 30 ครั้ง/นาที/คน (Workers Rate Limiting binding)
-- **Headers** (`apps/web/public/_headers`): CSP `script-src 'self'` (ไม่มี inline script), `frame-ancestors 'none'`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` เปิดกล้อง/ไมค์/แชร์จอเฉพาะเว็บเราเอง · API ส่ง `Cache-Control: no-store`
+- **Headers** (`apps/web/public/_headers`): CSP `script-src 'self' https://static.cloudflareinsights.com` (ไม่มี inline script)
+  - อนุญาต Cloudflare Web Analytics ที่ zone แทรกให้ (ไม่ใช้คุกกี้ มี SRI) ตามที่ผู้ใช้เลือก
+  - สคริปต์ inline ของ JavaScript Detections ยังถูกบล็อก เพราะต้องเปิด `'unsafe-inline'`
+  - อื่น ๆ: `frame-ancestors 'none'`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` เปิดกล้อง/ไมค์/แชร์จอเฉพาะเว็บเราเอง · API ส่ง `Cache-Control: no-store`
 - **ความยุติธรรมของเกม**: server สับด้วย `crypto.getRandomValues` (rejection sampling) ประกาศ SHA-256 ก่อนผู้เล่นตัด และเปิดให้ตรวจหลังจบตา · client เห็นเฉพาะไพ่ของตัวเอง (มี test ยืนยัน)
 - **ชิป**: ledger double-entry, idempotency key, ห้ามติดลบ, audit endpoint (เจ้าของบ้าน) · ชิปไม่มีมูลค่าเป็นเงิน ไม่มีช่องทางเติมหรือถอน
 - **ความเป็นส่วนตัวของเสียง**: WebRTC เข้ารหัส (DTLS-SRTP) · ไม่รับ offer จากคนนอกระยะ/นอกห้องกระซิบ · ปิดไมค์ = หยุด track จริง · ไม่มีการบันทึกเสียงหรือภาพ
