@@ -31,7 +31,7 @@
   "upload_source_maps": true,
   // Production address. A Workers Custom Domain: Cloudflare creates the DNS record and the certificate.
   // Local `wrangler dev` runs with --infer-origin-from-routes=false so requests keep their real local origin.
-  "routes": [{ "pattern": "tangwong.biggo-analytics.com", "custom_domain": true }],
+  "routes": [{ "pattern": "tangwong.biggo-analytics.dev", "custom_domain": true }],
   // The old workers.dev address keeps working, so existing links and sessions still open.
   "workers_dev": true
 }

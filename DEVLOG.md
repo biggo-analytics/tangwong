@@ -207,3 +207,10 @@
 - Rate limit ของ zone: แผน Free เลือกได้แค่ URI Path ไม่มี Hostname จึงยกเว้นตั้งวงใน rule ไม่ได้
   - ผมเสนอให้แอปเรียก API ผ่าน `/tw/` แทน แต่ระบบป้องกันของ Claude Code บล็อก เพราะเป็นการเลี่ยงกฎความปลอดภัย จึงไม่ได้ทำ
   - รอผู้ใช้เลือกเอง: เพิ่มเพดานใน rule, แคบ rule ให้เหลือ path ของบริการอื่น, ปิด rule หรือใช้ workers.dev ไปก่อน
+
+## 2026-11-21: ย้ายไป tangwong.biggo-analytics.dev + deploy รอบ 4
+
+- ผู้ใช้ขอใช้ `biggo-analytics.dev` แทน `.com` และสั่ง "deploy" · zone `.dev` ไม่มี Rate limiting rule (custom rules 2 ข้อใช้กับ `logs.biggo-analytics.dev` เท่านั้น)
+- เปลี่ยน `routes` เป็น `tangwong.biggo-analytics.dev` แล้ว deploy → version `4dfa6707` (รวมหน้าตั้งชื่อแบบใหม่) · wrangler ถอดโดเมน `.com` ออกเอง (DNS record หายไปด้วย)
+- ตรวจบนโดเมนใหม่: 15/15 คำขอติดกันได้ 200 · smoke 32 ข้อผ่าน · มือถือ (Pixel 7, Chrome): ตั้งชื่อแค่ช่องเดียว, จอย, แชท, ลบบ้านผ่านปุ่ม ผ่าน · บ้านทดสอบลบหมด
+- เจอ: zone `.dev` เปิด Cloudflare Web Analytics แบบ inject อัตโนมัติ CSP ของเราบล็อกไว้ (ไม่มีข้อมูลถูกส่ง) เหลือแค่ error ใน console · ให้ผู้ใช้เลือกว่าจะปิด injection สำหรับ hostname นี้ไหม

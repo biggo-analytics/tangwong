@@ -17,7 +17,7 @@ pnpm deploy                              # build เว็บ แล้ว wrang
 ## ตัวเลือก
 
 - **โดเมนของตัวเอง**: ตั้ง `routes` ใน `apps/worker/wrangler.jsonc` เป็น `[{ "pattern": "<host>", "custom_domain": true }]` แล้ว deploy Cloudflare จะสร้าง DNS record และใบรับรองให้เอง
-  - ตัวที่ใช้จริงของโปรเจกต์นี้คือ `tangwong.biggo-analytics.com` ถ้าเอาไป deploy เองต้องแก้หรือลบ `routes` ก่อน
+  - ตัวที่ใช้จริงของโปรเจกต์นี้คือ `tangwong.biggo-analytics.dev` ถ้าเอาไป deploy เองต้องแก้หรือลบ `routes` ก่อน
   - ที่อยู่ workers.dev ยังใช้ได้ (`workers_dev: true`) แต่คุกกี้แยกกันตามโดเมน ชื่อและบ้านที่สร้างบนที่อยู่หนึ่งจะไม่ตามไปอีกที่อยู่
   - **ถ้า zone มี Rate limiting rule (WAF)** ต้องยกเว้น hostname นี้ เพราะเปิดหน้าเว็บครั้งเดียวก็เกิน 10 คำขอ ไม่งั้นจะได้ 429 (error 1015) แอปมีการจำกัดความถี่ต่อผู้ใช้ของตัวเองอยู่แล้ว
   - `ALLOWED_ORIGINS` ใช้เฉพาะ front-end อื่น ที่อยู่ของ Worker เองผ่านเสมอ
