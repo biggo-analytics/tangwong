@@ -7,4 +7,4 @@
 | คำศัพท์วาดทายคำ 142 คำ                                | เขียนเองในโปรเจกต์นี้ (`packages/games/src/drawguess/words.ts`)                   | ของโปรเจกต์                |
 | ฟอนต์ Anuphan, Kanit, Pixelify Sans                  | Google Fonts (โหลดจาก fonts.googleapis.com)                                   | SIL Open Font License 1.1 |
 
-ไม่มีการใช้ภาพ เสียง ข้อความ หรือโลโก้จาก Pixel Base, Gather หรือเกมที่มีเครื่องหมายการค้า
+ไม่มีการใช้ภาพ เสียง ข้อความ หรือโลโก้จากผลิตภัณฑ์อื่น หรือจากเกมที่มีเครื่องหมายการค้า

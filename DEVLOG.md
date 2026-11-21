@@ -7,7 +7,7 @@
 **ทำแล้ว**
 
 - ผู้ใช้เปลี่ยนชื่อโปรเจกต์จาก Taitoon (ใต้ถุน) เป็น **ตั้งวง (TangWong)** ให้ใช้เป็น `APP_NAME` ใน config เมื่อเริ่มเขียนโค้ด
-- สำรวจห้องตัวอย่างของ Pixel Base (`?s=woklx6`) โดยเข้าแบบปิดไมค์และกล้อง → `docs/research/pixel-base-ui-notes.md`
+- เก็บไอเดีย layout และ UX ของ virtual office ทั่วไป (ดูเฉพาะฟีเจอร์และการใช้งาน ไม่ได้คัดลอกอะไร)
 - สร้างต้นแบบ UI ไฟล์เดียว → `docs/design/mockups/tangwong-ui.html` (artifact: https://claude.ai/artifact/HoovQM6mx8G7QmvkH2QTV2)
   - ฉากใต้ถุนที่เดินได้ (WASD/ลูกศร/คลิก, Shift วิ่ง, E นั่ง), วงรัศมีเสียง, zone, สลับกลางวัน/กลางคืน, NPC ตัวอย่าง, แชท, emote, ปาของ, วิทยุ chiptune
   - Modal "ตั้งวง" เลือกเกม พร้อม chip กติกาบ้านที่เปิดปิดได้
@@ -23,7 +23,6 @@
 
 - กติกาป๊อกเด้งในต้นแบบเป็นแบบย่อ (ป๊อก > ตอง > เรียง > ผี > แต้ม) ยังไม่ได้ cross-check ตาม Phase 2
 - ไมค์ กล้อง และแชร์จอเป็นแค่หน้าตา สับไพ่ฝั่ง client (ของจริงต้องทำใน TableDO)
-- ยังไม่ได้บันทึก screenshot ลง `docs/research/screens/` และยังไม่ได้ดู network/console ของ Pixel Base
 
 **ค้าง / ถัดไป**
 
