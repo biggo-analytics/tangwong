@@ -1,7 +1,7 @@
 import { type Card, code, commitDeck, cutDeck, deckString, freshDeck, parseCode, shuffle } from '../cards';
 import { type BotStyle, type GameCtx, type Result, reject } from '../framework';
 import { randomHex } from '../rng';
-import { DEFAULT_RULES, evaluate, type HouseRules, payout } from './rules';
+import { DEFAULT_RULES, evaluate, type HouseRules, parseRules, payout } from './rules';
 
 export interface Seat {
   id: string;
@@ -113,6 +113,9 @@ export function createTable(rules: HouseRules = DEFAULT_RULES): PokState {
     log: [],
   };
 }
+
+/** A table saved by an older version: fill in house rules added since (and convert renamed ones). */
+export const restoreTable = (saved: PokState): PokState => ({ ...saved, rules: parseRules(saved.rules) });
 
 export const seatIndex = (s: PokState, id: string): number => s.seats.findIndex((x) => x?.id === id);
 const between = (s: PokState) => s.phase === 'waiting' || s.phase === 'settled';

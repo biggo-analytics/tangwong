@@ -96,7 +96,9 @@ test('play a round of draw & guess', async ({ browser }) => {
   await expect(b.locator('.dg-top')).toContainText('คำของคุณ', { timeout: 15_000 });
   await expect(a.locator('.dgscore')).toContainText('ตาที่ 2/2');
   await a.getByRole('dialog').getByRole('button', { name: 'จบเกม' }).click();
-  await a.getByRole('dialog').getByRole('button', { name: 'จบเลย?' }).click();
+  // The confirm step disarms after 3.5 s. WebKit on CI renders so slowly that a normal click (which waits for
+  // the button to be stable across animation frames) can land after that, so confirm with a direct click event.
+  await a.getByRole('dialog').getByRole('button', { name: 'จบเลย?' }).dispatchEvent('click');
   await expect(b.locator('.dg-top')).toContainText('จบเกมแล้ว');
 
   expect(errors).toEqual([]);

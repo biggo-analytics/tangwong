@@ -11,6 +11,7 @@ import {
   parseRules,
   pokdeng,
   type Result,
+  restoreTable,
   seededRng,
   verifyDeal,
   viewPok,
@@ -265,6 +266,18 @@ describe('เจ้ามือจับ: the dealer settles a group before draw
     expect(botStep(s, ctx())).toEqual({ t: 'catch', id: 'dealer', group: 3 });
     s = act(s, botStep(s, ctx())!);
     expect(botStep(s, ctx())?.t).toMatch(/draw|stand/);
+  });
+});
+
+describe('saved tables', () => {
+  it('a table saved before the dealer catch and ace-straight rules gets them on load', () => {
+    const old = createTable(RULES) as unknown as { rules: Record<string, unknown> };
+    const { aceStraight: _a, dealerCatch: _d, ...legacy } = old.rules;
+    const saved = { ...old, rules: { ...legacy, allowQKA: false } } as unknown as PokState;
+    const s = restoreTable(saved);
+    expect(s.rules.dealerCatch).toBe(true);
+    expect(s.rules.aceStraight).toBe('low');
+    expect(s.rules.turnSeconds).toBe(10);
   });
 });
 

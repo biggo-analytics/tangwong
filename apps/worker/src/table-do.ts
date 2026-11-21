@@ -9,6 +9,7 @@ import {
   type PokAction,
   type PokState,
   parseRules,
+  restoreTable,
   seatIndex,
   seededRng,
   viewPok,
@@ -56,7 +57,7 @@ export class TableDO extends DurableObject<Env> {
     this.sql = ctx.storage.sql;
     this.sql.exec(SCHEMA);
     const state = this.sql.exec<{ v: string }>('SELECT v FROM kv WHERE k = ?', 'state').toArray()[0];
-    this.s = state ? (JSON.parse(state.v) as PokState) : createTable(parseRules({}));
+    this.s = state ? restoreTable(JSON.parse(state.v) as PokState) : createTable(parseRules({}));
     const meta = this.sql.exec<{ v: string }>('SELECT v FROM kv WHERE k = ?', 'meta').toArray()[0];
     if (meta) ({ space: this.space, table: this.table } = JSON.parse(meta.v) as { space: string; table: string });
   }
