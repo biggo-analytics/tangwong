@@ -4,6 +4,7 @@ import * as v from 'valibot';
 import { api, errorText } from '../lib/api';
 import { installApp, installPrompt, knownHouses, me, navigate, rememberHouse, toast } from '../lib/store';
 import { Icon, Modal } from './common';
+import { PrivacyLink } from './Privacy';
 import { ProfileForm } from './Profile';
 import { AccountCard } from './SignIn';
 
@@ -123,7 +124,10 @@ export function Home() {
           </button>
         </form>
       </section>
-      <p class="fine centered">ชิปทุกเม็ดใช้ในเกมเท่านั้น ไม่มีมูลค่าเป็นเงิน เติมด้วยเงินจริงหรือแลกเป็นเงินไม่ได้</p>
+      <p class="fine centered">
+        ชิปทุกเม็ดใช้ในเกมเท่านั้น ไม่มีมูลค่าเป็นเงิน เติมด้วยเงินจริงหรือแลกเป็นเงินไม่ได้ ·{' '}
+        <PrivacyLink>ความเป็นส่วนตัวและการลบข้อมูล</PrivacyLink>
+      </p>
       <Modal open={editing} onClose={() => setEditing(false)} icon="gear" title="โปรไฟล์ของฉัน" size="sm">
         <ProfileForm title="ชื่อและหน้าตา" onDone={() => setEditing(false)} />
       </Modal>

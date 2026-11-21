@@ -1781,3 +1781,93 @@ form.danger .btn {
     font-size: 16px;
   }
 }
+
+/* ---------- privacy notice ---------- */
+.privacy {
+  align-items: center;
+}
+.privacy > * {
+  width: min(860px, 100%);
+}
+.policy {
+  gap: 12px;
+  line-height: 1.65;
+}
+.policy h1 {
+  font: 600 26px var(--f-display);
+}
+.policy h2 {
+  margin-top: 10px;
+}
+.policy ul {
+  margin: 0;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.policy a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.policy code {
+  font-size: 0.92em;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: var(--card-2);
+}
+.policy-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.policy-table th,
+.policy-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.policy-table th {
+  color: var(--ink-2);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.erase-all .warn {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--card-2);
+  color: var(--ink);
+}
+.btn.danger {
+  background: var(--chili);
+  border-color: transparent;
+  color: #fff;
+}
+.fine a {
+  color: inherit;
+  text-decoration: underline;
+}
+@media (max-width: 640px) {
+  .policy-table thead {
+    display: none;
+  }
+  .policy-table tr {
+    display: block;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .policy-table td {
+    display: block;
+    border: 0;
+    padding: 2px 0;
+  }
+  .policy-table td:first-child {
+    font-weight: 600;
+  }
+}
+
+/* Dock popovers sit above the chat panel (z 7) like the bell and voice popovers, below the phone drawer (z 30). */
+.pop {
+  z-index: 8;
+}

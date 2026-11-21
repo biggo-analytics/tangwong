@@ -77,12 +77,16 @@ export const api = {
   me: () => req<{ me: Me | null }>('GET', '/api/me').then((r) => r.me),
   saveMe: (name: string, look: Look) => req<{ me: Me }>('POST', '/api/me', { name, look }).then((r) => r.me),
   logout: () => req('POST', '/api/logout'),
+  deleteAccount: () => req('POST', '/api/me/delete'),
+  about: () => req<{ app: string; contact: string | null }>('GET', '/api/about'),
   createHouse: (name: string) => req<{ house: HouseView }>('POST', '/api/houses', { name }).then((r) => r.house),
   house: (id: string) => req<{ house: HouseView }>('GET', h(id)).then((r) => r.house),
   join: (id: string, invite: string) =>
     req<{ house: HouseView }>('POST', `${h(id)}/join`, { invite }).then((r) => r.house),
   invite: (id: string, days = 7) => req<{ invite: string; url: string }>('POST', `${h(id)}/invite`, { days }),
   leave: (id: string) => req('POST', `${h(id)}/leave`),
+  /** Leave and erase my chat, notes, events, replies, files and league rows in this house. */
+  forgetMe: (id: string) => req<{ ok: true; files: number }>('POST', `${h(id)}/forget-me`),
   transferHouse: (id: string, to: string) => req('POST', `${h(id)}/transfer`, { to }),
   deleteHouse: (id: string, name: string) => req('POST', `${h(id)}/delete`, { name }),
   kick: (id: string, uid: string) => req('POST', `${h(id)}/members/${uid}/kick`),

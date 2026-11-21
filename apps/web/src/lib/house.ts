@@ -312,6 +312,20 @@ export class HouseSession {
       case 'deleted':
         this.status.value = 'deleted';
         return;
+      case 'purge': {
+        // a member left and erased their data: drop it from this screen too
+        const gone = m.uid;
+        this.chat.value = this.chat.value.filter((c) => c.uid !== gone);
+        this.notes.value = this.notes.value.filter((n) => n.uid !== gone);
+        this.events.value = this.events.value
+          .filter((e) => e.uid !== gone)
+          .map((e) => {
+            if (!(gone in e.rsvp)) return e;
+            const { [gone]: _, ...rsvp } = e.rsvp;
+            return { ...e, rsvp };
+          });
+        return;
+      }
       case 'role': {
         if (m.uid === this.uid) this.role.value = m.role;
         let changed = false;

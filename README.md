@@ -65,10 +65,12 @@ The name _ตั้งวง_ (tâng wong) means "to gather in a circle", the wa
   - Turn timers, coach tips, banter lines, and throwing items at the table.
   - **Verifiable deals**: every deck is committed with SHA-256 before the cut and revealed after the round.
   - Round **replay** and shareable **highlight cards** (PNG).
+  - Rules follow the majority of 13 sources ([`docs/design/games/pokdeng.md`](docs/design/games/pokdeng.md)): ป๊อก 9 › ป๊อก 8 › ตอง › straight flush › straight › สามเหลือง › points, เด้ง multipliers, and the dealer's **catch** (จับสามใบ / จับสองใบ), settling one group before drawing. Ace straights and the catch are house rules.
 - **Dummy (ดัมมี่)**, the Thai rummy, for 2–4 players with bots: head card, สเปโต, the "born" rule, lay-offs, knocks (dark, suit, dark suit) and the common discard penalties. A knock hint and pick-up options help new players. Played for match points, not chips. The rules are documented in [`docs/design/games/dummy.md`](docs/design/games/dummy.md).
 - **Draw & guess (วาดทายคำ)** on the board: one person draws a secret word, the others type guesses; faster guesses score more. Points only.
 - **Chip bank and league**: daily allowance, transfers between friends, league table, tonight's summary, badges and titles.
 - **Spectators** can watch a table without sitting.
+- **Privacy**: a privacy notice at `/privacy` written for Thailand's PDPA (what is kept, for how long, who sees it, and your rights). Members can **leave and erase** their chat, notes, events, replies, files and league rows in one tap, and anyone can delete a linked Google/LINE account. See [ADR 0012](docs/adr/0012-privacy-notice-and-erasure.md).
 
 ### Membership
 
@@ -249,20 +251,21 @@ Run from the repository root:
 
 Worker variables live in `apps/worker/wrangler.jsonc` (`vars`). Secrets go in `apps/worker/.dev.vars` locally and in `wrangler secret put` for production.
 
-| Name                                                 | Kind   | Required | Description                                                                                                                                                      |
-| ---------------------------------------------------- | ------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SESSION_SECRET`                                     | secret | **yes**  | At least 32 random characters. Signs session cookies and invite links. If it is missing or too short, the API refuses every request with `server_misconfigured`. |
-| `ALLOWED_ORIGINS`                                    | var    | no       | Extra origins allowed to call the API, comma-separated. The Worker's own origin is always allowed. Local dev uses `http://localhost:5173`.                       |
-| `APP_NAME`                                           | var    | no       | Display name of the app (default `ตั้งวง`).                                                                                                                        |
-| `TURN_KEY_ID`                                        | secret | no       | Cloudflare Realtime TURN key ID. Enables TURN relays for strict NATs and corporate networks.                                                                     |
-| `TURN_KEY_API_TOKEN`                                 | secret | no       | API token for that TURN key.                                                                                                                                     |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`           | secret | no       | Enables "Continue with Google". Redirect URI: `<origin>/api/auth/google/callback`.                                                                               |
-| `LINE_LOGIN_CHANNEL_ID`, `LINE_LOGIN_CHANNEL_SECRET` | secret | no       | Enables "Continue with LINE" (LINE Login channel). Callback URL: `<origin>/api/auth/line/callback`.                                                              |
-| `LINE_BOT_CHANNEL_SECRET`, `LINE_BOT_ACCESS_TOKEN`   | secret | no       | Enables LINE group reminders (Messaging API channel). Webhook URL: `<origin>/api/line/webhook`.                                                                  |
+| Name                                                 | Kind   | Required | Description                                                                                                                                                                             |
+| ---------------------------------------------------- | ------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SESSION_SECRET`                                     | secret | **yes**  | At least 32 random characters. Signs session cookies and invite links. If it is missing or too short, the API refuses every request with `server_misconfigured`.                        |
+| `ALLOWED_ORIGINS`                                    | var    | no       | Extra origins allowed to call the API, comma-separated. The Worker's own origin is always allowed. Local dev uses `http://localhost:5173`.                                              |
+| `APP_NAME`                                           | var    | no       | Display name of the app (default `ตั้งวง`).                                                                                                                                               |
+| `TURN_KEY_ID`                                        | secret | no       | Cloudflare Realtime TURN key ID. Enables TURN relays for strict NATs and corporate networks.                                                                                            |
+| `TURN_KEY_API_TOKEN`                                 | secret | no       | API token for that TURN key.                                                                                                                                                            |
+| `PRIVACY_CONTACT`                                    | secret | no       | An e-mail address or `https://` link for personal-data requests, shown on `/privacy`. A secret so it stays out of the public repo. Without it, `/privacy` points to the GitHub project. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`           | secret | no       | Enables "Continue with Google". Redirect URI: `<origin>/api/auth/google/callback`.                                                                                                      |
+| `LINE_LOGIN_CHANNEL_ID`, `LINE_LOGIN_CHANNEL_SECRET` | secret | no       | Enables "Continue with LINE" (LINE Login channel). Callback URL: `<origin>/api/auth/line/callback`.                                                                                     |
+| `LINE_BOT_CHANNEL_SECRET`, `LINE_BOT_ACCESS_TOKEN`   | secret | no       | Enables LINE group reminders (Messaging API channel). Webhook URL: `<origin>/api/line/webhook`.                                                                                         |
 
 Bindings (from `wrangler.jsonc`): `SPACE`, `TABLE`, `DUMMY`, `BANK`, `FILES` and `ACCOUNTS` (Durable Objects), `LIMITER` (Workers rate limiting, 30 writes per minute per user and bucket) and `ASSETS` (static assets with SPA fallback).
 
-Game house rules (Pok Deng multipliers, bets, buy-in, timers, number of seats, cut and reshuffle options) are defined and validated in [`packages/games/src/pokdeng/rules.ts`](packages/games/src/pokdeng/rules.ts). Dummy options (seats, turn time, match target, bonuses, penalty, meld before born) live in `DummyRulesSchema` in [`packages/games/src/dummy/game.ts`](packages/games/src/dummy/game.ts).
+Game house rules (Pok Deng multipliers, which ace straights count, the dealer's catch, bets, buy-in, timers, number of seats, cut and reshuffle options) are defined and validated in [`packages/games/src/pokdeng/rules.ts`](packages/games/src/pokdeng/rules.ts). Dummy options (seats, turn time, match target, bonuses, penalty, meld before born) live in `DummyRulesSchema` in [`packages/games/src/dummy/game.ts`](packages/games/src/dummy/game.ts).
 
 ---
 

@@ -1,5 +1,10 @@
 // Optional secrets (not in wrangler.jsonc, so `wrangler types` does not know them).
 interface Env {
+  /**
+   * How to reach whoever runs this deployment about personal data: an e-mail address or an https:// link.
+   * Shown on /privacy. Set it as a secret (`wrangler secret put PRIVACY_CONTACT`) so it stays out of the repo.
+   */
+  PRIVACY_CONTACT?: string;
   /** Cloudflare Realtime TURN key id. With the token below, voice/video also works behind strict NATs. */
   TURN_KEY_ID?: string;
   TURN_KEY_API_TOKEN?: string;

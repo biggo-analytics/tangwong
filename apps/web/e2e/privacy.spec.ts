@@ -1,0 +1,61 @@
+import { expect, test } from '@playwright/test';
+import { closePeople, person, twoInHouse } from './helpers';
+
+test.afterEach(closePeople);
+
+test('the privacy notice is one tap from sign-up and works without an account', async ({ browser }) => {
+  const errors: string[] = [];
+  const p = await person(await browser.newContext(), errors);
+  await p.goto('/');
+  await p.getByRole('link', { name: 'นโยบายความเป็นส่วนตัว' }).click();
+  await expect(p).toHaveURL(/\/privacy$/);
+  await expect(p.getByRole('heading', { name: 'นโยบายความเป็นส่วนตัว', level: 1 })).toBeVisible();
+  for (const h of ['ใครดูแลข้อมูลของคุณ', 'เราเก็บอะไร ใช้ทำอะไร และเก็บนานแค่ไหน', 'สิทธิ์ของคุณ และวิธีใช้สิทธิ์'])
+    await expect(p.getByRole('heading', { name: h })).toBeVisible();
+  // no contact configured on this server: the notice points to the project page instead
+  await expect(p.getByRole('link', { name: 'บน GitHub' })).toBeVisible();
+  // not signed in: nothing to erase
+  await expect(p.getByRole('heading', { name: 'ลบข้อมูลของฉันทั้งหมด' })).toHaveCount(0);
+  await p.getByRole('button', { name: 'กลับหน้าแรก' }).click();
+  await expect(p.getByLabel('ชื่อที่เพื่อนเรียก')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('a friend leaves and erases their messages; then erases everything else', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านลบข้อมูล');
+
+  await b.getByRole('button', { name: 'แชท', exact: true }).click();
+  await b.getByLabel('ข้อความ').fill('ข้อความที่จะลบ');
+  await b.getByRole('button', { name: 'ส่ง' }).click();
+  await a.getByRole('button', { name: /^แชท/ }).click();
+  await expect(a.locator('.chat').getByText('ข้อความที่จะลบ')).toBeVisible();
+
+  await b.keyboard.press('Escape');
+  await b.getByRole('button', { name: 'อื่น ๆ', exact: true }).click();
+  const erase = b.getByRole('button', { name: /ออกและลบข้อมูลของฉัน/ });
+  await erase.click();
+  await b.getByRole('button', { name: /กดอีกครั้งเพื่อออกและลบ/ }).click();
+  await expect(b.getByRole('heading', { name: 'สร้างบ้านใหม่' })).toBeVisible();
+  await expect(b.getByText('บ้านลบข้อมูล')).toHaveCount(0);
+
+  // A's screen drops the message at once, and it does not come back after a reload
+  await expect(a.locator('.chat').getByText('ข้อความที่จะลบ')).toHaveCount(0);
+  await a.reload();
+  await a.getByRole('button', { name: /^แชท/ }).click();
+  await expect(a.locator('.chat')).toBeVisible();
+  await expect(a.locator('.chat').getByText('ข้อความที่จะลบ')).toHaveCount(0);
+
+  // the owner is told to hand over or delete the house before erasing everything
+  await a.goto('/privacy');
+  await expect(a.locator('.erase-all .warn')).toContainText('บ้านลบข้อมูล');
+  await expect(a.getByRole('button', { name: 'ลบข้อมูลของฉันทั้งหมด' })).toHaveCount(0);
+
+  // B erases the account and is signed out
+  await b.getByRole('link', { name: 'ความเป็นส่วนตัวและการลบข้อมูล' }).click();
+  await b.getByRole('button', { name: 'ลบข้อมูลของฉันทั้งหมด' }).click();
+  await b.getByRole('button', { name: /กดอีกครั้งเพื่อลบ/ }).click();
+  await expect(b.getByLabel('ชื่อที่เพื่อนเรียก')).toBeVisible();
+  expect(await b.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('tw-')))).toEqual([]);
+  expect(errors.filter((e) => !/40[34]|Failed to load resource/.test(e))).toEqual([]);
+});

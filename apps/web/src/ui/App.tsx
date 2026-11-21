@@ -3,6 +3,7 @@ import { api } from '../lib/api';
 import { me, route, toasts } from '../lib/store';
 import { Home } from './Home';
 import { HouseApp } from './House';
+import { Privacy, PrivacyLink } from './Privacy';
 import { ProfileForm } from './Profile';
 import { SignInButtons, useLoginResult } from './SignIn';
 
@@ -21,7 +22,8 @@ export function App() {
 
   const r = route.value;
   let page = null;
-  if (me.value === undefined)
+  if (r.name === 'privacy') page = <Privacy />;
+  else if (me.value === undefined)
     page = (
       <main class="center-page">
         <p class="muted">กำลังโหลด…</p>
@@ -40,6 +42,9 @@ export function App() {
         <div class="onboard-or">
           <SignInButtons next={location.pathname + location.search} />
         </div>
+        <p class="fine centered">
+          ตั้งชื่อแล้วระบบจะจำคุณด้วยคุกกี้ในเครื่องนี้ อ่านรายละเอียดที่ <PrivacyLink />
+        </p>
       </main>
     );
   else if (r.name === 'house') page = <HouseApp key={r.id} id={r.id} invite={r.invite} />;

@@ -718,6 +718,15 @@ function HouseShell({ view }: { view: HouseView }) {
             >
               {A.SFX.on ? 'ปิดเสียงเอฟเฟกต์' : 'เปิดเสียงเอฟเฟกต์'} <span>ไพ่ ชิป ปาของ</span>
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                pop.value = null;
+                navigate('/privacy');
+              }}
+            >
+              นโยบายความเป็นส่วนตัว <span>ข้อมูลที่เก็บ สิทธิ์ของคุณ</span>
+            </button>
             {role !== 'owner' && (
               <ConfirmButton
                 class="leave-house"
@@ -727,6 +736,23 @@ function HouseShell({ view }: { view: HouseView }) {
                   await api.leave(view.id).catch((e) => toast(errorText(e)));
                   forgetHouse(view.id);
                   navigate('/');
+                }}
+              />
+            )}
+            {role !== 'owner' && (
+              <ConfirmButton
+                class="leave-house"
+                label="ออกและลบข้อมูลของฉัน (แชท โน้ต นัด ไฟล์ ลีก)"
+                confirm="กดอีกครั้งเพื่อออกและลบ (ย้อนกลับไม่ได้)"
+                onConfirm={async () => {
+                  try {
+                    const r = await api.forgetMe(view.id);
+                    toast(r.files ? `ออกจากบ้านแล้ว ลบข้อมูลและไฟล์ ${r.files} ไฟล์ของคุณแล้ว` : 'ออกจากบ้านและลบข้อมูลของคุณแล้ว');
+                    forgetHouse(view.id);
+                    navigate('/');
+                  } catch (e) {
+                    toast(errorText(e));
+                  }
                 }}
               />
             )}
@@ -1108,6 +1134,11 @@ function HelpModal({ open, onClose }: { open: boolean; onClose: () => void }) {
           </li>
           <li>
             <b>ตั้งวง</b> เดินไปที่เสื่อแล้วกด E หรือกดปุ่ม "ตั้งวง" ชวนเพื่อนนั่ง หรือเติมบอท 3 ระดับ
+          </li>
+          <li>
+            <b>ไพ่ป๊อกเด้ง</b> ใหญ่ไปเล็ก: ป๊อกเก้า › ป๊อกแปด (สองใบแรกเท่านั้น) › ตอง ×5 › สเตรทฟลัช ×5 › เรียง ×3 › สามเหลือง (J Q
+            K) ×3 › แต้ม · สองใบดอกเดียวกันหรือคู่ได้สองเด้ง ×2 · สามใบดอกเดียวกันได้สามเด้ง ×3 · ก่อนจั่ว เจ้ามือ "จับสามใบ" หรือ
+            "จับสองใบ" เพื่อเปิดเทียบกับคนกลุ่มนั้นก่อนได้
           </li>
           <li>
             <b>ความยุติธรรม</b> ระบบล็อกลำดับไพ่ด้วย SHA-256 ก่อนให้ผู้เล่นตัดไพ่ จบตาแล้วตรวจได้ที่ปุ่มโล่

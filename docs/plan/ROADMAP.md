@@ -30,7 +30,7 @@ packages/protocol  Valibot schema ของทุกข้อความ (ม�
 | **M5 ดัมมี่**             | ค้นกติกา 11 แหล่ง → `docs/design/games/dummy.md` → engine + house rules + บอท 3 ระดับ + UI + E2E                                                                | ✅ เสร็จ (แต้มแมตช์ ไม่ใช้ชิป)                                   |
 | **M6 Social fun**      | บอร์ดโน้ต, ไวท์บอร์ด, วาดทายคำ, แชร์ไฟล์ (เก็บใน DO ไม่ต้องใช้ R2), ลีก/เหรียญ/ฉายา, สรุปคืนนี้, วิทยุ 8 บิต, เตือนให้พัก                                                         | ✅ เสร็จ                                                    |
 | **M7 Community**       | นัดวง + RSVP + แชร์ลง LINE + บอทโพสต์นัดและเตือนก่อน 30 นาทีในกลุ่ม LINE (ใส่ key)                                                                                    | ✅ เสร็จ · เหลือ room editor, ธีม                             |
-| **M8 Polish & launch** | perf budget (มีใน CI), a11y (Biome a11y rules), security headers + CSP, rate limit                                                                           | 🟡 เหลือ load test, PDPA notice, usage meter                |
+| **M8 Polish & launch** | perf budget (มีใน CI), a11y (Biome a11y rules), security headers + CSP, rate limit, หน้า PDPA + ลบข้อมูลตัวเอง, E2E บน Chrome และ WebKit (Safari), MIT license   | 🟡 เหลือ load test, usage meter, ทดสอบบน iPhone จริง         |
 
 ## งานถัดไป (เรียงตามลำดับ)
 
@@ -38,8 +38,9 @@ packages/protocol  Valibot schema ของทุกข้อความ (ม�
 2. ใส่ key ที่ต้องใช้บัญชีของคุณ (ไม่บังคับ): TURN, Google/LINE login, LINE bot · โค้ดพร้อมและมี test แล้ว
 3. ทดสอบเสียงจริงข้ามเน็ตต่างบ้าน (E2E ใช้ไมค์/กล้องจำลองในเครื่องเดียว)
 4. **Realtime SFU** เมื่อมีคอลใหญ่กว่า 8 คน (ต้องสร้าง Realtime app ในบัญชี)
-5. ตรวจกติกาป๊อกเด้งจากหลายแหล่งแบบที่ทำกับดัมมี่ แล้วปรับค่าเริ่มต้น
-6. room editor, ธีมบ้าน, หน้า UI ยืม/คืนชิป, PDPA notice
+5. ✅ ค้นกติกาป๊อกเด้ง 13 แหล่ง (`docs/design/games/pokdeng.md`) แก้ชั้นสเตรทฟลัช เพิ่มเจ้ามือจับ และ house rule เรื่องเรียง A · เหลือหน้า UI ให้เจ้าของวงเลือก house rules
+6. ✅ หน้า PDPA + ลบข้อมูลตัวเอง (ADR 0012) · ตั้ง `PRIVACY_CONTACT` ก่อนเปิดให้คนนอกใช้
+7. room editor, ธีมบ้าน, หน้า UI ยืม/คืนชิป
 
 ## คำสั่งที่ใช้บ่อย
 

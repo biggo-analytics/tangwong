@@ -30,6 +30,10 @@ pnpm deploy                              # build เว็บ แล้ว wrang
   - ออก Channel access token (long-lived) แล้ว `npx wrangler secret put LINE_BOT_CHANNEL_SECRET` และ `LINE_BOT_ACCESS_TOKEN`
   - ใช้งาน: เพิ่มบอทเข้ากลุ่มเพื่อน → ในบ้านเปิด "นัดวง" → "ผูกกลุ่ม LINE" → พิมพ์ `ตั้งวง <รหัส>` ในกลุ่ม
   - แผนฟรีของ LINE OA มีโควตาข้อความต่อเดือน นับตามจำนวนคนในกลุ่ม
+- **ช่องทางติดต่อเรื่องข้อมูลส่วนบุคคล** (ควรตั้งก่อนเปิดให้คนนอกก๊วนใช้): `npx wrangler secret put PRIVACY_CONTACT`
+  - ใส่อีเมลหรือลิงก์ https:// ค่านี้จะแสดงบนหน้า `/privacy`
+  - ตั้งเป็น secret เพื่อไม่ให้อีเมลอยู่ใน repo สาธารณะ
+  - ถ้าไม่ตั้ง หน้า `/privacy` จะชี้ไปหน้าโครงการบน GitHub แทน
 - **Deploy อัตโนมัติจาก GitHub**: ใส่ `CLOUDFLARE_API_TOKEN` (สิทธิ์ Workers Scripts:Edit) และ `CLOUDFLARE_ACCOUNT_ID` ใน repo secrets แล้ว push เข้า `main` (CI ต้องผ่าน lint, typecheck, test, e2e ก่อน)
 
 ## หลัง deploy ตรวจอะไรบ้าง

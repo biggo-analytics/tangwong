@@ -223,6 +223,33 @@ export class SpaceDO extends DurableObject<Env> {
     return { ok: true };
   }
 
+  /**
+   * A member leaves and erases what they wrote here: chat, notes, events they created and their replies
+   * to other events. Whiteboard strokes carry no author and stay. Files are removed by the caller.
+   */
+  async forget(uid: string): Promise<{ ok: true } | { ok: false; code: string }> {
+    const row = this.memberRow(uid);
+    if (!row || row.banned) return { ok: false, code: 'no_member' };
+    if (row.role === 'owner') return { ok: false, code: 'owner_cannot_leave' };
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec('DELETE FROM chat WHERE uid = ?', uid);
+      this.sql.exec('DELETE FROM notes WHERE uid = ?', uid);
+      this.sql.exec('DELETE FROM events WHERE uid = ?', uid);
+      const replied = this.sql
+        .exec<{ id: number; rsvp: string }>('SELECT id, rsvp FROM events WHERE rsvp LIKE ?', `%"${uid}"%`)
+        .toArray();
+      for (const e of replied) {
+        const rsvp = JSON.parse(e.rsvp) as Record<string, string>;
+        delete rsvp[uid];
+        this.sql.exec('UPDATE events SET rsvp = ? WHERE id = ?', JSON.stringify(rsvp), e.id);
+      }
+    });
+    this.scheduleAlarm();
+    const left = await this.remove(uid, uid, false);
+    if (left.ok) this.broadcast({ v: 1, t: 'purge', uid });
+    return left;
+  }
+
   /** The owner hands the house to another member and stays on as a moderator. */
   async transfer(by: string, target: string): Promise<{ ok: true } | { ok: false; code: string }> {
     const house = this.house();

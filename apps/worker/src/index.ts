@@ -173,6 +173,9 @@ function forward(c: Context<App>, extra: Record<string, string>): Request {
 // ---------- routes ----------
 app.get('/api/health', (c) => c.json({ ok: true, app: c.env.APP_NAME }));
 
+/** What the privacy page needs: the service name and how to reach whoever runs this deployment. */
+app.get('/api/about', (c) => c.json({ app: c.env.APP_NAME, contact: c.env.PRIVACY_CONTACT?.trim() || null }));
+
 const meOf = (s: Session): Me => ({ uid: s.uid, name: s.name, look: s.look, provider: s.provider });
 
 app.get('/api/me', (c) => {
@@ -247,6 +250,16 @@ app.post('/api/logout', (c) => {
   return c.json({ ok: true });
 });
 
+/** Right to erasure for the account itself: linked sign-ins and the saved profile go, then sign out. */
+app.post('/api/me/delete', async (c) => {
+  const s = c.get('session');
+  if (!s) throw fail(401, 'no_session');
+  await limit(c, 'me');
+  await accounts(c).forget(s.uid);
+  c.header('Set-Cookie', clearCookie(secureCookie(c)));
+  return c.json({ ok: true });
+});
+
 app.post('/api/houses', async (c) => {
   const s = me(c);
   await limit(c, 'house');
@@ -294,6 +307,18 @@ app.post('/api/houses/:id/leave', async (c) => {
   if (role === 'owner') throw fail(409, 'owner_cannot_leave');
   await space(c, id).remove(s.uid, s.uid, false);
   return c.json({ ok: true });
+});
+
+/** Leave and erase: the caller's chat, notes, events, replies, files and league rows in this house. */
+app.post('/api/houses/:id/forget-me', async (c) => {
+  const { s, id, role } = await member(c);
+  if (role === 'owner') throw fail(409, 'owner_cannot_leave');
+  await limit(c, 'house');
+  const r = await space(c, id).forget(s.uid);
+  if (!r.ok) throw fail(409, r.code);
+  const removed = await files(c, id).removeBy(s.uid);
+  await Promise.all([space(c, id).filesRemoved(removed), bank(c, id).forget(s.uid)]);
+  return c.json({ ok: true, files: removed.length });
 });
 
 app.post('/api/houses/:id/members/:uid/kick', async (c) => {

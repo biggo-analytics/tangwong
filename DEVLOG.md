@@ -150,3 +150,27 @@
 - Smoke test บน production ผ่าน 22 ข้อ: ของเดิมทั้งหมด + สมาชิกที่ไม่ใช่เจ้าของลบบ้านไม่ได้, โอนบ้าน (ทุกคนได้ `role`: เจ้าของเดิม → mod, เพื่อน → owner), ชื่อผิดลบไม่ได้, เจ้าของใหม่ลบได้, socket ที่เปิดอยู่ได้ `deleted` + ปิด 4004, บ้านและไฟล์หายจริง
 - ตรวจจอมือถือ (Pixel 7 emulation, Chrome) บน production: ไม่มี scroll แนวนอน, จอยพาเดินไปใต้ถุน, แชทส่งได้, ลิ้นชักแสดงครบ, ลบบ้านผ่านปุ่ม "ลบบ้านถาวร" แล้วกลับหน้าแรก, ไม่มี console error
 - สคริปต์ตรวจตอนนี้ลบบ้านทดสอบเองเสมอ (try/finally) · แต่รอบแรกสคริปต์มีบั๊ก (รอ `role` ข้อความแรกผิดตัว) ทำให้ค้างบ้านทดสอบเพิ่ม 1 หลัง (`a9teqkkb8o`) → รวมบ้านทดสอบกำพร้าใน production 3 หลัง ไม่มีใครเข้าถึงได้
+
+## 2026-11-21: MIT, Safari, PDPA, กติกาป๊อกเด้ง
+
+ผู้ใช้สั่ง: ใช้ MIT · ทำข้อ 6 (หน้า PDPA) · ข้อ 7 (ทดสอบ Safari/WebKit อนุญาตให้ดาวน์โหลด browser แล้ว) · ข้อ 9 (ค้นกติกาป๊อกเด้ง) · และถามวิธีทำ TURN key กับ key ของ Google/LINE
+
+**ทำแล้ว**
+
+- **License**: `LICENSE` (MIT, "The TangWong authors") · `license: MIT` ทุก package · README และ ASSET_LICENSES ระบุว่าฟอนต์ Google Fonts เป็น OFL
+- **WebKit**: Playwright project `webkit` (Desktop Safari) คู่กับ `chrome` · เทสมือถือใช้ iPhone 15 ใน WebKit · CI ติดตั้ง WebKit ให้
+  - เจอและแก้: เทสไม่เคยปิด browser context ทำให้หน้าเก่า (WebRTC, render loop) ค้างสะสมจน WebKit ค้าง · ตอนนี้ `closePeople` หลังทุกเทส Chrome ก็เร็วขึ้น
+- **PDPA** (ADR 0012):
+  - หน้า `/privacy` ตามมาตรา 23 เข้าได้โดยไม่ต้องตั้งชื่อ มีลิงก์จากหน้าตั้งชื่อ หน้าแรก และเมนู อื่น ๆ
+  - ช่องทางติดต่อมาจาก secret `PRIVACY_CONTACT` (ยังไม่ได้ตั้งบน production)
+  - "ออกและลบข้อมูลของฉัน" (`/forget-me`): ลบแชท โน้ต นัด การตอบนัด ไฟล์ และแถวลีก แล้วคนอื่นได้ `purge`
+  - "ลบข้อมูลของฉันทั้งหมด" (`/api/me/delete` + forget-me ทุกบ้านที่เครื่องรู้จัก)
+- **บั๊ก UI ที่เจอระหว่างเทส**: เมนู อื่น ๆ เปิดอยู่ใต้แผงแชท (z-index 5 < 7) → ยก `.pop` เป็น 8
+- **ป๊อกเด้ง**: subagent ค้น 13 แหล่ง → `docs/design/games/pokdeng.md`
+  - **must**: สเตรทฟลัชเป็นชั้นของตัวเอง (6 ชั้น) เดิมแพ้เรียงธรรมดาได้
+  - **should**: เจ้ามือจับสามใบ/สองใบก่อนจั่ว (`catch`, house rule `dealerCatch`, บอทเจ้ามือจับที่ ≥5 แต้มหรือ 4 มีเด้ง, ไม่นับมือป๊อก)
+  - **should**: `aceStraight: both | high | low` แทน `allowQKA` (ค่าเริ่ม both, ค่าเก่าแปลงอัตโนมัติ)
+  - optional ที่ทำด้วย: J-Q-K เป็นสามเหลือง · ชื่อ "สามเหลือง" แทน "ผี (เซียน)" · บอทใช้ rules ของโต๊ะ · หน้า วิธีเล่น มีลำดับไพ่
+- Test: games 87 · worker 41 (privacy 3) · e2e 20 (10 × Chrome/WebKit, privacy 2)
+
+**ยังไม่ได้ทำ / ต้องให้ผู้ใช้ทำ**: deploy รอบนี้ (รอสั่ง) · ตั้ง `PRIVACY_CONTACT` · TURN key · Google/LINE key · หน้า UI ให้เจ้าของวงเลือก house rules ป๊อกเด้ง · ทดสอบ iPhone จริง

@@ -120,6 +120,21 @@ export class FileDO extends DurableObject<Env> {
     return { files, used };
   }
 
+  /** A member erased their data: delete every file they uploaded. Returns the removed ids. */
+  async removeBy(uid: string): Promise<string[]> {
+    const ids = this.sql
+      .exec<{ id: string }>('SELECT id FROM files WHERE uid = ?', uid)
+      .toArray()
+      .map((r) => r.id);
+    this.ctx.storage.transactionSync(() => {
+      for (const id of ids) {
+        this.sql.exec('DELETE FROM chunks WHERE id = ?', id);
+        this.sql.exec('DELETE FROM files WHERE id = ?', id);
+      }
+    });
+    return ids;
+  }
+
   /** The uploader or house staff may delete a file. */
   async remove(id: string, uid: string, staff: boolean): Promise<RemoveResult> {
     const file = this.meta(id);

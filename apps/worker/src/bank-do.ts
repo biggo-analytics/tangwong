@@ -332,6 +332,17 @@ export class BankDO extends DurableObject<Env> {
       }));
   }
 
+  /**
+   * A member erased their data: drop the league rows that carry their name. The ledger keeps only the
+   * random uid, so other members' balances still add up.
+   */
+  async forget(uid: string): Promise<void> {
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec('DELETE FROM stats WHERE uid = ?', uid);
+      this.sql.exec('DELETE FROM daily WHERE uid = ?', uid);
+    });
+  }
+
   /** Invariants: all balances sum to zero; no user or escrow account is negative. */
   async audit(): Promise<{ sum: number; negatives: number; accounts: number }> {
     const r = this.sql

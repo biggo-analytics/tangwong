@@ -5,10 +5,11 @@ import { storeGet, storeSet } from './util';
 /** undefined while loading the session. */
 export const me = signal<Me | null | undefined>(undefined);
 
-export type Route = { name: 'home' } | { name: 'house'; id: string; invite: string | null };
+export type Route = { name: 'home' } | { name: 'privacy' } | { name: 'house'; id: string; invite: string | null };
 function parseRoute(): Route {
   const m = /^\/h\/([a-z0-9]{10})\/?$/.exec(location.pathname);
   if (m) return { name: 'house', id: m[1]!, invite: new URLSearchParams(location.search).get('invite') };
+  if (/^\/privacy\/?$/.test(location.pathname)) return { name: 'privacy' };
   return { name: 'home' };
 }
 export const route = signal<Route>(parseRoute());

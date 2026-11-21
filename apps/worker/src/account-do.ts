@@ -61,6 +61,14 @@ export class AccountDO extends DurableObject<Env> {
     return r ? { name: r.name, look: JSON.parse(r.look) as Look } : null;
   }
 
+  /** Right to erasure: drop every sign-in linked to this uid and its saved profile. */
+  async forget(uid: string): Promise<void> {
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec('DELETE FROM identities WHERE uid = ?', uid);
+      this.sql.exec('DELETE FROM profiles WHERE uid = ?', uid);
+    });
+  }
+
   /** Keep the profile of a linked account current. Ignored for accounts that never linked a sign-in. */
   async saveProfile(uid: string, name: string, look: Look): Promise<void> {
     this.sql.exec(
