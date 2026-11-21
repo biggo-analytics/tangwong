@@ -1,6 +1,7 @@
 {
   "name": "tangwong",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@10.17.1",
   "engines": {

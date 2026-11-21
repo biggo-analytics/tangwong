@@ -418,4 +418,6 @@ Commit messages are in English, in the imperative mood ("Add file sharing", not 
 
 ## License
 
-No open-source license has been chosen yet, so all rights are reserved by the authors. Please open an issue if you would like to use the code.
+[MIT](LICENSE). This covers the code and the project's own pixel art, sounds and word list, which are all made in this repository.
+
+The web fonts (Anuphan, Kanit, Pixelify Sans) are loaded from Google Fonts under the SIL Open Font License 1.1 and are not part of this repository. See [`docs/ASSET_LICENSES.md`](docs/ASSET_LICENSES.md).
