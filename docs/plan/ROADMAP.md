@@ -34,13 +34,14 @@ packages/protocol  Valibot schema ของทุกข้อความ (ม�
 
 ## งานถัดไป (เรียงตามลำดับ)
 
-1. ✅ Deploy แล้ว (2026-11-21) · เล่นจริงกับก๊วน เก็บ feedback · ใส่ GitHub secrets เพื่อให้ CI deploy อัตโนมัติ
-2. ใส่ key ที่ต้องใช้บัญชีของคุณ (ไม่บังคับ): TURN, Google/LINE login, LINE bot · โค้ดพร้อมและมี test แล้ว
+1. ✅ Deploy แล้ว ที่ https://tangwong.biggo-analytics.dev (2026-11-21) · เหลือเล่นจริงกับก๊วนแล้วเก็บ feedback · ใส่ GitHub secrets ถ้าอยากให้ CI deploy อัตโนมัติ
+2. ✅ TURN ใช้งานได้แล้ว (ทดสอบแบบบังคับ relay ผ่าน) · ✅ `PRIVACY_CONTACT` ตั้งแล้ว · ✅ Cloudflare Web Analytics · เหลือ Google/LINE login และ LINE bot (ไม่บังคับ)
 3. ทดสอบเสียงจริงข้ามเน็ตต่างบ้าน (E2E ใช้ไมค์/กล้องจำลองในเครื่องเดียว)
 4. **Realtime SFU** เมื่อมีคอลใหญ่กว่า 8 คน (ต้องสร้าง Realtime app ในบัญชี)
 5. ✅ ค้นกติกาป๊อกเด้ง 13 แหล่ง (`docs/design/games/pokdeng.md`) แก้ชั้นสเตรทฟลัช เพิ่มเจ้ามือจับ และ house rule เรื่องเรียง A · เหลือหน้า UI ให้เจ้าของวงเลือก house rules
-6. ✅ หน้า PDPA + ลบข้อมูลตัวเอง (ADR 0012) · ตั้ง `PRIVACY_CONTACT` ก่อนเปิดให้คนนอกใช้
-7. room editor, ธีมบ้าน, หน้า UI ยืม/คืนชิป
+6. ✅ หน้า PDPA + ลบข้อมูลตัวเอง (ADR 0012)
+7. เครื่องมือผู้ดูแลระบบ: ลบบ้านที่ไม่มีใครเข้านาน/บ้านทดสอบที่ค้าง และทำคำขอ PDPA ของคนที่ถูกเชิญออก
+8. room editor, ธีมบ้าน, หน้า UI ยืม/คืนชิป, หน้าเลือก house rules ป๊อกเด้ง, Web Push
 
 ## คำสั่งที่ใช้บ่อย
 
