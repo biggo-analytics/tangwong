@@ -8,7 +8,16 @@ const TRACK_PCS = `(() => {
   window.RTCPeerConnection.prototype = Orig.prototype;
 })();`;
 
+const open = new Set<BrowserContext>();
+
+/** Close every person's browser after a test, so idle pages (WebRTC, the map's render loop) never pile up. */
+export async function closePeople() {
+  await Promise.all([...open].map((c) => c.close().catch(() => {})));
+  open.clear();
+}
+
 export async function person(ctx: BrowserContext, errors: string[]): Promise<Page> {
+  open.add(ctx);
   await ctx.addInitScript(TRACK_PCS);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(e.message));

@@ -1,7 +1,14 @@
-import { type BrowserContext, devices, expect, type Locator, type Page, test } from '@playwright/test';
-import { onboard, person } from './helpers';
+import { type Browser, type BrowserContext, devices, expect, type Locator, type Page, test } from '@playwright/test';
+import { closePeople, onboard, person } from './helpers';
 
-const PHONE = { ...devices['Pixel 7'], locale: 'th-TH', permissions: ['microphone', 'camera'] };
+test.afterEach(closePeople);
+
+/** Android Chrome in the chrome project, iPhone Safari in the webkit project. */
+const phone = (browser: Browser) => ({
+  ...devices[browser.browserType().name() === 'webkit' ? 'iPhone 15' : 'Pixel 7'],
+  locale: 'th-TH',
+  permissions: ['microphone', 'camera'],
+});
 
 const noSideScroll = (p: Page) =>
   p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1).then((ok) => expect(ok).toBe(true));
@@ -14,8 +21,8 @@ async function box(l: Locator) {
 const overlaps = (a: { x: number; y: number; width: number; height: number }, b: typeof a) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
-async function phoneHouse(browser: import('@playwright/test').Browser, errors: string[]) {
-  const ctx: BrowserContext = await browser.newContext(PHONE);
+async function phoneHouse(browser: Browser, errors: string[]) {
+  const ctx: BrowserContext = await browser.newContext(phone(browser));
   const p = await person(ctx, errors);
   await p.goto('/');
   await noSideScroll(p);

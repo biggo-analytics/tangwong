@@ -40,7 +40,8 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # GitHub's Ubuntu runners ship Google Chrome, which the tests use (channel: chrome).
+      # GitHub's Ubuntu runners ship Google Chrome (project "chrome"). WebKit, Safari's engine, is installed here.
+      - run: pnpm --filter @tangwong/web exec playwright install --with-deps webkit
       - run: pnpm e2e
       - uses: actions/upload-artifact@v4
         if: failure()

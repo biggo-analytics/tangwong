@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { twoInHouse } from './helpers';
+import { closePeople, twoInHouse } from './helpers';
+
+test.afterEach(closePeople);
 
 // 1×1 transparent PNG
 const PNG = Buffer.from(

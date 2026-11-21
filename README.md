@@ -88,25 +88,25 @@ The name _ตั้งวง_ (tâng wong) means "to gather in a circle", the wa
 
 ## Tech stack
 
-| Layer                    | Technology                                                                                              | Why                                                                             |
-| ------------------------ | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Language                 | TypeScript 5.9 (`strict`, `noUncheckedIndexedAccess`)                                                   | One language for server, client and game rules                                  |
-| Monorepo                 | pnpm 10 workspaces + Turborepo 2                                                                        | Game rules and protocol are shared by server and client                         |
-| Lint / format            | Biome 2                                                                                                 | One fast tool for lint, format and a11y rules                                   |
-| Runtime                  | Cloudflare Workers                                                                                      | Edge close to users, generous free tier                                         |
-| HTTP API                 | Hono 4                                                                                                  | Small, typed, standard middleware                                               |
-| State and realtime       | Durable Objects (SQLite storage) + WebSocket Hibernation + alarms                                       | One authoritative object per house, table and bank. Idle objects cost nothing   |
-| Validation               | Valibot 1                                                                                               | Tiny, tree-shakable schemas used on both sides                                  |
-| Auth                     | HMAC-SHA256 signed cookies (Web Crypto) + signed invite tokens                                          | No passwords and no user database                                               |
-| Voice / video / screen   | WebRTC P2P mesh, signalling through the house Durable Object, Cloudflare STUN, optional Cloudflare TURN | No media server needed for small groups                                         |
-| Frontend                 | Vite 8 + Preact 10 + @preact/signals                                                                    | About 60 KB of gzipped JS, React-style components                               |
-| World rendering          | Canvas 2D with code-drawn pixel art                                                                     | No asset licensing issues, tiny payload, recolourable avatars                   |
-| Sound                    | Web Audio, synthesised in code                                                                          | No audio files                                                                  |
-| PWA                      | Web App Manifest + Service Worker                                                                       | Installable from Chrome, fast start, offline page                               |
-| Unit / integration tests | Vitest 4 + fast-check + `@cloudflare/vitest-plugin` (runs inside `workerd`) + happy-dom                 | Durable Objects, WebSockets and the ledger are tested in the production runtime |
-| End-to-end tests         | Playwright + Google Chrome with fake camera and microphone                                              | Two real browser users, including a real WebRTC connection                      |
-| CI/CD                    | GitHub Actions                                                                                          | lint → typecheck → test → bundle budget → e2e → deploy                          |
-| Observability            | Workers Logs with structured JSON logs                                                                  | Errors are visible in the Cloudflare dashboard                                  |
+| Layer                    | Technology                                                                                              | Why                                                                              |
+| ------------------------ | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Language                 | TypeScript 5.9 (`strict`, `noUncheckedIndexedAccess`)                                                   | One language for server, client and game rules                                   |
+| Monorepo                 | pnpm 10 workspaces + Turborepo 2                                                                        | Game rules and protocol are shared by server and client                          |
+| Lint / format            | Biome 2                                                                                                 | One fast tool for lint, format and a11y rules                                    |
+| Runtime                  | Cloudflare Workers                                                                                      | Edge close to users, generous free tier                                          |
+| HTTP API                 | Hono 4                                                                                                  | Small, typed, standard middleware                                                |
+| State and realtime       | Durable Objects (SQLite storage) + WebSocket Hibernation + alarms                                       | One authoritative object per house, table and bank. Idle objects cost nothing    |
+| Validation               | Valibot 1                                                                                               | Tiny, tree-shakable schemas used on both sides                                   |
+| Auth                     | HMAC-SHA256 signed cookies (Web Crypto) + signed invite tokens                                          | No passwords and no user database                                                |
+| Voice / video / screen   | WebRTC P2P mesh, signalling through the house Durable Object, Cloudflare STUN, optional Cloudflare TURN | No media server needed for small groups                                          |
+| Frontend                 | Vite 8 + Preact 10 + @preact/signals                                                                    | About 60 KB of gzipped JS, React-style components                                |
+| World rendering          | Canvas 2D with code-drawn pixel art                                                                     | No asset licensing issues, tiny payload, recolourable avatars                    |
+| Sound                    | Web Audio, synthesised in code                                                                          | No audio files                                                                   |
+| PWA                      | Web App Manifest + Service Worker                                                                       | Installable from Chrome, fast start, offline page                                |
+| Unit / integration tests | Vitest 4 + fast-check + `@cloudflare/vitest-plugin` (runs inside `workerd`) + happy-dom                 | Durable Objects, WebSockets and the ledger are tested in the production runtime  |
+| End-to-end tests         | Playwright on Google Chrome and WebKit (Safari's engine) with fake camera and microphone                | Two real browser users, including a real WebRTC connection, on desktop and phone |
+| CI/CD                    | GitHub Actions                                                                                          | lint → typecheck → test → bundle budget → e2e → deploy                           |
+| Observability            | Workers Logs with structured JSON logs                                                                  | Errors are visible in the Cloudflare dashboard                                   |
 
 ---
 
@@ -230,18 +230,18 @@ Open the app, choose a name and an avatar, create a house, then copy the invite 
 
 Run from the repository root:
 
-| Command          | What it does                                                               |
-| ---------------- | -------------------------------------------------------------------------- |
-| `pnpm dev`       | Vite dev server and `wrangler dev` together (Turborepo)                    |
-| `pnpm start`     | Build the web app and serve it from the local Worker on port 8787          |
-| `pnpm build`     | Build all packages                                                         |
-| `pnpm lint`      | Biome lint and format check                                                |
-| `pnpm format`    | Apply Biome formatting                                                     |
-| `pnpm typecheck` | `tsc --noEmit` in every package                                            |
-| `pnpm test`      | Unit and integration tests in every package                                |
-| `pnpm e2e`       | Playwright end-to-end tests in Chrome (starts its own Worker on port 8788) |
-| `pnpm check`     | lint + typecheck + test + e2e                                              |
-| `pnpm deploy`    | Build the web app and `wrangler deploy`                                    |
+| Command          | What it does                                                                          |
+| ---------------- | ------------------------------------------------------------------------------------- |
+| `pnpm dev`       | Vite dev server and `wrangler dev` together (Turborepo)                               |
+| `pnpm start`     | Build the web app and serve it from the local Worker on port 8787                     |
+| `pnpm build`     | Build all packages                                                                    |
+| `pnpm lint`      | Biome lint and format check                                                           |
+| `pnpm format`    | Apply Biome formatting                                                                |
+| `pnpm typecheck` | `tsc --noEmit` in every package                                                       |
+| `pnpm test`      | Unit and integration tests in every package                                           |
+| `pnpm e2e`       | Playwright end-to-end tests in Chrome and WebKit (starts its own Worker on port 8788) |
+| `pnpm check`     | lint + typecheck + test + e2e                                                         |
+| `pnpm deploy`    | Build the web app and `wrangler deploy`                                               |
 
 ---
 
@@ -270,7 +270,8 @@ Game house rules (Pok Deng multipliers, bets, buy-in, timers, number of seats, c
 
 ```bash
 pnpm lint && pnpm typecheck && pnpm test
-pnpm e2e
+pnpm --filter @tangwong/web exec playwright install webkit   # once, for the WebKit (Safari) project
+pnpm e2e                                                      # or: pnpm e2e --project=chrome
 ```
 
 | Suite      | Where                                  | Covers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -280,9 +281,9 @@ pnpm e2e
 | Worker     | `apps/worker/test` (runs in `workerd`) | Sessions, CSRF and origin checks, oversized bodies, houses, invites, roles, kick/ban, ICE endpoint, realtime house (presence, chat, near-chat, signalling, notes, schedule, whiteboard), a full table round, no card leaks to other players, replay API, ledger, allowance, transfers, league; file upload, safe serving, quota and eviction; draw & guess over the socket with alarms; Dummy with a bot over WebSockets; sign-in with a mocked provider (linking, second device, bad state/nonce/audience/issuer, open-redirect guard); LINE webhook signature, group linking, announcements and reminders |
 | Web unit   | `apps/web/test` (happy-dom)            | Formatting, storage, API client, house and table connections against a fake WebSocket                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | PWA        | `apps/web/scripts/pwa.test.mjs`        | No inline scripts, service-worker registration, precache list, CSP headers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| End-to-end | `apps/web/e2e` (Chrome)                | Two independent users: profile, house, invite link, chat, board, schedule, microphone and a **connected WebRTC peer**, a full Pok Deng round, allowance, league, removal; file sharing in chat and on the board; a draw & guess round; Dummy against a bot; handing over and deleting a house; a phone (Pixel 7 emulation) with the drawer, joystick, dock, chat and both card tables; installability and security headers                                                                                                                                                                                  |
+| End-to-end | `apps/web/e2e` (Chrome, WebKit)        | Two independent users: profile, house, invite link, chat, board, schedule, microphone and a **connected WebRTC peer**, a full Pok Deng round, allowance, league, removal; file sharing in chat and on the board; a draw & guess round; Dummy against a bot; handing over and deleting a house; a phone (Pixel 7 in Chrome, iPhone 15 in WebKit) with the drawer, joystick, dock, chat and both card tables; installability and security headers                                                                                                                                                             |
 
-The end-to-end suite uses Chrome's fake media devices, so it needs no camera or microphone. Voice between two different home networks still needs a manual check.
+The end-to-end suite uses fake media devices in both browsers, so it needs no camera or microphone. Every suite runs once in Chrome and once in WebKit; the phone tests use a Pixel 7 profile in Chrome and an iPhone 15 profile in WebKit. WebKit here is Playwright's build, not Safari itself, so a check on a real iPhone is still worthwhile. Voice between two different home networks also still needs a manual check.
 
 ---
 

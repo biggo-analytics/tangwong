@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { twoInHouse } from './helpers';
+import { closePeople, twoInHouse } from './helpers';
+
+test.afterEach(closePeople);
 
 test('hand the house to a friend, who then deletes it for everyone', async ({ browser }) => {
   const errors: string[] = [];

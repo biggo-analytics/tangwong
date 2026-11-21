@@ -1,10 +1,16 @@
-import { defineConfig } from '@playwright/test';
+import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 8788;
+const SHARED = { viewport: { width: 1360, height: 820 }, locale: 'th-TH' } as const;
 
 /**
  * End-to-end: two real browser contexts (two people) against the real Worker + Durable Objects in `wrangler dev`.
- * Uses the installed Google Chrome with fake camera/microphone so WebRTC runs without permission prompts.
+ *
+ * - `chrome`: the installed Google Chrome with a fake camera/microphone, so WebRTC runs without permission prompts.
+ * - `webkit`: Playwright's WebKit, the engine inside Safari on macOS and every browser on iPhone.
+ *   Phone tests switch to an iPhone profile there. Install it once with `pnpm --filter @tangwong/web exec playwright install webkit`.
+ *
+ * `pnpm e2e` runs both; `pnpm e2e --project=chrome` runs one.
  */
 export default defineConfig({
   testDir: 'e2e',
@@ -13,21 +19,28 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   reporter: [['list']],
-  use: {
-    baseURL: `http://127.0.0.1:${PORT}`,
-    channel: process.env.PW_CHANNEL ?? 'chrome',
-    permissions: ['microphone', 'camera'],
-    launchOptions: {
-      args: [
-        '--use-fake-ui-for-media-stream',
-        '--use-fake-device-for-media-stream',
-        '--autoplay-policy=no-user-gesture-required',
-      ],
+  use: { baseURL: `http://127.0.0.1:${PORT}`, trace: 'retain-on-failure' },
+  projects: [
+    {
+      name: 'chrome',
+      use: {
+        ...SHARED,
+        channel: process.env.PW_CHANNEL ?? 'chrome',
+        permissions: ['microphone', 'camera'],
+        launchOptions: {
+          args: [
+            '--use-fake-ui-for-media-stream',
+            '--use-fake-device-for-media-stream',
+            '--autoplay-policy=no-user-gesture-required',
+          ],
+        },
+      },
     },
-    viewport: { width: 1360, height: 820 },
-    locale: 'th-TH',
-    trace: 'retain-on-failure',
-  },
+    {
+      name: 'webkit',
+      use: { ...devices['Desktop Safari'], ...SHARED, permissions: ['microphone', 'camera'] },
+    },
+  ],
   webServer: {
     command: `pnpm build && pnpm --filter @tangwong/worker exec wrangler dev --port ${PORT} --ip 127.0.0.1 --persist-to ../../.wrangler/e2e --var SESSION_SECRET:e2e-only-secret-not-for-production-0123456789`,
     url: `http://127.0.0.1:${PORT}/api/health`,

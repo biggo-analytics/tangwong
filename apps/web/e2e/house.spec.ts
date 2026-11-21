@@ -1,5 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
-import { onboard, person } from './helpers';
+import { closePeople, onboard, person } from './helpers';
+
+test.afterEach(closePeople);
 
 test('two friends meet in a house: invite, presence, chat, board, schedule, voice, a round of pok deng, league and moderation', async ({
   browser,

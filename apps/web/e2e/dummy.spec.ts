@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { onboard, person } from './helpers';
+import { closePeople, onboard, person } from './helpers';
+
+test.afterEach(closePeople);
 
 test('play Dummy against a bot: deal, draw, discard, bot turn', async ({ browser }) => {
   const errors: string[] = [];
