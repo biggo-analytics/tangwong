@@ -1,0 +1,25 @@
+{
+  "name": "@tangwong/game-sdk",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Contract and helpers for TangWong game modules: GameModule, table messages, cards, RNG, commit-reveal and the conformance test kit.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "scripts": {
+    "test": "vitest run --coverage",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "valibot": "1.5.0"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "4.1.12",
+    "fast-check": "4.10.3",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12"
+  }
+}

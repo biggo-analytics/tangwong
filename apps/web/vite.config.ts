@@ -46,5 +46,5 @@ export default defineConfig({
     proxy: { '/api': { target: 'http://127.0.0.1:8787', ws: true } },
   },
   plugins: [pwa()],
-  test: { environment: 'happy-dom', include: ['test/**/*.test.{ts,tsx}'] },
+  test: { environment: 'happy-dom', include: ['test/**/*.test.{ts,tsx}'], setupFiles: ['test/setup.ts'] },
 });

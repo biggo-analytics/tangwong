@@ -1,0 +1,51 @@
+import type { TableSummary } from '@tangwong/protocol';
+import type { ComponentChildren } from 'preact';
+import { Icon } from '../../ui/common';
+
+/**
+ * The top bar every table shares: back, the table's name, a status line, the game's own tools and the
+ * rules button. `sub` is the game's status ("ตาที่ 3 · เจ้ามือ คุณ"); the bar adds the pending-rules
+ * and reconnecting notes.
+ */
+export function TableHeader(p: {
+  /** Shown until the house list says the table's name. */
+  title: string;
+  summary: TableSummary | undefined;
+  sub: ComponentChildren;
+  pending: boolean;
+  offline: boolean;
+  backLabel: string;
+  onBack: () => void;
+  openRules: () => void;
+  children?: ComponentChildren;
+}) {
+  return (
+    <header class="t-head">
+      <button type="button" class="btn sm" onClick={p.onBack}>
+        <Icon name="back" />
+        {p.backLabel}
+      </button>
+      <div class="t-title">
+        <h2>{p.summary?.name ?? p.title}</h2>
+        <p>
+          {p.sub}
+          {p.pending && <em class="t-next"> · กติกาใหม่เริ่มตาหน้า</em>}
+          {p.offline && ' · กำลังต่อใหม่…'}
+        </p>
+      </div>
+      <div class="t-tools">
+        {p.children}
+        <button
+          type="button"
+          class="icon-btn"
+          title="กติกาวง"
+          aria-label="กติกาวง"
+          disabled={!p.summary}
+          onClick={p.openRules}
+        >
+          <Icon name="gear" />
+        </button>
+      </div>
+    </header>
+  );
+}

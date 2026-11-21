@@ -1,31 +1,12 @@
-import { defineGame } from './framework';
-import { botStep } from './pokdeng/bot';
-import { applyPok, createTable, type PokAction, type PokState, type PokView, viewPok } from './pokdeng/game';
-import { type HouseRules, parseRules } from './pokdeng/rules';
-
-export * from './cards';
+/**
+ * @tangwong/games: the installed games and everything the apps import about games.
+ * Each game is its own package (packages/game-*) built on @tangwong/game-sdk; this package
+ * re-exports them, lists them in the registry, and holds draw & guess (a house game, not a table game).
+ */
+export * from '@tangwong/game-dummy';
+export * from '@tangwong/game-pokdeng';
+export * from '@tangwong/game-sdk';
+export * from '@tangwong/game-xo';
 export * from './drawguess/game';
 export { DG_WORDS } from './drawguess/words';
-export * from './dummy/bot';
-export * from './dummy/game';
-export * from './dummy/meld';
-export * from './framework';
-export * from './pokdeng/bot';
-export * from './pokdeng/game';
-export * from './pokdeng/rules';
-export * from './rng';
-export { sha256Hex } from './sha256';
-
-export const pokdeng = defineGame<PokState, PokAction, PokView, HouseRules>({
-  id: 'pokdeng',
-  name: 'ป๊อกเด้ง',
-  minPlayers: 2,
-  maxPlayers: 9,
-  parseRules,
-  setup: createTable,
-  apply: applyPok,
-  playerView: viewPok,
-  isRoundOver: (s) => s.phase === 'settled',
-  score: (s) => s.results.map((r) => ({ playerId: r.id, delta: r.delta })),
-  bot: { step: botStep },
-});
+export * from './registry';

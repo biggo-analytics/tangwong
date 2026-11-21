@@ -140,3 +140,22 @@ describe('draw & guess', () => {
     expect(graphemes('ช้าง')).toHaveLength(3);
   });
 });
+
+describe('draw & guess edges', () => {
+  it('a player who comes back keeps their row, and leaving twice changes nothing', () => {
+    let s = ok(dgJoin(dgInitial(), 'u0', 'P0')).state;
+    s = dgLeave(s, 'u0', 0);
+    expect(s.players).toEqual([]);
+    expect(dgLeave(s, 'u0', 0)).toBe(s);
+    s = ok(dgJoin(ok(dgJoin(s, 'u1', 'P1')).state, 'u1', 'ชื่อใหม่')).state;
+    expect(s.players).toEqual([{ uid: 'u1', name: 'ชื่อใหม่', score: 0, here: true }]);
+  });
+
+  it('wakes the house for the hint, then for the end of the turn, and not at all when idle', () => {
+    expect(dgDeadline(dgInitial())).toBeNull();
+    const s = ok(dgStart(table(), 'u0', 1, 0, seededRng(4))).state;
+    expect(dgDeadline(s)).toBe(s.hintAt ? Math.min(s.hintAt, s.endsAt) : s.endsAt);
+    expect(dgDeadline({ ...s, hint: 'ก' })).toBe(s.endsAt);
+    expect(dgDeadline({ ...s, phase: 'reveal' })).toBe(s.endsAt);
+  });
+});

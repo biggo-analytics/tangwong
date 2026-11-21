@@ -9,12 +9,14 @@
 apps/web           Vite + Preact PWA: หน้าแรก, บ้าน, โต๊ะ, แชท, คอล, บอร์ด, นัดวง, ลีก (ติดตั้งใน Chrome ได้)
 apps/worker        Cloudflare Worker: Hono API + Durable Objects
                      SpaceDO  บ้าน: presence, เดิน (binary 6 byte), แชท + ประวัติ, zone, ห้องกระซิบ, ปาของ, เคาะประตู
-                     TableDO  โต๊ะ: เกมแบบ authoritative, สับ + commit + ตัด, playerView, alarm สำหรับเวลาและบอท, log ตาย้อนหลัง
+                     TableDO  table host ทุกเกม: เลือกโมดูลจาก id วง, ตรวจข้อความ, view รายคน, alarm เวลาและบอท, escrow ชิป, log ตาย้อนหลัง
                      BankDO   ก๊วน: ledger แบบ double-entry, idempotent, buy-in/escrow/cash-out, โอน, ยืม/คืน, เงินเดือน
-                     DummyDO  วงดัมมี่: engine, บอท, timer (แต้มแมตช์ ไม่ใช้ชิป)
+                     DummyDO  host เดียวกัน (วงดัมมี่อยู่ namespace เดิม)
                      FileDO   ไฟล์ที่แชร์ในบ้าน (SQLite ชิ้นละ 1 MB, โควตา, เก็บ 30 วัน)
                      AccountDO login Google/LINE (เก็บเป็น HMAC), รหัสผูกกลุ่ม LINE
-packages/games     กติกาแบบ pure function ใช้ร่วม server/client: ป๊อกเด้ง, ดัมมี่, วาดทายคำ, บอท 3 ระดับ, โค้ช, SHA-256 แบบ sync
+packages/game-sdk  สัญญาโมดูลเกม (GameModule), ข้อความกลางของโต๊ะ, ไพ่, RNG, commit–reveal, ชุดตรวจสัญญา
+packages/game-*    เกมละแพ็กเกจ: pokdeng, dummy, xo (เกมตัวอย่าง) · กติกา pure function + บอท
+packages/games     ทะเบียนเกม + re-export ทุกเกม + วาดทายคำ
 packages/protocol  Valibot schema ของทุกข้อความ (มี v ทุกข้อความ) + การเข้ารหัสการเดินแบบ binary
 ```
 
@@ -29,7 +31,7 @@ packages/protocol  Valibot schema ของทุกข้อความ (ม�
 | **M4 Chip economy**    | ledger, escrow, เงินเดือนรายวัน, โอนชิป, ประวัติ                                                                                                                  | ✅ เสร็จ · ยืม/ทวงมีใน BankDO แต่ยังไม่มีหน้า UI                   |
 | **M5 ดัมมี่**             | ค้นกติกา 11 แหล่ง → `docs/design/games/dummy.md` → engine + house rules + บอท 3 ระดับ + UI + E2E                                                                | ✅ เสร็จ (แต้มแมตช์ ไม่ใช้ชิป)                                   |
 | **M6 Social fun**      | บอร์ดโน้ต, ไวท์บอร์ด, วาดทายคำ, แชร์ไฟล์ (เก็บใน DO ไม่ต้องใช้ R2), ลีก/เหรียญ/ฉายา, สรุปคืนนี้, วิทยุ 8 บิต, เตือนให้พัก                                                         | ✅ เสร็จ                                                    |
-| **M7 Community**       | นัดวง + RSVP + แชร์ลง LINE + บอทโพสต์นัดและเตือนก่อน 30 นาทีในกลุ่ม LINE (ใส่ key) · ตั้งค่าวงโดยเจ้าของบ้าน (จำนวนวง เดิมพัน กติกา)                                      | ✅ เสร็จ · เหลือ room editor, ธีม                             |
+| **M7 Community**       | นัดวง + RSVP + แชร์ลง LINE + บอทโพสต์นัดและเตือนก่อน 30 นาทีในกลุ่ม LINE (ใส่ key) · ตั้งค่าวงโดยเจ้าของบ้าน (จำนวนวง เดิมพัน กติกา)                                          | ✅ เสร็จ · เหลือ room editor, ธีม                             |
 | **M8 Polish & launch** | perf budget (มีใน CI), a11y (Biome a11y rules), security headers + CSP, rate limit, หน้า PDPA + ลบข้อมูลตัวเอง, E2E บน Chrome และ WebKit (Safari), MIT license   | 🟡 เหลือ load test, usage meter, ทดสอบบน iPhone จริง         |
 
 ## งานถัดไป (เรียงตามลำดับ)
@@ -41,7 +43,8 @@ packages/protocol  Valibot schema ของทุกข้อความ (ม�
 5. ✅ ค้นกติกาป๊อกเด้ง 13 แหล่ง (`docs/design/games/pokdeng.md`) แก้ชั้นสเตรทฟลัช เพิ่มเจ้ามือจับ และ house rule เรื่องเรียง A · ✅ หน้าตั้งค่าวงให้เจ้าของบ้านเลือก house rules (ADR 0014)
 6. ✅ หน้า PDPA + ลบข้อมูลตัวเอง (ADR 0012)
 7. ✅ เครื่องมือผู้ดูแลระบบ (`pnpm admin`) + ลบบ้านที่ไม่มีคนเข้า 90 วันอัตโนมัติ (ADR 0013)
-8. ✅ ตั้งค่าวง: จำนวนวง (ป๊อกเด้ง 4 ดัมมี่ 2) ระดับเดิมพัน และกติการายวง (ADR 0014) · เหลือ room editor (วางโต๊ะเพิ่มบนแผนที่), ธีมบ้าน, หน้า UI ยืม/คืนชิป, Web Push, ปิดบอทรายวง
+8. ✅ ระบบเกมแบบโมดูล (ADR 0015, `docs/games`): แต่ละเกมเป็นแพ็กเกจ + หน้าจอ, table host ตัวเดียว, ชุดตรวจสัญญา, เกมตัวอย่างโอเอ็กซ์ · ถัดไป: หมากฮอส/หมากรุกไทยเป็นโมดูล, เกมที่ทั้งบ้านเล่น (ย้ายวาดทายคำมาใช้สัญญาเดียวกัน)
+9. ✅ ตั้งค่าวง: จำนวนวง (ป๊อกเด้ง 4 ดัมมี่ 2) ระดับเดิมพัน และกติการายวง (ADR 0014) · เหลือ room editor (วางโต๊ะเพิ่มบนแผนที่), ธีมบ้าน, หน้า UI ยืม/คืนชิป, Web Push, ปิดบอทรายวง
 
 ## คำสั่งที่ใช้บ่อย
 

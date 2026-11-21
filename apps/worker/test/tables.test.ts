@@ -1,12 +1,6 @@
 import { env, runDurableObjectAlarm } from 'cloudflare:test';
-import type { DummyView, PokView } from '@tangwong/games';
-import {
-  type DummyServerMsg,
-  type SpaceServerMsg,
-  START_CHIPS,
-  type TableServerMsg,
-  type TableSummary,
-} from '@tangwong/protocol';
+import type { DummyView, PokState, PokView } from '@tangwong/games';
+import { type SpaceServerMsg, START_CHIPS, type TableServerMsg, type TableSummary } from '@tangwong/protocol';
 import { describe, expect, it } from 'vitest';
 import { api, type Client, connect, inviteAndJoin, json, newHouse, signup, waitFor } from './helpers';
 
@@ -72,7 +66,7 @@ describe('table settings', () => {
     const list = await lobby.next('tables', (m) => m.tables.length === 3);
     expect(list.tables.map((t) => t.table)).toEqual(['pok-1', 'pok-2', 'dum-1']);
     // and can sit there with the table's buy-in
-    const t = await connect<TableServerMsg>(`/api/houses/${id}/tables/pok-2/ws`, guest.cookie);
+    const t = await connect<TableServerMsg<PokView>>(`/api/houses/${id}/tables/pok-2/ws`, guest.cookie);
     const v = await viewWhere<PokView>(t, () => true);
     expect(v.rules.buyIn).toBe(5000);
 
@@ -108,7 +102,7 @@ describe('table settings', () => {
     const PATH = `/api/houses/${id}/tables/pok-1/ws`;
     const stub = () => env.TABLE.get(env.TABLE.idFromName(`${id}:pok-1`));
     const edit = (body: unknown) => api(`/api/houses/${id}/tables/pok-1`, { body, cookie: owner.cookie });
-    const g = await connect<TableServerMsg>(PATH, guest.cookie);
+    const g = await connect<TableServerMsg<PokView>>(PATH, guest.cookie);
     await g.next('welcome');
     g.send({ t: 'sit', seat: 0 });
     await viewWhere<PokView>(g, (v) => v.seats[0]?.id === guest.uid);
@@ -138,13 +132,13 @@ describe('table settings', () => {
     });
 
     for (let step = 0; step < 30; step++) {
-      const s = await stub().debugState();
+      const s = (await stub().debugState()) as PokState;
       if (s.phase === 'settled') break;
       const actor = s.seats[s.phase === 'cut' ? s.cutter! : s.turn!]!;
       if (actor.bot) await runDurableObjectAlarm(stub());
       else g.send(s.phase === 'cut' ? { t: 'cut', at: 5 } : { t: 'stand' });
       await waitFor(async () => {
-        const t = await stub().debugState();
+        const t = (await stub().debugState()) as PokState;
         return t.phase !== s.phase || t.turn !== s.turn || t.cut !== s.cut ? true : undefined;
       });
     }
@@ -158,7 +152,7 @@ describe('table settings', () => {
     const bank = () => env.BANK.get(env.BANK.idFromName(id));
     const del = (table: string) => api(`/api/houses/${id}/tables/${table}/delete`, { body: {}, cookie: owner.cookie });
     await api(`/api/houses/${id}/tables`, { body: { game: 'pokdeng', name: 'วงสอง' }, cookie: owner.cookie });
-    const t = await connect<TableServerMsg>(`/api/houses/${id}/tables/pok-2/ws`, guest.cookie);
+    const t = await connect<TableServerMsg<PokView>>(`/api/houses/${id}/tables/pok-2/ws`, guest.cookie);
     await t.next('welcome');
     t.send({ t: 'sit', seat: 1 });
     await viewWhere<PokView>(t, (v) => v.seats[1]?.id === guest.uid);
@@ -174,7 +168,7 @@ describe('table settings', () => {
 
     // added again later, the table starts empty
     await api(`/api/houses/${id}/tables`, { body: { game: 'pokdeng' }, cookie: owner.cookie });
-    const again = await connect<TableServerMsg>(`/api/houses/${id}/tables/pok-2/ws`, guest.cookie);
+    const again = await connect<TableServerMsg<PokView>>(`/api/houses/${id}/tables/pok-2/ws`, guest.cookie);
     expect((await viewWhere<PokView>(again, () => true)).seats.every((x) => x === null)).toBe(true);
 
     expect((await del('pok-1')).status).toBe(200);
@@ -186,7 +180,7 @@ describe('table settings', () => {
 
   it('Dummy tables take their own rules', async () => {
     const { owner, guest, id } = await houseOf3();
-    const d = await connect<DummyServerMsg>(`/api/houses/${id}/tables/dum-1/ws`, guest.cookie);
+    const d = await connect<TableServerMsg<DummyView>>(`/api/houses/${id}/tables/dum-1/ws`, guest.cookie);
     await d.next('welcome');
     d.send({ t: 'sit', seat: 0 });
     d.send({ t: 'addBot', seat: 1, style: 'easy' });

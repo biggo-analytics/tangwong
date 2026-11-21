@@ -2297,3 +2297,187 @@ form.danger .btn {
     justify-content: flex-end;
   }
 }
+
+/* ---------- โอเอ็กซ์ (the reference game screen) ---------- */
+.xview {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.x-stage {
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: 14px;
+  padding: 18px 12px 22px;
+  border-radius: var(--r-lg);
+  background: radial-gradient(120% 90% at 50% 35%, #c99a62, #a5754c);
+  box-shadow: var(--shadow);
+}
+.x-seats {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(560px, 100%);
+}
+.x-vs {
+  font: 600 14px var(--f-pixel);
+  color: #fff7e6;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+}
+.x-seat {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 72px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 250, 240, 0.92);
+  color: #2a2210;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.18);
+  transition: box-shadow 0.15s;
+}
+.x-seat.turn {
+  box-shadow:
+    0 0 0 3px var(--turmeric),
+    0 2px 0 rgba(0, 0, 0, 0.18);
+}
+.x-seat .por {
+  width: 40px;
+  height: 40px;
+}
+.x-mark {
+  width: 30px;
+  height: 30px;
+  flex: none;
+}
+.x-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.x-who b {
+  font: 600 15px var(--f-display);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.x-who span {
+  font-size: 12px;
+  color: #6b5a3e;
+}
+.x-say {
+  position: absolute;
+  left: 50%;
+  top: -12px;
+  transform: translate(-50%, -100%);
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: #fff;
+  color: #2a2210;
+  font-size: 12.5px;
+  white-space: nowrap;
+  box-shadow: var(--shadow-sm);
+}
+.x-bots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.x-bots small {
+  width: 100%;
+  font-size: 11.5px;
+  color: #6b5a3e;
+}
+.x-frame {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  width: min(360px, 100%);
+}
+.x-board {
+  padding: 10px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 8px;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 18px;
+  background: #5a3b1e;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.12),
+    0 6px 0 #3e2812;
+}
+.x-cell {
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: #f3e2c2;
+  box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.12);
+  transition:
+    background 0.12s,
+    transform 0.08s;
+}
+.x-cell:not(:disabled):hover {
+  background: #fff3da;
+}
+.x-cell:not(:disabled):active {
+  transform: scale(0.96);
+}
+.x-cell:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.x-cell.win {
+  background: #ffe08a;
+}
+.x-glyph {
+  width: 72%;
+  height: 72%;
+  fill: none;
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+.x-mark .x-glyph {
+  width: 100%;
+  height: 100%;
+}
+.x-glyph.x {
+  stroke: #c8372d;
+}
+.x-glyph.o {
+  stroke: #2f64c8;
+}
+.x-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: rgba(30, 33, 54, 0.78);
+  color: #fff;
+  font: 600 15px var(--f-display);
+}
+.x-acts {
+  display: flex;
+  gap: 8px;
+}
+@media (max-width: 640px) {
+  .x-seats {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .x-vs {
+    text-align: center;
+  }
+}

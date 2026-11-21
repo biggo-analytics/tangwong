@@ -9,16 +9,14 @@ flowchart LR
   end
   UI -- HTTPS JSON + คุกกี้ลงลายเซ็น --> W[Worker · Hono\nauth · origin check · rate limit]
   UI -- WebSocket: JSON + binary move --> SP[SpaceDO\nบ้าน 1 หลัง]
-  UI -- WebSocket JSON --> TB[TableDO\nโต๊ะป๊อกเด้ง 1 ตัว]
-  UI -- WebSocket JSON --> DM[DummyDO\nวงดัมมี่ 1 วง]
+  UI -- WebSocket JSON --> TB[TableDO\ntable host 1 ตัวต่อวง ทุกเกม\nDummyDO คือ host เดียวกัน]
   UI -- อัปโหลด/ดาวน์โหลดไฟล์ --> W
-  W --> SP & TB & BK & DM
+  W --> SP & TB & BK
   W --> FD[FileDO\nไฟล์ของบ้าน]
   W --> AC[AccountDO\nตัวตน Google/LINE · รหัสผูกกลุ่ม]
   W <-- OIDC --> IDP[Google / LINE Login]
   LINE[LINE Messaging API] -- webhook ลงลายเซ็น --> W
   SP -- push นัด/เตือน --> LINE
-  DM -- RPC tableUpdate --> SP
   TB -- RPC buyIn / cashOut / recordRound --> BK[BankDO\nชิปของก๊วน]
   TB -- RPC tableUpdate --> SP
   RTC <-. signalling ผ่าน SpaceDO .-> SP
@@ -71,7 +69,7 @@ sequenceDiagram
 
 ## หลักการ
 
-- reducer ใน `packages/games` เป็น pure function: `(state, action, {rng, now}) → state | reject`
+- แต่ละเกมเป็นโมดูลใน `packages/game-<id>` (ดู `docs/games`): reducer เป็น pure function `(state, action, {rng, now}) → state | reject` และ TableDO ตัวเดียวรันได้ทุกเกม
 - `viewPok(state, playerId)` คือสิ่งเดียวที่ส่งไป client มี test ยืนยันว่าไม่มีไพ่คนอื่น ลำดับสำรับ หรือ salt หลุด
 - DO ทำงานแบบ event-driven ล้วน (WebSocket Hibernation + alarm) ไม่มี setInterval
 - ข้อความทุกชนิดผ่าน Valibot และ rate limit

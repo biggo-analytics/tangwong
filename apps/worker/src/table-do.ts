@@ -1,27 +1,18 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
-  applyPok,
+  type AnyGameModule,
   type BotStyle,
-  botBets,
-  botStep,
-  createTable,
   cryptoRng,
-  type PokAction,
-  type PokState,
-  parseRules,
-  restoreTable,
-  safeRules,
-  seatIndex,
+  type GameCtx,
+  gameOfTable,
+  type Result,
   seededRng,
-  viewPok,
+  type TableMessage,
+  tableMessageSchema,
 } from '@tangwong/games';
-import {
-  parseMessage,
-  type RoundRecord,
-  TableClientSchema,
-  type TableReport,
-  type TableServerMsg,
-} from '@tangwong/protocol';
+import { parseMessage, type RoundRecord, type TableReport, type TableServerMsg } from '@tangwong/protocol';
+import * as v from 'valibot';
+import { UID_RE } from './auth';
 import { wipeStorage } from './wipe';
 
 interface Conn {
@@ -36,83 +27,68 @@ export const BOT_DELAY_MS = 800;
 const MAX_CONNECTIONS = 24;
 const MAX_MSGS_PER_SEC = 20;
 const KEEP_ROUNDS = 200;
-const UID_RE = /^u[A-Za-z0-9]{20}$/;
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS rounds(round INTEGER PRIMARY KEY, at INTEGER NOT NULL, data TEXT NOT NULL);`;
 
+/** Game state is opaque to the host: only the module reads it. */
+type State = unknown;
+type Fail = { ok: false; code: string };
+
 /**
- * One table. Authoritative game state, per-connection player views, alarm-driven turn timers and bots,
- * a round log in SQLite for replays, and chip escrow through the house BankDO.
+ * The table host: one Durable Object per table, for every game. The game itself is a pure module from the
+ * registry (packages/game-*), chosen by the table id's prefix (pok-1 → pokdeng). The host owns everything
+ * with side effects: WebSockets and identity, message validation and rate limits, per-viewer views, alarms for
+ * turn timers and bots, the chip escrow in the house bank (chips games), round history for replays, the house
+ * league, reports to the house, and rule changes from the owner. See docs/games/README.md.
+ *
  * No setInterval or tick loop: the object hibernates between messages and alarms.
  */
 export class TableDO extends DurableObject<Env> {
   private sql: SqlStorage;
-  private s: PokState;
+  private game: AnyGameModule | null = null;
+  private schema: v.GenericSchema<unknown, TableMessage> | null = null;
+  private s: State = null;
   private space = 'default';
-  private table = 'main';
+  private table = '';
   private lastSummary = '';
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec(SCHEMA);
-    const state = this.sql.exec<{ v: string }>('SELECT v FROM kv WHERE k = ?', 'state').toArray()[0];
-    this.s = state ? restoreTable(JSON.parse(state.v) as PokState) : createTable(parseRules({}));
-    const meta = this.sql.exec<{ v: string }>('SELECT v FROM kv WHERE k = ?', 'meta').toArray()[0];
-    if (meta) ({ space: this.space, table: this.table } = JSON.parse(meta.v) as { space: string; table: string });
+    const meta = this.kv('meta');
+    if (meta) {
+      const m = JSON.parse(meta) as { space: string; table: string };
+      this.space = m.space;
+      this.table = m.table;
+      this.bind(m.table);
+    }
   }
 
-  /** The house was deleted: end the game and forget the table. Chips go with the house bank. */
-  async wipe(): Promise<void> {
-    await wipeStorage(this.ctx, () => {
-      this.sql.exec(SCHEMA);
-      this.s = createTable(parseRules({}));
-      this.space = 'default';
-      this.lastSummary = '';
-    });
+  private kv(k: string): string | null {
+    return this.sql.exec<{ v: string }>('SELECT v FROM kv WHERE k = ?', k).toArray()[0]?.v ?? null;
+  }
+
+  /** Load the game this table id belongs to, and its saved state (or a fresh table). */
+  private bind(table: string): boolean {
+    const g = gameOfTable(table);
+    if (!g) return false;
+    if (this.game?.id !== g.id) {
+      this.game = g;
+      this.schema = tableMessageSchema(g.messages);
+      const saved = this.kv('state');
+      this.s = saved ? g.restore(JSON.parse(saved)) : g.setup(g.rules.defaults);
+    }
+    return true;
   }
 
   private setMeta(space: string, table: string) {
-    if (space === this.space && table === this.table) return;
+    if (space === this.space && table === this.table && this.game) return;
     this.space = space;
     this.table = table;
+    this.bind(table);
     this.sql.exec('INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)', 'meta', JSON.stringify({ space, table }));
-  }
-
-  /**
-   * The house (owner or moderator) set this table's rules. `patch` is laid over the rules that will apply next,
-   * so a partial change keeps the rest. Between rounds it applies at once; during a round it waits for the
-   * round to settle. `fresh` starts a new table: anyone left from an earlier table with this id is paid out first.
-   */
-  async configure(
-    space: string,
-    table: string,
-    patch: Record<string, unknown>,
-    fresh = false,
-  ): Promise<{ ok: true; pending: boolean; report: TableReport } | { ok: false; code: string }> {
-    if (fresh) await this.reset();
-    this.setMeta(space, table);
-    const rules = safeRules({ ...(this.s.next ?? this.s.rules), ...patch });
-    if (!rules) return { ok: false, code: 'bad_rules' };
-    const r = applyPok(this.s, { t: 'rules', rules }, this.gameCtx());
-    if (!r.ok) return { ok: false, code: r.code };
-    this.commit(r.state);
-    return { ok: true, pending: r.state.next !== null, report: this.summary(r.state) };
-  }
-
-  /** The house removed this table. Only between rounds; everyone seated gets their chips back. */
-  async close(): Promise<{ ok: true } | { ok: false; code: string }> {
-    if (this.s.phase !== 'waiting' && this.s.phase !== 'settled') return { ok: false, code: 'in_round' };
-    this.broadcast({ v: 1, t: 'closed' });
-    await this.reset();
-    return { ok: true };
-  }
-
-  /** Pay every seat its chips back (they only move at settle, so this is always the full stack), then forget all. */
-  private async reset() {
-    for (const seat of this.s.seats) if (seat) await this.refund(seat.id, seat.chips);
-    await this.wipe();
   }
 
   private get bank() {
@@ -123,11 +99,104 @@ export class TableDO extends DurableObject<Env> {
     return this.env.SPACE.get(this.env.SPACE.idFromName(this.space));
   }
 
+  private get chips(): boolean {
+    return this.game?.economy === 'chips';
+  }
+
+  private seats() {
+    return this.game ? this.game.seats(this.s) : [];
+  }
+
+  private seatOf(id: string): number {
+    return this.seats().findIndex((x) => x?.id === id);
+  }
+
+  private status() {
+    return this.game!.status(this.s);
+  }
+
+  // ---------- RPC from the house ----------
+
+  /** The house was deleted: end the game and forget the table. Chips go with the house bank. */
+  async wipe(): Promise<void> {
+    await wipeStorage(this.ctx, () => {
+      this.sql.exec(SCHEMA);
+      this.s = this.game ? this.game.setup(this.game.rules.defaults) : null;
+      this.space = 'default';
+      this.lastSummary = '';
+    });
+  }
+
+  /**
+   * The house (owner or moderator) set this table's rules. `patch` is laid over the rules that will apply next,
+   * so a partial change keeps the rest, then checked against the game's schema and limits. Between rounds the
+   * game applies them at once; during a round it keeps them until the round ends. `fresh` starts a new table:
+   * anyone left from an earlier table with this id is paid out first.
+   */
+  async configure(
+    space: string,
+    table: string,
+    patch: Record<string, unknown>,
+    fresh = false,
+  ): Promise<{ ok: true; pending: boolean; report: TableReport } | Fail> {
+    if (fresh) await this.reset();
+    this.setMeta(space, table);
+    const g = this.game;
+    if (!g) return { ok: false, code: 'no_table' };
+    const st = this.status();
+    const parsed = v.safeParse(g.rules.schema, { ...(st.next ?? st.rules), ...patch });
+    if (!parsed.success) return { ok: false, code: 'bad_rules' };
+    const problem = g.rules.check?.(parsed.output);
+    if (problem) return { ok: false, code: problem.code };
+    const r = g.apply(this.s, { t: 'rules', rules: parsed.output }, this.gameCtx());
+    if (!r.ok) return { ok: false, code: r.code };
+    this.commit(r.state);
+    return { ok: true, pending: this.status().next !== null, report: this.summary() };
+  }
+
+  /** The house removed this table. Only between rounds; everyone seated gets their chips back. */
+  async close(): Promise<{ ok: true } | Fail> {
+    if (this.game && this.status().live) return { ok: false, code: 'in_round' };
+    this.broadcast({ v: 1, t: 'closed' });
+    await this.reset();
+    return { ok: true };
+  }
+
+  /** Pay every seat its chips back (chips only move when a round settles, so this is the whole stack), then forget all. */
+  private async reset() {
+    if (this.chips) for (const seat of this.seats()) if (seat) await this.refund(seat.id, seat.chips);
+    await this.wipe();
+  }
+
+  /** Recent finished rounds for replays (games that keep history). */
+  async rounds(limit = 20): Promise<RoundRecord[]> {
+    return this.sql
+      .exec<{ round: number; at: number; data: string }>(
+        'SELECT round, at, data FROM rounds ORDER BY round DESC LIMIT ?',
+        Math.min(100, limit),
+      )
+      .toArray()
+      .map((r) => ({ round: r.round, at: r.at, ...(JSON.parse(r.data) as Omit<RoundRecord, 'round' | 'at'>) }));
+  }
+
+  /** Test and admin helper: the full state never leaves the object except through this RPC. */
+  async debugState(): Promise<unknown> {
+    return this.s;
+  }
+
+  /** Test helper: replace the state (e.g. a crafted hand). */
+  async debugSet(s: unknown): Promise<void> {
+    this.commit(s);
+  }
+
+  // ---------- players ----------
+
   override async fetch(req: Request): Promise<Response> {
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
     const space = req.headers.get('x-tw-space');
     const table = req.headers.get('x-tw-table');
     if (space && table) this.setMeta(space, table);
+    if (!this.game) return new Response('no such table', { status: 404 });
     if (this.ctx.getWebSockets().length >= MAX_CONNECTIONS) return new Response('table is full', { status: 503 });
     // Identity is set by the Worker after it verified the session cookie and house membership.
     const pid = req.headers.get('x-tw-uid') ?? '';
@@ -139,114 +208,91 @@ export class TableDO extends DurableObject<Env> {
       // keep the default
     }
     const pair = new WebSocketPair();
-    const client = pair[0];
-    const server = pair[1];
-    this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ pid, name, win: Date.now(), count: 0 } satisfies Conn);
-    this.send(server, { v: 1, t: 'welcome', you: pid });
-    this.send(server, { v: 1, t: 'state', view: viewPok(this.s, pid) });
-    return new Response(null, { status: 101, webSocket: client });
+    this.ctx.acceptWebSocket(pair[1]);
+    pair[1].serializeAttachment({ pid, name, win: Date.now(), count: 0 } satisfies Conn);
+    this.send(pair[1], { v: 1, t: 'welcome', you: pid });
+    this.send(pair[1], { v: 1, t: 'state', view: this.game.view(this.s, pid) });
+    this.report();
+    return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const conn = ws.deserializeAttachment() as Conn;
     const now = Date.now();
-    if (now - conn.win > 1000) {
-      conn.win = now;
-      conn.count = 0;
-    }
+    if (now - conn.win > 1000) Object.assign(conn, { win: now, count: 0 });
     conn.count += 1;
     ws.serializeAttachment(conn);
     if (conn.count > MAX_MSGS_PER_SEC) return this.fail(ws, 'rate_limited', 'ส่งข้อความเร็วเกินไป');
     if (typeof message !== 'string') return this.fail(ws, 'bad_frame', 'ต้องส่งเป็นข้อความ JSON');
-    const parsed = parseMessage(TableClientSchema, message);
+    if (!this.game || !this.schema) return this.fail(ws, 'no_table', 'ไม่พบวงนี้');
+    const parsed = parseMessage(this.schema, message);
     if (!parsed.ok) return this.fail(ws, 'bad_message', parsed.error);
-    const m = parsed.msg;
-    const me = seatIndex(this.s, conn.pid);
+    const { v: _envelope, ...m } = parsed.msg;
+    const seats = this.seats();
+    const me = this.seatOf(conn.pid);
+    const seat = typeof m.seat === 'number' ? m.seat : -1;
     switch (m.t) {
       case 'say':
-        if (me < 0) return this.fail(ws, 'not_seated', 'ต้องนั่งที่โต๊ะก่อน');
-        return this.broadcast({ v: 1, t: 'say', seat: me, text: m.text });
+        if (me < 0) return this.fail(ws, 'not_seated', 'ต้องนั่งที่วงก่อน');
+        return this.broadcast({ v: 1, t: 'say', seat: me, text: String(m.text) });
       case 'throw':
-        if (me < 0 || !this.s.seats[m.seat]) return this.fail(ws, 'bad_target', 'ไม่มีคนนั่งที่นั่งนี้');
-        return this.broadcast({ v: 1, t: 'throw', from: me, seat: m.seat, item: m.item });
-      case 'sit': {
-        if (me >= 0) return this.fail(ws, 'already_seated', 'คุณนั่งอยู่ที่โต๊ะแล้ว');
-        if (this.s.seats[m.seat] !== null && this.s.seats[m.seat] !== undefined)
-          return this.fail(ws, 'seat_taken', 'มีคนนั่งที่นี่แล้ว');
-        const buy = await this.bank.buyIn({
-          table: this.table,
-          account: conn.pid,
-          amount: this.s.rules.buyIn,
-          key: `buyin:${crypto.randomUUID()}`,
-        });
-        if (!buy.ok) return this.fail(ws, buy.code ?? 'no_chips', 'ชิปไม่พอ ลองรับเงินเดือนรายวันก่อน');
-        if (!this.act({ t: 'sit', seat: m.seat, id: conn.pid, name: conn.name, chips: buy.chips }, ws))
-          await this.refund(conn.pid, buy.chips);
-        return;
-      }
+        if (me < 0 || !seats[seat]) return this.fail(ws, 'bad_target', 'ไม่มีคนนั่งที่นั่งนี้');
+        return this.broadcast({ v: 1, t: 'throw', from: me, seat, item: m.item as never });
+      case 'sit':
+        if (me >= 0) return this.fail(ws, 'already_seated', 'คุณนั่งอยู่ที่วงแล้ว');
+        if (seats[seat]) return this.fail(ws, 'seat_taken', 'มีคนนั่งที่นี่แล้ว');
+        return this.seat(ws, seat, conn.pid, conn.name, null);
       case 'leave': {
-        const chips = me >= 0 ? this.s.seats[me]!.chips : 0;
+        const chips = me >= 0 ? seats[me]!.chips : 0;
         if (this.act({ t: 'leave', id: conn.pid }, ws)) await this.refund(conn.pid, chips);
         return;
       }
       case 'addBot': {
-        if (me < 0) return this.fail(ws, 'not_seated', 'ต้องนั่งที่โต๊ะก่อนถึงจะเติมบอทได้');
-        if (this.s.seats[m.seat]) return this.fail(ws, 'seat_taken', 'มีคนนั่งที่นี่แล้ว');
-        const account = `bot:${m.style}-${m.seat}`;
-        const buy = await this.bank.buyIn({
-          table: this.table,
-          account,
-          amount: this.s.rules.buyIn,
-          key: `buyin:${crypto.randomUUID()}`,
-        });
-        if (
-          !this.act(
-            { t: 'sit', seat: m.seat, id: account, name: BOT_NAMES[m.style], chips: buy.chips, bot: m.style },
-            ws,
-          )
-        )
-          await this.refund(account, buy.chips);
-        return;
+        if (me < 0) return this.fail(ws, 'not_seated', 'ต้องนั่งที่วงก่อนถึงจะเติมบอทได้');
+        if (seats[seat]) return this.fail(ws, 'seat_taken', 'มีคนนั่งที่นี่แล้ว');
+        const style = m.style as BotStyle;
+        return this.seat(ws, seat, `bot:${style}-${seat}`, BOT_NAMES[style], style);
       }
       case 'kickBot': {
-        const seat = this.s.seats[m.seat];
-        if (me < 0 || !seat?.bot) return this.fail(ws, 'not_a_bot', 'ที่นั่งนี้ไม่ใช่บอท');
-        const chips = seat.chips;
-        if (this.act({ t: 'leave', id: seat.id }, ws)) await this.refund(seat.id, chips);
+        const bot = seats[seat];
+        if (me < 0 || !bot?.bot) return this.fail(ws, 'not_a_bot', 'ที่นั่งนี้ไม่ใช่บอท');
+        if (this.act({ t: 'leave', id: bot.id }, ws)) await this.refund(bot.id, bot.chips);
         return;
       }
-      case 'bet':
-        this.act({ t: 'bet', id: conn.pid, amount: m.amount }, ws);
-        return;
-      case 'peek':
-        this.act({ t: 'peek', id: conn.pid, on: m.on }, ws);
-        return;
       case 'start': {
         await this.dropAbsent();
         const ctx = this.gameCtx();
+        // bots get ready first (Pok Deng: they bet); nothing is kept unless the round really starts
         let next = this.s;
-        for (const a of botBets(next, ctx)) {
-          const r = applyPok(next, a, ctx);
+        for (const a of this.game.bot?.beforeStart?.(next, ctx) ?? []) {
+          const r = this.game.apply(next, a, ctx);
           if (r.ok) next = r.state;
         }
-        const r = applyPok(next, { t: 'start', id: conn.pid }, ctx);
+        const r = this.game.apply(next, { t: 'start', id: conn.pid }, ctx);
         if (!r.ok) return this.fail(ws, r.code, r.message);
         this.commit(r.state);
         return;
       }
-      case 'cut':
-        this.act({ t: 'cut', id: conn.pid, at: m.at }, ws);
-        return;
-      case 'catch':
-        this.act({ t: 'catch', id: conn.pid, group: m.group }, ws);
-        return;
-      case 'reshuffle':
-      case 'draw':
-      case 'stand':
-        this.act({ t: m.t, id: conn.pid }, ws);
-        return;
+      default:
+        // the game's own messages: the player is always the connection's identity
+        this.act({ ...m, id: conn.pid }, ws);
     }
+  }
+
+  /** Seat a person or a bot, taking the buy-in into escrow first in chips games (and returning it if refused). */
+  private async seat(ws: WebSocket, seat: number, id: string, name: string, bot: BotStyle | null) {
+    let chips = 0;
+    if (this.chips) {
+      const buy = await this.bank.buyIn({
+        table: this.table,
+        account: id,
+        amount: this.game!.buyIn!(this.status().rules),
+        key: `buyin:${crypto.randomUUID()}`,
+      });
+      if (!buy.ok) return this.fail(ws, buy.code ?? 'no_chips', 'ชิปไม่พอ ลองรับเงินเดือนรายวันก่อน');
+      chips = buy.chips;
+    }
+    if (!this.act({ t: 'sit', seat, id, name, chips, bot }, ws)) await this.refund(id, chips);
   }
 
   override async webSocketClose(ws: WebSocket, code: number): Promise<void> {
@@ -263,109 +309,96 @@ export class TableDO extends DurableObject<Env> {
 
   /** Before a new round, people who closed the table (and are not connected) give their seat back. */
   private async dropAbsent() {
-    if (this.s.phase !== 'waiting' && this.s.phase !== 'settled') return;
+    if (!this.game || this.status().live) return;
     const online = new Set(this.ctx.getWebSockets().map((ws) => (ws.deserializeAttachment() as Conn).pid));
-    for (const seat of this.s.seats) {
+    for (const seat of this.seats()) {
       if (!seat || seat.bot || online.has(seat.id)) continue;
-      const chips = seat.chips;
-      if (this.act({ t: 'leave', id: seat.id }, null)) await this.refund(seat.id, chips);
+      if (this.act({ t: 'leave', id: seat.id }, null)) await this.refund(seat.id, seat.chips);
     }
   }
 
   /** Bots act and turn timers expire here. */
   override async alarm(): Promise<void> {
+    if (!this.game) return;
     const ctx = this.gameCtx();
-    const bot = botStep(this.s, ctx);
-    if (bot) {
-      this.act(bot, null);
-      return;
-    }
-    if (this.s.deadline !== null && ctx.now >= this.s.deadline) {
+    const bot = this.game.bot?.step(this.s, ctx);
+    if (bot && this.act(bot, null)) return;
+    const deadline = this.status().deadline;
+    if (deadline !== null && ctx.now >= deadline) {
       this.act({ t: 'timeout' }, null);
       return;
     }
     this.schedule();
   }
 
-  /** Test and admin helper: the full state never leaves the object except through this RPC. */
-  async debugState(): Promise<PokState> {
-    return this.s;
-  }
-
-  /** Recent finished rounds for replays: the round's log, results and deck proof. */
-  async rounds(limit = 20): Promise<RoundRecord[]> {
-    return this.sql
-      .exec<{ round: number; at: number; data: string }>(
-        'SELECT round, at, data FROM rounds ORDER BY round DESC LIMIT ?',
-        Math.min(100, limit),
-      )
-      .toArray()
-      .map((r) => ({ round: r.round, at: r.at, ...(JSON.parse(r.data) as Omit<RoundRecord, 'round' | 'at'>) }));
-  }
-
-  private gameCtx() {
+  private gameCtx(): GameCtx {
     return { rng: cryptoRng(), now: Date.now() };
   }
 
-  private act(action: PokAction, ws: WebSocket | null): boolean {
-    const r = applyPok(this.s, action, this.gameCtx());
+  private act(action: unknown, ws: WebSocket | null): boolean {
+    const r: Result<State> = this.game!.apply(this.s, action as never, this.gameCtx());
     if (!r.ok) {
       if (ws) this.fail(ws, r.code, r.message);
-      else this.schedule();
+      else {
+        console.error(JSON.stringify({ msg: 'table action rejected', table: this.table, code: r.code }));
+        this.schedule();
+      }
       return false;
     }
     this.commit(r.state);
     return true;
   }
 
-  private commit(next: PokState) {
-    const settledNow = next.phase === 'settled' && (this.s.phase !== 'settled' || this.s.round !== next.round);
+  private commit(next: State) {
+    const g = this.game!;
+    const prev = this.s;
     this.s = next;
     this.sql.exec('INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)', 'state', JSON.stringify(next));
-    if (settledNow) {
-      const data = { log: next.log.filter((e) => e.round === next.round), results: next.results, reveal: next.reveal };
+    const done = g.finished?.(prev, next, this.table) ?? null;
+    if (done) {
       this.sql.exec(
         'INSERT OR REPLACE INTO rounds(round, at, data) VALUES (?, ?, ?)',
-        next.round,
+        done.round,
         Date.now(),
-        JSON.stringify(data),
+        JSON.stringify(done.record),
       );
-      this.sql.exec('DELETE FROM rounds WHERE round <= ?', next.round - KEEP_ROUNDS);
-      const players = next.results
-        .filter((r) => !next.seats[r.seat]?.bot)
-        .map((r) => ({ id: r.id, name: next.seats[r.seat]?.name ?? '', delta: r.delta, label: r.label }));
-      if (players.length)
+      this.sql.exec('DELETE FROM rounds WHERE round <= ?', done.round - KEEP_ROUNDS);
+      if (this.chips && done.results.length && this.space !== 'default')
         this.ctx.waitUntil(
           this.bank
-            .recordRound({ key: `${this.table}:${next.round}:${next.commit.slice(0, 16)}`, results: players })
+            .recordRound({ key: done.key, results: done.results })
             .catch((e: unknown) => console.error(JSON.stringify({ msg: 'recordRound failed', error: String(e) }))),
         );
     }
-    this.report(next);
+    this.report();
     for (const ws of this.ctx.getWebSockets()) {
       const conn = ws.deserializeAttachment() as Conn;
-      this.send(ws, { v: 1, t: 'state', view: viewPok(next, conn.pid) });
+      this.send(ws, { v: 1, t: 'state', view: g.view(next, conn.pid) });
     }
     this.schedule();
   }
 
-  private summary(s: PokState): TableReport {
+  private summary(): TableReport {
+    const g = this.game!;
+    const st = this.status();
+    const seats = this.seats();
     return {
       table: this.table,
-      game: 'pokdeng',
-      phase: s.phase,
-      round: s.round,
-      players: s.seats.filter((x) => x !== null).map((x) => ({ name: x.name, bot: !!x.bot })),
-      seats: s.seats.length,
-      rules: s.rules,
-      next: s.next,
+      game: g.id,
+      phase: st.phase,
+      live: st.live,
+      round: st.round,
+      players: seats.filter((x) => x !== null).map((x) => ({ name: x.name, bot: !!x.bot })),
+      seats: seats.length,
+      rules: st.rules,
+      next: st.next,
     };
   }
 
   /** Tell the house who sits here and the rules, only when it changed. */
-  private report(s: PokState) {
-    if (this.space === 'default') return;
-    const summary = this.summary(s);
+  private report() {
+    if (this.space === 'default' || !this.game) return;
+    const summary = this.summary();
     const key = JSON.stringify(summary);
     if (key === this.lastSummary) return;
     this.lastSummary = key;
@@ -377,15 +410,17 @@ export class TableDO extends DurableObject<Env> {
   }
 
   private schedule() {
+    if (!this.game) return;
     const now = Date.now();
-    let at: number | null = botStep(this.s, { rng: seededRng(0), now }) ? now + BOT_DELAY_MS : null;
-    if (this.s.deadline !== null) at = at === null ? this.s.deadline : Math.min(at, this.s.deadline);
+    let at: number | null = this.game.bot?.step(this.s, { rng: seededRng(0), now }) ? now + BOT_DELAY_MS : null;
+    const deadline = this.status().deadline;
+    if (deadline !== null) at = at === null ? deadline : Math.min(at, deadline);
     if (at === null) void this.ctx.storage.deleteAlarm();
     else void this.ctx.storage.setAlarm(at);
   }
 
   private async refund(account: string, chips: number) {
-    if (chips > 0)
+    if (this.chips && chips > 0)
       await this.bank.cashOut({ table: this.table, account, amount: chips, key: `cashout:${crypto.randomUUID()}` });
   }
 

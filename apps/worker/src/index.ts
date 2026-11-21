@@ -1,3 +1,4 @@
+import { GAMES, gameOfTable, isTableId } from '@tangwong/games';
 import {
   type BankView,
   FILE_ID,
@@ -12,8 +13,6 @@ import {
   NameSchema,
   ProfileSchema,
   ROLES,
-  TABLE_GAMES,
-  TABLE_ID_RE,
   TableNameSchema,
 } from '@tangwong/protocol';
 import { type Context, Hono } from 'hono';
@@ -35,7 +34,7 @@ import {
   sessionCookie,
   UID_RE,
 } from './auth';
-import { directory } from './house-wipe';
+import { directory, tableStub } from './house-wipe';
 import { iceServers } from './ice';
 import { LINK_TEXT, type LineEvent, lineBotEnabled, lineReply, verifyLineSignature } from './line';
 import {
@@ -61,7 +60,8 @@ export { SpaceDO } from './space-do';
 export { TableDO } from './table-do';
 
 export const HOUSE_ID = /^[a-z0-9]{10}$/;
-export const TABLE_ID = TABLE_ID_RE;
+/** A table id that some installed game owns (pok-1 … pok-4, dum-1, xo-2 …). */
+export const isTable = (table: string) => isTableId(table);
 const HINT = { locationHint: 'apac' } as const;
 
 type App = { Bindings: Env; Variables: { session: Session | null } };
@@ -394,14 +394,8 @@ app.get('/api/houses/:id/ws', async (c) => {
 /** A table id from the path that the house actually runs. */
 async function tableName(c: Context<App>, id: string): Promise<string> {
   const table = c.req.param('table') ?? '';
-  if (!TABLE_ID.test(table) || !(await space(c, id).hasTable(table))) throw fail(404, 'no_table');
+  if (!isTable(table) || !(await space(c, id).hasTable(table))) throw fail(404, 'no_table');
   return table;
-}
-
-async function tableStub(c: Context<App>, id: string) {
-  const table = await tableName(c, id);
-  if (!table.startsWith('pok-')) throw fail(404, 'no_table');
-  return { table, stub: c.env.TABLE.get(c.env.TABLE.idFromName(`${id}:${table}`), HINT) };
 }
 
 // ---------- table settings (owner and moderators) ----------
@@ -428,7 +422,11 @@ app.post('/api/houses/:id/tables', async (c) => {
   await limit(c, 'tables');
   const b = await body(
     c,
-    v.object({ game: v.picklist(TABLE_GAMES), name: v.optional(TableNameSchema), rules: v.optional(RulesPatchSchema) }),
+    v.object({
+      game: v.picklist(GAMES.map((g) => g.id)),
+      name: v.optional(TableNameSchema),
+      rules: v.optional(RulesPatchSchema),
+    }),
   );
   const r = await space(c, id).addTable(s.uid, b.game, b.name, b.rules);
   if (!r.ok) throw tableFail(r.code);
@@ -439,7 +437,7 @@ app.post('/api/houses/:id/tables/:table', async (c) => {
   const { s, id } = await staff(c);
   await limit(c, 'tables');
   const table = c.req.param('table');
-  if (!TABLE_ID.test(table)) throw fail(404, 'no_table');
+  if (!isTable(table)) throw fail(404, 'no_table');
   const b = await body(c, v.object({ name: v.optional(TableNameSchema), rules: v.optional(RulesPatchSchema) }));
   const r = await space(c, id).editTable(s.uid, table, b);
   if (!r.ok) throw tableFail(r.code);
@@ -450,7 +448,7 @@ app.post('/api/houses/:id/tables/:table/delete', async (c) => {
   const { s, id } = await staff(c);
   await limit(c, 'tables');
   const table = c.req.param('table');
-  if (!TABLE_ID.test(table)) throw fail(404, 'no_table');
+  if (!isTable(table)) throw fail(404, 'no_table');
   const r = await space(c, id).removeTable(s.uid, table);
   if (!r.ok) throw tableFail(r.code);
   return c.json({ ok: true });
@@ -460,18 +458,20 @@ app.get('/api/houses/:id/tables/:table/ws', async (c) => {
   if (c.req.header('Upgrade') !== 'websocket') throw fail(400, 'expected_websocket');
   const { s, id } = await member(c);
   const table = await tableName(c, id);
-  const ns = table.startsWith('dum-') ? c.env.DUMMY : c.env.TABLE;
-  const stub = ns.get(ns.idFromName(`${id}:${table}`), HINT);
-  return stub.fetch(
+  return tableStub(c.env, id, table).fetch(
     forward(c, { 'x-tw-uid': s.uid, 'x-tw-name': encodeURIComponent(s.name), 'x-tw-space': id, 'x-tw-table': table }),
   );
 });
 
 app.get('/api/houses/:id/tables/:table/rounds', async (c) => {
   const { id } = await member(c);
-  const { stub } = await tableStub(c, id);
+  const table = await tableName(c, id);
+  // only games that keep a round history (Pok Deng) have replays
+  if (!gameOfTable(table)?.finished) throw fail(404, 'no_history');
   const n = Number(c.req.query('limit') ?? 20);
-  return c.json({ rounds: await stub.rounds(Number.isInteger(n) && n > 0 ? Math.min(n, 50) : 20) });
+  return c.json({
+    rounds: await tableStub(c.env, id, table).rounds(Number.isInteger(n) && n > 0 ? Math.min(n, 50) : 20),
+  });
 });
 
 app.get('/api/houses/:id/bank', async (c) => {

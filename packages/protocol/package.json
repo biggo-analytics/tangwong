@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
+    "@tangwong/game-sdk": "workspace:*",
     "@tangwong/games": "workspace:*",
     "valibot": "1.5.0"
   },

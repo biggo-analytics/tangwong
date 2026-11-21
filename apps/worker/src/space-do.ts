@@ -1,9 +1,9 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
   cryptoRng,
-  DEFAULT_RULES,
   DG_MAX_STROKES,
   type DrawGuessState,
+  defaultTableName,
   dgDeadline,
   dgGuess,
   dgInitial,
@@ -14,13 +14,16 @@ import {
   dgStop,
   dgTick,
   dgView,
-  parseDummyRules,
+  GAMES,
+  gameById,
+  gameOfTable,
+  STARTER_TABLES,
+  tableIdsOf,
 } from '@tangwong/games';
 import {
   type ChatMsg,
   DEFAULT_LOOK,
   decodeMove,
-  defaultTableName,
   encodeRelay,
   GAME_LABELS,
   type HouseEvent,
@@ -39,15 +42,12 @@ import {
   SpaceClientSchema,
   type SpaceServerMsg,
   type Stroke,
-  TABLE_GAMES,
-  TABLE_IDS,
   type TableConf,
-  type TableGame,
   type TableReport,
   type TableSummary,
 } from '@tangwong/protocol';
 import * as v from 'valibot';
-import { directory, wipeHouseParts } from './house-wipe';
+import { directory, tableStub, wipeHouseParts } from './house-wipe';
 import { lineBotEnabled, linePush, whenText } from './line';
 import { wipeStorage } from './wipe';
 
@@ -75,19 +75,32 @@ const KEEP_STROKES = 800;
 const MAX_EVENTS = 30;
 const EVENT_HORIZON_MS = 60 * 86_400_000;
 
-const DEFAULT_TABLES: TableConf[] = [
-  { table: 'pok-1', game: 'pokdeng', name: defaultTableName('pok-1') },
-  { table: 'dum-1', game: 'dummy', name: defaultTableName('dum-1') },
-];
-/** What the house shows for a table nobody has opened yet. */
-function emptyReport(c: TableConf): TableReport {
-  const base = { table: c.table, phase: 'waiting' as const, round: 0, players: [], next: null };
-  if (c.game === 'dummy') {
-    const rules = parseDummyRules({});
-    return { ...base, game: 'dummy', seats: rules.maxSeats, rules };
-  }
-  return { ...base, game: 'pokdeng', seats: DEFAULT_RULES.maxSeats, rules: DEFAULT_RULES };
+/** Houses from before table settings (and new houses) run the first table of every starter game. */
+const DEFAULT_TABLES: TableConf[] = STARTER_TABLES.map((table) => ({
+  table,
+  game: gameOfTable(table)!.id,
+  name: defaultTableName(table),
+}));
+/** What the house shows for a table nobody has opened yet: the game's own empty table. */
+function emptyReport(c: TableConf): TableReport | null {
+  const g = gameById(c.game);
+  if (!g) return null;
+  const s = g.setup(g.rules.defaults);
+  const st = g.status(s);
+  return {
+    table: c.table,
+    game: g.id,
+    phase: st.phase,
+    live: false,
+    round: 0,
+    players: [],
+    seats: g.seats(s).length,
+    rules: st.rules,
+    next: null,
+  };
 }
+/** Phases in which tables reported before `live` existed were between rounds. */
+const OLD_IDLE_PHASES = ['waiting', 'settled', 'handover', 'matchover'];
 
 const dist = (a: PeerInfo, b: PeerInfo) => Math.hypot(a.x - b.x, a.y - b.y);
 /** Same rule as voice: private zones only hear themselves; elsewhere it is distance. */
@@ -424,11 +437,12 @@ export class SpaceDO extends DurableObject<Env> {
   /** The tables this house runs. Houses from before table settings run one Pok Deng and one Dummy table. */
   private tableConfs(): TableConf[] {
     const raw = this.kv('tables');
-    return raw ? (JSON.parse(raw) as TableConf[]) : DEFAULT_TABLES;
+    // a game this build no longer installs keeps its tables stored but out of the list
+    return (raw ? (JSON.parse(raw) as TableConf[]) : DEFAULT_TABLES).filter((c) => gameById(c.game));
   }
 
   private saveTableConfs(list: TableConf[]) {
-    const key = (c: TableConf) => `${TABLE_GAMES.indexOf(c.game)}:${c.table}`;
+    const key = (c: TableConf) => `${GAMES.findIndex((g) => g.id === c.game)}:${c.table}`;
     this.setKv('tables', JSON.stringify([...list].sort((a, b) => (key(a) < key(b) ? -1 : 1))));
   }
 
@@ -454,11 +468,17 @@ export class SpaceDO extends DurableObject<Env> {
         .toArray()
         .map((r) => [r.tbl, JSON.parse(r.data) as Partial<TableReport>]),
     );
-    // reports saved before table settings carry no rules: the table still runs the defaults then
-    return this.tableConfs().map(
-      (c) =>
-        ({ ...emptyReport(c), ...reports.get(c.table), table: c.table, game: c.game, name: c.name }) as TableSummary,
-    );
+    // reports saved before table settings carry no rules (nor `live`): the table still runs the defaults then
+    return this.tableConfs().map((c) => {
+      const r = {
+        ...emptyReport(c),
+        ...reports.get(c.table),
+        table: c.table,
+        game: c.game,
+        name: c.name,
+      } as TableSummary;
+      return typeof r.live === 'boolean' ? r : { ...r, live: !OLD_IDLE_PHASES.includes(r.phase) };
+    });
   }
 
   private isStaff(uid: string): boolean {
@@ -473,11 +493,7 @@ export class SpaceDO extends DurableObject<Env> {
     rules: Record<string, unknown>,
     fresh: boolean,
   ): Promise<{ ok: true; pending: boolean } | { ok: false; code: string }> {
-    const name = `${house}:${c.table}`;
-    const r =
-      c.game === 'dummy'
-        ? await this.env.DUMMY.get(this.env.DUMMY.idFromName(name)).configure(house, c.table, rules, fresh)
-        : await this.env.TABLE.get(this.env.TABLE.idFromName(name)).configure(house, c.table, rules, fresh);
+    const r = await tableStub(this.env, house, c.table).configure(house, c.table, rules, fresh);
     if (!r.ok) return r;
     this.sql.exec('INSERT OR REPLACE INTO tables(tbl, data) VALUES (?, ?)', c.table, JSON.stringify(r.report));
     return { ok: true, pending: r.pending };
@@ -489,7 +505,7 @@ export class SpaceDO extends DurableObject<Env> {
    */
   addTable(
     by: string,
-    game: TableGame,
+    game: string,
     name: string | undefined,
     rules: Record<string, unknown> | undefined,
   ): Promise<{ ok: true; table: TableSummary } | { ok: false; code: string }> {
@@ -497,8 +513,10 @@ export class SpaceDO extends DurableObject<Env> {
       const house = this.house();
       if (!house) return { ok: false, code: 'no_house' };
       if (!this.isStaff(by)) return { ok: false, code: 'not_allowed' };
+      const g = gameById(game);
+      if (!g) return { ok: false, code: 'no_game' };
       const list = this.tableConfs();
-      const id = TABLE_IDS[game].find((t) => !list.some((c) => c.table === t));
+      const id = tableIdsOf(g).find((t) => !list.some((c) => c.table === t));
       if (!id) return { ok: false, code: 'too_many_tables' };
       const conf: TableConf = { table: id, game, name: name ?? defaultTableName(id) };
       const r = await this.configureTable(house.id, conf, rules ?? {}, true);
@@ -545,11 +563,7 @@ export class SpaceDO extends DurableObject<Env> {
       const conf = list.find((c) => c.table === table);
       if (!conf) return { ok: false, code: 'no_table' };
       if (list.length === 1) return { ok: false, code: 'last_table' };
-      const name = `${house.id}:${table}`;
-      const r =
-        conf.game === 'dummy'
-          ? await this.env.DUMMY.get(this.env.DUMMY.idFromName(name)).close()
-          : await this.env.TABLE.get(this.env.TABLE.idFromName(name)).close();
+      const r = await tableStub(this.env, house.id, table).close();
       if (!r.ok) return r;
       this.saveTableConfs(list.filter((c) => c.table !== table));
       this.sql.exec('DELETE FROM tables WHERE tbl = ?', table);

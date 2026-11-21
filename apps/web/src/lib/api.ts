@@ -7,7 +7,6 @@ import type {
   Role,
   RoundRecord,
   SharedFile,
-  TableGame,
   TableSummary,
 } from '@tangwong/protocol';
 
@@ -125,7 +124,7 @@ export const api = {
   files: (id: string) => req<{ files: SharedFile[]; used: number }>('GET', `${h(id)}/files`),
   deleteFile: (id: string, fid: string) => req('POST', `${h(id)}/files/${fid}/delete`),
   fileUrl: (id: string, fid: string, download = false) => `${h(id)}/files/${fid}${download ? '?dl=1' : ''}`,
-  addTable: (id: string, game: TableGame, name: string, rules: object) =>
+  addTable: (id: string, game: string, name: string, rules: object) =>
     req<{ table: TableSummary }>('POST', `${h(id)}/tables`, { game, name, rules }).then((r) => r.table),
   /** Rules changed during a round come back `pending`: they start when the round ends. */
   editTable: (id: string, table: string, change: { name?: string; rules?: object }) =>

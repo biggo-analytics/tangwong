@@ -1,5 +1,5 @@
-import { type Reject, reject } from '../framework';
-import type { Rng } from '../rng';
+import type { Rng } from '@tangwong/game-sdk';
+import { type Reject, reject } from '@tangwong/game-sdk';
 import { DG_WORDS } from './words';
 
 /**

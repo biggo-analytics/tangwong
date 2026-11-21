@@ -1,17 +1,11 @@
 import { parseDummyRules, parseRules } from '@tangwong/games';
 import type { TableSummary } from '@tangwong/protocol';
 import { describe, expect, it } from 'vitest';
-import {
-  betSteps,
-  changeText,
-  dummyLines,
-  POK_DEFAULTS,
-  pokError,
-  pokLines,
-  STAKES,
-  stakeOf,
-  tableLine,
-} from '../src/lib/tables';
+import { INSTALLED, installed, installedAtSpot, installedForTable } from '../src/games';
+import { dummyLines } from '../src/games/dummy/rules';
+import { betSteps, POK_DEFAULTS, pokError, pokLines, STAKES, stakeOf } from '../src/games/pokdeng/rules';
+import { changeText } from '../src/lib/tables';
+import { tableLine } from '../src/ui/Tables';
 
 describe('table settings helpers', () => {
   it('recognises the stake levels, with the default table in the middle', () => {
@@ -44,9 +38,9 @@ describe('table settings helpers', () => {
   });
 
   it('describes a table and what changed in plain Thai', () => {
-    const pok = { game: 'pokdeng', rules: POK_DEFAULTS } as TableSummary;
+    const pok = { game: 'pokdeng', rules: POK_DEFAULTS } as unknown as TableSummary;
     expect(tableLine(pok)).toBe('ลง 10–500 · นั่ง 1,000 ชิป');
-    const dum = { game: 'dummy', rules: parseDummyRules({}) } as TableSummary;
+    const dum = { game: 'dummy', rules: parseDummyRules({}) } as unknown as TableSummary;
     expect(tableLine(dum)).toBe('เล่นถึง 500 แต้ม · ไม่ใช้ชิป');
     const after = parseRules({ minBet: 5, maxBet: 100, buyIn: 500, turnSeconds: 20 });
     expect(changeText(pokLines(POK_DEFAULTS), pokLines(after))).toBe(
@@ -56,5 +50,26 @@ describe('table settings helpers', () => {
     expect(changeText(dummyLines(parseDummyRules({})), dummyLines(parseDummyRules({ target: 300 })))).toBe(
       'เล่นถึง 300 แต้ม',
     );
+  });
+});
+
+describe('installed games', () => {
+  it('pairs every server module with its screen, and finds games by table and by map spot', () => {
+    expect(INSTALLED.map((g) => [g.module.id, g.screen.id])).toEqual([
+      ['pokdeng', 'pokdeng'],
+      ['dummy', 'dummy'],
+      ['xo', 'xo'],
+    ]);
+    expect(installedForTable('dum-2')?.module.name).toBe('ดัมมี่');
+    expect(installedForTable('nope-1')).toBeNull();
+    expect(installedAtSpot('checkers')?.module.id).toBe('xo');
+    expect(installedAtSpot('tv')).toBeNull();
+    expect(installed('xo')?.screen.rules.summary({ target: 2, turnSeconds: 15 })).toBe('ชนะก่อน 2 กระดาน · ไม่ใช้ชิป');
+    // every screen can describe its own default rules
+    for (const g of INSTALLED) {
+      const lines = g.screen.rules.lines(g.module.rules.defaults);
+      expect(lines.length).toBeGreaterThan(0);
+      expect(g.screen.rules.error?.(g.module.rules.defaults) ?? null).toBeNull();
+    }
   });
 });

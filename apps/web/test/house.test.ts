@@ -1,7 +1,7 @@
 import { encodeRelay, type PeerInfo, type SpaceServerMsg } from '@tangwong/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HouseSession } from '../src/lib/house';
-import { TableConnection } from '../src/lib/table';
+import { GameConnection } from '../src/lib/table';
 import { FakeWebSocket } from './fake-ws';
 
 const peer = (sid: number, name: string): PeerInfo => ({
@@ -155,11 +155,11 @@ describe('HouseSession', () => {
   });
 });
 
-describe('TableConnection', () => {
+describe('GameConnection', () => {
   it('mirrors the view and reports errors in Thai', () => {
-    const t = new TableConnection('abcdefghij', 'pok-1');
+    const t = new GameConnection<unknown, { t: string; at?: number }>('abcdefghij', 'pok-1');
     const errors: string[] = [];
-    t.onError = (e) => errors.push(e);
+    t.onError = (e: string) => errors.push(e);
     t.connect();
     const ws = FakeWebSocket.instances[0]!;
     t.send({ t: 'start' });

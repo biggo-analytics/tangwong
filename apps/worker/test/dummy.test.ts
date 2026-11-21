@@ -1,10 +1,10 @@
 import { env, runDurableObjectAlarm } from 'cloudflare:test';
-import { type DummyView, findKnock, stateFromView } from '@tangwong/games';
-import type { DummyServerMsg, SpaceServerMsg } from '@tangwong/protocol';
+import { type DummyState, type DummyView, findKnock, stateFromView } from '@tangwong/games';
+import type { SpaceServerMsg, TableServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import { type Client, connect, inviteAndJoin, newHouse, signup, waitFor } from './helpers';
 
-type M = DummyServerMsg;
+type M = TableServerMsg<DummyView>;
 const lastView = (c: Client<M>): DummyView | undefined => {
   for (let i = c.msgs.length - 1; i >= 0; i--) {
     const m = c.msgs[i]!;
@@ -66,8 +66,9 @@ it('two members and a bot play Dummy over WebSockets; hands stay private; bots a
   else a.send({ t: 'discard', card: drawn.myHand[0]! });
   await viewWhere(a, (v) => v.turn === 1 || v.phase !== 'play');
   if (lastView(a)!.phase === 'play') {
-    const st = await stub().debugState();
-    await stub().debugSet({ ...st, deadline: 1 });
+    const st = (await stub().debugState()) as DummyState;
+    const late: unknown = { ...st, deadline: 1 };
+    await stub().debugSet(late);
     await runDurableObjectAlarm(stub());
     await viewWhere(a, (v) => v.turn === 2 || v.phase !== 'play');
     await runDurableObjectAlarm(stub());
@@ -76,7 +77,7 @@ it('two members and a bot play Dummy over WebSockets; hands stay private; bots a
 
   // play the rest of the hand by forcing timeouts for humans; it must end within the deck size
   for (let i = 0; i < 200 && lastView(a)!.phase === 'play'; i++) {
-    const st = await stub().debugState();
+    const st = (await stub().debugState()) as DummyState;
     if (st.turn !== null && !st.seats[st.turn]!.bot) await stub().debugSet({ ...st, deadline: 1 });
     await runDurableObjectAlarm(stub());
   }

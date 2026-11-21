@@ -1,8 +1,9 @@
 import { batch, useComputed, useSignal } from '@preact/signals';
-import type { HouseView, Member, TableGame, TableSummary, ThrowItem } from '@tangwong/protocol';
-import { EMOTES, TABLE_GAME_LABELS } from '@tangwong/protocol';
+import type { HouseView, Member, TableSummary, ThrowItem } from '@tangwong/protocol';
+import { EMOTES } from '@tangwong/protocol';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import * as A from '../art/art.js';
+import { installed, installedAtSpot, installedForTable } from '../games';
 import { ApiError, api, errorText } from '../lib/api';
 import { HouseSession } from '../lib/house';
 import { LocalMedia } from '../lib/media';
@@ -15,20 +16,17 @@ import { BoardModal } from './Board';
 import { CallOverlay, ScreenStage } from './Call';
 import { ChatPanel } from './Chat';
 import { ConfirmButton, Icon, Modal, Portrait } from './common';
-import { DummyTable } from './Dummy';
 import { LeagueModal } from './League';
 import { InviteModal, MembersModal } from './Members';
 import { NextEvent, ScheduleModal } from './Schedule';
-import { TableView } from './Table';
-import { isStaff, TableCard, TablePicker, TablesModal } from './Tables';
+import { isStaff, TableCard, TablePicker, TableRulesModal, TablesModal } from './Tables';
 import { Joystick } from './Touch';
 import { VoicePop } from './Voice';
 
 type Status = 'free' | 'busy' | 'away';
 const STATUS_TEXT: Record<Status, string> = { free: 'ว่าง', busy: 'ไม่ว่าง', away: 'ไม่อยู่' };
 type ModalName = 'sched' | 'league' | 'board' | 'invite' | 'members' | 'tables' | 'break' | 'help' | null;
-/** Where your character sits at each game's spot on the map. */
-const SEAT_SPOT: Record<TableGame, [number, number]> = { pokdeng: [184, 186], dummy: [330, 160] };
+
 type PopName = 'emote' | 'throw' | 'more' | 'voice' | 'bell' | 'status' | null;
 
 /** Loads the house (joining with an invite when needed), then shows the live house. */
@@ -105,6 +103,22 @@ const HOUSE_ERRORS: Record<string, string> = {
   dg_not_allowed: 'เฉพาะคนเริ่มเกมหรือผู้ดูแลบ้าน',
 };
 
+/** Whatever game the table belongs to, drawn by that game's own screen. */
+function GameScreen(p: {
+  table: string;
+  houseId: string;
+  house: HouseSession;
+  onClose: () => void;
+  onChips: () => void;
+  openRules: () => void;
+}) {
+  const game = installedForTable(p.table);
+  if (!game) return null;
+  const Screen = game.screen.Table;
+  const summary = p.house.tables.value.find((t) => t.table === p.table);
+  return <Screen {...p} summary={summary} />;
+}
+
 function HouseShell({ view }: { view: HouseView }) {
   const self = me.value!;
   const rt = useMemo(() => {
@@ -121,7 +135,9 @@ function HouseShell({ view }: { view: HouseView }) {
   const deaf = useSignal(false);
   const table = useSignal<string | null>(null);
   /** Choosing between several tables of one game. */
-  const pick = useSignal<TableGame | null>(null);
+  const pick = useSignal<string | null>(null);
+  /** The rules sheet of the table we sit at. */
+  const rulesOpen = useSignal(false);
   const modal = useSignal<ModalName>(null);
   const pop = useSignal<PopName>(null);
   const person = useSignal<{ sid: number; x: number; y: number } | null>(null);
@@ -237,13 +253,13 @@ function HouseShell({ view }: { view: HouseView }) {
   const enter = (t: TableSummary) => {
     sideOpen.value = false;
     pick.value = null;
-    const [x, y] = SEAT_SPOT[t.game];
-    worldRef.current?.sitAt(x, y, 'up');
+    const spot = installed(t.game)?.screen.spot;
+    if (spot) worldRef.current?.sitAt(spot.x, spot.y, spot.dir);
     table.value = t.table;
   };
 
   /** One table of this game: sit there. Several: let the player choose. */
-  const openGame = (game: TableGame) => {
+  const openGame = (game: string) => {
     const list = house.tables.value.filter((t) => t.game === game);
     if (list.length === 1) return enter(list[0]!);
     if (list.length > 1) {
@@ -251,20 +267,18 @@ function HouseShell({ view }: { view: HouseView }) {
       return;
     }
     if (house.status.value !== 'open') return toast('กำลังเชื่อมต่อบ้าน รอสักครู่');
-    toast(`บ้านนี้ยังไม่ได้เปิดวง${TABLE_GAME_LABELS[game]}${isStaff(house.role.value) ? ' เปิดได้ที่ปุ่ม "จัดวง"' : ''}`);
+    const label = installed(game)?.module.name ?? game;
+    toast(`บ้านนี้ยังไม่ได้เปิดวง${label}${isStaff(house.role.value) ? ' เปิดได้ที่ปุ่ม "จัดวง"' : ''}`);
   };
 
   const act = (a: string | null) => {
     sideOpen.value = false;
     const w = worldRef.current;
     if (!a || !w) return;
+    // a game's spot on the map (sit-pok, sit-dummy, checkers …) comes from the installed games
+    const game = installedAtSpot(a);
+    if (game) return openGame(game.module.id);
     switch (a) {
-      case 'sit-pok':
-        openGame('pokdeng');
-        return;
-      case 'sit-dummy':
-        openGame('dummy');
-        return;
       case 'tv':
         void media.setShare(!media.share.value);
         return;
@@ -915,30 +929,28 @@ function HouseShell({ view }: { view: HouseView }) {
         </div>
       </main>
 
-      {table.value &&
-        (table.value.startsWith('dum-') ? (
-          <DummyTable
-            houseId={view.id}
-            table={table.value}
-            house={house}
-            onClose={() => {
-              table.value = null;
-              worldRef.current?.stand();
-            }}
-          />
-        ) : (
-          <TableView
-            houseId={view.id}
-            table={table.value}
-            house={house}
-            onClose={() => {
-              table.value = null;
-              worldRef.current?.stand();
-              void refreshChips();
-            }}
-            onChips={refreshChips}
-          />
-        ))}
+      {table.value && (
+        <GameScreen
+          key={table.value}
+          table={table.value}
+          houseId={view.id}
+          house={house}
+          onClose={() => {
+            table.value = null;
+            worldRef.current?.stand();
+            void refreshChips();
+          }}
+          onChips={refreshChips}
+          openRules={() => (rulesOpen.value = true)}
+        />
+      )}
+      <TableRulesModal
+        open={rulesOpen.value && !!table.value}
+        onClose={() => (rulesOpen.value = false)}
+        houseId={view.id}
+        table={tablesLive.find((t) => t.table === table.value) ?? null}
+        role={role}
+      />
       <ScheduleModal open={modal.value === 'sched'} house={house} onClose={() => (modal.value = null)} />
       <TablesModal
         open={modal.value === 'tables'}

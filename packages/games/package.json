@@ -12,6 +12,10 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
+    "@tangwong/game-dummy": "workspace:*",
+    "@tangwong/game-pokdeng": "workspace:*",
+    "@tangwong/game-sdk": "workspace:*",
+    "@tangwong/game-xo": "workspace:*",
     "valibot": "1.5.0"
   },
   "devDependencies": {
@@ -19,5 +23,6 @@
     "fast-check": "4.10.3",
     "typescript": "5.9.3",
     "vitest": "4.1.12"
-  }
+  },
+  "description": "The installed TangWong games: the game registry, re-exports of every game module, and draw & guess."
 }

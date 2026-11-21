@@ -1,18 +1,18 @@
 import { env, runDurableObjectAlarm } from 'cloudflare:test';
-import type { PokView } from '@tangwong/games';
+import type { PokState, PokView } from '@tangwong/games';
 import { verifyDeal } from '@tangwong/games';
 import type { LeagueRow, RoundRecord, SpaceServerMsg, TableServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import { api, type Client, connect, inviteAndJoin, json, newHouse, signup, sleep, waitFor } from './helpers';
 
-const lastView = (c: Client<TableServerMsg>): PokView | undefined => {
+const lastView = (c: Client<TableServerMsg<PokView>>): PokView | undefined => {
   for (let i = c.msgs.length - 1; i >= 0; i--) {
     const m = c.msgs[i]!;
     if (m.t === 'state') return m.view;
   }
   return undefined;
 };
-const viewWhere = (c: Client<TableServerMsg>, pred: (v: PokView) => boolean) =>
+const viewWhere = (c: Client<TableServerMsg<PokView>>, pred: (v: PokView) => boolean) =>
   waitFor(() => {
     const v = lastView(c);
     return v && pred(v) ? v : undefined;
@@ -29,8 +29,8 @@ it('two members and a bot play a full round over WebSockets without leaking hand
 
   const lobby = await connect<SpaceServerMsg>(`/api/houses/${house.id}/ws`, pa.cookie);
   await lobby.next('welcome');
-  const a = await connect<TableServerMsg>(PATH, pa.cookie);
-  const b = await connect<TableServerMsg>(PATH, pb.cookie);
+  const a = await connect<TableServerMsg<PokView>>(PATH, pa.cookie);
+  const b = await connect<TableServerMsg<PokView>>(PATH, pb.cookie);
   expect((await a.next('welcome')).you).toBe(pa.uid);
   expect((await b.next('welcome')).you).toBe(pb.uid);
 
@@ -50,7 +50,7 @@ it('two members and a bot play a full round over WebSockets without leaking hand
   await viewWhere(a, (v) => v.round === 1);
 
   for (let step = 0; step < 40; step++) {
-    const s = await stub().debugState();
+    const s = (await stub().debugState()) as PokState;
     if (s.phase === 'settled') break;
     const va = lastView(a)!;
     const vb = lastView(b)!;
@@ -69,7 +69,7 @@ it('two members and a bot play a full round over WebSockets without leaking hand
     if (actor.bot) await runDurableObjectAlarm(stub());
     else (actor.id === pa.uid ? a : b).send(s.phase === 'cut' ? { t: 'cut', at: 9 } : { t: 'stand' });
     await waitFor(async () => {
-      const t = await stub().debugState();
+      const t = (await stub().debugState()) as PokState;
       return t.phase !== s.phase || t.turn !== s.turn || t.cut !== s.cut ? true : undefined;
     });
   }
@@ -79,7 +79,7 @@ it('two members and a bot play a full round over WebSockets without leaking hand
   expect(verifyDeal(done.reveal!)).toEqual({ hashOk: true, cutOk: true });
   expect(done.seats.filter(Boolean).every((x) => x!.cards.every((c) => c !== null))).toBe(true);
 
-  const s = await stub().debugState();
+  const s = (await stub().debugState()) as PokState;
   const seated = s.seats.reduce((x, seat) => x + (seat?.chips ?? 0), 0);
   expect(await bank().balance('escrow:pok-1')).toBe(seated);
   expect(await bank().audit()).toMatchObject({ sum: 0, negatives: 0 });
@@ -106,7 +106,7 @@ it('two members and a bot play a full round over WebSockets without leaking hand
   await waitFor(async () => ((await bank().balance(pb.uid)) === chipsB ? true : undefined));
 
   // a spectator connection keeps the same identity
-  const again = await connect<TableServerMsg>(PATH, pb.cookie);
+  const again = await connect<TableServerMsg<PokView>>(PATH, pb.cookie);
   expect((await again.next('welcome')).you).toBe(pb.uid);
 
   // social messages and validation

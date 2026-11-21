@@ -47,7 +47,9 @@ apps/worker         Cloudflare Worker
   src/oauth.ts      OIDC + PKCE สำหรับ Google/LINE
   src/line.ts       LINE Messaging API (ตรวจลายเซ็น webhook, push, reply)
   src/ice.ts        STUN/TURN
-packages/games      กติกา (pure): ป๊อกเด้ง, ดัมมี่, วาดทายคำ · บอท, โค้ช, SHA-256, commit–reveal
+packages/game-sdk   สัญญาโมดูลเกม, ข้อความกลางของโต๊ะ, ไพ่, RNG, SHA-256, commit–reveal, ชุดตรวจสัญญา
+packages/game-*     เกมละแพ็กเกจ (pure): pokdeng, dummy, xo · บอท, โค้ช (ดู docs/games)
+packages/games      ทะเบียนเกม + re-export ทุกเกม + วาดทายคำ
 packages/protocol   ข้อความทุกชนิด (Valibot) + binary movement
 ```
 

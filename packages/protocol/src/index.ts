@@ -1,13 +1,5 @@
-import type {
-  DrawGuessView,
-  DummyRules,
-  DummyView,
-  HouseRules,
-  LogEvent,
-  PokView,
-  Reveal,
-  RoundResult,
-} from '@tangwong/games';
+import { type BotStyle, BotStyleSchema, type RulesShape, type ThrowItem, ThrowItemSchema } from '@tangwong/game-sdk';
+import type { DrawGuessView, LogEvent, Reveal, RoundResult } from '@tangwong/games';
 import * as v from 'valibot';
 import type { Look } from './look';
 import type { Dir } from './move';
@@ -26,12 +18,9 @@ const V = v.literal(PROTOCOL_VERSION);
 const intIn = (min: number, max: number) => v.pipe(v.number(), v.integer(), v.minValue(min), v.maxValue(max));
 const shortText = (max: number) =>
   v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(max), v.regex(/^[^\p{Cc}]*$/u));
-const seat = intIn(0, 8);
 const sid = intIn(1, 65_535);
 
-export const BotStyleSchema = v.picklist(['easy', 'bold', 'hard']);
-export const ThrowItemSchema = v.picklist(['egg', 'slipper', 'flower', 'heart']);
-export type ThrowItem = v.InferOutput<typeof ThrowItemSchema>;
+export { type BotStyle, BotStyleSchema, type RulesShape, type ThrowItem, ThrowItemSchema };
 export const EMOTES = ['wave', 'laugh', 'clap', 'heart', 'fire', 'cry', 'wow', 'pray'] as const;
 export type Emote = (typeof EMOTES)[number];
 export const STATUSES = ['free', 'busy', 'away'] as const;
@@ -54,82 +43,23 @@ export const START_CHIPS = 1000;
 export const DAILY_CHIPS = 200;
 
 // ---- card tables ----
-/**
- * Every house can run up to 4 Pok Deng and 2 Dummy tables. Each id names one Durable Object
- * (`<house>:<id>`); the house keeps the list of tables in use and their names.
+/*
+ * Which games exist, their table ids (pok-1, dum-2 …) and default names come from the game registry
+ * in @tangwong/games (GAMES, gameOfTable, tableIdsOf, defaultTableName). The wire shapes live here.
  */
-export const TABLE_GAMES = ['pokdeng', 'dummy'] as const;
-export type TableGame = (typeof TABLE_GAMES)[number];
-export const TABLE_IDS: Record<TableGame, readonly string[]> = {
-  pokdeng: ['pok-1', 'pok-2', 'pok-3', 'pok-4'],
-  dummy: ['dum-1', 'dum-2'],
-};
-export const TABLE_ID_RE = /^(pok-[1-4]|dum-[12])$/;
-export const tableGame = (id: string): TableGame => (id.startsWith('dum-') ? 'dummy' : 'pokdeng');
-export const TABLE_GAME_LABELS: Record<TableGame, string> = { pokdeng: 'ป๊อกเด้ง', dummy: 'ดัมมี่' };
-/** The name a new table gets: "วงป๊อกเด้ง", then "วงป๊อกเด้ง 2" and so on. */
-export const defaultTableName = (id: string): string => {
-  const n = id.split('-')[1] ?? '1';
-  return `วง${TABLE_GAME_LABELS[tableGame(id)]}${n === '1' ? '' : ` ${n}`}`;
-};
 export const TableNameSchema = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(30), v.regex(/^[^\p{Cc}]*$/u));
 /** One table the house runs. */
 export interface TableConf {
   table: string;
-  game: TableGame;
+  /** A game id from the registry (pokdeng, dummy, xo …). */
+  game: string;
   name: string;
 }
 
-/** Client → TableDO. The player id always comes from the authenticated connection, never from the message. */
-export const TableClientSchema = v.variant('t', [
-  v.object({ v: V, t: v.literal('sit'), seat }),
-  v.object({ v: V, t: v.literal('leave') }),
-  v.object({ v: V, t: v.literal('bet'), amount: intIn(0, 100_000) }),
-  v.object({ v: V, t: v.literal('start') }),
-  v.object({ v: V, t: v.literal('cut'), at: intIn(0, 51) }),
-  v.object({ v: V, t: v.literal('reshuffle') }),
-  v.object({ v: V, t: v.literal('draw') }),
-  v.object({ v: V, t: v.literal('stand') }),
-  /** Dealer only, before the third card: settle everyone holding 3 (or 2) cards now (เจ้ามือจับ). */
-  v.object({ v: V, t: v.literal('catch'), group: v.picklist([2, 3]) }),
-  v.object({ v: V, t: v.literal('peek'), on: v.boolean() }),
-  v.object({ v: V, t: v.literal('addBot'), seat, style: BotStyleSchema }),
-  v.object({ v: V, t: v.literal('kickBot'), seat }),
-  v.object({ v: V, t: v.literal('say'), text: shortText(60) }),
-  v.object({ v: V, t: v.literal('throw'), item: ThrowItemSchema, seat }),
-]);
-export type TableClientMsg = v.InferOutput<typeof TableClientSchema>;
-
-const CARD = v.pipe(v.string(), v.regex(/^(A|[2-9]|10|J|Q|K)[SHDC]$/));
-const cardList = (min: number, max: number) => v.pipe(v.array(CARD), v.minLength(min), v.maxLength(max));
-const pileIndex = intIn(0, 51);
-const meldIndex = intIn(0, 40);
-const dummySeat = intIn(0, 3);
-
-/** Client → Dummy table. Cards are codes like "10H" or "QS"; the server checks they are really in your hand. */
-export const DummyClientSchema = v.variant('t', [
-  v.object({ v: V, t: v.literal('sit'), seat: dummySeat }),
-  v.object({ v: V, t: v.literal('leave') }),
-  v.object({ v: V, t: v.literal('start') }),
-  v.object({ v: V, t: v.literal('addBot'), seat: dummySeat, style: BotStyleSchema }),
-  v.object({ v: V, t: v.literal('kickBot'), seat: dummySeat }),
-  v.object({ v: V, t: v.literal('draw') }),
-  v.object({ v: V, t: v.literal('pick'), at: pileIndex, with: cardList(2, 12) }),
-  v.object({ v: V, t: v.literal('meld'), cards: cardList(3, 13) }),
-  v.object({ v: V, t: v.literal('layoff'), meld: meldIndex, cards: cardList(1, 12) }),
-  v.object({ v: V, t: v.literal('discard'), card: CARD }),
-  v.object({
-    v: V,
-    t: v.literal('knock'),
-    pick: v.optional(v.object({ at: pileIndex, with: cardList(2, 12) })),
-    melds: v.pipe(v.array(cardList(3, 13)), v.maxLength(10)),
-    layoffs: v.pipe(v.array(v.object({ meld: meldIndex, cards: cardList(1, 12) })), v.maxLength(20)),
-    last: CARD,
-  }),
-  v.object({ v: V, t: v.literal('end') }),
-  v.object({ v: V, t: v.literal('say'), text: shortText(60) }),
-]);
-export type DummyClientMsg = v.InferOutput<typeof DummyClientSchema>;
+/*
+ * Client → table messages are defined by each game module (GameModule.messages) on top of the core table
+ * messages in @tangwong/game-sdk (sit, leave, start, addBot, kickBot, say, throw). Every frame carries `v`.
+ */
 
 const IceSchema = v.object({
   candidate: v.pipe(v.string(), v.maxLength(1024)),
@@ -308,28 +238,22 @@ export interface HouseEvent {
   note: string;
   rsvp: Record<string, Rsvp>;
 }
-/** What a table tells its house: who sits there and the rules in force (and any waiting for the round to end). */
-export type TableReport =
-  | {
-      table: string;
-      game: 'pokdeng';
-      phase: PokView['phase'];
-      round: number;
-      players: { name: string; bot: boolean }[];
-      seats: number;
-      rules: HouseRules;
-      next: HouseRules | null;
-    }
-  | {
-      table: string;
-      game: 'dummy';
-      phase: DummyView['phase'];
-      round: number;
-      players: { name: string; bot: boolean }[];
-      seats: number;
-      rules: DummyRules;
-      next: DummyRules | null;
-    };
+/**
+ * What a table tells its house: who sits there and the rules in force (and any waiting for the round to end).
+ * `rules` belong to the table's game; each game's screen knows their shape.
+ */
+export interface TableReport {
+  table: string;
+  game: string;
+  phase: string;
+  /** A round is being played. */
+  live: boolean;
+  round: number;
+  players: { name: string; bot: boolean }[];
+  seats: number;
+  rules: RulesShape;
+  next: RulesShape | null;
+}
 /** A table as the house lists it: the report plus the name the owner gave it. */
 export type TableSummary = TableReport & { name: string };
 export interface Member {
@@ -393,18 +317,12 @@ export type SpaceServerMsg =
   | { v: 1; t: 'deleted' }
   | { v: 1; t: 'error'; code: string };
 
-export type DummyServerMsg =
+/** Table → client, for every game. `view` is the game module's view for this connection. */
+export type TableServerMsg<V = unknown> =
   | { v: 1; t: 'welcome'; you: string }
   /** The house removed this table (or the whole house). The socket closes next. */
   | { v: 1; t: 'closed' }
-  | { v: 1; t: 'state'; view: DummyView }
-  | { v: 1; t: 'say'; seat: number; text: string }
-  | { v: 1; t: 'error'; code: string; message: string };
-
-export type TableServerMsg =
-  | { v: 1; t: 'welcome'; you: string }
-  | { v: 1; t: 'closed' }
-  | { v: 1; t: 'state'; view: PokView }
+  | { v: 1; t: 'state'; view: V }
   | { v: 1; t: 'say'; seat: number; text: string }
   | { v: 1; t: 'throw'; from: number; seat: number; item: ThrowItem }
   | { v: 1; t: 'error'; code: string; message: string };

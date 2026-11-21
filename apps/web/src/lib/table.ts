@@ -1,10 +1,5 @@
 import { signal } from '@preact/signals';
-import type { DummyView, PokView } from '@tangwong/games';
-import type { DummyClientMsg, TableClientMsg, ThrowItem } from '@tangwong/protocol';
-
-type WithoutV<T> = T extends unknown ? Omit<T, 'v'> : never;
-export type TableOut = WithoutV<TableClientMsg>;
-export type DummyOut = WithoutV<DummyClientMsg>;
+import type { ThrowItem } from '@tangwong/protocol';
 
 type ServerMsg<V> =
   | { v: 1; t: 'welcome'; you: string }
@@ -25,7 +20,8 @@ const ERRORS: Record<string, string> = {
   rate_limited: 'กดเร็วเกินไป',
 };
 
-/** Live connection to one game table. The server is authoritative; this only mirrors the player view. */
+/**
+ * Live connection to one game table (any game: `V` is the game's view, `Out` its messages). The server is authoritative; this only mirrors the player view. */
 export class GameConnection<V, Out extends { t: string }> {
   readonly view = signal<V | null>(null);
   readonly you = signal<string>('');
@@ -105,8 +101,3 @@ export class GameConnection<V, Out extends { t: string }> {
     }
   }
 }
-
-/** Pok Deng table (TableDO). */
-export class TableConnection extends GameConnection<PokView, TableOut> {}
-/** Dummy table (DummyDO). */
-export class DummyConnection extends GameConnection<DummyView, DummyOut> {}

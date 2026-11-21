@@ -1,16 +1,25 @@
-import { TABLE_IDS } from '@tangwong/protocol';
+import { GAMES, gameOfTable, tableIdsOf } from '@tangwong/games';
+import type { TableDO } from './table-do';
 
-/** Every card table a house can run (TableDO and DummyDO instances are named `<house>:<table>`). */
-export const POK_TABLES = TABLE_IDS.pokdeng;
-export const DUMMY_TABLES = TABLE_IDS.dummy;
+/** Every card table a house can run, across all installed games. */
+export const ALL_TABLES: readonly string[] = GAMES.flatMap(tableIdsOf);
+
+/** Games whose tables live in an older, game-specific namespace. Everything else uses TABLE. */
+const LEGACY_NAMESPACE: Record<string, 'DUMMY'> = { dummy: 'DUMMY' };
+
+/** The Durable Object for one table (named `<house>:<table>`). */
+export function tableStub(env: Env, house: string, table: string) {
+  const legacy = LEGACY_NAMESPACE[gameOfTable(table)?.id ?? ''];
+  const ns = (legacy ? env[legacy] : env.TABLE) as unknown as DurableObjectNamespace<TableDO>;
+  return ns.get(ns.idFromName(`${house}:${table}`), { locationHint: 'apac' });
+}
 
 export const directory = (env: Env) => env.DIRECTORY.get(env.DIRECTORY.idFromName('directory'));
 
 /** Erase everything a house owns outside its SpaceDO: card tables, the chip bank and shared files. */
 export async function wipeHouseParts(env: Env, id: string): Promise<void> {
   await Promise.all([
-    ...POK_TABLES.map((t) => env.TABLE.get(env.TABLE.idFromName(`${id}:${t}`)).wipe()),
-    ...DUMMY_TABLES.map((t) => env.DUMMY.get(env.DUMMY.idFromName(`${id}:${t}`)).wipe()),
+    ...ALL_TABLES.map((t) => tableStub(env, id, t).wipe()),
     env.BANK.get(env.BANK.idFromName(id)).wipe(),
     env.FILES.get(env.FILES.idFromName(id)).wipe(),
   ]);

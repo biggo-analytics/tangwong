@@ -1,3 +1,4 @@
+import { pokdeng, tableMessageSchema } from '@tangwong/games';
 import fc from 'fast-check';
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
@@ -13,8 +14,10 @@ import {
   NameSchema,
   parseMessage,
   SpaceClientSchema,
-  TableClientSchema,
 } from '../src/index';
+
+/** Pok Deng's table messages: core table messages plus the game's own, in the `v` envelope. */
+const TableClientSchema = tableMessageSchema(pokdeng.messages);
 
 describe('JSON messages', () => {
   it('accepts valid table and space messages', () => {

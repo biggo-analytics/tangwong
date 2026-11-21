@@ -1,0 +1,25 @@
+{
+  "name": "@tangwong/game-dummy",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "ดัมมี่ (Dummy, Thai rummy) game module for TangWong: rules, melds, scoring and bots. Points only.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run --coverage",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@tangwong/game-sdk": "workspace:*",
+    "valibot": "1.5.0"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "4.1.12",
+    "fast-check": "4.10.3",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12"
+  }
+}
