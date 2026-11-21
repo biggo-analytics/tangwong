@@ -233,4 +233,5 @@
   - `/api/admin/*` เปิดเมื่อตั้ง `ADMIN_TOKEN` · CLI `pnpm admin`
 - `/privacy` แสดงจำนวนวันจาก `/api/about` และบอกว่าคนที่ถูกเชิญออกขอให้ลบข้อมูลได้
 - Test: worker 47 (admin/idle 6) · e2e 22 ผ่าน
-- **รอ**: ผู้ใช้สั่ง deploy · ผู้ใช้ตั้ง `ADMIN_TOKEN` เอง · แล้วผมลบบ้านทดสอบที่ค้าง (u8mq3ff5ra, r749ewuqe0, a9teqkkb8o, o6hn0vn6u9) ด้วย `pnpm admin delete`
+- ผู้ใช้สั่ง "deploy" → version `3587e498` (DirectoryDO, migration v3) · `/api/about` ตอบ `idleDays: 90` · `/api/admin` ตอบ 404 เพราะยังไม่มี token · smoke 32 ข้อผ่าน (รวมเส้นทางลบบ้านแบบใหม่ที่ทำใน SpaceDO)
+- **รอ**: ผู้ใช้ตั้ง `ADMIN_TOKEN` เอง · แล้วผมลบบ้านทดสอบที่ค้าง (u8mq3ff5ra, r749ewuqe0, a9teqkkb8o, o6hn0vn6u9) ด้วย `pnpm admin delete`
