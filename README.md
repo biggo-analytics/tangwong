@@ -305,7 +305,9 @@ pnpm deploy
 
 You get `https://tangwong.<your-subdomain>.workers.dev`. Check `https://<host>/api/health`, then create a house and invite a second device.
 
-- **Custom domain**: add `routes` in `wrangler.jsonc` or attach a Custom Domain in the dashboard. Add any extra origins to `ALLOWED_ORIGINS`.
+The project's own instance runs at **https://tangwong.biggo-analytics.com**, a Workers Custom Domain set in `routes` in `apps/worker/wrangler.jsonc`. **Change or remove `routes` before deploying your own copy**; the deploy fails if the zone is not in your Cloudflare account.
+
+- **Custom domain**: set `routes` to `[{ "pattern": "<host>", "custom_domain": true }]`; Cloudflare creates the DNS record and certificate. The Worker accepts requests from its own origin on every address, so `ALLOWED_ORIGINS` is only for other front-ends. If the zone has WAF **rate limiting rules**, exclude this hostname: one page load is more than 10 requests, and a zone rule otherwise answers 429 (error 1015). The app has its own per-user limits.
 - **TURN**: create a TURN key under _Realtime → TURN_ in the Cloudflare dashboard, then `wrangler secret put TURN_KEY_ID` and `wrangler secret put TURN_KEY_API_TOKEN`.
 - **Continuous deployment**: add the `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit) and `CLOUDFLARE_ACCOUNT_ID` repository secrets. Pushes to `main` then deploy after lint, typecheck, tests and e2e pass. Pull requests upload a preview version. Without these secrets the deploy steps are skipped.
 - **Rollback**: `npx wrangler rollback`. Durable Object data is kept.

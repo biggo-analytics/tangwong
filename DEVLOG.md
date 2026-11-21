@@ -177,3 +177,17 @@
 - โต๊ะที่บันทึกไว้ก่อนมี `dealerCatch`/`aceStraight` จะได้ค่าใหม่ตอนโหลด (`restoreTable`)
 
 **ยังไม่ได้ทำ / ต้องให้ผู้ใช้ทำ**: deploy รอบนี้ (รอสั่ง) · ตั้ง `PRIVACY_CONTACT` · TURN key · Google/LINE key · หน้า UI ให้เจ้าของวงเลือก house rules ป๊อกเด้ง · ทดสอบ iPhone จริง
+
+## 2026-11-21: Deploy รอบ 3 + โดเมน tangwong.biggo-analytics.com
+
+- ผู้ใช้สั่ง "Deploy" → version `f01a0f90` (PDPA, ลบข้อมูลตัวเอง, กติกาป๊อกเด้งใหม่)
+- ผู้ใช้สั่งเปลี่ยนโดเมนเป็น `https://tangwong.biggo-analytics.com` → เพิ่ม `routes` แบบ `custom_domain` ใน `wrangler.jsonc` แล้ว deploy → version `f546020d`
+  - Cloudflare สร้าง DNS record และใบรับรองให้แล้ว (Google Trust Services ครอบคลุม `tangwong.biggo-analytics.com`)
+  - ที่อยู่ workers.dev ยังใช้ได้ (`workers_dev: true`) · คุกกี้แยกตามโดเมน
+- Smoke test บน production ผ่าน 32 ข้อ (ของเดิม 22 + about, /privacy, forget-me + purge, ข้อความหายหลังต่อใหม่, ลบบัญชี, เจ้าของ forget-me ไม่ได้) · บ้านทดสอบลบตัวเอง
+- **ปัญหา**: zone `biggo-analytics.com` มี WAF Rate limiting rule ประมาณ 10 คำขอแล้วตอบ 429 (error 1015, retry-after ~6 วิ)
+  - เปิดหน้าเว็บครั้งเดียวก็เกิน 10 คำขอ บนโดเมนใหม่ WebSocket จึงโดน 429 และเข้าบ้านไม่ได้ ส่วน workers.dev ไม่โดน
+  - ต้องให้ผู้ใช้ยกเว้น hostname นี้ใน rule (ไม่ได้แก้เอง เพราะเป็นการตั้งค่าความปลอดภัยของ zone ที่อาจใช้กับบริการอื่น)
+- บ้านทดสอบกำพร้าเพิ่ม: `o6hn0vn6u9` (ลบไม่ได้เพราะโดน 429 แล้วคุกกี้หายตอนปิด browser) และอาจมีอีก 1 หลังจากรอบแรกที่ค้าง · รวมอย่างน้อย 4 หลัง
+  - บทเรียน: สคริปต์ตรวจต้องเก็บคุกกี้ไว้ในไฟล์ เผื่อต้องลบทีหลัง
+- `wrangler dev` เมื่อมี `routes` จะเปลี่ยน host ของคำขอเป็นโดเมนจริง (ลิงก์ชวนชี้ไป production และเช็ก origin ไม่ผ่าน) → ใส่ `--infer-origin-from-routes=false` ใน `pnpm dev` และ e2e
