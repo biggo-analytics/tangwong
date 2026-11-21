@@ -191,6 +191,14 @@ function HouseShell({ view }: { view: HouseView }) {
     if (capped > 0) toast(`คนในคอลเยอะ: ต่อเสียงกับ 8 คนที่ใกล้ที่สุดก่อน (อีก ${capped} คนเดินเข้าไปใกล้ ๆ เพื่อคุย)`, 4200);
   }, [capped > 0]);
 
+  // the owner deleted the house while we were inside
+  useEffect(() => {
+    if (house.status.value !== 'deleted') return;
+    forgetHouse(view.id);
+    toast('บ้านนี้ถูกเจ้าของลบแล้ว', 4000);
+    navigate('/');
+  }, [house.status.value]);
+
   // errors the house reports over the socket, in Thai
   useEffect(() => {
     const code = house.lastError.value;
@@ -844,6 +852,7 @@ function HouseShell({ view }: { view: HouseView }) {
       <MembersModal
         open={modal.value === 'members'}
         houseId={view.id}
+        houseName={house.house.value?.name ?? view.name}
         members={members.value}
         role={role}
         online={new Set(ents.map((e) => e.uid))}

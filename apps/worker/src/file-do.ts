@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { FILE_KEEP_DAYS, HOUSE_FILE_QUOTA, MAX_FILE_BYTES, type SharedFile } from '@tangwong/protocol';
 import { randomId } from './auth';
+import { wipeStorage } from './wipe';
 
 /** SQLite values in Durable Objects are limited to 2 MB, so files are stored in 1 MB chunks. */
 const CHUNK = 1_000_000;
@@ -8,6 +9,9 @@ const BASE62 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 
 type Plain<T> = { [K in keyof T]: T[K] };
 export type RemoveResult = { ok: true } | { ok: false; code: 'no_file' | 'not_allowed' };
+
+const SCHEMA = `CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, uid TEXT NOT NULL, by TEXT NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS chunks(id TEXT NOT NULL, n INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY(id, n));`;
 
 /**
  * Files shared in one house (แชร์ไฟล์), kept in this object's SQLite storage so the app needs no R2 bucket.
@@ -19,8 +23,12 @@ export class FileDO extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
-    this.sql.exec(`CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, uid TEXT NOT NULL, by TEXT NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL, at INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS chunks(id TEXT NOT NULL, n INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY(id, n));`);
+    this.sql.exec(SCHEMA);
+  }
+
+  /** The house was deleted: remove every file. */
+  async wipe(): Promise<void> {
+    await wipeStorage(this.ctx, () => this.sql.exec(SCHEMA));
   }
 
   /**

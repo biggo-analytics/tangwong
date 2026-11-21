@@ -30,6 +30,7 @@ const MESSAGES: Record<string, string> = {
   no_file: 'ไม่พบไฟล์นี้ อาจถูกลบไปแล้ว',
   binary_required: 'ส่งไฟล์ไม่สำเร็จ',
   line_disabled: 'ยังไม่ได้ตั้งค่า LINE bot ของระบบ',
+  name_mismatch: 'ชื่อบ้านไม่ตรง พิมพ์ชื่อบ้านให้ตรงทุกตัวอักษร',
   network: 'ต่อเน็ตไม่ได้ ลองใหม่อีกครั้ง',
 };
 export const errorText = (e: unknown) =>
@@ -82,6 +83,8 @@ export const api = {
     req<{ house: HouseView }>('POST', `${h(id)}/join`, { invite }).then((r) => r.house),
   invite: (id: string, days = 7) => req<{ invite: string; url: string }>('POST', `${h(id)}/invite`, { days }),
   leave: (id: string) => req('POST', `${h(id)}/leave`),
+  transferHouse: (id: string, to: string) => req('POST', `${h(id)}/transfer`, { to }),
+  deleteHouse: (id: string, name: string) => req('POST', `${h(id)}/delete`, { name }),
   kick: (id: string, uid: string) => req('POST', `${h(id)}/members/${uid}/kick`),
   setRole: (id: string, uid: string, role: Exclude<Role, 'owner'>) =>
     req('POST', `${h(id)}/members/${uid}/role`, { role }),

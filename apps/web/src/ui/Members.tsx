@@ -1,7 +1,7 @@
 import type { Member, Role } from '@tangwong/protocol';
 import { useEffect, useState } from 'preact/hooks';
 import { api, errorText } from '../lib/api';
-import { me, toast } from '../lib/store';
+import { forgetHouse, me, navigate, toast } from '../lib/store';
 import { ensurePerson } from '../world/people';
 import { ConfirmButton, Icon, Modal, Portrait } from './common';
 
@@ -91,6 +91,7 @@ const ROLE_TEXT: Record<Role, string> = { owner: 'เจ้าของบ้า
 export function MembersModal(props: {
   open: boolean;
   houseId: string;
+  houseName: string;
   members: Member[];
   role: Role;
   online: Set<string>;
@@ -98,6 +99,23 @@ export function MembersModal(props: {
   onChanged: () => void;
 }) {
   const self = me.value!;
+  const [confirmName, setConfirmName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const owner = props.role === 'owner';
+  const removeHouse = async (e: Event) => {
+    e.preventDefault();
+    if (confirmName.trim() !== props.houseName) return toast('พิมพ์ชื่อบ้านให้ตรงก่อน');
+    setBusy(true);
+    try {
+      await api.deleteHouse(props.houseId, confirmName.trim());
+      forgetHouse(props.houseId);
+      toast('ลบบ้านแล้ว');
+      navigate('/');
+    } catch (err) {
+      toast(errorText(err));
+      setBusy(false);
+    }
+  };
   return (
     <Modal
       open={props.open}
@@ -139,6 +157,22 @@ export function MembersModal(props: {
                   {m.role === 'mod' ? 'ถอดผู้ช่วย' : 'ตั้งเป็นผู้ช่วย'}
                 </button>
               )}
+              {owner && m.uid !== self.uid && (
+                <ConfirmButton
+                  class="btn sm"
+                  label="ให้เป็นเจ้าของ"
+                  confirm={`ยืนยันให้ ${m.name}`}
+                  onConfirm={() =>
+                    void api
+                      .transferHouse(props.houseId, m.uid)
+                      .then(() => {
+                        toast(`${m.name} เป็นเจ้าของบ้านแล้ว คุณเป็นผู้ช่วยดูแล`);
+                        props.onChanged();
+                      })
+                      .catch((e) => toast(errorText(e)))
+                  }
+                />
+              )}
               {canKick && (
                 <ConfirmButton
                   class="btn sm stop"
@@ -161,7 +195,25 @@ export function MembersModal(props: {
       </ul>
       <p class="fine pad">
         <Icon name="shield" /> คนที่ถูกเชิญออกจะถูกตัดการเชื่อมต่อทันทีและใช้ลิงก์ชวนเดิมกลับเข้ามาไม่ได้
+        {owner && ' · โอนบ้านให้คนอื่นแล้ว คุณจะเป็นผู้ช่วยดูแลและออกจากบ้านได้'}
       </p>
+      {owner && (
+        <form class="danger" onSubmit={removeHouse}>
+          <h3>ลบบ้านนี้ถาวร</h3>
+          <p>ลบสมาชิก แชท บอร์ด นัด โต๊ะ ชิป และไฟล์ทั้งหมดของบ้าน กู้คืนไม่ได้ ทุกคนจะหลุดออกทันที</p>
+          <label>
+            พิมพ์ชื่อบ้าน <b>{props.houseName}</b> เพื่อยืนยัน
+            <input
+              value={confirmName}
+              autoComplete="off"
+              onInput={(e) => setConfirmName((e.target as HTMLInputElement).value)}
+            />
+          </label>
+          <button class="btn stop" type="submit" disabled={busy || confirmName.trim() !== props.houseName}>
+            ลบบ้านถาวร
+          </button>
+        </form>
+      )}
     </Modal>
   );
 }

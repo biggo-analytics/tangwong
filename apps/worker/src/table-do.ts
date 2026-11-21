@@ -20,6 +20,7 @@ import {
   type TableServerMsg,
   type TableSummary,
 } from '@tangwong/protocol';
+import { wipeStorage } from './wipe';
 
 interface Conn {
   pid: string;
@@ -34,6 +35,9 @@ const MAX_CONNECTIONS = 24;
 const MAX_MSGS_PER_SEC = 20;
 const KEEP_ROUNDS = 200;
 const UID_RE = /^u[A-Za-z0-9]{20}$/;
+
+const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS rounds(round INTEGER PRIMARY KEY, at INTEGER NOT NULL, data TEXT NOT NULL);`;
 
 /**
  * One table. Authoritative game state, per-connection player views, alarm-driven turn timers and bots,
@@ -50,12 +54,21 @@ export class TableDO extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
-    this.sql.exec(`CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS rounds(round INTEGER PRIMARY KEY, at INTEGER NOT NULL, data TEXT NOT NULL);`);
+    this.sql.exec(SCHEMA);
     const state = this.sql.exec<{ v: string }>('SELECT v FROM kv WHERE k = ?', 'state').toArray()[0];
     this.s = state ? (JSON.parse(state.v) as PokState) : createTable(parseRules({}));
     const meta = this.sql.exec<{ v: string }>('SELECT v FROM kv WHERE k = ?', 'meta').toArray()[0];
     if (meta) ({ space: this.space, table: this.table } = JSON.parse(meta.v) as { space: string; table: string });
+  }
+
+  /** The house was deleted: end the game and forget the table. Chips go with the house bank. */
+  async wipe(): Promise<void> {
+    await wipeStorage(this.ctx, () => {
+      this.sql.exec(SCHEMA);
+      this.s = createTable(parseRules({}));
+      this.space = 'default';
+      this.lastSummary = '';
+    });
   }
 
   private get bank() {

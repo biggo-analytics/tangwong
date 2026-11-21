@@ -328,7 +328,9 @@ export type SpaceServerMsg =
   | { v: 1; t: 'dg.stroke'; stroke: Stroke }
   | { v: 1; t: 'dg.clear' }
   | { v: 1; t: 'dg.guess'; uid: string; name: string; text: string; ok: boolean }
+  | { v: 1; t: 'role'; uid: string; role: Role }
   | { v: 1; t: 'kicked' }
+  | { v: 1; t: 'deleted' }
   | { v: 1; t: 'error'; code: string };
 
 export type DummyServerMsg =

@@ -14,6 +14,7 @@ import {
 import { DummyClientSchema, type DummyServerMsg, parseMessage, type TableSummary } from '@tangwong/protocol';
 import { UID_RE } from './auth';
 import { BOT_DELAY_MS, BOT_NAMES } from './table-do';
+import { wipeStorage } from './wipe';
 
 interface Conn {
   pid: string;
@@ -24,6 +25,8 @@ interface Conn {
 
 const MAX_CONNECTIONS = 24;
 const MAX_MSGS_PER_SEC = 20;
+
+const SCHEMA = 'CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL)';
 
 /**
  * One Dummy (ดัมมี่) table: authoritative state, per-player views, bots and turn timers on alarms.
@@ -39,11 +42,21 @@ export class DummyDO extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
-    this.sql.exec('CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL)');
+    this.sql.exec(SCHEMA);
     const state = this.sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'state'").toArray()[0];
     this.s = state ? (JSON.parse(state.v) as DummyState) : createDummy(parseDummyRules({}));
     const meta = this.sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'meta'").toArray()[0];
     if (meta) ({ space: this.space, table: this.table } = JSON.parse(meta.v) as { space: string; table: string });
+  }
+
+  /** The house was deleted: end the match and forget the table. */
+  async wipe(): Promise<void> {
+    await wipeStorage(this.ctx, () => {
+      this.sql.exec(SCHEMA);
+      this.s = createDummy(parseDummyRules({}));
+      this.space = 'default';
+      this.lastSummary = '';
+    });
   }
 
   private get house() {

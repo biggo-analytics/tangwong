@@ -39,6 +39,7 @@ import {
 } from '@tangwong/protocol';
 import * as v from 'valibot';
 import { lineBotEnabled, linePush, whenText } from './line';
+import { wipeStorage } from './wipe';
 
 interface Peer extends PeerInfo {
   win: number;
@@ -87,6 +88,14 @@ const MIGRATIONS = [
 /** LINE group reminder before a scheduled game. */
 export const REMIND_BEFORE_MS = 30 * 60_000;
 
+const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS members(uid TEXT PRIMARY KEY, name TEXT NOT NULL, look TEXT NOT NULL, role TEXT NOT NULL, joined INTEGER NOT NULL, banned INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS chat(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, scope TEXT NOT NULL, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, color INTEGER NOT NULL, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, name TEXT NOT NULL, game TEXT NOT NULL, at INTEGER NOT NULL, note TEXT NOT NULL, rsvp TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS strokes(id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS tables(tbl TEXT PRIMARY KEY, data TEXT NOT NULL);`;
+
 /**
  * One house (บ้านของก๊วน): membership and roles, presence, movement relay within an interest area,
  * chat with history, WebRTC signalling, bulletin board, schedule with RSVPs, whiteboard and table summaries.
@@ -98,13 +107,7 @@ export class SpaceDO extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
-    this.sql.exec(`CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS members(uid TEXT PRIMARY KEY, name TEXT NOT NULL, look TEXT NOT NULL, role TEXT NOT NULL, joined INTEGER NOT NULL, banned INTEGER NOT NULL DEFAULT 0);
-      CREATE TABLE IF NOT EXISTS chat(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, scope TEXT NOT NULL, at INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, color INTEGER NOT NULL, at INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, name TEXT NOT NULL, game TEXT NOT NULL, at INTEGER NOT NULL, note TEXT NOT NULL, rsvp TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS strokes(id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS tables(tbl TEXT PRIMARY KEY, data TEXT NOT NULL);`);
+    this.sql.exec(SCHEMA);
     this.migrate();
   }
 
@@ -217,6 +220,45 @@ export class SpaceDO extends DurableObject<Env> {
       }
       this.broadcast({ v: 1, t: 'leave', sid: p.sid }, p.sid);
     }
+    return { ok: true };
+  }
+
+  /** The owner hands the house to another member and stays on as a moderator. */
+  async transfer(by: string, target: string): Promise<{ ok: true } | { ok: false; code: string }> {
+    const house = this.house();
+    const actor = this.memberRow(by);
+    const next = this.memberRow(target);
+    if (!house || actor?.role !== 'owner') return { ok: false, code: 'owner_only' };
+    if (!next || next.banned || next.uid === by) return { ok: false, code: 'no_member' };
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("UPDATE members SET role = 'mod' WHERE uid = ?", by);
+      this.sql.exec("UPDATE members SET role = 'owner' WHERE uid = ?", target);
+      this.sql.exec("UPDATE kv SET v = ? WHERE k = 'house'", JSON.stringify({ ...house, owner: target }));
+    });
+    for (const [uid, role] of [
+      [by, 'mod'],
+      [target, 'owner'],
+    ] as const) {
+      for (const { ws, p } of this.peers())
+        if (p.uid === uid) {
+          p.role = role;
+          ws.serializeAttachment(p);
+        }
+      this.broadcast({ v: 1, t: 'role', uid, role });
+    }
+    return { ok: true };
+  }
+
+  /** Owner only: disconnect everyone and erase the house. The Worker then wipes its tables, bank and files. */
+  async destroy(by: string, name: string): Promise<{ ok: true } | { ok: false; code: string }> {
+    const house = this.house();
+    if (!house) return { ok: false, code: 'no_house' };
+    if (this.memberRow(by)?.role !== 'owner') return { ok: false, code: 'owner_only' };
+    if (name.trim() !== house.name) return { ok: false, code: 'name_mismatch' };
+    await wipeStorage(this.ctx, () => {
+      this.sql.exec(SCHEMA);
+      this.migrate();
+    });
     return { ok: true };
   }
 

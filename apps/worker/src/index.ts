@@ -315,6 +315,32 @@ app.post('/api/houses/:id/members/:uid/role', async (c) => {
   return c.json({ ok: true });
 });
 
+app.post('/api/houses/:id/transfer', async (c) => {
+  const { s, id, role } = await member(c);
+  if (role !== 'owner') throw fail(403, 'owner_only');
+  const { to } = await body(c, v.object({ to: v.pipe(v.string(), v.regex(UID_RE)) }));
+  const r = await space(c, id).transfer(s.uid, to);
+  if (!r.ok) throw fail(r.code === 'no_member' ? 404 : 403, r.code);
+  return c.json({ ok: true });
+});
+
+/** Delete a house for good: members, chat, board, schedule, tables, chips and files. Owner only, name must match. */
+app.post('/api/houses/:id/delete', async (c) => {
+  const { s, id, role } = await member(c);
+  if (role !== 'owner') throw fail(403, 'owner_only');
+  await limit(c, 'house');
+  const { name } = await body(c, v.object({ name: v.pipe(v.string(), v.maxLength(80)) }));
+  const r = await space(c, id).destroy(s.uid, name);
+  if (!r.ok) throw fail(r.code === 'name_mismatch' ? 400 : 403, r.code);
+  const tables = ['pok-1', 'pok-2', 'pok-3', 'pok-4'].map((t) =>
+    c.env.TABLE.get(c.env.TABLE.idFromName(`${id}:${t}`), HINT).wipe(),
+  );
+  const dummies = ['dum-1', 'dum-2'].map((t) => c.env.DUMMY.get(c.env.DUMMY.idFromName(`${id}:${t}`), HINT).wipe());
+  await Promise.all([...tables, ...dummies, bank(c, id).wipe(), files(c, id).wipe()]);
+  console.log(JSON.stringify({ msg: 'house deleted', house: id }));
+  return c.json({ ok: true });
+});
+
 /** STUN, plus short-lived TURN credentials when the account has a TURN key. Members only. */
 app.get('/api/houses/:id/ice', async (c) => {
   await member(c);

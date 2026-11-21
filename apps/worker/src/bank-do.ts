@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import { wipeStorage } from './wipe';
 
 /** Chips given to a member the first time their account opens. Chips have no cash value. */
 export const START_GRANT = 1000;
@@ -22,6 +23,15 @@ export function kindOf(id: string): AccountKind {
 
 const isAmount = (n: number) => Number.isSafeInteger(n) && n > 0;
 
+const SCHEMA = `CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, kind TEXT NOT NULL, balance INTEGER NOT NULL, created INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS entries(id INTEGER PRIMARY KEY AUTOINCREMENT, tx TEXT NOT NULL, account TEXT NOT NULL, amount INTEGER NOT NULL, at INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS entries_account ON entries(account, id);
+      CREATE TABLE IF NOT EXISTS txs(key TEXT PRIMARY KEY, kind TEXT NOT NULL, memo TEXT, at INTEGER NOT NULL, result TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS stats(uid TEXT PRIMARY KEY, name TEXT NOT NULL, rounds INTEGER NOT NULL, wins INTEGER NOT NULL, net INTEGER NOT NULL, best INTEGER NOT NULL, best_label TEXT);
+      CREATE TABLE IF NOT EXISTS daily(day TEXT NOT NULL, uid TEXT NOT NULL, rounds INTEGER NOT NULL, wins INTEGER NOT NULL, net INTEGER NOT NULL, PRIMARY KEY(day, uid));
+      CREATE TABLE IF NOT EXISTS recorded(key TEXT PRIMARY KEY, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS loans(id TEXT PRIMARY KEY, lender TEXT NOT NULL, borrower TEXT NOT NULL, amount INTEGER NOT NULL, repaid INTEGER NOT NULL DEFAULT 0, due INTEGER NOT NULL, at INTEGER NOT NULL);`;
+
 /**
  * One bank per house (ก๊วน): an append-only, double-entry chip ledger.
  * Every transaction's legs sum to zero; user and escrow balances never go negative;
@@ -33,14 +43,11 @@ export class BankDO extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
-    this.sql.exec(`CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, kind TEXT NOT NULL, balance INTEGER NOT NULL, created INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS entries(id INTEGER PRIMARY KEY AUTOINCREMENT, tx TEXT NOT NULL, account TEXT NOT NULL, amount INTEGER NOT NULL, at INTEGER NOT NULL);
-      CREATE INDEX IF NOT EXISTS entries_account ON entries(account, id);
-      CREATE TABLE IF NOT EXISTS txs(key TEXT PRIMARY KEY, kind TEXT NOT NULL, memo TEXT, at INTEGER NOT NULL, result TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS stats(uid TEXT PRIMARY KEY, name TEXT NOT NULL, rounds INTEGER NOT NULL, wins INTEGER NOT NULL, net INTEGER NOT NULL, best INTEGER NOT NULL, best_label TEXT);
-      CREATE TABLE IF NOT EXISTS daily(day TEXT NOT NULL, uid TEXT NOT NULL, rounds INTEGER NOT NULL, wins INTEGER NOT NULL, net INTEGER NOT NULL, PRIMARY KEY(day, uid));
-      CREATE TABLE IF NOT EXISTS recorded(key TEXT PRIMARY KEY, at INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS loans(id TEXT PRIMARY KEY, lender TEXT NOT NULL, borrower TEXT NOT NULL, amount INTEGER NOT NULL, repaid INTEGER NOT NULL DEFAULT 0, due INTEGER NOT NULL, at INTEGER NOT NULL);`);
+    this.sql.exec(SCHEMA);
+  }
+  /** The house was deleted: remove every account, entry and statistic. */
+  async wipe(): Promise<void> {
+    await wipeStorage(this.ctx, () => this.sql.exec(SCHEMA));
   }
 
   private bal(id: string): number | null {

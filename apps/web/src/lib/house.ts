@@ -40,7 +40,7 @@ export interface Notice {
   kind: 'join' | 'knock' | 'event' | 'info';
 }
 
-export type ConnStatus = 'connecting' | 'open' | 'retrying' | 'kicked' | 'closed';
+export type ConnStatus = 'connecting' | 'open' | 'retrying' | 'kicked' | 'deleted' | 'closed';
 
 const MAX_CHAT = 200;
 
@@ -113,8 +113,15 @@ export class HouseSession {
     ws.onclose = (e) => {
       if (this.ws !== ws) return;
       this.ws = null;
-      if (this.stopped || this.status.value === 'kicked' || e.code === 4003) {
+      if (
+        this.stopped ||
+        this.status.value === 'kicked' ||
+        this.status.value === 'deleted' ||
+        e.code === 4003 ||
+        e.code === 4004
+      ) {
         if (e.code === 4003) this.status.value = 'kicked';
+        if (e.code === 4004) this.status.value = 'deleted';
         return;
       }
       this.status.value = 'retrying';
@@ -302,6 +309,21 @@ export class HouseSession {
       case 'kicked':
         this.status.value = 'kicked';
         return;
+      case 'deleted':
+        this.status.value = 'deleted';
+        return;
+      case 'role': {
+        if (m.uid === this.uid) this.role.value = m.role;
+        let changed = false;
+        for (const e of this.ents.values())
+          if (e.uid === m.uid) {
+            e.role = m.role;
+            changed = true;
+          }
+        if (changed) this.syncRoster();
+        this.notify(m.role === 'owner' ? 'บ้านนี้มีเจ้าของคนใหม่แล้ว' : 'บทบาทในบ้านเปลี่ยนแล้ว', 'info');
+        return;
+      }
       case 'error':
         this.lastError.value = m.code;
         return;
