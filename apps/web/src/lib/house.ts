@@ -1,5 +1,6 @@
 import { batch, signal } from '@preact/signals';
 import type { DrawGuessView } from '@tangwong/games';
+import type { MeetView } from '@tangwong/meeting';
 import {
   type ChatMsg,
   type Dir,
@@ -77,6 +78,11 @@ export class HouseSession {
   readonly dgLog = signal<GuessLine[]>([]);
   dgStrokes: Stroke[] = [];
   onDgStroke?: (s: Stroke | null) => void;
+  /** The meeting room as every member sees it, and its whiteboard (loaded when someone opens it). */
+  readonly meet = signal<MeetView | null>(null);
+  meetStrokes: Stroke[] = [];
+  onMeetStroke?: (s: Stroke | null) => void;
+  onEmote?: (sid: number, e: Emote) => void;
   readonly ents = new Map<number, Ent>();
   chatOpen = false;
 
@@ -197,6 +203,7 @@ export class HouseSession {
           this.strokeRev.value += 1;
           this.dg.value = m.dg;
           this.dgStrokes = m.dgStrokes;
+          this.meet.value = m.meet;
           this.syncRoster();
           this.status.value = 'open';
         });
@@ -237,6 +244,7 @@ export class HouseSession {
       case 'emote': {
         const e = this.ents.get(m.sid);
         if (e) e.emote = { e: m.e, until: performance.now() + 2600 };
+        this.onEmote?.(m.sid, m.e);
         return;
       }
       case 'throw':
@@ -305,6 +313,26 @@ export class HouseSession {
           ...this.dgLog.value,
           { id: ++this.guessId, uid: m.uid, name: m.name, text: m.text, ok: m.ok },
         ].slice(-80);
+        return;
+      case 'mt': {
+        const prev = this.meet.value;
+        this.meet.value = m.meet;
+        const st = m.meet.standup;
+        if (st && !prev?.standup && st.by.uid !== this.uid)
+          this.notify(`${st.by.name} เริ่ม Daily standup ในห้องประชุม`, 'event');
+        return;
+      }
+      case 'mt.stroke':
+        this.meetStrokes.push(m.stroke);
+        this.onMeetStroke?.(m.stroke);
+        return;
+      case 'mt.wb.clear':
+        this.meetStrokes = [];
+        this.onMeetStroke?.(null);
+        return;
+      case 'mt.strokes':
+        this.meetStrokes = m.strokes;
+        this.onMeetStroke?.(null);
         return;
       case 'kicked':
         this.status.value = 'kicked';

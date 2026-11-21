@@ -29,6 +29,9 @@ export interface RemoteMedia {
  */
 export class Mesh {
   readonly remote = signal<Map<number, RemoteMedia>>(new Map());
+  /** Peers whose voice is audible right now (only measured while {@link watchLevels} is on). */
+  readonly speaking = signal<ReadonlySet<number>>(new Set());
+  private levelTimer: ReturnType<typeof setInterval> | null = null;
   private links = new Map<number, Link>();
   private allowed = new Set<number>();
   private hiSent = new Map<number, number>();
@@ -78,8 +81,35 @@ export class Mesh {
   }
 
   closeAll() {
+    this.watchLevels(false);
     for (const sid of [...this.links.keys()]) this.drop(sid, true);
     this.host.remove();
+  }
+
+  /** Measure incoming voice levels a few times a second, for "who is talking" rings. Off when nobody looks. */
+  watchLevels(on: boolean) {
+    if (on && !this.levelTimer) this.levelTimer = setInterval(() => this.pollLevels(), 300);
+    if (!on && this.levelTimer) {
+      clearInterval(this.levelTimer);
+      this.levelTimer = null;
+      this.speaking.value = new Set();
+    }
+  }
+
+  private pollLevels() {
+    const now = new Set<number>();
+    for (const l of this.links.values()) {
+      const rx = l.pc.getTransceivers()[0]?.receiver;
+      try {
+        // RTP contributing sources carry the latest audio level (0..1) without a stats round trip
+        const level = rx?.getSynchronizationSources?.()[0]?.audioLevel ?? 0;
+        if (level > 0.03) now.add(l.sid);
+      } catch {
+        // not supported: no rings
+      }
+    }
+    const prev = this.speaking.value;
+    if (now.size !== prev.size || [...now].some((s) => !prev.has(s))) this.speaking.value = now;
   }
 
   private open(sid: number) {

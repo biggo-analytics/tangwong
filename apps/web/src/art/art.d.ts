@@ -78,6 +78,10 @@ export const LABELS: [number, number, string][];
 export const BULBS: [number, number][];
 export const LIGHTS: Light[];
 export const PROMPTS: Record<string, [string, string]>;
+/** Chairs at the meeting table: x, y and the way the sitter faces. */
+export const MEET_SEATS: [number, number, Dir][];
+/** Where people stand after leaving the meeting room (just outside its door). */
+export const MEET_EXIT: [number, number];
 export const SFX: Sfx;
 export const Radio: { toggle(): boolean };
 export const BM: Record<string, { rows: string[]; pal: Record<string, string> }>;

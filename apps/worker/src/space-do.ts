@@ -21,6 +21,16 @@ import {
   tableIdsOf,
 } from '@tangwong/games';
 import {
+  MAX_WB_STROKES,
+  MEET_ZONE,
+  type MeetAction,
+  type MeetPerson,
+  type MeetState,
+  meetApply,
+  meetRestore,
+  meetView,
+} from '@tangwong/meeting';
+import {
   type ChatMsg,
   DEFAULT_LOOK,
   decodeMove,
@@ -39,6 +49,7 @@ import {
   type Role,
   type Rsvp,
   type SharedFile,
+  type SpaceClientMsg,
   SpaceClientSchema,
   type SpaceServerMsg,
   type Stroke,
@@ -64,7 +75,8 @@ export const MAX_PEERS = 50;
 export const INTEREST_RADIUS = 640;
 /** Near-chat radius (world px); voice uses the same radius on the client. */
 export const NEAR_RADIUS = 160;
-export const PRIVATE_ZONES = new Set(['whisper']);
+/** People inside a private zone hear (and near-chat with) only each other: the whisper room and the meeting room. */
+export const PRIVATE_ZONES = new Set(['whisper', MEET_ZONE]);
 const SPAWN = { x: 344, y: 404 };
 const MOVE_MIN_GAP_MS = 100; // 10 Hz ceiling; clients send ≤ 8 Hz
 const MAX_MSGS_PER_SEC = 20;
@@ -113,6 +125,8 @@ export function canHear(a: PeerInfo, b: PeerInfo): boolean {
 type Plain<T> = { [K in keyof T]: T[K] };
 type MemberRow = { uid: string; name: string; look: string; role: Role; joined: number; banned: number };
 type ChatRow = Omit<ChatMsg, 'file'> & { file: string | null };
+type MeetMsg = Extract<SpaceClientMsg, { t: `mt.${string}` }>;
+const isMeetMsg = (m: SpaceClientMsg): m is MeetMsg => m.t.startsWith('mt.');
 
 /** Schema changes after v0, applied in order and recorded in kv('schema'). Never edit a shipped entry. */
 const MIGRATIONS = [
@@ -121,6 +135,7 @@ const MIGRATIONS = [
    CREATE INDEX IF NOT EXISTS chat_fid ON chat(fid);
    CREATE TABLE IF NOT EXISTS dg_strokes(id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL);`,
   'ALTER TABLE events ADD COLUMN reminded INTEGER NOT NULL DEFAULT 0;',
+  'CREATE TABLE IF NOT EXISTS meet_strokes(id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL);',
 ];
 /** LINE group reminder before a scheduled game. */
 export /** Record activity at most this often (each record also tells the house directory). */
@@ -293,6 +308,7 @@ export class SpaceDO extends DurableObject<Env> {
         this.sql.exec('UPDATE events SET rsvp = ? WHERE id = ?', JSON.stringify(rsvp), e.id);
       }
     });
+    this.meetAct({ t: 'forget', uid }, { inRoom: false, staff: true });
     this.scheduleAlarm();
   }
 
@@ -771,6 +787,113 @@ export class SpaceDO extends DurableObject<Env> {
     }
   }
 
+  // ---------- meeting room ----------
+  private meet(): MeetState {
+    const raw = this.kv('meet');
+    return meetRestore(raw ? (JSON.parse(raw) as Partial<MeetState>) : null);
+  }
+
+  private meetStrokes(): Stroke[] {
+    return this.sql
+      .exec<{ data: string }>('SELECT data FROM meet_strokes ORDER BY id')
+      .toArray()
+      .map((r) => JSON.parse(r.data) as Stroke);
+  }
+
+  /** Run one meeting action; when the state changes, save it and show it to the whole house. */
+  private meetAct(action: MeetAction, who: { inRoom: boolean; staff: boolean }): string | null {
+    const s = this.meet();
+    const r = meetApply(s, action, { now: Date.now(), rng: cryptoRng(), ...who });
+    if (!r.ok) return r.code;
+    if (r.state !== s) {
+      this.setKv('meet', JSON.stringify(r.state));
+      this.broadcast({ v: 1, t: 'mt', meet: meetView(r.state, Date.now()) });
+    }
+    return null;
+  }
+
+  /** People standing in the meeting room in the order they came in, once each (one may have two tabs open). */
+  private inMeeting(): MeetPerson[] {
+    const seen = new Set<string>();
+    return this.peers()
+      .map(({ p }) => p)
+      .sort((x, y) => x.sid - y.sid)
+      .filter((p) => p.zone === MEET_ZONE && !seen.has(p.uid) && seen.add(p.uid))
+      .map((p) => ({ uid: p.uid, name: p.name }));
+  }
+
+  /** `uid` is no longer in the meeting room on any connection: lower their hand. */
+  private leftMeeting(uid: string, except: WebSocket | null) {
+    if (this.peers().some(({ ws, p }) => ws !== except && p.uid === uid && p.zone === MEET_ZONE)) return;
+    this.meetAct({ t: 'away', uid }, { inRoom: false, staff: false });
+  }
+
+  /** Only the people in the room draw on (and hear about) the meeting whiteboard. */
+  private toRoom(msg: SpaceServerMsg, exceptSid?: number) {
+    const text = JSON.stringify(msg);
+    for (const { ws, p } of this.peers()) if (p.zone === MEET_ZONE && p.sid !== exceptSid) this.sendRaw(ws, text);
+  }
+
+  private meetMessage(ws: WebSocket, me: Peer, m: MeetMsg) {
+    const fail = (code: string) => this.send(ws, { v: 1, t: 'error', code: `mt_${code}` });
+    const inRoom = me.zone === MEET_ZONE;
+    const by: MeetPerson = { uid: me.uid, name: me.name };
+    let action: MeetAction;
+    switch (m.t) {
+      case 'mt.wb.sync':
+        return this.send(ws, { v: 1, t: 'mt.strokes', strokes: this.meetStrokes() });
+      case 'mt.stroke': {
+        if (!inRoom) return fail('not_in_room');
+        const n = this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM meet_strokes').one().n;
+        if (n >= MAX_WB_STROKES) return fail('board_full');
+        this.sql.exec('INSERT INTO meet_strokes(data) VALUES (?)', JSON.stringify(m.stroke));
+        return this.toRoom({ v: 1, t: 'mt.stroke', stroke: m.stroke }, me.sid);
+      }
+      case 'mt.wb.clear':
+        if (!inRoom) return fail('not_in_room');
+        this.sql.exec('DELETE FROM meet_strokes');
+        return this.toRoom({ v: 1, t: 'mt.wb.clear' });
+      case 'mt.start':
+        action = { t: 'start', by, present: this.inMeeting(), shuffle: m.shuffle, secs: m.secs };
+        break;
+      case 'mt.next':
+        action = { t: 'next', by };
+        break;
+      case 'mt.skip':
+        action = { t: 'skip', by };
+        break;
+      case 'mt.join':
+        action = { t: 'join', by };
+        break;
+      case 'mt.end':
+        action = { t: 'end', by };
+        break;
+      case 'mt.update':
+        action = { t: 'update', by, yesterday: m.yesterday, today: m.today, blockers: m.blockers };
+        break;
+      case 'mt.add':
+        action = { t: 'add', by, list: m.list, text: m.text, who: m.who };
+        break;
+      case 'mt.done':
+        action = { t: 'done', by, id: m.id, done: m.done };
+        break;
+      case 'mt.del':
+        action = { t: 'del', by, id: m.id };
+        break;
+      case 'mt.hand':
+        action = { t: 'hand', by, up: m.up };
+        break;
+      case 'mt.hands.clear':
+        action = { t: 'hands.clear', by };
+        break;
+      case 'mt.config':
+        action = { t: 'config', daily: m.daily, days: m.days, turnSecs: m.turnSecs };
+        break;
+    }
+    const code = this.meetAct(action, { inRoom, staff: me.role !== 'member' });
+    if (code) fail(code);
+  }
+
   // ---------- realtime ----------
   private peers(): { ws: WebSocket; p: Peer }[] {
     return this.ctx.getWebSockets().map((ws) => ({ ws, p: ws.deserializeAttachment() as Peer }));
@@ -840,6 +963,7 @@ export class SpaceDO extends DurableObject<Env> {
       tables: this.tableList(),
       dg: dgView(this.dg(), uid),
       dgStrokes: this.dgStrokes(),
+      meet: meetView(this.meet(), Date.now()),
     });
     this.broadcast({ v: 1, t: 'join', peer: info(peer) }, sid);
     return new Response(null, { status: 101, webSocket: client });
@@ -917,6 +1041,7 @@ export class SpaceDO extends DurableObject<Env> {
     if (!parsed.ok) return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
     const m = parsed.msg;
     const staff = me.role === 'owner' || me.role === 'mod';
+    if (isMeetMsg(m)) return this.meetMessage(ws, me, m);
     switch (m.t) {
       case 'chat': {
         const row = this.sql
@@ -939,11 +1064,14 @@ export class SpaceDO extends DurableObject<Env> {
         return this.broadcast({ v: 1, t: 'say', sid: me.sid, text: m.text });
       case 'state': {
         const { v: _v, t: _t, ...st } = m;
+        const wasInMeeting = me.zone === MEET_ZONE;
         // Only someone inside a private zone can lock it.
         Object.assign(me, st, { lock: st.lock && PRIVATE_ZONES.has(st.zone) });
         ws.serializeAttachment(me);
         const { zone, status, mic, cam, share, sit, lock, call } = me;
-        return this.broadcast({ v: 1, t: 'state', sid: me.sid, zone, status, mic, cam, share, sit, lock, call });
+        this.broadcast({ v: 1, t: 'state', sid: me.sid, zone, status, mic, cam, share, sit, lock, call });
+        if (wasInMeeting && zone !== MEET_ZONE) this.leftMeeting(me.uid, null);
+        return;
       }
       case 'throw':
         if (!this.peers().some(({ p }) => p.sid === m.to))
@@ -1054,6 +1182,7 @@ export class SpaceDO extends DurableObject<Env> {
     }
     if (!me) return;
     this.broadcast({ v: 1, t: 'leave', sid: me.sid }, me.sid);
+    if (me.zone === MEET_ZONE) this.leftMeeting(me.uid, ws);
     // Leave draw & guess once the member has no other open connection.
     const still = this.peers().some(({ ws: other, p }) => other !== ws && p.uid === me.uid);
     if (!still) {

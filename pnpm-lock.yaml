@@ -26,6 +26,9 @@ importers:
       '@tangwong/games':
         specifier: workspace:*
         version: link:../../packages/games
+      '@tangwong/meeting':
+        specifier: workspace:*
+        version: link:../../packages/meeting
       '@tangwong/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -57,6 +60,9 @@ importers:
       '@tangwong/games':
         specifier: workspace:*
         version: link:../../packages/games
+      '@tangwong/meeting':
+        specifier: workspace:*
+        version: link:../../packages/meeting
       '@tangwong/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -196,6 +202,25 @@ importers:
         specifier: 4.1.12
         version: 4.1.12(@types/node@26.6.6)(@vitest/coverage-v8@4.1.12)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2))
 
+  packages/meeting:
+    dependencies:
+      '@tangwong/game-sdk':
+        specifier: workspace:*
+        version: link:../game-sdk
+    devDependencies:
+      '@vitest/coverage-v8':
+        specifier: 4.1.12
+        version: 4.1.12(vitest@4.1.12)
+      fast-check:
+        specifier: 4.10.3
+        version: 4.10.3
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: 4.1.12
+        version: 4.1.12(@types/node@26.6.6)(@vitest/coverage-v8@4.1.12)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2))
+
   packages/protocol:
     dependencies:
       '@tangwong/game-sdk':
@@ -204,6 +229,9 @@ importers:
       '@tangwong/games':
         specifier: workspace:*
         version: link:../games
+      '@tangwong/meeting':
+        specifier: workspace:*
+        version: link:../meeting
       valibot:
         specifier: 1.5.0
         version: 1.5.0(typescript@5.9.3)

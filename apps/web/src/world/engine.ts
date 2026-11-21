@@ -25,7 +25,8 @@ export const ITEMS: Record<ThrowItem, { name: string; spin: number; react: strin
   heart: { name: 'หัวใจ', spin: 0, react: ['รักเหมือนกัน', '❤️', 'ฮิ้ววว'] },
 };
 export const STATUS_HEX = { free: '#3DDC84', busy: '#F2B92E', away: '#9AA0B5' } as const;
-export const PRIVATE_ZONES = new Set(['whisper']);
+/** People inside a private zone hear only each other (the server applies the same rule to near chat). */
+export const PRIVATE_ZONES = new Set(['whisper', 'meet']);
 /** Most peers this client opens voice/video links to (the mesh grows as n²; an SFU is the next step). */
 export const MAX_MEDIA_LINKS = 8;
 const WHISPER_DOOR: A.Rect = [528, 300, 6, 22];
@@ -57,6 +58,8 @@ interface Ctx {
   status: () => 'free' | 'busy' | 'away';
   inCall: () => boolean;
   locked: () => boolean;
+  /** A full-screen view (the meeting room) is open: arrow keys must not walk the character away. */
+  blocked?: () => boolean;
   onPerson: (sid: number, at: { x: number; y: number }) => void;
 }
 
@@ -180,6 +183,34 @@ export class World {
     this.self.sit = false;
   }
 
+  /** Sit on a free chair at the meeting table (or keep the one we sit on). False when every chair is taken. */
+  sitAtMeeting(): boolean {
+    const me = this.self;
+    const near = (p: { x: number; y: number }, x: number, y: number) => Math.abs(p.x - x) < 4 && Math.abs(p.y - y) < 4;
+    const mine = A.MEET_SEATS.find(([x, y]) => near(me, x, y));
+    if (mine) {
+      this.sitAt(mine[0], mine[1], mine[2]);
+      return true;
+    }
+    const others = [...this.c.house.ents.values()].map((e) => ({ x: e.tx, y: e.ty }));
+    const free = A.MEET_SEATS.find(([x, y]) => !others.some((o) => near(o, x, y)));
+    if (free) {
+      this.sitAt(free[0], free[1], free[2]);
+      return true;
+    }
+    // every chair is taken: stand inside by the door
+    Object.assign(me, { x: 760, y: 300, dir: 'up', sit: false, moving: false });
+    this.target = null;
+    return false;
+  }
+
+  /** Step out of the meeting room through its door. */
+  leaveMeeting() {
+    const [x, y] = A.MEET_EXIT;
+    Object.assign(this.self, { x, y, dir: 'left', sit: false, moving: false });
+    this.target = null;
+  }
+
   say(text: string) {
     this.self.say = { text, until: performance.now() + 4000 };
   }
@@ -249,14 +280,15 @@ export class World {
     };
     const down = (e: KeyboardEvent) => {
       if (typing(e) || document.querySelector('.modal-wrap:not([hidden])')) return;
+      if (e.code === 'Space' && !e.repeat) {
+        this.c.media.talk(true);
+        if (this.c.media.pushToTalk.value) e.preventDefault();
+      }
+      if (this.c.blocked?.()) return;
       const k = KEYMAP[e.code];
       if (k) {
         this.keys.add(k);
         if (k !== 'shift') e.preventDefault();
-      }
-      if (e.code === 'Space' && !e.repeat) {
-        this.c.media.talk(true);
-        if (this.c.media.pushToTalk.value) e.preventDefault();
       }
     };
     const up = (e: KeyboardEvent) => {

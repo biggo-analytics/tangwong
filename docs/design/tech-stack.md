@@ -33,12 +33,12 @@ apps/web            Vite + Preact client
   src/art           pixel art, map, icons, sound (วาดด้วยโค้ด)
   src/world         engine: เดิน ชน กล้อง วาดคน ไทล์วิดีโอเหนือหัว ระยะได้ยินเสียง
   src/lib           api, store (signals), house (WebSocket บ้าน), table (WebSocket โต๊ะ), media, rtc (WebRTC mesh)
-  src/ui            หน้าจอ: โปรไฟล์, หน้าแรก, บ้าน, แชท, คอล, โต๊ะ, บอร์ด, นัดวง, ลีก, สมาชิก
+  src/ui            หน้าจอ: โปรไฟล์, หน้าแรก, บ้าน, แชท, คอล, ห้องประชุม, โต๊ะ, บอร์ด, นัดวง, ลีก, สมาชิก
   e2e/              Playwright
 apps/worker         Cloudflare Worker
   src/index.ts      Hono routes + security middleware
   src/auth.ts       session cookie, invite token, HMAC
-  src/space-do.ts   บ้าน: สมาชิก, presence, แชท, signalling, บอร์ด, นัด, ไวท์บอร์ด
+  src/space-do.ts   บ้าน: สมาชิก, presence, แชท, signalling, บอร์ด, นัด, ไวท์บอร์ด, ห้องประชุม
   src/table-do.ts   โต๊ะ: เกม authoritative, บอท, timer, replay log
   src/bank-do.ts    ชิป: ledger double-entry, เงินเดือน, โอน, สถิติลีก
   src/dummy-do.ts   วงดัมมี่: engine, บอท, timer
@@ -50,11 +50,12 @@ apps/worker         Cloudflare Worker
 packages/game-sdk   สัญญาโมดูลเกม, ข้อความกลางของโต๊ะ, ไพ่, RNG, SHA-256, commit–reveal, ชุดตรวจสัญญา
 packages/game-*     เกมละแพ็กเกจ (pure): pokdeng, dummy, xo · บอท, โค้ช (ดู docs/games)
 packages/games      ทะเบียนเกม + re-export ทุกเกม + วาดทายคำ
+packages/meeting    ห้องประชุม: Daily standup, อัปเดต, วาระ, งาน, ยกมือ (pure)
 packages/protocol   ข้อความทุกชนิด (Valibot) + binary movement
 ```
 
 ## ตัวเลขปัจจุบัน
 
 - Worker bundle ~262 KiB (gzip ~65 KiB)
-- Web app JS ~213 KiB (gzip ~71 KiB) + CSS ~89 KiB (gzip ~18 KiB) · งบใน CI 250 KiB gzip
-- Test: games 77 · protocol 6 · worker 36 · web unit 7 + PWA 3 · e2e 5 (2 คน + WebRTC, แชร์ไฟล์, วาดทายคำ, ดัมมี่กับบอท, ความปลอดภัย)
+- Web app JS ~329 KiB (gzip ~102 KiB) + CSS ~108 KiB (gzip ~22 KiB) · งบใน CI 250 KiB gzip · ห้องประชุมเพิ่มราว 11 KiB gzip
+- Test: sdk 19 · pokdeng 57 · dummy 32 · xo 12 · games 15 · meeting 19 · protocol 7 · worker 58 · web unit 13 + PWA 3 · e2e (Chrome + WebKit) รวมห้องประชุม

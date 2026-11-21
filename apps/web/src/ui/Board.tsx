@@ -32,13 +32,13 @@ function drawStroke(g: CanvasRenderingContext2D, s: Stroke) {
   g.restore();
 }
 
-type Pen = { color: number; width: number; erase: boolean };
+export type Pen = { color: number; width: number; erase: boolean };
 
 /**
  * Shared drawing surface: replays `strokes()`, listens for remote strokes and, when `enabled`,
  * turns pointer input into normalised strokes sent in chunks of up to 300 points.
  */
-function useSketch(
+export function useSketch(
   ref: { current: HTMLCanvasElement | null },
   o: {
     strokes: () => Stroke[];
@@ -107,7 +107,15 @@ function useSketch(
   }, [color, width, erase, o.enabled]);
 }
 
-function PenTools({ pen, setPen, children }: { pen: Pen; setPen: (p: Pen) => void; children?: ComponentChildren }) {
+export function PenTools({
+  pen,
+  setPen,
+  children,
+}: {
+  pen: Pen;
+  setPen: (p: Pen) => void;
+  children?: ComponentChildren;
+}) {
   return (
     <div class="wbtools">
       {PEN_COLORS.map((c, i) => (

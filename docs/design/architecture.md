@@ -41,7 +41,7 @@ sequenceDiagram
   W->>K: open(uid) → ชิปเริ่มต้น 1,000
   B->>W: WebSocket /api/houses/:id/ws (Origin ต้องตรง)
   W->>S: forward + x-tw-uid (ตั้งโดย Worker)
-  S-->>B: welcome {peers, chat, notes, events, strokes, tables}
+  S-->>B: welcome {peers, chat, notes, events, strokes, tables, dg, meet}
 ```
 
 ## นั่งโต๊ะ → แจก → ตัด → settle
@@ -74,3 +74,30 @@ sequenceDiagram
 - DO ทำงานแบบ event-driven ล้วน (WebSocket Hibernation + alarm) ไม่มี setInterval
 - ข้อความทุกชนิดผ่าน Valibot และ rate limit
 - client แยก `lib/` (logic + connection, ทดสอบด้วย fake WebSocket) ออกจาก `ui/` (component)
+
+## ห้องประชุม (ADR 0016)
+
+ห้องประชุมเป็น zone ส่วนตัว `meet` ในบ้าน ไม่มี Durable Object ของตัวเอง: เสียง กล้อง และจอส่งตรงระหว่างเครื่องผ่าน mesh เดิม
+ส่วนที่ต้องเก็บ (สแตนด์อัป อัปเดต วาระ งาน มือที่ยก) เป็น pure reducer ใน `@tangwong/meeting` ที่ SpaceDO เก็บและกระจาย
+
+```mermaid
+sequenceDiagram
+  participant A as ต้น (ในห้อง)
+  participant S as SpaceDO
+  participant B as แพรว (ในห้อง)
+  participant C as บอย (นอกห้อง)
+  A->>S: state {zone: meet}
+  B->>S: state {zone: meet}
+  A-->>B: เสียง/วิดีโอ P2P (รับสายเฉพาะคน zone เดียวกัน)
+  C->>S: mt.update {ทำไปแล้ว, วันนี้, ติดอะไร} (เขียนจากนอกห้องได้)
+  S-->>A: mt {meet view}
+  S-->>B: mt {meet view}
+  S-->>C: mt {meet view}
+  A->>S: mt.start {shuffle, secs}
+  S->>S: meetApply(start, present = คนใน zone meet, inRoom = true)
+  S-->>A: mt (ทุกคนในบ้านเห็นคิวพูด)
+  B->>S: mt.stroke
+  S-->>A: mt.stroke (เฉพาะคนในห้อง)
+  C->>S: mt.next
+  S-->>C: error mt_not_in_room
+```

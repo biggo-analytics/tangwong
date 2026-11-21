@@ -1,0 +1,985 @@
+import {
+  currentTurn,
+  daysText,
+  type Item,
+  type ListName,
+  MEET_SEATS,
+  MEET_ZONE,
+  type MeetView,
+  minutesText,
+  mmss,
+  nextDaily,
+  type Summary,
+  summaryText,
+  TURN_CHOICES,
+  thaiDay,
+  type Update,
+} from '@tangwong/meeting';
+import { DEFAULT_LOOK, EMOTES, type Emote, type Member, type PeerInfo } from '@tangwong/protocol';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import * as A from '../art/art.js';
+import type { HouseSession } from '../lib/house';
+import type { LocalMedia } from '../lib/media';
+import type { Mesh } from '../lib/rtc';
+import { me, toast } from '../lib/store';
+import { clock, storeGet, storeSet, until } from '../lib/util';
+import { EMOJI } from '../world/engine';
+import { ensurePerson } from '../world/people';
+import { type Pen, PenTools, useSketch } from './Board';
+import { Video } from './Call';
+import { ConfirmButton, Icon, Portrait } from './common';
+
+const CAN_SHARE_SCREEN = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
+
+function useTick(ms: number) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), ms);
+    return () => clearInterval(t);
+  }, [ms]);
+}
+
+async function copyText(text: string, done: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(done);
+  } catch {
+    toast('คัดลอกไม่ได้ เบราว์เซอร์ไม่อนุญาต');
+  }
+}
+
+/** "Daily จ–ศ 09:30 น. · อีก 12 นาที", or null when the house has not set a daily time. */
+export function dailyLine(meet: MeetView | null, now = Date.now()): string | null {
+  if (!meet) return null;
+  const at = nextDaily(meet.settings, now);
+  if (at === null) return null;
+  return `Daily ${daysText(meet.settings.days)} ${meet.settings.daily} น. · ${at <= now ? 'ถึงเวลาแล้ว' : until(at)}`;
+}
+
+/** A portrait for anyone who wrote in the meeting room, online or not. */
+function pidResolver(house: HouseSession, members: Member[]) {
+  return (uid: string, name: string) => {
+    const look =
+      house.roster.value.find((p) => p.uid === uid)?.look ?? members.find((m) => m.uid === uid)?.look ?? DEFAULT_LOOK;
+    return ensurePerson(uid, name, look);
+  };
+}
+
+/** People standing in the meeting room (once each). */
+export function peopleInRoom(house: HouseSession): PeerInfo[] {
+  const seen = new Set<string>();
+  return house.roster.value.filter((p) => p.zone === MEET_ZONE && !seen.has(p.uid) && seen.add(p.uid));
+}
+
+/** The meeting room in the side panel: who is inside, the standup, and the way in. */
+export function MeetCard({ house, here, onEnter }: { house: HouseSession; here: boolean; onEnter: () => void }) {
+  useTick(30_000);
+  const meet = house.meet.value;
+  const self = me.value!;
+  const others = peopleInRoom(house).filter((p) => p.uid !== self.uid);
+  const inside: Pick<PeerInfo, 'sid' | 'uid' | 'name' | 'look'>[] = here
+    ? [{ sid: house.sid.value, uid: self.uid, name: self.name, look: self.look }, ...others]
+    : others;
+  const st = meet?.standup ?? null;
+  const daily = dailyLine(meet);
+  return (
+    <article class="meetcard px">
+      <div class="wong-top">
+        <b>
+          <Icon name="meet" />
+          ห้องประชุม
+        </b>
+        <span class={`pill ${st ? 'live' : 'wait'}`}>{st ? 'กำลังสแตนด์อัป' : inside.length ? 'มีคนประชุม' : 'ว่าง'}</span>
+      </div>
+      <p>
+        {st
+          ? `Daily standup · ตาพูดคนที่ ${Math.min(st.at + 1, st.order.length)}/${st.order.length}`
+          : 'คุยกันเฉพาะคนในห้อง แชร์จอ ไวท์บอร์ด สแตนด์อัป'}
+      </p>
+      {inside.length > 0 && (
+        <ul class="mc-people" aria-label="คนในห้องประชุม">
+          {inside.slice(0, 6).map((p) => (
+            <li key={p.sid} title={p.name}>
+              <Portrait pid={ensurePerson(p.uid, p.name, p.look)} />
+            </li>
+          ))}
+          {inside.length > 6 && <li class="more">+{inside.length - 6}</li>}
+        </ul>
+      )}
+      {daily && <p class="mc-daily">{daily}</p>}
+      <div class="wong-foot">
+        <span class="seats">
+          {inside.length}/{MEET_SEATS}
+        </span>
+        <button type="button" class="btn sm primary" onClick={onEnter}>
+          {here ? 'เปิดห้อง' : 'เข้าห้อง'}
+        </button>
+      </div>
+    </article>
+  );
+}
+
+type Stage = 'video' | 'board';
+type TurnSecs = (typeof TURN_CHOICES)[number];
+const asTurn = (n: number): TurnSecs => ((TURN_CHOICES as readonly number[]).includes(n) ? (n as TurnSecs) : 90);
+type Tab = 'standup' | 'agenda' | 'todo';
+
+interface Reaction {
+  id: number;
+  sid: number;
+  e: Emote;
+}
+
+/**
+ * The meeting room (ห้องประชุม): everyone at the table talks together and only hears each other. Cameras,
+ * shared screens and the meeting whiteboard on the stage; the daily standup, agenda and action items beside it.
+ */
+export function MeetingRoom(props: {
+  house: HouseSession;
+  media: LocalMedia;
+  mesh: Mesh;
+  members: Member[];
+  onMin: () => void;
+  onLeave: () => void;
+  onChat: () => void;
+}) {
+  const { house, media, mesh } = props;
+  const self = me.value!;
+  const meet = house.meet.value;
+  const [stage, setStage] = useState<Stage>('video');
+  const [tab, setTab] = useState<Tab>('standup');
+  const [pinned, setPinned] = useState<number | null>(null);
+  const [screenOf, setScreenOf] = useState<number | null>(null);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [reactions, setReactions] = useState<Reaction[]>([]);
+  const [t0] = useState(Date.now());
+  useTick(1000);
+
+  useEffect(() => {
+    mesh.watchLevels(true);
+    mesh.resumeAudio();
+    return () => mesh.watchLevels(false);
+  }, []);
+  useEffect(() => {
+    let id = 0;
+    house.onEmote = (sid, e) => {
+      const r = { id: ++id, sid, e };
+      setReactions((l) => [...l.slice(-12), r]);
+      setTimeout(() => setReactions((l) => l.filter((x) => x !== r)), 2600);
+    };
+    return () => {
+      house.onEmote = undefined;
+    };
+  }, []);
+
+  const mySid = house.sid.value;
+  const inRoom = peopleInRoom(house).filter((p) => p.uid !== self.uid);
+  const remote = mesh.remote.value;
+  const speaking = mesh.speaking.value;
+  const hands = meet?.hands ?? [];
+  const myHand = hands.some((h) => h.uid === self.uid);
+  const turn = meet ? currentTurn(meet) : null;
+  const sharers = inRoom.filter((p) => p.share && remote.get(p.sid)?.screen);
+  const shownScreen = sharers.find((p) => p.sid === screenOf) ?? sharers[0] ?? null;
+  const pinnedPeer = pinned !== null && pinned !== mySid ? inRoom.find((p) => p.sid === pinned) : null;
+  const pinnedMe = pinned === mySid;
+  const secs = Math.floor((Date.now() - t0) / 1000);
+  const staff = house.role.value !== 'member';
+
+  let spot: { label: string; stream: MediaStream | null; mirror?: boolean } | null = null;
+  if (pinnedPeer) spot = { label: pinnedPeer.name, stream: remote.get(pinnedPeer.sid)?.cam ?? null };
+  else if (pinnedMe) spot = { label: 'คุณ', stream: media.camStream.value, mirror: true };
+  else if (shownScreen)
+    spot = { label: `จอของ ${shownScreen.name}`, stream: remote.get(shownScreen.sid)?.screen ?? null };
+  else if (media.share.value) spot = { label: 'คุณกำลังแชร์จอ', stream: media.screenStream.value };
+
+  const tile = (p: PeerInfo | null) => {
+    const sid = p ? p.sid : mySid;
+    const uid = p ? p.uid : self.uid;
+    const name = p ? p.name : 'คุณ';
+    const pid = p ? ensurePerson(p.uid, p.name, p.look) : ensurePerson(self.uid, self.name, self.look);
+    const cam = p ? (p.cam ? (remote.get(p.sid)?.cam ?? null) : null) : media.cam.value ? media.camStream.value : null;
+    const mic = p ? p.mic : media.mic.value;
+    const talking = p ? speaking.has(p.sid) : media.mic.value && media.level.value > 0.08;
+    const hand = hands.findIndex((h) => h.uid === uid);
+    const onTurn = turn?.uid === uid;
+    const r = p ? remote.get(p.sid) : null;
+    return (
+      <button
+        type="button"
+        key={sid}
+        class={`vt${talking ? ' speaking' : ''}${onTurn ? ' onturn' : ''}${cam ? ' camvid' : ''}`}
+        aria-label={`${name}${hand >= 0 ? ' ยกมือ' : ''}${onTurn ? ' กำลังพูดในสแตนด์อัป' : ''} (กดเพื่อขยาย)`}
+        aria-pressed={pinned === sid}
+        onClick={() => setPinned(pinned === sid ? null : sid)}
+      >
+        {cam ? <Video stream={cam} class={p ? '' : 'mirror'} /> : <Portrait pid={pid} class="av" />}
+        {hand >= 0 && (
+          <span class="vhand" title={`ยกมือคนที่ ${hand + 1}`}>
+            <Icon name="hand" />
+            <i>{hand + 1}</i>
+          </span>
+        )}
+        {onTurn && <span class="vturn">ตาพูด</span>}
+        <span class="vnm">
+          {!mic && <Icon name="micOff" />}
+          {name}
+          {r && !r.connected ? ' · กำลังต่อ…' : ''}
+        </span>
+        {reactions
+          .filter((x) => x.sid === sid)
+          .map((x) => (
+            <span class="vreact" key={x.id} aria-hidden="true">
+              {EMOJI[x.e]}
+            </span>
+          ))}
+      </button>
+    );
+  };
+
+  const copyMinutes = () => meet && void copyText(minutesText(meet), 'คัดลอกบันทึกประชุมแล้ว วางในแชทหรือเอกสารได้เลย');
+
+  return (
+    <section class="call meet" aria-label="ห้องประชุม">
+      <header class="call-head">
+        <span class="m-ico">
+          <Icon name="meet" />
+        </span>
+        <div class="ttl">
+          <b>ห้องประชุม</b>
+          <span>
+            {inRoom.length + 1} คนในห้อง · {mmss(secs)}
+            {hands.length > 0 && ` · ยกมือ ${hands.length}`}
+          </span>
+        </div>
+        <span class="norec">คนนอกห้องไม่ได้ยิน · ไม่มีการบันทึกเสียงหรือภาพ</span>
+        <div class="tools">
+          <button
+            type="button"
+            class="icon-btn"
+            aria-label="คัดลอกบันทึกประชุม"
+            title="คัดลอกบันทึกประชุม"
+            onClick={copyMinutes}
+          >
+            <Icon name="copy" />
+          </button>
+          <button type="button" class="icon-btn" aria-label="ย่อห้องประชุม" title="ย่อ (ยังอยู่ในห้อง)" onClick={props.onMin}>
+            <Icon name="minimize" />
+          </button>
+        </div>
+      </header>
+
+      <div class="meet-body">
+        <div class="meet-main">
+          <div class="meet-stagebar" role="tablist" aria-label="จอกลาง">
+            <button type="button" role="tab" aria-selected={stage === 'video'} onClick={() => setStage('video')}>
+              <Icon name="cam" />
+              วิดีโอ
+            </button>
+            <button type="button" role="tab" aria-selected={stage === 'board'} onClick={() => setStage('board')}>
+              <Icon name="pen" />
+              ไวท์บอร์ด
+            </button>
+            {stage === 'video' && sharers.length > 1 && (
+              <span class="meet-screens">
+                {sharers.map((p) => (
+                  <button
+                    type="button"
+                    key={p.sid}
+                    class="btn xs"
+                    aria-pressed={shownScreen?.sid === p.sid}
+                    onClick={() => {
+                      setPinned(null);
+                      setScreenOf(p.sid);
+                    }}
+                  >
+                    จอของ {p.name}
+                  </button>
+                ))}
+              </span>
+            )}
+          </div>
+          {stage === 'board' ? (
+            <MeetBoard house={house} />
+          ) : (
+            <div class={`call-body${spot ? ' spot' : ''}`}>
+              {spot && (
+                <div class="stage">
+                  <span class="stag">
+                    <i class="rd" />
+                    {spot.label}
+                  </span>
+                  {spot.stream ? (
+                    <Video stream={spot.stream} class={spot.mirror ? 'mirror' : ''} />
+                  ) : (
+                    <p class="muted">ยังไม่ได้เปิดกล้อง</p>
+                  )}
+                  {(pinned !== null || screenOf !== null) && (
+                    <button
+                      type="button"
+                      class="btn xs unpin"
+                      onClick={() => {
+                        setPinned(null);
+                        setScreenOf(null);
+                      }}
+                    >
+                      กลับไปดูทุกคน
+                    </button>
+                  )}
+                </div>
+              )}
+              <div class="vgrid">
+                {tile(null)}
+                {inRoom.map((p) => tile(p))}
+              </div>
+              {inRoom.length === 0 && !spot && (
+                <p class="meet-empty">ยังไม่มีใครในห้อง ชวนเพื่อนกด "เข้าห้อง" ที่การ์ดห้องประชุม หรือเดินเข้ามาทางประตู</p>
+              )}
+            </div>
+          )}
+        </div>
+
+        <aside class="meet-side" aria-label="สแตนด์อัปและบันทึกประชุม">
+          <div class="tabs meet-tabs" role="tablist">
+            {(
+              [
+                ['standup', 'สแตนด์อัป', meet?.standup ? '●' : ''],
+                ['agenda', 'วาระ', meet?.agenda.filter((i) => !i.done).length || ''],
+                ['todo', 'งาน', meet?.todo.filter((i) => !i.done).length || ''],
+              ] as const
+            ).map(([k, label, n]) => (
+              <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
+                {label}
+                {n !== '' && <span>{n}</span>}
+              </button>
+            ))}
+          </div>
+          <div class="meet-scroll">
+            {!meet ? (
+              <p class="muted">กำลังโหลด…</p>
+            ) : tab === 'standup' ? (
+              <StandupPanel
+                house={house}
+                meet={meet}
+                inRoom={inRoom}
+                staff={staff}
+                pid={pidResolver(house, props.members)}
+              />
+            ) : (
+              <ListPanel house={house} meet={meet} list={tab} staff={staff} inRoom={inRoom} />
+            )}
+          </div>
+        </aside>
+      </div>
+
+      <footer class="call-bar">
+        <button
+          type="button"
+          class={`cb ${media.mic.value ? '' : 'off'}`}
+          aria-label="ไมค์"
+          aria-pressed={media.mic.value}
+          onClick={() => void media.setMic(!media.mic.value)}
+        >
+          <Icon name={media.mic.value ? 'mic' : 'micOff'} />
+          <small>ไมค์</small>
+        </button>
+        <button
+          type="button"
+          class={`cb ${media.cam.value ? '' : 'off'}`}
+          aria-label="กล้อง"
+          aria-pressed={media.cam.value}
+          onClick={() => void media.setCam(!media.cam.value)}
+        >
+          <Icon name={media.cam.value ? 'cam' : 'camOff'} />
+          <small>กล้อง</small>
+        </button>
+        {CAN_SHARE_SCREEN && (
+          <button
+            type="button"
+            class={`cb ${media.share.value ? 'on' : ''}`}
+            aria-label="แชร์จอ"
+            aria-pressed={media.share.value}
+            onClick={() => void media.setShare(!media.share.value)}
+          >
+            <Icon name="screen" />
+            <small>{media.share.value ? 'หยุดแชร์' : 'แชร์จอ'}</small>
+          </button>
+        )}
+        <span class="cb-sep" />
+        <button
+          type="button"
+          class={`cb ${myHand ? 'on hand' : ''}`}
+          aria-label={myHand ? 'เอามือลง' : 'ยกมือ'}
+          aria-pressed={myHand}
+          onClick={() => house.send({ t: 'mt.hand', up: !myHand })}
+        >
+          <Icon name="hand" />
+          <small>{myHand ? 'เอามือลง' : 'ยกมือ'}</small>
+        </button>
+        <div class="cb-wrap">
+          <button
+            type="button"
+            class="cb"
+            aria-expanded={emojiOpen}
+            aria-label="ส่งความรู้สึก"
+            onClick={() => setEmojiOpen(!emojiOpen)}
+          >
+            <Icon name="smile" />
+            <small>ความรู้สึก</small>
+          </button>
+          {emojiOpen && (
+            <div class="pop px meet-emoji">
+              {EMOTES.map((e) => (
+                <button
+                  type="button"
+                  key={e}
+                  aria-label={e}
+                  onClick={() => {
+                    house.send({ t: 'emote', e });
+                    setEmojiOpen(false);
+                  }}
+                >
+                  <span class="em">{EMOJI[e]}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <button type="button" class="cb" aria-label="แชท" onClick={props.onChat}>
+          <Icon name="chat" />
+          <small>แชท</small>
+        </button>
+        <span class="cb-sep" />
+        <button type="button" class="cb leave" aria-label="ออกจากห้อง" onClick={props.onLeave}>
+          <Icon name="door" />
+          <small>ออกจากห้อง</small>
+        </button>
+      </footer>
+    </section>
+  );
+}
+
+/** The meeting whiteboard: only people in the room draw on it, and it stays for the next meeting. */
+function MeetBoard({ house }: { house: HouseSession }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [pen, setPen] = useState<Pen>({ color: 0, width: 4, erase: false });
+  useEffect(() => {
+    house.send({ t: 'mt.wb.sync' });
+  }, []);
+  useSketch(ref, {
+    strokes: () => house.meetStrokes,
+    listen: (fn) => {
+      house.onMeetStroke = fn;
+      return () => {
+        house.onMeetStroke = undefined;
+      };
+    },
+    send: (s) => {
+      house.send({ t: 'mt.stroke', stroke: s });
+      house.meetStrokes.push(s);
+    },
+    enabled: true,
+    pen,
+  });
+  return (
+    <div class="meet-board">
+      <PenTools pen={pen} setPen={setPen}>
+        <ConfirmButton
+          class="btn sm"
+          label="ล้างกระดาน"
+          confirm="กดอีกครั้งเพื่อล้าง"
+          onConfirm={() => house.send({ t: 'mt.wb.clear' })}
+        />
+      </PenTools>
+      <div class="wbwrap">
+        <canvas ref={ref} width={1280} height={720} aria-label="ไวท์บอร์ดห้องประชุม วาดด้วยเมาส์หรือนิ้ว" />
+      </div>
+    </div>
+  );
+}
+
+const DAY_LABELS = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
+
+type PidOf = (uid: string, name: string) => string;
+
+function StandupPanel(props: { house: HouseSession; meet: MeetView; inRoom: PeerInfo[]; staff: boolean; pid: PidOf }) {
+  const { house, meet, inRoom, staff, pid } = props;
+  const self = me.value!;
+  const st = meet.standup;
+  const [secs, setSecs] = useState<number>(() => storeGet('tw-turn-secs', meet.settings.turnSecs));
+  const [shuffle, setShuffle] = useState<boolean>(() => storeGet('tw-turn-shuffle', true));
+  const [setup, setSetup] = useState(false);
+  const [history, setHistory] = useState(false);
+  const chimed = useRef<string>('');
+  const turn = currentTurn(meet);
+  const here = new Set([self.uid, ...inRoom.map((p) => p.uid)]);
+  const updateOf = (uid: string) => meet.updates.find((u) => u.uid === uid && u.day === meet.day) ?? null;
+
+  // a soft chime once when the speaker reaches their time
+  const spoken = st ? Math.max(0, Math.floor((Date.now() - st.turnAt) / 1000)) : 0;
+  useEffect(() => {
+    if (!st || !turn) return;
+    const key = `${st.startedAt}:${st.at}`;
+    if (spoken >= st.turnSecs && chimed.current !== key) {
+      chimed.current = key;
+      A.SFX.pop();
+    }
+  });
+
+  if (!st) {
+    const last = meet.history[0] ?? null;
+    return (
+      <div class="su">
+        <div class="su-daily">
+          <Icon name="calendar" />
+          <span>{dailyLine(meet) ?? 'ยังไม่ได้ตั้งเวลา Daily ประจำ'}</span>
+          {staff && (
+            <button type="button" class="btn xs" aria-expanded={setup} onClick={() => setSetup(!setup)}>
+              ตั้งเวลา
+            </button>
+          )}
+        </div>
+        {setup && <DailySettings house={house} meet={meet} onDone={() => setSetup(false)} />}
+        <div class="su-start">
+          <label>
+            เวลาต่อคน
+            <select
+              value={String(secs)}
+              onChange={(e) => {
+                const v = Number((e.target as HTMLSelectElement).value);
+                setSecs(v);
+                storeSet('tw-turn-secs', v);
+              }}
+            >
+              {TURN_CHOICES.map((n) => (
+                <option key={n} value={String(n)}>
+                  {n < 120 ? `${n} วินาที` : `${n / 60} นาที`}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label class="su-shuffle">
+            <input
+              type="checkbox"
+              checked={shuffle}
+              onChange={(e) => {
+                const v = (e.target as HTMLInputElement).checked;
+                setShuffle(v);
+                storeSet('tw-turn-shuffle', v);
+              }}
+            />
+            สุ่มลำดับ
+          </label>
+          <button
+            type="button"
+            class="btn primary"
+            onClick={() => house.send({ t: 'mt.start', shuffle, secs: asTurn(secs) })}
+          >
+            <Icon name="timer" />
+            เริ่ม Daily standup ({inRoom.length + 1} คน)
+          </button>
+          <p class="muted">ทุกคนในห้องได้พูดคนละรอบ: ทำอะไรไป · จะทำอะไรต่อ · ติดอะไรไหม คนที่มาไม่ทันเขียนอัปเดตไว้ล่วงหน้าได้</p>
+        </div>
+        <UpdateForm house={house} meet={meet} />
+        <UpdateList meet={meet} pid={pid} />
+        {last && <SummaryCard sum={last} />}
+        {meet.history.length > 1 && (
+          <>
+            <button type="button" class="btn xs ghost" aria-expanded={history} onClick={() => setHistory(!history)}>
+              {history ? 'ซ่อนย้อนหลัง' : `ดูย้อนหลัง ${meet.history.length - 1} ครั้ง`}
+            </button>
+            {history && meet.history.slice(1).map((h) => <SummaryCard key={h.id} sum={h} compact />)}
+          </>
+        )}
+      </div>
+    );
+  }
+
+  const queued = st.order.some((t, i) => i >= st.at && t.uid === self.uid && t.secs === null);
+  const over = turn ? spoken > st.turnSecs : false;
+  const last = st.at === st.order.length - 1;
+  const total = Math.floor((Date.now() - st.startedAt) / 1000);
+  const words = turn ? updateOf(turn.uid) : null;
+  const pct = Math.min(100, (spoken / st.turnSecs) * 100);
+  return (
+    <div class="su">
+      {turn && (
+        <div class={`su-now${over ? ' over' : ''}`} role="status" aria-live="polite">
+          <div class="su-who">
+            <Portrait pid={pid(turn.uid, turn.name)} />
+            <div>
+              <small>
+                ตาพูด คนที่ {st.at + 1}/{st.order.length}
+              </small>
+              <b>{turn.uid === self.uid ? `${turn.name} (คุณ)` : turn.name}</b>
+              {!here.has(turn.uid) && <em class="su-away">ไม่ได้อยู่ในห้อง</em>}
+            </div>
+            <span class="su-clock" role="timer" aria-label={`พูดไป ${mmss(spoken)} จาก ${mmss(st.turnSecs)}`}>
+              {mmss(spoken)}
+              <small>/{mmss(st.turnSecs)}</small>
+            </span>
+          </div>
+          <div class="su-bar">
+            <i style={{ width: `${pct}%` }} />
+          </div>
+          {words ? <UpdateBody u={words} /> : <p class="muted">ยังไม่ได้เขียนอัปเดตไว้ ให้เล่าสด ๆ ได้เลย</p>}
+          <div class="su-acts">
+            <button type="button" class="btn primary" onClick={() => house.send({ t: 'mt.next' })}>
+              {last ? 'จบสแตนด์อัป' : 'คนถัดไป'}
+            </button>
+            <button type="button" class="btn" onClick={() => house.send({ t: 'mt.skip' })}>
+              <Icon name="skip" />
+              ข้าม
+            </button>
+            {!last && (
+              <ConfirmButton
+                class="btn ghost"
+                label="จบเลย"
+                confirm="กดอีกครั้งเพื่อจบ"
+                onConfirm={() => house.send({ t: 'mt.end' })}
+              />
+            )}
+          </div>
+        </div>
+      )}
+      <ol class="su-queue" aria-label="คิวพูด">
+        {st.order.map((t, i) => (
+          <li
+            key={`${t.uid}-${i}`}
+            class={i === st.at ? 'now' : t.secs !== null ? 'done' : ''}
+            aria-current={i === st.at ? 'step' : undefined}
+          >
+            <span class="q-n">{i < st.at ? <Icon name={t.skipped ? 'skip' : 'check'} /> : i + 1}</span>
+            <span class="q-name">
+              {t.name}
+              {t.uid === self.uid && ' (คุณ)'}
+              {i > st.at && !here.has(t.uid) && <em class="su-away">ไม่อยู่</em>}
+            </span>
+            <span class="q-t">{i === st.at ? 'กำลังพูด' : t.skipped ? 'ข้าม' : t.secs !== null ? mmss(t.secs) : ''}</span>
+          </li>
+        ))}
+      </ol>
+      <div class="su-foot">
+        <span>
+          รวม {mmss(total)} · คนละ {mmss(st.turnSecs)} · เริ่มโดย {st.by.name}
+        </span>
+        {!queued && (
+          <button type="button" class="btn xs" onClick={() => house.send({ t: 'mt.join' })}>
+            ต่อคิวพูด
+          </button>
+        )}
+      </div>
+      <UpdateForm house={house} meet={meet} folded />
+    </div>
+  );
+}
+
+function DailySettings({ house, meet, onDone }: { house: HouseSession; meet: MeetView; onDone: () => void }) {
+  const [daily, setDaily] = useState(meet.settings.daily);
+  const [days, setDays] = useState<number[]>(meet.settings.days);
+  const [turnSecs, setTurnSecs] = useState(meet.settings.turnSecs);
+  return (
+    <form
+      class="su-set"
+      onSubmit={(e) => {
+        e.preventDefault();
+        house.send({ t: 'mt.config', daily, days, turnSecs: asTurn(turnSecs) });
+        toast(daily ? `ตั้ง Daily ${daysText(days)} ${daily} น. แล้ว` : 'ยกเลิกเวลา Daily แล้ว');
+        onDone();
+      }}
+    >
+      <label>
+        เวลา Daily
+        <input type="time" value={daily} onInput={(e) => setDaily((e.target as HTMLInputElement).value)} />
+      </label>
+      <fieldset>
+        <legend>วัน</legend>
+        {[1, 2, 3, 4, 5, 6, 0].map((d) => (
+          <label key={d} class="dayck">
+            <input
+              type="checkbox"
+              checked={days.includes(d)}
+              onChange={(e) =>
+                setDays((e.target as HTMLInputElement).checked ? [...days, d] : days.filter((x) => x !== d))
+              }
+            />
+            {DAY_LABELS[d]}
+          </label>
+        ))}
+      </fieldset>
+      <label>
+        เวลาต่อคน
+        <select value={String(turnSecs)} onChange={(e) => setTurnSecs(Number((e.target as HTMLSelectElement).value))}>
+          {TURN_CHOICES.map((n) => (
+            <option key={n} value={String(n)}>
+              {n < 120 ? `${n} วินาที` : `${n / 60} นาที`}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div class="su-acts">
+        <button type="submit" class="btn primary sm">
+          บันทึก
+        </button>
+        {meet.settings.daily && (
+          <button
+            type="button"
+            class="btn sm ghost"
+            onClick={() => {
+              house.send({ t: 'mt.config', daily: '', days, turnSecs: asTurn(turnSecs) });
+              onDone();
+            }}
+          >
+            ไม่ต้องมี Daily
+          </button>
+        )}
+      </div>
+      <p class="muted">ถึงเวลาแล้วทุกคนที่เปิดบ้านอยู่จะได้แจ้งเตือน (เวลาประเทศไทย)</p>
+    </form>
+  );
+}
+
+/** My written update for today. "เมื่อวาน" starts from what I planned last time. */
+function UpdateForm({ house, meet, folded = false }: { house: HouseSession; meet: MeetView; folded?: boolean }) {
+  const self = me.value!;
+  const mine = meet.updates.find((u) => u.uid === self.uid) ?? null;
+  const today = mine?.day === meet.day ? mine : null;
+  const [open, setOpen] = useState(!folded && !today);
+  const [y, setY] = useState(today?.yesterday ?? mine?.today ?? '');
+  const [t, setT] = useState(today?.today ?? '');
+  const [b, setB] = useState(today?.blockers ?? '');
+  if (!open)
+    return (
+      <button type="button" class="btn sm su-mine" onClick={() => setOpen(true)}>
+        <Icon name="pen" />
+        {today ? 'แก้อัปเดตของฉันวันนี้' : 'เขียนอัปเดตของฉัน'}
+      </button>
+    );
+  return (
+    <form
+      class="su-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!y.trim() && !t.trim() && !b.trim()) return toast('เขียนอย่างน้อยหนึ่งช่อง');
+        house.send({ t: 'mt.update', yesterday: y, today: t, blockers: b });
+        toast('บันทึกอัปเดตแล้ว ทุกคนในบ้านเห็น');
+        setOpen(false);
+      }}
+    >
+      <b>อัปเดตของฉันวันนี้</b>
+      <label>
+        ทำอะไรไปแล้ว
+        <textarea rows={2} maxLength={300} value={y} onInput={(e) => setY((e.target as HTMLTextAreaElement).value)} />
+      </label>
+      <label>
+        วันนี้จะทำอะไร
+        <textarea rows={2} maxLength={300} value={t} onInput={(e) => setT((e.target as HTMLTextAreaElement).value)} />
+      </label>
+      <label>
+        ติดอะไรไหม
+        <textarea
+          rows={2}
+          maxLength={300}
+          placeholder="ไม่มีก็เว้นว่าง"
+          value={b}
+          onInput={(e) => setB((e.target as HTMLTextAreaElement).value)}
+        />
+      </label>
+      <div class="su-acts">
+        <button type="submit" class="btn primary sm">
+          บันทึกอัปเดต
+        </button>
+        <button type="button" class="btn sm ghost" onClick={() => setOpen(false)}>
+          ปิด
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function UpdateBody({ u }: { u: Update }) {
+  return (
+    <dl class="su-upd">
+      {u.yesterday && (
+        <>
+          <dt>ทำไปแล้ว</dt>
+          <dd>{u.yesterday}</dd>
+        </>
+      )}
+      {u.today && (
+        <>
+          <dt>วันนี้</dt>
+          <dd>{u.today}</dd>
+        </>
+      )}
+      {u.blockers && (
+        <>
+          <dt class="blk">ติดอยู่</dt>
+          <dd class="blk">{u.blockers}</dd>
+        </>
+      )}
+    </dl>
+  );
+}
+
+function UpdateList({ meet, pid }: { meet: MeetView; pid: PidOf }) {
+  if (!meet.updates.length) return null;
+  return (
+    <section class="su-list" aria-label="อัปเดตของทุกคน">
+      <h3>อัปเดตของทุกคน</h3>
+      {meet.updates.map((u) => (
+        <article key={u.uid} class="su-card">
+          <header>
+            <Portrait pid={pid(u.uid, u.name)} />
+            <b>{u.name}</b>
+            <time>{u.day === meet.day ? `วันนี้ ${clock(u.at)}` : thaiDay(u.day)}</time>
+          </header>
+          <UpdateBody u={u} />
+        </article>
+      ))}
+    </section>
+  );
+}
+
+function SummaryCard({ sum, compact = false }: { sum: Summary; compact?: boolean }) {
+  const mins = Math.max(1, Math.round((sum.endedAt - sum.startedAt) / 60_000));
+  return (
+    <article class={`su-sum${compact ? ' compact' : ''}`}>
+      <header>
+        <b>
+          Daily {thaiDay(sum.day)} · {mins} นาที · {sum.turns.filter((t) => t.secs !== null && !t.skipped).length} คนพูด
+        </b>
+        <button
+          type="button"
+          class="btn xs"
+          onClick={() => void copyText(summaryText(sum), 'คัดลอกสรุปแล้ว วางในแชทหรือ LINE ได้เลย')}
+        >
+          <Icon name="copy" />
+          คัดลอก
+        </button>
+      </header>
+      {!compact && (
+        <>
+          <ul class="su-turns">
+            {sum.turns.map((t, i) => (
+              <li key={`${t.uid}-${i}`}>
+                {t.name}
+                <span>{t.skipped ? 'ข้าม' : t.secs === null ? 'ไม่ได้พูด' : mmss(t.secs)}</span>
+              </li>
+            ))}
+          </ul>
+          {sum.blockers.length > 0 ? (
+            <ul class="su-blockers" aria-label="เรื่องที่ติดอยู่">
+              {sum.blockers.map((b) => (
+                <li key={b.uid}>
+                  <b>{b.name}</b> {b.text}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p class="muted">ไม่มีใครติดอะไร</p>
+          )}
+        </>
+      )}
+    </article>
+  );
+}
+
+const LIST_TEXT: Record<ListName, { add: string; empty: string; label: string }> = {
+  agenda: { add: 'เพิ่มวาระ เช่น สรุปงานสัปดาห์นี้', empty: 'ยังไม่มีวาระ เพิ่มเรื่องที่จะคุยได้เลย', label: 'วาระ' },
+  todo: { add: 'งานที่ต้องทำ เช่น ส่งรายงานวันศุกร์', empty: 'ยังไม่มีงาน จดสิ่งที่ตกลงกันไว้ที่นี่', label: 'งาน' },
+};
+
+function ListPanel(props: { house: HouseSession; meet: MeetView; list: ListName; staff: boolean; inRoom: PeerInfo[] }) {
+  const { house, meet, list, staff } = props;
+  const self = me.value!;
+  const [text, setText] = useState('');
+  const [who, setWho] = useState('');
+  const items: Item[] = meet[list];
+  const names = [...new Set([self.name, ...house.roster.value.map((p) => p.name)])];
+  const t = LIST_TEXT[list];
+  return (
+    <div class="ml">
+      <form
+        class="ml-add"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!text.trim()) return;
+          house.send({ t: 'mt.add', list, text: text.trim(), who: who.trim() });
+          setText('');
+          setWho('');
+        }}
+      >
+        <input
+          aria-label={t.add}
+          placeholder={t.add}
+          maxLength={140}
+          value={text}
+          onInput={(e) => setText((e.target as HTMLInputElement).value)}
+        />
+        {list === 'todo' && (
+          <>
+            <input
+              aria-label="ใครทำ"
+              placeholder="ใครทำ"
+              list="meet-names"
+              maxLength={24}
+              value={who}
+              onInput={(e) => setWho((e.target as HTMLInputElement).value)}
+            />
+            <datalist id="meet-names">
+              {names.map((n) => (
+                <option key={n} value={n} />
+              ))}
+            </datalist>
+          </>
+        )}
+        <button type="submit" class="btn primary sm" disabled={!text.trim()}>
+          เพิ่ม
+        </button>
+      </form>
+      {items.length === 0 ? (
+        <p class="muted">{t.empty}</p>
+      ) : (
+        <ul class="ml-items" aria-label={t.label}>
+          {items.map((i) => (
+            <li key={i.id} class={i.done ? 'done' : ''}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={i.done}
+                  onChange={(e) => house.send({ t: 'mt.done', id: i.id, done: (e.target as HTMLInputElement).checked })}
+                />
+                <span>{i.text}</span>
+              </label>
+              <small>
+                {i.who ? `${i.who} · ` : ''}
+                {i.name}
+              </small>
+              {(i.uid === self.uid || staff) && (
+                <button
+                  type="button"
+                  class="icon-btn"
+                  aria-label={`ลบ ${i.text}`}
+                  onClick={() => house.send({ t: 'mt.del', id: i.id })}
+                >
+                  <Icon name="trash" />
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {items.length > 0 && (
+        <button
+          type="button"
+          class="btn xs ghost"
+          onClick={() => void copyText(minutesText(meet), 'คัดลอกบันทึกประชุมแล้ว')}
+        >
+          <Icon name="copy" />
+          คัดลอกบันทึกประชุม
+        </button>
+      )}
+    </div>
+  );
+}

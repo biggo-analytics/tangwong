@@ -1,4 +1,5 @@
 import { batch, useComputed, useSignal } from '@preact/signals';
+import { MEET_ZONE, nextDaily } from '@tangwong/meeting';
 import type { HouseView, Member, TableSummary, ThrowItem } from '@tangwong/protocol';
 import { EMOTES } from '@tangwong/protocol';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -17,6 +18,7 @@ import { CallOverlay, ScreenStage } from './Call';
 import { ChatPanel } from './Chat';
 import { ConfirmButton, Icon, Modal, Portrait } from './common';
 import { LeagueModal } from './League';
+import { MeetCard, MeetingRoom, peopleInRoom } from './Meeting';
 import { InviteModal, MembersModal } from './Members';
 import { NextEvent, ScheduleModal } from './Schedule';
 import { isStaff, TableCard, TablePicker, TableRulesModal, TablesModal } from './Tables';
@@ -101,6 +103,18 @@ const HOUSE_ERRORS: Record<string, string> = {
   dg_guessed: 'มีคนทายถูกแล้ว เปลี่ยนคำไม่ได้',
   dg_too_many_strokes: 'วาดเยอะเกินไปแล้ว ลองล้างแล้ววาดใหม่',
   dg_not_allowed: 'เฉพาะคนเริ่มเกมหรือผู้ดูแลบ้าน',
+  mt_not_in_room: 'เข้าห้องประชุมก่อน',
+  mt_standup_running: 'กำลังสแตนด์อัปอยู่แล้ว',
+  mt_no_standup: 'สแตนด์อัปจบไปแล้ว',
+  mt_already_queued: 'คุณอยู่ในคิวพูดแล้ว',
+  mt_empty_update: 'เขียนอย่างน้อยหนึ่งช่อง',
+  mt_empty_item: 'เขียนข้อความก่อน',
+  mt_list_full: 'รายการเต็มแล้ว ลบหรือติ๊กเสร็จบางข้อก่อน',
+  mt_no_item: 'รายการนี้ถูกลบไปแล้ว',
+  mt_not_allowed: 'คุณไม่มีสิทธิ์ทำรายการนี้',
+  mt_board_full: 'ไวท์บอร์ดเต็มแล้ว ล้างกระดานก่อน',
+  mt_bad_time: 'เวลาไม่ถูกต้อง',
+  mt_bad_secs: 'เวลาต่อคนไม่ถูกต้อง',
 };
 
 /** Whatever game the table belongs to, drawn by that game's own screen. */
@@ -131,6 +145,8 @@ function HouseShell({ view }: { view: HouseView }) {
   const status = useSignal<Status>('free');
   const inCall = useSignal(false);
   const callOpen = useSignal(false);
+  /** The meeting room screen is open (we sit in the room). */
+  const meetOpen = useSignal(false);
   const locked = useSignal(false);
   const deaf = useSignal(false);
   const table = useSignal<string | null>(null);
@@ -175,6 +191,7 @@ function HouseShell({ view }: { view: HouseView }) {
       status: () => status.value,
       inCall: () => inCall.value,
       locked: () => locked.value,
+      blocked: () => meetOpen.value,
       onPerson: (sid, at) => {
         person.value = { sid, ...at };
       },
@@ -234,6 +251,29 @@ function HouseShell({ view }: { view: HouseView }) {
     const text = HOUSE_ERRORS[code];
     if (text) toast(text);
   }, [house.lastError.value]);
+
+  // the daily standup time: remind everyone who has the house open
+  const meetSettings = JSON.stringify(house.meet.value?.settings ?? null);
+  useEffect(() => {
+    const settings = house.meet.value?.settings;
+    if (!settings) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => {
+      const at = nextDaily(settings, Date.now() + 61_000); // the next one strictly ahead
+      if (at === null || at - Date.now() > 86_400_000) return;
+      timer = setTimeout(
+        () => {
+          house.notify('ถึงเวลา Daily standup แล้ว เข้าห้องประชุมได้เลย', 'event');
+          toast('ถึงเวลา Daily standup แล้ว · กด "เข้าห้อง" ที่การ์ดห้องประชุม', 5000);
+          A.SFX.knock();
+          arm();
+        },
+        Math.max(0, at - Date.now()),
+      );
+    };
+    arm();
+    return () => clearTimeout(timer);
+  }, [meetSettings]);
 
   // members change when someone new joins
   const rosterUids = useComputed(() => house.roster.value.map((p) => p.uid).join(','));
@@ -306,12 +346,40 @@ function HouseShell({ view }: { view: HouseView }) {
       case 'board':
         modal.value = 'board';
         return;
+      case 'meet':
+        enterMeeting();
+        return;
     }
   };
 
   useEffect(() => {
     if (zone.id !== 'whisper' && locked.value) locked.value = false;
+    // walked out of the meeting room (with the screen minimised): close it
+    if (zone.id !== MEET_ZONE && meetOpen.value) meetOpen.value = false;
   }, [zone.id]);
+
+  /** Sit at the meeting table (walking there if needed) and open the meeting room. */
+  const enterMeeting = () => {
+    sideOpen.value = false;
+    const w = worldRef.current;
+    if (!w) return;
+    if (house.status.value !== 'open') return toast('กำลังเชื่อมต่อบ้าน รอสักครู่');
+    if (w.zone.value.id !== MEET_ZONE || !w.self.sit) {
+      if (!w.sitAtMeeting()) toast('เก้าอี้เต็มแล้ว ยืนร่วมประชุมได้ (เสียงและภาพต่อได้ครั้งละ 8 คน)', 4000);
+    }
+    meetOpen.value = true;
+    mesh.resumeAudio();
+    if (!media.mic.value) {
+      void media.setMic(true);
+      toast('เข้าห้องประชุมแล้ว เปิดไมค์ให้แล้ว คนนอกห้องไม่ได้ยิน', 3500);
+    }
+  };
+
+  const leaveMeeting = () => {
+    meetOpen.value = false;
+    if (media.share.value) void media.setShare(false);
+    worldRef.current?.leaveMeeting();
+  };
 
   // the table we sit at was closed by the owner (the table socket says so too; whichever comes first)
   const tableIds = house.tables.value.map((t) => t.table).join(',');
@@ -326,7 +394,7 @@ function HouseShell({ view }: { view: HouseView }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || table.value || modal.value) return;
+      if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || table.value || modal.value || meetOpen.value) return;
       if (e.code === 'KeyE') act(worldRef.current?.zone.value.act ?? null);
       if (e.code === 'Enter') {
         chatOpen.value = true;
@@ -389,6 +457,10 @@ function HouseShell({ view }: { view: HouseView }) {
           <Icon name="note" />
           <small>บอร์ด</small>
         </button>
+        <button type="button" class="rail-btn" onClick={enterMeeting}>
+          <Icon name="meet" />
+          <small>ประชุม</small>
+        </button>
         <button type="button" class="rail-btn" onClick={() => (modal.value = 'members')}>
           <Icon name="friends" />
           <small>สมาชิก</small>
@@ -446,6 +518,7 @@ function HouseShell({ view }: { view: HouseView }) {
         </nav>
         <div class="side-scroll">
           <NextEvent house={house} onOpen={() => (modal.value = 'sched')} />
+          <MeetCard house={house} here={zone.id === MEET_ZONE} onEnter={enterMeeting} />
           <div class="side-h">
             <h2>วงในบ้าน</h2>
             {isStaff(role) && (
@@ -616,7 +689,7 @@ function HouseShell({ view }: { view: HouseView }) {
             )}
           </div>
         )}
-        {prompt && !table.value && (
+        {prompt && !table.value && zone.id !== MEET_ZONE && (
           <div class="prompt px">
             <kbd>E</kbd>
             <span>{zone.act === 'knock' && whisperLocker ? 'ห้องกระซิบล็อกอยู่ · เคาะเรียกคนข้างใน' : prompt[0]}</span>
@@ -626,6 +699,35 @@ function HouseShell({ view }: { view: HouseView }) {
           </div>
         )}
         <ScreenStage house={house} mesh={mesh} near={near} />
+        {meetOpen.value && (
+          <MeetingRoom
+            house={house}
+            media={media}
+            mesh={mesh}
+            members={members.value}
+            onMin={() => (meetOpen.value = false)}
+            onLeave={leaveMeeting}
+            onChat={() => {
+              chatOpen.value = !chatOpen.value;
+              house.chatOpen = chatOpen.value;
+              house.unread.value = 0;
+            }}
+          />
+        )}
+        {zone.id === MEET_ZONE && !meetOpen.value && (
+          <div class="livebar">
+            <div class="lpill">
+              <i class="gd" />
+              <span>ห้องประชุม · {peopleInRoom(house).length + 1} คน</span>
+              <button type="button" class="btn sm" onClick={enterMeeting}>
+                เปิดห้องประชุม
+              </button>
+              <button type="button" class="btn sm stop" onClick={leaveMeeting}>
+                ออก
+              </button>
+            </div>
+          </div>
+        )}
         {callOpen.value && (
           <CallOverlay
             house={house}
@@ -765,7 +867,7 @@ function HouseShell({ view }: { view: HouseView }) {
             {role !== 'owner' && (
               <ConfirmButton
                 class="leave-house"
-                label="ออกและลบข้อมูลของฉัน (แชท โน้ต นัด ไฟล์ ลีก)"
+                label="ออกและลบข้อมูลของฉัน (แชท โน้ต นัด ประชุม ไฟล์ ลีก)"
                 confirm="กดอีกครั้งเพื่อออกและลบ (ย้อนกลับไม่ได้)"
                 onConfirm={async () => {
                   try {
@@ -1159,6 +1261,10 @@ function HelpModal({ open, onClose }: { open: boolean; onClose: () => void }) {
           </li>
           <li>
             <b>คอลรวม</b> ทุกคนที่กดเข้าคอลได้ยินกันทั้งบ้าน ไม่ว่าจะอยู่ตรงไหน
+          </li>
+          <li>
+            <b>ห้องประชุม</b> กด "ประชุม" หรือเดินเข้าห้องประชุมข้างบ้าน คนในห้องคุยกันได้พร้อมกันสูงสุด 8 คน คนนอกห้องไม่ได้ยิน มีแชร์จอ
+            ไวท์บอร์ดของห้อง ยกมือ และ Daily standup จับเวลาคนละรอบ พร้อมจดวาระและงานที่ต้องทำ
           </li>
           <li>
             <b>ตั้งวง</b> เดินไปที่เสื่อแล้วกด E หรือกดปุ่ม "ตั้งวง" ชวนเพื่อนนั่ง หรือเติมบอท 3 ระดับ

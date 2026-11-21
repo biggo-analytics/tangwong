@@ -1,3 +1,4 @@
+import { meetApply, meetInitial, meetView } from '@tangwong/meeting';
 import { encodeRelay, type PeerInfo, type SpaceServerMsg } from '@tangwong/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HouseSession } from '../src/lib/house';
@@ -49,6 +50,7 @@ const welcome: SpaceServerMsg = {
     last: null,
   },
   dgStrokes: [],
+  meet: meetView(meetInitial(), 0),
 };
 
 beforeEach(() => {
@@ -62,6 +64,40 @@ afterEach(() => {
 });
 
 describe('HouseSession', () => {
+  it('keeps the meeting room, its whiteboard and announces a standup someone else starts', () => {
+    const h = new HouseSession('abcdefghij', 'me');
+    h.connect();
+    const ws = FakeWebSocket.instances[0]!;
+    ws.open();
+    ws.receive(welcome);
+    expect(h.meet.value?.standup).toBeNull();
+    const ctx = { now: 1000, rng: { int: () => 0 }, inRoom: true, staff: false };
+    const r = meetApply(
+      meetInitial(),
+      { t: 'start', by: { uid: 'ux', name: 'แพรว' }, present: [], shuffle: false, secs: 90 },
+      ctx,
+    );
+    if (!r.ok) throw new Error(r.code);
+    ws.receive({ v: 1, t: 'mt', meet: meetView(r.state, 1000) });
+    expect(h.meet.value?.standup?.order).toHaveLength(1);
+    expect(h.notices.value[0]?.text).toBe('แพรว เริ่ม Daily standup ในห้องประชุม');
+
+    const seen: unknown[] = [];
+    h.onMeetStroke = (s) => seen.push(s);
+    const st = { c: 0, w: 2, e: false, p: [1, 2, 3, 4] };
+    ws.receive({ v: 1, t: 'mt.strokes', strokes: [st] });
+    ws.receive({ v: 1, t: 'mt.stroke', stroke: st });
+    expect(h.meetStrokes).toHaveLength(2);
+    ws.receive({ v: 1, t: 'mt.wb.clear' });
+    expect(h.meetStrokes).toEqual([]);
+    expect(seen).toEqual([null, st, null]);
+
+    const emotes: string[] = [];
+    h.onEmote = (_sid, e) => emotes.push(e);
+    ws.receive({ v: 1, t: 'emote', sid: 2, e: 'clap' });
+    expect(emotes).toEqual(['clap']);
+  });
+
   it('tracks draw & guess and removes deleted files from chat', () => {
     const h = new HouseSession('abcdefghij', 'me');
     h.connect();

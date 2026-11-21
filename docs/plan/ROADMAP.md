@@ -1,6 +1,6 @@
 # แผนการพัฒนา ตั้งวง (TangWong)
 
-> อัปเดต 2026-11-21 · ต้นแบบ UI v3: `docs/design/mockups/tangwong-ui.html` (https://claude.ai/artifact/HoovQM6mx8G7QmvkH2QTV2)
+> อัปเดต 2026-11-21 (ห้องประชุม) · ต้นแบบ UI v3: `docs/design/mockups/tangwong-ui.html` (https://claude.ai/artifact/HoovQM6mx8G7QmvkH2QTV2)
 > ต้นแบบ v3 ใช้เป็นสเปกหน้าตาและพฤติกรรม ส่วนระบบจริงอยู่ใน monorepo นี้และรันบน Cloudflare free tier
 
 ## สถาปัตยกรรม (ดูรายละเอียดใน `docs/design/architecture.md`)
@@ -8,7 +8,7 @@
 ```
 apps/web           Vite + Preact PWA: หน้าแรก, บ้าน, โต๊ะ, แชท, คอล, บอร์ด, นัดวง, ลีก (ติดตั้งใน Chrome ได้)
 apps/worker        Cloudflare Worker: Hono API + Durable Objects
-                     SpaceDO  บ้าน: presence, เดิน (binary 6 byte), แชท + ประวัติ, zone, ห้องกระซิบ, ปาของ, เคาะประตู
+                     SpaceDO  บ้าน: presence, เดิน (binary 6 byte), แชท + ประวัติ, zone, ห้องกระซิบ, ปาของ, เคาะประตู, ห้องประชุม
                      TableDO  table host ทุกเกม: เลือกโมดูลจาก id วง, ตรวจข้อความ, view รายคน, alarm เวลาและบอท, escrow ชิป, log ตาย้อนหลัง
                      BankDO   ก๊วน: ledger แบบ double-entry, idempotent, buy-in/escrow/cash-out, โอน, ยืม/คืน, เงินเดือน
                      DummyDO  host เดียวกัน (วงดัมมี่อยู่ namespace เดิม)
@@ -17,22 +17,24 @@ apps/worker        Cloudflare Worker: Hono API + Durable Objects
 packages/game-sdk  สัญญาโมดูลเกม (GameModule), ข้อความกลางของโต๊ะ, ไพ่, RNG, commit–reveal, ชุดตรวจสัญญา
 packages/game-*    เกมละแพ็กเกจ: pokdeng, dummy, xo (เกมตัวอย่าง) · กติกา pure function + บอท
 packages/games     ทะเบียนเกม + re-export ทุกเกม + วาดทายคำ
+packages/meeting   ห้องประชุม: Daily standup, อัปเดตแบบเขียน, วาระ, งานที่ต้องทำ, ยกมือ (pure reducer)
 packages/protocol  Valibot schema ของทุกข้อความ (มี v ทุกข้อความ) + การเข้ารหัสการเดินแบบ binary
 ```
 
 ## Milestones
 
-| M                      | ขอบเขต                                                                                                                                                      | สถานะ                                                      |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| **M0 Foundation**      | monorepo, TS strict, Biome, Vitest, wrangler, CI (lint, typecheck, test, bundle budget, e2e, preview, deploy), PWA                                          | ✅ เสร็จ                                                    |
-| **M1 Pixel world**     | บ้านจริง: guest login + login Google/LINE (ไม่บังคับ), สร้างบ้าน, ลิงก์ชวนหมดอายุได้, role owner/mod/member, เดิน/เห็นกัน, แชท, ห้องกระซิบ + เคาะประตู, ปาของ, อีโมต, แจ้งเตือน | ✅ เสร็จ                                                    |
-| **M2 Voice/Video**     | WebRTC P2P mesh: เสียงตามระยะ, กล้องเหนือหัว, แชร์จอ, คอลทั้งบ้าน, push-to-talk, เลือกอุปกรณ์, ตัดเสียงรบกวน, TURN (ใส่ key), จำกัด 8 สายต่อคน                              | ✅ เสร็จสำหรับก๊วน ≤ 8 คนต่อคอล · เหลือ Realtime SFU สำหรับวงใหญ่ |
-| **M3 Table + ป๊อกเด้ง**  | TableDO, คนจริง + บอท 3 ระดับ, สับ + commit–reveal + ตัด/เคาะ/สับใหม่, บีบไพ่, timer, คนดู + ส่องไพ่, โค้ช, ตรวจความยุติธรรม, replay, การ์ดไฮไลต์                           | ✅ เสร็จ                                                    |
-| **M4 Chip economy**    | ledger, escrow, เงินเดือนรายวัน, โอนชิป, ประวัติ                                                                                                                  | ✅ เสร็จ · ยืม/ทวงมีใน BankDO แต่ยังไม่มีหน้า UI                   |
-| **M5 ดัมมี่**             | ค้นกติกา 11 แหล่ง → `docs/design/games/dummy.md` → engine + house rules + บอท 3 ระดับ + UI + E2E                                                                | ✅ เสร็จ (แต้มแมตช์ ไม่ใช้ชิป)                                   |
-| **M6 Social fun**      | บอร์ดโน้ต, ไวท์บอร์ด, วาดทายคำ, แชร์ไฟล์ (เก็บใน DO ไม่ต้องใช้ R2), ลีก/เหรียญ/ฉายา, สรุปคืนนี้, วิทยุ 8 บิต, เตือนให้พัก                                                         | ✅ เสร็จ                                                    |
-| **M7 Community**       | นัดวง + RSVP + แชร์ลง LINE + บอทโพสต์นัดและเตือนก่อน 30 นาทีในกลุ่ม LINE (ใส่ key) · ตั้งค่าวงโดยเจ้าของบ้าน (จำนวนวง เดิมพัน กติกา)                                          | ✅ เสร็จ · เหลือ room editor, ธีม                             |
-| **M8 Polish & launch** | perf budget (มีใน CI), a11y (Biome a11y rules), security headers + CSP, rate limit, หน้า PDPA + ลบข้อมูลตัวเอง, E2E บน Chrome และ WebKit (Safari), MIT license   | 🟡 เหลือ load test, usage meter, ทดสอบบน iPhone จริง         |
+| M                      | ขอบเขต                                                                                                                                                                             | สถานะ                                                      |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| **M0 Foundation**      | monorepo, TS strict, Biome, Vitest, wrangler, CI (lint, typecheck, test, bundle budget, e2e, preview, deploy), PWA                                                                 | ✅ เสร็จ                                                    |
+| **M1 Pixel world**     | บ้านจริง: guest login + login Google/LINE (ไม่บังคับ), สร้างบ้าน, ลิงก์ชวนหมดอายุได้, role owner/mod/member, เดิน/เห็นกัน, แชท, ห้องกระซิบ + เคาะประตู, ปาของ, อีโมต, แจ้งเตือน                        | ✅ เสร็จ                                                    |
+| **M2 Voice/Video**     | WebRTC P2P mesh: เสียงตามระยะ, กล้องเหนือหัว, แชร์จอ, คอลทั้งบ้าน, push-to-talk, เลือกอุปกรณ์, ตัดเสียงรบกวน, TURN (ใส่ key), จำกัด 8 สายต่อคน                                                     | ✅ เสร็จสำหรับก๊วน ≤ 8 คนต่อคอล · เหลือ Realtime SFU สำหรับวงใหญ่ |
+| **M3 Table + ป๊อกเด้ง**  | TableDO, คนจริง + บอท 3 ระดับ, สับ + commit–reveal + ตัด/เคาะ/สับใหม่, บีบไพ่, timer, คนดู + ส่องไพ่, โค้ช, ตรวจความยุติธรรม, replay, การ์ดไฮไลต์                                                  | ✅ เสร็จ                                                    |
+| **M4 Chip economy**    | ledger, escrow, เงินเดือนรายวัน, โอนชิป, ประวัติ                                                                                                                                         | ✅ เสร็จ · ยืม/ทวงมีใน BankDO แต่ยังไม่มีหน้า UI                   |
+| **M5 ดัมมี่**             | ค้นกติกา 11 แหล่ง → `docs/design/games/dummy.md` → engine + house rules + บอท 3 ระดับ + UI + E2E                                                                                       | ✅ เสร็จ (แต้มแมตช์ ไม่ใช้ชิป)                                   |
+| **M6 Social fun**      | บอร์ดโน้ต, ไวท์บอร์ด, วาดทายคำ, แชร์ไฟล์ (เก็บใน DO ไม่ต้องใช้ R2), ลีก/เหรียญ/ฉายา, สรุปคืนนี้, วิทยุ 8 บิต, เตือนให้พัก                                                                                | ✅ เสร็จ                                                    |
+| **M7 Community**       | นัดวง + RSVP + แชร์ลง LINE + บอทโพสต์นัดและเตือนก่อน 30 นาทีในกลุ่ม LINE (ใส่ key) · ตั้งค่าวงโดยเจ้าของบ้าน (จำนวนวง เดิมพัน กติกา)                                                                 | ✅ เสร็จ · เหลือ room editor, ธีม                             |
+| **M9 ห้องประชุม**        | โต๊ะประชุม 8 ที่ (zone ส่วนตัว), คุยพร้อมกัน + กล้อง + แชร์จอ, ไวท์บอร์ดห้องประชุม, Daily standup จับเวลา + อัปเดตแบบเขียน + สรุป, วาระ + งานที่ต้องทำ, ยกมือ, เวลา Daily ประจำ, นัดประเภทประชุม (ADR 0016) | ✅ เสร็จ · เหลือ ล็อกห้อง, หลายห้อง, ส่งสรุปเข้า LINE              |
+| **M8 Polish & launch** | perf budget (มีใน CI), a11y (Biome a11y rules), security headers + CSP, rate limit, หน้า PDPA + ลบข้อมูลตัวเอง, E2E บน Chrome และ WebKit (Safari), MIT license                          | 🟡 เหลือ load test, usage meter, ทดสอบบน iPhone จริง         |
 
 ## งานถัดไป (เรียงตามลำดับ)
 
@@ -45,6 +47,7 @@ packages/protocol  Valibot schema ของทุกข้อความ (ม�
 7. ✅ เครื่องมือผู้ดูแลระบบ (`pnpm admin`) + ลบบ้านที่ไม่มีคนเข้า 90 วันอัตโนมัติ (ADR 0013)
 8. ✅ ระบบเกมแบบโมดูล (ADR 0015, `docs/games`): แต่ละเกมเป็นแพ็กเกจ + หน้าจอ, table host ตัวเดียว, ชุดตรวจสัญญา, เกมตัวอย่างโอเอ็กซ์ · ถัดไป: หมากฮอส/หมากรุกไทยเป็นโมดูล, เกมที่ทั้งบ้านเล่น (ย้ายวาดทายคำมาใช้สัญญาเดียวกัน)
 9. ✅ ตั้งค่าวง: จำนวนวง (ป๊อกเด้ง 4 ดัมมี่ 2) ระดับเดิมพัน และกติการายวง (ADR 0014) · เหลือ room editor (วางโต๊ะเพิ่มบนแผนที่), ธีมบ้าน, หน้า UI ยืม/คืนชิป, Web Push, ปิดบอทรายวง
+10. ✅ ห้องประชุม (ADR 0016): โต๊ะประชุม คุยพร้อมกัน แชร์จอ ไวท์บอร์ด Daily standup วาระ งาน · ถัดไป: ล็อกห้องประชุม, ห้องประชุมหลายห้อง (พร้อม room editor), ส่งสรุป Daily เข้ากลุ่ม LINE, SFU สำหรับประชุมเกิน 8 คน
 
 ## คำสั่งที่ใช้บ่อย
 

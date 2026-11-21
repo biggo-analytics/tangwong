@@ -141,3 +141,41 @@ test('card tables fit a phone: Pok Deng hands never overlap, Dummy hand stays on
   await noSideScroll(p);
   expect(errors).toEqual([]);
 });
+
+test('the meeting room fits a phone: stage, standup panel and controls', async ({ browser }) => {
+  const errors: string[] = [];
+  const p = await phoneHouse(browser, errors);
+  const vw = p.viewportSize()!.width;
+  const vh = p.viewportSize()!.height;
+
+  // in from the drawer's room card
+  await p.getByRole('button', { name: /เมนูบ้าน/ }).click();
+  await p.locator('.meetcard').getByRole('button', { name: 'เข้าห้อง' }).click();
+  const room = p.getByRole('region', { name: 'ห้องประชุม' });
+  await expect(room).toBeVisible();
+  await noSideScroll(p);
+
+  // the bar fits and its main controls stay on screen
+  for (const name of ['ไมค์', 'กล้อง', 'ยกมือ', 'ออกจากห้อง']) {
+    const b = await box(room.getByRole('button', { name, exact: true }));
+    expect(b.x).toBeGreaterThanOrEqual(0);
+    expect(b.x + b.width).toBeLessThanOrEqual(vw + 1);
+    expect(b.y + b.height).toBeLessThanOrEqual(vh + 1);
+  }
+  // the stage and the standup panel share the screen; the panel scrolls
+  const stage = await box(room.locator('.meet-main'));
+  const side = await box(room.locator('.meet-side'));
+  expect(overlaps(stage, side)).toBe(false);
+  const start = room.getByRole('button', { name: /เริ่ม Daily standup/ });
+  await start.scrollIntoViewIfNeeded();
+  await expect(start).toBeInViewport();
+  await start.click();
+  await expect(room.locator('.su-now')).toContainText('ต้น (คุณ)');
+  await room.getByRole('button', { name: 'จบสแตนด์อัป' }).click();
+  await expect(room.locator('.su-sum').first()).toBeVisible();
+
+  await room.getByRole('button', { name: 'ออกจากห้อง' }).click();
+  await expect(room).toHaveCount(0);
+  await expect(p.locator('.loc b')).not.toHaveText('ห้องประชุม');
+  expect(errors).toEqual([]);
+});

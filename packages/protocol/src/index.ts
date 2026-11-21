@@ -1,5 +1,6 @@
 import { type BotStyle, BotStyleSchema, type RulesShape, type ThrowItem, ThrowItemSchema } from '@tangwong/game-sdk';
 import type { DrawGuessView, LogEvent, Reveal, RoundResult } from '@tangwong/games';
+import { ITEM_TEXT_MAX, type MeetView, TURN_CHOICES, UPDATE_TEXT_MAX, WHO_MAX } from '@tangwong/meeting';
 import * as v from 'valibot';
 import type { Look } from './look';
 import type { Dir } from './move';
@@ -19,19 +20,23 @@ const intIn = (min: number, max: number) => v.pipe(v.number(), v.integer(), v.mi
 const shortText = (max: number) =>
   v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(max), v.regex(/^[^\p{Cc}]*$/u));
 const sid = intIn(1, 65_535);
+/** Several lines of text (may be empty): newlines and tabs allowed, other control characters not. */
+const longText = (max: number) => v.pipe(v.string(), v.trim(), v.maxLength(max), v.regex(/^(?:[^\p{Cc}]|[\n\t])*$/u));
 
 export { type BotStyle, BotStyleSchema, type RulesShape, type ThrowItem, ThrowItemSchema };
 export const EMOTES = ['wave', 'laugh', 'clap', 'heart', 'fire', 'cry', 'wow', 'pray'] as const;
 export type Emote = (typeof EMOTES)[number];
 export const STATUSES = ['free', 'busy', 'away'] as const;
 export type Status = (typeof STATUSES)[number];
-export const GAMES = ['pokdeng', 'dummy', 'board', 'hangout'] as const;
+/** What a scheduled get-together is for (the schedule calls them all "วง"). */
+export const GAMES = ['pokdeng', 'dummy', 'board', 'hangout', 'meeting'] as const;
 export type GameKind = (typeof GAMES)[number];
 export const GAME_LABELS: Record<GameKind, string> = {
   pokdeng: 'ป๊อกเด้ง',
   dummy: 'ดัมมี่',
   board: 'บอร์ดเกม',
   hangout: 'คอลคุยเล่น',
+  meeting: 'ประชุม',
 };
 export const RSVPS = ['yes', 'maybe', 'no'] as const;
 export type Rsvp = (typeof RSVPS)[number];
@@ -131,6 +136,46 @@ export const SpaceClientSchema = v.variant('t', [
   v.object({ v: V, t: v.literal('dg.guess'), text: shortText(40) }),
   v.object({ v: V, t: v.literal('dg.skip') }),
   v.object({ v: V, t: v.literal('dg.stop') }),
+  // Meeting room (ห้องประชุม). The house checks who stands in the room; see @tangwong/meeting.
+  v.object({
+    v: V,
+    t: v.literal('mt.start'),
+    shuffle: v.boolean(),
+    secs: v.picklist(TURN_CHOICES),
+  }),
+  v.object({ v: V, t: v.literal('mt.next') }),
+  v.object({ v: V, t: v.literal('mt.skip') }),
+  v.object({ v: V, t: v.literal('mt.join') }),
+  v.object({ v: V, t: v.literal('mt.end') }),
+  v.object({
+    v: V,
+    t: v.literal('mt.update'),
+    yesterday: longText(UPDATE_TEXT_MAX),
+    today: longText(UPDATE_TEXT_MAX),
+    blockers: longText(UPDATE_TEXT_MAX),
+  }),
+  v.object({
+    v: V,
+    t: v.literal('mt.add'),
+    list: v.picklist(['agenda', 'todo']),
+    text: shortText(ITEM_TEXT_MAX),
+    who: v.pipe(v.string(), v.trim(), v.maxLength(WHO_MAX), v.regex(/^[^\p{Cc}]*$/u)),
+  }),
+  v.object({ v: V, t: v.literal('mt.done'), id: intIn(1, Number.MAX_SAFE_INTEGER), done: v.boolean() }),
+  v.object({ v: V, t: v.literal('mt.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+  v.object({ v: V, t: v.literal('mt.hand'), up: v.boolean() }),
+  v.object({ v: V, t: v.literal('mt.hands.clear') }),
+  v.object({
+    v: V,
+    t: v.literal('mt.config'),
+    daily: v.pipe(v.string(), v.regex(/^(|([01]\d|2[0-3]):[0-5]\d)$/)),
+    days: v.pipe(v.array(intIn(0, 6)), v.maxLength(7)),
+    turnSecs: v.picklist(TURN_CHOICES),
+  }),
+  v.object({ v: V, t: v.literal('mt.stroke'), stroke: StrokeSchema }),
+  v.object({ v: V, t: v.literal('mt.wb.clear') }),
+  /** Ask for the meeting whiteboard (sent when someone opens it). */
+  v.object({ v: V, t: v.literal('mt.wb.sync') }),
 ]);
 export type SpaceClientMsg = v.InferOutput<typeof SpaceClientSchema>;
 
@@ -285,6 +330,8 @@ export type SpaceServerMsg =
       tables: TableSummary[];
       dg: DrawGuessView;
       dgStrokes: Stroke[];
+      /** The meeting room (its whiteboard comes on request: mt.wb.sync). */
+      meet: MeetView;
     }
   | { v: 1; t: 'join'; peer: PeerInfo }
   | { v: 1; t: 'leave'; sid: number }
@@ -310,6 +357,10 @@ export type SpaceServerMsg =
   | { v: 1; t: 'dg.stroke'; stroke: Stroke }
   | { v: 1; t: 'dg.clear' }
   | { v: 1; t: 'dg.guess'; uid: string; name: string; text: string; ok: boolean }
+  | { v: 1; t: 'mt'; meet: MeetView }
+  | { v: 1; t: 'mt.stroke'; stroke: Stroke }
+  | { v: 1; t: 'mt.wb.clear' }
+  | { v: 1; t: 'mt.strokes'; strokes: Stroke[] }
   | { v: 1; t: 'role'; uid: string; role: Role }
   /** A member left and erased their messages, notes, events and replies. */
   | { v: 1; t: 'purge'; uid: string }

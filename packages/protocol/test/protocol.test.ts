@@ -45,6 +45,29 @@ describe('JSON messages', () => {
     expect(parseMessage(SpaceClientSchema, JSON.stringify(stroke)).ok).toBe(true);
   });
 
+  it('validates meeting room messages', () => {
+    const ok = (o: object) => parseMessage(SpaceClientSchema, JSON.stringify({ v: 1, ...o })).ok;
+    expect(ok({ t: 'mt.start', shuffle: true, secs: 90 })).toBe(true);
+    expect(ok({ t: 'mt.start', shuffle: true, secs: 45 })).toBe(false);
+    for (const t of ['mt.next', 'mt.skip', 'mt.join', 'mt.end', 'mt.hands.clear', 'mt.wb.clear', 'mt.wb.sync'])
+      expect(ok({ t })).toBe(true);
+    // updates are several lines and may leave fields empty, but no other control characters
+    expect(ok({ t: 'mt.update', yesterday: 'ทำ A\nทำ B', today: '', blockers: '' })).toBe(true);
+    expect(ok({ t: 'mt.update', yesterday: 'a\u0007', today: '', blockers: '' })).toBe(false);
+    expect(ok({ t: 'mt.update', yesterday: 'x'.repeat(301), today: '', blockers: '' })).toBe(false);
+    expect(ok({ t: 'mt.add', list: 'todo', text: 'แก้บั๊ก', who: 'บอย' })).toBe(true);
+    expect(ok({ t: 'mt.add', list: 'notes', text: 'แก้บั๊ก', who: '' })).toBe(false);
+    expect(ok({ t: 'mt.add', list: 'agenda', text: ' ', who: '' })).toBe(false);
+    expect(ok({ t: 'mt.done', id: 3, done: true })).toBe(true);
+    expect(ok({ t: 'mt.del', id: 0 })).toBe(false);
+    expect(ok({ t: 'mt.hand', up: true })).toBe(true);
+    expect(ok({ t: 'mt.config', daily: '09:30', days: [1, 2, 3, 4, 5], turnSecs: 120 })).toBe(true);
+    expect(ok({ t: 'mt.config', daily: '', days: [], turnSecs: 60 })).toBe(true);
+    expect(ok({ t: 'mt.config', daily: '9:30', days: [], turnSecs: 60 })).toBe(false);
+    expect(ok({ t: 'mt.config', daily: '09:30', days: [7], turnSecs: 60 })).toBe(false);
+    expect(ok({ t: 'mt.stroke', stroke: { c: 0, w: 2, e: false, p: [1, 2] } })).toBe(true);
+  });
+
   it('accepts WebRTC signals up to the house frame limit', () => {
     const sdp = `v=0\r\n${'a=x\r\n'.repeat(2000)}`;
     const msg = JSON.stringify({ v: 1, t: 'rtc', to: 3, data: { kind: 'sdp', type: 'offer', sdp } });
