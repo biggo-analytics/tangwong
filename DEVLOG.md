@@ -173,4 +173,7 @@
   - optional ที่ทำด้วย: J-Q-K เป็นสามเหลือง · ชื่อ "สามเหลือง" แทน "ผี (เซียน)" · บอทใช้ rules ของโต๊ะ · หน้า วิธีเล่น มีลำดับไพ่
 - Test: games 87 · worker 41 (privacy 3) · e2e 20 (10 × Chrome/WebKit, privacy 2)
 
+- หลัง push: CI บน Linux เจอ WebKit ช้ามาก (คลิกหนึ่งครั้งใช้ ~7 วินาที) จนปุ่มยืนยัน "จบเลย?" ของวาดทายคำหมดเวลาก่อนคลิกถึง → เทสใช้ `dispatchEvent('click')` · CI เขียวทั้ง Chrome และ WebKit
+- โต๊ะที่บันทึกไว้ก่อนมี `dealerCatch`/`aceStraight` จะได้ค่าใหม่ตอนโหลด (`restoreTable`)
+
 **ยังไม่ได้ทำ / ต้องให้ผู้ใช้ทำ**: deploy รอบนี้ (รอสั่ง) · ตั้ง `PRIVACY_CONTACT` · TURN key · Google/LINE key · หน้า UI ให้เจ้าของวงเลือก house rules ป๊อกเด้ง · ทดสอบ iPhone จริง
