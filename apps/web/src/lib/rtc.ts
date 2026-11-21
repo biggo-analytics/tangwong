@@ -173,7 +173,14 @@ export class Mesh {
     let link = this.links.get(from);
     switch (data.kind) {
       case 'hi':
-        if (ok && this.mySid < from && !link) this.create(from, true);
+        if (!ok || this.mySid >= from) return;
+        // "Please call me" means the peer holds no link to us. If ours never connected, its offer was lost
+        // (e.g. it arrived before they let us in, as when two people step into a private room together): start over.
+        if (link) {
+          if (!link.offerer || link.pc.connectionState === 'connected') return;
+          this.drop(from, false);
+        }
+        this.create(from, true);
         return;
       case 'bye':
         this.drop(from, false);
