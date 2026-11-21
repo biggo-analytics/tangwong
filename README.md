@@ -40,7 +40,7 @@ The name _ตั้งวง_ (tâng wong) means "to gather in a circle", the wa
 
 - **Pixel world** drawn entirely in code on a Canvas 2D: rooms, yard, lights, day/night mode, and an 8-bit radio. No image or sound files.
 - **Customisable avatars** with skin tone, hair, hairstyle, shirt colour and pattern.
-- **Movement**: WASD or arrow keys, Shift to run, click to walk, click a person for actions.
+- **Movement**: WASD or arrow keys, Shift to run, click or tap to walk, an on-screen joystick on touch screens, and click a person for actions.
 - **Interactions**: emotes, throwing items at friends, speech bubbles, statuses (free / busy / away …).
 - **Whisper room**: a private zone that only people inside can hear. It can be locked, and outsiders can knock.
 
@@ -76,10 +76,12 @@ The name _ตั้งวง_ (tâng wong) means "to gather in a circle", the wa
 - **Optional sign-in with LINE or Google** to use the same account on several devices. Only `openid profile` is requested; no email.
 - **Invite links** signed with HMAC and valid for 1–30 days.
 - **Roles**: owner, moderator, member. Owners can promote moderators; staff can remove members, and a removed member is disconnected immediately and cannot rejoin with an old link.
+- **Hand over or delete a house**: the owner can make another member the owner, or delete the house (typing its name to confirm), which disconnects everyone and erases its chat, board, tables, chips and files.
 
 ### App
 
 - **Installable PWA** with offline fallback and a service worker that precaches only hashed build assets.
+- **Phone-friendly**: a slide-out menu replaces the side panels, the control dock fits narrow screens, card tables re-lay out so hands never overlap, and inputs avoid iOS auto-zoom.
 - Thai UI with keyboard support, focus management and ARIA labels.
 
 ---
@@ -278,7 +280,7 @@ pnpm e2e
 | Worker     | `apps/worker/test` (runs in `workerd`) | Sessions, CSRF and origin checks, oversized bodies, houses, invites, roles, kick/ban, ICE endpoint, realtime house (presence, chat, near-chat, signalling, notes, schedule, whiteboard), a full table round, no card leaks to other players, replay API, ledger, allowance, transfers, league; file upload, safe serving, quota and eviction; draw & guess over the socket with alarms; Dummy with a bot over WebSockets; sign-in with a mocked provider (linking, second device, bad state/nonce/audience/issuer, open-redirect guard); LINE webhook signature, group linking, announcements and reminders |
 | Web unit   | `apps/web/test` (happy-dom)            | Formatting, storage, API client, house and table connections against a fake WebSocket                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | PWA        | `apps/web/scripts/pwa.test.mjs`        | No inline scripts, service-worker registration, precache list, CSP headers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| End-to-end | `apps/web/e2e` (Chrome)                | Two independent users: profile, house, invite link, chat, board, schedule, microphone and a **connected WebRTC peer**, a full Pok Deng round, allowance, league, removal; file sharing in chat and on the board; a draw & guess round; Dummy against a bot; installability and security headers                                                                                                                                                                                                                                                                                                             |
+| End-to-end | `apps/web/e2e` (Chrome)                | Two independent users: profile, house, invite link, chat, board, schedule, microphone and a **connected WebRTC peer**, a full Pok Deng round, allowance, league, removal; file sharing in chat and on the board; a draw & guess round; Dummy against a bot; handing over and deleting a house; a phone (Pixel 7 emulation) with the drawer, joystick, dock, chat and both card tables; installability and security headers                                                                                                                                                                                  |
 
 The end-to-end suite uses Chrome's fake media devices, so it needs no camera or microphone. Voice between two different home networks still needs a manual check.
 

@@ -1667,3 +1667,117 @@ form.danger input {
 form.danger .btn {
   align-self: flex-start;
 }
+
+/* ---------- phones and tablets ---------- */
+.side-scrim,
+.side-nav,
+.joy {
+  display: none;
+}
+@media (max-width: 900px) {
+  .side-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 29;
+    border: 0;
+    background: rgba(10, 12, 24, 0.38);
+  }
+  .side-nav {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .side-nav button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 8px 4px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--card-2);
+    color: var(--ink);
+    font: inherit;
+  }
+  .side-nav .pxi {
+    width: 20px;
+    height: 20px;
+  }
+  .side-nav small {
+    font-size: 11.5px;
+  }
+}
+@media (hover: none) and (pointer: coarse) {
+  .joy {
+    display: block;
+    position: absolute;
+    left: 18px;
+    bottom: 92px;
+    z-index: 6;
+    width: 112px;
+    height: 112px;
+    border-radius: 50%;
+    background: rgba(20, 24, 44, 0.26);
+    box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.4);
+    touch-action: none;
+  }
+  .joy.on {
+    background: rgba(20, 24, 44, 0.4);
+  }
+  .joy i {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 48px;
+    height: 48px;
+    margin: -24px 0 0 -24px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.88);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    transition: transform 0.05s;
+  }
+  #wc {
+    touch-action: none;
+  }
+}
+@media (max-width: 640px) {
+  .dock {
+    max-width: calc(100vw - 16px);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .dock::-webkit-scrollbar {
+    display: none;
+  }
+  .dk-caret {
+    display: none;
+  }
+}
+@media (max-width: 420px) {
+  .dk {
+    min-width: 36px;
+  }
+}
+@media (max-width: 640px) {
+  /* side seats stack their hand under the player so it never reaches the middle of a narrow table */
+  .t-stage .seat.left,
+  .t-stage .seat.right {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .t-stage {
+    --cw: 34px;
+    --ch: 48px;
+  }
+}
+@media (max-width: 640px) {
+  /* iOS zooms into inputs smaller than 16px */
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}

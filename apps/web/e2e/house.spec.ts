@@ -70,8 +70,8 @@ test('two friends meet in a house: invite, presence, chat, board, schedule, voic
   await b.keyboard.press('Escape');
 
   // voice: both open the microphone while standing next to each other → a WebRTC connection is established
-  await a.getByRole('button', { name: 'ปิดไมค์' }).click();
-  await b.getByRole('button', { name: 'ปิดไมค์' }).click();
+  await a.getByRole('button', { name: 'ไมค์', exact: true }).click();
+  await b.getByRole('button', { name: 'ไมค์', exact: true }).click();
   const connected = (p: Page) =>
     p.waitForFunction(
       () =>

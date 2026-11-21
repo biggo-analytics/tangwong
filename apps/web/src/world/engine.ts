@@ -107,6 +107,8 @@ export class World {
   private oy = 0;
   private first = true;
   private keys = new Set<string>();
+  /** Analog direction from the on-screen joystick, each axis -1..1. */
+  private stick = { x: 0, y: 0 };
   private target: { x: number; y: number } | null = null;
   private raf = 0;
   private last = performance.now();
@@ -317,10 +319,20 @@ export class World {
     return x >= A.FX0 && x < A.FX1 && y >= A.FY0 && y < A.FY1 ? A.UNDER : A.YARD;
   }
 
+  /** Touch joystick input; (0, 0) releases it. */
+  setStick(x: number, y: number) {
+    this.stick = { x: clamp(x, -1, 1), y: clamp(y, -1, 1) };
+  }
+
   private update(dt: number, now: number) {
     const me = this.self;
     let vx = (this.keys.has('right') ? 1 : 0) - (this.keys.has('left') ? 1 : 0);
     let vy = (this.keys.has('down') ? 1 : 0) - (this.keys.has('up') ? 1 : 0);
+    const push = Math.hypot(this.stick.x, this.stick.y);
+    if (!vx && !vy && push > 0.2) {
+      vx = this.stick.x;
+      vy = this.stick.y;
+    }
     if (vx || vy) this.target = null;
     else if (this.target) {
       const dx = this.target.x - me.x;
@@ -337,7 +349,7 @@ export class World {
       me.sit = false;
       vx /= len;
       vy /= len;
-      const run = this.keys.has('shift');
+      const run = this.keys.has('shift') || push > 0.92;
       const sp = (run ? 122 : 74) * dt;
       const bx = me.x;
       const by = me.y;

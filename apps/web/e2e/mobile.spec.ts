@@ -1,0 +1,106 @@
+import { type BrowserContext, devices, expect, type Locator, type Page, test } from '@playwright/test';
+import { onboard, person } from './helpers';
+
+const PHONE = { ...devices['Pixel 7'], locale: 'th-TH', permissions: ['microphone', 'camera'] };
+
+const noSideScroll = (p: Page) =>
+  p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1).then((ok) => expect(ok).toBe(true));
+
+async function box(l: Locator) {
+  const b = await l.boundingBox();
+  if (!b) throw new Error('not visible');
+  return b;
+}
+const overlaps = (a: { x: number; y: number; width: number; height: number }, b: typeof a) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+async function phoneHouse(browser: import('@playwright/test').Browser, errors: string[]) {
+  const ctx: BrowserContext = await browser.newContext(PHONE);
+  const p = await person(ctx, errors);
+  await p.goto('/');
+  await noSideScroll(p);
+  await onboard(p, 'ต้น');
+  await noSideScroll(p);
+  await p.getByLabel('ชื่อบ้าน').fill('บ้านมือถือ');
+  await p.getByRole('button', { name: 'สร้างบ้าน' }).click();
+  await expect(p.locator('.loc b')).toHaveText('ลานหน้าบ้าน');
+  return p;
+}
+
+test('the house works on a phone: drawer menu, joystick, dock and chat', async ({ browser }) => {
+  const errors: string[] = [];
+  const p = await phoneHouse(browser, errors);
+  await noSideScroll(p);
+  const vw = p.viewportSize()!.width;
+
+  // the dock fits on screen and every control has a name
+  const dock = await box(p.getByRole('toolbar', { name: 'แถบควบคุม' }));
+  expect(dock.x).toBeGreaterThanOrEqual(0);
+  expect(dock.x + dock.width).toBeLessThanOrEqual(vw);
+  for (const name of ['ไมค์', 'กล้อง', 'แชท', 'อื่น ๆ', 'คอลรวมทั้งบ้าน'])
+    await expect(p.getByRole('button', { name, exact: true })).toBeVisible();
+
+  // the joystick walks the avatar out of the yard and under the house
+  const joy = await box(p.locator('.joy'));
+  const cx = joy.x + joy.width / 2;
+  const cy = joy.y + joy.height / 2;
+  await p.mouse.move(cx, cy);
+  await p.mouse.down();
+  await p.mouse.move(cx, cy - 60, { steps: 4 });
+  await expect(p.locator('.loc b')).not.toHaveText('ลานหน้าบ้าน', { timeout: 6000 });
+  await p.mouse.up();
+
+  // the drawer replaces the desktop rail and side panel
+  await p.getByRole('button', { name: /เมนูบ้าน/ }).click();
+  const side = p.getByRole('complementary', { name: 'คนและวงในบ้าน' });
+  await expect(side.getByText('วงในบ้าน')).toBeInViewport();
+  await side.getByRole('navigation').getByRole('button', { name: 'บอร์ด' }).click();
+  await expect(p.getByRole('dialog', { name: 'บอร์ดใต้ถุน' })).toBeVisible();
+  await p.keyboard.press('Escape');
+  await expect(side.getByText('วงในบ้าน')).not.toBeInViewport();
+
+  await p.getByRole('button', { name: 'แชท', exact: true }).click();
+  await p.getByLabel('ข้อความ').fill('เล่นจากมือถือ');
+  await p.getByRole('button', { name: 'ส่ง' }).click();
+  await expect(p.locator('.chat').getByText('เล่นจากมือถือ')).toBeInViewport();
+  expect(errors).toEqual([]);
+});
+
+test('card tables fit a phone: Pok Deng hands never overlap, Dummy hand stays on screen', async ({ browser }) => {
+  const errors: string[] = [];
+  const p = await phoneHouse(browser, errors);
+
+  await p.getByRole('button', { name: /เมนูบ้าน/ }).click();
+  await p.locator('article.wong', { hasText: 'ป๊อกเด้ง' }).getByRole('button', { name: 'เข้าวง' }).click();
+  await p.getByRole('button', { name: /นั่งลงเล่น/ }).click();
+  await p.getByRole('button', { name: 'เติมบอท' }).first().click();
+  await p.getByRole('button', { name: 'เซียน' }).click();
+  await p.getByRole('button', { name: 'เริ่มแจกไพ่' }).click();
+  const next = p.getByRole('button', { name: 'แจกตาต่อไป' });
+  for (let i = 0; i < 60 && !(await next.isVisible()); i++) {
+    const stand = p.getByRole('button', { name: 'ไม่จั่ว' });
+    if (await stand.isVisible()) await stand.click();
+    await p.waitForTimeout(400);
+  }
+  await expect(next).toBeVisible();
+  const mine = await box(p.locator('.seat.me .hand'));
+  for (const other of await p.locator('.seat:not(.me) .hand').all()) {
+    if (!(await other.locator('.card').count())) continue;
+    expect(overlaps(mine, await box(other))).toBe(false);
+  }
+  await noSideScroll(p);
+  await p.getByRole('button', { name: 'ลุกจากวง' }).click();
+
+  await p.getByRole('button', { name: /เมนูบ้าน/ }).click();
+  await p.locator('article.wong', { hasText: 'ดัมมี่' }).getByRole('button', { name: 'เข้าวง' }).click();
+  const t = p.getByRole('region', { name: 'วงดัมมี่' });
+  await t.getByRole('button', { name: 'นั่งที่นี่' }).first().click();
+  await t.getByRole('button', { name: 'เติมบอท' }).first().click();
+  await t.getByRole('button', { name: 'บอทเซียน' }).click();
+  await t.getByRole('button', { name: 'เริ่มเกม' }).click();
+  const cards = t.getByRole('group', { name: 'ไพ่ในมือ' }).getByRole('button');
+  await expect(cards).toHaveCount(11);
+  for (const c of await cards.all()) await expect(c).toBeInViewport();
+  await noSideScroll(p);
+  expect(errors).toEqual([]);
+});

@@ -20,6 +20,7 @@ import { LeagueModal } from './League';
 import { InviteModal, MembersModal } from './Members';
 import { NextEvent, ScheduleModal } from './Schedule';
 import { TableView } from './Table';
+import { Joystick } from './Touch';
 import { VoicePop } from './Voice';
 
 type Status = 'free' | 'busy' | 'away';
@@ -83,6 +84,9 @@ export function HouseApp({ id, invite }: { id: string; invite: string | null }) 
   return <HouseShell view={view} />;
 }
 
+/** Mobile browsers have no screen capture; hide the button there. */
+const CAN_SHARE_SCREEN = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
+
 const HOUSE_ERRORS: Record<string, string> = {
   rate_limited: 'ส่งถี่เกินไป รอสักครู่',
   not_allowed: 'คุณไม่มีสิทธิ์ทำรายการนี้',
@@ -119,6 +123,8 @@ function HouseShell({ view }: { view: HouseView }) {
   const members = useSignal<Member[]>(view.members);
   const chips = useSignal<number | null>(null);
   const chatOpen = useSignal(false);
+  /** Side drawer on narrow screens (the rail and side panel are hidden there). */
+  const sideOpen = useSignal(false);
   const worldRef = useRef<World | null>(null);
   const cvRef = useRef<HTMLCanvasElement>(null);
   const [world, setWorld] = useState<World | null>(null);
@@ -224,6 +230,7 @@ function HouseShell({ view }: { view: HouseView }) {
   const whisperLocker = ents.find((e) => e.zone === 'whisper' && e.lock);
 
   const act = (a: string | null) => {
+    sideOpen.value = false;
     const w = worldRef.current;
     if (!a || !w) return;
     switch (a) {
@@ -346,7 +353,10 @@ function HouseShell({ view }: { view: HouseView }) {
         </div>
       </nav>
 
-      <aside class="side" aria-label="คนและวงในบ้าน">
+      {sideOpen.value && (
+        <button type="button" class="side-scrim" aria-label="ปิดเมนู" onClick={() => (sideOpen.value = false)} />
+      )}
+      <aside class={`side${sideOpen.value ? ' open' : ''}`} aria-label="คนและวงในบ้าน" id="house-side">
         <header class="side-head">
           <div>
             <h1>{house.house.value?.name ?? view.name}</h1>
@@ -367,6 +377,28 @@ function HouseShell({ view }: { view: HouseView }) {
             ชวน
           </button>
         </header>
+        <nav class="side-nav" aria-label="เมนูบ้าน (มือถือ)">
+          {(
+            [
+              ['sched', 'calendar', 'นัดวง'],
+              ['league', 'trophy', 'ลีก'],
+              ['board', 'note', 'บอร์ด'],
+              ['members', 'friends', 'สมาชิก'],
+            ] as const
+          ).map(([m, icon, label]) => (
+            <button
+              type="button"
+              key={m}
+              onClick={() => {
+                sideOpen.value = false;
+                modal.value = m;
+              }}
+            >
+              <Icon name={icon} />
+              <small>{label}</small>
+            </button>
+          ))}
+        </nav>
         <div class="side-scroll">
           <NextEvent house={house} onOpen={() => (modal.value = 'sched')} />
           <h2>วงในบ้าน</h2>
@@ -484,6 +516,17 @@ function HouseShell({ view }: { view: HouseView }) {
           tabIndex={0}
           aria-label="แผนที่ใต้ถุนบ้าน ใช้ WASD หรือลูกศรเพื่อเดิน คลิกเพื่อเดินไปจุดนั้น กด E เพื่อใช้ของตรงหน้า"
         />
+        <button
+          type="button"
+          class="menu-btn px"
+          aria-label="เมนูบ้าน: วง คน นัด ลีก บอร์ด"
+          aria-expanded={sideOpen.value}
+          aria-controls="house-side"
+          onClick={() => (sideOpen.value = !sideOpen.value)}
+        >
+          <Icon name="menu" />
+        </button>
+        <Joystick world={world} />
         <div class="loc px">
           <Icon name="pin" />
           <b>{zone.name}</b>
@@ -724,6 +767,7 @@ function HouseShell({ view }: { view: HouseView }) {
           <button
             type="button"
             class="dk status"
+            aria-label={`สถานะ: ${STATUS_TEXT[status.value]}`}
             onClick={() => (pop.value = pop.value === 'status' ? null : 'status')}
           >
             <Portrait pid={myPid} />
@@ -739,6 +783,7 @@ function HouseShell({ view }: { view: HouseView }) {
           <button
             type="button"
             class={`dk ${media.mic.value ? 'on' : 'off'}`}
+            aria-label="ไมค์"
             aria-pressed={media.mic.value}
             onClick={() => void media.setMic(!media.mic.value)}
           >
@@ -756,42 +801,63 @@ function HouseShell({ view }: { view: HouseView }) {
           <button
             type="button"
             class={`dk ${media.cam.value ? 'on' : 'off'}`}
+            aria-label="กล้อง"
             aria-pressed={media.cam.value}
             onClick={() => void media.setCam(!media.cam.value)}
           >
             <Icon name={media.cam.value ? 'cam' : 'camOff'} />
             <small>{media.cam.value ? 'กล้อง' : 'ปิดกล้อง'}</small>
           </button>
+          {CAN_SHARE_SCREEN && (
+            <button
+              type="button"
+              class={`dk share ${media.share.value ? 'on' : ''}`}
+              aria-label="แชร์จอ"
+              aria-pressed={media.share.value}
+              onClick={() => void media.setShare(!media.share.value)}
+            >
+              <Icon name="screen" />
+              <small>{media.share.value ? 'หยุดแชร์' : 'แชร์จอ'}</small>
+            </button>
+          )}
+          <span class="dsep" />
           <button
             type="button"
-            class={`dk ${media.share.value ? 'on' : ''}`}
-            aria-pressed={media.share.value}
-            onClick={() => void media.setShare(!media.share.value)}
+            class="dk"
+            aria-label="ปาของ"
+            onClick={() => (pop.value = pop.value === 'throw' ? null : 'throw')}
           >
-            <Icon name="screen" />
-            <small>{media.share.value ? 'หยุดแชร์' : 'แชร์จอ'}</small>
-          </button>
-          <span class="dsep" />
-          <button type="button" class="dk" onClick={() => (pop.value = pop.value === 'throw' ? null : 'throw')}>
             <Icon name="egg" />
             <small>ปาของ</small>
           </button>
-          <button type="button" class="dk" onClick={() => (pop.value = pop.value === 'emote' ? null : 'emote')}>
+          <button
+            type="button"
+            class="dk"
+            aria-label="ความรู้สึก"
+            onClick={() => (pop.value = pop.value === 'emote' ? null : 'emote')}
+          >
             <Icon name="smile" />
             <small>ความรู้สึก</small>
           </button>
-          <button type="button" class="dk accent" onClick={() => act('sit-pok')}>
+          <button type="button" class="dk accent" aria-label="ตั้งวงป๊อกเด้ง" onClick={() => act('sit-pok')}>
             <Icon name="cards" />
             <small>ตั้งวง</small>
           </button>
           <span class="dsep" />
-          <button type="button" class={`dk ${inCall.value ? 'on' : ''}`} onClick={toggleCall}>
+          <button
+            type="button"
+            class={`dk ${inCall.value ? 'on' : ''}`}
+            aria-label="คอลรวมทั้งบ้าน"
+            aria-pressed={inCall.value}
+            onClick={toggleCall}
+          >
             <Icon name="phone" />
             <small>{inCall.value ? 'ในคอล' : 'คอลรวม'}</small>
           </button>
           <button
             type="button"
             class="dk"
+            aria-label={house.unread.value > 0 ? `แชท (${house.unread.value} ข้อความใหม่)` : 'แชท'}
             onClick={() => {
               chatOpen.value = !chatOpen.value;
               house.chatOpen = chatOpen.value;
@@ -802,7 +868,12 @@ function HouseShell({ view }: { view: HouseView }) {
             <small>แชท</small>
             {house.unread.value > 0 && <i class="nbadge">{house.unread.value}</i>}
           </button>
-          <button type="button" class="dk" onClick={() => (pop.value = pop.value === 'more' ? null : 'more')}>
+          <button
+            type="button"
+            class="dk"
+            aria-label="อื่น ๆ"
+            onClick={() => (pop.value = pop.value === 'more' ? null : 'more')}
+          >
             <Icon name="more" />
             <small>อื่น ๆ</small>
           </button>
