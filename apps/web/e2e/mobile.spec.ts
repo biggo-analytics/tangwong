@@ -34,6 +34,36 @@ async function phoneHouse(browser: Browser, errors: string[]) {
   return p;
 }
 
+test('first visit asks only for a name, and the page scrolls on a short screen', async ({ browser }) => {
+  const errors: string[] = [];
+  const ctx = await browser.newContext({ ...phone(browser), viewport: { width: 390, height: 520 } });
+  const p = await person(ctx, errors);
+  await p.goto('/');
+  await expect(p.getByLabel('ชื่อที่เพื่อนเรียก')).toBeVisible();
+  // the look is random; the detailed options wait behind "แต่งเอง"
+  await expect(p.getByRole('group', { name: 'สีผิว' })).toHaveCount(0);
+  await p.getByRole('button', { name: 'แต่งเอง' }).click();
+  await expect(p.getByRole('group', { name: 'สีผิว' })).toBeVisible();
+  // the page itself scrolls (html and body never do), by wheel and by touch-style scrolling
+  const page = p.locator('.onboard');
+  expect(await page.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  expect(await page.evaluate((el) => getComputedStyle(el).overflowY)).toBe('auto');
+  if (browser.browserType().name() === 'webkit') {
+    // Playwright has no wheel or swipe on mobile WebKit; a scrollable box is what touch scrolling needs
+    await page.evaluate((el) => el.scrollBy(0, 2000));
+  } else {
+    await p.mouse.move(195, 300);
+    await p.mouse.wheel(0, 2000);
+  }
+  await expect.poll(() => page.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await expect(p.getByRole('button', { name: /^เข้าบ้าน$/ })).toBeInViewport();
+  await noSideScroll(p);
+  await p.getByLabel('ชื่อที่เพื่อนเรียก').fill('ต้น');
+  await p.getByRole('button', { name: /^เข้าบ้าน$/ }).click();
+  await expect(p.getByRole('heading', { name: 'สร้างบ้านใหม่' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('the house works on a phone: drawer menu, joystick, dock and chat', async ({ browser }) => {
   const errors: string[] = [];
   const p = await phoneHouse(browser, errors);

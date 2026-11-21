@@ -79,12 +79,17 @@ function Chips<T extends string>(props: {
   );
 }
 
-/** Create or edit the guest profile: a display name and a pixel look. */
+/**
+ * Create or edit the guest profile: a display name and a pixel look.
+ * First visit asks for the name only (the look is random and can be re-rolled); the detailed options
+ * open on request, and always when editing an existing profile.
+ */
 export function ProfileForm({ onDone, title }: { onDone?: () => void; title: string }) {
   const cur = me.value;
   const [name, setName] = useState(cur?.name ?? '');
   const [look, setLook] = useState<Look>(cur?.look ?? randomLook());
   const [busy, setBusy] = useState(false);
+  const [custom, setCustom] = useState(!!cur);
   const set = (patch: Partial<Look>) => setLook({ ...look, ...patch });
 
   const submit = async (e: Event) => {
@@ -104,12 +109,6 @@ export function ProfileForm({ onDone, title }: { onDone?: () => void; title: str
   return (
     <form class="profile px" onSubmit={submit}>
       <h2>{title}</h2>
-      <div class="look-row">
-        <Preview look={look} name={name} />
-        <button type="button" class="btn sm" onClick={() => setLook(randomLook())}>
-          สุ่มหน้าตา
-        </button>
-      </div>
       <label class="field">
         ชื่อที่เพื่อนเรียก
         <input
@@ -121,27 +120,48 @@ export function ProfileForm({ onDone, title }: { onDone?: () => void; title: str
           required
         />
       </label>
-      <Swatches label="สีผิว" colors={SKINS} value={look.skin} onPick={(skin) => set({ skin })} />
-      <Swatches label="สีผม" colors={HAIRS} value={look.hair} onPick={(hair) => set({ hair })} />
-      <Chips
-        label="ทรงผม"
-        options={HAIR_STYLES}
-        names={STYLE_NAMES}
-        value={look.style}
-        onPick={(style) => set({ style })}
-      />
-      <Swatches label="สีเสื้อ" colors={SHIRTS} value={look.shirt} onPick={(shirt) => set({ shirt })} />
-      <Chips
-        label="ลายเสื้อ"
-        options={PATTERNS}
-        names={PATTERN_NAMES}
-        value={look.pattern}
-        onPick={(pattern) => set({ pattern })}
-      />
+      <div class="look-row">
+        <Preview look={look} name={name} />
+        <div class="look-acts">
+          <button type="button" class="btn sm" onClick={() => setLook(randomLook())}>
+            สุ่มหน้าตา
+          </button>
+          {!custom && (
+            <button type="button" class="btn sm ghost" aria-expanded={false} onClick={() => setCustom(true)}>
+              แต่งเอง
+            </button>
+          )}
+        </div>
+      </div>
+      {custom && (
+        <>
+          <Swatches label="สีผิว" colors={SKINS} value={look.skin} onPick={(skin) => set({ skin })} />
+          <Swatches label="สีผม" colors={HAIRS} value={look.hair} onPick={(hair) => set({ hair })} />
+          <Chips
+            label="ทรงผม"
+            options={HAIR_STYLES}
+            names={STYLE_NAMES}
+            value={look.style}
+            onPick={(style) => set({ style })}
+          />
+          <Swatches label="สีเสื้อ" colors={SHIRTS} value={look.shirt} onPick={(shirt) => set({ shirt })} />
+          <Chips
+            label="ลายเสื้อ"
+            options={PATTERNS}
+            names={PATTERN_NAMES}
+            value={look.pattern}
+            onPick={(pattern) => set({ pattern })}
+          />
+        </>
+      )}
       <button class="btn primary lg" type="submit" disabled={busy}>
         {cur ? 'บันทึก' : 'เข้าบ้าน'}
       </button>
-      {!cur && <p class="fine">ไม่ต้องสมัครสมาชิก ระบบจำคุณไว้ในเบราว์เซอร์นี้ (คุกกี้) ชิปในเกมไม่มีมูลค่าเป็นเงิน</p>}
+      {!cur && (
+        <p class="fine">
+          ไม่ต้องสมัครสมาชิก ระบบจำคุณไว้ในเบราว์เซอร์นี้ (คุกกี้) แต่งตัวละครทีหลังได้ที่ "แก้โปรไฟล์" · ชิปในเกมไม่มีมูลค่าเป็นเงิน
+        </p>
+      )}
     </form>
   );
 }
