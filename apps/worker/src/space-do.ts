@@ -21,9 +21,11 @@ import {
   tableIdsOf,
 } from '@tangwong/games';
 import {
+  KEEP_MEET_CHAT,
   MAX_WB_STROKES,
   MEET_ZONE,
   type MeetAction,
+  type MeetChat,
   type MeetPerson,
   type MeetState,
   meetApply,
@@ -136,6 +138,7 @@ const MIGRATIONS = [
    CREATE TABLE IF NOT EXISTS dg_strokes(id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL);`,
   'ALTER TABLE events ADD COLUMN reminded INTEGER NOT NULL DEFAULT 0;',
   'CREATE TABLE IF NOT EXISTS meet_strokes(id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL);',
+  'CREATE TABLE IF NOT EXISTS meet_chat(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL);',
 ];
 /** LINE group reminder before a scheduled game. */
 export /** Record activity at most this often (each record also tells the house directory). */
@@ -297,6 +300,7 @@ export class SpaceDO extends DurableObject<Env> {
   private eraseContent(uid: string) {
     this.ctx.storage.transactionSync(() => {
       this.sql.exec('DELETE FROM chat WHERE uid = ?', uid);
+      this.sql.exec('DELETE FROM meet_chat WHERE uid = ?', uid);
       this.sql.exec('DELETE FROM notes WHERE uid = ?', uid);
       this.sql.exec('DELETE FROM events WHERE uid = ?', uid);
       const replied = this.sql
@@ -800,6 +804,13 @@ export class SpaceDO extends DurableObject<Env> {
       .map((r) => JSON.parse(r.data) as Stroke);
   }
 
+  private meetChat(): MeetChat[] {
+    return this.sql
+      .exec<Plain<MeetChat>>('SELECT id, uid, name, text, at FROM meet_chat ORDER BY id DESC LIMIT ?', KEEP_MEET_CHAT)
+      .toArray()
+      .reverse();
+  }
+
   /** Run one meeting action; when the state changes, save it and show it to the whole house. */
   private meetAct(action: MeetAction, who: { inRoom: boolean; staff: boolean }): string | null {
     const s = this.meet();
@@ -842,6 +853,23 @@ export class SpaceDO extends DurableObject<Env> {
     switch (m.t) {
       case 'mt.wb.sync':
         return this.send(ws, { v: 1, t: 'mt.strokes', strokes: this.meetStrokes() });
+      case 'mt.chat.sync':
+        if (!inRoom) return fail('not_in_room');
+        return this.send(ws, { v: 1, t: 'mt.chats', msgs: this.meetChat() });
+      case 'mt.chat': {
+        if (!inRoom) return fail('not_in_room');
+        const msg = this.sql
+          .exec<Plain<MeetChat>>(
+            'INSERT INTO meet_chat(uid, name, text, at) VALUES (?, ?, ?, ?) RETURNING id, uid, name, text, at',
+            me.uid,
+            me.name,
+            m.text,
+            Date.now(),
+          )
+          .one();
+        if (msg.id % 50 === 0) this.sql.exec('DELETE FROM meet_chat WHERE id <= ?', msg.id - KEEP_MEET_CHAT);
+        return this.toRoom({ v: 1, t: 'mt.chat', msg });
+      }
       case 'mt.stroke': {
         if (!inRoom) return fail('not_in_room');
         const n = this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM meet_strokes').one().n;

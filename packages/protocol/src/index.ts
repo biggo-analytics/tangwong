@@ -1,6 +1,14 @@
 import { type BotStyle, BotStyleSchema, type RulesShape, type ThrowItem, ThrowItemSchema } from '@tangwong/game-sdk';
 import type { DrawGuessView, LogEvent, Reveal, RoundResult } from '@tangwong/games';
-import { ITEM_TEXT_MAX, type MeetView, TURN_CHOICES, UPDATE_TEXT_MAX, WHO_MAX } from '@tangwong/meeting';
+import {
+  CHAT_TEXT_MAX,
+  ITEM_TEXT_MAX,
+  type MeetChat,
+  type MeetView,
+  TURN_CHOICES,
+  UPDATE_TEXT_MAX,
+  WHO_MAX,
+} from '@tangwong/meeting';
 import * as v from 'valibot';
 import type { Look } from './look';
 import type { Dir } from './move';
@@ -176,6 +184,9 @@ export const SpaceClientSchema = v.variant('t', [
   v.object({ v: V, t: v.literal('mt.wb.clear') }),
   /** Ask for the meeting whiteboard (sent when someone opens it). */
   v.object({ v: V, t: v.literal('mt.wb.sync') }),
+  /** The meeting chat: people in the room only; the history comes on request when they walk in. */
+  v.object({ v: V, t: v.literal('mt.chat'), text: shortText(CHAT_TEXT_MAX) }),
+  v.object({ v: V, t: v.literal('mt.chat.sync') }),
 ]);
 export type SpaceClientMsg = v.InferOutput<typeof SpaceClientSchema>;
 
@@ -361,6 +372,8 @@ export type SpaceServerMsg =
   | { v: 1; t: 'mt.stroke'; stroke: Stroke }
   | { v: 1; t: 'mt.wb.clear' }
   | { v: 1; t: 'mt.strokes'; strokes: Stroke[] }
+  | { v: 1; t: 'mt.chat'; msg: MeetChat }
+  | { v: 1; t: 'mt.chats'; msgs: MeetChat[] }
   | { v: 1; t: 'role'; uid: string; role: Role }
   /** A member left and erased their messages, notes, events and replies. */
   | { v: 1; t: 'purge'; uid: string }

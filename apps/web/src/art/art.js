@@ -283,6 +283,8 @@ function buildStatic(){
 const MEET={x:736,y:96,w:184,h:232,door:[224,268]};
 const MEET_SEATS=[[788,196,'down'],[812,196,'down'],[836,196,'down'],[860,196,'down'],[788,240,'up'],[812,240,'up'],[836,240,'up'],[860,240,'up']];
 const MEET_EXIT=[722,248];
+/* things on the map that open something when clicked */
+const SPOTS=[{id:'meetboard',r:[766,102,108,36]}];
 function drawMeetingRoom(g,R,rnd){
   const {x,y,w,h}=MEET,fy=y+48,[d0,d1]=MEET.door;
   // stepping stones from the yard to the door, slippers left outside
@@ -378,4 +380,4 @@ function setPerson(pid,name,c){const prev=PEOPLE[pid];const p={name,skin:c.skin,
   const same=prev&&prev.skin===p.skin&&prev.hair===p.hair&&prev.hairStyle===p.hairStyle&&prev.shirt===p.shirt&&prev.pattern===p.pattern;
   PEOPLE[pid]=p;if(!same){for(const k of [...spriteCache.keys()])if(k.startsWith(pid+'|'))spriteCache.delete(k);delete porCache[pid]}return p}
 export {INK,STROKE,BM,svgRows,icon,SV,SUIT_SVG,mk,rectFn,disc,outline,sprite2,mulberry32,PEOPLE,sprite,porSrc,portrait,DOG,setPerson,shade,hashStr,
-  TV,WW,WH,FX0,FY0,FX1,FY1,STATIC,PROPS,SOLIDS,ZONES,UNDER,YARD,LABELS,BULBS,LIGHTS,PROMPTS,SFX,Radio,MEET_SEATS,MEET_EXIT};
+  TV,WW,WH,FX0,FY0,FX1,FY1,STATIC,PROPS,SOLIDS,ZONES,UNDER,YARD,LABELS,BULBS,LIGHTS,PROMPTS,SFX,Radio,MEET_SEATS,MEET_EXIT,SPOTS};

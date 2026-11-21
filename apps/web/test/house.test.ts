@@ -92,6 +92,16 @@ describe('HouseSession', () => {
     expect(h.meetStrokes).toEqual([]);
     expect(seen).toEqual([null, st, null]);
 
+    // the meeting chat: history, live messages, unread count and erasure
+    const msg = (id: number, uid: string, text: string) => ({ id, uid, name: uid, text, at: id });
+    ws.receive({ v: 1, t: 'mt.chats', msgs: [msg(1, 'ux', 'เริ่มกันเลย')] });
+    ws.receive({ v: 1, t: 'mt.chat', msg: msg(2, 'ux', 'แชร์จอให้ดูนะ') });
+    ws.receive({ v: 1, t: 'mt.chat', msg: msg(3, 'me', 'โอเค') });
+    expect(h.meetChat.value.map((c) => c.text)).toEqual(['เริ่มกันเลย', 'แชร์จอให้ดูนะ', 'โอเค']);
+    expect(h.meetUnread.value).toBe(1);
+    ws.receive({ v: 1, t: 'purge', uid: 'ux' });
+    expect(h.meetChat.value.map((c) => c.text)).toEqual(['โอเค']);
+
     const emotes: string[] = [];
     h.onEmote = (_sid, e) => emotes.push(e);
     ws.receive({ v: 1, t: 'emote', sid: 2, e: 'clap' });

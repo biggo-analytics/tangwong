@@ -82,6 +82,8 @@ export const PROMPTS: Record<string, [string, string]>;
 export const MEET_SEATS: [number, number, Dir][];
 /** Where people stand after leaving the meeting room (just outside its door). */
 export const MEET_EXIT: [number, number];
+/** Clickable things on the map (the meeting whiteboard …). */
+export const SPOTS: { id: string; r: Rect }[];
 export const SFX: Sfx;
 export const Radio: { toggle(): boolean };
 export const BM: Record<string, { rows: string[]; pal: Record<string, string> }>;

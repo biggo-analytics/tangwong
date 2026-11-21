@@ -23,13 +23,13 @@ test('two teammates hold a daily standup in the meeting room', async ({ browser 
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านทีมประชุม');
 
-  // A walks in from the rail, B from the card in the side panel; both sit at the table and talk
+  // A comes in from the rail (the online meeting is the first choice), B from the card; both talk
   await a.getByRole('button', { name: 'ประชุม', exact: true }).click();
-  const roomA = a.getByRole('region', { name: 'ห้องประชุม' });
+  const roomA = a.getByRole('region', { name: 'ห้องประชุม', exact: true });
   await expect(roomA).toBeVisible();
   await expect(a.locator('.meetcard')).toContainText('1/8');
-  await b.locator('.meetcard').getByRole('button', { name: 'เข้าห้อง' }).click();
-  const roomB = b.getByRole('region', { name: 'ห้องประชุม' });
+  await b.locator('.meetcard').getByRole('button', { name: 'ประชุมออนไลน์' }).click();
+  const roomB = b.getByRole('region', { name: 'ห้องประชุม', exact: true });
   await expect(roomA.locator('.vt', { hasText: 'แพรว' })).toBeVisible();
   await expect(roomB.locator('.vt', { hasText: 'ต้น' })).toBeVisible();
   await expect(roomA).toContainText('2 คนในห้อง');
@@ -84,17 +84,86 @@ test('two teammates hold a daily standup in the meeting room', async ({ browser 
   await roomB.getByRole('tab', { name: 'ไวท์บอร์ด' }).click();
   await expect.poll(() => inked(b)).toBeGreaterThan(50);
 
+  // the meeting chat: B writes, A gets a badge, opens the chat tab and answers
+  await roomB.getByRole('button', { name: /^แชทห้องประชุม/ }).click();
+  await roomB.getByLabel('ข้อความถึงทุกคนในห้อง').fill('สไลด์อยู่ในไดรฟ์ทีม');
+  await roomB.getByRole('button', { name: 'ส่ง', exact: true }).click();
+  await expect(roomA.getByRole('button', { name: 'แชทห้องประชุม (1 ข้อความใหม่)' })).toBeVisible();
+  await roomA.getByRole('tab', { name: /แชท/ }).click();
+  await expect(roomA.locator('.mchat-list')).toContainText('สไลด์อยู่ในไดรฟ์ทีม');
+  await roomA.getByLabel('ข้อความถึงทุกคนในห้อง').fill('รับทราบ');
+  await roomA.getByRole('button', { name: 'ส่ง', exact: true }).click();
+  await expect(roomB.locator('.mchat-list li', { hasText: 'รับทราบ' })).toBeVisible();
+
   // B leaves through the door: A is alone again, and B is back on the map with the room card
   await roomB.getByRole('button', { name: 'ออกจากห้อง' }).click();
   await expect(roomB).toHaveCount(0);
   await expect(roomA).toContainText('1 คนในห้อง');
   await expect(b.locator('.meetcard')).toContainText('1/8');
 
-  // A minimises: still in the room, with a bar to reopen it
-  await roomA.getByRole('button', { name: 'ย่อห้องประชุม' }).click();
-  await expect(a.locator('.lpill', { hasText: 'ห้องประชุม' })).toBeVisible();
-  await a.getByRole('button', { name: 'เปิดห้องประชุม' }).click();
+  // A switches to sitting in the room: the map with the meeting panel beside it, then back again
+  await roomA.getByRole('button', { name: 'ในห้อง', exact: true }).click();
+  await expect(roomA).toHaveCount(0);
+  const hud = a.getByRole('region', { name: 'ห้องประชุม (ในห้อง)' });
+  await expect(hud).toBeVisible();
+  await expect(a.locator('#wc')).toBeVisible();
+  await hud.getByRole('button', { name: 'ออนไลน์', exact: true }).click();
   await expect(roomA).toBeVisible();
 
+  expect(errors).toEqual([]);
+});
+
+test('sit in the meeting room on the map: panel, standup marks, chat, whiteboard, walking out', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านนั่งทำงาน');
+
+  // both choose to sit in the room: no full-screen meeting, the map stays, the panel floats beside it
+  await a.locator('.meetcard').getByRole('button', { name: 'นั่งในห้อง' }).click();
+  await b.locator('.meetcard').getByRole('button', { name: 'นั่งในห้อง' }).click();
+  const hudA = a.getByRole('region', { name: 'ห้องประชุม (ในห้อง)' });
+  const hudB = b.getByRole('region', { name: 'ห้องประชุม (ในห้อง)' });
+  await expect(hudA).toBeVisible();
+  await expect(hudB).toBeVisible();
+  await expect(a.getByRole('region', { name: 'ห้องประชุม', exact: true })).toHaveCount(0);
+  await expect(hudA).toContainText('2 คน');
+  await expect(a.locator('.loc b')).toHaveText('ห้องประชุม');
+  // sitting in to work does not switch the microphone on by itself
+  await expect(
+    a.getByRole('toolbar', { name: 'แถบควบคุม' }).getByRole('button', { name: 'ไมค์', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'false');
+
+  // the room is one private zone: each hears the other wherever they sit
+  await expect(a.locator('.locnear')).toHaveText('ได้ยินกัน: แพรว');
+  await expect(b.locator('.locnear')).toHaveText('ได้ยินกัน: ต้น');
+
+  // the standup and a raised hand from the panel
+  await hudB.getByRole('button', { name: 'ยกมือ' }).click();
+  await expect(hudA).toContainText('✋ 1');
+  await hudA.getByLabel('สุ่มลำดับ').uncheck();
+  await hudA.getByRole('button', { name: /เริ่ม Daily standup \(2 คน\)/ }).click();
+  await expect(hudB.locator('.su-now')).toContainText('ต้น');
+
+  // chat and whiteboard from the panel
+  await hudB.getByRole('tab', { name: /แชท/ }).click();
+  await hudB.getByLabel('ข้อความถึงทุกคนในห้อง').fill('ทำงานเงียบ ๆ กันนะ');
+  await hudB.getByRole('button', { name: 'ส่ง', exact: true }).click();
+  await hudA.getByRole('tab', { name: /แชท/ }).click();
+  await expect(hudA.locator('.mchat-list')).toContainText('ทำงานเงียบ ๆ กันนะ');
+  await hudA.getByRole('button', { name: 'ไวท์บอร์ด' }).click();
+  const board = a.getByRole('region', { name: 'ไวท์บอร์ดห้องประชุม' });
+  await expect(board.locator('canvas')).toBeVisible();
+  await board.getByRole('button', { name: 'ปิดไวท์บอร์ด' }).click();
+  await expect(board).toHaveCount(0);
+
+  // the panel folds away and opens again
+  await hudA.getByRole('button', { name: 'พับแผงห้องประชุม' }).click();
+  await expect(hudA.locator('.hud-turn')).toContainText('ตาพูด');
+  await hudA.getByRole('button', { name: 'กางแผงห้องประชุม' }).click();
+
+  // walking out of the door ends the meeting view
+  await hudB.getByRole('button', { name: 'ออก' }).click();
+  await expect(hudB).toHaveCount(0);
+  await expect(b.locator('.loc b')).not.toHaveText('ห้องประชุม');
+  await expect(hudA).toContainText('1 คน');
   expect(errors).toEqual([]);
 });

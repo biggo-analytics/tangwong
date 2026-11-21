@@ -60,12 +60,46 @@
   color: var(--accent);
 }
 
-/* ---------- the meeting screen ---------- */
-.call.meet {
+/* ---------- the meeting screen (online) and the panel over the map (in the room) ---------- */
+.meet {
   --m-panel: #1c1f36;
   --m-panel-2: #262a46;
   --m-line: rgba(255, 255, 255, 0.09);
   --m-ink-2: #a6aac6;
+}
+.meet-mode {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  margin: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.meet-mode button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--m-ink-2);
+}
+.meet-mode button .pxi {
+  width: 14px;
+  height: 14px;
+}
+.meet-mode button[aria-pressed="true"] {
+  background: #f2f3fa;
+  color: #14162a;
+}
+.cb {
+  position: relative;
+}
+.cb .nbadge {
+  top: 2px;
+  right: 4px;
 }
 .meet .m-ico {
   display: grid;
@@ -171,9 +205,14 @@
   grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
 }
 .meet .call-body:not(.spot) .vgrid {
-  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 360px));
+  display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   align-content: center;
+}
+.meet .call-body:not(.spot) .vgrid .vt {
+  flex: 1 1 220px;
+  max-width: 360px;
 }
 .meet .vt {
   border: 0;
@@ -281,6 +320,7 @@
   border-color: var(--m-line);
 }
 .meet-board .wbwrap {
+  box-shadow: none;
   flex: 1;
   min-height: 0;
   display: grid;
@@ -323,6 +363,19 @@
   background: var(--m-panel-2);
   color: #fff;
   box-shadow: none;
+}
+.meet-tabs.tabs button {
+  white-space: nowrap;
+}
+.tdot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 5px;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: #2db563;
+  box-shadow: 0 0 0 3px rgba(45, 181, 99, 0.25);
 }
 .meet-tabs.tabs span {
   margin-left: 5px;
@@ -790,6 +843,237 @@
   }
   .cb-sep {
     display: none;
+  }
+}
+
+/* ---------- in the room: the panel floats over the map ---------- */
+.meet-hud {
+  position: absolute;
+  left: 14px;
+  top: 62px;
+  z-index: 5;
+  width: min(360px, calc(100% - 28px));
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  background: rgba(20, 22, 42, 0.95);
+  color: #ecedf6;
+  box-shadow: 0 14px 40px rgba(10, 12, 30, 0.35);
+  overflow: hidden;
+}
+.meet-hud.open {
+  bottom: 86px;
+}
+.hud-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 8px 12px;
+}
+.hud-head .m-ico {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  flex: none;
+}
+.hud-head .ttl {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.hud-head .ttl b {
+  font: 500 15px var(--f-display);
+}
+.hud-head .ttl span {
+  font-size: 11.5px;
+  color: var(--m-ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.hud-head .meet-mode button {
+  padding: 4px 8px;
+}
+.hud-fold {
+  color: #c3c6dd;
+  background: rgba(255, 255, 255, 0.07);
+}
+.hud-turn {
+  margin: 0 10px 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  text-align: left;
+  font-size: 13px;
+  color: #2a2210;
+  background: #f2b92e;
+  font-variant-numeric: tabular-nums;
+}
+.hud-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--m-line);
+}
+.hud-panel .meet-tabs.tabs {
+  padding: 6px 8px;
+}
+.hud-panel .meet-tabs.tabs button {
+  padding: 5px 4px;
+  font-size: 12.5px;
+}
+.hud-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--m-line);
+}
+.hud-bar .btn {
+  position: relative;
+  gap: 5px;
+}
+.hud-bar .btn.on {
+  background: rgba(242, 185, 46, 0.25);
+  color: #f2b92e;
+}
+.hud-bar .btn.stop {
+  margin-left: auto;
+  background: #e5484d;
+  color: #fff;
+}
+.hud-bar .nbadge {
+  top: -6px;
+  right: -6px;
+}
+.meet-wbpop {
+  position: absolute;
+  z-index: 6;
+  top: 62px;
+  bottom: 86px;
+  left: calc(min(360px, 100% - 28px) + 28px);
+  right: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border-radius: 16px;
+  background: rgba(20, 22, 42, 0.96);
+  color: #ecedf6;
+  box-shadow: 0 14px 40px rgba(10, 12, 30, 0.35);
+}
+.meet-wbpop > header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.meet-wbpop > header b {
+  font: 500 15px var(--f-display);
+}
+.meet-wbpop > header .muted {
+  flex: 1;
+}
+.meet-wbpop > header .icon-btn {
+  color: #c3c6dd;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+/* ---------- meeting chat (แชทกลางของห้อง) ---------- */
+.mchat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  min-height: 240px;
+}
+.mchat-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mchat-list > li {
+  max-width: 88%;
+  align-self: flex-start;
+  margin-top: 6px;
+}
+.mchat-list > li.cont {
+  margin-top: 0;
+}
+.mchat-list > li.mine {
+  align-self: flex-end;
+}
+.mchat-list header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+  font-size: 12px;
+}
+.mchat-list header .por {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+}
+.mchat-list header b {
+  color: #fff;
+}
+.mchat-list header time {
+  color: var(--m-ink-2);
+  font-size: 11px;
+}
+.mchat-list li.mine header {
+  justify-content: flex-end;
+}
+.mchat-list p {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: var(--m-panel-2);
+  color: #f2f3fa;
+  font-size: 13.5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mchat-list li.mine p {
+  background: #4a4fe0;
+}
+.mchat-form {
+  display: flex;
+  gap: 6px;
+}
+.mchat-form input {
+  flex: 1;
+  min-width: 0;
+  font: 14px var(--f-body);
+  color: #f2f3fa;
+  background: #14162a;
+  border: 1px solid var(--m-line);
+  border-radius: 9px;
+  padding: 8px 10px;
+}
+
+@media (max-width: 640px) {
+  .meet-hud {
+    left: 8px;
+    right: 8px;
+    top: 112px;
+    width: auto;
+  }
+  .meet-hud.open {
+    bottom: auto;
+    height: min(58vh, calc(100% - 200px));
+  }
+  .hud-head .ttl span {
+    display: none;
+  }
+  .meet-wbpop {
+    inset: 60px 8px 76px;
   }
 }
 

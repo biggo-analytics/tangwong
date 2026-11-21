@@ -60,8 +60,18 @@ interface Ctx {
   locked: () => boolean;
   /** A full-screen view (the meeting room) is open: arrow keys must not walk the character away. */
   blocked?: () => boolean;
+  /** Meeting marks over avatars: the standup speaker and raised hands (uid → place in the queue, from 1). */
+  marks?: () => MeetMarks | null;
+  /** Someone clicked a spot on the map (e.g. the meeting whiteboard). Return true when it was handled. */
+  onSpot?: (spot: string) => boolean;
   onPerson: (sid: number, at: { x: number; y: number }) => void;
 }
+export interface MeetMarks {
+  speaker: string | null;
+  hands: ReadonlyMap<string, number>;
+}
+const GOLD = '#F2B92E';
+const TALK = '#2DB563';
 
 const itemCache = new Map<string, HTMLCanvasElement>();
 function itemSprite(name: string): HTMLCanvasElement {
@@ -204,6 +214,25 @@ export class World {
     return false;
   }
 
+  /**
+   * Two people may pick the same free chair at the same moment (each browser chooses on its own). The one who
+   * came into the house later (higher session id) moves to another free chair.
+   */
+  private keepOwnChair() {
+    const me = this.self;
+    if (!me.sit) return;
+    const near = (p: { x: number; y: number }, x: number, y: number) => Math.abs(p.x - x) < 4 && Math.abs(p.y - y) < 4;
+    const mine = A.MEET_SEATS.find(([x, y]) => near(me, x, y));
+    if (!mine) return;
+    const mySid = this.c.house.sid.value;
+    const others = [...this.c.house.ents.values()];
+    if (!others.some((e) => e.sid < mySid && near({ x: e.tx, y: e.ty }, mine[0], mine[1]))) return;
+    const free = A.MEET_SEATS.find(
+      ([x, y]) => !others.some((e) => near({ x: e.tx, y: e.ty }, x, y)) && !near(me, x, y),
+    );
+    if (free) this.sitAt(free[0], free[1], free[2]);
+  }
+
   /** Step out of the meeting room through its door. */
   leaveMeeting() {
     const [x, y] = A.MEET_EXIT;
@@ -306,6 +335,10 @@ export class World {
           this.c.onPerson(p.sid, { x: e.clientX, y: e.clientY });
           return;
         }
+      }
+      for (const s of A.SPOTS) {
+        const [x, y, w, h] = s.r;
+        if (wx >= x && wx < x + w && wy >= y && wy < y + h && this.c.onSpot?.(s.id)) return;
       }
       this.target = { x: clamp(wx, 4, A.WW - 4), y: clamp(wy, 4, A.WH - 4) };
       this.cv.focus();
@@ -419,6 +452,7 @@ export class World {
     if (now - this.lastVoice > 400) {
       this.lastVoice = now;
       this.voice();
+      if (this.zone.value.id === 'meet') this.keepOwnChair();
     }
     this.flying = this.flying.filter((f) => {
       if (now - f.t0 < f.dur) return true;
@@ -597,6 +631,8 @@ export class World {
     for (const e of house.ents.values()) list.push({ y: e.y, pid: ensurePerson(e.uid, e.name, e.look), e });
     list.push({ y: 222, pid: 'dog' });
     list.sort((a, b) => a.y - b.y);
+    const marks = this.c.marks?.() ?? null;
+    const speakerPid = marks?.speaker ? (marks.speaker === this.c.me.uid ? myPid : pidOf(marks.speaker)) : null;
     for (const it of list) {
       if (it.prop) {
         it.prop.draw(g, now);
@@ -610,6 +646,14 @@ export class World {
       const fr = e.moving ? ([1, 0, 2, 0][Math.floor(e.walk) % 4] ?? 0) : 0;
       const x = Math.round(e.x);
       const y = Math.round(e.y);
+      if (it.pid === speakerPid) {
+        // the standup speaker stands in a soft gold spotlight
+        const pulse = 0.35 + 0.15 * Math.sin(now / 260);
+        g.fillStyle = `rgba(242,185,46,${pulse})`;
+        g.beginPath();
+        g.ellipse(x, y, 11, 4.5, 0, 0, Math.PI * 2);
+        g.fill();
+      }
       if (!e.sit) {
         g.fillStyle = 'rgba(0,0,0,.22)';
         g.fillRect(x - 5, y - 1, 10, 2);
@@ -661,8 +705,10 @@ export class World {
     const near = new Set(this.nearby.value);
     const remote = this.c.mesh.remote.value;
     const tagFont = `600 ${Math.round(11.5 * d)}px Anuphan, "Noto Sans Thai", sans-serif`;
+    const talking = this.c.mesh.speaking.value;
     const people: {
       key: string;
+      uid: string;
       pid: string;
       name: string;
       e: Self;
@@ -670,10 +716,12 @@ export class World {
       tile: boolean;
       cam: MediaStream | null;
       mic: boolean;
+      talk: boolean;
       status: keyof typeof STATUS_HEX;
     }[] = [];
     people.push({
       key: 'me',
+      uid: this.c.me.uid,
       pid: myPid,
       name: 'คุณ',
       e: me,
@@ -681,11 +729,13 @@ export class World {
       tile: near.size > 0,
       cam: this.c.media.camStream.value,
       mic: this.c.media.mic.value,
+      talk: near.size > 0 && this.c.media.mic.value && this.c.media.level.value > 0.08,
       status: this.c.status(),
     });
     for (const e of house.ents.values()) {
       people.push({
         key: String(e.sid),
+        uid: e.uid,
         pid: pidOf(e.uid),
         name: e.name,
         e,
@@ -693,6 +743,7 @@ export class World {
         tile: near.has(e.sid),
         cam: e.cam ? (remote.get(e.sid)?.cam ?? null) : null,
         mic: e.mic,
+        talk: talking.has(e.sid),
         status: e.status,
       });
     }
@@ -731,6 +782,14 @@ export class World {
         g.fillStyle = '#fff';
         g.fillText(p.name, x + 7 * d, head + ts - 9.5 * d);
         g.restore();
+        const ring = p.uid === marks?.speaker ? GOLD : p.talk ? TALK : null;
+        if (ring) {
+          g.strokeStyle = ring;
+          g.lineWidth = 3 * d;
+          g.beginPath();
+          g.roundRect(x - 1.5 * d, head - 1.5 * d, ts + 3 * d, ts + 3 * d, 11 * d);
+          g.stroke();
+        }
         if (!p.mic) {
           g.fillStyle = '#E5484D';
           g.beginPath();
@@ -751,6 +810,14 @@ export class World {
         const x = cx - w / 2;
         const y = top - h;
         rrect(g, x, y, w, h, 7 * d, p.you ? 'rgba(74,79,224,.95)' : 'rgba(30,33,54,.9)');
+        const ring = p.uid === marks?.speaker ? GOLD : p.talk ? TALK : null;
+        if (ring) {
+          g.strokeStyle = ring;
+          g.lineWidth = 2 * d;
+          g.beginPath();
+          g.roundRect(x - 1 * d, y - 1 * d, w + 2 * d, h + 2 * d, 8 * d);
+          g.stroke();
+        }
         g.fillStyle = STATUS_HEX[p.status];
         g.beginPath();
         g.arc(x + 10 * d, y + h / 2, 3.2 * d, 0, 7);
@@ -758,6 +825,27 @@ export class World {
         g.fillStyle = '#fff';
         g.fillText(p.name, x + 18 * d, y + h / 2 + 0.5);
         head = y;
+      }
+      if (marks) {
+        const hand = marks.hands.get(p.uid);
+        const badges: { text: string; bg: string; ink: string }[] = [];
+        if (p.uid === marks.speaker) badges.push({ text: 'ตาพูด', bg: GOLD, ink: '#2A2210' });
+        if (hand !== undefined) badges.push({ text: `✋ ${hand}`, bg: '#FFF4D6', ink: '#5A4310' });
+        if (badges.length) {
+          g.font = `700 ${Math.round(10.5 * d)}px Anuphan, "Noto Sans Thai", sans-serif`;
+          const bh = 18 * d;
+          const widths = badges.map((b) => g.measureText(b.text).width + 14 * d);
+          let bx = cx - (widths.reduce((a, b) => a + b, 0) + (badges.length - 1) * 4 * d) / 2;
+          const by = head - bh - 4 * d;
+          badges.forEach((b, i) => {
+            const bw = widths[i]!;
+            rrect(g, bx, by, bw, bh, 9 * d, b.bg);
+            g.fillStyle = b.ink;
+            g.fillText(b.text, bx + 7 * d, by + bh / 2 + 0.5);
+            bx += bw + 4 * d;
+          });
+          head = by;
+        }
       }
       const say = e.say;
       if (say && say.until > now) {

@@ -150,8 +150,8 @@ test('the meeting room fits a phone: stage, standup panel and controls', async (
 
   // in from the drawer's room card
   await p.getByRole('button', { name: /เมนูบ้าน/ }).click();
-  await p.locator('.meetcard').getByRole('button', { name: 'เข้าห้อง' }).click();
-  const room = p.getByRole('region', { name: 'ห้องประชุม' });
+  await p.locator('.meetcard').getByRole('button', { name: 'ประชุมออนไลน์' }).click();
+  const room = p.getByRole('region', { name: 'ห้องประชุม', exact: true });
   await expect(room).toBeVisible();
   await noSideScroll(p);
 
@@ -173,6 +173,16 @@ test('the meeting room fits a phone: stage, standup panel and controls', async (
   await expect(room.locator('.su-now')).toContainText('ต้น (คุณ)');
   await room.getByRole('button', { name: 'จบสแตนด์อัป' }).click();
   await expect(room.locator('.su-sum').first()).toBeVisible();
+
+  // sitting in the room on a phone: the panel stays on screen and leaves room for the map
+  await room.getByRole('button', { name: 'ในห้อง', exact: true }).click();
+  const hud = p.getByRole('region', { name: 'ห้องประชุม (ในห้อง)' });
+  const h = await box(hud);
+  expect(h.x).toBeGreaterThanOrEqual(0);
+  expect(h.x + h.width).toBeLessThanOrEqual(vw + 1);
+  expect(h.y + h.height).toBeLessThan(vh);
+  await noSideScroll(p);
+  await hud.getByRole('button', { name: 'ออนไลน์', exact: true }).click();
 
   await room.getByRole('button', { name: 'ออกจากห้อง' }).click();
   await expect(room).toHaveCount(0);

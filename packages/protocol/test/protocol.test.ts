@@ -66,6 +66,10 @@ describe('JSON messages', () => {
     expect(ok({ t: 'mt.config', daily: '9:30', days: [], turnSecs: 60 })).toBe(false);
     expect(ok({ t: 'mt.config', daily: '09:30', days: [7], turnSecs: 60 })).toBe(false);
     expect(ok({ t: 'mt.stroke', stroke: { c: 0, w: 2, e: false, p: [1, 2] } })).toBe(true);
+    expect(ok({ t: 'mt.chat', text: 'สวัสดีทุกคน' })).toBe(true);
+    expect(ok({ t: 'mt.chat', text: '  ' })).toBe(false);
+    expect(ok({ t: 'mt.chat', text: 'x'.repeat(501) })).toBe(false);
+    expect(ok({ t: 'mt.chat.sync' })).toBe(true);
   });
 
   it('accepts WebRTC signals up to the house frame limit', () => {

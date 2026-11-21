@@ -1,5 +1,5 @@
 import { batch, useComputed, useSignal } from '@preact/signals';
-import { MEET_ZONE, nextDaily } from '@tangwong/meeting';
+import { currentTurn, MEET_ZONE, type MeetView, nextDaily } from '@tangwong/meeting';
 import type { HouseView, Member, TableSummary, ThrowItem } from '@tangwong/protocol';
 import { EMOTES } from '@tangwong/protocol';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -11,14 +11,14 @@ import { LocalMedia } from '../lib/media';
 import { Mesh } from '../lib/rtc';
 import { forgetHouse, me, mode, navigate, rememberHouse, setMode, toast } from '../lib/store';
 import { fmt, storeGet, storeSet } from '../lib/util';
-import { EMOJI, ITEMS, STATUS_HEX, World } from '../world/engine';
+import { EMOJI, ITEMS, type MeetMarks, STATUS_HEX, World } from '../world/engine';
 import { ensurePerson, pidOf } from '../world/people';
 import { BoardModal } from './Board';
 import { CallOverlay, ScreenStage } from './Call';
 import { ChatPanel } from './Chat';
 import { ConfirmButton, Icon, Modal, Portrait } from './common';
 import { LeagueModal } from './League';
-import { MeetCard, MeetingRoom, peopleInRoom } from './Meeting';
+import { MeetBoardPanel, MeetCard, MeetingHud, MeetingRoom, type MeetMode, type MeetTab } from './Meeting';
 import { InviteModal, MembersModal } from './Members';
 import { NextEvent, ScheduleModal } from './Schedule';
 import { isStaff, TableCard, TablePicker, TableRulesModal, TablesModal } from './Tables';
@@ -145,8 +145,13 @@ function HouseShell({ view }: { view: HouseView }) {
   const status = useSignal<Status>('free');
   const inCall = useSignal(false);
   const callOpen = useSignal(false);
-  /** The meeting room screen is open (we sit in the room). */
-  const meetOpen = useSignal(false);
+  /** How we sit in the meeting room: the full-screen meeting, or on the map with a panel beside it. */
+  const meetMode = useSignal<MeetMode>(storeGet<MeetMode>('tw-meet-mode', 'online'));
+  const meetTab = useSignal<MeetTab>('standup');
+  /** The meeting whiteboard over the map (in-room view). */
+  const boardOpen = useSignal(false);
+  /** The view chosen on the way in, applied once the character is inside the room. */
+  const pendingMode = useRef<MeetMode | null>(null);
   const locked = useSignal(false);
   const deaf = useSignal(false);
   const table = useSignal<string | null>(null);
@@ -191,7 +196,14 @@ function HouseShell({ view }: { view: HouseView }) {
       status: () => status.value,
       inCall: () => inCall.value,
       locked: () => locked.value,
-      blocked: () => meetOpen.value,
+      // the full-screen meeting (and the whiteboard over the map) keep the arrow keys from walking us out
+      blocked: () => worldRef.current?.zone.value.id === MEET_ZONE && (meetMode.value === 'online' || boardOpen.value),
+      marks: () => meetMarks(house.meet.value),
+      onSpot: (spot) => {
+        if (spot !== 'meetboard' || worldRef.current?.zone.value.id !== MEET_ZONE) return false;
+        if (meetMode.value === 'room') boardOpen.value = true;
+        return true;
+      },
       onPerson: (sid, at) => {
         person.value = { sid, ...at };
       },
@@ -352,31 +364,48 @@ function HouseShell({ view }: { view: HouseView }) {
     }
   };
 
+  const inMeeting = zone.id === MEET_ZONE;
   useEffect(() => {
     if (zone.id !== 'whisper' && locked.value) locked.value = false;
-    // walked out of the meeting room (with the screen minimised): close it
-    if (zone.id !== MEET_ZONE && meetOpen.value) meetOpen.value = false;
+    mesh.watchLevels(inMeeting);
+    if (inMeeting) {
+      // in through a button: the view chosen there; walked in through the door: sit in the room on the map
+      meetMode.value = pendingMode.current ?? 'room';
+      pendingMode.current = null;
+      house.meetUnread.value = 0;
+      house.send({ t: 'mt.chat.sync' });
+    } else boardOpen.value = false;
   }, [zone.id]);
 
-  /** Sit at the meeting table (walking there if needed) and open the meeting room. */
-  const enterMeeting = () => {
+  const setMeetMode = (mode: MeetMode) => {
+    meetMode.value = mode;
+    storeSet('tw-meet-mode', mode);
+    if (mode === 'online') boardOpen.value = false;
+  };
+
+  /** Sit at the meeting table (getting there if needed) in the chosen view. */
+  const enterMeeting = (mode: MeetMode = meetMode.value) => {
     sideOpen.value = false;
     const w = worldRef.current;
     if (!w) return;
     if (house.status.value !== 'open') return toast('กำลังเชื่อมต่อบ้าน รอสักครู่');
-    if (w.zone.value.id !== MEET_ZONE || !w.self.sit) {
+    const inside = w.zone.value.id === MEET_ZONE;
+    storeSet('tw-meet-mode', mode);
+    if (inside) meetMode.value = mode;
+    else pendingMode.current = mode;
+    if (!inside || !w.self.sit) {
       if (!w.sitAtMeeting()) toast('เก้าอี้เต็มแล้ว ยืนร่วมประชุมได้ (เสียงและภาพต่อได้ครั้งละ 8 คน)', 4000);
     }
-    meetOpen.value = true;
     mesh.resumeAudio();
-    if (!media.mic.value) {
+    if (inside) return;
+    if (mode === 'online' && !media.mic.value) {
       void media.setMic(true);
       toast('เข้าห้องประชุมแล้ว เปิดไมค์ให้แล้ว คนนอกห้องไม่ได้ยิน', 3500);
-    }
+    } else if (mode === 'room') toast('นั่งในห้องประชุมแล้ว คนในห้องได้ยินกันเมื่อเปิดไมค์ คนนอกห้องไม่ได้ยิน', 3500);
   };
 
   const leaveMeeting = () => {
-    meetOpen.value = false;
+    boardOpen.value = false;
     if (media.share.value) void media.setShare(false);
     worldRef.current?.leaveMeeting();
   };
@@ -394,7 +423,8 @@ function HouseShell({ view }: { view: HouseView }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || table.value || modal.value || meetOpen.value) return;
+      const fullMeeting = worldRef.current?.zone.value.id === MEET_ZONE && meetMode.value === 'online';
+      if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || table.value || modal.value || fullMeeting) return;
       if (e.code === 'KeyE') act(worldRef.current?.zone.value.act ?? null);
       if (e.code === 'Enter') {
         chatOpen.value = true;
@@ -457,7 +487,7 @@ function HouseShell({ view }: { view: HouseView }) {
           <Icon name="note" />
           <small>บอร์ด</small>
         </button>
-        <button type="button" class="rail-btn" onClick={enterMeeting}>
+        <button type="button" class="rail-btn" onClick={() => enterMeeting()}>
           <Icon name="meet" />
           <small>ประชุม</small>
         </button>
@@ -518,7 +548,7 @@ function HouseShell({ view }: { view: HouseView }) {
         </nav>
         <div class="side-scroll">
           <NextEvent house={house} onOpen={() => (modal.value = 'sched')} />
-          <MeetCard house={house} here={zone.id === MEET_ZONE} onEnter={enterMeeting} />
+          <MeetCard house={house} here={inMeeting} mode={meetMode.value} onEnter={enterMeeting} />
           <div class="side-h">
             <h2>วงในบ้าน</h2>
             {isStaff(role) && (
@@ -699,34 +729,31 @@ function HouseShell({ view }: { view: HouseView }) {
           </div>
         )}
         <ScreenStage house={house} mesh={mesh} near={near} />
-        {meetOpen.value && (
+        {inMeeting && meetMode.value === 'online' && (
           <MeetingRoom
             house={house}
             media={media}
             mesh={mesh}
             members={members.value}
-            onMin={() => (meetOpen.value = false)}
+            tab={meetTab.value}
+            onTab={(t) => (meetTab.value = t)}
+            onMode={setMeetMode}
             onLeave={leaveMeeting}
-            onChat={() => {
-              chatOpen.value = !chatOpen.value;
-              house.chatOpen = chatOpen.value;
-              house.unread.value = 0;
-            }}
           />
         )}
-        {zone.id === MEET_ZONE && !meetOpen.value && (
-          <div class="livebar">
-            <div class="lpill">
-              <i class="gd" />
-              <span>ห้องประชุม · {peopleInRoom(house).length + 1} คน</span>
-              <button type="button" class="btn sm" onClick={enterMeeting}>
-                เปิดห้องประชุม
-              </button>
-              <button type="button" class="btn sm stop" onClick={leaveMeeting}>
-                ออก
-              </button>
-            </div>
-          </div>
+        {inMeeting && meetMode.value === 'room' && (
+          <MeetingHud
+            house={house}
+            members={members.value}
+            tab={meetTab.value}
+            onTab={(t) => (meetTab.value = t)}
+            onMode={setMeetMode}
+            onBoard={() => (boardOpen.value = true)}
+            onLeave={leaveMeeting}
+          />
+        )}
+        {inMeeting && meetMode.value === 'room' && boardOpen.value && (
+          <MeetBoardPanel house={house} onClose={() => (boardOpen.value = false)} />
         )}
         {callOpen.value && (
           <CallOverlay
@@ -1101,6 +1128,20 @@ function HouseShell({ view }: { view: HouseView }) {
   );
 }
 
+let marksFor: MeetView | null = null;
+let marksCache: MeetMarks | null = null;
+/** What the map draws over avatars in the meeting room; rebuilt only when the meeting changes. */
+function meetMarks(meet: MeetView | null): MeetMarks | null {
+  if (meet !== marksFor) {
+    marksFor = meet;
+    marksCache =
+      meet && (meet.standup || meet.hands.length)
+        ? { speaker: currentTurn(meet)?.uid ?? null, hands: new Map(meet.hands.map((h, i) => [h.uid, i + 1])) }
+        : null;
+  }
+  return marksCache;
+}
+
 function PersonMenu(props: {
   sid: number;
   at: { x: number; y: number };
@@ -1263,8 +1304,9 @@ function HelpModal({ open, onClose }: { open: boolean; onClose: () => void }) {
             <b>คอลรวม</b> ทุกคนที่กดเข้าคอลได้ยินกันทั้งบ้าน ไม่ว่าจะอยู่ตรงไหน
           </li>
           <li>
-            <b>ห้องประชุม</b> กด "ประชุม" หรือเดินเข้าห้องประชุมข้างบ้าน คนในห้องคุยกันได้พร้อมกันสูงสุด 8 คน คนนอกห้องไม่ได้ยิน มีแชร์จอ
-            ไวท์บอร์ดของห้อง ยกมือ และ Daily standup จับเวลาคนละรอบ พร้อมจดวาระและงานที่ต้องทำ
+            <b>ห้องประชุม</b> คนในห้องคุยกันได้พร้อมกันสูงสุด 8 คน คนนอกห้องไม่ได้ยิน มี 2 แบบ: <b>ประชุมออนไลน์</b> จอประชุมเต็มจอ หรือ{' '}
+            <b>นั่งในห้อง</b> เห็นทุกคนนั่งรอบโต๊ะบนแผนที่ (เดินเข้าประตูก็เป็นแบบนี้) สลับได้ตลอด · มีแชร์จอ ไวท์บอร์ดของห้อง
+            (กดที่กระดานบนผนังได้) แชทกลางของห้อง ยกมือ และ Daily standup จับเวลาคนละรอบ พร้อมจดวาระและงานที่ต้องทำ
           </li>
           <li>
             <b>ตั้งวง</b> เดินไปที่เสื่อแล้วกด E หรือกดปุ่ม "ตั้งวง" ชวนเพื่อนนั่ง หรือเติมบอท 3 ระดับ

@@ -144,3 +144,33 @@ it('lets staff set the daily time, keeps the agenda and action items, and erases
   expect(after.todo).toEqual([]);
   expect(JSON.stringify(after)).not.toContain('แพรว');
 });
+
+it('keeps a meeting chat for the people in the room, with history for late joiners and erasure', async () => {
+  const { b, house, ca, cb, cc } = await threeInHouse();
+  ca.send({ t: 'mt.chat', text: 'จากข้างนอก' });
+  expect((await ca.next('error')).code).toBe('mt_not_in_room');
+  ca.send({ t: 'mt.chat.sync' });
+  expect((await ca.next('error')).code).toBe('mt_not_in_room');
+
+  ca.send({ t: 'state', zone: 'meet', ...STATE });
+  cb.send({ t: 'state', zone: 'meet', ...STATE });
+  await cc.next('state', (m) => m.zone === 'meet');
+  await cc.next('state', (m) => m.zone === 'meet');
+  ca.send({ t: 'mt.chat', text: 'ลิงก์เอกสาร https://example.com/doc' });
+  expect((await cb.next('mt.chat')).msg).toMatchObject({ name: 'ต้น', text: 'ลิงก์เอกสาร https://example.com/doc' });
+  await ca.next('mt.chat'); // the sender gets it too, with its id
+  cb.send({ t: 'mt.chat', text: 'รับทราบ' });
+  await ca.next('mt.chat', (m) => m.msg.text === 'รับทราบ');
+  expect(cc.msgs.some((m) => m.t === 'mt.chat')).toBe(false); // บอย is outside
+
+  // บอย walks in later and reads what was said
+  cc.send({ t: 'state', zone: 'meet', ...STATE });
+  cc.send({ t: 'mt.chat.sync' });
+  expect((await cc.next('mt.chats')).msgs.map((m) => m.text)).toEqual(['ลิงก์เอกสาร https://example.com/doc', 'รับทราบ']);
+
+  // แพรว erases her data: her messages go
+  await api(`/api/houses/${house.id}/forget-me`, { method: 'POST', body: {}, cookie: b.cookie });
+  await cc.next('purge', (m) => m.uid === b.uid);
+  cc.send({ t: 'mt.chat.sync' });
+  expect((await cc.next('mt.chats')).msgs.map((m) => m.text)).toEqual(['ลิงก์เอกสาร https://example.com/doc']);
+});

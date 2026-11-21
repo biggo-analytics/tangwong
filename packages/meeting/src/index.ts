@@ -28,6 +28,9 @@ export const VIEW_UPDATE_DAYS = 3;
 export const KEEP_HISTORY = 10;
 /** Strokes kept on the meeting whiteboard. */
 export const MAX_WB_STROKES = 1500;
+/** The meeting chat (แชทกลาง of the room): longest message and how many are kept. */
+export const CHAT_TEXT_MAX = 500;
+export const KEEP_MEET_CHAT = 200;
 /** A standup still open after this long was abandoned; starting a new one closes it. */
 export const STALE_STANDUP_MS = 3 * 3_600_000;
 /** Shown in place of a name after that person asked to be forgotten. */
@@ -77,6 +80,13 @@ export interface Item extends MeetPerson {
   text: string;
   done: boolean;
   who: string;
+  at: number;
+}
+
+/** One message in the meeting chat. Only people in the room send and read it; it stays for late joiners. */
+export interface MeetChat extends MeetPerson {
+  id: number;
+  text: string;
   at: number;
 }
 

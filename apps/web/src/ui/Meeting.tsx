@@ -72,7 +72,19 @@ export function peopleInRoom(house: HouseSession): PeerInfo[] {
 }
 
 /** The meeting room in the side panel: who is inside, the standup, and the way in. */
-export function MeetCard({ house, here, onEnter }: { house: HouseSession; here: boolean; onEnter: () => void }) {
+export type MeetMode = 'online' | 'room';
+
+export function MeetCard({
+  house,
+  here,
+  mode,
+  onEnter,
+}: {
+  house: HouseSession;
+  here: boolean;
+  mode: MeetMode;
+  onEnter: (mode: MeetMode) => void;
+}) {
   useTick(30_000);
   const meet = house.meet.value;
   const self = me.value!;
@@ -111,9 +123,20 @@ export function MeetCard({ house, here, onEnter }: { house: HouseSession; here: 
         <span class="seats">
           {inside.length}/{MEET_SEATS}
         </span>
-        <button type="button" class="btn sm primary" onClick={onEnter}>
-          {here ? 'เปิดห้อง' : 'เข้าห้อง'}
-        </button>
+        {here ? (
+          <button type="button" class="btn sm primary" onClick={() => onEnter(mode === 'online' ? 'room' : 'online')}>
+            {mode === 'online' ? 'ดูในห้อง' : 'ประชุมออนไลน์'}
+          </button>
+        ) : (
+          <>
+            <button type="button" class="btn sm" onClick={() => onEnter('room')} title="นั่งทำงานด้วยกัน เห็นห้องบนแผนที่">
+              นั่งในห้อง
+            </button>
+            <button type="button" class="btn sm primary" onClick={() => onEnter('online')} title="จอประชุมเต็มจอ">
+              ประชุมออนไลน์
+            </button>
+          </>
+        )}
       </div>
     </article>
   );
@@ -122,7 +145,7 @@ export function MeetCard({ house, here, onEnter }: { house: HouseSession; here: 
 type Stage = 'video' | 'board';
 type TurnSecs = (typeof TURN_CHOICES)[number];
 const asTurn = (n: number): TurnSecs => ((TURN_CHOICES as readonly number[]).includes(n) ? (n as TurnSecs) : 90);
-type Tab = 'standup' | 'agenda' | 'todo';
+export type MeetTab = 'standup' | 'chat' | 'agenda' | 'todo';
 
 interface Reaction {
   id: number;
@@ -139,15 +162,15 @@ export function MeetingRoom(props: {
   media: LocalMedia;
   mesh: Mesh;
   members: Member[];
-  onMin: () => void;
+  tab: MeetTab;
+  onTab: (t: MeetTab) => void;
+  onMode: (m: MeetMode) => void;
   onLeave: () => void;
-  onChat: () => void;
 }) {
   const { house, media, mesh } = props;
   const self = me.value!;
   const meet = house.meet.value;
   const [stage, setStage] = useState<Stage>('video');
-  const [tab, setTab] = useState<Tab>('standup');
   const [pinned, setPinned] = useState<number | null>(null);
   const [screenOf, setScreenOf] = useState<number | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -156,9 +179,7 @@ export function MeetingRoom(props: {
   useTick(1000);
 
   useEffect(() => {
-    mesh.watchLevels(true);
     mesh.resumeAudio();
-    return () => mesh.watchLevels(false);
   }, []);
   useEffect(() => {
     let id = 0;
@@ -184,8 +205,6 @@ export function MeetingRoom(props: {
   const pinnedPeer = pinned !== null && pinned !== mySid ? inRoom.find((p) => p.sid === pinned) : null;
   const pinnedMe = pinned === mySid;
   const secs = Math.floor((Date.now() - t0) / 1000);
-  const staff = house.role.value !== 'member';
-
   let spot: { label: string; stream: MediaStream | null; mirror?: boolean } | null = null;
   if (pinnedPeer) spot = { label: pinnedPeer.name, stream: remote.get(pinnedPeer.sid)?.cam ?? null };
   else if (pinnedMe) spot = { label: 'คุณ', stream: media.camStream.value, mirror: true };
@@ -263,9 +282,7 @@ export function MeetingRoom(props: {
           >
             <Icon name="copy" />
           </button>
-          <button type="button" class="icon-btn" aria-label="ย่อห้องประชุม" title="ย่อ (ยังอยู่ในห้อง)" onClick={props.onMin}>
-            <Icon name="minimize" />
-          </button>
+          <ModeSwitch mode="online" onMode={props.onMode} />
         </div>
       </header>
 
@@ -339,37 +356,14 @@ export function MeetingRoom(props: {
           )}
         </div>
 
-        <aside class="meet-side" aria-label="สแตนด์อัปและบันทึกประชุม">
-          <div class="tabs meet-tabs" role="tablist">
-            {(
-              [
-                ['standup', 'สแตนด์อัป', meet?.standup ? '●' : ''],
-                ['agenda', 'วาระ', meet?.agenda.filter((i) => !i.done).length || ''],
-                ['todo', 'งาน', meet?.todo.filter((i) => !i.done).length || ''],
-              ] as const
-            ).map(([k, label, n]) => (
-              <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
-                {label}
-                {n !== '' && <span>{n}</span>}
-              </button>
-            ))}
-          </div>
-          <div class="meet-scroll">
-            {!meet ? (
-              <p class="muted">กำลังโหลด…</p>
-            ) : tab === 'standup' ? (
-              <StandupPanel
-                house={house}
-                meet={meet}
-                inRoom={inRoom}
-                staff={staff}
-                pid={pidResolver(house, props.members)}
-              />
-            ) : (
-              <ListPanel house={house} meet={meet} list={tab} staff={staff} inRoom={inRoom} />
-            )}
-          </div>
-        </aside>
+        <MeetPanel
+          house={house}
+          members={props.members}
+          inRoom={inRoom}
+          tab={props.tab}
+          onTab={props.onTab}
+          class="meet-side"
+        />
       </div>
 
       <footer class="call-bar">
@@ -445,9 +439,15 @@ export function MeetingRoom(props: {
             </div>
           )}
         </div>
-        <button type="button" class="cb" aria-label="แชท" onClick={props.onChat}>
+        <button
+          type="button"
+          class={`cb ${props.tab === 'chat' ? 'on' : ''}`}
+          aria-label={house.meetUnread.value ? `แชทห้องประชุม (${house.meetUnread.value} ข้อความใหม่)` : 'แชทห้องประชุม'}
+          onClick={() => props.onTab('chat')}
+        >
           <Icon name="chat" />
           <small>แชท</small>
+          {house.meetUnread.value > 0 && <i class="nbadge">{house.meetUnread.value}</i>}
         </button>
         <span class="cb-sep" />
         <button type="button" class="cb leave" aria-label="ออกจากห้อง" onClick={props.onLeave}>
@@ -455,6 +455,258 @@ export function MeetingRoom(props: {
           <small>ออกจากห้อง</small>
         </button>
       </footer>
+    </section>
+  );
+}
+
+/** Switch between the full-screen meeting and sitting in the room on the map. */
+function ModeSwitch({ mode, onMode }: { mode: MeetMode; onMode: (m: MeetMode) => void }) {
+  return (
+    <fieldset class="meet-mode" aria-label="โหมดห้องประชุม">
+      <button type="button" aria-pressed={mode === 'online'} onClick={() => onMode('online')}>
+        <Icon name="cam" />
+        ออนไลน์
+      </button>
+      <button type="button" aria-pressed={mode === 'room'} onClick={() => onMode('room')}>
+        <Icon name="meet" />
+        ในห้อง
+      </button>
+    </fieldset>
+  );
+}
+
+/** Standup, meeting chat, agenda and action items: the same panel in both modes. */
+function MeetPanel(props: {
+  house: HouseSession;
+  members: Member[];
+  inRoom: PeerInfo[];
+  tab: MeetTab;
+  onTab: (t: MeetTab) => void;
+  class: string;
+}) {
+  const { house, tab } = props;
+  const meet = house.meet.value;
+  const staff = house.role.value !== 'member';
+  const unread = house.meetUnread.value;
+  return (
+    <aside class={props.class} aria-label="สแตนด์อัป แชท และบันทึกประชุม">
+      <div class="tabs meet-tabs" role="tablist">
+        {(
+          [
+            ['standup', 'สแตนด์อัป', meet?.standup ? '●' : ''],
+            ['chat', 'แชท', unread || ''],
+            ['agenda', 'วาระ', meet?.agenda.filter((i) => !i.done).length || ''],
+            ['todo', 'งาน', meet?.todo.filter((i) => !i.done).length || ''],
+          ] as const
+        ).map(([k, label, n]) => (
+          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => props.onTab(k)}>
+            {label}
+            {n === '●' ? <i class="tdot" title="กำลังสแตนด์อัป" /> : n !== '' && <span>{n}</span>}
+          </button>
+        ))}
+      </div>
+      <div class="meet-scroll">
+        {!meet ? (
+          <p class="muted">กำลังโหลด…</p>
+        ) : tab === 'standup' ? (
+          <StandupPanel
+            house={house}
+            meet={meet}
+            inRoom={props.inRoom}
+            staff={staff}
+            pid={pidResolver(house, props.members)}
+          />
+        ) : tab === 'chat' ? (
+          <MeetChatPanel house={house} pid={pidResolver(house, props.members)} />
+        ) : (
+          <ListPanel house={house} meet={meet} list={tab} staff={staff} inRoom={props.inRoom} />
+        )}
+      </div>
+    </aside>
+  );
+}
+
+/** แชทกลางของห้องประชุม: everyone in the room, kept for people who come in later. */
+function MeetChatPanel({ house, pid }: { house: HouseSession; pid: PidOf }) {
+  const self = me.value!;
+  const [text, setText] = useState('');
+  const list = useRef<HTMLOListElement>(null);
+  const msgs = house.meetChat.value;
+  useEffect(() => {
+    house.meetChatOpen = true;
+    house.meetUnread.value = 0;
+    return () => {
+      house.meetChatOpen = false;
+    };
+  }, []);
+  useEffect(() => {
+    list.current?.scrollTo({ top: list.current.scrollHeight });
+  }, [msgs.length]);
+  const send = (e: Event) => {
+    e.preventDefault();
+    const t = text.trim();
+    if (!t) return;
+    house.send({ t: 'mt.chat', text: t.slice(0, 500) });
+    setText('');
+  };
+  return (
+    <div class="mchat">
+      <ol ref={list} class="mchat-list" aria-label="ข้อความในห้องประชุม" aria-live="polite">
+        {msgs.length === 0 && <li class="muted">ยังไม่มีข้อความ คนที่เข้าห้องทีหลังจะเห็นข้อความที่นี่ด้วย</li>}
+        {msgs.map((m, i) => {
+          const mine = m.uid === self.uid;
+          const same = msgs[i - 1]?.uid === m.uid && m.at - msgs[i - 1]!.at < 120_000;
+          return (
+            <li key={m.id} class={`${mine ? 'mine' : ''}${same ? ' cont' : ''}`}>
+              {!same && (
+                <header>
+                  {!mine && <Portrait pid={pid(m.uid, m.name)} />}
+                  <b>{mine ? 'คุณ' : m.name}</b>
+                  <time>{clock(m.at)}</time>
+                </header>
+              )}
+              <p>{m.text}</p>
+            </li>
+          );
+        })}
+      </ol>
+      <form class="mchat-form" onSubmit={send}>
+        <input
+          aria-label="ข้อความถึงทุกคนในห้อง"
+          placeholder="พิมพ์ถึงทุกคนในห้อง…"
+          maxLength={500}
+          value={text}
+          onInput={(e) => setText((e.target as HTMLInputElement).value)}
+        />
+        <button type="submit" class="btn primary sm" aria-label="ส่ง" disabled={!text.trim()}>
+          <Icon name="send" />
+        </button>
+      </form>
+    </div>
+  );
+}
+
+/**
+ * Sitting in the room (โหมดในห้อง): the map stays on screen, so people see each other around the table, their
+ * camera bubbles, who is talking, raised hands and the standup speaker. The meeting tools float beside it.
+ */
+export function MeetingHud(props: {
+  house: HouseSession;
+  members: Member[];
+  tab: MeetTab;
+  onTab: (t: MeetTab) => void;
+  onMode: (m: MeetMode) => void;
+  onBoard: () => void;
+  onLeave: () => void;
+}) {
+  const { house } = props;
+  const self = me.value!;
+  const [open, setOpen] = useState<boolean>(() => storeGet('tw-meet-hud', !matchMedia('(max-width: 640px)').matches));
+  const [t0] = useState(Date.now());
+  useTick(1000);
+  const meet = house.meet.value;
+  const inRoom = peopleInRoom(house).filter((p) => p.uid !== self.uid);
+  const myHand = !!meet?.hands.some((h) => h.uid === self.uid);
+  const turn = meet ? currentTurn(meet) : null;
+  const st = meet?.standup ?? null;
+  const toggle = () => {
+    setOpen(!open);
+    storeSet('tw-meet-hud', !open);
+  };
+  return (
+    <section class={`meet meet-hud px${open ? ' open' : ''}`} aria-label="ห้องประชุม (ในห้อง)">
+      <header class="hud-head">
+        <span class="m-ico">
+          <Icon name="meet" />
+        </span>
+        <div class="ttl">
+          <b>ห้องประชุม</b>
+          <span>
+            {inRoom.length + 1} คน · {mmss(Math.floor((Date.now() - t0) / 1000))}
+            {meet && meet.hands.length > 0 && ` · ✋ ${meet.hands.length}`}
+          </span>
+        </div>
+        <ModeSwitch mode="room" onMode={props.onMode} />
+        <button
+          type="button"
+          class="icon-btn hud-fold"
+          aria-expanded={open}
+          aria-label={open ? 'พับแผงห้องประชุม' : 'กางแผงห้องประชุม'}
+          onClick={toggle}
+        >
+          <Icon name={open ? 'minus' : 'plus'} />
+        </button>
+      </header>
+      {!open && st && turn && (
+        <button type="button" class="hud-turn" onClick={toggle}>
+          ตาพูด: <b>{turn.name}</b> · {mmss(Math.floor((Date.now() - st.turnAt) / 1000))}/{mmss(st.turnSecs)}
+        </button>
+      )}
+      {open && (
+        <MeetPanel
+          house={house}
+          members={props.members}
+          inRoom={inRoom}
+          tab={props.tab}
+          onTab={props.onTab}
+          class="hud-panel"
+        />
+      )}
+      <footer class="hud-bar">
+        <button
+          type="button"
+          class={`btn sm ${myHand ? 'on' : ''}`}
+          aria-pressed={myHand}
+          onClick={() => house.send({ t: 'mt.hand', up: !myHand })}
+        >
+          <Icon name="hand" />
+          {myHand ? 'เอามือลง' : 'ยกมือ'}
+        </button>
+        <button type="button" class="btn sm" onClick={props.onBoard}>
+          <Icon name="pen" />
+          ไวท์บอร์ด
+        </button>
+        {!open && (
+          <button
+            type="button"
+            class="btn sm"
+            onClick={() => {
+              props.onTab('chat');
+              toggle();
+            }}
+          >
+            <Icon name="chat" />
+            แชท{house.meetUnread.value > 0 && <i class="nbadge">{house.meetUnread.value}</i>}
+          </button>
+        )}
+        <button type="button" class="btn sm stop" onClick={props.onLeave}>
+          <Icon name="door" />
+          ออก
+        </button>
+      </footer>
+    </section>
+  );
+}
+
+/** The meeting whiteboard over the map (โหมดในห้อง), opened from the panel or the board on the wall. */
+export function MeetBoardPanel({ house, onClose }: { house: HouseSession; onClose: () => void }) {
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    addEventListener('keydown', esc);
+    return () => removeEventListener('keydown', esc);
+  }, []);
+  return (
+    <section class="meet meet-wbpop px" aria-label="ไวท์บอร์ดห้องประชุม">
+      <header>
+        <b>ไวท์บอร์ดห้องประชุม</b>
+        <span class="muted">เห็นเฉพาะคนในห้อง · เก็บไว้ให้ประชุมครั้งหน้า</span>
+        <button type="button" class="icon-btn" aria-label="ปิดไวท์บอร์ด" onClick={onClose}>
+          <Icon name="close" />
+        </button>
+      </header>
+      <MeetBoard house={house} />
     </section>
   );
 }

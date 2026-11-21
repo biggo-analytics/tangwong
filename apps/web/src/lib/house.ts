@@ -1,6 +1,6 @@
 import { batch, signal } from '@preact/signals';
 import type { DrawGuessView } from '@tangwong/games';
-import type { MeetView } from '@tangwong/meeting';
+import type { MeetChat, MeetView } from '@tangwong/meeting';
 import {
   type ChatMsg,
   type Dir,
@@ -82,6 +82,10 @@ export class HouseSession {
   readonly meet = signal<MeetView | null>(null);
   meetStrokes: Stroke[] = [];
   onMeetStroke?: (s: Stroke | null) => void;
+  /** The meeting chat (people in the room only), messages not read yet, and whether it is on screen. */
+  readonly meetChat = signal<MeetChat[]>([]);
+  readonly meetUnread = signal(0);
+  meetChatOpen = false;
   onEmote?: (sid: number, e: Emote) => void;
   readonly ents = new Map<number, Ent>();
   chatOpen = false;
@@ -334,6 +338,19 @@ export class HouseSession {
         this.meetStrokes = m.strokes;
         this.onMeetStroke?.(null);
         return;
+      case 'mt.chats':
+        this.meetChat.value = m.msgs;
+        return;
+      case 'mt.chat': {
+        this.meetChat.value = [...this.meetChat.value, m.msg].slice(-MAX_CHAT);
+        if (m.msg.uid !== this.uid) {
+          if (!this.meetChatOpen) this.meetUnread.value += 1;
+          // in the room the words also show over the speaker's head
+          const e = [...this.ents.values()].find((x) => x.uid === m.msg.uid);
+          if (e) e.say = { text: m.msg.text.slice(0, 60), until: performance.now() + 5000 };
+        }
+        return;
+      }
       case 'kicked':
         this.status.value = 'kicked';
         return;
@@ -344,6 +361,7 @@ export class HouseSession {
         // a member left and erased their data: drop it from this screen too
         const gone = m.uid;
         this.chat.value = this.chat.value.filter((c) => c.uid !== gone);
+        this.meetChat.value = this.meetChat.value.filter((c) => c.uid !== gone);
         this.notes.value = this.notes.value.filter((n) => n.uid !== gone);
         this.events.value = this.events.value
           .filter((e) => e.uid !== gone)
