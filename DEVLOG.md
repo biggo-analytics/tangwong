@@ -214,3 +214,11 @@
 - เปลี่ยน `routes` เป็น `tangwong.biggo-analytics.dev` แล้ว deploy → version `4dfa6707` (รวมหน้าตั้งชื่อแบบใหม่) · wrangler ถอดโดเมน `.com` ออกเอง (DNS record หายไปด้วย)
 - ตรวจบนโดเมนใหม่: 15/15 คำขอติดกันได้ 200 · smoke 32 ข้อผ่าน · มือถือ (Pixel 7, Chrome): ตั้งชื่อแค่ช่องเดียว, จอย, แชท, ลบบ้านผ่านปุ่ม ผ่าน · บ้านทดสอบลบหมด
 - เจอ: zone `.dev` เปิด Cloudflare Web Analytics แบบ inject อัตโนมัติ CSP ของเราบล็อกไว้ (ไม่มีข้อมูลถูกส่ง) เหลือแค่ error ใน console · ให้ผู้ใช้เลือกว่าจะปิด injection สำหรับ hostname นี้ไหม
+
+## 2026-11-21: เปิด Cloudflare Web Analytics + deploy รอบ 5
+
+- ผู้ใช้เลือกให้ Cloudflare Web Analytics ทำงาน → CSP อนุญาต `static.cloudflareinsights.com` (script) และ `cloudflareinsights.com` (connect) · `/privacy` เพิ่มรายการสถิติการเข้าชม (ไม่ใช้คุกกี้)
+- สคริปต์ inline ของ JavaScript Detections ยังบล็อกอยู่ เพราะเนื้อหาเปลี่ยนทุกครั้ง ต้องใช้ `'unsafe-inline'` ถึงจะเปิดได้
+- ผู้ใช้ยืนยันให้เอา `.com` ออก → เช็กแล้วไม่มี DNS record เหลือ ใน repo ก็ไม่มีที่ไหนอ้างถึง
+- ผู้ใช้สั่ง "deploy" → version `5e4ba0e3` · ตรวจใน Chrome: beacon โหลดได้ 200 และ POST `/cdn-cgi/rum` ได้ 204 · error ใน console เหลือแค่ inline script ที่ตั้งใจบล็อก
+- ครั้งหนึ่ง Claude Code บล็อกการ deploy ที่ผู้ใช้ไม่ได้สั่งด้วยคำว่า "deploy" ตรง ๆ → ต่อไป deploy เฉพาะเมื่อผู้ใช้พิมพ์สั่ง
