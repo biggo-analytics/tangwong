@@ -15,10 +15,12 @@ import { api, errorText } from '../lib/api';
 import type { HouseSession } from '../lib/house';
 import { me, toast } from '../lib/store';
 import { TableConnection } from '../lib/table';
+import { betSteps, changeText, pokLines } from '../lib/tables';
 import { fmt, signed, storeGet, storeSet } from '../lib/util';
 import { ITEMS } from '../world/engine';
 import { BOT_PIDS, ensurePerson, pidOf } from '../world/people';
 import { Card, Icon, Modal, Portrait } from './common';
+import { TableRulesModal } from './Tables';
 
 const BOT_TEXT: Record<BotStyle, string> = { easy: 'มือใหม่', bold: 'ใจถึง', hard: 'เซียน' };
 const LINES = ['เด้ง!', 'ขออีกตา', 'ใจเย็น ๆ', '555', 'มือขึ้น!', 'เจ้ามือกินเรียบ'];
@@ -128,7 +130,7 @@ export function TableView(props: {
   const [aim, setAim] = useState<ThrowItem | null>(null);
   const [cutAt, setCutAt] = useState(26);
   const [banner, setBanner] = useState<{ main: string; sub?: string; key: number } | null>(null);
-  const [modal, setModal] = useState<'fair' | 'replay' | 'highlight' | null>(null);
+  const [modal, setModal] = useState<'fair' | 'replay' | 'highlight' | 'rules' | null>(null);
   const [botSeat, setBotSeat] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
   const score = useRef(new Map<string, { name: string; delta: number; pid: string }>());
@@ -146,6 +148,11 @@ export function TableView(props: {
       else A.SFX.pop();
       setHits((h) => ({ ...h, [seat]: item }));
       setTimeout(() => setHits((h) => ({ ...h, [seat]: undefined as never })), 1400);
+    };
+    conn.onClosed = () => {
+      toast('วงนี้ถูกปิดแล้ว ชิปที่นั่งอยู่คืนเข้ากระเป๋าแล้ว');
+      props.onChips();
+      props.onClose();
     };
     conn.connect();
     const t = setInterval(() => setNow(Date.now()), 250);
@@ -166,6 +173,25 @@ export function TableView(props: {
     return !s ? 'ที่ว่าง' : seat === mine ? 'คุณ' : s.name;
   };
   const roundKey = (i: number) => `${view?.round}:${i}`;
+  const listed = props.house.tables.value.find((t) => t.table === props.table);
+  // the house list knows the name; the live table knows the newest rules
+  const summary =
+    listed?.game === 'pokdeng' && view ? { ...listed, rules: view.rules, next: view.next, phase: view.phase } : null;
+
+  // tell everyone at the table when the owner changes the rules
+  const rulesKey = view ? JSON.stringify(view.rules) : '';
+  const nextKey = view?.next ? JSON.stringify(view.next) : '';
+  const shownRules = useRef<string | null>(null);
+  useEffect(() => {
+    if (!view) return;
+    const before = shownRules.current;
+    shownRules.current = rulesKey;
+    if (before && before !== rulesKey)
+      toast(`กติกาวงเปลี่ยนแล้ว: ${changeText(pokLines(JSON.parse(before)), pokLines(view.rules))}`, 4500);
+  }, [rulesKey]);
+  useEffect(() => {
+    if (view?.next) toast(`ตาหน้ากติกาจะเปลี่ยน: ${changeText(pokLines(view.rules), pokLines(view.next))}`, 4500);
+  }, [nextKey]);
 
   // sounds, banner and the session score when a round settles
   const prevPhase = useRef<string | null>(null);
@@ -234,9 +260,7 @@ export function TableView(props: {
     const between = view.phase === 'waiting' || view.phase === 'settled';
     if (between) {
       const dealer = mine === view.dealer;
-      const bets = [view.rules.minBet, 20, 50, 100, 200, view.rules.maxBet].filter(
-        (b, i, a) => b >= view.rules.minBet && b <= view.rules.maxBet && a.indexOf(b) === i && b <= (me2?.chips ?? 0),
-      );
+      const bets = betSteps(view.rules.minBet, view.rules.maxBet, me2?.chips ?? 0);
       const others = seats.filter((s, i) => s && i !== view.dealer).length;
       return (
         <>
@@ -367,11 +391,12 @@ export function TableView(props: {
           {mine !== null ? 'ลุกจากวง' : 'กลับเข้าบ้าน'}
         </button>
         <div class="t-title">
-          <h2>วงป๊อกเด้ง</h2>
+          <h2>{listed?.name ?? 'วงป๊อกเด้ง'}</h2>
           <p>
             {view
-              ? `ตาที่ ${view.round || '-'} · เจ้ามือ ${name(view.dealer)} · ขั้นต่ำ ${view.rules.minBet} สูงสุด ${fmt(view.rules.maxBet)}`
+              ? `ตาที่ ${view.round || '-'} · เจ้ามือ ${name(view.dealer)} · ลง ${fmt(view.rules.minBet)}–${fmt(view.rules.maxBet)}`
               : 'กำลังต่อโต๊ะ…'}
+            {view?.next && <em class="t-next"> · กติกาใหม่เริ่มตาหน้า</em>}
             {!conn.online.value && view && ' · กำลังต่อใหม่…'}
           </p>
         </div>
@@ -382,6 +407,16 @@ export function TableView(props: {
               {view.reveal ? 'เปิดสำรับแล้ว' : `ล็อกสำรับ ${view.commit.slice(0, 6)}`}
             </span>
           )}
+          <button
+            type="button"
+            class="icon-btn"
+            title="กติกาวง"
+            aria-label="กติกาวง"
+            disabled={!summary}
+            onClick={() => setModal('rules')}
+          >
+            <Icon name="gear" />
+          </button>
           <button
             type="button"
             class="icon-btn"
@@ -665,6 +700,13 @@ export function TableView(props: {
       </footer>
 
       <FairModal open={modal === 'fair'} view={view} onClose={() => setModal(null)} />
+      <TableRulesModal
+        open={modal === 'rules'}
+        onClose={() => setModal(null)}
+        houseId={props.houseId}
+        table={summary}
+        role={props.house.role.value}
+      />
       <ReplayModal
         open={modal === 'replay'}
         houseId={props.houseId}

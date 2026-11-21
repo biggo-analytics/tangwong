@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
   cryptoRng,
+  DEFAULT_RULES,
   DG_MAX_STROKES,
   type DrawGuessState,
   dgDeadline,
@@ -13,11 +14,13 @@ import {
   dgStop,
   dgTick,
   dgView,
+  parseDummyRules,
 } from '@tangwong/games';
 import {
   type ChatMsg,
   DEFAULT_LOOK,
   decodeMove,
+  defaultTableName,
   encodeRelay,
   GAME_LABELS,
   type HouseEvent,
@@ -36,6 +39,11 @@ import {
   SpaceClientSchema,
   type SpaceServerMsg,
   type Stroke,
+  TABLE_GAMES,
+  TABLE_IDS,
+  type TableConf,
+  type TableGame,
+  type TableReport,
   type TableSummary,
 } from '@tangwong/protocol';
 import * as v from 'valibot';
@@ -66,6 +74,20 @@ const KEEP_NOTES = 60;
 const KEEP_STROKES = 800;
 const MAX_EVENTS = 30;
 const EVENT_HORIZON_MS = 60 * 86_400_000;
+
+const DEFAULT_TABLES: TableConf[] = [
+  { table: 'pok-1', game: 'pokdeng', name: defaultTableName('pok-1') },
+  { table: 'dum-1', game: 'dummy', name: defaultTableName('dum-1') },
+];
+/** What the house shows for a table nobody has opened yet. */
+function emptyReport(c: TableConf): TableReport {
+  const base = { table: c.table, phase: 'waiting' as const, round: 0, players: [], next: null };
+  if (c.game === 'dummy') {
+    const rules = parseDummyRules({});
+    return { ...base, game: 'dummy', seats: rules.maxSeats, rules };
+  }
+  return { ...base, game: 'pokdeng', seats: DEFAULT_RULES.maxSeats, rules: DEFAULT_RULES };
+}
 
 const dist = (a: PeerInfo, b: PeerInfo) => Math.hypot(a.x - b.x, a.y - b.y);
 /** Same rule as voice: private zones only hear themselves; elsewhere it is distance. */
@@ -398,17 +420,142 @@ export class SpaceDO extends DurableObject<Env> {
     return { ok: true as const };
   }
 
-  /** Table DOs report who is seated so the house can show open tables. */
-  async tableUpdate(summary: TableSummary): Promise<void> {
-    this.sql.exec('INSERT OR REPLACE INTO tables(tbl, data) VALUES (?, ?)', summary.table, JSON.stringify(summary));
+  // ---------- card tables ----------
+  /** The tables this house runs. Houses from before table settings run one Pok Deng and one Dummy table. */
+  private tableConfs(): TableConf[] {
+    const raw = this.kv('tables');
+    return raw ? (JSON.parse(raw) as TableConf[]) : DEFAULT_TABLES;
+  }
+
+  private saveTableConfs(list: TableConf[]) {
+    const key = (c: TableConf) => `${TABLE_GAMES.indexOf(c.game)}:${c.table}`;
+    this.setKv('tables', JSON.stringify([...list].sort((a, b) => (key(a) < key(b) ? -1 : 1))));
+  }
+
+  /** Whether the house runs this table (the Worker checks before connecting anyone to it). */
+  async hasTable(table: string): Promise<boolean> {
+    return this.tableConfs().some((c) => c.table === table);
+  }
+
+  /** Table DOs report who is seated and their rules so the house can list its tables. */
+  async tableUpdate(report: TableReport): Promise<void> {
+    this.sql.exec('INSERT OR REPLACE INTO tables(tbl, data) VALUES (?, ?)', report.table, JSON.stringify(report));
+    if (this.tableConfs().some((c) => c.table === report.table)) this.broadcastTables();
+  }
+
+  private broadcastTables() {
     this.broadcast({ v: 1, t: 'tables', tables: this.tableList() });
   }
 
   private tableList(): TableSummary[] {
-    return this.sql
-      .exec<{ data: string }>('SELECT data FROM tables ORDER BY tbl')
-      .toArray()
-      .map((r) => JSON.parse(r.data) as TableSummary);
+    const reports = new Map(
+      this.sql
+        .exec<{ tbl: string; data: string }>('SELECT tbl, data FROM tables')
+        .toArray()
+        .map((r) => [r.tbl, JSON.parse(r.data) as Partial<TableReport>]),
+    );
+    // reports saved before table settings carry no rules: the table still runs the defaults then
+    return this.tableConfs().map(
+      (c) =>
+        ({ ...emptyReport(c), ...reports.get(c.table), table: c.table, game: c.game, name: c.name }) as TableSummary,
+    );
+  }
+
+  private isStaff(uid: string): boolean {
+    const row = this.memberRow(uid);
+    return !!row && !row.banned && row.role !== 'member';
+  }
+
+  /** Hand rules to a table object, and keep its report so the list is right before the table reports itself. */
+  private async configureTable(
+    house: string,
+    c: TableConf,
+    rules: Record<string, unknown>,
+    fresh: boolean,
+  ): Promise<{ ok: true; pending: boolean } | { ok: false; code: string }> {
+    const name = `${house}:${c.table}`;
+    const r =
+      c.game === 'dummy'
+        ? await this.env.DUMMY.get(this.env.DUMMY.idFromName(name)).configure(house, c.table, rules, fresh)
+        : await this.env.TABLE.get(this.env.TABLE.idFromName(name)).configure(house, c.table, rules, fresh);
+    if (!r.ok) return r;
+    this.sql.exec('INSERT OR REPLACE INTO tables(tbl, data) VALUES (?, ?)', c.table, JSON.stringify(r.report));
+    return { ok: true, pending: r.pending };
+  }
+
+  /**
+   * Owner or moderator: open another table. It takes the first free id for its game and starts clean.
+   * Table changes run one at a time, so two people adding at once never get the same table.
+   */
+  addTable(
+    by: string,
+    game: TableGame,
+    name: string | undefined,
+    rules: Record<string, unknown> | undefined,
+  ): Promise<{ ok: true; table: TableSummary } | { ok: false; code: string }> {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const house = this.house();
+      if (!house) return { ok: false, code: 'no_house' };
+      if (!this.isStaff(by)) return { ok: false, code: 'not_allowed' };
+      const list = this.tableConfs();
+      const id = TABLE_IDS[game].find((t) => !list.some((c) => c.table === t));
+      if (!id) return { ok: false, code: 'too_many_tables' };
+      const conf: TableConf = { table: id, game, name: name ?? defaultTableName(id) };
+      const r = await this.configureTable(house.id, conf, rules ?? {}, true);
+      if (!r.ok) return r;
+      this.saveTableConfs([...list, conf]);
+      this.broadcastTables();
+      return { ok: true, table: this.tableList().find((t) => t.table === id)! };
+    });
+  }
+
+  /** Owner or moderator: rename a table or change its rules. Rules changed mid-round wait for the round to end. */
+  editTable(
+    by: string,
+    table: string,
+    patch: { name?: string | undefined; rules?: Record<string, unknown> | undefined },
+  ): Promise<{ ok: true; table: TableSummary; pending: boolean } | { ok: false; code: string }> {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const house = this.house();
+      if (!house) return { ok: false, code: 'no_house' };
+      if (!this.isStaff(by)) return { ok: false, code: 'not_allowed' };
+      const list = this.tableConfs();
+      const conf = list.find((c) => c.table === table);
+      if (!conf) return { ok: false, code: 'no_table' };
+      let pending = false;
+      if (patch.rules) {
+        const r = await this.configureTable(house.id, conf, patch.rules, false);
+        if (!r.ok) return r;
+        pending = r.pending;
+      }
+      if (patch.name !== undefined && patch.name !== conf.name)
+        this.saveTableConfs(list.map((c) => (c.table === table ? { ...c, name: patch.name! } : c)));
+      this.broadcastTables();
+      return { ok: true, table: this.tableList().find((t) => t.table === table)!, pending };
+    });
+  }
+
+  /** Owner or moderator: close a table between rounds. Everyone seated gets their chips back. */
+  removeTable(by: string, table: string): Promise<{ ok: true } | { ok: false; code: string }> {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const house = this.house();
+      if (!house) return { ok: false, code: 'no_house' };
+      if (!this.isStaff(by)) return { ok: false, code: 'not_allowed' };
+      const list = this.tableConfs();
+      const conf = list.find((c) => c.table === table);
+      if (!conf) return { ok: false, code: 'no_table' };
+      if (list.length === 1) return { ok: false, code: 'last_table' };
+      const name = `${house.id}:${table}`;
+      const r =
+        conf.game === 'dummy'
+          ? await this.env.DUMMY.get(this.env.DUMMY.idFromName(name)).close()
+          : await this.env.TABLE.get(this.env.TABLE.idFromName(name)).close();
+      if (!r.ok) return r;
+      this.saveTableConfs(list.filter((c) => c.table !== table));
+      this.sql.exec('DELETE FROM tables WHERE tbl = ?', table);
+      this.broadcastTables();
+      return { ok: true };
+    });
   }
 
   /** FileDO stored a new upload: announce it in the house chat. */

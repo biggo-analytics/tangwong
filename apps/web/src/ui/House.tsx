@@ -1,6 +1,6 @@
 import { batch, useComputed, useSignal } from '@preact/signals';
-import type { HouseView, Member, ThrowItem } from '@tangwong/protocol';
-import { EMOTES } from '@tangwong/protocol';
+import type { HouseView, Member, TableGame, TableSummary, ThrowItem } from '@tangwong/protocol';
+import { EMOTES, TABLE_GAME_LABELS } from '@tangwong/protocol';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import * as A from '../art/art.js';
 import { ApiError, api, errorText } from '../lib/api';
@@ -20,12 +20,15 @@ import { LeagueModal } from './League';
 import { InviteModal, MembersModal } from './Members';
 import { NextEvent, ScheduleModal } from './Schedule';
 import { TableView } from './Table';
+import { isStaff, TableCard, TablePicker, TablesModal } from './Tables';
 import { Joystick } from './Touch';
 import { VoicePop } from './Voice';
 
 type Status = 'free' | 'busy' | 'away';
 const STATUS_TEXT: Record<Status, string> = { free: 'ว่าง', busy: 'ไม่ว่าง', away: 'ไม่อยู่' };
-type ModalName = 'sched' | 'league' | 'board' | 'invite' | 'members' | 'break' | 'help' | null;
+type ModalName = 'sched' | 'league' | 'board' | 'invite' | 'members' | 'tables' | 'break' | 'help' | null;
+/** Where your character sits at each game's spot on the map. */
+const SEAT_SPOT: Record<TableGame, [number, number]> = { pokdeng: [184, 186], dummy: [330, 160] };
 type PopName = 'emote' | 'throw' | 'more' | 'voice' | 'bell' | 'status' | null;
 
 /** Loads the house (joining with an invite when needed), then shows the live house. */
@@ -117,6 +120,8 @@ function HouseShell({ view }: { view: HouseView }) {
   const locked = useSignal(false);
   const deaf = useSignal(false);
   const table = useSignal<string | null>(null);
+  /** Choosing between several tables of one game. */
+  const pick = useSignal<TableGame | null>(null);
   const modal = useSignal<ModalName>(null);
   const pop = useSignal<PopName>(null);
   const person = useSignal<{ sid: number; x: number; y: number } | null>(null);
@@ -229,18 +234,36 @@ function HouseShell({ view }: { view: HouseView }) {
   const nearNames = near.map((sid) => house.ents.get(sid)?.name).filter(Boolean) as string[];
   const whisperLocker = ents.find((e) => e.zone === 'whisper' && e.lock);
 
+  const enter = (t: TableSummary) => {
+    sideOpen.value = false;
+    pick.value = null;
+    const [x, y] = SEAT_SPOT[t.game];
+    worldRef.current?.sitAt(x, y, 'up');
+    table.value = t.table;
+  };
+
+  /** One table of this game: sit there. Several: let the player choose. */
+  const openGame = (game: TableGame) => {
+    const list = house.tables.value.filter((t) => t.game === game);
+    if (list.length === 1) return enter(list[0]!);
+    if (list.length > 1) {
+      pick.value = game;
+      return;
+    }
+    if (house.status.value !== 'open') return toast('กำลังเชื่อมต่อบ้าน รอสักครู่');
+    toast(`บ้านนี้ยังไม่ได้เปิดวง${TABLE_GAME_LABELS[game]}${isStaff(house.role.value) ? ' เปิดได้ที่ปุ่ม "จัดวง"' : ''}`);
+  };
+
   const act = (a: string | null) => {
     sideOpen.value = false;
     const w = worldRef.current;
     if (!a || !w) return;
     switch (a) {
       case 'sit-pok':
-        w.sitAt(184, 186, 'up');
-        table.value = 'pok-1';
+        openGame('pokdeng');
         return;
       case 'sit-dummy':
-        w.sitAt(330, 160, 'up');
-        table.value = 'dum-1';
+        openGame('dummy');
         return;
       case 'tv':
         void media.setShare(!media.share.value);
@@ -275,6 +298,16 @@ function HouseShell({ view }: { view: HouseView }) {
   useEffect(() => {
     if (zone.id !== 'whisper' && locked.value) locked.value = false;
   }, [zone.id]);
+
+  // the table we sit at was closed by the owner (the table socket says so too; whichever comes first)
+  const tableIds = house.tables.value.map((t) => t.table).join(',');
+  useEffect(() => {
+    if (!table.value || house.status.value !== 'open' || !tableIds || tableIds.split(',').includes(table.value)) return;
+    table.value = null;
+    worldRef.current?.stand();
+    void refreshChips();
+    toast('วงนี้ถูกปิดแล้ว ชิปที่นั่งอยู่คืนเข้ากระเป๋าแล้ว');
+  }, [tableIds]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -320,8 +353,6 @@ function HouseShell({ view }: { view: HouseView }) {
         ? 'หยุดแชร์'
         : prompt?.[1];
   const tablesLive = house.tables.value;
-  const pok = tablesLive.find((t) => t.table === 'pok-1');
-  const dum = tablesLive.find((t) => t.table === 'dum-1');
   const offline = members.value.filter((m) => m.uid !== self.uid && !ents.some((e) => e.uid === m.uid));
   const myPid = ensurePerson(self.uid, self.name, self.look);
 
@@ -401,41 +432,19 @@ function HouseShell({ view }: { view: HouseView }) {
         </nav>
         <div class="side-scroll">
           <NextEvent house={house} onOpen={() => (modal.value = 'sched')} />
-          <h2>วงในบ้าน</h2>
-          <article class="wong px">
-            <div class="wong-top">
-              <b>ป๊อกเด้ง</b>
-              <span class={`pill ${pok && pok.phase !== 'waiting' && pok.phase !== 'settled' ? 'live' : 'wait'}`}>
-                {pok?.round ? `ตาที่ ${pok.round}` : 'ยังไม่เริ่ม'}
-              </span>
-            </div>
-            <p>{pok?.players.length ? pok.players.map((p) => p.name).join(', ') : 'เสื่อหน้าพัดลม · ว่างทั้งวง'}</p>
-            <div class="wong-foot">
-              <span class="seats">
-                {pok?.players.length ?? 0}/{pok?.seats ?? 6}
-              </span>
-              <button type="button" class="btn sm primary" onClick={() => act('sit-pok')}>
-                เข้าวง
+          <div class="side-h">
+            <h2>วงในบ้าน</h2>
+            {isStaff(role) && (
+              <button type="button" class="btn xs" onClick={() => (modal.value = 'tables')}>
+                <Icon name="gear" />
+                จัดวง
               </button>
-            </div>
-          </article>
-          <article class="wong px">
-            <div class="wong-top">
-              <b>ดัมมี่</b>
-              <span class={`pill ${dum?.phase === 'play' ? 'live' : 'wait'}`}>
-                {dum?.round ? `ตาที่ ${dum.round}` : 'ยังไม่เริ่ม'}
-              </span>
-            </div>
-            <p>{dum?.players.length ? dum.players.map((p) => p.name).join(', ') : 'แคร่ไม้ไผ่ · 2–4 คน เติมบอทได้'}</p>
-            <div class="wong-foot">
-              <span class="seats">
-                {dum?.players.length ?? 0}/{dum?.seats ?? 4}
-              </span>
-              <button type="button" class="btn sm primary" onClick={() => act('sit-dummy')}>
-                เข้าวง
-              </button>
-            </div>
-          </article>
+            )}
+          </div>
+          {tablesLive.map((t) => (
+            <TableCard key={t.table} t={t} onEnter={() => enter(t)} />
+          ))}
+          {tablesLive.length === 0 && <p class="muted pad-s">กำลังโหลดวง…</p>}
           <h2>ออนไลน์ตอนนี้</h2>
           <ul class="people">
             <li class="person">
@@ -931,6 +940,13 @@ function HouseShell({ view }: { view: HouseView }) {
           />
         ))}
       <ScheduleModal open={modal.value === 'sched'} house={house} onClose={() => (modal.value = null)} />
+      <TablesModal
+        open={modal.value === 'tables'}
+        houseId={view.id}
+        tables={tablesLive}
+        onClose={() => (modal.value = null)}
+      />
+      <TablePicker game={pick.value} tables={tablesLive} onPick={enter} onClose={() => (pick.value = null)} />
       <LeagueModal
         open={modal.value === 'league'}
         houseId={view.id}

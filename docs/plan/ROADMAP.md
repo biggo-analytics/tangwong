@@ -29,7 +29,7 @@ packages/protocol  Valibot schema ของทุกข้อความ (ม�
 | **M4 Chip economy**    | ledger, escrow, เงินเดือนรายวัน, โอนชิป, ประวัติ                                                                                                                  | ✅ เสร็จ · ยืม/ทวงมีใน BankDO แต่ยังไม่มีหน้า UI                   |
 | **M5 ดัมมี่**             | ค้นกติกา 11 แหล่ง → `docs/design/games/dummy.md` → engine + house rules + บอท 3 ระดับ + UI + E2E                                                                | ✅ เสร็จ (แต้มแมตช์ ไม่ใช้ชิป)                                   |
 | **M6 Social fun**      | บอร์ดโน้ต, ไวท์บอร์ด, วาดทายคำ, แชร์ไฟล์ (เก็บใน DO ไม่ต้องใช้ R2), ลีก/เหรียญ/ฉายา, สรุปคืนนี้, วิทยุ 8 บิต, เตือนให้พัก                                                         | ✅ เสร็จ                                                    |
-| **M7 Community**       | นัดวง + RSVP + แชร์ลง LINE + บอทโพสต์นัดและเตือนก่อน 30 นาทีในกลุ่ม LINE (ใส่ key)                                                                                    | ✅ เสร็จ · เหลือ room editor, ธีม                             |
+| **M7 Community**       | นัดวง + RSVP + แชร์ลง LINE + บอทโพสต์นัดและเตือนก่อน 30 นาทีในกลุ่ม LINE (ใส่ key) · ตั้งค่าวงโดยเจ้าของบ้าน (จำนวนวง เดิมพัน กติกา)                                      | ✅ เสร็จ · เหลือ room editor, ธีม                             |
 | **M8 Polish & launch** | perf budget (มีใน CI), a11y (Biome a11y rules), security headers + CSP, rate limit, หน้า PDPA + ลบข้อมูลตัวเอง, E2E บน Chrome และ WebKit (Safari), MIT license   | 🟡 เหลือ load test, usage meter, ทดสอบบน iPhone จริง         |
 
 ## งานถัดไป (เรียงตามลำดับ)
@@ -38,10 +38,10 @@ packages/protocol  Valibot schema ของทุกข้อความ (ม�
 2. ✅ TURN ใช้งานได้แล้ว (ทดสอบแบบบังคับ relay ผ่าน) · ✅ `PRIVACY_CONTACT` ตั้งแล้ว · ✅ Cloudflare Web Analytics · เหลือ Google/LINE login และ LINE bot (ไม่บังคับ)
 3. ทดสอบเสียงจริงข้ามเน็ตต่างบ้าน (E2E ใช้ไมค์/กล้องจำลองในเครื่องเดียว)
 4. **Realtime SFU** เมื่อมีคอลใหญ่กว่า 8 คน (ต้องสร้าง Realtime app ในบัญชี)
-5. ✅ ค้นกติกาป๊อกเด้ง 13 แหล่ง (`docs/design/games/pokdeng.md`) แก้ชั้นสเตรทฟลัช เพิ่มเจ้ามือจับ และ house rule เรื่องเรียง A · เหลือหน้า UI ให้เจ้าของวงเลือก house rules
+5. ✅ ค้นกติกาป๊อกเด้ง 13 แหล่ง (`docs/design/games/pokdeng.md`) แก้ชั้นสเตรทฟลัช เพิ่มเจ้ามือจับ และ house rule เรื่องเรียง A · ✅ หน้าตั้งค่าวงให้เจ้าของบ้านเลือก house rules (ADR 0014)
 6. ✅ หน้า PDPA + ลบข้อมูลตัวเอง (ADR 0012)
 7. ✅ เครื่องมือผู้ดูแลระบบ (`pnpm admin`) + ลบบ้านที่ไม่มีคนเข้า 90 วันอัตโนมัติ (ADR 0013)
-8. room editor, ธีมบ้าน, หน้า UI ยืม/คืนชิป, หน้าเลือก house rules ป๊อกเด้ง, Web Push
+8. ✅ ตั้งค่าวง: จำนวนวง (ป๊อกเด้ง 4 ดัมมี่ 2) ระดับเดิมพัน และกติการายวง (ADR 0014) · เหลือ room editor (วางโต๊ะเพิ่มบนแผนที่), ธีมบ้าน, หน้า UI ยืม/คืนชิป, Web Push, ปิดบอทรายวง
 
 ## คำสั่งที่ใช้บ่อย
 

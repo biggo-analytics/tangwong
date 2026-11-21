@@ -35,6 +35,11 @@ export const DummyRulesSchema = v.object({
 });
 export type DummyRules = v.InferOutput<typeof DummyRulesSchema>;
 export const parseDummyRules = (input: unknown): DummyRules => v.parse(DummyRulesSchema, input ?? {});
+/** Validate rules that came from outside, or null when they are out of range. */
+export function safeDummyRules(input: unknown): DummyRules | null {
+  const r = v.safeParse(DummyRulesSchema, input);
+  return r.success ? r.output : null;
+}
 
 export const DEAL_SIZE: Record<number, number> = { 2: 11, 3: 9, 4: 7 };
 const LOG_LIMIT = 300;
@@ -103,6 +108,8 @@ export interface DLog {
 export interface DummyState {
   v: 1;
   rules: DummyRules;
+  /** Rules the house set during a hand. They take over when the hand ends. */
+  next: DummyRules | null;
   hand: number;
   phase: DPhase;
   seats: (DSeat | null)[];
@@ -145,12 +152,15 @@ export type DummyAction =
       last: string;
     }
   | { t: 'end'; id: string }
+  /** The house owner (or a moderator) changes the rules. Applies now between hands, else when this hand ends. */
+  | { t: 'rules'; rules: DummyRules }
   | { t: 'timeout' };
 
 export function createDummy(rules: DummyRules = parseDummyRules({})): DummyState {
   return {
     v: 1,
     rules,
+    next: null,
     hand: 0,
     phase: 'waiting',
     seats: Array.from({ length: rules.maxSeats }, () => null),
@@ -173,6 +183,13 @@ export function createDummy(rules: DummyRules = parseDummyRules({})): DummyState
     log: [],
   };
 }
+
+/** A table saved by an older version: fill in rules added since. */
+export const restoreDummy = (saved: DummyState): DummyState => ({
+  ...saved,
+  rules: parseDummyRules(saved.rules),
+  next: saved.next ? parseDummyRules(saved.next) : null,
+});
 
 export const dummySeat = (s: DummyState, id: string): number => s.seats.findIndex((x) => x?.id === id);
 const seated = (s: DummyState) => s.seats.flatMap((x, i) => (x ? [i] : []));
@@ -502,7 +519,7 @@ function settle(
   const winner = knocker ?? best((x) => x.score);
   const over = rows.some((x) => x.total >= r.target);
   const totals = new Map(rows.map((x) => [x.seat, x.total]));
-  return {
+  return withNextRules({
     ...s,
     phase: over ? 'matchover' : 'handover',
     seats: s.seats.map((x, i) => (x ? { ...x, total: totals.get(i) ?? x.total } : x)),
@@ -513,6 +530,42 @@ function settle(
     winner: over ? best((x) => x.total) : null,
     reveal: { hand: s.hand, commit: s.commit, preDeck: s.preDeck, salt: s.salt, cut: 0, dealt: s.preDeck },
     log: how === 'stock' ? log(s, { k: 'stock', label: 'กองจั่วหมด' }) : s.log,
+  });
+}
+
+const withNextRules = (s: DummyState): DummyState => (s.next ? useRules(s, s.next) : s);
+
+/**
+ * Put new rules in place between hands. When the table shrinks and someone sits past the new end, everyone
+ * moves up in order, keeping their match points; the last hand's melds, discards and results follow them.
+ */
+function useRules(s: DummyState, rules: DummyRules): DummyState {
+  const seatedNow = seated(s);
+  const r = seatedNow.length > rules.maxSeats ? { ...rules, maxSeats: s.seats.length } : rules;
+  if (r.maxSeats === s.seats.length) return { ...s, rules: r, next: null };
+  const pack = seatedNow.some((i) => i >= r.maxSeats);
+  const map = new Map(seatedNow.map((i, k) => [i, pack ? k : i]));
+  const to = (i: number) => map.get(i) ?? i;
+  const seats: (DSeat | null)[] = Array.from({ length: r.maxSeats }, () => null);
+  for (const [from, at] of map) seats[at] = s.seats[from]!;
+  return {
+    ...s,
+    rules: r,
+    next: null,
+    seats,
+    starter: map.get(s.starter) ?? seatedNow.map(to)[0] ?? 0,
+    turn: null,
+    took: null,
+    pile: s.pile.map((p) => ({ ...p, by: to(p.by) })),
+    melds: s.melds.map((m) => ({ ...m, owner: to(m.owner), by: m.by.map(to) })),
+    result: s.result && {
+      ...s.result,
+      knocker: s.result.knocker === null ? null : to(s.result.knocker),
+      winner: to(s.result.winner),
+      rows: s.result.rows.map((x) => ({ ...x, seat: to(x.seat) })),
+    },
+    winner: s.winner === null ? null : to(s.winner),
+    log: s.log.map((e) => (e.seat === undefined ? e : { ...e, seat: to(e.seat) })),
   };
 }
 
@@ -657,6 +710,14 @@ export function applyDummy(s: DummyState, a: DummyAction, ctx: GameCtx): Result<
     }
     case 'start':
       return start(s, a.id, ctx);
+    case 'rules': {
+      const r = safeDummyRules(a.rules);
+      if (!r) return reject('bad_rules', 'กติกาไม่ถูกต้อง');
+      const n = seated(s).length;
+      if (n > r.maxSeats) return reject('too_many_seated', `มีคนนั่งอยู่ ${n} คน ลดที่นั่งเหลือ ${r.maxSeats} ที่ไม่ได้`);
+      if (between(s)) return { ok: true, state: useRules(s, r) };
+      return { ok: true, state: { ...s, next: JSON.stringify(r) === JSON.stringify(s.rules) ? null : r } };
+    }
     case 'timeout': {
       if (s.phase !== 'play' || s.turn === null || s.deadline === null || ctx.now < s.deadline)
         return reject('not_due', 'ยังไม่หมดเวลา');
@@ -721,6 +782,8 @@ export interface DummyView {
   phase: DPhase;
   hand: number;
   rules: DummyRules;
+  /** Rules waiting for this hand to end, or null. */
+  next: DummyRules | null;
   you: number | null;
   seats: (DummySeatView | null)[];
   myHand: string[];
@@ -747,6 +810,7 @@ export function viewDummy(s: DummyState, id: string | null): DummyView {
     phase: s.phase,
     hand: s.hand,
     rules: s.rules,
+    next: s.next,
     you: you >= 0 ? you : null,
     seats: s.seats.map((x) =>
       x ? { id: x.id, name: x.name, bot: x.bot, cards: x.hand.length, born: x.born, pen: x.pen, total: x.total } : null,

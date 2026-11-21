@@ -1,6 +1,8 @@
-/** The card tables every house has (TableDO and DummyDO instances are named `<house>:<table>`). */
-export const POK_TABLES = ['pok-1', 'pok-2', 'pok-3', 'pok-4'] as const;
-export const DUMMY_TABLES = ['dum-1', 'dum-2'] as const;
+import { TABLE_IDS } from '@tangwong/protocol';
+
+/** Every card table a house can run (TableDO and DummyDO instances are named `<house>:<table>`). */
+export const POK_TABLES = TABLE_IDS.pokdeng;
+export const DUMMY_TABLES = TABLE_IDS.dummy;
 
 export const directory = (env: Env) => env.DIRECTORY.get(env.DIRECTORY.idFromName('directory'));
 

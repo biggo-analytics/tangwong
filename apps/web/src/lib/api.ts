@@ -1,4 +1,15 @@
-import type { BankView, HouseView, LeagueRow, Look, Me, Role, RoundRecord, SharedFile } from '@tangwong/protocol';
+import type {
+  BankView,
+  HouseView,
+  LeagueRow,
+  Look,
+  Me,
+  Role,
+  RoundRecord,
+  SharedFile,
+  TableGame,
+  TableSummary,
+} from '@tangwong/protocol';
 
 export class ApiError extends Error {
   constructor(
@@ -32,6 +43,14 @@ const MESSAGES: Record<string, string> = {
   line_disabled: 'ยังไม่ได้ตั้งค่า LINE bot ของระบบ',
   name_mismatch: 'ชื่อบ้านไม่ตรง พิมพ์ชื่อบ้านให้ตรงทุกตัวอักษร',
   network: 'ต่อเน็ตไม่ได้ ลองใหม่อีกครั้ง',
+  no_table: 'ไม่พบวงนี้ อาจถูกปิดไปแล้ว',
+  too_many_tables: 'วงประเภทนี้ครบแล้ว (ป๊อกเด้งได้ 4 วง ดัมมี่ได้ 2 วง)',
+  last_table: 'บ้านต้องมีอย่างน้อย 1 วง',
+  in_round: 'วงนี้กำลังเล่นอยู่ รอจบตานี้ก่อน',
+  bet_order: 'ลงต่ำสุดต้องไม่มากกว่าลงสูงสุด',
+  bet_over_buyin: 'ลงสูงสุดต้องไม่เกินชิปที่ใช้นั่ง',
+  too_many_seated: 'มีคนนั่งอยู่มากกว่าจำนวนที่นั่งใหม่ ให้บางคนลุกก่อน',
+  bad_rules: 'กติกาไม่ถูกต้อง',
 };
 export const errorText = (e: unknown) =>
   e instanceof ApiError ? (MESSAGES[e.code] ?? e.code) : e instanceof Error ? e.message : String(e);
@@ -106,6 +125,12 @@ export const api = {
   files: (id: string) => req<{ files: SharedFile[]; used: number }>('GET', `${h(id)}/files`),
   deleteFile: (id: string, fid: string) => req('POST', `${h(id)}/files/${fid}/delete`),
   fileUrl: (id: string, fid: string, download = false) => `${h(id)}/files/${fid}${download ? '?dl=1' : ''}`,
+  addTable: (id: string, game: TableGame, name: string, rules: object) =>
+    req<{ table: TableSummary }>('POST', `${h(id)}/tables`, { game, name, rules }).then((r) => r.table),
+  /** Rules changed during a round come back `pending`: they start when the round ends. */
+  editTable: (id: string, table: string, change: { name?: string; rules?: object }) =>
+    req<{ table: TableSummary; pending: boolean }>('POST', `${h(id)}/tables/${table}`, change),
+  removeTable: (id: string, table: string) => req('POST', `${h(id)}/tables/${table}/delete`),
   rounds: (id: string, table: string) =>
     req<{ rounds: RoundRecord[] }>('GET', `${h(id)}/tables/${table}/rounds?limit=20`).then((r) => r.rounds),
 };

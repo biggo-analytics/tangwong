@@ -1888,3 +1888,412 @@ form.danger .btn {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* ---------- table settings: the house list, จัดวง, and the rules editor ---------- */
+.side-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 14px 2px 8px;
+}
+.side-scroll .side-h h2 {
+  margin: 0;
+}
+.btn.xs {
+  padding: 3px 8px;
+  font-size: 12px;
+  border-radius: 7px;
+  gap: 4px;
+}
+.btn.xs .pxi {
+  width: 13px;
+  height: 13px;
+}
+.pad-s {
+  padding: 4px 2px 10px;
+  font-size: 12.5px;
+}
+.wong .wong-rule {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.wong-rule em {
+  font-style: normal;
+  color: var(--accent);
+}
+.gtag-s {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+}
+.tpick {
+  padding: 8px 20px 20px;
+}
+.tpick .wong:last-child {
+  margin-bottom: 0;
+}
+.icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.t-title .t-next {
+  font-style: normal;
+  color: var(--turmeric);
+  font-weight: 600;
+}
+
+/* the editor */
+.rform {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 10px 20px 20px;
+}
+.rform fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.rform legend,
+.rlabel {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  padding: 0;
+}
+.rform legend small,
+.rlabel small {
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.rset legend {
+  margin-bottom: 8px;
+}
+.stakes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.stakes button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 10px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  text-align: left;
+  color: var(--ink);
+  min-width: 0;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.stakes button:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+.stakes button[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  background: var(--accent-soft);
+}
+.stakes b {
+  font: 600 16px var(--f-display);
+}
+.stakes small {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  margin-bottom: 4px;
+}
+.stakes span {
+  font-size: 12px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.nums {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.nums input {
+  width: 100%;
+  min-width: 0;
+  font-size: 16px;
+}
+.rerr,
+.rwarn,
+.rnote {
+  margin-top: 8px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.rerr {
+  background: color-mix(in srgb, var(--chili) 12%, transparent);
+  color: var(--chili);
+  font-weight: 600;
+}
+.rwarn {
+  background: color-mix(in srgb, var(--turmeric) 18%, transparent);
+  color: color-mix(in srgb, var(--turmeric) 45%, var(--ink));
+}
+.rnote {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.rnote .pxi {
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+  flex: none;
+}
+.rrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--card-2);
+  border: 1px solid var(--line);
+}
+.rform .stepper {
+  padding: 3px;
+}
+.stepper button {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+}
+.stepper button:disabled {
+  opacity: 0.35;
+  box-shadow: none;
+  cursor: default;
+}
+.stepper output {
+  min-width: 56px;
+  text-align: center;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.rseg legend {
+  margin-bottom: 6px;
+}
+.rseg button {
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.rtoggles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding: 4px 0;
+}
+.rtoggles .sw {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+.rmore {
+  border-radius: 12px;
+  background: var(--card-2);
+  padding: 0 12px;
+}
+.rmore[open] {
+  padding-bottom: 12px;
+}
+.rmore summary {
+  cursor: pointer;
+  padding: 10px 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.rmore[open] summary {
+  margin-bottom: 4px;
+}
+.rmore > fieldset + fieldset,
+.rmore .rgrid + fieldset {
+  margin-top: 12px;
+}
+.rgrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.rgrid select {
+  width: 100%;
+}
+.rfoot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+}
+.grow {
+  flex: 1;
+}
+
+/* read-only rules */
+.rsheet {
+  padding: 8px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.rsheet dl {
+  margin: 0;
+  border-radius: 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+.rsheet dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  font-size: 13.5px;
+}
+.rsheet dl div + div {
+  border-top: 1px solid var(--line);
+}
+.rsheet dt {
+  color: var(--ink-2);
+}
+.rsheet dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* จัดวงในบ้าน */
+.tman {
+  padding: 6px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.tgroup header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.tgroup h3 {
+  font: 600 16px var(--f-display);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.tgroup h3 small {
+  font: 500 12px var(--f-body);
+  color: var(--ink-3);
+}
+.tlist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tlist li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+.tinfo {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.tinfo b {
+  font-size: 14.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tinfo span {
+  font-size: 12px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.tact {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+.tman > .fine .pxi {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+}
+
+@media (max-width: 640px) {
+  .stakes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .nums {
+    grid-template-columns: 1fr;
+  }
+  .rgrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rform,
+  .tman,
+  .tpick,
+  .rsheet {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .tlist li {
+    flex-wrap: wrap;
+  }
+  .tact {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}

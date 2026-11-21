@@ -1,7 +1,7 @@
 import { type Card, code, commitDeck, cutDeck, deckString, freshDeck, parseCode, shuffle } from '../cards';
 import { type BotStyle, type GameCtx, type Result, reject } from '../framework';
 import { randomHex } from '../rng';
-import { DEFAULT_RULES, evaluate, type HouseRules, parseRules, payout } from './rules';
+import { checkRules, DEFAULT_RULES, evaluate, type HouseRules, parseRules, payout, safeRules } from './rules';
 
 export interface Seat {
   id: string;
@@ -49,6 +49,8 @@ export interface LogEvent {
 export interface PokState {
   v: 1;
   rules: HouseRules;
+  /** Rules the house set during a round. They take over as soon as the round settles. */
+  next: HouseRules | null;
   round: number;
   phase: Phase;
   seats: (Seat | null)[];
@@ -84,6 +86,8 @@ export type PokAction =
   | { t: 'stand'; id: string }
   /** The dealer, still on two cards, settles every player holding `group` cards now (เจ้ามือจับ). */
   | { t: 'catch'; id: string; group: 2 | 3 }
+  /** The house owner (or a moderator) changes the table rules. Applies now between rounds, else after this round. */
+  | { t: 'rules'; rules: HouseRules }
   | { t: 'timeout' };
 
 const LOG_LIMIT = 400;
@@ -92,6 +96,7 @@ export function createTable(rules: HouseRules = DEFAULT_RULES): PokState {
   return {
     v: 1,
     rules,
+    next: null,
     round: 0,
     phase: 'waiting',
     seats: Array.from({ length: rules.maxSeats }, () => null),
@@ -115,7 +120,11 @@ export function createTable(rules: HouseRules = DEFAULT_RULES): PokState {
 }
 
 /** A table saved by an older version: fill in house rules added since (and convert renamed ones). */
-export const restoreTable = (saved: PokState): PokState => ({ ...saved, rules: parseRules(saved.rules) });
+export const restoreTable = (saved: PokState): PokState => ({
+  ...saved,
+  rules: parseRules(saved.rules),
+  next: saved.next ? parseRules(saved.next) : null,
+});
 
 export const seatIndex = (s: PokState, id: string): number => s.seats.findIndex((x) => x?.id === id);
 const between = (s: PokState) => s.phase === 'waiting' || s.phase === 'settled';
@@ -281,7 +290,47 @@ function settle(s: PokState) {
     const n = nextOccupied(s, s.dealer);
     if (n !== null) s.dealer = n;
   }
+  if (s.next) useRules(s, s.next);
 }
+
+const seatedCount = (s: PokState) => s.seats.filter((x) => x !== null).length;
+
+/**
+ * Put new house rules in place between rounds. When the number of seats changes and someone sits past the
+ * new end, everyone moves up in order (keeping their chips). Bets that no longer fit move to the nearest
+ * allowed amount, or to 0 (sitting out) when the player cannot cover the new minimum.
+ */
+function useRules(s: PokState, rules: HouseRules) {
+  const r = seatedCount(s) > rules.maxSeats ? { ...rules, maxSeats: s.seats.length } : rules;
+  if (r.maxSeats !== s.seats.length) {
+    const seated = s.seats.flatMap((x, i) => (x ? [i] : []));
+    const pack = seated.some((i) => i >= r.maxSeats);
+    const map = new Map(seated.map((i, k) => [i, pack ? k : i]));
+    const seats: (Seat | null)[] = Array.from({ length: r.maxSeats }, () => null);
+    for (const [from, to] of map) seats[to] = s.seats[from]!;
+    const at = (i: number | null) => (i === null ? null : (map.get(i) ?? null));
+    s.seats = seats;
+    s.dealer = at(s.dealer) ?? (seated.length ? map.get(seated[0]!)! : 0);
+    s.cutter = at(s.cutter);
+    s.lastCutter = at(s.lastCutter);
+    s.order = [];
+    s.results = s.results.flatMap((x) => (map.has(x.seat) ? [{ ...x, seat: map.get(x.seat)! }] : []));
+    if (pack)
+      s.log = s.log.map((e) => (e.seat === undefined || !map.has(e.seat) ? e : { ...e, seat: map.get(e.seat)! }));
+  }
+  s.seats.forEach((x, i) => {
+    if (!x || i === s.dealer || x.bet === 0) return;
+    const fit = Math.min(Math.max(x.bet, r.minBet), r.maxBet, x.chips);
+    x.bet = fit >= r.minBet ? fit : 0;
+  });
+  s.rules = r;
+  s.next = null;
+}
+
+const RULE_ERRORS: Record<NonNullable<ReturnType<typeof checkRules>>, string> = {
+  bet_order: 'ลงต่ำสุดต้องไม่มากกว่าลงสูงสุด',
+  bet_over_buyin: 'ลงสูงสุดต้องไม่เกินชิปที่ใช้นั่ง',
+};
 
 const ok = (state: PokState): Result<PokState> => ({ ok: true, state });
 
@@ -419,6 +468,17 @@ export function applyPok(state: PokState, action: PokAction, ctx: GameCtx): Resu
       } else s.deadline = ctx.now + s.rules.turnSeconds * 1000;
       return ok(s);
     }
+    case 'rules': {
+      const r = safeRules(action.rules);
+      if (!r) return reject('bad_rules', 'กติกาไม่ถูกต้อง');
+      const bad = checkRules(r);
+      if (bad) return reject(bad, RULE_ERRORS[bad]);
+      const seated = seatedCount(s);
+      if (seated > r.maxSeats) return reject('too_many_seated', `มีคนนั่งอยู่ ${seated} คน ลดที่นั่งเหลือ ${r.maxSeats} ที่ไม่ได้`);
+      if (between(s)) useRules(s, r);
+      else s.next = JSON.stringify(r) === JSON.stringify(s.rules) ? null : r;
+      return ok(s);
+    }
     case 'timeout': {
       if (s.deadline === null || ctx.now < s.deadline) return reject('not_due', 'ยังไม่หมดเวลา');
       if (s.phase === 'cut') {
@@ -467,6 +527,8 @@ export interface PokView {
   results: RoundResult[];
   reveal: Reveal | null;
   rules: HouseRules;
+  /** Rules waiting for this round to end, or null. */
+  next: HouseRules | null;
   /** How many players the dealer could catch right now, by cards held (0 when catching is not possible). */
   catchable: { 2: number; 3: number };
   log: LogEvent[];
@@ -518,6 +580,7 @@ export function viewPok(s: PokState, viewerId: string | null): PokView {
     results: s.results.map((r) => ({ ...r })),
     reveal: s.reveal ? { ...s.reveal } : null,
     rules: s.rules,
+    next: s.next,
     catchable:
       s.phase === 'dealer' && s.rules.dealerCatch && s.seats[s.dealer]?.hand.length === 2
         ? { 2: catchable(s, 2).length, 3: catchable(s, 3).length }

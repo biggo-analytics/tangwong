@@ -47,6 +47,21 @@ export function parseRules(input: unknown): HouseRules {
   return v.parse(HouseRulesSchema, raw);
 }
 export const DEFAULT_RULES: HouseRules = parseRules({});
+/** Validate rules that came from outside (a request or a saved table), or null when they are out of range. */
+export function safeRules(input: unknown): HouseRules | null {
+  const r = v.safeParse(HouseRulesSchema, input);
+  return r.success ? r.output : null;
+}
+
+/**
+ * Limits that span more than one field. A bet can never exceed the chips a player sits down with,
+ * so the table maximum must fit inside the buy-in. Returns an error code, or null when the rules hold.
+ */
+export function checkRules(r: HouseRules): 'bet_order' | 'bet_over_buyin' | null {
+  if (r.minBet > r.maxBet) return 'bet_order';
+  if (r.maxBet > r.buyIn) return 'bet_over_buyin';
+  return null;
+}
 
 /** 1 points · 2 สามเหลือง · 3 straight · 4 straight flush · 5 three of a kind (ตอง) · 6 pok. */
 export type Category = 1 | 2 | 3 | 4 | 5 | 6;

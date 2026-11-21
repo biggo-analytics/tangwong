@@ -7,6 +7,7 @@ import {
   cover,
   createDummy,
   type DummyAction,
+  type DummyRules,
   type DummyState,
   dummyBotStep,
   findKnock,
@@ -14,6 +15,7 @@ import {
   parseCode,
   parseDummyRules,
   pickOptions,
+  restoreDummy,
   seededRng,
   verifyDeal,
   viewDummy,
@@ -453,5 +455,93 @@ describe('dummy bots and invariants', () => {
   it('rules are validated', () => {
     expect(parseDummyRules({}).target).toBe(500);
     expect(() => parseDummyRules({ maxSeats: 6 })).toThrow();
+  });
+});
+
+describe('dummy house rules set by the owner', () => {
+  const rules = (patch: Partial<DummyRules>) => parseDummyRules({ ...patch });
+
+  it('applies right away between hands', () => {
+    let s = table(2);
+    s = ok(applyDummy(s, { t: 'rules', rules: rules({ target: 300, turnSeconds: 90 }) }, ctx()));
+    expect(s.rules).toMatchObject({ target: 300, turnSeconds: 90 });
+    expect(viewDummy(s, 'p0').next).toBeNull();
+  });
+
+  it('waits for the hand to end when changed mid-hand', () => {
+    let s = rig({
+      hands: [
+        ['5S', '5H', '9C'],
+        ['KD', 'AC', '3H'],
+      ],
+      pile: [{ c: 'JC', by: -1 }],
+      stock: ['5D', '2H'],
+      melds: [{ owner: 0, cards: ['10H', 'JH', 'QH'] }],
+      born: [true, true],
+    });
+    s = ok(applyDummy(s, { t: 'rules', rules: rules({ penalty: 20, headBonus: 100 }) }, ctx()));
+    expect(s.rules.penalty).toBe(50);
+    expect(viewDummy(s, 'p1').next?.penalty).toBe(20);
+    s = ok(applyDummy(s, { t: 'draw', id: 'p0' }, ctx()));
+    s = ok(applyDummy(s, { t: 'knock', id: 'p0', ...findKnock(s, 0)! }, ctx()));
+    expect(s.phase).toBe('handover');
+    expect(s.rules).toMatchObject({ penalty: 20, headBonus: 100 });
+    expect(s.next).toBeNull();
+  });
+
+  it('packs players toward the front when the table shrinks, with points and the last hand following them', () => {
+    let s = createDummy();
+    s = ok(applyDummy(s, { t: 'sit', seat: 1, id: 'a', name: 'A' }, ctx()));
+    s = ok(applyDummy(s, { t: 'sit', seat: 3, id: 'b', name: 'B' }, ctx()));
+    s = {
+      ...s,
+      phase: 'handover',
+      hand: 2,
+      starter: 3,
+      seats: s.seats.map((x) => (x ? { ...x, total: x.id === 'b' ? 120 : 40 } : x)),
+      melds: [{ owner: 3, cards: ['2S', '3S', '4S'], by: [3, 3, 1] }],
+      pile: [{ c: '9H', by: 1, open: false, mi: false }],
+      result: {
+        hand: 2,
+        how: 'stock',
+        knocker: null,
+        label: 'กองจั่วหมด',
+        mult: 1,
+        last: null,
+        winner: 3,
+        rows: [
+          { seat: 1, id: 'a', name: 'A', table: 0, bonus: 0, deadwood: 0, pen: 0, score: 40, total: 40, hand: [] },
+          { seat: 3, id: 'b', name: 'B', table: 9, bonus: 0, deadwood: 0, pen: 0, score: 120, total: 120, hand: [] },
+        ],
+      },
+    };
+    s = ok(applyDummy(s, { t: 'rules', rules: rules({ maxSeats: 2 }) }, ctx()));
+    expect(s.seats.map((x) => x?.id ?? null)).toEqual(['a', 'b']);
+    expect(s.seats[1]!.total).toBe(120);
+    expect(s.starter).toBe(1);
+    expect(s.melds[0]).toMatchObject({ owner: 1, by: [1, 1, 0] });
+    expect(s.pile[0]!.by).toBe(0);
+    expect(s.result!.winner).toBe(1);
+    expect(s.result!.rows.map((r) => r.seat)).toEqual([0, 1]);
+    // the next hand deals to both
+    s = ok(applyDummy(s, { t: 'start', id: 'a' }, ctx()));
+    expect(s.seats.every((x) => x!.hand.length === 11)).toBe(true);
+  });
+
+  it('rejects a table smaller than the people sitting, and rules out of range', () => {
+    const s = table(3);
+    expect(applyDummy(s, { t: 'rules', rules: rules({ maxSeats: 2 }) }, ctx())).toMatchObject({
+      ok: false,
+      code: 'too_many_seated',
+    });
+    expect(applyDummy(s, { t: 'rules', rules: { ...s.rules, target: 1 } }, ctx())).toMatchObject({
+      ok: false,
+      code: 'bad_rules',
+    });
+  });
+
+  it('a table saved before pending rules existed loads with none', () => {
+    const { next: _gone, ...old } = createDummy();
+    expect(restoreDummy(old as DummyState).next).toBeNull();
   });
 });

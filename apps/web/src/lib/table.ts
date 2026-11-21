@@ -8,6 +8,8 @@ export type DummyOut = WithoutV<DummyClientMsg>;
 
 type ServerMsg<V> =
   | { v: 1; t: 'welcome'; you: string }
+  | { v: 1; t: 'closed' }
+  | { v: 1; t: 'deleted' }
   | { v: 1; t: 'state'; view: V }
   | { v: 1; t: 'say'; seat: number; text: string }
   | { v: 1; t: 'throw'; from: number; seat: number; item: ThrowItem }
@@ -31,6 +33,8 @@ export class GameConnection<V, Out extends { t: string }> {
   onSay?: (seat: number, text: string) => void;
   onThrow?: (from: number, seat: number, item: ThrowItem) => void;
   onError?: (text: string) => void;
+  /** The house removed this table (or the whole house). No reconnecting after this. */
+  onClosed?: () => void;
   private ws: WebSocket | null = null;
   private stopped = false;
   private retries = 0;
@@ -79,6 +83,12 @@ export class GameConnection<V, Out extends { t: string }> {
     switch (m.t) {
       case 'welcome':
         this.you.value = m.you;
+        return;
+      case 'closed':
+      case 'deleted':
+        if (this.stopped) return;
+        this.close();
+        this.onClosed?.();
         return;
       case 'state':
         this.view.value = m.view;

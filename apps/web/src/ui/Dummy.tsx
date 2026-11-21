@@ -9,12 +9,14 @@ import {
   sumPoints,
   verifyDeal,
 } from '@tangwong/games';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import { toast } from '../lib/store';
 import { DummyConnection } from '../lib/table';
+import { changeText, dummyLines } from '../lib/tables';
 import { signed, storeGet, storeSet } from '../lib/util';
 import { Card, ConfirmButton, Icon } from './common';
+import { TableRulesModal } from './Tables';
 
 const BOT_LABEL = { easy: 'บอทมือใหม่', bold: 'บอทใจกล้า', hard: 'บอทเซียน' } as const;
 const ordOf = (c: string) => {
@@ -64,9 +66,14 @@ export function DummyTable(props: { houseId: string; table: string; house: House
   const [botSeat, setBotSeat] = useState<number | null>(null);
   const [says, setSays] = useState<Record<number, string>>({});
   const [now, setNow] = useState(Date.now());
+  const [rulesOpen, setRulesOpen] = useState(false);
 
   useEffect(() => {
     conn.onError = (t) => toast(t);
+    conn.onClosed = () => {
+      toast('วงนี้ถูกปิดแล้ว');
+      props.onClose();
+    };
     conn.onSay = (seat, text) => {
       setSays((s) => ({ ...s, [seat]: text }));
       setTimeout(() => setSays((s) => ({ ...s, [seat]: '' })), 2600);
@@ -88,6 +95,25 @@ export function DummyTable(props: { houseId: string; table: string; house: House
     setSel((s) => s.filter((c) => view?.myHand.includes(c)));
     setPickAt(null);
   }, [handKey, view?.step, view?.turn]);
+
+  const listed = props.house.tables.value.find((t) => t.table === props.table);
+  const summary =
+    listed?.game === 'dummy' && view
+      ? { ...listed, rules: view.rules, next: view.next ?? null, phase: view.phase }
+      : null;
+  const rulesKey = view ? JSON.stringify(view.rules) : '';
+  const nextKey = view?.next ? JSON.stringify(view.next) : '';
+  const shownRules = useRef<string | null>(null);
+  useEffect(() => {
+    if (!view) return;
+    const before = shownRules.current;
+    shownRules.current = rulesKey;
+    if (before && before !== rulesKey)
+      toast(`กติกาวงเปลี่ยนแล้ว: ${changeText(dummyLines(JSON.parse(before)), dummyLines(view.rules))}`, 4500);
+  }, [rulesKey]);
+  useEffect(() => {
+    if (view?.next) toast(`ตาหน้ากติกาจะเปลี่ยน: ${changeText(dummyLines(view.rules), dummyLines(view.next))}`, 4500);
+  }, [nextKey]);
 
   const sim = useMemo(() => (view && you !== null ? stateFromView(view) : null), [view, you]);
   const knock = useMemo(() => (sim && myTurn && you !== null ? findKnock(sim, you) : null), [sim, myTurn, you]);
@@ -215,13 +241,24 @@ export function DummyTable(props: { houseId: string; table: string; house: House
           {you !== null && !playing ? 'ลุกจากวง' : 'กลับเข้าบ้าน'}
         </button>
         <div class="t-title">
-          <h2>วงดัมมี่</h2>
+          <h2>{listed?.name ?? 'วงดัมมี่'}</h2>
           <p>
             {view.hand ? `ตาที่ ${view.hand}` : 'ยังไม่เริ่ม'} · ใครถึง {view.rules.target} ก่อนชนะ · แต้มสนุก ๆ ไม่ใช่ชิป
+            {view.next && <em class="t-next"> · กติกาใหม่เริ่มตาหน้า</em>}
             {!conn.online.value && ' · กำลังต่อใหม่…'}
           </p>
         </div>
         <div class="t-tools">
+          <button
+            type="button"
+            class="icon-btn"
+            title="กติกาวง"
+            aria-label="กติกาวง"
+            disabled={!summary}
+            onClick={() => setRulesOpen(true)}
+          >
+            <Icon name="gear" />
+          </button>
           {view.commit && (
             <span class={`lockchip ${view.reveal ? 'open' : ''}`} title="สำรับถูกล็อกด้วย SHA-256 ก่อนแจก">
               <Icon name="lock" />
@@ -475,6 +512,13 @@ export function DummyTable(props: { houseId: string; table: string; house: House
           )}
         </div>
       )}
+      <TableRulesModal
+        open={rulesOpen}
+        onClose={() => setRulesOpen(false)}
+        houseId={props.houseId}
+        table={summary}
+        role={props.house.role.value}
+      />
     </section>
   );
 }

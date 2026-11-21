@@ -3,9 +3,11 @@ import {
   applyPok,
   botBets,
   botStep,
+  checkRules,
   code,
   createTable,
   freshDeck,
+  type HouseRules,
   type PokAction,
   type PokState,
   parseRules,
@@ -320,5 +322,99 @@ describe('bots', () => {
     expect(botStep(s, ctx())).toBeNull();
     expect(pokdeng.bot.step(s, ctx())).toBeNull();
     expect(botBets(act(s, { t: 'start', id: 'x' }), ctx())).toEqual([]);
+  });
+});
+
+describe('house rules set by the owner', () => {
+  const rules = (patch: Partial<HouseRules>): HouseRules => ({ ...RULES, ...patch });
+
+  it('applies right away between rounds and moves bets into the new limits', () => {
+    let s = table();
+    s = act(s, { t: 'rules', rules: rules({ minBet: 60, maxBet: 80, buyIn: 500 }) });
+    expect(s.rules).toMatchObject({ minBet: 60, maxBet: 80, buyIn: 500 });
+    expect(s.next).toBeNull();
+    expect(s.seats[1]!.bet).toBe(80); // was 100, above the new maximum
+    expect(s.seats[2]!.bet).toBe(60); // was 50, below the new minimum
+    expect(viewPok(s, 'a').rules.maxBet).toBe(80);
+  });
+
+  it('sits a player out when they cannot cover the new minimum', () => {
+    let s = table();
+    s = { ...s, seats: s.seats.map((x, i) => (i === 1 && x ? { ...x, chips: 40 } : x)) };
+    s = act(s, { t: 'rules', rules: rules({ minBet: 50, maxBet: 50, buyIn: 500 }) });
+    expect(s.seats[1]!.bet).toBe(0);
+  });
+
+  it('waits for the round to settle when changed mid-round, and everyone sees it is pending', () => {
+    let s = dealt(table(), ['2S', '3S', '4S', '5H', '6H', '7H']);
+    expect(s.phase).toBe('deciding');
+    s = act(s, { t: 'rules', rules: rules({ turnSeconds: 30, maxBet: 300 }) });
+    expect(s.rules.turnSeconds).toBe(10);
+    expect(s.next).toMatchObject({ turnSeconds: 30, maxBet: 300 });
+    expect(viewPok(s, null).next?.turnSeconds).toBe(30);
+    while (s.phase === 'deciding' || s.phase === 'dealer') s = act(s, { t: 'stand', id: s.seats[s.turn!]!.id });
+    expect(s.phase).toBe('settled');
+    expect(s.rules).toMatchObject({ turnSeconds: 30, maxBet: 300 });
+    expect(s.next).toBeNull();
+  });
+
+  it('setting the current rules again mid-round cancels a pending change', () => {
+    let s = dealt(table(), ['2S', '3S', '4S', '5H', '6H', '7H']);
+    s = act(s, { t: 'rules', rules: rules({ turnSeconds: 30 }) });
+    s = act(s, { t: 'rules', rules: RULES });
+    expect(s.next).toBeNull();
+  });
+
+  it('packs players toward the front when the table shrinks, keeping chips, bets and the dealer', () => {
+    let s = createTable(RULES);
+    s = act(s, { t: 'sit', seat: 1, id: 'dealer', name: 'd', chips: 5000 });
+    s = act(s, { t: 'sit', seat: 3, id: 'a', name: 'a', chips: 1200 });
+    s = act(s, { t: 'sit', seat: 5, id: 'b', name: 'b', chips: 900 });
+    s = act(s, { t: 'bet', id: 'a', amount: 100 });
+    s = act(s, { t: 'rules', rules: rules({ maxSeats: 3 }) });
+    expect(s.seats.map((x) => x?.id ?? null)).toEqual(['dealer', 'a', 'b']);
+    expect(s.dealer).toBe(0);
+    expect(s.seats[1]).toMatchObject({ chips: 1200, bet: 100 });
+    // a bigger table keeps everyone where they are
+    s = act(s, { t: 'rules', rules: rules({ maxSeats: 8 }) });
+    expect(s.seats).toHaveLength(8);
+    expect(s.seats.slice(0, 3).map((x) => x?.id)).toEqual(['dealer', 'a', 'b']);
+    // the new seats play a full round
+    s = act(s, { t: 'sit', seat: 7, id: 'c', name: 'c', chips: 1000 });
+    s = act(s, { t: 'bet', id: 'c', amount: 50 });
+    const t = dealt(s, []);
+    expect(t.order.length + t.seats.filter((x) => x?.done).length).toBeGreaterThan(0);
+  });
+
+  it('only shrinks the table at the end of a round, with the round results following the players', () => {
+    let s = createTable(RULES);
+    s = act(s, { t: 'sit', seat: 0, id: 'dealer', name: 'd', chips: 5000 });
+    s = act(s, { t: 'sit', seat: 4, id: 'a', name: 'a', chips: 1000 });
+    s = act(s, { t: 'bet', id: 'a', amount: 100 });
+    s = dealt(s, ['2S', '4H', '3D', '2C']); // a 5, dealer 6: nobody has ป๊อก
+    expect(s.phase).toBe('deciding');
+    s = act(s, { t: 'rules', rules: rules({ maxSeats: 2 }) });
+    expect(s.seats).toHaveLength(6);
+    while (s.phase === 'deciding' || s.phase === 'dealer') s = act(s, { t: 'stand', id: s.seats[s.turn!]!.id });
+    expect(s.seats.map((x) => x?.id ?? null)).toEqual(['dealer', 'a']);
+    expect(s.results.map((r) => [r.seat, r.id])).toEqual([
+      [1, 'a'],
+      [0, 'dealer'],
+    ]);
+  });
+
+  it('rejects limits that cannot work and tables smaller than the people sitting', () => {
+    const s = table();
+    const no = (r: HouseRules) => applyPok(s, { t: 'rules', rules: r }, ctx());
+    expect(no(rules({ minBet: 600, maxBet: 500 }))).toMatchObject({ ok: false, code: 'bet_order' });
+    expect(no(rules({ maxBet: 2000, buyIn: 1000 }))).toMatchObject({ ok: false, code: 'bet_over_buyin' });
+    expect(no(rules({ maxSeats: 2 }))).toMatchObject({ ok: false, code: 'too_many_seated' });
+    expect(no({ ...RULES, maxSeats: 20 })).toMatchObject({ ok: false, code: 'bad_rules' });
+    expect(checkRules(RULES)).toBeNull();
+  });
+
+  it('a table saved before pending rules existed loads with none', () => {
+    const { next: _gone, ...old } = createTable(RULES);
+    expect(restoreTable(old as PokState).next).toBeNull();
   });
 });

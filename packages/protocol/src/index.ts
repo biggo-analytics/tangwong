@@ -1,4 +1,13 @@
-import type { DrawGuessView, DummyView, LogEvent, PokView, Reveal, RoundResult } from '@tangwong/games';
+import type {
+  DrawGuessView,
+  DummyRules,
+  DummyView,
+  HouseRules,
+  LogEvent,
+  PokView,
+  Reveal,
+  RoundResult,
+} from '@tangwong/games';
 import * as v from 'valibot';
 import type { Look } from './look';
 import type { Dir } from './move';
@@ -39,6 +48,37 @@ export const RSVPS = ['yes', 'maybe', 'no'] as const;
 export type Rsvp = (typeof RSVPS)[number];
 export const ROLES = ['owner', 'mod', 'member'] as const;
 export type Role = (typeof ROLES)[number];
+
+/** Chips a member gets on joining a house, and the daily salary on top (no real-money value). */
+export const START_CHIPS = 1000;
+export const DAILY_CHIPS = 200;
+
+// ---- card tables ----
+/**
+ * Every house can run up to 4 Pok Deng and 2 Dummy tables. Each id names one Durable Object
+ * (`<house>:<id>`); the house keeps the list of tables in use and their names.
+ */
+export const TABLE_GAMES = ['pokdeng', 'dummy'] as const;
+export type TableGame = (typeof TABLE_GAMES)[number];
+export const TABLE_IDS: Record<TableGame, readonly string[]> = {
+  pokdeng: ['pok-1', 'pok-2', 'pok-3', 'pok-4'],
+  dummy: ['dum-1', 'dum-2'],
+};
+export const TABLE_ID_RE = /^(pok-[1-4]|dum-[12])$/;
+export const tableGame = (id: string): TableGame => (id.startsWith('dum-') ? 'dummy' : 'pokdeng');
+export const TABLE_GAME_LABELS: Record<TableGame, string> = { pokdeng: 'ป๊อกเด้ง', dummy: 'ดัมมี่' };
+/** The name a new table gets: "วงป๊อกเด้ง", then "วงป๊อกเด้ง 2" and so on. */
+export const defaultTableName = (id: string): string => {
+  const n = id.split('-')[1] ?? '1';
+  return `วง${TABLE_GAME_LABELS[tableGame(id)]}${n === '1' ? '' : ` ${n}`}`;
+};
+export const TableNameSchema = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(30), v.regex(/^[^\p{Cc}]*$/u));
+/** One table the house runs. */
+export interface TableConf {
+  table: string;
+  game: TableGame;
+  name: string;
+}
 
 /** Client → TableDO. The player id always comes from the authenticated connection, never from the message. */
 export const TableClientSchema = v.variant('t', [
@@ -268,14 +308,30 @@ export interface HouseEvent {
   note: string;
   rsvp: Record<string, Rsvp>;
 }
-export interface TableSummary {
-  table: string;
-  game: 'pokdeng' | 'dummy';
-  phase: PokView['phase'] | DummyView['phase'];
-  round: number;
-  players: { name: string; bot: boolean }[];
-  seats: number;
-}
+/** What a table tells its house: who sits there and the rules in force (and any waiting for the round to end). */
+export type TableReport =
+  | {
+      table: string;
+      game: 'pokdeng';
+      phase: PokView['phase'];
+      round: number;
+      players: { name: string; bot: boolean }[];
+      seats: number;
+      rules: HouseRules;
+      next: HouseRules | null;
+    }
+  | {
+      table: string;
+      game: 'dummy';
+      phase: DummyView['phase'];
+      round: number;
+      players: { name: string; bot: boolean }[];
+      seats: number;
+      rules: DummyRules;
+      next: DummyRules | null;
+    };
+/** A table as the house lists it: the report plus the name the owner gave it. */
+export type TableSummary = TableReport & { name: string };
 export interface Member {
   uid: string;
   name: string;
@@ -339,12 +395,15 @@ export type SpaceServerMsg =
 
 export type DummyServerMsg =
   | { v: 1; t: 'welcome'; you: string }
+  /** The house removed this table (or the whole house). The socket closes next. */
+  | { v: 1; t: 'closed' }
   | { v: 1; t: 'state'; view: DummyView }
   | { v: 1; t: 'say'; seat: number; text: string }
   | { v: 1; t: 'error'; code: string; message: string };
 
 export type TableServerMsg =
   | { v: 1; t: 'welcome'; you: string }
+  | { v: 1; t: 'closed' }
   | { v: 1; t: 'state'; view: PokView }
   | { v: 1; t: 'say'; seat: number; text: string }
   | { v: 1; t: 'throw'; from: number; seat: number; item: ThrowItem }

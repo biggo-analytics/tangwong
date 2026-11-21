@@ -10,6 +10,7 @@ import {
   type PokState,
   parseRules,
   restoreTable,
+  safeRules,
   seatIndex,
   seededRng,
   viewPok,
@@ -18,8 +19,8 @@ import {
   parseMessage,
   type RoundRecord,
   TableClientSchema,
+  type TableReport,
   type TableServerMsg,
-  type TableSummary,
 } from '@tangwong/protocol';
 import { wipeStorage } from './wipe';
 
@@ -72,6 +73,48 @@ export class TableDO extends DurableObject<Env> {
     });
   }
 
+  private setMeta(space: string, table: string) {
+    if (space === this.space && table === this.table) return;
+    this.space = space;
+    this.table = table;
+    this.sql.exec('INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)', 'meta', JSON.stringify({ space, table }));
+  }
+
+  /**
+   * The house (owner or moderator) set this table's rules. `patch` is laid over the rules that will apply next,
+   * so a partial change keeps the rest. Between rounds it applies at once; during a round it waits for the
+   * round to settle. `fresh` starts a new table: anyone left from an earlier table with this id is paid out first.
+   */
+  async configure(
+    space: string,
+    table: string,
+    patch: Record<string, unknown>,
+    fresh = false,
+  ): Promise<{ ok: true; pending: boolean; report: TableReport } | { ok: false; code: string }> {
+    if (fresh) await this.reset();
+    this.setMeta(space, table);
+    const rules = safeRules({ ...(this.s.next ?? this.s.rules), ...patch });
+    if (!rules) return { ok: false, code: 'bad_rules' };
+    const r = applyPok(this.s, { t: 'rules', rules }, this.gameCtx());
+    if (!r.ok) return { ok: false, code: r.code };
+    this.commit(r.state);
+    return { ok: true, pending: r.state.next !== null, report: this.summary(r.state) };
+  }
+
+  /** The house removed this table. Only between rounds; everyone seated gets their chips back. */
+  async close(): Promise<{ ok: true } | { ok: false; code: string }> {
+    if (this.s.phase !== 'waiting' && this.s.phase !== 'settled') return { ok: false, code: 'in_round' };
+    this.broadcast({ v: 1, t: 'closed' });
+    await this.reset();
+    return { ok: true };
+  }
+
+  /** Pay every seat its chips back (they only move at settle, so this is always the full stack), then forget all. */
+  private async reset() {
+    for (const seat of this.s.seats) if (seat) await this.refund(seat.id, seat.chips);
+    await this.wipe();
+  }
+
   private get bank() {
     return this.env.BANK.get(this.env.BANK.idFromName(this.space));
   }
@@ -84,11 +127,7 @@ export class TableDO extends DurableObject<Env> {
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
     const space = req.headers.get('x-tw-space');
     const table = req.headers.get('x-tw-table');
-    if (space && table && (space !== this.space || table !== this.table)) {
-      this.space = space;
-      this.table = table;
-      this.sql.exec('INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)', 'meta', JSON.stringify({ space, table }));
-    }
+    if (space && table) this.setMeta(space, table);
     if (this.ctx.getWebSockets().length >= MAX_CONNECTIONS) return new Response('table is full', { status: 503 });
     // Identity is set by the Worker after it verified the session cookie and house membership.
     const pid = req.headers.get('x-tw-uid') ?? '';
@@ -310,17 +349,23 @@ export class TableDO extends DurableObject<Env> {
     this.schedule();
   }
 
-  /** Tell the house who sits here, only when it changed. */
-  private report(s: PokState) {
-    if (this.space === 'default') return;
-    const summary: TableSummary = {
+  private summary(s: PokState): TableReport {
+    return {
       table: this.table,
       game: 'pokdeng',
       phase: s.phase,
       round: s.round,
       players: s.seats.filter((x) => x !== null).map((x) => ({ name: x.name, bot: !!x.bot })),
       seats: s.seats.length,
+      rules: s.rules,
+      next: s.next,
     };
+  }
+
+  /** Tell the house who sits here and the rules, only when it changed. */
+  private report(s: PokState) {
+    if (this.space === 'default') return;
+    const summary = this.summary(s);
     const key = JSON.stringify(summary);
     if (key === this.lastSummary) return;
     this.lastSummary = key;

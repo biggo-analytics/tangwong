@@ -8,10 +8,12 @@ import {
   dummyBotStep,
   dummySeat,
   parseDummyRules,
+  restoreDummy,
+  safeDummyRules,
   seededRng,
   viewDummy,
 } from '@tangwong/games';
-import { DummyClientSchema, type DummyServerMsg, parseMessage, type TableSummary } from '@tangwong/protocol';
+import { DummyClientSchema, type DummyServerMsg, parseMessage, type TableReport } from '@tangwong/protocol';
 import { UID_RE } from './auth';
 import { BOT_DELAY_MS, BOT_NAMES } from './table-do';
 import { wipeStorage } from './wipe';
@@ -44,7 +46,7 @@ export class DummyDO extends DurableObject<Env> {
     this.sql = ctx.storage.sql;
     this.sql.exec(SCHEMA);
     const state = this.sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'state'").toArray()[0];
-    this.s = state ? (JSON.parse(state.v) as DummyState) : createDummy(parseDummyRules({}));
+    this.s = state ? restoreDummy(JSON.parse(state.v) as DummyState) : createDummy(parseDummyRules({}));
     const meta = this.sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'meta'").toArray()[0];
     if (meta) ({ space: this.space, table: this.table } = JSON.parse(meta.v) as { space: string; table: string });
   }
@@ -63,15 +65,43 @@ export class DummyDO extends DurableObject<Env> {
     return this.env.SPACE.get(this.env.SPACE.idFromName(this.space));
   }
 
+  private setMeta(space: string, table: string) {
+    if (space === this.space && table === this.table) return;
+    this.space = space;
+    this.table = table;
+    this.sql.exec("INSERT OR REPLACE INTO kv(k, v) VALUES ('meta', ?)", JSON.stringify({ space, table }));
+  }
+
+  /** The house set this table's rules: at once between hands, otherwise when the hand ends. See TableDO.configure. */
+  async configure(
+    space: string,
+    table: string,
+    patch: Record<string, unknown>,
+    fresh = false,
+  ): Promise<{ ok: true; pending: boolean; report: TableReport } | { ok: false; code: string }> {
+    if (fresh) await this.wipe();
+    this.setMeta(space, table);
+    const rules = safeDummyRules({ ...(this.s.next ?? this.s.rules), ...patch });
+    if (!rules) return { ok: false, code: 'bad_rules' };
+    const r = applyDummy(this.s, { t: 'rules', rules }, { rng: cryptoRng(), now: Date.now() });
+    if (!r.ok) return { ok: false, code: r.code };
+    this.commit(r.state);
+    return { ok: true, pending: r.state.next !== null, report: this.summary(r.state) };
+  }
+
+  /** The house removed this table: only while no hand is being played. Match points are not chips, so nothing to pay. */
+  async close(): Promise<{ ok: true } | { ok: false; code: string }> {
+    if (this.s.phase === 'play') return { ok: false, code: 'in_round' };
+    this.broadcast({ v: 1, t: 'closed' });
+    await this.wipe();
+    return { ok: true };
+  }
+
   override async fetch(req: Request): Promise<Response> {
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
     const space = req.headers.get('x-tw-space');
     const table = req.headers.get('x-tw-table');
-    if (space && table && (space !== this.space || table !== this.table)) {
-      this.space = space;
-      this.table = table;
-      this.sql.exec("INSERT OR REPLACE INTO kv(k, v) VALUES ('meta', ?)", JSON.stringify({ space, table }));
-    }
+    if (space && table) this.setMeta(space, table);
     if (this.ctx.getWebSockets().length >= MAX_CONNECTIONS) return new Response('table is full', { status: 503 });
     const pid = req.headers.get('x-tw-uid') ?? '';
     if (!UID_RE.test(pid)) return new Response('unauthenticated', { status: 401 });
@@ -209,16 +239,22 @@ export class DummyDO extends DurableObject<Env> {
     this.schedule();
   }
 
-  private report(s: DummyState) {
-    if (this.space === 'default') return;
-    const summary: TableSummary = {
+  private summary(s: DummyState): TableReport {
+    return {
       table: this.table,
       game: 'dummy',
       phase: s.phase,
       round: s.hand,
       players: s.seats.filter((x) => x !== null).map((x) => ({ name: x.name, bot: !!x.bot })),
       seats: s.seats.length,
+      rules: s.rules,
+      next: s.next,
     };
+  }
+
+  private report(s: DummyState) {
+    if (this.space === 'default') return;
+    const summary = this.summary(s);
     const key = JSON.stringify(summary);
     if (key === this.lastSummary) return;
     this.lastSummary = key;

@@ -1,9 +1,10 @@
 import { DurableObject } from 'cloudflare:workers';
+import { DAILY_CHIPS, START_CHIPS } from '@tangwong/protocol';
 import { wipeStorage } from './wipe';
 
 /** Chips given to a member the first time their account opens. Chips have no cash value. */
-export const START_GRANT = 1000;
-export const DAILY_SALARY = 200;
+export const START_GRANT = START_CHIPS;
+export const DAILY_SALARY = DAILY_CHIPS;
 
 export type AccountKind = 'user' | 'system' | 'escrow';
 export interface Leg {

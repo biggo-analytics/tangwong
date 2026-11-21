@@ -12,6 +12,9 @@ import {
   NameSchema,
   ProfileSchema,
   ROLES,
+  TABLE_GAMES,
+  TABLE_ID_RE,
+  TableNameSchema,
 } from '@tangwong/protocol';
 import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -58,7 +61,7 @@ export { SpaceDO } from './space-do';
 export { TableDO } from './table-do';
 
 export const HOUSE_ID = /^[a-z0-9]{10}$/;
-export const TABLE_ID = /^(pok-[1-4]|dum-[12])$/;
+export const TABLE_ID = TABLE_ID_RE;
 const HINT = { locationHint: 'apac' } as const;
 
 type App = { Bindings: Env; Variables: { session: Session | null } };
@@ -388,22 +391,75 @@ app.get('/api/houses/:id/ws', async (c) => {
   );
 });
 
-function tableName(c: Context<App>): string {
+/** A table id from the path that the house actually runs. */
+async function tableName(c: Context<App>, id: string): Promise<string> {
   const table = c.req.param('table') ?? '';
-  if (!TABLE_ID.test(table)) throw fail(404, 'no_table');
+  if (!TABLE_ID.test(table) || !(await space(c, id).hasTable(table))) throw fail(404, 'no_table');
   return table;
 }
 
-function tableStub(c: Context<App>, id: string) {
-  const table = tableName(c);
+async function tableStub(c: Context<App>, id: string) {
+  const table = await tableName(c, id);
   if (!table.startsWith('pok-')) throw fail(404, 'no_table');
   return { table, stub: c.env.TABLE.get(c.env.TABLE.idFromName(`${id}:${table}`), HINT) };
 }
 
+// ---------- table settings (owner and moderators) ----------
+const TABLE_ERRORS: Record<string, 400 | 403 | 404 | 409> = {
+  not_allowed: 403,
+  no_house: 404,
+  no_table: 404,
+  bad_rules: 400,
+  bet_order: 400,
+  bet_over_buyin: 400,
+};
+const tableFail = (code: string) => fail(TABLE_ERRORS[code] ?? 409, code);
+/** Rules arrive as a flat object; each table checks them against its own game's schema. */
+const RulesPatchSchema = v.pipe(
+  v.record(
+    v.pipe(v.string(), v.maxLength(40)),
+    v.union([v.number(), v.boolean(), v.pipe(v.string(), v.maxLength(20))]),
+  ),
+  v.check((r) => Object.keys(r).length <= 40, 'bad_rules'),
+);
+
+app.post('/api/houses/:id/tables', async (c) => {
+  const { s, id } = await staff(c);
+  await limit(c, 'tables');
+  const b = await body(
+    c,
+    v.object({ game: v.picklist(TABLE_GAMES), name: v.optional(TableNameSchema), rules: v.optional(RulesPatchSchema) }),
+  );
+  const r = await space(c, id).addTable(s.uid, b.game, b.name, b.rules);
+  if (!r.ok) throw tableFail(r.code);
+  return c.json({ table: r.table }, 201);
+});
+
+app.post('/api/houses/:id/tables/:table', async (c) => {
+  const { s, id } = await staff(c);
+  await limit(c, 'tables');
+  const table = c.req.param('table');
+  if (!TABLE_ID.test(table)) throw fail(404, 'no_table');
+  const b = await body(c, v.object({ name: v.optional(TableNameSchema), rules: v.optional(RulesPatchSchema) }));
+  const r = await space(c, id).editTable(s.uid, table, b);
+  if (!r.ok) throw tableFail(r.code);
+  return c.json({ table: r.table, pending: r.pending });
+});
+
+app.post('/api/houses/:id/tables/:table/delete', async (c) => {
+  const { s, id } = await staff(c);
+  await limit(c, 'tables');
+  const table = c.req.param('table');
+  if (!TABLE_ID.test(table)) throw fail(404, 'no_table');
+  const r = await space(c, id).removeTable(s.uid, table);
+  if (!r.ok) throw tableFail(r.code);
+  return c.json({ ok: true });
+});
+
 app.get('/api/houses/:id/tables/:table/ws', async (c) => {
   if (c.req.header('Upgrade') !== 'websocket') throw fail(400, 'expected_websocket');
   const { s, id } = await member(c);
-  const table = tableName(c);
+  const table = await tableName(c, id);
   const ns = table.startsWith('dum-') ? c.env.DUMMY : c.env.TABLE;
   const stub = ns.get(ns.idFromName(`${id}:${table}`), HINT);
   return stub.fetch(
@@ -413,7 +469,7 @@ app.get('/api/houses/:id/tables/:table/ws', async (c) => {
 
 app.get('/api/houses/:id/tables/:table/rounds', async (c) => {
   const { id } = await member(c);
-  const { stub } = tableStub(c, id);
+  const { stub } = await tableStub(c, id);
   const n = Number(c.req.query('limit') ?? 20);
   return c.json({ rounds: await stub.rounds(Number.isInteger(n) && n > 0 ? Math.min(n, 50) : 20) });
 });
