@@ -1,0 +1,29 @@
+# Dependency updates, grouped so they arrive as a few pull requests a month.
+# Security fixes come separately as soon as an advisory is published (Dependabot security updates).
+# Every merge to main deploys, so review these like any other change; CI runs the full suite on them.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+      timezone: Asia/Bangkok
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    # The workspace root (pnpm-workspace.yaml and pnpm-lock.yaml live here).
+    directory: /
+    schedule:
+      interval: monthly
+      timezone: Asia/Bangkok
+    open-pull-requests-limit: 5
+    groups:
+      # Minor and patch releases together; a major release gets a pull request of its own.
+      tooling:
+        dependency-type: development
+        update-types: [minor, patch]
+      runtime:
+        dependency-type: production
+        update-types: [minor, patch]

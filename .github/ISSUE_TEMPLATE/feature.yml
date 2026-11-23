@@ -1,0 +1,30 @@
+name: เสนอฟีเจอร์
+description: อยากให้ตั้งวงทำอะไรได้เพิ่ม หรือทำบางอย่างให้ดีขึ้น
+labels: [enhancement, needs triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ดู [ROADMAP](https://github.com/biggo-analytics/tangwong/blob/main/docs/plan/ROADMAP.md) ก่อนว่ามีในแผนแล้วหรือยัง
+        ตั้งวงไม่มีเงินจริงและไม่ทำเกมการพนัน (ดู "Project principles" ใน README)
+  - type: textarea
+    id: problem
+    attributes:
+      label: อยากทำอะไร หรือติดอะไรอยู่
+      description: เล่าจากมุมคนใช้ เช่น "ตอนประชุมทีม 10 คน คนที่ 9 ไม่ได้ยินเสียง"
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: คิดว่าควรเป็นแบบไหน
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: ทางอื่นที่ลองคิดไว้
+  - type: checkboxes
+    id: help
+    attributes:
+      label: ช่วยทำ
+      options:
+        - label: ฉันอยากลองทำเอง (maintainer จะช่วยดูแนวทางก่อนเริ่ม)

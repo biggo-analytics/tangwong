@@ -220,7 +220,12 @@ docs/
   design/              Architecture, tech stack, UI prototype
   plan/ROADMAP.md      Milestones and status
   DEPLOY.md            Deployment guide (Thai)
+  MAINTAINING.md       Reviewing, merging, deploys and rollback (Thai)
+  workflow.en.md       From idea to production, one page (also workflow.th.md)
   ASSET_LICENSES.md    Asset and licence log
+.github/               CI and preview workflows, PR and issue templates, CODEOWNERS, Dependabot
+scripts/               smoke.mjs (post-deploy check), github-setup.sh (repository settings)
+CONTRIBUTING.md        How to contribute (Thai)
 DEVLOG.md              Working log
 SECURITY.md            Security model (Thai)
 ```
@@ -263,18 +268,19 @@ Open the app, choose a name and an avatar, create a house, then copy the invite 
 
 Run from the repository root:
 
-| Command          | What it does                                                                          |
-| ---------------- | ------------------------------------------------------------------------------------- |
-| `pnpm dev`       | Vite dev server and `wrangler dev` together (Turborepo)                               |
-| `pnpm start`     | Build the web app and serve it from the local Worker on port 8787                     |
-| `pnpm build`     | Build all packages                                                                    |
-| `pnpm lint`      | Biome lint and format check                                                           |
-| `pnpm format`    | Apply Biome formatting                                                                |
-| `pnpm typecheck` | `tsc --noEmit` in every package                                                       |
-| `pnpm test`      | Unit and integration tests in every package                                           |
-| `pnpm e2e`       | Playwright end-to-end tests in Chrome and WebKit (starts its own Worker on port 8788) |
-| `pnpm check`     | lint + typecheck + test + e2e                                                         |
-| `pnpm deploy`    | Build the web app and `wrangler deploy`                                               |
+| Command           | What it does                                                                          |
+| ----------------- | ------------------------------------------------------------------------------------- |
+| `pnpm dev`        | Vite dev server and `wrangler dev` together (Turborepo)                               |
+| `pnpm start`      | Build the web app and serve it from the local Worker on port 8787                     |
+| `pnpm build`      | Build all packages                                                                    |
+| `pnpm lint`       | Biome lint and format check                                                           |
+| `pnpm format`     | Apply Biome formatting                                                                |
+| `pnpm typecheck`  | `tsc --noEmit` in every package                                                       |
+| `pnpm test`       | Unit and integration tests in every package                                           |
+| `pnpm e2e`        | Playwright end-to-end tests in Chrome and WebKit (starts its own Worker on port 8788) |
+| `pnpm check`      | lint + typecheck + test + e2e                                                         |
+| `pnpm smoke`      | Read-only smoke test of a deployed copy: `pnpm smoke https://<host>`                  |
+| `pnpm run deploy` | Build the web app and `wrangler deploy` by hand (CI deploys `main` on its own)        |
 
 ---
 
@@ -334,7 +340,7 @@ npx wrangler login
 cd apps/worker
 node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))" | npx wrangler secret put SESSION_SECRET
 cd ../..
-pnpm deploy
+pnpm run deploy        # not `pnpm deploy`, which is a pnpm command of its own
 ```
 
 You get `https://tangwong.<your-subdomain>.workers.dev`. Check `https://<host>/api/health`, then create a house and invite a second device.
@@ -343,7 +349,7 @@ The project's own instance runs at **https://tangwong.biggo-analytics.dev**, a W
 
 - **Custom domain**: set `routes` to `[{ "pattern": "<host>", "custom_domain": true }]`; Cloudflare creates the DNS record and certificate. The Worker accepts requests from its own origin on every address, so `ALLOWED_ORIGINS` is only for other front-ends. If the zone has WAF **rate limiting rules**, exclude this hostname: one page load is more than 10 requests, and a zone rule otherwise answers 429 (error 1015). The app has its own per-user limits.
 - **TURN**: create a TURN key under _Realtime → TURN_ in the Cloudflare dashboard, then `wrangler secret put TURN_KEY_ID` and `wrangler secret put TURN_KEY_API_TOKEN`.
-- **Continuous deployment**: add the `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit) and `CLOUDFLARE_ACCOUNT_ID` repository secrets. Pushes to `main` then deploy after lint, typecheck, tests and e2e pass. Pull requests upload a preview version. Without these secrets the deploy steps are skipped.
+- **Continuous deployment**: every merge to `main` deploys after lint, typecheck, tests and e2e pass, tagged with the commit, then `scripts/smoke.mjs` waits until `/api/health` reports that commit. Pull requests from branches of this repository get a [Worker Preview](https://developers.cloudflare.com/workers/previews/) with its own empty Durable Objects, linked in a PR comment and deleted when the PR closes. It needs the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets and a preview `SESSION_SECRET`; without them those steps are skipped. Setup, rollback and the review checklist are in [`docs/MAINTAINING.md`](docs/MAINTAINING.md) (Thai).
 - **Operator tools**: `pnpm admin houses | house <id> | delete <id> --yes | forget <house> <uid> --yes | forget-account <uid> --yes | sweep`, with the token in `~/.tangwong-admin-token` (see `docs/DEPLOY.md`).
 - **Rollback**: `npx wrangler rollback`. Durable Object data is kept.
 
@@ -441,6 +447,10 @@ Status as of November 2026. Details are in [`docs/plan/ROADMAP.md`](docs/plan/RO
 | Architecture decision records      | [`docs/adr/`](docs/adr)                                                        |
 | Roadmap                            | [`docs/plan/ROADMAP.md`](docs/plan/ROADMAP.md)                                 |
 | Deployment                         | [`docs/DEPLOY.md`](docs/DEPLOY.md)                                             |
+| Contributing                       | [`CONTRIBUTING.md`](CONTRIBUTING.md)                                           |
+| From idea to production (summary)  | [`docs/workflow.en.md`](docs/workflow.en.md) · [ไทย](docs/workflow.th.md)      |
+| Reviewing, merging and releasing   | [`docs/MAINTAINING.md`](docs/MAINTAINING.md)                                   |
+| Code of conduct                    | [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)                                     |
 | Security                           | [`SECURITY.md`](SECURITY.md)                                                   |
 | Asset licences                     | [`docs/ASSET_LICENSES.md`](docs/ASSET_LICENSES.md)                             |
 | Dummy rules and sources            | [`docs/design/games/dummy.md`](docs/design/games/dummy.md)                     |
@@ -452,13 +462,16 @@ Status as of November 2026. Details are in [`docs/plan/ROADMAP.md`](docs/plan/RO
 
 ## Contributing
 
-1. Read `DEVLOG.md` and `docs/plan/ROADMAP.md` first.
-2. Create a branch, make your change, and add or update tests next to it.
-3. Run `pnpm check` (lint, typecheck, tests and e2e) before opening a pull request.
-4. Keep game logic pure, one package per game (`packages/game-<id>`), following [`docs/games`](docs/games/README.md). House-level message types go in `packages/protocol` with a schema; a game's own messages go in its module.
-5. Record significant design decisions as a new ADR in `docs/adr/`.
+Contributions are welcome. **One-page summary from setup to deploy: [English](docs/workflow.en.md) · [ภาษาไทย](docs/workflow.th.md).** The full guide is in [`CONTRIBUTING.md`](CONTRIBUTING.md) (Thai); in short:
 
-Commit messages are in English, in the imperative mood ("Add file sharing", not "Added file sharing").
+1. For anything bigger than a small fix (a feature, a game, a protocol or storage change), open an issue first.
+2. Work on a branch (team members) or a fork, with tests next to the change. Run `pnpm lint && pnpm typecheck && pnpm test`, and `pnpm e2e` if you touched the UI or WebRTC.
+3. Open a pull request and fill in the template. CI runs `check` and `e2e` (both required), and branches of this repository get a live preview.
+4. A code owner reviews it. Once it is approved and green, it is squash-merged, and **every merge to `main` deploys to production automatically**.
+
+Everyone, maintainers included, goes through pull requests; `main` accepts no direct pushes. Pull request titles become the commit on `main`, so write them in English in the imperative mood ("Add file sharing", not "Added file sharing"). Keep game logic pure, one package per game, following [`docs/games`](docs/games/README.md), and record significant design decisions as a new ADR in `docs/adr/`.
+
+Please follow the [code of conduct](CODE_OF_CONDUCT.md), and report security issues privately as described in [`SECURITY.md`](SECURITY.md). Reviewers and maintainers: see [`docs/MAINTAINING.md`](docs/MAINTAINING.md).
 
 ---
 

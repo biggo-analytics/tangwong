@@ -1,0 +1,41 @@
+name: เสนอเกมใหม่
+description: เกมที่อยากให้มีในบ้าน (ทำเป็นโมดูลตาม docs/games)
+labels: [new game, needs triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        เกมเป็นโมดูลแยกแพ็กเกจ อ่าน [คู่มือเขียนเกม](https://github.com/biggo-analytics/tangwong/blob/main/docs/games/README.md) ก่อน
+        **ไม่รับ** เกมการพนัน (ไฮโล ถั่ว น้ำเต้าปูปลา บาคาร่า สล็อต ฯลฯ) และไม่ใช้คำศัพท์บ่อนในหน้าจอ
+  - type: input
+    id: name
+    attributes:
+      label: ชื่อเกม
+      placeholder: เช่น หมากฮอส
+    validations:
+      required: true
+  - type: textarea
+    id: rules
+    attributes:
+      label: กติกาโดยย่อ และแหล่งอ้างอิง
+      description: กติกาไทยมักต่างกันตามบ้าน ใส่แหล่งที่มาหลายแหล่งถ้ามี (ดู docs/design/games/pokdeng.md เป็นตัวอย่าง)
+    validations:
+      required: true
+  - type: input
+    id: players
+    attributes:
+      label: จำนวนผู้เล่น
+      placeholder: เช่น 2 คน
+  - type: dropdown
+    id: chips
+    attributes:
+      label: ใช้ชิปไหม
+      options:
+        - ไม่ใช้ (นับแต้ม / ชนะแพ้)
+        - ใช้ชิปในเกม (ไม่มีมูลค่าเป็นเงิน)
+  - type: checkboxes
+    id: help
+    attributes:
+      label: ช่วยทำ
+      options:
+        - label: ฉันอยากเขียนโมดูลเกมนี้เอง

@@ -1,0 +1,61 @@
+name: แจ้งปัญหา (bug)
+description: มีอะไรทำงานไม่ถูก พัง หรือไม่เป็นอย่างที่ควร
+labels: [bug, needs triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ขอบคุณที่แจ้ง 🙏 ช่องโหว่ความปลอดภัยอย่าแจ้งที่นี่ ใช้ "รายงานช่องโหว่" แทน
+        อย่าใส่ข้อมูลส่วนตัว ลิงก์ชวนเข้าบ้าน หรือภาพที่เห็นชื่อ/หน้าคนอื่นโดยไม่ได้รับอนุญาต
+  - type: textarea
+    id: what
+    attributes:
+      label: เกิดอะไรขึ้น
+      description: เห็นอะไร และคาดว่าควรเป็นอะไร
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: ทำยังไงถึงเกิด
+      placeholder: |
+        1. สร้างบ้าน แล้วชวนเพื่อนอีกเครื่อง
+        2. เข้าห้องประชุม
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: ส่วนไหน
+      options:
+        - บ้าน / เดิน / แชท
+        - เสียง วิดีโอ แชร์จอ
+        - ห้องประชุม
+        - ป๊อกเด้ง
+        - ดัมมี่
+        - เกมอื่น (โอเอ็กซ์ วาดทายคำ)
+        - ชิป ลีก
+        - นัดวง / LINE
+        - สมัคร / login / ลบข้อมูล
+        - ติดตั้งแอป (PWA) / มือถือ
+        - อื่น ๆ
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: เครื่องและ browser
+      placeholder: เช่น iPhone 15 Safari, Windows Chrome 131, Android แอปที่ติดตั้ง
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: เว็บที่ใช้
+      description: production (tangwong.biggo-analytics.dev), preview ของ PR, หรือรันเอง
+  - type: textarea
+    id: extra
+    attributes:
+      label: ภาพหน้าจอ / log
+      description: Console ของ browser (F12) หรือภาพหน้าจอช่วยได้มาก

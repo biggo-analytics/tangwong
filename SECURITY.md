@@ -25,6 +25,18 @@
   - ลบบัญชีที่ผูก Google/LINE ได้เอง (`POST /api/me/delete`)
   - รายละเอียดอยู่ใน ADR 0012
 
+## Pipeline (CI/CD)
+
+- merge เข้า `main` แล้ว deploy อัตโนมัติ (ADR 0017) · `main` มี ruleset: ต้องผ่าน PR ที่ code owner approve และ check `check` + `e2e` ผ่าน ห้าม force push
+- token ของ workflow อ่านอย่างเดียวเป็นค่าเริ่ม · action ของคนอื่นปักที่ commit SHA · deploy production ได้จาก `main` เท่านั้น (environment `production`)
+- PR จาก fork ไม่ได้รับ secret ของ Cloudflare · ไม่ใช้ `pull_request_target`
+- preview ของ PR ใช้ Durable Objects แยก และ `SESSION_SECRET` คนละค่ากับ production
+- เปิด secret scanning + push protection, Dependabot security updates และ CodeQL
+
 ## รายงานช่องโหว่
 
-แจ้งเจ้าของ repo โดยตรง อย่าเปิด issue สาธารณะ
+**อย่าเปิด issue สาธารณะ** แจ้งแบบส่วนตัวที่ [Security → Report a vulnerability](https://github.com/biggo-analytics/tangwong/security/advisories/new) ของ repo นี้
+(หรือช่องทางติดต่อในหน้า [/privacy](https://tangwong.biggo-analytics.dev/privacy))
+
+- บอกว่าเจออะไร ทำซ้ำยังไง และกระทบอะไร · ถ้าเป็นไปได้ อย่าทดสอบกับบ้านหรือข้อมูลของคนอื่นบน production ใช้เครื่องตัวเอง (`pnpm start`) หรือ preview ของ PR
+- maintainer จะตอบรับภายในไม่กี่วัน แก้ใน fork ส่วนตัวของ advisory แล้วเปิดเผยพร้อมให้เครดิต (ถ้าต้องการ) หลัง deploy ตัวแก้แล้ว

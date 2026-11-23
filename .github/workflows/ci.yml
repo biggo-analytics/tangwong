@@ -1,26 +1,49 @@
+# Checks every pull request, and ships main to production once the same checks pass on it.
+#
+#   pull request ─► check ─► e2e                      (both are required to merge; see docs/MAINTAINING.md)
+#   push to main ─► check ─► e2e ─► deploy ─► smoke    (Cloudflare, then scripts/smoke.mjs against production)
+#
+# Previews for pull requests live in preview.yml. Third-party actions are pinned to a commit; Dependabot bumps them.
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
+  # Re-run the deploy of the current main by hand (Actions → CI → Run workflow).
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A new push to a pull request cancels its old run. On main runs wait their turn, so a deploy never stops half way.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
+    name: check
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      # Types are generated with the secrets named in .dev.vars, so the check uses the example file's names.
+      - name: Worker types match wrangler.jsonc (run `pnpm --filter @tangwong/worker types` after changing it)
+        working-directory: apps/worker
+        run: |
+          cp .dev.vars.example .dev.vars
+          status=0
+          pnpm exec wrangler types --check || status=$?
+          rm .dev.vars
+          exit "$status"
       - run: pnpm typecheck
       - run: pnpm test
       - name: Bundle size budget (worker ≤ 1 MiB gzip, app JS+CSS ≤ 250 KiB gzip)
@@ -30,12 +53,14 @@ jobs:
           node -e "const fs=require('fs'),z=require('zlib'),d='apps/web/dist/assets';let n=0;for(const f of fs.readdirSync(d))if(/\.(js|css)$/.test(f))n+=z.gzipSync(fs.readFileSync(d+'/'+f)).length;console.log('app gzip bytes',n);if(n>250*1024)process.exit(1)"
 
   e2e:
+    name: e2e
     needs: check
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
@@ -43,49 +68,63 @@ jobs:
       # GitHub's Ubuntu runners ship Google Chrome (project "chrome"). WebKit, Safari's engine, is installed here.
       - run: pnpm --filter @tangwong/web exec playwright install --with-deps webkit
       - run: pnpm e2e
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
           name: playwright-traces
           path: apps/web/test-results
-
-  preview:
-    if: github.event_name == 'pull_request'
-    needs: check
-    runs-on: ubuntu-latest
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @tangwong/web build
-      - name: Upload a preview version
-        if: env.CLOUDFLARE_API_TOKEN != ''
-        run: pnpm --filter @tangwong/worker exec wrangler versions upload --preview-alias pr-${{ github.event.number }}
+          retention-days: 7
 
   deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    name: deploy
+    # Only main ships. Pull requests never reach this job, and the production environment only accepts main.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: [check, e2e]
     runs-on: ubuntu-latest
-    environment: production
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://tangwong.biggo-analytics.dev
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      PRODUCTION_URL: https://tangwong.biggo-analytics.dev
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @tangwong/web build
-      - name: Deploy
+      - name: No Cloudflare secrets, so nothing is deployed
+        if: env.CLOUDFLARE_API_TOKEN == ''
+        run: echo "::warning::CLOUDFLARE_API_TOKEN is not set for the production environment. Skipping the deploy (see docs/MAINTAINING.md)."
+      - name: Deploy to Cloudflare
         if: env.CLOUDFLARE_API_TOKEN != ''
-        run: pnpm --filter @tangwong/worker exec wrangler deploy
+        working-directory: apps/worker
+        run: |
+          subject="$(git log -1 --format=%s | cut -c1-100)"
+          pnpm exec wrangler deploy --tag "$GITHUB_SHA" --message "$subject"
+      - name: Smoke test production
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        run: node scripts/smoke.mjs "$PRODUCTION_URL" --expect-tag "$GITHUB_SHA" --dist apps/web/dist
+      - name: Summary
+        if: always() && env.CLOUDFLARE_API_TOKEN != ''
+        env:
+          OUTCOME: ${{ job.status }}
+        run: |
+          {
+            echo "### Production deploy: ${OUTCOME}"
+            echo
+            echo "- Commit: \`${GITHUB_SHA}\`"
+            echo "- URL: ${PRODUCTION_URL} · health: ${PRODUCTION_URL}/api/health"
+            if [ "$OUTCOME" != "success" ]; then
+              echo
+              echo "Roll back from a maintainer's machine: \`cd apps/worker && npx wrangler rollback\` (see docs/MAINTAINING.md)."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

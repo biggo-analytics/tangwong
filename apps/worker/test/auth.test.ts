@@ -44,7 +44,10 @@ describe('tokens', () => {
 describe('HTTP API', () => {
   it('reports health and applies security headers', async () => {
     const res = await api('/api/health');
-    expect(await res.json()).toEqual({ ok: true, app: 'ตั้งวง' });
+    const health = (await res.json()) as { ok: boolean; app: string; version: { id: string; tag: string } };
+    expect(health).toMatchObject({ ok: true, app: 'ตั้งวง' });
+    expect(typeof health.version.id).toBe('string');
+    expect(typeof health.version.tag).toBe('string');
     expect(res.headers.get('Cache-Control')).toBe('no-store');
     expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
     expect((await api('/api/nope')).status).toBe(404);

@@ -32,9 +32,33 @@
   "vars": { "APP_NAME": "ตั้งวง", "ALLOWED_ORIGINS": "", "HOUSE_IDLE_DAYS": "90" },
   "observability": { "enabled": true },
   "upload_source_maps": true,
+  // Which version is serving: /api/health reports its id and tag (CI deploys with --tag <git sha>).
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
   // Production address. A Workers Custom Domain: Cloudflare creates the DNS record and the certificate.
   // Local `wrangler dev` runs with --infer-origin-from-routes=false so requests keep their real local origin.
   "routes": [{ "pattern": "tangwong.biggo-analytics.dev", "custom_domain": true }],
   // The old workers.dev address keeps working, so existing links and sessions still open.
-  "workers_dev": true
+  "workers_dev": true,
+  // Pull request previews (`wrangler preview`, run by .github/workflows/preview.yml) are served on workers.dev.
+  "preview_urls": true,
+  // Settings for those previews. Previews inherit nothing from production, so every binding is repeated here.
+  // Each preview gets its own, empty Durable Objects; production data is never touched.
+  // SESSION_SECRET comes from the Preview base config: `wrangler preview base-config secret put SESSION_SECRET`.
+  "previews": {
+    "durable_objects": {
+      "bindings": [
+        { "name": "SPACE", "class_name": "SpaceDO" },
+        { "name": "TABLE", "class_name": "TableDO" },
+        { "name": "BANK", "class_name": "BankDO" },
+        { "name": "FILES", "class_name": "FileDO" },
+        { "name": "DUMMY", "class_name": "DummyDO" },
+        { "name": "ACCOUNTS", "class_name": "AccountDO" },
+        { "name": "DIRECTORY", "class_name": "DirectoryDO" }
+      ]
+    },
+    "ratelimits": [{ "name": "LIMITER", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } }],
+    "vars": { "APP_NAME": "ตั้งวง", "ALLOWED_ORIGINS": "", "HOUSE_IDLE_DAYS": "90" },
+    "version_metadata": { "binding": "CF_VERSION_METADATA" },
+    "observability": { "enabled": true }
+  }
 }

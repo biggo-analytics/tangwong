@@ -1,6 +1,6 @@
 # แผนการพัฒนา ตั้งวง (TangWong)
 
-> อัปเดต 2026-11-21 (ห้องประชุม) · ต้นแบบ UI v3: `docs/design/mockups/tangwong-ui.html` (https://claude.ai/artifact/HoovQM6mx8G7QmvkH2QTV2)
+> อัปเดต 2026-11-23 (กระบวนการร่วมพัฒนา + deploy อัตโนมัติ) · ต้นแบบ UI v3: `docs/design/mockups/tangwong-ui.html` (https://claude.ai/artifact/HoovQM6mx8G7QmvkH2QTV2)
 > ต้นแบบ v3 ใช้เป็นสเปกหน้าตาและพฤติกรรม ส่วนระบบจริงอยู่ใน monorepo นี้และรันบน Cloudflare free tier
 
 ## สถาปัตยกรรม (ดูรายละเอียดใน `docs/design/architecture.md`)
@@ -25,7 +25,7 @@ packages/protocol  Valibot schema ของทุกข้อความ (ม�
 
 | M                      | ขอบเขต                                                                                                                                                                                                                                  | สถานะ                                                      |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| **M0 Foundation**      | monorepo, TS strict, Biome, Vitest, wrangler, CI (lint, typecheck, test, bundle budget, e2e, preview, deploy), PWA                                                                                                                      | ✅ เสร็จ                                                    |
+| **M0 Foundation**      | monorepo, TS strict, Biome, Vitest, wrangler, CI (lint, typecheck, test, bundle budget, e2e), PWA · กระบวนการ open source: PR + review บังคับ, deploy อัตโนมัติ + smoke test, preview ต่อ PR (ADR 0017)                                       | ✅ เสร็จ · รอใส่ secret ของ Cloudflare ใน GitHub             |
 | **M1 Pixel world**     | บ้านจริง: guest login + login Google/LINE (ไม่บังคับ), สร้างบ้าน, ลิงก์ชวนหมดอายุได้, role owner/mod/member, เดิน/เห็นกัน, แชท, ห้องกระซิบ + เคาะประตู, ปาของ, อีโมต, แจ้งเตือน                                                                             | ✅ เสร็จ                                                    |
 | **M2 Voice/Video**     | WebRTC P2P mesh: เสียงตามระยะ, กล้องเหนือหัว, แชร์จอ, คอลทั้งบ้าน, push-to-talk, เลือกอุปกรณ์, ตัดเสียงรบกวน, TURN (ใส่ key), จำกัด 8 สายต่อคน                                                                                                          | ✅ เสร็จสำหรับก๊วน ≤ 8 คนต่อคอล · เหลือ Realtime SFU สำหรับวงใหญ่ |
 | **M3 Table + ป๊อกเด้ง**  | TableDO, คนจริง + บอท 3 ระดับ, สับ + commit–reveal + ตัด/เคาะ/สับใหม่, บีบไพ่, timer, คนดู + ส่องไพ่, โค้ช, ตรวจความยุติธรรม, replay, การ์ดไฮไลต์                                                                                                       | ✅ เสร็จ                                                    |
@@ -38,7 +38,8 @@ packages/protocol  Valibot schema ของทุกข้อความ (ม�
 
 ## งานถัดไป (เรียงตามลำดับ)
 
-1. ✅ Deploy แล้ว ที่ https://tangwong.biggo-analytics.dev (2026-11-21) · เหลือเล่นจริงกับก๊วนแล้วเก็บ feedback · ใส่ GitHub secrets ถ้าอยากให้ CI deploy อัตโนมัติ
+1. ✅ Deploy แล้ว ที่ https://tangwong.biggo-analytics.dev (2026-11-21) · เหลือเล่นจริงกับก๊วนแล้วเก็บ feedback
+   - ✅ กระบวนการร่วมพัฒนา (ADR 0017, `CONTRIBUTING.md`, `docs/MAINTAINING.md`) · เหลือ: รัน `scripts/github-setup.sh`, ใส่ secret ของ Cloudflare และ `SESSION_SECRET` ของ preview
 2. ✅ TURN ใช้งานได้แล้ว (ทดสอบแบบบังคับ relay ผ่าน) · ✅ `PRIVACY_CONTACT` ตั้งแล้ว · ✅ Cloudflare Web Analytics · เหลือ Google/LINE login และ LINE bot (ไม่บังคับ)
 3. ทดสอบเสียงจริงข้ามเน็ตต่างบ้าน (E2E ใช้ไมค์/กล้องจำลองในเครื่องเดียว)
 4. **Realtime SFU** เมื่อมีคอลใหญ่กว่า 8 คน (ต้องสร้าง Realtime app ในบัญชี)
@@ -58,7 +59,8 @@ pnpm start        # build แล้วเสิร์ฟแบบ production ท
 pnpm e2e          # Playwright: 2 คนจริง + WebRTC
 pnpm test         # test ทุก package (games coverage ≥ 90%)
 pnpm typecheck && pnpm lint
-pnpm deploy       # ต้อง login wrangler ก่อน
+pnpm smoke <url>  # ตรวจเว็บที่ deploy แล้ว (อ่านอย่างเดียว)
+pnpm run deploy   # deploy จากเครื่อง (ฉุกเฉิน) ปกติ merge เข้า main แล้ว CI deploy ให้
 ```
 
 ## ข้อจำกัดที่ต้องจำ

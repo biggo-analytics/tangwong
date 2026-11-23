@@ -360,3 +360,32 @@
   - เกิดง่ายใน zone ส่วนตัว เพราะเงื่อนไข "ได้ยิน" กับ "รับสายได้" เป็นอันเดียวกัน (นอก zone มีระยะเผื่อ)
   - แก้ใน `Mesh`: ได้ "hi" ขณะถือลิงก์ที่ยังไม่ต่อติด = อีกฝั่งไม่มีลิงก์กับเรา → ปิดแล้วเริ่มใหม่ · unit test ด้วย RTCPeerConnection ปลอม (พังก่อนแก้ ผ่านหลังแก้) · e2e 34/34
 - Deploy ตัวแก้เป็น version `82e760b6` (ผู้ใช้สั่ง push และ deploy รอบนี้) · smoke บน production 22 ข้อผ่านอีกครั้ง · บ้านทดสอบ `l5vfuuj5qg` ลบแล้ว (404)
+
+## 2026-11-23: กระบวนการร่วมพัฒนาแบบ open source + deploy อัตโนมัติ
+
+ผู้ใช้ขอ: มีหลายคนมาช่วยพัฒนา ให้เพิ่มกระบวนการแบบ open source ทั้ง flow การ contribute, การ review และ CI/CD ที่ deploy อัตโนมัติ
+
+**ทำแล้ว** (ADR 0017)
+
+- **Contribute**: `CONTRIBUTING.md` (เลือกงาน → branch/fork → PR → CI + preview → review → squash merge → deploy), `CODE_OF_CONDUCT.md` (ดัดแปลงจาก Contributor Covenant 2.1 แจ้งเรื่องผ่านช่องทางในหน้า /privacy)
+  - PR template มีข้อเช็ก "deploy ได้ปลอดภัย" (DO migration, ข้อมูลเก่า, client เก่าใน PWA, secret ใหม่) · issue forms: แจ้งปัญหา, เสนอฟีเจอร์, เสนอเกมใหม่ · ปิด issue เปล่า ช่องโหว่ชี้ไปแจ้งแบบส่วนตัว
+- **Review**: `.github/CODEOWNERS` · `docs/MAINTAINING.md` (บทบาท, checklist คนรีวิว, การ merge, PR ของ maintainer เอง, triage, Dependabot, เพิ่ม maintainer)
+  - `scripts/github-setup.sh` ตั้งค่า repo แบบรันซ้ำได้: ruleset `main` (PR + approve code owner + check `check`/`e2e` + squash + ห้าม force push, admin ข้ามได้เฉพาะใน PR), squash อย่างเดียว, token ของ Actions อ่านอย่างเดียว, environment `production` รับเฉพาะ `main`, labels, private vulnerability reporting, Dependabot, secret scanning, CodeQL
+- **CI/CD**: `ci.yml` check → e2e → deploy (`wrangler deploy --tag <commit>`) → `scripts/smoke.mjs` ที่รอจน `/api/health` รายงาน commit นั้น
+  - `/api/health` เพิ่ม `version.id`/`version.tag` จาก binding ใหม่ `CF_VERSION_METADATA` (ไม่มี DO migration)
+  - smoke test อ่านอย่างเดียว (หน้าเว็บ, assets ชุดเดียวกับที่ build, CSP, PWA, API แบบ GET) ใช้ได้ทั้ง production และ preview: `pnpm smoke <url>`
+  - ตรวจว่า `worker-configuration.d.ts` ตรงกับ `wrangler.jsonc` · run บน `main` ไม่ยกเลิกกลางทาง · deploy ซ้ำด้วยมือได้ (Run workflow) · action ปักที่ commit SHA · `permissions: contents: read`
+- **Preview ต่อ PR**: `preview.yml` ใช้ Cloudflare Worker Previews (`wrangler preview --name pr-<n>`) แต่ละ preview มี Durable Objects ของตัวเอง smoke test แล้ว comment ลิงก์ใน PR ปิด PR แล้วลบ
+  - ของเดิม (`wrangler versions upload --preview-alias`) ใช้ไม่ได้: Cloudflare ไม่สร้าง Version URL ให้ Worker ที่มี Durable Object
+  - `wrangler.jsonc` เพิ่มบล็อก `previews` (binding ซ้ำทั้งหมด เพราะ preview ไม่สืบทอดจาก production) และ `preview_urls: true`
+- Dependabot รายเดือนแบบรวมกลุ่ม (npm + GitHub Actions) · e2e บน CI ลองซ้ำ 1 ครั้ง · property test ป๊อกเด้งให้เวลา 30 วิ (เคย timeout 5 วิบน CI)
+- เอกสาร: README (Contributing, Deployment, layout), `docs/DEPLOY.md`, `SECURITY.md` (pipeline + วิธีแจ้งช่องโหว่), ROADMAP · แก้ `pnpm deploy` เป็น `pnpm run deploy` (`pnpm deploy` เป็นคำสั่งของ pnpm เอง)
+- Test: worker 59 (health มี version) · ทุกแพ็กเกจผ่าน · actionlint + shellcheck ผ่าน · `wrangler deploy --dry-run` และ `wrangler types --check` ผ่าน
+  - smoke ผ่านกับ production (ตอนนี้ยังไม่มี tag) และกับ worker ในเครื่อง · ตรวจว่าพังจริงเมื่อ tag ไม่ตรงและเมื่อ assets ไม่ใช่ชุดเดียวกัน
+
+- ระหว่างทางผู้ใช้ขอเอกสารสรุปสองภาษาตั้งแต่ต้นจน deploy → `docs/workflow.th.md` และ `docs/workflow.en.md` (ลิงก์จาก CONTRIBUTING, README, MAINTAINING, PR template)
+- CI รอบแรกของ PR #1: property test โอเอ็กซ์ timeout 5 วิบน runner (ในเครื่อง 0.3 วิ) → ตั้ง `testTimeout: 30_000` ใน vitest config ของแพ็กเกจ pure ทุกตัวแทนการแก้ทีละ test
+
+**ยังไม่ได้ทำ (ต้องให้ผู้ใช้ทำหรืออนุญาต)**: push branch + เปิด PR · รัน `scripts/github-setup.sh` · ใส่ secret `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ACCOUNT_ID` และ `SESSION_SECRET` ของ preview
+
+- ขั้น deploy และ preview ใน CI ยังไม่เคยรันจริง (ไม่มี secret) จะได้ลองจริงใน PR แรกหลังตั้ง secret

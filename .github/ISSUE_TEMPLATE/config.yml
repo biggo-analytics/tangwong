@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: รายงานช่องโหว่ความปลอดภัย (แจ้งแบบส่วนตัว)
+    url: https://github.com/biggo-analytics/tangwong/security/advisories/new
+    about: อย่าเปิด issue สาธารณะสำหรับช่องโหว่ แจ้งผ่าน GitHub Security Advisory แทน (ดู SECURITY.md)
+  - name: อยากเขียนเกมใหม่
+    url: https://github.com/biggo-analytics/tangwong/blob/main/docs/games/README.md
+    about: คู่มือเขียนเกมเป็นโมดูล อ่านก่อนเปิด issue "เสนอเกมใหม่"

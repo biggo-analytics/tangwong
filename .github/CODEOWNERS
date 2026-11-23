@@ -1,0 +1,13 @@
+# Who is asked to review what. A pull request needs an approval from an owner of the files it touches
+# (the "main" ruleset requires it; see docs/MAINTAINING.md).
+#
+# When there are more maintainers, create a team (for example @biggo-analytics/tangwong-maintainers),
+# give it write access to the repository and replace the names below with the team.
+
+*                       @chaiyaphum
+
+# Delivery and secrets: changes here decide what reaches production.
+/.github/               @chaiyaphum
+/apps/worker/wrangler.jsonc @chaiyaphum
+/scripts/               @chaiyaphum
+/SECURITY.md            @chaiyaphum

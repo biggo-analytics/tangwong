@@ -10,7 +10,7 @@ npx wrangler login                       # เปิดเบราว์เซ�
 cd apps/worker
 node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))" | npx wrangler secret put SESSION_SECRET
 cd ../..
-pnpm deploy                              # build เว็บ แล้ว wrangler deploy
+pnpm run deploy                          # build เว็บ แล้ว wrangler deploy (`pnpm deploy` เฉย ๆ เป็นคำสั่งอื่นของ pnpm)
 ```
 ได้ URL แบบ `https://tangwong.<subdomain>.workers.dev` เปิดใน Chrome แล้วกด "ติดตั้งเป็นแอป" ได้เลย
 
@@ -47,14 +47,15 @@ pnpm deploy                              # build เว็บ แล้ว wrang
 
   แล้วใช้ `pnpm admin houses` (รายชื่อบ้าน), `pnpm admin delete <id> --yes`, `pnpm admin forget <บ้าน> <uid> --yes` (คำขอลบข้อมูล), `pnpm admin sweep`
 - **ลบบ้านที่ไม่มีคนเข้า**: ตั้งใน `vars.HOUSE_IDLE_DAYS` (ค่าเริ่ม 90 วัน)
-- **Deploy อัตโนมัติจาก GitHub**: ใส่ `CLOUDFLARE_API_TOKEN` (สิทธิ์ Workers Scripts:Edit) และ `CLOUDFLARE_ACCOUNT_ID` ใน repo secrets แล้ว push เข้า `main` (CI ต้องผ่าน lint, typecheck, test, e2e ก่อน)
+- **Deploy อัตโนมัติจาก GitHub** (ADR 0017): merge เข้า `main` แล้ว CI deploy เองหลัง lint, typecheck, test, e2e ผ่าน และ smoke test ว่า commit นั้นขึ้นจริง · PR ได้ preview แยกข้อมูล
+  - ตั้งครั้งเดียว: `scripts/github-setup.sh`, secret `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` และ `SESSION_SECRET` ของ preview ดูขั้นตอนใน [`docs/MAINTAINING.md`](MAINTAINING.md)
 
 ## หลัง deploy ตรวจอะไรบ้าง
 
-1. `https://<host>/api/health` ต้องได้ `{"ok":true,...}` · `https://<host>/api/auth/providers` บอกว่าเปิด login แบบไหนบ้าง
+1. `pnpm smoke https://<host>` ต้องผ่านทุกข้อ (อ่านอย่างเดียว ไม่สร้างข้อมูล) · `https://<host>/api/health` บอก version ที่เสิร์ฟอยู่ (`version.tag` = commit ถ้า deploy จาก CI) · `https://<host>/api/auth/providers` บอกว่าเปิด login แบบไหนบ้าง
 2. เปิดหน้าเว็บ ตั้งชื่อ สร้างบ้าน ส่งลิงก์ชวนให้อีกเครื่อง แล้วลองคุยเสียง
 3. Workers Logs ใน dashboard ไม่มี error
 
 ## Rollback
 
-`npx wrangler rollback` (กลับไปเวอร์ชันก่อนหน้า) · ข้อมูลใน Durable Objects ไม่ถูกลบ
+`npx wrangler rollback` (กลับไปเวอร์ชันก่อนหน้า) · ข้อมูลใน Durable Objects ไม่ถูกลบ · แล้ว revert PR ที่พังบน GitHub ให้ `main` ตรงกับ production (รายละเอียดใน [`docs/MAINTAINING.md`](MAINTAINING.md#rollback))

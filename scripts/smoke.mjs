@@ -1,0 +1,148 @@
+#!/usr/bin/env node
+/**
+ * Read-only smoke test for a deployed TangWong (production or a pull request preview).
+ *
+ *   node scripts/smoke.mjs <base-url> [--expect-tag <git-sha>] [--dist apps/web/dist] [--wait 120]
+ *
+ * - Waits until /api/health answers ok and, with --expect-tag, until the Worker version tag equals the commit
+ *   (a fresh deploy takes a few seconds to reach every location).
+ * - Checks that the page, its assets, the PWA files and a few GET endpoints answer, and that the security headers
+ *   are there. With --dist, the served page must reference the same hashed assets as that local build.
+ * - Only GET requests, no cookies kept, nothing is created, so it is safe to run against production at any time.
+ *
+ * Exit code 0 = every check passed. Used by .github/workflows/ci.yml (after deploy) and preview.yml.
+ */
+import { existsSync, readFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
+
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    'expect-tag': { type: 'string' },
+    dist: { type: 'string' },
+    wait: { type: 'string', default: '120' },
+  },
+});
+
+const base = positionals[0]?.replace(/\/+$/, '');
+if (!base || !/^https?:\/\//.test(base)) {
+  console.error('usage: node scripts/smoke.mjs <base-url> [--expect-tag <sha>] [--dist apps/web/dist] [--wait 120]');
+  process.exit(2);
+}
+const expectTag = values['expect-tag'];
+const waitMs = Number(values.wait) * 1000;
+const UA = { 'User-Agent': 'tangwong-smoke/1' };
+
+let failed = 0;
+const pass = (name, detail = '') => console.log(`✓ ${name}${detail ? ` (${detail})` : ''}`);
+const fail = (name, detail) => {
+  failed++;
+  console.log(`✗ ${name}: ${detail}`);
+};
+
+async function get(path) {
+  const res = await fetch(base + path, { headers: UA, redirect: 'manual', signal: AbortSignal.timeout(15_000) });
+  const body = await res.text();
+  return { res, body };
+}
+
+function json(body) {
+  try {
+    return JSON.parse(body);
+  } catch {
+    return undefined;
+  }
+}
+
+/** 1. Health, and the right version. Retries while the new version spreads. */
+async function health() {
+  const deadline = Date.now() + waitMs;
+  let last = 'no answer';
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const { res, body } = await get('/api/health');
+      const h = json(body);
+      if (res.status === 200 && h?.ok === true) {
+        const tag = h.version?.tag ?? '';
+        if (!expectTag || tag === expectTag) {
+          pass('health', `version ${h.version?.id || '?'}${tag ? `, tag ${tag.slice(0, 12)}` : ''}`);
+          return;
+        }
+        last = `serving tag "${tag || '(none)'}", waiting for ${expectTag}`;
+      } else {
+        last = `HTTP ${res.status} ${body.slice(0, 120)}`;
+      }
+    } catch (e) {
+      last = String(e?.message ?? e);
+    }
+    if (Date.now() + 5000 > deadline) break;
+    if (attempt === 1 || attempt % 4 === 0) console.log(`… ${last}`);
+    await new Promise((r) => setTimeout(r, 5000));
+  }
+  fail('health', last);
+}
+
+/** 2. The page, its headers and its assets. */
+async function page() {
+  const { res, body } = await get('/');
+  if (res.status !== 200 || !body.includes('<div id="root">')) {
+    fail('page', `HTTP ${res.status}`);
+    return;
+  }
+  pass('page');
+
+  const csp = res.headers.get('content-security-policy') ?? '';
+  if (csp.includes("script-src 'self'") && csp.includes("frame-ancestors 'none'")) pass('content security policy');
+  else fail('content security policy', csp || 'missing');
+  if (res.headers.get('x-content-type-options') === 'nosniff') pass('nosniff');
+  else fail('nosniff', 'missing');
+
+  const served = [...body.matchAll(/\/assets\/[\w.-]+\.(?:js|css)/g)].map((m) => m[0]);
+  if (served.length === 0) fail('assets', 'the page references no /assets/ files');
+  for (const path of new Set(served)) {
+    const a = await get(path);
+    if (a.res.status === 200 && a.body.length > 0) pass(`asset ${path}`);
+    else fail(`asset ${path}`, `HTTP ${a.res.status}`);
+  }
+
+  if (values.dist) {
+    const file = `${values.dist.replace(/\/+$/, '')}/index.html`;
+    if (!existsSync(file)) {
+      fail('same build', `${file} not found`);
+      return;
+    }
+    const local = [...readFileSync(file, 'utf8').matchAll(/\/assets\/[\w.-]+\.(?:js|css)/g)].map((m) => m[0]);
+    const missing = local.filter((p) => !served.includes(p));
+    if (local.length > 0 && missing.length === 0) pass('same build as this commit');
+    else fail('same build as this commit', `not served: ${missing.join(', ') || '(no assets in local build)'}`);
+  }
+}
+
+/** 3. Other routes that only read. */
+async function routes() {
+  const checks = [
+    ['/privacy', (r, b) => r.status === 200 && b.includes('<div id="root">'), 'privacy page (SPA fallback)'],
+    ['/manifest.webmanifest', (r, b) => r.status === 200 && json(b)?.name !== undefined, 'web app manifest'],
+    ['/sw.js', (r) => r.status === 200, 'service worker'],
+    ['/api/me', (r, b) => r.status === 200 && json(b)?.me === null, 'no session without a cookie'],
+    ['/api/auth/providers', (r, b) => r.status === 200 && json(b) !== undefined, 'sign-in providers'],
+    ['/api/about', (r, b) => r.status === 200 && typeof json(b)?.app === 'string', 'about'],
+    ['/api/does-not-exist', (r) => r.status === 404, 'unknown API path is 404'],
+  ];
+  for (const [path, ok, name] of checks) {
+    try {
+      const { res, body } = await get(path);
+      if (ok(res, body)) pass(name);
+      else fail(name, `HTTP ${res.status} ${body.slice(0, 120)}`);
+    } catch (e) {
+      fail(name, String(e?.message ?? e));
+    }
+  }
+}
+
+console.log(`Smoke test ${base}${expectTag ? ` expecting ${expectTag}` : ''}`);
+await health();
+await page();
+await routes();
+console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed');
+process.exit(failed ? 1 : 0);

@@ -176,7 +176,14 @@ function forward(c: Context<App>, extra: Record<string, string>): Request {
 }
 
 // ---------- routes ----------
-app.get('/api/health', (c) => c.json({ ok: true, app: c.env.APP_NAME }));
+/**
+ * Liveness plus which Worker version answers. CI deploys with `--tag <git sha>` and its smoke test waits until
+ * the tag here matches the commit it just shipped (scripts/smoke.mjs).
+ */
+app.get('/api/health', (c) => {
+  const v = c.env.CF_VERSION_METADATA;
+  return c.json({ ok: true, app: c.env.APP_NAME, version: { id: v?.id ?? '', tag: v?.tag ?? '' } });
+});
 
 /** What the privacy page needs: the service name and how to reach whoever runs this deployment. */
 app.get('/api/about', (c) =>
