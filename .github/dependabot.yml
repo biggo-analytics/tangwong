@@ -20,6 +20,10 @@ updates:
       timezone: Asia/Bangkok
     open-pull-requests-limit: 5
     groups:
+      # vitest and its coverage provider must be the same exact version, so every update to them (majors too)
+      # comes as one pull request. A dependency goes to the first group that matches, so this one comes first.
+      vitest:
+        patterns: ["vitest", "@vitest/*"]
       # Minor and patch releases together; a major release gets a pull request of its own.
       tooling:
         dependency-type: development
