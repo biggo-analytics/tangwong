@@ -386,6 +386,26 @@
 - ระหว่างทางผู้ใช้ขอเอกสารสรุปสองภาษาตั้งแต่ต้นจน deploy → `docs/workflow.th.md` และ `docs/workflow.en.md` (ลิงก์จาก CONTRIBUTING, README, MAINTAINING, PR template)
 - CI รอบแรกของ PR #1: property test โอเอ็กซ์ timeout 5 วิบน runner (ในเครื่อง 0.3 วิ) → ตั้ง `testTimeout: 30_000` ใน vitest config ของแพ็กเกจ pure ทุกตัวแทนการแก้ทีละ test
 
-**ยังไม่ได้ทำ (ต้องให้ผู้ใช้ทำหรืออนุญาต)**: push branch + เปิด PR · รัน `scripts/github-setup.sh` · ใส่ secret `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ACCOUNT_ID` และ `SESSION_SECRET` ของ preview
+**ปิดงาน (วันเดียวกัน)**: รัน `scripts/github-setup.sh` แล้ว (ruleset `main` active) · ตั้ง secret `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ACCOUNT_ID` และ `SESSION_SECRET` ของ preview แล้ว
 
-- ขั้น deploy และ preview ใน CI ยังไม่เคยรันจริง (ไม่มี secret) จะได้ลองจริงใน PR แรกหลังตั้ง secret
+- PR #1 ได้ preview `pr-1` ที่ smoke ผ่าน · merge เป็น `fc7f682` แล้ว CI deploy เองเป็น version `a139468f` smoke 14/14 ผ่าน `/api/health` รายงาน tag `fc7f682` · ปิด PR แล้ว preview ถูกลบเอง
+- หลัง merge Dependabot เปิด #2 (GitHub Actions) และ major #3–#6 (vitest 5 + coverage-v8 5 ต้องไปด้วยกัน, preact 11, typescript 7) รอตัดสินใจ
+
+## 2026-11-23: ใช้ฟีเจอร์ฟรีของ GitHub สำหรับ repo สาธารณะ
+
+ผู้ใช้ถามว่า repo สาธารณะแบบ open source ใช้ฟีเจอร์อะไรของ GitHub ได้ฟรีบ้าง แล้วสั่งให้ทำทุกข้อที่เสนอ (ADR 0018)
+
+**ตั้งค่าใน repo แล้ว** (อยู่ใน `scripts/github-setup.sh` ด้วย): website + topics · เปิด Discussions · ปิด Wiki (ไม่มีเนื้อหา) · immutable releases
+
+- secret scanning แบบ non-provider patterns และ validity checks เปิดไม่ได้: API ตอบสำเร็จแต่ค่ายังปิด ต้องมี GitHub Secret Protection ซึ่งแผน Free ไม่มี
+
+**ใน PR นี้**
+
+- **Merge queue**: `ci.yml` รับ `merge_group` · ruleset เพิ่ม merge queue (squash, merge ทีละ PR = deploy ทีละ PR) ต้องรันสคริปต์**หลัง** merge PR นี้ ไม่งั้นคิวรอ check ที่ไม่เริ่ม
+- **Dependency review** เป็น check บังคับ: ช่องโหว่ moderate ขึ้นไปหรือ license GPL/AGPL ไม่ผ่าน · ลองกับ PR #4 (preact) แล้ว API เห็นทั้ง `pnpm-lock.yaml` และ `apps/web/package.json`
+- **Artifact attestations**: job `deploy` ลงลายเซ็นทุกไฟล์ใน `apps/web/dist` ก่อน deploy ตรวจได้ด้วย `gh attestation verify`
+- **OpenSSF Scorecard** (`scorecard.yml`) + badge · **release notes** (`.github/release.yml`) + ติด label จากชื่อ branch (`label.yml` ใช้ `pull_request_target` แบบไม่ checkout)
+- **Codespaces**: `.devcontainer` (Node 22, pnpm จาก corepack, `.dev.vars` พร้อม `SESSION_SECRET` ใหม่ และ origin ของ Codespace ใน `ALLOWED_ORIGINS`) + badge
+- issue form ชี้คำถามไป Discussions · เอกสาร: CONTRIBUTING, MAINTAINING (merge queue, release, ตรวจ attestation, Scorecard, CVE), workflow ไทย/อังกฤษ, README, SECURITY, ROADMAP
+
+**เจอระหว่างทาง**: dependency graph ของ `main` เห็นแค่ `package.json` ที่ root กับ workflow (ไม่มี `pnpm-lock.yaml`) Dependabot alerts จึงอาจยังไม่ครอบคลุม dependency ของแอป ตรวจอีกครั้งหลัง merge PR ที่แก้ lockfile

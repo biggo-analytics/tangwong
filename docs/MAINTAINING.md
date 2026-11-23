@@ -1,6 +1,6 @@
 # คู่มือ maintainer
 
-สำหรับคนที่รีวิวและ merge PR และดูแล production · คนที่มาช่วยเขียนโค้ดอ่าน [`CONTRIBUTING.md`](../CONTRIBUTING.md) (สรุปหน้าเดียว: [ไทย](workflow.th.md) · [English](workflow.en.md)) · เหตุผลของการออกแบบอยู่ใน [ADR 0017](adr/0017-contribution-flow-and-continuous-deployment.md)
+สำหรับคนที่รีวิวและ merge PR และดูแล production · คนที่มาช่วยเขียนโค้ดอ่าน [`CONTRIBUTING.md`](../CONTRIBUTING.md) (สรุปหน้าเดียว: [ไทย](workflow.th.md) · [English](workflow.en.md)) · เหตุผลของการออกแบบอยู่ใน [ADR 0017](adr/0017-contribution-flow-and-continuous-deployment.md) และ [ADR 0018](adr/0018-github-features-for-open-source.md) (ฟีเจอร์ของ GitHub)
 
 ## บทบาท
 
@@ -21,18 +21,24 @@
 scripts/github-setup.sh        # ต้อง login gh เป็น admin ของ repo · รันซ้ำได้ ผลเหมือนเดิม
 ```
 
+ตั้ง repo ใหม่ตั้งแต่ศูนย์: merge `ci.yml` ที่ฟัง `merge_group` เข้า `main` ก่อนรันสคริปต์ ไม่งั้น PR ใน merge queue รอ check ที่ไม่มีวันเริ่ม
+
+ที่สคริปต์ทำไม่ได้ (ไม่มี API): **social preview** ใน Settings → General → Social preview → Edit → Upload an image... ใช้ [`.github/social-preview.png`](../.github/social-preview.png)
+
 สคริปต์ตั้งค่าตามตารางนี้ (แก้ในสคริปต์แล้วรันใหม่ ไม่แก้ในหน้าเว็บ จะได้มีประวัติใน git):
 
-| เรื่อง                     | ค่า                                                                                                                                                                     |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Ruleset `main`           | ต้องผ่าน PR · approve 1 คน + code owner · push ใหม่ยกเลิก approve เดิม · resolve comment ครบ · check `check` และ `e2e` ต้องเขียว · squash เท่านั้น · ห้าม force push และลบ branch |
-| ข้ามกฎ (bypass)           | admin เท่านั้น และทำได้ใน PR เท่านั้น (push ตรงเข้า `main` ไม่ได้แม้เป็น admin)                                                                                                    |
-| Merge                    | squash อย่างเดียว ชื่อ PR เป็นชื่อ commit · ลบ branch หลัง merge · เปิด auto-merge และปุ่ม Update branch                                                                          |
-| Actions                  | token ของ workflow อ่านอย่างเดียวถ้าไม่ขอเพิ่ม · workflow approve PR ไม่ได้                                                                                                     |
-| Environment `production` | deploy ได้จาก `main` เท่านั้น                                                                                                                                              |
-| Environment `preview`    | สำหรับ preview ของ PR                                                                                                                                                   |
-| Labels                   | `needs triage`, `new game` (ที่เหลือใช้ของ GitHub)                                                                                                                         |
-| Security                 | รับรายงานช่องโหว่แบบส่วนตัว, Dependabot alerts + security updates, secret scanning + push protection, CodeQL                                                                |
+| เรื่อง                     | ค่า                                                                                                                                                                                                                           |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ruleset `main`           | ต้องผ่าน PR · approve 1 คน + code owner · push ใหม่ยกเลิก approve เดิม · resolve comment ครบ · check `check`, `e2e` และ `dependency-review` ต้องเขียว · merge ผ่าน merge queue (ทีละ PR) · squash เท่านั้น · ห้าม force push และลบ branch |
+| ข้ามกฎ (bypass)           | admin เท่านั้น และทำได้ใน PR เท่านั้น (push ตรงเข้า `main` ไม่ได้แม้เป็น admin)                                                                                                                                                          |
+| Merge                    | squash อย่างเดียว ชื่อ PR เป็นชื่อ commit · ลบ branch หลัง merge · เปิด auto-merge และปุ่ม Update branch                                                                                                                                |
+| Actions                  | token ของ workflow อ่านอย่างเดียวถ้าไม่ขอเพิ่ม · workflow approve PR ไม่ได้                                                                                                                                                           |
+| Environment `production` | deploy ได้จาก `main` เท่านั้น                                                                                                                                                                                                    |
+| Environment `preview`    | สำหรับ preview ของ PR                                                                                                                                                                                                         |
+| Labels                   | `needs triage`, `new game` (ที่เหลือใช้ของ GitHub) · PR ได้ label จากชื่อ branch อัตโนมัติ (`.github/labeler.yml`)                                                                                                                     |
+| Security                 | รับรายงานช่องโหว่แบบส่วนตัว, Dependabot alerts + security updates, secret scanning + push protection, CodeQL                                                                                                                      |
+| หน้า repo                 | website, topics · เปิด Discussions · ปิด Wiki (เอกสารอยู่ใน `docs/`)                                                                                                                                                             |
+| Releases                 | immutable: เผยแพร่แล้วแก้ tag และไฟล์แนบไม่ได้                                                                                                                                                                                     |
 
 ### 2. Cloudflare token สำหรับ CI
 
@@ -89,10 +95,15 @@ TURN, Google/LINE login และ LINE bot ไม่ต้องตั้งใ�
 
 ## Merge
 
-- **Squash and merge** เท่านั้น · แก้ชื่อ commit ให้เป็นภาษาอังกฤษแบบสั่งงานก่อนกด
-- อยากให้ merge เองเมื่อ CI ผ่าน: กด **Enable auto-merge** หลัง approve
-- **PR ของ maintainer เองที่ไม่มีคนอื่นรีวิว**: admin ติ๊ก "Merge without waiting for requirements to be met (bypass rules)" ได้ แต่**ต้องรอ CI เขียวก่อน**เสมอ ข้าม CI ได้กรณีเดียวคือแก้ตัว pipeline ที่พังเอง ให้เขียนเหตุผลใน PR
-- merge แล้ว deploy ทันที จึงควร merge ตอนที่ยังอยู่ดูผลได้ราว 15 นาที
+```
+approve + CI เขียว ─► Merge when ready ─► merge queue: check + e2e บน main ล่าสุด ─► squash เข้า main ─► deploy
+```
+
+- กด **Merge when ready** (หรือ `gh pr merge <เลข> --squash`) PR เข้าคิว GitHub วาง PR บน `main` ล่าสุด (รวม PR ที่อยู่หน้าคิว) รัน `check` + `e2e` อีกรอบ ผ่านแล้วจึง merge · กดได้ตั้งแต่ CI ของ PR ยังไม่จบ PR จะเข้าคิวเองเมื่อพร้อม
+- ชื่อ PR กลายเป็นชื่อ commit (squash) แก้ชื่อให้เป็นภาษาอังกฤษแบบสั่งงาน**ก่อน**เข้าคิว
+- คิว merge ทีละ PR จึง deploy ทีละ PR · ตกคิวเพราะ check พัง: PR ถูกเอาออกพร้อม comment แก้แล้วกดเข้าคิวใหม่ · ดูคิว: https://github.com/biggo-analytics/tangwong/queue/main
+- **PR ของ maintainer เองที่ไม่มีคนอื่นรีวิว**: admin ใช้ "Merge without waiting for requirements to be met (bypass rules)" หรือ `gh pr merge <เลข> --squash --admin` ได้ (merge ตรง ข้ามคิว) แต่**ต้องรอ CI เขียวก่อน**เสมอ ข้าม CI ได้กรณีเดียวคือแก้ตัว pipeline ที่พังเอง ให้เขียนเหตุผลใน PR
+- merge แล้ว deploy ทันที จึงควร merge ตอนที่ยังอยู่ดูผลได้ราว 20 นาที (คิว ~8 นาที + CI บน `main` + deploy)
 
 ## Deploy
 
@@ -106,6 +117,28 @@ push เข้า main ─► check ─► e2e ─► deploy (environment produc
 - **ตรวจ production เอง** ได้ทุกเมื่อ: `pnpm smoke https://tangwong.biggo-analytics.dev`
 - **หยุด auto deploy ชั่วคราว**: Settings → Environments → production → เพิ่ม Required reviewers แล้วทุก deploy จะรอคนกดอนุมัติ (เอาออกเมื่อเลิกใช้)
 - deploy จากเครื่องตัวเอง (`pnpm run deploy`) ยังทำได้สำหรับกรณีฉุกเฉิน แต่ production จะไม่ตรงกับ `main` จนกว่าจะ merge ตามไป
+
+## Release
+
+ประวัติ deploy อยู่ใน Environments อยู่แล้ว release มีไว้สรุปการเปลี่ยนแปลงให้คนนอกอ่านเป็นรอบ ๆ (เช่น หลังเพิ่มเกมใหม่หรือฟีเจอร์ใหญ่) ไม่ต้องทำทุก deploy
+
+```bash
+gh release create v2026.11.23 --target main --generate-notes      # tag ตามวันที่ · ซ้ำวันเดียวกันใช้ v2026.11.23.2
+```
+
+- release notes แบ่งหมวดตาม label ของ PR ([`.github/release.yml`](../.github/release.yml)) PR ที่ไม่มี label ไปอยู่ "อื่น ๆ" · ติด label ก่อน merge ถ้าชื่อ branch ไม่ตามแบบ
+- release เป็น immutable: เผยแพร่แล้วแก้ tag หรือไฟล์แนบไม่ได้ (แก้ข้อความได้) จึงใช้ `--draft` ก่อนถ้ายังไม่แน่ใจ
+
+## ตรวจว่าไฟล์บน production มาจาก CI
+
+job `deploy` ลงลายเซ็น build provenance ให้ทุกไฟล์ใน `apps/web/dist` ใครก็ตรวจไฟล์ที่ production ส่งมาได้:
+
+```bash
+curl -sO https://tangwong.biggo-analytics.dev/assets/<ไฟล์>.js      # ชื่อไฟล์ดูจาก view-source ของหน้าแรก
+gh attestation verify <ไฟล์>.js --repo biggo-analytics/tangwong    # บอก workflow และ commit ที่ build ไฟล์นี้
+```
+
+ไฟล์ที่ตรวจไม่ผ่าน = ไม่ได้มาจาก CI ของ repo นี้ (เช่น มีคน deploy จากเครื่องตัวเอง) ดูหน้า Attestations ของ repo ได้ที่ Actions → Attestations
 
 ## Rollback
 
@@ -131,14 +164,25 @@ push เข้า main ─► check ─► e2e ─► deploy (environment produc
 ## Triage issue
 
 - issue ใหม่จากฟอร์มได้ `needs triage` · ดูสัปดาห์ละครั้ง: ติด label ส่วนที่เกี่ยว ปิดอันซ้ำ ถามข้อมูลเพิ่ม แล้วเอา `needs triage` ออก
-- งานเล็กที่อธิบายครบ → `good first issue` · อยากได้คนช่วย → `help wanted`
+- งานเล็กที่อธิบายครบ → `good first issue` · อยากได้คนช่วย → `help wanted` (issue ที่ติดสอง label นี้ทำให้ repo ขึ้นในหน้า contribute ของ GitHub)
+- คำถามหรือไอเดียที่ยังไม่ชัดที่มาเป็น issue → "Convert to discussion" · ไอเดียใน Discussions ที่ตกลงกันแล้ว → "Create issue from discussion"
+- คำถามใน Discussions Q&A: กด "Mark as answer" ที่คำตอบ คนถัดไปจะหาเจอ
+- งานใน roadmap ติดตามบน GitHub Projects ของ org (ลิงก์ที่แท็บ Projects ของ repo)
 - รายงานช่องโหว่มาทาง Security → Advisories (ส่วนตัว) ตอบรับภายในไม่กี่วัน แก้ใน fork ส่วนตัวของ advisory แล้วค่อยเปิดเผย
+  - ก่อนเผยแพร่ advisory: ใส่ชื่อผู้รายงานใน Credits และกด **Request CVE** ถ้าช่องโหว่กระทบคนใช้จริง (GitHub เป็น CNA ออกเลข CVE ให้ฟรี)
 
 ## Dependabot
 
 - PR อัปเดต dependency มาเดือนละครั้งแบบรวมกลุ่ม (เครื่องมือ / runtime / GitHub Actions) · อัปเดตด้านความปลอดภัยมาทันทีที่มี advisory
 - CI รันครบเหมือน PR อื่น · merge แล้ว deploy จึงอ่าน changelog ของ dependency ที่ขึ้น production (`hono`, `preact`, `@preact/signals`, `valibot`) ก่อน
 - major version มาเป็น PR เดี่ยว อาจต้องแก้โค้ดตาม
+- `dependency-review` ไม่ผ่าน = dependency ที่เพิ่มมีช่องโหว่ระดับ moderate ขึ้นไป หรือ license แบบ GPL/AGPL ดูรายละเอียดใน summary ของ job · ยกเว้นราย package ได้ด้วย `allow-ghsas` หรือ `allow-dependencies-licenses` ใน `ci.yml` พร้อมเหตุผล
+- PR ของ Dependabot ที่ไม่มี check ที่เพิ่งบังคับใหม่: comment `@dependabot rebase`
+
+## Scorecard
+
+- `scorecard.yml` ให้คะแนนแนวปฏิบัติด้าน supply chain ทุกวันจันทร์และทุกครั้งที่ push เข้า `main` (badge ใน README · รายละเอียด: https://scorecard.dev/viewer/?uri=github.com/biggo-analytics/tangwong)
+- ข้อที่ต่ำขึ้นเป็น alert ใน Security → Code scanning (tool "Scorecard") · ข้อที่ไม่เกี่ยวกับโปรเจกต์นี้ (เช่น Fuzzing, CII-Best-Practices) ปิดเป็น "Won't fix" พร้อมเหตุผล
 
 ## เพิ่ม maintainer
 

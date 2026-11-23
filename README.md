@@ -1,6 +1,8 @@
 # TangWong (ตั้งวง)
 
 [![CI](https://github.com/biggo-analytics/tangwong/actions/workflows/ci.yml/badge.svg)](https://github.com/biggo-analytics/tangwong/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/biggo-analytics/tangwong/badge)](https://scorecard.dev/viewer/?uri=github.com/biggo-analytics/tangwong)
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/biggo-analytics/tangwong)
 
 **TangWong** is a pixel-art virtual house for a group of friends. You walk around a shared Thai-style house, talk to whoever is near you with proximity voice and video, share your screen, chat, and sit down at a table to play Thai card games together with friends or bots.
 
@@ -223,7 +225,8 @@ docs/
   MAINTAINING.md       Reviewing, merging, deploys and rollback (Thai)
   workflow.en.md       From idea to production, one page (also workflow.th.md)
   ASSET_LICENSES.md    Asset and licence log
-.github/               CI and preview workflows, PR and issue templates, CODEOWNERS, Dependabot
+.github/               Workflows (CI, preview, Scorecard, labels), PR and issue templates, CODEOWNERS, Dependabot, release notes
+.devcontainer/         Dev container for GitHub Codespaces
 scripts/               smoke.mjs (post-deploy check), github-setup.sh (repository settings)
 CONTRIBUTING.md        How to contribute (Thai)
 DEVLOG.md              Working log
@@ -466,10 +469,12 @@ Contributions are welcome. **One-page summary from setup to deploy: [English](do
 
 1. For anything bigger than a small fix (a feature, a game, a protocol or storage change), open an issue first.
 2. Work on a branch (team members) or a fork, with tests next to the change. Run `pnpm lint && pnpm typecheck && pnpm test`, and `pnpm e2e` if you touched the UI or WebRTC.
-3. Open a pull request and fill in the template. CI runs `check` and `e2e` (both required), and branches of this repository get a live preview.
-4. A code owner reviews it. Once it is approved and green, it is squash-merged, and **every merge to `main` deploys to production automatically**.
+3. Open a pull request and fill in the template. CI runs `check`, `e2e` and `dependency-review` (all required), and branches of this repository get a live preview.
+4. A code owner reviews it. Once it is approved and green, it goes through the merge queue (tested again on top of the latest `main`) and is squash-merged, and **every merge to `main` deploys to production automatically**.
 
 Everyone, maintainers included, goes through pull requests; `main` accepts no direct pushes. Pull request titles become the commit on `main`, so write them in English in the imperative mood ("Add file sharing", not "Added file sharing"). Keep game logic pure, one package per game, following [`docs/games`](docs/games/README.md), and record significant design decisions as a new ADR in `docs/adr/`.
+
+No local setup needed: [open it in GitHub Codespaces](https://codespaces.new/biggo-analytics/tangwong) and run `pnpm dev`. Questions and ideas go to [Discussions](https://github.com/biggo-analytics/tangwong/discussions).
 
 Please follow the [code of conduct](CODE_OF_CONDUCT.md), and report security issues privately as described in [`SECURITY.md`](SECURITY.md). Reviewers and maintainers: see [`docs/MAINTAINING.md`](docs/MAINTAINING.md).
 

@@ -1,0 +1,14 @@
+{
+  "name": "TangWong",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm",
+  "postCreateCommand": "bash .devcontainer/post-create.sh",
+  "forwardPorts": [5173, 8787],
+  "portsAttributes": {
+    "5173": { "label": "pnpm dev (Vite, hot reload)", "onAutoForward": "notify" },
+    "8787": { "label": "Worker (pnpm start)", "onAutoForward": "notify" }
+  },
+  "customizations": {
+    "vscode": { "extensions": ["biomejs.biome"] },
+    "codespaces": { "openFiles": ["CONTRIBUTING.md"] }
+  }
+}

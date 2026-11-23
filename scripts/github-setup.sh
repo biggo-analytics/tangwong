@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Applies the GitHub settings the contribution flow relies on (docs/MAINTAINING.md, ADR 0017).
+# Applies the GitHub settings the contribution flow relies on (docs/MAINTAINING.md, ADR 0017 and 0018).
 #
 #   scripts/github-setup.sh [owner/repo]          default: biggo-analytics/tangwong
 #
@@ -8,9 +8,18 @@
 set -euo pipefail
 
 REPO="${1:-biggo-analytics/tangwong}"
-ACTIONS_APP_ID=15368 # GitHub Actions, the app that reports the "check" and "e2e" jobs
+ACTIONS_APP_ID=15368 # GitHub Actions, the app that reports the "check", "e2e" and "dependency-review" jobs
 
 step() { printf '\n→ %s\n' "$1"; }
+
+step "Repository page: description, website and topics; Discussions on; no wiki (documentation lives in docs/)"
+gh api -X PATCH "repos/$REPO" --silent \
+  -f description="ตั้งวง (TangWong) – pixel-art virtual house for friends: cards, voice, video, chat. Cloudflare Workers + Durable Objects." \
+  -f homepage=https://tangwong.biggo-analytics.dev -F has_discussions=true -F has_wiki=false -F has_issues=true
+gh api -X PUT "repos/$REPO/topics" --silent --input - <<'JSON'
+{ "names": ["thai", "card-games", "multiplayer", "pixel-art", "virtual-space", "proximity-chat", "webrtc", "pwa",
+            "cloudflare-workers", "durable-objects", "preact", "hono", "typescript"] }
+JSON
 
 step "Merging: squash only, the PR title becomes the commit, branches are deleted after merge"
 gh api -X PATCH "repos/$REPO" --silent \
@@ -32,7 +41,9 @@ if ! gh api "repos/$REPO/environments/production/deployment-branch-policies" \
 fi
 gh api -X PUT "repos/$REPO/environments/preview" --silent --input - <<<'{}'
 
-step "Ruleset \"main\": pull request with an approved review and green check + e2e; no force push or deletion"
+step "Ruleset \"main\": pull request with an approved review, green checks, merge queue; no force push or deletion"
+# The merge queue runs CI on the "merge_group" event. Apply this only once main's ci.yml listens to it (ADR 0018),
+# or queued pull requests wait for checks that never start.
 ruleset="$(
   cat <<JSON
 {
@@ -57,13 +68,26 @@ ruleset="$(
       }
     },
     {
+      "type": "merge_queue",
+      "parameters": {
+        "merge_method": "SQUASH",
+        "grouping_strategy": "ALLGREEN",
+        "max_entries_to_build": 5,
+        "max_entries_to_merge": 1,
+        "min_entries_to_merge": 1,
+        "min_entries_to_merge_wait_minutes": 0,
+        "check_response_timeout_minutes": 60
+      }
+    },
+    {
       "type": "required_status_checks",
       "parameters": {
         "strict_required_status_checks_policy": false,
         "do_not_enforce_on_create": false,
         "required_status_checks": [
           { "context": "check", "integration_id": $ACTIONS_APP_ID },
-          { "context": "e2e", "integration_id": $ACTIONS_APP_ID }
+          { "context": "e2e", "integration_id": $ACTIONS_APP_ID },
+          { "context": "dependency-review", "integration_id": $ACTIONS_APP_ID }
         ]
       }
     }
@@ -84,6 +108,8 @@ label "new game" 5319e7 "A game proposal or a new game module"
 label "needs triage" fbca04 "Waiting for a maintainer to look at it"
 
 step "Security: private vulnerability reports, Dependabot alerts and fixes, secret scanning, CodeQL"
+# Not here: secret scanning for non-provider patterns and validity checks. They need GitHub Secret Protection,
+# which this organization's Free plan does not include (the API accepts the request and leaves them disabled).
 gh api -X PUT "repos/$REPO/private-vulnerability-reporting" --silent
 gh api -X PUT "repos/$REPO/vulnerability-alerts" --silent
 gh api -X PUT "repos/$REPO/automated-security-fixes" --silent
@@ -91,6 +117,9 @@ gh api -X PATCH "repos/$REPO" --silent --input - <<'JSON'
 { "security_and_analysis": { "secret_scanning": { "status": "enabled" }, "secret_scanning_push_protection": { "status": "enabled" } } }
 JSON
 gh api -X PATCH "repos/$REPO/code-scanning/default-setup" --silent -f state=configured -f query_suite=default
+
+step "Releases: once published, a release and its tag cannot be changed (docs/MAINTAINING.md → Release)"
+gh api -X PUT "repos/$REPO/immutable-releases" --silent
 
 step "Done. Secrets the workflows need (not touched by this script):"
 have="$(gh secret list --repo "$REPO" --json name --jq '.[].name')"

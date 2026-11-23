@@ -1,0 +1,26 @@
+# Labels pull requests from their branch name and files (.github/labeler.yml), so the release notes that GitHub
+# generates (.github/release.yml) sort them into sections without anyone labelling by hand.
+#
+# pull_request_target runs this file as it is on main, with a token that may add labels, also for pull requests
+# from forks. That is safe only because nothing here checks out or runs the pull request's code: keep it that way.
+name: Label
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  label:
+    name: label
+    # Dependabot labels its own pull requests, and its runs get a read-only token anyway.
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0

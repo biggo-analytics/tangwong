@@ -1,0 +1,17 @@
+# Sections of the notes that GitHub writes for a release ("Generate release notes", or
+# `gh release create <tag> --generate-notes`). A pull request lands in the first section whose label it has;
+# labels come from .github/workflows/label.yml. How to cut a release: docs/MAINTAINING.md → Release.
+changelog:
+  categories:
+    - title: เกมใหม่
+      labels: ["new game"]
+    - title: ฟีเจอร์
+      labels: [enhancement]
+    - title: แก้ปัญหา
+      labels: [bug]
+    - title: เอกสาร
+      labels: [documentation]
+    - title: Dependencies
+      labels: [dependencies]
+    - title: อื่น ๆ
+      labels: ["*"]

@@ -1,0 +1,14 @@
+# Labels added by .github/workflows/label.yml. Branch names follow CONTRIBUTING.md (feat/…, fix/…, docs/…).
+# Dependabot labels its own pull requests (dependencies). "new game" is added by a maintainer.
+enhancement:
+  - head-branch: ["^feat/"]
+
+bug:
+  - head-branch: ["^fix/"]
+
+documentation:
+  - any:
+      - head-branch: ["^docs/"]
+      # Only Markdown or files under docs/ changed.
+      - changed-files:
+          - any-glob-to-all-files: ["**/*.md", "docs/**"]

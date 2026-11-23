@@ -11,8 +11,8 @@ A one-page summary of how a fix or a feature travels from your head to https://t
 
 **The two rules that shape everything**
 
-1. `main` only changes through a pull request that a code owner approved and that passed `check` and `e2e`. Nobody pushes to `main`, maintainers included.
-2. **Every merge deploys to production by itself** within about 15 minutes. Anything merged must be safe to run in front of real players.
+1. `main` only changes through a pull request that a code owner approved and that passed `check`, `e2e` and `dependency-review`, through the merge queue. Nobody pushes to `main`, maintainers included.
+2. **Every merge deploys to production by itself** within about 20 minutes. Anything merged must be safe to run in front of real players.
 
 ---
 
@@ -28,6 +28,8 @@ pnpm dev                                                        # http://localho
 ```
 
 Two people on one machine: `pnpm start`, then open `http://127.0.0.1:8787` and `http://localhost:8787` side by side.
+
+**Nothing to install**: on the repository page, Code → Codespaces → Create codespace (fork first if you are outside the team). It comes with `pnpm install` done and a `.dev.vars`, so `pnpm dev` works straight away. It uses your own GitHub account's free quota; stop it when you are done.
 
 ## 2. Pick or propose the work
 
@@ -79,12 +81,13 @@ gh pr create                                       # or use the GitHub page
 
 ## 7. CI, preview and review
 
-| Check     | What it does                                                           | Required |
-| --------- | ---------------------------------------------------------------------- | -------- |
-| `check`   | lint, worker types, typecheck, unit + integration tests, bundle budget | yes      |
-| `e2e`     | two real users with WebRTC, in Chrome and WebKit                       | yes      |
-| `preview` | deploys your branch with its own empty data and comments the link      | no       |
-| CodeQL    | security scan                                                          | no       |
+| Check               | What it does                                                                             | Required |
+| ------------------- | ---------------------------------------------------------------------------------------- | -------- |
+| `check`             | lint, worker types, typecheck, unit + integration tests, bundle budget                   | yes      |
+| `e2e`               | two real users with WebRTC, in Chrome and WebKit                                         | yes      |
+| `dependency-review` | new dependencies have no known vulnerability (moderate or worse) and no GPL/AGPL license | yes      |
+| `preview`           | deploys your branch with its own empty data and comments the link                        | no       |
+| CodeQL              | security scan                                                                            | no       |
 
 - A failed e2e uploads `playwright-traces`; open it with `pnpm --filter @tangwong/web exec playwright show-trace <zip>`.
 - A code owner reviews. Answer every comment, push fixes as new commits, then re-request a review (a new push clears the old approval). `nit:` comments are optional.
@@ -92,12 +95,14 @@ gh pr create                                       # or use the GitHub page
 
 ## 8. Merge
 
-A maintainer presses **Squash and merge**, or turns on **auto-merge** so it merges when CI is green. The branch is deleted automatically.
+A maintainer presses **Merge when ready**. The merge queue runs `check` + `e2e` again on top of the latest `main` and squash-merges one PR at a time once they pass. If your PR drops out of the queue because it clashes with another one, fix it and it can join again. The branch is deleted automatically.
+
+Release notes are grouped by labels that come from the branch name (`feat/`, `fix/`, `docs/`), so name your branch that way.
 
 ## 9. Deploy (automatic)
 
 ```
-merge ─► CI on main (check ─► e2e) ─► wrangler deploy --tag <commit> ─► smoke test ─► live
+merge queue ─► merge ─► CI on main (check ─► e2e) ─► wrangler deploy --tag <commit> ─► smoke test ─► live
 ```
 
 - The smoke test waits until `https://tangwong.biggo-analytics.dev/api/health` reports your commit in `version.tag`, then checks the page, its assets and the security headers.

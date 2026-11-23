@@ -27,11 +27,13 @@
 
 ## Pipeline (CI/CD)
 
-- merge เข้า `main` แล้ว deploy อัตโนมัติ (ADR 0017) · `main` มี ruleset: ต้องผ่าน PR ที่ code owner approve และ check `check` + `e2e` ผ่าน ห้าม force push
+- merge เข้า `main` แล้ว deploy อัตโนมัติ (ADR 0017) · `main` มี ruleset: ต้องผ่าน PR ที่ code owner approve, check `check` + `e2e` + `dependency-review` ผ่าน และผ่าน merge queue ห้าม force push
 - token ของ workflow อ่านอย่างเดียวเป็นค่าเริ่ม · action ของคนอื่นปักที่ commit SHA · deploy production ได้จาก `main` เท่านั้น (environment `production`)
-- PR จาก fork ไม่ได้รับ secret ของ Cloudflare · ไม่ใช้ `pull_request_target`
+- PR จาก fork ไม่ได้รับ secret ของ Cloudflare · `pull_request_target` ใช้ที่เดียวคือ `label.yml` ซึ่งติด label อย่างเดียว ไม่ checkout หรือรันโค้ดของ PR (ADR 0018)
 - preview ของ PR ใช้ Durable Objects แยก และ `SESSION_SECRET` คนละค่ากับ production
-- เปิด secret scanning + push protection, Dependabot security updates และ CodeQL
+- เปิด secret scanning + push protection, Dependabot security updates และ CodeQL · `dependency-review` ไม่ให้ PR เพิ่ม dependency ที่มีช่องโหว่ระดับ moderate ขึ้นไป
+- ทุกไฟล์ของหน้าเว็บที่ deploy มีลายเซ็น build provenance (GitHub artifact attestations) ตรวจได้ว่ามาจาก CI ของ repo นี้: `gh attestation verify <ไฟล์จาก /assets/> --repo biggo-analytics/tangwong`
+- OpenSSF Scorecard ให้คะแนนแนวปฏิบัติด้าน supply chain ทุกสัปดาห์ (badge ใน README)
 
 ## รายงานช่องโหว่
 

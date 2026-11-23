@@ -5,8 +5,8 @@
 > **สรุปหน้าเดียว** ตั้งแต่ต้นจนถึง deploy: [ภาษาไทย](docs/workflow.th.md) · [English](docs/workflow.en.md)
 
 - ทุกการเปลี่ยนแปลงเข้า `main` ผ่าน **pull request** เท่านั้น รวมทั้งของ maintainer (push ตรงเข้า `main` ไม่ได้)
-- **merge แล้ว deploy อัตโนมัติ** ขึ้น https://tangwong.biggo-analytics.dev ภายในราว 15 นาที
-- คู่มือฝั่งคนรีวิวและดูแลระบบอยู่ที่ [`docs/MAINTAINING.md`](docs/MAINTAINING.md) · เหตุผลของกระบวนการนี้อยู่ใน [ADR 0017](docs/adr/0017-contribution-flow-and-continuous-deployment.md)
+- **merge แล้ว deploy อัตโนมัติ** ขึ้น https://tangwong.biggo-analytics.dev ภายในราว 20 นาที
+- คู่มือฝั่งคนรีวิวและดูแลระบบอยู่ที่ [`docs/MAINTAINING.md`](docs/MAINTAINING.md) · เหตุผลของกระบวนการนี้อยู่ใน [ADR 0017](docs/adr/0017-contribution-flow-and-continuous-deployment.md) และ [ADR 0018](docs/adr/0018-github-features-for-open-source.md)
 - ทุกคนที่มาร่วมต้องทำตาม [Code of Conduct](CODE_OF_CONDUCT.md)
 
 ## ภาพรวม
@@ -18,11 +18,12 @@
  branch หรือ fork ──► commit ──► pull request
                                    │
                                    ├─ CI: check (lint, types, test, bundle) ─► e2e (Chrome + WebKit)   ต้องเขียว
+                                   ├─ dependency-review: dependency ใหม่ไม่มีช่องโหว่ ไม่ใช่ GPL     ต้องเขียว
                                    ├─ Preview: ลิงก์ทดลองของ PR นี้ (เฉพาะ branch ใน repo)
                                    └─ Review: code owner approve อย่างน้อย 1 คน, comment resolve ครบ
                                    │
                                    ▼
-                     squash merge เข้า main
+          merge queue: check + e2e อีกรอบบน main ล่าสุด ─► squash merge เข้า main
                                    │
                                    ▼
             CI บน main ─► deploy production ─► smoke test (เช็กว่า commit นี้ขึ้นจริง)
@@ -51,6 +52,12 @@ pnpm dev       # http://localhost:5173 (hot reload)
 
 ลองเป็นสองคนในเครื่องเดียว: `pnpm start` แล้วเปิด `http://127.0.0.1:8787` กับ `http://localhost:8787` คู่กัน (คุกกี้แยกกัน)
 
+**GitHub Codespaces** (ไม่ต้องติดตั้งอะไรในเครื่อง): หน้า repo (หรือ fork ของตัวเอง) → Code → Codespaces → Create codespace
+
+- [`.devcontainer`](.devcontainer/devcontainer.json) ติดตั้ง Node 22 + pnpm, รัน `pnpm install` และสร้าง `.dev.vars` พร้อม `SESSION_SECRET` ให้ แล้วพิมพ์ `pnpm dev` เปิดลิงก์ของ port 5173 ในแท็บ Ports
+- ชวนเพื่อนลองด้วย: คลิกขวา port → Port Visibility → Public (ปิดกลับเมื่อเลิก) · e2e ต้องติดตั้ง browser ก่อน (คำสั่งอยู่ท้าย log ตอนสร้าง)
+- ใช้โควต้าฟรีรายเดือนของบัญชี GitHub ตัวเอง ใช้เสร็จกด Stop codespace จะได้ไม่เปลืองโควต้า
+
 **Fork หรือ branch?**
 
 | ใคร                 | ทำงานที่             | Preview ของ PR                              |
@@ -61,6 +68,7 @@ pnpm dev       # http://localhost:5173 (hot reload)
 ## 3. Branch และ commit
 
 - ตั้งชื่อ branch `<ประเภท>/<เรื่อง>` เช่น `feat/meeting-lock`, `fix/offer-race`, `docs/contributing`, `chore/bump-wrangler`
+  - PR ได้ label จากประเภทอัตโนมัติ (`feat/` → enhancement, `fix/` → bug, `docs/` → documentation) ซึ่งใช้แบ่งหมวดใน release notes
 - commit message เป็น**ภาษาอังกฤษแบบสั่งงาน** บรรทัดแรกไม่เกิน ~72 ตัวอักษร เช่น `Add a lock to the meeting room` ไม่ใช่ `Added ...` หรือ `feat: ...`
   - ถ้าไม่ชัดว่าทำไม ให้เขียนเหตุผลในย่อหน้าถัดไป (ดู `git log` เป็นตัวอย่าง)
 - PR ถูก squash ตอน merge commit ระหว่างทางจึงไม่ต้องเป๊ะ แต่**ชื่อ PR จะกลายเป็น commit บน `main`** ให้ตั้งตามกฎข้างบน
@@ -87,12 +95,14 @@ pnpm e2e --project=chrome                     # ถ้าแตะ UI, WebRTC �
 
 ### CI ตรวจอะไร
 
-| Check     | ทำอะไร                                                                                             | ต้องผ่านก่อน merge |
-| --------- | -------------------------------------------------------------------------------------------------- | --------------- |
-| `check`   | Biome lint, worker types ตรงกับ `wrangler.jsonc`, typecheck, unit + integration test, งบขนาด bundle | ✅              |
-| `e2e`     | Playwright สองคนจริง + WebRTC ทั้ง Chrome และ WebKit (ลองซ้ำ 1 ครั้งถ้าพลาด)                              | ✅              |
-| `preview` | deploy PR ขึ้น Cloudflare แยกข้อมูลจาก production แล้ว comment ลิงก์ใน PR                                 | ไม่บังคับ          |
-| CodeQL    | สแกนช่องโหว่ใน JS/TS และ workflow                                                                    | ไม่บังคับ          |
+| Check               | ทำอะไร                                                                                                    | ต้องผ่านก่อน merge |
+| ------------------- | --------------------------------------------------------------------------------------------------------- | --------------- |
+| `check`             | Biome lint, worker types ตรงกับ `wrangler.jsonc`, typecheck, unit + integration test, งบขนาด bundle        | ✅              |
+| `e2e`               | Playwright สองคนจริง + WebRTC ทั้ง Chrome และ WebKit (ลองซ้ำ 1 ครั้งถ้าพลาด)                                     | ✅              |
+| `dependency-review` | dependency ที่เพิ่มหรืออัปเดตต้องไม่มีช่องโหว่ระดับ moderate ขึ้นไป และไม่ใช่ license GPL/AGPL (ดูเหตุผลใน summary ของ job) | ✅              |
+| `label`             | ติด label จากชื่อ branch                                                                                     | ไม่บังคับ          |
+| `preview`           | deploy PR ขึ้น Cloudflare แยกข้อมูลจาก production แล้ว comment ลิงก์ใน PR                                        | ไม่บังคับ          |
+| CodeQL              | สแกนช่องโหว่ใน JS/TS และ workflow                                                                           | ไม่บังคับ          |
 
 - PR แรกจาก fork: maintainer ต้องกด "Approve and run" ก่อน CI จะเริ่ม (กฎของ GitHub)
 - e2e พัง: เปิด run ใน Actions → ดาวน์โหลด artifact `playwright-traces` → `pnpm --filter @tangwong/web exec playwright show-trace <ไฟล์ zip>`
@@ -115,7 +125,8 @@ pnpm e2e --project=chrome                     # ถ้าแตะ UI, WebRTC �
 
 ## 7. หลัง merge
 
-- maintainer กด **Squash and merge** (หรือเปิด auto-merge ให้ merge เองเมื่อ CI ผ่าน)
+- maintainer กด **Merge when ready**: PR เข้า **merge queue** ที่รัน `check` + `e2e` อีกรอบกับ PR ของคุณที่วางบน `main` ล่าสุด ผ่านแล้วจึง squash เข้า `main` (ทีละ PR)
+- ตกคิว (เช่น ชนกับ PR ที่เพิ่ง merge): มี comment บอกสาเหตุ แก้แล้ว maintainer กดเข้าคิวใหม่
 - CI บน `main` รันซ้ำ แล้ว deploy ขึ้น production และ smoke test ว่า `/api/health` รายงาน commit นี้
 - ดูสถานะได้ที่ Actions และหน้า Environments → production · คนที่เปิดแอปค้างไว้ได้เวอร์ชันใหม่เมื่อโหลดหน้าใหม่
 - ถ้า deploy มีปัญหา maintainer จะ rollback และ revert PR ([`docs/MAINTAINING.md`](docs/MAINTAINING.md#rollback))
@@ -159,4 +170,4 @@ pnpm e2e --project=chrome                     # ถ้าแตะ UI, WebRTC �
 
 ## ติดตรงไหน
 
-ถามใน issue หรือใน PR ได้เลย ไม่มีคำถามไหนเล็กเกินไป
+ถามใน [Discussions](https://github.com/biggo-analytics/tangwong/discussions) (หมวด Q&A) หรือใน PR ได้เลย ไม่มีคำถามไหนเล็กเกินไป · ไอเดียที่ยังไม่ชัดคุยในหมวด Ideas ก่อนเปิด issue · ทำอะไรสนุก ๆ กับตั้งวงมาอวดในหมวด Show and tell

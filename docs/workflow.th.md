@@ -11,8 +11,8 @@ English: [`workflow.en.md`](workflow.en.md) · คู่มือเต็ม: [
 
 **กฎสองข้อที่กำหนดทุกอย่าง**
 
-1. `main` เปลี่ยนได้ทางเดียว คือ PR ที่ code owner approve และผ่าน `check` กับ `e2e` ไม่มีใคร push ตรงเข้า `main` ได้ รวมทั้ง maintainer
-2. **merge แล้ว deploy ขึ้น production เองภายในราว 15 นาที** ของที่ merge ต้องพร้อมให้คนเล่นจริง
+1. `main` เปลี่ยนได้ทางเดียว คือ PR ที่ code owner approve และผ่าน `check`, `e2e` กับ `dependency-review` แล้วผ่าน merge queue ไม่มีใคร push ตรงเข้า `main` ได้ รวมทั้ง maintainer
+2. **merge แล้ว deploy ขึ้น production เองภายในราว 20 นาที** ของที่ merge ต้องพร้อมให้คนเล่นจริง
 
 ---
 
@@ -28,6 +28,8 @@ pnpm dev                                                        # http://localho
 ```
 
 ลองเป็นสองคนในเครื่องเดียว: `pnpm start` แล้วเปิด `http://127.0.0.1:8787` กับ `http://localhost:8787` คู่กัน
+
+**ไม่อยากติดตั้งอะไรในเครื่อง**: หน้า repo → Code → Codespaces → Create codespace (หรือ fork ก่อนถ้าเป็นคนนอกทีม) ได้เครื่องพร้อม `pnpm install` และ `.dev.vars` แล้ว พิมพ์ `pnpm dev` ได้เลย · ใช้โควต้าฟรีของบัญชี GitHub ตัวเอง ใช้เสร็จกด Stop
 
 ## 2. เลือกหรือเสนองาน
 
@@ -79,12 +81,13 @@ gh pr create                                       # หรือเปิดจ
 
 ## 7. CI, preview และ review
 
-| Check     | ทำอะไร                                                                | บังคับ |
-| --------- | --------------------------------------------------------------------- | ---- |
-| `check`   | lint, worker types, typecheck, unit + integration test, งบขนาด bundle | ✅   |
-| `e2e`     | สองคนจริง + WebRTC ทั้ง Chrome และ WebKit                                | ✅   |
-| `preview` | deploy branch นี้แยกข้อมูล (เริ่มว่าง) แล้ว comment ลิงก์ใน PR                  | —    |
-| CodeQL    | สแกนความปลอดภัย                                                        | —    |
+| Check               | ทำอะไร                                                                | บังคับ |
+| ------------------- | --------------------------------------------------------------------- | ---- |
+| `check`             | lint, worker types, typecheck, unit + integration test, งบขนาด bundle | ✅   |
+| `e2e`               | สองคนจริง + WebRTC ทั้ง Chrome และ WebKit                                | ✅   |
+| `dependency-review` | dependency ที่เพิ่มต้องไม่มีช่องโหว่ (moderate ขึ้นไป) และไม่ใช่ GPL/AGPL          | ✅   |
+| `preview`           | deploy branch นี้แยกข้อมูล (เริ่มว่าง) แล้ว comment ลิงก์ใน PR                  | —    |
+| CodeQL              | สแกนความปลอดภัย                                                        | —    |
 
 - e2e พัง: ดาวน์โหลด artifact `playwright-traces` แล้ว `pnpm --filter @tangwong/web exec playwright show-trace <zip>`
 - code owner รีวิว · ตอบทุก comment, push แก้เป็น commit ใหม่ แล้วกดขอรีวิวอีกรอบ (push ใหม่ล้าง approve เดิม) · comment `nit:` ไม่บังคับแก้
@@ -92,12 +95,14 @@ gh pr create                                       # หรือเปิดจ
 
 ## 8. Merge
 
-maintainer กด **Squash and merge** หรือเปิด **auto-merge** ให้ merge เองเมื่อ CI เขียว · branch ถูกลบให้อัตโนมัติ
+maintainer กด **Merge when ready** PR เข้า merge queue ซึ่งรัน `check` + `e2e` อีกรอบบน `main` ล่าสุด ผ่านแล้วจึง squash เข้า `main` (ทีละ PR) · ตกคิวเพราะชนกับ PR อื่น: แก้แล้วเข้าคิวใหม่ · branch ถูกลบให้อัตโนมัติ
+
+release notes แบ่งหมวดจาก label ที่ได้จากชื่อ branch (`feat/`, `fix/`, `docs/`) จึงควรตั้งชื่อ branch ตามแบบ
 
 ## 9. Deploy (อัตโนมัติ)
 
 ```
-merge ─► CI บน main (check ─► e2e) ─► wrangler deploy --tag <commit> ─► smoke test ─► ขึ้นจริง
+merge queue ─► merge ─► CI บน main (check ─► e2e) ─► wrangler deploy --tag <commit> ─► smoke test ─► ขึ้นจริง
 ```
 
 - smoke test รอจน `https://tangwong.biggo-analytics.dev/api/health` รายงาน commit ของคุณใน `version.tag` แล้วตรวจหน้าเว็บ assets และ header ความปลอดภัย

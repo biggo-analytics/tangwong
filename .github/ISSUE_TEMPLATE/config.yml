@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: ถามคำถาม คุยไอเดีย หรืออวดของที่ทำ
+    url: https://github.com/biggo-analytics/tangwong/discussions
+    about: ยังไม่แน่ใจว่าเป็น bug หรือยังไม่ชัดว่าอยากได้อะไร คุยใน Discussions ก่อน (Q&A, Ideas, Show and tell)
   - name: รายงานช่องโหว่ความปลอดภัย (แจ้งแบบส่วนตัว)
     url: https://github.com/biggo-analytics/tangwong/security/advisories/new
     about: อย่าเปิด issue สาธารณะสำหรับช่องโหว่ แจ้งผ่าน GitHub Security Advisory แทน (ดู SECURITY.md)

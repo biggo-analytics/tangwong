@@ -32,4 +32,4 @@
   - secret หรือ binding ใหม่ต้องตั้งบน Cloudflare ก่อน merge PR ที่ใช้ ไม่งั้น production พังทันทีหลัง merge
   - PR ที่เพิ่ม DO migration deploy ทันทีที่ merge และ rollback ข้ามไม่ได้ ต้องตั้งใจ merge
   - Worker Previews ยังเป็น open beta ถ้าพัง PR ยัง merge ได้ (ไม่ใช่ check บังคับ) และรีวิวในเครื่องแทน
-  - ยังไม่ทำ: merge queue, release notes อัตโนมัติ, e2e กับ preview URL จริง, staging แยกจาก preview
+  - ยังไม่ทำ: merge queue, release notes อัตโนมัติ, e2e กับ preview URL จริง, staging แยกจาก preview (merge queue และ release notes ทำใน [ADR 0018](0018-github-features-for-open-source.md))

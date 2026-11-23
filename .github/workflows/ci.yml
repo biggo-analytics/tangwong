@@ -1,7 +1,8 @@
 # Checks every pull request, and ships main to production once the same checks pass on it.
 #
-#   pull request ─► check ─► e2e                      (both are required to merge; see docs/MAINTAINING.md)
-#   push to main ─► check ─► e2e ─► deploy ─► smoke    (Cloudflare, then scripts/smoke.mjs against production)
+#   pull request ─► check ─► e2e  + dependency-review   (all three are required to merge; see docs/MAINTAINING.md)
+#   merge queue  ─► check ─► e2e                        (the pull request on top of the latest main, before it merges)
+#   push to main ─► check ─► e2e ─► deploy ─► smoke      (attest the build, Cloudflare, then scripts/smoke.mjs)
 #
 # Previews for pull requests live in preview.yml. Third-party actions are pinned to a commit; Dependabot bumps them.
 name: CI
@@ -10,6 +11,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The merge queue tests each queued pull request merged onto the latest main (ADR 0018).
+  merge_group:
   # Re-run the deploy of the current main by hand (Actions → CI → Run workflow).
   workflow_dispatch:
 
@@ -52,6 +55,22 @@ jobs:
           pnpm --filter @tangwong/worker exec wrangler deploy --dry-run --outdir dist | tee bundle.txt
           node -e "const fs=require('fs'),z=require('zlib'),d='apps/web/dist/assets';let n=0;for(const f of fs.readdirSync(d))if(/\.(js|css)$/.test(f))n+=z.gzipSync(fs.readFileSync(d+'/'+f)).length;console.log('app gzip bytes',n);if(n>250*1024)process.exit(1)"
 
+  # Fails a pull request that adds a dependency with a known vulnerability or a strong copyleft license (the
+  # client bundle ships to every browser under MIT). It compares the lockfile and package.json files of the two
+  # commits. In the merge queue and on main it is skipped, which a required check counts as passing.
+  dependency-review:
+    name: dependency-review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # No checkout: the action reads both commits' dependencies through GitHub's API.
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: moderate
+          deny-licenses: GPL-2.0-only, GPL-2.0-or-later, GPL-3.0-only, GPL-3.0-or-later, AGPL-3.0-only, AGPL-3.0-or-later
+          show-patched-versions: true
+
   e2e:
     name: e2e
     needs: check
@@ -82,6 +101,12 @@ jobs:
     needs: [check, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      # Signs the build provenance of the files we deploy (Sigstore through GitHub's OIDC token).
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     environment:
       name: production
       url: https://tangwong.biggo-analytics.dev
@@ -101,6 +126,12 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @tangwong/web build
+      # Anyone can check that a file served by production came from this workflow at this commit:
+      #   gh attestation verify <file from /assets/> --repo biggo-analytics/tangwong   (SECURITY.md)
+      - name: Attest the build provenance of the web app
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: apps/web/dist/**
       - name: No Cloudflare secrets, so nothing is deployed
         if: env.CLOUDFLARE_API_TOKEN == ''
         run: echo "::warning::CLOUDFLARE_API_TOKEN is not set for the production environment. Skipping the deploy (see docs/MAINTAINING.md)."
