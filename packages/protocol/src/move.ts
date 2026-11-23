@@ -13,7 +13,7 @@ export interface Move {
 const clampInt = (n: number) => Math.max(0, Math.min(WORLD_MAX, Math.round(n)));
 
 /** Client → server: [op u8][x u16][y u16][dir u8] = 6 bytes. */
-export function encodeMove(m: Move): Uint8Array {
+export function encodeMove(m: Move): Uint8Array<ArrayBuffer> {
   const b = new Uint8Array(6);
   const d = new DataView(b.buffer);
   d.setUint8(0, OP_MOVE);
