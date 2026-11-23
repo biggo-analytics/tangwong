@@ -38,6 +38,8 @@ packages/protocol  Valibot schema ของทุกข้อความ (ม�
 
 ## งานถัดไป (เรียงตามลำดับ)
 
+ใครทำอะไรอยู่และงานที่รอคนช่วย ดูบนบอร์ด [TangWong Roadmap](https://github.com/orgs/biggo-analytics/projects/5)
+
 1. ✅ Deploy แล้ว ที่ https://tangwong.biggo-analytics.dev (2026-11-21) · เหลือเล่นจริงกับก๊วนแล้วเก็บ feedback
    - ✅ กระบวนการร่วมพัฒนา (ADR 0017, `CONTRIBUTING.md`, `docs/MAINTAINING.md`) ใช้จริงแล้ว: merge PR #1 แล้ว deploy อัตโนมัติ + preview ต่อ PR ทำงาน
    - ✅ ฟีเจอร์ฟรีของ GitHub สำหรับ repo สาธารณะ (ADR 0018): merge queue, dependency review, artifact attestations, Scorecard, release notes, Discussions, Codespaces

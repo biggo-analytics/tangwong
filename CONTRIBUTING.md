@@ -31,7 +31,7 @@
 
 ## 1. เลือกงาน
 
-- ดู issue ที่ติด `good first issue` (งานเล็ก อธิบายครบ) หรือ `help wanted`
+- ดู issue ที่ติด `good first issue` (งานเล็ก อธิบายครบ) หรือ `help wanted` · ภาพรวมว่าใครทำอะไรอยู่และงานถัดไป: บอร์ด [TangWong Roadmap](https://github.com/orgs/biggo-analytics/projects/5)
 - **งานใหญ่ให้เปิด issue คุยก่อนเขียน**: ฟีเจอร์ใหม่, เกมใหม่, เปลี่ยนข้อความระหว่าง client กับ server, Durable Object ใหม่, เปลี่ยนรูปแบบข้อมูลที่เก็บ จะได้ไม่ทำซ้ำหรือทำแล้วต้องรื้อ
 - comment ใน issue ว่ากำลังทำ maintainer จะ assign ให้
 - อ่านบริบทก่อน: [README](README.md), [`docs/plan/ROADMAP.md`](docs/plan/ROADMAP.md), [`docs/design/tech-stack.md`](docs/design/tech-stack.md) และส่วนท้ายของ [`DEVLOG.md`](DEVLOG.md)

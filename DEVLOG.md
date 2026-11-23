@@ -409,3 +409,11 @@
 - issue form ชี้คำถามไป Discussions · เอกสาร: CONTRIBUTING, MAINTAINING (merge queue, release, ตรวจ attestation, Scorecard, CVE), workflow ไทย/อังกฤษ, README, SECURITY, ROADMAP
 
 **เจอระหว่างทาง**: dependency graph ของ `main` เห็นแค่ `package.json` ที่ root กับ workflow (ไม่มี `pnpm-lock.yaml`) Dependabot alerts จึงอาจยังไม่ครอบคลุม dependency ของแอป ตรวจอีกครั้งหลัง merge PR ที่แก้ lockfile
+
+**ปิดงาน (วันเดียวกัน)**
+
+- PR #7 merge เป็น `c45fc17` แล้ว CI deploy เอง smoke ผ่าน · attestation 13 ไฟล์ ลองดาวน์โหลด `/assets/index-*.js` จาก production แล้ว `gh attestation verify` ได้ `ci.yml@refs/heads/main` ที่ `c45fc17` (ไฟล์ที่แก้แล้วตรวจไม่ผ่าน) · Scorecard รอบแรกผ่าน
+- รัน `scripts/github-setup.sh` แล้ว: merge queue ทำงาน (`/queue/main`) และ check บังคับเป็น `check`, `e2e`, `dependency-review` · สั่ง `@dependabot rebase` ใน #2–#6
+- อัปโหลด social preview ผ่านหน้าเว็บ (ไม่มี API) · โพสต์ต้อนรับใน Discussions #12 · เปิด issue สำหรับคนเริ่มใหม่ #8–#11 (`good first issue` / `help wanted`)
+- บอร์ด [TangWong Roadmap](https://github.com/orgs/biggo-analytics/projects/5) (สาธารณะ ผูกกับ repo): issue #8–#11, PR #1 #7 (Done) และแผนจาก ROADMAP เป็น draft 12 รายการ · ต้องขอสิทธิ์ `project` ให้ `gh` ก่อน (`gh auth refresh -s project`)
+- CodeQL alert #5 (`js/biased-cryptographic-random` ใน `account-do.ts`) เป็น false positive: alphabet มี 32 ตัว และ 256 หาร 32 ลงตัว

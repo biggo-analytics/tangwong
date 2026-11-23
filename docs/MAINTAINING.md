@@ -167,7 +167,7 @@ gh attestation verify <ไฟล์>.js --repo biggo-analytics/tangwong    # บ
 - งานเล็กที่อธิบายครบ → `good first issue` · อยากได้คนช่วย → `help wanted` (issue ที่ติดสอง label นี้ทำให้ repo ขึ้นในหน้า contribute ของ GitHub)
 - คำถามหรือไอเดียที่ยังไม่ชัดที่มาเป็น issue → "Convert to discussion" · ไอเดียใน Discussions ที่ตกลงกันแล้ว → "Create issue from discussion"
 - คำถามใน Discussions Q&A: กด "Mark as answer" ที่คำตอบ คนถัดไปจะหาเจอ
-- งานใน roadmap ติดตามบน GitHub Projects ของ org (ลิงก์ที่แท็บ Projects ของ repo)
+- งานติดตามบนบอร์ด [TangWong Roadmap](https://github.com/orgs/biggo-analytics/projects/5) (สาธารณะ): issue ที่ตกลงจะทำ → เพิ่มเข้าบอร์ด (`gh issue create --project "TangWong Roadmap"` หรือแถบขวาของ issue) · assign แล้วย้ายเป็น In Progress · แผนที่ยังไม่เป็น issue เก็บเป็น draft
 - รายงานช่องโหว่มาทาง Security → Advisories (ส่วนตัว) ตอบรับภายในไม่กี่วัน แก้ใน fork ส่วนตัวของ advisory แล้วค่อยเปิดเผย
   - ก่อนเผยแพร่ advisory: ใส่ชื่อผู้รายงานใน Credits และกด **Request CVE** ถ้าช่องโหว่กระทบคนใช้จริง (GitHub เป็น CNA ออกเลข CVE ให้ฟรี)
 
