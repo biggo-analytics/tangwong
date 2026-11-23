@@ -17,7 +17,7 @@
     "@tangwong/games": "workspace:*",
     "@tangwong/meeting": "workspace:*",
     "@tangwong/protocol": "workspace:*",
-    "preact": "10.29.2",
+    "preact": "11.2.0",
     "valibot": "1.5.0"
   },
   "devDependencies": {
