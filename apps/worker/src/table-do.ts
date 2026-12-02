@@ -274,10 +274,12 @@ export class TableDO extends DurableObject<Env> {
       case 'throw':
         if (me < 0 || !seats[seat]) return this.fail(ws, 'bad_target', 'ไม่มีคนนั่งที่นั่งนี้');
         return this.broadcast({ v: 1, t: 'throw', from: me, seat, item: m.item as never });
-      case 'sit':
+      case 'sit': {
         if (me >= 0) return this.fail(ws, 'already_seated', 'คุณนั่งอยู่ที่วงแล้ว');
-        if (seats[seat]) return this.fail(ws, 'seat_taken', 'มีคนนั่งที่นี่แล้ว');
-        return this.seat(ws, seat, conn.pid, conn.name, null);
+        const at = this.seatFor(seats, seat);
+        if (at === null) return this.fail(ws, 'seat_taken', 'มีคนนั่งที่นี่แล้ว');
+        return this.seat(ws, at, conn.pid, conn.name, null);
+      }
       case 'leave': {
         const chips = me >= 0 ? seats[me]!.chips : 0;
         if (this.act({ t: 'leave', id: conn.pid }, ws)) await this.refund(conn.pid, chips);
@@ -286,11 +288,12 @@ export class TableDO extends DurableObject<Env> {
       }
       case 'addBot': {
         if (me < 0) return this.fail(ws, 'not_seated', 'ต้องนั่งที่วงก่อนถึงจะเติมบอทได้');
-        if (seats[seat]) return this.fail(ws, 'seat_taken', 'มีคนนั่งที่นี่แล้ว');
+        const at = this.seatFor(seats, seat);
+        if (at === null) return this.fail(ws, 'seat_taken', 'มีคนนั่งที่นี่แล้ว');
         const style = m.style as BotStyle;
         const taken = new Set(seats.map((x) => x?.name));
-        const name = BOT_NAME_POOL[style].find((x) => !taken.has(x)) ?? `${BOT_NAMES[style]} ${seat + 1}`;
-        return this.seat(ws, seat, `bot:${style}-${seat}`, name, style);
+        const name = BOT_NAME_POOL[style].find((x) => !taken.has(x)) ?? `${BOT_NAMES[style]} ${at + 1}`;
+        return this.seat(ws, at, `bot:${style}-${at}`, name, style);
       }
       case 'kickBot': {
         const bot = seats[seat];
@@ -347,6 +350,17 @@ export class TableDO extends DurableObject<Env> {
       .one().id;
     this.sql.exec('DELETE FROM chat WHERE id <= ?', id - KEEP_CHAT);
     this.broadcast({ v: 1, t: 'chat', msg: { id, at: now, uid: conn.pid, name: conn.name, text } });
+  }
+
+  /**
+   * The seat to give for a request of `seat`: that one when free (the game still checks it is a real seat); null when
+   * taken, unless the game's seats are only an order, where the next free one will do (null when the table is full).
+   */
+  private seatFor(seats: readonly unknown[], seat: number): number | null {
+    if (!seats[seat]) return seat;
+    if (!this.game?.anySeat) return null;
+    const free = seats.findIndex((x) => !x);
+    return free < 0 ? null : free;
   }
 
   /** Seat a person or a bot, taking the buy-in into escrow first in chips games (and returning it if refused). */

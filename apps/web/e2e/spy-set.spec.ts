@@ -209,13 +209,7 @@ test('spy sofa set: place, sit by double click, start a round, tag, card, specta
       // a card left open by a missed try would cover the seat
       await p.keyboard.press('Escape');
       await expect(p.locator('[data-board-card]')).toHaveCount(0);
-      let view = '';
-      for (let k = 0; k < 30; k++) {
-        const now = `${await pc.getAttribute('data-view')}|${await pc.getAttribute('data-decor-screen')}`;
-        if (now === view) break;
-        view = now;
-        await p.waitForTimeout(120);
-      }
+      await settledView(pc);
       const at = await seatAt(pc, seat);
       await p.mouse.dblclick(at.x, at.y);
       await expect(tableOf(p).getByRole('heading', { name: 'วงหาสายลับ' })).toBeVisible({ timeout: 4_000 });

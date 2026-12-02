@@ -108,6 +108,11 @@ export interface GameModule<S, A extends { t: string }, V, R extends RulesShape>
   economy: 'chips' | 'points';
   /** New houses open one table of this game. */
   starter?: boolean;
+  /**
+   * Seats are only an order (the table offers "sit" and "add a bot", not a choice of seat): someone asking for a seat
+   * that was taken meanwhile, as when two people press at once, gets the next free one instead of a refusal.
+   */
+  anySeat?: boolean;
   rules: {
     schema: v.GenericSchema<unknown, R>;
     defaults: R;

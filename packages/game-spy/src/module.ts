@@ -30,6 +30,8 @@ export const spy = defineGame<SpyState, SpyAction, SpyView, SpyRules>({
   name: 'หาสายลับ',
   maxTables: 4,
   economy: 'points',
+  // the table's buttons take the first free seat as each person saw it
+  anySeat: true,
   rules: { schema: SpyRulesSchema, defaults: SPY_DEFAULTS },
   messages: SPY_MESSAGES,
   setup: createSpy,

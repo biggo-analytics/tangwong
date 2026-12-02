@@ -160,3 +160,44 @@ it('the timer ends in a final vote, and bots take part in votes', async () => {
   expect(['final_caught', 'final_missed', 'guess_right', 'guess_wrong']).toContain(end.result!.outcome);
   expect(end.result!.ballots === null || end.result!.ballots.length === 8).toBe(true);
 });
+
+it('หาสายลับ seats are only an order: two people asking for the same free seat at once both sit, and a full table says so', async () => {
+  const owner = await signup('ต้น');
+  const g1 = await signup('แพรว');
+  const g2 = await signup('มิ้น');
+  const house = await newHouse(owner.cookie);
+  await clearLegacy(house);
+  await inviteAndJoin(owner.cookie, g1.cookie, house.id);
+  await inviteAndJoin(owner.cookie, g2.cookie, house.id);
+  const add = await api(`/api/houses/${house.id}/tables`, { body: { game: 'spy' }, cookie: owner.cookie });
+  expect(add.status).toBe(201);
+  const path = `/api/houses/${house.id}/tables/spy-1/ws`;
+  const people = [owner, g1, g2];
+  const ws = await Promise.all(people.map((p) => connect<M>(path, p.cookie)));
+  for (const c of ws) await c.next('welcome');
+  // each saw seat 0 free and pressed นั่งเล่น before hearing of the others (the button sends the first free seat)
+  for (const c of ws) c.send({ t: 'sit', seat: 0 });
+  const seated = await viewWhere(ws[0]!, (v) => v.seats.filter(Boolean).length === 3);
+  expect(
+    seated.seats
+      .slice(0, 3)
+      .map((x) => x?.name)
+      .sort(),
+  ).toEqual(['ต้น', 'มิ้น', 'แพรว'].sort());
+  for (const c of ws) expect(c.msgs.some((m) => m.t === 'error')).toBe(false);
+  // bots the same way: two at once for seat 3 take 3 and 4
+  ws[0]!.send({ t: 'addBot', seat: 3, style: 'easy' });
+  ws[1]!.send({ t: 'addBot', seat: 3, style: 'bold' });
+  const bots = await viewWhere(ws[0]!, (v) => v.seats.filter(Boolean).length === 5);
+  expect(bots.seats.slice(3, 5).every((x) => x?.bot)).toBe(true);
+  // fill the rest; then there is no free seat to give
+  for (const at of [5, 6, 7]) ws[0]!.send({ t: 'addBot', seat: at, style: 'easy' });
+  await viewWhere(ws[0]!, (v) => v.seats.every(Boolean));
+  ws[2]!.send({ t: 'leave' });
+  await viewWhere(ws[0]!, (v) => v.seats.filter(Boolean).length === 7);
+  ws[0]!.send({ t: 'addBot', seat: 0, style: 'easy' });
+  await viewWhere(ws[0]!, (v) => v.seats.every(Boolean));
+  ws[2]!.send({ t: 'sit', seat: 0 });
+  expect((await ws[2]!.next('error')).code).toBe('seat_taken');
+  for (const c of ws) c.ws.close();
+});

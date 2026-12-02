@@ -62,13 +62,7 @@ async function screenOf(cv: Locator, item: string) {
   let at = { x: 0, y: 0 };
   for (let i = 0; i < 4; i++) {
     // the camera glides after a zoom or a walk: wait until it stands still, or the click lands beside the piece
-    let still = '';
-    for (let k = 0; k < 40; k++) {
-      const now = `${await cv.getAttribute('data-view')}|${await cv.getAttribute('data-decor-screen')}`;
-      if (now === still) break;
-      still = now;
-      await page.waitForTimeout(120);
-    }
+    await settledView(cv);
     const all = ((await cv.getAttribute('data-decor-screen')) ?? '').split(';');
     const hit = all.find((s) => s.startsWith(`${item}:`));
     if (!hit) throw new Error(`${item} is not on the map: ${all.join(' ')}`);
