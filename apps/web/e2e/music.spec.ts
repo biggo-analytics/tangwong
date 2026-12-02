@@ -109,19 +109,40 @@ test('a house shares one music queue: add, reorder, remove, listen, next, ended 
   await expect(host(b)).toHaveCount(0);
   await expect(card(b)).toContainText('1 คนฟัง');
 
-  // closing the panel moves the same player into a floating box (not rebuilt), with the way back and out
+  // closing the panel moves the same player (not rebuilt) into the music card of the side panel, which grows for it
   await panel(a).getByRole('button', { name: 'ปิดแผงเพลง' }).click();
   await expect(panel(a)).toHaveCount(0);
-  await expect(host(a).getByRole('button', { name: 'ขยาย' })).toBeVisible();
-  await expect(host(a).getByRole('button', { name: 'เลิกฟัง' })).toBeVisible();
+  await expect(host(a)).toHaveClass(/incard/);
+  const slot = await card(a).locator('#mu-card-slot').boundingBox();
   const box = await fakeVid(a).boundingBox();
   expect(box!.width).toBeGreaterThanOrEqual(200);
   expect(box!.height).toBeGreaterThanOrEqual(200);
+  expect(Math.abs(box!.x - slot!.x)).toBeLessThan(2);
+  expect(Math.abs(box!.y - slot!.y)).toBeLessThan(2);
   await expect(fakeVid(a)).toHaveAttribute('data-vid', VIDS[0]!);
   expect(await a.evaluate(() => (window as unknown as { __yt: { created: number } }).__yt.created)).toBe(1);
 
-  // A presses next in the floating bar: the house moves to the song that is now first in the queue, for both
-  await host(a).getByRole('button', { name: 'เพลงถัดไป' }).click();
+  // on a narrow window the side panel folds away, so the player floats in a corner with the way back and out
+  await a.setViewportSize({ width: 760, height: 820 });
+  await expect(host(a)).toHaveClass(/float/);
+  await expect(host(a).getByRole('button', { name: 'ขยาย' })).toBeVisible();
+  await expect(host(a).getByRole('button', { name: 'เลิกฟัง' })).toBeVisible();
+  await a.setViewportSize({ width: 1360, height: 820 });
+  await expect(host(a)).toHaveClass(/incard/);
+  expect(await a.evaluate(() => (window as unknown as { __yt: { created: number } }).__yt.created)).toBe(1);
+
+  // the card's add button opens the panel with the add box ready to type in
+  await card(a).getByRole('button', { name: 'เพิ่มเพลงเข้าคิว' }).click();
+  await expect(panel(a).getByLabel('วางลิงก์ YouTube หรือพิมพ์ค้นหา')).toBeFocused();
+  // and with the panel already open it puts the focus back in the add box
+  await panel(a).getByLabel('วางลิงก์ YouTube หรือพิมพ์ค้นหา').blur();
+  await card(a).getByRole('button', { name: 'เพิ่มเพลงเข้าคิว' }).click();
+  await expect(panel(a).getByLabel('วางลิงก์ YouTube หรือพิมพ์ค้นหา')).toBeFocused();
+  await panel(a).getByRole('button', { name: 'ปิดแผงเพลง' }).click();
+  await expect(host(a)).toHaveClass(/incard/);
+
+  // A presses next on the card: the house moves to the song that is now first in the queue, for both
+  await card(a).getByRole('button', { name: 'เพลงถัดไป' }).click();
   await expect(fakeVid(a)).toHaveAttribute('data-vid', VIDS[3]!);
   await expect(card(b)).toContainText(title(VIDS[3]!));
   await expect(panel(b).locator('.mu-now b')).toHaveText(title(VIDS[3]!));
@@ -155,8 +176,8 @@ test('a house shares one music queue: add, reorder, remove, listen, next, ended 
   await expect(host(b)).toHaveCount(0);
   await expect(fakeVid(a)).toHaveAttribute('data-vid', VIDS[4]!);
   await expect(card(a)).toContainText('ฟังอยู่ 1 คน');
-  // and A leaves from the floating box
-  await host(a).getByRole('button', { name: 'เลิกฟัง' }).click();
+  // and A leaves from the card
+  await card(a).getByRole('button', { name: 'เลิกฟัง' }).click();
   await expect(host(a)).toHaveCount(0);
   await expect(card(a)).toContainText('ยังไม่มีคนฟัง');
   expect(errors).toEqual([]);

@@ -4,7 +4,35 @@ import { storeSet } from '../lib/util';
 import { VOICE_RINGS, type World } from '../world/engine';
 import { Toggle } from './common';
 
-export function VoicePop({ media, world, onClose }: { media: LocalMedia; world: World | null; onClose: () => void }) {
+/** Where the voice settings box sits: by the side panel's link, or over a dock button (its left edge and tail, in px). */
+export type VoiceAt = 'side' | { left: number; tail: number };
+
+const POP_W = 300;
+/** Room kept between the box and the map's edges. */
+const EDGE = 8;
+
+/** Place the box over `btn` (centred on it, kept inside the map), with its tail pointing at the button. */
+export function voiceAnchor(btn: HTMLElement): VoiceAt {
+  const map = btn.closest('.world');
+  if (!map) return 'side';
+  const m = map.getBoundingClientRect();
+  const b = btn.getBoundingClientRect();
+  const x = b.left + b.width / 2 - m.left;
+  const left = Math.max(EDGE, Math.min(m.width - POP_W - EDGE, x - POP_W / 2));
+  return { left, tail: Math.max(16, Math.min(POP_W - 16, x - left)) };
+}
+
+export function VoicePop({
+  media,
+  world,
+  at,
+  onClose,
+}: {
+  media: LocalMedia;
+  world: World | null;
+  at: VoiceAt;
+  onClose: () => void;
+}) {
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [radius, setRadius] = useState(world?.radius ?? 112);
   useEffect(() => {
@@ -13,7 +41,13 @@ export function VoicePop({ media, world, onClose }: { media: LocalMedia; world: 
   const mics = devices.filter((d) => d.kind === 'audioinput');
   const cams = devices.filter((d) => d.kind === 'videoinput');
   return (
-    <div class="vpop px" role="dialog" aria-label="ตั้งค่าเสียงและกล้อง">
+    <div
+      class={`vpop px ${at === 'side' ? 'at-side' : 'at-dock'}`}
+      style={at === 'side' ? undefined : { left: `${at.left}px` }}
+      role="dialog"
+      aria-label="ตั้งค่าเสียงและกล้อง"
+    >
+      {at !== 'side' && <i class="vpop-tail" style={{ left: `${at.tail}px` }} aria-hidden="true" />}
       <h4>
         เสียงและกล้อง
         <button type="button" class="btn sm" onClick={onClose}>

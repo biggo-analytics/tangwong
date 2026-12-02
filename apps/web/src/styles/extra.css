@@ -5948,3 +5948,158 @@ body.pen-page .dock {
     bottom: 84px;
   }
 }
+
+/* ---------- pop-out mini window (Document Picture-in-Picture): one low bar ---------- */
+.pip-body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--f-body);
+  overflow: hidden;
+}
+.pipb {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 100vh;
+  padding: 12px 14px;
+  box-sizing: border-box;
+}
+.pipb-mic {
+  flex: none;
+  width: 84px;
+  height: min(84px, calc(100vh - 24px));
+  border: 0;
+  border-radius: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font: 600 13px var(--f-display);
+  cursor: pointer;
+}
+.pipb-mic .ico svg {
+  width: 28px;
+  height: 28px;
+}
+.pipb-mic.on {
+  background: var(--leaf);
+  color: #fff;
+}
+.pipb-mic.off {
+  background: color-mix(in srgb, var(--chili) 12%, var(--card));
+  color: var(--chili);
+}
+.pipb-mid {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pipb-mid > b {
+  font: 600 14px var(--f-display);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pipb-sub {
+  font-size: 12px;
+  color: var(--ink-2);
+  margin: 2px 0 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pipb-faces {
+  display: flex;
+  list-style: none;
+  margin: 0;
+  padding: 0 0 4px 2px;
+}
+.pipb-faces li {
+  position: relative;
+  margin-right: -6px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.pipb-faces li.talk {
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 4px var(--leaf);
+}
+.pipb-faces .por {
+  width: 32px;
+  height: 32px;
+}
+.pipb-badge {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--card);
+  display: grid;
+  place-items: center;
+}
+.pipb-badge .ico svg {
+  width: 10px;
+  height: 10px;
+}
+.pipb-badge.on {
+  color: var(--leaf);
+}
+.pipb-badge.off {
+  color: var(--chili);
+}
+.pipb-more {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  background: var(--card-2);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+.pipb-back {
+  flex: none;
+  width: 44px;
+  height: min(84px, calc(100vh - 24px));
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink-2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.pipb-back .ico svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* the voice settings sit by the button that opened them: over the dock button (tail pointing at it) or by the side panel */
+.vpop.at-dock,
+.vpop.at-side {
+  transform: none;
+}
+.vpop.at-side {
+  left: 12px;
+  bottom: 16px;
+}
+.vpop-tail {
+  position: absolute;
+  bottom: -6px;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  background: var(--card);
+  transform: rotate(45deg);
+  box-shadow: 2px 2px 3px rgb(0 0 0 / 0.08);
+}

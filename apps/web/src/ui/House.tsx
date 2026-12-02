@@ -31,6 +31,7 @@ import { LeagueModal } from './League';
 import { MeetBoardPanel, MeetCard, MeetingHud, MeetingRoom, type MeetMode, type MeetTab } from './Meeting';
 import { InviteModal, MembersModal } from './Members';
 import { MusicCard, MusicHost, MusicPanel } from './Music';
+import { autoPip, closePip, PIP_SUPPORTED, pipOpen, togglePip } from './PipPopup';
 import { PoseRow } from './PoseMenu';
 import { ProfileForm } from './Profile';
 import { KnockVisitor, ownErrorText, PlateCard, PrivateRoomCard, RoomCards } from './Rooms';
@@ -38,7 +39,7 @@ import { NextEvent, ScheduleModal } from './Schedule';
 import { SpotPicker } from './SpotPicker';
 import { isStaff, TableCard, TablePicker, TableRulesModal, TablesModal } from './Tables';
 import { Joystick } from './Touch';
-import { VoicePop } from './Voice';
+import { type VoiceAt, VoicePop, voiceAnchor } from './Voice';
 
 /** The statuses offered in the menu (busy is only kept for older clients). */
 const STATUS_MENU: Status[] = ['free', 'focus', 'lunch', 'meeting', 'away'];
@@ -245,6 +246,8 @@ function HouseShell({ view }: { view: HouseView }) {
   /** Your name and look, edited from the status menu without leaving the house. */
   const profileOpen = useSignal(false);
   const pop = useSignal<PopName>(null);
+  /** Where the voice settings open: over the dock button that opened them, or by the side panel's link. */
+  const voiceAt = useSignal<VoiceAt>('side');
   /** Where the open dock popover sits: centred over the button that opened it (px from the map's left). */
   const popX = useSignal<number | null>(null);
   const person = useSignal<{ sid: number; x: number; y: number } | null>(null);
@@ -989,11 +992,28 @@ function HouseShell({ view }: { view: HouseView }) {
 
   // "who is talking" rings are measured in the meeting room and while a game table screen is open
   const tableOpen = !!table.value;
+  /** What the pop-out mini window shows: my mic, who is here, the house name. */
+  const pipProps = () => ({ house, media, mesh, self, houseName: house.house.value?.name ?? view.name });
+  // and while the pop-out mini window shows the faces
+  const pipShown = pipOpen.value;
   // (and while I listen to the house music with my mic on, so the music can duck for whoever talks)
   const musicDuck = music.listening.value && media.mic.value;
   useEffect(() => {
-    mesh.watchLevels(inMeeting || tableOpen || musicDuck);
-  }, [inMeeting, tableOpen, musicDuck]);
+    mesh.watchLevels(inMeeting || tableOpen || pipShown || musicDuck);
+  }, [inMeeting, tableOpen, pipShown, musicDuck]);
+  // the mini window pops out by itself when I switch to another tab with my mic on, and closes when I come back
+  const pipPropsRef = useRef(pipProps);
+  pipPropsRef.current = pipProps;
+  useEffect(() => {
+    const stop = autoPip(
+      () => pipPropsRef.current(),
+      () => media.mic.value,
+    );
+    return () => {
+      stop();
+      closePip();
+    };
+  }, [media]);
 
   /** Voice for game table screens: who is talking or muted (by uid) and my own mic. */
   const tableVoice = useMemo<TableVoice>(
@@ -1447,7 +1467,13 @@ function HouseShell({ view }: { view: HouseView }) {
         <footer class="side-foot">
           <MusicCard music={music} onOpen={() => (music.panelOpen.value = !music.panelOpen.value)} />
           <div class="side-links">
-            <button type="button" onClick={() => (pop.value = pop.value === 'voice' ? null : 'voice')}>
+            <button
+              type="button"
+              onClick={() => {
+                voiceAt.value = 'side';
+                pop.value = pop.value === 'voice' ? null : 'voice';
+              }}
+            >
               <Icon name="gear" />
               ตั้งค่าเสียง
             </button>
@@ -1897,6 +1923,17 @@ function HouseShell({ view }: { view: HouseView }) {
             >
               ชวนเพื่อนเข้าบ้าน <span>ส่งลิงก์</span>
             </button>
+            {PIP_SUPPORTED && (
+              <button
+                type="button"
+                onClick={() => {
+                  pop.value = null;
+                  void togglePip(pipProps()).catch((e) => toast(errorText(e)));
+                }}
+              >
+                เปิดหน้าต่างลอย <span>ไมค์ คนในบ้าน</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -1968,7 +2005,9 @@ function HouseShell({ view }: { view: HouseView }) {
             )}
           </div>
         )}
-        {pop.value === 'voice' && <VoicePop media={media} world={world} onClose={() => (pop.value = null)} />}
+        {pop.value === 'voice' && (
+          <VoicePop media={media} world={world} at={voiceAt.value} onClose={() => (pop.value = null)} />
+        )}
         {pop.value === 'bell' && (
           <div class="bellpop px">
             <header>
@@ -2034,7 +2073,10 @@ function HouseShell({ view }: { view: HouseView }) {
             type="button"
             class="dk-caret"
             aria-label="ตั้งค่าเสียง"
-            onClick={() => (pop.value = pop.value === 'voice' ? null : 'voice')}
+            onClick={(e) => {
+              voiceAt.value = voiceAnchor(e.currentTarget);
+              pop.value = pop.value === 'voice' ? null : 'voice';
+            }}
           >
             <Icon name="down" />
           </button>

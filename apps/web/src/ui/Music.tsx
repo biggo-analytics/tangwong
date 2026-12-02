@@ -11,7 +11,8 @@ import { api, errorText } from '../lib/api';
 import type { OutMsg } from '../lib/house';
 import type { Corner, MusicPlayer } from '../lib/music';
 import { me, toast } from '../lib/store';
-import { Icon } from './common';
+import { ensurePerson } from '../world/people';
+import { Icon, Portrait } from './common';
 
 /*
  * เพลงในบ้าน, the screens: the card in the side panel, the full panel (queue, controls, adding songs) and the one
@@ -40,7 +41,10 @@ const ICONS: Record<string, string> = {
   grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
   up: 'M6 15l6-6 6 6',
   down: 'M6 9l6 6 6-6',
+  queueAdd: 'M4 7h10M4 12h10M4 17h6M18 14v6M15 17h6',
 };
+/** Set by the card's "add a song" button: the add box takes the focus once the panel shows it. */
+let focusAddOnOpen = false;
 function MIcon({ name, size = 18 }: { name: keyof typeof ICONS; size?: number }) {
   const filled = name === 'next' || name === 'prev';
   return (
@@ -94,6 +98,59 @@ function Thumb({ vid, class: cls }: { vid: string; class?: string }) {
   );
 }
 
+/** The seek bar of the house song (panel and card): where it is being dragged to, and the jump once it rests. */
+function useSeek(music: MusicPlayer) {
+  /** Where the bar is being dragged to (seconds), until it is let go. */
+  const [seekTo, setSeekTo] = useState<number | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const seekNow = (sec: number) => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    setSeekTo(null);
+    send(music, { t: 'music.seek', ms: sec * 1000, ...seen(music) });
+  };
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+  return {
+    seekTo,
+    seekInput: (e: Event) => {
+      const sec = Number((e.target as HTMLInputElement).value);
+      setSeekTo(sec);
+      // the jump goes out once the bar rests a moment, so a drag does not send every step (and a missed
+      // "change" event never leaves the bar stuck)
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => seekNow(sec), SEEK_REST_MS);
+    },
+    seekChange: (e: Event) => seekNow(Number((e.target as HTMLInputElement).value)),
+  };
+}
+
+/** Pixel faces of the people listening, a few overlapped and the rest as "+N"; the names show on hover. */
+function Faces({ music, max = 4 }: { music: MusicPlayer; max?: number }) {
+  const who = music.house.musicWho.value;
+  const roster = music.house.roster.value;
+  const self = me.value;
+  const people = who.flatMap((uid) => {
+    if (uid === music.house.uid && self) return [{ uid, name: 'คุณ', look: self.look, real: self.name }];
+    const p = roster.find((r) => r.uid === uid);
+    return p ? [{ uid, name: p.name, look: p.look, real: p.name }] : [];
+  });
+  const shown = people.slice(0, max);
+  const more = who.length - shown.length;
+  return (
+    <span class="mu-faces" title={people.map((p) => p.name).join(', ')}>
+      {shown.map((p) => (
+        <Portrait key={p.uid} pid={ensurePerson(p.uid, p.real, p.look)} />
+      ))}
+      <span class="mu-fn">{more > 0 ? `+${more} ฟังอยู่` : `ฟังอยู่ ${who.length} คน`}</span>
+    </span>
+  );
+}
+
 /** The people (uids, each once) who listen, with their names from whoever is in the house. */
 function useListeners(m: MusicPlayer) {
   const who = m.house.musicWho.value;
@@ -120,6 +177,7 @@ export function MusicCard({ music, onOpen }: { music: MusicPlayer; onOpen: () =>
   const { st, track } = usePlaying(music);
   const listeners = useListeners(music);
   const mine = music.listening.value;
+  const { seekTo, seekInput, seekChange } = useSeek(music);
   if (!st || !track)
     return (
       <button type="button" class="mu-card empty" onClick={onOpen}>
@@ -135,52 +193,102 @@ export function MusicCard({ music, onOpen }: { music: MusicPlayer; onOpen: () =>
   const cur = music.now();
   const frac = track.dur && cur ? Math.min(1, cur.pos / track.dur) : 0;
   const n = listeners.length;
-  const sub = mine
-    ? `ฉันฟังอยู่ · ฟังอยู่ ${n} คน`
-    : st.playing
-      ? n > 0
-        ? `บ้านเปิดเพลงอยู่ · ${n} คนฟัง`
-        : 'บ้านเปิดเพลงอยู่ · ยังไม่มีคนฟัง'
-      : 'บ้านหยุดเพลงไว้';
+  const playBtns = (
+    <span class="mu-ctl">
+      <button
+        type="button"
+        class="mu-ib p"
+        aria-label={st.playing ? 'หยุดเพลงทั้งบ้าน' : 'เล่นเพลงทั้งบ้านต่อ'}
+        onClick={() => send(music, { t: 'music.play', on: !st.playing })}
+      >
+        <Icon name={st.playing ? 'pause' : 'play'} />
+      </button>
+      <button
+        type="button"
+        class="mu-ib"
+        aria-label="เพลงถัดไป"
+        onClick={() => send(music, { t: 'music.next', ...seen(music) })}
+      >
+        <MIcon name="next" />
+      </button>
+      <button
+        type="button"
+        class="mu-qadd"
+        aria-label="เพิ่มเพลงเข้าคิว"
+        title="เพิ่มเพลงเข้าคิว"
+        onClick={() => {
+          // the panel may be open already (its add box then takes the focus straight away)
+          const box = document.querySelector<HTMLInputElement>('#mu-panel .mu-add input');
+          if (box) box.focus();
+          else {
+            focusAddOnOpen = true;
+            music.panelOpen.value = true;
+          }
+        }}
+      >
+        <MIcon name="queueAdd" size={18} />
+      </button>
+    </span>
+  );
+  // while I listen the card grows and the player itself sits in it (MusicHost lays the player over #mu-card-slot)
+  if (mine) {
+    return (
+      <div class="mu-card on big">
+        <div id="mu-card-slot" class="mu-cslot" />
+        <div class="mu-crow">
+          <button type="button" class="mu-open" onClick={onOpen} aria-label={`เปิดแผงเพลงในบ้าน: ${track.title}`}>
+            <span class="mu-t">
+              <b title={track.title}>{track.title}</b>
+              <span>{track.channel}</span>
+            </span>
+          </button>
+          {playBtns}
+        </div>
+        <div class="mu-ctime">
+          <span>{musicClock(seekTo ?? cur?.pos ?? 0)}</span>
+          <span class="mu-cseek">
+            <input
+              type="range"
+              class="mu-seek"
+              aria-label="เลื่อนเวลาในเพลง (ทั้งบ้าน)"
+              min={0}
+              max={track.dur ?? 1}
+              step={1}
+              disabled={!track.dur}
+              value={seekTo ?? Math.round(cur?.pos ?? 0)}
+              style={{ '--fill': `${Math.round((seekTo !== null && track.dur ? seekTo / track.dur : frac) * 100)}%` }}
+              onInput={seekInput}
+              onChange={seekChange}
+            />
+            {seekTo !== null && track.dur ? (
+              <em style={{ left: `${(seekTo / track.dur) * 100}%` }}>{musicClock(seekTo)}</em>
+            ) : null}
+          </span>
+          <span>{track.dur ? musicClock(track.dur) : '--:--'}</span>
+        </div>
+        <div class="mu-cwho">
+          <Faces music={music} />
+          <button type="button" class="mu-leave" onClick={() => music.listen(false)}>
+            เลิกฟัง
+          </button>
+        </div>
+      </div>
+    );
+  }
+  const sub = st.playing ? (n > 0 ? `บ้านเปิดเพลงอยู่ · ${n} คนฟัง` : 'บ้านเปิดเพลงอยู่ · ยังไม่มีคนฟัง') : 'บ้านหยุดเพลงไว้';
   return (
-    <div class={`mu-card ${mine ? 'on' : 'off'}`}>
+    <div class="mu-card off">
       <button type="button" class="mu-open" onClick={onOpen} aria-label={`เปิดแผงเพลงในบ้าน: ${track.title}`}>
         <Thumb vid={track.vid} />
         <span class="mu-t">
           <b>{track.title}</b>
           <span>{sub}</span>
-          {mine && (
-            <span class="mu-bar">
-              <i style={{ width: `${Math.round(frac * 100)}%` }} />
-            </span>
-          )}
         </span>
       </button>
-      {mine ? (
-        <span class="mu-ctl">
-          <button
-            type="button"
-            class="mu-ib p"
-            aria-label={st.playing ? 'หยุดเพลงทั้งบ้าน' : 'เล่นเพลงทั้งบ้านต่อ'}
-            onClick={() => send(music, { t: 'music.play', on: !st.playing })}
-          >
-            <Icon name={st.playing ? 'pause' : 'play'} />
-          </button>
-          <button
-            type="button"
-            class="mu-ib"
-            aria-label="เพลงถัดไป"
-            onClick={() => send(music, { t: 'music.next', ...seen(music) })}
-          >
-            <MIcon name="next" />
-          </button>
-        </span>
-      ) : (
-        <button type="button" class="mu-join" onClick={() => music.listen(true)}>
-          <Icon name="head" />
-          ฟังด้วย
-        </button>
-      )}
+      <button type="button" class="mu-join" onClick={() => music.listen(true)}>
+        <Icon name="head" />
+        ฟังด้วย
+      </button>
     </div>
   );
 }
@@ -297,6 +405,11 @@ function AddBox({ music, houseId, searchOn }: { music: MusicPlayer; houseId: str
     music.picked.value = '';
     input.current?.focus();
   }, [picked]);
+  useEffect(() => {
+    if (!focusAddOnOpen) return;
+    focusAddOnOpen = false;
+    input.current?.focus();
+  }, []);
   const queue = (v: MusicVideo) => {
     send(music, { t: 'music.add', vid: v.vid, title: v.title, channel: v.channel, ...(v.dur ? { dur: v.dur } : {}) });
     toast(`เพิ่มเข้าคิวแล้ว: ${v.title}`, 2200);
@@ -403,21 +516,7 @@ export function MusicPanel({ music, houseId }: { music: MusicPlayer; houseId: st
   const frac = track?.dur && cur ? Math.min(1, cur.pos / track.dur) : 0;
   const playing = st?.playing ?? false;
   const ctl = (msg: OutMsg) => () => send(music, msg);
-  /** Where the seek bar is being dragged to (seconds), until it is let go. */
-  const [seekTo, setSeekTo] = useState<number | null>(null);
-  const seekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const seekNow = (sec: number) => {
-    if (seekTimer.current) clearTimeout(seekTimer.current);
-    seekTimer.current = null;
-    setSeekTo(null);
-    send(music, { t: 'music.seek', ms: sec * 1000, ...seen(music) });
-  };
-  useEffect(
-    () => () => {
-      if (seekTimer.current) clearTimeout(seekTimer.current);
-    },
-    [],
-  );
+  const { seekTo, seekInput, seekChange } = useSeek(music);
   return (
     <section class="mu-panel" id="mu-panel" role="dialog" aria-label="เพลงในบ้าน">
       <header class="mu-ph">
@@ -464,15 +563,8 @@ export function MusicPanel({ music, houseId }: { music: MusicPlayer; houseId: st
         disabled={!track?.dur}
         value={seekTo ?? Math.round(cur?.pos ?? 0)}
         style={{ '--fill': `${Math.round((seekTo !== null && track?.dur ? seekTo / track.dur : frac) * 100)}%` }}
-        onInput={(e) => {
-          const sec = Number((e.target as HTMLInputElement).value);
-          setSeekTo(sec);
-          // the jump goes out once the bar rests a moment, so a drag does not send every step (and a missed
-          // "change" event never leaves the bar stuck)
-          if (seekTimer.current) clearTimeout(seekTimer.current);
-          seekTimer.current = setTimeout(() => seekNow(sec), SEEK_REST_MS);
-        }}
-        onChange={(e) => seekNow(Number((e.target as HTMLInputElement).value))}
+        onInput={seekInput}
+        onChange={seekChange}
       />
       <div class="mu-time">
         <span>{musicClock(seekTo ?? cur?.pos ?? 0)}</span>
@@ -620,7 +712,18 @@ function HostBox({ music }: { music: MusicPlayer }) {
       let w = FLOAT_W;
       let h = FLOAT_H;
       let clip = '';
-      if (docked) {
+      // the card's slot counts while the side panel shows it at full size (a folded phone sidebar does not)
+      const side = document.getElementById('mu-card-slot')?.closest('.side')?.getBoundingClientRect();
+      const card = document.getElementById('mu-card-slot')?.getBoundingClientRect();
+      const inCard =
+        !docked && !drag && !!card && !!side && card.width >= FLOAT_W && side.left >= 0 && side.right <= innerWidth;
+      el.classList.toggle('docked', docked);
+      el.classList.toggle('incard', inCard);
+      el.classList.toggle('float', !docked && !inCard);
+      if (inCard && card && side) {
+        ({ left: x, top: y, width: w, height: h } = card);
+        clip = `inset(${Math.max(0, side.top - y)}px 0 ${Math.max(0, y + h - side.bottom)}px 0)`;
+      } else if (docked) {
         const slot = document.getElementById('mu-slot')?.getBoundingClientRect();
         if (!slot) {
           el.style.visibility = 'hidden';
@@ -671,7 +774,8 @@ function HostBox({ music }: { music: MusicPlayer }) {
 
   const playing = st?.playing ?? false;
   return (
-    <div ref={wrap} class={`mu-host ${docked ? 'docked' : 'float'} ${drag ? 'dragging' : ''}`} data-testid="music-host">
+    // docked / incard / float are set by place(), which knows where the box ended up
+    <div ref={wrap} class={`mu-host${drag ? ' dragging' : ''}`} data-testid="music-host">
       <div
         class="mu-strip"
         onPointerDown={onDown}

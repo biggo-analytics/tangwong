@@ -2739,6 +2739,7 @@ kbd {
 }
 .vpop {
   position: absolute;
+  left: 50%;
   bottom: 86px;
   z-index: 6;
   width: 300px;
