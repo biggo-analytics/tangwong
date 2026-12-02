@@ -1,9 +1,11 @@
 # สัญญาของโมดูลเกม (`GameModule`)
 
+English: [`module-contract.en.md`](module-contract.en.md)
+
 > นิยามจริงอยู่ที่ [`packages/game-sdk/src/module.ts`](../../packages/game-sdk/src/module.ts) · ตัวอย่างสั้นที่สุดคือ [`packages/game-xo/src/module.ts`](../../packages/game-xo/src/module.ts)
 
 ```ts
-defineGame<State, Action, View, Rules>({ id, prefix, name, maxTables, economy, starter?,
+defineGame<State, Action, View, Rules>({ id, prefix, name, maxTables, economy, starter?, anySeat?,
   rules: { schema, defaults, check? }, messages,
   setup, restore, apply, view, seats, status, buyIn?, bot?, finished? })
 ```
@@ -22,16 +24,17 @@ defineGame<State, Action, View, Rules>({ id, prefix, name, maxTables, economy, s
 
 ## ช่องข้อมูลของโมดูล
 
-| ช่อง         | ความหมาย                                                                               |
-| ----------- | -------------------------------------------------------------------------------------- |
-| `id`        | ชื่อถาวร ตัวเล็ก 2–16 ตัว เช่น `pokdeng` เก็บอยู่ในรายชื่อวงของบ้าน                                |
-| `prefix`    | ตัวเล็ก 2–5 ตัว ใช้ตั้งชื่อวง `<prefix>-<n>` เช่น `pok-1` ต้องไม่ซ้ำกับเกมอื่น                        |
-| `name`      | ชื่อภาษาไทยที่ผู้เล่นเห็น (`วง` + name คือชื่อวงเริ่มต้น)                                            |
-| `maxTables` | บ้านหนึ่งเปิดเกมนี้ได้กี่วง (1–8)                                                               |
-| `economy`   | `'chips'` ใช้ชิปของบ้าน (ต้องมี `buyIn`) · `'points'` แต้มสนุก host ไม่แตะธนาคาร               |
-| `starter`   | บ้านใหม่เปิดวงแรกของเกมนี้ให้อัตโนมัติ                                                          |
-| `rules`     | `schema` (Valibot ทุกช่องมี default), `defaults`, `check` ตรวจข้ามช่อง คืน `Reject` หรือ null |
-| `messages`  | schema ของข้อความที่ client ส่ง (เฉพาะของเกมนี้) แต่ละตัวเป็น `v.object({ t: v.literal(...) })` |
+| ช่อง         | ความหมาย                                                                                                            |
+| ----------- | ------------------------------------------------------------------------------------------------------------------- |
+| `id`        | ชื่อถาวร ตัวเล็ก 2–16 ตัว เช่น `pokdeng` เก็บอยู่ในรายชื่อวงของบ้าน                                                             |
+| `prefix`    | ตัวเล็ก 2–5 ตัว ใช้ตั้งชื่อวง `<prefix>-<n>` เช่น `pok-1` ต้องไม่ซ้ำกับเกมอื่น                                                     |
+| `name`      | ชื่อภาษาไทยที่ผู้เล่นเห็น (`วง` + name คือชื่อวงเริ่มต้น)                                                                         |
+| `maxTables` | บ้านหนึ่งเปิดเกมนี้ได้กี่วง (1–8)                                                                                            |
+| `economy`   | `'chips'` ใช้ชิปของบ้าน (ต้องมี `buyIn`) · `'points'` แต้มสนุก host ไม่แตะธนาคาร                                            |
+| `starter`   | บ้านใหม่เปิดวงแรกของเกมนี้ให้อัตโนมัติ                                                                                       |
+| `anySeat`   | ที่นั่งเป็นแค่ลำดับ (วงมีปุ่ม "นั่ง" กับ "เติมบอท" ไม่ให้เลือกที่นั่ง) ขอที่นั่งที่เพิ่งมีคนนั่ง เช่นสองคนกดพร้อมกัน จะได้ที่ว่างถัดไปแทนการปฏิเสธ (หาสายลับ) |
+| `rules`     | `schema` (Valibot ทุกช่องมี default), `defaults`, `check` ตรวจข้ามช่อง คืน `Reject` หรือ null                              |
+| `messages`  | schema ของข้อความที่ client ส่ง (เฉพาะของเกมนี้) แต่ละตัวเป็น `v.object({ t: v.literal(...) })`                              |
 
 ### House rules
 

@@ -1,5 +1,23 @@
 # Security · ตั้งวง
 
+## English
+
+### Reporting a vulnerability
+
+**Do not open a public issue.** Report it privately in this repository under [Security → Advisories → Report a vulnerability](https://github.com/biggo-analytics/tangwong/security/advisories/new). You can also use the contact on the app's [/privacy](https://tangwong.biggo-analytics.dev/privacy) page.
+
+- Tell us what you found, how to reproduce it, and what it affects.
+- If you can, do not test against other people's houses or data on production. Use your own machine (`pnpm start`) or the preview of a pull request.
+- A maintainer will acknowledge your report within a few days. We fix the issue in the advisory's private fork, then publish the advisory after the fix is deployed, with credit to you if you want it.
+
+### Scope
+
+This policy covers the TangWong app at https://tangwong.biggo-analytics.dev and this repository. For the app, the Thai sections below describe what we protect: sessions and permissions, origin checks against CSRF and cross-site WebSockets, input validation and rate limits, security headers, fair card shuffling that players can verify, the chip ledger (chips have no money value), voice and video privacy, shared files, the optional Google and LINE sign-in and LINE group bot, the data we store, the admin tools, and PDPA rights. For the repository, they cover the CI/CD pipeline: the protected `main` branch, deploys only from `main`, no secrets for pull requests from forks, dependency and secret scanning, and build provenance for the deployed files. If you find a way around any of these, please report it.
+
+The rest of this page is in Thai.
+
+---
+
 ## โมเดลความปลอดภัย
 
 - **ตัวตน**: คุกกี้ `tw_session` ลงลายเซ็น HMAC-SHA256, `HttpOnly`, `SameSite=Lax`, `Secure` บน https · ไม่มีรหัสผ่านให้รั่ว · `SESSION_SECRET` เป็น Worker secret (ยาว ≥ 32 ตัวอักษร ถ้าไม่ตั้ง API จะปฏิเสธทุกคำขอ)
@@ -20,7 +38,7 @@
 - **บอท LINE กลุ่ม (ไม่บังคับ)**: webhook ตรวจ `x-line-signature` (HMAC-SHA256 ด้วย channel secret) · รหัสผูกกลุ่มใช้ครั้งเดียว อายุ 30 นาที ออกได้เฉพาะเจ้าของบ้าน/ผู้ช่วย · ไม่เก็บข้อความในกลุ่ม
 - **ข้อมูลที่เก็บ**: ชื่อเล่น หน้าตาตัวละคร แชทล่าสุด 300 ข้อความ/บ้าน โน้ต นัด เส้นไวท์บอร์ด บันทึกห้องประชุม (อัปเดตสแตนด์อัป วาระ งาน สรุป แชทห้องประชุม 200 ข้อความ) สถิติชิป ไฟล์ที่แชร์ (30 วัน) และ id กลุ่ม LINE ถ้าผูกไว้ · ไม่เก็บอีเมล เบอร์โทร หรือ IP ในฐานข้อมูล (IP อยู่ใน Workers Logs ไม่เกิน 7 วัน)
 - **เครื่องมือผู้ดูแลระบบ** `/api/admin/*`: ปิดอยู่ถ้าไม่มี secret `ADMIN_TOKEN` (≥ 32 ตัว) · ตรวจ Bearer token แบบ constant-time · มี rate limit · ไม่ส่งแชทหรือชื่อสมาชิกออกมา · ADR 0013
-- **บ้านที่ไม่มีคนเข้า** `HOUSE_IDLE_DAYS` วัน (ค่าเริ่ม 90) ถูกลบทั้งหลังอัตโนมัติ
+- **บ้านที่ไม่มีคนเข้าไม่ถูกลบเอง** (ปิดไปแล้ว 2026-11-28 ดู ADR 0013) บ้านถูกลบเมื่อเจ้าของลบ หรือผู้ดูแลระบบลบตามคำขอเท่านั้น
 - **PDPA**: หน้า `/privacy` แจ้งตามมาตรา 23 · ช่องทางติดต่อตั้งด้วย secret `PRIVACY_CONTACT`
   - สมาชิก "ออกและลบข้อมูลของฉัน" ได้เอง (`POST /api/houses/:id/forget-me`): ลบแชท โน้ต นัด การตอบนัด ไฟล์ และแถวในลีก
   - ลบบัญชีที่ผูก Google/LINE ได้เอง (`POST /api/me/delete`)

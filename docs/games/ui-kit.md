@@ -1,5 +1,7 @@
 # หน้าจอเกมและ kit
 
+English: [`ui-kit.en.md`](ui-kit.en.md)
+
 > โค้ด: [`apps/web/src/games/kit`](../../apps/web/src/games/kit) · ตัวอย่าง: [`apps/web/src/games/xo`](../../apps/web/src/games/xo)
 
 หน้าจอเกม import จาก `../kit` ที่เดียว ห้าม import ส่วนอื่นของแอปตรง ๆ (`ui/House`, `lib/house` ฯลฯ) เพื่อให้บ้านเปลี่ยนข้างในได้โดยเกมไม่พัง

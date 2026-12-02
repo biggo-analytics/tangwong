@@ -87,7 +87,7 @@ For online meetings and daily standups ([ADR 0016](docs/adr/0016-meeting-room.md
   - Rules follow the majority of 13 sources ([`docs/design/games/pokdeng.md`](docs/design/games/pokdeng.md)): ป๊อก 9 › ป๊อก 8 › ตอง › straight flush › straight › สามเหลือง › points, เด้ง multipliers, and the dealer's **catch** (จับสามใบ / จับสองใบ), settling one group before drawing. Ace straights and the catch are house rules.
 - **Dummy (ดัมมี่)**, the Thai rummy, for 2–4 players with bots: head card, สเปโต, the "born" rule, lay-offs, knocks (dark, suit, dark suit) and the common discard penalties. A knock hint and pick-up options help new players. Played for match points, not chips. The rules are documented in [`docs/design/games/dummy.md`](docs/design/games/dummy.md).
 - **XO (โอเอ็กซ์)**: tic-tac-toe matches against friends or bots (a perfect one on hard). It is also the reference game for anyone writing a new game.
-- **Game modules**: every table game is its own package built on `@tangwong/game-sdk`, hosted by one shared table Durable Object. Adding a game means writing its rules module and its screen, then registering both; the house, table settings, chips and timers work without changes. See [`docs/games`](docs/games/README.md) and [ADR 0015](docs/adr/0015-game-modules.md).
+- **Game modules**: every table game is its own package built on `@tangwong/game-sdk`, hosted by one shared table Durable Object. Adding a game means writing its rules module and its screen, then registering both; the house, table settings, chips and timers work without changes. See [`docs/games`](docs/games/README.en.md) and [ADR 0015](docs/adr/0015-game-modules.md).
 - **Table settings** for the house owner and moderators ([ADR 0014](docs/adr/0014-table-settings.md)):
   - Run up to 4 Pok Deng tables, 2 Dummy tables and 2 XO tables, each with its own name.
   - Pick a stake level in one tap (small / standard / high) or enter the buy-in and minimum and maximum bets.
@@ -420,7 +420,7 @@ Clients only ever receive their own hand. Tests assert that no other player's ca
 
 ## Roadmap
 
-Status as of November 2026. Details are in [`docs/plan/ROADMAP.md`](docs/plan/ROADMAP.md).
+Status as of December 2026. Details are in [`docs/plan/ROADMAP.md`](docs/plan/ROADMAP.md).
 
 - [x] Pixel house, avatars, movement, emotes, whisper room
 - [x] Proximity voice, video bubbles, screen share, house call, push-to-talk
@@ -436,8 +436,11 @@ Status as of November 2026. Details are in [`docs/plan/ROADMAP.md`](docs/plan/RO
 - [x] Table settings: number of tables, stakes and house rules per table
 - [x] Games as modules: one shared table host, a game is a package plus a screen ([ADR 0015](docs/adr/0015-game-modules.md))
 - [x] Meeting room: talk together, screen share, meeting whiteboard, daily standup, agenda and action items ([ADR 0016](docs/adr/0016-meeting-room.md))
+- [x] Build the house: land, rooms, corridors, ready-made rooms, room owners with lock and knock, desks, 1,478 decor pieces and game table sets
+- [x] More games: Thai checkers, chess and find the spy
+- [x] Shared house music from YouTube, Slack-style chat, a pop-out call window
 - [ ] SFU (Cloudflare Realtime) for calls larger than about 8 people
-- [ ] Room editor and house themes
+- [ ] House themes
 
 ---
 
@@ -457,7 +460,7 @@ Status as of November 2026. Details are in [`docs/plan/ROADMAP.md`](docs/plan/RO
 | Security                           | [`SECURITY.md`](SECURITY.md)                                                   |
 | Asset licences                     | [`docs/ASSET_LICENSES.md`](docs/ASSET_LICENSES.md)                             |
 | Dummy rules and sources            | [`docs/design/games/dummy.md`](docs/design/games/dummy.md)                     |
-| Writing a new game (Thai)          | [`docs/games/`](docs/games/README.md)                                          |
+| Writing a new game                 | [`docs/games/`](docs/games/README.en.md) · [ไทย](docs/games/README.md)         |
 | Working log                        | [`DEVLOG.md`](DEVLOG.md)                                                       |
 | Original UI prototype              | [`docs/design/mockups/tangwong-ui.html`](docs/design/mockups/tangwong-ui.html) |
 
@@ -472,7 +475,7 @@ Contributions are welcome. **One-page summary from setup to deploy: [English](do
 3. Open a pull request and fill in the template. CI runs `check`, `e2e` and `dependency-review` (all required), and branches of this repository get a live preview.
 4. A code owner reviews it. Once it is approved and green, it goes through the merge queue (tested again on top of the latest `main`) and is squash-merged, and **every merge to `main` deploys to production automatically**.
 
-Everyone, maintainers included, goes through pull requests; `main` accepts no direct pushes. Pull request titles become the commit on `main`, so write them in English in the imperative mood ("Add file sharing", not "Added file sharing"). Keep game logic pure, one package per game, following [`docs/games`](docs/games/README.md), and record significant design decisions as a new ADR in `docs/adr/`.
+Everyone, maintainers included, goes through pull requests; `main` accepts no direct pushes. Pull request titles become the commit on `main`, so write them in English in the imperative mood ("Add file sharing", not "Added file sharing"). Keep game logic pure, one package per game, following [`docs/games`](docs/games/README.en.md), and record significant design decisions as a new ADR in `docs/adr/`.
 
 No local setup needed: [open it in GitHub Codespaces](https://codespaces.new/biggo-analytics/tangwong) and run `pnpm dev`. Questions and ideas go to [Discussions](https://github.com/biggo-analytics/tangwong/discussions).
 
