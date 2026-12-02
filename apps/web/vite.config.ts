@@ -25,6 +25,26 @@ function devIcons(): Plugin {
   };
 }
 
+/**
+ * Images that only the design pilot pages use (`*-pilot.html`; some are LimeZu sheets as bought, which may not be
+ * handed out): the dev server serves them at /_pilot, and they never go into the build that is deployed.
+ */
+function devPilotFiles(): Plugin {
+  return {
+    name: 'tangwong-dev-pilot-files',
+    apply: 'serve',
+    configureServer(server) {
+      const dir = path.join(server.config.root, 'pilot-assets');
+      server.middlewares.use('/_pilot', (req, res, next) => {
+        const file = path.join(dir, decodeURIComponent((req.url ?? '').split('?')[0] ?? ''));
+        if (!file.startsWith(dir + path.sep) || !file.endsWith('.png') || !fs.existsSync(file)) return next();
+        res.setHeader('Content-Type', 'image/png');
+        fs.createReadStream(file).pipe(res);
+      });
+    },
+  };
+}
+
 /** PWA: pixel icons, a versioned service worker that precaches the built shell. */
 function pwa(): Plugin {
   let outDir = 'dist';
@@ -65,6 +85,6 @@ export default defineConfig({
     port: 5173,
     proxy: { '/api': { target: 'http://127.0.0.1:8787', ws: true } },
   },
-  plugins: [pwa(), devIcons()],
+  plugins: [pwa(), devIcons(), devPilotFiles()],
   test: { environment: 'happy-dom', include: ['test/**/*.test.{ts,tsx}'], setupFiles: ['test/setup.ts'] },
 });
