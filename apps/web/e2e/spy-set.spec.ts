@@ -1,7 +1,7 @@
 import { type Browser, expect, type Locator, type Page, test } from '@playwright/test';
 import { roomFloor } from '@tangwong/protocol';
 import { spySeats } from '../src/art/spy-set';
-import { closePeople, onboard, person } from './helpers';
+import { closePeople, onboard, person, settledView } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -14,14 +14,7 @@ const ROOM = { x: 16, y: 30, w: 16, h: 12 };
 const floor = roomFloor(ROOM);
 
 async function viewOf(cv: Locator) {
-  let last = '';
-  let view = '';
-  for (let i = 0; i < 40; i++) {
-    view = (await cv.getAttribute('data-view'))!;
-    if (view === last) break;
-    last = view;
-    await cv.page().waitForTimeout(120);
-  }
+  const view = await settledView(cv);
   const [left, top, sc] = view.split(',').map(Number) as [number, number, number];
   return { left, top, sc };
 }

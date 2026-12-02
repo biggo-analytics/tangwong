@@ -1,4 +1,4 @@
-import { batch, effect, untracked, useComputed, useSignal } from '@preact/signals';
+import { batch, computed, effect, untracked, useComputed, useSignal } from '@preact/signals';
 import { currentTurn, MEET_ZONE, type MeetView, nextDaily } from '@tangwong/meeting';
 import type { HouseView, Member, Status, TableSummary, ThrowItem } from '@tangwong/protocol';
 import { EMOTES, isRoomZone, POKE_GAP_MS, roomZone } from '@tangwong/protocol';
@@ -11,6 +11,7 @@ import { ApiError, api, errorText } from '../lib/api';
 import { parseMsgParam } from '../lib/chat-links';
 import { HouseSession } from '../lib/house';
 import { LocalMedia } from '../lib/media';
+import { MusicPlayer } from '../lib/music';
 import { Mesh } from '../lib/rtc';
 import { forgetHouse, me, mode, navigate, rememberHouse, setMode, toast } from '../lib/store';
 import { fmt, storeGet, storeSet } from '../lib/util';
@@ -29,6 +30,7 @@ import { GamesModal } from './Games';
 import { LeagueModal } from './League';
 import { MeetBoardPanel, MeetCard, MeetingHud, MeetingRoom, type MeetMode, type MeetTab } from './Meeting';
 import { InviteModal, MembersModal } from './Members';
+import { MusicCard, MusicHost, MusicPanel } from './Music';
 import { PoseRow } from './PoseMenu';
 import { ProfileForm } from './Profile';
 import { KnockVisitor, ownErrorText, PlateCard, PrivateRoomCard, RoomCards } from './Rooms';
@@ -162,6 +164,7 @@ const HOUSE_ERRORS: Record<string, string> = {
   mt_board_full: 'ไวท์บอร์ดเต็มแล้ว ล้างกระดานก่อน',
   mt_bad_time: 'เวลาไม่ถูกต้อง',
   mt_bad_secs: 'เวลาต่อคนไม่ถูกต้อง',
+  music_full: 'คิวเพลงเต็มแล้ว (100 เพลง) ลบบางเพลงออกก่อน',
 };
 
 /** Whatever game the table belongs to, drawn by that game's own screen. */
@@ -189,9 +192,12 @@ function HouseShell({ view }: { view: HouseView }) {
     const house = new HouseSession(view.id, self.uid);
     const media = new LocalMedia();
     const mesh = new Mesh(house, media);
-    return { house, media, mesh };
+    // the house music goes quieter for me while my mic is on and someone (me included) is talking
+    const talking = computed(() => media.mic.value && (media.level.value > 0.08 || mesh.speaking.value.size > 0));
+    const music = new MusicPlayer(house, talking);
+    return { house, media, mesh, music };
   }, [view.id]);
-  const { house, media, mesh } = rt;
+  const { house, media, mesh, music } = rt;
   const status = useSignal<Status>('free');
   /** What my status reads: "กำลังทำงาน" while I sit at a desk, unless I picked focus or a meeting myself. */
   const shownStatus = useComputed<Status>(() =>
@@ -390,6 +396,7 @@ function HouseShell({ view }: { view: HouseView }) {
       removeEventListener('online', onReturn);
       removeEventListener('pageshow', onShow);
       w.stop();
+      music.dispose();
       mesh.closeAll();
       media.stopAll();
       house.close();
@@ -982,9 +989,11 @@ function HouseShell({ view }: { view: HouseView }) {
 
   // "who is talking" rings are measured in the meeting room and while a game table screen is open
   const tableOpen = !!table.value;
+  // (and while I listen to the house music with my mic on, so the music can duck for whoever talks)
+  const musicDuck = music.listening.value && media.mic.value;
   useEffect(() => {
-    mesh.watchLevels(inMeeting || tableOpen);
-  }, [inMeeting, tableOpen]);
+    mesh.watchLevels(inMeeting || tableOpen || musicDuck);
+  }, [inMeeting, tableOpen, musicDuck]);
 
   /** Voice for game table screens: who is talking or muted (by uid) and my own mic. */
   const tableVoice = useMemo<TableVoice>(
@@ -1436,7 +1445,7 @@ function HouseShell({ view }: { view: HouseView }) {
           )}
         </div>
         <footer class="side-foot">
-          <Radio />
+          <MusicCard music={music} onOpen={() => (music.panelOpen.value = !music.panelOpen.value)} />
           <div class="side-links">
             <button type="button" onClick={() => (pop.value = pop.value === 'voice' ? null : 'voice')}>
               <Icon name="gear" />
@@ -2224,6 +2233,8 @@ function HouseShell({ view }: { view: HouseView }) {
         }}
       />
       <HelpModal open={modal.value === 'help'} onClose={() => (modal.value = null)} />
+      <MusicPanel music={music} houseId={view.id} />
+      <MusicHost music={music} />
     </div>
   );
 }
@@ -2414,31 +2425,6 @@ function PersonMenu(props: {
           />
         </div>
       )}
-    </div>
-  );
-}
-
-function Radio() {
-  const [on, setOn] = useState(false);
-  return (
-    <div class={`radio ${on ? 'on' : ''}`}>
-      <button
-        type="button"
-        class="rbtn"
-        aria-label={on ? 'หยุดวิทยุ' : 'เปิดวิทยุใต้ถุน'}
-        onClick={() => setOn(A.Radio.toggle())}
-      >
-        <Icon name={on ? 'pause' : 'play'} />
-      </button>
-      <div>
-        <b>วิทยุใต้ถุน</b>
-        <span>{on ? 'กำลังเล่น · ลูกทุ่ง 8 บิต' : 'ลูกทุ่ง 8 บิต · กดฟัง'}</span>
-      </div>
-      <span class="talk">
-        <i />
-        <i />
-        <i />
-      </span>
     </div>
   );
 }

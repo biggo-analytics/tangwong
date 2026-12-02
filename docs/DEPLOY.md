@@ -23,6 +23,10 @@ pnpm run deploy                          # build เว็บ แล้ว wrang
   - `ALLOWED_ORIGINS` ใช้เฉพาะ front-end อื่น ที่อยู่ของ Worker เองผ่านเสมอ
 - **TURN (เพื่อนบางคนอยู่หลัง NAT/บริษัทที่ต่อ P2P ไม่ได้)**: สร้าง TURN key ใน Cloudflare dashboard → Realtime → TURN แล้ว
   `npx wrangler secret put TURN_KEY_ID` และ `npx wrangler secret put TURN_KEY_API_TOKEN`
+- **ค้นหาเพลงในบ้าน** (ไม่บังคับ ไม่ตั้งก็วางลิงก์ YouTube ได้): Google Cloud Console → เปิด YouTube Data API v3 → Credentials → API key
+  - จำกัด key ให้ใช้ได้เฉพาะ YouTube Data API v3 · โควตาฟรี 10,000 หน่วย/วัน ค้นหาครั้งละ 100 หน่วย (ประมาณ 100 ครั้ง/วัน ทั้งระบบ)
+  - เว็บนับเองต่อวัน (UTC) ใน DirectoryDO: ค้นหาครั้งละ 101 หน่วย หยุดที่ 9,000 หน่วยทั้งระบบ คนละ 20 ครั้ง และ IP ละ 40 ครั้ง เกินแล้วตอบ `music_quota` (ค่าอยู่ใน `apps/worker/src/directory-do.ts`) · วางลิงก์ไม่ใช้ key จึงไม่นับ
+  - `npx wrangler secret put YOUTUBE_API_KEY`
 - **Login ด้วย Google** (ไม่บังคับ): Google Cloud Console → APIs & Services → Credentials → OAuth client ID แบบ Web application
   - Authorized redirect URI: `https://<host>/api/auth/google/callback`
   - `npx wrangler secret put GOOGLE_CLIENT_ID` และ `GOOGLE_CLIENT_SECRET`

@@ -131,3 +131,25 @@ describe('operator tools', () => {
     ).toBe(409);
   });
 });
+
+describe('house music after an operator erasure', () => {
+  it('takes the removed member’s name off the queue on every open screen at once', async () => {
+    const a = await signup('เจ้าของ');
+    const b = await signup('คนเปิดเพลง');
+    const house = await newHouse(a.cookie);
+    await inviteAndJoin(a.cookie, b.cookie, house.id);
+    const ca = await connect<M>(`/api/houses/${house.id}/ws`, a.cookie);
+    await ca.next('welcome');
+    const cb = await connect<M>(`/api/houses/${house.id}/ws`, b.cookie);
+    await cb.next('welcome');
+    cb.send({ t: 'music.add', vid: 'dQw4w9WgXcQ', title: 'เพลงของบี', channel: '' });
+    await ca.next('music');
+    expect((await api(`/api/houses/${house.id}/members/${b.uid}/kick`, { body: {}, cookie: a.cookie })).status).toBe(
+      200,
+    );
+    const r = await api(`/api/admin/houses/${house.id}/members/${b.uid}/forget`, { body: {}, headers: auth });
+    expect(r.status).toBe(200);
+    const m = await ca.next('music', (mm) => mm.st.queue[0]?.uid === '');
+    expect(m.st.queue[0]).toMatchObject({ vid: 'dQw4w9WgXcQ', uid: '', name: '' });
+  });
+});

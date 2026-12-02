@@ -1,0 +1,706 @@
+import {
+  type MusicTrack,
+  type MusicVideo,
+  musicClock,
+  musicThumb,
+  musicUpcoming,
+  parseYouTubeId,
+} from '@tangwong/protocol';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { api, errorText } from '../lib/api';
+import type { OutMsg } from '../lib/house';
+import type { Corner, MusicPlayer } from '../lib/music';
+import { me, toast } from '../lib/store';
+import { Icon } from './common';
+
+/*
+ * เพลงในบ้าน, the screens: the card in the side panel, the full panel (queue, controls, adding songs) and the one
+ * player element (MusicHost) that sits in the panel while it is open and floats in a corner of the map when it is
+ * closed. The player is moved with CSS only, never rebuilt, so the sound does not restart.
+ */
+
+const send = (m: MusicPlayer, msg: OutMsg) => m.house.send(msg);
+/** How long the time bar rests before a drag on it is sent as a jump. */
+const SEEK_REST_MS = 350;
+
+/** Re-render now and then, for the moving progress bar. */
+function useTick(ms = 1000) {
+  const [, set] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => set((n) => n + 1), ms);
+    return () => clearInterval(t);
+  }, [ms]);
+}
+
+const ICONS: Record<string, string> = {
+  next: 'M6 5l9 7-9 7zM17 5v14',
+  prev: 'M18 5l-9 7 9 7zM7 5v14',
+  shuffle: 'M4 7h3l10 10h3M4 17h3l10-10h3M17 4l3 3-3 3M17 14l3 3-3 3',
+  repeat: 'M5 11V9a2 2 0 0 1 2-2h12l-3-3M19 13v2a2 2 0 0 1-2 2H5l3 3',
+  grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
+  up: 'M6 15l6-6 6 6',
+  down: 'M6 9l6 6 6-6',
+};
+function MIcon({ name, size = 18 }: { name: keyof typeof ICONS; size?: number }) {
+  const filled = name === 'next' || name === 'prev';
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill={filled ? 'currentColor' : 'none'}
+      stroke="currentColor"
+      stroke-width={name === 'grip' ? 3 : 2}
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d={ICONS[name]} />
+    </svg>
+  );
+}
+
+const HUES = ['#e98aa6', '#8c7ae6', '#f0a35e', '#58b6a8', '#6aa0e8', '#d98c6a'];
+/** A round initial in a colour that follows the person's uid. */
+function Dot({ uid, name }: { uid: string; name: string }) {
+  let h = 0;
+  for (const ch of uid) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return (
+    <span class="mu-av" style={{ background: HUES[h % HUES.length] }} aria-hidden="true">
+      {[...name][0] ?? '?'}
+    </span>
+  );
+}
+
+/** The current song when the person pressed (next, previous and seek do nothing if it changed meanwhile). */
+const seen = (music: MusicPlayer) => {
+  const cur = music.house.music.peek()?.st.cur;
+  return cur == null ? {} : { id: cur };
+};
+
+function Thumb({ vid, class: cls }: { vid: string; class?: string }) {
+  return (
+    <span class={`mu-th ${cls ?? ''}`}>
+      <img
+        src={musicThumb(vid)}
+        alt=""
+        referrerpolicy="no-referrer"
+        loading="lazy"
+        decoding="async"
+        onError={(e) => (e.currentTarget.style.display = 'none')}
+      />
+    </span>
+  );
+}
+
+/** The people (uids, each once) who listen, with their names from whoever is in the house. */
+function useListeners(m: MusicPlayer) {
+  const who = m.house.musicWho.value;
+  const roster = m.house.roster.value;
+  // the roster lists the others, so my own name comes from my profile
+  return who.map((uid) => ({
+    uid,
+    name: uid === m.house.uid ? (me.value?.name ?? '') : (roster.find((p) => p.uid === uid)?.name ?? ''),
+  }));
+}
+
+function usePlaying(m: MusicPlayer) {
+  const v = m.house.music.value;
+  const track = v && v.st.cur !== null ? (v.st.queue.find((t) => t.id === v.st.cur) ?? null) : null;
+  return { st: v?.st ?? null, track };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// the card in the side panel
+// ---------------------------------------------------------------------------------------------------------
+
+export function MusicCard({ music, onOpen }: { music: MusicPlayer; onOpen: () => void }) {
+  useTick();
+  const { st, track } = usePlaying(music);
+  const listeners = useListeners(music);
+  const mine = music.listening.value;
+  if (!st || !track)
+    return (
+      <button type="button" class="mu-card empty" onClick={onOpen}>
+        <span class="mu-th empty">
+          <Icon name="head" />
+        </span>
+        <span class="mu-t">
+          <b>เปิดเพลงให้บ้าน</b>
+          <span>ค้นหาหรือวางลิงก์ YouTube</span>
+        </span>
+      </button>
+    );
+  const cur = music.now();
+  const frac = track.dur && cur ? Math.min(1, cur.pos / track.dur) : 0;
+  const n = listeners.length;
+  const sub = mine
+    ? `ฉันฟังอยู่ · ฟังอยู่ ${n} คน`
+    : st.playing
+      ? n > 0
+        ? `บ้านเปิดเพลงอยู่ · ${n} คนฟัง`
+        : 'บ้านเปิดเพลงอยู่ · ยังไม่มีคนฟัง'
+      : 'บ้านหยุดเพลงไว้';
+  return (
+    <div class={`mu-card ${mine ? 'on' : 'off'}`}>
+      <button type="button" class="mu-open" onClick={onOpen} aria-label={`เปิดแผงเพลงในบ้าน: ${track.title}`}>
+        <Thumb vid={track.vid} />
+        <span class="mu-t">
+          <b>{track.title}</b>
+          <span>{sub}</span>
+          {mine && (
+            <span class="mu-bar">
+              <i style={{ width: `${Math.round(frac * 100)}%` }} />
+            </span>
+          )}
+        </span>
+      </button>
+      {mine ? (
+        <span class="mu-ctl">
+          <button
+            type="button"
+            class="mu-ib p"
+            aria-label={st.playing ? 'หยุดเพลงทั้งบ้าน' : 'เล่นเพลงทั้งบ้านต่อ'}
+            onClick={() => send(music, { t: 'music.play', on: !st.playing })}
+          >
+            <Icon name={st.playing ? 'pause' : 'play'} />
+          </button>
+          <button
+            type="button"
+            class="mu-ib"
+            aria-label="เพลงถัดไป"
+            onClick={() => send(music, { t: 'music.next', ...seen(music) })}
+          >
+            <MIcon name="next" />
+          </button>
+        </span>
+      ) : (
+        <button type="button" class="mu-join" onClick={() => music.listen(true)}>
+          <Icon name="head" />
+          ฟังด้วย
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// the full panel
+// ---------------------------------------------------------------------------------------------------------
+
+/**
+ * A song dropped at a place of the list the person sees takes the place of the song shown there (sent as that song's
+ * id, so a song that ends meanwhile does not shift it).
+ */
+function useQueueMoves(music: MusicPlayer, upcoming: MusicTrack[]) {
+  return (id: number, place: number) => {
+    const target = upcoming[place];
+    if (!target || target.id === id) return;
+    send(music, { t: 'music.move', id, onto: target.id });
+  };
+}
+
+function Queue({ music, upcoming }: { music: MusicPlayer; upcoming: MusicTrack[] }) {
+  const move = useQueueMoves(music, upcoming);
+  const ref = useRef<HTMLUListElement>(null);
+  const rects = useRef<{ top: number; bottom: number }[]>([]);
+  /** A song being dragged and the order of the list while it is. */
+  const [drag, setDrag] = useState<{ id: number; order: number[] } | null>(null);
+  const rows = drag
+    ? drag.order.map((id) => upcoming.find((t) => t.id === id)).filter((t): t is MusicTrack => Boolean(t))
+    : upcoming;
+  const ids = upcoming.map((t) => t.id);
+
+  const onKey = (e: KeyboardEvent, id: number) => {
+    const step = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    move(id, ids.indexOf(id) + step);
+  };
+  const onDown = (e: PointerEvent, id: number) => {
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    rects.current = [...(ref.current?.children ?? [])].map((li) => li.getBoundingClientRect());
+    setDrag({ id, order: ids });
+  };
+  const onMove = (e: PointerEvent) => {
+    if (!drag) return;
+    const r = rects.current;
+    let place = r.findIndex((b) => e.clientY < b.bottom);
+    if (place < 0) place = r.length - 1;
+    place = Math.max(0, place);
+    const order = ids.filter((i) => i !== drag.id);
+    order.splice(place, 0, drag.id);
+    if (order.some((v, i) => v !== drag.order[i])) setDrag({ id: drag.id, order });
+  };
+  const onUp = () => {
+    if (!drag) return;
+    const place = drag.order.indexOf(drag.id);
+    setDrag(null);
+    if (place !== ids.indexOf(drag.id)) move(drag.id, place);
+  };
+
+  if (rows.length === 0) return <p class="mu-none">ยังไม่มีเพลงต่อไป เพิ่มเพลงได้ด้านบน</p>;
+  return (
+    <ul class="mu-q" ref={ref}>
+      {rows.map((t) => (
+        <li key={t.id} class={drag?.id === t.id ? 'drag' : ''}>
+          <button
+            type="button"
+            class="mu-grip"
+            aria-label={`ย้ายเพลง ${t.title} (ลากได้ หรือกดลูกศรขึ้นลง)`}
+            onPointerDown={(e) => onDown(e, t.id)}
+            onPointerMove={onMove}
+            onPointerUp={onUp}
+            onPointerCancel={() => setDrag(null)}
+            onKeyDown={(e) => onKey(e, t.id)}
+          >
+            <MIcon name="grip" />
+          </button>
+          <Thumb vid={t.vid} />
+          <span class="mu-tx">
+            <b title={t.title}>{t.title}</b>
+            <span>
+              {t.name && <Dot uid={t.uid} name={t.name} />}
+              {t.name ? `${t.name}${t.dur ? ' · ' : ''}` : ''}
+              {t.dur ? musicClock(t.dur) : ''}
+            </span>
+          </span>
+          <button
+            type="button"
+            class="mu-x"
+            aria-label={`เอา ${t.title} ออกจากคิว`}
+            onClick={() => send(music, { t: 'music.rm', id: t.id })}
+          >
+            <Icon name="close" />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The box where songs are added: a pasted link, or words to search for. */
+function AddBox({ music, houseId, searchOn }: { music: MusicPlayer; houseId: string; searchOn: boolean | null }) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [found, setFound] = useState<MusicVideo[] | null>(null);
+  const [note, setNote] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  // a suggested video clicked inside the player lands here as a link, ready to add
+  const picked = music.picked.value;
+  useEffect(() => {
+    if (!picked) return;
+    setText(`https://youtu.be/${picked}`);
+    setFound(null);
+    setNote('เลือกเพลงจากในวิดีโอไว้ให้แล้ว กด "+ เพิ่มเข้าคิว" ถ้าอยากฟังต่อ');
+    music.picked.value = '';
+    input.current?.focus();
+  }, [picked]);
+  const queue = (v: MusicVideo) => {
+    send(music, { t: 'music.add', vid: v.vid, title: v.title, channel: v.channel, ...(v.dur ? { dur: v.dur } : {}) });
+    toast(`เพิ่มเข้าคิวแล้ว: ${v.title}`, 2200);
+  };
+  const submit = async (e: Event) => {
+    e.preventDefault();
+    const q = text.trim();
+    if (!q || busy) return;
+    setNote('');
+    const vid = parseYouTubeId(q);
+    if (!vid && !searchOn) {
+      setNote(searchOn === null ? 'รอสักครู่แล้วลองใหม่' : 'วางลิงก์ YouTube ให้ถูกต้อง (youtube.com หรือ youtu.be)');
+      return;
+    }
+    setBusy(true);
+    try {
+      if (vid) {
+        queue(await api.musicLookup(houseId, vid));
+        setText('');
+        setFound(null);
+      } else setFound((await api.musicSearch(houseId, q)).results);
+    } catch (err) {
+      setNote(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <form class="mu-add" onSubmit={submit}>
+        <input
+          ref={input}
+          type="text"
+          value={text}
+          maxLength={300}
+          aria-label="วางลิงก์ YouTube หรือพิมพ์ค้นหา"
+          placeholder={searchOn ? 'วางลิงก์ YouTube หรือพิมพ์ค้นหา…' : 'วางลิงก์ YouTube เพื่อเพิ่มเพลง'}
+          onInput={(e) => setText((e.target as HTMLInputElement).value)}
+        />
+        <button type="submit" disabled={busy || !text.trim()}>
+          {busy ? 'รอสักครู่…' : parseYouTubeId(text) || !searchOn ? '+ เพิ่มเข้าคิว' : 'ค้นหา'}
+        </button>
+      </form>
+      {note && (
+        <p class="mu-note" role="status">
+          {note}
+        </p>
+      )}
+      {found &&
+        (found.length === 0 ? (
+          <p class="mu-note">ไม่พบเพลงที่ตรงกัน ลองคำอื่น หรือวางลิงก์ YouTube</p>
+        ) : (
+          <ul class="mu-res">
+            {found.map((r) => (
+              <li key={r.vid}>
+                <Thumb vid={r.vid} />
+                <span class="mu-tx">
+                  <b title={r.title}>{r.title}</b>
+                  <span>
+                    {r.channel}
+                    {r.dur ? ` · ${musicClock(r.dur)}` : ''}
+                  </span>
+                </span>
+                <button type="button" class="mu-pl" onClick={() => queue(r)}>
+                  + คิว
+                </button>
+              </li>
+            ))}
+          </ul>
+        ))}
+      {searchOn && <p class="mu-hint">วางลิงก์ YouTube ก็ได้ ระบบจะดึงชื่อเพลงมาให้</p>}
+    </>
+  );
+}
+
+export function MusicPanel({ music, houseId }: { music: MusicPlayer; houseId: string }) {
+  useTick();
+  const open = music.panelOpen.value;
+  const { st, track } = usePlaying(music);
+  const listeners = useListeners(music);
+  const [searchOn, setSearchOn] = useState<boolean | null>(null);
+  // is search on in this house? asked once, when the panel is first opened
+  useEffect(() => {
+    if (!open || searchOn !== null) return;
+    api
+      .musicSearch(houseId, '')
+      .then((r) => setSearchOn(r.on))
+      .catch(() => setSearchOn(false));
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e: KeyboardEvent) => {
+      if (e.code === 'Escape' && !(e.target instanceof HTMLInputElement && e.target.value))
+        music.panelOpen.value = false;
+    };
+    addEventListener('keydown', esc);
+    return () => removeEventListener('keydown', esc);
+  }, [open]);
+  if (!open) return null;
+
+  const mine = music.listening.value;
+  const cur = music.now();
+  const upcoming = st ? musicUpcoming(st) : [];
+  const frac = track?.dur && cur ? Math.min(1, cur.pos / track.dur) : 0;
+  const playing = st?.playing ?? false;
+  const ctl = (msg: OutMsg) => () => send(music, msg);
+  /** Where the seek bar is being dragged to (seconds), until it is let go. */
+  const [seekTo, setSeekTo] = useState<number | null>(null);
+  const seekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const seekNow = (sec: number) => {
+    if (seekTimer.current) clearTimeout(seekTimer.current);
+    seekTimer.current = null;
+    setSeekTo(null);
+    send(music, { t: 'music.seek', ms: sec * 1000, ...seen(music) });
+  };
+  useEffect(
+    () => () => {
+      if (seekTimer.current) clearTimeout(seekTimer.current);
+    },
+    [],
+  );
+  return (
+    <section class="mu-panel" id="mu-panel" role="dialog" aria-label="เพลงในบ้าน">
+      <header class="mu-ph">
+        <b>เพลงในบ้าน</b>
+        <span class="mu-lis">
+          <span class="mu-dots">
+            {listeners.slice(0, 4).map((l) => (
+              <Dot key={l.uid} uid={l.uid} name={l.name} />
+            ))}
+          </span>
+          ฟังอยู่ {listeners.length} คน
+        </span>
+        <button type="button" class="mu-close" aria-label="ปิดแผงเพลง" onClick={() => (music.panelOpen.value = false)}>
+          <Icon name="close" />
+        </button>
+      </header>
+      <div class="mu-slot" id="mu-slot">
+        {track ? (
+          <>
+            <Thumb vid={track.vid} class="big" />
+            <p>{mine ? 'กำลังเปิดวิดีโอ…' : 'ยังไม่ได้ฟัง กด "ฟังด้วย" เพื่อเปิดวิดีโอและเสียง'}</p>
+          </>
+        ) : (
+          <p>ยังไม่มีเพลงในคิว เพิ่มเพลงด้านล่างได้เลย</p>
+        )}
+        {music.failed.value && mine && <p class="mu-note">เปิดตัวเล่น YouTube ไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่</p>}
+      </div>
+      <div class="mu-now">
+        <b>{track?.title ?? 'ยังไม่มีเพลง'}</b>
+        {track && (
+          <span>
+            {track.channel}
+            {track.name ? ` · เพิ่มโดย ${track.name}` : ''}
+          </span>
+        )}
+      </div>
+      <input
+        type="range"
+        class="mu-seek"
+        aria-label="เลื่อนเวลาในเพลง (ทั้งบ้าน)"
+        min={0}
+        max={track?.dur ?? 1}
+        step={1}
+        disabled={!track?.dur}
+        value={seekTo ?? Math.round(cur?.pos ?? 0)}
+        style={{ '--fill': `${Math.round((seekTo !== null && track?.dur ? seekTo / track.dur : frac) * 100)}%` }}
+        onInput={(e) => {
+          const sec = Number((e.target as HTMLInputElement).value);
+          setSeekTo(sec);
+          // the jump goes out once the bar rests a moment, so a drag does not send every step (and a missed
+          // "change" event never leaves the bar stuck)
+          if (seekTimer.current) clearTimeout(seekTimer.current);
+          seekTimer.current = setTimeout(() => seekNow(sec), SEEK_REST_MS);
+        }}
+        onChange={(e) => seekNow(Number((e.target as HTMLInputElement).value))}
+      />
+      <div class="mu-time">
+        <span>{musicClock(seekTo ?? cur?.pos ?? 0)}</span>
+        <span>{track?.dur ? musicClock(track.dur) : '--:--'}</span>
+      </div>
+      <p class="mu-lbl">ปุ่มแถวนี้ควบคุมเพลงของทั้งบ้าน</p>
+      <div class="mu-ctls">
+        <button
+          type="button"
+          class="mu-cb"
+          aria-pressed={st?.shuffle ?? false}
+          aria-label="สุ่มเพลง"
+          onClick={ctl({ t: 'music.shuffle', on: !st?.shuffle })}
+        >
+          <MIcon name="shuffle" />
+        </button>
+        <button
+          type="button"
+          class="mu-cb"
+          aria-label="เพลงก่อนหน้า"
+          disabled={!track}
+          onClick={() => send(music, { t: 'music.prev', ...seen(music) })}
+        >
+          <MIcon name="prev" />
+        </button>
+        <button
+          type="button"
+          class="mu-cb p"
+          aria-label={playing ? 'หยุดเพลงทั้งบ้าน' : 'เล่นเพลงทั้งบ้าน'}
+          disabled={!track}
+          onClick={ctl({ t: 'music.play', on: !playing })}
+        >
+          <Icon name={playing ? 'pause' : 'play'} />
+        </button>
+        <button
+          type="button"
+          class="mu-cb"
+          aria-label="เพลงถัดไป"
+          disabled={!track}
+          onClick={() => send(music, { t: 'music.next', ...seen(music) })}
+        >
+          <MIcon name="next" />
+        </button>
+        <button
+          type="button"
+          class="mu-cb"
+          aria-pressed={st?.repeat ?? false}
+          aria-label="เล่นซ้ำคิว"
+          onClick={ctl({ t: 'music.repeat', on: !st?.repeat })}
+        >
+          <MIcon name="repeat" />
+        </button>
+      </div>
+      <div class="mu-mine">
+        <label class="mu-vol">
+          <Icon name="speaker" />
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={Math.round(music.volume.value * 100)}
+            aria-label="เสียงของฉัน"
+            onInput={(e) => music.setVolume01(Number((e.target as HTMLInputElement).value) / 100)}
+          />
+          <span>เสียงของฉัน</span>
+        </label>
+        {track && (
+          <button
+            type="button"
+            class={`mu-listen ${mine ? 'on' : ''}`}
+            aria-pressed={mine}
+            onClick={() => music.listen(!mine)}
+          >
+            <Icon name="head" />
+            {mine ? 'ฟังอยู่ · กดเพื่อเลิกฟัง' : 'ฟังด้วย'}
+          </button>
+        )}
+      </div>
+      <AddBox music={music} houseId={houseId} searchOn={searchOn} />
+      <div class="mu-qh">
+        <span>ต่อไป · {upcoming.length} เพลง</span>
+        <span>ลากเพื่อสลับลำดับ</span>
+      </div>
+      <div class="mu-qs">
+        <Queue music={music} upcoming={upcoming} />
+      </div>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// the one player: in the panel, or floating in a corner
+// ---------------------------------------------------------------------------------------------------------
+
+/** What the floating box measures: the video is 200 x 200 (YouTube's smallest), with a strip above and a bar below. */
+const FLOAT_W = 200;
+const STRIP_H = 30;
+const BAR_H = 38;
+const FLOAT_H = STRIP_H + FLOAT_W + BAR_H;
+const MARGIN = 14;
+/** Bottom corners stay above the map's tool bar. */
+const DOCK = 84;
+/** Top corners stay below the map's top bar. */
+const TOP = 62;
+
+/** The map area the box may sit in (the page outside the side panel). */
+function area() {
+  const w = document.querySelector('.world')?.getBoundingClientRect();
+  return w && w.width > 0 ? w : { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+}
+const cornerPos = (c: Corner) => {
+  const b = area();
+  return {
+    x: c[1] === 'l' ? b.left + MARGIN : b.right - MARGIN - FLOAT_W,
+    y: c[0] === 't' ? b.top + TOP : b.bottom - MARGIN - DOCK - FLOAT_H,
+  };
+};
+
+export function MusicHost({ music }: { music: MusicPlayer }) {
+  // the player only exists for someone who listens, and while there is a song
+  if (!music.listening.value || music.house.music.value?.st.cur == null) return null;
+  return <HostBox music={music} />;
+}
+
+function HostBox({ music }: { music: MusicPlayer }) {
+  const docked = music.panelOpen.value;
+  const corner = music.corner.value;
+  const wrap = useRef<HTMLDivElement>(null);
+  const vid = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState<{ x: number; y: number; dx: number; dy: number } | null>(null);
+  const { st, track } = usePlaying(music);
+
+  useEffect(() => {
+    music.attach(vid.current);
+    return () => music.attach(null);
+  }, []);
+
+  // put the box where it belongs: over the panel's picture area, or in its corner
+  useLayoutEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const place = () => {
+      let x: number;
+      let y: number;
+      let w = FLOAT_W;
+      let h = FLOAT_H;
+      let clip = '';
+      if (docked) {
+        const slot = document.getElementById('mu-slot')?.getBoundingClientRect();
+        if (!slot) {
+          el.style.visibility = 'hidden';
+          return;
+        }
+        ({ left: x, top: y, width: w, height: h } = slot);
+        // keep it inside the panel (on a very short window the panel scrolls)
+        const p = document.getElementById('mu-panel')?.getBoundingClientRect();
+        if (p)
+          clip = `inset(${Math.max(0, p.top - y)}px ${Math.max(0, x + w - p.right)}px ${Math.max(0, y + h - p.bottom)}px ${Math.max(0, p.left - x)}px)`;
+      } else if (drag) ({ x, y } = drag);
+      else ({ x, y } = cornerPos(corner));
+      const s = el.style;
+      s.visibility = 'visible';
+      s.left = `${Math.round(x)}px`;
+      s.top = `${Math.round(y)}px`;
+      s.width = `${Math.round(w)}px`;
+      s.height = `${Math.round(h)}px`;
+      s.clipPath = clip;
+    };
+    place();
+    const t = setInterval(place, 150);
+    addEventListener('resize', place);
+    return () => {
+      clearInterval(t);
+      removeEventListener('resize', place);
+    };
+  }, [docked, corner, drag]);
+
+  const onDown = (e: PointerEvent) => {
+    if (e.target !== e.currentTarget) return;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    const r = wrap.current!.getBoundingClientRect();
+    setDrag({ x: r.left, y: r.top, dx: e.clientX - r.left, dy: e.clientY - r.top });
+  };
+  const onMove = (e: PointerEvent) => {
+    if (drag) setDrag({ ...drag, x: e.clientX - drag.dx, y: e.clientY - drag.dy });
+  };
+  const onUp = () => {
+    if (!drag) return;
+    // the nearest corner of the map takes it
+    const b = area();
+    const cx = drag.x + FLOAT_W / 2;
+    const cy = drag.y + FLOAT_H / 2;
+    music.setCorner(`${cy < (b.top + b.bottom) / 2 ? 't' : 'b'}${cx < (b.left + b.right) / 2 ? 'l' : 'r'}` as Corner);
+    setDrag(null);
+  };
+
+  const playing = st?.playing ?? false;
+  return (
+    <div ref={wrap} class={`mu-host ${docked ? 'docked' : 'float'} ${drag ? 'dragging' : ''}`} data-testid="music-host">
+      <div
+        class="mu-strip"
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={onUp}
+        onPointerCancel={() => setDrag(null)}
+      >
+        <button type="button" onClick={() => (music.panelOpen.value = true)}>
+          ขยาย
+        </button>
+        <button type="button" onClick={() => music.listen(false)}>
+          <Icon name="close" />
+          เลิกฟัง
+        </button>
+      </div>
+      <div class="mu-vid" ref={vid} />
+      <div class="mu-fbar">
+        <b title={track?.title}>{track?.title}</b>
+        <button
+          type="button"
+          aria-label={playing ? 'หยุดเพลงทั้งบ้าน' : 'เล่นเพลงทั้งบ้านต่อ'}
+          onClick={() => send(music, { t: 'music.play', on: !playing })}
+        >
+          <Icon name={playing ? 'pause' : 'play'} />
+        </button>
+        <button type="button" aria-label="เพลงถัดไป" onClick={() => send(music, { t: 'music.next', ...seen(music) })}>
+          <MIcon name="next" size={16} />
+        </button>
+      </div>
+    </div>
+  );
+}

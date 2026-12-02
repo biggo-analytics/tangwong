@@ -47,11 +47,15 @@ test('service worker is versioned, caches the shell and never caches the API', (
   assert.ok(read('offline.html').toString().includes('ออฟไลน์'));
   pngSize(read('icons/apple-touch-icon.png'));
   const headers = read('_headers').toString();
-  // our own scripts only, plus Cloudflare Web Analytics (cookieless; the zone injects it, with SRI)
+  // our own scripts only, plus Cloudflare Web Analytics (cookieless; the zone injects it, with SRI) and the YouTube
+  // IFrame Player API that only a house music listener loads
   assert.match(
     headers,
-    /Content-Security-Policy: default-src 'self'; script-src 'self' https:\/\/static\.cloudflareinsights\.com;/,
+    /Content-Security-Policy: default-src 'self'; script-src 'self' https:\/\/static\.cloudflareinsights\.com https:\/\/www\.youtube\.com\/iframe_api https:\/\/www\.youtube\.com\/s\/player\/;/,
   );
+  // the player is embedded from the cookieless host only (lib/music.ts `host`)
+  assert.match(headers, /frame-src https:\/\/www\.youtube-nocookie\.com;/);
+  assert.match(headers, /autoplay=\(self "https:\/\/www\.youtube-nocookie\.com"\)/);
   assert.doesNotMatch(
     headers,
     /unsafe-inline'[^;]*;[^\n]*script-src|script-src[^;]*unsafe-inline/,

@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { isDeskItem, prefabById } from '@tangwong/protocol';
-import { closePeople, lineUp, twoInHouse } from './helpers';
+import { closePeople, lineUp, settledView, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -8,14 +8,7 @@ test.afterEach(closePeople);
 
 /** Client coordinates of the middle of a map tile; waits until the camera has stopped gliding. */
 async function viewOf(cv: Locator) {
-  let last = '';
-  let view = '';
-  for (let i = 0; i < 40; i++) {
-    view = (await cv.getAttribute('data-view'))!;
-    if (view === last) break;
-    last = view;
-    await cv.page().waitForTimeout(120);
-  }
+  const view = await settledView(cv);
   const [left, top, sc] = view.split(',').map(Number) as [number, number, number];
   return { left, top, sc };
 }

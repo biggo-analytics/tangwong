@@ -22,4 +22,11 @@ interface Env {
   /** LINE Messaging API channel for group reminders (a LINE Official Account bot). */
   LINE_BOT_CHANNEL_SECRET?: string;
   LINE_BOT_ACCESS_TOKEN?: string;
+  /**
+   * YouTube Data API v3 key (Google Cloud, "YouTube Data API v3", restricted to that API). With it the house music
+   * panel can search by words; without it people paste YouTube links only. Set it as a secret, never commit it.
+   */
+  YOUTUBE_API_KEY?: string;
+  /** Only the e2e server sets this (playwright.config.ts): the music lookup and search answer fixed text, no network. */
+  E2E_FAKE_YOUTUBE?: string;
 }

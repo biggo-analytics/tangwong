@@ -66,6 +66,7 @@ import {
   deskTable,
   deskTableInFront,
   deskTopWidth,
+  emptyMusic,
   encodeRelay,
   extractLinks,
   type FileItem,
@@ -96,6 +97,22 @@ import {
   MAX_SPACE_MESSAGE_BYTES,
   type ManualDoor,
   type Member,
+  type MusicCtx,
+  type MusicState,
+  type MusicTrack,
+  musicAdd,
+  musicBad,
+  musicDur,
+  musicEnded,
+  musicMove,
+  musicNext,
+  musicPrev,
+  musicRebase,
+  musicRemove,
+  musicRepeat,
+  musicSeek,
+  musicSetPlaying,
+  musicShuffle,
   type Note,
   onDeskTop,
   orphanDoors,
@@ -165,9 +182,13 @@ interface Peer extends PeerInfo {
   deskSeated?: boolean;
   /** The status this person picked (`status` shows "work" while they sit at a desk). */
   base?: PeerInfo['status'];
+  /** This socket listens to the house music. */
+  listen?: boolean;
 }
 
 export const MAX_PEERS = 50;
+/** While the house music plays to somebody, where the song is gets saved this often (see musicCheckpoint). */
+export const MUSIC_SAVE_MS = 30_000;
 interface Group {
   id: number;
   /** Who joined (sids, in order of joining) and who was asked and has not answered. */
@@ -297,6 +318,8 @@ const pairOf = (x: string, y: string): [string, string] => (x < y ? [x, y] : [y,
 type ChannelRow = Omit<Channel, 'members'> & { members: string };
 type MeetMsg = Extract<SpaceClientMsg, { t: `mt.${string}` }>;
 const isMeetMsg = (m: SpaceClientMsg): m is MeetMsg => m.t.startsWith('mt.');
+type MusicMsg = Extract<SpaceClientMsg, { t: `music.${string}` }>;
+const isMusicMsg = (m: SpaceClientMsg): m is MusicMsg => m.t.startsWith('music.');
 type LayoutMsg = Extract<
   SpaceClientMsg,
   {
@@ -699,7 +722,10 @@ export class SpaceDO extends DurableObject<Env> {
     if (row.role === 'owner') return { ok: false, code: 'owner_cannot_leave' };
     this.eraseContent(uid);
     const left = await this.remove(uid, uid, false);
-    if (left.ok) this.broadcast({ v: 1, t: 'purge', uid });
+    if (left.ok) {
+      this.broadcast({ v: 1, t: 'purge', uid });
+      this.broadcast({ v: 1, t: 'music', st: this.music(), now: Date.now() });
+    }
     return left;
   }
 
@@ -738,6 +764,13 @@ export class SpaceDO extends DurableObject<Env> {
             c.id,
           );
       this.sql.exec('DELETE FROM notes WHERE uid = ?', uid);
+      // songs they queued stay (they are the house's queue) but no longer name them
+      const st = this.music();
+      if (st.queue.some((t) => t.uid === uid))
+        this.setKv(
+          'music',
+          JSON.stringify({ ...st, queue: st.queue.map((t) => (t.uid === uid ? { ...t, uid: '', name: '' } : t)) }),
+        );
       // furniture belongs to the house and stays; only who placed it is forgotten
       this.sql.exec("UPDATE decor SET by = '' WHERE by = ?", uid);
       this.sql.exec('DELETE FROM events WHERE uid = ?', uid);
@@ -862,6 +895,7 @@ export class SpaceDO extends DurableObject<Env> {
         uid,
       );
     this.broadcast({ v: 1, t: 'purge', uid });
+    this.broadcast({ v: 1, t: 'music', st: this.music(), now: Date.now() });
     return { ok: true };
   }
 
@@ -2548,6 +2582,7 @@ export class SpaceDO extends DurableObject<Env> {
       .exec<{ at: number | null }>('SELECT MIN(off_since) AS at FROM desk_sit WHERE off_since IS NOT NULL')
       .one().at;
     if (off !== null) times.push(Math.max(Date.now() + 1000, off + DESK_OFFLINE_MS));
+    if (this.musicRunning()) times.push(Date.now() + MUSIC_SAVE_MS);
     if (times.length) void this.ctx.storage.setAlarm(Math.min(...times));
     else void this.ctx.storage.deleteAlarm();
   }
@@ -2581,6 +2616,7 @@ export class SpaceDO extends DurableObject<Env> {
 
   override async alarm(): Promise<void> {
     const now = Date.now();
+    this.musicCheckpoint(now);
     this.purgeDesks(now);
     const prev = this.dg();
     this.dgCommit(prev, dgTick(prev, now, cryptoRng()));
@@ -2884,6 +2920,8 @@ export class SpaceDO extends DurableObject<Env> {
       dgStrokes: this.dgStrokes(),
       meet: meetView(this.meet(), Date.now()),
       groups: this.shownGroups(),
+      music: { st: this.music(), now: Date.now() },
+      musicWho: this.musicWho(),
     });
     const passes = this.passesOf(uid, Date.now());
     if (passes.length) this.send(server, { v: 1, t: 'room.passes', passes });
@@ -3974,6 +4012,125 @@ export class SpaceDO extends DurableObject<Env> {
     return r ? { ...r, rsvp: JSON.parse(r.rsvp) as Record<string, Rsvp> } : null;
   }
 
+  // ---------- เพลงในบ้าน ----------
+  private music(): MusicState {
+    const raw = this.kv('music');
+    return raw ? (JSON.parse(raw) as MusicState) : emptyMusic();
+  }
+
+  /** Who listens: the people (uids) with a socket that switched listening on; `except` is a socket on its way out. */
+  private musicWho(except?: WebSocket): string[] {
+    return [
+      ...new Set(
+        this.peers()
+          .filter(({ ws, p }) => p.listen && ws !== except)
+          .map(({ p }) => p.uid),
+      ),
+    ];
+  }
+
+  private musicCtx(now: number): MusicCtx {
+    return { now, listening: this.musicWho().length > 0, rng: cryptoRng() };
+  }
+
+  private musicCommit(before: MusicState, after: MusicState, now: number, skip?: number) {
+    if (after === before) return;
+    this.setKv('music', JSON.stringify(after));
+    this.broadcast({ v: 1, t: 'music', st: after, now, ...(skip ? { skip } : {}) });
+    this.scheduleAlarm();
+  }
+
+  /** The song clock runs: somebody listens and the house wants the music playing. */
+  private musicRunning(): boolean {
+    const st = this.music();
+    return st.cur !== null && st.playing && this.musicWho().length > 0;
+  }
+
+  /**
+   * While the clock runs, save where the song is every MUSIC_SAVE_MS. A deploy or restart drops the sockets without
+   * their close handlers, so the house never sees the last listener leave; without this the next listener would
+   * restart the song from where the clock was last rebased (often its start). Nothing is sent: the position the
+   * screens work out from the old (pos, at) is the same.
+   */
+  private musicCheckpoint(now: number) {
+    if (!this.musicRunning()) return;
+    const st = this.music();
+    if (now - st.at < MUSIC_SAVE_MS / 2) return;
+    this.setKv('music', JSON.stringify(musicRebase(st, now, true)));
+  }
+
+  /**
+   * A socket switched listening on or off, or `gone` (a listening peer) is leaving. When the house goes from nobody to
+   * somebody listening, or back, the song clock is rebased so a song never plays on unheard.
+   */
+  private musicListeners(ws: WebSocket, now: number, change: { on: boolean } | { gone: Peer }) {
+    const gone = 'gone' in change ? change.gone : undefined;
+    // the leaving socket may or may not still be listed: count it as listening before, never after
+    const before = new Set(this.musicWho());
+    if (gone?.listen) before.add(gone.uid);
+    if ('on' in change) {
+      const p = ws.deserializeAttachment() as Peer;
+      p.listen = change.on;
+      ws.serializeAttachment(p);
+    }
+    const after = this.musicWho(gone ? ws : undefined);
+    const st = this.music();
+    if (before.size > 0 !== after.length > 0) this.musicCommit(st, musicRebase(st, now, before.size > 0), now);
+    if (before.size !== after.length || after.some((u) => !before.has(u)))
+      this.broadcast({ v: 1, t: 'music.who', uids: after });
+    this.scheduleAlarm();
+  }
+
+  private musicMessage(ws: WebSocket, me: Peer, m: MusicMsg, now: number) {
+    if (m.t === 'music.listen') return this.musicListeners(ws, now, { on: m.on });
+    const st = this.music();
+    const ctx = this.musicCtx(now);
+    switch (m.t) {
+      case 'music.add': {
+        const track: Omit<MusicTrack, 'id'> = {
+          vid: m.vid,
+          title: m.title,
+          channel: m.channel,
+          uid: me.uid,
+          name: me.name,
+          ...(m.dur ? { dur: m.dur } : {}),
+        };
+        const r = musicAdd(st, track, ctx);
+        if (!r.ok) return this.send(ws, { v: 1, t: 'error', code: r.code });
+        return this.musicCommit(st, r.state, now);
+      }
+      case 'music.rm':
+        return this.musicCommit(st, musicRemove(st, m.id, ctx), now);
+      case 'music.move':
+        return this.musicCommit(st, musicMove(st, m.id, m.onto), now);
+      case 'music.play':
+        return this.musicCommit(st, musicSetPlaying(st, m.on, ctx), now);
+      // next, previous and seek name the song the person saw: if it changed meanwhile (someone else pressed next, or
+      // the song ended), the press is late and does nothing
+      case 'music.next':
+        if (m.id !== undefined && m.id !== st.cur) return;
+        return this.musicCommit(st, musicNext(st, ctx), now);
+      case 'music.prev':
+        if (m.id !== undefined && m.id !== st.cur) return;
+        return this.musicCommit(st, musicPrev(st, ctx), now);
+      case 'music.seek':
+        if (m.id !== undefined && m.id !== st.cur) return;
+        return this.musicCommit(st, musicSeek(st, m.ms, ctx), now);
+      case 'music.shuffle':
+        return this.musicCommit(st, musicShuffle(st, m.on), now);
+      case 'music.repeat':
+        return this.musicCommit(st, musicRepeat(st, m.on), now);
+      case 'music.ended':
+        return this.musicCommit(st, musicEnded(st, m.id, ctx), now);
+      case 'music.bad': {
+        const after = musicBad(st, m.id, ctx);
+        return this.musicCommit(st, after, now, after === st ? undefined : m.id);
+      }
+      case 'music.dur':
+        return this.musicCommit(st, musicDur(st, m.id, m.dur), now);
+    }
+  }
+
   private strokes(): Stroke[] {
     return this.sql
       .exec<{ data: string }>('SELECT data FROM strokes ORDER BY id')
@@ -4012,6 +4169,7 @@ export class SpaceDO extends DurableObject<Env> {
     if (isMeetMsg(m)) return this.meetMessage(ws, me, m);
     if (isLayoutMsg(m)) return this.layoutMessage(ws, me, m, now);
     if (m.t === 'desk.sit' || m.t === 'desk.stand' || m.t === 'desk.own') return this.deskMessage(ws, me, m, now);
+    if (isMusicMsg(m)) return this.musicMessage(ws, me, m, now);
     if (m.t === 'room.own') return this.ownMessage(ws, me, m, now);
     if (m.t === 'room.knock') return this.knockMessage(ws, me, m.id, now);
     if (m.t === 'room.answer') return this.answerKnock(ws, me, m, now);
@@ -4664,6 +4822,7 @@ export class SpaceDO extends DurableObject<Env> {
             this.send(other, { v: 1, t: 'room.knock.end', id: kn.room, from: me.sid });
       }
     if (me.zone === MEET_ZONE) this.leftMeeting(me.uid, ws);
+    if (me.listen) this.musicListeners(ws, Date.now(), { gone: me });
     // Leave draw & guess once the member has no other open connection.
     const still = this.peers().some(({ ws: other, p }) => other !== ws && p.uid === me.uid);
     if (!still) this.deskOffline(me.uid, Date.now());
@@ -4808,7 +4967,18 @@ function inParts<T>(ids: readonly number[], run: (part: number[], q: string) => 
 }
 
 function info(p: Peer): PeerInfo {
-  const { grp: _g, win: _w, count: _c, rwin: _rw, rcount: _rc, lastMove: _l, penOpen: _po, penFull: _pf, ...rest } = p;
+  const {
+    grp: _g,
+    win: _w,
+    count: _c,
+    rwin: _rw,
+    rcount: _rc,
+    lastMove: _l,
+    penOpen: _po,
+    penFull: _pf,
+    listen: _li,
+    ...rest
+  } = p;
   // sockets attached before labels existed have none
   return {
     ...rest,

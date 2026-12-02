@@ -1,0 +1,692 @@
+/* เพลงในบ้าน: the card in the side panel, the full panel, and the one YouTube player (docked in the panel or floating). */
+
+.mu-th {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: linear-gradient(135deg, var(--accent), var(--turmeric));
+}
+.mu-th img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.mu-th.big {
+  width: 96px;
+  height: 96px;
+  border-radius: 12px;
+}
+.mu-th.empty {
+  display: grid;
+  place-items: center;
+  background: var(--line);
+  color: var(--ink-3);
+}
+.mu-th.empty .pxi {
+  width: 22px;
+  height: 22px;
+}
+.mu-av {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* ---------- the card in the side panel ---------- */
+.mu-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 14px;
+  text-align: left;
+  background: var(--card-2);
+  color: var(--ink);
+}
+.mu-card.on {
+  background: var(--dark);
+  color: var(--on-dark);
+}
+.mu-card.empty {
+  width: 100%;
+  gap: 10px;
+  color: var(--ink-2);
+  background: var(--card-2);
+  border: 1.5px dashed var(--line);
+}
+.mu-card.empty:hover {
+  border-color: var(--accent);
+}
+.mu-card .mu-th {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+}
+.mu-open {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  color: inherit;
+  border-radius: 10px;
+}
+.mu-t {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.mu-card.on .mu-t {
+  color: color-mix(in srgb, var(--on-dark) 70%, transparent);
+}
+.mu-t b {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mu-card.on .mu-t b {
+  color: var(--on-dark);
+}
+.mu-card.empty .mu-t b {
+  color: var(--ink);
+}
+.mu-bar {
+  display: block;
+  position: relative;
+  height: 3px;
+  margin-top: 6px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.18);
+}
+.mu-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 2px;
+  background: var(--leaf);
+}
+.mu-ctl {
+  display: flex;
+  gap: 2px;
+  flex: none;
+}
+.mu-ib {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  color: inherit;
+}
+.mu-ib:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+.mu-ib.p {
+  background: #fff;
+  color: var(--dark);
+}
+.mu-ib .pxi {
+  width: 16px;
+  height: 16px;
+}
+.mu-join {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--leaf);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.mu-join .pxi {
+  width: 15px;
+  height: 15px;
+}
+.mu-card :focus-visible,
+.mu-panel :focus-visible,
+.mu-host :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------- the full panel ---------- */
+.mu-panel {
+  position: fixed;
+  z-index: 60;
+  top: 10px;
+  left: 384px;
+  width: 420px;
+  max-height: calc(100dvh - 20px);
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: var(--card);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow);
+}
+.mu-panel > * {
+  flex: none;
+}
+.mu-ph {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.mu-ph b {
+  font: 600 16px var(--f-display);
+}
+.mu-lis {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.mu-dots {
+  display: flex;
+  padding-left: 7px;
+}
+.mu-dots .mu-av {
+  margin-left: -7px;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--card);
+}
+.mu-close {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  color: var(--ink-2);
+}
+.mu-close:hover {
+  background: var(--card-2);
+}
+.mu-close .pxi {
+  width: 16px;
+  height: 16px;
+}
+/* the picture area: the player sits over it (it is at least 200 x 200, as YouTube asks) */
+.mu-slot {
+  margin: 14px 16px 0;
+  height: 212px;
+  border-radius: 14px;
+  background: #111 linear-gradient(135deg, #3a1d2b, #1f2a4a);
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px;
+  text-align: center;
+  font-size: 13px;
+}
+.mu-slot p {
+  margin: 0;
+  max-width: 280px;
+  opacity: 0.85;
+}
+.mu-slot .mu-note {
+  color: #ffd3d4;
+}
+.mu-now {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 16px 4px;
+  min-width: 0;
+}
+.mu-now b {
+  font-size: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mu-now span {
+  font-size: 13px;
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mu-seek {
+  display: block;
+  width: calc(100% - 32px);
+  margin: 8px 16px 0;
+  height: 16px;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.mu-seek:disabled {
+  cursor: default;
+}
+.mu-seek::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--accent) var(--fill, 0%), var(--line) var(--fill, 0%));
+}
+.mu-seek::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--accent) var(--fill, 0%), var(--line) var(--fill, 0%));
+}
+.mu-seek::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--card);
+}
+.mu-seek::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--card);
+}
+.mu-seek:disabled::-webkit-slider-thumb {
+  visibility: hidden;
+}
+.mu-time {
+  display: flex;
+  justify-content: space-between;
+  margin: 4px 16px 0;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+.mu-lbl {
+  margin: 2px 0 0;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.mu-ctls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 8px 16px 12px;
+}
+.mu-cb {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--card-2);
+  color: var(--ink);
+}
+.mu-cb:hover:not(:disabled) {
+  background: var(--line);
+}
+.mu-cb:disabled {
+  opacity: 0.45;
+}
+.mu-cb[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.mu-cb.p {
+  width: 54px;
+  height: 54px;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.mu-cb.p:hover:not(:disabled) {
+  background: var(--accent);
+  filter: brightness(1.08);
+}
+.mu-cb.p .pxi {
+  width: 24px;
+  height: 24px;
+}
+.mu-mine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 16px 12px;
+}
+.mu-vol {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink-2);
+  min-width: 0;
+}
+.mu-vol .pxi {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.mu-vol input {
+  width: 76px;
+  accent-color: var(--ink-2);
+}
+.mu-listen {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 13px;
+}
+.mu-listen:hover {
+  background: var(--card-2);
+}
+.mu-listen.on {
+  background: var(--leaf-soft);
+  border-color: transparent;
+  color: color-mix(in srgb, var(--leaf) 55%, var(--ink));
+}
+.mu-listen .pxi {
+  width: 18px;
+  height: 18px;
+}
+.mu-add {
+  display: flex;
+  gap: 8px;
+  margin: 0 16px 10px;
+}
+.mu-add input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+}
+.mu-add input:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--card);
+}
+.mu-add button {
+  flex: none;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: var(--dark);
+  color: var(--on-dark);
+  font-size: 13.5px;
+}
+.mu-add button:disabled {
+  opacity: 0.5;
+}
+.mu-note,
+.mu-hint,
+.mu-none {
+  margin: 0 16px 10px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.mu-note {
+  color: var(--chili);
+}
+.mu-res {
+  list-style: none;
+  margin: 0 8px 6px;
+  padding: 0;
+}
+.mu-res li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 10px;
+}
+.mu-res li:hover {
+  background: var(--accent-soft);
+}
+.mu-res .mu-th {
+  width: 64px;
+  height: 40px;
+}
+.mu-pl {
+  flex: none;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--dark);
+  color: var(--on-dark);
+  font-size: 12px;
+}
+.mu-qh {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 16px 6px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.mu-qs {
+  flex: 1 1 auto;
+  min-height: 96px;
+  max-height: 300px;
+  overflow-y: auto;
+  padding-bottom: 8px;
+}
+.mu-q {
+  list-style: none;
+  margin: 0;
+  padding: 0 8px;
+}
+.mu-q li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: var(--card);
+}
+.mu-q li.drag {
+  box-shadow: var(--shadow-sm);
+  background: var(--card);
+  transform: rotate(-1deg);
+}
+.mu-grip {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 32px;
+  flex: none;
+  color: var(--ink-3);
+  cursor: grab;
+  touch-action: none;
+  border-radius: 8px;
+}
+.mu-grip:hover {
+  color: var(--ink);
+}
+.mu-tx {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+}
+.mu-tx b {
+  font-size: 13.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mu-tx > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--ink-2);
+  min-width: 0;
+  white-space: nowrap;
+}
+.mu-x {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 8px;
+  color: var(--ink-3);
+}
+.mu-x:hover {
+  color: var(--chili);
+  background: var(--card-2);
+}
+.mu-x .pxi {
+  width: 15px;
+  height: 15px;
+}
+.mu-none {
+  padding: 4px 8px;
+}
+
+/* ---------- the player ---------- */
+.mu-host {
+  position: fixed;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #111;
+  visibility: hidden;
+}
+.mu-vid {
+  flex: 1;
+  min-height: 0;
+  background: #000;
+}
+.mu-vid iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.mu-host.docked {
+  border-radius: 14px;
+}
+.mu-host.docked .mu-strip,
+.mu-host.docked .mu-fbar {
+  display: none;
+}
+.mu-host.float {
+  border-radius: 14px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+.mu-host.float .mu-vid {
+  flex: none;
+  height: 200px;
+}
+.mu-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 30px;
+  padding: 0 4px;
+  background: var(--dark);
+  color: var(--on-dark);
+  cursor: grab;
+  touch-action: none;
+}
+.mu-host.dragging .mu-strip {
+  cursor: grabbing;
+}
+.mu-strip button {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  color: inherit;
+}
+.mu-strip button:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+.mu-strip .pxi {
+  width: 12px;
+  height: 12px;
+}
+.mu-fbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 38px;
+  padding: 0 6px 0 10px;
+  background: var(--dark);
+  color: var(--on-dark);
+  font-size: 12px;
+}
+.mu-fbar b {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mu-fbar button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: inherit;
+}
+.mu-fbar button:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+.mu-fbar .pxi {
+  width: 14px;
+  height: 14px;
+}
+
+@media (max-width: 900px) {
+  /* a sheet over the bottom of the screen instead of a card beside the side panel */
+  .mu-panel {
+    left: 10px;
+    right: 10px;
+    top: auto;
+    bottom: 10px;
+    width: auto;
+    max-width: 440px;
+    margin: 0 auto;
+  }
+}

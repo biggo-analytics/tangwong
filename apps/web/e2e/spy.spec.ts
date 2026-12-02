@@ -173,8 +173,9 @@ test('three people: setup, deal, hide and peek the card, cross out places, the s
   await tableOf(pages[voter]!).locator('.spy-vote').getByRole('button', { name: 'เห็นด้วย', exact: true }).click();
   for (const p of pages) await expect(tableOf(p).locator('.spy-result')).toHaveAttribute('data-outcome', 'caught');
   await expect(tableOf(pages[voter]!).locator('.spy-result .spy-verdict')).toContainText('จับสายลับได้แล้ว');
-  // points add up across rounds: the group got 1 in each round
-  await expect(tableOf(pages[acc]!).locator('.spy-chip.me .spy-sc')).toHaveText('2 แต้ม');
+  // points add up across rounds: the crew gets 1 in a round it wins, the spy nothing when caught or wrong (the spy is
+  // drawn again each round, so the accuser may have been round one's spy)
+  await expect(tableOf(pages[acc]!).locator('.spy-chip.me .spy-sc')).toHaveText(`${acc === spy ? 1 : 2} แต้ม`);
 
   // between rounds people may leave; the table notes it for the others
   await tableOf(c).getByRole('button', { name: 'ลุกจากวง' }).click();

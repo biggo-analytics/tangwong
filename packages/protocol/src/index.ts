@@ -13,12 +13,14 @@ import * as v from 'valibot';
 import { type Layout, PLATE_MAX, ROOM_NAME_MAX, STYLE_MAX } from './layout';
 import type { Look } from './look';
 import type { Dir } from './move';
+import { MUSIC_CHANNEL_MAX, MUSIC_TITLE_MAX, type MusicView, VIDEO_ID } from './music';
 import { PREFAB_ID } from './prefab';
 
 export * from './layout';
 export * from './legacy';
 export * from './look';
 export * from './move';
+export * from './music';
 export * from './prefab';
 
 /** Every JSON message carries `v`. Bump it on breaking changes; servers reject unknown versions. */
@@ -589,6 +591,43 @@ export const SpaceClientSchema = v.variant('t', [
   v.object({ v: V, t: v.literal('event.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
   v.object({ v: V, t: v.literal('wb.stroke'), stroke: StrokeSchema }),
   v.object({ v: V, t: v.literal('wb.clear') }),
+  // เพลงในบ้าน (shared YouTube queue). Anyone in the house may use all of it; see ./music.ts.
+  v.object({
+    v: V,
+    t: v.literal('music.add'),
+    vid: v.pipe(v.string(), v.regex(VIDEO_ID)),
+    title: shortText(MUSIC_TITLE_MAX),
+    channel: v.pipe(v.string(), v.trim(), v.maxLength(MUSIC_CHANNEL_MAX), v.regex(/^[^\p{Cc}]*$/u)),
+    dur: v.optional(intIn(1, 172_800)),
+  }),
+  v.object({ v: V, t: v.literal('music.rm'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+  v.object({
+    v: V,
+    t: v.literal('music.move'),
+    id: intIn(1, Number.MAX_SAFE_INTEGER),
+    // the id of the song whose place it takes (not a position: the current song may change meanwhile)
+    onto: intIn(1, Number.MAX_SAFE_INTEGER),
+  }),
+  v.object({ v: V, t: v.literal('music.play'), on: v.boolean() }),
+  // next, previous and seek name the song the person saw playing (`id`): if it changed meanwhile they do nothing,
+  // so two people pressing next together skip one song, not two
+  v.object({ v: V, t: v.literal('music.next'), id: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)) }),
+  v.object({ v: V, t: v.literal('music.prev'), id: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)) }),
+  // Jump to a point in the current song (ms), for the whole house.
+  v.object({
+    v: V,
+    t: v.literal('music.seek'),
+    ms: intIn(0, 172_800_000),
+    id: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
+  }),
+  v.object({ v: V, t: v.literal('music.shuffle'), on: v.boolean() }),
+  v.object({ v: V, t: v.literal('music.repeat'), on: v.boolean() }),
+  // A listener's player reached the end of a song, could not play it, or learned its length (seconds).
+  v.object({ v: V, t: v.literal('music.ended'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+  v.object({ v: V, t: v.literal('music.bad'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+  v.object({ v: V, t: v.literal('music.dur'), id: intIn(1, Number.MAX_SAFE_INTEGER), dur: intIn(1, 172_800) }),
+  // This socket starts or stops listening (the sound is the person's own choice).
+  v.object({ v: V, t: v.literal('music.listen'), on: v.boolean() }),
   // Draw & guess (วาดทายคำ). The server owns the secret word, the timer and the scores.
   v.object({ v: V, t: v.literal('dg.join') }),
   v.object({ v: V, t: v.literal('dg.leave') }),
@@ -998,6 +1037,9 @@ export type SpaceServerMsg =
       meet: MeetView;
       /** Talk groups running now (older servers leave it out). */
       groups?: TalkGroup[];
+      /** The house's shared music queue and who listens (older servers leave them out). */
+      music?: MusicView;
+      musicWho?: string[];
     }
   | { v: 1; t: 'join'; peer: PeerInfo }
   | { v: 1; t: 'leave'; sid: number }
@@ -1149,6 +1191,10 @@ export type SpaceServerMsg =
   | { v: 1; t: 'event.del'; id: number }
   | { v: 1; t: 'wb.stroke'; stroke: Stroke; sid: number }
   | { v: 1; t: 'wb.clear' }
+  /** The music queue changed. `skip`: the id of a song dropped because it cannot be played outside YouTube. */
+  | ({ v: 1; t: 'music'; skip?: number } & MusicView)
+  /** People (uids) who listen to the house music now. */
+  | { v: 1; t: 'music.who'; uids: string[] }
   | { v: 1; t: 'tables'; tables: TableSummary[] }
   | { v: 1; t: 'file.del'; ids: string[] }
   | { v: 1; t: 'dg'; game: DrawGuessView }

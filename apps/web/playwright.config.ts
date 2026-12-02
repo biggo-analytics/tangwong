@@ -47,7 +47,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `pnpm build && pnpm --filter @tangwong/worker exec wrangler dev --infer-origin-from-routes=false --port ${PORT} --ip 127.0.0.1 --persist-to ../../.wrangler/e2e --var SESSION_SECRET:e2e-only-secret-not-for-production-0123456789`,
+    command: `pnpm build && pnpm --filter @tangwong/worker exec wrangler dev --infer-origin-from-routes=false --port ${PORT} --ip 127.0.0.1 --persist-to ../../.wrangler/e2e --var SESSION_SECRET:e2e-only-secret-not-for-production-0123456789 --var E2E_FAKE_YOUTUBE:1`,
     url: `http://127.0.0.1:${PORT}/api/health`,
     reuseExistingServer: false,
     timeout: 120_000,

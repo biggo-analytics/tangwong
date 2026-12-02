@@ -19,6 +19,7 @@ import {
   type HouseInfo,
   type Layout,
   type Move,
+  type MusicView,
   type Note,
   type PeerInfo,
   type Pin,
@@ -196,6 +197,13 @@ export class HouseSession {
   /** A private message came in that nobody is looking at: (sender name, text). */
   onDm?: (name: string, text: string) => void;
   readonly notes = signal<Note[]>([]);
+  /** The house's shared music queue (null until the house sends it) and who (uids) listens to it. */
+  readonly music = signal<MusicView | null>(null);
+  readonly musicWho = signal<string[]>([]);
+  /** Server time minus this screen's clock, from the latest music message (a few tenths of a second off at most). */
+  musicOffset = 0;
+  /** A song was dropped because it cannot be played outside YouTube. */
+  onMusicSkip?: () => void;
   readonly events = signal<HouseEvent[]>([]);
   readonly tables = signal<TableSummary[]>([]);
   readonly notices = signal<Notice[]>([]);
@@ -555,6 +563,16 @@ export class HouseSession {
     this.unseen.value += 1;
   }
 
+  private setMusic(view: MusicView | null) {
+    if (view) this.musicOffset = view.now - Date.now();
+    this.music.value = view;
+  }
+
+  /** The house's clock now, in ms. */
+  serverNow(): number {
+    return Date.now() + this.musicOffset;
+  }
+
   private relay(buf: ArrayBuffer) {
     const r = decodeRelay(buf);
     const e = r && this.ents.get(r.sid);
@@ -610,6 +628,8 @@ export class HouseSession {
           this.act.value = m.act ?? { items: [], unread: 0 };
           this.marks.value = m.marks ?? [];
           this.notes.value = m.notes;
+          this.setMusic(m.music ?? null);
+          this.musicWho.value = m.musicWho ?? [];
           this.events.value = m.events;
           this.tables.value = m.tables;
           this.strokes = m.strokes;
@@ -889,6 +909,13 @@ export class HouseSession {
         return;
       case 'rtc':
         this.onRtc?.(m.from, m.data);
+        return;
+      case 'music':
+        this.setMusic({ st: m.st, now: m.now });
+        if (m.skip) this.onMusicSkip?.();
+        return;
+      case 'music.who':
+        this.musicWho.value = m.uids;
         return;
       case 'note':
         this.notes.value = [m.note, ...this.notes.value.filter((n) => n.id !== m.note.id)];

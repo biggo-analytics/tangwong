@@ -15,3 +15,5 @@ ALLOWED_ORIGINS=http://localhost:5173
 # Optional: LINE group reminders (Messaging API channel; webhook URL <origin>/api/line/webhook)
 # LINE_BOT_CHANNEL_SECRET=
 # LINE_BOT_ACCESS_TOKEN=
+# Optional: search songs by words in the house music panel (YouTube Data API v3 key; without it only pasted links work)
+# YOUTUBE_API_KEY=

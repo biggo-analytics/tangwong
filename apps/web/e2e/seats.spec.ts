@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { prefabById, prefabPieces } from '@tangwong/protocol';
-import { closePeople, twoInHouse } from './helpers';
+import { closePeople, settledView, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -24,14 +24,7 @@ const X0 = 990;
 const STEP = 42;
 
 async function viewOf(cv: Locator) {
-  let last = '';
-  let view = '';
-  for (let i = 0; i < 40; i++) {
-    view = (await cv.getAttribute('data-view'))!;
-    if (view === last) break;
-    last = view;
-    await cv.page().waitForTimeout(120);
-  }
+  const view = await settledView(cv);
   const [left, top, sc] = view.split(',').map(Number) as [number, number, number];
   return { left, top, sc };
 }

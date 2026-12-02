@@ -720,6 +720,9 @@ export class World {
         this.lastPaint = now;
         this.render(now);
       } else this.markView(this.ox, this.oy);
+      // test hook: whether this frame painted (on a skipped one data-view still shows the last painted view)
+      const painted = this.paintedLast ? '1' : '0';
+      if (this.cv.dataset.painted !== painted) this.cv.dataset.painted = painted;
       this.raf = requestAnimationFrame(loop);
     };
     this.raf = requestAnimationFrame(loop);

@@ -14,6 +14,7 @@ import {
   ProfileSchema,
   ROLES,
   TableNameSchema,
+  VIDEO_ID,
 } from '@tangwong/protocol';
 import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -32,6 +33,7 @@ import {
   SESSION_COOKIE,
   type Session,
   sessionCookie,
+  sign,
   UID_RE,
 } from './auth';
 import { directory, forgetAtTables, tableStub } from './house-wipe';
@@ -50,6 +52,7 @@ import {
   readFlow,
   safeNext,
 } from './oauth';
+import { DOWN, lookupVideo, searchEnabled, searchVideos } from './youtube';
 
 export { AccountDO } from './account-do';
 export { BankDO } from './bank-do';
@@ -422,6 +425,52 @@ app.get('/api/houses/:id/ws', async (c) => {
       'x-tw-origin': new URL(c.req.url).origin,
     }),
   );
+});
+
+// ---------- เพลงในบ้าน: what the queue panel asks YouTube through us (the queue itself lives in the house) ----------
+/** A song's title and channel from a video id. */
+app.get('/api/houses/:id/music/lookup', async (c) => {
+  await member(c);
+  await limit(c, 'music');
+  const vid = c.req.query('v') ?? '';
+  if (!VIDEO_ID.test(vid)) throw fail(400, 'bad_video');
+  const info = await lookupVideo(c.env, vid);
+  if (info === DOWN) throw new HTTPException(502, { message: 'music_lookup_failed' });
+  if (!info) throw fail(404, 'music_unavailable');
+  return c.json({ video: info });
+});
+
+/**
+ * A search costs 101 of the key's 10,000 daily quota units, which the whole site shares: the directory object counts
+ * them per day for the site, each person and each IP address (see DirectoryDO.musicSearch). The same words are
+ * answered from memory for a while (per Worker instance) and such an answer costs nothing.
+ */
+const SEARCH_CACHE_MS = 10 * 60_000;
+const searchCache = new Map<string, { at: number; results: unknown }>();
+
+/** Search by words. Without `q` it only says whether search is on (it needs a YOUTUBE_API_KEY). */
+app.get('/api/houses/:id/music/search', async (c) => {
+  await member(c);
+  const on = searchEnabled(c.env);
+  const q = (c.req.query('q') ?? '')
+    .replace(/\p{Cc}/gu, ' ')
+    .trim()
+    .slice(0, 100);
+  if (!on || !q) return c.json({ on, results: [] });
+  await limit(c, 'music-search');
+  const now = Date.now();
+  const key = q.toLowerCase();
+  const cached = searchCache.get(key);
+  if (cached && now - cached.at < SEARCH_CACHE_MS) return c.json({ on, results: cached.results });
+  // the address is only counted, never kept: a keyed hash, cut short, stands in for it
+  const addr = c.req.header('CF-Connecting-IP');
+  const ip = addr ? (await sign(c.env.SESSION_SECRET, `music-ip:${addr}`)).slice(0, 16) : '';
+  if (!(await directory(c.env).musicSearch(me(c).uid, ip))) throw fail(429, 'music_quota');
+  const results = await searchVideos(c.env, q);
+  if (results === DOWN) throw new HTTPException(502, { message: 'music_search_failed' });
+  if (searchCache.size > 200) searchCache.clear();
+  searchCache.set(key, { at: now, results });
+  return c.json({ on, results });
 });
 
 /** A table id from the path that the house actually runs. */

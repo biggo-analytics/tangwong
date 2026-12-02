@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { POSES } from '@tangwong/protocol';
-import { closePeople, twoInHouse } from './helpers';
+import { closePeople, settledView, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -24,14 +24,7 @@ async function layered(page: Page) {
 }
 
 async function viewOf(cv: Locator) {
-  let last = '';
-  let view = '';
-  for (let i = 0; i < 40; i++) {
-    view = (await cv.getAttribute('data-view'))!;
-    if (view === last) break;
-    last = view;
-    await cv.page().waitForTimeout(120);
-  }
+  const view = await settledView(cv);
   const [left, top, sc] = view.split(',').map(Number) as [number, number, number];
   return { left, top, sc };
 }
@@ -144,13 +137,9 @@ test('poses: lying in a bed shows the sleep picture, with the head on the pillow
     { item: 'bed-grey-blue', x: px - 60, y: py + 6 },
   ]);
   await expect(cv).toHaveAttribute('data-decor', '2');
+  // double click the bed: I lie down in it (where it is on screen once the camera, which follows my walk, stands still)
   const v = await viewOf(cv);
-  // double click the bed twice (the first walks there, the second lies down)
-  const bedX = v.left + (px + 18) * v.sc;
-  const bedY = v.top + (py - 10) * v.sc;
-  await a.mouse.dblclick(bedX, bedY);
-  await a.waitForTimeout(900);
-  await a.mouse.dblclick(bedX, bedY);
+  await a.mouse.dblclick(v.left + (px + 18) * v.sc, v.top + (py - 10) * v.sc);
   await expect(cv).toHaveAttribute('data-pose', 'sleep', { timeout: 10_000 });
   await expect(cvB).toHaveAttribute('data-poses', 'ต้น:sleep');
   await a.waitForTimeout(1500);

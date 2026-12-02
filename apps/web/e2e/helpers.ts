@@ -111,9 +111,21 @@ export async function onboard(page: Page, name: string) {
 }
 
 /** Two people in one fresh house: A owns it, B joined through an invite link. */
-export async function twoInHouse(browser: Browser, errors: string[], houseName = 'บ้านก๊วนทดสอบ') {
-  const a = await person(await browser.newContext(), errors);
-  const b = await person(await browser.newContext(), errors);
+export async function twoInHouse(
+  browser: Browser,
+  errors: string[],
+  houseName = 'บ้านก๊วนทดสอบ',
+  /** A script both people's pages run before the app loads (a test seam, such as a fake YouTube player). */
+  initScript?: string,
+) {
+  const ctxA = await browser.newContext();
+  const ctxB = await browser.newContext();
+  if (initScript) {
+    await ctxA.addInitScript(initScript);
+    await ctxB.addInitScript(initScript);
+  }
+  const a = await person(ctxA, errors);
+  const b = await person(ctxB, errors);
   await a.goto('/');
   await onboard(a, 'ต้น');
   await a.getByLabel('ชื่อบ้าน').fill(houseName);
@@ -132,4 +144,30 @@ export async function twoInHouse(browser: Browser, errors: string[], houseName =
   await onboard(b, 'แพรว');
   await expect(b.getByText('เชื่อมต่อแล้ว')).toBeVisible();
   return { a, b };
+}
+
+/**
+ * The map's view ("left,top,scale" in data-view) once the camera stands still: unchanged over 3 painted frames. A slow
+ * browser paints only some frames, and the skipped ones are quick and leave data-view as it was, so waiting a fixed
+ * time or a few frames can take a view that the next paint changes, and a click then lands beside its tile.
+ */
+export async function settledView(cv: Locator): Promise<string> {
+  return cv.evaluate(
+    (el) =>
+      new Promise<string>((ok) => {
+        const t0 = performance.now();
+        let last = el.getAttribute('data-view');
+        let same = 0;
+        const tick = () => {
+          if (el.getAttribute('data-painted') !== '0') {
+            const v = el.getAttribute('data-view');
+            same = v === last ? same + 1 : 0;
+            last = v;
+          }
+          if (same >= 3 || performance.now() - t0 > 20_000) ok(last ?? '');
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+  );
 }

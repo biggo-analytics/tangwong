@@ -500,87 +500,12 @@ kbd {
 .pstat.off {
   color: var(--chili);
 }
-.talk {
-  display: flex;
-  align-items: flex-end;
-  gap: 2px;
-  height: 14px;
-}
-.talk i {
-  width: 3px;
-  height: 14px;
-  border-radius: 2px;
-  background: var(--leaf);
-  transform: scaleY(0.21);
-  transform-origin: bottom;
-}
-/* Only while the radio plays: an animation that never stops makes a software-painting browser (Linux WebKit)
-   repaint the whole side panel on every frame, even though the bars are invisible. It scales, not resizes,
-   so the page layout does not change either. */
-.radio.on .talk i {
-  animation: eq 0.7s ease-in-out infinite alternate;
-}
-.radio.on .talk i:nth-child(2) {
-  animation-delay: -0.25s;
-}
-.radio.on .talk i:nth-child(3) {
-  animation-delay: -0.5s;
-}
-@keyframes eq {
-  from {
-    transform: scaleY(0.21);
-  }
-  to {
-    transform: scaleY(1);
-  }
-}
 .side-foot {
   border-top: 1px solid var(--line);
   padding: 10px 14px 12px;
   display: flex;
   flex-direction: column;
   gap: 6px;
-}
-.radio {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px;
-  border-radius: 12px;
-  background: var(--card-2);
-}
-.radio .rbtn {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  display: grid;
-  place-items: center;
-  background: var(--accent);
-  color: var(--accent-ink);
-  flex: none;
-}
-.radio .rbtn .pxi {
-  width: 16px;
-  height: 16px;
-}
-.radio div {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  font-size: 12px;
-  color: var(--ink-2);
-}
-.radio b {
-  font-size: 13px;
-  color: var(--ink);
-}
-.radio .talk {
-  opacity: 0;
-  margin-right: 4px;
-}
-.radio.on .talk {
-  opacity: 1;
 }
 .side-links {
   display: flex;
@@ -2579,8 +2504,7 @@ kbd {
 
 @media (prefers-reduced-motion: reduce) {
   .bulb,
-  .bubble.talk,
-  .radio.on .talk i {
+  .bubble.talk {
     animation: none;
   }
   .banner.show {

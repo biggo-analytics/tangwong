@@ -1,18 +1,11 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { closePeople, twoInHouse } from './helpers';
+import { closePeople, settledView, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
 /** Client coordinates of the middle of a map tile; waits until the camera has stopped gliding. */
 async function tilePt(cv: Locator, tx: number, ty: number) {
-  let last = '';
-  let view = '';
-  for (let i = 0; i < 40; i++) {
-    view = (await cv.getAttribute('data-view'))!;
-    if (view === last) break;
-    last = view;
-    await cv.page().waitForTimeout(120);
-  }
+  const view = await settledView(cv);
   const [left, top, sc] = view.split(',').map(Number) as [number, number, number];
   return { x: left + (tx + 0.5) * 16 * sc, y: top + (ty + 0.5) * 16 * sc };
 }

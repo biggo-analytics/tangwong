@@ -10,7 +10,8 @@
 - **Headers** (`apps/web/public/_headers`): CSP `script-src 'self' https://static.cloudflareinsights.com` (ไม่มี inline script)
   - อนุญาต Cloudflare Web Analytics ที่ zone แทรกให้ (ไม่ใช้คุกกี้ มี SRI) ตามที่ผู้ใช้เลือก
   - สคริปต์ inline ของ JavaScript Detections ยังถูกบล็อก เพราะต้องเปิด `'unsafe-inline'`
-  - อื่น ๆ: `frame-ancestors 'none'`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` เปิดกล้อง/ไมค์/แชร์จอเฉพาะเว็บเราเอง · API ส่ง `Cache-Control: no-store`
+  - เพลงในบ้าน: อนุญาตสคริปต์ YouTube IFrame Player API เฉพาะ path `www.youtube.com/iframe_api` และ `www.youtube.com/s/player/`, กรอบวิดีโอจาก `www.youtube-nocookie.com` เท่านั้น (`frame-src`) และรูปปก (`i.ytimg.com`) · ตัวเล่นของ YouTube โหลดเฉพาะเมื่อกด "ฟังด้วย" แต่รูปปกของเพลงในคิวโหลดจาก `i.ytimg.com` ให้ทุกคนที่เห็นคิว (ส่งโดยไม่มี referrer)
+  - อื่น ๆ: `frame-ancestors 'none'`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` เปิดกล้อง/ไมค์/แชร์จอเฉพาะเว็บเราเอง และ autoplay ให้เว็บเรากับกรอบวิดีโอ YouTube · API ส่ง `Cache-Control: no-store`
 - **ความยุติธรรมของเกม**: server สับด้วย `crypto.getRandomValues` (rejection sampling) ประกาศ SHA-256 ก่อนผู้เล่นตัด และเปิดให้ตรวจหลังจบตา · client เห็นเฉพาะไพ่ของตัวเอง (มี test ยืนยัน)
 - **ชิป**: ledger double-entry, idempotency key, ห้ามติดลบ, audit endpoint (เจ้าของบ้าน) · ชิปไม่มีมูลค่าเป็นเงิน ไม่มีช่องทางเติมหรือถอน
 - **ความเป็นส่วนตัวของเสียง**: WebRTC เข้ารหัส (DTLS-SRTP) · ไม่รับ offer จากคนนอกระยะ/นอกห้องกระซิบ/นอกห้องประชุม · ปิดไมค์ = หยุด track จริง · ไม่มีการบันทึกเสียงหรือภาพ

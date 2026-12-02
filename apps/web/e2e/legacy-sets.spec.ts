@@ -1,5 +1,5 @@
 import { expect, type Locator, test } from '@playwright/test';
-import { closePeople, twoInHouse } from './helpers';
+import { closePeople, settledView, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -8,14 +8,7 @@ test.afterEach(closePeople);
 
 /** The camera once it has stopped gliding: client px of the map's origin and the zoom. */
 async function viewOf(cv: Locator) {
-  let last = '';
-  let view = '';
-  for (let i = 0; i < 40; i++) {
-    view = (await cv.getAttribute('data-view'))!;
-    if (view === last) break;
-    last = view;
-    await cv.page().waitForTimeout(120);
-  }
+  const view = await settledView(cv);
   const [left, top, sc] = view.split(',').map(Number) as [number, number, number];
   return { left, top, sc };
 }

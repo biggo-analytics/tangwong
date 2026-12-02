@@ -1,31 +1,11 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { closePeople, twoInHouse } from './helpers';
+import { closePeople, settledView, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
-/**
- * Client coordinates of the middle of a map tile, once the camera has stopped gliding: the view has not changed for 3
- * frames. (Two reads some time apart are not enough: a slow browser can spend longer than that on one frame, so the
- * reads match while the camera is still on its way, and a click then lands on the wrong tile.)
- */
+/** Client coordinates of the middle of a map tile, once the camera stands still. */
 async function tilePt(cv: Locator, tx: number, ty: number) {
-  const view = await cv.evaluate(
-    (el) =>
-      new Promise<string>((ok) => {
-        let last = el.getAttribute('data-view');
-        let same = 0;
-        let frames = 0;
-        const tick = () => {
-          const v = el.getAttribute('data-view');
-          same = v === last ? same + 1 : 0;
-          last = v;
-          if (same >= 3 || ++frames > 240) ok(v ?? '');
-          else requestAnimationFrame(tick);
-        };
-        requestAnimationFrame(tick);
-      }),
-  );
-  const [left, top, sc] = view.split(',').map(Number) as [number, number, number];
+  const [left, top, sc] = (await settledView(cv)).split(',').map(Number) as [number, number, number];
   return { x: left + (tx + 0.5) * 16 * sc, y: top + (ty + 0.5) * 16 * sc };
 }
 /** Pan the free camera (arrow keys) until a map tile sits well inside the canvas, clear of the side panel. */

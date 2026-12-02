@@ -4,6 +4,7 @@ import type {
   LeagueRow,
   Look,
   Me,
+  MusicVideo,
   Role,
   RoundRecord,
   SharedFile,
@@ -58,6 +59,11 @@ const MESSAGES: Record<string, string> = {
   bad_rules: 'กติกาไม่ถูกต้อง',
   group_full: 'กลุ่มคุยเต็มแล้ว (สูงสุด 8 คน รวมคนที่ชวนไว้)',
   not_invited: 'ไม่ได้รับเชิญเข้ากลุ่มนี้ หรือกลุ่มจบไปแล้ว',
+  bad_video: 'ลิงก์ YouTube ไม่ถูกต้อง',
+  music_unavailable: 'เพลงนี้เล่นนอก YouTube ไม่ได้ หรือหาวิดีโอไม่เจอ',
+  music_lookup_failed: 'ติดต่อ YouTube ไม่ได้ ลองใหม่อีกครั้ง',
+  music_search_failed: 'ค้นหาไม่สำเร็จ ลองใหม่อีกครั้ง หรือวางลิงก์ YouTube แทน',
+  music_quota: 'ค้นหาเพลงครบโควตาวันนี้แล้ว วางลิงก์ YouTube แทนได้',
 };
 export const errorText = (e: unknown) =>
   e instanceof ApiError ? (MESSAGES[e.code] ?? e.code) : e instanceof Error ? e.message : String(e);
@@ -136,6 +142,12 @@ export const api = {
   line: (id: string) => req<{ enabled: boolean; linked: boolean }>('GET', `${h(id)}/line`),
   lineLink: (id: string) => req<{ code: string; expiresInMin: number }>('POST', `${h(id)}/line/link`),
   lineUnlink: (id: string) => req('POST', `${h(id)}/line/unlink`),
+  /** Title and channel of a YouTube video id (the house asks YouTube for us). */
+  musicLookup: (id: string, vid: string) =>
+    req<{ video: MusicVideo }>('GET', `${h(id)}/music/lookup?v=${encodeURIComponent(vid)}`).then((r) => r.video),
+  /** Search by words; with no words it only says whether search is on (`on`). */
+  musicSearch: (id: string, q: string) =>
+    req<{ on: boolean; results: MusicVideo[] }>('GET', `${h(id)}/music/search?q=${encodeURIComponent(q)}`),
   upload: uploadFile,
   files: (id: string) => req<{ files: SharedFile[]; used: number }>('GET', `${h(id)}/files`),
   deleteFile: (id: string, fid: string) => req('POST', `${h(id)}/files/${fid}/delete`),
