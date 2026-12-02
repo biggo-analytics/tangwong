@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { closePeople, settledView, twoInHouse } from './helpers';
+import { closePeople, houseTool, settledView, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -67,7 +67,7 @@ test("a friend who owns a room: the furniture ghost is red in someone else's roo
 
   // B is not a decorator, but owns a room: the furnishing button is there, and the ghost follows the rules
   await expect(b.getByRole('button', { name: 'แต่งบ้าน' })).toBeVisible();
-  await b.getByRole('button', { name: 'แต่งบ้าน' }).click();
+  await houseTool(b, 'แต่งบ้าน');
   await b.getByLabel('ค้นหาของแต่งบ้าน').fill('plant');
   await b.locator('.decor-tile').first().click();
   await expect(cvB).toHaveAttribute('data-placing', '1');

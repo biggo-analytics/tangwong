@@ -1,6 +1,6 @@
 import { type Browser, expect, type Locator, type Page, test } from '@playwright/test';
 import { roomFloor } from '@tangwong/protocol';
-import { closePeople, settledView, twoInHouse } from './helpers';
+import { closePeople, houseTool, settledView, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -97,7 +97,7 @@ async function placeSet(a: Page, item: keyof typeof NAMES, dx: number, count: nu
   const cv = a.locator('#wc');
   const x = (floor.x + 2) * 16 + dx;
   const y = (floor.y + 4) * 16;
-  await a.getByRole('button', { name: 'แต่งบ้าน' }).click();
+  await houseTool(a, 'แต่งบ้าน');
   await expect(a.locator('aside.decor')).toBeVisible();
   await a.locator('.decor-cats').getByRole('button', { name: 'เกมกระดาน' }).click();
   await expect(a.locator('.decor-grid .decor-tile')).toHaveCount(7);
@@ -207,7 +207,7 @@ test('chess set: the owner places it, A sits in the left chair and plays the bot
   await expect(watch).toHaveCount(0);
 
   // deleting a set while a game is running is turned down, in Thai, and the piece stays
-  await a.getByRole('button', { name: 'แต่งบ้าน' }).click();
+  await houseTool(a, 'แต่งบ้าน');
   await panTo(a, cv, (floor.x + 2) * 16 + 37, (floor.y + 4) * 16 - 20);
   const at = await screenOf(cv, 'board-chess');
   await a.mouse.click(at.x, at.y - 6);

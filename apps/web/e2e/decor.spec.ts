@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { closePeople, twoInHouse } from './helpers';
+import { closePeople, houseTool, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -9,7 +9,7 @@ test('decorating: place, drag, flip, light a lamp, let a friend decorate, delete
 
   // only people who may decorate see the button
   await expect(b.getByRole('button', { name: 'แต่งบ้าน' })).toHaveCount(0);
-  await a.getByRole('button', { name: 'แต่งบ้าน' }).click();
+  await houseTool(a, 'แต่งบ้าน');
   await expect(a.locator('aside.decor')).toBeVisible();
 
   const search = a.getByLabel('ค้นหาของแต่งบ้าน');
@@ -116,16 +116,18 @@ test('decorating: place, drag, flip, light a lamp, let a friend decorate, delete
   // the owner lets the friend decorate, then takes it back
   await a.locator('.person-btn', { hasText: 'แพรว' }).click();
   await a.getByLabel('ให้แต่งบ้านได้').check();
-  await expect(b.getByRole('button', { name: 'แต่งบ้าน' })).toBeVisible();
-  await b.getByRole('button', { name: 'แต่งบ้าน' }).click();
+  // decorating rights bring แต่งบ้าน and สร้างห้อง, so the friend gets the จัดการ menu
+  await expect(b.getByRole('button', { name: 'จัดการ ▾' })).toBeVisible();
+  await houseTool(b, 'แต่งบ้าน');
   await expect(b.locator('aside.decor')).toBeVisible();
   await a.getByLabel('ให้แต่งบ้านได้').uncheck();
   await expect(b.locator('aside.decor')).toHaveCount(0);
+  await expect(b.getByRole('button', { name: 'จัดการ ▾' })).toHaveCount(0);
   await expect(b.getByRole('button', { name: 'แต่งบ้าน' })).toHaveCount(0);
 
   // the owner deletes the piece at once
   await a.getByRole('button', { name: 'ปิด', exact: true }).click();
-  await a.getByRole('button', { name: 'แต่งบ้าน' }).click();
+  await houseTool(a, 'แต่งบ้าน');
   await expect(a.locator('aside.decor')).toBeVisible();
   const [px, py] = await settled();
   await a.mouse.click(px, py);
@@ -143,7 +145,7 @@ test('decorating: place, drag, flip, light a lamp, let a friend decorate, delete
 test('new catalog pieces: search by synonym, sit on a new chair, sleep on a new bed', async ({ browser }) => {
   const errors: string[] = [];
   const { a } = await twoInHouse(browser, errors, 'บ้านของใหม่');
-  await a.getByRole('button', { name: 'แต่งบ้าน' }).click();
+  await houseTool(a, 'แต่งบ้าน');
   const search = a.getByLabel('ค้นหาของแต่งบ้าน');
   const cv = a.locator('#wc');
 

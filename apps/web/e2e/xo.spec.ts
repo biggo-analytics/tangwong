@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { closePeople, onboard, person } from './helpers';
+import { closePeople, houseTool, onboard, person } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -13,7 +13,7 @@ test('the owner opens an XO table and plays a game against the bot', async ({ br
   await p.getByRole('button', { name: 'สร้างบ้าน' }).click();
   await expect(p.getByText('เชื่อมต่อแล้ว')).toBeVisible();
 
-  await p.getByRole('button', { name: 'จัดวง' }).click();
+  await houseTool(p, 'จัดวง');
   const manager = p.getByRole('dialog', { name: 'จัดวงในบ้าน' });
   // the house already runs the XO lawn's table (xo-1, "วงโอเอ็กซ์"), so the one opened here is the second
   await manager.getByRole('button', { name: 'เพิ่มวงโอเอ็กซ์' }).click();

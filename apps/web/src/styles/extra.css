@@ -734,6 +734,96 @@ video.mirror {
   padding-left: 18px;
   margin: 0;
 }
+/* วิธีเล่น: four tabs, each short enough to read without scrolling */
+.tabs.htabs {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 14px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--card-2);
+}
+.tabs.htabs button {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 6px;
+  border-radius: 9px;
+  font-size: 13.5px;
+}
+.tabs.htabs span {
+  margin: 0;
+  font-size: inherit;
+  color: inherit;
+}
+.tabs.htabs .pxi {
+  width: 16px;
+  height: 16px;
+}
+.help [role="tabpanel"] {
+  min-height: 300px;
+}
+.help-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.help kbd {
+  font: 600 12px var(--f-body);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  padding: 1px 6px;
+  color: var(--ink);
+}
+.help-sub {
+  margin: 14px 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-3);
+}
+.help-games {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.help-game {
+  display: flex;
+  flex-direction: column;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.help-game span {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.help-game small {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+.help-more {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+@media (max-width: 560px) {
+  .tabs.htabs span {
+    display: none;
+  }
+  .help-games {
+    grid-template-columns: 1fr;
+  }
+}
 .who-comes {
   font-size: 12.5px;
   color: var(--ink-2);
@@ -2740,11 +2830,11 @@ form.danger .btn {
 .world > .statuspop .labelrow .icon-btn {
   color: rgba(242, 243, 250, 0.7);
 }
-/* the "ตั้ง" button: the popover's button colour must not wash out its white text */
+/* the "ตั้ง" button: the popover's button colour must not wash out its text */
 .world > .pop.list .labelrow .btn.primary,
 .world > .pop.list .labelrow .btn.primary:hover {
-  background: #5b60f0;
-  color: #fff;
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 .world > .statuspop .meetfocus {
   background: rgba(255, 255, 255, 0.07);
@@ -2964,8 +3054,8 @@ fieldset.ringset legend {
   margin: 8px 12px 12px;
   padding: 8px 0;
   border-radius: 10px;
-  background: #5b60f0;
-  color: #fff;
+  background: var(--accent);
+  color: var(--accent-ink);
   font-size: 13.5px;
   font-weight: 700;
   text-align: center;
@@ -3376,6 +3466,22 @@ fieldset.ringset legend {
 .side-h .side-acts {
   display: flex;
   gap: 6px;
+  position: relative;
+}
+/* the "จัดการ" menu under its button: แต่งบ้าน, สร้างห้อง, จัดวง */
+.side-menu.prow-menu {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 210px;
+  margin: 0;
+}
+.side-menu .pm-it .pxi {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--ink-2);
 }
 .decor {
   position: fixed;
@@ -4161,7 +4267,7 @@ fieldset.prefab-list {
 }
 .chip.bad {
   background: #fbe5e3;
-  color: #d64541;
+  color: var(--chili);
 }
 :root[data-mode="night"] .chip.ok {
   color: var(--leaf);
@@ -4285,7 +4391,7 @@ fieldset.prefab-list {
 }
 .pm-it.warn,
 .pm-it.warn.armed {
-  color: #d64541;
+  color: var(--chili);
 }
 .pm-it .pxi,
 .pm-row .pxi {
@@ -4428,7 +4534,7 @@ fieldset.prefab-list {
 .rc-lock .pxi {
   width: 18px;
   height: 18px;
-  color: #d64541;
+  color: var(--chili);
 }
 .rcard.slim .rc-lock .pxi {
   width: 20px;
@@ -5183,7 +5289,7 @@ fieldset.prefab-list {
 .sres mark,
 .chat mark {
   background: #ffe58a;
-  color: inherit;
+  color: #4a3200;
   border-radius: 3px;
   padding: 0 1px;
 }
@@ -5548,6 +5654,11 @@ fieldset.prefab-list {
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 600;
+}
+/* night: a bright yellow under light text could not be read */
+:root[data-mode="night"] .chat mark {
+  background: #5a4510;
+  color: #ffe08a;
 }
 .mention.me {
   background: #ffe58a;
@@ -6102,4 +6213,21 @@ body.pen-page .dock {
   background: var(--card);
   transform: rotate(45deg);
   box-shadow: 2px 2px 3px rgb(0 0 0 / 0.08);
+}
+/* opened from the dark dock it is dark like the dock's other popovers; from the side panel it stays light */
+.vpop.at-dock {
+  --card: var(--dark);
+  --card-2: rgba(255, 255, 255, 0.08);
+  --ink: var(--on-dark);
+  --ink-2: rgba(242, 243, 250, 0.72);
+  --ink-3: rgba(242, 243, 250, 0.5);
+  --line: rgba(255, 255, 255, 0.12);
+  background: var(--dark);
+  color: var(--on-dark);
+  box-shadow: 0 12px 30px rgba(10, 12, 30, 0.32);
+}
+/* the open list of a select is drawn by the system on a light sheet */
+.vpop.at-dock select option {
+  background: #fff;
+  color: #252a47;
 }

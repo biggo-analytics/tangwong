@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { isDeskItem, prefabById } from '@tangwong/protocol';
-import { closePeople, lineUp, settledView, twoInHouse } from './helpers';
+import { closePeople, houseTool, lineUp, settledView, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -113,7 +113,7 @@ test('desks: sit and work, a desk of my own with a name tag, an online owner kee
   await expect(cv).toHaveAttribute('data-land', '1');
 
   // A builds the 8-seat office from the ready-made rooms
-  await a.getByRole('button', { name: 'สร้างห้อง' }).click();
+  await houseTool(a, 'สร้างห้อง');
   const panel = a.locator('aside.build');
   await panel.getByRole('button', { name: 'ห้องพร้อมใช้', exact: true }).click();
   await cv.hover();

@@ -1,7 +1,7 @@
 import { type Browser, expect, type Locator, type Page, test } from '@playwright/test';
 import { roomFloor } from '@tangwong/protocol';
 import { spySeats } from '../src/art/spy-set';
-import { closePeople, onboard, person, settledView } from './helpers';
+import { closePeople, houseTool, onboard, person, settledView } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -115,7 +115,7 @@ async function placeSet(a: Page, dx: number, dy: number, count: number) {
   const cv = a.locator('#wc');
   const x = (floor.x + 2) * 16 + dx;
   const y = (floor.y + 8) * 16 + dy;
-  await a.getByRole('button', { name: 'แต่งบ้าน' }).click();
+  await houseTool(a, 'แต่งบ้าน');
   await expect(a.locator('aside.decor')).toBeVisible();
   await a.locator('.decor-cats').getByRole('button', { name: 'เกมกระดาน' }).click();
   await expect(a.locator('.decor-grid .decor-tile')).toHaveCount(7);
@@ -261,7 +261,7 @@ test('spy sofa set: place, sit by double click, start a round, tag, card, specta
   // A leaves the screen (and stands up; the round goes on with B and C), then deleting the set while it runs is turned down
   await tableOf(a).getByRole('button', { name: 'กลับเข้าบ้าน' }).click();
   await expect(tableOf(a)).toHaveCount(0);
-  await a.getByRole('button', { name: 'แต่งบ้าน' }).click();
+  await houseTool(a, 'แต่งบ้าน');
   const bar = a.locator('.decor-bar');
   // the camera and the decorate mode settle on a slow runner: aim again until the piece is picked
   await expect(async () => {
@@ -286,7 +286,7 @@ test('spy sofa set: delete an idle set and undo; the fifth set gives the friendl
   await expect(a.locator('.wong', { hasText: 'วงหาสายลับ' })).toHaveCount(0);
 
   // delete (idle) closes its table; undo brings the piece back with a table
-  await a.getByRole('button', { name: 'แต่งบ้าน' }).click();
+  await houseTool(a, 'แต่งบ้าน');
   await panTo(a, cv, (floor.x + 2) * 16 + 47, (floor.y + 8) * 16 - 41);
   const at = await screenOf(cv);
   await a.mouse.click(at.x, at.y - 6);

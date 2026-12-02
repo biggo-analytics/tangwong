@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { closePeople, settledView, twoInHouse } from './helpers';
+import { closePeople, houseTool, settledView, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -47,7 +47,7 @@ test('room builder: land on the left and top, a room, a corridor with a door, fu
   // only people who may decorate see the button
   await expect(b.getByRole('button', { name: 'สร้างห้อง' })).toHaveCount(0);
   await expect(cv).toHaveAttribute('data-land', '0');
-  await a.getByRole('button', { name: 'สร้างห้อง' }).click();
+  await houseTool(a, 'สร้างห้อง');
   const panel = a.locator('aside.build');
   await expect(panel).toBeVisible();
   await expect(cv).toHaveAttribute('data-build', '1');
@@ -130,7 +130,7 @@ test('room builder: land on the left and top, a room, a corridor with a door, fu
 
   // furniture inside the new room (แต่งบ้าน): refused on the grass, accepted on the room's floor
   await panel.getByRole('button', { name: 'เสร็จ' }).click();
-  await a.getByRole('button', { name: 'แต่งบ้าน' }).click();
+  await houseTool(a, 'แต่งบ้าน');
   // the camera is free while decorating: look at the ground left of the house
   await panTo(a, cv, plot.x + 2, plot.y + 5);
   await a.getByLabel('ค้นหาของแต่งบ้าน').fill('sofa');
@@ -168,7 +168,7 @@ test('room builder: land on the left and top, a room, a corridor with a door, fu
   await expect(cvB).toHaveAttribute('data-private', '0');
 
   // delete: asks first, takes the furniture along, leaves the corridor; "เลิกลบ" brings everything back
-  await a.getByRole('button', { name: 'สร้างห้อง' }).click();
+  await houseTool(a, 'สร้างห้อง');
   await panel.getByRole('button', { name: 'ลบ', exact: true }).first().click();
   const inRoom = await tilePt(cv, plot.x + 3, plot.y + 7);
   await a.mouse.click(inRoom.x, inRoom.y);
@@ -204,7 +204,7 @@ test('doors open on the first try wherever a corridor meets a wall; the ปร�
   const cvB = b.locator('#wc');
   const panel = a.locator('aside.build');
   const ok = () => panel.getByRole('button', { name: 'ยืนยัน', exact: true });
-  await a.getByRole('button', { name: 'สร้างห้อง' }).click();
+  await houseTool(a, 'สร้างห้อง');
   await cv.hover();
   for (let i = 0; i < 8; i++) await a.mouse.wheel(0, 200);
   await panTo(a, cv, -18, 14);
@@ -292,7 +292,7 @@ test('phase 2: resize a room, move it with its furniture, delete an empty plot b
   const panel = a.locator('aside.build');
   const ok = () => panel.getByRole('button', { name: 'ยืนยัน', exact: true });
   const tool = (name: string) => panel.getByRole('button', { name, exact: true }).first();
-  await a.getByRole('button', { name: 'สร้างห้อง' }).click();
+  await houseTool(a, 'สร้างห้อง');
   await cv.hover();
   for (let i = 0; i < 8; i++) await a.mouse.wheel(0, 200);
   await panTo(a, cv, -26, 14);
@@ -316,7 +316,7 @@ test('phase 2: resize a room, move it with its furniture, delete an empty plot b
 
   // a sofa on the room's right side and a tree on the grass
   await panel.getByRole('button', { name: 'เสร็จ' }).click();
-  await a.getByRole('button', { name: 'แต่งบ้าน' }).click();
+  await houseTool(a, 'แต่งบ้าน');
   await panTo(a, cv, -17, 8);
   await a.getByLabel('ค้นหาของแต่งบ้าน').fill('sofa');
   await a.locator('.decor-tile').filter({ hasText: 'grey sofa' }).first().click();
@@ -336,7 +336,7 @@ test('phase 2: resize a room, move it with its furniture, delete an empty plot b
   const sofaBefore = (await cv.getAttribute('data-decor-first'))!;
 
   // ปรับห้อง: pick the room, drag its right edge 2 tiles out (green), then in over the sofa (red, has_decor)
-  await a.getByRole('button', { name: 'สร้างห้อง' }).click();
+  await houseTool(a, 'สร้างห้อง');
   await panTo(a, cv, -17, 8);
   await tool('ปรับห้อง').click();
   const inside = await tilePt(cv, -14, 11);
@@ -408,7 +408,7 @@ test('interior walls: an L-shaped partition inside a room, solid for walking, a 
   const ok = () => panel.getByRole('button', { name: 'ยืนยัน', exact: true });
   const tool = (name: string) => panel.getByRole('button', { name, exact: true }).first();
   const me = async () => ((await cv.getAttribute('data-me')) ?? '0,0').split(',').map(Number) as [number, number];
-  await a.getByRole('button', { name: 'สร้างห้อง' }).click();
+  await houseTool(a, 'สร้างห้อง');
   await cv.hover();
   for (let i = 0; i < 8; i++) await a.mouse.wheel(0, 200);
   await panTo(a, cv, -18, 14);
@@ -478,7 +478,7 @@ test('interior walls: an L-shaped partition inside a room, solid for walking, a 
   }
 
   // a door: the ประตู tool opens a 2-tile gap in the partition; now A walks through it
-  await a.getByRole('button', { name: 'สร้างห้อง' }).click();
+  await houseTool(a, 'สร้างห้อง');
   await tool('ประตู').click();
   const wallTile = await tilePt(cv, -13, 14);
   await a.mouse.click(wallTile.x, wallTile.y);
@@ -500,7 +500,7 @@ test('interior walls: an L-shaped partition inside a room, solid for walking, a 
   await expect(cv).toHaveAttribute('data-zone', 'rm1');
 
   // ลบกำแพง: tap the L's long arm, the whole run goes; the short vertical arm stays
-  await a.getByRole('button', { name: 'สร้างห้อง' }).click();
+  await houseTool(a, 'สร้างห้อง');
   await tool('กำแพง').click();
   await panel.getByRole('button', { name: 'ลบกำแพง', exact: true }).click();
   const arm = await tilePt(cv, -15, 14);

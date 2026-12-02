@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { closePeople, twoInHouse } from './helpers';
+import { closePeople, houseTool, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -12,7 +12,7 @@ const sizeOf = async (cv: import('@playwright/test').Locator) =>
 test('stretch table: place, drag the corner handle wider, friend sees it, survives reload', async ({ browser }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านโต๊ะยืด');
-  await a.getByRole('button', { name: 'แต่งบ้าน' }).click();
+  await houseTool(a, 'แต่งบ้าน');
   await a.getByLabel('ค้นหาของแต่งบ้าน').fill('ยืดได้ ลายไม้');
   await a.locator('.decor-tile').first().click();
 

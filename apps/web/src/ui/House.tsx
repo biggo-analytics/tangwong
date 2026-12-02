@@ -26,7 +26,7 @@ import { ChatPanel } from './Chat';
 import { ConfirmButton, Icon, Modal, Portrait, Toggle } from './common';
 import { type DecorHooks, DecorPanel, DecorToolbar, DecorUndoBar, MoveBar } from './Decorate';
 import { DeskCard, DeskEditPanel, DeskToolbar } from './Desks';
-import { GamesModal } from './Games';
+import { GAME_INFO, GamesModal } from './Games';
 import { LeagueModal } from './League';
 import { MeetBoardPanel, MeetCard, MeetingHud, MeetingRoom, type MeetMode, type MeetTab } from './Meeting';
 import { InviteModal, MembersModal } from './Members';
@@ -1308,45 +1308,37 @@ function HouseShell({ view }: { view: HouseView }) {
           <NextEvent house={house} onOpen={() => (modal.value = 'sched')} />
           <div class="side-h">
             <h2>ห้อง</h2>
-            {(isStaff(role) || canFurnish) && (
-              <span class="side-acts">
-                {canFurnish && (
-                  <button
-                    type="button"
-                    class="btn xs"
-                    onClick={() => {
-                      // on phones the side drawer covers the map: close it so there is floor to place on
-                      sideOpen.value = false;
-                      setBuildOpen(false);
-                      setDecorOpen(true);
-                    }}
-                  >
-                    <Icon name="star" />
-                    แต่งบ้าน
-                  </button>
-                )}
-                {canDecorate && (
-                  <button
-                    type="button"
-                    class="btn xs"
-                    onClick={() => {
-                      sideOpen.value = false;
-                      setDecorOpen(false);
-                      setBuildOpen(true);
-                    }}
-                  >
-                    <Icon name="gear" />
-                    สร้างห้อง
-                  </button>
-                )}
-                {isStaff(role) && (
-                  <button type="button" class="btn xs" onClick={() => (modal.value = 'tables')}>
-                    <Icon name="gear" />
-                    จัดวง
-                  </button>
-                )}
-              </span>
-            )}
+            <ManageMenu
+              acts={[
+                canFurnish && {
+                  icon: 'star',
+                  label: 'แต่งบ้าน',
+                  hint: 'วางของ ย้ายของ',
+                  run: () => {
+                    // on phones the side drawer covers the map: close it so there is floor to place on
+                    sideOpen.value = false;
+                    setBuildOpen(false);
+                    setDecorOpen(true);
+                  },
+                },
+                canDecorate && {
+                  icon: 'door',
+                  label: 'สร้างห้อง',
+                  hint: 'ตั้งห้องใหม่ ปรับขนาดห้อง',
+                  run: () => {
+                    sideOpen.value = false;
+                    setDecorOpen(false);
+                    setBuildOpen(true);
+                  },
+                },
+                isStaff(role) && {
+                  icon: 'cards',
+                  label: 'จัดวง',
+                  hint: 'เพิ่ม ลบ ตั้งกติกาวงเกม',
+                  run: () => (modal.value = 'tables'),
+                },
+              ]}
+            />
           </div>
           {rooms.map((zid) => {
             const people = byRoom.get(zid);
@@ -2510,47 +2502,240 @@ function BreakModal({ open, onClose, onBreak }: { open: boolean; onClose: () => 
   );
 }
 
+const HELP_TABS = [
+  ['start', 'เริ่มต้น', 'compass'],
+  ['talk', 'คุยกัน', 'chat'],
+  ['home', 'บ้านและห้อง', 'door'],
+  ['games', 'เกม', 'cards'],
+] as const;
+type HelpTab = (typeof HELP_TABS)[number][0];
+/** The games in the help, in the order people meet them (names as the games popup shows them). */
+const HELP_GAMES: [id: string, name: string][] = [
+  ['pokdeng', 'ป๊อกเด้ง'],
+  ['dummy', 'ดัมมี่'],
+  ['spy', 'หาสายลับ'],
+  ['drawguess', 'วาดทายคำ'],
+  ['xo', 'โอเอ็กซ์'],
+  ['hos', 'หมากฮอส'],
+  ['chess', 'หมากรุกสากล'],
+];
+
 function HelpModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  // opens on the tab read last time
+  const [tab, setTabState] = useState<HelpTab>(() => {
+    const t = storeGet<string>('tw-help-tab', 'start');
+    return HELP_TABS.some(([k]) => k === t) ? (t as HelpTab) : 'start';
+  });
+  const setTab = (t: HelpTab) => {
+    setTabState(t);
+    storeSet('tw-help-tab', t);
+  };
   return (
     <Modal open={open} onClose={onClose} icon="help" title="วิธีเล่น" size="md">
       <div class="help">
-        <ul>
-          <li>
-            <b>เดิน</b> WASD หรือลูกศร (กด Shift ค้างเพื่อวิ่ง) หรือคลิกที่พื้น
-          </li>
-          <li>
-            <b>คุยเสียง</b> เปิดไมค์แล้วเดินเข้าใกล้เพื่อน คนที่อยู่ในวงกลมรอบตัวจะได้ยินกัน ยิ่งใกล้ยิ่งดัง
-          </li>
-          <li>
-            <b>ห้องกระซิบ</b> เข้าไปแล้วกดล็อก คนข้างนอกจะไม่ได้ยินและเข้าไม่ได้ ต้องเคาะประตู
-          </li>
-          <li>
-            <b>คอลรวม</b> ทุกคนที่กดเข้าคอลได้ยินกันทั้งบ้าน ไม่ว่าจะอยู่ตรงไหน
-          </li>
-          <li>
-            <b>ห้องประชุม</b> คนในห้องคุยกันได้พร้อมกันสูงสุด 8 คน คนนอกห้องไม่ได้ยิน มี 2 แบบ: <b>ประชุมออนไลน์</b> จอประชุมเต็มจอ หรือ{' '}
-            <b>นั่งในห้อง</b> เห็นทุกคนนั่งรอบโต๊ะบนแผนที่ (เดินเข้าประตูก็เป็นแบบนี้) สลับได้ตลอด · มีแชร์จอ ไวท์บอร์ดของห้อง
-            (กดที่กระดานบนผนังได้) แชทกลางของห้อง ยกมือ และ Daily standup จับเวลาคนละรอบ พร้อมจดวาระและงานที่ต้องทำ
-          </li>
-          <li>
-            <b>ตั้งวง</b> เดินไปที่เสื่อแล้วกด E หรือกดปุ่ม "ตั้งวง" ชวนเพื่อนนั่ง หรือเติมบอท 3 ระดับ
-          </li>
-          <li>
-            <b>ไพ่ป๊อกเด้ง</b> ใหญ่ไปเล็ก: ป๊อกเก้า › ป๊อกแปด (สองใบแรกเท่านั้น) › ตอง ×5 › สเตรทฟลัช ×5 › เรียง ×3 › สามเหลือง (J Q
-            K) ×3 › แต้ม · สองใบดอกเดียวกันหรือคู่ได้สองเด้ง ×2 · สามใบดอกเดียวกันได้สามเด้ง ×3 · ก่อนจั่ว เจ้ามือ "จับสามใบ" หรือ
-            "จับสองใบ" เพื่อเปิดเทียบกับคนกลุ่มนั้นก่อนได้
-          </li>
-          <li>
-            <b>ความยุติธรรม</b> ระบบล็อกลำดับไพ่ด้วย SHA-256 ก่อนให้ผู้เล่นตัดไพ่ จบตาแล้วตรวจได้ที่ปุ่มโล่
-          </li>
-          <li>
-            <b>ชิป</b> รับเงินเดือนวันละ 200 ชิปที่หน้า "ลีก" ชิปไม่มีมูลค่าเป็นเงินและแลกเป็นเงินไม่ได้
-          </li>
-          <li>
-            <b>คีย์ลัด</b> E ใช้ของตรงหน้า · Enter เปิดแชท · Space ค้างเพื่อพูด (ถ้าเปิดโหมดกดค้าง) · Esc ปิดเมนู
-          </li>
-        </ul>
+        <div class="tabs htabs" role="tablist" aria-label="หัวข้อวิธีเล่น">
+          {HELP_TABS.map(([k, label, icon]) => (
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              aria-label={label}
+              aria-selected={tab === k}
+              onClick={() => setTab(k)}
+            >
+              <Icon name={icon} />
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+        {tab === 'start' && (
+          <div role="tabpanel" aria-label="เริ่มต้น">
+            <ul>
+              <li>
+                <b>เดิน</b> WASD หรือลูกศร (กด Shift ค้างเพื่อวิ่ง) หรือคลิกที่พื้น
+              </li>
+              <li>
+                <b>คุยเสียง</b> เปิดไมค์แล้วเดินเข้าใกล้เพื่อน คนที่อยู่ในวงรอบตัวจะได้ยินกัน ยิ่งใกล้ยิ่งดัง
+              </li>
+              <li>
+                <b>ขนาดวงเสียง</b> ปรับได้ที่ "ตั้งค่าเสียง" (สองคน · เล็ก · กลาง · กว้าง) ถ้าวงของใครเล็กกว่า
+                ทั้งสองฝั่งจะได้ยินกันแค่ในวงที่เล็กกว่านั้น
+              </li>
+              <li>
+                <b>สถานะ</b> ตั้งป้ายเหนือชื่อ คนในบ้านเห็น หายเองใน 8 ชั่วโมง · <b>โฟกัส</b> ไม่ต้องได้ยินเสียงคนรอบตัว
+              </li>
+              <li>
+                <b>ปาของ · ความรู้สึก</b> ปุ่มที่แถบล่าง ปาของใส่เพื่อนที่อยู่ใกล้ หรือแสดงความรู้สึกเหนือหัวตัวเอง
+              </li>
+            </ul>
+            <p class="help-keys">
+              <span>
+                <kbd>E</kbd> ใช้ของตรงหน้า
+              </span>
+              <span>
+                <kbd>Enter</kbd> เปิดแชท
+              </span>
+              <span>
+                <kbd>Space</kbd> ค้างเพื่อพูด (โหมดกดค้าง)
+              </span>
+              <span>
+                <kbd>Esc</kbd> ปิดเมนู
+              </span>
+            </p>
+          </div>
+        )}
+        {tab === 'talk' && (
+          <ul role="tabpanel" aria-label="คุยกัน">
+            <li>
+              <b>ห้องประชุม</b> คุยพร้อมกันได้สูงสุด 8 คน คนนอกห้องไม่ได้ยิน มี 2 แบบ: <b>ประชุมออนไลน์</b> จอประชุมเต็มจอ หรือ{' '}
+              <b>นั่งในห้อง</b> นั่งรอบโต๊ะบนแผนที่ (เดินเข้าประตูก็เป็นแบบนี้) สลับได้ตลอด
+            </li>
+            <li>
+              <b>ในห้องประชุม</b> แชร์จอ · ไวท์บอร์ด (กดที่กระดานบนผนัง) · แชทของห้อง · ยกมือ · Daily standup จับเวลาคนละรอบ
+              พร้อมจดวาระและงาน
+            </li>
+            <li>
+              <b>คอลรวม</b> ทุกคนที่กดเข้าคอลได้ยินกันทั้งบ้าน ไม่ว่าจะอยู่ตรงไหน
+            </li>
+            <li>
+              <b>คุยส่วนตัว</b> กดที่เพื่อนแล้วเลือก "คุยกับคนนี้" พอเขารับ คนอื่นจะไม่ได้ยิน
+            </li>
+            <li>
+              <b>แชท</b> กด Enter เปิด คุยทั้งบ้านหรือส่งข้อความส่วนตัว ตอบกลับเป็นเธรด แนบไฟล์ และค้นหาข้อความเก่าได้
+            </li>
+            {PIP_SUPPORTED && (
+              <li>
+                <b>หน้าต่างลอย</b> เปิดไมค์อยู่แล้วสลับไปแท็บอื่น จะมีหน้าต่างเล็กลอยให้เห็นคนที่คุยด้วย กดปิดไมค์ได้ (เปิดเองได้ที่เมนู "อื่น ๆ")
+              </li>
+            )}
+            <li>
+              <b>เพลงในบ้าน</b> ทุกคนใช้คิวเพลงเดียวกัน กด "ฟังด้วย" เพื่อฟังพร้อมกัน วางลิงก์ YouTube หรือพิมพ์ค้นหาเพื่อเพิ่มเพลง
+              ตอนพูดเสียงเพลงจะเบาลงให้เอง
+            </li>
+          </ul>
+        )}
+        {tab === 'home' && (
+          <ul role="tabpanel" aria-label="บ้านและห้อง">
+            <li>
+              <b>ห้องส่วนตัว</b> กด "จองห้องนี้" ที่ห้องว่างในแถบข้าง ได้คนละ 1 ห้อง แต่งห้องตัวเองได้ และยกห้องให้คนอื่นได้ (เขาต้องกดรับก่อน)
+            </li>
+            <li>
+              <b>ล็อกห้อง · เคาะประตู</b> เจ้าของล็อกห้องได้ คนข้างนอกจะไม่ได้ยินและเข้าไม่ได้ ต้องเคาะประตู
+            </li>
+            <li>
+              <b>จัดการบ้าน</b> ปุ่ม "จัดการ" ข้างหัว "ห้อง" สำหรับคนที่มีสิทธิ์: แต่งบ้าน (วางของ ย้ายของ) · สร้างห้อง (ตั้งห้องใหม่ ปรับขนาด) ·
+              จัดวง (เพิ่ม ลบ ตั้งกติกาวงเกม)
+            </li>
+            <li>
+              <b>แถบซ้าย</b> นัดวง (นัดเวลาเล่นหรือประชุม) · ลีก (อันดับและรับชิปรายวัน) · บอร์ด (แปะโน้ต วาดเล่น วาดทายคำ แชร์ไฟล์) ·
+              ประชุม · สมาชิก
+            </li>
+            <li>
+              <b>ชวนเพื่อน</b> ปุ่ม "ชวน" มุมบนของแถบข้าง หรือเมนู "อื่น ๆ" ได้ลิงก์ไปส่งให้เพื่อน
+            </li>
+          </ul>
+        )}
+        {tab === 'games' && (
+          <div role="tabpanel" aria-label="เกม">
+            <ul>
+              <li>
+                <b>ตั้งวง</b> เดินไปที่เสื่อแล้วกด E หรือกดปุ่ม "ตั้งวง" ชวนเพื่อนนั่ง หรือเติมบอท 3 ระดับ
+              </li>
+              <li>
+                <b>ชิป</b> รับเงินเดือนวันละ 200 ชิปที่หน้า "ลีก" ชิปไม่มีมูลค่าเป็นเงินและแลกเป็นเงินไม่ได้
+              </li>
+              <li>
+                <b>ความยุติธรรม</b> ระบบล็อกลำดับไพ่ด้วย SHA-256 ก่อนให้ผู้เล่นตัดไพ่ จบตาแล้วตรวจได้ที่ปุ่มโล่
+              </li>
+            </ul>
+            <h3 class="help-sub">เกมในบ้าน</h3>
+            <div class="help-games">
+              {HELP_GAMES.map(([id, name]) => {
+                const info = GAME_INFO[id];
+                return (
+                  <div key={id} class="help-game">
+                    <b>{name}</b>
+                    {info && (
+                      <>
+                        <span>{info.how}</span>
+                        <small>{info.pills.join(' · ')}</small>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <p class="help-more">กติกาละเอียดของแต่ละเกม เช่น ลำดับไพ่ป๊อกเด้ง ดูได้ในหน้าเกมตอนนั่งเล่น</p>
+          </div>
+        )}
       </div>
     </Modal>
+  );
+}
+
+type ManageAct = { icon: string; label: string; hint: string; run: () => void };
+
+/**
+ * The owner's tools beside the "ห้อง" heading. One "จัดการ" button with a menu, so the heading never grows wider than
+ * the side panel (three buttons there overflowed it once a scrollbar took its width). With only one tool allowed, that
+ * tool is the button itself.
+ */
+function ManageMenu({ acts: all }: { acts: (ManageAct | false)[] }) {
+  const acts = all.filter((a): a is ManageAct => !!a);
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [open]);
+  if (!acts.length) return null;
+  const only = acts.length === 1 ? acts[0] : undefined;
+  if (only)
+    return (
+      <button type="button" class="btn xs" onClick={only.run}>
+        <Icon name={only.icon} />
+        {only.label}
+      </button>
+    );
+  return (
+    <span class="side-acts" ref={box}>
+      <button type="button" class="btn xs" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name="gear" />
+        จัดการ ▾
+      </button>
+      {open && (
+        <div class="side-menu prow-menu" role="menu" aria-label="จัดการบ้าน">
+          {acts.map((a) => (
+            <button
+              key={a.label}
+              type="button"
+              class="pm-it"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                a.run();
+              }}
+            >
+              <Icon name={a.icon} />
+              <span>
+                {a.label}
+                <small>{a.hint}</small>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </span>
   );
 }

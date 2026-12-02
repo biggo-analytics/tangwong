@@ -1,6 +1,6 @@
 import { expect, type Locator, test } from '@playwright/test';
 import { LEGACY_ALL } from '@tangwong/protocol';
-import { closePeople, settledView, twoInHouse } from './helpers';
+import { closePeople, houseTool, settledView, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -76,7 +76,7 @@ test('the house furniture is ordinary: placed once, moved by the owner for a fri
   await expect(a.locator('#wc')).toHaveAttribute('data-legacy', String(N));
 
   // decorate mode: drag the green scooter to the left, the friend sees it there
-  await a.getByRole('button', { name: 'แต่งบ้าน' }).click();
+  await houseTool(a, 'แต่งบ้าน');
   await expect(a.locator('aside.decor')).toBeVisible();
   await zoomOut(cv);
   const bike = await pieceOf(cv, 'legacy-bike-green');

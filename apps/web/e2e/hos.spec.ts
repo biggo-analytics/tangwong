@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { closePeople, onboard, person } from './helpers';
+import { closePeople, houseTool, onboard, person } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -13,7 +13,7 @@ test('the owner opens a ฮอส table, makes a move and the bot replies', asyn
   await p.getByRole('button', { name: 'สร้างบ้าน' }).click();
   await expect(p.getByText('เชื่อมต่อแล้ว')).toBeVisible();
 
-  await p.getByRole('button', { name: 'จัดวง' }).click();
+  await houseTool(p, 'จัดวง');
   const manager = p.getByRole('dialog', { name: 'จัดวงในบ้าน' });
   await manager.getByRole('button', { name: 'เพิ่มวงหมากฮอส' }).click();
   const editor = p.getByRole('dialog', { name: 'เปิดวงหมากฮอสใหม่' });

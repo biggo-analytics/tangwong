@@ -1,5 +1,5 @@
 import { type Browser, expect, type Page, test } from '@playwright/test';
-import { closePeople, onboard, person } from './helpers';
+import { closePeople, houseTool, onboard, person } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -197,7 +197,7 @@ test('one person with two bots: the bots vote when an accusation opens; the tabl
   await p.getByRole('button', { name: 'สร้างบ้าน' }).click();
   await expect(p.getByText('เชื่อมต่อแล้ว')).toBeAttached();
   await p.getByRole('button', { name: /เมนูบ้าน/ }).click();
-  await p.getByRole('button', { name: 'จัดวง' }).click();
+  await houseTool(p, 'จัดวง');
   const manager = p.getByRole('dialog', { name: 'จัดวงในบ้าน' });
   await manager.getByRole('button', { name: 'เพิ่มวงหาสายลับ' }).click();
   const editor = p.getByRole('dialog', { name: 'เปิดวงหาสายลับใหม่' });

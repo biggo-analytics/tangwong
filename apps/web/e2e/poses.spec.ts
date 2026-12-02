@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { POSES } from '@tangwong/protocol';
-import { closePeople, settledView, twoInHouse } from './helpers';
+import { closePeople, houseTool, settledView, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -219,7 +219,7 @@ test('poses: decorate mode, E picks up the piece beside me, I walk with it, E pu
   await addDecor(a, [{ item: 'plant-small', x: px + 10, y: py + 2 }]);
   await expect(cv).toHaveAttribute('data-decor', '1');
   const first = (await cv.getAttribute('data-decor-first'))!;
-  await a.getByRole('button', { name: 'แต่งบ้าน' }).click();
+  await houseTool(a, 'แต่งบ้าน');
   await expect(a.locator('aside.decor')).toBeVisible();
   await expect(cv).toHaveAttribute('data-carry', '');
 

@@ -6,7 +6,7 @@ import { INSTALLED, spotActOf } from '../games';
 import { Modal } from './common';
 
 /** What the games popup says about each game (the modules only carry a name). */
-const INFO: Record<string, { desc: string; pills: string[]; how: string }> = {
+export const GAME_INFO: Record<string, { desc: string; pills: string[]; how: string }> = {
   pokdeng: {
     desc: 'ไพ่ป๊อกเด้งวงเสื่อใต้ถุน ผลัดกันเป็นเจ้ามือ ลงชิปแล้วลุ้นป๊อกแปดป๊อกเก้า',
     pills: ['2 ถึง 7 คน', 'ตาละ 1–2 นาที', 'ใช้ชิป'],
@@ -221,7 +221,7 @@ export function GamesModal(props: {
     <Modal open={props.open} onClose={props.onClose} icon="cards" title="เกม" sub="ชวนคนในบ้านมาเล่นด้วยกัน ไม่ต้องออกจากบ้าน">
       <div class="gm-grid">
         {ENTRIES.map((e) => {
-          const info = INFO[e.id];
+          const info = GAME_INFO[e.id];
           const tables = props.tables.filter((t) => t.game === e.id);
           const players = e.id === 'drawguess' ? props.drawers : tables.flatMap((t) => t.players.map((p) => p.name));
           const seats = tables.reduce((n, t) => n + t.seats, 0);

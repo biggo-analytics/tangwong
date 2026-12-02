@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { planById } from '@tangwong/protocol';
-import { closePeople, lineUp, settledView, twoInHouse } from './helpers';
+import { closePeople, houseTool, lineUp, settledView, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -104,7 +104,7 @@ async function placeRoom(a: Page, cv: Locator, cvB: Locator) {
   await addLand(a, 59, 0, 64, 30);
   await expect(cv).toHaveAttribute('data-land', '1');
   await expect(cvB).toHaveAttribute('data-land', '1');
-  await a.getByRole('button', { name: 'สร้างห้อง' }).click();
+  await houseTool(a, 'สร้างห้อง');
   const panel = a.locator('aside.build');
   await panel.getByRole('button', { name: 'ห้องพร้อมใช้', exact: true }).click();
   await cv.hover();
@@ -251,7 +251,7 @@ test('the office wing in a fresh house: every room has its tall face and an auto
   expect(frames.filter((f) => f.includes('s:'))).toHaveLength(7);
   expect(frames.filter((f) => f.includes('n:'))).toHaveLength(4);
 
-  await a.getByRole('button', { name: 'สร้างห้อง' }).click();
+  await houseTool(a, 'สร้างห้อง');
   await a.getByRole('button', { name: 'เลื่อนดูแผนที่' }).click();
   await centerOn(a, cv, 108, 24);
   await a.waitForTimeout(600);

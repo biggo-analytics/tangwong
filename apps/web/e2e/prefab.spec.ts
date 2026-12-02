@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { PREFABS, prefabById } from '@tangwong/protocol';
-import { closePeople, settledView, twoInHouse } from './helpers';
+import { closePeople, houseTool, settledView, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -93,7 +93,7 @@ test('prefab rooms: pick, see the ghost go green or red with a reason, confirm, 
   await expect(cv).toHaveAttribute('data-land', '1');
   await expect(cvB).toHaveAttribute('data-land', '1');
 
-  await a.getByRole('button', { name: 'สร้างห้อง' }).click();
+  await houseTool(a, 'สร้างห้อง');
   const panel = a.locator('aside.build');
   await panel.getByRole('button', { name: 'ห้องพร้อมใช้', exact: true }).click();
   // every template is a card with a picture, its size and what is in it
@@ -157,7 +157,7 @@ test('prefab rooms: all six templates place, look right, and the furniture is or
   const cvB = b.locator('#wc');
   await addLand(a, 59, 0, 64, 30);
   await expect(cv).toHaveAttribute('data-land', '1');
-  await a.getByRole('button', { name: 'สร้างห้อง' }).click();
+  await houseTool(a, 'สร้างห้อง');
   const panel = a.locator('aside.build');
   await panel.getByRole('button', { name: 'ห้องพร้อมใช้', exact: true }).click();
   await cv.hover();
@@ -199,7 +199,7 @@ test('prefab rooms: all six templates place, look right, and the furniture is or
 
   // furniture is ordinary: in decorate mode the first piece of the first room drags to a new spot, a friend sees it
   await panel.getByRole('button', { name: 'เสร็จ' }).click();
-  await a.getByRole('button', { name: 'แต่งบ้าน' }).click();
+  await houseTool(a, 'แต่งบ้าน');
   const first = prefabById('office-8')!.pieces[0]!;
   await centerOn(a, cv, 61 + 9, 2 + 7);
   const before = (await cv.getAttribute('data-decor-first'))!;

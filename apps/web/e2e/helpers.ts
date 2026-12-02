@@ -171,3 +171,17 @@ export async function settledView(cv: Locator): Promise<string> {
       }),
   );
 }
+
+/**
+ * Opens one of the owner's tools beside the "ห้อง" heading. Someone allowed more than one sees a "จัดการ ▾" menu;
+ * someone allowed only one sees that tool as the button itself.
+ */
+export async function houseTool(p: Page, name: 'แต่งบ้าน' | 'สร้างห้อง' | 'จัดวง') {
+  const menu = p.getByRole('button', { name: 'จัดการ ▾' });
+  const direct = p.getByRole('button', { name, exact: true });
+  await expect(menu.or(direct).first()).toBeVisible();
+  if (await menu.isVisible()) {
+    await menu.click();
+    await p.getByRole('menuitem', { name: new RegExp(`^${name}`) }).click();
+  } else await direct.click();
+}

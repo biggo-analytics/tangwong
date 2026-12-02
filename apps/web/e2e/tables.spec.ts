@@ -1,5 +1,5 @@
 import { devices, expect, test } from '@playwright/test';
-import { closePeople, onboard, person, twoInHouse } from './helpers';
+import { closePeople, houseTool, onboard, person, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -11,7 +11,7 @@ test('the owner opens a second table with its own stakes, changes it while a fri
 
   // only the owner (and moderators) see the table manager
   await expect(b.getByRole('button', { name: 'จัดวง' })).toHaveCount(0);
-  await a.getByRole('button', { name: 'จัดวง' }).click();
+  await houseTool(a, 'จัดวง');
   const manager = a.getByRole('dialog', { name: 'จัดวงในบ้าน' });
   await expect(manager.locator('.tlist li')).toHaveCount(3); // pok deng, dummy and the XO lawn's table
   await manager.getByRole('button', { name: 'เพิ่มวงป๊อกเด้ง' }).click();
@@ -54,7 +54,7 @@ test('the owner opens a second table with its own stakes, changes it while a fri
   await b.keyboard.press('Escape');
 
   // the owner raises the stakes; the friend at the table is told and the new limits show
-  await a.getByRole('button', { name: 'จัดวง' }).click();
+  await houseTool(a, 'จัดวง');
   await manager.getByRole('button', { name: 'แก้กติกา วงเซียน' }).click();
   const edit = a.getByRole('dialog', { name: 'แก้วงเซียน' });
   await edit.getByRole('button', { name: /^กลาง/ }).click();
@@ -87,7 +87,7 @@ test('the table editor fits a phone screen', async ({ browser }) => {
   await p.getByRole('button', { name: 'สร้างบ้าน' }).click();
   await expect(p.getByText('เชื่อมต่อแล้ว')).toBeAttached();
   await p.getByRole('button', { name: /เมนูบ้าน/ }).click();
-  await p.getByRole('button', { name: 'จัดวง' }).click();
+  await houseTool(p, 'จัดวง');
   await p.getByRole('button', { name: 'เพิ่มวงดัมมี่' }).click();
   const editor = p.getByRole('dialog', { name: 'เปิดวงดัมมี่ใหม่' });
   await editor.getByRole('button', { name: '1,000 แต้ม' }).click();

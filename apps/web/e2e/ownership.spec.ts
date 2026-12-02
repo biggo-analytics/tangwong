@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { closePeople, lineUp, settledView, twoInHouse } from './helpers';
+import { closePeople, houseTool, lineUp, settledView, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -86,7 +86,7 @@ test('room ownership: claim, name plate, lock, knock at the door, let in, stay, 
   await expect(cvB).toHaveAttribute('data-land', '1');
 
   // A places a private room (ห้องพร้อมใช้) near the first house
-  await a.getByRole('button', { name: 'สร้างห้อง' }).click();
+  await houseTool(a, 'สร้างห้อง');
   const panel = a.locator('aside.build');
   await panel.getByRole('button', { name: 'ห้องพร้อมใช้', exact: true }).click();
   await cv.hover();
@@ -201,7 +201,7 @@ test('the name plate is tappable: a card to reserve, lock and knock right at the
   const cvB = b.locator('#wc');
   await addLand(a, 59, 0, 64, 30);
   await expect(cv).toHaveAttribute('data-land', '1');
-  await a.getByRole('button', { name: 'สร้างห้อง' }).click();
+  await houseTool(a, 'สร้างห้อง');
   const panel = a.locator('aside.build');
   await panel.getByRole('button', { name: 'ห้องพร้อมใช้', exact: true }).click();
   await cv.hover();

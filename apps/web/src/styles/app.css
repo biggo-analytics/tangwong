@@ -740,8 +740,8 @@ kbd {
   background: rgba(255, 255, 255, 0.2);
 }
 .nearby .btn.primary {
-  background: #5b60f0;
-  color: #fff;
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 .dock {
   position: absolute;
@@ -792,11 +792,11 @@ kbd {
   color: #74e6a2;
 }
 .dk.accent {
-  background: #5b60f0;
-  color: #fff;
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 .dk.accent:hover {
-  background: #6a6ff5;
+  background: color-mix(in srgb, var(--accent) 88%, #fff);
 }
 .dsep {
   width: 1px;

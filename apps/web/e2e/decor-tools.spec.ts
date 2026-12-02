@@ -1,6 +1,6 @@
 import { type Browser, expect, type Locator, type Page, test } from '@playwright/test';
 import { isDeskItem, prefabById, roomFloor } from '@tangwong/protocol';
-import { closePeople, lineUp, onboard, person, settledView } from './helpers';
+import { closePeople, houseTool, lineUp, onboard, person, settledView } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -82,7 +82,7 @@ test('piece toolbar: order, copy, delete at once with an undo bar, the Del key',
   ]);
   await expect(cv).toHaveAttribute('data-rooms', '1');
   await expect(cv).toHaveAttribute('data-decor', '2');
-  await a.getByRole('button', { name: 'แต่งบ้าน' }).click();
+  await houseTool(a, 'แต่งบ้าน');
   await expect(a.locator('aside.decor')).toBeVisible();
   await expect(a.locator('.decor-keys')).toContainText('Del ลบที่เลือก');
   await panTo(a, cv, X0 + 40, BASE - 10);
@@ -200,7 +200,7 @@ test('box selection: Shift + drag, rugs, toggle one out, delete N pieces and und
     piece('bonsai', 180),
   ]);
   await expect(cv).toHaveAttribute('data-decor', '5');
-  await a.getByRole('button', { name: 'แต่งบ้าน' }).click();
+  await houseTool(a, 'แต่งบ้าน');
   await panTo(a, cv, X0 + 100, BASE - 10);
   const tl = await mp(cv, X0 + 4, BASE - 40);
   const br = await mp(cv, X0 + 130, BASE + 14);
@@ -293,7 +293,7 @@ test('room menu in build mode: right-click shows what this person may use; delet
     { t: 'room.own', id: 2, op: 'claim' },
   ]);
   await expect(cv).toHaveAttribute('data-rooms', '3');
-  await a.getByRole('button', { name: 'สร้างห้อง' }).click();
+  await houseTool(a, 'สร้างห้อง');
   const panel = a.locator('aside.build');
   await expect(panel).toBeVisible();
   await panTo(a, cv, 73 * 16, 5 * 16);
@@ -473,7 +473,7 @@ test('hover on a chess piece: a gold outline follows the sprite, not the stretch
 }) => {
   const errors: string[] = [];
   const p = await soloHouse(browser, errors, 'บ้านหมากรุกโฮเวอร์');
-  await p.getByRole('button', { name: 'จัดวง' }).click();
+  await houseTool(p, 'จัดวง');
   const manager = p.getByRole('dialog', { name: 'จัดวงในบ้าน' });
   await manager.getByRole('button', { name: 'เพิ่มวงหมากรุกสากล' }).click();
   const editor = p.getByRole('dialog', { name: 'เปิดวงหมากรุกสากลใหม่' });

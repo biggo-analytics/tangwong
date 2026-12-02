@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { closePeople, twoInHouse } from './helpers';
+import { closePeople, houseTool, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
 test('a planted tree starts as a seedling and grows as days pass', async ({ browser }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านปลูกต้นไม้');
-  await a.getByRole('button', { name: 'แต่งบ้าน' }).click();
+  await houseTool(a, 'แต่งบ้าน');
   const tile = a.getByRole('button', { name: 'ต้นไม้ (ปลูกแล้วโต)' });
   await expect(tile).toBeVisible();
   await expect(tile).toContainText('โตทุกวัน · 3 วันเต็มต้น');
@@ -42,7 +42,7 @@ test('a planted tree starts as a seedling and grows as days pass', async ({ brow
 test('a tree of a chosen size: placed full grown, "ปรับขนาด" steps through the 4 sizes', async ({ browser }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านเลือกขนาดต้นไม้');
-  await a.getByRole('button', { name: 'แต่งบ้าน' }).click();
+  await houseTool(a, 'แต่งบ้าน');
   const tile = a.getByRole('button', { name: 'ต้นไม้ (เลือกขนาด)' });
   await expect(tile).toContainText('ปรับได้ 4 ขนาด');
   await tile.click();
