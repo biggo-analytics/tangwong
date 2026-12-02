@@ -57,5 +57,5 @@ packages/protocol   ข้อความทุกชนิด (Valibot) + binar
 ## ตัวเลขปัจจุบัน
 
 - Worker bundle ~262 KiB (gzip ~65 KiB)
-- Web app JS ~329 KiB (gzip ~102 KiB) + CSS ~108 KiB (gzip ~22 KiB) · งบใน CI 250 KiB gzip · ห้องประชุมเพิ่มราว 11 KiB gzip
+- Web app JS ~1,165 KiB (gzip ~328 KiB) + CSS ~191 KiB (gzip ~38 KiB) รวม gzip ~355 KiB (30 พ.ย. 2026 หลังเพิ่มตัวสร้างห้อง ของแต่งบ้าน เกม และแชท) · งบใน CI 400 KiB gzip
 - Test: sdk 19 · pokdeng 57 · dummy 32 · xo 12 · games 15 · meeting 19 · protocol 7 · worker 58 · web unit 13 + PWA 3 · e2e (Chrome + WebKit) รวมห้องประชุม

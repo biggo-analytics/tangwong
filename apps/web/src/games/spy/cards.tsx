@@ -1,0 +1,198 @@
+import type { BotStyle } from '@tangwong/games';
+import type { Look } from '@tangwong/protocol';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { pxSvg } from '../../art/spy-icons';
+import { avatarOf, drawPlaceIcon, placeCard, spyCard } from '../../art/spy-looks';
+import { drawBack, drawHead, H, loadSpyArt, SCENES, W } from '../../art/spy-scenes';
+
+/** A pixel icon of the หาสายลับ screens (SVG drawn from the game's own 9x9 format), never an emoji. */
+export function Px({ name }: { name: string }) {
+  return <i class="px" aria-hidden="true" dangerouslySetInnerHTML={{ __html: pxSvg(name) }} />;
+}
+
+/** A player's head (16x20) from their layered look, for the player chips. */
+const BOT_FIGURES: Record<BotStyle, { outfit: number; hair: number; body: number; eyes: number }> = {
+  easy: { outfit: 18, hair: 28, body: 6, eyes: 5 },
+  bold: { outfit: 100, hair: 120, body: 1, eyes: 1 },
+  hard: { outfit: 45, hair: 56, body: 2, eyes: 2 },
+};
+export function Head({ look, bot }: { look: Look | undefined | null; bot: BotStyle | null }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const key = bot ?? JSON.stringify(look?.lz ?? look?.skin ?? 0);
+  useEffect(() => {
+    const cv = ref.current;
+    if (!cv) return;
+    let on = true;
+    const a = avatarOf(look);
+    const fig = bot
+      ? { x: 0, base: 0, ...BOT_FIGURES[bot] }
+      : { x: 0, base: 0, outfit: a.outfit ?? 74, hair: a.hair ?? 56, body: a.body, eyes: a.eyes };
+    void loadSpyArt().then(() => {
+      if (!on) return;
+      cv.getContext('2d')?.clearRect(0, 0, cv.width, cv.height);
+      return drawHead(cv, fig);
+    });
+    return () => {
+      on = false;
+    };
+  }, [key]);
+  return <canvas ref={ref} class="spy-head" width={16} height={20} />;
+}
+
+/** A 112x80 card picture shown crisp; `ready` is set when it has been drawn. */
+function Scene({ pic, back }: { pic: Promise<HTMLCanvasElement> | null; back?: { floor: number; dim: boolean } }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const cv = ref.current;
+    if (!cv) return;
+    let on = true;
+    setReady(false);
+    const g = cv.getContext('2d')!;
+    g.imageSmoothingEnabled = false;
+    if (back)
+      void loadSpyArt().then(() => {
+        if (!on) return;
+        drawBack(cv, back.floor, back.dim);
+        setReady(true);
+      });
+    else
+      void pic?.then((src) => {
+        if (!on) return;
+        g.clearRect(0, 0, W, H);
+        g.drawImage(src, 0, 0);
+        setReady(true);
+      });
+    return () => {
+      on = false;
+    };
+  }, [pic, back?.floor, back?.dim]);
+  return (
+    <canvas
+      ref={ref}
+      class={back ? 'spy-scene back' : 'spy-scene'}
+      width={W}
+      height={H}
+      data-ready={ready ? '1' : '0'}
+    />
+  );
+}
+
+/** The location's icon (24x24). */
+function PlaceIcon({ location }: { location: string | null }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const cv = ref.current;
+    if (!cv) return;
+    let on = true;
+    cv.getContext('2d')?.clearRect(0, 0, cv.width, cv.height);
+    if (location) void loadSpyArt().then(() => on && drawPlaceIcon(cv, location));
+    return () => {
+      on = false;
+    };
+  }, [location]);
+  return <canvas ref={ref} class="spy-ico" width={24} height={24} />;
+}
+
+/** The mask shown instead of a hidden word. */
+const mask = (n: number) => '•'.repeat(n);
+
+/**
+ * The player's card: the place (or the spy's room) in a picture with the player's own avatar, the place and role as words,
+ * and the hide button. Hold the button to peek, tap it to hide or show for good.
+ */
+export function GameCard(props: {
+  /** The place and role of a non-spy; null for the spy. */
+  place: { id: string; name: string; role: string; roleIndex: number } | null;
+  look: Look | undefined | null;
+  /** Reported up so the folded panel's summary can hide too. */
+  onHidden?: (hidden: boolean) => void;
+  compact?: boolean;
+}) {
+  const [hidden, setHidden] = useState(false);
+  const t0 = useRef(0);
+  const was = useRef(false);
+  const set = (h: boolean) => {
+    setHidden(h);
+    props.onHidden?.(h);
+  };
+  const up = () => {
+    if (!t0.current) return;
+    const held = performance.now() - t0.current > 300;
+    t0.current = 0;
+    // hidden before: a hold only peeked (hide again), a tap shows for good; shown before: a tap hides
+    set(was.current ? held : true);
+  };
+  const place = props.place;
+  const isSpy = !place;
+  const spec = SCENES[place?.id ?? 'spy'];
+  const pic = isSpy ? spyCard() : placeCard(place.id, place.roleIndex, props.look);
+  return (
+    <article
+      class={`spy-gcard${isSpy ? ' spy' : ''}${props.compact ? ' compact' : ''}`}
+      data-state={hidden ? 'hidden' : 'shown'}
+      aria-label="การ์ดของคุณ"
+    >
+      <div class="scene-box">
+        {hidden ? <Scene pic={null} back={{ floor: spec?.floor ?? 0, dim: !!spec?.dim }} /> : <Scene pic={pic} />}
+      </div>
+      <div class="gc-info">
+        <div class="gc-nm">
+          <PlaceIcon location={hidden ? null : (place?.id ?? 'spy')} />
+          <div>
+            <small>{isSpy ? 'บทบาทลับ' : 'สถานที่'}</small>
+            <b data-card-place>{hidden ? mask(isSpy ? 8 : 6) : isSpy ? 'คุณคือสายลับ' : place.name}</b>
+          </div>
+        </div>
+        <div class="gc-role" data-card-role>
+          {isSpy ? (
+            hidden ? (
+              mask(15)
+            ) : (
+              'ฟังให้ดี แล้วเดาว่าทุกคนอยู่ที่ไหน'
+            )
+          ) : (
+            <>
+              บทบาท: <b>{hidden ? mask(4) : place.role}</b>
+            </>
+          )}
+        </div>
+        <button
+          type="button"
+          class="gc-btn"
+          aria-pressed={hidden}
+          onPointerDown={() => {
+            t0.current = performance.now();
+            was.current = hidden;
+            if (hidden) set(false);
+          }}
+          onPointerUp={up}
+          onPointerLeave={() => {
+            if (t0.current && was.current) up();
+          }}
+          onPointerCancel={() => {
+            t0.current = 0;
+          }}
+          onKeyDown={(e) => {
+            if (e.code === 'Space' || e.code === 'Enter') {
+              e.preventDefault();
+              set(!hidden);
+            }
+          }}
+        >
+          <Px name={hidden ? 'eye' : 'eyeOff'} />
+          <span>{hidden ? 'แสดงการ์ด' : 'ซ่อนการ์ด'}</span>
+        </button>
+      </div>
+    </article>
+  );
+}
+
+/** A result card: the place as it was, drawn with the viewer's avatar (no hide button, nothing secret left). */
+export function PlacePicture(props: { location: string; role: number; look: Look | undefined | null }) {
+  return (
+    <div class="scene-box">
+      <Scene pic={placeCard(props.location, props.role, props.look)} />
+    </div>
+  );
+}

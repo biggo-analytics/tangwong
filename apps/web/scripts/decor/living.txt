@@ -1,0 +1,57 @@
+# living room (2_Living_Room_Singles) and conference hall (13_Conference_Hall_Singles)
+living 1 | cabinet-purple | ตู้ไม้ลายทองสีม่วง | purple gold cabinet | furniture | kw:ตู้
+living 2 | console-purple-table | โต๊ะเก็บของสีม่วง | purple console table | furniture | kw:โต๊ะ
+living 3 | bench-purple | ม้านั่งนวมสีม่วง | purple cushioned bench | seat | sit kw:bench
+living 7 | chest-purple | หีบเก็บของสีม่วง | purple chest | furniture | kw:หีบ
+living 17 | plant-ficus | ต้นไทรใบใหญ่ในกระถาง | ficus in a pot | plant | kw:ไม้ประดับ,ต้นไม้
+living 18 | plant-shrub | พุ่มไม้ในกระถาง | potted shrub | plant | kw:ไม้ประดับ,ต้นไม้
+living 19 | vanity-1 | โต๊ะเครื่องแป้งกระจก | vanity with mirror | furniture | kw:โต๊ะแป้ง
+living 21 | vanity-2 | โต๊ะเครื่องแป้งมีของ | vanity with things | furniture | kw:โต๊ะแป้ง
+living 23 | vanity-3 | โต๊ะเครื่องแป้งไม้อ่อน | light vanity | furniture | kw:โต๊ะแป้ง
+living 25 | vanity-4 | โต๊ะเครื่องแป้งสมุดและกระจก | vanity with books | furniture | kw:โต๊ะแป้ง
+living 29 | table-cream-long | โต๊ะยาวสีครีม | long cream table | furniture | kw:โต๊ะ
+living 31 | table-cream-books | โต๊ะสีครีมวางหนังสือ | cream table with books | furniture | kw:โต๊ะ
+living 33 | table-cream-2 | โต๊ะยาวลายครีม | long patterned table | furniture | kw:โต๊ะ
+living 35 | table-cream-mirror | โต๊ะสีครีมมีกระจก | cream table with mirror | furniture | kw:โต๊ะ
+living 39 | cabinet-wood-low | ตู้ไม้เตี้ยบานคู่ | low wood cabinet | furniture | kw:ตู้
+living 40 | cabinet-glass-low | ตู้ไม้เตี้ยบานกระจก | low glass cabinet | furniture | kw:ตู้
+living 103 | cabinet-orange | ตู้ไม้สีส้มบานคู่ | orange cabinet | furniture | kw:ตู้
+living 47 | plant-stand | โต๊ะวางต้นไม้ | plant stand | plant | kw:ต้นไม้
+living 48 | plant-basket | ตะกร้าไม้ประดับ | plant basket | plant | kw:ต้นไม้
+living 50 | fruit-basket-purple | ตะกร้าผลไม้สีม่วง | purple fruit basket | deco | eat kw:ผลไม้
+living 106 | fruit-basket-big | ตะกร้าผลไม้ใหญ่ | big fruit basket | deco | eat kw:ผลไม้
+living 53 | desk-plain | โต๊ะไม้เตี้ยลิ้นชัก | wood drawer table | furniture | kw:โต๊ะ
+living 54 | desk-mirror | โต๊ะลิ้นชักมีกระจก | drawer table with mirror | furniture | kw:โต๊ะ
+living 56 | desk-books | โต๊ะลิ้นชักวางหนังสือ | drawer desk with books | furniture | kw:โต๊ะ
+living 57 | desk-dark | โต๊ะลิ้นชักไม้เข้ม | dark drawer table | furniture | kw:โต๊ะ
+living 64 | side-table-plant | โต๊ะข้างมีต้นไม้ | side table with plant | furniture | kw:โต๊ะ
+living 66 | side-table-fruit | โต๊ะข้างมีผลไม้ | side table with fruit | furniture | kw:โต๊ะ
+living 68 | side-table-purple | โต๊ะข้างมีดอกไม้ม่วง | side table with flowers | furniture | kw:โต๊ะ
+living 74 | lamp-cream-big | โคมไฟตั้งโต๊ะสีขาวนวล | white table lamp | light | lamp
+living 75 | lamp-red-2 | โคมไฟตั้งโต๊ะสีแดงเรียว | slim red table lamp | light | lamp
+living 76 | lamp-beige | โคมไฟตั้งโต๊ะสีเบจ | beige table lamp | light | lamp
+living 77 | lamp-blue-2 | โคมไฟตั้งโต๊ะสีฟ้าเรียว | slim blue table lamp | light | lamp
+living 78 | lamp-white-square | โคมไฟตั้งโต๊ะทรงเหลี่ยม | square table lamp | light | lamp
+living 80 | floor-lamp-blue-2 | โคมไฟตั้งพื้นสีฟ้า ขาสามขา | blue tripod floor lamp | light | lamp
+living 82 | floor-lamp-red-2 | โคมไฟตั้งพื้นสีแดง ขาสามขา | red tripod floor lamp | light | lamp
+living 85 | floor-lamp-blue-3 | โคมไฟตั้งพื้นสีฟ้าเรียว | slim blue floor lamp | light | lamp
+living 86 | floor-lamp-red-3 | โคมไฟตั้งพื้นสีแดงเรียว | slim red floor lamp | light | lamp
+living 88 | floor-lamp-white-2 | โคมไฟตั้งพื้นสีขาวขาสามขา | white tripod floor lamp | light | lamp
+living 89 | clock-small | นาฬิกาตั้งพื้นเล็ก | small floor clock | furniture | kw:นาฬิกา
+living 91 | cabinet-window | ตู้โชว์บานกระจก | display cabinet | furniture | kw:ตู้
+living 107 | stove-wood-grey | เตาผิงหน้าเหลี่ยมสีเทา | grey fireplace | furniture | kw:เตาผิง,fireplace
+living 109 | stove-wood-yellow | เตาผิงสีเหลือง | yellow fireplace | furniture | kw:เตาผิง,fireplace
+living 111 | stove-wood-white | เตาผิงสีขาว | white fireplace | furniture | kw:เตาผิง,fireplace
+living 113 | stove-wood-brick | เตาผิงอิฐ | brick fireplace | furniture | kw:เตาผิง,fireplace
+living 118 | firewood-rack | ชั้นฟืน | firewood rack | deco | kw:ฟืน
+living 120 | firewood-stack | กองฟืนในชั้น | firewood stack | deco | kw:ฟืน
+conf 28 | pc-desk-mic | โต๊ะไมค์ประชุม | mic desk | office | kw:โต๊ะ
+conf 29 | pc-desk-blue | โต๊ะจอฟ้า | desk with blue screen | office | kw:โต๊ะ,จอ
+conf 31 | pc-desk-grey | โต๊ะจอเทา | desk with grey screen | office | kw:โต๊ะ,จอ
+conf 41 | kiosk | ตู้บริการอัตโนมัติ | service kiosk | office | kw:ตู้
+conf 43 | door-panel | ตู้ประตูบานเรียบมีจอ | panel cabinet with screen | office | kw:ตู้
+conf 57 | pouf-orange | เก้าอี้นวมเตี้ยสีส้ม | orange pouf | seat | sit kw:pouf
+conf 60 | carpet-red-small | พรมแดงเล็ก | small red carpet | rug
+conf 62 | carpet-maroon-small | พรมแดงเข้มเล็ก | small maroon carpet | rug
+conf 63 | carpet-blue-small | พรมน้ำเงินเล็ก | small blue carpet | rug
+conf 65 | carpet-blue-small-2 | พรมน้ำเงินเล็ก ขอบส้ม | small blue carpet (orange edge) | rug

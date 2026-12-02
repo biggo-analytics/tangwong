@@ -89,7 +89,7 @@ gh pr create                                       # หรือเปิดจ
 | `preview`           | deploy branch นี้แยกข้อมูล (เริ่มว่าง) แล้ว comment ลิงก์ใน PR                  | —    |
 | CodeQL              | สแกนความปลอดภัย                                                        | —    |
 
-- e2e พัง: ดาวน์โหลด artifact `playwright-traces` แล้ว `pnpm --filter @tangwong/web exec playwright show-trace <zip>`
+- e2e พัง: ดาวน์โหลด artifact `playwright-traces-<ชุด>` (e2e แบ่ง 4 ชุด) แล้ว `pnpm --filter @tangwong/web exec playwright show-trace <zip>`
 - code owner รีวิว · ตอบทุก comment, push แก้เป็น commit ใหม่ แล้วกดขอรีวิวอีกรอบ (push ใหม่ล้าง approve เดิม) · comment `nit:` ไม่บังคับแก้
 - `main` เดินหน้าไปแล้ว: กด **Update branch** ใน PR
 

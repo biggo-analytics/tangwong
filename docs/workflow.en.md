@@ -89,7 +89,7 @@ gh pr create                                       # or use the GitHub page
 | `preview`           | deploys your branch with its own empty data and comments the link                        | no       |
 | CodeQL              | security scan                                                                            | no       |
 
-- A failed e2e uploads `playwright-traces`; open it with `pnpm --filter @tangwong/web exec playwright show-trace <zip>`.
+- A failed e2e shard uploads `playwright-traces-<shard>` (e2e runs in 4 shards); open it with `pnpm --filter @tangwong/web exec playwright show-trace <zip>`.
 - A code owner reviews. Answer every comment, push fixes as new commits, then re-request a review (a new push clears the old approval). `nit:` comments are optional.
 - `main` moved on? Press **Update branch** on the PR.
 

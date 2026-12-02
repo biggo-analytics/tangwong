@@ -28,9 +28,9 @@ export const VIEW_UPDATE_DAYS = 3;
 export const KEEP_HISTORY = 10;
 /** Strokes kept on the meeting whiteboard. */
 export const MAX_WB_STROKES = 1500;
-/** The meeting chat (แชทกลาง of the room): longest message and how many are kept. */
+/** The meeting chat (แชทกลาง of the room): longest message. Every message is kept; history is read a page at a time. */
 export const CHAT_TEXT_MAX = 500;
-export const KEEP_MEET_CHAT = 200;
+export const MEET_CHAT_PAGE = 100;
 /** A standup still open after this long was abandoned; starting a new one closes it. */
 export const STALE_STANDUP_MS = 3 * 3_600_000;
 /** Shown in place of a name after that person asked to be forgotten. */

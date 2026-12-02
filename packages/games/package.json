@@ -12,9 +12,12 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
+    "@tangwong/game-chess": "workspace:*",
     "@tangwong/game-dummy": "workspace:*",
+    "@tangwong/game-hos": "workspace:*",
     "@tangwong/game-pokdeng": "workspace:*",
     "@tangwong/game-sdk": "workspace:*",
+    "@tangwong/game-spy": "workspace:*",
     "@tangwong/game-xo": "workspace:*",
     "valibot": "1.5.0"
   },

@@ -1,0 +1,52 @@
+# gym (8_Gym_Singles)
+gym 73 | gym-ball-blue | ลูกบอลโยคะสีฟ้า | blue exercise ball | sport | kw:ลูกบอล,ฟิตเนส
+gym 75 | gym-ball-red | ลูกบอลโยคะสีแดง | red exercise ball | sport | kw:ลูกบอล,ฟิตเนส
+gym 77 | gym-ball-pink | ลูกบอลโยคะสีชมพู | pink exercise ball | sport | kw:ลูกบอล,ฟิตเนส
+gym 79 | beanbag-sport-blue | เก้าอี้บีนแบ็กสีฟ้า | blue bean bag | seat | sit kw:บีนแบ็ก,beanbag
+gym 80 | beanbag-sport-red | เก้าอี้บีนแบ็กสีแดง | red bean bag | seat | sit kw:บีนแบ็ก,beanbag
+gym 81 | beanbag-sport-pink | เก้าอี้บีนแบ็กสีชมพู | pink bean bag | seat | sit kw:บีนแบ็ก,beanbag
+gym 83 | dumbbell-rack | ที่วางดัมเบลสองชั้น | dumbbell rack | sport | kw:ดัมเบล
+gym 84 | dumbbell-rack-2 | ที่วางดัมเบลสี่ตัว | four-dumbbell rack | sport | kw:ดัมเบล
+gym 89 | barbell-short | บาร์เบลสั้น | short barbell | sport | kw:บาร์เบล
+gym 91 | gym-machine | เครื่องออกกำลังกายยกน้ำหนัก | weight machine | sport | kw:ฟิตเนส
+gym 92 | gym-frame-blue | เครื่องออกกำลังกายโครงฟ้า | blue gym frame | sport | kw:ฟิตเนส
+gym 93 | exercise-bike | จักรยานออกกำลังกาย | exercise bike | sport | kw:ปั่นจักรยาน
+gym 94 | exercise-bike-2 | จักรยานออกกำลังกาย แบบ 2 | exercise bike (2) | sport | kw:ปั่นจักรยาน
+gym 95 | treadmill-front | ลู่วิ่งไฟฟ้า | treadmill | sport | kw:ลู่วิ่ง
+gym 96 | cross-trainer | เครื่องเดินวงรี | cross trainer | sport | kw:ฟิตเนส
+gym 97 | bench-press | เครื่องเบนช์เพรส | bench press | sport | kw:ยกน้ำหนัก
+gym 100 | radio-grey | วิทยุสีเทา | grey radio | deco | kw:radio
+gym 102 | tires-stack | กองยางรถ | stack of tires | sport | kw:ยาง
+gym 104 | tire | ยางรถ | tire | sport | kw:ยาง
+gym 106 | kettlebell | เคตเทิลเบล | kettlebell | sport
+gym 108 | dumbbell-grey | ดัมเบลสีเทา | grey dumbbell | sport | kw:ดัมเบล
+gym 110 | dumbbell-blue | ดัมเบลสีฟ้า | blue dumbbell | sport | kw:ดัมเบล
+gym 112 | dumbbell-red | ดัมเบลสีแดง | red dumbbell | sport | kw:ดัมเบล
+gym 117 | gym-mirror-wide | กระจกยิมบานใหญ่ | wide gym mirror | wall | kw:กระจก
+gym 128 | gym-mirror-blue | กระจกยิมสีฟ้า | blue gym mirror | wall | kw:กระจก
+gym 131 | gym-mirror-blue-wide | กระจกยิมสีฟ้าบานกว้าง | wide blue gym mirror | wall | kw:กระจก
+gym 120 | fit-ball-red | บอลฟิตเนสสีแดง | red fitness ball | sport | kw:ลูกบอล
+gym 121 | fit-ball-blue | บอลฟิตเนสสีฟ้า | blue fitness ball | sport | kw:ลูกบอล
+gym 122 | fit-ball-green | บอลฟิตเนสสีเขียว | green fitness ball | sport | kw:ลูกบอล
+gym 144 | barbell-long | บาร์เบลยาว | long barbell | sport | kw:บาร์เบล
+gym 163 | weight-plate | แผ่นน้ำหนัก | weight plate | sport
+gym 164 | plates-stack | แผ่นน้ำหนักซ้อนกอง | stack of weight plates | sport
+gym 165 | plates-pile | แผ่นน้ำหนักกองใหญ่ | pile of weight plates | sport
+gym 166 | weight-rack-1 | ชั้นวางดัมเบลยาว | long dumbbell rack | sport | kw:ดัมเบล
+gym 167 | weight-rack-2 | ชั้นวางดัมเบลหลายชั้น | multi-tier dumbbell rack | sport | kw:ดัมเบล
+gym 169 | weight-rack-3 | ชั้นวางดัมเบลเต็มชั้น | full dumbbell rack | sport | kw:ดัมเบล
+gym 172 | dumbbell-tree | ต้นไม้ดัมเบล | dumbbell tree | sport | kw:ดัมเบล
+gym 176 | punch-bag-hang | กระสอบทรายแขวน | hanging punch bag | sport | kw:ชกมวย
+gym 180 | punch-bag-red | กระสอบทรายตั้งพื้น | standing punch bag | sport | kw:ชกมวย
+gym 182 | punch-bag-hang-2 | กระสอบทรายแขวน แบบ 2 | hanging punch bag (2) | sport | kw:ชกมวย
+gym 184 | boombox | วิทยุเทปพกพา | boombox | deco | kw:radio
+gym 186 | treadmill-big | ลู่วิ่งไฟฟ้ารุ่นใหญ่ | big treadmill | sport | kw:ลู่วิ่ง
+gym 192 | gym-bench-1 | เครื่องฝึกกล้ามเนื้อ | strength trainer | sport | kw:ฟิตเนส
+gym 193 | gym-bench-2 | เครื่องยกน้ำหนักแบบนอน | lying weight press | sport | kw:ฟิตเนส
+gym 194 | gym-bench-3 | เครื่องฝึกแขนและอก | arm and chest trainer | sport | kw:ฟิตเนส
+gym 195 | yoga-mat-green | เสื่อโยคะสีเขียว | green yoga mat | rug | kw:โยคะ
+gym 196 | yoga-mat-grey | เสื่อโยคะสีเทา | grey yoga mat | rug | kw:โยคะ
+gym 197 | yoga-mat-orange | เสื่อโยคะสีส้ม | orange yoga mat | rug | kw:โยคะ
+gym 198 | yoga-mat-green-v | เสื่อโยคะสีเขียว (แนวตั้ง) | green yoga mat (vertical) | rug | kw:โยคะ
+gym 200 | yoga-mat-orange-v | เสื่อโยคะสีส้ม (แนวตั้ง) | orange yoga mat (vertical) | rug | kw:โยคะ
+gym 202 | gym-pad | เบาะรองยิม | gym pad | rug

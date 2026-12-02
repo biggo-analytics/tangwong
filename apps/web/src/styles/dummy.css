@@ -1,0 +1,626 @@
+/* ---------- Dummy table: the same wooden table, felt mat and lamp as Pok Deng ---------- */
+.tview.dview {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.tview.dview > .d-foot {
+  grid-column: 1;
+}
+.d-stage {
+  --por: 68px;
+  --cw: 60px;
+}
+.d-stage .mat {
+  left: 11%;
+  right: 11%;
+  top: 21%;
+  bottom: 21%;
+}
+.d-stage .muted {
+  color: rgba(244, 238, 223, 0.82);
+}
+
+/* what lies on the felt: melds at the four sides, the draw pile and the discard pile in the middle */
+.d-felt {
+  position: absolute;
+  left: 11%;
+  right: 11%;
+  top: 21%;
+  bottom: 21%;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "t t t"
+    "l c r"
+    "b b b";
+  gap: 6px 10px;
+  padding: 20px 26px 54px;
+  color: #f4eedf;
+  pointer-events: none;
+}
+.d-felt > * {
+  pointer-events: auto;
+}
+.d-mid {
+  grid-area: c;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 34px;
+  min-width: 0;
+  min-height: 0;
+}
+.d-stock {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.d-stock small {
+  font-size: 12px;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+}
+.d-pile {
+  --cw: 60px;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  min-width: 0;
+  max-width: 560px;
+  padding: 16px 0 4px;
+}
+/* one tidy row: each card gives up half its width, and the row squeezes evenly when the pile grows */
+.d-pc {
+  position: relative;
+  display: block;
+  flex: 0 1 calc(var(--cw) * 0.5);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  line-height: 0;
+  transition: none;
+}
+.d-pc:last-child {
+  flex: none;
+}
+.d-pc:disabled {
+  opacity: 1;
+}
+.d-pc:not(:disabled) {
+  cursor: pointer;
+}
+.d-pc .card {
+  transition: translate 0.12s;
+}
+.d-pc:not(:disabled):hover,
+.d-pc.on {
+  z-index: 3;
+  transform: none;
+}
+.d-pc:not(:disabled):hover .card,
+.d-pc.on .card {
+  translate: 0 -8px;
+}
+.d-pc.on .card {
+  outline: 3px solid #ffd36b;
+}
+.d-stage .d-pc.head .card {
+  box-shadow: none;
+  outline: 2px solid #ffd36b;
+}
+.d-pc i {
+  top: -14px;
+  z-index: 2;
+  font-size: 11px;
+  line-height: 1.5;
+  pointer-events: none;
+}
+
+/* laid melds, a little overlapped, in front of whoever laid them */
+.d-mzone {
+  --cw: 46px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 14px;
+  min-width: 0;
+}
+.d-mzone:empty {
+  display: none;
+}
+.d-mzone.top {
+  grid-area: t;
+}
+.d-mzone.left {
+  grid-area: l;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.d-mzone.right {
+  grid-area: r;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.d-mzone.bottom {
+  grid-area: b;
+}
+.d-mrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 10px;
+}
+.d-mwho {
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 1;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+}
+.d-meld {
+  display: flex;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: rgba(10, 30, 20, 0.22);
+  line-height: 0;
+}
+.d-meld:disabled {
+  opacity: 1;
+}
+.d-meld:not(:disabled) {
+  background: rgba(255, 224, 138, 0.14);
+  cursor: pointer;
+}
+.d-meld:not(:disabled):hover {
+  background: rgba(255, 224, 138, 0.34);
+}
+.d-meld > span {
+  margin-left: calc(var(--cw) * -0.5);
+}
+.d-meld > span:first-child {
+  margin-left: 0;
+}
+.d-stage .d-meld > span.laid .card {
+  box-shadow: none;
+  outline: 2px solid #8fd3ff;
+}
+
+/* pick-up choices float over the middle of the table */
+.d-stage .d-pickopts {
+  left: 50%;
+  top: 56%;
+  transform: translate(-50%, 0);
+  z-index: 8;
+}
+
+/* seats around the table */
+.t-stage.d-stage .seat.d-seat {
+  --cw: 40px;
+}
+.t-stage.d-stage .seat.d-seat.top {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 14px;
+}
+.t-stage.d-stage .seat.d-seat.left,
+.t-stage.d-stage .seat.d-seat.right {
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.t-stage.d-stage .seat.d-seat.bottom {
+  flex-direction: row;
+  align-items: flex-end;
+  gap: 14px;
+}
+.d-fan {
+  display: flex;
+  align-items: flex-start;
+  min-height: calc(var(--cw) * 1.3);
+}
+.d-fan > span {
+  display: block;
+  line-height: 0;
+}
+.d-fan > span + span {
+  margin-left: calc(var(--cw) * -0.78);
+}
+.t-stage.d-stage .seat.d-self {
+  left: 0;
+  right: 0;
+  top: auto;
+  bottom: 8px;
+  width: auto;
+  transform: none;
+  flex-direction: row;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 20px;
+  padding: 0 14px;
+  --cw: 80px;
+}
+.d-selfmain {
+  min-width: 0;
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+/* sort choices and the actions sit right above the cards they act on */
+.d-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 14px;
+  max-width: 100%;
+  padding: 4px 8px;
+  border-radius: 12px;
+  background: rgba(18, 20, 34, 0.72);
+}
+.d-sorts,
+.d-bar .d-acts {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.d-sorts .btn.on {
+  background: #ffe08a;
+  color: #3a2a00;
+}
+.d-sorts .btn:not(.on) {
+  background: rgba(255, 255, 255, 0.14);
+  color: #f4f1e6;
+}
+.d-stage fieldset.d-cards {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4px 0;
+  min-width: 0;
+  margin: 0;
+  padding: 16px 0 0 calc(var(--cw) * 0.42);
+  border: 0;
+}
+.dh {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  position: relative;
+  display: block;
+  margin: 0 0 0 calc(var(--cw) * -0.42);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  line-height: 0;
+  cursor: pointer;
+}
+.dh .card {
+  transition: translate 0.12s;
+}
+.dh:hover .card {
+  translate: 0 -4px;
+}
+.dh.sel {
+  z-index: 3;
+}
+.dh.sel .card {
+  translate: 0 -16px;
+  outline: 3px solid #ffd36b;
+}
+.dh.drag {
+  z-index: 5;
+  cursor: grabbing;
+}
+.dh.drag .card {
+  translate: 0 -10px;
+}
+.dh.fresh .card {
+  animation: d-fresh 2.4s ease-out 1;
+}
+@keyframes d-fresh {
+  0%,
+  60% {
+    outline: 3px solid #5ee1a0;
+    outline-offset: 1px;
+  }
+  100% {
+    outline: 3px solid rgba(94, 225, 160, 0);
+    outline-offset: 1px;
+  }
+}
+.dh:focus-visible {
+  outline: 3px solid #ffe08a;
+  outline-offset: 2px;
+}
+.dh.speto::after {
+  content: "50";
+  position: absolute;
+  top: -8px;
+  right: -2px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: #ffd36b;
+  color: #3a2a00;
+  font: 700 10px / 1.5 var(--f-body);
+  pointer-events: none;
+}
+
+/* the name plate: name, cards left, born or not, score */
+.d-stage .plate.d-plate {
+  min-width: 0;
+  max-width: 172px;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  padding: 3px 10px;
+  border-radius: 12px;
+  background: rgba(18, 20, 34, 0.84);
+  box-shadow: none;
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.3;
+  text-align: center;
+  opacity: 1;
+}
+.d-stage .d-plate b {
+  max-width: 150px;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.d-stage .d-plate.turn b {
+  color: #ffe08a;
+}
+.d-stage .d-plate .d-meta {
+  font-size: 11px;
+  color: #d7daea;
+  opacity: 1;
+}
+.d-stage .d-plate .d-timer {
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffe08a;
+}
+.d-stage .d-plate.empty {
+  padding: 5px 12px;
+}
+
+/* the log and short rules: a compact card in the corner */
+.d-stage .d-log {
+  position: absolute;
+  right: 10px;
+  /* the bottom-right corner is free (seats sit at the top and the sides) */
+  bottom: 10px;
+  z-index: 6;
+  width: 214px;
+  max-height: 136px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(18, 20, 34, 0.8);
+  color: #f4eedf;
+  font-size: 12px;
+  grid-column: auto;
+  grid-row: auto;
+}
+.d-stage .d-log:has(details[open]) {
+  max-height: 62%;
+}
+.d-stage .d-rules {
+  margin-top: 8px;
+}
+.d-logbtn {
+  display: none;
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  z-index: 7;
+}
+
+/* bottom bar: hint, hand points and the actions */
+.d-foot {
+  flex-wrap: wrap;
+}
+.d-footinfo {
+  flex: 1 1 240px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12.5px;
+}
+.d-foot .d-hint {
+  min-height: 1.4em;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.d-foot .muted {
+  color: var(--ink-3);
+}
+.d-foot .d-acts {
+  justify-content: flex-end;
+}
+
+@media (max-width: 860px) {
+  .d-stage {
+    --por: 52px;
+  }
+  .d-stage .mat,
+  .d-felt {
+    left: 8%;
+    right: 8%;
+  }
+  .d-pile {
+    --cw: 40px;
+  }
+  .d-mid {
+    gap: 20px;
+  }
+  .t-stage.d-stage .seat.d-self {
+    --cw: 60px;
+  }
+}
+@media (max-width: 640px) {
+  .d-stage {
+    --por: 46px;
+    --cw: 40px;
+  }
+  .d-stage .mat,
+  .d-felt {
+    left: 3%;
+    right: 3%;
+    top: 19%;
+    bottom: 24%;
+  }
+  .d-felt {
+    padding: 14px 14px 60px;
+    gap: 4px 6px;
+  }
+  .d-mid {
+    gap: 12px;
+  }
+  .d-pile {
+    max-width: none;
+    padding-top: 14px;
+  }
+  .t-stage.d-stage .seat.d-self {
+    --cw: 40px;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    bottom: 6px;
+    padding: 0 6px;
+  }
+  .d-self .who {
+    flex-direction: row;
+    gap: 8px;
+  }
+  .d-selfmain {
+    max-width: 100%;
+  }
+  .d-stage fieldset.d-cards {
+    padding-top: 18px;
+  }
+  .dh {
+    margin-left: calc(var(--cw) * -0.4);
+  }
+  .d-stage fieldset.d-cards {
+    padding-left: calc(var(--cw) * 0.4);
+  }
+  .d-stage .d-plate b {
+    max-width: 96px;
+  }
+  .d-stage .plate.d-plate {
+    max-width: 176px;
+    padding: 2px 8px;
+  }
+  .d-stage .d-plate .d-meta {
+    font-size: 10.5px;
+    white-space: nowrap;
+  }
+  .t-stage.d-stage .seat.d-seat.left .d-fan > span + span,
+  .t-stage.d-stage .seat.d-seat.right .d-fan > span + span {
+    margin-left: calc(var(--cw) * -0.86);
+  }
+  .t-stage.d-stage .seat.d-seat.left .d-plate,
+  .t-stage.d-stage .seat.d-seat.right .d-plate {
+    max-width: 92px;
+  }
+  .t-stage.d-stage .seat.d-seat.left .d-meta,
+  .t-stage.d-stage .seat.d-seat.right .d-meta {
+    white-space: normal;
+    font-size: 10px;
+  }
+  .t-stage.d-stage .seat.d-seat.top {
+    gap: 8px;
+  }
+  .d-logbtn {
+    display: inline-flex;
+    left: auto;
+    right: 14px;
+    top: auto;
+    bottom: calc(24% + 16px);
+  }
+  .d-stage .d-log {
+    display: none;
+    left: 8px;
+    right: 8px;
+    top: 44px;
+    width: auto;
+    max-height: 46%;
+  }
+  .d-stage .d-log.open {
+    display: block;
+  }
+  .d-foot .d-acts {
+    justify-content: flex-start;
+  }
+}
+.t-stage.d-stage .seat.d-seat.top {
+  margin-top: 14px;
+}
+
+/* the portrait bubble is a div here (a button at Pok Deng, which centres by itself): centre the face */
+.d-stage .bubble {
+  display: grid;
+  place-items: center;
+}
+
+/* the result: every hand as an overlapped fan of the pixel cards, each card's corner rank and suit readable */
+.d-result .d-reveal {
+  gap: 12px;
+}
+.d-result .d-reveal > div {
+  --cw: 60px;
+  flex-wrap: wrap;
+  gap: 4px 0;
+  padding-left: calc(var(--cw) * 0.5);
+}
+.d-result .d-reveal > div > span:first-child {
+  flex: 0 0 100%;
+  min-width: 0;
+  margin: 0 var(--cw) 0 calc(var(--cw) * -0.5);
+  font-weight: 600;
+}
+.d-result .d-reveal .card {
+  width: var(--cw);
+  height: calc(var(--cw) * 1.3);
+  margin: 0 0 0 calc(var(--cw) * -0.5);
+  border-radius: 0;
+  overflow: visible;
+  background: var(--px) center / 100% 100% no-repeat;
+  image-rendering: pixelated;
+  box-shadow: none;
+  filter: drop-shadow(2px 3px 0 rgba(20, 35, 25, 0.3));
+}
+.d-result .d-reveal .card > * {
+  display: none;
+}
+@media (max-width: 640px) {
+  .d-result .d-reveal > div {
+    --cw: 40px;
+  }
+  .d-bar .btn.sm {
+    padding-inline: 8px;
+  }
+}

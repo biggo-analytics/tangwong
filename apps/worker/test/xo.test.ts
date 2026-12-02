@@ -2,7 +2,7 @@ import { env, runDurableObjectAlarm } from 'cloudflare:test';
 import type { XoState, XoView } from '@tangwong/games';
 import type { SpaceServerMsg, TableServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
-import { api, type Client, connect, json, newHouse, signup, waitFor } from './helpers';
+import { api, type Client, clearLegacy, connect, json, newHouse, signup, waitFor } from './helpers';
 
 type M = TableServerMsg<XoView>;
 const lastView = (c: Client<M>): XoView | undefined => {
@@ -21,7 +21,9 @@ const viewWhere = (c: Client<M>, pred: (v: XoView) => boolean) =>
 it('a game added as a module runs on the shared table host: XO against a bot', async () => {
   const p = await signup('ต้น');
   const house = await newHouse(p.cookie);
-  // the house does not run XO until the owner opens a table
+  // a house starts with an XO table for the lawn easel; this one closes it, so XO is not run until the owner opens a table
+  await clearLegacy(house);
+  await api(`/api/houses/${house.id}/tables/xo-1/delete`, { body: {}, cookie: p.cookie });
   await expect(connect(`/api/houses/${house.id}/tables/xo-1/ws`, p.cookie)).rejects.toThrow('404');
   const lobby = await connect<SpaceServerMsg>(`/api/houses/${house.id}/ws`, p.cookie);
   await lobby.next('welcome');
@@ -78,6 +80,6 @@ it('a game added as a module runs on the shared table host: XO against a bot', a
   // rules from another game are refused by this game's schema
   const bad = await api(`/api/houses/${house.id}/tables/xo-1`, { body: { rules: { target: 9 } }, cookie: p.cookie });
   expect(bad.status).toBe(400);
-  const unknown = await api(`/api/houses/${house.id}/tables`, { body: { game: 'chess' }, cookie: p.cookie });
+  const unknown = await api(`/api/houses/${house.id}/tables`, { body: { game: 'go' }, cookie: p.cookie });
   expect(unknown.status).toBe(400);
 });

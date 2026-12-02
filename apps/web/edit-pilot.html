@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Edit house pilot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Kanit:wght@500;600;700&display=swap">
+<style>
+  :root {
+    --f-body: "Anuphan", system-ui, sans-serif; --f-display: "Kanit", "Anuphan", system-ui, sans-serif;
+    --ink: #252a47; --ink2: #6b6f8a; --line: #e6e3da; --card: #fff; --acc: #4a4fe0; --accs: #ececfd;
+    --ok: #2f9e5b; --oks: #e3f5ea; --warn: #fff1d6;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #3d3d52; font: 14px/1.5 var(--f-body); color: var(--ink); }
+  h1 { color: #fff; font: 600 22px var(--f-display); margin: 0 0 4px; }
+  .lead { color: #c9c2d6; margin: 0 0 18px; max-width: 980px; }
+  .why { background: #2f2f43; color: #e5e0ef; border-radius: 14px; padding: 14px 18px; margin: 0 0 22px; max-width: 1400px; }
+  .why h3 { margin: 0 0 6px; font: 600 15px var(--f-display); color: #fff; }
+  .why ul { margin: 0; padding-left: 20px; }
+  .why li { margin: 2px 0; }
+  .opt { background: #34344a; border-radius: 18px; padding: 18px 20px 22px; margin: 0 0 26px; max-width: 1420px; }
+  .opt.rec { outline: 3px solid #3fd27a; }
+  .opt > h2 { color: #fff; font: 600 19px var(--f-display); margin: 0 0 4px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .tag { background: #3fd27a; color: #0d3a20; font: 700 12px var(--f-body); border-radius: 999px; padding: 2px 10px; }
+  .opt > p { color: #d3cde0; margin: 0 0 6px; max-width: 1100px; }
+  .rule { color: #aab0ff; font-size: 12.5px; margin: 0 0 12px; max-width: 1100px; }
+  .rule b { color: #fff; }
+  .frames { display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-start; }
+  .cap { color: #c9c2d6; font-size: 12.5px; margin: 6px 0 0; max-width: 680px; }
+  .cap b { color: #fff; }
+  /* desktop frame: native 1360x820 scaled to 50% */
+  .dtw { width: 680px; height: 410px; position: relative; overflow: hidden; border-radius: 10px; background: #1f3d36; }
+  .dt { position: absolute; left: 0; top: 0; width: 1360px; height: 820px; transform: scale(.5); transform-origin: 0 0; background: url(/src/art/pilot/house-rooms.png) 0 0 / 1360px 820px; font-size: 14px; }
+  .abs { position: absolute; }
+  .patch { position: absolute; background: #fff; }
+  .mapbg { position: absolute; background: #1f3e35; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; border: 0; border-radius: 12px; padding: 9px 16px; font: 600 15px var(--f-body); background: #f0eee8; color: var(--ink); cursor: pointer; min-height: 44px; }
+  .btn.pri { background: var(--acc); color: #fff; }
+  .btn.soft { background: var(--accs); color: #2f34b8; box-shadow: inset 0 0 0 1.5px #c9cbf7; }
+  .btn.sm { min-height: 32px; padding: 4px 12px; font-size: 13px; border-radius: 10px; }
+  .btn.ghost { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+  .hl { box-shadow: 0 0 0 4px #ffd54a, 0 0 0 7px rgba(255,213,74,.35); border-radius: 14px; }
+  svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .note { position: absolute; background: #ffd54a; color: #3a2d00; font: 700 15px var(--f-body); padding: 5px 12px; border-radius: 10px; white-space: nowrap; box-shadow: 0 4px 12px rgba(0,0,0,.3); }
+  .card { background: #fff; border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,.28); }
+  .tabs { display: flex; background: #eeece6; border-radius: 12px; padding: 4px; gap: 4px; }
+  .tabs span { flex: 1; text-align: center; padding: 8px 6px; border-radius: 9px; font: 600 15px var(--f-body); color: var(--ink2); min-height: 38px; }
+  .tabs span.on { background: #fff; color: var(--ink); box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+  .bar { display: flex; align-items: center; gap: 12px; background: #fff; border-radius: 16px; padding: 8px 10px 8px 16px; box-shadow: 0 8px 24px rgba(0,0,0,.3); }
+  .bar b { font: 600 17px var(--f-display); }
+  .live { display: inline-flex; gap: 6px; align-items: center; font-weight: 600; color: #b3541e; }
+  .live::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #f08a3c; }
+  .tool { display: flex; gap: 12px; align-items: center; padding: 11px 12px; border-radius: 12px; border: 1px solid transparent; }
+  .tool.on { background: var(--accs); border-color: #c9cbf7; }
+  .tool .ti { width: 40px; height: 40px; border-radius: 10px; background: #f3f1ea; display: grid; place-items: center; flex: none; }
+  .tool b { display: block; font: 600 15px var(--f-body); }
+  .tool small { color: var(--ink2); font-size: 13px; }
+  .chipx { display: inline-block; padding: 6px 12px; border-radius: 999px; background: #f0eee8; font: 600 13px var(--f-body); }
+  .chipx.on { background: var(--ink); color: #fff; }
+  .thumbs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .thumbs i { aspect-ratio: 1; border-radius: 10px; background: #f3f1ea; display: block; }
+  .sw { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--ink2); }
+  .sw i { width: 24px; height: 24px; border-radius: 6px; box-shadow: 0 0 0 1px var(--line); }
+  .sw i.on { box-shadow: 0 0 0 2px var(--acc); }
+  .dockfake { position: absolute; left: 490px; width: 744px; top: 738px; height: 64px; border-radius: 18px; background: rgba(35,35,58,.96); display: flex; align-items: center; justify-content: center; color: #fff; font: 600 16px var(--f-body); gap: 10px; }
+  /* phone */
+  .phw { width: 390px; height: 720px; border-radius: 26px; border: 5px solid #15151f; position: relative; overflow: hidden; background: #cfc6b2; flex: none; }
+  .ph { position: absolute; inset: 0; background: url(/src/art/pilot/house-rooms.png) -760px -380px / 2100px 1266px; image-rendering: pixelated; }
+  .phpill { position: absolute; top: 12px; left: 66px; height: 44px; background: #fff; border-radius: 14px; padding: 0 12px; display: flex; align-items: center; gap: 8px; font: 600 14px var(--f-body); box-shadow: 0 4px 14px rgba(0,0,0,.2); }
+  .phpill small { color: var(--ink2); font-weight: 400; }
+  .phburger { position: absolute; top: 12px; left: 12px; width: 44px; height: 44px; background: #fff; border-radius: 14px; display: grid; place-items: center; box-shadow: 0 4px 14px rgba(0,0,0,.2); }
+  .phctl { position: absolute; top: 62px; right: 12px; background: #fff; border-radius: 14px; padding: 4px 6px; display: flex; gap: 2px; box-shadow: 0 4px 14px rgba(0,0,0,.2); }
+  .phctl span { width: 40px; height: 40px; display: grid; place-items: center; }
+  .phdock { position: absolute; left: 10px; right: 10px; bottom: 12px; height: 62px; border-radius: 18px; background: rgba(35,35,58,.96); display: flex; justify-content: space-around; align-items: center; color: #dfe0f5; font-size: 11px; text-align: center; padding: 0 4px; }
+  .phdock span { display: grid; gap: 2px; justify-items: center; min-width: 44px; }
+  .phdock span.on { color: #fff; background: var(--acc); border-radius: 12px; padding: 6px 8px; }
+  .scrim { position: absolute; inset: 0; background: rgba(20,20,40,.45); }
+  .drawer { position: absolute; left: 0; top: 0; bottom: 0; width: 330px; background: #fff; padding: 14px 14px 0; overflow: hidden; }
+  .drawer h4 { margin: 0; font: 600 20px var(--f-display); }
+  .drawer .meta { color: var(--ink2); font-size: 13px; margin: 2px 0 10px; }
+  .rooms { margin-top: 12px; display: flex; justify-content: space-between; align-items: center; color: var(--ink2); font-weight: 600; }
+  .rcard { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-top: 8px; font: 600 15px var(--f-body); }
+  .rcard small { display: block; color: var(--ink2); font-weight: 400; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: #fff; border-radius: 22px 22px 0 0; padding: 8px 16px 16px; box-shadow: 0 -10px 30px rgba(0,0,0,.25); }
+  .grab { width: 40px; height: 5px; border-radius: 3px; background: #d4d1c8; margin: 0 auto 10px; }
+  .sheet h4 { margin: 0; font: 600 18px var(--f-display); }
+  .railh { display: flex; gap: 6px; margin: 4px 0 8px; }
+  .railh span { flex: 1; text-align: center; font-size: 11px; color: var(--ink2); padding: 6px 0; border-radius: 10px; }
+  .railh span.edit { background: var(--accs); color: #2f34b8; font-weight: 700; }
+  .flyout { position: absolute; background: #fff; border-radius: 16px; padding: 10px; box-shadow: 0 12px 34px rgba(0,0,0,.35); width: 300px; }
+  .tail { color: #c9c2d6; font-size: 13px; margin-top: 6px; }
+  .tail b { color: #fff; }
+  table.cmp { border-collapse: collapse; color: #e5e0ef; font-size: 13px; max-width: 1400px; width: 100%; }
+  table.cmp th, table.cmp td { border: 1px solid #55557a; padding: 6px 10px; text-align: left; vertical-align: top; }
+  table.cmp th { background: #2f2f43; color: #fff; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></symbol>
+  <symbol id="hammer" viewBox="0 0 24 24"><path d="M14 4l6 6-3 3-6-6z"/><path d="M12.5 10.5L4 19l1 1 8.5-8.5"/></symbol>
+  <symbol id="sofa" viewBox="0 0 24 24"><path d="M5 11V8a2 2 0 012-2h10a2 2 0 012 2v3"/><path d="M3 12a2 2 0 014 0v3h10v-3a2 2 0 014 0v5H3z"/></symbol>
+  <symbol id="room" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M12 10v10"/></symbol>
+  <symbol id="dice" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1"/><circle cx="15" cy="15" r="1"/><circle cx="15" cy="9" r="1"/><circle cx="9" cy="15" r="1"/></symbol>
+  <symbol id="menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="pin" viewBox="0 0 24 24"><path d="M12 21s-6-5.5-6-10a6 6 0 0112 0c0 4.5-6 10-6 10z"/><circle cx="12" cy="11" r="2"/></symbol>
+  <symbol id="dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></symbol>
+  <symbol id="chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+  <symbol id="moon" viewBox="0 0 24 24"><path d="M20 14A8 8 0 019.5 4 8 8 0 1020 14z"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></symbol>
+</svg>
+
+<h1>ที่อยู่ของ "แก้ไขบ้าน" ตามหลัก UX (3 ทางเลือก)</h1>
+<p class="lead">ปุ่มเหลืองคือจุดเริ่มต้น (entry point) · ซ้ายคือเดสก์ท็อป ขวาคือมือถือ 390px · ภาพพื้นหลังเป็นภาพจริงของเกม ส่วนที่วาดทับคือของใหม่</p>
+
+<div class="why">
+  <h3>วิเคราะห์สั้น ๆ</h3>
+  <ul>
+    <li><b>แต่งบ้าน + สร้างห้อง เป็นงานชนิดเดียวกัน</b> คือ "แก้ไขโลก" ใช้แผนที่เป็นพื้นที่ทำงาน ต้องเข้าโหมดแล้วกด เสร็จ/ยกเลิก (rule: <code>escape-routes</code>, <code>state-transition</code>) จึงควรเป็นโหมดเดียว สองแท็บ ไม่ใช่ปุ่มเล็กสองปุ่ม</li>
+    <li><b>จัดวง ไม่ใช่การแก้ไขแผนที่</b> แต่เป็นการตั้งค่าโต๊ะเกม (staff เท่านั้น) จึงควรอยู่กับรายการห้อง/วงที่มันจัดการ (rule: <code>progressive-disclosure</code>, ปุ่มอยู่ใกล้ของที่มันแก้)</li>
+    <li><b>แถวหัว "ห้อง" เป็นหัวข้อรายการ</b> ไม่ใช่แถบเครื่องมือ ใส่ 3 ปุ่มแล้วแน่น ปุ่มเล็กกว่า 44px (rule: <code>touch-target-size</code>, <code>overflow-menu</code>: เกินที่ให้ย้าย อย่าอัด)</li>
+    <li><b>ไม่ควรเป็นปุ่มหลักของทุกคน</b> ใช้งานทีละนาน ๆ ครั้ง และเห็นเฉพาะ owner/mod/คนมีสิทธิ์ ควรเด่นพอเห็นแต่ไม่แย่งปุ่มหลักของหน้า (rule: <code>primary-action</code>, <code>nav-hierarchy</code> แยกการนำทางหลักกับการจัดการรอง)</li>
+    <li><b>ที่แถบล่าง (dock) ไม่เหมาะ</b> dock เป็นของ "ตอนอยู่ในห้อง" (ไมค์ กล้อง อีโมจิ) และโหมดแก้ไขต้องใช้ที่ล่างเอง (rule: <code>avoid-mixed-patterns</code>, <code>bottom-nav-top-level</code>) · มุมขวาบนของแผนที่มี 6 อย่างอยู่แล้ว</li>
+  </ul>
+</div>
+
+<!-- ================= A ================= -->
+<section class="opt rec">
+  <h2>A. ปุ่ม "แก้ไขบ้าน" ที่หัวบ้าน แล้วเข้าโหมดแก้ไข (2 แท็บ) <span class="tag">แนะนำ</span></h2>
+  <p>ปุ่มเดียวใต้ชื่อบ้าน (ที่เดียวกับ "ชวน" เป็นเรื่องของ "บ้านทั้งหลัง") กดแล้วแผงข้างกลายเป็นเครื่องมือ มีแท็บ แต่งบ้าน | สร้างห้อง แถบบนแผนที่บอกว่า "กำลังแก้ไขบ้าน" พร้อม เสร็จ · "จัดวง" ย้ายไปอยู่หัวรายการห้อง/วงเกม (เหลือปุ่มเดียวเฉพาะ staff)</p>
+  <p class="rule"><b>หลักที่รองรับ:</b> <code>escape-routes</code> (มี เสร็จ/ยกเลิก ชัด) · <code>primary-action</code> (ปุ่มเดียวต่อบริบท) · <code>progressive-disclosure</code> (เครื่องมือค่อยเปิดตอนเข้าโหมด) · <code>touch-target-size</code> (ปุ่ม 44px) · <code>nav-state-active</code> (แท็บบอกว่าอยู่ตรงไหน) · <code>modal-escape</code> (sheet ปิดได้ลากลง) · <code>persistent-nav</code> (แถบซ้ายยังอยู่)</p>
+  <div class="frames">
+    <div>
+      <div class="dtw"><div class="dt">
+        <div class="patch" style="left:88px;top:104px;width:276px;height:58px"></div>
+        <div class="abs hl" style="left:94px;top:104px;width:264px"><button type="button" class="btn soft" style="width:100%;justify-content:center;min-height:36px;padding:4px 16px"><svg class="i" aria-hidden="true"><use href="#pen"/></svg>แก้ไขบ้าน</button></div>
+        <div class="abs" style="left:96px;top:140px;width:262px;display:flex;justify-content:space-between;align-items:center;color:#6b6f8a;font-weight:600;height:22px">ห้อง<button type="button" class="btn sm ghost" style="min-height:22px;padding:0 8px;font-size:12px"><svg class="i" aria-hidden="true" style="width:14px;height:14px"><use href="#dice"/></svg>จัดวง</button></div>
+        <div class="note" style="left:380px;top:104px;font-size:26px;padding:8px 18px">1 เริ่มจากตรงนี้</div>
+      </div></div>
+      <p class="cap"><b>เดสก์ท็อป ก่อนเข้าโหมด</b> ปุ่ม "แก้ไขบ้าน" กว้างเต็มแผง ใต้ป้ายสถานะ แถว "ห้อง" เหลือแค่ "จัดวง" ตัวเดียว</p>
+    </div>
+    <div>
+      <div class="dtw"><div class="dt">
+        <div class="patch" style="left:80px;top:18px;width:292px;height:800px;border-radius:0 0 0 0"></div>
+        <div class="card abs" style="left:80px;top:18px;width:292px;height:800px;border-radius:22px;padding:16px 14px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><b style="font:600 20px var(--f-display)">แก้ไขบ้าน</b><span class="live">กำลังแก้ไข</span></div>
+          <div class="tabs"><span>แต่งบ้าน</span><span class="on">สร้างห้อง</span></div>
+          <div style="margin-top:12px;display:flex;flex-direction:column;gap:4px">
+            <div class="tool"><div class="ti"><svg class="i" aria-hidden="true"><use href="#room"/></svg></div><div><b>เลื่อนดูแผนที่</b><small>ลากพื้นเพื่อดูรอบ ๆ</small></div></div>
+            <div class="tool"><div class="ti"><svg class="i" aria-hidden="true"><use href="#plus"/></svg></div><div><b>เพิ่มที่ดิน</b><small>ลากกรอบติดกับที่ดินเดิม</small></div></div>
+            <div class="tool on"><div class="ti" style="background:#fff"><svg class="i" aria-hidden="true"><use href="#room"/></svg></div><div style="flex:1"><b>สร้างห้อง</b><small>ลากกรอบบนที่ดิน ผนังขึ้นเอง</small>
+              <div class="sw" style="margin-top:8px">พื้น <i class="on" style="background:#b08a4a"></i><i style="background:#8c6a50"></i><i style="background:#e8dfcc"></i><i style="background:#d8d8dc"></i></div>
+              <div class="sw" style="margin-top:6px">ผนัง <i class="on" style="background:#f3ece0"></i><i style="background:#c8c8cc"></i><i style="background:#6a5040"></i></div></div></div>
+            <div class="tool"><div class="ti"><svg class="i" aria-hidden="true"><use href="#plus"/></svg></div><div><b>ทางเดิน</b><small>ลากเส้นตรง ชนผนังมีประตู</small></div></div>
+            <div class="tool"><div class="ti"><svg class="i" aria-hidden="true"><use href="#dots"/></svg></div><div><b>ลบ</b><small>แตะห้องหรือทางเดินที่จะลบ</small></div></div>
+          </div>
+          <div style="position:absolute;left:14px;right:14px;bottom:14px;display:flex;gap:8px"><button type="button" class="btn ghost" style="flex:1;justify-content:center">ยกเลิก</button><button type="button" class="btn pri" style="flex:1;justify-content:center">เสร็จ</button></div>
+        </div>
+        <div class="abs bar" style="left:392px;top:28px;right:28px;width:auto"><span class="live">กำลังแก้ไขบ้าน</span><span style="color:#6b6f8a">ลากกรอบบนที่ดิน ผนังขึ้นเอง</span><span style="margin-left:auto"></span><button type="button" class="btn pri">เสร็จ</button></div>
+        <div class="mapbg" style="left:470px;top:726px;width:780px;height:90px"></div>
+        <div class="note" style="left:640px;top:760px">2 โหมดแก้ไข: แผงข้างเปลี่ยนเป็นเครื่องมือ · แถบล่างหายไป</div>
+      </div></div>
+      <p class="cap"><b>เดสก์ท็อป ในโหมด</b> แท็บ แต่งบ้าน | สร้างห้อง สลับไปมาได้โดยไม่ออกโหมด · แถบซ้ายคงอยู่ · เสร็จ อยู่ทั้งในแผงและแถบบน</p>
+    </div>
+  </div>
+  <div class="frames" style="margin-top:16px">
+    <div>
+      <div class="phw"><div class="ph"></div>
+        <div class="phburger"><svg class="i" aria-hidden="true"><use href="#menu"/></svg></div>
+        <div class="phpill"><svg class="i" aria-hidden="true" style="color:#d64541"><use href="#pin"/></svg>ห้องนั่งเล่น</div>
+        <div class="scrim"></div>
+        <div class="drawer">
+          <h4>บ้านถ่ายรูป</h4><div class="meta">ออนไลน์ 2 คน · เจ้าของบ้าน</div>
+          <div class="hl" style="margin-bottom:10px"><button type="button" class="btn soft" style="width:100%;justify-content:center"><svg class="i" aria-hidden="true"><use href="#pen"/></svg>แก้ไขบ้าน</button></div>
+          <div class="rooms">ห้อง<button type="button" class="btn sm ghost"><svg class="i" aria-hidden="true" style="width:16px;height:16px"><use href="#dice"/></svg>จัดวง</button></div>
+          <div class="rcard">ห้องประชุม<small>ว่าง · 0/8</small></div>
+          <div class="rcard">วงป๊อกเด้ง<small>ยังไม่เริ่ม · 0/6</small></div>
+          <div class="rcard">วงดัมมี่<small>ยังไม่เริ่ม · 0/4</small></div>
+        </div>
+      </div>
+      <p class="cap"><b>มือถือ 1</b> เปิดเมนู (☰) ปุ่มอยู่บนสุดของลิ้นชักเหมือนเดสก์ท็อป ตำแหน่งเดิมทุกจอ (<code>navigation-consistency</code>)</p>
+    </div>
+    <div>
+      <div class="phw"><div class="ph"></div>
+        <div class="abs bar" style="left:10px;right:10px;top:10px;padding:8px 8px 8px 14px"><span class="live">แก้ไขบ้าน</span><span style="margin-left:auto"></span><button type="button" class="btn pri sm">เสร็จ</button></div>
+        <div class="abs" style="left:100px;top:300px;width:120px;height:110px;border:2px dashed #3fd27a;background:rgba(63,210,122,.22)"></div>
+        <div class="sheet">
+          <div class="grab"></div>
+          <div class="tabs" style="margin-bottom:8px"><span>แต่งบ้าน</span><span class="on">สร้างห้อง</span></div>
+          <div class="tool"><div class="ti"><svg class="i" aria-hidden="true"><use href="#plus"/></svg></div><div><b>เพิ่มที่ดิน</b><small>ลากกรอบติดกับที่ดินเดิม</small></div></div>
+          <div class="tool on"><div class="ti" style="background:#fff"><svg class="i" aria-hidden="true"><use href="#room"/></svg></div><div><b>สร้างห้อง</b><small>ลากกรอบบนที่ดิน · 8 x 8 ช่อง ✓</small></div></div>
+          <div class="tool"><div class="ti"><svg class="i" aria-hidden="true"><use href="#plus"/></svg></div><div><b>ทางเดิน</b><small>ลากเส้นตรง</small></div></div>
+          <div style="display:flex;gap:8px;margin-top:8px"><button type="button" class="btn ghost" style="flex:1;justify-content:center">ยกเลิก</button><button type="button" class="btn pri" style="flex:1;justify-content:center">ยืนยัน</button></div>
+        </div>
+      </div>
+      <p class="cap"><b>มือถือ 2</b> ลิ้นชักปิดเอง เห็นแผนที่เต็ม · sheet ล่างมีแท็บเดียวกับเดสก์ท็อป ปุ่ม เสร็จ อยู่บนแถบบน กดถึงง่าย</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= B ================= -->
+<section class="opt">
+  <h2>B. เมนู "แก้ไข" ในแถบซ้าย (rail) แล้วเลือก 3 อย่างพร้อมคำอธิบาย</h2>
+  <p>เพิ่มไอคอนดินสอ + ป้าย "แก้ไข" ท้ายแถบซ้าย แยกด้วยเส้นกั้นจากหน้าหลัก (บ้าน นัดวง ลีก ...) กดแล้วมี flyout 3 แถว แต่ละแถวมีคำอธิบาย รวม "จัดวง" ไว้ด้วยครบ ทุกอย่างอยู่ที่เดียว</p>
+  <p class="rule"><b>หลักที่รองรับ:</b> <code>nav-hierarchy</code> (แยกหน้าหลักกับการจัดการ) · <code>nav-label-icon</code> (ไอคอนต้องมีข้อความ) · <code>overflow-menu</code> · <code>destructive-nav-separation</code> · <code>empty-nav-state</code> (คนไม่มีสิทธิ์ไม่เห็นเลย ไม่ต้องอธิบาย) · <b>ข้อเสีย:</b> rail เป็น "ไปหน้าอื่น" ส่วนนี่เป็น "เข้าโหมด" (<code>avoid-mixed-patterns</code>) และบนมือถือ rail อยู่ในลิ้นชัก ต้องเปิด 2 ชั้น</p>
+  <div class="frames">
+    <div>
+      <div class="dtw"><div class="dt">
+        <div class="abs" style="left:20px;top:456px;width:48px;height:2px;background:#d8d4c8;border-radius:1px"></div>
+        <div class="abs hl" style="left:22px;top:470px;width:44px;height:64px;display:grid;justify-items:center;gap:2px;color:#2f34b8;background:#ececfd"><div style="width:40px;height:40px;display:grid;place-items:center;margin-top:4px"><svg class="i" aria-hidden="true" style="width:26px;height:26px"><use href="#pen"/></svg></div><small style="font:600 12px var(--f-body)">แก้ไข</small></div>
+        <div class="flyout" style="left:84px;top:410px;width:310px">
+          <div style="font:600 13px var(--f-body);color:#6b6f8a;padding:2px 10px 6px">แก้ไขบ้าน</div>
+          <div class="tool"><div class="ti"><svg class="i" aria-hidden="true"><use href="#sofa"/></svg></div><div><b>แต่งบ้าน</b><small>วางของ ปลูกต้นไม้ ย้ายเฟอร์นิเจอร์</small></div></div>
+          <div class="tool"><div class="ti"><svg class="i" aria-hidden="true"><use href="#hammer"/></svg></div><div><b>สร้างห้อง</b><small>เพิ่มที่ดิน ห้อง ทางเดิน</small></div></div>
+          <div class="tool"><div class="ti"><svg class="i" aria-hidden="true"><use href="#dice"/></svg></div><div><b>จัดวง</b><small>ตั้งโต๊ะเกมของบ้าน (เฉพาะผู้ดูแล)</small></div></div>
+        </div>
+        <div class="note" style="left:400px;top:470px;font-size:26px;padding:8px 18px">1 ท้ายแถบซ้าย</div>
+        <div class="patch" style="left:88px;top:128px;width:276px;height:30px"></div>
+        <div class="abs" style="left:96px;top:134px;color:#6b6f8a;font-weight:600">ห้อง</div>
+      </div></div>
+      <p class="cap"><b>เดสก์ท็อป</b> กดแล้ว flyout 3 แถว กดแถวไหนก็เข้าโหมดนั้น (แต่งบ้าน/สร้างห้อง) ส่วนจัดวงเปิดหน้าต่างจัดวงเหมือนเดิม · แถวหัว "ห้อง" โล่ง</p>
+    </div>
+    <div>
+      <div class="phw"><div class="ph"></div>
+        <div class="scrim"></div>
+        <div class="drawer">
+          <h4>บ้านถ่ายรูป</h4><div class="meta">ออนไลน์ 2 คน</div>
+          <div class="railh"><span>บ้าน</span><span>นัดวง</span><span>ลีก</span><span>บอร์ด</span><span>สมาชิก</span><span class="edit hl">แก้ไข</span></div>
+          <div class="rooms">ห้อง</div>
+          <div class="rcard">ห้องประชุม<small>ว่าง · 0/8</small></div>
+          <div class="rcard">วงป๊อกเด้ง<small>ยังไม่เริ่ม · 0/6</small></div>
+        </div>
+        <div class="sheet">
+          <div class="grab"></div><h4 style="margin-bottom:6px">แก้ไขบ้าน</h4>
+          <div class="tool"><div class="ti"><svg class="i" aria-hidden="true"><use href="#sofa"/></svg></div><div><b>แต่งบ้าน</b><small>วางของ ปลูกต้นไม้</small></div></div>
+          <div class="tool"><div class="ti"><svg class="i" aria-hidden="true"><use href="#hammer"/></svg></div><div><b>สร้างห้อง</b><small>ที่ดิน ห้อง ทางเดิน</small></div></div>
+          <div class="tool"><div class="ti"><svg class="i" aria-hidden="true"><use href="#dice"/></svg></div><div><b>จัดวง</b><small>ตั้งโต๊ะเกม</small></div></div>
+        </div>
+      </div>
+      <p class="cap"><b>มือถือ</b> ลิ้นชัก (ซึ่ง rail ย่อเป็นแถวไอคอน) แล้วแตะ "แก้ไข" ได้ sheet 3 แถว · ต้องแตะ 3 ครั้งกว่าจะเริ่มทำ (☰ แก้ไข เครื่องมือ)</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= C ================= -->
+<section class="opt">
+  <h2>C. ทำตรงจุดที่อยู่ (contextual) ดินสอที่ป้ายชื่อห้องบนแผนที่</h2>
+  <p>ที่ป้ายมุมซ้ายบน "ห้องนั่งเล่น" มีดินสอเล็ก ๆ กดแล้วขึ้นเมนูที่ผูกกับ "ห้องที่ยืนอยู่": แต่งห้องนี้ · สร้างห้องใหม่ · จัดวงในห้องนี้ (ขึ้นเมื่อห้องนั้นมีโต๊ะเกม) · ในรายการห้อง ไม่มีปุ่มอะไรเลย</p>
+  <p class="rule"><b>หลักที่รองรับ:</b> <code>progressive-disclosure</code> · <code>overflow-menu</code> · <code>modal-motion</code> (เมนูโผล่จากจุดที่กด) · <code>escape-routes</code> เมื่อเข้าโหมดต่อ · <b>ข้อเสีย:</b> ผู้ใช้ใหม่หาไม่เจอ (ไอคอนเล็ก ไม่มีป้าย) และ "สร้างห้องใหม่" ไม่ใช่เรื่องของห้องปัจจุบัน ต้องมีป้ายช่วย (<code>nav-label-icon</code>)</p>
+  <div class="frames">
+    <div>
+      <div class="dtw"><div class="dt">
+        <div class="patch" style="left:88px;top:128px;width:276px;height:30px"></div>
+        <div class="abs" style="left:96px;top:134px;color:#6b6f8a;font-weight:600">ห้อง</div>
+        <div class="patch" style="left:396px;top:32px;width:212px;height:36px;border-radius:12px"></div>
+        <div class="abs" style="left:402px;top:36px;display:flex;gap:8px;align-items:center;font:600 14px var(--f-body)"><svg class="i" aria-hidden="true" style="color:#d64541"><use href="#pin"/></svg>ห้องนั่งเล่น<span class="hl" style="display:grid;place-items:center;width:34px;height:30px;background:var(--accs);color:#2f34b8;border-radius:9px"><svg class="i" aria-hidden="true" style="width:18px;height:18px"><use href="#pen"/></svg></span></div>
+        <div class="flyout" style="left:396px;top:76px;width:300px">
+          <div class="tool"><div class="ti"><svg class="i" aria-hidden="true"><use href="#sofa"/></svg></div><div><b>แต่งห้องนี้</b><small>วางของในห้องนั่งเล่น</small></div></div>
+          <div class="tool"><div class="ti"><svg class="i" aria-hidden="true"><use href="#hammer"/></svg></div><div><b>สร้างห้องใหม่</b><small>เพิ่มที่ดิน ห้อง ทางเดิน</small></div></div>
+          <div class="tool"><div class="ti"><svg class="i" aria-hidden="true"><use href="#dice"/></svg></div><div><b>จัดวงในห้องนี้</b><small>ห้องนี้ยังไม่มีโต๊ะเกม</small></div></div>
+        </div>
+        <div class="note" style="left:710px;top:40px;font-size:26px;padding:8px 18px">1 ดินสอที่ป้ายห้อง</div>
+      </div></div>
+      <p class="cap"><b>เดสก์ท็อป</b> เมนูผูกกับห้องที่ยืนอยู่ · เลือกแล้วเข้าโหมดแก้ไขแบบเดียวกับ A</p>
+    </div>
+    <div>
+      <div class="phw"><div class="ph"></div>
+        <div class="phburger"><svg class="i" aria-hidden="true"><use href="#menu"/></svg></div>
+        <div class="phpill"><svg class="i" aria-hidden="true" style="color:#d64541"><use href="#pin"/></svg>ลานโอเอ็กซ์<span class="hl" style="display:grid;place-items:center;width:34px;height:34px;background:var(--accs);color:#2f34b8;border-radius:9px"><svg class="i" aria-hidden="true" style="width:18px;height:18px"><use href="#pen"/></svg></span></div>
+        <div class="flyout" style="left:66px;top:64px;width:300px">
+          <div class="tool"><div class="ti"><svg class="i" aria-hidden="true"><use href="#sofa"/></svg></div><div><b>แต่งห้องนี้</b><small>วางของ</small></div></div>
+          <div class="tool"><div class="ti"><svg class="i" aria-hidden="true"><use href="#hammer"/></svg></div><div><b>สร้างห้องใหม่</b><small>ที่ดิน ห้อง ทางเดิน</small></div></div>
+          <div class="tool"><div class="ti"><svg class="i" aria-hidden="true"><use href="#dice"/></svg></div><div><b>จัดวงในห้องนี้</b><small>ตั้งโต๊ะเกม</small></div></div>
+        </div>
+        <div class="phdock"><span><svg class="i" aria-hidden="true"><use href="#mic"/></svg>ไมค์</span><span><svg class="i" aria-hidden="true"><use href="#chat"/></svg>แชท</span><span><svg class="i" aria-hidden="true"><use href="#dots"/></svg>อื่น ๆ</span></div>
+      </div>
+      <p class="cap"><b>มือถือ</b> ใช้ป้ายชื่อห้องบนแผนที่เหมือนกัน ไม่ต้องเปิดลิ้นชัก (แตะเดียวถึงเมนู) แต่ไอคอนเล็กไม่มีข้อความ</p>
+    </div>
+  </div>
+</section>
+
+<section class="opt">
+  <h2>เทียบสั้น ๆ</h2>
+  <table class="cmp">
+    <tr><th></th><th>A แก้ไขบ้านที่หัวบ้าน (แนะนำ)</th><th>B เมนูในแถบซ้าย</th><th>C ดินสอที่ป้ายห้อง</th></tr>
+    <tr><th>เห็นง่ายไหม</th><td>เห็นทันที มีข้อความ</td><td>เห็น แต่ต้องรู้ว่าเมนูอยู่ท้ายแถบ</td><td>ต้องสังเกต ไอคอนเล็ก</td></tr>
+    <tr><th>แต่งบ้าน + สร้างห้อง</th><td>โหมดเดียว 2 แท็บ</td><td>เลือกแยก 2 แถว</td><td>เลือกแยก 2 แถว</td></tr>
+    <tr><th>จัดวง</th><td>อยู่กับรายการวง (ปุ่มเดียว)</td><td>อยู่ในเมนูเดียวกัน</td><td>เมนูตามห้อง</td></tr>
+    <tr><th>มือถือ</th><td>☰ แล้วแตะ 2 ครั้งเข้าโหมด</td><td>☰ แก้ไข เครื่องมือ 3 ครั้ง</td><td>แตะป้ายห้อง แล้วเลือก 2 ครั้ง</td></tr>
+    <tr><th>แก้โค้ด</th><td>น้อย: ย้ายปุ่ม + รวมสองแผงเป็นแท็บ</td><td>กลาง: เพิ่มเมนู rail + flyout</td><td>กลาง: ป้ายห้องต้องรู้ห้องปัจจุบัน</td></tr>
+  </table>
+  <p class="tail"><b>แนะนำ A</b> เพราะเข้าใจง่ายสุด ไม่เพิ่มของใหม่ในแถบที่แน่นอยู่แล้ว และเปลี่ยนตำแหน่งแก้ไขเป็น "โหมด" ที่ถูกหลัก (เข้า/ออกชัด) · ถ้าอยากให้สะดวกขึ้นอีก เพิ่มทางลัดแบบ C ภายหลังได้โดยไม่ต้องรื้อ</p>
+</section>
+</body>
+</html>

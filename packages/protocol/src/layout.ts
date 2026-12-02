@@ -1,0 +1,976 @@
+// The room builder's rules, shared by the house server (the real check) and the web client (the ghost preview).
+// Pure functions, no DOM. Everything is in tiles (16 px); (0, 0) is the top-left corner of the first house's map
+// and coordinates may be negative because land can grow to the left and up.
+
+export const TILE = 16;
+/** The first house's map (944 × 448 px): fixed, never built over. */
+export const LEGACY: TileRect = { x: 0, y: 0, w: 59, h: 28 };
+
+export interface TileRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+export interface Plot extends TileRect {
+  id: number;
+}
+/** A room's footprint including its walls (2 rows of wall face on top, 1 tile left, right and below). */
+export interface Room extends TileRect {
+  id: number;
+  name: string;
+  floor: number;
+  wall: number;
+  /**
+   * Room ownership (older servers leave all of these out). `priv`: a private room (placed from a private ready-made
+   * room) that can have an owner. `owner` is the owner's uid, `ownerName` their name, `locked` whether other people
+   * must knock, `plate` a name the owner gave the door plate (otherwise "ห้องของ<name>").
+   */
+  priv?: boolean;
+  owner?: string;
+  ownerName?: string;
+  locked?: boolean;
+  plate?: string;
+}
+export interface Corridor extends TileRect {
+  id: number;
+  floor: number;
+}
+/** A door opened by hand (the ประตู tool): the tiles of the opening, inside one room's wall ring. */
+export interface ManualDoor extends TileRect {
+  id: number;
+}
+/**
+ * An interior wall (partition) inside one room's floor: a straight run of tiles, 1 wide and at least 2 long (w = 1 for
+ * a vertical wall, h = 1 for a horizontal one). The room is not stored: it is the room whose floor holds the tiles.
+ */
+export interface WallSeg extends TileRect {
+  id: number;
+}
+export interface Layout {
+  /** Counts every change: a cheap cache key and a debugging aid. */
+  ver: number;
+  land: Plot[];
+  rooms: Room[];
+  corridors: Corridor[];
+  /** Doors opened by hand (older servers leave it out). */
+  doors?: ManualDoor[];
+  /** Interior walls (older servers leave it out). */
+  walls?: WallSeg[];
+}
+export const EMPTY_LAYOUT: Layout = { ver: 0, land: [], rooms: [], corridors: [] };
+
+/** A plot is any rectangle of tiles, at least 2 × 2 and at most 64 on a side. A tap makes this size. */
+export const LAND_MIN = 2;
+export const LAND_SIDE_MAX = 64;
+export const LAND_TAP = { w: 8, h: 8 } as const;
+/**
+ * Total area of new land (8192 tiles). Each plot is painted on its own canvas of at most 64 × 64 tiles, so 8192 tiles is
+ * about 2 megapixels (8 MB) at most, and the map stays inside the LAND_LIMIT coordinates. The whole office-wing plan
+ * alone is about 3000 tiles, and land left behind by earlier placements of it counts too.
+ */
+export const MAX_LAND_TILES = 8192;
+export const MAX_LAND_PLOTS = 64;
+export const MAX_ROOMS = 40;
+export const MAX_CORRIDORS = 80;
+export const MAX_DOORS = 80;
+/** Interior walls: a drawn run is 2 to 24 tiles, and a house holds at most this many runs. */
+export const WALL_MIN = 2;
+export const WALL_MAX = 24;
+export const MAX_WALLS = 200;
+export const ROOM_MIN = { w: 6, h: 6 } as const;
+export const ROOM_MAX = { w: 24, h: 20 } as const;
+export const CORRIDOR_WIDTH = 2;
+export const CORRIDOR_LONG = { min: 2, max: 32 } as const;
+/** Land stays inside these tile coordinates so every position fits a move frame (see move.ts). */
+export const LAND_LIMIT = { min: -64, max: 255 } as const;
+/**
+ * A land plot must share at least this much edge with land that is already there. 2 is the width of a corridor, so
+ * even the narrowest neck can be walked through (4 was only needed when plots came in fixed, wide sizes).
+ */
+export const LAND_TOUCH_MIN = 2;
+/** How long a deleted room can be brought back. */
+export const UNDO_MS = 24 * 3_600_000;
+/** Style ids are small numbers; the client maps them onto the styles it has (id mod count). */
+export const STYLE_MAX = 31;
+export const ROOM_NAME_MAX = 24;
+
+/** The zone id of a built room. People inside one hear only each other, like the whisper and meeting rooms. */
+/** How long a knock that was answered "ให้เข้า" stays good: the visitor must walk in within this time. */
+export const PASS_MS = 5 * 60_000;
+/** After "ไว้ก่อน" the visitor may knock again once this has passed. */
+export const KNOCK_WAIT_MS = 60_000;
+/** A knock nobody answered goes stale after this long. */
+export const KNOCK_STALE_MS = 90_000;
+export const PLATE_MAX = 24;
+/** The text on a private room's door plate. */
+export const plateText = (r: Pick<Room, 'owner' | 'ownerName' | 'plate' | 'name' | 'id'>): string =>
+  r.owner ? r.plate || `ห้องของ${r.ownerName || 'สมาชิก'}` : 'ว่าง · ให้จอง';
+
+export const roomZone = (id: number) => `rm${id}`;
+export const isRoomZone = (zone: string) => /^rm\d+$/.test(zone);
+const PRIVATE_BASE = new Set(['whisper', 'meet']);
+/** Zones where people hear (and near-chat with) only people in the same zone. */
+export const isPrivateZone = (zone: string) => PRIVATE_BASE.has(zone) || isRoomZone(zone);
+
+export type LayoutReason =
+  | 'overlap'
+  | 'no_land'
+  | 'too_small'
+  | 'too_big'
+  | 'bad_size'
+  | 'limit'
+  | 'not_connected'
+  | 'too_far'
+  | 'has_decor'
+  | 'missing'
+  | 'expired'
+  | 'not_wall'
+  | 'door_exists'
+  | 'plot_busy'
+  | 'would_split'
+  | 'not_inside'
+  | 'has_wall'
+  | 'bad_prefab'
+  | 'decor_limit'
+  | 'no_face';
+
+export const LAYOUT_REASON_TH: Record<LayoutReason, string> = {
+  overlap: 'ซ้อนกับของที่สร้างไว้แล้ว',
+  no_land: 'ต้องอยู่บนที่ดินใหม่ทั้งหมด',
+  too_small: 'เล็กเกินไป',
+  too_big: 'ใหญ่เกินไป',
+  bad_size: 'ขนาดนี้ไม่ได้',
+  limit: 'ครบจำนวนที่สร้างได้แล้ว',
+  not_connected: 'ต้องติดกับที่ดินเดิมด้านใดด้านหนึ่ง',
+  too_far: 'ไกลจากบ้านเกินไป',
+  has_decor: 'มีของวางอยู่ตรงนี้',
+  missing: 'ไม่พบ',
+  expired: 'เลยเวลากู้คืนแล้ว',
+  not_wall: 'แตะที่ผนังของห้อง (ไม่ใช่มุม)',
+  door_exists: 'ตรงนี้ทางเดินเปิดประตูไว้แล้ว',
+  plot_busy: 'มีห้อง ทางเดิน หรือของวางอยู่บนที่ดินแปลงนี้',
+  would_split: 'ลบแล้วที่ดินที่เหลือจะขาดจากกัน',
+  not_inside: 'กำแพงกั้นต้องอยู่บนพื้นห้องเดียวกันทั้งเส้น',
+  has_wall: 'มีกำแพงกั้นห้องอยู่ตรงนี้',
+  bad_prefab: 'ไม่มีห้องพร้อมใช้แบบนี้',
+  decor_limit: 'ของแต่งบ้านเต็มแล้ว ใส่ห้องพร้อมใช้นี้ไม่ได้',
+  no_face: 'ใต้ห้องต้องเว้นที่ดินว่าง 2 ช่องไว้ทำผนังหน้า',
+};
+
+export type LayoutOp =
+  | { t: 'land.add'; x: number; y: number; w: number; h: number }
+  | { t: 'room.add'; x: number; y: number; w: number; h: number; floor?: number; wall?: number; name?: string }
+  | {
+      t: 'room.edit';
+      id: number;
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      floor?: number;
+      wall?: number;
+      name?: string;
+    }
+  | { t: 'room.move'; id: number; x: number; y: number }
+  | { t: 'land.del'; id: number }
+  | { t: 'room.del'; id: number }
+  | { t: 'corridor.add'; x: number; y: number; w: number; h: number; floor?: number }
+  | { t: 'corridor.del'; id: number }
+  | { t: 'door.toggle'; x: number; y: number }
+  | { t: 'wall.add'; x: number; y: number; w: number; h: number }
+  | { t: 'wall.del'; x: number; y: number; w: number; h: number };
+
+export type Check = { ok: true } | { ok: false; reason: LayoutReason };
+const OK: Check = { ok: true };
+const no = (reason: LayoutReason): Check => ({ ok: false, reason });
+
+/** A placed piece, as far as the layout rules care: where its bottom-left corner is (map px). */
+export interface Anchor {
+  x: number;
+  y: number;
+}
+
+const isInt = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n);
+export const overlaps = (a: TileRect, b: TileRect) =>
+  a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+const tileKey = (tx: number, ty: number) => `${tx},${ty}`;
+
+/** How many tiles of edge two rectangles share (0 unless they touch edge to edge without overlapping). */
+export function sharedEdge(a: TileRect, b: TileRect): number {
+  const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+  const oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  if ((a.x + a.w === b.x || b.x + b.w === a.x) && oy > 0) return oy;
+  if ((a.y + a.h === b.y || b.y + b.h === a.y) && ox > 0) return ox;
+  return 0;
+}
+
+/** Is this tile on a new plot (the first house's map does not count here)? */
+export function onPlot(layout: Layout, tx: number, ty: number): boolean {
+  for (const p of layout.land) if (tx >= p.x && tx < p.x + p.w && ty >= p.y && ty < p.y + p.h) return true;
+  return false;
+}
+const everyTileOnPlot = (layout: Layout, r: TileRect) => {
+  for (let ty = r.y; ty < r.y + r.h; ty++)
+    for (let tx = r.x; tx < r.x + r.w; tx++) if (!onPlot(layout, tx, ty)) return false;
+  return true;
+};
+
+/** Does a placed piece's foot (its bottom-left corner) stand inside this tile rectangle? */
+export const anchorIn = (a: Anchor, r: TileRect) => {
+  const tx = Math.floor(a.x / TILE);
+  const ty = Math.floor((a.y - 1) / TILE);
+  return tx >= r.x && tx < r.x + r.w && ty >= r.y && ty < r.y + r.h;
+};
+
+export function landArea(layout: Layout): number {
+  return layout.land.reduce((n, p) => n + p.w * p.h, 0);
+}
+
+/** A new plot. Any size from 2 × 2, edge to edge with land that is there (the first house or another plot). */
+export function checkLand(layout: Layout, r: TileRect): Check {
+  if (![r.x, r.y, r.w, r.h].every(isInt)) return no('bad_size');
+  if (r.w < LAND_MIN || r.h < LAND_MIN) return no('too_small');
+  if (r.w > LAND_SIDE_MAX || r.h > LAND_SIDE_MAX) return no('too_big');
+  if (layout.land.length >= MAX_LAND_PLOTS || landArea(layout) + r.w * r.h > MAX_LAND_TILES) return no('limit');
+  if (r.x < LAND_LIMIT.min || r.y < LAND_LIMIT.min || r.x + r.w > LAND_LIMIT.max || r.y + r.h > LAND_LIMIT.max)
+    return no('too_far');
+  if (overlaps(r, LEGACY) || layout.land.some((p) => overlaps(r, p))) return no('overlap');
+  // one shared edge of LAND_TOUCH_MIN tiles with a single piece of land: the same rule checkLandDel keeps, so a plot
+  // held on by two 1-tile corners cannot make every later deletion fail as would_split
+  if (![LEGACY, ...layout.land].some((p) => sharedEdge(r, p) >= LAND_TOUCH_MIN)) return no('not_connected');
+  return OK;
+}
+
+/** Rows of the tall outside face under a room's south wall. */
+export const FACE_ROWS = 2;
+/** The 2 tiles under a room (outside its footprint) where the tall south wall face stands. */
+export const faceOf = (r: TileRect): TileRect => ({ x: r.x, y: r.y + r.h, w: r.w, h: FACE_ROWS });
+
+/** A room footprint (walls included): size, all on new land, clear of other rooms, corridors and furniture. */
+export function checkRoom(layout: Layout, r: TileRect, decor: readonly Anchor[], ignore?: number): Check {
+  if (![r.x, r.y, r.w, r.h].every(isInt)) return no('bad_size');
+  if (r.w < ROOM_MIN.w || r.h < ROOM_MIN.h) return no('too_small');
+  if (r.w > ROOM_MAX.w || r.h > ROOM_MAX.h) return no('too_big');
+  if (layout.rooms.filter((q) => q.id !== ignore).length >= MAX_ROOMS) return no('limit');
+  if (!everyTileOnPlot(layout, r)) return no('no_land');
+  if (layout.rooms.some((q) => q.id !== ignore && overlaps(r, q))) return no('overlap');
+  if (decor.some((d) => anchorIn(d, r))) return no('has_decor');
+  // the tall face under the south wall is reserved too: land, no other room (or its face) and no furniture
+  const face = faceOf(r);
+  if (!everyTileOnPlot(layout, face)) return no('no_face');
+  if (layout.rooms.some((q) => q.id !== ignore && (overlaps(face, q) || overlaps(faceOf(q), r)))) return no('no_face');
+  if (decor.some((d) => anchorIn(d, face))) return no('no_face');
+  return OK;
+}
+
+/**
+ * Resize a room (its new footprint, walls included). The furniture inside stays where it is, so every piece must still
+ * stand on the new floor, and nothing outside the old room may end up under the new one.
+ */
+export function checkRoomEdit(layout: Layout, id: number, r: TileRect, decor: readonly Anchor[]): Check {
+  const old = layout.rooms.find((q) => q.id === id);
+  if (!old) return no('missing');
+  const c = checkRoom(layout, r, [], id);
+  if (!c.ok) return c;
+  const floor = roomFloor(r);
+  if (wallsOfRoom(layout, old).some((s) => !within(s, floor))) return no('has_wall');
+  const usable = { x: r.x + 1, y: r.y, w: r.w - 2, h: r.h - 1 };
+  for (const d of decor) {
+    if (anchorIn(d, old)) {
+      if (!anchorIn(d, usable)) return no('has_decor');
+    } else if (anchorIn(d, r)) return no('has_decor');
+    else if (anchorIn(d, faceOf(r))) return no('no_face');
+  }
+  return OK;
+}
+
+/** Move a whole room to a new top-left tile. Its furniture goes along; furniture outside must not be in the way. */
+export function checkRoomMove(layout: Layout, id: number, x: number, y: number, decor: readonly Anchor[]): Check {
+  const old = layout.rooms.find((q) => q.id === id);
+  if (!old) return no('missing');
+  if (!isInt(x) || !isInt(y)) return no('bad_size');
+  const r = { x, y, w: old.w, h: old.h };
+  const c = checkRoom(layout, r, [], id);
+  if (!c.ok) return c;
+  for (const d of decor) {
+    if (anchorIn(d, old)) continue;
+    if (anchorIn(d, r)) return no('has_decor');
+    // furniture outside the room may not end up on its new south face (room.add refuses that too)
+    if (anchorIn(d, faceOf(r))) return no('no_face');
+  }
+  return OK;
+}
+
+/** Can this plot go? Nothing may stand on it, and the land that is left must still hang together with the first house. */
+export function checkLandDel(layout: Layout, id: number, decor: readonly Anchor[]): Check {
+  const plot = layout.land.find((p) => p.id === id);
+  if (!plot) return no('missing');
+  if (
+    layout.rooms.some((r) => overlaps(r, plot) || overlaps(faceOf(r), plot)) ||
+    layout.corridors.some((c) => overlaps(c, plot)) ||
+    decor.some((d) => anchorIn(d, plot))
+  )
+    return no('plot_busy');
+  const rest = [LEGACY, ...layout.land.filter((p) => p.id !== id)];
+  const seen = new Set([0]);
+  const todo = [0];
+  while (todo.length) {
+    const a = rest[todo.pop()!]!;
+    rest.forEach((b, i) => {
+      if (!seen.has(i) && sharedEdge(a, b) >= LAND_TOUCH_MIN) {
+        seen.add(i);
+        todo.push(i);
+      }
+    });
+  }
+  return seen.size === rest.length ? OK : no('would_split');
+}
+
+/**
+ * A straight corridor, 2 tiles wide. It may cross other corridors (that is how bends are made) and may run into a
+ * room: inside it just joins the floor, and the walls it crosses get doors (see doorsOf).
+ */
+export function checkCorridor(layout: Layout, r: TileRect, decor: readonly Anchor[], wide = false): Check {
+  if (![r.x, r.y, r.w, r.h].every(isInt)) return no('bad_size');
+  const short = Math.min(r.w, r.h);
+  const long = Math.max(r.w, r.h);
+  if (short !== CORRIDOR_WIDTH && !(wide && short === 4)) return no(short < CORRIDOR_WIDTH ? 'too_small' : 'bad_size');
+  if (long < CORRIDOR_LONG.min) return no('too_small');
+  if (long > CORRIDOR_LONG.max) return no('too_big');
+  if (layout.corridors.length >= MAX_CORRIDORS) return no('limit');
+  if (!everyTileOnPlot(layout, r)) return no('no_land');
+  if (decor.some((d) => anchorIn(d, r))) return no('has_decor');
+  return OK;
+}
+
+const tilesOf = (r: TileRect): [number, number][] => {
+  const out: [number, number][] = [];
+  for (let ty = r.y; ty < r.y + r.h; ty++) for (let tx = r.x; tx < r.x + r.w; tx++) out.push([tx, ty]);
+  return out;
+};
+/** Is the whole of `r` inside `outer`? */
+const within = (r: TileRect, outer: TileRect) =>
+  r.x >= outer.x && r.y >= outer.y && r.x + r.w <= outer.x + outer.w && r.y + r.h <= outer.y + outer.h;
+/** Which way an interior wall runs: horizontal (1 tall) or vertical (1 wide). */
+export const wallDir = (s: TileRect): 'h' | 'v' => (s.h === 1 ? 'h' : 'v');
+
+/** The room whose floor holds all of this rectangle. */
+export function roomHolding(layout: Layout, r: TileRect): Room | undefined {
+  return layout.rooms.find((q) => within(r, roomFloor(q)));
+}
+/** The interior walls that stand on a room's floor. */
+export const wallsOfRoom = (layout: Layout, room: TileRect): WallSeg[] =>
+  (layout.walls ?? []).filter((s) => within(s, roomFloor(room)));
+
+/**
+ * A new interior wall: a straight run of 2 to 24 tiles with every tile on the floor of one room (it may touch the
+ * room's own walls), clear of furniture, and adding at least one tile that is not already a wall. It may cross or
+ * join other interior walls: that is how L, T and + shapes are made.
+ */
+export function checkWall(layout: Layout, r: TileRect, decor: readonly Anchor[]): Check {
+  if (![r.x, r.y, r.w, r.h].every(isInt)) return no('bad_size');
+  if (r.w !== 1 && r.h !== 1) return no('bad_size');
+  const len = Math.max(r.w, r.h);
+  if (len < WALL_MIN || Math.min(r.w, r.h) < 1) return no('too_small');
+  if (len > WALL_MAX) return no('too_big');
+  if (!roomHolding(layout, r)) return no('not_inside');
+  if (decor.some((d) => anchorIn(d, r))) return no('has_decor');
+  const dir = wallDir(r);
+  const have = new Set<string>();
+  for (const s of layout.walls ?? [])
+    if (wallDir(s) === dir) for (const [tx, ty] of tilesOf(s)) have.add(tileKey(tx, ty));
+  if (tilesOf(r).every(([tx, ty]) => have.has(tileKey(tx, ty)))) return no('overlap');
+  if ((layout.walls ?? []).length >= MAX_WALLS) return no('limit');
+  return OK;
+}
+
+/** Does an erase line touch this wall? A line of 2 or more tiles only erases walls that run the same way (so drawing
+ *  along one wall of an L leaves the other); a single tile erases every wall through it. */
+const erases = (r: TileRect, s: TileRect) => overlaps(s, r) && (Math.max(r.w, r.h) < 2 || wallDir(s) === wallDir(r));
+
+/** Erase interior wall tiles along a straight line: there must be a wall (running the same way) to erase. */
+export function checkWallDel(layout: Layout, r: TileRect): Check {
+  if (![r.x, r.y, r.w, r.h].every(isInt)) return no('bad_size');
+  if (r.w < 1 || r.h < 1 || (r.w !== 1 && r.h !== 1)) return no('bad_size');
+  if (Math.max(r.w, r.h) > WALL_MAX) return no('too_big');
+  const hit = (layout.walls ?? []).some((s) => erases(r, s));
+  return hit ? OK : no('missing');
+}
+
+/** The interior wall that covers this tile (a horizontal one first), if any. */
+export const wallAt = (layout: Layout, tx: number, ty: number): WallSeg | undefined => {
+  const hit = (layout.walls ?? []).filter((s) => tx >= s.x && tx < s.x + s.w && ty >= s.y && ty < s.y + s.h);
+  return hit.find((s) => wallDir(s) === 'h') ?? hit[0];
+};
+
+export interface WallPlan {
+  /** Stored walls to delete. */
+  remove: number[];
+  /** Walls to store (merged or cut), in tiles. */
+  insert: TileRect[];
+  /** Hand-made doors that no longer sit on a wall. */
+  dropDoors: number[];
+}
+
+/**
+ * What a wall.add or wall.del does to the stored walls. An added run joins every run of the same direction it overlaps
+ * or touches end to end (so a drawn line stays one wall); an erase cuts the tiles out of every run it crosses, and
+ * a piece left only 1 tile long goes too. Hand-made doors that lose their wall go with it.
+ */
+export function planWalls(layout: Layout, op: Extract<LayoutOp, { t: 'wall.add' | 'wall.del' }>): WallPlan {
+  const walls = layout.walls ?? [];
+  const r: TileRect = { x: op.x, y: op.y, w: op.w, h: op.h };
+  const remove: number[] = [];
+  const insert: TileRect[] = [];
+  if (op.t === 'wall.add') {
+    const dir = wallDir(r);
+    let [x0, y0, x1, y1] = [r.x, r.y, r.x + r.w, r.y + r.h];
+    for (const s of walls) {
+      if (wallDir(s) !== dir) continue;
+      const joins =
+        dir === 'h'
+          ? s.y === r.y && s.x <= r.x + r.w && s.x + s.w >= r.x
+          : s.x === r.x && s.y <= r.y + r.h && s.y + s.h >= r.y;
+      if (!joins) continue;
+      remove.push(s.id);
+      x0 = Math.min(x0, s.x);
+      y0 = Math.min(y0, s.y);
+      x1 = Math.max(x1, s.x + s.w);
+      y1 = Math.max(y1, s.y + s.h);
+    }
+    insert.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+    return { remove, insert, dropDoors: [] };
+  }
+  for (const s of walls) {
+    if (!erases(r, s)) continue;
+    remove.push(s.id);
+    const h = wallDir(s) === 'h';
+    const from = h ? s.x : s.y;
+    const len = h ? s.w : s.h;
+    let start = -1;
+    for (let i = 0; i <= len; i++) {
+      const tx = h ? from + i : s.x;
+      const ty = h ? s.y : from + i;
+      const keep = i < len && !(tx >= r.x && tx < r.x + r.w && ty >= r.y && ty < r.y + r.h);
+      if (keep && start < 0) start = i;
+      if (!keep && start >= 0) {
+        if (i - start >= WALL_MIN)
+          insert.push(
+            h ? { x: from + start, y: s.y, w: i - start, h: 1 } : { x: s.x, y: from + start, w: 1, h: i - start },
+          );
+        start = -1;
+      }
+    }
+  }
+  const left = [...walls.filter((s) => !remove.includes(s.id)), ...insert.map((t) => ({ ...t, id: 0 }))];
+  const dropDoors = (layout.doors ?? [])
+    .filter((d) => wallsOfDoorFloor(layout, d) && !doorFits(left, d))
+    .map((d) => d.id);
+  return { remove, insert, dropDoors };
+}
+
+/** Does this hand-made door lie on a room's floor (so it is a door in an interior wall, not in a room's own wall)? */
+const wallsOfDoorFloor = (layout: Layout, d: TileRect) => !!roomHolding(layout, d);
+/** Does a door (2 tiles along a wall) sit entirely on interior wall tiles that run the same way? */
+function doorFits(walls: readonly TileRect[], d: TileRect): boolean {
+  const dir = d.w === 2 && d.h === 1 ? 'h' : d.w === 1 && d.h === 2 ? 'v' : null;
+  if (!dir) return false;
+  return tilesOf(d).every(([tx, ty]) =>
+    walls.some((s) => wallDir(s) === dir && tx >= s.x && tx < s.x + s.w && ty >= s.y && ty < s.y + s.h),
+  );
+}
+
+/** One check for every layout operation (the ghost preview and the server both call this). */
+export function validateOp(layout: Layout, op: LayoutOp, decor: readonly Anchor[] = []): Check {
+  switch (op.t) {
+    case 'land.add':
+      return checkLand(layout, op);
+    case 'room.add':
+      return checkRoom(layout, op, decor);
+    case 'corridor.add':
+      return checkCorridor(layout, op, decor);
+    case 'room.edit':
+      return checkRoomEdit(layout, op.id, op, decor);
+    case 'room.move':
+      return checkRoomMove(layout, op.id, op.x, op.y, decor);
+    case 'land.del':
+      return checkLandDel(layout, op.id, decor);
+    case 'room.del':
+      return layout.rooms.some((r) => r.id === op.id) ? OK : no('missing');
+    case 'corridor.del':
+      return layout.corridors.some((c) => c.id === op.id) ? OK : no('missing');
+    case 'door.toggle': {
+      const r = toggleDoor(layout, op.x, op.y);
+      return r.ok ? OK : r;
+    }
+    case 'wall.add':
+      return checkWall(layout, op, decor);
+    case 'wall.del':
+      return checkWallDel(layout, op);
+  }
+}
+
+/** The floor of a room (inside its walls), in tiles. */
+export const roomFloor = (r: TileRect): TileRect => ({ x: r.x + 1, y: r.y + 2, w: r.w - 2, h: r.h - 3 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// Derived geometry: floors, walls, doors, solids, zones. Nothing here is stored.
+
+export type WallPart = 'n0' | 'n1' | 'side' | 'bot' | 'ih' | 'iv';
+/** ih (interior, horizontal) and iv (interior, vertical) are pieces of the walls drawn inside a room; they end like
+ *  bot and side. n0, n1 and bot: which end of a run this tile is (L = left end, M = middle, R = right end, S = alone).
+ *  side: T = top end, M = middle, B = bottom end, S = alone. */
+export type WallEnd = 'L' | 'M' | 'R' | 'S' | 'T' | 'B';
+export interface WallTile {
+  tx: number;
+  ty: number;
+  part: WallPart;
+  end: WallEnd;
+  room: number;
+}
+export interface Door {
+  /** The opening in the wall, in tiles. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  side: 'n' | 's' | 'w' | 'e';
+  room: number;
+  /** The corridor that opened it (0 for a door opened by hand). */
+  corridor: number;
+  manual?: boolean;
+  /** A gap in an interior wall (side is then 'n' for a horizontal wall, 'w' for a vertical one). */
+  inner?: boolean;
+}
+export interface RoomGeo {
+  id: number;
+  name: string;
+  floor: number;
+  wall: number;
+  footprint: TileRect;
+  inner: TileRect;
+}
+/** A door the player walks through that opens by itself: one 2-tile unit of a north or south doorway. */
+export interface AutoDoor {
+  room: number;
+  side: 'n' | 's';
+  /** The unit's tiles: 2 wide; a north door is 2 rows high, a south door is the 1 row of the thin wall. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Left edge and top of the 32 × 32 door area, in map px. A south door stands in the tall face under the room. */
+  px: number;
+  top: number;
+}
+export interface Derived {
+  /** Walkable bounds (map px): the first house and all plots. */
+  bounds: { x0: number; y0: number; x1: number; y1: number };
+  rooms: RoomGeo[];
+  walls: WallTile[];
+  doors: Door[];
+  /** Tiles of door openings: key "tx,ty" → corridor id (drawn with its floor), or minus the room id for a door opened by hand. */
+  holes: Map<string, number>;
+  /** Wall rectangles (map px), merged into runs. */
+  solids: [number, number, number, number][];
+  zones: { id: string; name: string; r: [number, number, number, number]; room: number }[];
+  /** Is this tile land (the first house's map or a plot)? */
+  isLand(tx: number, ty: number): boolean;
+  /** The tall outside face under each room's south wall (tiles), whatever is solid of it or not. */
+  faces: { room: number; rect: TileRect }[];
+  /** Every north and south doorway cut into 2-tile automatic doors. */
+  autoDoors: AutoDoor[];
+}
+export interface DeriveOptions {
+  /** North and south doorways stay closed walls (for painting: the doors are drawn on top of a continuous wall). */
+  closed?: boolean;
+}
+
+const legacyBounds = () => ({ x0: 0, y0: 0, x1: (LEGACY.x + LEGACY.w) * TILE, y1: (LEGACY.y + LEGACY.h) * TILE });
+
+/**
+ * The openings corridors cut into a room's walls. A wall tile (not a corner) opens when a corridor reaches it across the
+ * wall: the corridor covers the tile just outside the wall or just inside it, and runs across the wall (its long side
+ * points through the wall, or it is square). A corridor that only runs along a wall, outside, inside or inside the
+ * wall itself, cuts nothing, so a long corridor never deletes a whole wall. The opening is the run of such tiles, at
+ * least 2 long (a lone tile is widened by one), so any 2-wide corridor that meets a wall gets a doorway, whether it
+ * stops at the wall, crosses it mid-length or goes on into the floor, and however it is lined up.
+ */
+function doorsOf(room: Room, corridors: Corridor[]): Door[] {
+  const out: Door[] = [];
+  const { x, y, w, h } = room;
+  const cover = (tx: number, ty: number, across: 'v' | 'h') =>
+    corridors.find(
+      (c) => tx >= c.x && tx < c.x + c.w && ty >= c.y && ty < c.y + c.h && (across === 'v' ? c.h >= c.w : c.w >= c.h),
+    );
+  type Seg = {
+    side: Door['side'];
+    n: number;
+    at: (i: number) => [number, number];
+    hit: (i: number) => Corridor | undefined;
+    rect: (a: number, b: number) => TileRect;
+  };
+  const segs: Seg[] = [
+    {
+      side: 'n',
+      n: w - 2,
+      at: (i) => [x + 1 + i, y],
+      hit: (i) => cover(x + 1 + i, y - 1, 'v') ?? cover(x + 1 + i, y + 2, 'v'),
+      rect: (a, b) => ({ x: x + 1 + a, y, w: b - a + 1, h: 2 }),
+    },
+    {
+      side: 's',
+      n: w - 2,
+      at: (i) => [x + 1 + i, y + h - 1],
+      hit: (i) => cover(x + 1 + i, y + h, 'v') ?? cover(x + 1 + i, y + h - 2, 'v'),
+      rect: (a, b) => ({ x: x + 1 + a, y: y + h - 1, w: b - a + 1, h: 1 }),
+    },
+    {
+      side: 'w',
+      n: h - 3,
+      at: (i) => [x, y + 2 + i],
+      hit: (i) => cover(x - 1, y + 2 + i, 'h') ?? cover(x + 1, y + 2 + i, 'h'),
+      rect: (a, b) => ({ x, y: y + 2 + a, w: 1, h: b - a + 1 }),
+    },
+    {
+      side: 'e',
+      n: h - 3,
+      at: (i) => [x + w - 1, y + 2 + i],
+      hit: (i) => cover(x + w, y + 2 + i, 'h') ?? cover(x + w - 2, y + 2 + i, 'h'),
+      rect: (a, b) => ({ x: x + w - 1, y: y + 2 + a, w: 1, h: b - a + 1 }),
+    },
+  ];
+  for (const seg of segs) {
+    const hits = Array.from({ length: seg.n }, (_, i) => seg.hit(i));
+    const on = hits.map((c) => !!c);
+    // a doorway is never a single tile: widen a lone tile by one neighbour
+    for (let i = 0; i < seg.n; i++)
+      if (hits[i] && !hits[i - 1] && !hits[i + 1]) {
+        if (i + 1 < seg.n) on[i + 1] = true;
+        else if (i - 1 >= 0) on[i - 1] = true;
+      }
+    for (let i = 0; i < seg.n; i++) {
+      if (!on[i]) continue;
+      let j = i;
+      while (j + 1 < seg.n && on[j + 1]) j++;
+      const c = hits.slice(i, j + 1).find(Boolean) ?? seg.hit(i) ?? hits.find(Boolean)!;
+      out.push({ ...seg.rect(i, j), side: seg.side, room: room.id, corridor: c.id });
+      i = j;
+    }
+  }
+  return out;
+}
+
+/** Which wall segment of a room a tile is in (corners are not doors): where a hand-made 2-tile door would go. */
+function wallDoorRect(room: Room, tx: number, ty: number): { side: Door['side']; rect: TileRect } | null {
+  const { x, y, w, h } = room;
+  const pick = (v: number, lo: number, hi: number) => (v + 1 <= hi ? v : v - 1 >= lo ? v - 1 : null);
+  if (tx >= x + 1 && tx <= x + w - 2) {
+    const a = pick(tx, x + 1, x + w - 2);
+    if (a !== null && (ty === y || ty === y + 1)) return { side: 'n', rect: { x: a, y, w: 2, h: 2 } };
+    if (a !== null && ty === y + h - 1) return { side: 's', rect: { x: a, y: ty, w: 2, h: 1 } };
+  }
+  if (ty >= y + 2 && ty <= y + h - 2 && (tx === x || tx === x + w - 1)) {
+    const b = pick(ty, y + 2, y + h - 2);
+    if (b !== null) return { side: tx === x ? 'w' : 'e', rect: { x: tx, y: b, w: 1, h: 2 } };
+  }
+  return null;
+}
+
+export type DoorToggle =
+  | { ok: true; action: 'add'; room: number; rect: TileRect }
+  | { ok: true; action: 'remove'; id: number; rect: TileRect }
+  | { ok: false; reason: LayoutReason };
+
+/**
+ * The ประตู tool: tap a wall tile and a 2-tile door opens there; tap a hand-made door and it closes. A doorway a
+ * corridor already opened cannot be closed by hand (move or delete the corridor instead).
+ */
+export function toggleDoor(layout: Layout, tx: number, ty: number): DoorToggle {
+  if (!isInt(tx) || !isInt(ty)) return no('bad_size') as DoorToggle;
+  const d = derive(layout);
+  const held = d.holes.get(tileKey(tx, ty));
+  if (held !== undefined) {
+    if (held > 0) return { ok: false, reason: 'door_exists' };
+    const m = (layout.doors ?? []).find((o) => tx >= o.x && tx < o.x + o.w && ty >= o.y && ty < o.y + o.h);
+    return m ? { ok: true, action: 'remove', id: m.id, rect: m } : { ok: false, reason: 'missing' };
+  }
+  for (const room of layout.rooms) {
+    const hit = wallDoorRect(room, tx, ty);
+    if (!hit) continue;
+    const r = hit.rect;
+    for (let yy = r.y; yy < r.y + r.h; yy++)
+      for (let xx = r.x; xx < r.x + r.w; xx++)
+        if (d.holes.has(tileKey(xx, yy))) return { ok: false, reason: 'door_exists' };
+    if ((layout.doors ?? []).length >= MAX_DOORS) return { ok: false, reason: 'limit' };
+    return { ok: true, action: 'add', room: room.id, rect: r };
+  }
+  // a wall drawn inside a room: the door is 2 tiles along it
+  for (const room of layout.rooms) {
+    const part = wallsOfRoom(layout, room);
+    for (const dir of ['h', 'v'] as const) {
+      const on = (x: number, y: number) =>
+        part.some((s) => wallDir(s) === dir && x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h);
+      if (!on(tx, ty)) continue;
+      // the pair that starts here, or the one that ends here: whichever is all wall and not already open
+      const pairs: TileRect[] =
+        dir === 'h'
+          ? [
+              { x: tx, y: ty, w: 2, h: 1 },
+              { x: tx - 1, y: ty, w: 2, h: 1 },
+            ]
+          : [
+              { x: tx, y: ty, w: 1, h: 2 },
+              { x: tx, y: ty - 1, w: 1, h: 2 },
+            ];
+      const fit = pairs.filter((q) => tilesOf(q).every(([xx, yy]) => on(xx, yy)));
+      if (!fit.length) continue;
+      const rect = fit.find((q) => !tilesOf(q).some(([xx, yy]) => d.holes.has(tileKey(xx, yy))));
+      if (!rect) return { ok: false, reason: 'door_exists' };
+      if ((layout.doors ?? []).length >= MAX_DOORS) return { ok: false, reason: 'limit' };
+      return { ok: true, action: 'add', room: room.id, rect };
+    }
+  }
+  return { ok: false, reason: 'not_wall' };
+}
+
+/**
+ * Hand-made doors that sit in no wall of a live room (left behind when rooms were deleted before doors went with
+ * them). They draw nothing, but a room placed later could pick them up as holes in its walls.
+ */
+export function orphanDoors(layout: Layout): ManualDoor[] {
+  const live = derive(layout).doors.filter((d) => d.manual);
+  return (layout.doors ?? []).filter(
+    (m) => !live.some((d) => d.x === m.x && d.y === m.y && d.w === m.w && d.h === m.h),
+  );
+}
+
+/** The layout without its orphan doors: what a new placement is checked against. */
+export const withoutOrphanDoors = (layout: Layout): Layout => {
+  const gone = new Set(orphanDoors(layout).map((d) => d.id));
+  return gone.size ? { ...layout, doors: (layout.doors ?? []).filter((d) => !gone.has(d.id)) } : layout;
+};
+
+/** Merge a list of wall tiles of one kind into rectangles (runs along x, or along y when `vertical`). */
+function runs(
+  tiles: [number, number][],
+  vertical: boolean,
+  size: [number, number],
+): [number, number, number, number][] {
+  const sorted = [...tiles].sort((a, b) => (vertical ? a[0] - b[0] || a[1] - b[1] : a[1] - b[1] || a[0] - b[0]));
+  const out: [number, number, number, number][] = [];
+  let cur: [number, number, number] | null = null; // x, y, length
+  const flush = () => {
+    if (!cur) return;
+    out.push(
+      vertical
+        ? [cur[0] * TILE, cur[1] * TILE, size[0] * TILE, cur[2] * TILE]
+        : [cur[0] * TILE, cur[1] * TILE, cur[2] * TILE, size[1] * TILE],
+    );
+    cur = null;
+  };
+  for (const [tx, ty] of sorted) {
+    if (cur && (vertical ? tx === cur[0] && ty === cur[1] + cur[2] : ty === cur[1] && tx === cur[0] + cur[2]))
+      cur[2] += 1;
+    else {
+      flush();
+      cur = [tx, ty, 1];
+    }
+  }
+  flush();
+  return out;
+}
+
+export function derive(layout: Layout, opts: DeriveOptions = {}): Derived {
+  const plotKeys = new Set<string>();
+  const b = legacyBounds();
+  for (const p of layout.land) {
+    b.x0 = Math.min(b.x0, p.x * TILE);
+    b.y0 = Math.min(b.y0, p.y * TILE);
+    b.x1 = Math.max(b.x1, (p.x + p.w) * TILE);
+    b.y1 = Math.max(b.y1, (p.y + p.h) * TILE);
+    for (let ty = p.y; ty < p.y + p.h; ty++) for (let tx = p.x; tx < p.x + p.w; tx++) plotKeys.add(tileKey(tx, ty));
+  }
+  const isLand = (tx: number, ty: number) =>
+    (tx >= LEGACY.x && tx < LEGACY.x + LEGACY.w && ty >= LEGACY.y && ty < LEGACY.y + LEGACY.h) ||
+    plotKeys.has(tileKey(tx, ty));
+
+  const walls: WallTile[] = [];
+  const doors: Door[] = [];
+  const holes = new Map<string, number>();
+  const solids: Derived['solids'] = [];
+  const zones: Derived['zones'] = [];
+  const rooms: RoomGeo[] = [];
+  const faces: Derived['faces'] = [];
+  const autoDoors: AutoDoor[] = [];
+  // a doorway of a north or south wall is an automatic door: a closed picture draws it as plain wall
+  const shut = (d: { side: Door['side']; inner?: boolean }) =>
+    !!opts.closed && !d.inner && (d.side === 'n' || d.side === 's');
+
+  for (const room of layout.rooms) {
+    const { x, y, w, h } = room;
+    const rd = doorsOf(room, layout.corridors);
+    const hole = new Set<string>();
+    for (const d of rd)
+      if (!shut(d))
+        for (let ty = d.y; ty < d.y + d.h; ty++)
+          for (let tx = d.x; tx < d.x + d.w; tx++) {
+            hole.add(tileKey(tx, ty));
+            holes.set(tileKey(tx, ty), d.corridor);
+          }
+    // doors opened by hand
+    const part = wallsOfRoom(layout, room);
+    for (const m of layout.doors ?? []) {
+      const hit = wallDoorRect(room, m.x, m.y);
+      const own = hit && hit.rect.x === m.x && hit.rect.y === m.y && hit.rect.w === m.w && hit.rect.h === m.h;
+      const inner = !hit && doorFits(part, m);
+      if (!own && !inner) continue;
+      rd.push({
+        x: m.x,
+        y: m.y,
+        w: m.w,
+        h: m.h,
+        side: own ? hit.side : m.h === 1 ? 'n' : 'w',
+        room: room.id,
+        corridor: 0,
+        manual: true,
+        ...(inner ? { inner: true } : {}),
+      });
+      if (!shut({ side: hit?.side ?? 'n', inner: !!inner }))
+        for (let ty = m.y; ty < m.y + m.h; ty++)
+          for (let tx = m.x; tx < m.x + m.w; tx++) {
+            hole.add(tileKey(tx, ty));
+            if (!holes.has(tileKey(tx, ty))) holes.set(tileKey(tx, ty), -room.id);
+          }
+    }
+    doors.push(...rd);
+    // automatic doors: each north or south doorway in 2-tile units (a lone last tile overlaps the unit before it)
+    const autoHere: AutoDoor[] = [];
+    for (const d of rd) {
+      if (d.inner || (d.side !== 'n' && d.side !== 's') || d.w < 2) continue;
+      for (let i = 0; i < d.w; i += 2) {
+        const ux = i + 2 <= d.w ? d.x + i : d.x + d.w - 2;
+        if (autoHere.some((q) => q.side === d.side && q.x === ux && q.y === d.y)) continue;
+        autoHere.push({
+          room: room.id,
+          side: d.side,
+          x: ux,
+          y: d.y,
+          w: 2,
+          h: d.h,
+          px: ux * TILE,
+          top: d.side === 's' ? (d.y + 1) * TILE : d.y * TILE,
+        });
+      }
+    }
+    autoDoors.push(...autoHere);
+    // the tall outside face under the south wall: solid, except across a doorway (the door is solid when it is shut) and
+    // where a narrow corridor runs through (people must still be able to walk it)
+    const face = faceOf(room);
+    faces.push({ room: room.id, rect: face });
+    const gate = new Set<number>();
+    for (const q of autoHere) if (q.side === 's') for (let tx = q.x; tx < q.x + q.w; tx++) gate.add(tx);
+    let run = -1;
+    const flush = (end: number) => {
+      if (run >= 0) solids.push([run * TILE, face.y * TILE, (end - run) * TILE, FACE_ROWS * TILE]);
+      run = -1;
+    };
+    for (let tx = face.x; tx < face.x + face.w; tx++) {
+      const narrow = layout.corridors.some(
+        (c) => Math.min(c.w, c.h) < 4 && tx >= c.x && tx < c.x + c.w && c.y < face.y + FACE_ROWS && c.y + c.h > face.y,
+      );
+      if (gate.has(tx) || narrow) flush(tx);
+      else if (run < 0) run = tx;
+    }
+    flush(face.x + face.w);
+    const solid = (tx: number, ty: number) => !hole.has(tileKey(tx, ty));
+    const n0: [number, number][] = [];
+    const left: [number, number][] = [];
+    const right: [number, number][] = [];
+    const bot: [number, number][] = [];
+    const rowEnd = (tx: number, ty: number): WallEnd => {
+      const l = tx > x && solid(tx - 1, ty);
+      const r = tx < x + w - 1 && solid(tx + 1, ty);
+      return l && r ? 'M' : l ? 'R' : r ? 'L' : 'S';
+    };
+    for (let tx = x; tx < x + w; tx++) {
+      if (solid(tx, y)) {
+        n0.push([tx, y]);
+        walls.push({ tx, ty: y, part: 'n0', end: rowEnd(tx, y), room: room.id });
+      }
+      if (solid(tx, y + 1)) {
+        walls.push({ tx, ty: y + 1, part: 'n1', end: rowEnd(tx, y + 1), room: room.id });
+      }
+      if (solid(tx, y + h - 1)) {
+        bot.push([tx, y + h - 1]);
+        walls.push({ tx, ty: y + h - 1, part: 'bot', end: rowEnd(tx, y + h - 1), room: room.id });
+      }
+    }
+    for (const tx of [x, x + w - 1])
+      for (let ty = y + 2; ty <= y + h - 2; ty++) {
+        if (!solid(tx, ty)) continue;
+        // the neighbours above and below: another wall piece, or a hole (an end of the run)
+        const up = ty - 1 >= y + 2 ? solid(tx, ty - 1) : true;
+        const down = ty + 1 <= y + h - 2 ? solid(tx, ty + 1) : true;
+        walls.push({ tx, ty, part: 'side', end: up && down ? 'M' : up ? 'B' : down ? 'T' : 'S', room: room.id });
+        (tx === x ? left : right).push([tx, ty]);
+      }
+    // interior walls: pieces end like the bottom and side walls; any wall tile next to one (a room wall, another
+    // interior wall) carries it on
+    const mine = new Map<string, 'h' | 'v'>();
+    for (const sg of part)
+      for (const [tx, ty] of tilesOf(sg))
+        if (!mine.has(tileKey(tx, ty)) || wallDir(sg) === 'h') mine.set(tileKey(tx, ty), wallDir(sg));
+    const ring = (tx: number, ty: number) =>
+      tx >= x &&
+      tx < x + w &&
+      ty >= y &&
+      ty < y + h &&
+      (tx === x || tx === x + w - 1 || ty <= y + 1 || ty === y + h - 1);
+    const isW = (tx: number, ty: number) => !hole.has(tileKey(tx, ty)) && (ring(tx, ty) || mine.has(tileKey(tx, ty)));
+    const ih: [number, number][] = [];
+    const iv: [number, number][] = [];
+    for (const sg of part)
+      for (const [tx, ty] of tilesOf(sg)) {
+        if (hole.has(tileKey(tx, ty))) continue;
+        if (wallDir(sg) === 'h') {
+          const l = isW(tx - 1, ty);
+          const r = isW(tx + 1, ty);
+          ih.push([tx, ty]);
+          walls.push({ tx, ty, part: 'ih', end: l && r ? 'M' : l ? 'R' : r ? 'L' : 'S', room: room.id });
+        } else {
+          const up = isW(tx, ty - 1);
+          const down = isW(tx, ty + 1);
+          iv.push([tx, ty]);
+          // where it crosses a horizontal wall, that wall's piece is the one drawn
+          if (mine.get(tileKey(tx, ty)) === 'h') continue;
+          walls.push({ tx, ty, part: 'iv', end: up && down ? 'M' : up ? 'B' : down ? 'T' : 'S', room: room.id });
+        }
+      }
+    solids.push(...runs(ih, false, [1, 1]), ...runs(iv, true, [1, 1]));
+    // the wall face is 2 rows high and one solid; the bottom wall is 1 row; the side walls are 1 column
+    // (a door opens both face rows at once, so n0 and n1 always hold the same columns)
+    solids.push(...runs(n0, false, [1, 2]));
+    solids.push(...runs(left, true, [1, 1]), ...runs(right, true, [1, 1]), ...runs(bot, false, [1, 1]));
+    const inner = roomFloor(room);
+    rooms.push({ id: room.id, name: room.name, floor: room.floor, wall: room.wall, footprint: room, inner });
+    zones.push({
+      id: roomZone(room.id),
+      name: room.name || `ห้อง ${room.id}`,
+      r: [inner.x * TILE, inner.y * TILE, inner.w * TILE, inner.h * TILE],
+      room: room.id,
+    });
+  }
+  return { bounds: b, rooms, walls, doors, holes, solids, zones, isLand, faces, autoDoors };
+}
+
+/** Is the whole box (map px) on land? The same rule as the old map edge: a 2 px margin must be land too. */
+export function boxOnLand(d: Pick<Derived, 'isLand'>, l: number, t: number, w: number, h: number, margin = 2): boolean {
+  const x0 = Math.floor((l - margin) / TILE);
+  const x1 = Math.ceil((l + w + margin) / TILE) - 1;
+  const y0 = Math.floor((t - margin) / TILE);
+  const y1 = Math.ceil((t + h + margin) / TILE) - 1;
+  for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (!d.isLand(tx, ty)) return false;
+  return true;
+}

@@ -1,4 +1,4 @@
-import { SELF } from 'cloudflare:test';
+import { env, runInDurableObject, SELF } from 'cloudflare:test';
 import type { HouseView, Look } from '@tangwong/protocol';
 
 export const ORIGIN = 'https://tangwong.test';
@@ -95,4 +95,22 @@ export async function connect<T extends { t: string }>(path: string, cookie: str
         return i >= 0 ? (msgs.splice(i, 1)[0] as Extract<T, { t: typeof t }>) : undefined;
       }) as Promise<never>,
   };
+}
+
+/** Undo the threads migration (columns, tables, indexes), so a test can run it again as an upgrade of an older house. */
+export function dropThreadsSchema(sql: SqlStorage) {
+  for (const t of ['follows', 'thread_read', 'activity']) sql.exec(`DROP TABLE IF EXISTS ${t}`);
+  sql.exec('DROP INDEX IF EXISTS chat_parent');
+  sql.exec('DROP INDEX IF EXISTS dm_parent');
+  for (const t of ['chat', 'dm']) for (const c of ['parent', 'also']) sql.exec(`ALTER TABLE ${t} DROP COLUMN ${c}`);
+}
+
+/**
+ * Every house starts with its own furniture as decor rows (LEGACY_V1, by = LEGACY_BY). Tests that count or fill the
+ * furniture of a house about something else start from a house without them.
+ */
+export function clearLegacy(house: { id: string }): Promise<void> {
+  return runInDurableObject(env.SPACE.get(env.SPACE.idFromName(house.id)), (_o, state) => {
+    state.storage.sql.exec("DELETE FROM decor WHERE by = 'house'");
+  });
 }

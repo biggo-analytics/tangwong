@@ -22,12 +22,30 @@ export const PATTERNS = ['none', 'stripe', 'flower'] as const;
 
 const idx = (n: number) => v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(n - 1));
 
+/** Layered-sprite catalog sizes (apps/web/src/art/chars.json lists the parts in this order). */
+export const BODY_COUNT = 9;
+export const EYES_COUNT = 7;
+export const OUTFIT_COUNT = 132;
+export const HAIR_COUNT = 200;
+export const ACC_COUNT = 84;
+
+/** Layered character: indexes into the catalog lists; acc -1 = no accessory. Optional so old looks stay valid. */
+export const LayeredLookSchema = v.object({
+  body: idx(BODY_COUNT),
+  eyes: idx(EYES_COUNT),
+  outfit: idx(OUTFIT_COUNT),
+  hair: idx(HAIR_COUNT),
+  acc: v.pipe(v.number(), v.integer(), v.minValue(-1), v.maxValue(ACC_COUNT - 1)),
+});
+export type LayeredLook = v.InferOutput<typeof LayeredLookSchema>;
+
 export const LookSchema = v.object({
   skin: idx(SKINS.length),
   hair: idx(HAIRS.length),
   style: v.picklist(HAIR_STYLES),
   shirt: idx(SHIRTS.length),
   pattern: v.picklist(PATTERNS),
+  lz: v.optional(LayeredLookSchema),
 });
 export type Look = v.InferOutput<typeof LookSchema>;
 

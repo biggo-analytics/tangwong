@@ -1,0 +1,71 @@
+/* chips on the pokdeng felt: each player's pile, the pot, chips in flight and what each colour is worth */
+.t-stage .ppile {
+  position: absolute;
+  z-index: 1;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  pointer-events: none;
+}
+.t-stage .ppile .stacks {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+}
+.t-stage .ppile img,
+.t-stage .pfly,
+.t-stage .plegend img {
+  image-rendering: pixelated;
+  filter: drop-shadow(1px 2px 0 rgba(20, 35, 25, 0.35));
+}
+.t-stage .ppile small {
+  font-size: 11px;
+  font-weight: 700;
+  color: #f4eedf;
+  background: rgba(18, 20, 34, 0.55);
+  padding: 0 6px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.t-stage .pfly {
+  position: absolute;
+  z-index: 7;
+  width: calc(var(--cw) * 12 / 20);
+  pointer-events: none;
+}
+.t-stage .plegend {
+  position: absolute;
+  left: 2%;
+  bottom: 3%;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  max-width: 34%;
+  font-size: 11px;
+  font-weight: 700;
+  color: #f4eedf;
+  pointer-events: none;
+}
+.t-stage .plegend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.t-stage .plegend img {
+  width: 18px;
+}
+/* a player's own chips sit in the seat, by the name plate, so they never cover cards */
+.t-stage .ppile.bank {
+  position: static;
+  transform: none;
+}
+/* seats along the bottom edge have no room below the plate: their pile sits to the right of it */
+.t-stage .seat.me .ppile.bank,
+.t-stage .seat.bottom .ppile.bank {
+  position: absolute;
+  left: calc(50% + 48px);
+  bottom: 2px;
+}

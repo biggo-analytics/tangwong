@@ -1,7 +1,7 @@
 import { parseDummyRules, parseRules } from '@tangwong/games';
 import type { TableSummary } from '@tangwong/protocol';
 import { describe, expect, it } from 'vitest';
-import { INSTALLED, installed, installedAtSpot, installedForTable } from '../src/games';
+import { gamesAtSpot, INSTALLED, installed, installedAtSpot, installedForTable, spotActOf } from '../src/games';
 import { dummyLines } from '../src/games/dummy/rules';
 import { betSteps, POK_DEFAULTS, pokError, pokLines, STAKES, stakeOf } from '../src/games/pokdeng/rules';
 import { changeText } from '../src/lib/tables';
@@ -59,11 +59,22 @@ describe('installed games', () => {
       ['pokdeng', 'pokdeng'],
       ['dummy', 'dummy'],
       ['xo', 'xo'],
+      ['hos', 'hos'],
+      ['chess', 'chess'],
+      ['spy', 'spy'],
     ]);
     expect(installedForTable('dum-2')?.module.name).toBe('ดัมมี่');
     expect(installedForTable('nope-1')).toBeNull();
     expect(installedAtSpot('checkers')?.module.id).toBe('xo');
+    expect(gamesAtSpot('checkers').map((g) => g.module.id)).toEqual(['xo', 'hos', 'chess']);
+    expect(gamesAtSpot('tv')).toEqual([]);
+    expect(spotActOf('hos')).toBe('checkers');
+    expect(spotActOf('chess')).toBe('checkers');
     expect(installedAtSpot('tv')).toBeNull();
+    // หาสายลับ has no place on the map: it opens from the side panel and the games popup only
+    expect(spotActOf('spy')).toBeNull();
+    expect(installed('spy')?.screen.rules.summary({ locations: 40, minutes: 5 })).toBe('ทุกสถานที่ · 5 นาที · ไม่ใช้ชิป');
+    expect(installedForTable('spy-3')?.module.name).toBe('หาสายลับ');
     expect(installed('xo')?.screen.rules.summary({ target: 2, turnSeconds: 15 })).toBe('ชนะก่อน 2 กระดาน · ไม่ใช้ชิป');
     // every screen can describe its own default rules
     for (const g of INSTALLED) {

@@ -1,0 +1,174 @@
+{
+  "source": "LimeZu Modern Interiors (limezu.itch.io), Room Builder 16×16",
+  "atlas": "/rooms/limezu-rooms-16.png",
+  "tile": 16,
+  "floors": [
+    {
+      "id": "wood-gold",
+      "name": "ไม้ทอง",
+      "x": 0,
+      "y": 0,
+      "flat": "#af8e49"
+    },
+    {
+      "id": "wood-brown",
+      "name": "ไม้น้ำตาล",
+      "x": 48,
+      "y": 0,
+      "flat": "#937d66"
+    },
+    {
+      "id": "cream",
+      "name": "ครีม",
+      "x": 96,
+      "y": 0,
+      "flat": "#e4dcd0"
+    },
+    {
+      "id": "tile-white",
+      "name": "กระเบื้องขาว",
+      "x": 144,
+      "y": 0,
+      "flat": "#d5d4d9"
+    },
+    {
+      "id": "herringbone",
+      "name": "ก้างปลา",
+      "x": 192,
+      "y": 0,
+      "flat": "#9b5745"
+    },
+    {
+      "id": "stone",
+      "name": "ปูนเทา",
+      "x": 0,
+      "y": 32,
+      "flat": "#8e8d86"
+    },
+    {
+      "id": "sand",
+      "name": "ทราย",
+      "x": 48,
+      "y": 32,
+      "flat": "#c4b29b"
+    },
+    {
+      "id": "wood-red",
+      "name": "ไม้แดง",
+      "x": 96,
+      "y": 32,
+      "flat": "#905639"
+    },
+    {
+      "id": "brick",
+      "name": "อิฐแดง",
+      "x": 144,
+      "y": 32,
+      "flat": "#9a5754"
+    },
+    {
+      "id": "tile-yellow",
+      "name": "กระเบื้องเหลือง",
+      "x": 192,
+      "y": 32,
+      "flat": "#dfd8a1"
+    },
+    {
+      "id": "check-pink",
+      "name": "หมากรุกชมพู",
+      "x": 0,
+      "y": 64,
+      "flat": "#a77e7a"
+    },
+    {
+      "id": "tile-blue",
+      "name": "ตารางฟ้า",
+      "x": 48,
+      "y": 64,
+      "flat": "#bcbcc9"
+    }
+  ],
+  "walls": [
+    {
+      "id": "cream",
+      "name": "ครีม",
+      "x": 0,
+      "y": 96,
+      "flat": "#f3efe3",
+      "cap": "#f8f8f8",
+      "outline": "#3a3a50"
+    },
+    {
+      "id": "grey",
+      "name": "เทา",
+      "x": 0,
+      "y": 144,
+      "flat": "#cccccc",
+      "cap": "#fdfdfd",
+      "outline": "#3a3a50"
+    },
+    {
+      "id": "wood",
+      "name": "ไม้",
+      "x": 0,
+      "y": 192,
+      "flat": "#625245",
+      "cap": "#f8f8f8",
+      "outline": "#3a3a50"
+    },
+    {
+      "id": "coral",
+      "name": "ส้มอิฐ",
+      "x": 0,
+      "y": 240,
+      "flat": "#e07070",
+      "cap": "#f8f8f8",
+      "outline": "#3a3a50"
+    },
+    {
+      "id": "sky",
+      "name": "ฟ้า",
+      "x": 0,
+      "y": 288,
+      "flat": "#86b8df",
+      "cap": "#f8f8f8",
+      "outline": "#3a3a50"
+    },
+    {
+      "id": "maroon",
+      "name": "แดงเข้ม",
+      "x": 0,
+      "y": 336,
+      "flat": "#b15855",
+      "cap": "#f8f8f8",
+      "outline": "#3a3a50"
+    },
+    {
+      "id": "purple",
+      "name": "ม่วง",
+      "x": 0,
+      "y": 384,
+      "flat": "#8185c1",
+      "cap": "#f8f8f8",
+      "outline": "#3a3a50"
+    },
+    {
+      "id": "slate",
+      "name": "เทาน้ำเงิน",
+      "x": 0,
+      "y": 432,
+      "flat": "#a9acbc",
+      "cap": "#f8f8f8",
+      "outline": "#3a3a50"
+    },
+    {
+      "id": "tan",
+      "name": "ครีมเข้ม (ขอบไม้)",
+      "x": 0,
+      "y": 480,
+      "flat": "#d0be9c",
+      "cap": "#f8f8f8",
+      "outline": "#3a3a50"
+    }
+  ]
+}

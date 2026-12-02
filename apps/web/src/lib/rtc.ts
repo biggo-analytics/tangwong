@@ -35,8 +35,11 @@ export class Mesh {
   private links = new Map<number, Link>();
   private allowed = new Set<number>();
   private hiSent = new Map<number, number>();
+  /** The signals not handled yet, in order (see the constructor). */
+  private signals: Promise<void> = Promise.resolve();
   private host: HTMLElement;
   private muted = false;
+  private talkers = new Set<number>();
   /** Replaced with TURN-capable servers from the API when the house has them. */
   iceServers: RTCIceServer[] = DEFAULT_ICE;
 
@@ -44,7 +47,11 @@ export class Mesh {
     private house: HouseSession,
     private media: LocalMedia,
   ) {
-    house.onRtc = (from, data) => void this.onSignal(from, data);
+    // One signal at a time, in order. Handled side by side, two answers in a row both passed the "is our offer
+    // out?" check before either was applied, and the second threw "Called in wrong state: stable".
+    house.onRtc = (from, data) => {
+      this.signals = this.signals.then(() => this.onSignal(from, data)).catch((e) => console.warn('rtc signal', e));
+    };
     house.onLeave = (sid) => this.drop(sid, false);
     media.onTracks = () => this.syncTracks();
     this.host = document.createElement('div');
@@ -69,10 +76,25 @@ export class Mesh {
     if (l) l.audio.volume = Math.max(0, Math.min(1, v));
   }
 
-  /** Deafen: mute every incoming voice. */
+  /** Deafen: mute every incoming voice, except the people I am in a talk with (see {@link setTalkers}). */
   setDeafened(on: boolean) {
     this.muted = on;
-    for (const l of this.links.values()) l.audio.muted = on;
+    this.applyMute();
+  }
+
+  get deafened() {
+    return this.muted;
+  }
+
+  /** My one-to-one / group talk partners: they stay audible even in focus mode. Called by the world's voice pass. */
+  setTalkers(sids: ReadonlySet<number>) {
+    if (sids.size === this.talkers.size && [...sids].every((s) => this.talkers.has(s))) return;
+    this.talkers = new Set(sids);
+    this.applyMute();
+  }
+
+  private applyMute() {
+    for (const l of this.links.values()) l.audio.muted = this.muted && !this.talkers.has(l.sid);
   }
 
   /** Autoplay may be blocked until the user interacts; call this from a click. */
@@ -126,7 +148,7 @@ export class Mesh {
     const pc = new RTCPeerConnection({ iceServers: this.iceServers });
     const audio = new Audio();
     audio.autoplay = true;
-    audio.muted = this.muted;
+    audio.muted = this.muted && !this.talkers.has(sid);
     this.host.append(audio);
     const link: Link = { sid, pc, offerer, pendingIce: [], audio };
     this.links.set(sid, link);
@@ -197,6 +219,8 @@ export class Mesh {
           const d = link.pc.localDescription;
           if (d) this.house.send({ t: 'rtc', to: from, data: { kind: 'sdp', type: 'answer', sdp: d.sdp } });
         } else if (link?.offerer) {
+          // a late or repeated answer (the offer was restarted meanwhile) has nothing to answer: ignore it
+          if (link.pc.signalingState !== 'have-local-offer') return;
           await link.pc.setRemoteDescription({ type: 'answer', sdp: data.sdp });
         } else return;
         for (const c of link.pendingIce.splice(0)) await link.pc.addIceCandidate(c).catch(() => undefined);

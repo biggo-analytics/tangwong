@@ -1,0 +1,90 @@
+import { expect, type Page, test } from '@playwright/test';
+import { closePeople, twoInHouse } from './helpers';
+
+test.afterEach(closePeople);
+
+/** Post `n` house messages over a socket (paced under the server's rate limit); returns their ids. */
+async function post(page: Page, n: number, text: (i: number) => string): Promise<number[]> {
+  return page.evaluate(
+    ([count, texts]) =>
+      new Promise<number[]>((resolve, reject) => {
+        const id = location.pathname.split('/')[2];
+        const ws = new WebSocket(`${location.origin.replace('http', 'ws')}/api/houses/${id}/ws`);
+        const ids: number[] = [];
+        ws.onmessage = (e) => {
+          const m = JSON.parse(e.data as string);
+          if (m.t === 'welcome') {
+            // bursts of 10 with a pause: well under the server's 20 messages a second, even on a slow machine
+            let i = 0;
+            const timer = setInterval(() => {
+              for (let k = 0; k < 10 && i < (count as number); k++)
+                ws.send(JSON.stringify({ v: 1, t: 'chat', text: (texts as string[])[i++], scope: 'all' }));
+              if (i >= (count as number)) clearInterval(timer);
+            }, 700);
+          } else if (m.t === 'chat' && m.msg.text.startsWith('ข้อความที่') && ids.push(m.msg.id) >= (count as number)) {
+            ws.close();
+            resolve(ids);
+          }
+        };
+        ws.onerror = () => reject(new Error('socket'));
+      }),
+    [n, Array.from({ length: n }, (_, i) => text(i + 1))] as const,
+  );
+}
+
+test('scrolling up loads older messages, keeps the place, and a link opens an old message', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านประวัติยาว');
+  const ids = await post(a, 130, (i) => `ข้อความที่ ${i}`);
+  expect(ids).toHaveLength(130);
+
+  // B arrives after the talk, so only the latest page is sent to it
+  await b.reload();
+  await expect(b.getByText('เชื่อมต่อแล้ว')).toBeVisible();
+  await b.getByRole('button', { name: /^แชท/ }).click();
+  const chat = b.locator('.chat');
+  const list = chat.locator('ol');
+  await expect(list.getByText('ข้อความที่ 130', { exact: true })).toBeVisible();
+  // only the latest page is loaded
+  await expect(list.getByText('ข้อความที่ 70', { exact: true })).toHaveCount(0);
+  const first = list.locator('li[data-mid]').first();
+  const firstText = (await first.innerText()).split('\n').at(-1)!;
+
+  await list.evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  await expect(list.getByText('ข้อความที่ 40', { exact: true })).toHaveCount(1, { timeout: 8000 });
+  // the message that was at the top is still at the top of the view (not thrown to the end of the new page)
+  const same = list.locator('li[data-mid]', { hasText: firstText }).first();
+  const after = await same.evaluate(
+    (el) => el.getBoundingClientRect().top - el.closest('ol')!.getBoundingClientRect().top,
+  );
+  expect(Math.abs(after)).toBeLessThan(130);
+  // keep going to the very first message
+  for (let i = 0; i < 4; i++) {
+    await list.evaluate((el) => {
+      el.scrollTop = 0;
+    });
+    await b.waitForTimeout(400);
+  }
+  await expect(list.getByText('ข้อความที่ 1', { exact: true })).toHaveCount(1);
+
+  // a link to an old message loads the page around it
+  const url = new URL(b.url());
+  await b.goto(`${url.origin}${url.pathname}?m=c0-${ids[4]}`);
+  await expect(b.getByText('เชื่อมต่อแล้ว')).toBeVisible();
+  const old = b.locator('.chat ol li[data-mid]', { hasText: 'ข้อความที่ 5' }).first();
+  await expect(old).toBeVisible({ timeout: 10_000 });
+  await expect(b.locator('.chat').getByText('กลับไปข้อความล่าสุด')).toBeVisible();
+  // scrolling down loads newer pages until the latest message is there again, and the "back to latest" bar goes
+  for (let i = 0; i < 6; i++) {
+    await b.locator('.chat ol').evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    await b.waitForTimeout(400);
+  }
+  await expect(b.locator('.chat ol').getByText('ข้อความที่ 130', { exact: true })).toBeVisible();
+  await expect(b.locator('.chat').getByText('กลับไปข้อความล่าสุด')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

@@ -10,7 +10,7 @@ import type { GameTableProps } from './types';
  * told, the wallet refreshes and the screen closes. `setup` wires extra handlers (onSay, onThrow).
  */
 export function useTableConnection<V, Out extends { t: string }>(
-  props: Pick<GameTableProps, 'houseId' | 'table' | 'onClose' | 'onChips'>,
+  props: Pick<GameTableProps, 'houseId' | 'table' | 'onClose' | 'onChips' | 'autoSit' | 'spectate'>,
   setup?: (conn: GameConnection<V, Out>) => void,
 ): GameConnection<V, Out> {
   const conn = useMemo(() => new GameConnection<V, Out>(props.houseId, props.table), [props.houseId, props.table]);
@@ -23,8 +23,22 @@ export function useTableConnection<V, Out extends { t: string }>(
       props.onClose();
     };
     setup?.(conn);
+    // a board-game set's chair is a seat: take it once the table has told me where everybody sits
+    let sat = props.autoSit === undefined || !!props.spectate;
+    const unsub = conn.view.subscribe((view) => {
+      const v = view as { you?: number | null; seats?: unknown[] } | null;
+      if (sat || !v || !Array.isArray(v.seats)) return;
+      sat = true;
+      if (v.you !== null && v.you !== undefined) return;
+      const want = props.autoSit!;
+      const seat = v.seats[want] == null ? want : v.seats.findIndex((s) => s == null);
+      if (seat >= 0) conn.send({ t: 'sit', seat } as unknown as Out);
+    });
     conn.connect();
-    return () => conn.close();
+    return () => {
+      unsub();
+      conn.close();
+    };
   }, [conn]);
   return conn;
 }

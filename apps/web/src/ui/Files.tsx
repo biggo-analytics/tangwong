@@ -1,7 +1,8 @@
-import { MAX_FILE_BYTES, type SharedFile } from '@tangwong/protocol';
+import { HOUSE_FILE_QUOTA_LABEL, MAX_FILE_BYTES, type SharedFile } from '@tangwong/protocol';
 import { useEffect, useState } from 'preact/hooks';
 import { api, errorText } from '../lib/api';
 import type { HouseSession } from '../lib/house';
+import { uploadStaged } from '../lib/pending';
 import { me, toast } from '../lib/store';
 import { bytes, clock, day } from '../lib/util';
 import { ConfirmButton, Icon } from './common';
@@ -63,6 +64,23 @@ export async function shareFiles(house: HouseSession, list: FileList | File[] | 
   }
 }
 
+/** Upload the files waiting in the chat composer; returns the ones that failed (they stay waiting). */
+export function sendStaged(
+  house: HouseSession,
+  files: File[],
+  where: { ch?: number; parent?: number } = {},
+): Promise<File[]> {
+  return uploadStaged(files, async (f) => {
+    toast(`กำลังส่ง ${f.name}…`, 1600);
+    try {
+      return await api.upload(house.id, f, where);
+    } catch (e) {
+      toast(errorText(e));
+      throw e;
+    }
+  });
+}
+
 export function FilesPane({ house }: { house: HouseSession }) {
   const self = me.value!;
   const staff = house.role.value !== 'member';
@@ -100,10 +118,14 @@ export function FilesPane({ house }: { house: HouseSession }) {
       <label class={`dropbox${busy ? ' busy' : ''}`}>
         <Icon name="clip" />
         <b>{busy ? 'กำลังส่ง…' : 'เลือกไฟล์เพื่อแชร์ให้ทั้งบ้าน'}</b>
-        <span class="muted">ไม่เกิน {bytes(MAX_FILE_BYTES)} ต่อไฟล์ · เก็บไว้ 30 วัน · ลากไฟล์มาวางในแชทก็ได้</span>
+        <span class="muted">ไม่เกิน {bytes(MAX_FILE_BYTES)} ต่อไฟล์ · ลากไฟล์มาวางในแชทก็ได้</span>
         <input type="file" multiple class="sr-only" onChange={pick} disabled={busy} />
       </label>
-      {data && <p class="muted fquota">ใช้ไป {bytes(data.used)} จาก 100 MB · ถ้าเต็ม ไฟล์เก่าสุดจะถูกลบก่อน</p>}
+      {data && (
+        <p class="muted fquota">
+          ใช้ไป {bytes(data.used)} จาก {HOUSE_FILE_QUOTA_LABEL} · ถ้าเต็ม จะส่งไฟล์ใหม่ไม่ได้จนกว่าจะลบไฟล์เก่า
+        </p>
+      )}
       <ul class="flist">
         {data?.files.length === 0 && <li class="muted">ยังไม่มีไฟล์ในบ้าน</li>}
         {data?.files.map((f) => (

@@ -84,7 +84,8 @@ export async function begin(
     response_type: 'code',
     client_id: CONF[p].id(env)!,
     redirect_uri: redirectUri,
-    scope: 'openid profile',
+    // Google also gives the email, shown only to the account owner in their list of linked sign-ins
+    scope: p === 'google' ? 'openid profile email' : 'openid profile',
     state: flow.s,
     nonce: flow.n,
     code_challenge: challenge,
@@ -117,9 +118,10 @@ const ClaimsSchema = v.object({
   exp: v.number(),
   nonce: v.optional(v.string()),
   name: v.optional(v.string()),
+  email: v.optional(v.pipe(v.string(), v.maxLength(254))),
 });
 
-export type FinishResult = { ok: true; sub: string; name: string } | { ok: false; code: string };
+export type FinishResult = { ok: true; sub: string; name: string; email?: string } | { ok: false; code: string };
 
 /**
  * Exchange the code for tokens and check the ID token. The token arrives directly from the provider's
@@ -165,7 +167,7 @@ export async function finish(
   if (!aud.includes(CONF[p].id(env)!)) return { ok: false, code: 'bad_audience' };
   if (claims.exp * 1000 < now - 60_000) return { ok: false, code: 'expired' };
   if (claims.nonce !== flow.n) return { ok: false, code: 'bad_nonce' };
-  return { ok: true, sub: claims.sub, name: claims.name ?? '' };
+  return { ok: true, sub: claims.sub, name: claims.name ?? '', ...(claims.email ? { email: claims.email } : {}) };
 }
 
 /** Pseudonymous key for an identity: the raw provider id is never stored. */

@@ -28,6 +28,7 @@ import { ensurePerson } from '../world/people';
 import { type Pen, PenTools, useSketch } from './Board';
 import { Video } from './Call';
 import { ConfirmButton, Icon, Portrait } from './common';
+import { ShareView } from './ShareView';
 
 const CAN_SHARE_SCREEN = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
 
@@ -205,12 +206,22 @@ export function MeetingRoom(props: {
   const pinnedPeer = pinned !== null && pinned !== mySid ? inRoom.find((p) => p.sid === pinned) : null;
   const pinnedMe = pinned === mySid;
   const secs = Math.floor((Date.now() - t0) / 1000);
-  let spot: { label: string; stream: MediaStream | null; mirror?: boolean } | null = null;
+  let spot: {
+    label: string;
+    stream: MediaStream | null;
+    mirror?: boolean;
+    screen?: { sid: number; mine: boolean };
+  } | null = null;
   if (pinnedPeer) spot = { label: pinnedPeer.name, stream: remote.get(pinnedPeer.sid)?.cam ?? null };
   else if (pinnedMe) spot = { label: 'คุณ', stream: media.camStream.value, mirror: true };
   else if (shownScreen)
-    spot = { label: `จอของ ${shownScreen.name}`, stream: remote.get(shownScreen.sid)?.screen ?? null };
-  else if (media.share.value) spot = { label: 'คุณกำลังแชร์จอ', stream: media.screenStream.value };
+    spot = {
+      label: `จอของ ${shownScreen.name}`,
+      stream: remote.get(shownScreen.sid)?.screen ?? null,
+      screen: { sid: shownScreen.sid, mine: false },
+    };
+  else if (media.share.value)
+    spot = { label: 'คุณกำลังแชร์จอ', stream: media.screenStream.value, screen: { sid: mySid, mine: true } };
 
   const tile = (p: PeerInfo | null) => {
     const sid = p ? p.sid : mySid;
@@ -326,7 +337,15 @@ export function MeetingRoom(props: {
                     <i class="rd" />
                     {spot.label}
                   </span>
-                  {spot.stream ? (
+                  {spot.stream && spot.screen ? (
+                    <ShareView
+                      house={house}
+                      sharer={spot.screen.sid}
+                      mine={spot.screen.mine}
+                      stream={spot.stream}
+                      tools
+                    />
+                  ) : spot.stream ? (
                     <Video stream={spot.stream} class={spot.mirror ? 'mirror' : ''} />
                   ) : (
                     <p class="muted">ยังไม่ได้เปิดกล้อง</p>
@@ -539,9 +558,16 @@ function MeetChatPanel({ house, pid }: { house: HouseSession; pid: PidOf }) {
       house.meetChatOpen = false;
     };
   }, []);
+  // to the bottom when a newer message arrives, not when an older page is added at the top
+  const lastId = msgs[msgs.length - 1]?.id;
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight });
-  }, [msgs.length]);
+  }, [lastId]);
+  const more = house.meetChatMore.value;
+  const older = () => {
+    const first = msgs[0]?.id;
+    if (first !== undefined) house.send({ t: 'mt.chat.sync', before: first });
+  };
   const send = (e: Event) => {
     e.preventDefault();
     const t = text.trim();
@@ -552,6 +578,13 @@ function MeetChatPanel({ house, pid }: { house: HouseSession; pid: PidOf }) {
   return (
     <div class="mchat">
       <ol ref={list} class="mchat-list" aria-label="ข้อความในห้องประชุม" aria-live="polite">
+        {more && (
+          <li class="more">
+            <button type="button" class="btn sm" onClick={older}>
+              ดูข้อความก่อนหน้า
+            </button>
+          </li>
+        )}
         {msgs.length === 0 && <li class="muted">ยังไม่มีข้อความ คนที่เข้าห้องทีหลังจะเห็นข้อความที่นี่ด้วย</li>}
         {msgs.map((m, i) => {
           const mine = m.uid === self.uid;

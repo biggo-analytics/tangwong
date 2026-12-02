@@ -1,29 +1,13 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import type { LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
 import { me } from '../lib/store';
 import { ensurePerson } from '../world/people';
-import { Icon, Portrait } from './common';
+import { Icon, Portrait, Video } from './common';
+import { ShareView } from './ShareView';
 
-export function Video({
-  stream,
-  muted = true,
-  class: cls,
-}: {
-  stream: MediaStream | null;
-  muted?: boolean;
-  class?: string;
-}) {
-  const ref = useRef<HTMLVideoElement>(null);
-  useEffect(() => {
-    const v = ref.current;
-    if (!v) return;
-    if (v.srcObject !== stream) v.srcObject = stream;
-    if (stream) void v.play().catch(() => undefined);
-  }, [stream]);
-  return <video ref={ref} class={cls} muted={muted} playsInline autoPlay />;
-}
+export { Video };
 
 /** The house call: everyone who pressed "คอลรวม" hears and sees each other, wherever they stand. */
 export function CallOverlay(props: {
@@ -73,7 +57,13 @@ export function CallOverlay(props: {
               <i class="rd" />
               {stage ? `จอของ ${stage.name}` : 'คุณกำลังแชร์จอ'}
             </span>
-            <Video stream={stage ? (remote.get(stage.sid)?.screen ?? null) : media.screenStream.value} />
+            <ShareView
+              house={house}
+              sharer={stage ? stage.sid : house.sid.value}
+              mine={!stage}
+              stream={stage ? (remote.get(stage.sid)?.screen ?? null) : media.screenStream.value}
+              tools
+            />
           </div>
         )}
         <div class="vgrid">
@@ -134,22 +124,63 @@ export function CallOverlay(props: {
   );
 }
 
-/** Screens shared by people you can hear show up as a floating picture you can enlarge. */
-export function ScreenStage({ house, mesh, near }: { house: HouseSession; mesh: Mesh; near: number[] }) {
-  const [big, setBig] = useState(false);
+/**
+ * Screens shared by people you can hear show up as a floating picture you can enlarge. When we share from the dock
+ * (and no full-screen call or meeting already shows our share) we get a floating preview of our own screen too, so
+ * we see everyone's ink and can use the pen and the "let others draw" switch. The pen, colours and clear sit in a strip
+ * under the picture, so they are in view at any size.
+ */
+export function ScreenStage({
+  house,
+  mesh,
+  media,
+  near,
+  coveredByOverlay,
+}: {
+  house: HouseSession;
+  mesh: Mesh;
+  media: LocalMedia;
+  near: number[];
+  /** A full-screen call or meeting is open and already shows our own share. */
+  coveredByOverlay: boolean;
+}) {
+  const [big0, setBig] = useState(false);
+  // the pen on the small picture opens it big (the picture to draw on should not be a thumbnail)
+  const [drawing, setDrawing] = useState(false);
+  // the big picture for drawing opens at about two thirds of the stage so the map stays in view; ใหญ่ widens it
+  const [wide, setWide] = useState(false);
+  const big = big0 || drawing;
   const remote = mesh.remote.value;
   const sharer = house.roster.value.find((p) => p.share && near.includes(p.sid) && remote.get(p.sid)?.screen);
-  if (!sharer) return null;
+  const own = !sharer && media.share.value && !coveredByOverlay && media.screenStream.value;
+  useEffect(() => {
+    if (!sharer && !own) setBig(false);
+  }, [!sharer && !own]);
+  if (!sharer && !own) return null;
+  const title = sharer ? `จอของ ${sharer.name}` : 'จอของคุณ (กำลังแชร์)';
   return (
-    <section class={`pip ${big ? 'big' : ''}`} aria-label={`จอของ ${sharer.name}`}>
+    <section class={`pip ${big ? 'big' : ''}${drawing ? ` drawing ${wide ? 'wide' : 'mid'}` : ''}`} aria-label={title}>
       <header>
         <i class="rd" />
-        <span>จอของ {sharer.name}</span>
-        <button type="button" class="icon-btn" aria-label={big ? 'ย่อ' : 'ขยาย'} onClick={() => setBig(!big)}>
-          <Icon name={big ? 'minimize' : 'plus'} />
+        <span>{title}</span>
+        {drawing && (
+          <button type="button" class="btn xs pipsize" aria-pressed={wide} onClick={() => setWide(!wide)}>
+            {wide ? 'เล็กลง' : 'ใหญ่'}
+          </button>
+        )}
+        <button type="button" class="icon-btn" aria-label={big0 ? 'ย่อ' : 'ขยาย'} onClick={() => setBig(!big0)}>
+          <Icon name={big0 ? 'minimize' : 'plus'} />
         </button>
       </header>
-      <Video stream={remote.get(sharer.sid)?.screen ?? null} />
+      <ShareView
+        house={house}
+        sharer={sharer ? sharer.sid : house.sid.value}
+        mine={!sharer}
+        stream={sharer ? (remote.get(sharer.sid)?.screen ?? null) : (own as MediaStream)}
+        tools
+        strip
+        onDrawing={setDrawing}
+      />
     </section>
   );
 }

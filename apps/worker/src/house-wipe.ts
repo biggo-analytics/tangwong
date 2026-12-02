@@ -16,6 +16,11 @@ export function tableStub(env: Env, house: string, table: string) {
 
 export const directory = (env: Env) => env.DIRECTORY.get(env.DIRECTORY.idFromName('directory'));
 
+/** Erase one person's table chat at every table the house can run (PDPA erasure: forget-me and the operator's). */
+export async function forgetAtTables(env: Env, id: string, uid: string): Promise<void> {
+  await Promise.all(ALL_TABLES.map((t) => tableStub(env, id, t).forget(uid)));
+}
+
 /** Erase everything a house owns outside its SpaceDO: card tables, the chip bank and shared files. */
 export async function wipeHouseParts(env: Env, id: string): Promise<void> {
   await Promise.all([

@@ -19,6 +19,9 @@ test('share files in chat and on the board', async ({ browser }) => {
     { name: 'รูปวง.png', mimeType: 'image/png', buffer: PNG },
     { name: 'กติกา.txt', mimeType: 'text/plain', buffer: Buffer.from('ห้ามโกง') },
   ]);
+  // the files wait as chips until Send
+  await expect(a.locator('.chat .cchip')).toHaveCount(2);
+  await a.locator('.chat').getByRole('button', { name: 'ส่ง' }).click();
   await b.getByRole('button', { name: /แชท/ }).click();
   const img = b.locator('.chat img[alt="รูปวง.png"]');
   await expect(img).toBeVisible();

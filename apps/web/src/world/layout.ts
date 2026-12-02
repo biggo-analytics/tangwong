@@ -1,0 +1,183 @@
+// The room builder on the map: the atlas of LimeZu floors and walls, and the painting of land, floors, walls and
+// doors into one small canvas per land plot (so a big estate never needs one huge canvas). The rules and the
+// geometry come from @tangwong/protocol (layout.ts); this file only draws.
+import {
+  type Derived,
+  FACE_ROWS,
+  type Layout,
+  type Plot,
+  TILE,
+  type TileRect,
+  type WallTile,
+} from '@tangwong/protocol';
+import * as A from '../art/art.js';
+import catalog from '../art/rooms.json';
+
+export interface RoomsCatalog {
+  source: string;
+  atlas: string;
+  floors: { id: string; name: string; x: number; y: number; flat: string }[];
+  walls: { id: string; name: string; x: number; y: number; flat: string; cap: string; outline: string }[];
+}
+export const ROOMS_CATALOG = catalog as RoomsCatalog;
+export const ROOMS_CREDIT = 'ชุดพื้นและผนัง: LimeZu · limezu.itch.io';
+/** Style ids go up to 31; the catalog maps them onto what it has. */
+export const floorStyle = (id: number) => ROOMS_CATALOG.floors[id % ROOMS_CATALOG.floors.length]!;
+export const wallStyle = (id: number) => ROOMS_CATALOG.walls[id % ROOMS_CATALOG.walls.length]!;
+
+let atlas: Promise<HTMLImageElement> | null = null;
+/** The atlas image, loaded once. Rejects when it is missing (a build without the bought pack): flat colours then. */
+export function loadRooms(): Promise<HTMLImageElement> {
+  atlas ??= new Promise((ok, fail) => {
+    const img = new Image();
+    img.onload = () => ok(img);
+    img.onerror = () => {
+      atlas = null;
+      fail(new Error('rooms atlas missing'));
+    };
+    img.src = catalog.atlas;
+  });
+  return atlas;
+}
+
+/** One land plot, painted. (x, y) is its top-left corner in map px. */
+export interface PlotArt {
+  id: number;
+  x: number;
+  y: number;
+  cv: HTMLCanvasElement;
+}
+
+const END_X = { L: 0, M: 16, R: 32, S: 48 } as const;
+
+/** Paint every plot with its lawn, corridors, room floors, walls and door openings. */
+export function paintPlots(layout: Layout, geo: Derived, img: HTMLImageElement | null): PlotArt[] {
+  return layout.land.map((plot) => paintPlot(plot, layout, geo, img));
+}
+
+/**
+ * What lies under a doorway when its door is open: the floor, as the tiles would look with no wall and no face over
+ * them (`geo` is the geometry with the doors open). One small canvas for the tile rectangle.
+ */
+export function paintOpening(
+  r: TileRect,
+  layout: Layout,
+  geo: Derived,
+  img: HTMLImageElement | null,
+): HTMLCanvasElement {
+  return paintPlot({ id: 900 + r.x + r.y, ...r }, layout, geo, img, false).cv;
+}
+
+function paintPlot(plot: Plot, layout: Layout, geo: Derived, img: HTMLImageElement | null, faces = true): PlotArt {
+  const cv = A.mk(plot.w * TILE, plot.h * TILE);
+  const g = cv.getContext('2d')!;
+  g.imageSmoothingEnabled = false;
+  g.translate(-plot.x * TILE, -plot.y * TILE);
+  const R = A.rectFn(g);
+  A.grass(R, A.mulberry32(plot.id * 7919 + 13), plot.x * TILE, plot.y * TILE, plot.w * TILE, plot.h * TILE);
+  const inPlot = (tx: number, ty: number) =>
+    tx >= plot.x && tx < plot.x + plot.w && ty >= plot.y && ty < plot.y + plot.h;
+  const each = (r: TileRect, fn: (tx: number, ty: number) => void) => {
+    for (let ty = Math.max(r.y, plot.y); ty < Math.min(r.y + r.h, plot.y + plot.h); ty++)
+      for (let tx = Math.max(r.x, plot.x); tx < Math.min(r.x + r.w, plot.x + plot.w); tx++) fn(tx, ty);
+  };
+
+  /** One floor tile. `edge`: shadow from the wall above and/or on the left (the pack bakes it into the tile). */
+  const floor = (style: number, tx: number, ty: number, top: boolean, left: boolean) => {
+    const f = floorStyle(style);
+    if (!img) {
+      R(tx * TILE, ty * TILE, TILE, TILE, f.flat);
+      return;
+    }
+    const sx = f.x + (left ? 0 : 16);
+    const sy = f.y + (top ? 0 : 16);
+    g.drawImage(img, sx, sy, TILE, TILE, tx * TILE, ty * TILE, TILE, TILE);
+  };
+  for (const c of layout.corridors) each(c, (tx, ty) => floor(c.floor, tx, ty, false, false));
+
+  // a door opened by a corridor shows its floor; one opened by hand (minus the room id) shows the room's
+  const corridorFloor = (id: number) =>
+    id < 0
+      ? (layout.rooms.find((r) => r.id === -id)?.floor ?? 0)
+      : (layout.corridors.find((c) => c.id === id)?.floor ?? 0);
+  for (const room of geo.rooms) {
+    const { inner } = room;
+    each(inner, (tx, ty) => {
+      const top = ty === inner.y && !geo.holes.has(`${tx},${ty - 1}`);
+      const left = tx === inner.x && !geo.holes.has(`${tx - 1},${ty}`);
+      floor(room.floor, tx, ty, top, left);
+    });
+  }
+  // door openings show the corridor's floor, right through the wall
+  for (const [key, cid] of geo.holes) {
+    const [tx, ty] = key.split(',').map(Number) as [number, number];
+    if (inPlot(tx, ty)) floor(corridorFloor(cid), tx, ty, false, false);
+  }
+
+  const wallOf = new Map(geo.rooms.map((r) => [r.id, r.wall]));
+  const draw = (w: WallTile) => {
+    if (!inPlot(w.tx, w.ty)) return;
+    const st = wallStyle(wallOf.get(w.room) ?? 0);
+    const dx = w.tx * TILE;
+    const dy = w.ty * TILE;
+    if (!img) return flatWall(R, st, w, dx, dy);
+    let sx = st.x;
+    let sy = st.y;
+    if (w.part === 'n0') sx += END_X[w.end as keyof typeof END_X];
+    else if (w.part === 'n1') {
+      sx += END_X[w.end as keyof typeof END_X];
+      sy += 16;
+    } else if (w.part === 'bot' || w.part === 'ih') {
+      // a wall drawn inside a room is the bottom wall's piece: cap on top, face below, one tile tall
+      sx += END_X[w.end as keyof typeof END_X];
+      sy += 32;
+    } else {
+      sx += w.end === 'T' || w.end === 'S' ? 80 : w.end === 'B' ? 96 : 64;
+    }
+    g.drawImage(img, sx, sy, TILE, TILE, dx, dy, TILE, TILE);
+    // a side piece cut at both ends (a wall tile between two doors) also needs its lower outline
+    if ((w.part === 'side' || w.part === 'iv') && w.end === 'S') R(dx, dy + 15, TILE, 1, st.outline);
+  };
+  // sides and the south wall first, the north faces over them
+  for (const w of geo.walls) if (w.part === 'side' || w.part === 'bot' || w.part === 'ih' || w.part === 'iv') draw(w);
+  for (const w of geo.walls) if (w.part === 'n0' || w.part === 'n1') draw(w);
+  // the tall outside face under each room's south wall: the room's own north-wall pieces, 2 rows, cap on top
+  if (faces)
+    for (const f of geo.faces) {
+      const st = wallStyle(wallOf.get(f.room) ?? 0);
+      for (let tx = f.rect.x; tx < f.rect.x + f.rect.w; tx++) {
+        const end = tx === f.rect.x ? 'L' : tx === f.rect.x + f.rect.w - 1 ? 'R' : 'M';
+        for (let r = 0; r < FACE_ROWS; r++) {
+          const ty = f.rect.y + r;
+          if (!inPlot(tx, ty)) continue;
+          if (img) g.drawImage(img, st.x + END_X[end], st.y + r * 16, TILE, TILE, tx * TILE, ty * TILE, TILE, TILE);
+          else flatWall(R, st, { tx, ty, part: r === 0 ? 'n0' : 'n1', end, room: f.room }, tx * TILE, ty * TILE);
+        }
+      }
+    }
+  return { id: plot.id, x: plot.x * TILE, y: plot.y * TILE, cv };
+}
+
+/** Walls without the pack: flat colours with the same outline and cap. */
+function flatWall(
+  R: (x: number, y: number, w: number, h: number, c: string) => void,
+  st: ReturnType<typeof wallStyle>,
+  w: WallTile,
+  x: number,
+  y: number,
+) {
+  R(x, y, TILE, TILE, st.flat);
+  if (w.part === 'n0') {
+    R(x, y + 1, TILE, 6, st.cap);
+    R(x, y, TILE, 1, st.outline);
+    R(x, y + 7, TILE, 1, st.outline);
+  }
+  if (w.part === 'bot' || w.part === 'ih') {
+    if (w.part === 'ih') R(x, y + 1, TILE, 5, st.cap);
+    R(x, y, TILE, 1, st.outline);
+    R(x, y + TILE - 1, TILE, 1, st.outline);
+  }
+  const side = w.part === 'side' || w.part === 'iv';
+  if (side || w.end === 'L' || w.end === 'S') R(x, y, 1, TILE, st.outline);
+  if (side || w.end === 'R' || w.end === 'S') R(x + TILE - 1, y, 1, TILE, st.outline);
+}

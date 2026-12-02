@@ -26,6 +26,16 @@ describe('formatting', () => {
 });
 
 describe('api client', () => {
+  it('tells the uploader in Thai when the house file space is full', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ error: 'quota_full' }), { status: 409 })),
+    );
+    const err = await api.upload('abcdefghij', new File(['x'], 'a.txt')).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(errorText(err)).toBe('พื้นที่ไฟล์ของบ้านเต็มแล้ว ลบไฟล์เก่าในแผงไฟล์ก่อนนะ');
+  });
+
   it('maps server errors to readable Thai and sends JSON with credentials', async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ error: 'bad_invite' }), { status: 403 }));
     vi.stubGlobal('fetch', fetchMock);

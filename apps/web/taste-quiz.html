@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Taste quiz</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Kanit:wght@500;600&family=Pixelify+Sans:wght@500;700&family=Mitr:wght@400;500&family=Sarabun:wght@400;600&display=swap">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 16px 60px; background: #2f2d40; color: #fff; font: 15px/1.5 "Anuphan", system-ui, sans-serif; }
+  main { max-width: 900px; margin: 0 auto; }
+  h1 { font: 600 22px "Kanit", sans-serif; margin: 0 0 4px; }
+  .lead { color: #c9c2d6; margin: 0 0 18px; }
+  .bar { height: 8px; background: #46435c; border-radius: 4px; overflow: hidden; margin-bottom: 18px; }
+  .bar i { display: block; height: 100%; background: #e2ae4a; transition: width .2s; }
+  .q { font: 600 18px "Kanit", sans-serif; margin: 0 0 12px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 640px) { .pair { grid-template-columns: 1fr; } }
+  .opt { cursor: pointer; border: 3px solid transparent; border-radius: 12px; padding: 10px; background: #3c3a50; transition: transform .1s, border-color .1s; }
+  .opt:hover { border-color: #e2ae4a; transform: translateY(-2px); }
+  .opt .stage { height: 220px; border-radius: 8px; display: grid; place-items: center; overflow: hidden; background: #6f9a5e; }
+  .opt p { margin: 8px 2px 0; color: #e6e1ef; font-size: 14px; }
+  .skip { margin-top: 12px; background: none; border: 1px solid #6b6880; color: #c9c2d6; border-radius: 8px; padding: 6px 14px; cursor: pointer; font: inherit; }
+  .result { background: #f6efdf; color: #2e2a3a; border-radius: 12px; padding: 18px 20px; }
+  .result h2 { font: 600 20px "Kanit", sans-serif; margin: 0 0 8px; }
+  .result li { margin: 4px 0; }
+  .result textarea { width: 100%; height: 160px; margin-top: 10px; font: 13px ui-monospace, monospace; border-radius: 8px; padding: 8px; border: 1px solid #d6ccb4; }
+  .result button { margin-top: 8px; background: #2f7a71; color: #fff; border: 0; border-radius: 8px; padding: 8px 16px; font: 600 15px "Anuphan", sans-serif; cursor: pointer; }
+  /* sample panels */
+  .panel { width: 250px; padding: 12px; font-family: "Anuphan", sans-serif; color: #3a3040; }
+  .panel h4 { margin: 0 0 8px; font: 600 16px "Kanit", sans-serif; }
+  .row { display: flex; align-items: center; gap: 8px; padding: 7px 8px; margin-bottom: 6px; font-size: 14px; }
+  .row b { flex: 1; font-weight: 600; }
+  .btn { padding: 5px 12px; font: 600 13px "Anuphan", sans-serif; border: 0; }
+  .ic { width: 22px; height: 22px; flex: none; display: grid; place-items: center; }
+</style>
+</head>
+<body>
+<main>
+  <h1>หาสไตล์ที่ชอบ: เลือกภาพที่ชอบกว่า</h1>
+  <p class="lead">13 ข้อ ไม่ต้องคิดนาน กดอันที่ "รู้สึกใช่กว่า" · ไม่แน่ใจกด "พอ ๆ กัน" · จบแล้วจะได้สรุปให้ก๊อปส่ง</p>
+  <div class="bar"><i id="prog" style="width:0"></i></div>
+  <section id="quiz"></section>
+</main>
+<script>
+// each question: two options, each a tiny UI sample built from HTML, plus a label describing the trait it tests
+const pnl = (css, rowCss, btnCss, title = 'วงป๊อกเด้ง', extra = '') => `
+  <div class="panel" style="${css}">
+    <h4>${title}</h4>
+    <div class="row" style="${rowCss}"><span class="ic">🂡</span><b>วงป๊อกเด้ง</b><button class="btn" style="${btnCss}">เข้าวง</button></div>
+    <div class="row" style="${rowCss}"><span class="ic">🀄</span><b>วงดัมมี่</b><button class="btn" style="${btnCss}">เข้าวง</button></div>
+    <div class="row" style="${rowCss}"><span class="ic">📺</span><b>มุมทีวี</b></div>${extra}
+  </div>`;
+const Q = [
+  { q: 'โดยรวมอยากให้รู้สึกเป็นแบบไหน', key: 'ภาพรวม',
+    a: ['office จำลอง: เรียบแบบเครื่องมือทำงาน + แต่งน่ารักนิด ๆ', pnl('background:#fbf8f1;border-radius:8px;border:1px solid #e2d9c6;box-shadow:0 4px 14px rgba(40,30,50,.12)', 'background:transparent;border-radius:6px', 'background:#5a8f7b;color:#fff;border-radius:6px', 'ห้องและวง')],
+    b: ['แผงเกม pixel เต็มตัว', pnl('background:#efe2c1;border-radius:2px;border:4px solid #8b5e3c;box-shadow:0 0 0 2px #343246,0 4px 0 2px #343246', 'background:#e3d1a7;border-radius:2px;border-bottom:2px dotted #b49a6a', 'background:#2f7a71;color:#fff;border-radius:2px;border:2px solid #343246', 'ห้องและวง')] },
+  { q: 'มุมของกรอบ', key: 'มุม',
+    a: ['มุมมนเล็ก (4px)', pnl('background:#f6efdf;border-radius:4px;border:2px solid #343246', 'background:#efe4c8;border-radius:3px', 'background:#2f7a71;color:#fff;border-radius:3px')],
+    b: ['มุมมนกลาง (12px)', pnl('background:#f6efdf;border-radius:12px;border:2px solid #343246', 'background:#efe4c8;border-radius:9px', 'background:#2f7a71;color:#fff;border-radius:8px')] },
+  { q: 'ความหนาของเส้นขอบ', key: 'เส้นขอบ',
+    a: ['เส้นขอบเข้มชัด แบบ pixel', pnl('background:#f6efdf;border-radius:8px;border:3px solid #343246;box-shadow:0 4px 0 #343246', 'background:#efe4c8;border-radius:6px;border:2px solid #343246', 'background:#2f7a71;color:#fff;border-radius:6px;border:2px solid #343246')],
+    b: ['ไม่มีเส้นขอบ ใช้เงานุ่ม', pnl('background:#f6efdf;border-radius:8px;box-shadow:0 6px 18px rgba(40,30,50,.25)', 'background:#efe4c8;border-radius:6px', 'background:#2f7a71;color:#fff;border-radius:6px')] },
+  { q: 'สีพื้นแผง', key: 'สีแผง',
+    a: ['ครีมอุ่น', pnl('background:#f6efdf;border-radius:8px;border:2px solid #343246', 'background:#ece1c3;border-radius:6px', 'background:#c98a3c;color:#fff;border-radius:6px')],
+    b: ['พาสเทลเย็น (ฟ้า/มินต์)', pnl('background:#e8f2ef;border-radius:8px;border:2px solid #343246', 'background:#d6e9e3;border-radius:6px', 'background:#5a8fb0;color:#fff;border-radius:6px')] },
+  { q: 'ความเข้มของสี', key: 'ความเข้ม',
+    a: ['อ่อน สว่าง โปร่ง', pnl('background:#fbf7ee;border-radius:8px;border:2px solid #b9ae98', 'background:#f3ecdc;border-radius:6px', 'background:#8fbf9f;color:#2a3a30;border-radius:6px')],
+    b: ['เข้มขึ้น อบอุ่น มีน้ำหนัก', pnl('background:#e9d9b5;border-radius:8px;border:2px solid #343246', 'background:#dcc89c;border-radius:6px', 'background:#2f6f5a;color:#fff;border-radius:6px')] },
+  { q: 'แผงรายการ', key: 'แผง',
+    a: ['แถวเรียงในแผงเดียว มีเส้นคั่น', pnl('background:#f6efdf;border-radius:8px;border:2px solid #343246', 'border-bottom:2px dotted #cbbf9f;border-radius:0;margin-bottom:0', 'background:#2f7a71;color:#fff;border-radius:6px')],
+    b: ['การ์ดแยกเป็นใบ ๆ', pnl('background:transparent', 'background:#f6efdf;border-radius:8px;border:2px solid #343246;padding:10px', 'background:#2f7a71;color:#fff;border-radius:6px')] },
+  { q: 'ความแน่นของข้อมูล', key: 'ความแน่น',
+    a: ['แน่น เห็นเยอะในจอเดียว', pnl('background:#f6efdf;border-radius:8px;border:2px solid #343246;padding:8px', 'background:#efe4c8;border-radius:5px;padding:4px 6px;margin-bottom:3px;font-size:13px', 'background:#2f7a71;color:#fff;border-radius:5px;padding:3px 9px')],
+    b: ['หายใจได้ ช่องไฟกว้าง', pnl('background:#f6efdf;border-radius:8px;border:2px solid #343246;padding:16px', 'background:#efe4c8;border-radius:6px;padding:11px 10px;margin-bottom:10px', 'background:#2f7a71;color:#fff;border-radius:6px;padding:7px 14px')] },
+  { q: 'ปุ่ม', key: 'ปุ่ม',
+    a: ['ปุ่มนูนแบบเกม (มีขอบล่างหนา)', pnl('background:#f6efdf;border-radius:8px;border:2px solid #343246', 'background:#efe4c8;border-radius:6px', 'background:#e2ae4a;color:#3a2a10;border-radius:6px;border:2px solid #343246;box-shadow:0 3px 0 #a5762a')],
+    b: ['ปุ่มเรียบ สีเดียว', pnl('background:#f6efdf;border-radius:8px;border:2px solid #343246', 'background:#efe4c8;border-radius:6px', 'background:#e2ae4a;color:#3a2a10;border-radius:6px')] },
+  { q: 'สีปุ่มหลัก', key: 'สีปุ่ม',
+    a: ['เขียวอมฟ้า (teal)', pnl('background:#f6efdf;border-radius:8px;border:2px solid #343246', 'background:#efe4c8;border-radius:6px', 'background:#2f7a71;color:#fff;border-radius:6px')],
+    b: ['ส้มอิฐ / เหลืองอำพัน', pnl('background:#f6efdf;border-radius:8px;border:2px solid #343246', 'background:#efe4c8;border-radius:6px', 'background:#c8673d;color:#fff;border-radius:6px')] },
+  { q: 'ไอคอน', key: 'ไอคอน',
+    a: ['ไอคอน pixel สีสด', pnl('background:#f6efdf;border-radius:8px;border:2px solid #343246', 'background:#efe4c8;border-radius:6px', 'background:#2f7a71;color:#fff;border-radius:6px')],
+    b: ['ไอคอนเส้นบาง สีเดียว', pnl('background:#f6efdf;border-radius:8px;border:2px solid #343246', 'background:#efe4c8;border-radius:6px', 'background:#2f7a71;color:#fff;border-radius:6px').replaceAll(/<span class="ic">[^<]*<\/span>/g, '<span class="ic" style="border:2px solid #5f4f49;border-radius:5px;width:18px;height:18px"></span>')] },
+  { q: 'ตัวหนังสือหัวข้อ', key: 'ฟอนต์',
+    a: ['กลม อ่านง่าย (Kanit)', pnl('background:#f6efdf;border-radius:8px;border:2px solid #343246;font-family:Kanit', 'background:#efe4c8;border-radius:6px', 'background:#2f7a71;color:#fff;border-radius:6px')],
+    b: ['นุ่ม เป็นมิตร (Mitr)', pnl('background:#f6efdf;border-radius:8px;border:2px solid #343246', 'background:#efe4c8;border-radius:6px;font-family:Mitr', 'background:#2f7a71;color:#fff;border-radius:6px;font-family:Mitr').replace('<h4>', '<h4 style="font-family:Mitr">')] },
+  { q: 'เงาใต้แผง', key: 'เงา',
+    a: ['เงาแข็งแบบ pixel', pnl('background:#f6efdf;border-radius:8px;border:2px solid #343246;box-shadow:4px 4px 0 rgba(52,50,70,.45)', 'background:#efe4c8;border-radius:6px', 'background:#2f7a71;color:#fff;border-radius:6px')],
+    b: ['เงานุ่มเบลอ', pnl('background:#f6efdf;border-radius:8px;border:2px solid #343246;box-shadow:0 8px 20px rgba(52,50,70,.35)', 'background:#efe4c8;border-radius:6px', 'background:#2f7a71;color:#fff;border-radius:6px')] },
+  { q: 'ความโปร่งของแผงบนแผนที่', key: 'โปร่ง',
+    a: ['ทึบ เห็นแผงชัด', pnl('background:#f6efdf;border-radius:8px;border:2px solid #343246', 'background:#efe4c8;border-radius:6px', 'background:#2f7a71;color:#fff;border-radius:6px')],
+    b: ['กึ่งโปร่ง เห็นแผนที่ลอดนิด ๆ', pnl('background:rgba(246,239,223,.82);backdrop-filter:blur(3px);border-radius:8px;border:2px solid #343246', 'background:rgba(239,228,200,.8);border-radius:6px', 'background:#2f7a71;color:#fff;border-radius:6px')] },
+];
+const picks = [];
+let i = 0;
+const quiz = document.getElementById('quiz'), prog = document.getElementById('prog');
+const bg = 'background: repeating-linear-gradient(45deg,#6f9a5e 0 12px,#77a365 12px 24px)';
+function show() {
+  prog.style.width = `${(i / Q.length) * 100}%`;
+  if (i >= Q.length) return done();
+  const x = Q[i];
+  quiz.innerHTML = `<p class="q">${i + 1}/${Q.length} · ${x.q}</p>
+    <div class="pair">
+      <div class="opt" data-k="a"><div class="stage" style="${bg}">${x.a[1]}</div><p>ก. ${x.a[0]}</p></div>
+      <div class="opt" data-k="b"><div class="stage" style="${bg}">${x.b[1]}</div><p>ข. ${x.b[0]}</p></div>
+    </div>
+    <button class="skip" type="button">พอ ๆ กัน / ไม่แน่ใจ</button>`;
+  for (const o of quiz.querySelectorAll('.opt')) o.onclick = () => { picks.push([x.key, x[o.dataset.k][0]]); i++; show(); };
+  quiz.querySelector('.skip').onclick = () => { picks.push([x.key, 'พอ ๆ กัน']); i++; show(); };
+}
+function done() {
+  const text = picks.map(([k, v]) => `${k}: ${v}`).join('\n');
+  quiz.innerHTML = `<div class="result"><h2>สรุปสไตล์ที่เลือก</h2><ul>${picks.map(([k, v]) => `<li><b>${k}</b> · ${v}</li>`).join('')}</ul>
+    <p>ก๊อปข้อความนี้ส่งในแชทได้เลย</p><textarea readonly>${text}</textarea><button type="button" id="cp">ก๊อป</button>
+    <button type="button" id="again" style="background:#6b6880;margin-left:6px">เริ่มใหม่</button></div>`;
+  document.getElementById('cp').onclick = () => { navigator.clipboard?.writeText(text); document.getElementById('cp').textContent = 'ก๊อปแล้ว ✓'; };
+  document.getElementById('again').onclick = () => { picks.length = 0; i = 0; show(); };
+}
+show();
+</script>
+</body>
+</html>

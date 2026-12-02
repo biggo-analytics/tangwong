@@ -298,7 +298,6 @@ Worker variables live in `apps/worker/wrangler.jsonc` (`vars`). Secrets go in `a
 | `APP_NAME`                                           | var    | no       | Display name of the app (default `ตั้งวง`).                                                                                                                                               |
 | `TURN_KEY_ID`                                        | secret | no       | Cloudflare Realtime TURN key ID. Enables TURN relays for strict NATs and corporate networks.                                                                                            |
 | `TURN_KEY_API_TOKEN`                                 | secret | no       | API token for that TURN key.                                                                                                                                                            |
-| `HOUSE_IDLE_DAYS`                                    | var    | no       | A house nobody has entered for this many days is erased automatically (default `90`). Shown on `/privacy`.                                                                              |
 | `ADMIN_TOKEN`                                        | secret | no       | Enables the operator endpoints under `/api/admin` and `pnpm admin` (at least 32 characters). See [ADR 0013](docs/adr/0013-operator-tools-and-idle-houses.md).                           |
 | `PRIVACY_CONTACT`                                    | secret | no       | An e-mail address or `https://` link for personal-data requests, shown on `/privacy`. A secret so it stays out of the public repo. Without it, `/privacy` points to the GitHub project. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`           | secret | no       | Enables "Continue with Google". Redirect URI: `<origin>/api/auth/google/callback`.                                                                                                      |
@@ -393,18 +392,18 @@ Clients only ever receive their own hand. Tests assert that no other player's ca
 
 ## Limits and quotas
 
-| Limit                                        | Value                                                                                                                               |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| People connected to one house                | 50                                                                                                                                  |
-| Movement relay radius                        | 640 px                                                                                                                              |
-| Voice and near-chat radius                   | 160 px                                                                                                                              |
-| Voice/video links per person                 | 8 (screen sharers first, then nearest). Larger calls need an SFU                                                                    |
-| Meeting room                                 | 8 chairs · agenda and action items 40 each · whiteboard 1,500 strokes · chat 200 messages · updates kept 14 days · last 10 standups |
-| Shared files                                 | 10 MB per file, 100 MB per house, kept 30 days                                                                                      |
-| Chat history kept per house                  | 300 messages                                                                                                                        |
-| Notes / whiteboard strokes / upcoming events | 60 / 800 / 30                                                                                                                       |
-| Daily chip allowance                         | 200 chips per member per Bangkok day                                                                                                |
-| Starting chips                               | 1,000                                                                                                                               |
+| Limit                                        | Value                                                                                                                                                                                |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| People connected to one house                | 50                                                                                                                                                                                   |
+| Movement relay radius                        | 640 px                                                                                                                                                                               |
+| Voice and near-chat radius                   | 160 px                                                                                                                                                                               |
+| Voice/video links per person                 | 8 (screen sharers first, then nearest). Larger calls need an SFU                                                                                                                     |
+| Meeting room                                 | 8 chairs · agenda and action items 40 each · whiteboard 1,500 strokes · chat 200 messages · updates kept 14 days · last 10 standups                                                  |
+| Shared files                                 | 10 MB per file, 10 GB per house (9.5 GB of bytes, below the 10 GB Durable Object limit), kept until deleted (a full house refuses new uploads with `quota_full`; nothing is evicted) |
+| Chat history kept per house                  | 300 messages                                                                                                                                                                         |
+| Notes / whiteboard strokes / upcoming events | 60 / 800 / 30                                                                                                                                                                        |
+| Daily chip allowance                         | 200 chips per member per Bangkok day                                                                                                                                                 |
+| Starting chips                               | 1,000                                                                                                                                                                                |
 
 ---
 

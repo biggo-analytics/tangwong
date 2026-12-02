@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Character pilot</title>
+<style>
+  :root { --bg: #f4f1ea; --card: #fff; --line: #e4ded2; --ink: #2e2a44; --ink2: #6b6680; --acc: #5b5bd6; --accs: #ecebff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #3d3d52; font: 15px/1.5 system-ui, sans-serif; color: var(--ink); display: flex; gap: 32px; padding: 24px; flex-wrap: wrap; align-items: flex-start; }
+  .note { color: #c9c2d6; max-width: 360px; }
+  .note h1 { font-size: 18px; color: #fff; margin: 0 0 8px; }
+  .sheet { width: 420px; max-width: 100%; background: var(--bg); border-radius: 18px; padding: 18px; box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+  .sheet.phone { width: 360px; }
+  h2 { font-size: 17px; margin: 0 0 12px; }
+  .stage { display: flex; align-items: center; gap: 12px; background: linear-gradient(#e9f2e1, #d8e8cc); border-radius: 14px; padding: 10px 12px; position: sticky; top: 0; z-index: 2; }
+  .stage canvas { image-rendering: pixelated; width: 96px; height: 192px; }
+  .stage .side { display: flex; flex-direction: column; gap: 8px; flex: 1; }
+  .turn { display: flex; gap: 6px; align-items: center; }
+  button { font: inherit; cursor: pointer; }
+  .icon { width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: #fff; font-size: 18px; }
+  .btn { padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line); background: #fff; font-weight: 600; font-size: 14px; }
+  .btn.primary { background: var(--acc); color: #fff; border-color: var(--acc); }
+  .tabs { display: flex; gap: 4px; margin: 14px 0 10px; background: #ebe6db; padding: 4px; border-radius: 12px; }
+  .tabs button { flex: 1; border: 0; background: none; padding: 7px 0; border-radius: 9px; font-weight: 600; font-size: 14px; color: var(--ink2); }
+  .tabs button[aria-selected="true"] { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; max-height: 260px; overflow: auto; padding: 2px; }
+  .opt { border: 2px solid transparent; background: var(--card); border-radius: 12px; padding: 6px 4px; display: grid; place-items: center; min-height: 64px; }
+  .opt[aria-pressed="true"] { border-color: var(--acc); background: var(--accs); }
+  .opt canvas { image-rendering: pixelated; }
+  .colors { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
+  .colors small { color: var(--ink2); margin-right: 4px; }
+  .sw { width: 34px; height: 34px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--line); padding: 0; overflow: hidden; background: #fff; }
+  .sw[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--acc); }
+  .sw canvas { image-rendering: pixelated; }
+  .presets { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+  .presets button { flex: 0 0 auto; width: 44px; height: 76px; border-radius: 10px; border: 1px solid var(--line); background: #fff; padding: 4px 6px; display: grid; place-items: center; }
+  /* 16×32 sprites at a whole 2× so they keep their real shape */
+  .presets canvas { image-rendering: pixelated; }
+  .btn .dice { image-rendering: pixelated; width: 20px; height: 20px; vertical-align: -4px; margin-right: 6px; }
+  .poses { width: 100%; background: var(--bg); border-radius: 18px; padding: 18px; }
+  .poses h2 { margin-bottom: 4px; }
+  .poses p { margin: 0 0 12px; color: var(--ink2); font-size: 13px; }
+  .pose-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+  .pose { background: #fff; border-radius: 12px; padding: 8px 10px; display: flex; gap: 10px; align-items: center; }
+  .pose .anims { display: flex; gap: 2px; }
+  .pose canvas { image-rendering: pixelated; width: 32px; height: 64px; background: #eef4e8; border-radius: 6px; }
+  .pose b { font-size: 14px; display: block; }
+  .pose small { font-size: 11px; color: var(--ink2); }
+  .pose.use { outline: 2px solid var(--acc); }
+  .label { font-size: 13px; color: var(--ink2); margin: 14px 0 6px; }
+  .credit { font-size: 11px; color: var(--ink2); margin-top: 12px; }
+  .foot { display: flex; gap: 8px; margin-top: 14px; }
+  .foot .btn { flex: 1; }
+</style>
+</head>
+<body>
+<div class="note">
+  <h1>ตัวอย่างหน้าแต่งตัวละคร (ยังไม่ได้ใช้ในเกม)</h1>
+  <p>ลองกดได้จริง ตัวละครประกอบจากชิ้นส่วน LimeZu ที่ซื้อมา</p>
+  <ul>
+    <li>ภาพตัวอย่างใหญ่ เดินอยู่ตลอด กด ◀ ▶ หมุนดูรอบตัว</li>
+    <li>แยกเป็นแท็บ: ผิว · ตา · ผม · ชุด · ของประดับ ดูทีละหมวด ไม่ต้องเลื่อนยาว</li>
+    <li>แต่ละการ์ดเป็น <b>ตัวคุณเอง</b> ที่ใส่ทรงนั้น (ผม ตา ของประดับซูมที่หัว)</li>
+    <li>เลือกทรงก่อน แล้วค่อยเลือกสีจากวงกลมด้านล่าง</li>
+    <li>"เริ่มจากแบบสำเร็จ": แตะเพื่อเอาทั้งชุดแล้วปรับต่อ</li>
+  </ul>
+  <p>ขวา: ขนาดมือถือ 360px</p>
+</div>
+<div class="sheet" id="desk"></div>
+<div class="sheet phone" id="phone"></div>
+<div class="poses">
+  <h2>ท่าทั้งหมดในไฟล์ตัวละครของ LimeZu</h2>
+  <p>ทุกชิ้นส่วนมีครบทุกท่านี้ ตัวอย่างนี้เป็นตัวละครสำเร็จรูปตัวที่ 1 · กรอบสีม่วง = ท่าที่เกมใช้อยู่ตอนนี้ · แต่ละช่องคือทิศ ขวา บน ซ้าย ล่าง</p>
+  <div class="pose-list" id="poses"></div>
+</div>
+<div class="poses" id="groupmock">
+  <h2>ป้ายบอกว่ากำลังคุยกลุ่ม: เลือกแบบที่ชอบ</h2>
+  <p>คนที่กำลังคุยกลุ่มคือ 2 คนซ้าย (สีเขียว) กับ 2 คนขวา (สีส้ม) · คนตรงกลางไม่ได้อยู่ในกลุ่ม · ขยาย 3 เท่าเหมือนในเกม</p>
+  <div class="pose-list" style="grid-template-columns: 1fr"></div>
+</div>
+<script type="module" src="/src/art/char-pilot.ts"></script>
+</body>
+</html>

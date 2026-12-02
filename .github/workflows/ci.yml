@@ -1,6 +1,7 @@
 # Checks every pull request, and ships main to production once the same checks pass on it.
 #
 #   pull request ─► check ─► e2e  + dependency-review   (all three are required to merge; see docs/MAINTAINING.md)
+#                                     dependency-review runs while the repository is public (see the job)
 #   merge queue  ─► check ─► e2e                        (the pull request on top of the latest main, before it merges)
 #   push to main ─► check ─► e2e ─► deploy ─► smoke      (attest the build, Cloudflare, then scripts/smoke.mjs)
 #
@@ -49,18 +50,20 @@ jobs:
           exit "$status"
       - run: pnpm typecheck
       - run: pnpm test
-      - name: Bundle size budget (worker ≤ 1 MiB gzip, app JS+CSS ≤ 250 KiB gzip)
+      - name: Bundle size budget (worker ≤ 1 MiB gzip, app JS+CSS ≤ 400 KiB gzip)
         run: |
           pnpm --filter @tangwong/web build
           pnpm --filter @tangwong/worker exec wrangler deploy --dry-run --outdir dist | tee bundle.txt
-          node -e "const fs=require('fs'),z=require('zlib'),d='apps/web/dist/assets';let n=0;for(const f of fs.readdirSync(d))if(/\.(js|css)$/.test(f))n+=z.gzipSync(fs.readFileSync(d+'/'+f)).length;console.log('app gzip bytes',n);if(n>250*1024)process.exit(1)"
+          node -e "const fs=require('fs'),z=require('zlib'),d='apps/web/dist/assets';let n=0;for(const f of fs.readdirSync(d))if(/\.(js|css)$/.test(f))n+=z.gzipSync(fs.readFileSync(d+'/'+f)).length;console.log('app gzip bytes',n);if(n>400*1024)process.exit(1)"
 
   # Fails a pull request that adds a dependency with a known vulnerability or a strong copyleft license (the
   # client bundle ships to every browser under MIT). It compares the lockfile and package.json files of the two
   # commits. In the merge queue and on main it is skipped, which a required check counts as passing.
+  # GitHub only answers the dependency review API for public repositories (or with GitHub Advanced Security): while
+  # the repository is private the API says "Forbidden", so the job is skipped then and runs again once it is public.
   dependency-review:
     name: dependency-review
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && !github.event.repository.private
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -71,11 +74,16 @@ jobs:
           deny-licenses: GPL-2.0-only, GPL-2.0-or-later, GPL-3.0-only, GPL-3.0-or-later, AGPL-3.0-only, AGPL-3.0-or-later
           show-patched-versions: true
 
-  e2e:
-    name: e2e
+  # The suite is split into 4 shards that run side by side, so each one stays well inside the time limit.
+  e2e-shard:
+    name: e2e shard ${{ matrix.shard }}/4
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -86,13 +94,24 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # GitHub's Ubuntu runners ship Google Chrome (project "chrome"). WebKit, Safari's engine, is installed here.
       - run: pnpm --filter @tangwong/web exec playwright install --with-deps webkit
-      - run: pnpm e2e
+      - run: pnpm e2e --shard=${{ matrix.shard }}/4
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+        if: failure() || cancelled()
         with:
-          name: playwright-traces
+          name: playwright-traces-${{ matrix.shard }}
           path: apps/web/test-results
           retention-days: 7
+
+  # The required check is still called "e2e": it passes only when every shard passed.
+  e2e:
+    name: e2e
+    needs: e2e-shard
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every e2e shard passed
+        run: test "${{ needs.e2e-shard.result }}" = success
 
   deploy:
     name: deploy

@@ -81,11 +81,14 @@ flowchart LR
 
 ## เกมที่ติดตั้งอยู่
 
-| id        | prefix | ชื่อ     | เศรษฐกิจ | วงต่อบ้าน | เปิดให้บ้านใหม่ | แพ็กเกจ                                                   |
-| --------- | ------ | ------ | ------- | ------- | ----------- | -------------------------------------------------------- |
-| `pokdeng` | `pok`  | ป๊อกเด้ง | ชิป      | 4       | ✓           | [`packages/game-pokdeng`](../../packages/game-pokdeng)   |
-| `dummy`   | `dum`  | ดัมมี่    | แต้ม     | 2       | ✓           | [`packages/game-dummy`](../../packages/game-dummy)       |
-| `xo`      | `xo`   | โอเอ็กซ์ | แต้ม     | 2       |             | [`packages/game-xo`](../../packages/game-xo) (เกมตัวอย่าง) |
+| id        | prefix | ชื่อ         | เศรษฐกิจ | วงต่อบ้าน | เปิดให้บ้านใหม่ | แพ็กเกจ                                                                      |
+| --------- | ------ | ---------- | ------- | ------- | ----------- | --------------------------------------------------------------------------- |
+| `pokdeng` | `pok`  | ป๊อกเด้ง     | ชิป      | 4       | ✓           | [`packages/game-pokdeng`](../../packages/game-pokdeng)                      |
+| `dummy`   | `dum`  | ดัมมี่        | แต้ม     | 2       | ✓           | [`packages/game-dummy`](../../packages/game-dummy)                          |
+| `xo`      | `xo`   | โอเอ็กซ์     | แต้ม     | 2       |             | [`packages/game-xo`](../../packages/game-xo) (เกมตัวอย่าง)                    |
+| `hos`     | `hos`  | หมากฮอส    | แต้ม     | 2       |             | [`packages/game-hos`](../../packages/game-hos) · ใช้ลานโอเอ็กซ์ร่วมกัน           |
+| `chess`   | `chs`  | หมากรุกสากล | แต้ม     | 2       |             | [`packages/game-chess`](../../packages/game-chess) · ใช้ลานโอเอ็กซ์ร่วมกัน       |
+| `spy`     | `spy`  | หาสายลับ    | แต้ม     | 4       |             | [`packages/game-spy`](../../packages/game-spy) · เกมปาร์ตี้ 3–8 คน ไม่มีจุดบนแผนที่ |
 
 แพ็กเกจที่เกี่ยวข้อง:
 

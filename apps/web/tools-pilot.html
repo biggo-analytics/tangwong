@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tools placement pilot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Kanit:wght@500;600;700&display=swap">
+<style>
+  :root { --f-body: "Anuphan", system-ui, sans-serif; --f-display: "Kanit", "Anuphan", system-ui, sans-serif; --ink: #252a47; --ink2: #6b6f8a; --line: #e6e3da; --acc: #4a4fe0; --accs: #ececfd; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px; background: #3d3d52; font: 14px/1.45 var(--f-body); color: var(--ink); }
+  h1 { color: #fff; font: 600 19px var(--f-display); margin: 0 0 4px; }
+  .lead { color: #c9c2d6; margin: 0 0 16px; }
+  h2 { color: #fff; font: 600 16px var(--f-display); margin: 18px 0 2px; }
+  .note { color: #c9c2d6; margin: 0 0 8px; font-size: 13px; }
+  .wrap { width: 952px; height: 574px; overflow: hidden; border-radius: 14px; }
+  .scene { position: relative; width: 1360px; height: 820px; background: url(/src/art/pilot/house-ui.png) 0 0 / 1360px 820px; transform: scale(.7); transform-origin: 0 0; }
+  .patch { position: absolute; background: #fff; }
+  .btn { position: absolute; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: #f6f4ef; border-radius: 10px; padding: 5px 11px; font: 600 14px var(--f-body); color: var(--ink); white-space: nowrap; }
+  .btn.hl { outline: 3px solid #ffcf4a; outline-offset: 3px; }
+  .btn.big { justify-content: center; flex-direction: column; gap: 2px; padding: 8px 4px; font-size: 13px; background: #fbfaf7; }
+  .btn.map { background: #fff; border: 0; border-radius: 12px; padding: 0 14px; height: 40px; box-shadow: 0 2px 8px rgba(0,0,0,.12); font-size: 15px; }
+  .menu { position: absolute; background: #fff; border-radius: 14px; box-shadow: 0 12px 30px rgba(0,0,0,.25); padding: 8px; display: flex; flex-direction: column; gap: 2px; }
+  .item { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; }
+  .item:hover, .item.on { background: var(--accs); }
+  .item b { display: block; font-size: 15px; }
+  .item small { display: block; color: var(--ink2); font-size: 12px; }
+  .sep { height: 1px; background: var(--line); margin: 4px 6px; }
+  canvas.ic { image-rendering: pixelated; width: 24px; height: 24px; flex: none; }
+  .btn.big canvas.ic { width: 28px; height: 28px; }
+  .tag { position: absolute; background: #ffcf4a; color: #4a2e08; font: 700 13px var(--f-body); padding: 2px 8px; border-radius: 999px; }
+  .lbl { position: absolute; font: 600 12px var(--f-body); color: var(--ink2); }
+</style>
+</head>
+<body>
+<h1>ย้ายปุ่ม แต่งบ้าน / สร้างห้อง / จัดวง: ตัวอย่าง 3 แบบ (ยังไม่ได้ใช้ในเกม)</h1>
+<p class="lead">ภาพบ้านจริงย่อ 70% · กรอบเหลืองคือที่ที่ปุ่มย้ายไป</p>
+
+<h2>ตอนนี้</h2>
+<p class="note">3 ปุ่มเบียดอยู่ในแถว "ห้อง" ของแผงซ้าย</p>
+<div class="wrap"><div class="scene"><span class="tag" style="left:200px;top:100px">ตรงนี้</span></div></div>
+
+<h2>ก. ปุ่มเดียวบนแผนที่ (แนะนำ)</h2>
+<p class="note">ปุ่ม "แต่ง/สร้าง" มุมขวาบนของแผนที่ กดแล้วเลือก แต่งบ้าน หรือ สร้างห้อง · "จัดวง" อยู่แผงซ้ายที่เดิม เพราะเกี่ยวกับรายการวง</p>
+<div class="wrap"><div class="scene">
+  <div class="patch" style="left:120px;top:124px;width:245px;height:34px"></div>
+  <span class="btn" style="left:280px;top:129px"><canvas class="ic" data-ic="table"></canvas>จัดวง</span>
+  <span class="btn map hl" style="left:878px;top:32px"><canvas class="ic" data-ic="hammer"></canvas>แต่ง/สร้าง ▾</span>
+  <div class="menu" style="left:820px;top:82px;width:250px">
+    <div class="item on"><canvas class="ic" data-ic="sofa"></canvas><div><b>แต่งบ้าน</b><small>วาง ย้าย หมุน ของในบ้าน</small></div></div>
+    <div class="item"><canvas class="ic" data-ic="room"></canvas><div><b>สร้างห้อง</b><small>เพิ่มที่ดิน ห้อง ทางเดิน</small></div></div>
+  </div>
+</div></div>
+
+<h2>ข. ในเมนู "อื่น ๆ" ของแถบล่าง</h2>
+<p class="note">แผงซ้ายเหลือแค่หัวข้อ "ห้อง" · กด "อื่น ๆ" ที่แถบล่างแล้วเจอ แต่งบ้าน / สร้างห้อง / จัดวง รวมกับเมนูอื่น · ไม่รก แต่ต้องรู้ว่าอยู่ตรงนั้น</p>
+<div class="wrap"><div class="scene">
+  <div class="patch" style="left:120px;top:124px;width:245px;height:34px"></div>
+  <div class="menu" style="left:1040px;top:470px;width:250px">
+    <div class="item"><canvas class="ic" data-ic="sofa"></canvas><div><b>แต่งบ้าน</b><small>วาง ย้าย หมุน ของ</small></div></div>
+    <div class="item"><canvas class="ic" data-ic="room"></canvas><div><b>สร้างห้อง</b><small>ที่ดิน ห้อง ทางเดิน</small></div></div>
+    <div class="item"><canvas class="ic" data-ic="table"></canvas><div><b>จัดวง</b><small>เพิ่ม ลบ วงเกม</small></div></div>
+    <div class="sep"></div>
+    <div class="item"><div><b>ตั้งค่าเสียง</b></div></div>
+    <div class="item"><div><b>วิธีเล่น</b></div></div>
+  </div>
+  <span class="tag" style="left:1180px;top:712px">กดตรงนี้</span>
+</div></div>
+
+<h2>ค. แถวเครื่องมือของตัวเองในแผงซ้าย</h2>
+<p class="note">แยกออกจากหัวข้อ "ห้อง" เป็นแถวปุ่มใหญ่ 3 ปุ่ม มีไอคอน อ่านง่าย กดง่ายบนมือถือ · แผงซ้ายยาวขึ้นนิดหน่อย</p>
+<div class="wrap"><div class="scene">
+  <div class="patch" style="left:92px;top:118px;width:274px;height:44px"></div>
+  <span class="btn big hl" style="left:96px;top:110px;width:84px;height:52px"><canvas class="ic" data-ic="sofa"></canvas>แต่งบ้าน</span>
+  <span class="btn big hl" style="left:186px;top:110px;width:84px;height:52px"><canvas class="ic" data-ic="room"></canvas>สร้างห้อง</span>
+  <span class="btn big hl" style="left:276px;top:110px;width:84px;height:52px"><canvas class="ic" data-ic="table"></canvas>จัดวง</span>
+</div></div>
+
+<script>
+const ICONS = {
+  hammer: (R) => { R(3,3,8,4,'#9aa0b5'); R(3,3,8,1,'#c8ccd8'); R(7,7,2,8,'#8c6a50'); R(7,7,1,8,'#b08a68'); },
+  sofa: (R) => { R(2,5,12,5,'#e07a6a'); R(2,5,12,1,'#f0a090'); R(1,8,2,5,'#c05a4a'); R(13,8,2,5,'#c05a4a'); R(3,10,10,3,'#c05a4a'); R(2,13,1,1,'#5a3a20'); R(13,13,1,1,'#5a3a20'); },
+  room: (R) => { R(2,3,12,4,'#f3ece0'); R(2,3,12,1,'#c9c0ad'); R(2,7,12,7,'#b08a4a'); R(2,7,1,7,'#f3ece0'); R(13,7,1,7,'#f3ece0'); R(6,12,4,2,'#5a3a20'); },
+  table: (R) => { R(2,5,12,4,'#3d8c4f'); R(2,5,12,1,'#56ad3c'); R(3,9,2,5,'#8c6a50'); R(11,9,2,5,'#8c6a50'); R(5,6,3,2,'#f4f1ea'); R(9,6,2,2,'#e05040'); },
+};
+for (const c of document.querySelectorAll('canvas[data-ic]')) {
+  c.width = 16; c.height = 16;
+  const g = c.getContext('2d'), R = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+  ICONS[c.dataset.ic](R);
+  const d = g.getImageData(0, 0, 16, 16).data, a = (x, y) => x >= 0 && y >= 0 && x < 16 && y < 16 && d[(y * 16 + x) * 4 + 3] > 0;
+  g.fillStyle = '#343246';
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (!a(x, y) && (a(x - 1, y) || a(x + 1, y) || a(x, y - 1) || a(x, y + 1))) g.fillRect(x, y, 1, 1);
+}
+</script>
+</body>
+</html>

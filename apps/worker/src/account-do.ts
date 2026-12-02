@@ -16,6 +16,10 @@ export class AccountDO extends DurableObject<Env> {
       CREATE INDEX IF NOT EXISTS identities_uid ON identities(uid);
       CREATE TABLE IF NOT EXISTS profiles(uid TEXT PRIMARY KEY, name TEXT NOT NULL, look TEXT NOT NULL, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS line_codes(code TEXT PRIMARY KEY, house TEXT NOT NULL, exp INTEGER NOT NULL);`);
+    // the name the provider shows for a sign-in, so people can tell their linked accounts apart
+    const cols = this.sql.exec<{ name: string }>('PRAGMA table_info(identities)').toArray();
+    if (!cols.some((c) => c.name === 'label')) this.sql.exec('ALTER TABLE identities ADD COLUMN label TEXT');
+    if (!cols.some((c) => c.name === 'email')) this.sql.exec('ALTER TABLE identities ADD COLUMN email TEXT');
   }
 
   /**
@@ -25,11 +29,17 @@ export class AccountDO extends DurableObject<Env> {
   async resolve(p: {
     key: string;
     provider: string;
+    /** The display name the provider gave (kept to tell linked accounts apart). */
+    label?: string;
+    /** The sign-in's email when the provider gives it (Google); shown only to the owner. */
+    email?: string;
     current: { uid: string; name: string; look: Look } | null;
     fresh: { uid: string; name: string };
   }): Promise<{ uid: string; name: string; look: Look; how: 'existing' | 'linked' | 'new' }> {
     const row = this.sql.exec<{ uid: string }>('SELECT uid FROM identities WHERE k = ?', p.key).toArray()[0];
     if (row) {
+      if (p.label) this.sql.exec('UPDATE identities SET label = ? WHERE k = ?', p.label, p.key);
+      if (p.email) this.sql.exec('UPDATE identities SET email = ? WHERE k = ?', p.email, p.key);
       const prof = this.profile(row.uid);
       return { uid: row.uid, name: prof?.name ?? p.fresh.name, look: prof?.look ?? DEFAULT_LOOK, how: 'existing' };
     }
@@ -37,11 +47,13 @@ export class AccountDO extends DurableObject<Env> {
     const now = Date.now();
     this.ctx.storage.transactionSync(() => {
       this.sql.exec(
-        'INSERT INTO identities(k, provider, uid, at) VALUES (?, ?, ?, ?)',
+        'INSERT INTO identities(k, provider, uid, at, label, email) VALUES (?, ?, ?, ?, ?, ?)',
         p.key,
         p.provider,
         who.uid,
         now,
+        p.label ?? null,
+        p.email ?? null,
       );
       this.sql.exec(
         'INSERT OR REPLACE INTO profiles(uid, name, look, at) VALUES (?, ?, ?, ?)',
@@ -78,6 +90,29 @@ export class AccountDO extends DurableObject<Env> {
       Date.now(),
       uid,
     );
+  }
+
+  /** The sign-ins linked to an account. `id` is a short prefix of the identity key (an HMAC, not a provider id). */
+  async links(
+    uid: string,
+  ): Promise<{ id: string; provider: string; label: string | null; email: string | null; at: number }[]> {
+    return this.sql
+      .exec<{ k: string; provider: string; label: string | null; email: string | null; at: number }>(
+        'SELECT k, provider, label, email, at FROM identities WHERE uid = ? ORDER BY at',
+        uid,
+      )
+      .toArray()
+      .map((r) => ({ id: r.k.slice(0, 16), provider: r.provider, label: r.label, email: r.email, at: r.at }));
+  }
+
+  /** Unlink one sign-in of this account. Returns how many remain, or -1 when there is no such link. */
+  async unlink(uid: string, id: string): Promise<number> {
+    const hit = this.sql
+      .exec<{ k: string }>('SELECT k FROM identities WHERE uid = ? AND substr(k, 1, 16) = ?', uid, id)
+      .toArray()[0];
+    if (!hit) return -1;
+    this.sql.exec('DELETE FROM identities WHERE k = ?', hit.k);
+    return this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM identities WHERE uid = ?', uid).one().n;
   }
 
   async linkedProviders(uid: string): Promise<string[]> {

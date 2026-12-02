@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cozy pixel UI pilot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Kanit:wght@500;600&family=Pixelify+Sans:wght@500;700&display=swap">
+<style>
+  :root { --f-body: "Anuphan", system-ui, sans-serif; --f-display: "Kanit", "Anuphan", system-ui, sans-serif; --f-px: "Kanit", "Anuphan", sans-serif; --ol: #343246; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #2b2733; font: 14px/1.5 var(--f-body); color: #eee4d0; }
+  h1 { font: 600 22px var(--f-display); margin: 0 0 4px; }
+  h2 { font: 600 19px var(--f-display); margin: 30px 0 4px; }
+  .lead { color: #c9c2d6; max-width: 980px; margin: 0 0 12px; }
+  .cap { color: #c9c2d6; font-size: 13px; margin: 0 0 10px; max-width: 1100px; }
+  .cap b { color: #fff; }
+  .px, .pi { image-rendering: pixelated; }
+  .pi { display: inline-block; flex: none; background: var(--u) center / 100% 100% no-repeat; image-rendering: pixelated; }
+
+  /* ---------- themes ---------- */
+  .v-a { --stage: #463840; --paper: #efe2c1; --paper-hi: #f8eed3; --in1: #e3d1a7; --in2: #d6c193; --ink: #3a3040; --ink2: #5f4f49;
+    --acc: #2f7a71; --acc-ink: #fdf3d8; --rail-ink: #f1e2c0; --dock-bg: #4a3b42; --dock-ink: #f3e4c3; --line: rgba(52, 50, 70, .3);
+    --tg-bg: #cfe3b4; --tg-ink: #274425; --ta-bg: #f0cf7c; --ta-ink: #4d3208; --tw-bg: #e8d6a2; --tw-ink: #4d4030; --rail-bg: #5a4034; }
+  .v-b { --stage: #d9d4bc; --paper: #f6eedb; --paper-hi: #fffaf0; --in1: #e6e5c3; --in2: #d6d6ae; --ink: #33303f; --ink2: #5a5348;
+    --acc: #3a7580; --acc-ink: #fffaf0; --rail-ink: #33303f; --dock-bg: #ece2c6; --dock-ink: #33303f; --line: rgba(52, 50, 70, .26);
+    --tg-bg: #d6e6bf; --tg-ink: #2a4627; --ta-bg: #f4dc98; --ta-ink: #4d3208; --tw-bg: #e6dab6; --tw-ink: #4d4535; --rail-bg: #ece2c6; }
+
+  .stage { position: relative; width: 1360px; height: 820px; overflow: hidden; background: var(--stage); font-size: 14px; color: var(--ink); }
+  .v-a.stage { background: repeating-linear-gradient(0deg, #463840 0 38px, #3d3037 38px 40px); }
+  .v-b.stage { background: radial-gradient(#cbc5a8 1.2px, transparent 1.4px) 0 0 / 8px 8px, var(--stage); }
+  .abs { position: absolute; }
+
+  /* pixel frame (9-slice drawn on canvas) */
+  .pf { border: 8px solid transparent; border-image: var(--bf) 4 stretch; image-rendering: pixelated; background: var(--tex), var(--paper); background-clip: padding-box; color: var(--ink); filter: drop-shadow(0 4px 0 rgba(24, 18, 32, .38)); }
+  .inset { background: var(--tex), var(--in1); box-shadow: inset 2px 2px 0 rgba(52, 50, 70, .3), inset -2px -2px 0 rgba(255, 250, 235, .55), 0 0 0 2px var(--ol); border-radius: 2px; }
+
+  /* pixel buttons */
+  .btn { --bi: var(--bi-def); --bip: var(--bi-defp); --fill: var(--paper-hi); border: 4px solid transparent; border-image: var(--bi) 2 stretch; image-rendering: pixelated;
+    background: var(--fill); background-clip: padding-box; color: var(--ink); font: 600 14px/1.2 var(--f-body); min-height: 36px; padding: 0 10px; display: inline-flex; gap: 6px;
+    align-items: center; justify-content: center; white-space: nowrap; cursor: pointer; filter: drop-shadow(0 2px 0 rgba(24, 18, 32, .35)); }
+  .btn:active, .btn.press { border-image-source: var(--bip); transform: translateY(2px); filter: none; }
+  .btn:focus-visible { outline: 3px solid #e2ae4a; outline-offset: 2px; }
+  .btn.pri { --bi: var(--bi-pri); --bip: var(--bi-prip); --fill: var(--acc); color: var(--acc-ink); }
+  .btn.amb { --bi: var(--bi-amb); --bip: var(--bi-ambp); --fill: #e2ae4a; color: #3a2a08; }
+  .btn.dan { --bi: var(--bi-dan); --bip: var(--bi-danp); --fill: #b9504a; color: #fff4e0; }
+  .btn.dk { --bi: var(--bi-dk); --bip: var(--bi-dkp); --fill: var(--dk-fill); color: var(--dock-ink); }
+  .v-a { --dk-fill: #5e4b56; } .v-b { --dk-fill: var(--paper-hi); }
+  .btn.sm { min-height: 32px; padding: 0 8px; font-size: 13px; }
+  .btn.wide { width: 100%; min-height: 40px; font-size: 15px; }
+  .phone .btn { min-height: 44px; }
+  .phone .list { -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), transparent); mask-image: linear-gradient(#000 calc(100% - 26px), transparent); }
+  .phone .btn.sm { min-height: 44px; }
+
+  .tag { display: inline-block; font: 600 12px/1 var(--f-body); padding: 4px 6px 3px; border-radius: 2px; box-shadow: 0 0 0 2px var(--ol); margin: 2px; background: var(--tw-bg); color: var(--tw-ink); white-space: nowrap; }
+  .tag.g { background: var(--tg-bg); color: var(--tg-ink); }
+  .tag.a { background: var(--ta-bg); color: var(--ta-ink); }
+  .dot { display: inline-block; width: 8px; height: 8px; background: #5aa65a; box-shadow: 0 0 0 2px var(--ol); margin-right: 6px; }
+  .num { font-family: var(--f-px); font-weight: 700; }
+
+  /* house panel */
+  .pane { position: absolute; display: flex; flex-direction: column; overflow: hidden; }
+  .hd { padding: 4px 6px 6px; }
+  .hd1 { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .hd h2 { margin: 0; font: 600 22px/1.2 var(--f-display); }
+  .hd2 { display: flex; align-items: center; color: var(--ink2); margin: 2px 0 2px; font-size: 13.5px; }
+  .hd2 b { color: var(--ink); margin: 0 3px; font-family: var(--f-px); }
+  .tags { margin: 0 -2px 8px; }
+  .sec { display: flex; align-items: center; justify-content: space-between; padding: 0 6px; margin: 2px 0 8px; }
+  .sec span { font: 600 15px var(--f-display); color: var(--ink); display: flex; align-items: center; gap: 8px; }
+  .sec span::before { content: ""; width: 8px; height: 8px; background: var(--acc); box-shadow: 0 0 0 2px var(--ol); }
+  .list { flex: 1; min-height: 0; overflow: hidden; margin: 0 4px 10px; display: flex; flex-direction: column; }
+  .row { display: grid; grid-template-columns: 36px 1fr auto; gap: 8px; align-items: center; padding: 6px 8px; position: relative; }
+  .row + .row { border-top: 2px dotted var(--line); }
+  .row.cur { background: var(--paper-hi); box-shadow: inset 4px 0 0 var(--acc); }
+  .rtile { width: 36px; height: 36px; display: grid; place-items: center; background: var(--paper); box-shadow: 0 0 0 2px var(--ol), inset 2px 2px 0 rgba(52, 50, 70, .22); border-radius: 2px; }
+  .rt { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .rt b { font: 600 15px/1.3 var(--f-body); }
+  .row p { margin: 0; font-size: 12.5px; line-height: 1.35; color: var(--ink2); }
+  .row .acts { grid-column: 2 / 4; display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+  .pips { display: flex; gap: 3px; align-items: center; font: 700 12px var(--f-px); color: var(--ink2); margin-top: 4px; }
+  .pips i { width: 8px; height: 8px; background: var(--paper); box-shadow: 0 0 0 2px var(--ol); margin-right: 1px; }
+  .pips span { margin-left: 4px; }
+  .radio { margin: 0 6px 6px; display: flex; gap: 10px; align-items: center; padding: 8px 10px; }
+  .radio b { display: block; font: 600 14px/1.3 var(--f-body); }
+  .radio small { color: var(--ink2); font-size: 12.5px; }
+  .eq { margin-left: auto; display: flex; align-items: flex-end; gap: 2px; height: 20px; }
+  .eq i { width: 4px; background: var(--acc); box-shadow: 0 0 0 1px var(--ol); }
+  .foot { display: flex; gap: 14px; padding: 2px 10px 4px; font-size: 13px; color: var(--ink2); }
+  .foot span { display: inline-flex; gap: 6px; align-items: center; }
+
+  /* rail */
+  .rail { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; }
+  .v-a .rail { background: var(--tex), var(--rail-bg); color: var(--rail-ink); }
+  .ri { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; font-weight: 500; color: var(--rail-ink); position: relative; margin-bottom: 4px; }
+  .ri .btn { width: 44px; min-height: 44px; padding: 0; }
+  .bdg { position: absolute; right: -4px; top: -4px; min-width: 20px; height: 20px; background: #b9504a; color: #fff4e0; font: 700 12px/16px var(--f-px); text-align: center; box-shadow: 0 0 0 2px var(--ol); border-radius: 2px; padding: 0 3px; }
+  .bdg.g { background: #3f8f55; }
+  .avatar { background: var(--paper); box-shadow: 0 0 0 2px var(--ol); border-radius: 2px; display: grid; place-items: center; }
+
+  /* map chrome */
+  .map { position: absolute; left: 402px; top: 10px; width: 948px; height: 800px; filter: drop-shadow(0 4px 0 rgba(24, 18, 32, .38)); }
+  .mapin { position: absolute; left: 402px; top: 10px; width: 948px; height: 800px; }
+  .mapbg { position: absolute; left: 410px; top: 18px; width: 932px; height: 784px; background: #1f3e35 url(/src/art/pilot/cozy-map.png) -6px -60px no-repeat; image-rendering: pixelated; }
+  .plaque { position: absolute; display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 44px; font: 600 14.5px var(--f-body); }
+  .plaque small { color: var(--ink2); font-weight: 400; font-size: 13px; }
+  .plaque .sep { width: 2px; height: 20px; background: var(--line); }
+  .tl { position: absolute; display: flex; gap: 10px; align-items: center; }
+  .chip { display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 44px; font: 600 14px var(--f-body); }
+  .chip .num { font-size: 17px; }
+  .seg { display: flex; gap: 6px; padding: 0 6px; height: 44px; align-items: center; }
+  .seg .btn { width: 36px; min-height: 36px; padding: 0; }
+  .ctl .btn { width: 44px; min-height: 44px; padding: 0; }
+  .dockw { position: absolute; left: 410px; width: 932px; bottom: 20px; display: flex; justify-content: center; }
+  .dock { display: flex; align-items: center; gap: 6px; padding: 0 4px; background: var(--tex), var(--dock-bg); color: var(--dock-ink); }
+  .v-a .dock { background: var(--tex), var(--dock-bg); }
+  .dock .btn { flex-direction: column; gap: 2px; width: 54px; min-height: 52px; padding: 2px 0; font-size: 12px; font-weight: 500; }
+  .dock .btn.w { width: 64px; }
+  .dock .me { display: flex; gap: 8px; align-items: center; padding: 0 8px 0 2px; }
+  .dock .me b { display: block; font: 600 14px/1.2 var(--f-body); }
+  .dock .me small { font-size: 12px; opacity: .85; }
+  .dock .bar { width: 2px; height: 36px; background: var(--line); margin: 0 2px; }
+  .v-a .dock .bar { background: rgba(243, 228, 195, .25); }
+  .ghost { position: absolute; border: 3px dashed #e8b84a; background: rgba(232, 184, 74, .14); }
+  .ghost em { position: absolute; left: -3px; top: 186px; background: #e8b84a; color: #3a2a08; font: 700 13px/22px var(--f-px); padding: 0 8px; box-shadow: 0 0 0 2px var(--ol); font-style: normal; }
+  .editbar { position: absolute; display: flex; align-items: center; gap: 12px; padding: 0 8px 0 14px; height: 52px; font-size: 14px; }
+  .editbar b { font: 600 17px var(--f-display); }
+  .live { display: inline-flex; gap: 6px; font-size: 13px; white-space: nowrap; align-items: center; font-weight: 700; color: #8a4310; }
+  .live::before { content: ""; width: 10px; height: 10px; background: #e3822e; box-shadow: 0 0 0 2px var(--ol); }
+
+  /* edit panel */
+  .tabs { display: flex; gap: 6px; padding: 0 6px 8px; }
+  .tabs .btn { flex: 1; min-height: 40px; font-size: 15px; }
+  .tool { display: grid; grid-template-columns: 36px 1fr; gap: 10px; align-items: center; padding: 12px 8px; }
+  .tool + .tool { border-top: 2px dotted var(--line); }
+  .tool b { display: block; font: 600 15px/1.3 var(--f-body); }
+  .tool small { color: var(--ink2); font-size: 12.5px; line-height: 1.35; display: block; }
+  .tool.on { background: var(--paper-hi); box-shadow: inset 4px 0 0 var(--acc); }
+  .tool .more { grid-column: 1 / 3; padding: 2px 0 2px; }
+  .lab { font: 600 13px var(--f-body); color: var(--ink2); margin: 6px 0 4px; }
+  .sws { display: flex; gap: 6px; }
+  .sw { width: 40px; height: 40px; background: var(--paper); box-shadow: 0 0 0 2px var(--ol); position: relative; image-rendering: pixelated; }
+  .sw.on { box-shadow: 0 0 0 2px var(--ol), 0 0 0 5px #e2ae4a, 0 0 0 7px var(--ol); }
+  .sw.on::after { content: ""; position: absolute; right: -3px; top: -3px; width: 12px; height: 12px; background: var(--ck) center / 100% 100%; image-rendering: pixelated; }
+  .sw.wl { height: 32px; }
+  .prev { height: 120px; margin: 10px 2px 8px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 0 0 2px var(--ol); image-rendering: pixelated; }
+  .fld { height: 38px; margin: 0 2px; background: var(--paper-hi); box-shadow: 0 0 0 2px var(--ol), inset 2px 2px 0 rgba(52, 50, 70, .25); padding: 0 10px; display: flex; align-items: center; color: var(--ink2); border-radius: 2px; }
+  .hint { font-size: 12px; color: var(--ink2); margin: 4px 2px 0; }
+  .acts2 { display: flex; gap: 8px; justify-content: flex-end; padding: 6px 6px 2px; }
+  .credit { font-size: 11.5px; color: var(--ink2); padding: 0 8px 2px; }
+
+  /* phone */
+  .phones { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
+  .phone { width: 390px; height: 720px; position: relative; overflow: hidden; background: #1f3e35; flex: none; border: 5px solid #15151f; border-radius: 26px; }
+  .phmap { position: absolute; inset: 0; background: #1f3e35 url(/src/art/pilot/cozy-map.png) -500px -380px / 1482px 1235px no-repeat; image-rendering: pixelated; }
+  .scrim { position: absolute; inset: 0; background: rgba(31, 22, 38, .5); }
+  .drawer { position: absolute; left: 0; top: 0; bottom: 0; width: 336px; display: flex; flex-direction: column; border-left-width: 0; border-top-width: 0; border-bottom-width: 0; }
+  .drawer .tabs6 { display: flex; justify-content: space-between; padding: 8px 4px 4px; }
+  .tabs6 .ri { margin: 0; font-size: 11.5px; color: var(--ink2); }
+  .tabs6 .ri .btn { width: 44px; }
+  .phone .dockw { left: 8px; width: 364px; bottom: 10px; }
+  .phone .dock { gap: 0; padding: 0; width: 100%; justify-content: space-between; }
+  .phone .dock .btn { width: 46px; min-height: 52px; }
+  .phone .dock .me { padding: 0 4px; }
+</style>
+</head>
+<body>
+<h1>Cozy pixel UI pilot</h1>
+<p class="lead">บ้านหลักในภาษาภาพ pixel-cozy: กรอบ 9-slice วาดด้วย canvas, พาเลตต์ครีม/ไม้/เขียวหม่นให้เข้ากับแผนที่ LimeZu, แถวรายการเรียงระเบียบคั่นด้วยเส้นประ แทนการ์ดสีขาวซ้อนกัน</p>
+<h2>ก. ไม้และกระดาษ (wood &amp; parchment)</h2>
+<p class="cap">กรอบไม้เข้ม ขอบ #343246 แผงกระดาษครีม แถบรางซ้ายเป็นไม้ ปุ่มหลักเขียวหม่น ปุ่มเด่นเหลืองอำพัน</p>
+<div id="stage-a"></div>
+<h2>ข. ครีมนุ่มกับขอบ pixel (soft cream)</h2>
+<p class="cap">โครงเหมือนกัน ผิวเบากว่า กรอบครีมสองชั้นขอบบางสีม่วงเทา พื้นหลังเขียวครีมจุดไข่ปลา ปุ่มหลักเขียวน้ำเงินหม่น</p>
+<div id="stage-b"></div>
+<h2>มือถือ 390px (ลิ้นชักเปิด และแผนที่พร้อม dock)</h2>
+<div id="mob" class="phones"></div>
+<h2>หน้าย่อย แก้ไขบ้าน (เครื่องมือ ก) ภาษาเดียวกัน</h2>
+<div id="edit" style="display:flex;flex-direction:column;gap:20px"></div>
+
+<script>
+// biome-ignore-all lint: throwaway mockup script
+(function () {
+  'use strict';
+  var OL = '#343246';
+  /* ---------- pixel icons, 12x12, o outline a light b mid c teal d amber r red g green w white k ink n wood s skin y yellow ---------- */
+  var ICONS = {
+    home: ['............', '.....oo.....', '....orro....', '...orrrro...', '..orrrrrro..', '.oooooooooo.', '..oaaaaaao..', '..oaaddaao..', '..oaaddaao..', '..oooooooo..'],
+    cal: ['............', '..o......o..', '.oooooooooo.', '.occccccccо.'.replace('о', 'o'), '.oaaaaaaaao.', '.oakaakaako.', '.oaaaaaaaao.', '.oakaakaako.', '.oaaaaaaaao.', '.oooooooooo.'],
+    trophy: ['............', '..oooooooo..', 'oodddddddboo', 'o.odddddbo.o', 'o.odddddbo.o', '.ooodddbooo.', '...oddbo....', '....odo.....', '..oooooooo..', '..odddddbo..', '..oooooooo..'],
+    board: ['............', '.oooooooooo.', '.oyyyyyyyyo.', '.oykkkkkyyo.', '.oyyyyyyyyo.', '.oykkkkyyyo.', '.oyyyyyyyyo.', '.oykkkyyyoo.', '.oyyyyyyoyo.', '.oooooooooo.'],
+    meet: ['............', '..oo....oo..', '.osso..osso.', '.osso..osso.', '..oo....oo..', 'oooooooooooo', 'onnnnnnnnnno', 'onnnnnnnnnno', 'oooooooooooo', '.on......no.', '.oo......oo.'],
+    people: ['............', '....oooo....', '...osssso...', '...osssso...', '....oooo....', '..oooooooo..', '.occccccccco', '.occccccccco', '.occoccoccco', '.oooooooooo.'],
+    bell: ['............', '.....oo.....', '....oddo....', '...odddwo...', '...oddddo...', '..odddddbo..', '..odddddbo..', '.oddddddbbo.', '.oooooooooo.', '....odddo...', '.....ooo....'],
+    coin: ['............', '...oooooo...', '..odwdddbo..', '.odwdooddbo.', '.odddoodddo.', '.oddoodddbo.', '.oddddddbbo.', '..oddddbbo..', '...oooooo...'],
+    moon: ['....ooo.....', '..ooyyo.....', '.oyyyo......', 'oyyyyo......', 'oyyyyo......', 'oyyyyyo..o..', '.oyyyyyooo..', '..ooyyyyyo..', '....oooooo..'],
+    locate: ['............', '.....oo.....', '.....oo.....', '...oooooo...', '..oo.cc.oo..', 'oooo.cc.oooo', 'oooo.cc.oooo', '..oo.cc.oo..', '...oooooo...', '.....oo.....', '.....oo.....'],
+    plus: ['............', '............', '....oooo....', '....oooo....', '..oooooooo..', '..oooooooo..', '....oooo....', '....oooo....'],
+    minus: ['............', '............', '............', '............', '..oooooooo..', '..oooooooo..'],
+    mic: ['....oooo....', '...ocwcco...', '...occcco...', '...occcco...', '.o.occcco.o.', '.o.oooooo.o.', '..o......o..', '...oooooo...', '.....oo.....', '....oooo....'],
+    cam: ['............', '.oooooooo...', 'occcccccco.o', 'occwccccccoo', 'occcccccccoo', 'occcccccco.o', '.oooooooo...'],
+    head: ['............', '...oooooo...', '..o......o..', '.o........o.', '.o........o.', '.occo..occo.', '.occo..occo.', '.occo..occo.', '.oooo..oooo.'],
+    share: ['.oooooooooo.', '.oaaaccaaao.', '.oaaccccaao.', '.oaaaccaaao.', '.oaaaccaaao.', '.oaaaccaaao.', '.oooooooooo.', '....oooo....', '...oooooo...'],
+    emote: ['............', '...oooooo...', '..oddddddo..', '.oddkddkddo.', '.oddkddkddo.', '.oddddddddo.', '.odkddddkdo.', '.oddkkkkddo.', '..oddddddo..', '...oooooo...'],
+    bag: ['....oooo....', '....oddo....', '...oooooo...', '..oddddddo..', '.odwdddddbo.', '.oddddrdddbo'.slice(0, 12), '.oddddddddbo'.slice(0, 12), '.oddddddbbbo'.slice(0, 12), '..oooooooo..'],
+    cards: ['............', '....oooooo..', '....obbbbo..', '..oooooobo..', '..oaaaaobo..', '..oarraobo..', '..orrrrobo..', '..oarraooo..', '..oaaaao....', '..oooooo....'],
+    phone: ['............', '.oo.........', 'occo........', 'occo........', '.occo.......', '..occoo.....', '...occcoooo.', '....occcccco', '.....ooccco.', '......ooo...'],
+    chat: ['............', '.oooooooooo.', '.oaaaaaaaao.', '.oakakakaao.', '.oaaaaaaaao.', '.oooooaoooo.', '.....oao....', '.....oo.....'],
+    more: ['............', '............', '............', '.oo..oo..oo.', '.oo..oo..oo.'],
+    play: ['............', '...oo.......', '...occo.....', '...occcco...', '...occcccoo.', '...occcco...', '...occo.....', '...oo.......'],
+    pen: ['........oo..', '.......ocho.', '......oyyyo.', '.....oyyyo..', '....oyyyo...', '...oyyyo....', '..oddyo.....', '..odo.......', '.ooo........'],
+    pin: ['....oooo....', '...orrrro...', '..orrwrrro..', '..orroorro..', '..orrrrrro..', '...orrrro...', '....orro....', '.....oo.....'],
+    invite: ['............', '..oooo......', '.osssso..oo.', '.osssso..oo.', '..oooo.oooooo'.slice(0, 12), '.occccco.oo.', 'occccccco.oo'.slice(0, 12), 'oooooooo....'],
+    gear: ['....oooo....', '.o.oddddo.o.', '.oooddddooo.', '..oddooddo..', '.oodd..ddoo.', '.oodd..ddoo.', '..oddooddo..', '.oooddddooo.', '.o.oddddo.o.', '....oooo....'],
+    help: ['...oooooo...', '..occcccco..', '.occoooocco.', '.occcccocco.', '.occccoccco.', '.occcccccco.', '.occcoccccо.'.replace('о', 'o'), '..occcccco..', '...oooooo...'],
+    lock: ['....oooo....', '...o....o...', '...o....o...', '..oooooooo..', '..odddddbo..', '..oddookdbo.', '..odddkdddo.', '..oddddddbo.', '..oooooooo..'],
+    tiles: ['............', '.ooooo.ooooo', '.oarao.oakao', '.oaraao.oaka'.slice(0, 12), '.oaaao.oaaao', '.ooooo.ooooo', '.oooooooooo.'],
+    xo: ['...o..o.....', 'r.ro..o.....', '.r.o..o.cc..', 'r.rooooooooo', '...o..ocooc.', '..oo..o.cc..', '.ooooooooooo', 'r.r.o..o....', '.r..o..o.rr.', 'r.r.o..o.rr.'],
+    tv: ['..o....o....', '...o..o.....', '.oooooooooo.', '.oaccccccao.', '.oaccccccao.', '.oaccccccao.', '.oooooooooo.', '..o......o..'],
+    hammock: ['o..........o', 'oo........oo', 'o.rrddggcc.o', 'o.o........o'.slice(0, 12), 'o..oooooo..o', 'o..........o', 'o..........o'],
+    hand: ['....oo......', '...oss.oo...', '..ossooss.o.', '..ossssssoso', '..osssssssso', '...ossssssо.'.replace('о', 'o'), '....ossssso.', '.....oooooo.'],
+    land: ['............', '.oooooooooo.', 'oggwgggggggo', 'oggggggwgggo', 'oggoooooggoo'.slice(0, 12), 'onnnnnnnnnno', 'onnnnnnnnnno', '.oooooooooo.'],
+    room: ['............', '.oooooooooo.', '.onnnnnnnno.', '.ojjjjjjjjо.'.replace('о', 'o').replace(/j/g, 'b'), '.obbbbbbbbo.', '.obbbbbbbbo.', '.obbbbbbbbo.', '.oooooooooo.'],
+    check: ['..........o.', '.........ow.', 'o.......ow..', 'oo.....ow...', '.oo...ow....', '..oo.ow.....', '...oow......', '....o.......'],
+    face: ['...oooooo...', '..onnnnnno..', '.onnnnnnnno.', '.onsssssnno.', '.osskssksso.', '.osssssssso.', '..osssssso..', '..oggggggo..', '.oggggggggo.', '.oggggggggo.']
+  };
+  var PAL = { o: OL, a: '#fbf4de', b: '#cdb98c', c: '#3f9a8c', d: '#e3a93f', r: '#c4605a', g: '#6aa65a', w: '#ffffff', k: '#4b4560', n: '#8a5a3c', s: '#f0c9a0', y: '#f2d36b' };
+  var iconCache = {};
+  function iconURL(name, opts) {
+    var key = name + (opts || '');
+    if (iconCache[key]) return iconCache[key];
+    var rows = ICONS[name.replace('off', '')];
+    var cv = document.createElement('canvas');
+    cv.width = 12;
+    cv.height = 12;
+    var g = cv.getContext('2d');
+    rows.forEach(function (row, y) {
+      for (var x = 0; x < 12; x++) {
+        var ch = row.charAt(x);
+        if (ch && ch !== '.' && PAL[ch]) {
+          g.fillStyle = PAL[ch];
+          g.fillRect(x, y, 1, 1);
+        }
+      }
+    });
+    if (name === 'micoff' || name === 'camoff') {
+      for (var i = 1; i < 11; i++) {
+        g.fillStyle = OL;
+        g.fillRect(i, i - 0, 1, 1);
+        g.fillRect(i + 1, i, 1, 1);
+        g.fillStyle = '#e8605a';
+        g.fillRect(i, i - 1 < 0 ? 0 : i - 1, 1, 1);
+      }
+    }
+    return (iconCache[key] = 'url(' + cv.toDataURL() + ')');
+  }
+  function ic(name, sc) {
+    sc = sc || 2;
+    return '<span class="pi" aria-hidden="true" style="--u:' + iconURL(name) + ';width:' + 12 * sc + 'px;height:' + 12 * sc + 'px"></span>';
+  }
+
+  /* ---------- canvas 9-slice frames ---------- */
+  var CP = ['..oo', '.ohh', 'ohff', 'ohfi'];
+  function bigFrame(c) {
+    var cv = document.createElement('canvas');
+    cv.width = 12;
+    cv.height = 12;
+    var g = cv.getContext('2d');
+    for (var y = 0; y < 12; y++) {
+      for (var x = 0; x < 12; x++) {
+        var kx = Math.min(x, 11 - x), ky = Math.min(y, 11 - y), code;
+        if (kx >= 4 && ky >= 4) continue;
+        if (kx < 4 && ky < 4) code = CP[ky].charAt(kx);
+        else code = 'ohfi'.charAt(Math.min(kx, ky));
+        if (code === '.') continue;
+        var col = code === 'o' ? c.o : code === 'f' ? c.f : code === 'i' ? c.i : (x + y > 11 ? c.l : c.h);
+        g.fillStyle = col;
+        g.fillRect(x, y, 1, 1);
+      }
+    }
+    return 'url(' + cv.toDataURL() + ')';
+  }
+  function smallFrame(c, pressed) {
+    var cv = document.createElement('canvas');
+    cv.width = 6;
+    cv.height = 6;
+    var g = cv.getContext('2d');
+    var hi = pressed ? c.l : c.h, lo = pressed ? c.h : c.l;
+    for (var y = 0; y < 6; y++) {
+      for (var x = 0; x < 6; x++) {
+        var kx = Math.min(x, 5 - x), ky = Math.min(y, 5 - y);
+        if (kx >= 2 && ky >= 2) continue;
+        var code;
+        if (kx < 2 && ky < 2) code = ['.o', 'oh'][ky].charAt(kx);
+        else code = 'oh'.charAt(Math.min(kx, ky));
+        if (code === '.') continue;
+        g.fillStyle = code === 'o' ? c.o : (x + y > 5 ? lo : hi);
+        g.fillRect(x, y, 1, 1);
+      }
+    }
+    return 'url(' + cv.toDataURL() + ')';
+  }
+  function noise(strength) {
+    var cv = document.createElement('canvas');
+    cv.width = 40;
+    cv.height = 40;
+    var g = cv.getContext('2d');
+    var seed = 7;
+    function r() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+    for (var i = 0; i < 90; i++) {
+      var dark = r() < 0.55;
+      g.fillStyle = dark ? 'rgba(90,60,40,' + strength + ')' : 'rgba(255,250,230,' + strength * 1.1 + ')';
+      g.fillRect((r() * 40) | 0, (r() * 40) | 0, 1 + (r() < 0.25 ? 1 : 0), 1);
+    }
+    return 'url(' + cv.toDataURL() + ') 0 0 / 80px 80px';
+  }
+  function theme(el, v) {
+    var a = v === 'a';
+    var big = a ? { o: OL, h: '#b78a5b', l: '#6c4731', f: '#8b5e3c', i: OL } : { o: OL, h: '#fffaf0', l: '#cbbd93', f: '#e2d6b0', i: '#a99c74' };
+    var sets = {
+      def: a ? { o: OL, h: '#fff7de', l: '#c8b283' } : { o: OL, h: '#ffffff', l: '#d6c9a2' },
+      pri: a ? { o: OL, h: '#86c9bb', l: '#1d4e48' } : { o: OL, h: '#8bbcc4', l: '#25474f' },
+      amb: { o: OL, h: '#f7d680', l: '#9a6a1c' },
+      dan: { o: OL, h: '#e49088', l: '#772c29' },
+      dk: a ? { o: OL, h: '#8a7380', l: '#2f2330' } : { o: OL, h: '#ffffff', l: '#d6c9a2' }
+    };
+    el.style.setProperty('--bf', bigFrame(big));
+    Object.keys(sets).forEach(function (k) {
+      el.style.setProperty('--bi-' + k, smallFrame(sets[k], false));
+      el.style.setProperty('--bi-' + k + 'p', smallFrame(sets[k], true));
+    });
+    el.style.setProperty('--tex', noise(a ? 0.07 : 0.05));
+    el.style.setProperty('--ck', iconURL('check'));
+  }
+
+  /* ---------- swatches ---------- */
+  function swatch(kind, w, h) {
+    var cv = document.createElement('canvas');
+    cv.width = w || 19;
+    cv.height = h || 19;
+    var g = cv.getContext('2d');
+    function px(x, y, c) { g.fillStyle = c; g.fillRect(x, y, 1, 1); }
+    function fill(c) { g.fillStyle = c; g.fillRect(0, 0, cv.width, cv.height); }
+    var X, Y;
+    if (kind === 'wood' || kind === 'brown') {
+      var base = kind === 'wood' ? ['#c99a45', '#b98a38', '#d6aa56'] : ['#8d6a52', '#7c5b45', '#9c7a60'];
+      for (Y = 0; Y < cv.height; Y++) {
+        for (X = 0; X < cv.width; X++) px(X, Y, base[(((Y >> 2) % 2) + (X * 7 + Y * 3) % 9 === 0 ? 1 : 0) % 3 === 0 ? 0 : Y % 4 === 3 ? 1 : (X + Y * 5) % 11 === 0 ? 2 : 0]);
+      }
+    } else if (kind === 'cream') {
+      fill('#eadfc8');
+      for (Y = 0; Y < cv.height; Y++) for (X = 0; X < cv.width; X++) if ((X * 5 + Y * 7) % 13 === 0) px(X, Y, '#f5ecd9');
+    } else if (kind === 'tile') {
+      fill('#dfe3ea');
+      for (X = 0; X < cv.width; X++) for (Y = 0; Y < cv.height; Y++) if (X % 6 === 5 || Y % 6 === 5) px(X, Y, '#b4bcc9');
+    } else if (kind === 'fish') {
+      for (Y = 0; Y < cv.height; Y++) for (X = 0; X < cv.width; X++) px(X, Y, (((X + Y) >> 1) % 2 === 0) ? '#9a4a35' : '#c06a48');
+    } else if (kind === 'stone') {
+      fill('#a5a39b');
+      for (Y = 0; Y < cv.height; Y++) for (X = 0; X < cv.width; X++) if ((X * 3 + Y * 5) % 7 === 0) px(X, Y, '#b8b6ad');
+    } else if (kind === 'wcream') {
+      fill('#efe6cf'); g.fillStyle = '#d8ccae'; g.fillRect(0, cv.height - 3, cv.width, 3);
+    } else if (kind === 'wgray') {
+      fill('#bdbdc0'); g.fillStyle = '#9a9aa0'; g.fillRect(0, cv.height - 3, cv.width, 3);
+    } else if (kind === 'wwood') {
+      for (X = 0; X < cv.width; X++) for (Y = 0; Y < cv.height; Y++) px(X, Y, X % 5 === 4 ? '#7a4a2a' : '#a8683a');
+    } else if (kind === 'wred') {
+      fill('#d4625e'); g.fillStyle = '#b8453f'; g.fillRect(0, cv.height - 3, cv.width, 3); g.fillStyle = '#e9a95a'; g.fillRect(0, 0, cv.width, 2);
+    } else if (kind === 'wblue') {
+      fill('#6ea3d6'); g.fillStyle = '#4f7fb0'; g.fillRect(0, cv.height - 3, cv.width, 3); g.fillStyle = '#e9d9a4'; g.fillRect(0, 0, cv.width, 2);
+    }
+    return 'url(' + cv.toDataURL() + ') center / 100% 100% no-repeat';
+  }
+  function sw(kind, on, wall) {
+    return '<span class="sw' + (on ? ' on' : '') + (wall ? ' wl' : '') + '" style="background:' + swatch(kind) + '"></span>';
+  }
+
+  /* ---------- building blocks ---------- */
+  function pips(n, of, taken) {
+    var s = '<div class="pips">';
+    for (var i = 0; i < of; i++) s += '<i' + (i < taken ? ' style="background:var(--acc)"' : '') + '></i>';
+    return s + '<span>' + taken + '/' + of + '</span></div>';
+  }
+  function railBtn(icon, label, on, badge) {
+    return '<div class="ri"><button type="button" class="btn' + (on ? ' amb' : '') + '" aria-label="' + label + '">' + ic(icon, 2) + '</button>' + (badge ? '<span class="bdg g">' + badge + '</span>' : '') + label + '</div>';
+  }
+  function avatarBig(sz) {
+    return '<span class="avatar" style="width:' + sz + 'px;height:' + sz + 'px">' + ic('face', sz / 12 - 0.5 > 2 ? 3 : 2) + '</span>';
+  }
+  function roomRows(mobile) {
+    var rows = '';
+    rows += '<div class="row cur"><div class="rtile">' + ic('meet') + '</div><div><div class="rt"><b>ห้องประชุม</b><span class="tag g">ว่าง</span></div>' +
+      '<p>คุยกันเฉพาะคนในห้อง แชร์จอ ไวท์บอร์ด สแตนด์อัป</p></div><span class="pips" style="margin:0"><span class="num">0/8</span></span>' +
+      '<div class="acts"><button type="button" class="btn sm" style="flex:1">นั่งในห้อง</button><button type="button" class="btn pri sm" style="flex:1.5">ประชุมออนไลน์</button></div></div>';
+    rows += '<div class="row"><div class="rtile">' + ic('lock') + '</div><div><div class="rt"><b>ห้องกระซิบ</b></div><p>คุยส่วนตัว ได้ยินเฉพาะในห้อง</p></div><button type="button" class="btn sm">เข้าห้อง</button></div>';
+    rows += '<div class="row"><div class="rtile">' + ic('cards') + '</div><div><div class="rt"><b>วงป๊อกเด้ง</b><span class="tag">ยังไม่เริ่ม</span></div><p>ลง 10–500 · นั่ง 1,000 ชิป</p>' + pips(0, 6, 0) + '</div><button type="button" class="btn pri sm">เข้าวง</button></div>';
+    rows += '<div class="row"><div class="rtile">' + ic('tiles') + '</div><div><div class="rt"><b>วงดัมมี่</b><span class="tag">ยังไม่เริ่ม</span></div><p>เล่นถึง 500 แต้ม · ไม่ใช้ชิป</p>' + pips(0, 4, 0) + '</div><button type="button" class="btn pri sm">เข้าวง</button></div>';
+    if (!mobile) {
+      rows += '<div class="row"><div class="rtile">' + ic('xo') + '</div><div><div class="rt"><b>วงโอเอ็กซ์</b><span class="tag a">รอคู่แข่ง</span></div><p>กระดาน 3×3 ชนะได้ 20 ชิป</p>' + pips(0, 2, 1) + '</div><button type="button" class="btn pri sm">เข้าวง</button></div>';
+      rows += '<div class="row"><div class="rtile">' + ic('tv') + '</div><div><div class="rt"><b>มุมทีวี</b></div><p>ดูคลิปด้วยกันบนจอใหญ่</p></div><button type="button" class="btn sm">นั่งดู</button></div>';
+      rows += '<div class="row"><div class="rtile">' + ic('hammock') + '</div><div><div class="rt"><b>เปลญวน</b></div><p>นอนพัก ไม่มีใครรบกวน</p></div><button type="button" class="btn sm">นอน</button></div>';
+    }
+    return rows;
+  }
+  function housePanel(mobile) {
+    return '<div class="hd"><div class="hd1"><h2>บ้านถ่ายรูป</h2><button type="button" class="btn sm">' + ic('invite', 1.5) + 'ชวน</button></div>' +
+      '<div class="hd2"><i class="dot"></i>ออนไลน์<b>2</b>คน · สมาชิก<b>2</b>คน</div>' +
+      '<div class="tags"><span class="tag g">เชื่อมต่อแล้ว</span><span class="tag a">เจ้าของบ้าน</span></div>' +
+      '<button type="button" class="btn wide">' + ic('pen', 1.5) + 'แก้ไขบ้าน</button></div>' +
+      '<div class="sec"><span>ห้องและวง</span><button type="button" class="btn sm">จัดวง</button></div>' +
+      '<div class="list inset">' + roomRows(mobile) + '</div>' +
+      '<div class="radio inset"><button type="button" class="btn pri" style="width:40px;min-height:40px;padding:0" aria-label="เล่นวิทยุ">' + ic('play', 1.5) + '</button>' +
+      '<div><b>วิทยุใต้ถุน</b><small>ลูกทุ่ง 8 บิต · กดฟัง</small></div><span class="eq"><i style="height:8px"></i><i style="height:16px"></i><i style="height:11px"></i><i style="height:5px"></i></span></div>' +
+      '<div class="foot"><span>' + ic('gear', 1) + 'ตั้งค่าเสียง</span><span>' + ic('help', 1) + 'วิธีเล่น</span></div>';
+  }
+  function ctrls() {
+    return '<div class="tl ctl" style="right:30px;top:24px">' +
+      '<div style="position:relative"><button type="button" class="btn" aria-label="แจ้งเตือน 1 รายการ">' + ic('bell') + '</button><span class="bdg" style="top:-6px;right:-6px">1</span></div>' +
+      '<div class="chip pf" style="border-width:6px;height:44px;padding:0 10px;display:flex">' + ic('coin') + '<span class="num">1,510</span>ชิป</div>' +
+      '<div class="seg pf" style="border-width:6px;height:44px;padding:0 4px"><button type="button" class="btn" style="width:34px;min-height:34px" aria-label="ธีม">' + ic('moon', 1.5) + '</button><button type="button" class="btn" style="width:34px;min-height:34px" aria-label="ตำแหน่งฉัน">' + ic('locate', 1.5) + '</button><button type="button" class="btn" style="width:34px;min-height:34px" aria-label="ซูมออก">' + ic('minus', 1.5) + '</button><button type="button" class="btn" style="width:34px;min-height:34px" aria-label="ซูมเข้า">' + ic('plus', 1.5) + '</button></div></div>';
+  }
+  function dock() {
+    return '<div class="dockw"><div class="dock pf" style="padding:0 6px;border-width:8px"><div class="me">' + avatarBig(36) + '<div><b>ต้น</b><small><i class="dot" style="width:6px;height:6px;margin-right:4px"></i>ว่าง</small></div></div><span class="bar"></span>' +
+      '<button type="button" class="btn dan w">' + ic('micoff') + 'ปิดไมค์</button><button type="button" class="btn dan w">' + ic('camoff') + 'ปิดกล้อง</button>' +
+      '<button type="button" class="btn dk">' + ic('head') + 'โฟกัส</button><button type="button" class="btn dk">' + ic('share') + 'แชร์จอ</button><span class="bar"></span>' +
+      '<button type="button" class="btn dk">' + ic('bag') + 'ป่าของ</button><button type="button" class="btn dk w">' + ic('emote') + 'ความรู้สึก</button><button type="button" class="btn amb">' + ic('cards') + 'ตั้งวง</button><span class="bar"></span>' +
+      '<button type="button" class="btn dk">' + ic('phone') + 'คอลรวม</button><button type="button" class="btn dk">' + ic('chat') + 'แชท</button><button type="button" class="btn dk">' + ic('more') + 'อื่น ๆ</button></div></div>';
+  }
+  function mapChrome(edit) {
+    var s = '<div class="map pf" style="padding:0;background:none"></div><div class="mapbg"></div>';
+    if (!edit) {
+      s += '<div class="plaque pf" style="left:422px;top:24px;height:44px;border-width:6px;padding:0 10px">' + ic('pin', 1.5) + 'ห้องนั่งเล่น<span class="sep"></span><small>ยังไม่มีใครอยู่ใกล้</small></div>';
+    }
+    return s;
+  }
+  function houseScreen(v) {
+    return '<div class="stage v-' + v + '" id="st-' + v + '">' + mapChrome(false) +
+      '<div class="rail pf" style="left:10px;top:10px;width:68px;height:800px">' +
+      railBtn('home', 'บ้าน', true, '2') + railBtn('cal', 'นัดวง') + railBtn('trophy', 'ลีก') + railBtn('board', 'บอร์ด') + railBtn('meet', 'ประชุม') + railBtn('people', 'สมาชิก') +
+      '<div style="margin-top:auto">' + avatarBig(44) + '</div></div>' +
+      '<div class="pane pf" style="left:86px;top:10px;width:306px;height:800px">' + housePanel(false) + '</div>' + ctrls() + dock() + '</div>';
+  }
+
+  /* ---------- mobile ---------- */
+  function phoneBase(v, drawer) {
+    var s = '<div class="phone v-' + v + '" id="ph-' + v + (drawer ? 'd' : 'm') + '"><div class="phmap"></div>';
+    s += '<button type="button" class="btn" style="position:absolute;left:10px;top:10px;width:44px;padding:0" aria-label="เมนู">' + ic('more', 2) + '</button>';
+    s += '<div class="plaque pf" style="left:62px;top:10px;height:44px;border-width:6px;padding:0 10px;font-size:13.5px">' + ic('pin', 1.5) + 'ห้องนั่งเล่น</div>';
+    s += '<div style="position:absolute;right:10px;top:10px;display:flex;gap:6px;align-items:center"><div class="chip pf" style="border-width:6px;height:44px;padding:0 8px">' + ic('coin', 1.5) + '<span class="num">1,510</span></div>' +
+      '<div style="position:relative"><button type="button" class="btn" style="width:44px;padding:0" aria-label="แจ้งเตือน">' + ic('bell') + '</button><span class="bdg" style="top:-6px;right:-6px">1</span></div></div>';
+    s += '<div style="position:absolute;right:10px;top:64px;display:flex;flex-direction:column;gap:8px">' +
+      '<button type="button" class="btn" style="width:44px;padding:0" aria-label="ธีม">' + ic('moon') + '</button><button type="button" class="btn" style="width:44px;padding:0" aria-label="ตำแหน่งฉัน">' + ic('locate') + '</button><button type="button" class="btn" style="width:44px;padding:0" aria-label="ซูมเข้า">' + ic('plus') + '</button><button type="button" class="btn" style="width:44px;padding:0" aria-label="ซูมออก">' + ic('minus') + '</button></div>';
+    s += '<div class="dockw"><div class="dock pf" style="border-width:6px"><div class="me">' + avatarBig(36) + '</div>' +
+      '<button type="button" class="btn dan">' + ic('micoff') + 'ไมค์</button><button type="button" class="btn dan">' + ic('camoff') + 'กล้อง</button>' +
+      '<button type="button" class="btn dk">' + ic('head') + 'โฟกัส</button><button type="button" class="btn amb">' + ic('cards') + 'ตั้งวง</button>' +
+      '<button type="button" class="btn dk">' + ic('chat') + 'แชท</button><button type="button" class="btn dk">' + ic('more') + 'อื่น ๆ</button></div></div>';
+    if (drawer) {
+      s += '<div class="scrim"></div><div class="drawer pf" style="border-right-width:8px">' +
+        '<div class="tabs6">' + railBtn('home', 'บ้าน', true, '2') + railBtn('cal', 'นัดวง') + railBtn('trophy', 'ลีก') + railBtn('board', 'บอร์ด') + railBtn('meet', 'ประชุม') + railBtn('people', 'สมาชิก') + '</div>' +
+        housePanel(true) + '</div>';
+    }
+    return s + '</div>';
+  }
+
+  /* ---------- edit sub-screen ---------- */
+  function editScreen(v) {
+    var s = '<div class="stage v-' + v + '" id="ed-' + v + '">' + mapChrome(true);
+    s += '<div class="ghost" style="left:440px;top:380px;width:120px;height:180px"><em>3×4 ช่อง</em></div>';
+    s += '<div class="editbar pf" style="left:422px;top:24px;width:500px;border-width:6px;height:52px"><span class="live">กำลังแก้ไขบ้าน</span><span style="color:var(--ink2)">ลากกรอบบนที่ดิน ผนังขึ้นเอง</span><span style="margin-left:auto"></span><button type="button" class="btn pri">เสร็จ</button></div>';
+    s += '<div class="rail pf" style="left:10px;top:10px;width:68px;height:800px;opacity:.6">' + railBtn('home', 'บ้าน', true, '2') + railBtn('cal', 'นัดวง') + railBtn('trophy', 'ลีก') + railBtn('board', 'บอร์ด') + railBtn('meet', 'ประชุม') + railBtn('people', 'สมาชิก') + '</div>';
+    s += '<div class="pane pf" style="left:86px;top:10px;width:306px;height:800px">' +
+      '<div class="hd" style="padding-bottom:6px"><div class="hd1"><h2>แก้ไขบ้าน</h2><span class="tag a">กำลังแก้ไข</span></div></div>' +
+      '<div class="tabs"><button type="button" class="btn">แต่งบ้าน</button><button type="button" class="btn pri press">สร้างห้อง</button></div>' +
+      '<div class="list inset" style="margin-bottom:8px;overflow:auto;-webkit-mask-image:none;mask-image:none">' +
+      '<div class="tool"><div class="rtile">' + ic('hand') + '</div><div><b>เลื่อนดูแผนที่</b><small>ลากพื้นเพื่อดูรอบ ๆ</small></div></div>' +
+      '<div class="tool"><div class="rtile">' + ic('land') + '</div><div><b>เพิ่มที่ดิน</b><small>ลากกรอบติดกับที่ดินเดิม</small></div></div>' +
+      '<div class="tool on"><div class="rtile">' + ic('room') + '</div><div><b>สร้างห้อง</b><small>ลากกรอบห้องบนที่ดินใหม่ หรือคลิกเฉย ๆ ให้ได้ห้องขนาดมาตรฐาน</small></div>' +
+      '<div class="more"><div class="lab">พื้น</div><div class="sws">' + sw('wood') + sw('brown') + sw('cream') + sw('tile') + sw('fish', true) + sw('stone') + '</div>' +
+      '<div class="lab">ผนัง</div><div class="sws">' + sw('wcream', false, 1) + sw('wgray', false, 1) + sw('wwood', false, 1) + sw('wred', true, 1) + sw('wblue', false, 1) + '</div>' +
+      '<div class="prev" ><div style="height:40px;background:' + swatch('wred', 40, 18) + '"></div><div style="flex:1;background:' + swatch('fish', 40, 18).replace('center / 100% 100% no-repeat', '0 0 / 64px 64px repeat') + '"></div></div>' +
+      '<div class="lab">ชื่อห้อง</div><div class="fld">ไม่ใส่ก็ได้</div><div class="hint">0 / 40 ห้อง · คนในห้องได้ยินกันเฉพาะในห้อง</div></div></div>' +
+      '</div>' +
+      '<div class="acts2"><button type="button" class="btn">ยกเลิก</button><button type="button" class="btn pri">ยืนยัน</button></div>' +
+      '<div class="credit">ชุดพื้นและผนัง: LimeZu · limezu.itch.io</div></div>';
+    s += ctrls() + '</div>';
+    return s;
+  }
+
+  function mount(id, html, v) {
+    var host = document.getElementById(id);
+    host.insertAdjacentHTML('beforeend', html);
+    host.querySelectorAll('.v-' + v).forEach(function (n) { theme(n, v); });
+  }
+  function boot() {
+    mount('stage-a', houseScreen('a'), 'a');
+    mount('stage-b', houseScreen('b'), 'b');
+    mount('mob', phoneBase('a', true) + phoneBase('a', false) + phoneBase('b', true) + phoneBase('b', false), 'a');
+    document.querySelectorAll('#mob .v-b').forEach(function (n) { theme(n, 'b'); });
+    mount('edit', editScreen('a'), 'a');
+    mount('edit', editScreen('b'), 'b');
+  }
+  boot();
+})();
+</script>
+</body>
+</html>

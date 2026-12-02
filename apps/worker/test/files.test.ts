@@ -123,7 +123,7 @@ describe('shared files', () => {
     expect((await api(`/api/houses/${house.id}/files/${file.id}`, { cookie: a.cookie })).status).toBe(404);
   });
 
-  it('chunks large files and evicts the oldest files beyond the quota or retention', async () => {
+  it('chunks large files and refuses an upload that would go over the quota, deleting nothing', async () => {
     const stub = env.FILES.get(env.FILES.idFromName('quota-test'));
     const blob = (n: number, fill: number) => new Uint8Array(n).fill(fill).buffer;
     const base = { uid: 'u1', by: 'x', type: 'application/octet-stream' };
@@ -135,12 +135,46 @@ describe('shared files', () => {
     await runInDurableObject(stub, (_o: FileDO, state) => {
       expect(state.storage.sql.exec('SELECT COUNT(*) AS n FROM chunks').one().n).toBe(3);
     });
+    const old = await stub.put({ ...base, name: 'old', data: blob(10, 1) }, { now: Date.now() - 400 * 86_400_000 });
+    if ('error' in old) throw new Error(old.error);
+    // 3.4 MB would hold the two files but not a third of 1 MB: refused, and nothing is deleted
+    expect(await stub.put({ ...base, name: 'b', data: blob(1_000_000, 2) }, { quota: 3_400_000 })).toEqual({
+      error: 'quota_full',
+    });
+    expect((await stub.list()).files.map((f) => f.name).sort()).toEqual(['big', 'old']);
+    expect((await stub.get(big.file.id))?.data.byteLength).toBe(2_500_000);
+    // room for it once the quota allows
+    const ok = await stub.put({ ...base, name: 'b', data: blob(1_000_000, 2) }, { quota: 3_600_000 });
+    expect('file' in ok).toBe(true);
+  });
 
-    const old = await stub.put({ ...base, name: 'old', data: blob(10, 1) }, { now: Date.now() - 40 * 86_400_000 });
-    const second = await stub.put({ ...base, name: 'b', data: blob(1_000_000, 2) }, { quota: 3_400_000 });
-    if ('error' in old || 'error' in second) throw new Error('put failed');
-    // the 40-day-old file expired and the 2.5 MB file was evicted to fit a 3.4 MB quota
-    expect(second.removed.sort()).toEqual([big.file.id, old.file.id].sort());
-    expect((await stub.list()).files.map((f) => f.name)).toEqual(['b']);
+  it('never removes a file because of its age: a year-old file stays while the quota holds', async () => {
+    const stub = env.FILES.get(env.FILES.idFromName('keep-test'));
+    const blob = (n: number, fill: number) => new Uint8Array(n).fill(fill).buffer;
+    const base = { uid: 'u1', by: 'x', type: 'application/octet-stream' };
+    const old = await stub.put({ ...base, name: 'old', data: blob(10, 1) }, { now: Date.now() - 400 * 86_400_000 });
+    const fresh = await stub.put({ ...base, name: 'new', data: blob(10, 2) });
+    if ('error' in old || 'error' in fresh) throw new Error('put failed');
+    expect((await stub.list()).files.map((f) => f.name).sort()).toEqual(['new', 'old']);
+    expect((await stub.get(old.file.id))?.data.byteLength).toBe(10);
+  });
+
+  it('keeps taking a 10 MB upload right up to the quota, and refuses by one byte', async () => {
+    const stub = env.FILES.get(env.FILES.idFromName('cap-test'));
+    const base = { uid: 'u1', by: 'x', type: 'application/octet-stream' };
+    const ten = new Uint8Array(MAX_FILE_BYTES).fill(5).buffer;
+    const quota = 25 * 1024 * 1024;
+    const first = await stub.put({ ...base, name: '1', data: ten }, { quota });
+    const second = await stub.put({ ...base, name: '2', data: ten }, { quota });
+    expect('file' in first && 'file' in second).toBe(true);
+    // 5 MB left: a 10 MB file does not fit and nothing is removed; a file of exactly what is left does
+    expect(await stub.put({ ...base, name: '3', data: ten }, { quota })).toEqual({ error: 'quota_full' });
+    expect((await stub.list()).files).toHaveLength(2);
+    const left = quota - 2 * MAX_FILE_BYTES;
+    expect('file' in (await stub.put({ ...base, name: '4', data: new Uint8Array(left).buffer }, { quota }))).toBe(true);
+    expect(await stub.put({ ...base, name: '5', data: new Uint8Array(1).buffer }, { quota })).toEqual({
+      error: 'quota_full',
+    });
+    expect((await stub.get((await stub.list()).files[0]!.id))?.data.byteLength).toBeGreaterThan(0);
   });
 });

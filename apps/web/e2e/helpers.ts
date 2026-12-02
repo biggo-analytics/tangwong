@@ -1,4 +1,4 @@
-import { type Browser, type BrowserContext, expect, type Page } from '@playwright/test';
+import { type Browser, type BrowserContext, expect, type Locator, type Page, test } from '@playwright/test';
 
 // Record every RTCPeerConnection so the test can check that voice/video really connected.
 const TRACK_PCS = `(() => {
@@ -9,6 +9,84 @@ const TRACK_PCS = `(() => {
 })();`;
 
 const open = new Set<BrowserContext>();
+
+/**
+ * Skip a screen-share test in Linux WebKit (the CI runner). WebKit there cannot capture a screen at all:
+ * getDisplayMedia rejects with NotAllowedError ("not allowed by the user agent or the platform"), so a share never
+ * starts. Safari runs only on Apple devices; these tests run in Chrome on CI, and in WebKit on a Mac.
+ */
+export function skipScreenShareOnLinuxWebkit() {
+  test.skip(
+    test.info().project.name === 'webkit' && process.platform === 'linux',
+    'Linux WebKit cannot capture a screen (getDisplayMedia: NotAllowedError); runs in Chrome and in Mac WebKit',
+  );
+}
+
+/** Where I stand on the map (map px) along one axis, from the canvas test hook (written on the map's first frame). */
+async function standAt(cv: Locator, axis: 'x' | 'y') {
+  let at = await cv.getAttribute('data-me');
+  if (at === null) {
+    await expect(cv).toHaveAttribute('data-me', /,/);
+    at = await cv.getAttribute('data-me');
+  }
+  return Number(at!.split(',')[axis === 'x' ? 0 : 1]);
+}
+
+/** Read my position until it stops changing (the last step has finished), at most `ms`. */
+async function settledAt(page: Page, cv: Locator, axis: 'x' | 'y', ms = 2000) {
+  const t0 = Date.now();
+  let v = await standAt(cv, axis);
+  for (;;) {
+    await page.waitForTimeout(100);
+    const nv = await standAt(cv, axis);
+    if (nv === v || Date.now() - t0 > ms) return nv;
+    v = nv;
+  }
+}
+
+/**
+ * Walk until I stand at lo..hi (map px) on one axis: sideways (x, the default) to line up with a doorway or a chair
+ * before walking up into it, or up and down (y) to stand in a lane between furniture.
+ *
+ * Walking "until the position passes a mark" lets go of the key one position read after the mark, and a read takes
+ * 150-400 ms in a slow browser (Linux WebKit on CI): 20-50 px at a run, more than a doorway lets through (16 px between
+ * the jambs, 10 px of feet), so the next walk hits the wall beside it. So this runs only while far off, lets go well
+ * before the mark, and finishes with short steps at a walk: a little longer while a step does not move me (a busy
+ * browser may handle the key down and up in one go), shorter after one went past.
+ */
+export async function lineUp(page: Page, cv: Locator, lo: number, hi: number, axis: 'x' | 'y' = 'x', ms = 30_000) {
+  const t0 = Date.now();
+  let hold = 60;
+  let v = await settledAt(page, cv, axis);
+  while (v < lo || v > hi) {
+    if (Date.now() - t0 > ms) throw new Error(`lineUp: at ${axis} ${v} after ${ms} ms, wanted ${lo}..${hi}`);
+    const up = v < lo;
+    const key = axis === 'x' ? (up ? 'ArrowRight' : 'ArrowLeft') : up ? 'ArrowDown' : 'ArrowUp';
+    if ((up ? lo - v : v - hi) > 64) {
+      await page.keyboard.down('Shift');
+      await page.keyboard.down(key);
+      try {
+        while (Date.now() - t0 < ms) {
+          const nv = await standAt(cv, axis);
+          if (up ? nv >= lo - 48 : nv <= hi + 48) break;
+          await page.waitForTimeout(20);
+        }
+      } finally {
+        await page.keyboard.up(key);
+        await page.keyboard.up('Shift');
+      }
+      v = await settledAt(page, cv, axis);
+      continue;
+    }
+    await page.keyboard.down(key);
+    await page.waitForTimeout(hold);
+    await page.keyboard.up(key);
+    const nv = await settledAt(page, cv, axis);
+    if (nv === v) hold = Math.min(hold * 2, 480);
+    else if (up ? nv > hi : nv < lo) hold = Math.max(Math.round(hold / 2), 15);
+    v = nv;
+  }
+}
 
 /** Close every person's browser after a test, so idle pages (WebRTC, the map's render loop) never pile up. */
 export async function closePeople() {

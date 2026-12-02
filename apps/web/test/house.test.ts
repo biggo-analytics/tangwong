@@ -22,6 +22,11 @@ const peer = (sid: number, name: string): PeerInfo => ({
   sit: false,
   lock: false,
   call: false,
+  label: '',
+  ring: 112,
+  pair: 0,
+  pose: '',
+  carry: '',
 });
 
 const welcome: SpaceServerMsg = {
@@ -99,6 +104,10 @@ describe('HouseSession', () => {
     ws.receive({ v: 1, t: 'mt.chat', msg: msg(3, 'me', 'โอเค') });
     expect(h.meetChat.value.map((c) => c.text)).toEqual(['เริ่มกันเลย', 'แชร์จอให้ดูนะ', 'โอเค']);
     expect(h.meetUnread.value).toBe(1);
+    // an older page goes in front, a newer message does not trim anything (nothing is capped)
+    ws.receive({ v: 1, t: 'mt.chats', msgs: [msg(0, 'ux', 'ก่อนหน้านั้น')], older: true, more: false });
+    expect(h.meetChat.value.map((c) => c.text)).toEqual(['ก่อนหน้านั้น', 'เริ่มกันเลย', 'แชร์จอให้ดูนะ', 'โอเค']);
+    expect(h.meetChatMore.value).toBe(false);
     ws.receive({ v: 1, t: 'purge', uid: 'ux' });
     expect(h.meetChat.value.map((c) => c.text)).toEqual(['โอเค']);
 
@@ -106,6 +115,43 @@ describe('HouseSession', () => {
     h.onEmote = (_sid, e) => emotes.push(e);
     ws.receive({ v: 1, t: 'emote', sid: 2, e: 'clap' });
     expect(emotes).toEqual(['clap']);
+  });
+
+  it('keeps the room builder layout, hides and brings back furniture in batches, and reports refusals', () => {
+    const h = new HouseSession('abcdefghij', 'me');
+    h.connect();
+    const ws = FakeWebSocket.instances[0]!;
+    ws.open();
+    ws.receive(welcome);
+    expect(h.layout.value).toMatchObject({ land: [], rooms: [], corridors: [] });
+    const layout = {
+      ver: 3,
+      land: [{ id: 1, x: -8, y: 0, w: 8, h: 8 }],
+      rooms: [{ id: 1, name: 'ห้องทดลอง', x: -8, y: 0, w: 8, h: 8, floor: 0, wall: 0 }],
+      corridors: [],
+    };
+    const seen: (string | undefined)[] = [];
+    h.onLayout = (m) => seen.push(m.did);
+    ws.receive({ v: 1, t: 'layout', layout, did: 'room', room: 1 });
+    expect(h.layout.value).toEqual(layout);
+    expect(seen).toEqual(['room']);
+    const d = (id: number) => ({ id, item: 'lamp-1', x: -100, y: 40, by: 'u', at: 1 });
+    ws.receive({ v: 1, t: 'decor', decor: d(1) });
+    ws.receive({ v: 1, t: 'decor', decor: d(2) });
+    ws.receive({ v: 1, t: 'decor.batch', decor: [], gone: [1, 2] });
+    expect(h.decor.value).toEqual([]);
+    ws.receive({ v: 1, t: 'decor.batch', decor: [d(2), d(1)], gone: [] });
+    expect(h.decor.value.map((x) => x.id)).toEqual([1, 2]);
+    const why: string[] = [];
+    h.onLayoutError = (r) => why.push(r);
+    ws.receive({ v: 1, t: 'error', code: 'layout_invalid', reason: 'overlap' });
+    ws.receive({ v: 1, t: 'error', code: 'not_allowed' });
+    expect(why).toEqual(['overlap']);
+    // reconnecting sends the whole layout again (and an old server sends none)
+    ws.receive({ ...welcome, layout });
+    expect(h.layout.value.rooms).toHaveLength(1);
+    ws.receive(welcome);
+    expect(h.layout.value.rooms).toEqual([]);
   });
 
   it('tracks draw & guess and removes deleted files from chat', () => {
@@ -198,6 +244,147 @@ describe('HouseSession', () => {
     vi.advanceTimersByTime(30_000);
     expect(h.status.value).toBe('kicked');
     expect(FakeWebSocket.instances).toHaveLength(2);
+  });
+});
+
+describe('HouseSession history paging', () => {
+  const m = (id: number) => ({ id, uid: 'ux', name: 'ต้น', text: `m${id}`, scope: 'all' as const, at: id });
+  const open = () => {
+    const h = new HouseSession('abcdefghij', 'me');
+    h.connect();
+    const ws = FakeWebSocket.instances[0]!;
+    ws.open();
+    const first = Array.from({ length: 60 }, (_, i) => m(101 + i));
+    ws.receive({ ...welcome, chat: first } as SpaceServerMsg);
+    return { h, ws };
+  };
+
+  it('knows a full first page means older messages exist, and prepends older pages without duplicates', () => {
+    const { h, ws } = open();
+    expect(h.histMeta.value['room:0']).toEqual({ older: true, newer: false, loading: false });
+    h.loadOlder('room:0');
+    expect(h.histMeta.value['room:0']?.loading).toBe(true);
+    expect(JSON.parse(String(ws.sent.at(-1)))).toMatchObject({ t: 'hist', ch: 0, before: 101 });
+    // a second request while one is on its way is not sent
+    const n = ws.sent.length;
+    h.loadOlder('room:0');
+    expect(ws.sent.length).toBe(n);
+    ws.receive({ v: 1, t: 'hist', ch: 0, mode: 'before', msgs: [m(100), m(101)], before: false, after: true });
+    expect(h.chat.value.map((c) => c.id).slice(0, 3)).toEqual([100, 101, 102]);
+    expect(h.chat.value).toHaveLength(61);
+    expect(h.histMeta.value['room:0']).toMatchObject({ older: false, loading: false });
+  });
+
+  it('a jump into the past replaces the page and holds back live messages until it is back at the end', async () => {
+    const { h, ws } = open();
+    const found = h.loadAround('room:0', 5);
+    expect(JSON.parse(String(ws.sent.at(-1)))).toMatchObject({ t: 'hist', ch: 0, around: 5 });
+    ws.receive({
+      v: 1,
+      t: 'hist',
+      ch: 0,
+      mode: 'around',
+      msgs: [m(4), m(5), m(6)],
+      before: true,
+      after: true,
+      found: true,
+    });
+    expect(await found).toBe(true);
+    expect(h.chat.value.map((c) => c.id)).toEqual([4, 5, 6]);
+    expect(h.histMeta.value['room:0']).toEqual({ older: true, newer: true, loading: false });
+    ws.receive({ v: 1, t: 'chat', msg: m(200) });
+    expect(h.chat.value.map((c) => c.id)).toEqual([4, 5, 6]);
+    h.loadNewer('room:0');
+    expect(JSON.parse(String(ws.sent.at(-1)))).toMatchObject({ t: 'hist', after: 6 });
+    ws.receive({ v: 1, t: 'hist', ch: 0, mode: 'latest', msgs: [m(199), m(200)], before: true, after: false });
+    expect(h.chat.value.map((c) => c.id)).toEqual([199, 200]);
+    expect(h.histMeta.value['room:0']?.newer).toBe(false);
+    ws.receive({ v: 1, t: 'chat', msg: m(201) });
+    expect(h.chat.value.at(-1)?.id).toBe(201);
+  });
+
+  it('a jump to a message that is gone resolves false and keeps what was loaded', async () => {
+    const { h, ws } = open();
+    const found = h.loadAround('room:0', 9);
+    ws.receive({ v: 1, t: 'hist', ch: 0, mode: 'around', msgs: [], before: false, after: false, found: false });
+    expect(await found).toBe(false);
+    expect(h.chat.value).toHaveLength(60);
+  });
+
+  it('answers to numbered asks reach only their caller', async () => {
+    const { h, ws } = open();
+    const a = h.ask<'search'>({ t: 'search', q: 'ประชุม' });
+    const sent = JSON.parse(String(ws.sent.at(-1))) as { req: number };
+    ws.receive({ v: 1, t: 'search', req: sent.req + 50, q: 'x', hits: [], more: false });
+    ws.receive({ v: 1, t: 'search', req: sent.req, q: 'ประชุม', hits: [], more: false });
+    expect((await a)?.q).toBe('ประชุม');
+  });
+});
+
+describe('HouseSession threads and activity', () => {
+  const m = (id: number, extra: object = {}) => ({
+    id,
+    uid: 'ux',
+    name: 'ต้น',
+    text: `m${id}`,
+    scope: 'all' as const,
+    at: id,
+    ...extra,
+  });
+  const open = () => {
+    const h = new HouseSession('abcdefghij', 'me');
+    h.connect();
+    const ws = FakeWebSocket.instances[0]!;
+    ws.open();
+    ws.receive({ ...welcome, chat: [m(1), m(2)] } as SpaceServerMsg);
+    return { h, ws };
+  };
+  it('keeps replies in their thread, away from the room list and its unread count', () => {
+    const { h, ws } = open();
+    ws.receive({ v: 1, t: 'thr', ch: 0, parent: 1, root: m(1), msgs: [], th: undefined });
+    ws.receive({ v: 1, t: 'chat', msg: m(3, { parent: 1 }) });
+    expect(h.chat.value.map((x) => x.id)).toEqual([1, 2]);
+    expect(h.roomUnread.value[0] ?? 0).toBe(0);
+    expect(h.threadStore.value['room:0:1']?.msgs.map((x) => x.id)).toEqual([3]);
+    // a reply also sent to the room shows in both
+    ws.receive({ v: 1, t: 'chat', msg: m(4, { parent: 1, also: true }) });
+    expect(h.chat.value.map((x) => x.id)).toEqual([1, 2, 4]);
+    expect(h.threadStore.value['room:0:1']?.msgs.map((x) => x.id)).toEqual([3, 4]);
+    // the summary lands on the parent, in the list and in the open thread
+    ws.receive({ v: 1, t: 'thr.sum', ch: 0, parent: 1, th: { n: 2, last: 4, by: ['ux'] } });
+    expect(h.chat.value[0]?.th?.n).toBe(2);
+    expect(h.threadStore.value['room:0:1']?.root?.th?.n).toBe(2);
+    // a reaction on a reply shows inside the thread; deleting the parent closes it
+    ws.receive({ v: 1, t: 'msg.rx', ch: 0, id: 3, rx: { '👍': ['me'] } });
+    expect(h.threadStore.value['room:0:1']?.msgs[0]?.rx).toEqual({ '👍': ['me'] });
+    ws.receive({ v: 1, t: 'msg.gone', ch: 0, id: 1 });
+    expect(h.threadStore.value['room:0:1']).toBeUndefined();
+  });
+  it('holds the followed threads and the feed, and counts them as unread', () => {
+    const { h, ws } = open();
+    ws.receive({
+      v: 1,
+      t: 'threads',
+      items: [
+        { ch: 0, parent: { id: 1, uid: 'ux', name: 'ต้น', text: 'x', at: 1 }, th: { n: 2, last: 5, by: [] }, unread: 2 },
+      ],
+    });
+    expect(h.unread.value).toBe(2);
+    const item = {
+      id: 7,
+      type: 'mention' as const,
+      ch: 0,
+      msg: { id: 2, uid: 'ux', name: 'ต้น', text: 'ดู <@me>', at: 2 },
+      actor: 'ux',
+      at: 2,
+      read: false,
+    };
+    ws.receive({ v: 1, t: 'act', items: [item], unread: 1, fresh: [item] });
+    expect(h.act.value.unread).toBe(1);
+    expect(h.unread.value).toBe(3);
+    expect(h.notices.value[0]?.text).toContain('กล่าวถึงคุณ');
+    ws.receive({ v: 1, t: 'act', items: [{ ...item, read: true }], unread: 0 });
+    expect(h.unread.value).toBe(2);
   });
 });
 

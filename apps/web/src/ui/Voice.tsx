@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { LocalMedia } from '../lib/media';
-import type { World } from '../world/engine';
+import { storeSet } from '../lib/util';
+import { VOICE_RINGS, type World } from '../world/engine';
 import { Toggle } from './common';
 
 export function VoicePop({ media, world, onClose }: { media: LocalMedia; world: World | null; onClose: () => void }) {
@@ -60,23 +61,28 @@ export function VoicePop({ media, world, onClose }: { media: LocalMedia; world: 
         onChange={(v) => void media.setNoiseSuppression(v)}
       />
       <Toggle label="กด Space ค้างเพื่อพูด" checked={media.pushToTalk.value} onChange={(v) => media.setPushToTalk(v)} />
-      <label>
-        <span class="rowlbl">
-          ระยะได้ยินเสียงรอบตัว <output>{Math.round(radius / 16)} ช่อง</output>
-        </span>
-        <input
-          type="range"
-          min={64}
-          max={176}
-          step={16}
-          value={radius}
-          onInput={(e) => {
-            const v = Number((e.target as HTMLInputElement).value);
-            setRadius(v);
-            if (world) world.radius = v;
-          }}
-        />
-      </label>
+      <fieldset class="ringset">
+        <legend class="rowlbl">วงเสียงของคุณ</legend>
+        <div class="ringopts">
+          {VOICE_RINGS.map((r) => (
+            <button
+              type="button"
+              key={r.px}
+              class={radius === r.px ? 'on' : ''}
+              aria-pressed={radius === r.px}
+              onClick={() => {
+                setRadius(r.px);
+                storeSet('tw-ring', r.px);
+                if (world) world.radius = r.px;
+              }}
+            >
+              <i style={{ width: `${r.dot * 2}px`, height: `${r.dot * 2}px` }} />
+              {r.name}
+            </button>
+          ))}
+        </div>
+        <small>ใช้กับพื้นที่โล่ง ถ้าอีกคนตั้งวงเล็กกว่า จะใช้วงของเขา</small>
+      </fieldset>
     </div>
   );
 }

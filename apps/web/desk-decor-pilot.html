@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Desk decor pilot</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Kanit:wght@500;600;700&display=swap">
+<style>
+  :root {
+    --bg: #f6efe0; --paper: #fffaf0; --paper2: #f3e8d0; --ink: #2b2418; --ink2: #6e6350;
+    --dark: #1e2136; --accent: #4a4fe0; --accent-soft: #ececfd; --leaf: #2db563; --leaf-soft: #e2f6ea;
+    --gold: #f2b92e; --chili: #e5484d; --chili-soft: #fbe5e3;
+    --f-body: "Anuphan", "Noto Sans Thai", "Leelawadee UI", "Thonburi", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--f-body); }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 18px; margin: 0 0 2px; }
+  p.sub { margin: 0 0 14px; color: var(--ink2); font-size: 13px; }
+  section { background: var(--paper); border: 2px solid var(--ink); border-radius: 12px; padding: 16px; margin: 0 0 20px; width: fit-content; max-width: 100%; }
+  .cap { font-size: 12.5px; color: var(--ink2); margin: 0 0 10px; max-width: 520px; }
+  .stage { position: relative; display: block; overflow: hidden; border-radius: 8px; border: 2px solid var(--ink); background: #efe4cc; }
+  .stage canvas { display: block; image-rendering: pixelated; }
+  /* the owner's name tag over a claimed desk: the game's indigo pill with a green dot */
+  .nt { position: absolute; transform: translate(-50%, -100%); pointer-events: none; z-index: 2; display: flex; align-items: center; gap: 5px;
+        font: 600 12px/1 var(--f-body); color: #fff; background: var(--accent); border: 2px solid #1e2136; border-radius: 8px; padding: 4px 8px; }
+  .nt i { width: 7px; height: 7px; border-radius: 50%; background: var(--leaf); display: block; }
+  /* the game's dark prompt */
+  .hl { position: absolute; transform: translate(-50%, -100%); pointer-events: none; white-space: nowrap; z-index: 3;
+        font: 600 12px/1 var(--f-body); color: #fff; background: var(--dark); border: 2px solid #12142a; border-radius: 8px; padding: 6px 9px; }
+  .hl.bad { background: #8d2328; border-color: #4b1013; }
+  .hl::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 8px; height: 8px; background: inherit;
+        border: 2px solid #12142a; border-top: 0; border-left: 0; transform: translateX(-50%) rotate(45deg); }
+  .hl.bad::after { border-color: #4b1013; }
+  /* cream cards: warm paper, dark clear border, 12px radius, flat buttons */
+  .card { position: absolute; z-index: 5; left: 196px; top: 10px; width: 262px; background: var(--paper); border: 2px solid var(--ink);
+          border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .card .hd { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .card .hd b { font-size: 14.5px; font-weight: 700; }
+  .card small { font-size: 12.5px; color: var(--ink2); line-height: 1.35; }
+  .x { margin-left: auto; width: 24px; height: 24px; border: 0; background: none; border-radius: 50%; display: grid; place-items: center; font-size: 14px; color: var(--ink2); }
+  .chip { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 600; background: var(--paper2); color: var(--ink2); white-space: nowrap; border: 1.5px solid transparent; }
+  .chip.acc { background: var(--accent-soft); color: var(--accent); }
+  .chip.new { background: var(--gold); color: #2a2210; border-radius: 6px; padding: 0 6px; font-size: 11px; }
+  .chip.full { background: var(--chili-soft); color: #b3302c; }
+  .btn.armed { background: var(--chili); color: #fff; border-color: #7a1d20; }
+  .grid.scroll { max-height: 168px; overflow-y: auto; padding-right: 2px; }
+  .btn { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 12px; width: 100%; border-radius: 8px; background: var(--paper2);
+         border: 1.5px solid var(--ink); font-weight: 600; font-size: 14px; white-space: nowrap; }
+  .btn:hover { background: #ecdfc2; }
+  .btn.primary { background: var(--accent); color: #fff; border-color: #1e2136; }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn.danger { background: var(--chili-soft); color: #b3302c; border-color: #b3302c; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.sm { padding: 5px 10px; font-size: 13px; }
+  .acts { display: flex; flex-direction: column; gap: 6px; }
+  .row2 { display: flex; gap: 8px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+  .tile { position: relative; height: 54px; border: 1.5px solid #c9b88f; background: #fff; border-radius: 8px; display: grid; place-items: center; padding: 0; }
+  .tile canvas { image-rendering: pixelated; }
+  .tile:hover { border-color: var(--ink); }
+  .tile.on { border: 2px solid var(--accent); background: var(--accent-soft); }
+  .tile:disabled { opacity: .4; cursor: not-allowed; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; color: var(--ink2); }
+  .legend i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 5px; border: 1.5px dashed; }
+  .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+  .tab { border: 1.5px solid #c9b88f; background: var(--paper); border-radius: 6px; padding: 1px 8px; font-size: 12px; font-weight: 600; }
+  .tab.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  .toast { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 6; white-space: nowrap; font: 600 13px/1 var(--f-body); color: #fff; background: var(--dark); border: 2px solid #12142a; border-radius: 10px; padding: 9px 14px; }
+  .tip { background: #fff3c9; border: 2px solid var(--ink); border-radius: 12px; padding: 8px 12px; font-size: 13px; margin: 0 0 16px; max-width: 760px; }
+</style>
+</head>
+<body>
+<h1>แต่งโต๊ะประจำของตัวเอง</h1>
+<p class="sub">ภาพจริงจากเกม (โต๊ะทำงานสีเบจ ชุดคอม เก้าอี้ออฟฟิศสีเทา) ขยาย 3 เท่า · คนที่จองโต๊ะประจำแล้วแต่งได้เฉพาะบนพื้นโต๊ะของตัวเอง ไม่ต้องเป็นเจ้าของบ้านหรือผู้ดูแล · ไม่จำกัดจำนวน แต่ของวางซ้อนกันไม่ได้ · ชุดคอมก็ย้าย เอาออก หรือเปลี่ยนได้</p>
+<div class="tip">ภาพสุดท้ายลองเล่นได้จริง: เลือกของจากช่องด้านขวา แล้วคลิกบนโต๊ะ · คลิกของที่วางแล้วเพื่อเลือก ลากเพื่อย้าย หรือกด "เอาออก"</div>
+<div id="app"></div>
+<script type="module" src="/src/art/desk-decor-pilot.ts"></script>
+</body>
+</html>

@@ -6,6 +6,9 @@ export const intIn = (min: number, max: number) => v.pipe(v.number(), v.integer(
 export const shortText = (max: number) =>
   v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(max), v.regex(/^[^\p{Cc}]*$/u));
 
+/** Longest line of table chat, in characters. */
+export const TABLE_CHAT_MAX = 300;
+
 export const BOT_STYLES = ['easy', 'bold', 'hard'] as const;
 export const BotStyleSchema = v.picklist(BOT_STYLES);
 export const THROW_ITEMS = ['egg', 'slipper', 'flower', 'heart'] as const;
@@ -32,6 +35,8 @@ export const CORE_MESSAGES = [
   v.object({ t: v.literal('kickBot'), seat: SeatSchema }),
   v.object({ t: v.literal('say'), text: shortText(60) }),
   v.object({ t: v.literal('throw'), item: ThrowItemSchema, seat: SeatSchema }),
+  /** A line in the table-only chat (seen by everyone connected to this table, never by the house). */
+  v.object({ t: v.literal('chat'), text: shortText(TABLE_CHAT_MAX) }),
 ] as const;
 export const CORE_TYPES: readonly string[] = CORE_MESSAGES.map((m) => m.entries.t.literal);
 export type CoreMessage = v.InferOutput<(typeof CORE_MESSAGES)[number]>;

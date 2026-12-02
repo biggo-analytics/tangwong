@@ -1,9 +1,29 @@
 /// <reference types="vitest/config" />
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 // @ts-expect-error plain ESM helper without types
 import { makeIcons } from './scripts/icons.mjs';
+
+/** The dev server has no build output: draw the same pixel icons into a temp folder and serve /icons from it. */
+function devIcons(): Plugin {
+  return {
+    name: 'tangwong-dev-icons',
+    apply: 'serve',
+    configureServer(server) {
+      const dir = path.join(os.tmpdir(), 'tangwong-dev-icons');
+      makeIcons(dir);
+      server.middlewares.use('/icons', (req, res, next) => {
+        const name = path.basename((req.url ?? '').split('?')[0] ?? '');
+        const file = path.join(dir, name);
+        if (!name || !fs.existsSync(file)) return next();
+        res.setHeader('Content-Type', 'image/png');
+        fs.createReadStream(file).pipe(res);
+      });
+    },
+  };
+}
 
 /** PWA: pixel icons, a versioned service worker that precaches the built shell. */
 function pwa(): Plugin {
@@ -45,6 +65,6 @@ export default defineConfig({
     port: 5173,
     proxy: { '/api': { target: 'http://127.0.0.1:8787', ws: true } },
   },
-  plugins: [pwa()],
+  plugins: [pwa(), devIcons()],
   test: { environment: 'happy-dom', include: ['test/**/*.test.{ts,tsx}'], setupFiles: ['test/setup.ts'] },
 });

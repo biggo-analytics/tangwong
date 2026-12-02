@@ -177,6 +177,7 @@ gh attestation verify <ไฟล์>.js --repo biggo-analytics/tangwong    # บ
 - CI รันครบเหมือน PR อื่น · merge แล้ว deploy จึงอ่าน changelog ของ dependency ที่ขึ้น production (`hono`, `preact`, `@preact/signals`, `valibot`) ก่อน
 - major version มาเป็น PR เดี่ยว อาจต้องแก้โค้ดตาม
 - `dependency-review` ไม่ผ่าน = dependency ที่เพิ่มมีช่องโหว่ระดับ moderate ขึ้นไป หรือ license แบบ GPL/AGPL ดูรายละเอียดใน summary ของ job · ยกเว้นราย package ได้ด้วย `allow-ghsas` หรือ `allow-dependencies-licenses` ใน `ci.yml` พร้อมเหตุผล
+- `dependency-review` ถูกข้าม (skipped) ตอนที่รีโปเป็น private เพราะ GitHub ให้เรียก API ของ dependency review ได้เฉพาะรีโป public (หรือมี GitHub Advanced Security) รีโป private บนแผน Free ได้ "Forbidden" · ช่วงนั้นดู dependency ใหม่เองตอนรีวิว (Dependabot alerts ยังเตือนช่องโหว่อยู่)
 - PR ของ Dependabot ที่ไม่มี check ที่เพิ่งบังคับใหม่: comment `@dependabot rebase`
 
 ## Scorecard

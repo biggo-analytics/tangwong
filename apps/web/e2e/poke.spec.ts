@@ -1,0 +1,118 @@
+import { expect, type Page, test } from '@playwright/test';
+import { closePeople, onboard, person, twoInHouse } from './helpers';
+
+test.afterEach(closePeople);
+
+async function third(browser: Parameters<typeof twoInHouse>[0], a: Page, errors: string[]) {
+  const c = await person(await browser.newContext(), errors);
+  const invite = await a.evaluate(async () => {
+    const id = location.pathname.split('/')[2];
+    const r = await fetch(`/api/houses/${id}/invite`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    return ((await r.json()) as { url: string }).url;
+  });
+  await c.goto(invite);
+  await onboard(c, 'มะลิ');
+  await expect(c.getByText('เชื่อมต่อแล้ว')).toBeVisible();
+  return c;
+}
+
+const unmutedAudio = (p: Page) =>
+  p.evaluate(() => [...document.querySelectorAll<HTMLAudioElement>('.rtc-audio audio')].filter((a) => !a.muted).length);
+const allAudio = (p: Page) => p.evaluate(() => document.querySelectorAll('.rtc-audio audio').length);
+
+test('focus mode: accepting a one-to-one talk lets A hear only B, and hanging up deafens again', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านโฟกัสคุย');
+  const c = await third(browser, a, errors);
+  await expect(a.locator('.person-btn', { hasText: 'มะลิ' })).toBeVisible();
+  const hearA = a.locator('#wc');
+  await expect(hearA).toHaveAttribute('data-hearing', /^\d+,\d+$/);
+
+  // A goes into focus mode: hears nobody
+  await a.getByRole('button', { name: /^สถานะ:/ }).click();
+  await a.getByRole('button', { name: /โฟกัส/ }).first().click();
+  await expect(hearA).toHaveAttribute('data-hearing', '');
+
+  // B asks A to talk, A accepts: A hears B only
+  await b.locator('.person-btn', { hasText: 'ต้น' }).click();
+  await b.getByRole('button', { name: 'คุยกับคนนี้' }).click();
+  await expect(a.getByText('แพรว ชวนคุยส่วนตัว').first()).toBeVisible();
+  await a.getByRole('button', { name: 'รับ', exact: true }).click();
+  await expect(hearA).toHaveAttribute('data-hearing', /^\d+$/);
+  const hearing = await hearA.getAttribute('data-hearing');
+  // C is nearby but silent for A; once audio links exist, exactly B's is unmuted
+  await expect.poll(() => unmutedAudio(a), { timeout: 20_000 }).toBe(1);
+  expect(await allAudio(a)).toBeLessThanOrEqual(1);
+
+  // hang up: back to full deafen
+  await a.getByRole('button', { name: 'วางสาย' }).click();
+  await expect(hearA).toHaveAttribute('data-hearing', '');
+  await expect.poll(() => unmutedAudio(a)).toBe(0);
+  expect(hearing).toMatch(/^\d+$/);
+  void c;
+  expect(errors).toEqual([]);
+});
+
+test('focus mode: starting a talk (A asks, B accepts) lets A hear B', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านโฟกัสชวน');
+  await a.getByRole('button', { name: /^สถานะ:/ }).click();
+  await a.getByRole('button', { name: /โฟกัส/ }).first().click();
+  await expect(a.locator('#wc')).toHaveAttribute('data-hearing', '');
+  await a.locator('.person-btn', { hasText: 'แพรว' }).click();
+  await a.getByRole('button', { name: 'คุยกับคนนี้' }).click();
+  await b.getByRole('button', { name: 'รับ', exact: true }).click();
+  await expect(a.locator('#wc')).toHaveAttribute('data-hearing', /^\d+$/);
+  expect(errors).toEqual([]);
+});
+
+test('poke: B hears the chime and sees the card even in focus mode, taps คุยเลย and the talk starts; a second poke is refused', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านเรียก');
+  // B is in focus mode: the poke must still get through
+  await b.getByRole('button', { name: /^สถานะ:/ }).click();
+  await b.getByRole('button', { name: /โฟกัส/ }).first().click();
+  await expect(b.locator('#wc')).toHaveAttribute('data-hearing', '');
+
+  await a.locator('.person-btn', { hasText: 'แพรว' }).click();
+  await a.getByRole('button', { name: 'เรียก', exact: true }).click();
+  await expect(a.getByText('เรียก แพรว แล้ว')).toBeVisible();
+
+  const card = b.locator('.pokebar');
+  await expect(card).toContainText('ต้น อยากคุยด้วย');
+  await expect(b.locator('body')).toHaveAttribute('data-last-sfx', 'chime');
+
+  // a second poke within 30 s is refused (client message and the server's rule agree)
+  await a.locator('.person-btn', { hasText: 'แพรว' }).click();
+  await a.getByRole('button', { name: 'เรียก', exact: true }).click();
+  await expect(a.getByText(/เรียกได้อีกครั้งใน \d+ วินาที/).first()).toBeVisible();
+  await expect(b.locator('body')).toHaveAttribute('data-sfx-count', '1');
+
+  // one tap: the talk starts (A auto-accepts because A called)
+  await card.getByRole('button', { name: 'คุยเลย' }).click();
+  await expect(card).toHaveCount(0);
+  await expect(a.locator('.talkbar', { hasText: 'คุยส่วนตัวกับ แพรว' })).toBeVisible();
+  await expect(b.locator('.talkbar', { hasText: 'คุยส่วนตัวกับ ต้น' })).toBeVisible();
+  await expect(b.locator('#wc')).toHaveAttribute('data-hearing', /^\d+$/);
+  expect(errors).toEqual([]);
+});
+
+test('poke: "เดี๋ยวก่อน" tells the poker, and the notice is kept', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านเรียกรอ');
+  await a.locator('.person-btn', { hasText: 'แพรว' }).click();
+  await a.getByRole('button', { name: 'เรียก', exact: true }).click();
+  await expect(b.locator('.pokebar')).toContainText('ต้น อยากคุยด้วย');
+  await b.locator('.pokebar').getByRole('button', { name: 'เดี๋ยวก่อน' }).click();
+  await expect(b.locator('.pokebar')).toHaveCount(0);
+  await expect(a.getByText('แพรว ตอบว่า เดี๋ยวก่อน').first()).toBeVisible();
+  expect(errors).toEqual([]);
+});

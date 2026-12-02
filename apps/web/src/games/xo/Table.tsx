@@ -1,10 +1,11 @@
 import type { BotStyle, CoreMessage, XoMessage, XoView } from '@tangwong/games';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { BoardStage } from '../board/BoardStage';
+import { glyph, O_COLOR, X_COLOR } from '../board/pixel';
+import { BoardSeat, ensureSeatPerson, Sprite } from '../board/Seat';
 import {
   type GameTableProps,
   Icon,
-  Portrait,
-  seatPortrait,
   secondsLeft,
   sfx,
   TableHeader,
@@ -12,6 +13,7 @@ import {
   useRulesNotice,
   useTableConnection,
 } from '../kit';
+import { OxBoard } from './OxBoard';
 import { xoLines } from './rules';
 
 type Out = CoreMessage | XoMessage;
@@ -21,22 +23,16 @@ const BOTS: [BotStyle, string][] = [
   ['bold', 'ใจถึง'],
   ['hard', 'เซียน'],
 ];
-
-/** X and O drawn as strokes so they stay crisp at any size. */
-function Glyph({ mark }: { mark: 0 | 1 }) {
-  return (
-    <svg viewBox="0 0 40 40" class={`x-glyph ${mark ? 'o' : 'x'}`} aria-hidden="true">
-      {mark === 0 ? <path d="M9 9 L31 31 M31 9 L9 31" /> : <circle cx="20" cy="20" r="12" />}
-    </svg>
-  );
-}
+const CHIPS = [glyph('X', X_COLOR, 7), glyph('O', O_COLOR, 7)];
 
 /**
  * The XO screen, the reference for writing a game screen: connect with useTableConnection, draw from the
  * view, send the game's messages, and let TableHeader handle the name, notices and rules button.
+ * The stage, seats and pixel board come from ../board (the same look as the card tables).
  */
 export function XoTable(props: GameTableProps) {
   const [says, setSays] = useState<Record<number, string>>({});
+  const [banner, setBanner] = useState<{ main: string; sub: string; key: number } | null>(null);
   const conn = useTableConnection<XoView, Out>(props, (c) => {
     c.onSay = (seat, text) => {
       setSays((s) => ({ ...s, [seat]: text }));
@@ -47,16 +43,31 @@ export function XoTable(props: GameTableProps) {
   const view = conn.view.value;
   useRulesNotice(view?.rules, view?.next, xoLines);
 
-  // a sound for every mark, and a fanfare when a game ends
+  // a sound for every mark, and a fanfare and a banner when a game ends
   const marks = view?.board.filter((c) => c !== 0).length ?? 0;
   const prev = useRef({ marks: 0, phase: '' });
   useEffect(() => {
     if (!view) return;
     if (marks > prev.current.marks) sfx.card();
-    if (view.phase !== prev.current.phase && (view.phase === 'gameover' || view.phase === 'matchover')) {
+    const over = view.phase === 'gameover' || view.phase === 'matchover';
+    if (view.phase !== prev.current.phase && over) {
       if (view.winner === null) sfx.chip();
       else if (view.winner === view.you) sfx.win();
       else if (view.you !== null) sfx.lose();
+      const match = view.phase === 'matchover';
+      const wn = view.winner;
+      const main =
+        wn === null
+          ? 'เสมอ'
+          : wn === view.you
+            ? match
+              ? 'คุณชนะแมตช์!'
+              : 'คุณชนะ!'
+            : view.you === null
+              ? `${view.seats[wn]?.name ?? ''} ชนะ!`
+              : 'คุณแพ้';
+      const sub = `${view.seats[0]?.wins ?? 0} : ${view.seats[1]?.wins ?? 0}${match ? ' · จบแมตช์' : ''}`;
+      if (prev.current.phase === 'play') setBanner({ main, sub, key: Date.now() });
     }
     prev.current = { marks, phase: view.phase };
   }, [marks, view?.phase]);
@@ -83,55 +94,62 @@ export function XoTable(props: GameTableProps) {
     } else status = view.seats[0] && view.seats[1] ? 'พร้อมแล้ว กดเริ่มได้เลย' : 'รอคนนั่งครบสองคน';
   }
 
-  const seatPlate = (i: 0 | 1) => {
+  const seat = (i: 0 | 1) => {
     const s = view?.seats[i] ?? null;
-    const turn = playing && view?.turn === i;
+    if (s) ensureSeatPerson(props.house, s, i === you);
     return (
-      <div class={`x-seat${turn ? ' turn' : ''}${i === you ? ' mine' : ''}`} key={i}>
-        <span class="x-mark">
-          <Glyph mark={i} />
-        </span>
-        {s ? (
+      <BoardSeat
+        className="x-seat"
+        seat={s}
+        mine={i === you}
+        turn={playing && view?.turn === i}
+        deadline={view?.deadline ?? null}
+        now={now}
+        say={says[i]}
+        chip={<Sprite src={CHIPS[i]!} scale={3} />}
+        meta={
           <>
-            <Portrait pid={seatPortrait(s)} />
-            <div class="x-who">
-              <b>{i === you ? 'คุณ' : s.name}</b>
-              <span>
-                ชนะ {s.wins}/{view?.rules.target}
-              </span>
-            </div>
-            {says[i] && <span class="x-say">{says[i]}</span>}
-            {s.bot && you !== null && !playing && (
-              <button type="button" class="btn sm" onClick={() => send({ t: 'kickBot', seat: i })}>
-                ให้บอทลุก
-              </button>
-            )}
+            ชนะ {s?.wins ?? 0}/{view?.rules.target}
           </>
-        ) : you === null ? (
-          <button
-            type="button"
-            class="btn primary sm"
-            disabled={!view || playing}
-            onClick={() => send({ t: 'sit', seat: i })}
-          >
-            นั่งตรงนี้
-          </button>
-        ) : (
-          <div class="x-bots">
-            <small>เติมบอท</small>
-            {BOTS.map(([style, label]) => (
-              <button type="button" class="btn sm" key={style} onClick={() => send({ t: 'addBot', seat: i, style })}>
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+        }
+        extra={
+          s?.bot && you !== null && !playing ? (
+            <button type="button" class="btn sm" onClick={() => send({ t: 'kickBot', seat: i })}>
+              ให้บอทลุก
+            </button>
+          ) : null
+        }
+        empty={
+          props.spectate ? (
+            <small>ที่ว่าง</small>
+          ) : you === null ? (
+            <button
+              type="button"
+              class="btn primary sm"
+              disabled={!view || playing}
+              onClick={() => send({ t: 'sit', seat: i })}
+            >
+              นั่งตรงนี้
+            </button>
+          ) : (
+            <>
+              <small>เติมบอท</small>
+              {BOTS.map(([style, label]) => (
+                <button type="button" class="btn sm" key={style} onClick={() => send({ t: 'addBot', seat: i, style })}>
+                  {label}
+                </button>
+              ))}
+            </>
+          )
+        }
+      />
     );
   };
+  // you at the bottom, the other seat on top (a spectator sees seat 0 at the bottom)
+  const mine = you ?? 0;
 
   return (
-    <section class="tview xview" aria-label="วงโอเอ็กซ์">
+    <section class="tview bk-view xview" aria-label="วงโอเอ็กซ์" data-spectate={props.spectate ? '1' : undefined}>
       <TableHeader
         title="วงโอเอ็กซ์"
         summary={props.summary}
@@ -142,40 +160,38 @@ export function XoTable(props: GameTableProps) {
         onBack={close}
         openRules={props.openRules}
       />
-      <div class="x-stage">
-        <div class="x-seats">
-          {seatPlate(0)}
-          <span class="x-vs">VS</span>
-          {seatPlate(1)}
-        </div>
-        <fieldset class="x-frame" aria-label="กระดานโอเอ็กซ์">
-          <div class="x-board">
-            {(view?.board ?? Array(9).fill(0)).map((c, i) => {
-              const win = view?.line?.includes(i) ?? false;
-              return (
-                <button
-                  type="button"
-                  key={i}
-                  class={`x-cell${win ? ' win' : ''}`}
-                  aria-label={`ช่อง ${i + 1}${c ? ` ${MARK[c - 1]}` : ''}`}
-                  disabled={!myTurn || c !== 0}
-                  onClick={() => send({ t: 'mark', cell: i })}
-                >
-                  {c !== 0 && <Glyph mark={(c - 1) as 0 | 1} />}
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
-        <p class="x-status" aria-live="polite">
+      <BoardStage
+        top={seat(mine === 0 ? 1 : 0)}
+        bottom={seat(mine as 0 | 1)}
+        banner={
+          banner && (
+            <div class="banner show" key={banner.key}>
+              <b>{banner.main}</b>
+              <small>{banner.sub}</small>
+            </div>
+          )
+        }
+        board={(fit) => (
+          <OxBoard
+            board={view?.board ?? Array(9).fill(0)}
+            line={view?.line ?? null}
+            enabled={!!myTurn}
+            mark={you === null ? undefined : ((you + 1) as 1 | 2)}
+            fit={fit}
+            onPick={(cell) => send({ t: 'mark', cell })}
+          />
+        )}
+      />
+      <footer class="t-actions bk-foot">
+        <p class="bk-status x-status" aria-live="polite">
           {status}
-          {playing && left !== null && <span class="timer">{left}</span>}
+          {playing && left !== null && <span class="bk-left">{left} วิ</span>}
         </p>
         {you !== null && !playing && view && (
-          <div class="x-acts">
+          <div class="bk-acts2">
             <button
               type="button"
-              class="btn primary lg"
+              class="btn primary"
               disabled={!view.seats[0] || !view.seats[1]}
               onClick={() => send({ t: 'start' })}
             >
@@ -184,7 +200,7 @@ export function XoTable(props: GameTableProps) {
             </button>
           </div>
         )}
-      </div>
+      </footer>
     </section>
   );
 }

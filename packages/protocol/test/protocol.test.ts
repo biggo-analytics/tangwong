@@ -3,11 +3,14 @@ import fc from 'fast-check';
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import {
+  classifyLink,
   DIRS,
   decodeMove,
   decodeRelay,
   encodeMove,
   encodeRelay,
+  extractLinks,
+  isEmoji,
   LookSchema,
   MAX_MESSAGE_BYTES,
   MAX_SPACE_MESSAGE_BYTES,
@@ -41,6 +44,14 @@ describe('JSON messages', () => {
       call: false,
     };
     expect(parseMessage(SpaceClientSchema, JSON.stringify(state)).ok).toBe(true);
+    // pose and carry are optional (older clients) and checked when present
+    const withPose = (o: object) => parseMessage(SpaceClientSchema, JSON.stringify({ ...state, ...o }));
+    expect(withPose({ pose: 'phone', carry: 'plant-small' }).ok).toBe(true);
+    expect(withPose({ pose: '', carry: '' }).ok).toBe(true);
+    expect(withPose({ pose: 'punch' }).ok).toBe(false);
+    expect(withPose({ carry: 'Bad Id!' }).ok).toBe(false);
+    const parsed = withPose({});
+    expect(parsed.ok && parsed.msg).toMatchObject({ pose: '', carry: '' });
     const stroke = { v: 1, t: 'wb.stroke', stroke: { c: 1, w: 4, e: false, p: [0, 0, 500, 1000] } };
     expect(parseMessage(SpaceClientSchema, JSON.stringify(stroke)).ok).toBe(true);
   });
@@ -131,9 +142,97 @@ describe('binary movement', () => {
   });
 
   it('clamps out-of-range coordinates and rejects malformed frames', () => {
-    expect(decodeMove(encodeMove({ x: -20, y: 99_999.6, dir: 'up' }))).toEqual({ x: 0, y: 4095, dir: 'up' });
+    expect(decodeMove(encodeMove({ x: 5, y: 99_999.6, dir: 'up' }))).toEqual({ x: 5, y: 4095, dir: 'up' });
+    // negative positions (land left of / above the first house) use a signed frame and clamp at WORLD_MIN
+    expect(decodeMove(encodeMove({ x: -20, y: 7, dir: 'up' }))).toEqual({ x: -20, y: 7, dir: 'up' });
+    expect(decodeMove(encodeMove({ x: -99_999, y: -3, dir: 'left' }))).toEqual({ x: -1024, y: -3, dir: 'left' });
+    expect(decodeRelay(encodeRelay(9, { x: -300, y: -40, dir: 'down' }))).toEqual({
+      sid: 9,
+      x: -300,
+      y: -40,
+      dir: 'down',
+    });
     expect(decodeMove(new Uint8Array([2, 0, 0, 0, 0, 0]))).toBeNull();
     expect(decodeMove(new Uint8Array([1, 0, 0, 0, 0, 9]))).toBeNull();
     expect(decodeRelay(new Uint8Array([1, 0, 0, 0]))).toBeNull();
+  });
+});
+
+describe('poke', () => {
+  it('accepts poke and poke.reply with a target and rejects a missing or bad one', () => {
+    expect(parseMessage(SpaceClientSchema, '{"v":1,"t":"poke","to":3}').ok).toBe(true);
+    expect(parseMessage(SpaceClientSchema, '{"v":1,"t":"poke.reply","to":3}').ok).toBe(true);
+    expect(parseMessage(SpaceClientSchema, '{"v":1,"t":"poke"}').ok).toBe(false);
+    expect(parseMessage(SpaceClientSchema, '{"v":1,"t":"poke","to":-1}').ok).toBe(false);
+  });
+});
+
+describe('chat message actions', () => {
+  it('accepts real emoji (flags, keycaps, skin tones, ZWJ) and nothing else as a reaction', () => {
+    for (const ok of ['👍', '❤️', '🙏', '🙇‍♀️', '🇹🇭', '1️⃣', '👍🏽', '🥭', '👨‍👩‍👧']) expect(isEmoji(ok), ok).toBe(true);
+    for (const bad of ['', 'a', '<b>', '👍x', '😀😀', '😀'.repeat(13), ' 👍']) expect(isEmoji(bad), bad).toBe(false);
+    const msg = (emoji: string) =>
+      parseMessage(SpaceClientSchema, JSON.stringify({ v: 1, t: 'msg.rx', id: 3, emoji, on: true })).ok;
+    expect(msg('🥭')).toBe(true);
+    expect(msg('x')).toBe(false);
+  });
+
+  it('names a message by room or private peer and id', () => {
+    const ok = (o: object) => parseMessage(SpaceClientSchema, JSON.stringify({ v: 1, ...o })).ok;
+    expect(ok({ t: 'msg.pin', id: 1, on: true })).toBe(true);
+    expect(ok({ t: 'msg.save', ch: 4, id: 1, on: false })).toBe(true);
+    expect(ok({ t: 'msg.unread', dm: 'u1', id: 9 })).toBe(true);
+    expect(ok({ t: 'msg.del', id: 0 })).toBe(false);
+    expect(ok({ t: 'msg.read' })).toBe(true);
+  });
+});
+
+describe('history, files and search messages', () => {
+  const ok = (o: object) => parseMessage(SpaceClientSchema, JSON.stringify({ v: 1, ...o })).ok;
+  it('validates page, items and search requests', () => {
+    expect(ok({ t: 'hist' })).toBe(true);
+    expect(ok({ t: 'hist', ch: 3, before: 10 })).toBe(true);
+    expect(ok({ t: 'hist', dm: 'u1', around: 7 })).toBe(true);
+    expect(ok({ t: 'hist', before: 0 })).toBe(false);
+    expect(ok({ t: 'items', req: 1, kind: 'media', sort: 'new' })).toBe(true);
+    expect(ok({ t: 'items', req: 1, kind: 'zip', sort: 'new' })).toBe(false);
+    expect(ok({ t: 'search', req: 1, q: 'ประชุม' })).toBe(true);
+    expect(ok({ t: 'search', req: 1, q: '   ' })).toBe(false);
+    expect(ok({ t: 'search', req: 1, q: 'x'.repeat(81) })).toBe(false);
+  });
+  it('types links by where they point and extracts each once', () => {
+    expect(classifyLink('https://docs.google.com/document/d/1/edit')).toBe('gdoc');
+    expect(classifyLink('https://docs.google.com/spreadsheets/d/1')).toBe('gsheet');
+    expect(classifyLink('https://docs.google.com/forms/d/1')).toBe('gform');
+    expect(classifyLink('https://docs.google.com/presentation/d/1')).toBe('gslide');
+    expect(classifyLink('https://www.figma.com/file/a')).toBe('figma');
+    expect(classifyLink('https://youtu.be/abc')).toBe('youtube');
+    expect(classifyLink('https://example.com')).toBe('link');
+    expect(classifyLink('not a url')).toBe('link');
+    const l = extractLinks('ดู https://www.example.com/a/b, และ https://www.example.com/a/b อีกที https://x.io');
+    expect(l.map((i) => i.label)).toEqual(['example.com/a/b', 'x.io']);
+  });
+});
+
+describe('threads, activity and long Markdown messages', () => {
+  const ok = (o: object) => parseMessage(SpaceClientSchema, JSON.stringify({ v: 1, ...o })).ok;
+  it('takes several lines up to 4000 characters, with an optional thread parent', () => {
+    expect(ok({ t: 'chat', text: 'บรรทัดหนึ่ง\nบรรทัดสอง\n```\ncode\n```', scope: 'all' })).toBe(true);
+    expect(ok({ t: 'chat', text: 'ก'.repeat(4000), scope: 'all' })).toBe(true);
+    expect(ok({ t: 'chat', text: 'ก'.repeat(4001), scope: 'all' })).toBe(false);
+    expect(ok({ t: 'chat', text: 'ตอบ', scope: 'all', parent: 5, also: true })).toBe(true);
+    expect(ok({ t: 'chat', text: 'ตอบ', scope: 'all', parent: 0 })).toBe(false);
+    expect(ok({ t: 'dm', to: 'u1', text: 'ตอบ\nต่อ', parent: 9 })).toBe(true);
+    expect(ok({ t: 'chat', text: 'a\u0000b', scope: 'all' })).toBe(false);
+    expect(ok({ t: 'chat', text: '   ', scope: 'all' })).toBe(false);
+  });
+  it('validates thread and activity requests', () => {
+    expect(ok({ t: 'thr', parent: 3 })).toBe(true);
+    expect(ok({ t: 'thr', ch: 2, parent: 3 })).toBe(true);
+    expect(ok({ t: 'thr', dm: 'u1' })).toBe(false);
+    expect(ok({ t: 'thr.follow', parent: 3, on: true })).toBe(true);
+    expect(ok({ t: 'thr.follow', parent: 3 })).toBe(false);
+    expect(ok({ t: 'thr.read', dm: 'u1', parent: 3 })).toBe(true);
+    expect(ok({ t: 'act.read' })).toBe(true);
   });
 });

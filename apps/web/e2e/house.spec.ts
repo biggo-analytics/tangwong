@@ -47,7 +47,7 @@ test('two friends meet in a house: invite, presence, chat, board, schedule, voic
   await b.getByLabel('ข้อความ').fill('ตั้งวงกันคืนนี้');
   await b.getByRole('button', { name: 'ส่ง' }).click();
   await a.getByRole('button', { name: /แชท/ }).click();
-  await expect(a.locator('.chat').getByText('ตั้งวงกันคืนนี้')).toBeVisible();
+  await expect(a.locator('.chat ol').getByText('ตั้งวงกันคืนนี้')).toBeVisible();
   await a.getByRole('button', { name: 'ปิดแชท' }).click();
   await b.getByRole('button', { name: 'ปิดแชท' }).click();
 
@@ -93,6 +93,10 @@ test('two friends meet in a house: invite, presence, chat, board, schedule, voic
 
   // a round of pok deng: B sits as dealer with a bot, plays to the end
   await b.getByRole('button', { name: 'ตั้งวง' }).click();
+  await b
+    .getByRole('dialog', { name: 'เกม' })
+    .getByRole('button', { name: /^เล่นป๊อกเด้ง/ })
+    .click();
   await b.getByRole('button', { name: /นั่งลงเล่น/ }).click();
   await b.getByRole('button', { name: 'เติมบอท' }).first().click();
   await b.getByRole('button', { name: 'เซียน' }).click();

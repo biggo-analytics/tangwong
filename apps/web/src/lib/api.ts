@@ -29,12 +29,18 @@ const MESSAGES: Record<string, string> = {
   insufficient: 'ชิปไม่พอ',
   no_member: 'ไม่พบสมาชิกคนนี้',
   not_allowed: 'คุณไม่มีสิทธิ์ทำรายการนี้',
+  no_link: 'ไม่พบบัญชีที่ผูกไว้นี้ อาจยกเลิกไปแล้ว',
+  too_many_channels: 'ห้องแชตเต็มแล้ว ลบห้องเก่าก่อน',
+  too_many_decor: 'ของแต่งบ้านเต็มแล้ว ลบชิ้นเก่าก่อน',
+  no_decor: 'ไม่พบของชิ้นนี้ อาจถูกลบไปแล้ว',
+  no_channel: 'ไม่พบห้องแชตนี้ อาจถูกลบไปแล้ว',
   owner_only: 'เฉพาะเจ้าของบ้าน',
   owner_cannot_leave: 'เจ้าของบ้านออกจากบ้านตัวเองไม่ได้',
   cannot_remove_owner: 'เชิญเจ้าของบ้านออกไม่ได้',
   bad_origin: 'คำขอนี้มาจากเว็บอื่น ระบบจึงไม่รับ',
   internal: 'ระบบขัดข้อง ลองใหม่อีกครั้ง',
   file_too_large: 'ไฟล์ใหญ่เกิน 10 MB',
+  quota_full: 'พื้นที่ไฟล์ของบ้านเต็มแล้ว ลบไฟล์เก่าในแผงไฟล์ก่อนนะ',
   empty_file: 'ไฟล์ว่าง ส่งไม่ได้',
   bad_name: 'ชื่อไฟล์ใช้ไม่ได้ ลองเปลี่ยนชื่อไฟล์ก่อน',
   no_file: 'ไม่พบไฟล์นี้ อาจถูกลบไปแล้ว',
@@ -50,6 +56,8 @@ const MESSAGES: Record<string, string> = {
   bet_over_buyin: 'ลงสูงสุดต้องไม่เกินชิปที่ใช้นั่ง',
   too_many_seated: 'มีคนนั่งอยู่มากกว่าจำนวนที่นั่งใหม่ ให้บางคนลุกก่อน',
   bad_rules: 'กติกาไม่ถูกต้อง',
+  group_full: 'กลุ่มคุยเต็มแล้ว (สูงสุด 8 คน รวมคนที่ชวนไว้)',
+  not_invited: 'ไม่ได้รับเชิญเข้ากลุ่มนี้ หรือกลุ่มจบไปแล้ว',
 };
 export const errorText = (e: unknown) =>
   e instanceof ApiError ? (MESSAGES[e.code] ?? e.code) : e instanceof Error ? e.message : String(e);
@@ -73,8 +81,10 @@ async function req<T>(method: 'GET' | 'POST', path: string, body?: unknown): Pro
 
 const h = (id: string) => `/api/houses/${encodeURIComponent(id)}`;
 
-async function uploadFile(id: string, file: File): Promise<SharedFile> {
+async function uploadFile(id: string, file: File, where: { ch?: number; parent?: number } = {}): Promise<SharedFile> {
   const q = new URLSearchParams({ name: file.name || 'file', type: file.type || 'application/octet-stream' });
+  if (where.ch) q.set('ch', String(where.ch));
+  if (where.parent) q.set('parent', String(where.parent));
   let res: Response;
   try {
     res = await fetch(`${h(id)}/files?${q}`, {
@@ -96,7 +106,13 @@ export const api = {
   saveMe: (name: string, look: Look) => req<{ me: Me }>('POST', '/api/me', { name, look }).then((r) => r.me),
   logout: () => req('POST', '/api/logout'),
   deleteAccount: () => req('POST', '/api/me/delete'),
-  about: () => req<{ app: string; contact: string | null; idleDays: number }>('GET', '/api/about'),
+  /** Google/LINE sign-ins linked to this account. */
+  links: () =>
+    req<{
+      links: { id: string; provider: 'google' | 'line'; label: string | null; email: string | null; at: number }[];
+    }>('GET', '/api/me/links').then((r) => r.links),
+  unlink: (id: string) => req<{ ok: true; left: number }>('POST', `/api/me/links/${id}/delete`, {}),
+  about: () => req<{ app: string; contact: string | null }>('GET', '/api/about'),
   createHouse: (name: string) => req<{ house: HouseView }>('POST', '/api/houses', { name }).then((r) => r.house),
   house: (id: string) => req<{ house: HouseView }>('GET', h(id)).then((r) => r.house),
   join: (id: string, invite: string) =>

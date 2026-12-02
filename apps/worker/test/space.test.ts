@@ -1,5 +1,5 @@
 import { SELF } from 'cloudflare:test';
-import { decodeRelay, encodeMove, type SpaceServerMsg } from '@tangwong/protocol';
+import { decodeRelay, encodeMove, LEGACY_BY, type SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import { connect, inviteAndJoin, newHouse, ORIGIN, signup, waitFor } from './helpers';
 
@@ -109,4 +109,224 @@ it('disconnects a kicked member immediately', async () => {
   const { api } = await import('./helpers');
   await api(`/api/houses/${house.id}/members/${b.uid}/kick`, { body: {}, cookie: a.cookie });
   await cb.next('kicked');
+});
+
+it('passes one-to-one talk messages to the person asked only, and shares who talks with whom', async () => {
+  const a = await signup('ฝน');
+  const b = await signup('ต่อ');
+  const house = await newHouse(a.cookie, 'บ้านคุยส่วนตัว');
+  await inviteAndJoin(a.cookie, b.cookie, house.id);
+  const ca = await connect<M>(`/api/houses/${house.id}/ws`, a.cookie);
+  const wa = await ca.next('welcome');
+  const cb = await connect<M>(`/api/houses/${house.id}/ws`, b.cookie);
+  const wb = await cb.next('welcome');
+  await ca.next('join');
+
+  ca.send({ t: 'talk', to: wb.sid, op: 'ask' });
+  expect(await cb.next('talk')).toMatchObject({ from: wa.sid, op: 'ask' });
+  cb.send({ t: 'talk', to: wa.sid, op: 'yes' });
+  expect(await ca.next('talk')).toMatchObject({ from: wb.sid, op: 'yes' });
+
+  // the pair travels with the rest of the state; older clients that leave it out mean "nobody"
+  ca.send({
+    t: 'state',
+    zone: 'yard',
+    status: 'free',
+    mic: true,
+    cam: false,
+    share: false,
+    sit: false,
+    lock: false,
+    call: false,
+    pair: wb.sid,
+  });
+  expect(await cb.next('state', (m) => m.sid === wa.sid)).toMatchObject({ pair: wb.sid, ring: 112, label: '' });
+
+  // nobody to talk to: refused
+  ca.send({ t: 'talk', to: 9999, op: 'ask' });
+  expect((await ca.next('error')).code).toBe('no_target');
+});
+
+it('shows the pose and carried piece to everyone, and to a person who joins later', async () => {
+  const a = await signup('ท่าทาง');
+  const b = await signup('คนดู');
+  const c = await signup('มาทีหลัง');
+  const house = await newHouse(a.cookie, 'บ้านท่าทาง');
+  await inviteAndJoin(a.cookie, b.cookie, house.id);
+  await inviteAndJoin(a.cookie, c.cookie, house.id);
+  const ca = await connect<M>(`/api/houses/${house.id}/ws`, a.cookie);
+  const wa = await ca.next('welcome');
+  const cb = await connect<M>(`/api/houses/${house.id}/ws`, b.cookie);
+  await cb.next('welcome');
+  await ca.next('join');
+  const base = {
+    t: 'state',
+    zone: 'yard',
+    status: 'free',
+    mic: false,
+    cam: false,
+    share: false,
+    sit: false,
+    lock: false,
+    call: false,
+  };
+
+  ca.send({ ...base, pose: 'phone', carry: 'plant-small' });
+  expect(await cb.next('state', (m) => m.sid === wa.sid)).toMatchObject({ pose: 'phone', carry: 'plant-small' });
+  // the welcome of someone who comes later lists everyone with their pose
+  const cc = await connect<M>(`/api/houses/${house.id}/ws`, c.cookie);
+  const hello = await cc.next('welcome');
+  expect(hello.peers.find((p: { sid: number }) => p.sid === wa.sid)).toMatchObject({
+    pose: 'phone',
+    carry: 'plant-small',
+  });
+  // an unknown pose is refused; a client that sends none means "no pose"
+  ca.send({ ...base, pose: 'punch' });
+  expect((await ca.next('error')).code).toBeDefined();
+  ca.send(base);
+  expect(await cb.next('state', (m) => m.sid === wa.sid && m.pose === '')).toMatchObject({ pose: '', carry: '' });
+});
+
+it('keeps chat rooms to the people picked: staff make, change and delete them', async () => {
+  const a = await signup('เจ้าบ้าน');
+  const b = await signup('ในห้อง');
+  const c = await signup('นอกห้อง');
+  const house = await newHouse(a.cookie, 'บ้านมีห้อง');
+  await inviteAndJoin(a.cookie, b.cookie, house.id);
+  await inviteAndJoin(a.cookie, c.cookie, house.id);
+  const ca = await connect<M>(`/api/houses/${house.id}/ws`, a.cookie);
+  await ca.next('welcome');
+  const cb = await connect<M>(`/api/houses/${house.id}/ws`, b.cookie);
+  await cb.next('welcome');
+  const cc = await connect<M>(`/api/houses/${house.id}/ws`, c.cookie);
+  await cc.next('welcome');
+
+  // members cannot make rooms
+  cb.send({ t: 'ch.add', name: 'ห้องลับ', members: [b.uid] });
+  expect((await cb.next('error')).code).toBe('not_allowed');
+
+  // the owner makes a room for b; b and the owner hear of it, c does not
+  ca.send({ t: 'ch.add', name: 'ทีมงาน', members: [b.uid, 'nobody'] });
+  const room = (await cb.next('ch')).channel;
+  expect(room).toMatchObject({ name: 'ทีมงาน', members: [b.uid] });
+  expect((await ca.next('ch')).channel.id).toBe(room.id);
+
+  // a message in the room reaches the room only, and c cannot read or write it
+  cb.send({ t: 'chat', text: 'เฉพาะในห้อง', scope: 'all', ch: room.id });
+  expect((await ca.next('chat')).msg).toMatchObject({ text: 'เฉพาะในห้อง', ch: room.id });
+  cc.send({ t: 'chat', text: 'แอบส่ง', scope: 'all', ch: room.id });
+  expect((await cc.next('error')).code).toBe('not_allowed');
+  cc.send({ t: 'ch.sync', id: room.id });
+  expect((await cc.next('error')).code).toBe('not_allowed');
+  cb.send({ t: 'ch.sync', id: room.id });
+  expect((await cb.next('ch.chats')).msgs.map((m) => m.text)).toEqual(['เฉพาะในห้อง']);
+
+  // room messages stay out of the whole-house history, and a late joiner sees only their rooms
+  const late = await connect<M>(`/api/houses/${house.id}/ws`, c.cookie);
+  const wl = await late.next('welcome');
+  expect(wl.channels).toEqual([]);
+  expect(wl.chat.some((m) => m.text === 'เฉพาะในห้อง')).toBe(false);
+
+  // moving the room to c: b loses it, c gains it
+  ca.send({ t: 'ch.edit', id: room.id, name: 'ทีมใหม่', members: [c.uid] });
+  expect((await cb.next('ch.gone')).id).toBe(room.id);
+  expect((await cc.next('ch')).channel).toMatchObject({ name: 'ทีมใหม่', members: [c.uid] });
+
+  // deleting tells whoever could see it
+  ca.send({ t: 'ch.del', id: room.id });
+  expect((await cc.next('ch.gone')).id).toBe(room.id);
+  expect(cc.msgs.some((m) => m.t === 'chat' && m.msg.text === 'เฉพาะในห้อง')).toBe(false);
+});
+
+it('lets staff place, move and delete furniture while everyone in the house sees it', async () => {
+  const a = await signup('เจ้าบ้าน');
+  const b = await signup('สมาชิก');
+  const house = await newHouse(a.cookie, 'บ้านแต่ง');
+  await inviteAndJoin(a.cookie, b.cookie, house.id);
+  const ca = await connect<M>(`/api/houses/${house.id}/ws`, a.cookie);
+  await ca.next('welcome');
+  const cb = await connect<M>(`/api/houses/${house.id}/ws`, b.cookie);
+  await cb.next('welcome');
+
+  // members cannot decorate
+  cb.send({ t: 'decor.add', item: 'lamp-1', x: 100, y: 100 });
+  expect((await cb.next('error')).code).toBe('not_allowed');
+  cb.send({ t: 'decor.del', id: 1 });
+  expect((await cb.next('error')).code).toBe('not_allowed');
+
+  // the owner places a piece: both hear of it
+  ca.send({ t: 'decor.add', item: 'lamp-1', x: 100, y: 120 });
+  const placed = (await cb.next('decor')).decor;
+  expect(placed).toMatchObject({ item: 'lamp-1', x: 100, y: 120 });
+  expect((await ca.next('decor')).decor.id).toBe(placed.id);
+
+  // moving it
+  ca.send({ t: 'decor.move', id: placed.id, x: 200, y: 140 });
+  expect((await cb.next('decor', (m) => m.decor.x === 200)).decor).toMatchObject({ id: placed.id, x: 200, y: 140 });
+
+  // a new connection gets it in the welcome
+  const late = await connect<M>(`/api/houses/${house.id}/ws`, b.cookie);
+  expect((await late.next('welcome')).decor?.filter((d) => d.by !== LEGACY_BY)).toMatchObject([
+    { id: placed.id, item: 'lamp-1', x: 200, y: 140 },
+  ]);
+
+  // unknown ids are refused
+  ca.send({ t: 'decor.move', id: 9999, x: 1, y: 1 });
+  expect((await ca.next('error')).code).toBe('no_decor');
+
+  // a bad item id never reaches the handler
+  ca.send({ t: 'decor.add', item: 'Bad Item!', x: 1, y: 1 } as never);
+  expect((await ca.next('error', (m) => m.code === 'bad_message')).code).toBe('bad_message');
+
+  // turning and mirroring: decorators only; lighting: any member
+  cb.send({ t: 'decor.set', id: placed.id, flip: true });
+  expect((await cb.next('error')).code).toBe('not_allowed');
+  ca.send({ t: 'decor.set', id: placed.id, turn: 1, flip: true });
+  expect((await cb.next('decor', (m) => m.decor.flip === true)).decor).toMatchObject({ turn: 1, flip: true });
+  cb.send({ t: 'decor.set', id: placed.id, on: true });
+  expect((await ca.next('decor', (m) => m.decor.on === true)).decor).toMatchObject({ turn: 1, flip: true, on: true });
+
+  // stretchable tables: the size is stored and broadcast; out-of-range sizes never reach the handler
+  ca.send({ t: 'decor.add', item: 'table-wood', x: 60, y: 100, w: 92, h: 39 });
+  const table = (await cb.next('decor', (m) => m.decor.item === 'table-wood')).decor;
+  expect(table).toMatchObject({ w: 92, h: 39 });
+  ca.send({ t: 'decor.set', id: table.id, w: 120, h: 40 });
+  expect((await cb.next('decor', (m) => m.decor.w === 120)).decor).toMatchObject({ id: table.id, w: 120, h: 40 });
+  ca.send({ t: 'decor.move', id: table.id, x: 70, y: 110 });
+  expect((await cb.next('decor', (m) => m.decor.x === 70)).decor).toMatchObject({ w: 120, h: 40 });
+  ca.send({ t: 'decor.set', id: table.id, w: 500 } as never);
+  expect((await ca.next('error', (m) => m.code === 'bad_message')).code).toBe('bad_message');
+  ca.send({ t: 'decor.set', id: table.id, h: 5 } as never);
+  expect((await ca.next('error', (m) => m.code === 'bad_message')).code).toBe('bad_message');
+  ca.send({ t: 'decor.add', item: 'table-wood', x: 60, y: 100, w: 90.5 } as never);
+  expect((await ca.next('error', (m) => m.code === 'bad_message')).code).toBe('bad_message');
+  // resizing needs decorate rights
+  cb.send({ t: 'decor.set', id: table.id, w: 100, h: 40 });
+  expect((await cb.next('error')).code).toBe('not_allowed');
+  expect((await (await connect<M>(`/api/houses/${house.id}/ws`, b.cookie)).next('welcome')).decor).toContainEqual(
+    expect.objectContaining({ id: table.id, w: 120, h: 40 }),
+  );
+  ca.send({ t: 'decor.del', id: table.id });
+  await cb.next('decor.gone');
+
+  // the owner lets the member decorate, then takes it back
+  cb.send({ t: 'member.decor', uid: b.uid, on: true });
+  expect((await cb.next('error')).code).toBe('not_allowed');
+  ca.send({ t: 'member.decor', uid: b.uid, on: true });
+  expect(await cb.next('member.decor')).toMatchObject({ uid: b.uid, on: true });
+  cb.send({ t: 'decor.add', item: 'lamp-2', x: 10, y: 20, turn: 2 });
+  const byB = (await ca.next('decor', (m) => m.decor.item === 'lamp-2')).decor;
+  expect(byB).toMatchObject({ by: b.uid, turn: 2 });
+  const fresh = await connect<M>(`/api/houses/${house.id}/ws`, b.cookie);
+  expect((await fresh.next('welcome')).decorers).toEqual([b.uid]);
+  ca.send({ t: 'member.decor', uid: b.uid, on: false });
+  await cb.next('member.decor', (m) => !m.on);
+  cb.send({ t: 'decor.del', id: byB.id });
+  expect((await cb.next('error')).code).toBe('not_allowed');
+  ca.send({ t: 'member.decor', uid: 'nobody', on: true });
+  expect((await ca.next('error')).code).toBe('no_member');
+
+  // deleting
+  ca.send({ t: 'decor.del', id: placed.id });
+  expect((await cb.next('decor.gone')).id).toBe(placed.id);
 });

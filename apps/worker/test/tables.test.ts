@@ -2,7 +2,7 @@ import { env, runDurableObjectAlarm } from 'cloudflare:test';
 import type { DummyView, PokState, PokView } from '@tangwong/games';
 import { type SpaceServerMsg, START_CHIPS, type TableServerMsg, type TableSummary } from '@tangwong/protocol';
 import { describe, expect, it } from 'vitest';
-import { api, type Client, connect, inviteAndJoin, json, newHouse, signup, waitFor } from './helpers';
+import { api, type Client, clearLegacy, connect, inviteAndJoin, json, newHouse, signup, waitFor } from './helpers';
 
 const lastView = <V>(c: Client<{ t: string; view?: V }>): V | undefined => {
   for (let i = c.msgs.length - 1; i >= 0; i--) {
@@ -17,7 +17,12 @@ const viewWhere = <V>(c: Client<{ t: string; view?: V }>, pred: (v: V) => boolea
     return v && pred(v) ? v : undefined;
   });
 
-async function houseOf3() {
+/**
+ * Three people in a fresh house. The house's own furniture is cleared by default, and the XO table that came for the
+ * lawn easel is closed: the game spots (LEGACY_V2) own the lawn's tables, and a table that a piece owns cannot be
+ * removed on its own, which most of these tests do. What is left is a house with a Pok Deng and a Dummy table.
+ */
+async function houseOf3(keepLegacy = false) {
   const owner = await signup('เจ้าของ');
   const mod = await signup('ผู้ช่วย');
   const guest = await signup('เพื่อน');
@@ -25,17 +30,22 @@ async function houseOf3() {
   await inviteAndJoin(owner.cookie, mod.cookie, house.id);
   await inviteAndJoin(owner.cookie, guest.cookie, house.id);
   await api(`/api/houses/${house.id}/members/${mod.uid}/role`, { body: { role: 'mod' }, cookie: owner.cookie });
+  if (!keepLegacy) {
+    await clearLegacy(house);
+    await api(`/api/houses/${house.id}/tables/xo-1/delete`, { body: {}, cookie: owner.cookie });
+  }
   return { owner, mod, guest, id: house.id };
 }
 
 describe('table settings', () => {
-  it('every house starts with one Pok Deng and one Dummy table, each with its rules', async () => {
-    const { owner, id } = await houseOf3();
+  it('every house starts with one Pok Deng, one Dummy and one XO table (the last for the lawn easel), each with its rules', async () => {
+    const { owner, id } = await houseOf3(true);
     const lobby = await connect<SpaceServerMsg>(`/api/houses/${id}/ws`, owner.cookie);
     const w = await lobby.next('welcome');
     expect(w.tables.map((t) => [t.table, t.game, t.name])).toEqual([
       ['pok-1', 'pokdeng', 'วงป๊อกเด้ง'],
       ['dum-1', 'dummy', 'วงดัมมี่'],
+      ['xo-1', 'xo', 'วงโอเอ็กซ์'],
     ]);
     expect(w.tables[0]).toMatchObject({ rules: { minBet: 10, maxBet: 500, buyIn: 1000 }, next: null, seats: 6 });
     expect(w.tables[1]).toMatchObject({ rules: { target: 500 }, seats: 4 });
@@ -176,6 +186,24 @@ describe('table settings', () => {
     expect(await json(del('dum-1'))).toEqual({ error: 'last_table' });
     const view = await connect<SpaceServerMsg>(`/api/houses/${id}/ws`, guest.cookie);
     expect((await view.next('welcome')).tables.map((x) => x.table)).toEqual(['dum-1']);
+  });
+
+  it('when the last person gets up, the bots leave too and their chips go back', async () => {
+    const { guest, id } = await houseOf3();
+    const bank = () => env.BANK.get(env.BANK.idFromName(id));
+    const t = await connect<TableServerMsg<PokView>>(`/api/houses/${id}/tables/pok-1/ws`, guest.cookie);
+    await t.next('welcome');
+    t.send({ t: 'sit', seat: 1 });
+    await viewWhere<PokView>(t, (v) => v.seats[1]?.id === guest.uid);
+    t.send({ t: 'addBot', seat: 2, style: 'bold' });
+    t.send({ t: 'addBot', seat: 3, style: 'easy' });
+    await viewWhere<PokView>(t, (v) => v.seats.filter(Boolean).length === 3);
+    t.send({ t: 'leave' });
+    expect((await viewWhere<PokView>(t, (v) => v.seats.every((x) => x === null))).seats.every((x) => x === null)).toBe(
+      true,
+    );
+    expect(await bank().balance(guest.uid)).toBe(START_CHIPS);
+    expect(await bank().audit()).toMatchObject({ sum: 0, negatives: 0 });
   });
 
   it('Dummy tables take their own rules', async () => {

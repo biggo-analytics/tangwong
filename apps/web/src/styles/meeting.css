@@ -1005,6 +1005,10 @@
 .mchat-list > li.cont {
   margin-top: 0;
 }
+.mchat-list > li.more {
+  align-self: center;
+  max-width: none;
+}
 .mchat-list > li.mine {
   align-self: flex-end;
 }

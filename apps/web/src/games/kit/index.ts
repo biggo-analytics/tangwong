@@ -15,8 +15,9 @@ export { Card, ConfirmButton, Icon, Modal, Portrait, Toggle } from '../../ui/com
 export { ITEMS } from '../../world/engine';
 export { Mult, NumField, Seg, Stepper } from './form';
 export { secondsLeft, useNow, useRulesNotice, useTableConnection } from './hooks';
+export { TableChatPanel } from './TableChat';
 export { TableHeader } from './TableHeader';
-export { type ClientGame, defineClientGame, type GameTableProps, type RulesFormProps } from './types';
+export { type ClientGame, defineClientGame, type GameTableProps, type RulesFormProps, type TableVoice } from './types';
 
 /** 8-bit sound effects (card, chip, flip, win, lose, splat …). */
 export const sfx = A.SFX;

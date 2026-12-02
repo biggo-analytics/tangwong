@@ -29,6 +29,9 @@ const LOGIN_RESULT: Record<string, string> = {
   failed: 'เข้าสู่ระบบไม่สำเร็จ ลองใหม่อีกครั้ง',
   cancelled: 'ยกเลิกการเข้าสู่ระบบแล้ว',
   expired: 'หน้าเข้าสู่ระบบหมดเวลา ลองใหม่อีกครั้ง',
+  linked: 'ผูกบัญชีแล้ว เข้าจากเครื่องอื่นด้วยปุ่มเดียวกันจะเป็นคนเดิม บ้านและชิปตามไปด้วย',
+  existing: 'เข้าบัญชีเดิมที่เคยผูกไว้แล้ว',
+  new: 'สร้างบัญชีใหม่แล้ว เข้าจากเครื่องอื่นด้วยปุ่มเดียวกันจะเป็นคนเดิม',
 };
 
 /** Show the result of a sign-in redirect (`/?login=…`) once, then tidy the address bar. */
@@ -64,21 +67,65 @@ export function SignInButtons({ next, label = 'เข้าด้วย' }: { ne
   );
 }
 
-/** Home card: link this device's profile to LINE/Google so it works on every device. */
+/** Home card: link this device's profile to LINE/Google so it works on every device; see and undo links. */
 export function AccountCard() {
   const p = useProviders();
   const cur = me.value;
+  const [links, setLinks] = useState<Awaited<ReturnType<typeof api.links>> | null>(null);
+  const [sure, setSure] = useState<string | null>(null);
+  const load = () =>
+    api
+      .links()
+      .then(setLinks)
+      .catch(() => setLinks([]));
+  useEffect(() => {
+    if (cur) void load();
+  }, [cur?.uid, cur?.provider]);
   if (!cur || !p || (!p.google && !p.line)) return null;
+  const unlink = async (id: string) => {
+    try {
+      const r = await api.unlink(id);
+      setSure(null);
+      toast(r.left ? 'ยกเลิกผูกแล้ว' : 'ยกเลิกผูกแล้ว ตอนนี้บัญชีใช้ได้เฉพาะในเครื่องนี้');
+      me.value = await api.me();
+      await load();
+    } catch (e) {
+      toast(errorText(e));
+    }
+  };
   return (
     <div class="px home-card account">
       <h2>บัญชี</h2>
-      {cur.provider ? (
-        <p>ผูกกับ {PROVIDER_NAME[cur.provider]} แล้ว เข้าจากเครื่องอื่นด้วยปุ่มเดียวกันจะได้บ้านและชิปชุดเดิม</p>
+      {links && links.length > 0 ? (
+        <>
+          <p>ผูกไว้ {links.length} บัญชี เข้าจากเครื่องอื่นด้วยบัญชีไหนก็ได้ จะได้บ้านและชิปชุดเดิม</p>
+          <ul class="links">
+            {links.map((l, i) => (
+              <li key={l.id}>
+                <span>{l.label ?? `บัญชีที่ ${i + 1}`}</span>
+                {l.email ? <em>{l.email}</em> : <em class="dim">ยังไม่มีอีเมล เข้าด้วยบัญชีนี้อีกครั้งเพื่อแสดง</em>}
+                <small>
+                  {PROVIDER_NAME[l.provider]} · ผูกเมื่อ{' '}
+                  {new Date(l.at).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })}
+                </small>
+                {sure === l.id ? (
+                  <button type="button" class="btn sm stop" onClick={() => void unlink(l.id)}>
+                    {links.length === 1 ? 'ยืนยัน (จะเหลือแค่เครื่องนี้)' : 'ยืนยันยกเลิก'}
+                  </button>
+                ) : (
+                  <button type="button" class="btn sm" onClick={() => setSure(l.id)}>
+                    ยกเลิกผูก
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
       ) : (
         <p class="muted">ตอนนี้เป็นบัญชีในเครื่องนี้เท่านั้น ผูกไว้เพื่อใช้ต่อในมือถือหรือเครื่องอื่นได้</p>
       )}
-      <SignInButtons next="/" label={cur.provider ? 'ผูกเพิ่มกับ' : 'ผูกกับ'} />
-      <p class="fine">เราขอแค่ชื่อที่แสดงและรหัสผู้ใช้จาก LINE/Google ไม่ขออีเมล ไม่โพสต์อะไรแทนคุณ</p>
+      <SignInButtons next="/" label={links?.length ? 'ผูกเพิ่มกับ' : 'ผูกกับ'} />
+      <p class="fine">เราขอชื่อที่แสดงและรหัสผู้ใช้ (Google ขออีเมลด้วย ใช้แสดงให้คุณเห็นในรายการนี้เท่านั้น) ไม่โพสต์อะไรแทนคุณ</p>
     </div>
   );
 }

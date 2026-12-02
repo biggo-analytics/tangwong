@@ -2,6 +2,7 @@ import { parseCode } from '@tangwong/games';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import * as A from '../art/art.js';
+import { cardURL } from '../art/cards.js';
 
 /** Pixel/stroke icon from the art module (static, trusted SVG markup). */
 export function Icon({ name }: { name: string }) {
@@ -11,12 +12,16 @@ export function Icon({ name }: { name: string }) {
 /** A character portrait canvas (the sprite must already be registered). */
 export function Portrait({ pid, class: cls }: { pid: string; class?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
+  // layered sprites load late: redraw this portrait when its person's parts arrive
+  const [ver, setVer] = useState(0);
+  useEffect(() => A.onLz((p) => p === pid && setVer((n) => n + 1)), [pid]);
+  const lz = A.lzReady(pid);
   useEffect(() => {
     const host = ref.current;
     if (!host || !A.PEOPLE[pid]) return;
     const c = A.portrait(pid);
     host.replaceChildren(c);
-  }, [pid, A.PEOPLE[pid]?.shirt, A.PEOPLE[pid]?.hairStyle, A.PEOPLE[pid]?.skin, A.PEOPLE[pid]?.hair]);
+  }, [pid, A.PEOPLE[pid]?.shirt, A.PEOPLE[pid]?.hairStyle, A.PEOPLE[pid]?.skin, A.PEOPLE[pid]?.hair, lz, ver]);
   return <span ref={ref} class={`por ${cls ?? ''}`} style={{ '--pbg': A.PEOPLE[pid]?.bg ?? '#3B5BB5' }} />;
 }
 
@@ -87,7 +92,11 @@ const SUIT_NAMES = ['โพดำ', 'โพแดง', 'ข้าวหลาม
 
 /** A playing card. `code` null = face down. */
 export function Card({ code, class: cls }: { code: string | null; class?: string }) {
-  if (!code) return <div class={`card back ${cls ?? ''}`} role="img" aria-label="ไพ่คว่ำ" />;
+  // the pixel picture rides along as --px; tables that use the pixel look (ป๊อกเด้ง) paint with it
+  if (!code)
+    return (
+      <div class={`card back ${cls ?? ''}`} role="img" aria-label="ไพ่คว่ำ" style={{ '--px': `url(${cardURL(0, 0)})` }} />
+    );
   const c = parseCode(code);
   const face = c.r >= 11;
   const sv = A.SV[c.s] ?? '';
@@ -97,6 +106,7 @@ export function Card({ code, class: cls }: { code: string | null; class?: string
       class={`card${c.s === 1 || c.s === 2 ? ' red' : ''}${face ? ' face' : ''} ${cls ?? ''}`}
       aria-label={`${rank}${SUIT_NAMES[c.s]}`}
       role="img"
+      style={{ '--px': `url(${cardURL(c.r, c.s)})` }}
     >
       <span class="ix">
         <b>{rank}</b>
@@ -150,4 +160,23 @@ export function ConfirmButton(props: { label: string; confirm: string; class?: s
       {armed ? props.confirm : props.label}
     </button>
   );
+}
+
+export function Video({
+  stream,
+  muted = true,
+  class: cls,
+}: {
+  stream: MediaStream | null;
+  muted?: boolean;
+  class?: string;
+}) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return;
+    if (v.srcObject !== stream) v.srcObject = stream;
+    if (stream) void v.play().catch(() => undefined);
+  }, [stream]);
+  return <video ref={ref} class={cls} muted={muted} playsInline autoPlay />;
 }

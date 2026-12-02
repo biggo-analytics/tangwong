@@ -1,0 +1,721 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chess pilot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Kanit:wght@500;600;700&family=Pixelify+Sans:wght@500;700&display=swap">
+<style>
+  :root { --o: #343246;
+    --f-body: "Anuphan", "Noto Sans Thai", "Leelawadee UI", "Thonburi", system-ui, sans-serif;
+    --f-display: "Kanit", "Anuphan", "Noto Sans Thai", system-ui, sans-serif;
+    --f-pixel: "Pixelify Sans", ui-monospace, monospace; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #3d3d52; font: 14px/1.45 var(--f-body); color: #2e2a44; }
+  h1 { color: #fff; font: 500 18px var(--f-display); margin: 0 0 4px; }
+  h2 { color: #fff; font: 500 16px var(--f-display); margin: 32px 0 4px; }
+  .lead, .cap { color: #c9c2d6; margin: 0 0 12px; max-width: 980px; font-size: 13px; }
+  .row { display: flex; gap: 26px; flex-wrap: wrap; align-items: flex-start; }
+  .fig > b { display: block; color: #ffe08a; font-size: 13px; margin-bottom: 6px; }
+  canvas { image-rendering: pixelated; display: block; }
+  button { font: inherit; cursor: pointer; }
+
+  /* app chrome (header, footer, buttons) stays as in the app */
+  .screen { --k: 3; display: grid; grid-template-rows: auto minmax(0,1fr) auto; gap: 8px; padding: 8px; background: #f4f1ea; border-radius: 14px; box-shadow: 0 20px 50px rgba(0,0,0,.35); }
+  .screen.wide { width: 940px; height: 960px; }
+  .screen.phone { width: 390px; height: 800px; }
+  .head { display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: #fff; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .head h3 { margin: 0; font: 500 16px/1.2 var(--f-display); }
+  .head p { margin: 0; font-size: 11.5px; color: #6b6680; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .head .t { min-width: 0; flex: 1; }
+  .btn { border: 2px solid var(--o); background: #fff; color: var(--o); border-radius: 8px; padding: 4px 10px; font-weight: 600; font-size: 13px; box-shadow: 0 2px 0 var(--o); }
+  .btn.sm { padding: 2px 8px; font-size: 12px; }
+  .btn.lg { padding: 7px 18px; font-size: 15px; font-family: var(--f-display); }
+  .btn.gold { background: #ffe08a; }
+  .btn[disabled] { opacity: .5; box-shadow: none; }
+  .foot { display: flex; align-items: center; gap: 8px; padding: 7px 10px; background: #fff; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.12); flex-wrap: wrap; }
+  .foot .hint { flex: 1 1 160px; font-size: 13px; color: #4d4863; }
+  .hint em { font-style: normal; font-weight: 700; color: #c8372d; }
+  .phone .foot { flex-wrap: wrap; }
+  .phone .foot .hint { flex: 1 1 100%; font-size: 12px; }
+  .phone .btn.lg { padding: 6px 10px; font-size: 14px; white-space: nowrap; }
+  .mid { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; min-height: 0; }
+  .wide .mid { grid-template-columns: minmax(0,1fr) 206px; }
+
+  /* the stage: the pixel floor (option 2) under everything, no lamp */
+  .stage { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 20px 15px 28px; border-radius: 20px; box-shadow: 0 1px 2px rgba(25,28,52,.06), 0 10px 30px rgba(25,28,52,.1); background: #d9a66a; min-height: 0; }
+  .stage > canvas.bg { position: absolute; left: 0; top: 0; z-index: 0; }
+  .mat { position: relative; z-index: 2; flex: none; padding: calc(var(--k) * 2px); border: calc(var(--k) * 1px) solid #343246; background: #c9935f;
+    box-shadow: 0 calc(var(--k) * 2px) 0 0 #6a4a3a, 0 calc(var(--k) * 3px) 0 0 #343246, 0 calc(var(--k) * 3px + 14px) 22px rgba(0,0,0,.26); }
+  .mat::before { content: ""; position: absolute; inset: 0; box-shadow: inset calc(var(--k) * 1px) calc(var(--k) * 1px) 0 0 #e8bc82, inset calc(var(--k) * -1px) calc(var(--k) * -1px) 0 0 #b57d52; pointer-events: none; }
+  .mat > .inner { position: relative; z-index: 1; }
+  .inner { position: relative; }
+
+  .top, .bot { position: relative; z-index: 4; display: flex; }
+  .top { align-self: flex-start; } .bot { align-self: flex-end; }
+  .seat { position: relative; display: flex; align-items: center; gap: 12px; }
+  .side { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
+  .pf { position: relative; isolation: isolate; }
+  .pf > canvas.fr { position: absolute; left: 0; top: 0; z-index: -1; }
+  .bubble { position: relative; width: 68px; height: 68px; flex: none; border-radius: 16px; background: var(--bg-p, #5b6bd0); box-shadow: 0 0 0 2px rgba(255,255,255,.92), 0 8px 18px rgba(0,0,0,.35); }
+  .phone .bubble { width: 52px; height: 52px; }
+  .bubble > canvas.face { width: 100%; height: 100%; border-radius: 16px; }
+  .ring { position: absolute; inset: -7px; width: calc(100% + 14px); height: calc(100% + 14px); pointer-events: none; overflow: visible; }
+  .ring rect { fill: none; stroke: #f2b92e; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 100; }
+  .role { position: absolute; top: -11px; left: 50%; transform: translateX(-50%); font: 700 10.5px/1.5 var(--f-body); padding: 0 8px; border-radius: 999px; background: #c9d2ff; color: #2a2210; white-space: nowrap; z-index: 3; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
+  .plate { text-align: center; padding: 3px 12px; border-radius: 12px; background: rgba(18,20,34,.84); color: #fff; font: 400 12px/1.3 var(--f-body); min-width: 114px; }
+  .plate b { display: block; font: 600 13px var(--f-body); }
+  .plate.turn b { color: #ffe08a; }
+  .plate small { color: #d7daea; font-size: 11px; display: block; }
+  .plate .tm { color: #ffe08a; font-weight: 700; }
+  .wins { display: inline-flex; gap: 4px; vertical-align: middle; margin-right: 4px; }
+  .wins i { width: 8px; height: 8px; background: #5a5670; border-radius: 2px; display: inline-block; }
+  .wins i.on { background: #ffe08a; }
+  .mk { position: absolute; right: calc(var(--k) * -3px); bottom: calc(var(--k) * -3px); z-index: 4; }
+
+  /* captured pieces: a plate-coloured strip next to the name plate */
+  .tray { display: flex; align-items: center; gap: 6px; padding: 3px 8px; min-height: 26px; border-radius: 12px; background: rgba(18,20,34,.84); color: #d7daea; font-size: 11px; }
+  .tray .none { opacity: .7; padding: 0 4px; }
+  .tray > span { font-weight: 600; margin-left: -2px; }
+  .tray .adv { font: 700 12px var(--f-body); color: #ffe08a; }
+
+  .banner { position: absolute; left: 50%; top: 46%; z-index: 8; transform: translate(-50%,-50%); display: flex; flex-direction: column; align-items: center; pointer-events: none; white-space: nowrap; }
+  .banner b { font: 600 clamp(36px, 10cqw, 66px)/1.05 var(--f-display); color: #ffe08a; -webkit-text-stroke: 1.5px #4a2e08; text-shadow: 0 5px 0 #8a5a10, 0 10px 28px rgba(0,0,0,.45); }
+  .banner small { margin-top: 10px; font: 700 16px var(--f-body); padding: 3px 12px; border-radius: 999px; background: rgba(18,20,34,.85); color: #ffe08a; }
+  .stage { container-type: size; }
+  .kb { position: absolute; left: 50%; top: calc(var(--k) * -11px); transform: translateX(-50%); padding: 3px 15px; color: #fff; font: 600 14px var(--f-display); z-index: 7; white-space: nowrap; }
+
+  /* move list (desktop side panel) */
+  .moves { display: flex; flex-direction: column; min-height: 0; background: #fff; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.12); overflow: hidden; }
+  .moves h4 { margin: 0; padding: 8px 12px 6px; font: 500 14px var(--f-display); border-bottom: 1px solid #ece7dc; }
+  .moves ol { list-style: none; margin: 0; padding: 4px 6px; flex: 1; overflow: hidden; font: 600 13px/1 var(--f-body); }
+  .moves li { display: grid; grid-template-columns: 28px 1fr 1fr; align-items: center; padding: 5px 6px; border-radius: 6px; }
+  .moves li:nth-child(odd) { background: #f7f4ec; }
+  .moves li span:first-child { color: #9a94ab; font-weight: 500; }
+  .moves li i { font-style: normal; padding: 1px 5px; border-radius: 5px; margin-left: -5px; width: fit-content; }
+  .moves li i.cur { background: #ffe08a; }
+  .moves .empty { padding: 14px 12px; color: #9a94ab; font-size: 12.5px; font-weight: 400; }
+  .moves .key { padding: 8px 12px; border-top: 1px solid #ece7dc; font-size: 11.5px; line-height: 1.55; color: #4d4863; }
+  .moves .key b { color: #2e2a44; }
+
+  /* sheets and comparisons */
+  .panel { background: #f4f1ea; padding: 12px 14px; border-radius: 12px; }
+  .panel h4 { margin: 0 0 8px; font: 500 15px var(--f-display); }
+  .panel p { margin: 8px 0 0; font-size: 12px; color: #4d4863; max-width: 760px; }
+  .real { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .cmp { position: relative; overflow: hidden; width: 400px; height: 400px; display: flex; align-items: center; justify-content: center; border-radius: 16px; background: #d9a66a; }
+  .cmp > canvas.bg { position: absolute; left: 0; top: 0; }
+  .cmp > .mat, .cmp > canvas.bd { position: relative; z-index: 2; }
+  .cmps { display: grid; grid-template-columns: repeat(3, 400px); gap: 26px 26px; }
+  .vgrid { display: flex; flex-wrap: wrap; gap: 22px; }
+</style>
+</head>
+<body>
+<h1>ตัวอย่างหน้าโต๊ะ หมากรุกสากล และ เทียบขอบกระดาน โอเอ็กซ์ / ฮอส (ยังไม่ได้ใช้ในเกม)</h1>
+<p class="lead">ทุกภาพวาดเป็นพิกเซลความละเอียดต่ำขยายคมชัด ขอบ #343246 · เงาโทนเย็น ไฮไลต์โทนอุ่น · ไม่มีโคมไฟ · คู่ต่อสู้อยู่บน คุณ (Kitty) อยู่ล่าง · พื้นแบบ 2 (พิกเซลมีจุดไล่แสง) · ก/ข คือสองแบบให้เลือก (ตัวหมาก และ สีกระดาน)</p>
+<div id="root"></div>
+<script>
+const O = '#343246';
+const hex = (h) => [1, 3, 5].map((i) => Number.parseInt(h.slice(i, i + 2), 16));
+const mix = (a, b, t) => `#${hex(a).map((v, i) => Math.round(v + (hex(b)[i] - v) * t).toString(16).padStart(2, '0')).join('')}`;
+const rngOf = (seed) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+/* every canvas is art-resolution; "art" canvases get their CSS size (art px x scale) in paintAll */
+function px(w, h, fn) { const c = document.createElement('canvas'); c.className = 'art'; c.width = w; c.height = h; const g = c.getContext('2d'); fn((x, y, col) => { if (x >= 0 && y >= 0 && x < w && y < h) { g.fillStyle = col; g.fillRect(x, y, 1, 1); } }, g); return c; }
+function blit(p, sprite, ox, oy, shadow) {
+  const d = sprite.getContext('2d').getImageData(0, 0, sprite.width, sprite.height).data;
+  const at = (x, y) => (y * sprite.width + x) * 4;
+  if (shadow) for (let y = 0; y < sprite.height; y++) for (let x = 0; x < sprite.width; x++) if (d[at(x, y) + 3]) p(ox + x + 1, oy + y + 1, shadow);
+  for (let y = 0; y < sprite.height; y++) for (let x = 0; x < sprite.width; x++) { const i = at(x, y); if (d[i + 3]) p(ox + x, oy + y, `#${[d[i], d[i + 1], d[i + 2]].map((v) => v.toString(16).padStart(2, '0')).join('')}`); }
+}
+function tintAt(g, x, y, col, t) {
+  if (x < 0 || y < 0 || x >= g.canvas.width || y >= g.canvas.height) return;
+  const d = g.getImageData(x, y, 1, 1).data, m = hex(col);
+  g.fillStyle = `rgb(${[0, 1, 2].map((k) => Math.round(d[k] + (m[k] - d[k]) * t)).join(',')})`;
+  g.fillRect(x, y, 1, 1);
+}
+
+/* ================= floor: option 2, the pixel floor of the app (planks, seams, dithered light and corners) ================= */
+function paintFloor(cv, w, h, K) {
+  const W = Math.ceil(w / K), H = Math.ceil(h / K);
+  cv.width = W; cv.height = H; cv.style.width = `${W * K}px`; cv.style.height = `${H * K}px`;
+  const g = cv.getContext('2d'); const rnd = rngOf(7);
+  const dot = (x, y, c) => { g.fillStyle = c; g.fillRect(x, y, 1, 1); };
+  const base = ['#dcab6e', '#d3a066'], hi = '#f2c98c', mid = '#bf8656', seam = '#5b3d4c', cool = '#7b5463';
+  const PH = 13;
+  for (let r = 0, y0 = 0; y0 < H; r++, y0 += PH) {
+    for (let y = 0; y < PH && y0 + y < H; y++) for (let x = 0; x < W; x++) dot(x, y0 + y, y === 0 ? hi : y === PH - 2 ? ((x + y0) % 2 ? mid : base[r % 2]) : y === PH - 1 ? seam : base[r % 2]);
+    for (let k = 0; k < W / 5; k++) { const x = Math.floor(rnd() * W), y = y0 + 2 + Math.floor(rnd() * (PH - 5)), l = 3 + Math.floor(rnd() * 8); for (let i = 0; i < l; i++) dot(x + i, y, mid); }
+    for (let x = Math.floor(rnd() * 70) + 20 + r * 17; x < W; x += 90 + Math.floor(rnd() * 40)) for (let y = 0; y < PH - 1 && y0 + y < H; y++) { dot(x, y0 + y, seam); if (y > 0) dot(x + 1, y0 + y, cool); }
+  }
+  const id = g.getImageData(0, 0, W, H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const dx = (x / W - 0.5) * 1.35, dy = (y / H - 0.46) * 1.2, d = Math.hypot(dx, dy), i = (y * W + x) * 4, t = BAYER[y % 4][x % 4];
+    let tint = null;
+    if (d < 0.5 && t < (0.5 - d) * 22) tint = ['#ffe9ad', 0.33]; else if (d > 0.5 && t < Math.min(1, (d - 0.5) * 2.4) * 16) tint = ['#3d2a52', 0.5];
+    if (tint) { const m = hex(tint[0]); for (let k = 0; k < 3; k++) id.data[i + k] = Math.round(id.data[i + k] + (m[k] - id.data[i + k]) * tint[1]); }
+  }
+  g.putImageData(id, 0, 0);
+}
+
+/* ================= tag frame (the red "รุก!" tag etc.) ================= */
+function paintFrame(el, K) {
+  const cv = el.querySelector(':scope > canvas.fr') || el.insertBefore(Object.assign(document.createElement('canvas'), { className: 'fr' }), el.firstChild);
+  const w = el.offsetWidth, h = el.offsetHeight;
+  const W = Math.round(w / K), H = Math.round(h / K);
+  cv.width = W; cv.height = H + 1; cv.style.width = `${W * K}px`; cv.style.height = `${(H + 1) * K}px`;
+  const g = cv.getContext('2d'); const dot = (x, y, c) => { g.fillStyle = c; g.fillRect(x, y, 1, 1); };
+  const fill = el.dataset.fill || '#3b3752';
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const e = Math.min(x, y, W - 1 - x, H - 1 - y);
+    if ((x === 0 || x === W - 1) && (y === 0 || y === H - 1)) continue;
+    dot(x, y, e === 0 ? O : y === 1 ? mix(fill, '#ffffff', 0.28) : y === H - 2 ? mix(fill, '#1a1530', 0.3) : fill);
+  }
+  for (let x = 1; x < W - 1; x++) dot(x, H, 'rgba(52,50,70,0.55)');
+}
+
+/* ================= faces ================= */
+function face({ skin, hair, bg, shirt, kind }) {
+  return px(16, 16, (p) => {
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) p(x, y, bg);
+    for (let y = 11; y < 16; y++) for (let x = 2; x < 14; x++) p(x, y, shirt);
+    for (let x = 2; x < 14; x++) p(x, 11, mix(shirt, '#ffffff', 0.25));
+    for (let y = 3; y < 12; y++) for (let x = 4; x < 12; x++) p(x, y, skin);
+    for (let x = 6; x < 10; x++) { p(x, 12, skin); p(x, 13, mix(skin, '#000000', 0.15)); }
+    for (let x = 3; x < 13; x++) for (let y = 1; y < 4; y++) p(x, y, hair);
+    for (let y = 3; y < 8; y++) { p(3, y, hair); p(12, y, hair); }
+    if (kind === 'cap') { for (let x = 2; x < 13; x++) p(x, 4, mix(hair, '#000000', 0.2)); }
+    p(6, 7, O); p(6, 8, O); p(9, 7, O); p(9, 8, O);
+    p(5, 9, mix(skin, '#ff6b6b', 0.4)); p(10, 9, mix(skin, '#ff6b6b', 0.4));
+    for (let x = 7; x < 9; x++) p(x, 10, '#8a3b3b');
+  });
+}
+const FACES = { me: { skin: '#f2c9a0', hair: '#3b2a22', bg: '#5b6bd0', shirt: '#e5484d', kind: 'short' }, bot: { skin: '#e8b88a', hair: '#7a4a2a', bg: '#6ba37a', shirt: '#f2b92e', kind: 'cap' } };
+
+/* ================= squares (the same bevelled tiles as the ฮอส board) ================= */
+const SQ = {
+  A: { l: ['#f1dcb4', '#fff3d6', '#cfb184', '#e3c996', '#fff9e8'], d: ['#a5683c', '#bf8250', '#744638', '#8c5632', '#c99062'] },
+  B: { l: ['#f0e6c8', '#fffbe6', '#cfc59e', '#e2d8b2', '#fffdf0'], d: ['#5c9c72', '#86c496', '#3b7656', '#4d8e65', '#74b387'] },
+};
+function tile(p, x0, y0, s, pal, rnd, dark, o = {}) {
+  const [base0, hi, lo, sp1, sp2] = pal;
+  let b = base0;
+  if (o.last) b = mix(base0, '#ffe08a', 0.42);
+  if (o.sel) b = mix(base0, '#ffe08a', 0.32);
+  if (o.chk) b = mix(base0, '#ff2a22', 0.85);
+  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+    let c = b;
+    if (y === 0 || x === 0) c = hi;
+    if (y === s - 1 || x === s - 1) c = lo;
+    if ((x === 0 && y === s - 1) || (x === s - 1 && y === 0)) c = b;
+    p(x0 + x, y0 + y, c);
+  }
+  const flecks = 4 + Math.floor(rnd() * 3);
+  for (let k = 0; k < flecks; k++) {
+    const x = 1 + Math.floor(rnd() * (s - 3)), y = 1 + Math.floor(rnd() * (s - 3));
+    const len = dark ? 2 + Math.floor(rnd() * 2) : 1;
+    const col = rnd() < 0.6 ? sp1 : sp2;
+    for (let i = 0; i < len && x + i < s - 1; i++) p(x0 + x + i, y0 + y, col);
+  }
+  if (o.sel) for (let i = 1; i < s - 1; i++) for (const [x, y] of [[i, 1], [i, s - 2], [1, i], [s - 2, i]]) p(x0 + x, y0 + y, '#ffe08a');
+  if (o.chk) for (let i = 0; i < s; i++) for (const [x, y] of [[i, 0], [i, s - 1], [0, i], [s - 1, i], [i, 1], [i, s - 2], [1, i], [s - 2, i]]) p(x0 + x, y0 + y, y === 0 || y === s - 1 || x === 0 || x === s - 1 ? '#5a0c0c' : '#ff3b30');
+}
+/* a rounded dot for a quiet legal move */
+function moveDot(p, x0, y0, s) {
+  const cx = x0 + Math.floor(s / 2) - 2, cy = y0 + Math.floor(s / 2) - 2;
+  const inner = (x, y) => x >= 0 && x < 4 && y >= 0 && y < 4 && !((x === 0 || x === 3) && (y === 0 || y === 3));
+  for (let y = -1; y <= 4; y++) for (let x = -1; x <= 4; x++) {
+    if (inner(x, y)) p(cx + x, cy + y, y === 0 || x === 0 ? '#fff0b8' : '#ffe08a');
+    else if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => inner(x + dx, y + dy))) p(cx + x, cy + y, O);
+  }
+}
+/* a red ring for a capture */
+function capRing(p, x0, y0, s) {
+  for (let k = 2; k < s - 2; k++) for (const [x, y] of [[k, 1], [k, s - 2], [1, k], [s - 2, k]]) p(x0 + x, y0 + y, '#ff5a4a');
+  for (const [x, y] of [[2, 2], [s - 3, 2], [2, s - 3], [s - 3, s - 3]]) p(x0 + x, y0 + y, '#ff5a4a');
+}
+
+/* tiny 3x5 pixel letters for the board edge: a-h and 1-8 */
+const GLYPH = {
+  1: ['.#.', '##.', '.#.', '.#.', '###'], 2: ['##.', '..#', '.#.', '#..', '###'], 3: ['##.', '..#', '.#.', '..#', '##.'], 4: ['#.#', '#.#', '###', '..#', '..#'],
+  5: ['###', '#..', '##.', '..#', '##.'], 6: ['.##', '#..', '###', '#.#', '###'], 7: ['###', '..#', '.#.', '.#.', '.#.'], 8: ['###', '#.#', '###', '#.#', '###'],
+  a: ['...', '##.', '.##', '#.#', '.##'], b: ['#..', '#..', '##.', '#.#', '##.'], c: ['...', '.##', '#..', '#..', '.##'], d: ['..#', '..#', '.##', '#.#', '.##'],
+  e: ['...', '.#.', '#.#', '##.', '.##'], f: ['.##', '.#.', '###', '.#.', '.#.'], g: ['.##', '#.#', '.##', '..#', '##.'], h: ['#..', '#..', '##.', '#.#', '#.#'],
+};
+function letter(p, ch, x0, y0, col) { GLYPH[ch].forEach((row, y) => { for (let x = 0; x < 3; x++) if (row[x] === '#') p(x0 + x, y0 + y, col); }); }
+
+/* ================= chess pieces v2: hand-authored profiles, shaded as a cylinder lit from the upper left ================= */
+/* Each row of a piece is a spec: "<hw><flags>" = a row 2*hw+1 wide, centred (hw = half width).
+   flags: t = lit top face (one step lighter) · b = shaded under-edge (one step darker) · s = specular dot · k/K/j = dark slit at centre / 1 right / 1 left
+   "P<hw>" = crown points (every other pixel) · "N<hw>" = crenellation (every other pixel) · "@xx.xx" = a literal row.
+   The knight is a literal map: # body · m mane (dark) · k eye/nostril (darkest). Colour ramps run light to dark (index 0 = highlight). */
+const RAMPS = {
+  cream: ['#fffdf0', '#f6e8c8', '#dfc79c', '#b99d78', '#86694f'],
+  red: ['#ff9d86', '#e8644e', '#c8372d', '#962a30', '#64202f'],
+  ivory: ['#ffffff', '#ebf0f8', '#c9d2e3', '#9aa5c0', '#69729a'],
+  navy: ['#94a8f0', '#6079d4', '#4151a8', '#2d3b80', '#1c2458'],
+};
+const HALO = '#fff6e2';
+const PIECES = {
+  L: { /* desktop: 20 px squares */
+    P: ['2', '3s', '3', '3', '2', '1', '3t', '2', '3', '4t', '5', '5b'],
+    R: ['@xx.xxx.xx', '@xx.xxx.xx', '4t', '4b', '3', '3', '3', '3', '3', '3', '4t', '5', '5b'],
+    B: ['0', '1', '2s', '2', '3', '3K', '3k', '2', '2', '1', '3t', '3b', '2', '3', '4t', '5', '5b'],
+    Q: ['P3', '3t', '3', '3', '2', '2', '1', '4t', '4b', '2', '2', '3', '4t', '5', '5b'],
+    K: ['0', '0', '2', '0', '0', '2', '3s', '3', '3', '2', '1', '4t', '4b', '2', '2', '3', '4t', '5', '5b'],
+    N: ['....##.#.....', '...######m...', '..#######mm..', '.###k#####m..', '###########m.', '#k########mm.', '#########mmm.', '.########mmm.', '...#######mm.', '...########m.', '..##########.', '..#########..', '4t', '5', '5b'],
+  },
+  S: { /* phone: 13 px squares */
+    P: ['1', '2s', '2', '1', '2t', '3', '4t', '4b'],
+    R: ['N3', '3t', '3', '3', '3', '3', '4t', '4', '4b'],
+    B: ['0', '1', '2s', '2K', '2k', '1', '3t', '2', '3', '4t', '4b'],
+    Q: ['P3', '3t', '2', '2', '1', '3t', '2', '2', '3', '4t', '4b'],
+    K: ['0', '1', '0', '2', '2s', '2', '1', '3t', '2', '3', '4t', '4b'],
+    N: ['..##.#...', '.#####m..', '##k###mm.', '#####mmm.', '.####mmm.', '..####mm.', '..#####m.', '.#######.', '4t', '4b'],
+  },
+};
+function shadeIdx(c, hw) {
+  if (hw <= 0) return 1;
+  if (hw === 1) return c < 0 ? 1 : c === 0 ? 2 : 3;
+  const n = c / hw;
+  return n < -0.45 ? (n < -0.8 ? 1 : 0) : n < -0.05 ? 1 : n < 0.35 ? 2 : n < 0.7 ? 3 : 4;
+}
+function buildCore(kind, size, ramp) {
+  const W = size === 'L' ? 13 : 9, cx = (W - 1) / 2, rows = PIECES[size][kind], out = [];
+  rows.forEach((r) => {
+    const line = Array(W).fill(null);
+    if (/^[.#mk]/.test(r) && r.length >= 9) { // literal knight row
+      const s = r.padEnd(W, '.');
+      const xs = [...s].map((ch, i) => (ch !== '.' ? i : -1)).filter((i) => i >= 0), a = xs[0], b = xs[xs.length - 1], hw = (b - a) / 2;
+      [...s].forEach((ch, i) => {
+        if (ch === '.') return;
+        if (ch === 'm') line[i] = ramp[3]; else if (ch === 'k') line[i] = ramp[4];
+        else line[i] = ramp[i === a ? 0 : shadeIdx(i - (a + hw), hw)];
+      });
+    } else {
+      let hw, fl = '', cells = [];
+      if (r[0] === '@') { const s = r.slice(1); hw = (s.length - 1) / 2; [...s].forEach((ch, i) => { if (ch === 'x') cells.push(i - hw); }); }
+      else if (r[0] === 'P' || r[0] === 'N') { hw = +r.slice(1); for (let i = 0; i <= 2 * hw; i += 2) cells.push(i - hw); }
+      else { const m = /^(\d+)([a-zA-Z]*)$/.exec(r); hw = +m[1]; fl = m[2]; for (let i = -hw; i <= hw; i++) cells.push(i); }
+      for (const c of cells) {
+        let k = shadeIdx(c, hw);
+        if (fl.includes('t')) k = Math.max(0, k - 1);
+        if (fl.includes('b')) k = Math.min(4, k + 1);
+        let col = ramp[k];
+        if (fl.includes('s') && c === -Math.max(1, Math.floor(hw / 2))) col = ramp[0];
+        if ((fl.includes('k') && c === 0) || (fl.includes('K') && c === 1) || (fl.includes('j') && c === -1)) col = ramp[4];
+        line[cx + c] = col;
+      }
+    }
+    out.push(line);
+  });
+  return out;
+}
+const spriteCache = new Map();
+/* the sprite = shadow row(s), the piece, a 1 px dark outline and a 1 px light halo; "bottom" row has no halo, the cast shadow sits there */
+function chessSprite(kind, ramp, size, noShadow) {
+  const key = `${size}${kind}${ramp[2]}${noShadow ? 'n' : ''}`;
+  if (spriteCache.has(key)) return spriteCache.get(key);
+  const core = buildCore(kind, size, ramp), h = core.length, cw = core[0].length, sh = noShadow ? 0 : size === 'L' ? 2 : 1;
+  const W = cw + 4 + 1, H = h + 3 + sh;
+  const cp = (x, y) => core[y - 2]?.[x - 2] ?? null;
+  const isCore = (x, y) => !!cp(x, y);
+  const isOut = (x, y) => !isCore(x, y) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => isCore(x + dx, y + dy));
+  const s = px(W, H, (p) => {
+    // cast shadow: a flat ellipse under the base, pushed 1 px to the right
+    if (sh) {
+      const base = core[h - 1], xs = base.map((v, i) => (v ? i : -1)).filter((i) => i >= 0), a = xs[0] + 2, b = xs[xs.length - 1] + 2;
+      for (let r = 0; r < sh; r++) for (let x = a + 1 + r; x <= b + 1 - r; x++) p(x + 0, h + 3 + r, 'rgba(52,50,70,0.42)');
+    }
+    for (let y = 0; y < H - sh; y++) for (let x = 0; x < W - 1; x++) {
+      if (isCore(x, y)) p(x, y, cp(x, y));
+      else if (isOut(x, y)) p(x, y, O);
+      else if (y < h + 2 && [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]].some(([dx, dy]) => isOut(x + dx, y + dy) || isCore(x + dx, y + dy))) p(x, y, HALO);
+    }
+  });
+  spriteCache.set(key, s);
+  return s;
+}
+const SET = { A: { w: RAMPS.cream, b: RAMPS.red }, B: { w: RAMPS.ivory, b: RAMPS.navy } };
+const CREAM = RAMPS.cream[1], RED = RAMPS.red[2];
+const VALUE = { Q: 5, R: 4, B: 3, N: 2, P: 1 };
+
+/* ================= the chess board ================= */
+const fen = (s) => { const out = []; for (const rk of s.split('/')) for (const ch of rk) { if (/\d/.test(ch)) for (let i = 0; i < +ch; i++) out.push(''); else out.push(ch); } return out; };
+const sq = (n) => 'abcdefgh'.indexOf(n[0]) + (8 - +n[1]) * 8;
+const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR';
+const cpOf = (v) => ({ kind: v.toUpperCase(), cream: v === v.toUpperCase() });
+
+function chessBoard(look, style, pos, o = {}) {
+  const wrap = document.createElement('div'); wrap.className = 'inner';
+  const cv = document.createElement('canvas'); cv.className = 'bd'; wrap.appendChild(cv);
+  wrap._paint = (cell, K) => {
+    const B = 8 * cell + 2, rnd = rngOf(9);
+    cv.width = B; cv.height = B; cv.style.width = `${B * K}px`; cv.style.height = `${B * K}px`;
+    const g = cv.getContext('2d'); const p = (x, y, c) => { g.fillStyle = c; g.fillRect(x, y, 1, 1); };
+    for (let y = 0; y < B; y++) for (let x = 0; x < B; x++) p(x, y, O);
+    const pal = SQ[look];
+    const org = (i) => [1 + (i % 8) * cell, 1 + (i >> 3) * cell];
+    const target = (i) => o.targets?.find((t) => t[0] === i);
+    for (let i = 0; i < 64; i++) {
+      const r = i >> 3, c = i & 7, dark = (r + c) % 2 === 1, [x0, y0] = org(i);
+      tile(p, x0, y0, cell, dark ? pal.d : pal.l, rnd, dark, { sel: o.sel === i, last: o.last?.includes(i), chk: o.chk === i });
+      if (o.labels !== false) {
+        const lc = dark ? pal.l[0] : pal.d[0];
+        if (c === 0) letter(p, String(8 - r), x0 + 2, y0 + 2, lc);
+        if (r === 7) letter(p, 'abcdefgh'[c], x0 + cell - 5, y0 + cell - 7, lc);
+      }
+      const t = target(i);
+      if (t && t[1]) capRing(p, x0, y0, cell);
+      else if (t) moveDot(p, x0, y0, cell);
+    }
+    const size = cell >= 16 ? 'L' : 'S', set = SET[style];
+    const put = (v, x0, y0, white) => { const sp = chessSprite(cpOf(v).kind, white ? set.w : set.b, size); p0(sp, x0 + Math.floor((cell - sp.width) / 2), y0 + cell - sp.height); };
+    const p0 = (sp, x, y) => blit(p, sp, x, y);
+    for (let i = 0; i < 64; i++) {
+      const v = pos[i]; if (!v) continue;
+      put(v, ...org(i), cpOf(v).cream);
+    }
+    if (o.promo) { // the picker: the whole board is dimmed by a flat 45% #343246, then a strip of four pieces opens from the pawn's square
+      for (let y = 0; y < B; y++) for (let x = 0; x < B; x++) tintAt(g, x, y, O, 0.45);
+      const c = o.promo.col, x0 = 1 + c * cell;
+      for (let y = 0; y < 4 * cell + 1; y++) { p(x0 - 1, y, O); p(x0 + cell, y, O); }
+      for (let x = x0 - 1; x <= x0 + cell; x++) p(x, 1 + 4 * cell, O);
+      ['Q', 'R', 'B', 'N'].forEach((kd, k) => {
+        const y0 = 1 + k * cell;
+        tile(p, x0, y0, cell, pal.l, rnd, false, { sel: k === 0 });
+        put(kd, x0, y0, true);
+      });
+    }
+  };
+  wrap._cellFor = (maxArt) => Math.max(10, Math.min(20, Math.floor((maxArt - 2) / 8)));
+  if (o.tag) wrap.insertAdjacentHTML('beforeend', `<span class="kb pf" data-frame="tag" data-fill="${o.tag[1]}">${o.tag[0]}</span>`);
+  return wrap;
+}
+
+/* ================= the ฮอส and OX boards (copied from board-pilot, used for the border comparison) ================= */
+const OXX = '#e5484d', OXO = '#4f8cff';
+function glyph(kind, col, g) {
+  return px(g + 2, g + 2, (p) => {
+    const hi = mix(col, '#ffffff', 0.42), lo = mix(col, '#1b1535', 0.25), o = 1;
+    if (kind === 'X') {
+      const on = (x, y) => { if (x < 0 || y < 0 || x >= g || y >= g) return false; return Math.abs(x - y) <= 1 || Math.abs(x + y - (g - 1)) <= 1; };
+      for (let y = -1; y <= g; y++) for (let x = -1; x <= g; x++) if (!on(x, y) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => on(x + dx, y + dy))) p(x + o, y + o, O);
+      for (let y = 0; y < g; y++) for (let x = 0; x < g; x++) if (on(x, y)) p(x + o, y + o, x - y === -1 || x + y - (g - 1) === -1 ? hi : x - y === 1 || x + y - (g - 1) === 1 ? lo : col);
+    } else {
+      const c = (g - 1) / 2, R = g / 2;
+      for (let y = 0; y < g; y++) for (let x = 0; x < g; x++) {
+        const d = Math.hypot(x - c, y - c);
+        if (d > R - 1 && d <= R) p(x + o, y + o, O);
+        else if (d > R - 3.4 && d <= R - 1) p(x + o, y + o, x - c + (y - c) < -R * 0.4 ? hi : x - c + (y - c) > R * 0.5 ? lo : col);
+        else if (d > R - 4.4 && d <= R - 3.4) p(x + o, y + o, O);
+      }
+    }
+  });
+}
+function woodCell(p, x0, y0, s, rnd) {
+  const P = { base: '#f1dcb4', hi: '#fff3d6', lo: '#cfb184', sp: ['#e0c490', '#fff9e8', '#d3b57f'] };
+  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+    const e = Math.min(x, y, s - 1 - x, s - 1 - y);
+    if ((x === 0 || x === s - 1) && (y === 0 || y === s - 1)) continue;
+    let c = P.base;
+    if (e === 0) c = O;
+    else if (e <= 2) c = (y <= 2 && y <= x) || (x <= 2 && x < y) ? P.hi : P.lo;
+    p(x0 + x, y0 + y, c);
+  }
+  const n = Math.round(s / 3) + 3;
+  for (let k = 0; k < n; k++) {
+    const len = 3 + Math.floor(rnd() * 5), x = 3 + Math.floor(rnd() * (s - 6 - len)), y = 3 + Math.floor(rnd() * (s - 6));
+    const col = P.sp[Math.floor(rnd() * P.sp.length)];
+    for (let i = 0; i < len; i++) p(x0 + x + i, y0 + y, col);
+  }
+}
+const GOLD = '#ffd447';
+const ellOf = (c, R, cy, ry) => (x, y) => ((x - c) / R) ** 2 + ((y - cy) / ry) ** 2 <= 1;
+function man(n, body) {
+  const eh = Math.round(n * 0.64), t = n >= 10 ? 3 : 2, H = eh + t, c = (n - 1) / 2, R = n / 2, ry = eh / 2, ey = (eh - 1) / 2;
+  const top = ellOf(c, R, ey, ry), bot = ellOf(c, R, ey + t, ry);
+  const inside = (x, y) => x >= 0 && x < n && y >= 0 && y < H && (top(x, y) || bot(x, y) || (y >= ey && y <= ey + t && Math.abs(x - c) <= R - 0.2));
+  const lo = mix(body, '#241a3c', 0.38), lo2 = mix(body, '#241a3c', 0.22), hi = mix(body, '#fff6d6', 0.6), fc = mix(body, '#ffffff', 0.1);
+  const inner = ellOf(c, R * 0.62, ey, ry * 0.5);
+  return px(n, H, (p) => {
+    for (let y = 0; y < H; y++) for (let x = 0; x < n; x++) {
+      if (!inside(x, y)) continue;
+      if (![[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dy]) => inside(x + dx, y + dy))) { p(x, y, O); continue; }
+      if (!top(x, y)) { p(x, y, x - c > R * 0.2 ? lo : lo2); continue; }
+      let col = fc;
+      if (!inside(x, y - 1) || !top(x, y - 1) || (y <= 1 && top(x, y))) col = hi;
+      else if (n >= 10 && inner(x, y) && !ellOf(c, R * 0.38, ey, ry * 0.28)(x, y)) col = mix(body, '#241a3c', 0.1);
+      p(x, y, col);
+    }
+  });
+}
+function tower(n, body) {
+  const ry = Math.max(2, Math.round(n * 0.22)), side = 5, pts = 3, c = (n - 1) / 2, R = n / 2, ey = pts + ry - 0.5, by = ey + side, H = pts + 2 * ry + side;
+  const top = ellOf(c, R, ey, ry), bot = ellOf(c, R, by, ry);
+  const merlons = [[0, 1], [Math.ceil(c - 1), Math.floor(c + 1)], [n - 2, n - 1]];
+  const rimY = (x) => Math.round(ey - ry * Math.sqrt(Math.max(0, 1 - ((x - c) / R) ** 2)));
+  const spike = (x, y) => merlons.some(([a, b]) => x >= a && x <= b && y < rimY(x) + 1 && y >= rimY(x) + 1 - pts);
+  const inside = (x, y) => x >= 0 && x < n && y >= 0 && y < H && (top(x, y) || bot(x, y) || (y >= ey && y <= by && Math.abs(x - c) <= R - 0.2) || spike(x, y));
+  const lo = mix(body, '#241a3c', 0.36), hi = mix(body, '#fff6d6', 0.5), hollow = mix(body, '#241a3c', 0.2);
+  const inner = ellOf(c, R * 0.62, ey + 0.5, ry * 0.45);
+  return px(n, H, (p) => {
+    for (let y = 0; y < H; y++) for (let x = 0; x < n; x++) {
+      if (!inside(x, y)) continue;
+      if (![[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dy]) => inside(x + dx, y + dy))) { p(x, y, O); continue; }
+      const onTop = top(x, y) && y <= ey + ry * 0.4;
+      let col = onTop ? (inner(x, y) ? hollow : hi) : x - c > R * 0.25 ? lo : body;
+      if (spike(x, y) && !top(x, y)) col = x - c > R * 0.35 ? lo : hi;
+      if (!onTop && !spike(x, y) && y === Math.round(ey + ry) + 2) col = GOLD;
+      p(x, y, col);
+    }
+  });
+}
+const piece = (n, body, king) => (king ? tower(n, body) : man(n, body));
+
+function ckBoard() { /* the ฮอส start position, cream below */
+  const wrap = document.createElement('div'); wrap.className = 'inner';
+  const cv = document.createElement('canvas'); cv.className = 'bd'; wrap.appendChild(cv);
+  wrap._paint = (cell, K) => {
+    const B = 8 * cell + 2, n = cell - 3, rnd = rngOf(9);
+    cv.width = B; cv.height = B; cv.style.width = `${B * K}px`; cv.style.height = `${B * K}px`;
+    const g = cv.getContext('2d'); const p = (x, y, c) => { g.fillStyle = c; g.fillRect(x, y, 1, 1); };
+    for (let y = 0; y < B; y++) for (let x = 0; x < B; x++) p(x, y, O);
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) { const dark = (r + c) % 2 === 1; tile(p, 1 + c * cell, 1 + r * cell, cell, dark ? SQ.A.d : SQ.A.l, rnd, dark, {}); }
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+      if ((r + c) % 2 === 0 || (r > 1 && r < 6)) continue;
+      const sp = piece(n, r < 2 ? RED : CREAM, false);
+      blit(p, sp, 1 + c * cell + Math.floor((cell - sp.width) / 2), 1 + r * cell + Math.floor((cell - sp.height) / 2), 'rgba(52,50,70,0.4)');
+    }
+  };
+  wrap._cellFor = () => 13;
+  return wrap;
+}
+function oxBoard() {
+  const wrap = document.createElement('div'); wrap.className = 'inner';
+  const cv = document.createElement('canvas'); cv.className = 'bd'; wrap.appendChild(cv);
+  const cells = ['X', '', 'O', '', 'X', '', '', 'O', ''];
+  wrap._paint = (cell, K) => {
+    const B = 3 * (cell - 1) + 1, rnd = rngOf(5);
+    cv.width = B; cv.height = B; cv.style.width = `${B * K}px`; cv.style.height = `${B * K}px`;
+    const g = cv.getContext('2d'); const p = (x, y, c) => { g.fillStyle = c; g.fillRect(x, y, 1, 1); };
+    for (let y = 0; y < B; y++) for (let x = 0; x < B; x++) p(x, y, O);
+    const gs = Math.round(cell * 0.56);
+    cells.forEach((c, i) => {
+      const x0 = (i % 3) * (cell - 1), y0 = Math.floor(i / 3) * (cell - 1);
+      woodCell(p, x0, y0, cell, rnd);
+      if (c) { const sp = glyph(c, c === 'X' ? OXX : OXO, gs); const off = Math.floor((cell - sp.width) / 2); blit(p, sp, x0 + off, y0 + off, 'rgba(52,50,70,0.4)'); }
+    });
+  };
+  wrap._cellFor = () => 36;
+  return wrap;
+}
+
+/* ================= seats, stage, screen ================= */
+const chip = (body) => px(7, 7, (p) => {
+  const lo = mix(body, '#241a3c', 0.38), hi = mix(body, '#fff6d6', 0.6);
+  for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) {
+    if ((x === 0 || x === 6) && (y === 0 || y === 6)) continue;
+    const e = Math.min(x, y, 6 - x, 6 - y);
+    p(x, y, e === 0 ? O : y === 1 || x === 1 ? hi : y === 5 || x === 5 ? lo : body);
+  }
+});
+function trayOf(list, adv, K) {
+  const t = document.createElement('div'); t.className = 'tray';
+  if (!list.length) { t.innerHTML = '<span class="none">ยังไม่ได้กินหมาก</span>'; return t; }
+  const groups = {};
+  for (const v of list) groups[v] = (groups[v] || 0) + 1;
+  Object.keys(groups).sort((x, y) => VALUE[y.toUpperCase()] - VALUE[x.toUpperCase()]).forEach((v) => {
+    const sp = chessSprite(v.toUpperCase(), v === v.toUpperCase() ? SET[window.PSTYLE].w : SET[window.PSTYLE].b, 'S', true);
+    const cv = px(sp.width, sp.height, (p) => blit(p, sp, 0, 0));
+    t.appendChild(cv);
+    if (groups[v] > 1) t.insertAdjacentHTML('beforeend', `<span>x${groups[v]}</span>`);
+  });
+  if (adv) t.insertAdjacentHTML('beforeend', `<span class="adv">+${adv}</span>`);
+  return t;
+}
+function seat({ who, name, meta, bot, turn, mark, wins, total, timer, side, tray }) {
+  const wrap = document.createElement('div'); wrap.className = side;
+  const el = document.createElement('div'); el.className = 'seat'; wrap.appendChild(el);
+  const b = document.createElement('div'); b.className = 'bubble'; b.style.setProperty('--bg-p', FACES[who].bg);
+  if (turn) b.insertAdjacentHTML('beforeend', `<svg class="ring" viewBox="0 0 64 64" preserveAspectRatio="none"><rect x="2" y="2" width="60" height="60" rx="14" pathLength="100" style="stroke-dashoffset:${100 - timer}"/></svg>`);
+  const f = face(FACES[who]); f.classList.add('face'); b.appendChild(f);
+  if (bot) { const r = document.createElement('span'); r.className = 'role'; r.textContent = 'ไอ้ด่าง · บอท'; b.appendChild(r); }
+  if (mark) { const m = document.createElement('div'); m.className = 'mk'; m.appendChild(mark); b.appendChild(m); }
+  el.appendChild(b);
+  const side2 = document.createElement('div'); side2.className = 'side';
+  const pl = document.createElement('div'); pl.className = `plate${turn ? ' turn' : ''}`;
+  let dots = ''; if (total) dots = `<span class="wins">${Array.from({ length: total }, (_, i) => `<i class="${i < wins ? 'on' : ''}"></i>`).join('')}</span>`;
+  pl.innerHTML = `<b>${name}</b><small>${dots}${meta}</small>${turn ? `<small class="tm">ตาเดิน · ${Math.round(timer * 0.45)} วิ</small>` : ''}`;
+  side2.appendChild(pl); if (tray) side2.appendChild(tray);
+  el.appendChild(side2);
+  return wrap;
+}
+function stage(top, board, bottom, banner) {
+  const s = document.createElement('div'); s.className = 'stage';
+  const bg = document.createElement('canvas'); bg.className = 'bg'; s.appendChild(bg);
+  const mat = document.createElement('div'); mat.className = 'mat'; mat.appendChild(board);
+  s.appendChild(top); s.appendChild(mat); s.appendChild(bottom);
+  if (banner) s.insertAdjacentHTML('beforeend', banner);
+  return s;
+}
+function screen(mobile, title, sub, st, footHtml, panel) {
+  const sc = document.createElement('div'); sc.className = `screen ${mobile ? 'phone' : 'wide'}`; sc.dataset.k = mobile ? '3' : '4';
+  sc.innerHTML = `<header class="head"><button class="btn sm">‹ กลับเข้าบ้าน</button><div class="t"><h3>${title}</h3><p>${sub}</p></div><button class="btn sm" style="padding:2px 7px">⚙</button></header>`;
+  const mid = document.createElement('div'); mid.className = 'mid'; mid.appendChild(st); if (panel) mid.appendChild(panel); sc.appendChild(mid);
+  sc.insertAdjacentHTML('beforeend', `<footer class="foot">${footHtml}</footer>`);
+  return sc;
+}
+const BANNER = (b, small) => `<div class="banner"><b>${b}</b><small>${small}</small></div>`;
+
+function movesPanel(rows, cur) {
+  const a = document.createElement('aside'); a.className = 'moves';
+  const body = rows.length
+    ? `<ol>${rows.map((r, i) => `<li><span>${r[0]}</span><span>${cur === `${i}w` ? `<i class="cur">${r[1]}</i>` : `<i>${r[1]}</i>`}</span><span>${r[2] ? (cur === `${i}b` ? `<i class="cur">${r[2]}</i>` : `<i>${r[2]}</i>`) : ''}</span></li>`).join('')}</ol>`
+    : '<div class="empty">ยังไม่มีการเดิน<br>ครีมเดินก่อน</div>';
+  a.innerHTML = `<h4>ประวัติการเดิน</h4>${body}<div class="key"><b>ตัวหมาก</b> K ราชา · Q ราชินี · R เรือ · B บิชอป · N ม้า · เบี้ยไม่มีตัวอักษร<br><b>สัญลักษณ์</b> x กิน · + รุก · # รุกจน · O-O เข้าป้อม · =Q เลื่อนขั้น</div>`;
+  return a;
+}
+
+/* ---------- one chess table, in a given state ---------- */
+const STATES = {
+  start: { pos: START, hint: 'ตาคุณ (ครีม) · แตะหมากเพื่อดูช่องที่เดินได้', rows: [], cur: '' },
+  select: {
+    pos: 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2P2N2/PP1P1PPP/RNBQK2R',
+    o: { sel: sq('f3'), targets: [[sq('d4')], [sq('g5')], [sq('h4')], [sq('g1')], [sq('e5'), 1]], last: [sq('g8'), sq('f6')] },
+    hint: 'เลือกช่องที่จะเดิน · จุดเหลือง = เดินได้ · วงแดง = กินได้',
+    rows: [['1', 'e4', 'e5'], ['2', 'Nf3', 'Nc6'], ['3', 'Bc4', 'Bc5'], ['4', 'c3', 'Nf6']], cur: '3b',
+  },
+  check: {
+    pos: 'rnbqk1nr/pppp1ppp/8/4P3/1b6/8/PPP1PPPP/RNBQKBNR',
+    o: { last: [sq('f8'), sq('b4')], chk: sq('e1'), tag: ['รุก!', '#c8372d'] },
+    hint: '<em>คุณถูกรุก!</em> · ต้องหนี บัง หรือกินตัวที่รุก (บิชอปแดงที่ b4)',
+    capt: [['p'], []], rows: [['1', 'd4', 'e5'], ['2', 'dxe5', 'Bb4+']], cur: '1b',
+  },
+  promo: {
+    pos: 'r1bq1rk1/1P3ppp/2n2n2/8/4P3/5N2/P1PP1PPP/R1BQ1RK1',
+    o: { sel: sq('b7'), promo: { col: 1 }, tag: ['เลื่อนขั้นเป็น?', '#3b3752'] },
+    hint: 'เบี้ยถึงแถวสุดท้าย · เลือกตัวที่จะเลื่อนขั้น (ราชินี เรือ บิชอป ม้า)',
+    capt: [['b', 'p', 'p', 'p', 'p', 'p'], ['B', 'N']], adv: [2, 0], rows: [['14', 'b5', 'Nd7'], ['15', 'b6', 'Re8'], ['16', 'Ne5', 'Nxe5'], ['17', 'b7', 'Rf8']], cur: '3b',
+  },
+  mate: {
+    pos: '4R1k1/1p3ppp/2p5/8/3P4/8/PP3PPP/6K1',
+    o: { last: [sq('e1'), sq('e8')], chk: sq('g8') },
+    capt: [['q', 'r', 'r', 'b', 'b', 'n', 'n', 'p', 'p', 'p'], ['Q', 'R', 'B', 'B', 'N', 'N', 'P', 'P']], adv: [6, 0],
+    rows: [['29', 'Qxd8', 'Rxd8'], ['30', 'Re1', 'Rde8'], ['31', 'Rxe8#', '']], cur: '2w', end: true,
+  },
+};
+function chess(look, pstyle, mobile, state, withPanel = true) {
+  window.PSTYLE = pstyle;
+  const S = STATES[state], me = state !== 'mate', capt = S.capt || [[], []], adv = S.adv || [0, 0];
+  const top = seat({ who: 'bot', name: 'ไอ้ด่าง', meta: `ชนะ 0/2 · ${pstyle === 'A' ? 'แดง' : 'กรมท่า'}`, bot: true, turn: false, mark: chip(SET[pstyle].b[2]), wins: 0, total: 2, timer: 50, side: 'top', tray: trayOf(capt[1], adv[1], 0) });
+  const bot = seat({ who: 'me', name: 'Kitty', meta: `ชนะ ${S.end ? 1 : 0}/2 · ${pstyle === 'A' ? 'ครีม' : 'งาช้าง'}`, turn: me, mark: chip(SET[pstyle].w[1]), wins: S.end ? 1 : 0, total: 2, timer: 62, side: 'bot', tray: trayOf(capt[0], adv[0], 0) });
+  const board = chessBoard(look, pstyle, fen(S.pos), { ...(S.o || {}) });
+  const banner = S.end ? BANNER('รุกจน!', 'Kitty ชนะ · ชนะ 1 : 0') : '';
+  const last = S.rows.length ? `${S.rows[S.rows.length - 1].filter(Boolean).slice(-1)[0]}` : '';
+  const foot = S.end
+    ? '<span class="hint">คุณชนะกระดานนี้ · ไอ้ด่างถูกรุกจน</span><button class="btn gold lg">▶ กระดานต่อไป</button><button class="btn sm">ลุกจากวง</button>'
+    : `<span class="hint">${S.hint}</span>${mobile && last ? `<span class="hint" style="flex:0 0 auto;font-weight:600">ล่าสุด ${last}</span>` : ''}${mobile ? '<button class="btn sm">ประวัติ ▾</button>' : ''}<button class="btn sm">เสนอเสมอ</button><button class="btn sm">ยอมแพ้</button>`;
+  return screen(mobile, 'วงหมากรุก', 'กระดานที่ 1 · ชนะก่อน 2 กระดานได้แมตช์ · เวลาต่อตา 60 วิ', stage(top, board, bot, banner), foot, !mobile && withPanel ? movesPanel(S.rows, S.cur) : null);
+}
+
+/* ================= page ================= */
+const root = document.getElementById('root');
+function section(id, title, cap, items) {
+  const h = document.createElement('div'); h.id = id;
+  h.innerHTML = `<h2>${title}</h2><p class="cap">${cap}</p>`;
+  const row = document.createElement('div'); row.className = 'row';
+  items.forEach(([label, el]) => { const f = document.createElement('div'); f.className = 'fig'; if (label) f.insertAdjacentHTML('afterbegin', `<b>${label}</b>`); f.appendChild(el); row.appendChild(f); });
+  h.appendChild(row); root.appendChild(h);
+  return h;
+}
+
+/* piece sheet: 6 pieces on alternating wood squares, zoomed 8x, then real size (4x desktop, 3x phone) */
+const HEAD = 3;
+function sheetCanvas(pair, white, size, startDark) {
+  const cell = size === 'L' ? 20 : 13, kinds = 'KQRBNP', set = SET[pair], ramp = white ? set.w : set.b;
+  return px(kinds.length * cell + 2, cell + 2 + HEAD, (p) => {
+    const rnd = rngOf(3);
+    for (let y = 0; y < cell + 2 + HEAD; y++) for (let x = 0; x < kinds.length * cell + 2; x++) p(x, y, O);
+    [...kinds].forEach((k, i) => {
+      const dark = (i + startDark) % 2 === 1;
+      tile(p, 1 + i * cell, 1 + HEAD, cell, dark ? SQ.A.d : SQ.A.l, rnd, dark, {});
+      const sp = chessSprite(k, ramp, size);
+      blit(p, sp, 1 + i * cell + Math.floor((cell - sp.width) / 2), 1 + HEAD + cell - sp.height);
+    });
+  });
+}
+function pieceSheet(pair, title, note) {
+  const d = document.createElement('div'); d.className = 'panel';
+  d.insertAdjacentHTML('afterbegin', `<h4>${title}</h4>`);
+  for (const [size, label, K] of [['L', 'จอคอม: ช่อง 20 พิกเซล ขนาดจริง 4 เท่า', 4], ['S', 'มือถือ: ช่อง 13 พิกเซล ขนาดจริง 3 เท่า', 3]]) {
+    d.insertAdjacentHTML('beforeend', `<p style="margin:10px 0 4px"><b>${label}</b> (บน: ขยาย 8 เท่า · ล่าง: ขนาดจริง)</p>`);
+    const z = document.createElement('div'); z.style.cssText = 'display:flex;flex-direction:column;gap:8px';
+    [[true, 0], [false, 1]].forEach(([w, st]) => { const cv = sheetCanvas(pair, w, size, st); cv.dataset.zoom = '8'; z.appendChild(cv); });
+    d.appendChild(z);
+    const r = document.createElement('div'); r.className = 'real'; r.style.cssText = 'flex-direction:row;flex-wrap:wrap;gap:12px';
+    [[true, 0], [false, 1]].forEach(([w, st]) => { const cv = sheetCanvas(pair, w, size, st); cv.dataset.zoom = String(K); r.appendChild(cv); });
+    d.appendChild(r);
+  }
+  d.insertAdjacentHTML('beforeend', `<p>${note}</p>`);
+  return d;
+}
+
+/* start position on the floor at phone scale (cell 13), the two colour pairings */
+function variantPanel(look, style) {
+  const d = document.createElement('div'); d.className = 'cmp'; d.dataset.cmp = 'v';
+  const bg = document.createElement('canvas'); bg.className = 'bg'; d.appendChild(bg);
+  const mat = document.createElement('div'); mat.className = 'mat'; mat.appendChild(chessBoard(look, style, fen(START), {})); d.appendChild(mat);
+  const box = document.createElement('div'); box.className = 'screen'; box.dataset.k = '3'; box.dataset.floor = '1'; box.style.cssText = 'padding:0;background:none;box-shadow:none;display:block'; box.appendChild(d);
+  return box;
+}
+
+root.insertAdjacentHTML('beforeend', '<div id="intro"></div>');
+section('pieces', '1. ตัวหมากรุกสากลชุดใหม่ (สองคู่สี) · วาดเองตามสไตล์ที่ชอบ', 'ตัวสเตาน์ตันสูงเพรียว ไล่เฉดห้าขั้น ไฮไลต์นุ่มด้านซ้าย ด้านขวาเข้มกว่า · ขอบเข้ม #343246 หนา 1 พิกเซล แล้วมีขอบสว่างอีก 1 พิกเซลแยกตัวหมากออกจากช่อง · เงาตกใต้ฐานเล็ก ๆ · ชุดจอคอมวาดสำหรับช่อง 20 พิกเซล (สูง 12 ถึง 18 พิกเซล) · ชุดมือถือวาดสำหรับช่อง 13 พิกเซล (สูง 8 ถึง 12 พิกเซล) ให้ล้ำช่องบนไม่เกิน 2 พิกเซล', [
+  ['ก · ครีม กับ แดงเข้ม (เข้ากับฮอส)', pieceSheet('A', 'ซ้ายไปขวา: ราชา ราชินี เรือ บิชอป ม้า เบี้ย', 'ครีมใช้ชุดสีเดียวกับตัวฮอสขาว แดงเข้มเหมือนตัวฮอสแดง')],
+  ['ข · งาช้าง กับ กรมท่า (เหมือนภาพตัวอย่าง)', pieceSheet('B', 'ซ้ายไปขวา: ราชา ราชินี เรือ บิชอป ม้า เบี้ย', 'งาช้างโทนเงินเย็น กรมท่าม่วงน้ำเงิน')],
+]);
+section('variants', '2. ตำแหน่งเริ่มเกม ก และ ข บนกระดานไม้ (ขนาดมือถือ)', 'กระดานไม้ชุดเดียวกับฮอส · ตัวอักษร a–h และเลข 1–8 อยู่มุมช่องริมกระดาน', [['ก · ครีม/แดง', variantPanel('A', 'A')], ['ข · งาช้าง/กรมท่า', variantPanel('A', 'B')]]);
+const desk = section('desktop', '3. หมากรุก · จอคอม (ชุด ก · กระดานไม้)', 'เริ่มเกม · แตะหมาก (จุดเหลืองเดินได้ วงแดงกินได้ ช่องทองคือตาที่แล้ว) · ถูกรุก (ช่องราชาแดงมีขอบพิกเซล + ป้าย รุก!) · เลือกเลื่อนขั้น (กระดานหรี่ลงเรียบ ๆ) · รุกจน · แถบขวาคือประวัติการเดิน ', [
+  ['เริ่มเกม', chess('A', 'A', false, 'start')], ['แตะหมาก + ตาที่แล้ว', chess('A', 'A', false, 'select')], ['ถูกรุก', chess('A', 'A', false, 'check')],
+  ['เลือกเลื่อนขั้น', chess('A', 'A', false, 'promo')], ['รุกจน', chess('A', 'A', false, 'mate')], ['ชุด ข · เริ่มเกม', chess('A', 'B', false, 'start')],
+]);
+desk.querySelector('.row').style.cssText = 'display:grid;grid-template-columns:repeat(2,940px);gap:26px';
+section('mobile', '4. หมากรุก · มือถือ 390 px (ชุด ก · กระดานไม้)', 'ประวัติการเดินไม่มีแถบข้าง: แสดงตาล่าสุดในแถบล่างและปุ่ม ประวัติ ▾ เปิดแผ่นรายการ · ถาดหมากที่กินอยู่ใต้ป้ายชื่อ', [
+  ['เริ่มเกม', chess('A', 'A', true, 'start')], ['แตะหมาก', chess('A', 'A', true, 'select')], ['ถูกรุก', chess('A', 'A', true, 'check')],
+  ['เลื่อนขั้น', chess('A', 'A', true, 'promo')], ['รุกจน', chess('A', 'A', true, 'mate')], ['ชุด ข · เริ่มเกม', chess('A', 'B', true, 'start')],
+]);
+
+function paintAll() {
+  document.querySelectorAll('.screen[data-floor]').forEach((box) => {
+    const K = 3, fl = box.querySelector('.cmp'), board = fl.querySelector('.inner');
+    box.style.setProperty('--k', K); board._paint(13, K);
+    const r = fl.getBoundingClientRect(); paintFloor(fl.querySelector('canvas.bg'), r.width, r.height, K);
+  });
+  document.querySelectorAll('.screen[data-cmpbox]').forEach((box) => {
+    const K = 3, fl = box.querySelector('.cmp'), game = fl.dataset.game, mode = fl.dataset.mode;
+    const wrap = game === 'ck' ? ckBoard() : oxBoard(); wrap._paint(wrap._cellFor(), K);
+    const board = wrap.querySelector('canvas.bd');
+    const r = fl.getBoundingClientRect(); paintFloor(fl.querySelector('canvas.bg'), r.width, r.height, K);
+    if (mode === 'cur') { const mat = document.createElement('div'); mat.className = 'mat'; mat.appendChild(wrap); fl.appendChild(mat); return; }
+    const out = mode === 'thin' ? thinRim(board) : bare(board); out.classList.add('bd');
+    out.style.width = `${out.width * K}px`; out.style.height = `${out.height * K}px`; fl.appendChild(out);
+  });
+  document.querySelectorAll('.screen:not([data-floor]):not([data-cmpbox])').forEach((sc) => {
+    const K = +sc.dataset.k; sc.style.setProperty('--k', K);
+    const st = sc.querySelector('.stage'), board = st.querySelector('.inner');
+    sc.querySelectorAll('canvas.art:not(.face)').forEach((c) => { c.style.width = `${c.width * K}px`; c.style.height = `${c.height * K}px`; });
+    const W = st.clientWidth, H = st.clientHeight, tops = st.querySelector('.top').offsetHeight, bots = st.querySelector('.bot').offsetHeight;
+    paintFloor(st.querySelector('canvas.bg'), W, H, 3);
+    const avail = Math.min(W - 30 - 6 * K, H - 48 - tops - bots - 24 - 6 * K - 3 * K - 22);
+    board._paint(board._cellFor(Math.floor(avail / K)), K);
+    sc.querySelectorAll('.pf[data-frame]').forEach((el) => { paintFrame(el, K); });
+  });
+  document.querySelectorAll('canvas[data-zoom]').forEach((c) => { const z = +c.dataset.zoom; c.style.width = `${c.width * z}px`; c.style.height = `${c.height * z}px`; });
+}
+document.fonts.ready.then(() => requestAnimationFrame(() => requestAnimationFrame(paintAll)));
+</script>
+</body>
+</html>

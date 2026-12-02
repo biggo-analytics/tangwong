@@ -1,0 +1,74 @@
+# modern office singles (Modern_Office_Singles_N)
+off 101 | chair-black | เก้าอี้สำนักงานสีดำ | black office chair | seat | sit turns:103,102,104 faces:down,left,up,right kw:chair
+off 107 | chair-orange-2 | เก้าอี้สำนักงานสีส้มเข้ม | rust office chair | seat | sit turns:109,108,110 faces:down,left,up,right kw:chair
+off 106 | chair-big-black | เก้าอี้ผู้บริหารสีดำ | black executive chair | seat | sit turns:105 faces:down,up kw:chair,ผู้บริหาร
+off 112 | chair-big-orange | เก้าอี้ผู้บริหารสีส้ม | orange executive chair | seat | sit turns:111 faces:down,up kw:chair,ผู้บริหาร
+off 205 | sofa-dark | โซฟาสองที่นั่งสีเทาเข้ม | dark two-seat sofa | seat | sit kw:โซฟา,sofa
+off 200 | sofa-dark-back | โซฟาสีเทาเข้ม (ด้านหลัง) | dark sofa (back) | seat | sit faces:up kw:โซฟา,sofa
+off 114 | certificate-2 | ประกาศนียบัตรเหรียญเงิน | certificate (silver) | wall | kw:เกียรติบัตร
+off 115 | certificate-3 | ประกาศนียบัตรเหรียญแดง | certificate (red) | wall | kw:เกียรติบัตร
+off 161 | photo-small-1 | รูปถ่ายเล็กในกรอบ | small framed photo | wall | kw:รูป
+off 162 | photo-small-2 | รูปถ่ายเด็กในกรอบ | small framed photo (kid) | wall | kw:รูป
+off 163 | photo-small-3 | ภาพสีสันในกรอบ | colourful frame | wall | kw:รูป
+off 170 | wall-screen-blank | จอแขวนผนังเปล่า | blank wall screen | wall | kw:จอ,tv
+off 171 | wall-screen-chart | จอแขวนผนังแสดงกราฟ | wall screen with chart | wall | kw:จอ,tv
+off 172 | wall-screen-pie | จอแขวนผนังกราฟวงกลม | wall screen with pie chart | wall | kw:จอ,tv
+off 116 | keyboard | แป้นพิมพ์ | keyboard | office | top
+off 119 | desk-phone | โทรศัพท์ตั้งโต๊ะ | desk phone | office | top kw:โทรศัพท์
+off 121 | monitor-black | จอคอมสีดำ | black monitor | office | top kw:จอ
+off 125 | monitor-white | จอคอมสีขาว | white monitor | office | top kw:จอ
+off 133 | monitor-blue | จอคอมสีฟ้า | blue-screen monitor | office | top kw:จอ
+off 134 | monitor-dual-blue | จอคู่สีฟ้า | dual monitors (blue) | office | top kw:จอ
+off 135 | laptop-open | โน้ตบุ๊กเปิดเอียง | laptop (angled) | office | top kw:laptop
+off 137 | laptop-open-2 | โน้ตบุ๊กเปิดเอียง แบบ 2 | laptop (angled 2) | office | kw:laptop
+off 141 | desk-lamp-grey | โคมไฟโต๊ะทำงานสีเทา | grey desk lamp | light | top lamp
+off 143 | desk-lamp-black | โคมไฟโต๊ะทำงานสีดำ | black desk lamp | light | top lamp
+off 145 | desk-lamp-blue | โคมไฟโต๊ะทำงานสีฟ้า | blue desk lamp | light | top lamp
+off 146 | desk-lamp-steel | โคมไฟโต๊ะทำงานสีเหล็ก | steel desk lamp | light | top lamp
+off 147 | printer-dark | เครื่องพิมพ์สีเทาเข้ม | dark printer | office | top kw:printer
+off 150 | printer-white | เครื่องพิมพ์สีขาว | white printer | office | top kw:printer
+off 151 | printer-tray | เครื่องพิมพ์พร้อมถาดกระดาษ | printer with tray | office | kw:printer
+off 152 | printer-tray-dark | เครื่องพิมพ์ถาดกระดาษสีเข้ม | dark printer with tray | office | kw:printer
+off 154 | paper-pile | กระดาษกองเล็ก | small paper pile | office | kw:เอกสาร
+off 156 | fax | เครื่องแฟกซ์ | fax machine | office
+off 165 | vcr-1 | เครื่องเล่นวิดีโอ | video player | office
+off 166 | vcr-2 | เครื่องเล่นวิดีโอ สีเทา | video player (grey) | office
+off 168 | pc-tower | เครื่องคอมพิวเตอร์ตั้งพื้น | PC tower | office | kw:คอม
+off 169 | shredder | เครื่องทำลายเอกสาร | shredder | office
+off 173 | water-bottle-cooler | ตู้กดน้ำถังคว่ำ | bottle water cooler | office | kw:ตู้กดน้ำ
+off 174 | vending-snack | ตู้ขายขนม | snack vending machine | shop | kw:ตู้ขายของ
+off 175 | vending-drinks-2 | ตู้ขายเครื่องดื่มสีดำ | black drinks vending machine | shop | kw:ตู้ขายของ
+off 176 | server-rack | ตู้เซิร์ฟเวอร์ | server rack | office | kw:server
+off 177 | print-station | โต๊ะเครื่องพิมพ์พร้อมกล่อง | printer station | office | kw:printer
+off 225 | pc-setup-1 | ชุดคอมพิวเตอร์ตั้งโต๊ะ | PC setup | office | top kw:คอม
+off 227 | pc-setup-2 | ชุดคอมพิวเตอร์สองจอ | dual PC setup | office | top kw:คอม
+off 229 | pc-setup-3 | ชุดโน้ตบุ๊กและโทรศัพท์ | laptop and phone setup | office | top kw:คอม
+off 231 | pc-setup-4 | ชุดคอมพิวเตอร์จอเอียง | angled PC setup | office | top kw:คอม
+off 235 | pc-printer-setup-2 | ชุดคอมพิวเตอร์และเครื่องพิมพ์ แบบ 2 | PC and printer setup 2 | office | top kw:คอม
+off 233 | pc-printer-setup | ชุดคอมพิวเตอร์และเครื่องพิมพ์ | PC and printer setup | office | top kw:คอม
+off 275 | monitor-arm-dark | จอบนแขนตั้งโต๊ะสีเข้ม | monitor on arm (dark) | office | kw:จอ
+off 276 | monitor-arm-white | จอบนแขนตั้งโต๊ะสีขาว | monitor on arm (white) | office | kw:จอ
+off 278 | monitor-dual-black | จอคู่สีดำ | dual monitors (black) | office | top kw:จอ
+off 317 | lab-station-1 | โต๊ะทดลองวิทยาศาสตร์ | science lab station | school | kw:ทดลอง,lab
+off 320 | lab-station-2 | โต๊ะทดลองวิทยาศาสตร์ ไม้อ่อน | science lab station (wood) | school | kw:ทดลอง,lab
+off 322 | lab-station-3 | โต๊ะทดลองวิทยาศาสตร์ ไม้เข้ม | science lab station (dark) | school | kw:ทดลอง,lab
+off 323 | printer-desk-1 | โต๊ะพร้อมเครื่องพิมพ์ใหญ่ | desk with big printer | office | kw:printer,โต๊ะ
+off 325 | printer-desk-2 | โต๊ะพร้อมเครื่องพิมพ์ใหญ่ สีเทา | desk with big printer (grey) | office | kw:printer,โต๊ะ
+off 327 | printer-desk-3 | โต๊ะพร้อมเครื่องพิมพ์ใหญ่ สีขาว | desk with big printer (white) | office | kw:printer,โต๊ะ
+off 333 | backpack-grey | กระเป๋าเป้สีเทา | grey backpack | deco | kw:กระเป๋า
+off 335 | backpack-tan | กระเป๋าเป้สีน้ำตาลอ่อน | tan backpack | deco | kw:กระเป๋า
+off 338 | money-plant | ต้นเงิน | money plant | deco | kw:เงิน
+off 339 | money-pile | เงินกองเล็ก | pile of money | deco | kw:เงิน
+off 253 | desk-straight-check | โต๊ะทำงานตรงลายตาราง | straight desk (check) | office | kw:โต๊ะ
+off 254 | desk-l-check | โต๊ะทำงานตัวแอลลายตาราง | L-shaped desk (check) | office | kw:โต๊ะ
+off 258 | desk-straight-cream | โต๊ะทำงานตรงสีครีม | straight desk (cream) | office | kw:โต๊ะ
+off 259 | desk-l-cream | โต๊ะทำงานตัวแอลสีครีม | L-shaped desk (cream) | office | kw:โต๊ะ
+off 263 | desk-straight-white | โต๊ะทำงานตรงสีขาว | straight desk (white) | office | kw:โต๊ะ
+off 264 | desk-l-white | โต๊ะทำงานตัวแอลสีขาว | L-shaped desk (white) | office | kw:โต๊ะ
+off 268 | desk-straight-grey | โต๊ะทำงานตรงสีเทา | straight desk (grey) | office | kw:โต๊ะ
+off 269 | desk-l-grey | โต๊ะทำงานตัวแอลสีเทา | L-shaped desk (grey) | office | kw:โต๊ะ
+off 248 | desk-straight-sand | โต๊ะทำงานตรงสีทราย | straight desk (sand) | office | kw:โต๊ะ
+off 289 | desk-straight-beige | โต๊ะทำงานตรงสีเบจ | straight desk (beige) | office | kw:โต๊ะ
+off 290 | desk-l-beige | โต๊ะทำงานตัวแอลสีเบจ | L-shaped desk (beige) | office | kw:โต๊ะ
+off 299 | desk-straight-stripe | โต๊ะทำงานตรงลายริ้ว | straight desk (stripe) | office | kw:โต๊ะ
+off 300 | desk-l-stripe | โต๊ะทำงานตัวแอลลายริ้ว | L-shaped desk (stripe) | office | kw:โต๊ะ

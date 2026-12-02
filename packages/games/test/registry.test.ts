@@ -13,11 +13,14 @@ import {
 } from '../src';
 
 describe('game registry', () => {
-  it('installs Pok Deng, Dummy and XO with unique ids and prefixes', () => {
+  it('installs Pok Deng, Dummy, XO, ฮอส, หมากรุกสากล and หาสายลับ with unique ids and prefixes', () => {
     expect(GAMES.map((g) => [g.id, g.prefix])).toEqual([
       ['pokdeng', 'pok'],
       ['dummy', 'dum'],
       ['xo', 'xo'],
+      ['hos', 'hos'],
+      ['chess', 'chs'],
+      ['spy', 'spy'],
     ]);
     expect(registryProblems()).toEqual([]);
     expect(registryProblems([pokdeng, { ...xo, prefix: 'pok' }, { ...xo, id: 'pokdeng', prefix: 'zz' }])).toEqual([
@@ -31,16 +34,20 @@ describe('game registry', () => {
     expect(gameOfTable('dum-2')?.id).toBe('dummy');
     expect(gameOfTable('dum-3')).toBeNull();
     expect(gameOfTable('xo-1')?.id).toBe('xo');
+    expect(gameOfTable('spy-4')?.id).toBe('spy');
+    expect(gameOfTable('spy-5')).toBeNull();
     expect(isTableId('evil')).toBe(false);
     expect(isTableId('pok-0')).toBe(false);
     expect(gameById('dummy')?.name).toBe('ดัมมี่');
-    expect(gameById('chess')).toBeNull();
+    expect(gameById('nope')).toBeNull();
   });
 
   it('names new tables and opens the starter tables in a new house', () => {
     expect(defaultTableName('pok-1')).toBe('วงป๊อกเด้ง');
     expect(defaultTableName('dum-2')).toBe('วงดัมมี่ 2');
     expect(defaultTableName('xo-1')).toBe('วงโอเอ็กซ์');
+    expect(defaultTableName('hos-2')).toBe('วงหมากฮอส 2');
+    expect(defaultTableName('chs-1')).toBe('วงหมากรุกสากล');
     expect(defaultTableName('zz-1')).toBe('วงzz-1');
     expect(STARTER_TABLES).toEqual(['pok-1', 'dum-1']);
   });

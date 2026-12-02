@@ -10,7 +10,13 @@ import {
   type TableMessage,
   tableMessageSchema,
 } from '@tangwong/games';
-import { parseMessage, type RoundRecord, type TableReport, type TableServerMsg } from '@tangwong/protocol';
+import {
+  parseMessage,
+  type RoundRecord,
+  type TableChat,
+  type TableReport,
+  type TableServerMsg,
+} from '@tangwong/protocol';
 import * as v from 'valibot';
 import { UID_RE } from './auth';
 import { wipeStorage } from './wipe';
@@ -20,16 +26,32 @@ interface Conn {
   name: string;
   win: number;
   count: number;
+  /** When my last table-chat lines were sent (for the chat rate limit). */
+  chat?: number[];
 }
 
 export const BOT_NAMES: Record<BotStyle, string> = { easy: 'ไอ้ด่าง', bold: 'พี่หมู', hard: 'ป้าแจ่ม' };
+/** More names per style, so two bots of the same kind at one table are told apart. */
+const BOT_NAME_POOL: Record<BotStyle, string[]> = {
+  easy: ['ไอ้ด่าง', 'น้องเหมียว', 'ตาแก้ว', 'ไอ้จุก'],
+  bold: ['พี่หมู', 'เฮียตี๋', 'น้าแดง', 'พี่โต'],
+  hard: ['ป้าแจ่ม', 'ลุงเชิด', 'เจ๊ไหม', 'อาจารย์ปุ้ม'],
+};
 export const BOT_DELAY_MS = 800;
 const MAX_CONNECTIONS = 24;
 const MAX_MSGS_PER_SEC = 20;
 const KEEP_ROUNDS = 200;
+/** The table chat keeps this many lines for people who join late. */
+const KEEP_CHAT = 100;
+/** At most CHAT_BURST lines per CHAT_WINDOW_MS from one connection. */
+const CHAT_BURST = 5;
+const CHAT_WINDOW_MS = 8000;
+/** The house hears about a changed board position at most this often (a bot game moves every BOT_DELAY_MS). */
+export const BOARD_REPORT_MS = 600;
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS rounds(round INTEGER PRIMARY KEY, at INTEGER NOT NULL, data TEXT NOT NULL);`;
+      CREATE TABLE IF NOT EXISTS rounds(round INTEGER PRIMARY KEY, at INTEGER NOT NULL, data TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS chat(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, uid TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL);`;
 
 /** Game state is opaque to the host: only the module reads it. */
 type State = unknown;
@@ -52,6 +74,9 @@ export class TableDO extends DurableObject<Env> {
   private space = 'default';
   private table = '';
   private lastSummary = '';
+  private lastBoard = '';
+  private lastSentAt = 0;
+  private boardTimer = false;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -117,6 +142,11 @@ export class TableDO extends DurableObject<Env> {
 
   // ---------- RPC from the house ----------
 
+  /** A person erased their data in this house (leave and erase, or the operator's erasure): their table chat goes. */
+  async forget(uid: string): Promise<void> {
+    this.sql.exec('DELETE FROM chat WHERE uid = ?', uid);
+  }
+
   /** The house was deleted: end the game and forget the table. Chips go with the house bank. */
   async wipe(): Promise<void> {
     await wipeStorage(this.ctx, () => {
@@ -124,6 +154,7 @@ export class TableDO extends DurableObject<Env> {
       this.s = this.game ? this.game.setup(this.game.rules.defaults) : null;
       this.space = 'default';
       this.lastSummary = '';
+      this.lastBoard = '';
     });
   }
 
@@ -207,11 +238,14 @@ export class TableDO extends DurableObject<Env> {
     } catch {
       // keep the default
     }
+    // bots left sitting on their own (from before this rule, or after a timeout) are cleared before anyone looks
+    await this.botsLeaveIfAlone();
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1]);
     pair[1].serializeAttachment({ pid, name, win: Date.now(), count: 0 } satisfies Conn);
     this.send(pair[1], { v: 1, t: 'welcome', you: pid });
     this.send(pair[1], { v: 1, t: 'state', view: this.game.view(this.s, pid) });
+    this.send(pair[1], { v: 1, t: 'chats', msgs: this.chatHistory() });
     this.report();
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
@@ -235,6 +269,8 @@ export class TableDO extends DurableObject<Env> {
       case 'say':
         if (me < 0) return this.fail(ws, 'not_seated', 'ต้องนั่งที่วงก่อน');
         return this.broadcast({ v: 1, t: 'say', seat: me, text: String(m.text) });
+      case 'chat':
+        return this.chat(ws, conn, String(m.text));
       case 'throw':
         if (me < 0 || !seats[seat]) return this.fail(ws, 'bad_target', 'ไม่มีคนนั่งที่นั่งนี้');
         return this.broadcast({ v: 1, t: 'throw', from: me, seat, item: m.item as never });
@@ -245,13 +281,16 @@ export class TableDO extends DurableObject<Env> {
       case 'leave': {
         const chips = me >= 0 ? seats[me]!.chips : 0;
         if (this.act({ t: 'leave', id: conn.pid }, ws)) await this.refund(conn.pid, chips);
+        await this.botsLeaveIfAlone();
         return;
       }
       case 'addBot': {
         if (me < 0) return this.fail(ws, 'not_seated', 'ต้องนั่งที่วงก่อนถึงจะเติมบอทได้');
         if (seats[seat]) return this.fail(ws, 'seat_taken', 'มีคนนั่งที่นี่แล้ว');
         const style = m.style as BotStyle;
-        return this.seat(ws, seat, `bot:${style}-${seat}`, BOT_NAMES[style], style);
+        const taken = new Set(seats.map((x) => x?.name));
+        const name = BOT_NAME_POOL[style].find((x) => !taken.has(x)) ?? `${BOT_NAMES[style]} ${seat + 1}`;
+        return this.seat(ws, seat, `bot:${style}-${seat}`, name, style);
       }
       case 'kickBot': {
         const bot = seats[seat];
@@ -277,6 +316,37 @@ export class TableDO extends DurableObject<Env> {
         // the game's own messages: the player is always the connection's identity
         this.act({ ...m, id: conn.pid }, ws);
     }
+  }
+
+  /** The last lines of the table chat, oldest first. */
+  private chatHistory(): TableChat[] {
+    return this.sql
+      .exec<TableChat & Record<string, SqlStorageValue>>(
+        'SELECT id, at, uid, name, text FROM chat ORDER BY id DESC LIMIT ?',
+        KEEP_CHAT,
+      )
+      .toArray()
+      .reverse();
+  }
+
+  /** A line of table chat: only the sockets connected to this table get it (seated or watching). */
+  private chat(ws: WebSocket, conn: Conn, text: string) {
+    const now = Date.now();
+    const recent = (conn.chat ?? []).filter((t) => now - t < CHAT_WINDOW_MS);
+    if (recent.length >= CHAT_BURST) return this.fail(ws, 'rate_limited', 'พิมพ์เร็วไปหน่อย รอสักครู่');
+    conn.chat = [...recent, now];
+    ws.serializeAttachment(conn);
+    const id = this.sql
+      .exec<{ id: number }>(
+        'INSERT INTO chat(at, uid, name, text) VALUES (?, ?, ?, ?) RETURNING id',
+        now,
+        conn.pid,
+        conn.name,
+        text,
+      )
+      .one().id;
+    this.sql.exec('DELETE FROM chat WHERE id <= ?', id - KEEP_CHAT);
+    this.broadcast({ v: 1, t: 'chat', msg: { id, at: now, uid: conn.pid, name: conn.name, text } });
   }
 
   /** Seat a person or a bot, taking the buy-in into escrow first in chips games (and returning it if refused). */
@@ -314,6 +384,21 @@ export class TableDO extends DurableObject<Env> {
     for (const seat of this.seats()) {
       if (!seat || seat.bot || online.has(seat.id)) continue;
       if (this.act({ t: 'leave', id: seat.id }, null)) await this.refund(seat.id, seat.chips);
+    }
+    await this.botsLeaveIfAlone();
+  }
+
+  /**
+   * Bots only play with people: once the last person has left the seats (between rounds), the bots get up
+   * too and their chips go back, so the next person finds a fresh, empty table.
+   */
+  private async botsLeaveIfAlone() {
+    if (!this.game || this.status().live) return;
+    const seats = this.seats();
+    if (seats.some((x) => x && !x.bot)) return;
+    for (const bot of seats) {
+      if (!bot?.bot) continue;
+      if (this.act({ t: 'leave', id: bot.id }, null)) await this.refund(bot.id, bot.chips);
     }
   }
 
@@ -392,16 +477,41 @@ export class TableDO extends DurableObject<Env> {
       seats: seats.length,
       rules: st.rules,
       next: st.next,
+      ...(g.position ? { board: g.position(this.s) } : {}),
     };
   }
 
-  /** Tell the house who sits here and the rules, only when it changed. */
+  /**
+   * Tell the house who sits here and the rules, only when it changed. A change of the board position alone is
+   * throttled (at most one report per BOARD_REPORT_MS, the latest position wins); anything else goes at once, with
+   * the position as it is then, so the end of a game is never late.
+   */
   private report() {
     if (this.space === 'default' || !this.game) return;
     const summary = this.summary();
-    const key = JSON.stringify(summary);
-    if (key === this.lastSummary) return;
+    const { board, ...rest } = summary;
+    const key = JSON.stringify(rest);
+    if (key === this.lastSummary && (board ?? '') === this.lastBoard) return;
+    const now = Date.now();
+    if (key === this.lastSummary && now - this.lastSentAt < BOARD_REPORT_MS) {
+      if (!this.boardTimer) {
+        this.boardTimer = true;
+        const wait = BOARD_REPORT_MS - (now - this.lastSentAt);
+        this.ctx.waitUntil(
+          new Promise<void>((done) =>
+            setTimeout(() => {
+              this.boardTimer = false;
+              this.report();
+              done();
+            }, wait),
+          ),
+        );
+      }
+      return;
+    }
     this.lastSummary = key;
+    this.lastBoard = board ?? '';
+    this.lastSentAt = now;
     this.ctx.waitUntil(
       this.house
         .tableUpdate(summary)

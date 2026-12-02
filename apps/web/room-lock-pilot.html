@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Room lock pilot</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Kanit:wght@500;600;700&display=swap">
+<style>
+  :root {
+    --bg: #f6efe0; --paper: #fffaf0; --ink: #2b2418; --ink2: #6e6350;
+    --card: #fff; --card-2: #f5f4f0; --line: #e7e5df; --accent: #4a4fe0; --accent-soft: #ececfd; --chili: #d64541; --leaf: #2f9e5b;
+    --f-body: "Anuphan", "Noto Sans Thai", "Leelawadee UI", "Thonburi", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--f-body); }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 18px; margin: 0 0 2px; }
+  p.sub { margin: 0 0 12px; color: var(--ink2); font-size: 13px; }
+  section { background: var(--paper); border: 2px solid var(--ink); border-radius: 12px; padding: 16px; margin: 0 0 20px; }
+  .row { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+  .box { border: 2px solid var(--ink); border-radius: 12px; background: #fff; padding: 8px; }
+  .box > b { display: block; font-size: 13px; margin-bottom: 6px; }
+  .stage { position: relative; overflow: hidden; border-radius: 8px; border: 2px solid var(--ink); background: #4b7a3f; }
+  .stage canvas { display: block; image-rendering: pixelated; }
+  .tip { background: #fff3c9; border: 2px solid var(--ink); border-radius: 12px; padding: 8px 12px; font-size: 13px; margin: 0 0 12px; }
+  /* the name plate over a private room's door: the game draws it on the canvas, a white pill with a lock */
+  .plate { position: absolute; transform: translateY(-50%); display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px 0 9px;
+           border-radius: 18px; background: #fff; font: 600 14px/1 var(--f-body); color: var(--ink); box-shadow: 0 1px 5px rgba(0, 0, 0, .38); white-space: nowrap; z-index: 3; }
+  .plate svg { width: 21px; height: 21px; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .plate.locked svg { stroke: var(--chili); }
+  .plate.open svg { stroke: var(--leaf); }
+  .plate.vacant { background: rgba(255, 255, 255, .9); box-shadow: none; border: 1.5px dashed var(--leaf); color: var(--ink); }
+  .plate.vacant svg { stroke: var(--leaf); }
+  /* the visitor's knock card (the game's .rcard.visit) */
+  .rcard { position: relative; margin: 8px auto 0; width: 300px; padding: 12px 14px; border-radius: 14px; background: #fff;
+           box-shadow: 0 0 0 1px var(--line), 0 8px 24px rgba(37, 42, 71, .18); display: flex; flex-direction: column; gap: 8px; z-index: 4; }
+  .rcard b { font-weight: 600; line-height: 1.3; font-size: 14px; }
+  .rc-line { display: flex; align-items: center; gap: 8px; }
+  .rc-lock { display: inline-flex; width: 26px; height: 26px; align-items: center; justify-content: center; border-radius: 50%; background: #fdeaea; }
+  .rc-lock svg { width: 16px; height: 16px; fill: none; stroke: var(--chili); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .rc-note { color: #646a85; font-size: 12px; }
+  .rc-btns { display: flex; gap: 6px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 5px 12px; border-radius: 10px; background: var(--card-2); color: var(--ink);
+         font: 500 13px var(--f-body); border: 1px solid var(--line); }
+  .btn.primary { background: var(--accent); color: #fff; border-color: transparent; flex: 1; }
+  .btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .cap { font-size: 12px; color: var(--ink2); margin: 6px 0 0; max-width: 480px; }
+</style>
+</head>
+<body>
+<h1>ล็อกห้องส่วนตัวแล้ว ประตูควรโผล่ไหม</h1>
+<p class="sub">ผนังและช่องประตูมาจากตัวสร้างห้องของเกมจริง (วาดด้วยโค้ดเดียวกับในเกม) ขยาย 3 เท่า · ประตูไม้จากแคตตาล็อกของแต่ง (door-wood) · ป้ายชื่อและการ์ดเคาะประตูหน้าตาเหมือนในเกม</p>
+<div class="tip">สามแบบ: แต่ละแบบแสดงตอนไม่ล็อก ตอนล็อก และสิ่งที่คนมาเยี่ยมเห็นตอนเดินมาที่ประตูที่ล็อก · เกมตอนนี้ช่องประตูเป็นแค่ช่องว่าง (เครื่องมือประตูเจาะช่องในผนัง ไม่มีบานประตู) มีเพียงป้ายชื่อที่เป็นกุญแจแดง</div>
+<div id="app"></div>
+<script type="module" src="/src/art/room-lock-pilot.ts"></script>
+</body>
+</html>

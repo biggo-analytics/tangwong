@@ -47,31 +47,24 @@ async function expectErased(id: string, cookie: string) {
 }
 
 describe('idle houses', () => {
-  it('a house nobody entered for HOUSE_IDLE_DAYS erases itself with its tables, chips and files', async () => {
+  it('a house nobody entered for a year is never erased: the alarm leaves it alone and no idle alarm is set', async () => {
     const { a, id } = await houseWithStuff();
-    await ageHouse(id, 91);
-    expect(await runDurableObjectAlarm(spaceOf(id))).toBe(true);
-    await expectErased(id, a.cookie);
-  });
-
-  it('a house that was used recently stays, and its idle deadline is set', async () => {
-    const { a, id } = await houseWithStuff();
-    await ageHouse(id, 30);
+    await ageHouse(id, 400);
     await runDurableObjectAlarm(spaceOf(id));
     expect((await api(`/api/houses/${id}`, { cookie: a.cookie })).status).toBe(200);
+    expect((await env.FILES.get(env.FILES.idFromName(id)).list()).files).toHaveLength(1);
     await runInDurableObject(spaceOf(id), async (_o: SpaceDO, state) => {
-      const at = await state.storage.getAlarm();
-      expect(at).toBeGreaterThan(Date.now() + 50 * DAY);
+      expect(await state.storage.getAlarm()).toBeNull();
     });
   });
 
-  it('nobody is erased while someone is inside', async () => {
+  it('the operator sweep is gone, and idle houses are still listed (and survive)', async () => {
     const { a, id } = await houseWithStuff();
-    const ca = await connect<M>(`/api/houses/${id}/ws`, a.cookie);
-    await ca.next('welcome');
-    await ageHouse(id, 120);
-    expect(await spaceOf(id).expireIfIdle()).toBe(false);
-    ca.ws.close();
+    await ageHouse(id, 400);
+    expect((await api('/api/admin/sweep', { body: {}, headers: auth, origin: null })).status).toBe(404);
+    const { houses } = await json<{ houses: { id: string }[] }>(api('/api/admin/houses', { headers: auth }));
+    expect(houses.some((h) => h.id === id)).toBe(true);
+    expect((await api(`/api/houses/${id}`, { cookie: a.cookie })).status).toBe(200);
   });
 });
 
@@ -82,13 +75,11 @@ describe('operator tools', () => {
     expect((await api('/api/admin/houses', { headers: auth })).status).toBe(200);
   });
 
-  it('list houses, show a summary, erase one, and sweep idle ones', async () => {
+  it('list houses, show a summary and erase one', async () => {
     const one = await houseWithStuff();
-    const two = await houseWithStuff();
-    const { houses, idleDays } = await json<{ houses: { id: string; name: string }[]; idleDays: number }>(
+    const { houses } = await json<{ houses: { id: string; name: string }[] }>(
       api('/api/admin/houses', { headers: auth }),
     );
-    expect(idleDays).toBe(90);
     expect(houses.find((h) => h.id === one.id)?.name).toBe('บ้านเงียบ');
     const { house } = await json<{ house: { members: number; online: number } }>(
       api(`/api/admin/houses/${one.id}`, { headers: auth }),
@@ -102,11 +93,6 @@ describe('operator tools', () => {
     expect((await api(`/api/admin/houses/${one.id}/delete`, { body: {}, headers: auth, origin: null })).status).toBe(
       404,
     );
-
-    await ageHouse(two.id, 100);
-    const sweep = await json<{ erased: string[] }>(api('/api/admin/sweep', { body: {}, headers: auth, origin: null }));
-    expect(sweep.erased).toContain(two.id);
-    await expectErased(two.id, two.a.cookie);
   });
 
   it('erase what a removed member wrote, keeping the ban under a neutral name', async () => {

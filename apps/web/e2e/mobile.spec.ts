@@ -90,13 +90,18 @@ test('the house works on a phone: drawer menu, joystick, dock and chat', async (
   // the drawer replaces the desktop rail and side panel
   await p.getByRole('button', { name: /เมนูบ้าน/ }).click();
   const side = p.getByRole('complementary', { name: 'คนและวงในบ้าน' });
-  await expect(side.getByText('วงในบ้าน')).toBeInViewport();
+  await expect(side.getByRole('heading', { name: 'ห้อง', exact: true })).toBeInViewport();
   await side.getByRole('navigation').getByRole('button', { name: 'บอร์ด' }).click();
   await expect(p.getByRole('dialog', { name: 'บอร์ดใต้ถุน' })).toBeVisible();
   await p.keyboard.press('Escape');
   await expect(side.getByText('วงในบ้าน')).not.toBeInViewport();
 
   await p.getByRole('button', { name: 'แชท', exact: true }).click();
+  // a phone shows the list first; tapping a room opens it full width
+  await p
+    .locator('.chat')
+    .getByRole('button', { name: /ห้องรวม/ })
+    .click();
   await p.getByLabel('ข้อความ').fill('เล่นจากมือถือ');
   await p.getByRole('button', { name: 'ส่ง' }).click();
   await expect(p.locator('.chat').getByText('เล่นจากมือถือ')).toBeInViewport();

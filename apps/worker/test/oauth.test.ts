@@ -54,6 +54,7 @@ describe('sign in with Google or LINE', () => {
     const { url, flow } = await start('line');
     expect(url.origin + url.pathname).toBe('https://access.line.me/oauth2/v2.1/authorize');
     expect(url.searchParams.get('scope')).toBe('openid profile');
+    expect((await start('google')).url.searchParams.get('scope')).toBe('openid profile email');
     expect(url.searchParams.get('code_challenge_method')).toBe('S256');
     expect(url.searchParams.get('redirect_uri')).toBe(`${ORIGIN}/api/auth/line/callback`);
     expect(url.searchParams.get('client_id')).toBe('1650000000');
@@ -74,7 +75,7 @@ describe('sign in with Google or LINE', () => {
     });
     const r1 = await callback('google', s1.flow, { code: 'abc', state: s1.state }, guest.cookie);
     expect(r1.status).toBe(302);
-    expect(r1.headers.get('Location')).toBe(`/h/${house.id}`);
+    expect(r1.headers.get('Location')).toBe(`/h/${house.id}?login=linked`);
     expect(calls[0]!.url).toBe('https://oauth2.googleapis.com/token');
     expect(calls[0]!.body).toContain('code_verifier=');
     const linked = sessionOf(r1)!;
@@ -150,7 +151,57 @@ describe('sign in with Google or LINE', () => {
       nonce: s.nonce,
     });
     const r = await callback('line', s.flow, { code: 'c', state: s.state });
-    expect(r.headers.get('Location')).toBe('/');
+    expect(r.headers.get('Location')).toBe('/?login=new');
+  });
+
+  it('lists the sign-ins linked to an account and unlinks one at a time', async () => {
+    const guest = await signup('สองบัญชี');
+    // link two Google accounts to the same person
+    const link = async (sub: string, name: string, cookie: string) => {
+      const st = await start('google', cookie, '/');
+      vi.restoreAllMocks();
+      provide({
+        iss: 'https://accounts.google.com',
+        aud: 'google-test-client',
+        sub,
+        exp: Date.now() / 1000 + 600,
+        nonce: st.nonce,
+        name,
+        email: `${sub}@gmail.com`,
+      });
+      return callback('google', st.flow, { code: 'c', state: st.state }, cookie);
+    };
+    const r1 = await link('g-first', 'บัญชีแรก', guest.cookie);
+    const c1 = sessionOf(r1)!;
+    const r2 = await link('g-second', 'บัญชีสอง', c1);
+    expect(r2.headers.get('Location')).toBe('/?login=linked');
+    const c2 = sessionOf(r2)!;
+    const { links } = await json<{
+      links: { id: string; provider: string; label: string | null; email: string | null }[];
+    }>(api('/api/me/links', { cookie: c2 }));
+    expect(links.map((l) => [l.provider, l.label, l.email])).toEqual([
+      ['google', 'บัญชีแรก', 'g-first@gmail.com'],
+      ['google', 'บัญชีสอง', 'g-second@gmail.com'],
+    ]);
+
+    // someone else cannot unlink them, and a made-up id is refused
+    const other = await signup('คนอื่น');
+    expect((await api(`/api/me/links/${links[0]!.id}/delete`, { body: {}, cookie: other.cookie })).status).toBe(404);
+    expect((await api('/api/me/links/not-an-id/delete', { body: {}, cookie: c2 })).status).toBe(404);
+
+    // unlink the first: one left, still a linked account
+    const u1 = await json<{ left: number }>(api(`/api/me/links/${links[0]!.id}/delete`, { body: {}, cookie: c2 }));
+    expect(u1.left).toBe(1);
+    // that Google account now makes a new person instead of signing in as this one
+    const again = await link('g-first', 'บัญชีแรก', '');
+    expect(again.headers.get('Location')).toBe('/?login=new');
+
+    // unlink the last: the account stays on this device, without a provider
+    const u2 = await api(`/api/me/links/${links[1]!.id}/delete`, { body: {}, cookie: c2 });
+    expect(((await u2.json()) as { left: number }).left).toBe(0);
+    const me = await json<{ me: { uid: string; provider?: string } }>(api('/api/me', { cookie: sessionOf(u2)! }));
+    expect(me.me.uid).toBe(guest.uid);
+    expect(me.me.provider).toBeUndefined();
   });
 
   it('returns 404 for unknown providers', async () => {

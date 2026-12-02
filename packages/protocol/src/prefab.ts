@@ -1,0 +1,589 @@
+// Ready-made rooms ("ห้องพร้อมใช้"): one tap places a room with its floor, walls, doors and furniture, all in one
+// transaction. The house server and the web client both read this one list, so they always agree on what a template
+// is and whether it fits. The templates follow the approved mockup (apps/web/rooms-pilot.html) with real catalog items
+// (apps/web/src/art/decor.json): after placing, every piece is ordinary furniture that can be moved or deleted.
+//
+// The list is self-contained on purpose: the server does not know the catalog, so each piece carries the picture size
+// and kind it was authored with (a web test checks them against the catalog). Positions are map px measured from the
+// top-left corner of the room's footprint to the bottom-left of the picture (the same anchor as decor.x / decor.y).
+import {
+  type Anchor,
+  type Check,
+  checkCorridor,
+  checkLand,
+  checkRoom,
+  checkWall,
+  derive,
+  type Layout,
+  type LayoutReason,
+  MAX_DOORS,
+  type Room,
+  TILE,
+  type TileRect,
+  toggleDoor,
+  withoutOrphanDoors,
+} from './layout';
+
+export type PrefabKind = 'stand' | 'floor' | 'wall';
+export interface PrefabPiece {
+  item: string;
+  dx: number;
+  dy: number;
+  /** The picture's size (art px) and kind as in the catalog. */
+  w: number;
+  h: number;
+  kind: PrefabKind;
+  /** Which picture (a seat's facing) and whether it is mirrored; default 0 / false. */
+  turn?: number;
+  flip?: boolean;
+  /** Stands on another piece (a monitor on a desk): allowed to overlap it. */
+  on?: boolean;
+}
+export interface Prefab {
+  id: string;
+  name: string;
+  /** One line about what is in it. */
+  sub: string;
+  /** A private room: it can have an owner (the plate on its door, a lock, knocking). */
+  private?: boolean;
+  /** Footprint in tiles, walls included. */
+  w: number;
+  h: number;
+  /** Style ids of the floor and walls (see the rooms atlas). */
+  floor: number;
+  wall: number;
+  /** Doors in the room's own walls, in tiles from the footprint's top-left corner. */
+  doors: TileRect[];
+  /** Interior walls (partitions), in tiles from the footprint's top-left corner. */
+  walls: TileRect[];
+  /** Furniture, in the order it is placed (a piece that stands on another comes after it). */
+  pieces: PrefabPiece[];
+}
+
+export const PREFAB_ID = /^[a-z0-9-]{1,24}$/;
+
+export const PREFABS: readonly Prefab[] = [
+  {
+    id: 'office-8',
+    name: 'ออฟฟิศ 8 ที่นั่ง',
+    sub: 'โต๊ะทำงาน 8 ตัว ไวท์บอร์ด ตู้ขายขนม ตู้กดน้ำ เครื่องพิมพ์ และโซฟานั่งรอ',
+    w: 19,
+    h: 14,
+    floor: 5,
+    wall: 1,
+    doors: [{ x: 7, y: 13, w: 2, h: 1 }],
+    walls: [],
+    pieces: [
+      // desks and PC sets as in the first mockup (whole LimeZu sets on whole wide desks), each desk a little different
+      { item: 'desk-wide-cream', dx: 20, dy: 104, w: 41, h: 23, kind: 'stand' },
+      { item: 'desk-wide-beige', dx: 72, dy: 104, w: 41, h: 23, kind: 'stand' },
+      { item: 'desk-wide-white', dx: 132, dy: 104, w: 41, h: 23, kind: 'stand' },
+      { item: 'desk-wide-beige', dx: 185, dy: 104, w: 41, h: 23, kind: 'stand' },
+      { item: 'desk-wide-beige', dx: 20, dy: 163, w: 41, h: 23, kind: 'stand' },
+      { item: 'desk-wide-cream', dx: 72, dy: 163, w: 41, h: 23, kind: 'stand' },
+      { item: 'desk-wide-beige', dx: 132, dy: 163, w: 41, h: 23, kind: 'stand' },
+      { item: 'desk-wide-white', dx: 185, dy: 163, w: 41, h: 23, kind: 'stand' },
+      // the PC sets lie on the desk top (drawn over the desk through TOP_BIAS)
+      { item: 'pc-setup-1', dx: 22, dy: 92, w: 36, h: 26, kind: 'stand', on: true },
+      { item: 'pc-setup-2', dx: 72, dy: 92, w: 42, h: 23, kind: 'stand', on: true },
+      { item: 'pc-printer-setup', dx: 134, dy: 92, w: 37, h: 23, kind: 'stand', on: true },
+      { item: 'pc-setup-3', dx: 187, dy: 92, w: 36, h: 26, kind: 'stand', on: true },
+      { item: 'pc-setup-2', dx: 20, dy: 151, w: 42, h: 23, kind: 'stand', on: true },
+      { item: 'pc-printer-setup-2', dx: 74, dy: 151, w: 37, h: 23, kind: 'stand', on: true },
+      { item: 'pc-setup-2', dx: 132, dy: 151, w: 42, h: 23, kind: 'stand', on: true },
+      { item: 'pc-setup-1', dx: 187, dy: 151, w: 36, h: 26, kind: 'stand', on: true },
+      { item: 'office-chair-grey', dx: 32, dy: 121, w: 16, h: 21, kind: 'stand', turn: 2 },
+      { item: 'office-chair-orange', dx: 84, dy: 121, w: 16, h: 21, kind: 'stand', turn: 2 },
+      { item: 'office-chair-grey', dx: 144, dy: 121, w: 16, h: 21, kind: 'stand', turn: 2 },
+      { item: 'office-chair-orange', dx: 197, dy: 121, w: 16, h: 21, kind: 'stand', turn: 2 },
+      { item: 'office-chair-orange', dx: 32, dy: 180, w: 16, h: 21, kind: 'stand', turn: 2 },
+      { item: 'office-chair-grey', dx: 84, dy: 180, w: 16, h: 21, kind: 'stand', turn: 2 },
+      { item: 'office-chair-grey', dx: 144, dy: 180, w: 16, h: 21, kind: 'stand', turn: 2 },
+      { item: 'office-chair-orange', dx: 197, dy: 180, w: 16, h: 21, kind: 'stand', turn: 2 },
+      { item: 'plant-office', dx: 19, dy: 51, w: 16, h: 28, kind: 'stand' },
+      { item: 'chart-board', dx: 56, dy: 28, w: 30, h: 23, kind: 'wall' },
+      { item: 'office-shelf', dx: 90, dy: 51, w: 30, h: 30, kind: 'stand' },
+      { item: 'team-photo', dx: 134, dy: 26, w: 24, h: 20, kind: 'wall' },
+      { item: 'pie-board', dx: 170, dy: 28, w: 30, h: 23, kind: 'wall' },
+      { item: 'art-red', dx: 216, dy: 25, w: 14, h: 17, kind: 'wall' },
+      { item: 'vending', dx: 235, dy: 62, w: 23, h: 34, kind: 'stand' },
+      { item: 'water-cooler', dx: 262, dy: 59, w: 14, h: 30, kind: 'stand' },
+      { item: 'printer-desk-3', dx: 237, dy: 131, w: 26, h: 27, kind: 'stand' },
+      { item: 'drawer-blue-tall', dx: 266, dy: 130, w: 15, h: 22, kind: 'stand' },
+      { item: 'sofa-grey', dx: 229, dy: 199, w: 31, h: 24, kind: 'stand' },
+      { item: 'plant-office', dx: 270, dy: 206, w: 16, h: 28, kind: 'stand' },
+      { item: 'plant-office', dx: 19, dy: 202, w: 16, h: 28, kind: 'stand' },
+    ],
+  },
+  {
+    id: 'private-work',
+    private: true,
+    name: 'ห้องส่วนตัว (ทำงาน)',
+    sub: 'โต๊ะทำงานประจำ ชั้นหนังสือ ตู้เอกสาร และมุมโซฟาอ่านหนังสือ',
+    w: 11,
+    h: 10,
+    floor: 0,
+    wall: 0,
+    doors: [{ x: 4, y: 9, w: 2, h: 1 }],
+    walls: [],
+    pieces: [
+      { item: 'window-wood', dx: 40, dy: 23, w: 25, h: 20, kind: 'wall' },
+      { item: 'sea-picture', dx: 82, dy: 22, w: 30, h: 16, kind: 'wall' },
+      { item: 'desk-wide-beige', dx: 40, dy: 85, w: 41, h: 23, kind: 'stand' },
+      { item: 'pc-setup-2', dx: 40, dy: 73, w: 42, h: 23, kind: 'stand', on: true },
+      { item: 'office-chair-grey', dx: 52, dy: 102, w: 16, h: 21, kind: 'stand', turn: 2 },
+      { item: 'bookshelf', dx: 106, dy: 62, w: 32, h: 34, kind: 'stand' },
+      { item: 'plant-office-small', dx: 147, dy: 66, w: 12, h: 26, kind: 'stand' },
+      { item: 'drawer-blue-tall', dx: 19, dy: 69, w: 15, h: 22, kind: 'stand' },
+      { item: 'rug-gold-big', dx: 83, dy: 138, w: 60, h: 40, kind: 'floor' },
+      { item: 'sofa-grey', dx: 98, dy: 133, w: 31, h: 24, kind: 'stand' },
+      { item: 'floor-lamp-white', dx: 144, dy: 133, w: 15, h: 34, kind: 'stand' },
+      { item: 'plant-office', dx: 19, dy: 142, w: 16, h: 28, kind: 'stand' },
+    ],
+  },
+  {
+    id: 'private-rest',
+    private: true,
+    name: 'ห้องส่วนตัว (พักผ่อน)',
+    sub: 'เตียงนอน ตู้ข้างเตียง ตู้เสื้อผ้า โซฟา และพรม',
+    w: 11,
+    h: 10,
+    floor: 6,
+    wall: 6,
+    doors: [{ x: 4, y: 9, w: 2, h: 1 }],
+    walls: [],
+    pieces: [
+      { item: 'string-lights', dx: 22, dy: 13, w: 27, h: 10, kind: 'wall' },
+      { item: 'window-wood', dx: 76, dy: 26, w: 25, h: 20, kind: 'wall' },
+      { item: 'bed-grey-blue', dx: 21, dy: 71, w: 36, h: 25, kind: 'stand' },
+      { item: 'nightstand', dx: 58, dy: 64, w: 16, h: 20, kind: 'stand' },
+      { item: 'lamp-cream', dx: 60, dy: 50, w: 12, h: 16, kind: 'stand', on: true },
+      { item: 'wardrobe-wide-white', dx: 112, dy: 72, w: 31, h: 36, kind: 'stand' },
+      { item: 'rug-navy-square', dx: 104, dy: 138, w: 30, h: 30, kind: 'floor' },
+      { item: 'sofa-grey', dx: 105, dy: 124, w: 31, h: 24, kind: 'stand' },
+      { item: 'plant-small', dx: 142, dy: 139, w: 18, h: 31, kind: 'stand' },
+      { item: 'floor-lamp-white', dx: 144, dy: 99, w: 15, h: 34, kind: 'stand' },
+    ],
+  },
+  {
+    id: 'private-suite',
+    private: true,
+    name: 'ห้องส่วนตัว (ทำงาน + พักผ่อน)',
+    sub: 'ห้องของเจ้าของคนเดียว: ฝั่งทำงาน (โต๊ะ ชั้นหนังสือ โซฟา) กับฝั่งพักผ่อน (เตียง ตู้เสื้อผ้า โซฟา) มีกำแพงกั้นและช่องทางเดินทะลุถึงกัน',
+    w: 21,
+    h: 10,
+    floor: 0,
+    wall: 0,
+    // one door to the corridor on the work side; the partition (tile 10) stops short of the south wall: the doorway
+    doors: [{ x: 4, y: 9, w: 2, h: 1 }],
+    walls: [{ x: 10, y: 2, w: 1, h: 5 }],
+    pieces: [
+      { item: 'window-wood', dx: 40, dy: 23, w: 25, h: 20, kind: 'wall' },
+      { item: 'sea-picture', dx: 82, dy: 22, w: 30, h: 16, kind: 'wall' },
+      { item: 'desk-wide-beige', dx: 40, dy: 85, w: 41, h: 23, kind: 'stand' },
+      { item: 'pc-setup-2', dx: 40, dy: 73, w: 42, h: 23, kind: 'stand', on: true },
+      { item: 'office-chair-grey', dx: 52, dy: 102, w: 16, h: 21, kind: 'stand', turn: 2 },
+      { item: 'bookshelf', dx: 106, dy: 62, w: 32, h: 34, kind: 'stand' },
+      { item: 'plant-office-small', dx: 147, dy: 66, w: 12, h: 26, kind: 'stand' },
+      { item: 'drawer-blue-tall', dx: 19, dy: 69, w: 15, h: 22, kind: 'stand' },
+      { item: 'rug-gold-big', dx: 81, dy: 138, w: 60, h: 40, kind: 'floor' },
+      { item: 'sofa-grey', dx: 96, dy: 133, w: 31, h: 24, kind: 'stand' },
+      { item: 'floor-lamp-white', dx: 38, dy: 142, w: 15, h: 34, kind: 'stand' },
+      { item: 'plant-office', dx: 19, dy: 142, w: 16, h: 28, kind: 'stand' },
+      // the rest half: the private-rest layout, 10 tiles (160 px) to the right
+      { item: 'string-lights', dx: 182, dy: 13, w: 27, h: 10, kind: 'wall' },
+      { item: 'window-wood', dx: 236, dy: 26, w: 25, h: 20, kind: 'wall' },
+      { item: 'bed-grey-blue', dx: 181, dy: 71, w: 36, h: 25, kind: 'stand' },
+      { item: 'nightstand', dx: 218, dy: 64, w: 16, h: 20, kind: 'stand' },
+      { item: 'lamp-cream', dx: 220, dy: 50, w: 12, h: 16, kind: 'stand', on: true },
+      { item: 'wardrobe-wide-white', dx: 272, dy: 72, w: 31, h: 36, kind: 'stand' },
+      { item: 'rug-navy-square', dx: 264, dy: 138, w: 30, h: 30, kind: 'floor' },
+      { item: 'sofa-grey', dx: 265, dy: 124, w: 31, h: 24, kind: 'stand' },
+      { item: 'plant-small', dx: 302, dy: 139, w: 18, h: 31, kind: 'stand' },
+      { item: 'floor-lamp-white', dx: 304, dy: 99, w: 15, h: 34, kind: 'stand' },
+    ],
+  },
+  {
+    id: 'pantry',
+    name: 'แพนทรี',
+    sub: 'ตู้เย็น ตู้เย็นใหญ่เก็บอาหาร ซิงค์ล้างจาน เคาน์เตอร์ เครื่องผสมอาหาร เครื่องปิ้งขนมปัง ขวดน้ำดื่ม ตู้กดน้ำ ตู้แช่เครื่องดื่ม และโต๊ะกินข้าว 2 ตัวพร้อมอาหาร นั่งได้ 8 คน',
+    w: 14,
+    h: 10,
+    floor: 1,
+    wall: 8,
+    doors: [{ x: 6, y: 9, w: 2, h: 1 }],
+    walls: [],
+    pieces: [
+      { item: 'fridge-white-tall', dx: 21, dy: 56, w: 16, h: 36, kind: 'stand' },
+      { item: 'fridge-double-steel', dx: 40, dy: 58, w: 29, h: 36, kind: 'stand' },
+      { item: 'counter-wood-drawer', dx: 70, dy: 56, w: 29, h: 14, kind: 'stand' },
+      { item: 'counter-wood-drawer', dx: 99, dy: 56, w: 29, h: 14, kind: 'stand' },
+      { item: 'counter-wood-drawer', dx: 129, dy: 56, w: 29, h: 14, kind: 'stand' },
+      // on the counters: separate pieces that lie on the counter top (drawn over it, see TOP_BIAS)
+      { item: 'sink-basin-top', dx: 73, dy: 49, w: 24, h: 10, kind: 'stand', on: true },
+      { item: 'mixer', dx: 102, dy: 47, w: 15, h: 15, kind: 'stand', on: true },
+      { item: 'water-bottles', dx: 118, dy: 48, w: 11, h: 18, kind: 'stand', on: true },
+      { item: 'toaster-grey', dx: 138, dy: 47, w: 13, h: 11, kind: 'stand', on: true },
+      { item: 'water-cooler', dx: 162, dy: 59, w: 14, h: 30, kind: 'stand' },
+      { item: 'vending-snack', dx: 182, dy: 59, w: 18, h: 23, kind: 'stand' },
+      { item: 'hang-utensils-rack', dx: 112, dy: 24, w: 32, h: 14, kind: 'wall' },
+      { item: 'picture-forest', dx: 166, dy: 21, w: 21, h: 13, kind: 'wall' },
+      { item: 'dining-table-long-light-a', dx: 40, dy: 109, w: 30, h: 21, kind: 'stand' },
+      { item: 'dining-table-long-light-b', dx: 40, dy: 130, w: 30, h: 21, kind: 'stand' },
+      { item: 'chair-side-red', dx: 27, dy: 110, w: 13, h: 21, kind: 'stand' },
+      { item: 'chair-side-red', dx: 70, dy: 110, w: 13, h: 21, kind: 'stand', flip: true },
+      { item: 'chair-side-red', dx: 27, dy: 127, w: 13, h: 21, kind: 'stand' },
+      { item: 'chair-side-red', dx: 70, dy: 127, w: 13, h: 21, kind: 'stand', flip: true },
+      { item: 'dining-table-long-light-a', dx: 141, dy: 109, w: 30, h: 21, kind: 'stand' },
+      { item: 'dining-table-long-light-b', dx: 141, dy: 130, w: 30, h: 21, kind: 'stand' },
+      { item: 'chair-side-red', dx: 128, dy: 110, w: 13, h: 21, kind: 'stand' },
+      { item: 'chair-side-red', dx: 171, dy: 110, w: 13, h: 21, kind: 'stand', flip: true },
+      { item: 'chair-side-red', dx: 128, dy: 127, w: 13, h: 21, kind: 'stand' },
+      { item: 'chair-side-red', dx: 171, dy: 127, w: 13, h: 21, kind: 'stand', flip: true },
+      // food on the tables: separate pieces that sit on the table top (they draw over the table, see TOP_BIAS)
+      { item: 'dish-veg', dx: 41, dy: 104, w: 13, h: 11, kind: 'stand', on: true },
+      { item: 'dish-fry', dx: 56, dy: 104, w: 14, h: 12, kind: 'stand', on: true },
+      { item: 'dish-salad', dx: 45, dy: 120, w: 12, h: 11, kind: 'stand', on: true },
+      { item: 'dish-pizza', dx: 57, dy: 121, w: 12, h: 10, kind: 'stand', on: true },
+      { item: 'dish-fire', dx: 142, dy: 104, w: 14, h: 12, kind: 'stand', on: true },
+      { item: 'dish-veg', dx: 157, dy: 104, w: 13, h: 11, kind: 'stand', on: true },
+      { item: 'dish-curry', dx: 146, dy: 120, w: 12, h: 10, kind: 'stand', on: true },
+      { item: 'dish-rice', dx: 157, dy: 121, w: 13, h: 10, kind: 'stand', on: true },
+      { item: 'plant-office', dx: 190, dy: 142, w: 16, h: 28, kind: 'stand' },
+    ],
+  },
+  {
+    id: 'bath',
+    name: 'ห้องน้ำ',
+    sub: 'ห้องสุขา 3 ห้องบานกระจก (มีกำแพงกั้นจากอ่างล้างมือ) อ่างล้างมือพร้อมกระจก ถังขยะ และพรมเช็ดเท้า',
+    w: 11,
+    h: 8,
+    floor: 3,
+    wall: 4,
+    doors: [{ x: 4, y: 7, w: 2, h: 1 }],
+    // one partition remains, between the stalls and the basin (the stall picture has its own dividers)
+    walls: [{ x: 6, y: 2, w: 1, h: 3 }],
+    pieces: [
+      { item: 'toilet-stalls-3', dx: 22, dy: 64, w: 61, h: 51, kind: 'stand' },
+      { item: 'sink-vanity-mirror-2', dx: 114, dy: 66, w: 31, h: 34, kind: 'stand' },
+      { item: 'bin-grey', dx: 147, dy: 108, w: 12, h: 13, kind: 'stand' },
+      { item: 'doormat-beige', dx: 66, dy: 110, w: 29, h: 15, kind: 'floor' },
+      { item: 'plant-office-small', dx: 20, dy: 110, w: 12, h: 26, kind: 'stand' },
+    ],
+  },
+];
+
+export const prefabById = (id: string): Prefab | undefined => PREFABS.find((p) => p.id === id);
+
+/** Place a template with its top-left tile at (x, y): the room, the walls and doors in it, and the furniture. */
+export interface PrefabOp {
+  t: 'room.prefab';
+  prefab: string;
+  x: number;
+  y: number;
+}
+
+export const prefabRect = (p: Prefab, x: number, y: number): TileRect => ({ x, y, w: p.w, h: p.h });
+const shift = (r: TileRect, x: number, y: number): TileRect => ({ x: r.x + x, y: r.y + y, w: r.w, h: r.h });
+export const prefabWalls = (p: Prefab, x: number, y: number): TileRect[] => p.walls.map((r) => shift(r, x, y));
+export const prefabDoors = (p: Prefab, x: number, y: number): TileRect[] => p.doors.map((r) => shift(r, x, y));
+
+/** The furniture of a template placed at (x, y): where each piece goes in map px. */
+export interface PlacedPiece {
+  item: string;
+  x: number;
+  y: number;
+  turn: number;
+  flip: boolean;
+}
+export const prefabPieces = (p: Prefab, x: number, y: number): PlacedPiece[] =>
+  p.pieces.map((q) => ({
+    item: q.item,
+    x: x * TILE + q.dx,
+    y: y * TILE + q.dy,
+    turn: q.turn ?? 0,
+    flip: !!q.flip,
+  }));
+
+/** Id given to the room while it is only being checked. */
+const PENDING = 2_147_000_000;
+
+/** Is every tile of this door already an opening made by a corridor (not by a door opened by hand)? */
+function doorwayOpenBy(layout: Layout, d: TileRect): boolean {
+  const holes = derive(layout).holes;
+  for (let ty = d.y; ty < d.y + d.h; ty++)
+    for (let tx = d.x; tx < d.x + d.w; tx++) if ((holes.get(`${tx},${ty}`) ?? 0) <= 0) return false;
+  return true;
+}
+
+const same = (a: TileRect, b: TileRect) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+
+/** What a checked placement adds to the layout, one room at a time (shared by single templates and whole plans). */
+function placeRoom(
+  layout: Layout,
+  decor: readonly Anchor[],
+  p: Prefab,
+  x: number,
+  y: number,
+  doors: readonly TileRect[],
+  name: string,
+  seq: { n: number },
+  /** A plan may find its doorway already opened by a corridor left by an earlier placement. */
+  openOk = false,
+): { ok: true; next: Layout } | { ok: false; reason: LayoutReason } {
+  const rect = prefabRect(p, x, y);
+  const c = checkRoom(layout, rect, decor);
+  if (!c.ok) return c;
+  const room: Room = { id: PENDING + ++seq.n, name, ...rect, floor: p.floor, wall: p.wall };
+  let next: Layout = { ...layout, rooms: [...layout.rooms, room] };
+  for (const w of prefabWalls(p, x, y)) {
+    const wc = checkWall(next, w, decor);
+    if (!wc.ok) return wc;
+    next = { ...next, walls: [...(next.walls ?? []), { id: PENDING + ++seq.n, ...w }] };
+  }
+  for (const d of doors) {
+    const r = toggleDoor(next, d.x, d.y);
+    // a corridor left by an earlier placement may already have opened a doorway that covers this door: it is open, so
+    // the door is satisfied (the worker still adds its own door row, which changes nothing)
+    if (!r.ok && openOk && r.reason === 'door_exists' && doorwayOpenBy(next, d)) continue;
+    if (!r.ok) return r;
+    // a door left behind in the same place (rooms deleted earlier leave their doors): it fits, so it is reused
+    if (r.action === 'remove' && same(r.rect, d)) continue;
+    if (r.action !== 'add' || r.rect.x !== d.x || r.rect.y !== d.y || r.rect.w !== d.w || r.rect.h !== d.h)
+      return { ok: false, reason: 'door_exists' as LayoutReason };
+    next = { ...next, doors: [...(next.doors ?? []), { id: PENDING + ++seq.n, ...d }] };
+  }
+  if ((next.doors ?? []).length > MAX_DOORS) return { ok: false, reason: 'limit' };
+  return { ok: true, next };
+}
+
+/**
+ * Can this template go here? The same rules as building by hand, all at once: the footprint is a room that fits
+ * (size, land, no overlap, no furniture of the house in it), its walls and doors are allowed, and the house has room
+ * for the furniture. Nothing is half placed: one failure refuses the whole thing, with the reason.
+ */
+export function checkPrefab(layout: Layout, decor: readonly Anchor[], op: PrefabOp, maxDecor: number): Check {
+  layout = withoutOrphanDoors(layout);
+  const p = prefabById(op.prefab);
+  if (!p) return { ok: false, reason: 'bad_prefab' };
+  if (decor.length + p.pieces.length > maxDecor) {
+    // the footprint is checked first so a blocked spot says why, then the furniture limit
+    const c = checkRoom(layout, prefabRect(p, op.x, op.y), decor);
+    return c.ok ? { ok: false, reason: 'decor_limit' } : c;
+  }
+  const r = placeRoom(layout, decor, p, op.x, op.y, prefabDoors(p, op.x, op.y), p.name, { n: 0 });
+  return r.ok ? { ok: true } : r;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Whole plans ("ผังออฟฟิศทั้งชุด"): land, corridors and several ready-made rooms placed together at fixed spots of
+// the map. The plan is the one approved in apps/web/rooms-pilot.html section 5. It is placed with exactly the same
+// rules, step by step on a scratch copy of the layout, so one blocked piece refuses everything and nothing is half done.
+// ---------------------------------------------------------------------------------------------------------------
+
+export interface PlanRoom {
+  prefab: string;
+  /** Top-left tile of the footprint (house tiles). */
+  x: number;
+  y: number;
+  /** The room's name when it should differ from the template's (a number for each private room). */
+  name?: string;
+  /** Doors in the room's own walls, used instead of the template's: a room south of a corridor opens on its north wall. */
+  doors?: TileRect[];
+  /** Template pieces left out of this room (items, by id). */
+  without?: string[];
+}
+export interface Plan {
+  id: string;
+  name: string;
+  sub: string;
+  /** New land plots, in the order they are added (each touches land that is already there). */
+  land: TileRect[];
+  corridors: TileRect[];
+  rooms: PlanRoom[];
+}
+
+/**
+ * The office wing. House tiles: the first house's map is 59 × 28 tiles and the meeting room stands at tiles 46 to 57.5
+ * across and 6 to 20.5 down, so new land starts at tile 59 (the plan sketch drew the same pieces from tile 58; every
+ * piece here is one tile to the east so the 2-tile lane between the meeting room and the office is on land that can be
+ * built). One main corridor (y 22 to 24) with the office, pantry, bath and 4 private rooms above it and 4 below.
+ */
+// 4 private suites (21 wide) in each row, side by side
+const PRIVATE_X = [110, 131, 152, 173];
+// a lower room's doorway (in its north wall) faces the door of the upper room across the corridor: both at x 4..5 of the room
+const NORTH_DOOR: TileRect[] = [{ x: 4, y: 0, w: 2, h: 2 }];
+export const PLANS: readonly Plan[] = [
+  {
+    id: 'office-wing',
+    name: 'ผังออฟฟิศทั้งชุด',
+    sub: 'ออฟฟิศ 8 ที่นั่ง แพนทรี ห้องน้ำ และห้องส่วนตัว 8 ห้อง ตามแนวทางเดินหลักเส้นเดียว พร้อมที่ดินและทางเดิน วางทีเดียวติดห้องประชุมเดิม',
+    land: [
+      { x: 59, y: 8, w: 21, h: 18 },
+      { x: 80, y: 12, w: 30, h: 14 },
+      { x: 110, y: 12, w: 42, h: 14 },
+      { x: 152, y: 12, w: 43, h: 14 },
+      // the lower rooms and the 2 tiles of tall wall face under them (plots are at most 64 tiles on a side)
+      { x: 110, y: 26, w: 42, h: 12 },
+      { x: 152, y: 26, w: 43, h: 12 },
+    ],
+    corridors: [
+      // the 2-tile lane between the meeting room and the office, then the main corridor, 4 tiles deep (the tall south
+      // face of the upper rooms takes its 2 upper rows; 32 is the longest piece)
+      { x: 59, y: 8, w: 2, h: 14 },
+      { x: 59, y: 22, w: 32, h: 4 },
+      { x: 91, y: 22, w: 32, h: 4 },
+      { x: 123, y: 22, w: 32, h: 4 },
+      { x: 155, y: 22, w: 32, h: 4 },
+      { x: 187, y: 22, w: 8, h: 4 },
+    ],
+    rooms: [
+      { prefab: 'office-8', x: 61, y: 8 },
+      { prefab: 'pantry', x: 82, y: 12 },
+      { prefab: 'bath', x: 97, y: 14 },
+      ...PRIVATE_X.map((x, i): PlanRoom => ({ prefab: 'private-suite', x, y: 12, name: `ห้องส่วนตัว ${i + 1}` })),
+      ...PRIVATE_X.map(
+        (x, i): PlanRoom => ({
+          prefab: 'private-suite',
+          x,
+          y: 26,
+          name: `ห้องส่วนตัว ${i + 5}`,
+          doors: NORTH_DOOR,
+          // no window on the north wall that faces the corridor
+          without: ['window-wood'],
+        }),
+      ),
+    ],
+  },
+];
+export const planById = (id: string): Plan | undefined => PLANS.find((p) => p.id === id);
+
+/** One plan room made concrete: its template, footprint, name, doors, walls and furniture at their map positions. */
+export interface PlanRoomPlaced {
+  p: Prefab;
+  rect: TileRect;
+  name: string;
+  doors: TileRect[];
+  walls: TileRect[];
+  pieces: PlacedPiece[];
+}
+/** A hung piece (picture, window) that would cover a doorway cut in the same wall is left out. */
+const hungOverDoor = (q: PrefabPiece, doors: readonly TileRect[]) =>
+  q.kind === 'wall' &&
+  doors.some((d) => q.dx < (d.x + d.w) * TILE - 4 && q.dx + q.w > d.x * TILE + 4 && q.dy - q.h < (d.y + d.h) * TILE);
+/** The template's pieces that stay when its doors are the plan's own (all of them unless the plan moves the doors). */
+export const planPiecesOf = (p: Prefab, doors: readonly TileRect[]): PrefabPiece[] =>
+  doors === p.doors ? p.pieces : p.pieces.filter((q) => !hungOverDoor(q, doors));
+export function planRoom(r: PlanRoom): PlanRoomPlaced | undefined {
+  const p = prefabById(r.prefab);
+  if (!p) return undefined;
+  const own = r.doors ?? p.doors;
+  const keep = planPiecesOf(p, own).filter((q) => !r.without?.includes(q.item));
+  return {
+    p,
+    rect: prefabRect(p, r.x, r.y),
+    name: r.name ?? p.name,
+    doors: own.map((d) => shift(d, r.x, r.y)),
+    walls: prefabWalls(p, r.x, r.y),
+    pieces: prefabPieces({ ...p, pieces: keep }, r.x, r.y),
+  };
+}
+
+/**
+ * The rectangles of `r` that are not covered by `covered`, as few as a row sweep gives: each row's free runs, joined
+ * with the same run in the row above.
+ */
+function uncovered(r: TileRect, covered: readonly TileRect[]): TileRect[] {
+  const out: TileRect[] = [];
+  let open: TileRect[] = [];
+  for (let ty = r.y; ty < r.y + r.h; ty++) {
+    const runs: [number, number][] = [];
+    let from = -1;
+    for (let tx = r.x; tx <= r.x + r.w; tx++) {
+      const free = tx < r.x + r.w && !covered.some((c) => tx >= c.x && tx < c.x + c.w && ty >= c.y && ty < c.y + c.h);
+      if (free && from < 0) from = tx;
+      if (!free && from >= 0) {
+        runs.push([from, tx]);
+        from = -1;
+      }
+    }
+    const next: TileRect[] = [];
+    for (const [a, b] of runs) {
+      const up = open.find((o) => o.x === a && o.x + o.w === b && o.y + o.h === ty);
+      if (up) {
+        up.h++;
+        next.push(up);
+      } else {
+        const n = { x: a, y: ty, w: b - a, h: 1 };
+        out.push(n);
+        next.push(n);
+      }
+    }
+    open = next;
+  }
+  return out;
+}
+
+/**
+ * The land the plan adds: for each of its plots, only the tiles that are not land yet (as one or more rectangles). A
+ * plot that is already there adds nothing; one that is half there adds the rest. Land that overlaps is fine: only
+ * rooms, corridors and furniture can be in the way.
+ */
+export function planLand(layout: Layout, plan: Plan): TileRect[] {
+  const covered: TileRect[] = [...layout.land];
+  const out: TileRect[] = [];
+  for (const r of plan.land) {
+    const add = uncovered(r, covered);
+    out.push(...add);
+    covered.push(...add);
+  }
+  return out;
+}
+
+export interface PlanOp {
+  t: 'room.plan';
+  plan: string;
+}
+
+/** Can the whole plan go here? Land, corridors and rooms with their walls and doors, all or nothing. */
+export function checkPlan(layout: Layout, decor: readonly Anchor[], op: PlanOp, maxDecor: number): Check {
+  const plan = planById(op.plan);
+  if (!plan) return { ok: false, reason: 'bad_prefab' };
+  const seq = { n: 0 };
+  layout = withoutOrphanDoors(layout);
+  let next = layout;
+  for (const r of planLand(layout, plan)) {
+    const c = checkLand(next, r);
+    if (!c.ok) return c;
+    next = { ...next, land: [...next.land, { id: PENDING + ++seq.n, ...r }] };
+  }
+  for (const r of plan.corridors) {
+    const c = checkCorridor(next, r, decor, true);
+    if (!c.ok) return c;
+    next = { ...next, corridors: [...next.corridors, { id: PENDING + ++seq.n, floor: 0, ...r }] };
+  }
+  let pieces = 0;
+  for (const pr of plan.rooms) {
+    const q = planRoom(pr);
+    if (!q) return { ok: false, reason: 'bad_prefab' };
+    const r = placeRoom(next, decor, q.p, pr.x, pr.y, q.doors, q.name, seq, true);
+    if (!r.ok) return r;
+    next = r.next;
+    pieces += q.pieces.length;
+  }
+  if (decor.length + pieces > maxDecor) return { ok: false, reason: 'decor_limit' };
+  return { ok: true };
+}
+
+/** The footprint that holds the whole plan (land and rooms), for the ghost's frame and where the camera goes. */
+export function planBounds(plan: Plan): TileRect {
+  const all = [...plan.land, ...plan.corridors, ...plan.rooms.map((r) => planRoom(r)!.rect)];
+  const x0 = Math.min(...all.map((r) => r.x));
+  const y0 = Math.min(...all.map((r) => r.y));
+  return {
+    x: x0,
+    y: y0,
+    w: Math.max(...all.map((r) => r.x + r.w)) - x0,
+    h: Math.max(...all.map((r) => r.y + r.h)) - y0,
+  };
+}

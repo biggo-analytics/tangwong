@@ -1,0 +1,568 @@
+import { PEN_MAX, PEN_MAX_COORDS } from '@tangwong/protocol';
+import { createPortal } from 'preact/compat';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { HouseSession } from '../lib/house';
+import { storeGet, storeSet } from '../lib/util';
+import { Icon, Video } from './common';
+
+/** One colour per person, stable by sid. */
+const PALETTE = ['#e5484d', '#2f7de1', '#1f9d55', '#f08c00', '#8e4ec6', '#0ea5a5', '#d6409f', '#6b7280'];
+const colorOf = (sid: number) => PALETTE[sid % PALETTE.length]!;
+/**
+ * Pen on/off per sharer, remembered while that share is live: the picture is shown by different views (the small
+ * floating one, the call, the meeting room) and each remount must find the pen as the person left it. The entry is
+ * dropped when a view goes away because the share ended, so a new share starts with the pen off.
+ */
+const penOnFor = new Set<number>();
+
+/** The colours you can pick for your own ink (indexes into PALETTE). */
+const PICKS = [0, 1, 2, 3, 4, 5];
+
+/**
+ * Laser-pointer ink: every point stays bright for HOLD_MS after it was drawn, then fades out by LIFE_MS, so the
+ * trail shrinks from its tail even while the pen is still moving and nothing stays on the picture.
+ */
+const HOLD_MS = 1000;
+const LIFE_MS = 2500;
+/** Pen mode: a stroke stays this long after the pen lifts, then fades over PEN_FADE_MS (about 5 s, like Slack). */
+const PEN_HOLD_MS = 4000;
+const PEN_FADE_MS = 1000;
+/** A pen stroke whose pen never lifted (the drawer left) fades this long after its last point. */
+const PEN_STALE_MS = 8000;
+/** Points are sent in batches this often. */
+const SEND_MS = 100;
+
+interface Ink {
+  sid: number;
+  id: number;
+  /** Palette index the drawer picked (their own colour when left out). */
+  col?: number;
+  c: number[];
+  /** When each point arrived here (one entry per x,y pair), for the laser fade. */
+  t: number[];
+  /** Pen mode (stays, then fades as a whole) rather than laser. */
+  keep: boolean;
+  /** When the pen lifted (or the last point arrived, for a stroke never closed). */
+  at: number;
+  ended: boolean;
+}
+
+/**
+ * How bright a point of a stroke is now. Laser: each point by its own age. Pen: the whole stroke stays until
+ * PEN_HOLD_MS after the pen lifted (or its last point, if it never lifted), then fades.
+ */
+function inkAlpha(k: Ink, now: number, pointAge: number): number {
+  if (!k.keep) return pointAge <= HOLD_MS ? 1 : Math.max(0, 1 - (pointAge - HOLD_MS) / (LIFE_MS - HOLD_MS));
+  const last = k.t[k.t.length - 1] ?? k.at;
+  const age = now - last - (k.ended ? 0 : PEN_STALE_MS);
+  return age <= PEN_HOLD_MS ? 1 : Math.max(0, 1 - (age - PEN_HOLD_MS) / PEN_FADE_MS);
+}
+
+/** Where the video's picture really is inside its box (object-fit: contain leaves bars). */
+function contentRect(wrap: HTMLElement, video: HTMLVideoElement) {
+  const w0 = wrap.getBoundingClientRect();
+  const b = video.getBoundingClientRect();
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  if (!vw || !vh || !b.width || !b.height) return { l: 0, t: 0, w: 0, h: 0 };
+  const k = Math.min(b.width / vw, b.height / vh);
+  const w = vw * k;
+  const h = vh * k;
+  return { l: b.left - w0.left + (b.width - w) / 2, t: b.top - w0.top + (b.height - h) / 2, w, h };
+}
+
+/**
+ * A shared screen with a pen on top, like a Slack huddle: anyone who sees the share can draw on it, each in their
+ * own colour, and the ink fades by itself. Coordinates are 0..PEN_MAX across the picture, so every window agrees.
+ */
+export function ShareView(props: {
+  house: HouseSession;
+  /** The sharer's session id (ours when we share). */
+  sharer: number;
+  mine: boolean;
+  stream: MediaStream | null;
+  class?: string;
+  /** Show the pen button and its tools (pen, colour, clear, and for the sharer the "let others draw" switch). */
+  tools?: boolean;
+  /** Tools sit in a strip under the picture instead of floating over it (the small floating picture). */
+  strip?: boolean;
+  /**
+   * Tells the floating picture that the pen is on and it should show the picture big to draw on (not called with
+   * true while the whole page is the drawing surface).
+   */
+  onDrawing?: (on: boolean) => void;
+}) {
+  const { house, sharer, mine } = props;
+  const wrap = useRef<HTMLDivElement>(null);
+  const cv = useRef<HTMLCanvasElement>(null);
+  const [rect, setRect] = useState({ l: 0, t: 0, w: 0, h: 0 });
+  const [pen, setPenState] = useState(() => penOnFor.has(sharer));
+  const setPen = (on: boolean) => {
+    setPenState(on);
+    if (on) penOnFor.add(sharer);
+    else penOnFor.delete(sharer);
+  };
+  // when this view goes away because the share is over, the next share starts with the pen off
+  const lastStream = useRef(props.stream);
+  lastStream.current = props.stream;
+  useEffect(
+    () => () => {
+      const live = lastStream.current?.getVideoTracks().some((t) => t.readyState === 'live');
+      const sharing = mine || house.roster.value.some((p) => p.sid === sharer && p.share);
+      if (!live || !sharing) penOnFor.delete(sharer);
+    },
+    [],
+  );
+  // laser (default) or pen, remembered on this device
+  const [mode, setModeState] = useState<'laser' | 'pen'>(storeGet<'laser' | 'pen'>('tw-penmode', 'laser'));
+  const setMode = (m: 'laser' | 'pen') => {
+    setModeState(m);
+    storeSet('tw-penmode', m);
+  };
+  // my ink colour, remembered on this device (defaults to the colour everyone already knows me by)
+  const [col, setColState] = useState<number>(storeGet<number>('tw-pencol', -1));
+  const myCol = col >= 0 && col < PALETTE.length ? col : house.sid.value % PALETTE.length;
+  const setCol = (c: number) => {
+    setColState(c);
+    storeSet('tw-pencol', c);
+  };
+  const [counts, setCounts] = useState({ live: 0, seen: 0 });
+  const inks = useRef<Ink[]>([]);
+  const seen = useRef(0);
+  const skipped = useRef(new Set<string>());
+  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Sharing THIS tab: the picture is the viewport, so the pen can cover the whole page (see `fpShow`)
+  const [vp, setVp] = useState({ w: innerWidth, h: innerHeight });
+  useEffect(() => {
+    const f = () => setVp({ w: innerWidth, h: innerHeight });
+    addEventListener('resize', f);
+    return () => removeEventListener('resize', f);
+  }, []);
+  const [fpOn, setFpOnState] = useState<boolean>(storeGet<boolean>('tw-penfull', true));
+  const setFpOn = (v: boolean) => {
+    setFpOnState(v);
+    storeSet('tw-penfull', v);
+  };
+  const surface = props.stream?.getVideoTracks()[0]?.getSettings().displaySurface;
+  // a browser-tab share whose picture has the shape of this window: almost surely this very tab (the browser cannot
+  // tell us which tab; the "ทั้งหน้า" switch covers the case where she picked another tab of the same size)
+  const tabLike = mine && surface === 'browser' && rect.h > 0 && Math.abs(rect.w / rect.h / (vp.w / vp.h) - 1) < 0.04;
+  const fp = tabLike && fpOn;
+  const eff = fpShowRect(fp && (pen || counts.live > 0), vp, rect);
+  const rectRef = useRef(eff);
+  rectRef.current = eff;
+  const myId = house.sid.value;
+  const closed = house.penClosed.value.has(sharer);
+  const allowed = mine || !closed;
+  const nameOf = (sid: number) => (sid === myId ? 'คุณ' : (house.ents.get(sid)?.name ?? ''));
+
+  const draw = () => {
+    const c = cv.current;
+    const ctx = c?.getContext('2d');
+    if (!c || !ctx) return;
+    const now = Date.now();
+    // a stroke is gone once its newest point has faded (a pen that never lifted simply stops getting points)
+    const keep = inks.current.filter((k) => inkAlpha(k, now, now - (k.t[k.t.length - 1] ?? 0)) > 0);
+    if (keep.length !== inks.current.length) {
+      inks.current = keep;
+      setCounts((n) => ({ ...n, live: keep.length }));
+    }
+    const { w, h } = rectRef.current;
+    ctx.clearRect(0, 0, c.width, c.height);
+    if (!keep.length) return stop();
+    const dpr = c.width / (w || 1);
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.max(3, w / 260);
+    const lastOf = new Map<number, Ink>();
+    for (const k of keep) {
+      const col = k.col === undefined ? colorOf(k.sid) : PALETTE[k.col]!;
+      ctx.strokeStyle = ctx.fillStyle = col;
+      // a soft glow in the person's colour, like a laser pointer
+      ctx.shadowColor = col;
+      ctx.shadowBlur = 10;
+      const n = k.c.length / 2;
+      const px = (i: number) => (k.c[i * 2]! / PEN_MAX) * w;
+      const py = (i: number) => (k.c[i * 2 + 1]! / PEN_MAX) * h;
+      if (n === 1) {
+        ctx.globalAlpha = inkAlpha(k, now, now - (k.t[0] ?? 0));
+        ctx.beginPath();
+        ctx.arc(px(0), py(0), ctx.lineWidth / 2, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // segment by segment, each as bright as its newer end is young
+        for (let i = 1; i < n; i++) {
+          const a = inkAlpha(k, now, now - (k.t[i] ?? 0));
+          if (a <= 0) continue;
+          ctx.globalAlpha = a;
+          ctx.beginPath();
+          ctx.moveTo(px(i - 1), py(i - 1));
+          ctx.lineTo(px(i), py(i));
+          ctx.stroke();
+        }
+      }
+      lastOf.set(k.sid, k);
+    }
+    ctx.shadowBlur = 0;
+    // a small name tag at the end of each person's latest stroke
+    ctx.font = '600 12px system-ui, sans-serif';
+    for (const [sid, k] of lastOf) {
+      const name = nameOf(sid);
+      if (!name) continue;
+      ctx.globalAlpha = inkAlpha(k, now, now - (k.t[k.t.length - 1] ?? 0));
+      const px = (k.c[k.c.length - 2]! / PEN_MAX) * w;
+      const py = (k.c[k.c.length - 1]! / PEN_MAX) * h;
+      const tw = ctx.measureText(name).width + 12;
+      const x = Math.min(Math.max(2, px + 8), Math.max(2, w - tw - 2));
+      const y = Math.min(Math.max(2, py + 8), Math.max(2, h - 22));
+      ctx.fillStyle = k.col === undefined ? colorOf(sid) : PALETTE[k.col]!;
+      ctx.beginPath();
+      ctx.roundRect(x, y, tw, 20, 10);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.fillText(name, x + 6, y + 14);
+    }
+    ctx.restore();
+  };
+  const drawRef = useRef(draw);
+  drawRef.current = draw;
+  /** Ink only needs redrawing while there is some (it fades); an interval keeps working in background tabs too. */
+  function stop() {
+    if (timer.current) clearInterval(timer.current);
+    timer.current = null;
+  }
+  const kick = () => {
+    drawRef.current();
+    if (!timer.current && inks.current.length) timer.current = setInterval(() => drawRef.current(), 50);
+  };
+
+  // follow the picture's real box
+  useEffect(() => {
+    const w = wrap.current;
+    const v = w?.querySelector('video');
+    if (!w || !v) return;
+    const measure = () => {
+      const r = contentRect(w, v);
+      setRect((o) =>
+        Math.abs(o.l - r.l) + Math.abs(o.t - r.t) + Math.abs(o.w - r.w) + Math.abs(o.h - r.h) < 0.5 ? o : r,
+      );
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(w);
+    ro.observe(v);
+    v.addEventListener('loadedmetadata', measure);
+    v.addEventListener('resize', measure);
+    return () => {
+      ro.disconnect();
+      v.removeEventListener('loadedmetadata', measure);
+      v.removeEventListener('resize', measure);
+    };
+  }, [props.stream]);
+
+  // size the bitmap to the box (sharp on dense screens), then repaint
+  useEffect(() => {
+    const c = cv.current;
+    if (!c) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    c.width = Math.max(1, Math.round(eff.w * dpr));
+    c.height = Math.max(1, Math.round(eff.h * dpr));
+    kick();
+  }, [eff.w, eff.h, eff.full]);
+
+  // other people's strokes over this share
+  useEffect(() => {
+    const on = (e: Parameters<Parameters<typeof house.penSubs.add>[0]>[0]) => {
+      if (e.at !== sharer) return;
+      if (e.kind === 'clear') inks.current = inks.current.filter((k) => k.sid !== e.sid);
+      else if (!mine && house.penFull.value.has(sharer)) {
+        // the sharer's page already shows this ink and it is part of the video: drawing it again would ghost
+        const key = `${e.sid}:${e.id}`;
+        if (!skipped.current.has(key)) {
+          skipped.current.add(key);
+          seen.current += 1;
+        }
+        if (e.end) skipped.current.delete(key);
+      } else {
+        let k = inks.current.find((x) => x.sid === e.sid && x.id === e.id && !x.ended);
+        if (!k) {
+          k = { sid: e.sid, id: e.id, col: e.col, c: [], t: [], keep: e.keep, at: Date.now(), ended: false };
+          inks.current.push(k);
+          seen.current += 1;
+        }
+        k.c.push(...e.c);
+        const got = Date.now();
+        for (let i = 0; i < e.c.length; i += 2) k.t.push(got);
+        k.at = got;
+        k.ended = e.end;
+      }
+      setCounts({ live: inks.current.length, seen: seen.current });
+      kick();
+    };
+    house.penSubs.add(on);
+    return () => {
+      house.penSubs.delete(on);
+      stop();
+    };
+  }, [house, sharer]);
+
+  // tell viewers when my pen ink is part of the shared picture, so they do not draw it a second time
+  const fullSent = useRef(false);
+  useEffect(() => {
+    if (!mine || fp === fullSent.current) return;
+    fullSent.current = fp;
+    house.send({ t: 'pen.cfg', full: fp });
+  }, [fp, mine]);
+  useEffect(
+    () => () => {
+      if (fullSent.current) house.send({ t: 'pen.cfg', full: false });
+    },
+    [],
+  );
+  // while the ink covers the page, the dock rises above it so it stays clickable
+  useEffect(() => {
+    if (!eff.full) return;
+    document.body.classList.add('pen-page');
+    return () => document.body.classList.remove('pen-page');
+  }, [eff.full]);
+
+  // a drawing mode that outlives its share or loses permission would trap clicks
+  useEffect(() => {
+    if (!allowed && pen) setPen(false);
+  }, [allowed]);
+  useEffect(() => {
+    if (!pen) return;
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setPen(false);
+    addEventListener('keydown', esc);
+    return () => removeEventListener('keydown', esc);
+  }, [pen]);
+
+  // my own stroke: draw at once, send in small batches
+  const mineStroke = useRef<{ ink: Ink; sent: number; pointer: number } | null>(null);
+  const strokeId = useRef(0);
+  const sendRest = (end: boolean) => {
+    const s = mineStroke.current;
+    if (!s) return;
+    let c = s.ink.c.slice(s.sent);
+    if (!c.length && !end) return;
+    // the closing message needs a point: repeat the last one
+    if (!c.length) c = s.ink.c.slice(-2);
+    for (let i = 0; i < c.length; i += PEN_MAX_COORDS) {
+      const part = c.slice(i, i + PEN_MAX_COORDS);
+      house.send({
+        t: 'pen',
+        at: sharer,
+        id: s.ink.id,
+        c: part,
+        ...(end && i + PEN_MAX_COORDS >= c.length ? { end: true } : {}),
+        ...(s.ink.keep ? { keep: true } : {}),
+        col: myCol,
+      });
+    }
+    s.sent = s.ink.c.length;
+  };
+  const at = (e: PointerEvent) => {
+    const b = cv.current!.getBoundingClientRect();
+    const f = (v: number, size: number) => Math.round(Math.min(1, Math.max(0, v / (size || 1))) * PEN_MAX);
+    return [f(e.clientX - b.left, b.width), f(e.clientY - b.top, b.height)] as const;
+  };
+  const down = (e: PointerEvent) => {
+    if (e.button > 0 || mineStroke.current) return;
+    e.preventDefault();
+    cv.current!.setPointerCapture(e.pointerId);
+    strokeId.current = (strokeId.current + 1) % 65_536;
+    const [x, y] = at(e);
+    const ink: Ink = {
+      sid: myId,
+      id: strokeId.current,
+      col: myCol,
+      c: [x, y],
+      t: [Date.now()],
+      keep: mode === 'pen',
+      at: Date.now(),
+      ended: false,
+    };
+    // one of my strokes still fading under the new one stays; only the open one is tracked
+    inks.current.push(ink);
+    mineStroke.current = { ink, sent: 0, pointer: e.pointerId };
+    setCounts((n) => ({ ...n, live: inks.current.length }));
+    kick();
+    house.send({ t: 'pen', at: sharer, id: ink.id, c: [x, y], ...(ink.keep ? { keep: true } : {}), col: myCol });
+    mineStroke.current.sent = 2;
+    const t = setInterval(() => {
+      if (mineStroke.current?.ink !== ink) return clearInterval(t);
+      sendRest(false);
+    }, SEND_MS);
+  };
+  const move = (e: PointerEvent) => {
+    const s = mineStroke.current;
+    if (!s || s.pointer !== e.pointerId) return;
+    // coalesced events keep fast strokes smooth
+    for (const ev of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) {
+      const [x, y] = at(ev);
+      const n = s.ink.c.length;
+      if (x === s.ink.c[n - 2] && y === s.ink.c[n - 1]) continue;
+      s.ink.c.push(x, y);
+      s.ink.t.push(Date.now());
+    }
+    s.ink.at = Date.now();
+    kick();
+  };
+  const up = (e: PointerEvent) => {
+    const s = mineStroke.current;
+    if (!s || s.pointer !== e.pointerId) return;
+    sendRest(true);
+    s.ink.ended = true;
+    s.ink.at = Date.now();
+    mineStroke.current = null;
+    kick();
+  };
+  const clear = () => {
+    inks.current = inks.current.filter((k) => k.sid !== myId);
+    mineStroke.current = null;
+    setCounts((n) => ({ ...n, live: inks.current.length }));
+    kick();
+    house.send({ t: 'pen.clear', at: sharer });
+  };
+
+  const [open, setOpen] = useState(true);
+  const ready = rect.w > 0;
+  // the pen on a picture that is not the page asks the floating picture to open big
+  const onDrawing = props.onDrawing;
+  const bigNeeded = pen && !fp;
+  useEffect(() => {
+    onDrawing?.(bigNeeded);
+    return () => onDrawing?.(false);
+  }, [bigNeeded]);
+  const inkStyle = eff.full
+    ? { width: `${eff.w}px`, height: `${eff.h}px` }
+    : { left: `${eff.l}px`, top: `${eff.t}px`, width: `${eff.w}px`, height: `${eff.h}px` };
+  const ink = (
+    <canvas
+      ref={cv}
+      class={`shv-ink${pen ? ' on' : ''}${eff.full ? ' fp' : ''}`}
+      style={inkStyle}
+      data-pen={pen ? 'on' : 'off'}
+      data-strokes={counts.live}
+      data-seen={counts.seen}
+      data-full={eff.full ? 'on' : 'off'}
+      onPointerDown={pen ? down : undefined}
+      onPointerMove={pen ? move : undefined}
+      onPointerUp={pen ? up : undefined}
+      onPointerCancel={pen ? up : undefined}
+    />
+  );
+  // on the whole page the tools float over everything (the page has no strip of its own)
+  const floatTools = pen && eff.full;
+  const tools = props.tools && (
+    <div class={`shv-tools${props.strip && !floatTools ? ' strip' : ''}${floatTools ? ' fp' : ''}`}>
+      <button
+        type="button"
+        class="btn xs shv-pen"
+        aria-label="ปากกา"
+        aria-pressed={pen}
+        disabled={!allowed || !ready}
+        title={allowed ? 'วาดบนจอที่แชร์ (Esc เพื่อเลิกวาด)' : 'ผู้แชร์ปิดการวาดของคนอื่นอยู่'}
+        onClick={() => setPen(!pen)}
+      >
+        <Icon name="pen" />
+        ปากกา
+      </button>
+      {pen && (
+        <fieldset class="shv-mode" aria-label="แบบเส้น">
+          <button
+            type="button"
+            class="btn xs"
+            aria-pressed={mode === 'laser'}
+            title="เส้นหายตามปลายปากกา"
+            onClick={() => setMode('laser')}
+          >
+            เลเซอร์
+          </button>
+          <button
+            type="button"
+            class="btn xs"
+            aria-pressed={mode === 'pen'}
+            title="เส้นค้างราว 5 วินาทีแล้วค่อยจาง"
+            onClick={() => setMode('pen')}
+          >
+            เส้นค้าง
+          </button>
+        </fieldset>
+      )}
+      <fieldset class="shv-cols" aria-label="สีปากกา">
+        {PICKS.map((i) => (
+          <button
+            type="button"
+            key={i}
+            class="shv-col"
+            aria-label={`สี ${i + 1}`}
+            aria-pressed={myCol === i}
+            style={{ background: PALETTE[i] }}
+            onClick={() => setCol(i)}
+          />
+        ))}
+      </fieldset>
+      <button type="button" class="btn xs" aria-label="ลบที่ฉันวาด" disabled={!allowed} onClick={clear}>
+        ลบ
+      </button>
+      {tabLike && (
+        <button
+          type="button"
+          class="btn xs"
+          aria-pressed={fpOn}
+          title="แชร์แท็บนี้อยู่: วาดได้ทั้งหน้า (ถ้าแชร์แท็บอื่น ให้ปิด)"
+          onClick={() => setFpOn(!fpOn)}
+        >
+          วาดทั้งหน้า
+        </button>
+      )}
+      {mine && (
+        <label class="shv-allow">
+          <input
+            type="checkbox"
+            checked={open}
+            onChange={(e) => {
+              const on = (e.target as HTMLInputElement).checked;
+              setOpen(on);
+              house.send({ t: 'pen.cfg', open: on });
+            }}
+          />
+          ให้คนอื่นวาดได้
+        </label>
+      )}
+    </div>
+  );
+  const hint = pen && (
+    <div class={`shv-hint${eff.full ? ' fp' : ''}`} role="status">
+      ลากเมาส์ที่ไหนก็ได้เพื่อวาด · Esc เพื่อเลิก
+    </div>
+  );
+  return (
+    <div class="shv" ref={wrap}>
+      <Video stream={props.stream} class={props.class} />
+      {eff.full ? createPortal(ink, document.body) : ink}
+      {eff.full && pen ? (
+        createPortal(
+          <>
+            {hint}
+            {tools}
+          </>,
+          document.body,
+        )
+      ) : (
+        <>
+          {hint}
+          {tools}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The box the ink canvas covers: the whole window when the page itself is the drawing surface, else the picture. */
+function fpShowRect(full: boolean, vp: { w: number; h: number }, r: { l: number; t: number; w: number; h: number }) {
+  return full ? { l: 0, t: 0, w: vp.w, h: vp.h, full: true } : { ...r, full: false };
+}

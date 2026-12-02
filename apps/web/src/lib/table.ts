@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals';
-import type { ThrowItem } from '@tangwong/protocol';
+import type { TableChat, ThrowItem } from '@tangwong/protocol';
 
 type ServerMsg<V> =
   | { v: 1; t: 'welcome'; you: string }
@@ -7,6 +7,8 @@ type ServerMsg<V> =
   | { v: 1; t: 'deleted' }
   | { v: 1; t: 'state'; view: V }
   | { v: 1; t: 'say'; seat: number; text: string }
+  | { v: 1; t: 'chat'; msg: TableChat }
+  | { v: 1; t: 'chats'; msgs: TableChat[] }
   | { v: 1; t: 'throw'; from: number; seat: number; item: ThrowItem }
   | { v: 1; t: 'error'; code: string; message: string };
 
@@ -26,6 +28,8 @@ export class GameConnection<V, Out extends { t: string }> {
   readonly view = signal<V | null>(null);
   readonly you = signal<string>('');
   readonly online = signal(false);
+  /** The table-only chat so far (the table sends the history on connect, then each new line). */
+  readonly chat = signal<TableChat[]>([]);
   onSay?: (seat: number, text: string) => void;
   onThrow?: (from: number, seat: number, item: ThrowItem) => void;
   onError?: (text: string) => void;
@@ -88,6 +92,12 @@ export class GameConnection<V, Out extends { t: string }> {
         return;
       case 'state':
         this.view.value = m.view;
+        return;
+      case 'chats':
+        this.chat.value = m.msgs;
+        return;
+      case 'chat':
+        if (!this.chat.value.some((x) => x.id === m.msg.id)) this.chat.value = [...this.chat.value, m.msg].slice(-100);
         return;
       case 'say':
         this.onSay?.(m.seat, m.text);

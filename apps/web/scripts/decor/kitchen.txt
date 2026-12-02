@@ -1,0 +1,93 @@
+# kitchen (12_Kitchen_Singles)
+kit 121 | counter-wood-drawer | เคาน์เตอร์ครัวไม้ มีลิ้นชัก | wooden kitchen counter | kitchen | kw:ตู้,โต๊ะครัว
+kit 122 | counter-wood-sink | เคาน์เตอร์ครัวไม้ มีอ่าง | wooden counter with sink | kitchen | kw:ซิงค์,อ่างล้างจาน
+kit 123 | sink-small | อ่างล้างจานเล็ก | small sink | kitchen | kw:ซิงค์
+kit 5 | counter-white | เคาน์เตอร์ขาว | white counter | kitchen
+kit 41 | counter-blue | เคาน์เตอร์ฟ้า | blue counter | kitchen
+kit 32 | counter-yellow | เคาน์เตอร์เหลือง | yellow counter | kitchen
+kit 50 | counter-red | เคาน์เตอร์แดง | red counter | kitchen
+kit 59 | counter-pine | เคาน์เตอร์ไม้สนอ่อน | pine counter | kitchen
+kit 77 | counter-oak | เคาน์เตอร์ไม้โอ๊ก | oak counter | kitchen
+kit 86 | counter-dark | เคาน์เตอร์ไม้เข้ม | dark wood counter | kitchen
+kit 94 | cabinet-oak | ตู้ครัวไม้โอ๊ก บานคู่ | oak cabinet | kitchen | kw:ตู้
+kit 104 | cabinet-cream | ตู้ครัวครีม บานคู่ | cream cabinet | kitchen | kw:ตู้
+kit 114 | cabinet-light | ตู้ครัวไม้อ่อน บานคู่ | light wood cabinet | kitchen | kw:ตู้
+kit 148 | stove-dark | เตาแก๊สสีเทาเข้ม | dark stove | kitchen | kw:เตา,stove
+kit 150 | stove-pan | เตาพร้อมกระทะ | stove with pan | kitchen | kw:เตา,stove
+kit 151 | stove-blue | เตาแก๊สไฟฟ้าสีฟ้า | blue stove | kitchen | kw:เตา,stove
+kit 153 | stove-oven | เตาอบสีเทา | stove with oven | kitchen | kw:เตา,เตาอบ
+kit 155 | stove-side-pan | เตาพร้อมกระทะก้านยาว | stove with long pan | kitchen | kw:เตา
+kit 157 | range-hood | เครื่องดูดควัน | range hood | kitchen | wall kw:ดูดควัน
+kit 158 | fridge-white-tall | ตู้เย็นขาวสูง | tall white fridge | kitchen | kw:fridge
+kit 159 | fridge-grey-tall | ตู้เย็นเทาสูง | tall grey fridge | kitchen | kw:fridge
+kit 160 | fridge-double | ตู้เย็นสองประตู | two-door fridge | kitchen | kw:fridge
+kit 162 | fridge-open | ตู้เย็นเปิดมีอาหาร | open fridge with food | kitchen | kw:fridge
+kit 191 | fridge-mini | ตู้เย็นเล็ก | small fridge | kitchen | kw:fridge
+kit 134 | toaster-grey | เครื่องปิ้งขนมปัง | toaster | kitchen | top kw:toaster
+kit 136 | toaster-bread | เครื่องปิ้งขนมปังมีขนมปัง | toaster with bread | kitchen | kw:toaster
+kit 187 | microwave | ไมโครเวฟ | microwave | kitchen | kw:microwave
+kit 189 | microwave-stand | ไมโครเวฟบนชั้น | microwave on a stand | kitchen | kw:microwave
+kit 177 | espresso-1 | เครื่องชงเอสเพรสโซ | espresso machine | kitchen | kw:กาแฟ,coffee
+kit 179 | espresso-2 | เครื่องชงกาแฟ แบบ 2 | espresso machine (2) | kitchen | kw:กาแฟ,coffee
+kit 183 | kettle | กาต้มน้ำไฟฟ้า | electric kettle | kitchen | kw:กา
+kit 185 | mixer | เครื่องผสมอาหาร | stand mixer | kitchen | top kw:mixer
+kit 195 | rice-cooker | หม้อหุงข้าว | rice cooker | kitchen | kw:ข้าว
+kit 197 | rice-cooker-2 | หม้อหุงข้าวสีเทา | grey rice cooker | kitchen | kw:ข้าว
+kit 172 | bottles-brown | ขวดน้ำและเหยือก | bottle and jug | kitchen
+kit 176 | bottles-set | ชุดขวดและเหยือก | bottles and jugs | kitchen
+kit 192 | grill-pro | เตาย่างร้านอาหาร | commercial grill | kitchen | kw:เตา
+kit 193 | fryer-pro | เตาทอดร้านอาหาร | commercial fryer | kitchen | kw:ทอด
+kit 194 | corn-grill | เตาย่างข้าวโพด | corn grill | kitchen | kw:เตา
+kit 199 | apron-white | ผ้ากันเปื้อนสีขาว | white apron | wall
+kit 200 | apron-green | ผ้ากันเปื้อนสีเขียว | green apron | wall
+kit 201 | apron-blue | ผ้ากันเปื้อนสีฟ้า | blue apron | wall
+kit 202 | apron-pink | ผ้ากันเปื้อนสีชมพู | pink apron | wall
+kit 376 | hang-utensils | ที่แขวนอุปกรณ์ครัว | hanging utensils | wall | kw:ตะหลิว
+kit 377 | hang-pans | ที่แขวนกระทะ | hanging pans | wall | kw:กระทะ
+kit 127 | spice-shelf-wood | ชั้นเครื่องปรุงไม้ | wooden spice shelf | wall | kw:ชั้น
+kit 129 | spice-shelf-cream | ชั้นเครื่องปรุงสีครีม | cream spice shelf | wall | kw:ชั้น
+kit 131 | spice-shelf-brown | ชั้นเครื่องปรุงสีน้ำตาล | brown spice shelf | wall | kw:ชั้น
+kit 207 | cutting-board | เขียง | cutting board | kitchen
+kit 208 | rolling-pin | ไม้นวดแป้ง | rolling pin | kitchen
+kit 139 | kitchen-mat-blue | พรมครัวสีฟ้า | blue kitchen mat | rug
+kit 140 | kitchen-mat-pink | พรมครัวสีชมพู | pink kitchen mat | rug
+kit 226 | rug-gold-square | พรมสี่เหลี่ยมสีทอง | golden square rug | rug
+kit 236 | rug-navy-square | พรมสี่เหลี่ยมสีน้ำเงิน | navy square rug | rug
+kit 246 | rug-ice-square | พรมสี่เหลี่ยมสีฟ้าอ่อน | pale blue square rug | rug
+kit 259 | rug-pink-pattern | พรมลายชมพู | pink pattern rug | rug
+kit 309 | dining-table-light | โต๊ะอาหารไม้อ่อน | light dining table | furniture | kw:โต๊ะ
+kit 310 | dining-table-red | โต๊ะอาหารไม้แดง | red-wood dining table | furniture | kw:โต๊ะ
+kit 311 | dining-table-yellow | โต๊ะอาหารไม้เหลือง | yellow dining table | furniture | kw:โต๊ะ
+kit 321 | dining-table-glass | โต๊ะอาหารกระจก | glass-inset table | furniture | kw:โต๊ะ
+kit 289 | table-small-orange | โต๊ะเล็กไม้ส้ม | small orange table | furniture | kw:โต๊ะ
+kit 290 | table-small-red | โต๊ะเล็กไม้แดง | small red table | furniture | kw:โต๊ะ
+kit 288 | table-small-grey | โต๊ะเล็กไม้เทา | small grey table | furniture | kw:โต๊ะ
+kit 272 | stool-orange | สตูลไม้ส้ม | orange stool | seat | sit kw:stool
+kit 273 | stool-light | สตูลไม้อ่อน | light stool | seat | sit kw:stool
+kit 274 | stool-dark | สตูลไม้เข้ม | dark stool | seat | sit kw:stool
+kit 275 | stool-red | สตูลไม้แดง | red stool | seat | sit kw:stool
+kit 280 | chair-side-red | เก้าอี้ไม้แดง (ข้าง) | red wooden chair (side) | seat | sit face:right kw:chair
+kit 281 | chair-side-dark | เก้าอี้ไม้เข้ม (ข้าง) | dark wooden chair (side) | seat | sit face:right kw:chair
+kit 282 | chair-side-light | เก้าอี้ไม้อ่อน (ข้าง) | light wooden chair (side) | seat | sit face:right kw:chair
+kit 283 | chair-side-orange | เก้าอี้ไม้ส้ม (ข้าง) | orange wooden chair (side) | seat | sit face:right kw:chair
+kit 384 | dish-salad | จานสลัด | salad plate | kitchen | eat top kw:อาหาร,food
+kit 385 | dish-fire | จานอาหารรสจัด | spicy dish | kitchen | eat top kw:อาหาร,food
+kit 386 | dish-veg | จานผัดผัก | stir-fried veg dish | kitchen | eat top kw:อาหาร,food
+kit 387 | dish-curry | จานแกง | curry plate | kitchen | eat top kw:อาหาร,food
+kit 388 | dish-rice | จานข้าวหน้า | rice dish | kitchen | eat top kw:อาหาร,food
+kit 389 | dish-fry | จานของทอด | fried plate | kitchen | eat top kw:อาหาร,food
+kit 390 | dish-pizza | จานพิซซ่า | pizza plate | kitchen | eat top kw:อาหาร,food
+kit 391 | tray-drink | ถาดอาหารพร้อมน้ำ | tray with drink | kitchen | eat top kw:อาหาร,food
+kit 398 | donut-plain | โดนัทธรรมดา | plain donut | kitchen | eat top kw:ขนม,donut
+kit 400 | donut-choc | โดนัทช็อกโกแลต | chocolate donut | kitchen | eat top kw:ขนม,donut
+kit 401 | donut-pink | โดนัทสตรอว์เบอร์รี | pink donut | kitchen | eat top kw:ขนม,donut
+kit 405 | donut-plate | จานโดนัท | plate of donuts | kitchen | eat top kw:ขนม,donut
+kit 211 | sweets-orange | ขนมส้ม | orange sweets | kitchen | eat top kw:ผลไม้
+kit 212 | fruit-orange | ส้ม | oranges | kitchen | eat top kw:ผลไม้
+kit 214 | bread-loaf | ขนมปัง | bread | kitchen | eat top kw:ขนม,bread
+kit 215 | rose-red | กุหลาบแดง | red rose | kitchen | kw:ดอกไม้
+kit 407 | bakery-case | ตู้โชว์ขนม | bakery display | shop | kw:ตู้,โดนัท
+kit 406 | glass-case | ตู้โชว์กระจกเปล่า | empty glass display | shop | kw:ตู้
+kit 268 | frame-small-1 | กรอบรูปเล็ก | small frame | wall
+kit 271 | frame-leaf | กรอบรูปใบไม้ | leaf frame | wall
+kit 270 | frame-plant | กรอบรูปต้นไม้ | plant frame | wall

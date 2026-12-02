@@ -1,0 +1,93 @@
+import { expect, type Page, test } from '@playwright/test';
+import { closePeople, twoInHouse } from './helpers';
+
+test.afterEach(closePeople);
+
+async function openChat(p: Page) {
+  await p.getByRole('button', { name: /^แชท/ }).click();
+  await expect(p.locator('.chat').getByLabel('ข้อความ')).toBeVisible();
+}
+const msg = (p: Page, text: string) => p.locator('.chat ol > li', { hasText: text });
+
+test('@mention picker, highlight, notification toast beside the panel, and the activity feed with filters', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านกิจกรรม');
+  // A has the chat closed to start with, so the toast and the bell are what tells them
+  await openChat(b);
+  const chatB = b.locator('.chat');
+
+  // typing @ lists people; picking one inserts @name
+  const box = chatB.getByLabel('ข้อความ');
+  await box.click();
+  await box.pressSequentially('ช่วยดูหน่อย @ต');
+  const pick = b.getByRole('listbox', { name: 'เลือกคนที่จะกล่าวถึง' });
+  await expect(pick).toBeVisible();
+  await expect(pick.getByRole('option')).toHaveCount(1);
+  await pick.getByRole('option', { name: /ต้น/ }).click();
+  await expect(box).toHaveValue('ช่วยดูหน่อย @ต้น ');
+  await box.pressSequentially('ด้วยนะ');
+  await box.press('Enter');
+  // rendered as a highlighted mention
+  await expect(msg(b, 'ช่วยดูหน่อย').locator('.mention')).toHaveText('@ต้น');
+
+  // A: a toast names the mention, the bell has an entry, the dock badge counts it
+  await expect(a.locator('#toasts')).toContainText('กล่าวถึงคุณ');
+  await a.getByRole('button', { name: /^แชท/ }).click();
+  const chatA = a.locator('.chat');
+  await expect(msg(a, 'ช่วยดูหน่อย').locator('.mention.me')).toHaveText('@ต้น');
+  // the activity row has a badge
+  await expect(chatA.getByRole('button', { name: /^กิจกรรม/ }).locator('.cbadge')).toContainText('1');
+
+  // A writes something; B reacts to it
+  await chatA.getByLabel('ข้อความ').fill('ข้อความของต้นเอง');
+  await chatA.getByLabel('ข้อความ').press('Enter');
+  await msg(b, 'ข้อความของต้นเอง').click({ button: 'right' });
+  await b.getByRole('dialog', { name: 'เมนูข้อความ' }).getByRole('button', { name: 'เพิ่มรีแอ็กชัน' }).click();
+  await b.getByRole('dialog', { name: 'เลือกอีโมจิ' }).getByRole('button', { name: '👍' }).first().click();
+  await expect(chatA.getByRole('button', { name: /^กิจกรรม/ }).locator('.cbadge')).toContainText('2');
+  await a.getByRole('button', { name: /^กิจกรรม/ }).click();
+  await expect(chatA.locator('.orow').first()).toContainText('ตอบ 👍');
+  await expect(chatA.locator('.orow.isnew')).toHaveCount(2);
+  await a.waitForTimeout(500);
+  // the dock badge is cleared once the feed has been opened
+  await expect(chatA.getByRole('button', { name: /^กิจกรรม/ }).locator('.cbadge')).toHaveCount(0);
+
+  // filters
+  await chatA.getByRole('button', { name: /^กล่าวถึง/ }).click();
+  await expect(chatA.locator('.orow')).toHaveCount(1);
+  await expect(chatA.locator('.orow')).toContainText('กล่าวถึงคุณ');
+  await chatA.getByRole('button', { name: /^รีแอ็กชัน/ }).click();
+  await expect(chatA.locator('.orow')).toHaveCount(1);
+  await chatA.getByRole('button', { name: /^ตอบในเธรด/ }).click();
+  await expect(chatA.locator('.orow')).toHaveCount(0);
+  await chatA.getByRole('button', { name: /^ทั้งหมด/ }).click();
+
+  // click jumps to the message
+  await chatA.locator('.orow', { hasText: 'กล่าวถึงคุณ' }).click();
+  await expect(chatA.getByPlaceholder('ข้อความถึง # ห้องรวม')).toBeVisible();
+  await expect(msg(a, 'ช่วยดูหน่อย')).toHaveClass(/flash/);
+  expect(errors).toEqual([]);
+});
+
+test('a toast while the chat is open stays beside the panel and never covers its search box', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านทอสต์');
+  await openChat(a);
+  await openChat(b);
+  // B mentions A in the room that A is not looking at: A is on the house room, so use a private message instead
+  await b.locator('.chat').getByRole('button', { name: 'คุยส่วนตัวกับคนใหม่' }).click();
+  await b.locator('.chat').getByLabel('ค้นหาชื่อเพื่อน').fill('ต้น');
+  await b.locator('.chat').getByRole('button', { name: /ต้น/ }).click();
+  await b.locator('.chat').getByLabel('ข้อความ').fill('ข้อความส่วนตัวถึงต้น');
+  await b.locator('.chat').getByLabel('ข้อความ').press('Enter');
+  await expect(a.locator('#toasts .toast').first()).toBeVisible();
+  await a.waitForTimeout(500);
+  const toast = (await a.locator('#toasts .toast').first().boundingBox())!;
+  const panel = (await a.locator('.chat').boundingBox())!;
+  const search = (await a.locator('.chat').getByLabel('ค้นหาแชท').boundingBox())!;
+  expect(toast.x + toast.width).toBeLessThanOrEqual(panel.x + 2);
+  expect(toast.x + toast.width).toBeLessThanOrEqual(search.x);
+  expect(errors).toEqual([]);
+});

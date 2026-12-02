@@ -13,7 +13,7 @@ export const xo = defineGame<XoState, XoAction, XoView, XoRules>({
   id: 'xo',
   prefix: 'xo',
   name: 'โอเอ็กซ์',
-  maxTables: 2,
+  maxTables: 8,
   economy: 'points',
   rules: { schema: XoRulesSchema, defaults: XO_DEFAULTS },
   messages: XO_MESSAGES,
@@ -30,5 +30,6 @@ export const xo = defineGame<XoState, XoAction, XoView, XoRules>({
     rules: s.rules,
     next: s.next,
   }),
+  position: (s) => s.board.join(''),
   bot: { step: xoBotStep },
 });

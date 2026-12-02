@@ -1,0 +1,75 @@
+# halloween (11_Halloween_Singles)
+hall 4 | pumpkin-tiny | ฟักทองฮาโลวีนจิ๋ว | tiny pumpkin | festival | kw:ฟักทอง,halloween
+hall 8 | pumpkin-jack | ฟักทองแกะสลักยิ้ม | smiling jack-o-lantern | festival | kw:ฟักทอง,halloween
+hall 9 | pumpkin-jack-2 | ฟักทองแกะสลักแสยะยิ้ม | grinning jack-o-lantern | festival | kw:ฟักทอง,halloween
+hall 10 | pumpkin-pile | กองฟักทองฮาโลวีน | pile of pumpkins | festival | kw:ฟักทอง,halloween
+hall 16 | pumpkin-orange | ฟักทองส้มแกะสลัก | orange jack-o-lantern | festival | kw:ฟักทอง,halloween
+hall 22 | pumpkin-yellow | ฟักทองเหลืองแกะสลัก | yellow jack-o-lantern | festival | kw:ฟักทอง,halloween
+hall 24 | cobweb | ใยแมงมุม | cobweb | wall | kw:ฮาโลวีน,halloween
+hall 25 | cobweb-spider | ใยแมงมุมมีแมงมุมห้อย | hanging spider web | wall | kw:ฮาโลวีน,halloween
+hall 28 | cobweb-big-spider | ใยแมงมุมมีแมงมุมดำ | web with black spider | wall | kw:ฮาโลวีน,halloween
+hall 30 | rug-spooky-blue | พรมลายฮาโลวีนสีน้ำเงิน | spooky blue rug | rug | kw:halloween
+hall 31 | rug-spooky-blue-long | พรมทางเดินฮาโลวีนสีน้ำเงิน | spooky blue runner | rug | kw:halloween
+hall 35 | rug-spooky-maroon | พรมลายฮาโลวีนสีเลือดหมู | spooky maroon rug | rug | kw:halloween
+hall 36 | rug-spooky-maroon-long | พรมทางเดินฮาโลวีนสีเลือดหมู | spooky maroon runner | rug | kw:halloween
+hall 41 | rug-spooky-big | พรมฮาโลวีนผืนใหญ่ | big spooky rug | rug | kw:halloween
+hall 43 | coffin-grey | โลงศพสีเทา | grey coffin | festival | kw:ฮาโลวีน,coffin
+hall 45 | coffin-white | โลงศพสีขาว | white coffin | festival | kw:ฮาโลวีน,coffin
+hall 46 | coffin-skeleton-pair | โลงศพมีโครงกระดูกคู่ | skeleton coffins | festival | kw:ฮาโลวีน,coffin
+hall 48 | coffin-skeleton | โลงศพมีโครงกระดูก | skeleton coffin | festival | kw:ฮาโลวีน,coffin
+hall 53 | cauldron | หม้อเวทมนตร์ | cauldron | festival | kw:ฮาโลวีน,หม้อ
+hall 54 | cauldron-potion | หม้อเวทมนตร์น้ำยาเขียว | cauldron (green potion) | festival | kw:ฮาโลวีน,หม้อ
+hall 55 | skulls | กองกะโหลก | pile of skulls | festival | kw:ฮาโลวีน,skull
+hall 62 | window-wood | หน้าต่างกรอบไม้ | wood-frame window | wall | kw:หน้าต่าง
+hall 63 | candy-cabinet-1 | ตู้ขนมฮาโลวีน | candy cabinet | festival | kw:ขนม,ตู้
+hall 64 | candy-cabinet-2 | ตู้คุกกี้ฮาโลวีน | cookie cabinet | festival | kw:ขนม,ตู้
+hall 66 | tv-old | ทีวีเก่า | old TV | deco | kw:ทีวี,tv
+hall 67 | candy-bucket-1 | ถังขนมฟักทอง | pumpkin candy bucket | festival | kw:ขนม
+hall 68 | candy-bucket-2 | ถังขนมฟักทองเต็มถัง | full candy bucket | festival | eat kw:ขนม
+hall 72 | witch-hat-1 | หมวกแม่มดสีดำ | black witch hat | festival | kw:ฮาโลวีน
+hall 73 | witch-hat-2 | หมวกแม่มดสีม่วง | purple witch hat | festival | kw:ฮาโลวีน
+hall 74 | ghost | ผีน้อย | little ghost | festival | kw:ฮาโลวีน,ghost
+hall 81 | mirror-frame-1 | กรอบกระจกไม้แดง | red wood mirror | wall | kw:กระจก
+hall 83 | mirror-frame-gold | กรอบกระจกสีทอง | gold mirror | wall | kw:กระจก
+hall 85 | mirror-frame-cream | กรอบกระจกสีครีม | cream mirror | wall | kw:กระจก
+hall 88 | mirror-frame-gold-2 | กรอบกระจกสีทองมน | gold oval mirror | wall | kw:กระจก
+hall 91 | black-cat | แมวดำนอน | sleeping black cat | festival | kw:แมว,cat
+hall 98 | poster-scary-1 | โปสเตอร์ผี | scary poster | wall | kw:ฮาโลวีน
+hall 99 | poster-scary-2 | โปสเตอร์ผี แบบ 2 | scary poster (2) | wall | kw:ฮาโลวีน
+hall 100 | poster-scary-3 | โปสเตอร์ผี แบบ 3 | scary poster (3) | wall | kw:ฮาโลวีน
+hall 103 | circle-white | วงเวทมนตร์ดาวห้าแฉกสีขาว | white pentagram | rug | kw:เวทมนตร์
+hall 104 | circle-black | วงเวทมนตร์ดาวห้าแฉกสีดำ | black pentagram | rug | kw:เวทมนตร์
+hall 105 | circle-candles | วงเวทมนตร์พร้อมเทียน | magic circle with candles | rug | kw:เวทมนตร์
+hall 107 | circle-big | วงเวทมนตร์ใหญ่ | big magic circle | rug | kw:เวทมนตร์
+hall 110 | circle-round | วงเวทมนตร์กลม | round magic circle | rug | kw:เวทมนตร์
+hall 111 | circle-square-candles | วงเวทมนตร์เหลี่ยมพร้อมเทียน | square circle with candles | rug | kw:เวทมนตร์
+hall 113 | circle-square | วงเวทมนตร์เหลี่ยม | square magic circle | rug | kw:เวทมนตร์
+hall 120 | spellbook-orange | หนังสือเวทมนตร์สีส้ม | orange spellbook | festival | kw:หนังสือ
+hall 121 | spellbook-blue | หนังสือเวทมนตร์สีฟ้า | blue spellbook | festival | kw:หนังสือ
+hall 123 | spellbook-open | หนังสือเวทมนตร์เปิดอ่าน | open spellbook | festival | kw:หนังสือ
+hall 126 | phone-grey | โทรศัพท์หมุนสีเทา | grey dial phone | deco | kw:โทรศัพท์
+hall 127 | phone-blue | โทรศัพท์หมุนสีฟ้า | blue dial phone | deco | kw:โทรศัพท์
+hall 128 | phone-red | โทรศัพท์หมุนสีแดง | red dial phone | deco | kw:โทรศัพท์
+hall 129 | phone-white | โทรศัพท์หมุนสีขาว | white dial phone | deco | kw:โทรศัพท์
+hall 133 | portrait-red-hair | ภาพเหมือนผมแดง | red-hair portrait | wall | kw:ภาพ
+hall 138 | bed-spooky-cream | เตียงฮาโลวีนสีครีม | spooky bed (cream) | bedroom | sleep kw:ที่นอน
+hall 139 | bed-spooky-pumpkin | เตียงฮาโลวีนลายฟักทอง | pumpkin bed | bedroom | sleep kw:ที่นอน
+hall 141 | voodoo-doll | ตุ๊กตาหมีเย็บปะ | stitched bear doll | toy | kw:หมี
+hall 143 | voodoo-doll-2 | ตุ๊กตาหมีเย็บปะสีอ่อน | pale stitched bear doll | toy | kw:หมี
+hall 145 | crate-small | ลังไม้เล็ก | small crate | deco | kw:ลัง
+hall 151 | painting-night | ภาพวาดค่ำคืน | night painting | wall | kw:ภาพ
+hall 152 | painting-cat | ภาพวาดแมวดำ | black cat painting | wall | kw:ภาพ
+hall 153 | painting-scream | ภาพวาดหน้าตกใจ | scream painting | wall | kw:ภาพ
+hall 156 | safe-small | ตู้เซฟเล็ก | small safe | deco | kw:ตู้เซฟ
+hall 162 | lectern-book | แท่นอ่านหนังสือเปิดหน้า | lectern with open book | furniture | kw:แท่น
+hall 164 | lectern-empty | แท่นอ่านหนังสือ | lectern | furniture | kw:แท่น
+hall 165 | hbookshelf-1 | ชั้นหนังสือไม้เตี้ย (ฮาโลวีน) | short bookshelf (spooky) | school | kw:ชั้นหนังสือ
+hall 167 | hbookshelf-2 | ชั้นหนังสือไม้สูง (ฮาโลวีน) | tall bookshelf (spooky) | school | kw:ชั้นหนังสือ
+hall 171 | hbookshelf-3 | ชั้นหนังสือสีอ่อนสูง (ฮาโลวีน) | pale tall bookshelf (spooky) | school | kw:ชั้นหนังสือ
+hall 173 | hbookshelf-4 | ชั้นหนังสือแดงเตี้ย (ฮาโลวีน) | red short bookshelf (spooky) | school | kw:ชั้นหนังสือ
+hall 175 | hbookshelf-5 | ชั้นหนังสือแดงสูง (ฮาโลวีน) | red tall bookshelf (spooky) | school | kw:ชั้นหนังสือ
+hall 224 | hbookshelf-huge | ชั้นหนังสือขนาดยักษ์ | huge bookshelf | school | kw:ชั้นหนังสือ
+hall 235 | hbookshelf-wide | ชั้นหนังสือกว้าง สีแดง | wide red bookshelf | school | kw:ชั้นหนังสือ
+hall 211 | tesla-machine | เครื่องจักรวิทยาศาสตร์ประหลาด | mad science machine | deco | kw:เครื่องจักร
+hall 214 | rug-green-big | พรมผืนใหญ่ขอบเขียว | big green-edged rug | rug
+hall 215 | rug-flat-green | พรมผืนยาวสีเขียวมะกอก | long olive rug | rug

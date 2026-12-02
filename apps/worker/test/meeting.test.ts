@@ -1,5 +1,7 @@
+import { env, runInDurableObject } from 'cloudflare:test';
 import type { SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
+import type { SpaceDO } from '../src/space-do';
 import { api, connect, inviteAndJoin, newHouse, signup } from './helpers';
 
 type M = SpaceServerMsg;
@@ -173,4 +175,49 @@ it('keeps a meeting chat for the people in the room, with history for late joine
   await cc.next('purge', (m) => m.uid === b.uid);
   cc.send({ t: 'mt.chat.sync' });
   expect((await cc.next('mt.chats')).msgs.map((m) => m.text)).toEqual(['ลิงก์เอกสาร https://example.com/doc']);
+});
+
+it('keeps every meeting chat message, and hands the history over a page at a time', async () => {
+  const { a, house, ca } = await threeInHouse();
+  ca.send({ t: 'state', zone: 'meet', ...STATE });
+  await ca.next('state', (m) => m.zone === 'meet');
+  // 260 messages: more than the old 200 and more than one page (100)
+  await runInDurableObject(env.SPACE.get(env.SPACE.idFromName(house.id)), (_o: SpaceDO, state) => {
+    for (let i = 1; i <= 260; i++)
+      state.storage.sql.exec(
+        "INSERT INTO meet_chat(uid, name, text, at) VALUES (?, 'ต้น', ?, ?)",
+        a.uid,
+        `ข้อความ ${i}`,
+        1000 + i,
+      );
+  });
+  // a message sent now would have pruned the old ones (every 50th id) under the 200 limit
+  ca.send({ t: 'mt.chat', text: 'ล่าสุด' });
+  await ca.next('mt.chat');
+  const count = await runInDurableObject(
+    env.SPACE.get(env.SPACE.idFromName(house.id)),
+    (_o: SpaceDO, state) => state.storage.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM meet_chat').one().n,
+  );
+  expect(count).toBe(261);
+  // the newest page, then older ones until the first message
+  ca.send({ t: 'mt.chat.sync' });
+  const p1 = await ca.next('mt.chats');
+  expect(p1.msgs).toHaveLength(100);
+  expect(p1.msgs.at(-1)!.text).toBe('ล่าสุด');
+  expect(p1.more).toBe(true);
+  expect(p1.older).toBeUndefined();
+  const texts = [...p1.msgs.map((m) => m.text)];
+  let first = p1.msgs[0]!.id;
+  let more = true;
+  while (more) {
+    ca.send({ t: 'mt.chat.sync', before: first });
+    const page = await ca.next('mt.chats', (m) => m.older === true && m.msgs.length > 0 && m.msgs.at(-1)!.id < first);
+    expect(page.older).toBe(true);
+    texts.unshift(...page.msgs.map((m) => m.text));
+    first = page.msgs[0]!.id;
+    more = !!page.more;
+  }
+  expect(texts).toHaveLength(261);
+  expect(texts[0]).toBe('ข้อความ 1');
+  expect(texts.at(-1)).toBe('ล่าสุด');
 });

@@ -11,8 +11,11 @@ function explain(e: unknown, what: string): string {
 }
 
 /**
- * Local microphone, camera and screen. Tracks are stopped (not just disabled) when switched off, so the
- * browser's recording indicator goes away. Peers receive tracks through Mesh via `onTracks`.
+ * Local microphone, camera and screen. Camera and screen tracks are stopped when switched off. The mic is
+ * only muted (track disabled, silence goes out) while in the house: starting and stopping a capture with
+ * echo cancellation makes the system switch audio modes (and Bluetooth headsets switch profiles), which
+ * cuts everyone else's voice for a second or two. The mic is let go for real when leaving (`stopAll`),
+ * or when its device or settings change while it is off. Peers receive tracks through Mesh via `onTracks`.
  */
 export class LocalMedia {
   readonly mic = signal(false);
@@ -29,23 +32,49 @@ export class LocalMedia {
   camTrack: MediaStreamTrack | null = null;
   screenTrack: MediaStreamTrack | null = null;
   onTracks?: () => void;
-  private meter: { ctx: AudioContext; timer: ReturnType<typeof setInterval> } | null = null;
+  private meter: { timer: ReturnType<typeof setInterval>; src: MediaStreamAudioSourceNode } | null = null;
+  /** One AudioContext for the level meter, kept for the whole visit. */
+  private meterCtx: AudioContext | null = null;
   private pttDown = false;
+  /** A capture being opened, and whether the mic should be on once it is (clicks can come faster). */
+  private opening: Promise<void> | null = null;
+  private wantMic = false;
 
   get supported() {
     return !!navigator.mediaDevices?.getUserMedia;
   }
 
-  async setMic(on: boolean) {
+  /** Mic on or off. Off only mutes; `fresh` forces a new capture (another device or new settings). */
+  async setMic(on: boolean, fresh = false) {
+    this.wantMic = on;
+    if (this.opening) {
+      // a capture is still opening: it will apply the latest wish when it lands
+      if (!on) this.mic.value = false;
+      return this.opening;
+    }
     if (!on) {
-      this.micTrack?.stop();
-      this.micTrack = null;
+      if (this.micTrack) this.micTrack.enabled = false;
       this.mic.value = false;
-      this.stopMeter();
+      this.level.value = 0;
+      this.onTracks?.();
+      return;
+    }
+    if (!fresh && this.micTrack?.readyState === 'live') {
+      this.micTrack.enabled = !this.pushToTalk.value || this.pttDown;
+      this.mic.value = true;
       this.onTracks?.();
       return;
     }
     if (!this.supported) return toast('เบราว์เซอร์นี้ใช้ไมค์ไม่ได้ (ต้องเปิดผ่าน https)');
+    this.opening = this.capture();
+    try {
+      await this.opening;
+    } finally {
+      this.opening = null;
+    }
+  }
+
+  private async capture() {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -57,8 +86,9 @@ export class LocalMedia {
       });
       this.micTrack?.stop();
       this.micTrack = stream.getAudioTracks()[0] ?? null;
-      if (this.micTrack) this.micTrack.enabled = !this.pushToTalk.value || this.pttDown;
-      this.mic.value = !!this.micTrack;
+      const on = this.wantMic;
+      if (this.micTrack) this.micTrack.enabled = on && (!this.pushToTalk.value || this.pttDown);
+      this.mic.value = on && !!this.micTrack;
       this.startMeter(stream);
       this.onTracks?.();
     } catch (e) {
@@ -127,28 +157,48 @@ export class LocalMedia {
     }
   }
 
+  /** Back on screen: if the mic should be on but the system took it away (phones do), open it again. */
+  async refreshMic() {
+    if (!this.wantMic || this.opening) return;
+    if (this.micTrack?.readyState === 'live') return;
+    this.micTrack = null;
+    await this.setMic(true, true);
+  }
+
+  /** Let go of the microphone for real: the capture stops and the browser's recording indicator goes away. */
+  releaseMic() {
+    this.wantMic = false;
+    this.micTrack?.stop();
+    this.micTrack = null;
+    this.mic.value = false;
+    this.stopMeter();
+    this.onTracks?.();
+  }
+
   /** Push-to-talk: hold Space. */
   talk(down: boolean) {
     this.pttDown = down;
-    if (this.micTrack && this.pushToTalk.value) this.micTrack.enabled = down;
+    if (this.micTrack && this.pushToTalk.value && this.mic.value) this.micTrack.enabled = down;
   }
 
   setPushToTalk(on: boolean) {
     this.pushToTalk.value = on;
     storeSet('tw-ptt', on);
-    if (this.micTrack) this.micTrack.enabled = !on || this.pttDown;
+    if (this.micTrack) this.micTrack.enabled = this.mic.value && (!on || this.pttDown);
   }
 
   async setNoiseSuppression(on: boolean) {
     this.noiseSuppression.value = on;
     storeSet('tw-ns', on);
-    if (this.mic.value) await this.setMic(true);
+    if (this.mic.value) await this.setMic(true, true);
+    else if (this.micTrack) this.releaseMic();
   }
 
   async chooseMic(id: string) {
     this.micDevice.value = id;
     storeSet('tw-mic', id);
-    if (this.mic.value) await this.setMic(true);
+    if (this.mic.value) await this.setMic(true, true);
+    else if (this.micTrack) this.releaseMic();
   }
 
   async chooseCam(id: string) {
@@ -166,7 +216,9 @@ export class LocalMedia {
   }
 
   stopAll() {
-    void this.setMic(false);
+    this.releaseMic();
+    void this.meterCtx?.close().catch(() => undefined);
+    this.meterCtx = null;
     void this.setCam(false);
     void this.setShare(false);
   }
@@ -174,10 +226,12 @@ export class LocalMedia {
   private startMeter(stream: MediaStream) {
     this.stopMeter();
     try {
-      const ctx = new AudioContext();
+      this.meterCtx ??= new AudioContext();
+      const ctx = this.meterCtx;
       const an = ctx.createAnalyser();
       an.fftSize = 512;
-      ctx.createMediaStreamSource(stream).connect(an);
+      const src = ctx.createMediaStreamSource(stream);
+      src.connect(an);
       const buf = new Uint8Array(an.fftSize);
       const timer = setInterval(() => {
         an.getByteTimeDomainData(buf);
@@ -185,7 +239,7 @@ export class LocalMedia {
         for (const b of buf) peak = Math.max(peak, Math.abs(b - 128));
         this.level.value = this.micTrack?.enabled ? Math.min(1, peak / 64) : 0;
       }, 120);
-      this.meter = { ctx, timer };
+      this.meter = { timer, src };
     } catch {
       // metering is optional
     }
@@ -194,7 +248,7 @@ export class LocalMedia {
   private stopMeter() {
     if (!this.meter) return;
     clearInterval(this.meter.timer);
-    void this.meter.ctx.close().catch(() => undefined);
+    this.meter.src.disconnect();
     this.meter = null;
     this.level.value = 0;
   }

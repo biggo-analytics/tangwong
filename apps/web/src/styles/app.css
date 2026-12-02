@@ -508,22 +508,30 @@ kbd {
 }
 .talk i {
   width: 3px;
+  height: 14px;
   border-radius: 2px;
   background: var(--leaf);
+  transform: scaleY(0.21);
+  transform-origin: bottom;
+}
+/* Only while the radio plays: an animation that never stops makes a software-painting browser (Linux WebKit)
+   repaint the whole side panel on every frame, even though the bars are invisible. It scales, not resizes,
+   so the page layout does not change either. */
+.radio.on .talk i {
   animation: eq 0.7s ease-in-out infinite alternate;
 }
-.talk i:nth-child(2) {
+.radio.on .talk i:nth-child(2) {
   animation-delay: -0.25s;
 }
-.talk i:nth-child(3) {
+.radio.on .talk i:nth-child(3) {
   animation-delay: -0.5s;
 }
 @keyframes eq {
   from {
-    height: 3px;
+    transform: scaleY(0.21);
   }
   to {
-    height: 14px;
+    transform: scaleY(1);
   }
 }
 .side-foot {
@@ -978,9 +986,9 @@ kbd {
   right: 14px;
   top: 66px;
   bottom: 86px;
-  width: 310px;
+  width: min(var(--chat-w, 640px), calc(100% - 28px));
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   z-index: 4;
   border-radius: var(--r-lg);
   overflow: hidden;
@@ -1059,7 +1067,8 @@ kbd {
 
 #toasts {
   position: fixed;
-  top: 16px;
+  /* just below the top row of map chips (location, bell, coins, zoom), so it never covers them */
+  top: 84px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -2571,7 +2580,7 @@ kbd {
 @media (prefers-reduced-motion: reduce) {
   .bulb,
   .bubble.talk,
-  .talk i {
+  .radio.on .talk i {
     animation: none;
   }
   .banner.show {
@@ -2652,6 +2661,10 @@ kbd {
   }
   .topr {
     top: 64px;
+  }
+  /* the chips take two rows on a narrow screen */
+  #toasts {
+    top: 112px;
   }
   .proto {
     bottom: auto;
@@ -3637,9 +3650,6 @@ kbd {
 .kick:hover {
   background: #e5484d;
   color: #fff;
-}
-.t-stage:not([data-phase="bet"]):not([data-phase="done"]) .kick {
-  display: none;
 }
 .seat-acts {
   display: flex;
@@ -4924,12 +4934,10 @@ a.btn {
   text-decoration: none;
 }
 .breakc {
-  padding: 26px 22px;
+  padding: 18px 22px 20px;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  text-align: center;
+  gap: 16px;
 }
 .breakc .bk-ill {
   width: 64px;
@@ -4949,22 +4957,17 @@ a.btn {
 }
 .breakc p {
   color: var(--ink-2);
-  max-width: 42ch;
 }
-.breakc label {
+.breakc legend {
+  padding: 0;
+}
+.breakc p {
+  margin: 0;
+}
+.breakc-acts {
   display: flex;
-  align-items: center;
+  justify-content: flex-end;
   gap: 8px;
-  font-size: 12.5px;
-  color: var(--ink-2);
-}
-.breakc select {
-  padding: 5px 8px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: var(--card-2);
-  color: var(--ink);
-  font: inherit;
 }
 .bk-acts {
   display: flex;

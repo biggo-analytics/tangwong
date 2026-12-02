@@ -1,7 +1,21 @@
+import type { ReadonlySignal } from '@preact/signals';
 import type { RulesShape } from '@tangwong/games';
 import type { Dir, TableSummary } from '@tangwong/protocol';
 import type { ComponentType } from 'preact';
 import type { HouseSession } from '../../lib/house';
+
+/**
+ * Voice at the table, from the house call: who is talking or has the mic off, and my own mic. Read `stateOf` while
+ * rendering (it reads signals, so the screen redraws when somebody starts or stops talking).
+ */
+export interface TableVoice {
+  /** My mic is on. */
+  mic: ReadonlySignal<boolean>;
+  /** Turn my real microphone on or off (the same as the dock's mic button). */
+  toggleMic(): void;
+  /** 'talk': heard now; 'muted': their mic is off; 'idle': on but quiet, or nobody I can tell about (bots). */
+  stateOf(uid: string): 'talk' | 'muted' | 'idle';
+}
 
 /** What the house gives every game screen. */
 export interface GameTableProps {
@@ -17,6 +31,15 @@ export interface GameTableProps {
   onChips(): void;
   /** Open the rules sheet (members read it, the owner and moderators edit it). */
   openRules(): void;
+  /** Who is talking and my mic; absent where there is no house call (tests, stand-alone use). */
+  voice?: TableVoice;
+  /** Watch only ("ดูเกม"): the live game, without seats to take or bots to add. Board games. */
+  spectate?: boolean;
+  /**
+   * Sit down at this seat as soon as the table says hello (the chair of a board-game set I sat on is that seat); if
+   * it is taken, at the first free one. Board games.
+   */
+  autoSit?: number;
 }
 
 export interface RulesFormProps<R> {

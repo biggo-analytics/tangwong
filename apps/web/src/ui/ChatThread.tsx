@@ -1,0 +1,203 @@
+import type { ChatMsg, DmMsg, Member, ThreadSummary } from '@tangwong/protocol';
+import { type ComponentChildren, Fragment } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { HouseSession } from '../lib/house';
+import { type Block, type Inline, parseMarkdown } from '../lib/markdown';
+import { clock, day } from '../lib/util';
+import { Ico } from './ChatActions';
+import { Composer } from './ChatComposer';
+import { Portrait } from './common';
+
+type Line = ChatMsg | DmMsg;
+
+/** A message body: Markdown turned into elements (never HTML), mentions highlighted, links opened safely. */
+export function Md(props: {
+  text: string;
+  names: (uid: string) => string;
+  self: string;
+  onLink: (url: string) => boolean;
+}) {
+  const inline = (nodes: Inline[], k = ''): ComponentChildren =>
+    nodes.map((n, i) => {
+      const key = `${k}${i}`;
+      switch (n.t) {
+        case 'text':
+          return n.v;
+        case 'br':
+          return <br key={key} />;
+        case 'b':
+          return <strong key={key}>{inline(n.c, key)}</strong>;
+        case 'i':
+          return <em key={key}>{inline(n.c, key)}</em>;
+        case 's':
+          return <s key={key}>{inline(n.c, key)}</s>;
+        case 'code':
+          return (
+            <code key={key} class="icode">
+              {n.v}
+            </code>
+          );
+        case 'mention':
+          return (
+            <span key={key} class={`mention${n.uid === props.self ? ' me' : ''}`}>
+              @{props.names(n.uid)}
+            </span>
+          );
+        case 'a':
+          return (
+            <a
+              key={key}
+              href={n.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => {
+                if (props.onLink(n.href)) e.preventDefault();
+              }}
+            >
+              {inline(n.c, key)}
+            </a>
+          );
+        default:
+          return null;
+      }
+    });
+  const block = (b: Block, i: number): ComponentChildren => {
+    switch (b.t) {
+      case 'p':
+        return <p key={i}>{inline(b.c, `p${i}`)}</p>;
+      case 'quote':
+        return <blockquote key={i}>{inline(b.c, `q${i}`)}</blockquote>;
+      case 'pre':
+        return (
+          <pre key={i}>
+            <code>{b.v}</code>
+          </pre>
+        );
+      case 'ul':
+        return (
+          <ul key={i} class="mdl">
+            {b.items.map((it, j) => (
+              <li key={j}>{inline(it, `u${i}-${j}`)}</li>
+            ))}
+          </ul>
+        );
+      case 'ol':
+        return (
+          <ol key={i} class="mdl">
+            {b.items.map((it, j) => (
+              <li key={j}>{inline(it, `o${i}-${j}`)}</li>
+            ))}
+          </ol>
+        );
+    }
+  };
+  return <div class="md">{parseMarkdown(props.text).map(block)}</div>;
+}
+
+/** "3 ตอบกลับ" with the faces of the last repliers, under the parent message. */
+export function ThreadSum(props: { th: ThreadSummary; pidOf: (uid: string) => string; onOpen: () => void }) {
+  return (
+    <button type="button" class="thsum" onClick={props.onOpen}>
+      <span class="thav">
+        {props.th.by.map((u) => (
+          <Portrait key={u} pid={props.pidOf(u)} />
+        ))}
+      </span>
+      <b>{props.th.n} ตอบกลับ</b>
+      <small>
+        ล่าสุด {day(props.th.last)} {clock(props.th.last)}
+      </small>
+    </button>
+  );
+}
+
+/** The thread on the right of the chat panel (the whole panel on a phone): parent, replies and a box to answer. */
+export function ThreadPanel(props: {
+  house: HouseSession;
+  storeKey: string;
+  label: string;
+  people: Member[];
+  attach: boolean;
+  where: { ch?: number; parent: number };
+  following: boolean;
+  /** Draws one message (the same as in the room). */
+  renderMsg: (m: Line) => ComponentChildren;
+  onFollow: (on: boolean) => void;
+  onRead: () => void;
+  onSend: (text: string, also: boolean) => void;
+  onClose: () => void;
+}) {
+  const data = props.house.threadStore.value[props.storeKey];
+  const [also, setAlso] = useState(false);
+  const list = useRef<HTMLUListElement>(null);
+  const n = data?.msgs.length ?? 0;
+  // newest reply into view, and what is on screen counts as read
+  useEffect(() => {
+    list.current?.scrollTo({ top: list.current.scrollHeight });
+    if (n) props.onRead();
+  }, [n, props.storeKey]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && props.onClose();
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, []);
+  return (
+    <aside class="cthread" aria-label="เธรด">
+      <header>
+        <span class="ctitle">
+          <span class="chash">
+            <Ico n="thread" />
+          </span>
+          <span>
+            <h3>เธรด</h3>
+            <small>{props.label}</small>
+          </span>
+        </span>
+        <button
+          type="button"
+          class="icon-btn"
+          aria-pressed={props.following}
+          aria-label={props.following ? 'เลิกรับแจ้งเตือนเธรดนี้' : 'รับแจ้งเตือนเมื่อมีคำตอบใหม่'}
+          title={props.following ? 'กำลังรับแจ้งเตือนเมื่อมีคำตอบใหม่ (กดเพื่อเลิก)' : 'รับแจ้งเตือนเมื่อมีคำตอบใหม่'}
+          onClick={() => props.onFollow(!props.following)}
+        >
+          <Ico n={props.following ? 'bell' : 'bellOff'} />
+        </button>
+        <button type="button" class="icon-btn" aria-label="ปิดเธรด" onClick={props.onClose}>
+          <Ico n="close" />
+        </button>
+      </header>
+      <ul class="tlist" ref={list} aria-live="polite">
+        {!data && <li class="sys">กำลังโหลด…</li>}
+        {data && !data.root && <li class="sys">ข้อความต้นเรื่องถูกลบไปแล้ว</li>}
+        {data?.root && <Fragment key="root">{props.renderMsg(data.root)}</Fragment>}
+        {data && (
+          <li class="thdiv">
+            <span>{n ? `${n} ตอบกลับ` : 'ยังไม่มีคำตอบ'}</span>
+          </li>
+        )}
+        {data?.msgs.map((m) => (
+          <Fragment key={m.id}>{props.renderMsg(m)}</Fragment>
+        ))}
+      </ul>
+      <Composer
+        key={props.storeKey}
+        house={props.house}
+        draftKey={`thr:${props.storeKey}`}
+        label="ตอบในเธรด"
+        placeholder="ตอบในเธรด…"
+        people={props.people}
+        attach={props.attach}
+        where={props.where}
+        autoFocus
+        extra={
+          <label class="alsobox">
+            <input type="checkbox" checked={also} onChange={(e) => setAlso((e.target as HTMLInputElement).checked)} />
+            ส่งไปที่ห้องด้วย
+          </label>
+        }
+        onSend={(t) => props.onSend(t, also)}
+      />
+    </aside>
+  );
+}

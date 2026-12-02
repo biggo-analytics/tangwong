@@ -31,9 +31,22 @@ export interface Light {
 }
 export interface Sfx {
   on: boolean;
-  card(): void;
-  flip(): void;
-  chip(): void;
+  /** a card sliding across felt and landing */
+  card(delay?: number): void;
+  /** a card snapped over */
+  flip(delay?: number): void;
+  /** one clay chip set down */
+  chip(delay?: number): void;
+  /** a handful of chips raked in */
+  chips(): void;
+  /** cards swept off the table */
+  sweep(): void;
+  /** lift, set down and square a cut (timed to the deck's cut animation) */
+  cut(): void;
+  /** split, riffle and square (timed to the deck's shuffle animation) */
+  riffle(): void;
+  /** a knuckle on the felt */
+  tap(delay?: number): void;
   win(): void;
   lose(): void;
   whoosh(): void;
@@ -41,6 +54,8 @@ export interface Sfx {
   bonk(): void;
   pop(): void;
   knock(): void;
+  /** A short friendly two-note chime (a poke: someone wants to talk). */
+  chime(): void;
 }
 
 export const INK: string;
@@ -49,8 +64,38 @@ export const SUIT_SVG: string[];
 export function icon(name: string): string;
 export function svgRows(rows: string[], pal?: Record<string, string>): string;
 export function mk(w: number, h: number): HTMLCanvasElement;
+/** fillRect shorthand: (x, y, w, h, colour). */
+export function rectFn(g: CanvasRenderingContext2D): (x: number, y: number, w: number, h: number, c: string) => void;
+export function mulberry32(seed: number): () => number;
+/** The lawn pattern of the first house's map, painted into a rectangle (map px) with its own random stream. */
+export function grass(
+  R: (x: number, y: number, w: number, h: number, c: string) => void,
+  rnd: () => number,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): void;
 export const PEOPLE: Record<string, Person>;
 export function sprite(pid: string, dir: Dir, frame: number, sit: boolean): HTMLCanvasElement;
+export function spriteAnim(
+  pid: string,
+  dir: Dir,
+  moving: boolean,
+  walk: number,
+  sit: boolean,
+  now: number,
+  /** Sitting facing the camera on a seat: the whole front frame with legs and shoes (else cut at the hips). */
+  full?: boolean,
+): HTMLCanvasElement;
+/** Give a person a layered look (part image urls, draw order) or clear it with null; chibi until loaded. */
+export function setPersonLz(pid: string, urls: string[] | null): void;
+export function lzReady(pid: string): boolean;
+/** The look's key; it changes when the look does. */
+export function lzKey(pid: string): string;
+/** The whole 896x640 character sheet (every pose), or null while it loads (the first call starts the load). */
+export function lzFull(pid: string): HTMLCanvasElement | null;
+export function onLz(cb: (pid: string) => void): () => void;
 export function porSrc(pid: string): HTMLCanvasElement;
 export function portrait(pid: string): HTMLCanvasElement;
 export const DOG: HTMLCanvasElement[];
@@ -72,6 +117,8 @@ export const STATIC: HTMLCanvasElement;
 export const PROPS: Prop[];
 export const SOLIDS: Rect[];
 export const ZONES: Zone[];
+/** The first house's game spots (pok deng, dummy, the OX lawn): decor pieces now, so not zones; the side panel and games popup list their tables. */
+export const GAME_AREAS: { id: string; name: string; r: Rect; act: string }[];
 export const UNDER: Zone;
 export const YARD: Zone;
 export const LABELS: [number, number, string][];

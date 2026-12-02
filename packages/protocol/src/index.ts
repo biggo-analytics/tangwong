@@ -10,11 +10,16 @@ import {
   WHO_MAX,
 } from '@tangwong/meeting';
 import * as v from 'valibot';
+import { type Layout, PLATE_MAX, ROOM_NAME_MAX, STYLE_MAX } from './layout';
 import type { Look } from './look';
 import type { Dir } from './move';
+import { PREFAB_ID } from './prefab';
 
+export * from './layout';
+export * from './legacy';
 export * from './look';
 export * from './move';
+export * from './prefab';
 
 /** Every JSON message carries `v`. Bump it on breaking changes; servers reject unknown versions. */
 export const PROTOCOL_VERSION = 1 as const;
@@ -28,13 +33,27 @@ const intIn = (min: number, max: number) => v.pipe(v.number(), v.integer(), v.mi
 const shortText = (max: number) =>
   v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(max), v.regex(/^[^\p{Cc}]*$/u));
 const sid = intIn(1, 65_535);
+/** A chat message: Markdown text, several lines allowed. */
+export const MAX_MSG_CHARS = 4000;
+const msgBody = v.pipe(
+  v.string(),
+  v.trim(),
+  v.minLength(1),
+  v.maxLength(MAX_MSG_CHARS),
+  v.regex(/^(?:[^\p{Cc}]|[\n\t])*$/u),
+);
 /** Several lines of text (may be empty): newlines and tabs allowed, other control characters not. */
 const longText = (max: number) => v.pipe(v.string(), v.trim(), v.maxLength(max), v.regex(/^(?:[^\p{Cc}]|[\n\t])*$/u));
 
 export { type BotStyle, BotStyleSchema, type RulesShape, type ThrowItem, ThrowItemSchema };
 export const EMOTES = ['wave', 'laugh', 'clap', 'heart', 'fire', 'cry', 'wow', 'pray'] as const;
 export type Emote = (typeof EMOTES)[number];
-export const STATUSES = ['free', 'busy', 'away'] as const;
+/** Poses a person can hold until they walk (the "ท่าทาง" row of the emotion menu); sleep is lying on a futon or bed. */
+export const POSES = ['phone', 'read', 'carry', 'pickup', 'gift', 'sleep'] as const;
+export type Pose = (typeof POSES)[number];
+/** `busy` stays accepted for clients that still offer it; new clients pick focus, lunch or meeting instead. */
+/** `work` is never picked: the house sets it while someone sits at a desk. */
+export const STATUSES = ['free', 'busy', 'away', 'focus', 'lunch', 'meeting', 'work'] as const;
 export type Status = (typeof STATUSES)[number];
 /** What a scheduled get-together is for (the schedule calls them all "วง"). */
 export const GAMES = ['pokdeng', 'dummy', 'board', 'hangout', 'meeting'] as const;
@@ -71,7 +90,7 @@ export interface TableConf {
 
 /*
  * Client → table messages are defined by each game module (GameModule.messages) on top of the core table
- * messages in @tangwong/game-sdk (sit, leave, start, addBot, kickBot, say, throw). Every frame carries `v`.
+ * messages in @tangwong/game-sdk (sit, leave, start, addBot, kickBot, say, throw, chat). Every frame carries `v`.
  */
 
 const IceSchema = v.object({
@@ -102,9 +121,383 @@ export const StrokeSchema = v.object({
 });
 export type Stroke = v.InferOutput<typeof StrokeSchema>;
 
+export const CHANNEL_NAME_MAX = 30;
+export const MAX_CHANNELS = 20;
+/** Most furniture pieces a house may hold. */
+export const MAX_DECOR = 300;
+/** How long a deleted piece can be brought back by `decor.undo` (it is forgotten for good after that). */
+export const DECOR_UNDO_MS = 10 * 60_000;
+/** Most pieces one `decor.delMany` may name. */
+export const DECOR_DEL_MANY_MAX = 200;
+/**
+ * Board-game sets: a table with a game board on it and a chair on each side, placed as one piece of furniture.
+ * The server knows only these ids (it opens a table of the game for each set placed); the pictures and the seat
+ * places are the client's (apps/web/src/art/board-set.ts).
+ */
+export const BOARD_SET_GAMES: Readonly<Record<string, string>> = {
+  'board-xo': 'xo',
+  'board-hos': 'hos',
+  'board-chess': 'chess',
+  // หาสายลับ: a sofa corner with eight seats (apps/web/src/art/spy-set.ts)
+  'spy-set': 'spy',
+  // the first house's game spots (packages/protocol/src/legacy.ts LEGACY_V2): placed again from the catalog they open a table too
+  'legacy-xo-set': 'xo',
+  'legacy-pok-set': 'pokdeng',
+  'legacy-dummy-set': 'dummy',
+};
+/** The game a placed piece plays (its table is the piece's `table`), or undefined for ordinary furniture. */
+export const boardSetGame = (item: string): string | undefined =>
+  Object.hasOwn(BOARD_SET_GAMES, item) ? BOARD_SET_GAMES[item] : undefined;
+/** Catalog item ids: the server does not know the catalog, clients ignore ids they cannot draw. */
+const DecorItemId = v.pipe(v.string(), v.minLength(1), v.maxLength(40), v.regex(/^[a-z0-9-]+$/));
+/** Negative too: land can grow to the left of and above the first house (see layout.ts). */
+const decorPos = intIn(-1100, 4100);
+/** Which way a piece faces (index into its views) and whether it is mirrored; both default to 0/false. */
+const decorTurn = v.optional(intIn(0, 7));
+/** A tile coordinate of the room builder (signed). */
+const tilePos = intIn(-300, 300);
+/** Size bounds (map px) of a stretchable table; the client draws and clamps with the same numbers. */
+export const STRETCH_MIN = { w: 20, h: 18 } as const;
+export const STRETCH_MAX = { w: 240, h: 160 } as const;
+const decorW = v.optional(intIn(STRETCH_MIN.w, STRETCH_MAX.w));
+const decorH = v.optional(intIn(STRETCH_MIN.h, STRETCH_MAX.h));
+/** Member uids who may see a room (staff always can). */
+const ChannelMembersSchema = v.pipe(v.array(v.pipe(v.string(), v.minLength(1), v.maxLength(64))), v.maxLength(200));
+
+const DmUid = v.pipe(v.string(), v.minLength(1), v.maxLength(64));
+/** One emoji (a flag, a keycap, a face with a skin tone, a ZWJ family...): at most 24 UTF-16 units, nothing else in it. */
+const EMOJI_RE =
+  /^(?:\p{Regional_Indicator}{2}|[#*0-9]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:[\uFE0F\u{1F3FB}-\u{1F3FF}]|\u200D\p{Extended_Pictographic}|[\u{E0020}-\u{E007F}])*\uFE0F?)$/u;
+export const isEmoji = (s: string) => s.length <= 24 && EMOJI_RE.test(s);
+const EmojiSchema = v.pipe(v.string(), v.check(isEmoji, 'not an emoji'));
+const MsgTarget = {
+  ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
+  dm: v.optional(DmUid),
+  id: intIn(1, Number.MAX_SAFE_INTEGER),
+};
+/** Messages per page of history. */
+export const HIST_PAGE = 60;
+export type LinkType = 'gdoc' | 'gsheet' | 'gform' | 'gslide' | 'gdrive' | 'figma' | 'youtube' | 'link';
+export interface LinkInfo {
+  url: string;
+  domain: string;
+  /** Host without "www." plus the path, for showing. */
+  label: string;
+  type: LinkType;
+}
+/** The type of a web link by where it points: Google Docs, Sheets, Forms, Slides, Drive, Figma, YouTube or any other. */
+export function classifyLink(url: string): LinkType {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return 'link';
+  }
+  const host = u.hostname.replace(/^www\./, '').toLowerCase();
+  if (host === 'docs.google.com') {
+    if (u.pathname.startsWith('/document')) return 'gdoc';
+    if (u.pathname.startsWith('/spreadsheets')) return 'gsheet';
+    if (u.pathname.startsWith('/forms')) return 'gform';
+    if (u.pathname.startsWith('/presentation')) return 'gslide';
+    return 'gdrive';
+  }
+  if (host === 'forms.gle') return 'gform';
+  if (host === 'drive.google.com') return 'gdrive';
+  if (host === 'figma.com' || host.endsWith('.figma.com')) return 'figma';
+  if (host === 'youtube.com' || host.endsWith('.youtube.com') || host === 'youtu.be') return 'youtube';
+  return 'link';
+}
+/** The http(s) links in a message, once each, at most 5. */
+export function extractLinks(text: string): LinkInfo[] {
+  const out: LinkInfo[] = [];
+  for (const m of text.matchAll(/https?:\/\/[^\s<>"“”]+/g)) {
+    const url = m[0].replace(/[).,!?]+$/, '');
+    if (out.some((l) => l.url === url)) continue;
+    let host = '';
+    let path = '';
+    try {
+      const u = new URL(url);
+      host = u.hostname.replace(/^www\./, '');
+      path = u.pathname === '/' ? '' : u.pathname;
+    } catch {
+      continue;
+    }
+    out.push({ url: url.slice(0, 500), domain: host, label: `${host}${path}`.slice(0, 120), type: classifyLink(url) });
+    if (out.length >= 5) break;
+  }
+  return out;
+}
+/** Most different emoji one message can carry. */
+export const MAX_REACTIONS = 20;
+/** Most pinned messages per conversation, and most saved messages per person. */
+export const MAX_PINS = 20;
+export const MAX_SAVED = 100;
+
+/** Pen coordinates are integers 0..PEN_MAX across the shared video; a message carries at most PEN_MAX_COORDS numbers. */
+export const PEN_MAX = 10_000;
+export const PEN_MAX_COORDS = 80;
+
 /** Client → SpaceDO (JSON). Movement uses the binary format in move.ts. */
 export const SpaceClientSchema = v.variant('t', [
-  v.object({ v: V, t: v.literal('chat'), text: shortText(300), scope: v.picklist(['all', 'near']) }),
+  /** `ch` picks a chat room (0 or left out = the whole-house chat, as older clients send). */
+  v.object({
+    v: V,
+    t: v.literal('chat'),
+    text: msgBody,
+    scope: v.picklist(['all', 'near']),
+    ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER), 0),
+    /** A reply in the thread of this message; `also` shows the reply in the room too. */
+    parent: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
+    also: v.optional(v.boolean()),
+  }),
+  /** Chat rooms: staff create, edit and delete them and pick who may see each one. */
+  v.object({ v: V, t: v.literal('ch.add'), name: shortText(CHANNEL_NAME_MAX), members: ChannelMembersSchema }),
+  v.object({
+    v: V,
+    t: v.literal('ch.edit'),
+    id: intIn(1, Number.MAX_SAFE_INTEGER),
+    name: shortText(CHANNEL_NAME_MAX),
+    members: ChannelMembersSchema,
+  }),
+  v.object({ v: V, t: v.literal('ch.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+  /** The history of a room, sent when someone opens it. */
+  v.object({ v: V, t: v.literal('ch.sync'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+  /** Private messages between two members: send, ask for the history with one person, mark it read. */
+  v.object({
+    v: V,
+    t: v.literal('dm'),
+    to: DmUid,
+    text: msgBody,
+    parent: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
+    also: v.optional(v.boolean()),
+  }),
+  v.object({ v: V, t: v.literal('dm.sync'), with: DmUid }),
+  v.object({ v: V, t: v.literal('dm.read'), with: DmUid }),
+  /** Message actions. A message is named by `ch` (0 or left out = the whole house, else a room) or `dm` (the other person), and its id. */
+  v.object({ v: V, t: v.literal('msg.rx'), ...MsgTarget, emoji: EmojiSchema, on: v.boolean() }),
+  v.object({ v: V, t: v.literal('msg.pin'), ...MsgTarget, on: v.boolean() }),
+  v.object({ v: V, t: v.literal('msg.save'), ...MsgTarget, on: v.boolean() }),
+  v.object({ v: V, t: v.literal('msg.unread'), ...MsgTarget }),
+  v.object({ v: V, t: v.literal('msg.del'), ...MsgTarget }),
+  /**
+   * Older or newer messages of one conversation (`ch`/`dm` as above). `before`/`after` = a message id to page from,
+   * `around` = a page that contains that message (for a link or a search hit); none of them = the latest page.
+   */
+  v.object({
+    v: V,
+    t: v.literal('hist'),
+    ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
+    dm: v.optional(DmUid),
+    before: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
+    after: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
+    around: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
+  }),
+  /** Files, pictures and links of one conversation (`ch`/`dm`) or of everything this person can see (neither). `req` comes back in the answer. */
+  v.object({
+    v: V,
+    t: v.literal('items'),
+    req: intIn(0, 1_000_000_000),
+    ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
+    dm: v.optional(DmUid),
+    kind: v.picklist(['all', 'file', 'media', 'link']),
+    q: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(80))),
+    sort: v.picklist(['new', 'old']),
+    offset: v.optional(intIn(0, 100_000), 0),
+  }),
+  /** Search the whole history this person can see, or one conversation. */
+  v.object({
+    v: V,
+    t: v.literal('search'),
+    req: intIn(0, 1_000_000_000),
+    q: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80)),
+    ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
+    dm: v.optional(DmUid),
+  }),
+  /** Open a thread: its parent message and all replies. `ch`/`dm` name the conversation as for other message actions. */
+  v.object({
+    v: V,
+    t: v.literal('thr'),
+    ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
+    dm: v.optional(DmUid),
+    parent: intIn(1, Number.MAX_SAFE_INTEGER),
+  }),
+  /** Follow or stop following a thread (followers get its new replies in the activity feed). */
+  v.object({
+    v: V,
+    t: v.literal('thr.follow'),
+    ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
+    dm: v.optional(DmUid),
+    parent: intIn(1, Number.MAX_SAFE_INTEGER),
+    on: v.boolean(),
+  }),
+  /** The thread is on screen: its replies count as read. */
+  v.object({
+    v: V,
+    t: v.literal('thr.read'),
+    ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
+    dm: v.optional(DmUid),
+    parent: intIn(1, Number.MAX_SAFE_INTEGER),
+  }),
+  /** Mark the whole activity feed read. */
+  v.object({ v: V, t: v.literal('act.read') }),
+  /** Clear this person's "unread from here" marker of a conversation (it was opened). */
+  v.object({
+    v: V,
+    t: v.literal('msg.read'),
+    ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
+    dm: v.optional(DmUid),
+  }),
+  /** Decorate mode: staff place, move and remove furniture. (x, y) = bottom-left of the picture in map pixels. */
+  v.object({
+    v: V,
+    t: v.literal('decor.add'),
+    item: DecorItemId,
+    x: decorPos,
+    y: decorPos,
+    turn: decorTurn,
+    flip: v.optional(v.boolean()),
+    w: decorW,
+    h: decorH,
+    /** A small piece for the top of the desk whose office chair is placed furniture `desk`: only that desk's owner may. */
+    desk: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
+  }),
+  v.object({
+    v: V,
+    t: v.literal('decor.move'),
+    id: intIn(1, Number.MAX_SAFE_INTEGER),
+    x: decorPos,
+    y: decorPos,
+    turn: decorTurn,
+    flip: v.optional(v.boolean()),
+    /** Resizing a table from its top-left corner moves its base line too, so size and place travel together. */
+    w: decorW,
+    h: decorH,
+  }),
+  /** Turn, mirror (decorators) or switch on (any member: lamps) a placed piece. */
+  v.object({
+    v: V,
+    t: v.literal('decor.set'),
+    id: intIn(1, Number.MAX_SAFE_INTEGER),
+    turn: decorTurn,
+    flip: v.optional(v.boolean()),
+    on: v.optional(v.boolean()),
+    /** Resize a stretchable table (decorators only). */
+    w: decorW,
+    h: decorH,
+  }),
+  /** Owner or mod: let a member decorate without being staff. */
+  v.object({
+    v: V,
+    t: v.literal('member.decor'),
+    uid: v.pipe(v.string(), v.minLength(1), v.maxLength(64)),
+    on: v.boolean(),
+  }),
+  v.object({ v: V, t: v.literal('decor.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+  /** Delete several pieces at once (a box selection); the ones this person may not delete are skipped. */
+  v.object({
+    v: V,
+    t: v.literal('decor.delMany'),
+    ids: v.pipe(v.array(intIn(1, Number.MAX_SAFE_INTEGER)), v.minLength(1), v.maxLength(DECOR_DEL_MANY_MAX)),
+  }),
+  /**
+   * Bring back the last piece or batch this person deleted (within DECOR_UNDO_MS). `skip` = pieces the screen already
+   * knows have no free spot any more (it checks overlaps, the house does not know the catalog).
+   */
+  v.object({
+    v: V,
+    t: v.literal('decor.undo'),
+    skip: v.optional(v.pipe(v.array(intIn(1, Number.MAX_SAFE_INTEGER)), v.maxLength(DECOR_DEL_MANY_MAX))),
+  }),
+  /** Room builder (decorators): all sizes and positions in tiles; the house checks them with layout.ts. */
+  v.object({ v: V, t: v.literal('land.add'), x: tilePos, y: tilePos, w: intIn(1, 64), h: intIn(1, 64) }),
+  v.object({
+    v: V,
+    t: v.literal('room.add'),
+    x: tilePos,
+    y: tilePos,
+    w: intIn(1, 64),
+    h: intIn(1, 64),
+    floor: v.optional(intIn(0, STYLE_MAX)),
+    wall: v.optional(intIn(0, STYLE_MAX)),
+    name: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(ROOM_NAME_MAX), v.regex(/^[^\p{Cc}]*$/u))),
+  }),
+  /** Resize and restyle a room: its new footprint in tiles (walls included), and optionally its name and styles. */
+  v.object({
+    v: V,
+    t: v.literal('room.edit'),
+    id: intIn(1, Number.MAX_SAFE_INTEGER),
+    x: tilePos,
+    y: tilePos,
+    w: intIn(1, 64),
+    h: intIn(1, 64),
+    floor: v.optional(intIn(0, STYLE_MAX)),
+    wall: v.optional(intIn(0, STYLE_MAX)),
+    name: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(ROOM_NAME_MAX), v.regex(/^[^\p{Cc}]*$/u))),
+  }),
+  /** A ready-made room (see prefab.ts): its floor, walls, doors and furniture are placed in one step, or not at all. */
+  v.object({
+    v: V,
+    t: v.literal('room.prefab'),
+    prefab: v.pipe(v.string(), v.regex(PREFAB_ID)),
+    x: tilePos,
+    y: tilePos,
+  }),
+  /** A whole plan (see prefab.ts PLANS): its land, corridors, rooms, doors and furniture, placed in one step or not at all. */
+  v.object({ v: V, t: v.literal('room.plan'), plan: v.pipe(v.string(), v.regex(PREFAB_ID)) }),
+  /** Take a plan back: its rooms (kept for the usual undo window), corridors and land, where nothing else was built. */
+  v.object({ v: V, t: v.literal('room.unplan'), plan: v.pipe(v.string(), v.regex(PREFAB_ID)) }),
+  /** Move a whole room (and the furniture in it) so its top-left tile is here. */
+  v.object({ v: V, t: v.literal('room.move'), id: intIn(1, Number.MAX_SAFE_INTEGER), x: tilePos, y: tilePos }),
+  v.object({ v: V, t: v.literal('land.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+  v.object({ v: V, t: v.literal('room.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+  v.object({ v: V, t: v.literal('room.undo'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+  /**
+   * Who owns a private room. claim: take a vacant one myself; give: staff hands it to `to` (a uid); release: owner
+   * or staff lets it go (decor stays); lock/unlock/plate: the owner only; transfer: the owner offers it to `to`,
+   * who answers accept or decline. `swap` agrees to give up the room I (or `to`) already have.
+   */
+  v.object({
+    v: V,
+    t: v.literal('room.own'),
+    id: intIn(1, Number.MAX_SAFE_INTEGER),
+    op: v.picklist(['claim', 'give', 'release', 'lock', 'unlock', 'plate', 'transfer', 'accept', 'decline']),
+    to: v.optional(v.pipe(v.string(), v.maxLength(64))),
+    text: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(PLATE_MAX), v.regex(/^[^\p{Cc}]*$/u))),
+    swap: v.optional(v.boolean()),
+  }),
+  /** Sit at the desk whose office chair is placed furniture `id` ("นั่งทำงาน"), or stand up from it. */
+  v.object({ v: V, t: v.literal('desk.sit'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+  v.object({ v: V, t: v.literal('desk.stand') }),
+  /** Who has a desk as their own (โต๊ะประจำ): same operations as room.own. */
+  v.object({
+    v: V,
+    t: v.literal('desk.own'),
+    id: intIn(1, Number.MAX_SAFE_INTEGER),
+    op: v.picklist(['claim', 'release', 'give', 'transfer', 'accept', 'decline']),
+    to: v.optional(v.pipe(v.string(), v.maxLength(64))),
+    swap: v.optional(v.boolean()),
+    /** release / transfer by the owner: also delete the small things on the desk top (otherwise they stay). */
+    wipe: v.optional(v.boolean()),
+  }),
+  /** Knock on a locked private room. */
+  v.object({ v: V, t: v.literal('room.knock'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+  /** The owner answers a knock from session `sid`: let them in (5 minutes) or "ไว้ก่อน". */
+  v.object({ v: V, t: v.literal('room.answer'), id: intIn(1, Number.MAX_SAFE_INTEGER), sid, allow: v.boolean() }),
+  v.object({
+    v: V,
+    t: v.literal('corridor.add'),
+    x: tilePos,
+    y: tilePos,
+    w: intIn(1, 64),
+    h: intIn(1, 64),
+    floor: v.optional(intIn(0, STYLE_MAX)),
+  }),
+  v.object({ v: V, t: v.literal('corridor.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+  /** The ประตู tool: open a 2-tile door in the wall at this tile, or close the hand-made door there. */
+  v.object({ v: V, t: v.literal('door.toggle'), x: tilePos, y: tilePos }),
+  /** Interior walls: a straight run of tiles on one room's floor (w or h is 1), or the tiles to erase along a line. */
+  v.object({ v: V, t: v.literal('wall.add'), x: tilePos, y: tilePos, w: intIn(1, 64), h: intIn(1, 64) }),
+  v.object({ v: V, t: v.literal('wall.del'), x: tilePos, y: tilePos, w: intIn(1, 64), h: intIn(1, 64) }),
   v.object({ v: V, t: v.literal('say'), text: shortText(60) }),
   v.object({
     v: V,
@@ -117,10 +510,71 @@ export const SpaceClientSchema = v.variant('t', [
     sit: v.boolean(),
     lock: v.boolean(),
     call: v.boolean(),
+    /** "What I'm up to", shown above the name; older clients don't send it. */
+    label: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(24), v.regex(/^[^\p{Cc}]*$/u)), ''),
+    /** How far my voice circle reaches (world px); two people hear each other within the smaller of their two. */
+    ring: v.optional(intIn(24, 240), 112),
+    /** Who I talk with one-to-one (sid; 0 for nobody). Voice is private only when both name each other. */
+    pair: v.optional(intIn(0, 65_535), 0),
+    /** The pose I hold until I walk ('' for none); older clients don't send it. */
+    pose: v.optional(v.picklist(['', ...POSES]), ''),
+    /** The catalog id of the piece I carry over my head while decorating ('' for none). */
+    carry: v.optional(v.pipe(v.string(), v.regex(/^[a-z0-9-]{0,40}$/)), ''),
   }),
   v.object({ v: V, t: v.literal('throw'), item: ThrowItemSchema, to: sid }),
   v.object({ v: V, t: v.literal('emote'), e: v.picklist(EMOTES) }),
+  /** Screen-share pen: points of one stroke over the share of `at` (x,y pairs, 0..PEN_MAX of the video's content rect). */
+  v.object({
+    v: V,
+    t: v.literal('pen'),
+    at: sid,
+    id: intIn(0, 65_535),
+    c: v.pipe(
+      v.array(intIn(0, PEN_MAX)),
+      v.minLength(2),
+      v.maxLength(PEN_MAX_COORDS),
+      v.check((a) => a.length % 2 === 0, 'x,y pairs'),
+    ),
+    /** Pen mode (ink stays ~5 s after the pen lifts); left out = laser pointer (the trail fades as you draw). */
+    keep: v.optional(v.boolean()),
+    /** The pen was lifted: the stroke starts to fade. */
+    end: v.optional(v.boolean()),
+    /** The colour the drawer picked (index into the pen palette); left out = their own colour. */
+    col: v.optional(intIn(0, 7)),
+  }),
+  /** Remove my drawings over the share of `at`. */
+  v.object({ v: V, t: v.literal('pen.clear'), at: sid }),
+  /** The sharer lets other people draw on their share (default) or not. */
+  v.object({
+    v: V,
+    t: v.literal('pen.cfg'),
+    /** Let others draw (left out = unchanged). */
+    open: v.optional(v.boolean()),
+    /**
+     * The sharer shares this very tab and the pen's ink covers the whole page, so it is already in the video:
+     * viewers do not draw other people's strokes again on their copy (left out = false).
+     */
+    full: v.optional(v.boolean()),
+  }),
   v.object({ v: V, t: v.literal('knock'), to: sid }),
+  /** "เรียก": ask someone, with a chime that rings even in focus mode, to come and talk. One per sender and target per POKE_GAP_MS. */
+  v.object({ v: V, t: v.literal('poke'), to: sid }),
+  /** The quiet answer to a poke: "เดี๋ยวก่อน" (not now). Only passed on if that person poked me lately. */
+  v.object({ v: V, t: v.literal('poke.reply'), to: sid }),
+  /** One-to-one talk: ask someone, answer yes or no, or hang up. The house only passes it on. */
+  v.object({ v: V, t: v.literal('talk'), to: sid, op: v.picklist(['ask', 'yes', 'no', 'end']) }),
+  /**
+   * Group talk (คุยกลุ่ม): invite people (by uid) into my talk group, or start one. Members hear only each other.
+   * The group lives in the house's memory; at most MAX_GROUP people count, pending invites included.
+   */
+  v.object({
+    v: V,
+    t: v.literal('grp.invite'),
+    uids: v.pipe(v.array(v.pipe(v.string(), v.minLength(1), v.maxLength(64))), v.minLength(1), v.maxLength(7)),
+  }),
+  v.object({ v: V, t: v.literal('grp.accept'), id: intIn(1, 65_535) }),
+  v.object({ v: V, t: v.literal('grp.decline'), id: intIn(1, 65_535) }),
+  v.object({ v: V, t: v.literal('grp.leave') }),
   v.object({ v: V, t: v.literal('rtc'), to: sid, data: RtcSignalSchema }),
   v.object({ v: V, t: v.literal('note.add'), text: shortText(200), color: intIn(0, 4) }),
   v.object({ v: V, t: v.literal('note.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
@@ -186,16 +640,36 @@ export const SpaceClientSchema = v.variant('t', [
   v.object({ v: V, t: v.literal('mt.wb.sync') }),
   /** The meeting chat: people in the room only; the history comes on request when they walk in. */
   v.object({ v: V, t: v.literal('mt.chat'), text: shortText(CHAT_TEXT_MAX) }),
-  v.object({ v: V, t: v.literal('mt.chat.sync') }),
+  /** Ask for the meeting chat: the newest page, or (with `before`) the page of older messages before that message id. */
+  v.object({ v: V, t: v.literal('mt.chat.sync'), before: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)) }),
 ]);
 export type SpaceClientMsg = v.InferOutput<typeof SpaceClientSchema>;
+/** What a client may send: fields with defaults (like a chat's room) can be left out. */
+export type SpaceClientInput = v.InferInput<typeof SpaceClientSchema>;
+
+/** Least time between two pokes from one person to the same target (the server enforces it). */
+export const POKE_GAP_MS = 30_000;
+
+/** Most people in one talk group, pending invites included. */
+export const MAX_GROUP = 8;
+/** A talk group as the whole house sees it: the people who joined (session ids). */
+export interface TalkGroup {
+  id: number;
+  members: number[];
+}
 
 // ---- shared files ----
 /** Largest single upload. Files live in the house's FileDO (Durable Object SQLite), not R2. */
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
-/** Total bytes kept per house; the oldest files are removed first. */
-export const HOUSE_FILE_QUOTA = 100 * 1024 * 1024;
-export const FILE_KEEP_DAYS = 30;
+/**
+ * Total bytes per house, called "10 GB" in the UI. Files never expire and are never evicted: when the house is full an
+ * upload is refused (`quota_full`) until someone deletes files. One Durable Object's SQLite storage holds 10 GB at most
+ * (documented limit; rows are capped at 2 MB, so files are cut into 1 MB chunks), and FileDO holds only files, so the
+ * quota stops 5% short of it: 500 MB of room for SQLite page and row overhead, and far more than one 10 MB upload.
+ */
+export const HOUSE_FILE_QUOTA = 9_500_000_000;
+/** What the UI calls the house file space. */
+export const HOUSE_FILE_QUOTA_LABEL = '10 GB';
 /** Raster images are shown inline. Everything else (including SVG and HTML) is served as a download. */
 export const INLINE_IMAGE_TYPES: readonly string[] = [
   'image/png',
@@ -257,6 +731,15 @@ export interface PeerInfo {
   sit: boolean;
   lock: boolean;
   call: boolean;
+  /** "What I'm up to" above the name ('' for none). */
+  label: string;
+  /** Voice circle radius in world px (112 for clients that don't send one). */
+  ring: number;
+  /** The sid this person talks with one-to-one (0 for nobody). */
+  pair: number;
+  /** The pose they hold ('' for none) and the piece they carry over their head ('' for none). */
+  pose: '' | Pose;
+  carry: string;
 }
 export interface SharedFile {
   id: string;
@@ -274,8 +757,136 @@ export interface ChatMsg {
   text: string;
   scope: 'all' | 'near';
   at: number;
+  /** The chat room it belongs to; absent or 0 = the whole-house chat. */
+  ch?: number;
   /** Set when the message announces a shared file. */
   file?: SharedFile;
+  /** Reactions: emoji to the uids who gave it (left out when there are none). */
+  rx?: Reactions;
+  /** This message is a reply in the thread of message `parent` (shown in the room too when `also`). */
+  parent?: number;
+  also?: boolean;
+  /** Replies to this message (left out when there are none). */
+  th?: ThreadSummary;
+}
+export interface ThreadSummary {
+  n: number;
+  /** Time of the last reply, and who replied most recently (up to 3 uids). */
+  last: number;
+  by: string[];
+}
+/** Where a message lives, for lists that mix conversations: `ch` (0 = whole house) or `with` (a private chat). */
+export interface ConvRef {
+  ch?: number;
+  with?: string;
+}
+/** A file, picture or link found in the history. */
+export interface FileItem extends ConvRef {
+  kind: 'file' | 'media' | 'link';
+  msg: QuotedMsg;
+  link?: LinkInfo;
+}
+/** A thread this person follows. */
+export interface ThreadItem extends ConvRef {
+  parent: QuotedMsg;
+  th: ThreadSummary;
+  /** Replies from others since this person last looked. */
+  unread: number;
+}
+export type ActType = 'mention' | 'reply' | 'rx';
+/** One line of the activity feed: someone mentioned you, replied in a thread you follow, or reacted to your message. */
+export interface ActItem extends ConvRef {
+  id: number;
+  type: ActType;
+  /** The message concerned (the mention, the reply, or the message that was reacted to). */
+  msg: QuotedMsg;
+  actor: string;
+  emoji?: string;
+  at: number;
+  read: boolean;
+}
+export interface SearchHit extends ConvRef {
+  msg: QuotedMsg;
+}
+/** emoji -> uids who reacted with it, in the order they came. */
+export type Reactions = Record<string, string[]>;
+/** A message as shown in a pin or a saved list (from the house chat, a room or a private conversation). */
+export interface QuotedMsg {
+  id: number;
+  uid: string;
+  name: string;
+  text: string;
+  at: number;
+  file?: SharedFile;
+  /** Set when this is a reply in a thread. */
+  parent?: number;
+}
+export interface Pin {
+  msg: QuotedMsg;
+  /** Who pinned it, and when. */
+  by: string;
+  at: number;
+}
+/** A message this person saved: `ch` for house/room messages (0 = whole house), `with` for a private conversation. */
+export interface SavedItem {
+  msg: QuotedMsg;
+  ch?: number;
+  with?: string;
+  at: number;
+}
+/** "Unread from here": this person marked a conversation unread from message `id`; `n` messages count as unread. */
+export interface UnreadMark {
+  ch?: number;
+  with?: string;
+  id: number;
+  n: number;
+}
+/** A private message; `uid` is the sender, `to` the other person. Only these two people ever receive it. */
+export interface DmMsg {
+  id: number;
+  uid: string;
+  to: string;
+  text: string;
+  at: number;
+  rx?: Reactions;
+  parent?: number;
+  also?: boolean;
+  th?: ThreadSummary;
+}
+/** One private conversation as its owner sees it: the other person, the last message and how many are unread. */
+export interface DmSummary {
+  peer: string;
+  last: DmMsg;
+  unread: number;
+}
+/** A chat room only the members listed (and the house staff) can see. */
+export interface Channel {
+  id: number;
+  name: string;
+  members: string[];
+  by: string;
+  at: number;
+}
+/** A piece of furniture placed in the house; y is the base line, like the map's props. */
+export interface Decor {
+  id: number;
+  item: string;
+  x: number;
+  y: number;
+  /** Facing and mirroring (left out = 0 / false). */
+  turn?: number;
+  flip?: boolean;
+  /** A lamp that is lit. */
+  on?: boolean;
+  /** Size in map px of a stretchable table (left out = the picture's own size). */
+  w?: number;
+  h?: number;
+  /** A small piece on the top of a desk: the furniture id of that desk's office chair (left out = ordinary furniture). */
+  desk?: number;
+  /** A board-game set: the id of the table (xo-1, chs-2 …) that belongs to this piece (left out = ordinary furniture). */
+  table?: string;
+  by: string;
+  at: number;
 }
 export interface Note {
   id: number;
@@ -309,6 +920,11 @@ export interface TableReport {
   seats: number;
   rules: RulesShape;
   next: RulesShape | null;
+  /**
+   * The position on the board as a short string, so every screen of the house can draw a live mini-board (games that
+   * have one: xo 9 characters, hos and chess 64). Left out for the others. It trails the game by a moment (throttled).
+   */
+  board?: string;
 }
 /** A table as the house lists it: the report plus the name the owner gave it. */
 export type TableSummary = TableReport & { name: string };
@@ -319,6 +935,21 @@ export interface Member {
   role: Role;
   joined: number;
 }
+/** A desk is an office chair (placed furniture); it is listed while it has an owner or someone sits there. */
+export interface Desk {
+  chair: number;
+  owner?: string;
+  ownerName?: string;
+  /** uid of the person sitting there now. */
+  sit?: string;
+  sitName?: string;
+  /** A desk in a private room that has an owner: the room's owner is its owner, with no claim (and no quota). */
+  room?: true;
+}
+/** Is this catalog item an office chair, that is a desk seat? */
+export const isDeskItem = (item: string) => item.startsWith('office-chair');
+/** A sitter who went offline stands up (the desk is free again) after this long. */
+export const DESK_OFFLINE_MS = 5 * 60_000;
 export interface HouseInfo {
   id: string;
   name: string;
@@ -335,6 +966,28 @@ export type SpaceServerMsg =
       role: Role;
       peers: PeerInfo[];
       chat: ChatMsg[];
+      /** Chat rooms this person can see (older servers leave it out). */
+      channels?: Channel[];
+      /** This person's private conversations (older servers leave it out). */
+      dms?: DmSummary[];
+      /** Pinned messages of the whole-house chat, the messages this person saved and their unread markers (older servers leave them out). */
+      pins?: Pin[];
+      threads?: ThreadItem[];
+      act?: { items: ActItem[]; unread: number };
+      saved?: SavedItem[];
+      marks?: UnreadMark[];
+      /** Sharers who turned off drawing on their share for others (older servers leave it out). */
+      penClosed?: number[];
+      /** Sharers whose pen ink is part of the shared picture itself (older servers leave it out). */
+      penFull?: number[];
+      /** Placed furniture (older servers leave it out). */
+      decor?: Decor[];
+      /** Members (not staff) allowed to decorate (older servers leave it out). */
+      decorers?: string[];
+      /** Land, rooms and corridors built on top of the first house (older servers leave it out). */
+      layout?: Layout;
+      /** Desks with an owner or a sitter (older servers leave it out). */
+      desks?: Desk[];
       notes: Note[];
       events: HouseEvent[];
       strokes: Stroke[];
@@ -343,6 +996,8 @@ export type SpaceServerMsg =
       dgStrokes: Stroke[];
       /** The meeting room (its whiteboard comes on request: mt.wb.sync). */
       meet: MeetView;
+      /** Talk groups running now (older servers leave it out). */
+      groups?: TalkGroup[];
     }
   | { v: 1; t: 'join'; peer: PeerInfo }
   | { v: 1; t: 'leave'; sid: number }
@@ -350,14 +1005,146 @@ export type SpaceServerMsg =
   | { v: 1; t: 'say'; sid: number; text: string }
   | ({ v: 1; t: 'state'; sid: number } & Pick<
       PeerInfo,
-      'zone' | 'status' | 'mic' | 'cam' | 'share' | 'sit' | 'lock' | 'call'
+      | 'zone'
+      | 'status'
+      | 'mic'
+      | 'cam'
+      | 'share'
+      | 'sit'
+      | 'lock'
+      | 'call'
+      | 'label'
+      | 'ring'
+      | 'pair'
+      | 'pose'
+      | 'carry'
     >)
   | { v: 1; t: 'throw'; from: number; to: number; item: ThrowItem }
   | { v: 1; t: 'emote'; sid: number; e: Emote }
+  /** Pen strokes over the share of `at`, drawn by `sid`. */
+  | { v: 1; t: 'pen'; sid: number; at: number; id: number; c: number[]; end?: boolean; keep?: boolean; col?: number }
+  | { v: 1; t: 'pen.clear'; sid: number; at: number }
+  /** Whether the sharer `sid` lets others draw. */
+  | { v: 1; t: 'pen.cfg'; sid: number; open: boolean; full?: boolean }
   | { v: 1; t: 'knock'; from: number }
+  | { v: 1; t: 'poke'; from: number }
+  | { v: 1; t: 'poke.reply'; from: number }
+  | { v: 1; t: 'talk'; from: number; op: 'ask' | 'yes' | 'no' | 'end' }
+  /** You were invited to a talk group: its id, who asked, and who is in it so far (session ids). */
+  | { v: 1; t: 'grp.invite'; id: number; from: number; members: number[] }
+  /** A talk group has these members now (sent to the whole house, so everyone can mark them). */
+  | ({ v: 1; t: 'grp' } & TalkGroup)
+  | { v: 1; t: 'grp.end'; id: number }
   | { v: 1; t: 'rtc'; from: number; data: RtcSignal }
   | { v: 1; t: 'note'; note: Note }
   | { v: 1; t: 'note.del'; id: number }
+  /** A room was made, renamed or its members changed: sent to whoever can see it. */
+  | { v: 1; t: 'ch'; channel: Channel }
+  /** A room was deleted, or this person may no longer see it. */
+  | { v: 1; t: 'ch.gone'; id: number }
+  | { v: 1; t: 'ch.chats'; id: number; msgs: ChatMsg[] }
+  /** A private message, sent to its two people only. */
+  | { v: 1; t: 'dm'; msg: DmMsg }
+  | { v: 1; t: 'dm.chats'; with: string; msgs: DmMsg[] }
+  /** A page of history. `mode` says how to use it; `before`/`after` say whether older/newer messages exist. */
+  | {
+      v: 1;
+      t: 'hist';
+      ch?: number;
+      dm?: string;
+      mode: 'before' | 'after' | 'around' | 'latest';
+      msgs: (ChatMsg | DmMsg)[];
+      before: boolean;
+      after: boolean;
+      /** For `around`: whether the message was found. */
+      found?: boolean;
+    }
+  | {
+      v: 1;
+      t: 'items';
+      req: number;
+      items: FileItem[];
+      more: boolean;
+      /** Totals for the scope (only on the first page). */
+      counts?: { file: number; media: number; link: number };
+    }
+  | { v: 1; t: 'search'; req: number; q: string; hits: SearchHit[]; more: boolean }
+  /** A thread opened: the parent (null if it is gone), every reply in order, and the summary. */
+  | {
+      v: 1;
+      t: 'thr';
+      ch?: number;
+      dm?: string;
+      parent: number;
+      root: ChatMsg | DmMsg | null;
+      msgs: (ChatMsg | DmMsg)[];
+      th?: ThreadSummary;
+    }
+  /** A thread got a reply (or lost its last one): its summary changed. */
+  | { v: 1; t: 'thr.sum'; ch?: number; dm?: string; parent: number; th?: ThreadSummary }
+  /** The threads this person follows (whole list; only to their own screens). */
+  | { v: 1; t: 'threads'; items: ThreadItem[] }
+  /** The activity feed (latest first), how many are unread, and the items that are new in this push. */
+  | { v: 1; t: 'act'; items: ActItem[]; unread: number; fresh?: ActItem[] }
+  /** Reactions of one message changed (whole set again). `dm` is the other person, from the receiver's side. */
+  | { v: 1; t: 'msg.rx'; ch?: number; dm?: string; id: number; rx: Reactions }
+  /** The pinned messages of one conversation (sent when it is opened and whenever a pin changes). */
+  | { v: 1; t: 'pins'; ch?: number; dm?: string; pins: Pin[] }
+  /** This person's saved messages and unread markers (only to their own screens). */
+  | { v: 1; t: 'saved'; items: SavedItem[] }
+  | { v: 1; t: 'marks'; marks: UnreadMark[] }
+  /** A message was deleted. */
+  | { v: 1; t: 'msg.gone'; ch?: number; dm?: string; id: number }
+  /** Furniture was placed or moved. */
+  | { v: 1; t: 'decor'; decor: Decor }
+  | { v: 1; t: 'decor.gone'; id: number }
+  /** To the person who asked: how a `decor.delMany` or `decor.undo` went (ids as stored, so a screen can tell which). */
+  | { v: 1; t: 'decor.result'; op: 'delMany' | 'undo'; done: number[]; skipped: number[] }
+  /** Several pieces changed at once (a deleted room hides its furniture, undo brings it back). */
+  | { v: 1; t: 'decor.batch'; decor: Decor[]; gone: number[] }
+  /** The room builder: the whole layout again (it is small), with who changed it and how. */
+  | {
+      v: 1;
+      t: 'layout';
+      layout: Layout;
+      by?: number;
+      did?:
+        | 'land'
+        | 'room'
+        | 'room.del'
+        | 'room.undo'
+        | 'corridor'
+        | 'corridor.del'
+        | 'door'
+        | 'wall'
+        | 'wall.del'
+        | 'room.edit'
+        | 'room.move'
+        | 'land.del'
+        | 'prefab'
+        | 'own';
+      room?: number;
+    }
+  /** Desks that have an owner or someone sitting: the whole list again whenever it changes. */
+  | { v: 1; t: 'desks'; desks: Desk[] }
+  /** My own desk seat: its chair id (0 when I stand up); `out` names the owner who took it back from me. */
+  | { v: 1; t: 'desk.me'; id: number; out?: string }
+  /** A desk was given to me, or is offered to me (`offer`: answer accept or decline), by `by`. */
+  | { v: 1; t: 'desk.given'; id: number; by: string; offer?: boolean }
+  /** Someone knocks on your locked room. */
+  | { v: 1; t: 'room.knock'; id: number; from: number; name: string }
+  /** A knock was answered (or gave up): the owner's card for it goes away. */
+  | { v: 1; t: 'room.knock.end'; id: number; from: number }
+  /** The answer to my knock: allow (walk in within `ms`), deny ("ไว้ก่อน"), away (owner offline) or busy (focus mode). */
+  | { v: 1; t: 'room.reply'; id: number; result: 'allow' | 'deny' | 'away' | 'busy'; name: string; ms?: number }
+  /** The house refused my way into a locked room (I walked in without a pass): step back out. */
+  | { v: 1; t: 'room.denied'; id: number }
+  /** A room was given to me, or is offered to me (`offer`: answer accept or decline), by `by`. */
+  | { v: 1; t: 'room.given'; id: number; by: string; offer?: boolean }
+  /** Rooms I may walk into now (sent on connecting): id and milliseconds left. */
+  | { v: 1; t: 'room.passes'; passes: { id: number; ms: number }[] }
+  /** A member was allowed or stopped from decorating. */
+  | { v: 1; t: 'member.decor'; uid: string; on: boolean }
   | { v: 1; t: 'event'; event: HouseEvent }
   | { v: 1; t: 'event.del'; id: number }
   | { v: 1; t: 'wb.stroke'; stroke: Stroke; sid: number }
@@ -373,13 +1160,23 @@ export type SpaceServerMsg =
   | { v: 1; t: 'mt.wb.clear' }
   | { v: 1; t: 'mt.strokes'; strokes: Stroke[] }
   | { v: 1; t: 'mt.chat'; msg: MeetChat }
-  | { v: 1; t: 'mt.chats'; msgs: MeetChat[] }
+  /** A page of the meeting chat, oldest first. `more`: older ones exist; `older`: this page goes before what you have. */
+  | { v: 1; t: 'mt.chats'; msgs: MeetChat[]; more?: boolean; older?: boolean }
   | { v: 1; t: 'role'; uid: string; role: Role }
   /** A member left and erased their messages, notes, events and replies. */
   | { v: 1; t: 'purge'; uid: string }
   | { v: 1; t: 'kicked' }
   | { v: 1; t: 'deleted' }
-  | { v: 1; t: 'error'; code: string };
+  | { v: 1; t: 'error'; code: string; reason?: string };
+
+/** One line of the table-only chat: kept by the table (last 100), never goes to the house chat. */
+export interface TableChat {
+  id: number;
+  at: number;
+  uid: string;
+  name: string;
+  text: string;
+}
 
 /** Table → client, for every game. `view` is the game module's view for this connection. */
 export type TableServerMsg<V = unknown> =
@@ -388,6 +1185,10 @@ export type TableServerMsg<V = unknown> =
   | { v: 1; t: 'closed' }
   | { v: 1; t: 'state'; view: V }
   | { v: 1; t: 'say'; seat: number; text: string }
+  /** A new line of the table chat (only people connected to this table get it). */
+  | { v: 1; t: 'chat'; msg: TableChat }
+  /** The table chat so far, oldest first, sent to whoever connects. */
+  | { v: 1; t: 'chats'; msgs: TableChat[] }
   | { v: 1; t: 'throw'; from: number; seat: number; item: ThrowItem }
   | { v: 1; t: 'error'; code: string; message: string };
 
@@ -431,3 +1232,4 @@ export interface ApiError {
   error: string;
   message?: string;
 }
+export * from './desk';

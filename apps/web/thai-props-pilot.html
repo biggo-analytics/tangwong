@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ตั้งวง · ข้อเสนอของใช้ไทยในบ้าน รอบ 2 (ยังไม่ใส่ในเกม)</title>
+<style>
+  :root { --paper:#fbf3df; --ink:#343246; --ink2:#666175; --line:rgba(52,50,70,.2); --pri:#23867f; }
+  body { margin:0; background:#eadcb8; color:var(--ink); font:15px/1.5 'Anuphan','Sarabun',system-ui,sans-serif; }
+  main { max-width:1180px; margin:0 auto; padding:20px 16px 60px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  h2 { font-size:17px; margin:0 0 8px; }
+  p.note { margin:0 0 16px; color:var(--ink2); }
+  .card { background:var(--paper); border:2px solid var(--ink); border-radius:12px; box-shadow:0 3px 0 rgba(52,50,70,.35); padding:14px 16px; margin:0 0 16px; }
+  .cell { display:flex; flex-direction:column; gap:4px; align-items:flex-start; max-width:480px; }
+  .cell small { color:var(--ink2); font-size:12px; }
+  .cell b { font-size:13px; }
+  .cell.pick b { color:var(--pri); }
+  .px { image-rendering:pixelated; background:#e4dcd0; border:1px dashed var(--line); max-width:100%; }
+  .cell.r1 b { color:#9a3447; }
+  .badge { display:inline-block; background:#d64f45; color:#fff; border-radius:6px; padding:0 8px; font-size:12px; margin-left:8px; vertical-align:middle; }
+  .grp { display:flex; flex-wrap:wrap; gap:14px 28px; align-items:flex-end; padding:6px 0 10px; border-bottom:1px dotted var(--line); margin-bottom:8px; }
+  .grp:last-child { border-bottom:0; margin-bottom:0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>ข้อเสนอ: ของใช้ไทยที่ LimeZu ไม่มี <span class="badge">รอบ 2</span></h1>
+  <p class="note"><b>รอบ 2:</b> แก้ 4 อย่างตามที่เจ้าของบอก (มอเตอร์ไซค์ · ห้องกระซิบ · ลานโอเอ็กซ์ · ราวตากผ้า) ใช้ของ LimeZu จริงเท่าที่มี การ์ดที่แก้มีป้าย "รอบ 2" และแสดง เก่า / รอบ 1 / รอบ 2 เทียบกัน · ที่เหลือเหมือนรอบ 1<br>ยังไม่ได้ใส่ในเกม · เก่า = ของที่วาดด้วยโค้ดในเกมตอนนี้ · ใหม่ = สไปรต์ PNG วาดมือแบบ LimeZu (เส้นขอบ #343246, เงาเย็นม่วง, ไฮไลต์อุ่น) · ทุกอันแสดง 1:1 และขยาย 4 เท่า · มี 2 ตัวเลือก ก / ข ตรงที่เป็นการเลือกจริง</p>
+  <div class="card"><h2>บนพื้นบ้านจริง ข้างของ LimeZu (ขยาย 3 เท่า)</h2><canvas id="scene" class="px"></canvas>
+    <p class="note" style="margin:6px 0 0">ตู้ทีวี / ทีวี / ตู้กับข้าว / เสา = ของ LimeZu ที่ใส่ในเกมแล้ว · ที่เหลือคือข้อเสนอใหม่ (ใช้ตัวเลือก ข ของเสื่อป๊อกเด้ง ก ของมอเตอร์ไซค์ และ ก ของห้องกระซิบ · มอเตอร์ไซค์ ห้องกระซิบ ลานโอเอ็กซ์ ราวตากผ้า เป็นของรอบ 2)</p></div>
+  <div id="items"></div>
+</main>
+<script type="module">
+import * as A from '/src/art/art.js';
+import roomsCat from '/src/art/rooms.json';
+
+const P = '/src/art/house/proposal/', H = '/src/art/house/';
+const load = (src) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+await new Promise((r) => setTimeout(r, 1200)); // let art.js finish its own images
+const old = document.createElement('canvas'); old.width = A.WW; old.height = A.WH;
+const og = old.getContext('2d'); og.imageSmoothingEnabled = false; og.drawImage(A.STATIC, 0, 0);
+for (const p of [...A.PROPS].sort((a, b) => a.y - b.y)) p.draw(og, 0);
+const ITEMS = [
+  { th: 'เสื่อป๊อกเด้ง (เสื่อ + โต๊ะกลม + ไพ่ + เหรียญ + เบาะ)', crop: [127, 110, 114, 86], news: [['ก', 'pok-a', 'เสื่อกกทอลายตะกร้า ขอบแถบแดง-เขียว'], ['ข', 'pok-b', 'เสื่อพลาสติกลายดอกชมพู-เขียวน้ำทะเล']] },
+  { th: 'แคร่ดัมมี่ (แคร่ไม้ไผ่ + ไพ่)', crop: [303, 110, 98, 46], news: [['', 'cot', 'แคร่ไม้ไผ่ซี่ มีข้อไม้ ขาไม้ไผ่ ไพ่วางเกลื่อน']] },
+  { th: 'เปลญวน (ใช้นอนเหมือนเดิม ตำแหน่งเดิม)', crop: [268, 205, 72, 24], news: [['', 'hammock', 'เปลถักสีแดง-เหลือง-เขียว-น้ำเงิน ชายครุยสองปลาย เชือกผูกห่วง']] },
+  { th: 'โอ่ง (โอ่งน้ำ + ขันอะลูมิเนียม)', crop: [145, 248, 28, 28], news: [['', 'jar', 'โอ่งดินเผาเคลือบ มีน้ำและขันพาดปาก']] },
+  { th: 'เตาถ่าน (เตาดินเผา + หม้ออะลูมิเนียม + ควัน)', crop: [180, 258, 32, 34], news: [['', 'stove-smoke', 'เตาถ่านดินเผา ถ่านแดง หม้ออะลูมิเนียม (ควันในเกมยังเป็นอนิเมชันโค้ดเดิม)']] },
+  { r2: 1, th: 'มอเตอร์ไซค์ (รอบ 2: วาดใหม่เป็นมุมข้าง หันขวา)', crop: [484, 276, 24, 46], r1: [['ก', 'bike-a'], ['ข', 'bike-b']], news: [['ก', 'bike-a2', 'Wave สีแดง มองจากข้าง: ล้อ 2 ล้อ แฮนด์ ไฟหน้า บังโคลน เบาะดำ ท่อสีเงิน (LimeZu ไม่มียานพาหนะในชุดที่ซื้อ จึงวาดเองตามสไตล์)'], ['ข', 'bike-b2', 'สกูตเตอร์สีเขียว มองจากข้าง: พื้นวางเท้า บังลมหน้า ตะกร้าหน้า']] },
+  { r2: 1, th: 'ห้องกระซิบ (รอบ 2: นั่งได้ 2 ที่ หันหน้าเข้าหากัน ใช้ของ LimeZu จริง)', crop: [525, 255, 72, 98], r1: [['ก', 'whisper-a'], ['ข', 'whisper-b']], news: [['ก', 'whisper-a2', 'เก้าอี้นั่งพื้น (zaisu) 2 ตัว + โต๊ะเตี้ย + เสื่อทาทามิ ของ Japanese Interiors ในฉากไม้ไผ่ลำเรียง'], ['ข', 'whisper-b2', 'เก้าอี้นั่งพื้นสีเหลือง + โต๊ะเตี้ยใหญ่ + ทาทามิขอบเขียว ในฉากฝาไม้ไผ่สาน']] },
+  { th: 'รองเท้าแตะ (1 คู่ ในเกมวางหลายคู่ตามจุดเดิม)', crop: [148, 194, 12, 10], news: [['', 'slippers', 'แตะหูหนีบพื้นขาว-สายน้ำเงิน']] },
+  { r2: 1, th: 'ลานโอเอ็กซ์ (รอบ 2: ตาราง 3x3 สะอาด เครื่องหมายอยู่กลางช่อง)', crop: [306, 276, 70, 36], r1: [['', 'xo']], news: [['', 'xo2', 'กระดานชอล์กบนขาตั้ง ตาราง 3x3 เส้นขาวสะอาด X/O ขนาด 5x5 อยู่กลางช่องมีขอบ เก้าอี้พลาสติกแดง-น้ำเงิน']] },
+  { r2: 1, th: 'ราวตากผ้า / เชือกธง (รอบ 2: เสื้อของ LimeZu จริง)', crop: [12, 312, 62, 32], r1: [['', 'clothesline']], news: [['', 'clothesline2', 'เสื้อพาดเชือก 3 ตัว + เสื้อยืดแขวนไม้แขวน 2 ตัว จาก Clothing Store ของ LimeZu บนเสาไม้ไผ่']] },
+];
+const zoomed = (src, sx, sy, w, h, z) => { const c = document.createElement('canvas'); c.width = w * z; c.height = h * z; c.className = 'px'; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(src, sx, sy, w, h, 0, 0, w * z, h * z); return c; };
+const cell = (label, node, extra) => { const d = document.createElement('div'); d.className = 'cell' + (extra ? ' ' + extra : ''); const b = document.createElement('b'); b.textContent = label; d.append(b, node); return d; };
+const root = document.getElementById('items');
+const imgs = {};
+for (const it of ITEMS) {
+  const card = document.createElement('div'); card.className = 'card'; card.innerHTML = `<h2>${it.th}${it.r2 ? '<span class="badge">รอบ 2</span>' : ''}</h2>`;
+  const [x, y, w, h] = it.crop;
+  for (const z of [1, 4]) {
+    const g = document.createElement('div'); g.className = 'grp';
+    g.append(cell(`เก่า · ${z === 1 ? '1:1' : '4 เท่า'}`, zoomed(old, x, y, w, h, z)));
+    for (const [opt, id] of it.r1 || []) {
+      if (!(id in imgs)) imgs[id] = await load(`${P}${id}.png`);
+      if (imgs[id]) g.append(cell(`รอบ 1${opt ? ' ' + opt : ''} · ${z === 1 ? '1:1' : '4 เท่า'}`, zoomed(imgs[id], 0, 0, imgs[id].width, imgs[id].height, z), 'r1'));
+    }
+    for (const [opt, id, desc] of it.news) {
+      if (!(id in imgs)) imgs[id] = await load(`${P}${id}.png`);
+      const im = imgs[id];
+      if (!im) { g.append(cell('ไม่พบ ' + id, document.createElement('span'))); continue; }
+      const n = cell(`${it.r2 ? 'รอบ 2' : 'ใหม่'}${opt ? ' ' + opt : ''} · ${z === 1 ? '1:1' : '4 เท่า'}`, zoomed(im, 0, 0, im.width, im.height, z), 'pick');
+      if (z === 4) { const s = document.createElement('small'); s.textContent = desc; n.append(s); }
+      g.append(n);
+    }
+    card.append(g);
+  }
+  root.append(card);
+}
+// the house scene
+const sc = document.getElementById('scene'), Z = 3, SW = 440, SH = 176; sc.width = SW * Z; sc.height = SH * Z;
+const sg = sc.getContext('2d'); sg.imageSmoothingEnabled = false; sg.scale(Z, Z);
+const atlas = await load(roomsCat.atlas); const fl = roomsCat.floors.find((f) => f.id === 'cream');
+for (let ty = 0; ty < SH / 16; ty++) for (let tx = 0; tx < SW / 16; tx++) sg.drawImage(atlas, fl.x + 16, fl.y + (ty === 0 ? 0 : 16), 16, 16, tx * 16, ty * 16, 16, 16);
+const wl = roomsCat.walls.find((w) => w.id === 'wood'); for (let tx = 0; tx < SW / 16; tx++) sg.drawImage(atlas, wl.x + (tx === 0 ? 0 : tx === SW / 16 - 1 ? 32 : 16), wl.y, 16, 32, tx * 16, 0, 16, 32);
+const put = async (name, x, base, dir = P) => { const im = await load(`${dir}${name}.png`); sg.drawImage(im, x, base - im.height); return im; };
+await put('tv-cabinet', 150, 54, H); await put('tv-cabinet', 182, 54, H); await put('tv', 167, 54 - 17, H);
+await put('cabinet-glass', 8, 80, H); await put('pillar', 300, 60, H);
+await put('pok-b', 34, 120); await put('cot', 160, 118); await put('hammock', 250, 106);
+await put('jar', 14, 164); await put('stove-smoke', 48, 168); await put('bike-a2', 94, 170); await put('slippers', 150, 140); await put('slippers', 164, 141);
+await put('xo2', 190, 170); await put('clothesline2', 274, 172); await put('whisper-a2', 366, 172); await put('pillar', 140, 170, H);
+window.__ready = 1;
+</script>
+</body>
+</html>

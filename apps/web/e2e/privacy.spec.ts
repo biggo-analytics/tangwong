@@ -29,7 +29,7 @@ test('a friend leaves and erases their messages; then erases everything else', a
   await b.getByLabel('ข้อความ').fill('ข้อความที่จะลบ');
   await b.getByRole('button', { name: 'ส่ง' }).click();
   await a.getByRole('button', { name: /^แชท/ }).click();
-  await expect(a.locator('.chat').getByText('ข้อความที่จะลบ')).toBeVisible();
+  await expect(a.locator('.chat ol').getByText('ข้อความที่จะลบ')).toBeVisible();
 
   await b.keyboard.press('Escape');
   await b.getByRole('button', { name: 'อื่น ๆ', exact: true }).click();
@@ -40,11 +40,11 @@ test('a friend leaves and erases their messages; then erases everything else', a
   await expect(b.getByText('บ้านลบข้อมูล')).toHaveCount(0);
 
   // A's screen drops the message at once, and it does not come back after a reload
-  await expect(a.locator('.chat').getByText('ข้อความที่จะลบ')).toHaveCount(0);
+  await expect(a.locator('.chat ol').getByText('ข้อความที่จะลบ')).toHaveCount(0);
   await a.reload();
   await a.getByRole('button', { name: /^แชท/ }).click();
   await expect(a.locator('.chat')).toBeVisible();
-  await expect(a.locator('.chat').getByText('ข้อความที่จะลบ')).toHaveCount(0);
+  await expect(a.locator('.chat ol').getByText('ข้อความที่จะลบ')).toHaveCount(0);
 
   // the owner is told to hand over or delete the house before erasing everything
   await a.goto('/privacy');

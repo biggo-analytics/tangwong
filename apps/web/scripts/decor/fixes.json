@@ -1,0 +1,211 @@
+{
+  "rects": {
+    "fish-sink": {
+      "0": "sheet:9_Fishing_16x16.png#33,180,46,24"
+    },
+    "rod-holder-2": {
+      "0": "sheet:9_Fishing_16x16.png#152,247,32,35"
+    },
+    "bunting-3": {
+      "0": "sheet:10_Birthday_party_16x16.png#35,70,42,10"
+    },
+    "wall-map-1": {
+      "0": "sheet:4_Bedroom_16x16.png#65,1249,62,46"
+    },
+    "fridge-tall-white": {
+      "0": "sheet:16_Grocery_store_16x16.png#27,131,26,35"
+    },
+    "dumbbell-rack": {
+      "0": "sheet:8_Gym_16x16.png#48,227,32,18"
+    },
+    "dumbbell-rack-2": {
+      "0": "sheet:8_Gym_16x16.png#4,228,40,22"
+    },
+    "rug-spooky-big": {
+      "0": "sheet:11_Halloween_16x16.png#131,64,42,32"
+    },
+    "coffin-skeleton-pair": {
+      "0": "sheet:11_Halloween_16x16.png#70,500,33,38"
+    },
+    "circle-big": {
+      "0": "sheet:11_Halloween_16x16.png#176,316,32,36"
+    },
+    "door-hosp-1": {
+      "0": "sheet:19_Hospital_16x16.png#176,931,32,27"
+    },
+    "cell-door-grey": {
+      "0": "sheet:18_Jail_16x16.png#0,80,48,31"
+    },
+    "kiosk": {
+      "0": "sheet:13_Conference_Hall_16x16.png#80,20,19,43"
+    },
+    "door-panel": {
+      "0": "sheet:13_Conference_Hall_16x16.png#224,116,19,43"
+    },
+    "carpet-red-small": {
+      "0": "sheet:13_Conference_Hall_16x16.png#81,67,14,26"
+    },
+    "carpet-blue-small": {
+      "0": "sheet:13_Conference_Hall_16x16.png#113,67,14,26"
+    },
+    "tv-wall-people": {
+      "0": "sheet:23_Television_and_Film_Studio.png#145,81,46,21"
+    },
+    "tv-wall-street": {
+      "0": "sheet:23_Television_and_Film_Studio.png#145,113,46,21"
+    },
+    "fossil-dog": {
+      "0": "sheet:22_Museum.png#209,1799,47,23"
+    },
+    "drumkit-orange": {
+      "0": "sheet:6_Music_and_sport_16x16.png#4,289,43,31"
+    },
+    "drumkit-blue": {
+      "0": "sheet:6_Music_and_sport_16x16.png#52,289,43,31"
+    },
+    "rug-purple-small": {
+      "0": "sheet:6_Music_and_sport_16x16.png#1,352,30,12"
+    },
+    "rug-purple-wide": {
+      "0": "sheet:6_Music_and_sport_16x16.png#1,369,30,13"
+    },
+    "pc-setup-1": {
+      "0": "office:Modern_Office_16x16.png#118,417,36,26"
+    },
+    "pc-setup-3": {
+      "0": "office:Modern_Office_16x16.png#214,416,36,26"
+    },
+    "pc-printer-setup-2": {
+      "0": "office:Modern_Office_16x16.png#164,513,37,23"
+    },
+    "pc-setup-2": {
+      "0": "office:Modern_Office_16x16.png#160,418,42,23"
+    },
+    "pc-setup-4": {
+      "0": "office:Modern_Office_16x16.png#208,449,46,24"
+    },
+    "pc-printer-setup": {
+      "0": "office:Modern_Office_16x16.png#164,481,37,23"
+    },
+    "gifts-pile-1": {
+      "0": "sheet:15_Christmas_16x16.png#58,58,40,28"
+    },
+    "xmas-rug-red": {
+      "0": "sheet:15_Christmas_16x16.png#129,114,14,28"
+    },
+    "xmas-rug-pink": {
+      "0": "sheet:15_Christmas_16x16.png#177,154,46,37"
+    },
+    "poster-space": {
+      "0": "sheet:4_Bedroom_16x16.png#2,1320,44,15"
+    },
+    "gym-mirror-blue": {
+      "0": "sheet:8_Gym_16x16.png#65,343,46,23"
+    },
+    "rope-blue": {
+      "0": "sheet:19_Hospital_16x16.png#211,304,43,15"
+    },
+    "rope-gold-blue": {
+      "0": "sheet:19_Hospital_16x16.png#211,336,43,15"
+    },
+    "sink-small": {
+      "0": "sheet:12_Kitchen_16x16.png#210,534,46,14"
+    },
+    "tray-drink": {
+      "0": "sheet:12_Kitchen_16x16.png#10,418,27,12"
+    },
+    "sofa-light-grey": {
+      "0": "sheet:14_Basement_16x16.png#57,70,22,41"
+    },
+    "sofa-blue-grey": {
+      "0": "sheet:14_Basement_16x16.png#121,70,22,41"
+    },
+    "sofa-brown": {
+      "0": "sheet:14_Basement_16x16.png#185,70,22,41"
+    },
+    "sofa-white": {
+      "0": "sheet:14_Basement_16x16.png#57,134,22,41"
+    },
+    "door-hosp-green": {
+      "0": "sheet:19_Hospital_16x16.png#0,338,32,28"
+    },
+    "drumkit-red": {
+      "0": "sheet:6_Music_and_sport_16x16.png#99,289,43,31"
+    },
+    "door-beige-double": {
+      "0": "sheet:19_Hospital_16x16.png#11,833,74,60"
+    },
+    "door-grey-double": {
+      "0": "sheet:19_Hospital_16x16.png#107,833,74,60"
+    },
+    "column-white": {
+      "0": "sheet:22_Museum.png#64,471,16,57"
+    },
+    "column-blue": {
+      "0": "sheet:22_Museum.png#80,471,16,57"
+    },
+    "column-grey": {
+      "0": "sheet:22_Museum.png#96,471,16,57"
+    },
+    "wardrobe-tall-grey": {
+      "0": "sheet:4_Bedroom_16x16.png#0,1576,47,40"
+    },
+    "wardrobe-tall-orange": {
+      "0": "sheet:4_Bedroom_16x16.png#0,1624,47,40"
+    },
+    "wardrobe-tall-orange-2": {
+      "0": "sheet:4_Bedroom_16x16.png#48,1624,16,40"
+    },
+    "wardrobe-tall-yellow": {
+      "0": "sheet:4_Bedroom_16x16.png#64,1624,47,40"
+    },
+    "wardrobe-tall-brown": {
+      "0": "sheet:4_Bedroom_16x16.png#16,1672,47,40"
+    },
+    "wardrobe-tall-brown-2": {
+      "0": "sheet:4_Bedroom_16x16.png#0,1672,16,40"
+    },
+    "wardrobe-tall-tan": {
+      "0": "sheet:4_Bedroom_16x16.png#64,1672,47,40"
+    },
+    "cell-door-blue": {
+      "0": "sheet:18_Jail_16x16.png#128,0,64,32"
+    }
+  },
+  "remove": [
+    "wall-map-2",
+    "cell-door-grey-2",
+    "carpet-maroon-small",
+    "carpet-blue-small-2",
+    "gifts-pile-2",
+    "xmas-rug-pink-2",
+    "fossil-tall",
+    "plinth-white",
+    "greenscreen",
+    "greenscreen-small",
+    "icecream-case-1",
+    "icecream-case-2",
+    "icecream-case-3",
+    "icecream-case-4",
+    "icecream-case-5",
+    "paper-lamp",
+    "paper-lamp-2",
+    "podium",
+    "pc-desk-mic",
+    "pc-desk-blue",
+    "pc-desk-grey",
+    "reception-yellow",
+    "reception-cream",
+    "reception-orange",
+    "reception-olive",
+    "reception-white",
+    "shelf-goods-1",
+    "shelf-goods-2",
+    "shelf-goods-3",
+    "shelf-goods-4",
+    "table-ice-1",
+    "table-ice-2",
+    "table-ice-3",
+    "table-ice-4"
+  ]
+}

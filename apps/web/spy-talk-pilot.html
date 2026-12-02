@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="th" class="stp-html">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spy talk pilot: เสียง ไมค์ แชทในวง</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Kanit:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="/src/styles/app.css">
+<link rel="stylesheet" href="/src/styles/extra.css">
+<link rel="stylesheet" href="/src/styles/spy.css">
+<style>
+  /* ---- pilot page (not part of the game) ---- */
+  html.stp-html, html.stp-html body { height: auto; overflow: auto; }
+  body.stp-page { background: #3d3d52; padding: 24px; color: #2e2a44; }
+  .stp-page h1 { color: #fff; font: 500 22px var(--f-display); margin: 0 0 4px; }
+  .stp-page h2 { color: #fff; font: 500 17px var(--f-display); margin: 34px 0 6px; }
+  .stp-page .lead { color: #c9c2d6; margin: 0 0 12px; max-width: 900px; font-size: 13px; }
+  .stp-page .fig > b { display: block; color: #ffe08a; font-size: 13px; margin-bottom: 6px; }
+  .stp-row { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+  .stp-frame { border: 0; border-radius: 12px; background: var(--bg); box-shadow: 0 4px 0 rgba(0, 0, 0, 0.3); display: block; }
+  .stp-strip { display: flex; flex-wrap: wrap; gap: 14px; }
+  .stp-strip figure { margin: 0; background: var(--card); border-radius: var(--r); padding: 10px 12px; box-shadow: var(--shadow-sm); }
+  .stp-strip figcaption { font: 600 12.5px var(--f-body); color: var(--ink-2); margin-top: 8px; }
+  .stp-strip .spy-chips { box-shadow: none; padding: 6px 4px; background: transparent; }
+  body.stp-frame { overflow: hidden; }
+</style>
+<style>
+  /* =====================================================================================================
+     PROPOSED additions for spy.css (all three are new classes, nothing existing is changed)
+     ===================================================================================================== */
+
+  /* ก: who is talking, on the player chips */
+  .spy-chip { position: relative; transition: box-shadow 0.2s; }
+  .spy-chip .spy-vo { display: none; place-items: center; width: 20px; height: 20px; border-radius: 50%; flex: none; }
+  .spy-chip .spy-vo .pxi { width: 13px; height: 13px; }
+  .spy-chip.talking { box-shadow: 0 0 0 3px rgba(45, 181, 99, 0.38), 0 0 14px rgba(45, 181, 99, 0.5); animation: spy-glow 1.4s ease-in-out infinite; }
+  .spy-chip.talking .spy-head { box-shadow: 0 0 0 2px var(--leaf); }
+  .spy-chip.talking .spy-vo { display: grid; background: var(--leaf); color: #fff; border: 2px solid var(--o); animation: spy-pop 0.7s ease-in-out infinite alternate; }
+  .spy-chip.muted { background: #ece6d6; }
+  .spy-chip.muted .spy-head { opacity: 0.6; }
+  .spy-chip.muted .spy-vo { display: grid; background: #ffc9c2; color: #b3261e; border: 2px solid var(--o); }
+  @keyframes spy-glow { 50% { box-shadow: 0 0 0 4px rgba(45, 181, 99, 0.22), 0 0 20px rgba(45, 181, 99, 0.65); } }
+  @keyframes spy-pop { to { transform: scale(1.12); } }
+  @media (prefers-reduced-motion: reduce) { .spy-chip.talking, .spy-chip.talking .spy-vo { animation: none; } }
+
+  /* ข: mic toggle next to the timer, same cream/dark-border look */
+  .spy-mic { display: inline-flex; align-items: center; gap: 6px; font: 600 13.5px var(--f-body); color: var(--o); background: #bfe8c8; border: 2px solid var(--o); border-radius: 8px; padding: 4px 11px; margin-right: 4px; box-shadow: 0 2px 0 var(--o); touch-action: manipulation; }
+  .spy-mic .pxi { width: 18px; height: 18px; }
+  .spy-mic[aria-pressed="false"] { background: #ffc9c2; }
+  .spy-mic:active { transform: translateY(1px); box-shadow: 0 1px 0 var(--o); }
+  .spy-mic.hearing .pxi { animation: spy-pop 0.5s ease-in-out infinite alternate; }
+
+  /* ค: table-only chat */
+  .spy-chat { display: flex; flex-direction: column; min-height: 0; background: var(--card); border-radius: var(--r); box-shadow: var(--shadow-sm); overflow: hidden; }
+  .spy-chat .spy-ch { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 2px solid var(--o); background: var(--cream); color: var(--o); }
+  .spy-chat .spy-ch b { font: 600 14px var(--f-display); }
+  .spy-chat .spy-ch .spy-only { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 5px; background: rgba(52, 50, 70, 0.1); white-space: nowrap; }
+  .spy-chat .spy-ch .spy-fold-btn { all: unset; margin-left: auto; cursor: pointer; font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 6px; border: 2px solid var(--o); background: #fff; }
+  .spy-chat .spy-ch .spy-new { background: var(--chili); color: #fff; font-style: normal; font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 999px; }
+  .spy-chat .spy-log { list-style: none; margin: 0; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; flex: 1 1 auto; min-height: 0; }
+  .spy-chat .spy-msg { max-width: 88%; align-self: flex-start; background: var(--cream); color: var(--o); border: 2px solid var(--o); border-radius: 10px 10px 10px 3px; padding: 4px 9px; font-size: 13.5px; line-height: 1.35; }
+  .spy-chat .spy-msg small { display: block; font-size: 11px; font-weight: 700; color: #7a6f58; }
+  .spy-chat .spy-msg.me { align-self: flex-end; background: var(--gold); border-radius: 10px 10px 3px 10px; }
+  .spy-chat .spy-msg.me small { display: none; }
+  .spy-chat .spy-sys { align-self: center; font-size: 11.5px; color: var(--ink-2); }
+  .spy-chat .spy-in { display: flex; gap: 6px; padding: 8px 10px; border-top: 2px solid var(--o); background: var(--cream2); }
+  .spy-chat .spy-in input { flex: 1; min-width: 0; font: 500 14px var(--f-body); color: var(--o); background: #fff; border: 2px solid var(--o); border-radius: 8px; padding: 6px 10px; }
+  .spy-chat .spy-in input::placeholder { color: #9b9078; }
+  .spy-chat[data-open="false"] .spy-log, .spy-chat[data-open="false"] .spy-in { display: none; }
+  .spy-chat[data-open="false"] .spy-ch { border-bottom: 0; }
+  .spy-chat .spy-last { display: none; flex: 1; min-width: 0; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .spy-chat[data-open="false"] .spy-last { display: block; }
+  .spy-chat[data-open="false"] .spy-only { display: none; }
+
+  /* placement: desktop = right column (like the real table view); phone = bottom sheet in the grid's 3rd row */
+  .spy-view.has-chat { grid-template-columns: minmax(0, 1fr) 300px; }
+  .spy-view.has-chat .spy-chat { grid-column: 2; grid-row: 2; }
+  .spy-view.has-chat[data-chat="closed"] { grid-template-columns: minmax(0, 1fr); }
+  .spy-view.has-chat[data-chat="closed"] .spy-chat { grid-column: 1; grid-row: 3; align-self: end; }
+  @media (max-width: 560px) {
+    .spy-view.has-chat { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+    .spy-view.has-chat .spy-chat { grid-column: 1; grid-row: 3; height: 250px; }
+    .spy-view.has-chat[data-chat="closed"] .spy-chat { height: auto; }
+    .spy-mic .spy-ml { display: none; }
+    .spy-mic { padding: 4px 8px; }
+    .spy-view .t-tools { flex-wrap: nowrap; flex: none; }
+    .spy-view .t-title { flex: 1 1 0; }
+    .spy-view .t-title h2 { font-size: 15px; }
+    .spy-view .t-head .btn.sm { padding: 6px 8px; }
+    .spy-view .spy-timer { margin-right: 0; }
+  }
+</style>
+</head>
+<body class="stp-page">
+<div id="root"></div>
+<script type="module" src="/src/art/spy-talk-pilot.tsx"></script>
+</body>
+</html>

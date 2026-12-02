@@ -1,0 +1,107 @@
+# grocery store (16_Grocery_Store_Singles)
+groc 1 | sign-closed | ป้ายปิดร้าน | closed sign | wall | kw:ป้าย,closed
+groc 2 | sign-open | ป้ายเปิดร้าน | open sign | wall | kw:ป้าย,open
+groc 3 | cart-side | รถเข็นซื้อของ | shopping cart | shop | kw:รถเข็น,cart
+groc 4 | cart-side-veg | รถเข็นซื้อของใส่ผัก | shopping cart with veg | shop | kw:รถเข็น,cart
+groc 5 | cart-side-box | รถเข็นซื้อของใส่กล่อง | shopping cart with boxes | shop | kw:รถเข็น,cart
+groc 27 | cart-front | รถเข็นซื้อของ (ด้านหน้า) | shopping cart (front) | shop | kw:รถเข็น,cart
+groc 28 | cart-front-veg | รถเข็นซื้อของใส่ผัก (ด้านหน้า) | shopping cart with veg (front) | shop | kw:รถเข็น,cart
+groc 39 | cart-basket-blue | รถเข็นตะกร้าสีฟ้า | blue basket cart | shop | kw:รถเข็น,cart
+groc 43 | cart-basket-red | รถเข็นตะกร้าสีแดง | red basket cart | shop | kw:รถเข็น,cart
+groc 47 | cart-basket-green | รถเข็นตะกร้าสีเขียว | green basket cart | shop | kw:รถเข็น,cart
+groc 51 | chiller-empty | ตู้แช่เย็นหน้าร้านเปล่า | empty chiller | shop | kw:ตู้แช่,ตู้เย็น
+groc 52 | chiller-glass | ตู้แช่เย็นบานกระจก | glass-door chiller | shop | kw:ตู้แช่,ตู้เย็น
+groc 56 | chiller-food | ตู้แช่เย็นมีอาหาร | chiller with food | shop | kw:ตู้แช่,ตู้เย็น
+groc 61 | chiller-red | ตู้แช่เย็นเนื้อสัตว์ | meat chiller | shop | kw:ตู้แช่,ตู้เย็น
+groc 66 | chiller-veg | ตู้แช่เย็นผักสด | veg chiller | shop | kw:ตู้แช่,ตู้เย็น
+groc 70 | chiller-drinks | ตู้แช่เย็นเครื่องดื่ม | drinks chiller | shop | kw:ตู้แช่,ตู้เย็น
+groc 73 | chiller-mixed | ตู้แช่เย็นสินค้าหลายอย่าง | mixed chiller | shop | kw:ตู้แช่,ตู้เย็น
+groc 77 | fridge-tall-white | ตู้เย็นสูงสีขาว | tall white fridge | shop | kw:ตู้เย็น
+groc 88 | sale-10 | ป้ายลดราคา 10 เปอร์เซ็นต์ | 10% sale sign | wall | kw:ลดราคา,sale
+groc 93 | sale-hang-10 | ป้ายแขวนลดราคา 10% | hanging sale sign 10% | wall | kw:ลดราคา,sale
+groc 94 | sale-hang-20 | ป้ายแขวนลดราคา 20% | hanging sale sign 20% | wall | kw:ลดราคา,sale
+groc 97 | sale-hang-70 | ป้ายแขวนลดราคา 70% | hanging sale sign 70% | wall | kw:ลดราคา,sale
+groc 98 | shelf-goods-1 | ชั้นวางสินค้าร้านชำ | grocery shelf | shop | kw:ชั้น
+groc 99 | shelf-goods-2 | ชั้นวางสินค้าร้านชำ แบบ 2 | grocery shelf (2) | shop | kw:ชั้น
+groc 102 | shelf-goods-3 | ชั้นวางสินค้าเครื่องดื่ม | drinks shelf | shop | kw:ชั้น
+groc 105 | shelf-goods-4 | ชั้นวางสินค้าขนม | snack shelf | shop | kw:ชั้น
+groc 117 | basket-orange | ตะกร้าใส่ของสีส้ม | orange basket | shop | kw:ตะกร้า
+groc 118 | basket-veg | ตะกร้าผักสด | basket of veg | shop | eat kw:ตะกร้า,ผัก
+groc 120 | basket-veg-2 | ตะกร้าผักผลไม้ | basket of produce | shop | eat kw:ตะกร้า,ผัก
+groc 127 | basket-veg-3 | ตะกร้าผักสลัด | basket of salad veg | shop | eat kw:ตะกร้า,ผัก
+groc 123 | baskets-orange-stack | ตะกร้าสีส้มซ้อนกัน | stacked orange baskets | shop | kw:ตะกร้า
+groc 130 | baskets-grey-stack | ตะกร้าสีเทาซ้อนกัน | stacked grey baskets | shop | kw:ตะกร้า
+groc 145 | deli-case-1 | ตู้โชว์อาหารสดเปล่า | empty deli case | shop | kw:ตู้โชว์
+groc 147 | deli-case-2 | ตู้โชว์อาหารสด | deli case | shop | kw:ตู้โชว์
+groc 148 | deli-case-3 | ตู้โชว์อาหารสด แบบ 2 | deli case (2) | shop | kw:ตู้โชว์
+groc 149 | deli-case-4 | ตู้โชว์อาหารสด แบบ 3 | deli case (3) | shop | kw:ตู้โชว์
+groc 151 | security-gate | ประตูตรวจจับสินค้า | security gate | shop
+groc 210 | bread-tray-1 | ถาดขนมปังกรอบ | tray of crusty bread | shop | eat kw:ขนมปัง
+groc 211 | bread-tray-2 | ถาดขนมปังก้อน | tray of rolls | shop | eat kw:ขนมปัง
+groc 213 | bread-tray-3 | ถาดขนมปังชิ้น | tray of bread pieces | shop | eat kw:ขนมปัง
+groc 215 | pizza-tray-1 | ถาดพิซซ่าหน้าผัก | veg pizza tray | shop | eat kw:พิซซ่า
+groc 219 | pizza-tray-2 | ถาดพิซซ่าหน้าแดง | tomato pizza tray | shop | eat kw:พิซซ่า
+groc 229 | digit-sign | ป้ายตัวเลขคิว | queue number sign | wall | kw:คิว
+groc 250 | bakery-rack-1 | ชั้นอบขนมปัง | bakery rack | shop | kw:เบเกอรี่
+groc 252 | bakery-rack-2 | ชั้นอบขนมปังมีขนม | bakery rack with pastries | shop | kw:เบเกอรี่
+groc 253 | oven-1 | เตาอบเชิงพาณิชย์ | commercial oven | kitchen | kw:เตาอบ
+groc 254 | oven-2 | เตาอบเชิงพาณิชย์มีขนม | commercial oven with bread | kitchen | kw:เตาอบ
+groc 256 | fridge-double-steel | ตู้เย็นสแตนเลสสองบาน | steel double fridge | kitchen | kw:ตู้เย็น
+groc 257 | prep-rack-1 | ตู้อบพร้อมถาด | oven rack | kitchen | kw:เตาอบ
+groc 259 | prep-rack-2 | ตู้อบพร้อมถาดเต็ม | full oven rack | kitchen | kw:เตาอบ
+groc 262 | prep-table | โต๊ะเตรียมอาหาร | prep table | kitchen | kw:โต๊ะ
+groc 263 | cat-frame | กรอบรูปแมวดำ | black cat frame | wall | kw:แมว,ภาพ
+groc 305 | scale | เครื่องชั่งน้ำหนัก | scale | shop | kw:ตาชั่ง
+groc 308 | cash-register | เครื่องคิดเงิน | cash register | shop | kw:แคชเชียร์,cashier
+groc 313 | fridge-door | ตู้เย็นประตูเรียบ | plain-door fridge | kitchen | kw:ตู้เย็น
+groc 333 | fish-picture-shop | ภาพปลาในกรอบ | framed fish | wall | kw:ปลา,ภาพ
+groc 356 | crate-wood | ลังไม้ผัก | wood crate | shop | kw:ลัง
+groc 357 | crate-fish | ลังปลาสด | crate of fish | shop | kw:ลัง,ปลา
+groc 358 | crate-peppers | ลังพริกแดง | crate of red peppers | shop | kw:ลัง,พริก
+groc 377 | apron-blue-shop | ผ้ากันเปื้อนร้านค้าสีฟ้า | blue shop apron | wall | kw:ผ้ากันเปื้อน
+groc 398 | green-crate-stack | ลังผักสีเขียวซ้อน | stacked green crates | shop | kw:ลัง
+groc 399 | wood-crate-stack | ลังไม้ซ้อน | stacked wood crates | shop | kw:ลัง
+groc 409 | produce-limes | ผักผลไม้กองมะนาว | pile of limes | shop | eat kw:ผลไม้
+groc 411 | produce-oranges | ผลไม้กองส้ม | pile of oranges | shop | eat kw:ผลไม้
+groc 412 | produce-tomato | ผลไม้กองมะเขือเทศ | pile of tomatoes | shop | eat kw:ผัก
+groc 415 | produce-lemons | ผลไม้กองเลมอน | pile of lemons | shop | eat kw:ผลไม้
+groc 417 | produce-plums | ผลไม้กองลูกพลัม | pile of plums | shop | eat kw:ผลไม้
+groc 420 | produce-pineapple | ผลไม้กองสับปะรด | pile of pineapples | shop | eat kw:ผลไม้
+groc 422 | flower-stand-blue | แผงดอกไม้สีฟ้า | blue flower stand | shop | kw:ดอกไม้
+groc 423 | flower-stand-pink | แผงดอกไม้สีชมพู | pink flower stand | shop | kw:ดอกไม้
+groc 424 | flower-stand-purple | แผงดอกไม้สีม่วง | purple flower stand | shop | kw:ดอกไม้
+groc 425 | flower-stand-green | แผงต้นไม้สีเขียว | green plant stand | shop | kw:ต้นไม้
+groc 427 | flower-rack-1 | ชั้นต้นไม้ดอก | flower rack | shop | kw:ดอกไม้
+groc 428 | flower-rack-2 | ชั้นต้นไม้ดอกสีฟ้า | blue flower rack | shop | kw:ดอกไม้
+groc 429 | flower-rack-3 | ชั้นต้นไม้ดอกสีม่วง | purple flower rack | shop | kw:ดอกไม้
+groc 431 | flower-slim-1 | แผงดอกไม้แคบสีส้ม | slim orange flower stand | shop | kw:ดอกไม้
+groc 432 | flower-slim-2 | แผงดอกไม้แคบสีม่วง | slim purple flower stand | shop | kw:ดอกไม้
+groc 436 | cash-pile | ปึกธนบัตร | stacks of cash | deco | kw:เงิน
+groc 441 | pot-flower-1 | กระถางดอกไม้สีส้ม | orange potted flower | plant | kw:ดอกไม้
+groc 442 | pot-flower-2 | กระถางดอกไม้ชมพู | pink potted flower | plant | kw:ดอกไม้
+groc 443 | pot-flower-3 | กระถางดอกไม้สีฟ้า | blue potted flower | plant | kw:ดอกไม้
+groc 445 | pot-flower-4 | กระถางดอกไม้สีม่วง | purple potted flower | plant | kw:ดอกไม้
+groc 449 | bush-pot | พุ่มไม้กลมในกระถาง | round bush in a pot | plant | kw:ต้นไม้
+groc 450 | bush-pots-three | พุ่มไม้กลมสามกระถาง | three potted bushes | plant | kw:ต้นไม้
+groc 451 | bush-tall | พุ่มไม้ทรงสูง | tall bush | plant | kw:ต้นไม้
+groc 452 | bush-pots-big | พุ่มไม้ใหญ่สามกระถาง | big potted bushes | plant | kw:ต้นไม้
+groc 455 | cactus-flower | กระบองเพชรดอกชมพู | flowering cactus | plant | kw:แคคตัส,cactus
+groc 456 | cactus-tall-1 | กระบองเพชรสูงสีฟ้า | tall blue cactus | plant | kw:แคคตัส,cactus
+groc 458 | cactus-tall-2 | กระบองเพชรสูงสีเขียว | tall green cactus | plant | kw:แคคตัส,cactus
+groc 461 | cactus-tall-3 | กระบองเพชรหลายกิ่ง | branching cactus | plant | kw:แคคตัส,cactus
+groc 462 | cactus-group | กระบองเพชรกลุ่มเล็ก | small cactus group | plant | kw:แคคตัส,cactus
+groc 463 | cactus-group-big | กระบองเพชรกลุ่มใหญ่ | big cactus group | plant | kw:แคคตัส,cactus
+groc 464 | cart-trolley-1 | รถเข็นสินค้าสีฟ้าแดง | blue-red goods trolley | shop | kw:รถเข็น
+groc 465 | cart-trolley-2 | รถเข็นสินค้าสีฟ้าแดง แบบ 2 | blue-red goods trolley (2) | shop | kw:รถเข็น
+groc 467 | wet-floor | ป้ายระวังพื้นลื่น | wet floor sign | deco | kw:ป้าย
+groc 472 | valentine-display | ตู้โชว์วาเลนไทน์ | Valentine display | festival | kw:หัวใจ
+groc 474 | valentine-stall | ร้านวาเลนไทน์ | Valentine stall | festival | kw:หัวใจ
+groc 475 | valentine-stall-2 | ร้านวาเลนไทน์มีช็อกโกแลต | Valentine stall (chocolate) | festival | kw:หัวใจ
+groc 476 | bouquet-red | ช่อดอกไม้สีแดงในแจกัน | red bouquet in a vase | plant | kw:ดอกไม้
+groc 477 | bouquet-blue | ช่อดอกไม้สีฟ้าในแจกัน | blue bouquet in a vase | plant | kw:ดอกไม้
+groc 478 | bouquet-green | ช่อดอกไม้สีเขียวในแจกัน | green bouquet in a vase | plant | kw:ดอกไม้
+groc 479 | bouquet-purple | ช่อดอกไม้สีม่วงในแจกัน | purple bouquet in a vase | plant | kw:ดอกไม้
+groc 480 | bouquet-pink | ช่อดอกไม้สีชมพูในแจกัน | pink bouquet in a vase | plant | kw:ดอกไม้
+groc 481 | bouquet-white | ช่อดอกไม้สีขาวในแจกัน | white bouquet in a vase | plant | kw:ดอกไม้
+groc 482 | bouquets-jars | แจกันดอกไม้หลายสี | mixed vase bouquets | plant | kw:ดอกไม้
+groc 484 | bouquets-jars-2 | แจกันดอกไม้หลายสีสด | bright vase bouquets | plant | kw:ดอกไม้

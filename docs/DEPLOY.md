@@ -45,8 +45,8 @@ pnpm run deploy                          # build เว็บ แล้ว wrang
   cd apps/worker && npx wrangler secret put ADMIN_TOKEN < ~/.tangwong-admin-token
   ```
 
-  แล้วใช้ `pnpm admin houses` (รายชื่อบ้าน), `pnpm admin delete <id> --yes`, `pnpm admin forget <บ้าน> <uid> --yes` (คำขอลบข้อมูล), `pnpm admin sweep`
-- **ลบบ้านที่ไม่มีคนเข้า**: ตั้งใน `vars.HOUSE_IDLE_DAYS` (ค่าเริ่ม 90 วัน)
+  แล้วใช้ `pnpm admin houses` (รายชื่อบ้าน), `pnpm admin delete <id> --yes`, `pnpm admin forget <บ้าน> <uid> --yes` (คำขอลบข้อมูล)
+- **ไม่ลบบ้านที่ไม่มีคนเข้า**: ปิดการลบอัตโนมัติแล้ว (ไม่มี `HOUSE_IDLE_DAYS`) บ้านถูกลบโดยเจ้าของหรือผู้ดูแลระบบเท่านั้น
 - **Deploy อัตโนมัติจาก GitHub** (ADR 0017): merge เข้า `main` แล้ว CI deploy เองหลัง lint, typecheck, test, e2e ผ่าน และ smoke test ว่า commit นั้นขึ้นจริง · PR ได้ preview แยกข้อมูล
   - ตั้งครั้งเดียว: `scripts/github-setup.sh`, secret `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` และ `SESSION_SECRET` ของ preview ดูขั้นตอนใน [`docs/MAINTAINING.md`](MAINTAINING.md)
 

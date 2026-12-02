@@ -1,14 +1,17 @@
 import { type AnyGameModule, GAMES, gameOfTable } from '@tangwong/games';
+import { chessScreen } from './chess';
 import { dummyScreen } from './dummy';
+import { hosScreen } from './hos';
 import type { ClientGame } from './kit';
 import { pokdengScreen } from './pokdeng';
+import { spyScreen } from './spy';
 import { xoScreen } from './xo';
 
 /**
  * The screen half of every installed game. The rules half is the registry in @tangwong/games; a game needs
  * both to show up in the house. To install one, add its screen here (docs/games/creating-a-game.md).
  */
-export const SCREENS: readonly ClientGame[] = [pokdengScreen, dummyScreen, xoScreen];
+export const SCREENS: readonly ClientGame[] = [pokdengScreen, dummyScreen, xoScreen, hosScreen, chessScreen, spyScreen];
 
 export interface InstalledGame {
   module: AnyGameModule;
@@ -29,3 +32,14 @@ export const installedForTable = (table: string): InstalledGame | null => {
 /** The game whose spot on the map has this zone action (sit-pok, sit-dummy, checkers …). */
 export const installedAtSpot = (act: string): InstalledGame | null =>
   INSTALLED.find((g) => g.screen.spot?.act === act) ?? null;
+
+/**
+ * Map spots that offer more than one game: the OX spot (zone act `checkers`, ลานโอเอ็กซ์) also opens ฮอส and หมากรุกสากล tables.
+ * The first game listed owns the spot (character position); the others are chosen from a small menu.
+ */
+const SHARED_SPOTS: Readonly<Record<string, readonly string[]>> = { checkers: ['xo', 'hos', 'chess'] };
+export const gamesAtSpot = (act: string): InstalledGame[] =>
+  (SHARED_SPOTS[act] ?? []).flatMap((id) => installed(id) ?? []);
+/** The zone action a game is played at: its own spot, or the shared spot it is offered at. */
+export const spotActOf = (id: string): string | null =>
+  installed(id)?.screen.spot?.act ?? Object.keys(SHARED_SPOTS).find((a) => SHARED_SPOTS[a]?.includes(id)) ?? null;

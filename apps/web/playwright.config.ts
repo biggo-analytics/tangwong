@@ -41,7 +41,9 @@ export default defineConfig({
     },
     {
       name: 'webkit',
-      use: { ...devices['Desktop Safari'], ...SHARED, permissions: ['microphone', 'camera'] },
+      // Desktop Safari is a 2x screen. On Linux CI (no GPU) the 1920x1600 map canvas and the page snapshots that the
+      // trace takes at 2x made every frame take 1-2 s, so actions timed out. 1x is what the chrome project runs at.
+      use: { ...devices['Desktop Safari'], ...SHARED, deviceScaleFactor: 1, permissions: ['microphone', 'camera'] },
     },
   ],
   webServer: {

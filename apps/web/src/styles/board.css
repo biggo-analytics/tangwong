@@ -1,0 +1,487 @@
+/* ---------- Board-game tables (OX, ฮอส): pixel floor, wooden table, seats on top and bottom ---------- */
+.tview.bk-view {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.bk-stage {
+  --k: 3;
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 15px 28px;
+  border-radius: 20px;
+  box-shadow: var(--shadow);
+  background: #d9a66a;
+}
+.bk-stage.side {
+  justify-content: center;
+}
+.bk-stage.side .bk-top,
+.bk-stage.side .bk-bot {
+  position: absolute;
+}
+.bk-stage.side .bk-top {
+  left: 15px;
+  top: 20px;
+}
+.bk-stage.side .bk-bot {
+  right: 15px;
+  bottom: 28px;
+}
+.bk-floor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  image-rendering: pixelated;
+}
+.bk-top,
+.bk-bot {
+  position: relative;
+  z-index: 4;
+  display: flex;
+}
+.bk-top {
+  order: 1;
+  align-self: flex-start;
+}
+.bk-mat {
+  order: 2;
+}
+.bk-bot {
+  order: 3;
+  align-self: flex-end;
+}
+
+/* a thin painted wood rim round the board: 1 art px outline, 1 px light edge, 1 px wood (no felt) */
+.bk-mat {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  padding: calc(var(--k) * 2px);
+  border: calc(var(--k) * 1px) solid #343246;
+  background: #c9935f;
+  box-shadow:
+    0 calc(var(--k) * 2px) 0 0 #6a4a3a,
+    0 calc(var(--k) * 3px) 0 0 #343246,
+    0 calc(var(--k) * 3px + 14px) 22px rgba(0, 0, 0, 0.26);
+}
+.bk-mat::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-shadow:
+    inset calc(var(--k) * 1px) calc(var(--k) * 1px) 0 0 #e8bc82,
+    inset calc(var(--k) * -1px) calc(var(--k) * -1px) 0 0 #b57d52;
+  pointer-events: none;
+}
+.bk-grid {
+  position: relative;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.bk-grid > canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+.bk-hit {
+  position: absolute;
+  inset: 0;
+}
+.bk-hit button {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.bk-hit button:disabled {
+  cursor: default;
+}
+.bk-hit button:not(:disabled) {
+  cursor: pointer;
+}
+/* hover: nothing on the square. The piece's own silhouette (a canvas inside the button: see games/board/Sil.tsx) gets a
+   1 art px gold outline and a soft glow; an empty OX cell shows a faint ghost of the mark you would place. */
+.bk-hit button:focus-visible {
+  outline: none;
+}
+/* a square with no silhouette (empty chess square, disabled OX cell) still shows keyboard focus */
+.bk-hit button:focus-visible:not(:has(> .bk-sil)) {
+  outline: calc(var(--k) * 1px) dashed #ffe08a;
+  outline-offset: calc(var(--k) * -3px);
+}
+.bk-sil {
+  position: absolute;
+  z-index: 3;
+  opacity: 0;
+  pointer-events: none;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 calc(var(--k) * 1.5px) rgba(255, 190, 70, 0.9));
+  transition: opacity 0.08s;
+}
+.bk-hit button:not(:disabled):hover > .bk-sil,
+.bk-hit button:not(:disabled):focus-visible > .bk-sil {
+  opacity: 1;
+}
+.bk-hit button:not(:disabled):hover > .bk-sil.ghost,
+.bk-hit button:not(:disabled):focus-visible > .bk-sil.ghost {
+  opacity: 0.85;
+}
+.bk-sprite {
+  display: block;
+  image-rendering: pixelated;
+}
+.bk-tag {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--k) * -11px);
+  transform: translateX(-50%);
+  z-index: 7;
+  padding: 3px 15px;
+  background: #c8372d;
+  border: calc(var(--k) * 1px) solid #343246;
+  color: #fff;
+  font: 600 14px var(--f-display);
+  white-space: nowrap;
+  box-shadow: 0 calc(var(--k) * 1px) 0 #343246;
+}
+
+/* seats: the app's bubble, ring, role and plate */
+.bk-seat {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  --por: 68px;
+}
+.bk-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.bk-bubble {
+  flex: none;
+}
+.bk-bubble .por {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 16px;
+}
+.bk-seat .plate {
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  min-width: 118px;
+  max-width: 190px;
+  padding: 3px 12px;
+  border-radius: 12px;
+  background: rgba(18, 20, 34, 0.84);
+  text-align: center;
+}
+.bk-seat .plate b {
+  max-width: 160px;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bk-seat .plate.turn b {
+  color: #ffe08a;
+}
+.bk-seat .plate .bk-meta {
+  font-size: 11px;
+  color: #d7daea;
+}
+.bk-seat .ring {
+  position: absolute;
+  inset: -7px;
+  width: calc(100% + 14px);
+  height: calc(100% + 14px);
+  opacity: 1;
+  pointer-events: none;
+  overflow: visible;
+}
+.bk-seat .ring rect {
+  animation: ringdown var(--dur, 8s) linear forwards;
+}
+.bk-chip {
+  position: absolute;
+  right: -10px;
+  bottom: -10px;
+  z-index: 4;
+  line-height: 0;
+}
+.bk-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  max-width: 190px;
+}
+.bk-acts small {
+  width: 100%;
+  font-size: 11.5px;
+  color: #fff7e6;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
+}
+.bk-seat .say {
+  bottom: calc(100% + 10px);
+}
+
+/* the bottom bar */
+.bk-foot {
+  flex-wrap: wrap;
+}
+.bk-status {
+  flex: 1 1 220px;
+  min-width: 0;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+.bk-status em {
+  font-style: normal;
+  font-weight: 700;
+  color: #c8372d;
+}
+.bk-status .bk-left {
+  margin-left: 8px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.bk-acts2 {
+  display: flex;
+  gap: 8px;
+}
+
+@media (max-width: 640px) {
+  .bk-stage {
+    padding: 22px 10px 26px;
+  }
+  .bk-seat {
+    --por: 52px;
+    gap: 10px;
+  }
+}
+
+/* the rules help in the settings form */
+.h-help {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.h-help summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--ink);
+}
+.h-help ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}
+
+/* the OX / ฮอส menu at the shared map spot */
+.spotpick {
+  display: grid;
+  gap: 8px;
+}
+.spotpick .btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 14px;
+  text-align: left;
+}
+.spotpick .btn small {
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+/* ---------- หมากรุกสากล: the middle row holds the stage and (on a wide screen) the move list ---------- */
+.ch-mid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-height: 0;
+}
+.ch-frame > canvas.ch-cv {
+  position: absolute;
+  left: 0;
+}
+.ch-promo {
+  z-index: 3;
+}
+.ch-promo .ch-cancel {
+  inset: 0;
+  cursor: default;
+}
+.ch-tag.dark {
+  background: #3b3752;
+}
+.ch-tray {
+  margin: 0;
+  border: 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-height: 34px;
+  max-width: 230px;
+  padding: 2px 8px;
+  border-radius: 12px;
+  background: rgba(18, 20, 34, 0.84);
+  font-size: 11px;
+  color: #d7daea;
+}
+.ch-tray .none {
+  padding: 0 4px;
+  opacity: 0.7;
+}
+.ch-took {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 1px;
+}
+.ch-took img {
+  display: block;
+  width: auto;
+  height: 28px;
+  image-rendering: pixelated;
+}
+.ch-took b {
+  margin-bottom: 3px;
+  font-weight: 600;
+}
+.ch-tray .adv {
+  font: 700 12px var(--f-body);
+  color: #ffe08a;
+}
+.ch-seat .bk-side {
+  gap: 4px;
+}
+.ch-last {
+  font-size: 13px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.ch-last b {
+  color: var(--ink);
+}
+.ch-offer {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* the move list: a side panel on a wide screen, a sheet over the board on a phone */
+.ch-moves,
+.ch-sheet {
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--card);
+  border-radius: var(--r);
+  box-shadow: var(--shadow-sm);
+}
+.ch-moves {
+  display: none;
+}
+.ch-sheet {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  z-index: 9;
+  display: flex;
+  max-height: 58%;
+  box-shadow: var(--shadow);
+}
+.ch-moves h4,
+.ch-sheet h4 {
+  margin: 0;
+  padding: 8px 12px 6px;
+  font: 500 14px var(--f-display);
+  border-bottom: 1px solid var(--line, #ece7dc);
+}
+.ch-moves ol,
+.ch-sheet ol {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 4px 6px;
+  overflow-y: auto;
+  list-style: none;
+  font: 600 13px / 1 var(--f-body);
+}
+.ch-moves li,
+.ch-sheet li {
+  display: grid;
+  grid-template-columns: 28px 1fr 1fr;
+  align-items: center;
+  padding: 5px 6px;
+  border-radius: 6px;
+}
+.ch-moves li:nth-child(odd),
+.ch-sheet li:nth-child(odd) {
+  background: rgba(0, 0, 0, 0.04);
+}
+.ch-moves li span:first-child,
+.ch-sheet li span:first-child {
+  font-weight: 500;
+  color: var(--ink-3);
+}
+.ch-moves li i,
+.ch-sheet li i {
+  width: fit-content;
+  margin-left: -5px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-style: normal;
+}
+.ch-moves li i.cur,
+.ch-sheet li i.cur {
+  background: #ffe08a;
+}
+.ch-moves .empty,
+.ch-sheet .empty {
+  padding: 14px 12px;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.ch-moves .key,
+.ch-sheet .key {
+  padding: 8px 12px;
+  border-top: 1px solid var(--line, #ece7dc);
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+@media (min-width: 900px) {
+  .ch-mid {
+    grid-template-columns: minmax(0, 1fr) 206px;
+  }
+  .ch-moves {
+    display: flex;
+  }
+  .ch-sheet,
+  .ch-histbtn,
+  .ch-last {
+    display: none;
+  }
+}
+.h-help .h-credit {
+  font-size: 12px;
+  color: var(--ink-3);
+}

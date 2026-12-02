@@ -1,0 +1,73 @@
+# clothing store (21_Clothing_Store_Singles)
+cloth 2 | mannequin-white | หุ่นโชว์เสื้อผ้าสีขาว | white mannequin | shop | kw:หุ่น,mannequin
+cloth 4 | mannequin-grey | หุ่นโชว์เสื้อผ้าสีเทา | grey mannequin | shop | kw:หุ่น,mannequin
+cloth 6 | mannequin-orange | หุ่นโชว์เสื้อผ้าสีส้ม | orange mannequin | shop | kw:หุ่น,mannequin
+cloth 8 | mannequin-cream | หุ่นโชว์เสื้อผ้าสีครีม | cream mannequin | shop | kw:หุ่น,mannequin
+cloth 57 | mannequin-head-grey | หุ่นโชว์หัวบนฐานสีเทา | grey head on stand | shop | kw:หุ่น
+cloth 59 | mannequin-head-cream | หุ่นโชว์หัวบนฐานสีครีม | cream head on stand | shop | kw:หุ่น
+cloth 61 | mannequin-head-white | หุ่นโชว์หัวบนฐานสีขาว | white head on stand | shop | kw:หุ่น
+cloth 63 | mannequin-head-orange | หุ่นโชว์หัวบนฐานสีส้ม | orange head on stand | shop | kw:หุ่น
+cloth 146 | mannequins-three | หุ่นโชว์กลุ่มสามตัว | three mannequins | shop | kw:หุ่น
+cloth 147 | mannequins-three-2 | หุ่นโชว์กลุ่มสามตัว แบบ 2 | three mannequins (2) | shop | kw:หุ่น
+cloth 157 | pouf-shop-grey | เก้าอี้นวมเตี้ยร้านค้าสีเทา | grey shop pouf | seat | sit kw:pouf
+cloth 158 | pouf-shop-tan | เก้าอี้นวมเตี้ยร้านค้าสีแทน | tan shop pouf | seat | sit kw:pouf
+cloth 160 | mirror-fit-silver | กระจกเต็มตัวกรอบเงิน | full mirror (silver frame) | wall | kw:กระจก
+cloth 161 | mirror-fit-gold | กระจกเต็มตัวกรอบทอง | full mirror (gold frame) | wall | kw:กระจก
+cloth 162 | mirror-wide-gold | กระจกบานกว้างกรอบทอง | wide mirror (gold frame) | wall | kw:กระจก
+cloth 163 | mirror-wide-silver | กระจกบานกว้างกรอบเงิน | wide mirror (silver frame) | wall | kw:กระจก
+cloth 164 | mirror-oval | กระจกวงรีกรอบเงิน | oval mirror | wall | kw:กระจก
+cloth 166 | mirror-oval-gold | กระจกวงรีกรอบทอง | gold oval mirror | wall | kw:กระจก
+cloth 165 | mirror-oval-stand | กระจกวงรีขาตั้งสีเงิน | silver oval standing mirror | deco | kw:กระจก
+cloth 167 | mirror-oval-stand-gold | กระจกวงรีขาตั้งสีทอง | gold oval standing mirror | deco | kw:กระจก
+cloth 168 | hanger-rail-pink | ราวแขวนเสื้อผ้าชมพู | clothes rail (pink) | wall | kw:ราว
+cloth 169 | hanger-rail-blue | ราวแขวนเสื้อผ้าฟ้า | clothes rail (blue) | wall | kw:ราว
+cloth 170 | rack-blue | ราวตั้งเสื้อผ้าสีฟ้า | blue clothes rack | shop | kw:ราว
+cloth 171 | rack-green | ราวตั้งเสื้อผ้าสีเขียว | green clothes rack | shop | kw:ราว
+cloth 172 | rack-pink | ราวตั้งเสื้อผ้าสีแดง | red clothes rack | shop | kw:ราว
+cloth 173 | hang-stand-1 | ขาตั้งแขวนชุดสีเขียว | garment stand (green) | shop | kw:ราว
+cloth 175 | hang-stand-2 | ขาตั้งแขวนชุดสีน้ำเงิน | garment stand (blue) | shop | kw:ราว
+cloth 178 | hang-coat-brown | เสื้อโค้ตสีน้ำตาลแขวน | hanging brown coat | wall | kw:เสื้อ
+cloth 181 | hang-shirt-blue | เสื้อสีฟ้าแขวน | hanging blue shirt | wall | kw:เสื้อ
+cloth 183 | hang-shirt-red | เสื้อสีแดงแขวน | hanging red shirt | wall | kw:เสื้อ
+cloth 185 | hang-top-orange | เสื้อสีส้มแขวนไม้แขวน | orange top on hanger | wall | kw:เสื้อ
+cloth 187 | hang-top-red | เสื้อสีแดงแขวนไม้แขวน | red top on hanger | wall | kw:เสื้อ
+cloth 193 | shelf-shirts-1 | ชั้นโชว์เสื้อพับสีเข้ม | shirt shelf (dark) | shop | kw:ชั้น
+cloth 194 | shelf-shirts-2 | ชั้นโชว์เสื้อพับสีเขียว | shirt shelf (green) | shop | kw:ชั้น
+cloth 196 | box-pair | กล่องสินค้าคู่ | pair of boxes | shop | kw:กล่อง
+cloth 200 | box-tall | กล่องสินค้ากองสูง | tall box stack | shop | kw:กล่อง
+cloth 206 | crates-wide | ลังสินค้าซ้อนกว้าง | wide crates | shop | kw:ลัง
+cloth 207 | crates-items | ลังสินค้าใส่ของ | crates with goods | shop | kw:ลัง
+cloth 216 | poster-stand-1 | ตู้ป้ายโฆษณาตั้งพื้น | ad stand | shop | kw:ป้าย
+cloth 217 | poster-stand-2 | ตู้ป้ายโฆษณารูปสัตว์ | ad stand (animal) | shop | kw:ป้าย
+cloth 218 | poster-stand-3 | ตู้ป้ายโฆษณารูปคน | ad stand (person) | shop | kw:ป้าย
+cloth 221 | stool-cloth-white | สตูลหุ้มผ้าสีขาว | white fabric stool | seat | sit kw:stool
+cloth 222 | stool-cloth-brown | สตูลหุ้มผ้าสีน้ำตาล | brown fabric stool | seat | sit kw:stool
+cloth 231 | bench-wood-long | ม้านั่งไม้ยาว | long wooden bench | seat | sit kw:bench
+cloth 232 | shoe-shelf | ชั้นวางรองเท้าและหมวก | shoe and hat shelf | shop | kw:รองเท้า
+cloth 258 | table-wood-cloth | โต๊ะไม้ลายแกะสลัก | carved wooden table | furniture | kw:โต๊ะ
+cloth 260 | vanity-flowers | โต๊ะวางดอกไม้ | table with flowers | furniture | kw:โต๊ะ,ดอกไม้
+cloth 264 | flowers-vase-white | แจกันดอกไม้ขาว | white flowers in a vase | plant | kw:ดอกไม้
+cloth 267 | rug-carved | พรมลายไม้สี่เหลี่ยม | carved-pattern rug | rug
+cloth 266 | rug-carved-long | พรมลายไม้ผืนยาว | long carved-pattern rug | rug
+cloth 269 | rug-carved-small | พรมลายไม้เล็ก | small carved-pattern rug | rug
+cloth 273 | chair-gold-carved | เก้าอี้ไม้แกะสลักสีทอง | carved gold chair | seat | sit kw:chair
+cloth 272 | chair-gold-carved-low | เก้าอี้ไม้แกะสลักเตี้ย | low carved chair | seat | sit kw:chair
+cloth 281 | picture-beach | ภาพวาดชายหาดกรอบเทา | beach picture | wall | kw:ภาพ
+cloth 282 | sign-fish | ป้ายปลาสีเหลือง | fish sign | wall | kw:ป้าย
+cloth 423 | coat-rack-1 | ที่แขวนเสื้อไม้ | wooden coat rack | deco | foot:6 kw:แขวนเสื้อ
+cloth 425 | coat-rack-2 | ที่แขวนเสื้อไม้มีเสื้อ | coat rack with clothes | deco | foot:6 kw:แขวนเสื้อ
+cloth 427 | coat-rack-3 | ที่แขวนเสื้อไม้มีหมวก | coat rack with hat | deco | foot:6 kw:แขวนเสื้อ
+cloth 433 | shop-table-cream | โต๊ะโชว์สินค้าสีครีม | cream display table | shop | kw:โต๊ะ
+cloth 434 | shop-table-glass | โต๊ะโชว์สินค้าหน้ากระจก | glass display table | shop | kw:โต๊ะ
+cloth 435 | shop-table-light | โต๊ะโชว์สินค้าไม้อ่อน | light wood display table | shop | kw:โต๊ะ
+cloth 437 | shop-table-gold | โต๊ะโชว์สินค้าไม้ทอง | gold wood display table | shop | kw:โต๊ะ
+cloth 439 | shop-table-white | โต๊ะโชว์สินค้าสีขาว | white display table | shop | kw:โต๊ะ
+cloth 441 | folded-1 | ชั้นเสื้อผ้าพับสีเข้ม | folded clothes (dark) | shop | kw:เสื้อ
+cloth 443 | folded-2 | ชั้นเสื้อผ้าพับสีสด | folded clothes (bright) | shop | kw:เสื้อ
+cloth 445 | hats-table | โต๊ะวางหมวก | hats table | shop | kw:หมวก
+cloth 446 | hats-table-2 | โต๊ะวางหมวกสีอ่อน | pale hats table | shop | kw:หมวก
+cloth 447 | tee-stack-pink | กองเสื้อพับสีชมพู | pink tee stack | shop | kw:เสื้อ
+cloth 448 | tee-stack-red | กองเสื้อพับสีแดง | red tee stack | shop | kw:เสื้อ
+cloth 449 | tee-stack-green | กองเสื้อพับสีเขียว | green tee stack | shop | kw:เสื้อ
+cloth 458 | costume-tiger | ชุดมาสคอตเสือ | tiger costume | toy | kw:เสือ
+cloth 459 | costume-frog | ชุดมาสคอตกบ | frog costume | toy | kw:กบ

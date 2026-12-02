@@ -34,7 +34,7 @@ import {
   sessionCookie,
   UID_RE,
 } from './auth';
-import { directory, tableStub } from './house-wipe';
+import { directory, forgetAtTables, tableStub } from './house-wipe';
 import { iceServers } from './ice';
 import { LINK_TEXT, type LineEvent, lineBotEnabled, lineReply, verifyLineSignature } from './line';
 import {
@@ -190,7 +190,6 @@ app.get('/api/about', (c) =>
   c.json({
     app: c.env.APP_NAME,
     contact: c.env.PRIVACY_CONTACT?.trim() || null,
-    idleDays: Number(c.env.HOUSE_IDLE_DAYS) || 90,
   }),
 );
 
@@ -252,6 +251,8 @@ app.get('/api/auth/:provider/callback', async (c) => {
   const account = await accounts(c).resolve({
     key: await identityKey(c.env.SESSION_SECRET, p, r.sub),
     provider: p,
+    label: name.success ? name.output : undefined,
+    email: r.email,
     current: current ? { uid: current.uid, name: current.name, look: current.look } : null,
     fresh: { uid: newUid(), name: name.success ? name.output : 'เพื่อนใหม่' },
   });
@@ -260,7 +261,32 @@ app.get('/api/auth/:provider/callback', async (c) => {
   c.header('Set-Cookie', sessionCookie(await issueSession(c.env.SESSION_SECRET, session), secureCookie(c)), {
     append: true,
   });
-  return c.redirect(safeNext(flow.next), 302);
+  // tell the page how it went (linked to this device, back to an existing account, or a new one)
+  const next = safeNext(flow.next);
+  return c.redirect(`${next}${next.includes('?') ? '&' : '?'}login=${account.how}`, 302);
+});
+
+/** The sign-ins (Google/LINE) linked to this account. */
+app.get('/api/me/links', async (c) => {
+  const s = c.get('session');
+  if (!s) return c.json({ error: 'unauthorized' }, 401);
+  return c.json({ links: await accounts(c).links(s.uid) });
+});
+
+/** Unlink one sign-in. With none left the account works on this device only, like a guest. */
+app.post('/api/me/links/:id/delete', async (c) => {
+  const s = c.get('session');
+  if (!s) return c.json({ error: 'unauthorized' }, 401);
+  await limit(c, 'me');
+  const id = c.req.param('id');
+  if (!/^[A-Za-z0-9_-]{16}$/.test(id)) return c.json({ error: 'no_link' }, 404);
+  const left = await accounts(c).unlink(s.uid, id);
+  if (left < 0) return c.json({ error: 'no_link' }, 404);
+  if (left === 0) {
+    const session: Session = { uid: s.uid, name: s.name, look: s.look };
+    c.header('Set-Cookie', sessionCookie(await issueSession(c.env.SESSION_SECRET, session), secureCookie(c)));
+  }
+  return c.json({ ok: true, left });
 });
 
 app.post('/api/logout', (c) => {
@@ -335,7 +361,7 @@ app.post('/api/houses/:id/forget-me', async (c) => {
   const r = await space(c, id).forget(s.uid);
   if (!r.ok) throw fail(409, r.code);
   const removed = await files(c, id).removeBy(s.uid);
-  await Promise.all([space(c, id).filesRemoved(removed), bank(c, id).forget(s.uid)]);
+  await Promise.all([space(c, id).filesRemoved(removed), bank(c, id).forget(s.uid), forgetAtTables(c.env, id, s.uid)]);
   return c.json({ ok: true, files: removed.length });
 });
 
@@ -615,25 +641,44 @@ app.post('/api/houses/:id/files', async (c) => {
   const name = v.safeParse(FileNameSchema, c.req.query('name') ?? '');
   if (!name.success) throw fail(400, 'bad_name');
   const type = v.safeParse(FileTypeSchema, c.req.query('type') || 'application/octet-stream');
+  const house = space(c, id);
+  // optional: attach it to a room or a thread instead of the whole-house chat; only a room the sender sees
+  const chq = Number(c.req.query('ch'));
+  const ch = Number.isSafeInteger(chq) && chq > 0 ? chq : 0;
+  const parent = Number(c.req.query('parent'));
+  if (ch) {
+    const rooms = await house.roomsOf(s.uid);
+    if (rooms !== null && !rooms.includes(ch)) throw fail(403, 'not_allowed');
+  }
   const data = await c.req.arrayBuffer();
-  const r = await files(c, id).put({
+  const store = files(c, id);
+  const r = await store.put({
     uid: s.uid,
     by: s.name,
     name: name.output,
     type: type.success ? type.output : 'application/octet-stream',
     data,
+    ch,
   });
-  if ('error' in r)
+  if ('error' in r) {
+    if (r.error === 'quota_full') throw fail(409, 'quota_full');
     throw r.error === 'too_large' ? new HTTPException(413, { message: 'file_too_large' }) : fail(400, 'empty_file');
-  const house = space(c, id);
-  await house.shareFile(r.file);
-  await house.filesRemoved(r.removed);
+  }
+  const shared = await house.shareFile(r.file, {
+    ...(ch ? { ch } : {}),
+    ...(Number.isSafeInteger(parent) && parent > 0 ? { parent } : {}),
+  });
+  if (!shared) {
+    // the room went away (or let the sender go) while the file was on its way: it is not kept anywhere else
+    await store.remove(r.file.id, s.uid, true, null);
+    throw fail(403, 'not_allowed');
+  }
   return c.json({ file: r.file }, 201);
 });
 
 app.get('/api/houses/:id/files', async (c) => {
-  const { id } = await member(c);
-  return c.json(await files(c, id).list());
+  const { s, id } = await member(c);
+  return c.json(await files(c, id).list(100, await space(c, id).roomsOf(s.uid)));
 });
 
 function fileId(c: Context<App>): string {
@@ -643,8 +688,10 @@ function fileId(c: Context<App>): string {
 }
 
 app.get('/api/houses/:id/files/:fid', async (c) => {
-  const { id } = await member(c);
-  const r = await files(c, id).get(fileId(c));
+  const { s, id } = await member(c);
+  const fid = fileId(c);
+  // a file posted in a room only reaches the people who may see that room
+  const r = await files(c, id).get(fid, await space(c, id).roomsOf(s.uid));
   if (!r) throw fail(404, 'no_file');
   // Only raster images render in the page; anything else (HTML, SVG, PDF, scripts) is a download.
   const inline = INLINE_IMAGE_TYPES.includes(r.file.type) && c.req.query('dl') === undefined;
@@ -664,7 +711,7 @@ app.get('/api/houses/:id/files/:fid', async (c) => {
 app.post('/api/houses/:id/files/:fid/delete', async (c) => {
   const { s, id, role } = await member(c);
   const fid = fileId(c);
-  const r = await files(c, id).remove(fid, s.uid, role !== 'member');
+  const r = await files(c, id).remove(fid, s.uid, role !== 'member', await space(c, id).roomsOf(s.uid));
   if (!r.ok) throw fail(r.code === 'no_file' ? 404 : 403, r.code);
   await space(c, id).filesRemoved([fid]);
   return c.json({ ok: true });
@@ -695,7 +742,7 @@ const uidParam = (c: Context<App>) => {
 /** Every house the directory knows, least recently active first. */
 app.get('/api/admin/houses', async (c) => {
   await admin(c);
-  return c.json({ idleDays: Number(c.env.HOUSE_IDLE_DAYS), houses: await directory(c.env).list(500) });
+  return c.json({ houses: await directory(c.env).list(500) });
 });
 
 /** A summary of one house (no chat, no member names). Works for houses missing from the directory too. */
@@ -722,7 +769,7 @@ app.post('/api/admin/houses/:id/members/:uid/forget', async (c) => {
   const r = await space(c, id).adminForget(uid);
   if (!r.ok) throw fail(r.code === 'no_house' ? 404 : 409, r.code);
   const removed = await files(c, id).removeBy(uid);
-  await Promise.all([space(c, id).filesRemoved(removed), bank(c, id).forget(uid)]);
+  await Promise.all([space(c, id).filesRemoved(removed), bank(c, id).forget(uid), forgetAtTables(c.env, id, uid)]);
   return c.json({ ok: true, files: removed.length });
 });
 
@@ -731,17 +778,6 @@ app.post('/api/admin/accounts/:uid/forget', async (c) => {
   await admin(c);
   await accounts(c).forget(uidParam(c));
   return c.json({ ok: true });
-});
-
-/** Erase every listed house that has been idle past HOUSE_IDLE_DAYS (each house also does this by itself). */
-app.post('/api/admin/sweep', async (c) => {
-  await admin(c);
-  const now = Date.now();
-  const idleMs = Number(c.env.HOUSE_IDLE_DAYS) * 86_400_000;
-  const stale = (await directory(c.env).list(1000)).filter((h) => h.active + idleMs <= now);
-  const erased: string[] = [];
-  for (const h of stale) if (await space(c, h.id).expireIfIdle(now)) erased.push(h.id);
-  return c.json({ checked: stale.length, erased });
 });
 
 app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404));

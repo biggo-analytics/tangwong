@@ -1,0 +1,87 @@
+# music and sport (6_Music_and_Sport)
+music 1 | piano-light | เปียโนตั้งไม้สีอ่อน | light upright piano | music | kw:เปียโน,piano
+music 3 | piano-red | เปียโนตั้งหลังคาแดง | red-top piano | music | kw:เปียโน,piano
+music 5 | piano-purple | เปียโนตั้งหลังคาม่วง | purple-top piano | music | kw:เปียโน,piano
+music 9 | piano-orange | เปียโนตั้งไม้สีส้ม | orange upright piano | music | kw:เปียโน,piano
+music 17 | piano-cream | เปียโนตั้งสีครีม | cream upright piano | music | kw:เปียโน,piano
+music 190 | piano-red-small | เปียโนไม้สีแดงเล็ก | small red piano | music | kw:เปียโน,piano
+music 28 | piano-grand-light | เปียโนแกรนด์สีอ่อน | light grand piano | music | kw:เปียโน,piano
+music 30 | piano-grand-orange | เปียโนแกรนด์สีส้ม | orange grand piano | music | kw:เปียโน,piano
+music 32 | piano-grand-cream | เปียโนแกรนด์สีครีม | cream grand piano | music | kw:เปียโน,piano
+music 25 | piano-stool-black | เก้าอี้เปียโนสีดำ | black piano stool | seat | sit kw:เก้าอี้
+music 27 | piano-stool-red | เก้าอี้เปียโนสีแดง | red piano stool | seat | sit kw:เก้าอี้
+music 199 | stool-blue-small | สตูลนวมเล็กสีฟ้า | small blue stool | seat | sit kw:stool
+music 200 | stool-brown-small | สตูลนวมเล็กสีน้ำตาล | small brown stool | seat | sit kw:stool
+music 201 | stool-orange-small | สตูลนวมเล็กสีส้ม | small orange stool | seat | sit kw:stool
+music 202 | stool-grey-small | สตูลนวมเล็กสีเทา | small grey stool | seat | sit kw:stool
+music 37 | drumkit-orange | ชุดกลองสีส้ม | orange drum kit | music | kw:กลอง,drum
+music 39 | drumkit-blue | ชุดกลองสีฟ้า | blue drum kit | music | kw:กลอง,drum
+music 41 | drumkit-red | ชุดกลองสีแดง | red drum kit | music | kw:กลอง,drum
+music 43 | speaker-tall | ลำโพงตู้สูง | tall speaker | music | kw:ลำโพง
+music 44 | amp | แอมป์กีตาร์ | guitar amp | music | kw:แอมป์,ลำโพง
+music 48 | guitar-acoustic | กีตาร์โปร่งสีน้ำตาลอ่อน | acoustic guitar | music | kw:กีตาร์
+music 49 | guitar-acoustic-red | กีตาร์โปร่งสีแดงน้ำตาล | red-brown acoustic guitar | music | kw:กีตาร์
+music 50 | guitar-acoustic-pale | กีตาร์โปร่งสีอ่อน | pale acoustic guitar | music | kw:กีตาร์
+music 51 | guitar-electric-blue | กีตาร์ไฟฟ้าสีฟ้า | blue electric guitar | music | kw:กีตาร์
+music 52 | guitar-electric-red | กีตาร์ไฟฟ้าสีแดง | red electric guitar | music | kw:กีตาร์
+music 53 | guitar-electric-yellow | กีตาร์ไฟฟ้าสีเหลือง | yellow electric guitar | music | kw:กีตาร์
+music 203 | guitar-stand-red | กีตาร์ไฟฟ้าบนขาตั้งสีแดง | red guitar on stand | music | kw:กีตาร์
+music 204 | guitar-stand-teal | กีตาร์ไฟฟ้าบนขาตั้งสีเขียว | teal guitar on stand | music | kw:กีตาร์
+music 205 | guitar-stand-black | กีตาร์ไฟฟ้าบนขาตั้งสีดำ | black guitar on stand | music | kw:กีตาร์
+music 45 | ukulele | อูคูเลเล่ | ukulele | music | kw:อูคู
+music 57 | harp-brown | พิณฮาร์ปสีน้ำตาล | brown harp | music | kw:ฮาร์ป,harp
+music 59 | harp-silver | พิณฮาร์ปสีเงิน | silver harp | music | kw:ฮาร์ป,harp
+music 60 | harp-gold | พิณฮาร์ปสีทอง | gold harp | music | kw:ฮาร์ป,harp
+music 212 | harp-big-gold | พิณฮาร์ปใหญ่สีทอง | big gold harp | music | kw:ฮาร์ป,harp
+music 214 | harp-big-red | พิณฮาร์ปใหญ่สีแดง | big red harp | music | kw:ฮาร์ป,harp
+music 62 | mic-stand | ขาตั้งไมโครโฟน | mic stand | music | kw:ไมค์,mic
+music 64 | mic-boom | ขาตั้งไมโครโฟนแบบบูม | boom mic stand | music | kw:ไมค์,mic
+music 66 | keyboard-black | คีย์บอร์ดดนตรีสีดำ | black keyboard | music | kw:คีย์บอร์ด
+music 67 | keyboard-toy-red | คีย์บอร์ดของเล่นสีแดง | red toy keyboard | music | kw:คีย์บอร์ด
+music 68 | keyboard-toy-blue | คีย์บอร์ดของเล่นสีฟ้า | blue toy keyboard | music | kw:คีย์บอร์ด
+music 165 | synth-blue | ซินธิไซเซอร์สีม่วงน้ำเงิน | blue synthesizer | music | kw:คีย์บอร์ด
+music 166 | synth-red | ซินธิไซเซอร์สีแดง | red synthesizer | music | kw:คีย์บอร์ด
+music 173 | synth-stand-blue | ซินธิไซเซอร์บนขาสีน้ำเงิน | blue synth on stand | music | kw:คีย์บอร์ด
+music 175 | synth-stand-red | ซินธิไซเซอร์บนขาสีแดง | red synth on stand | music | kw:คีย์บอร์ด
+music 177 | synth-stand-grey | ซินธิไซเซอร์บนขาสีเทา | grey synth on stand | music | kw:คีย์บอร์ด
+music 187 | synth-toy-blue | คีย์บอร์ดเด็กบนขาสีน้ำเงิน | kids keyboard on stand (blue) | music | kw:คีย์บอร์ด
+music 188 | synth-toy-red | คีย์บอร์ดเด็กบนขาสีแดง | kids keyboard on stand (red) | music | kw:คีย์บอร์ด
+music 69 | drum-snare | กลองสแนร์ | snare drum | music | kw:กลอง
+music 71 | drum-red-big | กลองใหญ่สีแดง | big red drum | music | kw:กลอง
+music 216 | drum-red-low | กลองแดงเตี้ย | low red drum | music | kw:กลอง
+music 219 | drum-green | กลองเดินแถวสีเขียว | green marching drum | music | kw:กลอง
+music 225 | drum-blue | กลองเดินแถวสีฟ้า | blue marching drum | music | kw:กลอง
+music 230 | drum-bongo | กลองบองโก | bongo drum | music | kw:กลอง
+music 233 | drum-skin-green | กลองหนังขาวขอบเขียว | white drum (green) | music | kw:กลอง
+music 234 | drum-skin-red | กลองหนังขาวขอบแดง | white drum (red) | music | kw:กลอง
+music 76 | hoop | แป้นบาสเกตบอล | basketball hoop | sport | wall kw:บาส,basketball
+music 79 | ball-basket | ลูกบาสเกตบอล | basketball | sport | kw:บาส
+music 77 | ball-orange | ลูกบอลสีส้ม | orange ball | sport | kw:บอล
+music 86 | ball-red | ลูกบอลสีแดง | red ball | sport | kw:บอล
+music 88 | ball-blue | ลูกบอลสีฟ้า | blue ball | sport | kw:บอล
+music 89 | ball-green | ลูกบอลสีเขียว | green ball | sport | kw:บอล
+music 83 | bat-ball | ไม้เบสบอลและลูก | baseball bat and ball | sport | kw:เบสบอล
+music 96 | poster-trophy | โปสเตอร์ถ้วยรางวัล | trophy poster | wall | kw:poster
+music 98 | poster-runner | โปสเตอร์นักวิ่ง | runner poster | wall | kw:poster
+music 102 | poster-football | โปสเตอร์ฟุตบอล | football poster | wall | kw:poster
+music 104 | poster-baseball | โปสเตอร์เบสบอล | baseball poster | wall | kw:poster
+music 106 | poster-sprint | โปสเตอร์วิ่งเร็ว | sprint poster | wall | kw:poster
+music 108 | medal-frame-gold | กรอบเหรียญทอง | gold medal frame | wall | kw:เหรียญ
+music 111 | medal-frame-silver | กรอบเหรียญเงิน | silver medal frame | wall | kw:เหรียญ
+music 114 | medal-frame-bronze | กรอบเหรียญทองแดง | bronze medal frame | wall | kw:เหรียญ
+music 129 | medal-board-gold | กรอบโชว์เหรียญทอง | gold medal display | wall | kw:เหรียญ
+music 130 | medal-board-bronze | กรอบโชว์เหรียญทองแดง | bronze medal display | wall | kw:เหรียญ
+music 131 | medal-board-silver | กรอบโชว์เหรียญเงิน | silver medal display | wall | kw:เหรียญ
+music 118 | rug-purple-small | พรมม่วงขอบทอง | purple rug (gold edge) | rug
+music 121 | rug-purple-wide | พรมม่วงกว้าง | wide purple rug | rug
+music 124 | rug-red-small | พรมแดงขอบทอง | red rug (gold edge) | rug
+music 127 | rug-red-wide | พรมแดงกว้าง | wide red rug | rug
+music 132 | trophy-bronze | ถ้วยรางวัลทองแดง | bronze trophy | deco | kw:ถ้วย,trophy
+music 135 | trophy-silver | ถ้วยรางวัลเงิน | silver trophy | deco | kw:ถ้วย,trophy
+music 138 | trophy-gold | ถ้วยรางวัลทอง | gold trophy | deco | kw:ถ้วย,trophy
+music 141 | trophy-silver-2 | ถ้วยรางวัลเงิน ฐานสูง | tall-base silver trophy | deco | kw:ถ้วย,trophy
+music 147 | trophy-crystal | ถ้วยคริสตัล | crystal trophy | deco | kw:ถ้วย,trophy
+music 151 | trophy-podium-bronze | ถ้วยทองแดงบนแท่น | bronze trophy on plinth | deco | kw:ถ้วย,trophy
+music 152 | trophy-podium-silver | ถ้วยเงินบนแท่น | silver trophy on plinth | deco | kw:ถ้วย,trophy
+music 153 | trophy-podium-gold | ถ้วยทองบนแท่น | gold trophy on plinth | deco | kw:ถ้วย,trophy
+music 157 | podium-pair | แท่นรับรางวัลคู่ | winners pair podium | deco | kw:แท่น,trophy

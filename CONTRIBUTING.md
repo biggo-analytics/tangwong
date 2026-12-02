@@ -105,7 +105,7 @@ pnpm e2e --project=chrome                     # ถ้าแตะ UI, WebRTC �
 | CodeQL              | สแกนช่องโหว่ใน JS/TS และ workflow                                                                           | ไม่บังคับ          |
 
 - PR แรกจาก fork: maintainer ต้องกด "Approve and run" ก่อน CI จะเริ่ม (กฎของ GitHub)
-- e2e พัง: เปิด run ใน Actions → ดาวน์โหลด artifact `playwright-traces` → `pnpm --filter @tangwong/web exec playwright show-trace <ไฟล์ zip>`
+- e2e พัง: เปิด run ใน Actions → ดาวน์โหลด artifact `playwright-traces-<ชุด>` (e2e แบ่ง 4 ชุด) → `pnpm --filter @tangwong/web exec playwright show-trace <ไฟล์ zip>`
 - test ที่ผ่านในรอบลองซ้ำ (Playwright รายงานว่า flaky) ยังเป็นปัญหา ช่วยเปิด issue หรือแก้
 
 ### Preview

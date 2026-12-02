@@ -21,9 +21,9 @@ export function TableHeader(p: {
 }) {
   return (
     <header class="t-head">
-      <button type="button" class="btn sm" onClick={p.onBack}>
+      <button type="button" class="btn sm t-back" aria-label={p.backLabel} onClick={p.onBack}>
         <Icon name="back" />
-        {p.backLabel}
+        <span class="t-back-l">{p.backLabel}</span>
       </button>
       <div class="t-title">
         <h2>{p.summary?.name ?? p.title}</h2>

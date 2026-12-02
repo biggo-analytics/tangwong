@@ -1,0 +1,153 @@
+# bedroom (4_Bedroom_Singles)
+bed 1 | bed-grey-blue | เตียงนอนผ้าห่มเทาฟ้า | single bed (grey-blue) | bedroom | sleep kw:ที่นอน,bed
+bed 3 | bed-sky | เตียงนอนผ้าห่มฟ้าอ่อน | single bed (sky blue) | bedroom | sleep kw:ที่นอน
+bed 5 | bed-olive | เตียงนอนผ้าห่มเขียวมะกอก | single bed (olive) | bedroom | sleep kw:ที่นอน
+bed 7 | bed-green | เตียงนอนผ้าห่มเขียว | single bed (green) | bedroom | sleep kw:ที่นอน
+bed 9 | bed-purple | เตียงนอนผ้าห่มม่วง | single bed (purple) | bedroom | sleep kw:ที่นอน
+bed 11 | bed-tan | เตียงนอนผ้าห่มน้ำตาลอ่อน | single bed (tan) | bedroom | sleep kw:ที่นอน
+bed 13 | bed-gold | เตียงนอนผ้าห่มเหลือง | single bed (yellow) | bedroom | sleep kw:ที่นอน
+bed 29 | bed-grey-frame-blue | เตียงนอนโครงเทา ผ้าห่มเทาฟ้า | grey-frame bed (blue-grey) | bedroom | sleep kw:ที่นอน
+bed 45 | bed-red-frame-sky | เตียงนอนโครงแดง ผ้าห่มฟ้า | red-frame bed (sky blue) | bedroom | sleep kw:ที่นอน
+bed 140 | bed-tall-grey | เตียงเดี่ยวหันหัวขึ้น สีเทา | upright single bed (grey) | bedroom | sleep kw:ที่นอน
+bed 142 | bed-tall-olive | เตียงเดี่ยวหันหัวขึ้น สีเขียวมะกอก | upright single bed (olive) | bedroom | sleep kw:ที่นอน
+bed 143 | bed-tall-gold | เตียงเดี่ยวหันหัวขึ้น สีเหลือง | upright single bed (yellow) | bedroom | sleep kw:ที่นอน
+bed 144 | bed-tall-purple | เตียงเดี่ยวหันหัวขึ้น สีม่วง | upright single bed (purple) | bedroom | sleep kw:ที่นอน
+bed 146 | bed-tall-green | เตียงเดี่ยวหันหัวขึ้น สีเขียว | upright single bed (green) | bedroom | sleep kw:ที่นอน
+bed 171 | bed-tall-red-gold | เตียงเดี่ยวหัวเตียงแดง สีเหลือง | red-head single bed (yellow) | bedroom | sleep kw:ที่นอน
+bed 173 | bed-tall-red-sky | เตียงเดี่ยวหัวเตียงแดง สีฟ้า | red-head single bed (sky) | bedroom | sleep kw:ที่นอน
+bed 182 | bed-tall-steel-grey | เตียงเดี่ยวหัวเตียงเหล็ก สีเทา | steel-head single bed (grey) | bedroom | sleep kw:ที่นอน
+bed 195 | bed-tall-steel-green | เตียงเดี่ยวหัวเตียงเหล็ก สีเขียว | steel-head single bed (green) | bedroom | sleep kw:ที่นอน
+bed 217 | bed-double-grey | เตียงคู่ผ้าห่มเทา | double bed (grey) | bedroom | sleep kw:เตียงใหญ่,ที่นอน
+bed 218 | bed-double-tan | เตียงคู่ผ้าห่มน้ำตาลอ่อน | double bed (tan) | bedroom | sleep kw:เตียงใหญ่,ที่นอน
+bed 219 | bed-double-gold | เตียงคู่ผ้าห่มเหลือง | double bed (yellow) | bedroom | sleep kw:เตียงใหญ่,ที่นอน
+bed 220 | bed-double-purple | เตียงคู่ผ้าห่มม่วง | double bed (purple) | bedroom | sleep kw:เตียงใหญ่,ที่นอน
+bed 221 | bed-double-green | เตียงคู่ผ้าห่มเขียว | double bed (green) | bedroom | sleep kw:เตียงใหญ่,ที่นอน
+bed 223 | bed-double-sky | เตียงคู่ผ้าห่มฟ้า | double bed (sky) | bedroom | sleep kw:เตียงใหญ่,ที่นอน
+bed 231 | bed-double-red-grey | เตียงคู่หัวเตียงแดง ผ้าห่มเทา | red double bed (grey) | bedroom | sleep kw:เตียงใหญ่,ที่นอน
+bed 255 | bed-double-orange-purple | เตียงคู่หัวเตียงส้ม ผ้าห่มม่วง | orange double bed (purple) | bedroom | sleep kw:เตียงใหญ่,ที่นอน
+bed 259 | bed-double-teal-grey | เตียงคู่หัวเตียงฟ้า ผ้าห่มเทา | teal double bed (grey) | bedroom | sleep kw:เตียงใหญ่,ที่นอน
+bed 266 | bed-double-steel-grey | เตียงคู่หัวเตียงเหล็ก ผ้าห่มเทา | steel double bed (grey) | bedroom | sleep kw:เตียงใหญ่,ที่นอน
+bed 125 | bunk-sky | เตียงสองชั้นสีฟ้า | bunk bed (sky) | bedroom | sleep kw:เตียงสองชั้น,ที่นอน
+bed 126 | bunk-olive | เตียงสองชั้นสีเขียวมะกอก | bunk bed (olive) | bedroom | sleep kw:เตียงสองชั้น,ที่นอน
+bed 127 | bunk-green | เตียงสองชั้นสีเขียว | bunk bed (green) | bedroom | sleep kw:เตียงสองชั้น,ที่นอน
+bed 128 | bunk-purple | เตียงสองชั้นสีม่วง | bunk bed (purple) | bedroom | sleep kw:เตียงสองชั้น,ที่นอน
+bed 130 | bunk-gold | เตียงสองชั้นสีเหลือง | bunk bed (yellow) | bedroom | sleep kw:เตียงสองชั้น,ที่นอน
+bed 429 | dresser-orange | ตู้ลิ้นชักไม้ส้ม | orange dresser | bedroom | kw:ตู้เสื้อผ้า,chest
+bed 430 | dresser-grey | ตู้ลิ้นชักสีเทาอ่อน | grey dresser | bedroom | kw:ตู้เสื้อผ้า,chest
+bed 431 | dresser-yellow | ตู้ลิ้นชักไม้เหลือง | yellow dresser | bedroom | kw:ตู้เสื้อผ้า,chest
+bed 432 | dresser-cream | ตู้ลิ้นชักสีครีม | cream dresser | bedroom | kw:ตู้เสื้อผ้า,chest
+bed 514 | wardrobe-tall-grey | ตู้เสื้อผ้าสูงสีเทา | tall grey wardrobe | bedroom | kw:ตู้
+bed 515 | wardrobe-tall-grey-2 | ตู้เสื้อผ้าสูงสีเทา บานคู่ | tall grey wardrobe (double door) | bedroom | kw:ตู้
+bed 522 | wardrobe-tall-orange | ตู้เสื้อผ้าสูงสีส้ม | tall orange wardrobe | bedroom | kw:ตู้
+bed 523 | wardrobe-tall-orange-2 | ตู้เสื้อผ้าสูงสีส้ม บานคู่ | tall orange wardrobe (double door) | bedroom | kw:ตู้
+bed 526 | wardrobe-tall-yellow | ตู้เสื้อผ้าสูงสีเหลือง | tall yellow wardrobe | bedroom | kw:ตู้
+bed 530 | wardrobe-tall-brown | ตู้เสื้อผ้าสูงสีน้ำตาล | tall brown wardrobe | bedroom | kw:ตู้
+bed 531 | wardrobe-tall-brown-2 | ตู้เสื้อผ้าสูงสีน้ำตาล บานคู่ | tall brown wardrobe (double door) | bedroom | kw:ตู้
+bed 534 | wardrobe-tall-tan | ตู้เสื้อผ้าสูงสีแทน | tall tan wardrobe | bedroom | kw:ตู้
+bed 538 | wardrobe-wide-open | ตู้ชั้นวางไม้กว้าง | wide wooden shelf unit | bedroom | kw:ตู้,ชั้น
+bed 539 | wardrobe-wide-stuff | ตู้ชั้นวางของกว้าง | wide shelf unit with things | bedroom | kw:ตู้,ชั้น
+bed 540 | wardrobe-wide-white | ตู้เสื้อผ้ากว้างสีขาว | wide white wardrobe | bedroom | kw:ตู้
+bed 392 | bench-white | ม้านั่งยาวสีขาว | white bench | seat | sit kw:bench
+bed 393 | dressing-table-blue | โต๊ะเครื่องแป้งแจกันฟ้า | vanity table (blue vase) | bedroom | kw:โต๊ะ
+bed 396 | dressing-table-brown | โต๊ะเครื่องแป้งแจกันน้ำตาล | vanity table (brown vase) | bedroom | kw:โต๊ะ
+bed 399 | dressing-table-grey | โต๊ะเครื่องแป้งแจกันเทา | vanity table (grey vase) | bedroom | kw:โต๊ะ
+bed 408 | dressing-table-bottles | โต๊ะเครื่องแป้งขวดแก้ว | vanity table (bottles) | bedroom | kw:โต๊ะ
+bed 412 | dressing-table-gold | โต๊ะเครื่องแป้งแจกันเหลือง | vanity table (gold vase) | bedroom | kw:โต๊ะ
+bed 434 | bedside-lamp-grey | โคมไฟหัวเตียงสีเทา | grey bedside lamp | light | lamp
+bed 437 | bedside-lamp-brown | โคมไฟหัวเตียงสีน้ำตาล | brown bedside lamp | light | lamp
+bed 440 | bedside-lamp-white | โคมไฟหัวเตียงสีขาว | white bedside lamp | light | lamp
+bed 443 | bedside-lamp-green | โคมไฟหัวเตียงสีเขียว | green bedside lamp | light | lamp
+bed 446 | bedside-lamp-blue | โคมไฟหัวเตียงสีฟ้า | blue bedside lamp | light | lamp
+bed 449 | bedside-lamp-beige | โคมไฟหัวเตียงสีเบจ | beige bedside lamp | light | lamp
+bed 381 | rug-pink-long | พรมลายจุดชมพู ผืนยาว | pink dotted rug (long) | rug
+bed 382 | rug-pink-square | พรมลายจุดชมพู สี่เหลี่ยม | pink dotted rug (square) | rug
+bed 383 | rug-pink-round | พรมลายจุดชมพู วงกลม | pink dotted round rug | rug
+bed 384 | rug-brown-long | พรมลายจุดน้ำตาล ผืนยาว | brown dotted rug (long) | rug
+bed 385 | rug-brown-square | พรมลายจุดน้ำตาล สี่เหลี่ยม | brown dotted rug (square) | rug
+bed 386 | rug-brown-round | พรมลายจุดน้ำตาล วงกลม | brown dotted round rug | rug
+bed 420 | mirror-wall-small | กระจกติดผนังเล็ก | small wall mirror | wall | kw:กระจก
+bed 433 | poster-moon | โปสเตอร์พระจันทร์ | moon poster | wall
+bed 452 | photos-pinned | รูปถ่ายติดผนัง | pinned photos | wall | kw:รูป
+bed 453 | wall-map-1 | แผนที่ติดผนัง | wall map | wall | kw:map
+bed 454 | wall-map-2 | แผนที่ติดผนัง อีกแบบ | wall map (other) | wall | kw:map
+bed 480 | poster-space | โปสเตอร์อวกาศ | space poster | wall
+bed 463 | garland-white | พวงดาวประดับสีขาว | white garland | wall | kw:ไฟประดับ
+bed 464 | garland-gold | พวงดาวประดับสีทอง | gold garland | wall | kw:ไฟประดับ
+bed 301 | teddy-sand | ตุ๊กตาหมีสีทราย | teddy bear (sand) | toy | kw:หมี,teddy
+bed 305 | teddy-white | ตุ๊กตาหมีสีขาว | white teddy bear | toy | kw:หมี,teddy
+bed 307 | doll-red-hat | ตุ๊กตาหมวกแดง | doll (red hat) | toy
+bed 308 | doll-blue-hat | ตุ๊กตาหมวกน้ำเงิน | doll (blue hat) | toy
+bed 309 | doll-straw-hat | ตุ๊กตาหมวกฟาง | doll (straw hat) | toy
+bed 316 | plush-elephant | ตุ๊กตาช้าง | plush elephant | toy | kw:ช้าง
+bed 319 | plush-grey | ตุ๊กตาสัตว์สีเทา | grey plush | toy
+bed 320 | plush-brown | ตุ๊กตาสัตว์สีน้ำตาล | brown plush | toy
+bed 322 | doll-fairy-blonde | ตุ๊กตานางฟ้าผมทอง | blonde fairy doll | toy
+bed 330 | doll-fairy-brown | ตุ๊กตานางฟ้าผมน้ำตาล | brown-hair fairy doll | toy
+bed 334 | doll-fairy-blue | ตุ๊กตานางฟ้าผมฟ้า | blue-hair fairy doll | toy
+bed 455 | toy-car-blue | รถของเล่นสีน้ำเงิน | blue toy car | toy
+bed 457 | toy-car-red | รถของเล่นสีแดง | red toy car | toy
+bed 461 | toy-train-blue | รถไฟของเล่น | toy train | toy
+bed 462 | toy-train-red | รถไฟของเล่นสีแดง | toy train (red) | toy
+bed 387 | toy-pumpkin | ตุ๊กตาฟักทอง | pumpkin plush | toy
+bed 506 | toy-shop-red | ร้านของเล่นหลังคาแดง | toy shop (red) | toy
+bed 507 | toy-shop-green | ร้านของเล่นหลังคาเขียว | toy shop (green) | toy
+bed 508 | toy-shop-yellow | ร้านของเล่นหลังคาเหลือง | toy shop (yellow) | toy
+bed 482 | workbench-wood | โต๊ะทำงานช่างไม้ | craft workbench | bedroom | kw:โต๊ะ
+bed 490 | workbench-grey | โต๊ะทำงานช่างสีเทา | grey craft workbench | bedroom | kw:โต๊ะ
+bed 498 | workbench-orange | โต๊ะทำงานช่างสีส้ม | orange craft workbench | bedroom | kw:โต๊ะ
+bed 509 | robot-statue | หุ่นยนต์เหล็ก | robot figure | toy | kw:robot
+bed 511 | fairy-statue | รูปปั้นนางฟ้า | fairy figure | toy
+bed 417 | bottle-blue | ขวดแก้วสีฟ้า | blue bottle | deco
+bed 418 | bottle-gold | ขวดแก้วสีเหลือง | gold bottle | deco
+# bathroom (3_Bathroom_Singles)
+bath 2 | sink-vanity-orange | อ่างล้างหน้าตู้ไม้ | wooden vanity sink | bath | kw:อ่างล้างมือ,sink
+bath 5 | sink-vanity-mirror | อ่างล้างหน้ามีกระจก | vanity sink with mirror | bath | kw:อ่างล้างมือ,sink
+bath 6 | sink-vanity-mirror-2 | อ่างล้างหน้ามีกระจก สีขาว | vanity sink with mirror (white) | bath | kw:อ่างล้างมือ,sink
+bath 12 | sink-vanity-mirror-3 | อ่างล้างหน้ามีกระจก สีเบจ | vanity sink with mirror (beige) | bath | kw:อ่างล้างมือ,sink
+bath 1 | counter-wood | เคาน์เตอร์ไม้ลิ้นชัก | wooden drawer counter | bath | kw:ตู้
+bath 8 | counter-cream | เคาน์เตอร์ครีมลิ้นชัก | cream drawer counter | bath | kw:ตู้
+bath 21 | toilet-orange | ชักโครกฝาส้ม | toilet (orange) | bath | kw:ส้วม,toilet,ห้องน้ำ
+bath 23 | toilet-beige | ชักโครกฝาเบจ | toilet (beige) | bath | kw:ส้วม,toilet,ห้องน้ำ
+bath 27 | toilet-teal | ชักโครกฝาฟ้า | toilet (teal) | bath | kw:ส้วม,toilet,ห้องน้ำ
+bath 29 | toilet-purple | ชักโครกฝาม่วง | toilet (purple) | bath | kw:ส้วม,toilet,ห้องน้ำ
+bath 31 | toilet-white | ชักโครกสีขาว | white toilet | bath | kw:ส้วม,toilet,ห้องน้ำ
+bath 58 | plunger-green | ที่ปั๊มชักโครกสีเขียว | green plunger | bath
+bath 59 | plunger-red | ที่ปั๊มชักโครกสีแดง | red plunger | bath
+bath 61 | shower-cabin | ตู้อาบน้ำฝักบัว | shower cabin | bath | kw:อาบน้ำ,shower
+bath 62 | shower-cabin-2 | ตู้อาบน้ำฝักบัว แบบ 2 | shower cabin (2) | bath | kw:อาบน้ำ,shower
+bath 65 | shower-curtain | ที่อาบน้ำม่านกั้น | shower with curtain | bath | kw:อาบน้ำ,shower
+bath 156 | bathtub-grey | อ่างอาบน้ำสีเทา | grey bathtub | bath | kw:อ่าง,bath
+bath 157 | bathtub-blue | อ่างอาบน้ำสีฟ้า | blue bathtub | bath | kw:อ่าง,bath
+bath 158 | bathtub-white | อ่างอาบน้ำสีขาว | white bathtub | bath | kw:อ่าง,bath
+bath 151 | pedestal-sink | อ่างล้างมือขาตั้ง | pedestal sink | bath | kw:sink
+bath 153 | pedestal-sink-2 | อ่างล้างมือขาตั้ง แบบ 2 | pedestal sink (2) | bath | kw:sink
+bath 66 | mirror-stand-wood | กระจกไม้ตั้งพื้นเล็ก | small standing mirror | bath | kw:กระจก
+bath 67 | mirror-wall-wood | กระจกกรอบไม้ติดผนัง | framed wall mirror | wall | kw:กระจก
+bath 69 | mirror-wall-wood-2 | กระจกกรอบไม้ติดผนัง ใหญ่ | big framed wall mirror | wall | kw:กระจก
+bath 74 | bathmat-white | พรมเช็ดเท้าสีขาว | white bath mat | rug
+bath 75 | bathmat-slat | พรมเช็ดเท้าไม้ระแนง | slatted bath mat | rug
+bath 76 | bathmat-stripes | พรมเช็ดเท้าลายทางสีสด | striped bath mat | rug
+bath 77 | bathmat-checks | พรมเช็ดเท้าลายตาราง | checked bath mat | rug
+bath 83 | towel-shelf | ชั้นวางผ้าเช็ดตัว | towel shelf | bath | kw:ชั้น
+bath 84 | towel-shelf-duck | ชั้นวางผ้าเช็ดตัวมีเป็ด | towel shelf with duck | bath | kw:ชั้น
+bath 86 | bath-rack | ชั้นวางของห้องน้ำ | bathroom rack | bath | kw:ชั้น
+bath 87 | washing-machine | เครื่องซักผ้าฝาบน | washing machine | bath | kw:ซักผ้า
+bath 90 | washing-machine-front | เครื่องซักผ้าฝาหน้า | front-load washer | bath | kw:ซักผ้า
+bath 91 | washer-basket | เครื่องซักผ้ากับตะกร้า | washer with basket | bath | kw:ซักผ้า
+bath 95 | laundry-basket-1 | ตะกร้าผ้าสานเล็ก | small laundry basket | bath | kw:ซักผ้า
+bath 97 | laundry-basket-2 | ตะกร้าผ้ามีเสื้อ | laundry basket with clothes | bath | kw:ซักผ้า
+bath 143 | laundry-tub-yellow | กะละมังผ้าสีเหลือง | laundry tub (yellow) | bath | kw:ซักผ้า
+bath 145 | laundry-tub-pink | กะละมังผ้าสีชมพู | laundry tub (pink) | bath | kw:ซักผ้า
+bath 147 | laundry-tub-blue | กะละมังผ้าสีฟ้า | laundry tub (blue) | bath | kw:ซักผ้า
+bath 110 | bin-grey | ถังขยะสีเทา | grey bin | bath | kw:ขยะ,trash
+bath 112 | bin-blue | ถังขยะสีฟ้า | blue bin | bath | kw:ขยะ,trash
+bath 114 | bin-brown | ถังขยะสีน้ำตาล | brown bin | bath | kw:ขยะ,trash
+bath 116 | bin-green | ถังขยะสีเขียว | green bin | bath | kw:ขยะ,trash
+bath 118 | bin-pink | ถังขยะสีชมพู | pink bin | bath | kw:ขยะ,trash
+bath 139 | toilet-rolls | กองกระดาษชำระ | toilet rolls | bath
+bath 120 | fridge-blue | ตู้เย็นสีฟ้า | blue fridge | kitchen | kw:fridge
+bath 122 | fridge-blue-2 | ตู้เย็นสีฟ้า แบบ 2 | blue fridge (2) | kitchen | kw:fridge
+bath 126 | fridge-grey | ตู้เย็นสีเทา | grey fridge | kitchen | kw:fridge
+bath 132 | fridge-white | ตู้เย็นสีขาว | white fridge | kitchen | kw:fridge
+bath 121 | dispenser-blue | เครื่องกดน้ำสีฟ้า | blue water dispenser | kitchen | kw:ตู้กดน้ำ
+bath 127 | dispenser-grey | เครื่องกดน้ำสีเทา | grey water dispenser | kitchen | kw:ตู้กดน้ำ

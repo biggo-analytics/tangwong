@@ -9,8 +9,12 @@ import { Mesh } from '../src/lib/rtc';
 class FakePC {
   static all: FakePC[] = [];
   connectionState: RTCPeerConnectionState = 'new';
+  signalingState: RTCSignalingState = 'stable';
   localDescription: { type: string; sdp: string } | null = null;
   remoteDescription: unknown = null;
+  /** How many answers were handed to setRemoteDescription, and how many it took. */
+  answerTries = 0;
+  answers = 0;
   onicecandidate: unknown = null;
   ontrack: unknown = null;
   onconnectionstatechange: unknown = null;
@@ -31,10 +35,21 @@ class FakePC {
     return this.tx;
   }
   async setLocalDescription() {
-    this.localDescription = { type: 'offer', sdp: 'v=0' };
+    const answering = this.signalingState === 'have-remote-offer';
+    this.localDescription = { type: answering ? 'answer' : 'offer', sdp: 'v=0' };
+    this.signalingState = answering ? 'stable' : 'have-local-offer';
   }
-  async setRemoteDescription(d: unknown) {
+  /** Like the browser: it takes a moment, and an answer is only taken while our offer is out. */
+  async setRemoteDescription(d: { type: string }) {
+    if (d.type === 'answer') this.answerTries++;
+    await new Promise((r) => setTimeout(r, 1));
+    if (d.type === 'answer') {
+      if (this.signalingState !== 'have-local-offer')
+        throw new DOMException(`Called in wrong state: ${this.signalingState}`, 'InvalidStateError');
+      this.answers++;
+    }
     this.remoteDescription = d;
+    this.signalingState = d.type === 'offer' ? 'have-remote-offer' : 'stable';
   }
   async addIceCandidate() {}
   restartIce() {}
@@ -100,5 +115,22 @@ describe('Mesh', () => {
     expect(other.sent).toEqual([{ t: 'rtc', to: 2, data: { kind: 'hi' } }]);
     await other.signalFrom(2, { kind: 'hi' }); // a lower id asking us to call is ignored
     expect(FakePC.all).toHaveLength(1);
+  });
+
+  it('handles signals one at a time, so a repeated answer is dropped instead of applied in the wrong state', async () => {
+    // we (sid 1) offer to sid 2, and its answer reaches us twice in a row (a resend, or two offers answered)
+    const { mesh, signalFrom } = setup(1);
+    mesh.update(new Set([2]), new Set([2]));
+    const pc = FakePC.all[0]!;
+    await pc.onnegotiationneeded!();
+    expect(pc.signalingState).toBe('have-local-offer');
+    const answer: RtcSignal = { kind: 'sdp', type: 'answer', sdp: 'v=0' };
+    void signalFrom(2, answer);
+    await signalFrom(2, answer);
+    await new Promise((r) => setTimeout(r, 20));
+    // both used to pass the "is our offer out?" check before either was applied, and the second one threw
+    expect(pc.answerTries).toBe(1);
+    expect(pc.answers).toBe(1);
+    expect(pc.signalingState).toBe('stable');
   });
 });

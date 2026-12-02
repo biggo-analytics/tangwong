@@ -1,0 +1,78 @@
+# classroom and library (5_Classroom_and_Library_Singles)
+class 5 | school-desk-chair | โต๊ะนักเรียนพร้อมเก้าอี้ | student desk with chair | school | kw:โต๊ะ
+class 6 | school-desk-front | โต๊ะนักเรียนด้านหน้า | student desk (front) | school | kw:โต๊ะ
+class 10 | school-desk-papers | โต๊ะนักเรียนมีกระดาษ | student desk with papers | school | kw:โต๊ะ
+class 12 | school-desk-cup | โต๊ะนักเรียนมีแก้วดินสอ | student desk with pencil cup | school | kw:โต๊ะ
+class 14 | school-desk-side | โต๊ะเรียนต่อเก้าอี้ | desk with attached chair | school | kw:โต๊ะ
+class 25 | desk-open-book | โต๊ะอ่านหนังสือเปิดตำรา | reading desk with open book | school | kw:โต๊ะ,หนังสือ
+class 26 | desk-book-chair | โต๊ะอ่านหนังสือพร้อมเก้าอี้ | reading desk with chair | school | kw:โต๊ะ,หนังสือ
+class 32 | picture-board | บอร์ดภาพสีสัน | colourful picture board | wall | kw:บอร์ด
+class 35 | globe-grey | ลูกโลกฐานเทา | globe on grey stand | school | kw:globe
+class 41 | ladder-wood | บันไดไม้ห้องสมุด | library ladder | school | kw:บันได
+class 44 | bookshelf-red-top | ชั้นหนังสือแดง | red bookshelf | school | kw:ชั้นหนังสือ
+class 46 | bookshelf-white | ชั้นหนังสือขาว | white bookshelf | school | kw:ชั้นหนังสือ
+class 47 | bookshelf-beige | ชั้นหนังสือสีครีม | cream bookshelf | school | kw:ชั้นหนังสือ
+class 48 | bookshelf-oak | ชั้นหนังสือโอ๊ก | oak bookshelf | school | kw:ชั้นหนังสือ
+class 53 | box-wood-small | กล่องไม้ | wooden box | school
+class 54 | register-desk | โต๊ะประชาสัมพันธ์มีเครื่อง | desk with a machine | school | kw:โต๊ะ
+class 55 | bookshelf-short-1 | ชั้นหนังสือเตี้ย | short bookshelf | school | kw:ชั้นหนังสือ
+class 56 | bookshelf-short-2 | ชั้นหนังสือเตี้ย แบบ 2 | short bookshelf (2) | school | kw:ชั้นหนังสือ
+class 57 | bookshelf-tall-1 | ชั้นหนังสือสูง | tall bookshelf | school | kw:ชั้นหนังสือ
+class 58 | bookshelf-tall-2 | ชั้นหนังสือสูง มีกล่อง | tall bookshelf with boxes | school | kw:ชั้นหนังสือ
+class 62 | bookshelf-light-short | ชั้นหนังสือสีอ่อนเตี้ย | light short bookshelf | school | kw:ชั้นหนังสือ
+class 64 | bookshelf-light-tall | ชั้นหนังสือสีอ่อนสูง | light tall bookshelf | school | kw:ชั้นหนังสือ
+class 65 | bookshelf-light-tall-2 | ชั้นหนังสือสีอ่อนสูง มีกล่อง | light tall bookshelf with boxes | school | kw:ชั้นหนังสือ
+class 70 | bookshelf-red-short | ชั้นหนังสือแดงเตี้ย | red short bookshelf | school | kw:ชั้นหนังสือ
+class 71 | bookshelf-red-tall | ชั้นหนังสือแดงสูง | red tall bookshelf | school | kw:ชั้นหนังสือ
+# condominium (26_Condominium_Singles)
+condo 21 | rug-red-condo | พรมแดงผืนเล็ก | small red rug | rug
+condo 64 | doormat-sand-square | พรมเช็ดเท้าเหลี่ยมสีทราย | sand square doormat | rug
+condo 65 | doormat-brown-long | พรมเช็ดเท้ายาวสีน้ำตาล | long brown doormat | rug
+condo 67 | doormat-olive-long | พรมเช็ดเท้ายาวสีเขียวมะกอก | long olive doormat | rug
+condo 68 | doormat-brown-square | พรมเช็ดเท้าเหลี่ยมสีน้ำตาล | brown square doormat | rug
+condo 71 | parcels-stack | กองกล่องพัสดุ | stack of parcels | deco | kw:พัสดุ,กล่อง
+condo 72 | parcel-small | กล่องพัสดุเล็ก | small parcel | deco | kw:พัสดุ,กล่อง
+condo 73 | parcel-flat | กล่องพัสดุแบน | flat parcel | deco | kw:พัสดุ,กล่อง
+condo 78 | mailbox-red | ตู้ไปรษณีย์สีแดง | red mailboxes | furniture | kw:ตู้จดหมาย
+condo 80 | mailbox-gold | ตู้ไปรษณีย์สีทอง | gold mailboxes | furniture | kw:ตู้จดหมาย
+condo 83 | mailbox-red-big | ตู้ไปรษณีย์ใหญ่สีแดง | big red mailboxes | furniture | kw:ตู้จดหมาย
+condo 84 | mailbox-gold-big | ตู้ไปรษณีย์ใหญ่สีทอง | big gold mailboxes | furniture | kw:ตู้จดหมาย
+condo 86 | door-orange | ประตูไม้สีส้ม | orange wooden door | furniture | kw:ประตู,door
+# japanese (20_Japanese_Interiors_Singles)
+jp 2 | tatami-square | เสื่อทาทามิสี่เหลี่ยม | tatami mat (square) | rug | kw:เสื่อ
+jp 3 | tatami-long | เสื่อทาทามิผืนยาว | tatami mat (long) | rug | kw:เสื่อ
+jp 7 | mat-red-small | เสื่อเล็กขอบแดง | small red-edged mat | rug | kw:เสื่อ
+jp 9 | mat-brown-square | เสื่อสี่เหลี่ยมสีน้ำตาล | brown square mat | rug | kw:เสื่อ
+jp 11 | mat-brown-small | เสื่อเล็กสีน้ำตาล | small brown mat | rug | kw:เสื่อ
+jp 13 | mat-cream-square | เสื่อสี่เหลี่ยมสีครีม | cream square mat | rug | kw:เสื่อ
+jp 20 | low-table-dark-orange | โต๊ะญี่ปุ่นเตี้ยสีเข้ม | dark low table | furniture | kw:โต๊ะ
+jp 22 | low-table-tea | โต๊ะญี่ปุ่นเตี้ยชุดน้ำชา | low table with tea | furniture | kw:โต๊ะ,ชา
+jp 24 | low-table-tea-wide | โต๊ะญี่ปุ่นเตี้ยกว้าง ชุดน้ำชา | wide low table with tea | furniture | kw:โต๊ะ,ชา
+jp 34 | vanity-jp | โต๊ะแป้งญี่ปุ่น | Japanese vanity | furniture | kw:โต๊ะแป้ง,กระจก
+jp 37 | swords | ดาบญี่ปุ่นแขวนผนัง | wall swords | wall | kw:ดาบ,katana
+jp 38 | table-wood-jp | โต๊ะไม้เตี้ยแผ่นใหญ่ | big low wooden table | furniture | kw:โต๊ะ
+jp 39 | table-hotpot | โต๊ะหม้อไฟ | hotpot table | furniture | kw:โต๊ะ,ชาบู
+jp 45 | stove-charcoal | เตาถ่านญี่ปุ่น | charcoal stove | deco | kw:เตา
+jp 46 | stove-charcoal-lit | เตาถ่านก่อไฟ | lit charcoal stove | deco | kw:เตา
+jp 50 | kotatsu-gold | โต๊ะโคทัตสึท็อปเหลือง | kotatsu (gold top) | furniture | kw:โคทัตสึ
+jp 53 | kotatsu-grey | โต๊ะโคทัตสึท็อปเทา | kotatsu (grey top) | furniture | kw:โคทัตสึ
+jp 58 | bonsai-tall | บอนไซต้นสูง | tall bonsai | plant | kw:บอนไซ
+jp 61 | paper-lamp | โคมไฟกระดาษญี่ปุ่น | paper floor lamp | light | lamp kw:ไฟ
+jp 62 | paper-lamp-2 | โคมไฟกระดาษญี่ปุ่น แบบ 2 | paper floor lamp (2) | light | lamp kw:ไฟ
+jp 67 | gold-ornament | ของประดับสีทองบนโต๊ะ | gold ornament on table | deco
+jp 68 | cabinet-jp | ตู้ไม้ญี่ปุ่นบานเดี่ยว | Japanese cabinet | furniture | kw:ตู้
+jp 78 | futon-sky | ฟูกนอนสีฟ้าอ่อน | sky blue futon | furniture | sleep kw:ที่นอน
+jp 81 | futon-gold-2 | ฟูกนอนสีเหลืองลายคลื่น | gold wave futon | furniture | sleep kw:ที่นอน
+jp 83 | futon-white | ฟูกนอนสีขาว | white futon | furniture | sleep kw:ที่นอน
+jp 86 | futon-purple | ฟูกนอนผ้าห่มม่วง | purple futon | furniture | sleep kw:ที่นอน
+jp 89 | futon-blue-2 | ฟูกนอนผ้าห่มฟ้า | blue-blanket futon | furniture | sleep kw:ที่นอน
+jp 92 | futon-gold-3 | ฟูกนอนผ้าห่มเหลือง | gold-blanket futon | furniture | sleep kw:ที่นอน
+jp 95 | futon-grey | ฟูกนอนผ้าห่มเทา | grey-blanket futon | furniture | sleep kw:ที่นอน
+jp 99 | futon-violet | ฟูกนอนผ้าห่มม่วงอ่อน | violet futon | furniture | sleep kw:ที่นอน
+jp 106 | scroll-blossom | ภาพม้วนดอกซากุระ | blossom scroll | wall | kw:ซากุระ
+jp 111 | slippers-tan | รองเท้าแตะสีน้ำตาล | tan slippers | deco | kw:รองเท้า
+jp 114 | slippers-blue | รองเท้าแตะสีฟ้า | blue slippers | deco | kw:รองเท้า
+jp 118 | box-wood-jp | กล่องไม้เก็บของ | wooden storage box | deco | kw:กล่อง
+jp 126 | box-orange-jp | กล่องไม้สีส้ม | orange storage box | deco | kw:กล่อง
+jp 129 | dining-jp-1 | ชุดโต๊ะอาหารญี่ปุ่นพร้อมเบาะ | dining table with cushions | furniture | kw:โต๊ะ
+jp 130 | dining-jp-2 | ชุดโต๊ะอาหารญี่ปุ่นพร้อมเบาะ แบบ 2 | dining table with cushions (2) | furniture | kw:โต๊ะ

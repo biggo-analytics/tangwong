@@ -1,0 +1,102 @@
+# christmas (15_Christmas_Singles)
+xmas 2 | xmas-tree-gold | ต้นคริสต์มาสดาวทอง | Christmas tree (gold star) | festival | foot:10 kw:คริสต์มาส,christmas
+xmas 3 | xmas-tree-blue | ต้นคริสต์มาสดาวฟ้า | Christmas tree (blue star) | festival | foot:10 kw:คริสต์มาส,christmas
+xmas 5 | xmas-tree-lights | ต้นคริสต์มาสไฟระยิบ | Christmas tree (twinkle) | festival | foot:10 kw:คริสต์มาส,christmas
+xmas 10 | xmas-tree-white | ต้นคริสต์มาสไฟขาว | Christmas tree (white lights) | festival | foot:10 kw:คริสต์มาส,christmas
+xmas 12 | xmas-tree-small | ต้นคริสต์มาสเล็ก | small Christmas tree | festival | foot:10 kw:คริสต์มาส,christmas
+xmas 14 | xmas-tree-red | ต้นคริสต์มาสริบบิ้นแดง | Christmas tree (red ribbon) | festival | foot:10 kw:คริสต์มาส,christmas
+xmas 1 | xmas-tree-plain | ต้นสนไม่ประดับ | plain fir tree | plant | foot:10 kw:ต้นสน,คริสต์มาส
+xmas 21 | gifts-pile-1 | กองของขวัญคริสต์มาส | pile of gifts | festival | kw:ของขวัญ
+xmas 22 | gifts-pile-2 | กองของขวัญแดง | red gifts pile | festival | kw:ของขวัญ
+xmas 24 | gift-xmas-red | ของขวัญแดงคริสต์มาส | red Christmas gift | festival | kw:ของขวัญ
+xmas 26 | gift-xmas-blue | ของขวัญฟ้าคริสต์มาส | blue Christmas gift | festival | kw:ของขวัญ
+xmas 27 | gift-xmas-white | ของขวัญขาวคริสต์มาส | white Christmas gift | festival | kw:ของขวัญ
+xmas 29 | gift-xmas-green | ของขวัญเขียวคริสต์มาส | green Christmas gift | festival | kw:ของขวัญ
+xmas 37 | gift-dog | ของขวัญและสุนัขตัวน้อย | gifts with a puppy | festival | kw:ของขวัญ
+xmas 54 | stocking-1 | ถุงเท้าคริสต์มาสลายสก๊อต | tartan stocking | wall | kw:ถุงเท้า
+xmas 56 | stocking-2 | ถุงเท้าคริสต์มาสสีแดง | red stocking | wall | kw:ถุงเท้า
+xmas 58 | stocking-3 | ถุงเท้าคริสต์มาสลายจุด | dotted stocking | wall | kw:ถุงเท้า
+xmas 59 | wreath-1 | พวงหรีดคริสต์มาส | Christmas wreath | wall | kw:พวงหรีด
+xmas 60 | wreath-2 | พวงหรีดคริสต์มาสไฟระยิบ | Christmas wreath (lights) | wall | kw:พวงหรีด
+xmas 62 | wreath-3 | พวงหรีดผลไม้แดง | berry wreath | wall | kw:พวงหรีด
+xmas 63 | wreath-4 | พวงหรีดโบว์ทอง | gold-bow wreath | wall | kw:พวงหรีด
+xmas 65 | frame-snowman | กรอบรูปมนุษย์หิมะ | snowman picture | wall | kw:ภาพ
+xmas 66 | frame-santa | กรอบรูปซานตาคลอส | Santa picture | wall | kw:ภาพ
+xmas 67 | fireplace-xmas | เตาผิงคริสต์มาส | Christmas fireplace | festival | kw:เตาผิง
+xmas 68 | fireplace-xmas-lit | เตาผิงคริสต์มาสจุดไฟ | lit Christmas fireplace | festival | kw:เตาผิง
+xmas 69 | nutcracker-1 | ตุ๊กตาทหารไม้ | nutcracker | festival | kw:ตุ๊กตา
+xmas 71 | nutcracker-king | ตุ๊กตาทหารไม้ราชา | nutcracker king | festival | kw:ตุ๊กตา
+xmas 73 | nutcracker-2 | ตุ๊กตาทหารไม้ผมขาว | nutcracker (white) | festival | kw:ตุ๊กตา
+xmas 77 | mini-tree-gold | ต้นสนจิ๋วดาวทอง | mini tree (gold) | festival | kw:คริสต์มาส
+xmas 78 | mini-tree-green | ต้นสนจิ๋วสีเขียว | mini tree (green) | festival | kw:คริสต์มาส
+xmas 79 | xmas-rug-red | พรมแดงคริสต์มาส | red Christmas rug | rug
+xmas 80 | xmas-rug-red-long | พรมแดงคริสต์มาส ผืนยาว | long red Christmas rug | rug
+xmas 93 | xmas-rug-pink | พรมลายกากบาทชมพูริมทอง | pink cross-pattern rug | rug
+xmas 97 | xmas-rug-pink-2 | พรมลายกากบาทชมพู | pink cross-pattern rug (2) | rug
+xmas 84 | reindeer | กวางเรนเดียร์ | reindeer | toy | kw:กวาง
+xmas 85 | reindeer-2 | กวางเรนเดียร์จมูกแดง | red-nose reindeer | toy | kw:กวาง
+xmas 88 | santa-chair | เก้าอี้ซานตาคลอส | Santa chair | seat | sit kw:เก้าอี้
+xmas 89 | santa-sack | กระสอบของขวัญซานตา | Santa sack | festival | kw:ของขวัญ
+xmas 90 | santa-sack-full | กระสอบของขวัญเต็ม | full Santa sack | festival | kw:ของขวัญ
+xmas 101 | snow-globe | ลูกแก้วหิมะ | snow globe | deco | kw:snow
+xmas 103 | santa-figure | ตุ๊กตาซานตาประดับ | Santa figure | festival | kw:ซานตา
+xmas 107 | xmas-log-cake | ขนมปังเค้กคริสต์มาส | Christmas bread plate | festival | eat kw:ขนม
+xmas 111 | xmas-bread-2 | ขนมปังคริสต์มาสอีกแบบ | Christmas bread plate (2) | festival | eat kw:ขนม
+xmas 115 | xmas-yule-log | เค้กท่อนไม้คริสต์มาส | yule log cake | festival | eat kw:เค้ก
+xmas 117 | xmas-yule-log-2 | เค้กท่อนไม้คริสต์มาสแต่งเหลือง | yule log (yellow) | festival | eat kw:เค้ก
+xmas 120 | cookies-xmas | คุกกี้คริสต์มาส | Christmas cookies | festival | eat kw:คุกกี้
+xmas 122 | cookies-candy | คุกกี้และลูกอม | cookies and candy | festival | eat kw:คุกกี้
+xmas 123 | candy-cane | ลูกอมไม้เท้า | candy cane | festival | kw:ลูกอม
+# basement lounge (14_Basement_Singles)
+base 1 | round-table-light | โต๊ะกลมไม้อ่อน | light round table | furniture | kw:โต๊ะ
+base 2 | round-table-red | โต๊ะกลมไม้แดง | red round table | furniture | kw:โต๊ะ
+base 3 | round-table-orange | โต๊ะกลมไม้ส้ม | orange round table | furniture | kw:โต๊ะ
+base 103 | stool-bar-blue | สตูลสีฟ้า | blue stool | seat | sit kw:stool
+base 105 | stool-bar-yellow | สตูลสีเหลือง | yellow stool | seat | sit kw:stool
+base 107 | stool-bar-red | สตูลสีแดง | red stool | seat | sit kw:stool
+base 109 | stool-bar-brown | สตูลสีน้ำตาล | brown stool | seat | sit kw:stool
+base 111 | stool-bar-beige | สตูลสีเบจ | beige stool | seat | sit kw:stool
+base 15 | ottoman-grey | สตูลนวมสีเทา | grey ottoman | seat | sit kw:ottoman
+base 22 | cushion-gold | หมอนอิงสีทอง | gold cushion | deco | kw:หมอน
+base 23 | cushion-blue | หมอนอิงสีฟ้า | blue cushion | deco | kw:หมอน
+base 26 | cushions-three | หมอนอิงสามใบ | three cushions | deco | kw:หมอน
+base 29 | sofa-light-grey | โซฟาสองที่นั่งสีเทาอ่อน | light grey sofa | seat | sit turns:28 faces:down,up kw:โซฟา,sofa
+base 35 | sofa-blue-grey | โซฟาสองที่นั่งสีเทาฟ้า | blue-grey sofa | seat | sit turns:34 faces:down,up kw:โซฟา,sofa
+base 41 | sofa-brown | โซฟาสองที่นั่งสีน้ำตาล | brown sofa | seat | sit turns:40 faces:down,up kw:โซฟา,sofa
+base 47 | sofa-white | โซฟาสองที่นั่งสีขาว | white sofa | seat | sit turns:46 faces:down,up kw:โซฟา,sofa
+base 61 | flower-vase-blue | แจกันดอกไม้สีฟ้า | blue flower vase | plant | kw:ดอกไม้,แจกัน
+base 62 | flower-vase-purple | แจกันดอกไม้สีม่วง | purple flower vase | plant | kw:ดอกไม้,แจกัน
+base 63 | flower-vase-yellow | แจกันดอกไม้สีเหลือง | yellow flower vase | plant | kw:ดอกไม้,แจกัน
+base 82 | picnic-basket-1 | ตะกร้าปิกนิก | picnic basket | deco | kw:ปิกนิก
+base 83 | picnic-basket-2 | ตะกร้าปิกนิกมีอาหาร | picnic basket with food | deco | eat kw:ปิกนิก
+base 84 | picnic-basket-3 | ตะกร้าปิกนิกผ้าตาราง | checkered picnic basket | deco | kw:ปิกนิก
+base 163 | tv-light | ทีวีจอแบนสีเทาอ่อน | light flat TV | deco | kw:ทีวี,tv
+base 164 | tv-black | ทีวีจอแบนสีดำ | black flat TV | deco | kw:ทีวี,tv
+base 166 | tv-grey | ทีวีจอแบนสีเทา | grey flat TV | deco | kw:ทีวี,tv
+base 170 | console-black | เครื่องเล่นเกมสีดำ | black game console | toy | kw:เกม
+base 174 | console-white | เครื่องเล่นเกมสีขาว | white game console | toy | kw:เกม
+base 177 | console-pc | คอมพิวเตอร์เกมมิ่ง | gaming PC | toy | kw:เกม,คอม
+base 180 | console-purple | เครื่องเล่นเกมสีม่วง | purple game console | toy | kw:เกม
+base 198 | pouf-cream | พัฟกลมสีครีม | cream pouf | seat | sit kw:pouf
+base 200 | pouf-tan | พัฟกลมสีแทน | tan pouf | seat | sit kw:pouf
+base 199 | pouf-table | โต๊ะข้างกลมมีรีโมต | round side table with remotes | furniture | kw:โต๊ะ
+base 202 | armchair-round-yellow | เก้าอี้นวมกลมสีเหลือง | yellow round armchair | seat | sit kw:armchair
+base 203 | armchair-round-white | เก้าอี้นวมกลมสีขาว | white round armchair | seat | sit kw:armchair
+base 204 | armchair-round-red | เก้าอี้นวมกลมสีแดง | red round armchair | seat | sit kw:armchair
+base 205 | armchair-round-blue | เก้าอี้นวมกลมสีฟ้า | blue round armchair | seat | sit kw:armchair
+base 206 | loveseat-yellow | โซฟาตัวเล็กสีเหลือง | yellow loveseat | seat | sit kw:โซฟา,sofa
+base 207 | loveseat-white | โซฟาตัวเล็กสีขาว | white loveseat | seat | sit kw:โซฟา,sofa
+base 208 | loveseat-red | โซฟาตัวเล็กสีแดง | red loveseat | seat | sit kw:โซฟา,sofa
+base 209 | loveseat-blue | โซฟาตัวเล็กสีฟ้า | light blue loveseat | seat | sit kw:โซฟา,sofa
+base 210 | wing-chair-white | เก้าอี้นวมปีกสีขาว | white wing chair | seat | sit kw:armchair
+base 211 | wing-chair-yellow | เก้าอี้นวมปีกสีเหลือง | yellow wing chair | seat | sit kw:armchair
+base 212 | wing-chair-blue | เก้าอี้นวมปีกสีฟ้า | blue wing chair | seat | sit kw:armchair
+base 213 | wing-chair-red | เก้าอี้นวมปีกสีแดง | red wing chair | seat | sit kw:armchair
+base 218 | arcade-1 | ตู้เกมอาร์เคด | arcade cabinet | toy | kw:เกม
+base 225 | landscape-pic-wide | ภาพทิวทัศน์กรอบกว้าง | wide landscape picture | wall | kw:ภาพ
+base 230 | sky-pic-wide | ภาพท้องฟ้ากรอบกว้าง | wide sky picture | wall | kw:ภาพ
+base 226 | landscape-pic-small | ภาพทิวทัศน์กรอบเล็ก | small landscape picture | wall | kw:ภาพ
+base 241 | pingpong-blue | โต๊ะปิงปองสีฟ้า | blue ping-pong table | sport | kw:ปิงปอง
+base 242 | pingpong-green | โต๊ะปิงปองสีเขียว | green ping-pong table | sport | kw:ปิงปอง
+base 244 | pool-teal | โต๊ะสนุกเกอร์สีเขียวน้ำทะเล | teal pool table | sport | kw:สนุกเกอร์
+base 245 | pool-blue | โต๊ะสนุกเกอร์สีฟ้า | blue pool table | sport | kw:สนุกเกอร์

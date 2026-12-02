@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Style pilot</title>
+<style>
+  body { margin: 0; padding: 24px; background: #3D3D52; color: #EDE6F2; font: 15px/1.5 system-ui, sans-serif; }
+  h2 { font-size: 15px; margin: 22px 0 8px; color: #C9C2D6; font-weight: 600; }
+  canvas { image-rendering: pixelated; display: block; border-radius: 6px; max-width: 100%; }
+  .row { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; }
+  small { color: #A39CB2; }
+  #themes { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
+  #themes button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid #5A5A74; background: #2E2E40; color: #EDE6F2; cursor: pointer; }
+  #themes button[aria-pressed="true"] { background: #E6E1CF; color: #2E2E40; border-color: #E6E1CF; }
+  .cutui { width: 640px; max-width: 100%; display: flex; flex-direction: column; gap: 8px; align-items: center; margin-top: 8px; }
+  .cutui p { margin: 0; color: #C9C2D6; }
+  #scene { box-shadow: 0 0 0 8px #2E2E40; margin: 8px; }
+</style>
+</head>
+<body>
+<h2>ตัดไพ่จากกอง: ชี้ขอบไพ่แล้วคลิกเพื่อตัด · คลิกไพ่ใบบนเพื่อเคาะ · ลากกองไปข้าง ๆ เพื่อสับ (ขยาย 4 เท่า)</h2>
+<canvas id="cut" width="640" height="360"></canvas>
+<div class="cutui">
+  <p id="cutLabel">สำรับกลาง 52 ใบ</p>
+</div>
+<h2>แจกไพ่รอบวง ทีละใบ คนละ 2 ใบ · ที่นั่งล่างคือคุณ ไพ่ของคุณหงาย ของคนอื่นคว่ำ (ขยาย 4 เท่า)</h2>
+<canvas id="deal" width="760" height="520"></canvas>
+<p id="dealInfo" style="font-size:18px;margin:8px 0 0;color:#EDE6F2">แจกไพ่…</p>
+<h2>แจกไพ่แบบเดิม (เก็บไว้): มีคนนั่ง ไพ่ลอยโค้ง แล้วหงายพร้อมกัน (ขยาย 5 เท่า)</h2>
+<canvas id="dealPlayers" width="700" height="580"></canvas>
+<h2>ชุดวงไพ่ (ขยาย 4 เท่า)</h2>
+<canvas id="cards" width="960" height="600"></canvas>
+<h2>โต๊ะยืดได้ทุกขนาด (มุมคงที่ ขอบกับผิวโต๊ะยืดตาม) ขยาย 4 เท่า</h2>
+<canvas id="stretch" width="960" height="580"></canvas>
+<h2>ห้องตัวอย่าง (ขยาย 4 เท่า) · ลองเปลี่ยนธีมสี</h2>
+<div id="themes"></div>
+<canvas id="scene" width="768" height="576"></canvas>
+<div class="row">
+  <div><h2>เดิน 4 ทิศ (ขยาย 6 เท่า)</h2><canvas id="anim" width="540" height="240"></canvas></div>
+  <div><h2>เทียบ: เดิม · ใหม่</h2><canvas id="cmp" width="360" height="240"></canvas></div>
+  <div><h2>3 ทรงผม · 4 ทิศ</h2><canvas id="sheet" width="400" height="480"></canvas></div>
+</div>
+<p><small>หน้าทดลองในเครื่องเท่านั้น ยังไม่ได้ใช้ในแผนที่จริง</small></p>
+<script type="module" src="/src/art/pilot.js"></script>
+</body>
+</html>

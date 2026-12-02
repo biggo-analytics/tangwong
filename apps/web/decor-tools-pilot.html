@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Decor tools pilot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Kanit:wght@500;600;700&family=Pixelify+Sans:wght@500;700&display=swap">
+<link rel="stylesheet" href="/src/styles/app.css">
+<link rel="stylesheet" href="/src/styles/extra.css">
+<style>
+  /* the game locks the page to the viewport; a mock-up page scrolls */
+  html, body { height: auto; overflow: auto; }
+  body { margin: 0; padding: 24px 28px 80px; background: #3d3d52; font: 14px/1.5 var(--f-body); color: var(--ink); }
+  h1 { margin: 0 0 4px; color: #fff; font: 500 20px var(--f-display); }
+  h2.sec { margin: 44px 0 4px; color: #fff; font: 500 18px var(--f-display); }
+  h3.var { margin: 0 0 2px; font: 600 15px var(--f-display); color: var(--ink); }
+  .lead { margin: 0 0 12px; max-width: 1040px; color: #d6d0e2; font-size: 13.5px; }
+  .facts { margin: 0 0 14px; padding: 10px 14px 10px 30px; max-width: 1040px; background: #2c2c3d; border-radius: 12px; color: #d6d0e2; font-size: 13px; }
+  .facts code { color: #ffe08a; font-size: 12px; }
+  .vgrid { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; }
+  .vcard { background: var(--bg); border-radius: 14px; padding: 12px 14px 14px; box-shadow: 0 10px 30px rgba(0,0,0,.28); }
+  .vcard.cur { outline: 3px solid #ffe08a; }
+  .vcard .vtag { display: inline-block; padding: 0 8px; margin-right: 6px; border-radius: 6px; background: var(--ink); color: var(--card); font-size: 12px; font-weight: 700; }
+  .vcard.cur .vtag { background: #c8372d; color: #fff; }
+  .vcard p.vnote { margin: 0 0 8px; max-width: 760px; font-size: 12.5px; color: var(--ink-2); }
+  .vcard p.vcap { margin: 8px 0 0; max-width: 760px; font-size: 12px; color: var(--ink-2); }
+  .vcard p.vcap b { color: var(--ink); }
+  .pair { display: flex; gap: 12px; align-items: flex-start; }
+  .vcard code, .facts code, .lead code, .vcard kbd, .lead kbd, .facts kbd, .decor kbd { display: inline; width: auto; margin: 0; padding: 0 3px; background: none; box-shadow: none; border-radius: 4px; font-size: 12px; }
+  .vcard kbd, .lead kbd, .facts kbd, .decor kbd { padding: 0 5px; border: 1px solid var(--line); border-bottom-width: 2px; background: var(--card); }
+  .vcard .vcap, .vcard .vnote, .vcard .vcap code { box-shadow: none; }
+  kbd { padding: 0 5px; border-radius: 5px; border: 1px solid var(--line); border-bottom-width: 2px; background: var(--card); font: 600 11px var(--f-body); color: var(--ink); }
+
+  /* ---- the room (a canvas at 4x, the game's own art) and the things drawn over it ---- */
+  .scn { position: relative; flex: none; user-select: none; touch-action: none; }
+  .scn canvas { display: block; image-rendering: pixelated; border-radius: 12px; box-shadow: 0 0 0 1px var(--line); cursor: default; }
+  .scn.arm canvas { cursor: crosshair; }
+  .scn .ov { position: absolute; inset: 0; pointer-events: none; }
+  .scn .ov > * { pointer-events: auto; }
+  .scn .decor-bar { position: absolute; z-index: 5; white-space: nowrap; align-items: center; }
+  .scn .decor-bar .btn svg { width: 14px; height: 14px; flex: none; }
+  .scn .decor-bar .btn.ic { padding: 4px 9px; font-size: 12.5px; }
+  .scn .decor-bar .btn.trash { background: var(--chili); color: #fff; border-color: transparent; }
+  .scn .decor-bar .sep { width: 1px; margin: 2px 2px; background: var(--line); }
+  .scn .decor-bar label.btn { cursor: pointer; }
+  .scn .decor-bar label.btn input { margin: 0; accent-color: var(--accent); }
+  .scn .build-undo { position: absolute; left: 14px; right: 14px; bottom: 12px; z-index: 6; box-shadow: var(--shadow-sm); }
+  .scn .toast { position: absolute; left: 50%; bottom: 14px; z-index: 6; transform: translateX(-50%); padding: 6px 12px; border-radius: 10px; background: rgba(18,20,34,.86); color: #fff; font-size: 13px; }
+  .scn .ctx { position: absolute; z-index: 7; min-width: 188px; padding: 5px; border-radius: 12px; background: var(--card); box-shadow: 0 0 0 1px var(--line), var(--shadow); }
+  .scn .ctx button { display: flex; width: 100%; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 8px; font-size: 13px; font-weight: 600; text-align: left; }
+  .scn .ctx button:hover { background: var(--card-2); }
+  .scn .ctx button svg { width: 15px; height: 15px; flex: none; }
+  .scn .ctx button kbd { margin-left: auto; }
+  .scn .ctx button.del { color: var(--chili); }
+  .scn .ctx hr { margin: 4px 6px; border: 0; border-top: 1px solid var(--line); }
+  .scn .ctx .who { padding: 3px 9px 5px; font-size: 11.5px; color: var(--ink-3); }
+  .scn .dist { position: absolute; inset: 0; pointer-events: none; }
+  .scn .deskedit { position: absolute; right: 14px; bottom: 14px; width: 262px; }
+  .scn .deskedit .de-grid { max-height: 118px; }
+  .scn .deskedit canvas { box-shadow: none; border-radius: 0; }
+
+  .scn .newtag { margin-left: 4px; padding: 0 5px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-style: normal; font-size: 10.5px; }
+  .scn .bprompt { position: absolute; z-index: 6; padding: 4px 10px; border-radius: 10px; background: var(--card); box-shadow: var(--shadow-sm); font-size: 12.5px; font-weight: 600; transform: translate(-50%, -100%); white-space: nowrap; }
+  .scn .zl { position: absolute; padding: 1px 8px; border-radius: 8px; background: rgba(18,20,34,.84); color: #fff; font-size: 12px; font-weight: 600; transform: translate(-50%, 0); white-space: nowrap; }
+
+  /* the decorate panel, as the game's right-hand card, but inside the page */
+  .pair .decor { position: static; width: 300px; height: auto; flex: none; }
+  .pair .decor .decor-grid { overflow: hidden; }
+  .decor-cats button[aria-pressed="true"] { }
+  .decor .modebtn { align-self: flex-start; }
+  .decor .modebtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+
+  /* ---- section 3: the hover ring ---- */
+  .hv { position: relative; display: inline-block; }
+  .hv .bk-mat { margin: 0; }
+  .hv .bk-hit button { --sqh: calc(var(--cell) * var(--k) * 1px); }
+  /* the game's own rule, repeated for the pinned (fk) squares so a still can show it */
+  .hv-cur .bk-hit button.fk { outline: calc(var(--k) * 1px) dashed #ffe08a; outline-offset: calc(var(--k) * -3px); }
+  .hv-a .bk-hit button:not(:disabled):hover, .hv-a .bk-hit button:focus-visible { outline: none; }
+  .hv-c .bk-hit button:not(:disabled):hover, .hv-c .bk-hit button:focus-visible,
+  .hv-d .bk-hit button:not(:disabled):hover, .hv-d .bk-hit button:focus-visible,
+  .hv-b .bk-hit button:not(:disabled):hover, .hv-b .bk-hit button:focus-visible { outline: none; }
+  .hv-a .bk-hit button:not(:disabled):hover::after, .hv-a .bk-hit button.fk::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: var(--sqh); pointer-events: none;
+    background: rgba(255, 196, 96, .34);
+  }
+  .hv-c .bk-hit button:not(:disabled):hover::after, .hv-c .bk-hit button.fk::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: var(--sqh); pointer-events: none;
+    border: calc(var(--k) * 1px) solid rgba(255, 224, 138, .8); border-radius: 2px;
+  }
+  .hv-d .bk-hit button:not(:disabled):hover::after, .hv-d .bk-hit button.fk::after {
+    content: ""; position: absolute; left: 50%; bottom: calc(var(--k) * 3px); width: calc(var(--k) * 3px); height: calc(var(--k) * 3px);
+    transform: translateX(-50%); border-radius: 50%; pointer-events: none;
+    background: #ffe08a; box-shadow: 0 0 0 calc(var(--k) * 1px) #343246;
+  }
+  canvas.sil { position: absolute; z-index: 6; image-rendering: pixelated; pointer-events: none; filter: drop-shadow(0 0 4px rgba(255, 190, 70, .95)); }
+  .hv-s .bk-hit button:not(:disabled):hover, .hv-s .bk-hit button:focus-visible { outline: none; }
+  .hv .lift-img { position: absolute; z-index: 6; image-rendering: pixelated; pointer-events: none; }
+  .hv .lift-shadow { position: absolute; z-index: 5; pointer-events: none; border-radius: 50%; background: rgba(52, 50, 70, .34); }
+  .hv .bk-hit button { cursor: pointer; }
+  .boards { display: grid; grid-template-columns: repeat(4, auto); gap: 14px 18px; align-items: start; }
+  .boards .sm { font-size: 12px; font-weight: 700; color: var(--ink-2); margin: 0 0 4px; }
+
+  /* ---- section 4 ---- */
+  canvas.px4 { image-rendering: pixelated; display: block; border-radius: 12px; box-shadow: 0 0 0 1px var(--line); }
+  .mapshot { position: relative; display: inline-block; }
+  .mapshot .zl { position: absolute; padding: 1px 8px; border-radius: 8px; background: rgba(18,20,34,.84); color: #fff; font-size: 12px; font-weight: 600; transform: translate(-50%, 0); white-space: nowrap; }
+  .mapshot .zr { position: absolute; border: 2px dashed #fff; border-radius: 6px; pointer-events: none; }
+  .mapshot .bprompt { position: absolute; z-index: 3; padding: 4px 10px; border-radius: 10px; background: var(--card); box-shadow: var(--shadow-sm); font-size: 12.5px; font-weight: 600; transform: translate(-50%, -100%); white-space: nowrap; }
+  .stagebox { position: relative; border-radius: 14px; overflow: hidden; padding: 10px 14px 16px; }
+  .stagebox > canvas.fl { position: absolute; inset: 0; z-index: 0; image-rendering: pixelated; }
+  .stagebox .hv { z-index: 2; }
+  .gpanel { width: 330px; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 14px; background: var(--card); box-shadow: var(--shadow); }
+  .gpanel .gtabs { display: flex; gap: 4px; }
+  .gpanel .gsec { display: flex; flex-direction: column; gap: 6px; }
+  .gpanel .gsec > header { display: flex; align-items: center; justify-content: space-between; }
+  .gpanel .gsec > header b { font-size: 14px; }
+  .gpanel .wong { margin: 0; }
+  .lb { width: 420px; display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 14px; background: var(--card); box-shadow: var(--shadow); }
+  .lb table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .lb th { text-align: left; font-size: 11.5px; color: var(--ink-3); font-weight: 600; padding: 2px 6px; }
+  .lb td { padding: 6px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .lb td.n { text-align: right; }
+  .lb .rank { width: 26px; font-weight: 700; color: var(--ink-2); }
+  .tinfo { display: flex; flex-direction: column; gap: 6px; }
+  .toastpg { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 99; padding: 8px 14px; border-radius: 10px; background: rgba(18,20,34,.9); color: #fff; font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>เครื่องมือแต่งบ้าน · โมกอัป (ยังไม่แตะเกม)</h1>
+<p class="lead">ทุกส่วนแสดง "แบบตอนนี้" ก่อน (กรอบเหลือง) แล้วตามด้วยแบบที่เสนอ ใช้ภาพ LimeZu จาก atlas ของเกมและสไตล์ UI ของเกมจริง (app.css, extra.css, board.css) ลองคลิก ลาก กดคีย์ในแต่ละกรอบได้</p>
+<div id="app"></div>
+<script type="module" src="/src/art/decor-tools-pilot.ts"></script>
+</body>
+</html>

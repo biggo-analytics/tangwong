@@ -28,8 +28,8 @@
   // Write endpoints: 30 requests per minute per user and bucket (Workers rate limiting binding).
   "ratelimits": [{ "name": "LIMITER", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } }],
   // SESSION_SECRET is a secret: `wrangler secret put SESSION_SECRET` (prod) or .dev.vars (local).
-  // HOUSE_IDLE_DAYS: a house nobody has entered for this many days is erased automatically.
-  "vars": { "APP_NAME": "ตั้งวง", "ALLOWED_ORIGINS": "", "HOUSE_IDLE_DAYS": "90" },
+  // Houses are never erased for being idle (HOUSE_IDLE_DAYS is gone): only the owner or the operator erase one.
+  "vars": { "APP_NAME": "ตั้งวง", "ALLOWED_ORIGINS": "" },
   "observability": { "enabled": true },
   "upload_source_maps": true,
   // Which version is serving: /api/health reports its id and tag (CI deploys with --tag <git sha>).
@@ -57,7 +57,7 @@
       ]
     },
     "ratelimits": [{ "name": "LIMITER", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } }],
-    "vars": { "APP_NAME": "ตั้งวง", "ALLOWED_ORIGINS": "", "HOUSE_IDLE_DAYS": "90" },
+    "vars": { "APP_NAME": "ตั้งวง", "ALLOWED_ORIGINS": "" },
     "version_metadata": { "binding": "CF_VERSION_METADATA" },
     "observability": { "enabled": true }
   }

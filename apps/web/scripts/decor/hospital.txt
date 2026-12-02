@@ -1,0 +1,169 @@
+# hospital (19_Hospital_SIngles)
+hosp 5 | reception-yellow | เคาน์เตอร์ต้อนรับสีเหลือง | yellow reception desk | medical | kw:เคาน์เตอร์,ประชาสัมพันธ์
+hosp 12 | reception-cream | เคาน์เตอร์ต้อนรับสีครีม | cream reception desk | medical | kw:เคาน์เตอร์,ประชาสัมพันธ์
+hosp 19 | reception-orange | เคาน์เตอร์ต้อนรับสีส้ม | orange reception desk | medical | kw:เคาน์เตอร์,ประชาสัมพันธ์
+hosp 26 | reception-olive | เคาน์เตอร์ต้อนรับสีเขียวมะกอก | olive reception desk | medical | kw:เคาน์เตอร์,ประชาสัมพันธ์
+hosp 33 | reception-white | เคาน์เตอร์ต้อนรับสีขาว | white reception desk | medical | kw:เคาน์เตอร์,ประชาสัมพันธ์
+hosp 43 | clipboard | คลิปบอร์ดแฟ้มประวัติ | clipboard | medical | kw:แฟ้ม
+hosp 48 | whiteboard-blank | ไวท์บอร์ดเปล่าบานกว้าง | wide blank whiteboard | wall | kw:ไวท์บอร์ด
+hosp 49 | whiteboard-notes | ไวท์บอร์ดติดโน้ต | whiteboard with notes | wall | kw:ไวท์บอร์ด
+hosp 54 | boxes-small | กล่องพัสดุกองเล็ก | small box pile | medical | kw:กล่อง
+hosp 55 | boxes-stack | กล่องพัสดุซ้อนสูง | stacked boxes | medical | kw:กล่อง
+hosp 56 | shelf-empty-med | ชั้นวางเหล็กสีขาวเปล่า | empty white shelf | medical | kw:ชั้น
+hosp 57 | shelf-med-1 | ชั้นวางยา | medicine shelf | medical | kw:ชั้น,ยา
+hosp 58 | shelf-med-2 | ชั้นวางยาและอุปกรณ์ | medicine and supplies shelf | medical | kw:ชั้น,ยา
+hosp 59 | shelf-med-3 | ชั้นวางยาหลายชนิด | mixed medicine shelf | medical | kw:ชั้น,ยา
+hosp 62 | shelf-slim-1 | ชั้นวางยาแคบ | slim medicine shelf | medical | kw:ชั้น,ยา
+hosp 63 | shelf-slim-2 | ชั้นวางยาแคบ แบบ 2 | slim medicine shelf (2) | medical | kw:ชั้น,ยา
+hosp 69 | plant-hosp-1 | ไม้ประดับกระถางโรงพยาบาล | hospital potted plant | plant | kw:ต้นไม้
+hosp 70 | plant-hosp-2 | ไม้ประดับต้นสูงกระถางโรงพยาบาล | tall hospital plant | plant | kw:ต้นไม้
+hosp 71 | plant-hosp-3 | ไม้ประดับพุ่มกระถางโรงพยาบาล | bushy hospital plant | plant | kw:ต้นไม้
+hosp 74 | chair-hosp-yellow | เก้าอี้โรงพยาบาลสีเหลือง | yellow waiting chair | seat | sit turns:73,75 faces:down,left,right kw:chair
+hosp 80 | chair-hosp-olive | เก้าอี้โรงพยาบาลสีเขียวมะกอก | olive waiting chair | seat | sit turns:79,81 faces:down,left,right kw:chair
+hosp 86 | chair-hosp-green | เก้าอี้โรงพยาบาลสีเขียว | green waiting chair | seat | sit turns:85,87 faces:down,left,right kw:chair
+hosp 92 | chair-hosp-blue | เก้าอี้โรงพยาบาลสีฟ้า | blue waiting chair | seat | sit turns:91,93 faces:down,left,right kw:chair
+hosp 98 | chair-hosp-red | เก้าอี้โรงพยาบาลสีแดง | red waiting chair | seat | sit turns:97,99 faces:down,left,right kw:chair
+hosp 102 | poster-chicken | โปสเตอร์ไก่ย่าง | chicken poster | wall | kw:โปสเตอร์
+hosp 103 | poster-coffee | โปสเตอร์กาแฟ | coffee poster | wall | kw:โปสเตอร์
+hosp 104 | poster-tea | โปสเตอร์ชา | tea poster | wall | kw:โปสเตอร์
+hosp 105 | vending-grey | ตู้ขายของอัตโนมัติสีเทา | grey vending machine | shop | kw:ตู้ขายของ
+hosp 106 | vending-snacks | ตู้ขายขนมอัตโนมัติ | snack vending machine | shop | kw:ตู้ขายของ
+hosp 111 | vending-white | ตู้ขายของอัตโนมัติสีขาว | white vending machine | shop | kw:ตู้ขายของ
+hosp 112 | vending-white-2 | ตู้ขายของอัตโนมัติสีขาว แบบ 2 | white vending machine (2) | shop | kw:ตู้ขายของ
+hosp 117 | coffee-vending-1 | ตู้กาแฟสด | coffee vending machine | shop | kw:กาแฟ
+hosp 118 | coffee-vending-2 | ตู้กาแฟสดแบบ 2 | coffee vending machine (2) | shop | kw:กาแฟ
+hosp 119 | water-vending | ตู้น้ำดื่มอัตโนมัติ | water vending machine | shop | kw:น้ำ
+hosp 120 | wall-tv-big | ทีวีจอใหญ่ติดผนัง | big wall TV | wall | kw:ทีวี,tv
+hosp 123 | wall-tv | ทีวีจอแบนติดผนัง | wall TV | wall | kw:ทีวี,tv
+hosp 126 | table-grey-hosp | โต๊ะสีเทา | grey table | furniture | kw:โต๊ะ
+hosp 131 | table-wood-hosp | โต๊ะไม้ท็อปกระดาษ | wood table | furniture | kw:โต๊ะ
+hosp 133 | table-papers | โต๊ะไม้วางเอกสาร | table with papers | furniture | kw:โต๊ะ
+hosp 136 | table-glass | โต๊ะกระจก | glass table | furniture | kw:โต๊ะ
+hosp 138 | table-glass-papers | โต๊ะกระจกวางเอกสาร | glass table with papers | furniture | kw:โต๊ะ
+hosp 142 | nightstand-sunflower | ตู้ข้างเตียงสีขาวพร้อมทานตะวัน | white cabinet with sunflower | bedroom | kw:ตู้ข้างเตียง
+hosp 144 | nightstand-pink | ตู้ข้างเตียงสีขาวพร้อมดอกชมพู | white cabinet with pink flowers | bedroom | kw:ตู้ข้างเตียง
+hosp 146 | nightstand-red | ตู้ข้างเตียงสีขาวพร้อมดอกแดง | white cabinet with red flowers | bedroom | kw:ตู้ข้างเตียง
+hosp 147 | nightstand-blue | ตู้ข้างเตียงสีขาวพร้อมดอกฟ้า | white cabinet with blue flowers | bedroom | kw:ตู้ข้างเตียง
+hosp 150 | nightstand-wood-sunflower | ตู้ข้างเตียงไม้พร้อมทานตะวัน | wood cabinet with sunflower | bedroom | kw:ตู้ข้างเตียง
+hosp 152 | nightstand-wood-green | ตู้ข้างเตียงไม้พร้อมต้นไม้ | wood cabinet with plant | bedroom | kw:ตู้ข้างเตียง
+hosp 154 | nightstand-wood-red | ตู้ข้างเตียงไม้พร้อมดอกแดง | wood cabinet with red flowers | bedroom | kw:ตู้ข้างเตียง
+hosp 157 | nightstand-wood-purple | ตู้ข้างเตียงไม้พร้อมดอกม่วง | wood cabinet with purple flowers | bedroom | kw:ตู้ข้างเตียง
+hosp 158 | nightstand-wood-plain | ตู้ข้างเตียงไม้เปล่า | plain wood cabinet | bedroom | kw:ตู้ข้างเตียง
+hosp 159 | rope-blue | เสากั้นแถวสายน้ำเงิน | blue queue post | deco | kw:เสากั้น
+hosp 162 | rope-gold-blue | เสากั้นแถวทองสายฟ้า | gold queue post (blue) | deco | kw:เสากั้น
+hosp 165 | rope-red | เสากั้นแถวสายแดง | red queue post | deco | kw:เสากั้น
+hosp 168 | window-white-hosp | หน้าต่างบานเลื่อนสีขาว | white sliding window | wall | kw:หน้าต่าง
+hosp 170 | window-orange-hosp | หน้าต่างกรอบส้ม | orange-frame window | wall | kw:หน้าต่าง
+hosp 171 | window-single-hosp | หน้าต่างบานเดี่ยวกรอบไม้ | single wood window | wall | kw:หน้าต่าง
+hosp 172 | door-hosp-double | ประตูโรงพยาบาลบานคู่ | double hospital door | furniture | kw:ประตู,door
+hosp 173 | door-hosp-1 | ประตูโรงพยาบาลสีฟ้า | blue hospital door | furniture | kw:ประตู,door
+hosp 175 | door-hosp-green | ประตูโรงพยาบาลสีเขียว | green hospital door | furniture | kw:ประตู,door
+hosp 178 | bed-hosp-blue | เตียงโรงพยาบาลผ้าห่มฟ้า | hospital bed (blue) | medical | sleep kw:เตียง,ที่นอน
+hosp 180 | bed-hosp-yellow | เตียงโรงพยาบาลผ้าห่มเหลือง | hospital bed (yellow) | medical | sleep kw:เตียง,ที่นอน
+hosp 181 | bed-hosp-green | เตียงโรงพยาบาลผ้าห่มเขียว | hospital bed (green) | medical | sleep kw:เตียง,ที่นอน
+hosp 182 | bed-hosp-pink | เตียงโรงพยาบาลผ้าห่มชมพู | hospital bed (pink) | medical | sleep kw:เตียง,ที่นอน
+hosp 183 | bed-hosp-grey | เตียงโรงพยาบาลผ้าห่มเทา | hospital bed (grey) | medical | sleep kw:เตียง,ที่นอน
+hosp 350 | bed-hosp-side-pink | เตียงโรงพยาบาลด้านข้างผ้าห่มชมพู | side hospital bed (pink) | medical | sleep kw:เตียง,ที่นอน
+hosp 351 | bed-hosp-side-white | เตียงโรงพยาบาลด้านข้างผ้าห่มขาว | side hospital bed (white) | medical | sleep kw:เตียง,ที่นอน
+hosp 352 | bed-hosp-side-cream | เตียงโรงพยาบาลด้านข้างผ้าห่มครีม | side hospital bed (cream) | medical | sleep kw:เตียง,ที่นอน
+hosp 353 | bed-hosp-side-blue | เตียงโรงพยาบาลด้านข้างผ้าห่มฟ้า | side hospital bed (blue) | medical | sleep kw:เตียง,ที่นอน
+hosp 192 | cabinet-hosp-grey | ตู้โรงพยาบาลสีเทาบานคู่ | grey hospital cabinet | medical | kw:ตู้
+hosp 194 | cabinet-hosp-blue | ตู้โรงพยาบาลสีฟ้าบานคู่ | blue hospital cabinet | medical | kw:ตู้
+hosp 196 | cabinet-hosp-green | ตู้โรงพยาบาลสีเขียวบานคู่ | green hospital cabinet | medical | kw:ตู้
+hosp 193 | counter-hosp-low | ตู้เตี้ยโรงพยาบาลสีเทา | low grey hospital cabinet | medical | kw:ตู้
+hosp 195 | counter-hosp-low-2 | ตู้เตี้ยโรงพยาบาลสีฟ้า | low blue hospital cabinet | medical | kw:ตู้
+hosp 198 | wheelchair-teal | รถเข็นผู้ป่วยสีเขียวน้ำทะเล | teal wheelchair | medical | sit kw:วีลแชร์
+hosp 199 | wheelchair-blue | รถเข็นผู้ป่วยสีฟ้า | blue wheelchair | medical | sit kw:วีลแชร์
+hosp 208 | cabinet-hosp-low-wide | ตู้ลิ้นชักโรงพยาบาลกว้าง | wide hospital drawer cabinet | medical | kw:ตู้
+hosp 209 | counter-medicine | โต๊ะเตรียมยา | medicine counter | medical | kw:ยา
+hosp 210 | exam-lamp | ขาตั้งโคมไฟตรวจ | exam lamp stand | light | lamp
+hosp 211 | body-scale | เครื่องชั่งน้ำหนักคน | body scale | medical | kw:ชั่งน้ำหนัก
+hosp 212 | skeleton-gold | โครงกระดูกจำลองสีเหลือง | skeleton model (yellow) | medical | kw:โครงกระดูก
+hosp 213 | skeleton-white | โครงกระดูกจำลองสีขาว | skeleton model (white) | medical | kw:โครงกระดูก
+hosp 220 | exam-bed-white | เตียงตรวจสีขาว | white exam bed | medical | kw:เตียง
+hosp 221 | exam-bed-scope | เตียงตรวจพร้อมเครื่องมือ | exam bed with scope | medical | kw:เตียง
+hosp 224 | exam-bed-blue | เตียงตรวจสีฟ้า | blue exam bed | medical | kw:เตียง
+hosp 225 | exam-bed-blue-scope | เตียงตรวจสีฟ้าพร้อมเครื่องมือ | blue exam bed with scope | medical | kw:เตียง
+hosp 231 | stool-hosp-cream | สตูลหมอสีครีม | cream doctor stool | seat | sit kw:stool
+hosp 232 | stool-hosp-blue | สตูลหมอสีฟ้า | blue doctor stool | seat | sit kw:stool
+hosp 233 | stool-hosp-grey | สตูลหมอสีเทา | grey doctor stool | seat | sit kw:stool
+hosp 237 | radiator | หม้อน้ำฮีตเตอร์ | radiator | deco | kw:ฮีตเตอร์
+hosp 241 | chart-frame | กรอบแผนภูมิสุขภาพ | health chart frame | wall | kw:ภาพ
+hosp 242 | cross-frame | กรอบสัญลักษณ์กาชาด | medical cross frame | wall | kw:ภาพ
+hosp 243 | warning-sign | ป้ายเตือนสามเหลี่ยม | warning sign | wall | kw:ป้าย
+hosp 245 | bed-screen-blue | ฉากกั้นเตียงสีฟ้า | blue bed screen | medical | kw:ฉาก
+hosp 246 | bed-screen-beige | ฉากกั้นเตียงสีเบจ | beige bed screen | medical | kw:ฉาก
+hosp 247 | stool-white-small | สตูลสีขาวเล็ก | small white stool | seat | sit kw:stool
+hosp 248 | pic-landscape-hosp-1 | ภาพทิวทัศน์แนวนอน | wide landscape picture | wall | kw:ภาพ
+hosp 249 | pic-landscape-hosp-2 | ภาพทิวทัศน์แนวนอนกรอบทอง | wide landscape picture (gold) | wall | kw:ภาพ
+hosp 255 | bin-hosp-green | ถังขยะสีเขียวมะกอก | olive bin | deco | kw:ขยะ
+hosp 257 | bin-hosp-blue | ถังขยะโรงพยาบาลสีฟ้า | blue bin | deco | kw:ขยะ
+hosp 265 | schedule-board-1 | บอร์ดตารางงานสีน้ำเงิน | blue schedule board | wall | kw:บอร์ด
+hosp 267 | schedule-board-2 | บอร์ดตารางงานสีน้ำเงิน แบบ 2 | blue schedule board (2) | wall | kw:บอร์ด
+hosp 269 | schedule-board-3 | บอร์ดตารางงานสีน้ำเงิน แบบ 3 | blue schedule board (3) | wall | kw:บอร์ด
+hosp 283 | door-beige-double | ประตูบานคู่สีเบจ | beige double door | furniture | kw:ประตู,door
+hosp 301 | door-grey-double | ประตูบานคู่สีเทา | grey double door | furniture | kw:ประตู,door
+hosp 315 | monitor-station | จอมอนิเตอร์ผู้ป่วย | patient monitor station | medical | kw:จอ
+hosp 316 | lab-bench | โต๊ะแล็บเคมี | lab bench | medical | kw:แล็บ
+hosp 318 | waiting-bench-grey | ม้านั่งรอสีเทา | grey waiting bench | seat | sit kw:bench
+hosp 320 | waiting-bench-cream | ม้านั่งรอสีครีม | cream waiting bench | seat | sit kw:bench
+hosp 317 | seat-hosp-small | เก้าอี้ผ้าสีเขียวเทา | green-grey armchair | seat | sit kw:armchair
+hosp 319 | seat-hosp-wood | เก้าอี้ไม้นวมสีครีม | cream wood armchair | seat | sit kw:armchair
+hosp 321 | op-table | โต๊ะผ่าตัดผ้าคลุมฟ้าเขียว | operating table | medical | kw:ผ่าตัด
+hosp 322 | op-table-tools | โต๊ะเครื่องมือผ่าตัด | surgical tools table | medical | kw:ผ่าตัด
+hosp 323 | op-table-tools-2 | โต๊ะเครื่องมือผ่าตัด แบบ 2 | surgical tools table (2) | medical | kw:ผ่าตัด
+hosp 328 | surgical-robot-1 | แขนกลผ่าตัด | surgical robot arm | medical | kw:ผ่าตัด
+hosp 330 | surgical-robot-2 | แขนกลผ่าตัด แบบ 2 | surgical robot arm (2) | medical | kw:ผ่าตัด
+hosp 331 | nurse-robot | หุ่นยนต์ช่วยพยาบาล | nurse robot | medical | kw:หุ่นยนต์
+hosp 333 | wall-clock-1 | นาฬิกาติดผนังสีเทา | grey wall clock | wall | kw:นาฬิกา
+hosp 336 | wall-clock-2 | นาฬิกาติดผนังสีขาว | white wall clock | wall | kw:นาฬิกา
+hosp 338 | glass-cabinet-teal | ตู้กระจกสีฟ้าอมเขียว | teal glass cabinet | medical | kw:ตู้
+hosp 339 | glass-cabinet-white | ตู้กระจกสีขาว | white glass cabinet | medical | kw:ตู้
+hosp 340 | glass-cabinet-ice | ตู้กระจกสีฟ้าอ่อน | pale glass cabinet | medical | kw:ตู้
+hosp 342 | cabinet-white-2door | ตู้สองบานสีขาว | white two-door cabinet | medical | kw:ตู้
+hosp 344 | drawer-blue | ตู้ลิ้นชักเตี้ยสีฟ้า | blue drawer unit | medical | kw:ตู้
+hosp 345 | drawer-blue-tall | ตู้ลิ้นชักสูงสีฟ้า | tall blue drawer unit | medical | kw:ตู้
+hosp 346 | drawer-purple | ตู้ลิ้นชักเตี้ยสีม่วง | purple drawer unit | medical | kw:ตู้
+hosp 348 | drawer-gold | ตู้ลิ้นชักเตี้ยสีเหลือง | gold drawer unit | medical | kw:ตู้
+hosp 349 | drawer-gold-tall | ตู้ลิ้นชักสูงสีเหลือง | tall gold drawer unit | medical | kw:ตู้
+hosp 360 | wheelchair-front-1 | รถเข็นนั่งสีฟ้า | blue wheeled seat | medical | sit kw:วีลแชร์
+hosp 363 | wheelchair-front-2 | รถเข็นนั่งสีน้ำตาล | brown wheeled seat | medical | sit kw:วีลแชร์
+hosp 366 | wheelchair-front-3 | รถเข็นนั่งสีทอง | gold wheeled seat | medical | sit kw:วีลแชร์
+hosp 369 | wheelchair-front-4 | รถเข็นนั่งสีเขียว | green wheeled seat | medical | sit kw:วีลแชร์
+hosp 373 | play-mat | พรมโมเสกสี่สี | four-colour play mat | rug
+hosp 402 | chest-green | หีบสมบัติสีเขียวแดง | green and red chest | toy | kw:หีบ
+hosp 403 | chest-blue | หีบสมบัติสีเขียวฟ้า | green and blue chest | toy | kw:หีบ
+hosp 408 | plush-pink | ตุ๊กตาสัตว์สีชมพู | pink plush | toy
+hosp 409 | plush-blue | ตุ๊กตาสัตว์สีฟ้า | blue plush | toy
+hosp 410 | plush-yellow | ตุ๊กตาสัตว์สีเหลือง | yellow plush | toy
+hosp 411 | plush-green | ตุ๊กตาสัตว์สีเขียว | green plush | toy
+hosp 417 | toy-car-red-2 | รถแข่งของเล่นสีแดง | red toy racer | toy
+hosp 418 | toy-car-green | รถแข่งของเล่นสีเขียว | green toy racer | toy
+hosp 420 | round-table-blue | โต๊ะกลมสีฟ้า | blue round table | furniture | kw:โต๊ะ
+hosp 421 | round-table-white | โต๊ะกลมสีขาว | white round table | furniture | kw:โต๊ะ
+hosp 422 | round-table-pink | โต๊ะกลมสีชมพู | pink round table | furniture | kw:โต๊ะ
+hosp 423 | round-table-orange-2 | โต๊ะกลมสีส้ม | orange round table | furniture | kw:โต๊ะ
+hosp 425 | round-table-green | โต๊ะกลมสีเขียว | green round table | furniture | kw:โต๊ะ
+hosp 460 | kids-shelf-1 | ชั้นเก็บของเล่นเด็ก | kids toy shelf | toy | kw:ชั้น
+hosp 461 | kids-shelf-2 | ชั้นเก็บของเล่นเด็กมีของเล่น | kids toy shelf (full) | toy | kw:ชั้น
+hosp 462 | animal-bag-frog | ตุ๊กตากบเขียว | green frog plush | toy | kw:กบ
+hosp 463 | animal-bag-panda | ตุ๊กตาแพนด้า | panda plush | toy | kw:แพนด้า
+hosp 464 | animal-bag-tiger | ตุ๊กตาเสือ | tiger plush | toy | kw:เสือ
+hosp 465 | animal-bag-pig | ตุ๊กตาหมูชมพู | pink pig plush | toy | kw:หมู
+hosp 466 | clock-frog | นาฬิกาปลุกรูปกบ | frog alarm clock | deco | kw:นาฬิกา
+hosp 469 | clock-pig | นาฬิกาปลุกรูปหมู | pig alarm clock | deco | kw:นาฬิกา
+hosp 473 | kids-easel-blank | กระดานเด็กเปล่า | blank kids' board | toy | kw:กระดาน
+hosp 474 | kids-easel-art | กระดานเด็กภาพวาดบ้าน | kids' board with a house | toy | kw:กระดาน
+hosp 475 | kids-easel-art-2 | กระดานเด็กภาพวาดสีสัน | kids' board with colours | toy | kw:กระดาน
+hosp 476 | kids-easel-art-3 | กระดานเด็กภาพวาดดอกไม้ | kids' board with flowers | toy | kw:กระดาน
+hosp 477 | chalk-sign-1 | ป้ายกระดานชอล์กตั้งพื้น | chalkboard sign | school | kw:กระดาน
+hosp 479 | chalk-sign-2 | ป้ายกระดานชอล์กยิ้ม | chalkboard sign (smile) | school | kw:กระดาน
+hosp 481 | chalk-sign-3 | ป้ายกระดานชอล์กรูปบ้าน | chalkboard sign (house) | school | kw:กระดาน
+hosp 486 | chalk-sign-4 | ป้ายกระดานชอล์กหน้าเศร้า | chalkboard sign (sad) | school | kw:กระดาน
+hosp 533 | surgery-station | ชุดผ่าตัดพร้อมจอ | surgery station | medical | kw:ผ่าตัด
+hosp 538 | wall-cabinet-1 | ตู้แขวนกระจกขาว | white wall cabinet | wall | kw:ตู้
+hosp 539 | wall-cabinet-2 | ตู้แขวนกระจกขอบส้ม | orange-edge wall cabinet | wall | kw:ตู้
+hosp 544 | machine-1 | เครื่องตรวจโรงพยาบาลขนาดกลาง | hospital machine | medical | kw:เครื่องมือ
+hosp 545 | machine-2 | เครื่องวิเคราะห์ตัวอย่าง | sample analyser | medical | kw:เครื่องมือ
+hosp 546 | scanner-bed | เครื่องสแกนเตียงยาว | scanner bed | medical | kw:เครื่องมือ
+hosp 547 | scanner-bed-2 | เครื่องสแกนเตียงยาวมีแขนกล | scanner bed with arm | medical | kw:เครื่องมือ

@@ -1,9 +1,19 @@
-import { DEFAULT_LOOK, HAIR_STYLES, HAIRS, type Look, PATTERNS, SHIRTS, SKINS } from '@tangwong/protocol';
+import {
+  DEFAULT_LOOK,
+  HAIR_STYLES,
+  HAIRS,
+  type LayeredLook,
+  type Look,
+  PATTERNS,
+  SHIRTS,
+  SKINS,
+} from '@tangwong/protocol';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import * as A from '../art/art.js';
 import { api, errorText } from '../lib/api';
 import { me, toast } from '../lib/store';
 import { ensurePerson } from '../world/people';
+import { LzEditor, randomLz } from './LzEditor';
 
 const STYLE_NAMES: Record<string, string> = {
   short: 'สั้น',
@@ -34,10 +44,22 @@ function Preview({ look, name }: { look: Look; name: string }) {
     const pid = ensurePerson('preview', name || 'คุณ', look);
     const g = cv.getContext('2d')!;
     g.imageSmoothingEnabled = false;
-    g.clearRect(0, 0, cv.width, cv.height);
-    (['down', 'left', 'up', 'right'] as const).forEach((d, i) => {
-      g.drawImage(A.sprite(pid, d, 0, false), 6 + i * 22, 4);
-    });
+    const paint = (now: number) => {
+      g.clearRect(0, 0, cv.width, cv.height);
+      (['down', 'left', 'up', 'right'] as const).forEach((d, i) => {
+        // layered people walk on the spot; the chibi stands still
+        g.drawImage(A.spriteAnim(pid, d, !!look.lz, now / 75, false, now), 6 + i * 22, 4);
+      });
+    };
+    paint(0);
+    if (!look.lz) return;
+    let raf = 0;
+    const loop = (t: number) => {
+      paint(t);
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
   }, [look, name]);
   return <canvas ref={ref} class="look-preview" width={94} height={32} aria-label="ตัวอย่างตัวละคร" />;
 }
@@ -91,6 +113,22 @@ export function ProfileForm({ onDone, title }: { onDone?: () => void; title: str
   const [busy, setBusy] = useState(false);
   const [custom, setCustom] = useState(!!cur);
   const set = (patch: Partial<Look>) => setLook({ ...look, ...patch });
+  // the last layered choice, so flipping to "แบบเดิม" and back does not lose it
+  const [lastLz, setLastLz] = useState<LayeredLook>(cur?.look.lz ?? randomLz());
+  const lz = look.lz;
+  const setLz = (patch: Partial<LayeredLook>) => {
+    if (!lz) return;
+    const next = { ...lz, ...patch };
+    setLastLz(next);
+    setLook({ ...look, lz: next });
+  };
+  const useNew = (on: boolean) => {
+    if (on) setLook({ ...look, lz: lastLz });
+    else {
+      const { lz: _drop, ...old } = look;
+      setLook(old);
+    }
+  };
 
   const submit = async (e: Event) => {
     e.preventDefault();
@@ -120,20 +158,41 @@ export function ProfileForm({ onDone, title }: { onDone?: () => void; title: str
           required
         />
       </label>
-      <div class="look-row">
-        <Preview look={look} name={name} />
-        <div class="look-acts">
-          <button type="button" class="btn sm" onClick={() => setLook(randomLook())}>
-            สุ่มหน้าตา
-          </button>
-          {!custom && (
-            <button type="button" class="btn sm ghost" aria-expanded={false} onClick={() => setCustom(true)}>
-              แต่งเอง
+      <fieldset class="chipset lz-mode">
+        <legend>แบบตัวละคร</legend>
+        <button type="button" aria-pressed={!!lz} onClick={() => useNew(true)}>
+          ตัวละครแบบใหม่
+        </button>
+        <button type="button" aria-pressed={!lz} onClick={() => useNew(false)}>
+          แบบเดิม
+        </button>
+      </fieldset>
+      {lz ? (
+        <LzEditor
+          lz={lz}
+          onChange={setLz}
+          onRandom={(n) => {
+            setLastLz(n);
+            setLook({ ...look, lz: n });
+          }}
+        />
+      ) : (
+        <div class="look-row">
+          <Preview look={look} name={name} />
+          <div class="look-acts">
+            <button type="button" class="btn sm" onClick={() => setLook(randomLook())}>
+              สุ่มหน้าตา
             </button>
-          )}
+            {!custom && (
+              <button type="button" class="btn sm ghost" aria-expanded={false} onClick={() => setCustom(true)}>
+                แต่งเอง
+              </button>
+            )}
+          </div>
         </div>
-      </div>
-      {custom && (
+      )}
+      <p class="fine lz-credit">ภาพตัวละคร: LimeZu (limezu.itch.io)</p>
+      {!lz && custom && (
         <>
           <Swatches label="สีผิว" colors={SKINS} value={look.skin} onPick={(skin) => set({ skin })} />
           <Swatches label="สีผม" colors={HAIRS} value={look.hair} onPick={(hair) => set({ hair })} />

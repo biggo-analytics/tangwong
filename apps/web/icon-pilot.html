@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Icon pilot</title>
+<style>
+  body { margin: 0; padding: 24px; background: #3D3D52; color: #EDE6F2; font: 15px/1.55 system-ui, "Noto Sans Thai", sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 4px; } h3 { font-size: 17px; margin: 0 0 2px; } h4 { font-size: 13px; color: #C9C2D6; margin: 14px 0 6px; font-weight: 600; }
+  p { margin: 0 0 10px; } .idea { color: #C9C2D6; }
+  .card, .box { background: #2E2E40; border-radius: 8px; padding: 16px; margin: 16px 0; }
+  .row { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-end; }
+  .fig { margin: 0; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+  figcaption { font-size: 12px; color: #A39CB2; }
+  .px { image-rendering: pixelated; display: block; }
+  .maskwrap { position: relative; width: 256px; height: 256px; }
+  .safe { position: absolute; inset: 0; border: 1px dashed rgba(255,255,255,.7); border-radius: 50%; width: 80%; height: 80%; margin: auto; box-sizing: border-box; }
+  .mock { display: flex; gap: 32px; flex-wrap: wrap; }
+  .col { display: flex; flex-direction: column; gap: 8px; min-width: 300px; }
+  .tabs { display: flex; gap: 2px; padding: 8px 8px 0; background: #DEE1E6; border-radius: 8px 8px 0 0; width: 360px; }
+  .tabs.dark { background: #202124; color: #E8EAED; }
+  .tab { display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 32px; border-radius: 8px 8px 0 0; font-size: 12px; width: 140px; color: #444; }
+  .dark .tab { color: #BDC1C6; }
+  .tab.on { background: #fff; color: #222; } .dark .tab.on { background: #35363A; color: #fff; }
+  .dot { width: 16px; height: 16px; border-radius: 50%; background: #9AA0A6; display: inline-block; }
+  .apphead { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: #1F2033; border-radius: 6px; width: 336px; }
+  .apphead span { color: #A39CB2; font-size: 12px; }
+  .phone { width: 300px; padding: 28px 18px; border-radius: 28px; background: linear-gradient(#8FB4C9, #C8B8D8); }
+  .apps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 8px; }
+  .app { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: #fff; }
+  .sq { width: 56px; height: 56px; border-radius: 13px; overflow: hidden; display: grid; place-items: center; font-weight: 700; font-size: 20px; }
+  .sq canvas { border-radius: 0; }
+  #tog { display: flex; gap: 8px; margin: 12px 0; }
+  button { font: inherit; font-size: 13px; padding: 4px 12px; border-radius: 6px; border: 1px solid #5A5A74; background: #2E2E40; color: #EDE6F2; cursor: pointer; }
+  button[aria-pressed="true"] { background: #E6E1CF; color: #2E2E40; }
+  code { background: #1F1F2E; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+  table { border-collapse: collapse; font-size: 14px; } td, th { border: 1px solid #5A5A74; padding: 6px 10px; text-align: left; vertical-align: top; }
+  .rec { border-left: 4px solid #F0B35E; }
+</style>
+</head>
+<body>
+<h1>ไอคอนแอป ตั้งวง รอบ 2: ฉากเล็กในสไตล์ LimeZu</h1>
+<p class="idea">ประกอบจากชิ้นงาน LimeZu จริง (แอตลาสเฟอร์นิเจอร์ ผนังและพื้นจากชุดสร้างห้อง ตัวละครจากชุดสร้างตัวละคร) บนกริดพิกเซลจริง 48x48 ส่วน 32px และ 16px จัดวางใหม่ด้วยมือบนกริดของตัวเอง ไม่ได้ย่อภาพ เฉพาะไฟล์ในรีโปส่วนตัว ถ้าจะใช้เป็นไอคอนจริงที่เผยแพร่ ให้ตรวจเงื่อนไขการแจกจ่ายของ LimeZu อีกครั้ง และใส่เครดิต limezu.itch.io</p>
+<div id="tog">
+  <button type="button" data-tex="0" aria-pressed="false">พื้นเรียบ indigo #4A4FE0 (ธีมเดิม)</button>
+  <button type="button" data-tex="1" aria-pressed="true">พื้นลายไม้และผนังของ LimeZu</button>
+</div>
+
+<div class="box rec">
+  <h3>คำแนะนำ: แบบ ค ประตูห้องพร้อมป้ายชื่อ บนผนังและพื้นไม้ของ LimeZu</h3>
+  <p>อ่านออกที่สุดทุกขนาด (ประตูไม้สูงกลางภาพสีตัดกับผนังครีม ที่ 16px ยังเห็นประตูกับป้ายชื่อ) และเล่าจุดเด่นของแอปได้ตรงที่สุดคือห้องส่วนตัวที่ต้องเคาะ พื้นลายไม้กลมกลืนกับเกมมากกว่าพื้น indigo ส่วน indigo ช่วยให้ไอคอนเด่นบนแท็บมืดและตรงกับ theme_color เดิม ดูทั้งสองแบบด้านล่าง ถ้าอยากเน้นการทำงาน ให้เลือกแบบ ข (ตัวละครนั่งหลังโต๊ะ) ซึ่งน่ารักกว่าแต่เล็กแล้วอ่านยากกว่า</p>
+  <div id="best"></div>
+</div>
+
+<div id="concepts"></div>
+
+<div class="box">
+  <h3>ข้อความ manifest: description ใช้แล้ว ส่วนที่เหลือยังเป็นข้อเสนอ</h3>
+  <p>ตอนนี้ name, description, categories และ shortcuts ยังพูดถึงเกมไพ่ ขอเสนอให้คงชื่อ "ตั้งวง" ไว้ เพราะเป็นแบรนด์ที่คนรู้จักแล้ว และความหมาย "ตั้งวงรวมตัวกัน" ยังเข้ากับออฟฟิศที่ทุกคนมานั่งด้วยกัน</p>
+  <table>
+    <tr><th>ฟิลด์</th><th>ปัจจุบัน</th><th>เสนอ</th></tr>
+    <tr><td><code>name</code></td><td>ตั้งวง · บ้านล้อมวงของก๊วน</td><td>ตั้งวง · ออฟฟิศจำลองของทีม</td></tr>
+    <tr><td><code>short_name</code></td><td>ตั้งวง</td><td>ตั้งวง (คงเดิม)</td></tr>
+    <tr><td><code>description</code></td><td>(เกมไพ่เดิม)</td><td>ออฟฟิศพิกเซลน่ารักให้ทีมและเพื่อนมานั่งทำงานด้วยกัน มีห้องส่วนตัวให้เคาะประตู ห้องประชุม แชท คุยเสียง วิดีโอ แชร์จอ และมุมพักเล่นไพ่ (ใช้แล้วใน manifest, index.html, App.tsx, Home.tsx)</td></tr>
+    <tr><td><code>categories</code></td><td>games, social, entertainment</td><td>productivity, business, social</td></tr>
+    <tr><td><code>shortcuts</code></td><td>ตั้งวงป๊อกเด้ง (?go=table), นัดวงกับก๊วน (?go=schedule)</td><td>เข้าออฟฟิศ (?source=app), นัดประชุม (?go=schedule), มุมเล่นไพ่ (?go=table)<br>หมายเหตุ: ถ้าอยากให้ "เข้าออฟฟิศ" พาไปโต๊ะตัวเอง ต้องเพิ่มพารามิเตอร์ใหม่ในแอป ตอนนี้ใช้ start_url ธรรมดาไปก่อน</td></tr>
+  </table>
+  <p style="margin-top:10px">ไฟล์อื่นที่ยังพูดถึงเกมไพ่และควรไล่ดูตอนเปลี่ยนจริง: <code>index.html</code> (meta description / title) และ <code>scripts/icons.mjs</code> (ตอนเปลี่ยนไอคอนจริง)</p>
+</div>
+<script type="module" src="/src/art/icon-pilot.ts"></script>
+</body>
+</html>

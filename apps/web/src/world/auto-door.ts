@@ -1,0 +1,122 @@
+// Automatic doors of the room builder: when one opens, when it closes, where it can be walked through, and the small
+// corner correction beside an open doorway. Pure functions on plain numbers (map px), no DOM; the drawing is in
+// door-art.ts and the wiring in engine.ts. The rules are the ones approved in tall-wall-pilot.html.
+import type { AutoDoor } from '@tangwong/protocol';
+
+/** Frame 0 is closed and frame 7 is open; one frame lasts 60 ms. */
+export const OPEN_LAST = 7;
+export const FRAME_MS = 60;
+/** Someone within this many px of the door's footprint opens it. */
+export const TRIGGER = 16;
+/** It closes this long after nobody is in range. */
+export const CLOSE_DELAY = 500;
+/** The face is 2 tiles tall; so is the door's footprint (32 × 32). */
+export const DOOR_W = 32;
+export const DOOR_H = 32;
+/** The walkable gap between the jambs: the doorway's centre line, 8 px each side. */
+export const GAP_HALF = 8;
+/** The corner correction reaches this far from the centre line. */
+export const NUDGE = 14;
+/** From this frame on the door is open enough to walk through. */
+export const WALK_FRAME = 6;
+
+export type Rect = [number, number, number, number];
+export interface Actor {
+  x: number;
+  y: number;
+  uid?: string;
+}
+export interface DoorState extends AutoDoor {
+  /** The frame, fractional while it moves (0 to 7). */
+  f: number;
+  /** How long nobody has been in range (ms). */
+  empty: number;
+}
+
+export const doorKey = (d: Pick<AutoDoor, 'room' | 'side' | 'x' | 'y'>) => `${d.room}:${d.side}:${d.x},${d.y}`;
+
+/** The doors of a layout as live state, keeping the frame of any door that was already there. */
+export function liveDoors(auto: readonly AutoDoor[], old: readonly DoorState[] = []): DoorState[] {
+  const was = new Map(old.map((d) => [doorKey(d), d]));
+  return auto.map((a) => {
+    const o = was.get(doorKey(a));
+    return { ...a, f: o?.f ?? 0, empty: o?.empty ?? 1e9 };
+  });
+}
+
+/** In range of the door: within TRIGGER px of its footprint (the actor's feet are at (x, y); the body stands above them). */
+export const near = (d: DoorState, x: number, y: number) =>
+  x >= d.px - TRIGGER &&
+  x <= d.px + DOOR_W + TRIGGER &&
+  y >= d.top - TRIGGER - 16 &&
+  y <= d.top + DOOR_H + TRIGGER + 16;
+
+/** Standing in the doorway itself. */
+export const inDoorway = (d: DoorState, x: number, y: number) =>
+  x >= d.px && x <= d.px + DOOR_W && y >= d.top - 18 && y <= d.top + DOOR_H + 6;
+
+export const isOpen = (d: DoorState) => Math.floor(d.f) >= WALK_FRAME;
+
+export interface DoorRules {
+  /** Is the room locked (for everyone who is not allowed in)? */
+  locked(room: number): boolean;
+  /** May this actor go through this room's door when it is locked (its owner, or someone with a pass)? */
+  may(room: number, a: Actor): boolean;
+}
+
+/**
+ * One tick. A door opens (frame 0 to 7) while someone who may use it is in range, and closes 500 ms after the last one
+ * left. It never closes on someone standing in the doorway. A locked room's door does not open for anyone who may not
+ * use it; if it is locked while open it waits until the doorway is clear, then closes.
+ */
+export function stepDoors(doors: DoorState[], actors: readonly Actor[], dt: number, rules: DoorRules) {
+  for (const d of doors) {
+    const locked = rules.locked(d.room);
+    const nearOk = actors.some((a) => near(d, a.x, a.y) && (!locked || rules.may(d.room, a)));
+    d.empty = nearOk ? 0 : d.empty + dt;
+    let want = nearOk || (!locked && d.empty < CLOSE_DELAY) ? OPEN_LAST : 0;
+    if (d.f > 0 && want < d.f && actors.some((a) => inDoorway(d, a.x, a.y))) want = d.f;
+    const rate = dt / FRAME_MS;
+    d.f = d.f < want ? Math.min(want, d.f + rate) : Math.max(want, d.f - rate);
+  }
+}
+
+/**
+ * Where a door is solid, in map px: all of it while it is shut (or still opening), and only the wall strips beside the
+ * 16 px gap between the jambs once it is open. (The wall above the doorway is not a door matter: a south door stands
+ * in the tall face, a north door in the room's own wall, and the thin band is walkable only through the gap.)
+ */
+export function doorSolids(d: DoorState): Rect[] {
+  if (!isOpen(d)) return [[d.px, d.top, DOOR_W, DOOR_H]];
+  const half = DOOR_W / 2 - GAP_HALF;
+  return [
+    [d.px, d.top, half, DOOR_H],
+    [d.px + DOOR_W - half, d.top, half, DOOR_H],
+  ];
+}
+
+/**
+ * The corner correction. Only for a walker who is blocked going up or down (not sideways) beside an open doorway that
+ * he may use: he slides toward the doorway's centre line, at walking speed, from within NUDGE px of it. Returns the new
+ * x, or null when nothing applies. Never anywhere else, and never when the door is shut or locked.
+ */
+export function nudgeX(
+  doors: readonly DoorState[],
+  x: number,
+  y: number,
+  dir: -1 | 1,
+  step: number,
+  usable: (d: DoorState) => boolean,
+): number | null {
+  for (const d of doors) {
+    const c = d.px + DOOR_W / 2;
+    const cy = d.top + DOOR_H / 2;
+    if (!isOpen(d) || !usable(d)) continue;
+    if (Math.abs(x - c) > NUDGE || Math.abs(y - cy) > 40) continue;
+    if (dir < 0 ? !(cy < y) : !(cy > y)) continue;
+    const dx = c - x;
+    const s = Math.min(Math.abs(dx), step);
+    if (s > 0) return x + Math.sign(dx) * s;
+  }
+  return null;
+}

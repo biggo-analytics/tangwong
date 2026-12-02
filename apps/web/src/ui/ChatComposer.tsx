@@ -1,0 +1,363 @@
+import { MAX_MSG_CHARS, type Member } from '@tangwong/protocol';
+import type { ComponentChildren } from 'preact';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type { HouseSession } from '../lib/house';
+import { stageFiles } from '../lib/pending';
+import { toast } from '../lib/store';
+import { Ico } from './ChatActions';
+import { Icon } from './common';
+import { sendStaged } from './Files';
+
+/** Unsent text and waiting files stay with their conversation while you look at another. */
+const drafts = new Map<string, string>();
+const waiting = new Map<string, File[]>();
+
+export interface ComposerApi {
+  stage: (files: FileList | File[] | null | undefined) => void;
+}
+
+const humanSize = (n: number) =>
+  n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
+
+/** A file waiting in the composer: a thumbnail for pictures, name and size for the rest. */
+function StagedChip({ file, onRemove }: { file: File; onRemove: () => void }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    if (!file.type.startsWith('image/')) return;
+    const u = URL.createObjectURL(file);
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [file]);
+  const name = file.name || 'ไฟล์';
+  return (
+    <div class="cchip">
+      {url ? (
+        <img src={url} alt="" />
+      ) : (
+        <span class="cfile">{(name.split('.').pop() ?? 'FILE').slice(0, 4).toUpperCase()}</span>
+      )}
+      <span class="nm">
+        <b>{name}</b>
+        <small>{humanSize(file.size)} · ยังไม่ได้ส่ง</small>
+      </span>
+      <button type="button" class="x" aria-label={`เอา ${name} ออก`} onClick={onRemove}>
+        <Icon name="close" />
+      </button>
+    </div>
+  );
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+type Fmt = 'b' | 'i' | 's' | 'link' | 'ol' | 'ul' | 'quote' | 'code' | 'pre';
+const TOOLS: { k: Fmt; icon: string; label: string; key: string }[] = [
+  { k: 'b', icon: 'B', label: 'ตัวหนา', key: 'Ctrl+B' },
+  { k: 'i', icon: 'I', label: 'ตัวเอียง', key: 'Ctrl+I' },
+  { k: 's', icon: 'S', label: 'ขีดฆ่า', key: 'Ctrl+Shift+X' },
+  { k: 'link', icon: 'link', label: 'แทรกลิงก์', key: 'Ctrl+K' },
+  { k: 'ol', icon: 'ol', label: 'รายการตัวเลข', key: 'Ctrl+Shift+7' },
+  { k: 'ul', icon: 'ul', label: 'รายการสัญลักษณ์', key: 'Ctrl+Shift+8' },
+  { k: 'quote', icon: 'quote', label: 'อ้างอิง', key: 'Ctrl+Shift+9' },
+  { k: 'code', icon: 'code', label: 'โค้ดในบรรทัด', key: 'Ctrl+Shift+C' },
+  { k: 'pre', icon: 'codeblock', label: 'บล็อกโค้ด', key: '' },
+];
+
+/** The message box: Markdown toolbar and shortcuts, several lines, @mentions and files that wait until Send. */
+export function Composer(props: {
+  house: HouseSession;
+  draftKey: string;
+  label: string;
+  placeholder: string;
+  people: Member[];
+  /** Files can be attached (not in private chats). */
+  attach: boolean;
+  /** Where attached files are announced: a room and/or a thread. */
+  where?: { ch?: number; parent?: number };
+  autoFocus?: boolean;
+  extra?: ComponentChildren;
+  apiRef?: { current: ComposerApi | null };
+  onSend: (text: string) => void;
+}) {
+  const ta = useRef<HTMLTextAreaElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState(() => drafts.get(props.draftKey) ?? '');
+  const [files, setFiles] = useState<File[]>(() => waiting.get(props.draftKey) ?? []);
+  const [sending, setSending] = useState(false);
+  const picked = useRef(new Map<string, string>());
+  const [mention, setMention] = useState<{ from: number; q: string; idx: number } | null>(null);
+
+  const set = (t: string) => {
+    setText(t);
+    if (t) drafts.set(props.draftKey, t);
+    else drafts.delete(props.draftKey);
+  };
+  const keepFiles = (f: File[]) => {
+    setFiles(f);
+    if (f.length) waiting.set(props.draftKey, f);
+    else waiting.delete(props.draftKey);
+  };
+  const stage = (list: FileList | File[] | null | undefined) => {
+    if (!props.attach) return;
+    const r = stageFiles(files, list);
+    for (const n of r.notes) toast(n);
+    keepFiles(r.files);
+  };
+  if (props.apiRef) props.apiRef.current = { stage };
+
+  // grow with the text, up to about six lines
+  useLayoutEffect(() => {
+    const el = ta.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 150)}px`;
+  }, [text]);
+  useEffect(() => {
+    if (props.autoFocus) ta.current?.focus();
+  }, [props.draftKey]);
+
+  /** Replace a range keeping the browser's undo history where it can, then select [a, b] of the new text. */
+  const replace = (from: number, to: number, ins: string, selA: number, selB: number) => {
+    const el = ta.current;
+    if (!el) return;
+    el.focus();
+    el.setSelectionRange(from, to);
+    const done = document.execCommand?.('insertText', false, ins);
+    if (!done) {
+      const v = el.value.slice(0, from) + ins + el.value.slice(to);
+      el.value = v;
+      set(v);
+    }
+    el.setSelectionRange(selA, selB);
+  };
+
+  const format = (k: Fmt) => {
+    const el = ta.current;
+    if (!el) return;
+    const a = el.selectionStart;
+    const b = el.selectionEnd;
+    const v = el.value;
+    const sel = v.slice(a, b);
+    const wrap = (open: string, close: string) => {
+      if (sel) replace(a, b, open + sel + close, a + open.length, a + open.length + sel.length);
+      else replace(a, b, open + close, a + open.length, a + open.length);
+    };
+    if (k === 'b') return wrap('**', '**');
+    if (k === 'i') return wrap('*', '*');
+    if (k === 's') return wrap('~~', '~~');
+    if (k === 'code') return wrap('`', '`');
+    if (k === 'link') {
+      if (sel) {
+        const ins = `[${sel}](https://)`;
+        return replace(a, b, ins, a + sel.length + 3, a + ins.length - 1);
+      }
+      const label = 'ข้อความลิงก์';
+      return replace(a, b, `[${label}](https://)`, a + 1, a + 1 + label.length);
+    }
+    if (k === 'pre') {
+      const ins = `\`\`\`\n${sel}\n\`\`\``;
+      return replace(a, b, ins, a + 4, a + 4 + sel.length);
+    }
+    // line prefixes: the whole of every line the selection touches
+    const start = v.lastIndexOf('\n', a - 1) + 1;
+    const endAt = v.indexOf('\n', b);
+    const end = endAt === -1 ? v.length : endAt;
+    const lines = v.slice(start, end).split('\n');
+    const out = lines.map((l, i) => (k === 'ol' ? `${i + 1}. ` : k === 'ul' ? '- ' : '> ') + l).join('\n');
+    replace(start, end, out, start, start + out.length);
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (mention) {
+      const list = candidates();
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const n = list.length || 1;
+        setMention({ ...mention, idx: (mention.idx + (e.key === 'ArrowDown' ? 1 : n - 1)) % n });
+        return;
+      }
+      if ((e.key === 'Enter' || e.key === 'Tab') && list.length) {
+        e.preventDefault();
+        return pick(list[Math.min(mention.idx, list.length - 1)]!);
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        return setMention(null);
+      }
+    }
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod) {
+      const k = e.key.toLowerCase();
+      const map: Record<string, Fmt | undefined> = e.shiftKey
+        ? { x: 's', c: 'code', '7': 'ol', '&': 'ol', '8': 'ul', '*': 'ul', '9': 'quote', '(': 'quote' }
+        : { b: 'b', i: 'i', k: 'link' };
+      const f = map[k];
+      if (f) {
+        e.preventDefault();
+        return format(f);
+      }
+    }
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      void submit();
+    }
+  };
+
+  const candidates = () => {
+    if (!mention) return [];
+    const q = mention.q.toLowerCase();
+    return props.people.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 6);
+  };
+  const pick = (p: Member) => {
+    const el = ta.current;
+    if (!el || !mention) return;
+    const caret = el.selectionStart;
+    picked.current.set(p.name, p.uid);
+    setMention(null);
+    replace(mention.from, caret, `@${p.name} `, mention.from + p.name.length + 2, mention.from + p.name.length + 2);
+  };
+  const checkMention = () => {
+    const el = ta.current;
+    if (!el) return;
+    const before = el.value.slice(0, el.selectionStart);
+    const m = /(?:^|\s)@([^\s@]{0,24})$/.exec(before);
+    if (m && props.people.length) setMention({ from: before.length - m[1]!.length - 1, q: m[1]!, idx: 0 });
+    else setMention(null);
+  };
+
+  /** "@ชื่อ" typed from the picker becomes the <@uid> token the server and everyone else understand. */
+  const tokens = (t: string) => {
+    let out = t;
+    for (const [name, uid] of [...picked.current].sort((x, y) => y[0].length - x[0].length))
+      out = out.replace(new RegExp(`@${escapeRe(name)}(?![\\p{L}\\p{N}_])`, 'gu'), `<@${uid}>`);
+    return out;
+  };
+
+  const submit = async () => {
+    const t = text.trim();
+    if ((!t && !files.length) || sending) return;
+    if (files.length) {
+      // the files go up first (each is announced), then the words
+      setSending(true);
+      const failed = await sendStaged(props.house, files, props.where);
+      setSending(false);
+      keepFiles(failed);
+      if (failed.length) return;
+    }
+    if (t) props.onSend(tokens(t));
+    set('');
+    picked.current.clear();
+    setMention(null);
+  };
+
+  const cands = candidates();
+  return (
+    <div class="composer">
+      {files.length > 0 && (
+        <div class="cchips">
+          {files.map((f, i) => (
+            <StagedChip
+              key={`${f.name}:${f.size}:${f.lastModified}:${i}`}
+              file={f}
+              onRemove={() => keepFiles(files.filter((_, j) => j !== i))}
+            />
+          ))}
+        </div>
+      )}
+      {mention && cands.length > 0 && (
+        <div class="mpick" role="listbox" aria-label="เลือกคนที่จะกล่าวถึง">
+          {cands.map((p, i) => (
+            <button
+              type="button"
+              key={p.uid}
+              role="option"
+              aria-selected={i === Math.min(mention.idx, cands.length - 1)}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => pick(p)}
+            >
+              <span class="mav">{p.name.slice(0, 1)}</span>
+              {p.name}
+              {p.role !== 'member' && <small>ผู้ดูแล</small>}
+            </button>
+          ))}
+        </div>
+      )}
+      <div class="ctool" role="toolbar" aria-label="จัดรูปแบบ">
+        {TOOLS.map((t) => (
+          <button
+            type="button"
+            key={t.k}
+            class={`tb tb-${t.k}`}
+            aria-label={t.label}
+            title={
+              t.key
+                ? `${t.label} (${t.key.replace('Ctrl', navigator.platform.includes('Mac') ? '⌘' : 'Ctrl')})`
+                : t.label
+            }
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => format(t.k)}
+          >
+            {t.icon.length === 1 ? <b>{t.icon}</b> : <Ico n={t.icon} />}
+          </button>
+        ))}
+        {props.extra}
+      </div>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        {props.attach && (
+          <>
+            <button
+              type="button"
+              class="icon-btn"
+              aria-label="แนบไฟล์ (หรือวาง/ลากไฟล์มาที่แชท)"
+              onClick={() => picker.current?.click()}
+            >
+              <Icon name="clip" />
+            </button>
+            <input
+              ref={picker}
+              type="file"
+              multiple
+              class="sr-only"
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={(e) => {
+                const el = e.target as HTMLInputElement;
+                stage(el.files);
+                el.value = '';
+              }}
+            />
+          </>
+        )}
+        <textarea
+          ref={ta}
+          rows={1}
+          value={text}
+          maxLength={MAX_MSG_CHARS}
+          placeholder={props.placeholder}
+          aria-label={props.label}
+          autoComplete="off"
+          onKeyDown={onKeyDown}
+          onKeyUp={(e) => (e.key.startsWith('Arrow') || e.key === 'Backspace') && checkMention()}
+          onInput={(e) => {
+            set((e.target as HTMLTextAreaElement).value);
+            checkMention();
+          }}
+          onPaste={(e) => {
+            const f = e.clipboardData?.files;
+            if (props.attach && f?.length) {
+              e.preventDefault();
+              stage(f);
+            }
+          }}
+        />
+        <button type="submit" class="btn sm primary" aria-label="ส่ง" disabled={sending}>
+          <Icon name="send" />
+        </button>
+      </form>
+    </div>
+  );
+}

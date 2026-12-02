@@ -5,7 +5,6 @@
 //   pnpm admin delete <id> --yes            erase a house with its tables, chips and files
 //   pnpm admin forget <house> <uid> --yes   erasure request for one person in one house (also if removed)
 //   pnpm admin forget-account <uid> --yes   erase linked sign-ins and the saved profile
-//   pnpm admin sweep                        erase houses idle past HOUSE_IDLE_DAYS now
 // Token: $TANGWONG_ADMIN_TOKEN or the file ~/.tangwong-admin-token. Site: $TANGWONG_URL (default below).
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -60,8 +59,8 @@ const confirm = () => {
 
 switch (cmd) {
   case 'houses': {
-    const { houses, idleDays } = await call('GET', '/houses');
-    console.log(`${houses.length} houses · erased after ${idleDays} idle days`);
+    const { houses } = await call('GET', '/houses');
+    console.log(`${houses.length} houses (none is erased for being idle)`);
     for (const h of houses) console.log(`${h.id}  ${day(h.created)}  idle ${idle(h.active).padEnd(9)}  ${h.name}`);
     break;
   }
@@ -90,11 +89,6 @@ switch (cmd) {
     await call('POST', `/accounts/${pos[0]}/forget`);
     console.log(`erased sign-ins and profile of ${pos[0]}`);
     break;
-  case 'sweep': {
-    const r = await call('POST', '/sweep');
-    console.log(`checked ${r.checked} idle houses, erased ${r.erased.length}: ${r.erased.join(' ') || '-'}`);
-    break;
-  }
   default:
     console.log(
       readFileSync(new URL(import.meta.url))

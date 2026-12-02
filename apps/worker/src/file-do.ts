@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { FILE_KEEP_DAYS, HOUSE_FILE_QUOTA, MAX_FILE_BYTES, type SharedFile } from '@tangwong/protocol';
+import { HOUSE_FILE_QUOTA, MAX_FILE_BYTES, type SharedFile } from '@tangwong/protocol';
 import { randomId } from './auth';
 import { wipeStorage } from './wipe';
 
@@ -16,7 +16,13 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, uid TEXT N
 /**
  * Files shared in one house (แชร์ไฟล์), kept in this object's SQLite storage so the app needs no R2 bucket.
  * Membership is checked by the Worker before any call; this object only enforces size, quota and retention.
+ * `ch` is the chat room a file was posted in (0: the whole house). Only the people who may see that room may list or
+ * download it: the Worker asks the house which rooms a person sees (`roomsOf`) and passes them in.
  */
+/** The rooms a person sees, or null for house staff, who see every room (and files of rooms that are gone). */
+export type SeenRooms = readonly number[] | null;
+const sees = (rooms: SeenRooms, ch: number) => ch === 0 || rooms === null || rooms.includes(ch);
+
 export class FileDO extends DurableObject<Env> {
   private sql: SqlStorage;
 
@@ -24,21 +30,32 @@ export class FileDO extends DurableObject<Env> {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec(SCHEMA);
+    this.addRoomColumn();
+  }
+
+  /** Files from before rooms had chat carry no room: they belong to the whole house (ch 0). */
+  private addRoomColumn() {
+    const cols = this.sql.exec<{ name: string }>('PRAGMA table_info(files)').toArray();
+    if (!cols.some((c) => c.name === 'ch')) this.sql.exec('ALTER TABLE files ADD COLUMN ch INTEGER NOT NULL DEFAULT 0');
   }
 
   /** The house was deleted: remove every file. */
   async wipe(): Promise<void> {
-    await wipeStorage(this.ctx, () => this.sql.exec(SCHEMA));
+    await wipeStorage(this.ctx, () => {
+      this.sql.exec(SCHEMA);
+      this.addRoomColumn();
+    });
   }
 
   /**
-   * Store a file. Expired files, then the oldest ones, are removed to stay under the house quota.
-   * Returns the ids that were removed so the house can update its chat.
+   * Store a file. Nothing is ever deleted to make room: when the house quota would be exceeded the upload is refused
+   * with `quota_full` (members delete files themselves). Files are cut into 1 MB rows, well under the 2 MB row limit
+   * of Durable Object SQLite.
    */
   async put(
-    p: { uid: string; by: string; name: string; type: string; data: ArrayBuffer },
+    p: { uid: string; by: string; name: string; type: string; data: ArrayBuffer; ch?: number },
     opts: { quota?: number; now?: number } = {},
-  ): Promise<{ file: SharedFile; removed: string[] } | { error: 'empty' | 'too_large' }> {
+  ): Promise<{ file: SharedFile } | { error: 'empty' | 'too_large' | 'quota_full' }> {
     const size = p.data.byteLength;
     if (size === 0) return { error: 'empty' };
     if (size > MAX_FILE_BYTES) return { error: 'too_large' };
@@ -53,24 +70,15 @@ export class FileDO extends DurableObject<Env> {
       size,
       at: now,
     };
-    const removed: string[] = [];
+    let full = false;
     this.ctx.storage.transactionSync(() => {
-      const expired = this.sql
-        .exec<{ id: string }>('SELECT id FROM files WHERE at < ?', now - FILE_KEEP_DAYS * 86_400_000)
-        .toArray();
-      for (const r of expired) removed.push(this.drop(r.id));
-      let used = this.sql.exec<{ n: number }>('SELECT COALESCE(SUM(size), 0) AS n FROM files').one().n;
+      const used = this.sql.exec<{ n: number }>('SELECT COALESCE(SUM(size), 0) AS n FROM files').one().n;
       if (used + size > quota) {
-        for (const r of this.sql
-          .exec<{ id: string; size: number }>('SELECT id, size FROM files ORDER BY at, id')
-          .toArray()) {
-          if (used + size <= quota) break;
-          removed.push(this.drop(r.id));
-          used -= r.size;
-        }
+        full = true;
+        return;
       }
       this.sql.exec(
-        'INSERT INTO files(id, uid, by, name, type, size, at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO files(id, uid, by, name, type, size, at, ch) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         file.id,
         file.uid,
         file.by,
@@ -78,11 +86,12 @@ export class FileDO extends DurableObject<Env> {
         file.type,
         file.size,
         file.at,
+        p.ch ?? 0,
       );
       for (let n = 0, off = 0; off < size; n++, off += CHUNK)
         this.sql.exec('INSERT INTO chunks(id, n, data) VALUES (?, ?, ?)', file.id, n, p.data.slice(off, off + CHUNK));
     });
-    return { file, removed };
+    return full ? { error: 'quota_full' } : { file };
   }
 
   private drop(id: string): string {
@@ -91,15 +100,20 @@ export class FileDO extends DurableObject<Env> {
     return id;
   }
 
-  private meta(id: string): SharedFile | undefined {
+  private meta(id: string): (SharedFile & { ch: number }) | undefined {
     return this.sql
-      .exec<Plain<SharedFile>>('SELECT id, uid, by, name, type, size, at FROM files WHERE id = ?', id)
+      .exec<Plain<SharedFile & { ch: number }>>(
+        'SELECT id, uid, by, name, type, size, at, ch FROM files WHERE id = ?',
+        id,
+      )
       .toArray()[0];
   }
 
-  async get(id: string): Promise<{ file: SharedFile; data: ArrayBuffer } | null> {
-    const file = this.meta(id);
-    if (!file) return null;
+  /** A file and its bytes, when it is in a room `rooms` sees (null: no such file, or not for this person). */
+  async get(id: string, rooms: SeenRooms = []): Promise<{ file: SharedFile; data: ArrayBuffer } | null> {
+    const row = this.meta(id);
+    if (!row || !sees(rooms, row.ch)) return null;
+    const { ch: _ch, ...file } = row;
     const out = new Uint8Array(file.size);
     let off = 0;
     for (const r of this.sql.exec<{ data: ArrayBuffer }>('SELECT data FROM chunks WHERE id = ? ORDER BY n', id)) {
@@ -109,13 +123,17 @@ export class FileDO extends DurableObject<Env> {
     return { file, data: out.buffer };
   }
 
-  async list(limit = 100): Promise<{ files: SharedFile[]; used: number }> {
-    const files = this.sql
-      .exec<Plain<SharedFile>>(
-        'SELECT id, uid, by, name, type, size, at FROM files ORDER BY at DESC, id LIMIT ?',
-        limit,
-      )
-      .toArray();
+  /** The newest files of the rooms `rooms` sees, and how much of the house quota is used. */
+  async list(limit = 100, rooms: SeenRooms = []): Promise<{ files: SharedFile[]; used: number }> {
+    const files: SharedFile[] = [];
+    for (const r of this.sql.exec<Plain<SharedFile & { ch: number }>>(
+      'SELECT id, uid, by, name, type, size, at, ch FROM files ORDER BY at DESC, id',
+    )) {
+      if (!sees(rooms, r.ch)) continue;
+      const { ch: _ch, ...file } = r;
+      files.push(file);
+      if (files.length >= limit) break;
+    }
     const used = this.sql.exec<{ n: number }>('SELECT COALESCE(SUM(size), 0) AS n FROM files').one().n;
     return { files, used };
   }
@@ -135,10 +153,10 @@ export class FileDO extends DurableObject<Env> {
     return ids;
   }
 
-  /** The uploader or house staff may delete a file. */
-  async remove(id: string, uid: string, staff: boolean): Promise<RemoveResult> {
+  /** The uploader or house staff may delete a file (one in a room they cannot see does not exist for them). */
+  async remove(id: string, uid: string, staff: boolean, rooms: SeenRooms = []): Promise<RemoveResult> {
     const file = this.meta(id);
-    if (!file) return { ok: false, code: 'no_file' };
+    if (!file || !sees(rooms, file.ch)) return { ok: false, code: 'no_file' };
     if (file.uid !== uid && !staff) return { ok: false, code: 'not_allowed' };
     this.ctx.storage.transactionSync(() => this.drop(id));
     return { ok: true };

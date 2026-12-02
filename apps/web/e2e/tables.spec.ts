@@ -13,7 +13,7 @@ test('the owner opens a second table with its own stakes, changes it while a fri
   await expect(b.getByRole('button', { name: 'จัดวง' })).toHaveCount(0);
   await a.getByRole('button', { name: 'จัดวง' }).click();
   const manager = a.getByRole('dialog', { name: 'จัดวงในบ้าน' });
-  await expect(manager.locator('.tlist li')).toHaveCount(2);
+  await expect(manager.locator('.tlist li')).toHaveCount(3); // pok deng, dummy and the XO lawn's table
   await manager.getByRole('button', { name: 'เพิ่มวงป๊อกเด้ง' }).click();
   const editor = a.getByRole('dialog', { name: 'เปิดวงป๊อกเด้งใหม่' });
   await editor.getByLabel('ชื่อวง').fill('วงเซียน');
@@ -27,7 +27,7 @@ test('the owner opens a second table with its own stakes, changes it while a fri
   await expect(editor.getByRole('button', { name: 'เปิดวง' })).toBeDisabled();
   await editor.getByLabel('ลงสูงสุดต่อตา').fill('100');
   await editor.getByRole('button', { name: 'เปิดวง' }).click();
-  await expect(manager.locator('.tlist li')).toHaveCount(3);
+  await expect(manager.locator('.tlist li')).toHaveCount(4);
   await expect(manager.locator('.tlist li', { hasText: 'วงเซียน' })).toContainText('ลง 5–100 · นั่ง 500 ชิป');
   await a.keyboard.press('Escape');
 
@@ -36,6 +36,10 @@ test('the owner opens a second table with its own stakes, changes it while a fri
   await expect(card).toContainText('ลง 5–100 · นั่ง 500 ชิป');
   await expect(card).toContainText('0/7');
   await b.getByRole('button', { name: 'ตั้งวง' }).click();
+  await b
+    .getByRole('dialog', { name: 'เกม' })
+    .getByRole('button', { name: /^เล่นป๊อกเด้ง/ })
+    .click();
   const picker = b.getByRole('dialog', { name: 'เลือกวงป๊อกเด้ง' });
   await picker.getByRole('button', { name: 'เข้าวงเซียน' }).click();
   const table = b.getByRole('region', { name: 'วงป๊อกเด้ง' });
@@ -62,7 +66,7 @@ test('the owner opens a second table with its own stakes, changes it while a fri
   // closing the table sends the friend back to the house with their chips
   await manager.locator('.tlist li', { hasText: 'วงเซียน' }).getByRole('button', { name: 'ปิดวง' }).click();
   await manager.getByRole('button', { name: 'ยืนยัน (คืนชิป)' }).click();
-  await expect(manager.locator('.tlist li')).toHaveCount(2);
+  await expect(manager.locator('.tlist li')).toHaveCount(3);
   await expect(b.getByText('วงนี้ถูกปิดแล้ว ชิปที่นั่งอยู่คืนเข้ากระเป๋าแล้ว')).toBeVisible();
   await expect(table).toHaveCount(0);
   await expect(b.locator('.chip-pill')).toContainText('1,000');
@@ -91,7 +95,7 @@ test('the table editor fits a phone screen', async ({ browser }) => {
   const fits = await editor.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
   expect(fits).toBe(true);
   await editor.getByRole('button', { name: 'เปิดวง' }).click();
-  await expect(p.getByRole('dialog', { name: 'จัดวงในบ้าน' }).locator('.tlist li')).toHaveCount(3);
+  await expect(p.getByRole('dialog', { name: 'จัดวงในบ้าน' }).locator('.tlist li')).toHaveCount(4);
   expect(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   expect(errors.filter((e) => !/404|Failed to load resource/.test(e))).toEqual([]);
 });

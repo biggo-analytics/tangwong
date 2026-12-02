@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Decor catalog</title>
+<style>
+  body { margin: 0; padding: 24px; background: #3D3D52; color: #EDE6F2; font: 15px/1.5 system-ui, sans-serif; }
+  h2 { font-size: 15px; margin: 22px 0 8px; color: #C9C2D6; font-weight: 600; }
+  input { font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid #5A5A74; background: #2E2E40; color: #EDE6F2; width: min(420px, 100%); }
+  #cats { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+  #cats button { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 8px; border: 1px solid #5A5A74; background: #2E2E40; color: #EDE6F2; cursor: pointer; }
+  #cats button[aria-pressed="true"] { background: #E6E1CF; color: #2E2E40; }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+  .tile { background: #B9B4C6; border-radius: 8px; padding: 8px; display: flex; flex-direction: column; align-items: center; gap: 6px; color: #2E2A44; }
+  .tile .pic { flex: 1; display: grid; place-items: center; min-height: 100px; }
+  .tile b { font-size: 13px; } .tile small { font-size: 11px; color: #5A5570; }
+  canvas { image-rendering: pixelated; display: block; max-width: 100%; border-radius: 6px; }
+  #count, .credit { color: #A39CB2; font-size: 13px; }
+</style>
+</head>
+<body>
+<h2>ห้องประชุม: แบบตอนนี้ (ซ้าย) · ชุด Modern Interiors (กลาง) · ชุด Modern Office (ขวา) · ขนาดเท่าห้องจริง ขยาย 3 เท่า</h2>
+<div style="display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start">
+  <canvas id="meetNow" width="184" height="232" style="width:552px;height:696px"></canvas>
+  <img id="meetLz" src="" alt="ห้องประชุมแบบ LimeZu" style="width:552px;height:696px;image-rendering:pixelated;border-radius:6px">
+  <img id="meetOffice" src="" alt="ห้องประชุมจากชุด Modern Office" style="width:552px;height:696px;image-rendering:pixelated;border-radius:6px">
+</div>
+<h2>หลักการหมุนของ: ชั้นด้านหน้า (ซ้าย) → หันข้าง (ขวา) สร้างจากขนาดและสีของชั้นเดิม</h2>
+<img id="shelfTurn" src="" alt="ชั้นด้านหน้าและหันข้าง" style="image-rendering:pixelated;border-radius:6px">
+<h2>เก้าอี้ทุกแบบที่หาเจอในชุด LimeZu (เลขใต้รูป ใช้บอกว่าเลือกตัวไหน)</h2>
+<img id="chairsImg" src="" alt="เก้าอี้ทั้งหมด" style="image-rendering:pixelated;max-width:100%;border-radius:6px">
+<h2>ห้องตัวอย่าง: วางของจากแคตตาล็อก (ขยาย 4 เท่า)</h2>
+<canvas id="room" width="768" height="448"></canvas>
+<h2>แคตตาล็อกของแต่งบ้าน · ค้นหาด้วยชื่อไทยหรืออังกฤษ</h2>
+<input id="q" placeholder="ค้นหา เช่น โคมไฟ, lamp, พรม, chair" autocomplete="off">
+<div id="cats"></div>
+<p id="count"></p>
+<div id="grid"></div>
+<p class="credit"></p>
+<script type="module" src="/src/art/decor-pilot.ts"></script>
+</body>
+</html>

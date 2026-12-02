@@ -1,28 +1,50 @@
-import { batch, signal } from '@preact/signals';
+import { batch, computed, signal } from '@preact/signals';
 import type { DrawGuessView } from '@tangwong/games';
 import type { MeetChat, MeetView } from '@tangwong/meeting';
 import {
+  type ActItem,
+  type Channel,
   type ChatMsg,
+  type Decor,
+  type Desk,
   type Dir,
+  type DmMsg,
+  type DmSummary,
   decodeRelay,
+  EMPTY_LAYOUT,
   type Emote,
   encodeMove,
+  HIST_PAGE,
   type HouseEvent,
   type HouseInfo,
+  type Layout,
   type Move,
   type Note,
   type PeerInfo,
+  type Pin,
+  type Reactions,
   type Role,
   type RtcSignal,
-  type SpaceClientMsg,
+  type SavedItem,
+  type SpaceClientInput,
   type SpaceServerMsg,
   type Stroke,
   type TableSummary,
+  type ThreadItem,
+  type ThreadSummary,
   type ThrowItem,
+  type UnreadMark,
 } from '@tangwong/protocol';
+import { plain } from './markdown';
+import { toast } from './store';
 
 type WithoutV<T> = T extends unknown ? Omit<T, 'v'> : never;
-export type OutMsg = WithoutV<SpaceClientMsg>;
+export type OutMsg = WithoutV<SpaceClientInput>;
+
+/** Pen events relayed from other people over a screen share (`at` is the sharer's sid). */
+export type PenEvent =
+  | { kind: 'stroke'; sid: number; at: number; id: number; c: number[]; end: boolean; keep: boolean; col?: number }
+  | { kind: 'clear'; sid: number; at: number };
 
 /** Render state for another person in the house. Mutated every frame; never put in a signal. */
 export interface Ent extends PeerInfo {
@@ -30,6 +52,8 @@ export interface Ent extends PeerInfo {
   ty: number;
   walk: number;
   moving: boolean;
+  /** The way they said they face (the glide toward their spot turns the picture on the way; a sitter ends up facing this). */
+  sdir?: Dir;
   say?: { text: string; until: number };
   emote?: { e: Emote; until: number };
 }
@@ -43,7 +67,24 @@ export interface Notice {
 
 export type ConnStatus = 'connecting' | 'open' | 'retrying' | 'kicked' | 'deleted' | 'closed';
 
-const MAX_CHAT = 200;
+/** Most messages of one conversation kept in memory (older pages loaded by scrolling up count too). */
+const MAX_LOADED = 3000;
+/** Errors of the room ownership messages (the house screen words them). */
+const OWN_ERRORS = new Set([
+  'desk_taken',
+  'desk_busy',
+  'no_desk',
+  'desk_has',
+  'desk_claimed',
+  'desk_private',
+  'room_taken',
+  'has_room',
+  'room_owned',
+  'no_room',
+  'no_offer',
+  'no_knock',
+  'knock_wait',
+]);
 
 export interface GuessLine {
   id: number;
@@ -65,7 +106,95 @@ export class HouseSession {
   readonly sid = signal(0);
   readonly roster = signal<PeerInfo[]>([]);
   readonly chat = signal<ChatMsg[]>([]);
-  readonly unread = signal(0);
+  /** Chat rooms this person can see, and the messages of each room once it was opened. */
+  readonly channels = signal<Channel[]>([]);
+  /** Furniture placed in the house. */
+  readonly decor = signal<Decor[]>([]);
+  /** Land, rooms and corridors built on top of the first house. */
+  readonly layout = signal<Layout>(EMPTY_LAYOUT);
+  /** Something the room builder did, for the build panel (its toasts and the undo of a delete). */
+  onLayout?: (m: Extract<SpaceServerMsg, { t: 'layout' }>) => void;
+  /** The house's answer to a `decor.delMany` or `decor.undo` (what went through and what did not). */
+  onDecorResult?: (m: Extract<SpaceServerMsg, { t: 'decor.result' }>) => void;
+  /** The house refused a room-builder change: why. */
+  onLayoutError?: (reason: string) => void;
+  // ---- desks ----
+  /** Desks with an owner or someone sitting. */
+  readonly desks = signal<Desk[]>([]);
+  /** The office chair I sit at as a desk (0 when none). */
+  readonly myDesk = signal(0);
+  /** Desks offered to me by their owner, waiting for accept or decline. */
+  readonly deskOffers = signal<{ id: number; by: string }[]>([]);
+  /** The house sat me down at a desk (its chair id) or stood me up (0; `out` names the owner who took it back). */
+  onDeskMe?: (id: number, out?: string) => void;
+  // ---- room ownership ----
+  /** Rooms I was let into: room id to the time (my clock) the pass runs out. A pass is spent when I walk in. */
+  readonly passes = signal<ReadonlyMap<number, number>>(new Map());
+  hasPass(room: number): boolean {
+    return (this.passes.value.get(room) ?? 0) > Date.now();
+  }
+  spendPass(room: number) {
+    if (!this.passes.value.has(room)) return;
+    const next = new Map(this.passes.value);
+    next.delete(room);
+    this.passes.value = next;
+  }
+  /** Knocks on my locked rooms waiting for my answer. */
+  readonly knocks = signal<{ id: number; from: number; name: string; at: number }[]>([]);
+  /** The latest answer to my own knock (or that I knocked and am waiting). */
+  readonly knocked = signal<{
+    id: number;
+    result: 'wait' | 'allow' | 'deny' | 'away' | 'busy';
+    name: string;
+    at: number;
+  } | null>(null);
+  /** Rooms offered to me by their owner, waiting for accept or decline. */
+  readonly offers = signal<{ id: number; by: string }[]>([]);
+  /** Somebody knocked on a room of mine (for the knocking sound). */
+  onRoomKnock?: () => void;
+  /** I walked into a locked room without a pass and the house sent me back. */
+  onRoomDenied?: (room: number) => void;
+  /** The house said no to an ownership change or a knock: the code (and seconds to wait). */
+  onOwnError?: (code: string, reason?: string) => void;
+  /** Members (not staff) the owner or a mod let decorate. */
+  readonly decorers = signal<string[]>([]);
+  /** Staff always decorate; other members when the owner or a mod allowed them. */
+  canDecorate(): boolean {
+    return this.role.value !== 'member' || this.decorers.value.includes(this.uid);
+  }
+  readonly roomChat = signal<Record<number, ChatMsg[]>>({});
+  /** Messages not read yet in the whole-house chat (key 0) and in each chat room (by id). */
+  readonly roomUnread = signal<Record<number, number>>({});
+  /** Private conversations of this person (newest first) and the messages loaded for each person. */
+  readonly dms = signal<DmSummary[]>([]);
+  /** Pinned messages per conversation ('room:<id>' or 'dm:<uid>'), this person's saved messages and "unread from here" markers. */
+  /** Paging state per conversation: older messages exist, newer ones are not loaded (after a jump), a page is on its way. */
+  readonly histMeta = signal<Record<string, { older: boolean; newer: boolean; loading: boolean }>>({});
+  readonly pins = signal<Record<string, Pin[]>>({});
+  /** Threads that were opened: parent and replies, by 'room:<id>:<parent>' or 'dm:<uid>:<parent>'. */
+  readonly threadStore = signal<
+    Record<string, { root: ChatMsg | DmMsg | null; msgs: (ChatMsg | DmMsg)[]; th?: ThreadSummary }>
+  >({});
+  /** The threads this person follows, and their activity feed. */
+  readonly followed = signal<ThreadItem[]>([]);
+  readonly act = signal<{ items: ActItem[]; unread: number }>({ items: [], unread: 0 });
+  readonly saved = signal<SavedItem[]>([]);
+  readonly marks = signal<UnreadMark[]>([]);
+  /** A message to open in the chat (a link, a pin or a saved message): the chat panel scrolls to it and clears this. */
+  readonly jump = signal<{ ch?: number; dm?: string; id: number } | null>(null);
+  readonly dmChat = signal<Record<string, DmMsg[]>>({});
+  /** All unread chat: the rooms and the private conversations (the badge on the dock). */
+  readonly unread = computed(
+    () =>
+      Object.values(this.roomUnread.value).reduce((n, c) => n + c, 0) +
+      this.dms.value.reduce((n, d) => n + d.unread, 0) +
+      this.act.value.unread +
+      this.followed.value.reduce((n, t) => n + t.unread, 0),
+  );
+  /** The conversation on screen ('room:<id>' or 'dm:<uid>'), or null when none is; its messages count as read. */
+  viewing: string | null = null;
+  /** A private message came in that nobody is looking at: (sender name, text). */
+  onDm?: (name: string, text: string) => void;
   readonly notes = signal<Note[]>([]);
   readonly events = signal<HouseEvent[]>([]);
   readonly tables = signal<TableSummary[]>([]);
@@ -84,9 +213,17 @@ export class HouseSession {
   onMeetStroke?: (s: Stroke | null) => void;
   /** The meeting chat (people in the room only), messages not read yet, and whether it is on screen. */
   readonly meetChat = signal<MeetChat[]>([]);
+  /** Older meeting chat messages exist on the server (shown as a button at the top). */
+  readonly meetChatMore = signal(false);
   readonly meetUnread = signal(0);
   meetChatOpen = false;
   onEmote?: (sid: number, e: Emote) => void;
+  /** Views of a shared screen listen here for other people's pen strokes. */
+  readonly penSubs = new Set<(e: PenEvent) => void>();
+  /** Sharers (sid) who turned drawing off for others; a sharer not listed allows it. */
+  readonly penClosed = signal<ReadonlySet<number>>(new Set());
+  /** Sharers whose pen ink is already in the shared picture (they share their own tab): do not redraw it. */
+  readonly penFull = signal<ReadonlySet<number>>(new Set());
   readonly ents = new Map<number, Ent>();
   chatOpen = false;
 
@@ -95,7 +232,25 @@ export class HouseSession {
   onStroke?: (s: Stroke | null) => void;
   onThrow?: (from: number, to: number, item: ThrowItem) => void;
   onKnock?: (from: number) => void;
+  /** Someone pokes me ("เรียก"): they want to talk. */
+  onPoke?: (from: number) => void;
+  /** Someone I poked answered "เดี๋ยวก่อน". */
+  onPokeReply?: (from: number) => void;
+  /** My poke was refused: `poke_wait` (seconds left in `reason`) or `no_target` (not here any more). */
+  onPokeError?: (code: 'poke_wait' | 'no_target', reason?: string) => void;
+  /** One-to-one talk messages from someone (ask, yes, no, end). */
+  onTalk?: (from: number, op: 'ask' | 'yes' | 'no' | 'end') => void;
   onLeave?: (sid: number) => void;
+  /** Talk groups running in the house: group id to the sids of the people who joined. */
+  readonly groups = signal<ReadonlyMap<number, number[]>>(new Map());
+  /** Someone invited me to a talk group. */
+  onGroupInvite?: (m: { id: number; from: number; members: number[] }) => void;
+  /** The group I am in (its id and members), or null. */
+  myGroup(): { id: number; members: number[] } | null {
+    const me = this.sid.value;
+    for (const [id, members] of this.groups.value) if (members.includes(me)) return { id, members };
+    return null;
+  }
 
   private ws: WebSocket | null = null;
   private retries = 0;
@@ -141,6 +296,24 @@ export class HouseSession {
     };
   }
 
+  /**
+   * The page is back on screen (or back online). Phones freeze background tabs, so the socket may be gone
+   * or silently dead: reconnect at once instead of waiting out the backoff, and after a long absence
+   * start a fresh connection even if the old one still looks open.
+   */
+  wake(awayMs: number) {
+    if (this.stopped || this.status.value === 'kicked' || this.status.value === 'deleted') return;
+    const ws = this.ws;
+    if (ws && ws.readyState <= WebSocket.OPEN && awayMs < 20_000) return;
+    if (ws) {
+      this.ws = null;
+      ws.close(1000);
+    }
+    if (this.timer) clearTimeout(this.timer);
+    this.retries = 0;
+    this.connect();
+  }
+
   close() {
     this.stopped = true;
     if (this.timer) clearTimeout(this.timer);
@@ -165,6 +338,218 @@ export class HouseSession {
     return this.ents.get(sid);
   }
 
+  /** A chat message from someone else arrived: it is unread unless that room is on screen. */
+  private countUnread(room: number, from: string) {
+    if (from === this.uid || this.viewing === `room:${room}`) return;
+    this.roomUnread.value = { ...this.roomUnread.value, [room]: (this.roomUnread.value[room] ?? 0) + 1 };
+  }
+
+  private readonly asks = new Map<number, (m: unknown) => void>();
+  private askId = 0;
+  /** Ask the server something that has a numbered answer (files and links, search). */
+  ask<T extends 'items' | 'search'>(
+    msg: T extends 'items'
+      ? Omit<Extract<OutMsg, { t: 'items' }>, 'req'>
+      : Omit<Extract<OutMsg, { t: 'search' }>, 'req'>,
+  ): Promise<Extract<SpaceServerMsg, { t: T }> | null> {
+    return new Promise((resolve) => {
+      if (!this.open) return resolve(null);
+      const req = ++this.askId;
+      const timer = setTimeout(() => {
+        this.asks.delete(req);
+        resolve(null);
+      }, 15_000);
+      this.asks.set(req, (m) => {
+        clearTimeout(timer);
+        resolve(m as never);
+      });
+      this.send({ ...msg, req } as OutMsg);
+    });
+  }
+
+  private setMeta(key: string, m: { older: boolean; newer: boolean; loading: boolean }) {
+    this.histMeta.value = { ...this.histMeta.value, [key]: m };
+  }
+
+  private convKey(m: { ch?: number; dm?: string }) {
+    return m.dm !== undefined ? `dm:${m.dm}` : `room:${m.ch ?? 0}`;
+  }
+
+  private aroundWaiters = new Map<string, (found: boolean) => void>();
+  /** A page of history arrived. */
+  private gotHist(m: Extract<SpaceServerMsg, { t: 'hist' }>) {
+    const key = this.convKey(m);
+    const cur = this.histMeta.value[key] ?? { older: false, newer: false, loading: false };
+    const old =
+      (m.dm !== undefined ? this.dmChat.value[m.dm] : m.ch ? this.roomChat.value[m.ch] : this.chat.value) ?? [];
+    const have = new Set(old.map((x) => x.id));
+    let next: (ChatMsg | DmMsg)[];
+    if (m.mode === 'before') next = [...m.msgs.filter((x) => !have.has(x.id)), ...old];
+    else if (m.mode === 'after') next = [...old, ...m.msgs.filter((x) => !have.has(x.id))];
+    else if (m.mode === 'around' && m.found === false) next = old;
+    else next = m.msgs;
+    const trim = next.length > MAX_LOADED;
+    if (trim) next = m.mode === 'before' ? next.slice(0, MAX_LOADED) : next.slice(-MAX_LOADED);
+    if (m.dm !== undefined) this.dmChat.value = { ...this.dmChat.value, [m.dm]: next as DmMsg[] };
+    else if (m.ch) this.roomChat.value = { ...this.roomChat.value, [m.ch]: next as ChatMsg[] };
+    else this.chat.value = next as ChatMsg[];
+    if (m.mode === 'around' && m.found === false) this.setMeta(key, { ...cur, loading: false });
+    else
+      this.setMeta(key, {
+        older: m.mode === 'after' ? cur.older || trim : m.before || (m.mode !== 'before' && trim),
+        newer: m.mode === 'before' ? cur.newer || trim : m.after,
+        loading: false,
+      });
+    if (m.mode === 'around') {
+      this.aroundWaiters.get(key)?.(m.found !== false);
+      this.aroundWaiters.delete(key);
+    }
+  }
+
+  private histAsk(key: string, extra: { before?: number; after?: number; around?: number }) {
+    const m = this.histMeta.value[key];
+    this.setMeta(key, { older: m?.older ?? false, newer: m?.newer ?? false, loading: true });
+    const target = key.startsWith('dm:') ? { dm: key.slice(3) } : { ch: Number(key.slice(5)) };
+    this.send({ t: 'hist', ...target, ...extra });
+  }
+
+  /** Scrolled to the top: the page before the oldest loaded message. */
+  loadOlder(key: string) {
+    const m = this.histMeta.value[key];
+    if (!m?.older || m.loading) return;
+    const list = key.startsWith('dm:')
+      ? this.dmChat.value[key.slice(3)]
+      : Number(key.slice(5))
+        ? this.roomChat.value[Number(key.slice(5))]
+        : this.chat.value;
+    const first = list?.[0]?.id;
+    if (first) this.histAsk(key, { before: first });
+  }
+
+  /** After a jump into the past: the page after the newest loaded message. */
+  loadNewer(key: string) {
+    const m = this.histMeta.value[key];
+    if (!m?.newer || m.loading) return;
+    const list = key.startsWith('dm:')
+      ? this.dmChat.value[key.slice(3)]
+      : Number(key.slice(5))
+        ? this.roomChat.value[Number(key.slice(5))]
+        : this.chat.value;
+    const last = list?.at(-1)?.id;
+    if (last) this.histAsk(key, { after: last });
+  }
+
+  /** Back to the latest messages. */
+  loadLatest(key: string) {
+    this.histAsk(key, {});
+  }
+
+  /** Load the page around a message (a link, a pin, a search hit); resolves to whether it exists. */
+  loadAround(key: string, id: number): Promise<boolean> {
+    return new Promise((resolve) => {
+      this.aroundWaiters.set(key, resolve);
+      this.histAsk(key, { around: id });
+      setTimeout(() => {
+        if (this.aroundWaiters.get(key) === resolve) {
+          this.aroundWaiters.delete(key);
+          resolve(false);
+        }
+      }, 15_000);
+    });
+  }
+
+  /** Change (or with null, remove) one message wherever it is kept: the house chat, a room or a private conversation. */
+  private patchMsg<T extends { id: number; rx?: Reactions }>(
+    ch: number | undefined,
+    dm: string | undefined,
+    id: number,
+    fn: ((m: T) => T) | null,
+  ) {
+    const go = (list: T[]) => (fn ? list.map((x) => (x.id === id ? fn(x) : x)) : list.filter((x) => x.id !== id));
+    // the same message may also be open in a thread of this conversation
+    const prefix = `${this.convKey({ ch, dm })}:`;
+    const stored = this.threadStore.value;
+    const next = { ...stored };
+    let touched = false;
+    for (const [k, v] of Object.entries(stored)) {
+      if (!k.startsWith(prefix)) continue;
+      if (!fn && v.root?.id === id) {
+        delete next[k];
+        touched = true;
+      } else if (v.msgs.some((x) => x.id === id) || v.root?.id === id) {
+        next[k] = {
+          ...v,
+          root: v.root && v.root.id === id && fn ? (fn(v.root as never) as never) : v.root,
+          msgs: go(v.msgs as never) as never,
+        };
+        touched = true;
+      }
+    }
+    if (touched) this.threadStore.value = next;
+    if (dm !== undefined) {
+      const l = this.dmChat.value[dm];
+      if (l) this.dmChat.value = { ...this.dmChat.value, [dm]: go(l as never) as never };
+    } else if (ch) {
+      const l = this.roomChat.value[ch];
+      if (l) this.roomChat.value = { ...this.roomChat.value, [ch]: go(l as never) as never };
+    } else {
+      this.chat.value = go(this.chat.value as never) as never;
+    }
+  }
+
+  /** A reply arrived: add it to its thread if that thread was opened. */
+  private addReply(convKey: string, msg: ChatMsg | DmMsg) {
+    const key = `${convKey}:${msg.parent}`;
+    const t = this.threadStore.value[key];
+    if (!t || t.msgs.some((x) => x.id === msg.id)) return;
+    this.threadStore.value = { ...this.threadStore.value, [key]: { ...t, msgs: [...t.msgs, msg] } };
+  }
+
+  /** Something new in the activity feed: the bell, and a toast unless that conversation is on screen. */
+  private actAlert(it: ActItem) {
+    const key = it.with !== undefined ? `dm:${it.with}` : `room:${it.ch ?? 0}`;
+    const online = [...this.ents.values()].find((e) => e.uid === it.actor)?.name;
+    const name = online ?? (it.msg.uid === it.actor ? it.msg.name : '') ?? '';
+    const who = name || 'มีคน';
+    const text =
+      it.type === 'mention'
+        ? `${who} กล่าวถึงคุณ`
+        : it.type === 'reply'
+          ? `${who} ตอบในเธรดที่คุณติดตาม`
+          : `${who} ${it.emoji ?? ''} ข้อความของคุณ`;
+    this.notify(text, 'info');
+    // mentions inside the text show as names of the people here
+    const named = it.msg.text.replace(
+      /<@([A-Za-z0-9_]{1,64})>/g,
+      (_m, uid: string) =>
+        `@${uid === this.uid ? 'คุณ' : ([...this.ents.values()].find((e) => e.uid === uid)?.name ?? 'สมาชิก')}`,
+    );
+    if (it.type !== 'rx' && !(this.chatOpen && this.viewing === key))
+      toast(`${text}: ${plain(named).slice(0, 60)}`, 3500);
+  }
+
+  /** The person opened a conversation: its unread count clears (and the server remembers for private ones). */
+  markRead(key: string) {
+    const isRoom = key.startsWith('room:');
+    const mk = this.marks.value.find((x) =>
+      isRoom ? x.with === undefined && (x.ch ?? 0) === Number(key.slice(5)) : x.with === key.slice(3),
+    );
+    if (mk) {
+      this.marks.value = this.marks.value.filter((x) => x !== mk);
+      this.send(isRoom ? { t: 'msg.read', ch: Number(key.slice(5)) } : { t: 'msg.read', dm: key.slice(3) });
+    }
+    if (key.startsWith('room:')) {
+      const room = Number(key.slice(5));
+      if (this.roomUnread.value[room]) this.roomUnread.value = { ...this.roomUnread.value, [room]: 0 };
+      return;
+    }
+    const peer = key.slice(3);
+    if (this.dms.value.some((d) => d.peer === peer && d.unread > 0)) {
+      this.dms.value = this.dms.value.map((d) => (d.peer === peer ? { ...d, unread: 0 } : d));
+      this.send({ t: 'dm.read', with: peer });
+    }
+  }
+
   notify(text: string, kind: Notice['kind'] = 'info') {
     this.notices.value = [{ id: ++this.noticeId, text, at: Date.now(), kind }, ...this.notices.value].slice(0, 30);
     this.unseen.value += 1;
@@ -177,11 +562,12 @@ export class HouseSession {
     e.tx = r.x;
     e.ty = r.y;
     e.dir = r.dir as Dir;
+    e.sdir = r.dir as Dir;
   }
 
   private syncRoster() {
     this.roster.value = [...this.ents.values()].map(
-      ({ tx: _x, ty: _y, walk: _w, moving: _m, say: _s, emote: _e, ...p }) => p,
+      ({ tx: _x, ty: _y, walk: _w, moving: _m, sdir: _d, say: _s, emote: _e, ...p }) => p,
     );
   }
 
@@ -200,6 +586,29 @@ export class HouseSession {
           this.house.value = m.house;
           this.role.value = m.role;
           this.chat.value = m.chat;
+          this.histMeta.value = { 'room:0': { older: m.chat.length >= HIST_PAGE, newer: false, loading: false } };
+          this.channels.value = m.channels ?? [];
+          this.penClosed.value = new Set(m.penClosed ?? []);
+          this.penFull.value = new Set(m.penFull ?? []);
+          this.decor.value = m.decor ?? [];
+          this.decorers.value = m.decorers ?? [];
+          this.layout.value = m.layout ?? EMPTY_LAYOUT;
+          this.passes.value = new Map();
+          this.desks.value = m.desks ?? [];
+          this.myDesk.value = 0;
+          this.deskOffers.value = [];
+          this.knocks.value = [];
+          this.offers.value = [];
+          this.roomChat.value = {};
+          this.roomUnread.value = {};
+          this.dms.value = m.dms ?? [];
+          this.dmChat.value = {};
+          this.pins.value = { 'room:0': m.pins ?? [] };
+          this.saved.value = m.saved ?? [];
+          this.threadStore.value = {};
+          this.followed.value = m.threads ?? [];
+          this.act.value = m.act ?? { items: [], unread: 0 };
+          this.marks.value = m.marks ?? [];
           this.notes.value = m.notes;
           this.events.value = m.events;
           this.tables.value = m.tables;
@@ -208,6 +617,7 @@ export class HouseSession {
           this.dg.value = m.dg;
           this.dgStrokes = m.dgStrokes;
           this.meet.value = m.meet;
+          this.groups.value = new Map((m.groups ?? []).map((g) => [g.id, g.members]));
           this.syncRoster();
           this.status.value = 'open';
         });
@@ -233,11 +643,181 @@ export class HouseSession {
         this.syncRoster();
         return;
       }
+      case 'ch':
+        this.channels.value = [...this.channels.value.filter((c) => c.id !== m.channel.id), m.channel].sort(
+          (a, b) => a.id - b.id,
+        );
+        return;
+      case 'ch.gone': {
+        this.channels.value = this.channels.value.filter((c) => c.id !== m.id);
+        const { [m.id]: _gone, ...rest } = this.roomChat.value;
+        this.roomChat.value = rest;
+        const { [m.id]: _read, ...unread } = this.roomUnread.value;
+        this.roomUnread.value = unread;
+        return;
+      }
+      case 'decor':
+        this.decor.value = [...this.decor.value.filter((d) => d.id !== m.decor.id), m.decor].sort(
+          (a, b) => a.id - b.id,
+        );
+        return;
+      case 'member.decor':
+        this.decorers.value = m.on
+          ? [...this.decorers.value.filter((u) => u !== m.uid), m.uid]
+          : this.decorers.value.filter((u) => u !== m.uid);
+        return;
+      case 'decor.gone':
+        this.decor.value = this.decor.value.filter((d) => d.id !== m.id);
+        return;
+      case 'decor.result':
+        this.onDecorResult?.(m);
+        return;
+      case 'decor.batch': {
+        const gone = new Set(m.gone);
+        const back = new Set(m.decor.map((d) => d.id));
+        this.decor.value = [...this.decor.value.filter((d) => !gone.has(d.id) && !back.has(d.id)), ...m.decor].sort(
+          (a, b) => a.id - b.id,
+        );
+        return;
+      }
+      case 'layout':
+        this.layout.value = m.layout;
+        this.onLayout?.(m);
+        return;
+      case 'desks':
+        this.desks.value = m.desks;
+        return;
+      case 'desk.me':
+        this.myDesk.value = m.id;
+        this.onDeskMe?.(m.id, m.out);
+        return;
+      case 'desk.given':
+        if (m.offer)
+          this.deskOffers.value = [...this.deskOffers.value.filter((o) => o.id !== m.id), { id: m.id, by: m.by }];
+        else this.notify(`${m.by} ยกโต๊ะประจำให้คุณ`, 'info');
+        return;
+      case 'room.knock':
+        this.knocks.value = [
+          ...this.knocks.value.filter((k) => !(k.id === m.id && k.from === m.from)),
+          { id: m.id, from: m.from, name: m.name, at: Date.now() },
+        ];
+        this.notify(`${m.name} เคาะประตูห้องคุณ`, 'knock');
+        this.onRoomKnock?.();
+        return;
+      case 'room.knock.end':
+        this.knocks.value = this.knocks.value.filter((k) => !(k.id === m.id && k.from === m.from));
+        return;
+      case 'room.reply': {
+        this.knocked.value = { id: m.id, result: m.result, name: m.name, at: Date.now() };
+        if (m.result === 'allow') this.passes.value = new Map(this.passes.value).set(m.id, Date.now() + (m.ms ?? 0));
+        return;
+      }
+      case 'room.passes': {
+        const next = new Map(this.passes.value);
+        for (const p of m.passes) next.set(p.id, Date.now() + p.ms);
+        this.passes.value = next;
+        return;
+      }
+      case 'room.denied':
+        this.spendPass(m.id);
+        this.onRoomDenied?.(m.id);
+        return;
+      case 'room.given':
+        if (m.offer) this.offers.value = [...this.offers.value.filter((o) => o.id !== m.id), { id: m.id, by: m.by }];
+        else this.notify(`${m.by} มอบห้องให้คุณ`, 'info');
+        return;
+      case 'ch.chats':
+        this.roomChat.value = { ...this.roomChat.value, [m.id]: m.msgs };
+        this.setMeta(`room:${m.id}`, { older: m.msgs.length >= HIST_PAGE, newer: false, loading: false });
+        return;
+      case 'hist':
+        return this.gotHist(m);
+      case 'items':
+      case 'search':
+        this.asks.get(m.req)?.(m);
+        this.asks.delete(m.req);
+        return;
       case 'chat': {
-        this.chat.value = [...this.chat.value, m.msg].slice(-MAX_CHAT);
-        if (!this.chatOpen && m.msg.uid !== this.uid) this.unread.value += 1;
+        if (m.msg.parent) {
+          this.addReply(m.msg.ch ? `room:${m.msg.ch}` : 'room:0', m.msg);
+          if (!m.msg.also) return;
+        }
+        if (m.msg.ch) {
+          const room = m.msg.ch;
+          if (!this.histMeta.value[`room:${room}`]?.newer)
+            this.roomChat.value = {
+              ...this.roomChat.value,
+              [room]: [...(this.roomChat.value[room] ?? []), m.msg].slice(-MAX_LOADED),
+            };
+          this.countUnread(room, m.msg.uid);
+          return;
+        }
+        if (!this.histMeta.value['room:0']?.newer) this.chat.value = [...this.chat.value, m.msg].slice(-MAX_LOADED);
+        this.countUnread(0, m.msg.uid);
         const e = [...this.ents.values()].find((x) => x.uid === m.msg.uid);
-        if (e) e.say = { text: m.msg.text.slice(0, 60), until: performance.now() + 5000 };
+        if (e) e.say = { text: plain(m.msg.text).slice(0, 60), until: performance.now() + 5000 };
+        return;
+      }
+      case 'dm.chats':
+        this.dmChat.value = { ...this.dmChat.value, [m.with]: m.msgs };
+        this.setMeta(`dm:${m.with}`, { older: m.msgs.length >= HIST_PAGE, newer: false, loading: false });
+        return;
+      case 'msg.rx':
+        return this.patchMsg(m.ch, m.dm, m.id, (x) => {
+          const { rx: _old, ...rest } = x;
+          return Object.keys(m.rx).length ? { ...rest, rx: m.rx } : rest;
+        });
+      case 'msg.gone':
+        return this.patchMsg(m.ch, m.dm, m.id, null);
+      case 'thr':
+        this.threadStore.value = {
+          ...this.threadStore.value,
+          [`${this.convKey(m)}:${m.parent}`]: { root: m.root, msgs: m.msgs, th: m.th },
+        };
+        return;
+      case 'thr.sum':
+        return this.patchMsg(m.ch, m.dm, m.parent, (x) => {
+          const { th: _old, ...rest } = x as { th?: ThreadSummary };
+          return (m.th ? { ...rest, th: m.th } : rest) as never;
+        });
+      case 'threads':
+        this.followed.value = m.items;
+        return;
+      case 'act':
+        this.act.value = { items: m.items, unread: m.unread };
+        for (const it of m.fresh ?? []) this.actAlert(it);
+        return;
+      case 'pins':
+        this.pins.value = { ...this.pins.value, [m.dm !== undefined ? `dm:${m.dm}` : `room:${m.ch ?? 0}`]: m.pins };
+        return;
+      case 'saved':
+        this.saved.value = m.items;
+        return;
+      case 'marks':
+        this.marks.value = m.marks;
+        return;
+      case 'dm': {
+        const peer = m.msg.uid === this.uid ? m.msg.to : m.msg.uid;
+        const mine = m.msg.uid === this.uid;
+        if (m.msg.parent) {
+          this.addReply(`dm:${peer}`, m.msg);
+          if (!m.msg.also) return;
+        }
+        const seen = this.viewing === `dm:${peer}`;
+        const known = this.dmChat.value[peer];
+        if (known && !this.histMeta.value[`dm:${peer}`]?.newer)
+          this.dmChat.value = { ...this.dmChat.value, [peer]: [...known, m.msg].slice(-MAX_LOADED) };
+        const before = this.dms.value.find((d) => d.peer === peer);
+        const unread = mine || seen ? (before?.unread ?? 0) : (before?.unread ?? 0) + 1;
+        this.dms.value = [
+          { peer, last: m.msg, unread: seen ? 0 : unread },
+          ...this.dms.value.filter((d) => d.peer !== peer),
+        ];
+        if (seen && !mine) this.send({ t: 'dm.read', with: peer });
+        if (!mine && !seen) {
+          const name = [...this.ents.values()].find((x) => x.uid === peer)?.name ?? 'มีคน';
+          this.onDm?.(name, m.msg.text);
+        }
         return;
       }
       case 'say': {
@@ -251,9 +831,58 @@ export class HouseSession {
         this.onEmote?.(m.sid, m.e);
         return;
       }
+      case 'pen': {
+        const e: PenEvent = {
+          kind: 'stroke',
+          sid: m.sid,
+          at: m.at,
+          id: m.id,
+          c: m.c,
+          end: !!m.end,
+          keep: !!m.keep,
+          col: m.col,
+        };
+        for (const f of this.penSubs) f(e);
+        return;
+      }
+      case 'pen.clear':
+        for (const f of this.penSubs) f({ kind: 'clear', sid: m.sid, at: m.at });
+        return;
+      case 'pen.cfg': {
+        const next = new Set(this.penClosed.value);
+        if (m.open) next.delete(m.sid);
+        else next.add(m.sid);
+        this.penClosed.value = next;
+        const full = new Set(this.penFull.value);
+        if (m.full) full.add(m.sid);
+        else full.delete(m.sid);
+        this.penFull.value = full;
+        return;
+      }
       case 'throw':
         this.onThrow?.(m.from, m.to, m.item);
         return;
+      case 'talk':
+        this.onTalk?.(m.from, m.op);
+        return;
+      case 'poke':
+        this.onPoke?.(m.from);
+        return;
+      case 'poke.reply':
+        this.onPokeReply?.(m.from);
+        return;
+      case 'grp.invite':
+        this.onGroupInvite?.({ id: m.id, from: m.from, members: m.members });
+        return;
+      case 'grp':
+        this.groups.value = new Map(this.groups.value).set(m.id, m.members);
+        return;
+      case 'grp.end': {
+        const next = new Map(this.groups.value);
+        next.delete(m.id);
+        this.groups.value = next;
+        return;
+      }
       case 'knock':
         this.notify(`${this.ents.get(m.from)?.name ?? 'มีคน'} เคาะประตูห้องกระซิบ`, 'knock');
         this.onKnock?.(m.from);
@@ -339,10 +968,12 @@ export class HouseSession {
         this.onMeetStroke?.(null);
         return;
       case 'mt.chats':
-        this.meetChat.value = m.msgs;
+        // an older page goes in front of what is shown; the newest page replaces it
+        this.meetChat.value = m.older ? [...m.msgs, ...this.meetChat.value] : m.msgs;
+        this.meetChatMore.value = !!m.more;
         return;
       case 'mt.chat': {
-        this.meetChat.value = [...this.meetChat.value, m.msg].slice(-MAX_CHAT);
+        this.meetChat.value = [...this.meetChat.value, m.msg];
         if (m.msg.uid !== this.uid) {
           if (!this.meetChatOpen) this.meetUnread.value += 1;
           // in the room the words also show over the speaker's head
@@ -361,6 +992,13 @@ export class HouseSession {
         // a member left and erased their data: drop it from this screen too
         const gone = m.uid;
         this.chat.value = this.chat.value.filter((c) => c.uid !== gone);
+        this.roomChat.value = Object.fromEntries(
+          Object.entries(this.roomChat.value).map(([k, v]) => [k, v.filter((c) => c.uid !== gone)]),
+        );
+        this.channels.value = this.channels.value.map((c) => ({ ...c, members: c.members.filter((u) => u !== gone) }));
+        this.dms.value = this.dms.value.filter((d) => d.peer !== gone);
+        const { [gone]: _dm, ...dmRest } = this.dmChat.value;
+        this.dmChat.value = dmRest;
         this.meetChat.value = this.meetChat.value.filter((c) => c.uid !== gone);
         this.notes.value = this.notes.value.filter((n) => n.uid !== gone);
         this.events.value = this.events.value
@@ -386,6 +1024,9 @@ export class HouseSession {
       }
       case 'error':
         this.lastError.value = m.code;
+        if (m.code === 'poke_wait' || m.code === 'no_target') this.onPokeError?.(m.code, m.reason);
+        if (m.code === 'layout_invalid') this.onLayoutError?.(m.reason ?? '');
+        if (OWN_ERRORS.has(m.code)) this.onOwnError?.(m.code, m.reason);
         return;
     }
   }

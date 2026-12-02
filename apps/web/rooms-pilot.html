@@ -1,0 +1,647 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ห้องใหม่ + เจ้าของห้อง + โต๊ะประจำ (mockup)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Kanit:wght@500;600;700&display=swap">
+<style>
+  :root {
+    --f-body: "Anuphan", system-ui, sans-serif; --f-display: "Kanit", "Anuphan", system-ui, sans-serif;
+    --ink: #252a47; --ink2: #6b6f8a; --line: #e6e3da; --card: #fff; --bg: #f3f2ee; --acc: #4a4fe0; --accs: #ececfd;
+    --ok: #2f9e5b; --oks: #e3f5ea; --amb: #9a6a12; --ambs: #fbefd2; --bad: #d64541; --bads: #fbe5e3;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px 20px 60px; background: var(--bg); font: 15px/1.55 var(--f-body); color: var(--ink); }
+  .wrap { max-width: 1240px; margin: 0 auto; }
+  h1 { font: 600 26px var(--f-display); margin: 0 0 4px; }
+  h2 { font: 600 21px var(--f-display); margin: 0 0 6px; }
+  h3 { font: 600 16px var(--f-display); margin: 0 0 6px; }
+  .lead { color: var(--ink2); margin: 0 0 14px; max-width: 760px; }
+  nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 6px; }
+  nav a { text-decoration: none; color: var(--ink); background: var(--card); border: 1px solid var(--line); padding: 5px 12px; border-radius: 999px; font-weight: 500; font-size: 13px; }
+  section { margin-top: 36px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 22px 24px 26px; }
+  section > .sub { color: var(--ink2); margin: 0 0 14px; max-width: 820px; }
+  .grid2 { display: grid; grid-template-columns: auto 1fr; gap: 26px; align-items: start; }
+  .stack { display: flex; flex-direction: column; gap: 22px; }
+  .pair { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+  .stage { position: relative; flex: none; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px var(--line), 0 8px 22px rgba(37,42,71,.12); background: #4a5568; }
+  .vsw { margin: 0 0 12px; font-weight: 600; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .vsw a { padding: 4px 12px; border: 2px solid #3a3a50; border-radius: 8px; color: inherit; text-decoration: none; }
+  .vsw a.on { background: #3a3a50; color: #fff; }
+  .stage img { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+  .pin { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: var(--acc); color: #fff; font: 700 12px/22px var(--f-body); text-align: center; box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(0,0,0,.35); }
+  .legend { margin: 0; padding: 0; list-style: none; columns: 2; column-gap: 24px; font-size: 14px; }
+  .legend li { break-inside: avoid; display: flex; gap: 8px; align-items: baseline; padding: 2px 0; }
+  .legend b { flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--acc); color: #fff; font: 700 11px/20px var(--f-body); text-align: center; }
+  .legend em { color: var(--ink2); font-style: normal; font-size: 12px; }
+  .facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+  .fact { background: var(--oks); color: #1d6b3e; border-radius: 8px; padding: 3px 9px; font-weight: 600; font-size: 13px; }
+  .fact.n { background: #eceae4; color: var(--ink2); }
+  .note { color: var(--ink2); font-size: 13px; margin: 10px 0 0; }
+  /* flow card (the written flow at the top of each feature section) */
+  .flow { background: #faf8f2; border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px 14px; margin: 4px 0 18px; display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 14px 28px; }
+  .flow h3 { display: flex; align-items: center; gap: 8px; }
+  .flow ol, .flow ul { margin: 0 0 4px; padding-left: 20px; }
+  .flow li { margin: 2px 0; }
+  .flow .who { grid-column: 1 / -1; }
+  .roles { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  .roles th, .roles td { border-top: 1px solid var(--line); padding: 5px 8px; text-align: left; vertical-align: top; }
+  .roles th { font-weight: 600; color: var(--ink2); border-top: 0; }
+  .roles td.y { color: var(--ok); font-weight: 600; }
+  .roles td.n { color: var(--bad); }
+  .roles td.k { color: var(--amb); font-weight: 600; }
+  .edge { background: var(--ambs); color: #6c4b0b; border-radius: 10px; padding: 8px 12px; font-size: 13.5px; }
+  .edge b { font-weight: 600; }
+  /* app look */
+  svg.ic { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
+  .btn { flex: none; white-space: nowrap; border: 0; border-radius: 10px; padding: 7px 14px; font: 600 14px var(--f-body); cursor: pointer; background: #f0eee8; color: var(--ink); display: inline-flex; gap: 6px; align-items: center; justify-content: center; }
+  .btn.primary { background: var(--acc); color: #fff; }
+  .btn.ghost { background: transparent; border: 1px solid var(--line); }
+  .btn.danger { background: var(--bads); color: var(--bad); }
+  .btn.sm { padding: 4px 10px; font-size: 13px; border-radius: 8px; }
+  .btn.block { width: 100%; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 600; background: #eceae4; color: var(--ink2); }
+  .chip.ok { background: var(--oks); color: #1d6b3e; }
+  .chip.amb { background: var(--ambs); color: var(--amb); }
+  .chip.acc { background: var(--accs); color: var(--acc); }
+  .chip.bad { background: var(--bads); color: var(--bad); }
+  .tag { position: absolute; transform: translate(-50%, 0); background: #fff; border-radius: 999px; padding: 1px 8px; font: 600 11px/1.5 var(--f-body); color: var(--ink); box-shadow: 0 1px 4px rgba(0,0,0,.3); white-space: nowrap; display: inline-flex; gap: 4px; align-items: center; }
+  .tag i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+  .tag.free { background: rgba(255,255,255,.55); color: var(--ink2); box-shadow: 0 0 0 1px rgba(37,42,71,.35) inset; border: 1px dashed rgba(37,42,71,.4); font-weight: 500; }
+  .tag.mine { box-shadow: 0 0 0 2px var(--acc), 0 1px 4px rgba(0,0,0,.3); }
+  .card { background: var(--card); border-radius: 14px; box-shadow: 0 10px 30px rgba(37,42,71,.22); }
+  .scene { position: relative; width: 600px; height: 520px; border-radius: 16px; overflow: hidden; background: url(/src/art/pilot/build-map.png) 0 0 / 600px 520px; image-rendering: pixelated; flex: none; }
+  .scene .card { position: absolute; }
+  .cap { margin: 0 0 8px; font-size: 13.5px; color: var(--ink2); max-width: 600px; }
+  .cap b { color: var(--ink); font-weight: 600; }
+  .col > h3 { margin-bottom: 2px; }
+  .menu { display: flex; flex-direction: column; padding: 6px; }
+  .menu .it { display: flex; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 10px; font-weight: 500; }
+  .menu .it small { display: block; color: var(--ink2); font-weight: 400; font-size: 12px; line-height: 1.3; }
+  .menu .it.hi { background: var(--accs); }
+  .menu .it.dis { opacity: .45; }
+  .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; }
+  .menu .it.warn { color: var(--bad); }
+  .mhead { display: flex; align-items: center; gap: 8px; padding: 12px 14px 6px; }
+  .mhead b { font: 600 16px var(--f-display); }
+  .mhead small { color: var(--ink2); }
+  .av { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: #fff; font: 700 13px var(--f-body); flex: none; box-shadow: 0 0 0 2px #fff; }
+  .rowl { display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-radius: 12px; }
+  .rowl .nm { font-weight: 600; line-height: 1.25; }
+  .rowl small { display: block; color: var(--ink2); font-weight: 400; }
+  .rowl .end { margin-left: auto; }
+  .door-scene { position: relative; flex: none; border-radius: 12px; overflow: hidden; width: 384px; height: 250px; background: #4b7a3f; box-shadow: 0 0 0 1px var(--line), 0 8px 22px rgba(37,42,71,.12); }
+  .door-scene .room { position: absolute; left: 0; top: 0; width: 384px; height: 192px; background: url(/src/art/pilot/rooms/private-work.png) -48px -288px / 528px 480px; image-rendering: pixelated; }
+  .door-scene .path { position: absolute; left: 144px; top: 192px; width: 96px; height: 58px; background: #c79a6b; box-shadow: inset 3px 0 0 #b3835a, inset -3px 0 0 #b3835a; }
+  .door-scene .plate { position: absolute; left: 192px; top: 152px; transform: translate(-50%, 0); }
+  .plate { display: inline-flex; align-items: center; gap: 6px; background: #fff; border-radius: 999px; padding: 3px 11px 3px 9px; font: 600 12.5px/1.4 var(--f-body); color: var(--ink); box-shadow: 0 1px 5px rgba(0,0,0,.38); white-space: nowrap; }
+  .plate.vacant { background: rgba(255,255,255,.9); border: 1.5px dashed #2f9e5b; color: #1d6b3e; box-shadow: none; }
+  .plate.locked { background: #fff; }
+  .plate.locked .ic { color: var(--bad); }
+  .plate .ic { color: var(--ok); width: 14px; height: 14px; }
+  .door-scene .badge { position: absolute; left: 50%; top: 4px; transform: translateX(-50%); background: rgba(37,42,71,.9); color: #fff; font-size: 12px; padding: 2px 10px; border-radius: 999px; white-space: nowrap; }
+  .sidelist { width: 300px; padding: 12px 10px 10px; background: #fff; border-radius: 14px; box-shadow: 0 0 0 1px var(--line); }
+  .sidelist h4 { margin: 4px 6px 8px; font: 600 12px var(--f-body); color: var(--ink2); letter-spacing: .02em; }
+  .rc { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; }
+  .rc .t { display: flex; align-items: center; justify-content: space-between; font-weight: 600; }
+  .rc .d { color: var(--ink2); font-size: 13px; margin: 2px 0 8px; }
+  .rc .a { display: flex; gap: 8px; align-items: center; }
+  .rc.mine { border-color: #c9cbf7; background: var(--accs); }
+  .picker { width: 280px; }
+  .picker .search { margin: 4px 12px 6px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; color: var(--ink2); }
+  .mockbar { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); background: rgba(37,42,71,.92); color: #fff; padding: 6px 14px; border-radius: 999px; font-size: 13px; white-space: nowrap; }
+  .fabnote { font-size: 12px; color: var(--ink2); padding: 0 14px 10px; }
+  .desk-stage .tag { z-index: 2; }
+  .deskcard { position: absolute; z-index: 5; width: 262px; }
+  .deskcard .mhead b { font-size: 15px; }
+  .deskcard .acts { display: flex; flex-direction: column; gap: 7px; padding: 8px 12px 14px; }
+  .deskcard .hint { color: var(--ink2); font-size: 12.5px; padding: 0 14px; margin: -2px 0 2px; }
+  .statuslist { width: 330px; padding: 6px 6px 10px; }
+  .statuslist h4 { margin: 8px 12px 4px; font: 600 12px var(--f-body); color: var(--ink2); }
+  .mini { display: flex; gap: 22px; flex-wrap: wrap; }
+  .decisions { columns: 2; column-gap: 32px; }
+  .decisions li { break-inside: avoid; margin-bottom: 8px; }
+  svg.plan { width: 100%; height: auto; display: block; border-radius: 12px; background: #2f4a3a; }
+  svg.plan text { font-family: var(--f-body); }
+  @media (max-width: 1100px) {
+    .grid2 { grid-template-columns: 1fr; }
+    .stage { max-width: 100%; }
+    .decisions, .legend { columns: 1; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.6-1.7"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3"/></symbol>
+    <symbol id="i-door" viewBox="0 0 24 24"><path d="M6 20V5a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v15M3 20h18"/><circle cx="14.5" cy="12.5" r=".7"/></symbol>
+    <symbol id="i-laptop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M3 19h18"/></symbol>
+    <symbol id="i-userplus" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M18 8v6M15 11h6"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+    <symbol id="i-release" viewBox="0 0 24 24"><path d="M4 12h12M12 6l6 6-6 6M20 5v14"/></symbol>
+    <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/></symbol>
+    <symbol id="i-brush" viewBox="0 0 24 24"><path d="M4 20c3 0 4-1 4-3a3 3 0 0 1 3-3l8-8a2 2 0 0 0-3-3l-8 8a3 3 0 0 1-3 3c-2 0-3 1-3 6z"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4"/></symbol>
+    <symbol id="i-chair" viewBox="0 0 24 24"><path d="M7 3h10v8H7zM5 11h14v4H5zM8 15v6M16 15v6"/></symbol>
+    <symbol id="i-bed" viewBox="0 0 24 24"><path d="M3 18V6M3 14h18v4M21 14v-3a3 3 0 0 0-3-3h-7v6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  </defs>
+</svg>
+
+<div class="wrap">
+  <h1>ห้องใหม่ 4 แบบ · เจ้าของห้อง · โต๊ะประจำ <span class="chip amb">mockup ยังไม่อยู่ในเกม</span></h1>
+  <p class="lead">ตัวอย่างหน้าตาห้องที่ประกอบจากชุด LimeZu ที่ซื้อไว้ (Modern Office + Modern Interiors) ผังวางห้องรอบบ้านเดิม
+    และหน้าจอของฟีเจอร์ "ห้องส่วนตัวมีเจ้าของ" กับ "โต๊ะในออฟฟิศ" ภาพห้องเป็นพิกเซลจริง 16 px ต่อช่อง ขยาย 3 เท่า
+    · ตัวเลขบนภาพตรงกับรายการด้านข้าง · ชุดภาพ: limezu.itch.io (ใช้ในรีโปส่วนตัวเท่านั้น)</p>
+  <p class="vsw">ภาพห้อง: <a href="?v=1" data-v="1">เวอร์ชันแรก</a><a href="?" data-v="2">เวอร์ชัน 2 (จากห้องพร้อมใช้ในเกม)</a></p>
+  <nav>
+    <a href="#sec-office">1 ออฟฟิศ 8 ที่นั่ง</a><a href="#sec-private">2 ห้องส่วนตัว</a><a href="#sec-pantry">3 แพนทรี</a><a href="#sec-bath">4 ห้องน้ำ</a>
+    <a href="#sec-map">5 ผังวางห้อง</a><a href="#sec-ownership">A เจ้าของห้อง</a><a href="#sec-desk">B โต๊ะในออฟฟิศ</a><a href="#sec-open">ข้อที่ต้องตัดสินใจ</a>
+  </nav>
+
+  <section id="sec-office">
+    <h2>1 · ห้องออฟฟิศทำงาน 8 ที่นั่ง</h2>
+    <p class="sub">เปิดโล่ง โต๊ะ 8 ตัวเรียง 2 แถวหันหน้าไปทางผนังเหนือเหมือนในภาพโปรโมต LimeZu แต่ละโต๊ะมีจอ เก้าอี้ และของใช้ต่างกันเล็กน้อย
+      ตามผนังมีไวท์บอร์ด ชั้นเอกสาร ตู้ขายขนม ตู้กดน้ำ เครื่องพิมพ์ และมุมโซฟานั่งรอ ที่นั่งคือเก้าอี้หน้าโต๊ะ (ใช้กับฟีเจอร์ B)</p>
+    <div class="facts"><span class="fact">พื้นที่ในห้อง 17 × 11 ช่อง</span><span class="fact n">ขอบนอกรวมผนัง 19 × 14</span><span class="fact n">ประตูทางใต้ กว้าง 2 ช่อง</span><span class="fact n">เก้าอี้ 8 ตัว</span></div>
+    <div class="grid2">
+      <figure class="stage" data-room="office" data-scale="3" style="margin:0"></figure>
+      <div><h3>ในห้องมีอะไรบ้าง</h3><ol class="legend" data-legend="office" style="columns:1"></ol></div>
+    </div>
+  </section>
+
+  <section id="sec-private">
+    <h2>2 · ห้องส่วนตัวของแต่ละคน (2 แบบให้เลือก)</h2>
+    <p class="sub">ห้องเล็ก 9 × 7 ช่อง หนึ่งคนหนึ่งห้อง (หรือห้องชุดใหญ่ ทำงาน + พักผ่อน ด้านล่าง) เปิดห้องมาเป็นห้องโล่งตามแบบที่เลือก เจ้าของแต่งต่อเองได้ ที่ประตูมีป้ายชื่อเจ้าของ (ดูหัวข้อ A)
+      แบบแรกเน้นทำงานคนเดียว แบบที่สองเน้นพักผ่อน</p>
+    <div class="pair">
+      <div>
+        <h3>แบบ ก · ห้องทำงานส่วนตัว</h3>
+        <div class="facts"><span class="fact">พื้นที่ใน 9 × 7 ช่อง</span><span class="fact n">ขอบนอก 11 × 10</span></div>
+        <figure class="stage" data-room="private-work" data-scale="3" style="margin:0"></figure>
+        <ol class="legend" data-legend="private-work" style="margin-top:10px;width:528px"></ol>
+      </div>
+      <div>
+        <h3>แบบ ข · ห้องพักผ่อน</h3>
+        <div class="facts"><span class="fact">พื้นที่ใน 9 × 7 ช่อง</span><span class="fact n">ขอบนอก 11 × 10</span></div>
+        <figure class="stage" data-room="private-rest" data-scale="3" style="margin:0"></figure>
+        <ol class="legend" data-legend="private-rest" style="margin-top:10px;width:528px"></ol>
+      </div>
+    </div>
+    <div data-v2-only style="margin-top:26px">
+      <h3>แบบ ค · ห้องชุดส่วนตัว (ทำงาน + พักผ่อน)</h3>
+      <p class="sub">แบบ ก กับแบบ ข รวมเป็นห้องเดียวสำหรับเจ้าของคนเดียว: ฝั่งซ้ายทำงาน ฝั่งขวาพักผ่อน มีกำแพงกั้นกลางห้องและเว้นช่องทางเดินทะลุถึงกันทางใต้
+        ประตูออกทางเดินมีบานเดียวอยู่ฝั่งทำงาน (ระบบเจ้าของห้องยังไม่ทำ ตอนนี้เป็นแค่แบบห้อง)</p>
+      <div class="facts"><span class="fact">พื้นที่ใน 19 × 7 ช่อง</span><span class="fact n">ขอบนอก 21 × 10</span><span class="fact n">ประตูนอก 1 บาน (ทางใต้ ฝั่งทำงาน)</span><span class="fact n">ช่องเดินระหว่างห้อง กว้าง 2 ช่อง</span></div>
+      <figure class="stage" data-room="private-suite" data-scale="3" style="margin:0"></figure>
+      <ol class="legend" data-legend="private-suite" style="margin-top:10px;width:1008px;columns:2"></ol>
+    </div>
+  </section>
+
+  <section id="sec-pantry">
+    <h2>3 · ห้องแพนทรี</h2>
+    <p class="sub">มุมครัวเล็กกลางออฟฟิศ ตู้เย็น ซิงค์ เครื่องชงกาแฟ ไมโครเวฟ ตู้กดน้ำ และโต๊ะกินข้าว 2 ตัว นั่งได้ 8 คน (เหมาะกับ "ห้องคุยเล่น" แบบเสียงเฉพาะคนในห้อง)</p>
+    <div class="facts"><span class="fact">พื้นที่ใน 12 × 7 ช่อง</span><span class="fact n">ขอบนอก 14 × 10</span><span class="fact n">ที่นั่ง 8</span></div>
+    <div class="grid2">
+      <figure class="stage" data-room="pantry" data-scale="3" style="margin:0"></figure>
+      <div><h3>ในห้องมีอะไรบ้าง</h3><ol class="legend" data-legend="pantry" style="columns:1"></ol></div>
+    </div>
+  </section>
+
+  <section id="sec-bath">
+    <h2>4 · ห้องน้ำ</h2>
+    <p class="sub">ห้องสุขา 3 ห้อง (มีประตูกระจกฝ้า) อ่างล้างมือ 2 ที่พร้อมกระจก พรมเช็ดเท้า ถังขยะ และต้นไม้ ผนังกระเบื้องฟ้า ใช้เป็นจุดตกแต่งเฉย ๆ ในเกม (ห้องเล็ก คนเข้าได้หลายคน)</p>
+    <div class="facts"><span class="fact">พื้นที่ใน 9 × 5 ช่อง</span><span class="fact n">ขอบนอก 11 × 8</span></div>
+    <div class="grid2">
+      <figure class="stage" data-room="bath" data-scale="3" style="margin:0"></figure>
+      <div><h3>ในห้องมีอะไรบ้าง</h3><ol class="legend" data-legend="bath" style="columns:1"></ol></div>
+    </div>
+  </section>
+
+  <section id="sec-map">
+    <h2>5 · วางห้องไว้ตรงไหนของแผนที่</h2>
+    <p class="sub">แนวคิด: โซนเสียงดัง (บ้านเดิม ลานเกม) อยู่ฝั่งตะวันตก ปีกห้องส่วนตัวอยู่ไกลสุดฝั่งตะวันออก ออฟฟิศอยู่ติดห้องประชุมเดิม
+      แพนทรีอยู่กลางทางเดิน ห้องน้ำอยู่ข้างแพนทรี ทุกห้องเปิดประตูออกทางเดินหลักเส้นเดียว (สร้างได้ด้วยเครื่องมือ "ทางเดิน" ที่มีอยู่)
+      ตัวเลข = ขนาดขอบนอกเป็นช่อง · ตำแหน่งห้องประชุมเดิมอ่านจากโค้ด (ประตูอยู่ฝั่งซ้าย)</p>
+    <div id="plan"></div>
+    <table class="roles" style="margin-top:14px">
+      <tr><th>ห้อง</th><th>พื้นที่ในที่ต้องลากกรอบ</th><th>ขอบนอก</th><th>ทำไมวางตรงนี้</th></tr>
+      <tr><td>ออฟฟิศ</td><td>17 × 11</td><td>19 × 14</td><td>ติดห้องประชุมเดิม เดินข้ามไปคุยงานได้ มีทางเดินเล็กคั่น 2 ช่อง</td></tr>
+      <tr><td>แพนทรี</td><td>12 × 7</td><td>14 × 10</td><td>อยู่กลางทางเดิน ทุกคนผ่าน เป็นจุดพบกันโดยไม่ตั้งใจ</td></tr>
+      <tr><td>ห้องน้ำ</td><td>9 × 5</td><td>11 × 8</td><td>ติดแพนทรี ประตูหันออกทางเดินเดียวกัน</td></tr>
+      <tr><td>ห้องส่วนตัว 8 ห้อง</td><td>9 × 7</td><td>11 × 10</td><td>ปีกเงียบ ไกลลานเกมราว 65 ช่อง สองฝั่งทางเดิน ห้องชิดกันเสียงไม่ข้ามห้อง</td></tr>
+    </table>
+  </section>
+
+  <section id="sec-ownership">
+    <h2>A · ห้องส่วนตัวมีเจ้าของ (ป้ายชื่อ · เคาะประตู · ล็อก)</h2>
+    <p class="sub">ห้องส่วนตัวที่ยังไม่มีเจ้าของจะมีป้าย "ว่าง · ให้จอง" ผู้ใช้จองเองได้ในหนึ่งแตะ หรือเจ้าของบ้าน/ผู้ดูแลมอบให้ ห้องมีเจ้าของแล้วแต่งได้เฉพาะเจ้าของ</p>
+    <div class="flow">
+      <div class="who"><h3>ใครทำอะไรได้</h3>
+        <table class="roles">
+          <tr><th></th><th>เจ้าของห้อง</th><th>เจ้าของบ้าน / ผู้ดูแล</th><th>สมาชิกคนอื่น</th></tr>
+          <tr><td>เดินเข้าห้อง (ไม่ล็อก)</td><td class="y">ได้เสมอ</td><td class="y">ได้</td><td class="y">ได้ (ได้ยินกันเฉพาะในห้อง)</td></tr>
+          <tr><td>เดินเข้าห้องที่ล็อก</td><td class="y">ได้เสมอ</td><td class="k">ต้องเคาะ (เคารพความเป็นส่วนตัว)</td><td class="k">ต้องเคาะ</td></tr>
+          <tr><td>ตกแต่งห้อง</td><td class="y">ได้</td><td class="y">ได้ (ช่วยซ่อม ย้ายของ)</td><td class="n">ไม่ได้ เห็นข้อความ "ห้องของแพรว"</td></tr>
+          <tr><td>ล็อก / ปลดล็อก / ตั้งชื่อป้าย</td><td class="y">ได้</td><td class="n">ไม่ได้ (ปลดล็อกให้ได้ตอนปล่อยห้อง)</td><td class="n">ไม่ได้</td></tr>
+          <tr><td>มอบห้อง · ปล่อยห้อง · ยึดคืน</td><td class="y">โอน / ปล่อยของตัวเอง</td><td class="y">ได้ทุกห้อง</td><td class="k">จองได้เฉพาะห้องที่ว่าง (1 คน 1 ห้อง)</td></tr>
+        </table>
+      </div>
+      <div><h3>เป็นเจ้าของได้อย่างไร</h3>
+        <ol>
+          <li><b>จองเอง</b> ห้องว่างมีป้ายประตู "ว่าง · ให้จอง" และอยู่ในรายการห้องด้านซ้ายมีปุ่ม <b>จองห้องนี้</b> แตะครั้งเดียว ขึ้นถามยืนยัน ได้ป้ายชื่อทันที</li>
+          <li><b>มอบให้</b> เจ้าของบ้าน/ผู้ดูแลแตะห้อง เมนู <b>มอบห้องให้…</b> เลือกสมาชิก คนนั้นได้แจ้งเตือน "คุณได้ห้อง…" ไม่ต้องกดรับ (ปล่อยคืนได้เมื่อไรก็ได้)</li>
+          <li><b>โอนต่อ</b> เจ้าของเลือก <b>โอนให้…</b> ผู้รับต้องกดรับก่อนถึงจะเปลี่ยนชื่อ</li>
+          <li><b>ปล่อยห้อง</b> ป้ายกลับเป็น "ว่าง" ปลดล็อกให้เอง ของตกแต่งในห้องยังอยู่</li>
+        </ol>
+      </div>
+      <div><h3>ล็อกและเคาะประตู</h3>
+        <ol>
+          <li>ห้องเริ่มต้นเป็น <b>ไม่ล็อก</b> ป้ายมีไอคอนกุญแจเปิด เจ้าของกดล็อกที่เมนูห้องหรือที่ป้ายประตู</li>
+          <li>คนอื่นเดินชนประตูที่ล็อก ขึ้นการ์ด "ห้องของแพรวล็อกอยู่" ปุ่ม <b>เคาะประตู</b></li>
+          <li>เจ้าของได้แจ้งเตือนมุมจอ "ต้นเคาะประตู" ปุ่ม <b>ให้เข้า</b> / <b>ไว้ก่อน</b></li>
+          <li>ให้เข้า: ผู้เคาะเดินเข้าได้ 5 นาที (ครั้งเดียว) ไว้ก่อน: ผู้เคาะเห็น "แพรวไม่สะดวกตอนนี้" เคาะซ้ำได้หลัง 1 นาที</li>
+        </ol>
+      </div>
+      <div class="who edge"><b>กรณีพิเศษ</b>
+        · สมาชิกออกจากบ้านหรือถูกเชิญออก: ห้องกลับเป็น "ว่าง" ทันที ของตกแต่งคงเดิม ถ้ากลับเข้ามาใหม่ต้องจองหรือขอให้ผู้ดูแลมอบใหม่
+        · จองห้องที่สองในขณะที่มีห้องแล้ว: ถามว่า "ย้ายมาห้องนี้ ปล่อยห้องเดิม?"
+        · เจ้าของห้องออฟไลน์/ปิด "ไม่รบกวน": คนเคาะเห็นข้อความทันที ไม่รบกวนเจ้าของ
+        · ผู้ดูแลถูกลดสิทธิ์: เจ้าของห้องยังเป็นเจ้าของเดิม
+        · ห้องร้างเกิน 60 วัน: แจ้งผู้ดูแลให้เลือก "ปล่อยห้อง" (ไม่ปล่อยเอง)</div>
+    </div>
+
+    <div class="stack">
+      <div>
+        <h3>A1 · ป้ายชื่อที่ประตู (สามสถานะ)</h3>
+        <p class="cap">ป้ายลอยเหนือประตูแบบเดียวกับป้ายชื่อห้องที่มีบนแผนที่ มีไอคอนกุญแจ ป้ายประกอบด้วยชื่อกับสถานะเท่านั้น</p>
+        <div class="pair" style="gap:16px">
+          <div><div class="door-scene"><div class="room"></div><div class="path"></div>
+            <span class="plate"><svg class="ic" aria-hidden="true"><use href="#i-unlock"/></svg>ห้องของแพรว</span><span class="badge">ไม่ล็อก · เข้าได้เลย</span></div></div>
+          <div><div class="door-scene"><div class="room"></div><div class="path"></div>
+            <span class="plate locked"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg>ห้องของแพรว</span><span class="badge">ล็อก · ต้องเคาะ</span></div></div>
+          <div><div class="door-scene"><div class="room"></div><div class="path"></div>
+            <span class="plate vacant"><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg>ว่าง · ให้จอง</span><span class="badge">ยังไม่มีเจ้าของ</span></div></div>
+        </div>
+      </div>
+
+      <div class="pair" style="gap:28px">
+        <div class="col">
+          <h3>A2 · คนที่มาเคาะ (มุมมองผู้มาเยือน)</h3>
+          <p class="cap">เดินชนประตูที่ล็อก → การ์ดเล็กเหนือตัวละคร เคาะแล้วรอคำตอบ ไม่ต้องเปิดหน้าต่างใหญ่</p>
+          <div class="scene" style="width:440px;height:340px;background-position:-90px -60px">
+            <div class="card" style="left:70px;top:36px;width:300px;padding:12px 14px">
+              <div style="display:flex;gap:8px;align-items:center;font-weight:600"><svg class="ic" aria-hidden="true" style="color:var(--bad)"><use href="#i-lock"/></svg>ห้องของแพรวล็อกอยู่</div>
+              <div style="color:var(--ink2);font-size:13px;margin:2px 0 10px">เคาะประตูให้แพรวรู้ ถ้าสะดวกจะเปิดให้</div>
+              <div style="display:flex;gap:8px"><button type="button" class="btn primary" style="flex:1"><svg class="ic" aria-hidden="true"><use href="#i-door"/></svg>เคาะประตู</button><button type="button" class="btn ghost">ไว้ทีหลัง</button></div>
+            </div>
+            <div class="card" style="left:70px;top:156px;width:300px;padding:12px 14px">
+              <div style="display:flex;gap:8px;align-items:center;font-weight:600"><span class="chip acc">เคาะแล้ว</span>รอแพรวตอบ…</div>
+              <div style="height:4px;border-radius:2px;background:#eceae4;margin:10px 0 8px"><div style="width:38%;height:4px;border-radius:2px;background:var(--acc)"></div></div>
+              <div style="color:var(--ink2);font-size:12.5px">ถ้าแพรวไม่อยู่ในบ้าน จะขึ้นให้ทันทีว่า "แพรวไม่อยู่ตอนนี้"</div>
+            </div>
+            <div class="card" style="left:70px;top:262px;width:300px;padding:9px 14px;font-weight:600"><span style="color:var(--ok)"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></span> แพรวเปิดให้แล้ว เดินเข้าได้ 5 นาที</div>
+          </div>
+        </div>
+        <div class="col">
+          <h3>A2 · เจ้าของห้อง (มุมมองคนที่ถูกเคาะ)</h3>
+          <p class="cap">แจ้งเตือนมุมขวาบนใต้กระดิ่ง มีเสียงเคาะเบา ๆ ตอบได้ในหนึ่งแตะ</p>
+          <div class="scene" style="width:440px;height:330px;background-position:-60px -140px">
+            <div class="card" style="right:12px;top:14px;width:320px;padding:12px 14px">
+              <div style="display:flex;gap:10px;align-items:center"><span class="av" style="background:#e08a3c">ต</span>
+                <div><div style="font-weight:600;line-height:1.3">ต้นเคาะประตูห้องคุณ</div><div style="color:var(--ink2);font-size:12.5px">ห้องของแพรว · เมื่อกี้</div></div></div>
+              <div style="display:flex;gap:8px;margin-top:12px"><button type="button" class="btn primary" style="flex:1">ให้เข้า</button><button type="button" class="btn ghost" style="flex:1">ไว้ก่อน</button></div>
+              <div style="margin-top:8px;color:var(--ink2);font-size:12.5px">ตอบ "ไว้ก่อน" จะบอกต้นว่า "แพรวไม่สะดวกตอนนี้"</div>
+            </div>
+            <div class="card" style="right:12px;top:156px;width:320px;padding:10px 12px">
+              <div style="display:flex;align-items:center;gap:10px"><svg class="ic" aria-hidden="true" style="width:20px;height:20px;color:var(--bad)"><use href="#i-lock"/></svg>
+                <div style="flex:1"><div style="font-weight:600;line-height:1.3">ห้องของแพรว · ล็อกอยู่</div><div style="color:var(--ink2);font-size:12.5px">คนอื่นต้องเคาะ</div></div>
+                <button type="button" class="btn sm">ปลดล็อก</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pair" style="gap:28px;align-items:flex-start">
+        <div class="col">
+          <h3>A3 · รายการห้องด้านซ้าย (จองในหนึ่งแตะ)</h3>
+          <p class="cap">กลุ่ม "ห้องส่วนตัว" ในแผงซ้ายเดิม ห้องของฉันขึ้นกรอบม่วงตัวเดียวกับห้องที่กำลังอยู่ ห้องว่างมีป้ายเหลืองและปุ่มจอง</p>
+          <div class="sidelist">
+            <h4>ห้องส่วนตัว</h4>
+            <div class="rc mine"><div class="t"><span style="display:flex;gap:6px;align-items:center"><svg class="ic" aria-hidden="true"><use href="#i-bed"/></svg>ห้องของต้น</span><span class="chip ok">ห้องของฉัน</span></div>
+              <div class="d">ไม่ล็อก · ตอนนี้ไม่มีใครอยู่</div><div class="a"><button type="button" class="btn sm primary">เข้าห้อง</button><button type="button" class="btn sm"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg>ล็อก</button><button type="button" class="btn sm"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg></button></div></div>
+            <div class="rc"><div class="t"><span style="display:flex;gap:6px;align-items:center"><svg class="ic" aria-hidden="true"><use href="#i-bed"/></svg>ห้องของแพรว</span><span class="chip bad"><svg class="ic" aria-hidden="true" style="width:11px;height:11px"><use href="#i-lock"/></svg>ล็อก</span></div>
+              <div class="d">แพรวอยู่ในห้อง · ต้องเคาะ</div><div class="a"><button type="button" class="btn sm primary"><svg class="ic" aria-hidden="true"><use href="#i-door"/></svg>เคาะประตู</button></div></div>
+            <div class="rc"><div class="t"><span style="display:flex;gap:6px;align-items:center"><svg class="ic" aria-hidden="true"><use href="#i-bed"/></svg>ห้องส่วนตัว 3</span><span class="chip amb">ว่าง</span></div>
+              <div class="d">ยังไม่มีเจ้าของ</div><div class="a"><button type="button" class="btn sm primary"><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg>จองห้องนี้</button></div></div>
+          </div>
+        </div>
+        <div class="col">
+          <h3>A4 · เมนูของห้อง (เปลี่ยนตามว่าใครกด)</h3>
+          <p class="cap">แตะป้ายประตูหรือจุด ⋯ ของห้อง เมนูมีเฉพาะสิ่งที่คนนั้นทำได้ ไม่ใช่เมนูเทา ๆ ยาวเหมือนกันหมด</p>
+          <div class="pair" style="gap:14px;align-items:flex-start">
+            <div class="card menu" style="width:238px;box-shadow:0 0 0 1px var(--line), 0 6px 18px rgba(37,42,71,.12)">
+              <div class="mhead" style="padding:8px 8px 6px"><div><b>ห้องส่วนตัว 3</b><br><small>ว่าง · มุมมองผู้ดูแล</small></div></div>
+              <div class="it hi"><svg class="ic" aria-hidden="true"><use href="#i-userplus"/></svg><div>มอบห้องให้…<small>เลือกสมาชิก</small></div></div>
+              <div class="it"><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg><div>จองห้องนี้<small>ให้ตัวเอง</small></div></div>
+              <div class="it"><svg class="ic" aria-hidden="true"><use href="#i-brush"/></svg>ตกแต่งห้อง</div>
+            </div>
+            <div class="card menu" style="width:238px;box-shadow:0 0 0 1px var(--line), 0 6px 18px rgba(37,42,71,.12)">
+              <div class="mhead" style="padding:8px 8px 6px"><div><b>ห้องของต้น</b><br><small>เจ้าของห้อง</small></div></div>
+              <div class="it"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg>ล็อกประตู</div>
+              <div class="it"><svg class="ic" aria-hidden="true"><use href="#i-brush"/></svg>ตกแต่งห้อง</div>
+              <div class="it"><svg class="ic" aria-hidden="true"><use href="#i-swap"/></svg>โอนให้…</div>
+              <hr>
+              <div class="it warn"><svg class="ic" aria-hidden="true"><use href="#i-release"/></svg><div>ปล่อยห้อง<small>ป้ายกลับเป็นว่าง ของแต่งยังอยู่</small></div></div>
+            </div>
+            <div class="card menu" style="width:238px;box-shadow:0 0 0 1px var(--line), 0 6px 18px rgba(37,42,71,.12)">
+              <div class="mhead" style="padding:8px 8px 6px"><div><b>ห้องของแพรว</b><br><small>คนอื่น · ล็อกอยู่</small></div></div>
+              <div class="it hi"><svg class="ic" aria-hidden="true"><use href="#i-door"/></svg>เคาะประตู</div>
+              <div class="it dis"><svg class="ic" aria-hidden="true"><use href="#i-brush"/></svg><div>ตกแต่งห้อง<small>เฉพาะเจ้าของห้อง</small></div></div>
+            </div>
+            <div class="card picker" style="box-shadow:0 0 0 1px var(--line), 0 6px 18px rgba(37,42,71,.12);padding-bottom:8px">
+              <div class="mhead"><b>มอบห้องให้…</b></div>
+              <div class="search">ค้นชื่อสมาชิก</div>
+              <div class="rowl"><span class="av" style="background:#e08a3c">ต</span><div class="nm">ต้น<small>มีห้องแล้ว · ห้องส่วนตัว 1</small></div></div>
+              <div class="rowl" style="background:var(--accs)"><span class="av" style="background:#c0497a">พ</span><div class="nm">แพรว<small>ยังไม่มีห้อง</small></div><svg class="ic end" aria-hidden="true" style="color:var(--acc)"><use href="#i-check"/></svg></div>
+              <div class="rowl"><span class="av" style="background:#3c8fb0">ม</span><div class="nm">มด<small>ยังไม่มีห้อง</small></div></div>
+              <div style="display:flex;gap:8px;padding:8px 12px 2px"><button type="button" class="btn ghost" style="flex:1">ยกเลิก</button><button type="button" class="btn primary" style="flex:1">มอบห้อง</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="sec-desk">
+    <h2>B · โต๊ะในออฟฟิศ (นั่งแล้วเป็น "กำลังทำงาน" · โต๊ะประจำ)</h2>
+    <p class="sub">แตะโต๊ะหรือเดินไปนั่งเก้าอี้ สถานะของเราเปลี่ยนเองเป็น "กำลังทำงาน" แล้วกลับเมื่อลุก ใครอยากมีโต๊ะประจำก็จองได้ (ไม่บังคับ) ป้ายชื่อเล็กขึ้นที่โต๊ะ</p>
+    <div class="flow">
+      <div><h3>นั่งทำงาน</h3>
+        <ol>
+          <li>แตะโต๊ะ → การ์ดเล็ก <b>นั่งทำงาน</b> (หรือเดินเข้าเก้าอี้ก็นั่งเลย)</li>
+          <li>ตัวละครนั่งหันหน้าจอ สถานะเป็น <b>กำลังทำงาน · ออฟฟิศ</b> ทั้งในรายชื่อสมาชิกและใต้ชื่อตัวเอง</li>
+          <li>ลุกเมื่อเดินออก กด "ลุก" หรือเปลี่ยนห้อง → สถานะกลับเป็นค่าก่อนนั่ง</li>
+          <li>ถ้าตั้ง "ไม่รบกวน" ไว้เอง ระบบ <b>ไม่เขียนทับ</b> แต่โต๊ะยังขึ้นว่านั่งอยู่</li>
+          <li>ออฟไลน์/ปิดแท็บเกิน 5 นาที ลุกอัตโนมัติ</li>
+        </ol>
+      </div>
+      <div><h3>โต๊ะประจำ (ไม่บังคับ)</h3>
+        <ol>
+          <li>แตะโต๊ะว่าง → <b>จองเป็นโต๊ะประจำ</b> → ป้ายชื่อขึ้นที่โต๊ะ</li>
+          <li>1 คนต่อ 1 โต๊ะประจำ จองโต๊ะใหม่ = ย้ายโต๊ะ (ปล่อยโต๊ะเก่าอัตโนมัติ ถามก่อน)</li>
+          <li>ปล่อยเอง: แตะโต๊ะตัวเอง → <b>ปล่อยโต๊ะประจำ</b></li>
+          <li>เจ้าของบ้าน/ผู้ดูแล: <b>มอบโต๊ะให้…</b> หรือ <b>ปล่อยโต๊ะ</b> ให้ทุกโต๊ะ</li>
+          <li>โต๊ะที่ไม่มีป้ายคือโต๊ะว่าง ใครนั่งก็ได้</li>
+        </ol>
+      </div>
+      <div class="edge"><b>กรณีพิเศษ</b>
+        · โต๊ะประจำของคนอื่น: นั่งไม่ได้ขณะเจ้าของออนไลน์ ถ้าเจ้าของออฟไลน์ นั่งแทนได้ เจ้าของกลับมานั่ง คนนั่งแทนได้แจ้งเตือนและลุกเองใน 1 นาที
+        · ออกจากบ้าน: โต๊ะประจำถูกปล่อยทันที · โต๊ะเต็มทั้ง 8: ปุ่มบอก "โต๊ะเต็ม ลองแพนทรีหรือห้องส่วนตัว"
+        · นั่งโต๊ะหนึ่งอยู่แล้วกดนั่งอีกโต๊ะ: ย้ายให้เลย</div>
+    </div>
+
+    <div class="stack">
+      <div>
+        <h3>B1 · ป้ายชื่อบนโต๊ะและการ์ดเมื่อแตะโต๊ะ</h3>
+        <p class="cap">โต๊ะที่มีชื่อ = โต๊ะประจำ จุดเขียว = กำลังนั่งอยู่ โต๊ะประจำของฉันมีกรอบม่วง โต๊ะว่างมีป้ายเส้นประจาง ๆ (ขึ้นเฉพาะเมื่อเปิดโหมดดูโต๊ะ หรือเมื่อเอาเมาส์/นิ้วชี้)</p>
+        <figure class="stage desk-stage" data-room="office" data-scale="3" data-desk="1" style="margin:0"></figure>
+      </div>
+      <div class="pair" style="gap:30px;align-items:flex-start">
+        <div class="col">
+          <h3>B2 · การ์ดเมื่อแตะโต๊ะ (4 กรณี)</h3>
+          <p class="cap">เนื้อหาเปลี่ยนตามว่าโต๊ะว่าง เป็นของเรา เป็นของคนอื่น หรือเราเป็นผู้ดูแล</p>
+          <div class="pair" style="gap:14px;align-items:flex-start">
+            <div class="card" style="width:262px;box-shadow:0 0 0 1px var(--line), 0 6px 18px rgba(37,42,71,.12)">
+              <div class="mhead"><b>โต๊ะที่ 3</b><span class="chip amb">ว่าง</span></div>
+              <div class="deskcard" style="position:static;width:auto;box-shadow:none"><div class="acts">
+                <button type="button" class="btn primary block"><svg class="ic" aria-hidden="true"><use href="#i-laptop"/></svg>นั่งทำงาน</button>
+                <button type="button" class="btn block"><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg>จองเป็นโต๊ะประจำ</button></div></div>
+            </div>
+            <div class="card" style="width:262px;box-shadow:0 0 0 1px var(--line), 0 6px 18px rgba(37,42,71,.12)">
+              <div class="mhead"><b>โต๊ะที่ 2</b><span class="chip acc">โต๊ะประจำของฉัน</span></div>
+              <div class="deskcard" style="position:static;width:auto;box-shadow:none"><div class="acts">
+                <button type="button" class="btn primary block"><svg class="ic" aria-hidden="true"><use href="#i-laptop"/></svg>นั่งทำงาน</button>
+                <button type="button" class="btn block"><svg class="ic" aria-hidden="true"><use href="#i-release"/></svg>ปล่อยโต๊ะประจำ</button></div></div>
+            </div>
+            <div class="card" style="width:262px;box-shadow:0 0 0 1px var(--line), 0 6px 18px rgba(37,42,71,.12)">
+              <div class="mhead"><b>โต๊ะที่ 5</b><span class="chip">โต๊ะประจำของแพรว</span></div>
+              <div class="hint" style="padding:0 14px;color:var(--ink2);font-size:12.5px">แพรวอยู่ในบ้านตอนนี้ นั่งไม่ได้</div>
+              <div class="deskcard" style="position:static;width:auto;box-shadow:none"><div class="acts">
+                <button type="button" class="btn block" style="opacity:.45"><svg class="ic" aria-hidden="true"><use href="#i-laptop"/></svg>นั่งทำงาน</button>
+                <button type="button" class="btn ghost block">ไปดูโต๊ะว่าง</button></div></div>
+            </div>
+            <div class="card" style="width:262px;box-shadow:0 0 0 1px var(--line), 0 6px 18px rgba(37,42,71,.12)">
+              <div class="mhead"><b>โต๊ะที่ 5</b><span class="chip">แพรว</span><span class="chip amb">ผู้ดูแล</span></div>
+              <div class="deskcard" style="position:static;width:auto;box-shadow:none"><div class="acts">
+                <button type="button" class="btn block"><svg class="ic" aria-hidden="true"><use href="#i-userplus"/></svg>มอบโต๊ะให้…</button>
+                <button type="button" class="btn danger block"><svg class="ic" aria-hidden="true"><use href="#i-release"/></svg>ปล่อยโต๊ะ</button></div></div>
+            </div>
+          </div>
+        </div>
+        <div class="col">
+          <h3>B3 · สถานะ "กำลังทำงาน" ในรายชื่อสมาชิก</h3>
+          <p class="cap">เปลี่ยนเองตอนนั่ง ไม่ต้องกดตั้ง ใต้ชื่อบอกว่าอยู่โต๊ะไหน ตัวเรามีชิปเดียวกันในแถบล่าง</p>
+          <div class="card statuslist">
+            <div class="mhead" style="padding:8px 12px 2px"><b>สมาชิก</b><small>ออนไลน์ 4 คน</small></div>
+            <h4>กำลังทำงาน</h4>
+            <div class="rowl"><span class="av" style="background:#e08a3c">ต</span><div class="nm">ต้น (ฉัน)<small>โต๊ะที่ 2 · ประจำ</small></div><span class="chip ok end"><svg class="ic" aria-hidden="true" style="width:12px;height:12px"><use href="#i-laptop"/></svg>กำลังทำงาน</span></div>
+            <div class="rowl"><span class="av" style="background:#c0497a">พ</span><div class="nm">แพรว<small>โต๊ะที่ 5 · ประจำ</small></div><span class="chip ok end"><svg class="ic" aria-hidden="true" style="width:12px;height:12px"><use href="#i-laptop"/></svg>กำลังทำงาน</span></div>
+            <h4>อื่น ๆ</h4>
+            <div class="rowl"><span class="av" style="background:#3c8fb0">ม</span><div class="nm">มด<small>แพนทรี</small></div><span class="chip end">ว่าง</span></div>
+            <div class="rowl"><span class="av" style="background:#6c8f3a">ก</span><div class="nm">กล้า<small>ห้องของกล้า · ล็อก</small></div><span class="chip bad end">ไม่รบกวน</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="sec-open">
+    <h2>ข้อที่ยังต้องตัดสินใจ (ผู้ออกแบบเสนอค่าเริ่มต้นไว้แล้ว)</h2>
+    <ol class="decisions">
+      <li><b>เจ้าของบ้าน/ผู้ดูแลต้องเคาะห้องที่ล็อกไหม</b> ตัดสินแล้ว: ต้องเคาะเหมือนคนอื่น</li>
+      <li><b>ปล่อยห้องแล้วของตกแต่งทำอย่างไร</b> ตัดสินแล้ว: คงไว้</li>
+      <li><b>ให้เข้านาน 5 นาที พอไหม</b> เสนอ: 5 นาที ครั้งเดียว ปรับได้ภายหลัง</li>
+      <li><b>โต๊ะประจำของคนออฟไลน์ ให้คนอื่นนั่งแทนได้ไหม</b> ตัดสินแล้ว: นั่งแทนได้ ถ้าเจ้าของมากดนั่ง คนนั่งแทนต้องคืนที่</li>
+      <li><b>ห้องส่วนตัวมีกี่ห้อง</b> ตัดสินแล้ว: 8 ห้อง (ผังข้อ 5 ปรับแล้ว)</li>
+      <li><b>ตำแหน่งที่เชื่อมกับห้องประชุมเดิม</b> ห้องประชุมเดิมเป็นฉากที่เขียนในโค้ด (ประตูฝั่งซ้ายเท่านั้น) ผังนี้จึงวางออฟฟิศไว้ฝั่งขวาติดกัน เชื่อมทางเดินหลักด้านใต้ ตัดสินแล้ว: ทำตามผังข้อ 5</li>
+      <li><b>ห้องพร้อมใช้</b> ห้องในหน้านี้เป็นภาพประกอบ ต้องมีรายการ "แม่แบบห้อง" ในเครื่องมือสร้างห้อง (วางพื้น ผนัง เฟอร์นิเจอร์ให้ครบในคลิกเดียว) ตัดสินแล้ว: มีรายการให้กดวาง (ทำแล้ว) เปลี่ยนชื่อ "แม่แบบห้อง" เป็นชื่ออื่น (รอเลือกชื่อ)</li>
+      <li><b>เสียงในห้องน้ำ</b> เสนอ: เป็นห้องเสียงเฉพาะคนในห้องเหมือนห้องอื่น ไม่มีเงื่อนไขพิเศษ ตัดสินแล้ว: ตามที่เสนอ</li>
+    </ol>
+    <p class="note">เครดิต: ชุดภาพ LimeZu Modern Office / Modern Interiors (limezu.itch.io) ภาพห้องสร้างด้วย scripts/rooms-pilot.mjs เก็บใน src/art/pilot/rooms ใช้ในรีโปส่วนตัวเท่านั้น ห้ามแจกต่อ</p>
+  </section>
+</div>
+
+<script type="module">
+  const SCALE = 3;
+  const V1 = new URLSearchParams(location.search).get('v') === '1';
+  const DIR = V1 ? '/src/art/pilot/rooms-v1' : '/src/art/pilot/rooms';
+  for (const a of document.querySelectorAll('.vsw a')) a.classList.toggle('on', (a.dataset.v === '1') === V1);
+  const res = await fetch(`${DIR}/rooms.json`);
+  const ROOMS = await res.json();
+
+  // the suite only exists in the template list (version 2): hide it on the first mockup
+  if (V1) for (const el of document.querySelectorAll('[data-v2-only]')) el.hidden = true;
+
+  function mount(el) {
+    const r = ROOMS[el.dataset.room];
+    if (!r) return;
+    const s = Number(el.dataset.scale) || SCALE;
+    el.style.width = `${r.w * s}px`;
+    el.style.height = `${r.h * s}px`;
+    const img = new Image();
+    img.src = `${DIR}/${el.dataset.room}.png`;
+    img.alt = r.title;
+    el.append(img);
+    if (!el.dataset.desk) {
+      for (const l of r.labels) {
+        const p = document.createElement('span');
+        p.className = 'pin';
+        p.textContent = String(l.n);
+        const rug = r.legend.find((e) => e.n === l.n)?.text.includes('พรม');
+        p.style.left = `${(rug ? l.x + 5 : l.x + l.w / 2) * s}px`;
+        p.style.top = `${(rug ? l.y + 5 : l.y + l.h / 2) * s}px`;
+        el.append(p);
+      }
+    }
+  }
+  for (const el of document.querySelectorAll('.stage[data-room]')) mount(el);
+
+  for (const ol of document.querySelectorAll('[data-legend]')) {
+    const r = ROOMS[ol.dataset.legend];
+    if (!r) continue;
+    for (const e of r.legend) {
+      const li = document.createElement('li');
+      const b = document.createElement('b');
+      b.textContent = String(e.n);
+      const t = document.createElement('span');
+      t.textContent = e.text;
+      li.append(b, t);
+      if (e.count > 1) {
+        const em = document.createElement('em');
+        em.textContent = `×${e.count}`;
+        li.append(em);
+      }
+      ol.append(li);
+    }
+  }
+
+  // desk name tags on the office picture (feature B)
+  const desk = document.querySelector('.desk-stage');
+  if (desk) {
+    const s = Number(desk.dataset.scale);
+    const sp = ROOMS.office.spots;
+    // [owner, sitting now, mine]
+    const cfg = [
+      ['', false, false],
+      ['ต้น', true, true],
+      ['', false, false],
+      ['มด', false, false],
+      ['แพรว', true, false],
+      ['', false, false],
+      ['กล้า', false, false],
+      ['', false, false],
+    ];
+    cfg.forEach(([name, sit, mine], i) => {
+      const d = sp[`desk${i}`];
+      const t = document.createElement('span');
+      t.className = `tag${name ? '' : ' free'}${mine ? ' mine' : ''}`;
+      if (sit) {
+        const dot = document.createElement('i');
+        t.append(dot);
+      }
+      t.append(name || 'ว่าง');
+      t.style.left = `${(d.x + d.w / 2) * s}px`;
+      t.style.top = `${(d.y + d.h + 3) * s}px`;
+      desk.append(t);
+      const n = document.createElement('span');
+      n.className = 'pin';
+      n.style.left = `${(d.x + 4) * s}px`;
+      n.style.top = `${(d.y + 2) * s}px`;
+      n.style.width = n.style.height = '18px';
+      n.style.margin = '-9px 0 0 -9px';
+      n.style.lineHeight = '18px';
+      n.style.fontSize = '11px';
+      n.style.background = '#252a47';
+      n.textContent = String(i + 1);
+      desk.append(n);
+    });
+    // the card on desk 3 (index 2)
+    const d = sp.desk2;
+    const card = document.createElement('div');
+    card.className = 'card deskcard';
+    card.style.left = `${d.x * s - 20}px`;
+    card.style.top = `${d.y * s - 150}px`;
+    card.innerHTML = `<div class="mhead"><b>โต๊ะที่ 3</b><span class="chip amb">ว่าง</span></div>
+      <div class="acts"><button type="button" class="btn primary block"><svg class="ic" aria-hidden="true"><use href="#i-laptop"/></svg>นั่งทำงาน</button>
+      <button type="button" class="btn block"><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg>จองเป็นโต๊ะประจำ</button></div>`;
+    desk.append(card);
+    // the "working" toast below the stage's top
+    const bar = document.createElement('div');
+    bar.className = 'mockbar';
+    bar.textContent = 'ต้นนั่งโต๊ะที่ 2 → สถานะ "กำลังทำงาน" ขึ้นเอง';
+    desk.append(bar);
+  }
+
+  // overall plan (tile units, 1 tile = 1 unit)
+  const T = 6; // px per tile in the svg
+  const rooms = [
+    // [x, y, w, h, label, size, floor, doorX (tile, centre) or null, doorSide]
+    { x: 60, y: 8, w: 19, h: 14, name: 'ออฟฟิศ 8 ที่นั่ง', size: '19×14', fill: '#d3cfd6', door: 67 + 1 },
+    { x: 81, y: 12, w: 14, h: 10, name: 'แพนทรี', size: '14×10', fill: '#cdb48f', door: 81 + 7 },
+    { x: 96, y: 14, w: 11, h: 8, name: 'ห้องน้ำ', size: '11×8', fill: '#dcebf2', door: 96 + 5.5 },
+  ];
+  const priv = (x, y, north) => ({ x, y, w: 11, h: 10, name: 'ส่วนตัว', size: '11×10', fill: '#e4d6a6', door: x + 5.5, south: north });
+  const privates = [priv(109, 12, true), priv(120, 12, true), priv(131, 12, true), priv(142, 12, true), priv(109, 24, false), priv(120, 24, false), priv(131, 24, false), priv(142, 24, false)];
+  let svg = `<svg class="plan" viewBox="0 0 ${162 * T} ${40 * T}" role="img" aria-label="แผนผังวางห้อง">`;
+  const r = (x, y, w, h, fill, extra = '') =>
+    `<rect x="${x * T}" y="${y * T}" width="${w * T}" height="${h * T}" fill="${fill}" ${extra}/>`;
+  const txt = (x, y, s, size, fill, anchor = 'middle', weight = 600) =>
+    `<text x="${x * T}" y="${y * T}" font-size="${size * T}" fill="${fill}" text-anchor="${anchor}" font-weight="${weight}">${s}</text>`;
+  // grass grid
+  for (let i = 0; i <= 160; i += 10) svg += `<line x1="${i * T}" y1="0" x2="${i * T}" y2="${40 * T}" stroke="#ffffff" stroke-opacity=".07"/>`;
+  for (let j = 0; j <= 40; j += 10) svg += `<line x1="0" y1="${j * T}" x2="${162 * T}" y2="${j * T}" stroke="#ffffff" stroke-opacity=".07"/>`;
+  // zones
+  svg += r(0, 0, 45, 40, '#d6584f', 'fill-opacity=".16"');
+  svg += r(105, 9, 53, 28, '#59c487', 'fill-opacity=".18" stroke="#8be0ad" stroke-dasharray="4 3"');
+  svg += txt(22.5, 30, 'โซนเสียงดัง', 2.3, '#ffb4ad');
+  svg += txt(24, 26.6, 'ทางเข้าจากลานหน้าบ้าน ▸', 1.6, '#ffffff', 'middle', 500);
+  svg += txt(131.5, 8, 'ปีกเงียบ (ห้องส่วนตัว 8 ห้อง)', 2.3, '#a6efc3');
+  // existing house + meeting room
+  svg += r(0, 0, 44, 24, '#cdbf9f', 'stroke="#3a3a50" stroke-width="3"');
+  svg += txt(22, 10.5, 'บ้านเดิม (โถง)', 3, '#3a3a50');
+  svg += txt(22, 14.5, 'ลานเกม วงป๊อกเด้ง วงดัมมี่', 2.1, '#5a4a3a', 'middle', 500);
+  svg += r(46, 6, 12, 15, '#c9c6ce', 'stroke="#3a3a50" stroke-width="3"');
+  svg += txt(52, 12.5, 'ห้องประชุม', 2.2, '#3a3a50');
+  svg += txt(52, 15.5, 'เดิม', 2.2, '#3a3a50');
+  svg += txt(52, 18.6, 'ประตูฝั่งซ้าย', 1.4, '#5b5b70', 'middle', 500);
+  // corridor
+  svg += r(44, 22, 113, 2, '#c8a87c', 'stroke="#8a6a3e" stroke-width="1"');
+  svg += txt(88, 23.4, 'ทางเดินหลัก', 1.5, '#5a3e1a', 'middle', 500);
+  svg += r(58, 8, 2, 14, '#c8a87c', 'stroke="#8a6a3e" stroke-width="1"');
+  const all = [...rooms, ...privates];
+  for (const rm of all) {
+    svg += r(rm.x, rm.y, rm.w, rm.h, rm.fill, 'stroke="#3a3a50" stroke-width="3"');
+    // door: a gap on the corridor side
+    const south = rm.south !== false;
+    const dy = south ? rm.y + rm.h : rm.y;
+    svg += r(rm.door - 1, dy - 0.6, 2, 1.2, '#c8a87c');
+    svg += txt(rm.x + rm.w / 2, rm.y + rm.h / 2 + 0.2, rm.name, rm.w > 15 ? 2.6 : 2.1, '#3a3a50');
+    svg += txt(rm.x + rm.w / 2, rm.y + rm.h / 2 + 3, rm.size, 1.8, '#5b5b70', 'middle', 500);
+  }
+  // distance arrow
+  svg += `<line x1="${44 * T}" y1="${38 * T}" x2="${109 * T}" y2="${38 * T}" stroke="#fff" stroke-opacity=".7" stroke-dasharray="3 3"/>`;
+  svg += txt(76, 37.2, 'ห่างลานเกมราว 65 ช่อง', 2, '#ffffff', 'middle', 500);
+  svg += txt(70, 5.5, 'ออฟฟิศติดห้องประชุมเดิม เดินข้ามไปได้', 1.8, '#d8f0e0', 'middle', 500);
+  svg += `<text x="${159 * T}" y="${39.2 * T}" text-anchor="end" font-size="${1.5 * T}" fill="#fff" fill-opacity=".6" font-weight="500">1 ช่อง = 16 px · มาตราส่วนจริง</text>`;
+  svg += '</svg>';
+  document.getElementById('plan').innerHTML = svg;
+</script>
+</body>
+</html>

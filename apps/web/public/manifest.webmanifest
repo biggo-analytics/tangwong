@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "ตั้งวง · บ้านล้อมวงของก๊วน",
+  "name": "ตั้งวง · ออฟฟิศพิกเซลของทีม",
   "short_name": "ตั้งวง",
-  "description": "บ้านพิกเซลให้ก๊วนเพื่อนมาล้อมวงเล่นไพ่ คุยเสียง วิดีโอ แชท และแชร์จอด้วยกัน ใช้ชิปในเกมเท่านั้น",
+  "description": "ออฟฟิศพิกเซลน่ารักให้ทีมและเพื่อนมานั่งทำงานด้วยกัน มีห้องส่วนตัวให้เคาะประตู ห้องประชุม แชท คุยเสียง วิดีโอ แชร์จอ และมุมพักเล่นไพ่",
   "lang": "th",
   "dir": "ltr",
   "start_url": "/?source=app",
@@ -11,24 +11,25 @@
   "orientation": "any",
   "background_color": "#12131C",
   "theme_color": "#4A4FE0",
-  "categories": ["games", "social", "entertainment"],
+  "categories": ["business", "productivity", "social"],
   "icons": [
-    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
-  ],
-  "shortcuts": [
     {
-      "name": "ตั้งวงป๊อกเด้ง",
-      "short_name": "ตั้งวง",
-      "url": "/?go=table",
-      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
     },
     {
-      "name": "นัดวงกับก๊วน",
-      "short_name": "นัดวง",
-      "url": "/?go=schedule",
-      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

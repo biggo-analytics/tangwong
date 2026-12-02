@@ -1,0 +1,1003 @@
+/* ---------- หาสายลับ: cozy cream cards on the app's panels (design: spy-pilot.html) ---------- */
+.spy-view {
+  --o: #343246;
+  --cream: #fbf3df;
+  --cream2: #f2e6c8;
+  --gold: #ffe08a;
+  --spyink: #2c2842;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.spy-main {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.spy-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 720px;
+  margin: 0 auto;
+  padding-bottom: 24px;
+}
+.spy-view .px {
+  display: inline-flex;
+  vertical-align: middle;
+  font-style: normal;
+}
+.spy-view .px svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+.spy-view button {
+  font: inherit;
+  cursor: pointer;
+}
+.spy-view button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* timer in the header */
+.spy-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 20px / 1 var(--f-display);
+  background: var(--cream);
+  color: var(--o);
+  border: 2px solid var(--o);
+  border-radius: 8px;
+  padding: 3px 12px;
+  margin-right: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.spy-timer[data-paused] {
+  background: var(--cream2);
+  opacity: 0.85;
+}
+
+/* flat buttons */
+.spy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 2px solid var(--o);
+  background: #fff;
+  color: var(--o);
+  border-radius: 8px;
+  padding: 6px 14px;
+  font: 600 14px var(--f-body);
+  box-shadow: 0 2px 0 var(--o);
+  touch-action: manipulation;
+}
+.spy-btn:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 var(--o);
+}
+.spy-btn.sm {
+  padding: 3px 10px;
+  font-size: 12.5px;
+}
+.spy-btn.primary,
+.spy-btn.accuse {
+  background: var(--gold);
+}
+.spy-btn.guess {
+  background: #ffc9c2;
+}
+.spy-btn.good {
+  background: #bfe8c8;
+}
+.spy-btn[aria-pressed="true"] {
+  background: var(--gold);
+}
+.spy-btn.big {
+  align-self: flex-start;
+  padding: 9px 22px;
+  font-size: 15.5px;
+}
+.spy-note {
+  margin: 0;
+  padding: 10px 14px;
+  background: var(--card);
+  border-radius: var(--r);
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+
+/* the players */
+.spy-chips {
+  list-style: none;
+  margin: 0;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 8px;
+  background: var(--card);
+  border-radius: var(--r);
+  box-shadow: var(--shadow-sm);
+}
+.spy-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 4px;
+  background: var(--cream);
+  color: var(--o);
+  border: 2px solid var(--o);
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  max-width: 100%;
+}
+.spy-chip.me {
+  background: var(--gold);
+}
+.spy-chip.target {
+  outline: 3px solid var(--chili);
+}
+.spy-chip.isspy {
+  background: #ffc9c2;
+}
+.spy-chip .spy-nm {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.spy-chip .spy-sc,
+.spy-chip .spy-tag {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: rgba(52, 50, 70, 0.1);
+}
+.spy-chip .spy-tag {
+  background: var(--o);
+  color: #fff;
+}
+.spy-chip .spy-x {
+  all: unset;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  cursor: pointer;
+  border-radius: 5px;
+}
+.spy-chip .spy-x:hover {
+  background: rgba(52, 50, 70, 0.14);
+}
+.spy-chip .spy-x .ico svg {
+  width: 12px;
+  height: 12px;
+}
+.spy-head {
+  width: 32px;
+  height: 40px;
+  background: var(--cream2);
+  border-radius: 5px;
+  image-rendering: pixelated;
+  flex: none;
+}
+.spy-seats {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.spy-seats .spy-lbl {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+/* setup */
+.spy-setup {
+  background: var(--cream);
+  color: #2e2a44;
+  border: 3px solid var(--o);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.25);
+}
+.spy-setup h3 {
+  margin: 0;
+  font: 600 20px var(--f-display);
+}
+.spy-setup .spy-sl {
+  margin: 0;
+  font-size: 12px;
+  color: #7a6f58;
+}
+.spy-seg {
+  display: flex;
+  gap: 6px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.spy-seg button {
+  flex: 1;
+  border: 2px solid var(--o);
+  background: #fff;
+  color: var(--o);
+  border-radius: 8px;
+  padding: 8px 4px;
+  font: 600 15px var(--f-body);
+  box-shadow: 0 2px 0 var(--o);
+}
+.spy-seg button[aria-pressed="true"] {
+  background: var(--gold);
+}
+.spy-setup .spy-hint {
+  margin: 0;
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  font-size: 12.5px;
+  background: var(--cream2);
+  border: 2px solid var(--o);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+.spy-setup .spy-chosen {
+  margin: 0;
+  font-size: 13px;
+}
+.spy-setup .spy-chosen.warn {
+  color: #a8412f;
+}
+
+/* my card (foldable panel) */
+.spy-mycard {
+  background: var(--cream);
+  color: #2e2a44;
+  border: 3px solid var(--o);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.spy-mycard.isspy {
+  background: var(--spyink);
+  border-color: #12101c;
+  color: #f3e9d2;
+}
+.spy-mycard .spy-fold {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.spy-mycard .spy-fold:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+.spy-mycard .spy-ft {
+  font-size: 12px;
+  color: #7a6f58;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.spy-mycard.isspy .spy-ft {
+  color: #b6a9d4;
+}
+.spy-mycard .spy-fs {
+  flex: 1;
+  font: 600 15px var(--f-display);
+}
+.spy-mycard.isspy .spy-fs {
+  color: #ff8a7a;
+}
+.spy-mycard .spy-car {
+  transition: transform 0.15s;
+}
+.spy-mycard[data-open="true"] .spy-car {
+  transform: rotate(180deg);
+}
+.spy-mycard .spy-fbody {
+  padding: 0 8px 8px;
+}
+.spy-mycard .spy-fbody[hidden] {
+  display: none;
+}
+
+/* the card itself */
+.spy-gcard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.spy-gcard .scene-box,
+.spy-result .scene-box {
+  align-self: center;
+  width: 100%;
+  max-width: 336px;
+  border: 2px solid var(--o);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #000;
+  line-height: 0;
+}
+.spy-gcard.spy .scene-box {
+  border-color: #12101c;
+}
+.spy-scene {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 112 / 80;
+  image-rendering: pixelated;
+}
+.gc-info {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.gc-nm {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.gc-nm small {
+  display: block;
+  font-size: 11.5px;
+  color: #7a6f58;
+  letter-spacing: 0.02em;
+}
+.spy-gcard.spy .gc-nm small {
+  color: #b6a9d4;
+}
+.gc-nm b {
+  font: 600 19px / 1.15 var(--f-display);
+}
+.spy-gcard.spy .gc-nm b {
+  color: #ff8a7a;
+}
+.spy-ico {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  background: var(--cream2);
+  border: 2px solid var(--o);
+  border-radius: 8px;
+  image-rendering: pixelated;
+}
+.spy-gcard.spy .spy-ico {
+  background: #3a3558;
+  border-color: #12101c;
+}
+.gc-role {
+  font-size: 15px;
+  padding: 6px 10px;
+  background: var(--cream2);
+  border: 2px solid var(--o);
+  border-radius: 8px;
+}
+.spy-gcard.spy .gc-role {
+  background: #3a3558;
+  border-color: #12101c;
+  color: #f3e9d2;
+}
+.gc-role b {
+  font-weight: 700;
+}
+.gc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 2px solid var(--o);
+  background: #fff;
+  color: var(--o);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font: 600 14px var(--f-body);
+  box-shadow: 0 2px 0 var(--o);
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.gc-btn:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 var(--o);
+}
+.spy-gcard[data-state="hidden"] .gc-btn {
+  background: var(--gold);
+}
+.spy-gcard.spy .gc-btn {
+  background: #4a4470;
+  color: #f3e9d2;
+  border-color: #12101c;
+  box-shadow: 0 2px 0 #12101c;
+}
+.spy-gcard.spy[data-state="hidden"] .gc-btn {
+  background: #6a5fa0;
+}
+.spy-gcard.compact .gc-nm b {
+  font-size: 17px;
+}
+.spy-gcard.compact .spy-ico {
+  width: 40px;
+  height: 40px;
+}
+.spy-gcard.compact .scene-box {
+  max-width: 280px;
+}
+
+/* the places still possible */
+.spy-notes {
+  padding: 8px 10px 10px;
+  background: var(--card);
+  border-radius: var(--r);
+  box-shadow: var(--shadow-sm);
+}
+.spy-notes .spy-nh {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+.spy-notes .spy-nh b {
+  font: 600 14px var(--f-display);
+}
+.spy-notes .spy-nh small {
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+.spy-notes .spy-locs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 5px;
+}
+.spy-notes .spy-loc {
+  border: 2px solid var(--o);
+  background: var(--cream);
+  color: var(--o);
+  border-radius: 6px;
+  padding: 3px 4px;
+  font-size: 12.5px;
+  font-weight: 500;
+  min-height: 30px;
+}
+.spy-notes .spy-loc.crossed {
+  background: #e6e0d2;
+  color: #8d8676;
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+  border-style: dashed;
+}
+.spy-notes .spy-loc.pick {
+  background: #ffc9c2;
+  font-weight: 700;
+}
+
+/* the foot with the actions */
+.spy-foot,
+.spy-vote {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  flex-wrap: wrap;
+  background: var(--card);
+  border-radius: var(--r);
+  box-shadow: var(--shadow-sm);
+}
+.spy-foot .spy-hint {
+  flex: 1 1 180px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.spy-vb {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.spy-vb.wrap {
+  flex-wrap: wrap;
+}
+
+/* a vote */
+.spy-vote {
+  flex-direction: column;
+  align-items: stretch;
+  border: 3px solid var(--o);
+  background: var(--cream);
+  color: #2e2a44;
+}
+.spy-vote .spy-vh {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.spy-vote .spy-vh b {
+  flex: 1;
+  font: 600 16px var(--f-display);
+}
+.spy-vote .spy-vt {
+  font: 600 16px var(--f-display);
+  font-variant-numeric: tabular-nums;
+}
+.spy-vote p {
+  margin: 0;
+  font-size: 13px;
+}
+.spy-vote .spy-vnote {
+  font-weight: 600;
+}
+.spy-ballots {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.spy-ballots li {
+  padding: 2px 9px;
+  border: 2px solid var(--o);
+  border-radius: 6px;
+  background: #fff;
+  font-size: 12.5px;
+}
+.spy-ballots li.yes {
+  background: #bfe8c8;
+}
+.spy-ballots li.no {
+  background: #f6dcd2;
+}
+
+/* the result */
+.spy-result {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: var(--cream);
+  color: #2e2a44;
+  border: 3px solid var(--o);
+  border-radius: 12px;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.25);
+}
+.spy-result .spy-verdict {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 2px solid var(--o);
+  border-radius: 8px;
+  background: var(--cream2);
+}
+.spy-result .spy-verdict b {
+  font: 600 18px / 1.25 var(--f-display);
+}
+.spy-result .spy-verdict span {
+  font-size: 13px;
+}
+.spy-result .spy-verdict strong {
+  font: 600 15px var(--f-display);
+}
+.spy-result .spy-verdict.won {
+  background: #cdeccf;
+}
+.spy-result .spy-verdict.lost {
+  background: #f6dcd2;
+}
+.spy-result .spy-rp {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.spy-result .spy-rp .scene-box {
+  flex: 1 1 220px;
+  max-width: 280px;
+  align-self: auto;
+}
+.spy-result .spy-rp-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.spy-result .spy-rp-text small {
+  font-size: 11.5px;
+  color: #7a6f58;
+}
+.spy-result .spy-rp-text b {
+  font: 600 19px / 1.2 var(--f-display);
+  margin-bottom: 6px;
+}
+.spy-rtab {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.spy-rtab li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px 3px 4px;
+  background: #fff;
+  border: 2px solid var(--o);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.spy-rtab li.isspy {
+  background: #ffc9c2;
+}
+.spy-rtab .spy-nm {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.spy-rtab .spy-role {
+  color: #7a6f58;
+}
+.spy-rtab .spy-pt {
+  font-variant-numeric: tabular-nums;
+}
+.spy-rtab em {
+  font-style: normal;
+  font-size: 11.5px;
+  color: #7a6f58;
+  min-width: 50px;
+  text-align: right;
+}
+
+@media (max-width: 560px) {
+  .spy-col {
+    gap: 8px;
+  }
+  .spy-foot .spy-hint {
+    flex-basis: 100%;
+  }
+  .spy-timer {
+    font-size: 17px;
+    padding: 2px 8px;
+  }
+}
+
+/* ---------- voice on the chips, mic button and the table chat (design: spy-talk-pilot.html) ---------- */
+
+/* ก: who is talking, on the player chips */
+.spy-chip {
+  position: relative;
+  transition: box-shadow 0.2s;
+}
+.spy-chip .spy-vo {
+  display: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  flex: none;
+}
+.spy-chip .spy-vo .pxi {
+  width: 13px;
+  height: 13px;
+}
+.spy-chip.talking {
+  box-shadow:
+    0 0 0 3px rgba(45, 181, 99, 0.38),
+    0 0 14px rgba(45, 181, 99, 0.5);
+  animation: spy-glow 1.4s ease-in-out infinite;
+}
+.spy-chip.talking .spy-head {
+  box-shadow: 0 0 0 2px var(--leaf);
+}
+.spy-chip.talking .spy-vo {
+  display: grid;
+  background: var(--leaf);
+  color: #fff;
+  border: 2px solid var(--o);
+  animation: spy-pop 0.7s ease-in-out infinite alternate;
+}
+.spy-chip.muted {
+  background: #ece6d6;
+}
+.spy-chip.muted .spy-head {
+  opacity: 0.6;
+}
+.spy-chip.muted .spy-vo {
+  display: grid;
+  background: #ffc9c2;
+  color: #b3261e;
+  border: 2px solid var(--o);
+}
+@keyframes spy-glow {
+  50% {
+    box-shadow:
+      0 0 0 4px rgba(45, 181, 99, 0.22),
+      0 0 20px rgba(45, 181, 99, 0.65);
+  }
+}
+@keyframes spy-pop {
+  to {
+    transform: scale(1.12);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spy-chip.talking,
+  .spy-chip.talking .spy-vo {
+    animation: none;
+  }
+}
+
+/* ข: mic toggle next to the timer, same cream/dark-border look */
+.spy-mic {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 13.5px var(--f-body);
+  color: var(--o);
+  background: #bfe8c8;
+  border: 2px solid var(--o);
+  border-radius: 8px;
+  padding: 4px 11px;
+  margin-right: 4px;
+  box-shadow: 0 2px 0 var(--o);
+  touch-action: manipulation;
+}
+.spy-mic .pxi {
+  width: 18px;
+  height: 18px;
+}
+.spy-mic[aria-pressed="false"] {
+  background: #ffc9c2;
+}
+.spy-mic:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 var(--o);
+}
+.spy-mic.hearing .pxi {
+  animation: spy-pop 0.5s ease-in-out infinite alternate;
+}
+
+/* ค: table-only chat */
+.spy-chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--card);
+  border-radius: var(--r);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+.spy-chat .spy-ch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 2px solid var(--o);
+  background: var(--cream);
+  color: var(--o);
+}
+.spy-chat .spy-ch b {
+  font: 600 14px var(--f-display);
+}
+.spy-chat .spy-ch .spy-only {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: rgba(52, 50, 70, 0.1);
+  white-space: nowrap;
+}
+.spy-chat .spy-ch .spy-fold-btn {
+  all: unset;
+  margin-left: auto;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 2px solid var(--o);
+  background: #fff;
+}
+.spy-chat .spy-ch .spy-new {
+  background: var(--chili);
+  color: #fff;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 0 6px;
+  border-radius: 999px;
+}
+.spy-chat .spy-log {
+  list-style: none;
+  margin: 0;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.spy-chat .spy-msg {
+  max-width: 88%;
+  align-self: flex-start;
+  background: var(--cream);
+  color: var(--o);
+  border: 2px solid var(--o);
+  border-radius: 10px 10px 10px 3px;
+  padding: 4px 9px;
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+.spy-chat .spy-msg small {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: #7a6f58;
+}
+.spy-chat .spy-msg.me {
+  align-self: flex-end;
+  background: var(--gold);
+  border-radius: 10px 10px 3px 10px;
+}
+.spy-chat .spy-msg.me small {
+  display: none;
+}
+.spy-chat .spy-sys {
+  align-self: center;
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+.spy-chat .spy-in {
+  display: flex;
+  gap: 6px;
+  padding: 8px 10px;
+  border-top: 2px solid var(--o);
+  background: var(--cream2);
+}
+.spy-chat .spy-in input {
+  flex: 1;
+  min-width: 0;
+  font: 500 14px var(--f-body);
+  color: var(--o);
+  background: #fff;
+  border: 2px solid var(--o);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+.spy-chat .spy-in input::placeholder {
+  color: #9b9078;
+}
+.spy-chat[data-open="false"] .spy-log,
+.spy-chat[data-open="false"] .spy-in {
+  display: none;
+}
+.spy-chat[data-open="false"] .spy-ch {
+  border-bottom: 0;
+}
+.spy-chat .spy-last {
+  display: none;
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.spy-chat[data-open="false"] .spy-last {
+  display: block;
+}
+.spy-chat[data-open="false"] .spy-only {
+  display: none;
+}
+
+/* the accuse bar sits in the column on wide screens; the phone copy is shown only by the media query below */
+.spy-foot-dock {
+  display: none;
+}
+
+/* placement: desktop = right column (like the real table view); phone = bottom sheet in the grid's 3rd row */
+.spy-view.has-chat {
+  grid-template-columns: minmax(0, 1fr) 300px;
+}
+.spy-view.has-chat .spy-chat {
+  grid-column: 2;
+  grid-row: 2;
+}
+.spy-view.has-chat[data-chat="closed"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.spy-view.has-chat[data-chat="closed"] .spy-chat {
+  grid-column: 1;
+  grid-row: 3;
+  align-self: end;
+}
+@media (max-width: 560px) {
+  .spy-view.has-chat {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .spy-view.has-chat .spy-chat,
+  .spy-view.has-chat[data-chat="closed"] .spy-chat {
+    grid-column: 1;
+    grid-row: 4;
+  }
+  .spy-view.has-chat[data-chat="closed"] .spy-chat {
+    height: auto;
+  }
+  .spy-view.has-chat[data-chat="open"] .spy-chat {
+    height: min(250px, 36vh);
+  }
+  .spy-view.has-chat .spy-main {
+    padding-bottom: 4px;
+  }
+  /* the accuse bar gets its own row between the game and the chat, so it never covers the card */
+  .spy-view.has-chat {
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+  }
+  .spy-view.has-chat .spy-foot-in {
+    display: none;
+  }
+  .spy-view.has-chat .spy-foot-dock {
+    display: block;
+    grid-column: 1;
+    grid-row: 3;
+  }
+  .spy-mic .spy-ml {
+    display: none;
+  }
+  .spy-mic {
+    padding: 4px 8px;
+  }
+  .spy-view .t-tools {
+    flex-wrap: nowrap;
+    flex: none;
+  }
+  .spy-view .t-title {
+    flex: 1 1 0;
+  }
+  .spy-view .t-title h2 {
+    font-size: 15px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    /* the display font's first Thai letter reaches left of its box: room so it is not cut */
+    padding-left: 3px;
+  }
+  .spy-view .t-head .btn.sm {
+    padding: 6px 8px;
+  }
+  /* the back button shows only its arrow on a phone, so the table name fits */
+  .spy-view .t-back-l {
+    display: none;
+  }
+  .spy-view .spy-timer {
+    margin-right: 0;
+  }
+}
+/* wide screens: the game fills the space beside the chat instead of a centred 720px strip */
+.spy-view.has-chat .spy-col {
+  max-width: none;
+}
+.spy-view.has-chat[data-chat="closed"] .spy-col {
+  max-width: 720px;
+}
+.spy-chip .spy-vo[data-voice] {
+  flex: none;
+}

@@ -1,12 +1,99 @@
 import { signal } from '@preact/signals';
-import type { Dir, Emote, Look, ThrowItem } from '@tangwong/protocol';
+import {
+  boxOnLand,
+  type Check,
+  checkCorridor,
+  checkLand,
+  checkLandDel,
+  checkPlan,
+  checkPrefab,
+  checkRoom,
+  checkRoomEdit,
+  checkRoomMove,
+  checkWall,
+  checkWallDel,
+  DESK_MAX_ITEMS,
+  type Derived,
+  type Dir,
+  derive,
+  deskPlace,
+  deskSpot,
+  deskSurface,
+  deskTable,
+  deskTableInFront,
+  deskTopWidth,
+  EMPTY_LAYOUT,
+  type Emote,
+  isDeskItem,
+  isPrivateZone,
+  isRoomZone,
+  LAND_TAP,
+  type Layout,
+  type LayoutReason,
+  LEGACY_BY,
+  type Look,
+  MAX_DECOR,
+  onDeskTop,
+  type Pose,
+  planBounds,
+  planById,
+  planRoom,
+  plateText,
+  prefabById,
+  type Room,
+  roomFloor,
+  roomZone,
+  type Status,
+  type TableSummary,
+  type ThrowItem,
+  TILE,
+  type TileRect,
+  toggleDoor,
+  wallAt,
+} from '@tangwong/protocol';
 import * as A from '../art/art.js';
+import { setSeats, setTag } from '../art/board-set';
+import {
+  DECOR_BY_ID,
+  type DecorItem,
+  decorAs,
+  decorFacing,
+  decorFrame,
+  decorHasTurns,
+  decorNextView,
+  decorNow,
+  decorPic,
+  decorSize,
+  decorSolid,
+  decorSolids,
+  decorUse,
+  drawDecor,
+  loadDecor,
+  type SetLive,
+  STRETCH_MAX,
+  STRETCH_MIN,
+  TOP_BIAS,
+} from '../art/decor';
+import { gameHit, gameNear, gameSeats, type PieceSeat } from '../art/game-set';
+import { BOX, carryMode, POSE_DEFS } from '../art/poses';
+import { spySeats } from '../art/spy-set';
 import type { HouseSession } from '../lib/house';
 import type { LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
 import { mode } from '../lib/store';
-import { clamp } from '../lib/util';
+import { clamp, storeGet } from '../lib/util';
+import { type Actor, type DoorState, doorSolids, liveDoors, nudgeX, stepDoors } from './auto-door';
+import { type Box, type BoxPiece, boxOf, pickInBox } from './boxselect';
+import { deleteDecor } from './decor-tools';
+import { DESK_PUSH_MS, walksIntoChair } from './desk-walk';
+import { DOOR_SHEET, DoorArt } from './door-art';
+import { loadRooms, type PlotArt, paintOpening, paintPlots } from './layout';
 import { ensurePerson, pidOf } from './people';
+import { pickPiece } from './pick';
+import { drawPosed } from './pose-draw';
+import { type PoseNow, PoseTracker } from './pose-track';
+import { planRoomArt, prefabArt } from './prefab-art';
+import { seatDepth, seatPose, showsLegs } from './seat';
 
 export const EMOJI: Record<Emote, string> = {
   wave: '👋',
@@ -18,18 +105,162 @@ export const EMOJI: Record<Emote, string> = {
   wow: '😮',
   pray: '🙏',
 };
+/** Is (x, y) inside the box [x, y, w, h]? */
+const inBox = (b: [number, number, number, number], x: number, y: number) =>
+  x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3];
 export const ITEMS: Record<ThrowItem, { name: string; spin: number; react: string[] }> = {
   egg: { name: 'ไข่', spin: 540, react: ['เฮ้ย!', 'ไข่อีกแล้ว', 'เดี๋ยวเหอะ'] },
   slipper: { name: 'รองเท้าแตะ', spin: 900, react: ['โอ๊ย!', 'ใครปาาา', 'ป๊าบ!'] },
   flower: { name: 'ดอกไม้', spin: 360, react: ['เขินนะ', 'ขอบใจจ้า', 'ว้าย'] },
   heart: { name: 'หัวใจ', spin: 0, react: ['รักเหมือนกัน', '❤️', 'ฮิ้ววว'] },
 };
-export const STATUS_HEX = { free: '#3DDC84', busy: '#F2B92E', away: '#9AA0B5' } as const;
+export const STATUS_HEX: Record<Status, string> = {
+  free: '#3DDC84',
+  focus: '#F08A24',
+  lunch: '#F2B92E',
+  meeting: '#E5484D',
+  busy: '#F2B92E',
+  away: '#9AA0B5',
+  work: '#2F7BE0',
+};
+export const STATUS_TEXT: Record<Status, string> = {
+  free: 'ว่าง',
+  focus: 'โฟกัส อย่าเพิ่งกวน',
+  lunch: 'พักกินข้าว',
+  meeting: 'ติดประชุม',
+  busy: 'ไม่ว่าง',
+  away: 'ไม่อยู่',
+  work: 'กำลังทำงาน',
+};
 /** People inside a private zone hear only each other (the server applies the same rule to near chat). */
 export const PRIVATE_ZONES = new Set(['whisper', 'meet']);
 /** Most peers this client opens voice/video links to (the mesh grows as n²; an SFU is the next step). */
 export const MAX_MEDIA_LINKS = 8;
+/** How far the map zooms (pixels per map pixel) and one step of the wheel, a pinch, + or -. */
+/** In start(): a painted frame slower than SLOW_PAINT_MS halves the canvas resolution; still slower than SLOW_SKIP_MS, it also paints only some frames (never waiting longer than the cap). */
+const SLOW_PAINT_MS = 80;
+const SLOW_SKIP_MS = 150;
+const MAX_PAINT_GAP_MS = 1500;
+const ZOOM_MIN = 1;
+const ZOOM_MAX = 5;
+const ZOOM_STEP = 0.5;
 const WHISPER_DOOR: A.Rect = [528, 300, 6, 22];
+/** The two-person circle: whoever picks it talks only with the one person nearest to them. */
+const DUO_RING = 40;
+/** One colour per talk group (by group id), the same for everyone who looks. */
+const GROUP_COLS = ['#3DDC84', '#F08A24', '#5B9BE5', '#E5859B', '#C9A24A'];
+/** Voice circle sizes offered in the voice settings (world px; one floor tile is 16). */
+export const VOICE_RINGS = [
+  { px: DUO_RING, name: 'สองคน', dot: 4 },
+  { px: 72, name: 'เล็ก', dot: 7 },
+  { px: 112, name: 'กลาง', dot: 10 },
+  { px: 160, name: 'กว้าง', dot: 14 },
+] as const;
+
+/** Things drawn into the map you can click to sit on: the meeting chairs and the hammock (the stools are furniture now). */
+const CHAIRS = (() => {
+  let list: { x: number; y: number; dir: Dir; r: A.Rect }[] | null = null;
+  return () =>
+    (list ??= [
+      ...A.MEET_SEATS.map(([x, y, dir]) => ({ x, y, dir, r: [x - 7, y - 14, 14, 18] as A.Rect })),
+      { x: HAMMOCK.x, y: HAMMOCK.y, dir: 'down' as Dir, r: [280, 205, 48, 18] as A.Rect },
+    ]);
+})();
+
+/** Where "นอนเล่นในเปลญวน" puts you (House.tsx sits you here); anyone sitting here is drawn lying down. */
+export const HAMMOCK = { x: 306, y: 214 } as const;
+
+/** Three puffs of steam rising from the pot of the charcoal stove standing at (x, base). */
+function drawSteam(g: CanvasRenderingContext2D, now: number, x: number, base: number) {
+  g.fillStyle = '#F4F4F4';
+  for (let i = 0; i < 3; i++) {
+    const p = (now / 900 + i / 3) % 1;
+    g.globalAlpha = 1 - p;
+    g.fillRect(x + 11 + Math.round(Math.sin(p * 6 + i) * 2), base - 32 - Math.round(p * 16), 2, 2);
+  }
+  g.globalAlpha = 1;
+}
+
+/** Someone lying in the hammock: the standing sprite on its back (head to the left), swaying gently. */
+function drawInHammock(g: CanvasRenderingContext2D, img: CanvasImageSource, now: number) {
+  const sway = Math.sin(now / 900);
+  g.save();
+  g.translate(304, 213 + sway * 0.8);
+  g.rotate(-Math.PI / 2 + sway * 0.05);
+  g.drawImage(img, -9, -Math.floor((img as HTMLCanvasElement).height / 2));
+  g.restore();
+  // the near edge of the cloth over the body, so they lie in it rather than on top
+  const cloth = ['#C8372D', '#E7B12F', '#2F9D57', '#2D4BA0'];
+  const dy = Math.round(sway * 0.8);
+  for (let i = 0; i < 48; i++) {
+    g.fillStyle = cloth[(i >> 2) % 4]!;
+    g.fillRect(280 + i, 217 + Math.round(2 * Math.sin((Math.PI * i) / 48)) + dy, 1, 3);
+  }
+}
+/** Someone lying on a futon (head to the left, or to the right when it is mirrored), with a little "z z z". */
+function drawOnFuton(
+  g: CanvasRenderingContext2D,
+  img: CanvasImageSource,
+  bed: { x: number; y: number; flip: boolean },
+  now: number,
+) {
+  const side = bed.flip ? 1 : -1;
+  g.save();
+  g.translate(bed.x, bed.y + 1);
+  g.rotate((side * Math.PI) / 2);
+  g.drawImage(img, -9, -Math.floor((img as HTMLCanvasElement).height / 2));
+  g.restore();
+  drawSleepBubbles(g, bed, now);
+}
+
+/** The z's rising over a sleeper and, now and then, a dream cloud. */
+function drawSleepBubbles(g: CanvasRenderingContext2D, bed: { x: number; y: number; flip: boolean }, now: number) {
+  const side = bed.flip ? 1 : -1;
+  g.fillStyle = '#FFFFFF';
+  g.textBaseline = 'alphabetic';
+  for (let i = 0; i < 3; i++) {
+    const ph = (now / 1400 + i / 3) % 1;
+    g.globalAlpha = 1 - ph;
+    g.font = `700 ${4 + i}px sans-serif`;
+    g.fillText('z', bed.x + side * 11 + ph * 6 * -side + i, bed.y - 8 - ph * 10);
+  }
+  g.globalAlpha = 1;
+  // now and then a dream: a little thought cloud with a picture in it (a chip, a heart or a star)
+  const cycle = (now / 9000 + (bed.x % 7) / 7) % 1;
+  if (cycle > 0.55) {
+    const t = (cycle - 0.55) / 0.45;
+    const bx = bed.x - side * 12;
+    const by = bed.y - 18;
+    g.globalAlpha = Math.min(1, t * 4, (1 - t) * 4);
+    g.fillStyle = '#FFFFFF';
+    g.fillRect(bed.x - side * 5, bed.y - 9, 1, 1);
+    g.fillRect(bed.x - side * 8, bed.y - 12, 2, 2);
+    g.fillRect(bx - 6, by - 4, 13, 8);
+    g.fillRect(bx - 5, by - 5, 11, 10);
+    const dream = Math.floor(now / 9000 + bed.x) % 3;
+    if (dream === 0) {
+      g.fillStyle = '#C9A24A';
+      g.fillRect(bx - 2, by - 2, 5, 4);
+      g.fillRect(bx - 1, by - 3, 3, 6);
+    } else if (dream === 1) {
+      g.fillStyle = '#E5484D';
+      g.fillRect(bx - 2, by - 2, 2, 2);
+      g.fillRect(bx + 1, by - 2, 2, 2);
+      g.fillRect(bx - 2, by - 1, 5, 2);
+      g.fillRect(bx - 1, by + 1, 3, 1);
+      g.fillRect(bx, by + 2, 1, 1);
+    } else {
+      g.fillStyle = '#F2B92E';
+      g.fillRect(bx, by - 3, 1, 7);
+      g.fillRect(bx - 3, by, 7, 1);
+      g.fillRect(bx - 1, by - 1, 3, 3);
+    }
+    g.globalAlpha = 1;
+  }
+}
+
+/** What you are doing at a placed piece: it sets your status while it lasts. */
+export type Activity = 'eat' | 'sleep';
 const SPAWN = { x: 344, y: 386 };
 
 interface Self {
@@ -55,7 +286,24 @@ interface Ctx {
   media: LocalMedia;
   mesh: Mesh;
   me: { uid: string; name: string; look: Look };
-  status: () => 'free' | 'busy' | 'away';
+  status: () => Status;
+  /** The status shown on my own name tag (it reads "กำลังทำงาน" at a desk); `status` is what I picked and is sent. */
+  shownStatus?: () => Status;
+  /** Someone clicked an office chair (or the desk by it): its furniture id and where on screen. */
+  onDesk?: (chair: number, at: { x: number; y: number }) => void;
+  /** Someone tapped the name plate of a private room: its id and where on screen. */
+  onPlate?: (room: number, at: { x: number; y: number }) => void;
+  /** I walked into an office chair: ask the house to sit me there. */
+  onDeskWalk?: (chair: number) => void;
+  /**
+   * Someone clicked a board-game set (or a game spot), or I walked up to one: its furniture id and where on screen (client
+   * px). `seat` is the table seat of the chair a double click landed on (sit there at once instead of asking).
+   */
+  onBoardSet?: (id: number, at: { x: number; y: number }, seat?: number) => void;
+  /** "What I'm up to" shown above my name ('' for none). */
+  label: () => string;
+  /** Who I talk with one-to-one (sid, 0 for nobody). */
+  pair: () => number;
   inCall: () => boolean;
   locked: () => boolean;
   /** A full-screen view (the meeting room) is open: arrow keys must not walk the character away. */
@@ -65,12 +313,84 @@ interface Ctx {
   /** Someone clicked a spot on the map (e.g. the meeting whiteboard). Return true when it was handled. */
   onSpot?: (spot: string) => boolean;
   onPerson: (sid: number, at: { x: number; y: number }) => void;
+  /** Escape (or the เลิกวาง button) stopped placing. */
+  onPlaceCancel?: () => void;
+  /** A right-click turn did not fit where the piece stands. */
+  onTurnBlocked?: () => void;
+  /** A click to drop a piece being moved landed on a spot that is not allowed. */
+  onMoveBlocked?: () => void;
 }
+export interface PlacedDecor {
+  id: number;
+  item: string;
+  x: number;
+  y: number;
+  turn?: number;
+  flip?: boolean;
+  /** A lamp that is lit. */
+  on?: boolean;
+  /** Size of a stretchable table (map px). */
+  w?: number;
+  h?: number;
+  /** When it was placed (ms): trees grow from this. Left out = fully grown. */
+  at?: number;
+  /** A small piece on a desk top: the chair id of that desk. */
+  desk?: number;
+  /** A board-game set: its table's id. */
+  table?: string;
+  /** Who placed it (LEGACY_BY: the first house's own furniture, which every house starts with). */
+  by?: string;
+}
+export type BuildTool = 'hand' | 'land' | 'room' | 'prefab' | 'corridor' | 'door' | 'wall' | 'edit' | 'move' | 'del';
+/** The land plot, room or corridor being drawn: its tiles, whether the house would take it, and if not why. */
+export interface BuildGhost {
+  tool: 'land' | 'room' | 'prefab' | 'plan' | 'corridor' | 'door' | 'wall' | 'edit' | 'move';
+  rect: TileRect;
+  /** prefab: which ready-made room. */
+  prefab?: string;
+  /** plan: which whole plan (its rect is the box around all of it). */
+  plan?: string;
+  /** edit and move: the room being changed. */
+  room?: number;
+  /** The door tool: open a door here, or close the hand-made one that is there. The wall tool: draw or erase. */
+  action?: 'add' | 'remove';
+  ok: boolean;
+  reason?: LayoutReason;
+  /** Placed (a tap or the end of a drag), so the confirm button works on it. */
+  pinned: boolean;
+}
+/** Default sizes (tiles) of a room or corridor made with a single tap. */
+const TAP_ROOM = { w: 10, h: 8 } as const;
+const TAP_CORRIDOR = { w: 2, h: 4 } as const;
+const TAP_WALL = { w: 4, h: 1 } as const;
+/** The ground outside the first house's map once land has been added: dark, so the edge of the estate shows. */
+const VOID = '#1F3F36';
+/** Furniture snaps to this grid (map px). */
+const DECOR_GRID = 4;
+const snap = (n: number) => Math.round(n / DECOR_GRID) * DECOR_GRID;
+const overlap = (a: A.Rect, b: A.Rect) =>
+  a[0] < b[0] + b[2] && a[0] + a[2] > b[0] && a[1] < b[1] + b[3] && a[1] + a[3] > b[1];
 export interface MeetMarks {
   speaker: string | null;
   hands: ReadonlyMap<string, number>;
 }
 const GOLD = '#F2B92E';
+/** How fast the arrow keys pan the camera while decorating or building: map px per second at zoom 1 (scaled by zoom). */
+const PAN_SPEED = 480;
+/** A press that moves less than this (screen px) is a click, not a drag. */
+const DRAG_SLOP = 4;
+/** A press this long (ms) counts as a long press: box selection in decorate mode, the room menu in build mode. */
+const LONG_PRESS_MS = 450;
+/** Resize handles: drawn size and finger-friendly hit radius (screen px). */
+const HANDLE_PX = 8;
+const HANDLE_HIT_PX = 14;
+/** The warm light of a lit lamp: radius (map px) by lamp height. */
+const lampLight = (d: DecorItem, x: number, y: number): A.Light => ({
+  x: x + d.w / 2,
+  y: y - d.h + 5,
+  r: d.h > 24 ? 46 : 34,
+  c: '255,214,140',
+});
 const TALK = '#2DB563';
 
 const itemCache = new Map<string, HTMLCanvasElement>();
@@ -92,6 +412,37 @@ function itemSprite(name: string): HTMLCanvasElement {
   return c;
 }
 
+/** Icons of a door plate, drawn on the canvas from the same shapes as the mockup (24 × 24 box). */
+const PLATE_SHAPES = {
+  lock: ['M7 11h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2z', 'M8 11V8a4 4 0 0 1 8 0v3'],
+  unlock: ['M7 11h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2z', 'M8 11V8a4 4 0 0 1 7.6-1.7'],
+  key: ['M12 15a4 4 0 1 1-8 0a4 4 0 1 1 8 0z', 'M11 12l8-8M16 7l3 3'],
+} as const;
+const plateIcons = new Map<string, Path2D[]>();
+/** The plate icon's paths (made on first use: tests without a canvas never need them). */
+const plateIcon = (name: keyof typeof PLATE_SHAPES): Path2D[] => {
+  let p = plateIcons.get(name);
+  if (!p) {
+    p = PLATE_SHAPES[name].map((d) => new Path2D(d));
+    plateIcons.set(name, p);
+  }
+  return p;
+};
+type PlateState = 'vacant' | 'open' | 'locked';
+interface Plate {
+  room: number;
+  /**
+   * Where the plate hangs, in map px. `wall`: on the wall face beside the door, its left edge at x and its middle at y
+   * (never over the doorway). Otherwise it floats with the middle of its bottom edge at (x, y).
+   */
+  x: number;
+  y: number;
+  wall: boolean;
+  text: string;
+  state: PlateState;
+  mine: boolean;
+}
+
 function rrect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, c: string) {
   g.fillStyle = c;
   g.beginPath();
@@ -103,14 +454,44 @@ function rrect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: 
  * The pixel house: input, movement with collision, camera, rendering of people (with live camera tiles over
  * heads when in earshot), throws and emotes, voice range for the WebRTC mesh, and position/state sync.
  */
+/** A piece I carry in decorate mode: picked up with E (lift frames), carried over my head, put down with E. */
+interface CarryState {
+  piece: PlacedDecor;
+  d: DecorItem;
+  turn: number;
+  flip: boolean;
+  phase: 'pick' | 'hold' | 'put';
+  t0: number;
+  /** Where it goes (map px, bottom-left corner) once it is put down. */
+  spot?: { x: number; y: number };
+  sent?: boolean;
+}
+
 export class World {
   readonly zone = signal<A.Zone>(A.UNDER);
   readonly nearby = signal<number[]>([]);
+  /** The clickable spot (A.SPOTS) we stand right next to, if any: lets E open it too. */
+  readonly nearSpot = signal<string | null>(null);
   /** People left out of the mesh because of {@link MAX_MEDIA_LINKS}. */
   readonly capped = signal(0);
   readonly zoomLevel = signal(2.5);
-  radius = 112;
+  /** Where the zoom is gliding to; zoomLevel follows it a little every frame. */
+  private zoomTo = 2.5;
+  /** My voice circle (world px), kept between visits. */
+  radius = VOICE_RINGS.some((r) => r.px === storeGet<number>('tw-ring', 112)) ? storeGet<number>('tw-ring', 112) : 112;
   self: Self = { ...SPAWN, dir: 'up', walk: 0, moving: false, sit: false };
+  /** The pose I hold until I walk (everyone sees it: it travels with my state). */
+  readonly pose = signal<'' | Pose>('');
+  private poseTracker = new PoseTracker();
+  /** At a desk chair: now and then the phone comes out (a few minutes apart, never while I talk). */
+  private deskSeat = false;
+  private autoPhone = false;
+  private nextDeskPhone = 0;
+  private deskPhoneUntil = 0;
+  /** Decorating: the piece I carry over my head (picked up with E, put down with E), and how far that has got. */
+  private carry: CarryState | null = null;
+  /** The catalog id of the piece I carry (empty when none); the toolbar reads it. */
+  readonly carrying = signal('');
   private g: CanvasRenderingContext2D | null = null;
   private S = 3;
   private dpr = 1;
@@ -133,6 +514,161 @@ export class World {
   private videos = new Map<string, HTMLVideoElement>();
   private videoHost: HTMLElement;
   private ncv = A.mk(1, 1);
+  private decor: PlacedDecor[] = [];
+  private decorImg: HTMLImageElement | null = null;
+  private decorMode = false;
+  /** Desk-top editing: the desk (its chair id) I am dressing, the catalog piece I carry and the placed piece selected. */
+  readonly deskEdit = signal<number | null>(null);
+  readonly deskPick = signal<string | null>(null);
+  readonly deskSel = signal<number | null>(null);
+  private deskDrag: { id: number; sx: number; sy: number; moved: boolean } | null = null;
+  private deskZoom = 0;
+  /** Room builder: land, rooms and corridors on top of the first house. */
+  private buildMode = false;
+  private layout: Layout = EMPTY_LAYOUT;
+  private geo: Derived = derive(EMPTY_LAYOUT);
+  /** The same layout with its north and south doorways shut: what the plots are painted from (the doors go on top). */
+  private geoClosed: Derived = derive(EMPTY_LAYOUT, { closed: true });
+  /** The automatic doors, with their frames. */
+  private doors: DoorState[] = [];
+  private doorArt = new DoorArt();
+  private doorSheet = false;
+  private plots: PlotArt[] = [];
+  private roomsImg: HTMLImageElement | null = null;
+  private geoZones = new Map<string, A.Zone>();
+  private roomLabels: [number, number, string][] = [];
+  /** The plates over the doors of private rooms (vacant, open or locked). */
+  private plates: Plate[] = [];
+  /** Where each plate was drawn last frame, in canvas px (for taps). */
+  private plateBoxes: { room: number; x: number; y: number; w: number; h: number }[] = [];
+  /** A locked room I just walked into the door of (to knock on), or null. */
+  readonly bump = signal<number | null>(null);
+  private bumpAt = { x: 0, y: 0 };
+  readonly buildTool = signal<BuildTool>('hand');
+  /** The กำแพง tool: erase instead of draw. */
+  readonly wallErase = signal(false);
+  /** The room, land or corridor being drawn (nothing is sent until it is confirmed). */
+  readonly ghost = signal<BuildGhost | null>(null);
+  /** The ready-made room picked in the build panel (its ghost follows the pointer). */
+  readonly prefabPick = signal<string | null>(null);
+  /** The whole plan picked in the build panel: its ghost sits at the plan's own place on the map. */
+  readonly planPick = signal<string | null>(null);
+  /** What the delete tool picked, waiting for a confirmation. */
+  readonly delPick = signal<{
+    kind: 'room' | 'corridor' | 'land';
+    id: number;
+    name: string;
+    /** A plot that cannot go yet (nothing may stand on it; the rest must stay connected). */
+    reason?: LayoutReason;
+  } | null>(null);
+  /** The room picked by the ปรับห้อง tool (its edge handles show). */
+  readonly editSel = signal<number | null>(null);
+  /** Name and styles typed in the panel for the selected room. */
+  editStyle = { floor: 0, wall: 0, name: '' };
+  /** Style of the next room or corridor (the build panel keeps these up to date). */
+  buildStyle = { floor: 0, wall: 0, name: '' };
+  private buildGesture: {
+    pid: number;
+    sx: number;
+    sy: number;
+    lx: number;
+    ly: number;
+    tile: { x: number; y: number };
+    moved: boolean;
+    /** edit: which edge is being dragged, and the room as it was; move: the room and where it was grabbed. */
+    handle?: 'l' | 'r' | 't' | 'b';
+    room?: number;
+    base?: TileRect;
+  } | null = null;
+  private growCheckedAt = 0;
+  private growClock = 0;
+  private growSig = '';
+  private placing: { d: DecorItem; turn: number; flip: boolean } | null = null;
+  /** The placed piece being dragged: grab offset from its bottom-left corner, and its turn/flip. */
+  private drag: {
+    id: number;
+    d: DecorItem;
+    turn: number;
+    flip: boolean;
+    dx: number;
+    dy: number;
+    w?: number;
+    h?: number;
+  } | null = null;
+  /** A stretch table being resized by a handle: the live size, with its top-left corner fixed (so the base line moves). */
+  private sizing: {
+    id: number;
+    d: DecorItem;
+    handle: 'se' | 'e' | 's';
+    x: number;
+    top: number;
+    w: number;
+    h: number;
+    turn: number;
+    flip: boolean;
+  } | null = null;
+  /** The live size shown in the toolbar while resizing. */
+  readonly resizing = signal<{ w: number; h: number } | null>(null);
+  /** Pointer (client px) while decorating: the ghost follows it even while the camera pans. */
+  private ptr: { cx: number; cy: number } | null = null;
+  private gesture: {
+    kind: 'item' | 'pan' | 'resize' | 'box';
+    id: number;
+    pid: number;
+    sx: number;
+    sy: number;
+    lx: number;
+    ly: number;
+    dx: number;
+    dy: number;
+    moved: boolean;
+  } | null = null;
+  /** Camera centre while decorating (the camera is free there; it follows us otherwise). */
+  private panHeld = 0;
+  private panCx = 0;
+  private panCy = 0;
+  /** The selected placed piece, and where the floating toolbar goes (client px: top centre of the piece). */
+  readonly selected = signal<number | null>(null);
+  readonly selBox = signal<{ x: number; y: number } | null>(null);
+  /** Box selection (Shift + drag, or a long press then drag): the pieces taken, how many were left out, and the bar's spot. */
+  readonly multi = signal<number[]>([]);
+  readonly multiSkipped = signal(0);
+  readonly withRugs = signal(false);
+  readonly multiBox = signal<{ x: number; y: number } | null>(null);
+  /** The dashed box being drawn (map px corners) and the last finished one (to take rugs along or not). */
+  private boxDrag: { a: { x: number; y: number }; b: { x: number; y: number } } | null = null;
+  private boxLast: Box | null = null;
+  /** Dressing a desk: where the floating bar over the selected piece goes (client px). */
+  readonly deskBox = signal<{ x: number; y: number } | null>(null);
+  /** Build mode: the room a right-click (or long press) opened the menu for, and where (client px). */
+  readonly roomMenu = signal<{ id: number; x: number; y: number } | null>(null);
+  /** "ย้าย": the piece being carried on the pointer as a ghost until a click drops it (Esc puts it back). */
+  private moveMode: { id: number; d: DecorItem; turn: number; flip: boolean; w?: number; h?: number } | null = null;
+  readonly moving = signal<{ id: number; turns: boolean } | null>(null);
+  private moveTap: { pid: number; sx: number; sy: number; moved: boolean; touch: boolean } | null = null;
+  /** A copy was just sent: select it when it arrives. */
+  private wantSel: { item: string; x: number; y: number; until: number } | null = null;
+  private pressTimer = 0;
+  /** Where a person lies down on each futon (feet of the picture's middle), and lit lamps' light. */
+  private beds: { x: number; y: number; flip: boolean; p: PlacedDecor; d: DecorItem }[] = [];
+  /** The house's tables by id, for the live boards and the "กำลังเล่น" tags over the board-game sets. */
+  private setTables = new Map<string, TableSummary>();
+  /** The board-game set I stand next to (its card opened when I walked up; not again until I leave). */
+  private nearSet: number | null = null;
+  /** Eating at the fruit basket or asleep on a futon; ends as soon as you move. */
+  readonly activity = signal<Activity | null>(null);
+  private activityAt: { x: number; y: number } | null = null;
+  private lamps: A.Light[] = [];
+  /** The glow of the charcoal stove's fire (night only), wherever the stove stands. */
+  private fires: A.Light[] = [];
+  /** Smoothed ms the browser needs to paint one frame (see start()), when the frame before was painted. */
+  private paintCost = 0;
+  private paintedLast = false;
+  /** The highest pixel ratio the canvas may use; drops to 1 once painting is slow. */
+  private dprCap = 2;
+  /** Painted frames in a row that were slow. */
+  private slowRun = 0;
+  private lastPaint = 0;
   private ro: ResizeObserver;
   private cleanup: (() => void)[] = [];
 
@@ -159,12 +695,39 @@ export class World {
     this.resize();
     const loop = (now: number) => {
       const dt = Math.min(0.05, (now - this.last) / 1000);
+      // the wait after a painted frame is what that paint cost the browser (it paints a canvas after our callback returns)
+      if (this.paintedLast) {
+        const cost = now - this.last;
+        this.paintCost = this.paintCost * 0.6 + Math.min(cost, 4000) * 0.4;
+        this.slowRun = this.paintCost > SLOW_PAINT_MS ? this.slowRun + 1 : 0;
+      }
       this.last = now;
       this.update(dt, now);
-      this.render(now);
+      // A browser that paints in software (a phone, Linux WebKit without a GPU) can need seconds for one frame of a big
+      // canvas, and the page around it freezes meanwhile. Past ~12 fps it paints only every few frames, so the rest of
+      // the page (panels, buttons) stays responsive; walking and everything else still updates every frame.
+      // First step: a lower canvas resolution (a quarter of the pixels at dpr 2 -> 1), which keeps the motion smooth.
+      if (this.slowRun >= 6 && this.dprCap > 1) {
+        this.dprCap = 1;
+        this.paintCost = 0;
+        this.slowRun = 0;
+        this.resize();
+      }
+      const every =
+        this.slowRun >= 3 && this.paintCost > SLOW_SKIP_MS ? Math.min(MAX_PAINT_GAP_MS, this.paintCost * 3) : 0;
+      this.paintedLast = every === 0 || now - this.lastPaint >= every;
+      if (this.paintedLast) {
+        this.lastPaint = now;
+        this.render(now);
+      } else this.markView(this.ox, this.oy);
       this.raf = requestAnimationFrame(loop);
     };
     this.raf = requestAnimationFrame(loop);
+  }
+
+  /** Send my state right now (the frame loop does not run while the tab is hidden). */
+  pushState() {
+    this.sync(performance.now(), true);
   }
 
   stop() {
@@ -174,13 +737,81 @@ export class World {
     this.videoHost.remove();
   }
 
+  /** One step in or out (buttons, + and -): glides there. */
   zoom(delta: number) {
-    this.zoomLevel.value = clamp(this.zoomLevel.value + delta, 1.5, 4);
-    this.resize();
+    // steps are a share of the current zoom, so one step feels the same zoomed in or far out
+    this.zoomGlide(this.zoomTo * (delta > 0 ? 1.25 : 0.8));
+  }
+
+  /**
+   * Glide toward a zoom. It stays wherever the wheel or pinch leaves it: snapping to a "crisp" level
+   * afterwards jumped a long way when zoomed far out (1× → 2× is a whole step there).
+   */
+  private zoomGlide(to: number) {
+    this.zoomTo = clamp(to, ZOOM_MIN, ZOOM_MAX);
+  }
+
+  /** The nearest zoom that maps one map pixel to a whole number of screen pixels. */
+  private crisp(z: number): number {
+    const step = 1 / this.dpr;
+    return clamp(Math.round(z / step) * step, ZOOM_MIN, ZOOM_MAX);
   }
 
   recenter() {
     this.first = true;
+  }
+
+  /**
+   * Step straight into a room (the room list in the side panel): the free spot nearest its middle.
+   * False when we may not go in (the whisper room locked by someone else) or nowhere is free.
+   */
+  goToZone(id: string): boolean {
+    const r: A.Rect | undefined =
+      A.ZONES.find((z) => z.id === id)?.r ??
+      this.geoZones.get(id)?.r ??
+      (id === 'yard' ? [300, 370, 90, 40] : id === 'under' ? [380, 190, 80, 60] : undefined);
+    if (!r) return false;
+    const lockedByOther = [...this.c.house.ents.values()].some((e) => e.zone === 'whisper' && e.lock);
+    if (id === 'whisper' && lockedByOther && this.zone.value.id !== 'whisper') return false;
+    const [x0, y0, w, h] = r;
+    const cx = x0 + w / 2;
+    const cy = y0 + h / 2;
+    let best: { x: number; y: number; d: number } | null = null;
+    for (let y = y0 + 4; y <= y0 + h - 2; y += 2)
+      for (let x = x0 + 6; x <= x0 + w - 6; x += 2) {
+        if (this.hits(x, y) || this.zoneAt(x, y).id !== id) continue;
+        const d = Math.hypot(x - cx, y - cy);
+        if (!best || d < best.d) best = { x, y, d };
+      }
+    if (!best) return false;
+    Object.assign(this.self, { x: best.x, y: best.y, dir: 'down', sit: false, moving: false });
+    this.target = null;
+    this.first = true; // the camera jumps along instead of sliding across the map
+    return true;
+  }
+
+  /** Someone else sits (or is heading to sit) right here. */
+  private takenBy(x: number, y: number): boolean {
+    return [...this.c.house.ents.values()].some((e) => e.sit && Math.abs(e.tx - x) < 4 && Math.abs(e.ty - y) < 4);
+  }
+
+  /** Jump to the free spot nearest (x, y): a double click on the floor. False when there is none close by. */
+  private warpTo(x: number, y: number): boolean {
+    const lockedByOther = [...this.c.house.ents.values()].some((e) => e.zone === 'whisper' && e.lock);
+    let best: { x: number; y: number; d: number } | null = null;
+    for (let dy = -16; dy <= 16; dy += 2)
+      for (let dx = -16; dx <= 16; dx += 2) {
+        const px = x + dx;
+        const py = y + dy;
+        if (this.hits(px, py)) continue;
+        if (lockedByOther && this.zone.value.id !== 'whisper' && this.zoneAt(px, py).id === 'whisper') continue;
+        const d = Math.hypot(dx, dy);
+        if (!best || d < best.d) best = { x: px, y: py, d };
+      }
+    if (!best) return false;
+    Object.assign(this.self, { x: best.x, y: best.y, sit: false, moving: false });
+    this.target = null;
+    return true;
   }
 
   /** Walk to (and sit at) a spot, e.g. the mat when joining a table. */
@@ -248,6 +879,292 @@ export class World {
     this.self.emote = { e, until: performance.now() + 2600 };
   }
 
+  /** How far (map px) the piece someone carries over their head reaches above the usual tag height. */
+  private carriedHeight(e: object): number {
+    const id =
+      e === this.self ? (this.carry?.phase === 'hold' ? this.carry.d.id : '') : ((e as { carry?: string }).carry ?? '');
+    const d = id ? DECOR_BY_ID.get(id) : undefined;
+    if (!d) return 0;
+    const pic = decorPic(d, 0);
+    const h = carryMode(pic.w, pic.h) === 'box' ? BOX.length : pic.h;
+    return Math.max(0, h - 1);
+  }
+
+  /** In the decorate mode (E picks pieces up there instead of opening the spot I stand at). */
+  get decorating(): boolean {
+    return this.decorMode;
+  }
+
+  /** Hold a pose until I walk (choosing the same one again, or null, puts it away). */
+  setPose(p: Pose | null) {
+    this.autoPhone = false;
+    if (!p || this.pose.value === p) {
+      this.pose.value = '';
+      return;
+    }
+    const me = this.self;
+    // only the phone, the book and sleeping go with sitting; the other poses are done standing
+    if (me.sit && p !== 'phone' && p !== 'read' && p !== 'sleep') me.sit = false;
+    if (me.sit && p === 'sleep' && !this.bedAt(me.x, me.y)) me.sit = false;
+    this.target = null;
+    this.pose.value = p;
+  }
+
+  private bedAt(x: number, y: number) {
+    return this.beds.find((b) => Math.abs(x - b.x) <= 2 && Math.abs(y - b.y) <= 2);
+  }
+
+  /** Seconds between two desk phone breaks: 3 to 6 minutes (the tests shorten it with window.__deskPhoneMs). */
+  private deskPhoneGap(): number {
+    const w = window as unknown as { __deskPhoneMs?: [number, number] };
+    const [lo, hi] = w.__deskPhoneMs ?? [180_000, 360_000];
+    return lo + Math.random() * (hi - lo);
+  }
+
+  /** Every frame: the desk phone break and the piece I carry. */
+  private tickPose(now: number) {
+    const me = this.self;
+    if (!me.sit) this.deskSeat = false;
+    if (!this.deskSeat) {
+      this.nextDeskPhone = 0;
+      if (this.autoPhone) {
+        this.autoPhone = false;
+        this.pose.value = '';
+      }
+    } else if (this.autoPhone) {
+      if (now >= this.deskPhoneUntil) {
+        this.autoPhone = false;
+        this.pose.value = '';
+        this.nextDeskPhone = now + this.deskPhoneGap();
+      }
+    } else {
+      if (!this.nextDeskPhone) this.nextDeskPhone = now + this.deskPhoneGap();
+      if (now >= this.nextDeskPhone) {
+        // busy with another pose, or talking: a bit later
+        if (this.pose.value || this.c.media.mic.value) this.nextDeskPhone = now + 20_000;
+        else {
+          this.autoPhone = true;
+          this.pose.value = 'phone';
+          this.deskPhoneUntil = now + 3 * POSE_DEFS.phone.ms + 6000;
+        }
+      }
+    }
+    this.tickCarry(now);
+    this.markPose(now);
+  }
+
+  private tickCarry(now: number) {
+    const c = this.carry;
+    if (!c) return;
+    const dt = now - c.t0;
+    const ms = POSE_DEFS.carry.ms;
+    if (c.phase === 'pick' && dt >= POSE_DEFS.carry.intro.length * ms) {
+      c.phase = 'hold';
+      c.t0 = now;
+      this.carrying.value = c.d.id;
+    } else if (c.phase === 'put') {
+      if (dt >= 2 * ms && !c.sent && c.spot) {
+        c.sent = true;
+        const { x, y } = c.spot;
+        this.c.house.send({
+          t: 'decor.move',
+          id: c.piece.id,
+          x,
+          y,
+          ...(c.turn ? { turn: c.turn } : {}),
+          ...(c.flip ? { flip: c.flip } : {}),
+        });
+        // it shows there at once; the house's answer replaces the list
+        this.decor = this.decor.map((q) => (q.id === c.piece.id ? { ...q, x, y, turn: c.turn, flip: c.flip } : q));
+        this.markDecor();
+      }
+      if (dt >= POSE_DEFS.carry.outro.length * ms) {
+        this.carry = null;
+        this.pose.value = '';
+      }
+    }
+    if (this.carry?.phase === 'hold') {
+      this.panCx = this.self.x;
+      this.panCy = this.self.y - 12;
+    }
+  }
+
+  /** The piece being carried is not drawn on the floor (from when it leaves the ground until it is put down). */
+  private carriedHidden(now: number): number | undefined {
+    const c = this.carry;
+    if (!c) return undefined;
+    if (c.phase === 'hold') return c.piece.id;
+    if (c.phase === 'pick') return now - c.t0 >= 3 * POSE_DEFS.carry.ms ? c.piece.id : undefined;
+    return c.sent ? undefined : c.piece.id;
+  }
+
+  /** The placed piece I stand next to (within reach), for E to pick up: every piece but the ones that hang on a wall and the game sets. */
+  private nearestPiece(): { p: PlacedDecor; d: DecorItem } | null {
+    const me = this.self;
+    let best: { p: PlacedDecor; d: DecorItem } | null = null;
+    let bd = 1e9;
+    for (const p of this.decor) {
+      const d = this.itemOf(p);
+      if (!d || d.kind === 'wall') continue;
+      // a game set (board, spy, XO lawn, pok mat, dummy cot) or anything bound to a table is moved with the move button
+      if (d.boardSet || d.gameSet || p.table) continue;
+      const pic = decorSize(d, p.turn, p.w, p.h);
+      const f = Math.min(6, pic.h);
+      const dd = Math.hypot(me.x - (p.x + pic.w / 2), me.y - (p.y - f / 2));
+      if (dd < pic.w / 2 + 18 && dd < bd) {
+        bd = dd;
+        best = { p, d };
+      }
+    }
+    return best;
+  }
+
+  /** Decorate mode, E: pick up the piece next to me, or put the carried one down on its ghost. */
+  private carryKey(now: number) {
+    if (!this.decorMode || this.placing || this.drag) return;
+    const c = this.carry;
+    if (!c) {
+      const near = this.nearestPiece();
+      if (!near) {
+        this.carryHint = { text: 'เดินไปยืนข้างของก่อน', until: now + 1600 };
+        return;
+      }
+      this.carry = {
+        piece: near.p,
+        d: near.d,
+        turn: near.p.turn ?? 0,
+        flip: !!near.p.flip,
+        phase: 'pick',
+        t0: now,
+      };
+      this.selected.value = null;
+      this.keys.clear();
+      this.target = null;
+      this.pose.value = 'carry';
+      this.autoPhone = false;
+      return;
+    }
+    if (c.phase !== 'hold') return;
+    const gh = this.carryGhost();
+    if (!gh) return;
+    if (!gh.ok) {
+      this.carryHint = { text: gh.reason, until: now + 1800 };
+      return;
+    }
+    c.phase = 'put';
+    c.t0 = now;
+    c.spot = { x: gh.x, y: gh.y };
+    this.carrying.value = '';
+  }
+
+  /** Where the carried piece would go: in front of me, as the piece itself (even when I carry a box), and whether it may. */
+  private carryGhost(): { x: number; y: number; ok: boolean; reason: string; c: CarryState; d: DecorItem } | null {
+    const c = this.carry;
+    if (!c) return null;
+    const me = this.self;
+    const pic = decorSize(c.d, c.turn, c.piece.w, c.piece.h);
+    const f = Math.min(6, pic.h);
+    let x: number;
+    let y: number;
+    if (me.dir === 'right') {
+      x = me.x + 8;
+      y = me.y + 2;
+    } else if (me.dir === 'left') {
+      x = me.x - 8 - pic.w;
+      y = me.y + 2;
+    } else if (me.dir === 'up') {
+      x = me.x - Math.floor(pic.w / 2);
+      y = me.y - 8;
+    } else {
+      x = me.x - Math.floor(pic.w / 2);
+      y = me.y + 8 + f;
+    }
+    x = snap(x);
+    y = snap(y);
+    const ok = this.validAt(c.d, c.turn, x, y, c.piece.id, c.piece.w, c.piece.h);
+    let reason = '';
+    if (!ok) {
+      const foot = decorSolid(c.d, x, y, c.turn, c.piece.w, c.piece.h);
+      const hitsFoot =
+        !!foot &&
+        (A.SOLIDS.some((s) => overlap(foot, s)) ||
+          this.geo.solids.some((s) => overlap(foot, s)) ||
+          this.decorFeet(c.piece.id).some((q) => overlap(foot, q)));
+      reason = hitsFoot ? 'วางตรงนี้ไม่ได้: ติดของอื่น' : 'วางตรงนี้ไม่ได้: นอกพื้นที่';
+    }
+    return { x, y, ok, reason, c, d: c.d };
+  }
+
+  private carryHint: { text: string; until: number } | null = null;
+
+  /** The green (or red) ghost of the real piece, where it would go. */
+  private drawCarryGhost(g: CanvasRenderingContext2D, img: HTMLImageElement | null, now: number) {
+    const gh = this.carry?.phase === 'hold' ? this.carryGhost() : null;
+    if (gh && img) {
+      g.save();
+      g.globalAlpha = 0.6;
+      drawDecor(g, img, gh.d, gh.x, gh.y, gh.c.turn, gh.c.flip, gh.c.piece.w, gh.c.piece.h);
+      g.restore();
+      const foot = decorSolid(gh.d, gh.x, gh.y, gh.c.turn, gh.c.piece.w, gh.c.piece.h);
+      if (foot) {
+        g.fillStyle = gh.ok ? 'rgba(46,190,100,.45)' : 'rgba(229,72,77,.5)';
+        g.fillRect(foot[0], foot[1], foot[2], foot[3]);
+        g.strokeStyle = gh.ok ? '#2db563' : '#e5484d';
+        g.lineWidth = 1;
+        g.strokeRect(foot[0] + 0.5, foot[1] + 0.5, foot[2] - 1, foot[3] - 1);
+      }
+      this.cv.dataset.carryGhost = `${gh.x},${gh.y}:${gh.ok ? 'ok' : 'no'}`;
+    } else if (this.cv.dataset.carryGhost) this.cv.dataset.carryGhost = '';
+    // a short word over my head: why a piece cannot go there, or what to do first
+    const hint = gh && !gh.ok ? gh.reason : this.carryHint && now < this.carryHint.until ? this.carryHint.text : '';
+    if (hint) {
+      const me = this.self;
+      g.font = '700 6px sans-serif';
+      const w = g.measureText(hint).width + 6;
+      g.fillStyle = 'rgba(229,72,77,.92)';
+      g.fillRect(Math.round(me.x - w / 2), Math.round(me.y - 44), Math.ceil(w), 9);
+      g.fillStyle = '#fff';
+      g.textBaseline = 'alphabetic';
+      g.fillText(hint, Math.round(me.x - w / 2) + 3, Math.round(me.y - 37));
+    }
+  }
+
+  /** Decorate mode, R or F: turn or flip the carried piece's ghost. */
+  private carryTurn(flip: boolean) {
+    const c = this.carry;
+    if (c?.phase !== 'hold') return;
+    if (flip) c.flip = !c.flip;
+    else {
+      const v = decorNextView(c.d, c.turn, c.flip);
+      c.turn = v.turn;
+      c.flip = v.flip;
+    }
+  }
+
+  /** Put a carried piece back where it was (Escape, or leaving the decorate mode). */
+  private carryCancel() {
+    if (!this.carry) return;
+    this.carry = null;
+    this.carrying.value = '';
+    this.pose.value = '';
+  }
+
+  /** Test hook: my pose, the piece I carry, and how long till the desk phone comes out next (ms). */
+  private markPose(now: number) {
+    const v = this.pose.value;
+    if (this.cv.dataset.pose !== v) this.cv.dataset.pose = v;
+    const car = this.carry ? `${this.carry.d.id}:${this.carry.phase}` : '';
+    if (this.cv.dataset.carry !== car) this.cv.dataset.carry = car;
+    const others = [...this.c.house.ents.values()]
+      .filter((e) => e.pose)
+      .map((e) => `${e.name}:${e.pose}${e.carry ? `+${e.carry}` : ''}`)
+      .join(',');
+    if (this.cv.dataset.poses !== others) this.cv.dataset.poses = others;
+    if (!this.carry && this.cv.dataset.carryGhost) this.cv.dataset.carryGhost = '';
+    const nx = this.nextDeskPhone ? String(Math.max(0, Math.round(this.nextDeskPhone - now))) : '';
+    if (this.cv.dataset.deskPhone !== nx) this.cv.dataset.deskPhone = nx;
+  }
+
   /** Throw at the nearest person (or a given one). Returns their name, or null if nobody is around. */
   throwAt(item: ThrowItem, sid?: number): string | null {
     const target = sid !== undefined ? this.c.house.ents.get(sid) : this.nearest(220);
@@ -279,10 +1196,15 @@ export class World {
   private resize() {
     const r = this.cv.getBoundingClientRect();
     if (!r.width) return;
-    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.dpr = Math.min(this.dprCap, window.devicePixelRatio || 1);
+    if (this.first) {
+      // start on a crisp zoom for this screen
+      this.zoomTo = this.crisp(this.zoomLevel.value);
+      this.zoomLevel.value = this.zoomTo;
+    }
     this.cv.width = Math.max(1, Math.round(r.width * this.dpr));
     this.cv.height = Math.max(1, Math.round(r.height * this.dpr));
-    this.S = Math.max(1, Math.round(this.zoomLevel.value * this.dpr));
+    this.S = Math.max(1, this.zoomLevel.value * this.dpr);
     this.g = this.cv.getContext('2d');
     this.ncv.width = this.cv.width;
     this.ncv.height = this.cv.height;
@@ -309,9 +1231,54 @@ export class World {
     };
     const down = (e: KeyboardEvent) => {
       if (typing(e) || document.querySelector('.modal-wrap:not([hidden])')) return;
+      // + and - zoom the map (with or without Shift, and on the number pad)
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (e.code === 'Equal' || e.code === 'NumpadAdd') return this.zoom(ZOOM_STEP);
+        if (e.code === 'Minus' || e.code === 'NumpadSubtract') return this.zoom(-ZOOM_STEP);
+      }
       if (e.code === 'Space' && !e.repeat) {
         this.c.media.talk(true);
         if (this.c.media.pushToTalk.value) e.preventDefault();
+      }
+      // moving a piece: R turns and F flips it (by key position)
+      if (this.moveMode && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
+        if (e.code === 'KeyR') {
+          this.turnMoving();
+          return;
+        }
+        if (e.code === 'KeyF') {
+          this.moveMode.flip = !this.moveMode.flip;
+          return;
+        }
+      }
+      // Delete / Backspace: remove what is selected (a box selection, one piece, or one on the desk being dressed)
+      if ((e.code === 'Delete' || e.code === 'Backspace') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
+        if (this.deleteKey()) {
+          e.preventDefault();
+          return;
+        }
+      }
+      // decorating: E picks up the piece next to me and puts it down, R turns and F flips the one I carry (by key position)
+      if (this.decorMode && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
+        if (e.code === 'KeyE') {
+          this.carryKey(performance.now());
+          return;
+        }
+        if (this.carry && (e.code === 'KeyR' || e.code === 'KeyF')) {
+          this.carryTurn(e.code === 'KeyF');
+          return;
+        }
+      }
+      if (this.placing && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
+        // R turns and F flips the piece being placed
+        if (e.code === 'KeyR') {
+          this.turnPlacing();
+          return;
+        }
+        if (e.code === 'KeyF') {
+          this.placing.flip = !this.placing.flip;
+          return;
+        }
       }
       if (this.c.blocked?.()) return;
       const k = KEYMAP[e.code];
@@ -326,10 +1293,38 @@ export class World {
       if (e.code === 'Space') this.c.media.talk(false);
     };
     const blur = () => this.keys.clear();
+    let lastClick: { t: number; x: number; y: number } | null = null;
     const click = (e: PointerEvent) => {
       const r = this.cv.getBoundingClientRect();
       const wx = ((e.clientX - r.left) * this.dpr + this.ox) / this.S;
       const wy = ((e.clientY - r.top) * this.dpr + this.oy) / this.S;
+      if (this.deskEdit.value !== null) {
+        // dressing a desk top: presses place, pick or drop pieces on it, and never walk or open things
+        this.deskDown(e, wx, wy);
+        return;
+      }
+      if (this.decorMode) {
+        // decorating: presses place, drag or pan, and never walk or open things
+        this.decorDown(e, wx, wy);
+        return;
+      }
+      if (this.buildMode) {
+        // building: presses draw, pick or pan, and never walk or open things
+        this.buildDown(e, wx, wy);
+        return;
+      }
+      // the name plate over a private room's door: a card to claim, lock or knock
+      {
+        const px = (e.clientX - r.left) * this.dpr;
+        const py = (e.clientY - r.top) * this.dpr;
+        const hit = this.plateBoxes.find(
+          (b) => px >= b.x - 4 && px <= b.x + b.w + 4 && py >= b.y - 4 && py <= b.y + b.h + 4,
+        );
+        if (hit && this.c.onPlate) {
+          this.c.onPlate(hit.room, { x: e.clientX, y: e.clientY });
+          return;
+        }
+      }
       for (const p of this.c.house.ents.values()) {
         if (Math.abs(p.x - wx) < 9 && wy > p.y - 24 && wy < p.y + 3) {
           this.c.onPerson(p.sid, { x: e.clientX, y: e.clientY });
@@ -340,19 +1335,324 @@ export class World {
         const [x, y, w, h] = s.r;
         if (wx >= x && wx < x + w && wy >= y && wy < y + h && this.c.onSpot?.(s.id)) return;
       }
-      this.target = { x: clamp(wx, 4, A.WW - 4), y: clamp(wy, 4, A.WH - 4) };
       this.cv.focus();
+      // the same spot again quickly (a double click): sit on a chair there, or jump there instead of walking.
+      // Timed by when the clicks happened, not when they are handled: a slow painter can take most of a second
+      // between the two handlers, which would turn a quick double click into two walks.
+      const now = e.timeStamp || performance.now();
+      const again = lastClick && now - lastClick.t < 400 && Math.hypot(wx - lastClick.x, wy - lastClick.y) < 14;
+      lastClick = again ? null : { t: now, x: wx, y: wy };
+      const piece = this.decorAt(wx, wy);
+      const pd = piece && this.itemOf(piece);
+      const use = pd && decorUse(pd);
+      if (piece && pd && this.isGameSpot(piece, pd, wx, wy) && this.c.onBoardSet) {
+        // a board-game set or a game spot: its card (who plays, sit, watch); a double click on one of its chairs sits there
+        const chair = again && piece.table ? this.seatsOf(piece).find((s) => inBox(s.box, wx, wy)) : undefined;
+        this.c.onBoardSet(piece.id, { x: e.clientX, y: e.clientY }, chair?.seat);
+        return;
+      }
+      if (piece && use === 'lamp') {
+        // a lamp is a switch for the whole house
+        this.c.house.send({ t: 'decor.set', id: piece.id, on: !piece.on });
+        return;
+      }
+      // an office chair, or the desk by it, is a desk: a card to sit and work there (the house decides who may)
+      const chair = piece && this.deskChairOf(piece);
+      if (chair && this.c.onDesk) {
+        this.c.onDesk(chair.id, { x: e.clientX, y: e.clientY });
+        return;
+      }
+      if (use === 'board' && this.c.onSpot?.('board')) return;
+      if (again && piece && pd && (use === 'sit' || use === 'sleep') && this.useDecorSeat(piece, pd, use)) return;
+      if (again && piece && pd && use === 'eat') {
+        // step up to the basket and eat there
+        const pic = decorPic(pd, piece.turn);
+        if (this.warpTo(piece.x + pic.w / 2, piece.y + 6)) this.startActivity('eat');
+        return;
+      }
+      if (again) {
+        const chair = CHAIRS().find(
+          (c) => wx >= c.r[0] && wx < c.r[0] + c.r[2] && wy >= c.r[1] && wy < c.r[1] + c.r[3],
+        );
+        if (chair && !this.takenBy(chair.x, chair.y)) {
+          this.sitAt(chair.x, chair.y, chair.dir);
+          return;
+        }
+        if (this.warpTo(wx, wy)) return;
+      }
+      const bd = this.geo.bounds;
+      this.target = { x: clamp(wx, bd.x0 + 4, bd.x1 - 4), y: clamp(wy, bd.y0 + 4, bd.y1 - 4) };
     };
+    // the mouse wheel and a trackpad pinch (a wheel event with ctrlKey) zoom; a burst of events counts once
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      // lines (some mice) are ~16px each; a pinch on a trackpad sends small deltas with ctrlKey
+      const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      const k = e.ctrlKey ? 0.01 : 0.0025;
+      this.zoomGlide(this.zoomTo * Math.exp(-clamp(dy, -120, 120) * k));
+    };
+    // two fingers on a touch screen: pinch to zoom
+    const touches = new Map<number, { x: number; y: number }>();
+    let pinchFrom = 0;
+    let pinchZoom = 0;
+    let pinchMid = { x: 0, y: 0 };
+    const mid = () => {
+      const [a, b] = [...touches.values()];
+      return a && b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : { x: 0, y: 0 };
+    };
+    const spread = () => {
+      const [a, b] = [...touches.values()];
+      return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+    };
+    const touchDown = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch') return;
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.size === 2) {
+        pinchFrom = spread();
+        pinchZoom = this.zoomTo;
+        this.target = null; // a pinch is not a tap to walk
+        this.gesture = null; // nor a drag, a pan or a placement
+        this.drag = null;
+        this.buildGesture = null; // nor a room being drawn
+        pinchMid = mid();
+      }
+    };
+    const touchMove = (e: PointerEvent) => {
+      if (!touches.has(e.pointerId)) return;
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.size !== 2 || !pinchFrom) return;
+      this.zoomGlide(pinchZoom * (spread() / pinchFrom));
+      // while building, two fingers also pan (one finger draws)
+      if (this.buildMode) {
+        const m = mid();
+        this.panCx -= ((m.x - pinchMid.x) * this.dpr) / this.S;
+        this.panCy -= ((m.y - pinchMid.y) * this.dpr) / this.S;
+        pinchMid = m;
+      }
+    };
+    const touchUp = (e: PointerEvent) => {
+      touches.delete(e.pointerId);
+      if (touches.size < 2) pinchFrom = 0;
+    };
+    const decorMove = (e: PointerEvent) => {
+      this.moveMoved(e);
+      this.deskMove(e);
+      this.decorMove(e);
+      this.buildMove(e);
+    };
+    const decorUp = (e: PointerEvent) => {
+      this.moveUp(e);
+      this.deskUp(e);
+      this.decorUp(e);
+      this.buildUp(e);
+    };
+    const decorCancel = () => {
+      this.moveTap = null;
+      clearTimeout(this.pressTimer);
+      this.boxDrag = null;
+      this.buildGesture = null;
+      this.gesture = null;
+      this.drag = null;
+      this.endResize();
+    };
+    const menu = (e: MouseEvent) => {
+      if (this.buildMode && !this.decorMode) {
+        // build mode: a right-click on a room opens its menu (a long press does it on touch: see buildDown)
+        e.preventDefault();
+        if ((e as PointerEvent).pointerType === 'touch') return;
+        this.openRoomMenu(e.clientX, e.clientY);
+        return;
+      }
+      if (!this.decorMode) return;
+      e.preventDefault();
+      // a long press on a touch screen also asks for this menu: it must not turn anything
+      if ((e as PointerEvent).pointerType === 'touch') return;
+      // right-click turns: the piece being placed, or a placed piece under the pointer
+      if (this.moveMode) return this.turnMoving();
+      if (this.placing) return this.turnPlacing();
+      const r = this.cv.getBoundingClientRect();
+      const hit = this.decorAt(
+        ((e.clientX - r.left) * this.dpr + this.ox) / this.S,
+        ((e.clientY - r.top) * this.dpr + this.oy) / this.S,
+      );
+      if (!hit) return;
+      const v = this.nextTurn(hit.id);
+      if (v) this.c.house.send({ t: 'decor.set', id: hit.id, turn: v.turn, flip: v.flip });
+      else this.c.onTurnBlocked?.();
+    };
+    // Escape works even from the search box
+    const esc = (e: KeyboardEvent) => {
+      if (e.code !== 'Escape') return;
+      if (this.roomMenu.value) {
+        this.roomMenu.value = null;
+        return;
+      }
+      if (this.moveMode) {
+        this.cancelMove();
+        return;
+      }
+      if (this.deskEdit.value !== null) {
+        if (this.deskPick.value || this.deskSel.value) {
+          this.deskPick.value = null;
+          this.deskSel.value = null;
+        } else this.setDeskEdit(null);
+        return;
+      }
+      if (this.buildMode) {
+        this.buildGesture = null;
+        this.setGhost(null);
+        this.delPick.value = null;
+        return;
+      }
+      if (this.multi.value.length || this.boxDrag) {
+        this.clearMulti();
+        this.gesture = null;
+        return;
+      }
+      if (this.carry) this.carryCancel();
+      else if (this.drag || this.gesture) {
+        this.gesture = null;
+        this.drag = null;
+        this.endResize();
+      } else if (this.placing) this.c.onPlaceCancel?.();
+    };
+    addEventListener('keydown', esc);
+    this.cv.addEventListener('pointermove', decorMove);
+    this.cv.addEventListener('pointerup', decorUp);
+    this.cv.addEventListener('pointercancel', decorCancel);
+    this.cv.addEventListener('contextmenu', menu);
     addEventListener('keydown', down);
     addEventListener('keyup', up);
     addEventListener('blur', blur);
     this.cv.addEventListener('pointerdown', click);
+    this.cv.addEventListener('wheel', wheel, { passive: false });
+    this.cv.addEventListener('pointerdown', touchDown);
+    this.cv.addEventListener('pointermove', touchMove);
+    for (const t of ['pointerup', 'pointercancel', 'pointerleave'] as const) this.cv.addEventListener(t, touchUp);
     this.cleanup.push(() => {
+      removeEventListener('keydown', esc);
+      this.cv.removeEventListener('pointermove', decorMove);
+      this.cv.removeEventListener('pointerup', decorUp);
+      this.cv.removeEventListener('pointercancel', decorCancel);
+      this.cv.removeEventListener('contextmenu', menu);
       removeEventListener('keydown', down);
       removeEventListener('keyup', up);
       removeEventListener('blur', blur);
       this.cv.removeEventListener('pointerdown', click);
+      this.cv.removeEventListener('wheel', wheel);
+      this.cv.removeEventListener('pointerdown', touchDown);
+      this.cv.removeEventListener('pointermove', touchMove);
+      for (const t of ['pointerup', 'pointercancel', 'pointerleave'] as const) this.cv.removeEventListener(t, touchUp);
     });
+  }
+
+  /** Selection outline and the ghost of a piece being placed or dragged (red when the spot is not allowed). */
+  private drawDecorTools(g: CanvasRenderingContext2D, img: HTMLImageElement | null) {
+    const px = this.dpr / this.S;
+    for (const id of this.multi.value) {
+      const q = this.decor.find((c) => c.id === id);
+      const qd = q && this.itemOf(q);
+      if (!q || !qd) continue;
+      const pc = decorSize(qd, q.turn, q.w, q.h);
+      g.strokeStyle = GOLD;
+      g.lineWidth = 1;
+      g.strokeRect(q.x - 0.5, q.y - pc.h - 0.5, pc.w + 1, pc.h + 1);
+    }
+    const bd = this.boxDrag;
+    if (bd && this.gesture?.moved) {
+      const b = boxOf(bd.a.x, bd.a.y, bd.b.x, bd.b.y);
+      g.save();
+      g.fillStyle = 'rgba(255,255,255,.14)';
+      g.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+      g.setLineDash([3 * px, 2 * px]);
+      g.lineWidth = 1.5 * px;
+      g.strokeStyle = '#fff';
+      g.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+      g.restore();
+    }
+    const sel = this.decor.find((p) => p.id === this.selected.value);
+    const sd = sel && this.itemOf(sel);
+    if (sel && sd && sel.id !== this.drag?.id && sel.id !== this.sizing?.id && !this.moveMode) {
+      const p = decorSize(sd, sel.turn, sel.w, sel.h);
+      g.strokeStyle = GOLD;
+      g.lineWidth = 1;
+      g.strokeRect(sel.x - 0.5, sel.y - p.h - 0.5, p.w + 1, p.h + 1);
+    }
+    // resize handles on the selected stretch table (also while one is being dragged, at the live size)
+    const hb = this.handleBox();
+    if (hb) {
+      const hs = (HANDLE_PX * this.dpr) / this.S;
+      for (const pt of this.handlePoints(hb)) {
+        g.fillStyle = '#fff';
+        g.strokeStyle = GOLD;
+        g.lineWidth = this.dpr / this.S;
+        g.fillRect(pt.x - hs / 2, pt.y - hs / 2, hs, hs);
+        g.strokeRect(pt.x - hs / 2, pt.y - hs / 2, hs, hs);
+      }
+    }
+    const gh = this.ghostNow();
+    if (!gh || !img) {
+      if (this.cv.dataset.decorGhost) this.cv.dataset.decorGhost = '';
+      return;
+    }
+    const { d, turn, flip, x, y } = gh;
+    const p = { w: gh.w, h: gh.h };
+    const ok = this.validAt(d, turn, x, y, this.drag?.id ?? this.sizing?.id ?? this.moveMode?.id, gh.sw, gh.sh);
+    // test hook: is the ghost white (ok) or red (no)?
+    const gv = ok ? 'ok' : 'no';
+    if (this.cv.dataset.decorGhost !== gv) this.cv.dataset.decorGhost = gv;
+    const c = A.mk(p.w, p.h);
+    const cg = c.getContext('2d')!;
+    drawDecor(cg, img, d, 0, p.h, turn, flip, gh.sw, gh.sh);
+    if (!ok) {
+      cg.globalCompositeOperation = 'source-atop';
+      cg.fillStyle = 'rgba(229,72,77,.7)';
+      cg.fillRect(0, 0, p.w, p.h);
+    }
+    g.globalAlpha = 0.65;
+    g.drawImage(c, x, y - p.h);
+    g.globalAlpha = 1;
+    g.strokeStyle = ok ? 'rgba(255,255,255,.7)' : '#E5484D';
+    g.lineWidth = 1;
+    g.strokeRect(x - 0.5, y - p.h - 0.5, p.w + 1, p.h + 1);
+  }
+
+  /** The box (map px) whose corners carry resize handles: the selected stretch table, or the one being resized. */
+  private handleBox(): { x: number; top: number; w: number; h: number } | null {
+    if (!this.decorMode || this.drag || this.placing) return null;
+    const r = this.sizing;
+    if (r) return { x: r.x, top: r.top, w: r.w, h: r.h };
+    const p = this.decor.find((q) => q.id === this.selected.value);
+    const d = p && this.itemOf(p);
+    if (!p || !d?.stretch) return null;
+    const s = decorSize(d, p.turn, p.w, p.h);
+    return { x: p.x, top: p.y - s.h, w: s.w, h: s.h };
+  }
+
+  private handlePoints(b: { x: number; top: number; w: number; h: number }) {
+    return [
+      { id: 'se' as const, x: b.x + b.w, y: b.top + b.h },
+      { id: 'e' as const, x: b.x + b.w, y: b.top + b.h / 2 },
+      { id: 's' as const, x: b.x + b.w / 2, y: b.top + b.h },
+    ];
+  }
+
+  /** The handle under a map point (a finger-sized target), the corner first. */
+  private handleAt(wx: number, wy: number): 'se' | 'e' | 's' | null {
+    const b = this.handleBox();
+    if (!b) return null;
+    const reach = (HANDLE_HIT_PX * this.dpr) / this.S;
+    let best: { id: 'se' | 'e' | 's'; d: number } | null = null;
+    for (const pt of this.handlePoints(b)) {
+      const dist = Math.hypot(wx - pt.x, wy - pt.y);
+      if (dist <= reach && (!best || dist < best.d)) best = { id: pt.id, d: dist };
+    }
+    return best?.id ?? null;
+  }
+
+  private endResize() {
+    this.sizing = null;
+    this.resizing.value = null;
   }
 
   private hits(x: number, y: number): boolean {
@@ -360,11 +1660,2174 @@ export class World {
     const t = y - 4;
     const w = 10;
     const h = 4;
-    if (l < 2 || t < 2 || l + w > A.WW - 2 || t + h > A.WH - 2) return true;
+    // the first house's map and the land plots; a 2 px margin must be land too (the old edge of the map)
+    if (!boxOnLand(this.geo, l, t, w, h)) return true;
     const blocked = (s: A.Rect) => l < s[0] + s[2] && l + w > s[0] && t < s[1] + s[3] && t + h > s[1];
-    if (A.SOLIDS.some(blocked)) return true;
+    if (A.SOLIDS.some(blocked) || this.geo.solids.some(blocked)) return true;
+    for (const d of this.doors) if (doorSolids(d).some(blocked)) return true;
+    for (const f of this.decorFeet(this.carry?.piece.id)) if (blocked(f)) return true;
+    if (this.barrier(l, t, w, h)) return true;
     const lockedByOther = [...this.c.house.ents.values()].some((e) => e.zone === 'whisper' && e.lock);
     return lockedByOther && this.zone.value.id !== 'whisper' && blocked(WHISPER_DOOR);
+  }
+
+  /** Replace the placed furniture (from the house's list). */
+  /** A placed piece as it looks now (a growing tree at its current stage); undefined for an unknown item. */
+  private itemOf(p: PlacedDecor): DecorItem | undefined {
+    const d = DECOR_BY_ID.get(p.item);
+    return d && decorAs(d, p.at);
+  }
+
+  /** Every minute (or when the test clock moves) the trees' stage is looked at again. */
+  private checkGrowth(nowMs: number) {
+    if (nowMs - this.growCheckedAt < 60_000 && this.growClock === (window.__decorNow ?? 0)) return;
+    this.growCheckedAt = nowMs;
+    this.growClock = window.__decorNow ?? 0;
+    const sig = this.decor.map((p) => this.itemOf(p)?.stage ?? 0).join('');
+    if (sig === this.growSig) return;
+    this.growSig = sig;
+    this.markDecor();
+  }
+
+  setDecor(list: PlacedDecor[]) {
+    this.decor = list;
+    this.growSig = this.decor.map((p) => this.itemOf(p)?.stage ?? 0).join('');
+    this.indexDecor();
+    // the atlas may be missing in some builds: items are then simply not drawn
+    loadDecor()
+      .then((img) => {
+        this.decorImg = img;
+        this.markDecor();
+      })
+      .catch(() => {});
+    this.markDecor();
+  }
+
+  /** Where people lie down and where lit lamps shine; rebuilt whenever the list changes. */
+  private indexDecor() {
+    this.beds = [];
+    this.lamps = [];
+    this.fires = [];
+    for (const p of this.decor) {
+      const d = this.itemOf(p);
+      if (!d) continue;
+      if (d.id === 'legacy-stove') this.fires.push({ x: p.x + 13, y: p.y - 22, r: 30, c: '255,130,60', f: 1 });
+      const use = decorUse(d);
+      const pic = decorPic(d, p.turn);
+      if (use === 'sleep') this.beds.push({ x: p.x + pic.w / 2, y: p.y - 10, flip: !!p.flip, p, d });
+      else if (use === 'lamp' && p.on) this.lamps.push(lampLight(d, p.x, p.y));
+    }
+  }
+
+  /** Test hook: how many people are drawn with the layered sprites (and who). */
+  private markLz(list: { pid?: string }[]) {
+    const drawn = list.filter((it) => it.pid && A.lzReady(it.pid));
+    const names = drawn.map((it) => A.PEOPLE[it.pid!]?.name ?? '').join(',');
+    const n = String(drawn.length);
+    if (this.cv.dataset.lz !== n) this.cv.dataset.lz = n;
+    if (this.cv.dataset.lzNames !== names) this.cv.dataset.lzNames = names;
+  }
+
+  /** Test hooks: how many placed items are drawn, where the first is, lit lamps, and whether we are placing. */
+  private markDecor() {
+    // the first house's own furniture (by LEGACY_BY) is counted apart, so these hooks tell what people placed
+    const known = this.decorImg ? this.decor.filter((p) => DECOR_BY_ID.has(p.item)) : [];
+    const drawn = known.filter((p) => p.by !== LEGACY_BY);
+    this.cv.dataset.legacy = String(known.length - drawn.length);
+    this.cv.dataset.decor = String(drawn.length);
+    const f = drawn[0];
+    this.cv.dataset.decorFirst = f ? `${f.x},${f.y}` : '';
+    this.cv.dataset.lampsOn = String(this.lamps.length);
+    this.cv.dataset.decorFlips = String(drawn.filter((p) => p.flip).length);
+    this.cv.dataset.placing = this.placing ? '1' : '0';
+    // test hook: "item:WxH" of every drawn piece (stretch tables carry their own size)
+    this.cv.dataset.decorSizes = drawn
+      .map((p) => {
+        const s = decorSize(this.itemOf(p)!, p.turn, p.w, p.h);
+        return `${p.item}:${s.w}x${s.h}`;
+      })
+      .join(';');
+  }
+
+  // ---------- room builder ----------
+
+  /** The house's layout arrived or changed: new geometry and art, and anyone left inside a wall is moved out. */
+  setLayout(layout: Layout) {
+    this.layout = layout;
+    this.geo = derive(layout);
+    this.geoClosed = derive(layout, { closed: true });
+    this.doors = liveDoors(this.geo.autoDoors, this.doors);
+    this.geoZones.clear();
+    for (const z of this.geo.zones) this.geoZones.set(z.id, { id: z.id, name: z.name, r: z.r, act: null });
+    const priv = new Set(layout.rooms.filter((r) => r.priv).map((r) => r.id));
+    this.roomLabels = this.geo.rooms
+      .filter((r) => !priv.has(r.id))
+      .map((r) => [r.footprint.x * TILE, r.footprint.y * TILE - 2, r.name || `ห้อง ${r.id}`]);
+    this.plates = this.platesOf(layout);
+    this.paintLayout();
+    this.markLayout();
+    this.unstick();
+    if (this.awaiting) {
+      this.awaiting = false;
+      this.setGhost(null);
+    } else this.refreshGhost();
+    this.delPick.value = null;
+    if (this.editSel.value !== null && !layout.rooms.some((r) => r.id === this.editSel.value))
+      this.editSel.value = null;
+    // a zone may have vanished under our feet (the room was deleted)
+    const z = this.zoneAt(this.self.x, this.self.y);
+    if (z.id !== this.zone.value.id) this.zone.value = z;
+  }
+
+  /** One plate for each private room: floating over its first door (over the room's corner when it has none). */
+  private platesOf(layout: Layout): Plate[] {
+    const uid = this.c.me.uid;
+    return layout.rooms
+      .filter((r) => r.priv)
+      .map((r: Room) => {
+        const door = this.geo.doors.find((o) => o.room === r.id && !o.inner);
+        // a door in the south or north wall: the plate hangs on that wall just right of the opening, so a person
+        // standing in the doorway is never hidden; any other door: above it
+        const onWall = !!door && (door.side === 's' || door.side === 'n');
+        const x = !door ? (r.x + r.w / 2) * TILE : onWall ? (door.x + door.w) * TILE + 4 : (door.x + door.w / 2) * TILE;
+        // a south door stands in the tall face under the room, a north one in the room's own wall face: the plate hangs
+        // on the face beside the leaf, half way down
+        const y = !door
+          ? (r.y + 1) * TILE
+          : door.side === 's'
+            ? (door.y + 1) * TILE + TILE
+            : onWall
+              ? door.y * TILE + TILE
+              : door.y * TILE - 4;
+        return {
+          room: r.id,
+          x,
+          y,
+          wall: onWall,
+          text: plateText(r),
+          state: !r.owner ? 'vacant' : r.locked ? 'locked' : 'open',
+          mine: r.owner === uid,
+        };
+      });
+  }
+
+  /** A locked room of someone else that I am not inside and have no pass for: its floor, in map px, else null. */
+  private barrier(l: number, t: number, w: number, h: number): Room | null {
+    const uid = this.c.me.uid;
+    for (const r of this.layout.rooms) {
+      if (!r.locked || !r.owner || r.owner === uid) continue;
+      const z = this.geoZones.get(roomZone(r.id));
+      if (!z || this.zone.value.id === z.id || this.c.house.hasPass(r.id)) continue;
+      const [x, y, zw, zh] = z.r;
+      if (l < x + zw && l + w > x && t < y + zh && t + h > y) return r;
+    }
+    return null;
+  }
+
+  /** The house sent me back out of a locked room: stand just outside it and offer to knock. */
+  pushOut(room: number) {
+    const z = this.geoZones.get(roomZone(room));
+    if (!z) return;
+    let best: { x: number; y: number; d: number } | null = null;
+    for (let dy = -64; dy <= 64; dy += 4)
+      for (let dx = -64; dx <= 64; dx += 4) {
+        const px = this.self.x + dx;
+        const py = this.self.y + dy;
+        if (this.zoneAt(px, py).id === z.id || this.hits(px, py)) continue;
+        const d = Math.hypot(dx, dy);
+        if (!best || d < best.d) best = { x: px, y: py, d };
+      }
+    if (best) Object.assign(this.self, { x: best.x, y: best.y, sit: false, moving: false });
+    this.target = null;
+    this.zone.value = this.zoneAt(this.self.x, this.self.y);
+    this.sync(performance.now(), true);
+    this.offerKnock(room);
+  }
+
+  /** Show the "ล็อกอยู่ · เคาะประตู" card for this room until I walk away from here. */
+  offerKnock(room: number) {
+    this.bumpAt = { x: this.self.x, y: this.self.y };
+    this.bump.value = room || null;
+  }
+
+  private roomsAsked = false;
+  private awaiting = false;
+  private paintLayout() {
+    this.plots = paintPlots(this.layout, this.geoClosed, this.roomsImg);
+    this.paintDoors();
+    if (this.layout.land.length && !this.roomsAsked) {
+      this.roomsAsked = true;
+      loadRooms()
+        .then((img) => {
+          this.roomsImg = img;
+          this.plots = paintPlots(this.layout, this.geoClosed, img);
+          this.paintDoors();
+        })
+        .catch(() => {});
+    }
+  }
+
+  /** The floor under each doorway (seen when it opens), and the door sheet (loaded once). */
+  private paintDoors() {
+    const open = new Map<string, HTMLCanvasElement>();
+    for (const d of this.doors)
+      open.set(
+        `${d.room}:${d.side}:${d.x},${d.y}`,
+        paintOpening({ x: d.px / TILE, y: d.top / TILE, w: 2, h: 2 }, this.layout, this.geo, this.roomsImg),
+      );
+    this.doorArt.reset(open);
+    if (this.doors.length && !this.doorSheet) {
+      this.doorSheet = true;
+      const im = new Image();
+      im.onload = () => {
+        this.doorArt.sheet = im;
+        this.doorArt.reset();
+      };
+      im.src = DOOR_SHEET;
+    }
+  }
+
+  /** May this person use the door of a locked room: its owner, or (for me) someone it has let in? */
+  private mayUse(room: number, a: Actor): boolean {
+    const r = this.layout.rooms.find((q) => q.id === room);
+    return !r || !r.locked || !r.owner || r.owner === a.uid || (a.uid === this.c.me.uid && this.c.house.hasPass(room));
+  }
+
+  /** A locked room's door that this box (map px) is standing against, or null. */
+  private lockedDoorAt(l: number, t: number, w: number, h: number): Room | null {
+    const uid = this.c.me.uid;
+    for (const d of this.doors) {
+      const r = this.layout.rooms.find((q) => q.id === d.room);
+      if (!r || !r.locked || !r.owner || r.owner === uid || this.c.house.hasPass(r.id)) continue;
+      if (doorSolids(d).some((s) => l < s[0] + s[2] && l + w > s[0] && t < s[1] + s[3] && t + h > s[1])) return r;
+    }
+    return null;
+  }
+
+  /** Test hooks: how much is built, the walkable bounds, and every door (tiles). */
+  private markLayout() {
+    const d = this.cv.dataset;
+    d.land = String(this.layout.land.length);
+    d.rooms = String(this.layout.rooms.length);
+    d.corridors = String(this.layout.corridors.length);
+    const b = this.geo.bounds;
+    d.bounds = `${b.x0},${b.y0},${b.x1},${b.y1}`;
+    d.doors = this.geo.doors.map((o) => `${o.side}${o.room}:${o.x},${o.y},${o.w},${o.h}`).join(';');
+    d.walls = (this.layout.walls ?? []).map((s) => `${s.x},${s.y},${s.w},${s.h}`).join(';');
+    d.plates = this.plates.map((p) => `${p.room}:${p.state}:${p.text}`).join(';');
+    d.roomRects = this.layout.rooms.map((r) => `${r.id}:${r.x},${r.y},${r.w},${r.h}`).join(';');
+  }
+
+  /** Test hook: where the map's origin is on screen and how many screen px one map px is: "left,top,scale". */
+  private markView(ox: number, oy: number) {
+    const r = this.cv.getBoundingClientRect();
+    const v = `${(r.left - ox / this.dpr).toFixed(1)},${(r.top - oy / this.dpr).toFixed(1)},${(this.S / this.dpr).toFixed(4)}`;
+    if (this.cv.dataset.view !== v) this.cv.dataset.view = v;
+    // test hook: the room the ปรับห้อง tool picked
+    const sel = String(this.editSel.value ?? '');
+    if (this.cv.dataset.editSel !== sel) this.cv.dataset.editSel = sel;
+    // test hook: where I stand (map px)
+    const me = `${Math.round(this.self.x)},${Math.round(this.self.y)}`;
+    if (this.cv.dataset.me !== me) this.cv.dataset.me = me;
+    // test hook: the desks with an owner or a sitter, as chair:owner:sitter
+    const desks = this.c.house.desks.value
+      .filter((k) => !k.room)
+      .map((k) => `${k.chair}:${k.owner ? k.ownerName : ''}:${k.sit ? k.sitName : ''}`)
+      .join(';');
+    if (this.cv.dataset.desks !== desks) this.cv.dataset.desks = desks;
+    // test hook: the desk tags on show (owner name per chair)
+    const tags = this.c.house.desks.value
+      .filter((k) => k.owner && !k.room && k.sit !== k.owner)
+      .map((k) => `${k.chair}:${k.ownerName}`)
+      .join(';');
+    if (this.cv.dataset.deskTags !== tags) this.cv.dataset.deskTags = tags;
+    // test hook: the desks of private rooms (chair:owner), the small pieces on each desk top (chair:count), the desk I dress
+    const rd = this.c.house.desks.value
+      .filter((k) => k.room)
+      .map((k) => `${k.chair}:${k.ownerName}`)
+      .join(';');
+    if (this.cv.dataset.deskRooms !== rd) this.cv.dataset.deskRooms = rd;
+    const tops = new Map<number, number>();
+    for (const q of this.decor) if (q.desk !== undefined) tops.set(q.desk, (tops.get(q.desk) ?? 0) + 1);
+    const dt = [...tops].map(([c, n]) => `${c}:${n}`).join(';');
+    if (this.cv.dataset.deskTop !== dt) this.cv.dataset.deskTop = dt;
+    const de = String(this.deskEdit.value ?? '');
+    if (this.cv.dataset.deskEdit !== de) this.cv.dataset.deskEdit = de;
+    // test hook: am I sitting (on a chair or a bed)
+    const sitting = this.self.sit ? '1' : '0';
+    if (this.cv.dataset.sitting !== sitting) this.cv.dataset.sitting = sitting;
+    const z = this.zone.value.id;
+    if (this.cv.dataset.zone !== z) {
+      this.cv.dataset.zone = z;
+      this.cv.dataset.private = isPrivateZone(z) ? '1' : '0';
+    }
+  }
+
+  /** The nearest free spot when the layout changes under someone standing in a wall (or off the land). */
+  private unstick() {
+    const me = this.self;
+    const stuck = (x: number, y: number) => {
+      const l = x - 5;
+      const t = y - 4;
+      const blocked = (s: A.Rect) => l < s[0] + s[2] && l + 10 > s[0] && t < s[1] + s[3] && t + 4 > s[1];
+      return !boxOnLand(this.geo, l, t, 10, 4) || this.geo.solids.some(blocked);
+    };
+    if (!stuck(me.x, me.y)) return;
+    for (let r = 2; r <= 320; r += 2)
+      for (let k = 0; k < 24; k++) {
+        const x = me.x + Math.cos((k / 24) * Math.PI * 2) * r;
+        const y = me.y + Math.sin((k / 24) * Math.PI * 2) * r;
+        if (stuck(x, y) || this.hits(x, y)) continue;
+        Object.assign(me, { x, y, sit: false, moving: false });
+        this.target = null;
+        this.lastSig = '';
+        return;
+      }
+  }
+
+  setBuildMode(on: boolean) {
+    this.buildMode = on;
+    this.buildGesture = null;
+    this.setGhost(null);
+    this.delPick.value = null;
+    this.awaiting = false;
+    this.buildTool.value = 'hand';
+    this.editSel.value = null;
+    this.cv.dataset.build = on ? '1' : '0';
+    this.roomMenu.value = null;
+    if (on) {
+      this.keys.clear();
+      this.target = null;
+      this.panCx = this.camX + this.cv.width / this.S / 2;
+      this.panCy = this.camY + this.cv.height / this.S / 2;
+    }
+  }
+
+  /** The กำแพง tool: draw (false) or erase (true). */
+  setWallErase(on: boolean) {
+    this.wallErase.value = on;
+    this.buildGesture = null;
+    this.setGhost(null);
+    this.awaiting = false;
+  }
+
+  /** The ห้องพร้อมใช้ tool: pick a template (its ghost then follows the pointer or the tap). */
+  setPrefab(id: string | null) {
+    this.prefabPick.value = id;
+    this.planPick.value = null;
+    this.buildTool.value = 'prefab';
+    this.wallErase.value = false;
+    this.editSel.value = null;
+    this.buildGesture = null;
+    this.setGhost(null);
+    this.delPick.value = null;
+    this.awaiting = false;
+  }
+
+  /**
+   * The ห้องพร้อมใช้ tool, a whole plan: it has one fixed place, so its ghost appears there at once (already placed,
+   * ready to confirm) and the camera goes to it.
+   */
+  setPlan(id: string) {
+    const plan = planById(id);
+    if (!plan) return;
+    this.prefabPick.value = null;
+    this.planPick.value = id;
+    this.buildTool.value = 'prefab';
+    this.wallErase.value = false;
+    this.editSel.value = null;
+    this.buildGesture = null;
+    this.delPick.value = null;
+    this.awaiting = false;
+    const b = planBounds(plan);
+    this.setGhost(this.makeGhost('plan', b, true));
+    this.panCx = (b.x + b.w / 2) * TILE;
+    this.panCy = (b.y + b.h / 2) * TILE;
+    this.zoomGlide(1);
+  }
+
+  /** Where a template goes when the pointer is on this tile: its middle on the tile. */
+  private prefabRectAt(tile: { x: number; y: number }): TileRect {
+    const p = prefabById(this.prefabPick.value ?? '');
+    const w = p?.w ?? 1;
+    const h = p?.h ?? 1;
+    return { x: tile.x - Math.floor(w / 2), y: tile.y - Math.floor(h / 2), w, h };
+  }
+
+  /** The room menu's "ปรับห้อง" / "ย้ายห้อง": switch to that tool with the room already picked (ปรับห้อง). */
+  useRoomTool(id: number, tool: 'edit' | 'move') {
+    this.setBuildTool(tool);
+    if (tool === 'edit') this.editSel.value = id;
+    this.roomMenu.value = null;
+  }
+
+  setBuildTool(t: BuildTool) {
+    this.buildTool.value = t;
+    this.planPick.value = null;
+    this.wallErase.value = false;
+    this.editSel.value = null;
+    this.buildGesture = null;
+    this.setGhost(null);
+    this.delPick.value = null;
+    this.awaiting = false;
+  }
+
+  /** The house refused a change: keep the ghost so it can be adjusted. */
+  layoutRefused() {
+    this.awaiting = false;
+  }
+
+  private anchors() {
+    return this.decor.map((d) => ({ x: d.x, y: d.y }));
+  }
+
+  private makeGhost(tool: BuildGhost['tool'], rect: TileRect, pinned: boolean, room?: number): BuildGhost {
+    if ((tool === 'edit' || tool === 'move') && room !== undefined) {
+      const c =
+        tool === 'edit'
+          ? checkRoomEdit(this.layout, room, rect, this.anchors())
+          : checkRoomMove(this.layout, room, rect.x, rect.y, this.anchors());
+      return { tool, rect, room, ok: c.ok, ...(c.ok ? {} : { reason: c.reason }), pinned };
+    }
+    if (tool === 'door') {
+      const r = toggleDoor(this.layout, rect.x, rect.y);
+      return r.ok
+        ? { tool, rect: r.rect, ok: true, action: r.action, pinned }
+        : { tool, rect: { x: rect.x, y: rect.y, w: 1, h: 1 }, ok: false, reason: r.reason, pinned };
+    }
+    if (tool === 'wall') {
+      const erase = this.wallErase.value;
+      let c: Check = erase ? checkWallDel(this.layout, rect) : checkWall(this.layout, rect, this.anchors());
+      // furniture bigger than its foot point: nothing solid may stand where the wall goes
+      const px: A.Rect = [rect.x * TILE, rect.y * TILE, rect.w * TILE, rect.h * TILE];
+      if (c.ok && !erase && this.decorFeet().some((f) => overlap(f, px))) c = { ok: false, reason: 'has_decor' };
+      return { tool, rect, ok: c.ok, action: erase ? 'remove' : 'add', ...(c.ok ? {} : { reason: c.reason }), pinned };
+    }
+    if (tool === 'plan') {
+      const plan = planById(this.planPick.value ?? '');
+      if (!plan) return { tool, rect, ok: false, reason: 'bad_prefab', pinned };
+      let c: Check = checkPlan(this.layout, this.anchors(), { t: 'room.plan', plan: plan.id }, MAX_DECOR);
+      // furniture of the house standing in any room or corridor of the plan (its feet, not only its anchor)
+      if (c.ok) {
+        const spots = [...plan.corridors, ...plan.rooms.map((r) => planRoom(r)!.rect)];
+        const feet = this.decorFeet();
+        if (spots.some((r) => feet.some((f) => overlap(f, [r.x * TILE, r.y * TILE, r.w * TILE, r.h * TILE]))))
+          c = { ok: false, reason: 'has_decor' };
+      }
+      return { tool, rect, plan: plan.id, ok: c.ok, ...(c.ok ? {} : { reason: c.reason }), pinned };
+    }
+    if (tool === 'prefab') {
+      const id = this.prefabPick.value;
+      const p = id ? prefabById(id) : undefined;
+      if (!p) return { tool, rect, ok: false, reason: 'bad_prefab', pinned };
+      let c: Check = checkPrefab(
+        this.layout,
+        this.anchors(),
+        { t: 'room.prefab', prefab: p.id, x: rect.x, y: rect.y },
+        MAX_DECOR,
+      );
+      // furniture of the house standing in the footprint (its feet), not only anchored inside it
+      const px: A.Rect = [rect.x * TILE, rect.y * TILE, rect.w * TILE, rect.h * TILE];
+      if (c.ok && this.decorFeet().some((f) => overlap(f, px))) c = { ok: false, reason: 'has_decor' };
+      return { tool, rect, prefab: p.id, ok: c.ok, ...(c.ok ? {} : { reason: c.reason }), pinned };
+    }
+    const c =
+      tool === 'land'
+        ? checkLand(this.layout, rect)
+        : tool === 'room'
+          ? checkRoom(this.layout, rect, this.anchors())
+          : checkCorridor(this.layout, rect, this.anchors());
+    return { tool, rect, ok: c.ok, ...(c.ok ? {} : { reason: c.reason }), pinned };
+  }
+
+  private setGhost(g: BuildGhost | null) {
+    const cur = this.ghost.value;
+    const key = (x: BuildGhost | null) =>
+      x
+        ? `${x.tool}${x.action === 'remove' ? '-' : ''}:${x.rect.x},${x.rect.y},${x.rect.w},${x.rect.h}:${x.ok ? 'ok' : x.reason}:${x.pinned ? 1 : 0}`
+        : '';
+    if (key(cur) === key(g)) return;
+    this.ghost.value = g;
+    this.cv.dataset.ghost = key(g);
+  }
+
+  private refreshGhost() {
+    const g = this.ghost.value;
+    if (g) this.setGhost(this.makeGhost(g.tool, g.rect, g.pinned, g.room));
+  }
+
+  /** Where a tapped plot (8 × 8) goes: under the pointer, nudged to touch land that is already there. */
+  private landGhost(wx: number, wy: number): TileRect {
+    const { w, h } = LAND_TAP;
+    const want = { x: Math.round(wx / TILE - w / 2), y: Math.round(wy / TILE - h / 2), w, h };
+    let best: { r: TileRect; d: number; ok: boolean } | null = null;
+    const consider = (r: TileRect) => {
+      const ok = checkLand(this.layout, r).ok;
+      const d = Math.hypot(r.x - want.x, r.y - want.y);
+      if (!best || (ok && !best.ok) || (ok === best.ok && d < best.d)) best = { r, d, ok };
+    };
+    consider(want);
+    for (const o of [{ x: 0, y: 0, w: 59, h: 28 }, ...this.layout.land]) {
+      const along = (lo: number, hi: number, v: number) => clamp(v, lo, hi);
+      consider({ x: o.x + o.w, y: along(o.y - h + 4, o.y + o.h - 4, want.y), w, h });
+      consider({ x: o.x - w, y: along(o.y - h + 4, o.y + o.h - 4, want.y), w, h });
+      consider({ x: along(o.x - w + 4, o.x + o.w - 4, want.x), y: o.y + o.h, w, h });
+      consider({ x: along(o.x - w + 4, o.x + o.w - 4, want.x), y: o.y - h, w, h });
+    }
+    return (best as { r: TileRect } | null)?.r ?? want;
+  }
+
+  /** The rectangle dragged from one tile to another: a room's footprint, or a straight 2-wide corridor. */
+  private dragRect(
+    tool: 'land' | 'room' | 'corridor',
+    a: { x: number; y: number },
+    b: { x: number; y: number },
+  ): TileRect {
+    if (tool === 'room' || tool === 'land')
+      return {
+        x: Math.min(a.x, b.x),
+        y: Math.min(a.y, b.y),
+        w: Math.abs(a.x - b.x) + 1,
+        h: Math.abs(a.y - b.y) + 1,
+      };
+    const dx = Math.abs(b.x - a.x);
+    const dy = Math.abs(b.y - a.y);
+    return dx >= dy
+      ? { x: Math.min(a.x, b.x), y: a.y, w: Math.max(2, dx + 1), h: 2 }
+      : { x: a.x, y: Math.min(a.y, b.y), w: 2, h: Math.max(2, dy + 1) };
+  }
+
+  /** A straight run of tiles from one tile to another (along the longer way): a wall to draw or erase. */
+  private wallRect(a: { x: number; y: number }, b: { x: number; y: number }): TileRect {
+    const dx = Math.abs(b.x - a.x);
+    const dy = Math.abs(b.y - a.y);
+    return dx >= dy
+      ? { x: Math.min(a.x, b.x), y: a.y, w: dx + 1, h: 1 }
+      : { x: a.x, y: Math.min(a.y, b.y), w: 1, h: dy + 1 };
+  }
+
+  private tileAt(wx: number, wy: number) {
+    return { x: Math.floor(wx / TILE), y: Math.floor(wy / TILE) };
+  }
+
+  /** The room under a client point (build mode) gets its menu. */
+  private openRoomMenu(cx: number, cy: number) {
+    const r = this.cv.getBoundingClientRect();
+    const t = this.tileAt(((cx - r.left) * this.dpr + this.ox) / this.S, ((cy - r.top) * this.dpr + this.oy) / this.S);
+    const room = this.layout.rooms.find((q) => this.inRect(q, t));
+    this.roomMenu.value = room ? { id: room.id, x: cx, y: cy } : null;
+  }
+
+  private buildDown(e: PointerEvent, wx: number, wy: number) {
+    this.roomMenu.value = null;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    this.ptr = { cx: e.clientX, cy: e.clientY };
+    clearTimeout(this.pressTimer);
+    if (e.pointerType !== 'mouse') {
+      const pid = e.pointerId;
+      const at = { x: e.clientX, y: e.clientY };
+      this.pressTimer = window.setTimeout(() => {
+        const g = this.buildGesture;
+        if (!g || g.pid !== pid || g.moved) return;
+        // a press that stayed in place: the room's menu, not a tap on the tool
+        this.openRoomMenu(at.x, at.y);
+        if (this.roomMenu.value) {
+          this.buildGesture = null;
+          this.setGhost(null);
+        }
+      }, LONG_PRESS_MS);
+    }
+    const tool = this.buildTool.value;
+    const tile = this.tileAt(wx, wy);
+    this.buildGesture = {
+      pid: e.pointerId,
+      sx: e.clientX,
+      sy: e.clientY,
+      tile,
+      moved: false,
+      lx: e.clientX,
+      ly: e.clientY,
+    };
+    try {
+      this.cv.setPointerCapture(e.pointerId);
+    } catch {}
+    if (tool === 'land' || tool === 'room' || tool === 'corridor')
+      this.setGhost(this.makeGhost(tool, this.dragRect(tool, tile, tile), false));
+    else if (tool === 'prefab') {
+      if (this.prefabPick.value) this.setGhost(this.makeGhost('prefab', this.prefabRectAt(tile), false));
+    } else if (tool === 'door') this.setGhost(this.makeGhost('door', { x: tile.x, y: tile.y, w: 1, h: 1 }, true));
+    else if (tool === 'wall') this.setGhost(this.makeGhost('wall', this.wallRect(tile, tile), false));
+    else if (tool === 'del') this.pickToDelete(tile);
+    else if (tool === 'edit') {
+      const sel = this.layout.rooms.find((r) => r.id === this.editSel.value);
+      const handle = sel ? this.handleAtEdge(sel, wx, wy) : null;
+      if (sel && handle) {
+        this.buildGesture!.handle = handle;
+        this.buildGesture!.base = { x: sel.x, y: sel.y, w: sel.w, h: sel.h };
+        this.buildGesture!.room = sel.id;
+      } else {
+        const hit = this.layout.rooms.find((r) => this.inRect(r, tile));
+        this.editSel.value = hit?.id ?? null;
+        this.setGhost(null);
+      }
+    } else if (tool === 'move') {
+      const hit = this.layout.rooms.find((r) => this.inRect(r, tile));
+      if (hit) {
+        this.buildGesture!.room = hit.id;
+        this.buildGesture!.base = { x: hit.x, y: hit.y, w: hit.w, h: hit.h };
+      }
+    }
+  }
+
+  private inRect(r: TileRect, t: { x: number; y: number }) {
+    return t.x >= r.x && t.x < r.x + r.w && t.y >= r.y && t.y < r.y + r.h;
+  }
+
+  /** The middle of each edge of a room (map px), where the ปรับห้อง handles sit. */
+  private edgeHandles(r: TileRect) {
+    return [
+      { id: 'l' as const, x: r.x * TILE, y: (r.y + r.h / 2) * TILE },
+      { id: 'r' as const, x: (r.x + r.w) * TILE, y: (r.y + r.h / 2) * TILE },
+      { id: 't' as const, x: (r.x + r.w / 2) * TILE, y: r.y * TILE },
+      { id: 'b' as const, x: (r.x + r.w / 2) * TILE, y: (r.y + r.h) * TILE },
+    ];
+  }
+
+  private handleAtEdge(r: TileRect, wx: number, wy: number): 'l' | 'r' | 't' | 'b' | null {
+    const reach = (Math.max(HANDLE_HIT_PX, 18) * this.dpr) / this.S;
+    let best: { id: 'l' | 'r' | 't' | 'b'; d: number } | null = null;
+    for (const h of this.edgeHandles(r)) {
+      const d = Math.hypot(wx - h.x, wy - h.y);
+      if (d <= reach && (!best || d < best.d)) best = { id: h.id, d };
+    }
+    return best?.id ?? null;
+  }
+
+  private buildMove(e: PointerEvent) {
+    if (!this.buildMode) return;
+    this.ptr = { cx: e.clientX, cy: e.clientY };
+    const tool = this.buildTool.value;
+    const g = this.buildGesture;
+    const w = this.ptrWorld();
+    if (!g) {
+      // a mouse hovering with the land tool: the plot follows it until it is placed
+      if (tool === 'land' && w && e.pointerType === 'mouse' && !this.ghost.value?.pinned)
+        this.setGhost(this.makeGhost('land', this.landGhost(w.x, w.y), false));
+      else if (
+        tool === 'prefab' &&
+        w &&
+        this.prefabPick.value &&
+        e.pointerType === 'mouse' &&
+        !this.ghost.value?.pinned
+      )
+        this.setGhost(this.makeGhost('prefab', this.prefabRectAt(this.tileAt(w.x, w.y)), false));
+      else if (tool === 'door' && w && e.pointerType === 'mouse' && !this.ghost.value?.pinned) {
+        const t = this.tileAt(w.x, w.y);
+        // only walls are worth showing while hovering
+        const g = this.makeGhost('door', { x: t.x, y: t.y, w: 1, h: 1 }, false);
+        this.setGhost(g.ok ? g : null);
+      }
+      return;
+    }
+    if (g.pid !== e.pointerId) return;
+    if (!g.moved && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < DRAG_SLOP) return;
+    g.moved = true;
+    if (tool === 'hand') {
+      this.panCx -= ((e.clientX - g.lx) * this.dpr) / this.S;
+      this.panCy -= ((e.clientY - g.ly) * this.dpr) / this.S;
+      g.lx = e.clientX;
+      g.ly = e.clientY;
+      return;
+    }
+    if (!w) return;
+    if (tool === 'land' || tool === 'room' || tool === 'corridor')
+      this.setGhost(this.makeGhost(tool, this.dragRect(tool, g.tile, this.tileAt(w.x, w.y)), false));
+    else if (tool === 'prefab') {
+      if (this.prefabPick.value)
+        this.setGhost(this.makeGhost('prefab', this.prefabRectAt(this.tileAt(w.x, w.y)), false));
+    } else if (tool === 'wall')
+      this.setGhost(this.makeGhost('wall', this.wallRect(g.tile, this.tileAt(w.x, w.y)), false));
+    else if (tool === 'edit' && g.handle && g.base && g.room !== undefined) {
+      // the dragged edge snaps to the nearest tile line; the others stay
+      const b = g.base;
+      const gx = Math.round(w.x / TILE);
+      const gy = Math.round(w.y / TILE);
+      const r = { ...b };
+      if (g.handle === 'l') Object.assign(r, { x: gx, w: b.x + b.w - gx });
+      else if (g.handle === 'r') r.w = gx - b.x;
+      else if (g.handle === 't') Object.assign(r, { y: gy, h: b.y + b.h - gy });
+      else r.h = gy - b.y;
+      if (r.w < 1 || r.h < 1)
+        return this.setGhost({ tool: 'edit', rect: r, room: g.room, ok: false, reason: 'too_small', pinned: false });
+      this.setGhost(this.makeGhost('edit', r, false, g.room));
+    } else if (tool === 'move' && g.base && g.room !== undefined) {
+      const t = this.tileAt(w.x, w.y);
+      const r = { ...g.base, x: g.base.x + t.x - g.tile.x, y: g.base.y + t.y - g.tile.y };
+      this.setGhost(this.makeGhost('move', r, false, g.room));
+    } else if (tool === 'move') {
+      // not on a room: the floor pans
+      this.panCx -= ((e.clientX - g.lx) * this.dpr) / this.S;
+      this.panCy -= ((e.clientY - g.ly) * this.dpr) / this.S;
+      g.lx = e.clientX;
+      g.ly = e.clientY;
+    }
+  }
+
+  private buildUp(e: PointerEvent) {
+    const g = this.buildGesture;
+    if (!this.buildMode || !g || g.pid !== e.pointerId) return;
+    this.buildGesture = null;
+    try {
+      this.cv.releasePointerCapture(e.pointerId);
+    } catch {}
+    const tool = this.buildTool.value;
+    if ((tool === 'edit' || tool === 'move') && g.moved) {
+      const gh = this.ghost.value;
+      if (gh) this.setGhost({ ...gh, pinned: true });
+      return;
+    }
+    if (tool === 'wall') {
+      // a drag keeps the line; a tap draws a short wall, or picks the whole wall under it to erase
+      const t = g.tile;
+      const hit = wallAt(this.layout, t.x, t.y);
+      const rect = g.moved
+        ? (this.ghost.value?.rect ?? this.wallRect(t, t))
+        : this.wallErase.value
+          ? (hit ?? { x: t.x, y: t.y, w: 1, h: 1 })
+          : { x: t.x, y: t.y, ...TAP_WALL };
+      this.setGhost(this.makeGhost('wall', rect, true));
+      return;
+    }
+    if (tool === 'prefab') {
+      // the room stays where the pointer was lifted; confirm places it
+      if (!this.prefabPick.value) return;
+      const w = this.ptrWorld();
+      this.setGhost(this.makeGhost('prefab', this.prefabRectAt(w ? this.tileAt(w.x, w.y) : g.tile), true));
+      return;
+    }
+    if (tool !== 'land' && tool !== 'room' && tool !== 'corridor') return;
+    // a tap makes a plot, room or corridor of a usual size around it; a drag keeps what was drawn
+    const tile = g.tile;
+    const w = this.ptrWorld();
+    const rect = g.moved
+      ? (this.ghost.value?.rect ?? this.dragRect(tool, tile, tile))
+      : tool === 'land'
+        ? this.landGhost(w?.x ?? tile.x * TILE, w?.y ?? tile.y * TILE)
+        : tool === 'room'
+          ? { x: tile.x - Math.floor(TAP_ROOM.w / 2), y: tile.y - Math.floor(TAP_ROOM.h / 2), ...TAP_ROOM }
+          : { x: tile.x, y: tile.y, ...TAP_CORRIDOR };
+    this.setGhost(this.makeGhost(tool, rect, true));
+  }
+
+  private pickToDelete(tile: { x: number; y: number }) {
+    const inside = (r: TileRect) => tile.x >= r.x && tile.x < r.x + r.w && tile.y >= r.y && tile.y < r.y + r.h;
+    const room = this.layout.rooms.find(inside);
+    if (room) {
+      this.delPick.value = { kind: 'room', id: room.id, name: room.name || `ห้อง ${room.id}` };
+      return;
+    }
+    const c = this.layout.corridors.find(inside);
+    if (c) {
+      this.delPick.value = { kind: 'corridor', id: c.id, name: 'ทางเดิน' };
+      return;
+    }
+    const plot = this.layout.land.find(inside);
+    if (!plot) {
+      this.delPick.value = null;
+      return;
+    }
+    const ok = checkLandDel(this.layout, plot.id, this.anchors());
+    this.delPick.value = {
+      kind: 'land',
+      id: plot.id,
+      name: `ที่ดิน ${plot.w} × ${plot.h}`,
+      ...(ok.ok ? {} : { reason: ok.reason }),
+    };
+  }
+
+  /** Send the ghost to the house (the confirm button). The ghost stays until the house answers. */
+  confirmGhost(): boolean {
+    const gh = this.ghost.value;
+    if (!gh?.ok || !gh.pinned || this.awaiting) return false;
+    const { x, y, w, h } = gh.rect;
+    const st = this.buildStyle;
+    if (gh.tool === 'land') this.c.house.send({ t: 'land.add', x, y, w, h });
+    else if (gh.tool === 'room')
+      this.c.house.send({
+        t: 'room.add',
+        x,
+        y,
+        w,
+        h,
+        floor: st.floor,
+        wall: st.wall,
+        ...(st.name.trim() ? { name: st.name.trim() } : {}),
+      });
+    else if (gh.tool === 'plan' && gh.plan) this.c.house.send({ t: 'room.plan', plan: gh.plan });
+    else if (gh.tool === 'prefab' && gh.prefab) this.c.house.send({ t: 'room.prefab', prefab: gh.prefab, x, y });
+    else if (gh.tool === 'door') this.c.house.send({ t: 'door.toggle', x, y });
+    else if (gh.tool === 'wall') this.c.house.send({ t: gh.action === 'remove' ? 'wall.del' : 'wall.add', x, y, w, h });
+    else if (gh.tool === 'move' && gh.room !== undefined) this.c.house.send({ t: 'room.move', id: gh.room, x, y });
+    else if (gh.tool === 'edit' && gh.room !== undefined) this.sendEdit(gh.room, gh.rect);
+    else this.c.house.send({ t: 'corridor.add', x, y, w, h, floor: st.floor });
+    this.awaiting = true;
+    return true;
+  }
+
+  private sendEdit(id: number, r: TileRect) {
+    const st = this.editStyle;
+    this.c.house.send({
+      t: 'room.edit',
+      id,
+      x: r.x,
+      y: r.y,
+      w: r.w,
+      h: r.h,
+      floor: st.floor,
+      wall: st.wall,
+      name: st.name.trim(),
+    });
+    this.awaiting = true;
+  }
+
+  /** ปรับห้อง confirm: the dragged edge if there is one, else just the new name and styles. */
+  confirmEdit(): boolean {
+    const id = this.editSel.value;
+    const room = this.layout.rooms.find((r) => r.id === id);
+    if (!room || this.awaiting) return false;
+    const gh = this.ghost.value;
+    if (gh?.tool === 'edit') {
+      if (!gh.ok || !gh.pinned) return false;
+      this.sendEdit(room.id, gh.rect);
+    } else this.sendEdit(room.id, room);
+    return true;
+  }
+
+  cancelGhost() {
+    this.setGhost(null);
+    this.delPick.value = null;
+    this.awaiting = false;
+  }
+
+  /** Delete what the delete tool picked (the panel asked "are you sure" first). Returns what was deleted. */
+  confirmDelete(): { kind: 'room' | 'corridor' | 'land'; id: number; name: string } | null {
+    const p = this.delPick.value;
+    if (!p || p.reason) return null;
+    this.c.house.send(
+      p.kind === 'room'
+        ? { t: 'room.del', id: p.id }
+        : p.kind === 'land'
+          ? { t: 'land.del', id: p.id }
+          : { t: 'corridor.del', id: p.id },
+    );
+    this.delPick.value = null;
+    return p;
+  }
+
+  /** What the builder draws over the map: a faint tile grid on the land plots, the ghost, the picked room. */
+  private drawBuildTools(g: CanvasRenderingContext2D) {
+    const px = 1 / this.S;
+    g.lineWidth = Math.max(px, 0.5 * this.dpr * px);
+    g.strokeStyle = 'rgba(255,255,255,.1)';
+    g.beginPath();
+    for (const p of this.layout.land) {
+      for (let i = 1; i < p.w; i++) {
+        g.moveTo((p.x + i) * TILE, p.y * TILE);
+        g.lineTo((p.x + i) * TILE, (p.y + p.h) * TILE);
+      }
+      for (let j = 1; j < p.h; j++) {
+        g.moveTo(p.x * TILE, (p.y + j) * TILE);
+        g.lineTo((p.x + p.w) * TILE, (p.y + j) * TILE);
+      }
+    }
+    g.stroke();
+    const rect = (r: TileRect, fill: string, stroke: string) => {
+      g.fillStyle = fill;
+      g.fillRect(r.x * TILE, r.y * TILE, r.w * TILE, r.h * TILE);
+      g.strokeStyle = stroke;
+      g.lineWidth = Math.max(1.5 * this.dpr * px, px);
+      g.strokeRect(r.x * TILE, r.y * TILE, r.w * TILE, r.h * TILE);
+    };
+    const gh = this.ghost.value;
+    const planned = gh?.tool === 'plan' ? planById(gh.plan ?? '') : undefined;
+    if (gh && planned) {
+      // the whole plan as it will look: land, the corridors and every room with its door and furniture
+      const col = gh.ok ? '61,220,132' : '229,72,77';
+      for (const r of planned.land) rect(r, `rgba(${col},.12)`, `rgba(${col},.45)`);
+      for (const r of planned.corridors) rect(r, `rgba(${col},.35)`, `rgba(${col},.7)`);
+      for (const pr of planned.rooms) {
+        const q = planRoom(pr)!;
+        const art = planRoomArt(pr);
+        if (art) {
+          g.globalAlpha = 0.78;
+          g.drawImage(art, q.rect.x * TILE, q.rect.y * TILE);
+          g.globalAlpha = 1;
+        }
+        rect(q.rect, `rgba(${col},.2)`, `rgba(${col},1)`);
+      }
+    }
+    if (gh?.tool === 'prefab' && gh.prefab) {
+      // the whole room as it will look: floor, walls, door and furniture
+      const art = prefabArt(prefabById(gh.prefab)!);
+      if (art) {
+        g.globalAlpha = 0.78;
+        g.drawImage(art, gh.rect.x * TILE, gh.rect.y * TILE);
+        g.globalAlpha = 1;
+      }
+    }
+    if (gh && !planned) {
+      const col = gh.ok ? (gh.action === 'remove' ? '242,185,46' : '61,220,132') : '229,72,77';
+      rect(gh.rect, `rgba(${col},.32)`, `rgba(${col},${gh.pinned ? 1 : 0.7})`);
+      if (gh.tool === 'room') {
+        // the floor inside the walls
+        const f = roomFloor(gh.rect);
+        if (f.w > 0 && f.h > 0) {
+          g.fillStyle = `rgba(255,255,255,.18)`;
+          g.fillRect(f.x * TILE, f.y * TILE, f.w * TILE, f.h * TILE);
+        }
+      }
+    }
+    // moving a room: the furniture in it goes along in the ghost
+    if (gh?.tool === 'move' && gh.room !== undefined && this.decorImg) {
+      const old = this.layout.rooms.find((q) => q.id === gh.room);
+      if (old) {
+        const dx = (gh.rect.x - old.x) * TILE;
+        const dy = (gh.rect.y - old.y) * TILE;
+        g.globalAlpha = 0.65;
+        for (const p of this.decor) {
+          const d = this.itemOf(p);
+          if (d && this.inRect(old, { x: Math.floor(p.x / TILE), y: Math.floor((p.y - 1) / TILE) }))
+            drawDecor(g, this.decorImg, d, p.x + dx, p.y + dy, p.turn, p.flip, p.w, p.h);
+        }
+        g.globalAlpha = 1;
+      }
+    }
+    const pick = this.delPick.value;
+    if (pick) {
+      const r =
+        pick.kind === 'room'
+          ? this.layout.rooms.find((q) => q.id === pick.id)
+          : pick.kind === 'land'
+            ? this.layout.land.find((q) => q.id === pick.id)
+            : this.layout.corridors.find((q) => q.id === pick.id);
+      if (r) rect(r, 'rgba(229,72,77,.3)', 'rgba(229,72,77,1)');
+    }
+    // ปรับห้อง: the picked room with a handle in the middle of each edge
+    const sel = this.buildTool.value === 'edit' ? this.layout.rooms.find((q) => q.id === this.editSel.value) : null;
+    if (sel) {
+      g.strokeStyle = GOLD;
+      g.lineWidth = Math.max(1.5 * this.dpr * px, px);
+      g.strokeRect(sel.x * TILE, sel.y * TILE, sel.w * TILE, sel.h * TILE);
+      const hs = (HANDLE_PX * 1.4 * this.dpr) / this.S;
+      for (const h of this.edgeHandles(gh?.tool === 'edit' ? gh.rect : sel)) {
+        g.fillStyle = '#fff';
+        g.fillRect(h.x - hs / 2, h.y - hs / 2, hs, hs);
+        g.strokeRect(h.x - hs / 2, h.y - hs / 2, hs, hs);
+      }
+    }
+  }
+
+  // ---------- dressing a desk top ("แต่งโต๊ะ"): small pieces on the surface of my own desk ----------
+
+  /** The desk being dressed: its chair, its table and the surface the pieces may stand on. */
+  private deskTarget() {
+    const id = this.deskEdit.value;
+    const chair = id === null ? undefined : this.decor.find((p) => p.id === id);
+    const table = chair && deskTable(chair, this.decor);
+    return chair && table ? { chair, table, surf: deskSurface(table) } : null;
+  }
+
+  /** Start (a chair id) or stop (null) dressing a desk: the camera comes to the desk and stays there. */
+  setDeskEdit(chair: number | null) {
+    this.cancelMove();
+    this.deskPick.value = null;
+    this.deskSel.value = null;
+    this.deskDrag = null;
+    if (chair === null) {
+      this.deskEdit.value = null;
+      if (this.deskZoom) this.zoomGlide(this.deskZoom);
+      this.deskZoom = 0;
+      return;
+    }
+    this.deskEdit.value = chair;
+    const t = this.deskTarget();
+    if (!t) {
+      this.deskEdit.value = null;
+      return;
+    }
+    this.keys.clear();
+    this.target = null;
+    this.panCx = t.table.x + 20;
+    this.panCy = t.table.y - 8;
+    if (this.zoomTo < 4) {
+      this.deskZoom = this.zoomTo;
+      this.zoomGlide(4);
+    }
+  }
+
+  /** The small pieces lying on the desk being dressed (the ones put there and a PC set that came with the room). */
+  private deskPieces(): PlacedDecor[] {
+    const t = this.deskTarget();
+    return t ? onDeskTop(t.chair, this.decor) : [];
+  }
+
+  /** Where a piece (catalog id, width) would stand with the pointer at (wx, wy), and whether the house would take it. */
+  private deskSpotFor(item: string, wx: number, wy: number, ignore: number | null) {
+    const t = this.deskTarget();
+    const w = deskTopWidth(item);
+    if (!t || w === undefined) return null;
+    const sp = deskSpot(t.surf, w, wx, wy);
+    const others = this.deskPieces()
+      .filter((p) => p.id !== ignore)
+      .map((p) => ({ x: p.x, base: p.y, w: deskTopWidth(p.item) ?? 0 }));
+    const geometry = sp.inside && deskPlace(t.surf, { x: sp.x, base: sp.base, w }, others) === 'ok';
+    // the house stops at DESK_MAX_ITEMS pieces; the ghost goes red then too (the house says why when it is tried)
+    const ok = geometry && (ignore !== null || this.deskPieces().length < DESK_MAX_ITEMS);
+    return { x: sp.x, base: sp.base, w, ok, geometry, inside: sp.inside };
+  }
+
+  /** The piece under a point; where pieces overlap the smallest wins (a clock in front of a big PC set is still reachable). */
+  private deskPieceAt(wx: number, wy: number): PlacedDecor | null {
+    let best: PlacedDecor | null = null;
+    let bestArea = Number.POSITIVE_INFINITY;
+    for (const p of this.deskPieces()) {
+      const d = this.itemOf(p);
+      if (!d) continue;
+      const pic = decorSize(d, p.turn, p.w, p.h);
+      if (wx < p.x || wx >= p.x + pic.w || wy < p.y - pic.h || wy >= p.y) continue;
+      if (pic.w * pic.h < bestArea) {
+        best = p;
+        bestArea = pic.w * pic.h;
+      }
+    }
+    return best;
+  }
+
+  private deskDown(e: PointerEvent, wx: number, wy: number) {
+    if (this.moveDown(e)) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    this.ptr = { cx: e.clientX, cy: e.clientY };
+    const pick = this.deskPick.value;
+    if (pick) {
+      const sp = this.deskSpotFor(pick, wx, wy, null);
+      const chair = this.deskEdit.value;
+      if (sp?.geometry && chair !== null) {
+        this.c.house.send({ t: 'decor.add', item: pick, x: sp.x, y: sp.base, desk: chair });
+        this.deskPick.value = null;
+      }
+      return;
+    }
+    const hit = this.deskPieceAt(wx, wy);
+    if (hit) {
+      this.deskSel.value = hit.id;
+      this.deskDrag = { id: hit.id, sx: e.clientX, sy: e.clientY, moved: false };
+      try {
+        this.cv.setPointerCapture(e.pointerId);
+      } catch {}
+      return;
+    }
+    const sel = this.decor.find((p) => p.id === this.deskSel.value);
+    if (sel) {
+      // a piece is selected: a press on the desk puts it there
+      const sp = this.deskSpotFor(sel.item, wx, wy, sel.id);
+      if (sp?.geometry) this.c.house.send({ t: 'decor.move', id: sel.id, x: sp.x, y: sp.base });
+      else this.deskSel.value = null;
+      return;
+    }
+    this.deskSel.value = null;
+  }
+
+  private deskMove(e: PointerEvent) {
+    if (this.deskEdit.value === null) return;
+    this.ptr = { cx: e.clientX, cy: e.clientY };
+    const d = this.deskDrag;
+    if (d && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) >= DRAG_SLOP) d.moved = true;
+  }
+
+  private deskUp(e: PointerEvent) {
+    const d = this.deskDrag;
+    this.deskDrag = null;
+    if (!d?.moved || this.deskEdit.value === null) return;
+    const w = this.ptrWorld();
+    const p = this.decor.find((q) => q.id === d.id);
+    if (!w || !p) return;
+    this.ptr = { cx: e.clientX, cy: e.clientY };
+    const sp = this.deskSpotFor(p.item, w.x, w.y, p.id);
+    if (sp?.geometry && (sp.x !== p.x || sp.base !== p.y))
+      this.c.house.send({ t: 'decor.move', id: p.id, x: sp.x, y: sp.base });
+  }
+
+  /** The allowed area (green, dashed), the rest of the map dimmed, the selection and the ghost of the piece in hand. */
+  private drawDeskEdit(g: CanvasRenderingContext2D, img: HTMLImageElement | null) {
+    const t = this.deskTarget();
+    if (!t) return;
+    const s = t.surf;
+    const px = this.dpr / this.S;
+    const view = { x: this.camX - 4, y: this.camY - 4, w: this.cv.width / this.S + 8, h: this.cv.height / this.S + 8 };
+    g.save();
+    g.fillStyle = 'rgba(30,33,54,.28)';
+    g.beginPath();
+    g.rect(view.x, view.y, view.w, view.h);
+    g.rect(s.x0, s.y0, s.x1 - s.x0, s.y1 - s.y0);
+    g.fill('evenodd');
+    g.fillStyle = 'rgba(45,181,99,.18)';
+    g.fillRect(s.x0, s.y0, s.x1 - s.x0, s.y1 - s.y0);
+    g.setLineDash([3 * px, 2 * px]);
+    g.lineWidth = 1.5 * px;
+    g.strokeStyle = '#1D8A4A';
+    g.strokeRect(s.x0, s.y0, s.x1 - s.x0, s.y1 - s.y0);
+    g.restore();
+    const sel = this.decor.find((p) => p.id === this.deskSel.value);
+    const sd = sel && this.itemOf(sel);
+    if (sel && sd) {
+      const pic = decorSize(sd, sel.turn, sel.w, sel.h);
+      g.strokeStyle = GOLD;
+      g.lineWidth = 1;
+      g.strokeRect(sel.x - 0.5, sel.y - pic.h - 0.5, pic.w + 1, pic.h + 1);
+    }
+    // the ghost: the catalog piece in hand, or the selected piece being dragged
+    const w = this.ptrWorld();
+    const item = this.deskPick.value ?? (this.deskDrag?.moved || this.moveMode ? (sel?.item ?? null) : null);
+    if (!w || !img || !item) return;
+    const d = DECOR_BY_ID.get(item);
+    const sp = this.deskSpotFor(item, w.x, w.y, this.deskPick.value ? null : (sel?.id ?? null));
+    if (!d || !sp) return;
+    const pic = decorSize(d, 0, undefined, undefined);
+    const gx = sp.inside ? sp.x : Math.round(w.x - pic.w / 2);
+    const gy = sp.inside ? sp.base : Math.round(w.y);
+    const c = A.mk(pic.w, pic.h);
+    drawDecor(c.getContext('2d')!, img, d, 0, pic.h, 0, false);
+    if (!sp.ok) {
+      const cg = c.getContext('2d')!;
+      cg.globalCompositeOperation = 'source-atop';
+      cg.fillStyle = 'rgba(229,72,77,.85)';
+      cg.fillRect(0, 0, pic.w, pic.h);
+    }
+    g.globalAlpha = 0.78;
+    g.drawImage(c, gx, gy - pic.h);
+    g.globalAlpha = 1;
+    g.strokeStyle = sp.ok ? 'rgba(255,255,255,.8)' : '#E5484D';
+    g.lineWidth = 1;
+    g.strokeRect(gx - 0.5, gy - pic.h - 0.5, pic.w + 1, pic.h + 1);
+  }
+
+  setDecorMode(on: boolean) {
+    this.decorMode = on;
+    if (!on) {
+      this.carryCancel();
+      this.cancelMove();
+    }
+    this.gesture = null;
+    this.drag = null;
+    this.endResize();
+    if (on) {
+      // the camera is free while decorating: start where it is; the player stays put
+      this.keys.clear();
+      this.target = null;
+      this.panCx = this.camX + this.cv.width / this.S / 2;
+      this.panCy = this.camY + this.cv.height / this.S / 2;
+    } else {
+      this.placing = null;
+      this.selected.value = null;
+      this.selBox.value = null;
+      this.clearMulti();
+      this.markDecor();
+    }
+  }
+
+  /** Start placing a catalog item, or stop with null. */
+  setPlacing(item: string | null) {
+    const base = item ? DECOR_BY_ID.get(item) : undefined;
+    // a tree is planted as a seedling
+    const d = base && decorAs(base, decorNow());
+    this.placing = d ? { d, turn: 0, flip: false } : null;
+    if (d) {
+      this.selected.value = null;
+      this.clearMulti();
+    }
+    this.markDecor();
+  }
+
+  /** The next way a placed piece can face (see decorViews) when it still fits there, else null. */
+  nextTurn(id: number): { turn: number; flip: boolean } | null {
+    const p = this.decor.find((q) => q.id === id);
+    const d = p && this.itemOf(p);
+    if (!p || !d) return null;
+    const v = decorNextView(d, p.turn ?? 0, !!p.flip);
+    return this.validAt(d, v.turn, p.x, p.y, id, p.w, p.h) ? { turn: v.turn, flip: v.flip } : null;
+  }
+
+  /** Turn the piece being placed to its next view. */
+  private turnPlacing() {
+    if (!this.placing) return;
+    const v = decorNextView(this.placing.d, this.placing.turn, this.placing.flip);
+    this.placing.turn = v.turn;
+    this.placing.flip = v.flip;
+  }
+
+  /** The world point under the pointer (map px), or null before it has moved over the map. */
+  private ptrWorld(): { x: number; y: number } | null {
+    if (!this.ptr) return null;
+    const r = this.cv.getBoundingClientRect();
+    return {
+      x: ((this.ptr.cx - r.left) * this.dpr + this.ox) / this.S,
+      y: ((this.ptr.cy - r.top) * this.dpr + this.oy) / this.S,
+    };
+  }
+
+  /** The piece being placed or dragged, with its snapped spot: the pointer sits at the middle of its picture. */
+  private ghostNow(): {
+    d: DecorItem;
+    turn: number;
+    flip: boolean;
+    x: number;
+    y: number;
+    /** drawn size, and the explicit size to pass on (undefined = the picture's own) */
+    w: number;
+    h: number;
+    sw?: number;
+    sh?: number;
+  } | null {
+    const r = this.sizing;
+    if (r) return { d: r.d, turn: r.turn, flip: r.flip, x: r.x, y: r.top + r.h, w: r.w, h: r.h, sw: r.w, sh: r.h };
+    const w = this.ptrWorld();
+    if (!w) return null;
+    if (this.drag) {
+      const { d, turn, flip, dx, dy, w: sw, h: sh } = this.drag;
+      const s = decorSize(d, turn, sw, sh);
+      return { d, turn, flip, x: snap(w.x - dx), y: snap(w.y - dy), w: s.w, h: s.h, sw, sh };
+    }
+    const mv = this.moveMode;
+    if (mv) {
+      const s = decorSize(mv.d, mv.turn, mv.w, mv.h);
+      return {
+        d: mv.d,
+        turn: mv.turn,
+        flip: mv.flip,
+        x: snap(w.x - s.w / 2),
+        y: snap(w.y + s.h / 2),
+        w: s.w,
+        h: s.h,
+        sw: mv.w,
+        sh: mv.h,
+      };
+    }
+    if (!this.placing) return null;
+    const { d, turn, flip } = this.placing;
+    const p = decorPic(d, turn);
+    return { d, turn, flip, x: snap(w.x - p.w / 2), y: snap(w.y + p.h / 2), w: p.w, h: p.h };
+  }
+
+  /** While a piece is being moved, a press only aims the ghost; the drop happens on release (see moveUp). */
+  private moveDown(e: PointerEvent): boolean {
+    if (!this.moveMode) return false;
+    if (e.pointerType === 'mouse' && e.button !== 0) return true;
+    this.ptr = { cx: e.clientX, cy: e.clientY };
+    this.moveTap = { pid: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false, touch: e.pointerType !== 'mouse' };
+    try {
+      this.cv.setPointerCapture(e.pointerId);
+    } catch {}
+    return true;
+  }
+
+  private moveMoved(e: PointerEvent) {
+    const t = this.moveTap;
+    if (!this.moveMode) return;
+    this.ptr = { cx: e.clientX, cy: e.clientY };
+    if (t && t.pid === e.pointerId && Math.hypot(e.clientX - t.sx, e.clientY - t.sy) >= DRAG_SLOP) t.moved = true;
+  }
+
+  /** Release: a mouse click drops the piece; a finger drops it on a tap, and a drag only fine-tunes the ghost. */
+  private moveUp(e: PointerEvent) {
+    const t = this.moveTap;
+    if (!t || t.pid !== e.pointerId) return;
+    this.moveTap = null;
+    try {
+      this.cv.releasePointerCapture(e.pointerId);
+    } catch {}
+    if (!this.moveMode || (t.touch && t.moved)) return;
+    this.ptr = { cx: e.clientX, cy: e.clientY };
+    this.dropMoved();
+  }
+
+  /** Start carrying a placed piece on the pointer (the ย้าย button). */
+  startMove(id: number): boolean {
+    const p = this.decor.find((q) => q.id === id);
+    const d = p && this.itemOf(p);
+    if (!p || !d || !this.canDeleteId(id) || (!this.decorMode && this.deskEdit.value === null)) return false;
+    this.placing = null;
+    this.drag = null;
+    this.gesture = null;
+    this.moveMode = { id, d, turn: p.turn ?? 0, flip: !!p.flip, w: p.w, h: p.h };
+    this.moving.value = { id, turns: this.deskEdit.value === null && decorHasTurns(d) };
+    this.cv.dataset.moving = String(id);
+    return true;
+  }
+
+  /** Esc or ยกเลิก: nothing was changed, nothing is sent. */
+  cancelMove() {
+    if (!this.moveMode) return;
+    this.moveMode = null;
+    this.moveTap = null;
+    this.moving.value = null;
+    this.cv.dataset.moving = '';
+  }
+
+  /** R / the หมุน button while moving: the next way it faces. */
+  turnMoving() {
+    const m = this.moveMode;
+    if (!m || this.deskEdit.value !== null) return;
+    const v = decorNextView(m.d, m.turn, m.flip);
+    m.turn = v.turn;
+    m.flip = v.flip;
+  }
+
+  /** Drop the piece being moved on its ghost: a valid spot sends the move and keeps it selected; a red one does nothing. */
+  private dropMoved() {
+    const m = this.moveMode;
+    const p = m && this.decor.find((q) => q.id === m.id);
+    const w = this.ptrWorld();
+    if (!m || !p || !w) return;
+    if (this.deskEdit.value !== null) {
+      const sp = this.deskSpotFor(p.item, w.x, w.y, p.id);
+      if (!sp?.geometry) return this.c.onMoveBlocked?.();
+      this.c.house.send({ t: 'decor.move', id: p.id, x: sp.x, y: sp.base });
+      this.deskSel.value = p.id;
+    } else {
+      const gh = this.ghostNow();
+      if (!gh || !this.validAt(gh.d, gh.turn, gh.x, gh.y, p.id, gh.sw, gh.sh)) return this.c.onMoveBlocked?.();
+      this.c.house.send({
+        t: 'decor.move',
+        id: p.id,
+        x: gh.x,
+        y: gh.y,
+        ...(gh.turn !== (p.turn ?? 0) ? { turn: gh.turn } : {}),
+        ...(gh.flip !== !!p.flip ? { flip: gh.flip } : {}),
+      });
+      this.decor = this.decor.map((q) =>
+        q.id === p.id ? { ...q, x: gh.x, y: gh.y, turn: gh.turn, flip: gh.flip } : q,
+      );
+      this.selected.value = p.id;
+      this.markDecor();
+    }
+    this.cancelMove();
+  }
+
+  private decorDown(e: PointerEvent, wx: number, wy: number) {
+    if (this.moveDown(e)) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    this.ptr = { cx: e.clientX, cy: e.clientY };
+    // a handle of the selected stretch table wins over whatever lies under it
+    const handle = this.placing ? null : this.handleAt(wx, wy);
+    const sel = handle ? this.decor.find((q) => q.id === this.selected.value) : undefined;
+    const sd = sel && this.itemOf(sel);
+    if (handle && sel && sd) {
+      const s = decorSize(sd, sel.turn, sel.w, sel.h);
+      const hp = this.handlePoints({ x: sel.x, top: sel.y - s.h, w: s.w, h: s.h }).find((q) => q.id === handle)!;
+      this.gesture = {
+        kind: 'resize',
+        id: sel.id,
+        pid: e.pointerId,
+        sx: e.clientX,
+        sy: e.clientY,
+        lx: e.clientX,
+        ly: e.clientY,
+        // grab offset from the handle's centre, so the table does not jump under the finger
+        dx: wx - hp.x,
+        dy: wy - hp.y,
+        moved: false,
+      };
+      this.sizing = {
+        id: sel.id,
+        d: sd,
+        handle,
+        x: sel.x,
+        top: sel.y - s.h,
+        w: s.w,
+        h: s.h,
+        turn: sel.turn ?? 0,
+        flip: !!sel.flip,
+      };
+      try {
+        this.cv.setPointerCapture(e.pointerId);
+      } catch {}
+      return;
+    }
+    // Shift + drag draws a selection box (a plain drag still pans, or moves the piece it starts on)
+    if (!this.placing && e.pointerType === 'mouse' && e.shiftKey) {
+      this.gesture = {
+        kind: 'box',
+        id: 0,
+        pid: e.pointerId,
+        sx: e.clientX,
+        sy: e.clientY,
+        lx: e.clientX,
+        ly: e.clientY,
+        dx: 0,
+        dy: 0,
+        moved: false,
+      };
+      this.boxDrag = { a: { x: wx, y: wy }, b: { x: wx, y: wy } };
+      try {
+        this.cv.setPointerCapture(e.pointerId);
+      } catch {}
+      return;
+    }
+    const hit = this.placing ? null : this.decorAt(wx, wy);
+    this.gesture = {
+      kind: hit ? 'item' : 'pan',
+      id: hit?.id ?? 0,
+      pid: e.pointerId,
+      sx: e.clientX,
+      sy: e.clientY,
+      lx: e.clientX,
+      ly: e.clientY,
+      dx: hit ? wx - hit.x : 0,
+      dy: hit ? wy - hit.y : 0,
+      moved: false,
+    };
+    try {
+      this.cv.setPointerCapture(e.pointerId);
+    } catch {}
+    // a long press (about 0.45 s) on a touch screen, then a drag, draws the box
+    clearTimeout(this.pressTimer);
+    if (e.pointerType !== 'mouse' && !this.placing) {
+      const pid = e.pointerId;
+      this.pressTimer = window.setTimeout(() => {
+        const g = this.gesture;
+        if (!g || g.pid !== pid || g.moved || g.kind === 'resize') return;
+        g.kind = 'box';
+        g.id = 0;
+        this.boxDrag = { a: { x: wx, y: wy }, b: { x: wx, y: wy } };
+        this.cv.dataset.boxArmed = '1';
+        try {
+          navigator.vibrate?.(12);
+        } catch {}
+      }, LONG_PRESS_MS);
+    }
+  }
+
+  private decorMove(e: PointerEvent) {
+    if (!this.decorMode) return;
+    this.ptr = { cx: e.clientX, cy: e.clientY };
+    const g = this.gesture;
+    if (!g || g.pid !== e.pointerId) return;
+    if (!g.moved && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < DRAG_SLOP) return;
+    g.moved = true;
+    clearTimeout(this.pressTimer);
+    if (g.kind === 'box') {
+      const w = this.ptrWorld();
+      if (w && this.boxDrag) this.boxDrag.b = w;
+      return;
+    }
+    if (g.kind === 'resize') {
+      const r = this.sizing;
+      const w = this.ptrWorld();
+      if (!r || !w) return;
+      // the dragged edge follows the pointer; the top-left corner stays, so only width and height change
+      const nw = r.handle === 's' ? r.w : snap(w.x - g.dx - r.x);
+      const nh = r.handle === 'e' ? r.h : snap(w.y - g.dy - r.top);
+      r.w = Math.max(STRETCH_MIN.w, Math.min(STRETCH_MAX.w, nw));
+      r.h = Math.max(STRETCH_MIN.h, Math.min(STRETCH_MAX.h, nh));
+      this.resizing.value = { w: r.w, h: r.h };
+      return;
+    }
+    if (g.kind === 'item') {
+      if (!this.drag) {
+        const p = this.decor.find((q) => q.id === g.id);
+        const d = p && this.itemOf(p);
+        if (!p || !d) return;
+        this.drag = { id: p.id, d, turn: p.turn ?? 0, flip: !!p.flip, dx: g.dx, dy: g.dy, w: p.w, h: p.h };
+        this.clearMulti();
+        this.selected.value = p.id;
+      }
+      return;
+    }
+    // dragging the floor pans the camera
+    this.panCx -= ((e.clientX - g.lx) * this.dpr) / this.S;
+    this.panCy -= ((e.clientY - g.ly) * this.dpr) / this.S;
+    g.lx = e.clientX;
+    g.ly = e.clientY;
+  }
+
+  private decorUp(e: PointerEvent) {
+    const g = this.gesture;
+    if (!g || g.pid !== e.pointerId) return;
+    this.gesture = null;
+    clearTimeout(this.pressTimer);
+    try {
+      this.cv.releasePointerCapture(e.pointerId);
+    } catch {}
+    if (g.kind === 'box') {
+      const b = this.boxDrag;
+      this.boxDrag = null;
+      this.cv.dataset.boxArmed = '';
+      if (g.moved && b) this.applyBox(boxOf(b.a.x, b.a.y, b.b.x, b.b.y));
+      return;
+    }
+    if (g.kind === 'resize') {
+      const r = this.sizing;
+      const p = this.decor.find((q) => q.id === g.id);
+      this.endResize();
+      if (!r || !p || !g.moved) return;
+      const y = r.top + r.h;
+      const old = decorSize(r.d, r.turn, p.w, p.h);
+      // a valid size is sent; anywhere else it snaps back
+      if (this.validAt(r.d, r.turn, r.x, y, p.id, r.w, r.h) && (r.w !== old.w || r.h !== old.h)) {
+        this.c.house.send({ t: 'decor.move', id: p.id, x: r.x, y, w: r.w, h: r.h });
+        this.decor = this.decor.map((q) => (q.id === p.id ? { ...q, y, w: r.w, h: r.h } : q));
+        this.markDecor();
+      }
+      return;
+    }
+    if (g.kind === 'item') {
+      const gh = this.drag && this.ghostNow();
+      const p = this.decor.find((q) => q.id === g.id);
+      this.drag = null;
+      if (!g.moved) {
+        // with a box selection on, a click on a piece adds it to or takes it out of the selection
+        if (this.multi.value.length) {
+          this.toggleMulti(g.id);
+          return;
+        }
+        this.selected.value = g.id;
+        return;
+      }
+      // a valid spot moves it; anywhere else it snaps back
+      if (gh && p && this.validAt(gh.d, gh.turn, gh.x, gh.y, p.id, gh.sw, gh.sh) && (gh.x !== p.x || gh.y !== p.y)) {
+        this.c.house.send({ t: 'decor.move', id: p.id, x: gh.x, y: gh.y });
+        // show it there at once; the server's answer replaces this list
+        this.decor = this.decor.map((q) => (q.id === p.id ? { ...q, x: gh.x, y: gh.y } : q));
+        this.markDecor();
+      }
+      return;
+    }
+    if (g.moved) return;
+    if (!this.placing) {
+      this.selected.value = null;
+      this.clearMulti();
+      return;
+    }
+    const gh = this.ghostNow();
+    // test hook: the last spot a piece was dropped on, and whether it was allowed
+    if (gh) this.cv.dataset.placeTry = `${gh.x},${gh.y}:${this.validAt(gh.d, gh.turn, gh.x, gh.y) ? 'ok' : 'no'}`;
+    if (gh && this.validAt(gh.d, gh.turn, gh.x, gh.y)) {
+      const { turn, flip } = gh;
+      this.c.house.send({
+        t: 'decor.add',
+        item: gh.d.id,
+        x: gh.x,
+        y: gh.y,
+        ...(turn ? { turn } : {}),
+        ...(flip ? { flip } : {}),
+      });
+    }
+  }
+
+  // ---------- the decorate tools: box selection, delete, copy ----------
+
+  /** The owner of the desk this small piece belongs to (undefined: not a desk piece, or a desk nobody owns). */
+  private deskPieceOwner(p: PlacedDecor): string | undefined {
+    let chair: PlacedDecor | undefined;
+    if (p.desk !== undefined) chair = this.decor.find((c) => c.id === p.desk);
+    else if (deskTopWidth(p.item) !== undefined)
+      chair = this.decor.find((c) => isDeskItem(c.item) && onDeskTop(c, this.decor).includes(p));
+    return chair ? this.c.house.desks.value.find((d) => d.chair === chair.id)?.owner : undefined;
+  }
+
+  /** May I delete this piece? The house's rule: things on an owned desk are the owner's alone, else the room and decorate rights. */
+  canDeleteId(id: number): boolean {
+    const p = this.decor.find((q) => q.id === id);
+    if (!p) return false;
+    const owner = this.deskPieceOwner(p);
+    if (owner) return owner === this.decorScope.uid;
+    return this.gateSpot(p.x, p.y);
+  }
+
+  /** Take the pieces a box covers (only those I may delete) and remember how many were left out. */
+  private applyBox(box: Box) {
+    this.boxLast = box;
+    const pieces: BoxPiece[] = [];
+    for (const p of this.decor) {
+      const d = this.itemOf(p);
+      if (!d || p.desk !== undefined) continue;
+      pieces.push({ id: p.id, x: p.x, y: p.y, w: decorSize(d, p.turn, p.w, p.h).w, rug: d.kind === 'floor' });
+    }
+    const ids = pickInBox(pieces, box, this.withRugs.value);
+    const mine = ids.filter((id) => this.canDeleteId(id));
+    this.multiSkipped.value = ids.length - mine.length;
+    this.multi.value = mine;
+    this.selected.value = null;
+    this.markMulti();
+  }
+
+  /** "รวมพรม": take rugs along with the rest, or not, for the box already drawn. */
+  setWithRugs(on: boolean) {
+    this.withRugs.value = on;
+    if (this.boxLast) this.applyBox(this.boxLast);
+  }
+
+  /** A click on a piece while a box selection is on: out of the selection if it is in, in if I may delete it. */
+  private toggleMulti(id: number) {
+    const cur = this.multi.value;
+    if (cur.includes(id)) this.multi.value = cur.filter((x) => x !== id);
+    else if (this.canDeleteId(id)) this.multi.value = [...cur, id];
+    else this.multiSkipped.value += 1;
+    if (!this.multi.value.length) this.clearMulti();
+    else this.markMulti();
+  }
+
+  clearMulti() {
+    if (this.multi.value.length) this.multi.value = [];
+    this.multiSkipped.value = 0;
+    this.boxLast = null;
+    this.boxDrag = null;
+    this.multiBox.value = null;
+    this.markMulti();
+  }
+
+  private markMulti() {
+    const v = this.multi.value.join(',');
+    if (this.cv.dataset.multi !== v) this.cv.dataset.multi = v;
+  }
+
+  /** Delete / Backspace in decorate mode (and dressing a desk): the box selection, or the selected piece. True when it did. */
+  private deleteKey(): boolean {
+    if (this.deskEdit.value !== null) {
+      const id = this.deskSel.value;
+      if (id === null || !this.canDeleteId(id)) return false;
+      deleteDecor(this.c.house, [id]);
+      this.deskSel.value = null;
+      return true;
+    }
+    if (!this.decorMode) return false;
+    if (this.multi.value.length) {
+      deleteDecor(this.c.house, this.multi.value);
+      this.clearMulti();
+      return true;
+    }
+    const id = this.selected.value;
+    if (id === null || !this.canDeleteId(id)) return false;
+    deleteDecor(this.c.house, [id]);
+    this.selected.value = null;
+    return true;
+  }
+
+  /**
+   * Copy a piece to the first free spot that is valid by the same rules as placing one: to the right, to the left, then the
+   * rows below and above. A desk piece stays on its desk (the owner's surface, no overlap, at most DESK_MAX_ITEMS). The
+   * copy is selected when it arrives.
+   */
+  duplicate(id: number): 'ok' | 'nospot' | 'full' | 'denied' {
+    const p = this.decor.find((q) => q.id === id);
+    const d = p && this.itemOf(p);
+    if (!p || !d) return 'denied';
+    if (this.decor.length >= MAX_DECOR) return 'full';
+    const pic = decorSize(d, p.turn, p.w, p.h);
+    const send = (x: number, y: number, desk?: number) => {
+      this.c.house.send({
+        t: 'decor.add',
+        item: p.item,
+        x,
+        y,
+        ...(p.turn ? { turn: p.turn } : {}),
+        ...(p.flip ? { flip: true } : {}),
+        ...(p.w !== undefined ? { w: p.w } : {}),
+        ...(p.h !== undefined ? { h: p.h } : {}),
+        ...(desk !== undefined ? { desk } : {}),
+      });
+      this.wantSel = { item: p.item, x, y, until: performance.now() + 4000 };
+      return 'ok' as const;
+    };
+    const w = deskTopWidth(p.item);
+    const chair =
+      p.desk !== undefined
+        ? this.decor.find((c) => c.id === p.desk)
+        : w !== undefined
+          ? this.decor.find((c) => isDeskItem(c.item) && onDeskTop(c, this.decor).includes(p))
+          : undefined;
+    if (chair && w !== undefined) {
+      if (this.deskPieceOwner(p) !== this.decorScope.uid) return 'denied';
+      const table = deskTable(
+        chair,
+        this.decor.filter((c) => c.id !== chair.id),
+      );
+      if (!table) return 'nospot';
+      const mine = onDeskTop(chair, this.decor);
+      if (mine.length >= DESK_MAX_ITEMS) return 'full';
+      const surf = deskSurface(table);
+      const others = mine.map((q) => ({ x: q.x, base: q.y, w: deskTopWidth(q.item) ?? 0 }));
+      for (const db of [0, 4, -4, 8, -8])
+        for (const dx of [w, -w])
+          if (deskPlace(surf, { x: p.x + dx, base: p.y + db, w }, others) === 'ok')
+            return send(p.x + dx, p.y + db, chair.id);
+      return 'nospot';
+    }
+    const step = Math.max(pic.h, TILE);
+    for (const k of [0, 1, -1, 2, -2, 3, -3])
+      for (const dx of k === 0 ? [pic.w, -pic.w] : [0, pic.w, -pic.w]) {
+        const x = p.x + dx;
+        const y = p.y + k * step;
+        if (this.validAt(d, p.turn ?? 0, x, y, undefined, p.w, p.h)) return send(x, y);
+      }
+    return 'nospot';
+  }
+
+  /** Of pieces about to be brought back by undo: the ones with no free spot now (the house does not know the catalog). */
+  restoreBlocked(
+    items: { id: number; item: string; x: number; y: number; turn?: number; w?: number; h?: number; desk?: number }[],
+  ): number[] {
+    const out: number[] = [];
+    for (const it of items) {
+      if (it.desk !== undefined) continue;
+      const base = DECOR_BY_ID.get(it.item);
+      const d = base && decorAs(base, decorNow());
+      if (d && !this.validAt(d, it.turn ?? 0, it.x, it.y, undefined, it.w, it.h)) out.push(it.id);
+    }
+    return out;
+  }
+
+  private decorFeet(skip?: number): A.Rect[] {
+    const out: A.Rect[] = [];
+    for (const p of this.decor) {
+      if (p.id === skip) continue;
+      const d = this.itemOf(p);
+      if (d) out.push(...decorSolids(d, p.x, p.y, p.turn, p.w, p.h));
+    }
+    return out;
+  }
+
+  /** Who I am for furnishing: the same three facts the house's decorGate uses (default: unrestricted, until told). */
+  private decorScope = { canDecorate: true, uid: '', staff: true };
+  setDecorScope(s: { canDecorate: boolean; uid: string; staff: boolean }) {
+    this.decorScope = s;
+  }
+
+  /** The owner of the owned room whose footprint holds this furniture foot (map px): the server's `ownerAt`. */
+  private ownerAt(x: number, y: number): string | undefined {
+    const tx = Math.floor(x / TILE);
+    const ty = Math.floor((y - 1) / TILE);
+    return this.layout.rooms.find((r) => r.owner && tx >= r.x && tx < r.x + r.w && ty >= r.y && ty < r.y + r.h)?.owner;
+  }
+
+  /** The server's decorGate for one spot: inside someone else's owned room only staff; elsewhere the general right. */
+  private gateSpot(x: number, y: number): boolean {
+    const { canDecorate, uid, staff } = this.decorScope;
+    const owner = this.ownerAt(x, y);
+    if (owner && owner !== uid && !staff) return false;
+    return owner === uid || canDecorate;
+  }
+
+  /** The picture lies fully inside the inner floor of a room I own (what someone without the general right may use). */
+  private inOwnFloor(d: DecorItem, x: number, y: number, pic: { w: number; h: number }): boolean {
+    const mine = new Set(this.layout.rooms.filter((r) => r.owner === this.decorScope.uid).map((r) => r.id));
+    return this.geo.rooms.some((r) => {
+      if (!mine.has(r.id)) return false;
+      const f = r.inner;
+      const top = (d.kind === 'wall' ? r.footprint.y : f.y) * TILE;
+      return x >= f.x * TILE && x + pic.w <= (f.x + f.w) * TILE && y - pic.h >= top && y <= (f.y + f.h) * TILE;
+    });
+  }
+
+  /** The picture must lie inside the house, and a standing item's foot must be free. */
+  private validAt(d: DecorItem, turn: number, x: number, y: number, skip?: number, sw?: number, sh?: number): boolean {
+    const pic = decorSize(d, turn, sw, sh);
+    // the same refusals the house gives: someone else's room, and no right to furnish outside a room of my own
+    if (!this.gateSpot(x, y)) return false;
+    const was = skip === undefined ? undefined : this.decor.find((p) => p.id === skip);
+    if (was && !this.gateSpot(was.x, was.y)) return false;
+    if (!this.decorScope.canDecorate && !this.inOwnFloor(d, x, y, pic)) return false;
+    // pictures and boards hang on the back wall (the strip above the floor); everything else stands on the floor
+    const top = d.kind === 'wall' ? 4 : A.FY0;
+    const foot = decorSolid(d, x, y, turn, sw, sh);
+    // trees may also be planted on the lawn: anywhere on land (the map and every plot), as long as the trunk is clear
+    if (d.grow) {
+      const bd = this.geo.bounds;
+      if (x < bd.x0 || x + pic.w > bd.x1 || y - pic.h < bd.y0 || y > bd.y1) return false;
+      if (foot && !boxOnLand(this.geo, foot[0], foot[1], foot[2], foot[3], 0)) return false;
+    } else if (!(x >= A.FX0 && x + pic.w <= A.FX1 && y - pic.h >= top && y <= A.FY1) && !this.inRoomFloor(d, x, y, pic))
+      return false;
+    if (!foot) return true;
+    return (
+      !A.SOLIDS.some((s) => overlap(foot, s)) &&
+      !this.geo.solids.some((s) => overlap(foot, s)) &&
+      !this.decorFeet(skip).some((f) => overlap(foot, f))
+    );
+  }
+
+  /** Does the picture lie on the floor of one built room? (Pictures on a wall may reach up into its wall face.) */
+  private inRoomFloor(d: DecorItem, x: number, y: number, pic: { w: number; h: number }): boolean {
+    return this.geo.rooms.some((r) => {
+      const f = r.inner;
+      const top = (d.kind === 'wall' ? r.footprint.y : f.y) * TILE;
+      return x >= f.x * TILE && x + pic.w <= (f.x + f.w) * TILE && y - pic.h >= top && y <= (f.y + f.h) * TILE;
+    });
+  }
+
+  /**
+   * The top-most placed item whose picture covers a map point. Rugs and mats (kind `floor`) lie under everything: they are drawn first, and their base is
+   * usually lower than a sofa's standing on them, so by base alone a rug took the click from the sofa and the sofa could
+   * not be sat on. A rug is picked only where nothing else stands.
+   */
+  private decorAt(wx: number, wy: number): PlacedDecor | null {
+    return pickPiece(
+      this.decor,
+      (p) => {
+        const d = this.itemOf(p);
+        return d ? decorSize(d, p.turn, p.w, p.h) : null;
+      },
+      (p) => this.itemOf(p)?.kind === 'floor',
+      wx,
+      wy,
+    );
+  }
+
+  private sitHold = false;
+  private deskPush: { id: number; since: number; last: number } | null = null;
+  /**
+   * Walking into an office chair sits me there (the house still decides), but only on purpose: the step must go into
+   * the chair from its open front, toward the desk (see walksIntoChair), and keep pushing for DESK_PUSH_MS. Brushing
+   * past a chair sideways does nothing. One ask per contact: a refusal does not repeat while I keep pushing.
+   */
+  private bumpDeskChair(nx: number, ny: number) {
+    if (!this.c.onDeskWalk || this.self.sit) return;
+    const l = nx - 5;
+    const t = ny - 4;
+    const now = performance.now();
+    for (const p of this.decor) {
+      if (!isDeskItem(p.item) || !deskTableInFront(p, this.decor)) continue;
+      const d = this.itemOf(p);
+      const f = d && decorSolid(d, p.x, p.y, p.turn, p.w, p.h);
+      if (!d || !f || l >= f[0] + f[2] + 1 || l + 10 <= f[0] - 1 || t >= f[1] + f[3] + 1 || t + 4 <= f[1] - 1) continue;
+      const face = decorFacing(d, p.turn ?? 0, !!p.flip);
+      if (!walksIntoChair(face, f, this.self, { x: nx, y: ny })) return;
+      const push = this.deskPush;
+      if (!push || push.id !== p.id || now - push.last > 150) this.deskPush = { id: p.id, since: now, last: now };
+      else {
+        push.last = now;
+        if (now - push.since >= DESK_PUSH_MS && push.since >= 0) {
+          push.since = -1;
+          this.c.onDeskWalk(p.id);
+        }
+      }
+      return;
+    }
+  }
+
+  /** The office chair a desk piece belongs to: the chair itself, or the table or computer right in front of it. */
+  private deskChairOf(p: PlacedDecor): PlacedDecor | null {
+    if (p.desk !== undefined) return this.decor.find((c) => c.id === p.desk) ?? null;
+    if (isDeskItem(p.item)) return deskTableInFront(p, this.decor) ? p : null;
+    if (!p.item.startsWith('desk-') && !p.item.startsWith('pc-')) return null;
+    const d = this.itemOf(p);
+    const pic = d && decorSize(d, p.turn, p.w, p.h);
+    if (!pic) return null;
+    let best: PlacedDecor | null = null;
+    let bestD = 1e9;
+    for (const c of this.decor) {
+      if (!isDeskItem(c.item) || !deskTableInFront(c, this.decor)) continue;
+      const cd = this.itemOf(c);
+      const cp = cd && decorSize(cd, c.turn, c.w, c.h);
+      if (!cp) continue;
+      const dx = Math.abs(c.x + cp.w / 2 - (p.x + pic.w / 2));
+      const dy = c.y - p.y;
+      if (dx > pic.w / 2 + 8 || dy < 0 || dy > 48) continue;
+      if (dx + dy < bestD) {
+        bestD = dx + dy;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  /** Where in the draw order a sitter goes: just before or after the seat they sit on (see seat.ts). */
+  private seatKey(e: { x: number; y: number; sit: boolean }): number | undefined {
+    if (!e.sit) return undefined;
+    // someone asleep in a bed is drawn just after the bed (its blanket is drawn again over them)
+    const bed = this.bedAt(e.x, e.y);
+    if (bed) return bed.p.y + 0.5;
+    for (const p of this.decor) {
+      const d = this.itemOf(p);
+      if (!d || decorUse(d) !== 'sit') continue;
+      const pose = seatPose(p, decorPic(d, p.turn), decorFacing(d, p.turn ?? 0, !!p.flip));
+      if (Math.abs(pose.x - e.x) < 1.5 && Math.abs(pose.y - e.y) < 1.5) return seatDepth(p.y, pose.order);
+    }
+    // a chair of a board-game set (or a seat at a game spot): the sitter is drawn over the whole piece
+    for (const p of this.decor)
+      for (const s of this.seatsOf(p))
+        if (Math.abs(s.x - e.x) < 1.5 && Math.abs(s.y - e.y) < 1.5)
+          // two sitters on one piece: the one lower on screen is drawn last
+          return seatDepth(p.y, s.order) + (s.y - p.y) * 1e-4;
+    return undefined;
+  }
+
+  /** Is this sitter facing the camera on a seat (their whole front frame is drawn, legs and shoes included)? */
+  private softSeatUnder(e: { x: number; y: number; sit: boolean; dir: Dir }): boolean {
+    if (!e.sit || e.dir !== 'down') return false;
+    for (const p of this.decor) {
+      const d = this.itemOf(p);
+      if (!d || decorUse(d) !== 'sit') continue;
+      const pose = seatPose(p, decorPic(d, p.turn), decorFacing(d, p.turn ?? 0, !!p.flip));
+      if (showsLegs(pose.dir) && Math.abs(pose.x - e.x) < 1.5 && Math.abs(pose.y - e.y) < 1.5) return true;
+    }
+    // a cushion at a game spot that faces the camera
+    for (const p of this.decor)
+      for (const s of this.seatsOf(p))
+        if (showsLegs(s.dir) && Math.abs(s.x - e.x) < 1.5 && Math.abs(s.y - e.y) < 1.5) return true;
+    return false;
+  }
+
+  /** Sit down at the office chair with this furniture id (the house said yes). */
+  sitAtChair(id: number): boolean {
+    const p = this.decor.find((q) => q.id === id);
+    const d = p && this.itemOf(p);
+    if (!p || !d) return false;
+    const pose = seatPose(p, decorPic(d, p.turn), decorFacing(d, p.turn ?? 0, !!p.flip));
+    this.sitAt(pose.x, pose.y, pose.dir);
+    this.sitHold = true;
+    this.deskSeat = true;
+    return true;
+  }
+
+  /** The house's tables changed: the live boards and tags of the board-game sets follow. */
+  setTableList(list: TableSummary[]) {
+    this.setTables = new Map(list.map((t) => [t.table, t]));
+    // test hook: the positions the board-game sets are drawn from, "table:position;…" (empty position = an empty board)
+    const v = list
+      .filter((t) => t.board !== undefined)
+      .map((t) => `${t.table}:${t.live ? t.board : ''}`)
+      .join(';');
+    if (this.cv.dataset.setBoards !== v) this.cv.dataset.setBoards = v;
+  }
+
+  /** What a board-game set shows now: the position of its table while a game runs, else an empty board. */
+  private liveOf(p: PlacedDecor, d: DecorItem): SetLive | undefined {
+    if (!d.boardSet || !p.table) return undefined;
+    const t = this.setTables.get(p.table);
+    if (d.boardSet === 'spy') {
+      // a card lies in front of every seat that is taken (or of every seat while a round runs); the sofas ahead of the people are a layer of their own
+      const me = this.self;
+      const cards = this.seatsOf(p).reduce(
+        (m, s) =>
+          t?.live || this.takenBy(s.x, s.y) || (me.sit && Math.abs(s.x - me.x) < 1.5 && Math.abs(s.y - me.y) < 1.5)
+            ? m | (1 << s.seat)
+            : m,
+        0,
+      );
+      return { cards, layer: 'back' };
+    }
+    if (!t?.live) return undefined;
+    return { pos: t.board ?? null, pair: (t.rules as { pieces?: SetLive['pair'] }).pieces };
+  }
+
+  /**
+   * The places to sit at a piece that plays a table (a board-game set, or one of the house's game spots), only while the
+   * piece has its table. A table with fewer seats than the piece has places (a pok deng table of 3) leaves the rest unused.
+   */
+  private seatsOf(p: PlacedDecor): PieceSeat[] {
+    if (!p.table) return [];
+    const d = this.itemOf(p);
+    if (!d) return [];
+    const seats =
+      d.boardSet === 'spy' ? spySeats(p) : d.boardSet ? setSeats(p) : d.gameSet ? gameSeats(d.gameSet, d.h, p) : [];
+    const n = this.setTables.get(p.table)?.seats;
+    return n === undefined ? seats : seats.filter((s) => s.seat < n);
+  }
+
+  /** Does a click at (wx, wy) on this piece ask for its game card (a set anywhere on it, a game spot where it says)? */
+  private isGameSpot(p: PlacedDecor, d: DecorItem, wx: number, wy: number): boolean {
+    if (d.boardSet) return true;
+    return !!d.gameSet && gameHit(d.gameSet, d.h, p, wx, wy);
+  }
+
+  /**
+   * Sit on a chair of a game piece: the one asked for (table seat `want`, the first one unless asked otherwise) if nobody
+   * sits there, else the free one nearest me. The answer is the table seat that chair is (null when every chair is taken
+   * or the piece is gone).
+   */
+  sitAtSet(id: number, want = 0): PieceSeat | null {
+    const p = this.decor.find((q) => q.id === id);
+    if (!p) return null;
+    const me = this.self;
+    const seats = this.seatsOf(p);
+    const mine = this.sittingAtSet(id) ?? undefined;
+    const free = seats.filter((s) => !this.takenBy(s.x, s.y));
+    const pick =
+      mine ??
+      free.find((s) => s.seat === want) ??
+      free.sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0];
+    if (!pick) return null;
+    this.sitAt(pick.x, pick.y, pick.dir);
+    return pick;
+  }
+
+  /** The chair of this piece I am sitting on, if any. */
+  sittingAtSet(id: number): PieceSeat | null {
+    const p = this.decor.find((q) => q.id === id);
+    const me = this.self;
+    if (!p || !me.sit) return null;
+    return this.seatsOf(p).find((s) => Math.abs(s.x - me.x) < 1.5 && Math.abs(s.y - me.y) < 1.5) ?? null;
+  }
+
+  /** Is someone (not me) sitting on this table seat of a piece? A chair that is taken cannot be offered. */
+  setSeatTaken(id: number, seat: number): boolean {
+    const p = this.decor.find((q) => q.id === id);
+    const s = p && this.seatsOf(p).find((x) => x.seat === seat);
+    return !!s && this.takenBy(s.x, s.y);
+  }
+
+  /** Is every usable chair of this piece taken by someone else (so I cannot sit there)? */
+  setFull(id: number): boolean {
+    const p = this.decor.find((q) => q.id === id);
+    if (!p || this.sittingAtSet(id)) return false;
+    const seats = this.seatsOf(p);
+    return seats.length > 0 && seats.every((s) => this.takenBy(s.x, s.y));
+  }
+
+  /** Walking up to a board-game set or a game spot (and stopping there) asks for its card once, until I walk away again. */
+  private checkNearSet(me: { x: number; y: number; moving: boolean; sit: boolean }) {
+    let found: { p: PlacedDecor; d: DecorItem } | null = null;
+    if (!this.decorMode && !this.buildMode && !me.sit && this.c.onBoardSet) {
+      for (const p of this.decor) {
+        const d = p.table ? this.itemOf(p) : undefined;
+        if (!d) continue;
+        const near = d.boardSet
+          ? me.x > p.x - 8 && me.x < p.x + d.w + 8 && me.y > p.y - 4 && me.y < p.y + 12
+          : !!d.gameSet && gameNear(d.gameSet, d.w, p, me.x, me.y);
+        if (near) {
+          found = { p, d };
+          break;
+        }
+      }
+    }
+    if (!found) {
+      if (!me.sit) this.nearSet = null;
+      return;
+    }
+    if (this.nearSet === found.p.id || me.moving) return;
+    this.nearSet = found.p.id;
+    const r = this.cv.getBoundingClientRect();
+    this.c.onBoardSet?.(found.p.id, {
+      x: Math.round(r.left + ((found.p.x + found.d.w / 2) * this.S - this.ox) / this.dpr),
+      y: Math.round(r.top + ((found.p.y - found.d.h) * this.S - this.oy) / this.dpr),
+    });
+  }
+
+  /** Double click on a seat or futon: sit (facing as the piece is turned) or lie down, unless someone is there. */
+  private useDecorSeat(p: PlacedDecor, d: DecorItem, use: 'sit' | 'sleep'): boolean {
+    const pic = decorPic(d, p.turn);
+    if (use === 'sleep') {
+      const bed = { x: p.x + pic.w / 2, y: p.y - 10 };
+      if (this.takenBy(bed.x, bed.y)) return false;
+      this.sitAt(bed.x, bed.y, 'down');
+      this.startActivity('sleep');
+      this.autoPhone = false;
+      this.pose.value = 'sleep';
+      return true;
+    }
+    const pose = seatPose(p, pic, decorFacing(d, p.turn ?? 0, !!p.flip));
+    if (this.takenBy(pose.x, pose.y)) return false;
+    this.sitAt(pose.x, pose.y, pose.dir);
+    return true;
+  }
+
+  private startActivity(a: Activity) {
+    this.activity.value = a;
+    this.activityAt = { x: this.self.x, y: this.self.y };
+  }
+
+  /** Test hook: where each placed piece's middle is on screen (client px), as "item:x,y;item:x,y". */
+  private markDecorScreen() {
+    const r = this.cv.getBoundingClientRect();
+    const out: string[] = [];
+    const legacy: string[] = [];
+    for (const p of this.decor) {
+      const d = this.itemOf(p);
+      if (!d) continue;
+      const pic = decorSize(d, p.turn, p.w, p.h);
+      const x = Math.round(r.left + ((p.x + pic.w / 2) * this.S - this.ox) / this.dpr);
+      const y = Math.round(r.top + ((p.y - pic.h / 2) * this.S - this.oy) / this.dpr);
+      if (p.by === LEGACY_BY) legacy.push(`${p.item}:${x},${y}@${p.x},${p.y}#${p.id}`);
+      else out.push(`${p.item}:${x},${y}`);
+    }
+    const v = out.join(';');
+    if (this.cv.dataset.decorScreen !== v) this.cv.dataset.decorScreen = v;
+    // the house's own furniture, in the same form, with its place on the map: "item:screenX,screenY@x,y#id"
+    const lv = legacy.join(';');
+    if (this.cv.dataset.legacyScreen !== lv) this.cv.dataset.legacyScreen = lv;
+    // test hook: where the corner resize handle is on screen (client px), empty when none shows
+    const hb = this.handleBox();
+    const hp = hb && this.handlePoints(hb)[0]!;
+    const hv = hp
+      ? `${Math.round(r.left + (hp.x * this.S - this.ox) / this.dpr)},${Math.round(r.top + (hp.y * this.S - this.oy) / this.dpr)}`
+      : '';
+    if (this.cv.dataset.decorHandle !== hv) this.cv.dataset.decorHandle = hv;
+  }
+
+  /** Keep the floating toolbar's spot (client px, top middle of the selected piece) up to date. */
+  private placeToolbar(ready: boolean) {
+    const p =
+      ready && this.decorMode && !this.drag && !this.moveMode
+        ? this.decor.find((q) => q.id === this.selected.value)
+        : undefined;
+    const d = p && this.itemOf(p);
+    let box: { x: number; y: number } | null = null;
+    if (p && d) {
+      // while resizing, the bar follows the live size
+      const rz = this.sizing?.id === p.id ? this.sizing : null;
+      const pic = rz ?? decorSize(d, p.turn, p.w, p.h);
+      const top = rz ? rz.top : p.y - pic.h;
+      const r = this.cv.getBoundingClientRect();
+      box = {
+        x: Math.round(r.left + ((p.x + pic.w / 2) * this.S - this.ox) / this.dpr),
+        y: Math.round(r.top + (top * this.S - this.oy) / this.dpr),
+      };
+    }
+    const cur = this.selBox.value;
+    if (box?.x !== cur?.x || box?.y !== cur?.y) this.selBox.value = box;
+    // the piece being moved was removed by someone else: stop
+    if (this.moveMode && !this.decor.some((q) => q.id === this.moveMode?.id)) this.cancelMove();
+    // a piece just copied: select it as soon as it is on the map
+    const w = this.wantSel;
+    if (w) {
+      const m =
+        performance.now() > w.until ? null : this.decor.find((q) => q.item === w.item && q.x === w.x && q.y === w.y);
+      if (m) {
+        if (this.deskEdit.value !== null) this.deskSel.value = m.id;
+        else if (this.decorMode) this.selected.value = m.id;
+      }
+      if (m || performance.now() > w.until) this.wantSel = null;
+    }
+    // the bar over the box selection: above the top of what was taken
+    const top = (ids: number[]) => {
+      const rs = this.cv.getBoundingClientRect();
+      let x0 = Number.POSITIVE_INFINITY;
+      let x1 = Number.NEGATIVE_INFINITY;
+      let y0 = Number.POSITIVE_INFINITY;
+      for (const id of ids) {
+        const q = this.decor.find((c) => c.id === id);
+        const dd = q && this.itemOf(q);
+        if (!q || !dd) continue;
+        const pc = decorSize(dd, q.turn, q.w, q.h);
+        x0 = Math.min(x0, q.x);
+        x1 = Math.max(x1, q.x + pc.w);
+        y0 = Math.min(y0, q.y - pc.h);
+      }
+      if (!Number.isFinite(x0)) return null;
+      return {
+        x: Math.round(rs.left + (((x0 + x1) / 2) * this.S - this.ox) / this.dpr),
+        y: Math.round(rs.top + (y0 * this.S - this.oy) / this.dpr),
+      };
+    };
+    const mb = ready && this.decorMode && this.multi.value.length ? top(this.multi.value) : null;
+    const mc = this.multiBox.value;
+    if (mb?.x !== mc?.x || mb?.y !== mc?.y) this.multiBox.value = mb;
+    const ds =
+      ready && this.deskEdit.value !== null && this.deskSel.value !== null && !this.moveMode
+        ? top([this.deskSel.value])
+        : null;
+    const dc = this.deskBox.value;
+    if (ds?.x !== dc?.x || ds?.y !== dc?.y) this.deskBox.value = ds;
   }
 
   private tryMove(dx: number, dy: number) {
@@ -373,6 +3836,14 @@ export class World {
     if (!this.hits(nx, ny) || this.hits(this.self.x, this.self.y)) {
       this.self.x = nx;
       this.self.y = ny;
+    } else {
+      this.bumpDeskChair(nx, ny);
+      // stopped by the door of a locked room: offer to knock
+      const room = this.barrier(nx - 5, ny - 4, 10, 4) ?? this.lockedDoorAt(nx - 5, ny - 4, 10, 4);
+      if (room && this.bump.value !== room.id) {
+        this.bumpAt = { x: this.self.x, y: this.self.y };
+        this.bump.value = room.id;
+      }
     }
   }
 
@@ -380,6 +3851,10 @@ export class World {
     for (const z of A.ZONES) {
       const r = z.r;
       if (x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3]) return z;
+    }
+    for (const z of this.geo.zones) {
+      const r = z.r;
+      if (x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3]) return this.geoZones.get(z.id)!;
     }
     return x >= A.FX0 && x < A.FX1 && y >= A.FY0 && y < A.FY1 ? A.UNDER : A.YARD;
   }
@@ -391,12 +3866,49 @@ export class World {
 
   private update(dt: number, now: number) {
     const me = this.self;
+    // an activity lasts while you stay put (and keep lying down, for sleep)
+    if (this.activity.value) {
+      const at = this.activityAt;
+      const moved = !at || Math.hypot(me.x - at.x, me.y - at.y) > 2;
+      if (moved || (this.activity.value !== 'eat' && !me.sit)) {
+        this.activity.value = null;
+        this.activityAt = null;
+      }
+    }
+    this.tickPose(now);
     let vx = (this.keys.has('right') ? 1 : 0) - (this.keys.has('left') ? 1 : 0);
     let vy = (this.keys.has('down') ? 1 : 0) - (this.keys.has('up') ? 1 : 0);
     const push = Math.hypot(this.stick.x, this.stick.y);
     if (!vx && !vy && push > 0.2) {
       vx = this.stick.x;
       vy = this.stick.y;
+    }
+    // sat down by walking into a chair with the key still down: stay seated until the keys are let go
+    if (this.sitHold) {
+      if (vx || vy) {
+        vx = 0;
+        vy = 0;
+      } else this.sitHold = false;
+    }
+    // lifting or putting a piece down: standing still; carrying it: the keys walk me (the camera follows)
+    if (this.carry && this.carry.phase !== 'hold') {
+      vx = 0;
+      vy = 0;
+    }
+    if ((this.decorMode || this.buildMode) && !this.carry) {
+      // decorating or building: the keys pan the camera and the player stays where they are
+      const l = Math.hypot(vx, vy);
+      if (l > 0) {
+        // the same screen speed at every zoom, ramping up after a key has been held for 0.3 s; Shift is faster still
+        this.panHeld += dt;
+        const ramp = 1 + Math.min(1.5, Math.max(0, this.panHeld - 0.3) * 2);
+        const sp = (PAN_SPEED / Math.max(0.5, this.zoomLevel.value)) * ramp * (this.keys.has('shift') ? 2 : 1);
+        this.panCx += (vx / l) * sp * dt;
+        this.panCy += (vy / l) * sp * dt;
+      } else this.panHeld = 0;
+      vx = 0;
+      vy = 0;
+      this.target = null;
     }
     if (vx || vy) this.target = null;
     else if (this.target) {
@@ -412,6 +3924,9 @@ export class World {
     const len = Math.hypot(vx, vy);
     if (len > 0) {
       me.sit = false;
+      // walking puts a pose away (carrying a piece is the pose of the decorate mode and stays)
+      if (this.pose.value && !this.carry) this.pose.value = '';
+      this.autoPhone = false;
       vx /= len;
       vy /= len;
       const run = this.keys.has('shift') || push > 0.92;
@@ -419,7 +3934,15 @@ export class World {
       const bx = me.x;
       const by = me.y;
       this.tryMove(vx * sp, 0);
+      const yBefore = me.y;
       this.tryMove(0, vy * sp);
+      // blocked going straight up or down beside an open doorway I may use: slide toward its centre (nowhere else)
+      if (vx === 0 && vy !== 0 && Math.abs(me.y - yBefore) < 0.001) {
+        const nx = nudgeX(this.doors, me.x, me.y, vy < 0 ? -1 : 1, sp, (d) =>
+          this.mayUse(d.room, { x: me.x, y: me.y, uid: this.c.me.uid }),
+        );
+        if (nx !== null && !this.hits(nx, me.y)) me.x = nx;
+      }
       const moved = Math.hypot(me.x - bx, me.y - by);
       me.moving = moved > 0.01;
       if (this.target && moved < sp * 0.2) this.target = null;
@@ -442,12 +3965,42 @@ export class World {
         e.y += (dy / d) * s;
         e.moving = true;
         e.walk += dt * 9;
-        e.dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down';
-      } else e.moving = false;
+        // someone who sat down on a seat (a sofa of the spy set, a chair) keeps facing the way the seat says while gliding in
+        if (!e.sit || !e.sdir)
+          e.dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down';
+      } else {
+        e.moving = false;
+        if (e.sit && e.sdir) e.dir = e.sdir;
+      }
+    }
+
+    if (this.doors.length) {
+      const people: Actor[] = [{ x: me.x, y: me.y, uid: this.c.me.uid }];
+      // others by where they last said they stood, so every client reads the same positions (the glide is only for looks)
+      for (const e of this.c.house.ents.values()) people.push({ x: e.tx, y: e.ty, uid: e.uid });
+      stepDoors(this.doors, people, dt * 1000, {
+        locked: (room) => {
+          const r = this.layout.rooms.find((q) => q.id === room);
+          return !!r?.locked && !!r.owner;
+        },
+        may: (room, a) => this.mayUse(room, a),
+      });
+      const fr = this.doors.map((d) => `${d.room}${d.side}:${Math.floor(d.f)}`).join(';');
+      if (this.cv.dataset.doorf !== fr) this.cv.dataset.doorf = fr;
     }
 
     const z = this.zoneAt(me.x, me.y);
-    if (z.id !== this.zone.value.id) this.zone.value = z;
+    if (z.id !== this.zone.value.id) {
+      this.zone.value = z;
+      // a pass is spent when I walk in: once I walk out I have to knock again
+      if (isRoomZone(z.id)) this.c.house.spendPass(Number(z.id.slice(2)));
+    }
+    if (this.bump.value !== null && Math.hypot(me.x - this.bumpAt.x, me.y - this.bumpAt.y) > 48) this.bump.value = null;
+    const spot = A.SPOTS.find(
+      ({ r: [x, y, w, h] }) => me.x > x - 6 && me.x < x + w + 6 && me.y > y && me.y < y + h + 34,
+    );
+    if ((spot?.id ?? null) !== this.nearSpot.value) this.nearSpot.value = spot?.id ?? null;
+    this.checkNearSet(me);
     this.sync(now, false);
     if (now - this.lastVoice > 400) {
       this.lastVoice = now;
@@ -474,12 +4027,17 @@ export class World {
     const st = {
       zone: this.zone.value.id,
       status: this.c.status(),
+      label: this.c.label(),
+      ring: this.radius,
+      pair: this.c.pair(),
       mic: m.mic.value,
       cam: m.cam.value,
       share: m.share.value,
       sit: me.sit,
       lock: this.c.locked() && this.zone.value.id === 'whisper',
       call: this.c.inCall(),
+      pose: this.pose.value,
+      carry: this.carrying.value,
     };
     const key = JSON.stringify(st);
     if (force || key !== this.lastState) {
@@ -498,16 +4056,68 @@ export class World {
     const wanted = new Set<number>();
     const allowed = new Set<number>();
     const near: number[] = [];
+    // talk partners (pair / group): audible even in focus mode
+    const talkers = new Set<number>();
+    // "สองคน": someone with the two-person circle talks only with the one person nearest to them.
+    // Every browser works it out from the same positions, so both sides agree who the pair is.
+    const all = [
+      { sid: 0, x: me.x, y: me.y },
+      ...[...this.c.house.ents.values()].map((e) => ({ sid: e.sid, x: e.x, y: e.y })),
+    ];
+    const nearestTo = (p: { sid: number; x: number; y: number }) => {
+      let best: number | null = null;
+      let bd = Number.POSITIVE_INFINITY;
+      for (const q of all) {
+        if (q.sid === p.sid) continue;
+        const dq = Math.hypot(q.x - p.x, q.y - p.y);
+        if (dq < bd) {
+          bd = dq;
+          best = q.sid;
+        }
+      }
+      return best;
+    };
+    // group talk: people in a group hear exactly each other (any distance) and nobody else; outsiders hear none of them
+    const grps = this.c.house.groups.value;
+    const mySid = this.c.house.sid.value;
+    const groupOf = (sid: number) => {
+      for (const members of grps.values()) if (members.includes(sid)) return members;
+      return null;
+    };
+    const myGroup = groupOf(mySid);
+    const myPair = this.c.pair();
+    const iAmDuo = this.radius === DUO_RING;
+    const myNearest = iAmDuo ? nearestTo(all[0]!) : null;
     for (const e of this.c.house.ents.values()) {
       const d = Math.hypot(e.x - me.x, e.y - me.y);
-      const priv = PRIVATE_ZONES.has(myZone) || PRIVATE_ZONES.has(e.zone);
-      const hear = priv ? myZone === e.zone : d <= this.radius;
+      if (myGroup || groupOf(e.sid)) {
+        const same = !!myGroup?.includes(e.sid);
+        if (same) {
+          near.push(e.sid);
+          talkers.add(e.sid);
+          if (myMedia || e.mic || e.cam || e.share) wanted.add(e.sid);
+          allowed.add(e.sid);
+        }
+        this.c.mesh.setVolume(e.sid, same ? 1 : 0);
+        continue;
+      }
+      const priv = isPrivateZone(myZone) || isPrivateZone(e.zone);
+      // two people share the smaller of their two voice circles
+      const ring = Math.min(this.radius, e.ring ?? 112);
+      const duoOk =
+        (!iAmDuo || myNearest === e.sid) &&
+        ((e.ring ?? 112) !== DUO_RING || nearestTo({ sid: e.sid, x: e.x, y: e.y }) === 0);
+      // one-to-one talk: both name each other, they hear each other anywhere in the house and nobody else
+      const paired = myPair !== 0 && myPair === e.sid && e.pair === this.c.house.sid.value;
+      const busy = (myPair !== 0 && !paired) || ((e.pair ?? 0) !== 0 && !paired);
+      const hear = paired || (!busy && (priv ? myZone === e.zone : d <= ring && duoOk));
       const call = inCall && e.call;
       if (hear) near.push(e.sid);
+      if (paired) talkers.add(e.sid);
       const media = myMedia || e.mic || e.cam || e.share;
       if ((hear || call) && media) wanted.add(e.sid);
-      if (call || (priv ? myZone === e.zone : d <= this.radius * 1.5 + 40)) allowed.add(e.sid);
-      this.c.mesh.setVolume(e.sid, call ? 1 : hear ? clamp(1.25 - d / this.radius, 0.3, 1) : 0);
+      if (paired || call || (priv ? myZone === e.zone : d <= ring * 1.5 + 40)) allowed.add(e.sid);
+      this.c.mesh.setVolume(e.sid, paired || call ? 1 : hear ? clamp(1.25 - d / ring, 0.3, 1) : 0);
     }
     // A P2P mesh gets heavy past ~8 links: keep screen sharers first, then the nearest people.
     if (wanted.size > MAX_MEDIA_LINKS) {
@@ -521,8 +4131,12 @@ export class World {
       for (const sid of keep) wanted.add(sid);
     } else if (this.capped.value !== 0) this.capped.value = 0;
     this.c.mesh.update(wanted, allowed);
+    this.c.mesh.setTalkers(talkers);
     const prev = this.nearby.value;
     if (prev.length !== near.length || prev.some((s, i) => s !== near[i])) this.nearby.value = near;
+    // test hook: the sids I hear (and am connected to) right now
+    const hearing = (this.c.mesh.deafened ? near.filter((s) => talkers.has(s)) : near).join(',');
+    if (this.cv.dataset.hearing !== hearing) this.cv.dataset.hearing = hearing;
   }
 
   private impact(f: Flying) {
@@ -564,15 +4178,51 @@ export class World {
   private render(now: number) {
     const g = this.g;
     if (!g) return;
-    const { S, dpr: d } = this;
+    // the zoom glides: a share of the way each frame, then exactly onto the target
+    const zooming = this.zoomLevel.value !== this.zoomTo;
+    if (zooming) {
+      // in ratio terms, so zooming far out moves as evenly as zooming in close
+      const z = this.zoomLevel.value;
+      const gap = Math.log(this.zoomTo / z);
+      this.zoomLevel.value = Math.abs(gap) < 0.002 ? this.zoomTo : z * Math.exp(gap * 0.2);
+      this.S = Math.max(1, this.zoomLevel.value * this.dpr);
+    }
+    const { S, dpr } = this;
+    let d = dpr;
     const me = this.self;
     const cw = this.cv.width;
     const ch = this.cv.height;
     const vw = cw / S;
     const vh = ch / S;
-    const tx = vw >= A.WW ? (A.WW - vw) / 2 : clamp(me.x - vw / 2, 0, A.WW - vw);
-    const ty = vh >= A.WH ? (A.WH - vh) / 2 : clamp(me.y - 12 - vh / 2, 0, A.WH - vh);
-    if (this.first) {
+    // free camera while decorating (kept inside the map); otherwise it follows us
+    // the map is the first house plus every land plot; while building, the camera may go a plot's width beyond it
+    const free = this.decorMode || this.buildMode || this.deskEdit.value !== null;
+    const m = this.buildMode ? 18 * TILE : 0;
+    const bd = {
+      x0: this.geo.bounds.x0 - m,
+      y0: this.geo.bounds.y0 - m,
+      x1: this.geo.bounds.x1 + m,
+      y1: this.geo.bounds.y1 + m,
+    };
+    // a plan's ghost lies beyond the land: the camera may reach all of it
+    const pg = this.buildMode && this.ghost.value?.tool === 'plan' ? this.ghost.value.rect : null;
+    if (pg) {
+      bd.x0 = Math.min(bd.x0, pg.x * TILE - m / 2);
+      bd.y0 = Math.min(bd.y0, pg.y * TILE - m / 2);
+      bd.x1 = Math.max(bd.x1, (pg.x + pg.w) * TILE + m / 2);
+      bd.y1 = Math.max(bd.y1, (pg.y + pg.h) * TILE + m / 2);
+    }
+    const bw = bd.x1 - bd.x0;
+    const bh = bd.y1 - bd.y0;
+    if (free) {
+      this.panCx = clamp(this.panCx, bd.x0 + Math.min(vw / 2, bw / 2), bd.x0 + Math.max(bw - vw / 2, bw / 2));
+      this.panCy = clamp(this.panCy, bd.y0 + Math.min(vh / 2, bh / 2), bd.y0 + Math.max(bh - vh / 2, bh / 2));
+    }
+    const tx = vw >= bw ? bd.x0 + (bw - vw) / 2 : free ? this.panCx - vw / 2 : clamp(me.x - vw / 2, bd.x0, bd.x1 - vw);
+    const ty =
+      vh >= bh ? bd.y0 + (bh - vh) / 2 : free ? this.panCy - vh / 2 : clamp(me.y - 12 - vh / 2, bd.y0, bd.y1 - vh);
+    if (this.first || zooming || free) {
+      // while zooming, keep the view centred on us so the map grows and shrinks around the character
       this.camX = tx;
       this.camY = ty;
       this.first = false;
@@ -590,10 +4240,27 @@ export class World {
 
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.imageSmoothingEnabled = false;
-    g.fillStyle = '#7FB95A';
+    // beyond the map's edge: the lawn colour (art.js grass); once land is added, a dark ground so the estate's edge shows
+    g.fillStyle = this.plots.length ? VOID : '#3D8C4F';
     g.fillRect(0, 0, cw, ch);
     g.setTransform(S, 0, 0, S, -ox, -oy);
     g.drawImage(A.STATIC, 0, 0);
+    for (const p of this.plots) {
+      // only plots in view
+      if (p.x + p.cv.width < this.camX || p.x > this.camX + vw || p.y + p.cv.height < this.camY || p.y > this.camY + vh)
+        continue;
+      g.drawImage(p.cv, p.x, p.y);
+    }
+    this.markView(ox, oy);
+    const img = this.decorImg;
+    const moving = this.drag?.id ?? this.sizing?.id ?? this.carriedHidden(now);
+    if (img) {
+      for (const p of this.decor) {
+        const d = this.itemOf(p);
+        if (d?.kind === 'floor' && p.id !== moving) drawDecor(g, img, d, p.x, p.y, p.turn, p.flip, p.w, p.h);
+      }
+    }
+    this.doorArt.drawLayer(g, this.doors, this.plots, this.decorImg);
     const zone = this.zone.value;
     if (zone.act) {
       const r = zone.r;
@@ -622,15 +4289,35 @@ export class World {
 
     type Item = {
       y: number;
+      /** draw order when it differs from y (a plate on a table draws over the table) */
+      key?: number;
       prop?: A.Prop;
       pid?: string;
       e?: { x: number; y: number; dir: Dir; walk: number; moving: boolean; sit: boolean };
+      dec?: { d: DecorItem; x: number; turn?: number; flip?: boolean; w?: number; h?: number; live?: SetLive };
     };
     const list: Item[] = A.PROPS.map((p) => ({ y: p.y, prop: p }));
-    list.push({ y: me.y, pid: myPid, e: me });
-    for (const e of house.ents.values()) list.push({ y: e.y, pid: ensurePerson(e.uid, e.name, e.look), e });
+    if (img) {
+      for (const p of this.decor) {
+        const d = this.itemOf(p);
+        if (d && d.kind !== 'floor' && p.id !== moving)
+          list.push({
+            y: p.y,
+            // things put on a desk top draw over everything that lies on it (a PC set included), but under the chair
+            key: d.top ? p.y + TOP_BIAS + (p.desk !== undefined ? 12 : 0) : undefined,
+            dec: { d, x: p.x, turn: p.turn, flip: p.flip, w: p.w, h: p.h, live: this.liveOf(p, d) },
+          });
+        // the spy set's rear sofa stands over the people who sit behind it (they are drawn just after the rest of the set)
+        if (d?.boardSet === 'spy' && p.id !== moving)
+          list.push({ y: p.y, key: p.y + 0.55, dec: { d, x: p.x, live: { layer: 'front' } } });
+      }
+    }
+    list.push({ y: me.y, key: this.seatKey(me), pid: myPid, e: me });
+    for (const e of house.ents.values())
+      list.push({ y: e.y, key: this.seatKey(e), pid: ensurePerson(e.uid, e.name, e.look), e });
     list.push({ y: 222, pid: 'dog' });
-    list.sort((a, b) => a.y - b.y);
+    this.markLz(list);
+    list.sort((a, b) => (a.key ?? a.y) - (b.key ?? b.y));
     const marks = this.c.marks?.() ?? null;
     const speakerPid = marks?.speaker ? (marks.speaker === this.c.me.uid ? myPid : pidOf(marks.speaker)) : null;
     for (const it of list) {
@@ -638,12 +4325,28 @@ export class World {
         it.prop.draw(g, now);
         continue;
       }
+      if (it.dec) {
+        drawDecor(
+          g,
+          img!,
+          it.dec.d,
+          it.dec.x,
+          it.y,
+          it.dec.turn,
+          it.dec.flip,
+          it.dec.w,
+          it.dec.h,
+          it.dec.live,
+          decorFrame(it.dec.d, now),
+        );
+        if (it.dec.d.id === 'legacy-stove') drawSteam(g, now, it.dec.x, it.y);
+        continue;
+      }
       if (it.pid === 'dog') {
         g.drawImage(A.DOG[Math.floor(now / 900) % 2]!, 113, 209);
         continue;
       }
       const e = it.e!;
-      const fr = e.moving ? ([1, 0, 2, 0][Math.floor(e.walk) % 4] ?? 0) : 0;
       const x = Math.round(e.x);
       const y = Math.round(e.y);
       if (it.pid === speakerPid) {
@@ -654,13 +4357,81 @@ export class World {
         g.ellipse(x, y, 11, 4.5, 0, 0, Math.PI * 2);
         g.fill();
       }
-      if (!e.sit) {
+      // a held pose (mine from my own state, others' from theirs); a phone or book put away still plays out
+      const own = e === me;
+      const pn: PoseNow | null = this.poseTracker.see(
+        e,
+        own ? this.pose.value : ((e as { pose?: '' | Pose }).pose ?? ''),
+        now,
+        !e.moving,
+      );
+      if (!e.sit && pn?.pose !== 'sleep') {
         g.fillStyle = 'rgba(0,0,0,.22)';
         g.fillRect(x - 5, y - 1, 10, 2);
         g.fillRect(x - 3, y + 1, 6, 1);
       }
-      g.drawImage(A.sprite(it.pid!, e.dir, fr, e.sit), x - 9, y - (e.sit ? 19 : 23));
+      if (e.sit && Math.abs(x - HAMMOCK.x) <= 2 && Math.abs(y - HAMMOCK.y) <= 2) {
+        drawInHammock(g, A.sprite(it.pid!, 'down', 0, false), now);
+        continue;
+      }
+      const bed = e.sit ? this.beds.find((b) => Math.abs(x - b.x) <= 2 && Math.abs(y - b.y) <= 2) : undefined;
+      const soft = !bed && this.softSeatUnder(e);
+      if (pn && A.lzReady(it.pid!)) {
+        const car = own ? this.carry : null;
+        if (
+          drawPosed(g, {
+            pid: it.pid!,
+            x,
+            y,
+            dir: e.dir,
+            sit: e.sit,
+            soft,
+            moving: e.moving,
+            walk: e.walk,
+            now: pn,
+            carry: own ? (car?.d.id ?? '') : ((e as { carry?: string }).carry ?? ''),
+            ...(car && car.phase !== 'hold' ? { anim: { kind: car.phase, t: now - car.t0 } } : {}),
+            ...(bed
+              ? {
+                  bed: { d: bed.d, x: bed.p.x, y: bed.p.y, turn: bed.p.turn, flip: bed.p.flip, w: bed.p.w, h: bed.p.h },
+                }
+              : {}),
+            img,
+            t: now,
+          })
+        ) {
+          if (bed && pn.pose === 'sleep') drawSleepBubbles(g, bed, now);
+          continue;
+        }
+      }
+      if (bed) {
+        drawOnFuton(g, A.sprite(it.pid!, 'down', 0, false), bed, now);
+        continue;
+      }
+      // feet sit 2 rows above the bottom standing (6 when sitting); new-style sprites are taller on top
+      const spr = A.spriteAnim(it.pid!, e.dir, e.moving, e.walk, e.sit, now, soft);
+      g.drawImage(spr, x - 9, y - (spr.height - (e.sit ? 6 : 2)));
     }
+    // the wall above a doorway goes back over anyone standing in it
+    if (this.doors.length) this.doorArt.drawOverlay(g, this.doors, this.plots, [me, ...house.ents.values()]);
+    // a lit lamp glows (the night pass adds its light on top)
+    if (this.lamps.length) {
+      g.globalCompositeOperation = 'lighter';
+      for (const L of this.lamps) {
+        const gr = g.createRadialGradient(L.x, L.y, 0, L.x, L.y, L.r * 0.7);
+        gr.addColorStop(0, `rgba(${L.c},.3)`);
+        gr.addColorStop(1, `rgba(${L.c},0)`);
+        g.fillStyle = gr;
+        g.fillRect(L.x - L.r, L.y - L.r, L.r * 2, L.r * 2);
+      }
+      g.globalCompositeOperation = 'source-over';
+    }
+    if (this.decorMode) this.drawDecorTools(g, img);
+    if (this.deskEdit.value !== null) this.drawDeskEdit(g, img);
+    if (this.carry) this.drawCarryGhost(g, img, now);
+    this.placeToolbar(img !== null);
+    this.checkGrowth(now);
+    this.markDecorScreen();
     for (const [bx, by] of A.BULBS) {
       g.fillStyle = '#2A2A2A';
       g.fillRect(bx, by - 30, 1, 18);
@@ -683,14 +4454,18 @@ export class World {
       g.drawImage(itemSprite(f.item), -4.5, -4.5);
       g.restore();
     }
+    if (this.buildMode) this.drawBuildTools(g);
     g.setTransform(1, 0, 0, 1, 0, 0);
 
     if (night) this.nightPass(g, now);
 
+    // labels, names and tiles grow with the zoom (and shrink a little zoomed out) so they stay readable
+    d = dpr * clamp(this.zoomLevel.value / 2.5, 0.85, 1.7);
+
     // area labels
     g.textBaseline = 'middle';
     g.font = `600 ${Math.round(11 * d)}px Anuphan, "Noto Sans Thai", sans-serif`;
-    for (const [lx, ly, txt] of A.LABELS) {
+    for (const [lx, ly, txt] of [...A.LABELS, ...this.roomLabels]) {
       const sx = Math.round(lx * S - ox);
       const sy = Math.round(ly * S - oy);
       const w = g.measureText(txt).width + 16 * d;
@@ -699,6 +4474,126 @@ export class World {
       rrect(g, sx, sy - h, w, h, 7 * d, 'rgba(255,255,255,.88)');
       g.fillStyle = '#3A3F5C';
       g.fillText(txt, sx + 8 * d, sy - h / 2 + 0.5);
+    }
+
+    // the small tag over each board-game set that has people at its table
+    for (const p of this.decor) {
+      const dd = p.table ? this.itemOf(p) : undefined;
+      if (!p.table || !dd || !(dd.boardSet || dd.gameSet)) continue;
+      const txt = setTag(this.setTables.get(p.table));
+      if (!txt) continue;
+      const w = g.measureText(txt).width + 16 * d;
+      const h = 20 * d;
+      const sx = Math.round((p.x + dd.w / 2) * S - ox - w / 2);
+      // a set that says how far its sitters' heads reach (the spy set) has the tag float just above them
+      // (with people close together each wears a video-size tile over the head, so the tag clears those too)
+      const crowd = (this.setTables.get(p.table)?.players.length ?? 0) > 1;
+      const gap = dd.tagUp ? dd.tagUp * S + (crowd ? 68 : 28) * d : 22 * d;
+      const sy = Math.round((p.y - dd.h) * S - oy - gap);
+      if (sx > cw || sy > ch || sx + w < 0 || sy < 0) continue;
+      rrect(g, sx, sy - h, w, h, 7 * d, 'rgba(255,255,255,.92)');
+      g.fillStyle = '#3A3F5C';
+      g.fillText(txt, sx + 8 * d, sy - h / 2 + 0.5);
+    }
+
+    // plates over the doors of private rooms: a key for a vacant room, an open or a closed lock for an owned one
+    g.font = `600 ${Math.round(12.5 * d)}px Anuphan, "Noto Sans Thai", sans-serif`;
+    this.plateBoxes = [];
+    for (const p of this.plates) {
+      const ic = 14 * d;
+      const tw = g.measureText(p.text).width;
+      const w = 9 * d + ic + 6 * d + tw + 11 * d;
+      const h = 24 * d;
+      const sx = Math.round(p.x * S - ox - (p.wall ? 0 : w / 2));
+      const sy = Math.round(p.y * S - oy - (p.wall ? h / 2 : h));
+      if (sx > cw || sy > ch || sx + w < 0 || sy + h < 0) continue;
+      this.plateBoxes.push({ room: p.room, x: sx, y: sy, w, h });
+      const vacant = p.state === 'vacant';
+      g.save();
+      if (!vacant) {
+        g.shadowColor = 'rgba(0,0,0,.38)';
+        g.shadowBlur = 5 * d;
+        g.shadowOffsetY = 1 * d;
+      }
+      rrect(g, sx, sy, w, h, h / 2, vacant ? 'rgba(255,255,255,.9)' : '#fff');
+      g.restore();
+      if (vacant) {
+        g.save();
+        g.strokeStyle = '#2f9e5b';
+        g.lineWidth = 1.5 * d;
+        g.setLineDash([4 * d, 3 * d]);
+        g.beginPath();
+        g.roundRect(sx + 0.75 * d, sy + 0.75 * d, w - 1.5 * d, h - 1.5 * d, h / 2);
+        g.stroke();
+        g.restore();
+      } else if (p.mine) {
+        g.save();
+        g.strokeStyle = '#4a4fe0';
+        g.lineWidth = 2 * d;
+        g.beginPath();
+        g.roundRect(sx, sy, w, h, h / 2);
+        g.stroke();
+        g.restore();
+      }
+      const color = p.state === 'locked' ? '#d64541' : '#2f9e5b';
+      g.save();
+      g.translate(sx + 9 * d, sy + (h - ic) / 2);
+      g.scale(ic / 24, ic / 24);
+      g.strokeStyle = color;
+      g.lineWidth = 2;
+      g.lineCap = 'round';
+      g.lineJoin = 'round';
+      for (const path of plateIcon(vacant ? 'key' : p.state === 'locked' ? 'lock' : 'unlock')) g.stroke(path);
+      g.restore();
+      g.fillStyle = vacant ? '#1d6b3e' : '#252a47';
+      g.fillText(p.text, sx + 9 * d + ic + 6 * d, sy + h / 2 + 0.5);
+    }
+
+    // test hook: where each plate is on screen (client px, its middle): room:x,y
+    {
+      const r = this.cv.getBoundingClientRect();
+      const pts = this.plateBoxes
+        .map(
+          (b) =>
+            `${b.room}:${Math.round(r.left + (b.x + b.w / 2) / this.dpr)},${Math.round(r.top + (b.y + b.h / 2) / this.dpr)}`,
+        )
+        .join(';');
+      if (this.cv.dataset.platePt !== pts) this.cv.dataset.platePt = pts;
+    }
+    // desk name tags: the owner's name under the chair (hidden while the owner sits there), a purple ring for mine
+    const desks = this.c.house.desks.value;
+    if (desks.length) {
+      g.font = `600 ${Math.round(11 * d)}px Anuphan, "Noto Sans Thai", sans-serif`;
+      for (const k of desks) {
+        // the owner sitting there shows by their own name pill: the desk tag is for when they are not
+        if (!k.owner || k.room || k.sit === k.owner) continue;
+        const p = this.decor.find((q) => q.id === k.chair);
+        const it = p && this.itemOf(p);
+        const pic = it && decorSize(it, p.turn, p.w, p.h);
+        if (!p || !pic) continue;
+        const name = k.ownerName || 'โต๊ะประจำ';
+        const w = g.measureText(name).width + 16 * d;
+        const h = 18 * d;
+        const sx = Math.round((p.x + pic.w / 2) * S - ox - w / 2);
+        const sy = Math.round((p.y + 3) * S - oy);
+        if (sx > cw || sy > ch || sx + w < 0 || sy + h < 0) continue;
+        g.save();
+        g.shadowColor = 'rgba(0,0,0,.3)';
+        g.shadowBlur = 4 * d;
+        g.shadowOffsetY = 1 * d;
+        rrect(g, sx, sy, w, h, h / 2, '#fff');
+        g.restore();
+        if (k.owner === this.c.me.uid) {
+          g.strokeStyle = '#4a4fe0';
+          g.lineWidth = 2 * d;
+          g.beginPath();
+          g.roundRect(sx, sy, w, h, h / 2);
+          g.stroke();
+        }
+        const tx = sx + 8 * d;
+        g.fillStyle = '#252a47';
+        g.fillText(name, tx, sy + h / 2 + 0.5);
+      }
     }
 
     // name tags, or live tiles for people in earshot (Gather-style)
@@ -717,20 +4612,30 @@ export class World {
       cam: MediaStream | null;
       mic: boolean;
       talk: boolean;
-      status: keyof typeof STATUS_HEX;
+      status: Status;
+      label: string;
+      /** Talk group id (0 for none), shown as a speech bubble in the group's colour on the name tag. */
+      grp: number;
     }[] = [];
+    const grpOf = (sid: number) => {
+      for (const [id, members] of house.groups.value) if (members.includes(sid)) return id;
+      return 0;
+    };
     people.push({
       key: 'me',
       uid: this.c.me.uid,
       pid: myPid,
-      name: 'คุณ',
+      // your own name, as friends see it (not "คุณ")
+      name: this.c.me.name,
       e: me,
       you: true,
       tile: near.size > 0,
       cam: this.c.media.camStream.value,
       mic: this.c.media.mic.value,
       talk: near.size > 0 && this.c.media.mic.value && this.c.media.level.value > 0.08,
-      status: this.c.status(),
+      status: this.c.shownStatus?.() ?? this.c.status(),
+      label: this.c.label(),
+      grp: grpOf(house.sid.value),
     });
     for (const e of house.ents.values()) {
       people.push({
@@ -745,16 +4650,27 @@ export class World {
         mic: e.mic,
         talk: talking.has(e.sid),
         status: e.status,
+        label: e.label ?? '',
+        grp: grpOf(e.sid),
       });
     }
+    // test hook: who wears a group bubble (sid:group id)
+    const marks2 = people
+      .filter((p) => p.grp)
+      .map((p) => `${p.you ? house.sid.value : p.key}:${p.grp}`)
+      .join(',');
+    if (this.cv.dataset.grpMarks !== marks2) this.cv.dataset.grpMarks = marks2;
+    // people sitting at a desk show as the small seated character with a name tag, not as a big tile over the desk
+    const deskSitters = new Set(this.c.house.desks.value.map((k) => k.sit));
     for (const p of people) {
       const e = p.e;
       const cx = Math.round(e.x * S - ox);
-      const top = Math.round((e.y - (e.sit ? 19 : 23)) * S - oy) - 3 * d;
+      // a carried piece rides over the head: the tile and name pill go above it
+      const top = Math.round((e.y - (e.sit ? 19 : 23) - this.carriedHeight(e)) * S - oy) - 3 * d;
       if (cx < -200 || cx > cw + 200 || top < -140 || top > ch + 80) continue;
       let head = top;
       g.font = tagFont;
-      if (p.tile) {
+      if (p.tile && !(e.sit && deskSitters.has(p.uid) && !p.cam)) {
         const ts = Math.round(46 * d);
         head = top - ts - 12 * d;
         const x = cx - ts / 2;
@@ -777,10 +4693,13 @@ export class World {
           g.drawImage(A.porSrc(p.pid), 1.5, 0, 15, 15, x, head + ts * 0.1, ts, ts);
         }
         g.font = `600 ${Math.round(9.5 * d)}px Anuphan, "Noto Sans Thai", sans-serif`;
-        const nw = g.measureText(p.name).width + 8 * d;
+        const gx = p.grp ? 12 * d : 0;
+        const nw = g.measureText(p.name).width + 8 * d + gx;
         rrect(g, x + 3 * d, head + ts - 16 * d, nw, 13 * d, 4 * d, 'rgba(18,20,34,.72)');
+        if (p.grp)
+          groupBubble(g, x + 6 * d, head + ts - 9.5 * d, 1.2 * d, GROUP_COLS[(p.grp - 1) % GROUP_COLS.length]!);
         g.fillStyle = '#fff';
-        g.fillText(p.name, x + 7 * d, head + ts - 9.5 * d);
+        g.fillText(p.name, x + 7 * d + gx, head + ts - 9.5 * d);
         g.restore();
         const ring = p.uid === marks?.speaker ? GOLD : p.talk ? TALK : null;
         if (ring) {
@@ -805,7 +4724,8 @@ export class World {
       } else {
         this.videoFor(p.key, null);
         const tw = g.measureText(p.name).width;
-        const w = tw + 26 * d;
+        const gx = p.grp ? 14 * d : 0;
+        const w = tw + 26 * d + gx;
         const h = 20 * d;
         const x = cx - w / 2;
         const y = top - h;
@@ -818,28 +4738,40 @@ export class World {
           g.roundRect(x - 1 * d, y - 1 * d, w + 2 * d, h + 2 * d, 8 * d);
           g.stroke();
         }
-        g.fillStyle = STATUS_HEX[p.status];
+        if (p.grp) groupBubble(g, x + 5 * d, y + h / 2, 1.5 * d, GROUP_COLS[(p.grp - 1) % GROUP_COLS.length]!);
+        g.fillStyle = STATUS_HEX[p.status] ?? STATUS_HEX.free;
         g.beginPath();
-        g.arc(x + 10 * d, y + h / 2, 3.2 * d, 0, 7);
+        g.arc(x + 10 * d + gx, y + h / 2, 3.2 * d, 0, 7);
         g.fill();
         g.fillStyle = '#fff';
-        g.fillText(p.name, x + 18 * d, y + h / 2 + 0.5);
+        g.fillText(p.name, x + 18 * d + gx, y + h / 2 + 0.5);
         head = y;
       }
-      if (marks) {
-        const hand = marks.hands.get(p.uid);
-        const badges: { text: string; bg: string; ink: string }[] = [];
-        if (p.uid === marks.speaker) badges.push({ text: 'ตาพูด', bg: GOLD, ink: '#2A2210' });
-        if (hand !== undefined) badges.push({ text: `✋ ${hand}`, bg: '#FFF4D6', ink: '#5A4310' });
+      {
+        const badges: { text: string; bg: string; ink: string; edge?: string }[] = [];
+        if (p.label) badges.push({ text: p.label, bg: '#FBEFC9', ink: '#4A3A1C', edge: '#D9B35A' });
+        if (marks) {
+          const hand = marks.hands.get(p.uid);
+          if (p.uid === marks.speaker) badges.push({ text: 'ตาพูด', bg: GOLD, ink: '#2A2210' });
+          if (hand !== undefined) badges.push({ text: `✋ ${hand}`, bg: '#FFF4D6', ink: '#5A4310' });
+        }
         if (badges.length) {
           g.font = `700 ${Math.round(10.5 * d)}px Anuphan, "Noto Sans Thai", sans-serif`;
           const bh = 18 * d;
           const widths = badges.map((b) => g.measureText(b.text).width + 14 * d);
           let bx = cx - (widths.reduce((a, b) => a + b, 0) + (badges.length - 1) * 4 * d) / 2;
-          const by = head - bh - 4 * d;
+          // a label sits snug on the name tag, like a speech tag; meeting marks keep a little gap
+          const by = head - bh - (p.label ? 1 : 4) * d;
           badges.forEach((b, i) => {
             const bw = widths[i]!;
             rrect(g, bx, by, bw, bh, 9 * d, b.bg);
+            if (b.edge) {
+              g.strokeStyle = b.edge;
+              g.lineWidth = 1.5 * d;
+              g.beginPath();
+              g.roundRect(bx + 0.75 * d, by + 0.75 * d, bw - 1.5 * d, bh - 1.5 * d, 8.5 * d);
+              g.stroke();
+            }
             g.fillStyle = b.ink;
             g.fillText(b.text, bx + 7 * d, by + bh / 2 + 0.5);
             bx += bw + 4 * d;
@@ -890,7 +4822,12 @@ export class World {
     ng.fillStyle = 'rgba(14,18,44,.58)';
     ng.fillRect(0, 0, n.width, n.height);
     ng.globalCompositeOperation = 'destination-out';
-    const lights: A.Light[] = [...A.LIGHTS, { x: this.self.x, y: this.self.y - 8, r: 34, c: '255,255,255' }];
+    const lights: A.Light[] = [
+      ...A.LIGHTS,
+      ...this.fires,
+      ...this.lamps,
+      { x: this.self.x, y: this.self.y - 8, r: 34, c: '255,255,255' },
+    ];
     for (const L of lights) {
       const fl = L.f ? 0.94 + 0.06 * Math.sin(now / 90 + L.x) : 1;
       const sx = L.x * S - ox;
@@ -906,7 +4843,7 @@ export class World {
     }
     g.drawImage(n, 0, 0);
     g.globalCompositeOperation = 'lighter';
-    for (const L of A.LIGHTS) {
+    for (const L of [...A.LIGHTS, ...this.fires, ...this.lamps]) {
       const sx = L.x * S - ox;
       const sy = L.y * S - oy;
       const r = L.r * S * 0.7;
@@ -918,4 +4855,11 @@ export class World {
     }
     g.globalCompositeOperation = 'source-over';
   }
+}
+
+/** A tiny speech bubble (7x5 units and a 2x1 tail) whose left edge is x, centred on y. */
+function groupBubble(g: CanvasRenderingContext2D, x: number, y: number, u: number, col: string) {
+  g.fillStyle = col;
+  g.fillRect(x, y - 3 * u, 7 * u, 5 * u);
+  g.fillRect(x + u, y + 2 * u, 2 * u, u);
 }

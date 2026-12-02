@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sit side pilot</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Kanit:wght@500;600;700&display=swap">
+<style>
+  :root { --o:#343246; --cream:#fbf3df; --cream2:#f2e6c8; --f-body:"Anuphan","Noto Sans Thai","Leelawadee UI",system-ui,sans-serif; --f-display:"Kanit","Anuphan",system-ui,sans-serif; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:24px; background:#3d3d52; font:14px/1.45 var(--f-body); color:#2e2a44; }
+  h1 { color:#fff; font:500 20px var(--f-display); margin:0 0 4px; }
+  .lead { color:#c9c2d6; margin:0 0 16px; max-width:820px; font-size:13px; }
+  .row { display:flex; gap:24px; flex-wrap:wrap; align-items:flex-start; }
+  .cell { background:var(--cream); border:3px solid var(--o); border-radius:12px; padding:10px; }
+  .cell b { display:block; font:600 16px var(--f-display); margin:0 2px 2px; }
+  .cell small { display:block; font-size:12px; color:#7a6f58; margin:0 2px 8px; max-width:380px; }
+  canvas { image-rendering:pixelated; display:block; border:2px solid var(--o); border-radius:8px; }
+</style>
+</head>
+<body>
+<h1>นั่งหันข้างที่โต๊ะบอร์ดเกม</h1>
+<p class="lead">ชุดโต๊ะ (table-wood + เก้าอี้ข้าง LimeZu chair-side-dark) ขยาย x4 อวตารสองแบบ ตัวละครใช้เฟรมนั่งของ LimeZu ตำแหน่งจาก seatPose</p>
+<div class="row">
+  <div class="cell"><b>ตอนนี้ : ทั้งสองหันหน้าเข้ากล้อง</b><small>seatPose หน้า 'down' ของทั้งสองเก้าอี้</small><canvas data-v="now"></canvas></div>
+  <div class="cell"><b>เสนอ : หันข้างเข้าหากระดาน</b><small>ซ้ายหันขวา, ขวาหันซ้าย (seatPose 'right' / 'left', order 'over') เฟรมนั่งข้างเดิมของ LimeZu</small><canvas data-v="side"></canvas></div>
+</div>
+<script type="module" src="/src/art/sit-side-pilot.ts"></script>
+</body>
+</html>

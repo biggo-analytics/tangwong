@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Poses pilot</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Kanit:wght@500;600;700&display=swap">
+<style>
+  :root {
+    --bg: #f6efe0; --paper: #fffaf0; --ink: #2b2418; --ink2: #6e6350; --acc: #4a4fe0; --accs: #ececfd;
+    /* app tokens used by the copied dock and menu */
+    --card: #fff; --card-2: #f5f4f0; --ink-a: #252a47; --ink-2: #646a85; --ink-3: #9a9eb2;
+    --dark: #1e2136; --on-dark: #f2f3fa; --r: 14px;
+    --shadow: 0 1px 2px rgba(25, 28, 52, 0.06), 0 10px 30px rgba(25, 28, 52, 0.1);
+    --f-body: "Anuphan", "Noto Sans Thai", "Leelawadee UI", "Thonburi", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--f-body); }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 18px; margin: 0 0 4px; }
+  p.sub { margin: 0 0 14px; color: var(--ink2); font-size: 13px; }
+  section { background: var(--paper); border: 2px solid var(--ink); border-radius: 12px; padding: 16px; margin: 0 0 20px; }
+  canvas { image-rendering: pixelated; display: block; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+  .pose { border: 2px solid var(--ink); border-radius: 12px; background: #fff; padding: 8px 10px; }
+  .pose b { display: block; font-size: 14px; }
+  .pose small { display: block; font-size: 11px; color: var(--ink2); max-width: 290px; }
+  .dirs { display: flex; gap: 4px; margin: 6px 0; }
+  .dirs figure { margin: 0; text-align: center; }
+  .dirs figcaption { font-size: 10px; color: var(--ink2); }
+  .dirs canvas { background: #dfe9cf; border-radius: 6px; width: 64px; height: 128px; }
+  .btn { font: inherit; font-size: 13px; padding: 6px 12px; border: 2px solid var(--ink); border-radius: 12px; background: #fff; cursor: pointer; }
+  .btn:hover { background: var(--accs); }
+  /* menu mock: copied from the app's dock and popover */
+  .mock { position: relative; width: 640px; max-width: 100%; height: 560px; border: 2px solid var(--ink); border-radius: 12px; background: #dfe9cf; overflow: hidden; }
+  .mock .stage { position: absolute; left: 50%; top: 40px; transform: translateX(-50%); }
+  .mock .stage canvas { width: 192px; height: 288px; }
+  .mock .tag { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); font-size: 12px; background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 2px 10px; white-space: nowrap; }
+  .dock { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 3px; padding: 6px; border-radius: 16px; background: var(--dark); color: var(--on-dark); box-shadow: 0 12px 30px rgba(10, 12, 30, 0.32); }
+  .dk { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 56px; height: 52px; padding: 4px 6px; border-radius: 12px; color: #c3c6dd; background: none; border: 0; font-family: inherit; cursor: pointer; }
+  .dk:hover, .dk.open { background: rgba(255, 255, 255, 0.09); color: #fff; }
+  .dk small { font-size: 11px; font-weight: 500; white-space: nowrap; }
+  .dk.accent { background: #5b60f0; color: #fff; }
+  .dsep { width: 1px; height: 30px; background: rgba(255, 255, 255, 0.14); margin: 0 3px; }
+  .pxi { display: block; width: 20px; height: 20px; flex: none; }
+  .px { background: var(--card); border-radius: var(--r); box-shadow: var(--shadow); }
+  .pop { position: absolute; bottom: 86px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 4px; padding: 6px; border-radius: 14px; z-index: 5; color: var(--ink-a); }
+  .pop .line { display: flex; gap: 4px; }
+  .pop button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 10px; border-radius: 10px; font: 12px var(--f-body); color: var(--ink-2); background: none; border: 0; cursor: pointer; }
+  .pop button:hover { background: var(--card-2); color: var(--ink-a); }
+  .pop button.cur { background: #ececfd; color: var(--ink-a); }
+  .pop button .pxi { width: 26px; height: 26px; }
+  .pop .em { font: 600 14.5px var(--f-body); color: var(--ink-a); padding: 2px 0; }
+  .pop h3 { margin: 2px 8px 0; font: 600 11px var(--f-body); color: var(--ink-3); border-top: 1px solid #e7e5df; padding-top: 6px; }
+  .scene { border: 2px solid var(--ink); border-radius: 12px; background: #fff; padding: 8px 10px; }
+  .scene b { display: block; font-size: 14px; margin-bottom: 4px; }
+  .scene small { display: block; font-size: 12px; color: var(--ink2); max-width: 360px; margin-top: 4px; }
+  .rule { background: #fff3c9; border: 2px solid var(--ink); border-radius: 12px; padding: 8px 12px; font-size: 13px; margin: 0 0 12px; }
+</style>
+</head>
+<body>
+<h1>ท่าทางตัวละคร: ตัวอย่างก่อนใช้จริง (ยังไม่ได้ใช้ในเกม)</h1>
+<p class="sub">ตัวละครประกอบจากชิ้นส่วน LimeZu แบบเดียวกับในเกม · ขยาย 4 เท่า · ทิศ: ขวา บน ซ้าย ล่าง
+  <button type="button" class="btn" id="rnd" style="margin-left:8px">สุ่มตัวละคร</button></p>
+
+<section>
+  <h2>1. ท่าที่เหมาะกับออฟฟิศ</h2>
+  <p class="sub">เล่นวนเป็นรอบ: เริ่มท่า, วนท่าหลัก, เก็บท่า · ท่าที่ไฟล์มีทิศเดียวแสดงหันหน้า</p>
+  <div class="row" id="poses"></div>
+</section>
+
+<section>
+  <h2>2. เมนู: ปุ่ม "ความรู้สึก" มีแถว "ท่าทาง" เพิ่ม</h2>
+  <p class="sub">กดท่า แล้วตัวละครค้างท่านั้นจนกว่าจะเดิน (กดปุ่มลูกศรหรือปุ่ม "เดิน")</p>
+  <div class="row">
+    <div class="mock" id="mock">
+      <div class="tag" id="mocktag">ยืนอยู่</div>
+      <div class="stage"><canvas id="stage" width="32" height="48"></canvas></div>
+      <div class="pop px" id="pop" hidden></div>
+      <div class="dock" id="dock"></div>
+    </div>
+    <div><button type="button" class="btn" id="walk">เดิน (เลิกท่า)</button></div>
+  </div>
+</section>
+
+<section>
+  <h2>นั่งเล่นมือถือ</h2>
+  <p class="sub">หยิบมือถือ วน เก็บ · ประกอบจากภาพของแพ็กโดยตรง</p>
+  <div class="row" id="scenes-c"></div>
+  <h2 style="margin-top:18px">นั่งอ่านหนังสือ</h2>
+  <p class="sub">เหมือนท่ามือถือ แต่ถือหนังสือสองมือ: ด้านหลังซ่อนแขนทั้งสองข้าง</p>
+  <div class="row" id="scenes-c2"></div>
+</section>
+
+<section>
+  <h2>วาดท่านั่งเอง (ตัวแก้พิกเซลในหน้านี้)</h2>
+  <p class="sub" id="editor-note"></p>
+  <div class="row" style="margin-bottom:10px"><img id="tplprev" src="/_pilot/template-preview.png" alt="ตัวอย่างไฟล์ Excel แม่แบบ" style="max-width:100%;image-rendering:pixelated;border:2px solid var(--ink);border-radius:8px"></div>
+  <div id="editor"></div>
+</section>
+
+<section>
+  <h2>นอน: หัวบนหมอน ตัวอยู่ใต้ผ้าห่ม</h2>
+  <p class="sub">แถวนอนในไฟล์เป็นแค่หัว จึงต้องมีเตียง ฟูก หรือผ้าห่มประกอบ</p>
+  <div class="row" id="scenes-d"></div>
+</section>
+
+<section>
+  <h2>3. ตัวอย่างสถานการณ์</h2>
+  <p class="sub" id="sit-note"></p>
+  <div class="row" id="scenes-a"></div>
+  <h2 style="margin-top:18px">ย้ายของในโหมดแต่งบ้าน: ยกของเหนือหัว</h2>
+  <div class="rule" id="rule"></div>
+  <div class="row" id="scenes-b"></div>
+  <h2 style="margin-top:18px">ขั้นตอนย้ายของ (ลองกดได้)</h2>
+  <div class="rule" id="flowrule"></div>
+  <div class="rule" id="flowrules"></div>
+  <div id="flow"></div>
+</section>
+<script type="module" src="/src/art/poses-pilot.ts"></script>
+</body>
+</html>

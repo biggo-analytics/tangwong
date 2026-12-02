@@ -1,5 +1,6 @@
 import { HAIRS, type Look, SHIRTS, SKINS } from '@tangwong/protocol';
 import * as A from '../art/art.js';
+import { lzUrls } from '../art/chars';
 
 export const pidOf = (uid: string) => `u:${uid}`;
 
@@ -13,6 +14,8 @@ export function ensurePerson(uid: string, name: string, look: Look): string {
     shirt: SHIRTS[look.shirt] ?? SHIRTS[0],
     pattern: look.pattern,
   });
+  // layered look: chibi until its parts load (or forever if the files are missing)
+  A.setPersonLz(pid, look.lz ? lzUrls(look.lz) : null);
   return pid;
 }
 

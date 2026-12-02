@@ -1,33 +1,58 @@
-import { batch, useComputed, useSignal } from '@preact/signals';
+import { batch, effect, untracked, useComputed, useSignal } from '@preact/signals';
 import { currentTurn, MEET_ZONE, type MeetView, nextDaily } from '@tangwong/meeting';
-import type { HouseView, Member, TableSummary, ThrowItem } from '@tangwong/protocol';
-import { EMOTES } from '@tangwong/protocol';
+import type { HouseView, Member, Status, TableSummary, ThrowItem } from '@tangwong/protocol';
+import { EMOTES, isRoomZone, POKE_GAP_MS, roomZone } from '@tangwong/protocol';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import * as A from '../art/art.js';
-import { installed, installedAtSpot, installedForTable } from '../games';
+import { DECOR_BY_ID } from '../art/decor';
+import { gamesAtSpot, installed, installedAtSpot, installedForTable, spotActOf } from '../games';
+import type { TableVoice } from '../games/kit';
 import { ApiError, api, errorText } from '../lib/api';
+import { parseMsgParam } from '../lib/chat-links';
 import { HouseSession } from '../lib/house';
 import { LocalMedia } from '../lib/media';
 import { Mesh } from '../lib/rtc';
 import { forgetHouse, me, mode, navigate, rememberHouse, setMode, toast } from '../lib/store';
 import { fmt, storeGet, storeSet } from '../lib/util';
-import { EMOJI, ITEMS, type MeetMarks, STATUS_HEX, World } from '../world/engine';
+import { clearDecorUndo, decorResultToast } from '../world/decor-tools';
+import { type Activity, EMOJI, HAMMOCK, ITEMS, type MeetMarks, STATUS_HEX, STATUS_TEXT, World } from '../world/engine';
 import { ensurePerson, pidOf } from '../world/people';
 import { BoardModal } from './Board';
+import { BoardSetCard } from './BoardSetCard';
+import { BuildPanel } from './BuildRooms';
 import { CallOverlay, ScreenStage } from './Call';
 import { ChatPanel } from './Chat';
-import { ConfirmButton, Icon, Modal, Portrait } from './common';
+import { ConfirmButton, Icon, Modal, Portrait, Toggle } from './common';
+import { type DecorHooks, DecorPanel, DecorToolbar, DecorUndoBar, MoveBar } from './Decorate';
+import { DeskCard, DeskEditPanel, DeskToolbar } from './Desks';
+import { GamesModal } from './Games';
 import { LeagueModal } from './League';
 import { MeetBoardPanel, MeetCard, MeetingHud, MeetingRoom, type MeetMode, type MeetTab } from './Meeting';
 import { InviteModal, MembersModal } from './Members';
+import { PoseRow } from './PoseMenu';
+import { ProfileForm } from './Profile';
+import { KnockVisitor, ownErrorText, PlateCard, PrivateRoomCard, RoomCards } from './Rooms';
 import { NextEvent, ScheduleModal } from './Schedule';
+import { SpotPicker } from './SpotPicker';
 import { isStaff, TableCard, TablePicker, TableRulesModal, TablesModal } from './Tables';
 import { Joystick } from './Touch';
 import { VoicePop } from './Voice';
 
-type Status = 'free' | 'busy' | 'away';
-const STATUS_TEXT: Record<Status, string> = { free: 'ว่าง', busy: 'ไม่ว่าง', away: 'ไม่อยู่' };
-type ModalName = 'sched' | 'league' | 'board' | 'invite' | 'members' | 'tables' | 'break' | 'help' | null;
+/** The statuses offered in the menu (busy is only kept for older clients). */
+const STATUS_MENU: Status[] = ['free', 'focus', 'lunch', 'meeting', 'away'];
+/** A label above the name clears itself after this long. */
+/** Phones and tablets (touch-first, no hover) freeze pages that are not on screen; computers do not. */
+const dropsInBackground = () =>
+  matchMedia('(pointer: coarse) and (hover: none)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+/** How long after my poke their "ask to talk" counts as the answer and is accepted at once. */
+const POKE_ANSWER_MS = 120_000;
+const LABEL_TTL = 8 * 3600_000;
+const loadLabel = (): string => {
+  const saved = storeGet<{ text: string; until: number } | null>('tw-label', null);
+  return saved && saved.until > Date.now() ? saved.text : '';
+};
+type ModalName = 'games' | 'sched' | 'league' | 'board' | 'invite' | 'members' | 'tables' | 'break' | 'help' | null;
 
 type PopName = 'emote' | 'throw' | 'more' | 'voice' | 'bell' | 'status' | null;
 
@@ -87,11 +112,33 @@ export function HouseApp({ id, invite }: { id: string; invite: string | null }) 
   return <HouseShell view={view} />;
 }
 
+/** Rooms the side panel lists, in this order (the meeting room first). Spots like the board count as under the house. */
+const ROOMS = ['meet', 'whisper', 'pok', 'dummy', 'tv', 'hammock', 'checkers', 'kitchen', 'stairs', 'under', 'yard'];
+const roomOf = (zone: string) => (ROOMS.includes(zone) ? zone : zone === 'wdoor' || zone === 'board' ? 'under' : zone);
+/** Rooms built with สร้างห้อง (zone ids rm<id>), kept here so the room list can name them. */
+let builtRooms: readonly { id: number; name: string }[] = [];
+const roomName = (zone: string) =>
+  zone === 'yard'
+    ? A.YARD.name
+    : zone === 'under'
+      ? A.UNDER.name
+      : ([...A.ZONES, ...A.GAME_AREAS].find((z) => z.id === zone)?.name ??
+        (isRoomZone(zone) ? builtRooms.find((r) => roomZone(r.id) === zone)?.name || `ห้อง ${zone.slice(2)}` : null) ??
+        A.UNDER.name);
+
 /** Mobile browsers have no screen capture; hide the button there. */
 const CAN_SHARE_SCREEN = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
 
 const HOUSE_ERRORS: Record<string, string> = {
+  set_playing: 'มีคนกำลังเล่นอยู่ที่โต๊ะนี้ ลบไม่ได้ รอให้จบเกมก่อน',
+  set_no_table: 'วางโต๊ะเกมนี้ไม่ได้ วงของเกมนี้ครบแล้ว ลบโต๊ะเกมเก่าก่อน',
+  desk_full: 'โต๊ะนี้ของเยอะมากแล้ว',
+  off_desk: 'วางนอกโต๊ะไม่ได้',
+  desk_overlap: 'ทับของอื่น',
+  bad_item: 'ของชิ้นนี้วางบนโต๊ะไม่ได้',
   rate_limited: 'ส่งถี่เกินไป รอสักครู่',
+  group_full: 'กลุ่มคุยเต็มแล้ว (สูงสุด 8 คน รวมคนที่ชวนไว้)',
+  not_invited: 'ไม่ได้รับเชิญเข้ากลุ่มนี้ หรือกลุ่มจบไปแล้ว',
   not_allowed: 'คุณไม่มีสิทธิ์ทำรายการนี้',
   bad_time: 'เวลานัดต้องอยู่ภายใน 60 วันข้างหน้า',
   too_many_events: 'นัดเต็มแล้ว ลบนัดเก่าก่อน',
@@ -122,9 +169,12 @@ function GameScreen(p: {
   table: string;
   houseId: string;
   house: HouseSession;
+  voice: TableVoice;
   onClose: () => void;
   onChips: () => void;
   openRules: () => void;
+  spectate?: boolean;
+  autoSit?: number;
 }) {
   const game = installedForTable(p.table);
   if (!game) return null;
@@ -143,6 +193,26 @@ function HouseShell({ view }: { view: HouseView }) {
   }, [view.id]);
   const { house, media, mesh } = rt;
   const status = useSignal<Status>('free');
+  /** What my status reads: "กำลังทำงาน" while I sit at a desk, unless I picked focus or a meeting myself. */
+  const shownStatus = useComputed<Status>(() =>
+    house.myDesk.value > 0 && status.value !== 'focus' && status.value !== 'meeting' ? 'work' : status.value,
+  );
+  /** The desk card (a tapped office chair) and where it was tapped. */
+  const deskCard = useSignal<{ chair: number; x: number; y: number } | null>(null);
+  /** The card of a tapped room name plate, and where it was tapped. */
+  const plateCard = useSignal<{ room: number; x: number; y: number } | null>(null);
+  /** One-to-one talk: who I talk with (sid, 0 for nobody), who I am asking, and who is asking me. */
+  const pair = useSignal(0);
+  const asking = useSignal(0);
+  const incoming = useSignal(0);
+  /** Group talk: an invitation to me, and the picker dialog (sids ticked at the start; null = closed). */
+  const grpInvite = useSignal<{ id: number; from: number; members: number[] } | null>(null);
+  const grpPick = useSignal<number[] | null>(null);
+  /** "What I'm up to" above my name, and the draft typed in the status menu. */
+  const label = useSignal(loadLabel());
+  /** The page is in the background (phones freeze it soon after): friends see it on my name tag. */
+  const offScreen = useSignal(false);
+  const labelDraft = useSignal(label.value);
   const inCall = useSignal(false);
   const callOpen = useSignal(false);
   /** How we sit in the meeting room: the full-screen meeting, or on the map with a panel beside it. */
@@ -155,19 +225,45 @@ function HouseShell({ view }: { view: HouseView }) {
   const locked = useSignal(false);
   const deaf = useSignal(false);
   const table = useSignal<string | null>(null);
+  /** How the table screen opens: watching only ("ดูเกม"), or sitting at the seat of the set's chair I took. */
+  const tableOpts = useSignal<{ spectate?: boolean; autoSit?: number }>({});
+  /** The card of a board-game set (its furniture id, and where it was clicked). */
+  const setCard = useSignal<{ id: number; x: number; y: number } | null>(null);
   /** Choosing between several tables of one game. */
   const pick = useSignal<string | null>(null);
+  /** The map spot being asked which of its games to play (the OX spot offers OX, ฮอส and หมากรุกสากล). */
+  const spotPick = useSignal<string | null>(null);
   /** The rules sheet of the table we sit at. */
   const rulesOpen = useSignal(false);
   const modal = useSignal<ModalName>(null);
+  /** Your name and look, edited from the status menu without leaving the house. */
+  const profileOpen = useSignal(false);
   const pop = useSignal<PopName>(null);
+  /** Where the open dock popover sits: centred over the button that opened it (px from the map's left). */
+  const popX = useSignal<number | null>(null);
   const person = useSignal<{ sid: number; x: number; y: number } | null>(null);
   const members = useSignal<Member[]>(view.members);
   const chips = useSignal<number | null>(null);
   const chatOpen = useSignal(false);
+  // a link to a chat message (?m=...) opens the chat there
+  useEffect(() => {
+    const ref = parseMsgParam(new URLSearchParams(location.search).get('m'), self.uid);
+    if (!ref) return;
+    const u = new URL(location.href);
+    u.searchParams.delete('m');
+    history.replaceState(null, '', u);
+    house.jump.value = ref;
+    chatOpen.value = true;
+    house.chatOpen = true;
+  }, []);
   /** Side drawer on narrow screens (the rail and side panel are hidden there). */
   const sideOpen = useSignal(false);
   const worldRef = useRef<World | null>(null);
+  /** Sit at a game piece's chair (set below, where the tables are known): the world's double click on a chair calls it. */
+  const sitSetRef = useRef<((id: number, want?: number) => void) | null>(null);
+  const decorHooks = useRef<DecorHooks | null>(null);
+  const [decorOpen, setDecorOpen] = useState(false);
+  const [buildOpen, setBuildOpen] = useState(false);
   const cvRef = useRef<HTMLCanvasElement>(null);
   const [world, setWorld] = useState<World | null>(null);
 
@@ -192,14 +288,47 @@ function HouseShell({ view }: { view: HouseView }) {
       house,
       media,
       mesh,
-      me: self,
+      // live, so a look saved from the editor shows on our own sprite without reopening the house
+      me: {
+        uid: self.uid,
+        get name() {
+          return me.value?.name ?? self.name;
+        },
+        get look() {
+          return me.value?.look ?? self.look;
+        },
+      },
       status: () => status.value,
+      shownStatus: () => shownStatus.peek(),
+      onPlate: (room, at) => {
+        deskCard.value = null;
+        plateCard.value = { room, ...at };
+      },
+      onDeskWalk: (chair) => {
+        if (house.myDesk.peek() !== chair) house.send({ t: 'desk.sit', id: chair });
+      },
+      onDesk: (chair, at) => {
+        deskCard.value = { chair, ...at };
+      },
+      onBoardSet: (id, at, seat) => {
+        deskCard.value = null;
+        plateCard.value = null;
+        // a double click on a chair sits there at once
+        if (seat !== undefined) return sitSetRef.current?.(id, seat);
+        setCard.value = { id, ...at };
+      },
+      label: () => (offScreen.value ? 'ไม่อยู่หน้าจอ' : label.value),
+      pair: () => pair.value,
       inCall: () => inCall.value,
       locked: () => locked.value,
       // the full-screen meeting (and the whiteboard over the map) keep the arrow keys from walking us out
       blocked: () => worldRef.current?.zone.value.id === MEET_ZONE && (meetMode.value === 'online' || boardOpen.value),
       marks: () => meetMarks(house.meet.value),
       onSpot: (spot) => {
+        if (spot === 'board') {
+          modal.value = 'board';
+          return true;
+        }
         if (spot !== 'meetboard' || worldRef.current?.zone.value.id !== MEET_ZONE) return false;
         if (meetMode.value === 'room') boardOpen.value = true;
         return true;
@@ -207,6 +336,9 @@ function HouseShell({ view }: { view: HouseView }) {
       onPerson: (sid, at) => {
         person.value = { sid, ...at };
       },
+      onPlaceCancel: () => decorHooks.current?.cancel(),
+      onTurnBlocked: () => toast('ตรงนี้ไม่มีที่พอให้หมุน'),
+      onMoveBlocked: () => toast('วางตรงนี้ไม่ได้ ลองที่อื่น'),
     });
     worldRef.current = w;
     setWorld(w);
@@ -221,15 +353,314 @@ function HouseShell({ view }: { view: HouseView }) {
     const chipTimer = setInterval(refreshChips, 30_000);
     const unlock = () => mesh.resumeAudio();
     addEventListener('pointerdown', unlock);
+    // phones freeze a tab in the background: coming back reconnects at once and brings the mic back
+    let hiddenAt = document.hidden ? Date.now() : 0;
+    const back = (awayMs: number) => {
+      house.wake(awayMs);
+      void media.refreshMic();
+      mesh.resumeAudio();
+    };
+    const onVisible = () => {
+      if (document.hidden) {
+        hiddenAt = Date.now();
+        // only phones and tablets freeze a hidden page and drop out: tell the house before that happens.
+        // A computer stays connected in the background, so no tag there.
+        if (dropsInBackground()) {
+          offScreen.value = true;
+          w.pushState();
+        }
+      } else {
+        offScreen.value = false;
+        back(hiddenAt ? Date.now() - hiddenAt : 0);
+        w.pushState();
+      }
+    };
+    const onReturn = () => back(Number.POSITIVE_INFINITY);
+    // pageshow also fires on the first load; only a page restored from the back/forward cache needs it
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) onReturn();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    addEventListener('online', onReturn);
+    addEventListener('pageshow', onShow);
     return () => {
       clearInterval(chipTimer);
       removeEventListener('pointerdown', unlock);
+      document.removeEventListener('visibilitychange', onVisible);
+      removeEventListener('online', onReturn);
+      removeEventListener('pageshow', onShow);
       w.stop();
       mesh.closeAll();
       media.stopAll();
       house.close();
     };
   }, [view.id]);
+
+  // the label above my name clears itself after 8 hours
+  useEffect(() => {
+    if (!label.value) return;
+    const saved = storeGet<{ text: string; until: number } | null>('tw-label', null);
+    const t = setTimeout(
+      () => {
+        label.value = '';
+        labelDraft.value = '';
+        storeSet('tw-label', null);
+      },
+      Math.max(0, (saved?.until ?? Date.now() + LABEL_TTL) - Date.now()),
+    );
+    return () => clearTimeout(t);
+  }, [label.value]);
+
+  const setLabel = (text: string) => {
+    const t = text.trim().slice(0, 24);
+    label.value = t;
+    labelDraft.value = t;
+    storeSet('tw-label', t ? { text: t, until: Date.now() + LABEL_TTL } : null);
+  };
+
+  /** Focus: don't hear anyone around (mic stays as it is) and tell others not to disturb. */
+  const focus = useSignal(false);
+  const unfocusTo = useRef<Status>('free');
+  const setFocus = (on: boolean) => {
+    if (on === focus.value) return;
+    focus.value = on;
+    deaf.value = on;
+    mesh.setDeafened(on);
+    // in a meeting somewhere else, the status stays "ติดประชุม"; otherwise focus shows as its own status
+    const meeting = status.value === 'meeting';
+    if (on && !meeting) {
+      if (status.value !== 'focus') unfocusTo.current = status.value;
+      status.value = 'focus';
+    } else if (!on && status.value === 'focus') status.value = unfocusTo.current;
+    toast(
+      on
+        ? meeting
+          ? 'ติดประชุมแบบโฟกัส: ไม่ได้ยินเสียงคนรอบตัวแล้ว'
+          : 'โหมดโฟกัส: ไม่ได้ยินเสียงคนรอบตัวแล้ว สถานะเป็น "โฟกัส อย่าเพิ่งกวน"'
+        : 'ออกจากโหมดโฟกัส ได้ยินเสียงคนรอบตัวแล้ว',
+    );
+  };
+  // eating at the fruit basket or sleeping on a futon shows as your status while it lasts;
+  // the status you had comes back when you get up (unless you picked another one meanwhile)
+  const ACTIVITY_STATUS = { eat: 'lunch', sleep: 'away' } as const;
+  const ACTIVITY_TEXT = {
+    eat: 'พักกินข้าว: สถานะเป็น "พักกินข้าว"',
+    sleep: 'งีบหลับ: สถานะเป็น "ไม่อยู่"',
+  } as const;
+  const beforeActivity = useRef<{ was: Status; now: Status } | null>(null);
+  useEffect(() => {
+    if (!world) return;
+    return effect(() => {
+      const a = world.activity.value;
+      // only the activity drives this; the status and the toast list must not re-run it
+      untracked(() => applyActivity(a));
+    });
+  }, [world]);
+  const applyActivity = (a: Activity | null) => {
+    const prev = beforeActivity.current;
+    if (a) {
+      // in a meeting, the status stays "ติดประชุม"
+      if (status.peek() === 'meeting') return;
+      const next = ACTIVITY_STATUS[a];
+      beforeActivity.current = { was: prev?.was ?? status.peek(), now: next };
+      status.value = next;
+      toast(ACTIVITY_TEXT[a]);
+    } else if (prev) {
+      beforeActivity.current = null;
+      if (status.peek() === prev.now) status.value = prev.was;
+    }
+  };
+
+  const pickStatus = (s: Status) => {
+    if (s === 'focus') return setFocus(true);
+    // ติดประชุม keeps focus as it is (it can be turned on or off under it); other statuses end it
+    if (focus.value && s !== 'meeting') setFocus(false);
+    status.value = s;
+  };
+
+  // one-to-one talk: ask, answer and hang up (the house only passes the messages on)
+  const nameOf = (sid: number) => house.ents.get(sid)?.name ?? 'เพื่อน';
+  const askTalk = (sid: number) => {
+    if (house.myGroup()) return toast('ออกจากกลุ่มคุยก่อน แล้วค่อยชวนคุยส่วนตัว');
+    if (pair.value === sid) return toast(`คุยส่วนตัวกับ ${nameOf(sid)} อยู่แล้ว`);
+    if (pair.value) endTalk();
+    if (asking.value && asking.value !== sid) house.send({ t: 'talk', to: asking.value, op: 'end' });
+    asking.value = sid;
+    house.send({ t: 'talk', to: sid, op: 'ask' });
+    toast(`ชวน ${nameOf(sid)} คุยส่วนตัวแล้ว รอเขาตอบ`);
+  };
+  const startTalk = (sid: number) => {
+    batch(() => {
+      pair.value = sid;
+      asking.value = 0;
+      incoming.value = 0;
+    });
+    mesh.resumeAudio();
+    if (!media.mic.value) void media.setMic(true);
+    toast(`คุยส่วนตัวกับ ${nameOf(sid)} แล้ว ได้ยินกันทั้งบ้าน คนอื่นไม่ได้ยิน`, 3500);
+  };
+  const answerTalk = (ok: boolean) => {
+    const from = incoming.value;
+    if (!from) return;
+    incoming.value = 0;
+    house.send({ t: 'talk', to: from, op: ok ? 'yes' : 'no' });
+    if (ok) {
+      if (pair.value && pair.value !== from) endTalk();
+      startTalk(from);
+    }
+  };
+  // poke ("เรียก"): a chime that rings even in focus mode, a card with "คุยเลย" / "เดี๋ยวก่อน", and one poke per 30 s per person
+  const poke = useSignal(0);
+  const pokedTo = useRef(new Map<number, number>());
+  const pokeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const pokeLast = useRef(0);
+  const pokeSid = (sid: number) => {
+    const wait = Math.ceil((POKE_GAP_MS - (Date.now() - (pokedTo.current.get(sid) ?? 0))) / 1000);
+    if (wait > 0 && wait <= POKE_GAP_MS / 1000) return toast(`เรียกได้อีกครั้งใน ${wait} วินาที`);
+    if (!house.ents.has(sid)) return toast(`${nameOf(sid)} ไม่ได้อยู่ในบ้านตอนนี้`);
+    pokedTo.current.set(sid, Date.now());
+    pokeLast.current = Date.now();
+    house.send({ t: 'poke', to: sid });
+    toast(`เรียก ${nameOf(sid)} แล้ว เขาจะได้ยินเสียงเรียก`);
+  };
+  const answerPoke = (talk: boolean) => {
+    const from = poke.value;
+    clearTimeout(pokeTimer.current);
+    poke.value = 0;
+    if (!from) return;
+    if (talk) askTalk(from);
+    else house.send({ t: 'poke.reply', to: from });
+  };
+  useEffect(() => {
+    house.onPoke = (from) => {
+      A.SFX.chime();
+      document.body.dataset.lastSfx = 'chime';
+      document.body.dataset.sfxCount = String(Number(document.body.dataset.sfxCount ?? 0) + 1);
+      poke.value = from;
+      house.notify(`${nameOf(from)} อยากคุยด้วย`, 'knock');
+      clearTimeout(pokeTimer.current);
+      pokeTimer.current = setTimeout(() => {
+        if (poke.value === from) poke.value = 0;
+      }, 30_000);
+    };
+    house.onPokeReply = (from) => {
+      pokedTo.current.delete(from);
+      toast(`${nameOf(from)} ตอบว่า เดี๋ยวก่อน`, 3500);
+      house.notify(`${nameOf(from)} ตอบว่า เดี๋ยวก่อน`, 'info');
+    };
+    house.onPokeError = (code, reason) => {
+      if (code === 'poke_wait') toast(`เรียกได้อีกครั้งใน ${Number(reason) || 30} วินาที`);
+      else if (Date.now() - pokeLast.current < 3000) toast('เรียกไม่ได้ เขาไม่ได้อยู่ในบ้านตอนนี้');
+    };
+    return () => {
+      clearTimeout(pokeTimer.current);
+      house.onPoke = undefined;
+      house.onPokeReply = undefined;
+      house.onPokeError = undefined;
+    };
+  }, [house]);
+  const endTalk = () => {
+    const to = pair.value || asking.value;
+    if (to && house.ents.has(to)) house.send({ t: 'talk', to, op: 'end' });
+    batch(() => {
+      pair.value = 0;
+      asking.value = 0;
+    });
+  };
+  useEffect(() => {
+    house.onTalk = (from, op) => {
+      if (op === 'ask') {
+        if (pair.value === from) return;
+        // I poked them a moment ago and now they ask to talk: that is the answer I wanted, so accept right away
+        const pokedAt = pokedTo.current.get(from);
+        pokedTo.current.delete(from);
+        if (pokedAt && Date.now() - pokedAt < POKE_ANSWER_MS && !house.myGroup() && house.ents.has(from)) {
+          house.send({ t: 'talk', to: from, op: 'yes' });
+          if (pair.value && pair.value !== from) endTalk();
+          startTalk(from);
+          return;
+        }
+        incoming.value = from;
+        A.SFX.knock();
+        house.notify(`${nameOf(from)} ชวนคุยส่วนตัว`, 'info');
+      } else if (op === 'yes' && asking.value === from) startTalk(from);
+      else if (op === 'no' && asking.value === from) {
+        asking.value = 0;
+        toast(`${nameOf(from)} ยังไม่สะดวกคุยตอนนี้`);
+      } else if (op === 'end') {
+        if (incoming.value === from) incoming.value = 0;
+        if (pair.value === from) {
+          pair.value = 0;
+          toast(`${nameOf(from)} วางสายคุยส่วนตัวแล้ว`);
+        }
+      }
+    };
+    return () => {
+      house.onTalk = undefined;
+    };
+  }, [house]);
+  // a private message nobody is looking at: a toast and an entry in the notices
+  useEffect(() => {
+    house.onDm = (name, text) => {
+      A.SFX.knock();
+      toast(`${name}: ${text.slice(0, 60)}`, 3500);
+      house.notify(`${name} ส่งข้อความส่วนตัวถึงคุณ`, 'info');
+    };
+    return () => {
+      house.onDm = undefined;
+    };
+  }, [house]);
+  // group talk: an invitation arrives, and joining one ends a one-to-one talk and opens the mic like it does
+  useEffect(() => {
+    house.onGroupInvite = (m) => {
+      grpInvite.value = m;
+      A.SFX.knock();
+      house.notify(`${nameOf(m.from)} ชวนคุยกลุ่ม`, 'info');
+    };
+    return () => {
+      house.onGroupInvite = undefined;
+    };
+  }, [house]);
+  const answerGroup = (ok: boolean) => {
+    const inv = grpInvite.value;
+    if (!inv) return;
+    grpInvite.value = null;
+    house.send({ t: ok ? 'grp.accept' : 'grp.decline', id: inv.id });
+  };
+  const myGrp = house.myGroup();
+  const myGrpId = myGrp?.id ?? 0;
+  const lastGrp = useRef(0);
+  useEffect(() => {
+    if (myGrpId) {
+      if (pair.value || asking.value) endTalk();
+      mesh.resumeAudio();
+      if (!media.mic.value) void media.setMic(true);
+      toast('เข้ากลุ่มคุยแล้ว ได้ยินกันเฉพาะคนในกลุ่ม คนอื่นไม่ได้ยิน', 3500);
+    } else if (lastGrp.current) toast('กลุ่มคุยจบแล้ว');
+    lastGrp.current = myGrpId;
+  }, [myGrpId]);
+  // the invitation is stale once the person who asked has left the house
+  useEffect(() => {
+    const inv = grpInvite.value;
+    if (inv && !house.roster.value.some((p) => p.sid === inv.from)) grpInvite.value = null;
+  }, [house.roster.value]);
+  const sendGroupInvite = (sids: number[]) => {
+    const uids = sids.map((sid) => house.ents.get(sid)?.uid).filter((u): u is string => !!u);
+    if (uids.length) house.send({ t: 'grp.invite', uids });
+    grpPick.value = null;
+    toast('ส่งคำชวนคุยกลุ่มแล้ว รอเขาตอบ');
+  };
+
+  // the other person left the house: the talk (or the question) ends
+  useEffect(() => {
+    const here = (sid: number) => house.roster.value.some((p) => p.sid === sid);
+    if (pair.value && !here(pair.value)) {
+      pair.value = 0;
+      toast('อีกฝ่ายออกจากบ้านแล้ว จบการคุยส่วนตัว');
+    }
+    if (asking.value && !here(asking.value)) asking.value = 0;
+    if (incoming.value && !here(incoming.value)) incoming.value = 0;
+  }, [house.roster.value]);
 
   // break reminder (care for long sessions)
   useEffect(() => {
@@ -262,6 +693,8 @@ function HouseShell({ view }: { view: HouseView }) {
     house.lastError.value = null;
     const text = HOUSE_ERRORS[code];
     if (text) toast(text);
+    // a delete the house turned down: the "ลบแล้ว เลิกทำ" bar must not stay
+    if (code === 'set_playing') clearDecorUndo();
   }, [house.lastError.value]);
 
   // the daily standup time: remind everyone who has the house open
@@ -293,6 +726,46 @@ function HouseShell({ view }: { view: HouseView }) {
     if (house.roster.value.some((p) => !members.value.some((m) => m.uid === p.uid))) void refreshMembers();
   }, [rosterUids.value]);
 
+  // furniture the house holds, drawn by the map; the panel closes if staff rights are lost
+  const decorList = house.decor.value;
+  const canDecorate = house.role.value !== 'member' || house.decorers.value.includes(self.uid);
+  // the owner of a private room furnishes it even without the general right to decorate
+  const canFurnish = canDecorate || house.layout.value.rooms.some((r) => r.owner === self.uid);
+  useEffect(() => {
+    world?.setDecor(decorList);
+  }, [world, decorList]);
+  // the live boards and tags of the board-game sets follow the house's tables
+  const tablesNow = house.tables.value;
+  useEffect(() => {
+    world?.setTableList(tablesNow);
+  }, [world, tablesNow]);
+  // who I am for furnishing, so the ghost goes red wherever the house would refuse the piece
+  const isStaffNow = house.role.value !== 'member';
+  useEffect(() => {
+    world?.setDecorScope({ canDecorate, uid: self.uid, staff: isStaffNow });
+  }, [world, canDecorate, self.uid, isStaffNow]);
+  // the house tells how a delete-many or an undo went
+  useEffect(() => {
+    house.onDecorResult = decorResultToast;
+    return () => {
+      house.onDecorResult = undefined;
+    };
+  }, [house]);
+  useEffect(() => {
+    if (!canFurnish) setDecorOpen(false);
+    if (!canDecorate) setBuildOpen(false);
+  }, [canDecorate, canFurnish]);
+  // land, rooms and corridors built on top of the first house, drawn by the map
+  // build mode belongs to the house screen, not to the panel: the panel re-rendering or remounting never ends it
+  useEffect(() => {
+    world?.setBuildMode(buildOpen);
+  }, [world, buildOpen]);
+  const layoutNow = house.layout.value;
+  builtRooms = layoutNow.rooms;
+  useEffect(() => {
+    world?.setLayout(layoutNow);
+  }, [world, layoutNow]);
+
   const zone = world?.zone.value ?? A.UNDER;
   const near = world?.nearby.value ?? [];
   const ents = house.roster.value;
@@ -301,33 +774,166 @@ function HouseShell({ view }: { view: HouseView }) {
   const conn = house.status.value;
   const nearNames = near.map((sid) => house.ents.get(sid)?.name).filter(Boolean) as string[];
   const whisperLocker = ents.find((e) => e.zone === 'whisper' && e.lock);
+  // rooms in the side panel: who is where, and the empty ones to jump to
+  const byRoom = new Map<string, typeof ents>();
+  for (const e of ents) {
+    const z = roomOf(e.zone);
+    byRoom.set(z, [...(byRoom.get(z) ?? []), e]);
+  }
+  if (!byRoom.has(roomOf(zone.id))) byRoom.set(roomOf(zone.id), []);
+  // every room always in the same place; a room with people opens up to show them
+  const built = layoutNow.rooms.map((r) => roomZone(r.id));
+  const rooms = [...ROOMS, ...built, ...[...byRoom.keys()].filter((z) => !ROOMS.includes(z) && !built.includes(z))];
+
+  /**
+   * The tables that belong to a placed board-game set (they are played at the set, not at the shared spot). The first
+   * house's own game spots (the XO easel, the pok deng mat, the dummy cot) are not among them: their tables stay in the
+   * lists of games and sit down at the piece when entered.
+   */
+  const setTableIds = new Set(
+    decorList.flatMap((d) => (d.table && DECOR_BY_ID.get(d.item)?.boardSet ? [d.table] : [])),
+  );
+  const lawnTables = house.tables.value.filter((t) => !setTableIds.has(t.table));
+
+  /** Sit in a chair of this set (the table's seat of that chair) and open the game screen. */
+  const sitSet = (id: number, want = 0) => {
+    const w = worldRef.current;
+    const piece = house.decor.value.find((d) => d.id === id);
+    const t = house.tables.value.find((x) => x.table === piece?.table);
+    if (!w || !piece || !t) return;
+    if (house.status.value !== 'open') return toast('กำลังเชื่อมต่อบ้าน รอสักครู่');
+    const seat = w.sitAtSet(id, want);
+    if (!seat) return toast('ที่นั่งเต็มแล้ว ลอง "ดูเกม" ก่อนนะ');
+    sideOpen.value = false;
+    setCard.value = null;
+    tableOpts.value = { autoSit: seat.seat };
+    table.value = t.table;
+  };
+  sitSetRef.current = sitSet;
+  /** Open the set's game screen to watch only. */
+  const watchSet = (id: number) => {
+    const piece = house.decor.value.find((d) => d.id === id);
+    if (!piece?.table) return;
+    sideOpen.value = false;
+    setCard.value = null;
+    tableOpts.value = { spectate: true };
+    table.value = piece.table;
+  };
 
   const enter = (t: TableSummary) => {
     sideOpen.value = false;
     pick.value = null;
+    const set = decorList.find((d) => d.table === t.table);
+    const spotPiece = set && !DECOR_BY_ID.get(set.item)?.boardSet;
+    // a table of a board-game set: sit in its chair when there is room, else watch
+    if (set && !spotPiece)
+      return t.players.length < t.seats && !worldRef.current?.setFull(set.id) ? sitSet(set.id) : watchSet(set.id);
+    tableOpts.value = {};
+    // a game spot of the first house (mat, cot, easel): from a list the screen opens as it always did (the seat is taken on
+    // the screen); the person sits at a free place of the piece, wherever it stands now, else at the old spot
     const spot = installed(t.game)?.screen.spot;
-    if (spot) worldRef.current?.sitAt(spot.x, spot.y, spot.dir);
+    if (!(set && worldRef.current?.sitAtSet(set.id)) && spot) worldRef.current?.sitAt(spot.x, spot.y, spot.dir);
     table.value = t.table;
   };
 
   /** One table of this game: sit there. Several: let the player choose. */
   const openGame = (game: string) => {
-    const list = house.tables.value.filter((t) => t.game === game);
+    const list = lawnTables.filter((t) => t.game === game);
     if (list.length === 1) return enter(list[0]!);
     if (list.length > 1) {
       pick.value = game;
       return;
     }
     if (house.status.value !== 'open') return toast('กำลังเชื่อมต่อบ้าน รอสักครู่');
-    const label = installed(game)?.module.name ?? game;
-    toast(`บ้านนี้ยังไม่ได้เปิดวง${label}${isStaff(house.role.value) ? ' เปิดได้ที่ปุ่ม "จัดวง"' : ''}`);
+    const g = installed(game);
+    const label = g?.module.name ?? game;
+    // the owner (or a helper) walking up to an empty spot opens the game's table right there
+    if (g && isStaff(house.role.value)) {
+      api
+        .addTable(view.id, g.module.id, `วง${label}`, g.module.rules.defaults as object)
+        .then((t) => {
+          toast(`เปิดวง${label}แล้ว ทุกคนในบ้านเห็นวงนี้แล้ว`);
+          enter(t);
+        })
+        .catch((e) => toast(errorText(e)));
+      return;
+    }
+    toast(`บ้านนี้ยังไม่ได้เปิดวง${label} ให้เจ้าของบ้านหรือผู้ช่วยดูแลมากดเปิดก่อนนะ`);
+  };
+
+  // room ownership: the knock sound, being sent back from a locked room, and the house's refusals
+  useEffect(() => {
+    house.onRoomKnock = () => {
+      A.SFX.knock();
+      document.body.dataset.lastSfx = 'knock';
+      document.body.dataset.sfxCount = String(Number(document.body.dataset.sfxCount ?? 0) + 1);
+    };
+    house.onRoomDenied = (room) => worldRef.current?.pushOut(room);
+    house.onOwnError = (code, reason) => {
+      if (code === 'knock_wait' || code === 'room_taken') house.knocked.value = null;
+      const text = ownErrorText(code, reason);
+      if (text) toast(text);
+    };
+    return () => {
+      house.onRoomKnock = undefined;
+      house.onRoomDenied = undefined;
+      house.onOwnError = undefined;
+    };
+  }, [house]);
+
+  // desks: the house sat me down at a chair (walk there and sit) or stood me up, maybe because the owner is back
+  useEffect(() => {
+    house.onDeskMe = (id, out) => {
+      const w = worldRef.current;
+      if (id > 0) w?.sitAtChair(id);
+      else {
+        w?.stand();
+        if (out) {
+          toast(`${out}กลับมานั่งโต๊ะประจำแล้ว คุณลุกออกจากโต๊ะนี้`, 5000);
+          house.notify(`${out}กลับมานั่งโต๊ะประจำของเขา คุณลุกออกจากโต๊ะนี้`, 'info');
+        }
+      }
+    };
+    return () => {
+      house.onDeskMe = undefined;
+    };
+  }, [house]);
+
+  // the desk card closes on a press anywhere else (capture: before the map opens a card for the new press) or Escape
+  useEffect(() => {
+    const away = (e: Event) => {
+      if (deskCard.peek() && !(e.target as Element | null)?.closest?.('.deskcard')) deskCard.value = null;
+      if (plateCard.peek() && !(e.target as Element | null)?.closest?.('.platecard')) plateCard.value = null;
+      if (setCard.peek() && !(e.target as Element | null)?.closest?.('.boardcard')) setCard.value = null;
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        deskCard.value = null;
+        plateCard.value = null;
+        setCard.value = null;
+      }
+    };
+    document.addEventListener('pointerdown', away, true);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('pointerdown', away, true);
+      document.removeEventListener('keydown', esc);
+    };
+  }, []);
+
+  const openSpot = (a: string) => {
+    spotPick.value = a;
   };
 
   const act = (a: string | null) => {
     sideOpen.value = false;
     const w = worldRef.current;
     if (!a || !w) return;
-    // a game's spot on the map (sit-pok, sit-dummy, checkers …) comes from the installed games
+    // a game's spot on the map (sit-pok, sit-dummy, checkers = ลานโอเอ็กซ์ …) comes from the installed games
+    if (gamesAtSpot(a).length > 1) {
+      spotPick.value = a;
+      return;
+    }
     const game = installedAtSpot(a);
     if (game) return openGame(game.module.id);
     switch (a) {
@@ -335,10 +941,8 @@ function HouseShell({ view }: { view: HouseView }) {
         void media.setShare(!media.share.value);
         return;
       case 'hammock':
-        w.sitAt(306, 214, 'down');
-        return;
-      case 'checkers':
-        toast('หมากฮอสกำลังทำ ระหว่างนี้ไปล้อมวงป๊อกเด้งก่อนนะ');
+        w.sitAt(HAMMOCK.x, HAMMOCK.y, 'down');
+        toast('นอนเล่นในเปลญวน · เดินเพื่อลุก');
         return;
       case 'stairs':
         toast('ชั้นบนยังสร้างไม่เสร็จ');
@@ -367,7 +971,6 @@ function HouseShell({ view }: { view: HouseView }) {
   const inMeeting = zone.id === MEET_ZONE;
   useEffect(() => {
     if (zone.id !== 'whisper' && locked.value) locked.value = false;
-    mesh.watchLevels(inMeeting);
     if (inMeeting) {
       // in through a button: the view chosen there; walked in through the door: sit in the room on the map
       meetMode.value = pendingMode.current ?? 'room';
@@ -376,6 +979,28 @@ function HouseShell({ view }: { view: HouseView }) {
       house.send({ t: 'mt.chat.sync' });
     } else boardOpen.value = false;
   }, [zone.id]);
+
+  // "who is talking" rings are measured in the meeting room and while a game table screen is open
+  const tableOpen = !!table.value;
+  useEffect(() => {
+    mesh.watchLevels(inMeeting || tableOpen);
+  }, [inMeeting, tableOpen]);
+
+  /** Voice for game table screens: who is talking or muted (by uid) and my own mic. */
+  const tableVoice = useMemo<TableVoice>(
+    () => ({
+      mic: media.mic,
+      toggleMic: () => void media.setMic(!media.mic.value),
+      stateOf: (uid) => {
+        if (uid === self.uid) return !media.mic.value ? 'muted' : media.level.value > 0.08 ? 'talk' : 'idle';
+        const peer = house.roster.value.find((x) => x.uid === uid);
+        if (!peer) return 'idle';
+        if (!peer.mic) return 'muted';
+        return mesh.speaking.value.has(peer.sid) ? 'talk' : 'idle';
+      },
+    }),
+    [rt],
+  );
 
   const setMeetMode = (mode: MeetMode) => {
     meetMode.value = mode;
@@ -404,9 +1029,88 @@ function HouseShell({ view }: { view: HouseView }) {
     } else if (mode === 'room') toast('นั่งในห้องประชุมแล้ว คนในห้องได้ยินกันเมื่อเปิดไมค์ คนนอกห้องไม่ได้ยิน', 3500);
   };
 
+  /** Jump into a room from the side panel (the meeting room: take a seat at the table). */
+  const goRoom = (id: string) => {
+    sideOpen.value = false;
+    const w = worldRef.current;
+    if (!w) return;
+    if (id === MEET_ZONE) return enterMeeting();
+    if (roomOf(w.zone.value.id) === id) return toast(`อยู่ที่${roomName(id)}แล้ว`);
+    // a screen share keeps running wherever the sharer goes; it stops only when they stop it or leave the house
+    if (w.zone.value.id === MEET_ZONE) boardOpen.value = false;
+    if (w.goToZone(id)) return;
+    // a locked private room of someone else: offer to knock instead of just refusing
+    const locked = isRoomZone(id) ? layoutNow.rooms.find((r) => roomZone(r.id) === id) : undefined;
+    if (locked?.locked && locked.owner !== self.uid) return w.offerKnock(locked.id);
+    if (id === 'whisper' && w.goToZone('wdoor')) return toast('ห้องกระซิบล็อกอยู่ ไปรอหน้าประตูแล้ว กด E เพื่อเคาะ');
+    toast(`ไปที่${roomName(id)}ไม่ได้ตอนนี้`);
+  };
+
+  /** Who is in a room, under its row or card (me first). */
+  const roomPeople = (zid: string, people: typeof ents) => (
+    <ul class="people">
+      {roomOf(zone.id) === zid && (
+        <li class="person">
+          <Portrait pid={myPid} />
+          <div class="pinfo">
+            <b>
+              {self.name}
+              <em>คุณ</em>
+            </b>
+            <span>{label.value || STATUS_TEXT[shownStatus.value]}</span>
+          </div>
+          <span class="sdot" style={{ background: STATUS_HEX[shownStatus.value] }} />
+        </li>
+      )}
+      {people.map((e) => (
+        <li class="person" key={e.sid}>
+          <button
+            type="button"
+            class="person-btn"
+            onClick={(ev) => {
+              const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+              person.value = { sid: e.sid, x: r.right, y: r.top };
+            }}
+          >
+            <Portrait pid={ensurePerson(e.uid, e.name, e.look)} />
+            <div class="pinfo">
+              <b>
+                {e.name}
+                {e.role !== 'member' && <em>{e.role === 'owner' ? 'เจ้าของ' : 'ผู้ช่วย'}</em>}
+              </b>
+              <span>
+                {e.label || (STATUS_TEXT[e.status] ?? '')}
+                {e.call ? ' · ในคอล' : ''}
+              </span>
+            </div>
+          </button>
+          <span class={`pstat ${e.mic ? '' : 'off'}`} title={e.mic ? 'เปิดไมค์' : 'ปิดไมค์'}>
+            <Icon name={e.mic ? 'mic' : 'micOff'} />
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+
+  // a click anywhere on a room's row or card (not on its own buttons) goes to that room
+  const sideRef = useRef<HTMLDivElement>(null);
+  const goRoomRef = useRef(goRoom);
+  goRoomRef.current = goRoom;
+  useEffect(() => {
+    const el = sideRef.current;
+    if (!el) return;
+    const onClick = (ev: MouseEvent) => {
+      const t = ev.target as HTMLElement;
+      if (t.closest('button, a, input, select, .person, .prow-menu')) return;
+      const room = t.closest<HTMLElement>('[data-room]')?.dataset.room;
+      if (room) goRoomRef.current(room);
+    };
+    el.addEventListener('click', onClick);
+    return () => el.removeEventListener('click', onClick);
+  }, []);
+
   const leaveMeeting = () => {
     boardOpen.value = false;
-    if (media.share.value) void media.setShare(false);
     worldRef.current?.leaveMeeting();
   };
 
@@ -425,11 +1129,15 @@ function HouseShell({ view }: { view: HouseView }) {
       const t = e.target as HTMLElement;
       const fullMeeting = worldRef.current?.zone.value.id === MEET_ZONE && meetMode.value === 'online';
       if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || table.value || modal.value || fullMeeting) return;
-      if (e.code === 'KeyE') act(worldRef.current?.zone.value.act ?? null);
+      // while decorating, E picks up and puts down pieces (the world handles it): it does not open the spot here
+      if (e.code === 'KeyE' && !worldRef.current?.decorating) {
+        const w = worldRef.current;
+        if (w?.zone.value.id === MEET_ZONE && w.nearSpot.value === 'meetboard') boardOpen.value = true;
+        else act(w?.zone.value.act ?? null);
+      }
       if (e.code === 'Enter') {
         chatOpen.value = true;
         house.chatOpen = true;
-        house.unread.value = 0;
       }
       if (e.code === 'Escape') {
         pop.value = null;
@@ -449,6 +1157,22 @@ function HouseShell({ view }: { view: HouseView }) {
     toast(inCall.value ? 'เข้าคอลทั้งบ้านแล้ว ทุกคนที่อยู่ในคอลได้ยินกันทั้งบ้าน' : 'ออกจากคอลทั้งบ้านแล้ว');
   };
 
+  /** Open (or close) a dock popover right above its button, kept inside the map. */
+  const openPop = (name: Exclude<PopName, null>, ev: MouseEvent) => {
+    if (pop.value === name) {
+      pop.value = null;
+      return;
+    }
+    const b = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+    const host = (ev.currentTarget as HTMLElement).closest('.world')?.getBoundingClientRect();
+    if (host) {
+      const half = name === 'more' || name === 'status' ? 155 : 120;
+      popX.value = Math.min(Math.max(b.left + b.width / 2 - host.left, half + 8), host.width - half - 8);
+    } else popX.value = null;
+    pop.value = name;
+  };
+  const popLeft = (fallback: string) => (popX.value === null ? fallback : `${popX.value}px`);
+
   const throwItem = (item: ThrowItem, sid?: number) => {
     pop.value = null;
     const who = worldRef.current?.throwAt(item, sid);
@@ -465,6 +1189,11 @@ function HouseShell({ view }: { view: HouseView }) {
         ? 'หยุดแชร์'
         : prompt?.[1];
   const tablesLive = house.tables.value;
+  /**
+   * Tables of games with no place on the map (หาสายลับ): the side panel lists them on their own. The table of a placed set
+   * (the spy sofa set) is listed only while a round is running, so the others can join or watch from the list.
+   */
+  const partyTables = tablesLive.filter((t) => !spotActOf(t.game) && (!setTableIds.has(t.table) || t.live));
   const offline = members.value.filter((m) => m.uid !== self.uid && !ents.some((e) => e.uid === m.uid));
   const myPid = ensurePerson(self.uid, self.name, self.look);
 
@@ -546,63 +1275,149 @@ function HouseShell({ view }: { view: HouseView }) {
             </button>
           ))}
         </nav>
-        <div class="side-scroll">
+        <div class="side-scroll" ref={sideRef}>
           <NextEvent house={house} onOpen={() => (modal.value = 'sched')} />
-          <MeetCard house={house} here={inMeeting} mode={meetMode.value} onEnter={enterMeeting} />
           <div class="side-h">
-            <h2>วงในบ้าน</h2>
-            {isStaff(role) && (
-              <button type="button" class="btn xs" onClick={() => (modal.value = 'tables')}>
-                <Icon name="gear" />
-                จัดวง
-              </button>
+            <h2>ห้อง</h2>
+            {(isStaff(role) || canFurnish) && (
+              <span class="side-acts">
+                {canFurnish && (
+                  <button
+                    type="button"
+                    class="btn xs"
+                    onClick={() => {
+                      // on phones the side drawer covers the map: close it so there is floor to place on
+                      sideOpen.value = false;
+                      setBuildOpen(false);
+                      setDecorOpen(true);
+                    }}
+                  >
+                    <Icon name="star" />
+                    แต่งบ้าน
+                  </button>
+                )}
+                {canDecorate && (
+                  <button
+                    type="button"
+                    class="btn xs"
+                    onClick={() => {
+                      sideOpen.value = false;
+                      setDecorOpen(false);
+                      setBuildOpen(true);
+                    }}
+                  >
+                    <Icon name="gear" />
+                    สร้างห้อง
+                  </button>
+                )}
+                {isStaff(role) && (
+                  <button type="button" class="btn xs" onClick={() => (modal.value = 'tables')}>
+                    <Icon name="gear" />
+                    จัดวง
+                  </button>
+                )}
+              </span>
             )}
           </div>
-          {tablesLive.map((t) => (
-            <TableCard key={t.table} t={t} onEnter={() => enter(t)} />
-          ))}
-          {tablesLive.length === 0 && <p class="muted pad-s">กำลังโหลดวง…</p>}
-          <h2>ออนไลน์ตอนนี้</h2>
-          <ul class="people">
-            <li class="person">
-              <Portrait pid={myPid} />
-              <div class="pinfo">
-                <b>
-                  {self.name}
-                  <em>คุณ</em>
-                </b>
-                <span>{zone.name}</span>
-              </div>
-              <span class="sdot" style={{ background: STATUS_HEX[status.value] }} />
-            </li>
-            {ents.map((e) => (
-              <li class="person" key={e.sid}>
+          {rooms.map((zid) => {
+            const people = byRoom.get(zid);
+            const list = people ? roomPeople(zid, people) : null;
+            if (zid === MEET_ZONE)
+              return (
+                <div class="room-block" key={zid} data-room={zid}>
+                  <MeetCard house={house} here={inMeeting} mode={meetMode.value} onEnter={enterMeeting} />
+                  {list}
+                </div>
+              );
+            const priv = isRoomZone(zid) ? layoutNow.rooms.find((r) => roomZone(r.id) === zid && r.priv) : undefined;
+            if (priv)
+              return (
+                <div class="room-block" key={zid}>
+                  <PrivateRoomCard
+                    house={house}
+                    room={priv}
+                    members={members.value}
+                    here={roomOf(zone.id) === zid}
+                    inside={people ?? []}
+                    staff={isStaff(role)}
+                    myUid={self.uid}
+                    onGo={() => goRoom(zid)}
+                  />
+                </div>
+              );
+            const area = A.GAME_AREAS.find((z) => z.id === zid);
+            const act = A.ZONES.find((z) => z.id === zid)?.act ?? area?.act;
+            const game = act ? installedAtSpot(act) : null;
+            const here = act ? gamesAtSpot(act) : [];
+            const tables = game
+              ? tablesLive.filter((t) => (here.length > 1 ? here : [game]).some((g) => g.module.id === t.game))
+              : [];
+            if (tables.length)
+              return (
+                <div class="room-block" key={zid} data-room={zid}>
+                  {tables.map((t) => (
+                    <TableCard key={t.table} t={t} onEnter={() => enter(t)} />
+                  ))}
+                  {/* a spot that offers several games (the OX lawn) keeps its way to the other games and to a new table */}
+                  {here.length > 1 && act && (
+                    <span class="room-acts">
+                      <button type="button" class="btn xs primary" onClick={() => openSpot(act)}>
+                        เข้าวง
+                      </button>
+                    </span>
+                  )}
+                  {list}
+                </div>
+              );
+            const name = (
+              <button
+                type="button"
+                class="room-go"
+                title={area ? `เข้า${roomName(zid)}` : `ไปที่${roomName(zid)}`}
+                onClick={() =>
+                  area && game ? (here.length > 1 && act ? openSpot(act) : openGame(game.module.id)) : goRoom(zid)
+                }
+              >
+                {people ? <b>{roomName(zid)}</b> : roomName(zid)}
+                {zid === 'whisper' && whisperLocker && <Icon name="lock" />}
+              </button>
+            );
+            const join = game && (
+              <span class="room-acts">
                 <button
                   type="button"
-                  class="person-btn"
-                  onClick={(ev) => {
-                    const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
-                    person.value = { sid: e.sid, x: r.right, y: r.top };
-                  }}
+                  class="btn xs primary"
+                  onClick={() => (here.length > 1 && act ? openSpot(act) : openGame(game.module.id))}
                 >
-                  <Portrait pid={ensurePerson(e.uid, e.name, e.look)} />
-                  <div class="pinfo">
-                    <b>
-                      {e.name}
-                      {e.role !== 'member' && <em>{e.role === 'owner' ? 'เจ้าของ' : 'ผู้ช่วย'}</em>}
-                    </b>
-                    <span>
-                      {A.ZONES.find((z) => z.id === e.zone)?.name ?? 'ใต้ถุน'}
-                      {e.call ? ' · ในคอล' : ''}
-                    </span>
-                  </div>
+                  เข้าวง
                 </button>
-                <span class={`pstat ${e.mic ? '' : 'off'}`} title={e.mic ? 'เปิดไมค์' : 'ปิดไมค์'}>
-                  <Icon name={e.mic ? 'mic' : 'micOff'} />
-                </span>
-              </li>
-            ))}
-          </ul>
+              </span>
+            );
+            if (!people)
+              return (
+                <div class="room-empty" key={zid} data-room={zid}>
+                  {name}
+                  {join}
+                </div>
+              );
+            return (
+              <section class="room on" key={zid} data-room={zid}>
+                <div class="room-head">
+                  {name}
+                  <span class="room-n">{people.length + (roomOf(zone.id) === zid ? 1 : 0)} คน</span>
+                  {join}
+                </div>
+                {list}
+              </section>
+            );
+          })}
+          {partyTables.length > 0 && (
+            <div class="room-block" data-room="party">
+              {partyTables.map((t) => (
+                <TableCard key={t.table} t={t} onEnter={() => enter(t)} />
+              ))}
+            </div>
+          )}
           {offline.length > 0 && (
             <>
               <h2>ไม่ได้ออนไลน์</h2>
@@ -728,7 +1543,22 @@ function HouseShell({ view }: { view: HouseView }) {
             </button>
           </div>
         )}
-        <ScreenStage house={house} mesh={mesh} near={near} />
+        {inMeeting && meetMode.value === 'room' && !boardOpen.value && world?.nearSpot.value === 'meetboard' && (
+          <div class="prompt px">
+            <kbd>E</kbd>
+            <span>ไวท์บอร์ดห้องประชุม · วาดด้วยกันกับคนในห้อง</span>
+            <button type="button" class="btn sm primary" onClick={() => (boardOpen.value = true)}>
+              เปิดไวท์บอร์ด
+            </button>
+          </div>
+        )}
+        <ScreenStage
+          house={house}
+          mesh={mesh}
+          media={media}
+          near={near}
+          coveredByOverlay={callOpen.value || (inMeeting && meetMode.value === 'online')}
+        />
         {inMeeting && meetMode.value === 'online' && (
           <MeetingRoom
             house={house}
@@ -764,6 +1594,159 @@ function HouseShell({ view }: { view: HouseView }) {
             onLeave={toggleCall}
           />
         )}
+        <RoomCards house={house} myUid={self.uid} />
+        {plateCard.value && (
+          <PlateCard
+            house={house}
+            room={plateCard.value.room}
+            at={plateCard.value}
+            members={members.value}
+            staff={isStaff(role)}
+            myUid={self.uid}
+            here={zone.id === roomZone(plateCard.value.room)}
+            onGo={() => {
+              const r = plateCard.value?.room;
+              plateCard.value = null;
+              if (r) goRoom(roomZone(r));
+            }}
+          />
+        )}
+        {deskCard.value && (
+          <DeskCard
+            house={house}
+            world={world}
+            chair={deskCard.value.chair}
+            at={deskCard.value}
+            members={members.value}
+            staff={isStaff(role)}
+            myUid={self.uid}
+            onClose={() => (deskCard.value = null)}
+          />
+        )}
+        {setCard.value && (
+          <BoardSetCard
+            piece={decorList.find((d) => d.id === setCard.value!.id) ?? { id: 0, item: '', x: 0, y: 0, by: '', at: 0 }}
+            table={tablesLive.find((t) => t.table === decorList.find((d) => d.id === setCard.value!.id)?.table)}
+            at={setCard.value}
+            seated={!!world?.sittingAtSet(setCard.value.id)}
+            full={!!world && world.setFull(setCard.value.id)}
+            onSit={() => sitSet(setCard.value!.id)}
+            onWatch={() => watchSet(setCard.value!.id)}
+            onClose={() => (setCard.value = null)}
+          />
+        )}
+        {world && world.deskEdit.value !== null && (
+          <>
+            <DeskEditPanel house={house} world={world} onDone={() => world.setDeskEdit(null)} />
+            <DeskToolbar house={house} world={world} />
+          </>
+        )}
+        {world && (decorOpen || world.deskEdit.value !== null) && <DecorUndoBar house={house} world={world} />}
+        {world && <MoveBar world={world} />}
+        <KnockVisitor house={house} world={world} />
+        {poke.value > 0 && (
+          <div class="livebar talkbar pokebar" data-poke={poke.value}>
+            <div class="lpill">
+              <i class="gd" />
+              <span>{nameOf(poke.value)} อยากคุยด้วย</span>
+              <button type="button" class="btn sm primary" onClick={() => answerPoke(true)}>
+                คุยเลย
+              </button>
+              <button type="button" class="btn sm" onClick={() => answerPoke(false)}>
+                เดี๋ยวก่อน
+              </button>
+            </div>
+          </div>
+        )}
+        {(incoming.value || asking.value || pair.value) > 0 && (
+          <div class="livebar talkbar">
+            {incoming.value > 0 && (
+              <div class="lpill">
+                <i class="gd" />
+                <span>{nameOf(incoming.value)} ชวนคุยส่วนตัว</span>
+                <button type="button" class="btn sm primary" onClick={() => answerTalk(true)}>
+                  รับ
+                </button>
+                <button type="button" class="btn sm" onClick={() => answerTalk(false)}>
+                  ไม่สะดวก
+                </button>
+              </div>
+            )}
+            {asking.value > 0 && (
+              <div class="lpill">
+                <span>กำลังชวน {nameOf(asking.value)} คุยส่วนตัว…</span>
+                <button type="button" class="btn sm" onClick={endTalk}>
+                  ยกเลิก
+                </button>
+              </div>
+            )}
+            {pair.value > 0 && (
+              <div class="lpill">
+                <i class="gd" />
+                <span>คุยส่วนตัวกับ {nameOf(pair.value)} · คนอื่นไม่ได้ยิน</span>
+                <button type="button" class="btn sm stop" onClick={endTalk}>
+                  วางสาย
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+        {grpInvite.value && (
+          <div class="livebar talkbar" data-grp-invite={grpInvite.value.id}>
+            <div class="lpill">
+              <i class="gd" />
+              <span>
+                {nameOf(grpInvite.value.from)} ชวนคุยกลุ่ม
+                {grpInvite.value.members.filter((s) => s !== grpInvite.value?.from).length > 0 &&
+                  ` กับ ${grpInvite.value.members
+                    .filter((s) => s !== grpInvite.value?.from)
+                    .map(nameOf)
+                    .join(' ')}`}
+              </span>
+              <button type="button" class="btn sm primary" onClick={() => answerGroup(true)}>
+                เข้าร่วม
+              </button>
+              <button type="button" class="btn sm" onClick={() => answerGroup(false)}>
+                ไม่ใช่ตอนนี้
+              </button>
+            </div>
+          </div>
+        )}
+        {myGrp && (
+          <div class="livebar grpbar" data-grp={myGrp.id}>
+            <div class="lpill">
+              {myGrp.members.map((sid) => {
+                const who = sid === house.sid.value ? { uid: self.uid, name: self.name } : house.ents.get(sid);
+                return (
+                  <span class="grp-who" key={sid} data-sid={sid}>
+                    {who && <Portrait pid={pidOf(who.uid)} />}
+                    {who?.name ?? 'เพื่อน'}
+                  </span>
+                );
+              })}
+              <button
+                type="button"
+                class="btn sm"
+                disabled={myGrp.members.length >= 8}
+                onClick={() => (grpPick.value = [])}
+              >
+                ชวนเพิ่ม
+              </button>
+              <button type="button" class="btn sm stop" onClick={() => house.send({ t: 'grp.leave' })}>
+                ออกจากกลุ่ม
+              </button>
+            </div>
+          </div>
+        )}
+        {grpPick.value && (
+          <GroupPicker
+            house={house}
+            joined={myGrp?.members ?? []}
+            start={grpPick.value}
+            onClose={() => (grpPick.value = null)}
+            onSend={sendGroupInvite}
+          />
+        )}
         {inCall.value && !callOpen.value && (
           <div class="livebar">
             <div class="lpill">
@@ -781,6 +1764,8 @@ function HouseShell({ view }: { view: HouseView }) {
         {chatOpen.value && (
           <ChatPanel
             house={house}
+            members={members.value}
+            staff={role !== 'member'}
             onClose={() => {
               chatOpen.value = false;
               house.chatOpen = false;
@@ -789,24 +1774,33 @@ function HouseShell({ view }: { view: HouseView }) {
           />
         )}
         {pop.value === 'emote' && (
-          <div class="pop px" style={{ left: '52%' }}>
-            {EMOTES.map((e) => (
-              <button
-                type="button"
-                key={e}
-                onClick={() => {
-                  house.send({ t: 'emote', e });
-                  worldRef.current?.emote(e);
-                  pop.value = null;
-                }}
-              >
-                <span class="em">{EMOJI[e]}</span>
-              </button>
-            ))}
+          <div class="pop px emopop" style={{ left: popLeft('52%') }}>
+            <div class="line">
+              {EMOTES.map((e) => (
+                <button
+                  type="button"
+                  key={e}
+                  onClick={() => {
+                    house.send({ t: 'emote', e });
+                    worldRef.current?.emote(e);
+                    pop.value = null;
+                  }}
+                >
+                  <span class="em">{EMOJI[e]}</span>
+                </button>
+              ))}
+            </div>
+            <PoseRow
+              cur={worldRef.current?.pose.value ?? ''}
+              onPick={(p) => {
+                worldRef.current?.setPose(p);
+                pop.value = null;
+              }}
+            />
           </div>
         )}
         {pop.value === 'throw' && (
-          <div class="pop px" style={{ left: '45%' }}>
+          <div class="pop px" style={{ left: popLeft('45%') }}>
             {(Object.keys(ITEMS) as ThrowItem[]).map((k) => (
               <button type="button" key={k} onClick={() => throwItem(k)}>
                 <Icon name={k} />
@@ -816,23 +1810,75 @@ function HouseShell({ view }: { view: HouseView }) {
           </div>
         )}
         {pop.value === 'status' && (
-          <div class="pop px list" style={{ left: '12%' }}>
-            {(Object.keys(STATUS_TEXT) as Status[]).map((s) => (
+          <div class="pop px list statuspop" style={{ left: popLeft('12%') }}>
+            <h3>ตั้งสถานะ</h3>
+            {STATUS_MENU.map((s) => (
               <button
                 type="button"
                 key={s}
+                class={status.value === s ? 'cur' : ''}
+                aria-pressed={status.value === s}
                 onClick={() => {
-                  status.value = s;
+                  pickStatus(s);
                   pop.value = null;
                 }}
               >
                 <span class="sdot" style={{ background: STATUS_HEX[s] }} /> {STATUS_TEXT[s]}
+                {status.value === s && <Icon name="check" />}
               </button>
             ))}
+            {status.value === 'meeting' && (
+              <label class="meetfocus">
+                <input type="checkbox" checked={focus.value} onChange={() => setFocus(!focus.value)} />
+                <span>
+                  โฟกัสด้วย <small>ประชุมข้างนอก ไม่ต้องได้ยินเสียงคนรอบตัว</small>
+                </span>
+              </label>
+            )}
+            <form
+              class="labelform"
+              onSubmit={(ev) => {
+                ev.preventDefault();
+                setLabel(labelDraft.value);
+                pop.value = null;
+              }}
+            >
+              <h3>กำลังทำอะไรอยู่</h3>
+              <div class="labelrow">
+                <input
+                  type="text"
+                  maxLength={24}
+                  placeholder="เช่น ประชุม, ทำรายงาน"
+                  aria-label="กำลังทำอะไรอยู่"
+                  value={labelDraft.value}
+                  onInput={(ev) => (labelDraft.value = (ev.target as HTMLInputElement).value)}
+                />
+                {(label.value || labelDraft.value) && (
+                  <button type="button" class="icon-btn" aria-label="ลบป้าย" onClick={() => setLabel('')}>
+                    <Icon name="close" />
+                  </button>
+                )}
+                <button type="submit" class="btn sm primary">
+                  ตั้ง
+                </button>
+              </div>
+              <small>ขึ้นเป็นป้ายเหนือชื่อคุณ คนในบ้านเห็น หายเองใน 8 ชั่วโมง</small>
+            </form>
+            <button
+              type="button"
+              class="btn sm editlook"
+              onClick={() => {
+                pop.value = null;
+                profileOpen.value = true;
+              }}
+            >
+              <Icon name="gear" />
+              แต่งตัวละคร · เปลี่ยนชื่อ
+            </button>
           </div>
         )}
         {pop.value === 'more' && (
-          <div class="pop px list" style={{ left: '88%' }}>
+          <div class="pop px list" style={{ left: popLeft('88%') }}>
             <button
               type="button"
               onClick={() => {
@@ -854,8 +1900,11 @@ function HouseShell({ view }: { view: HouseView }) {
             <button
               type="button"
               onClick={() => {
-                deaf.value = !deaf.value;
-                mesh.setDeafened(deaf.value);
+                if (focus.value) setFocus(false);
+                else {
+                  deaf.value = !deaf.value;
+                  mesh.setDeafened(deaf.value);
+                }
                 pop.value = null;
               }}
             >
@@ -894,7 +1943,7 @@ function HouseShell({ view }: { view: HouseView }) {
             {role !== 'owner' && (
               <ConfirmButton
                 class="leave-house"
-                label="ออกและลบข้อมูลของฉัน (แชท โน้ต นัด ประชุม ไฟล์ ลีก)"
+                label="ออกและลบข้อมูลของฉัน (แชท ข้อความส่วนตัว โน้ต นัด ประชุม ไฟล์ ลีก)"
                 confirm="กดอีกครั้งเพื่อออกและลบ (ย้อนกลับไม่ได้)"
                 onConfirm={async () => {
                   try {
@@ -937,6 +1986,10 @@ function HouseShell({ view }: { view: HouseView }) {
             house={house}
             role={role}
             onThrow={(item, sid) => throwItem(item, sid)}
+            talking={pair.value === person.value.sid}
+            onTalk={(sid) => (pair.value === sid ? endTalk() : askTalk(sid))}
+            onGroup={(sid) => (grpPick.value = [sid])}
+            onPoke={pokeSid}
             onClose={() => (person.value = null)}
             onChanged={refreshMembers}
           />
@@ -945,15 +1998,15 @@ function HouseShell({ view }: { view: HouseView }) {
           <button
             type="button"
             class="dk status"
-            aria-label={`สถานะ: ${STATUS_TEXT[status.value]}`}
-            onClick={() => (pop.value = pop.value === 'status' ? null : 'status')}
+            aria-label={`สถานะ: ${STATUS_TEXT[shownStatus.value]}`}
+            onClick={(ev) => openPop('status', ev)}
           >
             <Portrait pid={myPid} />
             <span class="stxt">
               <b>{self.name}</b>
               <small>
-                <i class="sdot" style={{ background: STATUS_HEX[status.value] }} />
-                {STATUS_TEXT[status.value]}
+                <i class="sdot" style={{ background: STATUS_HEX[shownStatus.value] }} />
+                {label.value || STATUS_TEXT[shownStatus.value]}
               </small>
             </span>
           </button>
@@ -986,6 +2039,17 @@ function HouseShell({ view }: { view: HouseView }) {
             <Icon name={media.cam.value ? 'cam' : 'camOff'} />
             <small>{media.cam.value ? 'กล้อง' : 'ปิดกล้อง'}</small>
           </button>
+          <button
+            type="button"
+            class={`dk ${focus.value ? 'on focus' : ''}`}
+            aria-label="โฟกัส: ไม่ได้ยินเสียงคนรอบตัว"
+            aria-pressed={focus.value}
+            title="โฟกัส: ไม่ได้ยินเสียงคนรอบตัว และขึ้นสถานะอย่าเพิ่งกวน"
+            onClick={() => setFocus(!focus.value)}
+          >
+            <Icon name={focus.value ? 'headOff' : 'head'} />
+            <small>{focus.value ? 'กำลังโฟกัส' : 'โฟกัส'}</small>
+          </button>
           {CAN_SHARE_SCREEN && (
             <button
               type="button"
@@ -999,25 +2063,15 @@ function HouseShell({ view }: { view: HouseView }) {
             </button>
           )}
           <span class="dsep" />
-          <button
-            type="button"
-            class="dk"
-            aria-label="ปาของ"
-            onClick={() => (pop.value = pop.value === 'throw' ? null : 'throw')}
-          >
+          <button type="button" class="dk" aria-label="ปาของ" onClick={(ev) => openPop('throw', ev)}>
             <Icon name="egg" />
             <small>ปาของ</small>
           </button>
-          <button
-            type="button"
-            class="dk"
-            aria-label="ความรู้สึก"
-            onClick={() => (pop.value = pop.value === 'emote' ? null : 'emote')}
-          >
+          <button type="button" class="dk" aria-label="ความรู้สึก" onClick={(ev) => openPop('emote', ev)}>
             <Icon name="smile" />
             <small>ความรู้สึก</small>
           </button>
-          <button type="button" class="dk accent" aria-label="ตั้งวงป๊อกเด้ง" onClick={() => act('sit-pok')}>
+          <button type="button" class="dk accent" aria-label="ตั้งวง" onClick={() => (modal.value = 'games')}>
             <Icon name="cards" />
             <small>ตั้งวง</small>
           </button>
@@ -1039,19 +2093,13 @@ function HouseShell({ view }: { view: HouseView }) {
             onClick={() => {
               chatOpen.value = !chatOpen.value;
               house.chatOpen = chatOpen.value;
-              house.unread.value = 0;
             }}
           >
             <Icon name="chat" />
             <small>แชท</small>
             {house.unread.value > 0 && <i class="nbadge">{house.unread.value}</i>}
           </button>
-          <button
-            type="button"
-            class="dk"
-            aria-label="อื่น ๆ"
-            onClick={() => (pop.value = pop.value === 'more' ? null : 'more')}
-          >
+          <button type="button" class="dk" aria-label="อื่น ๆ" onClick={(ev) => openPop('more', ev)}>
             <Icon name="more" />
             <small>อื่น ๆ</small>
           </button>
@@ -1064,6 +2112,7 @@ function HouseShell({ view }: { view: HouseView }) {
           table={table.value}
           houseId={view.id}
           house={house}
+          voice={tableVoice}
           onClose={() => {
             table.value = null;
             worldRef.current?.stand();
@@ -1071,6 +2120,7 @@ function HouseShell({ view }: { view: HouseView }) {
           }}
           onChips={refreshChips}
           openRules={() => (rulesOpen.value = true)}
+          {...tableOpts.value}
         />
       )}
       <TableRulesModal
@@ -1080,14 +2130,64 @@ function HouseShell({ view }: { view: HouseView }) {
         table={tablesLive.find((t) => t.table === table.value) ?? null}
         role={role}
       />
+      <GamesModal
+        open={modal.value === 'games'}
+        onClose={() => (modal.value = null)}
+        tables={tablesLive}
+        decor={decorList}
+        drawers={(house.dg.value?.players ?? []).map((p) => p.name)}
+        onPlay={openGame}
+        onBoard={() => (modal.value = 'board')}
+      />
       <ScheduleModal open={modal.value === 'sched'} house={house} onClose={() => (modal.value = null)} />
+      {buildOpen && world && (
+        <BuildPanel
+          world={world}
+          house={house}
+          onClose={() => setBuildOpen(false)}
+          myUid={self.uid}
+          members={members.value}
+        />
+      )}
+      {decorOpen && world && (
+        <>
+          <DecorPanel world={world} hooks={decorHooks} onClose={() => setDecorOpen(false)} />
+          <DecorToolbar house={house} world={world} />
+        </>
+      )}
+      <Modal
+        open={profileOpen.value}
+        onClose={() => (profileOpen.value = false)}
+        icon="gear"
+        title="แต่งตัวละคร"
+        size="sm"
+      >
+        <ProfileForm
+          title="ชื่อและหน้าตา"
+          onDone={() => {
+            profileOpen.value = false;
+            // the house reads your name and look when you connect: reconnect so everyone sees the new one
+            house.wake(Number.POSITIVE_INFINITY);
+            toast('เปลี่ยนตัวละครแล้ว คนในบ้านเห็นแบบใหม่แล้ว');
+          }}
+        />
+      </Modal>
       <TablesModal
         open={modal.value === 'tables'}
         houseId={view.id}
         tables={tablesLive}
         onClose={() => (modal.value = null)}
       />
-      <TablePicker game={pick.value} tables={tablesLive} onPick={enter} onClose={() => (pick.value = null)} />
+      <TablePicker game={pick.value} tables={lawnTables} onPick={enter} onClose={() => (pick.value = null)} />
+      <SpotPicker
+        games={spotPick.value ? gamesAtSpot(spotPick.value) : null}
+        tables={lawnTables}
+        onPick={(g) => {
+          spotPick.value = null;
+          openGame(g);
+        }}
+        onClose={() => (spotPick.value = null)}
+      />
       <LeagueModal
         open={modal.value === 'league'}
         houseId={view.id}
@@ -1117,7 +2217,7 @@ function HouseShell({ view }: { view: HouseView }) {
         open={modal.value === 'break'}
         onClose={() => (modal.value = null)}
         onBreak={() => {
-          status.value = 'away';
+          pickStatus('away');
           void media.setMic(false);
           modal.value = null;
           toast('พักสายตาได้เลย สถานะเปลี่ยนเป็น "ไม่อยู่" แล้ว', 4000);
@@ -1142,12 +2242,62 @@ function meetMarks(meet: MeetView | null): MeetMarks | null {
   return marksCache;
 }
 
+/** Pick people in the house for a talk group (at most 8 together, pending invites counted by the house). */
+function GroupPicker(props: {
+  house: HouseSession;
+  joined: number[];
+  start: number[];
+  onClose: () => void;
+  onSend: (sids: number[]) => void;
+}) {
+  const [sel, setSel] = useState<number[]>(props.start);
+  const cap = 8 - Math.max(1, props.joined.length);
+  const people = props.house.roster.value.filter((p) => !props.joined.includes(p.sid));
+  const chosen = sel.filter((s) => people.some((p) => p.sid === s));
+  return (
+    <Modal open onClose={props.onClose} icon="phone" title="คุยกลุ่ม" sub="คนในกลุ่มได้ยินกันเท่านั้น ไม่ว่าอยู่ไกลแค่ไหน" size="sm">
+      <div class="grp-pick">
+        <ul class="grp-list">
+          {people.length === 0 && <li class="muted">ยังไม่มีใครอยู่ในบ้านให้ชวน</li>}
+          {people.map((p) => {
+            const on = chosen.includes(p.sid);
+            return (
+              <li key={p.sid}>
+                <label class="grp-row">
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    disabled={!on && chosen.length >= cap}
+                    onChange={() => setSel(on ? chosen.filter((s) => s !== p.sid) : [...chosen, p.sid])}
+                  />
+                  <Portrait pid={pidOf(p.uid)} />
+                  <span>{p.name}</span>
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+        <p class="fine">
+          เลือกแล้ว {chosen.length}/{cap}
+        </p>
+        <button type="button" class="btn primary" disabled={chosen.length === 0} onClick={() => props.onSend(chosen)}>
+          ชวน
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 function PersonMenu(props: {
   sid: number;
   at: { x: number; y: number };
   house: HouseSession;
   role: string;
   onThrow: (item: ThrowItem, sid: number) => void;
+  talking: boolean;
+  onTalk: (sid: number) => void;
+  onGroup: (sid: number) => void;
+  onPoke: (sid: number) => void;
   onClose: () => void;
   onChanged: () => void;
 }) {
@@ -1175,6 +2325,40 @@ function PersonMenu(props: {
           <Icon name="close" />
         </button>
       </header>
+      <button
+        type="button"
+        class={`btn sm pp-talk ${props.talking ? 'stop' : 'primary'}`}
+        onClick={() => {
+          props.onTalk(e.sid);
+          props.onClose();
+        }}
+      >
+        <Icon name="phone" />
+        {props.talking ? 'วางสายคุยส่วนตัว' : 'คุยกับคนนี้'}
+      </button>
+      <button
+        type="button"
+        class="btn sm pp-talk"
+        onClick={() => {
+          props.onGroup(e.sid);
+          props.onClose();
+        }}
+      >
+        <Icon name="phone" />
+        ชวนคุยกลุ่ม
+      </button>
+      <button
+        type="button"
+        class="btn sm pp-talk pp-poke"
+        title="ส่งเสียงเรียกให้เขาได้ยินว่าอยากคุยด้วย"
+        onClick={() => {
+          props.onPoke(e.sid);
+          props.onClose();
+        }}
+      >
+        <Icon name="bell" />
+        เรียก
+      </button>
       <div class="pp-throw">
         {(Object.keys(ITEMS) as ThrowItem[]).map((k) => (
           <button
@@ -1190,6 +2374,13 @@ function PersonMenu(props: {
           </button>
         ))}
       </div>
+      {staff && e.role === 'member' && (
+        <Toggle
+          label="ให้แต่งบ้านได้"
+          checked={props.house.decorers.value.includes(e.uid)}
+          onChange={(on) => props.house.send({ t: 'member.decor', uid: e.uid, on })}
+        />
+      )}
       {staff && e.role !== 'owner' && (
         <div class="pp-mod">
           {props.role === 'owner' && (
@@ -1258,29 +2449,34 @@ function BreakModal({ open, onClose, onBreak }: { open: boolean; onClose: () => 
     <Modal open={open} onClose={onClose} icon="coffee" title="พักสายตาหน่อยไหม" size="sm">
       <div class="breakc">
         <p>อยู่ในบ้านมาสักพักแล้ว ลุกยืดเส้น ดื่มน้ำ แล้วค่อยกลับมาล้อมวงต่อ</p>
-        <div class="bk-acts">
-          <button type="button" class="btn primary lg" onClick={onBreak}>
-            พักสักครู่
-          </button>
-          <button type="button" class="btn lg" onClick={onClose}>
+        <fieldset class="chipset">
+          <legend>เตือนให้พักทุก</legend>
+          {[
+            [60, '1 ชั่วโมง'],
+            [120, '2 ชั่วโมง'],
+            [0, 'ไม่ต้องเตือน'],
+          ].map(([v, name]) => (
+            <button
+              type="button"
+              key={v}
+              aria-pressed={every === v}
+              onClick={() => {
+                setEvery(v as number);
+                storeSet('tw-break', v as number);
+              }}
+            >
+              {name}
+            </button>
+          ))}
+        </fieldset>
+        <div class="breakc-acts">
+          <button type="button" class="btn" onClick={onClose}>
             เล่นต่อ
           </button>
+          <button type="button" class="btn primary" onClick={onBreak}>
+            พักสักครู่
+          </button>
         </div>
-        <label>
-          เตือนให้พักทุก
-          <select
-            value={String(every)}
-            onChange={(e) => {
-              const v = Number((e.target as HTMLSelectElement).value);
-              setEvery(v);
-              storeSet('tw-break', v);
-            }}
-          >
-            <option value="60">1 ชั่วโมง</option>
-            <option value="120">2 ชั่วโมง</option>
-            <option value="0">ไม่ต้องเตือน</option>
-          </select>
-        </label>
       </div>
     </Modal>
   );

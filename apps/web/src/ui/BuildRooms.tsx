@@ -1,0 +1,965 @@
+import {
+  LAYOUT_REASON_TH,
+  type LayoutReason,
+  MAX_CORRIDORS,
+  MAX_DECOR,
+  MAX_LAND_TILES,
+  MAX_ROOMS,
+  MAX_WALLS,
+  type Member,
+  PLANS,
+  type Plan,
+  PREFABS,
+  type Prefab,
+  planBounds,
+  planById,
+  planRoom,
+  plateText,
+  ROOM_NAME_MAX,
+  roomFloor,
+  UNDO_MS,
+} from '@tangwong/protocol';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { HouseSession } from '../lib/house';
+import { toast } from '../lib/store';
+import type { BuildTool, World } from '../world/engine';
+import { floorStyle, loadRooms, ROOMS_CATALOG, ROOMS_CREDIT, wallStyle } from '../world/layout';
+import { prefabArt, prefabArtReady } from '../world/prefab-art';
+import { Icon } from './common';
+
+/** How long the "เลิกลบ" bar stays on screen (the house keeps the room for much longer). */
+const UNDO_BAR_MS = 30_000;
+
+/** Small pixel icons (16 × 16) with the auto outline (#343246), drawn into a canvas shown at 28 px. */
+const ICON_OUTLINE = '#343246';
+type Paint = (R: (x: number, y: number, w: number, h: number, c: string) => void) => void;
+const ICONS: Record<BuildTool, Paint> = {
+  hand: (R) => {
+    R(5, 6, 6, 8, '#f2c9a0');
+    R(5, 3, 1, 4, '#f2c9a0');
+    R(7, 2, 1, 5, '#f2c9a0');
+    R(9, 2, 1, 5, '#f2c9a0');
+    R(11, 4, 1, 5, '#f2c9a0');
+    R(3, 8, 2, 3, '#f2c9a0');
+    R(5, 13, 6, 1, '#d9a57a');
+  },
+  land: (R) => {
+    R(1, 9, 14, 6, '#3d8c4f');
+    R(1, 9, 14, 1, '#56ad3c');
+    R(3, 11, 1, 2, '#2f7947');
+    R(9, 12, 1, 2, '#2f7947');
+    R(7, 3, 1, 6, '#6a4a30');
+    R(5, 4, 5, 3, '#8ebb46');
+    R(6, 3, 3, 1, '#8ebb46');
+  },
+  room: (R) => {
+    R(2, 3, 12, 4, '#f3ece0');
+    R(2, 3, 12, 1, '#c9c0ad');
+    R(2, 7, 12, 7, '#b08a4a');
+    R(2, 7, 1, 7, '#f3ece0');
+    R(13, 7, 1, 7, '#f3ece0');
+    R(6, 12, 4, 2, '#5a3a20');
+  },
+  prefab: (R) => {
+    // a little room with a desk and a chair already in it
+    R(2, 3, 12, 3, '#f3ece0');
+    R(2, 3, 12, 1, '#c9c0ad');
+    R(2, 6, 12, 8, '#9aa0b5');
+    R(2, 6, 1, 8, '#f3ece0');
+    R(13, 6, 1, 8, '#f3ece0');
+    R(4, 7, 6, 3, '#b08a4a');
+    R(4, 9, 6, 1, '#8c6a50');
+    R(6, 11, 3, 2, '#e0803a');
+    R(11, 11, 2, 2, '#3d8c4f');
+  },
+  corridor: (R) => {
+    R(1, 6, 14, 4, '#c9a36c');
+    R(3, 7, 2, 1, '#8c6a50');
+    R(8, 8, 2, 1, '#8c6a50');
+    R(12, 7, 2, 1, '#8c6a50');
+    R(1, 5, 14, 1, '#2f7947');
+    R(1, 10, 14, 1, '#2f7947');
+  },
+  edit: (R) => {
+    R(3, 3, 10, 10, '#f3ece0');
+    R(5, 5, 6, 6, '#b08a4a');
+    R(1, 7, 2, 2, '#f2c94c');
+    R(13, 7, 2, 2, '#f2c94c');
+    R(7, 1, 2, 2, '#f2c94c');
+    R(7, 13, 2, 2, '#f2c94c');
+  },
+  move: (R) => {
+    R(2, 5, 8, 8, '#f3ece0');
+    R(4, 8, 4, 4, '#b08a4a');
+    R(8, 2, 6, 2, '#4a4fe0');
+    R(12, 2, 2, 6, '#4a4fe0');
+    R(10, 6, 2, 2, '#4a4fe0');
+  },
+  door: (R) => {
+    R(2, 2, 12, 12, '#f3ece0');
+    R(5, 5, 6, 9, '#8c5a32');
+    R(5, 5, 6, 1, '#6a4020');
+    R(9, 9, 1, 2, '#f2c94c');
+  },
+  wall: (R) => {
+    // a wall seen from the front: white cap, face, shadow; with a short upright piece at the end
+    R(1, 4, 14, 3, '#f8f8f8');
+    R(1, 7, 14, 4, '#e6dccb');
+    R(1, 10, 14, 1, '#c3b7a2');
+    R(11, 7, 4, 8, '#e6dccb');
+    R(11, 11, 4, 1, '#c3b7a2');
+  },
+  del: (R) => {
+    R(4, 5, 8, 9, '#c8c8cc');
+    R(3, 3, 10, 2, '#9aa0b5');
+    R(7, 2, 2, 1, '#9aa0b5');
+    R(6, 7, 1, 5, '#7a7f95');
+    R(9, 7, 1, 5, '#7a7f95');
+  },
+};
+
+/** One tool's icon: painted once into a 16 × 16 canvas and scaled up without smoothing. */
+function ToolIcon({ tool }: { tool: BuildTool }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const g = ref.current?.getContext('2d');
+    if (!g) return;
+    g.clearRect(0, 0, 16, 16);
+    ICONS[tool]((x, y, w, h, c) => {
+      g.fillStyle = c;
+      g.fillRect(x, y, w, h);
+    });
+    // outline: every empty pixel next to a filled one
+    const d = g.getImageData(0, 0, 16, 16).data;
+    const on = (x: number, y: number) => x >= 0 && y >= 0 && x < 16 && y < 16 && d[(y * 16 + x) * 4 + 3]! > 0;
+    g.fillStyle = ICON_OUTLINE;
+    for (let y = 0; y < 16; y++)
+      for (let x = 0; x < 16; x++)
+        if (!on(x, y) && (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1))) g.fillRect(x, y, 1, 1);
+  }, [tool]);
+  return (
+    <span aria-hidden="true" class="build-ico">
+      <canvas ref={ref} width={16} height={16} />
+    </span>
+  );
+}
+
+const TOOLS: { id: BuildTool; label: string; sub: string; hint: string; touch: string }[] = [
+  {
+    id: 'hand',
+    label: 'เลื่อนดูแผนที่',
+    sub: 'ลากพื้นเพื่อดูรอบ ๆ',
+    hint: 'ลากพื้นที่เพื่อเลื่อนแผนที่ · ลูกศรหรือ WASD ก็เลื่อนได้',
+    touch: 'ลากเพื่อเลื่อนแผนที่',
+  },
+  {
+    id: 'land',
+    label: 'เพิ่มที่ดิน',
+    sub: 'ลากกรอบติดกับที่ดินเดิม',
+    hint: 'ลากกรอบที่ดินให้ติดขอบที่ดินเดิม (ขั้นต่ำ 2×2 ช่อง) หรือคลิกเฉย ๆ ให้ได้ 8×8',
+    touch: 'ใช้นิ้วเดียวลากกรอบที่ดิน หรือแตะเฉย ๆ ให้ได้ 8×8 · สองนิ้วเลื่อนแผนที่',
+  },
+  {
+    id: 'room',
+    label: 'สร้างห้อง',
+    sub: 'ลากกรอบบนที่ดิน ผนังขึ้นเอง',
+    hint: 'ลากกรอบห้องบนที่ดินใหม่ (รวมผนัง) หรือคลิกเฉย ๆ ให้ได้ห้องขนาดมาตรฐาน',
+    touch: 'ใช้นิ้วเดียวลากกรอบห้อง หรือแตะเฉย ๆ · สองนิ้วเลื่อนแผนที่',
+  },
+  {
+    id: 'prefab',
+    label: 'ห้องพร้อมใช้',
+    sub: 'ห้อง ผนัง พื้น และของแต่ง วางทีเดียว',
+    hint: 'เลือกห้องพร้อมใช้ แล้วเลื่อนเมาส์หรือคลิกที่ที่ดินใหม่ กรอบสีเขียวคือวางได้ สีแดงมีเหตุผลบอก แล้วกดยืนยัน ของทุกชิ้นย้ายหรือลบทีหลังได้ตามปกติ',
+    touch: 'เลือกห้องพร้อมใช้ แตะที่ที่ดินใหม่ (ลากเพื่อขยับ) สีเขียวคือวางได้ แล้วกดยืนยัน · สองนิ้วเลื่อนแผนที่',
+  },
+  {
+    id: 'edit',
+    label: 'ปรับห้อง',
+    sub: 'ลากขอบห้อง เปลี่ยนชื่อ พื้น ผนัง',
+    hint: 'แตะห้องที่จะปรับ แล้วลากที่จับกลางขอบทั้ง 4 ด้านเพื่อขยาย / ย่อ',
+    touch: 'แตะห้อง แล้วใช้นิ้วเดียวลากที่จับกลางขอบเพื่อขยาย / ย่อ',
+  },
+  {
+    id: 'move',
+    label: 'ย้ายห้อง',
+    sub: 'ลากทั้งห้อง ของข้างในไปด้วย',
+    hint: 'ลากห้องไปวางที่ใหม่ ของข้างในย้ายตามไปด้วย ทางเดินไม่ย้าย',
+    touch: 'ใช้นิ้วเดียวลากห้อง ของข้างในย้ายตามไปด้วย · สองนิ้วเลื่อนแผนที่',
+  },
+  {
+    id: 'corridor',
+    label: 'ทางเดิน',
+    sub: 'ลากเส้นตรง ชนผนังแล้วมีประตู',
+    hint: 'ลากเป็นเส้นตรง กว้าง 2 ช่อง ชนผนังห้องแล้วเปิดประตูให้เอง',
+    touch: 'ใช้นิ้วเดียวลากเป็นเส้นตรง · สองนิ้วเลื่อนแผนที่',
+  },
+  {
+    id: 'door',
+    label: 'ประตู',
+    sub: 'แตะผนังเพื่อเปิด / ปิดประตู',
+    hint: 'คลิกที่ผนังห้องเพื่อเปิดประตูกว้าง 2 ช่อง คลิกประตูที่เปิดเองอีกครั้งเพื่อปิด',
+    touch: 'แตะผนังห้องเพื่อเปิดประตู แตะประตูที่เปิดเองอีกครั้งเพื่อปิด',
+  },
+  {
+    id: 'wall',
+    label: 'กำแพง',
+    sub: 'ลากเส้นกั้นห้อง ต่อเป็นตัว L / T ได้',
+    hint: 'ลากเป็นเส้นตรงบนพื้นห้อง (ยาว 2–24 ช่อง) กั้นเป็นห้องย่อย ต่อหลายเส้นเป็นตัว L / T ได้ แล้วกดยืนยัน · เปิดประตูในกำแพงกั้นด้วยเครื่องมือประตู',
+    touch: 'ใช้นิ้วเดียวลากเป็นเส้นตรงบนพื้นห้อง หรือแตะเฉย ๆ ให้ได้ 4 ช่อง · สองนิ้วเลื่อนแผนที่',
+  },
+  { id: 'del', label: 'ลบ', sub: 'แตะห้องหรือทางเดินที่จะลบ', hint: 'คลิกห้องหรือทางเดินที่จะลบ', touch: 'แตะห้องหรือทางเดินที่จะลบ' },
+];
+const touchScreen = () => matchMedia('(pointer: coarse)').matches;
+
+const reasonText = (r: LayoutReason | string | undefined) =>
+  r ? (LAYOUT_REASON_TH[r as LayoutReason] ?? 'ทำไม่ได้ตรงนี้') : '';
+
+/**
+ * "สร้างห้อง": a side panel (bottom sheet on phones) for the room builder. Land, rooms and corridors are drawn on
+ * the map as a ghost (green when the house would take it, red with the reason when not) and sent only on ยืนยัน.
+ */
+export function BuildPanel({
+  world,
+  house,
+  onClose,
+  myUid = '',
+  members = [],
+}: {
+  world: World;
+  house: HouseSession;
+  onClose: () => void;
+  myUid?: string;
+  members?: Member[];
+}) {
+  const tool = world.buildTool.value;
+  const ghost = world.ghost.value;
+  const pick = world.delPick.value;
+  const [floor, setFloor] = useState(0);
+  const [wall, setWall] = useState(0);
+  const [name, setName] = useState('');
+  const [sure, setSure] = useState(false);
+  // ปรับห้อง: the picked room's name and styles
+  const picked = world.editSel.value;
+  const [eName, setEName] = useState('');
+  const [eFloor, setEFloor] = useState(0);
+  const [eWall, setEWall] = useState(0);
+  const [undo, setUndo] = useState<{ id: number; name: string } | null>(null);
+  const undoTimer = useRef(0);
+  // a whole plan: sent (waiting for the house) and placed (the bar offers to take it back)
+  const planSent = useRef('');
+  const [planUndo, setPlanUndo] = useState<string | null>(null);
+
+  // the world reads these when it sends
+  world.buildStyle = { floor, wall, name };
+  world.editStyle = { floor: eFloor, wall: eWall, name: eName };
+  useEffect(() => {
+    house.onLayoutError = (reason) => {
+      planSent.current = '';
+      world.layoutRefused();
+      toast(`สร้างไม่ได้: ${reasonText(reason)}`);
+    };
+    house.onLayout = (m) => {
+      if (m.did === 'room.undo') toast('กู้ห้องคืนแล้ว');
+      if (m.did === 'prefab' && planSent.current) {
+        const id = planSent.current;
+        planSent.current = '';
+        setPlanUndo(id);
+        clearTimeout(undoTimer.current);
+        undoTimer.current = window.setTimeout(() => setPlanUndo(null), UNDO_BAR_MS);
+        toast(`วาง${planById(id)?.name ?? 'ผัง'}แล้ว`);
+      }
+    };
+    return () => {
+      house.onLayoutError = undefined;
+      house.onLayout = undefined;
+    };
+  }, [house, world]);
+  useEffect(() => () => clearTimeout(undoTimer.current), []);
+  // picking another room loads its name and styles
+  const pickedRoom = house.layout.value.rooms.find((r) => r.id === picked);
+  useEffect(() => {
+    if (!pickedRoom) return;
+    setEName(pickedRoom.name);
+    setEFloor(pickedRoom.floor);
+    setEWall(pickedRoom.wall);
+  }, [picked]);
+  const editChanged =
+    !!pickedRoom && (eName.trim() !== pickedRoom.name || eFloor !== pickedRoom.floor || eWall !== pickedRoom.wall);
+  useEffect(() => setSure(false), [pick?.id, pick?.kind]);
+  // changing the style of the room being drawn only matters at confirm time; changing the land size moves the ghost
+  const choose = (t: BuildTool) => world.setBuildTool(t);
+
+  const layout = house.layout.value;
+  const area = layout.land.reduce((n, p) => n + p.w * p.h, 0);
+  const g = ghost;
+  const erase = world.wallErase.value;
+  const inner = g?.tool === 'room' ? roomFloor(g.rect) : null;
+
+  const remove = () => {
+    const gone = world.confirmDelete();
+    setSure(false);
+    if (gone?.kind !== 'room') return;
+    setUndo({ id: gone.id, name: gone.name });
+    clearTimeout(undoTimer.current);
+    undoTimer.current = window.setTimeout(() => setUndo(null), UNDO_BAR_MS);
+  };
+
+  const gPlan = g?.tool === 'plan' ? planById(g.plan ?? '') : undefined;
+  const status = g && (
+    <div class="build-status" role="status" data-ok={g.ok ? '1' : '0'}>
+      <b>
+        {gPlan
+          ? `${gPlan.name} · ${gPlan.rooms.length} ห้อง ${gPlan.corridors.length} ทางเดิน`
+          : g.tool === 'wall'
+            ? `${g.action === 'remove' ? 'ลบกำแพง' : 'กำแพง'} ${Math.max(g.rect.w, g.rect.h)} ช่อง`
+            : g.tool === 'door'
+              ? g.ok
+                ? g.action === 'remove'
+                  ? 'ปิดประตูที่เปิดเอง'
+                  : `เปิดประตู ${Math.max(g.rect.w, g.rect.h)} ช่อง`
+                : 'ประตู'
+              : `${g.rect.w} × ${g.rect.h} ช่อง`}
+        {g.tool === 'land' && ` · เหลือ ${Math.max(0, MAX_LAND_TILES - area - g.rect.w * g.rect.h)} ช่อง`}
+        {inner && inner.w > 0 && inner.h > 0 && ` · พื้นใช้งาน ${inner.w} × ${inner.h}`}
+      </b>
+      <span>
+        {g.ok
+          ? g.pinned
+            ? g.tool === 'wall' && g.action === 'remove'
+              ? 'ลบได้ ✓'
+              : 'วางได้ ✓'
+            : g.tool === 'door'
+              ? 'คลิกเพื่อเลือก'
+              : 'ลากให้ได้ขนาดที่ต้องการ'
+          : reasonText(g.reason)}
+      </span>
+    </div>
+  );
+  const options = (t: BuildTool) => {
+    switch (t) {
+      case 'land':
+        return (
+          <>
+            {status}
+            <small>
+              ที่ดินใหม่ใช้ไป {area} / {MAX_LAND_TILES} ช่อง
+            </small>
+          </>
+        );
+      case 'room':
+        return (
+          <>
+            <Swatches label="พื้น" kind="floor" value={floor} onPick={setFloor} />
+            <Swatches label="ผนัง" kind="wall" value={wall} onPick={setWall} />
+            <RoomPreview floor={floor} wall={wall} />
+            <label class="build-name">
+              ชื่อห้อง
+              <input
+                type="text"
+                maxLength={ROOM_NAME_MAX}
+                placeholder="ไม่ใส่ก็ได้"
+                value={name}
+                onInput={(e) => setName((e.target as HTMLInputElement).value)}
+              />
+            </label>
+            {status}
+            <small>
+              {layout.rooms.length} / {MAX_ROOMS} ห้อง · คนในห้องได้ยินกันเฉพาะในห้อง
+            </small>
+          </>
+        );
+      case 'prefab':
+        return (
+          <>
+            <PrefabList world={world} />
+            {status}
+            <small>
+              {layout.rooms.length} / {MAX_ROOMS} ห้อง · {house.decor.value.length} / {MAX_DECOR} ชิ้นของแต่ง
+            </small>
+          </>
+        );
+      case 'corridor':
+        return (
+          <>
+            <Swatches label="พื้น" kind="floor" value={floor} onPick={setFloor} />
+            {status}
+            <small>
+              {layout.corridors.length} / {MAX_CORRIDORS} ทางเดิน
+            </small>
+          </>
+        );
+      case 'door':
+        return status;
+      case 'wall':
+        return (
+          <>
+            <div class="build-modes">
+              <button type="button" class="btn xs" aria-pressed={!erase} onClick={() => world.setWallErase(false)}>
+                วาดกำแพง
+              </button>
+              <button type="button" class="btn xs" aria-pressed={erase} onClick={() => world.setWallErase(true)}>
+                ลบกำแพง
+              </button>
+            </div>
+            {status}
+            <small>
+              {erase
+                ? 'แตะกำแพงเพื่อลบทั้งเส้น หรือลากทับส่วนที่จะลบ'
+                : `${(layout.walls ?? []).length} / ${MAX_WALLS} เส้น · ห้องยังเป็นห้องเดียว เสียงไม่ถูกแบ่ง`}
+            </small>
+          </>
+        );
+      case 'move':
+        return status ?? <small>แตะ แล้วลากห้องไปวาง ของข้างในไปด้วย</small>;
+      case 'edit':
+        return pickedRoom ? (
+          <>
+            <label class="build-name">
+              ชื่อห้อง
+              <input
+                type="text"
+                maxLength={ROOM_NAME_MAX}
+                placeholder="ไม่ใส่ก็ได้"
+                value={eName}
+                onInput={(e) => setEName((e.target as HTMLInputElement).value)}
+              />
+            </label>
+            <Swatches label="พื้น" kind="floor" value={eFloor} onPick={setEFloor} />
+            <Swatches label="ผนัง" kind="wall" value={eWall} onPick={setEWall} />
+            <RoomPreview floor={eFloor} wall={eWall} />
+            {status}
+            <small>
+              ห้องนี้ {pickedRoom.w} × {pickedRoom.h} ช่อง · ลากที่จับกลางขอบเพื่อขยาย / ย่อ
+            </small>
+          </>
+        ) : (
+          <small>แตะห้องที่จะปรับ</small>
+        );
+      case 'del':
+        if (!pick) return null;
+        return sure ? (
+          <div class="build-status" role="alertdialog" aria-label="ยืนยันการลบ" data-ok="0">
+            {pick.kind === 'room' ? (
+              <b>
+                ลบห้อง “{pick.name}” ? ของข้างในจะหายไปด้วย กู้คืนได้ภายใน {UNDO_MS / 3_600_000} ชม. (ทางเดินยังอยู่)
+              </b>
+            ) : pick.kind === 'land' ? (
+              <b>ลบ{pick.name} ? ลบแล้วเอากลับมาไม่ได้ ต้องเพิ่มที่ดินใหม่</b>
+            ) : (
+              <b>ลบทางเดินนี้ ?</b>
+            )}
+            <button type="button" class="btn sm stop" onClick={remove}>
+              ยืนยันลบ
+            </button>
+          </div>
+        ) : (
+          <div class="build-status" role="status" data-ok="0">
+            <b>{pick.kind === 'room' ? `ห้อง: ${pick.name}` : pick.kind === 'land' ? pick.name : 'ทางเดิน'}</b>
+            <span>{pick.reason ? reasonText(pick.reason) : 'เลือกไว้แล้ว กดยืนยันเพื่อลบ'}</span>
+          </div>
+        );
+      default:
+        return null;
+    }
+  };
+  const meta = (t: (typeof TOOLS)[number]) => (touchScreen() ? t.touch : t.hint);
+
+  return (
+    <>
+      <aside class="decor build" aria-label="สร้างห้อง">
+        <header>
+          <h2>สร้างห้อง</h2>
+          <button type="button" class="btn sm primary" onClick={onClose}>
+            เสร็จ
+          </button>
+        </header>
+        <div class="build-list">
+          {TOOLS.map((t) => {
+            const on = tool === t.id;
+            return (
+              <section class="build-row" key={t.id} data-on={on ? '1' : '0'}>
+                <button
+                  type="button"
+                  class="build-tool"
+                  aria-label={t.label}
+                  aria-pressed={on}
+                  onClick={() => choose(t.id)}
+                >
+                  <ToolIcon tool={t.id} />
+                  <span>
+                    <b>{t.label}</b>
+                    <small>{on ? meta(t) : t.sub}</small>
+                  </span>
+                </button>
+                {on && options(t.id) && <div class="build-body">{options(t.id)}</div>}
+              </section>
+            );
+          })}
+        </div>
+        {undo && (
+          <div class="build-undo" role="status">
+            <span>ลบ “{undo.name}” แล้ว</span>
+            <button
+              type="button"
+              class="btn xs"
+              onClick={() => {
+                house.send({ t: 'room.undo', id: undo.id });
+                setUndo(null);
+              }}
+            >
+              เลิกลบ
+            </button>
+          </div>
+        )}
+        {planUndo && (
+          <div class="build-undo" role="status">
+            <span>วาง{planById(planUndo)?.name ?? 'ผัง'}แล้ว</span>
+            <button
+              type="button"
+              class="btn xs"
+              data-plan-undo
+              onClick={() => {
+                house.send({ t: 'room.unplan', plan: planUndo });
+                setPlanUndo(null);
+              }}
+            >
+              เลิกวาง
+            </button>
+          </div>
+        )}
+        <div class="build-acts">
+          <button
+            type="button"
+            class="btn sm"
+            disabled={!g && !pick && !(tool === 'edit' && pickedRoom)}
+            onClick={() => (sure ? setSure(false) : world.cancelGhost())}
+          >
+            ยกเลิก
+          </button>
+          <button
+            type="button"
+            class="btn sm primary"
+            disabled={
+              pick
+                ? sure || !!pick.reason
+                : tool === 'edit'
+                  ? !pickedRoom || (g ? !g.ok || !g.pinned : !editChanged)
+                  : !g?.ok || !g.pinned
+            }
+            onClick={() => {
+              if (pick) return setSure(true);
+              if (tool === 'edit') return world.confirmEdit();
+              const plan = g?.tool === 'plan' ? g.plan : '';
+              if (world.confirmGhost() && plan) planSent.current = plan;
+            }}
+          >
+            ยืนยัน
+          </button>
+        </div>
+        <small class="decor-credit">{ROOMS_CREDIT}</small>
+      </aside>
+      <RoomMenu
+        world={world}
+        house={house}
+        myUid={myUid}
+        members={members}
+        onDeleted={(gone) => {
+          setUndo(gone);
+          clearTimeout(undoTimer.current);
+          undoTimer.current = window.setTimeout(() => setUndo(null), UNDO_BAR_MS);
+        }}
+      />
+    </>
+  );
+}
+
+/**
+ * The menu a right-click (long press on touch) on a room opens in build mode. Only what this person may use: the build
+ * tools (staff), lock and plate (the room's owner), give the room (its owner, or staff), delete (staff, with the same
+ * confirm and the same "เลิกลบ" as the ลบ tool).
+ */
+function RoomMenu(props: {
+  world: World;
+  house: HouseSession;
+  myUid: string;
+  members: Member[];
+  onDeleted: (gone: { id: number; name: string }) => void;
+}) {
+  const { world, house, myUid, members } = props;
+  const at = world.roomMenu.value;
+  const [step, setStep] = useState<'' | 'plate' | 'give' | 'del'>('');
+  const [plate, setPlate] = useState('');
+  const [find, setFind] = useState('');
+  const [pick, setPick] = useState('');
+  const room = at ? house.layout.value.rooms.find((r) => r.id === at.id) : undefined;
+  useEffect(() => {
+    setStep('');
+    setFind('');
+    setPick('');
+    setPlate(room?.plate ?? '');
+  }, [at?.id, at?.x, at?.y]);
+  if (!at || !room) return null;
+  const staff = house.role.value !== 'member';
+  const mine = room.priv === true && room.owner === myUid;
+  const items = {
+    build: staff && !(room.owner && room.owner !== myUid && !staff),
+    own: mine,
+    give: room.priv === true && (mine || staff),
+    del: staff,
+  };
+  if (!items.build && !items.own && !items.give && !items.del) return null;
+  const rooms = house.layout.value.rooms;
+  const own = (op: string, extra: Record<string, unknown> = {}) =>
+    house.send({ t: 'room.own', id: room.id, op, ...extra } as never);
+  const close = () => (world.roomMenu.value = null);
+  const name = room.name || `ห้อง ${room.id}`;
+  const people = members
+    .filter((m) => m.uid !== myUid && m.uid !== room.owner)
+    .filter((m) => !find.trim() || m.name.includes(find.trim()));
+  const chosen = members.find((m) => m.uid === pick);
+  const chosenHas = chosen && rooms.find((r) => r.owner === chosen.uid && r.id !== room.id);
+  const vw = typeof innerWidth === 'number' ? innerWidth : 1200;
+  const vh = typeof innerHeight === 'number' ? innerHeight : 800;
+  const style = {
+    left: `${Math.max(8, Math.min(at.x, vw - 250))}px`,
+    top: `${Math.max(8, Math.min(at.y, vh - 330))}px`,
+  };
+  return (
+    <div class="room-menu" role="menu" aria-label={`เมนูห้อง ${name}`} data-room-menu={room.id} style={style}>
+      <div class="rm-who">{mine || room.owner ? plateText(room) : name}</div>
+      {step === '' && (
+        <>
+          {items.build && (
+            <>
+              <button type="button" role="menuitem" onClick={() => world.useRoomTool(room.id, 'edit')}>
+                <Icon name="pen" />
+                ปรับห้อง
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  world.useRoomTool(room.id, 'move');
+                  toast('ลากห้องไปวางที่ใหม่ ของข้างในย้ายตามไปด้วย');
+                }}
+              >
+                <Icon name="swap" />
+                ย้ายห้อง
+              </button>
+            </>
+          )}
+          {items.own && (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  own(room.locked ? 'unlock' : 'lock');
+                  close();
+                }}
+              >
+                <Icon name={room.locked ? 'unlock' : 'lock'} />
+                {room.locked ? 'ปลดล็อก' : 'ล็อก'}
+              </button>
+              <button type="button" role="menuitem" onClick={() => setStep('plate')}>
+                <Icon name="note" />
+                ตั้งชื่อป้าย
+              </button>
+            </>
+          )}
+          {items.give && (
+            <button type="button" role="menuitem" onClick={() => setStep('give')}>
+              <Icon name="userplus" />
+              ยกห้องให้…
+            </button>
+          )}
+          {items.del && (
+            <>
+              <hr />
+              <button type="button" role="menuitem" class="del" onClick={() => setStep('del')}>
+                <Icon name="trash" />
+                ลบห้อง
+              </button>
+            </>
+          )}
+        </>
+      )}
+      {step === 'plate' && (
+        <form
+          class="rm-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            own('plate', { text: plate.trim() });
+            close();
+          }}
+        >
+          <label>
+            ชื่อบนป้ายประตู
+            <input
+              value={plate}
+              maxLength={24}
+              placeholder={`ห้องของ${room.ownerName ?? ''}`}
+              onInput={(e) => setPlate((e.currentTarget as HTMLInputElement).value)}
+            />
+          </label>
+          <div class="rm-acts">
+            <button type="button" class="btn xs" onClick={() => setStep('')}>
+              ยกเลิก
+            </button>
+            <button type="submit" class="btn xs primary">
+              บันทึก
+            </button>
+          </div>
+        </form>
+      )}
+      {step === 'give' && (
+        <div class="rm-form">
+          <input
+            value={find}
+            placeholder="ค้นชื่อสมาชิก"
+            aria-label="ค้นชื่อสมาชิก"
+            onInput={(e) => setFind((e.currentTarget as HTMLInputElement).value)}
+          />
+          <ul class="rm-list">
+            {people.map((m) => (
+              <li key={m.uid}>
+                <button
+                  type="button"
+                  class={pick === m.uid ? 'on' : ''}
+                  aria-pressed={pick === m.uid}
+                  onClick={() => setPick(m.uid)}
+                >
+                  {m.name}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {chosenHas && <small>{chosen?.name} มีห้องอยู่แล้ว จะปล่อยห้องเดิมให้</small>}
+          <div class="rm-acts">
+            <button type="button" class="btn xs" onClick={() => setStep('')}>
+              ยกเลิก
+            </button>
+            <button
+              type="button"
+              class="btn xs primary"
+              disabled={!chosen}
+              onClick={() => {
+                if (!chosen) return;
+                own(mine ? 'transfer' : 'give', { to: chosen.uid, ...(chosenHas ? { swap: true } : {}) });
+                if (mine) toast(`ส่งข้อเสนอโอนห้องให้ ${chosen.name} แล้ว รอเขากดรับ`);
+                close();
+              }}
+            >
+              {mine ? 'ส่งข้อเสนอ' : 'ยกห้อง'}
+            </button>
+          </div>
+        </div>
+      )}
+      {step === 'del' && (
+        <div class="rm-form">
+          <b>
+            ลบห้อง “{name}” ? ของข้างในจะหายไปด้วย กู้คืนได้ภายใน {UNDO_MS / 3_600_000} ชม. (ทางเดินยังอยู่)
+          </b>
+          <div class="rm-acts">
+            <button type="button" class="btn xs" onClick={() => setStep('')}>
+              ยกเลิก
+            </button>
+            <button
+              type="button"
+              class="btn xs danger"
+              data-room-del-ok
+              onClick={() => {
+                world.delPick.value = { kind: 'room', id: room.id, name };
+                const gone = world.confirmDelete();
+                close();
+                if (gone?.kind === 'room') props.onDeleted({ id: gone.id, name: gone.name });
+              }}
+            >
+              ยืนยันลบ
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A real piece of the atlas: a floor patch (3 × 2 tiles) or a wall face (3 × 2 tiles, top cap included). */
+const previewStyle = (kind: 'floor' | 'wall', i: number) => {
+  const it = kind === 'floor' ? floorStyle(i) : wallStyle(i);
+  return {
+    backgroundColor: it.flat,
+    backgroundImage: `url(${ROOMS_CATALOG.atlas})`,
+    backgroundPosition: `-${it.x}px -${it.y}px`,
+  };
+};
+
+/** A row of tile previews for picking a floor or wall style: the real texture, crisp, with its Thai name. */
+function Swatches({
+  label,
+  kind,
+  value,
+  onPick,
+}: {
+  label: string;
+  kind: 'floor' | 'wall';
+  value: number;
+  onPick: (i: number) => void;
+}) {
+  const items = kind === 'floor' ? ROOMS_CATALOG.floors : ROOMS_CATALOG.walls;
+  return (
+    <div class="build-sw">
+      <span>{label}</span>
+      <div class="build-sw-list">
+        {items.map((it, i) => (
+          <button
+            type="button"
+            key={it.id}
+            title={it.name}
+            aria-label={`${label} ${it.name}`}
+            aria-pressed={value === i}
+            onClick={() => onPick(i)}
+          >
+            <i class={`build-tile ${kind}`} style={previewStyle(kind, i)} />
+            <small>{it.name}</small>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** The chosen floor and wall together: a small 6 × 5 tile room that follows the choices. */
+function RoomPreview({ floor, wall }: { floor: number; wall: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const g = ref.current?.getContext('2d');
+    if (!g) return;
+    let alive = true;
+    const f = floorStyle(floor);
+    const w = wallStyle(wall);
+    const paint = (img: HTMLImageElement | null) => {
+      if (!alive) return;
+      g.clearRect(0, 0, 96, 80);
+      const tile = (sx: number, sy: number, h: number, dx: number, dy: number, flat: string) => {
+        if (img) g.drawImage(img, sx, sy, 16, h, dx, dy, 16, h);
+        else {
+          g.fillStyle = flat;
+          g.fillRect(dx, dy, 16, h);
+        }
+      };
+      const ends = [0, 16, 16, 16, 16, 32];
+      for (let c = 0; c < 6; c++) {
+        tile(w.x + ends[c]!, w.y, 32, c * 16, 0, w.flat);
+        tile(w.x + ends[c]!, w.y + 32, 16, c * 16, 64, w.flat);
+      }
+      for (let r = 2; r < 4; r++) {
+        tile(w.x + 64, w.y, 16, 0, r * 16, w.flat);
+        tile(w.x + 64, w.y, 16, 80, r * 16, w.flat);
+        for (let c = 1; c < 5; c++) tile(f.x + 16, f.y + 16, 16, c * 16, r * 16, f.flat);
+      }
+    };
+    paint(null);
+    loadRooms()
+      .then(paint)
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [floor, wall]);
+  return <canvas ref={ref} class="build-room-preview" width={96} height={80} aria-label="ตัวอย่างห้อง" />;
+}
+
+/** One template's picture (the room painted from the atlases), drawn into a canvas that scales to the card. */
+function PrefabThumb({ p }: { p: Prefab }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    let alive = true;
+    const paint = () => {
+      const art = prefabArt(p);
+      const c = ref.current;
+      const g = c?.getContext('2d');
+      if (!alive || !art || !c || !g) return;
+      g.clearRect(0, 0, c.width, c.height);
+      g.drawImage(art, 0, 0);
+    };
+    paint();
+    void prefabArtReady().then(paint);
+    return () => {
+      alive = false;
+    };
+  }, [p]);
+  return <canvas ref={ref} class="prefab-thumb" width={p.w * 16} height={p.h * 16} />;
+}
+
+/** The list of ready-made rooms: a picture, the name and what is in it. */
+function PrefabList({ world }: { world: World }) {
+  const pick = world.prefabPick.value;
+  return (
+    <fieldset class="prefab-list">
+      <legend class="sr-only">ห้องพร้อมใช้</legend>
+      {PREFABS.map((p) => (
+        <button
+          type="button"
+          key={p.id}
+          class="prefab-card"
+          data-prefab={p.id}
+          aria-pressed={pick === p.id}
+          onClick={() => world.setPrefab(p.id)}
+        >
+          <PrefabThumb p={p} />
+          <b>{p.name}</b>
+          <small>
+            {p.w} × {p.h} ช่อง · {p.sub}
+          </small>
+        </button>
+      ))}
+      {PLANS.map((p) => (
+        <button
+          type="button"
+          key={p.id}
+          class="prefab-card plan-card"
+          data-plan={p.id}
+          aria-pressed={world.planPick.value === p.id}
+          onClick={() => world.setPlan(p.id)}
+        >
+          <PlanThumb plan={p} />
+          <b>{p.name}</b>
+          <small>{p.sub}</small>
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
+/** A small picture of a whole plan: its land, corridors and rooms from above, doors on the corridor. */
+function PlanThumb({ plan }: { plan: Plan }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const b = planBoxOf(plan);
+  const K = 4;
+  useEffect(() => {
+    const g = ref.current?.getContext('2d');
+    if (!g) return;
+    g.clearRect(0, 0, b.w * K, b.h * K);
+    const r = (t: { x: number; y: number; w: number; h: number }, c: string) => {
+      g.fillStyle = c;
+      g.fillRect((t.x - b.x) * K, (t.y - b.y) * K, t.w * K, t.h * K);
+    };
+    for (const t of plan.land) r(t, '#2f4a3a');
+    for (const t of plan.corridors) r(t, '#c8a87c');
+    for (const pr of plan.rooms) {
+      const q = planRoom(pr)!;
+      r(
+        q.rect,
+        q.p.private ? '#e4d6a6' : q.p.id === 'office-8' ? '#d3cfd6' : q.p.id === 'pantry' ? '#cdb48f' : '#dcebf2',
+      );
+      g.strokeStyle = '#3a3a50';
+      g.lineWidth = 1;
+      g.strokeRect((q.rect.x - b.x) * K + 0.5, (q.rect.y - b.y) * K + 0.5, q.rect.w * K - 1, q.rect.h * K - 1);
+      for (const d of q.doors) r({ x: d.x, y: d.y, w: Math.max(d.w, 2), h: Math.max(d.h, 2) }, '#c8a87c');
+    }
+  }, [plan, b.x, b.y, b.w, b.h]);
+  return <canvas ref={ref} class="prefab-thumb plan-thumb" width={b.w * K} height={b.h * K} />;
+}
+const planBoxOf = (plan: Plan) => planBounds(plan);

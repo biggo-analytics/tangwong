@@ -1,0 +1,47 @@
+# tv studio (23_Television_and_Film_Studio_SIngles), ice cream (24), shooting range (25)
+tv 1 | camera-tripod | กล้องถ่ายภาพยนตร์ขาตั้ง | film camera on tripod | studio | kw:กล้อง,camera
+tv 3 | camera-studio | กล้องสตูดิโอตัวใหญ่ | big studio camera | studio | kw:กล้อง,camera
+tv 7 | mic-stand-studio | ไมโครโฟนยืนสตูดิโอ | studio standing mic | studio | kw:ไมค์,mic
+tv 8 | studio-light-1 | ไฟสตูดิโอขาตั้ง | studio light stand | light | lamp kw:ไฟ
+tv 10 | studio-light-2 | ไฟสตูดิโอขาตั้งตัวสูง | tall studio light stand | light | lamp kw:ไฟ
+tv 24 | greenscreen | ฉากกรีนสกรีน | green screen | studio | kw:ฉาก,green
+tv 15 | greenscreen-small | ฉากกรีนสกรีนเล็ก | small green screen | studio | kw:ฉาก,green
+tv 28 | armchair-studio-brown | เก้าอี้นวมสตูดิโอสีน้ำตาล | brown studio armchair | seat | sit kw:armchair
+tv 29 | armchair-studio-white | เก้าอี้นวมสตูดิโอสีขาว | white studio armchair | seat | sit kw:armchair
+tv 30 | armchair-studio-grey | เก้าอี้นวมสตูดิโอสีเทา | grey studio armchair | seat | sit kw:armchair
+tv 31 | armchair-studio-gold | เก้าอี้นวมสตูดิโอสีทอง | gold studio armchair | seat | sit kw:armchair
+tv 32 | stool-lips-red | สตูลริมฝีปากสีแดง | red lips stool | seat | sit kw:stool
+tv 33 | stool-lips-blue | สตูลริมฝีปากสีฟ้า | blue lips stool | seat | sit kw:stool
+tv 34 | stool-lips-green | สตูลริมฝีปากสีเขียว | green lips stool | seat | sit kw:stool
+tv 41 | tv-wall-black | จอทีวีสีดำติดผนัง | black wall TV | wall | kw:ทีวี,tv
+tv 48 | tv-wall-people | ทีวีติดผนังภาพคน | wall TV (people) | wall | kw:ทีวี,tv
+tv 50 | tv-wall-game | ทีวีติดผนังภาพเกม | wall TV (game) | wall | kw:ทีวี,tv
+tv 52 | tv-wall-street | ทีวีติดผนังภาพถนน | wall TV (street) | wall | kw:ทีวี,tv
+tv 75 | curtain-blue | ม่านลายทางสีฟ้า | blue striped curtain | wall | kw:ม่าน
+tv 77 | curtain-red | ม่านลายทางสีแดง | red striped curtain | wall | kw:ม่าน
+tv 79 | curtain-green | ม่านลายทางสีเขียว | green striped curtain | wall | kw:ม่าน
+ice 1 | icecream-cart-1 | รถเข็นไอศกรีมสีเทา | grey ice cream cart | shop | kw:ไอศกรีม
+ice 3 | icecream-cart-2 | รถเข็นไอศกรีมเตี้ย | low ice cream cart | shop | kw:ไอศกรีม
+ice 12 | icecream-menu-pink | ป้ายเมนูไอศกรีมสีชมพูกลม | pink menu board (rounded) | wall | kw:ไอศกรีม,เมนู
+ice 13 | icecream-menu-yellow | ป้ายเมนูไอศกรีมสีเหลืองกลม | yellow menu board (rounded) | wall | kw:ไอศกรีม,เมนู
+ice 14 | icecream-menu-pink2 | ป้ายเมนูไอศกรีมสีชมพูเหลี่ยม | pink menu board | wall | kw:ไอศกรีม,เมนู
+ice 15 | icecream-menu-yellow2 | ป้ายเมนูไอศกรีมสีเหลืองเหลี่ยม | yellow menu board | wall | kw:ไอศกรีม,เมนู
+ice 16 | icecream-hearts | โคนไอศกรีมรูปหัวใจ | heart ice cream cones | shop | eat kw:ไอศกรีม
+ice 17 | icecream-hearts-2 | โคนไอศกรีมรูปหัวใจซอสสตรอว์เบอร์รี | heart cones with strawberry | shop | eat kw:ไอศกรีม
+ice 27 | icecream-case-1 | ตู้ไอศกรีมหน้ากระจกเหลืองแดง | ice cream case (yellow red) | shop | kw:ไอศกรีม
+ice 28 | icecream-case-2 | ตู้ไอศกรีมหน้ากระจกฟ้าชมพู | ice cream case (blue pink) | shop | kw:ไอศกรีม
+ice 30 | icecream-case-3 | ตู้ไอศกรีมหน้ากระจกครีมส้ม | ice cream case (cream orange) | shop | kw:ไอศกรีม
+ice 32 | icecream-case-4 | ตู้ไอศกรีมหน้ากระจกช็อกโกแลต | ice cream case (chocolate) | shop | kw:ไอศกรีม
+ice 34 | icecream-case-5 | ตู้ไอศกรีมหน้ากระจกเขียวส้ม | ice cream case (green orange) | shop | kw:ไอศกรีม
+ice 54 | icecream-case-single | ตู้ไอศกรีมแคบ | slim ice cream case | shop | kw:ไอศกรีม
+ice 74 | icecream-machine | เครื่องทำไอศกรีมหัวใจ | heart ice cream machine | shop | kw:ไอศกรีม
+ice 76 | chair-ice-shop | เก้าอี้ร้านไอศกรีม | ice cream shop chair | seat | sit turns:77 faces:left,right kw:chair
+ice 80 | table-ice-1 | โต๊ะไอศกรีมแก้วสีเหลือง | table with ice cream (yellow) | shop | kw:ไอศกรีม
+ice 86 | table-ice-2 | โต๊ะไอศกรีมแก้วสีชมพู | table with ice cream (pink) | shop | kw:ไอศกรีม
+ice 90 | table-ice-3 | โต๊ะไอศกรีมแก้วเหลืองขาตั้ง | table with ice cream cup | shop | kw:ไอศกรีม
+ice 94 | table-ice-4 | โต๊ะไอศกรีมแก้วสีแดง | table with ice cream (red) | shop | kw:ไอศกรีม
+ice 100 | counter-ice-pink | เคาน์เตอร์ร้านไอศกรีมสีชมพู | pink ice cream counter | shop | kw:เคาน์เตอร์
+ice 101 | counter-ice-cups | เคาน์เตอร์ร้านไอศกรีมมีแก้ว | ice cream counter with cups | shop | kw:เคาน์เตอร์
+ice 102 | counter-ice-cones | เคาน์เตอร์ร้านไอศกรีมมีโคน | ice cream counter with cones | shop | kw:เคาน์เตอร์
+shoot 11 | range-monitor-headset | จอพร้อมหูฟัง | monitor with headset | jail | kw:จอ
+shoot 12 | range-monitor | จอควบคุมเล็ก | small control monitor | jail | kw:จอ

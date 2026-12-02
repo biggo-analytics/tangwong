@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="th" data-v="a">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ตั้งวง · office จำลอง (mockup)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600&family=Kanit:wght@500;600;700&family=Mitr:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* ---------- tokens ----------
+     panel cream, ink outline, 12px radius, 2px border, hard 3px shadow (no blur) */
+  :root {
+    --paper: #fbf3df;
+    --paper2: #f3e7c9;
+    --page: #eadcb8;
+    --ink: #343246;
+    --ink2: #666175;
+    --line: rgba(52, 50, 70, 0.14);
+    --line2: rgba(52, 50, 70, 0.34);
+    --r: 12px;
+    --rs: 8px;
+    --bd: 2px solid #343246;
+    --sh: 0 3px 0 rgba(52, 50, 70, 0.35);
+    --green-soft: #d9ecc8;
+    --green-ink: #2f5a2a;
+    --red: #e8665e;
+    --pri: #23867f;
+    --pri-ink: #fffaf0;
+    --pri-soft: #cfe8df;
+    --hi: #f5c04e;
+    --hi-soft: #fbe6ae;
+    --hi-ink: #4b3410;
+    --head: "Kanit", "Anuphan", sans-serif;
+    --body: "Anuphan", "Kanit", sans-serif;
+  }
+  /* ข: amber primary + teal highlight, Mitr headings */
+  [data-v="b"] {
+    --pri: #f0b03c;
+    --pri-ink: #343246;
+    --pri-soft: #fbe6ae;
+    --hi: #43a399;
+    --hi-soft: #cfe8df;
+    --hi-ink: #14423d;
+    --head: "Mitr", "Anuphan", sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body { background: var(--page); color: var(--ink); font: 400 14px/1.45 var(--body); -webkit-font-smoothing: antialiased; overflow: hidden; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  button:focus-visible { outline: 3px solid #2f7fd0; outline-offset: 2px; }
+  ul { list-style: none; padding: 0; }
+  .pi { display: block; flex: none; line-height: 0; }
+  .pi svg { display: block; }
+
+  /* ---------- shell ---------- */
+  .app { height: 100vh; padding: 16px; display: grid; grid-template-columns: 72px 320px 1fr; gap: 12px; position: relative; }
+  .panel { background: var(--paper); border: var(--bd); border-radius: var(--r); box-shadow: var(--sh); }
+
+  /* rail */
+  .rail { display: flex; flex-direction: column; align-items: center; padding: 12px 0; gap: 4px; }
+  .rb-item { width: 60px; padding: 6px 0 4px; border-radius: var(--r); display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; font-weight: 500; color: var(--ink2); position: relative; }
+  .rb-item:hover { background: var(--paper2); }
+  .rb-item.on { background: var(--paper2); color: var(--ink); }
+  .rb-item .badge { position: absolute; top: 2px; right: 6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--red); color: #fff; font-size: 12px; font-weight: 600; display: grid; place-items: center; border: 2px solid var(--paper); line-height: 1; }
+  .rail .grow { flex: 1; }
+  .rail .me { width: 52px; height: 52px; border-radius: var(--r); background: var(--pri-soft); display: grid; place-items: center; }
+
+  /* side panel */
+  .side { display: flex; flex-direction: column; min-height: 0; position: relative; }
+  .sidehead { padding: 18px 20px 14px; position: relative; }
+  .nameline { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .nameline h1 { font: 600 22px/1.3 var(--head); letter-spacing: 0.1px; }
+  .ghost { width: 36px; height: 36px; border-radius: var(--r); display: grid; place-items: center; color: var(--ink2); }
+  .ghost:hover, .ghost[aria-expanded="true"] { background: var(--paper2); }
+  .online { margin-top: 2px; display: flex; align-items: center; gap: 8px; color: var(--ink2); font-size: 14px; }
+  .dot { border-radius: 50%; background: #4fb06a; border: 2px solid var(--ink); box-sizing: content-box; width: 7px; height: 7px; }
+  .badges { margin-top: 12px; display: flex; align-items: center; gap: 8px; }
+  .tag { height: 24px; padding: 0 9px; border-radius: var(--rs); font-size: 12.5px; font-weight: 500; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .tag.ok { background: var(--green-soft); color: var(--green-ink); }
+  .tag.hi { background: var(--hi-soft); color: var(--hi-ink); }
+  .tag.mute { background: var(--paper2); color: var(--ink2); }
+  .badges .sp { flex: 1; }
+  .btn { height: 36px; padding: 0 14px; border-radius: var(--r); font-weight: 600; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; border: 2px solid var(--line2); background: var(--paper2); color: var(--ink); }
+  .btn:hover { border-color: var(--ink); }
+  .btn.pri { background: var(--pri); color: var(--pri-ink); border-color: var(--ink); }
+  .btn.pri:hover { filter: brightness(0.96); }
+  .btn.sm { height: 30px; padding: 0 10px; font-size: 13px; }
+
+  .list { flex: 1; min-height: 0; overflow: auto; padding: 4px 20px 0; border-top: 2px solid var(--line); scrollbar-width: thin; }
+  .listhead { display: flex; align-items: baseline; justify-content: space-between; padding: 10px 0 2px; }
+  .listhead h2 { font: 600 15px/1.3 var(--head); }
+  .listhead span { font-size: 13px; color: var(--ink2); }
+  .row { display: grid; grid-template-columns: 44px 1fr auto; column-gap: 12px; align-items: center; padding: 11px 0; border-top: 2px solid var(--line); }
+  .row:first-of-type { border-top: 0; }
+  .tile { width: 44px; height: 44px; border-radius: var(--r); background: var(--paper2); display: grid; place-items: center; }
+  .rt b { display: flex; align-items: center; gap: 8px; font: 600 16px/1.3 var(--head); }
+  .rt small { display: block; font-size: 13px; color: var(--ink2); line-height: 1.4; }
+  .meta { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .acts { grid-column: 2 / 4; margin-top: 10px; display: flex; gap: 8px; }
+  .acts .btn { flex: 1; }
+
+  .radio { margin: 0 20px; padding: 10px 0; border-top: 2px solid var(--line); display: flex; gap: 12px; align-items: center; }
+  .play { width: 44px; height: 44px; border-radius: var(--r); background: var(--pri); border: var(--bd); display: grid; place-items: center; flex: none; }
+  .radio b { display: block; font: 600 15px/1.3 var(--head); }
+  .radio small { font-size: 13px; color: var(--ink2); }
+  .foot { margin: 0 20px; padding: 2px 0 10px; display: flex; gap: 4px; }
+  .link { height: 36px; padding: 0 10px 0 6px; border-radius: var(--r); display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--ink2); font-weight: 500; }
+  .link:hover { background: var(--paper2); color: var(--ink); }
+
+  /* popover menu (rare actions live here) */
+  .menu { position: absolute; top: 58px; right: 14px; width: 268px; padding: 6px; z-index: 30; display: none; }
+  .menu.show { display: block; }
+  .mi { width: 100%; display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 8px; text-align: left; min-height: 48px; }
+  .mi:hover { background: var(--paper2); }
+  .mi span b { display: block; font-weight: 600; font-size: 14.5px; line-height: 1.3; }
+  .mi span small { display: block; font-size: 12.5px; color: var(--ink2); line-height: 1.3; }
+  .mi.danger b { color: #b33f3a; }
+  .mdiv { height: 2px; background: var(--line); margin: 4px 6px; }
+
+  /* ---------- map ---------- */
+  .map { position: relative; border: var(--bd); border-radius: var(--r); box-shadow: var(--sh); overflow: hidden; background: #1f3e35 url(/src/art/pilot/cozy-map.png) -14px -100px no-repeat; image-rendering: pixelated; min-width: 0; }
+  .top { position: absolute; top: 14px; left: 14px; right: 14px; display: flex; align-items: flex-start; gap: 10px; pointer-events: none; }
+  .top > * { pointer-events: auto; }
+  .top .sp { flex: 1; pointer-events: none; }
+  .pill { height: 48px; padding: 0 16px 0 8px; display: flex; align-items: center; gap: 4px; }
+  .pill b { font: 600 15px/1 var(--head); }
+  .pill i.sep { width: 2px; height: 20px; background: var(--line); margin: 0 8px; }
+  .pill span { color: var(--ink2); font-size: 13.5px; }
+  .pill .pw { width: 32px; height: 32px; display: grid; place-items: center; }
+  .iconbtn { width: 48px; height: 48px; display: grid; place-items: center; position: relative; }
+  .iconbtn .badge { position: absolute; top: -6px; right: -6px; min-width: 22px; height: 22px; border-radius: 11px; background: var(--red); color: #fff; font-size: 12.5px; font-weight: 600; display: grid; place-items: center; border: 2px solid var(--ink); line-height: 1; }
+  .chips { height: 48px; padding: 0 16px 0 8px; display: flex; align-items: center; gap: 6px; }
+  .chips b { font: 600 17px/1 var(--head); }
+  .chips span { color: var(--ink2); font-size: 13.5px; }
+  .group { height: 48px; padding: 2px; display: flex; align-items: center; }
+  .group button { width: 44px; height: 44px; border-radius: 10px; display: grid; place-items: center; }
+  .group button:hover { background: var(--paper2); }
+  .group .gd { width: 2px; height: 24px; background: var(--line); }
+  .menubtn { display: none; }
+
+  /* dock */
+  .dock { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 6px; display: flex; align-items: center; gap: 2px; white-space: nowrap; }
+  .me-card { display: flex; align-items: center; gap: 10px; padding: 4px 14px 4px 4px; border-radius: var(--r); text-align: left; }
+  .me-card:hover { background: var(--paper2); }
+  .av { width: 48px; height: 48px; border-radius: var(--r); background: var(--pri-soft); display: grid; place-items: center; flex: none; }
+  .me-card b { display: block; font: 600 15px/1.2 var(--head); }
+  .me-card small { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink2); }
+  .dk { width: 62px; height: 62px; border-radius: var(--r); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 12px; font-weight: 500; color: var(--ink); }
+  .dk:hover { background: var(--paper2); }
+  .dk.main { background: var(--pri); color: var(--pri-ink); border: var(--bd); width: 68px; height: 62px; margin: 0 2px; font-weight: 600; }
+  .dk.main:hover { filter: brightness(0.96); }
+  .dk .pi { margin-bottom: -1px; }
+  .vd { width: 2px; height: 36px; background: var(--line); margin: 0 6px; flex: none; }
+
+  /* view switcher (mockup only) */
+  .vsw { position: fixed; right: 12px; bottom: 12px; z-index: 99; display: flex; gap: 4px; padding: 4px; background: #fff; border: 2px solid var(--ink); border-radius: 12px; font-size: 13px; }
+  .vsw a { padding: 4px 10px; border-radius: 8px; color: var(--ink); text-decoration: none; }
+  .vsw a:hover { background: var(--paper2); }
+  .bare .vsw { display: none; }
+
+  .phones { height: 100vh; display: flex; gap: 24px; align-items: center; justify-content: center; background: var(--page); }
+  .phones iframe { width: 390px; height: 844px; border: 2px solid var(--ink); border-radius: 28px; background: #fff; }
+
+  /* ---------- mobile ---------- */
+  .mnav, .scrim { display: none; }
+  @media (max-width: 700px) {
+    .app { display: block; padding: 0; }
+    .rail { display: none; }
+    .map { position: absolute; inset: 0; border: 0; border-radius: 0; box-shadow: none; background-position: -400px -70px; }
+    .side { position: absolute; z-index: 40; left: 0; top: 0; bottom: 0; width: 336px; max-width: 88vw; border-radius: 0 var(--r) var(--r) 0; border-left: 0; transform: translateX(-104%); transition: transform 0.22s ease-out; }
+    .side.open { transform: none; }
+    .scrim { display: block; position: absolute; inset: 0; z-index: 35; background: rgba(52, 50, 70, 0.38); opacity: 0; pointer-events: none; transition: opacity 0.22s; }
+    .scrim.show { opacity: 1; pointer-events: auto; }
+    .mnav { display: grid; grid-template-columns: repeat(5, 1fr); padding: 4px 10px 10px; gap: 2px; border-top: 2px solid var(--line); }
+    .mnav .rb-item { width: auto; }
+    .sidehead { padding: 18px 18px 14px; }
+    .list { padding: 4px 18px 0; }
+    .radio, .foot { margin: 0 18px; }
+    .ghost { width: 44px; height: 44px; }
+    .menubtn { display: grid; }
+    .top { top: 12px; left: 12px; right: 12px; gap: 8px; }
+    .pill span, .pill i.sep, .group, .chips span { display: none; }
+    .pill { flex: 0 1 auto; min-width: 0; }
+    .chips { padding: 0 12px 0 6px; }
+    .dsk { display: none !important; }
+    .dock { left: 8px; right: 8px; bottom: 12px; transform: none; justify-content: space-between; padding: 5px; }
+    .me-card { padding: 0; }
+    .me-card div { display: none; }
+    .dk { width: 52px; }
+    .dk.main { width: 60px; }
+    .vd { display: none; }
+    .menu { right: 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .side, .scrim { transition: none; } }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<template id="tpl">
+<div class="app">
+  <nav class="rail panel" aria-label="เมนูบ้าน" id="rail"></nav>
+
+  <aside class="side panel" id="side" aria-label="คนและวงในบ้าน">
+    <div class="sidehead">
+      <div class="nameline">
+        <h1>บ้านถ่ายรูป</h1>
+        <button type="button" class="ghost" id="mbtn" aria-label="เมนูบ้าน" aria-haspopup="menu" aria-expanded="false"><i class="pi" data-i="more" data-s="16"></i></button>
+      </div>
+      <div class="online"><span class="dot"></span>ออนไลน์ 2 คน · สมาชิก 2 คน</div>
+      <div class="badges">
+        <span class="tag ok">เชื่อมต่อแล้ว</span>
+        <span class="tag hi">เจ้าของบ้าน</span>
+        <span class="sp"></span>
+        <button type="button" class="btn sm"><i class="pi" data-i="plus" data-s="16"></i>ชวน</button>
+      </div>
+
+      <div class="menu panel" id="menu">
+        <button type="button" class="mi" role="menuitem"><i class="pi" data-i="pencil" data-s="16"></i><span><b>แก้ไขบ้าน</b><small>แต่งบ้าน จัดของ</small></span></button>
+        <button type="button" class="mi" role="menuitem"><i class="pi" data-i="plus" data-s="16"></i><span><b>สร้างห้อง</b><small>ห้องคุยใหม่ในบ้าน</small></span></button>
+        <button type="button" class="mi" role="menuitem"><i class="pi" data-i="games" data-s="16"></i><span><b>จัดวง</b><small>เปิดหรือปิดวงเกมของบ้าน</small></span></button>
+        <button type="button" class="mi" role="menuitem"><i class="pi" data-i="gear" data-s="16"></i><span><b>ตั้งค่าบ้าน</b><small>สิทธิ์ผู้ช่วย ชื่อบ้าน</small></span></button>
+        <div class="mdiv"></div>
+        <button type="button" class="mi danger" role="menuitem"><i class="pi" data-i="door" data-s="16"></i><span><b>ออกจากบ้านนี้</b></span></button>
+      </div>
+    </div>
+
+    <div class="list">
+      
+      <ul>
+        <li class="row">
+          <span class="tile"><i class="pi" data-i="meeting"></i></span>
+          <div class="rt"><b>ห้องประชุม<span class="tag hi">ว่าง</span></b><small>ในห้อง 0/8 คน · มีไวท์บอร์ด</small>
+            </div>
+          <span></span>
+          <div class="acts"><button type="button" class="btn">นั่งในห้อง</button><button type="button" class="btn pri">ประชุมออนไลน์</button></div>
+        </li>
+        <li class="row">
+          <span class="tile"><i class="pi" data-i="lock"></i></span>
+          <div class="rt"><b>ห้องกระซิบ</b><small>ล็อกได้ · คนนอกไม่ได้ยิน</small></div>
+          <span class="tag hi">ว่าง</span>
+        </li>
+        <li class="row">
+          <span class="tile"><i class="pi" data-i="games"></i></span>
+          <div class="rt"><b>วงป๊อกเด้ง</b><small>0/6 คน · ลง 10–500 ชิป</small>
+            </div>
+          <button type="button" class="btn pri">เข้าวง</button>
+        </li>
+        <li class="row">
+          <span class="tile"><i class="pi" data-i="spade"></i></span>
+          <div class="rt"><b>วงดัมมี่</b><small>0/4 คน · ถึง 500 แต้ม</small>
+            </div>
+          <button type="button" class="btn pri">เข้าวง</button>
+        </li>
+        <li class="row">
+          <span class="tile"><i class="pi" data-i="ox"></i></span>
+          <div class="rt"><b>วงโอเอ็กซ์</b><small>1/2 คน · รอคู่แข่ง</small>
+            </div>
+          <button type="button" class="btn pri">เข้าวง</button>
+        </li>
+        <li class="row">
+          <span class="tile"><i class="pi" data-i="tv"></i></span>
+          <div class="rt"><b>มุมทีวี</b><small>นั่งดูด้วยกัน</small></div>
+          <span class="tag mute">0 คน</span>
+        </li>
+        <li class="row">
+          <span class="tile"><i class="pi" data-i="hammock"></i></span>
+          <div class="rt"><b>เปลญวน</b><small>นอนพัก ไม่มีใครรบกวน</small></div>
+          <span class="tag mute">0 คน</span>
+        </li>
+      </ul>
+    </div>
+
+    <div class="radio">
+      <button type="button" class="play" aria-label="เปิดวิทยุใต้ถุน"><i class="pi" data-i="play"></i></button>
+      <div><b>วิทยุใต้ถุน</b><small>ลูกทุ่ง 8 บิต · กดฟัง</small></div>
+    </div>
+    <div class="foot">
+      <button type="button" class="link"><i class="pi" data-i="gear" data-s="16"></i>ตั้งค่าเสียง</button>
+      <button type="button" class="link"><i class="pi" data-i="help" data-s="16"></i>วิธีเล่น</button>
+    </div>
+    <nav class="mnav" id="mnav" aria-label="เมนูบ้าน (มือถือ)"></nav>
+  </aside>
+
+  <main class="map" aria-label="แผนที่บ้าน">
+    <div class="top">
+      <button type="button" class="panel iconbtn menubtn" id="mob-menu" aria-label="เปิดเมนูบ้าน"><i class="pi" data-i="menu"></i></button>
+      <div class="panel pill"><span class="pw"><i class="pi" data-i="pin" data-s="16"></i></span><b>ห้องนั่งเล่น</b><i class="sep"></i><span>ยังไม่มีใครอยู่ใกล้</span></div>
+      <span class="sp"></span>
+      <button type="button" class="panel iconbtn" aria-label="แจ้งเตือน 1 รายการ"><i class="pi" data-i="bell"></i><span class="badge">1</span></button>
+      <div class="panel chips"><i class="pi" data-i="coin"></i><b>1,510</b><span>ชิป</span></div>
+      <div class="panel group">
+        <button type="button" aria-label="สลับกลางวันกลางคืน"><i class="pi" data-i="moon"></i></button><i class="gd"></i>
+        <button type="button" aria-label="กลับไปที่ตัวเอง"><i class="pi" data-i="locate"></i></button><i class="gd"></i>
+        <button type="button" aria-label="ซูมออก"><i class="pi" data-i="minus"></i></button><i class="gd"></i>
+        <button type="button" aria-label="ซูมเข้า"><i class="pi" data-i="plus"></i></button>
+      </div>
+    </div>
+
+    <div class="dock panel" role="toolbar" aria-label="แถบควบคุม" id="dock"></div>
+  </main>
+  <div class="scrim" id="scrim"></div>
+</div>
+</template>
+
+<script>
+/* ---------- tiny pixel-icon engine ----------
+   Every icon is hand-drawn on a 16x16 grid from rects/discs/spans, kept inside 1..14,
+   then a 1px outline (#343246) is added automatically. So every icon has the same
+   padding, the same outline weight and sits dead-centre in its box.
+   Rendered only at 1x (16) or 2x (32) so pixels stay crisp. */
+const PAL = { O: '#343246', Y: '#f5c04e', D: '#d9922f', R: '#e8665e', r: '#b7433f', T: '#43a399', t: '#2d746e',
+  B: '#6fb0e0', b: '#4378b3', G: '#86c76e', g: '#4f9150', P: '#f4a6b8', N: '#a8734a', n: '#7a4f33',
+  W: '#fffaf0', K: '#c5c1d0', k: '#8f8ba0', S: '#f3c9a0' };
+
+function draw(fn) {
+  const g = Array.from({ length: 16 }, () => Array(16).fill(null));
+  const A = {
+    p(c, x, y) { if (x >= 0 && y >= 0 && x < 16 && y < 16) g[y][x] = c; },
+    r(c, x, y, w, h) { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) A.p(c, i, j); },
+    rr(c, x, y, w, h) { // rect with the four corner pixels left out
+      if (h < 3 || w < 3) return A.r(c, x, y, w, h);
+      A.r(c, x + 1, y, w - 2, 1); A.r(c, x, y + 1, w, h - 2); A.r(c, x + 1, y + h - 1, w - 2, 1);
+    },
+    d(c, cx, cy, rad) { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++)
+      if ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= rad * rad) A.p(c, x, y); },
+    rows(c, y0, list) { list.forEach((s, k) => { if (!s) return;
+      (Array.isArray(s[0]) ? s : [s]).forEach(([a, b]) => { A.r(c, a, y0 + k, b - a + 1, 1); }); }); },
+    f(fnc) { for (let y = 1; y < 15; y++) for (let x = 1; x < 15; x++) { const c = fnc(x, y); if (c) A.p(c, x, y); } },
+  };
+  fn(A);
+  const src = g.map((r) => r.slice());
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    if (src[y][x]) continue;
+    if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => src[y + dy]?.[x + dx])) g[y][x] = 'O';
+  }
+  return g;
+}
+
+const ICONS = {
+  home: (a) => { a.rows('R', 1, [[7, 8], [6, 9], [4, 11], [3, 12], [2, 13]]); a.r('r', 2, 5, 12, 1);
+    a.r('W', 3, 6, 10, 8); a.r('N', 7, 9, 3, 5); a.r('Y', 4, 8, 2, 2); a.r('Y', 11, 8, 1, 2); },
+  calendar: (a) => { a.rr('W', 2, 3, 12, 11); a.r('R', 2, 3, 12, 3); a.p(null, 2, 3); a.p(null, 13, 3);
+    a.r('K', 5, 1, 2, 3); a.r('K', 9, 1, 2, 3);
+    [4, 7].forEach((x) => { [8, 11].forEach((y) => { a.r('t', x, y, 2, 2); }); }); a.r('R', 10, 8, 2, 2); a.r('Y', 10, 11, 2, 2); },
+  trophy: (a) => { a.r('D', 2, 3, 2, 3); a.r('D', 12, 3, 2, 3); a.rr('Y', 4, 2, 8, 7); a.r('D', 7, 9, 2, 2);
+    a.rr('N', 4, 11, 8, 3); a.r('W', 5, 3, 1, 3); },
+  board: (a) => { a.rr('Y', 2, 2, 12, 12); a.r('D', 4, 6, 8, 1); a.r('D', 4, 8, 8, 1); a.r('D', 4, 10, 5, 1); a.r('R', 7, 1, 2, 3); },
+  meeting: (a) => { a.rr('T', 2, 7, 5, 5); a.rr('B', 9, 7, 5, 5); a.d('S', 4.5, 5, 2.3); a.d('S', 11.5, 5, 2.3);
+    a.r('n', 3, 3, 3, 1); a.r('n', 10, 3, 3, 1); a.rr('N', 1, 10, 14, 4); a.r('D', 2, 10, 12, 1); },
+  members: (a) => { a.d('S', 11.5, 4.5, 2.3); a.rr('P', 9, 7, 6, 7); a.rr('T', 1, 8, 9, 6); a.d('S', 5.5, 5.5, 2.9);
+    a.r('n', 3, 3, 5, 2); },
+  mic: (a) => { a.r('k', 7, 10, 2, 2); a.rr('k', 4, 12, 8, 2); a.rr('B', 4, 1, 8, 10);
+    a.r('b', 5, 4, 6, 1); a.r('b', 5, 6, 6, 1); a.r('b', 5, 8, 6, 1); a.r('W', 5, 2, 1, 1); },
+  cam: (a) => { a.rr('B', 1, 4, 9, 8); a.r('b', 2, 10, 7, 1); a.r('T', 11, 6, 2, 4); a.r('T', 13, 5, 1, 6); a.r('W', 3, 6, 2, 1); },
+  focus: (a) => { a.r('T', 5, 2, 6, 1); a.r('T', 3, 3, 2, 1); a.r('T', 11, 3, 2, 1); a.r('T', 2, 4, 2, 3); a.r('T', 12, 4, 2, 3);
+    a.rr('R', 1, 7, 4, 7); a.rr('R', 11, 7, 4, 7); a.r('r', 3, 9, 1, 3); a.r('r', 11, 9, 1, 3); },
+  share: (a) => { a.rr('B', 1, 2, 14, 9); a.r('W', 2, 3, 12, 6); a.rows('T', 4, [[7, 8], [6, 9], [5, 10], [7, 8], [7, 8]]);
+    a.r('k', 7, 11, 2, 2); a.r('k', 4, 13, 8, 1); },
+  throw: (a) => { a.d('R', 8, 9, 5.5); a.r('W', 4, 6, 1, 2); a.r('W', 5, 6, 1, 1); a.rr('G', 5, 2, 6, 2); a.r('g', 7, 1, 2, 1); },
+  emote: (a) => { a.d('Y', 8, 8, 6.2); a.r('O', 5, 6, 2, 2); a.r('O', 9, 6, 2, 2); a.r('O', 5, 10, 1, 1); a.r('O', 6, 11, 4, 1);
+    a.r('O', 10, 10, 1, 1); a.r('P', 3, 9, 2, 1); a.r('P', 11, 9, 2, 1); },
+  games: (a) => { a.rr('B', 2, 4, 8, 10); a.r('b', 4, 7, 4, 1); a.r('b', 4, 9, 4, 1); a.rr('W', 6, 2, 8, 10);
+    a.rows('R', 5, [[[7, 8], [10, 11]], [7, 11], [8, 10], [9, 9]]); },
+  spade: (a) => { a.rr('Y', 2, 3, 8, 11); a.rr('W', 6, 2, 8, 10);
+    a.rows('O', 4, [[9, 10], [8, 11], [7, 12], [7, 12], [7, 12], [9, 10], [8, 11]]); },
+  ox: (a) => { a.rr('W', 1, 1, 14, 14); a.r('K', 5, 1, 1, 14); a.r('K', 10, 1, 1, 14); a.r('K', 1, 5, 14, 1); a.r('K', 1, 10, 14, 1);
+    [[2, 2], [3, 3], [3, 2], [2, 3], [11, 11], [12, 12], [12, 11], [11, 12]].forEach(([x, y]) => { a.p('R', x, y); });
+    [[7, 6], [8, 6], [6, 7], [9, 7], [6, 8], [9, 8], [7, 9], [8, 9]].forEach(([x, y]) => { a.p('b', x, y); }); },
+  call: (a) => { a.rows('G', 4, [[4, 11], [2, 13], [2, 13], [[2, 5], [10, 13]], [[2, 5], [10, 13]], [[2, 4], [11, 13]]]);
+    a.r('g', 4, 4, 8, 1); a.r('W', 5, 5, 1, 1); a.r('g', 2, 9, 3, 1); a.r('g', 11, 9, 3, 1); },
+  chat: (a) => { a.rr('T', 1, 2, 14, 9); a.rows('T', 11, [[4, 6], [4, 5], [4, 4]]);
+    a.r('W', 4, 6, 2, 2); a.r('W', 7, 6, 2, 2); a.r('W', 10, 6, 2, 2); },
+  more: (a) => { a.d('R', 3.5, 8, 1.8); a.d('Y', 8, 8, 1.8); a.d('T', 12.5, 8, 1.8); },
+  bell: (a) => { a.rows('Y', 2, [[6, 9], [5, 10], [4, 11], [4, 11], [4, 11], [4, 11], [4, 11], [4, 11], [3, 12], [2, 13]]);
+    a.r('D', 2, 11, 12, 1); a.r('D', 7, 1, 2, 1); a.r('W', 5, 4, 1, 3); a.rr('R', 6, 12, 4, 2); },
+  coin: (a) => { a.d('Y', 8, 8, 6.3); a.d('D', 8, 8, 3.6); a.d('Y', 8, 8, 2.4); a.r('W', 4, 5, 1, 2); },
+  moon: (a) => { a.d('Y', 8, 8, 6); a.d(null, 11, 6, 4.6); a.r('W', 4, 7, 1, 2); },
+  locate: (a) => { a.r('t', 7, 1, 2, 2); a.r('t', 7, 13, 2, 2); a.r('t', 1, 7, 2, 2); a.r('t', 13, 7, 2, 2);
+    a.d('T', 8, 8, 5.6); a.d('W', 8, 8, 3.6); a.d('R', 8, 8, 1.8); },
+  plus: (a) => { a.r('T', 7, 3, 2, 10); a.r('T', 3, 7, 10, 2); },
+  minus: (a) => { a.r('T', 3, 7, 10, 2); },
+  pin: (a) => { a.d('R', 8, 6, 4.6); a.rows('R', 9, [[6, 9], [6, 9], [7, 8], [7, 8], [7, 8]]); a.d('W', 8, 6, 1.8); },
+  pencil: (a) => { a.f((x, y) => { const s = x + y, d = x - y;
+    if (s < 14 || s > 16 || d < -10 || d > 10) return null;
+    if (d <= -8) return s === 15 ? 'n' : null;
+    if (d <= -5) return s === 15 ? 'n' : 'S';
+    if (d <= 4) return s === 16 ? 'D' : 'Y';
+    if (d <= 6) return 'k';
+    return 'P'; }); },
+  gear: (a) => { a.r('b', 7, 1, 2, 3); a.r('b', 7, 12, 2, 3); a.r('b', 1, 7, 3, 2); a.r('b', 12, 7, 3, 2);
+    [[3.5, 3.5], [12.5, 3.5], [3.5, 12.5], [12.5, 12.5]].forEach(([x, y]) => { a.d('b', x, y, 1.6); });
+    a.d('B', 8, 8, 5.2); a.d(null, 8, 8, 2.2); },
+  help: (a) => { a.d('T', 8, 8, 6.2); a.rows('W', 4, [[6, 9], [[5, 6], [9, 10]], [9, 10], [8, 9], [7, 8], null, [7, 8]]); },
+  play: (a) => { a.rows('W', 3, [[5, 6], [5, 7], [5, 8], [5, 9], [5, 10], [5, 11], [5, 10], [5, 9], [5, 8], [5, 7], [5, 6]]); },
+  lock: (a) => { a.r('k', 5, 2, 6, 1); a.r('k', 4, 3, 2, 5); a.r('k', 10, 3, 2, 5); a.rr('Y', 2, 7, 12, 7); a.r('O', 7, 9, 2, 3); },
+  tv: (a) => { [[6, 3], [5, 2], [4, 1], [9, 3], [10, 2], [11, 1]].forEach(([x, y]) => { a.p('k', x, y); });
+    a.rr('N', 1, 5, 14, 9); a.r('T', 3, 7, 8, 5); a.r('W', 4, 8, 2, 1); a.r('Y', 12, 7, 2, 2); a.r('D', 12, 10, 2, 2); },
+  hammock: (a) => { a.r('N', 1, 3, 2, 11); a.r('N', 13, 3, 2, 11);
+    const col = ['R', 'Y', 'T', 'B'];
+    a.f((x, y) => (y === 6 && x >= 3 && x <= 12) || (y === 7 && x >= 4 && x <= 11) || (y === 8 && x >= 5 && x <= 10) ? col[x % 4] : null); },
+  menu: (a) => { a.r('T', 2, 3, 12, 2); a.r('Y', 2, 7, 12, 2); a.r('R', 2, 11, 12, 2); },
+  door: (a) => { a.rr('N', 3, 2, 8, 12); a.r('D', 5, 4, 4, 4); a.p('Y', 9, 9);
+    a.rows('R', 6, [[11, 11], [11, 13], [11, 14], [11, 13], [11, 11]]); },
+  me: (a) => { a.rr('G', 3, 11, 10, 3); a.rr('S', 4, 4, 8, 7); a.rr('n', 3, 2, 10, 3); a.r('n', 3, 5, 1, 3); a.r('n', 12, 5, 1, 3);
+    a.r('O', 6, 7, 1, 2); a.r('O', 9, 7, 1, 2); a.p('P', 5, 9); a.p('P', 10, 9); },
+};
+
+function iconSvg(name, size) {
+  const g = draw(ICONS[name]);
+  let rects = '';
+  g.forEach((row, y) => { let x = 0;
+    while (x < 16) { const c = row[x]; if (!c) { x++; continue; }
+      let e = x; while (e + 1 < 16 && row[e + 1] === c) e++;
+      rects += `<rect x="${x}" y="${y}" width="${e - x + 1}" height="1" fill="${PAL[c]}"/>`; x = e + 1; } });
+  return `<svg viewBox="0 0 16 16" width="${size}" height="${size}" shape-rendering="crispEdges" aria-hidden="true">${rects}</svg>`;
+}
+function paintIcons(root) {
+  root.querySelectorAll('.pi[data-i]').forEach((el) => {
+    if (!el.firstChild) el.innerHTML = iconSvg(el.dataset.i, Number(el.dataset.s || 32));
+  });
+}
+
+/* ---------- page ---------- */
+const q = new URLSearchParams(location.search);
+const bare = q.has('bare') || q.get('view') === 'mobiles';
+if (bare) document.body.classList.add('bare');
+document.documentElement.dataset.v = q.get('v') === 'b' ? 'b' : 'a';
+const root = document.getElementById('root');
+
+if (q.get('view') === 'mobiles') {
+  root.innerHTML = `<div class="phones"><iframe title="มือถือ เปิดเมนูข้าง" src="?bare=1&drawer=1&v=${document.documentElement.dataset.v}"></iframe><iframe title="มือถือ แผนที่" src="?bare=1&v=${document.documentElement.dataset.v}"></iframe></div>`;
+} else {
+  root.append(document.getElementById('tpl').content.cloneNode(true));
+
+  const RAIL = [['home', 'บ้าน', 2, true], ['calendar', 'นัดวง'], ['trophy', 'ลีก'], ['board', 'บอร์ด'], ['meeting', 'ประชุม'], ['members', 'สมาชิก']];
+  const railItem = ([i, t, n, on]) => `<button type="button" class="rb-item${on ? ' on' : ''}" aria-label="${t}"><i class="pi" data-i="${i}"></i>${t}${n ? `<span class="badge">${n}</span>` : ''}</button>`;
+  document.getElementById('rail').innerHTML = RAIL.map(railItem).join('')
+    + '<span class="grow"></span><button type="button" class="me" aria-label="โปรไฟล์ของฉัน"><i class="pi" data-i="me"></i></button>';
+  document.getElementById('mnav').innerHTML = RAIL.slice(1).map(railItem).join('');
+
+  const DK = [
+    ['mic', 'ไมค์'], ['cam', 'กล้อง'], ['focus', 'โฟกัส', 'dsk'], ['share', 'แชร์จอ'], '|',
+    ['throw', 'ปาของ', 'dsk'], ['emote', 'ความรู้สึก', 'dsk'], ['games', 'ตั้งวง', 'main'], '|',
+    ['call', 'คอลรวม', 'dsk'], ['chat', 'แชท'], ['more', 'อื่น ๆ'],
+  ];
+  document.getElementById('dock').innerHTML =
+    '<button type="button" class="me-card" aria-label="สถานะ: ว่าง"><span class="av"><i class="pi" data-i="me"></i></span><div><b>ต้น</b><small><span class="dot"></span>ว่าง</small></div></button><i class="vd dsk"></i>'
+    + DK.map((d) => (d === '|' ? '<i class="vd"></i>'
+      : `<button type="button" class="dk ${d[2] === 'main' ? 'main' : ''} ${d[2] === 'dsk' ? 'dsk' : ''}" aria-label="${d[1]}"><i class="pi" data-i="${d[0]}"></i>${d[1]}</button>`)).join('');
+
+  paintIcons(document);
+
+  const side = document.getElementById('side');
+  const scrim = document.getElementById('scrim');
+  const mbtn = document.getElementById('mbtn');
+  const menu = document.getElementById('menu');
+  const setMenu = (on) => { menu.classList.toggle('show', on); mbtn.setAttribute('aria-expanded', String(on)); };
+  const setDrawer = (on) => { side.classList.toggle('open', on); scrim.classList.toggle('show', on); };
+  mbtn.addEventListener('click', () => setMenu(!menu.classList.contains('show')));
+  document.getElementById('mob-menu').addEventListener('click', () => setDrawer(true));
+  scrim.addEventListener('click', () => setDrawer(false));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { setMenu(false); setDrawer(false); } });
+  if (q.has('menu')) setMenu(true);
+  if (q.has('drawer')) setDrawer(true);
+
+  if (!bare) {
+    const v = document.documentElement.dataset.v;
+    const sw = document.createElement('div');
+    sw.className = 'vsw';
+    sw.innerHTML = `<a href="?v=a">ก teal · Kanit</a><a href="?v=b">ข amber · Mitr</a><a href="?v=${v}&menu=1">เปิดเมนู ⋯</a><a href="?view=mobiles&v=${v}">มือถือ</a>`;
+    document.body.append(sw);
+  }
+}
+</script>
+</body>
+</html>

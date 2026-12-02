@@ -1,6 +1,9 @@
+import { chess } from '@tangwong/game-chess';
 import { dummy } from '@tangwong/game-dummy';
+import { hos } from '@tangwong/game-hos';
 import { pokdeng } from '@tangwong/game-pokdeng';
 import type { AnyGameModule } from '@tangwong/game-sdk';
+import { spy } from '@tangwong/game-spy';
 import { xo } from '@tangwong/game-xo';
 
 /**
@@ -9,7 +12,7 @@ import { xo } from '@tangwong/game-xo';
  * (docs/games/creating-a-game.md). Never remove or rename a game whose tables exist in production
  * without a migration: its id and prefix name stored tables.
  */
-export const GAMES: readonly AnyGameModule[] = [pokdeng, dummy, xo];
+export const GAMES: readonly AnyGameModule[] = [pokdeng, dummy, xo, hos, chess, spy];
 
 /** Ids and prefixes must be unique; checked once when the registry loads. */
 export function registryProblems(games: readonly AnyGameModule[] = GAMES): string[] {

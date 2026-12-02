@@ -124,6 +124,11 @@ export interface GameModule<S, A extends { t: string }, V, R extends RulesShape>
   view(state: S, viewer: string | null): V;
   seats(state: S): readonly (SeatSummary | null)[];
   status(state: S): TableStatus<R>;
+  /**
+   * Board games: the position as a short string (one character per square), put in the table's report so everyone in
+   * the house can draw a live mini-board. Public information only. Leave it out for games without a board.
+   */
+  position?(state: S): string;
   /** Chips a player brings to a seat (chips games only). */
   buyIn?(rules: R): number;
   bot?: {

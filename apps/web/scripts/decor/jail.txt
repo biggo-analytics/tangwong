@@ -1,0 +1,52 @@
+# jail and canteen (18_Jail_Singles)
+jail 19 | cell-door-blue | ประตูซี่กรงสีน้ำเงิน | blue cell door | jail | kw:กรง,คุก
+jail 23 | cell-door-grey | ประตูซี่กรงสีเทา | grey cell door | jail | kw:กรง,คุก
+jail 25 | cell-door-grey-2 | ประตูซี่กรงสีเทา แบบ 2 | grey cell door (2) | jail | kw:กรง,คุก
+jail 37 | cot-cream | เตียงเหล็กผ้าห่มครีม | cream cot | jail | sleep kw:เตียง,ที่นอน
+jail 38 | cot-white | เตียงเหล็กผ้าห่มขาว | white cot | jail | sleep kw:เตียง,ที่นอน
+jail 39 | cot-orange | เตียงเหล็กผ้าห่มส้ม | orange cot | jail | sleep kw:เตียง,ที่นอน
+jail 44 | toilet-steel | โถส้วมสีเทา | grey toilet | bath | kw:ส้วม,toilet
+jail 45 | toilet-cream | โถส้วมสีครีม | cream toilet | bath | kw:ส้วม,toilet
+jail 59 | desk-id-1 | โต๊ะเจ้าหน้าที่มีรูปถ่าย | desk with ID photo | jail | kw:โต๊ะ
+jail 63 | desk-id-2 | โต๊ะเจ้าหน้าที่มีรูปถ่ายและเอกสาร | desk with photo and papers | jail | kw:โต๊ะ
+jail 77 | desk-papers | โต๊ะไม้วางเอกสารและปากกา | wood desk with papers | jail | kw:โต๊ะ
+jail 86 | firstaid-blue | กล่องปฐมพยาบาลสีฟ้า | blue first-aid kit | medical | kw:ปฐมพยาบาล
+jail 87 | firstaid-red | กล่องปฐมพยาบาลสีแดง | red first-aid kit | medical | kw:ปฐมพยาบาล
+jail 88 | firstaid-green | กล่องปฐมพยาบาลสีเขียว | green first-aid kit | medical | kw:ปฐมพยาบาล
+jail 89 | doctor-desk-1 | โต๊ะแพทย์มีลิ้นชัก | doctor's desk | medical | kw:โต๊ะ
+jail 90 | doctor-desk-2 | โต๊ะแพทย์วางอุปกรณ์ | doctor's desk with tools | medical | kw:โต๊ะ
+jail 106 | coat-stand | ที่แขวนเสื้อ | coat stand | deco | kw:แขวนเสื้อ
+jail 107 | coat-stand-bags | ที่แขวนถุงน้ำเกลือ | drip stand | medical | kw:น้ำเกลือ
+jail 129 | cctv-wall-1 | ผนังจอกล้องวงจรปิด | CCTV monitor wall | jail | kw:จอ,cctv
+jail 131 | cctv-wall-2 | ผนังจอกล้องวงจรปิดมีภาพ | CCTV wall with pictures | jail | kw:จอ,cctv
+jail 133 | monitor-jail-blue | จอคอมจอโค้งสีฟ้า | curved blue monitor | office | kw:จอ
+jail 135 | monitor-jail-black | จอคอมสีดำเก่า | old black monitor | office | kw:จอ
+jail 142 | monitor-jail-ui | จอคอมแสดงข้อมูล | monitor with data | office | kw:จอ
+jail 147 | pc-jail-ui | ชุดคอมพิวเตอร์แสดงข้อมูล | PC with data screen | office | kw:คอม
+jail 148 | pc-jail-blue | ชุดคอมพิวเตอร์จอฟ้า | PC with blue screen | office | kw:คอม
+jail 149 | pc-jail-black | ชุดคอมพิวเตอร์จอดำ | PC with black screen | office | kw:คอม
+jail 175 | server-jail | ตู้เซิร์ฟเวอร์สีเข้ม | dark server rack | office | kw:server
+jail 177 | frame-blue-pic | กรอบรูปท้องฟ้า | sky picture frame | wall | kw:ภาพ
+jail 189 | frame-red-pic | กรอบรูปเนื้อสด | meat picture frame | wall | kw:ภาพ
+jail 227 | display-fridge-1 | ตู้แช่ขนมใหญ่ | big display fridge | shop | kw:ตู้แช่
+jail 228 | display-fridge-2 | ตู้แช่ขนมใหญ่ แบบ 2 | big display fridge (2) | shop | kw:ตู้แช่
+jail 231 | display-fridge-cakes | ตู้แช่เค้ก | cake display fridge | shop | kw:ตู้แช่,เค้ก
+jail 232 | display-fridge-slim | ตู้แช่เค้กแคบ | slim cake fridge | shop | kw:ตู้แช่,เค้ก
+jail 235 | canteen-table-olive | โต๊ะโรงอาหารสีเขียวมะกอก | olive canteen table | furniture | kw:โต๊ะ
+jail 236 | canteen-table-orange | โต๊ะโรงอาหารสีส้ม | orange canteen table | furniture | kw:โต๊ะ
+jail 237 | canteen-table-brown | โต๊ะโรงอาหารสีน้ำตาล | brown canteen table | furniture | kw:โต๊ะ
+jail 238 | canteen-table-white | โต๊ะโรงอาหารสีขาว | white canteen table | furniture | kw:โต๊ะ
+jail 277 | vending-jail-1 | ตู้ขายของโรงอาหาร | canteen vending machine | shop | kw:ตู้ขายของ
+jail 278 | vending-jail-2 | ตู้ขายของโรงอาหาร แบบ 2 | canteen vending machine (2) | shop | kw:ตู้ขายของ
+jail 282 | tray-food-blue | ถาดอาหารเช้าสีฟ้า | blue breakfast tray | kitchen | eat top kw:อาหาร
+jail 285 | tray-food-white | ถาดอาหารเช้าสีขาว | white breakfast tray | kitchen | eat top kw:อาหาร
+jail 288 | tray-muffin | ถาดมัฟฟิน | muffin tray | kitchen | eat top kw:ขนม
+jail 291 | tray-croissant | ถาดครัวซองต์ | croissant tray | kitchen | eat top kw:ขนม
+jail 297 | tray-cake | ถาดเค้กสตรอว์เบอร์รี | strawberry cake tray | kitchen | eat top kw:เค้ก
+jail 321 | cake-round | เค้กก้อนกลมราดซอส | round cake | kitchen | eat top kw:เค้ก
+jail 329 | fries | เฟรนช์ฟรายส์ | fries | kitchen | eat top kw:เฟรนช์ฟรายส์
+jail 333 | pie-round | พายก้อนกลม | round pie | kitchen | eat top kw:พาย
+jail 337 | burger | เบอร์เกอร์ | burger | kitchen | eat top kw:เบอร์เกอร์,burger
+jail 340 | roast | เนื้อย่างทั้งก้อน | roast | kitchen | eat top kw:เนื้อย่าง
+jail 263 | chair-red-turn | เก้าอี้นวมแดงหันหลังโค้ง | red curved-back chair | seat | sit turns:266,267 faces:down,left,right kw:chair
+jail 270 | chair-ice-turn | เก้าอี้นวมสีฟ้าน้ำแข็ง | pale blue curved-back chair | seat | sit turns:273,274 faces:down,left,right kw:chair
