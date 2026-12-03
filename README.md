@@ -439,6 +439,7 @@ Status as of December 2026. Details are in [`docs/plan/ROADMAP.md`](docs/plan/RO
 - [x] Build the house: land, rooms, corridors, ready-made rooms, room owners with lock and knock, desks, 1,478 decor pieces and game table sets
 - [x] More games: Thai checkers, chess and find the spy
 - [x] Shared house music from YouTube, Slack-style chat, a pop-out call window
+- [x] House staff can turn off adding bots per table, for people-only tables
 - [ ] SFU (Cloudflare Realtime) for calls larger than about 8 people
 - [ ] House themes
 

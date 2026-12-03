@@ -41,6 +41,7 @@ defineGame<State, Action, View, Rules>({ id, prefix, name, maxTables, economy, s
 - House rules are a flat, one-level object. Values are numbers, booleans or short strings (`RulesShape`). This lets the house store them, send only the fields that changed, and display them without knowing the game.
 - Every field must have a default (`v.optional(schema, value)`). A table saved before a new field was added gets the default when it loads.
 - The host checks `schema` and then `check` before it passes `{ t: 'rules' }` to `apply`.
+- The host's own rules (`TABLE_RULE_KEYS`, for now only `bots`) come in the same object, but the host takes them out before the game sees the rules. A game must not use the same names (the contract checks catch it). `bots: false` means the table is for people only: the host refuses `addBot` with `bots_off` (ADR 0014).
 
 ### Messages
 
@@ -77,7 +78,7 @@ defineGame<State, Action, View, Rules>({ id, prefix, name, maxTables, economy, s
 
 - The WebSocket, identity and house membership · at most 24 connections per table · 20 messages per second
 - Buy-in, cash-out, escrow, and recording results in the league (chip games)
-- Bots: their names (ไอ้ด่าง, พี่หมู, ป้าแจ่ม), ids and alarms
+- Bots: their names (ไอ้ด่าง, พี่หมู, ป้าแจ่ม), ids and alarms · turning off adding bots per table (`bots`)
 - People who have closed their screen are made to stand up before a new round starts (`leave` + chip refund)
 - Storing the state in the Durable Object's SQLite · history of the last 200 rounds (`/api/houses/:id/tables/:table/rounds`)
 - Reporting the table to the house (`TableReport`: who is seated, which round it is, whether a round is being played, the rules), sent whenever something changes
@@ -87,4 +88,4 @@ defineGame<State, Action, View, Rules>({ id, prefix, name, maxTables, economy, s
 ## Error codes
 
 Use English snake_case codes, with a short Thai message that players understand at once. The codes that the web app translates on its own are in `apps/web/src/lib/table.ts` (`ERRORS`). Codes already in shared use:
-`in_round`, `bad_seat`, `seat_taken`, `already_seated`, `not_seated`, `not_your_turn`, `not_due`, `bad_rules`, `too_many_seated`, `unknown_action`
+`in_round`, `bad_seat`, `seat_taken`, `already_seated`, `not_seated`, `not_your_turn`, `not_due`, `bad_rules`, `too_many_seated`, `unknown_action`, `bots_off` (host)

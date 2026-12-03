@@ -1,4 +1,4 @@
-import { type CoreMessage, type HosMessage, type HosView, owner } from '@tangwong/games';
+import { botsAllowed, type CoreMessage, type HosMessage, type HosView, owner } from '@tangwong/games';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { BoardStage } from '../board/BoardStage';
 import { CREAM, piece, RED } from '../board/pixel';
@@ -96,6 +96,8 @@ export function HosTable(props: GameTableProps) {
   const send = conn.send.bind(conn);
   const you = view?.you ?? null;
   const playing = view?.phase === 'play';
+  // the house can set a table to people only (the table refuses bots then too); the header says so
+  const bots = botsAllowed(props.summary?.rules);
   const myTurn = playing && view?.turn === you && you !== null;
   const left = secondsLeft(view?.deadline, now);
   const name = (seat: 0 | 1 | null) =>
@@ -203,13 +205,15 @@ export function HosTable(props: GameTableProps) {
             >
               นั่งตรงนี้
             </button>
-          ) : (
+          ) : bots ? (
             <>
               <small>เติมบอท</small>
               <button type="button" class="btn sm" onClick={() => send({ t: 'addBot', seat: i, style: 'easy' })}>
                 มือใหม่
               </button>
             </>
+          ) : (
+            <small>รอเพื่อนมานั่ง</small>
           )
         }
       />

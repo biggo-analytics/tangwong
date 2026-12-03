@@ -1,11 +1,12 @@
+import { botsAllowed } from '@tangwong/games';
 import type { TableSummary } from '@tangwong/protocol';
 import type { ComponentChildren } from 'preact';
 import { Icon } from '../../ui/common';
 
 /**
  * The top bar every table shares: back, the table's name, a status line, the game's own tools and the
- * rules button. `sub` is the game's status ("ตาที่ 3 · เจ้ามือ คุณ"); the bar adds the pending-rules
- * and reconnecting notes.
+ * rules button. `sub` is the game's status ("ตาที่ 3 · เจ้ามือ คุณ"); the bar adds the pending-rules,
+ * people-only and reconnecting notes.
  */
 export function TableHeader(p: {
   /** Shown until the house list says the table's name. */
@@ -30,6 +31,12 @@ export function TableHeader(p: {
         <p>
           {p.sub}
           {p.pending && <em class="t-next"> · กติกาใหม่เริ่มตาหน้า</em>}
+          {!botsAllowed(p.summary?.rules) && (
+            <em class="t-nobots" title="เจ้าของบ้านหรือผู้ช่วยดูแลปิดการเติมบอทของวงนี้">
+              {' '}
+              · เล่นกับคนเท่านั้น
+            </em>
+          )}
           {p.offline && ' · กำลังต่อใหม่…'}
         </p>
       </div>

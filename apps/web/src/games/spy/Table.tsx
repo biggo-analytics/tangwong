@@ -1,5 +1,6 @@
 import {
   type BotStyle,
+  botsAllowed,
   type CoreMessage,
   LOCATIONS,
   locationOf,
@@ -71,6 +72,8 @@ export function SpyTable(props: GameTableProps) {
   const seatName = (i: number) => (i === you ? 'คุณ' : (view?.seats[i]?.name ?? `ที่ ${i + 1}`));
   const players = view?.seats.flatMap((s, i) => (s ? [i] : [])) ?? [];
   const freeSeat = view?.seats.findIndex((s) => !s) ?? -1;
+  // the house can set a table to people only (the table refuses bots then too); the header says so
+  const bots = botsAllowed(props.summary?.rules);
 
   // each person's own look: from the house roster; mine from my account
   const lookOf = (i: number): Look | undefined => {
@@ -192,7 +195,8 @@ export function SpyTable(props: GameTableProps) {
           นั่งเล่น
         </button>
       ) : (
-        freeSeat >= 0 && (
+        freeSeat >= 0 &&
+        bots && (
           <>
             <span class="spy-lbl">เติมบอท</span>
             {BOTS.map(([style, label]) => (
@@ -264,7 +268,7 @@ export function SpyTable(props: GameTableProps) {
       )}
       {players.length < MIN_PLAYERS && (
         <p class="spy-chosen warn">
-          ต้องมีอย่างน้อย {MIN_PLAYERS} คน ตอนนี้ {players.length} คน เติมบอทได้
+          ต้องมีอย่างน้อย {MIN_PLAYERS} คน ตอนนี้ {players.length} คน {bots ? 'เติมบอทได้' : 'ชวนเพื่อนมานั่ง'}
         </p>
       )}
     </section>

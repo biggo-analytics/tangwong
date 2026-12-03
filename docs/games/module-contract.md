@@ -41,6 +41,7 @@ defineGame<State, Action, View, Rules>({ id, prefix, name, maxTables, economy, s
 - เป็น object แบนชั้นเดียว ค่าเป็น number, boolean หรือ string สั้น (`RulesShape`) เพื่อให้บ้านเก็บ ส่งแค่ช่องที่เปลี่ยน และแสดงได้โดยไม่ต้องรู้จักเกม
 - ทุกช่องต้องมีค่า default (`v.optional(schema, ค่า)`) วงที่บันทึกก่อนเพิ่มช่องใหม่จะได้ค่า default ตอนโหลด
 - host ตรวจ `schema` แล้ว `check` ก่อนส่ง `{ t: 'rules' }` เข้า `apply`
+- กติกาของ host (`TABLE_RULE_KEYS`: ตอนนี้มี `bots`) มาใน object เดียวกันแต่ host แยกออกก่อนถึงเกม ห้ามตั้งกติกาของเกมชื่อซ้ำ (ชุดตรวจสัญญาเช็ก) · `bots: false` = วงนี้เล่นกับคนเท่านั้น host ปฏิเสธ `addBot` ด้วย `bots_off` (ADR 0014)
 
 ### ข้อความ (messages)
 
@@ -77,7 +78,7 @@ defineGame<State, Action, View, Rules>({ id, prefix, name, maxTables, economy, s
 
 - WebSocket ตัวตน และการเป็นสมาชิกบ้าน · คนเข้าดูวงได้สูงสุด 24 การเชื่อมต่อ · 20 ข้อความต่อวินาที
 - buy-in, cash-out, escrow และบันทึกผลเข้าลีก (เกมชิป)
-- บอท: ชื่อ (ไอ้ด่าง พี่หมู ป้าแจ่ม) id และ alarm
+- บอท: ชื่อ (ไอ้ด่าง พี่หมู ป้าแจ่ม) id และ alarm · ปิดการเติมบอทรายวง (`bots`)
 - คนที่ปิดหน้าจอไปแล้ว ถูกให้ลุกก่อนเริ่มตาใหม่ (`leave` + คืนชิป)
 - เก็บ state ใน SQLite ของ Durable Object · ประวัติตา 200 ตาล่าสุด (`/api/houses/:id/tables/:table/rounds`)
 - รายงานวงให้บ้าน (`TableReport`: ใครนั่ง ตาที่เท่าไร กำลังเล่นไหม กติกา) ส่งเมื่อมีอะไรเปลี่ยน
@@ -87,4 +88,4 @@ defineGame<State, Action, View, Rules>({ id, prefix, name, maxTables, economy, s
 ## Error codes
 
 ใช้ snake_case ภาษาอังกฤษ และข้อความภาษาไทยสั้น ๆ ที่ผู้เล่นเข้าใจได้ทันที code ที่หน้าเว็บแปลเองอยู่ใน `apps/web/src/lib/table.ts` (`ERRORS`) code ที่ใช้ร่วมกันแล้ว:
-`in_round`, `bad_seat`, `seat_taken`, `already_seated`, `not_seated`, `not_your_turn`, `not_due`, `bad_rules`, `too_many_seated`, `unknown_action`
+`in_round`, `bad_seat`, `seat_taken`, `already_seated`, `not_seated`, `not_your_turn`, `not_due`, `bad_rules`, `too_many_seated`, `unknown_action`, `bots_off` (host)

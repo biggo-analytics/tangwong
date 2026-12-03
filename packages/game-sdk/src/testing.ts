@@ -2,6 +2,7 @@ import * as v from 'valibot';
 import { BOT_STYLES, CORE_TYPES } from './messages';
 import type { BotStyle, CoreAction, GameCtx, GameModule, Result, RulesShape } from './module';
 import { seededRng } from './rng';
+import { TABLE_RULE_KEYS } from './table-rules';
 
 /**
  * Conformance checks for a game module. Runs without a test framework (it throws an Error that says what
@@ -82,6 +83,8 @@ function checkMeta<S, R extends RulesShape>(m: Module<S, R>, fail: (w: string) =
     if (own.indexOf(t) !== own.lastIndexOf(t)) fail(`message "${t}" is defined twice`);
   }
   if (m.economy === 'chips' && !m.buyIn) fail('chips games must define buyIn');
+  for (const k of TABLE_RULE_KEYS)
+    if (k in m.rules.defaults) fail(`rule "${k}" belongs to the table host (every game has it); pick another name`);
 }
 
 function play<S, R extends RulesShape>(m: Module<S, R>, o: CheckOptions<S, R>, rules: R, fail: (w: string) => never) {

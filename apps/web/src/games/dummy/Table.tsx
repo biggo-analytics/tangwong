@@ -1,4 +1,5 @@
 import {
+  botsAllowed,
   type CoreMessage,
   type DLog,
   type DummyMessage,
@@ -165,6 +166,8 @@ export function DummyTable(props: GameTableProps) {
   const view: DummyView | null = conn.view.value;
   const you = view?.you ?? null;
   const playing = view?.phase === 'play';
+  // the house can set a table to people only (the table refuses bots then too); the header says so
+  const bots = botsAllowed(props.summary?.rules);
   const myTurn = playing && view?.turn === you && you !== null;
   const handKey = view?.myHand.join(',') ?? '';
   useEffect(() => {
@@ -437,7 +440,7 @@ export function DummyTable(props: GameTableProps) {
                   <button type="button" class="btn sm primary" onClick={() => sit(i)}>
                     นั่งที่นี่
                   </button>
-                ) : botSeat === i ? (
+                ) : !bots ? null : botSeat === i ? (
                   (['easy', 'bold', 'hard'] as const).map((st) => (
                     <button
                       type="button"

@@ -1,4 +1,4 @@
-import type { BotStyle, CoreMessage, XoMessage, XoView } from '@tangwong/games';
+import { type BotStyle, botsAllowed, type CoreMessage, type XoMessage, type XoView } from '@tangwong/games';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { BoardStage } from '../board/BoardStage';
 import { glyph, O_COLOR, X_COLOR } from '../board/pixel';
@@ -75,6 +75,8 @@ export function XoTable(props: GameTableProps) {
   const send = conn.send.bind(conn);
   const you = view?.you ?? null;
   const playing = view?.phase === 'play';
+  // the house can set a table to people only (the table refuses bots then too); the header says so
+  const bots = botsAllowed(props.summary?.rules);
   const myTurn = playing && view?.turn === you && you !== null;
   const left = secondsLeft(view?.deadline, now);
   const name = (seat: 0 | 1 | null) =>
@@ -131,7 +133,7 @@ export function XoTable(props: GameTableProps) {
             >
               นั่งตรงนี้
             </button>
-          ) : (
+          ) : bots ? (
             <>
               <small>เติมบอท</small>
               {BOTS.map(([style, label]) => (
@@ -140,6 +142,8 @@ export function XoTable(props: GameTableProps) {
                 </button>
               ))}
             </>
+          ) : (
+            <small>รอเพื่อนมานั่ง</small>
           )
         }
       />

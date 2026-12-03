@@ -2242,6 +2242,9 @@ form.danger .btn {
   color: var(--turmeric);
   font-weight: 600;
 }
+.t-title .t-nobots {
+  font-style: normal;
+}
 
 /* the editor */
 .rform {

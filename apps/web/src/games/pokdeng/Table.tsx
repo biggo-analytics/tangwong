@@ -1,5 +1,6 @@
 import {
   type BotStyle,
+  botsAllowed,
   type CoachAdvice,
   type CoreMessage,
   coachAdvice,
@@ -379,6 +380,8 @@ export function PokTable(props: GameTableProps) {
     }
   });
   const [botSeat, setBotSeat] = useState<number | null>(null);
+  // the house can set a table to people only (the table refuses bots then too); the header says so
+  const bots = botsAllowed(props.summary?.rules);
   const now = useNow();
   const score = useRef(new Map<string, { name: string; delta: number; pid: string }>());
   const counted = useRef(new Set<number>());
@@ -801,11 +804,17 @@ export function PokTable(props: GameTableProps) {
                         <button type="button" class="btn sm primary" onClick={() => sit(i)}>
                           นั่งที่นี่
                         </button>
-                        <button type="button" class="btn sm gold" onClick={() => toast('นั่งที่วงก่อน แล้วค่อยกดเติมบอทที่ที่ว่าง')}>
-                          เติมบอท
-                        </button>
+                        {bots && (
+                          <button
+                            type="button"
+                            class="btn sm gold"
+                            onClick={() => toast('นั่งที่วงก่อน แล้วค่อยกดเติมบอทที่ที่ว่าง')}
+                          >
+                            เติมบอท
+                          </button>
+                        )}
                       </>
-                    ) : botSeat === i ? (
+                    ) : !bots ? null : botSeat === i ? (
                       (['easy', 'bold', 'hard'] as const).map((st) => (
                         <button
                           type="button"

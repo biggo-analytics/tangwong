@@ -957,7 +957,12 @@ export interface TableReport {
   round: number;
   players: { name: string; bot: boolean }[];
   seats: number;
+  /**
+   * The game's rules, plus the ones the table host keeps for every game (`bots`: false = people only; see
+   * TableRulesSchema in game-sdk). Reports saved before a host rule existed leave it out: its default applies.
+   */
   rules: RulesShape;
+  /** Game rules waiting for the round to end (with the host's rules, which never wait), or null. */
   next: RulesShape | null;
   /**
    * The position on the board as a short string, so every screen of the house can draw a live mini-board (games that

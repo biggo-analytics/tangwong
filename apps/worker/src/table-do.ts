@@ -7,7 +7,10 @@ import {
   gameOfTable,
   type Result,
   seededRng,
+  splitRules,
   type TableMessage,
+  type TableRules,
+  TableRulesSchema,
   tableMessageSchema,
 } from '@tangwong/games';
 import {
@@ -140,6 +143,12 @@ export class TableDO extends DurableObject<Env> {
     return this.game!.status(this.s);
   }
 
+  /** The host's own rules for this table (bots allowed …), kept beside the game's state; defaults when never set. */
+  private tableRules(): TableRules {
+    const saved = this.kv('table-rules');
+    return v.parse(TableRulesSchema, saved ? JSON.parse(saved) : {});
+  }
+
   // ---------- RPC from the house ----------
 
   /** A person erased their data in this house (leave and erase, or the operator's erasure): their table chat goes. */
@@ -161,8 +170,9 @@ export class TableDO extends DurableObject<Env> {
   /**
    * The house (owner or moderator) set this table's rules. `patch` is laid over the rules that will apply next,
    * so a partial change keeps the rest, then checked against the game's schema and limits. Between rounds the
-   * game applies them at once; during a round it keeps them until the round ends. `fresh` starts a new table:
-   * anyone left from an earlier table with this id is paid out first.
+   * game applies them at once; during a round it keeps them until the round ends. The host's own rules in the patch
+   * (`bots`, see TableRulesSchema) never reach the game and apply at once. `fresh` starts a new table: anyone left
+   * from an earlier table with this id is paid out first.
    */
   async configure(
     space: string,
@@ -175,12 +185,18 @@ export class TableDO extends DurableObject<Env> {
     const g = this.game;
     if (!g) return { ok: false, code: 'no_table' };
     const st = this.status();
-    const parsed = v.safeParse(g.rules.schema, { ...(st.next ?? st.rules), ...patch });
+    const split = splitRules(patch);
+    const host = v.safeParse(TableRulesSchema, { ...this.tableRules(), ...split.table });
+    if (!host.success) return { ok: false, code: 'bad_rules' };
+    const parsed = v.safeParse(g.rules.schema, { ...(st.next ?? st.rules), ...split.game });
     if (!parsed.success) return { ok: false, code: 'bad_rules' };
     const problem = g.rules.check?.(parsed.output);
     if (problem) return { ok: false, code: problem.code };
+    // mid-round, rules equal to the ones in force leave nothing waiting (every game checks), so a patch that only
+    // changes the host's rules never shows "new rules next round"
     const r = g.apply(this.s, { t: 'rules', rules: parsed.output }, this.gameCtx());
     if (!r.ok) return { ok: false, code: r.code };
+    this.sql.exec('INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)', 'table-rules', JSON.stringify(host.output));
     this.commit(r.state);
     return { ok: true, pending: this.status().next !== null, report: this.summary() };
   }
@@ -287,6 +303,7 @@ export class TableDO extends DurableObject<Env> {
         return;
       }
       case 'addBot': {
+        if (!this.tableRules().bots) return this.fail(ws, 'bots_off', 'วงนี้เล่นกับคนเท่านั้น เติมบอทไม่ได้');
         if (me < 0) return this.fail(ws, 'not_seated', 'ต้องนั่งที่วงก่อนถึงจะเติมบอทได้');
         const at = this.seatFor(seats, seat);
         if (at === null) return this.fail(ws, 'seat_taken', 'มีคนนั่งที่นี่แล้ว');
@@ -481,6 +498,8 @@ export class TableDO extends DurableObject<Env> {
     const g = this.game!;
     const st = this.status();
     const seats = this.seats();
+    // the host's rules ride along with the game's (they never wait for a round, so `next` has the same ones)
+    const host = this.tableRules();
     return {
       table: this.table,
       game: g.id,
@@ -489,8 +508,8 @@ export class TableDO extends DurableObject<Env> {
       round: st.round,
       players: seats.filter((x) => x !== null).map((x) => ({ name: x.name, bot: !!x.bot })),
       seats: seats.length,
-      rules: st.rules,
-      next: st.next,
+      rules: { ...st.rules, ...host },
+      next: st.next && { ...st.next, ...host },
       ...(g.position ? { board: g.position(this.s) } : {}),
     };
   }

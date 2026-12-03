@@ -129,6 +129,8 @@ describe('checkGameModule', () => {
     const twice = [v.object({ t: v.literal('call') }), v.object({ t: v.literal('call') })];
     expect(() => checkGameModule(broken({ messages: twice }))).toThrow('defined twice');
     expect(() => checkGameModule(broken({ buyIn: undefined }))).toThrow('must define buyIn');
+    const own = { ...good.rules, defaults: { stake: 10, bots: true } as unknown as Rules };
+    expect(() => checkGameModule(broken({ rules: own }))).toThrow('rule "bots" belongs to the table host');
   });
 
   it('catches a view that leaks a secret', () => {

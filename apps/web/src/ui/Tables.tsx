@@ -1,11 +1,11 @@
-import { defaultTableName, type RulesShape, tableIdsOf } from '@tangwong/games';
+import { botsAllowed, defaultTableName, type RulesShape, TABLE_RULE_DEFAULTS, tableIdsOf } from '@tangwong/games';
 import type { Role, TableSummary } from '@tangwong/protocol';
 import { useEffect, useState } from 'preact/hooks';
 import { INSTALLED, type InstalledGame, installed } from '../games';
 import { api, errorText } from '../lib/api';
 import { toast } from '../lib/store';
 import { changeText } from '../lib/tables';
-import { ConfirmButton, Icon, Modal } from './common';
+import { ConfirmButton, Icon, Modal, Toggle } from './common';
 
 /** Owners and moderators run the tables; members play at them. */
 export const isStaff = (role: Role) => role !== 'member';
@@ -18,7 +18,15 @@ function statusText(t: TableSummary): string {
 }
 
 /** The short rules line under a table's name. */
-export const tableLine = (t: TableSummary): string => installed(t.game)?.screen.rules.summary(t.rules) ?? '';
+export const tableLine = (t: TableSummary): string => {
+  const line = installed(t.game)?.screen.rules.summary(t.rules) ?? '';
+  return botsAllowed(t.rules) ? line : `${line} · ปิดเติมบอท`;
+};
+
+/** The host's rules (every game has them) as [label, value], after the game's own in the read-only sheet. */
+const tableRuleLines = (r: RulesShape): [string, string][] => [
+  ['เติมบอท', botsAllowed(r) ? 'ได้' : 'ไม่ได้ · เล่นกับคนเท่านั้น'],
+];
 
 // ---------- the house list ----------
 /** One table in the house list (side panel and the table picker). */
@@ -90,8 +98,9 @@ export function TableEditor(props: {
 }) {
   const t = props.table;
   const { module, screen } = props.game;
-  const defaults = module.rules.defaults as RulesShape;
-  const start = t ? (t.next ?? t.rules) : defaults;
+  // the game's rules and the host's (bots …) are edited and saved together; reports from before carry no `bots`
+  const defaults = { ...(module.rules.defaults as RulesShape), ...TABLE_RULE_DEFAULTS };
+  const start = t ? { ...(t.next ?? t.rules), bots: botsAllowed(t.rules) } : defaults;
   const [name, setName] = useState(t?.name ?? props.suggestName);
   const [rules, setRules] = useState<RulesShape>(start);
   const [version, setVersion] = useState(0);
@@ -137,6 +146,14 @@ export function TableEditor(props: {
         />
       </label>
       <Form key={version} r={rules} set={set} />
+      <div class="rtoggles">
+        <Toggle label="ให้เติมบอทได้" checked={botsAllowed(rules)} onChange={(on) => set({ bots: on })} />
+      </div>
+      {!botsAllowed(rules) && (
+        <p class="rnote">
+          <Icon name="shield" /> เล่นกับคนเท่านั้น ไม่มีใครเติมบอทได้ · บอทที่นั่งอยู่แล้วเล่นต่อ จนกว่าคนในวงให้ลุก
+        </p>
+      )}
       {t?.live && (
         <p class="rnote">
           <Icon name="cards" /> วงนี้กำลังเล่นอยู่ บันทึกได้เลย กติกาใหม่จะเริ่มใช้ตาหน้า
@@ -172,7 +189,9 @@ export function TableEditor(props: {
 
 /** Every rule of a table, read-only, for members (and a quick look before playing). */
 export function RulesSheet({ t }: { t: TableSummary }) {
-  const lines = installed(t.game)?.screen.rules.lines ?? (() => []);
+  const game = installed(t.game)?.screen.rules.lines ?? (() => []);
+  // the host's rules never wait for a round: both sides show the ones in force
+  const lines = (r: RulesShape) => [...game(r), ...tableRuleLines(t.rules)];
   const now = lines(t.rules);
   const next = t.next ? lines(t.next) : null;
   return (

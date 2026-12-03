@@ -1,4 +1,11 @@
-import type { ChessMessage, ChessPromo, ChessSq, ChessView, CoreMessage } from '@tangwong/games';
+import {
+  botsAllowed,
+  type ChessMessage,
+  type ChessPromo,
+  type ChessSq,
+  type ChessView,
+  type CoreMessage,
+} from '@tangwong/games';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { BoardStage } from '../board/BoardStage';
 import { OUTLINE, sprite } from '../board/pixel';
@@ -168,6 +175,8 @@ export function ChessTable(props: GameTableProps) {
   const send = conn.send.bind(conn);
   const you = view?.you ?? null;
   const playing = view?.phase === 'play';
+  // the house can set a table to people only (the table refuses bots then too); the header says so
+  const bots = botsAllowed(props.summary?.rules);
   const myTurn = playing && view?.turn === you && you !== null;
   const left = secondsLeft(view?.deadline, now);
   const colorOfSeat = (i: 0 | 1): 0 | 1 => (view ? (i === view.white ? 0 : 1) : i);
@@ -292,13 +301,15 @@ export function ChessTable(props: GameTableProps) {
             >
               นั่งตรงนี้
             </button>
-          ) : (
+          ) : bots ? (
             <>
               <small>เติมบอท</small>
               <button type="button" class="btn sm" onClick={() => send({ t: 'addBot', seat: i, style: 'easy' })}>
                 มือใหม่
               </button>
             </>
+          ) : (
+            <small>รอเพื่อนมานั่ง</small>
           )
         }
       />
