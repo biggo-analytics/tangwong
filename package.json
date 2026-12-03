@@ -19,7 +19,8 @@
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm e2e",
     "deploy": "pnpm --filter @tangwong/web build && pnpm --filter @tangwong/worker run deploy",
     "smoke": "node scripts/smoke.mjs",
-    "admin": "node apps/worker/scripts/admin.mjs"
+    "admin": "node apps/worker/scripts/admin.mjs",
+    "vapid": "node scripts/vapid.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",

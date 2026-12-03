@@ -1,5 +1,11 @@
+import { generateKeyPairSync } from 'node:crypto';
 import { cloudflareTest } from '@cloudflare/vitest-plugin';
 import { defineConfig } from 'vitest/config';
+
+/** Web Push (ADR 0019): a fresh P-256 key for every run, made here, so no private key is ever written down. */
+const VAPID_PRIVATE_KEY = generateKeyPairSync('ec', { namedCurve: 'P-256' })
+  .privateKey.export({ type: 'pkcs8', format: 'der' })
+  .toString('base64url');
 
 export default defineConfig({
   plugins: [
@@ -15,6 +21,7 @@ export default defineConfig({
           LINE_LOGIN_CHANNEL_SECRET: 'line-test-secret',
           LINE_BOT_CHANNEL_SECRET: 'line-bot-test-secret',
           LINE_BOT_ACCESS_TOKEN: 'line-bot-test-token',
+          VAPID_PRIVATE_KEY,
         },
       },
     }),

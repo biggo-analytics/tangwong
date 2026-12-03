@@ -31,6 +31,7 @@ import {
   meetApply,
   meetRestore,
   meetView,
+  nextDaily,
 } from '@tangwong/meeting';
 import {
   type ActItem,
@@ -86,9 +87,11 @@ import {
   LEGACY_V1,
   LEGACY_V2,
   type LinkType,
+  LOAN_OFFER_MS,
   type LoanNotice,
   type Look,
   LookSchema,
+  loanText,
   MAX_CHANNELS,
   MAX_DECOR,
   MAX_GROUP,
@@ -122,6 +125,9 @@ import {
   type Pin,
   type Plot,
   POKE_GAP_MS,
+  PUSH_MAX_PER_HOUSE,
+  PUSH_MAX_PER_PERSON,
+  type PushPayload,
   parseMessage,
   planById,
   planLand,
@@ -164,6 +170,21 @@ import {
 import * as v from 'valibot';
 import { directory, tableStub, wipeHouseParts } from './house-wipe';
 import { lineBotEnabled, linePush, whenText } from './line';
+import {
+  type BatchRow,
+  batchDue,
+  batchMessage,
+  batchText,
+  batchWake,
+  hostOf,
+  PUSH_GAP_MS,
+  PUSH_PER_RUN,
+  previewOf,
+  pushEndpointOk,
+  pushGone,
+  sendPush,
+  vapid,
+} from './push';
 import { wipeStorage } from './wipe';
 
 interface Peer extends PeerInfo {
@@ -256,6 +277,16 @@ export function seesShare(viewer: PeerInfo, sharer: PeerInfo): boolean {
 /** Interfaces have no index signature; SqlStorage rows need one. */
 type Plain<T> = { [K in keyof T]: T[K] };
 type MemberRow = { uid: string; name: string; look: string; role: Role; joined: number; banned: number; decor: number };
+/** A browser a member asked this house to notify (Web Push, ADR 0019). */
+type PushSubRow = {
+  id: number;
+  uid: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  vapid: string;
+  at: number;
+};
 type DecorRow = {
   id: number;
   item: string;
@@ -563,13 +594,28 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
       sql.exec("INSERT OR REPLACE INTO kv(k, v) VALUES ('tables', ?)", list);
     }
   },
+  // Web Push (ADR 0019): the browsers each member asked this house to notify (vapid = the start of the server key they
+  // subscribed with); push_batch = per person and conversation key, when the last push went out and what is counted
+  // since (line = the newest counted message's notification text and actor = who wrote it, both emptied once sent);
+  // push_out = pushes waiting to be sent (seconds)
+  `CREATE TABLE IF NOT EXISTS push_subs(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL, vapid TEXT NOT NULL, at INTEGER NOT NULL);
+   CREATE INDEX IF NOT EXISTS push_subs_uid ON push_subs(uid);
+   CREATE TABLE IF NOT EXISTS push_batch(uid TEXT NOT NULL, key TEXT NOT NULL, last INTEGER NOT NULL, pending INTEGER NOT NULL, total INTEGER NOT NULL, line TEXT NOT NULL, actor TEXT NOT NULL, PRIMARY KEY(uid, key));
+   CREATE TABLE IF NOT EXISTS push_out(id INTEGER PRIMARY KEY AUTOINCREMENT, sub INTEGER NOT NULL, uid TEXT NOT NULL, actor TEXT NOT NULL, msg TEXT NOT NULL, ttl INTEGER NOT NULL, at INTEGER NOT NULL);`,
 ];
 /** Layout changes one person may make per minute (kept in memory, per uid). */
 const LAYOUT_OPS_PER_MIN = 20;
-/** LINE group reminder before a scheduled game. */
-export /** Record activity at most this often (each record also tells the house directory). */
-const ACTIVE_STEP_MS = 6 * 3_600_000;
+/** Record activity at most this often (each record also tells the house directory). */
+export const ACTIVE_STEP_MS = 6 * 3_600_000;
+/** Reminder before a scheduled game: in the LINE group and by Web Push. */
 const REMIND_BEFORE_MS = 30 * 60_000;
+/** Counted pushes older than this are dropped, and so are batch rows untouched for a day. */
+const PUSH_OUT_STALE_MS = 10 * 60_000;
+const PUSH_BATCH_KEEP_MS = 86_400_000;
+/** How long a push service keeps trying to deliver: a message is old news after half a day. */
+const PUSH_TTL_CHAT_S = 12 * 3600;
+const PUSH_TTL_DAILY_S = 15 * 60;
+const PUSH_TTL_TEST_S = 120;
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS members(uid TEXT PRIMARY KEY, name TEXT NOT NULL, look TEXT NOT NULL, role TEXT NOT NULL, joined INTEGER NOT NULL, banned INTEGER NOT NULL DEFAULT 0);
@@ -698,6 +744,8 @@ export class SpaceDO extends DurableObject<Env> {
     }
     if (ban) this.sql.exec("UPDATE members SET banned = 1, role = 'member', decor = 0 WHERE uid = ?", target);
     else this.sql.exec('DELETE FROM members WHERE uid = ?', target);
+    // someone who left (or was removed) is no longer notified by this house
+    this.forgetPush(target, false);
     this.releaseRoomsOf(target);
     this.releaseDesksOf(target);
     for (const { ws, p } of this.peers()) {
@@ -754,6 +802,8 @@ export class SpaceDO extends DurableObject<Env> {
       for (const t of ['follows', 'thread_read', 'activity']) this.sql.exec(`DELETE FROM ${t} WHERE uid = ?`, uid);
       this.sql.exec('DELETE FROM activity WHERE actor = ?', uid);
       this.sql.exec('DELETE FROM meet_chat WHERE uid = ?', uid);
+      // their browsers, and notification previews of what they wrote that are still waiting
+      this.forgetPush(uid, true);
       // private messages: both directions, since the other person's half only makes sense beside theirs
       this.sql.exec('DELETE FROM dm WHERE a = ? OR b = ?', uid, uid);
       this.sql.exec('DELETE FROM dm_read WHERE uid = ? OR peer = ?', uid, uid);
@@ -2498,12 +2548,21 @@ export class SpaceDO extends DurableObject<Env> {
     return true;
   }
 
-  /** Tell one member's open screens what happened to a chip loan (ADR 0020). Returns how many screens got it. */
+  /**
+   * Tell one member's open screens what happened to a chip loan (ADR 0020). Returns how many screens got it. Someone
+   * with no screen open gets a Web Push instead (ADR 0019), so an offer does not lapse unseen; one per loan (its tag).
+   */
   async loanNotice(uid: string, notice: LoanNotice): Promise<number> {
     const to = this.sockets(uid);
     const msg: SpaceServerMsg = { v: 1, t: 'loan', ...notice };
     const text = JSON.stringify(msg);
     for (const { ws } of to) this.sendRaw(ws, text);
+    if (to.length === 0 && this.pushWanted()) {
+      // an offer is worth showing until it lapses; the rest like chat
+      const ttl = notice.ev === 'offer' ? LOAN_OFFER_MS / 1000 : PUSH_TTL_CHAT_S;
+      this.queuePush([uid], notice.uid, this.pushPayload(`loan:${notice.id}`, loanText(notice)), ttl);
+      this.flushPush();
+    }
     return to.length;
   }
 
@@ -2548,7 +2607,9 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   private sendReminders(now: number) {
-    if (!this.kv('line') || !lineBotEnabled(this.env)) return;
+    const line = !!this.kv('line') && lineBotEnabled(this.env);
+    const push = this.pushWanted();
+    if (!line && !push) return;
     const due = this.sql
       .exec<{ id: number }>(
         'SELECT id FROM events WHERE reminded = 0 AND at <= ? AND at > ? ORDER BY at',
@@ -2560,6 +2621,10 @@ export class SpaceDO extends DurableObject<Env> {
       this.sql.exec('UPDATE events SET reminded = 1 WHERE id = ?', id);
       const ev = this.event(id);
       if (!ev) continue;
+      const mins = Math.max(1, Math.round((ev.at - now) / 60_000));
+      const head = `⏰ อีก ${mins} นาที วง${GAME_LABELS[ev.game]} ${whenText(ev.at)}`;
+      if (push) this.pushEvent(ev, head);
+      if (!line) continue;
       const names = new Map(
         this.sql
           .exec<{ uid: string; name: string }>('SELECT uid, name FROM members')
@@ -2570,31 +2635,284 @@ export class SpaceDO extends DurableObject<Env> {
         .filter(([, r]) => r === 'yes')
         .map(([uid]) => names.get(uid))
         .filter(Boolean);
-      const mins = Math.max(1, Math.round((ev.at - now) / 60_000));
-      this.notifyLine(
-        `⏰ อีก ${mins} นาที วง${GAME_LABELS[ev.game]} ${whenText(ev.at)}${ev.note ? `\n${ev.note}` : ''}\nมาแน่: ${coming.join(', ') || '-'}\n${this.houseUrl()}`,
-      );
+      this.notifyLine(`${head}${ev.note ? `\n${ev.note}` : ''}\nมาแน่: ${coming.join(', ') || '-'}\n${this.houseUrl()}`);
     }
   }
 
-  /** One alarm serves draw & guess timers and LINE reminders: wake at whichever comes first. */
+  /**
+   * One alarm serves draw & guess timers, reminders (LINE and push), desks, music and pushes waiting for their
+   * batch window or for their turn: wake at whichever comes first.
+   */
   private scheduleAlarm() {
+    const now = Date.now();
     const times: number[] = [];
     const dg = dgDeadline(this.dg());
     if (dg !== null) times.push(dg);
-    if (this.kv('line') && lineBotEnabled(this.env)) {
+    const pushing = this.pushWanted();
+    if ((this.kv('line') && lineBotEnabled(this.env)) || pushing) {
       const next = this.sql
-        .exec<{ at: number | null }>('SELECT MIN(at) AS at FROM events WHERE reminded = 0 AND at > ?', Date.now())
+        .exec<{ at: number | null }>('SELECT MIN(at) AS at FROM events WHERE reminded = 0 AND at > ?', now)
         .one().at;
-      if (next !== null) times.push(Math.max(Date.now() + 1000, next - REMIND_BEFORE_MS));
+      if (next !== null) times.push(Math.max(now + 1000, next - REMIND_BEFORE_MS));
     }
+    if (pushing) {
+      // the next daily standup strictly ahead (nextDaily allows a minute of grace)
+      const daily = nextDaily(this.meet().settings, now + 61_000);
+      if (daily !== null) times.push(daily);
+      const wake = batchWake(
+        this.sql.exec<BatchRow>('SELECT last, pending, total FROM push_batch WHERE pending > 0').toArray(),
+      );
+      if (wake !== null) times.push(Math.max(now + 1000, wake));
+    }
+    if (this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM push_out').one().n > 0) times.push(now + 1000);
     const off = this.sql
       .exec<{ at: number | null }>('SELECT MIN(off_since) AS at FROM desk_sit WHERE off_since IS NOT NULL')
       .one().at;
-    if (off !== null) times.push(Math.max(Date.now() + 1000, off + DESK_OFFLINE_MS));
-    if (this.musicRunning()) times.push(Date.now() + MUSIC_SAVE_MS);
+    if (off !== null) times.push(Math.max(now + 1000, off + DESK_OFFLINE_MS));
+    if (this.musicRunning()) times.push(now + MUSIC_SAVE_MS);
     if (times.length) void this.ctx.storage.setAlarm(Math.min(...times));
     else void this.ctx.storage.deleteAlarm();
+  }
+
+  // ---------- Web Push (ADR 0019) ----------
+  /**
+   * Whether anybody here asked to be notified and the server has a key. Reminders and the daily standup then wake
+   * the house even when no LINE group is linked.
+   */
+  private pushWanted(): boolean {
+    if (!this.env.VAPID_PRIVATE_KEY) return false;
+    return this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM push_subs').one().n > 0;
+  }
+
+  private pushPayload(key: string, body: string): PushPayload {
+    const house = this.house();
+    return {
+      v: 1,
+      title: house?.name ?? 'ตั้งวง',
+      body,
+      tag: `${house?.id ?? ''}:${key}`,
+      url: house ? `/h/${house.id}` : '/',
+    };
+  }
+
+  /** A member asks this house to notify one of their browsers (the same browser again just refreshes its keys). */
+  async pushSubscribe(
+    uid: string,
+    sub: { endpoint: string; p256dh: string; auth: string },
+    origin: string,
+  ): Promise<{ ok: true } | { ok: false; code: string }> {
+    const row = this.memberRow(uid);
+    if (!this.house() || !row || row.banned) return { ok: false, code: 'no_member' };
+    const keys = await vapid(this.env);
+    if (!keys) return { ok: false, code: 'push_off' };
+    if (!pushEndpointOk(sub.endpoint, this.env, origin)) return { ok: false, code: 'push_service' };
+    // the site address leads notifications home and is the VAPID contact (a member may subscribe before opening the house)
+    if (/^https?:\/\/[^/]+$/.test(origin) && !this.kv('origin')) this.setKv('origin', origin);
+    const known = this.sql.exec('SELECT 1 FROM push_subs WHERE endpoint = ?', sub.endpoint).toArray().length > 0;
+    if (!known && this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM push_subs').one().n >= PUSH_MAX_PER_HOUSE)
+      return { ok: false, code: 'push_full' };
+    this.ctx.storage.transactionSync(() => {
+      // one browser belongs to whoever signed in on it last
+      this.sql.exec(
+        `INSERT INTO push_subs(uid, endpoint, p256dh, auth, vapid, at) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(endpoint) DO UPDATE SET uid = excluded.uid, p256dh = excluded.p256dh, auth = excluded.auth,
+           vapid = excluded.vapid, at = excluded.at`,
+        uid,
+        sub.endpoint,
+        sub.p256dh,
+        sub.auth,
+        keys.pub.slice(0, 16),
+        Date.now(),
+      );
+      // each person keeps their newest few browsers
+      this.sql.exec(
+        'DELETE FROM push_subs WHERE uid = ? AND id NOT IN (SELECT id FROM push_subs WHERE uid = ? ORDER BY at DESC, id DESC LIMIT ?)',
+        uid,
+        uid,
+        PUSH_MAX_PER_PERSON,
+      );
+    });
+    this.scheduleAlarm();
+    return { ok: true };
+  }
+
+  /** Stop notifying one browser of this member. */
+  async pushUnsubscribe(uid: string, endpoint: string): Promise<void> {
+    this.sql.exec('DELETE FROM push_subs WHERE uid = ? AND endpoint = ?', uid, endpoint);
+    this.sql.exec('DELETE FROM push_out WHERE sub NOT IN (SELECT id FROM push_subs)');
+    this.scheduleAlarm();
+  }
+
+  /** "ส่งทดสอบ": notify one of the caller's browsers now, and tell what the push service answered. */
+  async pushTest(
+    uid: string,
+    endpoint: string,
+  ): Promise<{ ok: true; status: number } | { ok: false; code: string; status?: number }> {
+    const keys = await vapid(this.env);
+    if (!keys) return { ok: false, code: 'push_off' };
+    const sub = this.sql
+      .exec<PushSubRow>('SELECT * FROM push_subs WHERE uid = ? AND endpoint = ?', uid, endpoint)
+      .toArray()[0];
+    if (!sub) return { ok: false, code: 'no_push' };
+    const status = await this.deliver(
+      sub,
+      this.pushPayload('test', 'ทดสอบแจ้งเตือน: เห็นข้อความนี้แปลว่าเครื่องนี้จะได้รับแจ้งเตือนจากบ้านนี้'),
+      PUSH_TTL_TEST_S,
+    );
+    return status >= 200 && status < 300 ? { ok: true, status } : { ok: false, code: 'push_failed', status };
+  }
+
+  /**
+   * Send one push and act on the answer: a subscription the push service calls gone (404/410), or one made with an
+   * older server key, is deleted. Answers the HTTP status, or 0 when nothing was sent.
+   */
+  private async deliver(sub: PushSubRow, payload: PushPayload, ttl: number): Promise<number> {
+    const keys = await vapid(this.env);
+    const origin = this.kv('origin');
+    if (!keys || !origin) return 0;
+    if (sub.vapid !== keys.pub.slice(0, 16) || !pushEndpointOk(sub.endpoint, this.env, origin)) {
+      this.sql.exec('DELETE FROM push_subs WHERE id = ?', sub.id);
+      return 0;
+    }
+    const status = await sendPush(keys, sub, payload, { ttl, subject: origin });
+    if (pushGone(status)) this.sql.exec('DELETE FROM push_subs WHERE id = ?', sub.id);
+    else if (status < 200 || status >= 300)
+      console.error(JSON.stringify({ msg: 'push refused', host: hostOf(sub.endpoint), status }));
+    return status;
+  }
+
+  /** Queue a notification to every browser of these people; people in the house now are left out unless `evenHere`. */
+  private queuePush(uids: Iterable<string>, actor: string, payload: PushPayload, ttl: number, evenHere = false) {
+    if (!this.env.VAPID_PRIVATE_KEY) return;
+    const now = Date.now();
+    const msg = JSON.stringify(payload);
+    for (const uid of new Set(uids)) {
+      if (!evenHere && this.online(uid)) continue;
+      for (const { id } of this.sql.exec<{ id: number }>('SELECT id FROM push_subs WHERE uid = ?', uid).toArray())
+        this.sql.exec(
+          'INSERT INTO push_out(sub, uid, actor, msg, ttl, at) VALUES (?, ?, ?, ?, ?, ?)',
+          id,
+          uid,
+          actor,
+          msg,
+          ttl,
+          now,
+        );
+    }
+  }
+
+  /** Send what is queued, at most PUSH_PER_RUN now; the alarm sends the rest a moment later. */
+  private flushPush() {
+    const now = Date.now();
+    this.sql.exec(
+      'DELETE FROM push_out WHERE at < ? OR sub NOT IN (SELECT id FROM push_subs)',
+      now - PUSH_OUT_STALE_MS,
+    );
+    const jobs = this.sql
+      .exec<PushSubRow & { job: number; msg: string; ttl: number }>(
+        `SELECT o.id AS job, o.msg, o.ttl, s.id, s.uid, s.endpoint, s.p256dh, s.auth, s.vapid, s.at
+         FROM push_out o JOIN push_subs s ON s.id = o.sub ORDER BY o.id LIMIT ?`,
+        PUSH_PER_RUN,
+      )
+      .toArray();
+    if (jobs.length === 0) return;
+    // taken off the queue before sending: a push is sent at most once
+    this.sql.exec(`DELETE FROM push_out WHERE id IN (${jobs.map(() => '?').join(',')})`, ...jobs.map((j) => j.job));
+    this.ctx.waitUntil(
+      Promise.all(jobs.map((j) => this.deliver(j, JSON.parse(j.msg) as PushPayload, j.ttl))).then(() => undefined),
+    );
+    if (this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM push_out').one().n > 0) this.scheduleAlarm();
+  }
+
+  /**
+   * A message for `uid`, who may be away (never pushed while they are in the house). Pushed at once when nothing went
+   * out for this conversation (`key`) in the last PUSH_GAP_MS; otherwise counted, and the alarm sends one notification
+   * for all of them when the window ends. The caller flushes the queue.
+   */
+  private pushChat(uid: string, key: string, actor: string, line: string) {
+    if (!this.env.VAPID_PRIVATE_KEY || this.online(uid)) return;
+    if (this.sql.exec('SELECT 1 FROM push_subs WHERE uid = ? LIMIT 1', uid).toArray().length === 0) return;
+    const now = Date.now();
+    const prev = this.sql
+      .exec<BatchRow>('SELECT last, pending, total FROM push_batch WHERE uid = ? AND key = ?', uid, key)
+      .toArray()[0];
+    const r = batchMessage(prev, now);
+    // the text is kept only while it waits to be sent (a few minutes at most)
+    this.sql.exec(
+      'INSERT OR REPLACE INTO push_batch(uid, key, last, pending, total, line, actor) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      uid,
+      key,
+      r.row.last,
+      r.row.pending,
+      r.row.total,
+      r.send ? '' : line,
+      r.send ? '' : actor,
+    );
+    if (r.send) this.queuePush([uid], actor, this.pushPayload(key, batchText(line, r.row.total)), PUSH_TTL_CHAT_S);
+    else this.scheduleAlarm();
+  }
+
+  /** Batch windows that ended with messages counted: one notification each (it replaces the earlier one, same tag). */
+  private flushBatches(now: number) {
+    const due = this.sql
+      .exec<BatchRow & { uid: string; key: string; line: string; actor: string }>(
+        'SELECT uid, key, last, pending, total, line, actor FROM push_batch WHERE pending > 0 AND last <= ?',
+        now - PUSH_GAP_MS,
+      )
+      .toArray();
+    for (const b of due) {
+      if (!batchDue(b, now)) continue;
+      if (this.online(b.uid)) {
+        this.sql.exec('DELETE FROM push_batch WHERE uid = ? AND key = ?', b.uid, b.key);
+        continue;
+      }
+      this.sql.exec(
+        "UPDATE push_batch SET last = ?, pending = 0, line = '', actor = '' WHERE uid = ? AND key = ?",
+        now,
+        b.uid,
+        b.key,
+      );
+      this.queuePush([b.uid], b.actor, this.pushPayload(b.key, batchText(b.line, b.total)), PUSH_TTL_CHAT_S);
+    }
+    this.sql.exec('DELETE FROM push_batch WHERE pending = 0 AND last < ?', now - PUSH_BATCH_KEEP_MS);
+  }
+
+  /**
+   * About event `ev`, for everyone who asked for notifications and did not answer "ไม่มา". A reminder goes to people
+   * in the house too (nothing on screen reminds them); `evenHere` = false leaves them out.
+   */
+  private pushEvent(ev: HouseEvent, body: string, except?: string, evenHere = true) {
+    const uids = this.sql
+      .exec<{ uid: string }>('SELECT DISTINCT uid FROM push_subs')
+      .toArray()
+      .map((r) => r.uid)
+      .filter((uid) => uid !== except && ev.rsvp[uid] !== 'no');
+    const ttl = Math.max(60, Math.round((ev.at - Date.now()) / 1000));
+    this.queuePush(uids, ev.uid, this.pushPayload(`ev:${ev.id}`, body), ttl, evenHere);
+  }
+
+  /** The daily standup time has come: tell the members who are away (people in the house get a notice on screen). */
+  private pushDaily(now: number) {
+    if (!this.pushWanted()) return;
+    const at = nextDaily(this.meet().settings, now - 4 * 60_000);
+    if (at === null || at > now + 1000 || this.kv('push_daily') === String(at)) return;
+    this.setKv('push_daily', String(at));
+    const uids = this.sql
+      .exec<{ uid: string }>('SELECT DISTINCT uid FROM push_subs')
+      .toArray()
+      .map((r) => r.uid);
+    this.queuePush(uids, '', this.pushPayload('daily', 'ถึงเวลา Daily standup แล้ว เข้าห้องประชุมได้เลย'), PUSH_TTL_DAILY_S);
+  }
+
+  /** Everything push about one person: their browsers, their counted messages, and previews of what they wrote. */
+  private forgetPush(uid: string, theirWords: boolean) {
+    this.sql.exec('DELETE FROM push_subs WHERE uid = ?', uid);
+    this.sql.exec('DELETE FROM push_batch WHERE uid = ?', uid);
+    this.sql.exec('DELETE FROM push_out WHERE uid = ?', uid);
+    if (theirWords) {
+      this.sql.exec('DELETE FROM push_batch WHERE actor = ?', uid);
+      this.sql.exec('DELETE FROM push_out WHERE actor = ?', uid);
+    }
   }
 
   // ---------- draw & guess ----------
@@ -2631,6 +2949,9 @@ export class SpaceDO extends DurableObject<Env> {
     const prev = this.dg();
     this.dgCommit(prev, dgTick(prev, now, cryptoRng()));
     this.sendReminders(now);
+    this.flushBatches(now);
+    this.pushDaily(now);
+    this.flushPush();
     this.scheduleAlarm();
   }
 
@@ -2726,6 +3047,8 @@ export class SpaceDO extends DurableObject<Env> {
     if (r.state !== s) {
       this.setKv('meet', JSON.stringify(r.state));
       this.broadcast({ v: 1, t: 'mt', meet: meetView(r.state, Date.now()) });
+      // a new daily standup time moves the push alarm
+      if (action.t === 'config') this.scheduleAlarm();
     }
     return null;
   }
@@ -2857,6 +3180,8 @@ export class SpaceDO extends DurableObject<Env> {
     if (this.ctx.getWebSockets().length >= MAX_PEERS) return new Response('house is full', { status: 503 });
     const origin = req.headers.get('x-tw-origin');
     if (origin && /^https?:\/\/[^/]+$/.test(origin) && origin !== this.kv('origin')) this.setKv('origin', origin);
+    // back in the house: what was counted for a push they will now read here
+    this.sql.exec('DELETE FROM push_batch WHERE uid = ?', uid);
     await this.touch();
     const name = safeDecode(req.headers.get('x-tw-name')) || row.name;
     const look = parseLook(req.headers.get('x-tw-look') ?? row.look);
@@ -3516,9 +3841,12 @@ export class SpaceDO extends DurableObject<Env> {
         if (mentioned.size >= 10) break;
       }
     const fresh = new Map<string, number[]>();
+    /** Who gets told, and why: what a push to someone away says (private messages are pushed by the dm case). */
+    const told = new Map<string, ActItem['type']>();
     const add = (uid: string, type: ActItem['type']) => {
       const id = this.addActivity(uid, type, kind, p.id, p.uid, '', p.at);
       fresh.set(uid, [...(fresh.get(uid) ?? []), id]);
+      if (!told.has(uid)) told.set(uid, type);
     };
     for (const uid of mentioned) add(uid, 'mention');
     const touched = new Set<string>(mentioned);
@@ -3558,6 +3886,19 @@ export class SpaceDO extends DurableObject<Env> {
       for (const uid of touched) this.pushThreads(uid);
     }
     for (const [uid, ids] of fresh) this.pushActivity(uid, ids);
+    if (kind === 'c' && told.size) {
+      const name = this.memberRow(p.uid)?.name ?? '';
+      const text = this.pushPreview(p.text);
+      // one batch per thread for replies; a mention outside a thread batches per room and writer
+      const key = p.parent ? `t:${p.parent}` : `m:${p.ch}:${p.uid}`;
+      for (const [uid, type] of told)
+        this.pushChat(uid, key, p.uid, `${name} ${type === 'mention' ? 'กล่าวถึงคุณ' : 'ตอบในเธรดที่คุณติดตาม'}: ${text}`);
+      this.flushPush();
+    }
+  }
+
+  private pushPreview(text: string): string {
+    return previewOf(text, (uid) => this.memberRow(uid)?.name);
   }
 
   // ---------- message actions: reactions, pins, saved, unread markers, delete ----------
@@ -4536,6 +4877,8 @@ export class SpaceDO extends DurableObject<Env> {
         const msg: DmMsg = { id: row.id, uid: me.uid, to: m.to, text: m.text, at: now };
         if (m.parent) Object.assign(msg, { parent: m.parent, ...(m.also ? { also: true } : {}) });
         this.afterPost('d', { id: row.id, uid: me.uid, ch: -1, a, b, parent: m.parent, text: m.text, at: now });
+        this.pushChat(m.to, `d:${me.uid}`, me.uid, `${me.name} ส่งข้อความส่วนตัว: ${this.pushPreview(m.text)}`);
+        this.flushPush();
         // only the two people, on every device they have open
         for (const { ws: other, p } of this.peers())
           if (p.uid === me.uid || p.uid === m.to) this.send(other, { v: 1, t: 'dm', msg });
@@ -4766,10 +5109,22 @@ export class SpaceDO extends DurableObject<Env> {
           )
           .one();
         this.sql.exec('DELETE FROM events WHERE at < ?', now - 7 * 86_400_000);
-        // Starting within the reminder window: the announcement below is the reminder.
-        if (m.at - now <= REMIND_BEFORE_MS) this.sql.exec('UPDATE events SET reminded = 1 WHERE id = ?', row.id);
+        // Starting within the reminder window: the announcement below is the reminder (and a push says it now).
+        const soon = m.at - now <= REMIND_BEFORE_MS;
+        if (soon) this.sql.exec('UPDATE events SET reminded = 1 WHERE id = ?', row.id);
         const event = this.event(row.id);
         if (event) this.broadcast({ v: 1, t: 'event', event });
+        if (event && soon && this.pushWanted()) {
+          const mins = Math.max(1, Math.round((m.at - now) / 60_000));
+          // people in the house see the new event (and a notice) already
+          this.pushEvent(
+            event,
+            `📅 ${me.name} นัดวง${GAME_LABELS[m.game]} ${whenText(m.at)} (อีก ${mins} นาที)`,
+            me.uid,
+            false,
+          );
+          this.flushPush();
+        }
         this.notifyLine(
           `📅 ${me.name} นัดวง${GAME_LABELS[m.game]} ${whenText(m.at)}${m.note ? `\n${m.note}` : ''}\nตอบว่ามาไม่มาในบ้าน: ${this.houseUrl()}`,
         );

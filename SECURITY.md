@@ -12,7 +12,7 @@
 
 ### Scope
 
-This policy covers the TangWong app at https://tangwong.biggo-analytics.dev and this repository. For the app, the Thai sections below describe what we protect: sessions and permissions, origin checks against CSRF and cross-site WebSockets, input validation and rate limits, security headers, fair card shuffling that players can verify, the chip ledger (chips have no money value), voice and video privacy, shared files, the optional Google and LINE sign-in and LINE group bot, the data we store, the admin tools, and PDPA rights. For the repository, they cover the CI/CD pipeline: the protected `main` branch, deploys only from `main`, no secrets for pull requests from forks, dependency and secret scanning, and build provenance for the deployed files. If you find a way around any of these, please report it.
+This policy covers the TangWong app at https://tangwong.biggo-analytics.dev and this repository. For the app, the Thai sections below describe what we protect: sessions and permissions, origin checks against CSRF and cross-site WebSockets, input validation and rate limits, security headers, fair card shuffling that players can verify, the chip ledger (chips have no money value), voice and video privacy, shared files, the optional Google and LINE sign-in and LINE group bot, the optional Web Push notifications, the data we store, the admin tools, and PDPA rights. For the repository, they cover the CI/CD pipeline: the protected `main` branch, deploys only from `main`, no secrets for pull requests from forks, dependency and secret scanning, and build provenance for the deployed files. If you find a way around any of these, please report it.
 
 The rest of this page is in Thai.
 
@@ -37,11 +37,14 @@ The rest of this page is in Thai.
 - **ไฟล์ที่แชร์**: อัปโหลดต้องเป็น `application/octet-stream` + Origin ของเรา · ≤ 10 MB/ไฟล์, 100 MB/บ้าน, เก็บ 30 วัน · เปิดดูในหน้าได้เฉพาะรูป raster ไฟล์อื่น (รวม SVG/HTML) ดาวน์โหลดเท่านั้น พร้อม CSP `sandbox`, `nosniff`, CORP same-origin · สมาชิกบ้านเท่านั้นที่เปิดได้
 - **Login ด้วย Google/LINE (ไม่บังคับ)**: OIDC + PKCE + state + nonce, cookie ของขั้นตอน login อายุ 10 นาที (HttpOnly, path `/api/auth`) · ขอแค่ `openid profile` · เก็บตัวตนเป็น HMAC ไม่เก็บ id ดิบหรืออีเมล · redirect กลับเฉพาะ path ในเว็บเดียวกัน
 - **บอท LINE กลุ่ม (ไม่บังคับ)**: webhook ตรวจ `x-line-signature` (HMAC-SHA256 ด้วย channel secret) · รหัสผูกกลุ่มใช้ครั้งเดียว อายุ 30 นาที ออกได้เฉพาะเจ้าของบ้าน/ผู้ช่วย · ไม่เก็บข้อความในกลุ่ม
-- **ข้อมูลที่เก็บ**: ชื่อเล่น หน้าตาตัวละคร แชทล่าสุด 300 ข้อความ/บ้าน โน้ต นัด เส้นไวท์บอร์ด บันทึกห้องประชุม (อัปเดตสแตนด์อัป วาระ งาน สรุป แชทห้องประชุม 200 ข้อความ) สถิติชิป ไฟล์ที่แชร์ (30 วัน) และ id กลุ่ม LINE ถ้าผูกไว้ · ไม่เก็บอีเมล เบอร์โทร หรือ IP ในฐานข้อมูล (IP อยู่ใน Workers Logs ไม่เกิน 7 วัน)
+- **แจ้งเตือน Web Push (ไม่บังคับ, ADR 0019)**: ปิดอยู่จนผู้ดูแลตั้ง secret `VAPID_PRIVATE_KEY` (สร้างด้วย `pnpm vapid` ไม่แสดงค่า) · สมัครได้เฉพาะสมาชิกบ้าน ผ่านการเช็ก `Origin` และ rate limit เหมือน API อื่น · subscription ผ่าน Valibot และ endpoint ต้องเป็น https ของบริการแจ้งเตือนที่รู้จัก (Google FCM, Mozilla, Apple, Microsoft) ไม่มี port ไม่มี user:pass บ้านจึงยิงไปที่อยู่อื่นแทนไม่ได้ (กัน SSRF) · ไม่ตาม redirect · คนละไม่เกิน 4 เครื่องต่อบ้าน บ้านละไม่เกิน 200
+  - เนื้อหาเข้ารหัส RFC 8291 (aes128gcm) ให้เปิดได้เฉพาะเบราว์เซอร์นั้น และลงชื่อ VAPID (RFC 8292, ES256) ด้วย WebCrypto ไม่มี library เพิ่ม ทดสอบกับ test vector ของ RFC · บริการแจ้งเตือนเห็นแค่ endpoint เวลา และขนาด
+  - ส่งเฉพาะคนที่ไม่ได้เชื่อมต่อบ้านอยู่ · บริการแจ้งเตือนตอบ 404/410 ลบ subscription ทันที · เปลี่ยนกุญแจแล้ว subscription ที่สมัครด้วยกุญแจเก่าถูกลบเมื่อจะส่ง
+- **ข้อมูลที่เก็บ**: ชื่อเล่น หน้าตาตัวละคร แชทล่าสุด 300 ข้อความ/บ้าน โน้ต นัด เส้นไวท์บอร์ด บันทึกห้องประชุม (อัปเดตสแตนด์อัป วาระ งาน สรุป แชทห้องประชุม 200 ข้อความ) สถิติชิป ไฟล์ที่แชร์ (30 วัน) id กลุ่ม LINE ถ้าผูกไว้ และ push subscription (endpoint กับกุญแจที่เบราว์เซอร์สร้าง) ของคนที่เปิดแจ้งเตือน พร้อมข้อความตัวอย่างไม่เกิน 80 ตัวอักษรที่รอรวมส่ง (ไม่เกิน 3 นาที) · ไม่เก็บอีเมล เบอร์โทร หรือ IP ในฐานข้อมูล (IP อยู่ใน Workers Logs ไม่เกิน 7 วัน)
 - **เครื่องมือผู้ดูแลระบบ** `/api/admin/*`: ปิดอยู่ถ้าไม่มี secret `ADMIN_TOKEN` (≥ 32 ตัว) · ตรวจ Bearer token แบบ constant-time · มี rate limit · ไม่ส่งแชทหรือชื่อสมาชิกออกมา · ADR 0013
 - **บ้านที่ไม่มีคนเข้าไม่ถูกลบเอง** (ปิดไปแล้ว 2026-11-28 ดู ADR 0013) บ้านถูกลบเมื่อเจ้าของลบ หรือผู้ดูแลระบบลบตามคำขอเท่านั้น
 - **PDPA**: หน้า `/privacy` แจ้งตามมาตรา 23 · ช่องทางติดต่อตั้งด้วย secret `PRIVACY_CONTACT`
-  - สมาชิก "ออกและลบข้อมูลของฉัน" ได้เอง (`POST /api/houses/:id/forget-me`): ลบแชท โน้ต นัด การตอบนัด ไฟล์ และแถวในลีก
+  - สมาชิก "ออกและลบข้อมูลของฉัน" ได้เอง (`POST /api/houses/:id/forget-me`): ลบแชท โน้ต นัด การตอบนัด ไฟล์ แถวในลีก push subscription และแจ้งเตือนที่รอส่งซึ่งมีข้อความของคนนั้น
   - ลบบัญชีที่ผูก Google/LINE ได้เอง (`POST /api/me/delete`)
   - รายละเอียดอยู่ใน ADR 0012
 

@@ -35,6 +35,7 @@ import { MusicCard, MusicHost, MusicPanel } from './Music';
 import { autoPip, closePip, PIP_SUPPORTED, pipOpen, togglePip } from './PipPopup';
 import { PoseRow } from './PoseMenu';
 import { ProfileForm } from './Profile';
+import { PushSwitch, usePushRefresh } from './Push';
 import { KnockVisitor, ownErrorText, PlateCard, PrivateRoomCard, RoomCards } from './Rooms';
 import { NextEvent, ScheduleModal } from './Schedule';
 import { SpotPicker } from './SpotPicker';
@@ -255,6 +256,8 @@ function HouseShell({ view }: { view: HouseView }) {
   const members = useSignal<Member[]>(view.members);
   const chips = useSignal<number | null>(null);
   const chatOpen = useSignal(false);
+  // notifications while away (Web Push): this browser hands the house its subscription again
+  usePushRefresh(view.id);
   // a link to a chat message (?m=...) opens the chat there
   useEffect(() => {
     const ref = parseMsgParam(new URLSearchParams(location.search).get('m'), self.uid);
@@ -2030,6 +2033,7 @@ function HouseShell({ view }: { view: HouseView }) {
           <div class="bellpop px">
             <header>
               <b>แจ้งเตือน</b>
+              <PushSwitch house={view.id} />
             </header>
             <ul>
               {house.notices.value.length ? (

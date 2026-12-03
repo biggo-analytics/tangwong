@@ -54,3 +54,47 @@ self.addEventListener('fetch', (event) => {
     ),
   );
 });
+
+// Web Push (ADR 0019): while you are away a house sends a small encrypted message (house name, who, a short preview).
+// One notification per conversation, event or test: the same tag replaces the earlier one instead of piling up.
+self.addEventListener('push', (event) => {
+  let msg = {};
+  try {
+    msg = (event.data && event.data.json()) || {};
+  } catch {
+    msg = {};
+  }
+  const text = (v, fallback) => (typeof v === 'string' && v ? v.slice(0, 300) : fallback);
+  // only a page of this site ('//x' and '/\\x' would leave it)
+  let url = '/';
+  try {
+    const u = new URL(typeof msg.url === 'string' ? msg.url : '/', self.location.origin);
+    if (u.origin === self.location.origin) url = u.pathname + u.search;
+  } catch {
+    url = '/';
+  }
+  event.waitUntil(
+    self.registration.showNotification(text(msg.title, 'ตั้งวง'), {
+      body: text(msg.body, 'มีความเคลื่อนไหวในบ้าน'),
+      tag: text(msg.tag, undefined),
+      icon: '/icons/icon-192.png',
+      lang: 'th',
+      data: { url },
+    }),
+  );
+});
+
+// Tapping it brings the house forward when it is open in a tab, otherwise opens it. Other tabs (maybe in a call) stay put.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = new URL((event.notification.data && event.notification.data.url) || '/', self.location.origin);
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
+      const open = wins.find((w) => {
+        const u = new URL(w.url);
+        return u.origin === url.origin && u.pathname === url.pathname;
+      });
+      return open ? open.focus() : self.clients.openWindow(url.href);
+    }),
+  );
+});

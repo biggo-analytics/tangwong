@@ -29,4 +29,14 @@ interface Env {
   YOUTUBE_API_KEY?: string;
   /** Only the e2e server sets this (playwright.config.ts): the music lookup and search answer fixed text, no network. */
   E2E_FAKE_YOUTUBE?: string;
+  /**
+   * Web Push (ADR 0019): the server's P-256 private key, PKCS #8 DER in base64url. The public key is derived from it.
+   * Unset = push is off (the page hides the switch). Make and set one with `pnpm vapid`; never commit or print it.
+   */
+  VAPID_PRIVATE_KEY?: string;
+  /**
+   * Only the e2e server sets this (playwright.config.ts): /api/e2e/push/:box is a fake push service on the site itself
+   * that records what it receives, and the houses may send to it. Never set it in production.
+   */
+  E2E_FAKE_PUSH?: string;
 }

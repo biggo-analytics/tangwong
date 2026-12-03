@@ -17,3 +17,5 @@ ALLOWED_ORIGINS=http://localhost:5173
 # LINE_BOT_ACCESS_TOKEN=
 # Optional: search songs by words in the house music panel (YouTube Data API v3 key; without it only pasted links work)
 # YOUTUBE_API_KEY=
+# Optional: Web Push notifications (ADR 0019). `pnpm vapid --local` writes one here without showing it; unset = off
+# VAPID_PRIVATE_KEY=

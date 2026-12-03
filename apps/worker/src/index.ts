@@ -17,6 +17,9 @@ import {
   type Me,
   NameSchema,
   ProfileSchema,
+  PushEndpointSchema,
+  type PushInfo,
+  PushSubscriptionSchema,
   ROLES,
   TableNameSchema,
   VIDEO_ID,
@@ -57,6 +60,7 @@ import {
   readFlow,
   safeNext,
 } from './oauth';
+import { vapid } from './push';
 import { DOWN, lookupVideo, searchEnabled, searchVideos } from './youtube';
 
 export { AccountDO } from './account-do';
@@ -98,6 +102,9 @@ function allowedOrigins(c: Context<App>): Set<string> {
 const UPLOAD_PATH = /^\/api\/houses\/[a-z0-9]{10}\/files$/;
 const LINE_HOOK = '/api/line/webhook';
 const isUpload = (c: Context<App>) => c.req.method === 'POST' && UPLOAD_PATH.test(c.req.path);
+/** e2e only (E2E_FAKE_PUSH): the fake push service takes the encrypted body a house sends, as a push service would. */
+const FAKE_PUSH_PATH = /^\/api\/e2e\/push\/[A-Za-z0-9_-]{1,64}$/;
+const isFakePush = (c: Context<App>) => !!c.env.E2E_FAKE_PUSH && FAKE_PUSH_PATH.test(c.req.path);
 
 app.use('/api/*', async (c, next) => {
   const secret = c.env.SESSION_SECRET;
@@ -107,7 +114,7 @@ app.use('/api/*', async (c, next) => {
   const stateChanging = c.req.method !== 'GET' && c.req.method !== 'HEAD';
   const upgrade = c.req.header('Upgrade') === 'websocket';
   if ((stateChanging || upgrade) && origin && !allowedOrigins(c).has(origin)) throw fail(403, 'bad_origin');
-  if (stateChanging && !upgrade) {
+  if (stateChanging && !upgrade && !isFakePush(c)) {
     const type = c.req.header('Content-Type') ?? '';
     if (isUpload(c) ? type !== 'application/octet-stream' : !type.startsWith('application/json'))
       throw fail(400, isUpload(c) ? 'binary_required' : 'json_required');
@@ -830,6 +837,76 @@ app.post(LINE_HOOK, async (c) => {
     );
   }
   return c.json({ ok: true });
+});
+
+// ---------- Web Push: notify a member's browsers while they are away (ADR 0019) ----------
+/** Whether this server sends pushes, and the public key a browser subscribes with. Off until VAPID_PRIVATE_KEY is set. */
+app.get('/api/houses/:id/push', async (c) => {
+  await member(c);
+  const keys = await vapid(c.env);
+  return c.json({ on: keys !== null, key: keys?.pub ?? null } satisfies PushInfo);
+});
+
+/** This browser (PushSubscription.toJSON()) wants this house's notifications. Calling it again refreshes the keys. */
+app.post('/api/houses/:id/push', async (c) => {
+  const { s, id } = await member(c);
+  await limit(c, 'push');
+  if (!(await vapid(c.env))) throw fail(409, 'push_off');
+  const sub = await body(c, PushSubscriptionSchema);
+  const r = await space(c, id).pushSubscribe(
+    s.uid,
+    { endpoint: sub.endpoint, p256dh: sub.keys.p256dh, auth: sub.keys.auth },
+    new URL(c.req.url).origin,
+  );
+  if (!r.ok) throw fail(r.code === 'push_service' ? 400 : r.code === 'no_member' ? 403 : 409, r.code);
+  return c.json({ ok: true });
+});
+
+/** Stop notifying this browser (works with push off too, so nothing is left behind). */
+app.post('/api/houses/:id/push/delete', async (c) => {
+  const { s, id } = await member(c);
+  await limit(c, 'push');
+  const { endpoint } = await body(c, PushEndpointSchema);
+  await space(c, id).pushUnsubscribe(s.uid, endpoint);
+  return c.json({ ok: true });
+});
+
+/** Send a test notification to this browser now. */
+app.post('/api/houses/:id/push/test', async (c) => {
+  const { s, id } = await member(c);
+  await limit(c, 'push');
+  const { endpoint } = await body(c, PushEndpointSchema);
+  const r = await space(c, id).pushTest(s.uid, endpoint);
+  if (!r.ok) {
+    if (r.code === 'push_failed') return c.json({ error: r.code, status: r.status ?? 0 }, 502);
+    throw fail(r.code === 'no_push' ? 404 : 409, r.code);
+  }
+  return c.json({ ok: true });
+});
+
+/**
+ * e2e only: a fake push service on the site itself. A house's push comes back in through this Worker like any request,
+ * is kept per "browser" (box) in the Worker's memory (the one wrangler dev process), and the test reads it back. A box
+ * whose name starts with "gone" answers 410, like a push service whose subscription has expired.
+ */
+const fakePushes = new Map<string, { headers: Record<string, string>; body: string; at: number }[]>();
+app.post('/api/e2e/push/:box', async (c) => {
+  if (!isFakePush(c)) throw fail(404, 'not_found');
+  const box = c.req.param('box');
+  const headers: Record<string, string> = {};
+  for (const k of ['authorization', 'content-encoding', 'content-type', 'ttl', 'urgency', 'topic'])
+    headers[k] = c.req.header(k) ?? '';
+  const raw = new Uint8Array(await c.req.arrayBuffer());
+  let bin = '';
+  for (const b of raw) bin += String.fromCharCode(b);
+  const list = fakePushes.get(box) ?? [];
+  list.push({ headers, body: btoa(bin), at: Date.now() });
+  fakePushes.set(box, list.slice(-20));
+  return c.body(null, box.startsWith('gone') ? 410 : 201);
+});
+app.get('/api/e2e/push/:box', (c) => {
+  if (!isFakePush(c)) throw fail(404, 'not_found');
+  return c.json({ pushes: fakePushes.get(c.req.param('box')) ?? [] });
 });
 
 // ---------- shared files (แชร์ไฟล์) ----------

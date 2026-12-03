@@ -124,13 +124,14 @@ export function Card({ code, class: cls }: { code: string | null; class?: string
   );
 }
 
-export function Toggle(props: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+export function Toggle(props: { label: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
     <label class="sw">
       {props.label}
       <input
         type="checkbox"
         class="tg"
+        disabled={props.disabled}
         checked={props.checked}
         onChange={(e) => props.onChange((e.target as HTMLInputElement).checked)}
       />

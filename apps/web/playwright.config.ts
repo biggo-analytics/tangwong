@@ -1,8 +1,16 @@
+import { generateKeyPairSync } from 'node:crypto';
 import { defineConfig, devices } from '@playwright/test';
 
 /** The Worker's port. `E2E_PORT=8790 pnpm e2e` lets two worktrees run their e2e side by side. */
 const PORT = Number(process.env.E2E_PORT) || 8788;
 const SHARED = { viewport: { width: 1360, height: 820 }, locale: 'th-TH' } as const;
+/**
+ * Web Push in e2e (ADR 0019): a P-256 key made for this run only (never written down), and E2E_FAKE_PUSH so houses may
+ * send to the fake push service at /api/e2e/push/:box on the test server itself. Base64url, so the shell takes it as is.
+ */
+const VAPID = generateKeyPairSync('ec', { namedCurve: 'P-256' })
+  .privateKey.export({ type: 'pkcs8', format: 'der' })
+  .toString('base64url');
 
 /**
  * End-to-end: two real browser contexts (two people) against the real Worker + Durable Objects in `wrangler dev`.
@@ -48,7 +56,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `pnpm build && pnpm --filter @tangwong/worker exec wrangler dev --infer-origin-from-routes=false --port ${PORT} --ip 127.0.0.1 --persist-to ../../.wrangler/e2e --var SESSION_SECRET:e2e-only-secret-not-for-production-0123456789 --var E2E_FAKE_YOUTUBE:1`,
+    command: `pnpm build && pnpm --filter @tangwong/worker exec wrangler dev --infer-origin-from-routes=false --port ${PORT} --ip 127.0.0.1 --persist-to ../../.wrangler/e2e --var SESSION_SECRET:e2e-only-secret-not-for-production-0123456789 --var E2E_FAKE_YOUTUBE:1 --var E2E_FAKE_PUSH:1 --var VAPID_PRIVATE_KEY:${VAPID}`,
     url: `http://127.0.0.1:${PORT}/api/health`,
     reuseExistingServer: false,
     timeout: 120_000,

@@ -1,0 +1,144 @@
+import type { PushInfo } from '@tangwong/protocol';
+import { api } from './api';
+import { storeGet, storeSet } from './util';
+
+/*
+ * Web Push in the page (ADR 0019). A browser has one push subscription for the whole site; each house it is turned
+ * on for keeps a copy (the house sends while its person is away). The houses this browser turned it on for are kept
+ * here (`tw-push`), so turning it off in the last one also ends the subscription, and opening a house refreshes it.
+ */
+
+const KEY = 'tw-push';
+
+/** Why this browser cannot be notified, or 'ok'. */
+export type PushSupport = 'ok' | 'ios' | 'none' | 'blocked';
+
+/** iPhone and iPad (iPadOS calls itself a Mac with a touch screen). */
+const isIos = () =>
+  /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+/** Opened from the home screen as an app. */
+const installed = () =>
+  matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
+
+export function pushSupport(): PushSupport {
+  // iOS and iPadOS 16.4+ give Web Push only to a site added to the home screen and opened from there
+  if (isIos() && !installed()) return 'ios';
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'none';
+  return Notification.permission === 'denied' ? 'blocked' : 'ok';
+}
+
+/** The houses this browser asked to be notified by. */
+export const pushHouses = (): string[] => storeGet<string[]>(KEY, []);
+export const pushAsked = (house: string) => pushHouses().includes(house);
+function setAsked(house: string, on: boolean) {
+  const rest = pushHouses().filter((h) => h !== house);
+  storeSet(KEY, on ? [...rest, house] : rest);
+}
+
+/** Whether the house sends pushes, and its key; asked once per house while the page is open. */
+const infos = new Map<string, Promise<PushInfo>>();
+export function pushInfo(house: string): Promise<PushInfo> {
+  let got = infos.get(house);
+  if (!got) {
+    got = api.pushInfo(house).catch(() => {
+      infos.delete(house);
+      return { on: false, key: null };
+    });
+    infos.set(house, got);
+  }
+  return got;
+}
+
+export function b64urlBytes(s: string): Uint8Array<ArrayBuffer> {
+  const bin = atob(s.replaceAll('-', '+').replaceAll('_', '/') + '==='.slice((s.length + 3) % 4));
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+
+/** Made with this server key (a subscription made with an old key can never be sent to again). */
+export function sameKey(sub: PushSubscription, key: string): boolean {
+  const had = sub.options?.applicationServerKey;
+  if (!had) return true;
+  const a = new Uint8Array(had);
+  const b = b64urlBytes(key);
+  return a.length === b.length && a.every((x, i) => x === b[i]);
+}
+
+/** The service worker, or null when there is none (the dev server registers none). */
+async function registration(): Promise<ServiceWorkerRegistration | null> {
+  if (!('serviceWorker' in navigator)) return null;
+  return Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), 6000)),
+  ]);
+}
+
+export class PushError extends Error {}
+const CANNOT = 'เบราว์เซอร์นี้รับแจ้งเตือนไม่ได้ (เช่น หน้าต่างส่วนตัว) ลองเปิดตั้งวงในเบราว์เซอร์ปกติ';
+
+/** This browser's subscription; with `key`, one made with that key (made now if needed). */
+async function subscription(key?: string): Promise<PushSubscription | null> {
+  const reg = await registration();
+  if (!reg?.pushManager) {
+    if (key) throw new PushError(CANNOT);
+    return null;
+  }
+  let sub = await reg.pushManager.getSubscription();
+  if (!key) return sub;
+  if (sub && !sameKey(sub, key)) {
+    await sub.unsubscribe().catch(() => false);
+    sub = null;
+  }
+  if (sub) return sub;
+  try {
+    return await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64urlBytes(key) });
+  } catch {
+    // no push service (some browsers, private windows) or the permission went away
+    throw new PushError(CANNOT);
+  }
+}
+
+/** Turn it on for this house. Call it straight from the tap: Safari asks for permission only during one. */
+export async function turnOnPush(house: string): Promise<void> {
+  const asked = Notification.requestPermission();
+  const [permission, info] = await Promise.all([asked, pushInfo(house)]);
+  if (permission === 'denied') throw new PushError('เบราว์เซอร์บล็อกการแจ้งเตือนของเว็บนี้ เปิดได้ที่การตั้งค่าเว็บไซต์');
+  if (permission !== 'granted') throw new PushError('ยังไม่ได้อนุญาตให้แจ้งเตือน');
+  if (!info.on || !info.key) throw new PushError('เว็บนี้ยังไม่ได้เปิดระบบแจ้งเตือน');
+  const sub = await subscription(info.key);
+  await api.pushOn(house, sub!.toJSON());
+  setAsked(house, true);
+}
+
+/** Turn it off for this house; the subscription itself ends when no house uses it any more. */
+export async function turnOffPush(house: string): Promise<void> {
+  const sub = await subscription().catch(() => null);
+  if (sub) await api.pushOff(house, sub.endpoint);
+  setAsked(house, false);
+  if (sub && pushHouses().length === 0) await sub.unsubscribe().catch(() => false);
+}
+
+/** "ส่งทดสอบ": the house sends a notification to this browser now. */
+export async function testPush(house: string): Promise<void> {
+  const sub = await subscription();
+  if (!sub) throw new PushError(CANNOT);
+  await api.pushTest(house, sub.endpoint);
+}
+
+/**
+ * Opening a house that this browser turned it on for: hand the house the current subscription again. Browsers renew
+ * subscriptions now and then, and a new server key needs a new one. Answers whether it is on here.
+ */
+export async function refreshPush(house: string): Promise<boolean> {
+  if (!pushAsked(house) || pushSupport() !== 'ok' || Notification.permission !== 'granted') return false;
+  const info = await pushInfo(house);
+  if (!info.on || !info.key) return false;
+  const sub = await subscription(info.key);
+  await api.pushOn(house, sub!.toJSON());
+  return true;
+}
+
+/** Erasing everything: this browser stops being a push subscriber at all (the houses have dropped it already). */
+export async function endPush(): Promise<void> {
+  const sub = await subscription().catch(() => null);
+  await sub?.unsubscribe().catch(() => false);
+}

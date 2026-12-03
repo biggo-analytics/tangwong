@@ -50,10 +50,10 @@ it('a house made before this existed is given the pieces exactly once, and what 
   await runInDurableObject(stub(house), (o: SpaceDO, state) => {
     state.storage.sql.exec("DELETE FROM decor WHERE by = 'house'");
     const v = Number(state.storage.sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'schema'").one().v);
-    // the steps after it (soft delete columns, table ids, the game spots) run again too
+    // the steps after it (soft delete columns, table ids, the game spots, push tables) run again too
     for (const col of ['gone_at', 'gone_by', 'gone_batch', 'tbl'])
       state.storage.sql.exec(`ALTER TABLE decor DROP COLUMN ${col}`);
-    state.storage.sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(v - 4));
+    state.storage.sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(v - 5));
     (o as unknown as { migrate(): void }).migrate();
   });
   expect(await rows(house, `WHERE by = '${LEGACY_BY}'`)).toHaveLength(LEGACY_ALL.length);
@@ -112,14 +112,14 @@ const spotRows = (house: { id: string }) =>
       )
       .toArray(),
   );
-/** Make the house an older one: the V2 rows go, and the schema is one step behind (the migration runs again). */
+/** Make the house an older one: the V2 rows go, and the schema is behind that step (it runs again, then the push tables). */
 const rewindV2 = (house: { id: string }, before?: (sql: SqlStorage) => void) =>
   runInDurableObject(stub(house), (o: SpaceDO, state) => {
     const sql = state.storage.sql;
     sql.exec("DELETE FROM decor WHERE item LIKE 'legacy-%-set' OR item = 'legacy-fan'");
     before?.(sql);
     const v = Number(sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'schema'").one().v);
-    sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(v - 1));
+    sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(v - 2));
     (o as unknown as { migrate(): void }).migrate();
   });
 

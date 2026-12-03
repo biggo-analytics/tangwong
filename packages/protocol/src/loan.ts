@@ -65,3 +65,31 @@ export interface LoanNotice {
 }
 
 export const isOpenLoan = (l: Pick<LoanView, 'state'>) => l.state === 'offer' || l.state === 'active';
+
+const num = (n: number) => Math.round(n).toLocaleString('en-US');
+const chips = (n: number) => `${num(n)} ชิป`;
+
+/**
+ * The line for something that happened to one of my loans: the house's bell and toast, and the Web Push notification
+ * when I am away (ADR 0019). Only a name and amounts, never a uid.
+ */
+export function loanText(n: LoanNotice): string {
+  const who = n.name || 'เพื่อน';
+  const c = chips(n.amount);
+  switch (n.ev) {
+    case 'offer':
+      return `${who} เสนอให้คุณยืม ${c} กดรับได้ที่ ลีก → ยืมชิป`;
+    case 'accept':
+      return `${who} รับยืม ${c}แล้ว`;
+    case 'decline':
+      return `${who} ไม่รับยืม ${c}`;
+    case 'cancel':
+      return `${who} ยกเลิกข้อเสนอให้ยืม ${c}`;
+    case 'repay':
+      return n.left > 0 ? `${who} คืน ${c} เหลืออีก ${num(n.left)}` : `${who} คืน ${c} ครบแล้ว`;
+    case 'nudge':
+      return `${who} ฝากเตือนเรื่อง ${c}ที่ยืมไว้`;
+    case 'forgive':
+      return `${who} ยก ${c}ที่ค้างให้แล้ว ไม่ต้องคืน`;
+  }
+}

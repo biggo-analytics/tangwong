@@ -4025,6 +4025,21 @@ kbd {
   font-size: 12.5px;
   color: var(--ink-2);
 }
+/* Web Push: notify this browser while away (ADR 0019) */
+.pushsw {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.pushsw .sw {
+  align-self: stretch;
+}
+.pushsw .fine {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
 #bellList {
   list-style: none;
   margin: 0;

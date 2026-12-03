@@ -17,6 +17,8 @@ flowchart LR
   W <-- OIDC --> IDP[Google / LINE Login]
   LINE[LINE Messaging API] -- webhook ลงลายเซ็น --> W
   SP -- push นัด/เตือน --> LINE
+  SP -- Web Push เข้ารหัส + VAPID --> PS[บริการแจ้งเตือนของเบราว์เซอร์\nFCM · Mozilla · Apple · Microsoft]
+  PS -- push --> SW
   TB -- RPC buyIn / cashOut / recordRound --> BK[BankDO\nชิปของก๊วน]
   TB -- RPC tableUpdate --> SP
   RTC <-. signalling ผ่าน SpaceDO .-> SP

@@ -38,6 +38,12 @@ pnpm run deploy                          # build เว็บ แล้ว wrang
   - ออก Channel access token (long-lived) แล้ว `npx wrangler secret put LINE_BOT_CHANNEL_SECRET` และ `LINE_BOT_ACCESS_TOKEN`
   - ใช้งาน: เพิ่มบอทเข้ากลุ่มเพื่อน → ในบ้านเปิด "นัดวง" → "ผูกกลุ่ม LINE" → พิมพ์ `ตั้งวง <รหัส>` ในกลุ่ม
   - แผนฟรีของ LINE OA มีโควตาข้อความต่อเดือน นับตามจำนวนคนในกลุ่ม
+- **แจ้งเตือนในเครื่องตอนไม่ได้เปิดบ้าน (Web Push)** (ไม่บังคับ, ADR 0019): ไม่ตั้งก็ปิดอยู่ ปุ่มที่กระดิ่งไม่ขึ้น
+  - ตั้งครั้งเดียว: `npx wrangler login` แล้ว `pnpm vapid` สคริปต์สร้างกุญแจ P-256 แล้วส่ง private key เข้า `wrangler secret put VAPID_PRIVATE_KEY` ทาง stdin ไม่แสดงค่าและไม่เขียนลงไฟล์ พิมพ์แค่ public key ออกมาให้ดู
+  - ไม่ต้องตั้ง public key ที่ไหน Worker คำนวณจาก secret เอง (`GET /api/houses/<id>/push` ตอบ key เดียวกับที่สคริปต์พิมพ์) จึงไม่มีทางตั้งสองค่าไม่ตรงกัน
+  - ถ้ามี secret อยู่แล้ว สคริปต์ไม่ทับ · `pnpm vapid --rotate` เปลี่ยนกุญแจ (ทุกคนต้องเปิดแจ้งเตือนใหม่ เครื่องที่เปิดบ้านไว้จะสมัครใหม่ให้เองตอนเปิดบ้านครั้งถัดไป)
+  - Worker อื่น เช่น preview ของ PR: `pnpm vapid --name <ชื่อ worker>` (ไม่ตั้ง preview ก็ไม่มีแจ้งเตือน) · เครื่องตัวเอง: `pnpm vapid --local` เขียนลง `apps/worker/.dev.vars`
+  - ส่งผ่านบริการแจ้งเตือนของเบราว์เซอร์ (Google, Mozilla, Apple, Microsoft) ฟรี ไม่ต้องสมัคร · iPhone/iPad ต้องเพิ่มเว็บลงหน้าจอโฮม (iOS 16.4 ขึ้นไป)
 - **ช่องทางติดต่อเรื่องข้อมูลส่วนบุคคล** (ควรตั้งก่อนเปิดให้คนนอกก๊วนใช้): `npx wrangler secret put PRIVACY_CONTACT`
   - ใส่อีเมลหรือลิงก์ https:// ค่านี้จะแสดงบนหน้า `/privacy`
   - ตั้งเป็น secret เพื่อไม่ให้อีเมลอยู่ใน repo สาธารณะ
