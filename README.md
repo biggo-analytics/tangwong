@@ -96,6 +96,7 @@ For online meetings and daily standups ([ADR 0016](docs/adr/0016-meeting-room.md
   - Members see a read-only list of the table's rules from the gear button at the table.
 - **Draw & guess (วาดทายคำ)** on the board: one person draws a secret word, the others type guesses; faster guesses score more. Points only.
 - **Chip bank and league**: daily allowance, transfers between friends, league table, tonight's summary, badges and titles.
+- **Lend chips to a friend** (ยืมชิป): offer chips with a due date of 1, 3 or 7 days; nothing moves until the friend accepts. They pay back in parts, the lender can send a polite reminder once a day or let the rest go, and a person's card shows who owes whom. Limits on size and open loans keep it friendly. See [ADR 0020](docs/adr/0020-chip-loans.md).
 - **Spectators** can watch a table without sitting.
 - **Privacy**: a privacy notice at `/privacy` written for Thailand's PDPA (what is kept, for how long, who sees it, and your rights). Members can **leave and erase** their chat, notes, events, replies, files and league rows in one tap, and anyone can delete a linked Google/LINE account. See [ADR 0012](docs/adr/0012-privacy-notice-and-erasure.md).
 

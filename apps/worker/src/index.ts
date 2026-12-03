@@ -8,6 +8,11 @@ import {
   type HouseView,
   INLINE_IMAGE_TYPES,
   type LeagueRow,
+  LOAN_KEY,
+  LOAN_MAX,
+  LOAN_MAX_DAYS,
+  type LoanEvent,
+  type LoanView,
   MAX_FILE_BYTES,
   type Me,
   NameSchema,
@@ -597,6 +602,150 @@ app.post('/api/houses/:id/bank/transfer', async (c) => {
   });
   if (!r.ok) throw fail(409, r.code);
   return c.json({ ok: true, balance: r.balances[s.uid] });
+});
+
+// ---------- chip loans between members (ADR 0020) ----------
+const LOAN_ERRORS: Record<string, 400 | 403 | 404 | 409 | 429> = {
+  no_loan: 404,
+  not_allowed: 403,
+  bad_accounts: 400,
+  bad_amount: 400,
+  bad_days: 400,
+  nudge_wait: 429,
+};
+function loanFail(c: Context<App>, r: { code: string; wait?: number }) {
+  const status = LOAN_ERRORS[r.code] ?? 409;
+  return c.json(r.wait === undefined ? { error: r.code } : { error: r.code, wait: r.wait }, status);
+}
+
+/** The loan in the path, which the caller must be part of. */
+async function loanOf(c: Context<App>, id: string, uid: string): Promise<LoanView> {
+  const raw = c.req.param('loan') ?? '';
+  if (!LOAN_KEY.test(raw)) throw fail(404, 'no_loan');
+  const loan = await bank(c, id).loan(raw);
+  if (!loan || (loan.lender !== uid && loan.borrower !== uid)) throw fail(404, 'no_loan');
+  return loan;
+}
+
+/** Tell the other person of a loan, on whatever screens they have open in the house. Never fails the request. */
+async function tellLoan(c: Context<App>, id: string, to: string, ev: LoanEvent, loan: LoanView, amount: number) {
+  const s = me(c);
+  try {
+    await space(c, id).loanNotice(to, {
+      ev,
+      id: loan.id,
+      uid: s.uid,
+      name: s.name,
+      amount,
+      left: loan.amount - loan.repaid,
+    });
+  } catch (err) {
+    console.error(JSON.stringify({ msg: 'loan notice failed', error: String(err) }));
+  }
+}
+
+app.get('/api/houses/:id/loans', async (c) => {
+  const { s, id } = await member(c);
+  const now = Date.now();
+  return c.json({ loans: await bank(c, id).loans(s.uid, now), now });
+});
+
+/** Offer chips to another member. Nothing moves until they accept. `key` makes a retry return the same offer. */
+app.post('/api/houses/:id/loans', async (c) => {
+  const { s, id } = await member(c);
+  await limit(c, 'loan');
+  const p = await body(
+    c,
+    v.object({
+      to: v.pipe(v.string(), v.regex(UID_RE, 'no_member')),
+      amount: v.pipe(
+        v.number(),
+        v.integer('bad_amount'),
+        v.minValue(1, 'bad_amount'),
+        v.maxValue(LOAN_MAX, 'bad_amount'),
+      ),
+      days: v.pipe(v.number(), v.integer('bad_days'), v.minValue(1, 'bad_days'), v.maxValue(LOAN_MAX_DAYS, 'bad_days')),
+      key: v.pipe(v.string(), v.regex(LOAN_KEY, 'bad_key')),
+    }),
+  );
+  if (p.to === s.uid) throw fail(400, 'bad_accounts');
+  if (!(await space(c, id).member(p.to)).member) throw fail(404, 'no_member');
+  const r = await bank(c, id).offerLoan({ lender: s.uid, borrower: p.to, amount: p.amount, days: p.days, key: p.key });
+  if (!r.ok) return loanFail(c, r);
+  if (r.changed) await tellLoan(c, id, p.to, 'offer', r.loan, r.loan.amount);
+  return c.json({ loan: r.loan }, 201);
+});
+
+/** The borrower accepts: the chips move now. The lender must still be a member of the house. */
+app.post('/api/houses/:id/loans/:loan/accept', async (c) => {
+  const { s, id } = await member(c);
+  await limit(c, 'loan');
+  const loan = await loanOf(c, id, s.uid);
+  if (loan.borrower !== s.uid) throw fail(403, 'not_allowed');
+  if (loan.state === 'offer' && !(await space(c, id).member(loan.lender)).member) throw fail(409, 'lender_left');
+  const r = await bank(c, id).acceptLoan({ id: loan.id, by: s.uid });
+  if (!r.ok) return loanFail(c, r);
+  if (r.changed) await tellLoan(c, id, loan.lender, 'accept', r.loan, r.loan.amount);
+  return c.json({ loan: r.loan, balance: r.balances?.[s.uid] ?? (await bank(c, id).balance(s.uid)) });
+});
+
+/** An offer goes away: the lender takes it back, or the borrower says no. */
+app.post('/api/houses/:id/loans/:loan/cancel', async (c) => {
+  const { s, id } = await member(c);
+  await limit(c, 'loan');
+  const loan = await loanOf(c, id, s.uid);
+  const r = await bank(c, id).closeOffer({ id: loan.id, by: s.uid });
+  if (!r.ok) return loanFail(c, r);
+  const lender = loan.lender === s.uid;
+  if (r.changed)
+    await tellLoan(c, id, lender ? loan.borrower : loan.lender, lender ? 'cancel' : 'decline', r.loan, r.loan.amount);
+  return c.json({ loan: r.loan });
+});
+
+/** The borrower pays back part or all of what is left. `key` makes a retry pay once. */
+app.post('/api/houses/:id/loans/:loan/repay', async (c) => {
+  const { s, id } = await member(c);
+  await limit(c, 'loan');
+  const loan = await loanOf(c, id, s.uid);
+  const p = await body(
+    c,
+    v.object({
+      amount: v.pipe(
+        v.number(),
+        v.integer('bad_amount'),
+        v.minValue(1, 'bad_amount'),
+        v.maxValue(LOAN_MAX, 'bad_amount'),
+      ),
+      key: v.pipe(v.string(), v.regex(LOAN_KEY, 'bad_key')),
+    }),
+  );
+  const r = await bank(c, id).repay({ id: loan.id, by: s.uid, amount: p.amount, key: p.key });
+  if (!r.ok) return loanFail(c, r);
+  // a retry of a repayment already made says nothing new to the lender
+  if (r.changed) await tellLoan(c, id, loan.lender, 'repay', r.loan, p.amount);
+  return c.json({ loan: r.loan, balance: r.balances?.[s.uid] ?? (await bank(c, id).balance(s.uid)) });
+});
+
+/** The lender reminds the borrower ("ทวง"), with a fixed polite text, at most once a day per loan. */
+app.post('/api/houses/:id/loans/:loan/nudge', async (c) => {
+  const { s, id } = await member(c);
+  await limit(c, 'loan');
+  const loan = await loanOf(c, id, s.uid);
+  const r = await bank(c, id).nudgeLoan({ id: loan.id, by: s.uid });
+  if (!r.ok) return loanFail(c, r);
+  if (r.changed) await tellLoan(c, id, loan.borrower, 'nudge', r.loan, r.loan.amount - r.loan.repaid);
+  return c.json({ loan: r.loan });
+});
+
+/** The lender lets the rest go. No chips move. */
+app.post('/api/houses/:id/loans/:loan/forgive', async (c) => {
+  const { s, id } = await member(c);
+  await limit(c, 'loan');
+  const loan = await loanOf(c, id, s.uid);
+  const r = await bank(c, id).forgiveLoan({ id: loan.id, by: s.uid });
+  if (!r.ok) return loanFail(c, r);
+  if (r.changed) await tellLoan(c, id, loan.borrower, 'forgive', r.loan, r.loan.amount - r.loan.repaid);
+  return c.json({ loan: r.loan });
 });
 
 app.get('/api/houses/:id/league', async (c) => {

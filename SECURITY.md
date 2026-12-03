@@ -32,6 +32,7 @@ The rest of this page is in Thai.
   - อื่น ๆ: `frame-ancestors 'none'`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` เปิดกล้อง/ไมค์/แชร์จอเฉพาะเว็บเราเอง และ autoplay ให้เว็บเรากับกรอบวิดีโอ YouTube · API ส่ง `Cache-Control: no-store`
 - **ความยุติธรรมของเกม**: server สับด้วย `crypto.getRandomValues` (rejection sampling) ประกาศ SHA-256 ก่อนผู้เล่นตัด และเปิดให้ตรวจหลังจบตา · client เห็นเฉพาะไพ่ของตัวเอง (มี test ยืนยัน)
 - **ชิป**: ledger double-entry, idempotency key, ห้ามติดลบ, audit endpoint (เจ้าของบ้าน) · ชิปไม่มีมูลค่าเป็นเงิน ไม่มีช่องทางเติมหรือถอน
+  - ยืมชิป (ADR 0020): เฉพาะสมาชิกบ้านเดียวกัน คนยืมต้องกดรับเองก่อนชิปย้าย (ยัดหนี้ใส่ใครไม่ได้) · ครั้งละไม่เกิน 5,000 ชิป ข้อเสนอรอตอบได้ทีละ 1 ต่อคู่ ค้างไม่เกิน 3 ต่อคู่และ 10 ต่อคน · ทวงได้วันละครั้งด้วยข้อความตายตัว · ทุกการย้ายชิปมี idempotency key และตรวจทั้งหมดที่ server
 - **ความเป็นส่วนตัวของเสียง**: WebRTC เข้ารหัส (DTLS-SRTP) · ไม่รับ offer จากคนนอกระยะ/นอกห้องกระซิบ/นอกห้องประชุม · ปิดไมค์ = หยุด track จริง · ไม่มีการบันทึกเสียงหรือภาพ
 - **ไฟล์ที่แชร์**: อัปโหลดต้องเป็น `application/octet-stream` + Origin ของเรา · ≤ 10 MB/ไฟล์, 100 MB/บ้าน, เก็บ 30 วัน · เปิดดูในหน้าได้เฉพาะรูป raster ไฟล์อื่น (รวม SVG/HTML) ดาวน์โหลดเท่านั้น พร้อม CSP `sandbox`, `nosniff`, CORP same-origin · สมาชิกบ้านเท่านั้นที่เปิดได้
 - **Login ด้วย Google/LINE (ไม่บังคับ)**: OIDC + PKCE + state + nonce, cookie ของขั้นตอน login อายุ 10 นาที (HttpOnly, path `/api/auth`) · ขอแค่ `openid profile` · เก็บตัวตนเป็น HMAC ไม่เก็บ id ดิบหรืออีเมล · redirect กลับเฉพาะ path ในเว็บเดียวกัน

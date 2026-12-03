@@ -18,6 +18,7 @@ import {
   type HouseEvent,
   type HouseInfo,
   type Layout,
+  type LoanNotice,
   type Move,
   type MusicView,
   type Note,
@@ -36,6 +37,7 @@ import {
   type ThrowItem,
   type UnreadMark,
 } from '@tangwong/protocol';
+import { loanText } from './loans';
 import { plain } from './markdown';
 import { toast } from './store';
 
@@ -246,6 +248,8 @@ export class HouseSession {
   onPokeReply?: (from: number) => void;
   /** My poke was refused: `poke_wait` (seconds left in `reason`) or `no_target` (not here any more). */
   onPokeError?: (code: 'poke_wait' | 'no_target', reason?: string) => void;
+  /** Something happened to one of my chip loans (it is in the notices already). */
+  onLoan?: (n: LoanNotice) => void;
   /** One-to-one talk messages from someone (ask, yes, no, end). */
   onTalk?: (from: number, op: 'ask' | 'yes' | 'no' | 'end') => void;
   onLeave?: (sid: number) => void;
@@ -1047,6 +1051,12 @@ export class HouseSession {
           }
         if (changed) this.syncRoster();
         this.notify(m.role === 'owner' ? 'บ้านนี้มีเจ้าของคนใหม่แล้ว' : 'บทบาทในบ้านเปลี่ยนแล้ว', 'info');
+        return;
+      }
+      case 'loan': {
+        const { v: _v, t: _t, ...n } = m;
+        this.notify(loanText(n), 'info');
+        this.onLoan?.(n);
         return;
       }
       case 'error':

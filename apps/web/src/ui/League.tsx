@@ -1,10 +1,12 @@
 import type { BankView, LeagueRow, Member } from '@tangwong/protocol';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, errorText } from '../lib/api';
+import { loadLoans, myLoans, offersFor } from '../lib/loans';
 import { me, toast } from '../lib/store';
 import { fmt, randomKey, signed } from '../lib/util';
 import { ensurePerson } from '../world/people';
 import { Icon, Modal, Portrait } from './common';
+import { LoansPane } from './Loans';
 
 interface Badge {
   id: string;
@@ -42,7 +44,7 @@ export function LeagueModal(props: {
   onChips: () => void;
 }) {
   const self = me.value!;
-  const [tab, setTab] = useState<'table' | 'badges' | 'tonight' | 'bank'>('table');
+  const [tab, setTab] = useState<'table' | 'badges' | 'tonight' | 'bank' | 'loans'>('table');
   const [rows, setRows] = useState<LeagueRow[] | null>(null);
   const [bank, setBank] = useState<BankView | null>(null);
   const [to, setTo] = useState('');
@@ -61,8 +63,22 @@ export function LeagueModal(props: {
       .catch(() => undefined);
   };
   useEffect(() => {
-    if (props.open) load();
+    if (!props.open) return;
+    load();
+    // a friend offered chips and waits for an answer: open on that
+    void loadLoans(props.houseId)
+      .then((list) => {
+        if (offersFor(self.uid, list).length) setTab('loans');
+      })
+      .catch(() => undefined);
   }, [props.open]);
+  // on a phone the tabs scroll sideways: keep the open one in sight (the loans tab can open by itself)
+  const tabsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    tabsRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [tab, props.open]);
+  const loans = myLoans.value?.house === props.houseId ? myLoans.value.list : [];
+  const waiting = offersFor(self.uid, loans).length;
 
   const salary = async () => {
     setBusy(true);
@@ -104,21 +120,23 @@ export function LeagueModal(props: {
       sub="นับเฉพาะชิปในเกม ไม่มีมูลค่าเป็นเงิน"
       size="md"
     >
-      <div class="tabs btabs" role="tablist">
+      <div class="tabs btabs" role="tablist" ref={tabsRef}>
         {(
           [
             ['table', 'ตารางลีก'],
             ['tonight', 'สรุปคืนนี้'],
             ['badges', 'เหรียญและฉายา'],
             ['bank', 'ชิปของฉัน'],
+            ['loans', 'ยืมชิป'],
           ] as const
         ).map(([k, label]) => (
           <button type="button" role="tab" key={k} aria-selected={tab === k} onClick={() => setTab(k)}>
             {label}
+            {k === 'loans' && waiting > 0 && <span>{waiting}</span>}
           </button>
         ))}
       </div>
-      {!rows && <p class="muted pad">กำลังโหลด…</p>}
+      {!rows && tab !== 'loans' && <p class="muted pad">กำลังโหลด…</p>}
       {rows && tab === 'table' && (
         <div class="ltwrap">
           <table class="ltable">
@@ -251,7 +269,7 @@ export function LeagueModal(props: {
           <ul class="history">
             {(bank?.history ?? []).map((h, i) => (
               <li key={`${h.tx}-${i}`}>
-                <span>{describeTx(h.tx)}</span>
+                <span>{describeTx(h.tx, h.amount)}</span>
                 <time>{new Date(h.at).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' })}</time>
                 <b class={h.amount >= 0 ? 'pos' : 'neg'}>{signed(h.amount)}</b>
               </li>
@@ -260,12 +278,25 @@ export function LeagueModal(props: {
           <p class="fine">ชิปใช้ในเกมเท่านั้น ไม่มีมูลค่าเป็นเงิน เติมด้วยเงินจริงหรือแลกเป็นเงินไม่ได้</p>
         </div>
       )}
+      {tab === 'loans' && (
+        <LoansPane
+          houseId={props.houseId}
+          members={props.members}
+          balance={bank?.balance ?? null}
+          onMoved={() => {
+            load();
+            props.onChips();
+          }}
+        />
+      )}
     </Modal>
   );
 }
 
-function describeTx(tx: string): string {
+function describeTx(tx: string, amount: number): string {
   if (tx.startsWith('open:')) return 'ชิปเริ่มต้น';
+  if (tx.startsWith('loan:')) return amount < 0 ? 'ให้เพื่อนยืมชิป' : 'ยืมชิปเพื่อน';
+  if (tx.startsWith('rp:')) return amount < 0 ? 'คืนชิปที่ยืม' : 'ได้ชิปที่ให้ยืมคืน';
   if (tx.startsWith('salary:')) return 'เงินเดือนรายวัน';
   if (tx.startsWith('buyin:')) return 'นั่งวง (ชิปขึ้นโต๊ะ)';
   if (tx.startsWith('cashout:')) return 'ลุกจากวง (ชิปกลับกระเป๋า)';

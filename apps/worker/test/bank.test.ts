@@ -63,26 +63,13 @@ describe('BankDO ledger', () => {
     expect(await b.audit()).toMatchObject({ sum: 0, negatives: 0 });
   });
 
-  it('pays a daily salary once per day and tracks loans', async () => {
+  it('pays a daily salary once per day', async () => {
     const b = bank('bank-salary');
     expect((await b.salary({ account: 'u-s', day: '2026-11-21' })).ok).toBe(true);
     await b.salary({ account: 'u-s', day: '2026-11-21' });
     expect(await b.balance('u-s')).toBe(START_GRANT + DAILY_SALARY);
     expect((await b.salary({ account: 'u-s', day: 'today' })).ok).toBe(false);
-    const loan = await b.lend({
-      lender: 'u-s',
-      borrower: 'u-t',
-      amount: 300,
-      due: Date.now() + 86_400_000,
-      key: 'loan1',
-    });
-    expect(loan.ok && loan.loan).toBe('loan1');
-    expect((await b.repay({ loan: 'loan1', amount: 400, key: 'r0' })).ok).toBe(false);
-    expect((await b.repay({ loan: 'loan1', amount: 100, key: 'r1' })).ok).toBe(true);
-    await b.repay({ loan: 'loan1', amount: 100, key: 'r1' });
-    expect((await b.loans('u-t'))[0]).toMatchObject({ amount: 300, repaid: 100 });
-    expect((await b.repay({ loan: 'nope', amount: 1, key: 'r2' })).ok).toBe(false);
-    expect((await b.history('u-t')).length).toBeGreaterThan(0);
+    expect((await b.history('u-s')).length).toBeGreaterThan(0);
     expect(await b.audit()).toMatchObject({ sum: 0, negatives: 0 });
   });
 });

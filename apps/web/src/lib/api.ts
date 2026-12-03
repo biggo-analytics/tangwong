@@ -2,6 +2,7 @@ import type {
   BankView,
   HouseView,
   LeagueRow,
+  LoanView,
   Look,
   Me,
   MusicVideo,
@@ -10,6 +11,7 @@ import type {
   SharedFile,
   TableSummary,
 } from '@tangwong/protocol';
+import { LOAN_MAX_OPEN, LOAN_MAX_PAIR } from '@tangwong/protocol';
 
 export class ApiError extends Error {
   constructor(
@@ -64,6 +66,20 @@ const MESSAGES: Record<string, string> = {
   music_lookup_failed: 'ติดต่อ YouTube ไม่ได้ ลองใหม่อีกครั้ง',
   music_search_failed: 'ค้นหาไม่สำเร็จ ลองใหม่อีกครั้ง หรือวางลิงก์ YouTube แทน',
   music_quota: 'ค้นหาเพลงครบโควตาวันนี้แล้ว วางลิงก์ YouTube แทนได้',
+  bad_amount: 'จำนวนชิปไม่ถูกต้อง',
+  bad_accounts: 'ยืมหรือโอนให้ตัวเองไม่ได้',
+  bad_days: 'เลือกวันคืนใหม่',
+  no_loan: 'ไม่พบรายการยืมนี้',
+  bad_key: 'ส่งรายการนี้ไปแล้ว ลองใหม่อีกครั้ง',
+  loan_waiting: 'มีข้อเสนอที่รอเพื่อนคนนี้ตอบอยู่แล้ว',
+  loan_pair_limit: `ยืมกันค้างอยู่ครบ ${LOAN_MAX_PAIR} รายการแล้ว ให้คืนก่อน`,
+  loan_limit: `คุณมีรายการยืมค้างครบ ${LOAN_MAX_OPEN} รายการแล้ว`,
+  loan_limit_them: 'เพื่อนคนนี้มีรายการยืมค้างครบแล้ว',
+  loan_closed: 'รายการนี้ปิดไปแล้ว',
+  loan_expired: 'ข้อเสนอนี้หมดเวลาแล้ว',
+  lender_short: 'คนให้ยืมมีชิปไม่พอแล้ว',
+  lender_left: 'คนให้ยืมออกจากบ้านไปแล้ว',
+  nudge_wait: 'ทวงได้วันละครั้ง',
 };
 export const errorText = (e: unknown) =>
   e instanceof ApiError ? (MESSAGES[e.code] ?? e.code) : e instanceof Error ? e.message : String(e);
@@ -138,6 +154,18 @@ export const api = {
   transfer: (id: string, to: string, amount: number, key: string, memo?: string) =>
     req<{ balance: number }>('POST', `${h(id)}/bank/transfer`, { to, amount, key, memo }),
   league: (id: string) => req<{ league: LeagueRow[] }>('GET', `${h(id)}/league`).then((r) => r.league),
+  /** My chip loans in this house (open ones first) and the server's clock. */
+  loans: (id: string) => req<{ loans: LoanView[]; now: number }>('GET', `${h(id)}/loans`),
+  offerLoan: (id: string, to: string, amount: number, days: number, key: string) =>
+    req<{ loan: LoanView }>('POST', `${h(id)}/loans`, { to, amount, days, key }).then((r) => r.loan),
+  /** accept: take the offer (chips move) · cancel: take my offer back or say no · nudge: ทวง · forgive: let it go */
+  loanStep: (id: string, loan: string, step: 'accept' | 'cancel' | 'nudge' | 'forgive') =>
+    req<{ loan: LoanView; balance?: number }>('POST', `${h(id)}/loans/${encodeURIComponent(loan)}/${step}`),
+  repayLoan: (id: string, loan: string, amount: number, key: string) =>
+    req<{ loan: LoanView; balance: number }>('POST', `${h(id)}/loans/${encodeURIComponent(loan)}/repay`, {
+      amount,
+      key,
+    }),
   providers: () => req<{ google: boolean; line: boolean }>('GET', '/api/auth/providers'),
   line: (id: string) => req<{ enabled: boolean; linked: boolean }>('GET', `${h(id)}/line`),
   lineLink: (id: string) => req<{ code: string; expiresInMin: number }>('POST', `${h(id)}/line/link`),

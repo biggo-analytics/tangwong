@@ -11,6 +11,7 @@ import {
 } from '@tangwong/meeting';
 import * as v from 'valibot';
 import { type Layout, PLATE_MAX, ROOM_NAME_MAX, STYLE_MAX } from './layout';
+import type { LoanNotice } from './loan';
 import type { Look } from './look';
 import type { Dir } from './move';
 import { MUSIC_CHANNEL_MAX, MUSIC_TITLE_MAX, type MusicView, VIDEO_ID } from './music';
@@ -18,6 +19,7 @@ import { PREFAB_ID } from './prefab';
 
 export * from './layout';
 export * from './legacy';
+export * from './loan';
 export * from './look';
 export * from './move';
 export * from './music';
@@ -1214,6 +1216,8 @@ export type SpaceServerMsg =
   /** A page of the meeting chat, oldest first. `more`: older ones exist; `older`: this page goes before what you have. */
   | { v: 1; t: 'mt.chats'; msgs: MeetChat[]; more?: boolean; older?: boolean }
   | { v: 1; t: 'role'; uid: string; role: Role }
+  /** Something happened to a chip loan this person is part of (ADR 0020). Older clients ignore it. */
+  | ({ v: 1; t: 'loan' } & LoanNotice)
   /** A member left and erased their messages, notes, events and replies. */
   | { v: 1; t: 'purge'; uid: string }
   | { v: 1; t: 'kicked' }

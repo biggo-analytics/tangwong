@@ -1,6 +1,7 @@
 import type { Member, Role } from '@tangwong/protocol';
 import { useEffect, useState } from 'preact/hooks';
 import { api, errorText } from '../lib/api';
+import { owedLine } from '../lib/loans';
 import { forgetHouse, me, navigate, toast } from '../lib/store';
 import { ensurePerson } from '../world/people';
 import { ConfirmButton, Icon, Modal, Portrait } from './common';
@@ -131,6 +132,7 @@ export function MembersModal(props: {
             m.uid !== self.uid &&
             m.role !== 'owner' &&
             (props.role === 'owner' || (props.role === 'mod' && m.role === 'member'));
+          const owed = m.uid === self.uid ? '' : owedLine(props.houseId, self.uid, m.uid);
           return (
             <li key={m.uid}>
               <Portrait pid={ensurePerson(m.uid, m.name, m.look)} />
@@ -141,6 +143,7 @@ export function MembersModal(props: {
                 </b>
                 <span>
                   {ROLE_TEXT[m.role]} · {props.online.has(m.uid) || m.uid === self.uid ? 'ออนไลน์' : 'ออฟไลน์'}
+                  {owed && ` · ${owed}`}
                 </span>
               </div>
               {props.role === 'owner' && m.role !== 'owner' && (

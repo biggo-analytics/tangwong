@@ -86,6 +86,7 @@ import {
   LEGACY_V1,
   LEGACY_V2,
   type LinkType,
+  type LoanNotice,
   type Look,
   LookSchema,
   MAX_CHANNELS,
@@ -2495,6 +2496,15 @@ export class SpaceDO extends DurableObject<Env> {
       if (!room || this.canSee(room, p.uid)) this.send(ws, { v: 1, t: 'chat', msg });
     if (parent) this.afterPost('c', { id: row.id, uid: file.uid, ch, a: '', b: '', parent, text: file.name, at }, room);
     return true;
+  }
+
+  /** Tell one member's open screens what happened to a chip loan (ADR 0020). Returns how many screens got it. */
+  async loanNotice(uid: string, notice: LoanNotice): Promise<number> {
+    const to = this.sockets(uid);
+    const msg: SpaceServerMsg = { v: 1, t: 'loan', ...notice };
+    const text = JSON.stringify(msg);
+    for (const { ws } of to) this.sendRaw(ws, text);
+    return to.length;
   }
 
   /** Files were deleted or expired: drop their chat announcements everywhere. */

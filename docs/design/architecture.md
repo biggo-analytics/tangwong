@@ -101,3 +101,30 @@ sequenceDiagram
   C->>S: mt.next
   S-->>C: error mt_not_in_room
 ```
+
+## ยืมชิป (ADR 0020)
+
+คนให้ยืมเสนอ คนยืมต้องกดรับเองก่อนชิปย้าย ทุกการย้ายเป็นรายการใน ledger ที่มี key ของตัวเอง อีกฝั่งได้ข้อความ `loan` ผ่านบ้าน
+
+```mermaid
+sequenceDiagram
+  participant A as ต้น (ให้ยืม)
+  participant W as Worker
+  participant K as BankDO
+  participant S as SpaceDO
+  participant B as แพรว (ยืม)
+  A->>W: POST /loans {to, amount, days, key}
+  W->>S: member(to)?
+  W->>K: offerLoan (ตรวจยอด เพดาน ข้อเสนอค้าง) ชิปยังไม่ย้าย
+  W->>S: loanNotice(แพรว, offer)
+  S-->>B: loan {ev: offer}
+  B->>W: POST /loans/:id/accept
+  W->>S: member(ต้น)? (ยังอยู่บ้านไหม)
+  W->>K: acceptLoan → ledger loan:<id> (ต้น −, แพรว +) + due
+  W->>S: loanNotice(ต้น, accept)
+  B->>W: POST /loans/:id/repay {amount, key}
+  W->>K: repay → ledger rp:<id>:<key> (ส่งซ้ำ = ครั้งเดียว)
+  W->>S: loanNotice(ต้น, repay)
+  A->>W: POST /loans/:id/nudge (วันละครั้ง)
+  W->>S: loanNotice(แพรว, nudge)
+```

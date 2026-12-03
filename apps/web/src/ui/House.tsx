@@ -10,6 +10,7 @@ import type { TableVoice } from '../games/kit';
 import { ApiError, api, errorText } from '../lib/api';
 import { parseMsgParam } from '../lib/chat-links';
 import { HouseSession } from '../lib/house';
+import { loadLoans, loanText, myLoans, offersFor, owedLine } from '../lib/loans';
 import { LocalMedia } from '../lib/media';
 import { MusicPlayer } from '../lib/music';
 import { Mesh } from '../lib/rtc';
@@ -607,6 +608,28 @@ function HouseShell({ view }: { view: HouseView }) {
     };
     return () => {
       house.onTalk = undefined;
+    };
+  }, [house]);
+  // chip loans (ADR 0020): what waits for me when I come in, and news from the other side as it happens
+  useEffect(() => {
+    void loadLoans(view.id)
+      .then((list) => {
+        const offers = offersFor(self.uid, list).length;
+        const late = list.filter((l) => l.overdue && l.borrower === self.uid).length;
+        if (offers) {
+          house.notify(`มีเพื่อนเสนอให้คุณยืมชิป ${offers} รายการ รอคุณตอบ`, 'info');
+          toast('มีเพื่อนเสนอให้คุณยืมชิป ดูได้ที่ ลีก → ยืมชิป', 4000);
+        }
+        if (late) house.notify(`ชิปที่ยืมมา ${late} รายการเลยกำหนดคืนแล้ว`, 'info');
+      })
+      .catch(() => undefined);
+    house.onLoan = (n) => {
+      toast(loanText(n), 4000);
+      void loadLoans(view.id).catch(() => undefined);
+      if (n.ev === 'accept' || n.ev === 'repay') void refreshChips();
+    };
+    return () => {
+      house.onLoan = undefined;
     };
   }, [house]);
   // a private message nobody is looking at: a toast and an entry in the notices
@@ -1225,6 +1248,7 @@ function HouseShell({ view }: { view: HouseView }) {
   const partyTables = tablesLive.filter((t) => !spotActOf(t.game) && (!setTableIds.has(t.table) || t.live));
   const offline = members.value.filter((m) => m.uid !== self.uid && !ents.some((e) => e.uid === m.uid));
   const myPid = ensurePerson(self.uid, self.name, self.look);
+  const loanOffers = myLoans.value?.house === view.id ? offersFor(self.uid, myLoans.value.list).length : 0;
 
   return (
     <div class="app" id="app">
@@ -1240,6 +1264,7 @@ function HouseShell({ view }: { view: HouseView }) {
         <button type="button" class="rail-btn" onClick={() => (modal.value = 'league')}>
           <Icon name="trophy" />
           <small>ลีก</small>
+          {loanOffers > 0 && <i class="nbadge">{loanOffers}</i>}
         </button>
         <button type="button" class="rail-btn" onClick={() => (modal.value = 'board')}>
           <Icon name="note" />
@@ -1301,6 +1326,7 @@ function HouseShell({ view }: { view: HouseView }) {
             >
               <Icon name={icon} />
               <small>{label}</small>
+              {m === 'league' && loanOffers > 0 && <i class="nbadge">{loanOffers}</i>}
             </button>
           ))}
         </nav>
@@ -2350,6 +2376,7 @@ function PersonMenu(props: {
   if (!e) return null;
   const staff = props.role === 'owner' || (props.role === 'mod' && e.role === 'member');
   const id = props.house.id;
+  const owed = owedLine(id, props.house.uid, e.uid);
   return (
     <div
       class="ppop px"
@@ -2365,6 +2392,7 @@ function PersonMenu(props: {
         <div>
           <b>{e.name}</b>
           <span>{e.role === 'owner' ? 'เจ้าของบ้าน' : e.role === 'mod' ? 'ผู้ช่วยดูแล' : 'สมาชิก'}</span>
+          {owed && <span class="pp-owe">{owed}</span>}
         </div>
         <button type="button" class="icon-btn" aria-label="ปิด" onClick={props.onClose}>
           <Icon name="close" />

@@ -1,5 +1,18 @@
 import { DurableObject } from 'cloudflare:workers';
-import { DAILY_CHIPS, START_CHIPS } from '@tangwong/protocol';
+import {
+  DAILY_CHIPS,
+  LOAN_KEEP_MS,
+  LOAN_KEY,
+  LOAN_MAX,
+  LOAN_MAX_DAYS,
+  LOAN_MAX_OPEN,
+  LOAN_MAX_PAIR,
+  LOAN_NUDGE_MS,
+  LOAN_OFFER_MS,
+  type LoanState,
+  type LoanView,
+  START_CHIPS,
+} from '@tangwong/protocol';
 import { wipeStorage } from './wipe';
 
 /** Chips given to a member the first time their account opens. Chips have no cash value. */
@@ -12,6 +25,30 @@ export interface Leg {
   amount: number;
 }
 export type PostResult = { ok: true; key: string; balances: Record<string, number> } | { ok: false; code: string };
+/**
+ * A loan step: the loan as it is now, whether this call changed it (false for a repeat of a step already done), and
+ * the balances that moved (accept and repay).
+ */
+export type LoanResult =
+  | { ok: true; loan: LoanView; changed: boolean; balances?: Record<string, number> }
+  | { ok: false; code: string; wait?: number };
+
+type LoanRow = {
+  id: string;
+  lender: string;
+  borrower: string;
+  amount: number;
+  repaid: number;
+  due: number;
+  at: number;
+  state: LoanState;
+  days: number;
+  nudged: number;
+  done: number;
+};
+const DAY_MS = 86_400_000;
+const OPEN = "state IN ('offer', 'active')";
+const no = (code: string): LoanResult => ({ ok: false, code });
 
 const ACCOUNT_RE = /^(sys:|bot:|escrow:)?[A-Za-z0-9_.:@-]{1,80}$/;
 const KEY_RE = /^[A-Za-z0-9_.:@-]{1,120}$/;
@@ -34,6 +71,17 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, kind TE
       CREATE TABLE IF NOT EXISTS loans(id TEXT PRIMARY KEY, lender TEXT NOT NULL, borrower TEXT NOT NULL, amount INTEGER NOT NULL, repaid INTEGER NOT NULL DEFAULT 0, due INTEGER NOT NULL, at INTEGER NOT NULL);`;
 
 /**
+ * Loans gained an offer step, a reminder time and a close time (ADR 0020). Rows from before were made by the old
+ * `lend`, which moved chips at once, so they count as active.
+ */
+const LOAN_COLUMNS: [string, string][] = [
+  ['state', "TEXT NOT NULL DEFAULT 'active'"],
+  ['days', 'INTEGER NOT NULL DEFAULT 0'],
+  ['nudged', 'INTEGER NOT NULL DEFAULT 0'],
+  ['done', 'INTEGER NOT NULL DEFAULT 0'],
+];
+
+/**
  * One bank per house (ก๊วน): an append-only, double-entry chip ledger.
  * Every transaction's legs sum to zero; user and escrow balances never go negative;
  * a repeated idempotency key returns the first result without posting again.
@@ -44,11 +92,21 @@ export class BankDO extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
-    this.sql.exec(SCHEMA);
+    this.migrate();
   }
-  /** The house was deleted: remove every account, entry and statistic. */
+
+  private migrate() {
+    this.sql.exec(SCHEMA);
+    const cols = this.sql.exec<{ name: string }>('PRAGMA table_info(loans)').toArray();
+    for (const [name, type] of LOAN_COLUMNS)
+      if (!cols.some((c) => c.name === name)) this.sql.exec(`ALTER TABLE loans ADD COLUMN ${name} ${type}`);
+    this.sql.exec(`CREATE INDEX IF NOT EXISTS loans_lender ON loans(lender, state);
+      CREATE INDEX IF NOT EXISTS loans_borrower ON loans(borrower, state);`);
+  }
+
+  /** The house was deleted: remove every account, entry, statistic and loan. */
   async wipe(): Promise<void> {
-    await wipeStorage(this.ctx, () => this.sql.exec(SCHEMA));
+    await wipeStorage(this.ctx, () => this.migrate());
   }
 
   private bal(id: string): number | null {
@@ -103,6 +161,11 @@ export class BankDO extends DurableObject<Env> {
 
   /** Validate and post a balanced transaction atomically and idempotently. */
   private post(key: string, kind: string, legs: Leg[], memo: string | null = null): PostResult {
+    return this.ctx.storage.transactionSync(() => this.postIn(key, kind, legs, memo));
+  }
+
+  /** `post` for a caller that already runs a transaction (a loan step that also updates its loan row). */
+  private postIn(key: string, kind: string, legs: Leg[], memo: string | null = null): PostResult {
     if (!KEY_RE.test(key)) return { ok: false, code: 'bad_key' };
     if (
       !legs.length ||
@@ -110,13 +173,11 @@ export class BankDO extends DurableObject<Env> {
     )
       return { ok: false, code: 'bad_legs' };
     if (legs.reduce((a, l) => a + l.amount, 0) !== 0) return { ok: false, code: 'unbalanced' };
-    return this.ctx.storage.transactionSync(() => {
-      const seen = this.sql.exec<{ result: string }>('SELECT result FROM txs WHERE key = ?', key).toArray()[0];
-      if (seen) return JSON.parse(seen.result) as PostResult;
-      const now = Date.now();
-      for (const l of legs) this.ensure(l.account, now);
-      return this.apply(key, kind, memo, legs);
-    });
+    const seen = this.sql.exec<{ result: string }>('SELECT result FROM txs WHERE key = ?', key).toArray()[0];
+    if (seen) return JSON.parse(seen.result) as PostResult;
+    const now = Date.now();
+    for (const l of legs) this.ensure(l.account, now);
+    return this.apply(key, kind, memo, legs);
   }
 
   async open(account: string): Promise<number> {
@@ -180,63 +241,238 @@ export class BankDO extends DurableObject<Env> {
     ]);
   }
 
-  async lend(p: {
+  // ---------- chip loans (ADR 0020) ----------
+  // A loan is an offer until the borrower accepts it, so nobody can be put in debt without saying yes. Chips move only
+  // on accept and on each repayment, as ordinary ledger transactions with their own keys (`loan:<id>`,
+  // `rp:<id>:<key>`), in the same SQLite transaction as the change to the loan row. Membership of the house is the
+  // Worker's check; amounts, limits, who may do what and every state change are checked here.
+
+  private loanRow(id: string): LoanRow | undefined {
+    return this.sql.exec<LoanRow>('SELECT * FROM loans WHERE id = ?', id).toArray()[0];
+  }
+
+  private loanView(r: LoanRow, now: number): LoanView {
+    return {
+      id: r.id,
+      lender: r.lender,
+      borrower: r.borrower,
+      amount: r.amount,
+      repaid: r.repaid,
+      state: r.state,
+      days: r.days,
+      at: r.at,
+      due: r.due,
+      expires: r.state === 'offer' ? r.at + LOAN_OFFER_MS : 0,
+      nudged: r.nudged,
+      done: r.done,
+      overdue: r.state === 'active' && r.due > 0 && r.due <= now,
+    };
+  }
+
+  private loanOk(id: string, now: number, changed: boolean, balances?: Record<string, number>): LoanResult {
+    const r = this.loanRow(id);
+    if (!r) return no('no_loan');
+    const loan = this.loanView(r, now);
+    return balances ? { ok: true, loan, changed, balances } : { ok: true, loan, changed };
+  }
+
+  /** Offers nobody answered in time lapse (when anyone next looks: no alarm needed, no chips are held). */
+  private lapseOffers(now: number) {
+    this.sql.exec(
+      "UPDATE loans SET state = 'expired', done = at + ? WHERE state = 'offer' AND at <= ?",
+      LOAN_OFFER_MS,
+      now - LOAN_OFFER_MS,
+    );
+  }
+
+  private openLoans(uid: string): number {
+    return this.sql
+      .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM loans WHERE ${OPEN} AND (lender = ? OR borrower = ?)`, uid, uid)
+      .one().n;
+  }
+
+  /** The lender offers chips. Nothing moves yet; the lender must hold the chips now and again when it is accepted. */
+  async offerLoan(p: {
     lender: string;
     borrower: string;
     amount: number;
-    due: number;
+    days: number;
     key: string;
-  }): Promise<PostResult & { loan?: string }> {
-    const r = await this.transfer({ from: p.lender, to: p.borrower, amount: p.amount, key: p.key, memo: 'ยืมชิป' });
-    if (r.ok)
+    now?: number;
+  }): Promise<LoanResult> {
+    const now = p.now ?? Date.now();
+    if (!LOAN_KEY.test(p.key)) return no('bad_key');
+    if (
+      p.lender === p.borrower ||
+      !ACCOUNT_RE.test(p.lender) ||
+      !ACCOUNT_RE.test(p.borrower) ||
+      kindOf(p.lender) !== 'user' ||
+      kindOf(p.borrower) !== 'user'
+    )
+      return no('bad_accounts');
+    if (!isAmount(p.amount) || p.amount > LOAN_MAX) return no('bad_amount');
+    if (!Number.isSafeInteger(p.days) || p.days < 1 || p.days > LOAN_MAX_DAYS) return no('bad_days');
+    return this.ctx.storage.transactionSync(() => {
+      const old = this.loanRow(p.key);
+      // the same offer sent again (a retry) is answered with the loan it made; another one with this id is refused
+      if (old)
+        return old.lender === p.lender && old.borrower === p.borrower && old.amount === p.amount
+          ? this.loanOk(old.id, now, false)
+          : no('bad_key');
+      this.lapseOffers(now);
+      this.ensure(p.lender, now);
+      if ((this.bal(p.lender) ?? 0) < p.amount) return no('insufficient');
+      const pair = this.sql
+        .exec<{ open: number; offers: number }>(
+          `SELECT COUNT(*) AS open, COALESCE(SUM(state = 'offer'), 0) AS offers FROM loans
+           WHERE lender = ? AND borrower = ? AND ${OPEN}`,
+          p.lender,
+          p.borrower,
+        )
+        .one();
+      if (pair.offers > 0) return no('loan_waiting');
+      if (pair.open >= LOAN_MAX_PAIR) return no('loan_pair_limit');
+      if (this.openLoans(p.lender) >= LOAN_MAX_OPEN) return no('loan_limit');
+      if (this.openLoans(p.borrower) >= LOAN_MAX_OPEN) return no('loan_limit_them');
       this.sql.exec(
-        'INSERT OR IGNORE INTO loans(id, lender, borrower, amount, due, at) VALUES (?, ?, ?, ?, ?, ?)',
+        `INSERT INTO loans(id, lender, borrower, amount, repaid, due, at, state, days, nudged, done)
+         VALUES (?, ?, ?, ?, 0, 0, ?, 'offer', ?, 0, 0)`,
         p.key,
         p.lender,
         p.borrower,
         p.amount,
-        p.due,
-        Date.now(),
+        now,
+        p.days,
       );
-    return r.ok ? { ...r, loan: p.key } : r;
+      return this.loanOk(p.key, now, true);
+    });
   }
 
-  async repay(p: { loan: string; amount: number; key: string }): Promise<PostResult> {
-    const loan = this.sql
-      .exec<{ lender: string; borrower: string; amount: number; repaid: number }>(
-        'SELECT lender, borrower, amount, repaid FROM loans WHERE id = ?',
-        p.loan,
-      )
-      .toArray()[0];
-    if (!loan) return { ok: false, code: 'no_loan' };
-    if (!isAmount(p.amount) || p.amount > loan.amount - loan.repaid) return { ok: false, code: 'bad_amount' };
-    const r = await this.transfer({ from: loan.borrower, to: loan.lender, amount: p.amount, key: p.key, memo: 'คืนชิป' });
-    if (
-      r.ok &&
-      !this.sql.exec('SELECT 1 FROM txs WHERE key = ? AND kind = ?', `${p.key}:loan`, 'loan').toArray().length
-    ) {
-      this.ctx.storage.transactionSync(() => {
-        this.sql.exec('UPDATE loans SET repaid = repaid + ? WHERE id = ?', p.amount, p.loan);
-        this.sql.exec(
-          'INSERT INTO txs(key, kind, memo, at, result) VALUES (?, ?, NULL, ?, ?)',
-          `${p.key}:loan`,
-          'loan',
-          Date.now(),
-          '{}',
-        );
-      });
-    }
-    return r;
+  /** The borrower says yes: the chips move now and the due time starts. Accepting twice moves them once. */
+  async acceptLoan(p: { id: string; by: string; now?: number }): Promise<LoanResult> {
+    const now = p.now ?? Date.now();
+    return this.ctx.storage.transactionSync(() => {
+      this.lapseOffers(now);
+      const r = this.loanRow(p.id);
+      if (!r) return no('no_loan');
+      if (r.borrower !== p.by) return no('not_allowed');
+      if (r.state === 'active' || r.state === 'paid' || r.state === 'forgiven') return this.loanOk(r.id, now, false);
+      if (r.state === 'expired') return no('loan_expired');
+      if (r.state !== 'offer') return no('loan_closed');
+      const moved = this.postIn(
+        `loan:${r.id}`,
+        'loan',
+        [
+          { account: r.lender, amount: -r.amount },
+          { account: r.borrower, amount: r.amount },
+        ],
+        'ยืมชิป',
+      );
+      if (!moved.ok) return no(moved.code === 'insufficient' ? 'lender_short' : moved.code);
+      this.sql.exec("UPDATE loans SET state = 'active', due = ? WHERE id = ?", now + r.days * DAY_MS, r.id);
+      return this.loanOk(r.id, now, true, moved.balances);
+    });
   }
 
-  async loans(account: string) {
+  /** An offer goes away: the lender takes it back (cancelled) or the borrower says no (declined). */
+  async closeOffer(p: { id: string; by: string; now?: number }): Promise<LoanResult> {
+    const now = p.now ?? Date.now();
+    return this.ctx.storage.transactionSync(() => {
+      this.lapseOffers(now);
+      const r = this.loanRow(p.id);
+      if (!r) return no('no_loan');
+      if (p.by !== r.lender && p.by !== r.borrower) return no('not_allowed');
+      const to: LoanState = p.by === r.lender ? 'cancelled' : 'declined';
+      if (r.state === to) return this.loanOk(r.id, now, false);
+      if (r.state === 'expired') return no('loan_expired');
+      if (r.state !== 'offer') return no('loan_closed');
+      this.sql.exec('UPDATE loans SET state = ?, done = ? WHERE id = ?', to, now, r.id);
+      return this.loanOk(r.id, now, true);
+    });
+  }
+
+  /** The borrower pays back some or all of what is left. The same key twice pays once. */
+  async repay(p: { id: string; by: string; amount: number; key: string; now?: number }): Promise<LoanResult> {
+    const now = p.now ?? Date.now();
+    if (!LOAN_KEY.test(p.key)) return no('bad_key');
+    return this.ctx.storage.transactionSync(() => {
+      const r = this.loanRow(p.id);
+      if (!r) return no('no_loan');
+      if (r.borrower !== p.by) return no('not_allowed');
+      const key = `rp:${r.id}:${p.key}`;
+      const seen = this.sql.exec<{ result: string }>('SELECT result FROM txs WHERE key = ?', key).toArray()[0];
+      if (seen) {
+        const first = JSON.parse(seen.result) as PostResult;
+        return this.loanOk(r.id, now, false, first.ok ? first.balances : undefined);
+      }
+      if (r.state !== 'active') return no('loan_closed');
+      if (!isAmount(p.amount) || p.amount > r.amount - r.repaid) return no('bad_amount');
+      const moved = this.postIn(
+        key,
+        'repay',
+        [
+          { account: r.borrower, amount: -p.amount },
+          { account: r.lender, amount: p.amount },
+        ],
+        'คืนชิป',
+      );
+      if (!moved.ok) return no(moved.code);
+      const repaid = r.repaid + p.amount;
+      if (repaid >= r.amount)
+        this.sql.exec("UPDATE loans SET repaid = ?, state = 'paid', done = ? WHERE id = ?", repaid, now, r.id);
+      else this.sql.exec('UPDATE loans SET repaid = ? WHERE id = ?', repaid, r.id);
+      return this.loanOk(r.id, now, true, moved.balances);
+    });
+  }
+
+  /** The lender lets the rest go (for example the borrower left the house). No chips move. */
+  async forgiveLoan(p: { id: string; by: string; now?: number }): Promise<LoanResult> {
+    const now = p.now ?? Date.now();
+    return this.ctx.storage.transactionSync(() => {
+      const r = this.loanRow(p.id);
+      if (!r) return no('no_loan');
+      if (r.lender !== p.by) return no('not_allowed');
+      if (r.state === 'forgiven') return this.loanOk(r.id, now, false);
+      if (r.state !== 'active') return no('loan_closed');
+      this.sql.exec("UPDATE loans SET state = 'forgiven', done = ? WHERE id = ?", now, r.id);
+      return this.loanOk(r.id, now, true);
+    });
+  }
+
+  /** The lender reminds the borrower ("ทวง"): at most once per loan in LOAN_NUDGE_MS. `wait` is in ms. */
+  async nudgeLoan(p: { id: string; by: string; now?: number }): Promise<LoanResult> {
+    const now = p.now ?? Date.now();
+    return this.ctx.storage.transactionSync(() => {
+      const r = this.loanRow(p.id);
+      if (!r) return no('no_loan');
+      if (r.lender !== p.by) return no('not_allowed');
+      if (r.state !== 'active') return no('loan_closed');
+      if (r.nudged && now - r.nudged < LOAN_NUDGE_MS)
+        return { ok: false, code: 'nudge_wait', wait: LOAN_NUDGE_MS - (now - r.nudged) };
+      this.sql.exec('UPDATE loans SET nudged = ? WHERE id = ?', now, r.id);
+      return this.loanOk(r.id, now, true);
+    });
+  }
+
+  /** One loan, for the Worker to see who is part of it. */
+  async loan(id: string, now = Date.now()): Promise<LoanView | null> {
+    const r = this.loanRow(id);
+    return r ? this.loanView(r, now) : null;
+  }
+
+  /** A member's loans: every open one first, then the ones that closed in the last week. */
+  async loans(account: string, now = Date.now()): Promise<LoanView[]> {
+    this.lapseOffers(now);
     return this.sql
-      .exec<{ id: string; lender: string; borrower: string; amount: number; repaid: number; due: number }>(
-        'SELECT id, lender, borrower, amount, repaid, due FROM loans WHERE lender = ? OR borrower = ? ORDER BY at DESC LIMIT 50',
+      .exec<LoanRow>(
+        `SELECT * FROM loans WHERE (lender = ? OR borrower = ?) AND (${OPEN} OR done >= ?)
+         ORDER BY ${OPEN} DESC, at DESC LIMIT 60`,
         account,
         account,
+        now - LOAN_KEEP_MS,
       )
-      .toArray();
+      .toArray()
+      .map((r) => this.loanView(r, now));
   }
 
   async history(account: string, limit = 50) {
