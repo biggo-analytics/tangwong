@@ -5,3 +5,8 @@ onlyBuiltDependencies:
   - esbuild
   - workerd
   - sharp
+# ws < 8.23.0 can be made to exhaust memory with pong replies (GHSA, Dependabot alert #1). miniflare pins ws 8.21.0,
+# so it is overridden here. Only dev tools use ws (miniflare, wrangler dev, happy-dom); the deployed Worker does not.
+# Remove once miniflare depends on ws >= 8.23.0.
+overrides:
+  ws@<8.23.0: ^8.23.0

@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 8788;
+/** The Worker's port. `E2E_PORT=8790 pnpm e2e` lets two worktrees run their e2e side by side. */
+const PORT = Number(process.env.E2E_PORT) || 8788;
 const SHARED = { viewport: { width: 1360, height: 820 }, locale: 'th-TH' } as const;
 
 /**

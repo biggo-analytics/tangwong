@@ -271,19 +271,19 @@ Open the app, choose a name and an avatar, create a house, then copy the invite 
 
 Run from the repository root:
 
-| Command           | What it does                                                                          |
-| ----------------- | ------------------------------------------------------------------------------------- |
-| `pnpm dev`        | Vite dev server and `wrangler dev` together (Turborepo)                               |
-| `pnpm start`      | Build the web app and serve it from the local Worker on port 8787                     |
-| `pnpm build`      | Build all packages                                                                    |
-| `pnpm lint`       | Biome lint and format check                                                           |
-| `pnpm format`     | Apply Biome formatting                                                                |
-| `pnpm typecheck`  | `tsc --noEmit` in every package                                                       |
-| `pnpm test`       | Unit and integration tests in every package                                           |
-| `pnpm e2e`        | Playwright end-to-end tests in Chrome and WebKit (starts its own Worker on port 8788) |
-| `pnpm check`      | lint + typecheck + test + e2e                                                         |
-| `pnpm smoke`      | Read-only smoke test of a deployed copy: `pnpm smoke https://<host>`                  |
-| `pnpm run deploy` | Build the web app and `wrangler deploy` by hand (CI deploys `main` on its own)        |
+| Command           | What it does                                                                                         |
+| ----------------- | ---------------------------------------------------------------------------------------------------- |
+| `pnpm dev`        | Vite dev server and `wrangler dev` together (Turborepo)                                              |
+| `pnpm start`      | Build the web app and serve it from the local Worker on port 8787                                    |
+| `pnpm build`      | Build all packages                                                                                   |
+| `pnpm lint`       | Biome lint and format check                                                                          |
+| `pnpm format`     | Apply Biome formatting                                                                               |
+| `pnpm typecheck`  | `tsc --noEmit` in every package                                                                      |
+| `pnpm test`       | Unit and integration tests in every package                                                          |
+| `pnpm e2e`        | Playwright end-to-end tests in Chrome and WebKit (starts its own Worker on port 8788, or `E2E_PORT`) |
+| `pnpm check`      | lint + typecheck + test + e2e                                                                        |
+| `pnpm smoke`      | Read-only smoke test of a deployed copy: `pnpm smoke https://<host>`                                 |
+| `pnpm run deploy` | Build the web app and `wrangler deploy` by hand (CI deploys `main` on its own)                       |
 
 ---
 
