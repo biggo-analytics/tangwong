@@ -2,7 +2,7 @@ import type { TableSummary } from '@tangwong/protocol';
 import { type InstalledGame, installed } from '../games';
 import { Modal } from './common';
 
-/** Walking up to a spot that offers more than one game (the OX spot: โอเอ็กซ์, หมากฮอส or หมากรุกสากล). */
+/** Walking up to a spot that offers more than one game (the OX spot: โอเอ็กซ์, หมากฮอส, หมากรุกสากล or หมากรุกไทย). */
 export function SpotPicker(props: {
   games: InstalledGame[] | null;
   tables: TableSummary[];

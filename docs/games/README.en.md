@@ -87,9 +87,10 @@ flowchart LR
 | --------- | ------ | ----------------------- | ------- | ---------------- | -------------------- | ----------------------------------------------------------------------------------------------- |
 | `pokdeng` | `pok`  | ป๊อกเด้ง (Pok Deng)       | chips   | 4                | ✓                    | [`packages/game-pokdeng`](../../packages/game-pokdeng)                                          |
 | `dummy`   | `dum`  | ดัมมี่ (Dummy)             | points  | 2                | ✓                    | [`packages/game-dummy`](../../packages/game-dummy)                                              |
-| `xo`      | `xo`   | โอเอ็กซ์ (XO)             | points  | 2                |                      | [`packages/game-xo`](../../packages/game-xo) (the example game)                                 |
-| `hos`     | `hos`  | หมากฮอส (Thai checkers) | points  | 2                |                      | [`packages/game-hos`](../../packages/game-hos) · shares the XO yard                             |
-| `chess`   | `chs`  | หมากรุกสากล (chess)      | points  | 2                |                      | [`packages/game-chess`](../../packages/game-chess) · shares the XO yard                         |
+| `xo`      | `xo`   | โอเอ็กซ์ (XO)             | points  | 8                |                      | [`packages/game-xo`](../../packages/game-xo) (the example game)                                 |
+| `hos`     | `hos`  | หมากฮอส (Thai checkers) | points  | 8                |                      | [`packages/game-hos`](../../packages/game-hos) · shares the XO yard                             |
+| `chess`   | `chs`  | หมากรุกสากล (chess)      | points  | 8                |                      | [`packages/game-chess`](../../packages/game-chess) · shares the XO yard                         |
+| `makruk`  | `mkr`  | หมากรุกไทย (Thai chess)  | points  | 8                |                      | [`packages/game-makruk`](../../packages/game-makruk) · shares the XO yard                       |
 | `spy`     | `spy`  | หาสายลับ (find the spy)  | points  | 4                |                      | [`packages/game-spy`](../../packages/game-spy) · party game for 3–8 players, no spot on the map |
 
 Related packages:
@@ -101,5 +102,5 @@ Related packages:
 
 - Games where players do not sit in seats (such as draw & guess, which the whole house plays) still live in SpaceDO and do not use this system.
 - Loading plugins from outside at runtime. A game must live in the repo (or be an npm package), and the app must be rebuilt, because game code runs on the server and must go through review.
-- Spots on the map. Table sets (one piece of furniture with the board and the seats, placed with "แต่งบ้าน" (Decorate)) exist only for XO, Thai checkers, chess (`apps/web/src/art/board-set.ts`) and find the spy (`spy-set.ts`). A new game must use a zone that already exists in `art.js`, or add its own set (the picture on the table and where the seats are). Without either, players join it only from the table list in the side panel.
+- Spots on the map. Table sets (one piece of furniture with the board and the seats, placed with "แต่งบ้าน" (Decorate)) exist only for XO, Thai checkers, chess, Thai chess (`apps/web/src/art/board-set.ts`) and find the spy (`spy-set.ts`). A new game must use a zone that already exists in `art.js`, or add its own set (the picture on the table and where the seats are). Without either, players join it only from the table list in the side panel.
 - Round history (replay) and the league are only available for games that provide `finished()` (currently Pok Deng).

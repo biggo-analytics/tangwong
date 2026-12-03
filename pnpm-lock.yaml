@@ -155,6 +155,28 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.6)(@vitest/coverage-v8@5.1.2)(happy-dom@21.0.4)(vite@8.4.0(@types/node@26.6.6)(esbuild@0.28.2))
 
+  packages/game-makruk:
+    dependencies:
+      '@tangwong/game-sdk':
+        specifier: workspace:*
+        version: link:../game-sdk
+      valibot:
+        specifier: 1.5.0
+        version: 1.5.0(typescript@7.0.2)
+    devDependencies:
+      '@vitest/coverage-v8':
+        specifier: 5.1.2
+        version: 5.1.2(vitest@5.1.2)
+      fast-check:
+        specifier: 4.11.0
+        version: 4.11.0
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.6)(@vitest/coverage-v8@5.1.2)(happy-dom@21.0.4)(vite@8.4.0(@types/node@26.6.6)(esbuild@0.28.2))
+
   packages/game-pokdeng:
     dependencies:
       '@tangwong/game-sdk':
@@ -251,6 +273,9 @@ importers:
       '@tangwong/game-hos':
         specifier: workspace:*
         version: link:../game-hos
+      '@tangwong/game-makruk':
+        specifier: workspace:*
+        version: link:../game-makruk
       '@tangwong/game-pokdeng':
         specifier: workspace:*
         version: link:../game-pokdeng

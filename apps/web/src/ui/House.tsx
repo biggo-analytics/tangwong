@@ -244,7 +244,7 @@ function HouseShell({ view }: { view: HouseView }) {
   const setCard = useSignal<{ id: number; x: number; y: number } | null>(null);
   /** Choosing between several tables of one game. */
   const pick = useSignal<string | null>(null);
-  /** The map spot being asked which of its games to play (the OX spot offers OX, ฮอส and หมากรุกสากล). */
+  /** The map spot being asked which of its games to play (the OX spot offers OX, ฮอส, หมากรุกสากล and หมากรุกไทย). */
   const spotPick = useSignal<string | null>(null);
   /** The rules sheet of the table we sit at. */
   const rulesOpen = useSignal(false);
@@ -2599,6 +2599,7 @@ const HELP_GAMES: [id: string, name: string][] = [
   ['xo', 'โอเอ็กซ์'],
   ['hos', 'หมากฮอส'],
   ['chess', 'หมากรุกสากล'],
+  ['makruk', 'หมากรุกไทย'],
 ];
 
 function HelpModal({ open, onClose }: { open: boolean; onClose: () => void }) {

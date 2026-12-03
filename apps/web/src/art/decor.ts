@@ -597,7 +597,7 @@ const BOARD_ITEMS: DecorItem[] = BOARD_SETS.map((s) => ({
   h: SET.h,
   boardSet: s.game,
   feet: SET_FEET,
-  kw: 'เกม กระดาน โต๊ะ board game เก้าอี้ chess checkers xo',
+  kw: 'เกม กระดาน โต๊ะ board game เก้าอี้ chess checkers xo makruk หมากรุก',
 }));
 /** The หาสายลับ set (a sofa corner round a coffee table, 8 seats, 94 x 82 px): one piece, drawn by art/spy-set.ts. */
 const SPY_ITEM: DecorItem = {

@@ -13,13 +13,14 @@ import {
 } from '../src';
 
 describe('game registry', () => {
-  it('installs Pok Deng, Dummy, XO, ฮอส, หมากรุกสากล and หาสายลับ with unique ids and prefixes', () => {
+  it('installs Pok Deng, Dummy, XO, ฮอส, หมากรุกสากล, หมากรุกไทย and หาสายลับ with unique ids and prefixes', () => {
     expect(GAMES.map((g) => [g.id, g.prefix])).toEqual([
       ['pokdeng', 'pok'],
       ['dummy', 'dum'],
       ['xo', 'xo'],
       ['hos', 'hos'],
       ['chess', 'chs'],
+      ['makruk', 'mkr'],
       ['spy', 'spy'],
     ]);
     expect(registryProblems()).toEqual([]);
@@ -36,6 +37,8 @@ describe('game registry', () => {
     expect(gameOfTable('xo-1')?.id).toBe('xo');
     expect(gameOfTable('spy-4')?.id).toBe('spy');
     expect(gameOfTable('spy-5')).toBeNull();
+    expect(gameOfTable('mkr-8')?.id).toBe('makruk');
+    expect(gameOfTable('mkr-9')).toBeNull();
     expect(isTableId('evil')).toBe(false);
     expect(isTableId('pok-0')).toBe(false);
     expect(gameById('dummy')?.name).toBe('ดัมมี่');
@@ -48,6 +51,7 @@ describe('game registry', () => {
     expect(defaultTableName('xo-1')).toBe('วงโอเอ็กซ์');
     expect(defaultTableName('hos-2')).toBe('วงหมากฮอส 2');
     expect(defaultTableName('chs-1')).toBe('วงหมากรุกสากล');
+    expect(defaultTableName('mkr-2')).toBe('วงหมากรุกไทย 2');
     expect(defaultTableName('zz-1')).toBe('วงzz-1');
     expect(STARTER_TABLES).toEqual(['pok-1', 'dum-1']);
   });

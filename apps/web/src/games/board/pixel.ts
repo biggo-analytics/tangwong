@@ -211,6 +211,10 @@ export const GOLD = '#ffd447';
 
 export const LIGHT_SQ = ['#f1dcb4', '#fff3d6', '#cfb184', '#e3c996', '#fff9e8'] as const;
 export const DARK_SQ = ['#a5683c', '#bf8250', '#744638', '#8c5632', '#c99062'] as const;
+/** Base, light edge, dark edge and two fleck colours of a square. */
+export type SquarePalette = readonly [string, string, string, string, string];
+/** One mid-tone wood for a board without a checker pattern (หมากรุกไทย): ivory and black pieces both read on it. */
+export const PLAIN_SQ: SquarePalette = ['#d29a5e', '#e6b77c', '#a86f42', '#c08850', '#deaa70'];
 
 export interface SquareMark {
   /** A yellow frame: the piece you picked. */
@@ -225,17 +229,20 @@ export interface SquareMark {
   chk?: boolean;
 }
 
-/** A board square: 1 px bevel (light top/left, dark bottom/right), a few flecks that differ per square. */
+/**
+ * A board square: 1 px bevel (light top/left, dark bottom/right), a few flecks that differ per square. `dark` picks the
+ * light or dark wood of a checkered board, or is a palette of its own (a plain board).
+ */
 export function boardSquare(
   p: Put,
   x0: number,
   y0: number,
   s: number,
-  dark: boolean,
+  dark: boolean | SquarePalette,
   rnd: () => number,
   m: SquareMark = {},
 ) {
-  const [base0, hi, lo, sp1, sp2] = dark ? DARK_SQ : LIGHT_SQ;
+  const [base0, hi, lo, sp1, sp2] = dark === true ? DARK_SQ : dark === false ? LIGHT_SQ : dark;
   const base = m.chk ? mix(base0, '#ff2a22', 0.85) : m.last ? mix(base0, '#ffe08a', 0.42) : base0;
   for (let y = 0; y < s; y++)
     for (let x = 0; x < s; x++) {
@@ -249,7 +256,7 @@ export function boardSquare(
   for (let k = 0; k < flecks; k++) {
     const x = 1 + Math.floor(rnd() * (s - 3));
     const y = 1 + Math.floor(rnd() * (s - 3));
-    const len = dark ? 2 + Math.floor(rnd() * 2) : 1;
+    const len = dark !== false ? 2 + Math.floor(rnd() * 2) : 1;
     const col = rnd() < 0.6 ? sp1 : sp2;
     for (let i = 0; i < len && x + i < s - 1; i++) p(x0 + x + i, y0 + y, col);
   }

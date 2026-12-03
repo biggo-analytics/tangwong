@@ -2,7 +2,7 @@
 // on each side, placed in the house as one piece of furniture (docs: decor-tools-pilot.html "ส่วน 4 (รอบ 5)").
 // This file holds what is special about a set: the picture (idle, or live from the table's position string) and where
 // the two seats are. Placing, moving and deleting are ordinary decor; the table behind a set is the house's.
-import type { ChessPair, ChessSq } from '@tangwong/games';
+import type { ChessPair, ChessSq, MakrukSq } from '@tangwong/games';
 import {
   blit,
   boardSquare,
@@ -10,6 +10,7 @@ import {
   glyph,
   O_COLOR,
   OUTLINE,
+  PLAIN_SQ,
   type Put,
   piece,
   RED,
@@ -19,9 +20,10 @@ import {
   X_COLOR,
 } from '../games/board/pixel';
 import { kindOf, loadChessSprites, PAIR_SETS, type SetName, spriteImg } from '../games/chess/art';
+import { mkKindOf, mkSideOf, pieceSprite } from '../games/makruk/art';
 import { type SeatFace, type SeatPose, seatPose } from '../world/seat';
 
-export type SetGame = 'xo' | 'hos' | 'chess';
+export type SetGame = 'xo' | 'hos' | 'chess' | 'makruk';
 
 /** Where things are inside a set, in art px (x from the left edge of the picture, y from its top). */
 export const SET = {
@@ -54,11 +56,12 @@ export const SET_FEET: [number, number, number, number][] = [
   [SET.chairRightX, CHAIR_LIFT + 6, SET.chairW, 6],
 ];
 
-/** The catalog entries of the three sets (decor.ts turns them into items). */
+/** The catalog entries of the board sets (decor.ts turns them into items). */
 export const BOARD_SETS: readonly { id: string; game: SetGame; th: string; en: string }[] = [
   { id: 'board-xo', game: 'xo', th: 'โต๊ะโอเอ็กซ์ (2 ที่นั่ง)', en: 'XO table set' },
   { id: 'board-hos', game: 'hos', th: 'โต๊ะหมากฮอส (2 ที่นั่ง)', en: 'Thai checkers table set' },
   { id: 'board-chess', game: 'chess', th: 'โต๊ะหมากรุกสากล (2 ที่นั่ง)', en: 'Chess table set' },
+  { id: 'board-makruk', game: 'makruk', th: 'โต๊ะหมากรุกไทย (2 ที่นั่ง)', en: 'Thai chess table set' },
 ];
 /** The catalog id of the หาสายลับ set (art/spy-set.ts): a set too, with eight seats. */
 export const SPY_SET_ID = 'spy-set';
@@ -68,6 +71,7 @@ export const SET_NAME: Record<SetGame | 'spy', string> = {
   xo: 'โอเอ็กซ์',
   hos: 'หมากฮอส',
   chess: 'หมากรุกสากล',
+  makruk: 'หมากรุกไทย',
   spy: 'หาสายลับ',
 };
 
@@ -107,12 +111,16 @@ export const setSeat = (p: { x: number; y: number; flip?: boolean }, seat: 0 | 1
 
 // ---------------------------------------------------------------- positions
 /** What is on one square, read from a table's position string. */
-export type Mark = { kind: 'X' | 'O' } | { kind: 'man'; side: 0 | 1; king: boolean } | { kind: 'chess'; sq: ChessSq };
+export type Mark =
+  | { kind: 'X' | 'O' }
+  | { kind: 'man'; side: 0 | 1; king: boolean }
+  | { kind: 'chess'; sq: ChessSq }
+  | { kind: 'makruk'; sq: MakrukSq };
 
 /**
  * The squares of a position string, row by row: xo 9 characters (0 empty, 1 X, 2 O), hos 64 (0 empty, 1 cream man,
- * 2 red man, 3 cream king, 4 red king), chess 64 ('.' empty, else the piece letter). A string of the wrong length (or
- * none) is an empty board.
+ * 2 red man, 3 cream king, 4 red king), chess and makruk 64 ('.' empty, else the piece letter). A string of the wrong
+ * length (or none) is an empty board.
  */
 export function marksOf(game: SetGame, pos: string | null | undefined): (Mark | null)[] {
   const n = game === 'xo' ? 9 : 64;
@@ -124,7 +132,8 @@ export function marksOf(game: SetGame, pos: string | null | undefined): (Mark | 
     else if (game === 'hos') {
       const v = Number(c);
       out[i] = v >= 1 && v <= 4 ? { kind: 'man', side: ((v - 1) % 2) as 0 | 1, king: v > 2 } : null;
-    } else out[i] = c !== '.' && /[pnbrqkPNBRQK]/.test(c) ? { kind: 'chess', sq: c as ChessSq } : null;
+    } else if (game === 'makruk') out[i] = /[kmsnrpfKMSNRPF]/.test(c) ? { kind: 'makruk', sq: c as MakrukSq } : null;
+    else out[i] = c !== '.' && /[pnbrqkPNBRQK]/.test(c) ? { kind: 'chess', sq: c as ChessSq } : null;
   }
   return out;
 }
@@ -274,6 +283,37 @@ function chessBoard(marks: (Mark | null)[], pair: ChessPair): HTMLCanvasElement 
   return cv;
 }
 
+/** The หมากรุกไทย pieces are drawn in code (no pictures to load), shrunk 5 times like the chess ones. */
+const MAKRUK_SHRINK = 5;
+function makrukSprite(sq: MakrukSq): HTMLCanvasElement {
+  const key = `mk|${sq}`;
+  let s = shrunk.get(key);
+  if (!s) {
+    s = shrinkSprite(pieceSprite(mkKindOf(sq), mkSideOf(sq)), MAKRUK_SHRINK);
+    shrunk.set(key, s);
+  }
+  return s;
+}
+/** หมากรุกไทย: one plain wood (the Thai board has no checker pattern), the tall pieces standing over the row above. */
+function makrukBoard(marks: (Mark | null)[]): HTMLCanvasElement {
+  const live = marks.some(Boolean);
+  const lift = live ? Math.min(SET.head, Math.max(0, makrukSprite('K').height - CELL)) : 0;
+  const cv = document.createElement('canvas');
+  const put = setupArt(cv, 32, 32 + lift, 1);
+  const rnd = rngOf(11);
+  const P2: Put = (x, y, c) => put(x, y + lift, c);
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) boardSquare(P2, c * CELL, r * CELL, CELL, PLAIN_SQ, rnd, {});
+  const g = cv.getContext('2d')!;
+  for (let r = 0; r < 8; r++)
+    for (let c = 0; c < 8; c++) {
+      const m = marks[r * 8 + c];
+      if (m?.kind !== 'makruk') continue;
+      const s = makrukSprite(m.sq);
+      g.drawImage(s, c * CELL + Math.floor((CELL - s.width) / 2), lift + r * CELL + CELL - s.height);
+    }
+  return cv;
+}
+
 // ---------------------------------------------------------------- the whole set
 /** The atlas pictures a set is made of: the table and one side chair (facing right), as found in decor.json. */
 export interface SetPics {
@@ -289,6 +329,7 @@ export function boardCanvas(game: SetGame, pos?: string | null, pair: ChessPair 
   const marks = marksOf(game, pos);
   if (game === 'xo') return xoBoard(marks);
   if (game === 'hos') return hosBoard(marks);
+  if (game === 'makruk') return makrukBoard(marks);
   if (marks.some(Boolean)) ensureChessSprites();
   return chessBoard(marks, pair);
 }

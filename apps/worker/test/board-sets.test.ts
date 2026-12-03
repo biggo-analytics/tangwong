@@ -46,11 +46,12 @@ async function play(id: string, cookie: string, table: string) {
 }
 
 describe('board-game sets', () => {
-  it('the server knows the three sets and their games, and the first house game spots', () => {
+  it('the server knows the board sets and their games, and the first house game spots', () => {
     expect(BOARD_SET_GAMES).toEqual({
       'board-xo': 'xo',
       'board-hos': 'hos',
       'board-chess': 'chess',
+      'board-makruk': 'makruk',
       'spy-set': 'spy',
       'legacy-xo-set': 'xo',
       'legacy-pok-set': 'pokdeng',

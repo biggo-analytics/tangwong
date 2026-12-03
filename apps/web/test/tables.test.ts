@@ -61,15 +61,18 @@ describe('installed games', () => {
       ['xo', 'xo'],
       ['hos', 'hos'],
       ['chess', 'chess'],
+      ['makruk', 'makruk'],
       ['spy', 'spy'],
     ]);
     expect(installedForTable('dum-2')?.module.name).toBe('ดัมมี่');
     expect(installedForTable('nope-1')).toBeNull();
     expect(installedAtSpot('checkers')?.module.id).toBe('xo');
-    expect(gamesAtSpot('checkers').map((g) => g.module.id)).toEqual(['xo', 'hos', 'chess']);
+    expect(gamesAtSpot('checkers').map((g) => g.module.id)).toEqual(['xo', 'hos', 'chess', 'makruk']);
     expect(gamesAtSpot('tv')).toEqual([]);
     expect(spotActOf('hos')).toBe('checkers');
     expect(spotActOf('chess')).toBe('checkers');
+    expect(spotActOf('makruk')).toBe('checkers');
+    expect(installedForTable('mkr-1')?.module.name).toBe('หมากรุกไทย');
     expect(installedAtSpot('tv')).toBeNull();
     // หาสายลับ has no place on the map: it opens from the side panel and the games popup only
     expect(spotActOf('spy')).toBeNull();

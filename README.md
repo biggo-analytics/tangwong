@@ -59,6 +59,7 @@ The name _ตั้งวง_ (tâng wong) means "to gather in a circle", the wa
 - **Schedule** (นัดวง): plan a game night, RSVP yes/maybe/no, and share the invite to LINE.
 - **LINE group reminders** (optional): link the house to your friends' LINE group, and a bot posts new game nights and a reminder 30 minutes before they start.
 - **Break reminders** for long sessions.
+- **Notifications** (Web Push, turned on per house from the bell): game-night reminders and the Daily time, plus private messages, mentions, thread replies and chip loans while none of your screens has the house open. The operator turns it on with `pnpm vapid` ([ADR 0019](docs/adr/0019-web-push.md)).
 
 ### Meeting room
 
@@ -75,6 +76,7 @@ For online meetings and daily standups ([ADR 0016](docs/adr/0016-meeting-room.md
 - **Meeting chat** (แชทกลาง): a shared chat for everyone in the room, kept (last 200 messages) for people who come in later, with unread badges; messages also appear as speech bubbles on the map.
 - **Raise hand** with queue numbers, emoji reactions on tiles, and a meeting whiteboard you can also open by clicking the board on the room's wall.
 - **Daily time**: owners set a daily standup time and weekdays (Thai time); everyone with the house open is reminded. One-off meetings use the schedule (นัดวง → ประชุม) with RSVP and LINE reminders.
+- **Lock the room**: anyone inside can lock it; others knock, and someone inside lets them in. It opens by itself when the last person leaves, and the owner or a moderator can open it from outside.
 
 ### Games
 
@@ -87,6 +89,7 @@ For online meetings and daily standups ([ADR 0016](docs/adr/0016-meeting-room.md
   - Rules follow the majority of 13 sources ([`docs/design/games/pokdeng.md`](docs/design/games/pokdeng.md)): ป๊อก 9 › ป๊อก 8 › ตอง › straight flush › straight › สามเหลือง › points, เด้ง multipliers, and the dealer's **catch** (จับสามใบ / จับสองใบ), settling one group before drawing. Ace straights and the catch are house rules.
 - **Dummy (ดัมมี่)**, the Thai rummy, for 2–4 players with bots: head card, สเปโต, the "born" rule, lay-offs, knocks (dark, suit, dark suit) and the common discard penalties. A knock hint and pick-up options help new players. Played for match points, not chips. The rules are documented in [`docs/design/games/dummy.md`](docs/design/games/dummy.md).
 - **XO (โอเอ็กซ์)**: tic-tac-toe matches against friends or bots (a perfect one on hard). It is also the reference game for anyone writing a new game.
+- **Board games** against a friend or a bot: Thai checkers (หมากฮอส), chess, and Thai chess (หมากรุกไทย) with its counting rules (นับศักดิ์กระดาน, นับศักดิ์หมาก; see [docs/design/games/makruk.md](docs/design/games/makruk.md)). Board tables can be placed anywhere in the house.
 - **Game modules**: every table game is its own package built on `@tangwong/game-sdk`, hosted by one shared table Durable Object. Adding a game means writing its rules module and its screen, then registering both; the house, table settings, chips and timers work without changes. See [`docs/games`](docs/games/README.en.md) and [ADR 0015](docs/adr/0015-game-modules.md).
 - **Table settings** for the house owner and moderators ([ADR 0014](docs/adr/0014-table-settings.md)):
   - Run up to 4 Pok Deng tables, 2 Dummy tables and 2 XO tables, each with its own name.
@@ -355,6 +358,7 @@ The project's own instance runs at **https://tangwong.biggo-analytics.dev**, a W
 - **TURN**: create a TURN key under _Realtime → TURN_ in the Cloudflare dashboard, then `wrangler secret put TURN_KEY_ID` and `wrangler secret put TURN_KEY_API_TOKEN`.
 - **Continuous deployment**: every merge to `main` deploys after lint, typecheck, tests and e2e pass, tagged with the commit, then `scripts/smoke.mjs` waits until `/api/health` reports that commit. Pull requests from branches of this repository get a [Worker Preview](https://developers.cloudflare.com/workers/previews/) with its own empty Durable Objects, linked in a PR comment and deleted when the PR closes. It needs the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets and a preview `SESSION_SECRET`; without them those steps are skipped. Setup, rollback and the review checklist are in [`docs/MAINTAINING.md`](docs/MAINTAINING.md) (Thai).
 - **Operator tools**: `pnpm admin houses | house <id> | delete <id> --yes | forget <house> <uid> --yes | forget-account <uid> --yes | sweep`, with the token in `~/.tangwong-admin-token` (see `docs/DEPLOY.md`).
+- **Web Push** (optional): `pnpm vapid` makes a key pair and stores the private key as the secret `VAPID_PRIVATE_KEY` without printing it. Notifications stay off until it is set; `--rotate` replaces it (everyone has to turn notifications on again).
 - **Rollback**: `npx wrangler rollback`. Durable Object data is kept.
 
 See [`docs/DEPLOY.md`](docs/DEPLOY.md) for the full checklist (Thai).
@@ -441,6 +445,7 @@ Status as of December 2026. Details are in [`docs/plan/ROADMAP.md`](docs/plan/RO
 - [x] More games: Thai checkers, chess and find the spy
 - [x] Shared house music from YouTube, Slack-style chat, a pop-out call window
 - [x] House staff can turn off adding bots per table, for people-only tables
+- [x] Lend chips between friends, Web Push notifications, a lockable meeting room and Thai chess (makruk)
 - [ ] SFU (Cloudflare Realtime) for calls larger than about 8 people
 - [ ] House themes
 

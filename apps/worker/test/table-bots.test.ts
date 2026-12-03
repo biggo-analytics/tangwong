@@ -127,6 +127,7 @@ describe('bots per table (issue #10)', () => {
       ['xo', 'xo-1'],
       ['hos', 'hos-1'],
       ['chess', 'chs-1'],
+      ['makruk', 'mkr-1'],
       ['spy', 'spy-1'],
     ] as const) {
       const add = await api(`/api/houses/${id}/tables`, {

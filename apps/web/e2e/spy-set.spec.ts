@@ -118,7 +118,8 @@ async function placeSet(a: Page, dx: number, dy: number, count: number) {
   await houseTool(a, 'แต่งบ้าน');
   await expect(a.locator('aside.decor')).toBeVisible();
   await a.locator('.decor-cats').getByRole('button', { name: 'เกมกระดาน' }).click();
-  await expect(a.locator('.decor-grid .decor-tile')).toHaveCount(7);
+  // one set per board game and the spy sofa (board-sets.spec counts the same tab)
+  await expect(a.locator('.decor-grid .decor-tile')).toHaveCount(8);
   await a.getByRole('button', { name: NAME }).click();
   await panTo(a, cv, x + 47, y - 40);
   const at = await mp(cv, x + 47, y - 41);

@@ -143,6 +143,7 @@ export const BOARD_SET_GAMES: Readonly<Record<string, string>> = {
   'board-xo': 'xo',
   'board-hos': 'hos',
   'board-chess': 'chess',
+  'board-makruk': 'makruk',
   // หาสายลับ: a sofa corner with eight seats (apps/web/src/art/spy-set.ts)
   'spy-set': 'spy',
   // the first house's game spots (packages/protocol/src/legacy.ts LEGACY_V2): placed again from the catalog they open a table too

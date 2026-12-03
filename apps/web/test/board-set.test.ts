@@ -60,9 +60,9 @@ describe('seats of a board-game set', () => {
 });
 
 describe('the sets as furniture', () => {
-  it('are three catalog pieces in their own "เกมกระดาน" category, 74 x 42 px, with feet under the table and chairs', () => {
+  it('are four catalog pieces in their own "เกมกระดาน" category, 74 x 42 px, with feet under the table and chairs', () => {
     expect(DECOR_CATS.boardgame).toBe('เกมกระดาน');
-    expect(BOARD_SETS.map((s) => s.id)).toEqual(['board-xo', 'board-hos', 'board-chess']);
+    expect(BOARD_SETS.map((s) => s.id)).toEqual(['board-xo', 'board-hos', 'board-chess', 'board-makruk']);
     for (const s of BOARD_SETS) {
       const d = DECOR_BY_ID.get(s.id)!;
       expect(d.cat).toBe('boardgame');
@@ -75,12 +75,16 @@ describe('the sets as furniture', () => {
       'board-xo',
       'board-hos',
       'board-chess',
+      'board-makruk',
       'spy-set',
       'legacy-xo-set',
       'legacy-pok-set',
       'legacy-dummy-set',
     ]);
     expect(searchDecor('chess').some((d) => d.id === 'board-chess')).toBe(true);
+    expect(searchDecor('หมากรุกไทย').map((d) => d.id)).toEqual(['board-makruk']);
+    expect(setGameOf('board-makruk')).toBe('makruk');
+    expect(SET_NAME.makruk).toBe('หมากรุกไทย');
   });
 
   it('block walking at the table and at each chair, nowhere else', () => {
@@ -96,7 +100,7 @@ describe('the sets as furniture', () => {
 });
 
 describe('the position strings', () => {
-  it('read xo, hos and chess, and an unknown or empty string is an empty board', () => {
+  it('read xo, hos, chess and makruk, and an unknown or empty string is an empty board', () => {
     expect(marksOf('xo', '120000000').slice(0, 3)).toEqual([{ kind: 'X' }, { kind: 'O' }, null]);
     expect(marksOf('hos', `1234${'0'.repeat(60)}`).slice(0, 4)).toEqual([
       { kind: 'man', side: 0, king: false },
@@ -106,6 +110,16 @@ describe('the position strings', () => {
     ]);
     expect(marksOf('chess', `rnbqkbnr${'.'.repeat(56)}`)[4]).toEqual({ kind: 'chess', sq: 'k' });
     expect(marksOf('chess', null).every((m) => m === null)).toBe(true);
+    // หมากรุกไทย: ขุน and เม็ด of each side, a เบี้ยหงาย; chess letters (b, q) are not makruk pieces
+    const mk = marksOf('makruk', `rnsmksnrFfbq${'.'.repeat(52)}`);
+    expect([mk[3], mk[4], mk[8], mk[9], mk[10], mk[11]]).toEqual([
+      { kind: 'makruk', sq: 'm' },
+      { kind: 'makruk', sq: 'k' },
+      { kind: 'makruk', sq: 'F' },
+      { kind: 'makruk', sq: 'f' },
+      null,
+      null,
+    ]);
     expect(marksOf('xo', 'short').every((m) => m === null)).toBe(true);
     expect(marksOf('hos', undefined)).toHaveLength(64);
   });
@@ -113,13 +127,18 @@ describe('the position strings', () => {
 
 describe('the mini-board renderers', () => {
   it('draw a 32 px board for every game, idle or live', () => {
-    for (const game of ['xo', 'hos', 'chess'] as const) {
+    for (const game of ['xo', 'hos', 'chess', 'makruk'] as const) {
       const idle = boardCanvas(game);
       expect([idle.width, idle.height]).toEqual([32, 32]);
     }
     expect(boardCanvas('xo', '120000000').width).toBe(32);
     expect(boardCanvas('hos', `1${'0'.repeat(63)}`).width).toBe(32);
     expect(boardCanvas('chess', `r${'.'.repeat(63)}`).width).toBe(32);
+    // a live หมากรุกไทย board keeps room above for the tall pieces of the top row
+    const live = boardCanvas('makruk', 'rnsmksnr........pppppppp................PPPPPPPP........RNSKMSNR');
+    expect(live.width).toBe(32);
+    expect(live.height).toBeGreaterThan(32);
+    expect(live.height).toBeLessThanOrEqual(32 + SET.head);
   });
 
   it('draw the whole set 74 px wide and 42 high, the same picture again from the cache', () => {

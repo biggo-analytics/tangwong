@@ -6,6 +6,7 @@
 export * from '@tangwong/game-chess';
 export * from '@tangwong/game-dummy';
 export * from '@tangwong/game-hos';
+export * from '@tangwong/game-makruk';
 export * from '@tangwong/game-pokdeng';
 export * from '@tangwong/game-sdk';
 export * from '@tangwong/game-spy';

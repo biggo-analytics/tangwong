@@ -15,6 +15,7 @@
     "@tangwong/game-chess": "workspace:*",
     "@tangwong/game-dummy": "workspace:*",
     "@tangwong/game-hos": "workspace:*",
+    "@tangwong/game-makruk": "workspace:*",
     "@tangwong/game-pokdeng": "workspace:*",
     "@tangwong/game-sdk": "workspace:*",
     "@tangwong/game-spy": "workspace:*",

@@ -83,6 +83,7 @@ const NAMES = {
   'board-xo': 'โต๊ะโอเอ็กซ์ (2 ที่นั่ง)',
   'board-hos': 'โต๊ะหมากฮอส (2 ที่นั่ง)',
   'board-chess': 'โต๊ะหมากรุกสากล (2 ที่นั่ง)',
+  'board-makruk': 'โต๊ะหมากรุกไทย (2 ที่นั่ง)',
 } as const;
 
 /** Build the room (as the owner), then place a set from the "เกมกระดาน" tab: pick it, click the floor. */
@@ -100,7 +101,7 @@ async function placeSet(a: Page, item: keyof typeof NAMES, dx: number, count: nu
   await houseTool(a, 'แต่งบ้าน');
   await expect(a.locator('aside.decor')).toBeVisible();
   await a.locator('.decor-cats').getByRole('button', { name: 'เกมกระดาน' }).click();
-  await expect(a.locator('.decor-grid .decor-tile')).toHaveCount(7);
+  await expect(a.locator('.decor-grid .decor-tile')).toHaveCount(8);
   await a.getByRole('button', { name: NAMES[item] }).click();
   await panTo(a, cv, x + 37, y - 20);
   const at = await mp(cv, x + 37, y);
@@ -219,6 +220,68 @@ test('chess set: the owner places it, A sits in the left chair and plays the bot
   await expect(cv).toHaveAttribute('data-decor', '1');
   await expect(a.locator('[data-decor-undo]')).toHaveCount(0);
   await a.getByRole('button', { name: 'เสร็จ' }).click();
+  expect(errors.filter((e) => !/404|Failed to load resource/.test(e))).toEqual([]);
+});
+
+test('หมากรุกไทย set: A plays the bot at it, B sees the position on the map and watches', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  const { a, b } = await twoWithRoom(browser, errors, 'บ้านหมากรุกไทย');
+  const cv = a.locator('#wc');
+  const bcv = b.locator('#wc');
+  await placeSet(a, 'board-makruk', 0, 1);
+  await expect(cv).toHaveAttribute('data-decor-sizes', /board-makruk:74x42/);
+  await expect(bcv).toHaveAttribute('data-set-boards', /^mkr-1:$/);
+
+  await a.getByRole('button', { name: 'ซูมออก' }).click();
+  await a.getByRole('button', { name: 'ซูมออก' }).click();
+  await settle(a);
+  await viewOf(cv);
+  const set = await screenOf(cv, 'board-makruk');
+  await a.mouse.click(set.x, set.y);
+  const card = a.locator('[data-board-card]');
+  await expect(card).toContainText('โต๊ะหมากรุกไทย');
+  await card.getByRole('button', { name: 'นั่งเล่น' }).click();
+  const table = a.getByRole('region', { name: 'วงหมากรุกไทย' });
+  await expect(table.getByRole('heading', { name: 'วงหมากรุกไทย' })).toBeVisible();
+  await table.getByRole('button', { name: 'มือใหม่' }).click();
+  await expect(table.locator('.ch-seat').filter({ hasText: 'บอทมือใหม่' })).toBeVisible();
+  await table.getByRole('button', { name: 'เริ่มเล่น' }).click();
+  await expect(table.locator('.ch-status')).toContainText('ตาคุณ');
+
+  // B's map carries the live start position: เบี้ย on the third rows, ขุน and เม็ด on opposite sides
+  const START = `rnsmksnr${'.'.repeat(8)}${'p'.repeat(8)}${'.'.repeat(16)}${'P'.repeat(8)}${'.'.repeat(8)}RNSKMSNR`;
+  await expect(bcv).toHaveAttribute('data-set-boards', `mkr-1:${START}`);
+  const board = table.getByRole('group', { name: 'กระดานหมากรุกไทย' });
+  await board.locator('.mk-sq[data-n="e3"]').click();
+  await board.locator('.mk-sq[data-n="e4"]').click();
+  await expect(board.locator('.mk-sq[data-n="e4"]')).toHaveAttribute('data-p', 'P');
+  await expect(bcv).not.toHaveAttribute('data-set-boards', `mkr-1:${START}`);
+  await expect(bcv).toHaveAttribute('data-set-boards', /^mkr-1:.{64}$/);
+  const moved = (await bcv.getAttribute('data-set-boards'))!.slice(6);
+  expect(moved[44]).toBe('.');
+  expect(moved[36]).toBe('P');
+  await expect(table.locator('.ch-status')).toContainText('ตาคุณ', { timeout: 15_000 });
+  await table.getByRole('button', { name: 'กลับเข้าบ้าน' }).click();
+  await expect(table).toHaveCount(0);
+
+  // B clicks the set on the map and watches
+  await b.getByRole('button', { name: 'ซูมออก' }).click();
+  await b.getByRole('button', { name: 'ซูมออก' }).click();
+  await settle(b);
+  await viewOf(bcv);
+  const bset = await screenOf(bcv, 'board-makruk');
+  await b.mouse.click(bset.x, bset.y);
+  const bcard = b.locator('[data-board-card]');
+  await expect(bcard).toContainText('กำลังเล่น');
+  await bcard.getByRole('button', { name: 'ดูเกม' }).click();
+  const watch = b.getByRole('region', { name: 'วงหมากรุกไทย' });
+  await expect(watch).toHaveAttribute('data-spectate', '1');
+  await expect(watch.getByRole('button', { name: 'นั่งตรงนี้' })).toHaveCount(0);
+  await expect(watch.getByRole('group', { name: 'กระดานหมากรุกไทย' }).locator('.mk-sq[data-n="e4"]')).toHaveAttribute(
+    'data-p',
+    'P',
+  );
   expect(errors.filter((e) => !/404|Failed to load resource/.test(e))).toEqual([]);
 });
 

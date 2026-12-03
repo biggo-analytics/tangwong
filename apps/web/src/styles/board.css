@@ -307,7 +307,7 @@
   color: var(--ink-3);
 }
 
-/* ---------- หมากรุกสากล: the middle row holds the stage and (on a wide screen) the move list ---------- */
+/* ---------- หมากรุกสากล (and หมากรุกไทย, which shares these): the middle row holds the stage and (on a wide screen) the move list ---------- */
 .ch-mid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -484,4 +484,21 @@
 .h-help .h-credit {
   font-size: 12px;
   color: var(--ink-3);
+}
+
+/* ---------- หมากรุกไทย: captured pieces are canvases, and the count runs in the bottom bar ---------- */
+.mk-took .bk-sprite {
+  align-self: flex-end;
+}
+.mk-count {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #3b3752;
+  color: #ffe08a;
+  font: 600 12.5px var(--f-body);
+  white-space: nowrap;
+}
+.mk-count[data-kind="piece"] {
+  background: #c8372d;
+  color: #fff;
 }
