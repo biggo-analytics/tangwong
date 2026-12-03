@@ -252,6 +252,42 @@ describe('raised hands', () => {
   });
 });
 
+describe('the lock on the door', () => {
+  it('locks from inside, opens from inside or by staff anywhere, and opens by itself when the room empties', () => {
+    let s = meetInitial();
+    const out = room(T0, { inRoom: false });
+    expect(meetView(s, T0).locked).toBeUndefined();
+    // people outside cannot lock (nor open, unless they are staff)
+    expect(code(s, { t: 'lock', by: A, on: true }, out)).toBe('not_in_room');
+    expect(code(s, { t: 'lock', by: A, on: true }, room(T0, { inRoom: false, staff: true }))).toBe('not_in_room');
+    s = run(s, { t: 'lock', by: A, on: true });
+    expect(s.lock).toEqual({ by: A, at: T0 });
+    expect(meetView(s, T0).locked).toEqual({ by: A, at: T0 });
+    // locking again keeps who locked it and when
+    expect(run(s, { t: 'lock', by: B, on: true }, room(T0 + 9))).toBe(s);
+    expect(code(s, { t: 'lock', by: C, on: false }, out)).toBe('not_in_room');
+    // anyone inside opens it
+    const open = run(s, { t: 'lock', by: B, on: false });
+    expect(open.lock).toBeNull();
+    expect(meetView(open, T0).locked).toBeUndefined();
+    expect(run(open, { t: 'lock', by: B, on: false })).toBe(open);
+    // staff open it from outside
+    expect(run(s, { t: 'lock', by: C, on: false }, room(T0, { inRoom: false, staff: true })).lock).toBeNull();
+    // the last one out: it opens by itself
+    expect(run(s, { t: 'empty' }).lock).toBeNull();
+    expect(run(open, { t: 'empty' })).toBe(open);
+  });
+
+  it('keeps the lock through a reload of older saved states and erases the name of who locked it', () => {
+    expect(meetRestore({ seq: 1 } as never).lock).toBeNull();
+    const s = run(meetInitial(), { t: 'lock', by: B, on: true });
+    expect(meetRestore(JSON.parse(JSON.stringify(s)) as MeetState).lock).toEqual(s.lock);
+    const gone = run(s, { t: 'forget', uid: 'ub' });
+    expect(gone.lock?.by).toEqual({ uid: 'ub', name: ERASED_NAME });
+    expect(JSON.stringify(gone)).not.toContain('แพรว');
+  });
+});
+
 describe('settings and the daily time', () => {
   it('lets staff set the daily time, weekdays and speaking time', () => {
     const s0 = meetInitial();

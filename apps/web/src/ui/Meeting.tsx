@@ -79,15 +79,24 @@ export function MeetCard({
   house,
   here,
   mode,
+  staff,
   onEnter,
+  onLock,
+  onKnock,
 }: {
   house: HouseSession;
   here: boolean;
   mode: MeetMode;
+  staff: boolean;
   onEnter: (mode: MeetMode) => void;
+  onLock: (on: boolean) => void;
+  onKnock: () => void;
 }) {
   useTick(30_000);
   const meet = house.meet.value;
+  const locked = meet?.locked ?? null;
+  // locked and I am outside without a pass: knock (staff may open it instead)
+  const shut = !!locked && !here && !house.hasMeetPass();
   const self = me.value!;
   const others = peopleInRoom(house).filter((p) => p.uid !== self.uid);
   const inside: Pick<PeerInfo, 'sid' | 'uid' | 'name' | 'look'>[] = here
@@ -104,6 +113,12 @@ export function MeetCard({
         </b>
         <span class={`pill ${st ? 'live' : 'wait'}`}>{st ? 'กำลังสแตนด์อัป' : inside.length ? 'มีคนประชุม' : 'ว่าง'}</span>
       </div>
+      {locked && (
+        <p class="mc-lock" data-meet-locked="1">
+          <Icon name="lock" />
+          ล็อกอยู่ · {here ? 'คนข้างนอกต้องเคาะก่อนเข้า' : shut ? 'เคาะประตูให้คนในห้องเปิดให้' : 'คุณเข้าได้แล้ว'}
+        </p>
+      )}
       <p>
         {st
           ? `Daily standup · ตาพูดคนที่ ${Math.min(st.at + 1, st.order.length)}/${st.order.length}`
@@ -125,9 +140,33 @@ export function MeetCard({
           {inside.length}/{MEET_SEATS}
         </span>
         {here ? (
-          <button type="button" class="btn sm primary" onClick={() => onEnter(mode === 'online' ? 'room' : 'online')}>
-            {mode === 'online' ? 'ดูในห้อง' : 'ประชุมออนไลน์'}
-          </button>
+          <>
+            <button
+              type="button"
+              class="btn sm"
+              onClick={() => onLock(!locked)}
+              title={locked ? undefined : 'คนข้างนอกต้องเคาะก่อนเข้า'}
+            >
+              <Icon name={locked ? 'unlock' : 'lock'} />
+              {locked ? 'ปลดล็อก' : 'ล็อก'}
+            </button>
+            <button type="button" class="btn sm primary" onClick={() => onEnter(mode === 'online' ? 'room' : 'online')}>
+              {mode === 'online' ? 'ดูในห้อง' : 'ประชุมออนไลน์'}
+            </button>
+          </>
+        ) : shut ? (
+          <>
+            {staff && (
+              <button type="button" class="btn sm" onClick={() => onLock(false)}>
+                <Icon name="unlock" />
+                ปลดล็อก
+              </button>
+            )}
+            <button type="button" class="btn sm primary" onClick={onKnock}>
+              <Icon name="knock" />
+              เคาะประตู
+            </button>
+          </>
         ) : (
           <>
             <button type="button" class="btn sm" onClick={() => onEnter('room')} title="นั่งทำงานด้วยกัน เห็นห้องบนแผนที่">
@@ -166,6 +205,7 @@ export function MeetingRoom(props: {
   tab: MeetTab;
   onTab: (t: MeetTab) => void;
   onMode: (m: MeetMode) => void;
+  onLock: (on: boolean) => void;
   onLeave: () => void;
 }) {
   const { house, media, mesh } = props;
@@ -278,12 +318,14 @@ export function MeetingRoom(props: {
         <div class="ttl">
           <b>ห้องประชุม</b>
           <span>
+            {meet?.locked && 'ล็อกอยู่ · '}
             {inRoom.length + 1} คนในห้อง · {mmss(secs)}
             {hands.length > 0 && ` · ยกมือ ${hands.length}`}
           </span>
         </div>
         <span class="norec">คนนอกห้องไม่ได้ยิน · ไม่มีการบันทึกเสียงหรือภาพ</span>
         <div class="tools">
+          <LockButton locked={!!meet?.locked} onLock={props.onLock} />
           <button
             type="button"
             class="icon-btn"
@@ -478,6 +520,23 @@ export function MeetingRoom(props: {
   );
 }
 
+/** Lock the room from inside (people outside knock), or open it again: a toggle like the mic, red while locked. */
+function LockButton(props: { locked: boolean; onLock: (on: boolean) => void; class?: string }) {
+  const { locked, onLock } = props;
+  return (
+    <button
+      type="button"
+      class={`${props.class ?? 'icon-btn'} meet-lock${locked ? ' locked' : ''}`}
+      aria-label="ล็อกห้อง"
+      aria-pressed={locked}
+      title={locked ? 'ล็อกอยู่ กดเพื่อปลดล็อก' : 'ล็อกห้อง คนข้างนอกต้องเคาะก่อนเข้า'}
+      onClick={() => onLock(!locked)}
+    >
+      <Icon name={locked ? 'lock' : 'unlock'} />
+    </button>
+  );
+}
+
 /** Switch between the full-screen meeting and sitting in the room on the map. */
 function ModeSwitch({ mode, onMode }: { mode: MeetMode; onMode: (m: MeetMode) => void }) {
   return (
@@ -630,6 +689,7 @@ export function MeetingHud(props: {
   onTab: (t: MeetTab) => void;
   onMode: (m: MeetMode) => void;
   onBoard: () => void;
+  onLock: (on: boolean) => void;
   onLeave: () => void;
 }) {
   const { house } = props;
@@ -655,6 +715,7 @@ export function MeetingHud(props: {
         <div class="ttl">
           <b>ห้องประชุม</b>
           <span>
+            {meet?.locked && 'ล็อกอยู่ · '}
             {inRoom.length + 1} คน · {mmss(Math.floor((Date.now() - t0) / 1000))}
             {meet && meet.hands.length > 0 && ` · ✋ ${meet.hands.length}`}
           </span>
@@ -712,6 +773,8 @@ export function MeetingHud(props: {
             แชท{house.meetUnread.value > 0 && <i class="nbadge">{house.meetUnread.value}</i>}
           </button>
         )}
+        {/* folded, the bar keeps to the few things it always had (the lock is a tap away on the card) */}
+        {open && <LockButton locked={!!meet?.locked} onLock={props.onLock} class="btn sm" />}
         <button type="button" class="btn sm stop" onClick={props.onLeave}>
           <Icon name="door" />
           ออก

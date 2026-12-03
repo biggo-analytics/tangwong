@@ -87,6 +87,7 @@ const OWN_ERRORS = new Set([
   'no_offer',
   'no_knock',
   'knock_wait',
+  'mt_knock_wait',
 ]);
 
 export interface GuessLine {
@@ -153,7 +154,23 @@ export class HouseSession {
   } | null>(null);
   /** Rooms offered to me by their owner, waiting for accept or decline. */
   readonly offers = signal<{ id: number; by: string }[]>([]);
-  /** Somebody knocked on a room of mine (for the knocking sound). */
+  // ---- the meeting room's lock ----
+  /** Knocks on the locked meeting room, for the people inside (anyone of them may answer). */
+  readonly meetKnocks = signal<{ from: number; name: string; at: number }[]>([]);
+  /** The latest answer to my own knock on the meeting room (or that I knocked and am waiting); `name` answered. */
+  readonly meetKnocked = signal<{
+    result: 'wait' | 'allow' | 'deny' | 'busy';
+    name: string;
+    at: number;
+  } | null>(null);
+  /** Until when (my clock) I may walk into the locked meeting room: let in after a knock, or back after a drop. */
+  readonly meetPass = signal(0);
+  hasMeetPass(): boolean {
+    return this.meetPass.value > Date.now();
+  }
+  /** I stepped into the locked meeting room without a pass and the house sent me back. */
+  onMeetDenied?: () => void;
+  /** Somebody knocked on a room of mine, or on the meeting room I am in (for the knocking sound). */
   onRoomKnock?: () => void;
   /** I walked into a locked room without a pass and the house sent me back. */
   onRoomDenied?: (room: number) => void;
@@ -621,6 +638,8 @@ export class HouseSession {
           this.deskOffers.value = [];
           this.knocks.value = [];
           this.offers.value = [];
+          this.meetKnocks.value = [];
+          this.meetPass.value = 0;
           this.roomChat.value = {};
           this.roomUnread.value = {};
           this.dms.value = m.dms ?? [];
@@ -981,6 +1000,11 @@ export class HouseSession {
       case 'mt': {
         const prev = this.meet.value;
         this.meet.value = m.meet;
+        // open again: nothing left to answer, and no pass needed
+        if (!m.meet.locked) {
+          if (this.meetKnocks.value.length) this.meetKnocks.value = [];
+          this.meetPass.value = 0;
+        }
         const st = m.meet.standup;
         if (st && !prev?.standup && st.by.uid !== this.uid)
           this.notify(`${st.by.name} เริ่ม Daily standup ในห้องประชุม`, 'event');
@@ -1013,6 +1037,28 @@ export class HouseSession {
         }
         return;
       }
+      case 'mt.knock':
+        this.meetKnocks.value = [
+          ...this.meetKnocks.value.filter((k) => k.from !== m.from),
+          { from: m.from, name: m.name, at: Date.now() },
+        ];
+        this.notify(`${m.name} เคาะประตูห้องประชุม`, 'knock');
+        this.onRoomKnock?.();
+        return;
+      case 'mt.knock.end':
+        this.meetKnocks.value = this.meetKnocks.value.filter((k) => k.from !== m.from);
+        return;
+      case 'mt.reply':
+        this.meetKnocked.value = { result: m.result, name: m.name, at: Date.now() };
+        if (m.result === 'allow') this.meetPass.value = Date.now() + (m.ms ?? 0);
+        return;
+      case 'mt.pass':
+        this.meetPass.value = Date.now() + m.ms;
+        return;
+      case 'mt.denied':
+        this.meetPass.value = 0;
+        this.onMeetDenied?.();
+        return;
       case 'kicked':
         this.status.value = 'kicked';
         return;
@@ -1063,6 +1109,7 @@ export class HouseSession {
         this.lastError.value = m.code;
         if (m.code === 'poke_wait' || m.code === 'no_target') this.onPokeError?.(m.code, m.reason);
         if (m.code === 'layout_invalid') this.onLayoutError?.(m.reason ?? '');
+        if (m.code === 'mt_knock_wait' || m.code === 'mt_not_locked') this.meetKnocked.value = null;
         if (OWN_ERRORS.has(m.code)) this.onOwnError?.(m.code, m.reason);
         return;
     }

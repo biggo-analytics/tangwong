@@ -59,6 +59,18 @@
   font-weight: 600;
   color: var(--accent);
 }
+.meetcard p.mc-lock {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--chili);
+}
+.meetcard p.mc-lock .pxi {
+  width: 14px;
+  height: 14px;
+}
 
 /* ---------- the meeting screen (online) and the panel over the map (in the room) ---------- */
 .meet {
@@ -897,6 +909,12 @@
 .hud-fold {
   color: #c3c6dd;
   background: rgba(255, 255, 255, 0.07);
+}
+/* the lock on the door (online header and the panel in the room): red while locked */
+.call-head .meet-lock.locked,
+.hud-bar .meet-lock.locked {
+  color: #ff9a9d;
+  background: rgba(229, 72, 77, 0.26);
 }
 .hud-turn {
   margin: 0 10px 6px;

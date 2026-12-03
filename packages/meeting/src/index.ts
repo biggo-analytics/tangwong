@@ -2,7 +2,7 @@ import { type Reject, type Rng, reject } from '@tangwong/game-sdk';
 
 /**
  * The meeting room (ห้องประชุม): the shared, lasting part of a meeting. That is the daily standup runner,
- * written updates (yesterday / today / blockers), the agenda, action items and raised hands.
+ * written updates (yesterday / today / blockers), the agenda, action items, raised hands and the lock on the door.
  *
  * Pure and synchronous like the games: no I/O, no clocks, no Math.random. The house Durable Object stores the
  * state, says who is in the room, relays the meeting whiteboard and broadcasts the view. Voice, cameras and
@@ -106,6 +106,15 @@ export interface Summary {
   blockers: { uid: string; name: string; text: string }[];
 }
 
+/**
+ * The meeting room is locked: people outside knock and someone inside lets them in. Anyone inside may lock it; anyone
+ * inside, or staff from anywhere, may open it; it opens by itself when the last person leaves (the house says so).
+ */
+export interface MeetLock {
+  by: MeetPerson;
+  at: number;
+}
+
 export interface MeetSettings {
   /** Daily standup time "HH:MM" (Bangkok), or "" for none. */
   daily: string;
@@ -124,6 +133,7 @@ export interface MeetState {
   hands: Hand[];
   history: Summary[];
   seq: number;
+  lock: MeetLock | null;
 }
 
 /** What every member of the house sees. Nothing in a meeting is secret from the house. */
@@ -138,6 +148,8 @@ export interface MeetView {
   todo: Item[];
   hands: Hand[];
   history: Summary[];
+  /** Set while the room is locked (left out when it is open, and by older servers). */
+  locked?: MeetLock;
 }
 
 /** Who acts, and what the house knows about them right now. */
@@ -170,7 +182,11 @@ export type MeetAction =
   | { t: 'away'; uid: string }
   | { t: 'config'; daily: string; days: number[]; turnSecs: number }
   /** Erase what one person wrote (PDPA request) and their name from summaries. */
-  | { t: 'forget'; uid: string };
+  | { t: 'forget'; uid: string }
+  /** Lock the room (someone inside) or open it (someone inside, or staff from anywhere). */
+  | { t: 'lock'; by: MeetPerson; on: boolean }
+  /** Nobody is left in the room: it opens by itself. */
+  | { t: 'empty' };
 
 export type MeetResult = { ok: true; state: MeetState } | Reject;
 
@@ -186,6 +202,7 @@ export function meetInitial(): MeetState {
     hands: [],
     history: [],
     seq: 0,
+    lock: null,
   };
 }
 
@@ -245,6 +262,7 @@ export function meetView(s: MeetState, now: number): MeetView {
     todo: s.todo,
     hands: s.hands,
     history: s.history,
+    ...(s.lock ? { locked: s.lock } : {}),
   };
 }
 
@@ -420,6 +438,15 @@ export function meetApply(s: MeetState, a: MeetAction, ctx: MeetCtx): MeetResult
       const days = [...new Set(a.days)].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6).sort((x, y) => x - y);
       return ok({ ...s, settings: { daily: a.daily, days, turnSecs: a.turnSecs } });
     }
+    case 'lock':
+      if (a.on) {
+        if (!ctx.inRoom) return needRoom();
+        return ok(s.lock ? s : { ...s, lock: { by: a.by, at: now } });
+      }
+      if (!ctx.inRoom && !ctx.staff) return needRoom();
+      return ok(s.lock ? { ...s, lock: null } : s);
+    case 'empty':
+      return ok(s.lock ? { ...s, lock: null } : s);
     case 'forget': {
       const gone = a.uid;
       const rename = <T extends { uid: string; name: string }>(x: T): T =>
@@ -427,6 +454,7 @@ export function meetApply(s: MeetState, a: MeetAction, ctx: MeetCtx): MeetResult
       const st = s.standup;
       return ok({
         ...s,
+        lock: s.lock ? { ...s.lock, by: rename(s.lock.by) } : null,
         updates: s.updates.filter((u) => u.uid !== gone),
         agenda: s.agenda.filter((i) => i.uid !== gone),
         todo: s.todo.filter((i) => i.uid !== gone),

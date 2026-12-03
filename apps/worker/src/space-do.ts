@@ -26,6 +26,7 @@ import {
   MEET_ZONE,
   type MeetAction,
   type MeetChat,
+  type MeetLock,
   type MeetPerson,
   type MeetState,
   meetApply,
@@ -835,6 +836,8 @@ export class SpaceDO extends DurableObject<Env> {
       }
     });
     this.meetAct({ t: 'forget', uid }, { inRoom: false, staff: true });
+    const meetPasses = this.meetPasses(Date.now());
+    if (meetPasses.delete(uid)) this.setMeetPasses(meetPasses);
     this.scheduleAlarm();
   }
 
@@ -3063,10 +3066,118 @@ export class SpaceDO extends DurableObject<Env> {
       .map((p) => ({ uid: p.uid, name: p.name }));
   }
 
-  /** `uid` is no longer in the meeting room on any connection: lower their hand. */
+  /** `uid` is no longer in the meeting room on any connection: lower their hand; the last one out opens the lock. */
   private leftMeeting(uid: string, except: WebSocket | null) {
     if (this.peers().some(({ ws, p }) => ws !== except && p.uid === uid && p.zone === MEET_ZONE)) return;
     this.meetAct({ t: 'away', uid }, { inRoom: false, staff: false });
+    this.meetLock(except);
+  }
+
+  // ---------- the meeting room's lock: knock, and someone inside lets you in ----------
+
+  /** Knocks on the locked meeting room waiting for an answer, by uid (in memory: a woken house starts clean). */
+  private meetKnocks = new Map<string, { sid: number; at: number }>();
+  /** uid -> when this person may knock on the meeting room again. */
+  private meetKnockWait = new Map<string, number>();
+
+  /**
+   * The meeting room's lock while it holds. A lock with nobody left inside (`except` is a connection on its way out)
+   * opens at once, so it never outlives the meeting: the last one out, or a restart that dropped everyone.
+   */
+  private meetLock(except: WebSocket | null = null): MeetLock | null {
+    const lock = this.meet().lock;
+    if (!lock) return null;
+    if (this.peers().some(({ ws, p }) => ws !== except && p.zone === MEET_ZONE)) return lock;
+    this.meetAct({ t: 'empty' }, { inRoom: false, staff: false });
+    this.meetOpened();
+    return null;
+  }
+
+  /** The room is open again: nobody needs a pass, and the knocks still waiting are moot. */
+  private meetOpened() {
+    this.setKv('meetpass', null);
+    for (const k of this.meetKnocks.values()) this.toRoom({ v: 1, t: 'mt.knock.end', from: k.sid });
+    this.meetKnocks.clear();
+    this.meetKnockWait.clear();
+  }
+
+  /**
+   * Who may walk into the locked meeting room without knocking, uid -> until when: people let in after a knock, and
+   * people who were inside when their connection dropped. Kept in kv `meetpass` (a sleeping house wakes with them).
+   */
+  private meetPasses(now: number): Map<string, number> {
+    const raw = this.kv('meetpass');
+    const all = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+    return new Map(Object.entries(all).filter(([, until]) => until > now));
+  }
+
+  private setMeetPasses(passes: Map<string, number>) {
+    this.setKv('meetpass', passes.size ? JSON.stringify(Object.fromEntries(passes)) : null);
+  }
+
+  private giveMeetPass(uid: string, now: number) {
+    const passes = this.meetPasses(now);
+    passes.set(uid, now + PASS_MS);
+    this.setMeetPasses(passes);
+  }
+
+  /**
+   * May this connection step into the meeting room? While it is locked: with a pass (spent on the way in) or when the
+   * same person is already inside on another tab. Staff are no exception: they open the lock first, in plain sight.
+   */
+  private mayEnterMeet(ws: WebSocket, me: Peer, now: number): boolean {
+    if (!this.meetLock()) return true;
+    if (this.peers().some(({ ws: o, p }) => o !== ws && p.uid === me.uid && p.zone === MEET_ZONE)) return true;
+    const passes = this.meetPasses(now);
+    if (!passes.has(me.uid)) return false;
+    passes.delete(me.uid);
+    this.setMeetPasses(passes);
+    return true;
+  }
+
+  private meetKnock(ws: WebSocket, me: Peer, now: number) {
+    const fail = (code: string, reason?: string) =>
+      this.send(ws, { v: 1, t: 'error', code: `mt_${code}`, ...(reason ? { reason } : {}) });
+    if (me.zone === MEET_ZONE) return fail('not_allowed');
+    if (!this.meetLock()) return fail('not_locked');
+    const pass = this.meetPasses(now).get(me.uid);
+    if (pass) return this.send(ws, { v: 1, t: 'mt.reply', result: 'allow', name: '', ms: pass - now });
+    const wait = (this.meetKnockWait.get(me.uid) ?? 0) - now;
+    if (wait > 0) return fail('knock_wait', String(Math.ceil(wait / 1000)));
+    const live = this.meetKnocks.get(me.uid);
+    if (live && now - live.at < KNOCK_STALE_MS) return;
+    // everyone inside is in focus mode: the visitor hears it at once and nobody is disturbed
+    if (this.peers().every(({ p }) => p.zone !== MEET_ZONE || p.status === 'focus')) {
+      this.meetKnockWait.set(me.uid, now + 5000);
+      return this.send(ws, { v: 1, t: 'mt.reply', result: 'busy', name: '' });
+    }
+    if (this.meetKnocks.size > 100)
+      for (const [k, kn] of this.meetKnocks) if (now - kn.at > KNOCK_STALE_MS) this.meetKnocks.delete(k);
+    this.meetKnocks.set(me.uid, { sid: me.sid, at: now });
+    this.toRoom({ v: 1, t: 'mt.knock', from: me.sid, name: me.name });
+  }
+
+  /** Someone inside answers a knock: the first answer counts, and the cards of everyone inside go away. */
+  private meetAnswer(ws: WebSocket, me: Peer, m: Extract<MeetMsg, { t: 'mt.answer' }>, now: number) {
+    const fail = (code: string) => this.send(ws, { v: 1, t: 'error', code: `mt_${code}` });
+    if (me.zone !== MEET_ZONE) return fail('not_in_room');
+    const found = [...this.meetKnocks.entries()].find(([, k]) => k.sid === m.sid);
+    if (!found || now - found[1].at > KNOCK_STALE_MS) return fail('no_knock');
+    const [uid] = found;
+    this.meetKnocks.delete(uid);
+    this.toRoom({ v: 1, t: 'mt.knock.end', from: m.sid });
+    if (m.allow) {
+      this.giveMeetPass(uid, now);
+      this.meetKnockWait.delete(uid);
+    } else this.meetKnockWait.set(uid, now + KNOCK_WAIT_MS);
+    const reply: SpaceServerMsg = {
+      v: 1,
+      t: 'mt.reply',
+      result: m.allow ? 'allow' : 'deny',
+      name: me.name,
+      ...(m.allow ? { ms: PASS_MS } : {}),
+    };
+    for (const { ws: other } of this.sockets(uid)) this.send(other, reply);
   }
 
   /** Only the people in the room draw on (and hear about) the meeting whiteboard. */
@@ -3081,6 +3192,17 @@ export class SpaceDO extends DurableObject<Env> {
     const by: MeetPerson = { uid: me.uid, name: me.name };
     let action: MeetAction;
     switch (m.t) {
+      case 'mt.knock':
+        return this.meetKnock(ws, me, Date.now());
+      case 'mt.answer':
+        return this.meetAnswer(ws, me, m, Date.now());
+      case 'mt.lock': {
+        const was = this.meetLock() !== null;
+        const code = this.meetAct({ t: 'lock', by, on: m.on }, { inRoom, staff: me.role !== 'member' });
+        if (code) return fail(code);
+        if (was && !m.on) this.meetOpened();
+        return;
+      }
       case 'mt.wb.sync':
         return this.send(ws, { v: 1, t: 'mt.strokes', strokes: this.meetStrokes() });
       case 'mt.chat.sync':
@@ -3216,6 +3338,8 @@ export class SpaceDO extends DurableObject<Env> {
     // a person who comes back starts standing: their old seat (kept while they were away) is let go
     if (!this.sockets(uid).some(({ p }) => p.desk)) this.sql.exec('DELETE FROM desk_sit WHERE uid = ?', uid);
     this.purgeDesks(Date.now());
+    // a lock left over with nobody inside (the house restarted under a meeting) opens before anyone sees it
+    this.meetLock();
     const others = this.peers().map(({ p }) => info(p));
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
@@ -3260,6 +3384,8 @@ export class SpaceDO extends DurableObject<Env> {
     });
     const passes = this.passesOf(uid, Date.now());
     if (passes.length) this.send(server, { v: 1, t: 'room.passes', passes });
+    const meetPass = this.meetPasses(Date.now()).get(uid);
+    if (meetPass) this.send(server, { v: 1, t: 'mt.pass', ms: meetPass - Date.now() });
     this.broadcast({ v: 1, t: 'join', peer: info(peer) }, sid);
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -4948,6 +5074,12 @@ export class SpaceDO extends DurableObject<Env> {
             st.zone = me.zone;
           }
         }
+        // The locked meeting room likewise takes only people with a pass (let in after a knock, or back after a drop)
+        let meetRefused = false;
+        if (st.zone === MEET_ZONE && !wasInMeeting && !this.mayEnterMeet(ws, me, now)) {
+          meetRefused = true;
+          st.zone = me.zone;
+        }
         // Only someone inside a private zone can lock it.
         Object.assign(me, st, { lock: st.lock && PRIVATE_ZONES.has(st.zone) });
         me.base = st.status;
@@ -4971,6 +5103,7 @@ export class SpaceDO extends DurableObject<Env> {
           this.broadcastDesks();
         }
         if (refused) this.send(ws, { v: 1, t: 'room.denied', id: refused });
+        if (meetRefused) this.send(ws, { v: 1, t: 'mt.denied' });
         if (penReopens) this.broadcast({ v: 1, t: 'pen.cfg', sid: me.sid, open: true });
         if (wasInMeeting && zone !== MEET_ZONE) this.leftMeeting(me.uid, null);
         return;
@@ -5186,7 +5319,16 @@ export class SpaceDO extends DurableObject<Env> {
           for (const { ws: other } of this.sockets(row.owner))
             this.send(other, { v: 1, t: 'room.knock.end', id: kn.room, from: me.sid });
       }
-    if (me.zone === MEET_ZONE) this.leftMeeting(me.uid, ws);
+    for (const [k, kn] of this.meetKnocks)
+      if (kn.sid === me.sid) {
+        this.meetKnocks.delete(k);
+        this.toRoom({ v: 1, t: 'mt.knock.end', from: me.sid });
+      }
+    if (me.zone === MEET_ZONE) {
+      // dropped out of a locked meeting (a blip, a reload): back in without knocking for a while
+      if (this.meetLock(ws)) this.giveMeetPass(me.uid, Date.now());
+      this.leftMeeting(me.uid, ws);
+    }
     if (me.listen) this.musicListeners(ws, Date.now(), { gone: me });
     // Leave draw & guess once the member has no other open connection.
     const still = this.peers().some(({ ws: other, p }) => other !== ws && p.uid === me.uid);

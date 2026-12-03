@@ -36,7 +36,7 @@ import { autoPip, closePip, PIP_SUPPORTED, pipOpen, togglePip } from './PipPopup
 import { PoseRow } from './PoseMenu';
 import { ProfileForm } from './Profile';
 import { PushSwitch, usePushRefresh } from './Push';
-import { KnockVisitor, ownErrorText, PlateCard, PrivateRoomCard, RoomCards } from './Rooms';
+import { KnockVisitor, knockMeeting, ownErrorText, PlateCard, PrivateRoomCard, RoomCards } from './Rooms';
 import { NextEvent, ScheduleModal } from './Schedule';
 import { SpotPicker } from './SpotPicker';
 import { isStaff, TableCard, TablePicker, TableRulesModal, TablesModal } from './Tables';
@@ -156,6 +156,8 @@ const HOUSE_ERRORS: Record<string, string> = {
   dg_too_many_strokes: 'วาดเยอะเกินไปแล้ว ลองล้างแล้ววาดใหม่',
   dg_not_allowed: 'เฉพาะคนเริ่มเกมหรือผู้ดูแลบ้าน',
   mt_not_in_room: 'เข้าห้องประชุมก่อน',
+  mt_not_locked: 'ห้องประชุมไม่ได้ล็อกแล้ว เข้าได้เลย',
+  mt_no_knock: 'มีคนในห้องตอบไปแล้ว หรือคนเคาะไปแล้ว',
   mt_standup_running: 'กำลังสแตนด์อัปอยู่แล้ว',
   mt_no_standup: 'สแตนด์อัปจบไปแล้ว',
   mt_already_queued: 'คุณอยู่ในคิวพูดแล้ว',
@@ -231,6 +233,8 @@ function HouseShell({ view }: { view: HouseView }) {
   const boardOpen = useSignal(false);
   /** The view chosen on the way in, applied once the character is inside the room. */
   const pendingMode = useRef<MeetMode | null>(null);
+  /** The way in to the meeting switched the mic on (switched off again if the locked room sends me back). */
+  const meetMicOn = useRef(false);
   const locked = useSignal(false);
   const deaf = useSignal(false);
   const table = useSignal<string | null>(null);
@@ -905,6 +909,13 @@ function HouseShell({ view }: { view: HouseView }) {
       document.body.dataset.sfxCount = String(Number(document.body.dataset.sfxCount ?? 0) + 1);
     };
     house.onRoomDenied = (room) => worldRef.current?.pushOut(room);
+    house.onMeetDenied = () => {
+      boardOpen.value = false;
+      pendingMode.current = null;
+      if (meetMicOn.current) void media.setMic(false);
+      meetMicOn.current = false;
+      worldRef.current?.pushOutOfMeeting();
+    };
     house.onOwnError = (code, reason) => {
       if (code === 'knock_wait' || code === 'room_taken') house.knocked.value = null;
       const text = ownErrorText(code, reason);
@@ -913,6 +924,7 @@ function HouseShell({ view }: { view: HouseView }) {
     return () => {
       house.onRoomKnock = undefined;
       house.onRoomDenied = undefined;
+      house.onMeetDenied = undefined;
       house.onOwnError = undefined;
     };
   }, [house]);
@@ -1011,10 +1023,31 @@ function HouseShell({ view }: { view: HouseView }) {
       // in through a button: the view chosen there; walked in through the door: sit in the room on the map
       meetMode.value = pendingMode.current ?? 'room';
       pendingMode.current = null;
+      house.meetKnocked.value = null;
       house.meetUnread.value = 0;
       house.send({ t: 'mt.chat.sync' });
-    } else boardOpen.value = false;
+    } else {
+      boardOpen.value = false;
+      meetMicOn.current = false;
+    }
   }, [zone.id]);
+
+  // the meeting room opened while I stood at its door (or waited for an answer): just go in
+  const meetLocked = !!house.meet.value?.locked;
+  useEffect(() => {
+    if (meetLocked) return;
+    const w = worldRef.current;
+    if (!w?.meetBump.peek() && !house.meetKnocked.peek()) return;
+    w?.offerMeetKnock(false);
+    house.meetKnocked.value = null;
+    toast('ห้องประชุมเปิดแล้ว เข้าได้เลย');
+  }, [meetLocked]);
+  /** Lock the meeting room (from inside) or open it (from inside, or staff from anywhere). */
+  const lockMeeting = (on: boolean) => {
+    house.send({ t: 'mt.lock', on });
+    A.SFX.knock();
+    toast(on ? 'ล็อกห้องประชุมแล้ว คนข้างนอกต้องเคาะก่อนเข้า' : 'ปลดล็อกห้องประชุมแล้ว');
+  };
 
   // "who is talking" rings are measured in the meeting room and while a game table screen is open
   const tableOpen = !!table.value;
@@ -1071,6 +1104,8 @@ function HouseShell({ view }: { view: HouseView }) {
     if (house.status.value !== 'open') return toast('กำลังเชื่อมต่อบ้าน รอสักครู่');
     const inside = w.zone.value.id === MEET_ZONE;
     storeSet('tw-meet-mode', mode);
+    // locked: nobody steps in from outside without being let in; offer to knock instead
+    if (!inside && !w.mayEnterMeet()) return w.offerMeetKnock(true);
     if (inside) meetMode.value = mode;
     else pendingMode.current = mode;
     if (!inside || !w.self.sit) {
@@ -1080,6 +1115,7 @@ function HouseShell({ view }: { view: HouseView }) {
     if (inside) return;
     if (mode === 'online' && !media.mic.value) {
       void media.setMic(true);
+      meetMicOn.current = true;
       toast('เข้าห้องประชุมแล้ว เปิดไมค์ให้แล้ว คนนอกห้องไม่ได้ยิน', 3500);
     } else if (mode === 'room') toast('นั่งในห้องประชุมแล้ว คนในห้องได้ยินกันเมื่อเปิดไมค์ คนนอกห้องไม่ได้ยิน', 3500);
   };
@@ -1375,7 +1411,18 @@ function HouseShell({ view }: { view: HouseView }) {
             if (zid === MEET_ZONE)
               return (
                 <div class="room-block" key={zid} data-room={zid}>
-                  <MeetCard house={house} here={inMeeting} mode={meetMode.value} onEnter={enterMeeting} />
+                  <MeetCard
+                    house={house}
+                    here={inMeeting}
+                    mode={meetMode.value}
+                    staff={isStaff(role)}
+                    onEnter={enterMeeting}
+                    onLock={lockMeeting}
+                    onKnock={() => {
+                      sideOpen.value = false;
+                      knockMeeting(house);
+                    }}
+                  />
                   {list}
                 </div>
               );
@@ -1624,6 +1671,7 @@ function HouseShell({ view }: { view: HouseView }) {
             tab={meetTab.value}
             onTab={(t) => (meetTab.value = t)}
             onMode={setMeetMode}
+            onLock={lockMeeting}
             onLeave={leaveMeeting}
           />
         )}
@@ -1635,6 +1683,7 @@ function HouseShell({ view }: { view: HouseView }) {
             onTab={(t) => (meetTab.value = t)}
             onMode={setMeetMode}
             onBoard={() => (boardOpen.value = true)}
+            onLock={lockMeeting}
             onLeave={leaveMeeting}
           />
         )}
@@ -1699,7 +1748,7 @@ function HouseShell({ view }: { view: HouseView }) {
         )}
         {world && (decorOpen || world.deskEdit.value !== null) && <DecorUndoBar house={house} world={world} />}
         {world && <MoveBar world={world} />}
-        <KnockVisitor house={house} world={world} />
+        <KnockVisitor house={house} world={world} onEnterMeeting={() => enterMeeting()} />
         {poke.value > 0 && (
           <div class="livebar talkbar pokebar" data-poke={poke.value}>
             <div class="lpill">
@@ -2625,6 +2674,9 @@ function HelpModal({ open, onClose }: { open: boolean; onClose: () => void }) {
             <li>
               <b>ในห้องประชุม</b> แชร์จอ · ไวท์บอร์ด (กดที่กระดานบนผนัง) · แชทของห้อง · ยกมือ · Daily standup จับเวลาคนละรอบ
               พร้อมจดวาระและงาน
+            </li>
+            <li>
+              <b>ล็อกห้องประชุม</b> คนในห้องกดล็อกได้ คนข้างนอกต้องเคาะประตูให้คนในห้องเปิด ออกกันหมดแล้วปลดล็อกเอง
             </li>
             <li>
               <b>คอลรวม</b> ทุกคนที่กดเข้าคอลได้ยินกันทั้งบ้าน ไม่ว่าจะอยู่ตรงไหน

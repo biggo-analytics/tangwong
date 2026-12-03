@@ -145,6 +145,10 @@ const ZOOM_MIN = 1;
 const ZOOM_MAX = 5;
 const ZOOM_STEP = 0.5;
 const WHISPER_DOOR: A.Rect = [528, 300, 6, 22];
+/** The doorway in the meeting room's left wall (art.js MEET.door): shut to people outside while the room is locked. */
+const MEET_DOOR: A.Rect = [732, 224, 4, 44];
+/** The meeting room's name over the map: it shows a red lock while the room is locked. */
+const MEET_LABEL = A.LABELS.find((l) => l[2] === 'ห้องประชุม');
 /** The two-person circle: whoever picks it talks only with the one person nearest to them. */
 const DUO_RING = 40;
 /** One colour per talk group (by group id), the same for everyone who looks. */
@@ -450,6 +454,28 @@ function rrect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: 
   g.fill();
 }
 
+/** The locked meeting room: a shut wooden door in the doorway of its left wall, and a small padlock on it (map px). */
+function drawMeetDoor(g: CanvasRenderingContext2D) {
+  const [x, y, w, h] = MEET_DOOR;
+  g.fillStyle = '#5b3a1e';
+  g.fillRect(x - 1, y, w + 2, h);
+  g.fillStyle = '#9a6634';
+  g.fillRect(x, y + 1, w, h - 2);
+  g.fillStyle = '#7c4f27';
+  g.fillRect(x, y + Math.floor(h / 2), w, 1);
+  // the padlock hangs on the outside of the door, half way down
+  const lx = x - 4;
+  const ly = y + Math.floor(h / 2) - 3;
+  g.fillStyle = '#3b3f58';
+  g.fillRect(lx + 1, ly - 2, 1, 3);
+  g.fillRect(lx + 4, ly - 2, 1, 3);
+  g.fillRect(lx + 1, ly - 3, 4, 1);
+  g.fillStyle = '#d64541';
+  g.fillRect(lx, ly, 6, 5);
+  g.fillStyle = '#ffe9a8';
+  g.fillRect(lx + 2, ly + 2, 2, 1);
+}
+
 /**
  * The pixel house: input, movement with collision, camera, rendering of people (with live camera tiles over
  * heads when in earshot), throws and emotes, voice range for the WebRTC mesh, and position/state sync.
@@ -543,6 +569,8 @@ export class World {
   private plateBoxes: { room: number; x: number; y: number; w: number; h: number }[] = [];
   /** A locked room I just walked into the door of (to knock on), or null. */
   readonly bump = signal<number | null>(null);
+  /** I just walked into the door of the locked meeting room, or asked to come in (to knock on). */
+  readonly meetBump = signal(false);
   private bumpAt = { x: 0, y: 0 };
   readonly buildTool = signal<BuildTool>('hand');
   /** The กำแพง tool: erase instead of draw. */
@@ -776,6 +804,7 @@ export class World {
     if (!r) return false;
     const lockedByOther = [...this.c.house.ents.values()].some((e) => e.zone === 'whisper' && e.lock);
     if (id === 'whisper' && lockedByOther && this.zone.value.id !== 'whisper') return false;
+    if (id === 'meet' && !this.mayEnterMeet()) return false;
     const [x0, y0, w, h] = r;
     const cx = x0 + w / 2;
     const cy = y0 + h / 2;
@@ -808,6 +837,7 @@ export class World {
         const py = y + dy;
         if (this.hits(px, py)) continue;
         if (lockedByOther && this.zone.value.id !== 'whisper' && this.zoneAt(px, py).id === 'whisper') continue;
+        if (this.zoneAt(px, py).id === 'meet' && !this.mayEnterMeet()) continue;
         const d = Math.hypot(dx, dy);
         if (!best || d < best.d) best = { x: px, y: py, d };
       }
@@ -872,6 +902,30 @@ export class World {
     const [x, y] = A.MEET_EXIT;
     Object.assign(this.self, { x, y, dir: 'left', sit: false, moving: false });
     this.target = null;
+  }
+
+  /**
+   * May I step into the meeting room now? Unless it is locked: yes. Locked: only from inside, with a pass (let in after
+   * a knock, or back after my connection dropped), or when I am already in it on another tab. The house checks too.
+   */
+  mayEnterMeet(): boolean {
+    if (!this.c.house.meet.value?.locked || this.zone.value.id === 'meet' || this.c.house.hasMeetPass()) return true;
+    const uid = this.c.me.uid;
+    return [...this.c.house.ents.values()].some((e) => e.uid === uid && e.zone === 'meet');
+  }
+
+  /** The house sent me back out of the locked meeting room: stand outside its door and offer to knock. */
+  pushOutOfMeeting() {
+    this.leaveMeeting();
+    this.zone.value = this.zoneAt(this.self.x, this.self.y);
+    this.sync(performance.now(), true);
+    this.offerMeetKnock(true);
+  }
+
+  /** Show the "ห้องประชุมล็อกอยู่ · เคาะประตู" card until I walk away from here (false: put it away). */
+  offerMeetKnock(on: boolean) {
+    this.bumpAt = { x: this.self.x, y: this.self.y };
+    this.meetBump.value = on;
   }
 
   say(text: string) {
@@ -1670,8 +1724,15 @@ export class World {
     for (const d of this.doors) if (doorSolids(d).some(blocked)) return true;
     for (const f of this.decorFeet(this.carry?.piece.id)) if (blocked(f)) return true;
     if (this.barrier(l, t, w, h)) return true;
+    if (blocked(MEET_DOOR) && !this.mayEnterMeet()) return true;
     const lockedByOther = [...this.c.house.ents.values()].some((e) => e.zone === 'whisper' && e.lock);
     return lockedByOther && this.zone.value.id !== 'whisper' && blocked(WHISPER_DOOR);
+  }
+
+  /** Is this box (map px) standing against the door of the locked meeting room, which will not let me in? */
+  private meetDoorAt(l: number, t: number, w: number, h: number): boolean {
+    const [x, y, dw, dh] = MEET_DOOR;
+    return l < x + dw && l + w > x && t < y + dh && t + h > y && !this.mayEnterMeet();
   }
 
   /** Replace the placed furniture (from the house's list). */
@@ -3847,6 +3908,8 @@ export class World {
         this.bumpAt = { x: this.self.x, y: this.self.y };
         this.bump.value = room.id;
       }
+      // the meeting room's door while it is locked: offer to knock
+      if (!room && !this.meetBump.value && this.meetDoorAt(nx - 5, ny - 4, 10, 4)) this.offerMeetKnock(true);
     }
   }
 
@@ -3997,8 +4060,13 @@ export class World {
       this.zone.value = z;
       // a pass is spent when I walk in: once I walk out I have to knock again
       if (isRoomZone(z.id)) this.c.house.spendPass(Number(z.id.slice(2)));
+      if (z.id === 'meet') {
+        this.c.house.meetPass.value = 0;
+        this.meetBump.value = false;
+      }
     }
     if (this.bump.value !== null && Math.hypot(me.x - this.bumpAt.x, me.y - this.bumpAt.y) > 48) this.bump.value = null;
+    if (this.meetBump.value && Math.hypot(me.x - this.bumpAt.x, me.y - this.bumpAt.y) > 48) this.meetBump.value = false;
     const spot = A.SPOTS.find(
       ({ r: [x, y, w, h] }) => me.x > x - 6 && me.x < x + w + 6 && me.y > y && me.y < y + h + 34,
     );
@@ -4264,6 +4332,9 @@ export class World {
       }
     }
     this.doorArt.drawLayer(g, this.doors, this.plots, this.decorImg);
+    const meetLocked = !!house.meet.value?.locked;
+    if (meetLocked) drawMeetDoor(g);
+    if (this.cv.dataset.meetlock !== (meetLocked ? '1' : '0')) this.cv.dataset.meetlock = meetLocked ? '1' : '0';
     const zone = this.zone.value;
     if (zone.act) {
       const r = zone.r;
@@ -4468,15 +4539,29 @@ export class World {
     // area labels
     g.textBaseline = 'middle';
     g.font = `600 ${Math.round(11 * d)}px Anuphan, "Noto Sans Thai", sans-serif`;
-    for (const [lx, ly, txt] of [...A.LABELS, ...this.roomLabels]) {
+    for (const label of [...A.LABELS, ...this.roomLabels]) {
+      const [lx, ly, txt] = label;
+      // the locked meeting room: a red lock before its name
+      const ic = meetLocked && label === MEET_LABEL ? 12 * d : 0;
       const sx = Math.round(lx * S - ox);
       const sy = Math.round(ly * S - oy);
-      const w = g.measureText(txt).width + 16 * d;
+      const w = g.measureText(txt).width + 16 * d + (ic ? ic + 4 * d : 0);
       const h = 20 * d;
       if (sx > cw || sy > ch || sx + w < 0 || sy + h < 0) continue;
       rrect(g, sx, sy - h, w, h, 7 * d, 'rgba(255,255,255,.88)');
+      if (ic) {
+        g.save();
+        g.translate(sx + 7 * d, sy - h / 2 - ic / 2);
+        g.scale(ic / 24, ic / 24);
+        g.strokeStyle = '#d64541';
+        g.lineWidth = 2.4;
+        g.lineCap = 'round';
+        g.lineJoin = 'round';
+        for (const path of plateIcon('lock')) g.stroke(path);
+        g.restore();
+      }
       g.fillStyle = '#3A3F5C';
-      g.fillText(txt, sx + 8 * d, sy - h / 2 + 0.5);
+      g.fillText(txt, sx + 8 * d + (ic ? ic + 4 * d : 0), sy - h / 2 + 0.5);
     }
 
     // the small tag over each board-game set that has people at its table

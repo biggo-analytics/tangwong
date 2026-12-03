@@ -1,5 +1,6 @@
+import { MEET_ZONE } from '@tangwong/meeting';
 import type { Member, PeerInfo, Room } from '@tangwong/protocol';
-import { PASS_MS, plateText } from '@tangwong/protocol';
+import { KNOCK_STALE_MS, PASS_MS, plateText } from '@tangwong/protocol';
 import { useEffect, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import { toast } from '../lib/store';
@@ -34,6 +35,7 @@ export function ownErrorText(code: string, reason?: string): string | null {
     case 'no_knock':
       return 'คนเคาะไปแล้ว';
     case 'knock_wait':
+    case 'mt_knock_wait':
       return `เคาะซ้ำได้อีกครั้งใน ${Number(reason) || 60} วินาที`;
     default:
       return null;
@@ -310,32 +312,63 @@ export function PrivateRoomCard(props: {
   );
 }
 
-/** Top right under the bell, for the owner: knocks to answer, rooms offered to me, and a reminder while a room is locked. */
+/**
+ * Top right under the bell: knocks to answer (on my room, or on the locked meeting room I am in), rooms offered to me,
+ * and a reminder while my room is locked. Knocks on the meeting room show over the full-screen meeting too.
+ */
 export function RoomCards(props: { house: HouseSession; myUid: string }) {
   const { house, myUid } = props;
   const knocks = house.knocks.value;
+  const meetKnocks = house.meetKnocks.value;
   const offers = house.offers.value;
   const rooms = house.layout.value.rooms;
   const locked = rooms.filter((r) => r.owner === myUid && r.locked);
   const deskOffers = house.deskOffers.value;
   // a knock nobody answers goes stale with the house's own timer
   useEffect(() => {
-    if (!knocks.length) return;
+    if (!knocks.length && !meetKnocks.length) return;
     const t = setTimeout(() => {
-      house.knocks.value = house.knocks.value.filter((k) => Date.now() - k.at < 90_000);
-    }, 91_000);
+      house.knocks.value = house.knocks.value.filter((k) => Date.now() - k.at < KNOCK_STALE_MS);
+      house.meetKnocks.value = house.meetKnocks.value.filter((k) => Date.now() - k.at < KNOCK_STALE_MS);
+    }, KNOCK_STALE_MS + 1000);
     return () => clearTimeout(t);
-  }, [knocks.length]);
-  if (!knocks.length && !offers.length && !locked.length && !deskOffers.length) return null;
+  }, [knocks.length, meetKnocks.length]);
+  if (!knocks.length && !meetKnocks.length && !offers.length && !locked.length && !deskOffers.length) return null;
   const answer = (k: (typeof knocks)[number], allow: boolean) => {
     house.send({ t: 'room.answer', id: k.id, sid: k.from, allow });
     house.knocks.value = house.knocks.value.filter((x) => x !== k);
+  };
+  const answerMeet = (k: (typeof meetKnocks)[number], allow: boolean) => {
+    house.send({ t: 'mt.answer', sid: k.from, allow });
+    house.meetKnocks.value = house.meetKnocks.value.filter((x) => x !== k);
   };
   const dropOffer = (id: number) => {
     house.offers.value = house.offers.value.filter((o) => o.id !== id);
   };
   return (
-    <div class="room-cards" aria-live="polite">
+    <div class={`room-cards${meetKnocks.length ? ' over' : ''}`} aria-live="polite">
+      {meetKnocks.map((k) => (
+        <div class="rcard" key={`m${k.from}`} data-meet-knock={k.from}>
+          <div class="rc-who">
+            <Avatar name={k.name} />
+            <div>
+              <b>{k.name}เคาะประตูห้องประชุม</b>
+              <small>ห้องประชุมล็อกอยู่ · ใครในห้องตอบก็ได้</small>
+            </div>
+          </div>
+          <div class="rc-btns">
+            <button type="button" class="btn sm primary" onClick={() => answerMeet(k, true)}>
+              ให้เข้า
+            </button>
+            <button type="button" class="btn sm" onClick={() => answerMeet(k, false)}>
+              ไว้ก่อน
+            </button>
+          </div>
+          <small class="rc-note">
+            ตอบ "ไว้ก่อน" จะบอก{k.name}ว่า "{MEET_PEOPLE}ไม่สะดวกตอนนี้"
+          </small>
+        </div>
+      ))}
       {deskOffers.map((o) => (
         <div class="rcard" key={`d${o.id}`} data-desk-offer={o.id}>
           <div class="rc-who">
@@ -449,93 +482,177 @@ export function RoomCards(props: { house: HouseSession; myUid: string }) {
   );
 }
 
-/** For the person at the door: knock on a locked room, wait, and hear the answer. */
-export function KnockVisitor(props: { house: HouseSession; world: World | null }) {
-  const { house, world } = props;
-  const bump = world?.bump.value ?? null;
-  const k = house.knocked.value;
-  const rooms = house.layout.value.rooms;
-  // answers fade; a knock nobody answers stops waiting after a minute
+type Knocked = { result: 'wait' | 'allow' | 'deny' | 'away' | 'busy'; name: string; at: number };
+/** Who answers a knock on the meeting room. */
+const MEET_PEOPLE = 'คนในห้องประชุม';
+
+/** Answers fade, and a knock nobody answers stops waiting after a minute. */
+function useKnockFade(k: Knocked | null, clear: (k: Knocked) => void, who: string) {
   useEffect(() => {
     if (!k) return;
     const ms = k.result === 'wait' ? 60_000 : k.result === 'allow' ? 9000 : 6000;
     const t = setTimeout(
       () => {
-        if (house.knocked.peek() === k) house.knocked.value = null;
-        if (k.result === 'wait') toast(`${k.name || 'เจ้าของห้อง'}ยังไม่ตอบ เคาะอีกครั้งได้`);
+        clear(k);
+        if (k.result === 'wait') toast(`${who}ยังไม่ตอบ เคาะอีกครั้งได้`);
       },
       Math.max(0, ms - (Date.now() - k.at)),
     );
     return () => clearTimeout(t);
   }, [k]);
-  const room = rooms.find((r) => r.id === (k?.id ?? bump));
-  if (!room) return null;
-  const name = room.ownerName || k?.name || 'เจ้าของห้อง';
-  if (k && k.id === room.id) {
-    if (k.result === 'wait')
-      return (
-        <div class="rcard visit" data-knocked="wait">
-          <div class="rc-line">
-            <span class="chip acc">เคาะแล้ว</span>
-            <b>รอ{name}ตอบ…</b>
-          </div>
-          <div class="rc-bar">
-            <i />
-          </div>
-          <small class="rc-note">
-            ถ้า{name}ไม่อยู่ในบ้าน จะขึ้นให้ทันทีว่า "{name}ไม่อยู่ตอนนี้"
-          </small>
-        </div>
-      );
-    if (k.result === 'allow')
-      return (
-        <div class="rcard visit slim" data-knocked="allow">
-          <span class="rc-ok">
-            <Icon name="check" />
-          </span>
-          <b>
-            {name}เปิดให้แล้ว เดินเข้าได้ {Math.round(PASS_MS / 60_000)} นาที
-          </b>
-        </div>
-      );
+}
+
+/**
+ * The card at a locked door, for the person outside: offer to knock, wait, and hear the answer. The same card for a
+ * private room (`door` = its id) and the meeting room (`door` = "meet").
+ */
+function DoorCard(props: {
+  door: string;
+  /** "ห้องของต้น" or "ห้องประชุม". */
+  title: string;
+  /** Who answers: the owner, or the people in the meeting room. */
+  who: string;
+  /** Who opened the door, when they did. */
+  opener: string;
+  k: Knocked | null;
+  waitNote: string;
+  onKnock: () => void;
+  onLater: () => void;
+  /** Let in: a way straight in (the meeting room), besides walking through the door. */
+  onEnter?: () => void;
+}) {
+  const { k, who } = props;
+  if (k?.result === 'wait')
     return (
-      <div class="rcard visit" data-knocked={k.result}>
+      <div class="rcard visit" data-knocked="wait" data-door={props.door}>
+        <div class="rc-line">
+          <span class="chip acc">เคาะแล้ว</span>
+          <b>รอ{who}ตอบ…</b>
+        </div>
+        <div class="rc-bar">
+          <i />
+        </div>
+        <small class="rc-note">{props.waitNote}</small>
+      </div>
+    );
+  if (k?.result === 'allow')
+    return (
+      <div class="rcard visit slim" data-knocked="allow" data-door={props.door}>
+        <span class="rc-ok">
+          <Icon name="check" />
+        </span>
+        <b class="rc-grow">
+          {props.opener}เปิดให้แล้ว เดินเข้าได้ {Math.round(PASS_MS / 60_000)} นาที
+        </b>
+        {props.onEnter && (
+          <button type="button" class="btn sm primary" onClick={props.onEnter}>
+            เข้าห้อง
+          </button>
+        )}
+      </div>
+    );
+  if (k)
+    return (
+      <div class="rcard visit" data-knocked={k.result} data-door={props.door}>
         <div class="rc-line">
           <Icon name="lock" />
-          <b>{k.result === 'away' ? `${name}ไม่อยู่ตอนนี้` : `${name}ไม่สะดวกตอนนี้`}</b>
+          <b>{k.result === 'away' ? `${who}ไม่อยู่ตอนนี้` : `${who}ไม่สะดวกตอนนี้`}</b>
         </div>
         <small class="rc-note">{k.result === 'deny' ? 'เคาะได้อีกครั้งหลังผ่านไป 1 นาที' : 'ลองเคาะใหม่ทีหลังได้'}</small>
       </div>
     );
-  }
-  if (bump === null) return null;
   return (
-    <div class="rcard visit" data-bump={room.id}>
+    <div class="rcard visit" data-bump={props.door}>
       <div class="rc-line">
         <span class="rc-lock">
           <Icon name="lock" />
         </span>
-        <b>{plateText(room)}ล็อกอยู่</b>
+        <b>{props.title}ล็อกอยู่</b>
       </div>
-      <small class="rc-note">เคาะประตูให้{name}รู้ ถ้าสะดวกจะเปิดให้</small>
+      <small class="rc-note">เคาะประตูให้{who}รู้ ถ้าสะดวกจะเปิดให้</small>
       <div class="rc-btns">
-        <button
-          type="button"
-          class="btn sm primary grow"
-          onClick={() => {
-            house.knocked.value = { id: room.id, result: 'wait', name, at: Date.now() };
-            house.send({ t: 'room.knock', id: room.id });
-            if (world) world.bump.value = null;
-          }}
-        >
+        <button type="button" class="btn sm primary grow" onClick={props.onKnock}>
           <Icon name="knock" />
           เคาะประตู
         </button>
-        <button type="button" class="btn sm" onClick={() => world?.offerKnock(0)}>
+        <button type="button" class="btn sm" onClick={props.onLater}>
           ไว้ทีหลัง
         </button>
       </div>
     </div>
+  );
+}
+
+/** Knock on the locked meeting room (from its card or the door): wait for someone inside to answer. */
+export function knockMeeting(house: HouseSession) {
+  house.meetKnocked.value = { result: 'wait', name: '', at: Date.now() };
+  house.send({ t: 'mt.knock' });
+}
+
+/** For the person at the door: knock on a locked room or the locked meeting room, wait, and hear the answer. */
+export function KnockVisitor(props: { house: HouseSession; world: World | null; onEnterMeeting: () => void }) {
+  const { house, world } = props;
+  const bump = world?.bump.value ?? null;
+  const k = house.knocked.value;
+  const mk = house.meetKnocked.value;
+  const meetBump = world?.meetBump.value ?? false;
+  const inMeeting = world?.zone.value.id === MEET_ZONE;
+  const rooms = house.layout.value.rooms;
+  useKnockFade(
+    k,
+    (x) => {
+      if (house.knocked.peek() === x) house.knocked.value = null;
+    },
+    k?.name || 'เจ้าของห้อง',
+  );
+  useKnockFade(
+    mk,
+    (x) => {
+      if (house.meetKnocked.peek() === x) house.meetKnocked.value = null;
+    },
+    MEET_PEOPLE,
+  );
+  // the meeting room's door (nothing to show once I am inside)
+  if ((mk || meetBump) && !inMeeting)
+    return (
+      <DoorCard
+        door={MEET_ZONE}
+        title="ห้องประชุม"
+        who={MEET_PEOPLE}
+        opener={mk?.name || MEET_PEOPLE}
+        k={mk}
+        waitNote="ใครในห้องประชุมตอบก็ได้"
+        onKnock={() => {
+          knockMeeting(house);
+          world?.offerMeetKnock(false);
+        }}
+        onLater={() => world?.offerMeetKnock(false)}
+        onEnter={() => {
+          house.meetKnocked.value = null;
+          props.onEnterMeeting();
+        }}
+      />
+    );
+  const room = rooms.find((r) => r.id === (k?.id ?? bump));
+  if (!room) return null;
+  const name = room.ownerName || k?.name || 'เจ้าของห้อง';
+  const mine = k && k.id === room.id ? k : null;
+  if (!mine && bump === null) return null;
+  return (
+    <DoorCard
+      door={String(room.id)}
+      title={plateText(room)}
+      who={name}
+      opener={name}
+      k={mine}
+      waitNote={`ถ้า${name}ไม่อยู่ในบ้าน จะขึ้นให้ทันทีว่า "${name}ไม่อยู่ตอนนี้"`}
+      onKnock={() => {
+        house.knocked.value = { id: room.id, result: 'wait', name, at: Date.now() };
+        house.send({ t: 'room.knock', id: room.id });
+        if (world) world.bump.value = null;
+      }}
+      onLater={() => world?.offerKnock(0)}
+    />
   );
 }
 

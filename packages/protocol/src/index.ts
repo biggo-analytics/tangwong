@@ -684,6 +684,12 @@ export const SpaceClientSchema = v.variant('t', [
   v.object({ v: V, t: v.literal('mt.chat'), text: shortText(CHAT_TEXT_MAX) }),
   /** Ask for the meeting chat: the newest page, or (with `before`) the page of older messages before that message id. */
   v.object({ v: V, t: v.literal('mt.chat.sync'), before: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)) }),
+  /** Lock the meeting room (someone inside) or open it (someone inside, or staff from anywhere). */
+  v.object({ v: V, t: v.literal('mt.lock'), on: v.boolean() }),
+  /** Knock on the locked meeting room: everyone inside hears it. */
+  v.object({ v: V, t: v.literal('mt.knock') }),
+  /** Someone inside answers a knock from session `sid`: let them in (they have PASS_MS to walk in) or "ไว้ก่อน". */
+  v.object({ v: V, t: v.literal('mt.answer'), sid, allow: v.boolean() }),
 ]);
 export type SpaceClientMsg = v.InferOutput<typeof SpaceClientSchema>;
 /** What a client may send: fields with defaults (like a chat's room) can be left out. */
@@ -1216,6 +1222,19 @@ export type SpaceServerMsg =
   | { v: 1; t: 'mt.chat'; msg: MeetChat }
   /** A page of the meeting chat, oldest first. `more`: older ones exist; `older`: this page goes before what you have. */
   | { v: 1; t: 'mt.chats'; msgs: MeetChat[]; more?: boolean; older?: boolean }
+  /** Someone knocks on the locked meeting room (sent to the people inside). */
+  | { v: 1; t: 'mt.knock'; from: number; name: string }
+  /** That knock was answered, or the knocker gave up or left: its card goes away. */
+  | { v: 1; t: 'mt.knock.end'; from: number }
+  /**
+   * The answer to my knock on the meeting room, from `name` ('' when not known): allow (walk in within `ms`), deny
+   * ("ไว้ก่อน") or busy (everyone inside is in focus mode).
+   */
+  | { v: 1; t: 'mt.reply'; result: 'allow' | 'deny' | 'busy'; name: string; ms?: number }
+  /** I may walk into the locked meeting room for `ms` more (sent on connecting: I was inside when I dropped out). */
+  | { v: 1; t: 'mt.pass'; ms: number }
+  /** The house refused my way into the locked meeting room: step back out. */
+  | { v: 1; t: 'mt.denied' }
   | { v: 1; t: 'role'; uid: string; role: Role }
   /** Something happened to a chip loan this person is part of (ADR 0020). Older clients ignore it. */
   | ({ v: 1; t: 'loan' } & LoanNotice)

@@ -81,6 +81,13 @@ describe('JSON messages', () => {
     expect(ok({ t: 'mt.chat', text: '  ' })).toBe(false);
     expect(ok({ t: 'mt.chat', text: 'x'.repeat(501) })).toBe(false);
     expect(ok({ t: 'mt.chat.sync' })).toBe(true);
+    // the lock on the door and knocking
+    expect(ok({ t: 'mt.lock', on: true })).toBe(true);
+    expect(ok({ t: 'mt.lock' })).toBe(false);
+    expect(ok({ t: 'mt.knock' })).toBe(true);
+    expect(ok({ t: 'mt.answer', sid: 4, allow: false })).toBe(true);
+    expect(ok({ t: 'mt.answer', sid: 0, allow: true })).toBe(false);
+    expect(ok({ t: 'mt.answer', sid: 4 })).toBe(false);
   });
 
   it('accepts WebRTC signals up to the house frame limit', () => {

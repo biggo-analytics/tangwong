@@ -4573,6 +4573,10 @@ fieldset.prefab-list {
   flex-direction: column;
   gap: 10px;
 }
+/* knocks on the meeting room reach the people inside over the full-screen meeting too */
+.room-cards.over {
+  z-index: 7;
+}
 .rcard {
   padding: 12px 14px;
   border-radius: 14px;
