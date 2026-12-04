@@ -46,6 +46,7 @@ import {
   prefabById,
   type Room,
   roomFloor,
+  roomVoice,
   roomZone,
   type Status,
   type TableSummary,
@@ -91,6 +92,7 @@ import { type Box, type BoxPiece, boxOf, pickInBox } from './boxselect';
 import { deleteDecor } from './decor-tools';
 import { DESK_PUSH_MS, walksIntoChair } from './desk-walk';
 import { DOOR_SHEET, DoorArt } from './door-art';
+import { hearsByPlace } from './hearing';
 import { loadRooms, type PlotArt, paintOpening, paintPlots } from './layout';
 import { ensurePerson, pidOf } from './people';
 import { pickPiece } from './pick';
@@ -4210,7 +4212,12 @@ export class World {
     if (z.id !== this.zone.value.id) {
       this.zone.value = z;
       // a pass is spent when I walk in: once I walk out I have to knock again
-      if (isRoomZone(z.id)) this.c.house.spendPass(Number(z.id.slice(2)));
+      if (isRoomZone(z.id)) {
+        this.c.house.spendPass(Number(z.id.slice(2)));
+        // a room that asks for it turns my mic off once as I walk in (I may turn it back on inside)
+        if (this.layout.rooms.find((r) => roomZone(r.id) === z.id)?.autoMute && this.c.media.mic.value)
+          void this.c.media.setMic(false);
+      }
       if (this.isMeetZone(z.id)) {
         // the meeting I am in now is the one the board, chat and knocks belong to; a pass is spent when I walk in
         this.c.house.meetAt.value = z.id;
@@ -4314,6 +4321,8 @@ export class World {
     const iAmDuo = this.radius === DUO_RING;
     const myNearest = iAmDuo ? nearestTo(all[0]!) : null;
     const myTable = this.playing.get(this.c.house.uid)?.table;
+    // in a built room set to "near", the room's walls and my circle both count
+    const myNear = roomVoice(this.layout.rooms.find((r) => roomZone(r.id) === myZone)) === 'near';
     for (const e of this.c.house.ents.values()) {
       const d = Math.hypot(e.x - me.x, e.y - me.y);
       if (myGroup || groupOf(e.sid)) {
@@ -4339,7 +4348,10 @@ export class World {
       // people seated at the same game table hear each other anywhere in the house: a table opens from anywhere now,
       // so they no longer have to stand next to each other (a one-to-one talk still keeps them apart)
       const mate = !busy && myTable !== undefined && this.playing.get(e.uid)?.table === myTable;
-      const hear = paired || mate || (!busy && (priv ? myZone === e.zone : d <= ring && duoOk));
+      const hear =
+        paired ||
+        mate ||
+        (!busy && hearsByPlace({ myZone, theirZone: e.zone, inCircle: d <= ring && duoOk, nearRoom: myNear }));
       const call = inCall && e.call;
       if (hear) near.push(e.sid);
       if (paired) talkers.add(e.sid);

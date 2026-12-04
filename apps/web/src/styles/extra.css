@@ -2982,9 +2982,51 @@ form.danger .btn {
 .room-block {
   margin: 6px 0 10px;
 }
-.room-block > .people {
-  margin-top: -4px;
-  padding: 0 4px 4px;
+/* the people of a card's room sit inside its frame, under the status line */
+.wong .people,
+.meetcard .people,
+.prow .people {
+  margin: 4px -4px 2px;
+}
+.wong .person,
+.meetcard .person,
+.prow .person {
+  padding: 6px 4px;
+}
+.side-scroll .room-grp {
+  font: 600 11.5px var(--f-body);
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+  margin: 14px 2px 4px;
+}
+.prow .prow-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 2px 20px;
+}
+.prow .prow-chips .chip.vc {
+  padding: 3px 10px;
+}
+.rm-more {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -4px -4px -4px 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-2);
+}
+.rm-more:hover,
+.rm-more[aria-expanded="true"] {
+  background: var(--card-2);
+}
+.rm-more .pxi {
+  width: 16px;
+  height: 16px;
 }
 
 /* Under "ติดประชุม" in the status menu: also focus (a meeting outside the house). */
@@ -5604,6 +5646,26 @@ fieldset.prefab-list {
 }
 .pm-note {
   padding: 2px 8px;
+}
+.pm-radios {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pm-sw {
+  margin-top: 4px;
+  padding: 8px 8px 2px;
+  border-top: 1px solid var(--line);
+}
+.pm-sw .sw {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
 }
 .pm-act {
   display: flex;

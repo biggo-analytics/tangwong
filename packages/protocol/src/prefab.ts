@@ -48,6 +48,8 @@ export interface Prefab {
   private?: boolean;
   /** A meeting room: it works like the house's built-in one (own board, chat, lock and knock, stand-up, seats, card). */
   meeting?: boolean;
+  /** Walking in turns the visitor's mic off (the bathroom). */
+  autoMute?: boolean;
   /** Footprint in tiles, walls included. */
   w: number;
   h: number;
@@ -285,6 +287,7 @@ export const PREFABS: readonly Prefab[] = [
   {
     id: 'bath',
     name: 'ห้องน้ำ',
+    autoMute: true,
     sub: 'ห้องสุขา 3 ห้องบานกระจก (มีกำแพงกั้นจากอ่างล้างมือ) อ่างล้างมือพร้อมกระจก ถังขยะ และพรมเช็ดเท้า',
     w: 11,
     h: 8,

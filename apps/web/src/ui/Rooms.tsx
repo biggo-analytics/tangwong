@@ -1,11 +1,20 @@
 import { MEET_ZONE } from '@tangwong/meeting';
-import type { Member, PeerInfo, Room } from '@tangwong/protocol';
-import { KNOCK_STALE_MS, PASS_MS, plateText } from '@tangwong/protocol';
+import type { Member, PeerInfo, Room, RoomVoice } from '@tangwong/protocol';
+import {
+  KNOCK_STALE_MS,
+  PASS_MS,
+  plateText,
+  roomVoice,
+  roomVoiceChips,
+  roomVoiceLabel,
+  roomZone,
+} from '@tangwong/protocol';
+import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import { toast } from '../lib/store';
 import type { World } from '../world/engine';
-import { ConfirmButton, Icon } from './common';
+import { ConfirmButton, Icon, Toggle } from './common';
 
 /** What the house says when a room or knock request is refused. */
 export function ownErrorText(code: string, reason?: string): string | null {
@@ -58,6 +67,127 @@ function Avatar({ name }: { name: string }) {
 const own = (house: HouseSession, id: number, op: string, extra: Record<string, unknown> = {}) =>
   house.send({ t: 'room.own', id, op, ...extra } as never);
 
+/** The line under "เสียงในห้อง" in a room's menu: what it is set to now. */
+const roomVoiceSub = (room: Room) => `${roomVoiceLabel(room)}${room.autoMute ? ' · ปิดไมค์ตอนเข้า' : ''}`;
+
+/** The picker for a built room's voice: whole room or near people, and whether walking in turns the mic off. */
+export function RoomVoiceForm(props: { house: HouseSession; room: Room; onClose: () => void }) {
+  const { house, room, onClose } = props;
+  const [voice, setVoice] = useState<RoomVoice>(roomVoice(room));
+  const [autoMute, setAutoMute] = useState(!!room.autoMute);
+  return (
+    <form
+      class="prow-menu"
+      onSubmit={(e) => {
+        e.preventDefault();
+        house.send({ t: 'room.voice', id: room.id, voice, autoMute });
+        onClose();
+      }}
+    >
+      <div class="pm-h">
+        <b>เสียงในห้อง</b>
+        <small>เลือกว่าคนในห้องนี้ได้ยินกันแบบไหน</small>
+      </div>
+      <div role="radiogroup" aria-label="เสียงในห้อง" class="pm-radios">
+        {(
+          [
+            ['room', 'ได้ยินทั้งห้อง', 'ทุกคนในห้องได้ยินกัน'],
+            ['near', 'ได้ยินคนใกล้ ๆ', 'ตามวงของแต่ละคน เฉพาะในห้อง'],
+          ] as const
+        ).map(([id, label, hint]) => (
+          // biome-ignore lint/a11y/useSemanticElements: a row with a check mark, like the member picker
+          <button
+            key={id}
+            type="button"
+            role="radio"
+            aria-checked={voice === id}
+            class={`pm-row ${voice === id ? 'on' : ''}`}
+            data-voice={id}
+            onClick={() => setVoice(id)}
+          >
+            <span>
+              {label}
+              <small>{hint}</small>
+            </span>
+            {voice === id && <Icon name="check" />}
+          </button>
+        ))}
+      </div>
+      <div class="pm-sw">
+        <Toggle label="ปิดไมค์ตอนเดินเข้า" checked={autoMute} onChange={setAutoMute} />
+      </div>
+      <div class="pm-act">
+        <button type="button" class="btn sm" onClick={onClose}>
+          ยกเลิก
+        </button>
+        <button type="submit" class="btn sm primary">
+          บันทึก
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** A shared built room (office, pantry, bathroom...) in the side list: who is inside, its voice settings, staff's ⋯. */
+export function SharedRoomCard(props: {
+  house: HouseSession;
+  room: Room;
+  /** People inside now, me included. */
+  count: number;
+  staff: boolean;
+  /** The people rows, shown inside the frame. */
+  children?: ComponentChildren;
+}) {
+  const { house, room, staff, count } = props;
+  const [menu, setMenu] = useState<'' | 'main' | 'voice'>('');
+  const close = () => setMenu('');
+  const chips = roomVoiceChips(room);
+  return (
+    <section class="prow shared" data-room={roomZone(room.id)} data-shared={room.id}>
+      <div class="prow-t">
+        <span class="prow-n">
+          <Icon name="meet" />
+          <b>{room.name || `ห้อง ${room.id}`}</b>
+        </span>
+        {staff && (
+          <button
+            type="button"
+            class="rm-more"
+            aria-label="เมนูของห้อง"
+            aria-expanded={menu !== ''}
+            onClick={() => (menu ? close() : setMenu('main'))}
+          >
+            <Icon name="more" />
+          </button>
+        )}
+      </div>
+      <div class="prow-d">{count ? `ตอนนี้มี ${count} คนอยู่ในห้อง` : 'ตอนนี้ไม่มีใครอยู่'}</div>
+      {props.children}
+      {chips.length > 0 && (
+        <div class="prow-chips">
+          {chips.map((c) => (
+            <span class="chip vc" key={c}>
+              <Icon name="speaker" />
+              {c}
+            </span>
+          ))}
+        </div>
+      )}
+      {menu === 'main' && (
+        <div class="prow-menu" role="menu">
+          <button type="button" class="pm-it" role="menuitem" onClick={() => setMenu('voice')}>
+            <Icon name="speaker" />
+            <span>
+              เสียงในห้อง<small>{roomVoiceSub(room)}</small>
+            </span>
+          </button>
+        </div>
+      )}
+      {menu === 'voice' && <RoomVoiceForm house={house} room={room} onClose={close} />}
+    </section>
+  );
+}
+
 /** The side list's card for a private room: who has it, its lock, and what this person can do with it. */
 export function PrivateRoomCard(props: {
   house: HouseSession;
@@ -75,7 +205,7 @@ export function PrivateRoomCard(props: {
   const rooms = house.layout.value.rooms;
   const mine = room.owner === myUid;
   const myRoom = rooms.find((r) => r.owner === myUid);
-  const [menu, setMenu] = useState<'' | 'main' | 'plate' | 'give'>('');
+  const [menu, setMenu] = useState<'' | 'main' | 'plate' | 'voice' | 'give'>('');
   const [plate, setPlate] = useState(room.plate ?? '');
   const [pick, setPick] = useState('');
   const [find, setFind] = useState('');
@@ -205,6 +335,14 @@ export function PrivateRoomCard(props: {
               </button>
             </>
           )}
+          {(staff || mine) && (
+            <button type="button" class="pm-it" role="menuitem" onClick={() => setMenu('voice')}>
+              <Icon name="speaker" />
+              <span>
+                เสียงในห้อง<small>{roomVoiceSub(room)}</small>
+              </span>
+            </button>
+          )}
           {!vacant && (
             <div class="pm-warn">
               <ConfirmButton
@@ -250,6 +388,7 @@ export function PrivateRoomCard(props: {
           </div>
         </form>
       )}
+      {menu === 'voice' && <RoomVoiceForm house={house} room={room} onClose={close} />}
       {menu === 'give' && (
         <div class="prow-menu picker">
           <div class="pm-h">

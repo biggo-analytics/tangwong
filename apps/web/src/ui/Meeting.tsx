@@ -16,6 +16,7 @@ import {
   type Update,
 } from '@tangwong/meeting';
 import { DEFAULT_LOOK, EMOTES, type Emote, type Member, type PeerInfo } from '@tangwong/protocol';
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import * as A from '../art/art.js';
 import type { HouseSession } from '../lib/house';
@@ -85,6 +86,7 @@ export function MeetCard({
   onEnter,
   onLock,
   onKnock,
+  children,
 }: {
   house: HouseSession;
   /** The meeting room this card is for: the built-in one ("meet") or a built room's zone (rm<id>). */
@@ -97,6 +99,8 @@ export function MeetCard({
   onEnter: (mode: MeetMode) => void;
   onLock: (on: boolean) => void;
   onKnock: () => void;
+  /** The people rows, shown inside the frame. */
+  children?: ComponentChildren;
 }) {
   useTick(30_000);
   const meet = house.viewOf(zone);
@@ -130,7 +134,7 @@ export function MeetCard({
           ? `Daily standup · ตาพูดคนที่ ${Math.min(st.at + 1, st.order.length)}/${st.order.length}`
           : 'คุยกันเฉพาะคนในห้อง แชร์จอ ไวท์บอร์ด สแตนด์อัป'}
       </p>
-      {inside.length > 0 && (
+      {inside.length > 0 && !children && (
         <ul class="mc-people" aria-label="คนในห้องประชุม">
           {inside.slice(0, 6).map((p) => (
             <li key={p.sid} title={p.name}>
@@ -141,6 +145,7 @@ export function MeetCard({
         </ul>
       )}
       {daily && <p class="mc-daily">{daily}</p>}
+      {children}
       <div class="wong-foot">
         <span class="seats">
           {inside.length}/{MEET_SEATS}

@@ -1,7 +1,8 @@
 import { batch, computed, effect, untracked, useComputed, useSignal } from '@preact/signals';
 import { currentTurn, MEET_ZONE, type MeetView, nextDaily } from '@tangwong/meeting';
 import type { HouseView, Member, Status, TableSummary, ThrowItem } from '@tangwong/protocol';
-import { EMOTES, isMeetRoomZone, isRoomZone, POKE_GAP_MS, roomZone } from '@tangwong/protocol';
+import { EMOTES, isMeetRoomZone, isRoomZone, POKE_GAP_MS, roomVoiceLabel, roomZone } from '@tangwong/protocol';
+import { Fragment } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import * as A from '../art/art.js';
 import { DECOR_BY_ID } from '../art/decor';
@@ -36,7 +37,15 @@ import { autoPip, closePip, PIP_SUPPORTED, pipOpen, togglePip } from './PipPopup
 import { PoseRow } from './PoseMenu';
 import { ProfileForm } from './Profile';
 import { PushSwitch, usePushRefresh } from './Push';
-import { KnockVisitor, knockMeeting, ownErrorText, PlateCard, PrivateRoomCard, RoomCards } from './Rooms';
+import {
+  KnockVisitor,
+  knockMeeting,
+  ownErrorText,
+  PlateCard,
+  PrivateRoomCard,
+  RoomCards,
+  SharedRoomCard,
+} from './Rooms';
 import { NextEvent, ScheduleModal } from './Schedule';
 import { SpotPicker } from './SpotPicker';
 import { isStaff, TableCard, TablePicker, TableRulesModal, TablesModal } from './Tables';
@@ -1280,6 +1289,131 @@ function HouseShell({ view }: { view: HouseView }) {
     </ul>
   );
 
+  /** One row of the room list: the meeting room, a built room, a game table, or a spot of the first house. */
+  const renderRoom = (zid: string) => {
+    const people = byRoom.get(zid);
+    const list = people ? roomPeople(zid, people) : null;
+    if (zid === MEET_ZONE)
+      return (
+        <div class="room-block" key={zid} data-room={zid}>
+          <MeetCard
+            house={house}
+            zone={MEET_ZONE}
+            here={meetZ === MEET_ZONE}
+            mode={meetMode.value}
+            staff={isStaff(role)}
+            onEnter={(mode) => enterMeeting(mode)}
+            onLock={(on) => lockMeeting(on, MEET_ZONE)}
+            onKnock={() => {
+              sideOpen.value = false;
+              knockMeeting(house);
+            }}
+          >
+            {list}
+          </MeetCard>
+        </div>
+      );
+    const meetRoom = isMeetRoomZone(layoutNow, zid) ? layoutNow.rooms.find((r) => roomZone(r.id) === zid) : undefined;
+    if (meetRoom)
+      return (
+        <div class="room-block" key={zid} data-room={zid}>
+          <MeetCard
+            house={house}
+            zone={zid}
+            name={meetRoom.name || undefined}
+            here={meetZ === zid}
+            mode={meetMode.value}
+            staff={isStaff(role)}
+            onEnter={(mode) => enterMeeting(mode, zid)}
+            onLock={(on) => lockMeeting(on, zid)}
+            onKnock={() => {
+              sideOpen.value = false;
+              knockMeeting(house, zid);
+            }}
+          >
+            {list}
+          </MeetCard>
+        </div>
+      );
+    const built = isRoomZone(zid) ? layoutNow.rooms.find((r) => roomZone(r.id) === zid) : undefined;
+    if (built && !built.priv)
+      return (
+        <div class="room-block" key={zid}>
+          <SharedRoomCard
+            house={house}
+            room={built}
+            count={(people?.length ?? 0) + (roomOf(zone.id) === zid ? 1 : 0)}
+            staff={isStaff(role)}
+          >
+            {list}
+          </SharedRoomCard>
+        </div>
+      );
+    const priv = isRoomZone(zid) ? layoutNow.rooms.find((r) => roomZone(r.id) === zid && r.priv) : undefined;
+    if (priv)
+      return (
+        <div class="room-block" key={zid}>
+          <PrivateRoomCard
+            house={house}
+            room={priv}
+            members={members.value}
+            here={roomOf(zone.id) === zid}
+            inside={people ?? []}
+            staff={isStaff(role)}
+            myUid={self.uid}
+            onGo={() => goRoom(zid)}
+          />
+        </div>
+      );
+    // the game tables of a room are listed in the วงเกม tab; here the room is only its name and who is in it
+    const { area, act, game, here } = gameAt(zid);
+    const name = (
+      <button
+        type="button"
+        class="room-go"
+        title={area ? `เข้า${roomName(zid)}` : `ไปที่${roomName(zid)}`}
+        onClick={() =>
+          area && game ? (here.length > 1 && act ? openSpot(act) : openGame(game.module.id)) : goRoom(zid)
+        }
+      >
+        {people ? <b>{roomName(zid)}</b> : roomName(zid)}
+        {zid === 'whisper' && whisperLocker && <Icon name="lock" />}
+      </button>
+    );
+    if (!people)
+      return (
+        <div class="room-empty" key={zid} data-room={zid}>
+          {name}
+        </div>
+      );
+    return (
+      <section class="room on" key={zid} data-room={zid}>
+        <div class="room-head">
+          {name}
+          <span class="room-n">{people.length + (roomOf(zone.id) === zid ? 1 : 0)} คน</span>
+        </div>
+        {list}
+      </section>
+    );
+  };
+
+  // the side list: shared rooms (the meeting room, built shared rooms, the first house's spots), then private rooms;
+  // the group headings show once the house has built rooms
+  const isPriv = (z: string) => !!layoutNow.rooms.find((r) => roomZone(r.id) === z && r.priv);
+  const isBuiltShared = (z: string) => !!layoutNow.rooms.find((r) => roomZone(r.id) === z && !r.priv);
+  const sharedZones = [
+    ...rooms.filter((z) => z === MEET_ZONE),
+    ...rooms.filter((z) => isBuiltShared(z)),
+    ...rooms.filter((z) => z !== MEET_ZONE && !isBuiltShared(z) && !isPriv(z)),
+  ];
+  const privZones = rooms.filter(isPriv);
+  const sections = layoutNow.rooms.length
+    ? [
+        { key: 'shared', title: 'ห้องรวม', zones: sharedZones },
+        ...(privZones.length ? [{ key: 'priv', title: 'ห้องส่วนตัว', zones: privZones }] : []),
+      ]
+    : [{ key: 'all', title: '', zones: rooms }];
+
   // a click anywhere on a room's row or card (not on its own buttons) goes to that room
   const sideRef = useRef<HTMLDivElement>(null);
   const goRoomRef = useRef(goRoom);
@@ -1621,100 +1755,12 @@ function HouseShell({ view }: { view: HouseView }) {
                   ]}
                 />
               </div>
-              {rooms.map((zid) => {
-                const people = byRoom.get(zid);
-                const list = people ? roomPeople(zid, people) : null;
-                if (zid === MEET_ZONE)
-                  return (
-                    <div class="room-block" key={zid} data-room={zid}>
-                      <MeetCard
-                        house={house}
-                        zone={MEET_ZONE}
-                        here={meetZ === MEET_ZONE}
-                        mode={meetMode.value}
-                        staff={isStaff(role)}
-                        onEnter={(mode) => enterMeeting(mode)}
-                        onLock={(on) => lockMeeting(on, MEET_ZONE)}
-                        onKnock={() => {
-                          sideOpen.value = false;
-                          knockMeeting(house);
-                        }}
-                      />
-                      {list}
-                    </div>
-                  );
-                const meetRoom = isMeetRoomZone(layoutNow, zid)
-                  ? layoutNow.rooms.find((r) => roomZone(r.id) === zid)
-                  : undefined;
-                if (meetRoom)
-                  return (
-                    <div class="room-block" key={zid} data-room={zid}>
-                      <MeetCard
-                        house={house}
-                        zone={zid}
-                        name={meetRoom.name || undefined}
-                        here={meetZ === zid}
-                        mode={meetMode.value}
-                        staff={isStaff(role)}
-                        onEnter={(mode) => enterMeeting(mode, zid)}
-                        onLock={(on) => lockMeeting(on, zid)}
-                        onKnock={() => {
-                          sideOpen.value = false;
-                          knockMeeting(house, zid);
-                        }}
-                      />
-                      {list}
-                    </div>
-                  );
-                const priv = isRoomZone(zid)
-                  ? layoutNow.rooms.find((r) => roomZone(r.id) === zid && r.priv)
-                  : undefined;
-                if (priv)
-                  return (
-                    <div class="room-block" key={zid}>
-                      <PrivateRoomCard
-                        house={house}
-                        room={priv}
-                        members={members.value}
-                        here={roomOf(zone.id) === zid}
-                        inside={people ?? []}
-                        staff={isStaff(role)}
-                        myUid={self.uid}
-                        onGo={() => goRoom(zid)}
-                      />
-                    </div>
-                  );
-                // the game tables of a room are listed in the วงเกม tab; here the room is only its name and who is in it
-                const { area, act, game, here } = gameAt(zid);
-                const name = (
-                  <button
-                    type="button"
-                    class="room-go"
-                    title={area ? `เข้า${roomName(zid)}` : `ไปที่${roomName(zid)}`}
-                    onClick={() =>
-                      area && game ? (here.length > 1 && act ? openSpot(act) : openGame(game.module.id)) : goRoom(zid)
-                    }
-                  >
-                    {people ? <b>{roomName(zid)}</b> : roomName(zid)}
-                    {zid === 'whisper' && whisperLocker && <Icon name="lock" />}
-                  </button>
-                );
-                if (!people)
-                  return (
-                    <div class="room-empty" key={zid} data-room={zid}>
-                      {name}
-                    </div>
-                  );
-                return (
-                  <section class="room on" key={zid} data-room={zid}>
-                    <div class="room-head">
-                      {name}
-                      <span class="room-n">{people.length + (roomOf(zone.id) === zid ? 1 : 0)} คน</span>
-                    </div>
-                    {list}
-                  </section>
-                );
-              })}
+              {sections.map((sec) => (
+                <Fragment key={sec.key}>
+                  {sec.title && <h3 class="room-grp">{sec.title}</h3>}
+                  {sec.zones.map(renderRoom)}
+                </Fragment>
+              ))}
               {offline.length > 0 && (
                 <>
                   <h2>ไม่ได้ออนไลน์</h2>
@@ -1780,9 +1826,11 @@ function HouseShell({ view }: { view: HouseView }) {
           <span class="locnear">
             {zone.id === 'whisper'
               ? `${locked.value ? 'ล็อกแล้ว · ' : ''}คนข้างนอกไม่ได้ยิน`
-              : nearNames.length
-                ? `ได้ยินกัน: ${nearNames.slice(0, 3).join(', ')}${nearNames.length > 3 ? ` +${nearNames.length - 3}` : ''}`
-                : 'ยังไม่มีใครอยู่ใกล้'}
+              : isRoomZone(zone.id) && !isMeetRoomZone(layoutNow, zone.id)
+                ? roomVoiceLabel(layoutNow.rooms.find((r) => roomZone(r.id) === zone.id))
+                : nearNames.length
+                  ? `ได้ยินกัน: ${nearNames.slice(0, 3).join(', ')}${nearNames.length > 3 ? ` +${nearNames.length - 3}` : ''}`
+                  : 'ยังไม่มีใครอยู่ใกล้'}
           </span>
         </div>
         <div class="topr">

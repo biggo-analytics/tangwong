@@ -12,6 +12,8 @@ export interface TileRect {
   w: number;
   h: number;
 }
+/** How people inside a built room hear each other: the whole room, or only those near them. */
+export type RoomVoice = 'room' | 'near';
 export interface Plot extends TileRect {
   id: number;
 }
@@ -37,6 +39,12 @@ export interface Room extends TileRect {
    * (anyone inside may set it), not an owner's.
    */
   meet?: boolean;
+  /**
+   * Voice in the room (older servers leave both out). `voice`: 'room' (default) everyone inside hears each other,
+   * 'near' only people inside who are also within each other's voice circle. `autoMute`: walking in turns my mic off.
+   */
+  voice?: RoomVoice;
+  autoMute?: boolean;
 }
 export interface Corridor extends TileRect {
   id: number;
@@ -112,6 +120,18 @@ export const PLATE_MAX = 24;
 /** The text on a private room's door plate. */
 export const plateText = (r: Pick<Room, 'owner' | 'ownerName' | 'plate' | 'name' | 'id'>): string =>
   r.owner ? r.plate || `ห้องของ${r.ownerName || 'สมาชิก'}` : 'ว่าง · ให้จอง';
+
+/** The voice mode of a room (rooms from older servers have none: the whole room). */
+export const roomVoice = (r: Pick<Room, 'voice'> | undefined): RoomVoice => (r?.voice === 'near' ? 'near' : 'room');
+/** What the room's voice mode is called to people (the location pill, the room menu). */
+export const roomVoiceLabel = (r: Pick<Room, 'voice'> | undefined): string =>
+  roomVoice(r) === 'near' ? 'ได้ยินคนใกล้ ๆ' : 'ได้ยินทั้งห้อง';
+
+/** What a room has set differently from the default, as chips: nothing for the whole room with the mic left alone. */
+export const roomVoiceChips = (r: Pick<Room, 'voice' | 'autoMute'> | undefined): string[] => [
+  ...(roomVoice(r) === 'near' ? ['ได้ยินคนใกล้ ๆ'] : []),
+  ...(r?.autoMute ? ['ปิดไมค์อัตโนมัติ'] : []),
+];
 
 export const roomZone = (id: number) => `rm${id}`;
 export const isRoomZone = (zone: string) => /^rm\d+$/.test(zone);

@@ -403,6 +403,8 @@ type RoomOwnRow = Omit<RoomRow, 'deleted_at'> & {
   owner: string | null;
   locked: number;
   plate: string;
+  voice: string;
+  auto_mute: number;
   owner_name: string | null;
 };
 /** Ownership fields go on the wire only when they matter, so rooms without an owner look as they always did. */
@@ -420,10 +422,14 @@ const toRoom = (r: RoomOwnRow): Room => ({
   ...(r.priv && r.owner ? { owner: r.owner, ownerName: r.owner_name ?? '' } : {}),
   ...(r.priv && r.owner && r.locked ? { locked: true } : {}),
   ...(r.priv && r.owner && r.plate ? { plate: r.plate } : {}),
+  ...(r.voice === 'near' ? { voice: 'near' as const } : {}),
+  ...(r.auto_mute ? { autoMute: true } : {}),
 });
 const isLayoutMsg = (m: SpaceClientMsg): m is LayoutMsg =>
-  /^(land|room|corridor|door|wall)\./.test(m.t) && !/^room\.(own|knock|answer)$/.test(m.t);
+  /^(land|room|corridor|door|wall)\./.test(m.t) && !/^room\.(own|knock|answer|voice)$/.test(m.t);
 
+/** What the 'bath' prefab names its room (kept as text: a shipped migration must not follow later renames). */
+const BATH_NAME = 'ห้องน้ำ';
 /** Schema changes after v0, applied in order and recorded in kv('schema'). Never edit a shipped entry. */
 const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
   `ALTER TABLE chat ADD COLUMN file TEXT;
@@ -624,6 +630,23 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
    ALTER TABLE meet_strokes ADD COLUMN room TEXT NOT NULL DEFAULT 'meet';
    CREATE INDEX IF NOT EXISTS meet_chat_room ON meet_chat(room, id);
    CREATE INDEX IF NOT EXISTS meet_strokes_room ON meet_strokes(room, id);`,
+  // room voice: voice = 'room' (everyone inside hears each other) or 'near' (only those in each other's circle),
+  // auto_mute = walking in turns the visitor's mic off
+  // (a function so that running it again, as the migration tests do, finds the columns there and leaves them)
+  (sql) => {
+    const have = new Set(
+      sql
+        .exec<{ name: string }>("SELECT name FROM pragma_table_info('rooms')")
+        .toArray()
+        .map((c) => c.name),
+    );
+    if (!have.has('voice')) sql.exec("ALTER TABLE rooms ADD COLUMN voice TEXT NOT NULL DEFAULT 'room'");
+    if (!have.has('auto_mute')) {
+      sql.exec('ALTER TABLE rooms ADD COLUMN auto_mute INTEGER NOT NULL DEFAULT 0');
+      // bathrooms built before this existed ask for it too; only here, once, so a bath where someone later turned it off stays off
+      sql.exec('UPDATE rooms SET auto_mute = 1 WHERE priv = 0 AND name = ?', BATH_NAME);
+    }
+  },
 ];
 /** Layout changes one person may make per minute (kept in memory, per uid). */
 const LAYOUT_OPS_PER_MIN = 20;
@@ -1069,7 +1092,7 @@ export class SpaceDO extends DurableObject<Env> {
       land: q<Plot>('SELECT id, x, y, w, h FROM land ORDER BY id'),
       rooms: this.sql
         .exec<RoomOwnRow>(
-          'SELECT r.id, r.name, r.x, r.y, r.w, r.h, r.floor, r.wall, r.priv, r.meet, r.owner, r.locked, r.plate, m.name AS owner_name FROM rooms r LEFT JOIN members m ON m.uid = r.owner WHERE r.deleted_at IS NULL ORDER BY r.id',
+          'SELECT r.id, r.name, r.x, r.y, r.w, r.h, r.floor, r.wall, r.priv, r.meet, r.owner, r.locked, r.plate, r.voice, r.auto_mute, m.name AS owner_name FROM rooms r LEFT JOIN members m ON m.uid = r.owner WHERE r.deleted_at IS NULL ORDER BY r.id',
         )
         .toArray()
         .map(toRoom),
@@ -1772,6 +1795,16 @@ export class SpaceDO extends DurableObject<Env> {
     }
   }
 
+  /** The voice setting of a built room: its owner (a private room) or the staff. */
+  private roomVoiceMessage(ws: WebSocket, me: Peer, m: Extract<SpaceClientMsg, { t: 'room.voice' }>) {
+    const row = this.ownRow(m.id);
+    if (!row) return this.send(ws, { v: 1, t: 'error', code: 'no_room' });
+    if (!this.isStaff(me.uid) && !(row.priv && row.owner === me.uid))
+      return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
+    this.sql.exec('UPDATE rooms SET voice = ?, auto_mute = ? WHERE id = ?', m.voice, m.autoMute ? 1 : 0, row.id);
+    this.ownersChanged(me.sid, row.id);
+  }
+
   /** Is this person walking into a locked room without being let in? A pass is spent when it is used. */
   private mayEnter(uid: string, roomId: number, now: number): boolean {
     const row = this.ownRow(roomId);
@@ -1915,7 +1948,7 @@ export class SpaceDO extends DurableObject<Env> {
           this.dropOrphanDoors(layout);
           roomId = this.sql
             .exec<{ id: number }>(
-              'INSERT INTO rooms(name, x, y, w, h, floor, wall, by, at, priv, meet) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
+              'INSERT INTO rooms(name, x, y, w, h, floor, wall, by, at, priv, meet, auto_mute) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
               p.name,
               rect.x,
               rect.y,
@@ -1927,6 +1960,7 @@ export class SpaceDO extends DurableObject<Env> {
               now,
               p.private ? 1 : 0,
               p.meeting ? 1 : 0,
+              p.autoMute ? 1 : 0,
             )
             .one().id;
           for (const w of prefabWalls(p, m.x, m.y))
@@ -2007,7 +2041,7 @@ export class SpaceDO extends DurableObject<Env> {
             const q = planRoom(pr)!;
             const id = this.sql
               .exec<{ id: number }>(
-                'INSERT INTO rooms(name, x, y, w, h, floor, wall, by, at, priv, meet) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
+                'INSERT INTO rooms(name, x, y, w, h, floor, wall, by, at, priv, meet, auto_mute) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
                 q.name,
                 q.rect.x,
                 q.rect.y,
@@ -2019,6 +2053,7 @@ export class SpaceDO extends DurableObject<Env> {
                 now,
                 q.p.private ? 1 : 0,
                 q.p.meeting ? 1 : 0,
+                q.p.autoMute ? 1 : 0,
               )
               .one().id;
             first ||= id;
@@ -4810,6 +4845,7 @@ export class SpaceDO extends DurableObject<Env> {
     if (m.t === 'desk.sit' || m.t === 'desk.stand' || m.t === 'desk.own') return this.deskMessage(ws, me, m, now);
     if (isMusicMsg(m)) return this.musicMessage(ws, me, m, now);
     if (m.t === 'room.own') return this.ownMessage(ws, me, m, now);
+    if (m.t === 'room.voice') return this.roomVoiceMessage(ws, me, m);
     if (m.t === 'room.knock') return this.knockMessage(ws, me, m.id, now);
     if (m.t === 'room.answer') return this.answerKnock(ws, me, m, now);
     switch (m.t) {

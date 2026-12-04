@@ -494,6 +494,14 @@ export const SpaceClientSchema = v.variant('t', [
     text: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(PLATE_MAX), v.regex(/^[^\p{Cc}]*$/u))),
     swap: v.optional(v.boolean()),
   }),
+  /** Voice setting of a built room: the room's owner (of a private room) or staff. */
+  v.object({
+    v: V,
+    t: v.literal('room.voice'),
+    id: intIn(1, Number.MAX_SAFE_INTEGER),
+    voice: v.picklist(['room', 'near']),
+    autoMute: v.boolean(),
+  }),
   /** Sit at the desk whose office chair is placed furniture `id` ("นั่งทำงาน"), or stand up from it. */
   v.object({ v: V, t: v.literal('desk.sit'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
   v.object({ v: V, t: v.literal('desk.stand') }),
