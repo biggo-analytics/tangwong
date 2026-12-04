@@ -39,6 +39,9 @@ interface Link {
   downTimer?: ReturnType<typeof setTimeout>;
 }
 
+/** A peer stays "talking" this long after the last loud sample (voice comes in bursts; the ring should not blink). */
+const SPEAK_HOLD_MS = 700;
+
 export interface RemoteMedia {
   cam: MediaStream | null;
   screen: MediaStream | null;
@@ -56,6 +59,8 @@ export class Mesh {
   /** Peers whose voice is audible right now (only measured while {@link watchLevels} is on). */
   readonly speaking = signal<ReadonlySet<number>>(new Set());
   private levelTimer: ReturnType<typeof setInterval> | null = null;
+  /** When each peer last measured loud, so a short pause between words does not flicker the ring. */
+  private loudAt = new Map<number, number>();
   private links = new Map<number, Link>();
   private allowed = new Set<number>();
   private hiSent = new Map<number, number>();
@@ -144,22 +149,25 @@ export class Mesh {
 
   /** Measure incoming voice levels a few times a second, for "who is talking" rings. Off when nobody looks. */
   watchLevels(on: boolean) {
-    if (on && !this.levelTimer) this.levelTimer = setInterval(() => this.pollLevels(), 300);
+    if (on && !this.levelTimer) this.levelTimer = setInterval(() => this.pollLevels(), 100);
     if (!on && this.levelTimer) {
       clearInterval(this.levelTimer);
       this.levelTimer = null;
       this.speaking.value = new Set();
+      this.loudAt.clear();
     }
   }
 
   private pollLevels() {
     const now = new Set<number>();
+    const t = Date.now();
     for (const l of this.links.values()) {
       const rx = l.pc.getTransceivers()[0]?.receiver;
       try {
         // RTP contributing sources carry the latest audio level (0..1) without a stats round trip
         const level = rx?.getSynchronizationSources?.()[0]?.audioLevel ?? 0;
-        if (level > 0.03) now.add(l.sid);
+        if (level > 0.03) this.loudAt.set(l.sid, t);
+        if (t - (this.loudAt.get(l.sid) ?? 0) < SPEAK_HOLD_MS) now.add(l.sid);
       } catch {
         // not supported: no rings
       }
@@ -369,6 +377,7 @@ export class Mesh {
     const l = this.links.get(sid);
     if (!l) return;
     this.links.delete(sid);
+    this.loudAt.delete(sid);
     if (l.downTimer) clearTimeout(l.downTimer);
     if (l.connectTimer) clearTimeout(l.connectTimer);
     if (notify) this.house.send({ t: 'rtc', to: sid, data: { kind: 'bye', ...genOf(l) } });
