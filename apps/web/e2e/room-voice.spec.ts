@@ -123,12 +123,15 @@ test('room voice: "ได้ยินคนใกล้ ๆ" keeps the circle in
   await expect(cvA).toHaveAttribute('data-hearing', /^\d+$/);
   await expect(cvB).toHaveAttribute('data-hearing', /^\d+$/);
 
-  // B goes out through the door and A comes to the doorway inside: a few steps apart, but one is out of the room
-  await walk(b, cvB, 'ArrowDown', (_x, y) => y >= DOOR_Y + 14, 8000);
+  // B goes out through the door and A comes to the doorway inside: a few steps apart, but one is out of the room.
+  // Both stop in a narrow band: "walk until past a mark" lets go one slow position read late (WebKit on CI: B went 30 px
+  // past the mark, and A, walking down to within 34 px of him, left the room through the door), so line up on the bands.
+  await lineUp(b, cvB, DOOR_Y + 14, DOOR_Y + 20, 'y');
   await expect(cvB).not.toHaveAttribute('data-zone', 'rm1');
   await lineUp(a, cvA, DOOR_X - 5, DOOR_X + 5);
   const [ox, oy] = await me(cvB);
-  await walk(a, cvA, 'ArrowDown', (x, y) => Math.hypot(x - ox, y - oy) < 34, 6000, false);
+  // the room's floor ends at DOOR_Y (the bottom wall's row): stay above it, within 34 px of B
+  await lineUp(a, cvA, oy - 30, DOOR_Y - 3, 'y');
   await expect(cvA).toHaveAttribute('data-zone', 'rm1');
   expect(Math.hypot(...((await me(cvA)).map((v, i) => v - [ox, oy][i]!) as [number, number]))).toBeLessThan(40);
   await a.waitForTimeout(1200);
