@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { closePeople, lineUp, twoInHouse } from './helpers';
+import { closePeople, gamesTab, lineUp, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -16,6 +16,7 @@ test('เข้าวง from the spawn point opens the game without moving; a f
   const cvB = b.locator('#wc');
   const before = await cv.getAttribute('data-me');
 
+  await gamesTab(a); // the tables are listed in the วงเกม tab of the side panel (#39)
   await a.locator('article.wong', { hasText: 'ป๊อกเด้ง' }).first().getByRole('button', { name: /^เข้า/ }).click();
   const table = a.getByRole('region', { name: 'วงป๊อกเด้ง' });
   await expect(table).toBeVisible();
@@ -55,6 +56,7 @@ test('เข้าวง from the spawn point opens the game without moving; a f
   await expect(cvB).toHaveAttribute('data-hearing', '');
   const away = await cvB.getAttribute('data-me');
   // seated at the same table, the two hear each other from across the house
+  await gamesTab(b);
   await b.locator('article.wong', { hasText: 'ป๊อกเด้ง' }).first().getByRole('button', { name: /^เข้า/ }).click();
   await expect(tableB).toBeVisible();
   await tableB.getByRole('button', { name: /นั่งลงเล่น/ }).click();
