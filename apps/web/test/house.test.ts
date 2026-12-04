@@ -290,6 +290,32 @@ describe('HouseSession keep-alive and tab id', () => {
   });
 });
 
+describe('HouseSession coming back to the tab', () => {
+  it('keeps an open socket on a computer however long the tab was hidden, but starts fresh on a phone', () => {
+    const h = new HouseSession('abcdefghij', 'me');
+    h.connect();
+    FakeWebSocket.instances[0]!.open();
+    // a computer: the hidden tab kept running, so the open socket is alive (a fresh one would drop the music)
+    h.wake(10 * 60_000, false);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    // a short absence on a phone keeps it too
+    h.wake(5_000, true);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    // a long absence on a phone: the socket may be silently dead, so a new one
+    h.wake(60_000, true);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    expect(FakeWebSocket.instances[0]!.readyState).toBe(FakeWebSocket.CLOSED);
+  });
+
+  it('reconnects at once on a computer when the socket is gone', () => {
+    const h = new HouseSession('abcdefghij', 'me');
+    h.connect();
+    FakeWebSocket.instances[0]!.close(1006);
+    h.wake(60_000, false);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+  });
+});
+
 describe('HouseSession history paging', () => {
   const m = (id: number) => ({ id, uid: 'ux', name: 'ต้น', text: `m${id}`, scope: 'all' as const, at: id });
   const open = () => {

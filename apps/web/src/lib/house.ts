@@ -363,12 +363,14 @@ export class HouseSession {
   /**
    * The page is back on screen (or back online). Phones freeze background tabs, so the socket may be gone
    * or silently dead: reconnect at once instead of waiting out the backoff, and after a long absence
-   * start a fresh connection even if the old one still looks open.
+   * start a fresh connection even if the old one still looks open. A computer keeps a hidden tab running
+   * (`frozen` false), so an open socket there is alive: a fresh one would only make the house forget me for a
+   * moment (the music stops and reloads, calls start over).
    */
-  wake(awayMs: number) {
+  wake(awayMs: number, frozen = true) {
     if (this.stopped || this.status.value === 'kicked' || this.status.value === 'deleted') return;
     const ws = this.ws;
-    if (ws && ws.readyState <= WebSocket.OPEN && awayMs < 20_000) return;
+    if (ws && ws.readyState <= WebSocket.OPEN && (awayMs < 20_000 || !frozen)) return;
     if (ws) {
       this.ws = null;
       ws.close(1000);

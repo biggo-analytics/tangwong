@@ -6,6 +6,24 @@ import type { LocalMedia } from './media';
 const DEFAULT_ICE: RTCIceServer[] = [{ urls: 'stun:stun.cloudflare.com:3478' }];
 /** Transceiver order is fixed by the offerer: 0 = mic, 1 = camera, 2 = screen. */
 const KINDS = ['audio', 'video', 'video'] as const;
+/** A link that dropped ("disconnected") and has not come back by itself after this long is rebuilt. */
+export const RECOVER_MS = 4000;
+/** At most one rebuild per peer this often, so a peer we cannot reach is not called in a tight loop. */
+const REBUILD_GAP_MS = 5000;
+/**
+ * A link that is still not "connected" this long after it was created is treated like a down one (rebuilt by the
+ * offerer, asked for by the answerer). Each further attempt for the same peer waits longer, so it never loops.
+ */
+export const CONNECT_MS = [4000, 8000, 15000] as const;
+
+const newGen = () => 1 + Math.floor(Math.random() * 0x7ffffffe);
+
+/** The DTLS fingerprint in an SDP: a new one means the offer comes from a new connection, not the one we hold. */
+const fingerprint = (sdp: string | undefined) => sdp?.match(/^a=fingerprint:(.+)$/m)?.[1]?.trim() ?? '';
+
+/** A signal that names another generation than the link we hold belongs to a connection that is gone. */
+const stale = (link: Link, gen: number | undefined) => gen !== undefined && link.gen !== gen;
+const genOf = (link: Link) => (link.gen === undefined ? {} : { gen: link.gen });
 
 interface Link {
   sid: number;
@@ -13,6 +31,12 @@ interface Link {
   offerer: boolean;
   pendingIce: RTCIceCandidateInit[];
   audio: HTMLAudioElement;
+  /** Generation of this connection, chosen by the offerer and carried on every signal (undefined: an old peer). */
+  gen?: number;
+  /** Fires when the link is still not connected a while after it was created (see {@link CONNECT_MS}). */
+  connectTimer?: ReturnType<typeof setTimeout>;
+  /** Set while the link is down and a rebuild is waiting (see {@link Mesh.watchDown}). */
+  downTimer?: ReturnType<typeof setTimeout>;
 }
 
 export interface RemoteMedia {
@@ -35,6 +59,9 @@ export class Mesh {
   private links = new Map<number, Link>();
   private allowed = new Set<number>();
   private hiSent = new Map<number, number>();
+  private rebuiltAt = new Map<number, number>();
+  /** Links made for a peer since one last connected: picks the {@link CONNECT_MS} wait. */
+  private attempts = new Map<number, number>();
   /** The signals not handled yet, in order (see the constructor). */
   private signals: Promise<void> = Promise.resolve();
   private host: HTMLElement;
@@ -52,7 +79,10 @@ export class Mesh {
     house.onRtc = (from, data) => {
       this.signals = this.signals.then(() => this.onSignal(from, data)).catch((e) => console.warn('rtc signal', e));
     };
-    house.onLeave = (sid) => this.drop(sid, false);
+    house.onLeave = (sid) => {
+      this.drop(sid, false);
+      this.attempts.delete(sid);
+    };
     media.onTracks = () => this.syncTracks();
     this.host = document.createElement('div');
     this.host.className = 'rtc-audio';
@@ -68,7 +98,11 @@ export class Mesh {
   update(wanted: Set<number>, allowed: Set<number>) {
     this.allowed = allowed;
     for (const sid of wanted) if (!this.links.has(sid)) this.open(sid);
-    for (const sid of [...this.links.keys()]) if (!allowed.has(sid)) this.drop(sid, true);
+    for (const sid of [...this.links.keys()])
+      if (!allowed.has(sid)) {
+        this.drop(sid, true);
+        this.attempts.delete(sid);
+      }
   }
 
   setVolume(sid: number, v: number) {
@@ -144,21 +178,24 @@ export class Mesh {
     }
   }
 
-  private create(sid: number, offerer: boolean): Link {
+  private create(sid: number, offerer: boolean, gen?: number): Link {
     const pc = new RTCPeerConnection({ iceServers: this.iceServers });
     const audio = new Audio();
     audio.autoplay = true;
     audio.muted = this.muted && !this.talkers.has(sid);
     this.host.append(audio);
-    const link: Link = { sid, pc, offerer, pendingIce: [], audio };
+    const link: Link = { sid, pc, offerer, pendingIce: [], audio, gen: offerer ? newGen() : gen };
     this.links.set(sid, link);
+    const tries = (this.attempts.get(sid) ?? 0) + 1;
+    this.attempts.set(sid, tries);
+    this.armConnect(link, CONNECT_MS[Math.min(tries, CONNECT_MS.length) - 1]!);
     this.setRemote(sid, { cam: null, screen: null, connected: false });
 
     pc.onicecandidate = (e) =>
       this.house.send({
         t: 'rtc',
         to: sid,
-        data: { kind: 'ice', candidate: e.candidate ? (e.candidate.toJSON() as never) : null },
+        data: { kind: 'ice', candidate: e.candidate ? (e.candidate.toJSON() as never) : null, ...genOf(link) },
       });
     pc.ontrack = (e) => {
       const i = pc.getTransceivers().indexOf(e.transceiver);
@@ -172,7 +209,12 @@ export class Mesh {
     pc.onconnectionstatechange = () => {
       const st = pc.connectionState;
       this.setRemote(sid, { connected: st === 'connected' });
-      if (st === 'failed' && offerer) pc.restartIce();
+      if (st === 'connected') {
+        if (link.connectTimer) clearTimeout(link.connectTimer);
+        link.connectTimer = undefined;
+        this.attempts.delete(sid);
+      }
+      this.watchDown(link);
     };
     if (offerer) {
       for (const kind of KINDS) pc.addTransceiver(kind, { direction: 'sendrecv' });
@@ -180,7 +222,8 @@ export class Mesh {
         try {
           await pc.setLocalDescription();
           const d = pc.localDescription;
-          if (d) this.house.send({ t: 'rtc', to: sid, data: { kind: 'sdp', type: 'offer', sdp: d.sdp } });
+          if (d)
+            this.house.send({ t: 'rtc', to: sid, data: { kind: 'sdp', type: 'offer', sdp: d.sdp, ...genOf(link) } });
         } catch {
           // a newer negotiation will follow
         }
@@ -188,6 +231,58 @@ export class Mesh {
       this.syncLink(link);
     }
     return link;
+  }
+
+  /**
+   * A dropped link used to wait for the browser to call it "failed" (about 30 s in Chrome) and then only tried an ICE
+   * restart on the same connection, so a voice that cut out in the middle of a talk often stayed gone. Now a link
+   * that is down for {@link RECOVER_MS} (or failed) is rebuilt from scratch. Only the offerer rebuilds, so the two
+   * sides never both start a new connection at once; the answerer asks it to with "hi" and takes the new offer
+   * in place of its old link (see the fingerprint check in {@link onSignal}).
+   */
+  private watchDown(link: Link) {
+    const st = link.pc.connectionState;
+    const down = st === 'disconnected' || st === 'failed';
+    if (!down) {
+      if (link.downTimer) clearTimeout(link.downTimer);
+      link.downTimer = undefined;
+      return;
+    }
+    if (link.downTimer && st !== 'failed') return;
+    if (link.downTimer) clearTimeout(link.downTimer);
+    link.downTimer = setTimeout(() => this.recover(link), st === 'failed' ? 0 : RECOVER_MS);
+  }
+
+  /** (Re)start the wait for this link to connect; a link that is not connected when it ends goes through {@link recover}. */
+  private armConnect(link: Link, ms: number) {
+    if (link.connectTimer) clearTimeout(link.connectTimer);
+    link.connectTimer = setTimeout(() => this.recover(link), ms);
+  }
+
+  /** The link is down for good or never came up: the offerer starts a new connection, the answerer asks it to. */
+  private recover(link: Link) {
+    link.downTimer = undefined;
+    link.connectTimer = undefined;
+    const { sid, pc } = link;
+    if (this.links.get(sid) !== link) return;
+    const st = pc.connectionState;
+    if (st === 'connected' || st === 'closed') return;
+    if (!link.offerer) {
+      this.house.send({ t: 'rtc', to: sid, data: { kind: 'hi' } });
+      // if the offerer never answers the "hi", ask again later (a rebuild replaces this link and its timer)
+      const tries = this.attempts.get(sid) ?? 1;
+      this.attempts.set(sid, tries + 1);
+      this.armConnect(link, CONNECT_MS[Math.min(tries, CONNECT_MS.length - 1)]!);
+      return;
+    }
+    const wait = (this.rebuiltAt.get(sid) ?? 0) + REBUILD_GAP_MS - Date.now();
+    if (wait > 0) {
+      this.armConnect(link, wait);
+      return;
+    }
+    this.rebuiltAt.set(sid, Date.now());
+    this.drop(sid, false);
+    this.create(sid, true);
   }
 
   private async onSignal(from: number, data: RtcSignal) {
@@ -200,25 +295,48 @@ export class Mesh {
         // (e.g. it arrived before they let us in, as when two people step into a private room together): start over.
         if (link) {
           if (!link.offerer || link.pc.connectionState === 'connected') return;
+          // we just rebuilt this link (our own timer saw it drop too): the new offer is on its way, don't start a third
+          if (Date.now() - (this.rebuiltAt.get(from) ?? 0) < REBUILD_GAP_MS) return;
           this.drop(from, false);
+          this.rebuiltAt.set(from, Date.now());
         }
         this.create(from, true);
         return;
       case 'bye':
+        // a "bye" from a connection we no longer hold must not close the new one
+        if (link && stale(link, data.gen)) return;
         this.drop(from, false);
         return;
       case 'sdp':
         if (data.type === 'offer') {
           if (!ok) return;
           if (link?.offerer) return; // the lower id offers; ignore a stray offer
-          link ??= this.create(from, false);
+          // an offer from a new connection (the offerer rebuilt a dropped link) replaces the one we hold. Only a link
+          // that is down: while two people open the mic at once, the offerer starts over before our answer reaches it
+          // and would take that answer for its new connection, so a link still coming up renegotiates in place.
+          // With a generation on the offer, a new one always replaces the link (and a late answer or candidate of the old
+          // one is then ignored by the offerer / by us). Peers from before generations fall back on the fingerprint.
+          const held = link?.pc.remoteDescription?.sdp;
+          const down = ['disconnected', 'failed', 'closed'].includes(link?.pc.connectionState ?? '');
+          const replaced =
+            data.gen !== undefined
+              ? link?.gen !== data.gen
+              : !!held && down && fingerprint(held) !== fingerprint(data.sdp);
+          if (link && replaced) {
+            this.drop(from, false);
+            link = undefined;
+          }
+          link ??= this.create(from, false, data.gen);
           await link.pc.setRemoteDescription({ type: 'offer', sdp: data.sdp });
           for (const t of link.pc.getTransceivers()) t.direction = 'sendrecv';
           this.syncLink(link);
           await link.pc.setLocalDescription();
           const d = link.pc.localDescription;
-          if (d) this.house.send({ t: 'rtc', to: from, data: { kind: 'sdp', type: 'answer', sdp: d.sdp } });
+          if (d)
+            this.house.send({ t: 'rtc', to: from, data: { kind: 'sdp', type: 'answer', sdp: d.sdp, ...genOf(link) } });
         } else if (link?.offerer) {
+          // an answer to a connection we already dropped (the offer was restarted meanwhile) is not for this one
+          if (stale(link, data.gen)) return;
           // a late or repeated answer (the offer was restarted meanwhile) has nothing to answer: ignore it
           if (link.pc.signalingState !== 'have-local-offer') return;
           await link.pc.setRemoteDescription({ type: 'answer', sdp: data.sdp });
@@ -226,7 +344,7 @@ export class Mesh {
         for (const c of link.pendingIce.splice(0)) await link.pc.addIceCandidate(c).catch(() => undefined);
         return;
       case 'ice':
-        if (!link) return;
+        if (!link || stale(link, data.gen)) return;
         if (!data.candidate) return;
         if (link.pc.remoteDescription)
           await link.pc.addIceCandidate(data.candidate as RTCIceCandidateInit).catch(() => undefined);
@@ -251,7 +369,9 @@ export class Mesh {
     const l = this.links.get(sid);
     if (!l) return;
     this.links.delete(sid);
-    if (notify) this.house.send({ t: 'rtc', to: sid, data: { kind: 'bye' } });
+    if (l.downTimer) clearTimeout(l.downTimer);
+    if (l.connectTimer) clearTimeout(l.connectTimer);
+    if (notify) this.house.send({ t: 'rtc', to: sid, data: { kind: 'bye', ...genOf(l) } });
     l.pc.close();
     l.audio.srcObject = null;
     l.audio.remove();

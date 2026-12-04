@@ -538,6 +538,8 @@ export class World {
   private lastSig = '';
   private lastState = '';
   private lastVoice = 0;
+  /** Runs the voice pass while the tab is hidden: the frame loop stops there, and a stale list would refuse calls. */
+  private hiddenVoice = 0;
   private flying: Flying[] = [];
   private videos = new Map<string, HTMLVideoElement>();
   private videoHost: HTMLElement;
@@ -726,6 +728,11 @@ export class World {
 
   start() {
     this.resize();
+    // A hidden tab gets no animation frames, so the voice pass would freeze with the list of people allowed to call
+    // in: a friend whose link drops (or who reconnects) could not call back until I return. Keep it going on a timer.
+    this.hiddenVoice = window.setInterval(() => {
+      if (document.hidden) this.voice();
+    }, 1000);
     const loop = (now: number) => {
       const dt = Math.min(0.05, (now - this.last) / 1000);
       // the wait after a painted frame is what that paint cost the browser (it paints a canvas after our callback returns)
@@ -768,6 +775,7 @@ export class World {
 
   stop() {
     cancelAnimationFrame(this.raf);
+    clearInterval(this.hiddenVoice);
     this.ro.disconnect();
     for (const f of this.cleanup) f();
     this.videoHost.remove();

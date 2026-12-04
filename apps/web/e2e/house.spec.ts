@@ -90,6 +90,9 @@ test('two friends meet in a house: invite, presence, chat, board, schedule, voic
     ),
   );
   expect(audio).toBe(true);
+  // Chrome's fake microphone plays a tone (WebKit's is silent), so B sees A talking: a green ring and "กำลังพูด"
+  if (test.info().project.name === 'chrome')
+    await expect(b.locator('.person.talking', { hasText: 'ต้น' })).toContainText('กำลังพูด', { timeout: 20_000 });
 
   // a round of pok deng: B sits as dealer with a bot, plays to the end
   await b.getByRole('button', { name: 'ตั้งวง', exact: true }).click();

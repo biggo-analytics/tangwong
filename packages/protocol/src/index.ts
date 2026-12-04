@@ -117,14 +117,21 @@ const IceSchema = v.object({
   sdpMLineIndex: v.optional(v.nullable(intIn(0, 64))),
   usernameFragment: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(256)))),
 });
+/**
+ * Generation of one connection: the offerer picks it when it creates the peer connection and every signal for that
+ * connection carries it, so a late answer, candidate or bye from a connection that was already dropped is told apart
+ * from the new one. Optional so a client from before it existed still works (no gen = accepted as before).
+ */
+const RtcGen = v.optional(intIn(1, 2_147_483_647));
 export const RtcSignalSchema = v.variant('kind', [
   v.object({
     kind: v.literal('sdp'),
     type: v.picklist(['offer', 'answer']),
     sdp: v.pipe(v.string(), v.maxLength(15_000)),
+    gen: RtcGen,
   }),
-  v.object({ kind: v.literal('ice'), candidate: v.nullable(IceSchema) }),
-  v.object({ kind: v.literal('bye') }),
+  v.object({ kind: v.literal('ice'), candidate: v.nullable(IceSchema), gen: RtcGen }),
+  v.object({ kind: v.literal('bye'), gen: RtcGen }),
   /** "Please call me": the peer with the lower session id always makes the offer. */
   v.object({ kind: v.literal('hi') }),
 ]);

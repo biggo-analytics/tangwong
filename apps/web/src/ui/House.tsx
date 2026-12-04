@@ -221,6 +221,8 @@ function HouseShell({ view }: { view: HouseView }) {
   const shownStatus = useComputed<Status>(() =>
     house.myDesk.value > 0 && status.value !== 'focus' && status.value !== 'meeting' ? 'work' : status.value,
   );
+  /** I am talking to someone right now (the same test as the green ring on my own map tile). */
+  const meTalking = useComputed(() => mesh.remote.value.size > 0 && media.mic.value && media.level.value > 0.08);
   /** The desk card (a tapped office chair) and where it was tapped. */
   const deskCard = useSignal<{ chair: number; x: number; y: number } | null>(null);
   /** The card of a tapped room name plate, and where it was tapped. */
@@ -398,8 +400,8 @@ function HouseShell({ view }: { view: HouseView }) {
     addEventListener('pointerdown', unlock);
     // phones freeze a tab in the background: coming back reconnects at once and brings the mic back
     let hiddenAt = document.hidden ? Date.now() : 0;
-    const back = (awayMs: number) => {
-      house.wake(awayMs);
+    const back = (awayMs: number, frozen = true) => {
+      house.wake(awayMs, frozen);
       void media.refreshMic();
       mesh.resumeAudio();
     };
@@ -414,7 +416,7 @@ function HouseShell({ view }: { view: HouseView }) {
         }
       } else {
         offScreen.value = false;
-        back(hiddenAt ? Date.now() - hiddenAt : 0);
+        back(hiddenAt ? Date.now() - hiddenAt : 0, dropsInBackground());
         w.pushState();
       }
     };
@@ -1118,9 +1120,11 @@ function HouseShell({ view }: { view: HouseView }) {
   const pipShown = pipOpen.value;
   // (and while I listen to the house music with my mic on, so the music can duck for whoever talks)
   const musicDuck = music.listening.value && media.mic.value;
+  // and whenever I am linked to someone, for the green "กำลังพูด" ring on the map and in the side panel
+  const linked = mesh.remote.value.size > 0;
   useEffect(() => {
-    mesh.watchLevels(inMeeting || tableOpen || pipShown || musicDuck);
-  }, [inMeeting, tableOpen, pipShown, musicDuck]);
+    mesh.watchLevels(inMeeting || tableOpen || pipShown || musicDuck || linked);
+  }, [inMeeting, tableOpen, pipShown, musicDuck, linked]);
   // the mini window pops out by itself when I switch to another tab with my mic on, and closes when I come back
   const pipPropsRef = useRef(pipProps);
   pipPropsRef.current = pipProps;
@@ -1202,7 +1206,7 @@ function HouseShell({ view }: { view: HouseView }) {
   const roomPeople = (zid: string, people: typeof ents) => (
     <ul class="people">
       {roomOf(zone.id) === zid && (
-        <li class="person">
+        <li class={`person${meTalking.value ? ' talking' : ''}`}>
           <Portrait pid={myPid} />
           <div class="pinfo">
             <b>
@@ -1210,39 +1214,50 @@ function HouseShell({ view }: { view: HouseView }) {
               <em>คุณ</em>
               {media.fx.value && <FxBadge fx={media.fx.value} />}
             </b>
-            <span>{label.value || STATUS_TEXT[shownStatus.value]}</span>
+            <span>{meTalking.value ? 'กำลังพูด' : label.value || STATUS_TEXT[shownStatus.value]}</span>
           </div>
           <span class="sdot" style={{ background: STATUS_HEX[shownStatus.value] }} />
         </li>
       )}
-      {people.map((e) => (
-        <li class="person" key={e.sid}>
-          <button
-            type="button"
-            class="person-btn"
-            onClick={(ev) => {
-              const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
-              person.value = { sid: e.sid, x: r.right, y: r.top };
-            }}
-          >
-            <Portrait pid={ensurePerson(e.uid, e.name, e.look)} />
-            <div class="pinfo">
-              <b>
-                {e.name}
-                {e.role !== 'member' && <em>{e.role === 'owner' ? 'เจ้าของ' : 'ผู้ช่วย'}</em>}
-                {e.fx && <FxBadge fx={e.fx} />}
-              </b>
-              <span>
-                {e.label || (STATUS_TEXT[e.status] ?? '')}
-                {e.call ? ' · ในคอล' : ''}
-              </span>
-            </div>
-          </button>
-          <span class={`pstat ${e.mic ? '' : 'off'}`} title={e.mic ? 'เปิดไมค์' : 'ปิดไมค์'}>
-            <Icon name={e.mic ? 'mic' : 'micOff'} />
-          </span>
-        </li>
-      ))}
+      {people.map((e) => {
+        const talking = e.mic && mesh.speaking.value.has(e.sid);
+        return (
+          <li class={`person${talking ? ' talking' : ''}`} key={e.sid}>
+            <button
+              type="button"
+              class="person-btn"
+              onClick={(ev) => {
+                const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+                person.value = { sid: e.sid, x: r.right, y: r.top };
+              }}
+            >
+              <Portrait pid={ensurePerson(e.uid, e.name, e.look)} />
+              <div class="pinfo">
+                <b>
+                  {e.name}
+                  {e.role !== 'member' && <em>{e.role === 'owner' ? 'เจ้าของ' : 'ผู้ช่วย'}</em>}
+                  {e.fx && <FxBadge fx={e.fx} />}
+                </b>
+                <span>
+                  {talking ? 'กำลังพูด' : e.label || (STATUS_TEXT[e.status] ?? '')}
+                  {e.call ? ' · ในคอล' : ''}
+                </span>
+              </div>
+            </button>
+            <span class={`pstat ${e.mic ? '' : 'off'}`} title={talking ? 'กำลังพูด' : e.mic ? 'เปิดไมค์' : 'ปิดไมค์'}>
+              {talking ? (
+                <span class="talk-bars" aria-hidden="true">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+              ) : (
+                <Icon name={e.mic ? 'mic' : 'micOff'} />
+              )}
+            </span>
+          </li>
+        );
+      })}
     </ul>
   );
 
