@@ -4,10 +4,10 @@
 # When there are more maintainers, create a team (for example @biggo-analytics/tangwong-maintainers),
 # give it write access to the repository and replace the names below with the team.
 
-*                       @chaiyaphum
+*                       @chaiyaphum @kitty301
 
 # Delivery and secrets: changes here decide what reaches production.
-/.github/               @chaiyaphum
-/apps/worker/wrangler.jsonc @chaiyaphum
-/scripts/               @chaiyaphum
-/SECURITY.md            @chaiyaphum
+/.github/               @chaiyaphum @kitty301
+/apps/worker/wrangler.jsonc @chaiyaphum @kitty301
+/scripts/               @chaiyaphum @kitty301
+/SECURITY.md            @chaiyaphum @kitty301
