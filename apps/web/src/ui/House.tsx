@@ -864,8 +864,11 @@ function HouseShell({ view }: { view: HouseView }) {
     return room ? roomZone(room.id) : null;
   })();
   useEffect(() => {
-    world?.setLayout(layoutNow);
-  }, [world, layoutNow]);
+    // The house's layout as it is when this runs, not the one this render saw: a welcome can land between the render and
+    // its effects (WebKit, slow), and then `layoutNow` is the empty layout from before it. Pushing that onto the world
+    // would "unstick" a person the welcome had just put at the wing's spawn, off the land of an empty map.
+    world?.setLayout(house.layout.value);
+  }, [world, layoutNow, house]);
 
   const zone = world?.zone.value ?? A.UNDER;
   const near = world?.nearby.value ?? [];

@@ -1,14 +1,20 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { planById, planRoom } from '@tangwong/protocol';
-import { closePeople, houseTool, settledView, twoInHouse } from './helpers';
+import { planBounds, planById, planRoom } from '@tangwong/protocol';
+import { closePeople, DEFAULT_MAP, houseTool, removeWing, settledView, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
 // pictures of the placed plan (look at them after changing the plan or a template)
-const plan = planById('office-wing')!;
+// (the plan of the house's map: v1 east of the built-in meeting room, v2 ringed round the smaller house)
+const plan = planById('office-wing', DEFAULT_MAP)!;
 const rooms = plan.rooms.map((r) => planRoom(r)!);
 const pieces = rooms.reduce((n, q) => n + q.pieces.length, 0);
-const BOX = '59,8,136,30';
+const wing = planBounds(plan);
+const BOX = `${wing.x},${wing.y},${wing.w},${wing.h}`;
+// the middle of the plan, in tiles
+const MID = { x: Math.round(wing.x + wing.w / 2), y: Math.round(wing.y + wing.h / 2) };
+// where a room of her own goes to be in the way of the office: v1 east of the house, v2 on the office's own spot
+const OFFICE = rooms[0]!.rect;
 
 /** Client coordinates of the middle of a map tile; waits until the camera has stopped gliding. */
 async function tilePt(cv: Locator, tx: number, ty: number) {
@@ -67,6 +73,8 @@ test('office wing: one card places the whole plan on fresh land, doors open onto
   test.setTimeout(240_000);
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านผังออฟฟิศ');
+  // (a new v2 house starts with the wing placed: these specs place it themselves)
+  if (DEFAULT_MAP === 'v2') await removeWing(a, b);
   // wide enough for the whole 100-tile wing at the farthest zoom (1 map px = 1 screen px)
   await a.setViewportSize({ width: 2400, height: 900 });
   const cv = a.locator('#wc');
@@ -94,20 +102,21 @@ test('office wing: one card places the whole plan on fresh land, doors open onto
     await expect(c).toHaveAttribute('data-corridors', String(plan.corridors.length));
     await expect(c).toHaveAttribute('data-decor', String(pieces));
   }
-  // every room has exactly one doorway: 8 on the north wall of the south row ("n"), 3 + 4 on the south wall ("s")
+  // every room has exactly one doorway: v1 has 4 on the north wall ("n") and 7 on the south wall ("s"); v2 has 2 on the
+  // north wall (work rooms 7 and 8), 2 on the side walls (pantry, bath) and 8 on the south wall
   const doors = ((await cvB.getAttribute('data-doors')) ?? '').split(';');
-  expect(doors).toHaveLength(11);
-  expect(doors.filter((d) => d.startsWith('n'))).toHaveLength(4);
-  expect(doors.filter((d) => d.startsWith('s'))).toHaveLength(7);
+  expect(doors).toHaveLength(plan.rooms.length);
+  expect(doors.filter((d) => d.startsWith('n'))).toHaveLength(DEFAULT_MAP === 'v2' ? 2 : 4);
+  expect(doors.filter((d) => d.startsWith('s'))).toHaveLength(DEFAULT_MAP === 'v2' ? 8 : 7);
   await expect(cv).toHaveAttribute('data-ghost', '');
 
   // the whole wing from far away, then close up
   await a.getByRole('button', { name: 'เลื่อนดูแผนที่' }).click();
-  await centerOn(a, cv, 130, 22);
+  await centerOn(a, cv, MID.x, MID.y);
   await a.waitForTimeout(500);
   // the whole wing in one picture: a window wide enough for all 136 tiles beside the side panels
   await a.setViewportSize({ width: 3300, height: 900 });
-  await centerOn(a, cv, 127, 22);
+  await centerOn(a, cv, MID.x, MID.y);
   await a.waitForTimeout(800);
   await a.setViewportSize({ width: 2400, height: 900 });
   await cv.hover();
@@ -126,19 +135,24 @@ test('office wing: when something is in the way the ghost is red with the reason
 }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านผังติด');
+  // (a new v2 house starts with the wing placed: these specs place it themselves)
+  if (DEFAULT_MAP === 'v2') await removeWing(a, b);
   await a.setViewportSize({ width: 2400, height: 900 });
   const cv = a.locator('#wc');
   // land of her own is fine (the plan adds the rest), but a room of hers where the office goes is in the way
-  await addLand(a, 59, 8, 30, 24);
+  await addLand(a, OFFICE.x - 2, OFFICE.y, 30, DEFAULT_MAP === 'v2' ? 18 : 24);
   await expect(cv).toHaveAttribute('data-land', '1');
-  await a.evaluate(async () => {
-    const id = location.pathname.split('/')[2];
-    const ws = new WebSocket(`${location.origin.replace('http', 'ws')}/api/houses/${id}/ws`);
-    await new Promise((ok) => ws.addEventListener('open', ok, { once: true }));
-    ws.send(JSON.stringify({ v: 1, t: 'room.add', x: 62, y: 10, w: 10, h: 8 }));
-    await new Promise((ok) => setTimeout(ok, 400));
-    ws.close();
-  });
+  await a.evaluate(
+    async ([x, y]) => {
+      const id = location.pathname.split('/')[2];
+      const ws = new WebSocket(`${location.origin.replace('http', 'ws')}/api/houses/${id}/ws`);
+      await new Promise((ok) => ws.addEventListener('open', ok, { once: true }));
+      ws.send(JSON.stringify({ v: 1, t: 'room.add', x, y, w: 10, h: 8 }));
+      await new Promise((ok) => setTimeout(ok, 400));
+      ws.close();
+    },
+    [OFFICE.x + 1, OFFICE.y + 2],
+  );
   await expect(cv).toHaveAttribute('data-rooms', '1');
   const panel = await openPlanCard(a);
   await panel.locator(`[data-plan="${plan.id}"]`).click();
@@ -153,6 +167,8 @@ test('office wing: when something is in the way the ghost is red with the reason
 test('office wing: the bar after placing takes the whole plan back in one tap, for everyone', async ({ browser }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านผังเลิกวาง');
+  // (a new v2 house starts with the wing placed: these specs place it themselves)
+  if (DEFAULT_MAP === 'v2') await removeWing(a, b);
   const cv = a.locator('#wc');
   const cvB = b.locator('#wc');
   const panel = await openPlanCard(a);
@@ -172,5 +188,44 @@ test('office wing: the bar after placing takes the whole plan back in one tap, f
   // and the same plan can be placed again
   await panel.locator(`[data-plan="${plan.id}"]`).click();
   await expect(cv).toHaveAttribute('data-ghost', `plan:${BOX}:ok:1`);
+  expect(errors).toEqual([]);
+});
+
+test('office wing (map v2): a new house starts with the whole wing placed, arrivals stand at its junction, and without the wing at the map spawn', async ({
+  browser,
+}) => {
+  test.skip(DEFAULT_MAP !== 'v2', 'the wing is for houses made with map v2');
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านผังจุดเกิด', undefined, DEFAULT_MAP, true);
+  const cv = a.locator('#wc');
+  const cvB = b.locator('#wc');
+  const stand = async (c: Locator) => ((await c.getAttribute('data-me')) ?? '').split(',').map(Number);
+  // already placed at creation, exactly the plan: rooms, land, corridors and furniture
+  for (const c of [cv, cvB]) {
+    await expect(c).toHaveAttribute('data-rooms', String(plan.rooms.length));
+    await expect(c).toHaveAttribute('data-land', String(plan.land.length));
+    await expect(c).toHaveAttribute('data-corridors', String(plan.corridors.length));
+    await expect(c).toHaveAttribute('data-decor', String(pieces));
+  }
+  // both arrived at (336, -24)
+  await expect.poll(async () => (await stand(cvB))[0]).toBe(336);
+  expect((await stand(cvB))[1]).toBe(-24);
+  // standing on a corridor the location chip says ทางเดิน, not ลานหน้าบ้าน
+  await expect(b.locator('.loc b')).toHaveText('ทางเดิน');
+  await expect.poll(async () => (await stand(cv))[0]).toBe(336);
+  // without the wing: the map's own spawn, inside the under-house
+  await removeWing(a);
+  await b.reload();
+  await expect(cvB).toHaveAttribute('data-me', /^40\d,\d+/);
+  // and back: the plan card places it again, and a person who comes in now arrives at the junction
+  const panel = await openPlanCard(a);
+  await panel.locator(`[data-plan="${plan.id}"]`).click();
+  await a.waitForTimeout(1500);
+  await panel.getByRole('button', { name: 'ยืนยัน', exact: true }).click();
+  await expect(cvB).toHaveAttribute('data-rooms', String(plan.rooms.length));
+  await b.reload();
+  await expect(cvB).toHaveAttribute('data-rooms', String(plan.rooms.length));
+  await expect.poll(async () => (await stand(cvB))[0]).toBe(336);
+  expect((await stand(cvB))[1]).toBe(-24);
   expect(errors).toEqual([]);
 });

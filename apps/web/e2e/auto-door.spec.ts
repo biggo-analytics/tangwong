@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { planById } from '@tangwong/protocol';
-import { closePeople, houseTool, lineUp, settledView, twoInHouse } from './helpers';
+import { houseRect, planById } from '@tangwong/protocol';
+import { closePeople, DEFAULT_MAP, houseTool, lineUp, removeWing, settledView, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -93,7 +93,16 @@ async function walk(page: Page, cv: Locator, key: string, until: (x: number, y: 
 }
 
 /** The room sits at tile (60, 2), 11 × 10: its door is the 2 tiles at x 64..65 in the bottom wall, in the tall face below. */
-const ROOM = { x: 60, y: 2 };
+// (on map v2 the room stands on the land just above the house, its door straight over the entrance in the back wall
+// (x 384..432), so a person walks up out of the under-house and through the door; on v1 it stands east of the house)
+const V2 = DEFAULT_MAP === 'v2';
+const HOUSE_W = houseRect({ map: DEFAULT_MAP }).w;
+const ROOM = V2 ? { x: 21, y: -12 } : { x: HOUSE_W + 1, y: 2 };
+const LAND = V2 ? { x: 19, y: -14, w: 15, h: 14 } : { x: HOUSE_W, y: 0, w: 64, h: 30 };
+/** The zone of someone standing in front of the door: the yard on v1, the under-house on v2. */
+// (a room's zone is rm<id>; on v2 the removed wing used the first ids)
+const ROOM_ZONE = V2 ? /^rm\d+$/ : 'rm1';
+const OUTSIDE = V2 ? 'under' : 'yard';
 const DOOR_X = (ROOM.x + 5) * 16;
 /** The top of the tall face = the cap line of the door (the room's bottom edge). */
 const FACE_TOP = (ROOM.y + 10) * 16;
@@ -101,7 +110,7 @@ const FACE_TOP = (ROOM.y + 10) * 16;
 const doorFrame = async (cv: Locator) => Number(((await cv.getAttribute('data-doorf')) ?? '').split(':')[1] ?? 0);
 
 async function placeRoom(a: Page, cv: Locator, cvB: Locator) {
-  await addLand(a, 59, 0, 64, 30);
+  await addLand(a, LAND.x, LAND.y, LAND.w, LAND.h);
   await expect(cv).toHaveAttribute('data-land', '1');
   await expect(cvB).toHaveAttribute('data-land', '1');
   await houseTool(a, 'สร้างห้อง');
@@ -127,15 +136,18 @@ test('an unlocked door opens when someone comes near, lets them through, closes 
   test.setTimeout(240_000);
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านประตูอัตโนมัติ');
+  // (a new v2 house starts with the wing placed: this spec starts from bare land)
+  if (DEFAULT_MAP === 'v2') await removeWing(a, b);
   const cv = a.locator('#wc');
   const cvB = b.locator('#wc');
   await placeRoom(a, cv, cvB);
   // the door is shut and the face under the room is a wall: nobody has come near
-  await expect(cv).toHaveAttribute('data-doorf', '1s:0');
-  await expect(cvB).toHaveAttribute('data-doorf', '1s:0');
+  await expect(cv).toHaveAttribute('data-doorf', /^\d+s:0$/);
+  await expect(cvB).toHaveAttribute('data-doorf', /^\d+s:0$/);
 
   // the friend stands within the house's interest radius (640 px) of the door: positions are only sent to those near
-  await walk(b, cvB, 'ArrowRight', (x) => x >= 640);
+  // (a v2 house is narrower and its spawn is already within it)
+  if (DEFAULT_MAP === 'v1') await walk(b, cvB, 'ArrowRight', (x) => x >= 640);
   // A walks to the door (the way the owner's room spec does: along the yard, then up under the door)
   await lineUp(a, cv, DOOR_X - 5, DOOR_X + 5);
   await a.keyboard.down('ArrowUp');
@@ -152,12 +164,12 @@ test('an unlocked door opens when someone comes near, lets them through, closes 
   // it opened by itself while A came up to it
   expect(Math.max(...seen)).toBe(7);
   // and the friend, far away, sees the same door open from A's position
-  await expect(cvB).toHaveAttribute('data-doorf', '1s:7');
+  await expect(cvB).toHaveAttribute('data-doorf', /^\d+s:7$/);
   await a.waitForTimeout(250);
 
   // A walks through: up into the doorway and on into the room
   await walk(a, cv, 'ArrowUp', () => false, 2500);
-  await expect(cv).toHaveAttribute('data-zone', 'rm1');
+  await expect(cv).toHaveAttribute('data-zone', ROOM_ZONE);
   // standing in the doorway the door stays open (never on someone in it): walk back down into it, slowly
   await a.keyboard.down('ArrowDown');
   const tw = Date.now();
@@ -172,8 +184,8 @@ test('an unlocked door opens when someone comes near, lets them through, closes 
 
   // A goes into the room and away from the door: it closes behind her
   await walk(a, cv, 'ArrowUp', (_x, y) => y <= (ROOM.y + 7) * 16, 5000);
-  await expect(cv).toHaveAttribute('data-doorf', '1s:0', { timeout: 6000 });
-  await expect(cvB).toHaveAttribute('data-doorf', '1s:0');
+  await expect(cv).toHaveAttribute('data-doorf', /^\d+s:0$/, { timeout: 6000 });
+  await expect(cvB).toHaveAttribute('data-doorf', /^\d+s:0$/);
   expect(errors).toEqual([]);
 });
 
@@ -181,25 +193,27 @@ test('a locked door stays shut and solid, and walking into it shows the knock ca
   test.setTimeout(240_000);
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านประตูล็อก');
+  // (a new v2 house starts with the wing placed: this spec starts from bare land)
+  if (DEFAULT_MAP === 'v2') await removeWing(a, b);
   const cv = a.locator('#wc');
   const cvB = b.locator('#wc');
   await placeRoom(a, cv, cvB);
-  const rowA = a.locator('[data-priv="1"]');
+  const rowA = a.locator('[data-priv]');
   await rowA.getByRole('button', { name: /^จองห้อง/ }).click();
   await rowA.getByRole('button', { name: 'ยืนยันจอง' }).click();
-  await expect(cvB).toHaveAttribute('data-plates', '1:open:ห้องของต้น');
+  await expect(cvB).toHaveAttribute('data-plates', /^\d+:open:ห้องของต้น$/);
   await rowA.getByRole('button', { name: 'ล็อก', exact: true }).click();
-  await expect(cvB).toHaveAttribute('data-plates', '1:locked:ห้องของต้น');
+  await expect(cvB).toHaveAttribute('data-plates', /^\d+:locked:ห้องของต้น$/);
 
   // B walks up to the door: it never opens, it is solid, and the knock card comes up
-  await expect(cvB).toHaveAttribute('data-zone', 'yard');
+  await expect(cvB).toHaveAttribute('data-zone', OUTSIDE);
   await lineUp(b, cvB, DOOR_X - 5, DOOR_X + 5);
   // walk up into the door until it holds B and the knock card comes up (a slow browser walks fewer pixels per second,
   // so walking for a fixed time could stop short of the door), then keep pushing a moment: it must still hold
   await b.keyboard.down('Shift');
   await b.keyboard.down('ArrowUp');
   try {
-    await expect(b.locator('[data-bump="1"]')).toBeVisible({ timeout: 25_000 });
+    await expect(b.locator('[data-bump]')).toBeVisible({ timeout: 25_000 });
     await b.waitForTimeout(600);
   } finally {
     await b.keyboard.up('ArrowUp');
@@ -209,15 +223,15 @@ test('a locked door stays shut and solid, and walking into it shows the knock ca
   expect(y).toBeGreaterThan(FACE_TOP + 32);
   expect(await doorFrame(cvB)).toBe(0);
   expect(await doorFrame(cv)).toBe(0);
-  await expect(cvB).not.toHaveAttribute('data-zone', 'rm1');
-  await expect(b.locator('[data-bump="1"]')).toContainText('ห้องของต้นล็อกอยู่');
+  await expect(cvB).not.toHaveAttribute('data-zone', ROOM_ZONE);
+  await expect(b.locator('[data-bump]')).toContainText('ห้องของต้นล็อกอยู่');
   await b.waitForTimeout(500);
 
   // the owner may still go through her own door
   await lineUp(a, cv, DOOR_X - 5, DOOR_X + 5);
   // walk until she is through the door (a slow browser walks fewer pixels per second, so a fixed time is not enough)
   await walk(a, cv, 'ArrowUp', (_x, y) => y < FACE_TOP - 16, 20_000);
-  await expect(cv).toHaveAttribute('data-zone', 'rm1');
+  await expect(cv).toHaveAttribute('data-zone', ROOM_ZONE);
   expect(errors).toEqual([]);
 });
 
@@ -238,22 +252,27 @@ test('the office wing in a fresh house: every room has its tall face and an auto
 }) => {
   test.setTimeout(240_000);
   const errors: string[] = [];
-  const plan = planById('office-wing')!;
+  const plan = planById('office-wing', DEFAULT_MAP)!;
   const { a } = await twoInHouse(browser, errors, 'บ้านผังประตู');
+  // (a new v2 house starts with the wing placed: this spec starts from bare land)
+  if (DEFAULT_MAP === 'v2') await removeWing(a);
   await a.setViewportSize({ width: 2400, height: 900 });
   const cv = a.locator('#wc');
   await sendOnce(a, { t: 'room.plan', plan: plan.id });
   await expect(cv).toHaveAttribute('data-rooms', String(plan.rooms.length));
-  // 11 doors, each one an automatic door in a shut state
+  // one automatic door per room with a door on its north or south wall (11 in v1, 10 in v2), each one an automatic door in a shut state
   const frames = ((await cv.getAttribute('data-doorf')) ?? '').split(';');
-  expect(frames).toHaveLength(11);
+  // (v2's pantry and bath open on their side walls: those two doors are plain doorways, not automatic ones)
+  expect(frames).toHaveLength(plan.rooms.length - (V2 ? 2 : 0));
   expect(frames.every((f) => f.endsWith(':0'))).toBe(true);
-  expect(frames.filter((f) => f.includes('s:'))).toHaveLength(7);
-  expect(frames.filter((f) => f.includes('n:'))).toHaveLength(4);
+  expect(frames.filter((f) => f.includes('s:'))).toHaveLength(V2 ? 8 : 7);
+  expect(frames.filter((f) => f.includes('n:'))).toHaveLength(V2 ? 2 : 4);
 
   await houseTool(a, 'สร้างห้อง');
   await a.getByRole('button', { name: 'เลื่อนดูแผนที่' }).click();
-  await centerOn(a, cv, 108, 24);
+  // the middle of the wing in v1 (108, 24); in v2 the top corridor under the work rooms
+  const mid = V2 ? { x: 18, y: -20 } : { x: 108, y: 24 };
+  await centerOn(a, cv, mid.x, mid.y);
   await a.waitForTimeout(600);
   // close up on the corridor: an upper room's door (south) and the lower room's door (north) face each other
   await cv.hover();
@@ -262,7 +281,7 @@ test('the office wing in a fresh house: every room has its tall face and an auto
     await a.mouse.wheel(0, -120);
     await a.waitForTimeout(150);
   }
-  await centerOn(a, cv, 115, 24);
+  await centerOn(a, cv, mid.x + 7, mid.y);
   await a.waitForTimeout(600);
   expect(errors).toEqual([]);
 });

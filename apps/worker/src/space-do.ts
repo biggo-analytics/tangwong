@@ -94,7 +94,6 @@ import {
   legacySet,
   loanText,
   MAP_LATEST,
-  MAP_SPAWN,
   MAX_CHANNELS,
   MAX_DECOR,
   MAX_GROUP,
@@ -128,6 +127,7 @@ import {
   PASS_MS,
   type PeerInfo,
   type Pin,
+  type Plan,
   type Plot,
   POKE_GAP_MS,
   PUSH_MAX_PER_HOUSE,
@@ -159,6 +159,7 @@ import {
   type SpaceServerMsg,
   STALE_MS,
   type Stroke,
+  spawnOf,
   TAB_ID_RE,
   type TableConf,
   type TableReport,
@@ -756,6 +757,74 @@ export class SpaceDO extends DurableObject<Env> {
     });
   }
 
+  /**
+   * Put a whole plan in the house: land, corridors, every room with its walls, doors and furniture (the caller wraps it in a
+   * transaction and has checked it with checkPlan). Everything is made by this person. Returns the first room's id and the
+   * new furniture's ids.
+   */
+  private insertPlan(plan: Plan, layout: Layout, uid: string, now: number): { first: number; placed: number[] } {
+    const placed: number[] = [];
+    let first = 0;
+    this.dropOrphanDoors(layout);
+    for (const r of planLand(layout, plan))
+      this.sql.exec('INSERT INTO land(x, y, w, h, by, at) VALUES (?, ?, ?, ?, ?, ?)', r.x, r.y, r.w, r.h, uid, now);
+    // (a corridor of the same size at the same place, left by an earlier placement, is not added twice)
+    for (const r of plan.corridors.filter(
+      (r) => !layout.corridors.some((c) => c.x === r.x && c.y === r.y && c.w === r.w && c.h === r.h),
+    ))
+      this.sql.exec(
+        'INSERT INTO corridors(x, y, w, h, floor, by, at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        r.x,
+        r.y,
+        r.w,
+        r.h,
+        0,
+        uid,
+        now,
+      );
+    for (const pr of plan.rooms) {
+      const q = planRoom(pr)!;
+      const id = this.sql
+        .exec<{ id: number }>(
+          'INSERT INTO rooms(name, x, y, w, h, floor, wall, by, at, priv, meet, auto_mute) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
+          q.name,
+          q.rect.x,
+          q.rect.y,
+          q.rect.w,
+          q.rect.h,
+          q.p.floor,
+          q.p.wall,
+          uid,
+          now,
+          q.p.private ? 1 : 0,
+          q.p.meeting ? 1 : 0,
+          q.p.autoMute ? 1 : 0,
+        )
+        .one().id;
+      first ||= id;
+      for (const w of q.walls)
+        this.sql.exec('INSERT INTO walls(x, y, w, h, by, at) VALUES (?, ?, ?, ?, ?, ?)', w.x, w.y, w.w, w.h, uid, now);
+      for (const d of q.doors)
+        this.sql.exec('INSERT INTO doors(x, y, w, h, by, at) VALUES (?, ?, ?, ?, ?, ?)', d.x, d.y, d.w, d.h, uid, now);
+      for (const f of q.pieces)
+        placed.push(
+          this.sql
+            .exec<{ id: number }>(
+              'INSERT INTO decor(item, x, y, turn, flip, w, h, by, at) VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?) RETURNING id',
+              f.item,
+              f.x,
+              f.y,
+              f.turn,
+              f.flip ? 1 : 0,
+              uid,
+              now,
+            )
+            .one().id,
+        );
+    }
+    return { first, placed };
+  }
+
   async create(p: {
     id: string;
     name: string;
@@ -775,6 +844,9 @@ export class SpaceDO extends DurableObject<Env> {
         JSON.stringify(p.owner.look),
         house.created,
       );
+      // a new map v2 house starts with the office wing already placed, as if its owner had placed the plan
+      if (this.mapVer() === 'v2')
+        this.insertPlan(planById('office-wing', 'v2')!, this.layout(), p.owner.uid, house.created);
     });
     await this.touch(house.created);
     return this.view(p.owner.uid);
@@ -2051,101 +2123,21 @@ export class SpaceDO extends DurableObject<Env> {
       }
       case 'room.plan': {
         this.forgetOldRooms(now);
-        const plan = planById(m.plan);
+        const plan = planById(m.plan, this.mapVer());
         const c = checkPlan(layout, this.anchors(), m, MAX_DECOR);
         if (!c.ok || !plan) return this.layoutError(ws, c.ok ? 'bad_prefab' : c.reason);
-        const placed: number[] = [];
+        // all in one transaction, or nothing
         let first = 0;
-        // land, corridors, every room with its walls, doors and furniture: all in one transaction, or nothing
+        let placed: number[] = [];
         this.ctx.storage.transactionSync(() => {
-          this.dropOrphanDoors(layout);
-          for (const r of planLand(layout, plan))
-            this.sql.exec(
-              'INSERT INTO land(x, y, w, h, by, at) VALUES (?, ?, ?, ?, ?, ?)',
-              r.x,
-              r.y,
-              r.w,
-              r.h,
-              me.uid,
-              now,
-            );
-          // (a corridor of the same size at the same place, left by an earlier placement, is not added twice)
-          for (const r of plan.corridors.filter(
-            (r) => !layout.corridors.some((c) => c.x === r.x && c.y === r.y && c.w === r.w && c.h === r.h),
-          ))
-            this.sql.exec(
-              'INSERT INTO corridors(x, y, w, h, floor, by, at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-              r.x,
-              r.y,
-              r.w,
-              r.h,
-              0,
-              me.uid,
-              now,
-            );
-          for (const pr of plan.rooms) {
-            const q = planRoom(pr)!;
-            const id = this.sql
-              .exec<{ id: number }>(
-                'INSERT INTO rooms(name, x, y, w, h, floor, wall, by, at, priv, meet, auto_mute) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
-                q.name,
-                q.rect.x,
-                q.rect.y,
-                q.rect.w,
-                q.rect.h,
-                q.p.floor,
-                q.p.wall,
-                me.uid,
-                now,
-                q.p.private ? 1 : 0,
-                q.p.meeting ? 1 : 0,
-                q.p.autoMute ? 1 : 0,
-              )
-              .one().id;
-            first ||= id;
-            for (const w of q.walls)
-              this.sql.exec(
-                'INSERT INTO walls(x, y, w, h, by, at) VALUES (?, ?, ?, ?, ?, ?)',
-                w.x,
-                w.y,
-                w.w,
-                w.h,
-                me.uid,
-                now,
-              );
-            for (const d of q.doors)
-              this.sql.exec(
-                'INSERT INTO doors(x, y, w, h, by, at) VALUES (?, ?, ?, ?, ?, ?)',
-                d.x,
-                d.y,
-                d.w,
-                d.h,
-                me.uid,
-                now,
-              );
-            for (const f of q.pieces)
-              placed.push(
-                this.sql
-                  .exec<{ id: number }>(
-                    'INSERT INTO decor(item, x, y, turn, flip, w, h, by, at) VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?) RETURNING id',
-                    f.item,
-                    f.x,
-                    f.y,
-                    f.turn,
-                    f.flip ? 1 : 0,
-                    me.uid,
-                    now,
-                  )
-                  .one().id,
-              );
-          }
+          ({ first, placed } = this.insertPlan(plan, layout, me.uid, now));
         });
         done('prefab', first);
         this.broadcast({ v: 1, t: 'decor.batch', decor: this.decorByIds(placed), gone: [] });
         return;
       }
       case 'room.unplan': {
-        const plan = planById(m.plan);
+        const plan = planById(m.plan, this.mapVer());
         if (!plan) return this.layoutError(ws, 'bad_prefab');
         const spots = plan.rooms.map((pr) => planRoom(pr)!.rect);
         const mine = layout.rooms.filter((r) =>
@@ -3550,7 +3542,7 @@ export class SpaceDO extends DurableObject<Env> {
       name,
       look,
       role: row.role,
-      ...MAP_SPAWN[this.mapVer()],
+      ...spawnOf(this.layout()),
       dir: 'down',
       zone: 'yard',
       status: 'free',

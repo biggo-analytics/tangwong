@@ -23,6 +23,7 @@ import {
   toggleDoor,
   withoutOrphanDoors,
 } from './layout';
+import { MAP_SPAWN, type MapVersion, mapOf } from './map';
 
 export type PrefabKind = 'stand' | 'floor' | 'wall';
 export interface PrefabPiece {
@@ -434,6 +435,8 @@ export interface Plan {
   land: TileRect[];
   corridors: TileRect[];
   rooms: PlanRoom[];
+  /** The map version of the house this plan is for (absent: v1, the first house with its built-in meeting room beside it). */
+  map?: MapVersion;
 }
 
 /**
@@ -446,6 +449,8 @@ export interface Plan {
 const PRIVATE_X = [110, 131, 152, 173];
 // a lower room's doorway (in its north wall) faces the door of the upper room across the corridor: both at x 4..5 of the room
 const NORTH_DOOR: TileRect[] = [{ x: 4, y: 0, w: 2, h: 2 }];
+// map v2's plan (below): the 6 work rooms of the top row (11 wide each, side by side)
+const TOP_X = [-15, -4, 7, 18, 29, 40];
 export const PLANS: readonly Plan[] = [
   {
     id: 'office-wing',
@@ -488,8 +493,68 @@ export const PLANS: readonly Plan[] = [
       ),
     ],
   },
+  {
+    id: 'office-wing',
+    map: 'v2',
+    name: 'ผังออฟฟิศทั้งชุด',
+    sub: 'ห้องประชุม ออฟฟิศ 8 ที่นั่ง อยู่เหนือบ้านติดกัน แพนทรีอยู่ปีกซ้าย ห้องน้ำอยู่ปีกขวา ห้องส่วนตัว 8 ห้องล้อมรอบ ใต้ถุนอยู่ล่างสุด',
+    land: [
+      { x: 0, y: -4, w: 37, h: 4 },
+      { x: 0, y: -18, w: 37, h: 14 },
+      { x: 0, y: -32, w: 37, h: 14 },
+      // the two side corridors' strips (the whole height of the block, house edge included)
+      { x: -4, y: -32, w: 4, h: 60 },
+      { x: 37, y: -32, w: 4, h: 60 },
+      // west of the west corridor: work room 7 and the pantry; east of the east one: work room 8 and the bath
+      { x: -15, y: -32, w: 11, h: 46 },
+      { x: 41, y: -32, w: 11, h: 44 },
+      // the pantry's strip, outside the west corridor (the pantry is 14 wide, its face is 2 rows under it)
+      { x: -18, y: 2, w: 3, h: 12 },
+    ],
+    corridors: [
+      // the side corridors, from the top corridor down to the yard level
+      { x: -4, y: -18, w: 4, h: 18 },
+      { x: -4, y: 0, w: 4, h: 28 },
+      { x: 37, y: -18, w: 4, h: 18 },
+      { x: 37, y: 0, w: 4, h: 28 },
+      // the top corridor under the work rooms
+      { x: -15, y: -22, w: 26, h: 4 },
+      { x: 11, y: -22, w: 30, h: 4 },
+      { x: 41, y: -22, w: 11, h: 4 },
+      // between the meeting room and the office (the spawn corridor), and under them, on the house's top edge
+      { x: 20, y: -18, w: 2, h: 14 },
+      { x: 0, y: -4, w: 19, h: 4 },
+      { x: 19, y: -4, w: 18, h: 4 },
+    ],
+    rooms: [
+      { prefab: 'office-8', x: 1, y: -18 },
+      { prefab: 'meeting', x: 22, y: -18 },
+      // outside the side corridors, doors on the wall that faces them
+      { prefab: 'pantry', x: -18, y: 2, doors: [{ x: 13, y: 6, w: 1, h: 2 }] },
+      { prefab: 'bath', x: 41, y: 2, doors: [{ x: 0, y: 4, w: 1, h: 2 }] },
+      ...TOP_X.map((x, i): PlanRoom => ({ prefab: 'private-work', x, y: -32, name: `ห้องส่วนตัว ${i + 1}` })),
+      { prefab: 'private-work', x: -15, y: -18, name: 'ห้องส่วนตัว 7', doors: NORTH_DOOR, without: ['window-wood'] },
+      { prefab: 'private-work', x: 41, y: -18, name: 'ห้องส่วนตัว 8', doors: NORTH_DOOR, without: ['window-wood'] },
+    ],
+  },
 ];
-export const planById = (id: string): Plan | undefined => PLANS.find((p) => p.id === id);
+/** The plan of this id for a house of this map version (v1 unless said otherwise: the plan every house had before map v2). */
+export const planById = (id: string, map: MapVersion = 'v1'): Plan | undefined =>
+  PLANS.find((p) => p.id === id && (p.map ?? 'v1') === map);
+/** The plans a house of this map version can place. */
+export const plansOf = (map: MapVersion): Plan[] => PLANS.filter((p) => (p.map ?? 'v1') === map);
+/** Where new arrivals stand in a map v2 house that has the office wing (the junction of the spawn corridor and the top-edge corridor). */
+export const WING_SPAWN = { x: 336, y: -24 } as const;
+/** Is the office wing of a v2 house placed (its office stands where the plan puts it)? Any other house: false. */
+export function hasWing(layout: Pick<Layout, 'map' | 'rooms'>): boolean {
+  if (mapOf(layout.map) !== 'v2') return false;
+  const plan = planById('office-wing', 'v2')!;
+  const office = planRoom(plan.rooms[0]!)!.rect;
+  return layout.rooms.some((r) => r.x === office.x && r.y === office.y && r.w === office.w && r.h === office.h);
+}
+/** Where a new arrival of this house stands: the wing's junction when the wing is placed, else the map's own spawn. */
+export const spawnOf = (layout: Pick<Layout, 'map' | 'rooms'>): { x: number; y: number } =>
+  hasWing(layout) ? { ...WING_SPAWN } : { ...MAP_SPAWN[mapOf(layout.map)] };
 
 /** One plan room made concrete: its template, footprint, name, doors, walls and furniture at their map positions. */
 export interface PlanRoomPlaced {
@@ -531,13 +596,13 @@ function uncovered(r: TileRect, covered: readonly TileRect[]): TileRect[] {
   let open: TileRect[] = [];
   for (let ty = r.y; ty < r.y + r.h; ty++) {
     const runs: [number, number][] = [];
-    let from = -1;
+    let from: number | null = null;
     for (let tx = r.x; tx <= r.x + r.w; tx++) {
       const free = tx < r.x + r.w && !covered.some((c) => tx >= c.x && tx < c.x + c.w && ty >= c.y && ty < c.y + c.h);
-      if (free && from < 0) from = tx;
-      if (!free && from >= 0) {
+      if (free && from === null) from = tx;
+      if (!free && from !== null) {
         runs.push([from, tx]);
-        from = -1;
+        from = null;
       }
     }
     const next: TileRect[] = [];
@@ -580,7 +645,7 @@ export interface PlanOp {
 
 /** Can the whole plan go here? Land, corridors and rooms with their walls and doors, all or nothing. */
 export function checkPlan(layout: Layout, decor: readonly Anchor[], op: PlanOp, maxDecor: number): Check {
-  const plan = planById(op.plan);
+  const plan = planById(op.plan, mapOf(layout.map));
   if (!plan) return { ok: false, reason: 'bad_prefab' };
   const seq = { n: 0 };
   layout = withoutOrphanDoors(layout);

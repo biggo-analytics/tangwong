@@ -1,10 +1,11 @@
 import { type Browser, devices, expect, type Locator, test } from '@playwright/test';
-import { closePeople, gamesTab, houseTool, onboard, person, twoInHouse } from './helpers';
+import { closePeople, DEFAULT_MAP, gamesTab, houseTool, onboard, person, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
 /** หมากรุกไทย is a module like chess: open it from "จัดวง", play the bot, and a friend in the house watches. */
 test('the owner opens a หมากรุกไทย table, plays the bot, and a friend watches', async ({ browser }) => {
+  test.skip(DEFAULT_MAP === 'v2', 'a new house already has its own หมากรุกไทย table; this test adds the first one');
   test.setTimeout(120_000);
   const errors: string[] = [];
   const { a: p, b: friend } = await twoInHouse(browser, errors, 'บ้านหมากรุกไทย');
@@ -158,7 +159,7 @@ test('the หมากรุกไทย table fits a phone: the whole board, bo
   await onboard(p, 'ต้น');
   await p.getByLabel('ชื่อบ้าน').fill('บ้านหมากรุกมือถือ');
   await p.getByRole('button', { name: 'สร้างบ้าน' }).click();
-  await expect(p.locator('.loc b')).toHaveText('ลานหน้าบ้าน');
+  await expect(p.locator('.loc b')).toHaveText(DEFAULT_MAP === 'v2' ? 'ทางเดิน' : 'ลานหน้าบ้าน');
   const made = await p.evaluate(async () => {
     const id = location.pathname.split('/')[2];
     const r = await fetch(`/api/houses/${id}/tables`, {
@@ -171,7 +172,7 @@ test('the หมากรุกไทย table fits a phone: the whole board, bo
   expect(made).toBe(201);
   await p.getByRole('button', { name: /เมนูบ้าน/ }).click();
   await gamesTab(p);
-  await p.locator('article.wong', { hasText: 'หมากรุกไทย' }).getByRole('button', { name: 'เข้าวง' }).click();
+  await p.locator('article.wong', { hasText: 'หมากรุกไทย' }).getByRole('button', { name: 'เข้าวง' }).last().click();
   const table = p.getByRole('region', { name: 'วงหมากรุกไทย' });
   await table.getByRole('button', { name: 'นั่งตรงนี้' }).first().click();
   await table.getByRole('button', { name: 'มือใหม่' }).click();

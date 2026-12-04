@@ -1,10 +1,21 @@
 import { env, runInDurableObject } from 'cloudflare:test';
-import { LEGACY_ALL, LEGACY_BY, legacySet, MAP_SPAWN, type SpaceServerMsg } from '@tangwong/protocol';
+import {
+  hasWing,
+  LEGACY_ALL,
+  LEGACY_BY,
+  legacySet,
+  MAP_SPAWN,
+  planById,
+  planRoom,
+  type SpaceServerMsg,
+  WING_SPAWN,
+} from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import type { SpaceDO } from '../src/space-do';
 import { api, connect, dropMeetRoomsSchema, inviteAndJoin, newHouse, signup } from './helpers';
 
 type M = SpaceServerMsg;
+const wingPieces = planById('office-wing', 'v2')!.rooms.reduce((n, pr) => n + planRoom(pr)!.pieces.length, 0);
 const stub = (house: { id: string }) => env.SPACE.get(env.SPACE.idFromName(house.id));
 const sqlOf = <T>(house: { id: string }, f: (sql: SqlStorage, o: SpaceDO) => T) =>
   runInDurableObject(stub(house), (o: SpaceDO, state) => f(state.storage.sql, o));
@@ -59,8 +70,21 @@ it('a house made now has map v2: the view, the welcome and the layout say so, an
     ['board-makruk', 'mkr-1'],
     ['board-chess', 'chs-1'],
   ]);
-  // people arrive inside the house at its entrance
-  expect(wb.peers.find((p) => p.name === 'เจ้าของ')).toMatchObject(MAP_SPAWN.v2);
+  // a new house has the office wing already placed (as if its owner had placed the plan), so people arrive at its junction
+  expect(wb.peers.find((p) => p.name === 'เจ้าของ')).toMatchObject(WING_SPAWN);
+  expect(WING_SPAWN).toEqual({ x: 336, y: -24 });
+  expect(hasWing(wa.layout!)).toBe(true);
+  const plan = planById('office-wing', 'v2')!;
+  expect(wa.layout?.rooms.map((r) => [r.x, r.y, r.w, r.h])).toEqual(
+    plan.rooms.map((pr) => {
+      const q = planRoom(pr)!.rect;
+      return [q.x, q.y, q.w, q.h];
+    }),
+  );
+  expect(wa.layout?.corridors).toHaveLength(plan.corridors.length);
+  expect(wa.layout?.rooms.filter((r) => r.meet)).toHaveLength(1);
+  expect(wa.layout?.rooms.every((r) => !r.owner)).toBe(true);
+  // the map's own spawn stays inside the entrance (a house without the wing)
   expect(MAP_SPAWN.v2.x).toBeGreaterThanOrEqual(384);
   expect(MAP_SPAWN.v2.x).toBeLessThan(432);
 });
@@ -101,7 +125,8 @@ it('a house stored before map versions has no map value: it stays v1 through the
   expect('map' in (w.layout ?? {})).toBe(false);
   // nothing was added or moved (the lamp is somebody's, the rest is what the house had)
   expect(w.decor?.some((d) => d.item === 'lamp-1' && d.x === 300)).toBe(true);
-  expect(w.decor).toHaveLength(legacySet('v2').all.length + 1);
+  // (the wing's furniture is the owner's, from the house's creation)
+  expect(w.decor).toHaveLength(legacySet('v2').all.length + 1 + wingPieces);
 });
 
 it('the map step leaves a v2 house alone when it runs again, and the migrations run for an old house pick the old furniture', async () => {
@@ -134,10 +159,12 @@ it('a v2 house builds land on the 37 x 28 tiles of its smaller house: a plot may
   const v1 = await newHouse(a.cookie, 'บ้านเก่า', 'v1');
   const plot = { t: 'land.add', x: 37, y: 4, w: 6, h: 6 } as const;
   const c2 = await connect<M>(`/api/houses/${v2.id}/ws`, a.cookie);
-  await c2.next('welcome');
-  c2.send(plot);
+  const w2 = await c2.next('welcome');
+  // (the new house already has the wing's land round it: a plot goes beside that, just east of it)
+  const before = w2.layout?.land.length ?? 0;
+  c2.send({ ...plot, x: 52 });
   const ok = await c2.next('layout');
-  expect(ok.layout.land).toHaveLength(1);
+  expect(ok.layout.land).toHaveLength(before + 1);
   expect(ok.layout.map).toBe('v2');
   const c1 = await connect<M>(`/api/houses/${v1.id}/ws`, a.cookie);
   await c1.next('welcome');

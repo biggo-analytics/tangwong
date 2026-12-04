@@ -129,6 +129,8 @@ export async function twoInHouse(
   /** A script both people's pages run before the app loads (a test seam, such as a fake YouTube player). */
   initScript?: string,
   map: E2EMap = DEFAULT_MAP,
+  /** A map v2 house starts with the office wing; most specs want bare land and the map's own spawn, so it is taken back unless asked. */
+  keepWing = false,
 ) {
   const ctxA = await browser.newContext();
   const ctxB = await browser.newContext();
@@ -155,7 +157,31 @@ export async function twoInHouse(
   await b.goto(invite);
   await onboard(b, 'แพรว');
   await expect(b.getByText('เชื่อมต่อแล้ว')).toBeVisible();
+  if (map === 'v2' && !keepWing) await removeWing(a, b);
   return { a, b };
+}
+
+/**
+ * A new map v2 house starts with the whole office wing placed. A spec that places the plan itself (or needs bare land) takes it
+ * back first: room.unplan over a second connection of the owner, then waits until the layout shows no rooms.
+ */
+export async function removeWing(a: Page, ...others: Page[]) {
+  await a.evaluate(async () => {
+    const id = location.pathname.split('/')[2];
+    const ws = new WebSocket(`${location.origin.replace('http', 'ws')}/api/houses/${id}/ws`);
+    await new Promise((ok) => ws.addEventListener('open', ok, { once: true }));
+    ws.send(JSON.stringify({ v: 1, t: 'room.unplan', plan: 'office-wing' }));
+    await new Promise((ok) => setTimeout(ok, 800));
+    ws.close();
+  });
+  await expect(a.locator('#wc')).toHaveAttribute('data-rooms', '0');
+  await expect(a.locator('#wc')).toHaveAttribute('data-land', '0');
+  // everybody comes in again, now at the map's own spawn (they arrived at the wing's junction, which is gone with it)
+  for (const p of [a, ...others]) {
+    await p.reload();
+    await expect(p.getByText('เชื่อมต่อแล้ว')).toBeVisible();
+    await expect(p.locator('#wc')).toHaveAttribute('data-rooms', '0');
+  }
 }
 
 /**

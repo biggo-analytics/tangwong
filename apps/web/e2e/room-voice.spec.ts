@@ -1,29 +1,38 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { closePeople, lineUp, settledView, twoInHouse } from './helpers';
+import { closePeople, DEFAULT_MAP, lineUp, settledView, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
-/** The private room sits at tile (60, 2), 11 × 10: its door is the 2 tiles at x 64..65 in the bottom wall (row 11). */
-const ROOM = { x: 60, y: 2 };
+/**
+ * The land is built where each map has its way out. A map v1 house is 59 tiles wide (the old meeting room stands beside it) and has
+ * a door in its east wall: land from tile 59. A map v2 house (the smaller under-house) is shut on every side but the entrance in
+ * its back wall (x 384..432), so its land goes above it, over the yard, as the office wing's does. The private room sits 1 tile into
+ * the land (x), 11 x 10 tiles: its door is the 2 tiles in the middle of the bottom wall, and in v2 it lines up with the entrance.
+ */
+const LAND = DEFAULT_MAP === 'v2' ? { x: 0, y: -30 } : { x: 59, y: 0 };
+const ROOM = DEFAULT_MAP === 'v2' ? { x: 20, y: -28 } : { x: 60, y: 2 };
 const DOOR_X = (ROOM.x + 5) * 16;
 const DOOR_Y = (ROOM.y + 9) * 16;
+/** Standing places along the room's wall (v1: x 985 and 1025 in a room whose door is at x 1040). */
+const APART_X = DOOR_X - 55;
+const TOGETHER_X = DOOR_X - 15;
 
 const me = async (cv: Locator) => (await cv.getAttribute('data-me'))!.split(',').map(Number) as [number, number];
 
 /** Land and the private room, made over a second connection of the house owner. */
 async function buildRoom(page: Page) {
   await page.evaluate(
-    async ([x, y]) => {
+    async ([x, y, landX, landY]) => {
       const id = location.pathname.split('/')[2];
       const ws = new WebSocket(`${location.origin.replace('http', 'ws')}/api/houses/${id}/ws`);
       await new Promise((ok) => ws.addEventListener('open', ok, { once: true }));
-      ws.send(JSON.stringify({ v: 1, t: 'land.add', x: 59, y: 0, w: 64, h: 30 }));
+      ws.send(JSON.stringify({ v: 1, t: 'land.add', x: landX, y: landY, w: 64, h: 30 }));
       await new Promise((ok) => setTimeout(ok, 400));
       ws.send(JSON.stringify({ v: 1, t: 'room.prefab', prefab: 'private-work', x, y }));
       await new Promise((ok) => setTimeout(ok, 800));
       ws.close();
     },
-    [ROOM.x, ROOM.y],
+    [ROOM.x, ROOM.y, LAND.x, LAND.y],
   );
 }
 
@@ -59,11 +68,11 @@ async function smallCircle(page: Page) {
 }
 
 /** Walk in through the door of the room (x lined up with the doorway, then up). */
-async function enter(page: Page, cv: Locator) {
+async function enter(page: Page, cv: Locator, zone: string) {
   await lineUp(page, cv, DOOR_X - 5, DOOR_X + 5);
   await walk(page, cv, 'ArrowUp', (_x, y) => y <= DOOR_Y - 6, 10_000);
   await walk(page, cv, 'ArrowUp', () => false, 1500);
-  await expect(cv).toHaveAttribute('data-zone', 'rm1');
+  await expect(cv).toHaveAttribute('data-zone', zone);
 }
 
 test('room voice: "ได้ยินคนใกล้ ๆ" keeps the circle inside a room, and "ปิดไมค์ตอนเดินเข้า" mutes on entering', async ({
@@ -82,8 +91,11 @@ test('room voice: "ได้ยินคนใกล้ ๆ" keeps the circle in
   await settledView(cvA);
 
   // A takes the room and opens ⋯ › เสียงในห้อง: the whole room is the start
-  const rowA = a.locator('[data-priv="1"]');
-  const rowB = b.locator('[data-priv="1"]');
+  // the room's id is not 1 on a map v2 house (the office wing took the first ids before it was taken back): its zone is read off its row
+  const rowA = a.locator('[data-priv]');
+  const rowB = b.locator('[data-priv]');
+  await expect(rowA).toHaveCount(1);
+  const zone = (await rowA.getAttribute('data-room'))!;
   await rowA.getByRole('button', { name: /^จองห้อง/ }).click();
   await rowA.getByRole('button', { name: 'ยืนยันจอง' }).click();
   await expect(rowA).toContainText('ห้องของฉัน');
@@ -103,9 +115,9 @@ test('room voice: "ได้ยินคนใกล้ ๆ" keeps the circle in
   await rowA.getByRole('button', { name: 'เมนูของห้อง' }).click();
 
   // both walk in (the room is not locked); the pill names the mode
-  await enter(a, cvA);
+  await enter(a, cvA, zone);
   await expect(a.locator('.loc')).toContainText('ได้ยินคนใกล้ ๆ');
-  await enter(b, cvB);
+  await enter(b, cvB, zone);
   await expect(b.locator('.loc')).toContainText('ได้ยินคนใกล้ ๆ');
 
   // inside, standing together they hear each other; A steps away along the wall: still in the room, not heard
@@ -113,13 +125,13 @@ test('room voice: "ได้ยินคนใกล้ ๆ" keeps the circle in
   await walk(a, cvA, 'ArrowRight', () => false, 200, false);
   await expect(cvA).toHaveAttribute('data-hearing', /^\d+$/);
   await expect(cvB).toHaveAttribute('data-hearing', /^\d+$/);
-  await walk(a, cvA, 'ArrowLeft', (x) => x <= 985, 6000, false);
-  await expect(cvA).toHaveAttribute('data-zone', 'rm1');
-  await expect(cvB).toHaveAttribute('data-zone', 'rm1');
+  await walk(a, cvA, 'ArrowLeft', (x) => x <= APART_X, 6000, false);
+  await expect(cvA).toHaveAttribute('data-zone', zone);
+  await expect(cvB).toHaveAttribute('data-zone', zone);
   await expect(cvA).toHaveAttribute('data-hearing', '');
   await expect(cvB).toHaveAttribute('data-hearing', '');
   // and back together: heard again
-  await walk(a, cvA, 'ArrowRight', (x) => x >= 1025, 6000, false);
+  await walk(a, cvA, 'ArrowRight', (x) => x >= TOGETHER_X, 6000, false);
   await expect(cvA).toHaveAttribute('data-hearing', /^\d+$/);
   await expect(cvB).toHaveAttribute('data-hearing', /^\d+$/);
 
@@ -127,12 +139,12 @@ test('room voice: "ได้ยินคนใกล้ ๆ" keeps the circle in
   // Both stop in a narrow band: "walk until past a mark" lets go one slow position read late (WebKit on CI: B went 30 px
   // past the mark, and A, walking down to within 34 px of him, left the room through the door), so line up on the bands.
   await lineUp(b, cvB, DOOR_Y + 14, DOOR_Y + 20, 'y');
-  await expect(cvB).not.toHaveAttribute('data-zone', 'rm1');
+  await expect(cvB).not.toHaveAttribute('data-zone', zone);
   await lineUp(a, cvA, DOOR_X - 5, DOOR_X + 5);
   const [ox, oy] = await me(cvB);
   // the room's floor ends at DOOR_Y (the bottom wall's row): stay above it, within 34 px of B
   await lineUp(a, cvA, oy - 30, DOOR_Y - 3, 'y');
-  await expect(cvA).toHaveAttribute('data-zone', 'rm1');
+  await expect(cvA).toHaveAttribute('data-zone', zone);
   expect(Math.hypot(...((await me(cvA)).map((v, i) => v - [ox, oy][i]!) as [number, number]))).toBeLessThan(40);
   await a.waitForTimeout(1200);
   await expect(cvB).toHaveAttribute('data-hearing', '');
@@ -153,7 +165,7 @@ test('room voice: "ได้ยินคนใกล้ ๆ" keeps the circle in
   const mic = b.getByRole('button', { name: 'ไมค์', exact: true });
   await mic.click();
   await expect(mic).toHaveAttribute('aria-pressed', 'true');
-  await enter(b, cvB);
+  await enter(b, cvB, zone);
   await expect(mic).toHaveAttribute('aria-pressed', 'false');
   await expect(mic).toContainText('ปิดไมค์');
   await b.waitForTimeout(800);
@@ -170,16 +182,19 @@ test('shared room: staff change its voice from its card (⋯ has only เสี�
   test.setTimeout(120_000);
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านห้องรวม');
-  await a.evaluate(async () => {
-    const id = location.pathname.split('/')[2];
-    const ws = new WebSocket(`${location.origin.replace('http', 'ws')}/api/houses/${id}/ws`);
-    await new Promise((ok) => ws.addEventListener('open', ok, { once: true }));
-    ws.send(JSON.stringify({ v: 1, t: 'land.add', x: 59, y: 0, w: 64, h: 30 }));
-    await new Promise((ok) => setTimeout(ok, 400));
-    ws.send(JSON.stringify({ v: 1, t: 'room.prefab', prefab: 'pantry', x: 62, y: 14 }));
-    await new Promise((ok) => setTimeout(ok, 800));
-    ws.close();
-  });
+  await a.evaluate(
+    async ([landX, landY]: [number, number]) => {
+      const id = location.pathname.split('/')[2];
+      const ws = new WebSocket(`${location.origin.replace('http', 'ws')}/api/houses/${id}/ws`);
+      await new Promise((ok) => ws.addEventListener('open', ok, { once: true }));
+      ws.send(JSON.stringify({ v: 1, t: 'land.add', x: landX, y: landY, w: 64, h: 30 }));
+      await new Promise((ok) => setTimeout(ok, 400));
+      ws.send(JSON.stringify({ v: 1, t: 'room.prefab', prefab: 'pantry', x: landX + 3, y: landY + 14 }));
+      await new Promise((ok) => setTimeout(ok, 800));
+      ws.close();
+    },
+    [LAND.x, LAND.y] as [number, number],
+  );
   const cardA = a.locator('[data-shared]');
   const cardB = b.locator('[data-shared]');
   await expect(cardA).toHaveCount(1);

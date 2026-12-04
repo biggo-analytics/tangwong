@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { legacySet } from '@tangwong/protocol';
-import { closePeople, lineUp, twoInHouse } from './helpers';
+import { legacySet, planById, planRoom } from '@tangwong/protocol';
+import { closePeople, lineUp, removeWing, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -51,8 +51,24 @@ test('a new house has the smaller under-house: no built-in meeting room, every g
 }) => {
   test.setTimeout(180_000);
   const errors: string[] = [];
-  const { a, b } = await twoInHouse(browser, errors, 'บ้านใหม่ใต้ถุนเล็ก', undefined, 'v2');
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านใหม่ใต้ถุนเล็ก', undefined, 'v2', true);
   const cv = a.locator('#wc');
+
+  // the house starts with the whole office wing, placed at creation: its rooms (the meeting prefab among them) and its
+  // furniture are there, and people arrive at the wing's junction
+  const wing = planById('office-wing', 'v2')!;
+  await expect(cv).toHaveAttribute('data-rooms', String(wing.rooms.length));
+  await expect(cv).toHaveAttribute('data-corridors', String(wing.corridors.length));
+  await expect(cv).toHaveAttribute(
+    'data-decor',
+    String(wing.rooms.reduce((n, r) => n + planRoom(r)!.pieces.length, 0)),
+  );
+  expect(await mine(cv)).toEqual({ x: 336, y: -24 });
+  await expect(b.locator('.rail-btn', { hasText: 'ประชุม' })).toBeVisible();
+  // take it back to see the bare under-house the rest of this spec is about
+  await removeWing(a, b);
+  await a.reload();
+  await expect(cv).toHaveAttribute('data-rooms', '0');
 
   // the map is the small one: 37 tiles across, nothing of the old meeting room's side
   await expect(cv).toHaveAttribute('data-bounds', '0,0,592,448');
@@ -98,13 +114,16 @@ test('a new house has the smaller under-house: no built-in meeting room, every g
   expect(errors).toEqual([]);
 });
 
-test('a new house reaches its prefab meeting room from the rail: the button is hidden while there is none, then goes to the first one', async ({
+test('a new house reaches its prefab meeting room from the rail: the button is there with the wing meeting room, hidden once it is gone, then goes to the first one placed', async ({
   browser,
 }) => {
   test.setTimeout(180_000);
   const errors: string[] = [];
-  const { a, b } = await twoInHouse(browser, errors, 'บ้านใหม่ห้องประชุมสำเร็จรูป', undefined, 'v2');
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านใหม่ห้องประชุมสำเร็จรูป', undefined, 'v2', true);
   const rail = (p: Page) => p.locator('.rail-btn', { hasText: 'ประชุม' });
+  // the wing's meeting prefab is there from the start, so the button is too
+  await expect(rail(a)).toBeVisible();
+  await removeWing(a, b);
   await expect(rail(a)).toHaveCount(0);
 
   // land starts where the old meeting room stood: tile 37 touches the smaller house

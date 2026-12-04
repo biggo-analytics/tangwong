@@ -6,14 +6,15 @@ import {
   MAX_LAND_TILES,
   MAX_ROOMS,
   MAX_WALLS,
+  type MapVersion,
   type Member,
-  PLANS,
   type Plan,
   PREFABS,
   type Prefab,
   planBounds,
   planById,
   planRoom,
+  plansOf,
   plateText,
   ROOM_NAME_MAX,
   roomFloor,
@@ -305,7 +306,7 @@ export function BuildPanel({
     undoTimer.current = window.setTimeout(() => setUndo(null), UNDO_BAR_MS);
   };
 
-  const gPlan = g?.tool === 'plan' ? planById(g.plan ?? '') : undefined;
+  const gPlan = g?.tool === 'plan' ? planById(g.plan ?? '', house.map.value) : undefined;
   const status = g && (
     <div class="build-status" role="status" data-ok={g.ok ? '1' : '0'}>
       <b>
@@ -372,7 +373,7 @@ export function BuildPanel({
       case 'prefab':
         return (
           <>
-            <PrefabList world={world} />
+            <PrefabList world={world} map={house.map.value} />
             {status}
             <small>
               {layout.rooms.length} / {MAX_ROOMS} ห้อง · {house.decor.value.length} / {MAX_DECOR} ชิ้นของแต่ง
@@ -894,7 +895,7 @@ function PrefabThumb({ p }: { p: Prefab }) {
 }
 
 /** The list of ready-made rooms: a picture, the name and what is in it. */
-function PrefabList({ world }: { world: World }) {
+function PrefabList({ world, map }: { world: World; map: MapVersion }) {
   const pick = world.prefabPick.value;
   return (
     <fieldset class="prefab-list">
@@ -915,7 +916,7 @@ function PrefabList({ world }: { world: World }) {
           </small>
         </button>
       ))}
-      {PLANS.map((p) => (
+      {plansOf(map).map((p) => (
         <button
           type="button"
           key={p.id}

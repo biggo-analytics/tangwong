@@ -10,13 +10,13 @@ import {
   MAX_LAND_TILES,
   orphanDoors,
   overlaps,
-  PLANS,
   PREFABS,
   planBounds,
   planById,
   planLand,
   planPiecesOf,
   planRoom,
+  plansOf,
   prefabById,
   prefabDoors,
   prefabPieces,
@@ -272,7 +272,7 @@ describe('the office wing plan', () => {
   });
 
   it('is the one plan, with the approved rooms: office, pantry, bath and 8 private rooms', () => {
-    expect(PLANS.map((p) => p.id)).toEqual(['office-wing']);
+    expect(plansOf('v1').map((p) => p.id)).toEqual(['office-wing']);
     expect(rooms.map((q) => q.p.id)).toEqual(['office-8', 'pantry', 'bath', ...Array(8).fill('private-suite')]);
     expect(rooms.map((q) => `${q.rect.w}x${q.rect.h}`)).toEqual(['19x14', '14x10', '11x8', ...Array(8).fill('21x10')]);
     expect(rooms.slice(3).map((q) => q.name)).toEqual(Array.from({ length: 8 }, (_, i) => `ห้องส่วนตัว ${i + 1}`));

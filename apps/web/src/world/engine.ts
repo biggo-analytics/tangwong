@@ -25,6 +25,7 @@ import {
   deskTopWidth,
   EMPTY_LAYOUT,
   type Emote,
+  hasWing,
   isDeskItem,
   isMeetRoomZone,
   isOfficeChair,
@@ -36,6 +37,7 @@ import {
   LEGACY_BY,
   type Look,
   MAX_DECOR,
+  mapOf,
   meetRoomZones,
   onDeskTop,
   type Pose,
@@ -54,6 +56,7 @@ import {
   TILE,
   type TileRect,
   toggleDoor,
+  WING_SPAWN,
   wallAt,
 } from '@tangwong/protocol';
 import * as A from '../art/art.js';
@@ -139,6 +142,8 @@ export const STATUS_TEXT: Record<Status, string> = {
   work: 'กำลังทำงาน',
 };
 /** People inside a private zone hear only each other (the server applies the same rule to near chat). */
+/** The yard as the location chip names it when the person stands on a corridor; same id, so nothing else changes. */
+const CORRIDOR_ZONE: A.Zone = { ...A.YARD, name: 'ทางเดิน' };
 export const PRIVATE_ZONES = new Set(['whisper', 'meet']);
 /** Most peers this client opens voice/video links to (the mesh grows as n²; an SFU is the next step). */
 export const MAX_MEDIA_LINKS = 8;
@@ -755,7 +760,8 @@ export class World {
       A.useMap(c.house.map.value);
       if (!this.arrived) {
         this.arrived = true;
-        if (this.self.x === this.spawnedAt.x && this.self.y === this.spawnedAt.y) Object.assign(this.self, A.MAP.spawn);
+        if (this.self.x === this.spawnedAt.x && this.self.y === this.spawnedAt.y)
+          Object.assign(this.self, hasWing(c.house.layout.value) ? WING_SPAWN : A.MAP.spawn);
       }
       this.lastSig = '';
       this.lastState = '';
@@ -1973,7 +1979,7 @@ export class World {
       this.editSel.value = null;
     // a zone may have vanished under our feet (the room was deleted)
     const z = this.zoneAt(this.self.x, this.self.y);
-    if (z.id !== this.zone.value.id) this.zone.value = z;
+    if (z !== this.zone.value) this.zone.value = z;
   }
 
   /** One plate for each private room: floating over its first door (over the room's corner when it has none). */
@@ -2252,7 +2258,7 @@ export class World {
    * ready to confirm) and the camera goes to it.
    */
   setPlan(id: string) {
-    const plan = planById(id);
+    const plan = planById(id, mapOf(A.MAP.ver));
     if (!plan) return;
     this.prefabPick.value = null;
     this.planPick.value = id;
@@ -2327,7 +2333,7 @@ export class World {
       return { tool, rect, ok: c.ok, action: erase ? 'remove' : 'add', ...(c.ok ? {} : { reason: c.reason }), pinned };
     }
     if (tool === 'plan') {
-      const plan = planById(this.planPick.value ?? '');
+      const plan = planById(this.planPick.value ?? '', mapOf(A.MAP.ver));
       if (!plan) return { tool, rect, ok: false, reason: 'bad_prefab', pinned };
       let c: Check = checkPlan(this.layout, this.anchors(), { t: 'room.plan', plan: plan.id }, MAX_DECOR);
       // furniture of the house standing in any room or corridor of the plan (its feet, not only its anchor)
@@ -2772,7 +2778,7 @@ export class World {
       g.strokeRect(r.x * TILE, r.y * TILE, r.w * TILE, r.h * TILE);
     };
     const gh = this.ghost.value;
-    const planned = gh?.tool === 'plan' ? planById(gh.plan ?? '') : undefined;
+    const planned = gh?.tool === 'plan' ? planById(gh.plan ?? '', mapOf(A.MAP.ver)) : undefined;
     if (gh && planned) {
       // the whole plan as it will look: land, the corridors and every room with its door and furniture
       const col = gh.ok ? '61,220,132' : '229,72,77';
@@ -4092,7 +4098,17 @@ export class World {
       const r = z.r;
       if (x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3]) return this.geoZones.get(z.id)!;
     }
-    return x >= A.FX0 && x < A.FX1 && y >= A.FY0 && y < A.FY1 ? A.UNDER : A.YARD;
+    if (x >= A.FX0 && x < A.FX1 && y >= A.FY0 && y < A.FY1) return A.UNDER;
+    const tx = Math.floor(x / TILE);
+    const ty = Math.floor(y / TILE);
+    // a corridor is still the yard to everyone else (same id); only the chip names it
+    if (
+      this.layout.corridors.some(
+        (c) => (c.floor ?? 0) === 0 && tx >= c.x && tx < c.x + c.w && ty >= c.y && ty < c.y + c.h,
+      )
+    )
+      return CORRIDOR_ZONE;
+    return A.YARD;
   }
 
   /** Touch joystick input; (0, 0) releases it. */
@@ -4226,7 +4242,9 @@ export class World {
     }
 
     const z = this.zoneAt(me.x, me.y);
-    if (z.id !== this.zone.value.id) {
+    if (z !== this.zone.value && z.id === this.zone.value.id)
+      this.zone.value = z; // yard <-> corridor: only the chip's name differs
+    else if (z.id !== this.zone.value.id) {
       this.zone.value = z;
       // a pass is spent when I walk in: once I walk out I have to knock again
       if (isRoomZone(z.id)) {

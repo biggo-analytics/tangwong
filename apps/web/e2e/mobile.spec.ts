@@ -1,5 +1,5 @@
 import { type Browser, type BrowserContext, devices, expect, type Locator, type Page, test } from '@playwright/test';
-import { closePeople, gamesTab, onboard, person } from './helpers';
+import { closePeople, DEFAULT_MAP, gamesTab, onboard, person } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -30,7 +30,7 @@ async function phoneHouse(browser: Browser, errors: string[]) {
   await noSideScroll(p);
   await p.getByLabel('ชื่อบ้าน').fill('บ้านมือถือ');
   await p.getByRole('button', { name: 'สร้างบ้าน' }).click();
-  await expect(p.locator('.loc b')).toHaveText('ลานหน้าบ้าน');
+  await expect(p.locator('.loc b')).toHaveText(DEFAULT_MAP === 'v2' ? 'ทางเดิน' : 'ลานหน้าบ้าน');
   return p;
 }
 
@@ -83,8 +83,11 @@ test('the house works on a phone: drawer menu, joystick, dock and chat', async (
   const cy = joy.y + joy.height / 2;
   await p.mouse.move(cx, cy);
   await p.mouse.down();
-  await p.mouse.move(cx, cy - 60, { steps: 4 });
-  await expect(p.locator('.loc b')).not.toHaveText('ลานหน้าบ้าน', { timeout: 6000 });
+  // the yard of an old house lies below the house; a new house starts in the corridor above it, so it walks down and in at the entrance
+  await p.mouse.move(DEFAULT_MAP === 'v2' ? cx + 25 : cx, DEFAULT_MAP === 'v2' ? cy + 55 : cy - 60, { steps: 4 });
+  await expect(p.locator('.loc b')).not.toHaveText(DEFAULT_MAP === 'v2' ? 'ทางเดิน' : 'ลานหน้าบ้าน', {
+    timeout: DEFAULT_MAP === 'v2' ? 20_000 : 6000,
+  });
   await p.mouse.up();
 
   // the drawer replaces the desktop rail and side panel
