@@ -155,6 +155,7 @@ export function XoTable(props: GameTableProps) {
   return (
     <section class="tview bk-view xview" aria-label="วงโอเอ็กซ์" data-spectate={props.spectate ? '1' : undefined}>
       <TableHeader
+        voice={props.voice}
         title="วงโอเอ็กซ์"
         summary={props.summary}
         sub={view ? `กระดานที่ ${view.round || '-'} · ชนะก่อน ${view.rules.target} กระดานได้แมตช์` : 'กำลังต่อกระดาน…'}

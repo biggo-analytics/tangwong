@@ -317,6 +317,8 @@ interface Ctx {
   /** Someone clicked a spot on the map (e.g. the meeting whiteboard). Return true when it was handled. */
   onSpot?: (spot: string) => boolean;
   onPerson: (sid: number, at: { x: number; y: number }) => void;
+  /** Someone clicked the "playing …" tag over a player's head: open that table to watch or join. */
+  onGameTag?: (table: string) => void;
   /** Escape (or the เลิกวาง button) stopped placing. */
   onPlaceCancel?: () => void;
   /** A right-click turn did not fit where the piece stands. */
@@ -567,6 +569,9 @@ export class World {
   private plates: Plate[] = [];
   /** Where each plate was drawn last frame, in canvas px (for taps). */
   private plateBoxes: { room: number; x: number; y: number; w: number; h: number }[] = [];
+  /** What each person plays now (uid → the tag text and the table), drawn over their head; the boxes are where the tags were drawn. */
+  private playing = new Map<string, { text: string; table: string }>();
+  private gameTagBoxes: { table: string; x: number; y: number; w: number; h: number }[] = [];
   /** A locked room I just walked into the door of (to knock on), or null. */
   readonly bump = signal<number | null>(null);
   /** I just walked into the door of the locked meeting room, or asked to come in (to knock on). */
@@ -1379,6 +1384,16 @@ export class World {
         );
         if (hit && this.c.onPlate) {
           this.c.onPlate(hit.room, { x: e.clientX, y: e.clientY });
+          return;
+        }
+      }
+      // the "playing …" tag over someone's head: open their table
+      {
+        const px = (e.clientX - r.left) * this.dpr;
+        const py = (e.clientY - r.top) * this.dpr;
+        const hit = this.gameTagBoxes.find((b) => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h);
+        if (hit && this.c.onGameTag) {
+          this.c.onGameTag(hit.table);
           return;
         }
       }
@@ -3653,6 +3668,14 @@ export class World {
     return true;
   }
 
+  /** Who plays what now (uid → tag text and table), for the tag over their heads. */
+  setPlaying(m: Map<string, { text: string; table: string }>) {
+    this.playing = m;
+    // test hook: who plays where, "uid:table;…"
+    const v = [...m].map(([uid, t]) => `${uid}:${t.table}`).join(';');
+    if (this.cv.dataset.playing !== v) this.cv.dataset.playing = v;
+  }
+
   /** The house's tables changed: the live boards and tags of the board-game sets follow. */
   setTableList(list: TableSummary[]) {
     this.setTables = new Map(list.map((t) => [t.table, t]));
@@ -4160,6 +4183,7 @@ export class World {
     const myPair = this.c.pair();
     const iAmDuo = this.radius === DUO_RING;
     const myNearest = iAmDuo ? nearestTo(all[0]!) : null;
+    const myTable = this.playing.get(this.c.house.uid)?.table;
     for (const e of this.c.house.ents.values()) {
       const d = Math.hypot(e.x - me.x, e.y - me.y);
       if (myGroup || groupOf(e.sid)) {
@@ -4182,14 +4206,17 @@ export class World {
       // one-to-one talk: both name each other, they hear each other anywhere in the house and nobody else
       const paired = myPair !== 0 && myPair === e.sid && e.pair === this.c.house.sid.value;
       const busy = (myPair !== 0 && !paired) || ((e.pair ?? 0) !== 0 && !paired);
-      const hear = paired || (!busy && (priv ? myZone === e.zone : d <= ring && duoOk));
+      // people seated at the same game table hear each other anywhere in the house: a table opens from anywhere now,
+      // so they no longer have to stand next to each other (a one-to-one talk still keeps them apart)
+      const mate = !busy && myTable !== undefined && this.playing.get(e.uid)?.table === myTable;
+      const hear = paired || mate || (!busy && (priv ? myZone === e.zone : d <= ring && duoOk));
       const call = inCall && e.call;
       if (hear) near.push(e.sid);
       if (paired) talkers.add(e.sid);
       const media = myMedia || e.mic || e.cam || e.share;
       if ((hear || call) && media) wanted.add(e.sid);
-      if (paired || call || (priv ? myZone === e.zone : d <= ring * 1.5 + 40)) allowed.add(e.sid);
-      this.c.mesh.setVolume(e.sid, paired || call ? 1 : hear ? clamp(1.25 - d / ring, 0.3, 1) : 0);
+      if (paired || mate || call || (priv ? myZone === e.zone : d <= ring * 1.5 + 40)) allowed.add(e.sid);
+      this.c.mesh.setVolume(e.sid, paired || mate || call ? 1 : hear ? clamp(1.25 - d / ring, 0.3, 1) : 0);
     }
     // A P2P mesh gets heavy past ~8 links: keep screen sharers first, then the nearest people.
     if (wanted.size > MAX_MEDIA_LINKS) {
@@ -4751,6 +4778,7 @@ export class World {
     if (this.cv.dataset.grpMarks !== marks2) this.cv.dataset.grpMarks = marks2;
     // people sitting at a desk show as the small seated character with a name tag, not as a big tile over the desk
     const deskSitters = new Set(this.c.house.desks.value.map((k) => k.sit));
+    this.gameTagBoxes = [];
     for (const p of people) {
       const e = p.e;
       const cx = Math.round(e.x * S - ox);
@@ -4837,7 +4865,11 @@ export class World {
         head = y;
       }
       {
-        const badges: { text: string; bg: string; ink: string; edge?: string }[] = [];
+        const badges: { text: string; bg: string; ink: string; edge?: string; table?: string }[] = [];
+        // what they play at a table (they may sit anywhere): a small tag a friend can press to open that table
+        const plays = this.playing.get(p.uid);
+        if (plays)
+          badges.push({ text: plays.text, bg: '#E3F3E6', ink: '#1F4B2A', edge: '#7DBB8A', table: plays.table });
         if (p.label) badges.push({ text: p.label, bg: '#FBEFC9', ink: '#4A3A1C', edge: '#D9B35A' });
         if (marks) {
           const hand = marks.hands.get(p.uid);
@@ -4863,6 +4895,7 @@ export class World {
             }
             g.fillStyle = b.ink;
             g.fillText(b.text, bx + 7 * d, by + bh / 2 + 0.5);
+            if (b.table) this.gameTagBoxes.push({ table: b.table, x: bx, y: by, w: bw, h: bh });
             bx += bw + 4 * d;
           });
           head = by;
@@ -4897,6 +4930,17 @@ export class World {
         g.fillText(EMOJI[em.e], cx - 13 * d, head - 18 * d - p2 * 24 * d);
         g.globalAlpha = 1;
       }
+    }
+    // test hook: where the game tags are on screen, "table:x,y,w,h;…" (css px)
+    {
+      const cr = this.cv.getBoundingClientRect();
+      const v = this.gameTagBoxes
+        .map(
+          (b) =>
+            `${b.table}:${Math.round(cr.left + b.x / this.dpr)},${Math.round(cr.top + b.y / this.dpr)},${Math.round(b.w / this.dpr)},${Math.round(b.h / this.dpr)}`,
+        )
+        .join(';');
+      if (this.cv.dataset.gameTags !== v) this.cv.dataset.gameTags = v;
     }
     // drop videos of people who left
     for (const key of [...this.videos.keys()]) if (!people.some((p) => p.key === key)) this.videoFor(key, null);

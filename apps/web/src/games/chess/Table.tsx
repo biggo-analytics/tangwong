@@ -322,6 +322,7 @@ export function ChessTable(props: GameTableProps) {
   return (
     <section class="tview bk-view ch-view" aria-label="วงหมากรุกสากล" data-spectate={props.spectate ? '1' : undefined}>
       <TableHeader
+        voice={props.voice}
         title="วงหมากรุกสากล"
         summary={props.summary}
         sub={

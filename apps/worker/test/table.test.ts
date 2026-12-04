@@ -43,6 +43,10 @@ it('two members and a bot play a full round over WebSockets without leaking hand
   // the house hears who sits at the table
   const tables = await lobby.next('tables', (m) => m.tables[0]?.players.length === 3);
   expect(tables.tables[0]).toMatchObject({ table: 'pok-1', phase: 'waiting' });
+  // the house tells which person plays (their uid) so the map can tag them; a bot has none. No seat on the map is needed to sit at a table
+  const who = tables.tables[0]!.players;
+  expect(who.filter((x) => !x.bot).map((x) => x.uid)).toEqual([pa.uid, pb.uid]);
+  expect(who.find((x) => x.bot)?.uid).toBeUndefined();
   b.send({ t: 'bet', amount: 100 });
   b.send({ t: 'draw' });
   expect((await b.next('error')).code).toBe('not_your_turn');

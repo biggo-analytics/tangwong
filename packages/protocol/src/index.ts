@@ -982,7 +982,8 @@ export interface TableReport {
   /** A round is being played. */
   live: boolean;
   round: number;
-  players: { name: string; bot: boolean }[];
+  /** `uid` is the person's id (left out for a bot, and by older servers). */
+  players: { name: string; bot: boolean; uid?: string }[];
   seats: number;
   /**
    * The game's rules, plus the ones the table host keeps for every game (`bots`: false = people only; see

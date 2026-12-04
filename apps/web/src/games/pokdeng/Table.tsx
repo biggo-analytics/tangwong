@@ -681,6 +681,7 @@ export function PokTable(props: GameTableProps) {
   return (
     <section class="tview" aria-label="วงป๊อกเด้ง">
       <TableHeader
+        voice={props.voice}
         title="วงป๊อกเด้ง"
         summary={props.summary}
         sub={

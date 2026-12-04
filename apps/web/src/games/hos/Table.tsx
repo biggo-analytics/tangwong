@@ -224,6 +224,7 @@ export function HosTable(props: GameTableProps) {
   return (
     <section class="tview bk-view hview" aria-label="วงหมากฮอส" data-spectate={props.spectate ? '1' : undefined}>
       <TableHeader
+        voice={props.voice}
         title="วงหมากฮอส"
         summary={props.summary}
         sub={

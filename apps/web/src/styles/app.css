@@ -1466,6 +1466,34 @@ kbd {
   align-items: center;
   gap: 4px;
 }
+/* the mic in a game's top bar: green while on, red while off, like the dock's */
+.t-mic {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.t-mic[aria-pressed="true"] {
+  color: var(--leaf);
+  border-color: var(--leaf);
+}
+.t-mic[aria-pressed="false"] {
+  color: var(--chili);
+}
+@media (max-width: 520px) {
+  .t-mic-l {
+    display: none;
+  }
+}
 .lockchip {
   display: flex;
   align-items: center;

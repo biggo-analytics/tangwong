@@ -150,14 +150,16 @@ test('the dummy cot: a click opens its card, the places along its front are seat
   const card = a.locator('[data-board-card]');
   await expect(card).toBeVisible();
   await expect(card).toContainText('วงดัมมี่');
+  const before = await me(cv);
   await card.getByRole('button', { name: 'นั่งเล่น' }).click();
   const table = a.getByRole('region', { name: 'วงดัมมี่' });
   await expect(table).toBeVisible();
-  await expect(cv).toHaveAttribute('data-sitting', '1');
-  // the first place along the cot's front (x 303 + 17, y 158)
-  expect(near(await me(cv), 320, 158)).toBe(true);
+  // the game opens at once and the character stays where it was (no walk, no sit)
+  await expect(cv).toHaveAttribute('data-sitting', '0');
+  expect(await me(cv)).toEqual(before);
   await table.getByRole('button', { name: 'ลุกจากวง' }).click();
   await expect(table).toHaveCount(0);
+  expect(await me(cv)).toEqual(before);
 
   expect(errors.filter((e) => !/404|Failed to load resource/.test(e))).toEqual([]);
 });

@@ -2,6 +2,7 @@ import { botsAllowed } from '@tangwong/games';
 import type { TableSummary } from '@tangwong/protocol';
 import type { ComponentChildren } from 'preact';
 import { Icon } from '../../ui/common';
+import type { TableVoice } from './types';
 
 /**
  * The top bar every table shares: back, the table's name, a status line, the game's own tools and the
@@ -18,6 +19,8 @@ export function TableHeader(p: {
   backLabel: string;
   onBack: () => void;
   openRules: () => void;
+  /** My mic, from the house call: the bar shows a mic button so nobody has to leave the game to mute. */
+  voice?: TableVoice;
   children?: ComponentChildren;
 }) {
   return (
@@ -41,6 +44,19 @@ export function TableHeader(p: {
         </p>
       </div>
       <div class="t-tools">
+        {p.voice && (
+          <button
+            type="button"
+            class="t-mic"
+            aria-pressed={p.voice.mic.value}
+            aria-label={p.voice.mic.value ? 'ไมค์เปิด' : 'ไมค์ปิด'}
+            title={p.voice.mic.value ? 'ปิดไมค์' : 'เปิดไมค์'}
+            onClick={p.voice.toggleMic}
+          >
+            <Icon name={p.voice.mic.value ? 'mic' : 'micOff'} />
+            <span class="t-mic-l">{p.voice.mic.value ? 'ไมค์เปิด' : 'ไมค์ปิด'}</span>
+          </button>
+        )}
         {p.children}
         <button
           type="button"

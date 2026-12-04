@@ -506,7 +506,10 @@ export class TableDO extends DurableObject<Env> {
       phase: st.phase,
       live: st.live,
       round: st.round,
-      players: seats.filter((x) => x !== null).map((x) => ({ name: x.name, bot: !!x.bot })),
+      // a person's uid rides along so every screen can tag who plays what above their head (bots have none)
+      players: seats
+        .filter((x) => x !== null)
+        .map((x) => ({ name: x.name, bot: !!x.bot, ...(x.bot ? {} : { uid: x.id }) })),
       seats: seats.length,
       rules: { ...st.rules, ...host },
       next: st.next && { ...st.next, ...host },

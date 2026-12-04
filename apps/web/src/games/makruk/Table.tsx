@@ -317,6 +317,7 @@ export function MakrukTable(props: GameTableProps) {
       data-spectate={props.spectate ? '1' : undefined}
     >
       <TableHeader
+        voice={props.voice}
         title="วงหมากรุกไทย"
         summary={props.summary}
         sub={

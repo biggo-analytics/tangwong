@@ -5,7 +5,7 @@ import { Icon } from './common';
 
 /**
  * The small card of a board-game set (walk up to it or click it): the game's name, who plays or waits, and what you
- * can do: "นั่งเล่น" (a free seat; you sit in a side chair and the game screen opens) and "ดูเกม" (the same screen,
+ * can do: "นั่งเล่น" (a free seat; the game screen opens at once and you stay where you are) and "ดูเกม" (the same screen,
  * watching only). It opens on a click or a walk-up, never on a hover.
  */
 export function BoardSetCard(props: {
@@ -14,8 +14,6 @@ export function BoardSetCard(props: {
   at: { x: number; y: number };
   /** I sit in one of this set's chairs now. */
   seated: boolean;
-  /** Every chair is taken by someone else (so no seat for me). */
-  full: boolean;
   onSit: () => void;
   onWatch: () => void;
   onClose: () => void;
@@ -24,7 +22,7 @@ export function BoardSetCard(props: {
   const game = setGameOf(piece.item);
   // a game spot of the first house (the XO lawn, the pok deng mat, the dummy cot) names itself
   const name = game ? `โต๊ะ${SET_NAME[game]}` : (DECOR_BY_ID.get(piece.item)?.gameSet?.name ?? 'โต๊ะเกม');
-  const free = !!t && t.players.length < t.seats && !props.full;
+  const free = !!t && t.players.length < t.seats;
   const status = !t
     ? 'กำลังเปิดโต๊ะ…'
     : t.live

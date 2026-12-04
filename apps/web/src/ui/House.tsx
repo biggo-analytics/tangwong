@@ -136,6 +136,17 @@ type SideTab = 'ห้อง' | 'วงเกม';
 /** Mobile browsers have no screen capture; hide the button there. */
 const CAN_SHARE_SCREEN = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
 
+/** The small picture in front of the game name on the tag over a player's head. */
+const GAME_ICON: Record<string, string> = {
+  pokdeng: '🃏',
+  dummy: '🃏',
+  xo: '❌',
+  hos: '⚫',
+  chess: '♟️',
+  makruk: '♟️',
+  spy: '🕵️',
+};
+
 const HOUSE_ERRORS: Record<string, string> = {
   set_playing: 'มีคนกำลังเล่นอยู่ที่โต๊ะนี้ ลบไม่ได้ รอให้จบเกมก่อน',
   set_no_table: 'วางโต๊ะเกมนี้ไม่ได้ วงของเกมนี้ครบแล้ว ลบโต๊ะเกมเก่าก่อน',
@@ -285,7 +296,11 @@ function HouseShell({ view }: { view: HouseView }) {
   };
   const worldRef = useRef<World | null>(null);
   /** Sit at a game piece's chair (set below, where the tables are known): the world's double click on a chair calls it. */
-  const sitSetRef = useRef<((id: number, want?: number) => void) | null>(null);
+  const sitSetRef = useRef<((id: number, want?: number, walk?: boolean) => void) | null>(null);
+  /** The open game screen sat me down at a piece (so closing it stands me up); false when I stayed where I was. */
+  const tableSat = useRef(false);
+  /** Opens a table from the tag over a player's head (set below, where the table functions are). */
+  const tagRef = useRef<((table: string) => void) | null>(null);
   const decorHooks = useRef<DecorHooks | null>(null);
   const [decorOpen, setDecorOpen] = useState(false);
   const [buildOpen, setBuildOpen] = useState(false);
@@ -363,6 +378,7 @@ function HouseShell({ view }: { view: HouseView }) {
         // a person with a live camera also gets their camera box (the card above still opens)
         if (house.roster.value.find((p) => p.sid === sid)?.cam) camPick.value = { sid, n: Date.now() };
       },
+      onGameTag: (t) => tagRef.current?.(t),
       onPlaceCancel: () => decorHooks.current?.cancel(),
       onTurnBlocked: () => toast('ตรงนี้ไม่มีที่พอให้หมุน'),
       onMoveBlocked: () => toast('วางตรงนี้ไม่ได้ ลองที่อื่น'),
@@ -835,6 +851,20 @@ function HouseShell({ view }: { view: HouseView }) {
   const built = layoutNow.rooms.map((r) => roomZone(r.id));
   const rooms = [...ROOMS, ...built, ...[...byRoom.keys()].filter((z) => !ROOMS.includes(z) && !built.includes(z))];
 
+  // who plays what: the tag over their heads (a person seated at a table, wherever they stand on the map)
+  useEffect(() => {
+    const m = new Map<string, { text: string; table: string }>();
+    for (const t of tablesNow)
+      for (const p of t.players) {
+        if (!p.uid || p.bot || m.has(p.uid)) continue;
+        m.set(p.uid, {
+          text: `${GAME_ICON[t.game] ?? '🎲'} เล่น${installed(t.game)?.module.name ?? t.game}`,
+          table: t.table,
+        });
+      }
+    world?.setPlaying(m);
+  }, [world, tablesNow]);
+
   /**
    * The tables that belong to a placed board-game set (they are played at the set, not at the shared spot). The first
    * house's own game spots (the XO easel, the pok deng mat, the dummy cot) are not among them: their tables stay in the
@@ -845,17 +875,21 @@ function HouseShell({ view }: { view: HouseView }) {
   );
   const lawnTables = house.tables.value.filter((t) => !setTableIds.has(t.table));
 
-  /** Sit in a chair of this set (the table's seat of that chair) and open the game screen. */
-  const sitSet = (id: number, want = 0) => {
+  /**
+   * Open the game screen of this set with a table seat (`want`, else the first free one). With `walk` the person also
+   * sits in a chair of the set (a double click on a chair); without it they stay where they are.
+   */
+  const sitSet = (id: number, want = 0, walk = true) => {
     const w = worldRef.current;
     const piece = house.decor.value.find((d) => d.id === id);
     const t = house.tables.value.find((x) => x.table === piece?.table);
     if (!w || !piece || !t) return;
     if (house.status.value !== 'open') return toast('กำลังเชื่อมต่อบ้าน รอสักครู่');
-    const seat = w.sitAtSet(id, want);
+    const seat = walk ? w.sitAtSet(id, want) : { seat: want };
     if (!seat) return toast('ที่นั่งเต็มแล้ว ลอง "ดูเกม" ก่อนนะ');
     sideOpen.value = false;
     setCard.value = null;
+    tableSat.current = walk;
     tableOpts.value = { autoSit: seat.seat };
     table.value = t.table;
   };
@@ -866,30 +900,46 @@ function HouseShell({ view }: { view: HouseView }) {
     if (!piece?.table) return;
     sideOpen.value = false;
     setCard.value = null;
+    tableSat.current = false;
     tableOpts.value = { spectate: true };
     table.value = piece.table;
   };
 
-  const enter = (t: TableSummary) => {
+  /**
+   * Open this table's game screen. The person stays where they are (the table is played from anywhere, a tag over their
+   * head tells the house what they play); only `walk` (they stand at the spot and press E) also sits them at the piece.
+   */
+  const enter = (t: TableSummary, walk = false) => {
     sideOpen.value = false;
     pick.value = null;
     const set = decorList.find((d) => d.table === t.table);
     const spotPiece = set && !DECOR_BY_ID.get(set.item)?.boardSet;
-    // a table of a board-game set: sit in its chair when there is room, else watch
+    // a table of a board-game set: take its seat when there is room, else watch
     if (set && !spotPiece)
-      return t.players.length < t.seats && !worldRef.current?.setFull(set.id) ? sitSet(set.id) : watchSet(set.id);
+      return t.players.length < t.seats && !(walk && worldRef.current?.setFull(set.id))
+        ? sitSet(set.id, 0, walk)
+        : watchSet(set.id);
     tableOpts.value = {};
-    // a game spot of the first house (mat, cot, easel): from a list the screen opens as it always did (the seat is taken on
-    // the screen); the person sits at a free place of the piece, wherever it stands now, else at the old spot
-    const spot = installed(t.game)?.screen.spot;
-    if (!(set && worldRef.current?.sitAtSet(set.id)) && spot) worldRef.current?.sitAt(spot.x, spot.y, spot.dir);
+    tableSat.current = false;
+    // a game spot of the first house (mat, cot, easel): the seat is taken on the screen; standing at the spot, the person
+    // sits at a free place of the piece, wherever it stands now, else at the old spot
+    if (walk) {
+      const spot = installed(t.game)?.screen.spot;
+      tableSat.current = true;
+      if (!(set && worldRef.current?.sitAtSet(set.id)) && spot) worldRef.current?.sitAt(spot.x, spot.y, spot.dir);
+    }
     table.value = t.table;
   };
 
-  /** One table of this game: sit there. Several: let the player choose. */
-  const openGame = (game: string) => {
+  tagRef.current = (id) => {
+    const t = house.tables.value.find((x) => x.table === id);
+    if (t) enter(t);
+  };
+
+  /** One table of this game: open it. Several: let the player choose. */
+  const openGame = (game: string, walk = false) => {
     const list = lawnTables.filter((t) => t.game === game);
-    if (list.length === 1) return enter(list[0]!);
+    if (list.length === 1) return enter(list[0]!, walk);
     if (list.length > 1) {
       pick.value = game;
       return;
@@ -903,7 +953,7 @@ function HouseShell({ view }: { view: HouseView }) {
         .addTable(view.id, g.module.id, `วง${label}`, g.module.rules.defaults as object)
         .then((t) => {
           toast(`เปิดวง${label}แล้ว ทุกคนในบ้านเห็นวงนี้แล้ว`);
-          enter(t);
+          enter(t, walk);
         })
         .catch((e) => toast(errorText(e)));
       return;
@@ -993,7 +1043,8 @@ function HouseShell({ view }: { view: HouseView }) {
       return;
     }
     const game = installedAtSpot(a);
-    if (game) return openGame(game.module.id);
+    // standing at the game's spot (E or the prompt) still sits at the piece
+    if (game) return openGame(game.module.id, true);
     switch (a) {
       case 'tv':
         void media.setShare(!media.share.value);
@@ -1827,8 +1878,7 @@ function HouseShell({ view }: { view: HouseView }) {
             table={tablesLive.find((t) => t.table === decorList.find((d) => d.id === setCard.value!.id)?.table)}
             at={setCard.value}
             seated={!!world?.sittingAtSet(setCard.value.id)}
-            full={!!world && world.setFull(setCard.value.id)}
-            onSit={() => sitSet(setCard.value!.id)}
+            onSit={() => sitSet(setCard.value!.id, 0, false)}
             onWatch={() => watchSet(setCard.value!.id)}
             onClose={() => (setCard.value = null)}
           />
@@ -2330,7 +2380,9 @@ function HouseShell({ view }: { view: HouseView }) {
           voice={tableVoice}
           onClose={() => {
             table.value = null;
-            worldRef.current?.stand();
+            // only someone this screen sat down at a piece stands up again; the others stay where they are
+            if (tableSat.current) worldRef.current?.stand();
+            tableSat.current = false;
             void refreshChips();
           }}
           onChips={refreshChips}

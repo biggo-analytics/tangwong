@@ -645,6 +645,7 @@ export function DummyTable(props: GameTableProps) {
   return (
     <section class="tview dview" aria-label="วงดัมมี่">
       <TableHeader
+        voice={props.voice}
         title="วงดัมมี่"
         summary={props.summary}
         sub={`${view.hand ? `ตาที่ ${view.hand}` : 'ยังไม่เริ่ม'} · ใครถึง ${view.rules.target} ก่อนชนะ · แต้มสนุก ๆ ไม่ใช่ชิป`}
