@@ -524,16 +524,16 @@ const GAME_AREAS=[
 ];
 const UNDER={id:'under',name:'ใต้ถุน',act:null},YARD={id:'yard',name:'ลานหน้าบ้าน',act:null};
 const LABELS=[...ZONES.map(z=>[z.label[0],z.label[1],z.name]),[420,384,'ลานหน้าบ้าน']];
-const BULBS=[[184,140],[352,128],[176,262],[306,206],[338,286]];
-const LIGHTS=[{x:184,y:150,r:100,c:'255,196,120',f:1},{x:352,y:134,r:88,c:'255,196,120',f:1},{x:527,y:58,r:74,c:'130,230,200'},{x:176,y:270,r:86,c:'255,196,120',f:1},{x:306,y:216,r:60,c:'255,196,120'},{x:338,y:294,r:64,c:'255,196,120'}];
+/* No hanging bulbs any more: at night the whole space under the house (and the meeting room) is lit evenly, see the
+   engine's night pass. LIGHTS keeps only the TV's glow; BULBS stays (empty) for code that still reads it. */
+const BULBS=[];
+const LIGHTS=[{x:527,y:58,r:74,c:'130,230,200'}];
 const PROMPTS={'tv':['มุมทีวี · แชร์จอขึ้นทีวีให้ทั้งบ้านดู','แชร์จอ'],'hammock':['นอนเล่นในเปลญวน','นอน'],'stairs':['บันไดขึ้นชั้นบน','ขึ้นบ้าน']};
 
 ZONES.unshift({id:'meet',name:'ห้องประชุม',r:[MEET.x,MEET.y+48,MEET.w,MEET.h-48],act:'meet'});
 LABELS.push([MEET.x,MEET.y-8,'ห้องประชุม']);
 // meeting room: back wall, walls (a door on the left), the long table and the cabinet
 SOLIDS.push([MEET.x-4,0,MEET.w+8,MEET.y+52],[MEET.x-4,MEET.y+48,4,MEET.door[0]-MEET.y-48],[MEET.x-4,MEET.door[1],4,MEET.y+MEET.h-MEET.door[1]+4],[MEET.x+MEET.w,MEET.y,4,MEET.h+4],[MEET.x-4,MEET.y+MEET.h,MEET.w+8,4],[782,246,92,26],[740,170,16,6],[900,170,16,6],[742,306,31,22],[776,309,25,19],[870,300,23,24],[900,306,14,22]);
-// the office has ceiling lights, not a hanging bulb: just a cool white glow over the table at night
-LIGHTS.push({x:828,y:230,r:110,c:'235,240,255'});
 PROMPTS.meet=['ห้องประชุม · คุยกันเฉพาะคนในห้อง แชร์จอ ไวท์บอร์ด สแตนด์อัป','เข้าประชุม'];
 ZONES.unshift({id:'whisper',name:'ห้องกระซิบ',r:[534,264,56,82],act:'whisper'},{id:'wdoor',name:'หน้าห้องกระซิบ',r:[506,294,22,34],act:'knock'},{id:'board',name:'บอร์ดใต้ถุน',r:[276,62,80,34],act:'board'});
 LABELS.push([532,256,'ห้องกระซิบ'],[290,24,'บอร์ดใต้ถุน']);

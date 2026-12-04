@@ -4534,12 +4534,6 @@ export class World {
     this.placeToolbar(img !== null);
     this.checkGrowth(now);
     this.markDecorScreen();
-    for (const [bx, by] of A.BULBS) {
-      g.fillStyle = '#2A2A2A';
-      g.fillRect(bx, by - 30, 1, 18);
-      g.fillStyle = night ? '#FFF4C2' : '#F2E3B0';
-      g.fillRect(bx - 1, by - 12, 3, 4);
-    }
     // throws in flight
     for (const f of this.flying) {
       const tgt = f.to === 0 ? me : house.ents.get(f.to);
@@ -4946,6 +4940,12 @@ export class World {
     for (const key of [...this.videos.keys()]) if (!people.some((p) => p.key === key)) this.videoFor(key, null);
   }
 
+  /** The indoor spaces lit evenly at night (map px): the space under the house and the meeting room. */
+  private litRooms(): A.Rect[] {
+    const meet = A.ZONES.find((z) => z.id === 'meet')?.r;
+    return [[A.FX0, A.FY0, A.FX1 - A.FX0, A.FY1 - A.FY0], ...(meet ? [meet] : [])];
+  }
+
   private nightPass(g: CanvasRenderingContext2D, now: number) {
     const { S, ox, oy } = this;
     const n = this.ncv;
@@ -4955,6 +4955,9 @@ export class World {
     ng.fillStyle = 'rgba(14,18,44,.58)';
     ng.fillRect(0, 0, n.width, n.height);
     ng.globalCompositeOperation = 'destination-out';
+    // the rooms are lit evenly from wall to wall (ceiling lights), so only the yard outside is dark
+    ng.fillStyle = 'rgba(0,0,0,.6)';
+    for (const [x, y, w, h] of this.litRooms()) ng.fillRect(x * S - ox, y * S - oy, w * S, h * S);
     const lights: A.Light[] = [
       ...A.LIGHTS,
       ...this.fires,
