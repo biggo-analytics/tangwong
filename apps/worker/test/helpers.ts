@@ -48,8 +48,12 @@ export async function signup(name: string): Promise<{ cookie: string; uid: strin
   return { cookie, uid: me.uid };
 }
 
-export async function newHouse(cookie: string, name = 'บ้านทดสอบ'): Promise<HouseView> {
-  const res = await api('/api/houses', { body: { name }, cookie });
+/**
+ * A new house. The tests were written for the first house's old map (the built-in meeting room beside it, the old furniture
+ * and 59 x 28 tiles of land), so a house here is a map v1 house unless the test says `'v2'`: what a real new house gets.
+ */
+export async function newHouse(cookie: string, name = 'บ้านทดสอบ', map: 'v1' | 'v2' = 'v1'): Promise<HouseView> {
+  const res = await api('/api/houses', { body: map === 'v1' ? { name, map } : { name }, cookie });
   if (res.status !== 201) throw new Error(`create house failed: ${res.status} ${await res.text()}`);
   return ((await res.json()) as { house: HouseView }).house;
 }

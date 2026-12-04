@@ -86,14 +86,15 @@ import {
   type Layout,
   type LayoutReason,
   LEGACY_BY,
-  LEGACY_V1,
-  LEGACY_V2,
   type LinkType,
   LOAN_OFFER_MS,
   type LoanNotice,
   type Look,
   LookSchema,
+  legacySet,
   loanText,
+  MAP_LATEST,
+  MAP_SPAWN,
   MAX_CHANNELS,
   MAX_DECOR,
   MAX_GROUP,
@@ -102,10 +103,12 @@ import {
   MAX_SAVED,
   MAX_SPACE_MESSAGE_BYTES,
   type ManualDoor,
+  type MapVersion,
   type Member,
   type MusicCtx,
   type MusicState,
   type MusicTrack,
+  mapOf,
   musicAdd,
   musicBad,
   musicDur,
@@ -239,7 +242,6 @@ export const NEAR_RADIUS = 160;
 /** People inside a private zone hear (and near-chat with) only each other: the whisper room and the meeting room. */
 export const PRIVATE_ZONES = new Set(['whisper', MEET_ZONE]);
 // built rooms (zone ids rm<id>) are private too: see isPrivateZone in the protocol
-const SPAWN = { x: 344, y: 404 };
 const MOVE_MIN_GAP_MS = 100; // 10 Hz ceiling; clients send ≤ 8 Hz
 const MAX_MSGS_PER_SEC = 20;
 const MAX_RTC_PER_SEC = 80; // ICE candidates arrive in bursts
@@ -430,6 +432,75 @@ const isLayoutMsg = (m: SpaceClientMsg): m is LayoutMsg =>
 
 /** What the 'bath' prefab names its room (kept as text: a shipped migration must not follow later renames). */
 const BATH_NAME = 'ห้องน้ำ';
+
+/** The map version in a house's kv (a house without one is a v1 house). */
+const mapOfKv = (sql: SqlStorage): MapVersion =>
+  mapOf(sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'map'").toArray()[0]?.v);
+
+function seedHouseFurniture(sql: SqlStorage) {
+  const at = Date.now();
+  // the set is the house's map version's (a house migrating from nothing is a new one: see migrate())
+  for (const p of legacySet(mapOfKv(sql)).first)
+    sql.exec(
+      'INSERT INTO decor(item, x, y, turn, flip, by, at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      p.item,
+      p.x,
+      p.y,
+      p.turn ?? 0,
+      p.flip ? 1 : 0,
+      LEGACY_BY,
+      at,
+    );
+}
+/**
+ * The first house's game spots (XO easel, pok deng mat, dummy cot) and its two fans, as pieces of their own (the second list of
+ * packages/protocol/src/legacy.ts). A game spot takes the first table of its game that this house runs and no piece owns yet; XO was never a
+ * starter game, so a house with no XO table gets xo-1 opened (the table object itself starts on first use, like a starter table).
+ */
+function seedGameSpots(sql: SqlStorage) {
+  const at = Date.now();
+  const raw = sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'tables'").toArray()[0]?.v;
+  const confs: TableConf[] = raw ? (JSON.parse(raw) as TableConf[]) : [...DEFAULT_TABLES];
+  const owned = new Set(
+    sql
+      .exec<{ tbl: string }>('SELECT tbl FROM decor WHERE tbl IS NOT NULL AND gone_with IS NULL')
+      .toArray()
+      .map((r) => r.tbl),
+  );
+  let added = false;
+  for (const p of legacySet(mapOfKv(sql)).games) {
+    let tbl: string | null = null;
+    if (p.game) {
+      const mine = confs
+        .filter((c) => c.game === p.game && !owned.has(c.table))
+        .sort((a, b) => (a.table < b.table ? -1 : 1))[0];
+      if (mine) tbl = mine.table;
+      else if (p.ensure && !confs.some((c) => c.table === p.ensure) && !owned.has(p.ensure)) {
+        confs.push({ table: p.ensure, game: p.game, name: defaultTableName(p.ensure) });
+        added = true;
+        tbl = p.ensure;
+      }
+      if (tbl) owned.add(tbl);
+    }
+    sql.exec(
+      'INSERT INTO decor(item, x, y, turn, flip, tbl, by, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      p.item,
+      p.x,
+      p.y,
+      p.turn ?? 0,
+      p.flip ? 1 : 0,
+      tbl,
+      LEGACY_BY,
+      at,
+    );
+  }
+  if (added) {
+    const key = (c: TableConf) => `${GAMES.findIndex((g) => g.id === c.game)}:${c.table}`;
+    const list = JSON.stringify([...confs].sort((a, b) => (key(a) < key(b) ? -1 : 1)));
+    sql.exec("INSERT OR REPLACE INTO kv(k, v) VALUES ('tables', ?)", list);
+  }
+}
+
 /** Schema changes after v0, applied in order and recorded in kv('schema'). Never edit a shipped entry. */
 const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
   `ALTER TABLE chat ADD COLUMN file TEXT;
@@ -548,20 +619,7 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
   'ALTER TABLE doors ADD COLUMN gone_with INTEGER;',
   // the first house's own furniture (it used to be drawn into the map, so nobody could move it): one decor row per piece,
   // once per house because a migration runs once. `by` = LEGACY_BY tells them from what people placed.
-  (sql) => {
-    const at = Date.now();
-    for (const p of LEGACY_V1)
-      sql.exec(
-        'INSERT INTO decor(item, x, y, turn, flip, by, at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        p.item,
-        p.x,
-        p.y,
-        p.turn ?? 0,
-        p.flip ? 1 : 0,
-        LEGACY_BY,
-        at,
-      );
-  },
+  seedHouseFurniture,
   // a deleted piece is hidden, not dropped: gone_with = 0 (no room has id 0, so every "gone_with IS NULL" query skips it),
   // when and by whom, and which delete it belonged to (decor.undo brings back the last one)
   `ALTER TABLE decor ADD COLUMN gone_at INTEGER;
@@ -572,49 +630,7 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
   // the first house's game spots (XO easel, pok deng mat, dummy cot) and its two fans, as pieces of their own (LEGACY_V2).
   // A game spot takes the first table of its game that this house runs and no piece owns yet; XO was never a starter game,
   // so a house with no XO table gets xo-1 opened (the table object itself starts on first use, like a starter table).
-  (sql) => {
-    const at = Date.now();
-    const raw = sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'tables'").toArray()[0]?.v;
-    const confs: TableConf[] = raw ? (JSON.parse(raw) as TableConf[]) : [...DEFAULT_TABLES];
-    const owned = new Set(
-      sql
-        .exec<{ tbl: string }>('SELECT tbl FROM decor WHERE tbl IS NOT NULL AND gone_with IS NULL')
-        .toArray()
-        .map((r) => r.tbl),
-    );
-    let added = false;
-    for (const p of LEGACY_V2) {
-      let tbl: string | null = null;
-      if (p.game) {
-        const mine = confs
-          .filter((c) => c.game === p.game && !owned.has(c.table))
-          .sort((a, b) => (a.table < b.table ? -1 : 1))[0];
-        if (mine) tbl = mine.table;
-        else if (p.ensure && !confs.some((c) => c.table === p.ensure) && !owned.has(p.ensure)) {
-          confs.push({ table: p.ensure, game: p.game, name: defaultTableName(p.ensure) });
-          added = true;
-          tbl = p.ensure;
-        }
-        if (tbl) owned.add(tbl);
-      }
-      sql.exec(
-        'INSERT INTO decor(item, x, y, turn, flip, tbl, by, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        p.item,
-        p.x,
-        p.y,
-        p.turn ?? 0,
-        p.flip ? 1 : 0,
-        tbl,
-        LEGACY_BY,
-        at,
-      );
-    }
-    if (added) {
-      const key = (c: TableConf) => `${GAMES.findIndex((g) => g.id === c.game)}:${c.table}`;
-      const list = JSON.stringify([...confs].sort((a, b) => (key(a) < key(b) ? -1 : 1)));
-      sql.exec("INSERT OR REPLACE INTO kv(k, v) VALUES ('tables', ?)", list);
-    }
-  },
+  seedGameSpots,
   // Web Push (ADR 0019): the browsers each member asked this house to notify (vapid = the start of the server key they
   // subscribed with); push_batch = per person and conversation key, when the last push went out and what is counted
   // since (line = the newest counted message's notification text and actor = who wrote it, both emptied once sent);
@@ -647,6 +663,10 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
       sql.exec('UPDATE rooms SET auto_mute = 1 WHERE priv = 0 AND name = ?', BATH_NAME);
     }
   },
+
+  // the map version (map.ts): a house that has no value yet is one made before map versions, so it keeps the map it has
+  // ('v1'); a new house had 'v2' written before its first step (migrate()), which this leaves alone
+  "INSERT OR IGNORE INTO kv(k, v) VALUES ('map', 'v1');",
 ];
 /** Layout changes one person may make per minute (kept in memory, per uid). */
 const LAYOUT_OPS_PER_MIN = 20;
@@ -692,6 +712,8 @@ export class SpaceDO extends DurableObject<Env> {
     const from = row ? Number(row.v) : 0;
     if (from >= MIGRATIONS.length) return;
     this.ctx.storage.transactionSync(() => {
+      // nothing stored yet: a new house, which gets the newest map (every house that ever stored a schema keeps v1 unless it says otherwise)
+      if (!row) this.sql.exec("INSERT OR IGNORE INTO kv(k, v) VALUES ('map', ?)", MAP_LATEST);
       for (const step of MIGRATIONS.slice(from)) {
         if (typeof step === 'string') this.sql.exec(step);
         else step(this.sql);
@@ -714,12 +736,35 @@ export class SpaceDO extends DurableObject<Env> {
     return { uid: r.uid, name: r.name, look: parseLook(r.look), role: r.role, joined: r.joined };
   }
 
+  /** The first house's map version: 'v2' for a house made after map versions, 'v1' for every older one (and a missing value). */
+  private mapVer(): MapVersion {
+    return mapOfKv(this.sql);
+  }
+
+  /**
+   * Test seam: make a house that was just made an old one, as every house made before map versions is (the Worker allows it
+   * only where E2E_OLD_MAP is set, see index.ts). It takes back the new house's furniture and tables and seeds the v1 set with the
+   * same two functions the migrations use.
+   */
+  private makeV1() {
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec('DELETE FROM decor WHERE by = ?', LEGACY_BY);
+      this.sql.exec("DELETE FROM kv WHERE k = 'tables'");
+      this.sql.exec("INSERT OR REPLACE INTO kv(k, v) VALUES ('map', 'v1')");
+      seedHouseFurniture(this.sql);
+      seedGameSpots(this.sql);
+    });
+  }
+
   async create(p: {
     id: string;
     name: string;
     owner: { uid: string; name: string; look: Look };
+    /** Only 'v1' means something (the test seam above); a house gets the newest map otherwise. */
+    map?: MapVersion;
   }): Promise<HouseView | null> {
     if (this.house()) return null;
+    if (p.map === 'v1' && this.mapVer() !== 'v1') this.makeV1();
     const house: HouseInfo = { id: p.id, name: p.name, owner: p.owner.uid, created: Date.now() };
     this.ctx.storage.transactionSync(() => {
       this.sql.exec("INSERT INTO kv(k, v) VALUES ('house', ?)", JSON.stringify(house));
@@ -761,7 +806,7 @@ export class SpaceDO extends DurableObject<Env> {
         JSON.stringify(profile.look),
         uid,
       );
-    return { ...house, role: row.role, members: await this.members() };
+    return { ...house, role: row.role, members: await this.members(), map: this.mapVer() };
   }
 
   async join(p: { uid: string; name: string; look: Look }): Promise<HouseView | null> {
@@ -1089,6 +1134,7 @@ export class SpaceDO extends DurableObject<Env> {
     const q = <T>(sql: string) => this.sql.exec<T & Record<string, SqlStorageValue>>(sql).toArray() as T[];
     return {
       ver: Number(this.kv('layout_ver') ?? 0),
+      ...(this.mapVer() === 'v1' ? {} : { map: this.mapVer() }),
       land: q<Plot>('SELECT id, x, y, w, h FROM land ORDER BY id'),
       rooms: this.sql
         .exec<RoomOwnRow>(
@@ -3504,7 +3550,7 @@ export class SpaceDO extends DurableObject<Env> {
       name,
       look,
       role: row.role,
-      ...SPAWN,
+      ...MAP_SPAWN[this.mapVer()],
       dir: 'down',
       zone: 'yard',
       status: 'free',
@@ -3555,6 +3601,7 @@ export class SpaceDO extends DurableObject<Env> {
       decor: this.decor(),
       decorers: this.decorers(),
       layout: this.layout(),
+      map: this.mapVer(),
       desks: this.deskList(),
       // someone arriving mid-share learns whether the sharer let others draw
       penClosed: this.peers()

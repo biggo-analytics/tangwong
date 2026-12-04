@@ -131,7 +131,7 @@ it('a house from before auto-mute: bathrooms get it on once, other rooms stay of
   const rewind = () =>
     runInDurableObject(stub(house), (o: SpaceDO, state) => {
       const v = Number(state.storage.sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'schema'").one().v);
-      state.storage.sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(v - 1));
+      state.storage.sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(v - 2));
       (o as unknown as { migrate(): void }).migrate();
     });
   // turn the house into an old one: the columns are gone

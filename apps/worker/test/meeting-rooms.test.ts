@@ -317,13 +317,13 @@ it("a house from before meeting rooms opens fine: its meeting chat and board sta
   c.send({ t: 'room.add', x: 60, y: 1, w: 10, h: 8 });
   await c.next('layout', (m) => m.did === 'room');
   c.ws.close();
-  // turn the house back into one made before the step: no room column, no meet column; then the upgrade runs
+  // turn the house back into one made before the step (and the map step after it): no room column, no meet column; then the upgrade runs
   await runInDurableObject(stub(house), (o: SpaceDO, state) => {
     const sql = state.storage.sql;
     dropMeetRoomsSchema(sql);
     sql.exec("INSERT INTO meet_chat(uid, name, text, at) VALUES ('u', 'เก่า', 'ข้อความเก่า', 1)");
     sql.exec('INSERT INTO meet_strokes(data) VALUES (\'{"c":1,"w":4,"e":false,"p":[1,1,9,9]}\')');
-    sql.exec("UPDATE kv SET v = CAST(v AS INTEGER) - 2 WHERE k = 'schema'");
+    sql.exec("UPDATE kv SET v = CAST(v AS INTEGER) - 3 WHERE k = 'schema'");
     (o as unknown as { migrate(): void }).migrate();
     expect(sql.exec<{ room: string }>('SELECT room FROM meet_chat').one().room).toBe('meet');
     expect(sql.exec<{ room: string }>('SELECT room FROM meet_strokes').one().room).toBe('meet');

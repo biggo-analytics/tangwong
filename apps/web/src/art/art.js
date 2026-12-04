@@ -296,8 +296,16 @@ function slipPair(g,R,cx,cy){if(hOk(HI.slippers))g.drawImage(HI.slippers,cx-7,cy
 function slipper(R,x,y){R(x,y,3,6,'#F2F2EC');R(x,y+1,1,1,'#2F64C8');R(x+2,y+1,1,1,'#2F64C8');R(x+1,y+2,1,1,'#2F64C8')}
 /* ---------- world map ---------- */
 const TV={on:false,cv:null};
-const WW=944,WH=448,FX0=80,FY0=64,FX1=624,FY1=352;
-const PILLARS=[[6,6],[16,6],[27,6],[37,6],[6,13],[16,13],[21,13],[27,13],[37,13],[6,20],[16,20],[27,20],[37,20]];
+/* The first house's map comes in versions (packages/protocol/src/map.ts): v1 is the map every house made before versions has, v2 the smaller
+   under-house of a new house. MAPS (below) holds everything that differs; useMap(ver) makes one the current map: WW, WH, FX1, FY1 and the
+   lists (SOLIDS, ZONES, LABELS, LIGHTS …) are updated in place, so readers use them as they always did, and the static map is drawn again.
+   Until a house says which it is, the map is v1. */
+const FX0=80,FY0=64;
+let WW=944,WH=448,FX1=624,FY1=352;
+/** The current map's own numbers and lists (one of MAPS, set by useMap). */
+let M=null;
+/** What the UI and the engine ask about the current map (see MAPS for the values). */
+const MAP={ver:'',meet:true,hammock:true,gap:null,spawn:{x:344,y:386},whisperDoor:[528,300,6,22],meetDoor:[732,224,4,44]};
 /** Lawn in the LimeZu manner: flat green, loose groups of small "v" tufts, and oval clumps of upright blades. */
 // LimeZu-like lawn: flat base, tall dark grass patches with blade-tip edges and upright blades, yellow-green sprigs at their edges
 const GR={base:'#3D8C4F',dark:'#2F7947',blade:'#246844',edge:'#1F7F43',light:'#479B56',spark:'#8EBB46',spark2:'#56AD3C'};
@@ -371,13 +379,18 @@ function houseFloor(g){
 /** The back wall: the builder's 2-tile north wall face, end pieces at both ends, its foot on the floor's top edge. */
 function houseWall(g){
   const w=roomsCat.walls.find(x=>x.id===HOUSE_WALL)||roomsCat.walls[0],t0=FX0/16,t1=FX1/16;
-  for(let tx=t0;tx<t1;tx++)g.drawImage(ROOMS_IMG,w.x+(tx===t0?0:tx===t1-1?32:16),w.y,16,32,tx*16,FY0-32,16,32);
+  // an entrance (v2): no wall over the gap, the floor runs on up to the map's top edge, and the wall ends on both sides of it
+  const [g0,g1]=M.gap?M.gap.map(v=>v/16):[-9,-9],f=roomsCat.floors.find(x=>x.id===HOUSE_FLOOR)||roomsCat.floors[0];
+  for(let tx=t0;tx<t1;tx++){
+    if(tx>=g0&&tx<g1){for(let ty=0;ty<=FY0/16;ty++)g.drawImage(ROOMS_IMG,f.x+16,f.y+16,16,16,tx*16,ty*16,16,16);continue}
+    g.drawImage(ROOMS_IMG,w.x+(tx===t0||tx===g1?0:tx===t1-1||tx===g0-1?32:16),w.y,16,32,tx*16,FY0-32,16,32);
+  }
 }
 function buildStatic(){
   const NEW=houseReady();
   const c=mk(WW,WH),g=c.getContext('2d'),R=rectFn(g),rnd=mulberry32(11);
   grass(R,rnd,0,0,WW,WH);
-  dirtPath(R,rnd,312,FY1,64,WH-FY1);
+  dirtPath(R,rnd,M.dirtX,FY1,64,WH-FY1);
   g.fillStyle='rgba(30,60,30,.22)';g.fillRect(FX0-8,FY0-4,FX1-FX0+16,FY1-FY0+12);
   if(NEW)houseFloor(g);else{
   R(FX0,FY0,FX1-FX0,FY1-FY0,'#E3D8C4');
@@ -389,7 +402,7 @@ function buildStatic(){
   if(NEW){
     houseWall(g);
     // the notice board stays in the map (its spot and zone are tied to it); the calendar, clock, radio shelf, tray and broom are decor pieces now
-    g.drawImage(HI.board,288,40);g.drawImage(HI.board,314,40);
+    g.drawImage(HI.board,M.boardX,40);g.drawImage(HI.board,M.boardX+26,40);
   }else{
   // back wall
   R(FX0-4,18,FX1-FX0+8,6,'#7A5234');R(FX0,24,FX1-FX0,40,'#B5845A');
@@ -399,38 +412,39 @@ function buildStatic(){
   }
   // (the pok deng mat with its cushions and card table, and the dummy cot, are decor pieces now: legacy-pok-set, legacy-dummy-set)
   // TV corner linoleum (the stools are decor pieces now)
-  for(let y=0;y<56;y+=8)for(let x=0;x<104;x+=8){R(480+x,88+y,8,8,((x+y)/8)%2?'#C7D5E8':'#E7EDF5');R(483+x,91+y,2,2,'#7E97C4')}
-  R(480,144,104,2,'rgba(0,0,0,.15)');
+  for(let y=0;y<56;y+=8)for(let x=0;x<104;x+=8){R(480+TVX+x,88+y,8,8,((x+y)/8)%2?'#C7D5E8':'#E7EDF5');R(483+TVX+x,91+y,2,2,'#7E97C4')}
+  R(480+TVX,144,104,2,'rgba(0,0,0,.15)');
   // (the kitchen: cabinet, jar, stove, low table and the clothes line are decor pieces now)
   // hammock
-  if(NEW)g.drawImage(HI.hammock,267,204);else{R(272,216,8,1,'#8A7A5A');R(328,216,8,1,'#8A7A5A');R(282,225,46,3,'rgba(0,0,0,.18)');
-  const hc=['#C8372D','#E7B12F','#2F9D57','#2D4BA0'];for(let i=0;i<48;i++){const sag=Math.round(2*Math.sin(Math.PI*i/48));R(280+i,209+sag,1,12,hc[(i>>2)%4])}}
+  if(M.hammock){if(NEW)g.drawImage(HI.hammock,267,204);else{R(272,216,8,1,'#8A7A5A');R(328,216,8,1,'#8A7A5A');R(282,225,46,3,'rgba(0,0,0,.18)');
+  const hc=['#C8372D','#E7B12F','#2F9D57','#2D4BA0'];for(let i=0;i<48;i++){const sag=Math.round(2*Math.sin(Math.PI*i/48));R(280+i,209+sag,1,12,hc[(i>>2)%4])}}}
   // (the XO easel with its two chairs is a decor piece now: legacy-xo-set)
   // yard
   if(!NEW){R(14,316,2,24,'#6E4E2A');R(68,316,2,24,'#6E4E2A');R(15,318,54,1,'#DDDDDD');
   R(20,319,8,10,'#2D4BA0');R(32,319,10,8,'#E7B12F');R(46,319,7,12,'#C8372D');R(46,322,7,1,'#F2F2EC');R(46,326,7,1,'#F2F2EC');R(56,319,8,9,'#F2F2EC')}
-  R(0,406,304,2,'#A08A4A');R(0,412,304,2,'#A08A4A');R(384,406,WW-384,2,'#A08A4A');R(384,412,WW-384,2,'#A08A4A');
-  for(let x=2;x<WW;x+=10){if(x>296&&x<386)continue;R(x,402,3,14,'#B89E58');R(x,402,3,1,'#D2B96E')}
-  R(300,398,6,18,'#7A5A30');R(382,398,6,18,'#7A5A30');
-  [[292,382],[396,382],[262,388],[428,388]].forEach(([x,y],i)=>leafBush(R,x,y,3+i,i%2===0));
+  // the fence along the yard with its gate: the gate's place follows the path (M.fo, how far left of v1 it is)
+  const fo=M.fo;
+  R(0,406,304+fo,2,'#A08A4A');R(0,412,304+fo,2,'#A08A4A');R(384+fo,406,WW-384-fo,2,'#A08A4A');R(384+fo,412,WW-384-fo,2,'#A08A4A');
+  for(let x=2;x<WW;x+=10){if(x>296+fo&&x<386+fo)continue;R(x,402,3,14,'#B89E58');R(x,402,3,1,'#D2B96E')}
+  R(300+fo,398,6,18,'#7A5A30');R(382+fo,398,6,18,'#7A5A30');
+  [[292,382],[396,382],[262,388],[428,388]].forEach(([x,y],i)=>leafBush(R,x+fo,y,3+i,i%2===0));
   // whisper room (bamboo screens) + bulletin board on the wall
   const screen=(x,y,w,h)=>{R(x,y,w,h,'#C9AE6A');for(let i=0;i<w;i+=3)R(x+i,y,1,h,'#A88E4C');for(let j=0;j<h;j+=6)R(x,y+j,w,1,'#B39A57');R(x,y,w,1,'#E0C886')};
-  if(NEW)g.drawImage(HI.whisper,525,257);else{
+  if(NEW)g.drawImage(HI.whisper,...M.whisper);else{
   for(let i=0;i<56;i+=8)for(let j=0;j<80;j+=8)R(534+i,266+j,8,8,((i+j)/8)%2?'#D2C6AD':'#DDD3BE');
   screen(528,258,66,6);screen(528,262,6,38);screen(528,322,6,26);screen(588,262,6,86);screen(528,344,66,6);R(527,298,8,2,'#7A5A30');R(527,322,8,2,'#7A5A30');
   disc(g,562,304,9,'rgba(0,0,0,.2)');disc(g,562,302,9,'#8E5C34');disc(g,562,301,8,'#A06A3C');R(552,316,20,6,'#C8372D');R(552,282,20,6,'#2D4BA0');R(560,298,4,4,'#F2E3B0');
   }
   if(!NEW){  R(288,26,56,32,'#6E4A2A');R(290,28,52,28,'#C89B62');for(let i=0;i<30;i++)R(291+((i*17)%50),29+((i*11)%26),1,1,'#B58650');
   [[293,31,'#FFE58A'],[306,33,'#FFC2CF'],[320,30,'#BFE3FF'],[331,34,'#C9F2C7'],[298,44,'#FFC2CF'],[314,45,'#FFE58A']].forEach(([x,y,c])=>{R(x,y,10,9,c);R(x+4,y,2,2,'#D2452F')})}
-  drawMeetingRoom(g,R,rnd);
+  if(M.meet)drawMeetingRoom(g,R,rnd);
   return c;
 }
 /* meeting room (ห้องประชุม): a teak room beside the house with a long table, eight chairs and a whiteboard */
 const MEET={x:736,y:96,w:184,h:232,door:[224,268]};
-const MEET_SEATS=[[792,237,'down'],[815,237,'down'],[838,237,'down'],[861,237,'down'],[792,282,'up'],[815,282,'up'],[838,282,'up'],[861,282,'up']];
 const MEET_EXIT=[722,248];
-/* things on the map that open something when clicked */
-const SPOTS=[{id:'meetboard',r:[813,117,30,23]},{id:'board',r:[276,40,80,56]}];
+/* the meeting room's chairs and the things on the map that open something when clicked (filled by useMap) */
+const MEET_SEATS=[],SPOTS=[];
 function drawMeetingRoom(g,R,rnd){
   const {x,y,w,h}=MEET,fy=y+48,[d0,d1]=MEET.door;
   // stepping stones from the yard to the door, slippers left outside
@@ -447,7 +461,8 @@ function drawMeetingRoom(g,R,rnd){
   R(x-6,d0-2,6,2,'#3A3A50');R(x-6,d1,6,2,'#3A3A50');R(x-4,d0,4,d1-d0,'#C9C6CE');
 }
 let meetPaint=()=>{};
-const STATIC=buildStatic();
+// the map's picture: one canvas for good (readers keep it), drawn again by paintStatic() when a picture arrives or the map changes
+const STATIC=mk(WW,WH);
 const PROPS=[];
 function addProp(cv,x,base,extra){PROPS.push({y:base,draw(g,t){const c=typeof cv==='function'?cv(t):cv;g.drawImage(c,x-1,base-c.height+1);if(extra)extra(g,t)}})}
 /* each legacy-house prop has two drawings: the LimeZu piece (HR true once everything has loaded) and the old code-drawn one */
@@ -455,90 +470,155 @@ let HR=false;
 function dualProp(y,lz,old){PROPS.push({y,draw(g,t){(HR?lz:old)(g,t)}})}
 const oldProp=(cv,x,base,extra)=>(g,t)=>{const c=typeof cv==='function'?cv(t):cv;g.drawImage(c,x-1,base-c.height+1);if(extra)extra(g,t)};
 const drawLz=(im,x,base)=>(g)=>g.drawImage(im,x,base-im.naturalHeight+1);
-PILLARS.forEach(([tx,ty])=>dualProp(ty*16+16,drawLz(HI.pillar,tx*16+2,ty*16+16),oldProp(PILLAR,tx*16,ty*16+16)));
+let TVX=0; // how far left of v1 the TV corner stands
 let tvT=0;
-const oldTv=oldProp(TVCAB,496,86,(g,t)=>{const R=rectFn(g),x=515,y=47;if(TV.on&&TV.cv){g.imageSmoothingEnabled=true;g.drawImage(TV.cv,x,y,24,15);g.imageSmoothingEnabled=false;R(x,y+((t/70|0)%15),24,1,'rgba(255,255,255,.14)');return}R(x,y,24,15,'#2F7D46');for(let i=0;i<4;i++)R(x+i*6,y,3,15,'#358A4E');R(x+12,y,1,15,'#E8F0E8');R(x,y,24,1,'#E8F0E8');R(x,y+14,24,1,'#E8F0E8');
+const makeOldTv=()=>oldProp(TVCAB,496+TVX,86,(g,t)=>{const R=rectFn(g),x=515+TVX,y=47;if(TV.on&&TV.cv){g.imageSmoothingEnabled=true;g.drawImage(TV.cv,x,y,24,15);g.imageSmoothingEnabled=false;R(x,y+((t/70|0)%15),24,1,'rgba(255,255,255,.14)');return}R(x,y,24,15,'#2F7D46');for(let i=0;i<4;i++)R(x+i*6,y,3,15,'#358A4E');R(x+12,y,1,15,'#E8F0E8');R(x,y,24,1,'#E8F0E8');R(x,y+14,24,1,'#E8F0E8');
   const k=t/900;for(let i=0;i<4;i++){R(x+3+((i*5+Math.sin(k+i)*3+30)%9)|0,y+2+i*3,1,2,'#E04848');R(x+13+((i*4+Math.cos(k*1.2+i)*3+30)%8)|0,y+3+i*3,1,2,'#3E6FE0')}
   R(x+10+Math.round(Math.sin(k*1.7)*7),y+7+Math.round(Math.cos(k*1.3)*4),1,1,'#FFFFFF');R(x,y+((t/70|0)%15),24,1,'rgba(255,255,255,.14)')});
 // LimeZu TV on two low wooden cabinets; the screen (25 x 11 inside the TV's frame) shows the shared screen
 const lzTv=(g,t)=>{
-  const R=rectFn(g);g.drawImage(HI.tvcab,495,66);g.drawImage(HI.tvcab,527,66);g.drawImage(HI.tv,512,49);
-  const x=514,y=52,w=25,h=11;
+  const R=rectFn(g);g.drawImage(HI.tvcab,495+TVX,66);g.drawImage(HI.tvcab,527+TVX,66);g.drawImage(HI.tv,512+TVX,49);
+  const x=514+TVX,y=52,w=25,h=11;
   if(TV.on&&TV.cv){g.imageSmoothingEnabled=true;g.drawImage(TV.cv,x,y,w,h);g.imageSmoothingEnabled=false;R(x,y+((t/70|0)%h),w,1,'rgba(255,255,255,.14)');return}
   R(x,y,w,h,'#1E2A22');const k=t/900;
   for(let i=0;i<3;i++){R(x+3+((i*5+Math.sin(k+i)*3+30)%8)|0,y+1+i*3,1,2,'#E04848');R(x+13+((i*4+Math.cos(k*1.2+i)*3+30)%8)|0,y+2+i*3,1,2,'#3E6FE0')}
   R(x+10+Math.round(Math.sin(k*1.7)*7),y+4+Math.round(Math.cos(k*1.3)*3),1,1,'#FFFFFF');R(x,y+((t/70|0)%h),w,1,'rgba(255,255,255,.14)');
 };
-dualProp(86,lzTv,oldTv);
-// the meeting room picture goes onto the static map once loaded; its furniture sorts with people
+// the meeting room picture goes onto the static map once loaded (v1 only); its furniture sorts with people
+const MEET_PROPS=[];
 {
   const img=src=>{const i=new Image();i.src=src;return i};
   const bg=img(meetBgUrl);
-  const paint=()=>{if(bg.naturalWidth)STATIC.getContext('2d').drawImage(bg,MEET.x,MEET.y)};
+  const paint=()=>{if(MAP.meet&&bg.naturalWidth)STATIC.getContext('2d').drawImage(bg,MEET.x,MEET.y)};
   meetPaint=paint;
   if(bg.complete)paint();else bg.onload=paint;
   for(const [src,x,base] of [[meetTableUrl,46,176],[meetPlantUrl,4,80],[meetPlantUrl,164,80],[meetSofaUrl,6,228],[meetSideUrl,40,228],[meetVendingUrl,134,228],[meetCoolerUrl,164,228],
     // the bottom row's chairs face away: their backs stand in front of whoever sits there
     [meetChairBackUrl,48,194],[meetChairBackUrl,71,194],[meetChairBackUrl,94,194],[meetChairBackUrl,117,194]]){
     const im=img(src);
-    PROPS.push({y:MEET.y+base,draw(g){if(im.complete&&im.naturalWidth)g.drawImage(im,MEET.x+x,MEET.y+base-im.naturalHeight)}});
+    MEET_PROPS.push({y:MEET.y+base,draw(g){if(im.complete&&im.naturalWidth)g.drawImage(im,MEET.x+x,MEET.y+base-im.naturalHeight)}});
   }
 }
 // the kitchen (cabinet, jar, stove, low table, clothes line), the two motorbikes, the shoes, the wall things, the TV corner's stools and the
 // whisper room's chairs used to be drawn here; they are ordinary decor pieces now (packages/protocol/src/legacy.ts)
 // the OX easel with its two school chairs, the pok deng mat, the dummy cot and the two fans are decor pieces now too (legacy-xo-set …)
-dualProp(244,drawLz(HI.stairs,627,244),oldProp(STAIRS,626,244));
+// the owner's own pixel trees (src/art/trees): cx is the trunk's middle, base its foot; each has a small trunk solid
+const TREE_URL={'round-4':round4Url,'round-3':round3Url,'round-2':round2Url,'pine-4':pine4Url,'pine-3':pine3Url,'pine-2':pine2Url};
+
+const treeImg={};
+const treeOf=k=>treeImg[k]??=Object.assign(new Image(),{src:TREE_URL[k]});
+
+/* ---------- the map versions ----------
+   Everything that differs between the first house's maps, in one place. Both are complete: lists are in the order the map has always had
+   (zones: the first match wins). v1 is today's map exactly (a house made before map versions). v2 is the smaller under-house: no built-in
+   meeting room (WW 592), the floor x 80..528, y 64..320, an entrance of 3 tiles in the back wall (gap, px x), the TV corner, the stairs, the
+   whisper room and the notice board moved in, and room for every game set inside (their places: packages/protocol/src/legacy.ts).
+   Fields: ww/wh/fx1/fy1 the size and the floor's right and bottom edge, gap the entrance, pillars (tiles), tvx how far left of v1 the TV
+   corner stands, dirtX the path's left edge, fo how far left of v1 the fence's gate is, boardX/stairsX/whisper where those pictures go,
+   trees [kind, trunk x, foot y], solids [x, y, w, h] before the trees' and pillars' own and solidsAfter after them, spawn where the
+   engine puts you until the house answers, whisperDoor/meetDoor the doors that shut while a room is locked. */
+const yardLabel=[420,384,'ลานหน้าบ้าน'];
+const MAPS={
+ v1:{ww:944,wh:448,fx1:624,fy1:352,gap:null,meet:true,hammock:true,
+  pillars:[[6,6],[16,6],[27,6],[37,6],[6,13],[16,13],[21,13],[27,13],[37,13],[6,20],[16,20],[27,20],[37,20]],
+  tvx:0,dirtX:312,fo:0,boardX:288,stairsX:627,whisper:[525,257],spawn:{x:344,y:386},whisperDoor:[528,300,6,22],meetDoor:[732,224,4,44],
+  // trees in loose groups of mixed kind and size (not in rows): left side, the yard by the fence, in front of the fence, round the meeting room
+  trees:[['pine-4',24,152],['round-2',60,178],['pine-3',20,240],['round-3',46,306],['pine-2',72,336],
+   ['round-4',112,398],['pine-2',156,386],['round-1',186,398],['pine-3',212,446],['round-2',246,444],
+   ['round-3',530,396],['pine-4',620,394],['round-3',560,446],['pine-2',594,440],
+   ['round-4',704,398],['pine-3',748,382],['round-1',790,396],['pine-2',912,392],
+   ['round-4',674,100],['pine-4',790,88],['round-4',876,94],['pine-2',922,82]],
+  solids:[[FX0-4,0,624-FX0+8,64],[496,66,64,20],[276,208,56,14],[626,116,36,128],[0,402,302,14],[386,402,944-386,14]],
+  // meeting room: back wall, walls (a door on the left), the long table and the cabinet; then the whisper room
+  solidsAfter:[[MEET.x-4,0,MEET.w+8,MEET.y+52],[MEET.x-4,MEET.y+48,4,MEET.door[0]-MEET.y-48],[MEET.x-4,MEET.door[1],4,MEET.y+MEET.h-MEET.door[1]+4],[MEET.x+MEET.w,MEET.y,4,MEET.h+4],[MEET.x-4,MEET.y+MEET.h,MEET.w+8,4],[782,246,92,26],[740,170,16,6],[900,170,16,6],[742,306,31,22],[776,309,25,19],[870,300,23,24],[900,306,14,22],
+   [526,258,68,9],[526,267,6,40],[526,320,6,34],[588,267,6,87],[526,345,68,9],[546,295,27,23]],
+  zones:[
+   {id:'whisper',name:'ห้องกระซิบ',r:[534,264,56,82],act:'whisper'},{id:'wdoor',name:'หน้าห้องกระซิบ',r:[506,294,22,34],act:'knock'},{id:'board',name:'บอร์ดใต้ถุน',r:[276,62,80,34],act:'board'},
+   {id:'meet',name:'ห้องประชุม',r:[MEET.x,MEET.y+48,MEET.w,MEET.h-48],act:'meet'},
+   {id:'tv',name:'มุมทีวี',r:[470,64,130,90],act:'tv',label:[480,90]},
+   {id:'hammock',name:'เปลญวน',r:[262,196,92,44],act:'hammock',label:[280,194]},
+   {id:'kitchen',name:'ครัวใต้ถุน',r:[96,228,160,96],act:null,label:[104,226]},
+   {id:'stairs',name:'บันไดขึ้นบ้าน',r:[612,108,76,150],act:'stairs',label:[604,252]}],
+  /* The game spots of the first house (pok deng, dummy, the OX lawn) are decor pieces now (the mat, the cot and the easel move), so they are not
+     zones any more: nobody is "in" them and the map has no label or prompt there. The side panel and the games popup still list them (their
+     tables and a picture of where they were first drawn), which is all these rectangles are for. */
+  gameAreas:[
+   {id:'pok',name:'วงป๊อกเด้ง',r:[118,100,134,104],act:'sit-pok'},
+   {id:'dummy',name:'วงดัมมี่',r:[294,98,116,74],act:'sit-dummy'},
+   {id:'checkers',name:'ลานโอเอ็กซ์',r:[300,266,84,56],act:'checkers'}],
+  labels:[[480,90,'มุมทีวี'],[280,194,'เปลญวน'],[104,226,'ครัวใต้ถุน'],[604,252,'บันไดขึ้นบ้าน'],yardLabel,[MEET.x,MEET.y-8,'ห้องประชุม'],[532,256,'ห้องกระซิบ'],[290,24,'บอร์ดใต้ถุน']],
+  // no hanging bulbs: at night the whole space under the house (and the meeting room) is lit evenly (the engine's night pass); only the TV's glow stays
+  bulbs:[],
+  lights:[{x:527,y:58,r:74,c:'130,230,200'}],
+  prompts:{'tv':['มุมทีวี · แชร์จอขึ้นทีวีให้ทั้งบ้านดู','แชร์จอ'],'hammock':['นอนเล่นในเปลญวน','นอน'],'stairs':['บันไดขึ้นชั้นบน','ขึ้นบ้าน'],
+   meet:['ห้องประชุม · คุยกันเฉพาะคนในห้อง แชร์จอ ไวท์บอร์ด สแตนด์อัป','เข้าประชุม'],
+   whisper:['ห้องกระซิบ · คนข้างนอกไม่ได้ยิน','ล็อกห้อง'],knock:['ห้องกระซิบ · ประตู','เคาะประตู'],board:['บอร์ดใต้ถุน · โน้ต ไวท์บอร์ด วาดทายคำ','เปิดบอร์ด']},
+  seats:[[792,237,'down'],[815,237,'down'],[838,237,'down'],[861,237,'down'],[792,282,'up'],[815,282,'up'],[838,282,'up'],[861,282,'up']],
+  spots:[{id:'meetboard',r:[813,117,30,23]},{id:'board',r:[276,40,80,56]}]},
+ v2:{ww:592,wh:448,fx1:528,fy1:320,gap:[384,432],meet:false,hammock:false,
+  pillars:[[13,7],[24,7],[5,9],[13,12],[20,12],[28,12],[31,12]],
+  tvx:-223,dirtX:272,fo:-40,boardX:210,stairsX:531,whisper:[460,70],spawn:{x:408,y:100},whisperDoor:[463,113,6,22],meetDoor:null,
+  trees:[['round-4',112,398],['pine-2',156,386],['round-1',186,398],['pine-3',212,446],['round-2',246,444],['round-3',530,396],['round-3',560,446]],
+  // the back wall in two pieces either side of the entrance
+  solids:[[FX0-4,0,384-FX0+4,64],[432,0,528+4-432,64],[496-223,66,64,20],[530,116,36,128],[0,402,262,14],[346,402,592-346,14]],
+  solidsAfter:[[461,71,68,9],[461,80,6,40],[461,133,6,34],[523,80,6,87],[461,158,68,9],[481,108,27,23]],
+  zones:[
+   {id:'whisper',name:'ห้องกระซิบ',r:[469,77,56,82],act:'whisper'},{id:'wdoor',name:'หน้าห้องกระซิบ',r:[441,107,22,34],act:'knock'},{id:'board',name:'บอร์ดใต้ถุน',r:[198,62,80,34],act:'board'},
+   {id:'tv',name:'มุมทีวี',r:[247,64,130,90],act:'tv',label:[257,90]},
+   {id:'kitchen',name:'ครัวใต้ถุน',r:[84,72,120,70],act:null,label:[88,70]},
+   {id:'stairs',name:'บันไดขึ้นบ้าน',r:[516,108,76,150],act:'stairs',label:[508,252]}],
+  gameAreas:[
+   {id:'pok',name:'วงป๊อกเด้ง',r:[84,164,86,84],act:'sit-pok'},
+   {id:'dummy',name:'วงดัมมี่',r:[212,164,86,72],act:'sit-dummy'},
+   {id:'checkers',name:'ลานโอเอ็กซ์',r:[84,264,80,46],act:'checkers'}],
+  labels:[[257,90,'มุมทีวี'],[88,70,'ครัวใต้ถุน'],[508,252,'บันไดขึ้นบ้าน'],yardLabel,[467,69,'ห้องกระซิบ'],[212,24,'บอร์ดใต้ถุน']],
+  bulbs:[],
+  lights:[{x:304,y:58,r:74,c:'130,230,200'}],
+  prompts:{'tv':['มุมทีวี · แชร์จอขึ้นทีวีให้ทั้งบ้านดู','แชร์จอ'],'stairs':['บันไดขึ้นชั้นบน','ขึ้นบ้าน'],
+   whisper:['ห้องกระซิบ · คนข้างนอกไม่ได้ยิน','ล็อกห้อง'],knock:['ห้องกระซิบ · ประตู','เคาะประตู'],board:['บอร์ดใต้ถุน · โน้ต ไวท์บอร์ด วาดทายคำ','เปิดบอร์ด']},
+  seats:[],
+  spots:[{id:'board',r:[198,40,80,56]}]},
+};
+const UNDER={id:'under',name:'ใต้ถุน',act:null},YARD={id:'yard',name:'ลานหน้าบ้าน',act:null};
+// the lists everyone reads: filled (in place) from the current map by useMap
+const SOLIDS=[],ZONES=[],GAME_AREAS=[],LABELS=[],BULBS=[],LIGHTS=[],PROMPTS={};
+const fillList=(list,items)=>{list.length=0;list.push(...items)};
+/** The things that stand in the map and sort with people (pillars, the TV corner, the meeting room's furniture, the stairs, the trees). */
+function fillProps(){
+  PROPS.length=0;
+  for(const [tx,ty] of M.pillars)dualProp(ty*16+16,drawLz(HI.pillar,tx*16+2,ty*16+16),oldProp(PILLAR,tx*16,ty*16+16));
+  dualProp(86,lzTv,makeOldTv());
+  if(M.meet)PROPS.push(...MEET_PROPS);
+  dualProp(244,drawLz(HI.stairs,M.stairsX,244),oldProp(STAIRS,M.stairsX-1,244));
+  for(const [k,cx,base] of M.trees){
+    const im=treeOf(k);
+    PROPS.push({y:base,draw(g){if(im.complete&&im.naturalWidth)g.drawImage(im,cx-(im.naturalWidth>>1),base-im.naturalHeight+1)}});
+  }
+}
+/** The static map, drawn again (its size follows the current map; resizing the canvas clears it). */
+function paintStatic(){STATIC.width=WW;STATIC.height=WH;STATIC.getContext('2d').drawImage(buildStatic(),0,0);meetPaint()}
+/** Make this map version the current one ('v1' for anything else): the first house's map of the house you are in. Safe to call again. */
+function useMap(ver){
+  const v=MAPS[ver]?ver:'v1';
+  if(MAP.ver===v)return;
+  M=MAPS[v];
+  WW=M.ww;WH=M.wh;FX1=M.fx1;FY1=M.fy1;TVX=M.tvx;
+  Object.assign(MAP,{ver:v,meet:M.meet,hammock:M.hammock,gap:M.gap,spawn:M.spawn,whisperDoor:M.whisperDoor,meetDoor:M.meetDoor});
+  fillList(SOLIDS,[...M.solids,...M.trees.map(([,cx,base])=>[cx-6,base-4,12,4]),...M.pillars.map(([tx,ty])=>[tx*16+1,ty*16+10,14,6]),...M.solidsAfter]);
+  fillList(ZONES,M.zones);fillList(GAME_AREAS,M.gameAreas);fillList(LABELS,M.labels);fillList(BULBS,M.bulbs);fillList(LIGHTS,M.lights);
+  fillList(MEET_SEATS,M.seats);fillList(SPOTS,M.spots);
+  for(const k of Object.keys(PROMPTS))delete PROMPTS[k];
+  Object.assign(PROMPTS,M.prompts);
+  fillProps();
+  paintStatic();
+}
+useMap('v1');
 { // once every picture is in, the static map is drawn again with the LimeZu floor, wall and wall things
-  const again=()=>{if(HR||!houseReady())return;HR=true;const g=STATIC.getContext('2d');g.clearRect(0,0,WW,WH);g.drawImage(buildStatic(),0,0);meetPaint()};
+  const again=()=>{if(HR||!houseReady())return;HR=true;paintStatic()};
   for(const im of [ROOMS_IMG,...Object.values(HI)])if(!hOk(im))im.addEventListener('load',again);
   again();
 }
 
-// the owner's own pixel trees (src/art/trees): cx is the trunk's middle, base its foot; each has a small trunk solid
-const TREE_URL={'round-4':round4Url,'round-3':round3Url,'round-2':round2Url,'pine-4':pine4Url,'pine-3':pine3Url,'pine-2':pine2Url};
-// trees in loose groups of mixed kind and size (not in rows): left side, the yard by the fence, in front of the fence, round the meeting room
-const TREES=[['pine-4',24,152],['round-2',60,178],['pine-3',20,240],['round-3',46,306],['pine-2',72,336],
-  ['round-4',112,398],['pine-2',156,386],['round-1',186,398],['pine-3',212,446],['round-2',246,444],
-  ['round-3',530,396],['pine-4',620,394],['round-3',560,446],['pine-2',594,440],
-  ['round-4',704,398],['pine-3',748,382],['round-1',790,396],['pine-2',912,392],
-  ['round-4',674,100],['pine-4',790,88],['round-4',876,94],['pine-2',922,82]];
-for(const [k,cx,base] of TREES){
-  const im=new Image();im.src=TREE_URL[k];
-  PROPS.push({y:base,draw(g){if(im.complete&&im.naturalWidth)g.drawImage(im,cx-(im.naturalWidth>>1),base-im.naturalHeight+1)}});
-}
-const SOLIDS=[[FX0-4,0,FX1-FX0+8,64],[496,66,64,20],[276,208,56,14],[626,116,36,128],[0,402,302,14],[386,402,WW-386,14],
-  ...TREES.map(([,cx,base])=>[cx-6,base-4,12,4]),...PILLARS.map(([tx,ty])=>[tx*16+1,ty*16+10,14,6])];
-const ZONES=[
- {id:'tv',name:'มุมทีวี',r:[470,64,130,90],act:'tv',label:[480,90]},
- {id:'hammock',name:'เปลญวน',r:[262,196,92,44],act:'hammock',label:[280,194]},
- {id:'kitchen',name:'ครัวใต้ถุน',r:[96,228,160,96],act:null,label:[104,226]},
- {id:'stairs',name:'บันไดขึ้นบ้าน',r:[612,108,76,150],act:'stairs',label:[604,252]},
-];
-/* The game spots of the first house (pok deng, dummy, the OX lawn) are decor pieces now (the mat, the cot and the easel move), so they are not
-   zones any more: nobody is "in" them and the map has no label or prompt there. The side panel and the games popup still list them (their
-   tables and a picture of where they were first drawn), which is all these rectangles are for. */
-const GAME_AREAS=[
- {id:'pok',name:'วงป๊อกเด้ง',r:[118,100,134,104],act:'sit-pok'},
- {id:'dummy',name:'วงดัมมี่',r:[294,98,116,74],act:'sit-dummy'},
- {id:'checkers',name:'ลานโอเอ็กซ์',r:[300,266,84,56],act:'checkers'},
-];
-const UNDER={id:'under',name:'ใต้ถุน',act:null},YARD={id:'yard',name:'ลานหน้าบ้าน',act:null};
-const LABELS=[...ZONES.map(z=>[z.label[0],z.label[1],z.name]),[420,384,'ลานหน้าบ้าน']];
-/* No hanging bulbs any more: at night the whole space under the house (and the meeting room) is lit evenly, see the
-   engine's night pass. LIGHTS keeps only the TV's glow; BULBS stays (empty) for code that still reads it. */
-const BULBS=[];
-const LIGHTS=[{x:527,y:58,r:74,c:'130,230,200'}];
-const PROMPTS={'tv':['มุมทีวี · แชร์จอขึ้นทีวีให้ทั้งบ้านดู','แชร์จอ'],'hammock':['นอนเล่นในเปลญวน','นอน'],'stairs':['บันไดขึ้นชั้นบน','ขึ้นบ้าน']};
-
-ZONES.unshift({id:'meet',name:'ห้องประชุม',r:[MEET.x,MEET.y+48,MEET.w,MEET.h-48],act:'meet'});
-LABELS.push([MEET.x,MEET.y-8,'ห้องประชุม']);
-// meeting room: back wall, walls (a door on the left), the long table and the cabinet
-SOLIDS.push([MEET.x-4,0,MEET.w+8,MEET.y+52],[MEET.x-4,MEET.y+48,4,MEET.door[0]-MEET.y-48],[MEET.x-4,MEET.door[1],4,MEET.y+MEET.h-MEET.door[1]+4],[MEET.x+MEET.w,MEET.y,4,MEET.h+4],[MEET.x-4,MEET.y+MEET.h,MEET.w+8,4],[782,246,92,26],[740,170,16,6],[900,170,16,6],[742,306,31,22],[776,309,25,19],[870,300,23,24],[900,306,14,22]);
-PROMPTS.meet=['ห้องประชุม · คุยกันเฉพาะคนในห้อง แชร์จอ ไวท์บอร์ด สแตนด์อัป','เข้าประชุม'];
-ZONES.unshift({id:'whisper',name:'ห้องกระซิบ',r:[534,264,56,82],act:'whisper'},{id:'wdoor',name:'หน้าห้องกระซิบ',r:[506,294,22,34],act:'knock'},{id:'board',name:'บอร์ดใต้ถุน',r:[276,62,80,34],act:'board'});
-LABELS.push([532,256,'ห้องกระซิบ'],[290,24,'บอร์ดใต้ถุน']);
-SOLIDS.push([526,258,68,9],[526,267,6,40],[526,320,6,34],[588,267,6,87],[526,345,68,9],[546,295,27,23]);
-Object.assign(PROMPTS,{whisper:['ห้องกระซิบ · คนข้างนอกไม่ได้ยิน','ล็อกห้อง'],knock:['ห้องกระซิบ · ประตู','เคาะประตู'],board:['บอร์ดใต้ถุน · โน้ต ไวท์บอร์ด วาดทายคำ','เปิดบอร์ด']});
 /* ---------- sound ---------- */
 const SFX=(()=>{let ac=null,out=null,on=true;
   function ctx(){if(!ac){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;ac=new AC();out=ac.createGain();out.gain.value=.55;out.connect(ac.destination)}if(ac.state==='suspended')ac.resume();return ac}
@@ -572,4 +652,4 @@ function setPerson(pid,name,c){const prev=PEOPLE[pid];const p={name,skin:c.skin,
   const same=prev&&prev.skin===p.skin&&prev.hair===p.hair&&prev.hairStyle===p.hairStyle&&prev.shirt===p.shirt&&prev.pattern===p.pattern;
   PEOPLE[pid]=p;if(!same){for(const k of [...spriteCache.keys()])if(k.startsWith(pid+'|'))spriteCache.delete(k);delete porCache[pid]}return p}
 export {INK,STROKE,BM,svgRows,icon,SV,SUIT_SVG,mk,rectFn,grass,disc,outline,sprite2,mulberry32,PEOPLE,sprite,spriteAnim,setPersonLz,lzReady,lzKey,lzFull,onLz,porSrc,portrait,DOG,setPerson,shade,hashStr,
-  TV,WW,WH,FX0,FY0,FX1,FY1,STATIC,PROPS,SOLIDS,ZONES,GAME_AREAS,UNDER,YARD,LABELS,BULBS,LIGHTS,PROMPTS,SFX,Radio,MEET_SEATS,MEET_EXIT,SPOTS};
+  TV,WW,WH,FX0,FY0,FX1,FY1,MAP,useMap,STATIC,PROPS,SOLIDS,ZONES,GAME_AREAS,UNDER,YARD,LABELS,BULBS,LIGHTS,PROMPTS,SFX,Radio,MEET_SEATS,MEET_EXIT,SPOTS};

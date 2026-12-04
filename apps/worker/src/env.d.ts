@@ -27,6 +27,11 @@ interface Env {
    * panel can search by words; without it people paste YouTube links only. Set it as a secret, never commit it.
    */
   YOUTUBE_API_KEY?: string;
+  /**
+   * Only the e2e server sets this (playwright.config.ts): POST /api/houses may ask for `map: 'v1'`, a house with the map every house made
+   * before map versions has (the built-in meeting room beside it). Never set it in production: a new house always gets the newest map.
+   */
+  E2E_OLD_MAP?: string;
   /** Only the e2e server sets this (playwright.config.ts): the music lookup and search answer fixed text, no network. */
   E2E_FAKE_YOUTUBE?: string;
   /**

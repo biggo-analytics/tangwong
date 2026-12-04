@@ -128,6 +128,8 @@ export function HouseApp({ id, invite }: { id: string; invite: string | null }) 
 
 /** Rooms the side panel lists, in this order (the meeting room first). Spots like the board count as under the house. */
 const ROOMS = ['meet', 'whisper', 'pok', 'dummy', 'tv', 'hammock', 'checkers', 'kitchen', 'stairs', 'under', 'yard'];
+/** The ones this house's map has: a v2 house has no built-in meeting room and no hammock. */
+const roomsOfMap = () => ROOMS.filter((z) => (z !== 'meet' || A.MAP.meet) && (z !== 'hammock' || A.MAP.hammock));
 const roomOf = (zone: string) => (ROOMS.includes(zone) ? zone : zone === 'wdoor' || zone === 'board' ? 'under' : zone);
 /** Rooms built with สร้างห้อง (zone ids rm<id>), kept here so the room list can name them. */
 let builtRooms: readonly { id: number; name: string }[] = [];
@@ -216,7 +218,7 @@ function GameScreen(p: {
 function HouseShell({ view }: { view: HouseView }) {
   const self = me.value!;
   const rt = useMemo(() => {
-    const house = new HouseSession(view.id, self.uid);
+    const house = new HouseSession(view.id, self.uid, view.map);
     const media = new LocalMedia();
     const mesh = new Mesh(house, media);
     // the house music goes quieter for me while my mic is on and someone (me included) is talking
@@ -225,6 +227,8 @@ function HouseShell({ view }: { view: HouseView }) {
     return { house, media, mesh, music };
   }, [view.id]);
   const { house, media, mesh, music } = rt;
+  // the house's map version picks the art and geometry everything below reads (A.ZONES, A.PROMPTS …); a no-op when it is current
+  A.useMap(house.map.value);
   const status = useSignal<Status>('free');
   /** What my status reads: "กำลังทำงาน" while I sit at a desk, unless I picked focus or a meeting myself. */
   const shownStatus = useComputed<Status>(() =>
@@ -779,14 +783,17 @@ function HouseShell({ view }: { view: HouseView }) {
   }, [house.lastError.value]);
 
   // the daily standup time (of the built-in meeting room or any built one): remind everyone who has the house open
+  // (a v2 house has no built-in room: its reminders are the built meeting rooms' only)
+  const builtIn = A.MAP.meet;
   const meetSettings = JSON.stringify([
-    house.meet.value?.settings ?? null,
+    (builtIn && house.meet.value?.settings) || null,
     ...Object.values(house.meets.value).map((v) => v.settings),
   ]);
   useEffect(() => {
-    const all = [house.meet.value?.settings, ...Object.values(house.meets.value).map((v) => v.settings)].filter(
-      (x): x is NonNullable<typeof x> => !!x,
-    );
+    const all = [
+      (builtIn && house.meet.value?.settings) || null,
+      ...Object.values(house.meets.value).map((v) => v.settings),
+    ].filter((x): x is NonNullable<typeof x> => !!x);
     if (!all.length) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const arm = () => {
@@ -850,6 +857,12 @@ function HouseShell({ view }: { view: HouseView }) {
   }, [world, buildOpen]);
   const layoutNow = house.layout.value;
   builtRooms = layoutNow.rooms;
+  /** Where the rail's ประชุม goes: the built-in room, else the house's first meeting room (a ห้องประชุม ready-made room); null: none. */
+  const firstMeet = (() => {
+    if (A.MAP.meet) return MEET_ZONE;
+    const room = layoutNow.rooms.find((r) => r.meet);
+    return room ? roomZone(room.id) : null;
+  })();
   useEffect(() => {
     world?.setLayout(layoutNow);
   }, [world, layoutNow]);
@@ -871,7 +884,11 @@ function HouseShell({ view }: { view: HouseView }) {
   if (!byRoom.has(roomOf(zone.id))) byRoom.set(roomOf(zone.id), []);
   // every room always in the same place; a room with people opens up to show them
   const built = layoutNow.rooms.map((r) => roomZone(r.id));
-  const rooms = [...ROOMS, ...built, ...[...byRoom.keys()].filter((z) => !ROOMS.includes(z) && !built.includes(z))];
+  const rooms = [
+    ...roomsOfMap(),
+    ...built,
+    ...[...byRoom.keys()].filter((z) => !ROOMS.includes(z) && !built.includes(z)),
+  ];
 
   // who plays what: the tag over their heads (a person seated at a table, wherever they stand on the map)
   useEffect(() => {
@@ -1293,7 +1310,7 @@ function HouseShell({ view }: { view: HouseView }) {
   const renderRoom = (zid: string) => {
     const people = byRoom.get(zid);
     const list = people ? roomPeople(zid, people) : null;
-    if (zid === MEET_ZONE)
+    if (zid === MEET_ZONE && A.MAP.meet)
       return (
         <div class="room-block" key={zid} data-room={zid}>
           <MeetCard
@@ -1576,10 +1593,12 @@ function HouseShell({ view }: { view: HouseView }) {
           <Icon name="note" />
           <small>บอร์ด</small>
         </button>
-        <button type="button" class="rail-btn" onClick={() => enterMeeting()}>
-          <Icon name="meet" />
-          <small>ประชุม</small>
-        </button>
+        {firstMeet && (
+          <button type="button" class="rail-btn" onClick={() => enterMeeting(undefined, firstMeet)}>
+            <Icon name="meet" />
+            <small>ประชุม</small>
+          </button>
+        )}
         <button type="button" class="rail-btn" onClick={() => (modal.value = 'members')}>
           <Icon name="friends" />
           <small>สมาชิก</small>

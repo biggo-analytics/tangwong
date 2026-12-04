@@ -342,9 +342,17 @@ app.post('/api/me/delete', async (c) => {
 app.post('/api/houses', async (c) => {
   const s = me(c);
   await limit(c, 'house');
-  const { name } = await body(c, v.object({ name: HouseNameSchema }));
+  const { name, map: asked } = await body(c, v.object({ name: HouseNameSchema, map: v.optional(v.literal('v1')) }));
+  // the e2e pages ask by a header (a rewritten request body is ignored by WebKit), the worker tests by the body
+  const map = asked ?? (c.req.header('x-e2e-map') === 'v1' ? ('v1' as const) : undefined);
   const id = randomId(10);
-  const view = await space(c, id).create({ id, name, owner: { uid: s.uid, name: s.name, look: s.look } });
+  // `map: 'v1'` (an old-style house) is a test seam: it counts only on the e2e server
+  const view = await space(c, id).create({
+    id,
+    name,
+    owner: { uid: s.uid, name: s.name, look: s.look },
+    ...(map && c.env.E2E_OLD_MAP ? { map } : {}),
+  });
   if (!view) throw fail(409, 'id_taken');
   await bank(c, id).open(s.uid);
   return c.json({ house: view satisfies HouseView }, 201);

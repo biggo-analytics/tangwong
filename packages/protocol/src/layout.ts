@@ -2,9 +2,15 @@
 // Pure functions, no DOM. Everything is in tiles (16 px); (0, 0) is the top-left corner of the first house's map
 // and coordinates may be negative because land can grow to the left and up.
 
+import { type MapVersion, mapOf } from './map';
+
 export const TILE = 16;
-/** The first house's map (944 × 448 px): fixed, never built over. */
+/** The first house's map as every house made before map v2 has it (944 × 448 px): fixed, never built over. */
 export const LEGACY: TileRect = { x: 0, y: 0, w: 59, h: 28 };
+/** The first house's map in each map version (see map.ts): v2 has no built-in meeting room, so it is 592 × 448 px. */
+export const HOUSE_RECT: Readonly<Record<MapVersion, TileRect>> = { v1: LEGACY, v2: { x: 0, y: 0, w: 37, h: 28 } };
+/** The first house's map of this layout's house (a layout without `map` belongs to a v1 house). */
+export const houseRect = (layout: Pick<Layout, 'map'>): TileRect => HOUSE_RECT[mapOf(layout.map)];
 
 export interface TileRect {
   x: number;
@@ -67,6 +73,8 @@ export interface Layout {
   land: Plot[];
   rooms: Room[];
   corridors: Corridor[];
+  /** The map version of this house, 'v2' only (absent = 'v1': the map every house made before v2 has). See map.ts. */
+  map?: MapVersion;
   /** Doors opened by hand (older servers leave it out). */
   doors?: ManualDoor[];
   /** Interior walls (older servers leave it out). */
@@ -267,10 +275,10 @@ export function checkLand(layout: Layout, r: TileRect): Check {
   if (layout.land.length >= MAX_LAND_PLOTS || landArea(layout) + r.w * r.h > MAX_LAND_TILES) return no('limit');
   if (r.x < LAND_LIMIT.min || r.y < LAND_LIMIT.min || r.x + r.w > LAND_LIMIT.max || r.y + r.h > LAND_LIMIT.max)
     return no('too_far');
-  if (overlaps(r, LEGACY) || layout.land.some((p) => overlaps(r, p))) return no('overlap');
+  if (overlaps(r, houseRect(layout)) || layout.land.some((p) => overlaps(r, p))) return no('overlap');
   // one shared edge of LAND_TOUCH_MIN tiles with a single piece of land: the same rule checkLandDel keeps, so a plot
   // held on by two 1-tile corners cannot make every later deletion fail as would_split
-  if (![LEGACY, ...layout.land].some((p) => sharedEdge(r, p) >= LAND_TOUCH_MIN)) return no('not_connected');
+  if (![houseRect(layout), ...layout.land].some((p) => sharedEdge(r, p) >= LAND_TOUCH_MIN)) return no('not_connected');
   return OK;
 }
 
@@ -344,7 +352,7 @@ export function checkLandDel(layout: Layout, id: number, decor: readonly Anchor[
     decor.some((d) => anchorIn(d, plot))
   )
     return no('plot_busy');
-  const rest = [LEGACY, ...layout.land.filter((p) => p.id !== id)];
+  const rest = [houseRect(layout), ...layout.land.filter((p) => p.id !== id)];
   const seen = new Set([0]);
   const todo = [0];
   while (todo.length) {
@@ -619,7 +627,7 @@ export interface DeriveOptions {
   closed?: boolean;
 }
 
-const legacyBounds = () => ({ x0: 0, y0: 0, x1: (LEGACY.x + LEGACY.w) * TILE, y1: (LEGACY.y + LEGACY.h) * TILE });
+const legacyBounds = (h: TileRect) => ({ x0: 0, y0: 0, x1: (h.x + h.w) * TILE, y1: (h.y + h.h) * TILE });
 
 /**
  * The openings corridors cut into a room's walls. A wall tile (not a corner) opens when a corridor reaches it across the
@@ -816,7 +824,8 @@ function runs(
 
 export function derive(layout: Layout, opts: DeriveOptions = {}): Derived {
   const plotKeys = new Set<string>();
-  const b = legacyBounds();
+  const house = houseRect(layout);
+  const b = legacyBounds(house);
   for (const p of layout.land) {
     b.x0 = Math.min(b.x0, p.x * TILE);
     b.y0 = Math.min(b.y0, p.y * TILE);
@@ -825,7 +834,7 @@ export function derive(layout: Layout, opts: DeriveOptions = {}): Derived {
     for (let ty = p.y; ty < p.y + p.h; ty++) for (let tx = p.x; tx < p.x + p.w; tx++) plotKeys.add(tileKey(tx, ty));
   }
   const isLand = (tx: number, ty: number) =>
-    (tx >= LEGACY.x && tx < LEGACY.x + LEGACY.w && ty >= LEGACY.y && ty < LEGACY.y + LEGACY.h) ||
+    (tx >= house.x && tx < house.x + house.w && ty >= house.y && ty < house.y + house.h) ||
     plotKeys.has(tileKey(tx, ty));
 
   const walls: WallTile[] = [];

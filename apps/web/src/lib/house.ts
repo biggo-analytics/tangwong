@@ -20,8 +20,10 @@ import {
   isMeetRoomZone,
   type Layout,
   type LoanNotice,
+  type MapVersion,
   type Move,
   type MusicView,
+  mapOf,
   type Note,
   type PeerInfo,
   PING_MS,
@@ -142,6 +144,8 @@ export class HouseSession {
   readonly decor = signal<Decor[]>([]);
   /** Land, rooms and corridors built on top of the first house. */
   readonly layout = signal<Layout>(EMPTY_LAYOUT);
+  /** The first house's map version: from the house's own answer first (HouseView.map), then from the welcome. */
+  readonly map = signal<MapVersion>('v1');
   /** Something the room builder did, for the build panel (its toasts and the undo of a delete). */
   onLayout?: (m: Extract<SpaceServerMsg, { t: 'layout' }>) => void;
   /** The house's answer to a `decor.delMany` or `decor.undo` (what went through and what did not). */
@@ -342,7 +346,10 @@ export class HouseSession {
   constructor(
     readonly id: string,
     readonly uid: string,
-  ) {}
+    map?: MapVersion,
+  ) {
+    this.map.value = mapOf(map);
+  }
 
   connect() {
     this.stopped = false;
@@ -727,6 +734,7 @@ export class HouseSession {
           this.decor.value = m.decor ?? [];
           this.decorers.value = m.decorers ?? [];
           this.layout.value = m.layout ?? EMPTY_LAYOUT;
+          this.map.value = mapOf(m.map ?? m.layout?.map);
           this.passes.value = new Map();
           this.desks.value = m.desks ?? [];
           this.myDesk.value = 0;

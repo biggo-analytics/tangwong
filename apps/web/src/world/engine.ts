@@ -150,11 +150,8 @@ const MAX_PAINT_GAP_MS = 1500;
 const ZOOM_MIN = 1;
 const ZOOM_MAX = 5;
 const ZOOM_STEP = 0.5;
-const WHISPER_DOOR: A.Rect = [528, 300, 6, 22];
-/** The doorway in the meeting room's left wall (art.js MEET.door): shut to people outside while the room is locked. */
-const MEET_DOOR: A.Rect = [732, 224, 4, 44];
-/** The meeting room's name over the map: it shows a red lock while the room is locked. */
-const MEET_LABEL = A.LABELS.find((l) => l[2] === 'ห้องประชุม');
+// (the whisper room's door and the built-in meeting room's doorway, shut to people outside while the room is locked: A.MAP.whisperDoor and
+// A.MAP.meetDoor, by the house's map version)
 /** The two-person circle: whoever picks it talks only with the one person nearest to them. */
 const DUO_RING = 40;
 /** One colour per talk group (by group id), the same for everyone who looks. */
@@ -170,11 +167,18 @@ export const VOICE_RINGS = [
 /** Things drawn into the map you can click to sit on: the meeting chairs and the hammock (the stools are furniture now). */
 const CHAIRS = (() => {
   let list: { x: number; y: number; dir: Dir; r: A.Rect }[] | null = null;
-  return () =>
-    (list ??= [
-      ...A.MEET_SEATS.map(([x, y, dir]) => ({ x, y, dir, r: [x - 7, y - 14, 14, 18] as A.Rect })),
-      { x: HAMMOCK.x, y: HAMMOCK.y, dir: 'down' as Dir, r: [280, 205, 48, 18] as A.Rect },
-    ]);
+  let ver = '';
+  return () => {
+    // the chairs follow the house's map version (a v2 house has no built-in meeting room and no hammock)
+    if (ver !== A.MAP.ver) {
+      ver = A.MAP.ver;
+      list = [
+        ...A.MEET_SEATS.map(([x, y, dir]) => ({ x, y, dir, r: [x - 7, y - 14, 14, 18] as A.Rect })),
+        ...(A.MAP.hammock ? [{ x: HAMMOCK.x, y: HAMMOCK.y, dir: 'down' as Dir, r: [280, 205, 48, 18] as A.Rect }] : []),
+      ];
+    }
+    return list!;
+  };
 })();
 
 /** Where "นอนเล่นในเปลญวน" puts you (House.tsx sits you here); anyone sitting here is drawn lying down. */
@@ -271,7 +275,6 @@ function drawSleepBubbles(g: CanvasRenderingContext2D, bed: { x: number; y: numb
 
 /** What you are doing at a placed piece: it sets your status while it lasts. */
 export type Activity = 'eat' | 'sleep';
-const SPAWN = { x: 344, y: 386 };
 
 interface Self {
   x: number;
@@ -464,7 +467,9 @@ function rrect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: 
 
 /** The locked meeting room: a shut wooden door in the doorway of its left wall, and a small padlock on it (map px). */
 function drawMeetDoor(g: CanvasRenderingContext2D) {
-  const [x, y, w, h] = MEET_DOOR;
+  const door = A.MAP.meetDoor;
+  if (!door) return;
+  const [x, y, w, h] = door;
   g.fillStyle = '#5b3a1e';
   g.fillRect(x - 1, y, w + 2, h);
   g.fillStyle = '#9a6634';
@@ -513,7 +518,7 @@ export class World {
   private zoomTo = 2.5;
   /** My voice circle (world px), kept between visits. */
   radius = VOICE_RINGS.some((r) => r.px === storeGet<number>('tw-ring', 112)) ? storeGet<number>('tw-ring', 112) : 112;
-  self: Self = { ...SPAWN, dir: 'up', walk: 0, moving: false, sit: false };
+  self: Self = { ...A.MAP.spawn, dir: 'up', walk: 0, moving: false, sit: false };
   /** The pose I hold until I walk (everyone sees it: it travels with my state). */
   readonly pose = signal<'' | Pose>('');
   private poseTracker = new PoseTracker();
@@ -707,6 +712,9 @@ export class World {
   /** A copy was just sent: select it when it arrives. */
   private wantSel: { item: string; x: number; y: number; until: number } | null = null;
   private pressTimer = 0;
+  /** I have been placed at the house's entrance (its first welcome came), if I had not walked off before it. */
+  private arrived = false;
+  private spawnedAt = { ...A.MAP.spawn };
   /** Where a person lies down on each futon (feet of the picture's middle), and lit lamps' light. */
   private beds: { x: number; y: number; flip: boolean; p: PlacedDecor; d: DecorItem }[] = [];
   /** The house's tables by id, for the live boards and the "กำลังเล่น" tags over the board-game sets. */
@@ -742,6 +750,13 @@ export class World {
     this.ro.observe(cv);
     this.bindInput();
     c.house.onWelcome = () => {
+      // the house's map (it is already current from the page, but a house that answers differently wins), and the first time in,
+      // standing at its entrance: later welcomes (the connection came back) leave me where I am
+      A.useMap(c.house.map.value);
+      if (!this.arrived) {
+        this.arrived = true;
+        if (this.self.x === this.spawnedAt.x && this.self.y === this.spawnedAt.y) Object.assign(this.self, A.MAP.spawn);
+      }
       this.lastSig = '';
       this.lastState = '';
       this.sync(performance.now(), true);
@@ -1826,14 +1841,16 @@ export class World {
     for (const d of this.doors) if (doorSolids(d).some(blocked)) return true;
     for (const f of this.decorFeet(this.carry?.piece.id)) if (blocked(f)) return true;
     if (this.barrier(l, t, w, h)) return true;
-    if (blocked(MEET_DOOR) && !this.mayEnterMeet('meet')) return true;
+    const meetDoor = A.MAP.meetDoor;
+    if (meetDoor && blocked(meetDoor) && !this.mayEnterMeet('meet')) return true;
     const lockedByOther = [...this.c.house.ents.values()].some((e) => e.zone === 'whisper' && e.lock);
-    return lockedByOther && this.zone.value.id !== 'whisper' && blocked(WHISPER_DOOR);
+    return lockedByOther && this.zone.value.id !== 'whisper' && blocked(A.MAP.whisperDoor);
   }
 
   /** Is this box (map px) standing against the door of the locked meeting room, which will not let me in? */
   private meetDoorAt(l: number, t: number, w: number, h: number): boolean {
-    const [x, y, dw, dh] = MEET_DOOR;
+    if (!A.MAP.meetDoor) return false;
+    const [x, y, dw, dh] = A.MAP.meetDoor;
     return l < x + dw && l + w > x && t < y + dh && t + h > y && !this.mayEnterMeet('meet');
   }
 
@@ -4620,7 +4637,7 @@ export class World {
         g.fillRect(x - 5, y - 1, 10, 2);
         g.fillRect(x - 3, y + 1, 6, 1);
       }
-      if (e.sit && Math.abs(x - HAMMOCK.x) <= 2 && Math.abs(y - HAMMOCK.y) <= 2) {
+      if (A.MAP.hammock && e.sit && Math.abs(x - HAMMOCK.x) <= 2 && Math.abs(y - HAMMOCK.y) <= 2) {
         drawInHammock(g, A.sprite(it.pid!, 'down', 0, false), now);
         continue;
       }
@@ -4709,11 +4726,12 @@ export class World {
     // area labels
     g.textBaseline = 'middle';
     g.font = `600 ${Math.round(11 * d)}px Anuphan, "Noto Sans Thai", sans-serif`;
+    const meetLabel = A.LABELS.find((l) => l[2] === 'ห้องประชุม');
     for (const label of [...A.LABELS, ...this.roomLabels]) {
       const [lx, ly, txt] = label;
       // the locked meeting room: a red lock before its name
       const mz = this.meetLabels.get(label);
-      const ic = (label === MEET_LABEL ? meetLocked : !!mz && !!house.meets.value[mz]?.locked) ? 12 * d : 0;
+      const ic = (label === meetLabel ? meetLocked : !!mz && !!house.meets.value[mz]?.locked) ? 12 * d : 0;
       const sx = Math.round(lx * S - ox);
       const sy = Math.round(ly * S - oy);
       const w = g.measureText(txt).width + 16 * d + (ic ? ic + 4 * d : 0);

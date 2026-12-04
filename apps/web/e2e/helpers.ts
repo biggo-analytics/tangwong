@@ -94,9 +94,20 @@ export async function closePeople() {
   open.clear();
 }
 
-export async function person(ctx: BrowserContext, errors: string[]): Promise<Page> {
+/**
+ * Which first-house map a house made in a test gets. The specs were written for the first house's old map (the built-in meeting room
+ * beside the house, its spawn and furniture), which every existing house keeps, so a house made here is a map v1 house unless the test asks
+ * for 'v2' (what a real new house gets): `person(ctx, errors, 'v2')`, `twoInHouse(..., 'v2')`, or `E2E_MAP=v2` for a whole run.
+ * The e2e server (E2E_OLD_MAP) lets POST /api/houses ask for the old map; every request of the page carries the header `x-e2e-map: v1`.
+ */
+export type E2EMap = 'v1' | 'v2';
+export const DEFAULT_MAP: E2EMap = process.env.E2E_MAP === 'v2' ? 'v2' : 'v1';
+
+export async function person(ctx: BrowserContext, errors: string[], map: E2EMap = DEFAULT_MAP): Promise<Page> {
   open.add(ctx);
   await ctx.addInitScript(TRACK_PCS);
+  // a header, not a rewritten body: WebKit ignores route.continue({ postData })
+  if (map === 'v1') await ctx.setExtraHTTPHeaders({ 'x-e2e-map': 'v1' });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => {
@@ -117,6 +128,7 @@ export async function twoInHouse(
   houseName = 'บ้านก๊วนทดสอบ',
   /** A script both people's pages run before the app loads (a test seam, such as a fake YouTube player). */
   initScript?: string,
+  map: E2EMap = DEFAULT_MAP,
 ) {
   const ctxA = await browser.newContext();
   const ctxB = await browser.newContext();
@@ -124,8 +136,8 @@ export async function twoInHouse(
     await ctxA.addInitScript(initScript);
     await ctxB.addInitScript(initScript);
   }
-  const a = await person(ctxA, errors);
-  const b = await person(ctxB, errors);
+  const a = await person(ctxA, errors, map);
+  const b = await person(ctxB, errors, map);
   await a.goto('/');
   await onboard(a, 'ต้น');
   await a.getByLabel('ชื่อบ้าน').fill(houseName);

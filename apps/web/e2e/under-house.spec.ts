@@ -1,0 +1,146 @@
+import { expect, type Locator, type Page, test } from '@playwright/test';
+import { legacySet } from '@tangwong/protocol';
+import { closePeople, lineUp, twoInHouse } from './helpers';
+
+test.afterEach(closePeople);
+
+// The first house's map comes in versions (packages/protocol/src/map.ts). A new house has v2: the smaller under-house with an entrance in its
+// back wall, every game set inside and no built-in meeting room. A house made before has v1, which is exactly the old map (the other specs
+// run on v1 houses: see DEFAULT_MAP in helpers.ts).
+
+const mine = async (cv: Locator) => {
+  await expect(cv).toHaveAttribute('data-me', /,/);
+  const [x, y] = (await cv.getAttribute('data-me'))!.split(',').map(Number) as [number, number];
+  return { x, y };
+};
+
+/** Hold a key until my position satisfies `done` (or a time limit), then let go. */
+async function walk(p: Page, key: string, done: (me: { x: number; y: number }) => boolean, ms = 20_000) {
+  const cv = p.locator('#wc');
+  const t0 = Date.now();
+  await p.keyboard.down(key);
+  try {
+    while (!done(await mine(cv))) {
+      if (Date.now() - t0 > ms) throw new Error(`walk ${key}: still at ${(await cv.getAttribute('data-me')) ?? '?'}`);
+      await p.waitForTimeout(40);
+    }
+  } finally {
+    await p.keyboard.up(key);
+  }
+  // the last step has finished
+  await p.waitForTimeout(250);
+}
+
+/** The owner builds land beside the house and places the meeting template over a second connection. */
+async function placeMeetingRoom(a: Page, landX: number) {
+  await a.evaluate(async (lx) => {
+    const id = location.pathname.split('/')[2];
+    const ws = new WebSocket(`${location.origin.replace('http', 'ws')}/api/houses/${id}/ws`);
+    await new Promise((ok) => ws.addEventListener('open', ok, { once: true }));
+    const send = (m: object) => ws.send(JSON.stringify({ v: 1, ...m }));
+    send({ t: 'land.add', x: lx, y: 0, w: 32, h: 32 });
+    await new Promise((ok) => setTimeout(ok, 500));
+    send({ t: 'room.prefab', prefab: 'meeting', x: lx + 2, y: 2 });
+    await new Promise((ok) => setTimeout(ok, 800));
+    ws.close();
+  }, landX);
+}
+
+test('a new house has the smaller under-house: no built-in meeting room, every game set inside, and people walk in and out through the entrance in its back wall', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านใหม่ใต้ถุนเล็ก', undefined, 'v2');
+  const cv = a.locator('#wc');
+
+  // the map is the small one: 37 tiles across, nothing of the old meeting room's side
+  await expect(cv).toHaveAttribute('data-bounds', '0,0,592,448');
+  // no built-in meeting room anywhere: no card, no rail button, no door
+  await expect(a.locator('[data-meet-card="meet"]')).toHaveCount(0);
+  await expect(a.locator('[data-room="meet"]')).toHaveCount(0);
+  await expect(a.locator('.rail-btn', { hasText: 'ประชุม' })).toHaveCount(0);
+  await expect(b.locator('.rail-btn', { hasText: 'ประชุม' })).toHaveCount(0);
+
+  // every game set is there, once, inside the floor (x 80..528, y 64..320)
+  const set = legacySet('v2');
+  await expect(cv).toHaveAttribute('data-legacy', String(set.all.length));
+  await expect(cv).toHaveAttribute('data-legacy-screen', /\S/);
+  const shown = ((await cv.getAttribute('data-legacy-screen')) ?? '').split(';').filter(Boolean);
+  for (const p of set.all.filter((q) => q.game)) {
+    const hit = shown.find((s) => s.startsWith(`${p.item}:`));
+    expect(hit, `${p.item} is on the map`).toBeTruthy();
+    expect(p.x).toBeGreaterThanOrEqual(80);
+    expect(p.y).toBeLessThanOrEqual(320);
+  }
+  expect(new Set(set.all.filter((q) => q.game).map((q) => q.game)).size).toBe(7);
+
+  // I arrive inside, just under the entrance
+  const start = await mine(cv);
+  expect(start.x).toBe(408);
+  expect(start.y).toBe(100);
+  await expect(cv).toHaveAttribute('data-zone', 'under');
+
+  // the back wall is solid either side of the entrance: from x 300 walking up stops under it
+  await lineUp(a, cv, 296, 308);
+  await a.keyboard.down('ArrowUp');
+  await a.waitForTimeout(1500);
+  await a.keyboard.up('ArrowUp');
+  expect((await mine(cv)).y).toBeGreaterThanOrEqual(66);
+
+  // ... and the entrance (x 384..432) is open: walk through it to the yard behind the house, and back in
+  await lineUp(a, cv, 396, 420);
+  await walk(a, 'ArrowUp', (m) => m.y <= 30);
+  await expect(cv).toHaveAttribute('data-zone', 'yard');
+  expect((await mine(cv)).x).toBeGreaterThanOrEqual(384);
+  await walk(a, 'ArrowDown', (m) => m.y >= 100);
+  await expect(cv).toHaveAttribute('data-zone', 'under');
+  expect(errors).toEqual([]);
+});
+
+test('a new house reaches its prefab meeting room from the rail: the button is hidden while there is none, then goes to the first one', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านใหม่ห้องประชุมสำเร็จรูป', undefined, 'v2');
+  const rail = (p: Page) => p.locator('.rail-btn', { hasText: 'ประชุม' });
+  await expect(rail(a)).toHaveCount(0);
+
+  // land starts where the old meeting room stood: tile 37 touches the smaller house
+  await placeMeetingRoom(a, 37);
+  await expect(a.locator('#wc')).toHaveAttribute('data-rooms', '1');
+  const zone = (await a.locator('[data-meet-card^="rm"]').getAttribute('data-meet-card'))!;
+  expect(zone).toMatch(/^rm\d+$/);
+  // the card is the room's own, there is no built-in one beside it
+  await expect(a.locator('[data-meet-card="meet"]')).toHaveCount(0);
+  await expect(rail(b)).toBeVisible();
+
+  // the rail goes to the first prefab meeting room (it sits down at the table and joins)
+  await rail(b).click();
+  await expect(b.locator('#wc')).toHaveAttribute('data-zone', zone, { timeout: 30_000 });
+  await expect(a.locator(`[data-meet-card="${zone}"]`)).toContainText('1/8');
+  expect(errors).toEqual([]);
+});
+
+test('an old house (map v1) still has its meeting room, its card, its rail button and its spawn', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  // a house made before map versions: the e2e server makes one on request (E2E_OLD_MAP), which the helpers ask for by default
+  const { a } = await twoInHouse(browser, errors, 'บ้านเก่ามีห้องประชุม', undefined, 'v1');
+  const cv = a.locator('#wc');
+  await expect(cv).toHaveAttribute('data-bounds', '0,0,944,448');
+  await expect(a.locator('[data-meet-card="meet"]')).toBeVisible();
+  await expect(a.locator('.rail-btn', { hasText: 'ประชุม' })).toBeVisible();
+  const start = await mine(cv);
+  expect(start).toEqual({ x: 344, y: 386 });
+  // the old furniture, none of the new sets (no spy set, no chess board)
+  await expect(cv).toHaveAttribute('data-legacy', String(legacySet('v1').all.length));
+  expect(await cv.getAttribute('data-legacy-screen')).not.toMatch(/spy-set|board-chess/);
+  // the rail goes to the built-in room
+  await a.locator('.rail-btn', { hasText: 'ประชุม' }).click();
+  await expect(cv).toHaveAttribute('data-zone', 'meet', { timeout: 30_000 });
+  expect(errors).toEqual([]);
+});

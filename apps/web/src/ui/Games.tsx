@@ -1,4 +1,4 @@
-import { type Decor, LEGACY_V2, type TableSummary } from '@tangwong/protocol';
+import { type Decor, legacySet, type TableSummary } from '@tangwong/protocol';
 import { useEffect, useRef } from 'preact/hooks';
 import * as A from '../art/art.js';
 import { DECOR_BY_ID, drawDecor, loadDecor, ownImage } from '../art/decor';
@@ -104,7 +104,7 @@ function setPieceFor(game: string, tables: TableSummary[], decor: Decor[]) {
   const id = DEFAULT_SET[game];
   const d = id ? DECOR_BY_ID.get(id) : undefined;
   if (!d) return null;
-  const first = LEGACY_V2.find((l) => l.item === id);
+  const first = legacySet(A.MAP.ver).games.find((l) => l.item === id);
   return { d, x: first?.x ?? null, y: first?.y ?? null, turn: 0, flip: false, pos: null as string | null, live: false };
 }
 

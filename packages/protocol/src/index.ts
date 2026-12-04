@@ -13,6 +13,7 @@ import * as v from 'valibot';
 import { type Layout, PLATE_MAX, ROOM_NAME_MAX, STYLE_MAX } from './layout';
 import type { LoanNotice } from './loan';
 import type { Look } from './look';
+import type { MapVersion } from './map';
 import type { Dir } from './move';
 import { MUSIC_CHANNEL_MAX, MUSIC_TITLE_MAX, type MusicView, VIDEO_ID } from './music';
 import { PREFAB_ID } from './prefab';
@@ -21,6 +22,7 @@ export * from './layout';
 export * from './legacy';
 export * from './loan';
 export * from './look';
+export * from './map';
 export * from './move';
 export * from './music';
 export * from './prefab';
@@ -1081,6 +1083,8 @@ export type SpaceServerMsg =
       decorers?: string[];
       /** Land, rooms and corridors built on top of the first house (older servers leave it out). */
       layout?: Layout;
+      /** The first house's map version (older servers leave it out: 'v1'). */
+      map?: MapVersion;
       /** Desks with an owner or a sitter (older servers leave it out). */
       desks?: Desk[];
       notes: Note[];
@@ -1325,6 +1329,8 @@ export interface Me {
 export interface HouseView extends HouseInfo {
   role: Role;
   members: Member[];
+  /** The first house's map version (older servers leave it out: 'v1'). */
+  map?: MapVersion;
 }
 export interface BankView {
   balance: number;

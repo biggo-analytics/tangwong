@@ -1,0 +1,20 @@
+// The first house's map comes in versions. A house keeps the map it was made with: houses made before this existed
+// have 'v1' (the map with the built-in meeting room beside the house), every new house gets 'v2' (the smaller
+// under-house map with an entrance in its back wall, no built-in meeting room and every game set inside). The house
+// server stores it (kv 'map', absent = v1) and sends it in `welcome`; the web client picks its art and geometry by it
+// (apps/web/src/art/art.js MAPS). Old clients ignore the field, and a server without it means v1.
+
+export type MapVersion = 'v1' | 'v2';
+/** The map every house made before map versions has. */
+export const MAP_V1: MapVersion = 'v1';
+/** The map a house made now gets. */
+export const MAP_LATEST: MapVersion = 'v2';
+/** A stored or received value as a map version: anything but 'v2' is the old map. */
+export const mapOf = (value: unknown): MapVersion => (value === 'v2' ? 'v2' : MAP_V1);
+
+/** Where a person arrives in the house's first map (map px; the client uses its own, a little different, until the house answers). */
+export const MAP_SPAWN: Readonly<Record<MapVersion, { x: number; y: number }>> = {
+  v1: { x: 344, y: 404 },
+  // inside the under-house, just below the entrance in its back wall (x 384..432), on open floor
+  v2: { x: 408, y: 100 },
+};
