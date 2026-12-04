@@ -176,8 +176,8 @@ it('is for decorators only, and counts against the layout rate limit', async () 
   }
   const err = await ca.next('error', (m) => m.code === 'rate_limited');
   expect(err.code).toBe('rate_limited');
-  // all six templates exist and every one can be placed on its own plot
-  expect(PREFABS).toHaveLength(6);
+  // all seven templates exist and every one can be placed on its own plot
+  expect(PREFABS).toHaveLength(7);
 });
 
 // ---- the whole office wing (PLANS) ----

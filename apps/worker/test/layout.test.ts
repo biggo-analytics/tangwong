@@ -2,7 +2,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { LEGACY_BY, type PeerInfo, type SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import { canHear, type SpaceDO } from '../src/space-do';
-import { connect, dropThreadsSchema, inviteAndJoin, newHouse, signup } from './helpers';
+import { connect, dropMeetRoomsSchema, dropThreadsSchema, inviteAndJoin, newHouse, signup } from './helpers';
 
 type M = SpaceServerMsg;
 
@@ -377,12 +377,14 @@ it('a house from before interior walls gets the table by migration and keeps wha
   await cb.next('layout', (m) => m.did === 'room');
   await runInDurableObject(env.SPACE.get(env.SPACE.idFromName(house.id)), (o: SpaceDO, state) => {
     state.storage.sql.exec('DROP TABLE walls');
-    // the room ownership and desk migrations came after the walls one: take them back too, so all three run again
+    // the room ownership and desk migrations came after the walls one: take them back too, so all of them run again
     state.storage.sql.exec('DROP TABLE desks');
     state.storage.sql.exec('DROP TABLE desk_sit');
     state.storage.sql.exec('DROP TABLE room_pass');
     for (const t of ['reactions', 'pins', 'saved', 'marks']) state.storage.sql.exec(`DROP TABLE ${t}`);
     dropThreadsSchema(state.storage.sql);
+    // (the meeting rooms step, the newest, goes first: it adds a column to rooms too)
+    dropMeetRoomsSchema(state.storage.sql);
     for (const col of ['priv', 'owner', 'locked', 'plate'])
       state.storage.sql.exec(`ALTER TABLE rooms DROP COLUMN ${col}`);
     // ... and the desk top column, the newest step
@@ -393,7 +395,7 @@ it('a house from before interior walls gets the table by migration and keeps wha
     for (const col of ['gone_at', 'gone_by', 'gone_batch', 'tbl'])
       state.storage.sql.exec(`ALTER TABLE decor DROP COLUMN ${col}`);
     const before = state.storage.sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'schema'").one().v;
-    state.storage.sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(Number(before) - 14));
+    state.storage.sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(Number(before) - 15));
     (o as unknown as { migrate(): void }).migrate();
     expect(state.storage.sql.exec("SELECT v FROM kv WHERE k = 'schema'").one().v).toBe(before);
     expect(state.storage.sql.exec('SELECT COUNT(*) AS n FROM walls').one().n).toBe(0);

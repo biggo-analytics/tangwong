@@ -80,6 +80,7 @@ const AT: Record<string, [number, number]> = {
   'private-suite': [92, 18],
   pantry: [61, 18],
   bath: [78, 18],
+  meeting: [108, 2],
 };
 
 test('prefab rooms: pick, see the ghost go green or red with a reason, confirm, and a friend sees the room and its furniture', async ({
@@ -147,12 +148,12 @@ test('prefab rooms: pick, see the ghost go green or red with a reason, confirm, 
   expect(errors).toEqual([]);
 });
 
-test('prefab rooms: all six templates place, look right, and the furniture is ordinary afterwards', async ({
+test('prefab rooms: all seven templates place, look right, and the furniture is ordinary afterwards', async ({
   browser,
 }) => {
   test.setTimeout(240_000);
   const errors: string[] = [];
-  const { a, b } = await twoInHouse(browser, errors, 'บ้านห้องพร้อมใช้ 6 แบบ');
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านห้องพร้อมใช้ 7 แบบ');
   const cv = a.locator('#wc');
   const cvB = b.locator('#wc');
   await addLand(a, 59, 0, 64, 30);

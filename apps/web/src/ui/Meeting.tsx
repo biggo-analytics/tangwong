@@ -67,9 +67,9 @@ function pidResolver(house: HouseSession, members: Member[]) {
 }
 
 /** People standing in the meeting room (once each). */
-export function peopleInRoom(house: HouseSession): PeerInfo[] {
+export function peopleInRoom(house: HouseSession, zone: string = MEET_ZONE): PeerInfo[] {
   const seen = new Set<string>();
-  return house.roster.value.filter((p) => p.zone === MEET_ZONE && !seen.has(p.uid) && seen.add(p.uid));
+  return house.roster.value.filter((p) => p.zone === zone && !seen.has(p.uid) && seen.add(p.uid));
 }
 
 /** The meeting room in the side panel: who is inside, the standup, and the way in. */
@@ -77,6 +77,8 @@ export type MeetMode = 'online' | 'room';
 
 export function MeetCard({
   house,
+  zone = MEET_ZONE,
+  name = 'ห้องประชุม',
   here,
   mode,
   staff,
@@ -85,6 +87,10 @@ export function MeetCard({
   onKnock,
 }: {
   house: HouseSession;
+  /** The meeting room this card is for: the built-in one ("meet") or a built room's zone (rm<id>). */
+  zone?: string;
+  /** The room's name (a built room can be renamed). */
+  name?: string;
   here: boolean;
   mode: MeetMode;
   staff: boolean;
@@ -93,28 +99,28 @@ export function MeetCard({
   onKnock: () => void;
 }) {
   useTick(30_000);
-  const meet = house.meet.value;
+  const meet = house.viewOf(zone);
   const locked = meet?.locked ?? null;
   // locked and I am outside without a pass: knock (staff may open it instead)
-  const shut = !!locked && !here && !house.hasMeetPass();
+  const shut = !!locked && !here && !house.hasMeetPass(zone);
   const self = me.value!;
-  const others = peopleInRoom(house).filter((p) => p.uid !== self.uid);
+  const others = peopleInRoom(house, zone).filter((p) => p.uid !== self.uid);
   const inside: Pick<PeerInfo, 'sid' | 'uid' | 'name' | 'look'>[] = here
     ? [{ sid: house.sid.value, uid: self.uid, name: self.name, look: self.look }, ...others]
     : others;
   const st = meet?.standup ?? null;
   const daily = dailyLine(meet);
   return (
-    <article class="meetcard px">
+    <article class="meetcard px" data-meet-card={zone}>
       <div class="wong-top">
         <b>
           <Icon name="meet" />
-          ห้องประชุม
+          {name}
         </b>
         <span class={`pill ${st ? 'live' : 'wait'}`}>{st ? 'กำลังสแตนด์อัป' : inside.length ? 'มีคนประชุม' : 'ว่าง'}</span>
       </div>
       {locked && (
-        <p class="mc-lock" data-meet-locked="1">
+        <p class="mc-lock" data-meet-locked="1" data-meet-zone={zone}>
           <Icon name="lock" />
           ล็อกอยู่ · {here ? 'คนข้างนอกต้องเคาะก่อนเข้า' : shut ? 'เคาะประตูให้คนในห้องเปิดให้' : 'คุณเข้าได้แล้ว'}
         </p>
@@ -210,7 +216,7 @@ export function MeetingRoom(props: {
 }) {
   const { house, media, mesh } = props;
   const self = me.value!;
-  const meet = house.meet.value;
+  const meet = house.viewOf(house.meetAt.value);
   const [stage, setStage] = useState<Stage>('video');
   const [pinned, setPinned] = useState<number | null>(null);
   const [screenOf, setScreenOf] = useState<number | null>(null);
@@ -235,7 +241,7 @@ export function MeetingRoom(props: {
   }, []);
 
   const mySid = house.sid.value;
-  const inRoom = peopleInRoom(house).filter((p) => p.uid !== self.uid);
+  const inRoom = peopleInRoom(house, house.meetAt.value).filter((p) => p.uid !== self.uid);
   const remote = mesh.remote.value;
   const speaking = mesh.speaking.value;
   const hands = meet?.hands ?? [];
@@ -563,7 +569,7 @@ function MeetPanel(props: {
   class: string;
 }) {
   const { house, tab } = props;
-  const meet = house.meet.value;
+  const meet = house.viewOf(house.meetAt.value);
   const staff = house.role.value !== 'member';
   const unread = house.meetUnread.value;
   return (
@@ -697,8 +703,8 @@ export function MeetingHud(props: {
   const [open, setOpen] = useState<boolean>(() => storeGet('tw-meet-hud', !matchMedia('(max-width: 640px)').matches));
   const [t0] = useState(Date.now());
   useTick(1000);
-  const meet = house.meet.value;
-  const inRoom = peopleInRoom(house).filter((p) => p.uid !== self.uid);
+  const meet = house.viewOf(house.meetAt.value);
+  const inRoom = peopleInRoom(house, house.meetAt.value).filter((p) => p.uid !== self.uid);
   const myHand = !!meet?.hands.some((h) => h.uid === self.uid);
   const turn = meet ? currentTurn(meet) : null;
   const st = meet?.standup ?? null;

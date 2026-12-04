@@ -46,6 +46,8 @@ export interface Prefab {
   sub: string;
   /** A private room: it can have an owner (the plate on its door, a lock, knocking). */
   private?: boolean;
+  /** A meeting room: it works like the house's built-in one (own board, chat, lock and knock, stand-up, seats, card). */
+  meeting?: boolean;
   /** Footprint in tiles, walls included. */
   w: number;
   h: number;
@@ -250,6 +252,34 @@ export const PREFABS: readonly Prefab[] = [
       { item: 'dish-curry', dx: 146, dy: 120, w: 12, h: 10, kind: 'stand', on: true },
       { item: 'dish-rice', dx: 157, dy: 121, w: 13, h: 10, kind: 'stand', on: true },
       { item: 'plant-office', dx: 190, dy: 142, w: 16, h: 28, kind: 'stand' },
+    ],
+  },
+  {
+    id: 'meeting',
+    name: 'ห้องประชุม',
+    meeting: true,
+    sub: 'โต๊ะประชุมยาวพร้อมเก้าอี้ 8 ตัว ไวท์บอร์ด และโซฟานั่งรอ',
+    w: 14,
+    h: 14,
+    floor: 5,
+    wall: 1,
+    doors: [{ x: 6, y: 13, w: 2, h: 1 }],
+    walls: [],
+    pieces: [
+      { item: 'blank-board', dx: 60, dy: 28, w: 30, h: 23, kind: 'wall' },
+      { item: 'chart-board', dx: 134, dy: 28, w: 30, h: 23, kind: 'wall' },
+      { item: 'plant-office', dx: 19, dy: 66, w: 16, h: 28, kind: 'stand' },
+      { item: 'plant-office', dx: 189, dy: 66, w: 16, h: 28, kind: 'stand' },
+      { item: 'meeting-table', dx: 66, dy: 126, w: 46, h: 39, kind: 'stand' },
+      { item: 'meeting-table', dx: 112, dy: 126, w: 46, h: 39, kind: 'stand' },
+      ...[70, 94, 118, 142].map(
+        (dx): PrefabPiece => ({ item: 'office-chair-grey', dx, dy: 88, w: 16, h: 23, kind: 'stand', turn: 0 }),
+      ),
+      ...[70, 94, 118, 142].map(
+        (dx): PrefabPiece => ({ item: 'office-chair-grey', dx, dy: 152, w: 16, h: 21, kind: 'stand', turn: 2 }),
+      ),
+      { item: 'sofa-grey', dx: 160, dy: 204, w: 31, h: 24, kind: 'stand' },
+      { item: 'water-cooler', dx: 19, dy: 204, w: 14, h: 30, kind: 'stand' },
     ],
   },
   {

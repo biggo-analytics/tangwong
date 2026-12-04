@@ -29,6 +29,7 @@ import {
   type MeetLock,
   type MeetPerson,
   type MeetState,
+  type MeetView,
   meetApply,
   meetRestore,
   meetView,
@@ -146,6 +147,7 @@ import {
   type Rsvp,
   ridersOf,
   roomHolding,
+  roomZone,
   type SavedItem,
   type SearchHit,
   type SharedFile,
@@ -397,6 +399,7 @@ type RoomRow = {
 };
 type RoomOwnRow = Omit<RoomRow, 'deleted_at'> & {
   priv: number;
+  meet?: number;
   owner: string | null;
   locked: number;
   plate: string;
@@ -413,6 +416,7 @@ const toRoom = (r: RoomOwnRow): Room => ({
   floor: r.floor,
   wall: r.wall,
   ...(r.priv ? { priv: true } : {}),
+  ...(r.meet ? { meet: true } : {}),
   ...(r.priv && r.owner ? { owner: r.owner, ownerName: r.owner_name ?? '' } : {}),
   ...(r.priv && r.owner && r.locked ? { locked: true } : {}),
   ...(r.priv && r.owner && r.plate ? { plate: r.plate } : {}),
@@ -613,6 +617,13 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
    CREATE INDEX IF NOT EXISTS push_subs_uid ON push_subs(uid);
    CREATE TABLE IF NOT EXISTS push_batch(uid TEXT NOT NULL, key TEXT NOT NULL, last INTEGER NOT NULL, pending INTEGER NOT NULL, total INTEGER NOT NULL, line TEXT NOT NULL, actor TEXT NOT NULL, PRIMARY KEY(uid, key));
    CREATE TABLE IF NOT EXISTS push_out(id INTEGER PRIMARY KEY AUTOINCREMENT, sub INTEGER NOT NULL, uid TEXT NOT NULL, actor TEXT NOT NULL, msg TEXT NOT NULL, ttl INTEGER NOT NULL, at INTEGER NOT NULL);`,
+  // meeting rooms built from the ห้องประชุม ready-made room: rooms.meet marks one, and its board and chat rows carry the
+  // room (a zone id) they belong to. Everything that existed before is the built-in meeting room, 'meet'
+  `ALTER TABLE rooms ADD COLUMN meet INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE meet_chat ADD COLUMN room TEXT NOT NULL DEFAULT 'meet';
+   ALTER TABLE meet_strokes ADD COLUMN room TEXT NOT NULL DEFAULT 'meet';
+   CREATE INDEX IF NOT EXISTS meet_chat_room ON meet_chat(room, id);
+   CREATE INDEX IF NOT EXISTS meet_strokes_room ON meet_strokes(room, id);`,
 ];
 /** Layout changes one person may make per minute (kept in memory, per uid). */
 const LAYOUT_OPS_PER_MIN = 20;
@@ -847,9 +858,11 @@ export class SpaceDO extends DurableObject<Env> {
         this.sql.exec('UPDATE events SET rsvp = ? WHERE id = ?', JSON.stringify(rsvp), e.id);
       }
     });
-    this.meetAct({ t: 'forget', uid }, { inRoom: false, staff: true });
-    const meetPasses = this.meetPasses(Date.now());
-    if (meetPasses.delete(uid)) this.setMeetPasses(meetPasses);
+    for (const zone of this.meetZones()) {
+      this.meetAct({ t: 'forget', uid }, { inRoom: false, staff: true }, zone);
+      const meetPasses = this.meetPasses(Date.now(), zone);
+      if (meetPasses.delete(uid)) this.setMeetPasses(meetPasses, zone);
+    }
     this.scheduleAlarm();
   }
 
@@ -1056,7 +1069,7 @@ export class SpaceDO extends DurableObject<Env> {
       land: q<Plot>('SELECT id, x, y, w, h FROM land ORDER BY id'),
       rooms: this.sql
         .exec<RoomOwnRow>(
-          'SELECT r.id, r.name, r.x, r.y, r.w, r.h, r.floor, r.wall, r.priv, r.owner, r.locked, r.plate, m.name AS owner_name FROM rooms r LEFT JOIN members m ON m.uid = r.owner WHERE r.deleted_at IS NULL ORDER BY r.id',
+          'SELECT r.id, r.name, r.x, r.y, r.w, r.h, r.floor, r.wall, r.priv, r.meet, r.owner, r.locked, r.plate, m.name AS owner_name FROM rooms r LEFT JOIN members m ON m.uid = r.owner WHERE r.deleted_at IS NULL ORDER BY r.id',
         )
         .toArray()
         .map(toRoom),
@@ -1129,6 +1142,12 @@ export class SpaceDO extends DurableObject<Env> {
       this.sql.exec('DELETE FROM walls WHERE gone_with = ?', id);
       this.sql.exec('DELETE FROM doors WHERE gone_with = ?', id);
       this.sql.exec('DELETE FROM rooms WHERE id = ?', id);
+      // what a meeting room kept goes with it
+      const zone = roomZone(id);
+      this.sql.exec('DELETE FROM meet_chat WHERE room = ?', zone);
+      this.sql.exec('DELETE FROM meet_strokes WHERE room = ?', zone);
+      this.setKv(this.meetKey('meet', zone), null);
+      this.setKv(this.meetKey('meetpass', zone), null);
     }
     // pieces deleted one by one are forgotten once nobody can undo them any more
     this.sql.exec('DELETE FROM decor WHERE gone_with = 0 AND (gone_at IS NULL OR gone_at < ?)', now - DECOR_UNDO_MS);
@@ -1861,6 +1880,11 @@ export class SpaceDO extends DurableObject<Env> {
       room?: number,
     ) => {
       this.broadcast({ v: 1, t: 'layout', layout: this.bumpLayout(), by: me.sid, did, ...(room ? { room } : {}) });
+      // a meeting room that has just come (or come back) gets its state to everyone, so its card works at once
+      if (did === 'prefab' || did === 'room.undo') {
+        const views = this.meetsOf(Date.now());
+        for (const [zone, meet] of Object.entries(views)) this.broadcast({ v: 1, t: 'mt.room', zone, meet });
+      }
     };
     switch (m.t) {
       case 'land.add': {
@@ -1891,7 +1915,7 @@ export class SpaceDO extends DurableObject<Env> {
           this.dropOrphanDoors(layout);
           roomId = this.sql
             .exec<{ id: number }>(
-              'INSERT INTO rooms(name, x, y, w, h, floor, wall, by, at, priv) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
+              'INSERT INTO rooms(name, x, y, w, h, floor, wall, by, at, priv, meet) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
               p.name,
               rect.x,
               rect.y,
@@ -1902,6 +1926,7 @@ export class SpaceDO extends DurableObject<Env> {
               me.uid,
               now,
               p.private ? 1 : 0,
+              p.meeting ? 1 : 0,
             )
             .one().id;
           for (const w of prefabWalls(p, m.x, m.y))
@@ -1982,7 +2007,7 @@ export class SpaceDO extends DurableObject<Env> {
             const q = planRoom(pr)!;
             const id = this.sql
               .exec<{ id: number }>(
-                'INSERT INTO rooms(name, x, y, w, h, floor, wall, by, at, priv) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
+                'INSERT INTO rooms(name, x, y, w, h, floor, wall, by, at, priv, meet) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
                 q.name,
                 q.rect.x,
                 q.rect.y,
@@ -1993,6 +2018,7 @@ export class SpaceDO extends DurableObject<Env> {
                 me.uid,
                 now,
                 q.p.private ? 1 : 0,
+                q.p.meeting ? 1 : 0,
               )
               .one().id;
             first ||= id;
@@ -2673,8 +2699,10 @@ export class SpaceDO extends DurableObject<Env> {
     }
     if (pushing) {
       // the next daily standup strictly ahead (nextDaily allows a minute of grace)
-      const daily = nextDaily(this.meet().settings, now + 61_000);
-      if (daily !== null) times.push(daily);
+      for (const z of this.meetZones()) {
+        const daily = nextDaily(this.meet(z).settings, now + 61_000);
+        if (daily !== null) times.push(daily);
+      }
       const wake = batchWake(
         this.sql.exec<BatchRow>('SELECT last, pending, total FROM push_batch WHERE pending > 0').toArray(),
       );
@@ -2912,8 +2940,12 @@ export class SpaceDO extends DurableObject<Env> {
   /** The daily standup time has come: tell the members who are away (people in the house get a notice on screen). */
   private pushDaily(now: number) {
     if (!this.pushWanted()) return;
-    const at = nextDaily(this.meet().settings, now - 4 * 60_000);
-    if (at === null || at > now + 1000 || this.kv('push_daily') === String(at)) return;
+    // the time of any meeting room's daily standup (one push for each time, however many rooms share it)
+    const times = this.meetZones()
+      .map((z) => nextDaily(this.meet(z).settings, now - 4 * 60_000))
+      .filter((t): t is number => t !== null && t <= now + 1000);
+    const at = times.length ? Math.max(...times) : null;
+    if (at === null || this.kv('push_daily') === String(at)) return;
     this.setKv('push_daily', String(at));
     const uids = this.sql
       .exec<{ uid: string }>('SELECT DISTINCT uid FROM push_subs')
@@ -3053,23 +3085,65 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   // ---------- meeting room ----------
-  private meet(): MeetState {
-    const raw = this.kv('meet');
+  // The built-in meeting room (zone "meet") and every built room marked as a meeting room (zone rm<id>, rooms.meet = 1)
+  // work the same and are independent of each other: each keeps its own state, whiteboard, chat, lock, knocks and passes.
+  // The built-in room keeps the storage it always had (kv 'meet' / 'meetpass', meet_chat/meet_strokes rows with room =
+  // 'meet'); a built room's own keys carry its zone (kv 'meet:rm5').
+
+  /** The zone ids of the meeting rooms the house has: the built-in one, then the built ones. */
+  private meetZones(): string[] {
+    return [MEET_ZONE, ...this.meetRoomIds().map((id) => roomZone(id))];
+  }
+
+  private meetRoomIds(): number[] {
+    return this.sql
+      .exec<{ id: number }>('SELECT id FROM rooms WHERE meet = 1 AND deleted_at IS NULL ORDER BY id')
+      .toArray()
+      .map((r) => r.id);
+  }
+
+  /** Is this zone a meeting room of this house? */
+  private isMeetZone(zone: string): boolean {
+    if (zone === MEET_ZONE) return true;
+    if (!isRoomZone(zone)) return false;
+    return (
+      this.sql
+        .exec<{ n: number }>(
+          'SELECT COUNT(*) AS n FROM rooms WHERE id = ? AND meet = 1 AND deleted_at IS NULL',
+          Number(zone.slice(2)),
+        )
+        .one().n > 0
+    );
+  }
+
+  /** The key a meeting room's own value is kept under (the built-in room keeps the plain name). */
+  private meetKey(base: string, zone: string): string {
+    return zone === MEET_ZONE ? base : `${base}:${zone}`;
+  }
+
+  /** A server message for one meeting room: the built-in room's messages stay exactly as older clients know them. */
+  private zoned<T extends SpaceServerMsg>(msg: T, zone: string): T {
+    return zone === MEET_ZONE ? msg : { ...msg, zone };
+  }
+
+  private meet(zone: string = MEET_ZONE): MeetState {
+    const raw = this.kv(this.meetKey('meet', zone));
     return meetRestore(raw ? (JSON.parse(raw) as Partial<MeetState>) : null);
   }
 
-  private meetStrokes(): Stroke[] {
+  private meetStrokes(zone: string = MEET_ZONE): Stroke[] {
     return this.sql
-      .exec<{ data: string }>('SELECT data FROM meet_strokes ORDER BY id')
+      .exec<{ data: string }>('SELECT data FROM meet_strokes WHERE room = ? ORDER BY id', zone)
       .toArray()
       .map((r) => JSON.parse(r.data) as Stroke);
   }
 
-  /** One page of the meeting chat, oldest first: the newest messages, or those just before message `before`. */
-  private meetChat(before?: number): { msgs: MeetChat[]; more: boolean } {
+  /** One page of a meeting room's chat, oldest first: the newest messages, or those just before message `before`. */
+  private meetChat(zone: string, before?: number): { msgs: MeetChat[]; more: boolean } {
     const rows = this.sql
       .exec<Plain<MeetChat>>(
-        'SELECT id, uid, name, text, at FROM meet_chat WHERE id < ? ORDER BY id DESC LIMIT ?',
+        'SELECT id, uid, name, text, at FROM meet_chat WHERE room = ? AND id < ? ORDER BY id DESC LIMIT ?',
+        zone,
         before ?? Number.MAX_SAFE_INTEGER,
         MEET_CHAT_PAGE + 1,
       )
@@ -3077,203 +3151,238 @@ export class SpaceDO extends DurableObject<Env> {
     return { msgs: rows.slice(0, MEET_CHAT_PAGE).reverse(), more: rows.length > MEET_CHAT_PAGE };
   }
 
+  /** Every meeting room's view, for people who connect (the built-in room's is `meet` of the welcome). */
+  private meetsOf(now: number): Record<string, MeetView> {
+    const out: Record<string, MeetView> = {};
+    for (const z of this.meetZones()) if (z !== MEET_ZONE) out[z] = meetView(this.meet(z), now);
+    return out;
+  }
+
   /** Run one meeting action; when the state changes, save it and show it to the whole house. */
-  private meetAct(action: MeetAction, who: { inRoom: boolean; staff: boolean }): string | null {
-    const s = this.meet();
+  private meetAct(
+    action: MeetAction,
+    who: { inRoom: boolean; staff: boolean },
+    zone: string = MEET_ZONE,
+  ): string | null {
+    const s = this.meet(zone);
     const r = meetApply(s, action, { now: Date.now(), rng: cryptoRng(), ...who });
     if (!r.ok) return r.code;
     if (r.state !== s) {
-      this.setKv('meet', JSON.stringify(r.state));
-      this.broadcast({ v: 1, t: 'mt', meet: meetView(r.state, Date.now()) });
+      this.setKv(this.meetKey('meet', zone), JSON.stringify(r.state));
+      const view = meetView(r.state, Date.now());
+      this.broadcast(zone === MEET_ZONE ? { v: 1, t: 'mt', meet: view } : { v: 1, t: 'mt.room', zone, meet: view });
       // a new daily standup time moves the push alarm
       if (action.t === 'config') this.scheduleAlarm();
     }
     return null;
   }
 
-  /** People standing in the meeting room in the order they came in, once each (one may have two tabs open). */
-  private inMeeting(): MeetPerson[] {
+  /** People standing in a meeting room in the order they came in, once each (one may have two tabs open). */
+  private inMeeting(zone: string = MEET_ZONE): MeetPerson[] {
     const seen = new Set<string>();
     return this.peers()
       .map(({ p }) => p)
       .sort((x, y) => x.sid - y.sid)
-      .filter((p) => p.zone === MEET_ZONE && !seen.has(p.uid) && seen.add(p.uid))
+      .filter((p) => p.zone === zone && !seen.has(p.uid) && seen.add(p.uid))
       .map((p) => ({ uid: p.uid, name: p.name }));
   }
 
   /** `uid` is no longer in the meeting room on any connection: lower their hand; the last one out opens the lock. */
-  private leftMeeting(uid: string, except: WebSocket | null) {
-    if (this.peers().some(({ ws, p }) => ws !== except && p.uid === uid && p.zone === MEET_ZONE)) return;
-    this.meetAct({ t: 'away', uid }, { inRoom: false, staff: false });
-    this.meetLock(except);
+  private leftMeeting(zone: string, uid: string, except: WebSocket | null) {
+    if (this.peers().some(({ ws, p }) => ws !== except && p.uid === uid && p.zone === zone)) return;
+    this.meetAct({ t: 'away', uid }, { inRoom: false, staff: false }, zone);
+    this.meetLock(zone, except);
   }
 
   // ---------- the meeting room's lock: knock, and someone inside lets you in ----------
 
-  /** Knocks on the locked meeting room waiting for an answer, by uid (in memory: a woken house starts clean). */
-  private meetKnocks = new Map<string, { sid: number; at: number }>();
-  /** uid -> when this person may knock on the meeting room again. */
+  /** Knocks on a locked meeting room waiting for an answer, by `zone|uid` (in memory: a woken house starts clean). */
+  private meetKnocks = new Map<string, { zone: string; sid: number; at: number }>();
+  /** `zone|uid` -> when this person may knock on that meeting room again. */
   private meetKnockWait = new Map<string, number>();
 
   /**
-   * The meeting room's lock while it holds. A lock with nobody left inside (`except` is a connection on its way out)
+   * A meeting room's lock while it holds. A lock with nobody left inside (`except` is a connection on its way out)
    * opens at once, so it never outlives the meeting: the last one out, or a restart that dropped everyone.
    */
-  private meetLock(except: WebSocket | null = null): MeetLock | null {
-    const lock = this.meet().lock;
+  private meetLock(zone: string = MEET_ZONE, except: WebSocket | null = null): MeetLock | null {
+    const lock = this.meet(zone).lock;
     if (!lock) return null;
-    if (this.peers().some(({ ws, p }) => ws !== except && p.zone === MEET_ZONE)) return lock;
-    this.meetAct({ t: 'empty' }, { inRoom: false, staff: false });
-    this.meetOpened();
+    if (this.peers().some(({ ws, p }) => ws !== except && p.zone === zone)) return lock;
+    this.meetAct({ t: 'empty' }, { inRoom: false, staff: false }, zone);
+    this.meetOpened(zone);
     return null;
   }
 
+  /** Every meeting room's lock, looked at once: a lock left with nobody inside opens. */
+  private meetLocksCheck() {
+    for (const z of this.meetZones()) this.meetLock(z);
+  }
+
   /** The room is open again: nobody needs a pass, and the knocks still waiting are moot. */
-  private meetOpened() {
-    this.setKv('meetpass', null);
-    for (const k of this.meetKnocks.values()) this.toRoom({ v: 1, t: 'mt.knock.end', from: k.sid });
-    this.meetKnocks.clear();
-    this.meetKnockWait.clear();
+  private meetOpened(zone: string = MEET_ZONE) {
+    this.setKv(this.meetKey('meetpass', zone), null);
+    for (const [key, k] of this.meetKnocks)
+      if (k.zone === zone) {
+        this.toRoom({ v: 1, t: 'mt.knock.end', from: k.sid }, undefined, zone);
+        this.meetKnocks.delete(key);
+      }
+    for (const key of this.meetKnockWait.keys()) if (key.startsWith(`${zone}|`)) this.meetKnockWait.delete(key);
   }
 
   /**
-   * Who may walk into the locked meeting room without knocking, uid -> until when: people let in after a knock, and
+   * Who may walk into a locked meeting room without knocking, uid -> until when: people let in after a knock, and
    * people who were inside when their connection dropped. Kept in kv `meetpass` (a sleeping house wakes with them).
    */
-  private meetPasses(now: number): Map<string, number> {
-    const raw = this.kv('meetpass');
+  private meetPasses(now: number, zone: string = MEET_ZONE): Map<string, number> {
+    const raw = this.kv(this.meetKey('meetpass', zone));
     const all = raw ? (JSON.parse(raw) as Record<string, number>) : {};
     return new Map(Object.entries(all).filter(([, until]) => until > now));
   }
 
-  private setMeetPasses(passes: Map<string, number>) {
-    this.setKv('meetpass', passes.size ? JSON.stringify(Object.fromEntries(passes)) : null);
+  private setMeetPasses(passes: Map<string, number>, zone: string = MEET_ZONE) {
+    this.setKv(this.meetKey('meetpass', zone), passes.size ? JSON.stringify(Object.fromEntries(passes)) : null);
   }
 
-  private giveMeetPass(uid: string, now: number) {
-    const passes = this.meetPasses(now);
+  private giveMeetPass(uid: string, now: number, zone: string = MEET_ZONE) {
+    const passes = this.meetPasses(now, zone);
     passes.set(uid, now + PASS_MS);
-    this.setMeetPasses(passes);
+    this.setMeetPasses(passes, zone);
   }
 
   /**
    * May this connection step into the meeting room? While it is locked: with a pass (spent on the way in) or when the
    * same person is already inside on another tab. Staff are no exception: they open the lock first, in plain sight.
    */
-  private mayEnterMeet(ws: WebSocket, me: Peer, now: number): boolean {
-    if (!this.meetLock()) return true;
-    if (this.peers().some(({ ws: o, p }) => o !== ws && p.uid === me.uid && p.zone === MEET_ZONE)) return true;
-    const passes = this.meetPasses(now);
+  private mayEnterMeet(zone: string, ws: WebSocket, me: Peer, now: number): boolean {
+    if (!this.meetLock(zone)) return true;
+    if (this.peers().some(({ ws: o, p }) => o !== ws && p.uid === me.uid && p.zone === zone)) return true;
+    const passes = this.meetPasses(now, zone);
     if (!passes.has(me.uid)) return false;
     passes.delete(me.uid);
-    this.setMeetPasses(passes);
+    this.setMeetPasses(passes, zone);
     return true;
   }
 
-  private meetKnock(ws: WebSocket, me: Peer, now: number) {
+  private meetKnock(zone: string, ws: WebSocket, me: Peer, now: number) {
     const fail = (code: string, reason?: string) =>
       this.send(ws, { v: 1, t: 'error', code: `mt_${code}`, ...(reason ? { reason } : {}) });
-    if (me.zone === MEET_ZONE) return fail('not_allowed');
-    if (!this.meetLock()) return fail('not_locked');
-    const pass = this.meetPasses(now).get(me.uid);
-    if (pass) return this.send(ws, { v: 1, t: 'mt.reply', result: 'allow', name: '', ms: pass - now });
-    const wait = (this.meetKnockWait.get(me.uid) ?? 0) - now;
+    const key = `${zone}|${me.uid}`;
+    if (me.zone === zone) return fail('not_allowed');
+    if (!this.meetLock(zone)) return fail('not_locked');
+    const pass = this.meetPasses(now, zone).get(me.uid);
+    if (pass)
+      return this.send(ws, this.zoned({ v: 1, t: 'mt.reply', result: 'allow', name: '', ms: pass - now }, zone));
+    const wait = (this.meetKnockWait.get(key) ?? 0) - now;
     if (wait > 0) return fail('knock_wait', String(Math.ceil(wait / 1000)));
-    const live = this.meetKnocks.get(me.uid);
+    const live = this.meetKnocks.get(key);
     if (live && now - live.at < KNOCK_STALE_MS) return;
     // everyone inside is in focus mode: the visitor hears it at once and nobody is disturbed
-    if (this.peers().every(({ p }) => p.zone !== MEET_ZONE || p.status === 'focus')) {
-      this.meetKnockWait.set(me.uid, now + 5000);
-      return this.send(ws, { v: 1, t: 'mt.reply', result: 'busy', name: '' });
+    if (this.peers().every(({ p }) => p.zone !== zone || p.status === 'focus')) {
+      this.meetKnockWait.set(key, now + 5000);
+      return this.send(ws, this.zoned({ v: 1, t: 'mt.reply', result: 'busy', name: '' }, zone));
     }
     if (this.meetKnocks.size > 100)
       for (const [k, kn] of this.meetKnocks) if (now - kn.at > KNOCK_STALE_MS) this.meetKnocks.delete(k);
-    this.meetKnocks.set(me.uid, { sid: me.sid, at: now });
-    this.toRoom({ v: 1, t: 'mt.knock', from: me.sid, name: me.name });
+    this.meetKnocks.set(key, { zone, sid: me.sid, at: now });
+    this.toRoom({ v: 1, t: 'mt.knock', from: me.sid, name: me.name }, undefined, zone);
   }
 
   /** Someone inside answers a knock: the first answer counts, and the cards of everyone inside go away. */
-  private meetAnswer(ws: WebSocket, me: Peer, m: Extract<MeetMsg, { t: 'mt.answer' }>, now: number) {
+  private meetAnswer(zone: string, ws: WebSocket, me: Peer, m: Extract<MeetMsg, { t: 'mt.answer' }>, now: number) {
     const fail = (code: string) => this.send(ws, { v: 1, t: 'error', code: `mt_${code}` });
-    if (me.zone !== MEET_ZONE) return fail('not_in_room');
-    const found = [...this.meetKnocks.entries()].find(([, k]) => k.sid === m.sid);
+    if (me.zone !== zone) return fail('not_in_room');
+    const found = [...this.meetKnocks.entries()].find(([, k]) => k.zone === zone && k.sid === m.sid);
     if (!found || now - found[1].at > KNOCK_STALE_MS) return fail('no_knock');
-    const [uid] = found;
-    this.meetKnocks.delete(uid);
-    this.toRoom({ v: 1, t: 'mt.knock.end', from: m.sid });
+    const [key] = found;
+    const uid = key.slice(zone.length + 1);
+    this.meetKnocks.delete(key);
+    this.toRoom({ v: 1, t: 'mt.knock.end', from: m.sid }, undefined, zone);
     if (m.allow) {
-      this.giveMeetPass(uid, now);
-      this.meetKnockWait.delete(uid);
-    } else this.meetKnockWait.set(uid, now + KNOCK_WAIT_MS);
-    const reply: SpaceServerMsg = {
-      v: 1,
-      t: 'mt.reply',
-      result: m.allow ? 'allow' : 'deny',
-      name: me.name,
-      ...(m.allow ? { ms: PASS_MS } : {}),
-    };
+      this.giveMeetPass(uid, now, zone);
+      this.meetKnockWait.delete(key);
+    } else this.meetKnockWait.set(key, now + KNOCK_WAIT_MS);
+    const reply: SpaceServerMsg = this.zoned(
+      {
+        v: 1,
+        t: 'mt.reply',
+        result: m.allow ? 'allow' : 'deny',
+        name: me.name,
+        ...(m.allow ? { ms: PASS_MS } : {}),
+      },
+      zone,
+    );
     for (const { ws: other } of this.sockets(uid)) this.send(other, reply);
   }
 
   /** Only the people in the room draw on (and hear about) the meeting whiteboard. */
-  private toRoom(msg: SpaceServerMsg, exceptSid?: number) {
-    const text = JSON.stringify(msg);
-    for (const { ws, p } of this.peers()) if (p.zone === MEET_ZONE && p.sid !== exceptSid) this.sendRaw(ws, text);
+  private toRoom(msg: SpaceServerMsg, exceptSid?: number, zone: string = MEET_ZONE) {
+    const text = JSON.stringify(this.zoned(msg, zone));
+    for (const { ws, p } of this.peers()) if (p.zone === zone && p.sid !== exceptSid) this.sendRaw(ws, text);
   }
 
   private meetMessage(ws: WebSocket, me: Peer, m: MeetMsg) {
     const fail = (code: string) => this.send(ws, { v: 1, t: 'error', code: `mt_${code}` });
-    const inRoom = me.zone === MEET_ZONE;
+    const zone = m.room ?? MEET_ZONE;
+    if (!this.isMeetZone(zone)) return fail('no_room');
+    const inRoom = me.zone === zone;
     const by: MeetPerson = { uid: me.uid, name: me.name };
     let action: MeetAction;
     switch (m.t) {
       case 'mt.knock':
-        return this.meetKnock(ws, me, Date.now());
+        return this.meetKnock(zone, ws, me, Date.now());
       case 'mt.answer':
-        return this.meetAnswer(ws, me, m, Date.now());
+        return this.meetAnswer(zone, ws, me, m, Date.now());
       case 'mt.lock': {
-        const was = this.meetLock() !== null;
-        const code = this.meetAct({ t: 'lock', by, on: m.on }, { inRoom, staff: me.role !== 'member' });
+        const was = this.meetLock(zone) !== null;
+        const code = this.meetAct({ t: 'lock', by, on: m.on }, { inRoom, staff: me.role !== 'member' }, zone);
         if (code) return fail(code);
-        if (was && !m.on) this.meetOpened();
+        if (was && !m.on) this.meetOpened(zone);
         return;
       }
       case 'mt.wb.sync':
-        return this.send(ws, { v: 1, t: 'mt.strokes', strokes: this.meetStrokes() });
+        return this.send(ws, this.zoned({ v: 1, t: 'mt.strokes', strokes: this.meetStrokes(zone) }, zone));
       case 'mt.chat.sync':
         if (!inRoom) return fail('not_in_room');
-        return this.send(ws, {
-          v: 1,
-          t: 'mt.chats',
-          ...this.meetChat(m.before),
-          ...(m.before !== undefined ? { older: true } : {}),
-        });
+        return this.send(
+          ws,
+          this.zoned(
+            {
+              v: 1,
+              t: 'mt.chats',
+              ...this.meetChat(zone, m.before),
+              ...(m.before !== undefined ? { older: true } : {}),
+            },
+            zone,
+          ),
+        );
       case 'mt.chat': {
         if (!inRoom) return fail('not_in_room');
         const msg = this.sql
           .exec<Plain<MeetChat>>(
-            'INSERT INTO meet_chat(uid, name, text, at) VALUES (?, ?, ?, ?) RETURNING id, uid, name, text, at',
+            'INSERT INTO meet_chat(uid, name, text, at, room) VALUES (?, ?, ?, ?, ?) RETURNING id, uid, name, text, at',
             me.uid,
             me.name,
             m.text,
             Date.now(),
+            zone,
           )
           .one();
-        return this.toRoom({ v: 1, t: 'mt.chat', msg });
+        return this.toRoom({ v: 1, t: 'mt.chat', msg }, undefined, zone);
       }
       case 'mt.stroke': {
         if (!inRoom) return fail('not_in_room');
-        const n = this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM meet_strokes').one().n;
+        const n = this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM meet_strokes WHERE room = ?', zone).one().n;
         if (n >= MAX_WB_STROKES) return fail('board_full');
-        this.sql.exec('INSERT INTO meet_strokes(data) VALUES (?)', JSON.stringify(m.stroke));
-        return this.toRoom({ v: 1, t: 'mt.stroke', stroke: m.stroke }, me.sid);
+        this.sql.exec('INSERT INTO meet_strokes(data, room) VALUES (?, ?)', JSON.stringify(m.stroke), zone);
+        return this.toRoom({ v: 1, t: 'mt.stroke', stroke: m.stroke }, me.sid, zone);
       }
       case 'mt.wb.clear':
         if (!inRoom) return fail('not_in_room');
-        this.sql.exec('DELETE FROM meet_strokes');
-        return this.toRoom({ v: 1, t: 'mt.wb.clear' });
+        this.sql.exec('DELETE FROM meet_strokes WHERE room = ?', zone);
+        return this.toRoom({ v: 1, t: 'mt.wb.clear' }, undefined, zone);
       case 'mt.start':
-        action = { t: 'start', by, present: this.inMeeting(), shuffle: m.shuffle, secs: m.secs };
+        action = { t: 'start', by, present: this.inMeeting(zone), shuffle: m.shuffle, secs: m.secs };
         break;
       case 'mt.next':
         action = { t: 'next', by };
@@ -3309,7 +3418,7 @@ export class SpaceDO extends DurableObject<Env> {
         action = { t: 'config', daily: m.daily, days: m.days, turnSecs: m.turnSecs };
         break;
     }
-    const code = this.meetAct(action, { inRoom, staff: me.role !== 'member' });
+    const code = this.meetAct(action, { inRoom, staff: me.role !== 'member' }, zone);
     if (code) fail(code);
   }
 
@@ -3387,7 +3496,7 @@ export class SpaceDO extends DurableObject<Env> {
     if (!this.sockets(uid).some(({ p }) => p.desk)) this.sql.exec('DELETE FROM desk_sit WHERE uid = ?', uid);
     this.purgeDesks(Date.now());
     // a lock left over with nobody inside (the house restarted under a meeting) opens before anyone sees it
-    this.meetLock();
+    this.meetLocksCheck();
     const others = this.peers().map(({ p }) => info(p));
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
@@ -3426,14 +3535,17 @@ export class SpaceDO extends DurableObject<Env> {
       dg: dgView(this.dg(), uid),
       dgStrokes: this.dgStrokes(),
       meet: meetView(this.meet(), Date.now()),
+      ...(this.meetRoomIds().length ? { meets: this.meetsOf(Date.now()) } : {}),
       groups: this.shownGroups(),
       music: { st: this.music(), now: Date.now() },
       musicWho: this.musicWho(),
     });
     const passes = this.passesOf(uid, Date.now());
     if (passes.length) this.send(server, { v: 1, t: 'room.passes', passes });
-    const meetPass = this.meetPasses(Date.now()).get(uid);
-    if (meetPass) this.send(server, { v: 1, t: 'mt.pass', ms: meetPass - Date.now() });
+    for (const zone of this.meetZones()) {
+      const meetPass = this.meetPasses(Date.now(), zone).get(uid);
+      if (meetPass) this.send(server, this.zoned({ v: 1, t: 'mt.pass', ms: meetPass - Date.now() }, zone));
+    }
     this.broadcast({ v: 1, t: 'join', peer: info(peer) }, sid);
     if (tab) this.scheduleAlarm();
     return new Response(null, { status: 101, webSocket: client });
@@ -5107,7 +5219,7 @@ export class SpaceDO extends DurableObject<Env> {
         return this.broadcast({ v: 1, t: 'say', sid: me.sid, text: m.text });
       case 'state': {
         const { v: _v, t: _t, ...st } = m;
-        const wasInMeeting = me.zone === MEET_ZONE;
+        const wasMeetZone = this.isMeetZone(me.zone) ? me.zone : null;
         // a new share starts open to drawing again
         const penReopens = st.share !== me.share && (me.penOpen === false || me.penFull === true);
         if (st.share !== me.share) {
@@ -5125,9 +5237,9 @@ export class SpaceDO extends DurableObject<Env> {
           }
         }
         // The locked meeting room likewise takes only people with a pass (let in after a knock, or back after a drop)
-        let meetRefused = false;
-        if (st.zone === MEET_ZONE && !wasInMeeting && !this.mayEnterMeet(ws, me, now)) {
-          meetRefused = true;
+        let meetRefused: string | null = null;
+        if (st.zone !== me.zone && this.isMeetZone(st.zone) && !this.mayEnterMeet(st.zone, ws, me, now)) {
+          meetRefused = st.zone;
           st.zone = me.zone;
         }
         // Only someone inside a private zone can lock it.
@@ -5153,9 +5265,9 @@ export class SpaceDO extends DurableObject<Env> {
           this.broadcastDesks();
         }
         if (refused) this.send(ws, { v: 1, t: 'room.denied', id: refused });
-        if (meetRefused) this.send(ws, { v: 1, t: 'mt.denied' });
+        if (meetRefused) this.send(ws, this.zoned({ v: 1, t: 'mt.denied' }, meetRefused));
         if (penReopens) this.broadcast({ v: 1, t: 'pen.cfg', sid: me.sid, open: true });
-        if (wasInMeeting && zone !== MEET_ZONE) this.leftMeeting(me.uid, null);
+        if (wasMeetZone && zone !== wasMeetZone) this.leftMeeting(wasMeetZone, me.uid, null);
         return;
       }
       case 'pen':
@@ -5375,12 +5487,12 @@ export class SpaceDO extends DurableObject<Env> {
     for (const [k, kn] of this.meetKnocks)
       if (kn.sid === me.sid) {
         this.meetKnocks.delete(k);
-        this.toRoom({ v: 1, t: 'mt.knock.end', from: me.sid });
+        this.toRoom({ v: 1, t: 'mt.knock.end', from: me.sid }, undefined, kn.zone);
       }
-    if (me.zone === MEET_ZONE) {
+    if (this.isMeetZone(me.zone)) {
       // dropped out of a locked meeting (a blip, a reload): back in without knocking for a while
-      if (this.meetLock(ws)) this.giveMeetPass(me.uid, Date.now());
-      this.leftMeeting(me.uid, ws);
+      if (this.meetLock(me.zone, ws)) this.giveMeetPass(me.uid, Date.now(), me.zone);
+      this.leftMeeting(me.zone, me.uid, ws);
     }
     if (me.listen) this.musicListeners(ws, Date.now(), { gone: me });
     // Leave draw & guess once the member has no other open connection.

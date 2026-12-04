@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals';
 import {
+  anchorIn,
   boxOnLand,
   type Check,
   checkCorridor,
@@ -25,6 +26,8 @@ import {
   EMPTY_LAYOUT,
   type Emote,
   isDeskItem,
+  isMeetRoomZone,
+  isOfficeChair,
   isPrivateZone,
   isRoomZone,
   LAND_TAP,
@@ -33,6 +36,7 @@ import {
   LEGACY_BY,
   type Look,
   MAX_DECOR,
+  meetRoomZones,
   onDeskTop,
   type Pose,
   planBounds,
@@ -567,6 +571,23 @@ export class World {
   private roomsImg: HTMLImageElement | null = null;
   private geoZones = new Map<string, A.Zone>();
   private roomLabels: [number, number, string][] = [];
+  /** The whiteboards of the built meeting rooms: clickable like the built-in room's (id 'meetboard'). */
+  private meetSpots: { id: string; r: A.Rect }[] = [];
+  /** Find them again: a whiteboard (blank-board) standing in a room marked as a meeting room. */
+  private markMeetSpots() {
+    const rooms = this.layout.rooms.filter((r) => r.meet);
+    this.meetSpots = rooms.length
+      ? this.decor
+          .filter((p) => p.item === 'blank-board' && rooms.some((r) => anchorIn(p, r)))
+          .map((p) => {
+            const d = this.itemOf(p);
+            const pic = d ? decorSize(d, p.turn, p.w, p.h) : { w: 30, h: 23 };
+            return { id: 'meetboard', r: [p.x, p.y - pic.h, pic.w, pic.h] as A.Rect };
+          })
+      : [];
+  }
+  /** Which built meeting room (zone) a room label names: its label shows a red lock while that room is locked. */
+  private meetLabels = new Map<[number, number, string], string>();
   /** The plates over the doors of private rooms (vacant, open or locked). */
   private plates: Plate[] = [];
   /** Where each plate was drawn last frame, in canvas px (for taps). */
@@ -576,8 +597,8 @@ export class World {
   private gameTagBoxes: { table: string; x: number; y: number; w: number; h: number }[] = [];
   /** A locked room I just walked into the door of (to knock on), or null. */
   readonly bump = signal<number | null>(null);
-  /** I just walked into the door of the locked meeting room, or asked to come in (to knock on). */
-  readonly meetBump = signal(false);
+  /** I just walked into the door of a locked meeting room, or asked to come in (to knock on): its zone, else null. */
+  readonly meetBump = signal<string | null>(null);
   private bumpAt = { x: 0, y: 0 };
   readonly buildTool = signal<BuildTool>('hand');
   /** The กำแพง tool: erase instead of draw. */
@@ -817,7 +838,7 @@ export class World {
     if (!r) return false;
     const lockedByOther = [...this.c.house.ents.values()].some((e) => e.zone === 'whisper' && e.lock);
     if (id === 'whisper' && lockedByOther && this.zone.value.id !== 'whisper') return false;
-    if (id === 'meet' && !this.mayEnterMeet()) return false;
+    if (this.isMeetZone(id) && !this.mayEnterMeet(id)) return false;
     const [x0, y0, w, h] = r;
     const cx = x0 + w / 2;
     const cy = y0 + h / 2;
@@ -850,7 +871,8 @@ export class World {
         const py = y + dy;
         if (this.hits(px, py)) continue;
         if (lockedByOther && this.zone.value.id !== 'whisper' && this.zoneAt(px, py).id === 'whisper') continue;
-        if (this.zoneAt(px, py).id === 'meet' && !this.mayEnterMeet()) continue;
+        const there = this.zoneAt(px, py).id;
+        if (this.isMeetZone(there) && !this.mayEnterMeet(there)) continue;
         const d = Math.hypot(dx, dy);
         if (!best || d < best.d) best = { x: px, y: py, d };
       }
@@ -870,23 +892,57 @@ export class World {
     this.self.sit = false;
   }
 
-  /** Sit on a free chair at the meeting table (or keep the one we sit on). False when every chair is taken. */
-  sitAtMeeting(): boolean {
+  /** Is this zone a meeting room: the built-in one, or a built room placed from the ห้องประชุม ready-made room? */
+  isMeetZone(zone: string): boolean {
+    return zone === 'meet' || isMeetRoomZone(this.layout, zone);
+  }
+
+  /**
+   * The chairs at a meeting room's table: x, y and the way the sitter faces. The built-in room has its drawn ones; a built
+   * room's are its office chairs (any seat when it has none), in reading order.
+   */
+  private meetSeats(zone: string): [number, number, Dir][] {
+    if (zone === 'meet') return A.MEET_SEATS;
+    const room = this.layout.rooms.find((r) => roomZone(r.id) === zone);
+    if (!room) return [];
+    const fit = (x: number, y: number) => anchorIn({ x, y }, room);
+    const seats: { chair: boolean; x: number; y: number; dir: Dir }[] = [];
+    for (const p of this.decor) {
+      const d = this.itemOf(p);
+      if (!d || decorUse(d) !== 'sit' || !fit(p.x, p.y)) continue;
+      const pose = seatPose(p, decorPic(d, p.turn), decorFacing(d, p.turn ?? 0, !!p.flip));
+      seats.push({ chair: isOfficeChair(p.item), x: pose.x, y: pose.y, dir: pose.dir });
+    }
+    const chairs = seats.filter((q) => q.chair);
+    return (chairs.length ? chairs : seats)
+      .sort((a, b) => a.y - b.y || a.x - b.x)
+      .map((q): [number, number, Dir] => [q.x, q.y, q.dir]);
+  }
+
+  /** Sit on a free chair at a meeting table (or keep the one we sit on). False when every chair is taken. */
+  sitAtMeeting(zone = 'meet'): boolean {
     const me = this.self;
     const near = (p: { x: number; y: number }, x: number, y: number) => Math.abs(p.x - x) < 4 && Math.abs(p.y - y) < 4;
-    const mine = A.MEET_SEATS.find(([x, y]) => near(me, x, y));
+    const seats = this.meetSeats(zone);
+    const mine = seats.find(([x, y]) => near(me, x, y));
     if (mine) {
       this.sitAt(mine[0], mine[1], mine[2]);
       return true;
     }
     const others = [...this.c.house.ents.values()].map((e) => ({ x: e.tx, y: e.ty }));
-    const free = A.MEET_SEATS.find(([x, y]) => !others.some((o) => near(o, x, y)));
+    const free = seats.find(([x, y]) => !others.some((o) => near(o, x, y)));
     if (free) {
       this.sitAt(free[0], free[1], free[2]);
       return true;
     }
     // every chair is taken: stand inside by the door
-    Object.assign(me, { x: 760, y: 300, dir: 'up', sit: false, moving: false });
+    if (zone === 'meet') Object.assign(me, { x: 760, y: 300, dir: 'up', sit: false, moving: false });
+    else {
+      const r = this.geoZones.get(zone)?.r;
+      if (r && this.zone.value.id !== zone)
+        Object.assign(me, { x: r[0] + r[2] / 2, y: r[1] + r[3] - 8, dir: 'up', sit: false, moving: false });
+      else Object.assign(me, { sit: false, moving: false });
+    }
     this.target = null;
     return false;
   }
@@ -895,50 +951,71 @@ export class World {
    * Two people may pick the same free chair at the same moment (each browser chooses on its own). The one who
    * came into the house later (higher session id) moves to another free chair.
    */
-  private keepOwnChair() {
+  private keepOwnChair(zone: string) {
     const me = this.self;
     if (!me.sit) return;
     const near = (p: { x: number; y: number }, x: number, y: number) => Math.abs(p.x - x) < 4 && Math.abs(p.y - y) < 4;
-    const mine = A.MEET_SEATS.find(([x, y]) => near(me, x, y));
+    const seats = this.meetSeats(zone);
+    const mine = seats.find(([x, y]) => near(me, x, y));
     if (!mine) return;
     const mySid = this.c.house.sid.value;
     const others = [...this.c.house.ents.values()];
     if (!others.some((e) => e.sid < mySid && near({ x: e.tx, y: e.ty }, mine[0], mine[1]))) return;
-    const free = A.MEET_SEATS.find(
-      ([x, y]) => !others.some((e) => near({ x: e.tx, y: e.ty }, x, y)) && !near(me, x, y),
-    );
+    const free = seats.find(([x, y]) => !others.some((e) => near({ x: e.tx, y: e.ty }, x, y)) && !near(me, x, y));
     if (free) this.sitAt(free[0], free[1], free[2]);
   }
 
-  /** Step out of the meeting room through its door. */
-  leaveMeeting() {
+  /** Step out of a meeting room through its door. */
+  leaveMeeting(zone = 'meet') {
+    if (zone !== 'meet') return this.stepOutOf(zone);
     const [x, y] = A.MEET_EXIT;
     Object.assign(this.self, { x, y, dir: 'left', sit: false, moving: false });
     this.target = null;
   }
 
+  /** Stand just outside a built room's door (the first door that leads out; else the nearest free spot outside it). */
+  private stepOutOf(zone: string) {
+    const id = Number(zone.slice(2));
+    const door = this.geo.doors.find((o) => o.room === id && !o.inner);
+    const step = door ? { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] }[door.side] : [0, 0];
+    const ax = door ? (door.x + door.w / 2) * TILE + step[0]! * 24 : this.self.x;
+    const ay = door ? (door.y + door.h / 2) * TILE + step[1]! * 24 : this.self.y;
+    let best: { x: number; y: number; d: number } | null = null;
+    for (let dy = -64; dy <= 64; dy += 4)
+      for (let dx = -64; dx <= 64; dx += 4) {
+        const px = ax + dx;
+        const py = ay + dy;
+        if (this.zoneAt(px, py).id === zone || this.hits(px, py)) continue;
+        const d = Math.hypot(dx, dy);
+        if (!best || d < best.d) best = { x: px, y: py, d };
+      }
+    if (best) Object.assign(this.self, { x: best.x, y: best.y, sit: false, moving: false });
+    this.target = null;
+  }
+
   /**
-   * May I step into the meeting room now? Unless it is locked: yes. Locked: only from inside, with a pass (let in after
+   * May I step into a meeting room now? Unless it is locked: yes. Locked: only from inside, with a pass (let in after
    * a knock, or back after my connection dropped), or when I am already in it on another tab. The house checks too.
    */
-  mayEnterMeet(): boolean {
-    if (!this.c.house.meet.value?.locked || this.zone.value.id === 'meet' || this.c.house.hasMeetPass()) return true;
+  mayEnterMeet(zone = 'meet'): boolean {
+    if (!this.c.house.viewOf(zone)?.locked || this.zone.value.id === zone || this.c.house.hasMeetPass(zone))
+      return true;
     const uid = this.c.me.uid;
-    return [...this.c.house.ents.values()].some((e) => e.uid === uid && e.zone === 'meet');
+    return [...this.c.house.ents.values()].some((e) => e.uid === uid && e.zone === zone);
   }
 
-  /** The house sent me back out of the locked meeting room: stand outside its door and offer to knock. */
-  pushOutOfMeeting() {
-    this.leaveMeeting();
+  /** The house sent me back out of a locked meeting room: stand outside its door and offer to knock. */
+  pushOutOfMeeting(zone = 'meet') {
+    this.leaveMeeting(zone);
     this.zone.value = this.zoneAt(this.self.x, this.self.y);
     this.sync(performance.now(), true);
-    this.offerMeetKnock(true);
+    this.offerMeetKnock(zone);
   }
 
-  /** Show the "ห้องประชุมล็อกอยู่ · เคาะประตู" card until I walk away from here (false: put it away). */
-  offerMeetKnock(on: boolean) {
+  /** Show the "ห้องประชุมล็อกอยู่ · เคาะประตู" card for this meeting room until I walk away from here (null: put it away). */
+  offerMeetKnock(zone: string | null) {
     this.bumpAt = { x: this.self.x, y: this.self.y };
-    this.meetBump.value = on;
+    this.meetBump.value = zone;
   }
 
   say(text: string) {
@@ -1411,7 +1488,7 @@ export class World {
           return;
         }
       }
-      for (const s of A.SPOTS) {
+      for (const s of [...A.SPOTS, ...(this.decorating ? [] : this.meetSpots)]) {
         const [x, y, w, h] = s.r;
         if (wx >= x && wx < x + w && wy >= y && wy < y + h && this.c.onSpot?.(s.id)) return;
       }
@@ -1747,7 +1824,7 @@ export class World {
     for (const d of this.doors) if (doorSolids(d).some(blocked)) return true;
     for (const f of this.decorFeet(this.carry?.piece.id)) if (blocked(f)) return true;
     if (this.barrier(l, t, w, h)) return true;
-    if (blocked(MEET_DOOR) && !this.mayEnterMeet()) return true;
+    if (blocked(MEET_DOOR) && !this.mayEnterMeet('meet')) return true;
     const lockedByOther = [...this.c.house.ents.values()].some((e) => e.zone === 'whisper' && e.lock);
     return lockedByOther && this.zone.value.id !== 'whisper' && blocked(WHISPER_DOOR);
   }
@@ -1755,7 +1832,7 @@ export class World {
   /** Is this box (map px) standing against the door of the locked meeting room, which will not let me in? */
   private meetDoorAt(l: number, t: number, w: number, h: number): boolean {
     const [x, y, dw, dh] = MEET_DOOR;
-    return l < x + dw && l + w > x && t < y + dh && t + h > y && !this.mayEnterMeet();
+    return l < x + dw && l + w > x && t < y + dh && t + h > y && !this.mayEnterMeet('meet');
   }
 
   /** Replace the placed furniture (from the house's list). */
@@ -1778,6 +1855,7 @@ export class World {
 
   setDecor(list: PlacedDecor[]) {
     this.decor = list;
+    this.markMeetSpots();
     this.growSig = this.decor.map((p) => this.itemOf(p)?.stage ?? 0).join('');
     this.indexDecor();
     // the atlas may be missing in some builds: items are then simply not drawn
@@ -1845,12 +1923,25 @@ export class World {
     this.geoClosed = derive(layout, { closed: true });
     this.doors = liveDoors(this.geo.autoDoors, this.doors);
     this.geoZones.clear();
-    for (const z of this.geo.zones) this.geoZones.set(z.id, { id: z.id, name: z.name, r: z.r, act: null });
+    // a built meeting room takes the same key (E) and the same dashed outline as the built-in one
+    const meets = new Set(meetRoomZones(layout));
+    for (const z of this.geo.zones)
+      this.geoZones.set(z.id, { id: z.id, name: z.name, r: z.r, act: meets.has(z.id) ? 'meet' : null });
     const priv = new Set(layout.rooms.filter((r) => r.priv).map((r) => r.id));
+    this.meetLabels.clear();
     this.roomLabels = this.geo.rooms
       .filter((r) => !priv.has(r.id))
-      .map((r) => [r.footprint.x * TILE, r.footprint.y * TILE - 2, r.name || `ห้อง ${r.id}`]);
+      .map((r) => {
+        const label: [number, number, string] = [
+          r.footprint.x * TILE,
+          r.footprint.y * TILE - 2,
+          r.name || `ห้อง ${r.id}`,
+        ];
+        if (meets.has(roomZone(r.id))) this.meetLabels.set(label, roomZone(r.id));
+        return label;
+      });
     this.plates = this.platesOf(layout);
+    this.markMeetSpots();
     this.paintLayout();
     this.markLayout();
     this.unstick();
@@ -1902,13 +1993,22 @@ export class World {
   private barrier(l: number, t: number, w: number, h: number): Room | null {
     const uid = this.c.me.uid;
     for (const r of this.layout.rooms) {
-      if (!r.locked || !r.owner || r.owner === uid) continue;
+      if (!this.shutToMe(r, uid)) continue;
       const z = this.geoZones.get(roomZone(r.id));
-      if (!z || this.zone.value.id === z.id || this.c.house.hasPass(r.id)) continue;
+      if (!z || this.zone.value.id === z.id) continue;
       const [x, y, zw, zh] = z.r;
       if (l < x + zw && l + w > x && t < y + zh && t + h > y) return r;
     }
     return null;
+  }
+
+  /**
+   * Is this room locked against me: a private room of someone else I have no pass for, or a meeting room that is locked
+   * while I am not inside and have no pass (the same rule as mayEnterMeet).
+   */
+  private shutToMe(r: Room, uid: string): boolean {
+    if (r.meet) return !this.mayEnterMeet(roomZone(r.id));
+    return !!r.locked && !!r.owner && r.owner !== uid && !this.c.house.hasPass(r.id);
   }
 
   /** The house sent me back out of a locked room: stand just outside it and offer to knock. */
@@ -1977,7 +2077,24 @@ export class World {
   /** May this person use the door of a locked room: its owner, or (for me) someone it has let in? */
   private mayUse(room: number, a: Actor): boolean {
     const r = this.layout.rooms.find((q) => q.id === room);
+    if (r?.meet)
+      return (
+        !this.meetLockedRoom(r) ||
+        this.insideRoom(r, a) ||
+        (a.uid === this.c.me.uid && this.c.house.hasMeetPass(roomZone(r.id)))
+      );
     return !r || !r.locked || !r.owner || r.owner === a.uid || (a.uid === this.c.me.uid && this.c.house.hasPass(room));
+  }
+
+  /** Is this meeting room locked now? */
+  private meetLockedRoom(r: Room): boolean {
+    return !!this.c.house.viewOf(roomZone(r.id))?.locked;
+  }
+
+  /** Does this person stand inside the room's floor (those inside always open its door, so a lock never traps them)? */
+  private insideRoom(r: Room, a: Actor): boolean {
+    const z = this.geoZones.get(roomZone(r.id))?.r;
+    return !!z && a.x >= z[0] && a.x < z[0] + z[2] && a.y >= z[1] && a.y < z[1] + z[3];
   }
 
   /** A locked room's door that this box (map px) is standing against, or null. */
@@ -1985,7 +2102,7 @@ export class World {
     const uid = this.c.me.uid;
     for (const d of this.doors) {
       const r = this.layout.rooms.find((q) => q.id === d.room);
-      if (!r || !r.locked || !r.owner || r.owner === uid || this.c.house.hasPass(r.id)) continue;
+      if (!r || !this.shutToMe(r, uid)) continue;
       if (doorSolids(d).some((s) => l < s[0] + s[2] && l + w > s[0] && t < s[1] + s[3] && t + h > s[1])) return r;
     }
     return null;
@@ -3935,12 +4052,15 @@ export class World {
       this.bumpDeskChair(nx, ny);
       // stopped by the door of a locked room: offer to knock
       const room = this.barrier(nx - 5, ny - 4, 10, 4) ?? this.lockedDoorAt(nx - 5, ny - 4, 10, 4);
-      if (room && this.bump.value !== room.id) {
+      if (room?.meet) {
+        // a locked meeting room is knocked on with the meeting's own card
+        if (this.meetBump.value !== roomZone(room.id)) this.offerMeetKnock(roomZone(room.id));
+      } else if (room && this.bump.value !== room.id) {
         this.bumpAt = { x: this.self.x, y: this.self.y };
         this.bump.value = room.id;
       }
-      // the meeting room's door while it is locked: offer to knock
-      if (!room && !this.meetBump.value && this.meetDoorAt(nx - 5, ny - 4, 10, 4)) this.offerMeetKnock(true);
+      // the built-in meeting room's door while it is locked: offer to knock
+      if (!room && !this.meetBump.value && this.meetDoorAt(nx - 5, ny - 4, 10, 4)) this.offerMeetKnock('meet');
     }
   }
 
@@ -4078,7 +4198,7 @@ export class World {
       stepDoors(this.doors, people, dt * 1000, {
         locked: (room) => {
           const r = this.layout.rooms.find((q) => q.id === room);
-          return !!r?.locked && !!r.owner;
+          return r?.meet ? this.meetLockedRoom(r) : !!r?.locked && !!r.owner;
         },
         may: (room, a) => this.mayUse(room, a),
       });
@@ -4091,14 +4211,16 @@ export class World {
       this.zone.value = z;
       // a pass is spent when I walk in: once I walk out I have to knock again
       if (isRoomZone(z.id)) this.c.house.spendPass(Number(z.id.slice(2)));
-      if (z.id === 'meet') {
-        this.c.house.meetPass.value = 0;
-        this.meetBump.value = false;
+      if (this.isMeetZone(z.id)) {
+        // the meeting I am in now is the one the board, chat and knocks belong to; a pass is spent when I walk in
+        this.c.house.meetAt.value = z.id;
+        this.c.house.setMeetPass(z.id, 0);
+        this.meetBump.value = null;
       }
     }
     if (this.bump.value !== null && Math.hypot(me.x - this.bumpAt.x, me.y - this.bumpAt.y) > 48) this.bump.value = null;
-    if (this.meetBump.value && Math.hypot(me.x - this.bumpAt.x, me.y - this.bumpAt.y) > 48) this.meetBump.value = false;
-    const spot = A.SPOTS.find(
+    if (this.meetBump.value && Math.hypot(me.x - this.bumpAt.x, me.y - this.bumpAt.y) > 48) this.meetBump.value = null;
+    const spot = [...A.SPOTS, ...this.meetSpots].find(
       ({ r: [x, y, w, h] }) => me.x > x - 6 && me.x < x + w + 6 && me.y > y && me.y < y + h + 34,
     );
     if ((spot?.id ?? null) !== this.nearSpot.value) this.nearSpot.value = spot?.id ?? null;
@@ -4107,7 +4229,7 @@ export class World {
     if (now - this.lastVoice > 400) {
       this.lastVoice = now;
       this.voice();
-      if (this.zone.value.id === 'meet') this.keepOwnChair();
+      if (this.isMeetZone(this.zone.value.id)) this.keepOwnChair(this.zone.value.id);
     }
     this.flying = this.flying.filter((f) => {
       if (now - f.t0 < f.dur) return true;
@@ -4371,6 +4493,12 @@ export class World {
     const meetLocked = !!house.meet.value?.locked;
     if (meetLocked) drawMeetDoor(g);
     if (this.cv.dataset.meetlock !== (meetLocked ? '1' : '0')) this.cv.dataset.meetlock = meetLocked ? '1' : '0';
+    // test hook: the built meeting rooms that are locked now (their zones, comma apart)
+    const lockedRooms = Object.entries(house.meets.value)
+      .filter(([, v]) => v.locked)
+      .map(([z]) => z)
+      .join(',');
+    if (this.cv.dataset.meetlocks !== lockedRooms) this.cv.dataset.meetlocks = lockedRooms;
     const zone = this.zone.value;
     if (zone.act) {
       const r = zone.r;
@@ -4572,7 +4700,8 @@ export class World {
     for (const label of [...A.LABELS, ...this.roomLabels]) {
       const [lx, ly, txt] = label;
       // the locked meeting room: a red lock before its name
-      const ic = meetLocked && label === MEET_LABEL ? 12 * d : 0;
+      const mz = this.meetLabels.get(label);
+      const ic = (label === MEET_LABEL ? meetLocked : !!mz && !!house.meets.value[mz]?.locked) ? 12 * d : 0;
       const sx = Math.round(lx * S - ox);
       const sy = Math.round(ly * S - oy);
       const w = g.measureText(txt).width + 16 * d + (ic ? ic + 4 * d : 0);

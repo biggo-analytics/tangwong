@@ -339,7 +339,7 @@ export function RoomCards(props: { house: HouseSession; myUid: string }) {
     house.knocks.value = house.knocks.value.filter((x) => x !== k);
   };
   const answerMeet = (k: (typeof meetKnocks)[number], allow: boolean) => {
-    house.send({ t: 'mt.answer', sid: k.from, allow });
+    house.send({ t: 'mt.answer', sid: k.from, allow, room: k.zone });
     house.meetKnocks.value = house.meetKnocks.value.filter((x) => x !== k);
   };
   const dropOffer = (id: number) => {
@@ -348,7 +348,7 @@ export function RoomCards(props: { house: HouseSession; myUid: string }) {
   return (
     <div class={`room-cards${meetKnocks.length ? ' over' : ''}`} aria-live="polite">
       {meetKnocks.map((k) => (
-        <div class="rcard" key={`m${k.from}`} data-meet-knock={k.from}>
+        <div class="rcard" key={`m${k.zone}:${k.from}`} data-meet-knock={k.from} data-meet-zone={k.zone}>
           <div class="rc-who">
             <Avatar name={k.name} />
             <div>
@@ -583,20 +583,25 @@ function DoorCard(props: {
   );
 }
 
-/** Knock on the locked meeting room (from its card or the door): wait for someone inside to answer. */
-export function knockMeeting(house: HouseSession) {
-  house.meetKnocked.value = { result: 'wait', name: '', at: Date.now() };
-  house.send({ t: 'mt.knock' });
+/** Knock on a locked meeting room (from its card or the door): wait for someone inside to answer. */
+export function knockMeeting(house: HouseSession, zone: string = MEET_ZONE) {
+  house.meetKnocked.value = { result: 'wait', name: '', at: Date.now(), zone };
+  house.send({ t: 'mt.knock', room: zone });
 }
 
 /** For the person at the door: knock on a locked room or the locked meeting room, wait, and hear the answer. */
-export function KnockVisitor(props: { house: HouseSession; world: World | null; onEnterMeeting: () => void }) {
+export function KnockVisitor(props: {
+  house: HouseSession;
+  world: World | null;
+  onEnterMeeting: (zone: string) => void;
+}) {
   const { house, world } = props;
   const bump = world?.bump.value ?? null;
   const k = house.knocked.value;
   const mk = house.meetKnocked.value;
-  const meetBump = world?.meetBump.value ?? false;
-  const inMeeting = world?.zone.value.id === MEET_ZONE;
+  /** The meeting room whose door I stand at, or whose answer I wait for. */
+  const meetDoor = world?.meetBump.value ?? mk?.zone ?? null;
+  const inMeeting = !!meetDoor && world?.zone.value.id === meetDoor;
   const rooms = house.layout.value.rooms;
   useKnockFade(
     k,
@@ -613,23 +618,23 @@ export function KnockVisitor(props: { house: HouseSession; world: World | null; 
     MEET_PEOPLE,
   );
   // the meeting room's door (nothing to show once I am inside)
-  if ((mk || meetBump) && !inMeeting)
+  if ((mk || meetDoor) && meetDoor && !inMeeting)
     return (
       <DoorCard
-        door={MEET_ZONE}
+        door={meetDoor}
         title="ห้องประชุม"
         who={MEET_PEOPLE}
         opener={mk?.name || MEET_PEOPLE}
         k={mk}
         waitNote="ใครในห้องประชุมตอบก็ได้"
         onKnock={() => {
-          knockMeeting(house);
-          world?.offerMeetKnock(false);
+          knockMeeting(house, meetDoor);
+          world?.offerMeetKnock(null);
         }}
-        onLater={() => world?.offerMeetKnock(false)}
+        onLater={() => world?.offerMeetKnock(null)}
         onEnter={() => {
           house.meetKnocked.value = null;
-          props.onEnterMeeting();
+          props.onEnterMeeting(meetDoor);
         }}
       />
     );

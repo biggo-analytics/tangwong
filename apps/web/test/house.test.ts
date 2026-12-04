@@ -117,6 +117,85 @@ describe('HouseSession', () => {
     expect(emotes).toEqual(['clap']);
   });
 
+  it('keeps each built meeting room apart: its state, board, chat, knocks and pass are its own', () => {
+    const h = new HouseSession('abcdefghij', 'me');
+    h.connect();
+    const ws = FakeWebSocket.instances[0]!;
+    ws.open();
+    const a = meetView(meetInitial(), 0);
+    ws.receive({ ...welcome, meets: { rm3: a } });
+    expect(Object.keys(h.meets.value)).toEqual(['rm3']);
+    expect(h.viewOf('rm3')).toBe(h.meets.value.rm3);
+    expect(h.viewOf('meet')).toBe(h.meet.value);
+    expect(h.viewOf('rm9')).toBeNull();
+
+    // a room's state arrives as mt.room and leaves the built-in room alone; a locked room tells who locked it
+    const lock = { by: { uid: 'ux', name: 'แพรว' }, at: 5 };
+    const before = h.meet.value;
+    ws.receive({ v: 1, t: 'mt.room', zone: 'rm3', meet: { ...a, locked: lock } });
+    expect(h.viewOf('rm3')?.locked).toEqual(lock);
+    expect(h.meet.value).toBe(before);
+
+    // a standup someone else starts in a room is announced
+    const ctx = { now: 1000, rng: { int: () => 0 }, inRoom: true, staff: false };
+    const r = meetApply(
+      meetInitial(),
+      { t: 'start', by: { uid: 'ux', name: 'แพรว' }, present: [], shuffle: false, secs: 90 },
+      ctx,
+    );
+    if (!r.ok) throw new Error(r.code);
+    ws.receive({ v: 1, t: 'mt.room', zone: 'rm3', meet: meetView(r.state, 1000) });
+    expect(h.notices.value[0]?.text).toBe('แพรว เริ่ม Daily standup ในห้องประชุม');
+
+    // only what is for the room I am in is shown: board and chat of another room are ignored
+    const st = { c: 0, w: 2, e: false, p: [1, 2, 3, 4] };
+    h.meetAt.value = 'rm3';
+    ws.receive({ v: 1, t: 'mt.stroke', stroke: st, zone: 'rm3' });
+    ws.receive({ v: 1, t: 'mt.stroke', stroke: st });
+    ws.receive({ v: 1, t: 'mt.stroke', stroke: st, zone: 'rm4' });
+    expect(h.meetStrokes).toHaveLength(1);
+    const msg = (id: number, text: string) => ({ id, uid: 'ux', name: 'แพรว', text, at: id });
+    ws.receive({ v: 1, t: 'mt.chat', msg: msg(1, 'ห้องสาม'), zone: 'rm3' });
+    ws.receive({ v: 1, t: 'mt.chat', msg: msg(2, 'ห้องเดิม') });
+    expect(h.meetChat.value.map((c) => c.text)).toEqual(['ห้องสาม']);
+
+    // meeting messages without a room go to the room I am in; the built-in room needs no name
+    ws.sent.length = 0;
+    h.send({ t: 'mt.chat', text: 'สวัสดี' });
+    h.send({ t: 'mt.knock', room: 'meet' });
+    h.meetAt.value = 'meet';
+    h.send({ t: 'mt.chat', text: 'ห้องเดิม' });
+    expect(ws.sent.map((x) => JSON.parse(String(x)))).toEqual([
+      { v: 1, t: 'mt.chat', text: 'สวัสดี', room: 'rm3' },
+      { v: 1, t: 'mt.knock', room: 'meet' },
+      { v: 1, t: 'mt.chat', text: 'ห้องเดิม' },
+    ]);
+
+    // knocks and passes are per room
+    ws.receive({ v: 1, t: 'mt.knock', from: 7, name: 'บอย', zone: 'rm3' });
+    ws.receive({ v: 1, t: 'mt.knock', from: 7, name: 'บอย' });
+    expect(h.meetKnocks.value.map((k) => k.zone)).toEqual(['rm3', 'meet']);
+    ws.receive({ v: 1, t: 'mt.knock.end', from: 7, zone: 'rm3' });
+    expect(h.meetKnocks.value.map((k) => k.zone)).toEqual(['meet']);
+    ws.receive({ v: 1, t: 'mt.reply', result: 'allow', name: 'แพรว', ms: 60_000, zone: 'rm3' });
+    expect(h.meetKnocked.value).toMatchObject({ result: 'allow', zone: 'rm3' });
+    expect(h.hasMeetPass('rm3')).toBe(true);
+    expect(h.hasMeetPass('meet')).toBe(false);
+    ws.receive({ v: 1, t: 'mt.pass', ms: 30_000 });
+    expect(h.hasMeetPass('meet')).toBe(true);
+    // the room opening takes its pass away, and the other room's pass stays
+    ws.receive({ v: 1, t: 'mt.room', zone: 'rm3', meet: a });
+    expect(h.hasMeetPass('rm3')).toBe(false);
+    expect(h.hasMeetPass('meet')).toBe(true);
+    // refused at a locked room: the pass goes and the room is named
+    const denied: string[] = [];
+    h.onMeetDenied = (z) => denied.push(z);
+    ws.receive({ v: 1, t: 'mt.denied', zone: 'rm3' });
+    ws.receive({ v: 1, t: 'mt.denied' });
+    expect(denied).toEqual(['rm3', 'meet']);
+    expect(h.hasMeetPass('meet')).toBe(false);
+  });
+
   it('keeps the room builder layout, hides and brings back furniture in batches, and reports refusals', () => {
     const h = new HouseSession('abcdefghij', 'me');
     h.connect();

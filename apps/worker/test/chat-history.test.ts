@@ -2,7 +2,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import type { SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import type { SpaceDO } from '../src/space-do';
-import { connect, dropThreadsSchema, inviteAndJoin, newHouse, signup, sleep } from './helpers';
+import { connect, dropMeetRoomsSchema, dropThreadsSchema, inviteAndJoin, newHouse, signup, sleep } from './helpers';
 
 type M = SpaceServerMsg;
 
@@ -190,13 +190,14 @@ it('links of messages written before the feature are found by the migration back
     );
     sql.exec('DELETE FROM links');
     dropThreadsSchema(sql);
+    dropMeetRoomsSchema(sql); // the newest step (meeting rooms) runs again too
     sql.exec('ALTER TABLE decor DROP COLUMN desk'); // the newest steps (desk tops, door gone_with) run again too
     sql.exec('ALTER TABLE doors DROP COLUMN gone_with');
     for (const col of ['gone_at', 'gone_by', 'gone_batch', 'tbl']) sql.exec(`ALTER TABLE decor DROP COLUMN ${col}`);
     // re-run the migration steps from the backfill on, as an upgrade of an older house would
     const before = sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'schema'").one().v;
     sql.exec("DELETE FROM decor WHERE by = 'house'"); // ...and so does the house's own furniture (the newest step)
-    sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(Number(before) - 9));
+    sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(Number(before) - 10));
     (o as unknown as { migrate(): void }).migrate();
   });
   x.ca.send({ t: 'items', req: 9, ch: 0, kind: 'link', sort: 'new', offset: 0 });

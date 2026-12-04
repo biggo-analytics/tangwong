@@ -39,17 +39,18 @@ const at = (id: string, x = 60, y = 2, layout = land, decor: { x: number; y: num
   checkPrefab(layout, decor, { t: 'room.prefab', prefab: id, x, y }, MAX_DECOR);
 
 describe('prefab templates', () => {
-  it('has the six templates with the mockup sizes', () => {
+  it('has the seven templates with the mockup sizes', () => {
     expect(PREFABS.map((p) => p.id)).toEqual([
       'office-8',
       'private-work',
       'private-rest',
       'private-suite',
       'pantry',
+      'meeting',
       'bath',
     ]);
     const floors = PREFABS.map((p) => `${p.w - 2}x${p.h - 3}`);
-    expect(floors).toEqual(['17x11', '9x7', '9x7', '19x7', '12x7', '9x5']);
+    expect(floors).toEqual(['17x11', '9x7', '9x7', '19x7', '12x7', '12x11', '9x5']);
     expect(new Set(PREFABS.map((p) => p.id)).size).toBe(PREFABS.length);
   });
 

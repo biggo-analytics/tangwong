@@ -31,6 +31,12 @@ export interface Room extends TileRect {
   ownerName?: string;
   locked?: boolean;
   plate?: string;
+  /**
+   * A meeting room (placed from the "ห้องประชุม" ready-made room): it works like the house's built-in meeting room, with its
+   * own whiteboard, chat, lock and knock, stand-up and card (older servers leave it out). Its lock is the meeting's lock
+   * (anyone inside may set it), not an owner's.
+   */
+  meet?: boolean;
 }
 export interface Corridor extends TileRect {
   id: number;
@@ -109,6 +115,12 @@ export const plateText = (r: Pick<Room, 'owner' | 'ownerName' | 'plate' | 'name'
 
 export const roomZone = (id: number) => `rm${id}`;
 export const isRoomZone = (zone: string) => /^rm\d+$/.test(zone);
+/** The meeting zones: the built-in meeting room ("meet") and every built room marked as a meeting room. */
+export const meetRoomZones = (layout: Pick<Layout, 'rooms'>): string[] =>
+  layout.rooms.filter((r) => r.meet).map((r) => roomZone(r.id));
+/** Is this zone a meeting room of the layout (a built room marked `meet`)? The built-in "meet" is not counted. */
+export const isMeetRoomZone = (layout: Pick<Layout, 'rooms'>, zone: string) =>
+  isRoomZone(zone) && layout.rooms.some((r) => r.meet && roomZone(r.id) === zone);
 const PRIVATE_BASE = new Set(['whisper', 'meet']);
 /** Zones where people hear (and near-chat with) only people in the same zone. */
 export const isPrivateZone = (zone: string) => PRIVATE_BASE.has(zone) || isRoomZone(zone);

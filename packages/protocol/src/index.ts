@@ -48,6 +48,9 @@ const intIn = (min: number, max: number) => v.pipe(v.number(), v.integer(), v.mi
 const shortText = (max: number) =>
   v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(max), v.regex(/^[^\p{Cc}]*$/u));
 const sid = intIn(1, 65_535);
+/** The meeting room a meeting message is for: the built-in one ("meet") or a built room's zone (rm<id>). */
+const MeetRoomId = v.pipe(v.string(), v.regex(/^(meet|rm\d+)$/));
+const MT = { room: v.optional(MeetRoomId) };
 /** A chat message: Markdown text, several lines allowed. */
 export const MAX_MSG_CHARS = 4000;
 const msgBody = v.pipe(
@@ -663,19 +666,22 @@ export const SpaceClientSchema = v.variant('t', [
   v.object({ v: V, t: v.literal('dg.guess'), text: shortText(40) }),
   v.object({ v: V, t: v.literal('dg.skip') }),
   v.object({ v: V, t: v.literal('dg.stop') }),
-  // Meeting room (ห้องประชุม). The house checks who stands in the room; see @tangwong/meeting.
+  // Meeting room (ห้องประชุม). The house checks who stands in the room; see @tangwong/meeting. Every message may name
+  // the meeting room it is for with `room` ("meet" or a built room's zone, rm<id>); left out it is the built-in meeting room.
   v.object({
     v: V,
+    ...MT,
     t: v.literal('mt.start'),
     shuffle: v.boolean(),
     secs: v.picklist(TURN_CHOICES),
   }),
-  v.object({ v: V, t: v.literal('mt.next') }),
-  v.object({ v: V, t: v.literal('mt.skip') }),
-  v.object({ v: V, t: v.literal('mt.join') }),
-  v.object({ v: V, t: v.literal('mt.end') }),
+  v.object({ v: V, ...MT, t: v.literal('mt.next') }),
+  v.object({ v: V, ...MT, t: v.literal('mt.skip') }),
+  v.object({ v: V, ...MT, t: v.literal('mt.join') }),
+  v.object({ v: V, ...MT, t: v.literal('mt.end') }),
   v.object({
     v: V,
+    ...MT,
     t: v.literal('mt.update'),
     yesterday: longText(UPDATE_TEXT_MAX),
     today: longText(UPDATE_TEXT_MAX),
@@ -683,36 +689,38 @@ export const SpaceClientSchema = v.variant('t', [
   }),
   v.object({
     v: V,
+    ...MT,
     t: v.literal('mt.add'),
     list: v.picklist(['agenda', 'todo']),
     text: shortText(ITEM_TEXT_MAX),
     who: v.pipe(v.string(), v.trim(), v.maxLength(WHO_MAX), v.regex(/^[^\p{Cc}]*$/u)),
   }),
-  v.object({ v: V, t: v.literal('mt.done'), id: intIn(1, Number.MAX_SAFE_INTEGER), done: v.boolean() }),
-  v.object({ v: V, t: v.literal('mt.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
-  v.object({ v: V, t: v.literal('mt.hand'), up: v.boolean() }),
-  v.object({ v: V, t: v.literal('mt.hands.clear') }),
+  v.object({ v: V, ...MT, t: v.literal('mt.done'), id: intIn(1, Number.MAX_SAFE_INTEGER), done: v.boolean() }),
+  v.object({ v: V, ...MT, t: v.literal('mt.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+  v.object({ v: V, ...MT, t: v.literal('mt.hand'), up: v.boolean() }),
+  v.object({ v: V, ...MT, t: v.literal('mt.hands.clear') }),
   v.object({
     v: V,
+    ...MT,
     t: v.literal('mt.config'),
     daily: v.pipe(v.string(), v.regex(/^(|([01]\d|2[0-3]):[0-5]\d)$/)),
     days: v.pipe(v.array(intIn(0, 6)), v.maxLength(7)),
     turnSecs: v.picklist(TURN_CHOICES),
   }),
-  v.object({ v: V, t: v.literal('mt.stroke'), stroke: StrokeSchema }),
-  v.object({ v: V, t: v.literal('mt.wb.clear') }),
+  v.object({ v: V, ...MT, t: v.literal('mt.stroke'), stroke: StrokeSchema }),
+  v.object({ v: V, ...MT, t: v.literal('mt.wb.clear') }),
   /** Ask for the meeting whiteboard (sent when someone opens it). */
-  v.object({ v: V, t: v.literal('mt.wb.sync') }),
+  v.object({ v: V, ...MT, t: v.literal('mt.wb.sync') }),
   /** The meeting chat: people in the room only; the history comes on request when they walk in. */
-  v.object({ v: V, t: v.literal('mt.chat'), text: shortText(CHAT_TEXT_MAX) }),
+  v.object({ v: V, ...MT, t: v.literal('mt.chat'), text: shortText(CHAT_TEXT_MAX) }),
   /** Ask for the meeting chat: the newest page, or (with `before`) the page of older messages before that message id. */
-  v.object({ v: V, t: v.literal('mt.chat.sync'), before: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)) }),
+  v.object({ v: V, ...MT, t: v.literal('mt.chat.sync'), before: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)) }),
   /** Lock the meeting room (someone inside) or open it (someone inside, or staff from anywhere). */
-  v.object({ v: V, t: v.literal('mt.lock'), on: v.boolean() }),
+  v.object({ v: V, ...MT, t: v.literal('mt.lock'), on: v.boolean() }),
   /** Knock on the locked meeting room: everyone inside hears it. */
-  v.object({ v: V, t: v.literal('mt.knock') }),
+  v.object({ v: V, ...MT, t: v.literal('mt.knock') }),
   /** Someone inside answers a knock from session `sid`: let them in (they have PASS_MS to walk in) or "ไว้ก่อน". */
-  v.object({ v: V, t: v.literal('mt.answer'), sid, allow: v.boolean() }),
+  v.object({ v: V, ...MT, t: v.literal('mt.answer'), sid, allow: v.boolean() }),
 ]);
 export type SpaceClientMsg = v.InferOutput<typeof SpaceClientSchema>;
 /** What a client may send: fields with defaults (like a chat's room) can be left out. */
@@ -1075,6 +1083,8 @@ export type SpaceServerMsg =
       dgStrokes: Stroke[];
       /** The meeting room (its whiteboard comes on request: mt.wb.sync). */
       meet: MeetView;
+      /** The built meeting rooms by zone id (older servers, and houses without one, leave it out). */
+      meets?: Record<string, MeetView>;
       /** Talk groups running now (older servers leave it out). */
       groups?: TalkGroup[];
       /** The house's shared music queue and who listens (older servers leave them out). */
@@ -1243,25 +1253,27 @@ export type SpaceServerMsg =
   | { v: 1; t: 'dg.clear' }
   | { v: 1; t: 'dg.guess'; uid: string; name: string; text: string; ok: boolean }
   | { v: 1; t: 'mt'; meet: MeetView }
-  | { v: 1; t: 'mt.stroke'; stroke: Stroke }
-  | { v: 1; t: 'mt.wb.clear' }
-  | { v: 1; t: 'mt.strokes'; strokes: Stroke[] }
-  | { v: 1; t: 'mt.chat'; msg: MeetChat }
+  /** The state of a built meeting room (a room placed from the ห้องประชุม ready-made room). Older clients ignore it. */
+  | { v: 1; t: 'mt.room'; zone: string; meet: MeetView }
+  | { v: 1; t: 'mt.stroke'; stroke: Stroke; zone?: string }
+  | { v: 1; t: 'mt.wb.clear'; zone?: string }
+  | { v: 1; t: 'mt.strokes'; strokes: Stroke[]; zone?: string }
+  | { v: 1; t: 'mt.chat'; msg: MeetChat; zone?: string }
   /** A page of the meeting chat, oldest first. `more`: older ones exist; `older`: this page goes before what you have. */
-  | { v: 1; t: 'mt.chats'; msgs: MeetChat[]; more?: boolean; older?: boolean }
-  /** Someone knocks on the locked meeting room (sent to the people inside). */
-  | { v: 1; t: 'mt.knock'; from: number; name: string }
+  | { v: 1; t: 'mt.chats'; msgs: MeetChat[]; more?: boolean; older?: boolean; zone?: string }
+  /** Someone knocks on the locked meeting room (sent to the people inside). `zone` names a built meeting room. */
+  | { v: 1; t: 'mt.knock'; from: number; name: string; zone?: string }
   /** That knock was answered, or the knocker gave up or left: its card goes away. */
-  | { v: 1; t: 'mt.knock.end'; from: number }
+  | { v: 1; t: 'mt.knock.end'; from: number; zone?: string }
   /**
    * The answer to my knock on the meeting room, from `name` ('' when not known): allow (walk in within `ms`), deny
    * ("ไว้ก่อน") or busy (everyone inside is in focus mode).
    */
-  | { v: 1; t: 'mt.reply'; result: 'allow' | 'deny' | 'busy'; name: string; ms?: number }
+  | { v: 1; t: 'mt.reply'; result: 'allow' | 'deny' | 'busy'; name: string; ms?: number; zone?: string }
   /** I may walk into the locked meeting room for `ms` more (sent on connecting: I was inside when I dropped out). */
-  | { v: 1; t: 'mt.pass'; ms: number }
+  | { v: 1; t: 'mt.pass'; ms: number; zone?: string }
   /** The house refused my way into the locked meeting room: step back out. */
-  | { v: 1; t: 'mt.denied' }
+  | { v: 1; t: 'mt.denied'; zone?: string }
   | { v: 1; t: 'role'; uid: string; role: Role }
   /** Something happened to a chip loan this person is part of (ADR 0020). Older clients ignore it. */
   | ({ v: 1; t: 'loan' } & LoanNotice)

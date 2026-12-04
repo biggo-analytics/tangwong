@@ -2,7 +2,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { LEGACY_ALL, LEGACY_BY, MAX_DECOR, type SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import type { SpaceDO } from '../src/space-do';
-import { api, connect, inviteAndJoin, newHouse, signup } from './helpers';
+import { api, connect, dropMeetRoomsSchema, inviteAndJoin, newHouse, signup } from './helpers';
 
 type M = SpaceServerMsg;
 const stub = (house: { id: string }) => env.SPACE.get(env.SPACE.idFromName(house.id));
@@ -53,7 +53,8 @@ it('a house made before this existed is given the pieces exactly once, and what 
     // the steps after it (soft delete columns, table ids, the game spots, push tables) run again too
     for (const col of ['gone_at', 'gone_by', 'gone_batch', 'tbl'])
       state.storage.sql.exec(`ALTER TABLE decor DROP COLUMN ${col}`);
-    state.storage.sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(v - 5));
+    dropMeetRoomsSchema(state.storage.sql);
+    state.storage.sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(v - 6));
     (o as unknown as { migrate(): void }).migrate();
   });
   expect(await rows(house, `WHERE by = '${LEGACY_BY}'`)).toHaveLength(LEGACY_ALL.length);
@@ -118,8 +119,9 @@ const rewindV2 = (house: { id: string }, before?: (sql: SqlStorage) => void) =>
     const sql = state.storage.sql;
     sql.exec("DELETE FROM decor WHERE item LIKE 'legacy-%-set' OR item = 'legacy-fan'");
     before?.(sql);
+    dropMeetRoomsSchema(sql);
     const v = Number(sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'schema'").one().v);
-    sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(v - 2));
+    sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(v - 3));
     (o as unknown as { migrate(): void }).migrate();
   });
 

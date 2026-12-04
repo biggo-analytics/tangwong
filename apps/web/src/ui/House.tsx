@@ -1,7 +1,7 @@
 import { batch, computed, effect, untracked, useComputed, useSignal } from '@preact/signals';
 import { currentTurn, MEET_ZONE, type MeetView, nextDaily } from '@tangwong/meeting';
 import type { HouseView, Member, Status, TableSummary, ThrowItem } from '@tangwong/protocol';
-import { EMOTES, isRoomZone, POKE_GAP_MS, roomZone } from '@tangwong/protocol';
+import { EMOTES, isMeetRoomZone, isRoomZone, POKE_GAP_MS, roomZone } from '@tangwong/protocol';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import * as A from '../art/art.js';
 import { DECOR_BY_ID } from '../art/decor';
@@ -364,14 +364,18 @@ function HouseShell({ view }: { view: HouseView }) {
       inCall: () => inCall.value,
       locked: () => locked.value,
       // the full-screen meeting (and the whiteboard over the map) keep the arrow keys from walking us out
-      blocked: () => worldRef.current?.zone.value.id === MEET_ZONE && (meetMode.value === 'online' || boardOpen.value),
-      marks: () => meetMarks(house.meet.value),
+      blocked: () => {
+        const w = worldRef.current;
+        return !!w?.isMeetZone(w.zone.value.id) && (meetMode.value === 'online' || boardOpen.value);
+      },
+      marks: () => meetMarks(house.viewOf(house.meetAt.value)),
       onSpot: (spot) => {
         if (spot === 'board') {
           modal.value = 'board';
           return true;
         }
-        if (spot !== 'meetboard' || worldRef.current?.zone.value.id !== MEET_ZONE) return false;
+        const w = worldRef.current;
+        if (spot !== 'meetboard' || !w?.isMeetZone(w.zone.value.id)) return false;
         if (meetMode.value === 'room') boardOpen.value = true;
         return true;
       },
@@ -765,14 +769,21 @@ function HouseShell({ view }: { view: HouseView }) {
     if (code === 'set_playing') clearDecorUndo();
   }, [house.lastError.value]);
 
-  // the daily standup time: remind everyone who has the house open
-  const meetSettings = JSON.stringify(house.meet.value?.settings ?? null);
+  // the daily standup time (of the built-in meeting room or any built one): remind everyone who has the house open
+  const meetSettings = JSON.stringify([
+    house.meet.value?.settings ?? null,
+    ...Object.values(house.meets.value).map((v) => v.settings),
+  ]);
   useEffect(() => {
-    const settings = house.meet.value?.settings;
-    if (!settings) return;
+    const all = [house.meet.value?.settings, ...Object.values(house.meets.value).map((v) => v.settings)].filter(
+      (x): x is NonNullable<typeof x> => !!x,
+    );
+    if (!all.length) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const arm = () => {
-      const at = nextDaily(settings, Date.now() + 61_000); // the next one strictly ahead
+      // the next one strictly ahead, whichever room has it
+      const ats = all.map((st) => nextDaily(st, Date.now() + 61_000)).filter((t): t is number => t !== null);
+      const at = ats.length ? Math.min(...ats) : null;
       if (at === null || at - Date.now() > 86_400_000) return;
       timer = setTimeout(
         () => {
@@ -971,12 +982,12 @@ function HouseShell({ view }: { view: HouseView }) {
       document.body.dataset.sfxCount = String(Number(document.body.dataset.sfxCount ?? 0) + 1);
     };
     house.onRoomDenied = (room) => worldRef.current?.pushOut(room);
-    house.onMeetDenied = () => {
+    house.onMeetDenied = (zone) => {
       boardOpen.value = false;
       pendingMode.current = null;
       if (meetMicOn.current) void media.setMic(false);
       meetMicOn.current = false;
-      worldRef.current?.pushOutOfMeeting();
+      worldRef.current?.pushOutOfMeeting(zone);
     };
     house.onOwnError = (code, reason) => {
       if (code === 'knock_wait' || code === 'room_taken') house.knocked.value = null;
@@ -1074,18 +1085,21 @@ function HouseShell({ view }: { view: HouseView }) {
         modal.value = 'board';
         return;
       case 'meet':
-        enterMeeting();
+        enterMeeting(undefined, w.zone.value.id);
         return;
     }
   };
 
-  const inMeeting = zone.id === MEET_ZONE;
+  /** The meeting room I stand in (the built-in one, or a built one), else null. */
+  const meetZ = world?.isMeetZone(zone.id) ? zone.id : null;
+  const inMeeting = !!meetZ;
   useEffect(() => {
     if (zone.id !== 'whisper' && locked.value) locked.value = false;
     if (inMeeting) {
       // in through a button: the view chosen there; walked in through the door: sit in the room on the map
       meetMode.value = pendingMode.current ?? 'room';
       pendingMode.current = null;
+      house.meetAt.value = zone.id;
       house.meetKnocked.value = null;
       house.meetUnread.value = 0;
       house.send({ t: 'mt.chat.sync' });
@@ -1095,19 +1109,24 @@ function HouseShell({ view }: { view: HouseView }) {
     }
   }, [zone.id]);
 
-  // the meeting room opened while I stood at its door (or waited for an answer): just go in
-  const meetLocked = !!house.meet.value?.locked;
+  // a meeting room opened while I stood at its door (or waited for an answer): just go in
+  const lockedMeets = [
+    house.meet.value?.locked ? MEET_ZONE : '',
+    ...Object.entries(house.meets.value).map(([z, v]) => (v.locked ? z : '')),
+  ]
+    .filter(Boolean)
+    .join(',');
   useEffect(() => {
-    if (meetLocked) return;
     const w = worldRef.current;
-    if (!w?.meetBump.peek() && !house.meetKnocked.peek()) return;
-    w?.offerMeetKnock(false);
+    const at = w?.meetBump.peek() ?? house.meetKnocked.peek()?.zone ?? null;
+    if (!at || lockedMeets.split(',').includes(at)) return;
+    w?.offerMeetKnock(null);
     house.meetKnocked.value = null;
     toast('ห้องประชุมเปิดแล้ว เข้าได้เลย');
-  }, [meetLocked]);
-  /** Lock the meeting room (from inside) or open it (from inside, or staff from anywhere). */
-  const lockMeeting = (on: boolean) => {
-    house.send({ t: 'mt.lock', on });
+  }, [lockedMeets]);
+  /** Lock a meeting room (from inside) or open it (from inside, or staff from anywhere). */
+  const lockMeeting = (on: boolean, room: string = house.meetAt.peek()) => {
+    house.send({ t: 'mt.lock', on, room });
     A.SFX.knock();
     toast(on ? 'ล็อกห้องประชุมแล้ว คนข้างนอกต้องเคาะก่อนเข้า' : 'ปลดล็อกห้องประชุมแล้ว');
   };
@@ -1162,19 +1181,19 @@ function HouseShell({ view }: { view: HouseView }) {
   };
 
   /** Sit at the meeting table (getting there if needed) in the chosen view. */
-  const enterMeeting = (mode: MeetMode = meetMode.value) => {
+  const enterMeeting = (mode: MeetMode = meetMode.value, zoneId: string = MEET_ZONE) => {
     sideOpen.value = false;
     const w = worldRef.current;
     if (!w) return;
     if (house.status.value !== 'open') return toast('กำลังเชื่อมต่อบ้าน รอสักครู่');
-    const inside = w.zone.value.id === MEET_ZONE;
+    const inside = w.zone.value.id === zoneId;
     storeSet('tw-meet-mode', mode);
     // locked: nobody steps in from outside without being let in; offer to knock instead
-    if (!inside && !w.mayEnterMeet()) return w.offerMeetKnock(true);
+    if (!inside && !w.mayEnterMeet(zoneId)) return w.offerMeetKnock(zoneId);
     if (inside) meetMode.value = mode;
     else pendingMode.current = mode;
     if (!inside || !w.self.sit) {
-      if (!w.sitAtMeeting()) toast('เก้าอี้เต็มแล้ว ยืนร่วมประชุมได้ (เสียงและภาพต่อได้ครั้งละ 8 คน)', 4000);
+      if (!w.sitAtMeeting(zoneId)) toast('เก้าอี้เต็มแล้ว ยืนร่วมประชุมได้ (เสียงและภาพต่อได้ครั้งละ 8 คน)', 4000);
     }
     mesh.resumeAudio();
     if (inside) return;
@@ -1190,10 +1209,10 @@ function HouseShell({ view }: { view: HouseView }) {
     sideOpen.value = false;
     const w = worldRef.current;
     if (!w) return;
-    if (id === MEET_ZONE) return enterMeeting();
+    if (w.isMeetZone(id)) return enterMeeting(meetMode.value, id);
     if (roomOf(w.zone.value.id) === id) return toast(`อยู่ที่${roomName(id)}แล้ว`);
     // a screen share keeps running wherever the sharer goes; it stops only when they stop it or leave the house
-    if (w.zone.value.id === MEET_ZONE) boardOpen.value = false;
+    if (w.isMeetZone(w.zone.value.id)) boardOpen.value = false;
     if (w.goToZone(id)) return;
     // a locked private room of someone else: offer to knock instead of just refusing
     const locked = isRoomZone(id) ? layoutNow.rooms.find((r) => roomZone(r.id) === id) : undefined;
@@ -1280,7 +1299,8 @@ function HouseShell({ view }: { view: HouseView }) {
 
   const leaveMeeting = () => {
     boardOpen.value = false;
-    worldRef.current?.leaveMeeting();
+    const w = worldRef.current;
+    w?.leaveMeeting(w.isMeetZone(w.zone.value.id) ? w.zone.value.id : MEET_ZONE);
   };
 
   // the table we sit at was closed by the owner (the table socket says so too; whichever comes first)
@@ -1296,12 +1316,12 @@ function HouseShell({ view }: { view: HouseView }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      const fullMeeting = worldRef.current?.zone.value.id === MEET_ZONE && meetMode.value === 'online';
+      const fullMeeting = !!worldRef.current?.isMeetZone(worldRef.current.zone.value.id) && meetMode.value === 'online';
       if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || table.value || modal.value || fullMeeting) return;
       // while decorating, E picks up and puts down pieces (the world handles it): it does not open the spot here
       if (e.code === 'KeyE' && !worldRef.current?.decorating) {
         const w = worldRef.current;
-        if (w?.zone.value.id === MEET_ZONE && w.nearSpot.value === 'meetboard') boardOpen.value = true;
+        if (w?.isMeetZone(w.zone.value.id) && w.nearSpot.value === 'meetboard') boardOpen.value = true;
         else act(w?.zone.value.act ?? null);
       }
       if (e.code === 'Enter') {
@@ -1609,14 +1629,38 @@ function HouseShell({ view }: { view: HouseView }) {
                     <div class="room-block" key={zid} data-room={zid}>
                       <MeetCard
                         house={house}
-                        here={inMeeting}
+                        zone={MEET_ZONE}
+                        here={meetZ === MEET_ZONE}
                         mode={meetMode.value}
                         staff={isStaff(role)}
-                        onEnter={enterMeeting}
-                        onLock={lockMeeting}
+                        onEnter={(mode) => enterMeeting(mode)}
+                        onLock={(on) => lockMeeting(on, MEET_ZONE)}
                         onKnock={() => {
                           sideOpen.value = false;
                           knockMeeting(house);
+                        }}
+                      />
+                      {list}
+                    </div>
+                  );
+                const meetRoom = isMeetRoomZone(layoutNow, zid)
+                  ? layoutNow.rooms.find((r) => roomZone(r.id) === zid)
+                  : undefined;
+                if (meetRoom)
+                  return (
+                    <div class="room-block" key={zid} data-room={zid}>
+                      <MeetCard
+                        house={house}
+                        zone={zid}
+                        name={meetRoom.name || undefined}
+                        here={meetZ === zid}
+                        mode={meetMode.value}
+                        staff={isStaff(role)}
+                        onEnter={(mode) => enterMeeting(mode, zid)}
+                        onLock={(on) => lockMeeting(on, zid)}
+                        onKnock={() => {
+                          sideOpen.value = false;
+                          knockMeeting(house, zid);
                         }}
                       />
                       {list}
@@ -1795,7 +1839,7 @@ function HouseShell({ view }: { view: HouseView }) {
             )}
           </div>
         )}
-        {prompt && !table.value && zone.id !== MEET_ZONE && (
+        {prompt && !table.value && !inMeeting && (
           <div class="prompt px">
             <kbd>E</kbd>
             <span>{zone.act === 'knock' && whisperLocker ? 'ห้องกระซิบล็อกอยู่ · เคาะเรียกคนข้างใน' : prompt[0]}</span>
@@ -1906,7 +1950,7 @@ function HouseShell({ view }: { view: HouseView }) {
         )}
         {world && (decorOpen || world.deskEdit.value !== null) && <DecorUndoBar house={house} world={world} />}
         {world && <MoveBar world={world} />}
-        <KnockVisitor house={house} world={world} onEnterMeeting={() => enterMeeting()} />
+        <KnockVisitor house={house} world={world} onEnterMeeting={(zoneId) => enterMeeting(undefined, zoneId)} />
         {poke.value > 0 && (
           <div class="livebar talkbar pokebar" data-poke={poke.value}>
             <div class="lpill">

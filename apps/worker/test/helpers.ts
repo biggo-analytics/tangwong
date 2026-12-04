@@ -112,6 +112,15 @@ export function dropThreadsSchema(sql: SqlStorage) {
   for (const t of ['chat', 'dm']) for (const c of ['parent', 'also']) sql.exec(`ALTER TABLE ${t} DROP COLUMN ${c}`);
 }
 
+/** Take back the meeting rooms migration (the newest step): rooms.meet and the room column of the board and chat rows. */
+export function dropMeetRoomsSchema(sql: SqlStorage) {
+  sql.exec('DROP INDEX IF EXISTS meet_chat_room');
+  sql.exec('DROP INDEX IF EXISTS meet_strokes_room');
+  sql.exec('ALTER TABLE meet_chat DROP COLUMN room');
+  sql.exec('ALTER TABLE meet_strokes DROP COLUMN room');
+  sql.exec('ALTER TABLE rooms DROP COLUMN meet');
+}
+
 /**
  * Every house starts with its own furniture as decor rows (LEGACY_V1, by = LEGACY_BY). Tests that count or fill the
  * furniture of a house about something else start from a house without them.

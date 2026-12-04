@@ -1,6 +1,6 @@
 import { batch, computed, signal } from '@preact/signals';
 import type { DrawGuessView } from '@tangwong/games';
-import type { MeetChat, MeetView } from '@tangwong/meeting';
+import { MEET_ZONE, type MeetChat, type MeetView, meetInitial, meetView } from '@tangwong/meeting';
 import {
   type ActItem,
   type Channel,
@@ -17,6 +17,7 @@ import {
   HIST_PAGE,
   type HouseEvent,
   type HouseInfo,
+  isMeetRoomZone,
   type Layout,
   type LoanNotice,
   type Move,
@@ -125,6 +126,9 @@ const wsUrl = (path: string) => `${location.protocol === 'https:' ? 'wss' : 'ws'
  * One live connection to a house (SpaceDO). Owns UI signals (roster, chat, board, schedule, tables)
  * and the per-frame render state of other people. Reconnects with backoff.
  */
+/** A meeting room nobody has acted in yet. */
+const FRESH_MEET: MeetView = meetView(meetInitial(), Date.now());
+
 export class HouseSession {
   readonly status = signal<ConnStatus>('connecting');
   readonly house = signal<HouseInfo | null>(null);
@@ -177,21 +181,32 @@ export class HouseSession {
   /** Rooms offered to me by their owner, waiting for accept or decline. */
   readonly offers = signal<{ id: number; by: string }[]>([]);
   // ---- the meeting room's lock ----
-  /** Knocks on the locked meeting room, for the people inside (anyone of them may answer). */
-  readonly meetKnocks = signal<{ from: number; name: string; at: number }[]>([]);
-  /** The latest answer to my own knock on the meeting room (or that I knocked and am waiting); `name` answered. */
+  /**
+   * Knocks on the locked meeting room I am in, for the people inside (anyone of them may answer). `zone` is the meeting
+   * room: "meet" (the built-in one) or a built room's zone, rm<id>.
+   */
+  readonly meetKnocks = signal<{ from: number; name: string; at: number; zone: string }[]>([]);
+  /** The latest answer to my own knock on a meeting room (or that I knocked and am waiting); `name` answered. */
   readonly meetKnocked = signal<{
     result: 'wait' | 'allow' | 'deny' | 'busy';
     name: string;
     at: number;
+    zone: string;
   } | null>(null);
-  /** Until when (my clock) I may walk into the locked meeting room: let in after a knock, or back after a drop. */
-  readonly meetPass = signal(0);
-  hasMeetPass(): boolean {
-    return this.meetPass.value > Date.now();
+  /** Meeting room (zone) to the time (my clock) I may walk into it while locked: let in after a knock, or back after a drop. */
+  readonly meetPasses = signal<ReadonlyMap<string, number>>(new Map());
+  hasMeetPass(zone: string = MEET_ZONE): boolean {
+    return (this.meetPasses.value.get(zone) ?? 0) > Date.now();
+  }
+  /** Pass given (until: my clock) or spent (0) for a meeting room. */
+  setMeetPass(zone: string, until: number) {
+    const next = new Map(this.meetPasses.value);
+    if (until > 0) next.set(zone, until);
+    else if (!next.delete(zone)) return;
+    this.meetPasses.value = next;
   }
   /** I stepped into the locked meeting room without a pass and the house sent me back. */
-  onMeetDenied?: () => void;
+  onMeetDenied?: (zone: string) => void;
   /** Somebody knocked on a room of mine, or on the meeting room I am in (for the knocking sound). */
   onRoomKnock?: () => void;
   /** I walked into a locked room without a pass and the house sent me back. */
@@ -258,6 +273,19 @@ export class HouseSession {
   onDgStroke?: (s: Stroke | null) => void;
   /** The meeting room as every member sees it, and its whiteboard (loaded when someone opens it). */
   readonly meet = signal<MeetView | null>(null);
+  /** The meeting rooms built from the ห้องประชุม ready-made room, by zone id (rm<id>). */
+  readonly meets = signal<Readonly<Record<string, MeetView>>>({});
+  /**
+   * The meeting room I am in (its board, chat, knocks and stand-up are the ones shown), as a zone id. Meeting messages I
+   * send without naming a room go to this one. Stays on the last room when I walk out.
+   */
+  readonly meetAt = signal(MEET_ZONE);
+  /** One meeting room's state: the built-in room ("meet") or a built one. */
+  viewOf(zone: string): MeetView | null {
+    if (zone === MEET_ZONE) return this.meet.value;
+    // a room the house has not told about yet (just placed) is an empty meeting until it does
+    return this.meets.value[zone] ?? (isMeetRoomZone(this.layout.value, zone) ? FRESH_MEET : null);
+  }
   meetStrokes: Stroke[] = [];
   onMeetStroke?: (s: Stroke | null) => void;
   /** The meeting chat (people in the room only), messages not read yet, and whether it is on screen. */
@@ -399,6 +427,9 @@ export class HouseSession {
   }
 
   send(msg: OutMsg) {
+    // a meeting message that names no room is for the meeting room I am in (the built-in room needs no name)
+    if (msg.t.startsWith('mt.') && !('room' in msg) && this.meetAt.peek() !== MEET_ZONE)
+      msg = { ...msg, room: this.meetAt.peek() } as OutMsg;
     if (this.open) this.ws!.send(JSON.stringify({ v: 1, ...msg }));
   }
 
@@ -657,6 +688,27 @@ export class HouseSession {
     this.ents.set(p.sid, { ...p, tx: p.x, ty: p.y, walk: 0, moving: false });
   }
 
+  /** Is a meeting message (board, chat) for the meeting room I am in? The house sends them only to people inside. */
+  private forMyMeeting(zone?: string): boolean {
+    return (zone ?? MEET_ZONE) === this.meetAt.peek();
+  }
+
+  /** A meeting room's state arrived (the built-in room, or a built one by its zone). */
+  private setMeetView(zone: string, view: MeetView) {
+    const prev = this.viewOf(zone);
+    if (zone === MEET_ZONE) this.meet.value = view;
+    else this.meets.value = { ...this.meets.value, [zone]: view };
+    // open again: nothing left to answer, and no pass needed
+    if (!view.locked) {
+      if (this.meetKnocks.value.some((k) => k.zone === zone))
+        this.meetKnocks.value = this.meetKnocks.value.filter((k) => k.zone !== zone);
+      this.setMeetPass(zone, 0);
+    }
+    const st = view.standup;
+    if (st && !prev?.standup && st.by.uid !== this.uid)
+      this.notify(`${st.by.name} เริ่ม Daily standup ในห้องประชุม`, 'event');
+  }
+
   private handle(m: SpaceServerMsg) {
     switch (m.t) {
       case 'welcome':
@@ -682,7 +734,7 @@ export class HouseSession {
           this.knocks.value = [];
           this.offers.value = [];
           this.meetKnocks.value = [];
-          this.meetPass.value = 0;
+          this.meetPasses.value = new Map();
           this.roomChat.value = {};
           this.roomUnread.value = {};
           this.dms.value = m.dms ?? [];
@@ -703,6 +755,7 @@ export class HouseSession {
           this.dg.value = m.dg;
           this.dgStrokes = m.dgStrokes;
           this.meet.value = m.meet;
+          this.meets.value = m.meets ?? {};
           this.groups.value = new Map((m.groups ?? []).map((g) => [g.id, g.members]));
           this.syncRoster();
           this.status.value = 'open';
@@ -1040,37 +1093,35 @@ export class HouseSession {
           { id: ++this.guessId, uid: m.uid, name: m.name, text: m.text, ok: m.ok },
         ].slice(-80);
         return;
-      case 'mt': {
-        const prev = this.meet.value;
-        this.meet.value = m.meet;
-        // open again: nothing left to answer, and no pass needed
-        if (!m.meet.locked) {
-          if (this.meetKnocks.value.length) this.meetKnocks.value = [];
-          this.meetPass.value = 0;
-        }
-        const st = m.meet.standup;
-        if (st && !prev?.standup && st.by.uid !== this.uid)
-          this.notify(`${st.by.name} เริ่ม Daily standup ในห้องประชุม`, 'event');
+      case 'mt':
+        this.setMeetView(MEET_ZONE, m.meet);
         return;
-      }
+      case 'mt.room':
+        this.setMeetView(m.zone, m.meet);
+        return;
       case 'mt.stroke':
+        if (!this.forMyMeeting(m.zone)) return;
         this.meetStrokes.push(m.stroke);
         this.onMeetStroke?.(m.stroke);
         return;
       case 'mt.wb.clear':
+        if (!this.forMyMeeting(m.zone)) return;
         this.meetStrokes = [];
         this.onMeetStroke?.(null);
         return;
       case 'mt.strokes':
+        if (!this.forMyMeeting(m.zone)) return;
         this.meetStrokes = m.strokes;
         this.onMeetStroke?.(null);
         return;
       case 'mt.chats':
+        if (!this.forMyMeeting(m.zone)) return;
         // an older page goes in front of what is shown; the newest page replaces it
         this.meetChat.value = m.older ? [...m.msgs, ...this.meetChat.value] : m.msgs;
         this.meetChatMore.value = !!m.more;
         return;
       case 'mt.chat': {
+        if (!this.forMyMeeting(m.zone)) return;
         this.meetChat.value = [...this.meetChat.value, m.msg];
         if (m.msg.uid !== this.uid) {
           if (!this.meetChatOpen) this.meetUnread.value += 1;
@@ -1080,27 +1131,33 @@ export class HouseSession {
         }
         return;
       }
-      case 'mt.knock':
+      case 'mt.knock': {
+        const zone = m.zone ?? MEET_ZONE;
         this.meetKnocks.value = [
-          ...this.meetKnocks.value.filter((k) => k.from !== m.from),
-          { from: m.from, name: m.name, at: Date.now() },
+          ...this.meetKnocks.value.filter((k) => !(k.from === m.from && k.zone === zone)),
+          { from: m.from, name: m.name, at: Date.now(), zone },
         ];
         this.notify(`${m.name} เคาะประตูห้องประชุม`, 'knock');
         this.onRoomKnock?.();
         return;
-      case 'mt.knock.end':
-        this.meetKnocks.value = this.meetKnocks.value.filter((k) => k.from !== m.from);
+      }
+      case 'mt.knock.end': {
+        const zone = m.zone ?? MEET_ZONE;
+        this.meetKnocks.value = this.meetKnocks.value.filter((k) => !(k.from === m.from && k.zone === zone));
         return;
-      case 'mt.reply':
-        this.meetKnocked.value = { result: m.result, name: m.name, at: Date.now() };
-        if (m.result === 'allow') this.meetPass.value = Date.now() + (m.ms ?? 0);
+      }
+      case 'mt.reply': {
+        const zone = m.zone ?? MEET_ZONE;
+        this.meetKnocked.value = { result: m.result, name: m.name, at: Date.now(), zone };
+        if (m.result === 'allow') this.setMeetPass(zone, Date.now() + (m.ms ?? 0));
         return;
+      }
       case 'mt.pass':
-        this.meetPass.value = Date.now() + m.ms;
+        this.setMeetPass(m.zone ?? MEET_ZONE, Date.now() + m.ms);
         return;
       case 'mt.denied':
-        this.meetPass.value = 0;
-        this.onMeetDenied?.();
+        this.setMeetPass(m.zone ?? MEET_ZONE, 0);
+        this.onMeetDenied?.(m.zone ?? MEET_ZONE);
         return;
       case 'kicked':
         this.status.value = 'kicked';
