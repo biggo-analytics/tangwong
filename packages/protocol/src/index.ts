@@ -66,6 +66,9 @@ export type Emote = (typeof EMOTES)[number];
 /** Poses a person can hold until they walk (the "ท่าทาง" row of the emotion menu); sleep is lying on a futon or bed. */
 export const POSES = ['phone', 'read', 'carry', 'pickup', 'gift', 'sleep'] as const;
 export type Pose = (typeof POSES)[number];
+/** Voice changer effects (the "เปลี่ยนเสียง" setting); '' for the plain voice. Applied on the speaker's side, the state only labels it. */
+export const VOICE_FX = ['robot', 'high', 'low', 'radio', 'echo'] as const;
+export type VoiceFx = (typeof VOICE_FX)[number];
 /** `busy` stays accepted for clients that still offer it; new clients pick focus, lunch or meeting instead. */
 /** `work` is never picked: the house sets it while someone sits at a desk. */
 export const STATUSES = ['free', 'busy', 'away', 'focus', 'lunch', 'meeting', 'work'] as const;
@@ -536,6 +539,8 @@ export const SpaceClientSchema = v.variant('t', [
     pose: v.optional(v.picklist(['', ...POSES]), ''),
     /** The catalog id of the piece I carry over my head while decorating ('' for none). */
     carry: v.optional(v.pipe(v.string(), v.regex(/^[a-z0-9-]{0,40}$/)), ''),
+    /** The voice effect I speak with ('' for none); older clients don't send it. */
+    fx: v.optional(v.picklist(['', ...VOICE_FX]), ''),
   }),
   v.object({ v: V, t: v.literal('throw'), item: ThrowItemSchema, to: sid }),
   v.object({ v: V, t: v.literal('emote'), e: v.picklist(EMOTES) }),
@@ -799,6 +804,8 @@ export interface PeerInfo {
   /** The pose they hold ('' for none) and the piece they carry over their head ('' for none). */
   pose: '' | Pose;
   carry: string;
+  /** The voice effect they speak with ('' or missing for none); the badge next to their name. */
+  fx?: '' | VoiceFx;
 }
 export interface SharedFile {
   id: string;
@@ -1085,6 +1092,7 @@ export type SpaceServerMsg =
       | 'pair'
       | 'pose'
       | 'carry'
+      | 'fx'
     >)
   | { v: 1; t: 'throw'; from: number; to: number; item: ThrowItem }
   | { v: 1; t: 'emote'; sid: number; e: Emote }

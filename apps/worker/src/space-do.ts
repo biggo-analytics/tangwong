@@ -1354,6 +1354,7 @@ export class SpaceDO extends DurableObject<Env> {
       pair: p.pair ?? 0,
       pose: p.pose ?? '',
       carry: p.carry ?? '',
+      fx: p.fx ?? '',
     });
   }
 

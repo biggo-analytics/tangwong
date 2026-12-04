@@ -41,7 +41,7 @@ import { NextEvent, ScheduleModal } from './Schedule';
 import { SpotPicker } from './SpotPicker';
 import { isStaff, TableCard, TablePicker, TableRulesModal, TablesModal } from './Tables';
 import { Joystick } from './Touch';
-import { type VoiceAt, VoicePop, voiceAnchor } from './Voice';
+import { FxBadge, type VoiceAt, VoicePop, voiceAnchor } from './Voice';
 
 /** The statuses offered in the menu (busy is only kept for older clients). */
 const STATUS_MENU: Status[] = ['free', 'focus', 'lunch', 'meeting', 'away'];
@@ -1155,6 +1155,7 @@ function HouseShell({ view }: { view: HouseView }) {
             <b>
               {self.name}
               <em>คุณ</em>
+              {media.fx.value && <FxBadge fx={media.fx.value} />}
             </b>
             <span>{label.value || STATUS_TEXT[shownStatus.value]}</span>
           </div>
@@ -1176,6 +1177,7 @@ function HouseShell({ view }: { view: HouseView }) {
               <b>
                 {e.name}
                 {e.role !== 'member' && <em>{e.role === 'owner' ? 'เจ้าของ' : 'ผู้ช่วย'}</em>}
+                {e.fx && <FxBadge fx={e.fx} />}
               </b>
               <span>
                 {e.label || (STATUS_TEXT[e.status] ?? '')}

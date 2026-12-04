@@ -4109,6 +4109,7 @@ export class World {
       call: this.c.inCall(),
       pose: this.pose.value,
       carry: this.carrying.value,
+      fx: m.fx.value,
     };
     const key = JSON.stringify(st);
     if (force || key !== this.lastState) {

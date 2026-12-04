@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { LocalMedia } from '../lib/media';
 import { storeSet } from '../lib/util';
+import { fxIcon, fxName, VOICE_FX_OPTIONS, type VoiceFx } from '../lib/voicefx';
 import { VOICE_RINGS, type World } from '../world/engine';
 import { Toggle } from './common';
 
@@ -20,6 +21,15 @@ export function voiceAnchor(btn: HTMLElement): VoiceAt {
   const x = b.left + b.width / 2 - m.left;
   const left = Math.max(EDGE, Math.min(m.width - POP_W - EDGE, x - POP_W / 2));
   return { left, tail: Math.max(16, Math.min(POP_W - 16, x - left)) };
+}
+
+/** The small tag next to a name while that person speaks with a voice effect. */
+export function FxBadge({ fx }: { fx: VoiceFx }) {
+  return (
+    <span class="fxbadge" title="กำลังใช้เสียงเปลี่ยน">
+      {fxIcon(fx)} {fxName(fx)}
+    </span>
+  );
 }
 
 export function VoicePop({
@@ -95,6 +105,35 @@ export function VoicePop({
         onChange={(v) => void media.setNoiseSuppression(v)}
       />
       <Toggle label="กด Space ค้างเพื่อพูด" checked={media.pushToTalk.value} onChange={(v) => media.setPushToTalk(v)} />
+      <fieldset class="ringset fxset">
+        <legend class="rowlbl">เปลี่ยนเสียง</legend>
+        <div class="fxopts">
+          {VOICE_FX_OPTIONS.map((o) => (
+            <button
+              type="button"
+              key={o.id || 'none'}
+              class={media.fx.value === o.id ? 'on' : ''}
+              aria-pressed={media.fx.value === o.id}
+              onClick={() => media.setFx(o.id)}
+            >
+              <span aria-hidden="true">{o.icon}</span>
+              {o.name}
+            </button>
+          ))}
+        </div>
+        <small>เพื่อนจะได้ยินเสียงแบบที่เลือก</small>
+        <div class="fxtest">
+          <button
+            type="button"
+            class={`btn sm${media.monitor.value ? ' on' : ''}`}
+            aria-pressed={media.monitor.value}
+            onClick={() => media.setMonitor(!media.monitor.value)}
+          >
+            {media.monitor.value ? '■ หยุดฟัง' : '▶ ลองฟังเสียงตัวเอง'}
+          </button>
+          <small>ใส่หูฟังก่อนจะได้ไม่หอน</small>
+        </div>
+      </fieldset>
       <fieldset class="ringset">
         <legend class="rowlbl">วงเสียงของคุณ</legend>
         <div class="ringopts">

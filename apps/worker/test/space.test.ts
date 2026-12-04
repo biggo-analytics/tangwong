@@ -187,6 +187,42 @@ it('shows the pose and carried piece to everyone, and to a person who joins late
   expect(await cb.next('state', (m) => m.sid === wa.sid && m.pose === '')).toMatchObject({ pose: '', carry: '' });
 });
 
+it('shows the voice effect to everyone, and to a person who joins later; unknown effects are refused', async () => {
+  const a = await signup('เสียงแปลก');
+  const b = await signup('คนฟัง');
+  const c = await signup('มาทีหลังอีก');
+  const house = await newHouse(a.cookie, 'บ้านเปลี่ยนเสียง');
+  await inviteAndJoin(a.cookie, b.cookie, house.id);
+  await inviteAndJoin(a.cookie, c.cookie, house.id);
+  const ca = await connect<M>(`/api/houses/${house.id}/ws`, a.cookie);
+  const wa = await ca.next('welcome');
+  const cb = await connect<M>(`/api/houses/${house.id}/ws`, b.cookie);
+  await cb.next('welcome');
+  await ca.next('join');
+  const base = {
+    t: 'state',
+    zone: 'yard',
+    status: 'free',
+    mic: false,
+    cam: false,
+    share: false,
+    sit: false,
+    lock: false,
+    call: false,
+  };
+
+  ca.send({ ...base, fx: 'robot' });
+  expect(await cb.next('state', (m) => m.sid === wa.sid)).toMatchObject({ fx: 'robot' });
+  const cc = await connect<M>(`/api/houses/${house.id}/ws`, c.cookie);
+  const hello = await cc.next('welcome');
+  expect(hello.peers.find((p: { sid: number }) => p.sid === wa.sid)).toMatchObject({ fx: 'robot' });
+  ca.send({ ...base, fx: 'chipmunk' });
+  expect((await ca.next('error')).code).toBeDefined();
+  // a client that sends none (an older one) means the plain voice
+  ca.send(base);
+  expect(await cb.next('state', (m) => m.sid === wa.sid && m.fx === '')).toMatchObject({ fx: '' });
+});
+
 it('keeps chat rooms to the people picked: staff make, change and delete them', async () => {
   const a = await signup('เจ้าบ้าน');
   const b = await signup('ในห้อง');
