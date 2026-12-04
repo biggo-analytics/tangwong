@@ -20,6 +20,8 @@ class FakePC {
   onconnectionstatechange: unknown = null;
   onnegotiationneeded: (() => void) | null = null;
   closed = false;
+  /** The receiver's total audio energy: a sound too short for the level to be caught still raises it. */
+  energy = 0;
   private tx: unknown[] = [];
   constructor() {
     FakePC.all.push(this);
@@ -28,7 +30,10 @@ class FakePC {
     this.tx.push({
       direction: 'sendrecv',
       sender: { track: null, replaceTrack: async () => undefined },
-      receiver: { getSynchronizationSources: () => [] },
+      receiver: {
+        getSynchronizationSources: () => [],
+        getStats: async () => new Map([['in', { type: 'inbound-rtp', totalAudioEnergy: this.energy }]]),
+      },
     });
   }
   getTransceivers() {
@@ -132,6 +137,30 @@ describe('Mesh', () => {
     expect(pc.answerTries).toBe(1);
     expect(pc.answers).toBe(1);
     expect(pc.signalingState).toBe('stable');
+  });
+});
+
+describe('Mesh: who is talking', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('catches a short sound between two polls from the energy that arrived, and holds the ring a moment', async () => {
+    const { mesh } = setup(1);
+    mesh.update(new Set([2]), new Set([2]));
+    mesh.watchLevels(true);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(mesh.speaking.value.size).toBe(0);
+
+    // a 20 ms beep: the level of the latest packet reads 0 at every poll, but the energy grew
+    FakePC.all[0]!.energy = 0.02;
+    await vi.advanceTimersByTimeAsync(100);
+    expect([...mesh.speaking.value]).toEqual([2]);
+
+    await vi.advanceTimersByTimeAsync(500);
+    expect([...mesh.speaking.value]).toEqual([2]);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(mesh.speaking.value.size).toBe(0);
+    mesh.watchLevels(false);
   });
 });
 

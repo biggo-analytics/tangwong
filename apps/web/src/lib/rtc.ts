@@ -41,6 +41,8 @@ interface Link {
 
 /** A peer stays "talking" this long after the last loud sample (voice comes in bursts; the ring should not blink). */
 const SPEAK_HOLD_MS = 700;
+/** Louder than this (0..1) counts as a voice. */
+const LOUD_LEVEL = 0.03;
 
 export interface RemoteMedia {
   cam: MediaStream | null;
@@ -61,6 +63,8 @@ export class Mesh {
   private levelTimer: ReturnType<typeof setInterval> | null = null;
   /** When each peer last measured loud, so a short pause between words does not flicker the ring. */
   private loudAt = new Map<number, number>();
+  /** The receiver's total audio energy at the last look, to see what arrived since. */
+  private energy = new Map<number, { at: number; value: number }>();
   private links = new Map<number, Link>();
   private allowed = new Set<number>();
   private hiSent = new Map<number, number>();
@@ -155,23 +159,54 @@ export class Mesh {
       this.levelTimer = null;
       this.speaking.value = new Set();
       this.loudAt.clear();
+      this.energy.clear();
     }
   }
 
+  /**
+   * One look at every peer. Two signals, because each misses something: the latest packet's level catches the
+   * middle of a word, but it is only the last 20 ms, so a short sound between two polls slips through; the
+   * receiver's total audio energy only ever grows, so any sound since the last look shows up as a jump.
+   */
   private pollLevels() {
-    const now = new Set<number>();
     const t = Date.now();
     for (const l of this.links.values()) {
       const rx = l.pc.getTransceivers()[0]?.receiver;
       try {
         // RTP contributing sources carry the latest audio level (0..1) without a stats round trip
         const level = rx?.getSynchronizationSources?.()[0]?.audioLevel ?? 0;
-        if (level > 0.03) this.loudAt.set(l.sid, t);
-        if (t - (this.loudAt.get(l.sid) ?? 0) < SPEAK_HOLD_MS) now.add(l.sid);
+        if (level > LOUD_LEVEL) this.loudAt.set(l.sid, t);
       } catch {
         // not supported: no rings
       }
+      void this.readEnergy(l, rx, t);
     }
+    this.publishSpeaking(t);
+  }
+
+  /** Sound that arrived since the last look counts as loud (mean power above a level of {@link LOUD_LEVEL}). */
+  private async readEnergy(l: Link, rx: RTCRtpReceiver | undefined, t: number) {
+    if (!rx?.getStats) return;
+    try {
+      let energy: number | undefined;
+      (await rx.getStats()).forEach((r) => {
+        if (r.type === 'inbound-rtp' && typeof r.totalAudioEnergy === 'number') energy = r.totalAudioEnergy;
+      });
+      if (energy === undefined) return;
+      const before = this.energy.get(l.sid);
+      this.energy.set(l.sid, { at: t, value: energy });
+      if (before && energy - before.value > LOUD_LEVEL ** 2 * ((t - before.at) / 1000)) {
+        this.loudAt.set(l.sid, t);
+        this.publishSpeaking(Date.now());
+      }
+    } catch {
+      // not supported: the level above still works
+    }
+  }
+
+  private publishSpeaking(t: number) {
+    const now = new Set<number>();
+    for (const l of this.links.values()) if (t - (this.loudAt.get(l.sid) ?? 0) < SPEAK_HOLD_MS) now.add(l.sid);
     const prev = this.speaking.value;
     if (now.size !== prev.size || [...now].some((s) => !prev.has(s))) this.speaking.value = now;
   }
@@ -378,6 +413,7 @@ export class Mesh {
     if (!l) return;
     this.links.delete(sid);
     this.loudAt.delete(sid);
+    this.energy.delete(sid);
     if (l.downTimer) clearTimeout(l.downTimer);
     if (l.connectTimer) clearTimeout(l.connectTimer);
     if (notify) this.house.send({ t: 'rtc', to: sid, data: { kind: 'bye', ...genOf(l) } });
