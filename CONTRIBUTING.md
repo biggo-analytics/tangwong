@@ -51,7 +51,9 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"  
 pnpm dev       # http://localhost:5173 (hot reload)
 ```
 
-**ภาพ pixel art** ส่วนใหญ่มาจากชุดของ LimeZu ซึ่งแจกต่อไม่ได้ จึงเก็บใน repo ส่วนตัว `biggo-analytics/tangwong-art` `pnpm art` คัดลอกภาพมาวางในโฟลเดอร์เดิม (commit ที่ใช้ระบุใน `art.lock`, `pnpm art --update` เพื่อขยับ, `pnpm art --check` เพื่อเช็กว่าครบ) คนในทีมต้องมีสิทธิ์อ่าน tangwong-art และล็อกอิน git ไว้ (`gh auth login`) · คนนอกทีมเข้าถึงภาพของ LimeZu ไม่ได้ ดูโค้ดและส่ง PR ได้ แต่รันเกมเต็มรูปแบบในเครื่องไม่ได้ ภาพเหล่านี้อย่า commit กลับเข้า repo นี้
+**ภาพ pixel art** ส่วนใหญ่มาจากชุดของ LimeZu ซึ่งแจกต่อไม่ได้ จึงเก็บใน repo ส่วนตัว `biggo-analytics/tangwong-art` `pnpm art` คัดลอกภาพมาวางในโฟลเดอร์เดิม (commit ที่ใช้ระบุใน `art.lock`, `pnpm art --update` เพื่อขยับ, `pnpm art --check` เพื่อเช็กว่าครบ) คนในทีมต้องมีสิทธิ์อ่าน tangwong-art และล็อกอิน git ไว้ (`gh auth login`) · repo นี้ไม่มีไฟล์ภาพเลย (`.gitignore` กันไว้ อย่า commit กลับเข้ามา) build, test และ e2e ต้องรัน `pnpm art` ก่อน · คนนอกทีมเข้าถึงภาพของ LimeZu ไม่ได้ ดูโค้ดและส่ง PR ได้ แต่รันเกมเต็มรูปแบบในเครื่องไม่ได้ และ CI ของ PR จาก fork จะล้มที่ขั้น `Fetch the art` (ไม่ได้รับ `ART_DEPLOY_KEY`) maintainer รีวิวโดยดึงโค้ดมารันในเครื่องแทน
+
+เปลี่ยนหรือเพิ่มภาพ (สคริปต์ `apps/web/scripts/*.mjs` เขียนภาพลงพาธเดิมที่ถูก ignore): เอาไฟล์ใหม่ไปวางที่ `app/<พาธเดียวกัน>` ใน tangwong-art แล้ว commit/push ที่นั่น จากนั้นรัน `pnpm art --update` ใน repo นี้ commit `art.lock` พร้อมไฟล์ที่ไม่ใช่ภาพ (เช่น `chars.json`, `rooms.json`) ใน PR เดียวกัน
 
 ลองเป็นสองคนในเครื่องเดียว: `pnpm start` แล้วเปิด `http://127.0.0.1:8787` กับ `http://localhost:8787` คู่กัน (คุกกี้แยกกัน)
 
@@ -63,10 +65,10 @@ pnpm dev       # http://localhost:5173 (hot reload)
 
 **Fork หรือ branch?**
 
-| ใคร                 | ทำงานที่             | Preview ของ PR                              |
-| ------------------- | ------------------ | ------------------------------------------- |
-| คนในทีม (มีสิทธิ์ write) | branch ใน repo หลัก | ได้อัตโนมัติ                                    |
-| คนนอกทีม             | fork ของตัวเอง      | ไม่ได้ (fork ไม่ได้รับ secret) คนรีวิวรันในเครื่องแทน |
+| ใคร                 | ทำงานที่             | Preview ของ PR                                                    |
+| ------------------- | ------------------ | ----------------------------------------------------------------- |
+| คนในทีม (มีสิทธิ์ write) | branch ใน repo หลัก | ได้อัตโนมัติ                                                          |
+| คนนอกทีม             | fork ของตัวเอง      | ไม่ได้ (fork ไม่ได้รับ secret CI จึงดึงภาพไม่ได้และจะล้ม) คนรีวิวรันในเครื่องแทน |
 
 ## 3. Branch และ commit
 

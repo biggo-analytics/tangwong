@@ -6,7 +6,7 @@
 
 ```bash
 pnpm install
-pnpm art                                 # ภาพ pixel art มาจาก repo ส่วนตัว tangwong-art (CONTRIBUTING.md)
+pnpm art                                 # ภาพ pixel art มาจาก repo ส่วนตัว tangwong-art (CONTRIBUTING.md) ไม่มีภาพ = build ล้ม
 npx wrangler login                       # เปิดเบราว์เซอร์ให้ login บัญชี Cloudflare ของคุณ
 cd apps/worker
 node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))" | npx wrangler secret put SESSION_SECRET

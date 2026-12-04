@@ -22,7 +22,7 @@ Node.js 22+, pnpm 10 (`corepack enable`), Google Chrome for e2e. No Cloudflare a
 
 ```bash
 git clone https://github.com/biggo-analytics/tangwong.git   # outside the team: fork first and clone your fork
-cd tangwong && pnpm install && pnpm art                        # pnpm art fetches the pixel art from the private repo tangwong-art (team read access, see CONTRIBUTING.md)
+cd tangwong && pnpm install && pnpm art                        # pnpm art fetches the pixel art from the private repo tangwong-art (team read access; the repo holds no images, see CONTRIBUTING.md)
 cp apps/worker/.dev.vars.example apps/worker/.dev.vars          # put a random 32+ character SESSION_SECRET in it
 pnpm dev                                                        # http://localhost:5173 with hot reload
 ```

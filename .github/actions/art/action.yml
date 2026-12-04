@@ -1,24 +1,27 @@
 # Puts the pixel art from the private repo biggo-analytics/tangwong-art into the working tree (scripts/art.mjs).
 #
 # Run it after actions/checkout and before install/build/test. It needs a read-only deploy key of tangwong-art, stored
-# as the secret ART_DEPLOY_KEY. Without the key (a pull request from a fork gets no secrets) it does nothing and the
-# build goes on with the images that are in the repository.
+# as the secret ART_DEPLOY_KEY (and as a Dependabot secret of the same name, because Dependabot pull requests read
+# Dependabot secrets, not Actions secrets). The repository holds no images, so without the key the step fails:
+# a pull request from a fork cannot build the game here (CONTRIBUTING.md).
 name: Fetch the art
 description: Check out tangwong-art at the commit in art.lock and copy its app/ folder into the working tree.
 
 inputs:
   ssh-key:
-    description: Deploy key (private half) with read access to biggo-analytics/tangwong-art. Empty means skip.
+    description: Deploy key (private half) with read access to biggo-analytics/tangwong-art. Empty fails the step.
     required: false
     default: ""
 
 runs:
   using: composite
   steps:
-    - name: No ART_DEPLOY_KEY, so the art is not fetched
+    - name: ART_DEPLOY_KEY is required
       if: inputs.ssh-key == ''
       shell: bash
-      run: echo "::notice::ART_DEPLOY_KEY is not available (a fork's pull request, or the secret is not set). Building with the images already in the repository."
+      run: |
+        echo "::error title=No ART_DEPLOY_KEY::The pixel art lives in the private repo biggo-analytics/tangwong-art and this run has no key to read it (a pull request from a fork gets no secrets; for Dependabot the secret must also exist under Settings > Secrets > Dependabot). See CONTRIBUTING.md."
+        exit 1
     - name: Read the pinned tangwong-art commit
       id: lock
       if: inputs.ssh-key != ''
@@ -40,4 +43,6 @@ runs:
       shell: bash
       env:
         TANGWONG_ART_DIR: .art-cache/tangwong-art
-      run: node scripts/art.mjs
+      run: |
+        node scripts/art.mjs
+        node scripts/art.mjs --check

@@ -22,7 +22,7 @@ Node.js 22+, pnpm 10 (`corepack enable`), Google Chrome สำหรับ e2e �
 
 ```bash
 git clone https://github.com/biggo-analytics/tangwong.git   # คนนอกทีม: fork ก่อน แล้ว clone fork ของตัวเอง
-cd tangwong && pnpm install && pnpm art                        # pnpm art ดึงภาพจาก repo ส่วนตัว tangwong-art (ต้องมีสิทธิ์อ่าน, ดู CONTRIBUTING.md)
+cd tangwong && pnpm install && pnpm art                        # pnpm art ดึงภาพจาก repo ส่วนตัว tangwong-art (ต้องมีสิทธิ์อ่าน repo นี้ไม่มีไฟล์ภาพ, ดู CONTRIBUTING.md)
 cp apps/worker/.dev.vars.example apps/worker/.dev.vars          # ใส่ SESSION_SECRET แบบสุ่มยาว 32 ตัวขึ้นไป
 pnpm dev                                                        # http://localhost:5173 (hot reload)
 ```

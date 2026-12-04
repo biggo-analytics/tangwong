@@ -158,6 +158,7 @@ gh attestation verify <ไฟล์>.js --repo biggo-analytics/tangwong    # บ
 - workflow `Preview` สร้าง Cloudflare Worker Preview ชื่อ `pr-<เลข>` ทุกครั้งที่ push เข้า PR จาก branch ใน repo แล้ว smoke test และ comment ลิงก์
 - แต่ละ preview มี Durable Objects ของตัวเอง เริ่มว่าง ไม่แตะข้อมูล production · ปิด PR แล้วลบทั้ง preview และข้อมูล
 - ไม่มี preview สำหรับ PR จาก fork และ PR ของ Dependabot (ไม่ได้รับ secret)
+- ภาพ pixel art ไม่อยู่ใน repo นี้: ทุก job ที่ build ใช้ action `.github/actions/art` ซึ่งต้องมี secret `ART_DEPLOY_KEY` (deploy key แบบอ่านอย่างเดียวของ `biggo-analytics/tangwong-art`) ไม่มีคีย์ = job ล้มพร้อม `::error::` ตั้งเป็น **Actions secret** และสร้าง **Dependabot secret** ชื่อเดียวกัน (Settings → Secrets and variables → Dependabot) ไม่งั้น PR ของ Dependabot จะล้ม ส่วน PR จาก fork ล้มเสมอ (ตั้งใจ)
 - free plan มีได้ 100 preview ต่อ Worker เต็มแล้ว Cloudflare ลบอันเก่าสุดเอง · ลบเอง: `cd apps/worker && npx wrangler preview delete --name pr-<เลข> -y`
 - smoke test ของ preview ฟ้อง `server_misconfigured` = ยังไม่ได้ตั้ง `SESSION_SECRET` ใน base config (ตั้งแล้ว ปิดและเปิด PR ใหม่เพื่อสร้าง preview ใหม่)
 

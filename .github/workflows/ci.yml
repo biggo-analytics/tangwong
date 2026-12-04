@@ -32,7 +32,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # The pixel art lives in the private repo tangwong-art. Without ART_DEPLOY_KEY this step skips (fork pull requests).
+      # The pixel art lives in the private repo tangwong-art. Without ART_DEPLOY_KEY this step fails (fork pull requests cannot build).
       - uses: ./.github/actions/art
         with:
           ssh-key: ${{ secrets.ART_DEPLOY_KEY }}
@@ -90,7 +90,7 @@ jobs:
         shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # The pixel art lives in the private repo tangwong-art. Without ART_DEPLOY_KEY this step skips (fork pull requests).
+      # The pixel art lives in the private repo tangwong-art. Without ART_DEPLOY_KEY this step fails (fork pull requests cannot build).
       - uses: ./.github/actions/art
         with:
           ssh-key: ${{ secrets.ART_DEPLOY_KEY }}
@@ -146,7 +146,7 @@ jobs:
       PRODUCTION_URL: https://tangwong.biggo-analytics.dev
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # The pixel art lives in the private repo tangwong-art. Without ART_DEPLOY_KEY this step skips (fork pull requests).
+      # The pixel art lives in the private repo tangwong-art. Without ART_DEPLOY_KEY this step fails (fork pull requests cannot build).
       - uses: ./.github/actions/art
         with:
           ssh-key: ${{ secrets.ART_DEPLOY_KEY }}
