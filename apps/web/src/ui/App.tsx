@@ -3,6 +3,7 @@ import { api } from '../lib/api';
 import { me, route, toasts } from '../lib/store';
 import { Home } from './Home';
 import { HouseApp } from './House';
+import { ImageViewer } from './ImageViewer';
 import { Privacy, PrivacyLink } from './Privacy';
 import { ProfileForm } from './Profile';
 import { SignInButtons, useLoginResult } from './SignIn';
@@ -53,6 +54,7 @@ export function App() {
   return (
     <>
       {page}
+      <ImageViewer />
       <div id="toasts" role="status" aria-live="polite">
         {toasts.value.map((t) => (
           <div class="toast" key={t.id}>

@@ -121,7 +121,7 @@ export function ThreadPanel(props: {
   where: { ch?: number; parent: number };
   following: boolean;
   /** Draws one message (the same as in the room). */
-  renderMsg: (m: Line) => ComponentChildren;
+  renderMsg: (m: Line, all: Line[]) => ComponentChildren;
   onFollow: (on: boolean) => void;
   onRead: () => void;
   onSend: (text: string, also: boolean) => void;
@@ -131,6 +131,8 @@ export function ThreadPanel(props: {
   const [also, setAlso] = useState(false);
   const list = useRef<HTMLUListElement>(null);
   const n = data?.msgs.length ?? 0;
+  // root and replies: the picture viewer walks through the pictures of the thread
+  const all: Line[] = [...(data?.root ? [data.root] : []), ...(data?.msgs ?? [])];
   // newest reply into view, and what is on screen counts as read
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight });
@@ -170,14 +172,14 @@ export function ThreadPanel(props: {
       <ul class="tlist" ref={list} aria-live="polite">
         {!data && <li class="sys">กำลังโหลด…</li>}
         {data && !data.root && <li class="sys">ข้อความต้นเรื่องถูกลบไปแล้ว</li>}
-        {data?.root && <Fragment key="root">{props.renderMsg(data.root)}</Fragment>}
+        {data?.root && <Fragment key="root">{props.renderMsg(data.root, all)}</Fragment>}
         {data && (
           <li class="thdiv">
             <span>{n ? `${n} ตอบกลับ` : 'ยังไม่มีคำตอบ'}</span>
           </li>
         )}
         {data?.msgs.map((m) => (
-          <Fragment key={m.id}>{props.renderMsg(m)}</Fragment>
+          <Fragment key={m.id}>{props.renderMsg(m, all)}</Fragment>
         ))}
       </ul>
       <Composer

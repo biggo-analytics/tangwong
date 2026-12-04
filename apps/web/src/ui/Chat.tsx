@@ -6,6 +6,7 @@ import type { HouseSession } from '../lib/house';
 import { plain, setMentionNames } from '../lib/markdown';
 import { me, toast } from '../lib/store';
 import { clock, storeGet, storeSet } from '../lib/util';
+import { imagesOf } from '../lib/viewer';
 import { STATUS_HEX, STATUS_TEXT } from '../world/engine';
 import { ensurePerson } from '../world/people';
 import { EmojiPicker, Ico, type MenuItem, MessageMenu, PinBar, quote, ReactionBar } from './ChatActions';
@@ -812,7 +813,7 @@ export function ChatPanel({
     </div>
   );
 
-  const renderLine = (m: Line, inThread = false) => {
+  const renderLine = (m: Line, inThread = false, peers: Line[] = lines) => {
     const name = m.name ?? nameOf(m.uid);
     const real = m.scope !== 'near';
     return (
@@ -863,7 +864,11 @@ export function ChatPanel({
             </span>
           )}
           {m.file ? (
-            <FileCard house={house.id} file={m.file} />
+            <FileCard
+              house={house.id}
+              file={m.file}
+              gallery={imagesOf(house.id, peers, (p) => (p.uid === self.uid ? 'คุณ' : (p.name ?? nameOf(p.uid))))}
+            />
           ) : (
             <Md text={m.text} names={nameOf} self={self.uid} onLink={followLink} />
           )}
@@ -1326,7 +1331,7 @@ export function ChatPanel({
                   ? t.with === sel.uid
                   : t.with === undefined && (t.ch ?? 0) === (sel.k === 'room' ? sel.id : 0)),
             )}
-            renderMsg={(m) => renderLine(m as Line, true)}
+            renderMsg={(m, all) => renderLine(m as Line, true, all as Line[])}
             onFollow={(on) => house.send({ t: 'thr.follow', ...target(), parent: thread.parent, on })}
             onRead={() => house.send({ t: 'thr.read', ...target(), parent: thread.parent })}
             onSend={(text, also) => {

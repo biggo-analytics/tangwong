@@ -5,9 +5,9 @@ import type { HouseSession } from '../lib/house';
 import { uploadStaged } from '../lib/pending';
 import { me, toast } from '../lib/store';
 import { bytes, clock, day } from '../lib/util';
+import { IMAGE_TYPES, isPlainClick, openViewer, type ViewImage } from '../lib/viewer';
 import { ConfirmButton, Icon } from './common';
 
-const INLINE = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif']);
 const KINDS: [RegExp, string, string][] = [
   [/^image\//, 'IMG', '#2F9D57'],
   [/pdf$/, 'PDF', '#E5484D'],
@@ -19,9 +19,23 @@ const KINDS: [RegExp, string, string][] = [
 ];
 const kind = (type: string) => KINDS.find(([re]) => re.test(type)) ?? [null, 'FILE', '#8a90a0'];
 
-/** A shared file in chat or in the file list: image preview or a download chip. */
-export function FileCard({ house, file, row = false }: { house: string; file: SharedFile; row?: boolean }) {
-  const img = INLINE.has(file.type);
+/**
+ * A shared file in chat or in the file list: image preview or a download chip.
+ * A plain click on a picture opens the viewer over `gallery` (the pictures of the same list); a click with a modifier key
+ * still follows the link into a new tab.
+ */
+export function FileCard({
+  house,
+  file,
+  row = false,
+  gallery,
+}: {
+  house: string;
+  file: SharedFile;
+  row?: boolean;
+  gallery?: ViewImage[];
+}) {
+  const img = IMAGE_TYPES.has(file.type);
   const [, label, color] = kind(file.type);
   return (
     <a
@@ -30,6 +44,15 @@ export function FileCard({ house, file, row = false }: { house: string; file: Sh
       target={img ? '_blank' : undefined}
       rel="noopener"
       download={img ? undefined : file.name}
+      onClick={
+        img
+          ? (e) => {
+              if (!isPlainClick(e)) return;
+              e.preventDefault();
+              openViewer(gallery ?? [], file.id, { house, file, who: file.by, at: file.at }, e.currentTarget);
+            }
+          : undefined
+      }
     >
       {img ? (
         <img src={api.fileUrl(house, file.id)} alt={file.name} loading="lazy" decoding="async" />

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { api } from '../lib/api';
 import type { HouseSession } from '../lib/house';
 import { clock, day } from '../lib/util';
+import { IMAGE_TYPES, imagesOf, isPlainClick, openViewer } from '../lib/viewer';
 import { Ico } from './ChatActions';
 import { FileCard } from './Files';
 
@@ -209,6 +210,13 @@ export function FilesLinks(props: {
   const rest = items.filter((i) => (kind === 'media' ? false : i.kind !== 'media'));
   const when = (i: FileItem) => `${props.nameOf(i.msg.uid)} · ${day(i.msg.at)} ${clock(i.msg.at)}`;
   const where = (i: FileItem) => (props.scope ? '' : ` · ${props.label(i)}`);
+  // the pictures on screen, in the order shown: ‹ › in the viewer walks through them
+  const shots = (list: FileItem[]) =>
+    imagesOf(
+      props.house.id,
+      list.map((i) => i.msg),
+      (m) => props.nameOf(m.uid),
+    );
   const thumb = (i: FileItem) => (
     <a
       key={i.msg.id}
@@ -217,6 +225,12 @@ export function FilesLinks(props: {
       target="_blank"
       rel="noopener"
       title={i.msg.file!.name}
+      onClick={(e) => {
+        if (!IMAGE_TYPES.has(i.msg.file!.type) || !isPlainClick(e)) return;
+        e.preventDefault();
+        const g = shots(media);
+        openViewer(g, i.msg.file!.id, g[0]!, e.currentTarget);
+      }}
     >
       {i.msg.file!.type.startsWith('image/') ? (
         <img src={api.fileUrl(props.house.id, i.msg.file!.id)} alt={i.msg.file!.name} loading="lazy" decoding="async" />
@@ -286,7 +300,7 @@ export function FilesLinks(props: {
             </div>
           ) : (
             <div class="frow" key={`f${i.msg.id}`}>
-              {i.msg.file && <FileCard house={props.house.id} file={i.msg.file} row />}
+              {i.msg.file && <FileCard house={props.house.id} file={i.msg.file} row gallery={shots(items)} />}
               <small class="fby">
                 {when(i)}
                 {where(i)}
