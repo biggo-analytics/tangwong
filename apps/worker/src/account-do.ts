@@ -73,6 +73,11 @@ export class AccountDO extends DurableObject<Env> {
     return r ? { name: r.name, look: JSON.parse(r.look) as Look } : null;
   }
 
+  /** The saved name and look of a linked account (null when it never linked a sign-in). */
+  async getProfile(uid: string): Promise<{ name: string; look: Look } | null> {
+    return this.profile(uid);
+  }
+
   /** Right to erasure: drop every sign-in linked to this uid and its saved profile. */
   async forget(uid: string): Promise<void> {
     this.ctx.storage.transactionSync(() => {

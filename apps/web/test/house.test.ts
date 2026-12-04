@@ -195,7 +195,7 @@ describe('HouseSession', () => {
     const h = new HouseSession('abcdefghij', 'me');
     h.connect();
     const ws = FakeWebSocket.instances[0]!;
-    expect(ws.url).toMatch(/\/api\/houses\/abcdefghij\/ws$/);
+    expect(ws.url).toMatch(/\/api\/houses\/abcdefghij\/ws\?tab=[A-Za-z0-9_-]+$/);
     ws.open();
     ws.receive(welcome);
     expect(h.status.value).toBe('open');
@@ -244,6 +244,49 @@ describe('HouseSession', () => {
     vi.advanceTimersByTime(30_000);
     expect(h.status.value).toBe('kicked');
     expect(FakeWebSocket.instances).toHaveLength(2);
+  });
+});
+
+describe('HouseSession keep-alive and tab id', () => {
+  const tabOf = (ws: FakeWebSocket) => new URL(ws.url, 'http://x').searchParams.get('tab');
+
+  it('puts one tab id on the socket URL and keeps it across reconnects', () => {
+    const h = new HouseSession('abcdefghij', 'me');
+    h.connect();
+    const first = FakeWebSocket.instances[0]!;
+    expect(tabOf(first)).toMatch(/^[A-Za-z0-9_-]{8,40}$/);
+    first.open();
+    first.close(1006);
+    vi.advanceTimersByTime(2000);
+    const second = FakeWebSocket.instances[1]!;
+    expect(tabOf(second)).toBe(tabOf(first));
+    // a wake after a long absence opens a fresh socket with the same id too
+    second.open();
+    h.wake(60_000);
+    expect(tabOf(FakeWebSocket.instances[2]!)).toBe(tabOf(first));
+    // a new session object in the same tab (a reload of the page state) keeps it as well
+    const again = new HouseSession('abcdefghij', 'me');
+    again.connect();
+    expect(tabOf(FakeWebSocket.instances[3]!)).toBe(tabOf(first));
+  });
+
+  it('pings on an interval while open, stops after close, and ignores the pong', () => {
+    const h = new HouseSession('abcdefghij', 'me');
+    h.connect();
+    const ws = FakeWebSocket.instances[0]!;
+    ws.open();
+    ws.receive(welcome);
+    const pings = () => ws.sent.filter((m) => m === 'ping').length;
+    expect(pings()).toBe(1);
+    vi.advanceTimersByTime(25_000);
+    expect(pings()).toBe(2);
+    vi.advanceTimersByTime(50_000);
+    expect(pings()).toBe(4);
+    expect(() => ws.receive('pong')).not.toThrow();
+    expect(h.roster.value.map((p) => p.sid)).toEqual([2]);
+    ws.close(4003);
+    vi.advanceTimersByTime(100_000);
+    expect(pings()).toBe(4);
   });
 });
 

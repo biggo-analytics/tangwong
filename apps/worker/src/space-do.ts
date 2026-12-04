@@ -152,7 +152,9 @@ import {
   type SpaceClientMsg,
   SpaceClientSchema,
   type SpaceServerMsg,
+  STALE_MS,
   type Stroke,
+  TAB_ID_RE,
   type TableConf,
   type TableReport,
   type TableSummary,
@@ -207,9 +209,17 @@ interface Peer extends PeerInfo {
   base?: PeerInfo['status'];
   /** This socket listens to the house music. */
   listen?: boolean;
+  /** The browser tab's id (new clients): a new socket of the same person and tab replaces this one. */
+  tab?: string;
+  /** The last time this socket sent anything (clients that ping and then go silent are dropped, see sweepStale). */
+  seen?: number;
 }
 
 export const MAX_PEERS = 50;
+/** How often the house looks for dead sockets (the alarm; only while clients that keep alive are connected). */
+export const SWEEP_MS = 30_000;
+/** A person's only socket that went silent is let go after this long (see sweepStale). */
+export const LONE_STALE_MS = 15 * 60_000;
 /** While the house music plays to somebody, where the song is gets saved this often (see musicCheckpoint). */
 export const MUSIC_SAVE_MS = 30_000;
 interface Group {
@@ -639,6 +649,8 @@ export class SpaceDO extends DurableObject<Env> {
     this.sql = ctx.storage.sql;
     this.sql.exec(SCHEMA);
     this.migrate();
+    // a client's keep-alive is answered without waking the house; the time of the last one tells a dead socket from a quiet one
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
 
   private migrate() {
@@ -2673,6 +2685,8 @@ export class SpaceDO extends DurableObject<Env> {
       .one().at;
     if (off !== null) times.push(Math.max(now + 1000, off + DESK_OFFLINE_MS));
     if (this.musicRunning()) times.push(now + MUSIC_SAVE_MS);
+    // only while a client that keeps alive is connected, so an empty house can sleep
+    if (this.peers().some(({ p }) => p.tab)) times.push(now + SWEEP_MS);
     if (times.length) void this.ctx.storage.setAlarm(Math.min(...times));
     else void this.ctx.storage.deleteAlarm();
   }
@@ -2955,7 +2969,27 @@ export class SpaceDO extends DurableObject<Env> {
     this.flushBatches(now);
     this.pushDaily(now);
     this.flushPush();
+    this.sweepStale(now);
     this.scheduleAlarm();
+  }
+
+  /**
+   * Let go of sockets that pinged before and then went silent: the person's device is gone without a close (frozen
+   * phone, sleeping laptop, network switch). When the same person has a livelier socket (they came back on another
+   * page), the silent one is a ghost beside it and goes after STALE_MS. A person's only socket stays much longer
+   * (LONE_STALE_MS), so a phone in someone's pocket keeps showing them as "ไม่อยู่หน้าจอ" as before.
+   * A socket that never pinged is an old client and is left alone.
+   */
+  private sweepStale(now: number) {
+    const all = this.peers();
+    const last = (ws: WebSocket, p: Peer) =>
+      Math.max(this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0, p.seen ?? 0);
+    for (const { ws, p } of all) {
+      if (!this.ctx.getWebSocketAutoResponseTimestamp(ws)) continue;
+      const mine = last(ws, p);
+      const fresher = all.some((o) => o.ws !== ws && o.p.uid === p.uid && last(o.ws, o.p) > mine);
+      if (now - mine > (fresher ? STALE_MS : LONE_STALE_MS)) this.drop(ws, 1000);
+    }
   }
 
   private dgMessage(
@@ -3280,8 +3314,14 @@ export class SpaceDO extends DurableObject<Env> {
 
   // ---------- realtime ----------
   private peers(): { ws: WebSocket; p: Peer }[] {
-    return this.ctx.getWebSockets().map((ws) => ({ ws, p: ws.deserializeAttachment() as Peer }));
+    return this.ctx
+      .getWebSockets()
+      .filter((ws) => !this.gone.has(ws))
+      .map((ws) => ({ ws, p: ws.deserializeAttachment() as Peer }));
   }
+
+  /** Sockets already let go by `drop` (the runtime may still list them for a moment, and their close event comes later). */
+  private readonly gone = new WeakSet<WebSocket>();
 
   private nextSid(): number {
     const used = new Set(this.peers().map(({ p }) => p.sid));
@@ -3299,7 +3339,12 @@ export class SpaceDO extends DurableObject<Env> {
     const uid = req.headers.get('x-tw-uid') ?? '';
     const row = this.memberRow(uid);
     if (!house || !row || row.banned) return new Response('not a member', { status: 403 });
-    if (this.ctx.getWebSockets().length >= MAX_PEERS) return new Response('house is full', { status: 503 });
+    // The same person on the same tab again: the older socket is a ghost (it died silently, or the page reconnected
+    // before the server noticed), so it goes first and everyone gets its `leave`. Other tabs of the person stay.
+    const tabHeader = req.headers.get('x-tw-tab') ?? '';
+    const tab = TAB_ID_RE.test(tabHeader) ? tabHeader : undefined;
+    if (tab) for (const { ws, p } of this.peers()) if (p.uid === uid && p.tab === tab) this.drop(ws, 1000);
+    if (this.peers().length >= MAX_PEERS) return new Response('house is full', { status: 503 });
     const origin = req.headers.get('x-tw-origin');
     if (origin && /^https?:\/\/[^/]+$/.test(origin) && origin !== this.kv('origin')) this.setKv('origin', origin);
     // back in the house: what was counted for a push they will now read here
@@ -3334,6 +3379,8 @@ export class SpaceDO extends DurableObject<Env> {
       rwin: Date.now(),
       rcount: 0,
       lastMove: 0,
+      seen: Date.now(),
+      ...(tab ? { tab } : {}),
     };
     // a person who comes back starts standing: their old seat (kept while they were away) is let go
     if (!this.sockets(uid).some(({ p }) => p.desk)) this.sql.exec('DELETE FROM desk_sit WHERE uid = ?', uid);
@@ -3387,6 +3434,7 @@ export class SpaceDO extends DurableObject<Env> {
     const meetPass = this.meetPasses(Date.now()).get(uid);
     if (meetPass) this.send(server, { v: 1, t: 'mt.pass', ms: meetPass - Date.now() });
     this.broadcast({ v: 1, t: 'join', peer: info(peer) }, sid);
+    if (tab) this.scheduleAlarm();
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -4621,7 +4669,7 @@ export class SpaceDO extends DurableObject<Env> {
     if (typeof message !== 'string') {
       const move = decodeMove(message);
       if (!move || now - me.lastMove < MOVE_MIN_GAP_MS) return;
-      Object.assign(me, move, { lastMove: now });
+      Object.assign(me, move, { lastMove: now, seen: now });
       ws.serializeAttachment(me);
       const frame = encodeRelay(me.sid, move);
       for (const { ws: other, p } of this.peers())
@@ -4636,6 +4684,7 @@ export class SpaceDO extends DurableObject<Env> {
       if (now - me.win > 1000) Object.assign(me, { win: now, count: 0 });
       me.count += 1;
     }
+    me.seen = now;
     ws.serializeAttachment(me);
     if (me.count > MAX_MSGS_PER_SEC || me.rcount > MAX_RTC_PER_SEC)
       return this.send(ws, { v: 1, t: 'error', code: 'rate_limited' });
@@ -5302,6 +5351,9 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   private drop(ws: WebSocket, code: number) {
+    // let go once: a socket replaced or swept here still gets its close event later
+    if (this.gone.has(ws)) return;
+    this.gone.add(ws);
     const me = ws.deserializeAttachment() as Peer | null;
     try {
       ws.close(code === 1005 || code === 1006 ? 1000 : code, 'bye');
@@ -5484,6 +5536,8 @@ function info(p: Peer): PeerInfo {
     penOpen: _po,
     penFull: _pf,
     listen: _li,
+    tab: _t,
+    seen: _s,
     ...rest
   } = p;
   // sockets attached before labels existed have none

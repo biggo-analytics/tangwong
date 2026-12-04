@@ -64,6 +64,8 @@ export interface Client<T extends { t: string }> {
   ws: WebSocket;
   msgs: T[];
   bins: Uint8Array[];
+  /** How many `pong` keep-alive answers came (they are not JSON, so they are not in `msgs`). */
+  pongs: number;
   send(o: Record<string, unknown>): void;
   next<K extends T['t']>(t: K, pred?: (m: Extract<T, { t: K }>) => boolean): Promise<Extract<T, { t: K }>>;
 }
@@ -76,10 +78,12 @@ export async function connect<T extends { t: string }>(path: string, cookie: str
   const ws = res.webSocket;
   const msgs: T[] = [];
   const bins: Uint8Array[] = [];
+  const client = { pongs: 0 };
   ws.accept();
   ws.addEventListener('message', (e) => {
     const data: unknown = e.data;
-    if (typeof data === 'string') msgs.push(JSON.parse(data) as T);
+    if (data === 'pong') client.pongs += 1;
+    else if (typeof data === 'string') msgs.push(JSON.parse(data) as T);
     else if (data instanceof ArrayBuffer) bins.push(new Uint8Array(data));
     else if (ArrayBuffer.isView(data)) bins.push(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
     else if (data instanceof Blob) void data.arrayBuffer().then((b) => bins.push(new Uint8Array(b)));
@@ -88,6 +92,9 @@ export async function connect<T extends { t: string }>(path: string, cookie: str
     ws,
     msgs,
     bins,
+    get pongs() {
+      return client.pongs;
+    },
     send: (o) => ws.send(JSON.stringify({ v: 1, ...o })),
     next: (t, pred) =>
       waitFor(() => {

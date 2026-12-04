@@ -21,6 +21,7 @@ import {
   type PushInfo,
   PushSubscriptionSchema,
   ROLES,
+  TAB_ID_RE,
   TableNameSchema,
   VIDEO_ID,
 } from '@tangwong/protocol';
@@ -210,9 +211,28 @@ app.get('/api/about', (c) =>
 
 const meOf = (s: Session): Me => ({ uid: s.uid, name: s.name, look: s.look, provider: s.provider });
 
-app.get('/api/me', (c) => {
+/**
+ * The session with the saved profile of a signed-in account applied (one AccountDO read). The cookie keeps its own
+ * copy of name and look per device, so it goes stale when another device changes them. A failed read keeps the cookie.
+ */
+async function current(c: Context<App>, s: Session): Promise<Session> {
+  if (!s.provider) return s;
+  try {
+    const prof = await accounts(c).getProfile(s.uid);
+    if (!prof) return s;
+    return { ...s, name: prof.name, look: prof.look };
+  } catch {
+    return s;
+  }
+}
+
+app.get('/api/me', async (c) => {
   const s = c.get('session');
-  return c.json({ me: s ? meOf(s) : null });
+  if (!s) return c.json({ me: null });
+  const fresh = await current(c, s);
+  if (fresh.name !== s.name || JSON.stringify(fresh.look) !== JSON.stringify(s.look))
+    c.header('Set-Cookie', sessionCookie(await issueSession(c.env.SESSION_SECRET, fresh), secureCookie(c)));
+  return c.json({ me: meOf(fresh) });
 });
 
 /** Create a guest profile, or update the name and look of the current one (the uid never changes). */
@@ -429,12 +449,17 @@ app.get('/api/houses/:id/ice', async (c) => {
 app.get('/api/houses/:id/ws', async (c) => {
   if (c.req.header('Upgrade') !== 'websocket') throw fail(400, 'expected_websocket');
   const { s, id } = await member(c);
+  // a signed-in account's saved profile is the truth: another device may have changed it since this cookie was made
+  const who = await current(c, s);
+  // the tab id is optional (old clients send none); a malformed one counts as none
+  const tab = c.req.query('tab') ?? '';
   return space(c, id).fetch(
     forward(c, {
-      'x-tw-uid': s.uid,
-      'x-tw-name': encodeURIComponent(s.name),
-      'x-tw-look': JSON.stringify(s.look),
+      'x-tw-uid': who.uid,
+      'x-tw-name': encodeURIComponent(who.name),
+      'x-tw-look': JSON.stringify(who.look),
       'x-tw-origin': new URL(c.req.url).origin,
+      ...(TAB_ID_RE.test(tab) ? { 'x-tw-tab': tab } : {}),
     }),
   );
 });

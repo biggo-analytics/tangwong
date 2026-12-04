@@ -32,6 +32,16 @@ export const PROTOCOL_VERSION = 1 as const;
 export const MAX_MESSAGE_BYTES = 4096;
 /** House frames may carry WebRTC session descriptions. */
 export const MAX_SPACE_MESSAGE_BYTES = 16_384;
+/**
+ * Keep-alive of a house socket. The client sends the text `ping` every PING_MS and the house answers `pong` without
+ * waking up. A socket that pinged before but went silent for STALE_MS, while the same person has a livelier socket,
+ * is a ghost and the house lets it go (a person's only socket gets longer, see the house). Old clients never ping
+ * and are never dropped for silence.
+ */
+export const PING_MS = 25_000;
+export const STALE_MS = 90_000;
+/** The id a browser tab puts on the house socket URL (`?tab=`), so a reconnect of the same tab replaces its ghost. */
+export const TAB_ID_RE = /^[A-Za-z0-9_-]{8,40}$/;
 
 const V = v.literal(PROTOCOL_VERSION);
 const intIn = (min: number, max: number) => v.pipe(v.number(), v.integer(), v.minValue(min), v.maxValue(max));

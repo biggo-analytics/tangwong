@@ -23,6 +23,7 @@ import {
   type MusicView,
   type Note,
   type PeerInfo,
+  PING_MS,
   type Pin,
   type Reactions,
   type Role,
@@ -40,6 +41,7 @@ import {
 import { loanText } from './loans';
 import { plain } from './markdown';
 import { toast } from './store';
+import { randomKey } from './util';
 
 type WithoutV<T> = T extends unknown ? Omit<T, 'v'> : never;
 export type OutMsg = WithoutV<SpaceClientInput>;
@@ -97,6 +99,26 @@ export interface GuessLine {
   text: string;
   ok: boolean;
 }
+/**
+ * This tab's id, made once and kept for the life of the tab (a reload or a reconnect keeps it, a new tab gets its own).
+ * The house uses it to replace this tab's older socket when it reconnects, instead of showing the person twice.
+ */
+let tabId = '';
+function tabKey(): string {
+  if (tabId) return tabId;
+  try {
+    tabId = sessionStorage.getItem('tw-tab') ?? '';
+    if (!tabId) {
+      tabId = randomKey(16);
+      sessionStorage.setItem('tw-tab', tabId);
+    }
+  } catch {
+    // storage blocked: the id lasts until the page reloads
+  }
+  if (!tabId) tabId = randomKey(16);
+  return tabId;
+}
+
 const wsUrl = (path: string) => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${path}`;
 
 /**
@@ -284,6 +306,7 @@ export class HouseSession {
   private ws: WebSocket | null = null;
   private retries = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private pinger: ReturnType<typeof setInterval> | null = null;
   private stopped = false;
   private noticeId = 0;
   private guessId = 0;
@@ -296,16 +319,28 @@ export class HouseSession {
   connect() {
     this.stopped = false;
     if (this.timer) clearTimeout(this.timer);
-    const ws = new WebSocket(wsUrl(`/api/houses/${this.id}/ws`));
+    this.stopPing();
+    const ws = new WebSocket(wsUrl(`/api/houses/${this.id}/ws?tab=${tabKey()}`));
     ws.binaryType = 'arraybuffer';
     this.ws = ws;
     this.status.value = this.retries ? 'retrying' : 'connecting';
+    // The house answers `ping` with `pong`; silence from a pinging socket gets it dropped there, so keep pinging while open.
+    ws.onopen = () => {
+      if (this.ws !== ws) return;
+      this.stopPing();
+      ws.send('ping');
+      this.pinger = setInterval(() => {
+        if (ws.readyState === WebSocket.OPEN) ws.send('ping');
+      }, PING_MS);
+    };
     ws.onmessage = (e) => {
+      if (e.data === 'pong') return;
       if (typeof e.data === 'string') this.handle(JSON.parse(e.data) as SpaceServerMsg);
       else this.relay(e.data as ArrayBuffer);
     };
     ws.onclose = (e) => {
       if (this.ws !== ws) return;
+      this.stopPing();
       this.ws = null;
       if (
         this.stopped ||
@@ -343,8 +378,14 @@ export class HouseSession {
     this.connect();
   }
 
+  private stopPing() {
+    if (this.pinger) clearInterval(this.pinger);
+    this.pinger = null;
+  }
+
   close() {
     this.stopped = true;
+    this.stopPing();
     if (this.timer) clearTimeout(this.timer);
     this.ws?.close(1000);
     this.ws = null;
