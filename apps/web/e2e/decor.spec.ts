@@ -189,17 +189,15 @@ test('new catalog pieces: search by synonym, sit on a new chair, sleep on a new 
   await a.getByRole('button', { name: 'เสร็จ' }).click();
   await expect(a.locator('aside.decor')).toHaveCount(0);
 
-  // where each piece is on screen, once the camera has settled
+  // where each piece is on screen, once the camera has settled. The camera glides a share per frame, so a slow painter (WebKit
+  // on CI) can show the same spot for a while and then move on: wait for the engine's own "arrived" flag, not for two equal reads.
   const spot = async (item: string) => {
-    let last = '';
-    for (let i = 0; i < 25; i++) {
-      const m = new RegExp(`${item}:(-?\\d+),(-?\\d+)`).exec((await cv.getAttribute('data-decor-screen')) ?? '');
-      const now = m ? `${m[1]},${m[2]}` : '';
-      if (now && now === last) break;
-      last = now;
-      await a.waitForTimeout(150);
-    }
-    return last.split(',').map(Number) as [number, number];
+    // two frames first: the flag is written by the frame that moves the camera, which comes after the one that showed the sit
+    await a.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await expect(cv).toHaveAttribute('data-cam-settled', '1');
+    const m = new RegExp(`${item}:(-?\\d+),(-?\\d+)`).exec((await cv.getAttribute('data-decor-screen')) ?? '');
+    expect(m, `${item} on screen`).not.toBeNull();
+    return [Number(m![1]), Number(m![2])] as [number, number];
   };
   await expect(cv).toHaveAttribute('data-sitting', '0');
   const [cx, cy] = await spot('chair-side-red');

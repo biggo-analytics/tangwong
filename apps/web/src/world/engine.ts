@@ -4488,6 +4488,10 @@ export class World {
       this.camX += (tx - this.camX) * 0.16;
       this.camY += (ty - this.camY) * 0.16;
     }
+    // test hook: the camera has arrived. The glide moves a fixed share per frame, so on a slow painter it can stand still for
+    // a while and then go on: two equal readings of a piece's screen spot do not prove it is settled, this flag does.
+    const settled = Math.abs(tx - this.camX) < 0.3 && Math.abs(ty - this.camY) < 0.3 ? '1' : '0';
+    if (this.cv.dataset.camSettled !== settled) this.cv.dataset.camSettled = settled;
     const ox = Math.round(this.camX * S);
     const oy = Math.round(this.camY * S);
     this.ox = ox;
