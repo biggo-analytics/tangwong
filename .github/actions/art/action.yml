@@ -1,0 +1,43 @@
+# Puts the pixel art from the private repo biggo-analytics/tangwong-art into the working tree (scripts/art.mjs).
+#
+# Run it after actions/checkout and before install/build/test. It needs a read-only deploy key of tangwong-art, stored
+# as the secret ART_DEPLOY_KEY. Without the key (a pull request from a fork gets no secrets) it does nothing and the
+# build goes on with the images that are in the repository.
+name: Fetch the art
+description: Check out tangwong-art at the commit in art.lock and copy its app/ folder into the working tree.
+
+inputs:
+  ssh-key:
+    description: Deploy key (private half) with read access to biggo-analytics/tangwong-art. Empty means skip.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: No ART_DEPLOY_KEY, so the art is not fetched
+      if: inputs.ssh-key == ''
+      shell: bash
+      run: echo "::notice::ART_DEPLOY_KEY is not available (a fork's pull request, or the secret is not set). Building with the images already in the repository."
+    - name: Read the pinned tangwong-art commit
+      id: lock
+      if: inputs.ssh-key != ''
+      shell: bash
+      run: echo "sha=$(grep -v '^#' art.lock | head -n 1 | tr -d '[:space:]')" >> "$GITHUB_OUTPUT"
+    - name: Check out tangwong-art (app/ only)
+      if: inputs.ssh-key != ''
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: biggo-analytics/tangwong-art
+        ref: ${{ steps.lock.outputs.sha }}
+        ssh-key: ${{ inputs.ssh-key }}
+        path: .art-cache/tangwong-art
+        sparse-checkout: app
+        fetch-depth: 1
+        persist-credentials: false
+    - name: Copy the art into place
+      if: inputs.ssh-key != ''
+      shell: bash
+      env:
+        TANGWONG_ART_DIR: .art-cache/tangwong-art
+      run: node scripts/art.mjs

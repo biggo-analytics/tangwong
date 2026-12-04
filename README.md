@@ -254,6 +254,7 @@ SECURITY.md            Security model (Thai)
 git clone https://github.com/biggo-analytics/tangwong.git
 cd tangwong
 pnpm install
+pnpm art       # fetch the pixel art from the private repo biggo-analytics/tangwong-art (see below)
 
 # Local secrets (never commit this file)
 cp apps/worker/.dev.vars.example apps/worker/.dev.vars
@@ -265,6 +266,8 @@ pnpm dev      # Vite on http://localhost:5173 with hot reload, Worker on :8787 (
 pnpm start    # production build served by the Worker on http://localhost:8787
 ```
 
+**Pixel art.** Most of the images are LimeZu packs whose license forbids redistribution, so they live in the private repository `biggo-analytics/tangwong-art`, not here. `pnpm art` copies them into place at the commit pinned in `art.lock` (`pnpm art --update` bumps the pin, `pnpm art --check` verifies nothing is missing). Team members need read access to tangwong-art and a logged-in git (`gh auth login`); outside contributors cannot get the LimeZu art and can review code and send pull requests without running the full game. See [docs/ASSET_LICENSES.md](docs/ASSET_LICENSES.md).
+
 Open the app, choose a name and an avatar, create a house, then copy the invite link from the house.
 
 **Trying it as two people on one machine:** open `http://127.0.0.1:8787` and `http://localhost:8787` side by side. They are different origins, so each gets its own session cookie. With `pnpm start`, Chrome also offers **Install app** from the address bar.
@@ -275,19 +278,20 @@ Open the app, choose a name and an avatar, create a house, then copy the invite 
 
 Run from the repository root:
 
-| Command           | What it does                                                                                         |
-| ----------------- | ---------------------------------------------------------------------------------------------------- |
-| `pnpm dev`        | Vite dev server and `wrangler dev` together (Turborepo)                                              |
-| `pnpm start`      | Build the web app and serve it from the local Worker on port 8787                                    |
-| `pnpm build`      | Build all packages                                                                                   |
-| `pnpm lint`       | Biome lint and format check                                                                          |
-| `pnpm format`     | Apply Biome formatting                                                                               |
-| `pnpm typecheck`  | `tsc --noEmit` in every package                                                                      |
-| `pnpm test`       | Unit and integration tests in every package                                                          |
-| `pnpm e2e`        | Playwright end-to-end tests in Chrome and WebKit (starts its own Worker on port 8788, or `E2E_PORT`) |
-| `pnpm check`      | lint + typecheck + test + e2e                                                                        |
-| `pnpm smoke`      | Read-only smoke test of a deployed copy: `pnpm smoke https://<host>`                                 |
-| `pnpm run deploy` | Build the web app and `wrangler deploy` by hand (CI deploys `main` on its own)                       |
+| Command           | What it does                                                                                               |
+| ----------------- | ---------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`        | Vite dev server and `wrangler dev` together (Turborepo)                                                    |
+| `pnpm start`      | Build the web app and serve it from the local Worker on port 8787                                          |
+| `pnpm build`      | Build all packages                                                                                         |
+| `pnpm lint`       | Biome lint and format check                                                                                |
+| `pnpm format`     | Apply Biome formatting                                                                                     |
+| `pnpm typecheck`  | `tsc --noEmit` in every package                                                                            |
+| `pnpm test`       | Unit and integration tests in every package                                                                |
+| `pnpm e2e`        | Playwright end-to-end tests in Chrome and WebKit (starts its own Worker on port 8788, or `E2E_PORT`)       |
+| `pnpm check`      | lint + typecheck + test + e2e                                                                              |
+| `pnpm art`        | Copy the pixel art from the private tangwong-art repo (`--check` to verify, `--update` to bump `art.lock`) |
+| `pnpm smoke`      | Read-only smoke test of a deployed copy: `pnpm smoke https://<host>`                                       |
+| `pnpm run deploy` | Build the web app and `wrangler deploy` by hand (CI deploys `main` on its own)                             |
 
 ---
 

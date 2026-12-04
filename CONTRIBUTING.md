@@ -45,10 +45,13 @@
 git clone https://github.com/<you>/tangwong.git    # คนนอกทีม: fork ก่อน · คนในทีมที่มีสิทธิ์ write: clone repo หลักได้เลย
 cd tangwong
 pnpm install
+pnpm art       # ดึงภาพ pixel art จาก repo ส่วนตัว tangwong-art (ทำครั้งเดียวหลัง clone และเมื่อ art.lock เปลี่ยน)
 cp apps/worker/.dev.vars.example apps/worker/.dev.vars
 node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"   # ใส่เป็น SESSION_SECRET ใน .dev.vars
 pnpm dev       # http://localhost:5173 (hot reload)
 ```
+
+**ภาพ pixel art** ส่วนใหญ่มาจากชุดของ LimeZu ซึ่งแจกต่อไม่ได้ จึงเก็บใน repo ส่วนตัว `biggo-analytics/tangwong-art` `pnpm art` คัดลอกภาพมาวางในโฟลเดอร์เดิม (commit ที่ใช้ระบุใน `art.lock`, `pnpm art --update` เพื่อขยับ, `pnpm art --check` เพื่อเช็กว่าครบ) คนในทีมต้องมีสิทธิ์อ่าน tangwong-art และล็อกอิน git ไว้ (`gh auth login`) · คนนอกทีมเข้าถึงภาพของ LimeZu ไม่ได้ ดูโค้ดและส่ง PR ได้ แต่รันเกมเต็มรูปแบบในเครื่องไม่ได้ ภาพเหล่านี้อย่า commit กลับเข้า repo นี้
 
 ลองเป็นสองคนในเครื่องเดียว: `pnpm start` แล้วเปิด `http://127.0.0.1:8787` กับ `http://localhost:8787` คู่กัน (คุกกี้แยกกัน)
 

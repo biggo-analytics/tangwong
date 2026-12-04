@@ -22,3 +22,5 @@
 นอกจากชุดของแต่งบ้านและชิ้นส่วนตัวละคร LimeZu ข้างบน ไม่มีการใช้ภาพ เสียง ข้อความ หรือโลโก้จากผลิตภัณฑ์อื่น หรือจากเกมที่มีเครื่องหมายการค้า
 
 **ข้อควรระวัง:** ไฟล์ของ LimeZu แจกต่อไม่ได้ ห้ามเปิด repo นี้เป็นสาธารณะ (หรือ fork ออกไปเป็นสาธารณะ) ขณะที่มี `public/decor/limezu-16.png`, `public/rooms/limezu-rooms-16.png`, `public/chars/`, `src/art/rooms/` และ `src/art/house/` อยู่ ถ้าจะเปิดเป็นโอเพนซอร์ส ต้องย้าย atlas และชิ้นส่วนตัวละครไปเก็บที่อื่น (เช่น R2) ก่อน ส่วนต้นฉบับทั้งชุดเก็บไว้นอก repo แล้วสร้าง atlas ด้วย `LIMEZU_DIR=... node apps/web/scripts/decor.mjs` และ `LIMEZU_DIR=... node apps/web/scripts/rooms.mjs`
+
+**ที่เก็บภาพ:** ภาพทั้งหมดที่ใช้ใน build (รวมของ LimeZu) เก็บใน repo ส่วนตัว `biggo-analytics/tangwong-art` (โฟลเดอร์ `app/` ซ้อนพาธเดียวกับ repo นี้) ส่วนแพ็กต้นฉบับ LimeZu อยู่ที่ `limezu/` ของ repo นั้น `pnpm art` (`scripts/art.mjs`, commit ที่ใช้ระบุใน `art.lock`) คัดลอกภาพมาวางตอนตั้งเครื่องและใน CI คนในทีมต้องมีสิทธิ์อ่าน tangwong-art คนนอกทีมไม่ได้ภาพของ LimeZu
