@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { closePeople, onboard, person } from './helpers';
+import { closePeople, gamesTab, onboard, person } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -92,7 +92,7 @@ test('two friends meet in a house: invite, presence, chat, board, schedule, voic
   expect(audio).toBe(true);
 
   // a round of pok deng: B sits as dealer with a bot, plays to the end
-  await b.getByRole('button', { name: 'ตั้งวง' }).click();
+  await b.getByRole('button', { name: 'ตั้งวง', exact: true }).click();
   await b
     .getByRole('dialog', { name: 'เกม' })
     .getByRole('button', { name: /^เล่นป๊อกเด้ง/ })
@@ -115,6 +115,7 @@ test('two friends meet in a house: invite, presence, chat, board, schedule, voic
   await expect(b.getByText('✓ ลำดับไพ่ตรงกับค่าล็อก')).toBeVisible();
   await b.keyboard.press('Escape');
   // A sees the table summary in the house
+  await gamesTab(a);
   await expect(a.locator('.wong').first()).toContainText('แพรว');
   await b.getByRole('button', { name: 'ลุกจากวง' }).click();
 

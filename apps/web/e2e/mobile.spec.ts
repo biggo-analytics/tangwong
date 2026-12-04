@@ -1,5 +1,5 @@
 import { type Browser, type BrowserContext, devices, expect, type Locator, type Page, test } from '@playwright/test';
-import { closePeople, onboard, person } from './helpers';
+import { closePeople, gamesTab, onboard, person } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -113,6 +113,7 @@ test('card tables fit a phone: Pok Deng hands never overlap, Dummy hand stays on
   const p = await phoneHouse(browser, errors);
 
   await p.getByRole('button', { name: /เมนูบ้าน/ }).click();
+  await gamesTab(p);
   await p.locator('article.wong', { hasText: 'ป๊อกเด้ง' }).getByRole('button', { name: 'เข้าวง' }).click();
   await p.getByRole('button', { name: /นั่งลงเล่น/ }).click();
   await p.getByRole('button', { name: 'เติมบอท' }).first().click();
@@ -134,6 +135,7 @@ test('card tables fit a phone: Pok Deng hands never overlap, Dummy hand stays on
   await p.getByRole('button', { name: 'ลุกจากวง' }).click();
 
   await p.getByRole('button', { name: /เมนูบ้าน/ }).click();
+  await gamesTab(p);
   await p.locator('article.wong', { hasText: 'ดัมมี่' }).getByRole('button', { name: 'เข้าวง' }).click();
   const t = p.getByRole('region', { name: 'วงดัมมี่' });
   await t.getByRole('button', { name: 'นั่งที่นี่' }).first().click();

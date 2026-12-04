@@ -1,5 +1,5 @@
 import { type Browser, devices, expect, type Locator, test } from '@playwright/test';
-import { closePeople, houseTool, onboard, person, twoInHouse } from './helpers';
+import { closePeople, gamesTab, houseTool, onboard, person, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -19,6 +19,7 @@ test('the owner opens a หมากรุกไทย table, plays the bot, and
   await expect(manager.locator('.tlist li', { hasText: 'วงหมากรุกไทย' })).toContainText('ชนะก่อน 1 กระดาน');
   await p.keyboard.press('Escape');
 
+  await gamesTab(p);
   await p.getByRole('button', { name: 'เข้าวงหมากรุกไทย' }).click();
   const table = p.getByRole('region', { name: 'วงหมากรุกไทย' });
   await expect(table.getByRole('heading', { name: 'วงหมากรุกไทย' })).toBeVisible();
@@ -78,6 +79,7 @@ test('the owner opens a หมากรุกไทย table, plays the bot, and
   await expect(table.getByRole('button', { name: 'เริ่มนับ' })).toHaveCount(0);
 
   // the friend opens the same table from the house: the live board, read-only (both seats are taken)
+  await gamesTab(friend);
   await friend.getByRole('button', { name: 'เข้าวงหมากรุกไทย' }).click();
   const watch = friend.getByRole('region', { name: 'วงหมากรุกไทย' });
   await expect(watch).toBeVisible();
@@ -123,6 +125,7 @@ test('the OX spot offers หมากรุกไทย and opens its table', as
   await p.getByLabel('ชื่อบ้าน').fill('บ้านเลือกหมากรุกไทย');
   await p.getByRole('button', { name: 'สร้างบ้าน' }).click();
   await expect(p.getByText('เชื่อมต่อแล้ว')).toBeVisible();
+  await gamesTab(p);
   await p.locator('[data-room="checkers"]').getByRole('button', { name: 'เข้าวง', exact: true }).click();
   const pick = p.getByRole('dialog', { name: 'เล่นเกมอะไรดี' });
   await expect(pick).toContainText('หมากรุกสากล');
@@ -167,6 +170,7 @@ test('the หมากรุกไทย table fits a phone: the whole board, bo
   });
   expect(made).toBe(201);
   await p.getByRole('button', { name: /เมนูบ้าน/ }).click();
+  await gamesTab(p);
   await p.locator('article.wong', { hasText: 'หมากรุกไทย' }).getByRole('button', { name: 'เข้าวง' }).click();
   const table = p.getByRole('region', { name: 'วงหมากรุกไทย' });
   await table.getByRole('button', { name: 'นั่งตรงนี้' }).first().click();

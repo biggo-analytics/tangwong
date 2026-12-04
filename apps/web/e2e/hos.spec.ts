@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { closePeople, houseTool, onboard, person } from './helpers';
+import { closePeople, gamesTab, houseTool, onboard, person } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -23,6 +23,7 @@ test('the owner opens a ฮอส table, makes a move and the bot replies', asyn
   await expect(manager.locator('.tlist li', { hasText: 'วงหมากฮอส' })).toContainText('ชนะก่อน 1 กระดาน');
   await p.keyboard.press('Escape');
 
+  await gamesTab(p);
   await p.getByRole('button', { name: 'เข้าวงหมากฮอส' }).click();
   const table = p.getByRole('region', { name: 'วงหมากฮอส' });
   await expect(table.getByRole('heading', { name: 'วงหมากฮอส' })).toBeVisible();
@@ -66,6 +67,7 @@ test('the OX spot offers a choice of games and opens a ฮอส table', async (
   await p.getByLabel('ชื่อบ้าน').fill('บ้านเลือกเกม');
   await p.getByRole('button', { name: 'สร้างบ้าน' }).click();
   await expect(p.getByText('เชื่อมต่อแล้ว')).toBeVisible();
+  await gamesTab(p);
   await p.locator('[data-room="checkers"]').getByRole('button', { name: 'เข้าวง', exact: true }).click();
   const pick = p.getByRole('dialog', { name: 'เล่นเกมอะไรดี' });
   await expect(pick).toContainText('โอเอ็กซ์');

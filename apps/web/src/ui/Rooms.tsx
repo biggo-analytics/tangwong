@@ -107,11 +107,15 @@ export function PrivateRoomCard(props: {
 
   return (
     <section class={`prow ${mine ? 'mine' : ''}`} data-room={`rm${room.id}`} data-priv={room.id}>
-      <div class="prow-t">
-        <span class="prow-n">
+      {/* one line: name and small note, then a text link for the main action, then the menu */}
+      <div class="prow-l">
+        <div class="prow-n">
           <Icon name="bed" />
-          <b>{title}</b>
-        </span>
+          <div class="prow-tx">
+            <b>{title}</b>
+            <small>{desc}</small>
+          </div>
+        </div>
         {mine ? (
           <span class="chip ok">ห้องของฉัน</span>
         ) : vacant ? (
@@ -122,41 +126,37 @@ export function PrivateRoomCard(props: {
             ล็อก
           </span>
         ) : null}
-      </div>
-      <div class="prow-d">{desc}</div>
-      <div class="prow-a">
         {vacant ? (
           <ConfirmButton
-            class="btn sm primary"
-            label="จองห้องนี้"
+            class="lnk"
+            label="จอง"
+            aria={`จอง${title}`}
             confirm={myRoom ? 'ย้ายมาห้องนี้ ปล่อยห้องเดิม?' : 'ยืนยันจอง'}
             onConfirm={() => own(house, room.id, 'claim', myRoom ? { swap: true } : {})}
           />
         ) : mine || !room.locked ? (
-          <button type="button" class="btn sm primary" onClick={props.onGo}>
+          <button type="button" class="lnk" onClick={props.onGo}>
             เข้าห้อง
           </button>
         ) : (
-          <button type="button" class="btn sm primary" onClick={knock}>
-            <Icon name="knock" />
+          <button type="button" class="lnk" onClick={knock}>
             เคาะประตู
           </button>
         )}
         {mine && (
           <button
             type="button"
-            class="btn sm"
+            class="lnk"
             onClick={() => own(house, room.id, room.locked ? 'unlock' : 'lock')}
             aria-label={room.locked ? 'ปลดล็อก' : 'ล็อก'}
           >
-            <Icon name={room.locked ? 'unlock' : 'lock'} />
             {room.locked ? 'ปลดล็อก' : 'ล็อก'}
           </button>
         )}
         {(mine || staff) && (
           <button
             type="button"
-            class="btn sm"
+            class="lnk dots"
             aria-label="เมนูของห้อง"
             aria-expanded={menu !== ''}
             onClick={() => (menu ? close() : setMenu('main'))}

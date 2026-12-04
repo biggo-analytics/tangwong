@@ -185,7 +185,7 @@ test('a locked door stays shut and solid, and walking into it shows the knock ca
   const cvB = b.locator('#wc');
   await placeRoom(a, cv, cvB);
   const rowA = a.locator('[data-priv="1"]');
-  await rowA.getByRole('button', { name: 'จองห้องนี้' }).click();
+  await rowA.getByRole('button', { name: /^จองห้อง/ }).click();
   await rowA.getByRole('button', { name: 'ยืนยันจอง' }).click();
   await expect(cvB).toHaveAttribute('data-plates', '1:open:ห้องของต้น');
   await rowA.getByRole('button', { name: 'ล็อก', exact: true }).click();

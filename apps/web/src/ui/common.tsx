@@ -140,7 +140,14 @@ export function Toggle(props: { label: string; checked: boolean; onChange: (v: b
 }
 
 /** Two-step button instead of a blocking confirm() dialog: the first press arms it for a few seconds. */
-export function ConfirmButton(props: { label: string; confirm: string; class?: string; onConfirm: () => void }) {
+export function ConfirmButton(props: {
+  label: string;
+  confirm: string;
+  class?: string;
+  /** Spoken name while the visible label is short (the confirm text names itself once armed). */
+  aria?: string;
+  onConfirm: () => void;
+}) {
   const [armed, setArmed] = useState(false);
   useEffect(() => {
     if (!armed) return;
@@ -151,6 +158,7 @@ export function ConfirmButton(props: { label: string; confirm: string; class?: s
     <button
       type="button"
       class={`${props.class ?? 'btn sm'} ${armed ? 'armed' : ''}`}
+      aria-label={armed ? undefined : props.aria}
       onClick={() => {
         if (armed) {
           setArmed(false);

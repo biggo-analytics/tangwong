@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { closePeople, houseTool, onboard, person } from './helpers';
+import { closePeople, gamesTab, houseTool, onboard, person } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -24,6 +24,7 @@ test('the owner opens an XO table and plays a game against the bot', async ({ br
   await expect(manager.locator('.tlist li', { hasText: 'วงโอเอ็กซ์ 2' })).toContainText('ชนะก่อน 1 กระดาน');
   await p.keyboard.press('Escape');
 
+  await gamesTab(p);
   await p.getByRole('button', { name: 'เข้าวงโอเอ็กซ์ 2' }).click();
   const table = p.getByRole('region', { name: 'วงโอเอ็กซ์' });
   await expect(table.getByRole('heading', { name: 'วงโอเอ็กซ์' })).toBeVisible();
@@ -53,6 +54,7 @@ test('the owner opens an XO table and plays a game against the bot', async ({ br
   await expect(p.getByRole('dialog', { name: 'ตั้งค่าวง' })).toContainText('ชนะแมตช์');
   await p.keyboard.press('Escape');
   await table.getByRole('button', { name: 'ลุกจากวง' }).click();
+  await gamesTab(p);
   await expect(p.locator('article.wong', { hasText: 'วงโอเอ็กซ์ 2' })).toContainText('ตาที่ 1');
   expect(errors.filter((e) => !/404|Failed to load resource/.test(e))).toEqual([]);
 });

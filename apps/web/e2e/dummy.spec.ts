@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { closePeople, onboard, person } from './helpers';
+import { closePeople, gamesTab, onboard, person } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -12,6 +12,7 @@ test('play Dummy against a bot: deal, draw, discard, bot turn', async ({ browser
   await a.getByRole('button', { name: 'สร้างบ้าน' }).click();
   await expect(a.getByText('เชื่อมต่อแล้ว')).toBeVisible();
 
+  await gamesTab(a);
   await a.locator('article.wong', { hasText: 'ดัมมี่' }).getByRole('button', { name: 'เข้าวง' }).click();
   const t = a.getByRole('region', { name: 'วงดัมมี่' });
   await expect(t.getByRole('heading', { name: 'วงดัมมี่' })).toBeVisible();
@@ -69,6 +70,7 @@ test('play Dummy against a bot: deal, draw, discard, bot turn', async ({ browser
   const afterDraw = await order();
   expect(afterDraw.slice(0, 11)).toEqual(dragged);
   await a.reload();
+  await gamesTab(a);
   await a.locator('article.wong', { hasText: 'ดัมมี่' }).getByRole('button', { name: 'เข้าวง' }).click();
   await expect(hand).toHaveCount(12);
   expect(await order()).toEqual(afterDraw);

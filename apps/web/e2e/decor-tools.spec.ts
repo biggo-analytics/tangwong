@@ -1,6 +1,6 @@
 import { type Browser, expect, type Locator, type Page, test } from '@playwright/test';
 import { isDeskItem, prefabById, roomFloor } from '@tangwong/protocol';
-import { closePeople, houseTool, lineUp, onboard, person, settledView } from './helpers';
+import { closePeople, gamesTab, houseTool, lineUp, onboard, person, settledView } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -481,6 +481,7 @@ test('hover on a chess piece: a gold outline follows the sprite, not the stretch
   await editor.getByRole('button', { name: 'เปิดวง' }).click();
   await expect(manager.locator('.tlist li', { hasText: 'วงหมากรุกสากล' })).toBeVisible();
   await p.keyboard.press('Escape');
+  await gamesTab(p);
   await p.getByRole('button', { name: 'เข้าวงหมากรุกสากล' }).click();
   const table = p.getByRole('region', { name: 'วงหมากรุกสากล' });
   await table.getByRole('button', { name: 'นั่งตรงนี้' }).first().click();

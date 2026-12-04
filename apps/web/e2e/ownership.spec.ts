@@ -110,13 +110,15 @@ test('room ownership: claim, name plate, lock, knock at the door, let in, stay, 
   await expect(rowB).toContainText('ยังไม่มีเจ้าของ');
 
   // A takes it in one tap and a confirm; the plate reads "ห้องของต้น" for both
-  await rowA.getByRole('button', { name: 'จองห้องนี้' }).click();
+  // the card is one line: a small "จอง" link (named after the room for screen readers), then the menu
+  await expect(rowA.getByRole('button', { name: /^จองห้อง/ })).toHaveText('จอง');
+  await rowA.getByRole('button', { name: /^จองห้อง/ }).click();
   await rowA.getByRole('button', { name: 'ยืนยันจอง' }).click();
   await expect(cv).toHaveAttribute('data-plates', '1:open:ห้องของต้น');
   await expect(cvB).toHaveAttribute('data-plates', '1:open:ห้องของต้น');
   await expect(rowA).toContainText('ห้องของฉัน');
   // another member cannot take it
-  await expect(rowB.getByRole('button', { name: 'จองห้องนี้' })).toHaveCount(0);
+  await expect(rowB.getByRole('button', { name: /^จองห้อง/ })).toHaveCount(0);
   // the owner locks it from the room list
   await rowA.getByRole('button', { name: 'ล็อก', exact: true }).click();
   await expect(cv).toHaveAttribute('data-plates', '1:locked:ห้องของต้น');
@@ -178,6 +180,12 @@ test('room ownership: claim, name plate, lock, knock at the door, let in, stay, 
   // the owner's own menu (the ⋯ of the room card)
   await rowA.getByRole('button', { name: 'เมนูของห้อง' }).click();
   await expect(rowA.getByRole('menu')).toContainText('ปล่อยห้อง');
+  // the menu opens inside the card, under its top line (not floating somewhere on the page)
+  const rowBox = (await rowA.boundingBox())!;
+  const menuBox = (await rowA.getByRole('menu').boundingBox())!;
+  expect(menuBox.y).toBeGreaterThan(rowBox.y);
+  expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(rowBox.y + rowBox.height + 1);
+  expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width + 1);
   // one menu item for handing the room over, whatever the old names were
   await expect(rowA.getByRole('menuitem', { name: /ยกห้องให้/ })).toHaveCount(1);
   await expect(rowA.getByRole('menu')).not.toContainText('โอนให้');
@@ -231,7 +239,7 @@ test('the name plate is tappable: a card to reserve, lock and knock right at the
   await tapPlate(a);
   const card = a.locator('[data-plate-card="1"]');
   await expect(card).toContainText('ว่าง');
-  await card.getByRole('button', { name: 'จองห้องนี้' }).click();
+  await card.getByRole('button', { name: /^จองห้อง/ }).click();
   await card.getByRole('button', { name: 'ยืนยันจอง' }).click();
   await expect(cv).toHaveAttribute('data-plates', '1:open:ห้องของต้น');
   await expect(card).toContainText('ห้องของฉัน');

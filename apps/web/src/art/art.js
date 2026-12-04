@@ -128,6 +128,7 @@ Object.assign(STROKE,{
  swap:'<path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/>',
  brush:'<path d="M4 20c3 0 4-1 4-3a3 3 0 0 1 3-3l8-8a2 2 0 0 0-3-3l-8 8a3 3 0 0 1-3 3c-2 0-3 1-3 6z"/>',
  bed:'<path d="M3 18V6M3 14h18v4M21 14v-3a3 3 0 0 0-3-3h-7v6"/>',
+ house:'<path d="M3.5 11.5L12 4l8.5 7.5M6 10v10h12V10M10 20v-5.5h4V20"/>',
  squeeze:'<path d="M6 3.5h9a2 2 0 0 1 2 2V14l-6 6.5H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2z"/><path d="M17 14h-4a2 2 0 0 0-2 2v4.5"/>',
 });
 /* ---------- pixel helpers ---------- */

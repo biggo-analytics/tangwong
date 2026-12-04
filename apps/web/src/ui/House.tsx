@@ -131,6 +131,8 @@ const roomName = (zone: string) =>
         (isRoomZone(zone) ? builtRooms.find((r) => roomZone(r.id) === zone)?.name || `ห้อง ${zone.slice(2)}` : null) ??
         A.UNDER.name);
 
+type SideTab = 'ห้อง' | 'วงเกม';
+
 /** Mobile browsers have no screen capture; hide the button there. */
 const CAN_SHARE_SCREEN = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
 
@@ -275,6 +277,12 @@ function HouseShell({ view }: { view: HouseView }) {
   }, []);
   /** Side drawer on narrow screens (the rail and side panel are hidden there). */
   const sideOpen = useSignal(false);
+  // which list the side panel shows: the rooms and people, or the game tables; remembered per device
+  const sideTab = useSignal<SideTab>(storeGet<string>('tw-sidetab', 'ห้อง') === 'วงเกม' ? 'วงเกม' : 'ห้อง');
+  const pickSideTab = (t: SideTab) => {
+    sideTab.value = t;
+    storeSet('tw-sidetab', t);
+  };
   const worldRef = useRef<World | null>(null);
   /** Sit at a game piece's chair (set below, where the tables are known): the world's double click on a chair calls it. */
   const sitSetRef = useRef<((id: number, want?: number) => void) | null>(null);
@@ -1285,6 +1293,20 @@ function HouseShell({ view }: { view: HouseView }) {
    * (the spy sofa set) is listed only while a round is running, so the others can join or watch from the list.
    */
   const partyTables = tablesLive.filter((t) => !spotActOf(t.game) && (!setTableIds.has(t.table) || t.live));
+  /** The game of a room (spot) with the tables it lists: the first house's game spots, and the lawn that offers several games. */
+  const gameAt = (zid: string) => {
+    const area = A.GAME_AREAS.find((z) => z.id === zid);
+    const act = A.ZONES.find((z) => z.id === zid)?.act ?? area?.act;
+    const game = act ? installedAtSpot(act) : null;
+    const here = act ? gamesAtSpot(act) : [];
+    const tables = game
+      ? tablesLive.filter((t) => (here.length > 1 ? here : [game]).some((g) => g.module.id === t.game))
+      : [];
+    return { area, act, game, here, tables };
+  };
+  /** Every table the วงเกม tab lists (the green badge counts those with someone sitting). */
+  const listedTables = [...rooms.flatMap((zid) => gameAt(zid).tables), ...partyTables];
+  const playing = listedTables.filter((t) => t.players.length > 0).length;
   const offline = members.value.filter((m) => m.uid !== self.uid && !ents.some((e) => e.uid === m.uid));
   const myPid = ensurePerson(self.uid, self.name, self.look);
   const loanOffers = myLoans.value?.house === view.id ? offersFor(self.uid, myLoans.value.list).length : 0;
@@ -1295,6 +1317,27 @@ function HouseShell({ view }: { view: HouseView }) {
         <button type="button" class="home-btn" aria-label="กลับหน้าแรก" title="กลับหน้าแรก" onClick={() => navigate('/')}>
           <span>{view.name.slice(0, 2)}</span>
           <i class="online">{online}</i>
+        </button>
+        {/* the first two are tabs of the side panel (what it lists); the others open their own window */}
+        <button
+          type="button"
+          class={`rail-btn${sideTab.value === 'ห้อง' ? ' on' : ''}`}
+          aria-pressed={sideTab.value === 'ห้อง'}
+          onClick={() => pickSideTab('ห้อง')}
+        >
+          <Icon name="house" />
+          <small>ห้อง</small>
+        </button>
+        <button
+          type="button"
+          class={`rail-btn${sideTab.value === 'วงเกม' ? ' on' : ''}`}
+          aria-pressed={sideTab.value === 'วงเกม'}
+          aria-label={playing > 0 ? `วงเกม ${playing} วงมีคนเล่น` : 'วงเกม'}
+          onClick={() => pickSideTab('วงเกม')}
+        >
+          <Icon name="cards" />
+          <small>วงเกม</small>
+          {playing > 0 && <i class="nbadge ok">{playing}</i>}
         </button>
         <button type="button" class="rail-btn" onClick={() => (modal.value = 'sched')}>
           <Icon name="calendar" />
@@ -1347,6 +1390,27 @@ function HouseShell({ view }: { view: HouseView }) {
           </button>
         </header>
         <nav class="side-nav" aria-label="เมนูบ้าน (มือถือ)">
+          {/* the rail is hidden on a phone: its two tabs live here, and the drawer stays open so the list shows at once */}
+          <button
+            type="button"
+            class={sideTab.value === 'ห้อง' ? 'on' : ''}
+            aria-pressed={sideTab.value === 'ห้อง'}
+            onClick={() => pickSideTab('ห้อง')}
+          >
+            <Icon name="house" />
+            <small>ห้อง</small>
+          </button>
+          <button
+            type="button"
+            class={sideTab.value === 'วงเกม' ? 'on' : ''}
+            aria-pressed={sideTab.value === 'วงเกม'}
+            aria-label={playing > 0 ? `วงเกม ${playing} วงมีคนเล่น` : 'วงเกม'}
+            onClick={() => pickSideTab('วงเกม')}
+          >
+            <Icon name="cards" />
+            <small>วงเกม</small>
+            {playing > 0 && <i class="nbadge ok">{playing}</i>}
+          </button>
           {(
             [
               ['sched', 'calendar', 'นัดวง'],
@@ -1370,165 +1434,189 @@ function HouseShell({ view }: { view: HouseView }) {
           ))}
         </nav>
         <div class="side-scroll" ref={sideRef}>
-          <NextEvent house={house} onOpen={() => (modal.value = 'sched')} />
-          <div class="side-h">
-            <h2>ห้อง</h2>
-            <ManageMenu
-              acts={[
-                canFurnish && {
-                  icon: 'star',
-                  label: 'แต่งบ้าน',
-                  hint: 'วางของ ย้ายของ',
-                  run: () => {
-                    // on phones the side drawer covers the map: close it so there is floor to place on
-                    sideOpen.value = false;
-                    setBuildOpen(false);
-                    setDecorOpen(true);
-                  },
-                },
-                canDecorate && {
-                  icon: 'door',
-                  label: 'สร้างห้อง',
-                  hint: 'ตั้งห้องใหม่ ปรับขนาดห้อง',
-                  run: () => {
-                    sideOpen.value = false;
-                    setDecorOpen(false);
-                    setBuildOpen(true);
-                  },
-                },
-                isStaff(role) && {
-                  icon: 'cards',
-                  label: 'จัดวง',
-                  hint: 'เพิ่ม ลบ ตั้งกติกาวงเกม',
-                  run: () => (modal.value = 'tables'),
-                },
-              ]}
-            />
-          </div>
-          {rooms.map((zid) => {
-            const people = byRoom.get(zid);
-            const list = people ? roomPeople(zid, people) : null;
-            if (zid === MEET_ZONE)
-              return (
-                <div class="room-block" key={zid} data-room={zid}>
-                  <MeetCard
-                    house={house}
-                    here={inMeeting}
-                    mode={meetMode.value}
-                    staff={isStaff(role)}
-                    onEnter={enterMeeting}
-                    onLock={lockMeeting}
-                    onKnock={() => {
-                      sideOpen.value = false;
-                      knockMeeting(house);
-                    }}
-                  />
-                  {list}
-                </div>
-              );
-            const priv = isRoomZone(zid) ? layoutNow.rooms.find((r) => roomZone(r.id) === zid && r.priv) : undefined;
-            if (priv)
-              return (
-                <div class="room-block" key={zid}>
-                  <PrivateRoomCard
-                    house={house}
-                    room={priv}
-                    members={members.value}
-                    here={roomOf(zone.id) === zid}
-                    inside={people ?? []}
-                    staff={isStaff(role)}
-                    myUid={self.uid}
-                    onGo={() => goRoom(zid)}
-                  />
-                </div>
-              );
-            const area = A.GAME_AREAS.find((z) => z.id === zid);
-            const act = A.ZONES.find((z) => z.id === zid)?.act ?? area?.act;
-            const game = act ? installedAtSpot(act) : null;
-            const here = act ? gamesAtSpot(act) : [];
-            const tables = game
-              ? tablesLive.filter((t) => (here.length > 1 ? here : [game]).some((g) => g.module.id === t.game))
-              : [];
-            if (tables.length)
-              return (
-                <div class="room-block" key={zid} data-room={zid}>
-                  {tables.map((t) => (
+          {sideTab.value === 'วงเกม' ? (
+            <>
+              <div class="side-h">
+                <h2>วงเกม</h2>
+              </div>
+              {listedTables.length === 0 && <p class="side-empty">ยังไม่มีวงที่เปิดอยู่</p>}
+              {rooms.map((zid) => {
+                const { act, game, here, tables } = gameAt(zid);
+                if (!game) return null;
+                const room = roomName(zid);
+                // a spot that offers several games (the OX lawn) keeps its way to the other games and to a new table
+                const join = (
+                  <span class="room-acts">
+                    <button
+                      type="button"
+                      class="btn xs primary"
+                      onClick={() => (here.length > 1 && act ? openSpot(act) : openGame(game.module.id))}
+                    >
+                      เข้าวง
+                    </button>
+                  </span>
+                );
+                if (tables.length)
+                  return (
+                    <div class="room-block" key={zid} data-room={zid}>
+                      {tables.map((t) => (
+                        <TableCard key={t.table} t={t} room={room} onEnter={() => enter(t)} />
+                      ))}
+                      {here.length > 1 && act && join}
+                    </div>
+                  );
+                return (
+                  <div class="room-empty" key={zid} data-room={zid}>
+                    <span class="room-go">
+                      <b>{game.module.name}</b>
+                      <small> · {room} · ว่าง</small>
+                    </span>
+                    {join}
+                  </div>
+                );
+              })}
+              {partyTables.length > 0 && (
+                <div class="room-block" data-room="party">
+                  {partyTables.map((t) => (
                     <TableCard key={t.table} t={t} onEnter={() => enter(t)} />
                   ))}
-                  {/* a spot that offers several games (the OX lawn) keeps its way to the other games and to a new table */}
-                  {here.length > 1 && act && (
-                    <span class="room-acts">
-                      <button type="button" class="btn xs primary" onClick={() => openSpot(act)}>
-                        เข้าวง
-                      </button>
-                    </span>
-                  )}
-                  {list}
                 </div>
-              );
-            const name = (
+              )}
               <button
                 type="button"
-                class="room-go"
-                title={area ? `เข้า${roomName(zid)}` : `ไปที่${roomName(zid)}`}
-                onClick={() =>
-                  area && game ? (here.length > 1 && act ? openSpot(act) : openGame(game.module.id)) : goRoom(zid)
-                }
+                class="btn block"
+                onClick={() => {
+                  sideOpen.value = false;
+                  modal.value = 'games';
+                }}
               >
-                {people ? <b>{roomName(zid)}</b> : roomName(zid)}
-                {zid === 'whisper' && whisperLocker && <Icon name="lock" />}
+                <Icon name="plus" />
+                ตั้งวงใหม่
               </button>
-            );
-            const join = game && (
-              <span class="room-acts">
-                <button
-                  type="button"
-                  class="btn xs primary"
-                  onClick={() => (here.length > 1 && act ? openSpot(act) : openGame(game.module.id))}
-                >
-                  เข้าวง
-                </button>
-              </span>
-            );
-            if (!people)
-              return (
-                <div class="room-empty" key={zid} data-room={zid}>
-                  {name}
-                  {join}
-                </div>
-              );
-            return (
-              <section class="room on" key={zid} data-room={zid}>
-                <div class="room-head">
-                  {name}
-                  <span class="room-n">{people.length + (roomOf(zone.id) === zid ? 1 : 0)} คน</span>
-                  {join}
-                </div>
-                {list}
-              </section>
-            );
-          })}
-          {partyTables.length > 0 && (
-            <div class="room-block" data-room="party">
-              {partyTables.map((t) => (
-                <TableCard key={t.table} t={t} onEnter={() => enter(t)} />
-              ))}
-            </div>
-          )}
-          {offline.length > 0 && (
+            </>
+          ) : (
             <>
-              <h2>ไม่ได้ออนไลน์</h2>
-              <ul class="people dim">
-                {offline.map((m) => (
-                  <li class="person" key={m.uid}>
-                    <Portrait pid={ensurePerson(m.uid, m.name, m.look)} />
-                    <div class="pinfo">
-                      <b>{m.name}</b>
-                      <span>{m.role === 'owner' ? 'เจ้าของบ้าน' : 'สมาชิก'}</span>
+              <NextEvent house={house} onOpen={() => (modal.value = 'sched')} />
+              <div class="side-h">
+                <h2>ห้อง</h2>
+                <ManageMenu
+                  acts={[
+                    canFurnish && {
+                      icon: 'star',
+                      label: 'แต่งบ้าน',
+                      hint: 'วางของ ย้ายของ',
+                      run: () => {
+                        // on phones the side drawer covers the map: close it so there is floor to place on
+                        sideOpen.value = false;
+                        setBuildOpen(false);
+                        setDecorOpen(true);
+                      },
+                    },
+                    canDecorate && {
+                      icon: 'door',
+                      label: 'สร้างห้อง',
+                      hint: 'ตั้งห้องใหม่ ปรับขนาดห้อง',
+                      run: () => {
+                        sideOpen.value = false;
+                        setDecorOpen(false);
+                        setBuildOpen(true);
+                      },
+                    },
+                    isStaff(role) && {
+                      icon: 'cards',
+                      label: 'จัดวง',
+                      hint: 'เพิ่ม ลบ ตั้งกติกาวงเกม',
+                      run: () => (modal.value = 'tables'),
+                    },
+                  ]}
+                />
+              </div>
+              {rooms.map((zid) => {
+                const people = byRoom.get(zid);
+                const list = people ? roomPeople(zid, people) : null;
+                if (zid === MEET_ZONE)
+                  return (
+                    <div class="room-block" key={zid} data-room={zid}>
+                      <MeetCard
+                        house={house}
+                        here={inMeeting}
+                        mode={meetMode.value}
+                        staff={isStaff(role)}
+                        onEnter={enterMeeting}
+                        onLock={lockMeeting}
+                        onKnock={() => {
+                          sideOpen.value = false;
+                          knockMeeting(house);
+                        }}
+                      />
+                      {list}
                     </div>
-                  </li>
-                ))}
-              </ul>
+                  );
+                const priv = isRoomZone(zid)
+                  ? layoutNow.rooms.find((r) => roomZone(r.id) === zid && r.priv)
+                  : undefined;
+                if (priv)
+                  return (
+                    <div class="room-block" key={zid}>
+                      <PrivateRoomCard
+                        house={house}
+                        room={priv}
+                        members={members.value}
+                        here={roomOf(zone.id) === zid}
+                        inside={people ?? []}
+                        staff={isStaff(role)}
+                        myUid={self.uid}
+                        onGo={() => goRoom(zid)}
+                      />
+                    </div>
+                  );
+                // the game tables of a room are listed in the วงเกม tab; here the room is only its name and who is in it
+                const { area, act, game, here } = gameAt(zid);
+                const name = (
+                  <button
+                    type="button"
+                    class="room-go"
+                    title={area ? `เข้า${roomName(zid)}` : `ไปที่${roomName(zid)}`}
+                    onClick={() =>
+                      area && game ? (here.length > 1 && act ? openSpot(act) : openGame(game.module.id)) : goRoom(zid)
+                    }
+                  >
+                    {people ? <b>{roomName(zid)}</b> : roomName(zid)}
+                    {zid === 'whisper' && whisperLocker && <Icon name="lock" />}
+                  </button>
+                );
+                if (!people)
+                  return (
+                    <div class="room-empty" key={zid} data-room={zid}>
+                      {name}
+                    </div>
+                  );
+                return (
+                  <section class="room on" key={zid} data-room={zid}>
+                    <div class="room-head">
+                      {name}
+                      <span class="room-n">{people.length + (roomOf(zone.id) === zid ? 1 : 0)} คน</span>
+                    </div>
+                    {list}
+                  </section>
+                );
+              })}
+              {offline.length > 0 && (
+                <>
+                  <h2>ไม่ได้ออนไลน์</h2>
+                  <ul class="people dim">
+                    {offline.map((m) => (
+                      <li class="person" key={m.uid}>
+                        <Portrait pid={ensurePerson(m.uid, m.name, m.look)} />
+                        <div class="pinfo">
+                          <b>{m.name}</b>
+                          <span>{m.role === 'owner' ? 'เจ้าของบ้าน' : 'สมาชิก'}</span>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
             </>
           )}
         </div>

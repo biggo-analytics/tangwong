@@ -5,7 +5,7 @@ test.afterEach(closePeople);
 
 /** Walk up to the Pok Deng mat (the house runs one Pok Deng table, so there is no table picker). */
 async function openPokDeng(p: Page) {
-  await p.getByRole('button', { name: 'ตั้งวง' }).click();
+  await p.getByRole('button', { name: 'ตั้งวง', exact: true }).click();
   await p
     .getByRole('dialog', { name: 'เกม' })
     .getByRole('button', { name: /^เล่นป๊อกเด้ง/ })

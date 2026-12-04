@@ -2075,7 +2075,7 @@ form.danger .btn {
   }
   .side-nav {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(3, 1fr);
     gap: 6px;
     padding: 8px 12px;
     border-bottom: 1px solid var(--line);
@@ -4380,6 +4380,879 @@ fieldset.prefab-list {
   color: #ff6b6f;
 }
 .prow {
+  margin: 6px 0;
+  padding: 6px 8px 6px 12px;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.prow.mine {
+  box-shadow: 0 0 0 2px var(--accent);
+  background: var(--accent-soft);
+}
+.prow-l {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.prow-n {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+.prow-n .pxi {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--ink-3);
+}
+.prow-tx {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.prow-tx b,
+.prow-tx small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.prow-tx b {
+  font-size: 13.5px;
+}
+.prow-tx small {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+/* a small text-style action at the end of a one-line card */
+.lnk {
+  flex: none;
+  padding: 4px 2px;
+  border-radius: 6px;
+  color: var(--accent);
+  font: 600 12.5px var(--f-body);
+  white-space: nowrap;
+}
+.lnk:hover {
+  text-decoration: underline;
+}
+.lnk.armed {
+  color: var(--chili);
+}
+.lnk.dots {
+  padding: 4px 4px;
+  color: var(--ink-2);
+}
+.lnk.dots .pxi {
+  width: 16px;
+  height: 16px;
+}
+.side-menu .pm-it .pxi {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--ink-2);
+}
+.decor {
+  position: fixed;
+  z-index: 40;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--r);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.decor header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.decor h2 {
+  margin: 0;
+  font-size: 16px;
+}
+/* the bar over a selected piece: placed from the map's coordinates, centred above it */
+.decor-bar {
+  position: fixed;
+  z-index: 41;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  transform: translate(-50%, calc(-100% - 8px));
+  border-radius: var(--r-sm);
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+.decor-size {
+  padding: 2px 8px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.decor-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.decor-q {
+  font: inherit;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--card-2);
+  color: var(--ink);
+}
+.decor-cats {
+  display: flex;
+  gap: 6px;
+  /* many categories: one row that scrolls sideways */
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+  flex: none;
+}
+.decor-cats button {
+  flex: none;
+  white-space: nowrap;
+  font: inherit;
+  font-size: 12px;
+  padding: 3px 10px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: var(--card-2);
+  color: var(--ink);
+  cursor: pointer;
+}
+.decor-cats button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--accent-ink);
+}
+.decor-grid {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 6px;
+  align-content: start;
+}
+.decor-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--card-2);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  text-align: center;
+}
+.decor-tile[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.decor-tile .pic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+}
+.decor-tile .pic i {
+  display: block;
+  image-rendering: pixelated;
+  background-repeat: no-repeat;
+}
+.decor-tile b {
+  font-size: 12px;
+  line-height: 1.25;
+}
+.decor-tile small {
+  font-size: 10px;
+  color: var(--ink-3);
+}
+.decor-more {
+  grid-column: 1 / -1;
+  height: 1px;
+}
+.decor-note {
+  grid-column: 1 / -1;
+  margin: 8px 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.decor-credit {
+  font-size: 10px;
+  color: var(--ink-3);
+}
+@media (max-width: 860px) {
+  .decor {
+    top: auto;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: auto;
+    height: 40vh;
+  }
+}
+/* what a catalog piece can do: turn (how many ways) and what people do with it once placed */
+.decor-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px;
+  margin-top: 2px;
+}
+.decor-tags em {
+  font-style: normal;
+  font-size: 10px;
+  line-height: 1.5;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: var(--line);
+  color: var(--ink-2);
+}
+.decor-tags em.turn {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+/* the status menu: edit your character without leaving the house */
+.editlook {
+  width: 100%;
+  margin-top: 10px;
+  justify-content: center;
+}
+/* on the dark status menu the button is a light outline, like the text box above it */
+.world > .pop.list.statuspop > .editlook,
+.world > .pop.list.statuspop > .editlook:hover {
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--on-dark);
+}
+.world > .pop.list.statuspop > .editlook:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+/* Pen over a shared screen: the wrapper fills the stage; the canvas sits exactly on the video's picture */
+.shv {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.pip .shv {
+  height: auto;
+}
+.shv .shv-ink {
+  position: absolute;
+  max-width: none;
+  max-height: none;
+  aspect-ratio: auto;
+  pointer-events: none;
+  touch-action: none;
+}
+.shv .shv-ink.on {
+  pointer-events: auto;
+  cursor: crosshair;
+  outline: 3px solid #e5484d;
+  outline-offset: -3px;
+}
+/* sharing this tab: the ink covers the whole page, above the map and every panel */
+.shv-ink.fp {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 1000;
+  pointer-events: none;
+}
+.shv-ink.fp.on {
+  pointer-events: auto;
+}
+.shv-tools.fp {
+  position: fixed;
+  left: 50%;
+  /* just above the dock (the dock is 16px from the bottom and about 70px high) */
+  bottom: 98px;
+  transform: translateX(-50%);
+  z-index: 1001;
+  justify-content: center;
+  max-width: calc(100vw - 24px);
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(20, 22, 40, 0.96);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+}
+/* the line that says where to draw */
+.shv-hint {
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  transform: translateX(-50%);
+  z-index: 3;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #e5484d;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+}
+.shv-hint.fp {
+  position: fixed;
+  top: 14px;
+  z-index: 1001;
+}
+.shv-tools {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 20px);
+}
+.shv-tools .btn[aria-pressed="true"] {
+  background: #e5484d;
+  color: #fff;
+}
+/* the small floating picture: tools in a dark strip under the picture, always in view */
+.shv-tools.strip {
+  position: static;
+  max-width: none;
+  padding: 7px 8px;
+  background: rgba(20, 22, 40, 0.96);
+}
+.shv-tools .btn.shv-pen {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+}
+.shv-tools .btn.shv-pen[aria-pressed="true"],
+.shv-tools .btn.shv-pen[aria-pressed="true"]:hover,
+.shv-tools .btn[aria-pressed="true"]:hover {
+  background: #e5484d;
+  color: #fff;
+}
+.shv-cols {
+  display: inline-flex;
+  gap: 4px;
+  margin: 0;
+  min-inline-size: 0;
+  border: 0;
+  padding: 3px 5px;
+  border-radius: 7px;
+  background: rgba(20, 22, 40, 0.8);
+}
+.shv-tools.strip .shv-cols {
+  background: transparent;
+  padding: 0;
+}
+.shv-col {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.shv-col[aria-pressed="true"] {
+  border-color: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+}
+.shv-allow {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: rgba(20, 22, 40, 0.8);
+  color: #fff;
+  font-size: 12px;
+  cursor: pointer;
+}
+/* the pen's two kinds of line: laser (fades as you draw) or a line that stays a few seconds */
+.shv-mode {
+  display: inline-flex;
+  gap: 2px;
+}
+.shv-mode .btn[aria-pressed="true"] {
+  background: var(--accent);
+  color: #fff;
+}
+.shv-mode {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* ---------- chat: a list on the left, the open conversation on the right ---------- */
+@media (max-width: 860px) {
+  .chat {
+    left: 14px;
+    right: 14px;
+    width: auto;
+  }
+}
+.chat-list,
+.chat-conv {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.chat-list {
+  width: 232px;
+  flex: none;
+  border-right: 1px solid var(--line);
+}
+.chat.narrow .chat-list {
+  width: auto;
+  flex: 1;
+  border-right: 0;
+}
+.chat-conv {
+  flex: 1;
+}
+.chat-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 8px;
+}
+.chat header {
+  gap: 8px;
+}
+.chat header .ctitle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.chat header .ctitle h3 {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chat header .ctitle small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+.chat-list header h3 {
+  flex: 1;
+}
+.csec {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 8px 2px 14px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.csec .icon-btn {
+  width: 28px;
+  height: 28px;
+}
+.citem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 14px;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.citem:hover {
+  background: var(--card-2);
+}
+.citem[aria-current="true"] {
+  background: var(--accent-soft);
+}
+.citem .ctx {
+  flex: 1;
+  min-width: 0;
+}
+.citem .ctx b {
+  display: block;
+  font-size: 14px;
+}
+.citem .ctx small {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chash {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  background: var(--card-2);
+  color: var(--ink-2);
+}
+.cav {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+}
+.cav .por {
+  width: 30px;
+  height: 30px;
+}
+.cav .sdot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid var(--card);
+}
+.chat header .sdot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.cbadge {
+  flex: none;
+  min-width: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #e5484d;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+.cnone {
+  margin: 0;
+  padding: 8px 14px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.cnone.cempty {
+  margin: auto;
+}
+.cpick {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: 4px;
+  padding-top: 10px;
+}
+.cpick > input {
+  flex: none;
+  margin: 0 14px 4px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--card-2);
+}
+.chat-conv > .roomedit {
+  overflow-y: auto;
+  min-height: 0;
+  margin-bottom: 10px;
+}
+
+/* สร้างห้อง: the room builder reuses the แต่งบ้าน panel's frame */
+.build-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.build-row {
+  border-radius: var(--r-sm);
+  border: 1px solid transparent;
+}
+.build-row[data-on="1"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.build-tool {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.build-tool span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.build-tool b {
+  font-size: 15px;
+}
+.build-tool small {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.build-ico {
+  flex: none;
+  display: block;
+  width: 28px;
+  height: 28px;
+}
+.build-ico canvas {
+  display: block;
+  width: 28px;
+  height: 28px;
+  image-rendering: pixelated;
+}
+.build-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 10px 10px 48px;
+}
+.build-body small {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.build-sw {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+.build-sw > span {
+  color: var(--ink-2);
+}
+.build-sw-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.build-sw button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 8px;
+  border: 2px solid var(--line);
+  background: var(--card);
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+}
+.build-sw button[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.build-sw small {
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--ink-2);
+}
+/* a real piece of the atlas: 3 × 2 tiles (48 × 32 px), crisp */
+.build-tile {
+  display: block;
+  width: 48px;
+  height: 32px;
+  border-radius: 3px;
+  image-rendering: pixelated;
+  background-repeat: no-repeat;
+}
+.build-room-preview {
+  width: 96px;
+  height: 80px;
+  image-rendering: pixelated;
+  border-radius: 4px;
+}
+.build-name {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.build-name input {
+  font: inherit;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--card-2);
+  color: var(--ink);
+}
+.build-status {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  font-size: 13px;
+  background: color-mix(in srgb, #3ddc84 18%, var(--card-2));
+  border: 1px solid #3ddc84;
+}
+.build-status[data-ok="0"] {
+  background: color-mix(in srgb, #e5484d 14%, var(--card-2));
+  border-color: #e5484d;
+}
+.build-modes {
+  display: flex;
+  gap: 6px;
+}
+.build-modes button {
+  flex: 1;
+}
+.build-modes button[aria-pressed="true"] {
+  border-color: var(--accent, #4a4fe0);
+  background: color-mix(in srgb, var(--accent, #4a4fe0) 18%, var(--card-2));
+  font-weight: 700;
+}
+.build-acts {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.build-undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  font-size: 13px;
+  background: var(--card-2);
+  border: 1px solid var(--line);
+}
+
+/* Ready-made rooms (ห้องพร้อมใช้): a card per template with its picture. */
+.prefab-list {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 1fr;
+}
+.prefab-card {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  text-align: left;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--line, #d9d4c8);
+  background: var(--card, #fff);
+  cursor: pointer;
+}
+.prefab-card[aria-pressed="true"] {
+  outline: 2px solid var(--acc, #4a4fe0);
+  background: color-mix(in srgb, var(--acc, #4a4fe0) 8%, var(--card, #fff));
+}
+.prefab-card small {
+  color: var(--ink2, #666);
+  line-height: 1.3;
+}
+.prefab-thumb.plan-thumb {
+  max-width: 100%;
+  image-rendering: pixelated;
+}
+.prefab-thumb {
+  width: 100%;
+  max-width: 190px;
+  height: auto;
+  image-rendering: auto;
+  border-radius: 6px;
+  background: #3d8c4f;
+}
+fieldset.prefab-list {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+/* ---------- private rooms: owner, lock, knock ---------- */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  padding: 1px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--card-2);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.chip .pxi {
+  width: 11px;
+  height: 11px;
+}
+.chip.ok {
+  background: var(--leaf-soft);
+  color: #1d6b3e;
+}
+.chip.amb {
+  background: #fbefd2;
+  color: #9a6a12;
+}
+.chip.acc {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.chip.bad {
+  background: #fbe5e3;
+  color: var(--chili);
+}
+:root[data-mode="night"] .chip.ok {
+  color: var(--leaf);
+}
+:root[data-mode="night"] .chip.amb {
+  background: #3a2f14;
+  color: #f2b92e;
+}
+:root[data-mode="night"] .chip.bad {
+  background: #3a1d1f;
+  color: #ff6b6f;
+}
+.prow {
   margin: 6px 0 10px;
   padding: 8px 10px 9px 12px;
   border-radius: 12px;
@@ -4426,7 +5299,7 @@ fieldset.prefab-list {
   margin-left: 20px;
 }
 .prow-menu {
-  margin: 8px 0 0 20px;
+  margin: 6px 0 2px 20px;
   padding: 6px;
   border-radius: 12px;
   background: var(--card);
@@ -6333,4 +7206,35 @@ body.pen-page .dock {
 .vpop.at-dock select option {
   background: #fff;
   color: #252a47;
+}
+
+/* the side panel's tabs live in the rail: the picked one is outlined; the green count is tables with someone sitting */
+.rail-btn.on {
+  color: var(--ink);
+}
+.rail-btn.on .pxi {
+  color: var(--accent);
+  box-shadow:
+    0 0 0 2px var(--accent),
+    var(--shadow-sm);
+}
+.nbadge.ok {
+  background: var(--leaf);
+}
+.rail-btn .nbadge {
+  top: 0;
+  right: 8px;
+}
+.side-nav button.on {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.side-empty {
+  margin: 4px 2px 10px;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.side-scroll > .btn.block {
+  width: 100%;
+  margin-top: 4px;
+  justify-content: center;
 }

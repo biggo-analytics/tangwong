@@ -1,5 +1,5 @@
 import { type Browser, expect, type Page, test } from '@playwright/test';
-import { closePeople, houseTool, onboard, person } from './helpers';
+import { closePeople, gamesTab, houseTool, onboard, person } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -60,17 +60,18 @@ test('three people: setup, deal, hide and peek the card, cross out places, the s
   const [a] = pages;
 
   // the owner opens the game from the games popup (a house starts with no หาสายลับ table)
-  await a.getByRole('button', { name: 'ตั้งวง' }).click();
+  await a.getByRole('button', { name: 'ตั้งวง', exact: true }).click();
   const popup = a.getByRole('dialog', { name: 'เกม' });
   await expect(popup.getByRole('button', { name: /^เล่นหาสายลับ/ })).toBeVisible();
   await popup.getByRole('button', { name: /^เล่นหาสายลับ/ }).click();
   await expect(tableOf(a).getByRole('heading', { name: 'วงหาสายลับ' })).toBeVisible();
   // the others find the table in the list and the popup
   for (const p of pages.slice(1)) {
+    await gamesTab(p);
     await expect(p.locator('article.wong', { hasText: 'วงหาสายลับ' })).toContainText(
       '3 ถึง 8'.replace('3 ถึง 8', 'หาสายลับ'),
     );
-    await p.getByRole('button', { name: 'ตั้งวง' }).click();
+    await p.getByRole('button', { name: 'ตั้งวง', exact: true }).click();
     await p
       .getByRole('dialog', { name: 'เกม' })
       .getByRole('button', { name: /^เล่นหาสายลับ/ })
@@ -207,6 +208,7 @@ test('one person with two bots: the bots vote when an accusation opens; the tabl
   await editor.getByRole('button', { name: 'เปิดวง' }).click();
   await expect(manager.locator('.tlist li', { hasText: 'วงหาสายลับ' })).toContainText('ทุกสถานที่ · 5 นาที');
   await p.keyboard.press('Escape');
+  await gamesTab(p);
   await p.getByRole('button', { name: 'เข้าวงหาสายลับ' }).click();
   const t = tableOf(p);
   await t.getByRole('button', { name: 'นั่งเล่น' }).click();
@@ -253,13 +255,13 @@ test('table: the mic button toggles the real mic, muted people show on the chips
   const [a, b, c] = pages;
   await a.setViewportSize({ width: 1280, height: 760 });
 
-  await a.getByRole('button', { name: 'ตั้งวง' }).click();
+  await a.getByRole('button', { name: 'ตั้งวง', exact: true }).click();
   await a
     .getByRole('dialog', { name: 'เกม' })
     .getByRole('button', { name: /^เล่นหาสายลับ/ })
     .click();
   await expect(tableOf(a).getByRole('heading', { name: 'วงหาสายลับ' })).toBeVisible();
-  await b.getByRole('button', { name: 'ตั้งวง' }).click();
+  await b.getByRole('button', { name: 'ตั้งวง', exact: true }).click();
   await b
     .getByRole('dialog', { name: 'เกม' })
     .getByRole('button', { name: /^เล่นหาสายลับ/ })
@@ -306,7 +308,7 @@ test('table: the mic button toggles the real mic, muted people show on the chips
   await a.waitForTimeout(400);
 
   // the person who joins later (watching or sitting) reads what was said
-  await c.getByRole('button', { name: 'ตั้งวง' }).click();
+  await c.getByRole('button', { name: 'ตั้งวง', exact: true }).click();
   await c
     .getByRole('dialog', { name: 'เกม' })
     .getByRole('button', { name: /^เล่นหาสายลับ/ })

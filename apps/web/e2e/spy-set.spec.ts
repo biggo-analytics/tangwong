@@ -1,7 +1,7 @@
 import { type Browser, expect, type Locator, type Page, test } from '@playwright/test';
 import { roomFloor } from '@tangwong/protocol';
 import { spySeats } from '../src/art/spy-set';
-import { closePeople, houseTool, onboard, person, settledView } from './helpers';
+import { closePeople, gamesTab, houseTool, onboard, person, settledView } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -231,6 +231,8 @@ test('spy sofa set: place, sit by double click, start a round, tag, card, specta
   const dsc = (await viewOf(dcv)).sc;
   await zoomTo(d, false, (sc) => sc < 1.35);
   await zoomTo(d, true, (sc) => sc >= dsc * 0.97);
+  // pick the tab first: a click outside would close the card that opens when D stops at the front
+  await gamesTab(d);
   await goNear(d);
   await expect(d.locator('article.wong', { hasText: 'วงหาสายลับ' })).toBeVisible();
 
@@ -253,7 +255,7 @@ test('spy sofa set: place, sit by double click, start a round, tag, card, specta
   await expect(watch).toHaveCount(0);
 
   // the games popup's picture for หาสายลับ is this set (live: with cards on the table)
-  await d.getByRole('button', { name: 'ตั้งวง' }).click();
+  await d.getByRole('button', { name: 'ตั้งวง', exact: true }).click();
   const popup = d.getByRole('dialog', { name: 'เกม' });
   await expect(popup.getByRole('button', { name: /^เล่นหาสายลับ/ })).toBeVisible();
   await d.waitForTimeout(800);
@@ -284,6 +286,7 @@ test('spy sofa set: delete an idle set and undo; the fifth set gives the friendl
   const cv = a.locator('#wc');
   await buildRoom(a);
   await placeSet(a, 0, 0, 1);
+  await gamesTab(a);
   await expect(a.locator('.wong', { hasText: 'วงหาสายลับ' })).toHaveCount(0);
 
   // delete (idle) closes its table; undo brings the piece back with a table
