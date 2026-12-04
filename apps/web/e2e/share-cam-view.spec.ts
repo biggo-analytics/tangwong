@@ -1,0 +1,80 @@
+import { expect, type Locator, type Page, test } from '@playwright/test';
+import { closePeople, skipScreenShareOnLinuxWebkit, twoInHouse } from './helpers';
+
+test.afterEach(closePeople);
+
+/** In real full screen the browser reports the element; where the browser cannot, the CSS overlay class stands in. */
+async function expectFull(box: Locator) {
+  await expect(box).toHaveClass(/\bfs\b/);
+  await expect
+    .poll(async () => box.evaluate((el) => document.fullscreenElement === el || el.classList.contains('fs-fb')))
+    .toBe(true);
+}
+async function expectNotFull(p: Page, box: Locator) {
+  await expect(box).not.toHaveClass(/\bfs\b/);
+  expect(await p.evaluate(() => document.fullscreenElement === null)).toBe(true);
+}
+
+test('a friend with the camera on gets a floating camera box that goes full screen and back', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านกล้องใหญ่');
+  const box = b.getByRole('region', { name: 'กล้องของ ต้น' });
+  await expect(box).toHaveCount(0);
+
+  // A turns the camera on: B gets the box with A's picture (muted, so it can autoplay; the voice is elsewhere)
+  await a.getByRole('button', { name: 'กล้อง', exact: true }).click();
+  await expect(box).toBeVisible({ timeout: 25_000 });
+  const video = box.locator('video').first();
+  await expect(video).toHaveJSProperty('muted', true);
+  await expect
+    .poll(async () => video.evaluate((v: HTMLVideoElement) => v.videoWidth), { timeout: 25_000 })
+    .toBeGreaterThan(0);
+  // A does not get a box for their own camera
+  await expect(a.getByRole('region', { name: /^กล้อง/ })).toHaveCount(0);
+
+  // full screen and back
+  await box.getByRole('button', { name: 'เต็มจอ', exact: true }).click();
+  const full = b.getByRole('region', { name: 'กล้อง 1 คน' });
+  await expectFull(full);
+  await full.getByRole('button', { name: 'ออกจากเต็มจอ' }).click();
+  await expectNotFull(b, box);
+  await expect(box).toBeVisible();
+
+  // closing hides the box; turning the camera off and on again brings it back
+  await box.getByRole('button', { name: 'ปิดกล้อง' }).click();
+  await expect(box).toHaveCount(0);
+  await a.getByRole('button', { name: 'กล้อง', exact: true }).click();
+  await expect(box).toHaveCount(0);
+  await a.getByRole('button', { name: 'กล้อง', exact: true }).click();
+  await expect(box).toBeVisible({ timeout: 25_000 });
+  expect(errors).toEqual([]);
+});
+
+test('the shared screen picture has a full-screen button that works and leaves again', async ({ browser }) => {
+  skipScreenShareOnLinuxWebkit();
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านจอใหญ่');
+  await a.getByRole('button', { name: 'แชร์จอ', exact: true }).click();
+  const pip = b.getByRole('region', { name: 'จอของ ต้น' });
+  await expect(pip).toBeVisible({ timeout: 25_000 });
+  await expect
+    .poll(async () => (await pip.locator('.shv-ink').boundingBox())?.width ?? 0, { timeout: 25_000 })
+    .toBeGreaterThan(50);
+
+  await pip.getByRole('button', { name: 'เต็มจอ', exact: true }).click();
+  await expectFull(pip);
+  // the picture fills the screen and the pen tools are still there
+  await expect(pip.getByRole('button', { name: 'ปากกา' })).toBeVisible();
+  await expect
+    .poll(async () => (await pip.locator('video').boundingBox())?.height ?? 0)
+    .toBeGreaterThan((b.viewportSize()?.height ?? 600) * 0.5);
+  await pip.getByRole('button', { name: 'ออกจากเต็มจอ' }).click();
+  await expectNotFull(b, pip);
+
+  // a double-click on the picture does the same
+  await pip.locator('video').dblclick();
+  await expectFull(pip);
+  await pip.getByRole('button', { name: 'ออกจากเต็มจอ' }).click();
+  await expectNotFull(b, pip);
+  expect(errors).toEqual([]);
+});

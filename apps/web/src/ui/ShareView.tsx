@@ -255,7 +255,12 @@ export function ShareView(props: {
     ro.observe(v);
     v.addEventListener('loadedmetadata', measure);
     v.addEventListener('resize', measure);
+    // full screen changes the box at once; the observers catch it too, this is for browsers that report it late
+    document.addEventListener('fullscreenchange', measure);
+    document.addEventListener('webkitfullscreenchange', measure);
     return () => {
+      document.removeEventListener('fullscreenchange', measure);
+      document.removeEventListener('webkitfullscreenchange', measure);
       ro.disconnect();
       v.removeEventListener('loadedmetadata', measure);
       v.removeEventListener('resize', measure);

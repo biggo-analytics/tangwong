@@ -1,13 +1,20 @@
-import { useEffect, useState } from 'preact/hooks';
+import { signal } from '@preact/signals';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import type { LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
 import { me } from '../lib/store';
 import { ensurePerson } from '../world/people';
 import { Icon, Portrait, Video } from './common';
+import { useFullscreen } from './fullscreen';
 import { ShareView } from './ShareView';
 
 export { Video };
+
+/** How far the share picture lifts the camera box (its height plus a gap), so the two stack and never overlap. */
+const shareLift = signal(0);
+/** A click on someone's face on the map asks the camera box to show that person (`n` makes a repeat click count). */
+export const camPick = signal<{ sid: number; n: number } | null>(null);
 
 /** The house call: everyone who pressed "คอลรวม" hears and sees each other, wherever they stand. */
 export function CallOverlay(props: {
@@ -150,27 +157,74 @@ export function ScreenStage({
   // the big picture for drawing opens at about two thirds of the stage so the map stays in view; ใหญ่ widens it
   const [wide, setWide] = useState(false);
   const big = big0 || drawing;
+  const fs = useFullscreen();
   const remote = mesh.remote.value;
   const sharer = house.roster.value.find((p) => p.share && near.includes(p.sid) && remote.get(p.sid)?.screen);
   const own = !sharer && media.share.value && !coveredByOverlay && media.screenStream.value;
   useEffect(() => {
     if (!sharer && !own) setBig(false);
   }, [!sharer && !own]);
+  // the section's own height, while it sits in its small corner spot, decides where the camera box goes above it
+  const shown = !!sharer || !!own;
+  const lifted = shown && !big && !fs.full;
+  useEffect(() => {
+    const el = fs.ref.current;
+    if (!lifted || !el) {
+      shareLift.value = 0;
+      return;
+    }
+    const measure = () => {
+      shareLift.value = el.offsetHeight + 8;
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      shareLift.value = 0;
+    };
+  }, [lifted]);
+  // the share ended: leave full screen (the section is gone, and a later share must not open full)
+  useEffect(() => {
+    if (!shown) fs.exit();
+  }, [shown]);
   if (!sharer && !own) return null;
   const title = sharer ? `จอของ ${sharer.name}` : 'จอของคุณ (กำลังแชร์)';
   return (
-    <section class={`pip ${big ? 'big' : ''}${drawing ? ` drawing ${wide ? 'wide' : 'mid'}` : ''}`} aria-label={title}>
+    <section
+      ref={fs.ref}
+      class={`pip ${fs.full ? `fs${fs.fallback ? ' fs-fb' : ''}` : `${big ? 'big' : ''}${drawing ? ` drawing ${wide ? 'wide' : 'mid'}` : ''}`}`}
+      aria-label={title}
+      onDblClick={(e) => {
+        // double-click on the picture itself; with the pen on the target is the ink canvas, so drawing never toggles it
+        if (sharer && (e.target as Element).tagName === 'VIDEO') fs.toggle();
+      }}
+    >
       <header>
         <i class="rd" />
         <span>{title}</span>
-        {drawing && (
+        {drawing && !fs.full && (
           <button type="button" class="btn xs pipsize" aria-pressed={wide} onClick={() => setWide(!wide)}>
             {wide ? 'เล็กลง' : 'ใหญ่'}
           </button>
         )}
-        <button type="button" class="icon-btn" aria-label={big0 ? 'ย่อ' : 'ขยาย'} onClick={() => setBig(!big0)}>
-          <Icon name={big0 ? 'minimize' : 'plus'} />
-        </button>
+        {fs.full ? (
+          <button type="button" class="btn xs pipsize" onClick={fs.exit}>
+            ออกจากเต็มจอ
+          </button>
+        ) : (
+          <>
+            {/* only for someone else's share: our own preview can draw over the whole page, outside this box */}
+            {sharer && (
+              <button type="button" class="icon-btn" aria-label="เต็มจอ" title="เต็มจอ" onClick={fs.toggle}>
+                <Icon name="maximize" />
+              </button>
+            )}
+            <button type="button" class="icon-btn" aria-label={big0 ? 'ย่อ' : 'ขยาย'} onClick={() => setBig(!big0)}>
+              <Icon name={big0 ? 'minimize' : 'plus'} />
+            </button>
+          </>
+        )}
       </header>
       <ShareView
         house={house}
@@ -181,6 +235,115 @@ export function ScreenStage({
         strip
         onDrawing={setDrawing}
       />
+    </section>
+  );
+}
+
+/**
+ * Cameras of people you can hear, as a floating box like the share picture: one person big, a row of small ones
+ * to switch between when several have a camera, and full screen showing everybody in a grid. Our own camera is not
+ * here (we have it on the dock and in the map tile). The picture only; the voice comes through the mesh's audio.
+ */
+export function CamStage({ house, mesh, near }: { house: HouseSession; mesh: Mesh; near: number[] }) {
+  const [big, setBig] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const [sel, setSel] = useState<number | null>(null);
+  const fs = useFullscreen();
+  const remote = mesh.remote.value;
+  const people = house.roster.value.filter(
+    (p) => p.cam && p.sid !== house.sid.value && near.includes(p.sid) && remote.get(p.sid)?.cam,
+  );
+  const key = people.map((p) => p.sid).join(',');
+  const known = useRef<number[]>([]);
+  useEffect(() => {
+    // somebody new turned a camera on: bring the box back if it was closed
+    const sids = people.map((p) => p.sid);
+    if (sids.some((sid) => !known.current.includes(sid))) setHidden(false);
+    known.current = sids;
+    if (!sids.length) {
+      setBig(false);
+      fs.exit();
+    }
+  }, [key]);
+  // a click on that person's face on the map
+  const pick = camPick.value;
+  useEffect(() => {
+    if (!pick) return;
+    setSel(pick.sid);
+    setHidden(false);
+  }, [pick]);
+  if (!people.length || (hidden && !fs.full)) return null;
+  const cur = people.find((p) => p.sid === sel) ?? people[0]!;
+  const lift = shareLift.value;
+  const title = fs.full ? `กล้อง ${people.length} คน` : `กล้องของ ${cur.name}`;
+  const cols = Math.ceil(Math.sqrt(people.length));
+  return (
+    <section
+      ref={fs.ref}
+      class={`pip camstage ${fs.full ? `fs${fs.fallback ? ' fs-fb' : ''}` : big ? 'big' : ''}`}
+      style={{ '--lift': `${lift}px` }}
+      aria-label={title}
+    >
+      <header>
+        <i class="rd live" />
+        <span>{title}</span>
+        {fs.full ? (
+          <button type="button" class="btn xs pipsize" onClick={fs.exit}>
+            ออกจากเต็มจอ
+          </button>
+        ) : (
+          <>
+            <button type="button" class="icon-btn" aria-label="เต็มจอ" title="เต็มจอ" onClick={fs.toggle}>
+              <Icon name="maximize" />
+            </button>
+            <button type="button" class="icon-btn" aria-label={big ? 'ย่อ' : 'ขยาย'} onClick={() => setBig(!big)}>
+              <Icon name={big ? 'minimize' : 'plus'} />
+            </button>
+            <button
+              type="button"
+              class="icon-btn"
+              aria-label="ปิดกล้อง"
+              title="ซ่อนกล่องกล้อง"
+              onClick={() => setHidden(true)}
+            >
+              <Icon name="close" />
+            </button>
+          </>
+        )}
+      </header>
+      {fs.full ? (
+        <div class="camgrid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+          {people.map((p) => (
+            <figure key={p.sid}>
+              <Video stream={remote.get(p.sid)?.cam ?? null} />
+              <figcaption>{p.name}</figcaption>
+            </figure>
+          ))}
+        </div>
+      ) : (
+        <>
+          <div class="cammain">
+            <Video stream={remote.get(cur.sid)?.cam ?? null} />
+          </div>
+          {people.length > 1 && (
+            <div class="camthumbs">
+              {people.map((p) => (
+                <button
+                  type="button"
+                  key={p.sid}
+                  class={p.sid === cur.sid ? 'on' : ''}
+                  aria-pressed={p.sid === cur.sid}
+                  aria-label={`ดูกล้องของ ${p.name}`}
+                  onClick={() => setSel(p.sid)}
+                >
+                  <Video stream={remote.get(p.sid)?.cam ?? null} />
+                  <small>{p.name}</small>
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      )}
     </section>
   );
 }

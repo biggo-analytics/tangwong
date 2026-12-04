@@ -22,7 +22,7 @@ import { ensurePerson, pidOf } from '../world/people';
 import { BoardModal } from './Board';
 import { BoardSetCard } from './BoardSetCard';
 import { BuildPanel } from './BuildRooms';
-import { CallOverlay, ScreenStage } from './Call';
+import { CallOverlay, CamStage, camPick, ScreenStage } from './Call';
 import { ChatPanel } from './Chat';
 import { ConfirmButton, Icon, Modal, Portrait, Toggle } from './common';
 import { type DecorHooks, DecorPanel, DecorToolbar, DecorUndoBar, MoveBar } from './Decorate';
@@ -360,6 +360,8 @@ function HouseShell({ view }: { view: HouseView }) {
       },
       onPerson: (sid, at) => {
         person.value = { sid, ...at };
+        // a person with a live camera also gets their camera box (the card above still opens)
+        if (house.roster.value.find((p) => p.sid === sid)?.cam) camPick.value = { sid, n: Date.now() };
       },
       onPlaceCancel: () => decorHooks.current?.cancel(),
       onTurnBlocked: () => toast('ตรงนี้ไม่มีที่พอให้หมุน'),
@@ -1745,6 +1747,7 @@ function HouseShell({ view }: { view: HouseView }) {
             </button>
           </div>
         )}
+        <CamStage house={house} mesh={mesh} near={near} />
         <ScreenStage
           house={house}
           mesh={mesh}

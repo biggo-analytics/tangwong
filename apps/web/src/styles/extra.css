@@ -667,6 +667,143 @@ body {
   min-height: 0;
   object-fit: contain;
 }
+/* Full screen (the browser's, or a fixed overlay where there is none): a thin header and the picture filling the rest */
+.pip.fs {
+  position: fixed;
+  inset: 0;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+  background: #000;
+  box-shadow: none;
+  z-index: 60;
+}
+.pip.fs-fb {
+  z-index: 9999;
+}
+.pip.fs header {
+  flex: none;
+}
+.pip.fs .shv {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+  display: flex;
+  flex-direction: column;
+}
+.pip.fs .shv video {
+  flex: 1;
+  min-height: 0;
+  object-fit: contain;
+  border-radius: 0;
+}
+/* The camera box sits above the share picture; --lift is the share picture's height plus a gap (0 without one) */
+.pip.camstage {
+  bottom: calc(86px + var(--lift, 0px));
+}
+.pip.camstage .rd.live {
+  background: #2db563;
+}
+.pip.camstage .cammain video {
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  border-radius: 0;
+}
+.pip.camstage .camthumbs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: #1c1e33;
+}
+.pip.camstage .camthumbs button {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: #000;
+  cursor: pointer;
+}
+.pip.camstage .camthumbs button.on {
+  border-color: #2db563;
+}
+.pip.camstage .camthumbs video {
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 0;
+}
+.pip.camstage .camthumbs small {
+  position: absolute;
+  left: 3px;
+  bottom: 1px;
+  max-width: calc(100% - 6px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #fff;
+  font-size: 9px;
+  text-shadow: 0 0 2px #000;
+}
+.pip.camstage.big {
+  bottom: auto;
+}
+.pip.camstage.fs {
+  bottom: 0;
+}
+.pip.camstage .camgrid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+}
+.pip.camstage .camgrid figure {
+  position: relative;
+  margin: 0;
+  min-width: 0;
+  min-height: 0;
+  background: #000;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.pip.camstage .camgrid video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 0;
+}
+.pip.camstage .camgrid figcaption {
+  position: absolute;
+  left: 8px;
+  bottom: 6px;
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: rgba(20, 22, 40, 0.7);
+  color: #fff;
+  font-size: 12px;
+}
+@media (max-width: 640px) {
+  .pip.camstage {
+    bottom: calc(72px + var(--lift, 0px));
+  }
+  .pip.camstage.big {
+    bottom: auto;
+  }
+  .pip.camstage.fs {
+    bottom: 0;
+  }
+}
 .pip video {
   width: 100%;
   display: block;
