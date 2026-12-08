@@ -788,6 +788,16 @@ export class World {
     this.hiddenVoice = window.setInterval(() => {
       if (document.hidden) this.voice();
     }, 1000);
+    // The live tiles are drawn from hidden <video> elements; a hidden tab draws nothing, so let them rest (their decode and
+    // compositing cost real CPU) and start again when the tab comes back. Voice uses its own audio elements.
+    const rest = () => {
+      for (const v of this.videos.values()) {
+        if (document.hidden) v.pause();
+        else void v.play().catch(() => undefined);
+      }
+    };
+    document.addEventListener('visibilitychange', rest);
+    this.cleanup.push(() => document.removeEventListener('visibilitychange', rest));
     const touched = () => {
       this.lastInput = performance.now();
     };
@@ -4488,7 +4498,8 @@ export class World {
     }
     if (v.srcObject !== stream) {
       v.srcObject = stream;
-      void v.play().catch(() => undefined);
+      if (document.hidden) v.pause();
+      else void v.play().catch(() => undefined);
     }
     return v.readyState >= 2 ? v : null;
   }
