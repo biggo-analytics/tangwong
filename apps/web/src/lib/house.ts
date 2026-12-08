@@ -1195,6 +1195,9 @@ export class HouseSession {
           });
         return;
       }
+      case 'house':
+        this.house.value = m.house;
+        return;
       case 'role': {
         if (m.uid === this.uid) this.role.value = m.role;
         let changed = false;

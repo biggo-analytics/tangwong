@@ -1032,6 +1032,21 @@ export class SpaceDO extends DurableObject<Env> {
     return { ok: true };
   }
 
+  /** Owner only: rename the house. Everyone connected gets the new details, and the operator's directory the new name. */
+  async rename(by: string, name: string): Promise<{ ok: true; house: HouseInfo } | { ok: false; code: string }> {
+    const house = this.house();
+    if (!house || this.memberRow(by)?.role !== 'owner') return { ok: false, code: 'not_allowed' };
+    const next: HouseInfo = { ...house, name };
+    this.sql.exec("UPDATE kv SET v = ? WHERE k = 'house'", JSON.stringify(next));
+    this.broadcast({ v: 1, t: 'house', house: next });
+    try {
+      await directory(this.env).touch({ id: next.id, name, created: next.created, active: this.lastActive() });
+    } catch (e) {
+      console.error(JSON.stringify({ msg: 'directory rename failed', house: next.id, error: String(e) }));
+    }
+    return { ok: true, house: next };
+  }
+
   /** Owner only: disconnect everyone and erase the house. The Worker then wipes its tables, bank and files. */
   async destroy(by: string, name: string): Promise<{ ok: true } | { ok: false; code: string }> {
     const house = this.house();
