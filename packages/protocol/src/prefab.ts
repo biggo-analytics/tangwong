@@ -537,6 +537,97 @@ export const PLANS: readonly Plan[] = [
       { prefab: 'private-work', x: 41, y: -18, name: 'ห้องส่วนตัว 8', doors: NORTH_DOOR, without: ['window-wood'] },
     ],
   },
+  // MOCKUP (not for merge): compact idea ก. One block north of the house, 46 wide, 4 levels of rooms side by side. One
+  // central lane (x 20..22) runs from the spawn up through two 4-deep cross corridors (2 rows of tall face + 2 to walk).
+  {
+    id: 'compact-a',
+    map: 'v2',
+    name: 'ผังกระชับ ก',
+    sub: 'ห้องเรียงชิดกันเป็นแถว มีทางเดินกลางเส้นเดียว',
+    land: [{ x: -2, y: -60, w: 46, h: 60 }],
+    corridors: [
+      // the house-edge walkway (the spawn), the central lane, and the two cross corridors
+      { x: -2, y: -4, w: 32, h: 4 },
+      { x: 30, y: -4, w: 14, h: 4 },
+      { x: 20, y: -50, w: 2, h: 32 },
+      { x: 20, y: -18, w: 2, h: 14 },
+      { x: -2, y: -22, w: 32, h: 4 },
+      { x: 30, y: -22, w: 14, h: 4 },
+      { x: -2, y: -50, w: 32, h: 4 },
+      { x: 30, y: -50, w: 14, h: 4 },
+    ],
+    rooms: [
+      { prefab: 'office-8', x: 1, y: -18 },
+      { prefab: 'meeting', x: 22, y: -18 },
+      { prefab: 'private-work', x: -2, y: -32, name: 'ห้องส่วนตัว 1' },
+      { prefab: 'private-work', x: 9, y: -32, name: 'ห้องส่วนตัว 2' },
+      { prefab: 'bath', x: 22, y: -30 },
+      { prefab: 'private-work', x: 33, y: -32, name: 'ห้องส่วนตัว 3' },
+      { prefab: 'pantry', x: 6, y: -46, doors: [{ x: 6, y: 0, w: 2, h: 2 }] },
+      { prefab: 'private-work', x: 22, y: -46, name: 'ห้องส่วนตัว 4', doors: NORTH_DOOR, without: ['window-wood'] },
+      { prefab: 'private-work', x: 33, y: -46, name: 'ห้องส่วนตัว 5', doors: NORTH_DOOR, without: ['window-wood'] },
+      { prefab: 'private-work', x: -2, y: -60, name: 'ห้องส่วนตัว 6' },
+      { prefab: 'private-work', x: 9, y: -60, name: 'ห้องส่วนตัว 7' },
+      { prefab: 'private-work', x: 22, y: -60, name: 'ห้องส่วนตัว 8' },
+    ],
+  },
+  // MOCKUP (not for merge): compact idea ข. Rooms touch and the public ones have doors straight through the shared
+  // walls; no painted corridor at all (the rows are 4 apart: 2 of tall face + 2 of bare land to walk on, and a strip
+  // of bare land on the east joins them).
+  {
+    id: 'compact-b',
+    map: 'v2',
+    name: 'ผังกระชับ ข',
+    sub: 'ห้องติดกันเปิดประตูถึงกันได้ ไม่มีทางเดินปู',
+    land: [{ x: 0, y: -60, w: 48, h: 60 }],
+    corridors: [],
+    rooms: [
+      {
+        prefab: 'office-8',
+        x: 1,
+        y: -18,
+        doors: [
+          { x: 7, y: 13, w: 2, h: 1 },
+          { x: 18, y: 6, w: 1, h: 2 },
+        ],
+      },
+      {
+        prefab: 'meeting',
+        x: 20,
+        y: -18,
+        doors: [
+          { x: 6, y: 13, w: 2, h: 1 },
+          { x: 0, y: 6, w: 1, h: 2 },
+        ],
+      },
+      {
+        prefab: 'pantry',
+        x: 1,
+        y: -32,
+        doors: [
+          { x: 6, y: 9, w: 2, h: 1 },
+          { x: 13, y: 5, w: 1, h: 2 },
+        ],
+      },
+      {
+        prefab: 'bath',
+        x: 15,
+        y: -30,
+        doors: [
+          { x: 4, y: 7, w: 2, h: 1 },
+          { x: 0, y: 3, w: 1, h: 2 },
+        ],
+      },
+      { prefab: 'private-work', x: 26, y: -32, name: 'ห้องส่วนตัว 1' },
+      { prefab: 'private-work', x: 1, y: -46, name: 'ห้องส่วนตัว 2' },
+      { prefab: 'private-work', x: 12, y: -46, name: 'ห้องส่วนตัว 3' },
+      { prefab: 'private-work', x: 23, y: -46, name: 'ห้องส่วนตัว 4' },
+      { prefab: 'private-work', x: 34, y: -46, name: 'ห้องส่วนตัว 5' },
+      { prefab: 'private-work', x: 1, y: -60, name: 'ห้องส่วนตัว 6' },
+      { prefab: 'private-work', x: 12, y: -60, name: 'ห้องส่วนตัว 7' },
+      { prefab: 'private-work', x: 23, y: -60, name: 'ห้องส่วนตัว 8' },
+    ],
+  },
 ];
 /** The plan of this id for a house of this map version (v1 unless said otherwise: the plan every house had before map v2). */
 export const planById = (id: string, map: MapVersion = 'v1'): Plan | undefined =>
