@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hearsByPlace } from '../src/world/hearing';
+import { capWanted, hearsByPlace } from '../src/world/hearing';
 
 const rule = (myZone: string, theirZone: string, inCircle: boolean, nearRoom: boolean) =>
   hearsByPlace({ myZone, theirZone, inCircle, nearRoom });
@@ -24,5 +24,40 @@ describe('who hears whom by place', () => {
     expect(rule('whisper', 'whisper', false, false)).toBe(true);
     expect(rule('meet', 'meet', false, false)).toBe(true);
     expect(rule('meet', 'yard', true, false)).toBe(false);
+  });
+});
+
+describe('the cap on voice links', () => {
+  const people = (n: number) => new Set(Array.from({ length: n }, (_, i) => i + 1));
+  const near = (sid: number) => ({ sharing: false, dist: sid * 10 });
+
+  it('keeps everyone while the mesh is small (8 people is 7 links, under the cap of 8)', () => {
+    expect([...capWanted(people(7), near, new Set(), 8)]).toHaveLength(7);
+    expect([...capWanted(people(8), near, new Set(), 8)]).toHaveLength(8);
+  });
+
+  it('past the cap keeps screen sharers, then links already up, then the nearest', () => {
+    const info = (sid: number) => ({ sharing: sid === 12, dist: sid * 10 });
+    const keep = capWanted(people(12), info, new Set([9, 10]), 8);
+    expect(keep.size).toBe(8);
+    expect(keep.has(12)).toBe(true); // sharing
+    expect(keep.has(9) && keep.has(10)).toBe(true); // already linked, although far
+    expect([1, 2, 3, 4, 5].every((s) => keep.has(s))).toBe(true);
+    expect(keep.has(6)).toBe(false);
+  });
+
+  it('does not flap: a person who becomes a little nearer does not take the place of a working link', () => {
+    const linked = new Set([1, 2, 3, 4, 5, 6, 7, 8]);
+    const first = capWanted(people(10), near, linked, 8);
+    // 9 walks nearer than 8
+    const moved = (sid: number) => ({ sharing: false, dist: sid === 9 ? 5 : sid * 10 });
+    const second = capWanted(people(10), moved, linked, 8);
+    expect([...second].sort()).toEqual([...first].sort());
+  });
+
+  it('is the same whatever order the wanted set was filled in', () => {
+    const a = capWanted(new Set([5, 3, 9, 1, 7, 2, 8, 4, 6, 10]), near, new Set(), 8);
+    const b = capWanted(new Set([10, 9, 8, 7, 6, 5, 4, 3, 2, 1]), near, new Set(), 8);
+    expect([...a].sort()).toEqual([...b].sort());
   });
 });

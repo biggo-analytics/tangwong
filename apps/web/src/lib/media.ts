@@ -22,6 +22,13 @@ function explain(e: unknown, what: string): string {
  * output of a WebAudio graph fed by the raw capture. The level meter and the on/off gate (mute, push-to-talk) work
  * on both, so the effect never outlives a mute.
  */
+/** How often the open mic is looked at (it may have been taken away without any event: another app, a headset). */
+export const MIC_WATCH_MS = 3000;
+/** A mic the system holds muted this long (two looks) is opened again. */
+const MIC_MUTED_LOOKS = 2;
+/** Waits between tries to get a lost mic back: it may take a moment for the other app or the headset to let go. */
+export const MIC_RETRY_MS = [1000, 2000, 4000, 8000, 15000] as const;
+
 export class LocalMedia {
   readonly mic = signal(false);
   readonly cam = signal(false);
@@ -54,8 +61,15 @@ export class LocalMedia {
   } | null = null;
   private pttDown = false;
   /** A capture being opened, and whether the mic should be on once it is (clicks can come faster). */
-  private opening: Promise<void> | null = null;
+  private opening: Promise<unknown> | null = null;
   private wantMic = false;
+  /** Looks the mic over while it should be on (see {@link watchMic}). */
+  private micWatch: ReturnType<typeof setInterval> | null = null;
+  private mutedLooks = 0;
+  /** Tries made to get a lost mic back since it last worked, and when the next may start. */
+  private micTries = 0;
+  private micNextAt = 0;
+  private onDevices = () => void this.checkMic();
 
   get supported() {
     return !!navigator.mediaDevices?.getUserMedia;
@@ -91,25 +105,126 @@ export class LocalMedia {
     }
   }
 
-  private async capture() {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+  private async capture(quiet = false): Promise<boolean> {
+    const ask = (deviceId: string) =>
+      navigator.mediaDevices.getUserMedia({
         audio: {
-          deviceId: this.micDevice.value ? { exact: this.micDevice.value } : undefined,
+          deviceId: deviceId ? { exact: deviceId } : undefined,
           echoCancellation: true,
           noiseSuppression: this.noiseSuppression.value,
           autoGainControl: true,
         },
       });
+    try {
+      let stream: MediaStream;
+      try {
+        stream = await ask(this.micDevice.value);
+      } catch (e) {
+        // the chosen mic is gone (unplugged, headset off): the computer's own default is better than silence
+        const name = e instanceof DOMException ? e.name : '';
+        if (!this.micDevice.value || (name !== 'OverconstrainedError' && name !== 'NotFoundError')) throw e;
+        stream = await ask('');
+        if (!quiet) toast('ไม่พบไมค์ที่เลือกไว้ ใช้ไมค์ของเครื่องแทน');
+      }
       this.rawTrack?.stop();
       this.rawTrack = stream.getAudioTracks()[0] ?? null;
       const on = this.wantMic;
       this.mic.value = on && !!this.rawTrack;
       this.startMeter(stream);
       this.applyFx(on && (!this.pushToTalk.value || this.pttDown));
+      this.watchMic();
+      return !!this.rawTrack;
     } catch (e) {
       this.mic.value = false;
-      toast(explain(e, 'ไมค์'));
+      if (!quiet || (e instanceof DOMException && e.name === 'NotAllowedError')) toast(explain(e, 'ไมค์'));
+      return false;
+    }
+  }
+
+  /**
+   * The mic can be taken away with no word to us: another app (Zoom, Meet, a phone call) grabs the device, a Bluetooth
+   * headset switches profile, a device is unplugged. The track then ends (or the system mutes it) and the voice we send
+   * is silent for good. So while the mic should be on, look at it: when it has ended, is held muted, or its device
+   * is gone, open it again and hand the new track to every link (replaceTrack through `onTracks`).
+   */
+  private watchMic() {
+    const raw = this.rawTrack;
+    if (!raw) return;
+    raw.addEventListener?.('ended', () => void this.checkMic(raw));
+    raw.addEventListener?.('unmute', () => {
+      if (raw === this.rawTrack) this.mutedLooks = 0;
+    });
+    if (this.micWatch) return;
+    this.micWatch = setInterval(() => void this.checkMic(), MIC_WATCH_MS);
+    navigator.mediaDevices?.addEventListener?.('devicechange', this.onDevices);
+  }
+
+  private unwatchMic() {
+    if (this.micWatch) clearInterval(this.micWatch);
+    this.micWatch = null;
+    this.mutedLooks = 0;
+    this.micTries = 0;
+    navigator.mediaDevices?.removeEventListener?.('devicechange', this.onDevices);
+  }
+
+  /** The system suspends an AudioContext too (iOS interruptions, autoplay): the effect and the meter go quiet with it. */
+  resumeAudioContext() {
+    const ctx = this.meterCtx;
+    if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') void ctx.resume().catch(() => undefined);
+  }
+
+  /** One look at the mic: open it again if it is lost. `ended` is the track whose 'ended' event fired, if any. */
+  async checkMic(ended?: MediaStreamTrack) {
+    if (!this.wantMic || this.opening) return;
+    this.resumeAudioContext();
+    const raw = this.rawTrack;
+    if (ended && ended !== raw) return; // an old track going away after we swapped it
+    let lost = !raw || raw.readyState === 'ended' || !!ended;
+    if (raw && !lost) {
+      this.mutedLooks = raw.muted ? this.mutedLooks + 1 : 0;
+      if (this.mutedLooks >= MIC_MUTED_LOOKS) lost = true;
+      else if (!(await this.deviceStillThere(raw))) lost = true;
+    }
+    if (!lost) {
+      this.micTries = 0;
+      return;
+    }
+    if (Date.now() < this.micNextAt) return;
+    const wait = MIC_RETRY_MS[Math.min(this.micTries, MIC_RETRY_MS.length - 1)]!;
+    this.micNextAt = Date.now() + wait;
+    this.micTries++;
+    this.mutedLooks = 0;
+    this.rawTrack?.stop();
+    this.rawTrack = null;
+    this.micTrack = null;
+    this.opening = this.capture(true);
+    let ok = false;
+    try {
+      ok = (await this.opening) === true;
+    } finally {
+      this.opening = null;
+    }
+    if (ok) {
+      this.micTries = 0;
+      this.micNextAt = Date.now() + 1000; // a mic that keeps being taken away is not grabbed back in a tight loop
+      return;
+    }
+    // told once, after a few tries, so a mic that is busy for a moment does not nag
+    if (this.micTries === 3) toast('ไมค์หลุดและเปิดใหม่ไม่ได้ ปิดแอปอื่นที่ใช้ไมค์อยู่ แล้วกดปุ่มไมค์ใหม่');
+    this.onTracks?.();
+  }
+
+  /** False when the device the live track captures from is no longer listed (unplugged); true when unknown. */
+  private async deviceStillThere(raw: MediaStreamTrack): Promise<boolean> {
+    try {
+      const id = raw.getSettings?.().deviceId;
+      if (!id || !navigator.mediaDevices?.enumerateDevices) return true;
+      const list = await navigator.mediaDevices.enumerateDevices();
+      // before the page may see device ids the list holds empty ids: nothing to compare
+      if (!list.some((d) => d.kind === 'audioinput' && d.deviceId)) return true;
+      return list.some((d) => d.kind === 'audioinput' && d.deviceId === id);
+    } catch {
+      return true;
     }
   }
 
@@ -176,7 +291,10 @@ export class LocalMedia {
   /** Back on screen: if the mic should be on but the system took it away (phones do), open it again. */
   async refreshMic() {
     if (!this.wantMic || this.opening) return;
-    if (this.rawTrack?.readyState === 'live') return;
+    this.resumeAudioContext();
+    if (this.rawTrack?.readyState === 'live' && !this.rawTrack.muted) return;
+    this.micNextAt = 0;
+    this.rawTrack?.stop();
     this.rawTrack = null;
     this.micTrack = null;
     await this.setMic(true, true);
@@ -185,6 +303,7 @@ export class LocalMedia {
   /** Let go of the microphone for real: the capture stops and the browser's recording indicator goes away. */
   releaseMic() {
     this.wantMic = false;
+    this.unwatchMic();
     this.rawTrack?.stop();
     this.rawTrack = null;
     this.micTrack?.stop();
@@ -248,10 +367,18 @@ export class LocalMedia {
     if (this.micTrack) this.micTrack.enabled = on;
   }
 
+  /** An interrupted or suspended context (a call, the phone locked) is resumed as soon as it says so, while the mic is on. */
+  private watchCtx(ctx: AudioContext) {
+    ctx.addEventListener?.('statechange', () => {
+      if (this.wantMic) this.resumeAudioContext();
+    });
+    return ctx;
+  }
+
   /** The one AudioContext (meter, effect, monitor); null where the browser has none. */
   private audioCtx(): AudioContext | null {
     try {
-      this.meterCtx ??= new AudioContext();
+      this.meterCtx ??= this.watchCtx(new AudioContext());
       return this.meterCtx;
     } catch {
       return null;
@@ -337,7 +464,7 @@ export class LocalMedia {
   private startMeter(stream: MediaStream) {
     this.stopMeter();
     try {
-      this.meterCtx ??= new AudioContext();
+      this.meterCtx ??= this.watchCtx(new AudioContext());
       const ctx = this.meterCtx;
       const an = ctx.createAnalyser();
       an.fftSize = 512;
