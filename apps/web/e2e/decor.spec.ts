@@ -115,12 +115,13 @@ test('decorating: place, drag, flip, light a lamp, let a friend decorate, delete
 
   // the owner lets the friend decorate, then takes it back
   await a.locator('.person-btn', { hasText: 'แพรว' }).click();
-  await a.getByLabel('ให้แต่งบ้านได้').check();
-  // decorating rights bring แต่งบ้าน and สร้างห้อง, so the friend gets the จัดการ menu
-  await expect(b.getByRole('button', { name: 'จัดการ ▾' })).toBeVisible();
+  await a.getByRole('button', { name: 'บทบาท', exact: true }).click();
+  await a.getByRole('button', { name: 'เพิ่มบทบาทให้ แพรว' }).click();
+  await a.getByRole('menuitem', { name: 'ช่างตกแต่ง' }).click();
+  // a decorating role brings แต่งบ้าน (only that tool, so no จัดการ menu)
   await houseTool(b, 'แต่งบ้าน');
   await expect(b.locator('aside.decor')).toBeVisible();
-  await a.getByLabel('ให้แต่งบ้านได้').uncheck();
+  await a.getByRole('button', { name: 'ถอดบทบาท ช่างตกแต่ง' }).click();
   await expect(b.locator('aside.decor')).toHaveCount(0);
   await expect(b.getByRole('button', { name: 'จัดการ ▾' })).toHaveCount(0);
   await expect(b.getByRole('button', { name: 'แต่งบ้าน' })).toHaveCount(0);

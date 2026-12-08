@@ -1,17 +1,7 @@
 import { batch, computed, effect, untracked, useComputed, useSignal } from '@preact/signals';
 import { currentTurn, MEET_ZONE, type MeetView, nextDaily } from '@tangwong/meeting';
 import type { HouseView, Member, Status, TableSummary, ThrowItem } from '@tangwong/protocol';
-import {
-  canGrant,
-  DECORATOR_ROLE_ID,
-  EMOTES,
-  HELPER_ROLE_ID,
-  isMeetRoomZone,
-  isRoomZone,
-  POKE_GAP_MS,
-  roomVoiceLabel,
-  roomZone,
-} from '@tangwong/protocol';
+import { EMOTES, isMeetRoomZone, isRoomZone, POKE_GAP_MS, roomVoiceLabel, roomZone } from '@tangwong/protocol';
 import { Fragment } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import * as A from '../art/art.js';
@@ -2506,6 +2496,7 @@ function HouseShell({ view }: { view: HouseView }) {
             onPoke={pokeSid}
             onClose={() => (person.value = null)}
             onChanged={refreshMembers}
+            onRoles={() => (modal.value = 'members')}
           />
         )}
         <div class="dock" role="toolbar" aria-label="แถบควบคุม">
@@ -2822,22 +2813,15 @@ function PersonMenu(props: {
   onPoke: (sid: number) => void;
   onClose: () => void;
   onChanged: () => void;
+  /** Open the members modal, where roles are given. */
+  onRoles: () => void;
 }) {
   const e = props.house.roster.value.find((p) => p.sid === props.sid);
   if (!e) return null;
   const h = props.house;
   const id = h.id;
-  const mine = h.permsOf(h.uid);
   const asOwner = props.role === 'owner';
-  const roleFor = (rid: string) => {
-    const r = h.roleDefs.value.find((x) => x.id === rid);
-    return r && e.role !== 'owner' && (asOwner || (mine.has('assign') && canGrant(mine, r))) ? r : undefined;
-  };
-  const decorRole = roleFor(DECORATOR_ROLE_ID);
-  const helperRole = asOwner ? roleFor(HELPER_ROLE_ID) : undefined;
-  const heldRoles = h.memberRoles.value[e.uid] ?? [];
-  const setHeld = (rid: string, on: boolean) =>
-    void api.setMemberRole(id, e.uid, rid, on).catch((err) => toast(errorText(err)));
+  const mayAssign = e.role !== 'owner' && (asOwner || h.can('assign'));
   const mayKick = h.can('kick') && e.role !== 'owner' && (asOwner || !h.permsOf(e.uid).has('kick'));
   const owed = owedLine(id, props.house.uid, e.uid);
   return (
@@ -2910,25 +2894,18 @@ function PersonMenu(props: {
           </button>
         ))}
       </div>
-      {decorRole && (
-        <Toggle
-          label="ให้แต่งบ้านได้"
-          checked={heldRoles.includes(decorRole.id)}
-          onChange={(on) => setHeld(decorRole.id, on)}
-        />
-      )}
-      {(helperRole || mayKick) && (
+      {(mayAssign || mayKick) && (
         <div class="pp-mod">
-          {helperRole && (
+          {mayAssign && (
             <button
               type="button"
               class="btn sm"
               onClick={() => {
-                setHeld(helperRole.id, !heldRoles.includes(helperRole.id));
+                props.onRoles();
                 props.onClose();
               }}
             >
-              {heldRoles.includes(helperRole.id) ? 'ถอดผู้ช่วย' : 'ตั้งเป็นผู้ช่วยดูแล'}
+              บทบาท
             </button>
           )}
           {mayKick && (

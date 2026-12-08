@@ -19,6 +19,7 @@ test('hand the house to a friend, who then deletes it for everyone', async ({ br
 
   // B is now the owner and deletes the house after typing its name
   await b.getByRole('button', { name: 'สมาชิก' }).click();
+  await b.getByRole('tab', { name: 'ตั้งค่าบ้าน' }).click();
   const del = b.getByRole('button', { name: 'ลบบ้านถาวร' });
   await expect(del).toBeDisabled();
   await b.getByLabel(/พิมพ์ชื่อบ้าน/).fill('บ้านโอนแล้วลบ');

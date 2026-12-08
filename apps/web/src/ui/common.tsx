@@ -32,6 +32,8 @@ export function Modal(props: {
   title: string;
   sub?: string;
   size?: 'sm' | 'md' | '';
+  /** On phones the dialog rises from the bottom edge like a sheet. */
+  sheet?: boolean;
   children: ComponentChildren;
   label?: string;
 }) {
@@ -56,7 +58,7 @@ export function Modal(props: {
     // biome-ignore lint/a11y/noStaticElementInteractions: backdrop is not a control
     // biome-ignore lint/a11y/useKeyWithClickEvents: Escape handler covers keyboard users
     <div
-      class="modal-wrap"
+      class={`modal-wrap ${props.sheet ? 'sheet' : ''}`}
       onClick={(e) => {
         if (e.target === e.currentTarget) props.onClose();
       }}
@@ -64,7 +66,7 @@ export function Modal(props: {
       <div
         ref={dialog}
         tabIndex={-1}
-        class={`modal px ${props.size ?? ''}`}
+        class={`modal px ${props.size ?? ''} ${props.sheet ? 'sheet' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={props.label ?? props.title}
