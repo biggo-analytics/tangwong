@@ -2948,6 +2948,7 @@ kbd {
 }
 .lpill .btn.stop {
   background: #e5484d;
+  color: #fff;
 }
 .pip {
   position: absolute;
