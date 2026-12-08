@@ -655,4 +655,4 @@ function setPerson(pid,name,c){const prev=PEOPLE[pid];const p={name,skin:c.skin,
   const same=prev&&prev.skin===p.skin&&prev.hair===p.hair&&prev.hairStyle===p.hairStyle&&prev.shirt===p.shirt&&prev.pattern===p.pattern;
   PEOPLE[pid]=p;if(!same){for(const k of [...spriteCache.keys()])if(k.startsWith(pid+'|'))spriteCache.delete(k);delete porCache[pid]}return p}
 export {INK,STROKE,BM,svgRows,icon,SV,SUIT_SVG,mk,rectFn,grass,disc,outline,sprite2,mulberry32,PEOPLE,sprite,spriteAnim,setPersonLz,lzReady,lzKey,lzFull,onLz,porSrc,portrait,DOG,setPerson,shade,hashStr,
-  TV,WW,WH,FX0,FY0,FX1,FY1,MAP,useMap,STATIC,PROPS,SOLIDS,ZONES,GAME_AREAS,UNDER,YARD,LABELS,BULBS,LIGHTS,PROMPTS,SFX,Radio,MEET_SEATS,MEET_EXIT,SPOTS};
+  TV,TVX,WW,WH,FX0,FY0,FX1,FY1,MAP,useMap,STATIC,PROPS,SOLIDS,ZONES,GAME_AREAS,UNDER,YARD,LABELS,BULBS,LIGHTS,PROMPTS,SFX,Radio,MEET_SEATS,MEET_EXIT,SPOTS};

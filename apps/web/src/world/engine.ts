@@ -161,6 +161,16 @@ const IDLE_AFTER_MS = 2500;
 const IDLE_GAP_MS = 29;
 /** The same, but the window is not the focused one (the user works elsewhere): ambient motion is only glanced at. */
 const BLUR_GAP_MS = 62;
+/** Map px kept around the view when pieces and people off screen are skipped (name tags, bubbles and tall pieces reach beyond their feet). */
+const CULL_MARGIN = 64;
+/** A scene with nothing in view that moves still repaints this often when idle, and this long after a change. */
+const IDLE_MAX_GAP_MS = 400;
+const IDLE_SETTLE_MS = 3000;
+/** A piece whose size is not in its item (a table set, a tree) is skipped only when this far from the view. */
+const CULL_BIG = 400;
+/** How far a person's drawing reaches from their feet: sideways, and up (a carried piece rides over the head). */
+const CULL_BODY_X = 48;
+const CULL_BODY_UP = 90;
 const ZOOM_MIN = 1;
 const ZOOM_MAX = 5;
 const ZOOM_STEP = 0.5;
@@ -749,6 +759,13 @@ export class World {
   /** Painted frames in a row that were slow. */
   private slowRun = 0;
   private lastPaint = 0;
+  /** The map rectangle painted last (map px), whether the camera was still gliding then, and the idle bookkeeping (see idleDue). */
+  private view = { x0: 0, y0: 0, x1: 0, y1: 0 };
+  private camBusy = true;
+  private idleSig: unknown[] = [];
+  private idleTr: unknown[] = [];
+  private idleFrames = '';
+  private busyUntil = 0;
   /** When the last key, pointer or touch input arrived (see IDLE_AFTER_MS). */
   private lastInput = 0;
   private ro: ResizeObserver;
@@ -830,6 +847,8 @@ export class World {
         this.slowRun >= 3 && this.paintCost > SLOW_SKIP_MS ? Math.min(MAX_PAINT_GAP_MS, this.paintCost * 3) : 0;
       const gap = Math.max(every, this.idleGap(now));
       this.paintedLast = gap === 0 || now - this.lastPaint >= gap;
+      // idle: paint only when something you can see would look different (see idleDue)
+      if (this.paintedLast && gap > 0 && every === 0 && !this.idleDue(now)) this.paintedLast = false;
       if (this.paintedLast) {
         this.lastPaint = now;
         this.render(now);
@@ -860,6 +879,157 @@ export class World {
       return 0;
     for (const e of this.c.house.ents.values()) if (e.moving) return 0;
     return document.hasFocus() ? IDLE_GAP_MS : BLUR_GAP_MS;
+  }
+
+  /**
+   * While idle: whether a painted frame would differ from the last one. Yes when a state the picture shows changed (read from a
+   * cheap signature), for a few seconds after such a change (doors, poses and bubbles play out), while anything that moves
+   * continuously is in view, when a stepwise animation in view (a fan, the dog, people's idle sway) is on a new frame, or
+   * at the latest every IDLE_MAX_GAP_MS.
+   */
+  private idleDue(now: number): boolean {
+    const me = this.self;
+    const house = this.c.house;
+    // what the picture shows as it is (a change repaints once) ...
+    const sig: unknown[] = [
+      this.cv.width,
+      this.cv.height,
+      this.S,
+      mode.value,
+      this.decor,
+      this.decor.length,
+      this.decorImg,
+      this.plots.length,
+      this.lamps.length,
+      this.plates,
+      this.zone.value,
+      house.desks.value,
+      house.groups.value,
+      house.meet.value,
+      house.meets.value,
+      this.nearby.value,
+      this.c.mesh.speaking.value,
+      this.c.mesh.remote.value,
+      this.c.media.mic.value,
+      this.c.media.cam.value,
+      this.c.media.level.value > 0.08,
+      this.playing.size,
+      this.setTables.size,
+      this.c.shownStatus?.() ?? this.c.status(),
+      this.c.label(),
+      this.c.marks?.()?.speaker,
+      this.c.marks?.()?.hands.size,
+      this.ghost.value,
+      this.editSel.value,
+      this.camBusy,
+    ];
+    // ... and what then plays out over a while (a door swinging, a pose's outro, a bubble running out): the cap holds for a few seconds
+    const tr: unknown[] = [
+      this.doors.length,
+      this.pose.value,
+      this.activity.value,
+      me.x,
+      me.y,
+      me.dir,
+      me.sit,
+      me.say,
+      !!me.say && me.say.until > now,
+    ];
+    for (const d of this.doors) tr.push(Math.floor(d.f));
+    for (const e of house.ents.values()) {
+      sig.push(e.sid, e.mic, e.cam, e.status, e.label, e.name);
+      tr.push(
+        e.x,
+        e.y,
+        e.dir,
+        e.sit,
+        (e as { pose?: string }).pose,
+        (e as { carry?: string }).carry,
+        e.say,
+        !!e.say && e.say.until > now,
+        e.emote,
+      );
+    }
+    const differs = (x: unknown[], y: unknown[]) => x.length !== y.length || x.some((v, i) => v !== y[i]);
+    if (differs(tr, this.idleTr)) {
+      this.idleTr = tr;
+      this.busyUntil = now + IDLE_SETTLE_MS;
+    }
+    const changed = differs(sig, this.idleSig);
+    if (changed) {
+      this.idleSig = sig;
+      return true;
+    }
+    if (now < this.busyUntil || now - this.lastPaint >= IDLE_MAX_GAP_MS || this.animatingInView(now)) return true;
+    // stepwise animations: a new frame of any of them is a change
+    const frames = this.idleFramesKey(now);
+    if (frames !== this.idleFrames) {
+      this.idleFrames = frames;
+      return true;
+    }
+    return false;
+  }
+
+  /** Whether anything that changes continuously (not in steps a frame key can tell) is, or may be, in view. */
+  private animatingInView(now: number): boolean {
+    const house = this.c.house;
+    const me = this.self;
+    if (
+      mode.value === 'night' ||
+      this.camBusy ||
+      this.zone.value.act ||
+      this.decorMode ||
+      this.buildMode ||
+      this.deskEdit.value !== null ||
+      this.placing ||
+      this.carry ||
+      this.drag ||
+      this.sizing ||
+      this.c.media.camStream.value ||
+      this.pose.value
+    )
+      return true;
+    const v = this.view;
+    // the TV's screen (a scan line runs over it even when it shows nothing)
+    if (v.x1 >= 495 + A.TVX && v.x0 <= 560 + A.TVX && v.y1 >= 44 && v.y0 <= 90) return true;
+    const speaker = this.c.marks?.()?.speaker;
+    const lies = (e: { x: number; y: number; sit: boolean }) => {
+      if (!e.sit) return false;
+      const x = Math.round(e.x);
+      const y = Math.round(e.y);
+      return (
+        (!!A.MAP.hammock && Math.abs(x - HAMMOCK.x) <= 2 && Math.abs(y - HAMMOCK.y) <= 2) ||
+        this.beds.some((b) => Math.abs(x - b.x) <= 2 && Math.abs(y - b.y) <= 2)
+      );
+    };
+    if (lies(me) || speaker === this.c.me.uid || (me.emote && me.emote.until > now)) return true;
+    for (const e of house.ents.values()) {
+      if (lies(e) || e.cam || (e as { pose?: string }).pose || (e as { carry?: string }).carry) return true;
+      if (e.emote && e.emote.until > now) return true;
+      if (speaker && e.uid === speaker) return true;
+    }
+    for (const p of this.decor) {
+      if (p.item !== 'legacy-stove') continue;
+      // (the steam rises to 48 px above its base, up to 13 px right of the stove's corner)
+      if (p.x + 16 >= v.x0 && p.x <= v.x1 && p.y >= v.y0 && p.y - 52 <= v.y1) return true;
+    }
+    return false;
+  }
+
+  /** The frame of every stepwise animation that is (or may be) in view, as one string. */
+  private idleFramesKey(now: number): string {
+    const v = this.view;
+    // people's idle sway (a new picture every 300 ms)
+    let k = String(Math.floor(now / 300) % 6);
+    if (113 + 22 >= v.x0 && 113 <= v.x1 && 221 >= v.y0 && 209 <= v.y1) k += `d${Math.floor(now / 900) % 2}`;
+    for (const p of this.decor) {
+      const d = this.itemOf(p);
+      if (!d?.anim) continue;
+      const pic = decorSize(d, p.turn, p.w, p.h);
+      if (p.x + pic.w >= v.x0 && p.x <= v.x1 && p.y >= v.y0 && p.y - pic.h <= v.y1)
+        k += `f${Math.floor(now / d.anim.ms) % d.anim.frames}`;
+    }
+    return k;
   }
 
   /** Send my state right now (the frame loop does not run while the tab is hidden). */
@@ -4587,10 +4757,24 @@ export class World {
     this.markView(ox, oy);
     const img = this.decorImg;
     const moving = this.drag?.id ?? this.sizing?.id ?? this.carriedHidden(now);
+    // what is in view (map px), with room around it for tall pieces, name tags and bubbles: the rest is not drawn
+    const vx0 = this.camX - CULL_MARGIN;
+    const vy0 = this.camY - CULL_MARGIN;
+    const vx1 = this.camX + vw + CULL_MARGIN;
+    const vy1 = this.camY + vh + CULL_MARGIN;
+    this.view = { x0: this.camX, y0: this.camY, x1: this.camX + vw, y1: this.camY + vh };
+    this.camBusy = settled === '0';
+    const decorSeen = (d: DecorItem, p: PlacedDecor) => {
+      // pieces whose picture size is not in the item (sets, trees, stretched ones) get a big box
+      const big = d.boardSet || d.grow;
+      const pic = big ? { w: CULL_BIG, h: CULL_BIG } : decorSize(d, p.turn, p.w, p.h);
+      return p.x + pic.w >= vx0 && p.x <= vx1 && p.y >= vy0 && p.y - pic.h <= vy1;
+    };
     if (img) {
       for (const p of this.decor) {
         const d = this.itemOf(p);
-        if (d?.kind === 'floor' && p.id !== moving) drawDecor(g, img, d, p.x, p.y, p.turn, p.flip, p.w, p.h);
+        if (d?.kind === 'floor' && p.id !== moving && decorSeen(d, p))
+          drawDecor(g, img, d, p.x, p.y, p.turn, p.flip, p.w, p.h);
       }
     }
     this.doorArt.drawLayer(g, this.doors, this.plots, this.decorImg);
@@ -4642,7 +4826,7 @@ export class World {
     if (img) {
       for (const p of this.decor) {
         const d = this.itemOf(p);
-        if (d && d.kind !== 'floor' && p.id !== moving)
+        if (d && d.kind !== 'floor' && p.id !== moving && decorSeen(d, p))
           list.push({
             y: p.y,
             // things put on a desk top draw over everything that lies on it (a PC set included), but under the chair
@@ -4650,15 +4834,24 @@ export class World {
             dec: { d, x: p.x, turn: p.turn, flip: p.flip, w: p.w, h: p.h, live: this.liveOf(p, d) },
           });
         // the spy set's rear sofa stands over the people who sit behind it (they are drawn just after the rest of the set)
-        if (d?.boardSet === 'spy' && p.id !== moving)
+        if (d?.boardSet === 'spy' && p.id !== moving && decorSeen(d, p))
           list.push({ y: p.y, key: p.y + 0.55, dec: { d, x: p.x, live: { layer: 'front' } } });
       }
     }
-    list.push({ y: me.y, key: this.seatKey(me), pid: myPid, e: me });
+    // (the test hook below counts everyone, drawn or not)
+    const who: Item[] = [{ y: me.y, key: this.seatKey(me), pid: myPid, e: me }];
     for (const e of house.ents.values())
-      list.push({ y: e.y, key: this.seatKey(e), pid: ensurePerson(e.uid, e.name, e.look), e });
+      who.push({ y: e.y, key: this.seatKey(e), pid: ensurePerson(e.uid, e.name, e.look), e });
+    this.markLz(who);
+    for (const it of who) {
+      const e = it.e!;
+      if (e.x + CULL_BODY_X >= vx0 && e.x - CULL_BODY_X <= vx1 && e.y + 16 >= vy0 && e.y - CULL_BODY_UP <= vy1)
+        list.push(it);
+      // an unseen one still keeps its pose clock, so the pose is where it would be when they come into view
+      else
+        this.poseTracker.see(e, e === me ? this.pose.value : ((e as { pose?: '' | Pose }).pose ?? ''), now, !e.moving);
+    }
     list.push({ y: 222, pid: 'dog' });
-    this.markLz(list);
     list.sort((a, b) => (a.key ?? a.y) - (b.key ?? b.y));
     const marks = this.c.marks?.() ?? null;
     const speakerPid = marks?.speaker ? (marks.speaker === this.c.me.uid ? myPid : pidOf(marks.speaker)) : null;
@@ -4685,7 +4878,8 @@ export class World {
         continue;
       }
       if (it.pid === 'dog') {
-        g.drawImage(A.DOG[Math.floor(now / 900) % 2]!, 113, 209);
+        if (113 + 22 >= vx0 && 113 <= vx1 && 221 >= vy0 && 209 <= vy1)
+          g.drawImage(A.DOG[Math.floor(now / 900) % 2]!, 113, 209);
         continue;
       }
       const e = it.e!;
