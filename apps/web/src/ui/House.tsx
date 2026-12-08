@@ -2432,7 +2432,7 @@ function HouseShell({ view }: { view: HouseView }) {
                 pop.value = null;
               }}
             >
-              {A.SFX.on ? 'ปิดเสียงเอฟเฟกต์' : 'เปิดเสียงเอฟเฟกต์'} <span>ไพ่ ชิป</span>
+              {A.SFX.on ? 'ปิดเสียงเอฟเฟกต์' : 'เปิดเสียงเอฟเฟกต์'} <span>ไพ่ ชิป ปาของ</span>
             </button>
             <button
               type="button"

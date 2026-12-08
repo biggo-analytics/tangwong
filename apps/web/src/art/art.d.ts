@@ -53,6 +53,7 @@ export interface Sfx {
   splat(): void;
   bonk(): void;
   pop(): void;
+  ting(): void;
   knock(): void;
   /** A short friendly two-note chime (a poke: someone wants to talk). */
   chime(): void;

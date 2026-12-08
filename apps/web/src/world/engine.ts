@@ -4421,6 +4421,8 @@ export class World {
   private impact(f: Flying) {
     const target = f.to === 0 ? this.self : this.c.house.ents.get(f.to);
     if (!target) return;
+    // one small bell for every item: quiet enough not to annoy when people throw a lot
+    A.SFX.ting();
     const lines = ITEMS[f.item].react;
     if (f.to === 0)
       target.say = { text: lines[Math.floor(Math.random() * lines.length)]!, until: performance.now() + 2200 };
