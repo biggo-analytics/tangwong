@@ -109,22 +109,47 @@ export interface GuessLine {
 /**
  * This tab's id, made once and kept for the life of the tab (a reload or a reconnect keeps it, a new tab gets its own).
  * The house uses it to replace this tab's older socket when it reconnects, instead of showing the person twice.
+ *
+ * "Duplicate tab" (and a tab opened by a link from this one) copies sessionStorage, so two live tabs can start with the
+ * same id; the house then takes each one's socket as the ghost of the other and the two kick each other forever. So a
+ * tab holds a Web Lock named after its id for as long as the page lives, and a tab that finds the id already held by
+ * another page takes a new one. `tabReady` settles once that is decided; the first socket waits for it.
  */
 let tabId = '';
-function tabKey(): string {
-  if (tabId) return tabId;
+let tabSettled = false;
+const tabReady: Promise<void> = (async () => {
   try {
     tabId = sessionStorage.getItem('tw-tab') ?? '';
     if (!tabId) {
       tabId = randomKey(16);
       sessionStorage.setItem('tw-tab', tabId);
     }
+    const locks = navigator.locks;
+    if (!locks) return;
+    // true when this page now holds the lock on `id` (kept until the page goes away)
+    const hold = (id: string) =>
+      new Promise<boolean>((done) => {
+        void locks
+          .request(`tw-tab-${id}`, { ifAvailable: true }, (lock) => {
+            done(!!lock);
+            return lock ? new Promise<void>(() => undefined) : undefined;
+          })
+          .catch(() => done(true));
+      });
+    // a reload may reach this before the old page has let go of the id: look twice before giving it up
+    if (!(await hold(tabId)) && (await new Promise((r) => setTimeout(r, 150)), !(await hold(tabId)))) {
+      tabId = randomKey(16);
+      sessionStorage.setItem('tw-tab', tabId);
+      await hold(tabId);
+    }
   } catch {
-    // storage blocked: the id lasts until the page reloads
+    // storage or locks blocked: the id lasts until the page reloads
+  } finally {
+    if (!tabId) tabId = randomKey(16);
+    tabSettled = true;
   }
-  if (!tabId) tabId = randomKey(16);
-  return tabId;
-}
+})();
+const tabKey = (): string => tabId;
 
 const ALL_PERMS: ReadonlySet<Perm> = new Set(PERMS);
 const wsUrl = (path: string) => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${path}`;
@@ -365,10 +390,22 @@ export class HouseSession {
     this.map.value = mapOf(map);
   }
 
+  private waitingTab = false;
   connect() {
     this.stopped = false;
     if (this.timer) clearTimeout(this.timer);
     this.stopPing();
+    if (!tabSettled) {
+      // the tab id is still being claimed (a moment at page start)
+      if (!this.waitingTab) {
+        this.waitingTab = true;
+        void tabReady.then(() => {
+          this.waitingTab = false;
+          if (!this.stopped) this.connect();
+        });
+      }
+      return;
+    }
     const ws = new WebSocket(wsUrl(`/api/houses/${this.id}/ws?tab=${tabKey()}`));
     ws.binaryType = 'arraybuffer';
     this.ws = ws;
