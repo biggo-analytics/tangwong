@@ -3,7 +3,7 @@ import { currentTurn, MEET_ZONE, type MeetView, nextDaily } from '@tangwong/meet
 import type { HouseView, Member, Status, TableSummary, ThrowItem } from '@tangwong/protocol';
 import { EMOTES, isMeetRoomZone, isRoomZone, POKE_GAP_MS, roomVoiceLabel, roomZone } from '@tangwong/protocol';
 import { Fragment } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import * as A from '../art/art.js';
 import { DECOR_BY_ID } from '../art/decor';
 import { gamesAtSpot, installed, installedAtSpot, installedForTable, spotActOf } from '../games';
@@ -60,6 +60,8 @@ const STATUS_MENU: Status[] = ['free', 'focus', 'lunch', 'meeting', 'away'];
 const dropsInBackground = () =>
   matchMedia('(pointer: coarse) and (hover: none)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
+/** How long a poke rings (it stops sooner when the person answers or touches the page). */
+const POKE_RING_MS = 12_000;
 /** How long after my poke their "ask to talk" counts as the answer and is accepted at once. */
 const POKE_ANSWER_MS = 120_000;
 const LABEL_TTL = 8 * 3600_000;
@@ -698,14 +700,24 @@ function HouseShell({ view }: { view: HouseView }) {
   const answerPoke = (talk: boolean) => {
     const from = poke.value;
     clearTimeout(pokeTimer.current);
+    A.SFX.stopRing();
     poke.value = 0;
     if (!from) return;
     if (talk) askTalk(from);
     else house.send({ t: 'poke.reply', to: from });
   };
+  // the poke ring stops at the first touch, key press or click anywhere (the person is back), and after 12 s on its own
+  useEffect(() => {
+    const quiet = () => A.SFX.stopRing();
+    const evs = ['pointerdown', 'keydown', 'touchstart'] as const;
+    for (const e of evs) window.addEventListener(e, quiet, { capture: true, passive: true });
+    return () => {
+      for (const e of evs) window.removeEventListener(e, quiet, { capture: true });
+    };
+  }, []);
   useEffect(() => {
     house.onPoke = (from) => {
-      A.SFX.chime();
+      A.SFX.ring(POKE_RING_MS);
       document.body.dataset.lastSfx = 'chime';
       document.body.dataset.sfxCount = String(Number(document.body.dataset.sfxCount ?? 0) + 1);
       poke.value = from;
@@ -713,6 +725,7 @@ function HouseShell({ view }: { view: HouseView }) {
       clearTimeout(pokeTimer.current);
       pokeTimer.current = setTimeout(() => {
         if (poke.value === from) poke.value = 0;
+        A.SFX.stopRing();
       }, 30_000);
     };
     house.onPokeReply = (from) => {
@@ -726,6 +739,7 @@ function HouseShell({ view }: { view: HouseView }) {
     };
     return () => {
       clearTimeout(pokeTimer.current);
+      A.SFX.stopRing();
       house.onPoke = undefined;
       house.onPokeReply = undefined;
       house.onPokeError = undefined;
@@ -2418,7 +2432,7 @@ function HouseShell({ view }: { view: HouseView }) {
                 pop.value = null;
               }}
             >
-              {A.SFX.on ? 'ปิดเสียงเอฟเฟกต์' : 'เปิดเสียงเอฟเฟกต์'} <span>ไพ่ ชิป ปาของ</span>
+              {A.SFX.on ? 'ปิดเสียงเอฟเฟกต์' : 'เปิดเสียงเอฟเฟกต์'} <span>ไพ่ ชิป</span>
             </button>
             <button
               type="button"
@@ -2817,6 +2831,32 @@ function PersonMenu(props: {
   onRoles: () => void;
 }) {
   const e = props.house.roster.value.find((p) => p.sid === props.sid);
+  // keep the whole card on screen: above the dock, flipped over the person when there is no room below, scrolling inside if still too tall
+  const card = useRef<HTMLDivElement>(null);
+  const place = () => {
+    const el = card.current;
+    if (!el) return;
+    const dockTop = document.querySelector('.dock')?.getBoundingClientRect().top ?? innerHeight;
+    const limit = Math.min(innerHeight, dockTop - 8);
+    el.style.maxHeight = `${Math.max(120, limit - 16)}px`;
+    const h = el.offsetHeight;
+    let top = props.at.y;
+    if (top + h > limit) top = props.at.y - h - 36 >= 8 ? props.at.y - h - 36 : limit - h;
+    el.style.top = `${Math.max(8, top)}px`;
+    el.style.left = `${Math.max(8, Math.min(props.at.x, innerWidth - el.offsetWidth - 8))}px`;
+  };
+  useLayoutEffect(() => {
+    place();
+    const el = card.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(place);
+    ro.observe(el);
+    addEventListener('resize', place);
+    return () => {
+      ro.disconnect();
+      removeEventListener('resize', place);
+    };
+  }, [props.at.x, props.at.y, props.sid, !!e]);
   if (!e) return null;
   const h = props.house;
   const id = h.id;
@@ -2825,15 +2865,7 @@ function PersonMenu(props: {
   const mayKick = h.can('kick') && e.role !== 'owner' && (asOwner || !h.permsOf(e.uid).has('kick'));
   const owed = owedLine(id, props.house.uid, e.uid);
   return (
-    <div
-      class="ppop px"
-      style={{
-        left: `${Math.min(props.at.x, innerWidth - 260)}px`,
-        top: `${Math.min(props.at.y, innerHeight - 280)}px`,
-      }}
-      role="dialog"
-      aria-label={`เมนูของ ${e.name}`}
-    >
+    <div class="ppop px" ref={card} role="dialog" aria-label={`เมนูของ ${e.name}`}>
       <header>
         <Portrait pid={pidOf(e.uid)} />
         <div>
