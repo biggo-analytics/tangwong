@@ -56,6 +56,10 @@ export interface Sfx {
   knock(): void;
   /** A short friendly two-note chime (a poke: someone wants to talk). */
   chime(): void;
+  /** A repeating two-tone ringtone (a poke), until stopRing(), or maxMs (default 12 s). Silent when effects are muted. */
+  ring(maxMs?: number): void;
+  stopRing(): void;
+  readonly ringing: boolean;
 }
 
 export const INK: string;
