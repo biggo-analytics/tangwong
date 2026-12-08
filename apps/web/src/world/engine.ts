@@ -1359,7 +1359,6 @@ export class World {
   private launch(item: ThrowItem, from: number, to: number) {
     const src = from === this.c.house.sid.value ? this.self : this.c.house.ents.get(from);
     if (!src) return;
-    A.SFX.whoosh();
     this.flying.push({ item, fx: src.x, fy: src.y - 14, to, t0: performance.now(), dur: 620 });
   }
 
@@ -4422,9 +4421,6 @@ export class World {
   private impact(f: Flying) {
     const target = f.to === 0 ? this.self : this.c.house.ents.get(f.to);
     if (!target) return;
-    if (f.item === 'egg') A.SFX.splat();
-    else if (f.item === 'slipper') A.SFX.bonk();
-    else A.SFX.pop();
     const lines = ITEMS[f.item].react;
     if (f.to === 0)
       target.say = { text: lines[Math.floor(Math.random() * lines.length)]!, until: performance.now() + 2200 };
