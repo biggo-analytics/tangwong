@@ -11,7 +11,7 @@ import {
 } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import type { SpaceDO } from '../src/space-do';
-import { type Client, clearLegacy, connect, inviteAndJoin, newHouse, signup, sleep } from './helpers';
+import { type Client, clearLegacy, connect, grant, inviteAndJoin, newHouse, signup, sleep } from './helpers';
 
 type M = SpaceServerMsg;
 
@@ -159,13 +159,13 @@ it('respects the house furniture limit: the template is refused whole when it wo
 });
 
 it('is for decorators only, and counts against the layout rate limit', async () => {
-  const { ca, cb, b, house } = await houseWithLand();
+  const { a, ca, cb, b, house } = await houseWithLand();
   cb.send({ t: 'room.prefab', prefab: 'pantry', x: 62, y: 2 });
   expect((await cb.next('error')).code).toBe('not_allowed');
   expect((await counts(house)).rooms).toBe(0);
   // allowed once the owner lets them decorate
-  ca.send({ t: 'member.decor', uid: b.uid, on: true });
-  await cb.next('member.decor');
+  await grant(a.cookie, house.id, b.uid, ['build']);
+  await cb.next('mroles');
   cb.send({ t: 'room.prefab', prefab: 'pantry', x: 62, y: 2 });
   await ca.next('layout', (m) => m.did === 'prefab');
   // the 20 per minute limit is shared with the rest of the builder

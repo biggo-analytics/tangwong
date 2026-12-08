@@ -25,7 +25,7 @@ describe('house management', () => {
     expect((await api(`/api/houses/${house.id}/transfer`, { body: { to: b.uid }, cookie: a.cookie })).status).toBe(200);
 
     expect(await cb.next('role', (m) => m.uid === b.uid)).toMatchObject({ role: 'owner' });
-    expect(await cb.next('role', (m) => m.uid === a.uid)).toMatchObject({ role: 'mod' });
+    expect(await cb.next('role', (m) => m.uid === a.uid)).toMatchObject({ role: 'member' });
     const view = await json<{ house: { owner: string; role: string } }>(
       api(`/api/houses/${house.id}`, { cookie: b.cookie }),
     );

@@ -7,6 +7,7 @@ import {
   HouseNameSchema,
   type HouseView,
   INLINE_IMAGE_TYPES,
+  LEGACY_ROLES,
   type LeagueRow,
   LOAN_KEY,
   LOAN_MAX,
@@ -16,11 +17,14 @@ import {
   MAX_FILE_BYTES,
   type Me,
   NameSchema,
+  type Perm,
   ProfileSchema,
   PushEndpointSchema,
   type PushInfo,
   PushSubscriptionSchema,
-  ROLES,
+  ROLE_ID,
+  RoleIdSchema,
+  RoleInputSchema,
   TAB_ID_RE,
   TableNameSchema,
   VIDEO_ID,
@@ -428,11 +432,72 @@ app.post('/api/houses/:id/members/:uid/kick', async (c) => {
   return c.json({ ok: true });
 });
 
+const ROLE_ERRORS: Record<string, 400 | 403 | 404 | 409> = {
+  owner_only: 403,
+  not_allowed: 403,
+  no_member: 404,
+  no_role: 404,
+  name_taken: 409,
+  too_many_roles: 409,
+};
+const roleFail = (code: string) => fail(ROLE_ERRORS[code] ?? 409, code);
+
+/** Make a role (owner only). */
+app.post('/api/houses/:id/roles', async (c) => {
+  const { s, id, role } = await member(c);
+  if (role !== 'owner') throw fail(403, 'owner_only');
+  await limit(c, 'house');
+  const b = await body(c, RoleInputSchema);
+  const r = await space(c, id).createRole(s.uid, b);
+  if (!r.ok) throw roleFail(r.code);
+  return c.json({ role: r.role }, 201);
+});
+
+/** Change a role's name, colour and permissions (owner only). */
+app.post('/api/houses/:id/roles/:rid', async (c) => {
+  const { s, id, role } = await member(c);
+  if (role !== 'owner') throw fail(403, 'owner_only');
+  const rid = roleId(c);
+  await limit(c, 'house');
+  const b = await body(c, RoleInputSchema);
+  const r = await space(c, id).updateRole(s.uid, rid, b);
+  if (!r.ok) throw roleFail(r.code);
+  return c.json({ role: r.role });
+});
+
+app.post('/api/houses/:id/roles/:rid/delete', async (c) => {
+  const { s, id, role } = await member(c);
+  if (role !== 'owner') throw fail(403, 'owner_only');
+  const rid = roleId(c);
+  await limit(c, 'house');
+  const r = await space(c, id).deleteRole(s.uid, rid);
+  if (!r.ok) throw roleFail(r.code);
+  return c.json({ ok: true });
+});
+
+function roleId(c: Context<App>): string {
+  const rid = c.req.param('rid') ?? '';
+  if (!ROLE_ID.test(rid)) throw fail(404, 'no_role');
+  return rid;
+}
+
+/** Give a role to a member or take it off: the owner, or a holder of `assign` for roles within their own permissions. */
+app.post('/api/houses/:id/members/:uid/roles', async (c) => {
+  const { s, id } = await member(c);
+  const target = c.req.param('uid');
+  if (!UID_RE.test(target)) throw fail(404, 'no_member');
+  await limit(c, 'house');
+  const b = await body(c, v.object({ role: RoleIdSchema, on: v.boolean() }));
+  const r = await space(c, id).setMemberRole(s.uid, target, b.role, b.on);
+  if (!r.ok) throw roleFail(r.code);
+  return c.json({ ok: true });
+});
+
 app.post('/api/houses/:id/members/:uid/role', async (c) => {
   const { s, id } = await member(c);
   const target = c.req.param('uid');
   if (!UID_RE.test(target)) throw fail(404, 'no_member');
-  const { role } = await body(c, v.object({ role: v.picklist(ROLES.filter((r) => r !== 'owner')) }));
+  const { role } = await body(c, v.object({ role: v.picklist(LEGACY_ROLES) }));
   const r = await space(c, id).setRole(s.uid, target, role);
   if (!r.ok) throw fail(403, r.code);
   return c.json({ ok: true });
@@ -536,7 +601,7 @@ async function tableName(c: Context<App>, id: string): Promise<string> {
   return table;
 }
 
-// ---------- table settings (owner and moderators) ----------
+// ---------- table settings (the tables permission) ----------
 const TABLE_ERRORS: Record<string, 400 | 403 | 404 | 409> = {
   not_allowed: 403,
   no_house: 404,
@@ -556,7 +621,7 @@ const RulesPatchSchema = v.pipe(
 );
 
 app.post('/api/houses/:id/tables', async (c) => {
-  const { s, id } = await staff(c);
+  const { s, id } = await needs(c, 'tables');
   await limit(c, 'tables');
   const b = await body(
     c,
@@ -572,7 +637,7 @@ app.post('/api/houses/:id/tables', async (c) => {
 });
 
 app.post('/api/houses/:id/tables/:table', async (c) => {
-  const { s, id } = await staff(c);
+  const { s, id } = await needs(c, 'tables');
   await limit(c, 'tables');
   const table = c.req.param('table');
   if (!isTable(table)) throw fail(404, 'no_table');
@@ -583,7 +648,7 @@ app.post('/api/houses/:id/tables/:table', async (c) => {
 });
 
 app.post('/api/houses/:id/tables/:table/delete', async (c) => {
-  const { s, id } = await staff(c);
+  const { s, id } = await needs(c, 'tables');
   await limit(c, 'tables');
   const table = c.req.param('table');
   if (!isTable(table)) throw fail(404, 'no_table');
@@ -835,21 +900,29 @@ app.get('/api/houses/:id/line', async (c) => {
   return c.json({ enabled: lineBotEnabled(c.env), linked: info.linked });
 });
 
-async function staff(c: Context<App>) {
+/** A member who holds this permission (the owner holds them all). */
+async function needs(c: Context<App>, perm: Perm) {
   const m = await member(c);
-  if (m.role === 'member') throw fail(403, 'not_allowed');
+  if (!(await space(c, m.id).allowed(m.s.uid, perm))) throw fail(403, 'not_allowed');
+  return m;
+}
+
+/** What only the owner does and no permission covers (the LINE group link). */
+async function ownerOnly(c: Context<App>) {
+  const m = await member(c);
+  if (m.role !== 'owner') throw fail(403, 'owner_only');
   return m;
 }
 
 app.post('/api/houses/:id/line/link', async (c) => {
-  const { id } = await staff(c);
+  const { id } = await ownerOnly(c);
   if (!lineBotEnabled(c.env)) throw fail(409, 'line_disabled');
   await limit(c, 'line');
   return c.json({ code: await accounts(c).newLineCode(id), expiresInMin: 30 });
 });
 
 app.post('/api/houses/:id/line/unlink', async (c) => {
-  const { id } = await staff(c);
+  const { id } = await ownerOnly(c);
   await space(c, id).setLineGroup(null);
   return c.json({ ok: true });
 });
@@ -1028,9 +1101,14 @@ app.get('/api/houses/:id/files/:fid', async (c) => {
 });
 
 app.post('/api/houses/:id/files/:fid/delete', async (c) => {
-  const { s, id, role } = await member(c);
+  const { s, id } = await member(c);
   const fid = fileId(c);
-  const r = await files(c, id).remove(fid, s.uid, role !== 'member', await space(c, id).roomsOf(s.uid));
+  const r = await files(c, id).remove(
+    fid,
+    s.uid,
+    await space(c, id).allowed(s.uid, 'board'),
+    await space(c, id).roomsOf(s.uid),
+  );
   if (!r.ok) throw fail(r.code === 'no_file' ? 404 : 403, r.code);
   await space(c, id).filesRemoved([fid]);
   return c.json({ ok: true });

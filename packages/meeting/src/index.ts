@@ -158,8 +158,10 @@ export interface MeetCtx {
   rng: Rng;
   /** The actor stands in the meeting room. */
   inRoom: boolean;
-  /** The actor is the house owner or a moderator. */
+  /** The actor may run the room from anywhere: open its lock, clear the raised hands, set the daily standup (the house's build permission). */
   staff: boolean;
+  /** The actor may delete what other people wrote (the house's board permission). Left out = false. */
+  board?: boolean;
 }
 
 export type MeetAction =
@@ -417,7 +419,7 @@ export function meetApply(s: MeetState, a: MeetAction, ctx: MeetCtx): MeetResult
       const list = listOf(s, a.id);
       if (!list) return reject('no_item', 'ไม่พบรายการนี้');
       const item = s[list].find((i) => i.id === a.id)!;
-      if (item.uid !== a.by.uid && !ctx.staff) return reject('not_allowed', 'ลบได้เฉพาะคนเขียนหรือผู้ดูแลบ้าน');
+      if (item.uid !== a.by.uid && !ctx.board) return reject('not_allowed', 'ลบได้เฉพาะคนเขียนหรือผู้ดูแลบ้าน');
       return ok({ ...s, [list]: s[list].filter((i) => i.id !== a.id) });
     }
     case 'hand': {
@@ -432,7 +434,7 @@ export function meetApply(s: MeetState, a: MeetAction, ctx: MeetCtx): MeetResult
     case 'away':
       return ok(s.hands.some((h) => h.uid === a.uid) ? { ...s, hands: s.hands.filter((h) => h.uid !== a.uid) } : s);
     case 'config': {
-      if (!ctx.staff) return reject('not_allowed', 'เฉพาะเจ้าของบ้านหรือผู้ช่วยดูแล');
+      if (!ctx.staff) return reject('not_allowed', 'เฉพาะผู้ที่ได้รับสิทธิ์ปรับห้อง');
       if (!validDaily(a.daily)) return reject('bad_time', 'เวลาไม่ถูกต้อง');
       if (!(TURN_CHOICES as readonly number[]).includes(a.turnSecs)) return reject('bad_secs', 'เวลาต่อคนไม่ถูกต้อง');
       const days = [...new Set(a.days)].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6).sort((x, y) => x - y);

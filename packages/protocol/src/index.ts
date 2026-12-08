@@ -17,6 +17,7 @@ import type { MapVersion } from './map';
 import type { Dir } from './move';
 import { MUSIC_CHANNEL_MAX, MUSIC_TITLE_MAX, type MusicView, VIDEO_ID } from './music';
 import { PREFAB_ID } from './prefab';
+import type { RoleDef } from './roles';
 
 export * from './layout';
 export * from './legacy';
@@ -27,6 +28,7 @@ export * from './move';
 export * from './music';
 export * from './prefab';
 export * from './push';
+export * from './roles';
 
 /** Every JSON message carries `v`. Bump it on breaking changes; servers reject unknown versions. */
 export const PROTOCOL_VERSION = 1 as const;
@@ -90,8 +92,14 @@ export const GAME_LABELS: Record<GameKind, string> = {
 };
 export const RSVPS = ['yes', 'maybe', 'no'] as const;
 export type Rsvp = (typeof RSVPS)[number];
-export const ROLES = ['owner', 'mod', 'member'] as const;
+/**
+ * A member is the owner or a member; what a member may do comes from the roles they hold (roles.ts). Houses from before
+ * roles had a third value, 'mod': it is never sent any more, and the old role endpoint still takes it (see LEGACY_ROLES).
+ */
+export const ROLES = ['owner', 'member'] as const;
 export type Role = (typeof ROLES)[number];
+/** What the old "set role" endpoint accepts: 'mod' gives the default helper role, 'member' takes every role away. */
+export const LEGACY_ROLES = ['mod', 'member'] as const;
 
 /** Chips a member gets on joining a house, and the daily salary on top (no real-money value). */
 export const START_CHIPS = 1000;
@@ -378,7 +386,7 @@ export const SpaceClientSchema = v.variant('t', [
     ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
     dm: v.optional(DmUid),
   }),
-  /** Decorate mode: staff place, move and remove furniture. (x, y) = bottom-left of the picture in map pixels. */
+  /** Decorate mode: people with the decor permission place, move and remove furniture. (x, y) = bottom-left of the picture in map pixels. */
   v.object({
     v: V,
     t: v.literal('decor.add'),
@@ -415,13 +423,6 @@ export const SpaceClientSchema = v.variant('t', [
     /** Resize a stretchable table (decorators only). */
     w: decorW,
     h: decorH,
-  }),
-  /** Owner or mod: let a member decorate without being staff. */
-  v.object({
-    v: V,
-    t: v.literal('member.decor'),
-    uid: v.pipe(v.string(), v.minLength(1), v.maxLength(64)),
-    on: v.boolean(),
   }),
   v.object({ v: V, t: v.literal('decor.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
   /** Delete several pieces at once (a box selection); the ones this person may not delete are skipped. */
@@ -1030,6 +1031,8 @@ export interface Member {
   name: string;
   look: Look;
   role: Role;
+  /** Ids of the roles this member holds (older servers leave it out). */
+  roles?: string[];
   joined: number;
 }
 /** A desk is an office chair (placed furniture); it is listed while it has an owner or someone sits there. */
@@ -1079,8 +1082,9 @@ export type SpaceServerMsg =
       penFull?: number[];
       /** Placed furniture (older servers leave it out). */
       decor?: Decor[];
-      /** Members (not staff) allowed to decorate (older servers leave it out). */
-      decorers?: string[];
+      /** The house's roles and who holds which (members with none are left out). Older servers leave them out. */
+      roleDefs?: RoleDef[];
+      memberRoles?: Record<string, string[]>;
       /** Land, rooms and corridors built on top of the first house (older servers leave it out). */
       layout?: Layout;
       /** The first house's map version (older servers leave it out: 'v1'). */
@@ -1248,8 +1252,6 @@ export type SpaceServerMsg =
   | { v: 1; t: 'room.given'; id: number; by: string; offer?: boolean }
   /** Rooms I may walk into now (sent on connecting): id and milliseconds left. */
   | { v: 1; t: 'room.passes'; passes: { id: number; ms: number }[] }
-  /** A member was allowed or stopped from decorating. */
-  | { v: 1; t: 'member.decor'; uid: string; on: boolean }
   | { v: 1; t: 'event'; event: HouseEvent }
   | { v: 1; t: 'event.del'; id: number }
   | { v: 1; t: 'wb.stroke'; stroke: Stroke; sid: number }
@@ -1289,6 +1291,10 @@ export type SpaceServerMsg =
   | { v: 1; t: 'role'; uid: string; role: Role }
   /** The house's details changed (its owner renamed it). */
   | { v: 1; t: 'house'; house: HouseInfo }
+  /** The house's role definitions changed (made, edited, deleted): the whole list. */
+  | { v: 1; t: 'roledefs'; roles: RoleDef[] }
+  /** The roles a member holds changed: the ids they hold now. */
+  | { v: 1; t: 'mroles'; uid: string; roles: string[] }
   /** Something happened to a chip loan this person is part of (ADR 0020). Older clients ignore it. */
   | ({ v: 1; t: 'loan' } & LoanNotice)
   /** A member left and erased their messages, notes, events and replies. */

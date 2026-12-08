@@ -1,7 +1,17 @@
 import { batch, computed, effect, untracked, useComputed, useSignal } from '@preact/signals';
 import { currentTurn, MEET_ZONE, type MeetView, nextDaily } from '@tangwong/meeting';
 import type { HouseView, Member, Status, TableSummary, ThrowItem } from '@tangwong/protocol';
-import { EMOTES, isMeetRoomZone, isRoomZone, POKE_GAP_MS, roomVoiceLabel, roomZone } from '@tangwong/protocol';
+import {
+  canGrant,
+  DECORATOR_ROLE_ID,
+  EMOTES,
+  HELPER_ROLE_ID,
+  isMeetRoomZone,
+  isRoomZone,
+  POKE_GAP_MS,
+  roomVoiceLabel,
+  roomZone,
+} from '@tangwong/protocol';
 import { Fragment } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import * as A from '../art/art.js';
@@ -49,7 +59,7 @@ import {
 } from './Rooms';
 import { NextEvent, ScheduleModal } from './Schedule';
 import { SpotPicker } from './SpotPicker';
-import { isStaff, TableCard, TablePicker, TableRulesModal, TablesModal } from './Tables';
+import { TableCard, TablePicker, TableRulesModal, TablesModal } from './Tables';
 import { Joystick } from './Touch';
 import { FxBadge, type VoiceAt, VoicePop, voiceAnchor } from './Voice';
 
@@ -932,7 +942,8 @@ function HouseShell({ view }: { view: HouseView }) {
 
   // furniture the house holds, drawn by the map; the panel closes if staff rights are lost
   const decorList = house.decor.value;
-  const canDecorate = house.role.value !== 'member' || house.decorers.value.includes(self.uid);
+  const canDecorate = house.can('decor');
+  const canBuild = house.can('build');
   // the owner of a private room furnishes it even without the general right to decorate
   const canFurnish = canDecorate || house.layout.value.rooms.some((r) => r.owner === self.uid);
   useEffect(() => {
@@ -944,10 +955,9 @@ function HouseShell({ view }: { view: HouseView }) {
     world?.setTableList(tablesNow);
   }, [world, tablesNow]);
   // who I am for furnishing, so the ghost goes red wherever the house would refuse the piece
-  const isStaffNow = house.role.value !== 'member';
   useEffect(() => {
-    world?.setDecorScope({ canDecorate, uid: self.uid, staff: isStaffNow });
-  }, [world, canDecorate, self.uid, isStaffNow]);
+    world?.setDecorScope({ canDecorate, uid: self.uid, staff: canBuild });
+  }, [world, canDecorate, self.uid, canBuild]);
   // the house tells how a delete-many or an undo went
   useEffect(() => {
     house.onDecorResult = decorResultToast;
@@ -957,8 +967,8 @@ function HouseShell({ view }: { view: HouseView }) {
   }, [house]);
   useEffect(() => {
     if (!canFurnish) setDecorOpen(false);
-    if (!canDecorate) setBuildOpen(false);
-  }, [canDecorate, canFurnish]);
+    if (!canBuild) setBuildOpen(false);
+  }, [canBuild, canFurnish]);
   // land, rooms and corridors built on top of the first house, drawn by the map
   // build mode belongs to the house screen, not to the panel: the panel re-rendering or remounting never ends it
   useEffect(() => {
@@ -1100,7 +1110,7 @@ function HouseShell({ view }: { view: HouseView }) {
     const g = installed(game);
     const label = g?.module.name ?? game;
     // the owner (or a helper) walking up to an empty spot opens the game's table right there
-    if (g && isStaff(house.role.value)) {
+    if (g && house.can('tables')) {
       api
         .addTable(view.id, g.module.id, `วง${label}`, g.module.rules.defaults as object)
         .then((t) => {
@@ -1393,7 +1403,7 @@ function HouseShell({ view }: { view: HouseView }) {
               <div class="pinfo">
                 <b>
                   {e.name}
-                  {e.role !== 'member' && <em>{e.role === 'owner' ? 'เจ้าของ' : 'ผู้ช่วย'}</em>}
+                  {roleLabel(house, e.uid, 'เจ้าของ') && <em>{roleLabel(house, e.uid, 'เจ้าของ')}</em>}
                   {e.fx && <FxBadge fx={e.fx} />}
                 </b>
                 <span>
@@ -1431,7 +1441,7 @@ function HouseShell({ view }: { view: HouseView }) {
             zone={MEET_ZONE}
             here={meetZ === MEET_ZONE}
             mode={meetMode.value}
-            staff={isStaff(role)}
+            staff={house.can('build')}
             onEnter={(mode) => enterMeeting(mode)}
             onLock={(on) => lockMeeting(on, MEET_ZONE)}
             onKnock={() => {
@@ -1453,7 +1463,7 @@ function HouseShell({ view }: { view: HouseView }) {
             name={meetRoom.name || undefined}
             here={meetZ === zid}
             mode={meetMode.value}
-            staff={isStaff(role)}
+            staff={house.can('build')}
             onEnter={(mode) => enterMeeting(mode, zid)}
             onLock={(on) => lockMeeting(on, zid)}
             onKnock={() => {
@@ -1473,7 +1483,7 @@ function HouseShell({ view }: { view: HouseView }) {
             house={house}
             room={built}
             count={(people?.length ?? 0) + (roomOf(zone.id) === zid ? 1 : 0)}
-            staff={isStaff(role)}
+            staff={house.can('build')}
           >
             {list}
           </SharedRoomCard>
@@ -1489,7 +1499,7 @@ function HouseShell({ view }: { view: HouseView }) {
             members={members.value}
             here={roomOf(zone.id) === zid}
             inside={people ?? []}
-            staff={isStaff(role)}
+            staff={house.can('build')}
             myUid={self.uid}
             onGo={() => goRoom(zid)}
           />
@@ -1736,8 +1746,9 @@ function HouseShell({ view }: { view: HouseView }) {
               <span class={`netb ${conn === 'open' ? 'live' : ''}`}>
                 {conn === 'open' ? 'เชื่อมต่อแล้ว' : conn === 'kicked' ? 'ถูกเชิญออก' : 'กำลังเชื่อมต่อ…'}
               </span>
-              {role === 'owner' && <span class="ownb">เจ้าของบ้าน</span>}
-              {role === 'mod' && <span class="ownb">ผู้ช่วยดูแล</span>}
+              {roleLabel(house, self.uid, 'เจ้าของบ้าน') && (
+                <span class="ownb">{roleLabel(house, self.uid, 'เจ้าของบ้าน')}</span>
+              )}
             </p>
           </div>
           {!renaming.value && (
@@ -1870,7 +1881,7 @@ function HouseShell({ view }: { view: HouseView }) {
                         setDecorOpen(true);
                       },
                     },
-                    canDecorate && {
+                    canBuild && {
                       icon: 'door',
                       label: 'สร้างห้อง',
                       hint: 'ตั้งห้องใหม่ ปรับขนาดห้อง',
@@ -1880,7 +1891,7 @@ function HouseShell({ view }: { view: HouseView }) {
                         setBuildOpen(true);
                       },
                     },
-                    isStaff(role) && {
+                    house.can('tables') && {
                       icon: 'cards',
                       label: 'จัดวง',
                       hint: 'เพิ่ม ลบ ตั้งกติกาวงเกม',
@@ -2091,7 +2102,7 @@ function HouseShell({ view }: { view: HouseView }) {
             room={plateCard.value.room}
             at={plateCard.value}
             members={members.value}
-            staff={isStaff(role)}
+            staff={house.can('build')}
             myUid={self.uid}
             here={zone.id === roomZone(plateCard.value.room)}
             onGo={() => {
@@ -2108,7 +2119,7 @@ function HouseShell({ view }: { view: HouseView }) {
             chair={deskCard.value.chair}
             at={deskCard.value}
             members={members.value}
-            staff={isStaff(role)}
+            staff={house.can('desk')}
             myUid={self.uid}
             onClose={() => (deskCard.value = null)}
           />
@@ -2254,7 +2265,7 @@ function HouseShell({ view }: { view: HouseView }) {
           <ChatPanel
             house={house}
             members={members.value}
-            staff={role !== 'member'}
+            staff={house.can('chat')}
             onClose={() => {
               chatOpen.value = false;
               house.chatOpen = false;
@@ -2636,7 +2647,7 @@ function HouseShell({ view }: { view: HouseView }) {
         onClose={() => (rulesOpen.value = false)}
         houseId={view.id}
         table={tablesLive.find((t) => t.table === table.value) ?? null}
-        role={role}
+        canEdit={house.can('tables')}
       />
       <GamesModal
         open={modal.value === 'games'}
@@ -2712,6 +2723,7 @@ function HouseShell({ view }: { view: HouseView }) {
         onClose={() => (modal.value = null)}
       />
       <MembersModal
+        house={house}
         open={modal.value === 'members'}
         houseId={view.id}
         houseName={house.house.value?.name ?? view.name}
@@ -2813,8 +2825,20 @@ function PersonMenu(props: {
 }) {
   const e = props.house.roster.value.find((p) => p.sid === props.sid);
   if (!e) return null;
-  const staff = props.role === 'owner' || (props.role === 'mod' && e.role === 'member');
-  const id = props.house.id;
+  const h = props.house;
+  const id = h.id;
+  const mine = h.permsOf(h.uid);
+  const asOwner = props.role === 'owner';
+  const roleFor = (rid: string) => {
+    const r = h.roleDefs.value.find((x) => x.id === rid);
+    return r && e.role !== 'owner' && (asOwner || (mine.has('assign') && canGrant(mine, r))) ? r : undefined;
+  };
+  const decorRole = roleFor(DECORATOR_ROLE_ID);
+  const helperRole = asOwner ? roleFor(HELPER_ROLE_ID) : undefined;
+  const heldRoles = h.memberRoles.value[e.uid] ?? [];
+  const setHeld = (rid: string, on: boolean) =>
+    void api.setMemberRole(id, e.uid, rid, on).catch((err) => toast(errorText(err)));
+  const mayKick = h.can('kick') && e.role !== 'owner' && (asOwner || !h.permsOf(e.uid).has('kick'));
   const owed = owedLine(id, props.house.uid, e.uid);
   return (
     <div
@@ -2830,7 +2854,7 @@ function PersonMenu(props: {
         <Portrait pid={pidOf(e.uid)} />
         <div>
           <b>{e.name}</b>
-          <span>{e.role === 'owner' ? 'เจ้าของบ้าน' : e.role === 'mod' ? 'ผู้ช่วยดูแล' : 'สมาชิก'}</span>
+          <span>{roleLabel(h, e.uid, 'เจ้าของบ้าน') || 'สมาชิก'}</span>
           {owed && <span class="pp-owe">{owed}</span>}
         </div>
         <button type="button" class="icon-btn" aria-label="ปิด" onClick={props.onClose}>
@@ -2886,48 +2910,53 @@ function PersonMenu(props: {
           </button>
         ))}
       </div>
-      {staff && e.role === 'member' && (
+      {decorRole && (
         <Toggle
           label="ให้แต่งบ้านได้"
-          checked={props.house.decorers.value.includes(e.uid)}
-          onChange={(on) => props.house.send({ t: 'member.decor', uid: e.uid, on })}
+          checked={heldRoles.includes(decorRole.id)}
+          onChange={(on) => setHeld(decorRole.id, on)}
         />
       )}
-      {staff && e.role !== 'owner' && (
+      {(helperRole || mayKick) && (
         <div class="pp-mod">
-          {props.role === 'owner' && (
+          {helperRole && (
             <button
               type="button"
               class="btn sm"
-              onClick={async () => {
+              onClick={() => {
+                setHeld(helperRole.id, !heldRoles.includes(helperRole.id));
+                props.onClose();
+              }}
+            >
+              {heldRoles.includes(helperRole.id) ? 'ถอดผู้ช่วย' : 'ตั้งเป็นผู้ช่วยดูแล'}
+            </button>
+          )}
+          {mayKick && (
+            <ConfirmButton
+              class="btn sm stop"
+              label="เชิญออกจากบ้าน"
+              confirm="ยืนยันเชิญออก"
+              onConfirm={async () => {
                 await api
-                  .setRole(id, e.uid, e.role === 'mod' ? 'member' : 'mod')
-                  .then(() => toast('เปลี่ยนสิทธิ์แล้ว'))
+                  .kick(id, e.uid)
+                  .then(() => toast(`เชิญ ${e.name} ออกแล้ว`))
                   .catch((err) => toast(errorText(err)));
                 props.onChanged();
                 props.onClose();
               }}
-            >
-              {e.role === 'mod' ? 'ถอดผู้ช่วย' : 'ตั้งเป็นผู้ช่วยดูแล'}
-            </button>
+            />
           )}
-          <ConfirmButton
-            class="btn sm stop"
-            label="เชิญออกจากบ้าน"
-            confirm="ยืนยันเชิญออก"
-            onConfirm={async () => {
-              await api
-                .kick(id, e.uid)
-                .then(() => toast(`เชิญ ${e.name} ออกแล้ว`))
-                .catch((err) => toast(errorText(err)));
-              props.onChanged();
-              props.onClose();
-            }}
-          />
         </div>
       )}
     </div>
   );
+}
+
+/** What a person is in this house, for a small tag: the owner, else the name of their first role ('' for an ordinary member). */
+function roleLabel(house: HouseSession, uid: string, ownerText: string): string {
+  if (uid === house.house.value?.owner) return ownerText;
+  const held = house.memberRoles.value[uid] ?? [];
+  return house.roleDefs.value.find((r) => held.includes(r.id))?.name ?? '';
 }
 
 function BreakModal({ open, onClose, onBreak }: { open: boolean; onClose: () => void; onBreak: () => void }) {

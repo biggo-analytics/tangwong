@@ -1,6 +1,7 @@
-import type { Member, Role } from '@tangwong/protocol';
+import { HELPER_ROLE_ID, type Member, type Role } from '@tangwong/protocol';
 import { useEffect, useState } from 'preact/hooks';
 import { api, errorText } from '../lib/api';
+import type { HouseSession } from '../lib/house';
 import { owedLine } from '../lib/loans';
 import { forgetHouse, me, navigate, toast } from '../lib/store';
 import { ensurePerson } from '../world/people';
@@ -87,9 +88,14 @@ export function InviteModal({
   );
 }
 
-const ROLE_TEXT: Record<Role, string> = { owner: 'เจ้าของบ้าน', mod: 'ผู้ช่วยดูแล', member: 'สมาชิก' };
+const roleText = (house: HouseSession, m: Member) => {
+  if (m.role === 'owner') return 'เจ้าของบ้าน';
+  const held = house.memberRoles.value[m.uid] ?? [];
+  return house.roleDefs.value.find((r) => held.includes(r.id))?.name ?? 'สมาชิก';
+};
 
 export function MembersModal(props: {
+  house: HouseSession;
   open: boolean;
   houseId: string;
   houseName: string;
@@ -131,7 +137,9 @@ export function MembersModal(props: {
           const canKick =
             m.uid !== self.uid &&
             m.role !== 'owner' &&
-            (props.role === 'owner' || (props.role === 'mod' && m.role === 'member'));
+            props.house.can('kick') &&
+            (owner || !props.house.permsOf(m.uid).has('kick'));
+          const helper = (props.house.memberRoles.value[m.uid] ?? []).includes(HELPER_ROLE_ID);
           const owed = m.uid === self.uid ? '' : owedLine(props.houseId, self.uid, m.uid);
           return (
             <li key={m.uid}>
@@ -142,7 +150,7 @@ export function MembersModal(props: {
                   {m.uid === self.uid && <em>คุณ</em>}
                 </b>
                 <span>
-                  {ROLE_TEXT[m.role]} · {props.online.has(m.uid) || m.uid === self.uid ? 'ออนไลน์' : 'ออฟไลน์'}
+                  {roleText(props.house, m)} · {props.online.has(m.uid) || m.uid === self.uid ? 'ออนไลน์' : 'ออฟไลน์'}
                   {owed && ` · ${owed}`}
                 </span>
               </div>
@@ -152,12 +160,11 @@ export function MembersModal(props: {
                   class="btn sm"
                   onClick={() =>
                     void api
-                      .setRole(props.houseId, m.uid, m.role === 'mod' ? 'member' : 'mod')
-                      .then(props.onChanged)
+                      .setMemberRole(props.houseId, m.uid, HELPER_ROLE_ID, !helper)
                       .catch((e) => toast(errorText(e)))
                   }
                 >
-                  {m.role === 'mod' ? 'ถอดผู้ช่วย' : 'ตั้งเป็นผู้ช่วย'}
+                  {helper ? 'ถอดผู้ช่วย' : 'ตั้งเป็นผู้ช่วย'}
                 </button>
               )}
               {owner && m.uid !== self.uid && (

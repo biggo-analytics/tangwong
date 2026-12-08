@@ -9,7 +9,8 @@ import type {
   MusicVideo,
   PushInfo,
   PushSubscriptionJson,
-  Role,
+  RoleDef,
+  RoleInput,
   RoundRecord,
   SharedFile,
   SignInProvider,
@@ -42,6 +43,12 @@ const MESSAGES: Record<string, string> = {
   no_decor: 'ไม่พบของชิ้นนี้ อาจถูกลบไปแล้ว',
   no_channel: 'ไม่พบห้องแชตนี้ อาจถูกลบไปแล้ว',
   owner_only: 'เฉพาะเจ้าของบ้าน',
+  no_role: 'ไม่พบบทบาทนี้ อาจถูกลบไปแล้ว',
+  name_taken: 'มีบทบาทชื่อนี้แล้ว',
+  too_many_roles: 'บทบาทเต็มแล้ว ลบบทบาทเก่าก่อน',
+  bad_role_name: 'ชื่อบทบาทต้องยาว 1 ถึง 24 ตัวอักษร',
+  bad_color: 'สีไม่ถูกต้อง',
+  bad_perms: 'สิทธิ์ไม่ถูกต้อง',
   owner_cannot_leave: 'เจ้าของบ้านออกจากบ้านตัวเองไม่ได้',
   cannot_remove_owner: 'เชิญเจ้าของบ้านออกไม่ได้',
   bad_origin: 'คำขอนี้มาจากเว็บอื่น ระบบจึงไม่รับ',
@@ -158,8 +165,15 @@ export const api = {
   transferHouse: (id: string, to: string) => req('POST', `${h(id)}/transfer`, { to }),
   deleteHouse: (id: string, name: string) => req('POST', `${h(id)}/delete`, { name }),
   kick: (id: string, uid: string) => req('POST', `${h(id)}/members/${uid}/kick`),
-  setRole: (id: string, uid: string, role: Exclude<Role, 'owner'>) =>
-    req('POST', `${h(id)}/members/${uid}/role`, { role }),
+  /** Make a role (owner). */
+  createRole: (id: string, role: RoleInput) =>
+    req<{ role: RoleDef }>('POST', `${h(id)}/roles`, role).then((r) => r.role),
+  updateRole: (id: string, rid: string, role: RoleInput) =>
+    req<{ role: RoleDef }>('POST', `${h(id)}/roles/${rid}`, role).then((r) => r.role),
+  deleteRole: (id: string, rid: string) => req('POST', `${h(id)}/roles/${rid}/delete`),
+  /** Give a role to a member or take it off (owner, or a holder of the assign permission). */
+  setMemberRole: (id: string, uid: string, role: string, on: boolean) =>
+    req('POST', `${h(id)}/members/${uid}/roles`, { role, on }),
   ice: (id: string) => req<{ iceServers: RTCIceServer[] }>('GET', `${h(id)}/ice`).then((r) => r.iceServers),
   bank: (id: string) => req<BankView>('GET', `${h(id)}/bank`),
   salary: (id: string) => req<{ balance: number }>('POST', `${h(id)}/bank/salary`),

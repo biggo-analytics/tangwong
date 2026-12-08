@@ -54,7 +54,7 @@ it('a house made before this existed is given the pieces exactly once, and what 
     for (const col of ['gone_at', 'gone_by', 'gone_batch', 'tbl'])
       state.storage.sql.exec(`ALTER TABLE decor DROP COLUMN ${col}`);
     dropMeetRoomsSchema(state.storage.sql);
-    state.storage.sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(v - 8));
+    state.storage.sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(v - 9));
     (o as unknown as { migrate(): void }).migrate();
   });
   expect(await rows(house, `WHERE by = '${LEGACY_BY}'`)).toHaveLength(LEGACY_ALL.length);
@@ -121,7 +121,7 @@ const rewindV2 = (house: { id: string }, before?: (sql: SqlStorage) => void) =>
     before?.(sql);
     dropMeetRoomsSchema(sql);
     const v = Number(sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'schema'").one().v);
-    sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(v - 5));
+    sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(v - 6));
     (o as unknown as { migrate(): void }).migrate();
   });
 

@@ -85,7 +85,7 @@ export function Home() {
                 <li key={h.id}>
                   <button type="button" onClick={() => navigate(`/h/${h.id}`)}>
                     <b>{h.name}</b>
-                    <span>{h.role === 'owner' ? 'เจ้าของบ้าน' : h.role === 'mod' ? 'ผู้ช่วยดูแล' : 'สมาชิก'}</span>
+                    <span>{h.role === 'owner' ? 'เจ้าของบ้าน' : 'สมาชิก'}</span>
                   </button>
                 </li>
               ))}

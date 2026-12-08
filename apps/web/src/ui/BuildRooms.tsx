@@ -601,7 +601,7 @@ function RoomMenu(props: {
     setPlate(room?.plate ?? '');
   }, [at?.id, at?.x, at?.y]);
   if (!at || !room) return null;
-  const staff = house.role.value !== 'member';
+  const staff = house.can('build');
   const mine = room.priv === true && room.owner === myUid;
   const items = {
     build: staff && !(room.owner && room.owner !== myUid && !staff),
