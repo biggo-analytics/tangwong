@@ -5141,6 +5141,9 @@ export class SpaceDO extends DurableObject<Env> {
     const parsed = parseMessage(SpaceClientSchema, message, MAX_SPACE_MESSAGE_BYTES);
     if (!parsed.ok) return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
     const m = parsed.msg;
+    // the bucket was picked from the text before parsing: a message that only looks like signalling or pen there
+    // (a repeated "t" key parses to its last value) must not escape the general limit
+    if (isRtc && m.t !== 'pen' && !m.t.startsWith('rtc')) return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
     if (isMeetMsg(m)) return this.meetMessage(ws, me, m);
     if (isLayoutMsg(m)) return this.layoutMessage(ws, me, m, now);
     if (m.t === 'desk.sit' || m.t === 'desk.stand' || m.t === 'desk.own') return this.deskMessage(ws, me, m, now);

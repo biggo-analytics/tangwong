@@ -131,3 +131,12 @@ it('lets a drawer send pen batches at ~30 a second without tripping the chat/sta
   expect(a.c.msgs.filter((m) => m.t === 'pen')).toHaveLength(40);
   expect(b.c.msgs.some((m) => m.t === 'error')).toBe(false);
 });
+
+it('refuses a message that only looks like pen to the rate limiter (a repeated "t" key)', async () => {
+  const [a, b] = await three();
+  // JSON.parse keeps the last "t", so this would be a chat message counted in the pen/signalling bucket
+  b.c.ws.send('{"v":1,"t":"pen","t":"chat","text":"สวัสดี","scope":"all"}');
+  expect(await b.c.next('error')).toMatchObject({ code: 'bad_message' });
+  await sleep(100);
+  expect(a.c.msgs.some((m) => m.t === 'chat')).toBe(false);
+});
