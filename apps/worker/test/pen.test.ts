@@ -118,3 +118,16 @@ it('drops viewers strokes while the sharer has drawing turned off, and starts op
   b.c.send(stroke(a.sid));
   expect(await a.c.next('pen')).toMatchObject({ sid: b.sid });
 });
+
+it('lets a drawer send pen batches at ~30 a second without tripping the chat/state limit', async () => {
+  const [a, b] = await three();
+  a.c.send(state({ share: true }));
+  await b.c.next('state', (m) => m.sid === a.sid && m.share);
+  for (let i = 0; i < 40; i++) b.c.send(stroke(a.sid, { id: 2, c: [i, i] }));
+  // the pen has a bucket of its own: an ordinary message right after is still answered, and no pen point is dropped
+  b.c.send(state({ status: 'busy' }));
+  await a.c.next('state', (m) => m.sid === b.sid && m.status === 'busy');
+  await sleep(100);
+  expect(a.c.msgs.filter((m) => m.t === 'pen')).toHaveLength(40);
+  expect(b.c.msgs.some((m) => m.t === 'error')).toBe(false);
+});

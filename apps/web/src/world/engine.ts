@@ -152,6 +152,15 @@ export const MAX_MEDIA_LINKS = 8;
 const SLOW_PAINT_MS = 80;
 const SLOW_SKIP_MS = 150;
 const MAX_PAINT_GAP_MS = 1500;
+/**
+ * A scene nobody touches (no key, pointer or touch for IDLE_AFTER_MS, nobody walking, no zoom or throw under way) only has slow
+ * ambient animation (the dog, steam, a flickering lamp), so it paints at ~30 fps instead of every frame; it goes back to the full
+ * rate on the first input. Gaps are a little under the frame time (33 / 66 ms) so a 60 Hz screen lands on every 2nd / 4th frame.
+ */
+const IDLE_AFTER_MS = 2500;
+const IDLE_GAP_MS = 29;
+/** The same, but the window is not the focused one (the user works elsewhere): ambient motion is only glanced at. */
+const BLUR_GAP_MS = 62;
 const ZOOM_MIN = 1;
 const ZOOM_MAX = 5;
 const ZOOM_STEP = 0.5;
@@ -740,6 +749,8 @@ export class World {
   /** Painted frames in a row that were slow. */
   private slowRun = 0;
   private lastPaint = 0;
+  /** When the last key, pointer or touch input arrived (see IDLE_AFTER_MS). */
+  private lastInput = 0;
   private ro: ResizeObserver;
   private cleanup: (() => void)[] = [];
 
@@ -777,6 +788,14 @@ export class World {
     this.hiddenVoice = window.setInterval(() => {
       if (document.hidden) this.voice();
     }, 1000);
+    const touched = () => {
+      this.lastInput = performance.now();
+    };
+    const inputs = ['keydown', 'keyup', 'pointerdown', 'pointermove', 'wheel', 'touchstart', 'touchmove'] as const;
+    for (const t of inputs) window.addEventListener(t, touched, { capture: true, passive: true });
+    this.cleanup.push(() => {
+      for (const t of inputs) window.removeEventListener(t, touched, { capture: true });
+    });
     const loop = (now: number) => {
       const dt = Math.min(0.05, (now - this.last) / 1000);
       // the wait after a painted frame is what that paint cost the browser (it paints a canvas after our callback returns)
@@ -799,17 +818,38 @@ export class World {
       }
       const every =
         this.slowRun >= 3 && this.paintCost > SLOW_SKIP_MS ? Math.min(MAX_PAINT_GAP_MS, this.paintCost * 3) : 0;
-      this.paintedLast = every === 0 || now - this.lastPaint >= every;
+      const gap = Math.max(every, this.idleGap(now));
+      this.paintedLast = gap === 0 || now - this.lastPaint >= gap;
       if (this.paintedLast) {
         this.lastPaint = now;
         this.render(now);
-      } else this.markView(this.ox, this.oy);
+      } else if (every > 0) this.markView(this.ox, this.oy); // (an idle skip changed nothing the hooks show)
       // test hook: whether this frame painted (on a skipped one data-view still shows the last painted view)
       const painted = this.paintedLast ? '1' : '0';
       if (this.cv.dataset.painted !== painted) this.cv.dataset.painted = painted;
       this.raf = requestAnimationFrame(loop);
     };
     this.raf = requestAnimationFrame(loop);
+  }
+
+  /** Minimum ms between two painted frames right now: 0 while anything is going on, else the idle cap (see IDLE_AFTER_MS). */
+  private idleGap(now: number): number {
+    if (
+      now - this.lastInput < IDLE_AFTER_MS ||
+      this.keys.size ||
+      this.stick.x ||
+      this.stick.y ||
+      this.self.moving ||
+      this.zoomLevel.value !== this.zoomTo ||
+      this.flying.length ||
+      this.drag ||
+      this.sizing ||
+      this.carry ||
+      this.target
+    )
+      return 0;
+    for (const e of this.c.house.ents.values()) if (e.moving) return 0;
+    return document.hasFocus() ? IDLE_GAP_MS : BLUR_GAP_MS;
   }
 
   /** Send my state right now (the frame loop does not run while the tab is hidden). */
@@ -4851,7 +4891,7 @@ export class World {
     }
 
     // test hook: where each plate is on screen (client px, its middle): room:x,y
-    {
+    if (this.plateBoxes.length || this.cv.dataset.platePt) {
       const r = this.cv.getBoundingClientRect();
       const pts = this.plateBoxes
         .map(
@@ -5117,7 +5157,7 @@ export class World {
       }
     }
     // test hook: where the game tags are on screen, "table:x,y,w,h;…" (css px)
-    {
+    if (this.gameTagBoxes.length || this.cv.dataset.gameTags) {
       const cr = this.cv.getBoundingClientRect();
       const v = this.gameTagBoxes
         .map(

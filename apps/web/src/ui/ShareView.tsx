@@ -29,8 +29,15 @@ const PEN_HOLD_MS = 4000;
 const PEN_FADE_MS = 1000;
 /** A pen stroke whose pen never lifted (the drawer left) fades this long after its last point. */
 const PEN_STALE_MS = 8000;
-/** Points are sent in batches this often. */
-const SEND_MS = 100;
+/**
+ * Points are sent in batches this often (~30 Hz: a trail that arrives in tenths of a second moves in jerks, and a laser that
+ * lags reads as broken). The server lets pen batches through on a limit of their own, see space-do.ts.
+ */
+const SEND_MS = 33;
+/** The receiver plays a batch back over this long (a little over the send period), so the trail moves instead of jumping. */
+const PLAY_MS = 40;
+/** The soft alpha steps a laser trail is drawn in: neighbours in one step share one path (one glow pass instead of one per segment). */
+const ALPHA_STEPS = 16;
 
 interface Ink {
   sid: number;
@@ -38,7 +45,7 @@ interface Ink {
   /** Palette index the drawer picked (their own colour when left out). */
   col?: number;
   c: number[];
-  /** When each point arrived here (one entry per x,y pair), for the laser fade. */
+  /** When each point shows here (one entry per x,y pair), for the laser fade; a received batch is spread over PLAY_MS. */
   t: number[];
   /** Pen mode (stays, then fades as a whole) rather than laser. */
   keep: boolean;
@@ -177,13 +184,19 @@ export function ShareView(props: {
     ctx.lineJoin = 'round';
     ctx.lineWidth = Math.max(3, w / 260);
     const lastOf = new Map<number, Ink>();
+    const shown = new Map<Ink, number>();
+    let pending = false;
     for (const k of keep) {
       const col = k.col === undefined ? colorOf(k.sid) : PALETTE[k.col]!;
       ctx.strokeStyle = ctx.fillStyle = col;
       // a soft glow in the person's colour, like a laser pointer
       ctx.shadowColor = col;
       ctx.shadowBlur = 10;
-      const n = k.c.length / 2;
+      // points whose time has not come yet (a received batch plays back over PLAY_MS) are not shown
+      let n = k.c.length / 2;
+      while (n > 1 && (k.t[n - 1] ?? 0) > now) n--;
+      if (n < k.c.length / 2) pending = true;
+      shown.set(k, n);
       const px = (i: number) => (k.c[i * 2]! / PEN_MAX) * w;
       const py = (i: number) => (k.c[i * 2 + 1]! / PEN_MAX) * h;
       if (n === 1) {
@@ -192,16 +205,27 @@ export function ShareView(props: {
         ctx.arc(px(0), py(0), ctx.lineWidth / 2, 0, Math.PI * 2);
         ctx.fill();
       } else {
-        // segment by segment, each as bright as its newer end is young
+        // runs of segments of about the same brightness go down as one path: with the glow on, every stroke() is a blur pass
+        let step = 0;
+        let open = false;
         for (let i = 1; i < n; i++) {
           const a = inkAlpha(k, now, now - (k.t[i] ?? 0));
-          if (a <= 0) continue;
-          ctx.globalAlpha = a;
-          ctx.beginPath();
-          ctx.moveTo(px(i - 1), py(i - 1));
+          const q = a <= 0 ? 0 : Math.max(1, Math.ceil(a * ALPHA_STEPS));
+          if (q !== step && open) {
+            ctx.stroke();
+            open = false;
+          }
+          step = q;
+          if (q === 0) continue;
+          if (!open) {
+            ctx.globalAlpha = q / ALPHA_STEPS;
+            ctx.beginPath();
+            ctx.moveTo(px(i - 1), py(i - 1));
+            open = true;
+          }
           ctx.lineTo(px(i), py(i));
-          ctx.stroke();
         }
+        if (open) ctx.stroke();
       }
       lastOf.set(k.sid, k);
     }
@@ -211,9 +235,10 @@ export function ShareView(props: {
     for (const [sid, k] of lastOf) {
       const name = nameOf(sid);
       if (!name) continue;
-      ctx.globalAlpha = inkAlpha(k, now, now - (k.t[k.t.length - 1] ?? 0));
-      const px = (k.c[k.c.length - 2]! / PEN_MAX) * w;
-      const py = (k.c[k.c.length - 1]! / PEN_MAX) * h;
+      ctx.globalAlpha = inkAlpha(k, now, now - (k.t[(shown.get(k) ?? k.t.length) - 1] ?? 0));
+      const last = (shown.get(k) ?? k.c.length / 2) - 1;
+      const px = (k.c[last * 2]! / PEN_MAX) * w;
+      const py = (k.c[last * 2 + 1]! / PEN_MAX) * h;
       const tw = ctx.measureText(name).width + 12;
       const x = Math.min(Math.max(2, px + 8), Math.max(2, w - tw - 2));
       const y = Math.min(Math.max(2, py + 8), Math.max(2, h - 22));
@@ -225,16 +250,28 @@ export function ShareView(props: {
       ctx.fillText(name, x + 6, y + 14);
     }
     ctx.restore();
+    if (pending) frame();
   };
   const drawRef = useRef(draw);
   drawRef.current = draw;
   /** Ink only needs redrawing while there is some (it fades); an interval keeps working in background tabs too. */
   function stop() {
+    if (raf.current) cancelAnimationFrame(raf.current);
+    raf.current = 0;
     if (timer.current) clearInterval(timer.current);
     timer.current = null;
   }
+  /** At most one redraw per screen frame however many points come in (a pointer reports 100+ times a second). */
+  const raf = useRef(0);
+  function frame() {
+    if (raf.current) return;
+    raf.current = requestAnimationFrame(() => {
+      raf.current = 0;
+      drawRef.current();
+    });
+  }
   const kick = () => {
-    drawRef.current();
+    frame();
     if (!timer.current && inks.current.length) timer.current = setInterval(() => drawRef.current(), 50);
   };
 
@@ -299,11 +336,19 @@ export function ShareView(props: {
         }
         k.c.push(...e.c);
         const got = Date.now();
-        for (let i = 0; i < e.c.length; i += 2) k.t.push(got);
+        // play the batch back over PLAY_MS, after the points still waiting (never more than a short way behind)
+        const pts = e.c.length / 2;
+        let start = Math.max(got, k.t[k.t.length - 1] ?? 0);
+        if (start > got + 2 * PLAY_MS) start = got;
+        for (let i = 0; i < pts; i++) k.t.push(start + (i * PLAY_MS) / pts);
         k.at = got;
         k.ended = e.end;
       }
-      setCounts({ live: inks.current.length, seen: seen.current });
+      setCounts((n) =>
+        n.live === inks.current.length && n.seen === seen.current
+          ? n
+          : { live: inks.current.length, seen: seen.current },
+      );
       kick();
     };
     house.penSubs.add(on);

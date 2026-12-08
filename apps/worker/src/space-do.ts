@@ -5124,7 +5124,9 @@ export class SpaceDO extends DurableObject<Env> {
         if (p.sid !== me.sid && dist(p, me) <= INTEREST_RADIUS) this.sendRaw(other, frame);
       return;
     }
-    const isRtc = message.startsWith('{"v":1,"t":"rtc"');
+    // WebRTC signalling and pen batches (~30 a second while someone draws) have a limit of their own, so they never eat
+    // into what chat, state and layout messages may send
+    const isRtc = message.startsWith('{"v":1,"t":"rtc"') || message.startsWith('{"v":1,"t":"pen",');
     if (isRtc) {
       if (now - me.rwin > 1000) Object.assign(me, { rwin: now, rcount: 0 });
       me.rcount += 1;
@@ -5601,7 +5603,8 @@ export class SpaceDO extends DurableObject<Env> {
       }
       case 'pen':
       case 'pen.clear': {
-        const sharer = this.peers().find(({ p }) => p.sid === m.at)?.p;
+        const everyone = this.peers();
+        const sharer = everyone.find(({ p }) => p.sid === m.at)?.p;
         if (!sharer?.share) return;
         // strokes are not stored: only relayed to the share's audience, and viewers only while the sharer allows it
         if (me.sid !== sharer.sid && (sharer.penOpen === false || !seesShare(me, sharer))) return;
@@ -5619,8 +5622,9 @@ export class SpaceDO extends DurableObject<Env> {
                 ...(m.col !== undefined ? { col: m.col } : {}),
               }
             : { v: 1, t: 'pen.clear', sid: me.sid, at: m.at };
-        for (const { ws: other, p } of this.peers())
-          if (p.sid !== me.sid && seesShare(p, sharer)) this.send(other, out);
+        const text = JSON.stringify(out);
+        for (const { ws: other, p } of everyone)
+          if (p.sid !== me.sid && seesShare(p, sharer)) this.sendRaw(other, text);
         return;
       }
       case 'pen.cfg': {
