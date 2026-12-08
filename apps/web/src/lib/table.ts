@@ -1,8 +1,8 @@
 import { signal } from '@preact/signals';
-import type { TableChat, ThrowItem } from '@tangwong/protocol';
+import { encodeTable, type TableChat, type ThrowItem } from '@tangwong/protocol';
 
 type ServerMsg<V> =
-  | { v: 1; t: 'welcome'; you: string }
+  | { v: 1; t: 'welcome'; you: string; bin?: true }
   | { v: 1; t: 'closed' }
   | { v: 1; t: 'deleted' }
   | { v: 1; t: 'state'; view: V }
@@ -37,6 +37,8 @@ export class GameConnection<V, Out extends { t: string }> {
   /** The house removed this table (or the whole house). No reconnecting after this. */
   onClosed?: () => void;
   private ws: WebSocket | null = null;
+  /** The table server understands table frames (its welcome says so); an older one gets JSON. */
+  private bin = false;
   private stopped = false;
   private retries = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -49,10 +51,11 @@ export class GameConnection<V, Out extends { t: string }> {
   connect() {
     this.stopped = false;
     const ws = new WebSocket(
-      `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/houses/${this.house}/tables/${this.table}/ws`,
+      `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/houses/${this.house}/tables/${this.table}/ws?bin=1`,
     );
     this.ws = ws;
     ws.onopen = () => {
+      this.bin = false;
       this.online.value = true;
       this.retries = 0;
     };
@@ -76,7 +79,8 @@ export class GameConnection<V, Out extends { t: string }> {
   }
 
   send(msg: Out) {
-    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ v: 1, ...msg }));
+    if (this.ws?.readyState === WebSocket.OPEN)
+      this.ws.send(this.bin ? encodeTable(msg) : JSON.stringify({ v: 1, ...msg }));
     else this.onError?.('กำลังต่อโต๊ะใหม่ ลองอีกครั้ง');
   }
 
@@ -84,6 +88,7 @@ export class GameConnection<V, Out extends { t: string }> {
     switch (m.t) {
       case 'welcome':
         this.you.value = m.you;
+        this.bin = m.bin === true;
         return;
       case 'closed':
       case 'deleted':

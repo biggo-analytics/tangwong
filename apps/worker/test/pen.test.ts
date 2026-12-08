@@ -1,4 +1,4 @@
-import type { SpaceServerMsg } from '@tangwong/protocol';
+import { decodePenRelay, encodePen, OP_PEN, type SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import { connect, inviteAndJoin, newHouse, signup, sleep } from './helpers';
 
@@ -18,13 +18,13 @@ const state = (o: Record<string, unknown>) => ({
 });
 
 /** A, B, C in one house (everyone spawns together, so they hear each other). */
-async function three() {
+async function three(bin: boolean[] = []) {
   const users = [await signup('ต้น'), await signup('แพรว'), await signup('มด')];
   const house = await newHouse(users[0]!.cookie, 'บ้านปากกา');
   const people = [];
   for (const [i, u] of users.entries()) {
     if (i > 0) await inviteAndJoin(users[0]!.cookie, u.cookie, house.id);
-    const c = await connect<M>(`/api/houses/${house.id}/ws`, u.cookie);
+    const c = await connect<M>(`/api/houses/${house.id}/ws${bin[i] ? '?bin=1' : ''}`, u.cookie);
     people.push({ sid: (await c.next('welcome')).sid, c });
   }
   return people as [(typeof people)[0], (typeof people)[0], (typeof people)[0]];
@@ -139,4 +139,76 @@ it('refuses a message that only looks like pen to the rate limiter (a repeated "
   expect(await b.c.next('error')).toMatchObject({ code: 'bad_message' });
   await sleep(100);
   expect(a.c.msgs.some((m) => m.t === 'chat')).toBe(false);
+});
+
+const binFrame = (at: number, extra: Record<string, unknown> = {}) =>
+  encodePen({ at, id: 3, c: [100, 200, 300, 400], ...extra });
+
+it('binary pen: relayed as binary to clients that asked for it and as JSON to the others, from either form', async () => {
+  // a: sharer and binary, b: binary viewer, c: old client (JSON only)
+  const [a, b, c] = await three([true, true, false]);
+  a.c.send(state({ share: true }));
+  await b.c.next('state', (m) => m.sid === a.sid && m.share);
+  await c.c.next('state', (m) => m.sid === a.sid && m.share);
+
+  // a binary stroke from b reaches a as binary, c as JSON
+  b.c.ws.send(binFrame(a.sid, { keep: true, end: true, col: 2 }));
+  await c.c.next('pen').then((m) =>
+    expect(m).toEqual({
+      v: 1,
+      t: 'pen',
+      sid: b.sid,
+      at: a.sid,
+      id: 3,
+      c: [100, 200, 300, 400],
+      end: true,
+      keep: true,
+      col: 2,
+    }),
+  );
+  await sleep(100);
+  const got = a.c.bins.map((x) => decodePenRelay(x)).filter(Boolean);
+  expect(got).toEqual([{ sid: b.sid, at: a.sid, id: 3, c: [100, 200, 300, 400], keep: true, end: true, col: 2 }]);
+  expect(a.c.msgs.some((m) => m.t === 'pen')).toBe(false);
+
+  // a JSON stroke from the old client c reaches the binary clients as binary
+  c.c.send(stroke(a.sid, { id: 4 }));
+  await sleep(100);
+  expect(b.c.bins.map((x) => decodePenRelay(x)).filter((p) => p?.id === 4)).toHaveLength(1);
+  expect(b.c.msgs.some((m) => m.t === 'pen')).toBe(false);
+});
+
+it('binary pen is validated like the JSON form: audience, sharer switch, malformed frames, rate bucket', async () => {
+  const [a, b, c] = await three([true, true, true]);
+  a.c.send(state({ share: true }));
+  await b.c.next('state', (m) => m.sid === a.sid && m.share);
+  // c cannot see the share (private zone): its frame is dropped, as the JSON stroke is
+  c.c.send(state({ zone: 'whisper' }));
+  await a.c.next('state', (m) => m.sid === c.sid && m.zone === 'whisper');
+  c.c.ws.send(binFrame(a.sid));
+  // the sharer turns drawing off: b's frame is dropped
+  a.c.send({ t: 'pen.cfg', open: false });
+  await b.c.next('pen.cfg', (m) => m.sid === a.sid && !m.open);
+  b.c.ws.send(binFrame(a.sid));
+  await sleep(150);
+  expect(a.c.bins).toHaveLength(0);
+
+  // a frame the schema would refuse (coordinate over PEN_MAX) is bad_message
+  a.c.send({ t: 'pen.cfg', open: true });
+  await b.c.next('pen.cfg', (m) => m.sid === a.sid && m.open);
+  const bad = binFrame(a.sid);
+  bad.set([0x27, 0x11], 7);
+  b.c.ws.send(bad);
+  expect((await b.c.next('error')).code).toBe('bad_message');
+  // a truncated one too
+  b.c.ws.send(new Uint8Array([OP_PEN, 0, 1]));
+  expect((await b.c.next('error')).code).toBe('bad_message');
+
+  // 100 frames in a burst: the pen bucket (80/s) answers rate_limited, and the general bucket is untouched
+  for (let i = 0; i < 100; i++) b.c.ws.send(binFrame(a.sid));
+  expect((await b.c.next('error')).code).toBe('rate_limited');
+  // (a message in the same second is refused too: the window is shared; the next second is clean)
+  await sleep(1100);
+  b.c.send(state({ status: 'busy' }));
+  await a.c.next('state', (m) => m.sid === b.sid && m.status === 'busy');
 });

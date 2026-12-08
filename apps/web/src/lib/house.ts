@@ -10,10 +10,16 @@ import {
   type Dir,
   type DmMsg,
   type DmSummary,
+  decodeEmoteRelay,
+  decodePenRelay,
   decodeRelay,
+  decodeThrowRelay,
   EMPTY_LAYOUT,
   type Emote,
+  encodeEmote,
   encodeMove,
+  encodePen,
+  encodeThrow,
   HIST_PAGE,
   type HouseEvent,
   type HouseInfo,
@@ -25,6 +31,9 @@ import {
   type MusicView,
   mapOf,
   type Note,
+  OP_EMOTE_RELAY,
+  OP_PEN_RELAY,
+  OP_THROW_RELAY,
   PERMS,
   type PeerInfo,
   type Perm,
@@ -406,13 +415,14 @@ export class HouseSession {
       }
       return;
     }
-    const ws = new WebSocket(wsUrl(`/api/houses/${this.id}/ws?tab=${tabKey()}`));
+    const ws = new WebSocket(wsUrl(`/api/houses/${this.id}/ws?tab=${tabKey()}&bin=1`));
     ws.binaryType = 'arraybuffer';
     this.ws = ws;
     this.status.value = this.retries ? 'retrying' : 'connecting';
     // The house answers `ping` with `pong`; silence from a pinging socket gets it dropped there, so keep pinging while open.
     ws.onopen = () => {
       if (this.ws !== ws) return;
+      this.binPen = false;
       this.stopPing();
       ws.send('ping');
       this.pinger = setInterval(() => {
@@ -488,8 +498,16 @@ export class HouseSession {
     // a meeting message that names no room is for the meeting room I am in (the built-in room needs no name)
     if (msg.t.startsWith('mt.') && !('room' in msg) && this.meetAt.peek() !== MEET_ZONE)
       msg = { ...msg, room: this.meetAt.peek() } as OutMsg;
-    if (this.open) this.ws!.send(JSON.stringify({ v: 1, ...msg }));
+    if (!this.open) return;
+    // a pen batch goes binary once the server has said it understands it (an older server would drop the frame)
+    if (this.binPen && msg.t === 'pen') this.ws!.send(encodePen(msg));
+    else if (this.binPen && msg.t === 'throw') this.ws!.send(encodeThrow(msg));
+    else if (this.binPen && msg.t === 'emote') this.ws!.send(encodeEmote(msg.e));
+    else this.ws!.send(JSON.stringify({ v: 1, ...msg }));
   }
+
+  /** The server of this connection understands the binary frames (pen, throw, emote: its welcome says so). */
+  private binPen = false;
 
   sendMove(m: Move) {
     if (this.open) this.ws!.send(encodeMove(m));
@@ -727,6 +745,24 @@ export class HouseSession {
   }
 
   private relay(buf: ArrayBuffer) {
+    const op = buf.byteLength ? new Uint8Array(buf, 0, 1)[0] : 0;
+    if (op === OP_THROW_RELAY) {
+      const t = decodeThrowRelay(buf);
+      if (t) this.handle({ v: 1, t: 'throw', ...t });
+      return;
+    }
+    if (op === OP_EMOTE_RELAY) {
+      const e = decodeEmoteRelay(buf);
+      if (e) this.handle({ v: 1, t: 'emote', ...e });
+      return;
+    }
+    if (op === OP_PEN_RELAY) {
+      const p = decodePenRelay(buf);
+      if (p)
+        for (const f of this.penSubs)
+          f({ kind: 'stroke', sid: p.sid, at: p.at, id: p.id, c: p.c, end: !!p.end, keep: !!p.keep, col: p.col });
+      return;
+    }
     const r = decodeRelay(buf);
     const e = r && this.ents.get(r.sid);
     if (!r || !e) return;
@@ -771,6 +807,7 @@ export class HouseSession {
     switch (m.t) {
       case 'welcome':
         this.retries = 0;
+        this.binPen = m.bin === true;
         batch(() => {
           this.ents.clear();
           for (const p of m.peers) this.addEnt(p);

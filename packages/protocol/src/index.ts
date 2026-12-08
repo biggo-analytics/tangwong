@@ -16,6 +16,7 @@ import type { Look, SignInProvider } from './look';
 import type { MapVersion } from './map';
 import type { Dir } from './move';
 import { MUSIC_CHANNEL_MAX, MUSIC_TITLE_MAX, type MusicView, VIDEO_ID } from './music';
+import { PEN_MAX, PEN_MAX_COORDS } from './pen';
 import { PREFAB_ID } from './prefab';
 import type { RoleDef } from './roles';
 
@@ -26,9 +27,11 @@ export * from './look';
 export * from './map';
 export * from './move';
 export * from './music';
+export * from './pen';
 export * from './prefab';
 export * from './push';
 export * from './roles';
+export * from './wire';
 
 /** Every JSON message carries `v`. Bump it on breaking changes; servers reject unknown versions. */
 export const PROTOCOL_VERSION = 1 as const;
@@ -271,10 +274,6 @@ export const MAX_REACTIONS = 20;
 /** Most pinned messages per conversation, and most saved messages per person. */
 export const MAX_PINS = 20;
 export const MAX_SAVED = 100;
-
-/** Pen coordinates are integers 0..PEN_MAX across the shared video; a message carries at most PEN_MAX_COORDS numbers. */
-export const PEN_MAX = 10_000;
-export const PEN_MAX_COORDS = 80;
 
 /** Client → SpaceDO (JSON). Movement uses the binary format in move.ts. */
 export const SpaceClientSchema = v.variant('t', [
@@ -785,6 +784,18 @@ export const FileTypeSchema = v.pipe(
 
 export type Parsed<T> = { ok: true; msg: T } | { ok: false; error: string };
 
+/** Validate an already decoded message (a binary frame) exactly like the text form: same size limit, same schema. */
+export function parseValue<S extends v.GenericSchema>(
+  schema: S,
+  data: unknown,
+  maxBytes = MAX_MESSAGE_BYTES,
+): Parsed<v.InferOutput<S>> {
+  if (JSON.stringify(data).length > maxBytes) return { ok: false, error: 'too_large' };
+  const r = v.safeParse(schema, data);
+  if (!r.success) return { ok: false, error: r.issues[0]?.message ?? 'invalid' };
+  return { ok: true, msg: r.output };
+}
+
 /** Size-limit, JSON-parse and validate one incoming text frame. */
 export function parseMessage<S extends v.GenericSchema>(
   schema: S,
@@ -1061,6 +1072,8 @@ export type SpaceServerMsg =
   | {
       v: 1;
       t: 'welcome';
+      /** This server understands the binary pen frames (pen.ts); older servers leave it out. */
+      bin?: true;
       sid: number;
       house: HouseInfo;
       role: Role;
@@ -1314,7 +1327,7 @@ export interface TableChat {
 
 /** Table → client, for every game. `view` is the game module's view for this connection. */
 export type TableServerMsg<V = unknown> =
-  | { v: 1; t: 'welcome'; you: string }
+  | { v: 1; t: 'welcome'; you: string; bin?: true }
   /** The house removed this table (or the whole house). The socket closes next. */
   | { v: 1; t: 'closed' }
   | { v: 1; t: 'state'; view: V }

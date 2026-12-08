@@ -1,5 +1,15 @@
 import { meetApply, meetInitial, meetView } from '@tangwong/meeting';
-import { encodeRelay, type PeerInfo, type SpaceServerMsg } from '@tangwong/protocol';
+import {
+  decodeTable,
+  encodeEmoteRelay,
+  encodePenRelay,
+  encodeRelay,
+  encodeThrowRelay,
+  OP_PEN,
+  OP_TABLE,
+  type PeerInfo,
+  type SpaceServerMsg,
+} from '@tangwong/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HouseSession } from '../src/lib/house';
 import { GameConnection } from '../src/lib/table';
@@ -274,7 +284,7 @@ describe('HouseSession', () => {
     const h = new HouseSession('abcdefghij', 'me');
     h.connect();
     const ws = FakeWebSocket.instances[0]!;
-    expect(ws.url).toMatch(/\/api\/houses\/abcdefghij\/ws\?tab=[A-Za-z0-9_-]+$/);
+    expect(ws.url).toMatch(/\/api\/houses\/abcdefghij\/ws\?tab=[A-Za-z0-9_-]+&bin=1$/);
     ws.open();
     ws.receive(welcome);
     expect(h.status.value).toBe('open');
@@ -555,5 +565,71 @@ describe('GameConnection', () => {
     t.close();
     vi.advanceTimersByTime(20_000);
     expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+});
+
+describe('binary frames', () => {
+  const buf = (u: Uint8Array) => u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer;
+
+  it('sends pen, throw and emote as bytes only after the server said it understands them', () => {
+    const h = new HouseSession('abcdefghij', 'me');
+    h.connect();
+    const ws = FakeWebSocket.instances[0]!;
+    ws.open();
+    // before the welcome (or from an older server that does not say bin) everything is JSON
+    h.send({ t: 'emote', e: 'wave' });
+    ws.receive(welcome);
+    h.send({ t: 'pen', at: 2, id: 1, c: [1, 2] });
+    expect(ws.sent.filter((x) => typeof x !== 'string' || x !== 'ping').every((x) => typeof x === 'string')).toBe(true);
+
+    ws.receive({ ...welcome, bin: true });
+    ws.sent.length = 0;
+    h.send({ t: 'pen', at: 2, id: 1, c: [1, 2] });
+    h.send({ t: 'throw', item: 'egg', to: 3 });
+    h.send({ t: 'emote', e: 'fire' });
+    h.send({ t: 'chat', text: 'hi', scope: 'all' } as never);
+    expect(ws.sent.map((x) => typeof x)).toEqual(['object', 'object', 'object', 'string']);
+    expect((ws.sent[0] as Uint8Array)[0]).toBe(OP_PEN);
+
+    // a new connection starts back at JSON until its own welcome
+    ws.close(1006);
+    vi.advanceTimersByTime(20_000);
+    const ws2 = FakeWebSocket.instances[1]!;
+    ws2.open();
+    h.send({ t: 'emote', e: 'wave' });
+    expect(typeof ws2.sent.at(-1)).toBe('string');
+  });
+
+  it('reads binary throws, emotes and pen strokes like their JSON forms', () => {
+    const h = new HouseSession('abcdefghij', 'me');
+    const thrown: unknown[] = [];
+    const emoted: unknown[] = [];
+    const pens: unknown[] = [];
+    h.onThrow = (...a) => thrown.push(a);
+    h.onEmote = (...a) => emoted.push(a);
+    h.penSubs.add((e) => pens.push(e));
+    h.connect();
+    const ws = FakeWebSocket.instances[0]!;
+    ws.open();
+    ws.receive(welcome);
+    ws.receive(buf(encodeThrowRelay({ from: 2, to: 1, item: 'slipper' })));
+    ws.receive(buf(encodeEmoteRelay(2, 'clap')));
+    ws.receive(buf(encodePenRelay(2, { at: 3, id: 9, c: [5, 6, 7, 8], keep: true, col: 4 })));
+    expect(thrown).toEqual([[2, 1, 'slipper']]);
+    expect(emoted).toEqual([[2, 'clap']]);
+    expect(pens).toEqual([{ kind: 'stroke', sid: 2, at: 3, id: 9, c: [5, 6, 7, 8], end: false, keep: true, col: 4 }]);
+  });
+
+  it('the table connection sends game messages as table frames once its welcome says bin', () => {
+    const t = new GameConnection<unknown, { t: string }>('abcdefghij', 'xo-1');
+    t.connect();
+    const ws = FakeWebSocket.instances[0]!;
+    ws.open();
+    t.send({ t: 'start' });
+    expect(typeof ws.sent[0]).toBe('string');
+    ws.receive({ v: 1, t: 'welcome', you: 'u', bin: true });
+    t.send({ t: 'sit', seat: 1, extra: [1] } as never);
+    expect((ws.sent[1] as Uint8Array)[0]).toBe(OP_TABLE);
+    expect(decodeTable(ws.sent[1] as Uint8Array)).toEqual({ t: 'sit', seat: 1, extra: [1] });
   });
 });

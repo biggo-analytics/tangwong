@@ -544,6 +544,8 @@ app.get('/api/houses/:id/ws', async (c) => {
       'x-tw-look': JSON.stringify(who.look),
       'x-tw-origin': new URL(c.req.url).origin,
       ...(TAB_ID_RE.test(tab) ? { 'x-tw-tab': tab } : {}),
+      // the client understands binary pen frames (an old client sends nothing, an old server ignores the query)
+      ...(c.req.query('bin') === '1' ? { 'x-tw-bin': '1' } : {}),
     }),
   );
 });
@@ -662,7 +664,13 @@ app.get('/api/houses/:id/tables/:table/ws', async (c) => {
   const { s, id } = await member(c);
   const table = await tableName(c, id);
   return tableStub(c.env, id, table).fetch(
-    forward(c, { 'x-tw-uid': s.uid, 'x-tw-name': encodeURIComponent(s.name), 'x-tw-space': id, 'x-tw-table': table }),
+    forward(c, {
+      'x-tw-uid': s.uid,
+      'x-tw-name': encodeURIComponent(s.name),
+      'x-tw-space': id,
+      'x-tw-table': table,
+      ...(c.req.query('bin') === '1' ? { 'x-tw-bin': '1' } : {}),
+    }),
   );
 });
 

@@ -14,7 +14,9 @@ import {
   tableMessageSchema,
 } from '@tangwong/games';
 import {
+  decodeTable,
   parseMessage,
+  parseValue,
   type RoundRecord,
   type TableChat,
   type TableReport,
@@ -259,7 +261,9 @@ export class TableDO extends DurableObject<Env> {
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1]);
     pair[1].serializeAttachment({ pid, name, win: Date.now(), count: 0 } satisfies Conn);
-    this.send(pair[1], { v: 1, t: 'welcome', you: pid });
+    // bytes only for a client that asked (`?bin=1`): an older client never sends them, and would not read them
+    const bin = req.headers.get('x-tw-bin') === '1';
+    this.send(pair[1], { v: 1, t: 'welcome', you: pid, ...(bin ? { bin: true as const } : {}) });
     this.send(pair[1], { v: 1, t: 'state', view: this.game.view(this.s, pid) });
     this.send(pair[1], { v: 1, t: 'chats', msgs: this.chatHistory() });
     this.report();
@@ -273,9 +277,16 @@ export class TableDO extends DurableObject<Env> {
     conn.count += 1;
     ws.serializeAttachment(conn);
     if (conn.count > MAX_MSGS_PER_SEC) return this.fail(ws, 'rate_limited', 'ส่งข้อความเร็วเกินไป');
-    if (typeof message !== 'string') return this.fail(ws, 'bad_frame', 'ต้องส่งเป็นข้อความ JSON');
     if (!this.game || !this.schema) return this.fail(ws, 'no_table', 'ไม่พบวงนี้');
-    const parsed = parseMessage(this.schema, message);
+    // a table frame (opcode OP_TABLE) is the same message as compact bytes: validated by the same schema and size limit
+    // (the one bucket above counts every frame, so the opcode picks nothing different here)
+    let parsed: ReturnType<typeof parseMessage<NonNullable<typeof this.schema>>>;
+    if (typeof message === 'string') parsed = parseMessage(this.schema, message);
+    else {
+      const body = decodeTable(message);
+      if (!body) return this.fail(ws, 'bad_frame', 'ต้องส่งเป็นข้อความ JSON หรือเฟรมของโต๊ะ');
+      parsed = parseValue(this.schema, { ...body, v: 1 });
+    }
     if (!parsed.ok) return this.fail(ws, 'bad_message', parsed.error);
     const { v: _envelope, ...m } = parsed.msg;
     const seats = this.seats();
