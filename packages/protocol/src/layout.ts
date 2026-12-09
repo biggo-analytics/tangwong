@@ -664,16 +664,19 @@ export interface RoomGeo {
   footprint: TileRect;
   inner: TileRect;
 }
-/** A door the player walks through that opens by itself: one 2-tile unit of a north or south doorway. */
+/**
+ * A door the player walks through that opens by itself: one 2-tile unit of a doorway. A north or south unit is 2 wide;
+ * a side (west or east) unit is 1 wide and 2 tall.
+ */
 export interface AutoDoor {
   room: number;
-  side: 'n' | 's';
-  /** The unit's tiles: 2 wide; a north door is 2 rows high, a south door is the 1 row of the thin wall. */
+  side: 'n' | 's' | 'w' | 'e';
+  /** The unit's tiles: a north door is 2 rows high, a south door is the 1 row of the thin wall, a side door is 1 wide. */
   x: number;
   y: number;
   w: number;
   h: number;
-  /** Left edge and top of the 32 × 32 door area, in map px. A south door stands in the tall face under the room. */
+  /** Left edge and top of the door area (32 × 32; a side door 16 × 32), in map px. A south door stands in the tall face under the room. */
   px: number;
   top: number;
 }
@@ -692,13 +695,13 @@ export interface Derived {
   isLand(tx: number, ty: number): boolean;
   /** The tall outside face under each room's south wall (tiles), whatever is solid of it or not. */
   faces: { room: number; rect: TileRect; tiles?: { tx: number; end: 'L' | 'M' | 'R' | 'S' }[] }[];
-  /** Every north and south doorway cut into 2-tile automatic doors. */
+  /** Every doorway cut into 2-tile automatic doors (north, south and, in a wall two rooms or a hallway face, west and east). */
   autoDoors: AutoDoor[];
   /** The columns of wall two rooms share side by side (map v2 only; empty otherwise): drawn as one thin wall. */
   sharedCols: TileRect[];
 }
 export interface DeriveOptions {
-  /** North and south doorways stay closed walls (for painting: the doors are drawn on top of a continuous wall). */
+  /** Every doorway of a wall stays a closed wall (for painting: the doors are drawn on top of a continuous wall). */
   closed?: boolean;
 }
 
@@ -934,9 +937,8 @@ export function derive(layout: Layout, opts: DeriveOptions = {}): Derived {
   const rooms: RoomGeo[] = [];
   const faces: Derived['faces'] = [];
   const autoDoors: AutoDoor[] = [];
-  // a doorway of a north or south wall is an automatic door: a closed picture draws it as plain wall
-  const shut = (d: { side: Door['side']; inner?: boolean }) =>
-    !!opts.closed && !d.inner && (d.side === 'n' || d.side === 's');
+  // a doorway of a room's own wall is an automatic door: a closed picture draws it as plain wall
+  const shut = (d: { side: Door['side']; inner?: boolean }) => !!opts.closed && !d.inner;
 
   // pass 1: every room's doorways (a doorway in a wall two rooms share opens both, so all holes are known first)
   const doorsBy = new Map<number, Door[]>();
@@ -998,7 +1000,28 @@ export function derive(layout: Layout, opts: DeriveOptions = {}): Derived {
     // automatic doors: each north or south doorway in 2-tile units (a lone last tile overlaps the unit before it)
     const autoHere: AutoDoor[] = [];
     for (const d of rd) {
-      if (d.inner || (d.side !== 'n' && d.side !== 's') || d.w < 2) continue;
+      if (d.inner) continue;
+      if (d.side === 'w' || d.side === 'e') {
+        // a side doorway: units 2 tall (a lone last tile overlaps the unit before it); a doorway two rooms share is one door
+        if (d.h < 2) continue;
+        for (let i = 0; i < d.h; i += 2) {
+          const uy = i + 2 <= d.h ? d.y + i : d.y + d.h - 2;
+          if ([...autoDoors, ...autoHere].some((q) => (q.side === 'w' || q.side === 'e') && q.x === d.x && q.y === uy))
+            continue;
+          autoHere.push({
+            room: room.id,
+            side: d.side,
+            x: d.x,
+            y: uy,
+            w: 1,
+            h: 2,
+            px: d.x * TILE,
+            top: uy * TILE,
+          });
+        }
+        continue;
+      }
+      if (d.w < 2) continue;
       for (let i = 0; i < d.w; i += 2) {
         const ux = i + 2 <= d.w ? d.x + i : d.x + d.w - 2;
         if (autoHere.some((q) => q.side === d.side && q.x === ux && q.y === d.y)) continue;

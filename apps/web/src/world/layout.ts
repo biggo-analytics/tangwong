@@ -48,16 +48,6 @@ export interface PlotArt {
   cv: HTMLCanvasElement;
 }
 
-// the door sheet's palette (animated_door_condominium_2.png)
-const OUT = '#3a3a50';
-const FRAME = '#6b5052';
-const FRAME_LIT = '#916662';
-const WOOD_MID = '#9c786b';
-const WOOD = '#b18a74';
-const WOOD_LIT = '#c3ac90';
-const KNOB = '#d4dee6';
-const HINGE = '#7d7f99';
-
 const END_X = { L: 0, M: 16, R: 32, S: 48 } as const;
 
 /** Paint every plot with its lawn, corridors, room floors, walls and door openings. */
@@ -127,15 +117,9 @@ function paintPlot(plot: Plot, layout: Layout, geo: Derived, img: HTMLImageEleme
   // a doorway in a side wall shows the floor outside it (the hallway's) when a corridor is there, not the room's own
   const corridorAt = (tx: number, ty: number) =>
     layout.corridors.find((c) => tx >= c.x && tx < c.x + c.w && ty >= c.y && ty < c.y + c.h);
-  const sideDoors: { x: number; y: number; w: number; h: number; side: 'w' | 'e' }[] = [];
+  // (the door itself, shut or open, is drawn by door-art.ts on top)
   for (const d of geo.doors) {
-    if (
-      d.inner ||
-      (d.side !== 'w' && d.side !== 'e') ||
-      sideDoors.some((q) => q.x === d.x && q.y === d.y && q.h === d.h)
-    )
-      continue;
-    sideDoors.push({ x: d.x, y: d.y, w: d.w, h: d.h, side: d.side });
+    if (d.inner || (d.side !== 'w' && d.side !== 'e')) continue;
     const out = corridorAt(d.side === 'e' ? d.x + 1 : d.x - 1, d.y);
     if (out) for (let ty = d.y; ty < d.y + d.h; ty++) if (inPlot(d.x, ty)) floor(out.floor, d.x, ty, false, false);
   }
@@ -211,47 +195,6 @@ function paintPlot(plot: Plot, layout: Layout, geo: Derived, img: HTMLImageEleme
     if (w.part === 'side' || w.part === 'bot' || w.part === 'ih' || w.part === 'iv') draw(w);
   }
   for (const w of geo.walls) if (w.part === 'n0' || w.part === 'n1') draw(w);
-  // side doors: in the sheet door's palette (outline, dark frame wood, light planks). Two jambs close the wall ends
-  // above and below the opening (as thick as the wall: a whole tile, or the 6 px of a shared wall), and the leaf is
-  // swung open into the hallway from the top jamb, hinged on it: a plank with a lit top edge, face and shaded foot.
-  // No doormat, no floating pieces: every part touches the wall.
-  for (const d of sideDoors) {
-    if (!inPlot(d.x, d.y)) continue;
-    const x0 = d.x * TILE;
-    const y0 = d.y * TILE;
-    const H = d.h * TILE;
-    const east = d.side === 'e';
-    const thin = inShared(d.x, d.y);
-    const jx = thin ? x0 + 5 : x0;
-    const jw = thin ? 6 : TILE;
-    const hall = !!corridorAt(east ? d.x + 1 : d.x - 1, d.y);
-    for (const top of [true, false]) {
-      const y = top ? y0 : y0 + H - 4;
-      R(jx, y, jw, 4, OUT);
-      R(jx + 1, y + 1, jw - 2, 2, FRAME);
-      R(jx + 1, top ? y + 1 : y + 2, jw - 2, 1, FRAME_LIT);
-    }
-    // the leaf, opened right back (180 degrees) against the wall's outer face: hinged on the top jamb, lying along the
-    // wall going north, so it touches the wall along its whole length. Seen from above only its top edge shows: a
-    // plank in the sheet door's wood with panel marks, a knob at the free end, and its shadow on the floor.
-    const swingEast = hall ? east : true;
-    const LW = 5;
-    const LL = 30;
-    const lx = swingEast ? jx + jw : jx - LW;
-    const ly = y0 - LL + 4;
-    g.save();
-    g.globalAlpha = 0.28;
-    R(swingEast ? lx + LW : lx - 2, ly + 2, 2, LL - 2, OUT);
-    g.restore();
-    R(lx, ly, LW, LL, OUT);
-    R(lx + 1, ly + 1, 1, LL - 2, WOOD_LIT);
-    R(lx + 2, ly + 1, 1, LL - 2, WOOD);
-    R(lx + 3, ly + 1, 1, LL - 2, WOOD_MID);
-    for (const py of [10, 19]) R(lx + 1, ly + py, 3, 1, FRAME_LIT);
-    R(swingEast ? lx + 2 : lx + 1, ly + 3, 2, 2, KNOB);
-    // the hinges, on the jamb's end
-    R(swingEast ? lx - 1 : lx + LW, ly + LL - 4, 1, 2, HINGE);
-  }
   // the tall outside face under each room's south wall: the room's own north-wall pieces, 2 rows, cap on top
   if (faces)
     for (const f of geo.faces) {

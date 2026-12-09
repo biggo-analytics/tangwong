@@ -20,6 +20,13 @@ export const NUDGE = 14;
 /** From this frame on the door is open enough to walk through. */
 export const WALK_FRAME = 6;
 
+/** A side (west or east) door is one tile wide in a vertical wall, with the same 2 tile height. */
+export const SIDE_W = 16;
+/** The jamb at each end of an open side doorway (the wall ends above and below the opening). */
+export const SIDE_JAMB = 4;
+/** The footprint's width: 32 for a north or south door, 16 for a side door. */
+export const widthOf = (d: Pick<AutoDoor, 'side'>) => (d.side === 'w' || d.side === 'e' ? SIDE_W : DOOR_W);
+
 export type Rect = [number, number, number, number];
 export interface Actor {
   x: number;
@@ -47,13 +54,13 @@ export function liveDoors(auto: readonly AutoDoor[], old: readonly DoorState[] =
 /** In range of the door: within TRIGGER px of its footprint (the actor's feet are at (x, y); the body stands above them). */
 export const near = (d: DoorState, x: number, y: number) =>
   x >= d.px - TRIGGER &&
-  x <= d.px + DOOR_W + TRIGGER &&
+  x <= d.px + widthOf(d) + TRIGGER &&
   y >= d.top - TRIGGER - 16 &&
   y <= d.top + DOOR_H + TRIGGER + 16;
 
 /** Standing in the doorway itself. */
 export const inDoorway = (d: DoorState, x: number, y: number) =>
-  x >= d.px && x <= d.px + DOOR_W && y >= d.top - 18 && y <= d.top + DOOR_H + 6;
+  x >= d.px && x <= d.px + widthOf(d) && y >= d.top - 18 && y <= d.top + DOOR_H + 6;
 
 export const isOpen = (d: DoorState) => Math.floor(d.f) >= WALK_FRAME;
 
@@ -84,10 +91,16 @@ export function stepDoors(doors: DoorState[], actors: readonly Actor[], dt: numb
 /**
  * Where a door is solid, in map px: all of it while it is shut (or still opening), and only the wall strips beside the
  * 16 px gap between the jambs once it is open. (The wall above the doorway is not a door matter: a south door stands
- * in the tall face, a north door in the room's own wall, and the thin band is walkable only through the gap.)
+ * in the tall face, a north door in the room's own wall, and the thin band is walkable only through the gap.) A side
+ * door is solid in the same way, shut, and once open only its two jambs (4 px each) at the ends of the opening are.
  */
 export function doorSolids(d: DoorState): Rect[] {
-  if (!isOpen(d)) return [[d.px, d.top, DOOR_W, DOOR_H]];
+  if (!isOpen(d)) return [[d.px, d.top, widthOf(d), DOOR_H]];
+  if (widthOf(d) === SIDE_W)
+    return [
+      [d.px, d.top, SIDE_W, SIDE_JAMB],
+      [d.px, d.top + DOOR_H - SIDE_JAMB, SIDE_W, SIDE_JAMB],
+    ];
   const half = DOOR_W / 2 - GAP_HALF;
   return [
     [d.px, d.top, half, DOOR_H],
@@ -111,7 +124,7 @@ export function nudgeX(
   for (const d of doors) {
     const c = d.px + DOOR_W / 2;
     const cy = d.top + DOOR_H / 2;
-    if (!isOpen(d) || !usable(d)) continue;
+    if (widthOf(d) === SIDE_W || !isOpen(d) || !usable(d)) continue;
     if (Math.abs(x - c) > NUDGE || Math.abs(y - cy) > 40) continue;
     if (dir < 0 ? !(cy < y) : !(cy > y)) continue;
     const dx = c - x;

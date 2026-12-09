@@ -90,11 +90,11 @@ import type { LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
 import { mode } from '../lib/store';
 import { clamp, storeGet } from '../lib/util';
-import { type Actor, type DoorState, doorSolids, liveDoors, nudgeX, stepDoors } from './auto-door';
+import { type Actor, type DoorState, doorKey, doorSolids, liveDoors, nudgeX, stepDoors } from './auto-door';
 import { type Box, type BoxPiece, boxOf, pickInBox } from './boxselect';
 import { deleteDecor } from './decor-tools';
 import { DESK_PUSH_MS, walksIntoChair } from './desk-walk';
-import { DOOR_SHEET, DoorArt } from './door-art';
+import { DOOR_SHEET, DoorArt, type SideInfo } from './door-art';
 import { capWanted, hearsByPlace } from './hearing';
 import { loadRooms, type PlotArt, paintOpening, paintPlots } from './layout';
 import { ensurePerson, pidOf } from './people';
@@ -2301,12 +2301,24 @@ export class World {
   /** The floor under each doorway (seen when it opens), and the door sheet (loaded once). */
   private paintDoors() {
     const open = new Map<string, HTMLCanvasElement>();
-    for (const d of this.doors)
+    const sides = new Map<string, SideInfo>();
+    const hallAt = (tx: number, ty: number) =>
+      this.layout.corridors.some((c) => tx >= c.x && tx < c.x + c.w && ty >= c.y && ty < c.y + c.h);
+    for (const d of this.doors) {
+      const side = d.side === 'w' || d.side === 'e';
       open.set(
-        `${d.room}:${d.side}:${d.x},${d.y}`,
-        paintOpening({ x: d.px / TILE, y: d.top / TILE, w: 2, h: 2 }, this.layout, this.geo, this.roomsImg),
+        doorKey(d),
+        paintOpening({ x: d.px / TILE, y: d.top / TILE, w: side ? 1 : 2, h: 2 }, this.layout, this.geo, this.roomsImg),
       );
-    this.doorArt.reset(open);
+      if (side) {
+        const tx = d.px / TILE;
+        const ty = d.top / TILE;
+        const thin = this.geo.sharedCols.some((r) => r.x === tx && ty >= r.y && ty < r.y + r.h);
+        // the leaf swings into the hallway that the doorway opens on, else east (the shared wall's side)
+        sides.set(doorKey(d), { thin, east: hallAt(tx + 1, ty) ? true : hallAt(tx - 1, ty) ? false : true });
+      }
+    }
+    this.doorArt.reset(open, sides);
     if (this.doors.length && !this.doorSheet) {
       this.doorSheet = true;
       const im = new Image();
