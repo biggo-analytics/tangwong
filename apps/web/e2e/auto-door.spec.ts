@@ -97,8 +97,9 @@ async function walk(page: Page, cv: Locator, key: string, until: (x: number, y: 
 // (x 384..432), so a person walks up out of the under-house and through the door; on v1 it stands east of the house)
 const V2 = DEFAULT_MAP === 'v2';
 const HOUSE_W = houseRect({ map: DEFAULT_MAP }).w;
-const ROOM = V2 ? { x: 21, y: -12 } : { x: HOUSE_W + 1, y: 2 };
-const LAND = V2 ? { x: 19, y: -14, w: 15, h: 14 } : { x: HOUSE_W, y: 0, w: 64, h: 30 };
+// (v2: the room's door is over the entrance in the under-house's back wall, x 336..384: the wall either side is solid)
+const ROOM = V2 ? { x: 17, y: -12 } : { x: HOUSE_W + 1, y: 2 };
+const LAND = V2 ? { x: 15, y: -14, w: 15, h: 14 } : { x: HOUSE_W, y: 0, w: 64, h: 30 };
 /** The zone of someone standing in front of the door: the yard on v1, the under-house on v2. */
 // (a room's zone is rm<id>; on v2 the removed wing used the first ids)
 const ROOM_ZONE = V2 ? /^rm\d+$/ : 'rm1';

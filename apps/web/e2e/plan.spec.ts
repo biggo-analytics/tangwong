@@ -216,7 +216,7 @@ test('office wing (map v2): a new house starts with the whole wing placed, arriv
   // without the wing: the map's own spawn, inside the under-house
   await removeWing(a);
   await b.reload();
-  await expect(cvB).toHaveAttribute('data-me', /^40\d,\d+/);
+  await expect(cvB).toHaveAttribute('data-me', /^360,\d+/);
   // and back: the plan card places it again, and a person who comes in now arrives at the junction
   const panel = await openPlanCard(a);
   await panel.locator(`[data-plan="${plan.id}"]`).click();

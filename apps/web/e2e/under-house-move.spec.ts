@@ -105,8 +105,9 @@ test('placing the compact-c plan fuses the house: what stood on the yard, the st
   const stairs = await add(a, 500, 200);
   const lawn = await add(a, 40, 150);
   const fine = await add(a, 150, 200);
-  // A walks up through the entrance into the strip above the back wall (still the whole map: the block will stand there)
-  await lineUp(a, cv, 352, 368);
+  // A walks up through the entrance (x 336..384) into the strip above the back wall (still the whole map: the block will stand there).
+  // Left of the block's south door (x 368..400), so the plan puts a wall of its face over her: at the door she would be inside the office.
+  await lineUp(a, cv, 340, 352);
   await a.keyboard.down('ArrowUp');
   try {
     for (let i = 0; i < 200 && (await me(a))[1] > 20; i++) await a.waitForTimeout(50);
@@ -124,16 +125,18 @@ test('placing the compact-c plan fuses the house: what stood on the yard, the st
     expect(fuseFits({ item: p.item, x: p.x, y: p.y }), `${p.item} at ${p.x},${p.y}`).toBe(true);
   }
   expect(after.get(fine)).toMatchObject({ x: 150, y: 200 });
-  // A, who stood in the strip that the block takes, is inside the building now (the engine puts a person left in the void back at the arrival point)
+  // A, who stood in the strip that the block takes (now its south face, a wall), is put on free ground: the engine moves her to the nearest
+  // free spot, which is the building's floor or, from where she stood, the office of the block just above (never left in the wall)
   await expect
     .poll(async () => {
       const [x, y] = await me(a);
-      return (
+      const inBuilding =
         x >= FUSED_RECT.x * TILE &&
         x < (FUSED_RECT.x + FUSED_RECT.w) * TILE &&
         y >= FUSED_RECT.y * TILE &&
-        y < (FUSED_RECT.y + FUSED_RECT.h) * TILE
-      );
+        y < (FUSED_RECT.y + FUSED_RECT.h) * TILE;
+      const zone = (await cv.getAttribute('data-zone')) ?? '';
+      return inBuilding || /^rm\d+$/.test(zone);
     })
     .toBe(true);
   expect(errors).toEqual([]);
