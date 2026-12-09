@@ -260,10 +260,10 @@ test('the office wing in a fresh house: every room has its tall face and an auto
   const cv = a.locator('#wc');
   await sendOnce(a, { t: 'room.plan', plan: plan.id });
   await expect(cv).toHaveAttribute('data-rooms', String(plan.rooms.length));
-  // one automatic door per room with a door on its north or south wall (11 in v1, 10 in v2), each one an automatic door in a shut state
+  // one automatic door per room with a door (11 in v1, 10 in v2 and the pantry's and the bath's side doors), each one shut
   const frames = ((await cv.getAttribute('data-doorf')) ?? '').split(';');
-  // (v2's pantry and bath open on their side walls: those two doors are plain doorways, not automatic ones)
-  expect(frames).toHaveLength(plan.rooms.length - (V2 ? 2 : 0));
+  expect(frames).toHaveLength(plan.rooms.length);
+  expect(frames.filter((f) => /\d[we]:/.test(f))).toHaveLength(V2 ? 2 : 0);
   expect(frames.every((f) => f.endsWith(':0'))).toBe(true);
   expect(frames.filter((f) => f.includes('s:'))).toHaveLength(V2 ? 8 : 7);
   expect(frames.filter((f) => f.includes('n:'))).toHaveLength(V2 ? 2 : 4);

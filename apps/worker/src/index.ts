@@ -1029,6 +1029,15 @@ app.post('/api/e2e/push/:box', async (c) => {
   fakePushes.set(box, list.slice(-20));
   return c.body(null, box.startsWith('gone') ? 410 : 201);
 });
+// e2e only (E2E_OLD_MAP): make a house what a map v2 house was before the under-house shrank, and run the migration again
+app.post('/api/e2e/under/:id/:op', async (c) => {
+  if (!c.env.E2E_OLD_MAP) throw fail(404, 'not_found');
+  const stub = space(c, c.req.param('id'));
+  if (c.req.param('op') === 'old') await stub.e2eOldUnder();
+  else if (c.req.param('op') === 'run') await stub.e2eRunUnder();
+  else throw fail(404, 'not_found');
+  return c.body(null, 204);
+});
 app.get('/api/e2e/push/:box', (c) => {
   if (!isFakePush(c)) throw fail(404, 'not_found');
   return c.json({ pushes: fakePushes.get(c.req.param('box')) ?? [] });

@@ -202,6 +202,7 @@ import {
   UNDO_MS,
   type UnderRow,
   type UnreadMark,
+  underSeedMoves,
   type WallSeg,
   wallsOfRoom,
 } from '@tangwong/protocol';
@@ -976,6 +977,35 @@ export class SpaceDO extends DurableObject<Env> {
         );
     }
     return { first, placed };
+  }
+
+  /** Test seam (e2e server only): the house as a map v2 house was before the under-house shrank (its own pieces at their old places). */
+  e2eOldUnder() {
+    this.ctx.storage.transactionSync(() => {
+      const seeds = underSeedMoves();
+      const mine = this.sql
+        .exec<{ id: number }>("SELECT id FROM decor WHERE by = 'house' AND gone_with IS NULL ORDER BY id")
+        .toArray();
+      mine.forEach((r, i) => {
+        const s = seeds[i];
+        if (s) this.sql.exec('UPDATE decor SET x = ?, y = ? WHERE id = ?', s.from.x, s.from.y, r.id);
+      });
+      this.sql.exec("DELETE FROM kv WHERE k = 'under_move'");
+    });
+    this.broadcast({ v: 1, t: 'decor.batch', decor: this.decor(), gone: [] });
+  }
+
+  /** Test seam (e2e server only): run the under-house migration again, as the house does once after a deploy, and tell the clients. */
+  e2eRunUnder() {
+    const before = new Map(this.decor().map((d) => [d.id, d]));
+    this.ctx.storage.transactionSync(() => moveUnderHouse(this.sql));
+    const after = this.decor();
+    this.broadcast({
+      v: 1,
+      t: 'decor.batch',
+      decor: after.filter((d) => before.get(d.id)?.x !== d.x || before.get(d.id)?.y !== d.y),
+      gone: [...before.keys()].filter((id) => !after.some((d) => d.id === id)),
+    });
   }
 
   async create(p: {
