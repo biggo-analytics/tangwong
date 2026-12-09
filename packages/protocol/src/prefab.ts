@@ -625,6 +625,8 @@ export interface Plan {
   rooms: PlanRoom[];
   /** The map version of the house this plan is for (absent: v1, the first house with its built-in meeting room beside it). */
   map?: MapVersion;
+  /** The floor style of the plan's corridors (absent: 0, the first floor style). */
+  floor?: number;
   /** Where new arrivals stand once the plan's office is placed (map px; absent: WING_SPAWN, the office wing's). */
   spawn?: { x: number; y: number };
 }
@@ -831,6 +833,8 @@ export const PLANS: readonly Plan[] = [
     sub: 'ห้องใช้ผนังร่วมกัน ติดกันเป็นก้อนเดียว ห้องเล็กลง ทางเดินกว้าง 2 ช่อง 2 เส้น',
     land: [{ x: 0, y: -29, w: 37, h: 29 }],
     spawn: { x: 296, y: -24 },
+    // a sandy hallway floor, apart from every room's floor
+    floor: 6,
     corridors: [
       // the walkway along the house's top edge, and the two hallways up to the top row
       { x: 0, y: -2, w: 19, h: 2 },
@@ -1017,7 +1021,7 @@ export function checkPlan(layout: Layout, decor: readonly Anchor[], op: PlanOp, 
   for (const r of plan.corridors) {
     const c = checkCorridor(next, r, decor, true);
     if (!c.ok) return c;
-    next = { ...next, corridors: [...next.corridors, { id: PENDING + ++seq.n, floor: 0, ...r }] };
+    next = { ...next, corridors: [...next.corridors, { id: PENDING + ++seq.n, floor: plan.floor ?? 0, ...r }] };
   }
   let pieces = 0;
   for (const pr of plan.rooms) {

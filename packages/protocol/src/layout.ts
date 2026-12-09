@@ -694,6 +694,8 @@ export interface Derived {
   faces: { room: number; rect: TileRect; tiles?: { tx: number; end: 'L' | 'M' | 'R' | 'S' }[] }[];
   /** Every north and south doorway cut into 2-tile automatic doors. */
   autoDoors: AutoDoor[];
+  /** The columns of wall two rooms share side by side (map v2 only; empty otherwise): drawn as one thin wall. */
+  sharedCols: TileRect[];
 }
 export interface DeriveOptions {
   /** North and south doorways stay closed walls (for painting: the doors are drawn on top of a continuous wall). */
@@ -1154,7 +1156,8 @@ export function derive(layout: Layout, opts: DeriveOptions = {}): Derived {
       } else walls.push(t);
     }
   }
-  return { bounds: b, rooms, walls, doors, holes, solids, zones, isLand, faces, autoDoors };
+  const sharedCols = shares.filter(({ s }) => s.dir === 'v').map(({ s }) => s.rect);
+  return { bounds: b, rooms, walls, doors, holes, solids, zones, isLand, faces, autoDoors, sharedCols };
 }
 
 /** Is the whole box (map px) on land? The same rule as the old map edge: a 2 px margin must be land too. */

@@ -852,7 +852,7 @@ export class SpaceDO extends DurableObject<Env> {
         r.y,
         r.w,
         r.h,
-        0,
+        plan.floor ?? 0,
         uid,
         now,
       );
