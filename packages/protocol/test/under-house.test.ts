@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
   deskTable,
+  itemPicture,
   LEGACY_BY,
   LEGACY_MAP2_V1,
   LEGACY_MAP2_V1_WIDE,
   LEGACY_MAP2_V2,
   LEGACY_MAP2_V2_WIDE,
   planUnderHouse,
+  UNDER_KEEP_OUT,
   UNDER_NEW,
   type UnderRow,
+  underFits,
   underSeedMoves,
   underValid,
 } from '../src';
@@ -160,5 +163,91 @@ describe('the under-house migration plan', () => {
       expect(underValid(s.to.x, s.to.y), `${s.item} ${s.to.x},${s.to.y}`).toBe(true);
     }
     expect(UNDER_NEW.x1).toBe(464);
+  });
+});
+
+describe('the migration judges a piece by its whole footprint, not its anchor', () => {
+  const cross = (a: { x0: number; y0: number; x1: number; y1: number }, b: typeof a) =>
+    a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+  const WHISPER_ROOM = { x0: 396, y0: 71, x1: 464, y1: 167 };
+  const moveOne = (r: UnderRow) => {
+    const plan = planUnderHouse([r]);
+    const m = plan.moves.find((q) => q.id === r.id);
+    return { plan, at: m ? { ...r, x: m.x, y: m.y } : r };
+  };
+
+  it('a potted plant left of the whisper room, whose anchor is outside it but whose picture reaches in, is moved clear of it', () => {
+    const plant = row('plant-big', 390, 150);
+    // (the glitch: by its anchor alone this spot passes)
+    expect(underValid(plant.x, plant.y)).toBe(true);
+    expect(cross(itemPicture('plant-big', 390, 150), WHISPER_ROOM)).toBe(true);
+    expect(underFits(plant)).toBe(false);
+    const { plan, at } = moveOne(plant);
+    expect(plan.moves.map((m) => m.why)).toEqual(['off']);
+    expect(underFits(at)).toBe(true);
+    expect(cross(itemPicture('plant-big', at.x, at.y), WHISPER_ROOM)).toBe(false);
+    expect(Math.hypot(at.x - 390, at.y - 150)).toBeLessThan(60);
+  });
+
+  it('a palm anchored inside the whisper room is moved out (its picture too)', () => {
+    const plant = row('palm', 396, 100);
+    expect(underFits(plant)).toBe(false);
+    const { at } = moveOne(plant);
+    expect(underFits(at)).toBe(true);
+    expect(cross(itemPicture('palm', at.x, at.y), WHISPER_ROOM)).toBe(false);
+  });
+
+  it('a table whose anchor is on the floor but whose picture hangs over its right edge and the stairs label is moved onto the floor', () => {
+    const table = row('table-wood', 420, 262, 'someone', { w: 46, h: 39 });
+    expect(underValid(table.x, table.y)).toBe(true);
+    expect(underFits(table)).toBe(false);
+    const { plan, at } = moveOne(table);
+    expect(plan.moves.map((m) => m.why)).toEqual(['off']);
+    const pic = itemPicture('table-wood', at.x, at.y, 0, 46, 39);
+    expect(underFits(at)).toBe(true);
+    expect(pic.x1).toBeLessThanOrEqual(UNDER_NEW.x1);
+    // clear of the stairs' landing and the label
+    for (const k of UNDER_KEEP_OUT)
+      expect(cross({ ...pic, y0: pic.y1 - 24 }, { x0: k[0], y0: k[1], x1: k[0] + k[2], y1: k[1] + k[3] })).toBe(false);
+  });
+
+  it('a sofa, a cooler and a plant that reach past the right edge or into the stairs landing are moved; those that fit stay', () => {
+    const sofa = row('sofa-grey', 440, 200); // 31 wide: ends at 471, past the floor
+    const cooler = row('legacy-cooler', 448, 180); // 12 wide: its right part is on the stairs landing
+    const okSofa = row('sofa-grey', 400, 270);
+    const okCooler = row('legacy-cooler', 300, 280);
+    for (const r of [sofa, cooler]) {
+      expect(underValid(r.x, r.y), r.item).toBe(true);
+      expect(underFits(r), r.item).toBe(false);
+    }
+    const rows = [sofa, cooler, okSofa, okCooler];
+    const moved = new Map(apply(rows, planUnderHouse(rows)).map((r) => [r.id, r]));
+    for (const r of [sofa, cooler]) expect(underFits(moved.get(r.id)!), r.item).toBe(true);
+    expect(moved.get(okSofa.id)).toMatchObject({ x: 400, y: 270 });
+    expect(moved.get(okCooler.id)).toMatchObject({ x: 300, y: 280 });
+  });
+
+  it('a hung picture that is wide enough to reach over the entrance or past the right edge slides along the wall', () => {
+    const over = row('certificate-2', 328, 58); // anchor left of the entrance, picture reaches into it
+    expect(underFits(over)).toBe(false);
+    const { at } = moveOne(over);
+    expect(at.y).toBe(58);
+    expect(underFits(at)).toBe(true);
+  });
+
+  it('a moved piece does not land on the feet of another, and a second run moves nothing', () => {
+    const a = row('sofa-grey', 440, 200);
+    const b = row('sofa-grey', 440, 204);
+    const rows = [a, b];
+    const once = apply(rows, planUnderHouse(rows));
+    expect(once.every((r) => underFits(r))).toBe(true);
+    expect(Math.abs(once[0]!.x - once[1]!.x) >= 31 || Math.abs(once[0]!.y - once[1]!.y) >= 6).toBe(true);
+    expect(planUnderHouse(once)).toEqual({ moves: [], hide: [], kept: [] });
+  });
+
+  it('a piece not in the table is taken as a small standing thing (never crashes, never overlooked)', () => {
+    const odd = row('no-such-item', 456, 200);
+    expect(underFits(odd)).toBe(false);
+    expect(underFits(row('no-such-item', 200, 200))).toBe(true);
   });
 });

@@ -3,9 +3,14 @@
 // one migration (space-do.ts) that moves it: this file decides where each piece goes. Pure functions, no storage: the server
 // reads the rows, asks `planUnderHouse`, and applies what it answers; the same function is tested on its own.
 //
-// The house server does not know the catalog, so a piece is judged by its anchor (x, y = bottom-left corner, as the rows store it),
-// with a margin where a picture is wide. Desks are one unit: the chair, the table and what lies on it move by the same step.
+// The house server does not know the catalog, but it has the items' sizes (item-sizes.ts, kept in sync with the catalog by a test),
+// so a piece is judged by its whole footprint, not only its anchor (x, y = bottom-left corner, as the rows store it): the picture
+// must lie on the new floor (or, for a hung picture, on the back wall beside the entrance), its lower part must keep clear of the
+// whisper room (walls and inside), its knock spot, the stairs, the stairs' label and the way in from the entrance, what blocks
+// walking of it must not be on a pillar or the TV cabinet, and where it is moved to it must not stand on another piece.
+// Desks are one unit: the chair, the table and what lies on it move by the same step.
 import { type DeskPiece, deskTable, isOfficeChair, onDeskTop, ridersOf, tableSize } from './desk';
+import { itemPicture, itemSolids } from './item-sizes';
 import { LEGACY_BY, LEGACY_MAP2_V1_WIDE, LEGACY_MAP2_V2_WIDE, type LegacyPiece, legacySet } from './legacy';
 
 /** x0, y0, x1, y1 in map px. */
@@ -28,19 +33,29 @@ export const UNDER_KEEP_OUT: readonly (readonly [number, number, number, number]
   [376, 107, 22, 34],
   [452, 108, 12, 150],
   [330, 64, 60, 50],
+  // the stairs' label ("บันไดขึ้นบ้าน"), which is drawn over the floor's right edge
+  [436, 240, 28, 16],
 ];
+/** What already blocks walking on the new floor (x, y, w, h): the TV cabinet and the four pillars' feet. Same as art.js MAPS.v2. */
+export const UNDER_SOLIDS: readonly (readonly [number, number, number, number])[] = [
+  [240, 66, 64, 20],
+  [209, 122, 14, 6],
+  [81, 138, 14, 6],
+  [209, 202, 14, 6],
+  [321, 202, 14, 6],
+];
+/** How much of a standing piece's picture, measured up from its base, has to keep clear of the keep-out places. */
+const BAND = 24;
 /** The entrance in the back wall (x): nothing hangs over it. */
 export const UNDER_GAP: readonly [number, number] = [336, 384];
 /** A hung picture's anchor must be left of this (the back wall ends at the new right edge). */
 const WALL_X1 = 452;
-/** Anchors closer than this, both ways, are one place taken. */
+/** Anchors of pieces that do not stand on the floor (hung pictures, flat rugs) closer than this, both ways, are one place taken. */
 const TAKEN_X = 16;
 const TAKEN_Y = 12;
 /** How far, and how coarsely, the nearest free spot is looked for. */
 const SEARCH_MAX = 360;
 const SEARCH_STEP = 8;
-/** New spots keep this far in from the floor's edge (the anchor is the bottom-left corner of a picture of unknown width). */
-const SAFE: Box = { x0: 84, y0: 90, x1: 440, y1: 304 };
 
 /** A decor row as the migration reads it. */
 export interface UnderRow extends DeskPiece {
@@ -51,14 +66,40 @@ export interface UnderRow extends DeskPiece {
 }
 
 const inBox = (b: Box, x: number, y: number) => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1;
+const tbox = (t: readonly [number, number, number, number]): Box => ({
+  x0: t[0],
+  y0: t[1],
+  x1: t[0] + t[2],
+  y1: t[1] + t[3],
+});
+const KEEP = UNDER_KEEP_OUT.map(tbox);
+const SOLID = UNDER_SOLIDS.map(tbox);
+/** Do two boxes share area? (touching edges do not count) */
+const cross = (a: Box, b: Box) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
 const hangs = (y: number) => y <= UNDER_WALL_Y;
 const inKeepOut = (x: number, y: number) =>
   UNDER_KEEP_OUT.some(([kx, ky, kw, kh]) => x >= kx && x < kx + kw && y >= ky && y < ky + kh);
 
-/** May a piece anchored here stand on the new floor (or hang on its back wall)? The rule of the migration, not of the editor. */
+/** May a piece anchored here stand on the new floor (or hang on its back wall)? Anchor only: see `underFits` for the whole piece. */
 export function underValid(x: number, y: number): boolean {
   if (hangs(y)) return x >= UNDER_NEW.x0 && x <= WALL_X1 && !(x > UNDER_GAP[0] - 16 && x < UNDER_GAP[1]);
   return inBox(UNDER_NEW, x, y) && !inKeepOut(x, y);
+}
+
+/**
+ * May this piece (its picture and what blocks walking of it, from its item's size) stand where its row says on the new floor, or
+ * hang on its back wall? The rule of the migration, not of the editor.
+ */
+export function underFits(r: DeskPiece): boolean {
+  const pic = itemPicture(r.item, r.x, r.y, r.turn ?? 0, r.w, r.h);
+  if (hangs(r.y))
+    return pic.x0 >= UNDER_NEW.x0 && pic.x1 <= UNDER_NEW.x1 && !(pic.x1 > UNDER_GAP[0] && pic.x0 < UNDER_GAP[1]);
+  const flat = itemSolids(r.item, r.x, r.y, r.turn ?? 0, r.w, r.h).length === 0;
+  const band: Box = { ...pic, y0: Math.max(pic.y0, pic.y1 - BAND) };
+  if (pic.x0 < UNDER_NEW.x0 || pic.x1 > UNDER_NEW.x1 || pic.y1 > UNDER_NEW.y1 || band.y0 < UNDER_NEW.y0) return false;
+  // a flat piece is walked over, so the whole of it keeps to the floor and away from the keep-out places; one that stands, its lower part
+  if (KEEP.some((k) => cross(flat ? pic : band, k))) return false;
+  return !itemSolids(r.item, r.x, r.y, r.turn ?? 0, r.w, r.h).some((b) => SOLID.some((s) => cross(b, s)));
 }
 
 /** Does this anchor lie where the old under-house was (so the migration is the one that has to judge it)? */
@@ -120,9 +161,18 @@ export function planUnderHouse(
   }
 
   // 2. pieces people placed or moved that no longer fit: the nearest free valid spot, desks and what lies on them as one
-  const free = (members: Set<number>, x: number, y: number) =>
-    allowed(x, y) &&
-    !rows.some((q) => !members.has(q.id) && Math.abs(q.x - x) < TAKEN_X && Math.abs(q.y - y) < TAKEN_Y);
+  const bodies = (q: DeskPiece, x = q.x, y = q.y) => itemSolids(q.item, x, y, q.turn ?? 0, q.w, q.h);
+  // a spot is free when no other piece is anchored right there, and (for a piece that stands) no other standing piece's feet are in the way
+  const free = (members: Set<number>, p: UnderRow, x: number, y: number) => {
+    if (!allowed(x, y)) return false;
+    const mine = bodies(p, x, y);
+    return !rows.some(
+      (q) =>
+        !members.has(q.id) &&
+        ((Math.abs(q.x - x) < TAKEN_X && Math.abs(q.y - y) < TAKEN_Y) ||
+          (mine.length > 0 && bodies(q).some((qb) => mine.some((mb) => cross(mb, qb))))),
+    );
+  };
   const unitOf = (r: UnderRow): Set<number> => {
     const ids = new Set<number>([r.id]);
     const addDesk = (chair: UnderRow) => {
@@ -141,7 +191,7 @@ export function planUnderHouse(
     }
     return ids;
   };
-  const bad = (r: UnderRow) => !settled.has(r.id) && r.desk == null && inOldUnder(r.x, r.y) && !underValid(r.x, r.y);
+  const bad = (r: UnderRow) => !settled.has(r.id) && r.desk == null && inOldUnder(r.x, r.y) && !underFits(r);
   const hide: number[] = [];
   const kept: number[] = [];
   const done = new Set<number>();
@@ -154,18 +204,19 @@ export function planUnderHouse(
       parts.every((q) => {
         const x = q.x + dx;
         const y = q.y + dy;
-        return underValid(x, y) && free(members, x, y);
+        // (a piece never changes between standing on the floor and hanging on the wall)
+        return hangs(q.y) === hangs(y) && underFits({ ...q, x, y }) && free(members, q, x, y);
       });
     const wall = hangs(lead.y);
     let best: [number, number] | null = null;
-    // rings of growing radius round the old place; the lead's own spot must also keep clear of the floor's edge
+    // rings of growing radius round the old place
     for (let r = SEARCH_STEP; r <= SEARCH_MAX && !best; r += SEARCH_STEP) {
       let bestD = Infinity;
       for (let dx = -r; dx <= r; dx += SEARCH_STEP)
         for (let dy = -r; dy <= r; dy += SEARCH_STEP) {
           if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
           // a hung picture slides along the wall (same height); everything else may go anywhere on the floor
-          if (wall ? dy !== 0 : !inBox(SAFE, lead.x + dx, lead.y + dy)) continue;
+          if (wall && dy !== 0) continue;
           const d = Math.hypot(dx, dy);
           if (d < bestD && fits(dx, dy)) {
             bestD = d;

@@ -150,12 +150,11 @@ it('an existing v2 house: the house pieces move to the new places, what people p
 
 it('a piece with no free spot is hidden like a deleted one, and a game set bound to a table is left where it is', async () => {
   const { house } = await oldHouse();
-  // fill the whole new floor
+  // the whole new floor is a room someone owns, which takes no furniture of others: no spot is free
   await inHouse(house, (sql) => {
-    for (let x = 84; x <= 440; x += 16)
-      for (let y = 90; y <= 304; y += 12)
-        if (underValid(x, y))
-          sql.exec("INSERT INTO decor(item, x, y, by, at) VALUES ('plant-office', ?, ?, 'x', 1)", x, y);
+    sql.exec(
+      "INSERT INTO rooms(name, x, y, w, h, by, at, priv, owner) VALUES ('ห้องส่วนตัว', 5, 4, 24, 16, 'x', 1, 1, 'someone')",
+    );
     sql.exec("INSERT INTO decor(item, x, y, by, at) VALUES ('plant-office', 500, 200, 'lost', 1)");
     sql.exec("INSERT INTO decor(item, x, y, tbl, by, at) VALUES ('board-xo', 500, 250, 'xo-9', 'ann', 1)");
   });
