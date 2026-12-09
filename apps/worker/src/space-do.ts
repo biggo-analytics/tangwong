@@ -69,7 +69,6 @@ import {
   decodeMove,
   decodePen,
   decodeThrow,
-  derive,
   deskPlace,
   deskSurface,
   deskTable,

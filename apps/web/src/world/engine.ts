@@ -2315,7 +2315,7 @@ export class World {
         const ty = d.top / TILE;
         const thin = this.geo.sharedCols.some((r) => r.x === tx && ty >= r.y && ty < r.y + r.h);
         // the leaf swings into the hallway that the doorway opens on, else east (the shared wall's side)
-        sides.set(doorKey(d), { thin, east: hallAt(tx + 1, ty) ? true : hallAt(tx - 1, ty) ? false : true });
+        sides.set(doorKey(d), { thin, east: hallAt(tx + 1, ty) || !hallAt(tx - 1, ty) });
       }
     }
     this.doorArt.reset(open, sides);
