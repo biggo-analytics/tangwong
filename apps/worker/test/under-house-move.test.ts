@@ -38,7 +38,7 @@ const rows = (house: { id: string }) =>
   ) as Promise<Row[]>;
 const rerun = (house: { id: string }) =>
   inHouse(house, (sql, o) => {
-    sql.exec("UPDATE kv SET v = CAST(v AS INTEGER) - 1 WHERE k = 'schema'");
+    sql.exec("UPDATE kv SET v = CAST(v AS INTEGER) - 2 WHERE k = 'schema'");
     (o as unknown as { migrate(): void }).migrate();
   });
 const report = (house: { id: string }) =>

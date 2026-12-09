@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
-import { LEGACY_BY, underSeedMoves, underValid } from '@tangwong/protocol';
-import { closePeople, twoInHouse } from './helpers';
+import { FUSED_RECT, fuseFits, LEGACY_BY, TILE, underSeedMoves, underValid } from '@tangwong/protocol';
+import { closePeople, lineUp, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -17,7 +17,10 @@ async function viaSocket<T>(page: Page, msg: object | null, want: 'welcome' | 'd
       const id = location.pathname.split('/')[2];
       const ws = new WebSocket(`${location.origin.replace('http', 'ws')}/api/houses/${id}/ws`);
       const seen: { t: string; [k: string]: unknown }[] = [];
-      ws.addEventListener('message', (e) => seen.push(JSON.parse(e.data as string)));
+      // (the house sends binary frames to a connection that stays open, such as where people walk: not JSON)
+      ws.addEventListener('message', (e) => {
+        if (typeof e.data === 'string') seen.push(JSON.parse(e.data));
+      });
       await new Promise((ok) => ws.addEventListener('open', ok, { once: true }));
       const pause = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
       for (let i = 0; i < 100 && !seen.some((q) => q.t === 'welcome'); i++) await pause(50);
@@ -84,5 +87,54 @@ test('an existing v2 house: after the migration the house pieces stand at the ne
   expect(after.get(ids.fine)).toMatchObject({ x: 150, y: 200 });
   // the page shows them all (nothing lost), and does not fail
   await expect(cv).toHaveAttribute('data-legacy', /^\d+$/);
+  expect(errors).toEqual([]);
+});
+
+const me = async (page: Page) =>
+  (await page.locator('#wc').getAttribute('data-me'))!.split(',').map(Number) as [number, number];
+
+test('placing the compact-c plan fuses the house: what stood on the yard, the stairs and the lawn moves onto the floor, and a person left outside is put back inside', async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านรวมเป็นก้อนเดียว', undefined, 'v2');
+  const cv = a.locator('#wc');
+  // furniture on what the plan takes away: the yard, the stairs, the lawn on the left
+  const yard = await add(a, 300, 380);
+  const stairs = await add(a, 500, 200);
+  const lawn = await add(a, 40, 150);
+  const fine = await add(a, 150, 200);
+  // A walks up through the entrance into the strip above the back wall (still the whole map: the block will stand there)
+  await lineUp(a, cv, 352, 368);
+  await a.keyboard.down('ArrowUp');
+  try {
+    for (let i = 0; i < 200 && (await me(a))[1] > 20; i++) await a.waitForTimeout(50);
+  } finally {
+    await a.keyboard.up('ArrowUp');
+  }
+  expect((await me(a))[1]).toBeLessThan(30);
+  await viaSocket(a, { t: 'room.plan', plan: 'compact-c' }, 'none');
+  await expect(cv).toHaveAttribute('data-rooms', '12');
+  await expect(b.locator('#wc')).toHaveAttribute('data-rooms', '12');
+  await a.waitForTimeout(800);
+  const after = new Map((await decorNow(a)).map((p) => [p.id, p]));
+  for (const id of [yard, stairs, lawn]) {
+    const p = after.get(id)!;
+    expect(fuseFits({ item: p.item, x: p.x, y: p.y }), `${p.item} at ${p.x},${p.y}`).toBe(true);
+  }
+  expect(after.get(fine)).toMatchObject({ x: 150, y: 200 });
+  // A, who stood in the strip that the block takes, is inside the building now (the engine puts a person left in the void back at the arrival point)
+  await expect
+    .poll(async () => {
+      const [x, y] = await me(a);
+      return (
+        x >= FUSED_RECT.x * TILE &&
+        x < (FUSED_RECT.x + FUSED_RECT.w) * TILE &&
+        y >= FUSED_RECT.y * TILE &&
+        y < (FUSED_RECT.y + FUSED_RECT.h) * TILE
+      );
+    })
+    .toBe(true);
   expect(errors).toEqual([]);
 });

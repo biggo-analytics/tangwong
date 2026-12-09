@@ -86,6 +86,7 @@ import {
   GAME_LABELS,
   HELPER_ROLE_ID,
   HIST_PAGE,
+  HOUSE_RECT,
   type HouseEvent,
   type HouseInfo,
   type HouseView,
@@ -157,6 +158,7 @@ import {
   parseMessage,
   permsOf,
   planById,
+  planFuse,
   planLand,
   planRoom,
   planUnderHouse,
@@ -200,6 +202,7 @@ import {
   tableSize,
   toggleDoor,
   UNDO_MS,
+  type UnderPlan,
   type UnderRow,
   type UnreadMark,
   underSeedMoves,
@@ -552,6 +555,27 @@ function seedGameSpots(sql: SqlStorage) {
  */
 function moveUnderHouse(sql: SqlStorage) {
   if (mapOfKv(sql) !== 'v2') return;
+  movePieces(sql, planUnderHouse, 'under_move');
+}
+
+/**
+ * A fused plan (compact-c, packages/protocol/src/under-house.ts planFuse) is placed in a map v2 house, or the house already had it
+ * when this migration ran: everything of the old map that is not inside the building (yard, stairs, lawn, the strip above the back
+ * wall) moves onto the under-house's floor, the same way. A house without a fused plan is left alone. What was done is kept in kv
+ * 'fuse_move'; the house's kv 'fuse' is the flag the layout carries.
+ */
+function moveFused(sql: SqlStorage) {
+  if (mapOfKv(sql) !== 'v2') return;
+  if (sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'fuse'").toArray()[0]?.v !== '1') return;
+  movePieces(sql, planFuse, 'fuse_move');
+}
+
+/** Move (or hide) the pieces a planner says, and keep what was done in kv under `key`. */
+function movePieces(
+  sql: SqlStorage,
+  planner: (live: UnderRow[], hidden: UnderRow[], allowed: (x: number, y: number) => boolean) => UnderPlan,
+  key: string,
+): UnderPlan {
   const cols = 'id, item, x, y, turn, flip, w, h, desk, tbl, by';
   const row = (r: DecorRow): UnderRow => ({
     id: r.id,
@@ -582,7 +606,7 @@ function moveUnderHouse(sql: SqlStorage) {
         Math.floor((y - 1) / TILE) >= r.y &&
         Math.floor((y - 1) / TILE) < r.y + r.h,
     );
-  const plan = planUnderHouse(live.map(row), bin.map(row), allowed);
+  const plan = planner(live.map(row), bin.map(row), allowed);
   for (const m of plan.moves) sql.exec('UPDATE decor SET x = ?, y = ? WHERE id = ?', m.x, m.y, m.id);
   if (plan.hide.length) {
     const batch = Number(sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'decor_batch'").toArray()[0]?.v ?? 0) + 1;
@@ -611,7 +635,8 @@ function moveUnderHouse(sql: SqlStorage) {
     hidden: plan.hide.map((id) => ({ id, item: item.get(id)?.item, at: [item.get(id)?.x, item.get(id)?.y] })),
     kept: plan.kept.map((id) => ({ id, item: item.get(id)?.item, at: [item.get(id)?.x, item.get(id)?.y] })),
   };
-  sql.exec("INSERT OR REPLACE INTO kv(k, v) VALUES ('under_move', ?)", JSON.stringify(report));
+  sql.exec('INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)', key, JSON.stringify(report));
+  return plan;
 }
 
 /** Schema changes after v0, applied in order and recorded in kv('schema'). Never edit a shipped entry. */
@@ -815,6 +840,11 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
   // the under-house of a map v2 house shrank: its furniture moves with it (house pieces to the new places, the others to the
   // nearest free valid spot, desks as one; what finds no spot is hidden). Houses of map v1 are left alone.
   moveUnderHouse,
+
+  // a fused plan (compact-c) joins the under-house and the room block into one building: the old map's yard, stairs and lawn are
+  // gone, so a house that already has the plan (its kv 'fuse') moves what stood there onto the floor. A house without it is left alone
+  // (placing the plan does the same move at that moment).
+  moveFused,
 ];
 /** Layout changes one person may make per minute (kept in memory, per uid). */
 const LAYOUT_OPS_PER_MIN = 20;
@@ -998,7 +1028,10 @@ export class SpaceDO extends DurableObject<Env> {
   /** Test seam (e2e server only): run the under-house migration again, as the house does once after a deploy, and tell the clients. */
   e2eRunUnder() {
     const before = new Map(this.decor().map((d) => [d.id, d]));
-    this.ctx.storage.transactionSync(() => moveUnderHouse(this.sql));
+    this.ctx.storage.transactionSync(() => {
+      moveUnderHouse(this.sql);
+      moveFused(this.sql);
+    });
     const after = this.decor();
     this.broadcast({
       v: 1,
@@ -1591,6 +1624,7 @@ export class SpaceDO extends DurableObject<Env> {
     return {
       ver: Number(this.kv('layout_ver') ?? 0),
       ...(this.mapVer() === 'v1' ? {} : { map: this.mapVer() }),
+      ...(this.mapVer() === 'v2' && this.kv('fuse') === '1' ? { fuse: true as const } : {}),
       land: q<Plot>('SELECT id, x, y, w, h FROM land ORDER BY id'),
       rooms: this.sql
         .exec<RoomOwnRow>(
@@ -2537,11 +2571,29 @@ export class SpaceDO extends DurableObject<Env> {
         // all in one transaction, or nothing
         let first = 0;
         let placed: number[] = [];
+        // a fused plan takes the lawn, yard and stairs of the map away: what stood there goes inside the under-house
+        const before = plan.fuse ? new Map(this.decor().map((d) => [d.id, d])) : null;
         this.ctx.storage.transactionSync(() => {
           ({ first, placed } = this.insertPlan(plan, layout, me.uid, now));
+          if (plan.fuse) {
+            this.setKv('fuse', '1');
+            movePieces(this.sql, planFuse, 'fuse_move');
+          }
         });
         done('prefab', first);
         this.broadcast({ v: 1, t: 'decor.batch', decor: this.decorByIds(placed), gone: [] });
+        if (before) {
+          const now2 = this.decor();
+          this.broadcast({
+            v: 1,
+            t: 'decor.batch',
+            decor: now2.filter((d) => {
+              const b = before.get(d.id);
+              return b && (b.x !== d.x || b.y !== d.y);
+            }),
+            gone: [...before.keys()].filter((id) => !now2.some((d) => d.id === id)),
+          });
+        }
         return;
       }
       case 'room.unplan': {
@@ -2596,6 +2648,9 @@ export class SpaceDO extends DurableObject<Env> {
             if (lay.land.some((q) => q.id === id) && checkLandDel(lay, id, this.anchors()).ok)
               this.sql.exec('DELETE FROM land WHERE id = ?', id);
           }
+          // the building is the whole first house's map again once no plot is left on the old map's rows
+          if (plan.fuse && this.kv('fuse') === '1' && !this.layout().land.some((q) => overlaps(q, HOUSE_RECT.v2)))
+            this.setKv('fuse', null);
         });
         done('room.del', mine[0]!.id);
         if (hidden.length) this.broadcast({ v: 1, t: 'decor.batch', decor: [], gone: hidden });

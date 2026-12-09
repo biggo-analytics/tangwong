@@ -338,7 +338,7 @@ function HouseShell({ view }: { view: HouseView }) {
   }, [view.id]);
   const { house, media, mesh, music } = rt;
   // the house's map version picks the art and geometry everything below reads (A.ZONES, A.PROMPTS …); a no-op when it is current
-  A.useMap(house.map.value);
+  A.useMap(house.map.value, house.layout.value.fuse);
   const status = useSignal<Status>('free');
   /** What my status reads: "กำลังทำงาน" while I sit at a desk, unless I picked focus or a meeting myself. */
   const shownStatus = useComputed<Status>(() =>

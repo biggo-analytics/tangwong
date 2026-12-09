@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   deskTable,
+  FUSE_GAP,
+  fuseFits,
   itemPicture,
   LEGACY_BY,
   LEGACY_MAP2_V1,
   LEGACY_MAP2_V1_WIDE,
   LEGACY_MAP2_V2,
   LEGACY_MAP2_V2_WIDE,
+  planFuse,
   planUnderHouse,
   UNDER_KEEP_OUT,
   UNDER_NEW,
@@ -249,5 +252,74 @@ describe('the migration judges a piece by its whole footprint, not its anchor', 
     const odd = row('no-such-item', 456, 200);
     expect(underFits(odd)).toBe(false);
     expect(underFits(row('no-such-item', 200, 200))).toBe(true);
+  });
+});
+
+describe('the fused building: what a fused plan takes away of the old map v2 moves onto the floor', () => {
+  const settle = (rows: UnderRow[]) => apply(rows, planFuse(rows));
+  it('moves a piece from the yard, the stairs, the lawn and the right of the floor onto the floor, each where it fits', () => {
+    const rows = [
+      row('plant-office', 300, 380), // the yard
+      row('plant-office', 500, 200), // the stairs
+      row('plant-office', 40, 150), // the lawn on the left
+      row('plant-office', 520, 60), // the lawn on the right of the back wall
+      row('sofa-grey', 470, 250), // the old floor's right part
+    ];
+    const moved = settle(rows);
+    for (const r of moved) expect(fuseFits(r), `${r.item} at ${r.x},${r.y}`).toBe(true);
+    // a second run moves nothing
+    expect(planFuse(moved)).toEqual({ moves: [], hide: [], kept: [] });
+  });
+  it('leaves a piece that is already on the floor where it is, even beside the keep-out places', () => {
+    const rows = [row('plant-office', 150, 200), row('plant-office', 300, 280), row('plant-office', 430, 290)];
+    expect(planFuse(rows)).toEqual({ moves: [], hide: [], kept: [] });
+  });
+  it('does not touch land above the old map (y 0 and less) or beyond its east edge', () => {
+    const rows = [row('plant-office', 200, -40), row('plant-office', 700, 200), row('plant-office', 300, 0)];
+    expect(planFuse(rows)).toEqual({ moves: [], hide: [], kept: [] });
+  });
+  it('a picture hung above the back wall (in the strip the block takes) or over the narrower entrance comes down onto the wall', () => {
+    const high = row('certificate-2', 200, 40);
+    const gap = row('certificate-2', 390, 58);
+    const ok = row('certificate-2', 200, 58);
+    const rows = [high, gap, ok];
+    const moved = new Map(settle(rows).map((r) => [r.id, r]));
+    for (const id of [high.id, gap.id]) {
+      const r = moved.get(id)!;
+      expect(r.y).toBeGreaterThanOrEqual(48);
+      expect(r.y).toBeLessThanOrEqual(64);
+      const pic = itemPicture(r.item, r.x, r.y, 0);
+      expect(pic.y0).toBeGreaterThanOrEqual(32);
+      expect(pic.x1 > FUSE_GAP[0] && pic.x0 < FUSE_GAP[1]).toBe(false);
+    }
+    expect(moved.get(ok.id)).toMatchObject({ x: 200, y: 58 });
+  });
+  it('a piece may stand where the stairs landing was, now that there are no stairs', () => {
+    const edge = row('plant-office', 440, 200);
+    expect(planFuse([edge])).toEqual({ moves: [], hide: [], kept: [] });
+  });
+  it('a desk moves as one unit', () => {
+    const chair = row('office-chair', 520, 250, 'ann');
+    const table = row('desk-plain', 520, 271, 'ann');
+    const top = row('keyboard', 526, 266, 'ann', { desk: chair.id });
+    const moved = settle([chair, table, top]);
+    const [c, t, k] = moved;
+    expect([c!.x - t!.x, c!.y - t!.y]).toEqual([chair.x - table.x, chair.y - table.y]);
+    expect([k!.x - t!.x, k!.y - t!.y]).toEqual([top.x - table.x, top.y - table.y]);
+    expect(fuseFits(c!) && fuseFits(t!)).toBe(true);
+  });
+  it('with no free spot a piece is hidden (undo bin), except one bound to a game table, which stays and is reported', () => {
+    const lost = row('plant-office', 300, 380);
+    const set = row('board-xo', 500, 250, 'ann', { tbl: 'xo-2' });
+    const plan = planFuse([lost, set], [], () => false);
+    expect(plan.hide).toEqual([lost.id]);
+    expect(plan.kept).toEqual([set.id]);
+    expect(plan.moves).toEqual([]);
+  });
+  it('a moved piece never lands on the feet of another', () => {
+    const rows = [row('table-wood', 300, 380), row('table-wood', 302, 382), row('table-wood', 304, 384)];
+    const moved = settle(rows);
+    const keys = new Set(moved.map((r) => `${r.x},${r.y}`));
+    expect(keys.size).toBe(3);
   });
 });

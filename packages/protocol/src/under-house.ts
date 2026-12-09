@@ -9,6 +9,10 @@
 // whisper room (walls and inside), its knock spot, the stairs, the stairs' label and the way in from the entrance, what blocks
 // walking of it must not be on a pillar or the TV cabinet, and where it is moved to it must not stand on another piece.
 // Desks are one unit: the chair, the table and what lies on it move by the same step.
+//
+// The same machinery moves furniture when a fused plan (compact-c) is placed in a house: the lawn, yard, stairs and the strip
+// between the block and the under-house are gone, so everything of the old v2 map that is not inside the building is moved onto
+// its floor (`planFuse`, rules FUSE_RULES).
 import { type DeskPiece, deskTable, isOfficeChair, onDeskTop, ridersOf, tableSize } from './desk';
 import { itemPicture, itemSolids } from './item-sizes';
 import { LEGACY_BY, LEGACY_MAP2_V1_WIDE, LEGACY_MAP2_V2_WIDE, type LegacyPiece, legacySet } from './legacy';
@@ -57,6 +61,17 @@ const TAKEN_Y = 12;
 const SEARCH_MAX = 360;
 const SEARCH_STEP = 8;
 
+/** What a house's under-house allows: where the floor is, what must stay clear, where the entrance is, and what the move looks at. */
+interface Rules {
+  floor: Box;
+  keep: readonly Box[];
+  gap: readonly [number, number];
+  /** A hung picture's anchor must be left of this. */
+  wallX1: number;
+  /** A hung picture reaches no higher than this (the back wall's top edge); null: no rule. */
+  wallTop: number | null;
+}
+
 /** A decor row as the migration reads it. */
 export interface UnderRow extends DeskPiece {
   id: number;
@@ -74,6 +89,22 @@ const tbox = (t: readonly [number, number, number, number]): Box => ({
 });
 const KEEP = UNDER_KEEP_OUT.map(tbox);
 const SOLID = UNDER_SOLIDS.map(tbox);
+const NEW_RULES: Rules = { floor: UNDER_NEW, keep: KEEP, gap: UNDER_GAP, wallX1: WALL_X1, wallTop: null };
+
+/** The entrance of a fused under-house: the 2 tiles of the block's south door above it (tiles 23 and 24). */
+export const FUSE_GAP: readonly [number, number] = [368, 400];
+/** The back wall's top edge of a fused building (rows 2 and 3 are the wall). */
+export const FUSE_WALL_TOP = 32;
+/** The old map v2 in px: what a fused plan takes away is everything of it that is not the building. */
+export const FUSE_OLD: Box = { x0: 0, y0: 0, x1: 592, y1: 448 };
+/** The fused building: the same floor as the shrunk under-house, no stairs (so only the whisper room, its knock spot and the way in are kept clear). */
+const FUSE_RULES: Rules = {
+  floor: UNDER_NEW,
+  keep: UNDER_KEEP_OUT.slice(0, 3).map(tbox),
+  gap: FUSE_GAP,
+  wallX1: UNDER_NEW.x1,
+  wallTop: FUSE_WALL_TOP,
+};
 /** Do two boxes share area? (touching edges do not count) */
 const cross = (a: Box, b: Box) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
 const hangs = (y: number) => y <= UNDER_WALL_Y;
@@ -90,15 +121,32 @@ export function underValid(x: number, y: number): boolean {
  * May this piece (its picture and what blocks walking of it, from its item's size) stand where its row says on the new floor, or
  * hang on its back wall? The rule of the migration, not of the editor.
  */
-export function underFits(r: DeskPiece): boolean {
+export function underFits(r: DeskPiece, rules: Rules = NEW_RULES): boolean {
+  return onBuilding(r, rules) && clearOfKeepOut(r, rules);
+}
+/** May this piece (its whole footprint) stand in the fused building, where a fused plan moves things to? */
+export const fuseFits = (r: DeskPiece): boolean => underFits(r, FUSE_RULES);
+/** Does the piece's picture lie on the floor (or, hung, on the back wall)? The place only, not the keep-out places. */
+function onBuilding(r: DeskPiece, rules: Rules): boolean {
   const pic = itemPicture(r.item, r.x, r.y, r.turn ?? 0, r.w, r.h);
+  const f = rules.floor;
   if (hangs(r.y))
-    return pic.x0 >= UNDER_NEW.x0 && pic.x1 <= UNDER_NEW.x1 && !(pic.x1 > UNDER_GAP[0] && pic.x0 < UNDER_GAP[1]);
+    return (
+      pic.x0 >= f.x0 &&
+      pic.x1 <= f.x1 &&
+      !(pic.x1 > rules.gap[0] && pic.x0 < rules.gap[1]) &&
+      (rules.wallTop === null || pic.y0 >= rules.wallTop)
+    );
+  const band: Box = { ...pic, y0: Math.max(pic.y0, pic.y1 - BAND) };
+  return !(pic.x0 < f.x0 || pic.x1 > f.x1 || pic.y1 > f.y1 || band.y0 < f.y0);
+}
+function clearOfKeepOut(r: DeskPiece, rules: Rules): boolean {
+  if (hangs(r.y)) return true;
+  const pic = itemPicture(r.item, r.x, r.y, r.turn ?? 0, r.w, r.h);
   const flat = itemSolids(r.item, r.x, r.y, r.turn ?? 0, r.w, r.h).length === 0;
   const band: Box = { ...pic, y0: Math.max(pic.y0, pic.y1 - BAND) };
-  if (pic.x0 < UNDER_NEW.x0 || pic.x1 > UNDER_NEW.x1 || pic.y1 > UNDER_NEW.y1 || band.y0 < UNDER_NEW.y0) return false;
   // a flat piece is walked over, so the whole of it keeps to the floor and away from the keep-out places; one that stands, its lower part
-  if (KEEP.some((k) => cross(flat ? pic : band, k))) return false;
+  if (rules.keep.some((k) => cross(flat ? pic : band, k))) return false;
   return !itemSolids(r.item, r.x, r.y, r.turn ?? 0, r.w, r.h).some((b) => SOLID.some((s) => cross(b, s)));
 }
 
@@ -136,6 +184,33 @@ export function planUnderHouse(
   hidden: readonly UnderRow[] = [],
   allowed: (x: number, y: number) => boolean = () => true,
 ): UnderPlan {
+  return planMoves(live, hidden, allowed, NEW_RULES, true);
+}
+
+/**
+ * The same for a fused plan (compact-c) placed in a map v2 house: every piece of the old map v2 that is not inside the building
+ * (the yard, the stairs, the lawn, the strip above the back wall, a picture hung above the wall) goes to the nearest free valid spot
+ * on the floor, whole desks together; with no spot it is hidden like a deleted piece (a game set bound to a table stays and is
+ * reported). Pieces already inside the building are left where they are.
+ */
+export function planFuse(
+  live: readonly UnderRow[],
+  hidden: readonly UnderRow[] = [],
+  allowed: (x: number, y: number) => boolean = () => true,
+): UnderPlan {
+  return planMoves(live, hidden, allowed, FUSE_RULES, false);
+}
+
+/** Is this anchor in the old map v2 (and so a fused plan's business)? Land above it (y 0 and less) is not. */
+export const inFuseOld = (x: number, y: number): boolean => y > 0 && inBox(FUSE_OLD, x, y);
+
+function planMoves(
+  live: readonly UnderRow[],
+  hidden: readonly UnderRow[],
+  allowed: (x: number, y: number) => boolean,
+  rules: Rules,
+  seed: boolean,
+): UnderPlan {
   const rows = live.map((r) => ({ ...r }));
   const moves = new Map<number, UnderMove>();
   const put = (r: UnderRow, x: number, y: number, why: UnderMove['why']) => {
@@ -145,7 +220,7 @@ export function planUnderHouse(
   };
 
   // 1. the house's own pieces at their old places go to the new places of the same entries
-  const seeds = underSeedMoves();
+  const seeds = seed ? underSeedMoves() : [];
   const settled = new Set<number>();
   for (const r of rows) {
     if (r.by !== LEGACY_BY) continue;
@@ -191,7 +266,10 @@ export function planUnderHouse(
     }
     return ids;
   };
-  const bad = (r: UnderRow) => !settled.has(r.id) && r.desk == null && inOldUnder(r.x, r.y) && !underFits(r);
+  const bad = (r: UnderRow) =>
+    !settled.has(r.id) &&
+    r.desk == null &&
+    (seed ? inOldUnder(r.x, r.y) && !underFits(r, rules) : inFuseOld(r.x, r.y) && !onBuilding(r, rules));
   const hide: number[] = [];
   const kept: number[] = [];
   const done = new Set<number>();
@@ -205,7 +283,7 @@ export function planUnderHouse(
         const x = q.x + dx;
         const y = q.y + dy;
         // (a piece never changes between standing on the floor and hanging on the wall)
-        return hangs(q.y) === hangs(y) && underFits({ ...q, x, y }) && free(members, q, x, y);
+        return hangs(q.y) === hangs(y) && underFits({ ...q, x, y }, rules) && free(members, q, x, y);
       });
     const wall = hangs(lead.y);
     let best: [number, number] | null = null;
@@ -215,8 +293,8 @@ export function planUnderHouse(
       for (let dx = -r; dx <= r; dx += SEARCH_STEP)
         for (let dy = -r; dy <= r; dy += SEARCH_STEP) {
           if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-          // a hung picture slides along the wall (same height); everything else may go anywhere on the floor
-          if (wall && dy !== 0) continue;
+          // a hung picture slides along the wall (same height; a fused building's wall has a top edge, so it may also move up or down); everything else may go anywhere on the floor
+          if (wall && dy !== 0 && rules.wallTop === null) continue;
           const d = Math.hypot(dx, dy);
           if (d < bestD && fits(dx, dy)) {
             bestD = d;

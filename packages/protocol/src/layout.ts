@@ -9,8 +9,15 @@ export const TILE = 16;
 export const LEGACY: TileRect = { x: 0, y: 0, w: 59, h: 28 };
 /** The first house's map in each map version (see map.ts): v2 has no built-in meeting room, so it is 592 × 448 px. */
 export const HOUSE_RECT: Readonly<Record<MapVersion, TileRect>> = { v1: LEGACY, v2: { x: 0, y: 0, w: 37, h: 28 } };
+/**
+ * The first house of a map v2 house that has a fused plan placed (compact-c): the under-house is one building with the room block
+ * above it, and the lawn, yard, fence and stairs are gone. Only the building is the first house's map now: its floor (24 × 15 tiles,
+ * x 80..464, y 64..304 px) and its walls (the back wall in rows 2 and 3, one tile of wall left, right and below).
+ */
+export const FUSED_RECT: TileRect = { x: 4, y: 2, w: 26, h: 18 };
 /** The first house's map of this layout's house (a layout without `map` belongs to a v1 house). */
-export const houseRect = (layout: Pick<Layout, 'map'>): TileRect => HOUSE_RECT[mapOf(layout.map)];
+export const houseRect = (layout: Pick<Layout, 'map' | 'fuse'>): TileRect =>
+  layout.fuse && mapOf(layout.map) === 'v2' ? FUSED_RECT : HOUSE_RECT[mapOf(layout.map)];
 
 export interface TileRect {
   x: number;
@@ -75,6 +82,11 @@ export interface Layout {
   corridors: Corridor[];
   /** The map version of this house, 'v2' only (absent = 'v1': the map every house made before v2 has). See map.ts. */
   map?: MapVersion;
+  /**
+   * Map v2 only: a fused plan is placed (see FUSED_RECT), so the first house is only the under-house building (absent: the whole
+   * v2 map with its lawn and yard).
+   */
+  fuse?: true;
   /** Doors opened by hand (older servers leave it out). */
   doors?: ManualDoor[];
   /** Interior walls (older servers leave it out). */
@@ -173,7 +185,8 @@ export type LayoutReason =
   | 'has_wall'
   | 'bad_prefab'
   | 'decor_limit'
-  | 'no_face';
+  | 'no_face'
+  | 'land_cut';
 
 export const LAYOUT_REASON_TH: Record<LayoutReason, string> = {
   overlap: 'ซ้อนกับของที่สร้างไว้แล้ว',
@@ -196,6 +209,7 @@ export const LAYOUT_REASON_TH: Record<LayoutReason, string> = {
   bad_prefab: 'ไม่มีห้องพร้อมใช้แบบนี้',
   decor_limit: 'ของแต่งบ้านเต็มแล้ว ใส่ห้องพร้อมใช้นี้ไม่ได้',
   no_face: 'ใต้ห้องต้องเว้นที่ดินว่าง 2 ช่องไว้ทำผนังหน้า',
+  land_cut: 'ที่ดินที่ซื้อไว้ติดกับบ้านเดิมด้านที่ผังนี้ตัดออก วางผังนี้แล้วจะขาดจากบ้าน',
 };
 
 export type LayoutOp =
@@ -445,6 +459,23 @@ export function checkRoomMove(layout: Layout, id: number, x: number, y: number, 
     if (anchorIn(d, faceOf(r))) return no('no_face');
   }
   return OK;
+}
+
+/** The plots of the layout that hang together with the first house (edge to edge, LAND_TOUCH_MIN tiles), by id. */
+export function plotsJoined(layout: Layout): Set<number> {
+  const rest: TileRect[] = [houseRect(layout), ...layout.land];
+  const seen = new Set([0]);
+  const todo = [0];
+  while (todo.length) {
+    const a = rest[todo.pop()!]!;
+    rest.forEach((b, i) => {
+      if (!seen.has(i) && sharedEdge(a, b) >= LAND_TOUCH_MIN) {
+        seen.add(i);
+        todo.push(i);
+      }
+    });
+  }
+  return new Set(layout.land.filter((_, i) => seen.has(i + 1)).map((p) => p.id));
 }
 
 /** Can this plot go? Nothing may stand on it, and the land that is left must still hang together with the first house. */

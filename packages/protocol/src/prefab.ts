@@ -17,6 +17,7 @@ import {
   type Layout,
   type LayoutReason,
   MAX_DOORS,
+  plotsJoined,
   type Room,
   TILE,
   type TileRect,
@@ -629,6 +630,11 @@ export interface Plan {
   floor?: number;
   /** Where new arrivals stand once the plan's office is placed (map px; absent: WING_SPAWN, the office wing's). */
   spawn?: { x: number; y: number };
+  /**
+   * Map v2: the plan joins the under-house into one building with it (the house's layout gets `fuse`, see FUSED_RECT): the lawn, yard,
+   * fence, trees, walkway and stairs of the map are gone, and the furniture that stood there is moved inside when the plan is placed.
+   */
+  fuse?: boolean;
 }
 
 /**
@@ -821,60 +827,69 @@ export const PLANS: readonly Plan[] = [
     ],
   },
   // MOCKUP (not for merge): compact idea ค. Rooms share walls (see sharedWall in layout.ts): one block 37 wide north of
-  // the house. Three columns: 4 small private rooms (8 wide), a 2-wide hallway, a middle column (office, then meeting
-  // room and a private room, then pantry and bath, 17 wide), a 2-wide hallway, 3 more private rooms. A 2-deep walkway
-  // along the house's top edge (below the 2 rows of the lowest rooms' face) joins both hallways and the spawn. Rooms in
-  // a column share their top/bottom wall (the lower room's north wall is the upper room's south wall); the two pairs in
-  // the middle column also share a side wall, so four rooms meet in one tile.
+  // the house, fused with the under-house into one building (`fuse`, see FUSED_RECT in layout.ts). Three columns: 4 small
+  // private rooms (8 wide), a 2-wide hallway, a middle column (office, then meeting room and a private room, then pantry and
+  // bath, 17 wide), a 2-wide hallway, 3 more private rooms. The lowest rooms' tall south face (rows 0 and 1) rests on the
+  // under-house's back wall (rows 2 and 3): no lawn, no walkway between them. The office's south door stands over the
+  // under-house entrance (tiles 23 and 24: the lane right of the desks, so one can walk up from it), and its east door joins the
+  // right hallway. Rooms in a column share their
+  // top/bottom wall (the lower room's north wall is the upper room's south wall); the two pairs in the middle column also
+  // share a side wall, so four rooms meet in one tile.
   {
     id: 'compact-c',
     map: 'v2',
+    fuse: true,
     name: 'ผังกระชับ ค',
-    sub: 'ห้องใช้ผนังร่วมกัน ติดกันเป็นก้อนเดียว ห้องเล็กลง ทางเดินกว้าง 2 ช่อง 2 เส้น',
-    land: [{ x: 0, y: -29, w: 37, h: 29 }],
-    spawn: { x: 296, y: -24 },
+    sub: 'ห้องใช้ผนังร่วมกัน ติดกันเป็นก้อนเดียวกับใต้ถุน ห้องเล็กลง ทางเดินกว้าง 2 ช่อง 2 เส้น',
+    // the block, and nothing else: no walkway, no empty corner (the top right is not land)
+    land: [
+      { x: 0, y: -25, w: 29, h: 27 },
+      { x: 29, y: -19, w: 8, h: 21 },
+    ],
+    // inside the under-house, just below the entrance
+    spawn: { x: 380, y: 100 },
     // a sandy hallway floor, apart from every room's floor
     floor: 6,
     corridors: [
-      // the walkway along the house's top edge, and the two hallways up to the top row
-      { x: 0, y: -2, w: 19, h: 2 },
-      { x: 19, y: -2, w: 18, h: 2 },
-      { x: 8, y: -29, w: 2, h: 29 },
-      { x: 27, y: -29, w: 2, h: 29 },
+      // the two hallways, down to the under-house's back wall
+      { x: 8, y: -25, w: 2, h: 27 },
+      { x: 27, y: -25, w: 2, h: 27 },
     ],
     rooms: [
       {
         prefab: 'office-c',
         x: 10,
-        y: -14,
+        y: -10,
         doors: [
-          { x: 14, y: 9, w: 2, h: 1 },
+          // south: over the under-house entrance; west and east: the two hallways
+          { x: 13, y: 9, w: 2, h: 1 },
           { x: 0, y: 6, w: 1, h: 2 },
+          { x: 16, y: 6, w: 1, h: 2 },
         ],
       },
       {
         prefab: 'meeting-c',
         x: 10,
-        y: -22,
+        y: -18,
         doors: [
           { x: 0, y: 3, w: 1, h: 2 },
           // through the wall it shares with the pantry above
           { x: 1, y: 0, w: 2, h: 2 },
         ],
       },
-      { prefab: 'private-cl', x: 19, y: -22, name: 'ห้องส่วนตัว 8', doors: [{ x: 7, y: 4, w: 1, h: 2 }] },
+      { prefab: 'private-cl', x: 19, y: -18, name: 'ห้องส่วนตัว 8', doors: [{ x: 7, y: 4, w: 1, h: 2 }] },
       {
         prefab: 'pantry-c',
         x: 10,
-        y: -29,
+        y: -25,
         doors: [
           { x: 0, y: 4, w: 1, h: 2 },
           // through the wall it shares with the bath
           { x: 9, y: 4, w: 1, h: 2 },
         ],
       },
-      { prefab: 'bath-c', x: 19, y: -29, doors: [{ x: 7, y: 4, w: 1, h: 2 }] },
-      ...[-11, -17, -23, -29].map(
+      { prefab: 'bath-c', x: 19, y: -25, doors: [{ x: 7, y: 4, w: 1, h: 2 }] },
+      ...[-7, -13, -19, -25].map(
         (y, i): PlanRoom => ({
           prefab: 'private-c',
           x: 0,
@@ -883,7 +898,7 @@ export const PLANS: readonly Plan[] = [
           doors: [{ x: 7, y: 4, w: 1, h: 2 }],
         }),
       ),
-      ...[-11, -17, -23].map(
+      ...[-7, -13, -19].map(
         (y, i): PlanRoom => ({
           prefab: 'private-c',
           x: 29,
@@ -1012,11 +1027,20 @@ export function checkPlan(layout: Layout, decor: readonly Anchor[], op: PlanOp, 
   if (!plan) return { ok: false, reason: 'bad_prefab' };
   const seq = { n: 0 };
   layout = withoutOrphanDoors(layout);
+  // a fused plan is placed on the house as it is once fused: only the under-house building is the first house's map
+  const joined = plan.fuse ? plotsJoined(layout) : null;
+  if (plan.fuse) layout = { ...layout, fuse: true };
   let next = layout;
   for (const r of planLand(layout, plan)) {
     const c = checkLand(next, r);
     if (!c.ok) return c;
     next = { ...next, land: [...next.land, { id: PENDING + ++seq.n, ...r }] };
+  }
+  // the land someone bought is never taken away or cut off: a plot that touched the old map's lawn side (not the building) would hang in the
+  // air, so the plan is refused instead
+  if (joined) {
+    const after = plotsJoined(next);
+    if ([...joined].some((id) => !after.has(id))) return { ok: false, reason: 'land_cut' };
   }
   for (const r of plan.corridors) {
     const c = checkCorridor(next, r, decor, true);

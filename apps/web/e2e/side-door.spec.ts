@@ -43,6 +43,23 @@ async function walk(page: Page, cv: Locator, key: string, done: (x: number, y: n
   }
 }
 
+/**
+ * From the spawn (inside the under-house, under the entrance) to the left hallway (tiles 8..9): up through the office's south door by the
+ * lane right of the desks, left along the aisle between the two rows of desks to the free strip by the west wall, down it to the height
+ * of the west doorway, through that door and down the hallway to its foot. The doors open by themselves as one comes up to them.
+ */
+async function toHallway(page: Page, cv: Locator) {
+  await lineUp(page, cv, 378, 386);
+  await walk(page, cv, 'ArrowUp', (_x, y) => y < -50);
+  await lineUp(page, cv, -60, -54, 'y');
+  await walk(page, cv, 'ArrowLeft', (x) => x < 190);
+  await lineUp(page, cv, -50, -42, 'y');
+  await walk(page, cv, 'ArrowLeft', (x) => x < 150);
+  await lineUp(page, cv, 134, 142);
+  // and down to the foot of the hallway, below every doorway (where the walkway used to be)
+  await walk(page, cv, 'ArrowDown', (_x, y) => y > 8);
+}
+
 /** The compact-c plan placed in a bare v2 house, and the first east-wall side door of a private room (tiles). */
 async function setup(browser: Parameters<typeof twoInHouse>[0], errors: string[], name: string) {
   const { a, b } = await twoInHouse(browser, errors, name, undefined, 'v2');
@@ -51,7 +68,7 @@ async function setup(browser: Parameters<typeof twoInHouse>[0], errors: string[]
   await sendOnce(a, { t: 'room.plan', plan: 'compact-c' });
   await expect(cv).toHaveAttribute('data-rooms', '12');
   await expect(cvB).toHaveAttribute('data-rooms', '12');
-  // everybody comes in again, now at the plan's own spawn in the walkway (they arrived at the entrance of the under-house)
+  // everybody comes in again, now at the plan's own spawn (inside the building, just under the entrance, in front of the office's south door)
   for (const p of [a, b]) {
     await p.reload();
     await expect(p.getByText('เชื่อมต่อแล้ว')).toBeVisible();
@@ -74,8 +91,8 @@ test('a side door is shut, opens when someone walks right up to it, lets them in
   await expect.poll(() => frame(cv, room, 'e')).toBe(0);
   expect(await frame(cvB, room, 'e')).toBe(0);
   const top = ty * 16;
-  // along the walkway to the hallway beside the door (tiles 8..9), then up it to the doorway's height
-  await lineUp(a, cv, 134, 142);
+  // through the office to the hallway beside the door (tiles 8..9), then up it to the doorway's height
+  await toHallway(a, cv);
   await a.keyboard.down('Shift');
   await a.keyboard.down('ArrowUp');
   const t0 = Date.now();
@@ -89,6 +106,8 @@ test('a side door is shut, opens when someone walks right up to it, lets them in
     await a.keyboard.up('ArrowUp');
     await a.keyboard.up('Shift');
   }
+  // level with the middle of the doorway (a run overshoots, and the chair inside stands in the way of anyone who goes in too high)
+  await lineUp(a, cv, top + 18, top + 26, 'y');
   // it opened by itself as A came up, and a friend far away sees it open
   await expect.poll(() => frame(cv, room, 'e'), { timeout: 8000 }).toBe(7);
   await expect.poll(() => frame(cvB, room, 'e'), { timeout: 8000 }).toBe(7);
@@ -113,8 +132,8 @@ test('the side door of a locked room stays shut and solid for a visitor, whoever
   await sendOnce(a, { t: 'room.own', id: room, op: 'lock' });
   await expect(cvB).toHaveAttribute('data-plates', new RegExp(`${room}:locked:`));
   const top = ty * 16;
-  // B comes up the hallway and stands against the door
-  await lineUp(b, cvB, 134, 142);
+  // B comes through the office into the hallway and up it, and stands against the door
+  await toHallway(b, cvB);
   await b.keyboard.down('Shift');
   await b.keyboard.down('ArrowUp');
   const t0 = Date.now();
@@ -143,7 +162,7 @@ test('the side door of a locked room stays shut and solid for a visitor, whoever
   await expect(cvB).not.toHaveAttribute('data-zone', `rm${room}`);
   await expect(b.locator('[data-bump]')).toContainText('ล็อกอยู่');
   // the owner goes through it
-  await lineUp(a, cv, 134, 142);
+  await toHallway(a, cv);
   await a.keyboard.down('Shift');
   await a.keyboard.down('ArrowUp');
   const t1 = Date.now();

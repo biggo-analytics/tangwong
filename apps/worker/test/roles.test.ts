@@ -59,10 +59,10 @@ describe('roles', () => {
       sql.exec("UPDATE members SET roles = '[]'");
       sql.exec("UPDATE members SET role = 'mod' WHERE uid = ?", b.uid);
       sql.exec('UPDATE members SET decor = 1 WHERE uid = ?', c.uid);
-      sql.exec("UPDATE kv SET v = CAST(v AS INTEGER) - 3 WHERE k = 'schema'");
+      sql.exec("UPDATE kv SET v = CAST(v AS INTEGER) - 4 WHERE k = 'schema'");
       (o as unknown as { migrate(): void }).migrate();
       // running it again changes nothing
-      sql.exec("UPDATE kv SET v = CAST(v AS INTEGER) - 3 WHERE k = 'schema'");
+      sql.exec("UPDATE kv SET v = CAST(v AS INTEGER) - 4 WHERE k = 'schema'");
       (o as unknown as { migrate(): void }).migrate();
     });
     const rows = await sqlOf<{ uid: string; role: string; roles: string }>(

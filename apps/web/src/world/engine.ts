@@ -785,7 +785,7 @@ export class World {
     c.house.onWelcome = () => {
       // the house's map (it is already current from the page, but a house that answers differently wins), and the first time in,
       // standing at its entrance: later welcomes (the connection came back) leave me where I am
-      A.useMap(c.house.map.value);
+      A.useMap(c.house.map.value, c.house.layout.value.fuse);
       if (!this.arrived) {
         this.arrived = true;
         if (this.self.x === this.spawnedAt.x && this.self.y === this.spawnedAt.y)
@@ -1077,7 +1077,7 @@ export class World {
     const r: A.Rect | undefined =
       A.ZONES.find((z) => z.id === id)?.r ??
       this.geoZones.get(id)?.r ??
-      (id === 'yard' ? [300, 370, 90, 40] : id === 'under' ? A.MAP.under : undefined);
+      (id === 'yard' ? (A.MAP.fused ? undefined : [300, 370, 90, 40]) : id === 'under' ? A.MAP.under : undefined);
     if (!r) return false;
     const lockedByOther = [...this.c.house.ents.values()].some((e) => e.zone === 'whisper' && e.lock);
     if (id === 'whisper' && lockedByOther && this.zone.value.id !== 'whisper') return false;
@@ -2162,6 +2162,8 @@ export class World {
 
   /** The house's layout arrived or changed: new geometry and art, and anyone left inside a wall is moved out. */
   setLayout(layout: Layout) {
+    // a fused plan (compact-c) makes the first house's map only the building: its art and geometry follow the layout
+    A.useMap(this.c.house.map.value, layout.fuse);
     this.layout = layout;
     this.geo = derive(layout);
     this.geoClosed = derive(layout, { closed: true });
@@ -2446,6 +2448,10 @@ export class World {
         this.lastSig = '';
         return;
       }
+    // nowhere near is free (left on the lawn that a fused plan took away): back at the house's arrival point
+    Object.assign(me, hasWing(this.layout) ? spawnOf(this.layout) : A.MAP.spawn, { sit: false, moving: false });
+    this.target = null;
+    this.lastSig = '';
   }
 
   setBuildMode(on: boolean) {
@@ -3901,7 +3907,8 @@ export class World {
     if (was && !this.gateSpot(was.x, was.y)) return false;
     if (!this.decorScope.canDecorate && !this.inOwnFloor(d, x, y, pic)) return false;
     // pictures and boards hang on the back wall (the strip above the floor); everything else stands on the floor
-    const top = d.kind === 'wall' ? 4 : A.FY0;
+    // (a fused building's back wall begins at y 32: above it are the block's south face and door)
+    const top = d.kind === 'wall' ? (A.MAP.fused ? 32 : 4) : A.FY0;
     const foot = decorSolid(d, x, y, turn, sw, sh);
     // trees may also be planted on the lawn: anywhere on land (the map and every plot), as long as the trunk is clear
     if (d.grow) {
@@ -4342,7 +4349,8 @@ export class World {
       )
     )
       return CORRIDOR_ZONE;
-    return A.YARD;
+    // (a fused building has no yard: the doorway between the block and the under-house belongs to the under-house)
+    return A.MAP.fused ? A.UNDER : A.YARD;
   }
 
   /** Touch joystick input; (0, 0) releases it. */
