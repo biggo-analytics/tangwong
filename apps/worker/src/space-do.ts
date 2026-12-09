@@ -185,6 +185,7 @@ import {
   STALE_MS,
   type Stroke,
   sharedRects,
+  sharedWall,
   spawnOf,
   TAB_ID_RE,
   type TableConf,
@@ -2037,6 +2038,20 @@ export class SpaceDO extends DurableObject<Env> {
     }
   }
 
+  /**
+   * Would taking this room away (or moving it) remove a door in a wall it shares with a room someone else owns, when this
+   * person may not act on that room? Then the whole step is refused (room_owned): the neighbour's doors are the neighbour
+   * owner's to change. `going`: rooms deleted in the same step. Staff and the neighbour's owner are never refused.
+   */
+  private neighbourDoorOwned(layout: Layout, room: Room, uid: string, going: readonly number[] = []): boolean {
+    if (this.isStaff(uid)) return false;
+    return layout.rooms.some((q) => {
+      if (q.id === room.id || going.includes(q.id) || !q.owner || q.owner === uid) return false;
+      const sw = sharedWall(room, q);
+      return !!sw && (layout.doors ?? []).some((d) => overlaps(d, sw.rect));
+    });
+  }
+
   /** The owner of the owned room whose footprint holds this furniture foot (map px), if any. */
   private ownerAt(x: number, y: number): string | undefined {
     const tx = Math.floor(x / TILE);
@@ -2435,6 +2450,11 @@ export class SpaceDO extends DurableObject<Env> {
         if (mine.some((r) => r.owner && r.owner !== me.uid) && !this.overridesRooms(me.uid))
           return this.send(ws, { v: 1, t: 'error', code: 'room_owned' });
         // the tables of the board-game sets in these rooms close with them (nothing is changed while a game runs there)
+        {
+          const going = mine.map((r) => r.id);
+          if (mine.some((r) => this.neighbourDoorOwned(layout, r, me.uid, going)))
+            return this.send(ws, { v: 1, t: 'error', code: 'room_owned' });
+        }
         if (!(await this.closeSetsInRooms(mine))) return this.send(ws, { v: 1, t: 'error', code: 'set_playing' });
         layout = this.layout();
         const hidden: number[] = [];
@@ -2455,7 +2475,7 @@ export class SpaceDO extends DurableObject<Env> {
             for (const d of layout.doors ?? [])
               if (d.x >= room.x && d.y >= room.y && d.x + d.w <= room.x + room.w && d.y + d.h <= room.y + room.h)
                 out.add(d.id);
-            for (const id of out) this.sql.exec('DELETE FROM doors WHERE id = ?', id);
+            for (const id of out) this.sql.exec('UPDATE doors SET gone_with = ? WHERE id = ?', room.id, id);
           }
           for (const r of plan.corridors)
             this.sql.exec('DELETE FROM corridors WHERE x = ? AND y = ? AND w = ? AND h = ?', r.x, r.y, r.w, r.h);
@@ -2526,6 +2546,8 @@ export class SpaceDO extends DurableObject<Env> {
         if (!c.ok || !old) return this.layoutError(ws, c.ok ? 'missing' : c.reason);
         // the room and the furniture standing in it move together, in one step
         // (what stands on a wall line it shares with a neighbour stays with the neighbour)
+        if (this.neighbourDoorOwned(layout, old, me.uid))
+          return this.send(ws, { v: 1, t: 'error', code: 'room_owned' });
         const lines = sharedRects(layout, old);
         const moved = this.decorIn(old, lines);
         const dx = (m.x - old.x) * TILE;
@@ -2540,8 +2562,10 @@ export class SpaceDO extends DurableObject<Env> {
           for (const d of layout.doors ?? []) {
             if (d.x >= old.x && d.y >= old.y && d.x + d.w <= old.x + old.w && d.y + d.h <= old.y + old.h)
               this.sql.exec('UPDATE doors SET x = x + ?, y = y + ? WHERE id = ?', ox, oy, d.id);
-            // a doorway cut in the neighbour's wall across the line they shared cannot follow: it closes (the wall is left whole)
-            else if (lines.some((l) => overlaps(d, l))) this.sql.exec('DELETE FROM doors WHERE id = ?', d.id);
+            // a doorway cut in the neighbour's wall across the line they shared cannot follow: it closes (the wall is left
+            // whole). It is hidden, never dropped (gone_with is minus the room's id: nothing brings it back by accident)
+            else if (lines.some((l) => overlaps(d, l)))
+              this.sql.exec('UPDATE doors SET gone_with = ? WHERE id = ?', -old.id, d.id);
           }
           for (const id of moved) this.sql.exec('UPDATE decor SET x = x + ?, y = y + ? WHERE id = ?', dx, dy, id);
         });
@@ -2557,6 +2581,8 @@ export class SpaceDO extends DurableObject<Env> {
         layout = this.layout();
         if (!layout.rooms.some((q) => q.id === room.id)) return this.layoutError(ws, 'missing');
         // what stands on a wall line it shares with a neighbour belongs to the neighbour's wall too: it stays
+        if (this.neighbourDoorOwned(layout, room, me.uid))
+          return this.send(ws, { v: 1, t: 'error', code: 'room_owned' });
         const hidden = this.decorIn(room, sharedRects(layout, room));
         this.sql.exec('UPDATE rooms SET deleted_at = ? WHERE id = ?', now, room.id);
         for (const s of wallsOfRoom(layout, room))

@@ -2,7 +2,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { derive, type Layout, planById, planRoom, type SpaceServerMsg, TILE } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import type { SpaceDO } from '../src/space-do';
-import { type Client, clearLegacy, connect, newHouse, signup } from './helpers';
+import { type Client, clearLegacy, connect, inviteAndJoin, newHouse, signup } from './helpers';
 
 type M = SpaceServerMsg;
 type C = Client<M>;
@@ -60,7 +60,7 @@ const decorAt = async (house: { id: string }) =>
     gone_with: number | null;
   }[];
 const doors = (house: { id: string }) =>
-  sql(house, 'SELECT id, x, y, w, h, gone_with FROM doors ORDER BY id') as unknown as Promise<
+  sql(house, 'SELECT id, x, y, w, h, gone_with FROM doors WHERE y = -24 ORDER BY id') as unknown as Promise<
     { id: number; x: number; y: number; w: number; h: number; gone_with: number | null }[]
   >;
 
@@ -219,4 +219,98 @@ it('the hand door tool on a wall two rooms share refuses a doorway that would cu
   // both rooms see the doorway as theirs; tapping it again removes it
   const again = await door(ca, 9, -23);
   expect(again.doors).toHaveLength(0);
+});
+
+// ---- a neighbour room someone else owns: its doors are its owner's to change ----
+
+/** The owner (staff) and a member with the right to build, in a bare v2 house: two rooms side by side with a doorway in the wall they share. */
+async function owned() {
+  const { a, house, ca } = await bare();
+  const b = await signup('สมาชิก');
+  await inviteAndJoin(a.cookie, b.cookie, house.id);
+  ca.send({ t: 'member.decor', uid: b.uid, on: true });
+  const cb = await connect<M>(`/api/houses/${house.id}/ws`, b.cookie);
+  await cb.next('welcome');
+  const X = await add(ca, 2, -28);
+  const R = await add(ca, 9, -28);
+  await door(ca, 9, -24);
+  await resetRate(house);
+  return { a, b, house, ca, cb, X, R };
+}
+const own = (house: { id: string }, room: number, uid: string) =>
+  sql(house, 'UPDATE rooms SET priv = 1, owner = ? WHERE id = ?', uid, room);
+const liveDoor = async (house: { id: string }) =>
+  (await doors(house)).filter((d) => d.x === 9 && d.gone_with === null).length;
+
+it('someone who may not act on a neighbour room cannot delete or move the room next to it and take its doorway; its owner and the staff can, and undo brings the doorway back', async () => {
+  const { a, b, house, ca, cb, X, R } = await owned();
+  await own(house, R.id, a.uid);
+  // a member (not staff, not the owner of R) is refused, and nothing changes
+  cb.send({ t: 'room.del', id: X.id });
+  expect((await cb.next('error', (m) => m.code === 'room_owned')).code).toBe('room_owned');
+  cb.send({ t: 'room.move', id: X.id, x: 20, y: -28 });
+  expect((await cb.next('error', (m) => m.code === 'room_owned')).code).toBe('room_owned');
+  expect(await liveDoor(house)).toBe(1);
+  // the staff may (R is the owner's own room)
+  ca.send({ t: 'room.del', id: X.id });
+  await ca.next('layout', (m) => m.did === 'room.del');
+  expect(await liveDoor(house)).toBe(0);
+  // hidden with the room, never dropped: the row is still there and the undo restores it
+  expect((await doors(house)).map((d) => d.gone_with)).toEqual([X.id]);
+  await resetRate(house);
+  ca.send({ t: 'room.undo', id: X.id });
+  await ca.next('layout', (m) => m.did === 'room.undo');
+  expect(await liveDoor(house)).toBe(1);
+  // now R belongs to the member: the member may delete or move X next to their own room
+  await own(house, R.id, b.uid);
+  cb.send({ t: 'room.move', id: X.id, x: 20, y: -28 });
+  await cb.next('layout', (m) => m.did === 'room.move');
+  expect(await liveDoor(house)).toBe(0);
+  // (a doorway that could not follow the move is hidden, not dropped)
+  expect((await doors(house)).length).toBe(1);
+});
+
+it('taking a plan back next to a room someone else owns is refused for a member and allowed for the staff; the doors are hidden and the undo of a plan room brings them back', async () => {
+  const a = await signup('เจ้าของ');
+  const b = await signup('สมาชิก');
+  const house = await newHouse(a.cookie, 'บ้านแผนผังเจ้าของ', 'v2');
+  await clearLegacy(house);
+  await inviteAndJoin(a.cookie, b.cookie, house.id);
+  const ca = await connect<M>(`/api/houses/${house.id}/ws`, a.cookie);
+  await ca.next('welcome');
+  const cb = await connect<M>(`/api/houses/${house.id}/ws`, b.cookie);
+  await cb.next('welcome');
+  ca.send({ t: 'member.decor', uid: b.uid, on: true });
+  ca.send({ t: 'room.unplan', plan: 'office-wing' });
+  await ca.next('layout', (m) => m.did === 'room.del');
+  await resetRate(house);
+  const plan = planById('compact-c', 'v2')!;
+  ca.send({ t: 'room.plan', plan: plan.id });
+  await ca.next('layout', (m) => m.did === 'prefab');
+  await ca.next('decor.batch');
+  const east = planRoom(plan.rooms.find((r) => r.x === 29 && r.prefab === 'private-c')!)!.rect;
+  await resetRate(house);
+  ca.send({ t: 'land.add', x: 37, y: east.y - 2, w: 12, h: east.h + 6 });
+  await ca.next('layout', (m) => m.did === 'land' && m.layout.land.length > 1);
+  const D = await add(ca, east.x + east.w - 1, east.y, 8, east.h);
+  await own(house, D.id, a.uid);
+  const lay = await door(ca, D.x, east.y + 4);
+  const shared = lay.doors!.find((q) => q.x === D.x)!;
+  await resetRate(house);
+  // the member (not staff, not D's owner) is refused
+  cb.send({ t: 'room.unplan', plan: plan.id });
+  expect((await cb.next('error', (m) => m.code === 'room_owned')).code).toBe('room_owned');
+  const live = () =>
+    sql(house, 'SELECT COUNT(*) AS n FROM doors WHERE x = ? AND y = ? AND gone_with IS NULL', shared.x, shared.y).then(
+      (r) => r[0]!.n as number,
+    );
+  expect(await live()).toBe(1);
+  // the staff may: the doorway is hidden (a row stays), and undoing the plan room that holds it brings it back
+  ca.send({ t: 'room.unplan', plan: plan.id });
+  const gone = (await ca.next('layout', (m) => m.did === 'room.del')).layout;
+  expect(derive(gone).holes.has(`${D.x},${shared.y}`)).toBe(false);
+  expect(await live()).toBe(0);
+  const rows = await sql(house, 'SELECT gone_with FROM doors WHERE x = ? AND y = ?', shared.x, shared.y);
+  expect(rows).toHaveLength(1);
+  expect(rows[0]!.gone_with).not.toBeNull();
 });

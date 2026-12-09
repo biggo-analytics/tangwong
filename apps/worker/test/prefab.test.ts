@@ -47,7 +47,7 @@ const everything = (house: { id: string }) =>
       land: n('land'),
       corridors: n('corridors'),
       rooms: n('rooms', 'WHERE deleted_at IS NULL'),
-      doors: n('doors'),
+      doors: n('doors', 'WHERE gone_with IS NULL'),
       decor: n('decor', 'WHERE gone_with IS NULL'),
     };
   });
