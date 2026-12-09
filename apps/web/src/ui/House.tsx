@@ -1530,8 +1530,9 @@ function HouseShell({ view }: { view: HouseView }) {
           />
         </div>
       );
-    // the front yard has no row any more (it goes from the map later)
-    if (zid === 'yard') return null;
+    // the front yard has no row of its own any more (it goes from the map later), but people standing in it are still listed, so they can be
+    // poked, called into a talk and seen talking from here
+    if (zid === 'yard' && !people) return null;
     // the game tables of a room are listed in the วงเกม tab; here the room is only its name and who is in it (ใต้ถุน, ห้องกระซิบ)
     const { area, act, game, here } = gameAt(zid);
     const n = (people?.length ?? 0) + (roomOf(zone.id) === zid ? 1 : 0);
