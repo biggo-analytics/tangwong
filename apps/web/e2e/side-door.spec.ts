@@ -97,6 +97,7 @@ test('a side door is shut, opens when someone walks right up to it, lets them in
   await expect(cv).toHaveAttribute('data-zone', `rm${room}`);
   // and on, away from the door: it closes behind her, on both screens
   await walk(a, cv, 'ArrowLeft', (x) => x < tx * 16 - 30, 12_000);
+  expect((await me(cv))[0], 'A walked away from the door').toBeLessThan(tx * 16 - 16);
   await expect.poll(() => frame(cv, room, 'e'), { timeout: 8000 }).toBe(0);
   await expect.poll(() => frame(cvB, room, 'e'), { timeout: 8000 }).toBe(0);
   expect(errors).toEqual([]);
