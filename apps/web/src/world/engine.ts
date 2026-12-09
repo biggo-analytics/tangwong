@@ -90,7 +90,7 @@ import type { LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
 import { mode } from '../lib/store';
 import { clamp, storeGet } from '../lib/util';
-import { type Actor, type DoorState, doorKey, doorSolids, liveDoors, nudgeX, stepDoors } from './auto-door';
+import { type Actor, type DoorState, doorKey, doorRooms, doorSolids, liveDoors, nudgeX, stepDoors } from './auto-door';
 import { type Box, type BoxPiece, boxOf, pickInBox } from './boxselect';
 import { deleteDecor } from './decor-tools';
 import { DESK_PUSH_MS, walksIntoChair } from './desk-walk';
@@ -2357,8 +2357,11 @@ export class World {
   private lockedDoorAt(l: number, t: number, w: number, h: number): Room | null {
     const uid = this.c.me.uid;
     for (const d of this.doors) {
-      const r = this.layout.rooms.find((q) => q.id === d.room);
-      if (!r || !this.shutToMe(r, uid)) continue;
+      // a door in a wall two rooms share is shut by either one's lock: knock on the one that is locked against me
+      const r = doorRooms(d)
+        .map((id) => this.layout.rooms.find((q) => q.id === id))
+        .find((q) => q && this.shutToMe(q, uid));
+      if (!r) continue;
       if (doorSolids(d).some((s) => l < s[0] + s[2] && l + w > s[0] && t < s[1] + s[3] && t + h > s[1])) return r;
     }
     return null;
@@ -4422,7 +4425,7 @@ export class World {
       // blocked going straight up or down beside an open doorway I may use: slide toward its centre (nowhere else)
       if (vx === 0 && vy !== 0 && Math.abs(me.y - yBefore) < 0.001) {
         const nx = nudgeX(this.doors, me.x, me.y, vy < 0 ? -1 : 1, sp, (d) =>
-          this.mayUse(d.room, { x: me.x, y: me.y, uid: this.c.me.uid }),
+          doorRooms(d).every((r) => this.mayUse(r, { x: me.x, y: me.y, uid: this.c.me.uid })),
         );
         if (nx !== null && !this.hits(nx, me.y)) me.x = nx;
       }

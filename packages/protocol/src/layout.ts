@@ -702,6 +702,11 @@ export interface RoomGeo {
  */
 export interface AutoDoor {
   room: number;
+  /**
+   * The other rooms whose wall this door is in (a doorway in a wall two rooms share): the door belongs to all of them, so every one's
+   * lock applies to it. Left out for a door of one room.
+   */
+  also?: number[];
   side: 'n' | 's' | 'w' | 'e';
   /** The unit's tiles: a north door is 2 rows high, a south door is the 1 row of the thin wall, a side door is 1 wide. */
   x: number;
@@ -1054,8 +1059,14 @@ export function derive(layout: Layout, opts: DeriveOptions = {}): Derived {
         if (d.h < 2) continue;
         for (let i = 0; i < d.h; i += 2) {
           const uy = i + 2 <= d.h ? d.y + i : d.y + d.h - 2;
-          if ([...autoDoors, ...autoHere].some((q) => (q.side === 'w' || q.side === 'e') && q.x === d.x && q.y === uy))
+          const twin = [...autoDoors, ...autoHere].find(
+            (q) => (q.side === 'w' || q.side === 'e') && q.x === d.x && q.y === uy,
+          );
+          if (twin) {
+            // the same door seen from the room on its other side: it obeys that room's lock too
+            if (twin.room !== room.id && !twin.also?.includes(room.id)) twin.also = [...(twin.also ?? []), room.id];
             continue;
+          }
           autoHere.push({
             room: room.id,
             side: d.side,

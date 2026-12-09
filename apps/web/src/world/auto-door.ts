@@ -40,6 +40,9 @@ export interface DoorState extends AutoDoor {
   empty: number;
 }
 
+/** Every room whose wall this door is in: one, or two for a door in a wall two rooms share (each one's lock applies to it). */
+export const doorRooms = (d: Pick<AutoDoor, 'room' | 'also'>): number[] => [d.room, ...(d.also ?? [])];
+
 export const doorKey = (d: Pick<AutoDoor, 'room' | 'side' | 'x' | 'y'>) => `${d.room}:${d.side}:${d.x},${d.y}`;
 
 /** The doors of a layout as live state, keeping the frame of any door that was already there. */
@@ -65,7 +68,7 @@ export const inDoorway = (d: DoorState, x: number, y: number) =>
 export const isOpen = (d: DoorState) => Math.floor(d.f) >= WALK_FRAME;
 
 export interface DoorRules {
-  /** Is the room locked (for everyone who is not allowed in)? */
+  /** Is the room locked (for everyone who is not allowed in)? Asked for each room of a door in a shared wall. */
   locked(room: number): boolean;
   /** May this actor go through this room's door when it is locked (its owner, or someone with a pass)? */
   may(room: number, a: Actor): boolean;
@@ -78,8 +81,10 @@ export interface DoorRules {
  */
 export function stepDoors(doors: DoorState[], actors: readonly Actor[], dt: number, rules: DoorRules) {
   for (const d of doors) {
-    const locked = rules.locked(d.room);
-    const nearOk = actors.some((a) => near(d, a.x, a.y) && (!locked || rules.may(d.room, a)));
+    // a door in a shared wall is shut and solid if either room is locked against the person (and opens for them only if every locked room lets them)
+    const rooms = doorRooms(d);
+    const locked = rooms.some((r) => rules.locked(r));
+    const nearOk = actors.some((a) => near(d, a.x, a.y) && rooms.every((r) => !rules.locked(r) || rules.may(r, a)));
     d.empty = nearOk ? 0 : d.empty + dt;
     let want = nearOk || (!locked && d.empty < CLOSE_DELAY) ? OPEN_LAST : 0;
     if (d.f > 0 && want < d.f && actors.some((a) => inDoorway(d, a.x, a.y))) want = d.f;

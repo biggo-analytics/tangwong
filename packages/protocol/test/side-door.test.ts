@@ -31,6 +31,18 @@ describe('side doors are automatic doors', () => {
     expect(side).toHaveLength(1);
     expect(side[0]).toMatchObject({ x: 17, y: -26, w: 1, h: 2, px: 17 * TILE, top: -26 * TILE });
   });
+  it('that one door belongs to both rooms (so the lock of either applies), listed once, whichever room is first', () => {
+    for (const rooms of [two().rooms, [...two().rooms].reverse()]) {
+      const d = derive({ ...two(), rooms }).autoDoors.filter((q) => q.side === 'w' || q.side === 'e');
+      expect(d).toHaveLength(1);
+      expect([d[0]!.room, ...(d[0]!.also ?? [])].sort()).toEqual([1, 2]);
+    }
+  });
+  it('a door of one room has no other', () => {
+    const lay: Layout = { ...land(), rooms: [room(1, 10, -30, 8, 8)], doors: [{ id: 9, x: 17, y: -26, w: 1, h: 2 }] };
+    const d = derive(lay).autoDoors.filter((q) => q.side === 'w' || q.side === 'e');
+    expect(d.map((q) => q.also)).toEqual([undefined]);
+  });
   it('the closed picture shows the doorway as wall; the open geometry leaves it a hole', () => {
     const lay = two();
     expect(derive(lay).holes.has('17,-26')).toBe(true);
