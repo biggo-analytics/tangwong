@@ -7,6 +7,7 @@ import {
   DECOR_BY_ID,
   decorFacing,
   decorFrame,
+  searchDecor,
   decorPic,
   decorSize,
   decorSolid,
@@ -92,13 +93,11 @@ describe('the game spots and the fans (LEGACY_V2)', () => {
   const at = (id: string) => LEGACY_V2.find((p) => p.item === id)!;
   const item = (id: string) => DECOR_BY_ID.get(id)!;
 
-  it('are three game spots bound to the lawn tables and two fans, all in the catalog, and the server knows which game each plays', () => {
+  it('are three game spots bound to the lawn tables, all in the catalog, and the server knows which game each plays', () => {
     expect(LEGACY_V2.map((p) => [p.item, p.game ?? null])).toEqual([
       ['legacy-xo-set', 'xo'],
       ['legacy-pok-set', 'pokdeng'],
       ['legacy-dummy-set', 'dummy'],
-      ['legacy-fan', null],
-      ['legacy-fan', null],
     ]);
     for (const p of LEGACY_V2) expect(DECOR_BY_ID.has(p.item), p.item).toBe(true);
     for (const id of ['legacy-xo-set', 'legacy-pok-set', 'legacy-dummy-set'])
@@ -115,17 +114,16 @@ describe('the game spots and the fans (LEGACY_V2)', () => {
     expect(decorSize(item('legacy-pok-set'))).toEqual({ w: 114, h: 84 });
     expect(decorSize(item('legacy-dummy-set'))).toEqual({ w: 98, h: 46 });
     expect(decorSize(item('legacy-xo-set'))).toEqual({ w: 75, h: 42 });
-    // the fans: 16 x 26 pictures drawn from (x - 1, base - 25)
-    expect(at('legacy-fan')).toMatchObject({ x: 237, y: 133 });
-    expect(LEGACY_V2.filter((p) => p.item === 'legacy-fan')[1]).toMatchObject({ x: 565, y: 105 });
-    expect(item('legacy-fan').anim).toEqual({ frames: 2, ms: 45 });
-    // the blades turn: the picture alternates between its two views every 45 ms, as the old drawing did
-    const fan = item('legacy-fan');
-    expect([0, 44, 45, 89, 90, 135].map((t) => decorFrame(fan, t))).toEqual([0, 0, 1, 1, 0, 1]);
+    // the fan is retired: not in the house's lists, not in the picker, and one that was placed stands still
+    expect(LEGACY_ALL.some((p) => p.item === 'legacy-fan')).toBe(false);
+    expect(item('legacy-fan').anim).toBeUndefined();
+    expect(decorFrame(item('legacy-fan'), 45)).toBe(0);
+    expect(searchDecor('legacy-fan').map((d) => d.id)).not.toContain('legacy-fan');
+    expect(searchDecor('พัดลมตั้งพื้น').map((d) => d.id)).not.toContain('legacy-fan');
     expect(decorFrame(item('legacy-pok-set'), 1234)).toBe(0);
   });
 
-  it('block walking where the old map did: the easel and chair feet, the cot, the pok card table; the fans block nothing', () => {
+  it('block walking where the old map did: the easel and chair feet, the cot, the pok card table; a placed fan blocks nothing', () => {
     const xo = at('legacy-xo-set');
     expect(decorSolids(item('legacy-xo-set'), xo.x, xo.y)).toEqual([
       [315, 282, 44, 20],
@@ -138,8 +136,7 @@ describe('the game spots and the fans (LEGACY_V2)', () => {
     // a flat mat that is walked over, apart from the table
     expect(item('legacy-pok-set').kind).toBe('floor');
     expect(decorSolids(item('legacy-pok-set'), pok.x, pok.y)).toEqual([[170, 141, 28, 22]]);
-    for (const f of LEGACY_V2.filter((p) => p.item === 'legacy-fan'))
-      expect(decorSolids(item('legacy-fan'), f.x, f.y)).toEqual([]);
+    expect(decorSolids(item('legacy-fan'), 237, 133)).toEqual([]);
   });
 
   it('have their seats beside the pictures: the XO chairs face each other, the four cushions the table, the cot has four places', () => {

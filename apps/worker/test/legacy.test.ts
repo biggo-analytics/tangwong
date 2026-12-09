@@ -125,7 +125,7 @@ const rewindV2 = (house: { id: string }, before?: (sql: SqlStorage) => void) =>
     (o as unknown as { migrate(): void }).migrate();
   });
 
-it('a new house gets the three game spots bound to its tables (xo-1 opened for the easel) and the fans, in the welcome', async () => {
+it('a new house gets the three game spots bound to its tables (xo-1 opened for the easel) and no fan, in the welcome', async () => {
   const { house, wa } = await houseOf2();
   expect((await spotRows(house)).map((r) => [r.item, r.tbl])).toEqual([
     ['legacy-xo-set', 'xo-1'],
@@ -141,10 +141,7 @@ it('a new house gets the three game spots bound to its tables (xo-1 opened for t
     ['legacy-pok-set', 'pok-1'],
     ['legacy-dummy-set', 'dum-1'],
   ]);
-  expect(wa.decor?.filter((d) => d.item === 'legacy-fan').map((d) => [d.x, d.y, d.table])).toEqual([
-    [237, 133, undefined],
-    [565, 105, undefined],
-  ]);
+  expect(wa.decor?.some((d) => d.item === 'legacy-fan')).toBe(false);
   // the migration does not run twice
   await migrateAgain(house);
   expect((await rows(house, "WHERE item LIKE 'legacy-%-set'")).length).toBe(3);
@@ -201,4 +198,26 @@ it('a game spot behaves like a board set: its table closes with it, and undo ope
   ca.send({ t: 'decor.add', item: 'legacy-pok-set', x: 200, y: 330 });
   const added = await ca.next('decor', (m) => m.decor.item === 'legacy-pok-set' && m.decor.x === 200);
   expect(added.decor.table).toBe('pok-2');
+});
+
+it('the standing fans of the house are taken away once; a fan a person placed stays, and running it again is safe', async () => {
+  const { ca, house } = await houseOf2();
+  ca.send({ t: 'decor.add', item: 'legacy-fan', x: 300, y: 200 });
+  await ca.next('decor');
+  // an old house still has its two fans (by the house) and the migration has not run: one step behind
+  await runInDurableObject(stub(house), (o: SpaceDO, state) => {
+    const sql = state.storage.sql;
+    for (const [x, y] of [
+      [237, 133],
+      [565, 105],
+    ])
+      sql.exec("INSERT INTO decor(item, x, y, turn, flip, by, at) VALUES ('legacy-fan', ?, ?, 0, 0, ?, 1)", x, y, LEGACY_BY);
+    const v = Number(sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'schema'").one().v);
+    sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(v - 1));
+    (o as unknown as { migrate(): void }).migrate();
+  });
+  const fans = await rows(house, "WHERE item = 'legacy-fan'");
+  expect(fans.map((r) => [r.x, r.y, r.by !== LEGACY_BY])).toEqual([[300, 200, true]]);
+  await migrateAgain(house);
+  expect(await rows(house, "WHERE item = 'legacy-fan'")).toHaveLength(1);
 });

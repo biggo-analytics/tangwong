@@ -60,7 +60,7 @@ export const LEGACY_V1: readonly LegacyPiece[] = [
 
 /**
  * Version 2: the three game spots of the first house (the XO easel with its two chairs, the pok deng mat with its cushions
- * and card table, the dummy cot) and the two fans. They were drawn into the map; now each is one piece that can be moved,
+ * and card table, the dummy cot) (the two fans it once had were taken out: they kept the map repainting). They were drawn into the map; now each is one piece that can be moved,
  * and the first three are bound to a table the lawn already ran (XO was never a starter game: a house with no XO table gets
  * xo-1 opened for the easel; a house that closed every pok deng or dummy table gets that piece without a table). Run by
  * its own migration after V1 (and after the `tbl` column).
@@ -69,8 +69,6 @@ export const LEGACY_V2: readonly LegacyPiece[] = [
   { item: 'legacy-xo-set', x: 299, y: 304, game: 'xo', ensure: 'xo-1' },
   { item: 'legacy-pok-set', x: 127, y: 195, game: 'pokdeng' },
   { item: 'legacy-dummy-set', x: 303, y: 156, game: 'dummy' },
-  { item: 'legacy-fan', x: 237, y: 133 },
-  { item: 'legacy-fan', x: 565, y: 105 },
 ];
 /** Every piece a first-house migration has put (or will put) in a house, in order. */
 export const LEGACY_ALL: readonly LegacyPiece[] = [...LEGACY_V1, ...LEGACY_V2];
@@ -113,8 +111,6 @@ export const LEGACY_MAP2_V2: readonly LegacyPiece[] = [
   { item: 'board-hos', x: 172, y: 306, game: 'hos', ensure: 'hos-1' },
   { item: 'board-makruk', x: 362, y: 306, game: 'makruk', ensure: 'mkr-1' },
   { item: 'board-chess', x: 446, y: 306, game: 'chess', ensure: 'chs-1' },
-  { item: 'legacy-fan', x: 470, y: 205 },
-  { item: 'legacy-fan', x: 342, y: 105 },
 ];
 
 /** The two migrations' lists of a map version, and everything they put in a house of that map. */

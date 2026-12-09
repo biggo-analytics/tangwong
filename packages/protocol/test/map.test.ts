@@ -41,8 +41,6 @@ describe('map versions', () => {
       ['legacy-xo-set', 299, 304],
       ['legacy-pok-set', 127, 195],
       ['legacy-dummy-set', 303, 156],
-      ['legacy-fan', 237, 133],
-      ['legacy-fan', 565, 105],
     ]);
   });
 

@@ -730,6 +730,11 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
     give("role = 'member' AND decor = 1 AND banned = 0", DECORATOR_ROLE_ID);
     sql.exec("UPDATE members SET role = 'member' WHERE role = 'mod'");
   },
+  // the house's own standing fans are gone (their animation kept the map repainting): only the pieces the house itself
+  // seeded (by = LEGACY_BY), never a fan a person placed. Deleted outright; idempotent.
+  (sql) => {
+    sql.exec("DELETE FROM decor WHERE item = 'legacy-fan' AND by = ?", LEGACY_BY);
+  },
 ];
 /** Layout changes one person may make per minute (kept in memory, per uid). */
 const LAYOUT_OPS_PER_MIN = 20;

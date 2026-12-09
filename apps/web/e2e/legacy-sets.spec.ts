@@ -48,7 +48,7 @@ test('the XO lawn: its easel and chairs are one piece; a double click on a chair
   const cvB = b.locator('#wc');
 
   // the easel with its chairs is a piece of the house, where the old map drew it
-  await expect(cv).toHaveAttribute('data-legacy', '28');
+  await expect(cv).toHaveAttribute('data-legacy', '26');
   await zoomOut(cv);
   const set = await pieceAt(cv, 'legacy-xo-set');
   expect(set).toMatchObject({ x: 299, y: 304 });
@@ -105,7 +105,7 @@ test('the pok deng mat: the cushions are seats of the pok deng table, the bare m
   const errors: string[] = [];
   const { a } = await twoInHouse(browser, errors, 'บ้านวงป๊อก');
   const cv = a.locator('#wc');
-  await expect(cv).toHaveAttribute('data-legacy', '28');
+  await expect(cv).toHaveAttribute('data-legacy', '26');
   await zoomOut(cv);
   const mat = await pieceAt(cv, 'legacy-pok-set');
   expect(mat).toMatchObject({ x: 127, y: 195 });
@@ -132,18 +132,16 @@ test('the pok deng mat: the cushions are seats of the pok deng table, the bare m
   expect(errors.filter((e) => !/404|Failed to load resource/.test(e))).toEqual([]);
 });
 
-test('the dummy cot: a click opens its card, the places along its front are seats, the fans are where they were', async ({
+test('the dummy cot: a click opens its card, the places along its front are seats', async ({
   browser,
 }) => {
   test.setTimeout(180_000);
   const errors: string[] = [];
   const { a } = await twoInHouse(browser, errors, 'บ้านวงดัมมี่');
   const cv = a.locator('#wc');
-  await expect(cv).toHaveAttribute('data-legacy', '28');
+  await expect(cv).toHaveAttribute('data-legacy', '26');
   await zoomOut(cv);
   expect(await pieceAt(cv, 'legacy-dummy-set')).toMatchObject({ x: 303, y: 156 });
-  expect(await pieceAt(cv, 'legacy-fan', 0)).toMatchObject({ x: 237, y: 133 });
-  expect(await pieceAt(cv, 'legacy-fan', 1)).toMatchObject({ x: 565, y: 105 });
 
   const cot = await at(cv, 350, 130);
   await a.mouse.click(cot.x, cot.y);
