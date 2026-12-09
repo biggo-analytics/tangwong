@@ -106,8 +106,9 @@ test('a side door is shut, opens when someone walks right up to it, lets them in
     await a.keyboard.up('ArrowUp');
     await a.keyboard.up('Shift');
   }
-  // level with the middle of the doorway (a run overshoots, and the chair inside stands in the way of anyone who goes in too high)
-  await lineUp(a, cv, top + 18, top + 26, 'y');
+  // level with the middle of the doorway (a run overshoots, and the chair inside stands in the way of anyone who goes in too high: not above 20 px
+  // below the doorway's top edge)
+  await lineUp(a, cv, top + 20, top + 26, 'y');
   // it opened by itself as A came up, and a friend far away sees it open
   await expect.poll(() => frame(cv, room, 'e'), { timeout: 8000 }).toBe(7);
   await expect.poll(() => frame(cvB, room, 'e'), { timeout: 8000 }).toBe(7);
