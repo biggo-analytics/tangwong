@@ -1,0 +1,184 @@
+// The under-house of a map v2 house shrank (floor x 80..528, y 64..320 became x 80..464, y 64..304; the whisper room moved to the
+// left, the entrance and the stairs too). A house made before that holds its furniture for the old floor, so the house server runs
+// one migration (space-do.ts) that moves it: this file decides where each piece goes. Pure functions, no storage: the server
+// reads the rows, asks `planUnderHouse`, and applies what it answers; the same function is tested on its own.
+//
+// The house server does not know the catalog, so a piece is judged by its anchor (x, y = bottom-left corner, as the rows store it),
+// with a margin where a picture is wide. Desks are one unit: the chair, the table and what lies on it move by the same step.
+import { type DeskPiece, deskTable, isOfficeChair, onDeskTop, ridersOf, tableSize } from './desk';
+import { LEGACY_BY, LEGACY_MAP2_V1_WIDE, LEGACY_MAP2_V2_WIDE, type LegacyPiece, legacySet } from './legacy';
+
+/** x0, y0, x1, y1 in map px. */
+export interface Box {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+/** The floor of a map v2 house's under-house before the shrink, and after it. */
+export const UNDER_OLD: Box = { x0: 80, y0: 64, x1: 528, y1: 320 };
+export const UNDER_NEW: Box = { x0: 80, y0: 64, x1: 464, y1: 304 };
+/** Pieces anchored up to here (the back wall strip is above the floor) hang on the wall. */
+export const UNDER_WALL_Y = 64;
+/** The old floor with a margin for the wall strip above it and the picture widths at its edge: what the migration looks at. */
+const OLD_REACH: Box = { x0: 76, y0: 0, x1: 540, y1: 330 };
+/** Where nothing may stand on the new floor: the whisper room and its knock spot, the stairs landing, the way from the entrance in. */
+export const UNDER_KEEP_OUT: readonly (readonly [number, number, number, number])[] = [
+  [396, 71, 68, 96],
+  [376, 107, 22, 34],
+  [452, 108, 12, 150],
+  [330, 64, 60, 50],
+];
+/** The entrance in the back wall (x): nothing hangs over it. */
+export const UNDER_GAP: readonly [number, number] = [336, 384];
+/** A hung picture's anchor must be left of this (the back wall ends at the new right edge). */
+const WALL_X1 = 452;
+/** Anchors closer than this, both ways, are one place taken. */
+const TAKEN_X = 16;
+const TAKEN_Y = 12;
+/** How far, and how coarsely, the nearest free spot is looked for. */
+const SEARCH_MAX = 360;
+const SEARCH_STEP = 8;
+/** New spots keep this far in from the floor's edge (the anchor is the bottom-left corner of a picture of unknown width). */
+const SAFE: Box = { x0: 84, y0: 90, x1: 440, y1: 304 };
+
+/** A decor row as the migration reads it. */
+export interface UnderRow extends DeskPiece {
+  id: number;
+  by: string;
+  /** The game table a board-game set is bound to (such a piece is never hidden). */
+  tbl?: string | null;
+}
+
+const inBox = (b: Box, x: number, y: number) => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1;
+const hangs = (y: number) => y <= UNDER_WALL_Y;
+const inKeepOut = (x: number, y: number) =>
+  UNDER_KEEP_OUT.some(([kx, ky, kw, kh]) => x >= kx && x < kx + kw && y >= ky && y < ky + kh);
+
+/** May a piece anchored here stand on the new floor (or hang on its back wall)? The rule of the migration, not of the editor. */
+export function underValid(x: number, y: number): boolean {
+  if (hangs(y)) return x >= UNDER_NEW.x0 && x <= WALL_X1 && !(x > UNDER_GAP[0] - 16 && x < UNDER_GAP[1]);
+  return inBox(UNDER_NEW, x, y) && !inKeepOut(x, y);
+}
+
+/** Does this anchor lie where the old under-house was (so the migration is the one that has to judge it)? */
+export const inOldUnder = (x: number, y: number): boolean => inBox(OLD_REACH, x, y);
+
+/** The same entry of the old and the new first-house lists, in order: where a house piece stood, and where it stands now. */
+export function underSeedMoves(): { item: string; from: LegacyPiece; to: LegacyPiece }[] {
+  const old = [...LEGACY_MAP2_V1_WIDE, ...LEGACY_MAP2_V2_WIDE];
+  const now = legacySet('v2').all;
+  return old.map((from, i) => ({ item: from.item, from, to: now[i]! }));
+}
+
+export interface UnderMove {
+  id: number;
+  x: number;
+  y: number;
+  /** 'seed': a house piece found at its old place; 'off': a piece someone placed that no longer fits. */
+  why: 'seed' | 'off';
+}
+export interface UnderPlan {
+  moves: UnderMove[];
+  /** Pieces that find no free spot: hidden like a deleted piece (the house's undo bin), so nothing is lost at once. */
+  hide: number[];
+  /** Pieces that need to move but cannot be hidden (a board-game set is bound to its table) and have no spot: left in place. */
+  kept: number[];
+}
+
+/**
+ * Where everything goes. `live`: every visible piece; `hidden`: pieces in the undo bin (a house piece there is moved with the
+ * rest, so undoing the delete does not put it back where the old floor was). `allowed` may refuse a spot (a room someone owns).
+ */
+export function planUnderHouse(
+  live: readonly UnderRow[],
+  hidden: readonly UnderRow[] = [],
+  allowed: (x: number, y: number) => boolean = () => true,
+): UnderPlan {
+  const rows = live.map((r) => ({ ...r }));
+  const moves = new Map<number, UnderMove>();
+  const put = (r: UnderRow, x: number, y: number, why: UnderMove['why']) => {
+    r.x = x;
+    r.y = y;
+    moves.set(r.id, { id: r.id, x, y, why });
+  };
+
+  // 1. the house's own pieces at their old places go to the new places of the same entries
+  const seeds = underSeedMoves();
+  const settled = new Set<number>();
+  for (const r of rows) {
+    if (r.by !== LEGACY_BY) continue;
+    const old = seeds.find((q) => q.item === r.item && q.from.x === r.x && q.from.y === r.y);
+    // (a piece already at a new place, as in a house made after the shrink, is settled too, and is not moved)
+    if (old || seeds.some((q) => q.item === r.item && q.to.x === r.x && q.to.y === r.y)) settled.add(r.id);
+    if (old && (old.to.x !== r.x || old.to.y !== r.y)) put(r, old.to.x, old.to.y, 'seed');
+  }
+  for (const r of hidden) {
+    const old = r.by === LEGACY_BY && seeds.find((q) => q.item === r.item && q.from.x === r.x && q.from.y === r.y);
+    if (old && (old.to.x !== r.x || old.to.y !== r.y))
+      moves.set(r.id, { id: r.id, x: old.to.x, y: old.to.y, why: 'seed' });
+  }
+
+  // 2. pieces people placed or moved that no longer fit: the nearest free valid spot, desks and what lies on them as one
+  const free = (members: Set<number>, x: number, y: number) =>
+    allowed(x, y) &&
+    !rows.some((q) => !members.has(q.id) && Math.abs(q.x - x) < TAKEN_X && Math.abs(q.y - y) < TAKEN_Y);
+  const unitOf = (r: UnderRow): Set<number> => {
+    const ids = new Set<number>([r.id]);
+    const addDesk = (chair: UnderRow) => {
+      ids.add(chair.id);
+      const t = deskTable(chair, rows);
+      if (t) ids.add(t.id!);
+      for (const p of onDeskTop(chair, rows)) ids.add(p.id!);
+    };
+    const chairOf =
+      (r.desk != null ? rows.find((q) => q.id === r.desk) : undefined) ?? (isOfficeChair(r.item) ? r : undefined);
+    if (chairOf) addDesk(chairOf);
+    if (tableSize(r.item)) {
+      const chairs = rows.filter((c) => isOfficeChair(c.item) && deskTable(c, rows)?.id === r.id);
+      for (const p of ridersOf(r, rows, chairs.length > 0)) ids.add(p.id!);
+      for (const c of chairs) addDesk(c);
+    }
+    return ids;
+  };
+  const bad = (r: UnderRow) => !settled.has(r.id) && r.desk == null && inOldUnder(r.x, r.y) && !underValid(r.x, r.y);
+  const hide: number[] = [];
+  const kept: number[] = [];
+  const done = new Set<number>();
+  for (const lead of rows.filter(bad)) {
+    if (done.has(lead.id)) continue;
+    const members = unitOf(lead);
+    for (const id of members) done.add(id);
+    const parts = rows.filter((q) => members.has(q.id));
+    const fits = (dx: number, dy: number) =>
+      parts.every((q) => {
+        const x = q.x + dx;
+        const y = q.y + dy;
+        return underValid(x, y) && free(members, x, y);
+      });
+    const wall = hangs(lead.y);
+    let best: [number, number] | null = null;
+    // rings of growing radius round the old place; the lead's own spot must also keep clear of the floor's edge
+    for (let r = SEARCH_STEP; r <= SEARCH_MAX && !best; r += SEARCH_STEP) {
+      let bestD = Infinity;
+      for (let dx = -r; dx <= r; dx += SEARCH_STEP)
+        for (let dy = -r; dy <= r; dy += SEARCH_STEP) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          // a hung picture slides along the wall (same height); everything else may go anywhere on the floor
+          if (wall ? dy !== 0 : !inBox(SAFE, lead.x + dx, lead.y + dy)) continue;
+          const d = Math.hypot(dx, dy);
+          if (d < bestD && fits(dx, dy)) {
+            bestD = d;
+            best = [dx, dy];
+          }
+        }
+    }
+    if (best) {
+      for (const q of parts) put(q, q.x + best[0], q.y + best[1], 'off');
+    } else {
+      // nowhere to go: hidden like a deleted piece, unless it is bound to a game table
+      for (const q of parts) (q.tbl ? kept : hide).push(q.id);
+    }
+  }
+  return { moves: [...moves.values()], hide, kept };
+}

@@ -323,7 +323,7 @@ it("a house from before meeting rooms opens fine: its meeting chat and board sta
     dropMeetRoomsSchema(sql);
     sql.exec("INSERT INTO meet_chat(uid, name, text, at) VALUES ('u', 'เก่า', 'ข้อความเก่า', 1)");
     sql.exec('INSERT INTO meet_strokes(data) VALUES (\'{"c":1,"w":4,"e":false,"p":[1,1,9,9]}\')');
-    sql.exec("UPDATE kv SET v = CAST(v AS INTEGER) - 5 WHERE k = 'schema'");
+    sql.exec("UPDATE kv SET v = CAST(v AS INTEGER) - 6 WHERE k = 'schema'");
     (o as unknown as { migrate(): void }).migrate();
     expect(sql.exec<{ room: string }>('SELECT room FROM meet_chat').one().room).toBe('meet');
     expect(sql.exec<{ room: string }>('SELECT room FROM meet_strokes').one().room).toBe('meet');

@@ -160,6 +160,7 @@ import {
   planById,
   planLand,
   planRoom,
+  planUnderHouse,
   planWalls,
   prefabById,
   prefabDoors,
@@ -200,6 +201,7 @@ import {
   tableSize,
   toggleDoor,
   UNDO_MS,
+  type UnderRow,
   type UnreadMark,
   type WallSeg,
   wallsOfRoom,
@@ -541,6 +543,77 @@ function seedGameSpots(sql: SqlStorage) {
   }
 }
 
+/**
+ * The under-house of a map v2 house shrank (packages/protocol/src/under-house.ts): the house's own pieces move from their old
+ * places to the new places of the same entries, and what people placed or moved that no longer fits (off the smaller floor,
+ * on the moved whisper room, entrance or stairs) goes to the nearest free valid spot, a desk with its chair and what lies on
+ * it as one. Whatever finds no spot is hidden like a deleted piece (undo bin). Only for a map v2 house; running it again moves
+ * nothing, because everything is already where it should be. What was done is kept in kv 'under_move'.
+ */
+function moveUnderHouse(sql: SqlStorage) {
+  if (mapOfKv(sql) !== 'v2') return;
+  const cols = 'id, item, x, y, turn, flip, w, h, desk, tbl, by';
+  const row = (r: DecorRow): UnderRow => ({
+    id: r.id,
+    item: r.item,
+    x: r.x,
+    y: r.y,
+    turn: r.turn,
+    flip: !!r.flip,
+    ...(r.w != null ? { w: r.w } : {}),
+    ...(r.h != null ? { h: r.h } : {}),
+    ...(r.desk != null ? { desk: r.desk } : {}),
+    tbl: r.tbl,
+    by: r.by,
+  });
+  const live = sql.exec<DecorRow>(`SELECT ${cols} FROM decor WHERE gone_with IS NULL ORDER BY id`).toArray();
+  const bin = sql.exec<DecorRow>(`SELECT ${cols} FROM decor WHERE gone_with = 0 ORDER BY id`).toArray();
+  // (a room someone owns takes no furniture of others: none can stand in the house, but the rule is the placing rule)
+  const rooms = sql
+    .exec<{ x: number; y: number; w: number; h: number; owner: string | null }>(
+      'SELECT x, y, w, h, owner FROM rooms WHERE deleted_at IS NULL AND owner IS NOT NULL',
+    )
+    .toArray();
+  const allowed = (x: number, y: number) =>
+    !rooms.some(
+      (r) =>
+        Math.floor(x / TILE) >= r.x &&
+        Math.floor(x / TILE) < r.x + r.w &&
+        Math.floor((y - 1) / TILE) >= r.y &&
+        Math.floor((y - 1) / TILE) < r.y + r.h,
+    );
+  const plan = planUnderHouse(live.map(row), bin.map(row), allowed);
+  for (const m of plan.moves) sql.exec('UPDATE decor SET x = ?, y = ? WHERE id = ?', m.x, m.y, m.id);
+  if (plan.hide.length) {
+    const batch = Number(sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'decor_batch'").toArray()[0]?.v ?? 0) + 1;
+    sql.exec("INSERT OR REPLACE INTO kv(k, v) VALUES ('decor_batch', ?)", String(batch));
+    const at = Date.now();
+    for (const id of plan.hide)
+      sql.exec(
+        'UPDATE decor SET gone_with = 0, gone_at = ?, gone_by = (SELECT by FROM decor WHERE id = ?), gone_batch = ? WHERE id = ? AND gone_with IS NULL',
+        at,
+        id,
+        batch,
+        id,
+      );
+  }
+  const item = new Map([...live, ...bin].map((r) => [r.id, r]));
+  const report = {
+    seeded: plan.moves.filter((m) => m.why === 'seed').length,
+    moved: plan.moves
+      .filter((m) => m.why === 'off')
+      .map((m) => ({
+        id: m.id,
+        item: item.get(m.id)?.item,
+        from: [item.get(m.id)?.x, item.get(m.id)?.y],
+        to: [m.x, m.y],
+      })),
+    hidden: plan.hide.map((id) => ({ id, item: item.get(id)?.item, at: [item.get(id)?.x, item.get(id)?.y] })),
+    kept: plan.kept.map((id) => ({ id, item: item.get(id)?.item, at: [item.get(id)?.x, item.get(id)?.y] })),
+  };
+  sql.exec("INSERT OR REPLACE INTO kv(k, v) VALUES ('under_move', ?)", JSON.stringify(report));
+}
+
 /** Schema changes after v0, applied in order and recorded in kv('schema'). Never edit a shipped entry. */
 const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
   `ALTER TABLE chat ADD COLUMN file TEXT;
@@ -739,6 +812,9 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
   (sql) => {
     sql.exec("DELETE FROM decor WHERE item = 'legacy-fan' AND by = ?", LEGACY_BY);
   },
+  // the under-house of a map v2 house shrank: its furniture moves with it (house pieces to the new places, the others to the
+  // nearest free valid spot, desks as one; what finds no spot is hidden). Houses of map v1 are left alone.
+  moveUnderHouse,
 ];
 /** Layout changes one person may make per minute (kept in memory, per uid). */
 const LAYOUT_OPS_PER_MIN = 20;

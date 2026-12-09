@@ -113,6 +113,44 @@ export const LEGACY_MAP2_V2: readonly LegacyPiece[] = [
   { item: 'board-chess', x: 384, y: 292, game: 'chess', ensure: 'chs-1' },
 ];
 
+/**
+ * The two lists of a map v2 house as they were before the under-house shrank (floor x 80..528, y 64..320, entrance x 384..432,
+ * whisper room on the right edge). Houses made then hold their furniture here, so the under-house migration (under-house.ts)
+ * finds each piece by item and this position and puts it where the same entry of the lists above now stands. Never edit.
+ */
+export const LEGACY_MAP2_V1_WIDE: readonly LegacyPiece[] = [
+  { item: 'cabinet-glass-low', x: 90, y: 112 },
+  { item: 'legacy-jar', x: 130, y: 114 },
+  { item: 'legacy-stove', x: 156, y: 134 },
+  { item: 'low-table-wood', x: 190, y: 138 },
+  { item: 'legacy-slippers', x: 250, y: 314 },
+  { item: 'legacy-slippers', x: 358, y: 314 },
+  { item: 'legacy-cooler', x: 104, y: 161 },
+  { item: 'certificate-2', x: 112, y: 58 },
+  { item: 'legacy-clock', x: 143, y: 56 },
+  { item: 'legacy-plank', x: 440, y: 59 },
+  { item: 'legacy-plank', x: 456, y: 59 },
+  { item: 'photo-small-1', x: 451, y: 54 },
+  { item: 'legacy-tray', x: 356, y: 61 },
+  { item: 'legacy-broom', x: 476, y: 63 },
+  { item: 'legacy-stool-red', x: 271, y: 131 },
+  { item: 'legacy-stool-blue', x: 299, y: 135 },
+  { item: 'legacy-stool-red', x: 327, y: 129 },
+  { item: 'legacy-zaisu', x: 468, y: 128, turn: 0 },
+  { item: 'legacy-zaisu', x: 508, y: 128, turn: 1 },
+];
+export const LEGACY_MAP2_V2_WIDE: readonly LegacyPiece[] = [
+  { item: 'board-xo', x: 88, y: 306, game: 'xo', ensure: 'xo-1' },
+  { item: 'legacy-pok-set', x: 88, y: 240, game: 'pokdeng' },
+  { item: 'legacy-dummy-set', x: 222, y: 228, game: 'dummy' },
+  { item: 'spy-set', x: 346, y: 240, game: 'spy', ensure: 'spy-1' },
+  { item: 'board-hos', x: 172, y: 306, game: 'hos', ensure: 'hos-1' },
+  { item: 'board-makruk', x: 362, y: 306, game: 'makruk', ensure: 'mkr-1' },
+  { item: 'board-chess', x: 446, y: 306, game: 'chess', ensure: 'chs-1' },
+  { item: 'legacy-fan', x: 470, y: 205 },
+  { item: 'legacy-fan', x: 342, y: 105 },
+];
+
 /** The two migrations' lists of a map version, and everything they put in a house of that map. */
 export function legacySet(map: MapVersion | string | undefined): {
   first: readonly LegacyPiece[];
