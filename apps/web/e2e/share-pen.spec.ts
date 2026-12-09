@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { closePeople, skipScreenShareOnLinuxWebkit, twoInHouse } from './helpers';
+import { closePeople, pickRoomItem, skipScreenShareOnLinuxWebkit, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -29,7 +29,7 @@ test('everyone can draw on a shared screen in the meeting room; strokes fade; th
   const { a, b } = await twoInHouse(browser, errors, 'บ้านปากกา');
   await a.getByRole('button', { name: 'ประชุม', exact: true }).click();
   const roomA = a.getByRole('region', { name: 'ห้องประชุม', exact: true });
-  await b.locator('.meetcard').getByRole('button', { name: 'ประชุมออนไลน์' }).click();
+  await pickRoomItem(b.locator('.meetcard'), 'ประชุมออนไลน์');
   const roomB = b.getByRole('region', { name: 'ห้องประชุม', exact: true });
   await expect(roomA.locator('.vt', { hasText: 'แพรว' })).toBeVisible();
   await Promise.all([connected(a), connected(b)]);

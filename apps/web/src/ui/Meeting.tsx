@@ -114,14 +114,42 @@ export function MeetCard({
     : others;
   const st = meet?.standup ?? null;
   const daily = dailyLine(meet);
+  const [menu, setMenu] = useState(false);
+  /** One item of the ⋯ menu; picking it closes the menu. */
+  const item = (label: string, run: () => void, icon?: string, hint?: string) => (
+    <button
+      type="button"
+      class="pm-it"
+      role="menuitem"
+      title={hint}
+      onClick={() => {
+        setMenu(false);
+        run();
+      }}
+    >
+      {icon && <Icon name={icon} />}
+      <span>{label}</span>
+    </button>
+  );
   return (
-    <article class="meetcard px" data-meet-card={zone}>
-      <div class="wong-top">
-        <b>
+    <section class="prow shared meetcard" data-meet-card={zone}>
+      <div class="prow-t">
+        <span class="prow-n">
           <Icon name="meet" />
-          {name}
-        </b>
-        <span class={`pill ${st ? 'live' : 'wait'}`}>{st ? 'กำลังสแตนด์อัป' : inside.length ? 'มีคนประชุม' : 'ว่าง'}</span>
+          <b>{name}</b>
+        </span>
+        <button
+          type="button"
+          class="rm-more"
+          aria-label="เมนูของห้อง"
+          aria-expanded={menu}
+          onClick={() => setMenu(!menu)}
+        >
+          <Icon name="more" />
+        </button>
+      </div>
+      <div class="prow-d">
+        {st ? 'กำลังสแตนด์อัป' : inside.length ? 'มีคนประชุม' : 'ว่าง'} · {inside.length}/{MEET_SEATS}
       </div>
       {locked && (
         <p class="mc-lock" data-meet-locked="1" data-meet-zone={zone}>
@@ -129,11 +157,11 @@ export function MeetCard({
           ล็อกอยู่ · {here ? 'คนข้างนอกต้องเคาะก่อนเข้า' : shut ? 'เคาะประตูให้คนในห้องเปิดให้' : 'คุณเข้าได้แล้ว'}
         </p>
       )}
-      <p>
-        {st
-          ? `Daily standup · ตาพูดคนที่ ${Math.min(st.at + 1, st.order.length)}/${st.order.length}`
-          : 'คุยกันเฉพาะคนในห้อง แชร์จอ ไวท์บอร์ด สแตนด์อัป'}
-      </p>
+      {st && (
+        <p class="mc-daily">
+          Daily standup · ตาพูดคนที่ {Math.min(st.at + 1, st.order.length)}/{st.order.length}
+        </p>
+      )}
       {inside.length > 0 && !children && (
         <ul class="mc-people" aria-label="คนในห้องประชุม">
           {inside.slice(0, 6).map((p) => (
@@ -146,50 +174,32 @@ export function MeetCard({
       )}
       {daily && <p class="mc-daily">{daily}</p>}
       {children}
-      <div class="wong-foot">
-        <span class="seats">
-          {inside.length}/{MEET_SEATS}
-        </span>
-        {here ? (
-          <>
-            <button
-              type="button"
-              class="btn sm"
-              onClick={() => onLock(!locked)}
-              title={locked ? undefined : 'คนข้างนอกต้องเคาะก่อนเข้า'}
-            >
-              <Icon name={locked ? 'unlock' : 'lock'} />
-              {locked ? 'ปลดล็อก' : 'ล็อก'}
-            </button>
-            <button type="button" class="btn sm primary" onClick={() => onEnter(mode === 'online' ? 'room' : 'online')}>
-              {mode === 'online' ? 'ดูในห้อง' : 'ประชุมออนไลน์'}
-            </button>
-          </>
-        ) : shut ? (
-          <>
-            {staff && (
-              <button type="button" class="btn sm" onClick={() => onLock(false)}>
-                <Icon name="unlock" />
-                ปลดล็อก
-              </button>
-            )}
-            <button type="button" class="btn sm primary" onClick={onKnock}>
-              <Icon name="knock" />
-              เคาะประตู
-            </button>
-          </>
-        ) : (
-          <>
-            <button type="button" class="btn sm" onClick={() => onEnter('room')} title="นั่งทำงานด้วยกัน เห็นห้องบนแผนที่">
-              นั่งในห้อง
-            </button>
-            <button type="button" class="btn sm primary" onClick={() => onEnter('online')} title="จอประชุมเต็มจอ">
-              ประชุมออนไลน์
-            </button>
-          </>
-        )}
-      </div>
-    </article>
+      {menu && (
+        <div class="prow-menu" role="menu">
+          {here ? (
+            <>
+              {item(mode === 'online' ? 'ดูในห้อง' : 'ประชุมออนไลน์', () => onEnter(mode === 'online' ? 'room' : 'online'))}
+              {item(
+                locked ? 'ปลดล็อก' : 'ล็อก',
+                () => onLock(!locked),
+                locked ? 'unlock' : 'lock',
+                locked ? undefined : 'คนข้างนอกต้องเคาะก่อนเข้า',
+              )}
+            </>
+          ) : shut ? (
+            <>
+              {item('เคาะประตู', onKnock, 'knock')}
+              {staff && item('ปลดล็อก', () => onLock(false), 'unlock')}
+            </>
+          ) : (
+            <>
+              {item('นั่งในห้อง', () => onEnter('room'), undefined, 'นั่งทำงานด้วยกัน เห็นห้องบนแผนที่')}
+              {item('ประชุมออนไลน์', () => onEnter('online'), undefined, 'จอประชุมเต็มจอ')}
+            </>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 

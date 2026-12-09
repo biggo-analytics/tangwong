@@ -1,5 +1,5 @@
 import { type Browser, type BrowserContext, devices, expect, type Locator, type Page, test } from '@playwright/test';
-import { closePeople, DEFAULT_MAP, gamesTab, onboard, person } from './helpers';
+import { closePeople, DEFAULT_MAP, gamesTab, onboard, person, pickRoomItem } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -160,7 +160,7 @@ test('the meeting room fits a phone: stage, standup panel and controls', async (
 
   // in from the drawer's room card
   await p.getByRole('button', { name: /เมนูบ้าน/ }).click();
-  await p.locator('.meetcard').getByRole('button', { name: 'ประชุมออนไลน์' }).click();
+  await pickRoomItem(p.locator('.meetcard'), 'ประชุมออนไลน์');
   const room = p.getByRole('region', { name: 'ห้องประชุม', exact: true });
   await expect(room).toBeVisible();
   await noSideScroll(p);

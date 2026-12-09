@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { closePeople, skipScreenShareOnLinuxWebkit, twoInHouse } from './helpers';
+import { closePeople, pickRoomItem, skipScreenShareOnLinuxWebkit, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -35,7 +35,7 @@ test('a screen share follows the sharer out of the meeting room and into another
   await a.getByRole('button', { name: 'ประชุม', exact: true }).click();
   const room = a.getByRole('region', { name: 'ห้องประชุม', exact: true });
   await expect(room).toBeVisible();
-  await b.locator('.meetcard').getByRole('button', { name: 'ประชุมออนไลน์' }).click();
+  await pickRoomItem(b.locator('.meetcard'), 'ประชุมออนไลน์');
   const roomB = b.getByRole('region', { name: 'ห้องประชุม', exact: true });
   await expect(roomB).toBeVisible();
   await room.getByRole('button', { name: 'แชร์จอ' }).click();

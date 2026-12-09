@@ -1530,35 +1530,34 @@ function HouseShell({ view }: { view: HouseView }) {
           />
         </div>
       );
-    // the game tables of a room are listed in the วงเกม tab; here the room is only its name and who is in it
+    // the front yard has no row any more (it goes from the map later)
+    if (zid === 'yard') return null;
+    // the game tables of a room are listed in the วงเกม tab; here the room is only its name and who is in it (ใต้ถุน, ห้องกระซิบ)
     const { area, act, game, here } = gameAt(zid);
-    const name = (
-      <button
-        type="button"
-        class="room-go"
-        title={area ? `เข้า${roomName(zid)}` : `ไปที่${roomName(zid)}`}
-        onClick={() =>
-          area && game ? (here.length > 1 && act ? openSpot(act) : openGame(game.module.id)) : goRoom(zid)
-        }
-      >
-        {people ? <b>{roomName(zid)}</b> : roomName(zid)}
-        {zid === 'whisper' && whisperLocker && <Icon name="lock" />}
-      </button>
-    );
-    if (!people)
-      return (
-        <div class="room-empty" key={zid} data-room={zid}>
-          {name}
-        </div>
-      );
+    const n = (people?.length ?? 0) + (roomOf(zone.id) === zid ? 1 : 0);
     return (
-      <section class="room on" key={zid} data-room={zid}>
-        <div class="room-head">
-          {name}
-          <span class="room-n">{people.length + (roomOf(zone.id) === zid ? 1 : 0)} คน</span>
-        </div>
-        {list}
-      </section>
+      <div class="room-block" key={zid} data-room={zid}>
+        <section class="prow shared" data-place={zid}>
+          <div class="prow-t">
+            <span class="prow-n">
+              <button
+                type="button"
+                class="room-go"
+                title={area ? `เข้า${roomName(zid)}` : `ไปที่${roomName(zid)}`}
+                onClick={() =>
+                  area && game ? (here.length > 1 && act ? openSpot(act) : openGame(game.module.id)) : goRoom(zid)
+                }
+              >
+                <Icon name={zid === 'whisper' ? 'door' : 'house'} />
+                <b>{roomName(zid)}</b>
+                {zid === 'whisper' && whisperLocker && <Icon name="lock" />}
+              </button>
+            </span>
+          </div>
+          <div class="prow-d">{n ? `ตอนนี้มี ${n} คนอยู่ในห้อง` : 'ตอนนี้ไม่มีใครอยู่'}</div>
+          {list}
+        </section>
+      </div>
     );
   };
 

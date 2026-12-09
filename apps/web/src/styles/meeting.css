@@ -1,43 +1,20 @@
 /* Meeting room (ห้องประชุม): the side-panel card and the full-screen meeting. Builds on .call from app.css. */
 
-/* ---------- card in the side panel (laid out like a table card, .wong) ---------- */
-.meetcard.px {
-  box-shadow: none;
-  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
-  padding: 12px;
-  margin: 0 0 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  transition:
-    border-color 0.15s,
-    box-shadow 0.15s;
-}
-.meetcard.px:hover {
-  border-color: transparent;
-  box-shadow: var(--shadow-sm);
-}
+/* ---------- card in the side panel (a .prow like the other rooms; its actions are in the ⋯ menu) ---------- */
 .meetcard p {
+  margin: 0 0 4px 20px;
   font-size: 12.5px;
   color: var(--ink-2);
 }
-.meetcard .wong-top b {
-  font: 500 15.5px var(--f-display);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.meetcard .wong-top .pxi {
-  width: 18px;
-  height: 18px;
-  color: var(--accent);
+.meetcard .prow-d {
+  margin-bottom: 4px;
 }
 .mc-people {
   display: flex;
   align-items: center;
   list-style: none;
   padding: 0;
-  margin: 2px 0 0;
+  margin: 2px 0 0 20px;
 }
 .mc-people li {
   margin-right: -6px;

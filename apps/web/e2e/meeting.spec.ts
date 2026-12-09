@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { closePeople, twoInHouse } from './helpers';
+import { closePeople, pickRoomItem, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -28,7 +28,7 @@ test('two teammates hold a daily standup in the meeting room', async ({ browser 
   const roomA = a.getByRole('region', { name: 'ห้องประชุม', exact: true });
   await expect(roomA).toBeVisible();
   await expect(a.locator('.meetcard')).toContainText('1/8');
-  await b.locator('.meetcard').getByRole('button', { name: 'ประชุมออนไลน์' }).click();
+  await pickRoomItem(b.locator('.meetcard'), 'ประชุมออนไลน์');
   const roomB = b.getByRole('region', { name: 'ห้องประชุม', exact: true });
   await expect(roomA.locator('.vt', { hasText: 'แพรว' })).toBeVisible();
   await expect(roomB.locator('.vt', { hasText: 'ต้น' })).toBeVisible();
@@ -118,8 +118,8 @@ test('sit in the meeting room on the map: panel, standup marks, chat, whiteboard
   const { a, b } = await twoInHouse(browser, errors, 'บ้านนั่งทำงาน');
 
   // both choose to sit in the room: no full-screen meeting, the map stays, the panel floats beside it
-  await a.locator('.meetcard').getByRole('button', { name: 'นั่งในห้อง' }).click();
-  await b.locator('.meetcard').getByRole('button', { name: 'นั่งในห้อง' }).click();
+  await pickRoomItem(a.locator('.meetcard'), 'นั่งในห้อง');
+  await pickRoomItem(b.locator('.meetcard'), 'นั่งในห้อง');
   const hudA = a.getByRole('region', { name: 'ห้องประชุม (ในห้อง)' });
   const hudB = b.getByRole('region', { name: 'ห้องประชุม (ในห้อง)' });
   await expect(hudA).toBeVisible();

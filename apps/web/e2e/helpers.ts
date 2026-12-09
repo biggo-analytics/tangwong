@@ -237,3 +237,15 @@ export async function sideTab(page: Page, tab: 'ห้อง' | 'วงเกม
 }
 export const gamesTab = (page: Page) => sideTab(page, 'วงเกม');
 export const roomsTab = (page: Page) => sideTab(page, 'ห้อง');
+
+/** Open the ⋯ menu of a room card in the side panel (the meeting room's "นั่งในห้อง" / "ประชุมออนไลน์" live there). */
+export async function openRoomMenu(card: Locator): Promise<void> {
+  const more = card.getByRole('button', { name: 'เมนูของห้อง' });
+  if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click();
+}
+
+/** Pick one item from a room card's ⋯ menu. */
+export async function pickRoomItem(card: Locator, name: string): Promise<void> {
+  await openRoomMenu(card);
+  await card.getByRole('menuitem', { name, exact: true }).click();
+}

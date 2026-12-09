@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { closePeople, onboard, person, twoInHouse } from './helpers';
+import { closePeople, onboard, openRoomMenu, person, pickRoomItem, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -44,7 +44,7 @@ test('lock the meeting room: people outside knock, someone inside lets them in, 
 
   // A and B hold an online meeting; B locks the room from its header
   await a.getByRole('button', { name: 'ประชุม', exact: true }).click();
-  await b.locator('.meetcard').getByRole('button', { name: 'ประชุมออนไลน์' }).click();
+  await pickRoomItem(b.locator('.meetcard'), 'ประชุมออนไลน์');
   const roomA = a.getByRole('region', { name: 'ห้องประชุม', exact: true });
   const roomB = b.getByRole('region', { name: 'ห้องประชุม', exact: true });
   await expect(roomA).toContainText('2 คนในห้อง');
@@ -60,7 +60,8 @@ test('lock the meeting room: people outside knock, someone inside lets them in, 
   const cardC = c.locator('.meetcard');
   await expect(cardC.locator('.mc-lock')).toContainText('ล็อกอยู่');
   await expect(cvC).toHaveAttribute('data-meetlock', '1');
-  await expect(cardC.getByRole('button', { name: 'ประชุมออนไลน์' })).toHaveCount(0);
+  await openRoomMenu(cardC);
+  await expect(cardC.getByRole('menuitem', { name: 'ประชุมออนไลน์' })).toHaveCount(0);
   // the people inside keep talking: the room's chat still goes round
   await roomA.getByRole('button', { name: /^แชทห้องประชุม/ }).click();
   await roomA.getByLabel('ข้อความถึงทุกคนในห้อง').fill('ล็อกไว้ก่อนนะ');
@@ -108,7 +109,7 @@ test('lock the meeting room: people outside knock, someone inside lets them in, 
   await knockB.getByRole('button', { name: 'ไว้ก่อน' }).click();
   await expect(knockA).toHaveCount(0);
   await expect(c.locator('[data-knocked="deny"][data-door="meet"]')).toContainText('คนในห้องประชุมไม่สะดวกตอนนี้');
-  await cardC.getByRole('button', { name: 'เคาะประตู' }).click();
+  await pickRoomItem(cardC, 'เคาะประตู');
   await expect(c.getByText(/เคาะซ้ำได้อีกครั้งใน \d+ วินาที/)).toBeVisible();
 
   // both leave: the room opens by itself and C walks straight in through the door, sitting in the room on the map
@@ -126,9 +127,11 @@ test('lock the meeting room: people outside knock, someone inside lets them in, 
   await expect(lockC).toHaveAttribute('aria-pressed', 'true');
   const cardA = a.locator('.meetcard');
   await expect(cardA.locator('.mc-lock')).toContainText('ล็อกอยู่');
-  await expect(b.locator('.meetcard').getByRole('button', { name: 'ปลดล็อก' })).toHaveCount(0);
-  await cardA.getByRole('button', { name: 'ปลดล็อก' }).click();
+  await openRoomMenu(b.locator('.meetcard'));
+  await expect(b.locator('.meetcard').getByRole('menuitem', { name: 'ปลดล็อก' })).toHaveCount(0);
+  await pickRoomItem(cardA, 'ปลดล็อก');
   await expect(lockC).toHaveAttribute('aria-pressed', 'false');
-  await expect(cardA.getByRole('button', { name: 'ประชุมออนไลน์' })).toBeVisible();
+  await openRoomMenu(cardA);
+  await expect(cardA.getByRole('menuitem', { name: 'ประชุมออนไลน์' })).toBeVisible();
   expect(errors).toEqual([]);
 });
