@@ -351,6 +351,38 @@ function faceYields(a: TileRect, q: TileRect): boolean {
   return f.w === 1;
 }
 
+/**
+ * The wall lines a room shares with the other rooms of a map v2 house (empty for every other house): the tiles both
+ * footprints hold. `except` lists rooms that are going away too, which do not count as neighbours.
+ */
+export function sharedRects(layout: Layout, room: Room, except: readonly number[] = []): TileRect[] {
+  if (!canShare(layout)) return [];
+  const out: TileRect[] = [];
+  for (const q of layout.rooms) {
+    if (q.id === room.id || except.includes(q.id)) continue;
+    const s = sharedWall(room, q);
+    if (s) out.push(s.rect);
+  }
+  return out;
+}
+
+/**
+ * The hand-made doors that leave with a room that is deleted. A door in the room's own walls goes unless another room
+ * still uses it, and a door in a wall the room shares with a neighbour always goes (the neighbour's wall is left whole,
+ * not with a doorway to nowhere; undoing the room brings it back). `also`: rooms deleted in the same step.
+ */
+export function doorsGoingWith(layout: Layout, room: Room, also: readonly number[] = []): ManualDoor[] {
+  const going = [room.id, ...also];
+  const rest = { ...layout, rooms: layout.rooms.filter((q) => !going.includes(q.id)) };
+  const left = derive(rest).doors.filter((q) => q.manual);
+  const lines = sharedRects(layout, room);
+  return (layout.doors ?? []).filter(
+    (d) =>
+      lines.some((l) => overlaps(d, l)) ||
+      (within(d, room) && !left.some((q) => q.x === d.x && q.y === d.y && q.w === d.w && q.h === d.h)),
+  );
+}
+
 /** A room footprint (walls included): size, all on new land, clear of other rooms, corridors and furniture. */
 export function checkRoom(layout: Layout, r: TileRect, decor: readonly Anchor[], ignore?: number): Check {
   if (![r.x, r.y, r.w, r.h].every(isInt)) return no('bad_size');
@@ -831,7 +863,23 @@ export function toggleDoor(layout: Layout, tx: number, ty: number): DoorToggle {
       )
     )
       continue;
-    const r = hit.rect;
+    let r = hit.rect;
+    // a doorway in a wall column two rooms share is a doorway of both: all of its rows must be side-wall rows of each
+    // (the neighbour's corner and north wall rows are not), so it is shifted by one row, or refused
+    if (r.w === 1 && canShare(layout)) {
+      const ok = (c: TileRect) =>
+        layout.rooms.every(
+          (q) =>
+            q === room ||
+            !overlaps(q, c) ||
+            ((c.x === q.x || c.x === q.x + q.w - 1) && c.y >= q.y + 2 && c.y + c.h - 1 <= q.y + q.h - 2),
+        );
+      const fit = [r, { ...r, y: r.y - 1 }, { ...r, y: r.y + 1 }].find(
+        (c) => ok(c) && ty >= c.y && ty < c.y + c.h && c.y >= room.y + 2 && c.y + c.h - 1 <= room.y + room.h - 2,
+      );
+      if (!fit) return { ok: false, reason: 'not_wall' };
+      r = fit;
+    }
     for (let yy = r.y; yy < r.y + r.h; yy++)
       for (let xx = r.x; xx < r.x + r.w; xx++)
         if (d.holes.has(tileKey(xx, yy))) return { ok: false, reason: 'door_exists' };

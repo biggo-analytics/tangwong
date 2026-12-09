@@ -76,6 +76,7 @@ import {
   deskTableInFront,
   deskTopWidth,
   type Emote,
+  doorsGoingWith,
   emptyMusic,
   encodeEmoteRelay,
   encodePenRelay,
@@ -141,6 +142,7 @@ import {
   OP_THROW,
   onDeskTop,
   orphanDoors,
+  overlaps,
   PASS_MS,
   PERMS,
   type PeerInfo,
@@ -182,6 +184,7 @@ import {
   type SpaceServerMsg,
   STALE_MS,
   type Stroke,
+  sharedRects,
   spawnOf,
   TAB_ID_RE,
   type TableConf,
@@ -1507,15 +1510,19 @@ export class SpaceDO extends DurableObject<Env> {
       .map((d) => ({ x: d.x, y: d.y }));
   }
 
-  /** Furniture whose foot stands inside this room's footprint (tiles). */
-  private decorIn(r: TileRect): number[] {
+  /**
+   * Furniture whose foot stands inside this room's footprint (tiles). `keep`: wall lines the room shares with a neighbour
+   * that stays: what stands on one belongs to the neighbour's wall too, so it stays with it.
+   */
+  private decorIn(r: TileRect, keep: readonly TileRect[] = []): number[] {
+    const at = (q: TileRect, tx: number, ty: number) => tx >= q.x && tx < q.x + q.w && ty >= q.y && ty < q.y + q.h;
     return this.sql
       .exec<{ id: number; x: number; y: number }>('SELECT id, x, y FROM decor WHERE gone_with IS NULL')
       .toArray()
       .filter((d) => {
         const tx = Math.floor(d.x / TILE);
         const ty = Math.floor((d.y - 1) / TILE);
-        return tx >= r.x && tx < r.x + r.w && ty >= r.y && ty < r.y + r.h;
+        return at(r, tx, ty) && !keep.some((k) => at(k, tx, ty));
       })
       .map((d) => d.id);
   }
@@ -2432,17 +2439,23 @@ export class SpaceDO extends DurableObject<Env> {
         layout = this.layout();
         const hidden: number[] = [];
         this.ctx.storage.transactionSync(() => {
+          const going = mine.map((r) => r.id);
           for (const room of mine) {
-            hidden.push(...this.decorIn(room));
+            // what stands on a wall line shared with a room that stays belongs to that room's wall too: it stays
+            const keep = sharedRects(layout, room, going);
+            const here = this.decorIn(room, keep);
+            hidden.push(...here);
             this.sql.exec('UPDATE rooms SET deleted_at = ? WHERE id = ?', now, room.id);
             for (const s of wallsOfRoom(layout, room))
               this.sql.exec('UPDATE walls SET gone_with = ? WHERE id = ?', room.id, s.id);
-            for (const id of this.decorIn(room))
-              this.sql.exec('UPDATE decor SET gone_with = ? WHERE id = ?', room.id, id);
-            // the doors cut in its walls go too (they would be left hanging in the open otherwise)
+            for (const id of here) this.sql.exec('UPDATE decor SET gone_with = ? WHERE id = ?', room.id, id);
+            // the doors cut in its walls go too (they would be left hanging in the open otherwise), and so do the doors in
+            // a wall it shares with a room that stays (that room's wall is left whole)
+            const out = new Set(doorsGoingWith(layout, room, going).map((d) => d.id));
             for (const d of layout.doors ?? [])
               if (d.x >= room.x && d.y >= room.y && d.x + d.w <= room.x + room.w && d.y + d.h <= room.y + room.h)
-                this.sql.exec('DELETE FROM doors WHERE id = ?', d.id);
+                out.add(d.id);
+            for (const id of out) this.sql.exec('DELETE FROM doors WHERE id = ?', id);
           }
           for (const r of plan.corridors)
             this.sql.exec('DELETE FROM corridors WHERE x = ? AND y = ? AND w = ? AND h = ?', r.x, r.y, r.w, r.h);
@@ -2512,7 +2525,9 @@ export class SpaceDO extends DurableObject<Env> {
         const c = checkRoomMove(layout, m.id, m.x, m.y, this.anchors());
         if (!c.ok || !old) return this.layoutError(ws, c.ok ? 'missing' : c.reason);
         // the room and the furniture standing in it move together, in one step
-        const moved = this.decorIn(old);
+        // (what stands on a wall line it shares with a neighbour stays with the neighbour)
+        const lines = sharedRects(layout, old);
+        const moved = this.decorIn(old, lines);
         const dx = (m.x - old.x) * TILE;
         const dy = (m.y - old.y) * TILE;
         this.ctx.storage.transactionSync(() => {
@@ -2522,9 +2537,12 @@ export class SpaceDO extends DurableObject<Env> {
           const oy = m.y - old.y;
           for (const s of wallsOfRoom(layout, old))
             this.sql.exec('UPDATE walls SET x = x + ?, y = y + ? WHERE id = ?', ox, oy, s.id);
-          for (const d of layout.doors ?? [])
+          for (const d of layout.doors ?? []) {
             if (d.x >= old.x && d.y >= old.y && d.x + d.w <= old.x + old.w && d.y + d.h <= old.y + old.h)
               this.sql.exec('UPDATE doors SET x = x + ?, y = y + ? WHERE id = ?', ox, oy, d.id);
+            // a doorway cut in the neighbour's wall across the line they shared cannot follow: it closes (the wall is left whole)
+            else if (lines.some((l) => overlaps(d, l))) this.sql.exec('DELETE FROM doors WHERE id = ?', d.id);
+          }
           for (const id of moved) this.sql.exec('UPDATE decor SET x = x + ?, y = y + ? WHERE id = ?', dx, dy, id);
         });
         done('room.move', m.id);
@@ -2538,22 +2556,16 @@ export class SpaceDO extends DurableObject<Env> {
         if (!(await this.closeSetsInRooms([room]))) return this.send(ws, { v: 1, t: 'error', code: 'set_playing' });
         layout = this.layout();
         if (!layout.rooms.some((q) => q.id === room.id)) return this.layoutError(ws, 'missing');
-        const hidden = this.decorIn(room);
+        // what stands on a wall line it shares with a neighbour belongs to the neighbour's wall too: it stays
+        const hidden = this.decorIn(room, sharedRects(layout, room));
         this.sql.exec('UPDATE rooms SET deleted_at = ? WHERE id = ?', now, room.id);
         for (const s of wallsOfRoom(layout, room))
           this.sql.exec('UPDATE walls SET gone_with = ? WHERE id = ?', room.id, s.id);
         for (const id of hidden) this.sql.exec('UPDATE decor SET gone_with = ? WHERE id = ?', room.id, id);
-        // the doors that only stood in this room's walls go with it (a door that another room still uses stays)
-        const left = derive(this.layout()).doors.filter((q) => q.manual);
-        for (const d of layout.doors ?? [])
-          if (
-            d.x >= room.x &&
-            d.y >= room.y &&
-            d.x + d.w <= room.x + room.w &&
-            d.y + d.h <= room.y + room.h &&
-            !left.some((q) => q.x === d.x && q.y === d.y && q.w === d.w && q.h === d.h)
-          )
-            this.sql.exec('UPDATE doors SET gone_with = ? WHERE id = ?', room.id, d.id);
+        // the doors that only stood in this room's walls go with it (a door that another room still uses stays), and so
+        // does every door in a wall it shared with a neighbour: the neighbour's wall is left whole
+        for (const d of doorsGoingWith(layout, room))
+          this.sql.exec('UPDATE doors SET gone_with = ? WHERE id = ?', room.id, d.id);
         done('room.del', room.id);
         if (hidden.length) this.broadcast({ v: 1, t: 'decor.batch', decor: [], gone: hidden });
         return;
