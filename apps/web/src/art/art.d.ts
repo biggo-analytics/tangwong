@@ -134,6 +134,8 @@ export const MAP: {
   readonly spawn: { readonly x: number; readonly y: number };
   /** The whisper room's door and the built-in meeting room's door (null: none), shut to people outside while locked. */
   readonly whisperDoor: Rect;
+  /** A spot of open floor in the middle of the under-house (the side panel's ใต้ถุน row steps there). */
+  readonly under: Rect;
   readonly meetDoor: Rect | null;
 };
 /**

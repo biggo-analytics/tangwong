@@ -85,8 +85,8 @@ it('a house made now has map v2: the view, the welcome and the layout say so, an
   expect(wa.layout?.rooms.filter((r) => r.meet)).toHaveLength(1);
   expect(wa.layout?.rooms.every((r) => !r.owner)).toBe(true);
   // the map's own spawn stays inside the entrance (a house without the wing)
-  expect(MAP_SPAWN.v2.x).toBeGreaterThanOrEqual(384);
-  expect(MAP_SPAWN.v2.x).toBeLessThan(432);
+  expect(MAP_SPAWN.v2.x).toBeGreaterThanOrEqual(336);
+  expect(MAP_SPAWN.v2.x).toBeLessThan(384);
 });
 
 it('an old house (map v1) still has the old furniture, tables and spawn, and its layout and welcome carry no new field the old client does not know', async () => {

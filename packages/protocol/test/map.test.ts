@@ -79,11 +79,11 @@ describe('map versions', () => {
     expect(checkLand(v2, far)).toMatchObject({ ok: false, reason: 'not_connected' });
   });
 
-  it('v2 people arrive inside the house, just under the entrance (x 384..432 in its back wall)', () => {
+  it('v2 people arrive inside the house, just under the entrance (x 336..384 in its back wall)', () => {
     const { x, y } = MAP_SPAWN.v2;
-    expect(x).toBeGreaterThanOrEqual(384);
-    expect(x).toBeLessThan(432);
+    expect(x).toBeGreaterThanOrEqual(336);
+    expect(x).toBeLessThan(384);
     expect(y).toBeGreaterThan(64);
-    expect(y).toBeLessThan(320);
+    expect(y).toBeLessThan(304);
   });
 });

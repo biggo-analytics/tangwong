@@ -1077,7 +1077,7 @@ export class World {
     const r: A.Rect | undefined =
       A.ZONES.find((z) => z.id === id)?.r ??
       this.geoZones.get(id)?.r ??
-      (id === 'yard' ? [300, 370, 90, 40] : id === 'under' ? [380, 190, 80, 60] : undefined);
+      (id === 'yard' ? [300, 370, 90, 40] : id === 'under' ? A.MAP.under : undefined);
     if (!r) return false;
     const lockedByOther = [...this.c.house.ents.values()].some((e) => e.zone === 'whisper' && e.lock);
     if (id === 'whisper' && lockedByOther && this.zone.value.id !== 'whisper') return false;
