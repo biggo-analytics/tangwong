@@ -40,7 +40,9 @@ const at = (id: string, x = 60, y = 2, layout = land, decor: { x: number; y: num
 
 describe('prefab templates', () => {
   it('has the seven templates with the mockup sizes', () => {
-    expect(PREFABS.map((p) => p.id)).toEqual([
+    // (the compact-c mockup adds smaller variants named -c / -cl; the seven real templates come first)
+    const real = PREFABS.filter((p) => !/-cl?$/.test(p.id));
+    expect(real.map((p) => p.id)).toEqual([
       'office-8',
       'private-work',
       'private-rest',
@@ -49,7 +51,7 @@ describe('prefab templates', () => {
       'meeting',
       'bath',
     ]);
-    const floors = PREFABS.map((p) => `${p.w - 2}x${p.h - 3}`);
+    const floors = real.map((p) => `${p.w - 2}x${p.h - 3}`);
     expect(floors).toEqual(['17x11', '9x7', '9x7', '19x7', '12x7', '12x11', '9x5']);
     expect(new Set(PREFABS.map((p) => p.id)).size).toBe(PREFABS.length);
   });

@@ -145,8 +145,11 @@ function paintPlot(plot: Plot, layout: Layout, geo: Derived, img: HTMLImageEleme
   if (faces)
     for (const f of geo.faces) {
       const st = wallStyle(wallOf.get(f.room) ?? 0);
-      for (let tx = f.rect.x; tx < f.rect.x + f.rect.w; tx++) {
-        const end = tx === f.rect.x ? 'L' : tx === f.rect.x + f.rect.w - 1 ? 'R' : 'M';
+      // a face cut short by a neighbour's wall (shared walls) lists the tiles it keeps and how each one ends
+      const cols: { tx: number; end?: keyof typeof END_X }[] =
+        f.tiles ?? Array.from({ length: f.rect.w }, (_, i) => ({ tx: f.rect.x + i }));
+      for (const { tx, end: shared } of cols) {
+        const end = shared ?? (tx === f.rect.x ? 'L' : tx === f.rect.x + f.rect.w - 1 ? 'R' : 'M');
         for (let r = 0; r < FACE_ROWS; r++) {
           const ty = f.rect.y + r;
           if (!inPlot(tx, ty)) continue;

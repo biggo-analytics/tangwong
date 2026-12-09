@@ -51,12 +51,12 @@ import {
   roomVoice,
   roomZone,
   type Status,
+  spawnOf,
   type TableSummary,
   type ThrowItem,
   TILE,
   type TileRect,
   toggleDoor,
-  WING_SPAWN,
   wallAt,
 } from '@tangwong/protocol';
 import * as A from '../art/art.js';
@@ -789,7 +789,7 @@ export class World {
       if (!this.arrived) {
         this.arrived = true;
         if (this.self.x === this.spawnedAt.x && this.self.y === this.spawnedAt.y)
-          Object.assign(this.self, hasWing(c.house.layout.value) ? WING_SPAWN : A.MAP.spawn);
+          Object.assign(this.self, hasWing(c.house.layout.value) ? spawnOf(c.house.layout.value) : A.MAP.spawn);
       }
       this.lastSig = '';
       this.lastState = '';

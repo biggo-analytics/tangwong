@@ -287,6 +287,70 @@ export const FACE_ROWS = 2;
 /** The 2 tiles under a room (outside its footprint) where the tall south wall face stands. */
 export const faceOf = (r: TileRect): TileRect => ({ x: r.x, y: r.y + r.h, w: r.w, h: FACE_ROWS });
 
+/** Rooms of a map v2 house may share one wall (see sharedWall). Every other house keeps rooms strictly apart. */
+const canShare = (layout: Pick<Layout, 'map'>) => mapOf(layout.map) === 'v2';
+/** Fewest tiles of a shared wall line: the two corners and a doorway between them. */
+export const SHARE_MIN = 4;
+
+export interface SharedWall {
+  /** The tiles both footprints hold: one line (a column or a row) of wall, or a single corner tile. */
+  rect: TileRect;
+  /** 'h': a horizontal wall between a room (`up`) and one below it; 'v': a column between neighbours; 'c': one corner tile. */
+  dir: 'h' | 'v' | 'c';
+  /** For 'h': the room whose bottom wall row is the other's top wall row (its south face is replaced by the lower room's). */
+  up?: 'a' | 'b';
+}
+const meet = (a: TileRect, b: TileRect): TileRect | null => {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const w = Math.min(a.x + a.w, b.x + b.w) - x;
+  const h = Math.min(a.y + a.h, b.y + b.h) - y;
+  return w > 0 && h > 0 ? { x, y, w, h } : null;
+};
+/**
+ * Two footprints that overlap may do so only along ONE shared wall line, and only as a whole wall:
+ * - side by side: the last wall column of one is the first wall column of the other (B.x = A.x + A.w - 1), for at
+ *   least SHARE_MIN rows;
+ * - stacked: the bottom wall row of the upper room is the top wall row of the lower one (B.y = A.y + A.h - 1), for at
+ *   least SHARE_MIN columns; the lower room's own north wall takes the place of the upper room's outside south face;
+ * - at the point where four rooms meet, a corner tile of one is the opposite corner tile of another.
+ * Any other overlap (floor into floor, a wall through a room, a column of 2) is not a shared wall.
+ */
+export function sharedWall(a: TileRect, b: TileRect): SharedWall | null {
+  const o = meet(a, b);
+  if (!o) return null;
+  if (o.w === 1 && o.h === 1) {
+    const aR = a.x + a.w - 1 === o.x;
+    const bR = b.x + b.w - 1 === o.x;
+    const aL = a.x === o.x;
+    const bL = b.x === o.x;
+    const aB = a.y + a.h - 1 === o.y;
+    const bB = b.y + b.h - 1 === o.y;
+    const aT = a.y === o.y;
+    const bT = b.y === o.y;
+    // opposite corners (a's right/bottom corner is b's left/top corner and the like)
+    return (aR && bL && ((aB && bT) || (aT && bB))) || (aL && bR && ((aB && bT) || (aT && bB)))
+      ? { rect: o, dir: 'c' }
+      : null;
+  }
+  if (o.w === 1 && o.h >= SHARE_MIN && (a.x + a.w - 1 === b.x || b.x + b.w - 1 === a.x)) return { rect: o, dir: 'v' };
+  if (o.h === 1 && o.w >= SHARE_MIN) {
+    if (a.y + a.h - 1 === b.y) return { rect: o, dir: 'h', up: 'a' };
+    if (b.y + b.h - 1 === a.y) return { rect: o, dir: 'h', up: 'b' };
+  }
+  return null;
+}
+/** May `q`'s footprint stand where room `a`'s 2-row outside face would be? Only where q's wall takes its place. */
+function faceYields(a: TileRect, q: TileRect): boolean {
+  const s = sharedWall(a, q);
+  if (!s) return false;
+  const f = meet(faceOf(a), q);
+  if (!f) return true;
+  // stacked: the lower room's north wall and floor stand under the upper room's bottom wall, whole columns
+  if (s.dir === 'h' && s.up === 'a') return true;
+  return f.w === 1;
+}
+
 /** A room footprint (walls included): size, all on new land, clear of other rooms, corridors and furniture. */
 export function checkRoom(layout: Layout, r: TileRect, decor: readonly Anchor[], ignore?: number): Check {
   if (![r.x, r.y, r.w, r.h].every(isInt)) return no('bad_size');
@@ -294,12 +358,21 @@ export function checkRoom(layout: Layout, r: TileRect, decor: readonly Anchor[],
   if (r.w > ROOM_MAX.w || r.h > ROOM_MAX.h) return no('too_big');
   if (layout.rooms.filter((q) => q.id !== ignore).length >= MAX_ROOMS) return no('limit');
   if (!everyTileOnPlot(layout, r)) return no('no_land');
-  if (layout.rooms.some((q) => q.id !== ignore && overlaps(r, q))) return no('overlap');
+  const share = canShare(layout);
+  if (layout.rooms.some((q) => q.id !== ignore && overlaps(r, q) && !(share && sharedWall(r, q)))) return no('overlap');
   if (decor.some((d) => anchorIn(d, r))) return no('has_decor');
   // the tall face under the south wall is reserved too: land, no other room (or its face) and no furniture
   const face = faceOf(r);
   if (!everyTileOnPlot(layout, face)) return no('no_face');
-  if (layout.rooms.some((q) => q.id !== ignore && (overlaps(face, q) || overlaps(faceOf(q), r)))) return no('no_face');
+  if (
+    layout.rooms.some(
+      (q) =>
+        q.id !== ignore &&
+        ((overlaps(face, q) && !(share && faceYields(r, q))) ||
+          (overlaps(faceOf(q), r) && !(share && faceYields(q, r)))),
+    )
+  )
+    return no('no_face');
   if (decor.some((d) => anchorIn(d, face))) return no('no_face');
   return OK;
 }
@@ -618,7 +691,7 @@ export interface Derived {
   /** Is this tile land (the first house's map or a plot)? */
   isLand(tx: number, ty: number): boolean;
   /** The tall outside face under each room's south wall (tiles), whatever is solid of it or not. */
-  faces: { room: number; rect: TileRect }[];
+  faces: { room: number; rect: TileRect; tiles?: { tx: number; end: 'L' | 'M' | 'R' | 'S' }[] }[];
   /** Every north and south doorway cut into 2-tile automatic doors. */
   autoDoors: AutoDoor[];
 }
@@ -739,6 +812,20 @@ export function toggleDoor(layout: Layout, tx: number, ty: number): DoorToggle {
   for (const room of layout.rooms) {
     const hit = wallDoorRect(room, tx, ty);
     if (!hit) continue;
+    // a doorway in a wall shared with the room below is cut by the lower room's north wall (2 rows), not by this one
+    if (
+      canShare(layout) &&
+      hit.side === 's' &&
+      layout.rooms.some(
+        (q) =>
+          q !== room &&
+          sharedWall(room, q)?.dir === 'h' &&
+          q.y === room.y + room.h - 1 &&
+          tx >= q.x + 1 &&
+          tx <= q.x + q.w - 2,
+      )
+    )
+      continue;
     const r = hit.rect;
     for (let yy = r.y; yy < r.y + r.h; yy++)
       for (let xx = r.x; xx < r.x + r.w; xx++)
@@ -849,17 +936,14 @@ export function derive(layout: Layout, opts: DeriveOptions = {}): Derived {
   const shut = (d: { side: Door['side']; inner?: boolean }) =>
     !!opts.closed && !d.inner && (d.side === 'n' || d.side === 's');
 
+  // pass 1: every room's doorways (a doorway in a wall two rooms share opens both, so all holes are known first)
+  const doorsBy = new Map<number, Door[]>();
   for (const room of layout.rooms) {
-    const { x, y, w, h } = room;
     const rd = doorsOf(room, layout.corridors);
-    const hole = new Set<string>();
     for (const d of rd)
       if (!shut(d))
         for (let ty = d.y; ty < d.y + d.h; ty++)
-          for (let tx = d.x; tx < d.x + d.w; tx++) {
-            hole.add(tileKey(tx, ty));
-            holes.set(tileKey(tx, ty), d.corridor);
-          }
+          for (let tx = d.x; tx < d.x + d.w; tx++) holes.set(tileKey(tx, ty), d.corridor);
     // doors opened by hand
     const part = wallsOfRoom(layout, room);
     for (const m of layout.doors ?? []) {
@@ -880,11 +964,34 @@ export function derive(layout: Layout, opts: DeriveOptions = {}): Derived {
       });
       if (!shut({ side: hit?.side ?? 'n', inner: !!inner }))
         for (let ty = m.y; ty < m.y + m.h; ty++)
-          for (let tx = m.x; tx < m.x + m.w; tx++) {
-            hole.add(tileKey(tx, ty));
+          for (let tx = m.x; tx < m.x + m.w; tx++)
             if (!holes.has(tileKey(tx, ty))) holes.set(tileKey(tx, ty), -room.id);
-          }
     }
+    doorsBy.set(room.id, rd);
+  }
+
+  // rooms that share a wall (map v2 only; always empty for a house whose rooms keep apart)
+  const shares: { a: Room; b: Room; s: SharedWall }[] = [];
+  if (canShare(layout))
+    for (let i = 0; i < layout.rooms.length; i++)
+      for (let j = i + 1; j < layout.rooms.length; j++) {
+        const s = sharedWall(layout.rooms[i]!, layout.rooms[j]!);
+        if (s) shares.push({ a: layout.rooms[i]!, b: layout.rooms[j]!, s });
+      }
+  // a column of the outside face that a neighbour's wall takes over is not part of this room's face
+  const inRoom = (q: TileRect, tx: number, ty: number) => tx >= q.x && tx < q.x + q.w && ty >= q.y && ty < q.y + q.h;
+  const faceShown = (room: Room, tx: number) => {
+    const f = faceOf(room);
+    return !shares.some(({ a, b }) => {
+      const q = a === room ? b : b === room ? a : null;
+      return !!q && (inRoom(q, tx, f.y) || inRoom(q, tx, f.y + 1));
+    });
+  };
+
+  for (const room of layout.rooms) {
+    const { x, y, w, h } = room;
+    const rd = doorsBy.get(room.id)!;
+    const part = wallsOfRoom(layout, room);
     doors.push(...rd);
     // automatic doors: each north or south doorway in 2-tile units (a lone last tile overlaps the unit before it)
     const autoHere: AutoDoor[] = [];
@@ -909,7 +1016,23 @@ export function derive(layout: Layout, opts: DeriveOptions = {}): Derived {
     // the tall outside face under the south wall: solid, except across a doorway (the door is solid when it is shut) and
     // where a narrow corridor runs through (people must still be able to walk it)
     const face = faceOf(room);
-    faces.push({ room: room.id, rect: face });
+    const shown = (tx: number) => faceShown(room, tx);
+    // with shared walls the face may be cut short or meet the face of the room beside it (the same tiles of the same
+    // rows): list the tiles drawn and how each ends. A tile two faces both stand on belongs to the first room.
+    const tiles: { tx: number; end: 'L' | 'M' | 'R' | 'S' }[] = [];
+    if (shares.length) {
+      const at = (t: number) =>
+        layout.rooms.filter((q) => q.y + q.h === room.y + room.h && t >= q.x && t < q.x + q.w && faceShown(q, t));
+      for (let tx = face.x; tx < face.x + face.w; tx++) {
+        if (!shown(tx)) continue;
+        const both = at(tx);
+        if (both[0] !== room) continue;
+        const l = both.length > 1 ? at(tx - 1).length > 0 : tx > face.x && shown(tx - 1);
+        const r = both.length > 1 ? at(tx + 1).length > 0 : tx < face.x + face.w - 1 && shown(tx + 1);
+        tiles.push({ tx, end: l && r ? 'M' : l ? 'R' : r ? 'L' : 'S' });
+      }
+    }
+    faces.push({ room: room.id, rect: face, ...(shares.length ? { tiles } : {}) });
     const gate = new Set<number>();
     for (const q of autoHere) if (q.side === 's') for (let tx = q.x; tx < q.x + q.w; tx++) gate.add(tx);
     let run = -1;
@@ -921,11 +1044,11 @@ export function derive(layout: Layout, opts: DeriveOptions = {}): Derived {
       const narrow = layout.corridors.some(
         (c) => Math.min(c.w, c.h) < 4 && tx >= c.x && tx < c.x + c.w && c.y < face.y + FACE_ROWS && c.y + c.h > face.y,
       );
-      if (gate.has(tx) || narrow) flush(tx);
+      if (gate.has(tx) || narrow || !shown(tx)) flush(tx);
       else if (run < 0) run = tx;
     }
     flush(face.x + face.w);
-    const solid = (tx: number, ty: number) => !hole.has(tileKey(tx, ty));
+    const solid = (tx: number, ty: number) => !holes.has(tileKey(tx, ty));
     const n0: [number, number][] = [];
     const left: [number, number][] = [];
     const right: [number, number][] = [];
@@ -969,12 +1092,12 @@ export function derive(layout: Layout, opts: DeriveOptions = {}): Derived {
       ty >= y &&
       ty < y + h &&
       (tx === x || tx === x + w - 1 || ty <= y + 1 || ty === y + h - 1);
-    const isW = (tx: number, ty: number) => !hole.has(tileKey(tx, ty)) && (ring(tx, ty) || mine.has(tileKey(tx, ty)));
+    const isW = (tx: number, ty: number) => !holes.has(tileKey(tx, ty)) && (ring(tx, ty) || mine.has(tileKey(tx, ty)));
     const ih: [number, number][] = [];
     const iv: [number, number][] = [];
     for (const sg of part)
       for (const [tx, ty] of tilesOf(sg)) {
-        if (hole.has(tileKey(tx, ty))) continue;
+        if (holes.has(tileKey(tx, ty))) continue;
         if (wallDir(sg) === 'h') {
           const l = isW(tx - 1, ty);
           const r = isW(tx + 1, ty);
@@ -1002,6 +1125,34 @@ export function derive(layout: Layout, opts: DeriveOptions = {}): Derived {
       r: [inner.x * TILE, inner.y * TILE, inner.w * TILE, inner.h * TILE],
       room: room.id,
     });
+  }
+  // a wall tile that two rooms both hold is one tile: the north wall's piece wins over the bottom wall's, that over the
+  // side wall's; a row piece ends where the wall of either room ends, so it runs on across the room line
+  if (shares.length) {
+    const rank: Record<WallPart, number> = { n0: 0, n1: 1, bot: 2, side: 3, ih: 4, iv: 4 };
+    const horiz = new Set<string>();
+    for (const t of walls) if (t.part === 'n0' || t.part === 'n1' || t.part === 'bot') horiz.add(tileKey(t.tx, t.ty));
+    const first = new Map<string, number>();
+    const keep: WallTile[] = [];
+    for (const t of walls) {
+      const k = tileKey(t.tx, t.ty);
+      const at = first.get(k);
+      if (at === undefined) {
+        first.set(k, keep.length);
+        keep.push(t);
+      } else if (rank[t.part] < rank[keep[at]!.part]) keep[at] = t;
+    }
+    const dup = new Set<string>();
+    for (const { s } of shares) for (const [tx, ty] of tilesOf(s.rect)) dup.add(tileKey(tx, ty));
+    walls.length = 0;
+    for (const t of keep) {
+      const k = tileKey(t.tx, t.ty);
+      if (dup.has(k) && (t.part === 'n0' || t.part === 'n1' || t.part === 'bot')) {
+        const l = horiz.has(tileKey(t.tx - 1, t.ty));
+        const r = horiz.has(tileKey(t.tx + 1, t.ty));
+        walls.push({ ...t, end: l && r ? 'M' : l ? 'R' : r ? 'L' : 'S' });
+      } else walls.push(t);
+    }
   }
   return { bounds: b, rooms, walls, doors, holes, solids, zones, isLand, faces, autoDoors };
 }
