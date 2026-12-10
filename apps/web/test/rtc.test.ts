@@ -72,7 +72,12 @@ function setup(mySid: number) {
     onRtc: undefined as ((from: number, data: RtcSignal) => void) | undefined,
     onLeave: undefined as ((sid: number) => void) | undefined,
   };
-  const media = { micTrack: null, camTrack: null, screenTrack: null, onTracks: undefined };
+  const media = {
+    micTrack: null as MediaStreamTrack | null,
+    camTrack: null,
+    screenTrack: null,
+    onTracks: undefined as (() => void) | undefined,
+  };
   const mesh = new Mesh(house as unknown as HouseSession, media as unknown as LocalMedia);
   const signalFrom = async (from: number, data: RtcSignal) => {
     house.onRtc!(from, data);
@@ -414,6 +419,72 @@ describe('Mesh: connection generations and links stuck connecting', () => {
     expect(FakePC.all).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(CONNECT_MS[1] + 10);
     expect(sent.filter((m) => m.t === 'rtc' && m.data.kind === 'hi')).toHaveLength(2);
+  });
+
+  describe('quiet healing', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it('plays a voice again when the system pauses it', () => {
+      class FakeAudio extends EventTarget {
+        static all: FakeAudio[] = [];
+        autoplay = false;
+        muted = false;
+        volume = 1;
+        srcObject: unknown = null;
+        paused = true;
+        plays = 0;
+        constructor() {
+          super();
+          FakeAudio.all.push(this);
+        }
+        play() {
+          this.plays++;
+          return Promise.resolve();
+        }
+        remove() {}
+      }
+      vi.stubGlobal('Audio', FakeAudio);
+      const { mesh } = setup(1);
+      mesh.update(new Set([2]), new Set([2]));
+      FakePC.all[0]!.connectionState = 'connected'; // a link that works is not rebuilt meanwhile
+      const el = FakeAudio.all[0]!;
+      el.srcObject = {}; // the voice has arrived
+      el.dispatchEvent(new Event('pause')); // the system paused it (a call, another app took the speakers)
+      expect(el.plays).toBe(1);
+      vi.advanceTimersByTime(5100); // the quiet look every few seconds finds it still paused as well
+      expect(el.plays).toBeGreaterThan(1);
+      mesh.closeAll();
+    });
+
+    it('gives a sender its mic track again when the first replaceTrack failed', async () => {
+      const { mesh, media } = setup(1);
+      mesh.update(new Set([2]), new Set([2]));
+      FakePC.all[0]!.connectionState = 'connected';
+      const tx = FakePC.all[0]!.getTransceivers()[0] as {
+        sender: { track: unknown; replaceTrack: (t: unknown) => Promise<void> };
+      };
+      let fail = true;
+      tx.sender.replaceTrack = async (t) => {
+        if (fail) throw new Error('InvalidModificationError');
+        tx.sender.track = t;
+      };
+      const mic = { kind: 'audio' };
+      media.micTrack = mic as never;
+      media.onTracks?.(); // the world announces a new mic track: the swap fails
+      await vi.advanceTimersByTimeAsync(10);
+      expect(tx.sender.track).toBeNull();
+      fail = false;
+      await vi.advanceTimersByTimeAsync(5100); // the quiet look puts it right
+      expect(tx.sender.track).toBe(mic);
+      mesh.closeAll();
+    });
+  });
+
+  it('knows which peers it holds a link to', () => {
+    const { mesh } = setup(1);
+    mesh.update(new Set([2, 3]), new Set([2, 3]));
+    expect([...mesh.linked()].sort()).toEqual([2, 3]);
   });
 });
 

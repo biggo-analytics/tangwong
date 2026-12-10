@@ -16,6 +16,9 @@ const REBUILD_GAP_MS = 5000;
  */
 export const CONNECT_MS = [4000, 8000, 15000] as const;
 
+/** How often {@link Mesh.heal} looks for a paused voice or a sender that lost its track. */
+const HEAL_MS = 5000;
+
 const newGen = () => 1 + Math.floor(Math.random() * 0x7ffffffe);
 
 /** The DTLS fingerprint in an SDP: a new one means the offer comes from a new connection, not the one we hold. */
@@ -74,6 +77,7 @@ export class Mesh {
   /** The signals not handled yet, in order (see the constructor). */
   private signals: Promise<void> = Promise.resolve();
   private host: HTMLElement;
+  private healTimer: ReturnType<typeof setInterval> | null = null;
   private muted = false;
   private talkers = new Set<number>();
   /** Replaced with TURN-capable servers from the API when the house has them. */
@@ -97,6 +101,70 @@ export class Mesh {
     this.host.className = 'rtc-audio';
     this.host.hidden = true;
     document.body.append(this.host);
+    // a quiet look every few seconds (also in a hidden tab, where it is merely slower): see heal()
+    this.healTimer = setInterval(() => this.heal(), HEAL_MS);
+  }
+
+  /** The people I hold a link to (wanted or not), so the cap can keep the links that already work. */
+  linked(): ReadonlySet<number> {
+    return new Set(this.links.keys());
+  }
+
+  /**
+   * Things that go wrong without any event telling us: the system paused an <audio> (a call, another app took the
+   * speakers, a phone locked), or a replaceTrack failed once and the sender still holds an old track.
+   * Both are put right here, quietly.
+   */
+  heal() {
+    for (const l of this.links.values()) {
+      if (l.audio.srcObject && l.audio.paused) void l.audio.play().catch(() => undefined);
+      this.syncLink(l);
+    }
+  }
+
+  /** One line per peer for the "voice check" readout: link state, bytes and sound received, playback state. */
+  async check(): Promise<
+    {
+      sid: number;
+      state: string;
+      ice: string;
+      bytes: number;
+      energy: number;
+      paused: boolean;
+      muted: boolean;
+      volume: number;
+      sending: string;
+    }[]
+  > {
+    const out = [];
+    for (const l of this.links.values()) {
+      let bytes = 0;
+      let energy = 0;
+      try {
+        const rx = l.pc.getTransceivers()[0]?.receiver;
+        (await rx?.getStats())?.forEach((r) => {
+          if (r.type === 'inbound-rtp') {
+            if (typeof r.bytesReceived === 'number') bytes = r.bytesReceived;
+            if (typeof r.totalAudioEnergy === 'number') energy = r.totalAudioEnergy;
+          }
+        });
+      } catch {
+        // stats are optional
+      }
+      const tr = l.pc.getTransceivers()[0]?.sender.track;
+      out.push({
+        sid: l.sid,
+        state: l.pc.connectionState,
+        ice: l.pc.iceConnectionState ?? '',
+        bytes,
+        energy: Math.round(energy * 1000) / 1000,
+        paused: l.audio.paused,
+        muted: l.audio.muted,
+        volume: l.audio.volume,
+        sending: tr ? `${tr.readyState}${tr.enabled ? '' : ',off'}${tr.muted ? ',muted' : ''}` : 'none',
+      });
+    }
+    return out;
   }
 
   get mySid() {
@@ -147,6 +215,8 @@ export class Mesh {
 
   closeAll() {
     this.watchLevels(false);
+    if (this.healTimer) clearInterval(this.healTimer);
+    this.healTimer = null;
     for (const sid of [...this.links.keys()]) this.drop(sid, true);
     this.host.remove();
   }
@@ -225,6 +295,10 @@ export class Mesh {
     const pc = new RTCPeerConnection({ iceServers: this.iceServers });
     const audio = new Audio();
     audio.autoplay = true;
+    // nobody pauses a voice on purpose: a pause is the system taking the speakers (a call, another app), so start again
+    audio.addEventListener('pause', () => {
+      if (audio.srcObject && this.links.get(sid)?.audio === audio) void audio.play().catch(() => undefined);
+    });
     audio.muted = this.muted && !this.talkers.has(sid);
     this.host.append(audio);
     const link: Link = { sid, pc, offerer, pendingIce: [], audio, gen: offerer ? newGen() : gen };

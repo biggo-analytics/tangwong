@@ -17,6 +17,7 @@ import { MusicPlayer } from '../lib/music';
 import { Mesh } from '../lib/rtc';
 import { forgetHouse, knownHouses, me, mode, navigate, rememberHouse, setMode, toast } from '../lib/store';
 import { fmt, storeGet, storeSet } from '../lib/util';
+import { mountVoiceCheck } from '../lib/voicecheck';
 import { clearDecorUndo, decorResultToast } from '../world/decor-tools';
 import { type Activity, EMOJI, HAMMOCK, ITEMS, type MeetMarks, STATUS_HEX, STATUS_TEXT, World } from '../world/engine';
 import { ensurePerson, pidOf } from '../world/people';
@@ -67,6 +68,9 @@ const loadLabel = (): string => {
   return saved && saved.until > Date.now() ? saved.text : '';
 };
 type ModalName = 'games' | 'sched' | 'league' | 'board' | 'invite' | 'members' | 'tables' | 'break' | 'help' | null;
+
+/** Fetch the relay passwords again this often (the house hands out ones that last 12 hours). */
+const ICE_REFRESH_MS = 2 * 3600_000;
 
 type PopName = 'emote' | 'throw' | 'more' | 'voice' | 'bell' | 'status' | null;
 
@@ -495,12 +499,18 @@ function HouseShell({ view }: { view: HouseView }) {
     setWorld(w);
     w.start();
     void refreshChips();
-    api
-      .ice(view.id)
-      .then((servers) => {
-        mesh.iceServers = servers;
-      })
-      .catch(() => undefined);
+    // The relay (TURN) passwords are short-lived. Every new link is made with whatever the mesh holds, so keep it fresh:
+    // a long session would otherwise rebuild a dropped link with passwords that ran out hours ago.
+    const loadIce = () =>
+      api
+        .ice(view.id)
+        .then((servers) => {
+          mesh.iceServers = servers;
+        })
+        .catch(() => undefined);
+    void loadIce();
+    const iceTimer = setInterval(loadIce, ICE_REFRESH_MS);
+    const stopCheck = mountVoiceCheck(mesh, media);
     const chipTimer = setInterval(refreshChips, 30_000);
     const unlock = () => mesh.resumeAudio();
     addEventListener('pointerdown', unlock);
@@ -510,6 +520,7 @@ function HouseShell({ view }: { view: HouseView }) {
       house.wake(awayMs, frozen);
       void media.refreshMic();
       mesh.resumeAudio();
+      void loadIce();
     };
     const onVisible = () => {
       if (document.hidden) {
@@ -534,8 +545,17 @@ function HouseShell({ view }: { view: HouseView }) {
     document.addEventListener('visibilitychange', onVisible);
     addEventListener('online', onReturn);
     addEventListener('pageshow', onShow);
+    // coming back to the window (not only the tab) is a moment to put audio right: another app may have had the speakers
+    const onFocus = () => {
+      void media.refreshMic();
+      mesh.resumeAudio();
+    };
+    addEventListener('focus', onFocus);
     return () => {
       clearInterval(chipTimer);
+      clearInterval(iceTimer);
+      stopCheck();
+      removeEventListener('focus', onFocus);
       removeEventListener('pointerdown', unlock);
       document.removeEventListener('visibilitychange', onVisible);
       removeEventListener('online', onReturn);

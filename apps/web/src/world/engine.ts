@@ -95,7 +95,7 @@ import { type Box, type BoxPiece, boxOf, pickInBox } from './boxselect';
 import { deleteDecor } from './decor-tools';
 import { DESK_PUSH_MS, walksIntoChair } from './desk-walk';
 import { DOOR_SHEET, DoorArt } from './door-art';
-import { hearsByPlace } from './hearing';
+import { capWanted, hearsByPlace } from './hearing';
 import { loadRooms, type PlotArt, paintOpening, paintPlots } from './layout';
 import { ensurePerson, pidOf } from './people';
 import { pickPiece } from './pick';
@@ -4397,12 +4397,16 @@ export class World {
     }
     // A P2P mesh gets heavy past ~8 links: keep screen sharers first, then the nearest people.
     if (wanted.size > MAX_MEDIA_LINKS) {
-      const rank = (sid: number) => {
-        const e = this.c.house.ents.get(sid)!;
-        return (e.share ? 0 : 1e6) + Math.hypot(e.x - me.x, e.y - me.y);
-      };
-      const keep = [...wanted].sort((a, b) => rank(a) - rank(b)).slice(0, MAX_MEDIA_LINKS);
-      if (this.capped.value !== wanted.size - keep.length) this.capped.value = wanted.size - keep.length;
+      const keep = capWanted(
+        wanted,
+        (sid) => {
+          const e = this.c.house.ents.get(sid)!;
+          return { sharing: !!e.share, dist: Math.hypot(e.x - me.x, e.y - me.y) };
+        },
+        this.c.mesh.linked(),
+        MAX_MEDIA_LINKS,
+      );
+      if (this.capped.value !== wanted.size - keep.size) this.capped.value = wanted.size - keep.size;
       wanted.clear();
       for (const sid of keep) wanted.add(sid);
     } else if (this.capped.value !== 0) this.capped.value = 0;
