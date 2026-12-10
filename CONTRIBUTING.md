@@ -72,6 +72,7 @@ git clone https://github.com/biggo-analytics/tangwong.git   # ผู้ที่
 cd tangwong
 pnpm install
 pnpm art                                                     # คัดลอกภาพจาก tangwong-art (ต้องมีสิทธิ์อ่าน)
+                                                             # ไม่มีสิทธิ์: pnpm art --placeholders
 cp apps/worker/.dev.vars.example apps/worker/.dev.vars
 node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 # นำค่าที่ได้ไปใส่เป็น SESSION_SECRET ใน apps/worker/.dev.vars
@@ -92,23 +93,18 @@ pnpm dev                                                     # http://localhost:
 2. ดึงเฉพาะโฟลเดอร์ `app/` ของ commit นั้นมาไว้ที่ `.art-cache/tangwong-art`
 3. คัดลอกเฉพาะไฟล์ภาพ (`.png`, `.webp`, `.jpg`, `.jpeg`, `.gif`, `.ico`) ไปยังพาธเดียวกันใน repository นี้ ไฟล์ที่ไม่ใช่ภาพจะไม่ถูกคัดลอก และไฟล์ที่ git ติดตามอยู่จะไม่ถูกเขียนทับ
 
-| คำสั่ง                | ผล                                                                      |
-| ------------------- | ----------------------------------------------------------------------- |
-| `pnpm art`          | คัดลอกภาพตาม commit ใน `art.lock` ทำหลัง clone และทุกครั้งที่ `art.lock` เปลี่ยน |
-| `pnpm art --check`  | ตรวจว่ามีภาพครบโดยไม่คัดลอก หากขาดจะแสดงรายการไฟล์และจบด้วยรหัส 1              |
-| `pnpm art --update` | เลื่อน `art.lock` ไปที่ `main` ล่าสุดของ tangwong-art แล้วคัดลอก                |
+| คำสั่ง                      | ผล                                                                      |
+| ------------------------- | ----------------------------------------------------------------------- |
+| `pnpm art`                | คัดลอกภาพตาม commit ใน `art.lock` ทำหลัง clone และทุกครั้งที่ `art.lock` เปลี่ยน |
+| `pnpm art --check`        | ตรวจว่ามีภาพครบโดยไม่คัดลอก หากขาดจะแสดงรายการไฟล์และจบด้วยรหัส 1              |
+| `pnpm art --update`       | เลื่อน `art.lock` ไปที่ `main` ล่าสุดของ tangwong-art แล้วคัดลอก                |
+| `pnpm art --placeholders` | ไม่ต้องมีสิทธิ์: วาดภาพตัวแทนขนาดตรงกันให้ทุกไฟล์ที่ขาด (ดูด้านล่าง)                    |
 
 การยืนยันตัวตนใช้ข้อมูลที่ git มีอยู่แล้ว เช่น หลัง `gh auth login` (หาก git ยังถามรหัสผ่าน ให้รัน `gh auth setup-git`) หากมี clone ของ tangwong-art อยู่แล้ว ให้ชี้ด้วยตัวแปร `TANGWONG_ART_DIR`
 
-**ผู้ที่ไม่มีสิทธิ์อ่าน tangwong-art** ซึ่งในขณะนี้รวมถึงผู้ร่วมพัฒนาภายนอกทุกคน จะรัน `pnpm art` ไม่สำเร็จ จึงยังสร้างหน้าเว็บฉบับเต็มไม่ได้ ตารางนี้สรุปสิ่งที่ทำได้
+**ผู้ที่ไม่มีสิทธิ์อ่าน tangwong-art** ซึ่งในขณะนี้รวมถึงผู้ร่วมพัฒนาภายนอกทุกคน จะรัน `pnpm art` ไม่สำเร็จ ให้รัน `pnpm art --placeholders` แทน คำสั่งนี้วาดภาพตารางหมากรุกสีเทาโปร่งแสงขนาดตรงกันให้ทุกภาพที่ระบุใน [`art.manifest`](art.manifest) จึงรัน `pnpm dev`, `pnpm test` และ `pnpm e2e` ได้ครบ แต่บ้าน ตัวละคร และเฟอร์นิเจอร์จะเป็นสี่เหลี่ยมสีเทา รายละเอียดอยู่ใน [`docs/art.md`](docs/art.md#ผู้ที่ไม่มีสิทธิ์เข้าถึงภาพ)
 
-| ทำได้โดยไม่มีภาพ                                                                   | ต้องมีภาพ                                                           |
-| ------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `pnpm install`, `pnpm lint`, `pnpm typecheck`                                   | `pnpm dev`, `pnpm start` และ `pnpm build`                         |
-| test ของแพ็กเกจเกม `protocol` และ `meeting`: `pnpm --filter "./packages/*" test` | test ของ `apps/web` (ซึ่ง build หน้าเว็บด้วย) จึงรวมถึง `pnpm test` ทั้งชุด |
-| test ของ Worker: `pnpm --filter @tangwong/worker test`                          | `pnpm e2e`                                                        |
-
-CI ของ PR ที่มาจาก fork จะไม่ผ่านที่ขั้น "Fetch the art" ของ job `check` เพราะ GitHub ไม่ส่ง secret ให้ workflow ของ fork ผู้รีวิวจะทดสอบโค้ดในเครื่องแทน และอาจย้าย commit ของคุณไปยัง branch ใน repository นี้เพื่อให้ CI รันได้ โดย commit ยังคงระบุคุณเป็นผู้เขียน
+CI ของ PR ที่มาจาก fork ทำแบบเดียวกัน GitHub ไม่ส่ง secret ให้ workflow ของ fork job `check` และ `e2e` จึง build และ test ด้วยภาพตัวแทน และไม่มี preview ผู้รีวิวจะตรวจหน้าตาของการเปลี่ยนแปลงกับภาพจริงก่อน merge
 
 **การเพิ่มหรือเปลี่ยนภาพ** (สำหรับผู้มีสิทธิ์เขียน tangwong-art)
 
@@ -125,7 +121,7 @@ CI ของ PR ที่มาจาก fork จะไม่ผ่านที�
 ใช้ได้โดยไม่ต้องติดตั้งเครื่องมือในเครื่อง
 
 1. ที่หน้า repository (หรือ fork ของคุณ) เลือก Code → Codespaces → Create codespace
-2. [`.devcontainer`](.devcontainer/devcontainer.json) ติดตั้ง Node 22 และ pnpm รัน `pnpm install` และพยายามรัน `pnpm art` (ไม่สำเร็จหากไม่มีสิทธิ์อ่าน tangwong-art) จากนั้นสร้าง `apps/worker/.dev.vars` พร้อม `SESSION_SECRET` ใหม่ และเพิ่มที่อยู่ของ Codespace ใน `ALLOWED_ORIGINS`
+2. [`.devcontainer`](.devcontainer/devcontainer.json) ติดตั้ง Node 22 และ pnpm รัน `pnpm install` และพยายามรัน `pnpm art` (หากไม่มีสิทธิ์อ่าน tangwong-art จะวาดภาพตัวแทนแทน) จากนั้นสร้าง `apps/worker/.dev.vars` พร้อม `SESSION_SECRET` ใหม่ และเพิ่มที่อยู่ของ Codespace ใน `ALLOWED_ORIGINS`
 3. รัน `pnpm dev` แล้วเปิดพอร์ต 5173 จากแท็บ Ports
 
 - หากต้องการให้ผู้อื่นทดลองด้วย ให้คลิกขวาที่พอร์ต → Port Visibility → Public และเปลี่ยนกลับเมื่อเลิกใช้
@@ -134,10 +130,10 @@ CI ของ PR ที่มาจาก fork จะไม่ผ่านที�
 
 ### Fork หรือ branch
 
-| ผู้ร่วมพัฒนา                       | ทำงานที่                 | CI และ preview                                                                                     |
-| ------------------------------ | ---------------------- | -------------------------------------------------------------------------------------------------- |
-| ผู้มีสิทธิ์ write ใน repository (ทีม) | branch ใน repository นี้ | CI ครบทุกขั้น และได้ preview อัตโนมัติ                                                                    |
-| ผู้ร่วมพัฒนาภายนอก                 | fork ของตนเอง          | fork ไม่ได้รับ secret ของ CI จึงดึงภาพไม่ได้ `check` และ `e2e` จะไม่ผ่าน และไม่มี preview ผู้รีวิวทดสอบในเครื่องแทน |
+| ผู้ร่วมพัฒนา                       | ทำงานที่                 | CI และ preview                                                                                  |
+| ------------------------------ | ---------------------- | ----------------------------------------------------------------------------------------------- |
+| ผู้มีสิทธิ์ write ใน repository (ทีม) | branch ใน repository นี้ | CI ครบทุกขั้น และได้ preview อัตโนมัติ                                                                 |
+| ผู้ร่วมพัฒนาภายนอก                 | fork ของตนเอง          | fork ไม่ได้รับ secret ของ CI `check` และ `e2e` จึงรันด้วยภาพตัวแทน และไม่มี preview ผู้รีวิวตรวจหน้าตาในเครื่อง |
 
 ## 3. Branch และ commit
 
@@ -164,7 +160,7 @@ pnpm e2e --project=chrome                     # เมื่อแก้ UI, Web
 ```
 
 - `pnpm test` รัน unit test และ integration test ของทุกแพ็กเกจพร้อมวัด coverage หาก coverage ต่ำกว่าเกณฑ์ใน `vitest.config.ts` ของแพ็กเกจนั้น test จะไม่ผ่าน (ดู [`docs/testing.md`](docs/testing.md))
-- test ของ `apps/web` build หน้าเว็บด้วย จึงต้องรัน `pnpm art` ก่อน
+- test ของ `apps/web` build หน้าเว็บด้วย จึงต้องรัน `pnpm art` (หรือ `pnpm art --placeholders`) ก่อน
 - `pnpm e2e` build หน้าเว็บ แล้วเปิด Worker ด้วย `wrangler dev` ที่พอร์ต 8788 (เปลี่ยนได้ด้วยตัวแปร `E2E_PORT`) จากนั้นทดสอบด้วยเบราว์เซอร์สองชุดแทนผู้ใช้สองคน
 - ให้รัน e2e แยกจาก unit test เพราะหากรันพร้อมกัน WebKit จะช้าจนหมดเวลา
 - ก่อนรันโปรเจกต์ WebKit ครั้งแรก ให้ติดตั้งด้วย `pnpm --filter @tangwong/web exec playwright install webkit`

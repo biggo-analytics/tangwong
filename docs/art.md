@@ -66,11 +66,13 @@
 
 ## `pnpm art`
 
-| คำสั่ง                | ผลลัพธ์                                                                                         |
-| ------------------- | --------------------------------------------------------------------------------------------- |
-| `pnpm art`          | คัดลอกไฟล์ภาพใน `app/` ของ `tangwong-art` ณ commit ใน `art.lock` มาวางที่พาธเดียวกันใน repository นี้ |
-| `pnpm art --check`  | ตรวจว่าภาพครบทุกไฟล์โดยไม่คัดลอก ถ้าขาดจะแสดงรายชื่อไฟล์และจบด้วย exit code 1                           |
-| `pnpm art --update` | ตั้ง `art.lock` เป็น commit ล่าสุดของ branch `main` ของ `tangwong-art` แล้วคัดลอกภาพ                 |
+| คำสั่ง                      | ผลลัพธ์                                                                                         |
+| ------------------------- | --------------------------------------------------------------------------------------------- |
+| `pnpm art`                | คัดลอกไฟล์ภาพใน `app/` ของ `tangwong-art` ณ commit ใน `art.lock` มาวางที่พาธเดียวกันใน repository นี้ |
+| `pnpm art --check`        | ตรวจว่าภาพครบทุกไฟล์โดยไม่คัดลอก ถ้าขาดจะแสดงรายชื่อไฟล์และจบด้วย exit code 1                           |
+| `pnpm art --update`       | ตั้ง `art.lock` เป็น commit ล่าสุดของ branch `main` ของ `tangwong-art` แล้วคัดลอกภาพ                 |
+| `pnpm art --manifest`     | เขียน `art.manifest` ใหม่จาก `tangwong-art` ณ commit ใน `art.lock` แล้วคัดลอกภาพ                  |
+| `pnpm art --placeholders` | ไม่ต้องมีสิทธิ์: วาดภาพตัวแทนให้ทุกไฟล์ที่ยังขาด ([ผู้ที่ไม่มีสิทธิ์เข้าถึงภาพ](#ผู้ที่ไม่มีสิทธิ์เข้าถึงภาพ))                   |
 
 รัน `pnpm art` หนึ่งครั้งหลัง clone และรันอีกครั้งทุกครั้งที่ `art.lock` เปลี่ยน เช่น หลัง `git pull`
 
@@ -91,20 +93,21 @@ TANGWONG_ART_REPO=git@github.com:biggo-analytics/tangwong-art.git pnpm art
 - คัดลอกเฉพาะไฟล์ภาพ (`.png`, `.webp`, `.jpg`, `.jpeg`, `.gif`, `.ico`) ที่อยู่ภายใน repository นี้ ไฟล์อื่นใน `tangwong-art` เช่น สคริปต์หรือ `package.json` จะถูกข้าม ผู้ที่มีสิทธิ์เขียน `tangwong-art` จึงแก้โค้ดที่ CI build และ deploy ไม่ได้
 - ไม่เขียนทับไฟล์ที่ git ของ repository นี้ติดตามอยู่ (tracked) ถ้าเนื้อหาต่างกัน
 - ไม่ลบไฟล์ภาพเก่าที่ไม่มีใน `tangwong-art` แล้ว
-- ถ้าไม่มีสิทธิ์อ่าน `tangwong-art` คำสั่งจะหยุดพร้อมข้อความ `art: fetch failed. You need read access to biggo-analytics/tangwong-art` และ exit code 1 คำสั่ง `--check` ก็ต้องใช้สิทธิ์นี้เช่นกัน เพราะต้องอ่านรายชื่อไฟล์จาก `tangwong-art`
+- ถ้าไม่มีสิทธิ์อ่าน `tangwong-art` คำสั่งจะหยุดพร้อมข้อความ `art: fetch failed. You need read access to biggo-analytics/tangwong-art` และ exit code 1 คำสั่ง `--check` ก็ต้องใช้สิทธิ์นี้เช่นกัน เพราะต้องอ่านรายชื่อไฟล์จาก `tangwong-art` มีเพียง `--placeholders` ที่ไม่ต้องใช้สิทธิ์
+- `--check` ยังไม่ผ่านเมื่อ [`art.manifest`](../art.manifest) ไม่ได้ระบุภาพของ `tangwong-art` ครบทุกไฟล์พร้อมขนาดที่ตรงกัน
 
 ## ภาพใน CI
 
 ทุก job ที่ต้อง build ได้แก่ `check`, `e2e shard` และ `deploy` ใน [`ci.yml`](../.github/workflows/ci.yml) และ `preview` ใน [`preview.yml`](../.github/workflows/preview.yml) เรียก action [`.github/actions/art`](../.github/actions/art/action.yml) หลัง checkout ซึ่งทำงานดังนี้
 
-1. ถ้าไม่ได้รับ secret `ART_DEPLOY_KEY` จะหยุดทันทีพร้อม error `No ART_DEPLOY_KEY`
+1. ถ้าไม่ได้รับ secret `ART_DEPLOY_KEY` จะหยุดทันทีพร้อม error `No ART_DEPLOY_KEY` ยกเว้นใน job `check` และ `e2e` ของ pull request จาก fork ซึ่งจะวาดภาพตัวแทนแทน (`pnpm art --placeholders`) แล้วจบขั้นนี้
 2. อ่าน commit จาก `art.lock`
 3. checkout `biggo-analytics/tangwong-art` ณ commit นั้น เฉพาะ `app/` ไปที่ `.art-cache/tangwong-art` โดยไม่เก็บ credential ไว้
 4. รัน `node scripts/art.mjs` และ `node scripts/art.mjs --check` โดยตั้ง `TANGWONG_ART_DIR` ชี้ไปที่โฟลเดอร์นั้น
 
 `ART_DEPLOY_KEY` คือกุญแจส่วนตัวของ deploy key แบบอ่านอย่างเดียวของ `tangwong-art` ต้องตั้งไว้สองที่ ได้แก่ Actions secret และ Dependabot secret ชื่อเดียวกัน เพราะ pull request ของ Dependabot อ่านได้เฉพาะ Dependabot secret
 
-pull request จาก fork ไม่ได้รับ secret จึงหยุดที่ขั้น "Fetch the art" ของ job `check` เสมอ ซึ่งเป็นพฤติกรรมที่ตั้งใจ maintainer จะตรวจ pull request แบบนี้โดยดึงโค้ดไปรันในเครื่องของตนเอง
+pull request จาก fork ไม่ได้รับ secret job `check` และ `e2e` จึง build และ test ด้วยภาพตัวแทน ([ผู้ที่ไม่มีสิทธิ์เข้าถึงภาพ](#ผู้ที่ไม่มีสิทธิ์เข้าถึงภาพ)) ส่วนหน้าตาของการเปลี่ยนแปลงกับภาพจริง maintainer ตรวจในเครื่องของตนเอง
 
 ## มาตรการป้องกันไม่ให้ภาพเผยแพร่ออกไป
 
@@ -127,8 +130,8 @@ pull request จาก fork ไม่ได้รับ secret จึงหย�
 ## การเปลี่ยนหรือเพิ่มภาพ
 
 1. วางไฟล์ภาพใหม่ที่ `app/<พาธเดียวกับใน repository นี้>` ใน `tangwong-art` แล้ว commit และ push เข้า branch `main` ของ `tangwong-art`
-2. ใน repository นี้ รัน `pnpm art --update` คำสั่งนี้ตั้ง `art.lock` เป็น commit ล่าสุดของ `main` ใน `tangwong-art` และคัดลอกภาพมาให้
-3. commit `art.lock` พร้อมไฟล์ที่ไม่ใช่ภาพที่เกี่ยวข้อง (เช่น `apps/web/src/art/decor.json`, `rooms.json`, `chars.json`) ใน pull request เดียวกัน
+2. ใน repository นี้ รัน `pnpm art --update` คำสั่งนี้ตั้ง `art.lock` เป็น commit ล่าสุดของ `main` ใน `tangwong-art` คัดลอกภาพมาให้ และเขียน `art.manifest` ใหม่
+3. commit `art.lock` และ `art.manifest` พร้อมไฟล์ที่ไม่ใช่ภาพที่เกี่ยวข้อง (เช่น `apps/web/src/art/decor.json`, `rooms.json`, `chars.json`) ใน pull request เดียวกัน
 4. ถ้าภาพมาจากแหล่งใหม่ ให้บันทึกที่มาและสัญญาอนุญาตใน [`ASSET_LICENSES.md`](ASSET_LICENSES.md)
 
 ### สร้าง atlas ใหม่จากแพ็กต้นฉบับ
@@ -153,27 +156,28 @@ LIMEZU_DIR=/path/to/moderninteriors-win node scripts/decor.mjs
 
 ## ผู้ที่ไม่มีสิทธิ์เข้าถึงภาพ
 
-ผู้ที่ไม่มีสิทธิ์อ่าน `tangwong-art` ได้แก่ contributor ภายนอกและผู้ที่ต้องการติดตั้งตั้งวงเอง (self-host) ในขณะนี้ทำงานได้บางส่วน
-
-| งาน                                                       | ทำได้หรือไม่ | หมายเหตุ                                                                 |
-| --------------------------------------------------------- | --------- | ----------------------------------------------------------------------- |
-| อ่านโค้ด เปิด issue และส่ง pull request                       | ได้        |                                                                         |
-| `pnpm install`                                            | ได้        |                                                                         |
-| `pnpm lint`                                               | ได้        |                                                                         |
-| `pnpm typecheck`                                          | ได้        | type ของไฟล์ภาพมาจาก `vite/client` ไม่ต้องมีไฟล์จริง                          |
-| test ของแพ็กเกจใน `packages/`                              | ได้        |                                                                         |
-| test ของ Worker (`pnpm --filter @tangwong/worker test`)   | ได้        | ขั้น `pretest` สร้างโฟลเดอร์ `apps/web/dist` ว่างให้                          |
-| รัน Worker อย่างเดียว (`pnpm --filter @tangwong/worker dev`) | ได้        | ได้ API ที่ port 8787 แต่ไม่มีหน้าเว็บ                                          |
-| test ของ web (`pnpm --filter @tangwong/web test`)         | ไม่ได้      | unit test import โมดูลที่ import ไฟล์ภาพ และขั้นต่อไปต้อง `vite build`          |
-| `pnpm dev` และ `pnpm start`                               | ไม่ได้      | Vite dev server วาดไอคอนจาก atlas ตอนเริ่ม และ `pnpm start` ต้อง build web |
-| `pnpm e2e`                                                | ไม่ได้      | Playwright build web ก่อนเริ่ม Worker                                      |
-| `pnpm run deploy`                                         | ไม่ได้      | ต้อง build web                                                           |
-| CI ของ pull request จาก fork                              | ไม่ผ่าน     | หยุดที่ขั้น "Fetch the art" maintainer ตรวจในเครื่องแทน                        |
-
-รัน test ทุกชุดที่ไม่ต้องใช้ภาพได้ด้วยคำสั่งเดียว
+ผู้ที่ไม่มีสิทธิ์อ่าน `tangwong-art` ได้แก่ contributor ภายนอกและผู้ที่ต้องการติดตั้งตั้งวงเอง (self-host) วาดภาพตัวแทน (placeholder) ใช้แทนได้
 
 ```bash
-pnpm exec turbo run test --filter='!@tangwong/web'
+pnpm art --placeholders
 ```
 
-**การติดตั้งเอง (self-host):** ผู้ที่ต้องการ deploy ตั้งวงของตนเองต้องมีภาพของตนเองที่พาธเดียวกัน หรือซื้อสัญญาอนุญาตของแพ็ก LimeZu เองแล้วสร้าง atlas ด้วยสคริปต์ข้างต้น ภาพที่ไม่ใช่ของ LimeZu ได้แก่ ต้นไม้และตัวหมากรุก ต้องหาภาพแทนเอง และบางไฟล์ไม่มีสคริปต์สร้างใน repository นี้ ในขณะนี้ repository ยังไม่มีภาพตัวแทน (placeholder) หรือรายชื่อพาธของภาพที่ต้องมี ขั้นตอน deploy อยู่ใน [`DEPLOY.md`](DEPLOY.md)
+[`art.manifest`](../art.manifest) ระบุภาพทุกไฟล์ที่ `tangwong-art` มี ณ commit ใน `art.lock` พร้อมความกว้างและความสูง (มีแต่พาธและขนาด ไม่มีภาพ) คำสั่ง `pnpm art --placeholders` เขียนภาพตารางหมากรุกสีเทาโปร่งแสงขนาดตรงกันลงทุกพาธที่ยังไม่มีไฟล์ web client จึง build ได้ test ของ web รันได้ และเปิดเกมได้ แต่หน้าตาจะไม่ถูกต้อง เพราะตัวละคร ห้อง และเฟอร์นิเจอร์ทุกชิ้นกลายเป็นสี่เหลี่ยมสีเทา คำสั่งนี้ไม่เขียนทับไฟล์ที่มีอยู่แล้ว และ `pnpm art` จะแทนที่ภาพตัวแทนด้วยภาพจริงเมื่อได้รับสิทธิ์ ภาพตัวแทนสร้างขึ้นในเครื่อง จึงไม่มีการ commit หรือเผยแพร่ภาพใด
+
+| งาน                                                       | ไม่มีภาพ | ใช้ภาพตัวแทน | หมายเหตุ                                                   |
+| --------------------------------------------------------- | ------ | ---------- | --------------------------------------------------------- |
+| อ่านโค้ด เปิด issue และส่ง pull request                       | ได้     | ได้         |                                                           |
+| `pnpm install` และ `pnpm lint`                            | ได้     | ได้         |                                                           |
+| `pnpm typecheck`                                          | ได้     | ได้         | type ของไฟล์ภาพมาจาก `vite/client` ไม่ต้องมีไฟล์จริง            |
+| test ของแพ็กเกจใน `packages/` และ test ของ Worker          | ได้     | ได้         | ขั้น `pretest` ของ Worker สร้างโฟลเดอร์ `apps/web/dist` ว่างให้ |
+| รัน Worker อย่างเดียว (`pnpm --filter @tangwong/worker dev`) | ได้     | ได้         | ได้ API ที่ port 8787 แต่ไม่มีหน้าเว็บ                            |
+| test ของ web (`pnpm --filter @tangwong/web test`)         | ไม่ได้   | ได้         | unit test import โมดูลที่ import ไฟล์ภาพ แล้วจึง `vite build`   |
+| `pnpm dev`, `pnpm start` และ `pnpm e2e`                   | ไม่ได้   | ได้         | ต้อง build web หรือวาดไอคอนจาก atlas ตอนเริ่ม                 |
+| ดูว่าการเปลี่ยนแปลงแสดงผลอย่างไร                               | ไม่ได้   | ไม่ได้       | ต้องใช้ภาพจริงเท่านั้น                                          |
+| `pnpm run deploy`                                         | ไม่ได้   | ห้ามทำ      | จะเผยแพร่สี่เหลี่ยมสีเทาขึ้นเว็บ                                   |
+
+**CI ของ pull request จาก fork:** fork ไม่ได้รับ secret จึงดึงภาพไม่ได้ job `check` และ `e2e` จึงวาดภาพตัวแทนแทน (input `placeholders` ของ [`.github/actions/art`](../.github/actions/art/action.yml) ซึ่งตั้งเฉพาะ pull request จาก fork) และแจ้งเป็น warning ส่วน run อื่นทั้งหมด รวมถึง merge queue, `main` และ deploy ยังล้มเมื่อไม่มี key ภาพตัวแทนจึงไม่มีทางขึ้น production fork ไม่มี preview maintainer จึงตรวจหน้าตาของการเปลี่ยนแปลงกับภาพจริงก่อน merge
+
+**การดูแล manifest:** `pnpm art --update` เขียน `art.manifest` ใหม่พร้อมกับ `art.lock` และ `pnpm art --manifest` เขียนใหม่ ณ commit ที่ระบุอยู่ คำสั่ง `pnpm art --check` ที่ CI รันหลังคัดลอกภาพจะไม่ผ่านเมื่อ manifest ไม่ตรงกับ `tangwong-art`
+
+**การติดตั้งเอง (self-host):** ผู้ที่ต้องการ deploy ตั้งวงของตนเองต้องมีภาพของตนเองตามพาธและขนาดใน `art.manifest` หรือซื้อสัญญาอนุญาตของแพ็ก LimeZu เองแล้วสร้าง atlas ด้วยสคริปต์ข้างต้น ภาพที่ไม่ใช่ของ LimeZu ได้แก่ ต้นไม้และตัวหมากรุก ต้องหาภาพแทนเอง และบางไฟล์ไม่มีสคริปต์สร้างใน repository นี้ ขั้นตอน deploy อยู่ใน [`DEPLOY.md`](DEPLOY.md)

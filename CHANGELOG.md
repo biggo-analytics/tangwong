@@ -15,6 +15,7 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 - Unit tests for the web app's logic modules (`lib`, `world`, board and art helpers), with a pixel canvas helper for drawing code.
 - Tests for TURN credentials (`apps/worker/src/ice.ts`) and the LINE API calls.
 - A documentation index (`docs/README.md`), an ADR index with a template (`docs/adr/README.md`) and this changelog.
+- Placeholder art for people without access to the private art: `art.manifest` lists every image with its size, and `pnpm art --placeholders` draws a plain stand-in for each, so the web client builds and every test runs (ADR 0022). CI for a pull request from a fork uses them instead of failing, and the dev container falls back to them.
 
 ### Changed
 
@@ -29,6 +30,11 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 
 - Pilot images are no longer deployed: the build drops `_pilot/`, `apps/web/public/.assetsignore` excludes it, and the smoke test checks that production does not serve it.
 - Images are stripped from Playwright traces before CI uploads them (`scripts/strip-traces.mjs`).
+
+### Fixed
+
+- The `label` workflow runs again. It used `pull_request_target`, which GitHub blocks by default in public repositories since 2026-12-02, so every run ended in `startup_failure`. It now runs on `pull_request` and labels pull requests from branches in this repository; maintainers label pull requests from forks by hand.
+- The preview workflow retries GitHub's API when it posts the preview link, and warns instead of failing when the API does not answer. The preview itself is already deployed and tested by then.
 - Internal infrastructure details and a private prototype link were removed from `DEVLOG.md`.
 
 ## 2026-12-10

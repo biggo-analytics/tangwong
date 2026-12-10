@@ -109,8 +109,8 @@ gh pr create                                       # or open it on the GitHub we
 | `preview`           | deploys the branch with its own empty data and posts the link on the PR                                                          | no       |
 | CodeQL              | security scan of the code                                                                                                        | no       |
 
-- PRs from forks receive no CI secrets, so the images cannot be fetched: `check` and `e2e` fail and there is no
-  preview. Reviewers test locally instead.
+- PRs from forks receive no CI secrets, so `check` and `e2e` build and test with placeholder art and there is no
+  preview. Reviewers check how the change looks with the real art locally.
 - When e2e fails, download the artifact `playwright-traces-<shard number>` and open it with
   `pnpm --filter @tangwong/web exec playwright show-trace <zip file>`.
 - A code owner reviews. Answer every comment, push fixes as new commits, then request a review again (a new push
@@ -124,7 +124,7 @@ latest `main` and squash-merges one PR at a time once they pass. If the PR drops
 with another PR, fix it and add it to the queue again. The PR branch is deleted automatically.
 
 Release notes are grouped by the labels that come from the branch name (`feat/`, `fix/`, `docs/`), so name your branch
-that way.
+that way. On a pull request from a fork, a maintainer adds the label.
 
 ## 9. Deploy (automatic)
 

@@ -236,9 +236,9 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
   Admins may bypass the rules only inside a pull request.
 - Workflow tokens are read-only by default. Third-party actions are pinned to a commit SHA. Production deploys only from
   `main` (environment `production`).
-- Pull requests from forks receive no secrets (neither the Cloudflare token nor the art deploy key).
-  `pull_request_target` is used in one place only, `label.yml`, which adds labels and never checks out or runs the pull
-  request's code (ADR 0018).
+- Pull requests from forks receive no secrets (neither the Cloudflare token nor the art deploy key), and no workflow
+  uses `pull_request_target`. `label.yml` runs on `pull_request` and labels only pull requests from branches in this
+  repository (ADR 0018).
 - Previews have their own Durable Objects and a `SESSION_SECRET` different from production.
 - The private pixel art is fetched with a read-only deploy key (`ART_DEPLOY_KEY`). Only image files are copied from
   it, so write access to the art repository cannot change the code that CI builds. Before Playwright traces are
@@ -405,7 +405,7 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 
 - merge เข้า `main` แล้ว deploy อัตโนมัติ (ADR 0017) ruleset ของ `main` บังคับ pull request ที่ code owner อนุมัติ check `check`, `e2e` และ `dependency-review` และ merge queue ห้าม force push และห้ามลบ branch admin ข้ามกฎได้เฉพาะภายใน pull request
 - token ของ workflow อ่านอย่างเดียวเป็นค่าเริ่มต้น action ของผู้อื่นปักไว้ที่ commit SHA และ deploy production ได้จาก `main` เท่านั้น (environment `production`)
-- pull request จาก fork ไม่ได้รับ secret (ทั้ง token ของ Cloudflare และ deploy key ของภาพ) `pull_request_target` ใช้ที่เดียวคือ `label.yml` ซึ่งติด label อย่างเดียว ไม่ checkout และไม่รันโค้ดของ pull request (ADR 0018)
+- pull request จาก fork ไม่ได้รับ secret (ทั้ง token ของ Cloudflare และ deploy key ของภาพ) และไม่มี workflow ใดใช้ `pull_request_target` โดย `label.yml` รันด้วย `pull_request` และติด label ให้เฉพาะ pull request จาก branch ใน repository นี้ (ADR 0018)
 - preview มี Durable Objects ของตนเอง และใช้ `SESSION_SECRET` คนละค่ากับ production
 - ภาพ pixel art ที่เก็บแบบส่วนตัวดึงด้วย deploy key แบบอ่านอย่างเดียว (`ART_DEPLOY_KEY`) และคัดลอกเฉพาะไฟล์ภาพ ผู้ที่เขียน repository ของภาพได้จึงเปลี่ยนโค้ดที่ CI build ไม่ได้ ก่อนอัปโหลด Playwright trace ระบบลบไฟล์ภาพออก (`scripts/strip-traces.mjs`) โดยคงไว้เฉพาะเฟรม screencast ซึ่งเป็นภาพหน้าเว็บขณะ test ทำงาน
 - เปิด secret scanning พร้อม push protection, Dependabot security updates และ CodeQL ส่วน `dependency-review` ไม่ให้ pull request เพิ่ม dependency ที่มีช่องโหว่ระดับ moderate ขึ้นไป

@@ -91,7 +91,7 @@ gh pr create                                       # หรือเปิดจ
 | `preview`           | deploy branch นี้โดยแยกข้อมูล (เริ่มว่าง) แล้วแสดงลิงก์ใน PR                                                      | ไม่   |
 | CodeQL              | สแกนความปลอดภัยของโค้ด                                                                                    | ไม่   |
 
-- PR จาก fork ไม่ได้รับ secret ของ CI จึงดึงภาพไม่ได้ `check` และ `e2e` จะไม่ผ่านและไม่มี preview ผู้รีวิวจะทดสอบในเครื่องแทน
+- PR จาก fork ไม่ได้รับ secret ของ CI จึง build และ test ด้วยภาพตัวแทน (`check` และ `e2e`) และไม่มี preview ผู้รีวิวจะตรวจหน้าตากับภาพจริงในเครื่อง
 - เมื่อ e2e ไม่ผ่าน ให้ดาวน์โหลด artifact `playwright-traces-<หมายเลข shard>` แล้วเปิดด้วย `pnpm --filter @tangwong/web exec playwright show-trace <ไฟล์ zip>`
 - code owner เป็นผู้รีวิว ให้ตอบทุกความเห็น push การแก้ไขเป็น commit ใหม่ แล้วขอรีวิวอีกครั้ง (push ใหม่ยกเลิกการอนุมัติเดิม) ความเห็นที่ขึ้นต้นด้วย `nit:` ไม่บังคับแก้
 - หาก `main` มี commit ใหม่ ให้กด **Update branch** ใน PR
@@ -100,7 +100,7 @@ gh pr create                                       # หรือเปิดจ
 
 maintainer กด **Merge when ready** แล้ว PR จะเข้า merge queue ซึ่งรัน `check` และ `e2e` อีกครั้งบน `main` ล่าสุด เมื่อผ่านจึง squash เข้า `main` ทีละ PR หาก PR หลุดจากคิวเพราะขัดกับ PR อื่น ให้แก้ไขแล้วนำเข้าคิวใหม่ branch ของ PR จะถูกลบอัตโนมัติ
 
-release notes แบ่งหมวดตาม label ที่ได้จากชื่อ branch (`feat/`, `fix/`, `docs/`) จึงควรตั้งชื่อ branch ตามรูปแบบ
+release notes แบ่งหมวดตาม label ที่ได้จากชื่อ branch (`feat/`, `fix/`, `docs/`) จึงควรตั้งชื่อ branch ตามรูปแบบ ส่วน pull request จาก fork นั้น maintainer จะติด label ให้
 
 ## 9. Deploy (อัตโนมัติ)
 

@@ -21,8 +21,9 @@ cards.
 
 > **About the art.** The house, rooms, furniture and characters use pixel art that the project bought from LimeZu.
 > Its licence allows use in the game but forbids redistribution, so those images are **not** in this repository.
-> Team members copy them in with `pnpm art`. Without them you can still work on the server, the game rules and the
-> protocol, but you cannot build the web client. See [Building without the art](#building-without-the-art).
+> Team members copy them in with `pnpm art`. Everyone else runs `pnpm art --placeholders`, which draws plain grey
+> stand-ins of the same sizes, so everything builds and every test runs. See
+> [Building without the art](#building-without-the-art).
 
 ---
 
@@ -367,29 +368,26 @@ that git tracks here. `pnpm art --check` lists missing files, and `pnpm art --up
 [`docs/art.en.md`](docs/art.en.md).
 
 **GitHub Codespaces.** A dev container installs the dependencies, runs `pnpm art` and writes `.dev.vars` for you. The
-art step needs the same team access.
+art step needs the same team access; without it, the dev container draws placeholders instead.
 
 ### Building without the art
 
 People outside the team cannot fetch `biggo-analytics/tangwong-art`, so `pnpm art` stops with an error. The repository
-holds no images, and the web client imports them, so some tasks need the art and some do not:
-
-| Works without the art                                                                 | Needs the art                                                          |
-| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `pnpm install`, `pnpm lint`, `pnpm typecheck`                                         | `pnpm dev`, `pnpm start`, `pnpm build`                                 |
-| Tests of the game packages, `packages/protocol`, `packages/meeting` and `apps/worker` | The web unit tests and `pnpm e2e`                                      |
-| The Worker API on its own: `pnpm --filter @tangwong/worker dev`                       | `pnpm test` and `pnpm check` at the root (they include the web client) |
-| Reading and reviewing every part of the code                                          | `pnpm run deploy`                                                      |
-
-To run the tests that do not need the art:
+holds no images, but [`art.manifest`](art.manifest) lists every image the web client needs, with its size. Draw a
+stand-in for each one:
 
 ```bash
-pnpm exec turbo run test --filter='!@tangwong/web'
+pnpm art --placeholders
 ```
 
-Pull requests from forks get no secrets, so their CI fails at the "Fetch the art" step. Maintainers then check the
-change locally. To run your own copy of the full game, you need your own art at the same paths, or your own licence
-for LimeZu's packs. Details are in [`docs/art.en.md`](docs/art.en.md) and [`NOTICE.md`](NOTICE.md).
+Each stand-in is a see-through grey checkerboard of the right size. With them, `pnpm dev`, `pnpm build`, `pnpm test`
+and `pnpm e2e` all work, but every sprite, room and piece of furniture is a grey square, so you cannot judge how a
+change looks. Never deploy them. `pnpm art` replaces them once you have access.
+
+Pull requests from forks get no secrets either, so their `check` and `e2e` jobs use placeholders too, and a maintainer
+checks the look with the real art before merging. To run your own copy of the full game, you need your own art at the
+paths and sizes in `art.manifest`, or your own licence for LimeZu's packs. Details are in
+[`docs/art.en.md`](docs/art.en.md) and [`NOTICE.md`](NOTICE.md).
 
 ---
 
@@ -412,7 +410,7 @@ Run these from the repository root. They match `package.json`.
 | `pnpm smoke <url>`     | Read-only smoke test of a deployed copy (`scripts/smoke.mjs`)                                                                                                  |
 | `pnpm admin <command>` | Operator tool for a deployment: `houses`, `house <id>`, `delete <id> --yes`, `forget <house> <uid> --yes`, `forget-account <uid> --yes`                        |
 | `pnpm vapid`           | Create the Web Push key and store it as the Worker secret `VAPID_PRIVATE_KEY` (`--local` writes `.dev.vars`, `--rotate` replaces it)                           |
-| `pnpm art`             | Copy the private pixel art (`--check` to verify, `--update` to move `art.lock`)                                                                                |
+| `pnpm art`             | Copy the private pixel art (`--check` to verify, `--update` to move `art.lock`, `--placeholders` without access)                                               |
 
 ---
 
@@ -698,9 +696,9 @@ Pull request titles become the commit on `main`, so write them in English in the
 not "Added file sharing"). Keep game logic pure, one package per game, following
 [`docs/games`](docs/games/README.en.md), and record significant design decisions as a new ADR in `docs/adr/`.
 
-Outside contributors cannot fetch the art, so they cannot run the full web client or pass CI from a fork. They can
-still change and test the server, the game packages and the protocol (see
-[Building without the art](#building-without-the-art)), and a maintainer runs the full suite locally.
+Outside contributors cannot fetch the art. They build and test with placeholder images instead, and so does CI for a
+pull request from a fork (see [Building without the art](#building-without-the-art)). A maintainer checks how the
+change looks with the real art before merging.
 
 Questions and ideas go to [Discussions](https://github.com/biggo-analytics/tangwong/discussions); see
 [`SUPPORT.md`](SUPPORT.md). How decisions are made and who maintains the project is in [`GOVERNANCE.md`](GOVERNANCE.md).

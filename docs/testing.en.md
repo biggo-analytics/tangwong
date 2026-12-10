@@ -10,15 +10,17 @@ tests of a game module is in [`games/testing.en.md`](games/testing.en.md).
 
 Run every command at the repository root.
 
-| Kind                       | Command            | What it does                                                                           | Needs the art             |
-| -------------------------- | ------------------ | -------------------------------------------------------------------------------------- | ------------------------- |
-| Lint and code style        | `pnpm lint`        | `biome check .` checks lint rules and formatting across the repository                 | No                        |
-| Format the code            | `pnpm format`      | `biome format --write .`                                                               | No                        |
-| Type check                 | `pnpm typecheck`   | `tsc --noEmit` in every package, through turbo                                         | No                        |
-| Unit and integration tests | `pnpm test`        | The `test` script of every package, through turbo, including coverage and the PWA test | Yes (for `apps/web` only) |
-| End-to-end                 | `pnpm e2e`         | Playwright in Chrome and WebKit against a real Worker                                  | Yes                       |
-| Smoke test                 | `pnpm smoke <url>` | Read-only checks of a deployed site                                                    | No                        |
-| Everything before a push   | `pnpm check`       | `pnpm lint && pnpm typecheck && pnpm test && pnpm e2e`                                 | Yes                       |
+| Kind                       | Command            | What it does                                                                           | Needs the art              |
+| -------------------------- | ------------------ | -------------------------------------------------------------------------------------- | -------------------------- |
+| Lint and code style        | `pnpm lint`        | `biome check .` checks lint rules and formatting across the repository                 | No                         |
+| Format the code            | `pnpm format`      | `biome format --write .`                                                               | No                         |
+| Type check                 | `pnpm typecheck`   | `tsc --noEmit` in every package, through turbo                                         | No                         |
+| Unit and integration tests | `pnpm test`        | The `test` script of every package, through turbo, including coverage and the PWA test | Yes (for `apps/web` only)¹ |
+| End-to-end                 | `pnpm e2e`         | Playwright in Chrome and WebKit against a real Worker                                  | Yes¹                       |
+| Smoke test                 | `pnpm smoke <url>` | Read-only checks of a deployed site                                                    | No                         |
+| Everything before a push   | `pnpm check`       | `pnpm lint && pnpm typecheck && pnpm test && pnpm e2e`                                 | Yes¹                       |
+
+¹ Placeholder images are enough: `pnpm art --placeholders` ([Which tests need the art](#which-tests-need-the-art)).
 
 Turbo may replay a cached result when no file changed. To run everything again, add `--force`, for example
 `pnpm test --force`.
@@ -219,13 +221,21 @@ branch of this repository, then runs the smoke test against it with `--dist apps
 |                                                                  | The `apps/worker` tests                  |
 |                                                                  | `pnpm smoke` against a deployed site     |
 
-Without access to the art repository, run every suite that does not need it with:
+Without access to the art repository, draw placeholder images first. Every test then runs, including `pnpm e2e`:
+
+```bash
+pnpm art --placeholders
+pnpm test
+```
+
+The tests check behaviour, not looks, so they pass with placeholders. CI does the same for pull requests from forks.
+To run only the suites that need no images at all:
 
 ```bash
 pnpm exec turbo run test --filter='!@tangwong/web'
 ```
 
-Details are in [`art.en.md`](art.en.md).
+Details are in [`art.en.md`](art.en.md#without-access-to-the-art).
 
 ## Testing game modules
 

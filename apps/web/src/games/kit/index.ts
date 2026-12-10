@@ -19,7 +19,7 @@ export { TableChatPanel } from './TableChat';
 export { TableHeader } from './TableHeader';
 export { type ClientGame, defineClientGame, type GameTableProps, type RulesFormProps, type TableVoice } from './types';
 
-/** 8-bit sound effects (card, chip, flip, win, lose, splat …). */
+/** Sound effects made in the browser with Web Audio (card, chip, flip, win, lose, splat …). */
 export const sfx = A.SFX;
 /** Sprite palettes by portrait id (for seat colours). */
 export const people = A.PEOPLE;

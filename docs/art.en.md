@@ -81,11 +81,13 @@ art therefore goes through a pull request that changes `art.lock`, like any chan
 
 ## `pnpm art`
 
-| Command             | Result                                                                                                               |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `pnpm art`          | Copies the image files under `app/` of `tangwong-art`, at the commit in `art.lock`, to the same paths here           |
-| `pnpm art --check`  | Checks that every file is present, without copying. Lists the missing files and exits with code 1 if any are missing |
-| `pnpm art --update` | Sets `art.lock` to the latest commit of `tangwong-art`'s `main` branch, then copies                                  |
+| Command                   | Result                                                                                                                     |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm art`                | Copies the image files under `app/` of `tangwong-art`, at the commit in `art.lock`, to the same paths here                 |
+| `pnpm art --check`        | Checks that every file is present, without copying. Lists the missing files and exits with code 1 if any are missing       |
+| `pnpm art --update`       | Sets `art.lock` to the latest commit of `tangwong-art`'s `main` branch, then copies                                        |
+| `pnpm art --manifest`     | Rewrites `art.manifest` from `tangwong-art` at the commit in `art.lock`, then copies                                       |
+| `pnpm art --placeholders` | Needs no access: draws a placeholder image for each missing file ([Without access to the art](#without-access-to-the-art)) |
 
 Run `pnpm art` once after cloning, and again whenever `art.lock` changes (for example after `git pull`).
 
@@ -113,7 +115,9 @@ TANGWONG_ART_REPO=git@github.com:biggo-analytics/tangwong-art.git pnpm art
 - It does not delete old images that are no longer in `tangwong-art`.
 - Without read access to `tangwong-art`, it stops with `art: fetch failed. You need read access to
   biggo-analytics/tangwong-art` and exit code 1. `--check` needs the same access, because it reads the list of files
-  from `tangwong-art`.
+  from `tangwong-art`. `--placeholders` is the only mode that needs no access.
+- `--check` also fails when [`art.manifest`](../art.manifest) does not list exactly the images of `tangwong-art`, with
+  their sizes.
 
 ## The art in CI
 
@@ -121,7 +125,9 @@ Every job that builds, namely `check`, `e2e shard` and `deploy` in [`ci.yml`](..
 `preview` in [`preview.yml`](../.github/workflows/preview.yml), runs the action
 [`.github/actions/art`](../.github/actions/art/action.yml) after checkout. The action:
 
-1. Stops at once with the error `No ART_DEPLOY_KEY` if the secret `ART_DEPLOY_KEY` is not available.
+1. If the secret `ART_DEPLOY_KEY` is not available, stops at once with the error `No ART_DEPLOY_KEY`. Only in the
+   `check` and `e2e` jobs of a pull request from a fork does it draw placeholders instead (`pnpm art --placeholders`)
+   and stop there.
 2. Reads the commit from `art.lock`.
 3. Checks out `biggo-analytics/tangwong-art` at that commit, `app/` only, into `.art-cache/tangwong-art`, without
    keeping the credentials.
@@ -131,8 +137,9 @@ Every job that builds, namely `check`, `e2e shard` and `deploy` in [`ci.yml`](..
 name: as an Actions secret and as a Dependabot secret, because Dependabot pull requests can read only Dependabot
 secrets.
 
-Pull requests from forks receive no secrets, so they always stop at the "Fetch the art" step of the `check` job. This
-is intended. Maintainers review such pull requests by running the code on their own machines.
+Pull requests from forks receive no secrets, so their `check` and `e2e` jobs build and test with placeholder images
+instead ([Without access to the art](#without-access-to-the-art)). Maintainers check how such a change looks with the
+real art on their own machines.
 
 ## Safeguards against redistribution
 
@@ -162,9 +169,9 @@ anything from `tangwong-art` there.
 
 1. Put the new image at `app/<the same path as in this repository>` in `tangwong-art`, then commit and push to its
    `main` branch.
-2. In this repository, run `pnpm art --update`. It sets `art.lock` to the latest commit of `main` in `tangwong-art` and
-   copies the images.
-3. Commit `art.lock`, together with any related non-image files (for example `apps/web/src/art/decor.json`,
+2. In this repository, run `pnpm art --update`. It sets `art.lock` to the latest commit of `main` in `tangwong-art`,
+   copies the images and rewrites `art.manifest`.
+3. Commit `art.lock` and `art.manifest`, together with any related non-image files (for example `apps/web/src/art/decor.json`,
    `rooms.json` or `chars.json`), in the same pull request.
 4. If the image comes from a new source, record its source and licence in [`ASSET_LICENSES.md`](ASSET_LICENSES.md).
 
@@ -193,31 +200,42 @@ Put the new images into `tangwong-art` as described above. Never commit them to 
 ## Without access to the art
 
 People without read access to `tangwong-art`, such as outside contributors and people who want to host their own copy,
-can currently do part of the work.
-
-| Task                                                        | Possible | Notes                                                                                                    |
-| ----------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------- |
-| Read the code, open issues, send pull requests              | Yes      |                                                                                                          |
-| `pnpm install`                                              | Yes      |                                                                                                          |
-| `pnpm lint`                                                 | Yes      |                                                                                                          |
-| `pnpm typecheck`                                            | Yes      | Image imports are typed by `vite/client`; the files are not needed                                       |
-| Tests of the packages in `packages/`                        | Yes      |                                                                                                          |
-| Worker tests (`pnpm --filter @tangwong/worker test`)        | Yes      | The `pretest` step creates an empty `apps/web/dist`                                                      |
-| Run the Worker alone (`pnpm --filter @tangwong/worker dev`) | Yes      | The API answers on port 8787, without web pages                                                          |
-| Web tests (`pnpm --filter @tangwong/web test`)              | No       | Unit tests import modules that import image files, and the next step runs `vite build`                   |
-| `pnpm dev` and `pnpm start`                                 | No       | The Vite dev server draws the icons from the atlases at start-up, and `pnpm start` builds the web client |
-| `pnpm e2e`                                                  | No       | Playwright builds the web client before it starts the Worker                                             |
-| `pnpm run deploy`                                           | No       | It builds the web client                                                                                 |
-| CI of a pull request from a fork                            | Fails    | It stops at "Fetch the art"; maintainers check the change locally                                        |
-
-To run every test suite that does not need the art in one command:
+can draw placeholder images instead:
 
 ```bash
-pnpm exec turbo run test --filter='!@tangwong/web'
+pnpm art --placeholders
 ```
 
-**Hosting your own copy:** to deploy your own TangWong, you need your own images at the same paths, or your own licence
-for the LimeZu packs so that you can build the atlases with the scripts above. The images that are not LimeZu's, the
-trees and the chess pieces, need replacements of your own, and some files have no generator script in this repository.
-The repository does not currently provide placeholder images or a list of the image paths it needs. The deployment
-steps are in [`DEPLOY.en.md`](DEPLOY.en.md).
+[`art.manifest`](../art.manifest) lists every image that `tangwong-art` provides at the commit in `art.lock`, with its
+width and height (paths and sizes only, no images). `pnpm art --placeholders` writes a see-through grey checkerboard of
+the right size to each path that is still missing, so the web client builds, its tests run and the game starts. Things
+look wrong: every sprite, room and piece of furniture is a grey square. Placeholders never overwrite a file that is
+already there, and `pnpm art` replaces them with the real art once you have access. They are generated, so nothing is
+committed and nothing is redistributed.
+
+| Task                                                        | Without the art | With placeholders | Notes                                                                     |
+| ----------------------------------------------------------- | --------------- | ----------------- | ------------------------------------------------------------------------- |
+| Read the code, open issues, send pull requests              | Yes             | Yes               |                                                                           |
+| `pnpm install`, `pnpm lint`                                 | Yes             | Yes               |                                                                           |
+| `pnpm typecheck`                                            | Yes             | Yes               | Image imports are typed by `vite/client`; the files are not needed        |
+| Tests of the packages in `packages/`, Worker tests          | Yes             | Yes               | The Worker's `pretest` step creates an empty `apps/web/dist`              |
+| Run the Worker alone (`pnpm --filter @tangwong/worker dev`) | Yes             | Yes               | The API answers on port 8787, without web pages                           |
+| Web tests (`pnpm --filter @tangwong/web test`)              | No              | Yes               | Unit tests import modules that import image files, then `vite build` runs |
+| `pnpm dev`, `pnpm start` and `pnpm e2e`                     | No              | Yes               | They build the web client or draw icons from the atlases at start-up      |
+| See how a change looks                                      | No              | No                | Only the real art shows that                                              |
+| `pnpm run deploy`                                           | No              | Do not            | It would publish grey squares                                             |
+
+**CI of a pull request from a fork.** A fork gets no secrets, so it cannot fetch the art. The `check` and `e2e` jobs
+then draw placeholders instead (the input `placeholders` of [`.github/actions/art`](../.github/actions/art/action.yml),
+set only for pull requests from forks) and say so in a warning. Every other run, the merge queue, `main` and the deploy
+included, still fails without the key, so placeholders never reach production. There is no preview for a fork, so a
+maintainer checks how the change looks with the real art before merging.
+
+**Keeping the manifest current.** `pnpm art --update` rewrites `art.manifest` together with `art.lock`, and
+`pnpm art --manifest` rewrites it at the current pin. `pnpm art --check`, which CI runs after it copies the art, fails
+when the manifest no longer matches `tangwong-art`.
+
+**Hosting your own copy:** to deploy your own TangWong, you need your own images at the paths and sizes in
+`art.manifest`, or your own licence for the LimeZu packs so that you can build the atlases with the scripts above. The
+images that are not LimeZu's, the trees and the chess pieces, need replacements of your own, and some files have no
+generator script in this repository. The deployment steps are in [`DEPLOY.en.md`](DEPLOY.en.md).
