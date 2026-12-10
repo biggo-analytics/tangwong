@@ -1,0 +1,28 @@
+# ADR 0022: ภาพตัวแทนสำหรับผู้ที่ไม่มีสิทธิ์เข้าถึงภาพ
+
+- สถานะ: ยอมรับ · 2026-12-10
+- บริบท:
+  - ตั้งแต่ 2026-12-04 ภาพ pixel art อยู่ใน repository ส่วนตัว `biggo-analytics/tangwong-art` (ADR 0017 ส่วนปรับ) เพราะสัญญาอนุญาตของ LimeZu ห้ามแจกจ่ายต่อ repository นี้จึงไม่มีไฟล์ภาพเลย
+  - web client import ไฟล์ภาพ ผู้ที่ไม่มีสิทธิ์อ่าน `tangwong-art` ซึ่งรวมถึงผู้ร่วมพัฒนาภายนอกทุกคน จึงรัน `pnpm dev`, test ของ `apps/web` และ `pnpm e2e` ไม่ได้
+  - CI ของ pull request จาก fork ไม่ได้รับ secret จึงล้มที่ขั้น "Fetch the art" เสมอ maintainer ต้องย้าย commit ไปยัง branch ใน repository นี้ก่อน CI จึงจะรันได้
+- ตัดสินใจ:
+  - **`art.manifest`** ที่ root ระบุภาพทุกไฟล์ที่ `tangwong-art` มี ณ commit ใน `art.lock` บรรทัดละไฟล์: พาธ ความกว้าง และความสูงเป็น pixel
+    - มีเพียงพาธและขนาด ไม่มีเนื้อภาพ จึงไม่ขัดกับสัญญาอนุญาต
+    - `pnpm art --update` และ `pnpm art --manifest` เขียนไฟล์นี้ใหม่ ส่วน `pnpm art --check` ซึ่ง CI รันหลังคัดลอกภาพจริง จะไม่ผ่านเมื่อ manifest ไม่ตรงกับ `tangwong-art`
+  - **`pnpm art --placeholders`** วาด PNG ตารางหมากรุกสีเทาโปร่งแสงขนาดตรงกันลงทุกพาธใน manifest ที่ยังไม่มีไฟล์ ใช้ Node อย่างเดียว ไม่ต้องมีสิทธิ์และไม่ต้องต่อเครือข่าย
+    - ไม่เขียนทับไฟล์ที่มีอยู่และไฟล์ที่ git ติดตาม `pnpm art` แทนที่ภาพตัวแทนด้วยภาพจริงได้ทันที เพราะเนื้อไฟล์ต่างกัน
+    - ภาพตัวแทนสร้างขึ้นในเครื่อง จึงไม่มีการ commit ภาพ และ `.gitignore` กับขั้น "No images are committed" ยังใช้ได้เหมือนเดิม
+  - **CI**: action `.github/actions/art` รับ input `placeholders` ใน `ci.yml` ตั้งเป็น true เฉพาะ job `check` และ `e2e` ของ pull request จาก fork ซึ่งจะวาดภาพตัวแทนและแจ้ง warning แทนการล้ม
+    - run อื่นทั้งหมด ได้แก่ PR จาก branch ใน repository นี้, Dependabot, merge queue, `main`, `deploy` และ `preview` ยังล้มเมื่อไม่มี `ART_DEPLOY_KEY` ภาพตัวแทนจึงไม่มีทางขึ้น production และการตั้ง secret ผิดจะไม่ถูกซ่อน
+  - **dev container** วาดภาพตัวแทนเมื่อ `pnpm art` ไม่สำเร็จ
+  - ทางเลือกที่ไม่เลือก:
+    - commit ภาพตัวแทนเข้า repository: ต้องยกเว้นใน `.github/allowed-images.txt` นับพันไฟล์ และต้องอัปเดตทุกครั้งที่เปลี่ยนภาพ
+    - วาดภาพทดแทนที่หน้าตาใกล้ของจริง (เช่น สีตามประเภท): ทำได้ภายหลังโดยใช้ manifest เดิม แต่ตอนนี้เป้าหมายคือให้ build และ test ได้
+- ไม่ทำ:
+  - ไม่ใช้ภาพตัวแทนกับ preview: fork ไม่มี preview อยู่แล้ว และ preview ของ branch ในทีมควรเห็นภาพจริง
+  - ไม่มีภาพทดแทนแบบเปิดที่ใช้ deploy จริงได้ ผู้ที่ติดตั้งเองยังต้องหาภาพของตนเองตามพาธและขนาดใน manifest
+- ผลที่ตามมา:
+  - ผู้ร่วมพัฒนาภายนอกรัน `pnpm dev`, `pnpm test` และ `pnpm e2e` ได้ครบ และ CI ของ PR จาก fork ผ่าน `check` และ `e2e` ได้ PR จาก fork จึงเข้า merge queue ได้โดยตรง ซึ่งรัน `check` และ `e2e` ซ้ำด้วยภาพจริง ([`docs/MAINTAINING.md`](../MAINTAINING.md))
+  - merge queue รันโค้ดของ PR จาก fork พร้อม secret ของ repository maintainer จึงต้องอ่าน diff ของ `.github/`, `scripts/` และ config ของ build ก่อนอนุมัติ (เช่นเดียวกับการย้าย commit มาไว้ใน branch ของทีม)
+  - test ที่ผ่านด้วยภาพตัวแทนบอกว่าโค้ดทำงานถูก แต่ไม่บอกว่าหน้าตาถูก maintainer ตรวจหน้าตากับภาพจริงก่อน merge
+  - เมื่อเพิ่มหรือเปลี่ยนภาพใน `tangwong-art` ต้อง commit `art.manifest` พร้อม `art.lock` ([`docs/art.md`](../art.md))

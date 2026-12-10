@@ -8,15 +8,17 @@
 
 รันทุกคำสั่งที่โฟลเดอร์รากของ repository
 
-| ประเภท                    | คำสั่ง               | ทำอะไร                                                      | ต้องใช้ภาพ              |
-| ------------------------- | ------------------ | ----------------------------------------------------------- | --------------------- |
-| Lint และรูปแบบโค้ด          | `pnpm lint`        | `biome check .` ตรวจ lint และรูปแบบของทั้ง repository          | ไม่                    |
-| จัดรูปแบบโค้ด                | `pnpm format`      | `biome format --write .`                                    | ไม่                    |
-| ตรวจ type                 | `pnpm typecheck`   | `tsc --noEmit` ทุกแพ็กเกจผ่าน turbo                            | ไม่                    |
-| Unit และ integration test | `pnpm test`        | สคริปต์ `test` ของทุกแพ็กเกจผ่าน turbo รวม coverage และ PWA test | ใช่ (เฉพาะ `apps/web`) |
-| End-to-end                | `pnpm e2e`         | Playwright บน Chrome และ WebKit กับ Worker จริง               | ใช่                    |
-| Smoke test                | `pnpm smoke <url>` | ตรวจเว็บที่ deploy แล้วแบบอ่านอย่างเดียว                           | ไม่                    |
-| ทั้งหมดก่อน push             | `pnpm check`       | `pnpm lint && pnpm typecheck && pnpm test && pnpm e2e`      | ใช่                    |
+| ประเภท                    | คำสั่ง               | ทำอะไร                                                      | ต้องใช้ภาพ               |
+| ------------------------- | ------------------ | ----------------------------------------------------------- | ---------------------- |
+| Lint และรูปแบบโค้ด          | `pnpm lint`        | `biome check .` ตรวจ lint และรูปแบบของทั้ง repository          | ไม่                     |
+| จัดรูปแบบโค้ด                | `pnpm format`      | `biome format --write .`                                    | ไม่                     |
+| ตรวจ type                 | `pnpm typecheck`   | `tsc --noEmit` ทุกแพ็กเกจผ่าน turbo                            | ไม่                     |
+| Unit และ integration test | `pnpm test`        | สคริปต์ `test` ของทุกแพ็กเกจผ่าน turbo รวม coverage และ PWA test | ใช่ (เฉพาะ `apps/web`)¹ |
+| End-to-end                | `pnpm e2e`         | Playwright บน Chrome และ WebKit กับ Worker จริง               | ใช่¹                    |
+| Smoke test                | `pnpm smoke <url>` | ตรวจเว็บที่ deploy แล้วแบบอ่านอย่างเดียว                           | ไม่                     |
+
+¹ ใช้ภาพตัวแทนได้: `pnpm art --placeholders` ([การทดสอบที่ต้องใช้ภาพ](#การทดสอบที่ต้องใช้ภาพ))
+| ทั้งหมดก่อน push | `pnpm check` | `pnpm lint && pnpm typecheck && pnpm test && pnpm e2e` | ใช่ |
 
 turbo อาจใช้ผลจาก cache เมื่อไม่มีไฟล์เปลี่ยน ถ้าต้องการรันใหม่ทั้งหมด ให้เติม `--force` เช่น `pnpm test --force`
 
@@ -182,13 +184,20 @@ workflow หลักคือ [`.github/workflows/ci.yml`](../.github/workflows
 |                                                            | test ของ `apps/worker`         |
 |                                                            | `pnpm smoke` กับเว็บที่ deploy แล้ว |
 
-ผู้ที่ไม่มีสิทธิ์อ่าน repository ภาพรันทุกชุดที่ไม่ต้องใช้ภาพได้ด้วย
+ผู้ที่ไม่มีสิทธิ์อ่าน repository ภาพให้วาดภาพตัวแทนก่อน แล้วจะรัน test ได้ทุกชุด รวมถึง `pnpm e2e`
+
+```bash
+pnpm art --placeholders
+pnpm test
+```
+
+test ตรวจพฤติกรรม ไม่ได้ตรวจหน้าตา จึงผ่านด้วยภาพตัวแทน CI ของ pull request จาก fork ก็ทำแบบเดียวกัน ถ้าต้องการรันเฉพาะชุดที่ไม่ต้องใช้ภาพเลย
 
 ```bash
 pnpm exec turbo run test --filter='!@tangwong/web'
 ```
 
-รายละเอียดอยู่ใน [`art.md`](art.md)
+รายละเอียดอยู่ใน [`art.md`](art.md#ผู้ที่ไม่มีสิทธิ์เข้าถึงภาพ)
 
 ## การทดสอบโมดูลเกม
 

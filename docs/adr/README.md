@@ -92,5 +92,6 @@ ADR เป็นบันทึกทางประวัติศาสตร�
 | [0019](0019-web-push.md)                                    | แจ้งเตือนในเครื่องตอนไม่ได้เปิดบ้าน (Web Push)                                         | ยอมรับ                                             | 2026-12-03 |
 | [0020](0020-chip-loans.md)                                  | ยืมชิประหว่างสมาชิก (เสนอ → รับ → คืน)                                               | ยอมรับ                                             | 2026-12-03 |
 | [0021](0021-more-sign-in-providers.md)                      | เข้าสู่ระบบด้วย Facebook, Discord, Microsoft และ GitHub เพิ่มจาก LINE และ Google     | ยอมรับ                                             | 2026-12-10 |
+| [0022](0022-placeholder-art.md)                             | ภาพตัวแทนสำหรับผู้ที่ไม่มีสิทธิ์เข้าถึงภาพ (`pnpm art --placeholders`)                      | ยอมรับ                                             | 2026-12-10 |
 
 การออกแบบที่ยังไม่ได้เป็น ADR อยู่ใน [`docs/design/`](../design/architecture.md) และ [`docs/ROOM_BUILDER_PLAN.md`](../ROOM_BUILDER_PLAN.md) ส่วนสถานะงานที่วางแผนไว้อยู่ใน [`docs/plan/ROADMAP.md`](../plan/ROADMAP.md)

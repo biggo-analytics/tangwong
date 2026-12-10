@@ -127,7 +127,7 @@ preview ไม่ต้องตั้ง TURN การเข้าสู่ร
 
 ผลที่ตามมา
 
-- PR จาก fork ไม่ได้รับ `ART_DEPLOY_KEY` จึงไม่ผ่านที่ขั้น "Fetch the art" เสมอ ซึ่งเป็นพฤติกรรมที่ตั้งใจ (ดู "PR จาก fork")
+- PR จาก fork ไม่ได้รับ `ART_DEPLOY_KEY` job `check` และ `e2e` จึงใช้ภาพตัวแทน (ดู "PR จาก fork")
 - PR ของ Dependabot ต้องมี Dependabot secret `ART_DEPLOY_KEY` มิฉะนั้นจะไม่ผ่าน
 - สมาชิกทีมที่ต้องรันหน้าเว็บต้องได้รับสิทธิ์อ่าน tangwong-art
 
@@ -156,7 +156,13 @@ preview ไม่ต้องตั้ง TURN การเข้าสู่ร
 
 ### PR จาก fork
 
-CI ของ PR จาก fork ไม่ได้รับ secret จึงไม่ผ่าน `check` และ `e2e` และ PR จะเข้า merge queue ไม่ได้ เมื่อรีวิวแล้วและต้องการ merge ให้ maintainer ย้าย commit ไปยัง branch ใน repository นี้
+CI ของ PR จาก fork ไม่ได้รับ secret job `check` และ `e2e` จึง build และ test ด้วยภาพตัวแทน ([`docs/art.md`](art.md#ผู้ที่ไม่มีสิทธิ์เข้าถึงภาพ)) และไม่มี preview ผลจึงบอกว่าโค้ดทำงานถูก แต่ไม่ได้บอกว่าหน้าตาถูก
+
+1. อ่าน diff โดยเฉพาะ `.github/`, `scripts/`, `package.json` และ config ของ build เพราะเมื่ออนุมัติแล้ว merge queue จะรันโค้ดของ PR พร้อม secret ของ repository นี้
+2. ดูการเปลี่ยนแปลงกับภาพจริง: `gh pr checkout <หมายเลข>` แล้ว `pnpm art` และ `pnpm dev`
+3. อนุมัติแล้วกด **Merge when ready** merge queue จะรัน `check` และ `e2e` อีกครั้งด้วยภาพจริง
+
+หากต้องการ preview ให้ย้าย commit ไปยัง branch ใน repository นี้แทน
 
 ```bash
 gh pr checkout <หมายเลข>                        # ดึง commit ของผู้ร่วมพัฒนามาเป็น branch ในเครื่อง

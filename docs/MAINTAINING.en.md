@@ -145,8 +145,8 @@ Safeguards that keep the images from becoming public:
 
 Consequences:
 
-- PRs from forks never receive `ART_DEPLOY_KEY`, so they always fail at the "Fetch the art" step. This is intended
-  (see "PRs from forks").
+- PRs from forks never receive `ART_DEPLOY_KEY`, so their `check` and `e2e` jobs use placeholder art (see "PRs from
+  forks").
 - Dependabot PRs need the Dependabot secret `ART_DEPLOY_KEY`, or they fail.
 - Team members who need to run the web client must be given read access to tangwong-art.
 
@@ -184,8 +184,15 @@ large, suggest splitting the PR · when you finish, choose "Approve" or "Request
 
 ### PRs from forks
 
-CI for a PR from a fork receives no secrets, so `check` and `e2e` fail and the PR cannot join the merge queue. After
-review, when you want to merge it, move the commits to a branch of this repository:
+CI for a PR from a fork receives no secrets, so `check` and `e2e` build and test with placeholder art
+([`docs/art.en.md`](art.en.md#without-access-to-the-art)) and there is no preview. They test the code, not the look.
+
+1. Read the diff, `.github/`, `scripts/`, `package.json` and the build config above all: once you approve, the merge
+   queue runs the PR's code with this repository's secrets.
+2. Look at the change with the real art: `gh pr checkout <number>`, then `pnpm art` and `pnpm dev`.
+3. Approve and press **Merge when ready**. The merge queue runs `check` and `e2e` again with the real art.
+
+If you want a preview, move the commits to a branch of this repository instead:
 
 ```bash
 gh pr checkout <number>                       # fetch the contributor's commits as a local branch

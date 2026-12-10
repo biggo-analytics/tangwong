@@ -19,8 +19,8 @@
 
 > **เกี่ยวกับภาพ** ภาพของบ้าน ห้อง เฟอร์นิเจอร์ และตัวละคร เป็น pixel art ที่โปรเจกต์ซื้อจาก LimeZu
 > สัญญาอนุญาตของภาพชุดนี้อนุญาตให้ใช้ในเกม แต่ห้ามแจกจ่ายต่อ ภาพเหล่านี้จึง**ไม่อยู่**ใน repository นี้
-> สมาชิกในทีมคัดลอกภาพเข้ามาด้วยคำสั่ง `pnpm art` ผู้ที่ไม่มีภาพยังพัฒนาฝั่ง server กติกาเกม และ protocol ได้
-> แต่ build web client ไม่ได้ ดูหัวข้อ [การ build โดยไม่มีภาพ](#การ-build-โดยไม่มีภาพ)
+> สมาชิกในทีมคัดลอกภาพเข้ามาด้วยคำสั่ง `pnpm art` ส่วนคนอื่นใช้ `pnpm art --placeholders` ซึ่งวาดภาพตัวแทนสีเทาขนาดเท่ากัน
+> จึง build และรัน test ได้ครบ ดูหัวข้อ [การ build โดยไม่มีภาพ](#การ-build-โดยไม่มีภาพ)
 
 ---
 
@@ -354,28 +354,23 @@ working tree นี้ ตาม commit ที่ระบุใน [`art.lock`]
 git ละเว้นไฟล์ภาพเหล่านี้ และห้าม commit ภาพเข้า repository นี้ ดู [`docs/art.md`](docs/art.md)
 
 **GitHub Codespaces** dev container ติดตั้ง dependency รัน `pnpm art` และเขียน `.dev.vars` ให้โดยอัตโนมัติ
-ขั้นตอนดึงภาพต้องใช้สิทธิ์ของทีมเช่นเดียวกัน
+ขั้นตอนดึงภาพต้องใช้สิทธิ์ของทีมเช่นเดียวกัน ถ้าไม่มีสิทธิ์ dev container จะวาดภาพตัวแทนให้แทน
 
 ### การ build โดยไม่มีภาพ
 
 ผู้ที่อยู่นอกทีมดึง `biggo-analytics/tangwong-art` ไม่ได้ คำสั่ง `pnpm art` จึงหยุดพร้อมข้อผิดพลาด repository นี้ไม่มีไฟล์ภาพ
-แต่ web client นำเข้าไฟล์ภาพ งานบางอย่างจึงต้องมีภาพ และบางอย่างไม่ต้องมี
-
-| ทำได้โดยไม่มีภาพ                                                                | ต้องมีภาพ                                                  |
-| ---------------------------------------------------------------------------- | -------------------------------------------------------- |
-| `pnpm install`, `pnpm lint`, `pnpm typecheck`                                | `pnpm dev`, `pnpm start`, `pnpm build`                   |
-| test ของแพ็กเกจเกม, `packages/protocol`, `packages/meeting` และ `apps/worker` | unit test ของ web และ `pnpm e2e`                         |
-| รัน Worker API อย่างเดียว: `pnpm --filter @tangwong/worker dev`                 | `pnpm test` และ `pnpm check` ที่ root (รวม web client ด้วย) |
-| อ่านและรีวิวโค้ดได้ทุกส่วน                                                          | `pnpm run deploy`                                        |
-
-คำสั่งรัน test ที่ไม่ต้องใช้ภาพ
+แต่ [`art.manifest`](art.manifest) ระบุภาพทุกไฟล์ที่ web client ต้องใช้พร้อมขนาด จึงวาดภาพตัวแทนแทนได้
 
 ```bash
-pnpm exec turbo run test --filter='!@tangwong/web'
+pnpm art --placeholders
 ```
 
-pull request จาก fork ไม่ได้รับ secret ดังนั้น CI ของ pull request เหล่านั้นจะล้มที่ขั้น "Fetch the art" แล้ว maintainer
-จะตรวจการเปลี่ยนแปลงในเครื่องแทน ผู้ที่ต้องการรันเกมฉบับเต็มของตนเองต้องมีภาพของตนเองที่พาธเดียวกัน
+ภาพตัวแทนแต่ละภาพเป็นตารางหมากรุกสีเทาโปร่งแสงขนาดตรงกับภาพจริง เมื่อมีภาพตัวแทนแล้ว `pnpm dev`, `pnpm build`, `pnpm test`
+และ `pnpm e2e` ใช้ได้ทั้งหมด แต่ตัวละคร ห้อง และเฟอร์นิเจอร์ทุกชิ้นจะเป็นสี่เหลี่ยมสีเทา จึงดูหน้าตาของการเปลี่ยนแปลงไม่ได้
+ห้าม deploy ภาพตัวแทน และ `pnpm art` จะแทนที่ภาพตัวแทนด้วยภาพจริงเมื่อได้รับสิทธิ์
+
+pull request จาก fork ไม่ได้รับ secret เช่นกัน job `check` และ `e2e` จึงใช้ภาพตัวแทนด้วย และ maintainer จะตรวจหน้าตากับภาพจริง
+ก่อน merge ผู้ที่ต้องการรันเกมฉบับเต็มของตนเองต้องมีภาพของตนเองตามพาธและขนาดใน `art.manifest`
 หรือมีสัญญาอนุญาตของชุดภาพ LimeZu เอง รายละเอียดอยู่ใน [`docs/art.md`](docs/art.md) และ [`NOTICE.md`](NOTICE.md)
 
 ---
@@ -399,7 +394,7 @@ pull request จาก fork ไม่ได้รับ secret ดังนั�
 | `pnpm smoke <url>`     | smoke test แบบอ่านอย่างเดียวกับเว็บที่ deploy แล้ว (`scripts/smoke.mjs`)                                                                              |
 | `pnpm admin <command>` | เครื่องมือผู้ดูแลระบบ: `houses`, `house <id>`, `delete <id> --yes`, `forget <house> <uid> --yes`, `forget-account <uid> --yes`                      |
 | `pnpm vapid`           | สร้าง key ของ Web Push และเก็บเป็น secret `VAPID_PRIVATE_KEY` ของ Worker (`--local` เขียนลง `.dev.vars`, `--rotate` เปลี่ยน key)                    |
-| `pnpm art`             | คัดลอก pixel art ส่วนตัว (`--check` เพื่อตรวจ, `--update` เพื่อขยับ `art.lock`)                                                                       |
+| `pnpm art`             | คัดลอก pixel art ส่วนตัว (`--check` เพื่อตรวจ, `--update` เพื่อขยับ `art.lock`, `--placeholders` เมื่อไม่มีสิทธิ์)                                           |
 
 ---
 
@@ -682,8 +677,8 @@ request ได้โดยไม่ต้องรอครบทุกเงื
 ตรรกะของเกมต้องเป็น pure function และแยกหนึ่งแพ็กเกจต่อหนึ่งเกมตาม [`docs/games`](docs/games/README.md)
 และการตัดสินใจด้านการออกแบบที่สำคัญให้บันทึกเป็น ADR ใหม่ใน `docs/adr/`
 
-ผู้ร่วมพัฒนาจากนอกทีมดึงภาพไม่ได้ จึงรัน web client ฉบับเต็มและผ่าน CI จาก fork ไม่ได้ แต่ยังแก้และทดสอบ server
-แพ็กเกจเกม และ protocol ได้ (ดู [การ build โดยไม่มีภาพ](#การ-build-โดยไม่มีภาพ)) และ maintainer จะรันชุดทดสอบเต็มในเครื่องให้
+ผู้ร่วมพัฒนาจากนอกทีมดึงภาพไม่ได้ จึง build และ test ด้วยภาพตัวแทน CI ของ pull request จาก fork ก็เช่นกัน
+(ดู [การ build โดยไม่มีภาพ](#การ-build-โดยไม่มีภาพ)) และ maintainer จะตรวจหน้าตากับภาพจริงก่อน merge
 
 คำถามและไอเดียส่งได้ที่ [Discussions](https://github.com/biggo-analytics/tangwong/discussions) ดู
 [`SUPPORT.md`](SUPPORT.md) ประกอบ วิธีการตัดสินใจและรายชื่อผู้ดูแลโปรเจกต์อยู่ใน [`GOVERNANCE.md`](GOVERNANCE.md)

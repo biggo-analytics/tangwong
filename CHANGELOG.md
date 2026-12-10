@@ -15,6 +15,7 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 - Unit tests for the web app's logic modules (`lib`, `world`, board and art helpers), with a pixel canvas helper for drawing code.
 - Tests for TURN credentials (`apps/worker/src/ice.ts`) and the LINE API calls.
 - A documentation index (`docs/README.md`), an ADR index with a template (`docs/adr/README.md`) and this changelog.
+- Placeholder art for people without access to the private art: `art.manifest` lists every image with its size, and `pnpm art --placeholders` draws a plain stand-in for each, so the web client builds and every test runs (ADR 0022). CI for a pull request from a fork uses them instead of failing, and the dev container falls back to them.
 
 ### Changed
 
