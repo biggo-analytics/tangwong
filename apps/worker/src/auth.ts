@@ -1,4 +1,4 @@
-import { type Look, LookSchema, NameSchema } from '@tangwong/protocol';
+import { type Look, LookSchema, NameSchema, SIGN_IN_PROVIDERS, type SignInProvider } from '@tangwong/protocol';
 import * as v from 'valibot';
 
 // Signed, HttpOnly session cookies and expiring invite tokens. HMAC-SHA256 with a secret that only the Worker holds.
@@ -67,7 +67,7 @@ const SessionSchema = v.object({
   n: NameSchema,
   l: LookSchema,
   /** Signed in with this provider (absent for guests). */
-  p: v.optional(v.picklist(['google', 'line'])),
+  p: v.optional(v.picklist(SIGN_IN_PROVIDERS)),
   exp: v.number(),
 });
 
@@ -75,7 +75,7 @@ export interface Session {
   uid: string;
   name: string;
   look: Look;
-  provider?: 'google' | 'line' | undefined;
+  provider?: SignInProvider | undefined;
 }
 
 export async function issueSession(secret: string, s: Session, now = Date.now()): Promise<string> {

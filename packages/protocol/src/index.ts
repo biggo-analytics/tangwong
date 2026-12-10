@@ -12,7 +12,7 @@ import {
 import * as v from 'valibot';
 import { type Layout, PLATE_MAX, ROOM_NAME_MAX, STYLE_MAX } from './layout';
 import type { LoanNotice } from './loan';
-import type { Look } from './look';
+import type { Look, SignInProvider } from './look';
 import type { MapVersion } from './map';
 import type { Dir } from './move';
 import { MUSIC_CHANNEL_MAX, MUSIC_TITLE_MAX, type MusicView, VIDEO_ID } from './music';
@@ -1325,8 +1325,8 @@ export interface Me {
   uid: string;
   name: string;
   look: Look;
-  /** Signed in with Google or LINE; absent for guests. */
-  provider?: 'google' | 'line' | undefined;
+  /** Signed in with this provider (LINE, Google, …); absent for guests. */
+  provider?: SignInProvider | undefined;
 }
 export interface HouseView extends HouseInfo {
   role: Role;

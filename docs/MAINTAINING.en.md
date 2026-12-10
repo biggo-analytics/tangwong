@@ -111,8 +111,8 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 npx wrangler preview base-config secret put SESSION_SECRET            # paste the value
 ```
 
-Previews do not need TURN, sign-in with Google or LINE, the LINE bot, Web Push or a YouTube API key. Features that are
-not configured are hidden or switched off: for example, sign-in buttons do not appear and voice uses STUN only.
+Previews do not need TURN, sign-in providers, the LINE bot, Web Push or a YouTube API key. Features that are not
+configured are hidden or switched off: for example, sign-in buttons do not appear and voice uses STUN only.
 
 ### 4. Test the whole path
 

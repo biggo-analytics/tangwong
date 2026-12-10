@@ -40,7 +40,7 @@ Self-hosted copies should update from `main`.
 ### Scope
 
 This policy covers the TangWong app at https://tangwong.biggo-analytics.dev and this repository, including its CI/CD
-pipeline. Problems in third-party services that TangWong uses (Cloudflare, Google, LINE, YouTube, push services) should
+pipeline. Problems in third-party services that TangWong uses (Cloudflare, Google, LINE, Facebook, Discord, Microsoft, GitHub, YouTube, push services) should
 be reported to those providers. The sections below describe what we protect. If you find a way around any of it,
 please report it.
 
@@ -134,11 +134,21 @@ The main code is in `apps/worker/src/` (the Worker and its Durable Objects) and 
 - Only raster images (PNG, JPEG, GIF, WebP, AVIF) are shown in the page. Every other type, including SVG and HTML, is
   served as a download, with a `sandbox` Content Security Policy, `nosniff` and `Cross-Origin-Resource-Policy: same-origin`.
 
-**Optional sign-in with Google or LINE** (`apps/worker/src/oauth.ts`)
+**Optional sign-in with LINE, Google, Facebook, Discord, Microsoft or GitHub** (ADR 0011, ADR 0021,
+`apps/worker/src/oauth.ts`)
 
-- OpenID Connect with the authorization code flow, PKCE, `state` and `nonce`. The sign-in cookie `tw_oauth` is signed,
-  `HttpOnly`, limited to the path `/api/auth`, and lasts 10 minutes.
-- Scopes: `openid profile` for LINE, and `openid profile email` for Google.
+- Every provider uses the authorization code flow with `state`. The sign-in cookie `tw_oauth` is signed, `HttpOnly`,
+  limited to the path `/api/auth`, and lasts 10 minutes. A provider is on only when both its id and secret are set.
+- LINE, Google and Microsoft use OpenID Connect with `nonce`. The ID token comes straight from the provider's token
+  endpoint over TLS, and the Worker checks its `iss`, `aud`, `exp` and `nonce`. Microsoft's `common` endpoint names
+  the person's tenant in the issuer, so the issuer must be `https://login.microsoftonline.com/{tid}/v2.0` for the
+  token's own `tid`.
+- Facebook, Discord and GitHub use plain OAuth 2.0. The access token is used for one call to the provider's API to
+  read the user id and display name, then dropped; it is never stored. Calls to Facebook carry `appsecret_proof`.
+- PKCE (S256) is used with the providers that document it: LINE, Google, Microsoft and GitHub.
+- Scopes: `openid profile` for LINE and Microsoft, `openid profile email` for Google, `public_profile` for Facebook,
+  `identify` for Discord, and none for GitHub (read-only public profile). No provider is asked for friends, contacts
+  or the right to post.
 - The provider's user id is stored only as an HMAC. The provider's display name and, for Google, the email address are
   stored so that the account owner can tell linked sign-ins apart. They are shown only to the owner.
 - After sign-in, the app redirects only to a relative path on the same site.
@@ -214,8 +224,8 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
   deletes their chat, private messages (both sides), reactions, saved items, notes, events and replies, meeting chat,
   files, league statistics, data at game tables, push subscriptions and pending notifications. Furniture and songs
   they added stay but no longer name them. An owner must hand over or delete the house first.
-- A person can delete their linked Google or LINE account (`POST /api/me/delete`), which deletes the linked sign-ins
-  and the saved profile and signs them out.
+- A person can delete their account (`POST /api/me/delete`), which deletes every linked sign-in and the saved profile
+  and signs them out.
 - Operators can erase data for people who can no longer reach a house, for example after removal (PDPA section 33).
   Details are in ADR 0012.
 
@@ -272,7 +282,7 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 
 ### ขอบเขต
 
-นโยบายนี้ครอบคลุมแอปตั้งวงที่ https://tangwong.biggo-analytics.dev และ repository นี้ รวมถึง pipeline ของ CI/CD ปัญหาในบริการภายนอกที่ตั้งวงใช้ (Cloudflare, Google, LINE, YouTube และบริการแจ้งเตือน) ให้แจ้งผู้ให้บริการนั้นโดยตรง หัวข้อด้านล่างอธิบายสิ่งที่เราป้องกัน หากพบวิธีหลบเลี่ยงการป้องกันใด โปรดรายงาน
+นโยบายนี้ครอบคลุมแอปตั้งวงที่ https://tangwong.biggo-analytics.dev และ repository นี้ รวมถึง pipeline ของ CI/CD ปัญหาในบริการภายนอกที่ตั้งวงใช้ (Cloudflare, Google, LINE, Facebook, Discord, Microsoft, GitHub, YouTube และบริการแจ้งเตือน) ให้แจ้งผู้ให้บริการนั้นโดยตรง หัวข้อด้านล่างอธิบายสิ่งที่เราป้องกัน หากพบวิธีหลบเลี่ยงการป้องกันใด โปรดรายงาน
 
 ### โมเดลความปลอดภัย
 
@@ -336,10 +346,13 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 - เฉพาะสมาชิกที่ดูรายการและเปิดไฟล์ได้ และไฟล์ที่ส่งในห้องหนึ่งจะถึงเฉพาะผู้ที่เห็นห้องนั้น
 - แสดงในหน้าเว็บได้เฉพาะภาพแบบ raster (PNG, JPEG, GIF, WebP, AVIF) ไฟล์ชนิดอื่นทั้งหมด รวมถึง SVG และ HTML ส่งเป็นการดาวน์โหลด พร้อม Content Security Policy แบบ `sandbox`, `nosniff` และ `Cross-Origin-Resource-Policy: same-origin`
 
-**การเข้าสู่ระบบด้วย Google หรือ LINE (ไม่บังคับ)** (`apps/worker/src/oauth.ts`)
+**การเข้าสู่ระบบด้วย LINE, Google, Facebook, Discord, Microsoft หรือ GitHub (ไม่บังคับ)** (ADR 0011, ADR 0021, `apps/worker/src/oauth.ts`)
 
-- ใช้ OpenID Connect แบบ authorization code ร่วมกับ PKCE, `state` และ `nonce` คุกกี้ระหว่างเข้าสู่ระบบชื่อ `tw_oauth` ลงลายเซ็น ตั้ง `HttpOnly` จำกัดที่พาธ `/api/auth` และมีอายุ 10 นาที
-- ขอสิทธิ์ (scope) `openid profile` สำหรับ LINE และ `openid profile email` สำหรับ Google
+- ทุกผู้ให้บริการใช้ authorization code ร่วมกับ `state` คุกกี้ระหว่างเข้าสู่ระบบชื่อ `tw_oauth` ลงลายเซ็น ตั้ง `HttpOnly` จำกัดที่พาธ `/api/auth` และมีอายุ 10 นาที ผู้ให้บริการแต่ละรายเปิดเมื่อตั้งทั้ง id และ secret เท่านั้น
+- LINE, Google และ Microsoft ใช้ OpenID Connect ร่วมกับ `nonce` ID token มาจาก token endpoint ของผู้ให้บริการโดยตรงผ่าน TLS และ Worker ตรวจ `iss`, `aud`, `exp` และ `nonce` สำหรับ Microsoft ซึ่งใช้ endpoint `common` ค่า issuer ระบุ tenant ของผู้ใช้ จึงต้องเป็น `https://login.microsoftonline.com/{tid}/v2.0` ที่ตรงกับ `tid` ของ token นั้นเอง
+- Facebook, Discord และ GitHub ใช้ OAuth 2.0 ธรรมดา access token ใช้เรียก API ของผู้ให้บริการครั้งเดียวเพื่ออ่านรหัสผู้ใช้และชื่อที่แสดง แล้วทิ้ง ไม่เก็บไว้ คำขอไปยัง Facebook แนบ `appsecret_proof`
+- ใช้ PKCE (S256) กับผู้ให้บริการที่ระบุในเอกสารว่ารองรับ ได้แก่ LINE, Google, Microsoft และ GitHub
+- ขอสิทธิ์ (scope) `openid profile` สำหรับ LINE และ Microsoft, `openid profile email` สำหรับ Google, `public_profile` สำหรับ Facebook, `identify` สำหรับ Discord และไม่ขอ scope สำหรับ GitHub (อ่านโปรไฟล์สาธารณะอย่างเดียว) ไม่ขอรายชื่อเพื่อน รายชื่อผู้ติดต่อ หรือสิทธิ์โพสต์จากผู้ให้บริการรายใด
 - รหัสผู้ใช้ของผู้ให้บริการเก็บในรูป HMAC เท่านั้น ชื่อที่ผู้ให้บริการแสดง และอีเมลในกรณีของ Google เก็บไว้เพื่อให้เจ้าของบัญชีแยกแยะบัญชีที่ผูกไว้ได้ และแสดงให้เจ้าของบัญชีเห็นเท่านั้น
 - หลังเข้าสู่ระบบ แอปจะพากลับไปยังพาธภายในเว็บไซต์เดียวกันเท่านั้น
 
@@ -385,7 +398,7 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 
 - หน้า `/privacy` แจ้งรายละเอียดตามมาตรา 23 ช่องทางติดต่อเรื่องข้อมูลส่วนบุคคลตั้งด้วย secret `PRIVACY_CONTACT`
 - สมาชิกเลือก "ออกและลบข้อมูลของฉัน" ได้เอง (`POST /api/houses/:id/forget-me`) ซึ่งลบแชท ข้อความส่วนตัว (ทั้งสองฝ่าย) reaction รายการที่บันทึกไว้ โน้ต นัดและการตอบนัด แชทห้องประชุม ไฟล์ สถิติในลีก ข้อมูลที่โต๊ะเกม push subscription และการแจ้งเตือนที่รอส่ง ของแต่งบ้านและเพลงที่บุคคลนั้นเพิ่มยังคงอยู่ แต่ไม่ระบุชื่อแล้ว เจ้าของบ้านต้องโอนบ้านหรือลบบ้านก่อน
-- ผู้ใช้ลบบัญชีที่ผูกกับ Google หรือ LINE ได้เอง (`POST /api/me/delete`) ซึ่งลบการเข้าสู่ระบบที่ผูกไว้และโปรไฟล์ที่บันทึก แล้วออกจากระบบ
+- ผู้ใช้ลบบัญชีของตนได้เอง (`POST /api/me/delete`) ซึ่งลบการเข้าสู่ระบบที่ผูกไว้ทั้งหมดและโปรไฟล์ที่บันทึก แล้วออกจากระบบ
 - ผู้ดูแลระบบลบข้อมูลให้ผู้ที่เข้าบ้านไม่ได้แล้วได้ เช่น ผู้ที่ถูกเชิญออก (PDPA มาตรา 33) รายละเอียดอยู่ใน ADR 0012
 
 ### Pipeline (CI/CD)

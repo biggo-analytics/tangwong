@@ -79,7 +79,7 @@ pnpm dev                                                     # http://localhost:
 ```
 
 - `pnpm dev` เปิด Vite ที่พอร์ต 5173 และ Worker ที่พอร์ต 8787 โดย Vite ส่งต่อคำขอ `/api` ไปยัง Worker
-- `apps/worker/.dev.vars` เก็บ secret สำหรับเครื่องของคุณเท่านั้น ห้าม commit (`.gitignore` กันไว้แล้ว) ค่าที่ไม่บังคับ เช่น TURN, การเข้าสู่ระบบด้วย Google หรือ LINE และ Web Push อธิบายไว้ใน `.dev.vars.example` และ [`docs/configuration.md`](docs/configuration.md)
+- `apps/worker/.dev.vars` เก็บ secret สำหรับเครื่องของคุณเท่านั้น ห้าม commit (`.gitignore` กันไว้แล้ว) ค่าที่ไม่บังคับ เช่น TURN, การเข้าสู่ระบบด้วยบัญชีของผู้ให้บริการ (LINE, Google, Facebook, Discord, Microsoft, GitHub) และ Web Push อธิบายไว้ใน `.dev.vars.example` และ [`docs/configuration.md`](docs/configuration.md)
 - หากต้องการทดลองเป็นผู้ใช้สองคนในเครื่องเดียว ให้รัน `pnpm start` แล้วเปิด `http://127.0.0.1:8787` และ `http://localhost:8787` คู่กัน เบราว์เซอร์เก็บคุกกี้ของสองที่อยู่นี้แยกกัน
 
 ### ภาพ pixel art (repository ส่วนตัว)

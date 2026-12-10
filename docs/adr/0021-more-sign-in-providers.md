@@ -1,0 +1,38 @@
+# ADR 0021: เข้าสู่ระบบด้วย Facebook, Discord, Microsoft และ GitHub เพิ่มจาก LINE และ Google
+
+- สถานะ: ยอมรับ · 2026-12-10
+- บริบท:
+  - การเข้าสู่ระบบตาม ADR 0011 มีเพียง LINE และ Google ผู้ใช้ขอให้เข้าด้วย GitHub ได้ และขอบัญชีอื่นที่คนใช้กันแพร่หลาย
+  - ผู้ใช้หลักคือกลุ่มเพื่อนและทีมงานในไทย กลุ่มเพื่อนส่วนใหญ่มีบัญชี LINE และ Facebook กลุ่มที่เล่นเกมด้วยกันมักมี Discord ทีมงานมักมีบัญชี Microsoft ของที่ทำงานหรือสถานศึกษา และทีมนักพัฒนามีบัญชี GitHub
+  - หลักเดิมของ ADR 0011 ยังใช้: การเข้าสู่ระบบไม่บังคับ ขอข้อมูลให้น้อยที่สุด ไม่เก็บ id ดิบของผู้ให้บริการ และไม่ต้องตั้งค่าใดก็ใช้งานแบบ guest ได้ครบ
+- ตัดสินใจ:
+  - **ผู้ให้บริการหกราย** ปุ่มเรียงตามลำดับ LINE, Google, Facebook, Discord, Microsoft, GitHub (`SIGN_IN_PROVIDERS` และ `SIGN_IN_NAMES` ใน `packages/protocol/src/look.ts`) แต่ละรายเปิดเมื่อตั้งทั้ง id และ secret ครบเท่านั้น
+    - **LINE** และ **Google**: เหมือนเดิม LINE ขอ `openid profile` Google ขอ `openid profile email`
+    - **Facebook**: ใช้กันแพร่หลายในกลุ่มเพื่อนในไทย ขอ `public_profile` เท่านั้น
+    - **Discord**: กลุ่มที่เล่นเกมด้วยกันมักมีบัญชีอยู่แล้ว ขอ `identify` เท่านั้น
+    - **Microsoft**: รับทั้งบัญชีส่วนตัวและบัญชีของที่ทำงานหรือสถานศึกษา ผ่าน endpoint `common` ขอ `openid profile`
+    - **GitHub**: ตามที่ผู้ใช้ขอ เหมาะกับทีมนักพัฒนา ไม่ขอ scope ใดเลย จึงได้สิทธิ์อ่านข้อมูลสาธารณะของโปรไฟล์อย่างเดียว
+  - **สองแบบในตารางเดียว**: ค่าของแต่ละรายอยู่ใน `CONF` ของ `apps/worker/src/oauth.ts` ทุกรายใช้ authorization code กับ `state` ในคุกกี้ `tw_oauth` ที่ลงลายเซ็นและมีอายุ 10 นาที และ redirect กลับเฉพาะ path ในเว็บเดียวกันตามเดิม
+    - **OpenID Connect** (LINE, Google, Microsoft): ส่ง `nonce` และตรวจ `iss`, `aud`, `exp` และ `nonce` ของ ID token ที่ได้จาก token endpoint โดยตรงผ่าน TLS ตาม OIDC Core 3.1.3.7 ไม่ดึง JWKS เหมือน ADR 0011
+    - **OAuth 2.0** (Facebook, Discord, GitHub): ไม่มี ID token Worker ใช้ access token เรียก API ของผู้ให้บริการหนึ่งครั้งเพื่ออ่าน id และชื่อที่แสดง (`graph.facebook.com/me?fields=id,name`, `discord.com/api/users/@me`, `api.github.com/user`) แล้วทิ้ง token ทันที ไม่เก็บในคุกกี้ Durable Object หรือ log
+  - **PKCE (S256)** ใช้กับรายที่เอกสารของผู้ให้บริการระบุว่ารองรับ ได้แก่ LINE, Google, Microsoft และ GitHub ส่วน Facebook และ Discord ใช้ `state` และ client secret ที่อยู่ฝั่ง server
+  - **ตัวตน**: ใช้ `sub` ของ ID token หรือ `id` จาก API (id ของ GitHub เป็นตัวเลข แปลงเป็นข้อความ) ไม่ใช้ชื่อผู้ใช้ เพราะชื่อผู้ใช้ของ Discord และ GitHub เปลี่ยนได้
+    - เก็บเป็น HMAC ของ `provider|sub` (`identityKey`) ใน `AccountDO` เหมือนเดิม
+    - ชื่อที่แสดงที่ผู้ให้บริการให้มาเก็บเป็น `label` ของการผูก (Discord ใช้ `global_name` ถ้าไม่มีใช้ `username` · GitHub ใช้ `name` ถ้าไม่มีใช้ `login`) อีเมลมีเฉพาะจาก Google
+    - ไม่ขอรายชื่อเพื่อน รายชื่อผู้ติดต่อ อีเมล (ยกเว้น Google) หรือสิทธิ์โพสต์แทนผู้ใช้ จากผู้ให้บริการรายใด
+  - **Facebook**:
+    - แลก code ด้วยคำขอ GET ที่ `graph.facebook.com/oauth/access_token` ตามเอกสารของ Facebook (`tokenByGet`)
+    - เรียก `/me` พร้อม `appsecret_proof` (HMAC-SHA256 ของ access token โดยใช้ app secret เป็นกุญแจ เขียนเป็น hex) เพื่อพิสูจน์ว่าคำขอมาจาก server ที่ถือ app secret
+    - URL ของ Graph API ไม่ระบุเวอร์ชัน จึงใช้เวอร์ชันเริ่มต้นของแอป และไม่หยุดทำงานเมื่อเวอร์ชันที่ปักไว้หมดอายุ
+  - **Microsoft**: endpoint `common` ให้ `iss` ของ ID token เป็นของ tenant ของผู้ใช้แต่ละคน (`https://login.microsoftonline.com/{tid}/v2.0`) จึงเทียบกับค่าคงที่ไม่ได้ Worker ตรวจว่า `tid` เป็น GUID และ `iss` ตรงกับ `tid` ของ token นั้นเอง แล้วตรวจ `aud`, `exp` และ `nonce` ตามเดิม
+  - **Discord**: ส่ง `prompt=none` เพื่อข้ามหน้าขอความยินยอมเมื่อผู้ใช้เคยอนุญาตแอปแล้ว
+  - **ไม่เพิกถอน access token**: token ของ OAuth 2.0 ถูกใช้ครั้งเดียวในหน่วยความจำของ Worker และไม่ถูกส่งต่อหรือเก็บไว้ที่ใด token ให้สิทธิ์อ่านข้อมูลโปรไฟล์ขั้นต่ำเท่านั้น จึงไม่เรียก API เพิกถอนเพิ่ม ผู้ใช้ถอนการอนุญาตแอปได้เองในหน้าการตั้งค่าบัญชีของผู้ให้บริการ
+  - **GitHub**: token endpoint ตอบ HTTP 200 พร้อม `error` เมื่อแลก code ไม่สำเร็จ Worker จึงถือว่าคำตอบที่ไม่มี `access_token` คือไม่สำเร็จ และส่ง `User-Agent` กับ `X-GitHub-Api-Version` ตามที่ GitHub API กำหนด
+  - **ไม่เพิ่ม Apple**: ต้องสมัคร Apple Developer Program ซึ่งมีค่าใช้จ่ายรายปี และ client secret เป็น JWT ที่ต้องลงลายเซ็นด้วยกุญแจของนักพัฒนาและสร้างใหม่อย่างน้อยทุก 6 เดือน ซึ่งไม่เข้ากับการตั้ง secret ครั้งเดียวแบบรายอื่น
+- ผลที่ตามมา:
+  - แต่ละรายต้องลงทะเบียนแอปกับผู้ให้บริการ ตั้ง callback URL เป็น `https://<host>/api/auth/<provider>/callback` และตั้ง secret สองตัว ขั้นตอนอยู่ใน [`docs/DEPLOY.md`](../DEPLOY.md) และรายชื่อ secret อยู่ใน [`docs/configuration.md`](../configuration.md) รายที่ไม่ได้ตั้งจะไม่แสดงปุ่ม
+  - งานดูแลที่เพิ่มขึ้น: client secret ของ Microsoft มีวันหมดอายุ (นานสุด 24 เดือน) ต้องเปลี่ยนก่อนหมด · แอป Facebook ต้องอยู่ในโหมด Live และมี URL ของนโยบายความเป็นส่วนตัวและวิธีลบข้อมูล ซึ่งชี้ไปที่ `/privacy` · OAuth app ของ GitHub มี callback URL ได้ค่าเดียว
+  - การเพิ่มผู้ให้บริการรายต่อไปคือเพิ่มรายการใน `CONF` ของ `apps/worker/src/oauth.ts` และเพิ่มชื่อใน `SIGN_IN_PROVIDERS` และ `SIGN_IN_NAMES` พร้อมประกาศ secret ใน `apps/worker/src/env.d.ts` และ `apps/worker/.dev.vars.example` สีปุ่มใน `apps/web/src/styles/extra.css` เทส และหน้า `/privacy`
+  - `GET /api/auth/providers` ตอบครบหกราย หน้าเว็บอ่านคำตอบแบบมีบางรายหายไปได้ จึงใช้กับ Worker เวอร์ชันก่อนที่ตอบเพียง `google` และ `line` ได้
+  - การ rollback: คุกกี้ session เก็บชื่อผู้ให้บริการ และ Worker ตรวจชื่อนี้กับ `SIGN_IN_PROVIDERS` ของเวอร์ชันนั้น Worker เวอร์ชันก่อน ADR นี้จึงไม่รับคุกกี้ของผู้ที่เข้าด้วย Facebook, Discord, Microsoft หรือ GitHub ผู้ใช้กลุ่มนี้จะเหมือนออกจากระบบ และเข้าได้อีกครั้งด้วยผู้ให้บริการรายอื่นที่ผูกไว้ หรือเมื่อ deploy เวอร์ชันนี้กลับมา ข้อมูลการผูกบัญชี บ้าน และชิปยังอยู่ครบ
+  - หน้า `/privacy`, [`SECURITY.md`](../../SECURITY.md) และเอกสารที่เกี่ยวข้องปรับให้ระบุผู้ให้บริการทั้งหกราย สิทธิ์ที่ขอ และการไม่เก็บ access token

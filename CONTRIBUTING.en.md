@@ -87,8 +87,8 @@ pnpm dev                                                     # http://localhost:
 
 - `pnpm dev` starts Vite on port 5173 and the Worker on port 8787. Vite forwards `/api` requests to the Worker.
 - `apps/worker/.dev.vars` holds secrets for your machine only. Never commit it (`.gitignore` already excludes it).
-  Optional values, such as TURN, sign-in with Google or LINE, and Web Push, are described in `.dev.vars.example` and
-  [`docs/configuration.en.md`](docs/configuration.en.md).
+  Optional values, such as TURN, sign-in providers (LINE, Google, Facebook, Discord, Microsoft, GitHub) and Web Push,
+  are described in `.dev.vars.example` and [`docs/configuration.en.md`](docs/configuration.en.md).
 - To try two users on one machine, run `pnpm start`, then open `http://127.0.0.1:8787` and `http://localhost:8787`
   side by side. The browser keeps separate cookies for the two addresses.
 
