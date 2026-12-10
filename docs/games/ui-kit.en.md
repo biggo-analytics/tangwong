@@ -1,47 +1,67 @@
 # Game screens and the kit
 
-ภาษาไทย: [`ui-kit.md`](ui-kit.md)
+> [ภาษาไทย](ui-kit.md) · English
 
-> Code: [`apps/web/src/games/kit`](../../apps/web/src/games/kit) · Example: [`apps/web/src/games/xo`](../../apps/web/src/games/xo)
+The kit's code is in [`apps/web/src/games/kit`](../../apps/web/src/games/kit). The screen to read first as an example is [`apps/web/src/games/xo`](../../apps/web/src/games/xo).
 
-A game screen imports from `../kit` only. It must not import other parts of the app directly (`ui/House`, `lib/house` and so on). This way the house can change its internals without breaking games.
+A game screen reaches the app only through `../kit`. Do not import other parts of the app directly, such as `ui/House` or `lib/house`, so that the house can change its internals without breaking the game. The other import sources a game screen may use are:
+
+- `@tangwong/games` for the rules' types and helpers (such as `XoView` and `botsAllowed`)
+- `@tangwong/protocol` for types and constants shared with the server (such as `TableSummary`)
+- `../board` for two-player board games: `BoardStage` (the table's stage), `Seat` (a seat) and `pixel` (draws boards and pieces as pixel art in code)
+- the drawing helpers in `../../art/` that games already use, such as cards (`cards.js`), chips (`chips.js`) and the find the spy cards. Some of these helpers use licensed art that is not in the repository (see [`docs/art.en.md`](../art.en.md)).
 
 ## `ClientGame`
 
 ```ts
 export const xoScreen = defineClientGame({
-  id: 'xo',                                          // matches the module in the rules half
-  spot: { act: 'checkers', x: 342, y: 304, dir: 'up' }, // zone on the map and where the avatar sits (null = none)
-  emptyText: 'ลานหมากฮอสใต้ถุน · สองคน เติมบอทได้',    // text in the table list when nobody is seated
-  Table: XoTable,                                    // the table screen (props: GameTableProps)
-  rules: { Form: XoForm, lines: xoLines, summary: xoSummary, error?: … },
+  id: 'xo', // the same id as the rules module
+  // the spot on the map and where the character sits, or null when the table is reached only from the side panel
+  spot: { act: 'checkers', x: 342, y: 304, dir: 'up' },
+  emptyText: 'ลานโอเอ็กซ์ใต้ถุน · สองคน เติมบอทได้', // the table list text when nobody is seated
+  Table: XoTable, // the table screen (props: GameTableProps)
+  rules: { Form: XoForm, lines: xoLines, summary: xoSummary }, // error is optional
 });
 ```
 
-| Field           | Used in                                                                                                                                        |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `rules.Form`    | The form in "จัดวง" (Manage tables) and the gear button at the table (staff) · receives `{ r, set }` · `set` takes only the fields that changed |
-| `rules.lines`   | The read-only rules page (members) and the notice when the rules change · `[label, value][]`                                                   |
-| `rules.summary` | The short line under the table name in the list, e.g. `ลง 10–500 · นั่ง 1,000 ชิป` ("bet 10–500 · sit with 1,000 chips")                          |
-| `rules.error`   | A check before sending. The error shows under the form and disables the save button (the server always checks again)                           |
+| Field           | Where it is used                                                                                                                                                                                                  |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `spot`          | `act` must match a game area in `GAME_AREAS` in `apps/web/src/art/art.js`. A new game should use `null` (see [creating-a-game.en.md](creating-a-game.en.md))                                                      |
+| `rules.Form`    | The form in the "จัดวง" (Manage tables) dialog and behind the gear button at the table (for the house owner and moderators). It gets `{ r, set }` (`RulesFormProps`), and `set` takes only the fields that changed |
+| `rules.lines`   | The read-only rules page (for members) and the notices when the rules change. Returns `[label, value][]`                                                                                                          |
+| `rules.summary` | The short line under the table's name in the list, e.g. `ชนะก่อน 2 กระดาน · ไม่ใช้ชิป` ("first to win 2 games · no chips")                                                                                            |
+| `rules.error`   | Optional. Checks before sending, shows under the form, and disables the save button (the server always checks again)                                                                                              |
 
-## `GameTableProps` that the screen receives
+## `GameTableProps`: what a screen receives
 
-`houseId`, `table`, `house` (HouseSession), `summary` (the table as the house list knows it: name, rules), `onClose()`, `onChips()` (asks the house to fetch the chip balance again), `openRules()` (opens the table's rules page)
+| Prop               | Meaning                                                                                                                                                                                                          |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `houseId`, `table` | The house id and the table id, e.g. `xo-2`                                                                                                                                                                       |
+| `house`            | The house's `HouseSession`                                                                                                                                                                                       |
+| `summary`          | The table as the house lists it (name, rules, who sits). It may be `undefined` until the house has sent it                                                                                                       |
+| `onClose()`        | Leave the table screen                                                                                                                                                                                           |
+| `onChips()`        | Ask the house to refresh the chip balance (chip games)                                                                                                                                                           |
+| `openRules()`      | Open the table's rules page                                                                                                                                                                                      |
+| `voice`            | Optional. Voice state from the house call (`TableVoice`: who is talking, and my own mic)                                                                                                                         |
+| `spectate`         | Optional. Watch only, with no seats to take and no bots to add (board games)                                                                                                                                     |
+| `autoSit`          | Optional. The seat to take as soon as the table connects, such as the chair of a game set that the player walked to. If it is taken, the first free seat is used. The game's view must include `you` and `seats` |
 
-## What the kit gives you
+## What the kit provides
 
-| Item                                                                   | What it is for                                                                                                                                                                                                                              |
-| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `useTableConnection<View, Out>(props)`                                 | Connects to the table's WebSocket, reconnects on its own, shows errors as toasts, and closes the screen when the table is closed · returns `conn` (`conn.view.value`, `conn.send(msg)`, `conn.online`)                                      |
-| `TableHeader`                                                          | The top bar: back button, table name, status line, the badges "กติกาใหม่เริ่มตาหน้า" ("new rules from next round"), "เล่นกับคนเท่านั้น" ("people only") and "กำลังต่อใหม่" ("reconnecting"), the game's own buttons (children) and the rules gear button |
-| `useRulesNotice(rules, next, lines)`                                   | A toast that tells everyone at the table when the rules will change next round, and again when they actually change                                                                                                                         |
-| `useNow(ms)`, `secondsLeft(deadline, now)`                             | The countdown clock for the turn                                                                                                                                                                                                            |
-| `Seg`, `Stepper`, `NumField`, `Mult`, `Toggle`                         | Fields for the rules form (choice buttons, − +, number, ×multiplier, switch)                                                                                                                                                                |
-| `Card`, `Portrait`, `Icon`, `Modal`, `ConfirmButton`                   | Cards, character portraits, icons, dialogs, a two-step confirm button                                                                                                                                                                       |
-| `seatPortrait(seat)`                                                   | The portrait of the person or bot in a seat                                                                                                                                                                                                 |
-| `sfx`                                                                  | 8-bit sounds: `card`, `chip`, `flip`, `win`, `lose`, `splat`, `bonk`, `pop`                                                                                                                                                                 |
-| `toast`, `me`, `api`, `fmt`, `signed`, `storeGet`, `storeSet`, `ITEMS` | General helpers                                                                                                                                                                                                                             |
+| Export                                                                                             | What it is for                                                                                                                                                                                                                                                                   |
+| -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `useTableConnection<View, Out>(props, setup?)`                                                     | Creates the table's `GameConnection`, reconnects on its own, shows errors as toasts, and when the table is closed tells the player, refreshes the chips and closes the screen. `setup` wires extra handlers such as `onSay` and `onThrow`                                        |
+| `GameConnection`                                                                                   | What `useTableConnection` returns: `view.value` (the latest view), `online.value`, `chat.value` (the table chat), `you.value` (my own uid) and `send(msg)`, which adds `v: 1`                                                                                                    |
+| `TableHeader`                                                                                      | The top bar: back button, table name, status line (`sub`), the notes "กติกาใหม่เริ่มตาหน้า" (new rules from next round), "เล่นกับคนเท่านั้น" (people only) and "กำลังต่อใหม่…" (reconnecting), a mic button (when `voice` is given), the game's own buttons (`children`) and the rules button |
+| `TableChatPanel`                                                                                   | The table chat panel                                                                                                                                                                                                                                                             |
+| `useRulesNotice(rules, next, lines)`                                                               | A toast that tells everyone at the table when the rules will change next round, and again when they do                                                                                                                                                                           |
+| `useNow(ms)`, `secondsLeft(deadline, now)`                                                         | The turn countdown (`useNow` defaults to 250 milliseconds)                                                                                                                                                                                                                       |
+| `Seg`, `Stepper`, `NumField`, `Mult`, `Toggle`                                                     | Rules form fields: segmented choice, − and + stepper, number field, multiplier and switch                                                                                                                                                                                        |
+| `Card`, `Portrait`, `Icon`, `Modal`, `ConfirmButton`                                               | A playing card, a character portrait, an icon, a dialog, and a two-step confirm button                                                                                                                                                                                           |
+| `seatPortrait(seat)`, `people`, `BOT_PIDS`, `ensurePerson`, `pidOf`                                | The character picture of the person or bot in a seat                                                                                                                                                                                                                             |
+| `sfx`                                                                                              | Sound effects synthesized with Web Audio, such as `card`, `flip`, `chip`, `chips`, `cut`, `riffle`, `tap`, `win`, `lose`, `splat`, `bonk`, `pop`, `knock` and `chime` (the full list is `SFX` in `apps/web/src/art/art.js`)                                                      |
+| `api`, `errorText`, `toast`, `me`, `clamp`, `fmt`, `signed`, `storeGet`, `storeSet`, `ITEMS`       | General helpers                                                                                                                                                                                                                                                                  |
+| `defineClientGame`, `ClientGame`, `GameTableProps`, `RulesFormProps`, `TableVoice`, `HouseSession` | The screen definition helper and types                                                                                                                                                                                                                                           |
 
 ## Recommended screen layout
 
@@ -50,25 +70,30 @@ export function XoTable(props: GameTableProps) {
   const conn = useTableConnection<XoView, CoreMessage | XoMessage>(props);
   const view = conn.view.value;
   useRulesNotice(view?.rules, view?.next, xoLines);
+  const close = () => {
+    if (view && view.you !== null && view.phase !== 'play') conn.send({ t: 'leave' });
+    setTimeout(props.onClose, 150);
+  };
   return (
-    <section class="tview xview" aria-label="วงโอเอ็กซ์">
-      <TableHeader title="วงโอเอ็กซ์" summary={props.summary} sub={…} pending={!!view?.next}
+    <section class="tview bk-view xview" aria-label="วงโอเอ็กซ์">
+      <TableHeader voice={props.voice} title="วงโอเอ็กซ์" summary={props.summary} sub={…} pending={!!view?.next}
         offline={!conn.online.value && !!view} backLabel={…} onBack={close} openRules={props.openRules} />
-      …board, seats, buttons…
+      <BoardStage top={…} bottom={…} board={(fit) => <OxBoard … />} />
     </section>
   );
 }
 ```
 
-- Set the `aria-label` of the `<section>` to `วง<game name>` (`วง` means "table"). The e2e tests use it to find the screen.
-- Before the screen closes, if the player is seated and no round is being played, send `{ t: 'leave' }` to give back the seat (and the chips).
-- If a button cannot be pressed, mark it `disabled` instead of hiding it, when the player should know that the button exists.
-- At a table set to people only (`botsAllowed(props.summary?.rules)` is false), hide the add-bot button. `TableHeader` already gives the reason, "เล่นกับคนเท่านั้น" (the server refuses with `bots_off` anyway).
-- For sound and motion, use `sfx` and short CSS transitions. If you have long animations, respect `prefers-reduced-motion`.
+- Set the `aria-label` of the `<section>` to `วง<game name>`, because the e2e tests use it to find the screen.
+- Before closing the screen, if the player is seated and not in the middle of a round, send `{ t: 'leave' }` to give back the seat (and the chips).
+- Use `disabled` instead of hiding a button that cannot be pressed, when players should know the button exists.
+- At a table set to people only (`botsAllowed(props.summary?.rules)` is false), hide the add-bot buttons. `TableHeader` already shows the reason, "เล่นกับคนเท่านั้น" (people only), and the server refuses with `bots_off` anyway.
+- For sound and motion, use `sfx` and short CSS transitions. Respect `prefers-reduced-motion` for long animations.
 
 ## Styles
 
-- Write CSS in `apps/web/src/styles/extra.css`. Start class names with the game's short prefix (`x-` for XO, `d-` for Dummy) so they do not clash.
-- For colours, use the tokens (`--card`, `--ink`, `--accent`, `--line` …) that have both day and night values · table surfaces (wood, mat, green felt) can use fixed colours, because they are objects in the scene.
-- The screen must work on a 390 px screen: the board uses `width: min(360px, 100%)` and `aspect-ratio`, and the seats stack vertically in `@media (max-width: 640px)`.
-- In some browsers `fieldset` cannot be a grid. Put the grid on a `<div>` inside it (a lesson from `.x-board`).
+- Game CSS lives in `apps/web/src/styles/`. Games with a lot of CSS have their own file, imported by the screen: `dummy.css` from `dummy/Table.tsx` and `spy.css` from `spy/Table.tsx`. Board games share `board.css`, which `BoardStage` imports. CSS shared by the whole app is in `app.css` and `extra.css`.
+- Start class names with the game's short prefix so they do not clash, such as `x-` for XO, `d-` for Dummy and `spy-` for find the spy.
+- For colours, use tokens such as `--card`, `--ink`, `--accent` and `--line`, which have values for both day and night mode. Table surfaces (wood, mat, green felt) may use fixed colours, because they are objects in the scene.
+- The screen must work on a 390 px wide screen without horizontal scrolling. Board games use `BoardStage`, which measures itself and hands the board a `Fit`, so the board fills the table in whole pixels. A board that needs a minimum size can pass `want`.
+- Some browsers cannot lay out a `fieldset` as a grid. Put the grid in a `<div>` inside it, as `fieldset.x-frame` does with `div.x-board` inside it, in `apps/web/src/games/xo/OxBoard.tsx`.

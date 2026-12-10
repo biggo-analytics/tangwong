@@ -1,32 +1,210 @@
-# Architecture · ตั้งวง
+> ภาษาไทย · [English](architecture.en.md)
+
+# สถาปัตยกรรมของตั้งวง
+
+> อัปเดต 2026-12-10 · ตรวจกับโค้ดใน `apps/worker/src`, `apps/worker/wrangler.jsonc`, `apps/web/src` และ `packages/`
+> ตัวเลขที่อาจเปลี่ยนได้ เช่น ขนาด เวลา และเพดาน ให้ถือค่าในไฟล์ต้นทางที่อ้างถึงเป็นหลัก
+
+เอกสารนี้อธิบายว่าตั้งวงประกอบด้วยส่วนใดบ้าง แต่ละส่วนสื่อสารกันอย่างไร และข้อมูลเก็บไว้ที่ใด
+ผู้อ่านเป้าหมายคือผู้ที่จะแก้โค้ดฝั่ง server หรือฝั่ง client เป็นครั้งแรก
+รายการเครื่องมือและเวอร์ชันอยู่ใน [`tech-stack.md`](tech-stack.md) ส่วนเหตุผลของการตัดสินใจแต่ละเรื่องอยู่ใน [`docs/adr`](../adr)
+
+## สารบัญ
+
+- [ภาพรวม](#ภาพรวม)
+- [Durable Objects](#durable-objects)
+- [Worker และ HTTP API](#worker-และ-http-api)
+- [WebSocket ของบ้านและของโต๊ะ](#websocket-ของบ้านและของโต๊ะ)
+- [Web client](#web-client)
+- [แพ็กเกจที่ใช้ร่วมกัน](#แพ็กเกจที่ใช้ร่วมกัน)
+- [ลำดับการทำงานหลัก](#ลำดับการทำงานหลัก)
+- [หลักการออกแบบ](#หลักการออกแบบ)
+
+## ภาพรวม
+
+ตั้งวงเป็นเว็บแอปแบบ PWA (Progressive Web App คือเว็บที่ติดตั้งเป็นแอปได้) ที่ทำงานบน Cloudflare ทั้งหมด ระบบแบ่งเป็น 3 ส่วน
+
+1. **Web client** (`apps/web`) เขียนด้วย Preact และวาดโลกพิกเซลบน Canvas 2D รายละเอียดอยู่ใน [`apps/web/README.md`](../../apps/web/README.md)
+2. **Worker** (`apps/worker`) เป็น Cloudflare Worker ที่ใช้ Hono รับ HTTP API ทุกเส้นใต้ `/api/*` และเป็นเจ้าของ Durable Object ทั้ง 7 class รายละเอียดอยู่ใน [`apps/worker/README.md`](../../apps/worker/README.md)
+3. **แพ็กเกจที่ใช้ร่วมกัน** (`packages/*`) ได้แก่ protocol กติกาเกม และห้องประชุม ทั้งสองฝั่งใช้โค้ดชุดเดียวกัน
+
+ไฟล์หน้าเว็บ (HTML, JS, CSS, รูป) เสิร์ฟจาก Workers Static Assets โดยตรง
+`wrangler.jsonc` ตั้ง `run_worker_first: ["/api/*"]` จึงมีเพียงคำขอใต้ `/api/` ที่วิ่งเข้าโค้ดของ Worker
+path อื่นที่ไม่มีไฟล์จะได้ `index.html` (`not_found_handling: single-page-application`) และ header ความปลอดภัยของหน้าเว็บมาจาก `apps/web/public/_headers`
 
 ```mermaid
 flowchart LR
-  subgraph Browser[PWA ใน Chrome]
-    UI[Preact UI + Canvas world]
-    SW[Service worker]
-    RTC[WebRTC mesh]
+  subgraph Browser["เบราว์เซอร์ (PWA)"]
+    UI["Preact UI + โลก Canvas 2D"]
+    SW["Service worker"]
+    RTC["WebRTC mesh"]
   end
-  UI -- HTTPS JSON + คุกกี้ลงลายเซ็น --> W[Worker · Hono\nauth · origin check · rate limit]
-  UI -- WebSocket: JSON + binary move --> SP[SpaceDO\nบ้าน 1 หลัง]
-  UI -- WebSocket JSON --> TB[TableDO\ntable host 1 ตัวต่อวง ทุกเกม\nDummyDO คือ host เดียวกัน]
-  UI -- อัปโหลด/ดาวน์โหลดไฟล์ --> W
-  W --> SP & TB & BK
-  W --> FD[FileDO\nไฟล์ของบ้าน]
-  W --> AC[AccountDO\nตัวตน Google/LINE · รหัสผูกกลุ่ม]
-  W <-- OIDC --> IDP[Google / LINE Login]
-  LINE[LINE Messaging API] -- webhook ลงลายเซ็น --> W
-  SP -- push นัด/เตือน --> LINE
-  SP -- Web Push เข้ารหัส + VAPID --> PS[บริการแจ้งเตือนของเบราว์เซอร์\nFCM · Mozilla · Apple · Microsoft]
-  PS -- push --> SW
-  TB -- RPC buyIn / cashOut / recordRound --> BK[BankDO\nชิปของก๊วน]
-  TB -- RPC tableUpdate --> SP
-  RTC <-. signalling ผ่าน SpaceDO .-> SP
-  RTC <== เสียง/วิดีโอ/จอ P2P (STUN/TURN) ==> RTC
-  W -- static assets + _headers --> UI
+  subgraph CF["Cloudflare"]
+    AS["Static Assets<br/>apps/web/dist + _headers"]
+    W["Worker (Hono)<br/>/api/*"]
+    LIM["Rate limit binding<br/>LIMITER"]
+    subgraph DOS["Durable Objects (SQLite)"]
+      SP["SpaceDO<br/>1 ตัวต่อบ้าน"]
+      TB["TableDO / DummyDO<br/>1 ตัวต่อโต๊ะ"]
+      BK["BankDO<br/>1 ตัวต่อบ้าน"]
+      FD["FileDO<br/>1 ตัวต่อบ้าน"]
+      AC["AccountDO<br/>ตัวเดียวทั้งระบบ"]
+      DR["DirectoryDO<br/>ตัวเดียวทั้งระบบ"]
+    end
+  end
+  subgraph EXT["บริการภายนอก"]
+    IDP["Google / LINE Login"]
+    LMA["LINE Messaging API"]
+    PS["Push service ของเบราว์เซอร์<br/>FCM, Mozilla, Apple, Microsoft"]
+    TURN["Cloudflare Realtime<br/>STUN / TURN"]
+    YT["YouTube oEmbed<br/>และ Data API"]
+  end
+  PEER["เบราว์เซอร์ของเพื่อน"]
+  UI -->|"หน้าเว็บ JS CSS รูป"| AS
+  UI -->|"HTTPS JSON + คุกกี้ tw_session"| W
+  UI -->|"WebSocket บ้าน และ WebSocket โต๊ะ"| W
+  W --> LIM
+  W -->|"RPC + ส่งต่อ WebSocket"| SP
+  W -->|"ส่งต่อ WebSocket + RPC"| TB
+  W -->|"RPC"| BK
+  W -->|"RPC"| FD
+  W -->|"RPC"| AC
+  W -->|"RPC"| DR
+  TB -->|"buyIn, cashOut, recordRound"| BK
+  TB -->|"tableUpdate"| SP
+  SP -->|"configure, close, wipe, forget"| TB
+  SP -->|"wipe เมื่อลบบ้าน"| BK
+  SP -->|"wipe เมื่อลบบ้าน"| FD
+  SP -->|"touch, remove"| DR
+  W <-->|"OIDC + PKCE"| IDP
+  LMA -->|"webhook ลงลายเซ็น"| W
+  W -->|"reply"| LMA
+  SP -->|"push แจ้งนัดและเตือนนัด"| LMA
+  SP -->|"Web Push เข้ารหัส + VAPID"| PS
+  PS -->|"push"| SW
+  W -->|"ขอ credential TURN"| TURN
+  W -->|"ชื่อเพลงและค้นเพลง"| YT
+  RTC <-.->|"signalling ผ่านข้อความ rtc ของบ้าน"| SP
+  RTC <==>|"เสียง วิดีโอ จอ แบบ P2P"| PEER
+  RTC -.->|"STUN / TURN"| TURN
 ```
 
-## เข้าบ้านด้วยลิงก์ชวน
+## Durable Objects
+
+Durable Object (DO) คือ object บน Cloudflare ที่มีสถานะของตัวเองและมี instance เดียวต่อชื่อ ตั้งวงใช้ DO แบบเก็บข้อมูลใน SQLite ทุก class
+Worker เรียก DO ผ่าน RPC (เรียก method ของ object โดยตรง) และส่งต่อ WebSocket ให้ DO รับเอง
+Worker ส่ง `locationHint: 'apac'` (ขอให้สร้าง DO ในภูมิภาค Asia-Pacific) เมื่อเรียก DO ทุก class ยกเว้น `DirectoryDO`
+
+| Class         | Binding     | ชื่อ instance                    | เก็บอะไร                                                                                                                                                                          | ไฟล์               |
+| ------------- | ----------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| `SpaceDO`     | `SPACE`     | id ของบ้าน (ตัวอักษร 10 ตัว)       | สมาชิกและบทบาท, presence, แชท (ห้องแชท ข้อความส่วนตัว เธรด), บอร์ด, นัดวง, ไวท์บอร์ด, ของแต่งบ้าน, ผังห้องที่สร้าง, โต๊ะทำงาน, ห้องประชุม, คิวเพลง, วาดทายคำ, การสมัคร Web Push, กลุ่ม LINE ที่ผูก, สรุปโต๊ะ | `space-do.ts`     |
+| `TableDO`     | `TABLE`     | `<บ้าน>:<โต๊ะ>` เช่น `abc…:pok-1` | สถานะเกม, ประวัติรอบ (replay), แชทของโต๊ะ                                                                                                                                           | `table-do.ts`     |
+| `DummyDO`     | `DUMMY`     | `<บ้าน>:dum-<n>`                | เหมือน `TableDO` ทุกประการ ใช้เฉพาะโต๊ะดัมมี่ เพื่อให้โต๊ะที่สร้างก่อนมีระบบโมดูลเกมอยู่ใน namespace เดิม                                                                                            | `dummy-do.ts`     |
+| `BankDO`      | `BANK`      | id ของบ้าน                      | บัญชีชิปแบบ double-entry, เงินเดือนรายวัน, โอน, escrow ของโต๊ะ, สถิติลีก, การยืมชิป                                                                                                          | `bank-do.ts`      |
+| `FileDO`      | `FILES`     | id ของบ้าน                      | ไฟล์ที่แชร์ในบ้าน แบ่งเก็บชิ้นละ 1 MB                                                                                                                                                     | `file-do.ts`      |
+| `AccountDO`   | `ACCOUNTS`  | `accounts` (ตัวเดียว)            | ตัวตน Google/LINE ที่ผูก (เก็บเป็น HMAC), โปรไฟล์ล่าสุดของบัญชีที่ผูก, รหัสผูกกลุ่ม LINE                                                                                                           | `account-do.ts`   |
+| `DirectoryDO` | `DIRECTORY` | `directory` (ตัวเดียว)           | รายชื่อบ้านทั้งหมด (id ชื่อ วันสร้าง เวลาใช้ล่าสุด), โควตาการค้นเพลงรายวัน                                                                                                                     | `directory-do.ts` |
+
+`migrations` ใน `wrangler.jsonc` เพิ่ม class ตามลำดับ: `v1` สร้าง `SpaceDO`, `TableDO`, `BankDO` · `v2` สร้าง `FileDO`, `DummyDO`, `AccountDO` · `v3` สร้าง `DirectoryDO`
+migration ย้อนกลับไม่ได้ ดังนั้น DO ใหม่ต้องมี ADR และต้องแจ้งใน pull request
+
+โต๊ะเกมใช้ `tableStub()` ใน `apps/worker/src/house-wipe.ts` เพื่อเลือก namespace: เกมดัมมี่ใช้ `DUMMY` เกมอื่นทั้งหมดใช้ `TABLE`
+id ของโต๊ะคือ `<prefix>-<n>` ตาม registry ใน `packages/games/src/registry.ts` เช่น `pok-1`, `dum-1`, `xo-2`, `hos-1`, `chs-1`, `mkr-1`, `spy-1`
+
+## Worker และ HTTP API
+
+โค้ดอยู่ใน `apps/worker/src/index.ts` ทุกคำขอใต้ `/api/*` ผ่าน middleware ชุดเดียวกันตามลำดับนี้
+
+1. ตรวจว่ามี secret `SESSION_SECRET` ยาวอย่างน้อย 32 ตัวอักษร ถ้าไม่มีจะตอบ `500 server_misconfigured`
+2. ตรวจ `Origin` ของคำขอที่เปลี่ยนข้อมูลและของ WebSocket upgrade ต้องเป็น origin ของเว็บเองหรืออยู่ใน `ALLOWED_ORIGINS` (กัน CSRF และ cross-site WebSocket hijacking)
+3. คำขอที่เปลี่ยนข้อมูลต้องเป็น `application/json` ยกเว้นการอัปโหลดไฟล์ซึ่งต้องเป็น `application/octet-stream`
+4. จำกัดขนาด body: JSON 8 KB, webhook ของ LINE 64 KB, ไฟล์ตาม `MAX_FILE_BYTES` (10 MB)
+5. อ่านคุกกี้ `tw_session` ที่ลงลายเซ็น HMAC-SHA256 (`apps/worker/src/auth.ts`)
+6. ใส่ `Cache-Control: no-store`, `X-Content-Type-Options` และ `Referrer-Policy` ให้คำตอบที่ไม่ใช่ WebSocket
+
+endpoint ที่เขียนข้อมูลส่วนใหญ่เรียก `limit()` ซึ่งใช้ Workers Rate Limiting binding `LIMITER` (30 ครั้งต่อ 60 วินาที ต่อผู้ใช้และต่อกลุ่มของ endpoint)
+Worker ตรวจสิทธิ์ขั้นแรกก่อนเรียก DO: `member()` ตรวจว่าเป็นสมาชิกที่ไม่ถูก ban และ `staff()` ตรวจว่าเป็นเจ้าของบ้านหรือ mod
+DO ตรวจสิทธิ์ที่ละเอียดกว่าอีกชั้น เช่น mod เชิญออกได้เฉพาะสมาชิกทั่วไป
+
+| กลุ่ม        | Path                                                                                                                                                               | หมายเหตุ                                                                                 |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| สถานะ      | `GET /api/health`, `GET /api/about`                                                                                                                                | health รายงาน version id และ tag ที่ deploy, about ให้ชื่อแอปและช่องทางติดต่อของหน้า `/privacy`  |
+| ตัวเอง      | `/api/me`, `/api/me/links`, `/api/me/delete`, `/api/logout`                                                                                                        | สร้างหรือแก้โปรไฟล์ guest, ดูและยกเลิกการผูกบัญชี, ลบบัญชี                                         |
+| เข้าสู่ระบบ   | `/api/auth/providers`, `/api/auth/:provider/start`, `/api/auth/:provider/callback`                                                                                 | Google หรือ LINE แบบ OIDC + PKCE เปิดเมื่อตั้ง client id และ secret                           |
+| บ้าน        | `/api/houses`, `/api/houses/:id` และ `/join`, `/invite`, `/leave`, `/forget-me`, `/members/:uid/kick`, `/members/:uid/role`, `/transfer`, `/delete`, `/ice`, `/ws` | `/ice` ให้ ICE server ของ WebRTC, `/ws` คือ WebSocket ของบ้าน                              |
+| เพลง       | `/api/houses/:id/music/lookup`, `/music/search`                                                                                                                    | ถาม YouTube ผ่าน Worker ส่วนคิวเพลงอยู่ใน `SpaceDO`                                          |
+| โต๊ะ        | `/api/houses/:id/tables`, `/tables/:table`, `/tables/:table/delete`, `/tables/:table/ws`, `/tables/:table/rounds`                                                  | ตั้งค่าโต๊ะเฉพาะ staff, `/ws` คือ WebSocket ของโต๊ะ                                           |
+| ชิป         | `/api/houses/:id/bank`, `/bank/salary`, `/bank/transfer`, `/league`, `/audit`                                                                                      | `/audit` เฉพาะเจ้าของบ้าน                                                                 |
+| ยืมชิป       | `/api/houses/:id/loans`, `/loans/:loan/accept`, `/cancel`, `/repay`, `/nudge`, `/forgive`                                                                          | ดู [ADR 0020](../adr/0020-chip-loans.md)                                                 |
+| LINE       | `/api/houses/:id/line`, `/line/link`, `/line/unlink`, `/api/line/webhook`                                                                                          | webhook ตรวจลายเซ็น `x-line-signature`                                                   |
+| Web Push   | `/api/houses/:id/push`, `/push/delete`, `/push/test`                                                                                                               | ปิดอยู่จนกว่าจะตั้ง `VAPID_PRIVATE_KEY`                                                       |
+| ไฟล์        | `/api/houses/:id/files`, `/files/:fid`, `/files/:fid/delete`                                                                                                       | อัปโหลดเป็น body แบบ binary                                                               |
+| ผู้ดูแลระบบ   | `/api/admin/houses`, `/api/admin/houses/:id`, `/delete`, `/members/:uid/forget`, `/api/admin/accounts/:uid/forget`                                                 | เปิดเฉพาะเมื่อตั้ง `ADMIN_TOKEN` ดู [ADR 0013](../adr/0013-operator-tools-and-idle-houses.md) |
+| ทดสอบเท่านั้น | `/api/e2e/push/:box`                                                                                                                                               | push service ปลอม ใช้ได้เฉพาะเมื่อตั้ง `E2E_FAKE_PUSH`                                        |
+
+method และสิทธิ์ของแต่ละเส้นอยู่ใน [`apps/worker/README.md`](../../apps/worker/README.md#routes) ส่วน secret และ binding ทั้งหมดอยู่ใน [`docs/configuration.md`](../configuration.md)
+
+## WebSocket ของบ้านและของโต๊ะ
+
+Worker ตรวจคุกกี้และสถานะสมาชิกก่อน แล้วจึงส่งต่อ WebSocket ไปยัง DO พร้อม header ระบุตัวตนที่ Worker ตั้งเอง (`x-tw-uid`, `x-tw-name`, `x-tw-look` และอื่น ๆ)
+Worker ลบ header `x-tw-*` ที่มาจากเบราว์เซอร์ทิ้งก่อนเสมอ DO จึงเชื่อถือ header เหล่านี้ได้ และไม่เชื่อ id ที่อยู่ในข้อความ
+
+**WebSocket ของบ้าน** (`/api/houses/:id/ws` ไปยัง `SpaceDO`)
+
+- ข้อความ JSON ทุกชนิดมี `v: 1` และ `t` ตรวจด้วย `SpaceClientSchema` ใน `packages/protocol` ขนาดไม่เกิน 16 KB
+- การเดินส่งเป็น binary frame 6 byte (`encodeMove`) และ `SpaceDO` ส่งต่อเป็น frame 8 byte (`encodeRelay`) เฉพาะคนที่อยู่ในรัศมี 640 px
+- `SpaceDO` จำกัดข้อความ 20 ครั้งต่อวินาทีต่อ socket (signalling ของ WebRTC 80 ครั้งต่อวินาที) และการเดินไม่ถี่กว่า 10 ครั้งต่อวินาที
+- client ส่งข้อความ `ping` ทุก `PING_MS` และ DO ตอบ `pong` โดยอัตโนมัติโดยไม่ต้องตื่น (`setWebSocketAutoResponse`)
+- client ใส่ `?tab=<id>` เพื่อให้ socket ใหม่ของแท็บเดิมแทนที่ socket เก่าที่ค้าง บ้านหนึ่งรับได้สูงสุด 50 socket
+
+**WebSocket ของโต๊ะ** (`/api/houses/:id/tables/:table/ws` ไปยัง `TableDO` หรือ `DummyDO`)
+
+- ข้อความตรวจด้วย schema ที่รวมข้อความกลางของโต๊ะ (`@tangwong/game-sdk`) กับข้อความของเกมนั้น ขนาดไม่เกิน 4 KB
+- โต๊ะหนึ่งรับได้สูงสุด 24 การเชื่อมต่อ คนที่ไม่ได้นั่งเป็นผู้ชม
+- ทุกคนได้ `state` ที่ผ่าน `view(state, playerId)` ของเกม จึงไม่เห็นไพ่ของคนอื่น ลำดับสำรับ หรือ salt
+
+## Web client
+
+client อยู่ใน `apps/web/src` และแบ่งตามหน้าที่
+
+| โฟลเดอร์  | หน้าที่                                                                                                                                                                    |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lib/`   | logic ที่ไม่มี UI: `api.ts` (HTTP), `house.ts` (WebSocket บ้าน), `table.ts` (WebSocket โต๊ะ), `rtc.ts` (WebRTC mesh), `media.ts`, `push.ts`, `music.ts`, `store.ts` (signals) |
+| `world/` | engine ของแผนที่: เดิน ชน กล้อง ระยะได้ยิน ที่นั่ง ท่าทาง ประตูอัตโนมัติ และการวาดผังห้องที่สร้าง                                                                                           |
+| `art/`   | ข้อมูลภาพและการวาด: catalog ของภาพ LimeZu (`chars.json`, `decor.json`, `rooms.json`) และส่วนที่วาดด้วยโค้ด เช่น ไอคอนและเสียงเอฟเฟกต์                                             |
+| `ui/`    | หน้าจอ Preact                                                                                                                                                            |
+| `games/` | หน้าจอของแต่ละเกมและ kit กลาง (`games/kit`)                                                                                                                               |
+
+ภาพไทล์ เฟอร์นิเจอร์ และตัวละครมาจากชุดภาพ LimeZu ที่ซื้อสิทธิ์ใช้งาน ภาพเหล่านี้ไม่อยู่ใน repository นี้ และ `pnpm art` คัดลอกเข้ามาจาก repository ส่วนตัว `biggo-analytics/tangwong-art`
+บางส่วนวาดด้วยโค้ด เช่น ไอคอนในหน้าจอ สนามหญ้า และภาพประกอบบางชิ้นของเกมหาสายลับ ดู [`docs/ASSET_LICENSES.md`](../ASSET_LICENSES.md) และ [`docs/art.md`](../art.md)
+
+**เสียง วิดีโอ และแชร์จอ** ใช้ WebRTC แบบ full mesh (ทุกคนเชื่อมตรงกับทุกคนที่ได้ยิน) โดยไม่มี media server
+
+- signalling (offer, answer, ICE candidate) ส่งเป็นข้อความ `rtc` ผ่าน WebSocket ของบ้าน
+- ICE server ได้จาก `GET /api/houses/:id/ice`: STUN ของ Cloudflare เสมอ และ TURN ของ Cloudflare Realtime เมื่อตั้ง `TURN_KEY_ID` และ `TURN_KEY_API_TOKEN`
+- นอกโซนส่วนตัว คนสองคนได้ยินกันเมื่ออยู่ในวงเสียง (voice circle) ของกัน ในโซนส่วนตัว (ห้องกระซิบ ห้องประชุม และห้องที่สร้าง) ได้ยินเฉพาะคนในโซนเดียวกัน กฎนี้อยู่ใน `apps/web/src/world/hearing.ts`
+- คอลทั้งบ้านและกลุ่มคุย (talk group สูงสุด 8 คน) เชื่อมคนที่อยู่ห่างกันได้
+- client ไม่รับ offer จากคนที่ไม่ได้ยิน จึงไม่มีใครดักฟังจากอีกฝั่งของบ้านได้
+- แชทแบบ "ใกล้" ใช้กฎฝั่ง server (`canHear` ใน `space-do.ts`): ระยะไม่เกิน 160 px หรืออยู่ในโซนส่วนตัวเดียวกัน
+
+## แพ็กเกจที่ใช้ร่วมกัน
+
+| แพ็กเกจ               | หน้าที่                                                                                                                                                                                              |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@tangwong/protocol` | schema ของข้อความทุกชนิด (Valibot), binary movement, กติกาที่ server และ client ต้องตรงกัน เช่น ผังห้อง ห้องสำเร็จรูป โต๊ะทำงาน คิวเพลง ยืมชิป ดู [`packages/protocol/README.md`](../../packages/protocol/README.md) |
+| `@tangwong/game-sdk` | สัญญาของโมดูลเกม ข้อความกลางของโต๊ะ ไพ่ RNG SHA-256 commit–reveal และชุดตรวจสัญญา                                                                                                                        |
+| `@tangwong/game-*`   | เกมละแพ็กเกจ: `pokdeng`, `dummy`, `xo`, `hos`, `chess`, `makruk`, `spy` ดู [`docs/games`](../games/README.md)                                                                                       |
+| `@tangwong/games`    | registry ของเกมที่ติดตั้ง และวาดทายคำ (draw & guess)                                                                                                                                                   |
+| `@tangwong/meeting`  | ห้องประชุม: Daily standup, อัปเดต, วาระ, งาน, ยกมือ, ล็อกห้อง (pure function)                                                                                                                           |
+
+ตัวสร้างห้อง (room builder) ใช้กติกาชุดเดียวใน `packages/protocol/src/layout.ts` และ `prefab.ts`
+server ใช้ตรวจจริงก่อนบันทึก ส่วน client ใช้แสดงภาพตัวอย่าง (ghost) ก่อนวาง
+สมาชิกที่แก้ผังได้คือเจ้าของบ้าน mod และสมาชิกที่ได้รับสิทธิ์แต่งบ้าน การแก้ผังจำกัด 20 ครั้งต่อนาทีต่อคน
+บ้านแต่ละหลังมี map version (`packages/protocol/src/map.ts`): บ้านที่สร้างก่อนมีระบบนี้ใช้ `v1` บ้านใหม่ใช้ `v2`
+
+## ลำดับการทำงานหลัก
+
+### เข้าบ้านด้วยลิงก์ชวน
 
 ```mermaid
 sequenceDiagram
@@ -34,19 +212,20 @@ sequenceDiagram
   participant W as Worker
   participant S as SpaceDO
   participant K as BankDO
-  B->>W: POST /api/me {ชื่อ, หน้าตา}
-  W-->>B: Set-Cookie tw_session (HMAC)
-  B->>W: GET /api/houses/:id → 403 not_member
+  B->>W: POST /api/me {name, look}
+  W-->>B: Set-Cookie tw_session (HMAC, อายุ 1 ปี)
+  B->>W: GET /api/houses/:id
+  W-->>B: 403 not_member
   B->>W: POST /api/houses/:id/join {invite}
-  W->>W: ตรวจลายเซ็นและวันหมดอายุของ invite
-  W->>S: join(uid, ชื่อ, หน้าตา)
-  W->>K: open(uid) → ชิปเริ่มต้น 1,000
-  B->>W: WebSocket /api/houses/:id/ws (Origin ต้องตรง)
-  W->>S: forward + x-tw-uid (ตั้งโดย Worker)
-  S-->>B: welcome {peers, chat, notes, events, strokes, tables, dg, meet}
+  W->>W: ตรวจลายเซ็นและวันหมดอายุของ invite (1 ถึง 30 วัน)
+  W->>S: join(uid, name, look)
+  W->>K: open(uid) ได้ชิปเริ่มต้น START_CHIPS
+  B->>W: WebSocket /api/houses/:id/ws?tab=... (Origin ต้องตรง)
+  W->>S: ส่งต่อพร้อม x-tw-uid, x-tw-name, x-tw-look ที่ Worker ตั้งเอง
+  S-->>B: welcome {peers, chat, channels, dms, decor, layout, map, desks, notes, events, tables, meet, music, ...}
 ```
 
-## นั่งโต๊ะ → แจก → ตัด → settle
+### นั่งโต๊ะ แจกไพ่ ตัดไพ่ และ settle (ป๊อกเด้ง)
 
 ```mermaid
 sequenceDiagram
@@ -55,32 +234,27 @@ sequenceDiagram
   participant B as BankDO
   participant S as SpaceDO
   P->>T: sit {seat}
-  T->>B: buyIn(uid → escrow:table)
-  T-->>P: state (view เฉพาะคุณ)
-  T->>S: tableUpdate (ใครนั่งบ้าง)
+  T->>B: buyIn (ย้ายชิปจาก uid ไปบัญชี escrow ของโต๊ะ)
+  T-->>P: state (view เฉพาะของผู้เล่นคนนั้น)
+  T->>S: tableUpdate (ใครนั่ง กติกา และสถานะ)
   P->>T: start
-  T->>T: shuffle (crypto) + commit = SHA-256(preDeck|salt)
-  P->>T: cut {at} / reshuffle   (หรือบอทตัดผ่าน alarm)
+  T->>T: สับไพ่ด้วย crypto RNG และ commit = SHA-256(preDeck|salt)
+  P->>T: cut {at} หรือ reshuffle (บอทตัดผ่าน alarm)
   loop ตาของแต่ละคน
-    P->>T: draw / stand (หรือ alarm timeout / บอท)
+    P->>T: draw หรือ stand (หรือ alarm หมดเวลา หรือบอท)
   end
-  T->>T: settle (zero-sum, cap ตามชิป) + reveal
+  T->>T: settle (ได้เสียรวมเป็นศูนย์ ไม่เกินชิปที่มี) และเปิด preDeck, salt, cut
   T->>B: recordRound (สถิติลีก)
-  T-->>P: state (ผล + preDeck, salt, cut ให้ตรวจ)
+  T-->>P: state (ผลและข้อมูลให้ตรวจการแจก)
+  P->>T: leave
+  T->>B: cashOut (escrow คืนให้ผู้เล่น)
 ```
 
-## หลักการ
+### ห้องประชุม ([ADR 0016](../adr/0016-meeting-room.md))
 
-- แต่ละเกมเป็นโมดูลใน `packages/game-<id>` (ดู `docs/games`): reducer เป็น pure function `(state, action, {rng, now}) → state | reject` และ TableDO ตัวเดียวรันได้ทุกเกม
-- `viewPok(state, playerId)` คือสิ่งเดียวที่ส่งไป client มี test ยืนยันว่าไม่มีไพ่คนอื่น ลำดับสำรับ หรือ salt หลุด
-- DO ทำงานแบบ event-driven ล้วน (WebSocket Hibernation + alarm) ไม่มี setInterval
-- ข้อความทุกชนิดผ่าน Valibot และ rate limit
-- client แยก `lib/` (logic + connection, ทดสอบด้วย fake WebSocket) ออกจาก `ui/` (component)
-
-## ห้องประชุม (ADR 0016)
-
-ห้องประชุมเป็น zone ส่วนตัว `meet` ในบ้าน ไม่มี Durable Object ของตัวเอง: เสียง กล้อง และจอส่งตรงระหว่างเครื่องผ่าน mesh เดิม
-ส่วนที่ต้องเก็บ (สแตนด์อัป อัปเดต วาระ งาน มือที่ยก) เป็น pure reducer ใน `@tangwong/meeting` ที่ SpaceDO เก็บและกระจาย
+ห้องประชุมเป็นโซนส่วนตัวในบ้าน ไม่มี DO ของตัวเอง โซนอาจเป็นห้องประชุมเดิม (`meet` ในบ้านที่ใช้ map `v1`) หรือห้องที่สร้างและตั้งเป็นห้องประชุม (`rm<id>`)
+เสียง กล้อง และจอส่งตรงระหว่างเครื่อง ส่วนที่ต้องเก็บ (สแตนด์อัป อัปเดต วาระ งาน มือที่ยก ล็อก) เป็น pure reducer ใน `@tangwong/meeting` ที่ `SpaceDO` เก็บและกระจาย
+แชทและไวท์บอร์ดของห้องประชุมส่งถึงเฉพาะคนในห้อง
 
 ```mermaid
 sequenceDiagram
@@ -90,43 +264,169 @@ sequenceDiagram
   participant C as บอย (นอกห้อง)
   A->>S: state {zone: meet}
   B->>S: state {zone: meet}
-  A-->>B: เสียง/วิดีโอ P2P (รับสายเฉพาะคน zone เดียวกัน)
-  C->>S: mt.update {ทำไปแล้ว, วันนี้, ติดอะไร} (เขียนจากนอกห้องได้)
-  S-->>A: mt {meet view}
-  S-->>B: mt {meet view}
-  S-->>C: mt {meet view}
+  A-->>B: เสียงและวิดีโอ P2P (รับสายเฉพาะคนโซนเดียวกัน)
+  C->>S: mt.update {yesterday, today, blockers} (เขียนจากนอกห้องได้)
+  S-->>A: mt (meet view)
+  S-->>B: mt (meet view)
+  S-->>C: mt (meet view)
   A->>S: mt.start {shuffle, secs}
-  S->>S: meetApply(start, present = คนใน zone meet, inRoom = true)
-  S-->>A: mt (ทุกคนในบ้านเห็นคิวพูด)
+  S->>S: meetApply(start, present = คนในโซน, inRoom = true)
+  S-->>C: mt (ทุกคนในบ้านเห็นคิวพูด)
   B->>S: mt.stroke
   S-->>A: mt.stroke (เฉพาะคนในห้อง)
   C->>S: mt.next
   S-->>C: error mt_not_in_room
 ```
 
-## ยืมชิป (ADR 0020)
+### ยืมชิป ([ADR 0020](../adr/0020-chip-loans.md))
 
-คนให้ยืมเสนอ คนยืมต้องกดรับเองก่อนชิปย้าย ทุกการย้ายเป็นรายการใน ledger ที่มี key ของตัวเอง อีกฝั่งได้ข้อความ `loan` ผ่านบ้าน
+ผู้ให้ยืมเสนอ และผู้ยืมต้องกดรับก่อนชิปจะย้าย การย้ายชิปทุกครั้งเป็นรายการใน ledger ที่มี key ของตัวเอง จึงส่งซ้ำได้โดยไม่ย้ายซ้ำ
+อีกฝ่ายได้ข้อความ `loan` ผ่าน WebSocket ของบ้าน ถ้าไม่ได้เปิดบ้านอยู่และเปิดการแจ้งเตือนไว้ จะได้ Web Push แทน
 
 ```mermaid
 sequenceDiagram
-  participant A as ต้น (ให้ยืม)
+  participant A as ต้น (ผู้ให้ยืม)
   participant W as Worker
   participant K as BankDO
   participant S as SpaceDO
-  participant B as แพรว (ยืม)
-  A->>W: POST /loans {to, amount, days, key}
-  W->>S: member(to)?
-  W->>K: offerLoan (ตรวจยอด เพดาน ข้อเสนอค้าง) ชิปยังไม่ย้าย
+  participant B as แพรว (ผู้ยืม)
+  A->>W: POST /api/houses/:id/loans {to, amount, days, key}
+  W->>S: member(to)
+  W->>K: offerLoan (ตรวจยอด เพดาน และข้อเสนอค้าง) ชิปยังไม่ย้าย
   W->>S: loanNotice(แพรว, offer)
-  S-->>B: loan {ev: offer}
-  B->>W: POST /loans/:id/accept
-  W->>S: member(ต้น)? (ยังอยู่บ้านไหม)
-  W->>K: acceptLoan → ledger loan:<id> (ต้น −, แพรว +) + due
+  S-->>B: loan {ev: offer} หรือ Web Push
+  B->>W: POST /api/houses/:id/loans/:loan/accept
+  W->>S: member(ต้น) (ผู้ให้ยืมยังอยู่ในบ้านหรือไม่)
+  W->>K: acceptLoan รายการ ledger loan:id (ต้น ลด, แพรว เพิ่ม) และเริ่มนับวันครบกำหนด
   W->>S: loanNotice(ต้น, accept)
-  B->>W: POST /loans/:id/repay {amount, key}
-  W->>K: repay → ledger rp:<id>:<key> (ส่งซ้ำ = ครั้งเดียว)
+  B->>W: POST /api/houses/:id/loans/:loan/repay {amount, key}
+  W->>K: repay รายการ ledger rp:id:key (ส่งซ้ำได้ผลครั้งเดียว)
   W->>S: loanNotice(ต้น, repay)
-  A->>W: POST /loans/:id/nudge (วันละครั้ง)
+  A->>W: POST /api/houses/:id/loans/:loan/nudge (ได้ครั้งเดียวในทุก 24 ชั่วโมง)
   W->>S: loanNotice(แพรว, nudge)
 ```
+
+### แชร์ไฟล์ ([ADR 0009](../adr/0009-files-in-durable-objects.md))
+
+ไฟล์เก็บใน SQLite ของ `FileDO` ไม่ใช้ R2 ไฟล์หนึ่งไม่เกิน 10 MB และแบ่งเก็บเป็นแถวละ 1 MB เพราะแถวของ SQLite ใน DO จำกัดที่ 2 MB
+บ้านหนึ่งมีโควตารวมตาม `HOUSE_FILE_QUOTA` (หน้าจอแสดงว่า 10 GB) เมื่อเต็มแล้วการอัปโหลดถูกปฏิเสธ ระบบไม่ลบไฟล์เก่าเอง
+
+```mermaid
+sequenceDiagram
+  participant B as สมาชิก
+  participant W as Worker
+  participant S as SpaceDO
+  participant F as FileDO
+  B->>W: POST /api/houses/:id/files?name=...&type=...&ch=... (application/octet-stream)
+  W->>S: member(uid) และ roomsOf(uid) เมื่อส่งเข้าห้องแชท
+  W->>F: put (ตรวจขนาดและโควตา แบ่งเป็นชิ้นละ 1 MB)
+  W->>S: shareFile (สร้างข้อความแชทที่แนบไฟล์)
+  S-->>B: chat {msg} เฉพาะคนที่เห็นห้องนั้น
+  B->>W: GET /api/houses/:id/files/:fid
+  W->>F: get(fid, ห้องที่คนนี้เห็น)
+  W-->>B: รูปแบบ raster แสดงในหน้า ไฟล์ชนิดอื่นเป็น attachment (CSP sandbox)
+```
+
+### แจ้งเตือนด้วย Web Push ([ADR 0019](../adr/0019-web-push.md))
+
+Worker เข้ารหัสข้อความตาม RFC 8291 และลงลายเซ็นตาม RFC 8292 (VAPID) ด้วย WebCrypto เอง โค้ดอยู่ใน `apps/worker/src/push.ts`
+บ้านส่งได้เฉพาะ push service ที่รู้จัก (`PUSH_HOSTS`) ข้อความในบทสนทนาเดียวกันที่มาภายใน 3 นาทีถูกรวมเป็นการแจ้งเตือนเดียว และคนที่เปิดบ้านอยู่จะไม่ได้รับ push ของแชท
+
+```mermaid
+sequenceDiagram
+  participant B as เบราว์เซอร์ของสมาชิก
+  participant W as Worker
+  participant S as SpaceDO
+  participant P as Push service
+  B->>W: GET /api/houses/:id/push
+  W-->>B: {on, key} (public key คำนวณจาก VAPID_PRIVATE_KEY)
+  B->>B: pushManager.subscribe(key)
+  B->>W: POST /api/houses/:id/push {endpoint, keys}
+  W->>S: pushSubscribe (ตรวจโฮสต์ของ endpoint)
+  Note over S: สมาชิกไม่ได้เปิดบ้านอยู่
+  S->>S: ข้อความส่วนตัว การกล่าวถึง คำตอบในเธรด ยืมชิป นัดวง หรือ Daily standup
+  S->>P: POST endpoint (aes128gcm + VAPID JWT)
+  P-->>B: push
+  B->>B: service worker แสดง notification (tag เดียวกันแทนที่ของเดิม)
+```
+
+### ผูกกลุ่ม LINE ([ADR 0011](../adr/0011-optional-sign-in-and-line-bot.md))
+
+```mermaid
+sequenceDiagram
+  participant M as เจ้าของบ้านหรือ mod
+  participant W as Worker
+  participant A as AccountDO
+  participant L as LINE Messaging API
+  participant S as SpaceDO
+  M->>W: POST /api/houses/:id/line/link
+  W->>A: newLineCode(house) (อายุ 30 นาที)
+  W-->>M: {code}
+  Note over L: สมาชิกพิมพ์ ตั้งวง ตามด้วยรหัส ในกลุ่ม LINE ที่มีบอท
+  L->>W: POST /api/line/webhook (x-line-signature)
+  W->>W: ตรวจ HMAC-SHA256 ด้วย channel secret
+  W->>A: useLineCode(code) (ใช้ได้ครั้งเดียว)
+  W->>S: setLineGroup(groupId)
+  W->>L: reply ยืนยันการผูก
+  S->>L: push ทันทีเมื่อมีนัดใหม่
+  S->>L: push เตือนก่อนเริ่ม 30 นาที (ผ่าน alarm)
+```
+
+### เข้าสู่ระบบด้วย Google หรือ LINE ([ADR 0011](../adr/0011-optional-sign-in-and-line-bot.md))
+
+การเข้าสู่ระบบไม่บังคับ ใช้เพื่อเปิดบัญชีเดียวกันบนหลายเครื่อง Worker ไม่เก็บ id ของผู้ให้บริการตรง ๆ แต่เก็บ HMAC ของ id นั้น
+
+```mermaid
+sequenceDiagram
+  participant B as เบราว์เซอร์
+  participant W as Worker
+  participant P as Google หรือ LINE
+  participant A as AccountDO
+  B->>W: GET /api/auth/:provider/start?next=...
+  W-->>B: 302 ไปหน้า login + คุกกี้ tw_oauth (state, nonce, PKCE verifier ลงลายเซ็น อายุ 10 นาที)
+  B->>P: login และยินยอม
+  P-->>B: 302 กลับไปที่ /api/auth/:provider/callback?code=...&state=...
+  B->>W: callback พร้อมคุกกี้ tw_oauth
+  W->>P: แลก code เป็น token ด้วย code_verifier
+  W->>W: ตรวจ iss, aud, exp และ nonce ของ ID token
+  W->>A: resolve(key = HMAC ของ provider และ sub)
+  A-->>W: บัญชีเดิม, ผูกกับ guest บนเครื่องนี้ หรือบัญชีใหม่
+  W-->>B: Set-Cookie tw_session ใหม่ และ 302 ไปที่ next?login=...
+```
+
+### ลบบ้านและลบข้อมูลส่วนตัว ([ADR 0012](../adr/0012-privacy-notice-and-erasure.md), [ADR 0013](../adr/0013-operator-tools-and-idle-houses.md))
+
+เจ้าของบ้านลบบ้านได้โดยพิมพ์ชื่อบ้านยืนยัน ผู้ดูแลระบบลบได้ผ่าน `/api/admin` ทั้งสองทางใช้ `eraseHouse` ใน `SpaceDO` ชุดเดียวกัน
+บ้านที่ไม่มีคนเข้านานจะไม่ถูกลบอัตโนมัติ `SpaceDO` บันทึกเวลาใช้ล่าสุดลง `DirectoryDO` อย่างมากทุก 6 ชั่วโมง เพื่อให้ผู้ดูแลเห็นรายชื่อบ้านโดยเรียงจากบ้านที่ไม่มีคนใช้นานที่สุด
+
+```mermaid
+sequenceDiagram
+  participant O as เจ้าของบ้าน
+  participant W as Worker
+  participant S as SpaceDO
+  participant T as TableDO ทุกโต๊ะ
+  participant K as BankDO
+  participant F as FileDO
+  participant D as DirectoryDO
+  O->>W: POST /api/houses/:id/delete {name}
+  W->>S: destroy(uid, name) (ชื่อต้องตรง)
+  S->>T: wipe()
+  S->>K: wipe()
+  S->>F: wipe()
+  S->>S: ส่ง deleted ปิด WebSocket ทุกตัว และลบ storage
+  S->>D: remove(id)
+```
+
+สมาชิกที่ไม่ใช่เจ้าของเรียก `POST /api/houses/:id/forget-me` เพื่อออกจากบ้านและลบสิ่งที่ตนเขียน
+Worker ลบข้อมูลใน `SpaceDO` ไฟล์ใน `FileDO` แถวลีกใน `BankDO` และแชทของโต๊ะทุกโต๊ะ (`forgetAtTables`)
+
+## หลักการออกแบบ
+
+- **เกมเป็นโมดูล pure** ใน `packages/game-<id>`: reducer รับ `(state, action, {rng, now})` แล้วคืน state ใหม่หรือ reject โฮสต์ตัวเดียว (`TableDO`) รันได้ทุกเกม ดู [ADR 0015](../adr/0015-game-modules.md)
+- **client เห็นเฉพาะ view ของตัวเอง**: `view(state, playerId)` ของเกมคือสิ่งเดียวที่ส่งออกจากโต๊ะ มี test ยืนยันว่าไพ่ของคนอื่น ลำดับสำรับ และ salt ไม่หลุด
+- **DO ทำงานตาม event เท่านั้น**: ใช้ WebSocket Hibernation และ alarm ไม่ใช้ `setInterval` หรือ tick loop DO จึงพักเมื่อไม่มีงาน `SpaceDO` ใช้ alarm ตัวเดียวสำหรับวาดทายคำ เตือนนัด Web Push โต๊ะทำงาน บันทึกตำแหน่งเพลง และตรวจ socket ที่ค้าง
+- **ตรวจทุกข้อความ**: ทุกข้อความผ่าน Valibot schema จำกัดขนาด และจำกัดความถี่ ทั้งที่ Worker และที่ DO
+- **ตัวตนมาจาก Worker เท่านั้น**: DO ใช้ uid จาก header ที่ Worker ตั้ง ไม่ใช้ id ที่อยู่ในข้อความ
+- **ชิปทุกการเคลื่อนไหวเป็น ledger แบบ double-entry** ที่มี idempotency key และไม่มีมูลค่าเป็นเงิน ดู [ADR 0004](../adr/0004-chip-escrow.md)
+- **client แยก logic ออกจาก UI**: `lib/` และ `world/` ทดสอบได้ด้วย unit test (WebSocket ปลอม) ส่วน `ui/` ทดสอบด้วย Playwright
+- **deploy ได้อย่างปลอดภัย**: ข้อมูลเก่าใน DO ต้องอ่านได้ (migration ใน `SpaceDO` เป็นแบบเพิ่มต่อท้ายเท่านั้น) และ client เก่าที่เปิดค้างต้องไม่พังเมื่อ server ส่งข้อความใหม่

@@ -1,91 +1,97 @@
 # The game module contract (`GameModule`)
 
-ภาษาไทย: [`module-contract.md`](module-contract.md)
+> [ภาษาไทย](module-contract.md) · English
 
-> The real definition is in [`packages/game-sdk/src/module.ts`](../../packages/game-sdk/src/module.ts) · The shortest example is [`packages/game-xo/src/module.ts`](../../packages/game-xo/src/module.ts)
+The real definition is in [`packages/game-sdk/src/module.ts`](../../packages/game-sdk/src/module.ts). The shortest example is [`packages/game-xo/src/module.ts`](../../packages/game-xo/src/module.ts). The code that relies on this contract is the table host in [`apps/worker/src/table-do.ts`](../../apps/worker/src/table-do.ts).
 
 ```ts
 defineGame<State, Action, View, Rules>({ id, prefix, name, maxTables, economy, starter?, anySeat?,
   rules: { schema, defaults, check? }, messages,
-  setup, restore, apply, view, seats, status, buyIn?, bot?, finished? })
+  setup, restore, apply, view, seats, status, position?, buyIn?, bot?, finished? })
 ```
 
 ## Hard rules
 
-1. **Pure**: `apply`, `view`, `seats`, `status` and `bot.step` must not do any I/O, and must not call `Date.now()` or `Math.random()`. Use only `ctx.now` and `ctx.rng`.
-   (The contract checks play the same seed twice. If the two results differ, the checks fail.)
-2. **Do not change the old state**: always return a new state (spread or `structuredClone`). The host keeps the old state to compare against in `finished()`.
-3. **State is JSON**: no `Map`, `Set`, `Date`, classes or functions · `restore(JSON.parse(JSON.stringify(s)))` must give back the same state.
+1. **Pure**: `apply`, `view`, `seats`, `status`, `position` and `bot.step` must not do any I/O, and must not call `Date.now()` or `Math.random()`. Use only `ctx.now` and `ctx.rng`. The contract check plays twice with the same seed. If the two results differ, the check fails.
+2. **Do not change the old state**: always return a new state (spread or `structuredClone`). The host passes the state before and after to `finished()` to compare them.
+3. **State is JSON**: no `Map`, `Set`, `Date`, classes or functions. `restore(JSON.parse(JSON.stringify(s)))` must give back the same state.
 4. **Never throw an error**: an invalid action returns `reject(code, message)` with a message in Thai. This includes unknown actions (the `default:` branch of the switch).
 5. **Secrets live only in the state**: `view(state, viewer)` is the only thing that reaches a player. It must not contain other players' cards, the deck or the salt.
-6. **The player id comes from the host**: every action has an `id` that the host fills in from the session. Never trust an id from the message (message schemas have no `id`).
+6. **The player id comes from the host**: every action has an `id` that the host fills in from the authenticated connection. Message schemas have no `id` field. Never trust an id that comes with a message.
 7. **Chips are never created or lost** (chip games): while players are seated, the total of the chips on all seats stays the same. Chips only move between seats.
-8. **Never change `id` or `prefix`** once the game is in production, because they are the names of the Durable Objects that already store tables.
+8. **Never change `id` or `prefix`** once the game is in production. The `id` is stored in the house's table list, and each table's Durable Object is named `<house>:<prefix>-<n>`.
+9. **Whether a bot is due must depend only on the state**: the host calls `bot.step(state, { rng: seededRng(0), now })` to decide whether to set an alarm, then calls it again with the real RNG when the alarm fires. Whether `step` returns null must be the same both times.
 
 ## Module fields
 
-| Field       | Meaning                                                                                                                                                                                                                    |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`        | The permanent name, 2–16 lowercase characters, e.g. `pokdeng`. It is stored in the house's table list.                                                                                                                     |
-| `prefix`    | 2–5 lowercase characters, used to name tables `<prefix>-<n>`, e.g. `pok-1`. It must not clash with another game.                                                                                                           |
-| `name`      | The Thai name that players see (`วง` ("table") + name is the default table name)                                                                                                                                           |
-| `maxTables` | How many tables of this game one house can open (1–8)                                                                                                                                                                      |
-| `economy`   | `'chips'` uses the house's chips (requires `buyIn`) · `'points'` uses points just for fun, and the host does not touch the bank                                                                                            |
-| `starter`   | A new house gets its first table of this game opened automatically                                                                                                                                                         |
-| `anySeat`   | Seats are only an order (the table offers "sit" and "add a bot", not a choice of seat). Asking for a seat someone just took, as when two people press at once, gets the next free seat instead of a refusal (find the spy) |
-| `rules`     | `schema` (Valibot, every field has a default), `defaults`, and `check`, a cross-field check that returns a `Reject` or null                                                                                                |
-| `messages`  | Schemas of the messages the client sends (only this game's own). Each one is a `v.object({ t: v.literal(...) })`                                                                                                           |
+| Field       | Meaning                                                                                                                                                                                                                                         |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`        | The permanent name: 2–16 lowercase letters or digits, starting with a letter, e.g. `pokdeng`                                                                                                                                                    |
+| `prefix`    | 2–5 lowercase letters, used to name tables `<prefix>-<n>`, e.g. `pok-1`. It must not clash with another game (`registryProblems` checks this when the registry loads)                                                                           |
+| `name`      | The Thai name that players see. The default table name is `วง<name>` ("table" + name), and the next table is `วง<name> 2` (`defaultTableName`)                                                                                                  |
+| `maxTables` | How many tables of this game one house can open (1–8)                                                                                                                                                                                           |
+| `economy`   | `'chips'` uses the house's chips and requires `buyIn`. `'points'` uses points just for fun, and the host does not touch the bank                                                                                                                |
+| `starter`   | A new house gets its first table of this game opened automatically (`STARTER_TABLES`)                                                                                                                                                           |
+| `anySeat`   | Seats are only an order (the table offers "sit" and "add a bot", not a choice of seat). If someone just took the requested seat, as when two people press at once, the host gives the next free seat instead of a refusal. Used by find the spy |
+| `rules`     | `schema` (Valibot, every field has a default), `defaults`, and `check`, a cross-field check that returns a `Reject` or null                                                                                                                     |
+| `messages`  | Schemas of the messages the client sends, only this game's own. Each one is a `v.object({ t: v.literal(...), ... })`                                                                                                                            |
 
 ### House rules
 
 - House rules are a flat, one-level object. Values are numbers, booleans or short strings (`RulesShape`). This lets the house store them, send only the fields that changed, and display them without knowing the game.
+- The house API accepts at most 40 fields in one change, field names of at most 40 characters, and strings of at most 20 characters (`RulesPatchSchema` in `apps/worker/src/index.ts`).
 - Every field must have a default (`v.optional(schema, value)`). A table saved before a new field was added gets the default when it loads.
-- The host checks `schema` and then `check` before it passes `{ t: 'rules' }` to `apply`.
-- The host's own rules (`TABLE_RULE_KEYS`, for now only `bots`) come in the same object, but the host takes them out before the game sees the rules. A game must not use the same names (the contract checks catch it). `bots: false` means the table is for people only: the host refuses `addBot` with `bots_off` (ADR 0014).
+- The host lays the fields that were sent over the rules that apply next (`next` if there is one, otherwise the current rules), checks the result with `schema` and then `check`, and only then passes `{ t: 'rules' }` to `apply`.
+- The host's own rules (`TABLE_RULE_KEYS` in `packages/game-sdk/src/table-rules.ts`, for now only `bots`) come in the same object, but the host takes them out with `splitRules` before the game sees the rules. A game must not use the same names (the contract check catches it). `bots: false` means the table is for people only: the host refuses `addBot` with `bots_off` ([ADR 0014](../adr/0014-table-settings.md)).
 
 ### Messages
 
-- Shared messages that the host handles for every game (do not reuse these names): `sit`, `leave`, `start`, `addBot`, `kickBot`, `say`, `throw`
-- A game's own messages can carry any field that Valibot can check. Keep number ranges as narrow as possible (`intIn(0, 8)`), and every list must have a `maxLength`.
-- The host always checks the size (4 KB), the JSON, `v: 1`, the schema and the rate limit before a message reaches the module. But the module must check on its own that the move follows the game's rules (for example, whether it is the player's turn, or whether the card is really in their hand).
+- The shared messages that the host handles for every game (`CORE_MESSAGES` in `packages/game-sdk/src/messages.ts`) are `sit`, `leave`, `start`, `addBot`, `kickBot`, `say`, `throw` and `chat`. A game must not reuse these names.
+- A game's own messages can carry any field that Valibot can check. Keep number ranges as narrow as possible (e.g. `intIn(0, 8)`), and give every list a maximum length (e.g. `cardList(1, 9)` or `v.maxLength`).
+- The host always checks the size (at most 4 KB), the JSON, `v: 1`, the schema and the message rate (20 messages per second per connection) before a message reaches the module. The module must still check that the move follows the game's rules, for example whether it is the player's turn, or whether the card is really in their hand.
 
 ## Functions
 
-| Function                      | Contract                                                                                                                                                                                    |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `setup(rules)`                | An empty table at round 0 with nobody seated; `status().live === false`                                                                                                                     |
-| `restore(saved)`              | Loads a state saved by an older version, and fills in fields that were added later (e.g. `next ?? null`, `parseRules(saved.rules)`)                                                         |
-| `apply(state, action, ctx)`   | Takes both the game's actions and the core actions below. Returns `accept(state)` or `reject(code, message)`                                                                                |
-| `view(state, viewer)`         | What `viewer` is allowed to see (`null` = a spectator). It should include `you` (the viewer's seat), `rules` and `next` for the screen to use                                               |
-| `seats(state)`                | An array of seats, `{ id, name, bot, chips } \| null`, whose length is the number of seats (points games use `chips: 0`)                                                                    |
-| `status(state)`               | `{ phase, round, live, deadline, rules, next }`: `live` = a round is being played (players cannot stand up and the table cannot be closed) · `deadline` = when the host will send `timeout` |
-| `buyIn(rules)`                | The chips needed to sit down (chip games only)                                                                                                                                              |
-| `bot.step(state, ctx)`        | The next action of the bot whose turn it is, or null · the host waits 0.8 seconds, applies it, then asks again                                                                              |
-| `bot.beforeStart(state, ctx)` | Bot actions before a round starts (Pok Deng: bots place their bets). The host throws them all away if `start` fails                                                                         |
-| `finished(prev, next, table)` | The round that just ended: `{ key, round, record, results }`. The host keeps `record` for replay and (chip games) sends `results` to the league                                             |
+| Function                      | Contract                                                                                                                                                                                                                                                                     |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `setup(rules)`                | An empty table at round 0 with nobody seated, and `status().live === false`                                                                                                                                                                                                  |
+| `restore(saved)`              | Loads a state saved by an older version, and fills in fields that were added later (e.g. `next ?? null` or `parseRules(saved.rules)`)                                                                                                                                        |
+| `apply(state, action, ctx)`   | Takes both the game's actions and the core actions below. Returns `accept(state)` or `reject(code, message)`                                                                                                                                                                 |
+| `view(state, viewer)`         | What `viewer` may see (`null` is a spectator). It should include `you` (the viewer's seat), `seats`, `rules` and `next` for the screen. `you` and `seats` are needed for sitting down automatically from a game set (`autoSit`)                                              |
+| `seats(state)`                | An array of seats, each `{ id, name, bot, chips }` or `null`, whose length is the number of seats. Points games use `chips: 0`                                                                                                                                               |
+| `status(state)`               | `{ phase, round, live, deadline, rules, next }`. `live` means a round is being played (players cannot stand up and the table cannot be closed). `deadline` is when the host will send `timeout`                                                                              |
+| `position(state)`             | Optional, for board games. Returns the position as a short string, one character per square. The host puts it in `TableReport.board` so that everyone in the house can draw a small live board. Public information only                                                      |
+| `buyIn(rules)`                | The chips needed to sit down (chip games only)                                                                                                                                                                                                                               |
+| `bot.step(state, ctx)`        | The next action of the bot whose turn it is, or null. The host waits 0.8 seconds (`BOT_DELAY_MS`), applies it, then asks again. See hard rule 9                                                                                                                              |
+| `bot.beforeStart(state, ctx)` | Bot actions before a round starts (Pok Deng: bots place their bets). The host skips actions that are rejected, and throws them all away if `start` fails                                                                                                                     |
+| `finished(prev, next, table)` | The round that just ended, `{ key, round, record, results }`, or null. The host keeps `record` for replay, and in chip games sends `results` to the league. The module must leave bots out of `results` itself (Pok Deng does this in `packages/game-pokdeng/src/module.ts`) |
 
 ## Core actions every game must accept
 
-| action                                     | Sent when                                                                                                                | Must do                                                                                                                                                                                                       |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `{ t: 'sit', seat, id, name, chips, bot }` | A person taps sit, or a bot is added (`id` = `bot:<style>-<seat>`)                                                       | Reject if a round is being played, the seat does not exist, the seat is taken, or this person is already seated · chip games: `chips` is the buy-in that the host has already moved into escrow               |
-| `{ t: 'leave', id }`                       | A person stands up, a bot is kicked, a person who closed their screen is removed before a new round, the table is closed | Reject if a round is being played · the host refunds chips equal to `seats()[i].chips` before the leave                                                                                                       |
-| `{ t: 'start', id }`                       | A player at the table taps start                                                                                         | Start a new round (`live` becomes true or `round` goes up), or reject with a reason, such as not enough players                                                                                               |
-| `{ t: 'rules', rules }`                    | The house owner or a moderator saves the rules                                                                           | Between rounds (`live === false`), apply them at once · in the middle of a round, keep them in `next` and apply them when the round ends · if the number of seats goes down, move the seated players together |
-| `{ t: 'timeout' }`                         | `status().deadline` is reached                                                                                           | Play for the slow player (for example, do not draw, or mark the first cell) · reject with `not_due` if the time has not come yet                                                                              |
+| Action                                     | Sent when                                                                                                                                                    | Must do                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `{ t: 'sit', seat, id, name, chips, bot }` | A person taps sit, or a bot is added (a bot's `id` is `bot:<style>-<seat>`)                                                                                  | Reject if a round is being played, the seat does not exist, the seat is taken, or this person is already seated. In chip games, `chips` is the buy-in that the host has already moved into escrow. The host refunds it if the sit is rejected                                                                                                                         |
+| `{ t: 'leave', id }`                       | A person stands up, a bot is kicked, a person who closed their screen is removed before a new round, or bots stand up because no person is left at the table | Reject if a round is being played. The host reads the seat's chips first, then refunds that amount once the `leave` succeeds                                                                                                                                                                                                                                          |
+| `{ t: 'start', id }`                       | A seated player taps start                                                                                                                                   | Start a new round (`live` becomes true or `round` goes up), or reject with a reason such as `need_players`                                                                                                                                                                                                                                                            |
+| `{ t: 'rules', rules }`                    | The house owner or a moderator saves the rules                                                                                                               | Between rounds (`live === false`), apply them at once. In the middle of a round, keep them in `next` and apply them when the round ends. If the rules sent equal the current rules, set `next` to null. If the number of seats goes down, move the seated players together, or reject with `too_many_seated` when more people are seated than the new number of seats |
+| `{ t: 'timeout' }`                         | `status().deadline` is reached                                                                                                                               | Play for the slow player (for example, draw and discard for them, or mark the first free cell). Reject with `not_due` if the time has not come yet                                                                                                                                                                                                                    |
 
 ## What the host does for you (the module does not write this)
 
-- The WebSocket, identity and house membership · at most 24 connections per table · 20 messages per second
-- Buy-in, cash-out, escrow, and recording results in the league (chip games)
-- Bots: their names (ไอ้ด่าง, พี่หมู, ป้าแจ่ม), ids and alarms · turning off adding bots per table (`bots`)
-- People who have closed their screen are made to stand up before a new round starts (`leave` + chip refund)
-- Storing the state in the Durable Object's SQLite · history of the last 200 rounds (`/api/houses/:id/tables/:table/rounds`)
-- Reporting the table to the house (`TableReport`: who is seated, which round it is, whether a round is being played, the rules), sent whenever something changes
-- Rule changes: it merges the fields that were sent with the current rules, checks `schema` + `check`, then applies them
-- Closing a table: it rejects if `live` · refunds the chips on every seat · tells the spectators (`closed`) · clears the data
+- The WebSocket, identity and the house membership check. A table accepts at most 24 connections, and 20 messages per second per connection.
+- The shared messages: `say` (a speech bubble), `throw` (throw an item at a seat) and `chat` (the table chat, which keeps the last 100 lines and allows 5 lines per 8 seconds).
+- Buy-in, cash-out, escrow, and recording results in the league (chip games).
+- Bots: their names (picked from a list per style, such as ไอ้ด่าง, พี่หมู and ป้าแจ่ม), ids and alarms, and turning off adding bots per table (`bots`).
+- People who have closed their screen are made to stand up before a new round starts (`leave` and a chip refund). When no person is left at the table, the bots stand up too.
+- Storing the state in the Durable Object's SQLite, and keeping the last 200 rounds of history, which can be read at `GET /api/houses/:id/tables/:table/rounds` (at most 50 rounds per request, only for games with `finished`).
+- Reporting the table to the house (`TableReport` in `packages/protocol`: who is seated, which round it is, whether a round is being played, the rules, and `board` from `position`), sent whenever something changes. A change of the board position alone is sent at most once every 600 milliseconds.
+- Rule changes, as described under House rules.
+- Closing a table: it rejects with `in_round` if `live` is true. Otherwise it tells every connection (`closed`), refunds the chips on every seat directly, and clears the table's data. The host does not send `leave` to the module in this case.
 
 ## Error codes
 
-Use English snake_case codes, with a short Thai message that players understand at once. The codes that the web app translates on its own are in `apps/web/src/lib/table.ts` (`ERRORS`). Codes already in shared use:
-`in_round`, `bad_seat`, `seat_taken`, `already_seated`, `not_seated`, `not_your_turn`, `not_due`, `bad_rules`, `too_many_seated`, `unknown_action`, `bots_off` (host)
+Use English snake_case codes, with a short Thai message that players understand at once. The codes that the web app translates on its own are in `ERRORS` in `apps/web/src/lib/table.ts`. For any other code, the web app shows the server's `message`.
+
+Codes already shared by games: `in_round`, `bad_seat`, `seat_taken`, `already_seated`, `not_seated`, `need_players`, `not_playing`, `not_your_turn`, `not_due`, `bad_rules`, `too_many_seated`, `unknown_action`. (Dummy uses `in_progress` instead of `in_round` when someone sits or leaves during a hand.)
+
+Codes the host sends itself: `rate_limited`, `bad_frame`, `no_table`, `bad_message`, `bad_target`, `not_a_bot`, `bots_off`, `no_chips`, and `in_round` (closing a table during a round).

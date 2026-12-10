@@ -1,6 +1,6 @@
 # ADR 0017: ร่วมพัฒนาแบบ open source และ deploy อัตโนมัติ
 
-- สถานะ: ยอมรับ · 2026-11-23
+- สถานะ: ยอมรับ · 2026-11-23 · ปรับ 2026-12-10
 - บริบท:
   - มีหลายคนเริ่มมาช่วยพัฒนา ผู้ใช้ขอกระบวนการแบบ open source: flow การ contribute, การ review และ CI/CD ที่ deploy อัตโนมัติ
   - ก่อนหน้านี้มีคนทำงานคนเดียว push เข้า `main` ตรง แล้ว deploy จากเครื่องด้วย `pnpm run deploy` · CI มีขั้น deploy และ preview แต่ไม่เคยทำงาน เพราะไม่มี secret
@@ -33,3 +33,10 @@
   - PR ที่เพิ่ม DO migration deploy ทันทีที่ merge และ rollback ข้ามไม่ได้ ต้องตั้งใจ merge
   - Worker Previews ยังเป็น open beta ถ้าพัง PR ยัง merge ได้ (ไม่ใช่ check บังคับ) และรีวิวในเครื่องแทน
   - ยังไม่ทำ: merge queue, release notes อัตโนมัติ, e2e กับ preview URL จริง, staging แยกจาก preview (merge queue และ release notes ทำใน [ADR 0018](0018-github-features-for-open-source.md))
+
+## ปรับ 2026-12-10
+
+- check ที่บังคับก่อน merge มี `dependency-review` เพิ่มจาก `check` และ `e2e` และ PR เข้า `main` ผ่าน merge queue ตาม [ADR 0018](0018-github-features-for-open-source.md) ค่าทั้งหมดยังอยู่ใน `scripts/github-setup.sh`
+- e2e แบ่งเป็น 4 shard ที่รันพร้อมกัน และมี job รวมชื่อ `e2e` ที่ผ่านเมื่อทุก shard ผ่าน ชื่อ check ที่บังคับจึงยังเป็น `e2e` (`.github/workflows/ci.yml`) การลองซ้ำ 1 ครั้งบน CI ยังอยู่ใน `apps/web/playwright.config.ts`
+- ตั้งแต่ 2026-12-04 ภาพ pixel art ไม่ได้อยู่ใน repository นี้ ทุก job ที่ build ต้องดึงภาพจาก repository ภาพส่วนตัวผ่าน `.github/actions/art` ด้วย secret `ART_DEPLOY_KEY` ซึ่งต้องตั้งเป็น Dependabot secret ด้วย (ดู [`docs/MAINTAINING.md`](../MAINTAINING.md)) ผลคือ PR จาก fork ไม่ผ่าน `check` เสมอ maintainer จึงต้องรีวิวและทดสอบ PR จาก fork ในเครื่องหรือย้ายไปเป็น branch ใน repository
+- preview ไม่สร้างให้ PR ของ Dependabot และใช้ GitHub environment ชื่อ `preview` (`.github/workflows/preview.yml`)

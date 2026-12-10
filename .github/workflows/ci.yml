@@ -66,7 +66,7 @@ jobs:
           exit "$status"
       - run: pnpm typecheck
       - run: pnpm test
-      - name: Bundle size budget (worker ≤ 1 MiB gzip, app JS+CSS ≤ 400 KiB gzip)
+      - name: Bundle size budget (app JS+CSS ≤ 400 KiB gzip; the worker dry run must build)
         run: |
           pnpm --filter @tangwong/web build
           pnpm --filter @tangwong/worker exec wrangler deploy --dry-run --outdir dist | tee bundle.txt

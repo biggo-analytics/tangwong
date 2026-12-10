@@ -1,9 +1,11 @@
-// Pixel art drawn in code (apart from the meeting room, see below). Original artwork made for ตั้งวง
-// (ported from the v3 prototype in docs/design/mockups/tangwong-ui.html). Plain JS on purpose: it is
-// asset data written as drawing commands; the typed API lives in art.d.ts.
+// Pixel art for ตั้งวง. Icons and small props here are drawn in code (ported from the v3 prototype in
+// docs/design/mockups/tangwong-ui.html). The trees, the house pieces and the meeting room imported below are pictures
+// that are not in this repository: `pnpm art` copies them from the private tangwong-art repository (see docs/art.md
+// and docs/ASSET_LICENSES.md). Plain JS on purpose: it is asset data written as drawing commands; the typed API lives
+// in art.d.ts.
 /* eslint-disable */
-// The meeting room is the one place built from bought LimeZu "Modern Office" art (limezu.itch.io; see
-// docs/ASSET_LICENSES.md): a background picture plus separate pieces that sort with people.
+// The meeting room is built from bought LimeZu "Modern Office" art (limezu.itch.io): a background picture plus
+// separate pieces that sort with people.
 import round1Url from './trees/round-1.png';
 import round2Url from './trees/round-2.png';
 import round3Url from './trees/round-3.png';

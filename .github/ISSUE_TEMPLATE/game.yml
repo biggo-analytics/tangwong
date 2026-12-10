@@ -1,41 +1,44 @@
-name: เสนอเกมใหม่
-description: เกมที่อยากให้มีในบ้าน (ทำเป็นโมดูลตาม docs/games)
+name: เสนอเกมใหม่ (New game)
+description: เกมที่อยากให้มีในบ้าน ซึ่งพัฒนาเป็นโมดูลตาม docs/games (A game for the house, built as a module as described in docs/games)
 labels: [new game, needs triage]
 body:
   - type: markdown
     attributes:
       value: |
-        เกมเป็นโมดูลแยกแพ็กเกจ อ่าน [คู่มือเขียนเกม](https://github.com/biggo-analytics/tangwong/blob/main/docs/games/README.md) ก่อน
-        **ไม่รับ** เกมการพนัน (ไฮโล ถั่ว น้ำเต้าปูปลา บาคาร่า สล็อต ฯลฯ) และไม่ใช้คำศัพท์บ่อนในหน้าจอ
+        เกมแต่ละเกมเป็นโมดูลในแพ็กเกจแยก โปรดอ่าน[คู่มือเขียนเกม](https://github.com/biggo-analytics/tangwong/blob/main/docs/games/README.md)ก่อน
+        **ไม่รับ** เกมการพนัน (เช่น ไฮโล ถั่ว น้ำเต้าปูปลา บาคาร่า สล็อต) และไม่ใช้คำศัพท์ของบ่อนการพนันบนหน้าจอ
+
+        Each game is a module in its own package. Please read the [game guide](https://github.com/biggo-analytics/tangwong/blob/main/docs/games/README.en.md) first.
+        Gambling games (such as Hi-Lo, Tua, Fish-Prawn-Crab, Baccarat or slots) are **not accepted**, and the interface avoids casino vocabulary.
   - type: input
     id: name
     attributes:
-      label: ชื่อเกม
-      placeholder: เช่น หมากฮอส
+      label: ชื่อเกม (Game name)
+      placeholder: เช่น หมากรุกจีน (e.g. xiangqi)
     validations:
       required: true
   - type: textarea
     id: rules
     attributes:
-      label: กติกาโดยย่อ และแหล่งอ้างอิง
-      description: กติกาไทยมักต่างกันตามบ้าน ใส่แหล่งที่มาหลายแหล่งถ้ามี (ดู docs/design/games/pokdeng.md เป็นตัวอย่าง)
+      label: กติกาโดยย่อและแหล่งอ้างอิง (Rules in brief, with sources)
+      description: กติกาของเกมไทยมักแตกต่างกันไปในแต่ละที่ โปรดระบุแหล่งอ้างอิงหลายแหล่งหากมี (ดูตัวอย่างใน docs/design/games/pokdeng.md) (Thai games often have local variants; give several sources if you can, as in docs/design/games/pokdeng.md)
     validations:
       required: true
   - type: input
     id: players
     attributes:
-      label: จำนวนผู้เล่น
-      placeholder: เช่น 2 คน
+      label: จำนวนผู้เล่น (Number of players)
+      placeholder: เช่น 2 คน (e.g. 2)
   - type: dropdown
     id: chips
     attributes:
-      label: ใช้ชิปไหม
+      label: การใช้ชิป (Chips)
       options:
-        - ไม่ใช้ (นับแต้ม / ชนะแพ้)
-        - ใช้ชิปในเกม (ไม่มีมูลค่าเป็นเงิน)
+        - ไม่ใช้ชิป นับแต้มหรือแพ้ชนะ (No chips; points or win and lose)
+        - ใช้ชิปในเกม ซึ่งไม่มีมูลค่าเป็นเงิน (In-game chips, which have no money value)
   - type: checkboxes
     id: help
     attributes:
-      label: ช่วยทำ
+      label: การร่วมพัฒนา (Contributing)
       options:
-        - label: ฉันอยากเขียนโมดูลเกมนี้เอง
+        - label: ฉันต้องการเขียนโมดูลเกมนี้เอง (I would like to write this game module)

@@ -1,23 +1,29 @@
 # Notice
 
-TangWong (ตั้งวง) is released under the [MIT License](LICENSE). The license covers the source code in this repository
-and the art, sounds and text that this code draws or synthesises itself.
+TangWong (ตั้งวง) is copyright BigGo Analytics and is released under the [MIT License](LICENSE). The licence covers the
+source code in this repository, and the art, sounds and text that this code draws or synthesises itself.
 
-## Not covered by the MIT license
+## Not covered by the MIT License
 
-These are used by the deployed game but are **not** in this repository and are **not** licensed to you by it:
+The deployed game uses the following assets. They are **not** in this repository, and this repository does **not**
+license them to you.
 
-| What                                                                                                               | Where it lives                                                                           | Terms                                                                                                                                         |
-| ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| LimeZu pixel art: house, rooms, floors and walls, decor, doors, character parts, and the app icons built from them | private repository `biggo-analytics/tangwong-art`, copied in at build time by `pnpm art` | Bought from [LimeZu](https://limezu.itch.io). May be used and modified in the game; may not be sold or redistributed as files. Credit: LimeZu |
-| Chess pieces (`apps/web/src/art/chess/`)                                                                           | private repository                                                                       | Used with the artist's permission; not MIT                                                                                                    |
-| Trees (`apps/web/src/art/trees/`)                                                                                  | private repository                                                                       | The owner's own art; not MIT                                                                                                                  |
-| Fonts Anuphan, Kanit, Pixelify Sans                                                                                | loaded from Google Fonts                                                                 | SIL Open Font License 1.1                                                                                                                     |
+| Asset                                                                                                                                    | Where it lives                                                                                    | Terms                                                                                                                                         |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| LimeZu pixel art: house pieces, rooms, floors and walls, furniture and decor, doors, character parts, and the images of the design pages | The private repository `biggo-analytics/tangwong-art`, copied into the working tree by `pnpm art` | Bought from [LimeZu](https://limezu.itch.io). May be used and modified in the game. May not be sold or redistributed as files. Credit: LimeZu |
+| App icons and spy-game cards                                                                                                             | Composed from the LimeZu art above, by the build (icons) or in the browser (cards)                | As for the LimeZu art                                                                                                                         |
+| Chess pieces (`apps/web/src/art/chess/`)                                                                                                 | The private repository                                                                            | Used with the artist's permission. Not MIT                                                                                                    |
+| Trees (`apps/web/src/art/trees/`)                                                                                                        | The private repository                                                                            | The project owner's own art. Not MIT                                                                                                          |
+| Fonts Anuphan, Kanit and Pixelify Sans                                                                                                   | Loaded from Google Fonts                                                                          | SIL Open Font License 1.1                                                                                                                     |
 
-Every asset and its source is listed in [`docs/ASSET_LICENSES.md`](docs/ASSET_LICENSES.md). If you run your own copy,
-you need your own art for these paths (or a licence for LimeZu's packs).
+Every asset, with its source and terms, is listed in [`docs/ASSET_LICENSES.md`](docs/ASSET_LICENSES.md) (Thai). How the
+art is fetched and protected is explained in [`docs/art.en.md`](docs/art.en.md).
+
+A copy of this repository cannot build the web client without these images. To run your own copy, you need your own
+images at the same paths, or your own licence for the LimeZu packs (see [`docs/art.en.md`](docs/art.en.md)).
 
 ## Third-party software
 
-The JavaScript dependencies keep their own licenses, listed in each package under `node_modules` (`pnpm licenses list`).
-The code shipped to browsers and to the Worker uses Preact, @preact/signals, Hono and Valibot, all MIT.
+The JavaScript dependencies keep their own licences, as listed in each package under `node_modules`
+(`pnpm licenses list`). The code shipped to browsers and to the Worker uses Preact, @preact/signals, Hono and Valibot,
+all under the MIT License.

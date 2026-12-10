@@ -1,72 +1,260 @@
-# Deploy ตั้งวง ขึ้น Cloudflare
+# การ deploy ตั้งวงขึ้น Cloudflare
 
-ใช้ free tier ได้ทั้งหมด (Workers + Durable Objects SQLite + Static Assets)
+> ภาษาไทย · [English](DEPLOY.en.md)
 
-## ครั้งแรก
+เอกสารนี้อธิบายการ deploy ตั้งวงขึ้นบัญชี Cloudflare ของตนเองเป็นครั้งแรก การเปิดใช้ฟีเจอร์เสริม การ deploy อัตโนมัติจาก GitHub การตรวจหลัง deploy และการย้อนเวอร์ชัน (rollback) ค่าทุกตัวที่ตั้งได้ ทั้ง secret, binding และตัวแปร อธิบายไว้ใน [`configuration.md`](configuration.md)
+
+## ภาพรวม
+
+- ตั้งวงทำงานเป็น Cloudflare Worker ตัวเดียว ชื่อตาม `name` ใน [`apps/worker/wrangler.jsonc`](../apps/worker/wrangler.jsonc) (ค่าปัจจุบันคือ `tangwong`)
+- Worker ตอบ API ใต้ `/api/*` และเสิร์ฟ web client จาก `apps/web/dist` ในรูป static assets
+- ข้อมูลทั้งหมดเก็บใน Durable Objects แบบ SQLite ไม่ต้องใช้ฐานข้อมูลหรือ storage อื่น
+- โครงการออกแบบให้ใช้แผนฟรีของ Cloudflare Workers ได้ ควรตรวจขีดจำกัดล่าสุดในเอกสารราคาของ Cloudflare ก่อนเปิดให้คนจำนวนมากใช้
+
+## ก่อนเริ่ม
+
+- บัญชี Cloudflare
+- Node.js 22 ขึ้นไป และ pnpm ตามเวอร์ชันที่ระบุใน `packageManager` ของ [`package.json`](../package.json) (เปิดด้วย `corepack enable`)
+- ภาพ pixel art ของเกม
+
+> **สำคัญ:** web client ต้องใช้ภาพจาก repository ส่วนตัว `biggo-analytics/tangwong-art` ตอน build ผู้ที่ไม่มีสิทธิ์อ่าน repository นั้นต้องมีภาพของตนเองที่พาธเดียวกัน มิฉะนั้นจะ build web client ไม่ได้ และ deploy ไม่ได้ รายละเอียดและทางเลือกอยู่ใน [`art.md`](art.md)
+
+## Deploy ครั้งแรก
+
+1. ติดตั้ง dependency และดึงภาพ
+
+   ```bash
+   pnpm install
+   pnpm art
+   ```
+
+2. แก้ไฟล์ `apps/worker/wrangler.jsonc`
+   - `routes` ชี้ไปที่ `tangwong.biggo-analytics.dev` ซึ่งเป็นโดเมนของโครงการนี้ ให้ลบ `routes` ออก หรือเปลี่ยนเป็นโดเมนของตนเอง (ดูหัวข้อ "โดเมนของตนเอง")
+   - ถ้าต้องการชื่อ Worker อื่น ให้แก้ `name`
+
+3. login เข้าบัญชี Cloudflare คำสั่งนี้เปิดเบราว์เซอร์ให้ยืนยันตัวตน
+
+   ```bash
+   cd apps/worker
+   npx wrangler login
+   ```
+
+4. build และ deploy (รันที่โฟลเดอร์รากของ repository)
+
+   ```bash
+   pnpm run deploy
+   ```
+
+   คำสั่งนี้ build web client แล้วรัน `wrangler deploy` ต้องพิมพ์ `run` ด้วย เพราะ `pnpm deploy` เป็นคำสั่งอื่นของ pnpm ผลลัพธ์คือ URL ในรูป `https://tangwong.<subdomain>.workers.dev`
+
+5. ตั้ง `SESSION_SECRET` ซึ่งเป็น secret เดียวที่บังคับ
+
+   ```bash
+   cd apps/worker
+   node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))" | npx wrangler secret put SESSION_SECRET
+   ```
+
+   - ค่าต้องยาวอย่างน้อย 32 ตัวอักษร ก่อนตั้งค่านี้ ทุกคำขอใต้ `/api/` จะได้ HTTP 500 พร้อม `server_misconfigured`
+   - ห้ามเปลี่ยนค่านี้หลังเปิดให้ใช้งาน เพราะค่านี้ใช้ลงนาม session และลิงก์เชิญ และใช้คำนวณกุญแจที่จับคู่การเข้าสู่ระบบด้วย Google หรือ LINE กับบัญชีเดิม ถ้าเปลี่ยน ผู้ใช้ทุกคนจะหลุดจากระบบ ลิงก์เชิญเดิมใช้ไม่ได้ และบัญชีที่ผูกไว้จะหาไม่พบ
+
+6. ตรวจว่า deploy สำเร็จ (รันที่โฟลเดอร์รากของ repository)
+
+   ```bash
+   pnpm smoke https://tangwong.<subdomain>.workers.dev
+   ```
+
+   เมื่อทุกข้อผ่าน ให้เปิดเว็บใน Chrome แล้วเลือก "ติดตั้งเป็นแอป" ได้
+
+## ฟีเจอร์เสริม
+
+ฟีเจอร์ในหัวข้อนี้ไม่บังคับ ฟีเจอร์ที่ไม่ได้ตั้งค่าจะปิดอยู่ ผลของการไม่ตั้งค่าแต่ละตัวระบุไว้ในหัวข้อย่อยและใน [`configuration.md`](configuration.md) คำสั่ง `npx wrangler` ทุกคำสั่งในหัวข้อนี้ต้องรันในโฟลเดอร์ `apps/worker` คำสั่ง `wrangler secret put` จะถามค่าโดยไม่แสดงบนจอ
+
+### โดเมนของตนเอง
+
+- ตั้ง `routes` ใน `apps/worker/wrangler.jsonc` เป็น `[{ "pattern": "<host>", "custom_domain": true }]` แล้ว deploy ใหม่ Cloudflare จะสร้าง DNS record และใบรับรองให้เอง ทั้งนี้ zone ของโดเมนต้องอยู่ในบัญชี Cloudflare เดียวกัน
+- ที่อยู่ `workers.dev` ยังใช้ได้ เพราะ `workers_dev` เป็น `true` แต่คุกกี้แยกตามที่อยู่ ผู้ใช้ที่เข้าทางที่อยู่หนึ่งจะไม่ถูกจำได้เมื่อเข้าอีกที่อยู่หนึ่ง
+- ถ้า zone มีกฎ rate limiting ของ WAF ให้ยกเว้น hostname นี้ เพราะการเปิดหน้าเว็บหนึ่งครั้งส่งคำขอจำนวนมาก และกฎอาจตอบ HTTP 429 ทั้งนี้ Worker จำกัดความถี่ของคำขอที่เขียนข้อมูลต่อผู้ใช้อยู่แล้วผ่าน binding `LIMITER`
+- `ALLOWED_ORIGINS` ใช้เฉพาะเมื่อมี front end ที่อยู่คนละ origin กับ Worker เท่านั้น origin ของ Worker เองผ่านเสมอ
+
+### เสียงและวิดีโอผ่านเครือข่ายที่เข้มงวด (TURN)
+
+ถ้าไม่ตั้ง การเชื่อมต่อใช้ STUN ของ Cloudflare อย่างเดียว ผู้ใช้บางคนที่อยู่หลัง NAT หรือเครือข่ายองค์กรอาจต่อเสียงไม่ได้
+
+1. สร้าง TURN key ใน Cloudflare dashboard ที่เมนู Realtime → TURN
+2. ตั้ง secret ทั้งสองตัว
+
+   ```bash
+   npx wrangler secret put TURN_KEY_ID
+   npx wrangler secret put TURN_KEY_API_TOKEN
+   ```
+
+### ค้นหาเพลงในบ้าน (YouTube)
+
+ถ้าไม่ตั้ง ผู้ใช้ยังวางลิงก์ YouTube ได้ แต่ค้นหาด้วยคำไม่ได้
+
+1. ใน Google Cloud Console เปิดใช้ YouTube Data API v3 แล้วสร้าง API key ที่ Credentials และจำกัดให้ key ใช้ได้กับ YouTube Data API v3 เท่านั้น
+2. ตั้ง secret
+
+   ```bash
+   npx wrangler secret put YOUTUBE_API_KEY
+   ```
+
+โควตาเริ่มต้นของ Google คือ 10,000 หน่วยต่อวัน การค้นหาหนึ่งครั้งใช้ 101 หน่วย เว็บนับการใช้เองต่อวัน (UTC) ใน `DirectoryDO` และหยุดที่ 9,000 หน่วยทั้งระบบ หรือประมาณ 89 ครั้งต่อวัน แต่ละคนค้นหาได้ 20 ครั้งต่อวัน และแต่ละ IP ได้ 40 ครั้งต่อวัน เมื่อเกินจะได้ HTTP 429 พร้อม `music_quota` การวางลิงก์ไม่ใช้ key จึงไม่นับโควตา ค่าทั้งหมดอยู่ใน [`apps/worker/src/directory-do.ts`](../apps/worker/src/directory-do.ts)
+
+### เข้าสู่ระบบด้วย Google
+
+1. ใน Google Cloud Console ที่ APIs & Services → Credentials สร้าง OAuth client ID ชนิด Web application
+2. ตั้ง Authorized redirect URI เป็น `https://<host>/api/auth/google/callback`
+3. ตั้ง secret
+
+   ```bash
+   npx wrangler secret put GOOGLE_CLIENT_ID
+   npx wrangler secret put GOOGLE_CLIENT_SECRET
+   ```
+
+### เข้าสู่ระบบด้วย LINE
+
+1. ใน LINE Developers Console สร้าง Provider แล้วสร้าง channel ชนิด LINE Login (เลือก Web app)
+2. ตั้ง Callback URL เป็น `https://<host>/api/auth/line/callback` และเปิด OpenID Connect
+3. ตั้ง secret
+
+   ```bash
+   npx wrangler secret put LINE_LOGIN_CHANNEL_ID
+   npx wrangler secret put LINE_LOGIN_CHANNEL_SECRET
+   ```
+
+สำหรับ LINE Worker ขอเฉพาะ scope `openid profile` และไม่ขออีเมล ส่วน Google ขอ `openid profile email` (ดู [`apps/worker/src/oauth.ts`](../apps/worker/src/oauth.ts)) อีเมลจาก Google แสดงให้เจ้าของบัญชีเห็นเท่านั้น
+
+### เตือนนัดในกลุ่ม LINE
+
+1. ใน LINE Developers Console สร้าง channel ชนิด Messaging API ซึ่งจะได้ LINE Official Account เป็นบอท
+2. ตั้ง Webhook URL เป็น `https://<host>/api/line/webhook` เปิด Use webhook เปิด "Allow bot to join group chats" และปิดข้อความตอบกลับอัตโนมัติ
+3. ออก Channel access token (long-lived) แล้วตั้ง secret
+
+   ```bash
+   npx wrangler secret put LINE_BOT_CHANNEL_SECRET
+   npx wrangler secret put LINE_BOT_ACCESS_TOKEN
+   ```
+
+วิธีใช้: เพิ่มบอทเข้ากลุ่ม LINE ของเพื่อน ในบ้านเปิด "นัดวง" แล้วเลือก "ผูกกลุ่ม LINE" จากนั้นพิมพ์ `ตั้งวง <รหัส>` ในกลุ่ม บอทจะแจ้งเมื่อมีนัดใหม่ และเตือนก่อนเริ่ม 30 นาที แผนของ LINE Official Account จำกัดจำนวนข้อความต่อเดือน ควรตรวจเงื่อนไขล่าสุดของ LINE
+
+### การแจ้งเตือนบนอุปกรณ์ (Web Push)
+
+ถ้าไม่ตั้ง Web Push จะปิดอยู่ และหน้าเว็บจะไม่แสดงปุ่มเปิดการแจ้งเตือน การออกแบบอยู่ใน [ADR 0019](adr/0019-web-push.md)
 
 ```bash
-pnpm install
-pnpm art                                 # ภาพ pixel art มาจาก repo ส่วนตัว tangwong-art (CONTRIBUTING.md) ไม่มีภาพ = build ล้ม
-npx wrangler login                       # เปิดเบราว์เซอร์ให้ login บัญชี Cloudflare ของคุณ
-cd apps/worker
-node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))" | npx wrangler secret put SESSION_SECRET
-cd ../..
-pnpm run deploy                          # build เว็บ แล้ว wrangler deploy (`pnpm deploy` เฉย ๆ เป็นคำสั่งอื่นของ pnpm)
+pnpm vapid     # รันที่โฟลเดอร์รากของ repository
 ```
-ได้ URL แบบ `https://tangwong.<subdomain>.workers.dev` เปิดใน Chrome แล้วกด "ติดตั้งเป็นแอป" ได้เลย
 
-## ตัวเลือก
+- `pnpm vapid` ([`scripts/vapid.mjs`](../scripts/vapid.mjs)) สร้างกุญแจ P-256 แล้วส่ง private key เข้า `wrangler secret put VAPID_PRIVATE_KEY` ทาง stdin โดยไม่แสดงค่าและไม่เขียนลงไฟล์ จากนั้นพิมพ์เฉพาะ public key
+- ต้อง login ด้วย `npx wrangler login` และ deploy Worker ก่อน เพราะสคริปต์อ่านรายชื่อ secret ของ Worker ก่อนตั้งค่า
+- ไม่ต้องตั้ง public key ที่ใด Worker คำนวณจาก secret เอง (`GET /api/houses/<id>/push` ตอบ key เดียวกับที่สคริปต์พิมพ์)
+- ถ้า Worker มี secret นี้อยู่แล้ว สคริปต์จะไม่เขียนทับ `pnpm vapid --rotate` เปลี่ยนกุญแจ ผลคือการสมัครรับแจ้งเตือนเดิมทั้งหมดใช้ไม่ได้ และผู้ใช้ต้องเปิดแจ้งเตือนใหม่
+- ตัวเลือกอื่นส่งต่อให้ wrangler ตามเดิม เช่น `pnpm vapid --name <ชื่อ worker>` สำหรับ Worker ชื่ออื่น ส่วน `pnpm vapid --local` เขียนค่าลง `apps/worker/.dev.vars` สำหรับเครื่องของนักพัฒนา
+- preview ของ pull request ใช้ secret จาก Preview base config ซึ่ง `pnpm vapid` ไม่ได้ตั้งให้ preview จึงไม่มี Web Push
+- การส่งผ่านบริการแจ้งเตือนของเบราว์เซอร์ไม่ต้องสมัครบัญชีเพิ่ม บน iPhone และ iPad ผู้ใช้ต้องเพิ่มเว็บลงหน้าจอโฮมก่อน (iOS 16.4 ขึ้นไป)
 
-- **โดเมนของตัวเอง**: ตั้ง `routes` ใน `apps/worker/wrangler.jsonc` เป็น `[{ "pattern": "<host>", "custom_domain": true }]` แล้ว deploy Cloudflare จะสร้าง DNS record และใบรับรองให้เอง
-  - ตัวที่ใช้จริงของโปรเจกต์นี้คือ `tangwong.biggo-analytics.dev` ถ้าเอาไป deploy เองต้องแก้หรือลบ `routes` ก่อน
-  - ที่อยู่ workers.dev ยังใช้ได้ (`workers_dev: true`) แต่คุกกี้แยกกันตามโดเมน ชื่อและบ้านที่สร้างบนที่อยู่หนึ่งจะไม่ตามไปอีกที่อยู่
-  - **ถ้า zone มี Rate limiting rule (WAF)** ต้องยกเว้น hostname นี้ เพราะเปิดหน้าเว็บครั้งเดียวก็เกิน 10 คำขอ ไม่งั้นจะได้ 429 (error 1015) แอปมีการจำกัดความถี่ต่อผู้ใช้ของตัวเองอยู่แล้ว
-  - `ALLOWED_ORIGINS` ใช้เฉพาะ front-end อื่น ที่อยู่ของ Worker เองผ่านเสมอ
-- **TURN (เพื่อนบางคนอยู่หลัง NAT/บริษัทที่ต่อ P2P ไม่ได้)**: สร้าง TURN key ใน Cloudflare dashboard → Realtime → TURN แล้ว
-  `npx wrangler secret put TURN_KEY_ID` และ `npx wrangler secret put TURN_KEY_API_TOKEN`
-- **ค้นหาเพลงในบ้าน** (ไม่บังคับ ไม่ตั้งก็วางลิงก์ YouTube ได้): Google Cloud Console → เปิด YouTube Data API v3 → Credentials → API key
-  - จำกัด key ให้ใช้ได้เฉพาะ YouTube Data API v3 · โควตาฟรี 10,000 หน่วย/วัน ค้นหาครั้งละ 100 หน่วย (ประมาณ 100 ครั้ง/วัน ทั้งระบบ)
-  - เว็บนับเองต่อวัน (UTC) ใน DirectoryDO: ค้นหาครั้งละ 101 หน่วย หยุดที่ 9,000 หน่วยทั้งระบบ คนละ 20 ครั้ง และ IP ละ 40 ครั้ง เกินแล้วตอบ `music_quota` (ค่าอยู่ใน `apps/worker/src/directory-do.ts`) · วางลิงก์ไม่ใช้ key จึงไม่นับ
-  - `npx wrangler secret put YOUTUBE_API_KEY`
-- **Login ด้วย Google** (ไม่บังคับ): Google Cloud Console → APIs & Services → Credentials → OAuth client ID แบบ Web application
-  - Authorized redirect URI: `https://<host>/api/auth/google/callback`
-  - `npx wrangler secret put GOOGLE_CLIENT_ID` และ `GOOGLE_CLIENT_SECRET`
-- **Login ด้วย LINE** (ไม่บังคับ): LINE Developers → สร้าง Provider → channel แบบ LINE Login (เปิด Web app)
-  - Callback URL: `https://<host>/api/auth/line/callback` · เปิด OpenID Connect
-  - `npx wrangler secret put LINE_LOGIN_CHANNEL_ID` และ `LINE_LOGIN_CHANNEL_SECRET`
-- **เตือนนัดเข้ากลุ่ม LINE** (ไม่บังคับ): LINE Developers → channel แบบ Messaging API (ได้ LINE Official Account เป็นบอท)
-  - Webhook URL: `https://<host>/api/line/webhook` · เปิด Use webhook · เปิด "Allow bot to join group chats" · ปิดข้อความตอบกลับอัตโนมัติ
-  - ออก Channel access token (long-lived) แล้ว `npx wrangler secret put LINE_BOT_CHANNEL_SECRET` และ `LINE_BOT_ACCESS_TOKEN`
-  - ใช้งาน: เพิ่มบอทเข้ากลุ่มเพื่อน → ในบ้านเปิด "นัดวง" → "ผูกกลุ่ม LINE" → พิมพ์ `ตั้งวง <รหัส>` ในกลุ่ม
-  - แผนฟรีของ LINE OA มีโควตาข้อความต่อเดือน นับตามจำนวนคนในกลุ่ม
-- **แจ้งเตือนในเครื่องตอนไม่ได้เปิดบ้าน (Web Push)** (ไม่บังคับ, ADR 0019): ไม่ตั้งก็ปิดอยู่ ปุ่มที่กระดิ่งไม่ขึ้น
-  - ตั้งครั้งเดียว: `npx wrangler login` แล้ว `pnpm vapid` สคริปต์สร้างกุญแจ P-256 แล้วส่ง private key เข้า `wrangler secret put VAPID_PRIVATE_KEY` ทาง stdin ไม่แสดงค่าและไม่เขียนลงไฟล์ พิมพ์แค่ public key ออกมาให้ดู
-  - ไม่ต้องตั้ง public key ที่ไหน Worker คำนวณจาก secret เอง (`GET /api/houses/<id>/push` ตอบ key เดียวกับที่สคริปต์พิมพ์) จึงไม่มีทางตั้งสองค่าไม่ตรงกัน
-  - ถ้ามี secret อยู่แล้ว สคริปต์ไม่ทับ · `pnpm vapid --rotate` เปลี่ยนกุญแจ (ทุกคนต้องเปิดแจ้งเตือนใหม่ เครื่องที่เปิดบ้านไว้จะสมัครใหม่ให้เองตอนเปิดบ้านครั้งถัดไป)
-  - Worker อื่น เช่น preview ของ PR: `pnpm vapid --name <ชื่อ worker>` (ไม่ตั้ง preview ก็ไม่มีแจ้งเตือน) · เครื่องตัวเอง: `pnpm vapid --local` เขียนลง `apps/worker/.dev.vars`
-  - ส่งผ่านบริการแจ้งเตือนของเบราว์เซอร์ (Google, Mozilla, Apple, Microsoft) ฟรี ไม่ต้องสมัคร · iPhone/iPad ต้องเพิ่มเว็บลงหน้าจอโฮม (iOS 16.4 ขึ้นไป)
-- **ช่องทางติดต่อเรื่องข้อมูลส่วนบุคคล** (ควรตั้งก่อนเปิดให้คนนอกก๊วนใช้): `npx wrangler secret put PRIVACY_CONTACT`
-  - ใส่อีเมลหรือลิงก์ https:// ค่านี้จะแสดงบนหน้า `/privacy`
-  - ตั้งเป็น secret เพื่อไม่ให้อีเมลอยู่ใน repo สาธารณะ
-  - ถ้าไม่ตั้ง หน้า `/privacy` จะชี้ไปหน้าโครงการบน GitHub แทน
-- **เครื่องมือผู้ดูแลระบบ** (`pnpm admin`): สร้าง token แล้วตั้งเป็น secret ทำครั้งเดียว ค่า token ไม่แสดงออกมา
+### ช่องทางติดต่อเรื่องข้อมูลส่วนบุคคล
 
-  ```bash
-  openssl rand -base64 48 | tr -d '\n' > ~/.tangwong-admin-token && chmod 600 ~/.tangwong-admin-token
-  cd apps/worker && npx wrangler secret put ADMIN_TOKEN < ~/.tangwong-admin-token
-  ```
+ควรตั้งก่อนเปิดให้บุคคลภายนอกใช้งาน
 
-  แล้วใช้ `pnpm admin houses` (รายชื่อบ้าน), `pnpm admin delete <id> --yes`, `pnpm admin forget <บ้าน> <uid> --yes` (คำขอลบข้อมูล)
-- **ไม่ลบบ้านที่ไม่มีคนเข้า**: ปิดการลบอัตโนมัติแล้ว (ไม่มี `HOUSE_IDLE_DAYS`) บ้านถูกลบโดยเจ้าของหรือผู้ดูแลระบบเท่านั้น
-- **Deploy อัตโนมัติจาก GitHub** (ADR 0017): merge เข้า `main` แล้ว CI deploy เองหลัง lint, typecheck, test, e2e ผ่าน และ smoke test ว่า commit นั้นขึ้นจริง · PR ได้ preview แยกข้อมูล
-  - ตั้งครั้งเดียว: `scripts/github-setup.sh`, secret `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` และ `SESSION_SECRET` ของ preview ดูขั้นตอนใน [`docs/MAINTAINING.md`](MAINTAINING.md)
+```bash
+npx wrangler secret put PRIVACY_CONTACT
+```
 
-## หลัง deploy ตรวจอะไรบ้าง
+- ใส่อีเมลหรือลิงก์ที่ขึ้นต้นด้วย `https://` ค่านี้แสดงบนหน้า `/privacy`
+- ตั้งเป็น secret เพื่อไม่ให้อีเมลอยู่ใน repository สาธารณะ
+- ถ้าไม่ตั้ง หน้า `/privacy` จะแนะนำให้ติดต่อผ่านหน้าโครงการบน GitHub แทน
 
-1. `pnpm smoke https://<host>` ต้องผ่านทุกข้อ (อ่านอย่างเดียว ไม่สร้างข้อมูล) · `https://<host>/api/health` บอก version ที่เสิร์ฟอยู่ (`version.tag` = commit ถ้า deploy จาก CI) · `https://<host>/api/auth/providers` บอกว่าเปิด login แบบไหนบ้าง
-2. เปิดหน้าเว็บ ตั้งชื่อ สร้างบ้าน ส่งลิงก์ชวนให้อีกเครื่อง แล้วลองคุยเสียง
-3. Workers Logs ใน dashboard ไม่มี error
+### เครื่องมือผู้ดูแลระบบ (`pnpm admin`)
 
-## Rollback
+สร้าง token แบบสุ่มแล้วตั้งเป็น secret `ADMIN_TOKEN` ทำครั้งเดียว ค่า token ไม่แสดงบนจอ
 
-`npx wrangler rollback` (กลับไปเวอร์ชันก่อนหน้า) · ข้อมูลใน Durable Objects ไม่ถูกลบ · แล้ว revert PR ที่พังบน GitHub ให้ `main` ตรงกับ production (รายละเอียดใน [`docs/MAINTAINING.md`](MAINTAINING.md#rollback))
+```bash
+openssl rand -base64 48 | tr -d '\n' > ~/.tangwong-admin-token && chmod 600 ~/.tangwong-admin-token
+cd apps/worker
+npx wrangler secret put ADMIN_TOKEN < ~/.tangwong-admin-token
+```
+
+- token ต้องยาวอย่างน้อย 32 ตัวอักษร ถ้าไม่ตั้งหรือสั้นกว่านั้น ทุกเส้นทางใต้ `/api/admin` จะตอบ 404
+- [`apps/worker/scripts/admin.mjs`](../apps/worker/scripts/admin.mjs) อ่าน token จาก `TANGWONG_ADMIN_TOKEN` หรือไฟล์ `~/.tangwong-admin-token`
+- ค่าเริ่มต้นของสคริปต์คือ production ของโครงการนี้ ผู้ที่ deploy เองต้องตั้ง `TANGWONG_URL` เป็นที่อยู่ของตนเองทุกครั้ง
+
+คำสั่งต่อไปนี้รันที่โฟลเดอร์รากของ repository
+
+```bash
+TANGWONG_URL=https://<host> pnpm admin houses                      # รายชื่อบ้าน เรียงจากบ้านที่ไม่มีคนเข้านานที่สุด
+TANGWONG_URL=https://<host> pnpm admin house <id>                  # ข้อมูลสรุปของบ้านหนึ่งหลัง
+TANGWONG_URL=https://<host> pnpm admin delete <id> --yes           # ลบบ้าน พร้อมโต๊ะ ชิป และไฟล์
+TANGWONG_URL=https://<host> pnpm admin forget <บ้าน> <uid> --yes   # คำขอลบข้อมูลของบุคคลหนึ่งในบ้านหนึ่ง
+TANGWONG_URL=https://<host> pnpm admin forget-account <uid> --yes  # ลบการผูกบัญชีและโปรไฟล์ที่บันทึกไว้
+```
+
+ระบบไม่ลบบ้านอัตโนมัติเมื่อไม่มีคนเข้า บ้านถูกลบโดยเจ้าของบ้านหรือผู้ดูแลระบบเท่านั้น ([ADR 0013](adr/0013-operator-tools-and-idle-houses.md))
+
+## Deploy อัตโนมัติจาก GitHub
+
+การออกแบบอยู่ใน [ADR 0017](adr/0017-contribution-flow-and-continuous-deployment.md) ขั้นตอนของ maintainer อยู่ใน [`MAINTAINING.md`](MAINTAINING.md)
+
+### สิ่งที่ workflow ทำ
+
+| เหตุการณ์                                 | ลำดับงาน                                                               | ไฟล์                                               |
+| --------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------- |
+| เปิดหรือ push เข้า pull request            | `check` → `e2e` และ `dependency-review`                               | [`ci.yml`](../.github/workflows/ci.yml)           |
+| pull request เข้า merge queue            | `check` → `e2e` บน `main` ล่าสุด                                        | [`ci.yml`](../.github/workflows/ci.yml)           |
+| push เข้า `main`                         | `check` → `e2e` → `deploy` → smoke test                               | [`ci.yml`](../.github/workflows/ci.yml)           |
+| pull request จาก branch ใน repository นี้ | build → `wrangler preview --name pr-<เลข>` → smoke test → comment ลิงก์ | [`preview.yml`](../.github/workflows/preview.yml) |
+| ปิด pull request                         | ลบ preview และข้อมูลของ preview                                         | [`preview.yml`](../.github/workflows/preview.yml) |
+
+job `deploy` ทำงานดังนี้
+
+1. ทำงานเฉพาะ `main` และใช้ environment `production` ซึ่งรับ deploy จาก `main` เท่านั้น
+2. ดึงภาพ build web client และลงลายเซ็น build provenance ของไฟล์ใน `apps/web/dist`
+3. รัน `wrangler deploy --tag <commit> --message <ชื่อ commit>`
+4. รัน `scripts/smoke.mjs <url> --expect-tag <commit> --dist apps/web/dist` ซึ่งรอจน `/api/health` รายงาน tag เป็น commit นั้น และตรวจว่าหน้าเว็บใช้ assets ชุดเดียวกับที่ build
+5. ถ้าไม่มี secret `CLOUDFLARE_API_TOKEN` job จะข้ามขั้น deploy และ smoke test พร้อมคำเตือน ส่วนอื่นของ CI ยังทำงานตามปกติ
+
+preview ของแต่ละ pull request มี Durable Objects ของตนเองซึ่งเริ่มว่าง จึงไม่แตะข้อมูล production pull request จาก fork และของ Dependabot ไม่ได้รับ secret จึงไม่มี preview
+
+deploy `main` ซ้ำได้ที่ Actions → CI → Run workflow
+
+### การตั้งค่าสำหรับ repository นี้
+
+| สิ่งที่ต้องตั้ง                     | ที่ตั้ง                                                                                              | ใช้ทำอะไร                                                                                    |
+| ---------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN`       | GitHub Actions secret                                                                            | ให้ wrangler deploy และสร้าง preview                                                          |
+| `CLOUDFLARE_ACCOUNT_ID`      | GitHub Actions secret                                                                            | บัญชี Cloudflare ที่ deploy (ดูได้จาก `npx wrangler whoami`)                                      |
+| `ART_DEPLOY_KEY`             | GitHub Actions secret และ Dependabot secret                                                      | อ่านภาพจาก `tangwong-art` ทุก job ที่ build ล้มถ้าไม่มี                                             |
+| `SESSION_SECRET` ของ preview | Preview base config บน Cloudflare (`npx wrangler preview base-config secret put SESSION_SECRET`) | preview ไม่สืบทอด secret จาก production ต้องตั้งก่อนมี pull request แรก และใช้ค่าคนละค่ากับ production |
+
+[`scripts/github-setup.sh`](../scripts/github-setup.sh) ตั้งค่า repository, ruleset ของ `main`, environment `production` และ `preview` และพิมพ์รายชื่อ secret ที่ยังขาด สคริปต์ไม่แตะ secret วิธีสร้าง Cloudflare API token และขั้นตอนทั้งหมดอยู่ใน [`MAINTAINING.md`](MAINTAINING.md)
+
+### การใช้กับ fork หรือ repository ของตนเอง
+
+workflow ของโครงการนี้ผูกกับ production และ repository ภาพของโครงการ ผู้ที่ต้องการ deploy อัตโนมัติจาก repository ของตนเองต้องแก้สิ่งต่อไปนี้
+
+- `routes` ใน `apps/worker/wrangler.jsonc` (ดูหัวข้อ "Deploy ครั้งแรก")
+- `environment.url` และ `PRODUCTION_URL` ของ job `deploy` ใน `.github/workflows/ci.yml` ซึ่งชี้ไปที่ `https://tangwong.biggo-analytics.dev`
+- `.github/actions/art/action.yml` ซึ่ง checkout `biggo-analytics/tangwong-art` ต้องชี้ไปที่ repository ภาพส่วนตัวของตนเอง ใส่ commit ของ repository นั้นใน `art.lock` และตั้ง `ART_DEPLOY_KEY` เป็น deploy key ของ repository นั้น (ดู [`art.md`](art.md))
+- `scripts/github-setup.sh` รับชื่อ repository เป็นอาร์กิวเมนต์ (`scripts/github-setup.sh <owner>/<repo>`) แต่ตั้งคำอธิบาย เว็บไซต์ และ topics ของตั้งวงด้วย ควรอ่านสคริปต์ก่อนรัน
+
+ถ้าไม่มีภาพ ทุก job ที่ build จะล้มที่ขั้น "Fetch the art"
+
+## การตรวจหลัง deploy
+
+1. รัน `pnpm smoke https://<host>` ทุกข้อต้องผ่าน สคริปต์ส่งเฉพาะคำขอ GET และไม่สร้างข้อมูล รายการที่ตรวจอยู่ใน [`testing.md`](testing.md)
+2. เปิด `https://<host>/api/health` ค่า `version.tag` คือ commit ที่ deploy เมื่อ deploy จาก CI และเปิด `https://<host>/api/auth/providers` เพื่อดูว่าเปิดการเข้าสู่ระบบแบบใดบ้าง
+3. เปิดหน้าเว็บ ตั้งชื่อ สร้างบ้าน ส่งลิงก์เชิญไปอีกเครื่องหนึ่ง แล้วลองคุยด้วยเสียง
+4. ตรวจ Workers Logs ใน Cloudflare dashboard ว่าไม่มี error (`observability` เปิดอยู่ใน `wrangler.jsonc`)
+
+## การย้อนเวอร์ชัน (rollback)
+
+```bash
+cd apps/worker
+npx wrangler versions list                                # หาเวอร์ชันที่ดี (tag คือ commit)
+npx wrangler rollback <version-id> --message "<เหตุผล>"   # ไม่ใส่ id = กลับไปเวอร์ชันก่อนหน้า
+```
+
+- ข้อมูลใน Durable Objects ไม่ถูกลบหรือย้อนกลับ
+- rollback ข้าม migration ของ Durable Objects ไม่ได้ ถ้าเวอร์ชันที่มีปัญหามี migration ให้แก้ไขไปข้างหน้าแทน
+- หลัง rollback ให้ revert pull request ที่มีปัญหาบน GitHub เพื่อให้ `main` ตรงกับ production รายละเอียดอยู่ใน [`MAINTAINING.md`](MAINTAINING.md#rollback)

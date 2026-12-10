@@ -1,71 +1,400 @@
-# Security · ตั้งวง
+# Security policy · นโยบายความปลอดภัย
+
+> [English](#english) · [ภาษาไทย](#ภาษาไทย)
+
+This file has an English section and a Thai section with the same content. เอกสารนี้มีเนื้อหาภาษาอังกฤษและภาษาไทยที่ตรงกัน
 
 ## English
 
 ### Reporting a vulnerability
 
-**Do not open a public issue.** Report it privately in this repository under [Security → Advisories → Report a vulnerability](https://github.com/biggo-analytics/tangwong/security/advisories/new). You can also email [info@biggo-analytics.com](mailto:info@biggo-analytics.com).
+**Do not open a public issue.** Report it privately:
 
-- Tell us what you found, how to reproduce it, and what it affects.
-- If you can, do not test against other people's houses or data on production. Use your own machine (`pnpm start`) or the preview of a pull request.
-- A maintainer will acknowledge your report within a few days. We fix the issue in the advisory's private fork, then publish the advisory after the fix is deployed, with credit to you if you want it.
+- in this repository under [Security → Advisories → Report a vulnerability](https://github.com/biggo-analytics/tangwong/security/advisories/new) (preferred), or
+- by email to [info@biggo-analytics.com](mailto:info@biggo-analytics.com).
+
+Please include:
+
+- what you found and what it affects;
+- the steps to reproduce it;
+- the version you tested (production, a pull request preview, or a commit of `main`).
+
+Test only against data that belongs to you. Do not access other people's houses or data on production, and do not
+load-test or otherwise degrade the service. You can run the Worker on your own machine with
+`pnpm --filter @tangwong/worker dev`; its API works even without the private pixel art (see
+[`CONTRIBUTING.en.md`](CONTRIBUTING.en.md)).
+
+What happens next:
+
+1. A maintainer acknowledges your report within a few days.
+2. We fix the issue in the private fork of the advisory.
+3. We publish the advisory after the fix is deployed, with credit to you if you want it, and request a CVE when the
+   issue affects real users.
 
 ### Supported versions
 
-There are no versioned releases to support side by side: only the latest `main`, which is what runs in production, gets security fixes. Self-hosted copies should update from `main`.
+Only the latest `main`, which is what runs in production at https://tangwong.biggo-analytics.dev, receives security
+fixes. Releases on GitHub are date-tagged summaries of `main`, not versions that are maintained separately.
+Self-hosted copies should update from `main`.
 
 ### Scope
 
-This policy covers the TangWong app at https://tangwong.biggo-analytics.dev and this repository. For the app, the Thai sections below describe what we protect: sessions and permissions, origin checks against CSRF and cross-site WebSockets, input validation and rate limits, security headers, fair card shuffling that players can verify, the chip ledger (chips have no money value), voice and video privacy, shared files, the optional Google and LINE sign-in and LINE group bot, the optional Web Push notifications, the data we store, the admin tools, and PDPA rights. For the repository, they cover the CI/CD pipeline: the protected `main` branch, deploys only from `main`, no secrets for pull requests from forks, dependency and secret scanning, and build provenance for the deployed files. If you find a way around any of these, please report it.
+This policy covers the TangWong app at https://tangwong.biggo-analytics.dev and this repository, including its CI/CD
+pipeline. Problems in third-party services that TangWong uses (Cloudflare, Google, LINE, YouTube, push services) should
+be reported to those providers. The sections below describe what we protect. If you find a way around any of it,
+please report it.
 
-The rest of this page is in Thai.
+### Security model
+
+The main code is in `apps/worker/src/` (the Worker and its Durable Objects) and `apps/web/public/_headers`.
+
+**Identity and sessions** (`apps/worker/src/auth.ts`)
+
+- The session cookie `tw_session` is signed with HMAC-SHA256 and set with `HttpOnly`, `SameSite=Lax`, `Path=/`, and
+  `Secure` over HTTPS. It lasts one year and holds a random user id, the display name and the character's look.
+  There are no passwords to leak.
+- `SESSION_SECRET` is a Worker secret of at least 32 characters. If it is missing or shorter, every `/api/*` request
+  is refused with `server_misconfigured`.
+- Invite links carry a signed token that is bound to one house and expires after 1 to 30 days (7 by default).
+
+**Permissions**
+
+- Every house request checks membership in the house's Durable Object (SpaceDO). Removed (banned) members cannot
+  rejoin with an invite. Owner-only and staff-only actions (owner or moderator) are checked on the server.
+- The Worker passes identity to a Durable Object in `x-tw-*` headers that it sets itself, after deleting any `x-tw-*`
+  headers sent by the client. Game tables take identity only from the Worker and never trust an id inside a message.
+
+**CSRF and cross-site WebSockets**
+
+- Every state-changing request and every WebSocket upgrade that carries an `Origin` header from a site other than
+  TangWong itself (or an origin listed in `ALLOWED_ORIGINS`) is refused.
+- Writes must be `application/json`. The only exception is a file upload, which must be `application/octet-stream`.
+- Request bodies are limited to 8 KB (file uploads to 10 MB, the LINE webhook to 64 KB).
+
+**Input**
+
+- Every message is validated with a Valibot schema and carries a protocol version `v`. Frames are size-limited
+  (4 KB on a game table, 16 KB in a house), and text fields reject control characters.
+- The UI renders with Preact, which escapes text, and never uses `innerHTML` with user data.
+
+**Rate limits**
+
+- House WebSocket: 20 messages per second per connection (WebRTC signalling 80 per second) and movement at most
+  10 times per second. Game table WebSocket: 20 messages per second, plus a limit on chat bursts.
+- Write endpoints: 30 requests per minute per user and per endpoint group (per IP address without a session), using
+  the Workers Rate Limiting binding `LIMITER`.
+- Music search (YouTube): per day, 20 searches per person and 40 per IP address, under a site-wide cap.
+
+**Security headers** (`apps/web/public/_headers`)
+
+- Content Security Policy: `default-src 'self'`; scripts only from TangWong itself, Cloudflare Web Analytics
+  (`static.cloudflareinsights.com`) and the two YouTube player paths `www.youtube.com/iframe_api` and
+  `www.youtube.com/s/player/`. No inline scripts are allowed, so inline scripts that a Cloudflare feature might insert
+  are blocked too.
+- Frames only from `www.youtube-nocookie.com` (`frame-src`), images also from `i.ytimg.com` (song covers),
+  `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'` and `form-action 'self'`.
+- Also `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`,
+  `Cross-Origin-Opener-Policy: same-origin`, and a `Permissions-Policy` that allows camera, microphone and screen
+  capture only for TangWong itself and autoplay only for TangWong and the YouTube frame.
+- API responses are sent with `Cache-Control: no-store` unless a route sets its own caching.
+
+**Fair dealing**
+
+- The server shuffles with `crypto.getRandomValues` (rejection sampling) and publishes a SHA-256 commitment before
+  players cut. After the round it reveals the deck and salt so that anyone can verify the deal.
+- A client receives only its own cards, and tests confirm this.
+
+**Chips**
+
+- Each house has a double-entry chip ledger with idempotency keys. User balances cannot go negative, and the owner can
+  call an audit endpoint. Chips have no money value, and there is no way to buy or cash out chips.
+- Chip loans (ADR 0020) are only between members of the same house. Chips move only after the borrower accepts.
+  A loan is at most 5,000 chips for 1 to 14 days. Between one lender and one borrower there can be one waiting offer
+  and at most 3 open loans, and each person can have at most 10 open loans. An unanswered offer lapses after 24 hours,
+  and a lender can send a reminder with fixed text at most once a day per loan. The bank (BankDO) checks every rule on
+  the server.
+
+**Voice and video**
+
+- WebRTC media is encrypted (DTLS-SRTP) and sent directly between browsers, or through Cloudflare's TURN relay when the
+  deployment configures it. TURN credentials are short-lived and only members can request them.
+- The client ignores connection offers from people it cannot hear: people too far away, in a different private room
+  (the whisper room, a meeting room or a private built room), unless both are in the house call.
+- Switching the camera or screen share off stops the track. Switching the microphone off mutes it (the track is
+  disabled and silence is sent) while you stay in the house; the microphone is released when you leave the house.
+- Nothing is recorded, neither audio nor video. People you talk to may see your IP address, because the connection is
+  direct.
+
+**Shared files**
+
+- Uploads must be `application/octet-stream` and come from TangWong itself. Each file is at most 10 MB, and each house
+  has about 10 GB (`HOUSE_FILE_QUOTA` in `packages/protocol`). Files do not expire. When a house is full, new uploads
+  are refused until members delete files.
+- Only members can list or open files, and a file posted in a room only reaches people who can see that room.
+- Only raster images (PNG, JPEG, GIF, WebP, AVIF) are shown in the page. Every other type, including SVG and HTML, is
+  served as a download, with a `sandbox` Content Security Policy, `nosniff` and `Cross-Origin-Resource-Policy: same-origin`.
+
+**Optional sign-in with Google or LINE** (`apps/worker/src/oauth.ts`)
+
+- OpenID Connect with the authorization code flow, PKCE, `state` and `nonce`. The sign-in cookie `tw_oauth` is signed,
+  `HttpOnly`, limited to the path `/api/auth`, and lasts 10 minutes.
+- Scopes: `openid profile` for LINE, and `openid profile email` for Google.
+- The provider's user id is stored only as an HMAC. The provider's display name and, for Google, the email address are
+  stored so that the account owner can tell linked sign-ins apart. They are shown only to the owner.
+- After sign-in, the app redirects only to a relative path on the same site.
+
+**Optional LINE group bot** (`apps/worker/src/line.ts`)
+
+- The webhook checks `x-line-signature` (HMAC-SHA256 with the channel secret).
+- A link code is single-use, expires after 30 minutes, and only the house owner or a moderator can create one.
+- The bot stores only the group id. It reads only messages that look like a link code; nothing else from the group is
+  stored or logged.
+
+**Optional Web Push notifications** (ADR 0019, `apps/worker/src/push.ts`)
+
+- Push is off until an operator sets the secret `VAPID_PRIVATE_KEY` (created with `pnpm vapid`, which never prints
+  it).
+- Only house members can subscribe, through the same `Origin` check and rate limits as other writes. The subscription
+  is validated with Valibot, and its endpoint must be an `https` address of a known push service (Google FCM, Mozilla,
+  Apple, Microsoft), with no port and no user name or password. A house therefore cannot be made to send requests to
+  any other address (SSRF protection). Redirects are not followed. Each person can register at most 4 browsers per
+  house, and each house at most 200.
+- The content is encrypted per RFC 8291 (aes128gcm) so that only that browser can read it, and the request is signed
+  with VAPID (RFC 8292, ES256) using WebCrypto, without extra libraries. A test checks the encryption against the
+  example in RFC 8291. The push service sees only the endpoint, the time and the size.
+- Notifications go only to members who are not connected to the house at that moment. A subscription is deleted at
+  once when the push service answers 404 or 410. After a key change, subscriptions made with the old key are deleted
+  when the house next tries to send to them.
+
+**House music (YouTube)**
+
+- Searches go through the Worker with the optional `YOUTUBE_API_KEY`. The daily per-IP count uses a keyed hash of the
+  address, cut short; the raw address is not stored, and counts of earlier days are deleted.
+- The player comes from `www.youtube-nocookie.com` and loads only when a person chooses to listen. Song covers load
+  from `i.ytimg.com` without a referrer.
+
+**Data we store**
+
+The `/privacy` page (`apps/web/src/ui/Privacy.tsx`) is the notice for users, and ADR 0012 records the decisions.
+According to the code:
+
+- **Profile**: display name, character look and a random user id, in the cookie and in the member list of each house
+  you join.
+- **House content**: house, room and thread chat; private messages between two members; reactions, pins, saved
+  messages and read markers; links found in messages; notes (latest 60); whiteboard strokes (latest 800); meeting room
+  data (stand-up updates, summaries, agenda, tasks, meeting chat and the meeting whiteboard); events and replies
+  (deleted 7 days after the event); the music queue with who added each song; the house layout and decor. Chat and
+  private messages are not deleted by age: they stay until the author erases their data, the room is deleted, or the
+  house is deleted.
+- **Chips**: the ledger, loans, round results (latest 200 per table) and daily summaries (60 days).
+- **Files**: until a member deletes them or the house is deleted.
+- **Sign-in** (if used): the HMAC of the provider's user id, the provider's display name, the Google email address,
+  and the saved profile.
+- **LINE**: the id of a linked group. **Web Push**: each subscription (endpoint and the keys the browser created) and
+  previews of at most 80 characters that wait to be batched (at most 3 minutes).
+- **For operators**: a directory of houses (id, name, created and last active time).
+- Not stored in the database: phone numbers, raw IP addresses, and email addresses other than the Google sign-in email
+  above. IP addresses appear in the Workers logs, which the privacy page states are kept for at most 7 days.
+
+**Operator tools** (`/api/admin/*`, ADR 0013)
+
+- Disabled (404) unless the secret `ADMIN_TOKEN` (at least 32 characters) is set. The bearer token is compared in
+  constant time, and the endpoints are rate-limited.
+- They list houses, show a house summary without chat or member names, and erase a house, a person's data in a house,
+  or an account. The command-line client is `pnpm admin` (`apps/worker/scripts/admin.mjs`).
+
+**Houses are not deleted for being idle.** Automatic deletion was switched off on 2026-11-28 (ADR 0013). A house is
+deleted only when its owner deletes it (by typing its name) or when an operator deletes it on request.
+
+**PDPA (Thailand's Personal Data Protection Act)**
+
+- The `/privacy` page gives the notice required by section 23. The contact for data requests is set with the secret
+  `PRIVACY_CONTACT`.
+- A member can leave and erase their data in a house ("ออกและลบข้อมูลของฉัน", `POST /api/houses/:id/forget-me`). This
+  deletes their chat, private messages (both sides), reactions, saved items, notes, events and replies, meeting chat,
+  files, league statistics, data at game tables, push subscriptions and pending notifications. Furniture and songs
+  they added stay but no longer name them. An owner must hand over or delete the house first.
+- A person can delete their linked Google or LINE account (`POST /api/me/delete`), which deletes the linked sign-ins
+  and the saved profile and signs them out.
+- Operators can erase data for people who can no longer reach a house, for example after removal (PDPA section 33).
+  Details are in ADR 0012.
+
+### CI/CD pipeline
+
+- Every merge to `main` deploys automatically (ADR 0017). The `main` ruleset requires a pull request approved by a code
+  owner, the checks `check`, `e2e` and `dependency-review`, and the merge queue. Force pushes and deletion are blocked.
+  Admins may bypass the rules only inside a pull request.
+- Workflow tokens are read-only by default. Third-party actions are pinned to a commit SHA. Production deploys only from
+  `main` (environment `production`).
+- Pull requests from forks receive no secrets (neither the Cloudflare token nor the art deploy key).
+  `pull_request_target` is used in one place only, `label.yml`, which adds labels and never checks out or runs the pull
+  request's code (ADR 0018).
+- Previews have their own Durable Objects and a `SESSION_SECRET` different from production.
+- The private pixel art is fetched with a read-only deploy key (`ART_DEPLOY_KEY`). Only image files are copied from
+  it, so write access to the art repository cannot change the code that CI builds. Before Playwright traces are
+  uploaded, image files are removed from them (`scripts/strip-traces.mjs`); only the screencast frames, pictures of
+  the page as the test saw it, are kept.
+- Secret scanning with push protection, Dependabot security updates and CodeQL are on. `dependency-review` blocks pull
+  requests that add a dependency with a vulnerability of moderate severity or higher.
+- Every web file that is deployed has a signed build provenance (GitHub artifact attestations). Anyone can check that a
+  file came from this repository's CI:
+  `gh attestation verify <file from /assets/> --repo biggo-analytics/tangwong`.
+- OpenSSF Scorecard grades the supply-chain practices every week and on every push to `main` (badge in the README).
 
 ---
 
-## โมเดลความปลอดภัย
+## ภาษาไทย
 
-- **ตัวตน**: คุกกี้ `tw_session` ลงลายเซ็น HMAC-SHA256, `HttpOnly`, `SameSite=Lax`, `Secure` บน https · ไม่มีรหัสผ่านให้รั่ว · `SESSION_SECRET` เป็น Worker secret (ยาว ≥ 32 ตัวอักษร ถ้าไม่ตั้ง API จะปฏิเสธทุกคำขอ)
-- **สิทธิ์**: ทุกคำขอเรื่องบ้านเช็กสมาชิกที่ SpaceDO · ตัวตนส่งเข้า DO ผ่าน header ที่ Worker ตั้งเอง (ลบ `x-tw-*` ของ client ทิ้ง) · โต๊ะรับตัวตนจาก Worker เท่านั้น ไม่เชื่อ id ใน message
-- **CSRF / Cross-site WebSocket**: เช็ก `Origin` ทุกคำขอที่เปลี่ยนข้อมูลและทุก WebSocket upgrade · POST ต้องเป็น `application/json` · body ≤ 8 KB
-- **Input**: ทุกข้อความผ่าน Valibot (มี `v` version) จำกัดขนาด (โต๊ะ 4 KB, บ้าน 16 KB) และห้ามอักขระควบคุม · UI render ด้วย Preact (escape อัตโนมัติ) ไม่ใช้ `innerHTML` กับข้อมูลผู้ใช้
-- **Rate limit**: WebSocket บ้าน 20 ข้อความ/วิ (signalling 80/วิ), โต๊ะ 20/วิ, การเดิน ≤ 10 Hz, API เขียน 30 ครั้ง/นาที/คน (Workers Rate Limiting binding)
-- **Headers** (`apps/web/public/_headers`): CSP `script-src 'self' https://static.cloudflareinsights.com` (ไม่มี inline script)
-  - อนุญาต Cloudflare Web Analytics ที่ zone แทรกให้ (ไม่ใช้คุกกี้ มี SRI) ตามที่ผู้ใช้เลือก
-  - สคริปต์ inline ของ JavaScript Detections ยังถูกบล็อก เพราะต้องเปิด `'unsafe-inline'`
-  - เพลงในบ้าน: อนุญาตสคริปต์ YouTube IFrame Player API เฉพาะ path `www.youtube.com/iframe_api` และ `www.youtube.com/s/player/`, กรอบวิดีโอจาก `www.youtube-nocookie.com` เท่านั้น (`frame-src`) และรูปปก (`i.ytimg.com`) · ตัวเล่นของ YouTube โหลดเฉพาะเมื่อกด "ฟังด้วย" แต่รูปปกของเพลงในคิวโหลดจาก `i.ytimg.com` ให้ทุกคนที่เห็นคิว (ส่งโดยไม่มี referrer)
-  - อื่น ๆ: `frame-ancestors 'none'`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` เปิดกล้อง/ไมค์/แชร์จอเฉพาะเว็บเราเอง และ autoplay ให้เว็บเรากับกรอบวิดีโอ YouTube · API ส่ง `Cache-Control: no-store`
-- **ความยุติธรรมของเกม**: server สับด้วย `crypto.getRandomValues` (rejection sampling) ประกาศ SHA-256 ก่อนผู้เล่นตัด และเปิดให้ตรวจหลังจบตา · client เห็นเฉพาะไพ่ของตัวเอง (มี test ยืนยัน)
-- **ชิป**: ledger double-entry, idempotency key, ห้ามติดลบ, audit endpoint (เจ้าของบ้าน) · ชิปไม่มีมูลค่าเป็นเงิน ไม่มีช่องทางเติมหรือถอน
-  - ยืมชิป (ADR 0020): เฉพาะสมาชิกบ้านเดียวกัน คนยืมต้องกดรับเองก่อนชิปย้าย (ยัดหนี้ใส่ใครไม่ได้) · ครั้งละไม่เกิน 5,000 ชิป ข้อเสนอรอตอบได้ทีละ 1 ต่อคู่ ค้างไม่เกิน 3 ต่อคู่และ 10 ต่อคน · ทวงได้วันละครั้งด้วยข้อความตายตัว · ทุกการย้ายชิปมี idempotency key และตรวจทั้งหมดที่ server
-- **ความเป็นส่วนตัวของเสียง**: WebRTC เข้ารหัส (DTLS-SRTP) · ไม่รับ offer จากคนนอกระยะ/นอกห้องกระซิบ/นอกห้องประชุม · ปิดไมค์ = หยุด track จริง · ไม่มีการบันทึกเสียงหรือภาพ
-- **ไฟล์ที่แชร์**: อัปโหลดต้องเป็น `application/octet-stream` + Origin ของเรา · ≤ 10 MB/ไฟล์, 100 MB/บ้าน, เก็บ 30 วัน · เปิดดูในหน้าได้เฉพาะรูป raster ไฟล์อื่น (รวม SVG/HTML) ดาวน์โหลดเท่านั้น พร้อม CSP `sandbox`, `nosniff`, CORP same-origin · สมาชิกบ้านเท่านั้นที่เปิดได้
-- **Login ด้วย Google/LINE (ไม่บังคับ)**: OIDC + PKCE + state + nonce, cookie ของขั้นตอน login อายุ 10 นาที (HttpOnly, path `/api/auth`) · ขอแค่ `openid profile` · เก็บตัวตนเป็น HMAC ไม่เก็บ id ดิบหรืออีเมล · redirect กลับเฉพาะ path ในเว็บเดียวกัน
-- **บอท LINE กลุ่ม (ไม่บังคับ)**: webhook ตรวจ `x-line-signature` (HMAC-SHA256 ด้วย channel secret) · รหัสผูกกลุ่มใช้ครั้งเดียว อายุ 30 นาที ออกได้เฉพาะเจ้าของบ้าน/ผู้ช่วย · ไม่เก็บข้อความในกลุ่ม
-- **แจ้งเตือน Web Push (ไม่บังคับ, ADR 0019)**: ปิดอยู่จนผู้ดูแลตั้ง secret `VAPID_PRIVATE_KEY` (สร้างด้วย `pnpm vapid` ไม่แสดงค่า) · สมัครได้เฉพาะสมาชิกบ้าน ผ่านการเช็ก `Origin` และ rate limit เหมือน API อื่น · subscription ผ่าน Valibot และ endpoint ต้องเป็น https ของบริการแจ้งเตือนที่รู้จัก (Google FCM, Mozilla, Apple, Microsoft) ไม่มี port ไม่มี user:pass บ้านจึงยิงไปที่อยู่อื่นแทนไม่ได้ (กัน SSRF) · ไม่ตาม redirect · คนละไม่เกิน 4 เครื่องต่อบ้าน บ้านละไม่เกิน 200
-  - เนื้อหาเข้ารหัส RFC 8291 (aes128gcm) ให้เปิดได้เฉพาะเบราว์เซอร์นั้น และลงชื่อ VAPID (RFC 8292, ES256) ด้วย WebCrypto ไม่มี library เพิ่ม ทดสอบกับ test vector ของ RFC · บริการแจ้งเตือนเห็นแค่ endpoint เวลา และขนาด
-  - ส่งเฉพาะคนที่ไม่ได้เชื่อมต่อบ้านอยู่ · บริการแจ้งเตือนตอบ 404/410 ลบ subscription ทันที · เปลี่ยนกุญแจแล้ว subscription ที่สมัครด้วยกุญแจเก่าถูกลบเมื่อจะส่ง
-- **ข้อมูลที่เก็บ**: ชื่อเล่น หน้าตาตัวละคร แชทล่าสุด 300 ข้อความ/บ้าน โน้ต นัด เส้นไวท์บอร์ด บันทึกห้องประชุม (อัปเดตสแตนด์อัป วาระ งาน สรุป แชทห้องประชุม 200 ข้อความ) สถิติชิป ไฟล์ที่แชร์ (30 วัน) id กลุ่ม LINE ถ้าผูกไว้ และ push subscription (endpoint กับกุญแจที่เบราว์เซอร์สร้าง) ของคนที่เปิดแจ้งเตือน พร้อมข้อความตัวอย่างไม่เกิน 80 ตัวอักษรที่รอรวมส่ง (ไม่เกิน 3 นาที) · ไม่เก็บอีเมล เบอร์โทร หรือ IP ในฐานข้อมูล (IP อยู่ใน Workers Logs ไม่เกิน 7 วัน)
-- **เครื่องมือผู้ดูแลระบบ** `/api/admin/*`: ปิดอยู่ถ้าไม่มี secret `ADMIN_TOKEN` (≥ 32 ตัว) · ตรวจ Bearer token แบบ constant-time · มี rate limit · ไม่ส่งแชทหรือชื่อสมาชิกออกมา · ADR 0013
-- **บ้านที่ไม่มีคนเข้าไม่ถูกลบเอง** (ปิดไปแล้ว 2026-11-28 ดู ADR 0013) บ้านถูกลบเมื่อเจ้าของลบ หรือผู้ดูแลระบบลบตามคำขอเท่านั้น
-- **PDPA**: หน้า `/privacy` แจ้งตามมาตรา 23 · ช่องทางติดต่อตั้งด้วย secret `PRIVACY_CONTACT`
-  - สมาชิก "ออกและลบข้อมูลของฉัน" ได้เอง (`POST /api/houses/:id/forget-me`): ลบแชท โน้ต นัด การตอบนัด ไฟล์ แถวในลีก push subscription และแจ้งเตือนที่รอส่งซึ่งมีข้อความของคนนั้น
-  - ลบบัญชีที่ผูก Google/LINE ได้เอง (`POST /api/me/delete`)
-  - รายละเอียดอยู่ใน ADR 0012
+### การรายงานช่องโหว่
 
-## Pipeline (CI/CD)
+**ห้ามเปิด issue สาธารณะ** ให้แจ้งแบบส่วนตัวผ่านช่องทางใดช่องทางหนึ่ง
 
-- merge เข้า `main` แล้ว deploy อัตโนมัติ (ADR 0017) · `main` มี ruleset: ต้องผ่าน PR ที่ code owner approve, check `check` + `e2e` + `dependency-review` ผ่าน และผ่าน merge queue ห้าม force push
-- token ของ workflow อ่านอย่างเดียวเป็นค่าเริ่ม · action ของคนอื่นปักที่ commit SHA · deploy production ได้จาก `main` เท่านั้น (environment `production`)
-- PR จาก fork ไม่ได้รับ secret ของ Cloudflare · `pull_request_target` ใช้ที่เดียวคือ `label.yml` ซึ่งติด label อย่างเดียว ไม่ checkout หรือรันโค้ดของ PR (ADR 0018)
-- preview ของ PR ใช้ Durable Objects แยก และ `SESSION_SECRET` คนละค่ากับ production
-- เปิด secret scanning + push protection, Dependabot security updates และ CodeQL · `dependency-review` ไม่ให้ PR เพิ่ม dependency ที่มีช่องโหว่ระดับ moderate ขึ้นไป
-- ทุกไฟล์ของหน้าเว็บที่ deploy มีลายเซ็น build provenance (GitHub artifact attestations) ตรวจได้ว่ามาจาก CI ของ repo นี้: `gh attestation verify <ไฟล์จาก /assets/> --repo biggo-analytics/tangwong`
-- OpenSSF Scorecard ให้คะแนนแนวปฏิบัติด้าน supply chain ทุกสัปดาห์ (badge ใน README)
+- [Security → Advisories → Report a vulnerability](https://github.com/biggo-analytics/tangwong/security/advisories/new) ของ repository นี้ (ช่องทางหลัก)
+- อีเมล [info@biggo-analytics.com](mailto:info@biggo-analytics.com)
 
-## รายงานช่องโหว่
+ข้อมูลที่ควรระบุ
 
-**อย่าเปิด issue สาธารณะ** แจ้งแบบส่วนตัวที่ [Security → Report a vulnerability](https://github.com/biggo-analytics/tangwong/security/advisories/new) ของ repo นี้
-(หรืออีเมล [info@biggo-analytics.com](mailto:info@biggo-analytics.com))
+- สิ่งที่พบ และผลกระทบ
+- ขั้นตอนการทำซ้ำ
+- เวอร์ชันที่ทดสอบ (production, preview ของ pull request หรือ commit ของ `main`)
 
-- บอกว่าเจออะไร ทำซ้ำยังไง และกระทบอะไร · ถ้าเป็นไปได้ อย่าทดสอบกับบ้านหรือข้อมูลของคนอื่นบน production ใช้เครื่องตัวเอง (`pnpm start`) หรือ preview ของ PR
-- maintainer จะตอบรับภายในไม่กี่วัน แก้ใน fork ส่วนตัวของ advisory แล้วเปิดเผยพร้อมให้เครดิต (ถ้าต้องการ) หลัง deploy ตัวแก้แล้ว
+ให้ทดสอบเฉพาะกับข้อมูลของคุณเอง ห้ามเข้าถึงบ้านหรือข้อมูลของผู้อื่นบน production และห้ามทดสอบภาระ (load test) หรือกระทำการใดที่ทำให้บริการเสื่อมลง คุณรัน Worker ในเครื่องได้ด้วย `pnpm --filter @tangwong/worker dev` ซึ่ง API ใช้งานได้แม้ไม่มีภาพ pixel art ที่เก็บแบบส่วนตัว (ดู [`CONTRIBUTING.md`](CONTRIBUTING.md))
+
+ขั้นตอนหลังรับรายงาน
+
+1. maintainer ตอบรับรายงานภายในไม่กี่วัน
+2. แก้ไขปัญหาใน private fork ของ advisory
+3. เผยแพร่ advisory หลัง deploy การแก้ไขแล้ว พร้อมให้เครดิตผู้รายงานหากผู้รายงานต้องการ และขอหมายเลข CVE เมื่อปัญหากระทบผู้ใช้จริง
+
+### เวอร์ชันที่ได้รับการดูแล
+
+การแก้ไขด้านความปลอดภัยทำเฉพาะ `main` ล่าสุด ซึ่งเป็นเวอร์ชันที่ทำงานบน production ที่ https://tangwong.biggo-analytics.dev ส่วน release บน GitHub เป็นสรุปการเปลี่ยนแปลงของ `main` ที่ติดแท็กตามวันที่ ไม่ใช่เวอร์ชันที่ดูแลแยกต่างหาก ผู้ที่ติดตั้งใช้เองควรอัปเดตจาก `main`
+
+### ขอบเขต
+
+นโยบายนี้ครอบคลุมแอปตั้งวงที่ https://tangwong.biggo-analytics.dev และ repository นี้ รวมถึง pipeline ของ CI/CD ปัญหาในบริการภายนอกที่ตั้งวงใช้ (Cloudflare, Google, LINE, YouTube และบริการแจ้งเตือน) ให้แจ้งผู้ให้บริการนั้นโดยตรง หัวข้อด้านล่างอธิบายสิ่งที่เราป้องกัน หากพบวิธีหลบเลี่ยงการป้องกันใด โปรดรายงาน
+
+### โมเดลความปลอดภัย
+
+โค้ดหลักอยู่ใน `apps/worker/src/` (Worker และ Durable Objects) และ `apps/web/public/_headers`
+
+**ตัวตนและ session** (`apps/worker/src/auth.ts`)
+
+- คุกกี้ session ชื่อ `tw_session` ลงลายเซ็นด้วย HMAC-SHA256 และตั้งค่า `HttpOnly`, `SameSite=Lax`, `Path=/` และ `Secure` เมื่อใช้ HTTPS มีอายุ 1 ปี เก็บรหัสผู้ใช้แบบสุ่ม ชื่อที่แสดง และหน้าตาตัวละคร ระบบไม่มีรหัสผ่านที่อาจรั่วไหล
+- `SESSION_SECRET` เป็น Worker secret ยาวอย่างน้อย 32 ตัวอักษร หากไม่ได้ตั้งหรือสั้นกว่านั้น ทุกคำขอ `/api/*` จะถูกปฏิเสธด้วย `server_misconfigured`
+- ลิงก์เชิญมี token ที่ลงลายเซ็น ผูกกับบ้านหลังเดียว และหมดอายุใน 1 ถึง 30 วัน (ค่าเริ่มต้น 7 วัน)
+
+**สิทธิ์**
+
+- ทุกคำขอเกี่ยวกับบ้านตรวจสถานะสมาชิกที่ Durable Object ของบ้าน (SpaceDO) สมาชิกที่ถูกเชิญออก (ban) ใช้ลิงก์เชิญกลับเข้ามาไม่ได้ การกระทำที่จำกัดเฉพาะเจ้าของบ้านหรือผู้ดูแลบ้าน (เจ้าของหรือผู้ช่วยดูแล) ตรวจที่ server
+- Worker ส่งตัวตนเข้า Durable Object ผ่าน header `x-tw-*` ที่ Worker ตั้งเอง หลังลบ header `x-tw-*` ที่ client ส่งมาทิ้งแล้ว โต๊ะเกมรับตัวตนจาก Worker เท่านั้น และไม่เชื่อ id ที่อยู่ใน message
+
+**CSRF และ WebSocket ข้ามเว็บไซต์**
+
+- คำขอที่เปลี่ยนแปลงข้อมูลและการเปิด WebSocket ทุกครั้งที่มี header `Origin` จากเว็บไซต์อื่นที่ไม่ใช่ตั้งวง (หรือ origin ที่ระบุใน `ALLOWED_ORIGINS`) จะถูกปฏิเสธ
+- คำขอเขียนต้องเป็น `application/json` ยกเว้นการอัปโหลดไฟล์ซึ่งต้องเป็น `application/octet-stream`
+- body ของคำขอจำกัดที่ 8 KB (การอัปโหลดไฟล์ 10 MB และ webhook ของ LINE 64 KB)
+
+**Input**
+
+- ทุก message ตรวจด้วย Valibot schema และมีเวอร์ชันของ protocol (`v`) frame มีขนาดจำกัด (โต๊ะเกม 4 KB บ้าน 16 KB) และช่องข้อความไม่รับอักขระควบคุม
+- UI render ด้วย Preact ซึ่ง escape ข้อความให้อัตโนมัติ และไม่ใช้ `innerHTML` กับข้อมูลผู้ใช้
+
+**การจำกัดอัตรา (rate limit)**
+
+- WebSocket ของบ้าน: 20 message ต่อวินาทีต่อการเชื่อมต่อ (สัญญาณ WebRTC 80 ต่อวินาที) และการเดินไม่เกิน 10 ครั้งต่อวินาที WebSocket ของโต๊ะเกม: 20 message ต่อวินาที และจำกัดการส่งแชทถี่
+- endpoint ที่เขียนข้อมูล: 30 คำขอต่อนาทีต่อผู้ใช้และต่อกลุ่ม endpoint (ใช้ IP แทนเมื่อไม่มี session) ผ่าน Workers Rate Limiting binding `LIMITER`
+- การค้นหาเพลง (YouTube): ต่อวัน 20 ครั้งต่อคน และ 40 ครั้งต่อ IP ภายใต้เพดานรวมของทั้งเว็บไซต์
+
+**Security header** (`apps/web/public/_headers`)
+
+- Content Security Policy: `default-src 'self'` สคริปต์มาได้เฉพาะจากตั้งวงเอง Cloudflare Web Analytics (`static.cloudflareinsights.com`) และสองพาธของตัวเล่น YouTube คือ `www.youtube.com/iframe_api` และ `www.youtube.com/s/player/` ไม่อนุญาต inline script จึงบล็อก inline script ที่ฟีเจอร์ของ Cloudflare อาจแทรกเข้ามาด้วย
+- กรอบ (frame) มาได้เฉพาะจาก `www.youtube-nocookie.com` (`frame-src`) รูปภาพมาจาก `i.ytimg.com` ได้ด้วย (ปกเพลง) และตั้ง `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'` และ `form-action 'self'`
+- นอกจากนี้มี `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Cross-Origin-Opener-Policy: same-origin` และ `Permissions-Policy` ที่อนุญาตกล้อง ไมโครโฟน และการแชร์หน้าจอเฉพาะตั้งวงเอง และอนุญาต autoplay เฉพาะตั้งวงกับกรอบวิดีโอ YouTube
+- response ของ API ส่ง `Cache-Control: no-store` เว้นแต่ route นั้นกำหนดการ cache เอง
+
+**ความยุติธรรมของเกม**
+
+- server สับไพ่ด้วย `crypto.getRandomValues` (rejection sampling) และประกาศค่า SHA-256 (commitment) ก่อนผู้เล่นตัดไพ่ เมื่อจบตาจะเปิดเผยลำดับไพ่และ salt ให้ทุกคนตรวจสอบได้
+- client ได้รับเฉพาะไพ่ของตนเอง และมี test ยืนยัน
+
+**ชิป**
+
+- แต่ละบ้านมีบัญชีชิปแบบ double-entry พร้อม idempotency key ยอดคงเหลือของผู้ใช้ติดลบไม่ได้ และเจ้าของบ้านเรียก endpoint ตรวจสอบ (audit) ได้ ชิปไม่มีมูลค่าเป็นเงิน และไม่มีช่องทางซื้อหรือแลกชิปเป็นเงิน
+- การยืมชิป (ADR 0020) ทำได้เฉพาะระหว่างสมาชิกบ้านเดียวกัน ชิปย้ายเมื่อผู้ยืมกดรับเท่านั้น ยืมได้ครั้งละไม่เกิน 5,000 ชิป กำหนดคืน 1 ถึง 14 วัน ระหว่างผู้ให้ยืมกับผู้ยืมคู่หนึ่งมีข้อเสนอที่รอตอบได้ 1 รายการ และรายการค้างได้ไม่เกิน 3 รายการ แต่ละคนมีรายการค้างได้ไม่เกิน 10 รายการ ข้อเสนอที่ไม่มีผู้ตอบหมดอายุใน 24 ชั่วโมง และผู้ให้ยืมส่งข้อความเตือนแบบตายตัวได้ไม่เกินวันละครั้งต่อรายการ ธนาคารของบ้าน (BankDO) ตรวจทุกกฎที่ server
+
+**เสียงและวิดีโอ**
+
+- สื่อของ WebRTC เข้ารหัส (DTLS-SRTP) และส่งตรงระหว่างเบราว์เซอร์ หรือผ่าน TURN relay ของ Cloudflare หากผู้ดูแลระบบตั้งค่าไว้ credential ของ TURN มีอายุสั้น และขอได้เฉพาะสมาชิก
+- client ไม่รับคำขอเชื่อมต่อ (offer) จากผู้ที่ไม่ได้ยินกัน ได้แก่ ผู้ที่อยู่ไกลเกินระยะ หรืออยู่ในห้องส่วนตัวคนละห้อง (ห้องกระซิบ ห้องประชุม หรือห้องส่วนตัวที่สร้างเอง) เว้นแต่ทั้งสองฝ่ายอยู่ในสายรวมของบ้าน (house call)
+- การปิดกล้องหรือการแชร์หน้าจอจะหยุด track การปิดไมโครโฟนขณะอยู่ในบ้านเป็นการปิดเสียง (track ถูก disable และส่งความเงียบ) และไมโครโฟนจะถูกปล่อยเมื่อออกจากบ้าน
+- ระบบไม่บันทึกเสียงหรือภาพ ผู้ที่คุยด้วยอาจเห็น IP address ของคุณ เพราะการเชื่อมต่อส่งตรงระหว่างเครื่อง
+
+**ไฟล์ที่แชร์**
+
+- การอัปโหลดต้องเป็น `application/octet-stream` และมาจากตั้งวงเอง ไฟล์ละไม่เกิน 10 MB บ้านละประมาณ 10 GB (`HOUSE_FILE_QUOTA` ใน `packages/protocol`) ไฟล์ไม่มีวันหมดอายุ เมื่อพื้นที่ของบ้านเต็ม ระบบจะปฏิเสธการอัปโหลดใหม่จนกว่าสมาชิกจะลบไฟล์
+- เฉพาะสมาชิกที่ดูรายการและเปิดไฟล์ได้ และไฟล์ที่ส่งในห้องหนึ่งจะถึงเฉพาะผู้ที่เห็นห้องนั้น
+- แสดงในหน้าเว็บได้เฉพาะภาพแบบ raster (PNG, JPEG, GIF, WebP, AVIF) ไฟล์ชนิดอื่นทั้งหมด รวมถึง SVG และ HTML ส่งเป็นการดาวน์โหลด พร้อม Content Security Policy แบบ `sandbox`, `nosniff` และ `Cross-Origin-Resource-Policy: same-origin`
+
+**การเข้าสู่ระบบด้วย Google หรือ LINE (ไม่บังคับ)** (`apps/worker/src/oauth.ts`)
+
+- ใช้ OpenID Connect แบบ authorization code ร่วมกับ PKCE, `state` และ `nonce` คุกกี้ระหว่างเข้าสู่ระบบชื่อ `tw_oauth` ลงลายเซ็น ตั้ง `HttpOnly` จำกัดที่พาธ `/api/auth` และมีอายุ 10 นาที
+- ขอสิทธิ์ (scope) `openid profile` สำหรับ LINE และ `openid profile email` สำหรับ Google
+- รหัสผู้ใช้ของผู้ให้บริการเก็บในรูป HMAC เท่านั้น ชื่อที่ผู้ให้บริการแสดง และอีเมลในกรณีของ Google เก็บไว้เพื่อให้เจ้าของบัญชีแยกแยะบัญชีที่ผูกไว้ได้ และแสดงให้เจ้าของบัญชีเห็นเท่านั้น
+- หลังเข้าสู่ระบบ แอปจะพากลับไปยังพาธภายในเว็บไซต์เดียวกันเท่านั้น
+
+**บอทกลุ่ม LINE (ไม่บังคับ)** (`apps/worker/src/line.ts`)
+
+- webhook ตรวจ `x-line-signature` (HMAC-SHA256 ด้วย channel secret)
+- รหัสผูกกลุ่มใช้ได้ครั้งเดียว หมดอายุใน 30 นาที และออกได้เฉพาะเจ้าของบ้านหรือผู้ช่วยดูแล
+- บอทเก็บเฉพาะรหัสกลุ่ม และอ่านเฉพาะข้อความที่มีรูปแบบเป็นรหัสผูกกลุ่ม ข้อความอื่นในกลุ่มไม่ถูกเก็บหรือบันทึกใน log
+
+**การแจ้งเตือน Web Push (ไม่บังคับ)** (ADR 0019, `apps/worker/src/push.ts`)
+
+- ปิดอยู่จนกว่าผู้ดูแลระบบจะตั้ง secret `VAPID_PRIVATE_KEY` (สร้างด้วย `pnpm vapid` ซึ่งไม่แสดงค่าบนจอ)
+- สมัครได้เฉพาะสมาชิกบ้าน โดยผ่านการตรวจ `Origin` และการจำกัดอัตราเช่นเดียวกับคำขอเขียนอื่น subscription ตรวจด้วย Valibot และ endpoint ต้องเป็นที่อยู่ `https` ของบริการแจ้งเตือนที่รู้จัก (Google FCM, Mozilla, Apple, Microsoft) ไม่มี port และไม่มีชื่อผู้ใช้หรือรหัสผ่าน บ้านจึงถูกใช้ส่งคำขอไปยังที่อยู่อื่นไม่ได้ (ป้องกัน SSRF) ระบบไม่ตาม redirect แต่ละคนลงทะเบียนได้ไม่เกิน 4 เบราว์เซอร์ต่อบ้าน และแต่ละบ้านไม่เกิน 200 รายการ
+- เนื้อหาเข้ารหัสตาม RFC 8291 (aes128gcm) ให้เปิดได้เฉพาะเบราว์เซอร์นั้น และลงลายเซ็นคำขอด้วย VAPID (RFC 8292, ES256) ผ่าน WebCrypto โดยไม่ใช้ library เพิ่ม มี test ตรวจการเข้ารหัสเทียบกับตัวอย่างใน RFC 8291 บริการแจ้งเตือนเห็นเพียง endpoint เวลา และขนาด
+- ส่งเฉพาะสมาชิกที่ไม่ได้เชื่อมต่อกับบ้านอยู่ในขณะนั้น เมื่อบริการแจ้งเตือนตอบ 404 หรือ 410 ระบบลบ subscription ทันที เมื่อเปลี่ยนกุญแจ subscription ที่สมัครด้วยกุญแจเดิมจะถูกลบเมื่อบ้านพยายามส่งครั้งถัดไป
+
+**เพลงในบ้าน (YouTube)**
+
+- การค้นหาผ่าน Worker ด้วย `YOUTUBE_API_KEY` (ไม่บังคับ) การนับจำนวนต่อ IP รายวันใช้ค่า hash แบบมีกุญแจของที่อยู่ซึ่งตัดให้สั้นลง ไม่เก็บที่อยู่จริง และลบข้อมูลการนับของวันก่อนหน้า
+- ตัวเล่นมาจาก `www.youtube-nocookie.com` และโหลดเมื่อผู้ใช้เลือกฟังเท่านั้น ภาพปกเพลงโหลดจาก `i.ytimg.com` โดยไม่ส่ง referrer
+
+**ข้อมูลที่จัดเก็บ**
+
+หน้า `/privacy` (`apps/web/src/ui/Privacy.tsx`) เป็นประกาศสำหรับผู้ใช้ และ ADR 0012 บันทึกการตัดสินใจ ตามโค้ดปัจจุบัน ระบบเก็บข้อมูลดังนี้
+
+- **โปรไฟล์**: ชื่อที่แสดง หน้าตาตัวละคร และรหัสผู้ใช้แบบสุ่ม ในคุกกี้ และในรายชื่อสมาชิกของทุกบ้านที่เข้าร่วม
+- **เนื้อหาในบ้าน**: แชทของบ้าน ห้อง และเธรด, ข้อความส่วนตัวระหว่างสมาชิกสองคน, reaction, การปักหมุด, ข้อความที่บันทึกไว้ และตำแหน่งที่อ่านถึง, ลิงก์ที่พบในข้อความ, โน้ต (60 รายการล่าสุด), เส้นบนไวท์บอร์ด (800 เส้นล่าสุด), ข้อมูลห้องประชุม (อัปเดต stand-up สรุป วาระ งาน แชท และไวท์บอร์ดของห้องประชุม), นัดและการตอบนัด (ลบหลังเวลานัด 7 วัน), คิวเพลงพร้อมชื่อผู้เพิ่ม, ผังบ้านและของแต่งบ้าน แชทและข้อความส่วนตัวไม่ถูกลบตามอายุ แต่จะคงอยู่จนกว่าผู้เขียนจะลบข้อมูลของตน ห้องถูกลบ หรือบ้านถูกลบ
+- **ชิป**: บัญชีชิป รายการยืม ผลแต่ละตา (200 ตาล่าสุดต่อโต๊ะ) และสรุปรายวัน (60 วัน)
+- **ไฟล์**: จนกว่าสมาชิกจะลบ หรือบ้านถูกลบ
+- **การเข้าสู่ระบบ** (หากใช้): HMAC ของรหัสผู้ใช้จากผู้ให้บริการ ชื่อที่ผู้ให้บริการแสดง อีเมลของบัญชี Google และโปรไฟล์ที่บันทึกไว้
+- **LINE**: รหัสของกลุ่มที่ผูกไว้ **Web Push**: subscription แต่ละรายการ (endpoint และกุญแจที่เบราว์เซอร์สร้าง) และข้อความตัวอย่างไม่เกิน 80 ตัวอักษรที่รอรวมส่ง (ไม่เกิน 3 นาที)
+- **สำหรับผู้ดูแลระบบ**: รายชื่อบ้าน (รหัส ชื่อ เวลาสร้าง และเวลาที่ใช้งานล่าสุด)
+- สิ่งที่ไม่เก็บในฐานข้อมูล: เบอร์โทรศัพท์ IP address จริง และอีเมลอื่นนอกจากอีเมลของการเข้าสู่ระบบด้วย Google ข้างต้น IP address ปรากฏใน log ของ Workers ซึ่งหน้า `/privacy` ระบุว่าเก็บไม่เกิน 7 วัน
+
+**เครื่องมือผู้ดูแลระบบ** (`/api/admin/*`, ADR 0013)
+
+- ปิดอยู่ (ตอบ 404) จนกว่าจะตั้ง secret `ADMIN_TOKEN` (ยาวอย่างน้อย 32 ตัวอักษร) ตรวจ bearer token แบบ constant-time และจำกัดอัตรา
+- ใช้ดูรายชื่อบ้าน ดูสรุปของบ้านโดยไม่มีแชทหรือชื่อสมาชิก และลบบ้าน ลบข้อมูลของบุคคลในบ้าน หรือลบบัญชี เครื่องมือบรรทัดคำสั่งคือ `pnpm admin` (`apps/worker/scripts/admin.mjs`)
+
+**บ้านที่ไม่มีผู้ใช้งานจะไม่ถูกลบอัตโนมัติ** การลบอัตโนมัติถูกปิดเมื่อ 2026-11-28 (ADR 0013) บ้านจะถูกลบเมื่อเจ้าของลบเอง (โดยพิมพ์ชื่อบ้านยืนยัน) หรือเมื่อผู้ดูแลระบบลบตามคำขอเท่านั้น
+
+**PDPA (พระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล)**
+
+- หน้า `/privacy` แจ้งรายละเอียดตามมาตรา 23 ช่องทางติดต่อเรื่องข้อมูลส่วนบุคคลตั้งด้วย secret `PRIVACY_CONTACT`
+- สมาชิกเลือก "ออกและลบข้อมูลของฉัน" ได้เอง (`POST /api/houses/:id/forget-me`) ซึ่งลบแชท ข้อความส่วนตัว (ทั้งสองฝ่าย) reaction รายการที่บันทึกไว้ โน้ต นัดและการตอบนัด แชทห้องประชุม ไฟล์ สถิติในลีก ข้อมูลที่โต๊ะเกม push subscription และการแจ้งเตือนที่รอส่ง ของแต่งบ้านและเพลงที่บุคคลนั้นเพิ่มยังคงอยู่ แต่ไม่ระบุชื่อแล้ว เจ้าของบ้านต้องโอนบ้านหรือลบบ้านก่อน
+- ผู้ใช้ลบบัญชีที่ผูกกับ Google หรือ LINE ได้เอง (`POST /api/me/delete`) ซึ่งลบการเข้าสู่ระบบที่ผูกไว้และโปรไฟล์ที่บันทึก แล้วออกจากระบบ
+- ผู้ดูแลระบบลบข้อมูลให้ผู้ที่เข้าบ้านไม่ได้แล้วได้ เช่น ผู้ที่ถูกเชิญออก (PDPA มาตรา 33) รายละเอียดอยู่ใน ADR 0012
+
+### Pipeline (CI/CD)
+
+- merge เข้า `main` แล้ว deploy อัตโนมัติ (ADR 0017) ruleset ของ `main` บังคับ pull request ที่ code owner อนุมัติ check `check`, `e2e` และ `dependency-review` และ merge queue ห้าม force push และห้ามลบ branch admin ข้ามกฎได้เฉพาะภายใน pull request
+- token ของ workflow อ่านอย่างเดียวเป็นค่าเริ่มต้น action ของผู้อื่นปักไว้ที่ commit SHA และ deploy production ได้จาก `main` เท่านั้น (environment `production`)
+- pull request จาก fork ไม่ได้รับ secret (ทั้ง token ของ Cloudflare และ deploy key ของภาพ) `pull_request_target` ใช้ที่เดียวคือ `label.yml` ซึ่งติด label อย่างเดียว ไม่ checkout และไม่รันโค้ดของ pull request (ADR 0018)
+- preview มี Durable Objects ของตนเอง และใช้ `SESSION_SECRET` คนละค่ากับ production
+- ภาพ pixel art ที่เก็บแบบส่วนตัวดึงด้วย deploy key แบบอ่านอย่างเดียว (`ART_DEPLOY_KEY`) และคัดลอกเฉพาะไฟล์ภาพ ผู้ที่เขียน repository ของภาพได้จึงเปลี่ยนโค้ดที่ CI build ไม่ได้ ก่อนอัปโหลด Playwright trace ระบบลบไฟล์ภาพออก (`scripts/strip-traces.mjs`) โดยคงไว้เฉพาะเฟรม screencast ซึ่งเป็นภาพหน้าเว็บขณะ test ทำงาน
+- เปิด secret scanning พร้อม push protection, Dependabot security updates และ CodeQL ส่วน `dependency-review` ไม่ให้ pull request เพิ่ม dependency ที่มีช่องโหว่ระดับ moderate ขึ้นไป
+- ทุกไฟล์ของหน้าเว็บที่ deploy มีลายเซ็น build provenance (GitHub artifact attestations) ทุกคนตรวจได้ว่าไฟล์มาจาก CI ของ repository นี้: `gh attestation verify <ไฟล์จาก /assets/> --repo biggo-analytics/tangwong`
+- OpenSSF Scorecard ให้คะแนนแนวปฏิบัติด้าน supply chain ทุกสัปดาห์และทุกครั้งที่ push เข้า `main` (badge ใน README)
