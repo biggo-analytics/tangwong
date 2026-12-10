@@ -28,5 +28,14 @@ export default defineConfig({
       },
     }),
   ],
-  test: { include: ['test/**/*.test.ts'] },
+  test: {
+    include: ['test/**/*.test.ts'],
+    coverage: {
+      // The tests run inside workerd, where V8 coverage cannot be collected; istanbul instruments the code instead.
+      provider: 'istanbul',
+      include: ['src/**/*.ts'],
+      // Close to what the tests reach today, so coverage can only go up. Raise these when it does.
+      thresholds: { lines: 95, functions: 95, statements: 90, branches: 83 },
+    },
+  },
 });
