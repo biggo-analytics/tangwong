@@ -49,7 +49,7 @@ export function ScheduleModal({ open, house, onClose }: { open: boolean; house: 
   const [game, setGame] = useState<GameKind>('pokdeng');
   const [at, setAt] = useState(() => toLocalInput(Date.now() + 3 * 3_600_000));
   const [note, setNote] = useState('');
-  const staff = house.role.value !== 'member';
+  const staff = house.can('board');
   const names = new Map(house.roster.value.map((p) => [p.uid, p.name]));
   names.set(self.uid, 'คุณ');
   const houseName = house.house.value?.name ?? 'บ้าน';
@@ -170,7 +170,7 @@ export function ScheduleModal({ open, house, onClose }: { open: boolean; house: 
           </button>
         </form>
       </div>
-      {open && house.house.value && <LineGroupLink house={house.house.value.id} staff={staff} />}
+      {open && house.house.value && <LineGroupLink house={house.house.value.id} staff={house.role.value === 'owner'} />}
     </Modal>
   );
 }

@@ -2,7 +2,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { LEGACY_BY, type PeerInfo, type SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import { canHear, type SpaceDO } from '../src/space-do';
-import { connect, dropMeetRoomsSchema, dropThreadsSchema, inviteAndJoin, newHouse, signup } from './helpers';
+import { connect, dropMeetRoomsSchema, dropThreadsSchema, grant, inviteAndJoin, newHouse, signup } from './helpers';
 
 type M = SpaceServerMsg;
 
@@ -60,12 +60,12 @@ it('builds land, a room and a corridor; members without the flag are refused; we
   const c1 = await cb.next('layout', (m) => m.did === 'corridor');
   expect(c1.layout.corridors).toEqual([{ id: 1, x: -4, y: -6, w: 2, h: 6, floor: 0 }]);
 
-  // a member without the flag cannot build
+  // a member without the permission cannot build
   cb.send({ t: 'land.add', x: 59, y: 0, w: 8, h: 8 });
   expect((await cb.next('error')).code).toBe('not_allowed');
-  // ...until the owner lets them decorate
-  ca.send({ t: 'member.decor', uid: b.uid, on: true });
-  await cb.next('member.decor');
+  // ...until the owner gives them a role that may build
+  await grant(a.cookie, house.id, b.uid, ['build']);
+  await cb.next('mroles');
   cb.send({ t: 'land.add', x: 59, y: 0, w: 8, h: 8 });
   await ca.next('layout', (m) => m.layout.land.length === 3);
 
@@ -395,7 +395,7 @@ it('a house from before interior walls gets the table by migration and keeps wha
     for (const col of ['gone_at', 'gone_by', 'gone_batch', 'tbl'])
       state.storage.sql.exec(`ALTER TABLE decor DROP COLUMN ${col}`);
     const before = state.storage.sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'schema'").one().v;
-    state.storage.sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(Number(before) - 17));
+    state.storage.sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(Number(before) - 18));
     (o as unknown as { migrate(): void }).migrate();
     expect(state.storage.sql.exec("SELECT v FROM kv WHERE k = 'schema'").one().v).toBe(before);
     expect(state.storage.sql.exec('SELECT COUNT(*) AS n FROM walls').one().n).toBe(0);

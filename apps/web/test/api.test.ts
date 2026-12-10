@@ -94,7 +94,14 @@ describe('api calls', () => {
     [() => api.transferHouse('h', 'u2'), 'POST', '/api/houses/h/transfer', { to: 'u2' }, {}, {}],
     [() => api.deleteHouse('h', 'บ้าน'), 'POST', '/api/houses/h/delete', { name: 'บ้าน' }, {}, {}],
     [() => api.kick('h', 'u2'), 'POST', '/api/houses/h/members/u2/kick', {}, {}, {}],
-    [() => api.setRole('h', 'u2', 'mod'), 'POST', '/api/houses/h/members/u2/role', { role: 'mod' }, {}, {}],
+    [
+      () => api.setMemberRole('h', 'u2', 'r1', true),
+      'POST',
+      '/api/houses/h/members/u2/roles',
+      { role: 'r1', on: true },
+      {},
+      {},
+    ],
     [
       () => api.ice('h'),
       'GET',

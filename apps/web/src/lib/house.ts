@@ -25,11 +25,15 @@ import {
   type MusicView,
   mapOf,
   type Note,
+  PERMS,
   type PeerInfo,
+  type Perm,
   PING_MS,
   type Pin,
+  permsOf,
   type Reactions,
   type Role,
+  type RoleDef,
   type RtcSignal,
   type SavedItem,
   type SpaceClientInput,
@@ -122,6 +126,7 @@ function tabKey(): string {
   return tabId;
 }
 
+const ALL_PERMS: ReadonlySet<Perm> = new Set(PERMS);
 const wsUrl = (path: string) => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${path}`;
 
 /**
@@ -217,11 +222,20 @@ export class HouseSession {
   onRoomDenied?: (room: number) => void;
   /** The house said no to an ownership change or a knock: the code (and seconds to wait). */
   onOwnError?: (code: string, reason?: string) => void;
-  /** Members (not staff) the owner or a mod let decorate. */
-  readonly decorers = signal<string[]>([]);
-  /** Staff always decorate; other members when the owner or a mod allowed them. */
-  canDecorate(): boolean {
-    return this.role.value !== 'member' || this.decorers.value.includes(this.uid);
+  /** The house's roles, and the ids of the roles each member holds (members with none are left out). */
+  readonly roleDefs = signal<RoleDef[]>([]);
+  readonly memberRoles = signal<Record<string, string[]>>({});
+  /** What this person (or another) may do: the owner everything, a member what their roles add up to. Reads signals, so a render that asks follows changes. */
+  permsOf(uid: string): ReadonlySet<Perm> {
+    if (uid === this.house.value?.owner || (uid === this.uid && this.role.value === 'owner')) return ALL_PERMS;
+    return permsOf(this.roleDefs.value, this.memberRoles.value[uid] ?? []);
+  }
+  can(perm: Perm): boolean {
+    return this.permsOf(this.uid).has(perm);
+  }
+  /** Does this person hold any role (or own the house)? */
+  isStaff(uid: string): boolean {
+    return this.permsOf(uid).size > 0;
   }
   readonly roomChat = signal<Record<number, ChatMsg[]>>({});
   /** Messages not read yet in the whole-house chat (key 0) and in each chat room (by id). */
@@ -732,7 +746,8 @@ export class HouseSession {
           this.penClosed.value = new Set(m.penClosed ?? []);
           this.penFull.value = new Set(m.penFull ?? []);
           this.decor.value = m.decor ?? [];
-          this.decorers.value = m.decorers ?? [];
+          this.roleDefs.value = m.roleDefs ?? [];
+          this.memberRoles.value = m.memberRoles ?? {};
           this.layout.value = m.layout ?? EMPTY_LAYOUT;
           this.map.value = mapOf(m.map ?? m.layout?.map);
           this.passes.value = new Map();
@@ -808,11 +823,14 @@ export class HouseSession {
           (a, b) => a.id - b.id,
         );
         return;
-      case 'member.decor':
-        this.decorers.value = m.on
-          ? [...this.decorers.value.filter((u) => u !== m.uid), m.uid]
-          : this.decorers.value.filter((u) => u !== m.uid);
+      case 'roledefs':
+        this.roleDefs.value = m.roles;
         return;
+      case 'mroles': {
+        const { [m.uid]: _old, ...rest } = this.memberRoles.value;
+        this.memberRoles.value = m.roles.length ? { ...rest, [m.uid]: m.roles } : rest;
+        return;
+      }
       case 'decor.gone':
         this.decor.value = this.decor.value.filter((d) => d.id !== m.id);
         return;

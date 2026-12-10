@@ -212,7 +212,7 @@ function DrawGuess({ house }: { house: HouseSession }) {
   const amDrawer = drawing && game?.drawer?.uid === self.uid;
   const inGame = !!game?.players.some((p) => p.uid === self.uid && p.here);
   const guessedIt = !!game?.players.find((p) => p.uid === self.uid)?.guessed;
-  const staff = house.role.value !== 'member';
+  const staff = house.can('tables');
   const now = useNow(drawing || game?.phase === 'reveal');
   const left = game ? Math.max(0, Math.ceil((game.endsAt - now) / 1000)) : 0;
   const log = house.dgLog.value;
@@ -390,7 +390,7 @@ function Notes({ house }: { house: HouseSession }) {
   const self = me.value!;
   const [text, setText] = useState('');
   const [color, setColor] = useState(0);
-  const staff = house.role.value !== 'member';
+  const staff = house.can('board');
   const add = (e: Event) => {
     e.preventDefault();
     const t = text.trim();

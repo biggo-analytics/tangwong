@@ -2,7 +2,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { KNOCK_WAIT_MS, type Layout, PASS_MS, plateText, prefabById, type SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import type { SpaceDO } from '../src/space-do';
-import { api, type Client, connect, inviteAndJoin, newHouse, signup, sleep } from './helpers';
+import { api, type Client, connect, grant, inviteAndJoin, newHouse, resetRoles, signup, sleep } from './helpers';
 
 type M = SpaceServerMsg;
 type Who = { uid: string; cookie: string; sid: number; c: Client<M> };
@@ -40,7 +40,7 @@ async function setup(prefab = 'private-work') {
   await runInDurableObject(stub(house), (o: SpaceDO, state) => {
     for (const t of ['rooms', 'decor', 'walls', 'doors', 'land', 'corridors', 'room_pass'])
       state.storage.sql.exec(`DELETE FROM ${t}`);
-    state.storage.sql.exec('UPDATE members SET decor = 0');
+    resetRoles(state.storage.sql);
     const m = o as unknown as Record<string, Map<unknown, unknown>>;
     for (const k of ['knocks', 'knockWait', 'transfers', 'layoutRate']) m[k]?.clear();
   });
@@ -319,14 +319,15 @@ it('furniture in an owned room: only its owner and the staff change it; the owne
   praew.c.send({ t: 'decor.add', item: 'plant-office', ...spot });
   expect((await praew.c.next('error')).code).toBe('room_owned');
   // a member with the decorating right still may not furnish someone else's room
-  owner.c.send({ t: 'member.decor', uid: praew.uid, on: true });
-  await praew.c.next('member.decor');
+  await grant(owner.cookie, house.id, praew.uid, ['decor']);
+  await praew.c.next('mroles');
   praew.c.send({ t: 'decor.move', id: mine.id, x: spot.x + 8, y: spot.y });
   expect((await praew.c.next('error')).code).toBe('room_owned');
   praew.c.send({ t: 'decor.del', id: mine.id });
   expect((await praew.c.next('error')).code).toBe('room_owned');
+  // decorating alone does not let her reshape rooms (that is the build permission)
   praew.c.send({ t: 'room.move', id: room, x: 63, y: 2 });
-  expect((await praew.c.next('error')).code).toBe('room_owned');
+  expect((await praew.c.next('error')).code).toBe('not_allowed');
   // but outside the room she may, and the staff may inside
   praew.c.send({ t: 'decor.add', item: 'plant-office', x: 62 * 16, y: 28 * 16 });
   expect((await praew.c.next('decor', (m) => m.decor.by === praew.uid)).decor.by).toBe(praew.uid);

@@ -112,7 +112,7 @@ it('a house stored before map versions has no map value: it stays v1 through the
   // make it what an old house is: the schema one step behind (the map step), no map value, and the v1 furniture it had
   await sqlOf(house, (sql, o) => {
     sql.exec("DELETE FROM kv WHERE k = 'map'");
-    sql.exec("UPDATE kv SET v = CAST(v AS INTEGER) - 1 WHERE k = 'schema'");
+    sql.exec("UPDATE kv SET v = CAST(v AS INTEGER) - 2 WHERE k = 'schema'");
     sql.exec("INSERT INTO decor(item, x, y, by, at) VALUES ('lamp-1', 300, 200, 'someone', 1)");
     (o as unknown as { migrate(): void }).migrate();
   });
@@ -144,7 +144,7 @@ it('the map step leaves a v2 house alone when it runs again, and the migrations 
     for (const col of ['gone_at', 'gone_by', 'gone_batch', 'tbl']) sql.exec(`ALTER TABLE decor DROP COLUMN ${col}`);
     dropMeetRoomsSchema(sql);
     // back to the step before the house's own furniture (the steps after it run again, push tables and all)
-    sql.exec("UPDATE kv SET v = CAST(v AS INTEGER) - 8 WHERE k = 'schema'");
+    sql.exec("UPDATE kv SET v = CAST(v AS INTEGER) - 9 WHERE k = 'schema'");
     (o as unknown as { migrate(): void }).migrate();
   });
   expect((await furniture(old)).map((r) => [r.item, r.x, r.y, r.turn])).toEqual(

@@ -1,7 +1,7 @@
 import { SELF } from 'cloudflare:test';
 import { decodeRelay, encodeMove, LEGACY_BY, type SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
-import { connect, inviteAndJoin, newHouse, ORIGIN, signup, waitFor } from './helpers';
+import { api, connect, grant, inviteAndJoin, newHouse, ORIGIN, signup, waitFor } from './helpers';
 
 type M = SpaceServerMsg;
 
@@ -346,21 +346,28 @@ it('lets staff place, move and delete furniture while everyone in the house sees
   await cb.next('decor.gone');
 
   // the owner lets the member decorate, then takes it back
-  cb.send({ t: 'member.decor', uid: b.uid, on: true });
-  expect((await cb.next('error')).code).toBe('not_allowed');
-  ca.send({ t: 'member.decor', uid: b.uid, on: true });
-  expect(await cb.next('member.decor')).toMatchObject({ uid: b.uid, on: true });
+  const decorRole = await grant(a.cookie, house.id, b.uid, ['decor']);
+  expect(await cb.next('mroles')).toMatchObject({ uid: b.uid, roles: [decorRole] });
   cb.send({ t: 'decor.add', item: 'lamp-2', x: 10, y: 20, turn: 2 });
   const byB = (await ca.next('decor', (m) => m.decor.item === 'lamp-2')).decor;
   expect(byB).toMatchObject({ by: b.uid, turn: 2 });
   const fresh = await connect<M>(`/api/houses/${house.id}/ws`, b.cookie);
-  expect((await fresh.next('welcome')).decorers).toEqual([b.uid]);
-  ca.send({ t: 'member.decor', uid: b.uid, on: false });
-  await cb.next('member.decor', (m) => !m.on);
+  expect((await fresh.next('welcome')).memberRoles).toEqual({ [b.uid]: [decorRole] });
+  await api(`/api/houses/${house.id}/members/${b.uid}/roles`, {
+    body: { role: decorRole, on: false },
+    cookie: a.cookie,
+  });
+  expect(await cb.next('mroles', (m) => m.roles.length === 0)).toMatchObject({ uid: b.uid });
   cb.send({ t: 'decor.del', id: byB.id });
   expect((await cb.next('error')).code).toBe('not_allowed');
-  ca.send({ t: 'member.decor', uid: 'nobody', on: true });
-  expect((await ca.next('error')).code).toBe('no_member');
+  expect(
+    (
+      await api(`/api/houses/${house.id}/members/nobody/roles`, {
+        body: { role: decorRole, on: true },
+        cookie: a.cookie,
+      })
+    ).status,
+  ).toBe(404);
 
   // deleting
   ca.send({ t: 'decor.del', id: placed.id });

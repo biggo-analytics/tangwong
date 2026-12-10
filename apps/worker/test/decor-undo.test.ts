@@ -10,7 +10,7 @@ import {
 } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import type { SpaceDO } from '../src/space-do';
-import { api, type Client, connect, inviteAndJoin, newHouse, signup, sleep } from './helpers';
+import { api, type Client, connect, grant, inviteAndJoin, newHouse, resetRoles, signup, sleep } from './helpers';
 
 type M = SpaceServerMsg;
 type Who = { uid: string; cookie: string; sid: number; c: Client<M> };
@@ -43,7 +43,7 @@ async function setup() {
   await runInDurableObject(stub(house), (o: SpaceDO, state) => {
     for (const t of ['rooms', 'decor', 'walls', 'doors', 'land', 'corridors', 'room_pass', 'desks', 'desk_sit'])
       state.storage.sql.exec(`DELETE FROM ${t}`);
-    state.storage.sql.exec('UPDATE members SET decor = 0');
+    resetRoles(state.storage.sql);
     const m = o as unknown as Record<string, Map<unknown, unknown>>;
     for (const k of ['layoutRate', 'deskTransfers', 'transfers']) m[k]?.clear();
   });
@@ -201,8 +201,8 @@ it('delMany skips what the person may not delete: a room of someone else, and ge
   owner.c.send({ t: 'decor.add', item: 'plant-a', ...inRoom });
   const inside = (await ton.c.next('decor', (m) => m.decor.x === inRoom.x && m.decor.y === inRoom.y)).decor.id;
   // a member allowed to decorate, but not in this room
-  owner.c.send({ t: 'member.decor', uid: praew.uid, on: true });
-  await praew.c.next('member.decor');
+  await grant(owner.cookie, house.id, praew.uid, ['decor']);
+  await praew.c.next('mroles');
   praew.c.send({ t: 'decor.delMany', ids: [inside, mine!] });
   const r = await praew.c.next('decor.result');
   expect(r.skipped).toEqual([inside]);

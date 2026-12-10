@@ -212,7 +212,7 @@ describe('agenda and action items', () => {
     expect(code(s, { t: 'done', by: C, id: 99, done: true })).toBe('no_item');
     expect(code(s, { t: 'del', by: C, id: 1 })).toBe('not_allowed');
     expect(code(s, { t: 'del', by: C, id: 99 })).toBe('no_item');
-    s = run(s, { t: 'del', by: C, id: 1 }, room(T0, { staff: true }));
+    s = run(s, { t: 'del', by: C, id: 1 }, room(T0, { board: true }));
     s = run(s, { t: 'del', by: B, id: 2 });
     expect(s.agenda).toEqual([]);
     expect(s.todo).toEqual([]);

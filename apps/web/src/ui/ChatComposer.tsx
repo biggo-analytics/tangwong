@@ -276,7 +276,7 @@ export function Composer(props: {
             >
               <span class="mav">{p.name.slice(0, 1)}</span>
               {p.name}
-              {p.role !== 'member' && <small>ผู้ดูแล</small>}
+              {props.house.isStaff(p.uid) && <small>ผู้ดูแล</small>}
             </button>
           ))}
         </div>

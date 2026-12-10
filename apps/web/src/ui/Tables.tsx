@@ -1,5 +1,5 @@
 import { botsAllowed, defaultTableName, type RulesShape, TABLE_RULE_DEFAULTS, tableIdsOf } from '@tangwong/games';
-import type { Role, TableSummary } from '@tangwong/protocol';
+import type { TableSummary } from '@tangwong/protocol';
 import { useEffect, useState } from 'preact/hooks';
 import { INSTALLED, type InstalledGame, installed } from '../games';
 import { api, errorText } from '../lib/api';
@@ -8,7 +8,6 @@ import { changeText } from '../lib/tables';
 import { ConfirmButton, Icon, Modal, Toggle } from './common';
 
 /** Owners and moderators run the tables; members play at them. */
-export const isStaff = (role: Role) => role !== 'member';
 
 function statusText(t: TableSummary): string {
   if (t.live) return `กำลังเล่นตาที่ ${t.round}`;
@@ -213,23 +212,24 @@ export function RulesSheet({ t }: { t: TableSummary }) {
           </div>
         ))}
       </dl>
-      <p class="fine">เจ้าของบ้านหรือผู้ช่วยดูแลเป็นคนตั้งกติกาวง · ชิปไม่มีมูลค่าเป็นเงิน</p>
+      <p class="fine">เจ้าของบ้านหรือผู้ที่ได้สิทธิ์จัดวงเกมเป็นคนตั้งกติกาวง · ชิปไม่มีมูลค่าเป็นเงิน</p>
     </div>
   );
 }
 
-/** The rules button inside a table: moderators edit, everyone else reads. */
+/** The rules button inside a table: people with the tables permission edit, everyone else reads. */
 export function TableRulesModal(props: {
   open: boolean;
   onClose: () => void;
   houseId: string;
   table: TableSummary | null;
-  role: Role;
+  /** May this person change the table's rules (the tables permission)? */
+  canEdit: boolean;
 }) {
   const t = props.table;
   const game = t ? installed(t.game) : null;
   if (!t || !game) return null;
-  const staff = isStaff(props.role);
+  const staff = props.canEdit;
   return (
     <Modal
       open={props.open}

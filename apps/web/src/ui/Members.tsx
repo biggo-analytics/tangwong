@@ -1,10 +1,12 @@
-import type { Member, Role } from '@tangwong/protocol';
+import { canGrant, type Member, type Role, type RoleDef } from '@tangwong/protocol';
 import { useEffect, useState } from 'preact/hooks';
 import { api, errorText } from '../lib/api';
+import type { HouseSession } from '../lib/house';
 import { owedLine } from '../lib/loans';
 import { forgetHouse, me, navigate, toast } from '../lib/store';
 import { ensurePerson } from '../world/people';
 import { ConfirmButton, Icon, Modal, Portrait } from './common';
+import { OWNER_COLOR, RolesTab, useRolesDraft } from './RolesPanel';
 
 export function InviteModal({
   open,
@@ -87,9 +89,25 @@ export function InviteModal({
   );
 }
 
-const ROLE_TEXT: Record<Role, string> = { owner: 'เจ้าของบ้าน', mod: 'ผู้ช่วยดูแล', member: 'สมาชิก' };
+type Tab = 'members' | 'roles' | 'settings';
+
+/** A role as a small coloured chip; `onRemove` adds the × that takes it off. */
+function RoleChip(props: { color: string; name: string; onRemove?: () => void }) {
+  return (
+    <span class="rchip static" style={{ '--rc': props.color }}>
+      <i />
+      {props.name}
+      {props.onRemove && (
+        <button type="button" class="rx" aria-label={`ถอดบทบาท ${props.name}`} onClick={props.onRemove}>
+          ×
+        </button>
+      )}
+    </span>
+  );
+}
 
 export function MembersModal(props: {
+  house: HouseSession;
   open: boolean;
   houseId: string;
   houseName: string;
@@ -100,9 +118,21 @@ export function MembersModal(props: {
   onChanged: () => void;
 }) {
   const self = me.value!;
+  const house = props.house;
+  const [tab, setTab] = useState<Tab>('members');
+  const [pickFor, setPickFor] = useState<string | null>(null);
   const [confirmName, setConfirmName] = useState('');
   const [busy, setBusy] = useState(false);
+  const { draft, setDraft } = useRolesDraft(house);
   const owner = props.role === 'owner';
+  const mine = house.permsOf(self.uid);
+  const defs = house.roleDefs.value;
+  // the owner sees the other tabs; if the house changed hands while one was open, fall back to the member list
+  const shown: Tab = owner ? tab : 'members';
+  /** May I give or take this role? The owner any, a holder of assign the roles within their own permissions. */
+  const grantable = (r: RoleDef) => owner || (mine.has('assign') && canGrant(mine, r));
+  const setHeld = (uid: string, rid: string, on: boolean) =>
+    void api.setMemberRole(props.houseId, uid, rid, on).catch((e) => toast(errorText(e)));
   const removeHouse = async (e: Event) => {
     e.preventDefault();
     if (confirmName.trim() !== props.houseName) return toast('พิมพ์ชื่อบ้านให้ตรงก่อน');
@@ -117,105 +147,161 @@ export function MembersModal(props: {
       setBusy(false);
     }
   };
+  const tabs: [Tab, string][] = owner
+    ? [
+        ['members', 'สมาชิก'],
+        ['roles', 'บทบาท'],
+        ['settings', 'ตั้งค่าบ้าน'],
+      ]
+    : [['members', 'สมาชิก']];
   return (
     <Modal
       open={props.open}
       onClose={props.onClose}
       icon="friends"
       title="สมาชิกในบ้าน"
-      sub="เจ้าของบ้านตั้งผู้ช่วยดูแลได้ ผู้ช่วยเชิญคนป่วนออกได้"
+      sub="เจ้าของบ้านสร้างบทบาทและติดให้สมาชิกได้ ผู้ที่ได้สิทธิ์เชิญออกเชิญคนป่วนออกได้"
       size="md"
+      sheet
     >
-      <ul class="members">
-        {props.members.map((m) => {
-          const canKick =
-            m.uid !== self.uid &&
-            m.role !== 'owner' &&
-            (props.role === 'owner' || (props.role === 'mod' && m.role === 'member'));
-          const owed = m.uid === self.uid ? '' : owedLine(props.houseId, self.uid, m.uid);
-          return (
-            <li key={m.uid}>
-              <Portrait pid={ensurePerson(m.uid, m.name, m.look)} />
-              <div class="pinfo">
-                <b>
-                  {m.name}
-                  {m.uid === self.uid && <em>คุณ</em>}
-                </b>
-                <span>
-                  {ROLE_TEXT[m.role]} · {props.online.has(m.uid) || m.uid === self.uid ? 'ออนไลน์' : 'ออฟไลน์'}
-                  {owed && ` · ${owed}`}
-                </span>
-              </div>
-              {props.role === 'owner' && m.role !== 'owner' && (
-                <button
-                  type="button"
-                  class="btn sm"
-                  onClick={() =>
-                    void api
-                      .setRole(props.houseId, m.uid, m.role === 'mod' ? 'member' : 'mod')
-                      .then(props.onChanged)
-                      .catch((e) => toast(errorText(e)))
-                  }
-                >
-                  {m.role === 'mod' ? 'ถอดผู้ช่วย' : 'ตั้งเป็นผู้ช่วย'}
-                </button>
-              )}
-              {owner && m.uid !== self.uid && (
-                <ConfirmButton
-                  class="btn sm"
-                  label="ให้เป็นเจ้าของ"
-                  confirm={`ยืนยันให้ ${m.name}`}
-                  onConfirm={() =>
-                    void api
-                      .transferHouse(props.houseId, m.uid)
-                      .then(() => {
-                        toast(`${m.name} เป็นเจ้าของบ้านแล้ว คุณเป็นผู้ช่วยดูแล`);
-                        props.onChanged();
-                      })
-                      .catch((e) => toast(errorText(e)))
-                  }
-                />
-              )}
-              {canKick && (
-                <ConfirmButton
-                  class="btn sm stop"
-                  label="เชิญออก"
-                  confirm="ยืนยัน"
-                  onConfirm={() =>
-                    void api
-                      .kick(props.houseId, m.uid)
-                      .then(() => {
-                        toast(`เชิญ ${m.name} ออกแล้ว`);
-                        props.onChanged();
-                      })
-                      .catch((e) => toast(errorText(e)))
-                  }
-                />
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      <p class="fine pad">
-        <Icon name="shield" /> คนที่ถูกเชิญออกจะถูกตัดการเชื่อมต่อทันทีและใช้ลิงก์ชวนเดิมกลับเข้ามาไม่ได้
-        {owner && ' · โอนบ้านให้คนอื่นแล้ว คุณจะเป็นผู้ช่วยดูแลและออกจากบ้านได้'}
-      </p>
-      {owner && (
-        <form class="danger" onSubmit={removeHouse}>
-          <h3>ลบบ้านนี้ถาวร</h3>
-          <p>ลบสมาชิก แชท ข้อความส่วนตัว บอร์ด นัด โต๊ะ ชิป และไฟล์ทั้งหมดของบ้าน กู้คืนไม่ได้ ทุกคนจะหลุดออกทันที</p>
-          <label>
-            พิมพ์ชื่อบ้าน <b>{props.houseName}</b> เพื่อยืนยัน
-            <input
-              value={confirmName}
-              autoComplete="off"
-              onInput={(e) => setConfirmName((e.target as HTMLInputElement).value)}
-            />
-          </label>
-          <button class="btn stop" type="submit" disabled={busy || confirmName.trim() !== props.houseName}>
-            ลบบ้านถาวร
-          </button>
-        </form>
+      {tabs.length > 1 && (
+        <div class="tabs rl-tabs" role="tablist" aria-label="หมวดของสมาชิกในบ้าน">
+          {tabs.map(([k, label]) => (
+            <button key={k} type="button" role="tab" aria-selected={shown === k} onClick={() => setTab(k)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {shown === 'members' && (
+        <>
+          <ul class="members">
+            {props.members.map((m) => {
+              const isOwner = m.role === 'owner';
+              const canKick =
+                m.uid !== self.uid && !isOwner && mine.has('kick') && (owner || !house.permsOf(m.uid).has('kick'));
+              const held = defs.filter((r) => (house.memberRoles.value[m.uid] ?? []).includes(r.id));
+              const addable = isOwner ? [] : defs.filter((r) => !held.some((h) => h.id === r.id) && grantable(r));
+              const mayAssign = !isOwner && (owner || mine.has('assign'));
+              const owed = m.uid === self.uid ? '' : owedLine(props.houseId, self.uid, m.uid);
+              return (
+                <li key={m.uid} class="mrow">
+                  <Portrait pid={ensurePerson(m.uid, m.name, m.look)} />
+                  <div class="pinfo">
+                    <b>
+                      {m.name}
+                      {m.uid === self.uid && <em>คุณ</em>}
+                    </b>
+                    <span>
+                      {props.online.has(m.uid) || m.uid === self.uid ? 'ออนไลน์' : 'ออฟไลน์'}
+                      {owed && ` · ${owed}`}
+                    </span>
+                    <div class="mroles">
+                      {isOwner && <RoleChip color={OWNER_COLOR} name="เจ้าของบ้าน" />}
+                      {held.map((r) => (
+                        <RoleChip
+                          key={r.id}
+                          color={r.color}
+                          name={r.name}
+                          onRemove={mayAssign && grantable(r) ? () => setHeld(m.uid, r.id, false) : undefined}
+                        />
+                      ))}
+                      {mayAssign && addable.length > 0 && (
+                        <button
+                          type="button"
+                          class="rchip new"
+                          aria-expanded={pickFor === m.uid}
+                          aria-label={`เพิ่มบทบาทให้ ${m.name}`}
+                          onClick={() => setPickFor(pickFor === m.uid ? null : m.uid)}
+                        >
+                          + บทบาท
+                        </button>
+                      )}
+                    </div>
+                    {pickFor === m.uid && addable.length > 0 && (
+                      <div class="rpick" role="menu" aria-label={`บทบาทที่ติดให้ ${m.name} ได้`}>
+                        {addable.map((r) => (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            key={r.id}
+                            class="rchip"
+                            style={{ '--rc': r.color }}
+                            onClick={() => {
+                              setPickFor(null);
+                              setHeld(m.uid, r.id, true);
+                            }}
+                          >
+                            <i />
+                            {r.name}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  {owner && m.uid !== self.uid && (
+                    <ConfirmButton
+                      class="btn sm"
+                      label="ให้เป็นเจ้าของ"
+                      confirm={`ยืนยันให้ ${m.name}`}
+                      onConfirm={() =>
+                        void api
+                          .transferHouse(props.houseId, m.uid)
+                          .then(() => {
+                            toast(`${m.name} เป็นเจ้าของบ้านแล้ว คุณเป็นผู้ช่วยดูแล`);
+                            props.onChanged();
+                          })
+                          .catch((e) => toast(errorText(e)))
+                      }
+                    />
+                  )}
+                  {canKick && (
+                    <ConfirmButton
+                      class="btn sm stop"
+                      label="เชิญออก"
+                      confirm="ยืนยัน"
+                      onConfirm={() =>
+                        void api
+                          .kick(props.houseId, m.uid)
+                          .then(() => {
+                            toast(`เชิญ ${m.name} ออกแล้ว`);
+                            props.onChanged();
+                          })
+                          .catch((e) => toast(errorText(e)))
+                      }
+                    />
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <p class="fine pad">
+            <Icon name="shield" /> คนที่ถูกเชิญออกจะถูกตัดการเชื่อมต่อทันทีและใช้ลิงก์ชวนเดิมกลับเข้ามาไม่ได้
+          </p>
+        </>
+      )}
+      {shown === 'roles' && <RolesTab house={house} draft={draft} setDraft={setDraft} />}
+      {shown === 'settings' && (
+        <div class="rl-settings">
+          <p class="fine">
+            <Icon name="shield" /> โอนบ้านให้คนอื่นได้ที่ปุ่ม "ให้เป็นเจ้าของ" ในแท็บสมาชิก แล้วคุณจะเป็นผู้ช่วยดูแลและออกจากบ้านได้
+          </p>
+          <form class="danger" onSubmit={removeHouse}>
+            <h3>ลบบ้านนี้ถาวร</h3>
+            <p>ลบสมาชิก แชท ข้อความส่วนตัว บอร์ด นัด โต๊ะ ชิป และไฟล์ทั้งหมดของบ้าน กู้คืนไม่ได้ ทุกคนจะหลุดออกทันที</p>
+            <label>
+              พิมพ์ชื่อบ้าน <b>{props.houseName}</b> เพื่อยืนยัน
+              <input
+                value={confirmName}
+                autoComplete="off"
+                onInput={(e) => setConfirmName((e.target as HTMLInputElement).value)}
+              />
+            </label>
+            <button class="btn stop" type="submit" disabled={busy || confirmName.trim() !== props.houseName}>
+              ลบบ้านถาวร
+            </button>
+          </form>
+        </div>
       )}
     </Modal>
   );

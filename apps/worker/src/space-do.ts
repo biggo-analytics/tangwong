@@ -42,6 +42,7 @@ import {
   type Channel,
   type ChatMsg,
   type Corridor,
+  canGrant,
   checkCorridor,
   checkLand,
   checkLandDel,
@@ -53,7 +54,9 @@ import {
   checkWall,
   checkWallDel,
   DECOR_UNDO_MS,
+  DECORATOR_ROLE_ID,
   DEFAULT_LOOK,
+  DEFAULT_ROLES,
   DESK_MAX_ITEMS,
   DESK_OFFLINE_MS,
   DESK_TOP,
@@ -74,6 +77,7 @@ import {
   extractLinks,
   type FileItem,
   GAME_LABELS,
+  HELPER_ROLE_ID,
   HIST_PAGE,
   type HouseEvent,
   type HouseInfo,
@@ -86,6 +90,7 @@ import {
   type Layout,
   type LayoutReason,
   LEGACY_BY,
+  type LEGACY_ROLES,
   type LinkType,
   LOAN_OFFER_MS,
   type LoanNotice,
@@ -99,6 +104,7 @@ import {
   MAX_GROUP,
   MAX_PINS,
   MAX_REACTIONS,
+  MAX_ROLES,
   MAX_SAVED,
   MAX_SPACE_MESSAGE_BYTES,
   type ManualDoor,
@@ -122,10 +128,13 @@ import {
   musicSetPlaying,
   musicShuffle,
   type Note,
+  newRoleId,
   onDeskTop,
   orphanDoors,
   PASS_MS,
+  PERMS,
   type PeerInfo,
+  type Perm,
   type Pin,
   type Plan,
   type Plot,
@@ -134,6 +143,7 @@ import {
   PUSH_MAX_PER_PERSON,
   type PushPayload,
   parseMessage,
+  permsOf,
   planById,
   planLand,
   planRoom,
@@ -146,6 +156,8 @@ import {
   type QuotedMsg,
   type Reactions,
   type Role,
+  type RoleDef,
+  type RoleInput,
   type Room,
   type Rsvp,
   ridersOf,
@@ -292,7 +304,16 @@ export function seesShare(viewer: PeerInfo, sharer: PeerInfo): boolean {
 
 /** Interfaces have no index signature; SqlStorage rows need one. */
 type Plain<T> = { [K in keyof T]: T[K] };
-type MemberRow = { uid: string; name: string; look: string; role: Role; joined: number; banned: number; decor: number };
+type MemberRow = {
+  uid: string;
+  name: string;
+  look: string;
+  role: Role;
+  joined: number;
+  banned: number;
+  decor: number;
+  roles: string;
+};
 /** A browser a member asked this house to notify (Web Push, ADR 0019). */
 type PushSubRow = {
   id: number;
@@ -668,6 +689,33 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
   // the map version (map.ts): a house that has no value yet is one made before map versions, so it keeps the map it has
   // ('v1'); a new house had 'v2' written before its first step (migrate()), which this leaves alone
   "INSERT OR IGNORE INTO kv(k, v) VALUES ('map', 'v1');",
+
+  // roles (ADR: house roles): members.roles holds the ids of the roles a member has (a JSON list), the definitions are the
+  // kv row 'roles'. Every house gets the two default roles; each moderator ('mod') becomes a member holding ผู้ช่วยดูแล and
+  // each member allowed to decorate holds ช่างตกแต่ง. members.decor stays in the table, no longer read.
+  // (a function so that running it again, as the migration tests do, leaves what is there)
+  (sql) => {
+    const have = new Set(
+      sql
+        .exec<{ name: string }>("SELECT name FROM pragma_table_info('members')")
+        .toArray()
+        .map((c) => c.name),
+    );
+    if (!have.has('roles')) sql.exec("ALTER TABLE members ADD COLUMN roles TEXT NOT NULL DEFAULT '[]'");
+    sql.exec("INSERT OR IGNORE INTO kv(k, v) VALUES ('roles', ?)", JSON.stringify(DEFAULT_ROLES));
+    const give = (where: string, id: string) => {
+      for (const r of sql
+        .exec<{ uid: string; roles: string }>(`SELECT uid, roles FROM members WHERE ${where}`)
+        .toArray()) {
+        const held = JSON.parse(r.roles) as string[];
+        if (!held.includes(id))
+          sql.exec('UPDATE members SET roles = ? WHERE uid = ?', JSON.stringify([...held, id]), r.uid);
+      }
+    };
+    give("role = 'mod'", HELPER_ROLE_ID);
+    give("role = 'member' AND decor = 1 AND banned = 0", DECORATOR_ROLE_ID);
+    sql.exec("UPDATE members SET role = 'member' WHERE role = 'mod'");
+  },
 ];
 /** Layout changes one person may make per minute (kept in memory, per uid). */
 const LAYOUT_OPS_PER_MIN = 20;
@@ -734,7 +782,14 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   private toMember(r: MemberRow): Member {
-    return { uid: r.uid, name: r.name, look: parseLook(r.look), role: r.role, joined: r.joined };
+    return {
+      uid: r.uid,
+      name: r.name,
+      look: parseLook(r.look),
+      role: r.role,
+      roles: this.heldRoles(r),
+      joined: r.joined,
+    };
   }
 
   /** The first house's map version: 'v2' for a house made after map versions, 'v1' for every older one (and a missing value). */
@@ -896,17 +951,17 @@ export class SpaceDO extends DurableObject<Env> {
     return this.view(p.uid, p);
   }
 
-  /** Leave (by === target) or kick (owner/mod). Kicks ban the member and close their connections. */
+  /** Leave (by === target) or kick (the kick permission). Kicks ban the member and close their connections. */
   async remove(by: string, target: string, ban: boolean): Promise<{ ok: true } | { ok: false; code: string }> {
     const actor = this.memberRow(by);
     const victim = this.memberRow(target);
     if (!actor || actor.banned || !victim || victim.banned) return { ok: false, code: 'no_member' };
     if (victim.role === 'owner') return { ok: false, code: 'cannot_remove_owner' };
-    if (by !== target) {
-      if (actor.role === 'member' || (actor.role === 'mod' && victim.role !== 'member'))
-        return { ok: false, code: 'not_allowed' };
-    }
-    if (ban) this.sql.exec("UPDATE members SET banned = 1, role = 'member', decor = 0 WHERE uid = ?", target);
+    // kicking is for people holding the kick permission, and a non-owner only reaches people they may act on
+    if (by !== target && (!this.can(by, 'kick') || (actor.role !== 'owner' && !this.mayActOn(by, target))))
+      return { ok: false, code: 'not_allowed' };
+    if (ban)
+      this.sql.exec("UPDATE members SET banned = 1, role = 'member', decor = 0, roles = '[]' WHERE uid = ?", target);
     else this.sql.exec('DELETE FROM members WHERE uid = ?', target);
     // someone who left (or was removed) is no longer notified by this house
     this.forgetPush(target, false);
@@ -1006,20 +1061,24 @@ export class SpaceDO extends DurableObject<Env> {
     this.scheduleAlarm();
   }
 
-  /** The owner hands the house to another member and stays on as a moderator. */
+  /** The owner hands the house to another member and stays on as a helper. */
   async transfer(by: string, target: string): Promise<{ ok: true } | { ok: false; code: string }> {
     const house = this.house();
     const actor = this.memberRow(by);
     const next = this.memberRow(target);
     if (!house || actor?.role !== 'owner') return { ok: false, code: 'owner_only' };
     if (!next || next.banned || next.uid === by) return { ok: false, code: 'no_member' };
+    // the former owner stays on as a helper (when the house still has that role)
+    const helper = this.roleDefs().some((r) => r.id === HELPER_ROLE_ID) ? [HELPER_ROLE_ID] : [];
     this.ctx.storage.transactionSync(() => {
-      this.sql.exec("UPDATE members SET role = 'mod' WHERE uid = ?", by);
-      this.sql.exec("UPDATE members SET role = 'owner' WHERE uid = ?", target);
+      this.sql.exec("UPDATE members SET role = 'member', roles = ? WHERE uid = ?", JSON.stringify(helper), by);
+      this.sql.exec("UPDATE members SET role = 'owner', roles = '[]' WHERE uid = ?", target);
       this.sql.exec("UPDATE kv SET v = ? WHERE k = 'house'", JSON.stringify({ ...house, owner: target }));
     });
+    this.broadcast({ v: 1, t: 'mroles', uid: by, roles: helper });
+    this.broadcast({ v: 1, t: 'mroles', uid: target, roles: [] });
     for (const [uid, role] of [
-      [by, 'mod'],
+      [by, 'member'],
       [target, 'owner'],
     ] as const) {
       for (const { ws, p } of this.peers())
@@ -1133,17 +1192,204 @@ export class SpaceDO extends DurableObject<Env> {
     return { ok: true };
   }
 
-  async setRole(by: string, target: string, role: Exclude<Role, 'owner'>) {
+  // ---------- roles ----------
+  /** The house's roles, in the order the owner made them. */
+  private roleDefs(): RoleDef[] {
+    const raw = this.kv('roles');
+    return raw ? (JSON.parse(raw) as RoleDef[]) : [];
+  }
+
+  private saveRoleDefs(list: RoleDef[]) {
+    this.setKv('roles', JSON.stringify(list));
+  }
+
+  /** The role ids a member row holds (ids of roles that are gone are dropped). */
+  private heldRoles(r: Pick<MemberRow, 'roles'>): string[] {
+    const ids = JSON.parse(r.roles || '[]') as string[];
+    if (!ids.length) return ids;
+    const known = new Set(this.roleDefs().map((d) => d.id));
+    return ids.filter((id) => known.has(id));
+  }
+
+  /** What this person may do: everything for the owner, the union of their roles for a member, nothing for others. Read from the DB each time: roles change while sockets stay open. */
+  private permsOfUid(uid: string): ReadonlySet<Perm> {
+    const row = this.memberRow(uid);
+    if (!row || row.banned) return new Set();
+    if (row.role === 'owner') return new Set(PERMS);
+    return permsOf(this.roleDefs(), this.heldRoles(row));
+  }
+
+  private can(uid: string, perm: Perm): boolean {
+    return this.permsOfUid(uid).has(perm);
+  }
+
+  /**
+   * May this person change another person's owned room (its furniture, shape, voice, owner)? Only the owner, and those
+   * who may both build and see everything private: owned rooms are private rooms, which is what mods could do before.
+   */
+  private overridesRooms(uid: string): boolean {
+    const own = this.permsOfUid(uid);
+    return own.has('build') && own.has('seeall');
+  }
+
+  /**
+   * May this non-owner act on this person (kick them, change their roles)? Only on someone whose permissions are within
+   * their own and who cannot kick or assign: two people with equal power never strip or remove each other, only the
+   * owner does. One rule for both paths so they cannot drift.
+   */
+  private mayActOn(by: string, target: string): boolean {
+    const theirs = this.permsOfUid(target);
+    return canGrant(this.permsOfUid(by), { perms: [...theirs] }) && !theirs.has('kick') && !theirs.has('assign');
+  }
+
+  /** The Worker asks before it lets a request through (file delete). */
+  async allowed(uid: string, perm: Perm): Promise<boolean> {
+    return this.can(uid, perm);
+  }
+
+  /** Who holds which roles, members with none left out. */
+  private memberRoles(): Record<string, string[]> {
+    const out: Record<string, string[]> = {};
+    for (const r of this.sql.exec<MemberRow>('SELECT * FROM members WHERE banned = 0').toArray()) {
+      const held = this.heldRoles(r);
+      if (held.length) out[r.uid] = held;
+    }
+    return out;
+  }
+
+  /** The chat rooms each connected person sees now: compared before and after a change of roles, to tell them what appeared or went. */
+  private visibleNow(): Map<string, Set<number>> {
+    const out = new Map<string, Set<number>>();
+    const rooms = this.channels();
+    for (const { p } of this.peers())
+      if (!out.has(p.uid)) out.set(p.uid, new Set(rooms.filter((c) => this.canSee(c, p.uid)).map((c) => c.id)));
+    return out;
+  }
+
+  private tellVisibility(before: Map<string, Set<number>>) {
+    const rooms = this.channels();
+    for (const { ws, p } of this.peers()) {
+      const was = before.get(p.uid);
+      if (!was) continue;
+      for (const c of rooms) {
+        const now = this.canSee(c, p.uid);
+        if (now && !was.has(c.id)) this.send(ws, { v: 1, t: 'ch', channel: c });
+        else if (!now && was.has(c.id)) this.send(ws, { v: 1, t: 'ch.gone', id: c.id });
+      }
+    }
+  }
+
+  /** Make a change to roles, then tell everyone connected: the definitions, whose roles moved, who now sees other chat rooms. */
+  private changeRoles(change: () => string[]) {
+    const before = this.visibleNow();
+    const moved = change();
+    this.broadcast({ v: 1, t: 'roledefs', roles: this.roleDefs() });
+    for (const uid of moved) {
+      const row = this.memberRow(uid);
+      if (row && !row.banned) this.broadcast({ v: 1, t: 'mroles', uid, roles: this.heldRoles(row) });
+    }
+    this.tellVisibility(before);
+  }
+
+  /** Owner: make a role. */
+  async createRole(by: string, input: RoleInput): Promise<{ ok: true; role: RoleDef } | { ok: false; code: string }> {
+    if (this.memberRow(by)?.role !== 'owner') return { ok: false, code: 'owner_only' };
+    const list = this.roleDefs();
+    if (list.length >= MAX_ROLES) return { ok: false, code: 'too_many_roles' };
+    if (list.some((r) => r.name.toLowerCase() === input.name.toLowerCase())) return { ok: false, code: 'name_taken' };
+    const role: RoleDef = { id: newRoleId(list.map((r) => r.id)), ...input };
+    this.changeRoles(() => {
+      this.saveRoleDefs([...list, role]);
+      return [];
+    });
+    return { ok: true, role };
+  }
+
+  /** Owner: change a role's name, colour and permissions. */
+  async updateRole(
+    by: string,
+    id: string,
+    input: RoleInput,
+  ): Promise<{ ok: true; role: RoleDef } | { ok: false; code: string }> {
+    if (this.memberRow(by)?.role !== 'owner') return { ok: false, code: 'owner_only' };
+    const list = this.roleDefs();
+    if (!list.some((r) => r.id === id)) return { ok: false, code: 'no_role' };
+    if (list.some((r) => r.id !== id && r.name.toLowerCase() === input.name.toLowerCase()))
+      return { ok: false, code: 'name_taken' };
+    const role: RoleDef = { id, ...input };
+    this.changeRoles(() => {
+      this.saveRoleDefs(list.map((r) => (r.id === id ? role : r)));
+      return [];
+    });
+    return { ok: true, role };
+  }
+
+  /** Owner: delete a role; everyone who held it loses it. */
+  async deleteRole(by: string, id: string): Promise<{ ok: true } | { ok: false; code: string }> {
+    if (this.memberRow(by)?.role !== 'owner') return { ok: false, code: 'owner_only' };
+    const list = this.roleDefs();
+    if (!list.some((r) => r.id === id)) return { ok: false, code: 'no_role' };
+    this.changeRoles(() => {
+      const moved: string[] = [];
+      this.saveRoleDefs(list.filter((r) => r.id !== id));
+      for (const r of this.sql.exec<MemberRow>('SELECT * FROM members').toArray()) {
+        const held = (JSON.parse(r.roles || '[]') as string[]).filter((x) => x !== id);
+        if (held.length !== (JSON.parse(r.roles || '[]') as string[]).length) {
+          this.sql.exec('UPDATE members SET roles = ? WHERE uid = ?', JSON.stringify(held), r.uid);
+          moved.push(r.uid);
+        }
+      }
+      return moved;
+    });
+    return { ok: true };
+  }
+
+  /**
+   * Give a role to a member or take it off. The owner may do any; others need `assign` and only for roles whose
+   * permissions are nothing beyond their own. The owner holds no roles (they have everything).
+   */
+  async setMemberRole(
+    by: string,
+    target: string,
+    roleId: string,
+    on: boolean,
+  ): Promise<{ ok: true } | { ok: false; code: string }> {
     const actor = this.memberRow(by);
     const victim = this.memberRow(target);
-    if (actor?.role !== 'owner') return { ok: false as const, code: 'owner_only' };
+    if (!actor || actor.banned) return { ok: false, code: 'no_member' };
+    if (!victim || victim.banned || victim.role === 'owner') return { ok: false, code: 'no_member' };
+    const role = this.roleDefs().find((r) => r.id === roleId);
+    if (!role) return { ok: false, code: 'no_role' };
+    const own = this.permsOfUid(by);
+    // not the owner: only roles within your own permissions, and only for people whose permissions are within yours too
+    // (as with kicking: nobody strips or adds roles of someone with more power)
+    if (actor.role !== 'owner' && (!own.has('assign') || !canGrant(own, role) || !this.mayActOn(by, target)))
+      return { ok: false, code: 'not_allowed' };
+    const held = JSON.parse(victim.roles || '[]') as string[];
+    if (held.includes(roleId) === on) return { ok: true };
+    this.changeRoles(() => {
+      this.sql.exec(
+        'UPDATE members SET roles = ? WHERE uid = ?',
+        JSON.stringify(on ? [...held, roleId] : held.filter((x) => x !== roleId)),
+        target,
+      );
+      return [target];
+    });
+    return { ok: true };
+  }
+
+  /** The old "set role" call: 'mod' gives the default helper role, 'member' takes every role away. Owner only. */
+  async setRole(by: string, target: string, role: (typeof LEGACY_ROLES)[number]) {
+    if (this.memberRow(by)?.role !== 'owner') return { ok: false as const, code: 'owner_only' };
+    const victim = this.memberRow(target);
     if (!victim || victim.banned || victim.role === 'owner') return { ok: false as const, code: 'no_member' };
-    this.sql.exec('UPDATE members SET role = ? WHERE uid = ?', role, target);
-    for (const { ws, p } of this.peers())
-      if (p.uid === target) {
-        p.role = role;
-        ws.serializeAttachment(p);
-      }
+    if (role === 'mod') return this.setMemberRole(by, target, HELPER_ROLE_ID, true);
+    const held = JSON.parse(victim.roles || '[]') as string[];
+    if (!held.length) return { ok: true as const };
+    this.changeRoles(() => {
+      this.sql.exec("UPDATE members SET roles = '[]' WHERE uid = ?", target);
+      return [target];
+    });
     return { ok: true as const };
   }
 
@@ -1193,11 +1439,6 @@ export class SpaceDO extends DurableObject<Env> {
       } as TableSummary;
       return typeof r.live === 'boolean' ? r : { ...r, live: !OLD_IDLE_PHASES.includes(r.phase) };
     });
-  }
-
-  private isStaff(uid: string): boolean {
-    const row = this.memberRow(uid);
-    return !!row && !row.banned && row.role !== 'member';
   }
 
   private channels(): Channel[] {
@@ -1616,7 +1857,7 @@ export class SpaceDO extends DurableObject<Env> {
     }
     // desk.own
     const mine = owner === me.uid;
-    const staff = this.isStaff(me.uid);
+    const staff = this.can(me.uid, 'desk');
     const target = m.to ? this.memberRow(m.to) : undefined;
     const takeOver = (uid: string): boolean => {
       const have = this.deskOwnedBy(uid);
@@ -1783,12 +2024,13 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   /**
-   * May this person change furniture at these spots (map px)? Inside an owned room only its owner and the staff may;
+   * May this person change furniture at these spots (map px)? Inside an owned room only its owner and people with the build permission may;
    * the owner may even without the general right to decorate, everywhere else the usual right applies.
    */
   private decorGate(uid: string, ...spots: { x: number; y: number }[]): 'ok' | 'not_allowed' | 'room_owned' {
     const can = this.canDecorate(uid);
-    const staff = this.isStaff(uid);
+    // an owned room is run by its owner and by people who may build and adjust rooms
+    const staff = this.overridesRooms(uid);
     for (const s of spots) {
       const owner = this.ownerAt(s.x, s.y);
       if (owner && owner !== uid && !staff) return 'room_owned';
@@ -1861,7 +2103,8 @@ export class SpaceDO extends DurableObject<Env> {
     const fail = (code: string) => this.send(ws, { v: 1, t: 'error', code });
     const row = this.ownRow(m.id);
     if (!row || !row.priv) return fail('no_room');
-    const staff = this.isStaff(me.uid);
+    const staff = this.can(me.uid, 'build');
+    const overrides = this.overridesRooms(me.uid);
     const mine = row.owner === me.uid;
     const target = m.to ? this.memberRow(m.to) : undefined;
     // one room per person: taking or being given another one needs the go-ahead to let the old one go
@@ -1881,9 +2124,12 @@ export class SpaceDO extends DurableObject<Env> {
         return this.ownersChanged(me.sid, row.id);
       case 'give': {
         // staff hand out a room that is not their own at once; the owner of a room offers it (transfer) instead
-        if (!staff || mine) return fail('not_allowed');
+        if (!staff || mine || (row.owner && !overrides)) return fail('not_allowed');
         if (!target || target.banned) return fail('no_member');
         if (target.uid === row.owner) return;
+        // taking over lets go of the room the target has now: that is another person's room unless it is mine
+        const have = this.roomOwnedBy(target.uid);
+        if (have && have !== row.id && target.uid !== me.uid && !overrides) return fail('not_allowed');
         if (!takeOver(target.uid)) return fail('has_room');
         this.setOwner(row.id, target.uid);
         this.ownersChanged(me.sid, row.id);
@@ -1893,7 +2139,7 @@ export class SpaceDO extends DurableObject<Env> {
       }
       case 'release':
         if (!row.owner) return;
-        if (!mine && !staff) return fail('not_allowed');
+        if (!mine && !overrides) return fail('not_allowed');
         this.setOwner(row.id, null);
         return this.ownersChanged(me.sid, row.id);
       case 'lock':
@@ -1932,7 +2178,8 @@ export class SpaceDO extends DurableObject<Env> {
   private roomVoiceMessage(ws: WebSocket, me: Peer, m: Extract<SpaceClientMsg, { t: 'room.voice' }>) {
     const row = this.ownRow(m.id);
     if (!row) return this.send(ws, { v: 1, t: 'error', code: 'no_room' });
-    if (!this.isStaff(me.uid) && !(row.priv && row.owner === me.uid))
+    const mayAdjust = this.can(me.uid, 'build') && (!row.owner || this.overridesRooms(me.uid));
+    if (!mayAdjust && !(row.priv && row.owner === me.uid))
       return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
     this.sql.exec('UPDATE rooms SET voice = ?, auto_mute = ? WHERE id = ?', m.voice, m.autoMute ? 1 : 0, row.id);
     this.ownersChanged(me.sid, row.id);
@@ -2020,12 +2267,12 @@ export class SpaceDO extends DurableObject<Env> {
 
   /** The room builder's messages. Positions are not checked against walls: people move on their own say. */
   private async layoutMessage(ws: WebSocket, me: Peer, m: LayoutMsg, now: number): Promise<void> {
-    if (!this.canDecorate(me.uid)) return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
+    if (!this.can(me.uid, 'build')) return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
     if (!this.layoutAllowed(me.uid, now)) return this.send(ws, { v: 1, t: 'error', code: 'rate_limited' });
     let layout = this.layout();
     // an owned room is run by its owner (and the house's staff): nobody else changes its shape
     const target = this.roomOfOp(layout, m);
-    if (target?.owner && target.owner !== me.uid && !this.isStaff(me.uid))
+    if (target?.owner && target.owner !== me.uid && !this.overridesRooms(me.uid))
       return this.send(ws, { v: 1, t: 'error', code: 'room_owned' });
     const done = (
       did:
@@ -2159,7 +2406,7 @@ export class SpaceDO extends DurableObject<Env> {
           spots.some((q) => q.x === r.x && q.y === r.y && q.w === r.w && q.h === r.h),
         );
         if (!mine.length) return this.layoutError(ws, 'missing');
-        if (mine.some((r) => r.owner && r.owner !== me.uid) && !this.isStaff(me.uid))
+        if (mine.some((r) => r.owner && r.owner !== me.uid) && !this.overridesRooms(me.uid))
           return this.send(ws, { v: 1, t: 'error', code: 'room_owned' });
         // the tables of the board-game sets in these rooms close with them (nothing is changed while a game runs there)
         if (!(await this.closeSetsInRooms(mine))) return this.send(ws, { v: 1, t: 'error', code: 'set_playing' });
@@ -2404,17 +2651,9 @@ export class SpaceDO extends DurableObject<Env> {
     return this.decor().find((d) => d.id === id);
   }
 
-  /** Staff, or a member the owner or a mod allowed. Read from the DB: the flag can change while sockets stay open. */
+  /** The owner, or a member with the decor permission. Read from the DB: roles can change while sockets stay open. */
   private canDecorate(uid: string): boolean {
-    const row = this.memberRow(uid);
-    return !!row && !row.banned && (row.role !== 'member' || row.decor === 1);
-  }
-
-  private decorers(): string[] {
-    return this.sql
-      .exec<{ uid: string }>("SELECT uid FROM members WHERE decor = 1 AND banned = 0 AND role = 'member'")
-      .toArray()
-      .map((r) => r.uid);
+    return this.can(uid, 'decor');
   }
 
   private channel(id: number): Channel | undefined {
@@ -2423,7 +2662,7 @@ export class SpaceDO extends DurableObject<Env> {
 
   /** Staff see every room; everyone else only the rooms that list them. */
   private canSee(c: Channel, uid: string): boolean {
-    return c.members.includes(uid) || this.isStaff(uid);
+    return c.members.includes(uid) || this.can(uid, 'seeall');
   }
 
   /**
@@ -2431,7 +2670,7 @@ export class SpaceDO extends DurableObject<Env> {
    * every room, also files left by rooms that are gone.
    */
   async roomsOf(uid: string): Promise<number[] | null> {
-    if (this.isStaff(uid)) return null;
+    if (this.can(uid, 'seeall')) return null;
     return this.channels()
       .filter((c) => this.canSee(c, uid))
       .map((c) => c.id);
@@ -2486,7 +2725,7 @@ export class SpaceDO extends DurableObject<Env> {
     return this.ctx.blockConcurrencyWhile(async () => {
       const house = this.house();
       if (!house) return { ok: false, code: 'no_house' };
-      if (!this.isStaff(by)) return { ok: false, code: 'not_allowed' };
+      if (!this.can(by, 'tables')) return { ok: false, code: 'not_allowed' };
       const g = gameById(game);
       if (!g) return { ok: false, code: 'no_game' };
       const list = this.tableConfs();
@@ -2510,7 +2749,7 @@ export class SpaceDO extends DurableObject<Env> {
     return this.ctx.blockConcurrencyWhile(async () => {
       const house = this.house();
       if (!house) return { ok: false, code: 'no_house' };
-      if (!this.isStaff(by)) return { ok: false, code: 'not_allowed' };
+      if (!this.can(by, 'tables')) return { ok: false, code: 'not_allowed' };
       const list = this.tableConfs();
       const conf = list.find((c) => c.table === table);
       if (!conf) return { ok: false, code: 'no_table' };
@@ -2532,7 +2771,7 @@ export class SpaceDO extends DurableObject<Env> {
     return this.ctx.blockConcurrencyWhile(async () => {
       const house = this.house();
       if (!house) return { ok: false, code: 'no_house' };
-      if (!this.isStaff(by)) return { ok: false, code: 'not_allowed' };
+      if (!this.can(by, 'tables')) return { ok: false, code: 'not_allowed' };
       const list = this.tableConfs();
       const conf = list.find((c) => c.table === table);
       if (!conf) return { ok: false, code: 'no_table' };
@@ -3120,7 +3359,7 @@ export class SpaceDO extends DurableObject<Env> {
   ) {
     const s = this.dg();
     const now = Date.now();
-    const staff = me.role === 'owner' || me.role === 'mod';
+    const staff = this.can(me.uid, 'tables');
     const fail = (code: string) => this.send(ws, { v: 1, t: 'error', code: `dg_${code}` });
     switch (m.t) {
       case 'dg.join': {
@@ -3239,6 +3478,12 @@ export class SpaceDO extends DurableObject<Env> {
     return { msgs: rows.slice(0, MEET_CHAT_PAGE).reverse(), more: rows.length > MEET_CHAT_PAGE };
   }
 
+  /** What a person may do in a meeting room beyond being in it: run it from anywhere (build), delete what others wrote (board). */
+  private meetRights(uid: string): { staff: boolean; board: boolean } {
+    const own = this.permsOfUid(uid);
+    return { staff: own.has('build'), board: own.has('board') };
+  }
+
   /** Every meeting room's view, for people who connect (the built-in room's is `meet` of the welcome). */
   private meetsOf(now: number): Record<string, MeetView> {
     const out: Record<string, MeetView> = {};
@@ -3249,7 +3494,7 @@ export class SpaceDO extends DurableObject<Env> {
   /** Run one meeting action; when the state changes, save it and show it to the whole house. */
   private meetAct(
     action: MeetAction,
-    who: { inRoom: boolean; staff: boolean },
+    who: { inRoom: boolean; staff: boolean; board?: boolean },
     zone: string = MEET_ZONE,
   ): string | null {
     const s = this.meet(zone);
@@ -3423,7 +3668,7 @@ export class SpaceDO extends DurableObject<Env> {
         return this.meetAnswer(zone, ws, me, m, Date.now());
       case 'mt.lock': {
         const was = this.meetLock(zone) !== null;
-        const code = this.meetAct({ t: 'lock', by, on: m.on }, { inRoom, staff: me.role !== 'member' }, zone);
+        const code = this.meetAct({ t: 'lock', by, on: m.on }, { inRoom, ...this.meetRights(me.uid) }, zone);
         if (code) return fail(code);
         if (was && !m.on) this.meetOpened(zone);
         return;
@@ -3506,7 +3751,7 @@ export class SpaceDO extends DurableObject<Env> {
         action = { t: 'config', daily: m.daily, days: m.days, turnSecs: m.turnSecs };
         break;
     }
-    const code = this.meetAct(action, { inRoom, staff: me.role !== 'member' }, zone);
+    const code = this.meetAct(action, { inRoom, ...this.meetRights(me.uid) }, zone);
     if (code) fail(code);
   }
 
@@ -3606,7 +3851,8 @@ export class SpaceDO extends DurableObject<Env> {
       saved: this.savedOf(uid),
       marks: this.marksOf(uid),
       decor: this.decor(),
-      decorers: this.decorers(),
+      roleDefs: this.roleDefs(),
+      memberRoles: this.memberRoles(),
       layout: this.layout(),
       map: this.mapVer(),
       desks: this.deskList(),
@@ -4893,7 +5139,6 @@ export class SpaceDO extends DurableObject<Env> {
     const parsed = parseMessage(SpaceClientSchema, message, MAX_SPACE_MESSAGE_BYTES);
     if (!parsed.ok) return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
     const m = parsed.msg;
-    const staff = me.role === 'owner' || me.role === 'mod';
     if (isMeetMsg(m)) return this.meetMessage(ws, me, m);
     if (isLayoutMsg(m)) return this.layoutMessage(ws, me, m, now);
     if (m.t === 'desk.sit' || m.t === 'desk.stand' || m.t === 'desk.own') return this.deskMessage(ws, me, m, now);
@@ -4945,7 +5190,7 @@ export class SpaceDO extends DurableObject<Env> {
         return;
       }
       case 'ch.add': {
-        if (!staff) return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
+        if (!this.can(me.uid, 'chat')) return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
         if (this.channels().length >= MAX_CHANNELS)
           return this.send(ws, { v: 1, t: 'error', code: 'too_many_channels' });
         const members = this.realMembers(m.members);
@@ -4964,9 +5209,10 @@ export class SpaceDO extends DurableObject<Env> {
         return;
       }
       case 'ch.edit': {
-        if (!staff) return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
+        if (!this.can(me.uid, 'chat')) return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
         const before = this.channel(m.id);
-        if (!before) return this.send(ws, { v: 1, t: 'error', code: 'no_channel' });
+        // a room you cannot see does not exist for you: no editing it, and no adding yourself to it
+        if (!before || !this.canSee(before, me.uid)) return this.send(ws, { v: 1, t: 'error', code: 'no_channel' });
         const members = this.realMembers(m.members);
         this.sql.exec('UPDATE channels SET name = ?, members = ? WHERE id = ?', m.name, JSON.stringify(members), m.id);
         const channel: Channel = { ...before, name: m.name, members };
@@ -4977,9 +5223,9 @@ export class SpaceDO extends DurableObject<Env> {
         return;
       }
       case 'ch.del': {
-        if (!staff) return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
+        if (!this.can(me.uid, 'chat')) return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
         const gone = this.channel(m.id);
-        if (!gone) return this.send(ws, { v: 1, t: 'error', code: 'no_channel' });
+        if (!gone || !this.canSee(gone, me.uid)) return this.send(ws, { v: 1, t: 'error', code: 'no_channel' });
         this.ctx.storage.transactionSync(() => {
           this.dropMeta(
             'c',
@@ -5092,13 +5338,6 @@ export class SpaceDO extends DurableObject<Env> {
           m.id,
         );
         return this.broadcast({ v: 1, t: 'decor', decor: this.decorById(m.id) ?? before });
-      }
-      case 'member.decor': {
-        if (!staff) return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
-        const target = this.memberRow(m.uid);
-        if (!target || target.banned) return this.send(ws, { v: 1, t: 'error', code: 'no_member' });
-        this.sql.exec('UPDATE members SET decor = ? WHERE uid = ?', m.on ? 1 : 0, m.uid);
-        return this.broadcast({ v: 1, t: 'member.decor', uid: m.uid, on: m.on });
       }
       case 'decor.del': {
         const at = this.decorById(m.id);
@@ -5303,7 +5542,7 @@ export class SpaceDO extends DurableObject<Env> {
       case 'msg.unread':
       case 'msg.del':
       case 'msg.read': {
-        return this.messageAction(ws, me, m, staff, now);
+        return this.messageAction(ws, me, m, this.can(me.uid, 'chat'), now);
       }
       case 'say':
         return this.broadcast({ v: 1, t: 'say', sid: me.sid, text: m.text });
@@ -5473,7 +5712,8 @@ export class SpaceDO extends DurableObject<Env> {
       }
       case 'note.del': {
         const r = this.sql.exec<{ uid: string }>('SELECT uid FROM notes WHERE id = ?', m.id).toArray()[0];
-        if (!r || (r.uid !== me.uid && !staff)) return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
+        if (!r || (r.uid !== me.uid && !this.can(me.uid, 'board')))
+          return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
         this.sql.exec('DELETE FROM notes WHERE id = ?', m.id);
         return this.broadcast({ v: 1, t: 'note.del', id: m.id });
       }
@@ -5525,7 +5765,8 @@ export class SpaceDO extends DurableObject<Env> {
       }
       case 'event.del': {
         const event = this.event(m.id);
-        if (!event || (event.uid !== me.uid && !staff)) return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
+        if (!event || (event.uid !== me.uid && !this.can(me.uid, 'board')))
+          return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
         this.sql.exec('DELETE FROM events WHERE id = ?', m.id);
         this.scheduleAlarm();
         return this.broadcast({ v: 1, t: 'event.del', id: m.id });

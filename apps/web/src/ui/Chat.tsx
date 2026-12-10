@@ -22,6 +22,8 @@ function RoomEditor(props: {
   room: Channel | null;
   members: Member[];
   self: string;
+  /** Does this member see every room anyway (the seeall permission)? */
+  seesAll: (uid: string) => boolean;
   onSave: (name: string, members: string[]) => void;
   onDelete: () => void;
   onCancel: () => void;
@@ -61,7 +63,7 @@ function RoomEditor(props: {
               <label>
                 <input type="checkbox" checked={picked.has(m.uid)} onChange={() => toggle(m.uid)} />
                 {m.uid === props.self ? `${m.name} (คุณ)` : m.name}
-                {m.role !== 'member' && <small>ผู้ดูแล เห็นทุกห้อง</small>}
+                {props.seesAll(m.uid) && <small>ผู้ดูแล เห็นทุกห้อง</small>}
               </label>
             </li>
           ))}
@@ -197,7 +199,7 @@ export function ChatPanel({
   house: HouseSession;
   /** Everyone in the house, for picking who sees a room and who to message. */
   members: Member[];
-  /** Owner and moderators make, change and delete rooms. */
+  /** People with the chat permission make, change and delete rooms and others' messages. */
   staff: boolean;
   onClose: () => void;
   onSent: (t: string) => void;
@@ -550,7 +552,7 @@ export function ChatPanel({
     }
   };
   /** Who may be mentioned in this room: the people who can see it (a mention of anyone else tells them nothing). */
-  const mentionable = (p: Member) => !current || current.members.includes(p.uid) || p.role !== 'member';
+  const mentionable = (p: Member) => !current || current.members.includes(p.uid) || house.permsOf(p.uid).has('seeall');
   const openThread = (m: Line) => {
     if (!key) return;
     const parent = m.parent ?? m.id;
@@ -948,6 +950,7 @@ export function ChatPanel({
           room={room}
           members={everyone}
           self={self.uid}
+          seesAll={(uid) => house.permsOf(uid).has('seeall')}
           onCancel={() => setEditing(null)}
           onSave={(name, picked) => {
             if (editing === 'new') house.send({ t: 'ch.add', name, members: picked });

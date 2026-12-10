@@ -1,5 +1,5 @@
 import { env, runInDurableObject, SELF } from 'cloudflare:test';
-import type { HouseView, Look } from '@tangwong/protocol';
+import { DEFAULT_ROLES, type HouseView, type Look, type Perm } from '@tangwong/protocol';
 
 export const ORIGIN = 'https://tangwong.test';
 export const LOOK: Look = { skin: 1, hair: 2, style: 'bob', shirt: 3, pattern: 'stripe' };
@@ -56,6 +56,31 @@ export async function newHouse(cookie: string, name = 'บ้านทดสอ�
   const res = await api('/api/houses', { body: map === 'v1' ? { name, map } : { name }, cookie });
   if (res.status !== 201) throw new Error(`create house failed: ${res.status} ${await res.text()}`);
   return ((await res.json()) as { house: HouseView }).house;
+}
+
+/** Back to the two default roles; only the helper role stays where it was given (for tests that share a house). */
+export function resetRoles(sql: SqlStorage) {
+  sql.exec('INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)', 'roles', JSON.stringify(DEFAULT_ROLES));
+  sql.exec(`UPDATE members SET roles = CASE WHEN roles LIKE '%"helper"%' THEN '["helper"]' ELSE '[]' END`);
+}
+
+/** The owner makes a role with these permissions and gives it to `uid`; returns the role's id. */
+export async function grant(
+  owner: string,
+  house: string,
+  uid: string,
+  perms: Perm[],
+  name = perms.join('+'),
+): Promise<string> {
+  const made = await api(`/api/houses/${house}/roles`, { body: { name, color: '#4a4fe0', perms }, cookie: owner });
+  if (made.status !== 201) throw new Error(`make role failed: ${made.status} ${await made.text()}`);
+  const { role } = (await made.json()) as { role: { id: string } };
+  const given = await api(`/api/houses/${house}/members/${uid}/roles`, {
+    body: { role: role.id, on: true },
+    cookie: owner,
+  });
+  if (given.status !== 200) throw new Error(`give role failed: ${given.status} ${await given.text()}`);
+  return role.id;
 }
 
 export async function inviteAndJoin(owner: string, guest: string, house: string): Promise<void> {

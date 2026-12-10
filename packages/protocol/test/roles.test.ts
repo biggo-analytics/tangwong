@@ -1,0 +1,99 @@
+import * as v from 'valibot';
+import { describe, expect, it } from 'vitest';
+import {
+  canGrant,
+  DEFAULT_ROLES,
+  newRoleId,
+  PERM_TIERS,
+  PERMS,
+  parseMessage,
+  permsOf,
+  ROLE_COLORS,
+  ROLE_ID,
+  ROLE_NAME_MAX,
+  RoleInputSchema,
+  SpaceClientSchema,
+} from '../src/index';
+
+const input = (o: object) => v.safeParse(RoleInputSchema, { name: 'ช่าง', color: '#4a4fe0', perms: [], ...o });
+
+describe('role definitions', () => {
+  it('the tiers list each of the nine permissions exactly once', () => {
+    expect(PERM_TIERS.flatMap((t) => t.perms.map((p) => p.id))).toEqual([...PERMS]);
+    expect(PERMS).toHaveLength(9);
+  });
+
+  it('the colour presets are valid colours, and so are the default roles', () => {
+    expect(ROLE_COLORS).toHaveLength(12);
+    for (const c of ROLE_COLORS) expect(input({ color: c }).success).toBe(true);
+    for (const r of DEFAULT_ROLES) {
+      expect(ROLE_ID.test(r.id)).toBe(true);
+      expect(input({ name: r.name, color: r.color, perms: r.perms }).success).toBe(true);
+    }
+  });
+
+  it('trims the name and keeps it to 1..24 characters without control characters', () => {
+    const ok = input({ name: '  เจ้ามือ  ' });
+    expect(ok.success && ok.output.name).toBe('เจ้ามือ');
+    expect(input({ name: 'a'.repeat(ROLE_NAME_MAX) }).success).toBe(true);
+    expect(input({ name: 'a'.repeat(ROLE_NAME_MAX + 1) }).success).toBe(false);
+    expect(input({ name: '' }).success).toBe(false);
+    expect(input({ name: ' \t ' }).success).toBe(false);
+    expect(input({ name: 'a\nb' }).success).toBe(false);
+    expect(input({ name: 'a\u0007b' }).success).toBe(false);
+    expect(input({ name: 5 as never }).success).toBe(false);
+  });
+
+  it('takes only #rrggbb colours, lower-cased', () => {
+    const ok = input({ color: '#ABCDEF' });
+    expect(ok.success && ok.output.color).toBe('#abcdef');
+    for (const c of ['red', '#fff', '#12345g', '4a4fe0', '#4a4fe0 ', 'rgb(0,0,0)'])
+      expect(input({ color: c }).success).toBe(false);
+  });
+
+  it('takes known permissions, once each, in the order of the tiers', () => {
+    const ok = input({ perms: ['kick', 'decor', 'kick'] });
+    expect(ok.success && ok.output.perms).toEqual(['decor', 'kick']);
+    expect(input({ perms: ['fly'] }).success).toBe(false);
+    expect(input({ perms: 'decor' as never }).success).toBe(false);
+    expect(input({ perms: [...PERMS, ...PERMS, 'decor'] }).success).toBe(false);
+  });
+});
+
+describe('what roles allow', () => {
+  const roles = [
+    { id: 'a', name: 'A', color: '#000000', perms: ['decor', 'chat'] as const },
+    { id: 'b', name: 'B', color: '#000000', perms: ['chat', 'kick'] as const },
+  ].map((r) => ({ ...r, perms: [...r.perms] }));
+
+  it('the permissions of several roles are their union, and roles that do not exist add nothing', () => {
+    expect([...permsOf(roles, ['a', 'b'])].sort()).toEqual(['chat', 'decor', 'kick']);
+    expect([...permsOf(roles, ['b', 'gone'])].sort()).toEqual(['chat', 'kick']);
+    expect(permsOf(roles, []).size).toBe(0);
+  });
+
+  it('a role may be handed out only when none of its permissions goes beyond your own', () => {
+    const own = permsOf(roles, ['a']);
+    expect(canGrant(own, { perms: ['decor'] })).toBe(true);
+    expect(canGrant(own, { perms: ['decor', 'chat'] })).toBe(true);
+    expect(canGrant(own, { perms: [] })).toBe(true);
+    expect(canGrant(own, { perms: ['decor', 'kick'] })).toBe(false);
+  });
+
+  it('role ids are short lower-case words that do not clash', () => {
+    const taken = ['x1'];
+    const id = newRoleId(taken);
+    expect(ROLE_ID.test(id)).toBe(true);
+    // a random source that first gives a taken id is asked again
+    let n = 0;
+    const seq = [0, 0, 0, 0, 0, 0, 0, 0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5];
+    expect(newRoleId(['aaaaaaaa'], () => seq[n++] ?? 0.9)).toBe('ssssssss');
+  });
+});
+
+describe('messages', () => {
+  it('the old member.decor message is gone', () => {
+    const r = parseMessage(SpaceClientSchema, JSON.stringify({ v: 1, t: 'member.decor', uid: 'u', on: true }), 4000);
+    expect(r.ok).toBe(false);
+  });
+});

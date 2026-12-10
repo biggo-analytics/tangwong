@@ -106,7 +106,7 @@ export function sendStaged(
 
 export function FilesPane({ house }: { house: HouseSession }) {
   const self = me.value!;
-  const staff = house.role.value !== 'member';
+  const staff = house.can('board');
   const [data, setData] = useState<{ files: SharedFile[]; used: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const chatFiles = house.chat.value.filter((m) => m.file).length;

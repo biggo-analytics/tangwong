@@ -575,7 +575,8 @@ function MeetPanel(props: {
 }) {
   const { house, tab } = props;
   const meet = house.viewOf(house.meetAt.value);
-  const staff = house.role.value !== 'member';
+  const staff = house.can('build');
+  const board = house.can('board');
   const unread = house.meetUnread.value;
   return (
     <aside class={props.class} aria-label="สแตนด์อัป แชท และบันทึกประชุม">
@@ -608,7 +609,7 @@ function MeetPanel(props: {
         ) : tab === 'chat' ? (
           <MeetChatPanel house={house} pid={pidResolver(house, props.members)} />
         ) : (
-          <ListPanel house={house} meet={meet} list={tab} staff={staff} inRoom={props.inRoom} />
+          <ListPanel house={house} meet={meet} list={tab} staff={board} inRoom={props.inRoom} />
         )}
       </div>
     </aside>

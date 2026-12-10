@@ -197,7 +197,7 @@ it('links of messages written before the feature are found by the migration back
     // re-run the migration steps from the backfill on, as an upgrade of an older house would
     const before = sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'schema'").one().v;
     sql.exec("DELETE FROM decor WHERE by = 'house'"); // ...and so does the house's own furniture (the newest step)
-    sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(Number(before) - 12));
+    sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(Number(before) - 13));
     (o as unknown as { migrate(): void }).migrate();
   });
   x.ca.send({ t: 'items', req: 9, ch: 0, kind: 'link', sort: 'new', offset: 0 });
