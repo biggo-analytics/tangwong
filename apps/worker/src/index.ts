@@ -246,7 +246,7 @@ app.post('/api/me', async (c) => {
   return c.json({ me: meOf(session) });
 });
 
-// ---------- optional sign-in with Google / LINE ----------
+// ---------- optional sign-in (LINE, Google, Facebook, Discord, Microsoft, GitHub; ADR 0011, ADR 0021) ----------
 app.get('/api/auth/providers', (c) => c.json(providers(c.env)));
 
 function provider(c: Context<App>): Provider {
@@ -301,7 +301,7 @@ app.get('/api/auth/:provider/callback', async (c) => {
   return c.redirect(`${next}${next.includes('?') ? '&' : '?'}login=${account.how}`, 302);
 });
 
-/** The sign-ins (Google/LINE) linked to this account. */
+/** The sign-ins (LINE, Google, …) linked to this account. */
 app.get('/api/me/links', async (c) => {
   const s = c.get('session');
   if (!s) return c.json({ error: 'unauthorized' }, 401);

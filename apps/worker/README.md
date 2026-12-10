@@ -16,7 +16,7 @@ How the parts fit together is described in [`docs/design/architecture.en.md`](..
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `src/index.ts`              | Hono app: security middleware, every route, operator tools, and the exports of the Durable Object classes                     |
 | `src/auth.ts`               | Session cookie, signed invite links, HMAC helpers                                                                             |
-| `src/oauth.ts`              | Optional Google and LINE sign-in (OIDC with PKCE)                                                                             |
+| `src/oauth.ts`              | Optional sign-in with LINE, Google, Facebook, Discord, Microsoft or GitHub (OpenID Connect or OAuth 2.0)                      |
 | `src/space-do.ts`           | `SpaceDO`: a house                                                                                                            |
 | `src/table-do.ts`           | `TableDO`: the host of a game table for every game                                                                            |
 | `src/dummy-do.ts`           | `DummyDO`: the old namespace of Dummy tables                                                                                  |
@@ -70,7 +70,7 @@ or who may delete a file.
 | POST   | `/api/me/delete`               | Session | Erase linked sign-ins and the saved profile, then sign out      |
 | POST   | `/api/logout`                  | Anyone  | Clear the session cookie                                        |
 | GET    | `/api/auth/providers`          | Anyone  | Which sign-in providers are turned on                           |
-| GET    | `/api/auth/:provider/start`    | Anyone  | Start Google or LINE sign-in                                    |
+| GET    | `/api/auth/:provider/start`    | Anyone  | Start sign-in with one of the providers that are turned on      |
 | GET    | `/api/auth/:provider/callback` | Anyone  | Finish sign-in, then redirect back to the app                   |
 | GET    | `/api/me/links`                | Session | The sign-ins linked to this account                             |
 | POST   | `/api/me/links/:id/delete`     | Session | Unlink one sign-in                                              |

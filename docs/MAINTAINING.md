@@ -99,7 +99,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 npx wrangler preview base-config secret put SESSION_SECRET            # วางค่าที่ได้
 ```
 
-preview ไม่ต้องตั้ง TURN การเข้าสู่ระบบด้วย Google หรือ LINE บอท LINE, Web Push หรือ YouTube API key ฟีเจอร์ที่ไม่ได้ตั้งค่าจะซ่อนหรือปิดไว้ เช่น ปุ่มเข้าสู่ระบบไม่แสดง และเสียงใช้ STUN อย่างเดียว
+preview ไม่ต้องตั้ง TURN การเข้าสู่ระบบด้วยบัญชีของผู้ให้บริการ บอท LINE, Web Push หรือ YouTube API key ฟีเจอร์ที่ไม่ได้ตั้งค่าจะซ่อนหรือปิดไว้ เช่น ปุ่มเข้าสู่ระบบไม่แสดง และเสียงใช้ STUN อย่างเดียว
 
 ### 4. ทดสอบทั้งเส้นทาง
 

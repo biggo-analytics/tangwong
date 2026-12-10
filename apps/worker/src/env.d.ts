@@ -19,6 +19,18 @@ interface Env {
   /** LINE Login channel. */
   LINE_LOGIN_CHANNEL_ID?: string;
   LINE_LOGIN_CHANNEL_SECRET?: string;
+  /** Microsoft sign-in (Microsoft Entra app registration, "Accounts in any organizational directory and personal Microsoft accounts"). */
+  MICROSOFT_CLIENT_ID?: string;
+  MICROSOFT_CLIENT_SECRET?: string;
+  /** Facebook Login (Meta for Developers app, "Authenticate and request data from users with Facebook Login"). */
+  FACEBOOK_APP_ID?: string;
+  FACEBOOK_APP_SECRET?: string;
+  /** Discord sign-in (Discord Developer Portal application, OAuth2). */
+  DISCORD_CLIENT_ID?: string;
+  DISCORD_CLIENT_SECRET?: string;
+  /** GitHub sign-in (a GitHub OAuth app). */
+  GITHUB_CLIENT_ID?: string;
+  GITHUB_CLIENT_SECRET?: string;
   /** LINE Messaging API channel for group reminders (a LINE Official Account bot). */
   LINE_BOT_CHANNEL_SECRET?: string;
   LINE_BOT_ACCESS_TOKEN?: string;

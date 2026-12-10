@@ -146,13 +146,14 @@
 ### สมาชิกและความเป็นส่วนตัว
 
 - **ไม่ต้องสมัครสมาชิก** ตั้งชื่อแล้วเข้าใช้งานได้ทันทีด้วย session แบบผู้เยี่ยมชมที่ลงลายเซ็นไว้
-- **เข้าสู่ระบบด้วย LINE หรือ Google** (ไม่บังคับ) เพื่อใช้บัญชีเดียวกันบนหลายอุปกรณ์ การเข้าสู่ระบบด้วย LINE ขอสิทธิ์
-  `openid profile` ส่วน Google ขอ `email` เพิ่ม และแสดงอีเมลให้เจ้าของบัญชีเห็นเท่านั้น
+- **เข้าสู่ระบบด้วย LINE, Google, Facebook, Discord, Microsoft หรือ GitHub** (ไม่บังคับ) เพื่อใช้บัญชีเดียวกันบนหลายอุปกรณ์
+  ขอจากผู้ให้บริการเพียงรหัสผู้ใช้และชื่อที่แสดง ส่วน Google ขออีเมลด้วย ซึ่งแสดงให้เจ้าของบัญชีเห็นเท่านั้น
+  ([ADR 0021](docs/adr/0021-more-sign-in-providers.md))
 - **ลิงก์ชวน** ลงลายเซ็นด้วย HMAC และมีอายุ 1 ถึง 30 วัน
 - **บทบาท** เจ้าของบ้าน ผู้ช่วยดูแล และสมาชิก เจ้าของบ้านแต่งตั้งผู้ช่วยดูแล เปลี่ยนชื่อบ้าน โอนบ้าน หรือลบบ้านได้
   ผู้ดูแลเชิญสมาชิกออกได้ ผู้ที่ถูกเชิญออกจะหลุดจากบ้านทันทีและใช้ลิงก์เดิมกลับเข้ามาไม่ได้
 - **ความเป็นส่วนตัว** มีนโยบายความเป็นส่วนตัวที่ `/privacy` ตามพระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล (PDPA)
-  สมาชิกออกจากบ้านพร้อมลบสิ่งที่ตนเขียนไว้ได้ ลบข้อมูลทั้งหมดของตนพร้อมกันได้ และลบบัญชี Google หรือ LINE ที่ผูกไว้ได้
+  สมาชิกออกจากบ้านพร้อมลบสิ่งที่ตนเขียนไว้ได้ ลบข้อมูลทั้งหมดของตนพร้อมกันได้ และลบการผูกบัญชีที่ใช้เข้าสู่ระบบได้
   ([ADR 0012](docs/adr/0012-privacy-notice-and-erasure.md))
 
 ### แอป
@@ -265,7 +266,7 @@ apps/
     src/file-do.ts        Shared files Durable Object
     src/account-do.ts     Sign-in identities and LINE link codes
     src/directory-do.ts   House list and YouTube search quota
-    src/oauth.ts          Optional Google and LINE sign-in (OpenID Connect with PKCE)
+    src/oauth.ts          Optional sign-in with six providers (OpenID Connect or OAuth 2.0)
     src/line.ts           LINE Messaging API (webhook signature, push, reply)
     src/push.ts           Web Push (RFC 8291 encryption, VAPID)
     src/youtube.ts        YouTube lookup and search for the house music
@@ -334,11 +335,11 @@ pnpm start        # build แบบ production แล้วให้ Worker เ�
 
 `apps/worker/.dev.vars` เก็บ secret ของ Worker สำหรับเครื่องนี้ และ Wrangler อ่านไฟล์นี้โดยอัตโนมัติ
 
-| Key               | ใช้สำหรับ        | หมายเหตุ                                                                                                                                                                        |
-| ----------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `SESSION_SECRET`  | ทุกส่วน          | อักขระสุ่มอย่างน้อย 32 ตัว ถ้าไม่มี API ทุกตัวจะตอบ `server_misconfigured`                                                                                                                |
-| `ALLOWED_ORIGINS` | `pnpm dev`     | ไฟล์ตัวอย่างตั้งเป็น `http://localhost:5173` ซึ่งเป็น Vite dev server ที่ส่งต่อ `/api`                                                                                                      |
-| อื่น ๆ              | ความสามารถเสริม | TURN, การเข้าสู่ระบบด้วย Google และ LINE, บอท LINE, การค้นหาเพลง และ Web Push แต่ละบรรทัดใน `.dev.vars.example` ระบุว่าเปิดใช้อะไร คำสั่ง `pnpm vapid --local` เขียน key ของ Web Push ลงไฟล์นี้ |
+| Key               | ใช้สำหรับ        | หมายเหตุ                                                                                                                                                                      |
+| ----------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SESSION_SECRET`  | ทุกส่วน          | อักขระสุ่มอย่างน้อย 32 ตัว ถ้าไม่มี API ทุกตัวจะตอบ `server_misconfigured`                                                                                                              |
+| `ALLOWED_ORIGINS` | `pnpm dev`     | ไฟล์ตัวอย่างตั้งเป็น `http://localhost:5173` ซึ่งเป็น Vite dev server ที่ส่งต่อ `/api`                                                                                                    |
+| อื่น ๆ              | ความสามารถเสริม | TURN, การเข้าสู่ระบบด้วยบัญชีของผู้ให้บริการ, บอท LINE, การค้นหาเพลง และ Web Push แต่ละบรรทัดใน `.dev.vars.example` ระบุว่าเปิดใช้อะไร คำสั่ง `pnpm vapid --local` เขียน key ของ Web Push ลงไฟล์นี้ |
 
 คำอธิบายของทุก key อยู่ใน [`docs/configuration.md`](docs/configuration.md)
 
@@ -417,6 +418,10 @@ Worker อ่านตัวแปรทั่วไปจาก `apps/worker/wr
 | `PRIVACY_CONTACT`                                    | secret            | อีเมลหรือลิงก์ `https://` สำหรับคำขอเรื่องข้อมูลส่วนบุคคล แสดงที่ `/privacy`         |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`           | secret            | ปุ่ม "Continue with Google"                                               |
 | `LINE_LOGIN_CHANNEL_ID`, `LINE_LOGIN_CHANNEL_SECRET` | secret            | ปุ่ม "Continue with LINE"                                                 |
+| `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`             | secret            | ปุ่ม "Continue with Facebook"                                             |
+| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`         | secret            | ปุ่ม "Continue with Discord"                                              |
+| `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`     | secret            | ปุ่ม "Continue with Microsoft"                                            |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`           | secret            | ปุ่ม "Continue with GitHub"                                               |
 | `LINE_BOT_CHANNEL_SECRET`, `LINE_BOT_ACCESS_TOKEN`   | secret            | การแจ้งเตือนในกลุ่ม LINE                                                    |
 | `YOUTUBE_API_KEY`                                    | secret            | ค้นหาเพลงด้วยคำในแผงเพลงของบ้าน                                            |
 | `VAPID_PRIVATE_KEY`                                  | secret            | การแจ้งเตือนผ่าน Web Push (ตั้งด้วย `pnpm vapid`)                             |
@@ -619,6 +624,7 @@ client ได้รับเฉพาะไพ่ในมือของตน�
 - [x] แชทแบบ Slack เพลงในบ้านจาก YouTube และหน้าต่างคอลแบบลอย
 - [x] การยืมชิป และการแจ้งเตือนผ่าน Web Push
 - [x] เสียงแยกตามห้อง กลุ่มคุย ตัวเปลี่ยนเสียง และการเล่นเกมบนโต๊ะจากทุกจุดในบ้าน
+- [x] การเข้าสู่ระบบด้วย Facebook, Discord, Microsoft และ GitHub
 - [ ] SFU (Cloudflare Realtime) สำหรับคอลที่มีมากกว่าประมาณ 8 คน
 - [ ] ธีมบ้าน
 - [ ] การทดสอบภาระงาน และการทดสอบบนโทรศัพท์จริงและข้ามเครือข่ายบ้าน

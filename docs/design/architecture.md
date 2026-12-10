@@ -53,7 +53,7 @@ flowchart LR
     end
   end
   subgraph EXT["บริการภายนอก"]
-    IDP["Google / LINE Login"]
+    IDP["ผู้ให้บริการเข้าสู่ระบบ<br/>LINE, Google, Facebook,<br/>Discord, Microsoft, GitHub"]
     LMA["LINE Messaging API"]
     PS["Push service ของเบราว์เซอร์<br/>FCM, Mozilla, Apple, Microsoft"]
     TURN["Cloudflare Realtime<br/>STUN / TURN"]
@@ -76,7 +76,7 @@ flowchart LR
   SP -->|"wipe เมื่อลบบ้าน"| BK
   SP -->|"wipe เมื่อลบบ้าน"| FD
   SP -->|"touch, remove"| DR
-  W <-->|"OIDC + PKCE"| IDP
+  W <-->|"OIDC หรือ OAuth 2.0"| IDP
   LMA -->|"webhook ลงลายเซ็น"| W
   W -->|"reply"| LMA
   SP -->|"push แจ้งนัดและเตือนนัด"| LMA
@@ -102,7 +102,7 @@ Worker ส่ง `locationHint: 'apac'` (ขอให้สร้าง DO ใ�
 | `DummyDO`     | `DUMMY`     | `<บ้าน>:dum-<n>`                | เหมือน `TableDO` ทุกประการ ใช้เฉพาะโต๊ะดัมมี่ เพื่อให้โต๊ะที่สร้างก่อนมีระบบโมดูลเกมอยู่ใน namespace เดิม                                                                                            | `dummy-do.ts`     |
 | `BankDO`      | `BANK`      | id ของบ้าน                      | บัญชีชิปแบบ double-entry, เงินเดือนรายวัน, โอน, escrow ของโต๊ะ, สถิติลีก, การยืมชิป                                                                                                          | `bank-do.ts`      |
 | `FileDO`      | `FILES`     | id ของบ้าน                      | ไฟล์ที่แชร์ในบ้าน แบ่งเก็บชิ้นละ 1 MB                                                                                                                                                     | `file-do.ts`      |
-| `AccountDO`   | `ACCOUNTS`  | `accounts` (ตัวเดียว)            | ตัวตน Google/LINE ที่ผูก (เก็บเป็น HMAC), โปรไฟล์ล่าสุดของบัญชีที่ผูก, รหัสผูกกลุ่ม LINE                                                                                                           | `account-do.ts`   |
+| `AccountDO`   | `ACCOUNTS`  | `accounts` (ตัวเดียว)            | ตัวตนจากผู้ให้บริการเข้าสู่ระบบที่ผูก (เก็บเป็น HMAC), โปรไฟล์ล่าสุดของบัญชีที่ผูก, รหัสผูกกลุ่ม LINE                                                                                                     | `account-do.ts`   |
 | `DirectoryDO` | `DIRECTORY` | `directory` (ตัวเดียว)           | รายชื่อบ้านทั้งหมด (id ชื่อ วันสร้าง เวลาใช้ล่าสุด), โควตาการค้นเพลงรายวัน                                                                                                                     | `directory-do.ts` |
 
 `migrations` ใน `wrangler.jsonc` เพิ่ม class ตามลำดับ: `v1` สร้าง `SpaceDO`, `TableDO`, `BankDO` · `v2` สร้าง `FileDO`, `DummyDO`, `AccountDO` · `v3` สร้าง `DirectoryDO`
@@ -126,21 +126,21 @@ endpoint ที่เขียนข้อมูลส่วนใหญ่เ�
 Worker ตรวจสิทธิ์ขั้นแรกก่อนเรียก DO: `member()` ตรวจว่าเป็นสมาชิกที่ไม่ถูก ban และ `staff()` ตรวจว่าเป็นเจ้าของบ้านหรือ mod
 DO ตรวจสิทธิ์ที่ละเอียดกว่าอีกชั้น เช่น mod เชิญออกได้เฉพาะสมาชิกทั่วไป
 
-| กลุ่ม        | Path                                                                                                                                                               | หมายเหตุ                                                                                 |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
-| สถานะ      | `GET /api/health`, `GET /api/about`                                                                                                                                | health รายงาน version id และ tag ที่ deploy, about ให้ชื่อแอปและช่องทางติดต่อของหน้า `/privacy`  |
-| ตัวเอง      | `/api/me`, `/api/me/links`, `/api/me/delete`, `/api/logout`                                                                                                        | สร้างหรือแก้โปรไฟล์ guest, ดูและยกเลิกการผูกบัญชี, ลบบัญชี                                         |
-| เข้าสู่ระบบ   | `/api/auth/providers`, `/api/auth/:provider/start`, `/api/auth/:provider/callback`                                                                                 | Google หรือ LINE แบบ OIDC + PKCE เปิดเมื่อตั้ง client id และ secret                           |
-| บ้าน        | `/api/houses`, `/api/houses/:id` และ `/join`, `/invite`, `/leave`, `/forget-me`, `/members/:uid/kick`, `/members/:uid/role`, `/transfer`, `/delete`, `/ice`, `/ws` | `/ice` ให้ ICE server ของ WebRTC, `/ws` คือ WebSocket ของบ้าน                              |
-| เพลง       | `/api/houses/:id/music/lookup`, `/music/search`                                                                                                                    | ถาม YouTube ผ่าน Worker ส่วนคิวเพลงอยู่ใน `SpaceDO`                                          |
-| โต๊ะ        | `/api/houses/:id/tables`, `/tables/:table`, `/tables/:table/delete`, `/tables/:table/ws`, `/tables/:table/rounds`                                                  | ตั้งค่าโต๊ะเฉพาะ staff, `/ws` คือ WebSocket ของโต๊ะ                                           |
-| ชิป         | `/api/houses/:id/bank`, `/bank/salary`, `/bank/transfer`, `/league`, `/audit`                                                                                      | `/audit` เฉพาะเจ้าของบ้าน                                                                 |
-| ยืมชิป       | `/api/houses/:id/loans`, `/loans/:loan/accept`, `/cancel`, `/repay`, `/nudge`, `/forgive`                                                                          | ดู [ADR 0020](../adr/0020-chip-loans.md)                                                 |
-| LINE       | `/api/houses/:id/line`, `/line/link`, `/line/unlink`, `/api/line/webhook`                                                                                          | webhook ตรวจลายเซ็น `x-line-signature`                                                   |
-| Web Push   | `/api/houses/:id/push`, `/push/delete`, `/push/test`                                                                                                               | ปิดอยู่จนกว่าจะตั้ง `VAPID_PRIVATE_KEY`                                                       |
-| ไฟล์        | `/api/houses/:id/files`, `/files/:fid`, `/files/:fid/delete`                                                                                                       | อัปโหลดเป็น body แบบ binary                                                               |
-| ผู้ดูแลระบบ   | `/api/admin/houses`, `/api/admin/houses/:id`, `/delete`, `/members/:uid/forget`, `/api/admin/accounts/:uid/forget`                                                 | เปิดเฉพาะเมื่อตั้ง `ADMIN_TOKEN` ดู [ADR 0013](../adr/0013-operator-tools-and-idle-houses.md) |
-| ทดสอบเท่านั้น | `/api/e2e/push/:box`                                                                                                                                               | push service ปลอม ใช้ได้เฉพาะเมื่อตั้ง `E2E_FAKE_PUSH`                                        |
+| กลุ่ม        | Path                                                                                                                                                               | หมายเหตุ                                                                                                           |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| สถานะ      | `GET /api/health`, `GET /api/about`                                                                                                                                | health รายงาน version id และ tag ที่ deploy, about ให้ชื่อแอปและช่องทางติดต่อของหน้า `/privacy`                            |
+| ตัวเอง      | `/api/me`, `/api/me/links`, `/api/me/delete`, `/api/logout`                                                                                                        | สร้างหรือแก้โปรไฟล์ guest, ดูและยกเลิกการผูกบัญชี, ลบบัญชี                                                                   |
+| เข้าสู่ระบบ   | `/api/auth/providers`, `/api/auth/:provider/start`, `/api/auth/:provider/callback`                                                                                 | LINE, Google, Microsoft แบบ OIDC · Facebook, Discord, GitHub แบบ OAuth 2.0 · แต่ละรายเปิดเมื่อตั้ง client id และ secret |
+| บ้าน        | `/api/houses`, `/api/houses/:id` และ `/join`, `/invite`, `/leave`, `/forget-me`, `/members/:uid/kick`, `/members/:uid/role`, `/transfer`, `/delete`, `/ice`, `/ws` | `/ice` ให้ ICE server ของ WebRTC, `/ws` คือ WebSocket ของบ้าน                                                        |
+| เพลง       | `/api/houses/:id/music/lookup`, `/music/search`                                                                                                                    | ถาม YouTube ผ่าน Worker ส่วนคิวเพลงอยู่ใน `SpaceDO`                                                                    |
+| โต๊ะ        | `/api/houses/:id/tables`, `/tables/:table`, `/tables/:table/delete`, `/tables/:table/ws`, `/tables/:table/rounds`                                                  | ตั้งค่าโต๊ะเฉพาะ staff, `/ws` คือ WebSocket ของโต๊ะ                                                                     |
+| ชิป         | `/api/houses/:id/bank`, `/bank/salary`, `/bank/transfer`, `/league`, `/audit`                                                                                      | `/audit` เฉพาะเจ้าของบ้าน                                                                                           |
+| ยืมชิป       | `/api/houses/:id/loans`, `/loans/:loan/accept`, `/cancel`, `/repay`, `/nudge`, `/forgive`                                                                          | ดู [ADR 0020](../adr/0020-chip-loans.md)                                                                           |
+| LINE       | `/api/houses/:id/line`, `/line/link`, `/line/unlink`, `/api/line/webhook`                                                                                          | webhook ตรวจลายเซ็น `x-line-signature`                                                                             |
+| Web Push   | `/api/houses/:id/push`, `/push/delete`, `/push/test`                                                                                                               | ปิดอยู่จนกว่าจะตั้ง `VAPID_PRIVATE_KEY`                                                                                 |
+| ไฟล์        | `/api/houses/:id/files`, `/files/:fid`, `/files/:fid/delete`                                                                                                       | อัปโหลดเป็น body แบบ binary                                                                                         |
+| ผู้ดูแลระบบ   | `/api/admin/houses`, `/api/admin/houses/:id`, `/delete`, `/members/:uid/forget`, `/api/admin/accounts/:uid/forget`                                                 | เปิดเฉพาะเมื่อตั้ง `ADMIN_TOKEN` ดู [ADR 0013](../adr/0013-operator-tools-and-idle-houses.md)                           |
+| ทดสอบเท่านั้น | `/api/e2e/push/:box`                                                                                                                                               | push service ปลอม ใช้ได้เฉพาะเมื่อตั้ง `E2E_FAKE_PUSH`                                                                  |
 
 method และสิทธิ์ของแต่ละเส้นอยู่ใน [`apps/worker/README.md`](../../apps/worker/README.md#routes) ส่วน secret และ binding ทั้งหมดอยู่ใน [`docs/configuration.md`](../configuration.md)
 
@@ -372,23 +372,32 @@ sequenceDiagram
   S->>L: push เตือนก่อนเริ่ม 30 นาที (ผ่าน alarm)
 ```
 
-### เข้าสู่ระบบด้วย Google หรือ LINE ([ADR 0011](../adr/0011-optional-sign-in-and-line-bot.md))
+### เข้าสู่ระบบด้วยบัญชีของผู้ให้บริการ ([ADR 0011](../adr/0011-optional-sign-in-and-line-bot.md), [ADR 0021](../adr/0021-more-sign-in-providers.md))
 
 การเข้าสู่ระบบไม่บังคับ ใช้เพื่อเปิดบัญชีเดียวกันบนหลายเครื่อง Worker ไม่เก็บ id ของผู้ให้บริการตรง ๆ แต่เก็บ HMAC ของ id นั้น
+ผู้ให้บริการมีสองแบบ: LINE, Google และ Microsoft ใช้ OpenID Connect ซึ่ง token endpoint ให้ ID token ที่ระบุตัวผู้ใช้
+ส่วน Facebook, Discord และ GitHub ใช้ OAuth 2.0 ธรรมดา Worker ใช้ access token เรียก API โปรไฟล์ครั้งเดียวแล้วทิ้ง
+PKCE ใช้กับ LINE, Google, Microsoft และ GitHub ค่าของแต่ละรายอยู่ใน `CONF` ของ `apps/worker/src/oauth.ts`
 
 ```mermaid
 sequenceDiagram
   participant B as เบราว์เซอร์
   participant W as Worker
-  participant P as Google หรือ LINE
+  participant P as ผู้ให้บริการ
   participant A as AccountDO
   B->>W: GET /api/auth/:provider/start?next=...
   W-->>B: 302 ไปหน้า login + คุกกี้ tw_oauth (state, nonce, PKCE verifier ลงลายเซ็น อายุ 10 นาที)
+  Note over W,B: ส่ง nonce เฉพาะ OIDC และ code_challenge เฉพาะรายที่ใช้ PKCE
   B->>P: login และยินยอม
   P-->>B: 302 กลับไปที่ /api/auth/:provider/callback?code=...&state=...
   B->>W: callback พร้อมคุกกี้ tw_oauth
-  W->>P: แลก code เป็น token ด้วย code_verifier
-  W->>W: ตรวจ iss, aud, exp และ nonce ของ ID token
+  W->>P: แลก code เป็น token (แนบ code_verifier เมื่อใช้ PKCE)
+  alt OpenID Connect: LINE, Google, Microsoft
+    W->>W: ตรวจ iss, aud, exp และ nonce ของ ID token
+  else OAuth 2.0: Facebook, Discord, GitHub
+    W->>P: GET โปรไฟล์ด้วย access token หนึ่งครั้ง (id และชื่อที่แสดง)
+    W->>W: ทิ้ง access token ไม่เก็บ
+  end
   W->>A: resolve(key = HMAC ของ provider และ sub)
   A-->>W: บัญชีเดิม, ผูกกับ guest บนเครื่องนี้ หรือบัญชีใหม่
   W-->>B: Set-Cookie tw_session ใหม่ และ 302 ไปที่ next?login=...

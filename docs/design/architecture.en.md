@@ -53,7 +53,7 @@ flowchart LR
     end
   end
   subgraph EXT["External services"]
-    IDP["Google / LINE Login"]
+    IDP["Sign-in providers<br/>LINE, Google, Facebook,<br/>Discord, Microsoft, GitHub"]
     LMA["LINE Messaging API"]
     PS["Browser push services<br/>FCM, Mozilla, Apple, Microsoft"]
     TURN["Cloudflare Realtime<br/>STUN / TURN"]
@@ -76,7 +76,7 @@ flowchart LR
   SP -->|"wipe when the house is deleted"| BK
   SP -->|"wipe when the house is deleted"| FD
   SP -->|"touch, remove"| DR
-  W <-->|"OIDC + PKCE"| IDP
+  W <-->|"OIDC or OAuth 2.0"| IDP
   LMA -->|"signed webhook"| W
   W -->|"reply"| LMA
   SP -->|"push: new games and reminders"| LMA
@@ -102,7 +102,7 @@ The Worker passes `locationHint: 'apac'` (asking for the DO to be created in the
 | `DummyDO`     | `DUMMY`     | `<house>:dum-<n>`                           | the same as `TableDO` in every way; used only for Dummy tables, so that tables made before game modules stay in their original namespace                                                                                                        | `dummy-do.ts`     |
 | `BankDO`      | `BANK`      | the house id                                | double-entry chip ledger, daily salary, transfers, table escrow, league stats, chip loans                                                                                                                                                       | `bank-do.ts`      |
 | `FileDO`      | `FILES`     | the house id                                | files shared in the house, stored in 1 MB chunks                                                                                                                                                                                                | `file-do.ts`      |
-| `AccountDO`   | `ACCOUNTS`  | `accounts` (single)                         | linked Google/LINE identities (stored as HMACs), the latest profile of linked accounts, LINE group link codes                                                                                                                                   | `account-do.ts`   |
+| `AccountDO`   | `ACCOUNTS`  | `accounts` (single)                         | linked sign-in identities (stored as HMACs), the latest profile of linked accounts, LINE group link codes                                                                                                                                       | `account-do.ts`   |
 | `DirectoryDO` | `DIRECTORY` | `directory` (single)                        | the list of every house (id, name, created, last used), the daily music search quota                                                                                                                                                            | `directory-do.ts` |
 
 The `migrations` in `wrangler.jsonc` add classes in order: `v1` creates `SpaceDO`, `TableDO`, `BankDO` · `v2` creates `FileDO`, `DummyDO`, `AccountDO` · `v3` creates `DirectoryDO`.
@@ -126,21 +126,21 @@ Most endpoints that write call `limit()`, which uses the Workers Rate Limiting b
 The Worker makes the first permission check before it calls a DO: `member()` checks for a member who is not banned, and `staff()` checks for the house owner or a moderator.
 The DO makes the finer checks, for example that a moderator may remove only ordinary members.
 
-| Group      | Path                                                                                                                                                               | Notes                                                                                                        |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
-| Status     | `GET /api/health`, `GET /api/about`                                                                                                                                | health reports the deployed version id and tag; about gives the app name and the contact shown on `/privacy` |
-| Yourself   | `/api/me`, `/api/me/links`, `/api/me/delete`, `/api/logout`                                                                                                        | create or edit a guest profile, list and unlink sign-ins, delete the account                                 |
-| Sign-in    | `/api/auth/providers`, `/api/auth/:provider/start`, `/api/auth/:provider/callback`                                                                                 | Google or LINE with OIDC + PKCE, on when the client id and secret are set                                    |
-| House      | `/api/houses`, `/api/houses/:id` and `/join`, `/invite`, `/leave`, `/forget-me`, `/members/:uid/kick`, `/members/:uid/role`, `/transfer`, `/delete`, `/ice`, `/ws` | `/ice` gives the WebRTC ICE servers; `/ws` is the house WebSocket                                            |
-| Music      | `/api/houses/:id/music/lookup`, `/music/search`                                                                                                                    | asks YouTube through the Worker; the queue itself lives in `SpaceDO`                                         |
-| Tables     | `/api/houses/:id/tables`, `/tables/:table`, `/tables/:table/delete`, `/tables/:table/ws`, `/tables/:table/rounds`                                                  | table settings are staff only; `/ws` is the table WebSocket                                                  |
-| Chips      | `/api/houses/:id/bank`, `/bank/salary`, `/bank/transfer`, `/league`, `/audit`                                                                                      | `/audit` is for the house owner only                                                                         |
-| Chip loans | `/api/houses/:id/loans`, `/loans/:loan/accept`, `/cancel`, `/repay`, `/nudge`, `/forgive`                                                                          | see [ADR 0020](../adr/0020-chip-loans.md)                                                                    |
-| LINE       | `/api/houses/:id/line`, `/line/link`, `/line/unlink`, `/api/line/webhook`                                                                                          | the webhook checks the `x-line-signature` signature                                                          |
-| Web Push   | `/api/houses/:id/push`, `/push/delete`, `/push/test`                                                                                                               | off until `VAPID_PRIVATE_KEY` is set                                                                         |
-| Files      | `/api/houses/:id/files`, `/files/:fid`, `/files/:fid/delete`                                                                                                       | uploads are a binary body                                                                                    |
-| Operator   | `/api/admin/houses`, `/api/admin/houses/:id`, `/delete`, `/members/:uid/forget`, `/api/admin/accounts/:uid/forget`                                                 | only when `ADMIN_TOKEN` is set; see [ADR 0013](../adr/0013-operator-tools-and-idle-houses.md)                |
-| Tests only | `/api/e2e/push/:box`                                                                                                                                               | a fake push service, only when `E2E_FAKE_PUSH` is set                                                        |
+| Group      | Path                                                                                                                                                               | Notes                                                                                                                        |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| Status     | `GET /api/health`, `GET /api/about`                                                                                                                                | health reports the deployed version id and tag; about gives the app name and the contact shown on `/privacy`                 |
+| Yourself   | `/api/me`, `/api/me/links`, `/api/me/delete`, `/api/logout`                                                                                                        | create or edit a guest profile, list and unlink sign-ins, delete the account                                                 |
+| Sign-in    | `/api/auth/providers`, `/api/auth/:provider/start`, `/api/auth/:provider/callback`                                                                                 | LINE, Google, Microsoft with OIDC · Facebook, Discord, GitHub with OAuth 2.0 · each on when the client id and secret are set |
+| House      | `/api/houses`, `/api/houses/:id` and `/join`, `/invite`, `/leave`, `/forget-me`, `/members/:uid/kick`, `/members/:uid/role`, `/transfer`, `/delete`, `/ice`, `/ws` | `/ice` gives the WebRTC ICE servers; `/ws` is the house WebSocket                                                            |
+| Music      | `/api/houses/:id/music/lookup`, `/music/search`                                                                                                                    | asks YouTube through the Worker; the queue itself lives in `SpaceDO`                                                         |
+| Tables     | `/api/houses/:id/tables`, `/tables/:table`, `/tables/:table/delete`, `/tables/:table/ws`, `/tables/:table/rounds`                                                  | table settings are staff only; `/ws` is the table WebSocket                                                                  |
+| Chips      | `/api/houses/:id/bank`, `/bank/salary`, `/bank/transfer`, `/league`, `/audit`                                                                                      | `/audit` is for the house owner only                                                                                         |
+| Chip loans | `/api/houses/:id/loans`, `/loans/:loan/accept`, `/cancel`, `/repay`, `/nudge`, `/forgive`                                                                          | see [ADR 0020](../adr/0020-chip-loans.md)                                                                                    |
+| LINE       | `/api/houses/:id/line`, `/line/link`, `/line/unlink`, `/api/line/webhook`                                                                                          | the webhook checks the `x-line-signature` signature                                                                          |
+| Web Push   | `/api/houses/:id/push`, `/push/delete`, `/push/test`                                                                                                               | off until `VAPID_PRIVATE_KEY` is set                                                                                         |
+| Files      | `/api/houses/:id/files`, `/files/:fid`, `/files/:fid/delete`                                                                                                       | uploads are a binary body                                                                                                    |
+| Operator   | `/api/admin/houses`, `/api/admin/houses/:id`, `/delete`, `/members/:uid/forget`, `/api/admin/accounts/:uid/forget`                                                 | only when `ADMIN_TOKEN` is set; see [ADR 0013](../adr/0013-operator-tools-and-idle-houses.md)                                |
+| Tests only | `/api/e2e/push/:box`                                                                                                                                               | a fake push service, only when `E2E_FAKE_PUSH` is set                                                                        |
 
 The method and permission of each route are in [`apps/worker/README.md`](../../apps/worker/README.md#routes). Every secret and binding is in [`docs/configuration.en.md`](../configuration.en.md).
 
@@ -372,23 +372,32 @@ sequenceDiagram
   S->>L: push a reminder 30 minutes before it starts (through the alarm)
 ```
 
-### Signing in with Google or LINE ([ADR 0011](../adr/0011-optional-sign-in-and-line-bot.md))
+### Signing in with a provider's account ([ADR 0011](../adr/0011-optional-sign-in-and-line-bot.md), [ADR 0021](../adr/0021-more-sign-in-providers.md))
 
 Signing in is optional. It lets people open the same account on several devices. The Worker never stores the provider's id itself, only an HMAC of it.
+There are two kinds of provider. LINE, Google and Microsoft use OpenID Connect: the token endpoint returns an ID token that names the person.
+Facebook, Discord and GitHub use plain OAuth 2.0: the Worker calls the provider's profile API once with the access token, then drops the token.
+PKCE is used with LINE, Google, Microsoft and GitHub. Each provider's settings are in `CONF` in `apps/worker/src/oauth.ts`.
 
 ```mermaid
 sequenceDiagram
   participant B as Browser
   participant W as Worker
-  participant P as Google or LINE
+  participant P as Provider
   participant A as AccountDO
   B->>W: GET /api/auth/:provider/start?next=...
   W-->>B: 302 to the login page + tw_oauth cookie (state, nonce, PKCE verifier, signed, valid 10 minutes)
+  Note over W,B: the nonce is sent only to OIDC providers, the code_challenge only to providers that use PKCE
   B->>P: log in and consent
   P-->>B: 302 back to /api/auth/:provider/callback?code=...&state=...
   B->>W: callback with the tw_oauth cookie
-  W->>P: exchange the code for tokens with the code_verifier
-  W->>W: check iss, aud, exp and nonce of the ID token
+  W->>P: exchange the code for tokens (with the code_verifier when PKCE is used)
+  alt OpenID Connect: LINE, Google, Microsoft
+    W->>W: check iss, aud, exp and nonce of the ID token
+  else OAuth 2.0: Facebook, Discord, GitHub
+    W->>P: GET the profile once with the access token (id and display name)
+    W->>W: drop the access token, never store it
+  end
   W->>A: resolve(key = HMAC of provider and sub)
   A-->>W: existing account, linked to the guest on this device, or a new account
   W-->>B: new Set-Cookie tw_session and 302 to next?login=...

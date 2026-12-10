@@ -8,6 +8,7 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 
 ### Added
 
+- Sign-in with Facebook, Discord, Microsoft and GitHub, next to LINE and Google. Each provider is offered only when its id and secret are set, and is asked only for a user id and a display name ([ADR 0021](docs/adr/0021-more-sign-in-providers.md)).
 - `NOTICE.md`, which states what the MIT licence covers and what it does not (the LimeZu pixel art and the icons built from it, among others).
 - A CI step that fails when an image file is committed, with an allowlist in `.github/allowed-images.txt`.
 - Code coverage with minimum thresholds for the worker (istanbul), `packages/protocol` and the web app (V8), in addition to the game packages.

@@ -157,13 +157,14 @@ anywhere in the house, and the people at one table hear each other wherever they
 ### Membership and privacy
 
 - **No sign-up.** Choose a name and you are in, with a signed guest session.
-- **Optional sign-in with LINE or Google** to use the same account on several devices. LINE sign-in asks for
-  `openid profile`. Google sign-in also asks for `email`; the address is shown only to the account owner.
+- **Optional sign-in with LINE, Google, Facebook, Discord, Microsoft or GitHub** to use the same account on several
+  devices. Each provider is asked only for a user id and a display name. Google is also asked for the email address,
+  which only the account owner sees ([ADR 0021](docs/adr/0021-more-sign-in-providers.md)).
 - **Invite links** are signed with HMAC and valid for 1 to 30 days.
 - **Roles.** Owner, moderator and member. The owner can promote moderators, rename the house, hand the house over or
   delete it. Staff can remove a member, who is disconnected at once and cannot rejoin with an old link.
 - **Privacy.** A privacy notice at `/privacy` written for Thailand's PDPA. Members can leave a house and erase what
-  they wrote there, erase all their data at once, and delete a linked Google or LINE account
+  they wrote there, erase all their data at once, and delete their linked sign-ins
   ([ADR 0012](docs/adr/0012-privacy-notice-and-erasure.md)).
 
 ### App
@@ -279,7 +280,7 @@ apps/
     src/file-do.ts        Shared files Durable Object
     src/account-do.ts     Sign-in identities and LINE link codes
     src/directory-do.ts   House list and YouTube search quota
-    src/oauth.ts          Optional Google and LINE sign-in (OpenID Connect with PKCE)
+    src/oauth.ts          Optional sign-in with six providers (OpenID Connect or OAuth 2.0)
     src/line.ts           LINE Messaging API (webhook signature, push, reply)
     src/push.ts           Web Push (RFC 8291 encryption, VAPID)
     src/youtube.ts        YouTube lookup and search for the house music
@@ -346,11 +347,11 @@ pnpm start        # production build served by the Worker on http://localhost:87
 
 `apps/worker/.dev.vars` holds the Worker's local secrets. Wrangler reads it automatically.
 
-| Key               | Needed for        | Notes                                                                                                                                                                          |
-| ----------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `SESSION_SECRET`  | Everything        | At least 32 random characters. Without it every API call fails with `server_misconfigured`                                                                                     |
-| `ALLOWED_ORIGINS` | `pnpm dev`        | The example file sets `http://localhost:5173`, the Vite dev server that proxies `/api`                                                                                         |
-| Others            | Optional features | TURN, Google and LINE sign-in, the LINE bot, music search and Web Push. Each line in `.dev.vars.example` says what it enables. `pnpm vapid --local` writes a Web Push key here |
+| Key               | Needed for        | Notes                                                                                                                                                                    |
+| ----------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `SESSION_SECRET`  | Everything        | At least 32 random characters. Without it every API call fails with `server_misconfigured`                                                                               |
+| `ALLOWED_ORIGINS` | `pnpm dev`        | The example file sets `http://localhost:5173`, the Vite dev server that proxies `/api`                                                                                   |
+| Others            | Optional features | TURN, sign-in providers, the LINE bot, music search and Web Push. Each line in `.dev.vars.example` says what it enables. `pnpm vapid --local` writes a Web Push key here |
 
 Every key is described in [`docs/configuration.en.md`](docs/configuration.en.md).
 
@@ -430,6 +431,10 @@ locally or from `wrangler secret put` in production. Secrets are optional unless
 | `PRIVACY_CONTACT`                                    | secret               | E-mail address or `https://` link for personal-data requests, shown on `/privacy`                 |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`           | secret               | "Continue with Google"                                                                            |
 | `LINE_LOGIN_CHANNEL_ID`, `LINE_LOGIN_CHANNEL_SECRET` | secret               | "Continue with LINE"                                                                              |
+| `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`             | secret               | "Continue with Facebook"                                                                          |
+| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`         | secret               | "Continue with Discord"                                                                           |
+| `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`     | secret               | "Continue with Microsoft"                                                                         |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`           | secret               | "Continue with GitHub"                                                                            |
 | `LINE_BOT_CHANNEL_SECRET`, `LINE_BOT_ACCESS_TOKEN`   | secret               | LINE group reminders                                                                              |
 | `YOUTUBE_API_KEY`                                    | secret               | Search by words in the house music panel                                                          |
 | `VAPID_PRIVATE_KEY`                                  | secret               | Web Push notifications (set with `pnpm vapid`)                                                    |
@@ -634,6 +639,7 @@ Status on 2026-12-10. Details are in [`docs/plan/ROADMAP.md`](docs/plan/ROADMAP.
 - [x] Chat in the style of Slack, shared house music from YouTube, a pop-out call window
 - [x] Chip loans and Web Push notifications
 - [x] Voice per room, talk groups, a voice changer, playing a table game from anywhere
+- [x] Sign-in with Facebook, Discord, Microsoft and GitHub
 - [ ] SFU (Cloudflare Realtime) for calls larger than about 8 people
 - [ ] House themes
 - [ ] Load testing and checks on real phones and across home networks

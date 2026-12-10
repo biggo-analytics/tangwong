@@ -12,6 +12,18 @@ ALLOWED_ORIGINS=http://localhost:5173
 # Optional: sign in with LINE (LINE Login channel; callback URL <origin>/api/auth/line/callback)
 # LINE_LOGIN_CHANNEL_ID=
 # LINE_LOGIN_CHANNEL_SECRET=
+# Optional: sign in with Microsoft (Entra app registration, personal + work/school accounts; redirect URI <origin>/api/auth/microsoft/callback)
+# MICROSOFT_CLIENT_ID=
+# MICROSOFT_CLIENT_SECRET=
+# Optional: sign in with Facebook (Meta app with Facebook Login; redirect URI <origin>/api/auth/facebook/callback)
+# FACEBOOK_APP_ID=
+# FACEBOOK_APP_SECRET=
+# Optional: sign in with Discord (Developer Portal → OAuth2; redirect <origin>/api/auth/discord/callback)
+# DISCORD_CLIENT_ID=
+# DISCORD_CLIENT_SECRET=
+# Optional: sign in with GitHub (OAuth app; callback URL <origin>/api/auth/github/callback)
+# GITHUB_CLIENT_ID=
+# GITHUB_CLIENT_SECRET=
 # Optional: LINE group reminders (Messaging API channel; webhook URL <origin>/api/line/webhook)
 # LINE_BOT_CHANNEL_SECRET=
 # LINE_BOT_ACCESS_TOKEN=

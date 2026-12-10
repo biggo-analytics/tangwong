@@ -65,9 +65,9 @@ Every setting (secrets, bindings and variables) is described in [`configuration.
 
    - The value must be at least 32 characters long. Until it is set, every request under `/api/` answers HTTP 500 with
      `server_misconfigured`.
-   - Do not change it once people use the site. It signs sessions and invite links, and the key that matches a Google
-     or LINE sign-in to an existing account is derived from it. If it changes, everyone is signed out, old invite links
-     stop working, and linked accounts can no longer be found.
+   - Do not change it once people use the site. It signs sessions and invite links, and the key that matches a sign-in
+     with a provider such as LINE or Google to an existing account is derived from it. If it changes, everyone is signed
+     out, old invite links stop working, and linked accounts can no longer be found.
 
 6. Check the deploy (run this at the repository root).
 
@@ -124,6 +124,37 @@ day, and each IP address 40 times. Beyond that, the API answers HTTP 429 with `m
 use the key, so it does not count. All of these numbers are in
 [`apps/worker/src/directory-do.ts`](../apps/worker/src/directory-do.ts).
 
+### Signing in with a provider's account
+
+Without any provider, people can still use everything as guests, but cannot use the same account on several devices.
+The design is in [ADR 0011](adr/0011-optional-sign-in-and-line-bot.md) and
+[ADR 0021](adr/0021-more-sign-in-providers.md). The subsections that follow describe each provider.
+
+- Turn on as many providers as you like. Each is on when both of its secrets are set. The buttons appear in the order
+  LINE, Google, Facebook, Discord, Microsoft, GitHub.
+- The callback URL (some providers call it the redirect URI) is always `https://<host>/api/auth/<provider>/callback`,
+  where `<provider>` is `line`, `google`, `facebook`, `discord`, `microsoft` or `github`. It must match the address
+  people open exactly. If the site is reachable at more than one address, such as your own domain and `workers.dev`,
+  register every address that should allow sign-in.
+- Pull request previews take their secrets from the Preview base config, and each preview has its own address. Unless
+  you set them up there, previews show no sign-in buttons.
+- Providers rename the menus in their consoles from time to time. If a name below is not there, look for the menu that
+  does the same job.
+
+The Worker asks only for what it needs ([`apps/worker/src/oauth.ts`](../apps/worker/src/oauth.ts)).
+
+| Provider  | Scope requested                          | What it gives                                                              |
+| --------- | ---------------------------------------- | -------------------------------------------------------------------------- |
+| LINE      | `openid profile`                         | User id and display name                                                   |
+| Google    | `openid profile email`                   | User id, display name and email address, which only the account owner sees |
+| Facebook  | `public_profile`                         | User id and display name                                                   |
+| Discord   | `identify`                               | User id and display name                                                   |
+| Microsoft | `openid profile`                         | User id and display name                                                   |
+| GitHub    | No scope (public information, read-only) | User id and display name, or the username when no display name is set      |
+
+Facebook, Discord and GitHub return an access token instead of an ID token. The Worker uses it once to read the user id
+and name, then drops it. It is never stored.
+
 ### Sign in with Google
 
 1. In Google Cloud Console, under APIs & Services → Credentials, create an OAuth client ID of type Web application.
@@ -146,7 +177,83 @@ use the key, so it does not count. All of these numbers are in
    npx wrangler secret put LINE_LOGIN_CHANNEL_SECRET
    ```
 
-For LINE, the Worker asks only for the `openid profile` scope, not for the email address. For Google it asks for `openid profile email` (see [`apps/worker/src/oauth.ts`](../apps/worker/src/oauth.ts)); the Google email is shown only to the account owner.
+### Sign in with Facebook
+
+1. In Meta for Developers (`developers.facebook.com`), create an app and choose the Facebook Login use case (at the
+   time of writing it is called "Authenticate and request data from users with Facebook Login").
+2. In the Facebook Login settings, add `https://<host>/api/auth/facebook/callback` to Valid OAuth Redirect URIs.
+3. Add no permissions. The Worker asks only for `public_profile`, which needs no App Review.
+4. In the app's basic settings (App settings → Basic), set the Privacy Policy URL to `https://<host>/privacy`, and set
+   the user data deletion instructions URL (Data deletion instructions URL) to `https://<host>/privacy` as well, because
+   that page explains how to erase data. Then copy the App ID and the App Secret.
+5. Switch the app to Live mode. While it is in Development mode, only people with a role in the app can sign in.
+6. Set the secrets.
+
+   ```bash
+   npx wrangler secret put FACEBOOK_APP_ID
+   npx wrangler secret put FACEBOOK_APP_SECRET
+   ```
+
+The Worker sends `appsecret_proof` with every Graph API call. If the app's advanced settings offer an option to require
+the app secret (Require App Secret), you can turn it on.
+
+### Sign in with Discord
+
+1. In the Discord Developer Portal (`discord.com/developers/applications`), create an application.
+2. On the application's OAuth2 page, add the redirect `https://<host>/api/auth/discord/callback` and save.
+3. Copy the Client ID, and create a new Client Secret on the same page (the secret is shown only once).
+4. Set the secrets.
+
+   ```bash
+   npx wrangler secret put DISCORD_CLIENT_ID
+   npx wrangler secret put DISCORD_CLIENT_SECRET
+   ```
+
+The Worker asks only for the `identify` scope. You do not need a bot, and the application does not need to join any
+server.
+
+### Sign in with Microsoft
+
+1. In the Microsoft Entra admin center (`entra.microsoft.com`) or the Azure portal, open App registrations and create a
+   new registration.
+2. Under Supported account types, choose "Accounts in any organizational directory and personal Microsoft accounts".
+   The Worker uses the `common` endpoint, which accepts both personal accounts and work or school accounts.
+3. Under Redirect URI, choose the Web platform (not Single-page application) and enter
+   `https://<host>/api/auth/microsoft/callback`.
+4. Copy the Application (client) ID from the Overview page.
+5. Under Certificates & secrets, create a new client secret and copy its Value (not the Secret ID) at once, because it
+   is shown only once.
+6. Set the secrets.
+
+   ```bash
+   npx wrangler secret put MICROSOFT_CLIENT_ID
+   npx wrangler secret put MICROSOFT_CLIENT_SECRET
+   ```
+
+- Microsoft client secrets expire. The longest lifetime allowed is 24 months. When the secret expires, sign-in with
+  Microsoft fails and Workers Logs show `sign-in failed` with `token_failed`. Set a reminder, then create a new secret
+  and run `npx wrangler secret put MICROSOFT_CLIENT_SECRET` before the expiry date.
+- The Worker asks only for `openid profile`, which people can usually consent to themselves. Some organizations require
+  an administrator to approve outside apps first; people from such an organization must ask their administrator.
+
+### Sign in with GitHub
+
+1. On GitHub, open Settings → Developer settings → OAuth Apps and create a new OAuth app (for an app owned by an
+   organization, use the organization's settings).
+2. Set the Homepage URL to `https://<host>` and the Authorization callback URL to
+   `https://<host>/api/auth/github/callback`.
+3. Copy the Client ID and generate a new client secret (the secret is shown only once).
+4. Set the secrets.
+
+   ```bash
+   npx wrangler secret put GITHUB_CLIENT_ID
+   npx wrangler secret put GITHUB_CLIENT_SECRET
+   ```
+
+- The Worker asks for no scope, so it gets read-only access to public profile information only.
+- An OAuth app has one callback URL, so GitHub sign-in works only at the address registered there. For previews or
+  another address, create a separate OAuth app for that address and set that Worker's or preview's secrets to its
+  values.
 
 ### Reminders in a LINE group
 
@@ -309,6 +416,9 @@ npx wrangler rollback <version-id> --message "<reason>"    # without an id: the 
 ```
 
 - Data in Durable Objects is neither deleted nor rolled back.
+- If you roll back to a version that does not know some sign-in provider, people who signed in with that provider look
+  signed out and must sign in again, because the older Worker rejects a session cookie that names that provider. Their
+  linked sign-ins and data are kept ([ADR 0021](adr/0021-more-sign-in-providers.md)).
 - A rollback cannot go back across a Durable Object migration. If the faulty version added a migration, fix forward
   instead.
 - After a rollback, revert the faulty pull request on GitHub so that `main` matches production. Details are in

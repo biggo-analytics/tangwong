@@ -47,7 +47,14 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('sign in with Google or LINE', () => {
   it('lists configured providers', async () => {
-    expect(await json(api('/api/auth/providers'))).toEqual({ google: true, line: true });
+    expect(await json(api('/api/auth/providers'))).toEqual({
+      line: true,
+      google: true,
+      facebook: true,
+      discord: true,
+      microsoft: true,
+      github: true,
+    });
   });
 
   it('redirects to the provider with PKCE, state and nonce, asking for openid profile only', async () => {

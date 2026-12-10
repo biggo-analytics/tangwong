@@ -55,7 +55,7 @@
    ```
 
    - ค่าต้องยาวอย่างน้อย 32 ตัวอักษร ก่อนตั้งค่านี้ ทุกคำขอใต้ `/api/` จะได้ HTTP 500 พร้อม `server_misconfigured`
-   - ห้ามเปลี่ยนค่านี้หลังเปิดให้ใช้งาน เพราะค่านี้ใช้ลงนาม session และลิงก์เชิญ และใช้คำนวณกุญแจที่จับคู่การเข้าสู่ระบบด้วย Google หรือ LINE กับบัญชีเดิม ถ้าเปลี่ยน ผู้ใช้ทุกคนจะหลุดจากระบบ ลิงก์เชิญเดิมใช้ไม่ได้ และบัญชีที่ผูกไว้จะหาไม่พบ
+   - ห้ามเปลี่ยนค่านี้หลังเปิดให้ใช้งาน เพราะค่านี้ใช้ลงนาม session และลิงก์เชิญ และใช้คำนวณกุญแจที่จับคู่การเข้าสู่ระบบด้วยบัญชีของผู้ให้บริการ เช่น LINE หรือ Google กับบัญชีเดิม ถ้าเปลี่ยน ผู้ใช้ทุกคนจะหลุดจากระบบ ลิงก์เชิญเดิมใช้ไม่ได้ และบัญชีที่ผูกไว้จะหาไม่พบ
 
 6. ตรวจว่า deploy สำเร็จ (รันที่โฟลเดอร์รากของ repository)
 
@@ -101,6 +101,28 @@
 
 โควตาเริ่มต้นของ Google คือ 10,000 หน่วยต่อวัน การค้นหาหนึ่งครั้งใช้ 101 หน่วย เว็บนับการใช้เองต่อวัน (UTC) ใน `DirectoryDO` และหยุดที่ 9,000 หน่วยทั้งระบบ หรือประมาณ 89 ครั้งต่อวัน แต่ละคนค้นหาได้ 20 ครั้งต่อวัน และแต่ละ IP ได้ 40 ครั้งต่อวัน เมื่อเกินจะได้ HTTP 429 พร้อม `music_quota` การวางลิงก์ไม่ใช้ key จึงไม่นับโควตา ค่าทั้งหมดอยู่ใน [`apps/worker/src/directory-do.ts`](../apps/worker/src/directory-do.ts)
 
+### เข้าสู่ระบบด้วยบัญชีของผู้ให้บริการ
+
+ถ้าไม่ตั้งผู้ให้บริการรายใดเลย ผู้ใช้ยังใช้งานแบบ guest ได้ครบ แต่ใช้บัญชีเดียวกันบนหลายเครื่องไม่ได้ การออกแบบอยู่ใน [ADR 0011](adr/0011-optional-sign-in-and-line-bot.md) และ [ADR 0021](adr/0021-more-sign-in-providers.md) หัวข้อย่อยถัดไปอธิบายการตั้งค่าของแต่ละราย
+
+- เปิดกี่รายก็ได้ แต่ละรายเปิดเมื่อตั้ง secret ครบทั้งสองตัว ปุ่มเรียงตามลำดับ LINE, Google, Facebook, Discord, Microsoft, GitHub
+- callback URL (บางรายเรียกว่า redirect URI) ของทุกรายอยู่ในรูป `https://<host>/api/auth/<provider>/callback` โดย `<provider>` คือ `line`, `google`, `facebook`, `discord`, `microsoft` หรือ `github` ค่าที่ลงทะเบียนต้องตรงกับที่อยู่ที่ผู้ใช้เปิดทุกตัวอักษร ถ้าเว็บเปิดได้หลายที่อยู่ เช่น โดเมนของตนเองและ `workers.dev` ให้ลงทะเบียนทุกที่อยู่ที่ต้องการให้เข้าสู่ระบบได้
+- preview ของ pull request ใช้ secret จาก Preview base config และแต่ละ preview มีที่อยู่ของตัวเอง ถ้าไม่ได้ตั้งไว้ preview จะไม่แสดงปุ่มเข้าสู่ระบบ
+- ชื่อเมนูในหน้าจัดการของผู้ให้บริการเปลี่ยนได้ ถ้าไม่พบชื่อที่ระบุ ให้มองหาเมนูที่ทำหน้าที่เดียวกัน
+
+Worker ขอข้อมูลเท่าที่ต้องใช้ ([`apps/worker/src/oauth.ts`](../apps/worker/src/oauth.ts))
+
+| ผู้ให้บริการ  | scope ที่ขอ                            | ข้อมูลที่ได้                                          |
+| --------- | ------------------------------------ | ------------------------------------------------ |
+| LINE      | `openid profile`                     | รหัสผู้ใช้และชื่อที่แสดง                                 |
+| Google    | `openid profile email`               | รหัสผู้ใช้ ชื่อที่แสดง และอีเมล ซึ่งแสดงให้เจ้าของบัญชีเห็นเท่านั้น |
+| Facebook  | `public_profile`                     | รหัสผู้ใช้และชื่อที่แสดง                                 |
+| Discord   | `identify`                           | รหัสผู้ใช้และชื่อที่แสดง                                 |
+| Microsoft | `openid profile`                     | รหัสผู้ใช้และชื่อที่แสดง                                 |
+| GitHub    | ไม่ขอ scope (ข้อมูลสาธารณะ อ่านอย่างเดียว) | รหัสผู้ใช้และชื่อที่แสดง หรือชื่อผู้ใช้ถ้าไม่ได้ตั้งชื่อที่แสดง         |
+
+Facebook, Discord และ GitHub ให้ access token แทน ID token Worker ใช้ token นั้นอ่านรหัสผู้ใช้และชื่อครั้งเดียวแล้วทิ้ง ไม่เก็บไว้
+
 ### เข้าสู่ระบบด้วย Google
 
 1. ใน Google Cloud Console ที่ APIs & Services → Credentials สร้าง OAuth client ID ชนิด Web application
@@ -123,7 +145,67 @@
    npx wrangler secret put LINE_LOGIN_CHANNEL_SECRET
    ```
 
-สำหรับ LINE Worker ขอเฉพาะ scope `openid profile` และไม่ขออีเมล ส่วน Google ขอ `openid profile email` (ดู [`apps/worker/src/oauth.ts`](../apps/worker/src/oauth.ts)) อีเมลจาก Google แสดงให้เจ้าของบัญชีเห็นเท่านั้น
+### เข้าสู่ระบบด้วย Facebook
+
+1. ที่ Meta for Developers (`developers.facebook.com`) สร้างแอปใหม่ และเลือก use case ของ Facebook Login (ขณะเขียนชื่อว่า "Authenticate and request data from users with Facebook Login")
+2. ในการตั้งค่าของ Facebook Login ใส่ `https://<host>/api/auth/facebook/callback` ในรายการ Valid OAuth Redirect URIs
+3. ไม่ต้องเพิ่ม permission ใด Worker ขอเฉพาะ `public_profile` ซึ่งไม่ต้องผ่าน App Review
+4. ในการตั้งค่าพื้นฐานของแอป (App settings → Basic) ใส่ Privacy Policy URL เป็น `https://<host>/privacy` และใส่ URL วิธีลบข้อมูลของผู้ใช้ (Data deletion instructions URL) เป็น `https://<host>/privacy` เช่นกัน เพราะหน้านี้อธิบายวิธีลบข้อมูลไว้แล้ว จากนั้นคัดลอก App ID และ App Secret
+5. เปลี่ยนแอปเป็นโหมด Live ระหว่างที่อยู่ในโหมด Development เข้าสู่ระบบได้เฉพาะผู้ที่มีบทบาทในแอป
+6. ตั้ง secret
+
+   ```bash
+   npx wrangler secret put FACEBOOK_APP_ID
+   npx wrangler secret put FACEBOOK_APP_SECRET
+   ```
+
+Worker ส่ง `appsecret_proof` ทุกครั้งที่เรียก Graph API ถ้าการตั้งค่าขั้นสูงของแอปมีตัวเลือกให้บังคับใช้ app secret (Require App Secret) เปิดได้
+
+### เข้าสู่ระบบด้วย Discord
+
+1. ที่ Discord Developer Portal (`discord.com/developers/applications`) สร้าง application ใหม่
+2. ในหน้า OAuth2 ของ application เพิ่ม redirect เป็น `https://<host>/api/auth/discord/callback` แล้วบันทึก
+3. คัดลอก Client ID และสร้าง Client Secret ใหม่ในหน้าเดียวกัน (ค่า secret แสดงครั้งเดียว)
+4. ตั้ง secret
+
+   ```bash
+   npx wrangler secret put DISCORD_CLIENT_ID
+   npx wrangler secret put DISCORD_CLIENT_SECRET
+   ```
+
+Worker ขอเฉพาะ scope `identify` ไม่ต้องสร้างบอท และไม่ต้องเพิ่ม application เข้าเซิร์ฟเวอร์ใด
+
+### เข้าสู่ระบบด้วย Microsoft
+
+1. ที่ Microsoft Entra admin center (`entra.microsoft.com`) หรือ Azure portal เปิด App registrations แล้วสร้าง registration ใหม่
+2. ที่ Supported account types เลือก "Accounts in any organizational directory and personal Microsoft accounts" เพราะ Worker ใช้ endpoint `common` ซึ่งรับทั้งบัญชีส่วนตัวและบัญชีของที่ทำงานหรือสถานศึกษา
+3. ที่ Redirect URI เลือกแพลตฟอร์ม Web (ไม่ใช่ Single-page application) แล้วใส่ `https://<host>/api/auth/microsoft/callback`
+4. คัดลอก Application (client) ID จากหน้า Overview
+5. ที่ Certificates & secrets สร้าง client secret ใหม่ แล้วคัดลอกช่อง Value (ไม่ใช่ Secret ID) ทันที เพราะแสดงครั้งเดียว
+6. ตั้ง secret
+
+   ```bash
+   npx wrangler secret put MICROSOFT_CLIENT_ID
+   npx wrangler secret put MICROSOFT_CLIENT_SECRET
+   ```
+
+- client secret ของ Microsoft มีวันหมดอายุ ตั้งได้นานสุด 24 เดือน เมื่อหมดอายุ การเข้าสู่ระบบด้วย Microsoft จะล้มเหลว และ Workers Logs จะมี `sign-in failed` กับ `token_failed` ให้ตั้งเตือนไว้ แล้วสร้าง secret ใหม่และรัน `npx wrangler secret put MICROSOFT_CLIENT_SECRET` ก่อนวันหมดอายุ
+- Worker ขอเฉพาะ `openid profile` ซึ่งปกติผู้ใช้ยินยอมเองได้ แต่บางองค์กรตั้งให้ผู้ดูแลต้องอนุมัติแอปภายนอกก่อน ผู้ใช้จากองค์กรนั้นต้องขอให้ผู้ดูแลขององค์กรอนุมัติ
+
+### เข้าสู่ระบบด้วย GitHub
+
+1. ที่ GitHub เปิด Settings → Developer settings → OAuth Apps แล้วสร้าง OAuth app ใหม่ (ถ้าต้องการให้ organization เป็นเจ้าของ ใช้ Settings ของ organization)
+2. ตั้ง Homepage URL เป็น `https://<host>` และ Authorization callback URL เป็น `https://<host>/api/auth/github/callback`
+3. คัดลอก Client ID แล้วสร้าง client secret ใหม่ (ค่า secret แสดงครั้งเดียว)
+4. ตั้ง secret
+
+   ```bash
+   npx wrangler secret put GITHUB_CLIENT_ID
+   npx wrangler secret put GITHUB_CLIENT_SECRET
+   ```
+
+- Worker ไม่ขอ scope จึงได้เฉพาะข้อมูลสาธารณะของโปรไฟล์แบบอ่านอย่างเดียว
+- OAuth app หนึ่งตัวมี callback URL ได้ค่าเดียว จึงเข้าด้วย GitHub ได้เฉพาะที่อยู่ที่ลงทะเบียนไว้ ถ้าต้องการให้ preview หรือที่อยู่อื่นเข้าด้วย GitHub ได้ด้วย ต้องสร้าง OAuth app แยกสำหรับที่อยู่นั้น และตั้ง secret ของ Worker หรือ preview นั้นเป็นค่าของแอปนั้น
 
 ### เตือนนัดในกลุ่ม LINE
 
@@ -256,5 +338,6 @@ npx wrangler rollback <version-id> --message "<เหตุผล>"   # ไม�
 ```
 
 - ข้อมูลใน Durable Objects ไม่ถูกลบหรือย้อนกลับ
+- ถ้าย้อนไปเวอร์ชันที่ยังไม่รู้จักผู้ให้บริการเข้าสู่ระบบบางราย ผู้ที่เข้าด้วยรายนั้นจะเหมือนออกจากระบบและต้องเข้าสู่ระบบใหม่ เพราะ Worker เวอร์ชันเก่าไม่รับคุกกี้ session ที่ระบุผู้ให้บริการรายนั้น การผูกบัญชีและข้อมูลยังอยู่ครบ ([ADR 0021](adr/0021-more-sign-in-providers.md))
 - rollback ข้าม migration ของ Durable Objects ไม่ได้ ถ้าเวอร์ชันที่มีปัญหามี migration ให้แก้ไขไปข้างหน้าแทน
 - หลัง rollback ให้ revert pull request ที่มีปัญหาบน GitHub เพื่อให้ `main` ตรงกับ production รายละเอียดอยู่ใน [`MAINTAINING.md`](MAINTAINING.md#rollback)
