@@ -78,7 +78,7 @@ function setup(mySid: number) {
     house.onRtc!(from, data);
     await new Promise((r) => setTimeout(r, 0));
   };
-  return { mesh, sent, signalFrom, house };
+  return { mesh, sent, signalFrom, house, media };
 }
 
 beforeEach(() => {
@@ -419,3 +419,182 @@ describe('Mesh: connection generations and links stuck connecting', () => {
 
 /** Long enough for the first stuck-link timeout and the rebuild gap. */
 const REBUILD_WAIT = CONNECT_MS[0] + 10;
+
+describe('Mesh: what each link carries', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    // happy-dom's own stream (an audio element takes nothing else), remembering the tracks it was made with
+    const Real = MediaStream;
+    vi.stubGlobal(
+      'MediaStream',
+      class extends Real {
+        constructor(readonly tracks: unknown[]) {
+          super();
+        }
+      },
+    );
+  });
+  // the stubbed MediaStream goes with the other globals after each test
+  afterEach(() => vi.useRealTimers());
+  const sig = async (house: { onRtc?: (f: number, d: RtcSignal) => void }, from: number, data: RtcSignal) => {
+    house.onRtc!(from, data);
+    await vi.advanceTimersByTimeAsync(5);
+  };
+  /** The audio elements of the newest mesh, in the order its links were made. */
+  const audios = () => [...document.querySelectorAll('.rtc-audio')].at(-1)!.querySelectorAll('audio');
+  const ice = { candidate: 'candidate:1 1 udp 1 1.2.3.4 5 typ host' };
+
+  it('says bye to someone who may no longer be heard, and drops the link of someone who left without one', () => {
+    const { mesh, sent, house } = setup(1);
+    mesh.update(new Set([2]), new Set([2]));
+    expect(mesh.remote.value.get(2)).toEqual({ cam: null, screen: null, connected: false });
+    mesh.update(new Set(), new Set());
+    expect(FakePC.all[0]!.closed).toBe(true);
+    expect(sent.at(-1)).toMatchObject({ t: 'rtc', to: 2, data: { kind: 'bye' } });
+    expect(mesh.remote.value.has(2)).toBe(false);
+    expect(audios()).toHaveLength(0);
+
+    mesh.update(new Set([2]), new Set([2]));
+    sent.length = 0;
+    house.onLeave!(2);
+    expect(FakePC.all[1]!.closed).toBe(true);
+    expect(sent).toEqual([]);
+  });
+
+  it('a bye from the peer closes the link without answering', async () => {
+    const { mesh, sent, house } = setup(1);
+    mesh.update(new Set([2]), new Set([2]));
+    sent.length = 0;
+    await sig(house, 2, { kind: 'bye' });
+    expect(FakePC.all[0]!.closed).toBe(true);
+    expect(sent).toEqual([]);
+  });
+
+  it('sets each voice volume within 0..1, and deafens everyone but my talk partners', () => {
+    const { mesh } = setup(1);
+    mesh.update(new Set([2, 3]), new Set([2, 3]));
+    const [a2, a3] = audios();
+    mesh.setVolume(2, 1.5);
+    mesh.setVolume(3, -1);
+    mesh.setVolume(9, 0.5);
+    expect([a2!.volume, a3!.volume]).toEqual([1, 0]);
+    mesh.setDeafened(true);
+    expect(mesh.deafened).toBe(true);
+    expect([a2!.muted, a3!.muted]).toEqual([true, true]);
+    mesh.setTalkers(new Set([3]));
+    expect([a2!.muted, a3!.muted]).toEqual([true, false]);
+    // a link made while deafened starts muted unless it is a talk partner
+    mesh.update(new Set([2, 3, 4]), new Set([2, 3, 4]));
+    expect(audios()[2]!.muted).toBe(true);
+    mesh.setTalkers(new Set([3]));
+    mesh.setDeafened(false);
+    expect([...audios()].map((a) => a.muted)).toEqual([false, false, false]);
+  });
+
+  it('starts every voice from a click (autoplay can be blocked before one)', () => {
+    const { mesh } = setup(1);
+    mesh.update(new Set([2, 3]), new Set([2, 3]));
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    mesh.resumeAudio();
+    expect(play).toHaveBeenCalledTimes(2);
+    play.mockRestore();
+  });
+
+  it('sends its ICE candidates with the link generation, and an end of candidates as null', async () => {
+    const { mesh, sent } = setup(1);
+    mesh.update(new Set([2]), new Set([2]));
+    const pc = FakePC.all[0]!;
+    await pc.onnegotiationneeded!();
+    const gen = (sent.find((m) => m.t === 'rtc' && m.data.kind === 'sdp') as { data: { gen: number } }).data.gen;
+    const onIce = pc.onicecandidate as (e: { candidate: { toJSON(): unknown } | null }) => void;
+    onIce({ candidate: { toJSON: () => ice } });
+    onIce({ candidate: null });
+    expect(sent.slice(-2)).toEqual([
+      { t: 'rtc', to: 2, data: { kind: 'ice', candidate: ice, gen } },
+      { t: 'rtc', to: 2, data: { kind: 'ice', candidate: null, gen } },
+    ]);
+  });
+
+  it('keeps candidates that come before the answer and adds them once it is in', async () => {
+    const { mesh, house } = setup(1);
+    mesh.update(new Set([2]), new Set([2]));
+    const pc = FakePC.all[0]!;
+    await pc.onnegotiationneeded!();
+    const add = vi.spyOn(pc, 'addIceCandidate');
+    await sig(house, 2, { kind: 'ice', candidate: ice });
+    await sig(house, 2, { kind: 'ice', candidate: null });
+    expect(add).not.toHaveBeenCalled();
+    await sig(house, 2, { kind: 'sdp', type: 'answer', sdp: 'v=0' });
+    expect(add).toHaveBeenCalledExactlyOnceWith(ice);
+  });
+
+  it('ignores an answer on a link it did not offer', async () => {
+    const { mesh, house } = setup(5);
+    mesh.update(new Set([2]), new Set([2]));
+    await sig(house, 2, { kind: 'sdp', type: 'offer', sdp: 'v=0' });
+    const pc = FakePC.all[0]!;
+    await sig(house, 2, { kind: 'sdp', type: 'answer', sdp: 'v=0' });
+    expect(pc.answerTries).toBe(0);
+    // and an offer from someone it may not hear is never answered
+    await sig(house, 7, { kind: 'sdp', type: 'offer', sdp: 'v=0' });
+    expect(FakePC.all).toHaveLength(1);
+  });
+
+  it('puts the incoming voice in its audio element, and the camera and screen in the remote list', () => {
+    const { mesh } = setup(1);
+    mesh.update(new Set([2]), new Set([2]));
+    const pc = FakePC.all[0]!;
+    const tx = pc.getTransceivers();
+    const onTrack = pc.ontrack as (e: { transceiver: unknown; track: unknown }) => void;
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    onTrack({ transceiver: tx[0], track: 'voice' });
+    onTrack({ transceiver: tx[1], track: 'camera' });
+    onTrack({ transceiver: tx[2], track: 'screen' });
+    expect((audios()[0]!.srcObject as unknown as { tracks: unknown[] }).tracks).toEqual(['voice']);
+    expect(play).toHaveBeenCalledOnce();
+    const r = mesh.remote.value.get(2)!;
+    expect((r.cam as unknown as { tracks: unknown[] }).tracks).toEqual(['camera']);
+    expect((r.screen as unknown as { tracks: unknown[] }).tracks).toEqual(['screen']);
+    pc.connectionState = 'connected';
+    (pc.onconnectionstatechange as () => void)();
+    expect(mesh.remote.value.get(2)?.connected).toBe(true);
+    play.mockRestore();
+  });
+
+  it('hands my microphone, camera and screen to every link when they change', () => {
+    const { mesh, media } = setup(1);
+    mesh.update(new Set([2, 3]), new Set([2, 3]));
+    const senders = FakePC.all.flatMap((pc) =>
+      (pc.getTransceivers() as { sender: { replaceTrack: (t: unknown) => Promise<void> } }[]).map((t) => t.sender),
+    );
+    const spies = senders.map((s) => vi.spyOn(s, 'replaceTrack'));
+    const mic = { kind: 'audio' };
+    const cam = { kind: 'video' };
+    Object.assign(media, { micTrack: mic, camTrack: cam, screenTrack: null });
+    (media as { onTracks?: () => void }).onTracks!();
+    // the screen sender holds no track and gets none: it is left alone
+    expect(spies.map((s) => s.mock.calls[0]?.[0] ?? 'untouched')).toEqual([
+      mic,
+      cam,
+      'untouched',
+      mic,
+      cam,
+      'untouched',
+    ]);
+  });
+
+  it('closes every link and leaves the page when the house is left', () => {
+    const { mesh, sent } = setup(1);
+    mesh.update(new Set([2, 3]), new Set([2, 3]));
+    const host = [...document.querySelectorAll('.rtc-audio')].at(-1)!;
+    sent.length = 0;
+    mesh.closeAll();
+    expect(FakePC.all.every((pc) => pc.closed)).toBe(true);
+    expect(sent.map((m) => m.t === 'rtc' && [m.to, m.data.kind])).toEqual([
+      [2, 'bye'],
+      [3, 'bye'],
+    ]);
+    expect(host.isConnected).toBe(false);
+    expect(mesh.remote.value.size).toBe(0);
+  });
+});

@@ -1,0 +1,281 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError, api, errorText } from '../src/lib/api';
+
+/** fetch answered from a queue; every request is kept as method, url and parsed body. */
+function fakeFetch() {
+  const calls: { method: string; url: string; body: unknown; init: RequestInit }[] = [];
+  const answers: (Response | Error)[] = [];
+  const fetch = vi.fn(async (url: string, init: RequestInit) => {
+    calls.push({
+      method: init.method ?? 'GET',
+      url,
+      body: typeof init.body === 'string' ? JSON.parse(init.body) : init.body,
+      init,
+    });
+    const a = answers.shift() ?? json({});
+    if (a instanceof Error) throw a;
+    return a;
+  });
+  vi.stubGlobal('fetch', fetch);
+  return { calls, answer: (...a: (Response | Error)[]) => answers.push(...a) };
+}
+const json = (data: unknown, status = 200) =>
+  new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+
+let f: ReturnType<typeof fakeFetch>;
+beforeEach(() => {
+  f = fakeFetch();
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe('api requests', () => {
+  it('sends GETs without a body and other methods as JSON, with the session cookie', async () => {
+    f.answer(json({ me: null }), json({ me: { id: 'u1' } }), json({ house: { id: 'h' } }));
+    expect(await api.me()).toBeNull();
+    const look = { skin: 0, hair: 0, style: 'short', shirt: 0, pattern: 'none' } as const;
+    expect(await api.saveMe('ต้น', look)).toEqual({ id: 'u1' });
+    await api.renameHouse('abc', 'บ้านใหม่');
+    const [get, post, patch] = f.calls;
+    expect(get).toMatchObject({ method: 'GET', url: '/api/me', body: undefined });
+    expect(get!.init).toMatchObject({ credentials: 'same-origin', headers: undefined });
+    expect(post).toMatchObject({ method: 'POST', url: '/api/me', body: { name: 'ต้น', look } });
+    expect(post!.init.headers).toEqual({ 'Content-Type': 'application/json' });
+    expect(patch).toMatchObject({ method: 'PATCH', url: '/api/houses/abc', body: { name: 'บ้านใหม่' } });
+  });
+
+  it('sends an empty object for a POST without a body', async () => {
+    await api.logout();
+    expect(f.calls[0]).toMatchObject({ method: 'POST', url: '/api/logout', body: {} });
+  });
+
+  it('turns failures into ApiError with the server code, the HTTP status, or "network"', async () => {
+    f.answer(json({ error: 'not_member' }, 403));
+    const e1 = await api.house('h1').catch((e: unknown) => e);
+    expect(e1).toBeInstanceOf(ApiError);
+    expect(e1).toMatchObject({ status: 403, code: 'not_member' });
+
+    f.answer(new Response('<html>oops</html>', { status: 502 }));
+    expect(await api.bank('h1').catch((e: unknown) => e)).toMatchObject({ status: 502, code: 'http_502' });
+
+    f.answer(new TypeError('Failed to fetch'));
+    expect(await api.league('h1').catch((e: unknown) => e)).toMatchObject({ status: 0, code: 'network' });
+  });
+
+  it('takes an OK answer that is not JSON as an empty object', async () => {
+    f.answer(new Response('', { status: 200 }));
+    expect(await api.leave('h1')).toEqual({});
+  });
+
+  it('puts escaped ids in the house paths', async () => {
+    await api.house('a/b?c');
+    expect(f.calls[0]!.url).toBe('/api/houses/a%2Fb%3Fc');
+  });
+});
+
+describe('api calls', () => {
+  // [call, method, url, body sent, server answer, what the call gives back]
+  const cases: [() => Promise<unknown>, string, string, unknown, unknown, unknown][] = [
+    [() => api.deleteAccount(), 'POST', '/api/me/delete', {}, { ok: true }, { ok: true }],
+    [() => api.links(), 'GET', '/api/me/links', undefined, { links: [{ id: 'l1' }] }, [{ id: 'l1' }]],
+    [() => api.unlink('l1'), 'POST', '/api/me/links/l1/delete', {}, { ok: true, left: 1 }, { ok: true, left: 1 }],
+    [() => api.about(), 'GET', '/api/about', undefined, { app: 'x', contact: null }, { app: 'x', contact: null }],
+    [() => api.createHouse('บ้าน'), 'POST', '/api/houses', { name: 'บ้าน' }, { house: { id: 'h' } }, { id: 'h' }],
+    [() => api.join('h', 'inv'), 'POST', '/api/houses/h/join', { invite: 'inv' }, { house: { id: 'h' } }, { id: 'h' }],
+    [
+      () => api.invite('h'),
+      'POST',
+      '/api/houses/h/invite',
+      { days: 7 },
+      { invite: 'i', url: 'u' },
+      { invite: 'i', url: 'u' },
+    ],
+    [() => api.invite('h', 1), 'POST', '/api/houses/h/invite', { days: 1 }, {}, {}],
+    [() => api.forgetMe('h'), 'POST', '/api/houses/h/forget-me', {}, { ok: true, files: 2 }, { ok: true, files: 2 }],
+    [() => api.transferHouse('h', 'u2'), 'POST', '/api/houses/h/transfer', { to: 'u2' }, {}, {}],
+    [() => api.deleteHouse('h', 'บ้าน'), 'POST', '/api/houses/h/delete', { name: 'บ้าน' }, {}, {}],
+    [() => api.kick('h', 'u2'), 'POST', '/api/houses/h/members/u2/kick', {}, {}, {}],
+    [() => api.setRole('h', 'u2', 'mod'), 'POST', '/api/houses/h/members/u2/role', { role: 'mod' }, {}, {}],
+    [
+      () => api.ice('h'),
+      'GET',
+      '/api/houses/h/ice',
+      undefined,
+      { iceServers: [{ urls: 'stun:x' }] },
+      [{ urls: 'stun:x' }],
+    ],
+    [() => api.salary('h'), 'POST', '/api/houses/h/bank/salary', {}, { balance: 5 }, { balance: 5 }],
+    [
+      () => api.transfer('h', 'u2', 50, 'k1', 'ค่าข้าว'),
+      'POST',
+      '/api/houses/h/bank/transfer',
+      { to: 'u2', amount: 50, key: 'k1', memo: 'ค่าข้าว' },
+      { balance: 1 },
+      { balance: 1 },
+    ],
+    [() => api.league('h'), 'GET', '/api/houses/h/league', undefined, { league: [] }, []],
+    [() => api.loans('h'), 'GET', '/api/houses/h/loans', undefined, { loans: [], now: 9 }, { loans: [], now: 9 }],
+    [
+      () => api.offerLoan('h', 'u2', 100, 3, 'k2'),
+      'POST',
+      '/api/houses/h/loans',
+      { to: 'u2', amount: 100, days: 3, key: 'k2' },
+      { loan: { id: 'L' } },
+      { id: 'L' },
+    ],
+    [
+      () => api.loanStep('h', 'a/b', 'nudge'),
+      'POST',
+      '/api/houses/h/loans/a%2Fb/nudge',
+      {},
+      { loan: {} },
+      { loan: {} },
+    ],
+    [
+      () => api.repayLoan('h', 'L1', 20, 'k3'),
+      'POST',
+      '/api/houses/h/loans/L1/repay',
+      { amount: 20, key: 'k3' },
+      { loan: {}, balance: 3 },
+      { loan: {}, balance: 3 },
+    ],
+    [
+      () => api.providers(),
+      'GET',
+      '/api/auth/providers',
+      undefined,
+      { google: true, line: false },
+      { google: true, line: false },
+    ],
+    [
+      () => api.line('h'),
+      'GET',
+      '/api/houses/h/line',
+      undefined,
+      { enabled: true, linked: false },
+      { enabled: true, linked: false },
+    ],
+    [
+      () => api.lineLink('h'),
+      'POST',
+      '/api/houses/h/line/link',
+      {},
+      { code: 'c', expiresInMin: 5 },
+      { code: 'c', expiresInMin: 5 },
+    ],
+    [() => api.lineUnlink('h'), 'POST', '/api/houses/h/line/unlink', {}, {}, {}],
+    [() => api.pushInfo('h'), 'GET', '/api/houses/h/push', undefined, { on: true, key: 'K' }, { on: true, key: 'K' }],
+    [
+      () => api.pushOn('h', { endpoint: 'https://p/x', keys: { p256dh: 'p', auth: 'a' } }),
+      'POST',
+      '/api/houses/h/push',
+      { endpoint: 'https://p/x', keys: { p256dh: 'p', auth: 'a' } },
+      {},
+      {},
+    ],
+    [() => api.pushOff('h', 'https://p/x'), 'POST', '/api/houses/h/push/delete', { endpoint: 'https://p/x' }, {}, {}],
+    [() => api.pushTest('h', 'https://p/x'), 'POST', '/api/houses/h/push/test', { endpoint: 'https://p/x' }, {}, {}],
+    [
+      () => api.musicLookup('h', 'a&b'),
+      'GET',
+      '/api/houses/h/music/lookup?v=a%26b',
+      undefined,
+      { video: { vid: 'v' } },
+      { vid: 'v' },
+    ],
+    [
+      () => api.musicSearch('h', 'ลูกทุ่ง 2'),
+      'GET',
+      '/api/houses/h/music/search?q=%E0%B8%A5%E0%B8%B9%E0%B8%81%E0%B8%97%E0%B8%B8%E0%B9%88%E0%B8%87%202',
+      undefined,
+      { on: true, results: [] },
+      { on: true, results: [] },
+    ],
+    [() => api.files('h'), 'GET', '/api/houses/h/files', undefined, { files: [], used: 0 }, { files: [], used: 0 }],
+    [() => api.deleteFile('h', 'f1'), 'POST', '/api/houses/h/files/f1/delete', {}, {}, {}],
+    [
+      () => api.addTable('h', 'pokdeng', 'วงใหม่', { buyIn: 100 }),
+      'POST',
+      '/api/houses/h/tables',
+      { game: 'pokdeng', name: 'วงใหม่', rules: { buyIn: 100 } },
+      { table: { id: 'pok-2' } },
+      { id: 'pok-2' },
+    ],
+    [
+      () => api.editTable('h', 'pok-2', { name: 'x' }),
+      'POST',
+      '/api/houses/h/tables/pok-2',
+      { name: 'x' },
+      { table: { id: 'pok-2' }, pending: true },
+      { table: { id: 'pok-2' }, pending: true },
+    ],
+    [() => api.removeTable('h', 'pok-2'), 'POST', '/api/houses/h/tables/pok-2/delete', {}, {}, {}],
+    [
+      () => api.rounds('h', 'pok-2'),
+      'GET',
+      '/api/houses/h/tables/pok-2/rounds?limit=20',
+      undefined,
+      { rounds: [{ n: 1 }] },
+      [{ n: 1 }],
+    ],
+  ];
+
+  it.each(cases.map((c) => [`${c[1]} ${c[2]}`, ...c] as const))(
+    '%s',
+    async (_n, call, method, url, body, answer, result) => {
+      f.answer(json(answer));
+      expect(await call()).toEqual(result);
+      expect(f.calls).toHaveLength(1);
+      expect(f.calls[0]).toMatchObject({ method, url, body });
+    },
+  );
+
+  it('builds file links for viewing and downloading', () => {
+    expect(api.fileUrl('h', 'f1')).toBe('/api/houses/h/files/f1');
+    expect(api.fileUrl('h', 'f1', true)).toBe('/api/houses/h/files/f1?dl=1');
+  });
+});
+
+describe('api uploads', () => {
+  it('sends the file as raw bytes with its name, type and place in the query', async () => {
+    const file = new File(['hello'], 'รูป 1.png', { type: 'image/png' });
+    const shared = { id: 'f1', name: 'รูป 1.png' };
+    f.answer(json({ file: shared }));
+    expect(await api.upload('h', file, { ch: 3, parent: 7 })).toEqual(shared);
+    const c = f.calls[0]!;
+    expect(c.method).toBe('POST');
+    expect(c.body).toBe(file);
+    expect(c.init.headers).toEqual({ 'Content-Type': 'application/octet-stream' });
+    const u = new URL(c.url, 'http://x');
+    expect(u.pathname).toBe('/api/houses/h/files');
+    expect(Object.fromEntries(u.searchParams)).toEqual({ name: 'รูป 1.png', type: 'image/png', ch: '3', parent: '7' });
+  });
+
+  it('names a nameless, typeless file and leaves out a missing place', async () => {
+    f.answer(json({ file: { id: 'f2' } }));
+    await api.upload('h', new File([new Uint8Array(3)], ''));
+    const u = new URL(f.calls[0]!.url, 'http://x');
+    expect(Object.fromEntries(u.searchParams)).toEqual({ name: 'file', type: 'application/octet-stream' });
+  });
+
+  it('fails with the server code, an HTTP code when no file came back, or "network"', async () => {
+    const file = new File(['x'], 'a.txt', { type: 'text/plain' });
+    f.answer(json({ error: 'quota_full' }, 413));
+    expect(await api.upload('h', file).catch((e: unknown) => e)).toMatchObject({ status: 413, code: 'quota_full' });
+    f.answer(json({}));
+    expect(await api.upload('h', file).catch((e: unknown) => e)).toMatchObject({ status: 200, code: 'http_200' });
+    f.answer(new TypeError('offline'));
+    expect(await api.upload('h', file).catch((e: unknown) => e)).toMatchObject({ status: 0, code: 'network' });
+  });
+});
+
+describe('error text', () => {
+  it('words known server codes in Thai and passes anything else through', () => {
+    expect(errorText(new ApiError(403, 'not_member'))).toBe('ยังไม่ได้เป็นสมาชิกบ้านนี้ ต้องมีลิงก์ชวนจากคนในบ้าน');
+    expect(errorText(new ApiError(0, 'network'))).toBe('ต่อเน็ตไม่ได้ ลองใหม่อีกครั้ง');
+    expect(errorText(new ApiError(400, 'loan_pair_limit'))).toMatch(/^ยืมกันค้างอยู่ครบ \d+ รายการแล้ว/);
+    expect(errorText(new ApiError(418, 'teapot'))).toBe('teapot');
+    expect(errorText(new Error('พัง'))).toBe('พัง');
+    expect(errorText('plain')).toBe('plain');
+    expect(errorText(404)).toBe('404');
+  });
+});

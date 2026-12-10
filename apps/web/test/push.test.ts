@@ -1,0 +1,291 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { api } from '../src/lib/api';
+import {
+  b64urlBytes,
+  endPush,
+  PushError,
+  pushAsked,
+  pushHouses,
+  pushInfo,
+  pushSupport,
+  refreshPush,
+  sameKey,
+  testPush,
+  turnOffPush,
+  turnOnPush,
+} from '../src/lib/push';
+
+/*
+ * Web Push in the page (ADR 0019), against a stand-in browser: a service worker registration with a push manager,
+ * the Notification permission, and the house API (spied, so nothing goes out).
+ */
+
+/** Base64url of the bytes 1..65 (a P-256 point is 65 bytes). */
+const bytesKey = (seed: number) => Uint8Array.from({ length: 65 }, (_, i) => (i + seed) % 256);
+const b64url = (b: Uint8Array) =>
+  btoa(String.fromCharCode(...b))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replace(/=+$/, '');
+const KEY = b64url(bytesKey(1));
+const OTHER = b64url(bytesKey(7));
+
+class FakeSub {
+  unsubscribed = false;
+  constructor(
+    readonly endpoint: string,
+    key: string | null,
+  ) {
+    this.options = { applicationServerKey: key ? b64urlBytes(key).buffer : null };
+  }
+  options: { applicationServerKey: ArrayBuffer | null };
+  async unsubscribe() {
+    this.unsubscribed = true;
+    return true;
+  }
+  toJSON() {
+    return { endpoint: this.endpoint, keys: { p256dh: 'p', auth: 'a' } };
+  }
+}
+
+function browser(opts: { sub?: FakeSub | null; permission?: NotificationPermission; pushManager?: boolean } = {}) {
+  let current = opts.sub ?? null;
+  const subscribe = vi.fn(async (o: { applicationServerKey: Uint8Array }) => {
+    current = new FakeSub('https://push.example/new', b64url(o.applicationServerKey));
+    return current;
+  });
+  const pushManager = { getSubscription: async () => current, subscribe };
+  Object.defineProperty(navigator, 'serviceWorker', {
+    configurable: true,
+    value: { ready: Promise.resolve(opts.pushManager === false ? {} : { pushManager }) },
+  });
+  vi.stubGlobal('PushManager', class {});
+  const requestPermission = vi.fn(async () => opts.permission ?? 'granted');
+  vi.stubGlobal('Notification', { permission: opts.permission ?? 'granted', requestPermission });
+  return { subscribe, requestPermission, current: () => current };
+}
+
+function spyApi(info: { on: boolean; key: string | null } = { on: true, key: KEY }) {
+  return {
+    info: vi.spyOn(api, 'pushInfo').mockResolvedValue(info),
+    on: vi.spyOn(api, 'pushOn').mockResolvedValue({}),
+    off: vi.spyOn(api, 'pushOff').mockResolvedValue({}),
+    test: vi.spyOn(api, 'pushTest').mockResolvedValue({}),
+  };
+}
+
+let houseN = 0;
+/** pushInfo is asked once per house while the page is open: a fresh id per test keeps them apart. */
+const freshHouse = () => `h${String(++houseN).padStart(9, '0')}`;
+
+beforeEach(() => localStorage.clear());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+  for (const k of ['serviceWorker', 'userAgent', 'platform', 'maxTouchPoints', 'standalone'])
+    delete (navigator as unknown as Record<string, unknown>)[k];
+});
+
+describe('push support', () => {
+  const as = (props: Record<string, unknown>) => {
+    for (const [k, value] of Object.entries(props)) Object.defineProperty(navigator, k, { configurable: true, value });
+  };
+
+  it('says none without a service worker, push manager or notifications, blocked when denied, else ok', () => {
+    expect(pushSupport()).toBe('none');
+    browser();
+    expect(pushSupport()).toBe('ok');
+    vi.stubGlobal('Notification', { permission: 'denied' });
+    expect(pushSupport()).toBe('blocked');
+  });
+
+  it('on iPhone and iPad needs the site opened from the home screen', () => {
+    browser();
+    as({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)' });
+    expect(pushSupport()).toBe('ios');
+    as({ standalone: true });
+    expect(pushSupport()).toBe('ok');
+    // iPadOS calls itself a Mac with a touch screen
+    as({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', platform: 'MacIntel', maxTouchPoints: 5 });
+    delete (navigator as unknown as Record<string, unknown>).standalone;
+    expect(pushSupport()).toBe('ios');
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(display-mode: standalone)' }));
+    expect(pushSupport()).toBe('ok');
+    // a real Mac has no touch screen
+    vi.unstubAllGlobals();
+    browser();
+    as({ maxTouchPoints: 0 });
+    expect(pushSupport()).toBe('ok');
+  });
+});
+
+describe('push keys', () => {
+  it('decodes base64url with and without padding', () => {
+    expect([...b64urlBytes('AQID')]).toEqual([1, 2, 3]);
+    expect([...b64urlBytes('-_8')]).toEqual([0xfb, 0xff]);
+    expect([...b64urlBytes('AQ')]).toEqual([1]);
+    expect(b64urlBytes(KEY)).toEqual(bytesKey(1));
+  });
+
+  it('knows whether a subscription was made with the server key', () => {
+    const sub = (key: string | null) => new FakeSub('https://push.example/x', key) as unknown as PushSubscription;
+    expect(sameKey(sub(KEY), KEY)).toBe(true);
+    expect(sameKey(sub(OTHER), KEY)).toBe(false);
+    expect(sameKey(sub(b64url(bytesKey(1).slice(0, 64))), KEY)).toBe(false);
+    // the browser does not say: take it as the same
+    expect(sameKey(sub(null), KEY)).toBe(true);
+  });
+});
+
+describe('push info', () => {
+  it('asks the house once, and again after a failure (which counts as off)', async () => {
+    const h = freshHouse();
+    const info = vi.spyOn(api, 'pushInfo').mockRejectedValueOnce(new Error('offline'));
+    expect(await pushInfo(h)).toEqual({ on: false, key: null });
+    info.mockResolvedValue({ on: true, key: KEY });
+    expect(await pushInfo(h)).toEqual({ on: true, key: KEY });
+    expect(await pushInfo(h)).toEqual({ on: true, key: KEY });
+    expect(info).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('turning push on and off', () => {
+  it('subscribes with the server key, hands the subscription to the house and remembers the house', async () => {
+    const h = freshHouse();
+    const b = browser();
+    const a = spyApi();
+    await turnOnPush(h);
+    expect(b.requestPermission).toHaveBeenCalledOnce();
+    expect(b.subscribe).toHaveBeenCalledWith({ userVisibleOnly: true, applicationServerKey: b64urlBytes(KEY) });
+    expect(a.on).toHaveBeenCalledWith(h, { endpoint: 'https://push.example/new', keys: { p256dh: 'p', auth: 'a' } });
+    expect(pushHouses()).toEqual([h]);
+    expect(pushAsked(h)).toBe(true);
+    // turning it on again does not list the house twice
+    await turnOnPush(h);
+    expect(pushHouses()).toEqual([h]);
+    expect(b.subscribe).toHaveBeenCalledOnce();
+  });
+
+  it('replaces a subscription made with an old server key', async () => {
+    const old = new FakeSub('https://push.example/old', OTHER);
+    const b = browser({ sub: old });
+    spyApi();
+    await turnOnPush(freshHouse());
+    expect(old.unsubscribed).toBe(true);
+    expect(b.subscribe).toHaveBeenCalledOnce();
+    expect(b.current()?.endpoint).toBe('https://push.example/new');
+  });
+
+  it('explains why it cannot be turned on', async () => {
+    browser({ permission: 'denied' });
+    spyApi();
+    await expect(turnOnPush(freshHouse())).rejects.toThrow('เบราว์เซอร์บล็อกการแจ้งเตือน');
+    browser({ permission: 'default' });
+    await expect(turnOnPush(freshHouse())).rejects.toThrow('ยังไม่ได้อนุญาตให้แจ้งเตือน');
+    browser();
+    vi.spyOn(api, 'pushInfo').mockResolvedValue({ on: false, key: null });
+    await expect(turnOnPush(freshHouse())).rejects.toThrow('เว็บนี้ยังไม่ได้เปิดระบบแจ้งเตือน');
+    expect(pushHouses()).toEqual([]);
+  });
+
+  it('says this browser cannot be notified when there is no push manager or subscribing fails', async () => {
+    browser({ pushManager: false });
+    const a = spyApi();
+    const err = await turnOnPush(freshHouse()).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PushError);
+    expect((err as Error).message).toMatch(/^เบราว์เซอร์นี้รับแจ้งเตือนไม่ได้/);
+    const b = browser();
+    b.subscribe.mockRejectedValueOnce(new DOMException('no push service', 'AbortError'));
+    await expect(turnOnPush(freshHouse())).rejects.toBeInstanceOf(PushError);
+    expect(a.on).not.toHaveBeenCalled();
+    expect(pushHouses()).toEqual([]);
+  });
+
+  it('turning off tells the house, and ends the subscription only when no house uses it', async () => {
+    const [h1, h2] = [freshHouse(), freshHouse()];
+    const sub = new FakeSub('https://push.example/s', KEY);
+    browser({ sub });
+    const a = spyApi();
+    localStorage.setItem('tw-push', JSON.stringify([h1, h2]));
+    await turnOffPush(h1);
+    expect(a.off).toHaveBeenCalledWith(h1, 'https://push.example/s');
+    expect(pushHouses()).toEqual([h2]);
+    expect(sub.unsubscribed).toBe(false);
+    await turnOffPush(h2);
+    expect(pushHouses()).toEqual([]);
+    expect(sub.unsubscribed).toBe(true);
+  });
+
+  it('turning off with no subscription only forgets the house', async () => {
+    const h = freshHouse();
+    browser();
+    const a = spyApi();
+    localStorage.setItem('tw-push', JSON.stringify([h]));
+    await turnOffPush(h);
+    expect(a.off).not.toHaveBeenCalled();
+    expect(pushAsked(h)).toBe(false);
+  });
+
+  it('a test push goes to this browser, and fails without a subscription', async () => {
+    const h = freshHouse();
+    browser();
+    const a = spyApi();
+    await expect(testPush(h)).rejects.toBeInstanceOf(PushError);
+    browser({ sub: new FakeSub('https://push.example/t', KEY) });
+    await testPush(h);
+    expect(a.test).toHaveBeenCalledWith(h, 'https://push.example/t');
+  });
+
+  it('erasing everything ends the subscription', async () => {
+    const sub = new FakeSub('https://push.example/e', KEY);
+    browser({ sub });
+    await endPush();
+    expect(sub.unsubscribed).toBe(true);
+    // no service worker at all: nothing to do
+    delete (navigator as unknown as Record<string, unknown>).serviceWorker;
+    await expect(endPush()).resolves.toBeUndefined();
+  });
+});
+
+describe('refreshing push when a house opens', () => {
+  it('hands the house the current subscription again only where it was turned on and allowed', async () => {
+    const h = freshHouse();
+    const b = browser({ sub: new FakeSub('https://push.example/r', KEY) });
+    const a = spyApi();
+    expect(await refreshPush(h)).toBe(false);
+    localStorage.setItem('tw-push', JSON.stringify([h]));
+    expect(await refreshPush(h)).toBe(true);
+    expect(a.on).toHaveBeenCalledWith(h, expect.objectContaining({ endpoint: 'https://push.example/r' }));
+    expect(b.subscribe).not.toHaveBeenCalled();
+
+    vi.stubGlobal('Notification', { permission: 'default' });
+    expect(await refreshPush(h)).toBe(false);
+    expect(a.on).toHaveBeenCalledOnce();
+  });
+
+  it('is off when the house has push turned off', async () => {
+    const h = freshHouse();
+    browser();
+    const a = spyApi({ on: false, key: null });
+    localStorage.setItem('tw-push', JSON.stringify([h]));
+    expect(await refreshPush(h)).toBe(false);
+    expect(a.on).not.toHaveBeenCalled();
+  });
+
+  it('gives up waiting for a service worker that never gets ready (the dev server registers none)', async () => {
+    vi.useFakeTimers();
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { ready: new Promise(() => {}) } });
+    const a = spyApi();
+    const h = freshHouse();
+    const done = testPush(h).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(5999);
+    let settled = false;
+    void done.then(() => (settled = true));
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await done).toBeInstanceOf(PushError);
+    expect(a.test).not.toHaveBeenCalled();
+  });
+});
