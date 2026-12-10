@@ -51,6 +51,18 @@ describe('painting plots in flat colours (no atlas)', () => {
     expect(ctxOf(cv).painted()).toBe(160 * 160);
   });
 
+  it("fills a corridor's tiles inside the plot with the corridor's floor colour, and ignores the part outside", () => {
+    // the plot's left column, which the room does not reach, running on past the bottom of the plot
+    const corridor = { id: 3, x: -10, y: 0, w: 1, h: 14, floor: 4 };
+    const withCorridor: Layout = { ...layout, corridors: [corridor] };
+    const [painted] = paintPlots(withCorridor, derive(withCorridor), null);
+    for (let ty = 0; ty < plot.h; ty++) expect(at(painted!.cv, -10, ty)).toBe(floorStyle(4).flat);
+    expect([painted!.cv.width, painted!.cv.height]).toEqual([160, 160]);
+    // without the corridor that column is lawn
+    const [lawn] = paintPlots(layout, derive(layout), null);
+    expect(at(lawn!.cv, -10, 0)).not.toBe(floorStyle(4).flat);
+  });
+
   it("fills every floor tile of the room with the room's floor colour", () => {
     const inner = geo.rooms[0]!.inner;
     for (let ty = inner.y; ty < inner.y + inner.h; ty++)
@@ -166,6 +178,15 @@ describe('painting plots from the atlas', () => {
     const order = (tx: number, ty: number) => d.findIndex((a) => a[4] === tx * TILE && a[5] === ty * TILE);
     expect(order(-9, 1)).toBeGreaterThan(order(-9, 2));
     expect(order(-9, 1)).toBeGreaterThan(order(-9, 5));
+  });
+
+  it('paints no doorway outside the plot it is painting', () => {
+    const outside = { ...geo, holes: new Map([...geo.holes, ['5,5', -1]]) } as Derived;
+    const [art] = paintPlots(lay, outside, fakeImg);
+    const at55 = ctxOf(art!.cv).calls.filter(
+      (c) => c.op === 'drawImage' && c.args[5] === 5 * TILE && c.args[6] === 5 * TILE,
+    );
+    expect(at55).toEqual([]);
   });
 
   it("shows a door opened by hand with the room's floor, and the face under the room from its north wall pieces", () => {

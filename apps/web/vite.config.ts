@@ -106,5 +106,19 @@ export default defineConfig({
     proxy: { '/api': { target: 'http://127.0.0.1:8787', ws: true } },
   },
   plugins: [noPilotFilesInBuild(), pwa(), devIcons(), devPilotFiles()],
-  test: { environment: 'happy-dom', include: ['test/**/*.test.{ts,tsx}'], setupFiles: ['test/setup.ts'] },
+  test: {
+    environment: 'happy-dom',
+    include: ['test/**/*.test.{ts,tsx}'],
+    setupFiles: ['test/setup.ts'],
+    coverage: {
+      provider: 'v8',
+      include: ['src/**'],
+      // The design pilot pages are dev tools that never ship; .d.ts files hold no code.
+      exclude: ['**/*pilot*', '**/*.d.ts'],
+      // Unit tests cover the logic (lib/, world/ layout and tools, board marks, art helpers). The screens (.tsx) and the
+      // canvas engine are covered by the Playwright e2e specs instead, so this total stays low. The thresholds sit just
+      // under today's numbers so coverage can only go up: raise them when it does.
+      thresholds: { lines: 23, statements: 24, branches: 16, functions: 18 },
+    },
+  },
 });
