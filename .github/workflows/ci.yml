@@ -32,6 +32,18 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # This repository is public and its images come from the private tangwong-art (LimeZu art may not be
+      # redistributed), so no image may be committed here. .gitignore keeps them out by accident; this catches `git add -f`.
+      # An image made for this repository goes on purpose into .github/allowed-images.txt.
+      - name: No images are committed
+        run: |
+          allowed="$(grep -v '^#' .github/allowed-images.txt | sed '/^$/d' || true)"
+          found="$(git ls-files | grep -iE '\.(png|webp|jpe?g|gif|ico|avif|bmp|tiff?)$' | grep -vxF -e "${allowed:-//none//}" || true)"
+          if [ -n "$found" ]; then
+            echo "::error title=Image committed::Images belong in biggo-analytics/tangwong-art (docs/ASSET_LICENSES.md):"
+            echo "$found"
+            exit 1
+          fi
       # The pixel art lives in the private repo tangwong-art. Without ART_DEPLOY_KEY this step fails (fork pull requests cannot build).
       - uses: ./.github/actions/art
         with:
@@ -103,8 +115,17 @@ jobs:
       # GitHub's Ubuntu runners ship Google Chrome (project "chrome"). WebKit, Safari's engine, is installed here.
       - run: pnpm --filter @tangwong/web exec playwright install --with-deps webkit
       - run: pnpm e2e --shard=${{ matrix.shard }}/4
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      # This repository is public, so anyone can download its artifacts. A Playwright trace keeps every file the page
+      # loaded, the LimeZu art included, and that art may not be redistributed (docs/ASSET_LICENSES.md). Drop the loaded
+      # images (resources/<sha1>.png) and keep the rest: actions, console, network list, screencast. If that fails or
+      # an image is still left anywhere, upload nothing rather than the art.
+      - name: Remove the art from the traces
+        id: strip
         if: failure() || cancelled()
+        working-directory: apps/web
+        run: node ../../scripts/strip-traces.mjs test-results || { rm -rf test-results; exit 1; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: (failure() || cancelled()) && steps.strip.outcome == 'success'
         with:
           name: playwright-traces-${{ matrix.shard }}
           path: apps/web/test-results

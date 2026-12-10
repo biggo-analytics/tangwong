@@ -1,0 +1,4 @@
+# Files under public/ that Wrangler must never upload (https://developers.cloudflare.com/workers/static-assets/binding/#ignoring-assets).
+# Pilot images are LimeZu sheets as bought and may not be handed out (docs/ASSET_LICENSES.md); vite.config.ts
+# already drops them from the build, this is the second guard.
+_pilot

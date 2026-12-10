@@ -4,11 +4,15 @@
 
 ### Reporting a vulnerability
 
-**Do not open a public issue.** Report it privately in this repository under [Security → Advisories → Report a vulnerability](https://github.com/biggo-analytics/tangwong/security/advisories/new). You can also use the contact on the app's [/privacy](https://tangwong.biggo-analytics.dev/privacy) page.
+**Do not open a public issue.** Report it privately in this repository under [Security → Advisories → Report a vulnerability](https://github.com/biggo-analytics/tangwong/security/advisories/new). You can also email [info@biggo-analytics.com](mailto:info@biggo-analytics.com).
 
 - Tell us what you found, how to reproduce it, and what it affects.
 - If you can, do not test against other people's houses or data on production. Use your own machine (`pnpm start`) or the preview of a pull request.
 - A maintainer will acknowledge your report within a few days. We fix the issue in the advisory's private fork, then publish the advisory after the fix is deployed, with credit to you if you want it.
+
+### Supported versions
+
+There are no versioned releases to support side by side: only the latest `main`, which is what runs in production, gets security fixes. Self-hosted copies should update from `main`.
 
 ### Scope
 
@@ -61,7 +65,7 @@ The rest of this page is in Thai.
 ## รายงานช่องโหว่
 
 **อย่าเปิด issue สาธารณะ** แจ้งแบบส่วนตัวที่ [Security → Report a vulnerability](https://github.com/biggo-analytics/tangwong/security/advisories/new) ของ repo นี้
-(หรือช่องทางติดต่อในหน้า [/privacy](https://tangwong.biggo-analytics.dev/privacy))
+(หรืออีเมล [info@biggo-analytics.com](mailto:info@biggo-analytics.com))
 
 - บอกว่าเจออะไร ทำซ้ำยังไง และกระทบอะไร · ถ้าเป็นไปได้ อย่าทดสอบกับบ้านหรือข้อมูลของคนอื่นบน production ใช้เครื่องตัวเอง (`pnpm start`) หรือ preview ของ PR
 - maintainer จะตอบรับภายในไม่กี่วัน แก้ใน fork ส่วนตัวของ advisory แล้วเปิดเผยพร้อมให้เครดิต (ถ้าต้องการ) หลัง deploy ตัวแก้แล้ว

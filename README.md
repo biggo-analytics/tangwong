@@ -421,7 +421,7 @@ Clients only ever receive their own hand. Tests assert that no other player's ca
 
 - **No real money**: chips only, with no top-up, cash-out or settlement in baht. Any future monetisation is limited to cosmetics or subscriptions.
 - **No gambling games**: the app does not include games such as Hi-Lo, Tua, Fish-Prawn-Crab, Baccarat or slots, and the UI never uses casino or betting vocabulary.
-- **Original assets only**: all graphics and sounds are drawn or synthesised in code. Any third-party asset must be CC0 or properly licensed and recorded in [`docs/ASSET_LICENSES.md`](docs/ASSET_LICENSES.md).
+- **Licensed assets, recorded**: sounds, cards and much of the UI art are drawn or synthesised in code. The house, room, decor and character art comes from LimeZu's purchased pixel-art packs, which may be used in the game but not redistributed, so those images live in a private repository and are not part of this one. Every asset that is not the project's own is recorded in [`docs/ASSET_LICENSES.md`](docs/ASSET_LICENSES.md), and none may be committed here.
 - **Inspired, not copied**: other virtual-office products were studied for features and UX only. No code, sprites, tilesets, sounds, text, logos or branding were copied.
 - Documentation for the team is written in Thai with English technical terms. Code, file names and commit messages are in English.
 
@@ -496,6 +496,11 @@ Please follow the [code of conduct](CODE_OF_CONDUCT.md), and report security iss
 
 ## License
 
-[MIT](LICENSE). This covers the code and the project's own pixel art, sounds and word list, which are all made in this repository.
+[MIT](LICENSE). This covers the code in this repository and what it draws or synthesises itself: the pixel art drawn in code, the sounds and the word list.
+
+**Not covered by the MIT license**, and not in this repository (see [`NOTICE.md`](NOTICE.md) and [`docs/ASSET_LICENSES.md`](docs/ASSET_LICENSES.md)):
+
+- The LimeZu pixel art ("Modern Interiors" and related packs, [limezu.itch.io](https://limezu.itch.io)): house, rooms, decor, doors and character parts, and the app icons built from them. It is licensed to the project's operator for use in the game and may not be redistributed. A copy of this repository builds without it only once you supply your own art at the same paths.
+- The chess pieces, used with the artist's permission, and the trees, the owner's own art: not released under MIT.
 
 The web fonts (Anuphan, Kanit, Pixelify Sans) are loaded from Google Fonts under the SIL Open Font License 1.1 and are not part of this repository. See [`docs/ASSET_LICENSES.md`](docs/ASSET_LICENSES.md).

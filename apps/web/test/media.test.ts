@@ -1,0 +1,313 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LocalMedia } from '../src/lib/media';
+import { toasts } from '../src/lib/store';
+
+/*
+ * The local microphone, camera and screen against a stand-in browser: getUserMedia / getDisplayMedia give fake
+ * streams, and an AudioContext whose analyser reports whatever sample the test sets (for the level meter).
+ */
+
+class FakeTrack extends EventTarget {
+  enabled = true;
+  readyState: 'live' | 'ended' = 'live';
+  contentHint = '';
+  constructor(readonly kind: 'audio' | 'video') {
+    super();
+  }
+  stop() {
+    this.readyState = 'ended';
+  }
+}
+class FakeStream {
+  constructor(readonly tracks: FakeTrack[]) {}
+  getAudioTracks() {
+    return this.tracks.filter((t) => t.kind === 'audio');
+  }
+  getVideoTracks() {
+    return this.tracks.filter((t) => t.kind === 'video');
+  }
+}
+/** The analyser reads this sample (128 is silence). */
+let sample = 128;
+class FakeCtx {
+  static all: FakeCtx[] = [];
+  closed = false;
+  constructor() {
+    FakeCtx.all.push(this);
+  }
+  createAnalyser() {
+    return { fftSize: 0, getByteTimeDomainData: (b: Uint8Array) => b.fill(sample) };
+  }
+  createMediaStreamSource() {
+    return { connect() {}, disconnect() {} };
+  }
+  async resume() {}
+  async close() {
+    this.closed = true;
+  }
+}
+
+const denied = (name: string) => new DOMException('no', name);
+
+function devices() {
+  const asked: MediaStreamConstraints[] = [];
+  const opened: FakeTrack[] = [];
+  const open = (kind: 'audio' | 'video') => {
+    const t = new FakeTrack(kind);
+    opened.push(t);
+    return new FakeStream([t]);
+  };
+  const getUserMedia = vi.fn(async (c: MediaStreamConstraints) => {
+    asked.push(c);
+    return open(c.audio ? 'audio' : 'video');
+  });
+  const getDisplayMedia = vi.fn(async (c: MediaStreamConstraints) => {
+    asked.push(c);
+    return open('video');
+  });
+  const enumerateDevices = vi.fn(async () => [{ kind: 'audioinput', deviceId: 'm1', label: 'Mic' }]);
+  Object.defineProperty(navigator, 'mediaDevices', {
+    configurable: true,
+    value: { getUserMedia, getDisplayMedia, enumerateDevices },
+  });
+  return { asked, opened, getUserMedia, getDisplayMedia, enumerateDevices };
+}
+
+const texts = () => toasts.value.map((t) => t.text);
+
+beforeEach(() => {
+  localStorage.clear();
+  toasts.value = [];
+  sample = 128;
+  FakeCtx.all = [];
+  vi.stubGlobal('AudioContext', FakeCtx);
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  delete (navigator as unknown as Record<string, unknown>).mediaDevices;
+});
+
+describe('LocalMedia: the microphone', () => {
+  it('needs getUserMedia (a page over plain http has none)', async () => {
+    const m = new LocalMedia();
+    expect(m.supported).toBe(false);
+    await m.setMic(true);
+    expect(m.mic.value).toBe(false);
+    expect(texts()).toEqual(['เบราว์เซอร์นี้ใช้ไมค์ไม่ได้ (ต้องเปิดผ่าน https)']);
+  });
+
+  it('opens the chosen device with echo cancellation and the noise setting', async () => {
+    const d = devices();
+    localStorage.setItem('tw-mic', '"mic-2"');
+    localStorage.setItem('tw-ns', 'false');
+    const m = new LocalMedia();
+    await m.setMic(true);
+    expect(d.asked[0]).toEqual({
+      audio: { deviceId: { exact: 'mic-2' }, echoCancellation: true, noiseSuppression: false, autoGainControl: true },
+    });
+    expect(m.mic.value).toBe(true);
+    expect(m.rawTrack).toBe(d.opened[0]);
+  });
+
+  it('explains in Thai why the microphone did not open', async () => {
+    const d = devices();
+    const m = new LocalMedia();
+    for (const name of ['NotAllowedError', 'NotFoundError', 'OverconstrainedError', 'NotReadableError', 'AbortError']) {
+      d.getUserMedia.mockRejectedValueOnce(denied(name));
+      await m.setMic(true);
+    }
+    d.getUserMedia.mockRejectedValueOnce(new Error('weird'));
+    await m.setMic(true);
+    expect(m.mic.value).toBe(false);
+    expect(texts()).toEqual(['ไม่พบไมค์ในเครื่องนี้', 'ไมค์ถูกแอปอื่นใช้อยู่', 'เปิดไมค์ไม่สำเร็จ', 'เปิดไมค์ไม่สำเร็จ']);
+    // toasts keep the latest four: the first two were "not allowed" and "not found"
+    expect(d.getUserMedia).toHaveBeenCalledTimes(6);
+  });
+
+  it('says how to allow the microphone when the browser blocks it', async () => {
+    const d = devices();
+    d.getUserMedia.mockRejectedValueOnce(denied('NotAllowedError'));
+    await new LocalMedia().setMic(true);
+    expect(texts()).toEqual(['เบราว์เซอร์ไม่อนุญาตให้ใช้ไมค์ กดรูปกุญแจข้างช่อง URL เพื่ออนุญาต']);
+  });
+
+  it('a mute clicked while the capture is still opening wins', async () => {
+    devices();
+    const m = new LocalMedia();
+    const opening = m.setMic(true);
+    const again = m.setMic(false);
+    expect(m.mic.value).toBe(false);
+    await Promise.all([opening, again]);
+    expect(m.mic.value).toBe(false);
+    expect(m.rawTrack?.enabled).toBe(false);
+  });
+
+  it('mutes without letting go of the capture, and unmutes the same track', async () => {
+    const d = devices();
+    const m = new LocalMedia();
+    const swaps = vi.fn();
+    m.onTracks = swaps;
+    await m.setMic(true);
+    await m.setMic(false);
+    expect(m.rawTrack?.enabled).toBe(false);
+    expect(m.rawTrack?.readyState).toBe('live');
+    await m.setMic(true);
+    expect(d.getUserMedia).toHaveBeenCalledOnce();
+    expect(m.rawTrack?.enabled).toBe(true);
+    expect(swaps).toHaveBeenCalledTimes(3);
+  });
+
+  it('opens the microphone again when the system took it away while the page was hidden', async () => {
+    const d = devices();
+    const m = new LocalMedia();
+    await m.refreshMic();
+    expect(d.getUserMedia).not.toHaveBeenCalled();
+    await m.setMic(true);
+    await m.refreshMic();
+    expect(d.getUserMedia).toHaveBeenCalledOnce();
+    d.opened[0]!.stop();
+    await m.refreshMic();
+    expect(d.getUserMedia).toHaveBeenCalledTimes(2);
+    expect(m.rawTrack).toBe(d.opened[1]);
+    expect(m.mic.value).toBe(true);
+  });
+
+  it('a new device or noise setting opens a fresh capture while on, and lets go of a muted one', async () => {
+    const d = devices();
+    const m = new LocalMedia();
+    await m.setMic(true);
+    await m.chooseMic('mic-9');
+    expect(localStorage.getItem('tw-mic')).toBe('"mic-9"');
+    expect(d.asked[1]).toMatchObject({ audio: { deviceId: { exact: 'mic-9' } } });
+    expect(d.opened[0]!.readyState).toBe('ended');
+    await m.setNoiseSuppression(false);
+    expect(localStorage.getItem('tw-ns')).toBe('false');
+    expect(d.asked[2]).toMatchObject({ audio: { noiseSuppression: false } });
+
+    await m.setMic(false);
+    await m.setNoiseSuppression(true);
+    expect(m.rawTrack).toBeNull();
+    expect(d.opened[2]!.readyState).toBe('ended');
+    // nothing open at all: only the setting changes
+    await m.chooseMic('mic-1');
+    expect(d.getUserMedia).toHaveBeenCalledTimes(3);
+  });
+
+  it('meters the level a few times a second, and reads silence while muted', async () => {
+    devices();
+    const m = new LocalMedia();
+    await m.setMic(true);
+    sample = 128 + 32;
+    vi.advanceTimersByTime(120);
+    expect(m.level.value).toBe(0.5);
+    sample = 0;
+    vi.advanceTimersByTime(120);
+    expect(m.level.value).toBe(1);
+    await m.setMic(false);
+    expect(m.level.value).toBe(0);
+    vi.advanceTimersByTime(120);
+    expect(m.level.value).toBe(0);
+    m.releaseMic();
+    sample = 200;
+    vi.advanceTimersByTime(500);
+    expect(m.level.value).toBe(0);
+  });
+
+  it('remembers push-to-talk', () => {
+    new LocalMedia().setPushToTalk(true);
+    expect(new LocalMedia().pushToTalk.value).toBe(true);
+  });
+});
+
+describe('LocalMedia: camera and screen', () => {
+  it('opens a small, slow camera on the chosen device and stops it when off', async () => {
+    const d = devices();
+    const m = new LocalMedia();
+    const swaps = vi.fn();
+    m.onTracks = swaps;
+    await m.chooseCam('cam-1');
+    expect(d.getUserMedia).not.toHaveBeenCalled();
+    await m.setCam(true);
+    expect(d.asked[0]).toEqual({
+      video: {
+        deviceId: { exact: 'cam-1' },
+        width: { ideal: 320 },
+        height: { ideal: 240 },
+        frameRate: { ideal: 15, max: 20 },
+      },
+    });
+    expect(m.cam.value).toBe(true);
+    expect(m.camTrack).toBe(d.opened[0]);
+    expect(m.camStream.value).toBeInstanceOf(FakeStream);
+    // another camera while it is on: the new one opens and the old one stops
+    await m.chooseCam('cam-2');
+    expect(localStorage.getItem('tw-cam')).toBe('"cam-2"');
+    expect(d.opened[0]!.readyState).toBe('ended');
+    expect(m.camTrack).toBe(d.opened[1]);
+    await m.setCam(false);
+    expect(d.opened[1]!.readyState).toBe('ended');
+    expect([m.cam.value, m.camStream.value, m.camTrack]).toEqual([false, null, null]);
+    expect(swaps).toHaveBeenCalledTimes(3);
+  });
+
+  it('explains a camera that does not open, and one that cannot be used at all', async () => {
+    await new LocalMedia().setCam(true);
+    expect(texts()).toEqual(['เบราว์เซอร์นี้ใช้กล้องไม่ได้ (ต้องเปิดผ่าน https)']);
+    const d = devices();
+    d.getUserMedia.mockRejectedValueOnce(denied('NotReadableError'));
+    const m = new LocalMedia();
+    await m.setCam(true);
+    expect(m.cam.value).toBe(false);
+    expect(texts().at(-1)).toBe('กล้องถูกแอปอื่นใช้อยู่');
+  });
+
+  it('shares the screen as detail, and stops sharing when the browser bar ends it', async () => {
+    const d = devices();
+    const m = new LocalMedia();
+    await m.setShare(true);
+    expect(d.asked[0]).toEqual({ video: { frameRate: { ideal: 10, max: 15 } }, audio: false });
+    const track = d.opened[0]!;
+    expect(track.contentHint).toBe('detail');
+    expect(m.share.value).toBe(true);
+    expect(m.screenTrack).toBe(track);
+    track.dispatchEvent(new Event('ended'));
+    expect(m.share.value).toBe(false);
+    expect(m.screenStream.value).toBeNull();
+  });
+
+  it('says nothing when the person cancels the screen picker, and explains other failures', async () => {
+    const m = new LocalMedia();
+    await m.setShare(true);
+    expect(texts()).toEqual(['เบราว์เซอร์นี้แชร์จอไม่ได้']);
+    const d = devices();
+    d.getDisplayMedia.mockRejectedValueOnce(denied('NotAllowedError'));
+    await m.setShare(true);
+    expect(texts()).toHaveLength(1);
+    d.getDisplayMedia.mockRejectedValueOnce(denied('NotFoundError'));
+    await m.setShare(true);
+    expect(m.share.value).toBe(false);
+    expect(texts().at(-1)).toBe('ไม่พบการแชร์จอในเครื่องนี้');
+  });
+
+  it('lists the devices, or none when the browser will not say', async () => {
+    const d = devices();
+    const m = new LocalMedia();
+    expect(await m.devices()).toEqual([{ kind: 'audioinput', deviceId: 'm1', label: 'Mic' }]);
+    d.enumerateDevices.mockRejectedValueOnce(new Error('no'));
+    expect(await m.devices()).toEqual([]);
+  });
+
+  it('stops everything when leaving the house', async () => {
+    const d = devices();
+    const m = new LocalMedia();
+    await m.setMic(true);
+    await m.setCam(true);
+    await m.setShare(true);
+    m.stopAll();
+    expect(d.opened.map((t) => t.readyState)).toEqual(['ended', 'ended', 'ended']);
+    expect([m.mic.value, m.cam.value, m.share.value]).toEqual([false, false, false]);
+    expect(FakeCtx.all[0]!.closed).toBe(true);
+  });
+});

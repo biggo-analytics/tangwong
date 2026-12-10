@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "vitest run && vite build && node --test scripts/pwa.test.mjs",
+    "test": "vitest run --coverage && vite build && node --test scripts/pwa.test.mjs",
     "typecheck": "tsc --noEmit -p .",
     "e2e": "playwright test"
   },
@@ -22,6 +22,7 @@
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",
+    "@vitest/coverage-v8": "5.1.2",
     "happy-dom": "21.0.4",
     "typescript": "7.0.2",
     "vite": "8.4.1",

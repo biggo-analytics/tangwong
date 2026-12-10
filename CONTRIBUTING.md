@@ -161,7 +161,7 @@ pnpm e2e --project=chrome                     # ถ้าแตะ UI, WebRTC �
 **หลักของโปรเจกต์** (ดู README → Project principles)
 
 - ชิปไม่มีมูลค่าเป็นเงิน ไม่มีเติมหรือแลกเงิน · ไม่ทำเกมการพนันและไม่ใช้คำศัพท์บ่อน
-- กราฟิกและเสียงวาดหรือสังเคราะห์ในโค้ด ของจากที่อื่นต้องเป็น CC0 หรือมีสิทธิ์ และบันทึกใน [`docs/ASSET_LICENSES.md`](docs/ASSET_LICENSES.md)
+- ห้าม commit ไฟล์ภาพใน repo นี้ (repo เป็นสาธารณะ และภาพ LimeZu แจกต่อไม่ได้) ภาพทั้งหมดอยู่ใน repo ส่วนตัว `biggo-analytics/tangwong-art` · กราฟิกหรือเสียงจากที่อื่นต้องเป็น CC0 หรือมีสิทธิ์ใช้ และบันทึกใน [`docs/ASSET_LICENSES.md`](docs/ASSET_LICENSES.md)
 
 **เอกสาร**
 
@@ -171,7 +171,7 @@ pnpm e2e --project=chrome                     # ถ้าแตะ UI, WebRTC �
 
 ## License
 
-ส่งโค้ด กราฟิก หรือเอกสารเข้ามา ถือว่ายินยอมให้เผยแพร่ภายใต้ [MIT License](LICENSE) แบบเดียวกับทั้งโปรเจกต์ ไม่มี CLA
+ส่งโค้ดหรือเอกสารเข้ามา ถือว่ายินยอมให้เผยแพร่ภายใต้ [MIT License](LICENSE) แบบเดียวกับทั้งโปรเจกต์ ไม่มี CLA · ภาพที่ส่งเข้า tangwong-art ต้องระบุที่มาและสิทธิ์ใน `docs/ASSET_LICENSES.md` (ภาพของ LimeZu ไม่อยู่ใต้ MIT ดู [`NOTICE.md`](NOTICE.md))
 
 ## ติดตรงไหน
 
