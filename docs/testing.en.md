@@ -203,7 +203,7 @@ requests in the merge queue, for pushes to `main`, and by hand (Run workflow). T
 | `deploy`                 | Pushes to `main` only                               | Build → attest provenance → `wrangler deploy` → smoke test against production ([`DEPLOY.en.md`](DEPLOY.en.md))                                                                                                          |
 
 The bundle size budget in the `check` job builds the web client and fails if the total gzip size of the JS and CSS files
-in `apps/web/dist/assets` exceeds 400 KiB. It then bundles the Worker with `wrangler deploy --dry-run --outdir dist` and
+in `apps/web/dist/assets` exceeds 450 KiB. It then bundles the Worker with `wrangler deploy --dry-run --outdir dist` and
 prints the size in the log.
 
 [`.github/workflows/preview.yml`](../.github/workflows/preview.yml) creates a preview for each pull request from a

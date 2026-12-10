@@ -87,7 +87,7 @@ scripts/               art.mjs, smoke.mjs, vapid.mjs, strip-traces.mjs, github-s
 
 ตัวเลขเหล่านี้อาจเปลี่ยน ให้ถือค่าในไฟล์ที่อ้างถึงเป็นหลัก
 
-- **ขนาดของ web app**: JS และ CSS ใน `apps/web/dist/assets` รวมกันหลัง gzip ต้องไม่เกิน 400 KiB (ขั้น "Bundle size budget" ใน `.github/workflows/ci.yml`)
+- **ขนาดของ web app**: JS และ CSS ใน `apps/web/dist/assets` รวมกันหลัง gzip ต้องไม่เกิน 450 KiB (ขั้น "Bundle size budget" ใน `.github/workflows/ci.yml`)
 - **Coverage ขั้นต่ำ**: กำหนดใน `vitest.config.ts` ของแต่ละแพ็กเกจ (`apps/web/vite.config.ts` สำหรับ web client)
   - แพ็กเกจเกม, `packages/games`, `packages/meeting` และ `packages/protocol`: lines 90, functions 90, statements 90, branches 85
   - `apps/worker`: lines 95, functions 95, statements 90, branches 83

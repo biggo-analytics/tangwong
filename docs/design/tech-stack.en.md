@@ -87,7 +87,7 @@ scripts/               art.mjs, smoke.mjs, vapid.mjs, strip-traces.mjs, github-s
 
 These numbers can change. The files named below are the source of truth.
 
-- **Web app size**: the JS and CSS in `apps/web/dist/assets` must be at most 400 KiB after gzip (step "Bundle size budget" in `.github/workflows/ci.yml`).
+- **Web app size**: the JS and CSS in `apps/web/dist/assets` must be at most 450 KiB after gzip (step "Bundle size budget" in `.github/workflows/ci.yml`).
 - **Minimum coverage**: set in each package's `vitest.config.ts` (`apps/web/vite.config.ts` for the web client).
   - Game packages, `packages/games`, `packages/meeting` and `packages/protocol`: lines 90, functions 90, statements 90, branches 85.
   - `apps/worker`: lines 95, functions 95, statements 90, branches 83.

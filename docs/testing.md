@@ -168,7 +168,7 @@ workflow หลักคือ [`.github/workflows/ci.yml`](../.github/workflows
 | `e2e`                    | หลังทุก shard จบ                                 | ผ่านเมื่อทุก shard ผ่าน (ชื่อนี้คือ required check)                                                                                                                                                     |
 | `deploy`                 | push เข้า `main` เท่านั้น                          | build → ลงลายเซ็น provenance → `wrangler deploy` → smoke test กับ production ([`DEPLOY.md`](DEPLOY.md))                                                                                         |
 
-งบขนาด bundle ใน job `check` ทำดังนี้: build web client แล้วล้มถ้าขนาด gzip รวมของไฟล์ JS และ CSS ใน `apps/web/dist/assets` เกิน 400 KiB จากนั้น bundle Worker ด้วย `wrangler deploy --dry-run --outdir dist` และพิมพ์ขนาดไว้ใน log
+งบขนาด bundle ใน job `check` ทำดังนี้: build web client แล้วล้มถ้าขนาด gzip รวมของไฟล์ JS และ CSS ใน `apps/web/dist/assets` เกิน 450 KiB จากนั้น bundle Worker ด้วย `wrangler deploy --dry-run --outdir dist` และพิมพ์ขนาดไว้ใน log
 
 [`.github/workflows/preview.yml`](../.github/workflows/preview.yml) สร้าง preview ของ pull request จาก branch ใน repository นี้ แล้วรัน smoke test กับ preview ด้วย `--dist apps/web/dist`
 
