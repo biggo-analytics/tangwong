@@ -418,17 +418,17 @@ describe('HouseSession: furniture and desks', () => {
     expect(results).toEqual([[1]]);
   });
 
-  it('lets staff decorate, and members once the owner allows them', () => {
-    const { h, ws } = open();
-    expect(h.canDecorate()).toBe(false);
-    ws.receive({ v: 1, t: 'member.decor', uid: 'me', on: true });
-    ws.receive({ v: 1, t: 'member.decor', uid: 'me', on: true });
-    expect(h.decorers.value).toEqual(['me']);
-    expect(h.canDecorate()).toBe(true);
-    ws.receive({ v: 1, t: 'member.decor', uid: 'me', on: false });
-    expect(h.canDecorate()).toBe(false);
-    ws.receive({ v: 1, t: 'role', uid: 'me', role: 'mod' });
-    expect(h.canDecorate()).toBe(true);
+  it('lets a member decorate once a role with the decor permission is given to them', () => {
+    const { h, ws } = open({ house: { id: 'abcdefghij', name: 'บ้านทดสอบ', owner: 'someone', created: 0 } });
+    expect(h.can('decor')).toBe(false);
+    ws.receive({ v: 1, t: 'roledefs', roles: [{ id: 'r1', name: 'ช่างตกแต่ง', color: '#aabbcc', perms: ['decor'] }] });
+    ws.receive({ v: 1, t: 'mroles', uid: 'me', roles: ['r1'] });
+    expect(h.can('decor')).toBe(true);
+    expect(h.can('build')).toBe(false);
+    ws.receive({ v: 1, t: 'mroles', uid: 'me', roles: [] });
+    expect(h.can('decor')).toBe(false);
+    ws.receive({ v: 1, t: 'role', uid: 'me', role: 'owner' });
+    expect(h.can('decor')).toBe(true);
   });
 
   it('follows the desks, my own desk, and desks offered or given to me', () => {
