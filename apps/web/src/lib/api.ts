@@ -1,5 +1,6 @@
 import type {
   BankView,
+  HouseInfo,
   HouseView,
   LeagueRow,
   LoanView,
@@ -93,14 +94,14 @@ const MESSAGES: Record<string, string> = {
 export const errorText = (e: unknown) =>
   e instanceof ApiError ? (MESSAGES[e.code] ?? e.code) : e instanceof Error ? e.message : String(e);
 
-async function req<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+async function req<T>(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
     res = await fetch(path, {
       method,
       credentials: 'same-origin',
-      headers: method === 'POST' ? { 'Content-Type': 'application/json' } : undefined,
-      body: method === 'POST' ? JSON.stringify(body ?? {}) : undefined,
+      headers: method !== 'GET' ? { 'Content-Type': 'application/json' } : undefined,
+      body: method !== 'GET' ? JSON.stringify(body ?? {}) : undefined,
     });
   } catch {
     throw new ApiError(0, 'network');
@@ -152,6 +153,7 @@ export const api = {
   leave: (id: string) => req('POST', `${h(id)}/leave`),
   /** Leave and erase my chat, notes, events, replies, files and league rows in this house. */
   forgetMe: (id: string) => req<{ ok: true; files: number }>('POST', `${h(id)}/forget-me`),
+  renameHouse: (id: string, name: string) => req<{ house: HouseInfo }>('PATCH', `${h(id)}`, { name }),
   transferHouse: (id: string, to: string) => req('POST', `${h(id)}/transfer`, { to }),
   deleteHouse: (id: string, name: string) => req('POST', `${h(id)}/delete`, { name }),
   kick: (id: string, uid: string) => req('POST', `${h(id)}/members/${uid}/kick`),

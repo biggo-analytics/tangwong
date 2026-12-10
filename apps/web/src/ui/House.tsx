@@ -15,7 +15,7 @@ import { loadLoans, loanText, myLoans, offersFor, owedLine } from '../lib/loans'
 import { LocalMedia } from '../lib/media';
 import { MusicPlayer } from '../lib/music';
 import { Mesh } from '../lib/rtc';
-import { forgetHouse, me, mode, navigate, rememberHouse, setMode, toast } from '../lib/store';
+import { forgetHouse, knownHouses, me, mode, navigate, rememberHouse, setMode, toast } from '../lib/store';
 import { fmt, storeGet, storeSet } from '../lib/util';
 import { clearDecorUndo, decorResultToast } from '../world/decor-tools';
 import { type Activity, EMOJI, HAMMOCK, ITEMS, type MeetMarks, STATUS_HEX, STATUS_TEXT, World } from '../world/engine';
@@ -69,6 +69,95 @@ const loadLabel = (): string => {
 type ModalName = 'games' | 'sched' | 'league' | 'board' | 'invite' | 'members' | 'tables' | 'break' | 'help' | null;
 
 type PopName = 'emote' | 'throw' | 'more' | 'voice' | 'bell' | 'status' | null;
+
+/** The house name in the side panel; its owner gets a pencil that swaps it for a small rename form. */
+function HouseTitle({
+  id,
+  name,
+  role,
+  editing,
+}: {
+  id: string;
+  name: string;
+  role: string;
+  editing: { value: boolean };
+}) {
+  const [text, setText] = useState(name);
+  const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (editing.value) input.current?.select();
+  }, [editing.value]);
+  if (!editing.value) {
+    return (
+      <h1>
+        {name}
+        {role === 'owner' && (
+          <button
+            type="button"
+            class="icon-btn side-rename-btn"
+            aria-label="เปลี่ยนชื่อบ้าน"
+            title="เปลี่ยนชื่อบ้าน"
+            onClick={() => {
+              setText(name);
+              editing.value = true;
+            }}
+          >
+            <Icon name="pencil" />
+          </button>
+        )}
+      </h1>
+    );
+  }
+  const clean = text.trim();
+  const save = async (e: Event) => {
+    e.preventDefault();
+    if (busy || !clean || clean === name) return;
+    setBusy(true);
+    try {
+      const r = await api.renameHouse(id, clean);
+      rememberHouse({
+        id,
+        name: r.house.name,
+        role: 'owner',
+        at: knownHouses.value.find((x) => x.id === id)?.at ?? Date.now(),
+      });
+      toast('เปลี่ยนชื่อบ้านแล้ว');
+      editing.value = false;
+    } catch (err) {
+      toast(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form class="side-rename" onSubmit={save}>
+      <input
+        id="house-name-edit"
+        ref={input}
+        aria-label="ชื่อบ้าน"
+        value={text}
+        maxLength={40}
+        autoComplete="off"
+        onInput={(e) => setText((e.currentTarget as HTMLInputElement).value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.stopPropagation();
+            editing.value = false;
+          }
+        }}
+      />
+      <div class="side-rename-row">
+        <button type="submit" class="btn sm primary" disabled={busy || !clean || clean === name}>
+          บันทึก
+        </button>
+        <button type="button" class="btn sm" onClick={() => (editing.value = false)}>
+          ยกเลิก
+        </button>
+      </div>
+    </form>
+  );
+}
 
 /** Loads the house (joining with an invite when needed), then shows the live house. */
 export function HouseApp({ id, invite }: { id: string; invite: string | null }) {
@@ -875,6 +964,7 @@ function HouseShell({ view }: { view: HouseView }) {
   const ents = house.roster.value;
   const online = ents.length + 1;
   const role = house.role.value;
+  const renaming = useSignal(false);
   const conn = house.status.value;
   const nearNames = near.map((sid) => house.ents.get(sid)?.name).filter(Boolean) as string[];
   const whisperLocker = ents.find((e) => e.zone === 'whisper' && e.lock);
@@ -1617,7 +1707,7 @@ function HouseShell({ view }: { view: HouseView }) {
       <aside class={`side${sideOpen.value ? ' open' : ''}`} aria-label="คนและวงในบ้าน" id="house-side">
         <header class="side-head">
           <div>
-            <h1>{house.house.value?.name ?? view.name}</h1>
+            <HouseTitle id={view.id} name={house.house.value?.name ?? view.name} role={role} editing={renaming} />
             <p>
               <i class="dot" />
               ออนไลน์ {online} คน · สมาชิก {members.value.length} คน
@@ -1630,10 +1720,12 @@ function HouseShell({ view }: { view: HouseView }) {
               {role === 'mod' && <span class="ownb">ผู้ช่วยดูแล</span>}
             </p>
           </div>
-          <button type="button" class="btn sm" onClick={() => (modal.value = 'invite')}>
-            <Icon name="invite" />
-            ชวน
-          </button>
+          {!renaming.value && (
+            <button type="button" class="btn sm" onClick={() => (modal.value = 'invite')}>
+              <Icon name="invite" />
+              ชวน
+            </button>
+          )}
         </header>
         <nav class="side-nav" aria-label="เมนูบ้าน (มือถือ)">
           {/* the rail is hidden on a phone: its two tabs live here, and the drawer stays open so the list shows at once */}

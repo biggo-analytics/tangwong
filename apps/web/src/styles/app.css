@@ -5134,3 +5134,31 @@ a.btn {
     animation: none;
   }
 }
+.side-head > div {
+  min-width: 0;
+  flex: 1;
+}
+.side-head h1 .side-rename-btn {
+  display: inline-grid;
+  vertical-align: middle;
+  width: 28px;
+  height: 28px;
+  margin-left: 4px;
+}
+.side-rename {
+  display: grid;
+  gap: 8px;
+}
+.side-rename input {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--line, currentColor);
+  border-radius: 10px;
+  background: var(--card-2);
+  font: 600 16px / 1.25 var(--f-display);
+}
+.side-rename-row {
+  display: flex;
+  gap: 8px;
+}
