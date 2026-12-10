@@ -45,6 +45,26 @@ function devPilotFiles(): Plugin {
   };
 }
 
+/**
+ * The art from tangwong-art also puts copies of the pilot images in public/_pilot, and Vite copies all of public/ into
+ * the build: that would deploy LimeZu sheets as bought, which may not be handed out (docs/ASSET_LICENSES.md). The dev
+ * server serves them from pilot-assets/ instead (devPilotFiles), so the build drops the folder.
+ * public/.assetsignore keeps it out of a deploy too, and scripts/pwa.test.mjs and scripts/smoke.mjs check both.
+ */
+function noPilotFilesInBuild(): Plugin {
+  let outDir = 'dist';
+  return {
+    name: 'tangwong-no-pilot-files',
+    apply: 'build',
+    configResolved(c) {
+      outDir = path.resolve(c.root, c.build.outDir);
+    },
+    closeBundle() {
+      fs.rmSync(path.join(outDir, '_pilot'), { recursive: true, force: true });
+    },
+  };
+}
+
 /** PWA: pixel icons, a versioned service worker that precaches the built shell. */
 function pwa(): Plugin {
   let outDir = 'dist';
@@ -85,6 +105,6 @@ export default defineConfig({
     port: 5173,
     proxy: { '/api': { target: 'http://127.0.0.1:8787', ws: true } },
   },
-  plugins: [pwa(), devIcons(), devPilotFiles()],
+  plugins: [noPilotFilesInBuild(), pwa(), devIcons(), devPilotFiles()],
   test: { environment: 'happy-dom', include: ['test/**/*.test.{ts,tsx}'], setupFiles: ['test/setup.ts'] },
 });

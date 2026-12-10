@@ -149,6 +149,8 @@ async function routes() {
     ['/api/auth/providers', (r, b) => r.status === 200 && json(b) !== undefined, 'sign-in providers'],
     ['/api/about', (r, b) => r.status === 200 && typeof json(b)?.app === 'string', 'about'],
     ['/api/does-not-exist', (r) => r.status === 404, 'unknown API path is 404'],
+    // LimeZu sheets as bought may not be handed out; the build drops them (apps/web/vite.config.ts).
+    ['/_pilot/premade-01.png', (r) => !r.headers.get('content-type')?.startsWith('image/'), 'pilot images not served'],
   ];
   for (const [path, ok, name] of checks) {
     try {

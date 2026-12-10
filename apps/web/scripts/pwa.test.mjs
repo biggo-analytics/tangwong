@@ -63,3 +63,9 @@ test('service worker is versioned, caches the shell and never caches the API', (
   );
   assert.match(headers, /frame-ancestors 'none'/);
 });
+
+test('the build holds no pilot images (LimeZu sheets as bought), and the deploy would skip them anyway', () => {
+  assert.equal(fs.existsSync(path.join(dist, '_pilot')), false, 'dist/_pilot must not exist (vite.config.ts)');
+  const ignore = read('.assetsignore').toString().split('\n');
+  assert.ok(ignore.includes('_pilot'), '.assetsignore must list _pilot');
+});
