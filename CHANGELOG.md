@@ -1,0 +1,163 @@
+# Changelog
+
+Notable changes to TangWong (ตั้งวง), newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+TangWong is a web app that deploys continuously from `main`, so it has no version numbers: each section is the date the changes reached `main`. The repository was re-created on 2026-12-10 with rewritten history; pull request and issue numbers from before that date refer to a private archive and are left out here. For the reasoning behind larger changes, see the [architecture decision records](docs/adr/README.md). The day-by-day working notes are in [`DEVLOG.md`](DEVLOG.md) (Thai).
+
+## Unreleased
+
+### Added
+
+- `NOTICE.md`, which states what the MIT licence covers and what it does not (the LimeZu pixel art and the icons built from it, among others).
+- A CI step that fails when an image file is committed, with an allowlist in `.github/allowed-images.txt`.
+- Code coverage with minimum thresholds for the worker (istanbul), `packages/protocol` and the web app (V8), in addition to the game packages.
+- Unit tests for the web app's logic modules (`lib`, `world`, board and art helpers), with a pixel canvas helper for drawing code.
+- Tests for TURN credentials (`apps/worker/src/ice.ts`) and the LINE API calls.
+- A documentation index (`docs/README.md`), an ADR index with a template (`docs/adr/README.md`) and this changelog.
+
+### Changed
+
+- BigGo Analytics is named as the copyright holder, and `info@biggo-analytics.com` is given as a contact for conduct and security reports.
+- `.gitignore` ignores every image type in every folder.
+- `SECURITY.md` states that only the latest `main` receives fixes.
+- `scripts/github-setup.sh` sets the default branch to `main` and checks that `ART_DEPLOY_KEY` is set for Actions and Dependabot.
+- The preview smoke test waits until the preview serves the new build.
+- The documentation was brought in line with the current code, and missing guides were added.
+
+### Removed
+
+- Pilot images are no longer deployed: the build drops `_pilot/`, `apps/web/public/.assetsignore` excludes it, and the smoke test checks that production does not serve it.
+- Images are stripped from Playwright traces before CI uploads them (`scripts/strip-traces.mjs`).
+- Internal infrastructure details and a private prototype link were removed from `DEVLOG.md`.
+
+## 2026-12-10
+
+### Added
+
+- The house owner can rename the house (`PATCH /api/houses/:id`).
+
+### Changed
+
+- The repository was re-created as `biggo-analytics/tangwong` with rewritten history.
+- Dependency updates for the runtime and tooling groups and for `actions/setup-node`.
+
+## 2026-12-05
+
+### Added
+
+- New houses start with the whole office wing (rooms, corridors and a ready-made meeting room) already placed.
+
+### Changed
+
+- The talking ring also lights for short sounds.
+
+### Removed
+
+- Every image was removed from the repository. The pixel art now comes from the private art repository through `pnpm art` (see `docs/art.md`).
+
+## 2026-12-04
+
+### Added
+
+- Voice changer, with a badge so others know the voice is changed.
+- Play a table game from anywhere in the house, and talk with the people at the same table.
+- Viewers can watch a shared screen or a camera full screen.
+- An image viewer on the page instead of a new tab.
+- Each built room chooses how voices carry inside it: the whole room, or only people nearby.
+- A ready-made meeting room works like the house's meeting room, with its own state.
+- New houses get a smaller under-house map (map v2) with an entrance in the back wall and no built-in meeting room.
+- Rooms and game tables in two side-panel tabs, and a ring that shows who is talking.
+- `kitty301` became a code owner alongside `chaiyaphum`.
+
+### Changed
+
+- Night lighting lights rooms evenly.
+- The pixel art is fetched from the private art repository instead of being kept in this one.
+
+### Fixed
+
+- A person no longer appears twice on the map.
+- Voice keeps working across tab switches.
+
+## 2026-12-03
+
+### Added
+
+- Thai chess (makruk) with the counting rules.
+- Members can lend and repay chips (ADR 0020).
+- Web Push notifications for members who are away (ADR 0019).
+- People inside the meeting room can lock it so others knock first.
+- House staff can turn off adding bots per table.
+- A pop-out call window, a room tools menu and help split into tabs.
+- English versions of the game-module guides.
+
+### Changed
+
+- The `ws` package is pinned through an override, and the e2e port can be set with `E2E_PORT`.
+
+## 2026-12-02
+
+### Added
+
+- Room building: land, rooms, corridors, automatic doors, interior walls, ready-made rooms and office plans, room owners with lock and knock (see `docs/ROOM_BUILDER_PLAN.md`).
+- Desks, a large catalogue of decor, game table sets that can be placed in the house, and character poses.
+- New games: checkers (หมากฮอส), chess and spy.
+- Slack-style chat with rooms, threads, private messages, reactions, search, and files tied to chat rooms.
+- Shared house music from YouTube, with optional search through `YOUTUBE_API_KEY`.
+
+### Changed
+
+- House chat keeps its full history instead of the latest messages only.
+- Google sign-in also asks for the email address, shown only to the account owner.
+- The house file quota was raised to 10 GB, and files never expire (decided on 2026-11-28, ADR 0009).
+- Dependency updates (Hono, Vitest, Wrangler, Vite, Biome).
+
+### Removed
+
+- The 8-bit radio, replaced by house music.
+- Houses are no longer erased for being idle (decided on 2026-11-28, ADR 0013).
+
+### Fixed
+
+- Spy players who sit at the same moment get the next free seat.
+- Pilot page images are no longer copied into the production build.
+
+## 2026-11-23
+
+### Added
+
+- An open-source contribution flow: pull requests with required review, automatic deploys with a smoke test, and a preview per pull request (ADR 0017).
+- A merge queue, dependency review, build provenance attestations, OpenSSF Scorecard, release notes by label, Discussions and a dev container for Codespaces (ADR 0018).
+
+### Changed
+
+- Preact 11, TypeScript 7 and Vitest 5.
+
+## 2026-11-22
+
+### Added
+
+- The meeting room has two modes: an online meeting view and sitting in the room on the map, with a shared room chat.
+
+### Fixed
+
+- A call whose offer was lost on the way into a private room restarts.
+
+## 2026-11-21
+
+### Added
+
+- First public version: the pixel house with proximity voice, video and screen sharing over a WebRTC mesh, whisper rooms, chat, notes, whiteboard and invitations.
+- Pok Deng with bots, a commit–reveal deck and a player cut, following the researched rules.
+- Dummy (Thai rummy) with bots, played for points.
+- File sharing, draw and guess, and a league with badges.
+- Optional Google and LINE sign-in, LINE group reminders and a call size cap.
+- House handover and deletion, and a layout that works on phones.
+- A PDPA privacy notice, and members can erase their own data (ADR 0012).
+- Operator tools (`pnpm admin`) (ADR 0013).
+- House owners set up the card tables (ADR 0014).
+- Games became modules on one shared table host, with tic-tac-toe as the example game (ADR 0015).
+- A meeting room with a daily standup runner (ADR 0016).
+- End-to-end tests in WebKit as well as Chrome.
+- The MIT licence.
+- Production served at `https://tangwong.biggo-analytics.dev`, with Cloudflare Web Analytics.

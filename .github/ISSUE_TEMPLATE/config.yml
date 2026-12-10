@@ -1,11 +1,17 @@
 blank_issues_enabled: false
 contact_links:
-  - name: ถามคำถาม คุยไอเดีย หรืออวดของที่ทำ
+  - name: ถามคำถาม คุยเรื่องไอเดีย หรือแสดงผลงาน (Questions, ideas, show and tell)
     url: https://github.com/biggo-analytics/tangwong/discussions
-    about: ยังไม่แน่ใจว่าเป็น bug หรือยังไม่ชัดว่าอยากได้อะไร คุยใน Discussions ก่อน (Q&A, Ideas, Show and tell)
-  - name: รายงานช่องโหว่ความปลอดภัย (แจ้งแบบส่วนตัว)
+    about: หากยังไม่แน่ใจว่าเป็น bug หรือยังไม่ชัดเจนว่าต้องการอะไร โปรดพูดคุยใน Discussions ก่อน (Not sure it is a bug, or not sure yet what you need? Start in Discussions.)
+  - name: รายงานช่องโหว่ความปลอดภัยแบบส่วนตัว (Report a security vulnerability privately)
     url: https://github.com/biggo-analytics/tangwong/security/advisories/new
-    about: อย่าเปิด issue สาธารณะสำหรับช่องโหว่ แจ้งผ่าน GitHub Security Advisory แทน (ดู SECURITY.md)
-  - name: อยากเขียนเกมใหม่
+    about: ห้ามเปิด issue สาธารณะสำหรับช่องโหว่ ให้แจ้งผ่าน GitHub Security Advisory ตาม SECURITY.md (Never open a public issue for a vulnerability; see SECURITY.md.)
+  - name: แจ้งพฤติกรรมที่ขัดกับหลักปฏิบัติ (Report a Code of Conduct concern)
+    url: https://github.com/biggo-analytics/tangwong/blob/main/CODE_OF_CONDUCT.md
+    about: แจ้งแบบส่วนตัวทางอีเมลตามที่ระบุใน CODE_OF_CONDUCT.md (Report privately by email, as described in CODE_OF_CONDUCT.md.)
+  - name: ช่องทางขอความช่วยเหลือทั้งหมด (All support options)
+    url: https://github.com/biggo-analytics/tangwong/blob/main/SUPPORT.md
+    about: ช่องทางที่เหมาะกับแต่ละเรื่อง และสิ่งที่ได้รับการดูแล (Where to go for each kind of request, and what is supported.)
+  - name: ต้องการเขียนเกมใหม่ (Write a new game)
     url: https://github.com/biggo-analytics/tangwong/blob/main/docs/games/README.md
-    about: คู่มือเขียนเกมเป็นโมดูล อ่านก่อนเปิด issue "เสนอเกมใหม่"
+    about: คู่มือการเขียนเกมเป็นโมดูล โปรดอ่านก่อนเปิด issue เสนอเกมใหม่ (The guide to writing a game module; read it before suggesting a new game.)

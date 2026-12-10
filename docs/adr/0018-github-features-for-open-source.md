@@ -1,6 +1,6 @@
 # ADR 0018: ใช้ฟีเจอร์ฟรีของ GitHub สำหรับ repo สาธารณะ
 
-- สถานะ: ยอมรับ · 2026-11-23
+- สถานะ: ยอมรับ · 2026-11-23 · ปรับ 2026-12-10
 - บริบท:
   - repo เป็นสาธารณะและเปิดรับคนนอกแล้ว (ADR 0017) GitHub ให้ repo สาธารณะใช้หลายอย่างฟรีที่ repo ส่วนตัวต้องจ่าย ผู้ใช้ขอให้เปิดใช้ส่วนที่เหมาะกับโปรเจกต์
   - ADR 0017 ยังไม่ทำ merge queue และ release notes อัตโนมัติ · ไม่ใช้ strict status checks เพราะ e2e นาน จึงยังมีโอกาสที่ PR สองอันผ่าน CI ตอนแยกกัน แต่พังเมื่อรวมกันบน `main` แล้ว deploy ทันที
@@ -36,3 +36,10 @@
   - PR ที่เปิดก่อนหน้านี้ไม่มี check `dependency-review` ต้องกด Update branch (Dependabot: comment `@dependabot rebase`)
   - dependency graph ของ `main` ตอนสำรวจยังเห็นแค่ `package.json` ที่ root (ไม่มี `pnpm-lock.yaml`) Dependabot alerts จึงอาจยังไม่ครอบคลุม dependency ของแอป ต้องตรวจอีกครั้งหลัง merge PR ที่แก้ lockfile (`gh api repos/biggo-analytics/tangwong/dependency-graph/sbom`)
   - Scorecard ส่ง alert เข้า Security → Code scanning บางข้อไม่เกี่ยวกับโปรเจกต์นี้ (เช่น Fuzzing, CII badge) ปิดเป็น "won't fix" ได้
+
+## ปรับ 2026-12-10
+
+- repository ไม่เก็บไฟล์ภาพแล้ว (`.gitignore` และขั้น "No images are committed" ใน `.github/workflows/ci.yml` โดยมีรายการยกเว้นใน `.github/allowed-images.txt` ซึ่งปัจจุบันว่าง) ต้นฉบับ social preview จึงไม่ได้อยู่ที่ `.github/social-preview.png` แล้ว วิธีตั้งภาพนี้ดูได้ที่ [`docs/MAINTAINING.md`](../MAINTAINING.md)
+- job `dependency-review` รันเฉพาะใน PR และเฉพาะเมื่อ repository เป็นสาธารณะ (`!github.event.repository.private`) เพราะ GitHub ตอบ API นี้ให้เฉพาะ repository สาธารณะ
+- Codespaces และ dev container รัน `pnpm art` หลังติดตั้ง dependency (`.devcontainer/post-create.sh`) ซึ่งต้องมีสิทธิ์อ่าน repository ภาพส่วนตัว ถ้าไม่มีสิทธิ์ ขั้นนี้จะแจ้งเตือนแต่ไม่ทำให้การสร้างล้มเหลว
+- ค่า merge queue (squash, ALLGREEN, สร้างพร้อมกัน 5 รายการ, merge ทีละ 1 PR, รอไม่เกิน 60 นาที) ยังเป็นไปตาม `scripts/github-setup.sh`

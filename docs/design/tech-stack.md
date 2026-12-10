@@ -1,61 +1,94 @@
-# Tech stack · ตั้งวง
+> ภาษาไทย · [English](tech-stack.en.md)
 
-> อัปเดต 2026-11-21 · เลือกตามหลัก: รันบน Cloudflare free tier ได้, ใช้ dependency น้อย, มีมาตรฐานรองรับ, ทดสอบอัตโนมัติได้ทุกชั้น
+# Tech stack ของตั้งวง
+
+> อัปเดต 2026-12-10 · เวอร์ชันตรวจกับ `package.json` ทุกแพ็กเกจและ `pnpm-lock.yaml`
+
+ตั้งวงเลือกเครื่องมือตามหลัก 4 ข้อ
+
+1. รันบน Cloudflare free tier ได้
+2. ใช้ dependency ให้น้อยที่สุด
+3. ใช้มาตรฐานของเว็บเมื่อมีให้ใช้ เช่น WebCrypto, WebRTC และ Web Push
+4. ทดสอบอัตโนมัติได้ทุกชั้น
+
+runtime dependency (แพ็กเกจที่ส่งไปทำงานจริง) มีเพียง 4 ตัว ได้แก่ `hono` และ `valibot` ใน Worker และ `preact`, `@preact/signals` และ `valibot` ใน web client
+แพ็กเกจที่เหลือทั้งหมดเป็นเครื่องมือสำหรับพัฒนาและทดสอบ (devDependencies)
+ภาพรวมว่าส่วนต่าง ๆ ต่อกันอย่างไรอยู่ใน [`architecture.md`](architecture.md)
 
 ## ภาพรวม
 
-| ชั้น                    | เทคโนโลยี                                                                                                                                            | เวอร์ชัน                                 | ทำไมเลือก                                                              |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | --------------------------------------------------------------------- |
-| ภาษา                  | TypeScript (strict, `noUncheckedIndexedAccess`)                                                                                                     | 5.9.3                                  | ใช้ภาษาเดียวทั้ง server, client และกติกาเกม                                |
-| Monorepo              | pnpm workspaces + Turborepo                                                                                                                         | pnpm 10.17 · turbo 2.11                | แชร์โค้ดกติกาเกมกับ protocol ระหว่าง server และ client                     |
-| Lint + format         | Biome                                                                                                                                               | 2.6.8                                  | ตัวเดียวทำทั้ง lint และ format เร็ว ตั้งค่าน้อย มีกฎ a11y                       |
-| Runtime               | Cloudflare Workers                                                                                                                                  | compat 2026-08-01                      | edge ใกล้ผู้ใช้ไทย, free tier 100k req/วัน                                 |
-| HTTP API              | Hono                                                                                                                                                | 4.13                                   | เล็ก เร็ว typed, middleware มาตรฐาน (body limit, cookie)                |
-| State + realtime      | Durable Objects (SQLite) + WebSocket Hibernation + alarms                                                                                           | —                                      | สถานะเกมแบบ authoritative ต่อห้อง, hibernate ตอนว่างจึงประหยัด             |
-| Validation            | Valibot                                                                                                                                             | 1.5                                    | schema เล็ก tree-shake ได้ ใช้ทั้ง server และ client                       |
-| Auth                  | คุกกี้ session ลงลายเซ็น HMAC-SHA256 (Web Crypto) + ลิงก์ชวนแบบลงลายเซ็นมีวันหมดอายุ + login Google/LINE แบบ OIDC + PKCE (ไม่บังคับ)                             | —                                      | ไม่ต้องมีรหัสผ่าน · ใช้ข้ามเครื่องได้เมื่อผูก Google/LINE                          |
-| ไฟล์ที่แชร์               | Durable Object SQLite (ชิ้นละ 1 MB)                                                                                                                   | —                                      | ไม่ต้องเปิด R2 ใช้ free tier ได้                                           |
-| แจ้งเตือน LINE          | LINE Messaging API (webhook + push)                                                                                                                 | —                                      | LINE Notify ปิดแล้ว · เปิดเมื่อใส่ token                                    |
-| เสียง วิดีโอ แชร์จอ       | WebRTC แบบ P2P mesh, signalling ผ่าน SpaceDO, STUN Cloudflare, TURN Cloudflare (ใส่ key แล้วใช้ได้)                                                      | —                                      | ไม่ต้องมี media server สำหรับก๊วนเล็ก ค่าใช้จ่าย 0                             |
-| Frontend              | Vite + Preact + @preact/signals                                                                                                                     | vite 8.3 · preact 10.29 · signals 2.11 | bundle เล็ก (JS ~60 KB gzip), React-style components, state แบบ signal |
-| โลกพิกเซล              | Canvas 2D วาดด้วยโค้ด (ไม่มีไฟล์รูป)                                                                                                                      | —                                      | ไม่มีปัญหาลิขสิทธิ์ asset, ขนาดเล็ก, ปรับสีตัวละครได้                             |
-| เสียงเอฟเฟกต์           | Web Audio สังเคราะห์ในโค้ด                                                                                                                             | —                                      | ไม่มีไฟล์เสียง                                                            |
-| PWA                   | Web App Manifest + Service Worker (precache app shell, ไม่ cache API)                                                                                | —                                      | ติดตั้งเป็นแอปใน Chrome ได้, เปิดเร็ว, มีหน้าออฟไลน์                            |
-| Unit/integration test | Vitest + fast-check (property) + `@cloudflare/vitest-plugin` (รันใน workerd จริง) + happy-dom                                                         | vitest 4.1                             | ทดสอบ DO, WebSocket, ledger ใน runtime เดียวกับ production              |
-| E2E                   | Playwright + Google Chrome (กล้อง/ไมค์จำลอง)                                                                                                          | 1.65                                   | ทดสอบ 2 คนจริง ๆ รวม WebRTC เชื่อมต่อจริง                                  |
-| CI/CD                 | GitHub Actions: lint → typecheck → test → bundle budget → e2e → deploy (`wrangler deploy --tag <commit>`) → smoke · preview ต่อ PR (Worker Previews) | —                                      | merge แล้ว deploy อัตโนมัติเมื่อใส่ Cloudflare secrets (ADR 0017)            |
-| Observability         | Workers Logs (`observability.enabled`), log เป็น JSON                                                                                                | —                                      | ดู error ได้ใน dashboard โดยไม่ต้องติดตั้งเพิ่ม                                |
+| ชั้น                          | เทคโนโลยี                                                                                                                                                                          | เวอร์ชัน                                                                     | เหตุผล                                                                                              |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| ภาษา                        | TypeScript (`strict`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax` ตาม `tsconfig.base.json`)                                                                                | 7.0.2                                                                      | ใช้ภาษาเดียวทั้ง server, client และกติกาเกม                                                             |
+| Monorepo                    | pnpm workspaces + Turborepo                                                                                                                                                       | pnpm 10.17.1 (`packageManager`) · turbo 2.11.14                            | แชร์กติกาเกมและ protocol ระหว่าง server กับ client                                                     |
+| Lint และ format             | Biome                                                                                                                                                                             | 2.6.10                                                                     | เครื่องมือเดียวทำทั้ง lint และ format ใช้กฎชุด recommended และห้ามใช้ `any`                                  |
+| Runtime                     | Cloudflare Workers (`compatibility_date` 2026-08-01, flag `nodejs_compat`)                                                                                                        | —                                                                          | ทำงานที่ edge ใกล้ผู้ใช้ในไทย และมี free tier                                                             |
+| เครื่องมือ deploy และรันในเครื่อง | Wrangler                                                                                                                                                                          | 4.171.0                                                                    | `wrangler dev`, `wrangler deploy`, `wrangler preview` และ `wrangler types`                         |
+| HTTP API                    | Hono (ใช้ `bodyLimit`, `getCookie`, `HTTPException`)                                                                                                                               | 4.13.23                                                                    | เล็ก เร็ว และมี type ครบ                                                                              |
+| สถานะและ realtime           | Durable Objects (SQLite) + WebSocket Hibernation + alarm                                                                                                                          | —                                                                          | สถานะแบบ authoritative หนึ่ง object ต่อบ้าน ต่อโต๊ะ และต่อ bank พักเมื่อไม่มีงานจึงประหยัด                       |
+| จำกัดความถี่                   | Workers Rate Limiting binding (`LIMITER`)                                                                                                                                         | —                                                                          | 30 ครั้งต่อ 60 วินาที ต่อกลุ่มของ endpoint และต่อผู้ใช้ (หรือต่อ IP เมื่อยังไม่มี session) ไม่ต้องเขียนตัวนับเอง           |
+| Validation                  | Valibot                                                                                                                                                                           | 1.6.0                                                                      | schema เล็ก tree-shake ได้ ใช้ชุดเดียวกันทั้ง server และ client                                            |
+| Auth                        | คุกกี้ session ลงลายเซ็น HMAC-SHA256 (WebCrypto) + ลิงก์ชวนลงลายเซ็นที่มีวันหมดอายุ + login Google/LINE แบบ OIDC + PKCE (ไม่บังคับ)                                                              | —                                                                          | ไม่มีรหัสผ่านและไม่มีฐานข้อมูลผู้ใช้ เปิดบัญชีเดียวกันบนหลายเครื่องได้เมื่อผูก Google หรือ LINE                           |
+| ไฟล์ที่แชร์                     | SQLite ของ Durable Object (แถวละ 1 MB, ไฟล์ละไม่เกิน 10 MB)                                                                                                                          | —                                                                          | ไม่ต้องเปิด R2                                                                                        |
+| แจ้งเตือนกลุ่ม LINE             | LINE Messaging API (webhook + reply + push)                                                                                                                                       | —                                                                          | เปิดเมื่อตั้ง token ของบอท                                                                              |
+| แจ้งเตือนบนเครื่อง              | Web Push (RFC 8030, 8291, 8292) เขียนเองด้วย WebCrypto                                                                                                                              | —                                                                          | ไม่ต้องใช้ไลบรารีหรือบริการแจ้งเตือนภายนอก เปิดเมื่อตั้ง `VAPID_PRIVATE_KEY`                                    |
+| เสียง วิดีโอ แชร์จอ             | WebRTC แบบ P2P mesh, signalling ผ่าน `SpaceDO`, STUN ของ Cloudflare, TURN ของ Cloudflare Realtime (เมื่อตั้ง key)                                                                      | —                                                                          | ไม่ต้องมี media server สำหรับก๊วนเล็ก                                                                    |
+| เพลงในบ้าน                   | YouTube IFrame Player API (client), YouTube oEmbed และ YouTube Data API v3 (Worker)                                                                                               | —                                                                          | วางลิงก์ได้โดยไม่ต้องมี key ค้นด้วยคำเมื่อตั้ง `YOUTUBE_API_KEY`                                               |
+| Frontend                    | Vite + Preact + `@preact/signals`                                                                                                                                                 | vite 8.4.1 · preact 11.3.0 · signals 2.11.4                                | bundle เล็ก component แบบ React และ state แบบ signal                                                |
+| โลกพิกเซล                    | Canvas 2D: ไทล์ เฟอร์นิเจอร์ และตัวละครจากชุดภาพ LimeZu ที่ซื้อสิทธิ์ (เก็บใน repository ส่วนตัว) บางส่วนวาดด้วยโค้ด                                                                                 | —                                                                          | ภาพสวยและสม่ำเสมอ ดู [`docs/art.md`](../art.md) และ [`docs/ASSET_LICENSES.md`](../ASSET_LICENSES.md) |
+| ฟอนต์                        | Google Fonts (Anuphan, Kanit, Pixelify Sans)                                                                                                                                      | —                                                                          | อ่านภาษาไทยได้ดีและเข้ากับภาพพิกเซล                                                                      |
+| เสียงเอฟเฟกต์และเปลี่ยนเสียง     | Web Audio สังเคราะห์ในโค้ด                                                                                                                                                           | —                                                                          | ไม่มีไฟล์เสียง                                                                                         |
+| PWA                         | Web App Manifest + Service Worker (precache app shell, ไม่ cache `/api/*`, รับ push)                                                                                                | —                                                                          | ติดตั้งเป็นแอปได้ เปิดเร็ว และมีหน้าออฟไลน์                                                                  |
+| Unit และ integration test   | Vitest + fast-check (property test) + `@cloudflare/vitest-plugin` (รันใน workerd) + happy-dom                                                                                      | vitest 5.1.2 · fast-check 4.11.0 · vitest-plugin 1.10.3 · happy-dom 21.0.4 | ทดสอบ DO, WebSocket และ ledger ใน runtime เดียวกับ production                                        |
+| Coverage                    | `@vitest/coverage-v8` (แพ็กเกจและ web) · `@vitest/coverage-istanbul` (Worker)                                                                                                      | 5.1.2                                                                      | วัดและบังคับ coverage ขั้นต่ำ Worker ใช้ istanbul เพราะ V8 coverage ใช้ใน workerd ไม่ได้                     |
+| E2E                         | Playwright บน Google Chrome (กล้องและไมค์จำลอง) และ WebKit                                                                                                                          | 1.65.2                                                                     | ทดสอบการใช้งานจริงของผู้ใช้หลายคนพร้อมกัน รวม WebRTC และ Safari (WebKit)                                  |
+| CI/CD                       | GitHub Actions: lint, ตรวจ `wrangler types`, typecheck, test, งบขนาด bundle, e2e (4 shard), deploy `main` (`wrangler deploy --tag <commit>`), smoke test, preview ต่อ pull request | —                                                                          | merge แล้ว deploy อัตโนมัติ ดู [ADR 0017](../adr/0017-contribution-flow-and-continuous-deployment.md)   |
+| Supply chain                | Dependabot, dependency-review, OpenSSF Scorecard, build provenance attestation                                                                                                    | —                                                                          | ตรวจ dependency ใหม่ และพิสูจน์ที่มาของ web app ที่ deploy                                                 |
+| Observability               | Workers Logs (`observability.enabled`), log เป็น JSON, upload source map, `version_metadata`                                                                                       | —                                                                          | ดู error ได้ใน dashboard และรู้ว่าเวอร์ชันใดกำลังตอบ (`/api/health`)                                       |
+
+`pnpm-workspace.yaml` บังคับใช้ `ws` เวอร์ชัน 8.23.0 ขึ้นไป (override) เพราะ miniflare ล็อกเวอร์ชันเก่าที่มีช่องโหว่ `ws` ใช้เฉพาะในเครื่องมือพัฒนา ไม่อยู่ใน Worker ที่ deploy
 
 ## โครงสร้างโค้ด
 
-```
-apps/web            Vite + Preact client
-  src/art           pixel art, map, icons, sound (วาดด้วยโค้ด)
-  src/world         engine: เดิน ชน กล้อง วาดคน ไทล์วิดีโอเหนือหัว ระยะได้ยินเสียง
-  src/lib           api, store (signals), house (WebSocket บ้าน), table (WebSocket โต๊ะ), media, rtc (WebRTC mesh)
-  src/ui            หน้าจอ: โปรไฟล์, หน้าแรก, บ้าน, แชท, คอล, ห้องประชุม, โต๊ะ, บอร์ด, นัดวง, ลีก, สมาชิก
-  e2e/              Playwright
-apps/worker         Cloudflare Worker
-  src/index.ts      Hono routes + security middleware
-  src/auth.ts       session cookie, invite token, HMAC
-  src/space-do.ts   บ้าน: สมาชิก, presence, แชท, signalling, บอร์ด, นัด, ไวท์บอร์ด, ห้องประชุม
-  src/table-do.ts   โต๊ะ: เกม authoritative, บอท, timer, replay log
-  src/bank-do.ts    ชิป: ledger double-entry, เงินเดือน, โอน, สถิติลีก
-  src/dummy-do.ts   วงดัมมี่: engine, บอท, timer
-  src/file-do.ts    ไฟล์ที่แชร์ในบ้าน
-  src/account-do.ts ตัวตน Google/LINE (HMAC), โปรไฟล์ที่ผูกแล้ว, รหัสผูกกลุ่ม LINE
-  src/oauth.ts      OIDC + PKCE สำหรับ Google/LINE
-  src/line.ts       LINE Messaging API (ตรวจลายเซ็น webhook, push, reply)
-  src/ice.ts        STUN/TURN
-packages/game-sdk   สัญญาโมดูลเกม, ข้อความกลางของโต๊ะ, ไพ่, RNG, SHA-256, commit–reveal, ชุดตรวจสัญญา
-packages/game-*     เกมละแพ็กเกจ (pure): pokdeng, dummy, xo · บอท, โค้ช (ดู docs/games)
-packages/games      ทะเบียนเกม + re-export ทุกเกม + วาดทายคำ
-packages/meeting    ห้องประชุม: Daily standup, อัปเดต, วาระ, งาน, ยกมือ (pure)
-packages/protocol   ข้อความทุกชนิด (Valibot) + binary movement
+```text
+apps/web               web client: Vite + Preact (ดู apps/web/README.md)
+  src/lib              api, store (signals), house (WebSocket บ้าน), table (WebSocket โต๊ะ), rtc, media, push, music, loans
+  src/world            engine ของแผนที่: เดิน ชน กล้อง ระยะได้ยิน ที่นั่ง ท่าทาง ประตูอัตโนมัติ ผังห้อง
+  src/art              catalog ของภาพ LimeZu, ส่วนที่วาดด้วยโค้ด, เสียงเอฟเฟกต์
+  src/ui               หน้าจอ: โปรไฟล์ หน้าแรก บ้าน แชท คอล ห้องประชุม โต๊ะ บอร์ด นัดวง ลีก ยืมชิป ไฟล์ เพลง แต่งบ้าน สร้างห้อง
+  src/games            หน้าจอของแต่ละเกม และ kit กลาง
+  test/                unit test (Vitest)
+  e2e/                 Playwright
+apps/worker            Cloudflare Worker (ดู apps/worker/README.md)
+  src/index.ts         Hono routes, middleware ความปลอดภัย, เครื่องมือผู้ดูแลระบบ
+  src/auth.ts          คุกกี้ session, ลิงก์ชวน, HMAC
+  src/oauth.ts         OIDC + PKCE สำหรับ Google และ LINE
+  src/space-do.ts      บ้าน
+  src/table-do.ts      โฮสต์ของโต๊ะเกมทุกเกม
+  src/dummy-do.ts      namespace เดิมของโต๊ะดัมมี่
+  src/bank-do.ts       ชิป ledger ลีก และยืมชิป
+  src/file-do.ts       ไฟล์ที่แชร์
+  src/account-do.ts    บัญชีที่ผูก และรหัสผูกกลุ่ม LINE
+  src/directory-do.ts  รายชื่อบ้าน และโควตาค้นเพลง
+  src/push.ts          Web Push
+  src/line.ts          LINE Messaging API
+  src/ice.ts           STUN และ TURN
+  src/youtube.ts       ชื่อเพลงและค้นเพลง
+  scripts/admin.mjs    CLI ของผู้ดูแลระบบ (pnpm admin)
+packages/protocol      schema ของข้อความ (Valibot), binary movement, กติกาที่ใช้ร่วมกัน
+packages/game-sdk      สัญญาของโมดูลเกม, ข้อความกลางของโต๊ะ, ไพ่, RNG, SHA-256, commit–reveal, ชุดตรวจสัญญา
+packages/game-*        เกมละแพ็กเกจ: pokdeng, dummy, xo, hos, chess, makruk, spy (ดู docs/games)
+packages/games         registry ของเกม และวาดทายคำ
+packages/meeting       ห้องประชุม (pure)
+scripts/               art.mjs, smoke.mjs, vapid.mjs, strip-traces.mjs, github-setup.sh
 ```
 
-## ตัวเลขปัจจุบัน
+## ตัวเลขที่บังคับใน CI
 
-- Worker bundle ~262 KiB (gzip ~65 KiB)
-- Web app JS ~1,165 KiB (gzip ~328 KiB) + CSS ~191 KiB (gzip ~38 KiB) รวม gzip ~355 KiB (30 พ.ย. 2026 หลังเพิ่มตัวสร้างห้อง ของแต่งบ้าน เกม และแชท) · งบใน CI 400 KiB gzip
-- Test: sdk 19 · pokdeng 57 · dummy 32 · xo 12 · games 15 · meeting 19 · protocol 7 · worker 58 · web unit 13 + PWA 3 · e2e (Chrome + WebKit) รวมห้องประชุม
+ตัวเลขเหล่านี้อาจเปลี่ยน ให้ถือค่าในไฟล์ที่อ้างถึงเป็นหลัก
+
+- **ขนาดของ web app**: JS และ CSS ใน `apps/web/dist/assets` รวมกันหลัง gzip ต้องไม่เกิน 450 KiB (ขั้น "Bundle size budget" ใน `.github/workflows/ci.yml`)
+- **Coverage ขั้นต่ำ**: กำหนดใน `vitest.config.ts` ของแต่ละแพ็กเกจ (`apps/web/vite.config.ts` สำหรับ web client)
+  - แพ็กเกจเกม, `packages/games`, `packages/meeting` และ `packages/protocol`: lines 90, functions 90, statements 90, branches 85
+  - `apps/worker`: lines 95, functions 95, statements 90, branches 83
+  - `apps/web`: lines 23, statements 24, branches 16, functions 18 (หน้าจอและ canvas engine ทดสอบด้วย e2e แทน)

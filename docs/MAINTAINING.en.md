@@ -1,0 +1,386 @@
+# Maintainer guide
+
+> [ภาษาไทย](MAINTAINING.md) · English
+
+This guide is for the people who review and merge pull requests (PRs) and look after production.
+
+- Contributors read [`CONTRIBUTING.en.md`](../CONTRIBUTING.en.md) (one-page summary: [English](workflow.en.md) ·
+  [ภาษาไทย](workflow.th.md)).
+- Roles, decisions and adding maintainers are described in [`GOVERNANCE.md`](../GOVERNANCE.md).
+- The reasons behind the design are in [ADR 0017](adr/0017-contribution-flow-and-continuous-deployment.md) and
+  [ADR 0018](adr/0018-github-features-for-open-source.md).
+- Manual deploys and the Cloudflare setup are in [`DEPLOY.en.md`](DEPLOY.en.md). Every Worker setting is in
+  [`configuration.en.md`](configuration.en.md).
+
+This document contains no secret values and no Cloudflare account details. Do not add any.
+
+## Roles
+
+| Role        | GitHub permission                            | Responsibilities                                                                                                       |
+| ----------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Contributor | none (works in a fork)                       | Opens issues and PRs.                                                                                                  |
+| Team        | write                                        | Works on branches of this repository and gets automatic previews (workflows on a branch can use the Cloudflare token). |
+| Maintainer  | write, and listed in `CODEOWNERS`            | Reviews, approves and merges PRs; triages issues.                                                                      |
+| Admin       | admin, with access to the Cloudflare account | Configures the repository and secrets, rolls back, merges past the rules when necessary.                               |
+
+Give write access only to people you trust as much as you trust them to deploy to production: anyone who can push a
+branch can write a workflow that uses the CI secrets.
+
+## First-time setup
+
+Do this once, when the repository is created or moved to a new account.
+
+### 1. GitHub settings
+
+```bash
+scripts/github-setup.sh        # needs gh logged in as a repository admin · safe to run again, same result
+```
+
+When you set up a repository from scratch, merge a `ci.yml` that listens to the `merge_group` event into `main` before
+you run the script. Otherwise PRs in the merge queue wait for checks that never start.
+
+The script applies the settings in this table. To change one, edit the script and run it again rather than changing it
+in the web UI, so that the change has a history in git.
+
+| Topic                    | Setting                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ruleset `main`           | PR required · 1 approval, which must come from a code owner · a new push dismisses earlier approvals · all review threads resolved · checks `check`, `e2e` and `dependency-review` must pass · merges go through the merge queue (builds up to 5 entries, merges 1 PR at a time, waits up to 60 minutes for checks) · squash only · linear history · no force push and no deletion |
+| Bypass                   | Admins only, and only inside a PR (not even an admin can push to `main` directly).                                                                                                                                                                                                                                                                                                 |
+| Merging                  | Squash only. The PR title becomes the commit title and the individual commit messages become its body · branches are deleted after merge · auto-merge and the Update branch button are on.                                                                                                                                                                                         |
+| Actions                  | Workflow tokens are read-only unless a workflow asks for more · workflows cannot approve PRs.                                                                                                                                                                                                                                                                                      |
+| Environment `production` | Deploys only from `main`.                                                                                                                                                                                                                                                                                                                                                          |
+| Environment `preview`    | For PR previews.                                                                                                                                                                                                                                                                                                                                                                   |
+| Labels                   | Creates `needs triage` and `new game` (the others are GitHub's defaults) · PRs are labelled automatically from [`.github/labeler.yml`](../.github/labeler.yml).                                                                                                                                                                                                                    |
+| Security                 | Private vulnerability reporting · Dependabot alerts and security updates · secret scanning and push protection · CodeQL (default setup).                                                                                                                                                                                                                                           |
+| Repository page          | Description, website and topics · Discussions on · Wiki off (documentation lives in `docs/`).                                                                                                                                                                                                                                                                                      |
+| Releases                 | Immutable: once published, the tag and attached files cannot change.                                                                                                                                                                                                                                                                                                               |
+
+What the script cannot do (GitHub has no API for it): the **social preview** image, under Settings → General → Social
+preview → Edit → Upload an image... The image file is not kept in this repository, because the repository holds no
+image files.
+
+### 2. CI secrets
+
+| Secret                  | Stored as                                | Used for                                                                    | If it is missing                                                                  |
+| ----------------------- | ---------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN`  | repository Actions secret                | deploying production, creating and deleting previews                        | CI still runs every check but skips deploy and preview, with a warning in the run |
+| `CLOUDFLARE_ACCOUNT_ID` | repository Actions secret                | telling wrangler which Cloudflare account to use                            | as above                                                                          |
+| `ART_DEPLOY_KEY`        | Actions secret **and** Dependabot secret | read-only deploy key of `biggo-analytics/tangwong-art`, to fetch the images | every job that builds fails (see "Art pipeline")                                  |
+
+At the end, `scripts/github-setup.sh` reports whether each secret is set (names only, never values).
+
+**Cloudflare token**
+
+1. Cloudflare dashboard → My Profile → API Tokens → Create Token → use the **Edit Cloudflare Workers** template.
+2. Account Resources: the account that holds the `tangwong` Worker · Zone Resources: Specific zone →
+   `biggo-analytics.dev` (for the custom domain).
+3. Store it as a repository secret. The command prompts for the value without showing it.
+
+   ```bash
+   gh secret set CLOUDFLARE_API_TOKEN --repo biggo-analytics/tangwong     # paste the token
+   gh secret set CLOUDFLARE_ACCOUNT_ID --repo biggo-analytics/tangwong    # the Account ID from `npx wrangler whoami`
+   ```
+
+- This token can change every Worker in the account, because Cloudflare cannot limit it to one Worker. If the account
+  holds other important Workers, consider a separate account.
+- If a deploy fails at the custom domain step with a permission error, add the Zone → DNS → Edit permission for the
+  same zone.
+
+**`ART_DEPLOY_KEY`** (create or rotate)
+
+```bash
+ssh-keygen -t ed25519 -N "" -C "tangwong CI read-only" -f art_deploy_key
+gh repo deploy-key add art_deploy_key.pub --repo biggo-analytics/tangwong-art --title "tangwong CI (read-only)"
+gh secret set ART_DEPLOY_KEY --repo biggo-analytics/tangwong < art_deploy_key
+gh secret set ART_DEPLOY_KEY --app dependabot --repo biggo-analytics/tangwong < art_deploy_key
+rm art_deploy_key art_deploy_key.pub
+```
+
+- `gh repo deploy-key add` creates a read-only deploy key. Never pass `--allow-write`.
+- It must also be a Dependabot secret, because Dependabot PRs read Dependabot secrets, not Actions secrets.
+- When you rotate the key, delete the old deploy key under tangwong-art → Settings → Deploy keys.
+
+### 3. Preview secret
+
+Previews receive no secrets from production. Set a separate preview `SESSION_SECRET` (a new value, never the
+production one) **before** the first PR, because the base config only applies to previews created after it is set.
+
+```bash
+cd apps/worker
+node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+npx wrangler preview base-config secret put SESSION_SECRET            # paste the value
+```
+
+Previews do not need TURN, sign-in with Google or LINE, the LINE bot, Web Push or a YouTube API key. Features that are
+not configured are hidden or switched off: for example, sign-in buttons do not appear and voice uses STUN only.
+
+### 4. Test the whole path
+
+1. Open a small PR from a branch of this repository.
+2. You should see the checks `check`, `e2e`, `dependency-review` and `preview`, and a comment with the preview link.
+3. Merge it, then confirm that the `deploy` job in Actions passed and that
+   `https://tangwong.biggo-analytics.dev/api/health` reports the merged commit as `version.tag`.
+
+## Art pipeline
+
+Most of the pixel art comes from LimeZu packs that may not be redistributed. This repository is public, so it holds no
+image files. Full details are in [`art.en.md`](art.en.md) and [`ASSET_LICENSES.md`](ASSET_LICENSES.md).
+
+| Part                                     | Role                                                                                                                                                                                            |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `biggo-analytics/tangwong-art` (private) | Holds the images in its `app/` folder, at the same paths as in this repository.                                                                                                                 |
+| `art.lock`                               | The tangwong-art commit that this commit builds with. Change it with `pnpm art --update` in a PR.                                                                                               |
+| `scripts/art.mjs` (`pnpm art`)           | Copies only image files from `app/` to the same paths. Nothing else is copied, so people who can write to tangwong-art cannot change the code that CI builds.                                   |
+| `.github/actions/art`                    | In CI: reads `art.lock`, checks out tangwong-art at that commit with `ART_DEPLOY_KEY` (only `app/`, credentials not kept), then runs `node scripts/art.mjs` and `node scripts/art.mjs --check`. |
+| Jobs that use it                         | `check`, `e2e shard 1/4` to `4/4` and `deploy` in `ci.yml`, and `preview` in `preview.yml`.                                                                                                     |
+
+Safeguards that keep the images from becoming public:
+
+- `.gitignore` excludes every image extension, and the "No images are committed" step of `check` fails on any tracked
+  image that is not listed in `.github/allowed-images.txt`.
+- The "Remove the art from the traces" step of e2e removes the images from Playwright traces before the artifact is
+  uploaded (`scripts/strip-traces.mjs`). If that fails, nothing is uploaded.
+- The images of the pilot pages (`public/_pilot`) are removed from the build (`apps/web/vite.config.ts`) and listed in
+  `apps/web/public/.assetsignore`. `scripts/pwa.test.mjs` and the smoke test check this again.
+
+Consequences:
+
+- PRs from forks never receive `ART_DEPLOY_KEY`, so they always fail at the "Fetch the art" step. This is intended
+  (see "PRs from forks").
+- Dependabot PRs need the Dependabot secret `ART_DEPLOY_KEY`, or they fail.
+- Team members who need to run the web client must be given read access to tangwong-art.
+
+## Reviewing a PR
+
+**Try it for real**: open the preview link on the PR, or run it locally with
+`gh pr checkout <number> && pnpm install && pnpm art && pnpm start`.
+
+**First PR from a fork**: read the diff before you press "Approve and run", especially `.github/`, `scripts/`,
+`package.json` (scripts), the lockfile, and build and test configuration.
+
+**Check on every PR**
+
+- [ ] It does what the PR says, and it has tests that would fail if the code were wrong (not just tests that pass).
+- [ ] **It deploys safely**, because a merge is a deploy:
+  - A new Durable Object or a new `migrations` entry → it has an ADR, and a rollback cannot cross a migration. Merge
+    it when you can watch the result.
+  - A change to the format of data stored in a Durable Object → old houses with data in the old format still open
+    (is there a test that loads old data?).
+  - A change to client/server messages → old clients still open as a PWA do not break, and the server does not fail
+    on old messages.
+  - A new secret or binding → it is already set on Cloudflare (`npx wrangler secret put ...`) **before** the merge.
+- [ ] **Security**: identity comes from the Worker, never from a message · new messages pass a schema and are size-
+      and rate-limited · no other player's cards or secrets in a view · no inline scripts and no `innerHTML` with user data.
+- [ ] **Personal data**: anything newly stored is listed on the `/privacy` page, erased by forget-me and described in
+      `SECURITY.md`.
+- [ ] **Project principles**: no real money, no gambling games or casino vocabulary · assets from elsewhere are
+      recorded in `docs/ASSET_LICENSES.md`.
+- [ ] **Images**: no image files in the PR · if `art.lock` changed, the related non-image files are in the same PR.
+- [ ] The UI works on a phone, Thai text reads naturally, and icon-only buttons have an `aria-label`.
+- [ ] Documentation and ADRs are in place, and both language versions of a bilingual document were updated.
+
+**How to comment**: be clear and polite, and give reasons · prefix optional points with `nit:` · if a change is too
+large, suggest splitting the PR · when you finish, choose "Approve" or "Request changes" clearly.
+
+### PRs from forks
+
+CI for a PR from a fork receives no secrets, so `check` and `e2e` fail and the PR cannot join the merge queue. After
+review, when you want to merge it, move the commits to a branch of this repository:
+
+```bash
+gh pr checkout <number>                       # fetch the contributor's commits as a local branch
+git push origin HEAD:<type>/<topic>           # for example feat/meeting-lock
+gh pr create --fill --head <type>/<topic>     # write "Closes #<original PR number>" and credit the author in the description
+```
+
+- The commits still name the contributor as their author. Add a `Co-authored-by: <name> <email GitHub shows>` line
+  to the body of the squash commit if you want GitHub to show the credit on the commit in `main`.
+- Close the original PR with a link to the new one.
+
+## Merging
+
+```
+approved + CI passes ─► Merge when ready ─► merge queue: check + e2e on the latest main ─► squash into main ─► deploy
+```
+
+- Press **Merge when ready** (or `gh pr merge <number> --squash`). The PR joins the queue. GitHub places it on the
+  latest `main` (including the PRs ahead of it in the queue), runs `check` and `e2e` again, and merges it once they
+  pass. You can press it before the PR's own CI has finished; the PR joins the queue when it is ready.
+- The PR title becomes the commit title (squash). Make it English, imperative mood, **before** it joins the queue.
+- The queue merges one PR at a time, so each PR is deployed on its own · if a check fails in the queue, the PR is
+  removed from the queue and the reason appears in the PR timeline; after the fix, add it to the queue again · see the
+  queue at https://github.com/biggo-analytics/tangwong/queue/main.
+- **A maintainer's own PR that nobody else can review**: an admin may use "Merge without waiting for requirements to be
+  met (bypass rules)" or `gh pr merge <number> --squash --admin` (a direct merge that skips the queue), but **must
+  always wait for CI to pass first**. The only exception is fixing a broken pipeline itself; in that case, write the
+  reason in the PR.
+- A merge deploys straight away. The time from merge to production depends on the length of the queue and on how long
+  e2e takes, so merge when you can stay until the `deploy` job has passed.
+
+## Deploying
+
+```
+push to main ─► check ─► e2e ─► deploy (environment production) ─► smoke test
+```
+
+- The `deploy` job builds the web client, signs the build provenance of the files in `apps/web/dist`, then runs
+  `wrangler deploy --tag <commit> --message <commit title>`.
+- Then `scripts/smoke.mjs` waits until `/api/health` reports that commit as the tag, and checks the page, that the
+  assets are the same build, the security headers and read-only API routes. The smoke test creates no data in
+  production.
+- Only one production deploy runs at a time (concurrency group `deploy-production`), and runs on `main` are never
+  cancelled half way.
+- History: Actions → CI, or Environments → production · the version that is live: `https://tangwong.biggo-analytics.dev/api/health`.
+- **Deploy `main` again**: Actions → CI → Run workflow (choose `main`).
+- **Check production yourself** at any time: `pnpm smoke https://tangwong.biggo-analytics.dev` (add
+  `--expect-tag <commit>` to check the version).
+- **Pause automatic deploys**: Settings → Environments → production → add Required reviewers. Every deploy then waits
+  for someone to approve it (remove them when you are done).
+- Deploying from your own machine (`pnpm run deploy`) is still possible in an emergency. It needs the images from
+  `pnpm art`, and that version has no commit tag. Production then differs from `main` until the fix is merged (see
+  [`DEPLOY.en.md`](DEPLOY.en.md)).
+
+## When e2e or the smoke test fails
+
+Nothing rolls back automatically (ADR 0017). A maintainer decides, using this table.
+
+| Where it failed               | State of production                       | What to do                                                                                                                                                                                          |
+| ----------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `e2e` on a PR or in the queue | unchanged                                 | Read the log and traces of the failed shard (below). Fix it in the PR, or re-run if the runner was at fault.                                                                                        |
+| `e2e` on `main`               | unchanged (the `deploy` job does not run) | Check whether `main` is really broken. If it is, revert the PR or fix forward with a new PR. If the runner was at fault, re-run.                                                                    |
+| Smoke test after a deploy     | **the new version is already live**       | Find the failed check in the log and open `/api/health`. If the site is really broken, roll back at once, then revert the PR. If the new version only had not spread yet, run the smoke test again. |
+| Smoke test of a preview       | production is not affected                | If `/api/health` reports `server_misconfigured`, set the preview `SESSION_SECRET` (see "First-time setup"), then close and reopen the PR. This check is not required.                               |
+
+**Investigating a failed e2e run**
+
+1. Open the run in Actions and read the log of the failed `e2e shard <n>/4`.
+2. Download the artifact `playwright-traces-<n>` and open it with
+   `pnpm --filter @tangwong/web exec playwright show-trace <zip file>` (the images have been removed from the trace;
+   if that failed, there is no artifact).
+3. Reproduce it locally, for example with `pnpm e2e --project=webkit` or `pnpm e2e --shard=<n>/4` (use `E2E_PORT` if
+   you run several at once).
+
+- If a shard hangs until its time limit (45 minutes) with no failed test, for example while installing WebKit, re-run
+  only the failed jobs: the "Re-run failed jobs" button or `gh run rerun <run-id> --failed`.
+- For a test that passed only on the retry (flaky), open an issue to fix it. Do not rely on the retry.
+
+**Running the production smoke test yourself**
+
+```bash
+pnpm smoke https://tangwong.biggo-analytics.dev --expect-tag <commit>
+```
+
+## Rollback
+
+1. Go back to the previous version at once. Data in the Durable Objects is not lost.
+
+   ```bash
+   cd apps/worker
+   npx wrangler versions list                                  # find a good version (its tag is the commit)
+   npx wrangler rollback <version-id> --message "<reason>"     # without an id it goes back to the previous version
+   ```
+
+2. **Revert the PR on GitHub** (the Revert button on the PR, then merge the PR it creates) so that `main` matches
+   production. Otherwise the next merge puts the broken code back.
+3. A rollback cannot cross a Durable Object migration. If the broken PR contains a migration, fix forward instead.
+
+## Releases
+
+The deploy history is already under Environments. A release summarises changes for outside readers from time to time,
+for example after a new game or a large feature. It is not needed for every deploy.
+
+```bash
+gh release create v2026.12.10 --target main --generate-notes      # tag by date · a second release on the same day: v2026.12.10.2
+```
+
+- Release notes are grouped by PR label ([`.github/release.yml`](../.github/release.yml)): เกมใหม่ (`new game`),
+  ฟีเจอร์ (`enhancement`), แก้ปัญหา (`bug`), เอกสาร (`documentation`), Dependencies (`dependencies`) and อื่น ๆ
+  (everything else). A PR goes into the first section that matches one of its labels. PRs without a label go into
+  "อื่น ๆ".
+- If a branch name did not follow the pattern, label the PR yourself before merging. Add `new game` yourself for a new
+  game.
+- Releases are immutable: once published, the tag and attached files cannot change (the text can). Use `--draft`
+  first if you are unsure.
+
+## Checking that production files came from CI
+
+The `deploy` job signs the build provenance (GitHub artifact attestations) of every file in `apps/web/dist`. Anyone can
+check a file that production serves:
+
+```bash
+curl -sO https://tangwong.biggo-analytics.dev/assets/<file>.js      # find the file name in the page source of the home page
+gh attestation verify <file>.js --repo biggo-analytics/tangwong    # shows the workflow and commit that built this file
+```
+
+A file that fails the check did not come from this repository's CI, for example because someone deployed from their own
+machine. All attestations are listed under Actions → Attestations.
+
+## Previews
+
+- The `Preview` workflow creates a Cloudflare Worker Preview named `pr-<number>` on every push to a PR from a branch of
+  this repository, runs the smoke test and posts the link in a PR comment.
+- Each preview has its own Durable Objects, starts empty and never touches production data. Closing the PR deletes the
+  preview and its data.
+- PRs from forks and Dependabot PRs get no preview, because they receive no secrets.
+- Cloudflare limits the number of previews per Worker (see the Cloudflare Worker Previews documentation). To delete a
+  preview yourself: `cd apps/worker && npx wrangler preview delete --name pr-<number> --skip-confirmation`.
+
+## Triaging issues
+
+- New issues from the forms get the `needs triage` label, plus `bug`, `enhancement` or `new game` depending on the
+  form.
+- Review them once a week: add the relevant labels, close duplicates, ask for missing information, then remove
+  `needs triage`.
+- A small, well-described task → `good first issue` · help wanted → `help wanted` (issues with these two labels make
+  the repository appear on GitHub's contribute page).
+- A question or an unclear idea opened as an issue → "Convert to discussion" · an idea in Discussions that has been
+  agreed → "Create issue from discussion".
+- Questions in the Discussions Q&A category: press "Mark as answer" on the answer so that others can find it.
+- Vulnerability reports arrive under Security → Advisories (private) or by email to `info@biggo-analytics.com`.
+  Acknowledge them within a few days, fix the issue in the advisory's private fork, and disclose it after the fix is
+  deployed.
+  - Before publishing the advisory, add the reporter under Credits (if they want it) and press **Request CVE** if the
+    vulnerability affects real users (GitHub is a CNA and issues CVE numbers at no cost).
+- Handle code of conduct reports as described in [`CODE_OF_CONDUCT.md`](../CODE_OF_CONDUCT.md).
+
+## Dependabot
+
+The configuration is in [`.github/dependabot.yml`](../.github/dependabot.yml). It checks monthly (time zone
+Asia/Bangkok) and groups the PRs:
+
+| Group            | Covers                                                                            |
+| ---------------- | --------------------------------------------------------------------------------- |
+| `github-actions` | All GitHub Actions in one PR.                                                     |
+| `vitest`         | `vitest` and `@vitest/*`, every update including majors (they must always match). |
+| `tooling`        | Development dependencies, minor and patch releases.                               |
+| `runtime`        | Production dependencies, minor and patch releases.                                |
+
+- Other major versions arrive as separate PRs and may need code changes · at most 5 npm PRs are open at a time.
+- Security updates arrive as separate PRs as soon as an advisory is published.
+- Dependabot labels its own PRs (`dependencies` plus an ecosystem label), so the `label` workflow skips them.
+- CI runs in full, as for any PR (the Dependabot secret `ART_DEPLOY_KEY` is required), but there is no preview · a
+  merge deploys straight away, so read the changelogs of dependencies that reach production first: `hono` and
+  `valibot` (Worker), and `preact`, `@preact/signals` and `valibot` (web client).
+- A failed `dependency-review` means an added dependency has a vulnerability of moderate severity or higher, or a GPL
+  or AGPL licence. See the job summary. To make an exception for one package, add `allow-ghsas` or
+  `allow-dependencies-licenses` in `ci.yml`, with the reason.
+- `dependency-review` runs only on `pull_request` events, and only while the repository is public. In the merge queue
+  and on `main` the job is skipped, which GitHub counts as passing for a required check.
+- A Dependabot PR opened before a new required check was added: comment `@dependabot rebase`.
+
+## Scorecard
+
+- `scorecard.yml` grades supply-chain practices (OpenSSF Scorecard) every Monday at 09:00 Thailand time and on every
+  push to `main`. The score is shown in the badge in the README.
+- Low scores become alerts under Security → Code scanning (tool "Scorecard"). Close the ones that do not apply to this
+  project (such as Fuzzing) as "Won't fix", with the reason.
+
+## Adding a maintainer
+
+The criteria and the decision process are in [`GOVERNANCE.md`](../GOVERNANCE.md). The technical steps are:
+
+1. Settings → Collaborators and teams → grant **Write** (or Maintain).
+2. Open a PR that adds the person to [`.github/CODEOWNERS`](../.github/CODEOWNERS) (with several maintainers, create a
+   team in the organization and list the team instead).
+3. Grant read access to `biggo-analytics/tangwong-art` so that they can run the web client.
+4. Grant Cloudflare access only to people who need to roll back or manage secrets.

@@ -1,0 +1,100 @@
+# @tangwong/protocol: shared messages and rules
+
+`@tangwong/protocol` is the contract between the web client (`apps/web`) and the Worker (`apps/worker`). It holds:
+
+- the [Valibot](https://valibot.dev) schemas of every message a client sends to a house;
+- the TypeScript types of every message a house or a table sends back;
+- the shapes of the HTTP API;
+- limits and constants that both sides must agree on;
+- pure rule functions that both sides run, so that the client's preview and the server's check always agree.
+
+The package has no build step. `package.json` exports the TypeScript source (`"exports": { ".": "./src/index.ts" }`),
+and Vite and Wrangler compile it with the app that imports it. It depends on `valibot`, `@tangwong/game-sdk`,
+`@tangwong/games` and `@tangwong/meeting`.
+
+## What it exports
+
+Everything is exported from `src/index.ts`, which re-exports the other modules.
+
+| Module          | Contents                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/index.ts`  | `PROTOCOL_VERSION`; frame size limits (`MAX_MESSAGE_BYTES` for tables, `MAX_SPACE_MESSAGE_BYTES` for houses); keep-alive (`PING_MS`, `STALE_MS`, `TAB_ID_RE`); `SpaceClientSchema` and `SpaceClientMsg` (client to house); `SpaceServerMsg` (house to client); `TableServerMsg` (table to client); `RtcSignalSchema` and `StrokeSchema`; roles, chips, chat, decor and file limits (for example `ROLES`, `START_CHIPS`, `DAILY_CHIPS`, `MAX_FILE_BYTES`, `HOUSE_FILE_QUOTA`); `TableReport`; the HTTP API shapes (`Me`, `HouseView`, `BankView`, `LeagueRow`, `RoundRecord`, `ApiError` and others); `parseMessage` |
+| `src/move.ts`   | Binary movement frames: `encodeMove` and `decodeMove` (client to house, 6 bytes), `encodeRelay` and `decodeRelay` (house to client, 8 bytes), opcodes `OP_MOVE` and `OP_MOVE_NEG`                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `src/look.ts`   | Avatar palettes and parts, `LookSchema`, `NameSchema`, `HouseNameSchema`, `ProfileSchema`, `DEFAULT_LOOK`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `src/layout.ts` | Room builder rules: land, rooms, corridors, doors, walls and room voice; `validateOp` checks one building step                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `src/prefab.ts` | Ready-made rooms: what each template places, and whether it fits                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `src/desk.ts`   | What makes an office chair a desk seat                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `src/legacy.ts` | The first house's own furniture, placed once in every house                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `src/map.ts`    | Map versions (`v1`, `v2`) of the first house                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `src/music.ts`  | The house music queue: state and pure functions                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `src/loan.ts`   | Chip loan limits and shapes (`LOAN_MAX`, `LOAN_DAYS`, `LOAN_MAX_DAYS` and others)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `src/push.ts`   | Web Push subscription and notification payload shapes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+
+Messages that only one game understands are not here. Each game package defines them in its module, and the table
+host builds the full schema with `tableMessageSchema` from `@tangwong/game-sdk` (see
+[`docs/games/module-contract.en.md`](../../docs/games/module-contract.en.md)).
+
+## How messages are validated
+
+The server trusts nothing that a client sends. Every message is checked before it reaches any logic.
+
+| Where                                      | What checks it                                                                                       | On failure                                  |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| House WebSocket, text frames (`SpaceDO`)   | `parseMessage(SpaceClientSchema, raw, MAX_SPACE_MESSAGE_BYTES)`: size, JSON, then the schema         | `{ v: 1, t: 'error', code: 'bad_message' }` |
+| House WebSocket, binary frames (`SpaceDO`) | `decodeMove`: exact length and a known opcode                                                        | The frame is ignored                        |
+| Table WebSocket (`TableDO`)                | `parseMessage` with `tableMessageSchema(game.messages)`: the core table messages plus the game's own | An `error` message with code `bad_message`  |
+| HTTP API (`apps/worker/src/index.ts`)      | The `body()` helper parses the JSON and checks it with a Valibot schema                              | `400`, with the first issue's message       |
+
+Every JSON message carries `v: 1`. The schemas accept only `v` equal to `PROTOCOL_VERSION`.
+
+Messages from the server to the client are TypeScript types only. The web client does not validate them at run
+time. It handles the types it knows and ignores the rest.
+
+## Adding a message without breaking old clients
+
+TangWong is a PWA, and every merge to `main` deploys. People keep the app open for hours, so an old client often talks
+to a new server. The pull request template asks you to confirm:
+
+> A new message between the client and the server has a schema in `packages/protocol` (or in the game module), and
+> an old client that is still open does not break.
+
+See [`.github/PULL_REQUEST_TEMPLATE.md`](../../.github/PULL_REQUEST_TEMPLATE.md) and the standards in
+[`CONTRIBUTING.md`](../../CONTRIBUTING.md).
+
+Follow these rules:
+
+1. **New client-to-server message:** add a new `t` value to `SpaceClientSchema`, or to the game module's `messages`.
+   An old client never sends it, so nothing breaks.
+2. **New field in a client-to-server message:** make it `v.optional(...)`, and give the server a sensible behaviour
+   when it is missing. Old clients do not send it. For example, `ch` on a chat message means the whole-house chat when
+   it is left out.
+3. **New server-to-client message:** add it to `SpaceServerMsg` or `TableServerMsg`. Old clients ignore a `t` they do
+   not know, so the new client must not depend on an old server sending it either.
+4. **New field in a server-to-client message:** make it optional in the type (`field?: T`), and let the client fall
+   back when it is missing. For example, `welcome` from an older server has no `map`, and the client then uses `v1`.
+5. **Never change the meaning or the type of an existing field, and never remove one** while clients that use it may
+   still be open. Add a new field instead.
+6. **Binary frames:** do not change the layout of an existing opcode. Add a new opcode, as `OP_MOVE_NEG` was added for
+   negative positions. Old clients ignore an opcode they do not know.
+7. **Do not bump `PROTOCOL_VERSION`.** The server rejects every message whose `v` is not the current version, so a
+   bump would cut off every open client at once.
+8. **Add tests** for the new schema (valid and invalid input) here or in the game package, and for the server's
+   handling in `apps/worker/test/`.
+
+## Tests
+
+```bash
+pnpm --filter @tangwong/protocol test
+```
+
+- Test files are `test/**/*.test.ts`. Some are property tests with [fast-check](https://fast-check.dev).
+- Coverage uses `@vitest/coverage-v8`. The minimums are in the `coverage.thresholds` of
+  [`vitest.config.ts`](vitest.config.ts). CI fails when coverage falls below them.
+- `testTimeout` is 30 seconds, because the property tests build many maps and layouts.
+- The tests do not need the art.
+
+## More documentation
+
+- [`docs/design/architecture.en.md`](../../docs/design/architecture.en.md): how the house and table WebSockets work
+- [`docs/games/module-contract.en.md`](../../docs/games/module-contract.en.md): game modules and their messages
+- [`apps/worker/README.md`](../../apps/worker/README.md): routes and Durable Objects

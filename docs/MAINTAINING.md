@@ -1,63 +1,97 @@
 # คู่มือ maintainer
 
-สำหรับคนที่รีวิวและ merge PR และดูแล production · คนที่มาช่วยเขียนโค้ดอ่าน [`CONTRIBUTING.md`](../CONTRIBUTING.md) (สรุปหน้าเดียว: [ไทย](workflow.th.md) · [English](workflow.en.md)) · เหตุผลของการออกแบบอยู่ใน [ADR 0017](adr/0017-contribution-flow-and-continuous-deployment.md) และ [ADR 0018](adr/0018-github-features-for-open-source.md) (ฟีเจอร์ของ GitHub)
+> ภาษาไทย · [English](MAINTAINING.en.md)
+
+คู่มือนี้สำหรับผู้ที่รีวิวและ merge pull request (PR) และผู้ที่ดูแล production
+
+- ผู้ร่วมพัฒนาอ่าน [`CONTRIBUTING.md`](../CONTRIBUTING.md) (สรุปหน้าเดียว: [ภาษาไทย](workflow.th.md) · [English](workflow.en.md))
+- บทบาท การตัดสินใจ และการเพิ่ม maintainer อธิบายใน [`GOVERNANCE.md`](../GOVERNANCE.md)
+- เหตุผลของการออกแบบอยู่ใน [ADR 0017](adr/0017-contribution-flow-and-continuous-deployment.md) และ [ADR 0018](adr/0018-github-features-for-open-source.md)
+- การ deploy ด้วยมือและการตั้งค่า Cloudflare อยู่ใน [`DEPLOY.md`](DEPLOY.md) ค่าทั้งหมดของ Worker อยู่ใน [`configuration.md`](configuration.md)
+
+เอกสารนี้ไม่มีค่า secret และไม่มีรายละเอียดบัญชี Cloudflare ห้ามเพิ่มข้อมูลดังกล่าวลงในเอกสาร
 
 ## บทบาท
 
-| บทบาท       | สิทธิ์บน GitHub              | ทำอะไร                                                                                 |
-| ----------- | ------------------------- | -------------------------------------------------------------------------------------- |
-| Contributor | ไม่มี (ใช้ fork)             | เปิด issue และ PR                                                                       |
-| ทีม          | write                     | ทำงานบน branch ใน repo หลัก ได้ preview อัตโนมัติ (ใช้ token ของ Cloudflare ผ่าน workflow ได้) |
-| Maintainer  | write + อยู่ใน `CODEOWNERS` | รีวิว approve และ merge, triage issue                                                    |
-| Admin       | admin + บัญชี Cloudflare    | ตั้งค่า repo, secret, rollback, merge ข้ามกฎเมื่อจำเป็น                                       |
+| บทบาท       | สิทธิ์บน GitHub                  | หน้าที่                                                                                              |
+| ----------- | ----------------------------- | ------------------------------------------------------------------------------------------------- |
+| Contributor | ไม่มี (ใช้ fork)                 | เปิด issue และ PR                                                                                  |
+| ทีม          | write                         | ทำงานบน branch ใน repository นี้ ได้ preview อัตโนมัติ (workflow ของ branch ใช้ token ของ Cloudflare ได้) |
+| Maintainer  | write และมีชื่อใน `CODEOWNERS`   | รีวิว อนุมัติ และ merge PR, triage issue                                                               |
+| Admin       | admin และมีสิทธิ์ในบัญชี Cloudflare | ตั้งค่า repository และ secret, rollback, merge ข้ามกฎเมื่อจำเป็น                                         |
 
-ให้สิทธิ์ write เฉพาะคนที่ไว้ใจได้ระดับเดียวกับ deploy production เพราะคนที่ push branch ได้ เขียน workflow ที่ใช้ secret ของ Cloudflare ได้
+ให้สิทธิ์ write เฉพาะผู้ที่ไว้วางใจได้ในระดับเดียวกับการ deploy production เพราะผู้ที่ push branch ได้สามารถเขียน workflow ที่ใช้ secret ของ CI ได้
 
-## ตั้งค่าครั้งแรก (ทำครั้งเดียว)
+## ตั้งค่าครั้งแรก
 
-### 1. GitHub
+ทำครั้งเดียวเมื่อสร้าง repository หรือย้ายไปบัญชีใหม่
+
+### 1. ค่าของ GitHub
 
 ```bash
-scripts/github-setup.sh        # ต้อง login gh เป็น admin ของ repo · รันซ้ำได้ ผลเหมือนเดิม
+scripts/github-setup.sh        # ต้อง login gh เป็น admin ของ repository · รันซ้ำได้ ผลลัพธ์เหมือนเดิม
 ```
 
-ตั้ง repo ใหม่ตั้งแต่ศูนย์: merge `ci.yml` ที่ฟัง `merge_group` เข้า `main` ก่อนรันสคริปต์ ไม่งั้น PR ใน merge queue รอ check ที่ไม่มีวันเริ่ม
+หากตั้ง repository ใหม่ตั้งแต่ต้น ต้อง merge `ci.yml` ที่ฟัง event `merge_group` เข้า `main` ก่อนรันสคริปต์ มิฉะนั้น PR ใน merge queue จะรอ check ที่ไม่มีวันเริ่ม
 
-ที่สคริปต์ทำไม่ได้ (ไม่มี API): **social preview** ใน Settings → General → Social preview → Edit → Upload an image... ใช้ [`.github/social-preview.png`](../.github/social-preview.png)
+สคริปต์ตั้งค่าตามตารางนี้ หากต้องการเปลี่ยน ให้แก้สคริปต์แล้วรันใหม่ ไม่แก้ในหน้าเว็บ เพื่อให้มีประวัติใน git
 
-สคริปต์ตั้งค่าตามตารางนี้ (แก้ในสคริปต์แล้วรันใหม่ ไม่แก้ในหน้าเว็บ จะได้มีประวัติใน git):
+| เรื่อง                     | ค่า                                                                                                                                                                                                                                                                                                             |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ruleset `main`           | ต้องผ่าน PR · อนุมัติ 1 รายการและต้องมาจาก code owner · push ใหม่ยกเลิกการอนุมัติเดิม · ต้อง resolve ความเห็นครบ · check `check`, `e2e` และ `dependency-review` ต้องผ่าน · merge ผ่าน merge queue (สร้างพร้อมกันได้ 5 รายการ merge ทีละ 1 PR รอ check ไม่เกิน 60 นาที) · squash เท่านั้น · ประวัติเป็นเส้นตรง · ห้าม force push และห้ามลบ branch |
+| การข้ามกฎ (bypass)        | admin เท่านั้น และทำได้ภายใน PR เท่านั้น (admin ก็ push ตรงเข้า `main` ไม่ได้)                                                                                                                                                                                                                                            |
+| Merge                    | squash อย่างเดียว ชื่อ PR เป็นชื่อ commit และข้อความของ commit ย่อยเป็นเนื้อความ · ลบ branch หลัง merge · เปิด auto-merge และปุ่ม Update branch                                                                                                                                                                                |
+| Actions                  | token ของ workflow อ่านอย่างเดียวหากไม่ขอเพิ่ม · workflow อนุมัติ PR ไม่ได้                                                                                                                                                                                                                                               |
+| Environment `production` | deploy ได้จาก `main` เท่านั้น                                                                                                                                                                                                                                                                                      |
+| Environment `preview`    | สำหรับ preview ของ PR                                                                                                                                                                                                                                                                                           |
+| Labels                   | สร้าง `needs triage` และ `new game` (label อื่นเป็นค่าเริ่มต้นของ GitHub) · PR ได้ label อัตโนมัติจาก [`.github/labeler.yml`](../.github/labeler.yml)                                                                                                                                                                      |
+| Security                 | รับรายงานช่องโหว่แบบส่วนตัว · Dependabot alerts และ security updates · secret scanning และ push protection · CodeQL (default setup)                                                                                                                                                                                 |
+| หน้า repository           | description, website และ topics · เปิด Discussions · ปิด Wiki (เอกสารอยู่ใน `docs/`)                                                                                                                                                                                                                               |
+| Releases                 | immutable: เมื่อเผยแพร่แล้วแก้ tag และไฟล์แนบไม่ได้                                                                                                                                                                                                                                                                    |
 
-| เรื่อง                     | ค่า                                                                                                                                                                                                                           |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Ruleset `main`           | ต้องผ่าน PR · approve 1 คน + code owner · push ใหม่ยกเลิก approve เดิม · resolve comment ครบ · check `check`, `e2e` และ `dependency-review` ต้องเขียว · merge ผ่าน merge queue (ทีละ PR) · squash เท่านั้น · ห้าม force push และลบ branch |
-| ข้ามกฎ (bypass)           | admin เท่านั้น และทำได้ใน PR เท่านั้น (push ตรงเข้า `main` ไม่ได้แม้เป็น admin)                                                                                                                                                          |
-| Merge                    | squash อย่างเดียว ชื่อ PR เป็นชื่อ commit · ลบ branch หลัง merge · เปิด auto-merge และปุ่ม Update branch                                                                                                                                |
-| Actions                  | token ของ workflow อ่านอย่างเดียวถ้าไม่ขอเพิ่ม · workflow approve PR ไม่ได้                                                                                                                                                           |
-| Environment `production` | deploy ได้จาก `main` เท่านั้น                                                                                                                                                                                                    |
-| Environment `preview`    | สำหรับ preview ของ PR                                                                                                                                                                                                         |
-| Labels                   | `needs triage`, `new game` (ที่เหลือใช้ของ GitHub) · PR ได้ label จากชื่อ branch อัตโนมัติ (`.github/labeler.yml`)                                                                                                                     |
-| Security                 | รับรายงานช่องโหว่แบบส่วนตัว, Dependabot alerts + security updates, secret scanning + push protection, CodeQL                                                                                                                      |
-| หน้า repo                 | website, topics · เปิด Discussions · ปิด Wiki (เอกสารอยู่ใน `docs/`)                                                                                                                                                             |
-| Releases                 | immutable: เผยแพร่แล้วแก้ tag และไฟล์แนบไม่ได้                                                                                                                                                                                     |
+สิ่งที่สคริปต์ทำไม่ได้ (GitHub ไม่มี API): ภาพ **social preview** ตั้งที่ Settings → General → Social preview → Edit → Upload an image... ไฟล์ภาพนี้ไม่ได้เก็บใน repository เพราะ repository ไม่เก็บไฟล์ภาพ
 
-### 2. Cloudflare token สำหรับ CI
+### 2. Secret ของ CI
+
+| Secret                  | ที่เก็บ                                     | ใช้ทำอะไร                                                               | หากไม่มี                                                      |
+| ----------------------- | ---------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN`  | Actions secret ของ repository            | deploy production และสร้าง/ลบ preview                                   | CI ยังรันทุก check แต่ข้ามขั้น deploy และ preview พร้อมคำเตือนใน run |
+| `CLOUDFLARE_ACCOUNT_ID` | Actions secret ของ repository            | ระบุบัญชี Cloudflare ให้ wrangler                                          | เช่นเดียวกับข้างบน                                              |
+| `ART_DEPLOY_KEY`        | Actions secret **และ** Dependabot secret | deploy key แบบอ่านอย่างเดียวของ `biggo-analytics/tangwong-art` สำหรับดึงภาพ | ทุก job ที่ build ไม่ผ่าน (ดู "Pipeline ของภาพ")                  |
+
+ตอนท้าย `scripts/github-setup.sh` แสดงว่า secret แต่ละตัวตั้งไว้แล้วหรือยัง (แสดงเฉพาะชื่อ ไม่แสดงค่า)
+
+**Cloudflare token**
 
 1. Cloudflare dashboard → My Profile → API Tokens → Create Token → ใช้ template **Edit Cloudflare Workers**
 2. Account Resources: เลือกบัญชีที่มี Worker `tangwong` · Zone Resources: Specific zone → `biggo-analytics.dev` (ใช้กับ custom domain)
-3. ตั้งเป็น secret ของ repo (คำสั่งจะถามค่า ไม่แสดงบนจอ):
+3. ตั้งเป็น secret ของ repository คำสั่งจะถามค่าโดยไม่แสดงบนจอ
 
    ```bash
    gh secret set CLOUDFLARE_API_TOKEN --repo biggo-analytics/tangwong     # วาง token
    gh secret set CLOUDFLARE_ACCOUNT_ID --repo biggo-analytics/tangwong    # Account ID จาก `npx wrangler whoami`
    ```
 
-- token นี้แก้ Worker ทุกตัวในบัญชีได้ (Cloudflare จำกัดราย Worker ไม่ได้) ถ้าบัญชีมี Worker สำคัญตัวอื่น พิจารณาแยกบัญชี
-- ถ้า deploy ล้มที่ขั้น custom domain ด้วย error เรื่องสิทธิ์ ให้เพิ่มสิทธิ์ Zone → DNS → Edit ของ zone เดียวกัน
-- ยังไม่ตั้ง secret: CI ยังรันทุกอย่าง แต่ข้ามขั้น deploy และ preview (มีคำเตือนใน run)
+- token นี้แก้ไข Worker ทุกตัวในบัญชีได้ เพราะ Cloudflare จำกัดสิทธิ์ราย Worker ไม่ได้ หากบัญชีมี Worker สำคัญตัวอื่น ควรพิจารณาแยกบัญชี
+- หาก deploy ไม่ผ่านที่ขั้น custom domain ด้วยข้อผิดพลาดเรื่องสิทธิ์ ให้เพิ่มสิทธิ์ Zone → DNS → Edit ของ zone เดียวกัน
 
-### 3. Preview ของ PR
+**`ART_DEPLOY_KEY`** (สร้างใหม่หรือเปลี่ยนคีย์)
 
-preview ไม่ได้ secret จาก production ต้องตั้ง `SESSION_SECRET` ของ preview เอง (ใช้ค่าใหม่ อย่าใช้ค่าเดียวกับ production) **ก่อน** มี PR แรก เพราะค่าใน base config ใช้กับ preview ที่สร้างหลังจากนั้นเท่านั้น
+```bash
+ssh-keygen -t ed25519 -N "" -C "tangwong CI read-only" -f art_deploy_key
+gh repo deploy-key add art_deploy_key.pub --repo biggo-analytics/tangwong-art --title "tangwong CI (read-only)"
+gh secret set ART_DEPLOY_KEY --repo biggo-analytics/tangwong < art_deploy_key
+gh secret set ART_DEPLOY_KEY --app dependabot --repo biggo-analytics/tangwong < art_deploy_key
+rm art_deploy_key art_deploy_key.pub
+```
+
+- `gh repo deploy-key add` สร้าง deploy key แบบอ่านอย่างเดียว (ห้ามใช้ `--allow-write`)
+- ต้องตั้งเป็น Dependabot secret ด้วย เพราะ PR ของ Dependabot อ่านเฉพาะ Dependabot secret ไม่อ่าน Actions secret
+- เมื่อเปลี่ยนคีย์ ให้ลบ deploy key เก่าใน tangwong-art → Settings → Deploy keys
+
+### 3. Secret ของ preview
+
+preview ไม่ได้รับ secret จาก production ต้องตั้ง `SESSION_SECRET` ของ preview แยก (ใช้ค่าใหม่ ห้ามใช้ค่าเดียวกับ production) **ก่อน** มี PR แรก เพราะค่าใน base config มีผลกับ preview ที่สร้างหลังจากตั้งค่าเท่านั้น
 
 ```bash
 cd apps/worker
@@ -65,45 +99,85 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 npx wrangler preview base-config secret put SESSION_SECRET            # วางค่าที่ได้
 ```
 
-TURN, Google/LINE login และ LINE bot ไม่ต้องตั้งใน preview (ปุ่ม login ที่ไม่ได้ตั้งจะไม่แสดง เสียงใช้ STUN อย่างเดียว)
+preview ไม่ต้องตั้ง TURN การเข้าสู่ระบบด้วย Google หรือ LINE บอท LINE, Web Push หรือ YouTube API key ฟีเจอร์ที่ไม่ได้ตั้งค่าจะซ่อนหรือปิดไว้ เช่น ปุ่มเข้าสู่ระบบไม่แสดง และเสียงใช้ STUN อย่างเดียว
 
-### 4. ลองทั้งเส้นทาง
+### 4. ทดสอบทั้งเส้นทาง
 
-เปิด PR เล็ก ๆ จาก branch → ต้องเห็น check `check`, `e2e`, `preview` และ comment ลิงก์ preview → merge → Actions ต้องมี job `deploy` เขียว และ `https://tangwong.biggo-analytics.dev/api/health` รายงาน `version.tag` เป็น commit ที่ merge
+1. เปิด PR เล็ก ๆ จาก branch ใน repository นี้
+2. ต้องเห็น check `check`, `e2e`, `dependency-review`, `preview` และความเห็นที่มีลิงก์ preview
+3. merge แล้วตรวจว่า job `deploy` ใน Actions ผ่าน และ `https://tangwong.biggo-analytics.dev/api/health` รายงาน `version.tag` เป็น commit ที่ merge
+
+## Pipeline ของภาพ (art)
+
+ภาพ pixel art ส่วนใหญ่มาจากชุดภาพของ LimeZu ซึ่งห้ามแจกจ่ายต่อ repository นี้เป็นสาธารณะ จึงไม่เก็บไฟล์ภาพ รายละเอียดทั้งหมดอยู่ใน [`art.md`](art.md) และ [`ASSET_LICENSES.md`](ASSET_LICENSES.md)
+
+| ส่วนประกอบ                              | หน้าที่                                                                                                                                                                              |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `biggo-analytics/tangwong-art` (ส่วนตัว) | เก็บภาพในโฟลเดอร์ `app/` ตามพาธเดียวกับใน repository นี้                                                                                                                                |
+| `art.lock`                             | commit ของ tangwong-art ที่ commit นี้ใช้ build เปลี่ยนด้วย `pnpm art --update` ใน PR                                                                                                     |
+| `scripts/art.mjs` (`pnpm art`)         | คัดลอกเฉพาะไฟล์ภาพจาก `app/` ไปยังพาธเดียวกัน ไม่คัดลอกไฟล์อื่น ผู้ที่เขียน tangwong-art ได้จึงเปลี่ยนโค้ดที่ CI build ไม่ได้                                                                             |
+| `.github/actions/art`                  | ใน CI: อ่าน `art.lock` แล้ว checkout tangwong-art ที่ commit นั้นด้วย `ART_DEPLOY_KEY` (เฉพาะ `app/` ไม่เก็บ credential) จากนั้นรัน `node scripts/art.mjs` และ `node scripts/art.mjs --check` |
+| job ที่ใช้                                | `check`, `e2e shard 1/4` ถึง `4/4` และ `deploy` ใน `ci.yml` และ `preview` ใน `preview.yml`                                                                                         |
+
+มาตรการที่ป้องกันไม่ให้ภาพหลุดออกสู่สาธารณะ
+
+- `.gitignore` กันไฟล์ภาพทุกนามสกุล และขั้น "No images are committed" ของ `check` ไม่ผ่านหากพบภาพที่ git ติดตามซึ่งไม่อยู่ใน `.github/allowed-images.txt`
+- ขั้น "Remove the art from the traces" ใน e2e ลบภาพออกจาก Playwright trace ก่อนอัปโหลด artifact (`scripts/strip-traces.mjs`) หากไม่สำเร็จจะไม่อัปโหลด
+- ภาพของหน้า pilot (`public/_pilot`) ถูกลบออกจาก build (`apps/web/vite.config.ts`) และอยู่ใน `apps/web/public/.assetsignore` ส่วน `scripts/pwa.test.mjs` และ smoke test ตรวจซ้ำ
+
+ผลที่ตามมา
+
+- PR จาก fork ไม่ได้รับ `ART_DEPLOY_KEY` จึงไม่ผ่านที่ขั้น "Fetch the art" เสมอ ซึ่งเป็นพฤติกรรมที่ตั้งใจ (ดู "PR จาก fork")
+- PR ของ Dependabot ต้องมี Dependabot secret `ART_DEPLOY_KEY` มิฉะนั้นจะไม่ผ่าน
+- สมาชิกทีมที่ต้องรันหน้าเว็บต้องได้รับสิทธิ์อ่าน tangwong-art
 
 ## รีวิว PR
 
-**ลองของจริง**: กดลิงก์ preview ใน PR หรือรันในเครื่อง `gh pr checkout <เลข> && pnpm install && pnpm start`
+**ทดลองของจริง**: เปิดลิงก์ preview ใน PR หรือรันในเครื่องด้วย `gh pr checkout <หมายเลข> && pnpm install && pnpm art && pnpm start`
 
-**PR จาก fork ครั้งแรก**: อ่าน diff ก่อนกด "Approve and run" โดยเฉพาะ `.github/`, `package.json` (scripts), lockfile และ config ของ build/test
+**PR แรกจาก fork**: อ่าน diff ก่อนกด "Approve and run" โดยเฉพาะ `.github/`, `scripts/`, `package.json` (scripts), lockfile และ config ของ build และ test
 
-**สิ่งที่ต้องดูทุก PR**
+**สิ่งที่ต้องตรวจทุก PR**
 
-- [ ] ทำตามที่ PR บอก และมี test ที่จะพังถ้าโค้ดผิด (ไม่ใช่แค่ test ที่ผ่าน)
-- [ ] **deploy ได้ปลอดภัย** เพราะ merge = deploy:
-  - Durable Object ใหม่หรือ `migrations` ใหม่ → มี ADR, rollback ข้าม migration ไม่ได้ ให้ merge ตอนพร้อมดูผล
-  - ข้อมูลที่เก็บใน DO เปลี่ยนรูปแบบ → บ้านเก่าที่มีข้อมูลแบบเดิมยังเปิดได้ (มี test ที่โหลดข้อมูลแบบเก่าไหม)
-  - ข้อความ client/server เปลี่ยน → client เก่าใน PWA ที่เปิดค้างไม่พัง และ server ไม่ล้มกับข้อความเก่า
+- [ ] ทำตามที่ PR ระบุ และมี test ที่จะไม่ผ่านหากโค้ดผิด (ไม่ใช่เพียง test ที่ผ่าน)
+- [ ] **deploy ได้อย่างปลอดภัย** เพราะ merge คือ deploy
+  - Durable Object ใหม่หรือ `migrations` ใหม่ → มี ADR, rollback ข้าม migration ไม่ได้ ให้ merge เมื่อพร้อมติดตามผล
+  - รูปแบบข้อมูลที่เก็บใน Durable Object เปลี่ยน → บ้านเก่าที่มีข้อมูลรูปแบบเดิมยังเปิดได้ (มี test ที่โหลดข้อมูลรูปแบบเก่าหรือไม่)
+  - message ระหว่าง client กับ server เปลี่ยน → client เก่าใน PWA ที่เปิดค้างไม่เสียหาย และ server ไม่ล้มเมื่อได้รับ message รูปแบบเก่า
   - secret หรือ binding ใหม่ → ตั้งบน Cloudflare แล้ว (`npx wrangler secret put ...`) **ก่อน** merge
-- [ ] **ความปลอดภัย**: ตัวตนมาจาก Worker ไม่ใช่จาก message · ข้อความใหม่ผ่าน schema, จำกัดขนาด, rate limit · ไม่มีไพ่หรือความลับคนอื่นใน view · ไม่มี inline script หรือ `innerHTML` กับข้อมูลผู้ใช้
-- [ ] **ข้อมูลส่วนตัว**: เก็บอะไรเพิ่มต้องอยู่ในหน้า `/privacy`, ถูกลบด้วย forget-me และเขียนใน `SECURITY.md`
-- [ ] **หลักของโปรเจกต์**: ไม่มีเงินจริง ไม่มีเกมการพนันหรือคำศัพท์บ่อน · asset จากที่อื่นมีบันทึกใน `docs/ASSET_LICENSES.md`
-- [ ] หน้าจอใช้ได้บนมือถือ ข้อความภาษาไทยอ่านเป็นธรรมชาติ ปุ่มที่มีแต่ไอคอนมี `aria-label`
-- [ ] เอกสารและ ADR ตามที่ควรมี
+- [ ] **ความปลอดภัย**: ตัวตนมาจาก Worker ไม่ใช่จาก message · message ใหม่ผ่าน schema จำกัดขนาด และจำกัดอัตรา · ไม่มีไพ่หรือข้อมูลลับของผู้อื่นใน view · ไม่มี inline script และไม่ใช้ `innerHTML` กับข้อมูลผู้ใช้
+- [ ] **ข้อมูลส่วนบุคคล**: ข้อมูลที่เก็บเพิ่มต้องระบุในหน้า `/privacy` ถูกลบด้วย forget-me และระบุใน `SECURITY.md`
+- [ ] **หลักของโครงการ**: ไม่มีเงินจริง ไม่มีเกมการพนันหรือคำศัพท์ของบ่อน · asset จากแหล่งอื่นบันทึกใน `docs/ASSET_LICENSES.md`
+- [ ] **ภาพ**: ไม่มีไฟล์ภาพใน PR · หาก `art.lock` เปลี่ยน ไฟล์ที่ไม่ใช่ภาพที่เกี่ยวข้องอยู่ใน PR เดียวกัน
+- [ ] หน้าจอใช้งานได้บนมือถือ ข้อความภาษาไทยอ่านเป็นธรรมชาติ ปุ่มที่มีแต่ไอคอนมี `aria-label`
+- [ ] เอกสารและ ADR ครบตามที่ควรมี และเอกสารสองภาษาแก้ทั้งสองฉบับ
 
-**วิธีให้ความเห็น**: ชัดเจนและสุภาพ บอกเหตุผล · ขึ้นต้นด้วย `nit:` ถ้าไม่บังคับแก้ · ถ้าเปลี่ยนใหญ่เกินไปให้ชวนแยก PR · เสร็จแล้วใช้ "Approve" หรือ "Request changes" ให้ชัด
+**วิธีให้ความเห็น**: เขียนให้ชัดเจนและสุภาพ พร้อมเหตุผล · ขึ้นต้นด้วย `nit:` หากไม่บังคับแก้ · หากการเปลี่ยนแปลงใหญ่เกินไป ให้เสนอแบ่ง PR · เมื่อรีวิวเสร็จ ให้เลือก "Approve" หรือ "Request changes" ให้ชัดเจน
+
+### PR จาก fork
+
+CI ของ PR จาก fork ไม่ได้รับ secret จึงไม่ผ่าน `check` และ `e2e` และ PR จะเข้า merge queue ไม่ได้ เมื่อรีวิวแล้วและต้องการ merge ให้ maintainer ย้าย commit ไปยัง branch ใน repository นี้
+
+```bash
+gh pr checkout <หมายเลข>                        # ดึง commit ของผู้ร่วมพัฒนามาเป็น branch ในเครื่อง
+git push origin HEAD:<ประเภท>/<เรื่อง>            # เช่น feat/meeting-lock
+gh pr create --fill --head <ประเภท>/<เรื่อง>       # ระบุ "Closes #<หมายเลข PR เดิม>" และให้เครดิตผู้เขียนในคำอธิบาย
+```
+
+- commit ยังคงระบุผู้ร่วมพัฒนาเป็นผู้เขียน เพิ่มบรรทัด `Co-authored-by: <ชื่อ> <อีเมลที่ GitHub แสดง>` ในเนื้อความของ squash commit หากต้องการให้ GitHub แสดงเครดิตใน commit บน `main`
+- ปิด PR เดิมพร้อมลิงก์ไปยัง PR ใหม่
 
 ## Merge
 
 ```
-approve + CI เขียว ─► Merge when ready ─► merge queue: check + e2e บน main ล่าสุด ─► squash เข้า main ─► deploy
+อนุมัติ + CI ผ่าน ─► Merge when ready ─► merge queue: check + e2e บน main ล่าสุด ─► squash เข้า main ─► deploy
 ```
 
-- กด **Merge when ready** (หรือ `gh pr merge <เลข> --squash`) PR เข้าคิว GitHub วาง PR บน `main` ล่าสุด (รวม PR ที่อยู่หน้าคิว) รัน `check` + `e2e` อีกรอบ ผ่านแล้วจึง merge · กดได้ตั้งแต่ CI ของ PR ยังไม่จบ PR จะเข้าคิวเองเมื่อพร้อม
-- ชื่อ PR กลายเป็นชื่อ commit (squash) แก้ชื่อให้เป็นภาษาอังกฤษแบบสั่งงาน**ก่อน**เข้าคิว
-- คิว merge ทีละ PR จึง deploy ทีละ PR · ตกคิวเพราะ check พัง: PR ถูกเอาออกพร้อม comment แก้แล้วกดเข้าคิวใหม่ · ดูคิว: https://github.com/biggo-analytics/tangwong/queue/main
-- **PR ของ maintainer เองที่ไม่มีคนอื่นรีวิว**: admin ใช้ "Merge without waiting for requirements to be met (bypass rules)" หรือ `gh pr merge <เลข> --squash --admin` ได้ (merge ตรง ข้ามคิว) แต่**ต้องรอ CI เขียวก่อน**เสมอ ข้าม CI ได้กรณีเดียวคือแก้ตัว pipeline ที่พังเอง ให้เขียนเหตุผลใน PR
-- merge แล้ว deploy ทันที จึงควร merge ตอนที่ยังอยู่ดูผลได้ราว 20 นาที (คิว ~8 นาที + CI บน `main` + deploy)
+- กด **Merge when ready** (หรือ `gh pr merge <หมายเลข> --squash`) PR จะเข้าคิว GitHub วาง PR บน `main` ล่าสุด (รวม PR ที่อยู่ก่อนหน้าในคิว) แล้วรัน `check` และ `e2e` อีกครั้ง เมื่อผ่านจึง merge กดได้ตั้งแต่ CI ของ PR ยังไม่จบ PR จะเข้าคิวเองเมื่อพร้อม
+- ชื่อ PR จะกลายเป็นชื่อ commit (squash) ให้แก้ชื่อเป็นภาษาอังกฤษรูปประโยคคำสั่ง **ก่อน** เข้าคิว
+- คิว merge ทีละ PR จึง deploy ทีละ PR · หาก check ในคิวไม่ผ่าน PR จะถูกนำออกจากคิวพร้อมเหตุผลใน timeline ของ PR เมื่อแก้แล้วให้นำเข้าคิวใหม่ · ดูคิวได้ที่ https://github.com/biggo-analytics/tangwong/queue/main
+- **PR ของ maintainer เองที่ไม่มีผู้อื่นรีวิว**: admin ใช้ "Merge without waiting for requirements to be met (bypass rules)" หรือ `gh pr merge <หมายเลข> --squash --admin` ได้ (merge โดยตรง ไม่ผ่านคิว) แต่ **ต้องรอให้ CI ผ่านก่อนเสมอ** ข้อยกเว้นเดียวคือการแก้ pipeline ที่เสียเอง ในกรณีนี้ให้เขียนเหตุผลใน PR
+- merge แล้วจะ deploy ต่อทันที เวลาตั้งแต่ merge จนขึ้น production ขึ้นกับความยาวของคิวและเวลาที่ e2e ใช้ จึงควร merge ในช่วงที่อยู่ติดตามผลได้จนกว่า job `deploy` จะผ่าน
 
 ## Deploy
 
@@ -111,83 +185,124 @@ approve + CI เขียว ─► Merge when ready ─► merge queue: check +
 push เข้า main ─► check ─► e2e ─► deploy (environment production) ─► smoke test
 ```
 
-- `deploy` รัน `wrangler deploy --tag <commit>` แล้ว `scripts/smoke.mjs` รอจน `/api/health` รายงาน tag เป็น commit นั้น และตรวจหน้าเว็บ, assets ชุดเดียวกับที่ build, header ความปลอดภัย และ API ที่อ่านอย่างเดียว (ไม่สร้างข้อมูลใน production)
-- ดูประวัติ: Actions → CI หรือหน้า Environments → production · ดูของจริง: `https://tangwong.biggo-analytics.dev/api/health`
-- **deploy main ซ้ำ**: Actions → CI → Run workflow (เลือก `main`)
-- **ตรวจ production เอง** ได้ทุกเมื่อ: `pnpm smoke https://tangwong.biggo-analytics.dev`
-- **หยุด auto deploy ชั่วคราว**: Settings → Environments → production → เพิ่ม Required reviewers แล้วทุก deploy จะรอคนกดอนุมัติ (เอาออกเมื่อเลิกใช้)
-- deploy จากเครื่องตัวเอง (`pnpm run deploy`) ยังทำได้สำหรับกรณีฉุกเฉิน แต่ production จะไม่ตรงกับ `main` จนกว่าจะ merge ตามไป
+- job `deploy` build หน้าเว็บ ลงลายเซ็น build provenance ให้ไฟล์ใน `apps/web/dist` แล้วรัน `wrangler deploy --tag <commit> --message <ชื่อ commit>`
+- จากนั้น `scripts/smoke.mjs` รอจน `/api/health` รายงาน tag เป็น commit นั้น แล้วตรวจหน้าเว็บ assets ชุดเดียวกับที่ build, security header และ API ที่อ่านอย่างเดียว smoke test ไม่สร้างข้อมูลใน production
+- deploy production ทำทีละครั้ง (concurrency group `deploy-production`) และ run บน `main` ไม่ถูกยกเลิกกลางทาง
+- ดูประวัติ: Actions → CI หรือหน้า Environments → production · ดูเวอร์ชันที่ทำงานอยู่: `https://tangwong.biggo-analytics.dev/api/health`
+- **deploy `main` ซ้ำ**: Actions → CI → Run workflow (เลือก `main`)
+- **ตรวจ production เอง** ได้ทุกเมื่อ: `pnpm smoke https://tangwong.biggo-analytics.dev` (เพิ่ม `--expect-tag <commit>` เพื่อตรวจเวอร์ชัน)
+- **หยุด deploy อัตโนมัติชั่วคราว**: Settings → Environments → production → เพิ่ม Required reviewers ทุก deploy จะรอให้มีผู้อนุมัติ (นำออกเมื่อเลิกใช้)
+- deploy จากเครื่องของตนเอง (`pnpm run deploy`) ยังทำได้ในกรณีฉุกเฉิน ต้องมีภาพจาก `pnpm art` และเวอร์ชันนั้นจะไม่มี tag ของ commit ทั้งนี้ production จะไม่ตรงกับ `main` จนกว่าจะ merge การแก้ไขตามไป (ดู [`DEPLOY.md`](DEPLOY.md))
 
-## Release
+## เมื่อ e2e หรือ smoke test ไม่ผ่าน
 
-ประวัติ deploy อยู่ใน Environments อยู่แล้ว release มีไว้สรุปการเปลี่ยนแปลงให้คนนอกอ่านเป็นรอบ ๆ (เช่น หลังเพิ่มเกมใหม่หรือฟีเจอร์ใหญ่) ไม่ต้องทำทุก deploy
+ระบบไม่ rollback อัตโนมัติ (ADR 0017) maintainer เป็นผู้ตัดสินใจตามตารางนี้
+
+| เกิดที่                   | สถานะของ production            | สิ่งที่ต้องทำ                                                                                                                                      |
+| ---------------------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `e2e` ของ PR หรือในคิว   | ไม่เปลี่ยน                        | อ่าน log ของ shard ที่ไม่ผ่านและ trace (ด้านล่าง) แก้ใน PR หรือ run ซ้ำหากเป็นปัญหาของ runner                                                             |
+| `e2e` บน `main`        | ไม่เปลี่ยน (job `deploy` ไม่ทำงาน) | ตรวจว่า `main` เสียจริงหรือไม่ หากเสีย ให้ revert PR หรือแก้ไปข้างหน้าด้วย PR ใหม่ หากเป็นปัญหาของ runner ให้ run ซ้ำ                                          |
+| smoke test หลัง deploy  | **เวอร์ชันใหม่ทำงานอยู่แล้ว**        | ดูว่า check ใดไม่ผ่านใน log และเปิด `/api/health` หากเว็บเสียจริง ให้ rollback ทันที แล้ว revert PR หากเป็นเพียงการรอเวอร์ชันใหม่กระจายไม่ทัน ให้รัน smoke test ซ้ำ |
+| smoke test ของ preview | ไม่กระทบ production             | หาก `/api/health` รายงาน `server_misconfigured` ให้ตั้ง `SESSION_SECRET` ของ preview (หัวข้อ "ตั้งค่าครั้งแรก") แล้วปิดและเปิด PR ใหม่ check นี้ไม่บังคับ        |
+
+**ตรวจ e2e ที่ไม่ผ่าน**
+
+1. เปิด run ใน Actions แล้วดู log ของ `e2e shard <n>/4` ที่ไม่ผ่าน
+2. ดาวน์โหลด artifact `playwright-traces-<n>` แล้วเปิดด้วย `pnpm --filter @tangwong/web exec playwright show-trace <ไฟล์ zip>` (ภาพถูกลบออกจาก trace แล้ว หากลบไม่สำเร็จจะไม่มี artifact)
+3. ทดลองซ้ำในเครื่อง เช่น `pnpm e2e --project=webkit` หรือ `pnpm e2e --shard=<n>/4` (ใช้ `E2E_PORT` หากรันหลายชุดพร้อมกัน)
+
+- หาก shard ค้างจนหมดเวลา (45 นาที) โดยไม่มี test ใดไม่ผ่าน เช่น ค้างระหว่างติดตั้ง WebKit ให้ run ซ้ำเฉพาะ job ที่ไม่ผ่าน: ปุ่ม "Re-run failed jobs" หรือ `gh run rerun <run-id> --failed`
+- test ที่ผ่านเฉพาะในรอบลองซ้ำ (flaky) ให้เปิด issue เพื่อแก้ ไม่ควรพึ่งการลองซ้ำ
+
+**ตรวจ smoke test ของ production เอง**
 
 ```bash
-gh release create v2026.11.23 --target main --generate-notes      # tag ตามวันที่ · ซ้ำวันเดียวกันใช้ v2026.11.23.2
+pnpm smoke https://tangwong.biggo-analytics.dev --expect-tag <commit>
 ```
-
-- release notes แบ่งหมวดตาม label ของ PR ([`.github/release.yml`](../.github/release.yml)) PR ที่ไม่มี label ไปอยู่ "อื่น ๆ" · ติด label ก่อน merge ถ้าชื่อ branch ไม่ตามแบบ
-- release เป็น immutable: เผยแพร่แล้วแก้ tag หรือไฟล์แนบไม่ได้ (แก้ข้อความได้) จึงใช้ `--draft` ก่อนถ้ายังไม่แน่ใจ
-
-## ตรวจว่าไฟล์บน production มาจาก CI
-
-job `deploy` ลงลายเซ็น build provenance ให้ทุกไฟล์ใน `apps/web/dist` ใครก็ตรวจไฟล์ที่ production ส่งมาได้:
-
-```bash
-curl -sO https://tangwong.biggo-analytics.dev/assets/<ไฟล์>.js      # ชื่อไฟล์ดูจาก view-source ของหน้าแรก
-gh attestation verify <ไฟล์>.js --repo biggo-analytics/tangwong    # บอก workflow และ commit ที่ build ไฟล์นี้
-```
-
-ไฟล์ที่ตรวจไม่ผ่าน = ไม่ได้มาจาก CI ของ repo นี้ (เช่น มีคน deploy จากเครื่องตัวเอง) ดูหน้า Attestations ของ repo ได้ที่ Actions → Attestations
 
 ## Rollback
 
-1. กลับไปเวอร์ชันก่อนหน้าทันที (ข้อมูลใน Durable Objects อยู่ครบ):
+1. กลับไปเวอร์ชันก่อนหน้าทันที ข้อมูลใน Durable Objects ไม่หาย
 
    ```bash
    cd apps/worker
    npx wrangler versions list                                  # หา version ที่ดี (tag คือ commit)
-   npx wrangler rollback <version-id> --message "<เหตุผล>"     # ไม่ใส่ id = กลับไปเวอร์ชันก่อนหน้า
+   npx wrangler rollback <version-id> --message "<เหตุผล>"     # หากไม่ระบุ id จะกลับไปเวอร์ชันก่อนหน้า
    ```
 
-2. **revert PR บน GitHub** (ปุ่ม Revert ในหน้า PR → merge PR ที่ได้) ให้ `main` ตรงกับ production ไม่งั้น merge ครั้งถัดไปจะเอาโค้ดที่พังกลับขึ้นไป
-3. rollback ข้าม DO migration ไม่ได้ ถ้า PR ที่พังมี migration ให้แก้ไปข้างหน้าแทน
+2. **revert PR บน GitHub** (ปุ่ม Revert ในหน้า PR แล้ว merge PR ที่ได้) เพื่อให้ `main` ตรงกับ production มิฉะนั้นการ merge ครั้งถัดไปจะนำโค้ดที่เสียกลับขึ้นไปอีก
+3. rollback ข้าม migration ของ Durable Object ไม่ได้ หาก PR ที่เสียมี migration ให้แก้ไปข้างหน้าแทน
+
+## Release
+
+ประวัติ deploy อยู่ใน Environments แล้ว release มีไว้สรุปการเปลี่ยนแปลงให้ผู้อ่านภายนอกเป็นรอบ ๆ เช่น หลังเพิ่มเกมใหม่หรือฟีเจอร์ใหญ่ ไม่จำเป็นต้องทำทุก deploy
+
+```bash
+gh release create v2026.12.10 --target main --generate-notes      # tag ตามวันที่ · หากมีหลาย release ในวันเดียวกันใช้ v2026.12.10.2
+```
+
+- release notes แบ่งหมวดตาม label ของ PR ([`.github/release.yml`](../.github/release.yml)): เกมใหม่ (`new game`), ฟีเจอร์ (`enhancement`), แก้ปัญหา (`bug`), เอกสาร (`documentation`), Dependencies (`dependencies`) และอื่น ๆ PR หนึ่งรายการอยู่ในหมวดแรกที่ตรงกับ label ของมัน PR ที่ไม่มี label อยู่ในหมวด "อื่น ๆ"
+- หากชื่อ branch ไม่ตรงรูปแบบ ให้ติด label เองก่อน merge และติด `new game` เองสำหรับเกมใหม่
+- release เป็น immutable: เมื่อเผยแพร่แล้วแก้ tag หรือไฟล์แนบไม่ได้ (แก้ข้อความได้) หากยังไม่แน่ใจให้ใช้ `--draft` ก่อน
+
+## ตรวจว่าไฟล์บน production มาจาก CI
+
+job `deploy` ลงลายเซ็น build provenance (GitHub artifact attestations) ให้ทุกไฟล์ใน `apps/web/dist` ทุกคนตรวจไฟล์ที่ production ส่งมาได้
+
+```bash
+curl -sO https://tangwong.biggo-analytics.dev/assets/<ไฟล์>.js      # ดูชื่อไฟล์จาก view-source ของหน้าแรก
+gh attestation verify <ไฟล์>.js --repo biggo-analytics/tangwong    # แสดง workflow และ commit ที่ build ไฟล์นี้
+```
+
+ไฟล์ที่ตรวจไม่ผ่านไม่ได้มาจาก CI ของ repository นี้ เช่น มีผู้ deploy จากเครื่องของตนเอง ดูรายการทั้งหมดได้ที่ Actions → Attestations
 
 ## Preview
 
-- workflow `Preview` สร้าง Cloudflare Worker Preview ชื่อ `pr-<เลข>` ทุกครั้งที่ push เข้า PR จาก branch ใน repo แล้ว smoke test และ comment ลิงก์
-- แต่ละ preview มี Durable Objects ของตัวเอง เริ่มว่าง ไม่แตะข้อมูล production · ปิด PR แล้วลบทั้ง preview และข้อมูล
-- ไม่มี preview สำหรับ PR จาก fork และ PR ของ Dependabot (ไม่ได้รับ secret)
-- ภาพ pixel art ไม่อยู่ใน repo นี้: ทุก job ที่ build ใช้ action `.github/actions/art` ซึ่งต้องมี secret `ART_DEPLOY_KEY` (deploy key แบบอ่านอย่างเดียวของ `biggo-analytics/tangwong-art`) ไม่มีคีย์ = job ล้มพร้อม `::error::` ตั้งเป็น **Actions secret** และสร้าง **Dependabot secret** ชื่อเดียวกัน (Settings → Secrets and variables → Dependabot) ไม่งั้น PR ของ Dependabot จะล้ม ส่วน PR จาก fork ล้มเสมอ (ตั้งใจ)
-- free plan มีได้ 100 preview ต่อ Worker เต็มแล้ว Cloudflare ลบอันเก่าสุดเอง · ลบเอง: `cd apps/worker && npx wrangler preview delete --name pr-<เลข> -y`
-- smoke test ของ preview ฟ้อง `server_misconfigured` = ยังไม่ได้ตั้ง `SESSION_SECRET` ใน base config (ตั้งแล้ว ปิดและเปิด PR ใหม่เพื่อสร้าง preview ใหม่)
+- workflow `Preview` สร้าง Cloudflare Worker Preview ชื่อ `pr-<หมายเลข>` ทุกครั้งที่ push เข้า PR จาก branch ใน repository นี้ แล้วรัน smoke test และแสดงลิงก์ในความเห็นของ PR
+- preview แต่ละรายการมี Durable Objects ของตนเอง เริ่มต้นว่าง และไม่แตะข้อมูล production เมื่อปิด PR จะลบทั้ง preview และข้อมูล
+- ไม่มี preview สำหรับ PR จาก fork และ PR ของ Dependabot เพราะไม่ได้รับ secret
+- Cloudflare จำกัดจำนวน preview ต่อ Worker (ดูเอกสารของ Cloudflare Worker Previews) หากต้องการลบ preview เอง: `cd apps/worker && npx wrangler preview delete --name pr-<หมายเลข> --skip-confirmation`
 
 ## Triage issue
 
-- issue ใหม่จากฟอร์มได้ `needs triage` · ดูสัปดาห์ละครั้ง: ติด label ส่วนที่เกี่ยว ปิดอันซ้ำ ถามข้อมูลเพิ่ม แล้วเอา `needs triage` ออก
-- งานเล็กที่อธิบายครบ → `good first issue` · อยากได้คนช่วย → `help wanted` (issue ที่ติดสอง label นี้ทำให้ repo ขึ้นในหน้า contribute ของ GitHub)
-- คำถามหรือไอเดียที่ยังไม่ชัดที่มาเป็น issue → "Convert to discussion" · ไอเดียใน Discussions ที่ตกลงกันแล้ว → "Create issue from discussion"
-- คำถามใน Discussions Q&A: กด "Mark as answer" ที่คำตอบ คนถัดไปจะหาเจอ
-- งานติดตามบนบอร์ด [TangWong Roadmap](https://github.com/orgs/biggo-analytics/projects/5) (สาธารณะ): issue ที่ตกลงจะทำ → เพิ่มเข้าบอร์ด (`gh issue create --project "TangWong Roadmap"` หรือแถบขวาของ issue) · assign แล้วย้ายเป็น In Progress · แผนที่ยังไม่เป็น issue เก็บเป็น draft
-- รายงานช่องโหว่มาทาง Security → Advisories (ส่วนตัว) ตอบรับภายในไม่กี่วัน แก้ใน fork ส่วนตัวของ advisory แล้วค่อยเปิดเผย
-  - ก่อนเผยแพร่ advisory: ใส่ชื่อผู้รายงานใน Credits และกด **Request CVE** ถ้าช่องโหว่กระทบคนใช้จริง (GitHub เป็น CNA ออกเลข CVE ให้ฟรี)
+- issue ใหม่จากแบบฟอร์มได้ label `needs triage` พร้อม `bug`, `enhancement` หรือ `new game` ตามแบบฟอร์ม
+- ตรวจสัปดาห์ละครั้ง: ติด label ที่เกี่ยวข้อง ปิด issue ที่ซ้ำ ขอข้อมูลเพิ่ม แล้วนำ `needs triage` ออก
+- งานเล็กที่อธิบายครบ → `good first issue` · งานที่ต้องการผู้ช่วย → `help wanted` (issue ที่มีสอง label นี้ทำให้ repository ปรากฏในหน้า contribute ของ GitHub)
+- คำถามหรือไอเดียที่ยังไม่ชัดเจนที่เปิดเป็น issue → "Convert to discussion" · ไอเดียใน Discussions ที่ตกลงกันแล้ว → "Create issue from discussion"
+- คำถามในหมวด Q&A ของ Discussions: กด "Mark as answer" ที่คำตอบ เพื่อให้ผู้อื่นค้นหาได้
+- รายงานช่องโหว่มาทาง Security → Advisories (ส่วนตัว) หรืออีเมล `info@biggo-analytics.com` ตอบรับภายในไม่กี่วัน แก้ไขใน private fork ของ advisory แล้วจึงเปิดเผยหลัง deploy การแก้ไข
+  - ก่อนเผยแพร่ advisory ให้ใส่ชื่อผู้รายงานใน Credits (หากผู้รายงานต้องการ) และกด **Request CVE** หากช่องโหว่กระทบผู้ใช้จริง (GitHub เป็น CNA และออกหมายเลข CVE ให้โดยไม่มีค่าใช้จ่าย)
+- รายงานเรื่องจรรยาบรรณให้ดำเนินการตาม [`CODE_OF_CONDUCT.md`](../CODE_OF_CONDUCT.md)
 
 ## Dependabot
 
-- PR อัปเดต dependency มาเดือนละครั้งแบบรวมกลุ่ม (เครื่องมือ / runtime / GitHub Actions) · อัปเดตด้านความปลอดภัยมาทันทีที่มี advisory
-- CI รันครบเหมือน PR อื่น · merge แล้ว deploy จึงอ่าน changelog ของ dependency ที่ขึ้น production (`hono`, `preact`, `@preact/signals`, `valibot`) ก่อน
-- major version มาเป็น PR เดี่ยว อาจต้องแก้โค้ดตาม
-- `dependency-review` ไม่ผ่าน = dependency ที่เพิ่มมีช่องโหว่ระดับ moderate ขึ้นไป หรือ license แบบ GPL/AGPL ดูรายละเอียดใน summary ของ job · ยกเว้นราย package ได้ด้วย `allow-ghsas` หรือ `allow-dependencies-licenses` ใน `ci.yml` พร้อมเหตุผล
-- `dependency-review` ถูกข้าม (skipped) ตอนที่รีโปเป็น private เพราะ GitHub ให้เรียก API ของ dependency review ได้เฉพาะรีโป public (หรือมี GitHub Advanced Security) รีโป private บนแผน Free ได้ "Forbidden" · ช่วงนั้นดู dependency ใหม่เองตอนรีวิว (Dependabot alerts ยังเตือนช่องโหว่อยู่)
-- PR ของ Dependabot ที่ไม่มี check ที่เพิ่งบังคับใหม่: comment `@dependabot rebase`
+ค่าอยู่ใน [`.github/dependabot.yml`](../.github/dependabot.yml) ตรวจทุกเดือน (เขตเวลา Asia/Bangkok) และรวม PR เป็นกลุ่ม
+
+| กลุ่ม              | ครอบคลุม                                                                |
+| ---------------- | ---------------------------------------------------------------------- |
+| `github-actions` | GitHub Actions ทั้งหมดใน PR เดียว                                         |
+| `vitest`         | `vitest` และ `@vitest/*` ทุกการอัปเดต รวม major (ต้องเป็นเวอร์ชันเดียวกันเสมอ) |
+| `tooling`        | dev dependency รุ่น minor และ patch                                      |
+| `runtime`        | production dependency รุ่น minor และ patch                               |
+
+- major version อื่นมาเป็น PR เดี่ยว และอาจต้องแก้โค้ดตาม · PR ของ npm เปิดค้างได้ไม่เกิน 5 รายการ
+- security update มาเป็น PR แยกทันทีที่มี advisory
+- Dependabot ติด label ให้ PR ของตนเอง (`dependencies` และ label ของ ecosystem) workflow `label` จึงข้าม PR เหล่านี้
+- CI รันครบเหมือน PR อื่น (ต้องมี Dependabot secret `ART_DEPLOY_KEY`) แต่ไม่มี preview · merge แล้วจะ deploy ทันที จึงควรอ่าน changelog ของ dependency ที่ขึ้น production ก่อน ได้แก่ `hono` และ `valibot` (Worker) และ `preact`, `@preact/signals` และ `valibot` (หน้าเว็บ)
+- `dependency-review` ไม่ผ่าน หมายถึง dependency ที่เพิ่มมีช่องโหว่ระดับ moderate ขึ้นไป หรือใช้สัญญาอนุญาต GPL หรือ AGPL ดูรายละเอียดใน summary ของ job หากต้องยกเว้นราย package ให้เพิ่ม `allow-ghsas` หรือ `allow-dependencies-licenses` ใน `ci.yml` พร้อมเหตุผล
+- `dependency-review` รันเฉพาะ event `pull_request` และเฉพาะเมื่อ repository เป็นสาธารณะ ใน merge queue และบน `main` job นี้ถูกข้าม ซึ่ง GitHub นับเป็นผ่านสำหรับ check ที่บังคับ
+- PR ของ Dependabot ที่เปิดไว้ก่อนมี check บังคับตัวใหม่: แสดงความเห็น `@dependabot rebase`
 
 ## Scorecard
 
-- `scorecard.yml` ให้คะแนนแนวปฏิบัติด้าน supply chain ทุกวันจันทร์และทุกครั้งที่ push เข้า `main` (badge ใน README · รายละเอียด: https://scorecard.dev/viewer/?uri=github.com/biggo-analytics/tangwong)
-- ข้อที่ต่ำขึ้นเป็น alert ใน Security → Code scanning (tool "Scorecard") · ข้อที่ไม่เกี่ยวกับโปรเจกต์นี้ (เช่น Fuzzing, CII-Best-Practices) ปิดเป็น "Won't fix" พร้อมเหตุผล
+- `scorecard.yml` ให้คะแนนแนวปฏิบัติด้าน supply chain (OpenSSF Scorecard) ทุกวันจันทร์ 09:00 ตามเวลาประเทศไทย และทุกครั้งที่ push เข้า `main` คะแนนแสดงใน badge ของ README
+- ข้อที่ได้คะแนนต่ำจะเป็น alert ใน Security → Code scanning (tool "Scorecard") ข้อที่ไม่เกี่ยวกับโครงการนี้ (เช่น Fuzzing) ให้ปิดเป็น "Won't fix" พร้อมเหตุผล
 
 ## เพิ่ม maintainer
 
+เกณฑ์และขั้นตอนการตัดสินใจอยู่ใน [`GOVERNANCE.md`](../GOVERNANCE.md) ขั้นตอนทางเทคนิคมีดังนี้
+
 1. Settings → Collaborators and teams → ให้สิทธิ์ **Write** (หรือ Maintain)
-2. เปิด PR เพิ่มชื่อใน [`.github/CODEOWNERS`](../.github/CODEOWNERS) (มีหลายคนแล้วควรสร้าง team ใน org แล้วใส่ team แทน)
-3. ให้สิทธิ์ Cloudflare เฉพาะคนที่ต้อง rollback หรือจัดการ secret
+2. เปิด PR เพิ่มชื่อใน [`.github/CODEOWNERS`](../.github/CODEOWNERS) (เมื่อมี maintainer หลายคน ควรสร้าง team ใน organization แล้วใส่ team แทน)
+3. ให้สิทธิ์อ่าน `biggo-analytics/tangwong-art` เพื่อให้รันหน้าเว็บได้
+4. ให้สิทธิ์ Cloudflare เฉพาะผู้ที่ต้อง rollback หรือจัดการ secret

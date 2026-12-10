@@ -4,8 +4,9 @@ import { b64url, fromB64url, randomId, sign, verify } from './auth';
 /**
  * Optional sign-in with Google or LINE (OpenID Connect, authorization code + PKCE).
  * A provider is enabled only when its client id and secret are configured.
- * We ask for `openid profile` only: no email, no friends list. The provider's subject id is stored
- * as an HMAC, never in clear, and only to find the same TangWong account on another device.
+ * We ask for `openid profile`, plus `email` from Google (shown only to the account owner in their list of linked
+ * sign-ins); never a friends list. The provider's subject id is stored as an HMAC, never in clear, and only to find
+ * the same TangWong account on another device.
  */
 export type Provider = 'google' | 'line';
 export const PROVIDERS = ['google', 'line'] as const;

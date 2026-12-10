@@ -1,0 +1,195 @@
+# การทดสอบ
+
+> ภาษาไทย · [English](testing.en.md)
+
+เอกสารนี้อธิบายการทดสอบทุกประเภทของตั้งวง วิธีรันทั้งหมดหรือทีละไฟล์ เกณฑ์ coverage งานที่ CI รัน วิธีแก้ปัญหาเมื่อ e2e ล้ม และการทดสอบใดที่ต้องใช้ภาพ pixel art แนวทางเขียนเทสของโมดูลเกมอยู่ใน [`games/testing.md`](games/testing.md)
+
+## สรุปคำสั่ง
+
+รันทุกคำสั่งที่โฟลเดอร์รากของ repository
+
+| ประเภท                    | คำสั่ง               | ทำอะไร                                                      | ต้องใช้ภาพ              |
+| ------------------------- | ------------------ | ----------------------------------------------------------- | --------------------- |
+| Lint และรูปแบบโค้ด          | `pnpm lint`        | `biome check .` ตรวจ lint และรูปแบบของทั้ง repository          | ไม่                    |
+| จัดรูปแบบโค้ด                | `pnpm format`      | `biome format --write .`                                    | ไม่                    |
+| ตรวจ type                 | `pnpm typecheck`   | `tsc --noEmit` ทุกแพ็กเกจผ่าน turbo                            | ไม่                    |
+| Unit และ integration test | `pnpm test`        | สคริปต์ `test` ของทุกแพ็กเกจผ่าน turbo รวม coverage และ PWA test | ใช่ (เฉพาะ `apps/web`) |
+| End-to-end                | `pnpm e2e`         | Playwright บน Chrome และ WebKit กับ Worker จริง               | ใช่                    |
+| Smoke test                | `pnpm smoke <url>` | ตรวจเว็บที่ deploy แล้วแบบอ่านอย่างเดียว                           | ไม่                    |
+| ทั้งหมดก่อน push             | `pnpm check`       | `pnpm lint && pnpm typecheck && pnpm test && pnpm e2e`      | ใช่                    |
+
+turbo อาจใช้ผลจาก cache เมื่อไม่มีไฟล์เปลี่ยน ถ้าต้องการรันใหม่ทั้งหมด ให้เติม `--force` เช่น `pnpm test --force`
+
+## Lint และการตรวจ type
+
+- `pnpm lint` ใช้ Biome ตามการตั้งค่าใน [`biome.json`](../biome.json) แก้ปัญหาที่แก้อัตโนมัติได้ด้วย `pnpm exec biome check --write .`
+- `pnpm typecheck` รัน `tsc --noEmit -p .` ในทุกแพ็กเกจ รันแพ็กเกจเดียวได้ เช่น `pnpm --filter @tangwong/worker typecheck`
+- type ของ binding ของ Worker อยู่ใน `apps/worker/worker-configuration.d.ts` ซึ่ง `wrangler types` สร้างจาก `wrangler.jsonc` หลังแก้ `wrangler.jsonc` ให้รัน `pnpm --filter @tangwong/worker types` แล้ว commit ไฟล์นั้น CI ตรวจด้วย `wrangler types --check` (ดู [`configuration.md`](configuration.md) เรื่องชื่อคีย์ใน `.dev.vars`)
+
+## Unit และ integration test
+
+ทุกแพ็กเกจใช้ [Vitest](https://vitest.dev) สคริปต์ `test` ของทุกแพ็กเกจเปิด coverage ด้วย (`vitest run --coverage`)
+
+| แพ็กเกจ                                                  | ไฟล์เทส                    | สภาพแวดล้อม                                                                            | coverage provider                                   |
+| ------------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `packages/game-*`, `packages/games`, `packages/meeting` | `test/**/*.test.ts`       | Node.js                                                                               | v8                                                  |
+| `packages/protocol`                                     | `test/**/*.test.ts`       | Node.js                                                                               | v8                                                  |
+| `apps/worker`                                           | `test/**/*.test.ts`       | `workerd` จริงผ่าน `@cloudflare/vitest-plugin` ได้ Durable Objects, SQLite และ alarm จริง | istanbul เพราะ v8 เก็บ coverage ภายใน `workerd` ไม่ได้ |
+| `apps/web`                                              | `test/**/*.test.{ts,tsx}` | happy-dom ([`test/setup.ts`](../apps/web/test/setup.ts) จำลอง canvas ให้)              | v8                                                  |
+
+หมายเหตุของแต่ละแพ็กเกจ
+
+- **Worker:** [`apps/worker/vitest.config.ts`](../apps/worker/vitest.config.ts) อ่าน `wrangler.jsonc` และตั้ง secret เป็นค่าทดสอบ ขั้น `pretest` สร้างโฟลเดอร์ `apps/web/dist` ว่างไว้ เพราะ `wrangler.jsonc` ชี้ assets ไปที่โฟลเดอร์นั้น
+- **Web:** สคริปต์ `test` ของ `apps/web` รันสามขั้นตามลำดับ ได้แก่ `vitest run --coverage`, `vite build` และ `node --test scripts/pwa.test.mjs`
+
+### เกณฑ์ coverage
+
+เกณฑ์ขั้นต่ำอยู่ในไฟล์ config ของแต่ละแพ็กเกจ ถ้า coverage ต่ำกว่าเกณฑ์ `test` จะล้ม ค่าด้านล่างเป็นค่า ณ วันที่ 2026-12-10 ไฟล์ config คือแหล่งอ้างอิงจริง
+
+| แพ็กเกจ                      | ไฟล์                                                                   | lines | functions | statements | branches |
+| --------------------------- | --------------------------------------------------------------------- | ----- | --------- | ---------- | -------- |
+| `packages/*` (ทั้ง 11 แพ็กเกจ) | `packages/<ชื่อ>/vitest.config.ts`                                      | 90    | 90        | 90         | 85       |
+| `apps/worker`               | [`apps/worker/vitest.config.ts`](../apps/worker/vitest.config.ts)     | 95    | 95        | 90         | 83       |
+| `apps/web`                  | [`apps/web/vite.config.ts`](../apps/web/vite.config.ts) (บล็อก `test`) | 23    | 18        | 24         | 16       |
+
+- เกณฑ์ของ Worker และ web ตั้งไว้ใกล้ค่าปัจจุบัน เพื่อให้ coverage เพิ่มขึ้นได้อย่างเดียว เมื่อ coverage สูงขึ้นให้ปรับเกณฑ์ขึ้นตาม
+- เกณฑ์ของ web ต่ำ เพราะ unit test ครอบคลุมเฉพาะ logic ส่วนหน้าจอ (`.tsx`) และ canvas engine ทดสอบด้วย e2e แทน
+- รายงานอยู่ในโฟลเดอร์ `coverage/` ของแต่ละแพ็กเกจ (เปิด `coverage/index.html` ในเบราว์เซอร์) โฟลเดอร์นี้อยู่ใน `.gitignore`
+
+### รันแพ็กเกจเดียวหรือไฟล์เดียว
+
+```bash
+pnpm --filter @tangwong/protocol test                                  # ทั้งแพ็กเกจ พร้อม coverage
+pnpm --filter @tangwong/game-xo exec vitest run test/xo.test.ts        # ไฟล์เดียว ไม่ตรวจ coverage
+pnpm --filter @tangwong/game-xo exec vitest run -t "<ชื่อเทส>"          # เฉพาะเทสที่ชื่อตรงกับข้อความ
+pnpm --filter @tangwong/protocol exec vitest                           # watch mode รันใหม่เมื่อไฟล์เปลี่ยน
+```
+
+- การรันผ่าน `exec vitest` ไม่เปิด coverage จึงไม่ล้มเพราะเกณฑ์
+- การรันไฟล์เดียวของ Worker ด้วย `exec vitest` ไม่ผ่านขั้น `pretest` ถ้ายังไม่มีโฟลเดอร์ `apps/web/dist` ให้สร้างก่อนด้วย `mkdir -p apps/web/dist` หรือรัน `pnpm --filter @tangwong/worker test` หนึ่งครั้ง
+
+### PWA test
+
+[`apps/web/scripts/pwa.test.mjs`](../apps/web/scripts/pwa.test.mjs) ใช้ `node:test` ตรวจผล build ใน `apps/web/dist` หลัง `vite build` ดังนี้
+
+- manifest ผ่านเงื่อนไขการติดตั้งของ Chrome และขนาดไอคอนตรงกับที่ประกาศ
+- `index.html` ลิงก์ manifest โหลด bundle ที่ลงทะเบียน service worker และไม่มี inline script
+- service worker มีเวอร์ชัน cache หน้าหลักของแอป และไม่ cache `/api/`
+- `_headers` มี Content Security Policy ที่คาดไว้ และห้ามฝังหน้าเว็บในเฟรม (`frame-ancestors 'none'`)
+- ผล build ไม่มีโฟลเดอร์ `_pilot` และ `.assetsignore` ระบุ `_pilot` ([`art.md`](art.md))
+
+รันซ้ำหลัง build ได้ด้วย `node --test apps/web/scripts/pwa.test.mjs`
+
+## End-to-end (Playwright)
+
+e2e ทดสอบทั้งระบบด้วยเบราว์เซอร์จริงสองบริบท (เท่ากับผู้ใช้สองคน) กับ Worker และ Durable Objects จริงใน `wrangler dev` การตั้งค่าอยู่ใน [`apps/web/playwright.config.ts`](../apps/web/playwright.config.ts) และ spec อยู่ใน `apps/web/e2e/*.spec.ts`
+
+### ติดตั้งเบราว์เซอร์ (ครั้งเดียว)
+
+```bash
+pnpm --filter @tangwong/web exec playwright install --with-deps chrome webkit
+```
+
+ถ้าเครื่องมี Google Chrome อยู่แล้ว ติดตั้งเฉพาะ WebKit ได้ด้วย `pnpm --filter @tangwong/web exec playwright install webkit`
+
+### project และเซิร์ฟเวอร์ทดสอบ
+
+| project  | เบราว์เซอร์                                                                                   |
+| -------- | ------------------------------------------------------------------------------------------- |
+| `chrome` | Google Chrome ที่ติดตั้งในเครื่อง พร้อมกล้องและไมโครโฟนจำลอง WebRTC จึงทำงานได้โดยไม่ต้องขออนุญาต         |
+| `webkit` | WebKit ของ Playwright (engine ของ Safari) ที่ความละเอียด 1x เทสบนโทรศัพท์จะเปลี่ยนเป็นโปรไฟล์ iPhone |
+
+- ก่อนเริ่ม Playwright จะ build web client แล้วเปิด `wrangler dev` ที่ `127.0.0.1` port 8788 (เปลี่ยนด้วย `E2E_PORT`) พร้อมตัวแปรทดสอบ (`E2E_FAKE_YOUTUBE`, `E2E_FAKE_PUSH`, `E2E_OLD_MAP`) และเก็บข้อมูลไว้ที่ `.wrangler/e2e` ([`configuration.md`](configuration.md))
+- Playwright ไม่ใช้เซิร์ฟเวอร์ที่เปิดอยู่แล้ว port จึงต้องว่าง
+- เทสรันทีละเทส (worker เดียว) เวลาจำกัดเทสละ 90 วินาที และ `expect` รอได้ 10 วินาที
+- ใน CI เทสที่ล้มจะถูกลองซ้ำหนึ่งครั้ง Playwright รายงานเทสที่ผ่านเฉพาะตอนลองซ้ำว่า flaky ให้แก้เทสนั้นแทนการพึ่งการลองซ้ำ
+
+### คำสั่ง
+
+```bash
+pnpm e2e                                         # ทุก spec ทั้งสอง project
+pnpm e2e --project=chrome                        # project เดียว
+pnpm e2e e2e/xo.spec.ts --project=chrome         # spec เดียว
+pnpm e2e -g "<ชื่อเทส>"                           # เฉพาะเทสที่ชื่อตรงกับข้อความ
+pnpm e2e --shard=2/4                             # ส่วนที่ 2 จาก 4 แบบเดียวกับ CI
+E2E_PORT=8790 pnpm e2e                           # ใช้ port อื่น เช่น เมื่อรันสองชุดพร้อมกัน
+E2E_MAP=v2 pnpm e2e                              # บ้านทุกหลังในรอบนี้ใช้แผนที่ล่าสุด
+```
+
+### แก้ปัญหาเมื่อ e2e ล้ม
+
+1. **ในเครื่อง:** Playwright เก็บ trace ของเทสที่ล้มไว้ใน `apps/web/test-results/<ชื่อเทส>/trace.zip` เปิดดูด้วย
+
+   ```bash
+   pnpm --filter @tangwong/web exec playwright show-trace test-results/<ชื่อเทส>/trace.zip
+   ```
+
+   trace แสดงทุก action, console, รายการ network และภาพหน้าจอตามลำดับเวลา
+2. **ดูเบราว์เซอร์ขณะรัน:** เติม `--headed` เพื่อเปิดหน้าต่างเบราว์เซอร์ `--debug` เพื่อหยุดทีละขั้น หรือ `--ui` เพื่อเปิด UI mode ของ Playwright เช่น `pnpm e2e e2e/xo.spec.ts --project=chrome --headed`
+3. **ใน CI:** เมื่อ shard ใดล้ม CI จะอัปโหลด artifact ชื่อ `playwright-traces-<เลข shard>` ซึ่งเก็บไว้ 7 วัน ดาวน์โหลดได้จากหน้าสรุปของ run แล้วเปิดด้วย `show-trace` เช่นเดียวกัน
+   - ก่อนอัปโหลด [`scripts/strip-traces.mjs`](../scripts/strip-traces.mjs) ลบไฟล์ภาพออกจาก trace เพราะภาพของ LimeZu แจกต่อไม่ได้ (ดู [`art.md`](art.md)) เฟรม screencast ยังอยู่ ภาพหน้าจอตามลำดับเวลาจึงยังดูได้ แต่ภาพใน DOM snapshot จะหายไป
+   - ถ้าลบภาพไม่สำเร็จ CI จะไม่อัปโหลด artifact ในกรณีนั้นให้รันเทสเดียวกันในเครื่อง
+4. ถ้าเทสล้มเฉพาะบน WebKit ใน CI มักเป็นเรื่องเวลา ให้ใช้ assertion ที่รอเองอย่าง `toContainText` แทนการรอเวลาตายตัว (ดู [`games/testing.md`](games/testing.md))
+
+## Smoke test
+
+[`scripts/smoke.mjs`](../scripts/smoke.mjs) ตรวจเว็บที่ deploy แล้ว ทั้ง production และ preview ส่งเฉพาะคำขอ GET ไม่เก็บคุกกี้ และไม่สร้างข้อมูล จึงรันกับ production ได้ทุกเมื่อ
+
+```bash
+pnpm smoke https://tangwong.biggo-analytics.dev
+node scripts/smoke.mjs <url> --expect-tag <commit> --dist apps/web/dist --wait 120
+```
+
+| ตัวเลือก                  | ความหมาย                                                                |
+| ----------------------- | ----------------------------------------------------------------------- |
+| `--expect-tag <commit>` | รอจน `/api/health` รายงาน tag ของเวอร์ชันเป็น commit นี้                     |
+| `--dist <โฟลเดอร์>`      | หน้าเว็บต้องอ้าง assets ชุดเดียวกับ build ในเครื่อง (รอระหว่างที่ build เก่ายังตอบอยู่) |
+| `--wait <วินาที>`         | เวลารอสูงสุด ค่าเริ่มต้น 120                                                  |
+
+รายการที่ตรวจ
+
+1. `/api/health` ตอบ `ok: true` (และ tag ตรงเมื่อใช้ `--expect-tag`)
+2. หน้า `/` ตอบ 200 มี Content Security Policy ที่มี `script-src 'self'` และ `frame-ancestors 'none'` มี `X-Content-Type-Options: nosniff` และไฟล์ `/assets/*.js` กับ `*.css` ทุกไฟล์ที่หน้าอ้างตอบ 200
+3. เมื่อใช้ `--dist` หน้าเว็บใช้ assets ชุดเดียวกับ build ของ commit นี้
+4. `/privacy` (SPA fallback), `/manifest.webmanifest`, `/sw.js`, `/api/me` ที่ไม่มีคุกกี้ได้ `me: null`, `/api/auth/providers`, `/api/about`, และเส้นทาง API ที่ไม่มีอยู่ตอบ 404
+5. `/_pilot/premade-01.png` ไม่ถูกเสิร์ฟเป็นภาพ
+
+exit code 0 หมายถึงผ่านทุกข้อ exit code 1 หมายถึงมีข้อที่ไม่ผ่าน และ exit code 2 หมายถึงใช้คำสั่งผิดรูปแบบ
+
+## งานที่ CI รัน
+
+workflow หลักคือ [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) ทำงานเมื่อมี pull request, เมื่อ pull request เข้า merge queue, เมื่อ push เข้า `main` และเมื่อสั่งด้วยมือ (Run workflow) check ที่ต้องผ่านก่อน merge คือ `check`, `e2e` และ `dependency-review`
+
+| Job                      | ทำงานเมื่อ                                       | ขั้นตอน                                                                                                                                                                                         |
+| ------------------------ | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `check`                  | ทุกครั้ง                                          | ตรวจว่าไม่มีไฟล์ภาพใน commit → ดึงภาพ → `pnpm install --frozen-lockfile` → `pnpm lint` → `wrangler types --check` (ใช้ชื่อคีย์จาก `.dev.vars.example`) → `pnpm typecheck` → `pnpm test` → งบขนาด bundle |
+| `dependency-review`      | pull request เท่านั้น (ขณะ repository เป็นสาธารณะ) | ปฏิเสธ dependency ใหม่ที่มีช่องโหว่ระดับ moderate ขึ้นไป หรือมีสัญญาอนุญาต GPL หรือ AGPL                                                                                                                     |
+| `e2e shard 1/4` ถึง `4/4` | หลัง `check` ผ่าน                                | ดึงภาพ → ติดตั้ง WebKit → `pnpm e2e --shard=<n>/4` → เมื่อล้ม: ลบภาพออกจาก trace แล้วอัปโหลด                                                                                                           |
+| `e2e`                    | หลังทุก shard จบ                                 | ผ่านเมื่อทุก shard ผ่าน (ชื่อนี้คือ required check)                                                                                                                                                     |
+| `deploy`                 | push เข้า `main` เท่านั้น                          | build → ลงลายเซ็น provenance → `wrangler deploy` → smoke test กับ production ([`DEPLOY.md`](DEPLOY.md))                                                                                         |
+
+งบขนาด bundle ใน job `check` ทำดังนี้: build web client แล้วล้มถ้าขนาด gzip รวมของไฟล์ JS และ CSS ใน `apps/web/dist/assets` เกิน 450 KiB จากนั้น bundle Worker ด้วย `wrangler deploy --dry-run --outdir dist` และพิมพ์ขนาดไว้ใน log
+
+[`.github/workflows/preview.yml`](../.github/workflows/preview.yml) สร้าง preview ของ pull request จาก branch ใน repository นี้ แล้วรัน smoke test กับ preview ด้วย `--dist apps/web/dist`
+
+## การทดสอบที่ต้องใช้ภาพ
+
+| ต้องใช้ภาพ                                                   | ไม่ต้องใช้ภาพ                     |
+| ---------------------------------------------------------- | ------------------------------ |
+| test ของ `apps/web` (unit test, `vite build` และ PWA test) | `pnpm lint`                    |
+| `pnpm e2e`                                                 | `pnpm typecheck`               |
+| `pnpm dev`, `pnpm start`                                   | test ของแพ็กเกจใน `packages/`   |
+|                                                            | test ของ `apps/worker`         |
+|                                                            | `pnpm smoke` กับเว็บที่ deploy แล้ว |
+
+ผู้ที่ไม่มีสิทธิ์อ่าน repository ภาพรันทุกชุดที่ไม่ต้องใช้ภาพได้ด้วย
+
+```bash
+pnpm exec turbo run test --filter='!@tangwong/web'
+```
+
+รายละเอียดอยู่ใน [`art.md`](art.md)
+
+## การทดสอบโมดูลเกม
+
+เกมหนึ่งเกมทดสอบสี่ชั้น ได้แก่ กติกา (unit), สัญญาของโมดูล (`checkGameModule`), เซิร์ฟเวอร์ (Worker) และ e2e แนวทางและตัวอย่างทั้งหมดอยู่ใน [`games/testing.md`](games/testing.md)

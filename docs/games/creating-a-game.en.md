@@ -1,74 +1,116 @@
-# Create a new game, step by step
+# Creating a new game, step by step
 
-ภาษาไทย: [`creating-a-game.md`](creating-a-game.md)
+> [ภาษาไทย](creating-a-game.md) · English
 
-> The example used throughout this page is **XO** ([`packages/game-xo`](../../packages/game-xo) + [`apps/web/src/games/xo`](../../apps/web/src/games/xo)), which was written to serve as a template. Reading all of it takes 15 minutes at most.
+This page starts from a copy of **XO** ([`packages/game-xo`](../../packages/game-xo) and [`apps/web/src/games/xo`](../../apps/web/src/games/xo)), which was written to be the template. The code examples on this page use a made-up game called **Gomoku** (`gomoku`, prefix `gmk`). It does not exist in the repository, so its names do not clash with an installed game. Replace `gomoku` with your game's id.
 
-## 0. Decide before you write
+## 0. Before you start
 
-- **Name**: the `id` (e.g. `checkers`) and the table `prefix` (e.g. `chk`) cannot change after the game reaches production.
-- **Chips or points**: games of luck and wagering (such as betting card games) use chips, which have no money value. Games of skill and board games use points.
-- **Hidden information**: are there face-down cards or a deck? If so, think through who sees what, and when (see `viewPok`, `viewDummy`).
-- **Randomness**: if you shuffle cards, use `shuffle(freshDeck(), ctx.rng)`, and consider commit–reveal (`commitDeck`, `verifyDeal`) so people can check that the deal is fair.
-- **House rules**: where houses play differently, make it a field in the house rules, with the default that most people play. If it is a Thai game with several schools of rules, research the rules and record your sources in `docs/design/games/<id>.md`, as was done for Pok Deng and Dummy.
+- **Open an issue first.** A new game is a large change. Open an issue with the "เสนอเกมใหม่" (propose a new game) form (`.github/ISSUE_TEMPLATE/game.yml`) to agree on the rules and the scope first ([`CONTRIBUTING.md`](../../CONTRIBUTING.md)). The project does not accept gambling games, such as Hi-Lo, Tua, Fish-Prawn-Crab, baccarat and slots, and does not use casino vocabulary on screen.
+- **Choose the `id` and the `prefix`.** Neither can change once the game is in production. The `id` is 2–16 lowercase letters or digits and starts with a letter. The `prefix` is 2–5 lowercase letters and must not clash with the prefixes in use: `pok`, `dum`, `xo`, `hos`, `chs`, `mkr` and `spy`.
+- **Chips or points.** A game where betting is part of the rules, such as Pok Deng, uses the house's chips, which have no money value. Skill games and board games use points.
+- **Hidden information.** If there are face-down cards or a deck, decide who sees what and when (see `viewPok` in `packages/game-pokdeng/src/game.ts` and `viewDummy` in `packages/game-dummy/src/game.ts`).
+- **Randomness.** If you shuffle cards, use `shuffle(freshDeck(), ctx.rng)`, and consider commit–reveal (`commitDeck`, `verifyDeal`) so that players can check fairness.
+- **House rules.** Points where houses play differently become house rules fields, with the default that most people play. For a Thai game with several schools of rules, research the rules and record your sources in `docs/design/games/<id>.md`, as was done for [Pok Deng](../design/games/pokdeng.md), [Dummy](../design/games/dummy.md) and [Thai chess](../design/games/makruk.md).
 
 ## 1. Create the rules package
 
 ```bash
-cp -r packages/game-xo packages/game-checkers
-# edit package.json: "name": "@tangwong/game-checkers", description
-pnpm install
+cp -r packages/game-xo packages/game-gomoku
+rm -rf packages/game-gomoku/node_modules packages/game-gomoku/coverage
+mv packages/game-gomoku/test/xo.test.ts packages/game-gomoku/test/gomoku.test.ts
 ```
 
-The package depends only on `@tangwong/game-sdk` and `valibot`. It must not depend on `apps/*` or `@tangwong/protocol`.
+Then edit these files:
+
+- `package.json`: change `"name"` to `"@tangwong/game-gomoku"` and write a new `"description"`.
+- `README.md`: write the short rules, the files and how to test the new game.
+- Every file in `src/` and `test/`: rename everything exported, for example `xo` to `gomoku`, `XoState` to `GomokuState`, and `XO_DEFAULTS` to `GOMOKU_DEFAULTS`. The reason is that `packages/games/src/index.ts` uses `export *` for every game. If two games export the same name, the typecheck fails.
+
+After editing `package.json`, run `pnpm install` so that pnpm knows the new package.
+
+The package may depend only on `@tangwong/game-sdk` and `valibot`. It must not depend on `apps/*` or `@tangwong/protocol`. The copied `vitest.config.ts` already has the coverage thresholds (see [testing.en.md](testing.en.md)).
 
 ## 2. House rules (`src/rules.ts`)
 
 ```ts
-export const CheckersRulesSchema = v.object({
+import { intIn } from '@tangwong/game-sdk';
+import * as v from 'valibot';
+
+export const GomokuRulesSchema = v.object({
+  /** Games a player must win to take the match. */
+  target: v.optional(intIn(1, 5), 2),
+  /** Seconds per move before the table moves for you. */
   turnSeconds: v.optional(intIn(10, 120), 30),
-  /** Capturing is compulsory */
-  mustCapture: v.optional(v.boolean(), true),
+  /** Exactly five in a row wins (six or more does not count). */
+  exactFive: v.optional(v.boolean(), false),
 });
+export type GomokuRules = v.InferOutput<typeof GomokuRulesSchema>;
+export const parseGomokuRules = (input: unknown): GomokuRules => v.parse(GomokuRulesSchema, input ?? {});
+export function safeGomokuRules(input: unknown): GomokuRules | null {
+  const r = v.safeParse(GomokuRulesSchema, input);
+  return r.success ? r.output : null;
+}
+export const GOMOKU_DEFAULTS: GomokuRules = parseGomokuRules({});
 ```
 
-- Every field must have a default and a range that is narrow enough.
+- Every field needs a default and a range that is narrow enough.
 - Values must be numbers, booleans or short strings only (see [module-contract.en.md](module-contract.en.md#house-rules)).
+- Do not use the name of a host rule (`TABLE_RULE_KEYS`, currently `bots`).
 
 ## 3. State, reducer and view (`src/game.ts`)
 
-Start from `createXo`, `applyXo` and `viewXo`, then change them to the rules of your game:
+Start from `createXo`, `restoreXo`, `applyXo` and `viewXo`, and change them to your game's rules.
 
-- `state` has `rules`, `next` (rules waiting for the round to end), `phase`, `round`, `seats`, `deadline` and the game's own data.
-- `applyXo` is a `switch (a.t)` that covers all 5 core actions (`sit`, `leave`, `start`, `rules`, `timeout`) + the game's own actions + a `default` that rejects.
-- Every player action checks: is the player seated, is it their turn, and does the data follow the rules? If not, it returns `reject(code, 'ข้อความไทย')` with a message in Thai.
-- When a round ends, if there is a `next`, switch to the new rules (`endGame` in XO).
-- `view` adds `you` (the viewer's seat) and removes hidden information.
+- The state has `rules`, `next` (rules waiting for the round to end), `phase`, `round`, `seats`, `deadline` and the game's own data.
+- The reducer is a `switch (a.t)` that covers the five core actions (`sit`, `leave`, `start`, `rules`, `timeout`), the game's actions, and a `default` case that rejects with `unknown_action`.
+- Every player action must check whether the player is seated, whether it is their turn, and whether the data follows the rules. If not, return `reject(code, 'a Thai message')`.
+- When a round ends and `next` is set, apply the new rules (see `endGame` in `packages/game-xo/src/game.ts`).
+- `timeout` plays for the player whose time ran out. XO marks the first free cell.
+- `view` includes `you` (the viewer's seat) and `seats`, and leaves out hidden information.
 
-## 4. Bots (`src/bot.ts`): optional, but recommended
+## 4. Bots (`src/bot.ts`)
+
+Bots are optional, but a game should have them.
 
 - `step(state, ctx)` returns the action of the bot whose turn it is, or `null`.
-- There are 3 levels, set by `seat.bot`: `easy`, `bold` and `hard`. Make them different enough that people can feel it.
-- Use only `ctx.rng` for randomness · bots must be fast (a DO has limited CPU time): XO skips minimax when the board is empty.
+- There are three levels, from `seat.bot`: `easy`, `bold` and `hard`. Players should feel the difference (the XO screen labels them "มือใหม่" (beginner), "ใจถึง" (bold) and "เซียน" (expert)).
+- Use only `ctx.rng` for randomness. Whether a bot is due must depend only on the state (hard rule 9 in [module-contract.en.md](module-contract.en.md)).
+- Bots must be fast, because a Durable Object has limited CPU time. For example, XO's `hard` bot plays the centre at once on an empty board instead of searching the whole tree.
 
 ## 5. Put it together as a module (`src/module.ts`)
 
 ```ts
-export const CHECKERS_MESSAGES = [v.object({ t: v.literal('move'), from: intIn(0, 63), to: intIn(0, 63) })] as const;
-export type CheckersMessage = MessageOf<typeof CHECKERS_MESSAGES>;
+import { defineGame, intIn, type MessageOf } from '@tangwong/game-sdk';
+import * as v from 'valibot';
+import { gomokuBotStep } from './bot';
+import {
+  applyGomoku,
+  createGomoku,
+  type GomokuAction,
+  type GomokuState,
+  type GomokuView,
+  restoreGomoku,
+  viewGomoku,
+} from './game';
+import { GOMOKU_DEFAULTS, type GomokuRules, GomokuRulesSchema } from './rules';
 
-export const checkers = defineGame<CheckersState, CheckersAction, CheckersView, CheckersRules>({
-  id: 'checkers',
-  prefix: 'chk',
-  name: 'หมากฮอส',
-  maxTables: 2,
+/** Place a stone on cell 0–224 (a 15 × 15 board, row by row). */
+export const GOMOKU_MESSAGES = [v.object({ t: v.literal('place'), cell: intIn(0, 224) })] as const;
+export type GomokuMessage = MessageOf<typeof GOMOKU_MESSAGES>;
+
+export const gomoku = defineGame<GomokuState, GomokuAction, GomokuView, GomokuRules>({
+  id: 'gomoku',
+  prefix: 'gmk',
+  name: 'โกโมกุ',
+  maxTables: 4,
   economy: 'points',
-  rules: { schema: CheckersRulesSchema, defaults: CHECKERS_DEFAULTS },
-  messages: CHECKERS_MESSAGES,
-  setup: createCheckers,
-  restore: restoreCheckers,
-  apply: applyCheckers,
-  view: viewCheckers,
+  rules: { schema: GomokuRulesSchema, defaults: GOMOKU_DEFAULTS },
+  messages: GOMOKU_MESSAGES,
+  setup: createGomoku,
+  restore: restoreGomoku,
+  apply: applyGomoku,
+  view: viewGomoku,
   seats: (s) => s.seats.map((x) => x && { id: x.id, name: x.name, bot: x.bot, chips: 0 }),
   status: (s) => ({
     phase: s.phase,
@@ -78,60 +120,112 @@ export const checkers = defineGame<CheckersState, CheckersAction, CheckersView, 
     rules: s.rules,
     next: s.next,
   }),
-  bot: { step: checkersBotStep },
+  position: (s) => s.board.join(''),
+  bot: { step: gomokuBotStep },
 });
 ```
 
-## 6. Tests (see [testing.en.md](testing.en.md))
+`position` is optional. Use it only for a board game that should let the house draw a small live board. A chip game must have `buyIn`, and may have `finished` for round history and the league (see [module-contract.en.md](module-contract.en.md)).
 
-At a minimum:
+## 6. Tests
+
+Change the copied `test/gomoku.test.ts` to test each rule of the new game. It must contain at least one contract check:
 
 ```ts
-it('follows the module contract', () => {
-  checkGameModule(checkers, { rounds: 3, otherRules: parseCheckersRules({ turnSeconds: 60 }) });
+import { checkGameModule } from '@tangwong/game-sdk/testing';
+import { describe, it } from 'vitest';
+import { gomoku, parseGomokuRules } from '../src/index';
+
+describe('โกโมกุ as a module', () => {
+  it('follows the module contract', () => {
+    checkGameModule(gomoku, { rounds: 3, otherRules: parseGomokuRules({ target: 3 }) });
+  });
 });
 ```
 
-Add unit tests for each rule. Then `pnpm --filter @tangwong/game-checkers test` must pass with 90% coverage.
+```bash
+pnpm --filter @tangwong/game-gomoku test
+```
 
-## 7. Register the game on the server side
+This command also measures coverage, and fails if coverage is below the thresholds in `vitest.config.ts`. Each test layer is described in [testing.en.md](testing.en.md).
 
-```ts
-// packages/games/src/registry.ts
-export const GAMES = [pokdeng, dummy, xo, checkers];
+## 7. Register the rules half
+
+Edit three files in `packages/games`:
+
+```jsonc
+// packages/games/package.json, in "dependencies"
+"@tangwong/game-gomoku": "workspace:*"
 ```
 
 ```ts
 // packages/games/src/index.ts
-export * from '@tangwong/game-checkers';
+export * from '@tangwong/game-gomoku';
 ```
 
-Also add `"@tangwong/game-checkers": "workspace:*"` to `packages/games/package.json`. That is all: the server now accepts the tables `chk-1`, `chk-2`. You do not need to add a Durable Object or a migration (new games use the `TABLE` binding).
+```ts
+// packages/games/src/registry.ts
+import { gomoku } from '@tangwong/game-gomoku';
 
-## 8. The screen half (`apps/web/src/games/<id>/`)
+export const GAMES: readonly AnyGameModule[] = [pokdeng, dummy, xo, hos, chess, makruk, spy, gomoku];
+```
 
-See [ui-kit.en.md](ui-kit.en.md) for the details.
+Then run `pnpm install` again so that `@tangwong/games` links to the new package.
+
+The registry test (`packages/games/test/registry.test.ts`) checks the list of every game's id and prefix. Add `['gomoku', 'gmk']` to that list too.
+
+That is all the server needs. It now accepts the tables `gmk-1` to `gmk-4`, and the API `POST /api/houses/:id/tables` accepts `game: 'gomoku'`. You do not add a Durable Object, a binding or a migration, because `TableDO` picks the game from the prefix of the table id, and tables of new games use the `TABLE` binding (see `tableStub` in `apps/worker/src/house-wipe.ts`).
+
+## 8. The screen half (`apps/web/src/games/gomoku/`)
+
+Create the folder as a copy of `apps/web/src/games/xo`. The details are in [ui-kit.en.md](ui-kit.en.md).
 
 - `rules.tsx`: `lines(rules)`, `summary(rules)` and the settings form (use `Seg`, `Stepper` and `Toggle` from the kit)
-- `Table.tsx`: the table screen; it uses `useTableConnection`, `TableHeader` and `useRulesNotice`
-- `index.tsx`: `defineClientGame({ id, spot, emptyText, Table, rules })`
-- Register the screen in `apps/web/src/games/index.ts` (`SCREENS`)
+- `Table.tsx`: the table screen, using `useTableConnection`, `TableHeader` and `useRulesNotice`
+- `index.tsx`: `defineClientGame({ id: 'gomoku', spot: null, emptyText, Table, rules })`
+- Register it in `SCREENS` in `apps/web/src/games/index.ts`:
 
-## 9. A spot on the map (optional)
+```ts
+// apps/web/src/games/index.ts
+import { gomokuScreen } from './gomoku';
 
-`spot.act` is a zone in `apps/web/src/art/art.js` (`ZONES`) where players can walk up and tap to sit. XO uses `checkers` (the checkers yard). If no zone fits, set `spot: null`, and players join from the table list in the side panel.
+export const SCREENS: readonly ClientGame[] = [
+  pokdengScreen,
+  dummyScreen,
+  xoScreen,
+  hosScreen,
+  chessScreen,
+  makrukScreen,
+  spyScreen,
+  gomokuScreen,
+];
+```
 
-## 10. Checklist before you open a PR
+Building and running the web app needs licensed pixel art that is not in this repository. Without access to the art, you can still write the screen and run lint and typecheck on it, but you cannot open the web app, run the web tests or run e2e locally. A maintainer runs those during review (see [`docs/art.en.md`](../art.en.md)).
 
-- [ ] `pnpm lint && pnpm typecheck && pnpm test` pass (coverage of the game package ≥ 90%)
-- [ ] `checkGameModule` passes, with `secrets` if the game has hidden information, and with `otherRules`
-- [ ] A worker test plays one full round over WebSocket (copy `apps/worker/test/xo.test.ts`)
-- [ ] At least 1 e2e test: open a table from "จัดวง" (Manage tables), join it and play to the end (copy `apps/web/e2e/xo.spec.ts`). It passes on both Chrome and WebKit.
-- [ ] The table screen has no horizontal scroll on a phone (390 px) and works in both day and night mode
-- [ ] `packages/game-<id>/README.md` gives the short rules, the files and how to test
-- [ ] Add a row to the "Installed games" table in [README.en.md](README.en.md) (and in the Thai [README.md](README.md)), and write an entry in `DEVLOG.md`
-- [ ] All text that players see is in Thai. Nothing mentions real money, and chips have no value.
+## 9. Reaching the table from the map (optional)
+
+Players can always join from the table list in the side panel. Beyond that, there are three options:
+
+1. **No spot on the map.** Use `spot: null`, as find the spy, Thai checkers, chess and Thai chess do. This is the recommended choice for a new game.
+2. **Share the XO lawn.** For a two-player board game, add the game's id to `SHARED_SPOTS.checkers` in `apps/web/src/games/index.ts`. Players then choose the game from a small menu at that spot.
+3. **A game set of its own.** Add the item id to `BOARD_SET_GAMES` in `packages/protocol/src/index.ts`, add the picture and the seat positions in `apps/web/src/art/` (for a two-player board game, start from `board-set.ts`), and add a catalog entry in `apps/web/src/art/decor.ts`. Set pictures use licensed art, so agree on this with a maintainer in the issue before you start.
+
+A `spot` that is not null needs an `act` that matches a game area in `GAME_AREAS` in `apps/web/src/art/art.js`. Today there are only `sit-pok`, `sit-dummy` and `checkers`, which belong to existing games.
+
+## 10. Checklist before you open a pull request
+
+- [ ] `pnpm lint` and `pnpm typecheck` pass.
+- [ ] `pnpm --filter @tangwong/game-gomoku test` and `pnpm --filter @tangwong/games test` pass, including the coverage thresholds.
+- [ ] `checkGameModule` passes, with `secrets` if the game has hidden information, and with `otherRules`.
+- [ ] A worker test plays one round over the WebSocket (copy `apps/worker/test/xo.test.ts`), and `pnpm --filter @tangwong/worker test` passes.
+- [ ] At least one e2e test opens a table from "จัดวง" (Manage tables), joins it and plays to the end (copy `apps/web/e2e/xo.spec.ts`), on both Chrome and WebKit. This step needs the art. If you do not have access to the art, say so in the pull request.
+- [ ] The table screen has no horizontal scrolling on a 390 px wide screen, and works in both day and night mode.
+- [ ] `packages/game-gomoku/README.md` describes the short rules, the files and how to test.
+- [ ] A row is added to the "Installed games" table in [README.md](README.md) and [README.en.md](README.en.md).
+- [ ] The pull request describes the change (`DEVLOG.md` is written by maintainers).
+- [ ] Every text that players see is in Thai, never refers to real money, and does not use casino vocabulary.
 
 ## Removing a game
 
-You can remove a game from `GAMES` and `SCREENS` at any time. The tables of that game that houses have open disappear from the list (the data stays in the Durable Object) · if it is a chip game and players are still seated, close the tables from "จัดวง" first, so their chips are refunded.
+Once a game is removed from `GAMES` and `SCREENS`, its tables disappear from the house's table list, but their data stays in the Durable Objects (`tableConfs` in `apps/worker/src/space-do.ts`). For a chip game with players still seated, close the tables from "จัดวง" (Manage tables) before removing the game, so that the chips are refunded. If the game has a set on the map, remove its item from `BOARD_SET_GAMES` too.

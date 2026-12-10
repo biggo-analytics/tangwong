@@ -1,15 +1,53 @@
-# @tangwong/game-dummy · ดัมมี่
+# @tangwong/game-dummy: ดัมมี่
 
-โมดูลเกมดัมมี่ (รัมมี่ไทย) 2–4 คน เล่นเอาแต้มแมตช์ ไม่ใช้ชิป: หัว, สเปโต, กฎเกิด, ฝาก, น็อค (มืด สี มืดสี), ค่าปรับที่นิยม
+โมดูลเกมดัมมี่ (รัมมี่ไทย) สำหรับ 2–4 คน เล่นสะสมแต้มของแมตช์และไม่ใช้ชิป กติกาครอบคลุมหัว สเปโต กฎเกิด การฝาก การน็อค (ธรรมดา มืด สี และมืดสี) และค่าปรับที่นิยม กติกาและแหล่งที่มา 11 แหล่งอยู่ใน [`docs/design/games/dummy.md`](../../docs/design/games/dummy.md)
 
-- กติกาและที่มา: [docs/design/games/dummy.md](../../docs/design/games/dummy.md) (11 แหล่ง)
+## กติกาโดยย่อ
 
-| ไฟล์             | มีอะไร                                                               |
-| --------------- | ------------------------------------------------------------------- |
-| `src/game.ts`   | `DummyRulesSchema`, `createDummy`, `applyDummy`, `viewDummy`, คะแนน |
-| `src/meld.ts`   | ตรวจกอง (ตอง เรียง), แต้มไพ่, หาวิธีลงไพ่ทั้งมือ (`cover`)                   |
-| `src/bot.ts`    | `dummyBotStep` 3 ระดับ                                               |
-| `src/module.ts` | `dummy` (GameModule) และ `DUMMY_MESSAGES`                           |
+- แจกคนละ 11 ใบเมื่อเล่นสองคน 9 ใบเมื่อเล่นสามคน และ 7 ใบเมื่อเล่นสี่คน (`DEAL_SIZE`) แล้วเปิดหัวหนึ่งใบ
+- แต้มของไพ่: 2–9 ได้ 5 แต้ม 10–K ได้ 10 แต้ม A ได้ 15 แต้ม และสเปโต (2♣ และ Q♠) ได้ 50 แต้ม A นับเป็นไพ่สูงเท่านั้น
+- ผู้ที่ทำแต้มรวมถึง `target` ก่อนชนะแมตช์
+- เมื่อหมดเวลา ระบบจั่วและทิ้งให้ผู้ที่ไม่อยู่
+- ข้อความของเกม: `draw`, `pick`, `meld`, `layoff`, `discard`, `knock` และ `end` (`DUMMY_MESSAGES`)
+- บอทสามระดับ (`dummyBotStep`)
+- ไพ่ในมือของผู้อื่นและสำรับไม่อยู่ใน view (`viewDummy`)
 
-วงดัมมี่เก็บใน Durable Object binding `DUMMY` (ที่เดิมก่อนมีระบบโมดูล) เกมอื่นใช้ `TABLE`
-หน้าจอ: [apps/web/src/games/dummy](../../apps/web/src/games/dummy) · ทดสอบ: `pnpm --filter @tangwong/game-dummy test`
+## House rules
+
+schema ของดัมมี่อยู่ใน `DummyRulesSchema` ของ `src/game.ts` (แพ็กเกจนี้ไม่มี `src/rules.ts`)
+
+| ช่อง              | ช่วง        | ค่าเริ่มต้น | ความหมาย                        |
+| ---------------- | ---------- | ------- | ------------------------------- |
+| `maxSeats`       | 2–4        | 4       | จำนวนที่นั่ง                        |
+| `turnSeconds`    | 15–180     | 45      | วินาทีต่อตาของผู้เล่น                 |
+| `target`         | 100–5000   | 500     | แต้มรวมที่ชนะแมตช์                  |
+| `knockBonus`     | 0–200      | 50      | โบนัสของผู้น็อค                     |
+| `headBonus`      | 0–200      | 50      | โบนัสของผู้ที่ลงหัว                   |
+| `penalty`        | 0–200      | 50      | ค่าปรับต่อครั้ง                      |
+| `meldBeforeBorn` | true/false | false   | กติกาแบบหนึ่งที่ยอมให้ลงไพ่จากมือก่อนเกิด |
+
+## ไฟล์
+
+| ไฟล์             | สิ่งที่มี                                                                       |
+| --------------- | -------------------------------------------------------------------------- |
+| `src/game.ts`   | `DummyRulesSchema`, `createDummy`, `applyDummy`, `viewDummy` และการคิดคะแนน |
+| `src/meld.ts`   | การตรวจกอง (ตองและเรียง) แต้มของไพ่ และการหาวิธีลงไพ่ทั้งมือ (`cover`)              |
+| `src/bot.ts`    | `dummyBotStep` สามระดับ                                                     |
+| `src/module.ts` | `dummy` (GameModule) และ `DUMMY_MESSAGES`                                  |
+
+วงดัมมี่ยังเก็บใน Durable Object binding `DUMMY` ซึ่งเป็นที่เดิมก่อนมีระบบโมดูล (`DummyDO` ใน `apps/worker/src/dummy-do.ts` และ `LEGACY_NAMESPACE` ใน `apps/worker/src/house-wipe.ts`) โค้ดของ host เป็นตัวเดียวกับเกมอื่น และเกมอื่นใช้ binding `TABLE`
+
+หน้าจอ: [`apps/web/src/games/dummy`](../../apps/web/src/games/dummy)
+
+## เทส
+
+```bash
+pnpm --filter @tangwong/game-dummy test
+```
+
+| ไฟล์เทส                | ทดสอบอะไร                                                                             |
+| --------------------- | ------------------------------------------------------------------------------------- |
+| `test/dummy.test.ts`  | กองและแต้ม การแจก ลำดับตา การน็อคและคะแนน ค่าปรับ สำรับหมดและการหมดเวลา บอท และการเปลี่ยนกติกา |
+| `test/module.test.ts` | `checkGameModule`                                                                     |
+
+คำสั่งนี้วัด coverage ด้วย v8 และจะไม่ผ่านถ้าต่ำกว่าเกณฑ์ใน [`vitest.config.ts`](vitest.config.ts) (ปัจจุบัน lines, functions และ statements 90% และ branches 85%)

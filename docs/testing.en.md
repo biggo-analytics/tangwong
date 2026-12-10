@@ -1,0 +1,233 @@
+# Testing
+
+> [ภาษาไทย](testing.md) · English
+
+This document explains every kind of test in TangWong: how to run them all or one file at a time, the coverage
+thresholds, what CI runs, how to debug a failing end-to-end test, and which tests need the pixel art. How to write the
+tests of a game module is in [`games/testing.en.md`](games/testing.en.md).
+
+## Commands at a glance
+
+Run every command at the repository root.
+
+| Kind                       | Command            | What it does                                                                           | Needs the art             |
+| -------------------------- | ------------------ | -------------------------------------------------------------------------------------- | ------------------------- |
+| Lint and code style        | `pnpm lint`        | `biome check .` checks lint rules and formatting across the repository                 | No                        |
+| Format the code            | `pnpm format`      | `biome format --write .`                                                               | No                        |
+| Type check                 | `pnpm typecheck`   | `tsc --noEmit` in every package, through turbo                                         | No                        |
+| Unit and integration tests | `pnpm test`        | The `test` script of every package, through turbo, including coverage and the PWA test | Yes (for `apps/web` only) |
+| End-to-end                 | `pnpm e2e`         | Playwright in Chrome and WebKit against a real Worker                                  | Yes                       |
+| Smoke test                 | `pnpm smoke <url>` | Read-only checks of a deployed site                                                    | No                        |
+| Everything before a push   | `pnpm check`       | `pnpm lint && pnpm typecheck && pnpm test && pnpm e2e`                                 | Yes                       |
+
+Turbo may replay a cached result when no file changed. To run everything again, add `--force`, for example
+`pnpm test --force`.
+
+## Lint and type checks
+
+- `pnpm lint` runs Biome with the settings in [`biome.json`](../biome.json). Apply the automatic fixes with
+  `pnpm exec biome check --write .`.
+- `pnpm typecheck` runs `tsc --noEmit -p .` in every package. To check one package, run for example
+  `pnpm --filter @tangwong/worker typecheck`.
+- The types of the Worker's bindings are in `apps/worker/worker-configuration.d.ts`, which `wrangler types` generates
+  from `wrangler.jsonc`. After you change `wrangler.jsonc`, run `pnpm --filter @tangwong/worker types` and commit that
+  file. CI checks it with `wrangler types --check` (see [`configuration.en.md`](configuration.en.md) about the key names
+  in `.dev.vars`).
+
+## Unit and integration tests
+
+Every package uses [Vitest](https://vitest.dev). The `test` script of every package also measures coverage
+(`vitest run --coverage`).
+
+| Package                                                 | Test files                | Environment                                                                                      | Coverage provider                                             |
+| ------------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| `packages/game-*`, `packages/games`, `packages/meeting` | `test/**/*.test.ts`       | Node.js                                                                                          | v8                                                            |
+| `packages/protocol`                                     | `test/**/*.test.ts`       | Node.js                                                                                          | v8                                                            |
+| `apps/worker`                                           | `test/**/*.test.ts`       | Real `workerd` through `@cloudflare/vitest-plugin`, with real Durable Objects, SQLite and alarms | istanbul, because v8 cannot collect coverage inside `workerd` |
+| `apps/web`                                              | `test/**/*.test.{ts,tsx}` | happy-dom ([`test/setup.ts`](../apps/web/test/setup.ts) provides a stub canvas)                  | v8                                                            |
+
+Notes per package:
+
+- **Worker:** [`apps/worker/vitest.config.ts`](../apps/worker/vitest.config.ts) reads `wrangler.jsonc` and sets the
+  secrets to test values. The `pretest` step creates an empty `apps/web/dist`, because `wrangler.jsonc` points the
+  assets at that folder.
+- **Web:** the `test` script of `apps/web` runs three steps in order: `vitest run --coverage`, `vite build`, and
+  `node --test scripts/pwa.test.mjs`.
+
+### Coverage thresholds
+
+The minimums are in each package's config file. If coverage falls below them, `test` fails. The values below are those
+of 2026-12-10; the config files are the source of truth.
+
+| Package                        | File                                                                       | lines | functions | statements | branches |
+| ------------------------------ | -------------------------------------------------------------------------- | ----- | --------- | ---------- | -------- |
+| `packages/*` (all 11 packages) | `packages/<name>/vitest.config.ts`                                         | 90    | 90        | 90         | 85       |
+| `apps/worker`                  | [`apps/worker/vitest.config.ts`](../apps/worker/vitest.config.ts)          | 95    | 95        | 90         | 83       |
+| `apps/web`                     | [`apps/web/vite.config.ts`](../apps/web/vite.config.ts) (the `test` block) | 23    | 18        | 24         | 16       |
+
+- The Worker and web thresholds sit close to today's numbers so that coverage can only go up. Raise them when coverage
+  rises.
+- The web thresholds are low because unit tests cover the logic only. The screens (`.tsx`) and the canvas engine are
+  covered by the end-to-end tests instead.
+- The reports are written to `coverage/` in each package (open `coverage/index.html` in a browser). That folder is in
+  `.gitignore`.
+
+### One package or one file
+
+```bash
+pnpm --filter @tangwong/protocol test                                  # a whole package, with coverage
+pnpm --filter @tangwong/game-xo exec vitest run test/xo.test.ts        # one file, without coverage
+pnpm --filter @tangwong/game-xo exec vitest run -t "<test name>"       # only tests whose name matches
+pnpm --filter @tangwong/protocol exec vitest                           # watch mode: rerun when files change
+```
+
+- Running through `exec vitest` does not turn on coverage, so it never fails on the thresholds.
+- Running one Worker test file with `exec vitest` skips the `pretest` step. If `apps/web/dist` does not exist yet,
+  create it first with `mkdir -p apps/web/dist`, or run `pnpm --filter @tangwong/worker test` once.
+
+### PWA test
+
+[`apps/web/scripts/pwa.test.mjs`](../apps/web/scripts/pwa.test.mjs) uses `node:test` to check the build output in
+`apps/web/dist` after `vite build`:
+
+- The manifest meets Chrome's installability requirements, and the icon sizes match what it declares.
+- `index.html` links the manifest, loads the bundle that registers the service worker, and has no inline script.
+- The service worker is versioned, caches the app shell, and never caches `/api/`.
+- `_headers` has the expected Content Security Policy and forbids framing the page (`frame-ancestors 'none'`).
+- The build has no `_pilot` folder, and `.assetsignore` lists `_pilot` ([`art.en.md`](art.en.md)).
+
+To rerun it after a build: `node --test apps/web/scripts/pwa.test.mjs`.
+
+## End-to-end tests (Playwright)
+
+The end-to-end (e2e) tests drive two real browser contexts, that is two people, against the real Worker and Durable
+Objects in `wrangler dev`. The settings are in [`apps/web/playwright.config.ts`](../apps/web/playwright.config.ts), and
+the specs are `apps/web/e2e/*.spec.ts`.
+
+### Installing the browsers (once)
+
+```bash
+pnpm --filter @tangwong/web exec playwright install --with-deps chrome webkit
+```
+
+If Google Chrome is already installed, you can install WebKit only:
+`pnpm --filter @tangwong/web exec playwright install webkit`.
+
+### Projects and the test server
+
+| Project  | Browser                                                                                                   |
+| -------- | --------------------------------------------------------------------------------------------------------- |
+| `chrome` | The installed Google Chrome, with a fake camera and microphone, so WebRTC runs without permission prompts |
+| `webkit` | Playwright's WebKit (Safari's engine) at 1x scale. Phone tests switch to an iPhone profile                |
+
+- Before the tests start, Playwright builds the web client, then starts `wrangler dev` on `127.0.0.1` port 8788
+  (change it with `E2E_PORT`) with the test variables (`E2E_FAKE_YOUTUBE`, `E2E_FAKE_PUSH`, `E2E_OLD_MAP`), keeping its
+  data in `.wrangler/e2e` ([`configuration.en.md`](configuration.en.md)).
+- Playwright never reuses a server that is already running, so the port must be free.
+- Tests run one at a time (a single worker). Each test may take 90 seconds, and each `expect` waits up to 10 seconds.
+- In CI, a failed test is retried once. Playwright reports a test that passed only on retry as flaky; fix such tests
+  rather than relying on the retry.
+
+### Commands
+
+```bash
+pnpm e2e                                         # every spec, both projects
+pnpm e2e --project=chrome                        # one project
+pnpm e2e e2e/xo.spec.ts --project=chrome         # one spec
+pnpm e2e -g "<test name>"                        # only tests whose name matches
+pnpm e2e --shard=2/4                             # the second of four parts, as in CI
+E2E_PORT=8790 pnpm e2e                           # another port, for example to run two suites at once
+E2E_MAP=v2 pnpm e2e                              # every house in this run uses the newest map
+```
+
+### Debugging a failing e2e test
+
+1. **Locally:** Playwright keeps the trace of a failed test in `apps/web/test-results/<test>/trace.zip`. Open it with:
+
+   ```bash
+   pnpm --filter @tangwong/web exec playwright show-trace test-results/<test>/trace.zip
+   ```
+
+   The trace shows every action, the console, the network list and screenshots over time.
+2. **Watch the browser:** add `--headed` to show the browser window, `--debug` to step through, or `--ui` for
+   Playwright's UI mode, for example `pnpm e2e e2e/xo.spec.ts --project=chrome --headed`.
+3. **In CI:** when a shard fails, CI uploads an artifact named `playwright-traces-<shard>`, kept for 7 days. Download it
+   from the run's summary page and open it with `show-trace` in the same way.
+   - Before the upload, [`scripts/strip-traces.mjs`](../scripts/strip-traces.mjs) removes the image files from the
+     traces, because LimeZu art may not be redistributed (see [`art.en.md`](art.en.md)). The screencast frames stay, so
+     the screenshots over time are still there, but images are missing from the DOM snapshots.
+   - If removing the images fails, CI uploads no artifact at all. In that case, run the same test locally.
+4. If a test fails only on WebKit in CI, the cause is often timing. Use assertions that wait by themselves, such as
+   `toContainText`, instead of fixed waits (see [`games/testing.en.md`](games/testing.en.md)).
+
+## Smoke test
+
+[`scripts/smoke.mjs`](../scripts/smoke.mjs) checks a deployed site, production or a preview. It sends GET requests
+only, keeps no cookies and creates nothing, so it is safe to run against production at any time.
+
+```bash
+pnpm smoke https://tangwong.biggo-analytics.dev
+node scripts/smoke.mjs <url> --expect-tag <commit> --dist apps/web/dist --wait 120
+```
+
+| Option                  | Meaning                                                                                                   |
+| ----------------------- | --------------------------------------------------------------------------------------------------------- |
+| `--expect-tag <commit>` | Wait until `/api/health` reports this commit as the version tag                                           |
+| `--dist <folder>`       | The page must reference the same assets as this local build (it waits while an older build still answers) |
+| `--wait <seconds>`      | The longest wait. The default is 120                                                                      |
+
+What it checks:
+
+1. `/api/health` answers `ok: true` (and the tag matches, with `--expect-tag`).
+2. `/` answers 200, with a Content Security Policy that contains `script-src 'self'` and `frame-ancestors 'none'`, with
+   `X-Content-Type-Options: nosniff`, and every `/assets/*.js` and `*.css` file the page references answers 200.
+3. With `--dist`, the page uses the same assets as the build of this commit.
+4. `/privacy` (SPA fallback), `/manifest.webmanifest`, `/sw.js`, `/api/me` without a cookie gives `me: null`,
+   `/api/auth/providers`, `/api/about`, and an unknown API path answers 404.
+5. `/_pilot/premade-01.png` is not served as an image.
+
+Exit code 0 means every check passed, 1 means at least one failed, and 2 means the command was used incorrectly.
+
+## What CI runs
+
+The main workflow is [`.github/workflows/ci.yml`](../.github/workflows/ci.yml). It runs for pull requests, for pull
+requests in the merge queue, for pushes to `main`, and by hand (Run workflow). The checks required before a merge are
+`check`, `e2e` and `dependency-review`.
+
+| Job                      | When                                                | Steps                                                                                                                                                                                                                   |
+| ------------------------ | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `check`                  | Always                                              | No images are committed → fetch the art → `pnpm install --frozen-lockfile` → `pnpm lint` → `wrangler types --check` (with the key names from `.dev.vars.example`) → `pnpm typecheck` → `pnpm test` → bundle size budget |
+| `dependency-review`      | Pull requests only (while the repository is public) | Rejects new dependencies with a known vulnerability of moderate severity or higher, or a GPL or AGPL licence                                                                                                            |
+| `e2e shard 1/4` to `4/4` | After `check` passes                                | Fetch the art → install WebKit → `pnpm e2e --shard=<n>/4` → on failure: strip images from the traces, then upload them                                                                                                  |
+| `e2e`                    | After every shard has finished                      | Passes when every shard passed (this name is the required check)                                                                                                                                                        |
+| `deploy`                 | Pushes to `main` only                               | Build → attest provenance → `wrangler deploy` → smoke test against production ([`DEPLOY.en.md`](DEPLOY.en.md))                                                                                                          |
+
+The bundle size budget in the `check` job builds the web client and fails if the total gzip size of the JS and CSS files
+in `apps/web/dist/assets` exceeds 450 KiB. It then bundles the Worker with `wrangler deploy --dry-run --outdir dist` and
+prints the size in the log.
+
+[`.github/workflows/preview.yml`](../.github/workflows/preview.yml) creates a preview for each pull request from a
+branch of this repository, then runs the smoke test against it with `--dist apps/web/dist`.
+
+## Which tests need the art
+
+| Needs the art                                                    | Does not need the art                    |
+| ---------------------------------------------------------------- | ---------------------------------------- |
+| The `apps/web` tests (unit tests, `vite build` and the PWA test) | `pnpm lint`                              |
+| `pnpm e2e`                                                       | `pnpm typecheck`                         |
+| `pnpm dev`, `pnpm start`                                         | The tests of the packages in `packages/` |
+|                                                                  | The `apps/worker` tests                  |
+|                                                                  | `pnpm smoke` against a deployed site     |
+
+Without access to the art repository, run every suite that does not need it with:
+
+```bash
+pnpm exec turbo run test --filter='!@tangwong/web'
+```
+
+Details are in [`art.en.md`](art.en.md).
+
+## Testing game modules
+
+Each game is tested in four layers: the rules (unit tests), the module contract (`checkGameModule`), the server (the
+Worker), and e2e. The guidance and examples are in [`games/testing.en.md`](games/testing.en.md).
