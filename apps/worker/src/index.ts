@@ -365,6 +365,17 @@ app.get('/api/houses/:id', async (c) => {
   return c.json({ house: view });
 });
 
+/** The owner renames the house (same name rules as when it is created). */
+app.patch('/api/houses/:id', async (c) => {
+  const { s, id, role } = await member(c);
+  if (role !== 'owner') throw fail(403, 'not_allowed');
+  await limit(c, 'house');
+  const { name } = await body(c, v.object({ name: HouseNameSchema }));
+  const r = await space(c, id).rename(s.uid, name);
+  if (!r.ok) throw fail(403, r.code);
+  return c.json({ house: r.house });
+});
+
 app.post('/api/houses/:id/join', async (c) => {
   const s = me(c);
   const id = houseId(c);

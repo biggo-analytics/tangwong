@@ -1287,6 +1287,8 @@ export type SpaceServerMsg =
   /** The house refused my way into the locked meeting room: step back out. */
   | { v: 1; t: 'mt.denied'; zone?: string }
   | { v: 1; t: 'role'; uid: string; role: Role }
+  /** The house's details changed (its owner renamed it). */
+  | { v: 1; t: 'house'; house: HouseInfo }
   /** Something happened to a chip loan this person is part of (ADR 0020). Older clients ignore it. */
   | ({ v: 1; t: 'loan' } & LoanNotice)
   /** A member left and erased their messages, notes, events and replies. */
