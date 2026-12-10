@@ -29,6 +29,11 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 
 - Pilot images are no longer deployed: the build drops `_pilot/`, `apps/web/public/.assetsignore` excludes it, and the smoke test checks that production does not serve it.
 - Images are stripped from Playwright traces before CI uploads them (`scripts/strip-traces.mjs`).
+
+### Fixed
+
+- The `label` workflow runs again. It used `pull_request_target`, which GitHub blocks by default in public repositories since 2026-12-02, so every run ended in `startup_failure`. It now runs on `pull_request` and labels pull requests from branches in this repository; maintainers label pull requests from forks by hand.
+- The preview workflow retries GitHub's API when it posts the preview link, and warns instead of failing when the API does not answer. The preview itself is already deployed and tested by then.
 - Internal infrastructure details and a private prototype link were removed from `DEVLOG.md`.
 
 ## 2026-12-10

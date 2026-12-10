@@ -242,7 +242,7 @@ gh release create v2026.12.10 --target main --generate-notes      # tag ตา�
 ```
 
 - release notes แบ่งหมวดตาม label ของ PR ([`.github/release.yml`](../.github/release.yml)): เกมใหม่ (`new game`), ฟีเจอร์ (`enhancement`), แก้ปัญหา (`bug`), เอกสาร (`documentation`), Dependencies (`dependencies`) และอื่น ๆ PR หนึ่งรายการอยู่ในหมวดแรกที่ตรงกับ label ของมัน PR ที่ไม่มี label อยู่ในหมวด "อื่น ๆ"
-- หากชื่อ branch ไม่ตรงรูปแบบ ให้ติด label เองก่อน merge และติด `new game` เองสำหรับเกมใหม่
+- หากชื่อ branch ไม่ตรงรูปแบบ หรือ PR มาจาก fork (workflow `label` ติด label ให้ PR จาก fork ไม่ได้ เพราะได้ token อ่านอย่างเดียว) ให้ติด label เองก่อน merge และติด `new game` เองสำหรับเกมใหม่
 - release เป็น immutable: เมื่อเผยแพร่แล้วแก้ tag หรือไฟล์แนบไม่ได้ (แก้ข้อความได้) หากยังไม่แน่ใจให้ใช้ `--draft` ก่อน
 
 ## ตรวจว่าไฟล์บน production มาจาก CI

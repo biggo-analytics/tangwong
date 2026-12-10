@@ -77,7 +77,7 @@ export interface FinishedRound {
   round: number;
   /** Anything JSON: served back by the replay API. */
   record: unknown;
-  /** Human players' results for the league (bots left out by the host). */
+  /** Human players' results for the league. Leave bots out here: the host passes the list on as it is. */
   results: { id: string; name: string; delta: number; label: string }[];
 }
 
@@ -119,7 +119,7 @@ export interface GameModule<S, A extends { t: string }, V, R extends RulesShape>
     /** Limits across fields; returns a code (and a Thai message) when the rules cannot work. */
     check?(rules: R): Reject | null;
   };
-  /** Client messages for this game's own actions (the host adds sit, leave, bots, start, say and throw). */
+  /** Client messages for this game's own actions (the host adds sit, leave, start, bots, say, throw and chat). */
   messages: readonly MessageSchema[];
   setup(rules: R): S;
   /** Load a state saved by an older version (fill in fields added since). */

@@ -297,7 +297,8 @@ gh release create v2026.12.10 --target main --generate-notes      # tag by date 
   ฟีเจอร์ (`enhancement`), แก้ปัญหา (`bug`), เอกสาร (`documentation`), Dependencies (`dependencies`) and อื่น ๆ
   (everything else). A PR goes into the first section that matches one of its labels. PRs without a label go into
   "อื่น ๆ".
-- If a branch name did not follow the pattern, label the PR yourself before merging. Add `new game` yourself for a new
+- If a branch name did not follow the pattern, or the PR comes from a fork, label the PR yourself before merging (the
+  `label` workflow cannot label a fork's PR, because it gets a read-only token there). Add `new game` yourself for a new
   game.
 - Releases are immutable: once published, the tag and attached files cannot change (the text can). Use `--draft`
   first if you are unsure.

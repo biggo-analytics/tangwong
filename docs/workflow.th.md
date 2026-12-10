@@ -100,7 +100,7 @@ gh pr create                                       # หรือเปิดจ
 
 maintainer กด **Merge when ready** แล้ว PR จะเข้า merge queue ซึ่งรัน `check` และ `e2e` อีกครั้งบน `main` ล่าสุด เมื่อผ่านจึง squash เข้า `main` ทีละ PR หาก PR หลุดจากคิวเพราะขัดกับ PR อื่น ให้แก้ไขแล้วนำเข้าคิวใหม่ branch ของ PR จะถูกลบอัตโนมัติ
 
-release notes แบ่งหมวดตาม label ที่ได้จากชื่อ branch (`feat/`, `fix/`, `docs/`) จึงควรตั้งชื่อ branch ตามรูปแบบ
+release notes แบ่งหมวดตาม label ที่ได้จากชื่อ branch (`feat/`, `fix/`, `docs/`) จึงควรตั้งชื่อ branch ตามรูปแบบ ส่วน pull request จาก fork นั้น maintainer จะติด label ให้
 
 ## 9. Deploy (อัตโนมัติ)
 

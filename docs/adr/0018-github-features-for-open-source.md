@@ -43,3 +43,6 @@
 - job `dependency-review` รันเฉพาะใน PR และเฉพาะเมื่อ repository เป็นสาธารณะ (`!github.event.repository.private`) เพราะ GitHub ตอบ API นี้ให้เฉพาะ repository สาธารณะ
 - Codespaces และ dev container รัน `pnpm art` หลังติดตั้ง dependency (`.devcontainer/post-create.sh`) ซึ่งต้องมีสิทธิ์อ่าน repository ภาพส่วนตัว ถ้าไม่มีสิทธิ์ ขั้นนี้จะแจ้งเตือนแต่ไม่ทำให้การสร้างล้มเหลว
 - ค่า merge queue (squash, ALLGREEN, สร้างพร้อมกัน 5 รายการ, merge ทีละ 1 PR, รอไม่เกิน 60 นาที) ยังเป็นไปตาม `scripts/github-setup.sh`
+- `label.yml` เปลี่ยนจาก `pull_request_target` เป็น `pull_request` เพราะตั้งแต่ 2026-12-02 GitHub บล็อก `pull_request_target` ใน repository สาธารณะเป็นค่าเริ่มต้น ทุก run จึงจบที่ `startup_failure` โดยไม่มี job ใดเริ่ม
+  - ไม่ขอให้เปิด `pull_request_target` กลับ (ตั้ง event policy ใน Settings) เพราะ trigger นี้ได้ token ที่เขียนได้ขณะทำงานกับ PR ของคนนอก ข้อยกเว้นข้างบนจึงไม่มีแล้ว และ ADR 0017 ("ไม่ใช้ `pull_request_target`") ใช้ได้โดยไม่มีข้อยกเว้น
+  - PR จาก fork ได้ token อ่านอย่างเดียว job จึงข้าม PR เหล่านั้น maintainer ติด label เองก่อน merge ([`docs/MAINTAINING.md`](../MAINTAINING.md))

@@ -124,7 +124,7 @@ latest `main` and squash-merges one PR at a time once they pass. If the PR drops
 with another PR, fix it and add it to the queue again. The PR branch is deleted automatically.
 
 Release notes are grouped by the labels that come from the branch name (`feat/`, `fix/`, `docs/`), so name your branch
-that way.
+that way. On a pull request from a fork, a maintainer adds the label.
 
 ## 9. Deploy (automatic)
 

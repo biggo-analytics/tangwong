@@ -55,7 +55,7 @@ export interface ClientGame<R extends RulesShape = RulesShape> {
   /** Same id as the server module. */
   id: string;
   /**
-   * Where the game sits on the house map: the zone action that walks you there (see ZONES in art.js)
+   * Where the game sits on the house map: the action of its game area (GAME_AREAS in art/art.js)
    * and where your character sits. Null: reachable from the side panel only.
    */
   spot: { act: string; x: number; y: number; dir: Dir } | null;
