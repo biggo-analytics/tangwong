@@ -1,0 +1,2 @@
+# Images that are allowed in this repository on purpose, one path per line (see .gitignore and the
+# "No images are committed" step in .github/workflows/ci.yml). Never list LimeZu art or anything from tangwong-art.

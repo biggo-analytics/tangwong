@@ -10,6 +10,10 @@
 - If you can, do not test against other people's houses or data on production. Use your own machine (`pnpm start`) or the preview of a pull request.
 - A maintainer will acknowledge your report within a few days. We fix the issue in the advisory's private fork, then publish the advisory after the fix is deployed, with credit to you if you want it.
 
+### Supported versions
+
+There are no versioned releases to support side by side: only the latest `main`, which is what runs in production, gets security fixes. Self-hosted copies should update from `main`.
+
 ### Scope
 
 This policy covers the TangWong app at https://tangwong.biggo-analytics.dev and this repository. For the app, the Thai sections below describe what we protect: sessions and permissions, origin checks against CSRF and cross-site WebSockets, input validation and rate limits, security headers, fair card shuffling that players can verify, the chip ledger (chips have no money value), voice and video privacy, shared files, the optional Google and LINE sign-in and LINE group bot, the optional Web Push notifications, the data we store, the admin tools, and PDPA rights. For the repository, they cover the CI/CD pipeline: the protected `main` branch, deploys only from `main`, no secrets for pull requests from forks, dependency and secret scanning, and build provenance for the deployed files. If you find a way around any of these, please report it.

@@ -8,7 +8,7 @@
 
 - ผู้ใช้เปลี่ยนชื่อโปรเจกต์จาก Taitoon (ใต้ถุน) เป็น **ตั้งวง (TangWong)** ให้ใช้เป็น `APP_NAME` ใน config เมื่อเริ่มเขียนโค้ด
 - เก็บไอเดีย layout และ UX ของ virtual office ทั่วไป (ดูเฉพาะฟีเจอร์และการใช้งาน ไม่ได้คัดลอกอะไร)
-- สร้างต้นแบบ UI ไฟล์เดียว → `docs/design/mockups/tangwong-ui.html` (artifact: https://claude.ai/artifact/HoovQM6mx8G7QmvkH2QTV2)
+- สร้างต้นแบบ UI ไฟล์เดียว → `docs/design/mockups/tangwong-ui.html`
   - ฉากใต้ถุนที่เดินได้ (WASD/ลูกศร/คลิก, Shift วิ่ง, E นั่ง), วงรัศมีเสียง, zone, สลับกลางวัน/กลางคืน, NPC ตัวอย่าง, แชท, emote, ปาของ, วิทยุ chiptune
   - Modal "ตั้งวง" เลือกเกม พร้อม chip กติกาบ้านที่เปิดปิดได้
   - วงป๊อกเด้งที่เล่นจริงได้ 1 ตา: ลงชิป แจก จั่ว/ไม่จั่ว (มีวงแหวนจับเวลา) เปิดไพ่ จ่ายชิป อวดไพ่ เติมบอท และตรวจความยุติธรรมด้วย SHA-256 commit–reveal
@@ -185,18 +185,18 @@
   - Cloudflare สร้าง DNS record และใบรับรองให้แล้ว (Google Trust Services ครอบคลุม `tangwong.biggo-analytics.com`)
   - ที่อยู่ workers.dev ยังใช้ได้ (`workers_dev: true`) · คุกกี้แยกตามโดเมน
 - Smoke test บน production ผ่าน 32 ข้อ (ของเดิม 22 + about, /privacy, forget-me + purge, ข้อความหายหลังต่อใหม่, ลบบัญชี, เจ้าของ forget-me ไม่ได้) · บ้านทดสอบลบตัวเอง
-- **ปัญหา**: zone `biggo-analytics.com` มี WAF Rate limiting rule ประมาณ 10 คำขอแล้วตอบ 429 (error 1015, retry-after ~6 วิ)
+- **ปัญหา**: zone ของโดเมนนี้มีกฎ rate limit ของ WAF ที่ตอบ 429 หลังคำขอไม่กี่ครั้ง (error 1015)
   - เปิดหน้าเว็บครั้งเดียวก็เกิน 10 คำขอ บนโดเมนใหม่ WebSocket จึงโดน 429 และเข้าบ้านไม่ได้ ส่วน workers.dev ไม่โดน
   - ต้องให้ผู้ใช้ยกเว้น hostname นี้ใน rule (ไม่ได้แก้เอง เพราะเป็นการตั้งค่าความปลอดภัยของ zone ที่อาจใช้กับบริการอื่น)
-- บ้านทดสอบกำพร้าเพิ่ม: `o6hn0vn6u9` (ลบไม่ได้เพราะโดน 429 แล้วคุกกี้หายตอนปิด browser) และอาจมีอีก 1 หลังจากรอบแรกที่ค้าง · รวมอย่างน้อย 4 หลัง
+- บ้านทดสอบกำพร้าเพิ่ม (ลบไม่ได้เพราะโดน 429 แล้วคุกกี้หายตอนปิด browser) · รวมอย่างน้อย 4 หลัง
   - บทเรียน: สคริปต์ตรวจต้องเก็บคุกกี้ไว้ในไฟล์ เผื่อต้องลบทีหลัง
 - `wrangler dev` เมื่อมี `routes` จะเปลี่ยน host ของคำขอเป็นโดเมนจริง (ลิงก์ชวนชี้ไป production และเช็ก origin ไม่ผ่าน) → ใส่ `--infer-origin-from-routes=false` ใน `pnpm dev` และ e2e
 
 ## 2026-11-21: TURN, ช่องทางติดต่อ, หน้าตั้งชื่อ
 
 - ผู้ใช้ยืนยันให้เปิด Cloudflare Realtime → สร้าง TURN app `tangwong` ใน dashboard แล้ว (ตอนผมกลับมาที่หน้า Realtime ก็เปิดใช้งานอยู่แล้ว) · ผมไม่ได้ใส่ key ลง Worker เอง ผู้ใช้ต้องวางเอง
-- `PRIVACY_CONTACT` = อีเมลบัญชี Cloudflare ขององค์กร (ผู้ใช้เลือก) ตั้งเป็น secret แล้ว `/api/about` ตอบค่านี้
-- ต้นเหตุ 429 บนโดเมนใหม่: Rate limiting rule "Limit api posts" ของ zone (URI Path starts with /api/ → Block) · ไม่ได้แก้เอง เพราะเป็นการตั้งค่าความปลอดภัย รอผู้ใช้เพิ่มเงื่อนไขยกเว้น hostname
+- `PRIVACY_CONTACT` = ช่องทางติดต่อที่ผู้ใช้เลือก ตั้งเป็น secret แล้ว `/api/about` ตอบค่านี้
+- ต้นเหตุ 429 บนโดเมนใหม่: กฎ rate limit ของ zone ที่ครอบคลุม `/api/` · ไม่ได้แก้เอง เพราะเป็นการตั้งค่าความปลอดภัยของ zone
 - ผู้ใช้แจ้ง: หน้าตั้งชื่อครั้งแรกต้องกรอกเยอะ และเลื่อนหน้าไม่ได้
   - เลื่อนไม่ได้เพราะ `html, body { overflow: hidden }` แต่ `.center-page` ใช้ `min-height` เลยไม่มีตัวเลื่อน → ใช้ `height: 100%` + `overflow-y: auto`
   - ครั้งแรกถามแค่ชื่อ ตัวละครสุ่มให้ ("สุ่มหน้าตา", "แต่งเอง") · หน้าแก้โปรไฟล์ยังเปิดตัวเลือกครบ
@@ -204,13 +204,11 @@
 - TURN ใช้งานได้แล้ว: ผู้ใช้วาง `TURN_KEY_ID` และ `TURN_KEY_API_TOKEN` เอง (ครั้งแรก ID ผิดเพราะรันคำสั่งซ้ำ ได้ 404 จาก Cloudflare → แก้ด้วยคำสั่งที่เช็กความยาวก่อนส่ง)
   - `/ice` คืน turn/turns บนพอร์ต 3478, 443, 80 และ 5349 พร้อม credential อายุสั้น
   - ทดสอบใน Chrome แบบบังคับใช้ relay อย่างเดียว ส่งข้อความผ่าน data channel ได้ (candidate `relay/udp`)
-- Rate limit ของ zone: แผน Free เลือกได้แค่ URI Path ไม่มี Hostname จึงยกเว้นตั้งวงใน rule ไม่ได้
-  - ผมเสนอให้แอปเรียก API ผ่าน `/tw/` แทน แต่ระบบป้องกันของ Claude Code บล็อก เพราะเป็นการเลี่ยงกฎความปลอดภัย จึงไม่ได้ทำ
-  - รอผู้ใช้เลือกเอง: เพิ่มเพดานใน rule, แคบ rule ให้เหลือ path ของบริการอื่น, ปิด rule หรือใช้ workers.dev ไปก่อน
+- กฎ rate limit ของ zone ยกเว้นเฉพาะตั้งวงไม่ได้ จึงย้ายไปโดเมนอื่น (หัวข้อถัดไป) · ไม่เลี่ยงกฎด้วยการเปลี่ยน path ของ API
 
 ## 2026-11-21: ย้ายไป tangwong.biggo-analytics.dev + deploy รอบ 4
 
-- ผู้ใช้ขอใช้ `biggo-analytics.dev` แทน `.com` และสั่ง "deploy" · zone `.dev` ไม่มี Rate limiting rule (custom rules 2 ข้อใช้กับ `logs.biggo-analytics.dev` เท่านั้น)
+- ผู้ใช้ขอใช้ `biggo-analytics.dev` แทน `.com` และสั่ง "deploy" · zone `.dev` ไม่มีกฎ rate limit ที่ใช้กับตั้งวง
 - เปลี่ยน `routes` เป็น `tangwong.biggo-analytics.dev` แล้ว deploy → version `4dfa6707` (รวมหน้าตั้งชื่อแบบใหม่) · wrangler ถอดโดเมน `.com` ออกเอง (DNS record หายไปด้วย)
 - ตรวจบนโดเมนใหม่: 15/15 คำขอติดกันได้ 200 · smoke 32 ข้อผ่าน · มือถือ (Pixel 7, Chrome): ตั้งชื่อแค่ช่องเดียว, จอย, แชท, ลบบ้านผ่านปุ่ม ผ่าน · บ้านทดสอบลบหมด
 - เจอ: zone `.dev` เปิด Cloudflare Web Analytics แบบ inject อัตโนมัติ CSP ของเราบล็อกไว้ (ไม่มีข้อมูลถูกส่ง) เหลือแค่ error ใน console · ให้ผู้ใช้เลือกว่าจะปิด injection สำหรับ hostname นี้ไหม

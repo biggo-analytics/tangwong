@@ -11,30 +11,15 @@ playwright-report/
 test-results/
 .art-cache/
 
-# Images live in the private repo biggo-analytics/tangwong-art (LimeZu art cannot be redistributed). `pnpm art`
-# copies them to these paths; never commit them here.
-apps/web/public/**/*.png
-apps/web/public/**/*.webp
-apps/web/public/**/*.jpg
-apps/web/public/**/*.jpeg
-apps/web/public/**/*.gif
-apps/web/public/**/*.ico
-apps/web/src/art/**/*.png
-apps/web/src/art/**/*.webp
-apps/web/src/art/**/*.jpg
-apps/web/src/art/**/*.jpeg
-apps/web/src/art/**/*.gif
-apps/web/src/art/**/*.ico
-apps/web/cat/**/*.png
-apps/web/cat/**/*.webp
-apps/web/cat/**/*.jpg
-apps/web/cat/**/*.jpeg
-apps/web/cat/**/*.gif
-apps/web/cat/**/*.ico
-apps/web/pilot-assets/**/*.png
-apps/web/pilot-assets/**/*.webp
-apps/web/pilot-assets/**/*.jpg
-apps/web/pilot-assets/**/*.jpeg
-apps/web/pilot-assets/**/*.gif
-apps/web/pilot-assets/**/*.ico
-.github/social-preview.png
+# Images live in the private repo biggo-analytics/tangwong-art (LimeZu art cannot be redistributed, and this repository
+# is public). `pnpm art` copies them in; never commit them here. So no image of any kind, in any folder, in any letter
+# case, can be added by accident. An image made for this repository (a screenshot, say) needs `git add -f` on purpose,
+# and CI fails on any tracked image unless it is listed in .github/allowed-images.txt.
+*.[pP][nN][gG]
+*.[wW][eE][bB][pP]
+*.[jJ][pP][gG]
+*.[jJ][pP][eE][gG]
+*.[gG][iI][fF]
+*.[iI][cC][oO]
+*.[aA][vV][iI][fF]
+*.[bB][mM][pP]

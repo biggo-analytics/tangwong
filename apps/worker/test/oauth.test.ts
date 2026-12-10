@@ -167,7 +167,7 @@ describe('sign in with Google or LINE', () => {
         exp: Date.now() / 1000 + 600,
         nonce: st.nonce,
         name,
-        email: `${sub}@gmail.com`,
+        email: `${sub}@example.com`,
       });
       return callback('google', st.flow, { code: 'c', state: st.state }, cookie);
     };
@@ -180,8 +180,8 @@ describe('sign in with Google or LINE', () => {
       links: { id: string; provider: string; label: string | null; email: string | null }[];
     }>(api('/api/me/links', { cookie: c2 }));
     expect(links.map((l) => [l.provider, l.label, l.email])).toEqual([
-      ['google', 'บัญชีแรก', 'g-first@gmail.com'],
-      ['google', 'บัญชีสอง', 'g-second@gmail.com'],
+      ['google', 'บัญชีแรก', 'g-first@example.com'],
+      ['google', 'บัญชีสอง', 'g-second@example.com'],
     ]);
 
     // someone else cannot unlink them, and a made-up id is refused
