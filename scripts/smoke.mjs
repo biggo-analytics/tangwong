@@ -7,7 +7,8 @@
  * - Waits until /api/health answers ok and, with --expect-tag, until the Worker version tag equals the commit
  *   (a fresh deploy takes a few seconds to reach every location).
  * - Checks that the page, its assets, the PWA files and a few GET endpoints answer, and that the security headers
- *   are there. With --dist, the served page must reference the same hashed assets as that local build.
+ *   are there. With --dist, the served page must reference the same hashed assets as that local build (it waits
+ *   while an older build still answers).
  * - Only GET requests, no cookies kept, nothing is created, so it is safe to run against production at any time.
  *
  * Exit code 0 = every check passed. Used by .github/workflows/ci.yml (after deploy) and preview.yml.
@@ -82,9 +83,36 @@ async function health() {
   fail('health', last);
 }
 
-/** 2. The page, its headers and its assets. */
+const ASSET = /\/assets\/[\w.-]+\.(?:js|css)/g;
+
+/**
+ * 2. The page, its headers and its assets. With --dist, retries while the page still serves an older build: a preview
+ * reports no tag, so health() cannot wait for it, and the previous upload can answer for a few seconds.
+ */
 async function page() {
-  const { res, body } = await get('/');
+  let local;
+  if (values.dist) {
+    const file = `${values.dist.replace(/\/+$/, '')}/index.html`;
+    if (!existsSync(file)) {
+      fail('same build', `${file} not found`);
+      return;
+    }
+    local = [...readFileSync(file, 'utf8').matchAll(ASSET)].map((m) => m[0]);
+  }
+
+  const deadline = Date.now() + waitMs;
+  let res;
+  let body;
+  let served;
+  for (let attempt = 1; ; attempt++) {
+    ({ res, body } = await get('/'));
+    served = [...body.matchAll(ASSET)].map((m) => m[0]);
+    const stale = local?.find((p) => !served.includes(p));
+    if (res.status !== 200 || !stale || Date.now() + 5000 > deadline) break;
+    if (attempt === 1 || attempt % 4 === 0) console.log(`… the page still serves another build (no ${stale})`);
+    await new Promise((r) => setTimeout(r, 5000));
+  }
+
   if (res.status !== 200 || !body.includes('<div id="root">')) {
     fail('page', `HTTP ${res.status}`);
     return;
@@ -97,7 +125,6 @@ async function page() {
   if (res.headers.get('x-content-type-options') === 'nosniff') pass('nosniff');
   else fail('nosniff', 'missing');
 
-  const served = [...body.matchAll(/\/assets\/[\w.-]+\.(?:js|css)/g)].map((m) => m[0]);
   if (served.length === 0) fail('assets', 'the page references no /assets/ files');
   for (const path of new Set(served)) {
     const a = await get(path);
@@ -105,13 +132,7 @@ async function page() {
     else fail(`asset ${path}`, `HTTP ${a.res.status}`);
   }
 
-  if (values.dist) {
-    const file = `${values.dist.replace(/\/+$/, '')}/index.html`;
-    if (!existsSync(file)) {
-      fail('same build', `${file} not found`);
-      return;
-    }
-    const local = [...readFileSync(file, 'utf8').matchAll(/\/assets\/[\w.-]+\.(?:js|css)/g)].map((m) => m[0]);
+  if (local) {
     const missing = local.filter((p) => !served.includes(p));
     if (local.length > 0 && missing.length === 0) pass('same build as this commit');
     else fail('same build as this commit', `not served: ${missing.join(', ') || '(no assets in local build)'}`);

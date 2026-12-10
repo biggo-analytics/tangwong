@@ -12,8 +12,8 @@ ACTIONS_APP_ID=15368 # GitHub Actions, the app that reports the "check", "e2e" a
 
 step() { printf '\n→ %s\n' "$1"; }
 
-step "Repository page: description, website and topics; Discussions on; no wiki (documentation lives in docs/)"
-gh api -X PATCH "repos/$REPO" --silent \
+step "Repository page: default branch main (the ruleset and the production environment follow it), description, website and topics; Discussions on; no wiki (documentation lives in docs/)"
+gh api -X PATCH "repos/$REPO" --silent -f default_branch=main \
   -f description="ตั้งวง (TangWong) – pixel-art virtual house for friends: cards, voice, video, chat. Cloudflare Workers + Durable Objects." \
   -f homepage=https://tangwong.biggo-analytics.dev -F has_discussions=true -F has_wiki=false -F has_issues=true
 gh api -X PUT "repos/$REPO/topics" --silent --input - <<'JSON'
@@ -123,10 +123,18 @@ gh api -X PUT "repos/$REPO/immutable-releases" --silent
 
 step "Done. Secrets the workflows need (not touched by this script):"
 have="$(gh secret list --repo "$REPO" --json name --jq '.[].name')"
-for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID ART_DEPLOY_KEY; do
   if grep -qx "$name" <<<"$have"; then
     echo "  ✓ $name is set"
   else
     echo "  ✗ $name is missing: gh secret set $name --repo $REPO"
   fi
 done
+# Dependabot pull requests read Dependabot secrets, not Actions secrets, and cannot build without the art.
+have="$(gh secret list --app dependabot --repo "$REPO" --json name --jq '.[].name')"
+if grep -qx ART_DEPLOY_KEY <<<"$have"; then
+  echo "  ✓ ART_DEPLOY_KEY is set for Dependabot"
+else
+  echo "  ✗ ART_DEPLOY_KEY is missing for Dependabot: gh secret set ART_DEPLOY_KEY --app dependabot --repo $REPO"
+fi
+echo "  ART_DEPLOY_KEY is the private half of a read-only deploy key of biggo-analytics/tangwong-art (docs/MAINTAINING.md)."

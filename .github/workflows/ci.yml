@@ -103,8 +103,17 @@ jobs:
       # GitHub's Ubuntu runners ship Google Chrome (project "chrome"). WebKit, Safari's engine, is installed here.
       - run: pnpm --filter @tangwong/web exec playwright install --with-deps webkit
       - run: pnpm e2e --shard=${{ matrix.shard }}/4
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      # This repository is public, so anyone can download its artifacts. A Playwright trace keeps every file the page
+      # loaded, the LimeZu art included, and that art may not be redistributed (docs/ASSET_LICENSES.md). Drop the loaded
+      # images (resources/<sha1>.png) and keep the rest: actions, console, network list, screencast. If that fails or
+      # an image is still left anywhere, upload nothing rather than the art.
+      - name: Remove the art from the traces
+        id: strip
         if: failure() || cancelled()
+        working-directory: apps/web
+        run: node ../../scripts/strip-traces.mjs test-results || { rm -rf test-results; exit 1; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: (failure() || cancelled()) && steps.strip.outcome == 'success'
         with:
           name: playwright-traces-${{ matrix.shard }}
           path: apps/web/test-results
