@@ -1,124 +1,128 @@
-# จากไอเดียถึง production: วิธีแก้หรือเพิ่มอะไรในตั้งวง
+# จากไอเดียถึง production: ขั้นตอนการแก้ไขหรือเพิ่มฟีเจอร์ในตั้งวง
 
-สรุปหน้าเดียวว่างานแก้บั๊กหรือฟีเจอร์ใหม่เดินทางจากเครื่องคุณไปถึง https://tangwong.biggo-analytics.dev ยังไง
-English: [`workflow.en.md`](workflow.en.md) · คู่มือเต็ม: [`CONTRIBUTING.md`](../CONTRIBUTING.md) · สำหรับคนรีวิว: [`MAINTAINING.md`](MAINTAINING.md)
+> ภาษาไทย · [English](workflow.en.md)
+
+เอกสารนี้สรุปในหน้าเดียวว่าการแก้บั๊กหรือฟีเจอร์ใหม่เดินทางจากเครื่องของคุณไปถึง https://tangwong.biggo-analytics.dev อย่างไร คู่มือฉบับเต็มอยู่ใน [`CONTRIBUTING.md`](../CONTRIBUTING.md) และคู่มือสำหรับผู้รีวิวอยู่ใน [`MAINTAINING.md`](MAINTAINING.md)
 
 ```
- 1 ตั้งเครื่อง ─► 2 Issue ─► 3 Branch ─► 4 เขียนโค้ด + test ─► 5 ตรวจในเครื่อง ─► 6 Pull request
-                                                                                  │
-     9 Production ◄─ smoke test ◄─ deploy ◄─ 8 Squash merge ◄─ 7 CI + preview + review
+ 1 เตรียมเครื่อง ─► 2 Issue ─► 3 Branch ─► 4 เขียนโค้ดและ test ─► 5 ตรวจในเครื่อง ─► 6 Pull request
+                                                                                   │
+     9 Production ◄─ smoke test ◄─ deploy ◄─ 8 Squash merge ◄─ 7 CI, preview และ review
 ```
 
-**กฎสองข้อที่กำหนดทุกอย่าง**
+**กฎสองข้อที่กำหนดทุกขั้นตอน**
 
-1. `main` เปลี่ยนได้ทางเดียว คือ PR ที่ code owner approve และผ่าน `check`, `e2e` กับ `dependency-review` แล้วผ่าน merge queue ไม่มีใคร push ตรงเข้า `main` ได้ รวมทั้ง maintainer
-2. **merge แล้ว deploy ขึ้น production เองภายในราว 20 นาที** ของที่ merge ต้องพร้อมให้คนเล่นจริง
+1. `main` เปลี่ยนได้ทางเดียว คือ pull request (PR) ที่ code owner อนุมัติ ผ่าน check `check`, `e2e` และ `dependency-review` แล้วผ่าน merge queue ไม่มีผู้ใดสามารถ push เข้า `main` โดยตรงได้ รวมถึง maintainer
+2. **merge แล้วจะ deploy ขึ้น production โดยอัตโนมัติ** สิ่งที่ merge จึงต้องพร้อมให้ผู้ใช้จริงใช้งาน
 
 ---
 
-## 1. ตั้งเครื่อง (ครั้งเดียว)
+## 1. เตรียมเครื่อง (ครั้งเดียว)
 
-Node.js 22+, pnpm 10 (`corepack enable`), Google Chrome สำหรับ e2e · ไม่ต้องมีบัญชี Cloudflare
+ต้องมี Node.js 22 ขึ้นไป, pnpm (`corepack enable`) และ Google Chrome สำหรับ e2e ไม่ต้องมีบัญชี Cloudflare
 
 ```bash
-git clone https://github.com/biggo-analytics/tangwong.git   # คนนอกทีม: fork ก่อน แล้ว clone fork ของตัวเอง
-cd tangwong && pnpm install && pnpm art                        # pnpm art ดึงภาพจาก repo ส่วนตัว tangwong-art (ต้องมีสิทธิ์อ่าน repo นี้ไม่มีไฟล์ภาพ, ดู CONTRIBUTING.md)
-cp apps/worker/.dev.vars.example apps/worker/.dev.vars          # ใส่ SESSION_SECRET แบบสุ่มยาว 32 ตัวขึ้นไป
-pnpm dev                                                        # http://localhost:5173 (hot reload)
+git clone https://github.com/biggo-analytics/tangwong.git   # ผู้ที่ไม่มีสิทธิ์ write ให้ fork ก่อน แล้ว clone fork ของตนเอง
+cd tangwong && pnpm install
+pnpm art                                                     # คัดลอกภาพจาก repository ส่วนตัว tangwong-art (ต้องมีสิทธิ์อ่าน)
+cp apps/worker/.dev.vars.example apps/worker/.dev.vars          # ใส่ SESSION_SECRET แบบสุ่ม ยาวอย่างน้อย 32 ตัวอักษร
+pnpm dev                                                     # http://localhost:5173 (hot reload)
 ```
 
-ลองเป็นสองคนในเครื่องเดียว: `pnpm start` แล้วเปิด `http://127.0.0.1:8787` กับ `http://localhost:8787` คู่กัน
-
-**ไม่อยากติดตั้งอะไรในเครื่อง**: หน้า repo → Code → Codespaces → Create codespace (หรือ fork ก่อนถ้าเป็นคนนอกทีม) ได้เครื่องพร้อม `pnpm install` และ `.dev.vars` แล้ว พิมพ์ `pnpm dev` ได้เลย · ใช้โควต้าฟรีของบัญชี GitHub ตัวเอง ใช้เสร็จกด Stop
+- ภาพ pixel art ส่วนใหญ่ห้ามแจกจ่ายต่อ จึงไม่อยู่ใน repository นี้ ผู้ที่ไม่มีสิทธิ์อ่าน tangwong-art ยังรันหน้าเว็บไม่ได้ แต่รัน lint, typecheck และ test ของแพ็กเกจเกมกับ Worker ได้ (ดู [`CONTRIBUTING.md`](../CONTRIBUTING.md) หัวข้อ "ภาพ pixel art")
+- ทดลองเป็นผู้ใช้สองคนในเครื่องเดียว: รัน `pnpm start` แล้วเปิด `http://127.0.0.1:8787` และ `http://localhost:8787` คู่กัน
+- **ไม่ต้องการติดตั้งเครื่องมือในเครื่อง**: ที่หน้า repository เลือก Code → Codespaces → Create codespace (ผู้ที่ไม่มีสิทธิ์ write ให้ fork ก่อน) Codespace จะรัน `pnpm install` และสร้าง `.dev.vars` ให้ แล้วรัน `pnpm dev` ได้ทันที Codespaces ใช้โควตาฟรีของบัญชี GitHub ของผู้สร้าง เมื่อใช้เสร็จให้กด Stop
 
 ## 2. เลือกหรือเสนองาน
 
-- แก้เล็ก ๆ ทำได้เลย · งานใหญ่ (ฟีเจอร์, เกม, ข้อความ client/server ใหม่, Durable Object ใหม่, เปลี่ยนรูปแบบข้อมูลที่เก็บ) **เปิด issue คุยแนวทางก่อน**
-- งานที่เหมาะเริ่มต้นติด label `good first issue` หรือ `help wanted` · comment ใน issue ว่ากำลังทำ จะได้ไม่ชนกัน
-- บริบท: README, [`ROADMAP`](plan/ROADMAP.md), [`tech-stack.md`](design/tech-stack.md), ท้าย `DEVLOG.md`
+- การแก้ไขเล็กน้อยเริ่มทำได้ทันที งานขนาดใหญ่ (ฟีเจอร์ เกม message ใหม่ระหว่าง client กับ server, Durable Object ใหม่ หรือการเปลี่ยนรูปแบบข้อมูลที่เก็บ) **ต้องเปิด issue เพื่อหารือแนวทางก่อน**
+- งานที่เหมาะสำหรับผู้เริ่มต้นติด label `good first issue` หรือ `help wanted` เมื่อเริ่มทำ ให้แสดงความเห็นใน issue เพื่อไม่ให้ทำซ้ำกัน
+- อ่านบริบทได้ที่ [README](../README.md), [`ROADMAP.md`](plan/ROADMAP.md), [`tech-stack.md`](design/tech-stack.md) และส่วนท้ายของ [`DEVLOG.md`](../DEVLOG.md)
 
 ## 3. สร้าง branch
 
 ```bash
-git switch -c feat/meeting-lock        # feat/ fix/ docs/ chore/ + ชื่อสั้น ๆ
+git switch -c feat/meeting-lock        # feat/ fix/ docs/ chore/ ตามด้วยชื่อสั้น ๆ
 ```
 
-คนในทีมสร้าง branch ใน repo หลัก (ได้ preview อัตโนมัติ) · คนอื่นทำใน fork
+สมาชิกทีมสร้าง branch ใน repository นี้ (ได้ preview อัตโนมัติ) ผู้ร่วมพัฒนาอื่นทำงานใน fork
 
 ## 4. เขียนโค้ดและ test
 
-| ถ้าแก้…                   | โค้ดอยู่ที่                                                                                         | test อยู่ที่                                          |
-| ----------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| เกมใหม่                  | `packages/game-<id>` + หน้าจอของเกม (ดู `docs/games`)                                            | ในแพ็กเกจ (`checkGameModule`) + worker + e2e       |
-| ฟีเจอร์ในบ้าน หรือข้อความใหม่ | schema ใน `packages/protocol`, logic ใน `apps/worker/src/space-do.ts`, UI ใน `apps/web/src/ui` | `packages/protocol/test`, `apps/worker/test`, e2e |
-| ห้องประชุม                | `packages/meeting` (pure), SpaceDO, `Meeting.tsx`                                              | `packages/meeting/test`, worker, e2e              |
-| HTTP endpoint           | `apps/worker/src/index.ts`                                                                     | `apps/worker/test`                                |
-| หน้าจออย่างเดียว           | `apps/web/src/ui`, `apps/web/src/styles`                                                       | `apps/web/test`, e2e                              |
+| หากแก้ไข                   | โค้ดอยู่ที่                                                                                                                     | test อยู่ที่                                          |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| เกมใหม่                    | `packages/game-<id>`, ลงทะเบียนใน `packages/games` และหน้าจอใน `apps/web/src/games/<id>` (ดู [`docs/games`](games/README.md)) | ในแพ็กเกจ (`checkGameModule`), Worker และ e2e      |
+| ฟีเจอร์ในบ้านหรือ message ใหม่ | schema ใน `packages/protocol`, logic ใน `apps/worker/src/space-do.ts`, UI ใน `apps/web/src/ui`                             | `packages/protocol/test`, `apps/worker/test`, e2e |
+| ห้องประชุม                  | `packages/meeting` (pure), SpaceDO และ `apps/web/src/ui/Meeting.tsx`                                                       | `packages/meeting/test`, Worker และ e2e           |
+| HTTP endpoint             | `apps/worker/src/index.ts`                                                                                                 | `apps/worker/test`                                |
+| หน้าจออย่างเดียว             | `apps/web/src/ui` และ `apps/web/src/styles`                                                                                | `apps/web/test` และ e2e                           |
 
-กติกาพื้นฐาน: TypeScript strict ห้าม `any` · ทุกข้อความมี Valibot schema จำกัดขนาดและ rate limit · Durable Object ใช้ alarm ห้าม `setInterval` · ไม่เชื่อ id ใน message · ไม่มีเงินจริง ไม่มีเกมการพนัน
+กติกาพื้นฐาน: TypeScript แบบ strict ห้ามใช้ `any` · ทุก message มี Valibot schema จำกัดขนาด และจำกัดอัตรา · Durable Object ใช้ alarm ห้ามใช้ `setInterval` · ห้ามเชื่อ id ที่อยู่ใน message · ไม่มีเงินจริงและไม่มีเกมการพนัน · ห้าม commit ไฟล์ภาพ
 
 ## 5. ตรวจในเครื่อง
 
 ```bash
-pnpm format                                 # Biome
-pnpm lint && pnpm typecheck && pnpm test    # ทุกครั้ง
-pnpm e2e --project=chrome                   # ถ้าแตะ UI, WebRTC หรือข้อความ (รันแยกจาก unit test)
+pnpm format                                 # จัดรูปแบบด้วย Biome
+pnpm lint && pnpm typecheck && pnpm test    # รันทุกครั้ง (test วัด coverage และต้องผ่านเกณฑ์)
+pnpm e2e --project=chrome                   # เมื่อแก้ UI, WebRTC หรือ message (รันแยกจาก unit test)
 ```
 
-แก้ `apps/worker/wrangler.jsonc`: รัน `pnpm --filter @tangwong/worker types` แล้ว commit `worker-configuration.d.ts` ด้วย
+หากแก้ `apps/worker/wrangler.jsonc` ให้รัน `pnpm --filter @tangwong/worker types` แล้ว commit `worker-configuration.d.ts` ไปด้วย
 
-## 6. Commit, push, เปิด pull request
+## 6. Commit, push และเปิด pull request
 
 ```bash
-git commit -m "Add a lock to the meeting room"     # ภาษาอังกฤษแบบสั่งงาน
+git commit -m "Add a lock to the meeting room"     # ภาษาอังกฤษ รูปประโยคคำสั่ง
 git push -u origin feat/meeting-lock
 gh pr create                                       # หรือเปิดจากหน้าเว็บ GitHub
 ```
 
-- กรอก template: ทำอะไรและทำไม, ทดสอบยังไง, checklist · ใส่ `Closes #123`
-- แก้หน้าจอ: แนบภาพเดสก์ท็อปและมือถือ · อยากได้ความเห็นเร็วเปิดเป็น **Draft** ก่อน
-- **ชื่อ PR กลายเป็น commit บน `main`** ตั้งให้เหมือน commit message
+- กรอกแบบฟอร์ม PR: ทำอะไรและเพราะเหตุใด ทดสอบอย่างไร และ checklist ใส่ `Closes #<หมายเลข issue>` หากมี
+- หากแก้หน้าจอ ให้แนบภาพหน้าจอเดสก์ท็อปและมือถือในคำอธิบาย PR หากต้องการความเห็นเร็ว ให้เปิดเป็น **Draft** ก่อน
+- **ชื่อ PR จะกลายเป็น commit บน `main`** จึงต้องตั้งชื่อแบบเดียวกับ commit message
 
 ## 7. CI, preview และ review
 
-| Check               | ทำอะไร                                                                | บังคับ |
-| ------------------- | --------------------------------------------------------------------- | ---- |
-| `check`             | lint, worker types, typecheck, unit + integration test, งบขนาด bundle | ✅   |
-| `e2e`               | สองคนจริง + WebRTC ทั้ง Chrome และ WebKit                                | ✅   |
-| `dependency-review` | dependency ที่เพิ่มต้องไม่มีช่องโหว่ (moderate ขึ้นไป) และไม่ใช่ GPL/AGPL          | ✅   |
-| `preview`           | deploy branch นี้แยกข้อมูล (เริ่มว่าง) แล้ว comment ลิงก์ใน PR                  | —    |
-| CodeQL              | สแกนความปลอดภัย                                                        | —    |
+| Check               | สิ่งที่ตรวจ                                                                                                 | บังคับ |
+| ------------------- | ------------------------------------------------------------------------------------------------------- | ---- |
+| `check`             | ไม่มีไฟล์ภาพ, ดึงภาพ, lint, worker types, typecheck, unit และ integration test พร้อม coverage, งบขนาด bundle | ใช่   |
+| `e2e`               | ผู้ใช้สองคนพร้อม WebRTC บน Chrome และ WebKit แบ่ง 4 shard                                                    | ใช่   |
+| `dependency-review` | dependency ที่เพิ่มต้องไม่มีช่องโหว่ระดับ moderate ขึ้นไป และไม่ใช้สัญญาอนุญาต GPL หรือ AGPL                             | ใช่   |
+| `preview`           | deploy branch นี้โดยแยกข้อมูล (เริ่มว่าง) แล้วแสดงลิงก์ใน PR                                                      | ไม่   |
+| CodeQL              | สแกนความปลอดภัยของโค้ด                                                                                    | ไม่   |
 
-- e2e พัง: ดาวน์โหลด artifact `playwright-traces-<ชุด>` (e2e แบ่ง 4 ชุด) แล้ว `pnpm --filter @tangwong/web exec playwright show-trace <zip>`
-- code owner รีวิว · ตอบทุก comment, push แก้เป็น commit ใหม่ แล้วกดขอรีวิวอีกรอบ (push ใหม่ล้าง approve เดิม) · comment `nit:` ไม่บังคับแก้
-- `main` เดินหน้าไปแล้ว: กด **Update branch** ใน PR
+- PR จาก fork ไม่ได้รับ secret ของ CI จึง build และ test ด้วยภาพตัวแทน (`check` และ `e2e`) และไม่มี preview ผู้รีวิวจะตรวจหน้าตากับภาพจริงในเครื่อง
+- เมื่อ e2e ไม่ผ่าน ให้ดาวน์โหลด artifact `playwright-traces-<หมายเลข shard>` แล้วเปิดด้วย `pnpm --filter @tangwong/web exec playwright show-trace <ไฟล์ zip>`
+- code owner เป็นผู้รีวิว ให้ตอบทุกความเห็น push การแก้ไขเป็น commit ใหม่ แล้วขอรีวิวอีกครั้ง (push ใหม่ยกเลิกการอนุมัติเดิม) ความเห็นที่ขึ้นต้นด้วย `nit:` ไม่บังคับแก้
+- หาก `main` มี commit ใหม่ ให้กด **Update branch** ใน PR
 
 ## 8. Merge
 
-maintainer กด **Merge when ready** PR เข้า merge queue ซึ่งรัน `check` + `e2e` อีกรอบบน `main` ล่าสุด ผ่านแล้วจึง squash เข้า `main` (ทีละ PR) · ตกคิวเพราะชนกับ PR อื่น: แก้แล้วเข้าคิวใหม่ · branch ถูกลบให้อัตโนมัติ
+maintainer กด **Merge when ready** แล้ว PR จะเข้า merge queue ซึ่งรัน `check` และ `e2e` อีกครั้งบน `main` ล่าสุด เมื่อผ่านจึง squash เข้า `main` ทีละ PR หาก PR หลุดจากคิวเพราะขัดกับ PR อื่น ให้แก้ไขแล้วนำเข้าคิวใหม่ branch ของ PR จะถูกลบอัตโนมัติ
 
-release notes แบ่งหมวดจาก label ที่ได้จากชื่อ branch (`feat/`, `fix/`, `docs/`) จึงควรตั้งชื่อ branch ตามแบบ
+release notes แบ่งหมวดตาม label ที่ได้จากชื่อ branch (`feat/`, `fix/`, `docs/`) จึงควรตั้งชื่อ branch ตามรูปแบบ ส่วน pull request จาก fork นั้น maintainer จะติด label ให้
 
 ## 9. Deploy (อัตโนมัติ)
 
 ```
-merge queue ─► merge ─► CI บน main (check ─► e2e) ─► wrangler deploy --tag <commit> ─► smoke test ─► ขึ้นจริง
+merge queue ─► merge ─► CI บน main (check ─► e2e) ─► wrangler deploy --tag <commit> ─► smoke test ─► ใช้งานจริง
 ```
 
-- smoke test รอจน `https://tangwong.biggo-analytics.dev/api/health` รายงาน commit ของคุณใน `version.tag` แล้วตรวจหน้าเว็บ assets และ header ความปลอดภัย
-- ดูได้ที่ **Actions → CI** หรือ **Environments → production** บน GitHub · คนที่เปิดแอปค้างไว้ได้เวอร์ชันใหม่เมื่อโหลดหน้าใหม่
-- **ถ้าพัง** maintainer rollback (`npx wrangler rollback`) และ revert PR บน GitHub ให้ `main` ตรงกับ production แล้วแก้ผ่าน PR ใหม่
+- smoke test รอจน `https://tangwong.biggo-analytics.dev/api/health` รายงาน commit ของคุณใน `version.tag` แล้วตรวจหน้าเว็บ assets และ security header
+- เวลาตั้งแต่ merge จนขึ้น production ขึ้นกับความยาวของคิวและเวลาที่ e2e ใช้ ติดตามได้ที่ **Actions → CI** หรือ **Environments → production** บน GitHub ผู้ที่เปิดแอปค้างไว้จะได้เวอร์ชันใหม่เมื่อโหลดหน้าใหม่
+- **หากเกิดปัญหา** maintainer จะ rollback (`npx wrangler rollback`) และ revert PR บน GitHub เพื่อให้ `main` ตรงกับ production แล้วแก้ไขผ่าน PR ใหม่
 
 ---
 
-## งานที่ต้องระวังเป็นพิเศษ
+## งานที่ต้องระมัดระวังเป็นพิเศษ
 
-บอกใน PR เมื่อ:
+ให้ระบุใน PR เมื่อ
 
-- **เพิ่ม secret หรือ binding**: maintainer ต้องตั้งบน Cloudflare _ก่อน_ merge ไม่งั้น production พังทันทีที่ merge
-- **เพิ่ม Durable Object หรือ migration**: ต้องมี ADR · rollback ข้าม migration ไม่ได้
+- **เพิ่ม secret หรือ binding**: maintainer ต้องตั้งค่าบน Cloudflare _ก่อน_ merge มิฉะนั้น production จะเสียทันทีที่ merge
+- **เพิ่ม Durable Object หรือ migration**: ต้องมี ADR และ rollback ข้าม migration ไม่ได้
 - **เปลี่ยนวิธีเก็บข้อมูล**: บ้านที่สร้างก่อนหน้าต้องยังเปิดได้
-- **เปลี่ยนข้อความระหว่าง client กับ server**: คนที่ยังเปิดแอปเวอร์ชันเก่าต้องไม่พัง
-- **เก็บข้อมูลส่วนตัวเพิ่ม**: อัปเดตหน้า `/privacy`, การลบข้อมูลตัวเอง และ `SECURITY.md`
+- **เปลี่ยน message ระหว่าง client กับ server**: ผู้ที่ยังเปิดแอปเวอร์ชันเก่าต้องใช้งานได้ต่อ
+- **เก็บข้อมูลส่วนบุคคลเพิ่ม**: อัปเดตหน้า `/privacy`, การลบข้อมูลของตนเอง และ `SECURITY.md`
+- **เปลี่ยนภาพ**: ภาพอยู่ใน tangwong-art ให้ commit เฉพาะ `art.lock` และไฟล์ที่ไม่ใช่ภาพ
 
-เจอปัญหาความปลอดภัย: อย่าเปิด issue แจ้งแบบส่วนตัวตาม [`SECURITY.md`](../SECURITY.md)
+หากพบปัญหาความปลอดภัย ห้ามเปิด issue สาธารณะ ให้แจ้งแบบส่วนตัวตาม [`SECURITY.md`](../SECURITY.md)

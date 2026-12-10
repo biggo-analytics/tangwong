@@ -1,13 +1,34 @@
 # @tangwong/meeting
 
-ห้องประชุม (ADR 0016): ส่วนที่ต้องเก็บของการประชุม เป็น pure reducer แบบเดียวกับเกม ไม่มี I/O นาฬิกา หรือ `Math.random`
+ตรรกะของห้องประชุม ([ADR 0016](../../docs/adr/0016-meeting-room.md)) เขียนเป็น pure reducer แบบเดียวกับโมดูลเกม ไม่มี I/O ไม่อ่านนาฬิกา และไม่เรียก `Math.random` เวลาและการสุ่มมาจาก `ctx` แพ็กเกจพึ่งเพียง `@tangwong/game-sdk` ทุกอย่างอยู่ใน `src/index.ts`
 
-- `meetApply(state, action, ctx)`: Daily standup (เริ่ม, คนถัดไป, ข้าม, ต่อคิว, จบ), อัปเดตแบบเขียน, วาระ, งานที่ต้องทำ, ยกมือ, เวลา Daily, ล็อกห้อง, ลบข้อมูลของคนหนึ่งคน
-  - `ctx.inRoom` และ `ctx.staff` มาจากการเชื่อมต่อใน SpaceDO ไม่ใช่จาก client
-- `meetView(state, now)`: สิ่งที่ทุกคนในบ้านเห็น (อัปเดตล่าสุดของแต่ละคนใน 3 วัน)
-- `nextDaily`, `summaryText`, `minutesText`, `dayKey`: เวลา Daily ถัดไป สรุปสแตนด์อัป และบันทึกประชุมเป็นข้อความ (วันและเวลาตามเวลาไทย)
-- ค่าคงที่: `MEET_ZONE` (`meet`), `MEET_SEATS` (8), `TURN_CHOICES`, ขีดจำกัดของรายการและข้อความ
+## สิ่งที่ export
 
-ใครใช้: `apps/worker/src/space-do.ts` เก็บ state ใน kv `meet` และรับข้อความ `mt.*` · `apps/web/src/ui/Meeting.tsx` แสดงผล · schema ของข้อความอยู่ใน `@tangwong/protocol`
+- `meetInitial()` และ `meetRestore(saved)`: state เริ่มต้น และการโหลด state ที่บันทึกจากเวอร์ชันเก่า
+- `meetApply(state, action, ctx)`: รับ `MeetAction` แล้วคืน state ใหม่หรือคำปฏิเสธ action ได้แก่
+  - Daily standup: `start` (สุ่มลำดับได้), `next`, `skip`, `join` (ต่อคิว) และ `end`
+  - อัปเดตแบบเขียน (`update`: เมื่อวาน วันนี้ และสิ่งที่ติดขัด)
+  - วาระและงานที่ต้องทำ (`add`, `done`, `del`)
+  - ยกมือ (`hand`, `hands.clear`) และเอามือลงเมื่อออกจากห้อง (`away`)
+  - เวลา Daily และวันประชุม (`config`)
+  - ล็อกห้อง (`lock`) และเปิดห้องเองเมื่อไม่มีใครเหลือ (`empty`)
+  - ลบข้อมูลของคนหนึ่งคนตามคำขอ (`forget`)
+- `MeetCtx` มี `now`, `rng`, `inRoom` และ `staff` ค่า `inRoom` และ `staff` มาจากการเชื่อมต่อใน SpaceDO ไม่ได้มาจาก client
+- `meetView(state, now)`: สิ่งที่ทุกคนในบ้านเห็น อัปเดตแบบเขียนแสดงเฉพาะของ 3 วันล่าสุด (`VIEW_UPDATE_DAYS`) และเก็บไว้ 14 วัน (`KEEP_UPDATE_DAYS`)
+- `currentTurn`, `nextDaily`, `validDaily`, `dayKey`: ผู้พูดปัจจุบัน เวลา Daily ถัดไป และวันตามเวลาไทย
+- `summaryText`, `minutesText`, `daysText`, `thaiDay`, `bangkokClock`, `mmss`: ข้อความสรุปสแตนด์อัป บันทึกประชุม และการแสดงวันและเวลาตามเวลาไทย
+- ค่าคงที่: `MEET_ZONE` (`meet`), `MEET_SEATS` (8), `TURN_CHOICES` (60, 90, 120 และ 180 วินาที), `DEFAULT_TURN_SECS` (90), ขีดจำกัดของรายการและข้อความ (`MAX_LIST`, `UPDATE_TEXT_MAX`, `ITEM_TEXT_MAX`, `WHO_MAX`, `CHAT_TEXT_MAX`, `MEET_CHAT_PAGE`, `MAX_WB_STROKES`) และ `KEEP_HISTORY`
 
-ทดสอบ: `pnpm --filter @tangwong/meeting test` (coverage ≥ 90%)
+## ผู้ใช้แพ็กเกจ
+
+- `apps/worker/src/space-do.ts` รับข้อความ `mt.*` และเก็บ state ของแต่ละห้องแยกกัน ห้องประชุมในตัวของบ้าน (zone `meet`) เก็บใน kv `meet` ส่วนห้องที่สร้างเองและตั้งเป็นห้องประชุม (zone `rm<id>`) เก็บใน kv `meet:rm<id>`
+- `apps/web/src/ui/Meeting.tsx`, `apps/web/src/ui/Rooms.tsx`, `apps/web/src/ui/House.tsx` และ `apps/web/src/lib/house.ts` แสดงผลและส่งข้อความ
+- schema ของข้อความระหว่าง client กับ server อยู่ใน `@tangwong/protocol`
+
+## เทส
+
+```bash
+pnpm --filter @tangwong/meeting test
+```
+
+เทสอยู่ใน `test/meeting.test.ts` คำสั่งนี้วัด coverage ด้วย v8 และจะไม่ผ่านถ้าต่ำกว่าเกณฑ์ใน [`vitest.config.ts`](vitest.config.ts) (ปัจจุบัน lines, functions และ statements 90% และ branches 85%)

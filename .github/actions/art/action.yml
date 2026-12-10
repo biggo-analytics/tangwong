@@ -2,8 +2,9 @@
 #
 # Run it after actions/checkout and before install/build/test. It needs a read-only deploy key of tangwong-art, stored
 # as the secret ART_DEPLOY_KEY (and as a Dependabot secret of the same name, because Dependabot pull requests read
-# Dependabot secrets, not Actions secrets). The repository holds no images, so without the key the step fails:
-# a pull request from a fork cannot build the game here (CONTRIBUTING.md).
+# Dependabot secrets, not Actions secrets). The repository holds no images, so without the key the step fails, unless
+# the caller allows placeholders: a pull request from a fork gets no secrets, and builds and tests with plain
+# placeholder images drawn from art.manifest instead (docs/art.md). Never allow them where the build is deployed.
 name: Fetch the art
 description: Check out tangwong-art at the commit in art.lock and copy its app/ folder into the working tree.
 
@@ -12,16 +13,26 @@ inputs:
     description: Deploy key (private half) with read access to biggo-analytics/tangwong-art. Empty fails the step.
     required: false
     default: ""
+  placeholders:
+    description: "'true': without a key, draw placeholder images instead of failing. For fork pull requests only."
+    required: false
+    default: "false"
 
 runs:
   using: composite
   steps:
     - name: ART_DEPLOY_KEY is required
-      if: inputs.ssh-key == ''
+      if: inputs.ssh-key == '' && inputs.placeholders != 'true'
       shell: bash
       run: |
-        echo "::error title=No ART_DEPLOY_KEY::The pixel art lives in the private repo biggo-analytics/tangwong-art and this run has no key to read it (a pull request from a fork gets no secrets; for Dependabot the secret must also exist under Settings > Secrets > Dependabot). See CONTRIBUTING.md."
+        echo "::error title=No ART_DEPLOY_KEY::The pixel art lives in the private repo biggo-analytics/tangwong-art and this run has no key to read it (for Dependabot the secret must also exist under Settings > Secrets > Dependabot). See CONTRIBUTING.md."
         exit 1
+    - name: Draw placeholder art instead
+      if: inputs.ssh-key == '' && inputs.placeholders == 'true'
+      shell: bash
+      run: |
+        echo "::warning title=Placeholder art::This run has no key to the private pixel art (a pull request from a fork gets no secrets), so it builds and tests with plain placeholder images. A maintainer checks how the change looks with the real art before merging."
+        node scripts/art.mjs --placeholders
     - name: Read the pinned tangwong-art commit
       id: lock
       if: inputs.ssh-key != ''

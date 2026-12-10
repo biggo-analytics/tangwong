@@ -8,8 +8,12 @@ export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 sudo corepack enable
 pnpm --version
 pnpm install --frozen-lockfile
-# The pixel art is in the private repo tangwong-art (needs read access there). A failure here is not fatal.
-pnpm art || echo "pnpm art failed: run 'gh auth login' (team access to tangwong-art needed), then pnpm art"
+# The pixel art is in the private repo tangwong-art (needs read access there). Without access, draw placeholder images
+# of the same sizes so the app still builds and its tests run (docs/art.md); `pnpm art` replaces them later.
+if ! pnpm art; then
+  echo "pnpm art failed (team access to tangwong-art needed: gh auth login, then pnpm art). Drawing placeholders instead."
+  pnpm art --placeholders || echo "pnpm art --placeholders failed"
+fi
 
 # Local secrets for the Worker, with a fresh SESSION_SECRET. An existing file is never overwritten.
 vars=apps/worker/.dev.vars
@@ -28,7 +32,7 @@ fi
 cat <<'EOF'
 
 Ready. Next:
-  pnpm art       # only if the pnpm art step above failed
+  pnpm art       # the real pixel art, if the step above drew placeholders (team access to tangwong-art needed)
   pnpm dev       # http://localhost:5173 with hot reload (in a Codespace: the "Ports" tab opens it)
   pnpm test      # unit and integration tests
 End-to-end tests need browsers: pnpm --filter @tangwong/web exec playwright install --with-deps chrome webkit

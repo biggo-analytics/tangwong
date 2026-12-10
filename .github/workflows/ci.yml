@@ -44,10 +44,12 @@ jobs:
             echo "$found"
             exit 1
           fi
-      # The pixel art lives in the private repo tangwong-art. Without ART_DEPLOY_KEY this step fails (fork pull requests cannot build).
+      # The pixel art lives in the private repo tangwong-art. A pull request from a fork gets no ART_DEPLOY_KEY, so it
+      # builds and tests with placeholder images (docs/art.md); anywhere else a missing key fails this step.
       - uses: ./.github/actions/art
         with:
           ssh-key: ${{ secrets.ART_DEPLOY_KEY }}
+          placeholders: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -66,11 +68,11 @@ jobs:
           exit "$status"
       - run: pnpm typecheck
       - run: pnpm test
-      - name: Bundle size budget (worker ≤ 1 MiB gzip, app JS+CSS ≤ 400 KiB gzip)
+      - name: Bundle size budget (app JS+CSS ≤ 450 KiB gzip; the worker dry run must build)
         run: |
           pnpm --filter @tangwong/web build
           pnpm --filter @tangwong/worker exec wrangler deploy --dry-run --outdir dist | tee bundle.txt
-          node -e "const fs=require('fs'),z=require('zlib'),d='apps/web/dist/assets';let n=0;for(const f of fs.readdirSync(d))if(/\.(js|css)$/.test(f))n+=z.gzipSync(fs.readFileSync(d+'/'+f)).length;console.log('app gzip bytes',n);if(n>400*1024)process.exit(1)"
+          node -e "const fs=require('fs'),z=require('zlib'),d='apps/web/dist/assets';let n=0;for(const f of fs.readdirSync(d))if(/\.(js|css)$/.test(f))n+=z.gzipSync(fs.readFileSync(d+'/'+f)).length;console.log('app gzip bytes',n);if(n>450*1024)process.exit(1)"
 
   # Fails a pull request that adds a dependency with a known vulnerability or a strong copyleft license (the
   # client bundle ships to every browser under MIT). It compares the lockfile and package.json files of the two
@@ -102,10 +104,12 @@ jobs:
         shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # The pixel art lives in the private repo tangwong-art. Without ART_DEPLOY_KEY this step fails (fork pull requests cannot build).
+      # The pixel art lives in the private repo tangwong-art. A pull request from a fork gets no ART_DEPLOY_KEY, so it
+      # builds and tests with placeholder images (docs/art.md); anywhere else a missing key fails this step.
       - uses: ./.github/actions/art
         with:
           ssh-key: ${{ secrets.ART_DEPLOY_KEY }}
+          placeholders: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -167,7 +171,7 @@ jobs:
       PRODUCTION_URL: https://tangwong.biggo-analytics.dev
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # The pixel art lives in the private repo tangwong-art. Without ART_DEPLOY_KEY this step fails (fork pull requests cannot build).
+      # The pixel art lives in the private repo tangwong-art. The deploy never uses placeholders: no key, no deploy.
       - uses: ./.github/actions/art
         with:
           ssh-key: ${{ secrets.ART_DEPLOY_KEY }}

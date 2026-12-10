@@ -49,6 +49,21 @@ export const LookSchema = v.object({
 });
 export type Look = v.InferOutput<typeof LookSchema>;
 
+/**
+ * Sign-in providers the server can offer, in the order their buttons appear. The server offers one only when its
+ * client id and secret are configured (`GET /api/auth/providers`).
+ */
+export const SIGN_IN_PROVIDERS = ['line', 'google', 'facebook', 'discord', 'microsoft', 'github'] as const;
+export type SignInProvider = (typeof SIGN_IN_PROVIDERS)[number];
+export const SIGN_IN_NAMES: Record<SignInProvider, string> = {
+  line: 'LINE',
+  google: 'Google',
+  facebook: 'Facebook',
+  discord: 'Discord',
+  microsoft: 'Microsoft',
+  github: 'GitHub',
+};
+
 export const DEFAULT_LOOK: Look = { skin: 2, hair: 1, style: 'short', shirt: 0, pattern: 'none' };
 
 /** Display names: 1–24 visible characters, no control characters. */

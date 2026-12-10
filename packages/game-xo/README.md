@@ -1,18 +1,39 @@
-# @tangwong/game-xo · โอเอ็กซ์ (เกมตัวอย่าง)
+# @tangwong/game-xo: โอเอ็กซ์ (เกมตัวอย่าง)
 
-**แม่แบบสำหรับเขียนเกมใหม่** สั้นที่สุดที่ยังใช้ทุกส่วนของสัญญา: core action ครบ 5 ตัว, action ของเกม 1 ตัว (`mark`),
-house rules 2 ช่อง, เวลาต่อตา, บอท 3 ระดับ (มือใหม่สุ่ม · ใจถึงกันแพ้ · เซียน minimax ไม่มีวันแพ้), แมตช์หลายกระดาน
+**แม่แบบสำหรับเขียนเกมใหม่** เป็นเกมที่สั้นที่สุดที่ยังใช้ทุกส่วนของสัญญา ได้แก่ core action ครบห้าตัว action ของเกมหนึ่งตัว (`mark`) house rules สองช่อง เวลาต่อตา `position` สำหรับกระดานย่อ บอทสามระดับ และแมตช์หลายกระดาน วิธีใช้เป็นแม่แบบอยู่ใน [`docs/games/creating-a-game.md`](../../docs/games/creating-a-game.md)
 
-- สองที่นั่ง: X (ที่ 0) กับ O (ที่ 1) · ใครชนะครบ `target` กระดานก่อนได้แมตช์ · คนเริ่มสลับกันทุกกระดาน
-- หมดเวลา: ระบบลงช่องว่างแรกให้ · ลุกระหว่างกระดาน: แมตช์เริ่มใหม่
-- แต้มเท่านั้น ไม่ใช้ชิป ไม่มีข้อมูลลับ
+## กติกาโดยย่อ
 
-| ไฟล์               | อ่านเพื่อดู                                               |
-| ----------------- | ----------------------------------------------------- |
-| `src/rules.ts`    | house rules: schema ที่ทุกช่องมีค่าเริ่ม                      |
-| `src/game.ts`     | state, reducer (`applyXo`), view                      |
-| `src/bot.ts`      | บอทสามระดับ และการเลี่ยงงานหนักใน Durable Object          |
-| `src/module.ts`   | `defineGame` รวมทุกอย่างเป็นโมดูล                         |
-| `test/xo.test.ts` | unit test, property test ของบอท และ `checkGameModule` |
+- สองที่นั่ง X (ที่นั่ง 0) และ O (ที่นั่ง 1) ผู้ที่ชนะครบ `target` กระดานก่อนได้แมตช์ และผู้เริ่มสลับกันทุกกระดาน
+- เมื่อหมดเวลา ระบบลงช่องว่างแรกให้
+- ถ้ามีผู้ลุกระหว่างกระดาน แมตช์จะเริ่มนับใหม่
+- ใช้แต้มเท่านั้น ไม่ใช้ชิป และไม่มีข้อมูลลับ
+- ข้อความของเกม: `{ t: 'mark', cell }` โดย `cell` คือ 0–8 นับทีละแถว
+- บอท: `easy` (มือใหม่) ลงช่องสุ่ม `bold` (ใจถึง) ลงช่องที่ชนะหรือกันแพ้ มิฉะนั้นสุ่ม `hard` (เซียน) ใช้ minimax จึงไม่มีวันแพ้ และลงกลางกระดานทันทีเมื่อกระดานว่าง
 
-หน้าจอ: [apps/web/src/games/xo](../../apps/web/src/games/xo) · ทำตาม [docs/games/creating-a-game.md](../../docs/games/creating-a-game.md)
+## House rules
+
+| ช่อง           | ช่วง  | ค่าเริ่มต้น | ความหมาย                    |
+| ------------- | ---- | ------- | --------------------------- |
+| `target`      | 1–5  | 2       | จำนวนกระดานที่ต้องชนะเพื่อได้แมตช์ |
+| `turnSeconds` | 5–60 | 15      | วินาทีต่อการลงหนึ่งครั้ง           |
+
+## ไฟล์
+
+| ไฟล์               | อ่านเพื่อดู                                                                                  |
+| ----------------- | ---------------------------------------------------------------------------------------- |
+| `src/rules.ts`    | house rules: `XoRulesSchema` ที่ทุกช่องมีค่าเริ่มต้น `parseXoRules`, `safeXoRules`, `XO_DEFAULTS` |
+| `src/game.ts`     | state, reducer (`applyXo`) และ view (`viewXo`)                                           |
+| `src/bot.ts`      | บอทสามระดับ (`xoBotStep`) และการเลี่ยงงานหนักใน Durable Object                               |
+| `src/module.ts`   | `defineGame` รวมทุกส่วนเป็นโมดูล และ `XO_MESSAGES`                                           |
+| `test/xo.test.ts` | unit test, property test ของบอท และ `checkGameModule`                                    |
+
+หน้าจอ: [`apps/web/src/games/xo`](../../apps/web/src/games/xo)
+
+## เทส
+
+```bash
+pnpm --filter @tangwong/game-xo test
+```
+
+คำสั่งนี้วัด coverage ด้วย v8 และจะไม่ผ่านถ้าต่ำกว่าเกณฑ์ใน [`vitest.config.ts`](vitest.config.ts) (ปัจจุบัน lines, functions และ statements 90% และ branches 85%) เทสผ่าน table host จริงอยู่ที่ `apps/worker/test/xo.test.ts` และ e2e อยู่ที่ `apps/web/e2e/xo.spec.ts`

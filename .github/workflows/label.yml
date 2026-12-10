@@ -1,12 +1,13 @@
 # Labels pull requests from their branch name and files (.github/labeler.yml), so the release notes that GitHub
 # generates (.github/release.yml) sort them into sections without anyone labelling by hand.
 #
-# pull_request_target runs this file as it is on main, with a token that may add labels, also for pull requests
-# from forks. That is safe only because nothing here checks out or runs the pull request's code: keep it that way.
+# This runs on pull_request, not pull_request_target: GitHub blocks pull_request_target in public repositories by
+# default since 2026-12-02, and a run here would end in startup_failure. A pull request from a fork gets a read-only
+# token, so the job skips it and a maintainer labels it by hand (docs/MAINTAINING.md).
 name: Label
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize]
 
 permissions:
@@ -16,7 +17,9 @@ jobs:
   label:
     name: label
     # Dependabot labels its own pull requests, and its runs get a read-only token anyway.
-    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

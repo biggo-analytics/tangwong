@@ -12,6 +12,7 @@ import type {
   Role,
   RoundRecord,
   SharedFile,
+  SignInProvider,
   TableSummary,
 } from '@tangwong/protocol';
 import { LOAN_MAX_OPEN, LOAN_MAX_PAIR } from '@tangwong/protocol';
@@ -138,10 +139,10 @@ export const api = {
   saveMe: (name: string, look: Look) => req<{ me: Me }>('POST', '/api/me', { name, look }).then((r) => r.me),
   logout: () => req('POST', '/api/logout'),
   deleteAccount: () => req('POST', '/api/me/delete'),
-  /** Google/LINE sign-ins linked to this account. */
+  /** The sign-ins (LINE, Google, …) linked to this account. */
   links: () =>
     req<{
-      links: { id: string; provider: 'google' | 'line'; label: string | null; email: string | null; at: number }[];
+      links: { id: string; provider: SignInProvider; label: string | null; email: string | null; at: number }[];
     }>('GET', '/api/me/links').then((r) => r.links),
   unlink: (id: string) => req<{ ok: true; left: number }>('POST', `/api/me/links/${id}/delete`, {}),
   about: () => req<{ app: string; contact: string | null }>('GET', '/api/about'),
@@ -177,7 +178,8 @@ export const api = {
       amount,
       key,
     }),
-  providers: () => req<{ google: boolean; line: boolean }>('GET', '/api/auth/providers'),
+  /** Which sign-ins this server offers. An older server may leave out providers it does not know. */
+  providers: () => req<Partial<Record<SignInProvider, boolean>>>('GET', '/api/auth/providers'),
   line: (id: string) => req<{ enabled: boolean; linked: boolean }>('GET', `${h(id)}/line`),
   lineLink: (id: string) => req<{ code: string; expiresInMin: number }>('POST', `${h(id)}/line/link`),
   lineUnlink: (id: string) => req('POST', `${h(id)}/line/unlink`),

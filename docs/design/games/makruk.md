@@ -1,6 +1,6 @@
 # หมากรุกไทย (Makruk) · กติกาที่ใช้ในตั้งวง
 
-> ค้นคว้า 2026-12-03 จาก 7 แหล่ง (รายการท้ายไฟล์) · โค้ด: `packages/game-makruk/` (โมดูลเกม ดู `docs/games`) · หน้าจอ: `apps/web/src/games/makruk/`
+> ค้นคว้า 2026-12-03 จาก 7 แหล่ง (รายการท้ายไฟล์) · โค้ด: `packages/game-makruk/` (โมดูลเกม ดู [docs/games](../../games/README.md)) · หน้าจอ: `apps/web/src/games/makruk/`
 > ตั้งวงใช้กติกาที่เล่นกันทั่วไปในไทยตามวิกิพีเดียไทยเป็นหลัก ตรวจกับอีกหลายแหล่ง และเลือกเสียงข้างมากเมื่อแหล่งต่างกัน
 > ข้อควรรู้: บทความวิกิพีเดียไทยติดป้ายว่าต้องการแหล่งอ้างอิง และไม่ได้อ้างสมุดกติกาของสมาคมหรือ กกท. · หาฉบับทางการของสมาคมไม่ได้ (บทความใน gotoknow ที่อาจอ้างถึงตอบ 403) ถ้าได้ฉบับทางการมาควรตรวจตารางข้างล่างอีกครั้ง
 > แต้มเป็นแต้มแข่งในแมตช์เท่านั้น (`economy: 'points'`) ไม่เกี่ยวกับชิป
@@ -138,8 +138,13 @@
 
 ## เทียบกับโค้ด
 
-- ตาเดินตรวจด้วย perft จากตำแหน่งเริ่ม: 23 · 529 · 12 012 · 273 026 ตรงกับชุดทดสอบของ Fairy-Stockfish (`tests/perft.sh` บรรทัด 50) [5]
-- ตารางศักดิ์อยู่ใน `makrukPieceLimit` · การนับอยู่ใน `applyMakruk` (`count` / `stopCount`) และ `nextCount` · ทดสอบใน `packages/game-makruk/test/game.test.ts`
+ตรวจเลขบรรทัดกับโค้ดเมื่อ 2026-12-10
+
+- ตาเดินตรวจด้วย perft จากตำแหน่งเริ่ม: 23 · 529 · 12 012 · 273 026 ตรงกับชุดทดสอบของ Fairy-Stockfish (`tests/perft.sh` บรรทัด 50) [5] · test ของเราอยู่ที่ `packages/game-makruk/test/engine.test.ts:55-58`
+- FEN เริ่มเกมอยู่ที่ `MAKRUK_START_FEN` (`packages/game-makruk/src/engine.ts:36`)
+- ตารางศักดิ์หมากอยู่ใน `makrukPieceLimit` (`packages/game-makruk/src/engine.ts:262-274`) ซึ่งใช้ศักดิ์ใหญ่ก่อน
+- การนับอยู่ใน `packages/game-makruk/src/game.ts`: action `count` และ `stopCount` ใน `applyMakruk` (`game.ts:301-317`) และการนับต่อหลังเดินใน `nextCount` (`game.ts:183`)
+- test การนับอยู่ใน `packages/game-makruk/test/game.test.ts:262` (นับศักดิ์กระดาน) และ `:341` (นับศักดิ์หมาก)
 
 ## แหล่งที่ไม่ได้ใช้
 

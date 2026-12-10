@@ -1,61 +1,69 @@
-name: แจ้งปัญหา (bug)
-description: มีอะไรทำงานไม่ถูก พัง หรือไม่เป็นอย่างที่ควร
+name: แจ้งปัญหา (Bug report)
+description: สิ่งที่ทำงานไม่ถูกต้อง ใช้งานไม่ได้ หรือไม่เป็นไปตามที่ควร (Something is broken or does not work as it should)
 labels: [bug, needs triage]
 body:
   - type: markdown
     attributes:
       value: |
-        ขอบคุณที่แจ้ง 🙏 ช่องโหว่ความปลอดภัยอย่าแจ้งที่นี่ ใช้ "รายงานช่องโหว่" แทน
-        อย่าใส่ข้อมูลส่วนตัว ลิงก์ชวนเข้าบ้าน หรือภาพที่เห็นชื่อ/หน้าคนอื่นโดยไม่ได้รับอนุญาต
+        ขอบคุณที่แจ้งปัญหา โปรดค้นหา issue เดิมก่อน และแจ้งหนึ่งปัญหาต่อหนึ่ง issue
+        ห้ามแจ้งช่องโหว่ความปลอดภัยที่นี่ ให้แจ้งแบบส่วนตัวตาม SECURITY.md
+        ห้ามใส่ข้อมูลส่วนบุคคล ลิงก์เชิญ หรือภาพหน้าจอที่เห็นชื่อหรือใบหน้าของผู้อื่นโดยไม่ได้รับอนุญาต
+
+        Thank you for the report. Please search existing issues first, and report one problem per issue.
+        Do not report security vulnerabilities here; report them privately as described in SECURITY.md.
+        Do not include personal data, invite links, or screenshots that show other people's names or faces without permission.
   - type: textarea
     id: what
     attributes:
-      label: เกิดอะไรขึ้น
-      description: เห็นอะไร และคาดว่าควรเป็นอะไร
+      label: เกิดอะไรขึ้น (What happened)
+      description: สิ่งที่เห็น และสิ่งที่คาดว่าควรเกิดขึ้น (What you saw, and what you expected to happen)
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
-      label: ทำยังไงถึงเกิด
+      label: ขั้นตอนการทำซ้ำ (Steps to reproduce)
       placeholder: |
-        1. สร้างบ้าน แล้วชวนเพื่อนอีกเครื่อง
-        2. เข้าห้องประชุม
+        1. สร้างบ้าน แล้วเชิญเพื่อนจากอีกเครื่องหนึ่ง (Create a house and invite a friend on another device)
+        2. เข้าห้องประชุม (Enter the meeting room)
         3. ...
     validations:
       required: true
   - type: dropdown
     id: area
     attributes:
-      label: ส่วนไหน
+      label: ส่วนที่เกี่ยวข้อง (Area)
       options:
-        - บ้าน / เดิน / แชท
-        - เสียง วิดีโอ แชร์จอ
-        - ห้องประชุม
-        - ป๊อกเด้ง
-        - ดัมมี่
-        - เกมอื่น (โอเอ็กซ์ วาดทายคำ)
-        - ชิป ลีก
-        - นัดวง / LINE
-        - สมัคร / login / ลบข้อมูล
-        - ติดตั้งแอป (PWA) / มือถือ
-        - อื่น ๆ
+        - บ้าน การเดิน และการแต่งบ้าน (House, movement, decor)
+        - แชท ข้อความส่วนตัว และไฟล์ (Chat, private messages, files)
+        - เสียง วิดีโอ และการแชร์หน้าจอ (Voice, video, screen sharing)
+        - ห้องประชุม โน้ต และไวท์บอร์ด (Meeting room, notes, whiteboard)
+        - เพลงในบ้าน (House music)
+        - ป๊อกเด้ง (Pok Deng)
+        - ดัมมี่ (Dummy)
+        - เกมกระดาน เช่น โอเอ็กซ์ หมากฮอส หมากรุก (Board games such as XO, checkers, chess)
+        - หาสายลับ หรือวาดทายคำ (Spy or draw and guess)
+        - ชิป การยืมชิป และลีก (Chips, chip loans, league)
+        - นัดวง LINE และการแจ้งเตือน (Events, LINE, notifications)
+        - เข้าสู่ระบบ ลิงก์เชิญ และการลบข้อมูล (Sign-in, invite links, erasing data)
+        - การติดตั้งแอป (PWA) และมือถือ (Installed app (PWA), mobile)
+        - อื่น ๆ (Other)
     validations:
       required: true
   - type: input
     id: device
     attributes:
-      label: เครื่องและ browser
-      placeholder: เช่น iPhone 15 Safari, Windows Chrome 131, Android แอปที่ติดตั้ง
+      label: อุปกรณ์และ browser (Device and browser)
+      placeholder: เช่น iPhone 15 Safari, Windows Chrome 131, Android แอปที่ติดตั้ง (e.g. iPhone 15 Safari, Windows Chrome 131, installed app on Android)
     validations:
       required: true
   - type: input
     id: where
     attributes:
-      label: เว็บที่ใช้
-      description: production (tangwong.biggo-analytics.dev), preview ของ PR, หรือรันเอง
+      label: เว็บไซต์ที่ใช้ (Where)
+      description: production (tangwong.biggo-analytics.dev), preview ของ pull request หรือสำเนาที่รันเอง (production, a pull request preview, or your own copy)
   - type: textarea
     id: extra
     attributes:
-      label: ภาพหน้าจอ / log
-      description: Console ของ browser (F12) หรือภาพหน้าจอช่วยได้มาก
+      label: ภาพหน้าจอหรือ log (Screenshots or logs)
+      description: ข้อความใน Console ของ browser (F12) หรือภาพหน้าจอช่วยได้มาก (The browser console (F12) or a screenshot helps a lot)

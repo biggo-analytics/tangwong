@@ -90,13 +90,20 @@ jobs:
           **Preview** ของ PR นี้: $URL
 
           commit \`${SHA:0:7}\` · ข้อมูลแยกจาก production (บ้าน ชิป แชท ของ preview เอง เริ่มว่าง) · ลบเองเมื่อปิด PR"
-          id="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
-            --jq ".[] | select(.body | startswith(\"$MARKER\")) | .id" | head -n 1)"
-          if [ -n "$id" ]; then
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null
-          else
-            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$body" > /dev/null
+          # GitHub's API sometimes answers 5xx for a moment. Try again, and since the preview is already up and tested,
+          # end with a warning rather than a failed check if it still does not answer.
+          api() { local out; for i in 1 2 3; do if out="$(gh api "$@")"; then printf '%s\n' "$out"; return 0; fi; sleep $((i * 10)); done; return 1; }
+          if ! ids="$(api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq ".[] | select(.body | startswith(\"$MARKER\")) | .id")"; then
+            echo "::warning::GitHub's API did not answer, so the preview link was not posted: $URL"
+            exit 0
           fi
+          id="$(printf '%s\n' "$ids" | head -n 1)"
+          if [ -n "$id" ]; then
+            api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null
+          else
+            api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$body" > /dev/null
+          fi || echo "::warning::GitHub's API did not answer, so the preview link was not posted: $URL"
 
   delete:
     name: delete preview
@@ -132,10 +139,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.number }}
         run: |
-          id="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
-            --jq ".[] | select(.body | startswith(\"$MARKER\")) | .id" | head -n 1)"
+          # As above: retry GitHub's API, and only warn if it still does not answer (the preview is deleted either way).
+          api() { local out; for i in 1 2 3; do if out="$(gh api "$@")"; then printf '%s\n' "$out"; return 0; fi; sleep $((i * 10)); done; return 1; }
+          if ! ids="$(api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq ".[] | select(.body | startswith(\"$MARKER\")) | .id")"; then
+            echo "::warning::GitHub's API did not answer, so the preview comment was not updated."
+            exit 0
+          fi
+          id="$(printf '%s\n' "$ids" | head -n 1)"
           if [ -n "$id" ]; then
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" \
+            api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" \
               -f body="$MARKER
-          Preview ของ PR นี้ถูกลบแล้ว (ปิด PR)" > /dev/null
+          Preview ของ PR นี้ถูกลบแล้ว (ปิด PR)" > /dev/null || echo "::warning::GitHub's API did not answer, so the preview comment was not updated."
           fi

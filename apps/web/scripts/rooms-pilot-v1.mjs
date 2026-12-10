@@ -1,4 +1,4 @@
-// Copy of the FIRST rooms-pilot (hand-made rooms), kept so Kitty can compare it with the prefab-based one. Writes src/art/pilot/rooms-v1/.
+// Copy of the FIRST rooms-pilot (hand-made rooms), kept so it can be compared with the prefab-based one. Writes src/art/pilot/rooms-v1/.
 // Mockup only: draws example rooms for the "ตั้งวง" office from the LimeZu packs that were bought
 // (Modern Office Revamped + Modern Interiors; not in this repo, private use only, credit limezu.itch.io).
 //   LIMEZU_DIR=/path/to/Tileset node scripts/rooms-pilot.mjs

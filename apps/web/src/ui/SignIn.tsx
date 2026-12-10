@@ -1,13 +1,13 @@
 import { signal } from '@preact/signals';
+import { SIGN_IN_NAMES, SIGN_IN_PROVIDERS, type SignInProvider } from '@tangwong/protocol';
 import { useEffect, useState } from 'preact/hooks';
 import { api, errorText } from '../lib/api';
 import { me, toast } from '../lib/store';
 import { ConfirmButton } from './common';
 
-type Providers = { google: boolean; line: boolean };
+type Providers = Partial<Record<SignInProvider, boolean>>;
 const providers = signal<Providers | null>(null);
 let requested = false;
-const PROVIDER_NAME = { google: 'Google', line: 'LINE' } as const;
 
 function useProviders(): Providers | null {
   useEffect(() => {
@@ -19,11 +19,14 @@ function useProviders(): Providers | null {
         providers.value = p;
       })
       .catch(() => {
-        providers.value = { google: false, line: false };
+        providers.value = {};
       });
   }, []);
   return providers.value;
 }
+
+/** The providers this server offers, in button order. */
+const offered = (p: Providers | null): SignInProvider[] => (p ? SIGN_IN_PROVIDERS.filter((k) => p[k]) : []);
 
 const LOGIN_RESULT: Record<string, string> = {
   failed: 'เข้าสู่ระบบไม่สำเร็จ ลองใหม่อีกครั้ง',
@@ -46,28 +49,22 @@ export function useLoginResult() {
   }, []);
 }
 
-/** "Continue with LINE / Google" links. Hidden when the server has no providers configured. */
+/** "Continue with LINE / Google / …" links. Hidden when the server has no providers configured. */
 export function SignInButtons({ next, label = 'เข้าด้วย' }: { next: string; label?: string }) {
-  const p = useProviders();
-  if (!p || (!p.google && !p.line)) return null;
-  const href = (k: keyof Providers) => `/api/auth/${k}/start?next=${encodeURIComponent(next)}`;
+  const list = offered(useProviders());
+  if (!list.length) return null;
   return (
     <div class="signin">
-      {p.line && (
-        <a class="btn line" href={href('line')}>
-          {label} LINE
+      {list.map((k) => (
+        <a key={k} class={`btn ${k}`} href={`/api/auth/${k}/start?next=${encodeURIComponent(next)}`}>
+          {label} {SIGN_IN_NAMES[k]}
         </a>
-      )}
-      {p.google && (
-        <a class="btn google" href={href('google')}>
-          {label} Google
-        </a>
-      )}
+      ))}
     </div>
   );
 }
 
-/** Home card: link this device's profile to LINE/Google so it works on every device; see and undo links. */
+/** Home card: link this device's profile to a sign-in so it works on every device; see and undo links. */
 export function AccountCard() {
   const p = useProviders();
   const cur = me.value;
@@ -81,7 +78,7 @@ export function AccountCard() {
   useEffect(() => {
     if (cur) void load();
   }, [cur?.uid, cur?.provider]);
-  if (!cur || !p || (!p.google && !p.line)) return null;
+  if (!cur || !offered(p).length) return null;
   const unlink = async (id: string) => {
     try {
       const r = await api.unlink(id);
@@ -103,9 +100,14 @@ export function AccountCard() {
             {links.map((l, i) => (
               <li key={l.id}>
                 <span>{l.label ?? `บัญชีที่ ${i + 1}`}</span>
-                {l.email ? <em>{l.email}</em> : <em class="dim">ยังไม่มีอีเมล เข้าด้วยบัญชีนี้อีกครั้งเพื่อแสดง</em>}
+                {l.email ? (
+                  <em>{l.email}</em>
+                ) : (
+                  // only Google gives an email; links made before it was asked for show it after the next sign-in
+                  l.provider === 'google' && <em class="dim">ยังไม่มีอีเมล เข้าด้วยบัญชีนี้อีกครั้งเพื่อแสดง</em>
+                )}
                 <small>
-                  {PROVIDER_NAME[l.provider]} · ผูกเมื่อ{' '}
+                  {SIGN_IN_NAMES[l.provider] ?? l.provider} · ผูกเมื่อ{' '}
                   {new Date(l.at).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })}
                 </small>
                 {sure === l.id ? (
@@ -125,7 +127,9 @@ export function AccountCard() {
         <p class="muted">ตอนนี้เป็นบัญชีในเครื่องนี้เท่านั้น ผูกไว้เพื่อใช้ต่อในมือถือหรือเครื่องอื่นได้</p>
       )}
       <SignInButtons next="/" label={links?.length ? 'ผูกเพิ่มกับ' : 'ผูกกับ'} />
-      <p class="fine">เราขอชื่อที่แสดงและรหัสผู้ใช้ (Google ขออีเมลด้วย ใช้แสดงให้คุณเห็นในรายการนี้เท่านั้น) ไม่โพสต์อะไรแทนคุณ</p>
+      <p class="fine">
+        เราขอเพียงชื่อที่แสดงและรหัสผู้ใช้ (Google ให้อีเมลด้วย ซึ่งแสดงให้คุณเห็นในรายการนี้เท่านั้น) ไม่ขอรายชื่อเพื่อน และไม่โพสต์อะไรแทนคุณ
+      </p>
     </div>
   );
 }
