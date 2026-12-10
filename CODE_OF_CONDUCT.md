@@ -27,7 +27,7 @@
 
 ## แจ้งปัญหา
 
-แจ้ง maintainer แบบส่วนตัวผ่านช่องทางติดต่อในหน้า [ความเป็นส่วนตัว](https://tangwong.biggo-analytics.dev/privacy) ของตั้งวง
+แจ้ง maintainer แบบส่วนตัวทางอีเมล [info@biggo-analytics.com](mailto:info@biggo-analytics.com) (Reports in English are welcome at the same address.)
 ทุกเรื่องจะถูกตรวจและตอบอย่างเป็นธรรม และเก็บชื่อคนแจ้งเป็นความลับ
 
 ## การบังคับใช้
