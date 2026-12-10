@@ -84,9 +84,12 @@ export interface RoleDef {
   perms: Perm[];
 }
 
-/** The roles a new house starts with, and the ones existing houses get when moved to roles. */
+/**
+ * The roles a new house starts with, and the ones existing houses get when moved to roles. The helper role holds
+ * everything but `assign`: a former mod could not hand out roles before, and must not gain that by the move.
+ */
 export const DEFAULT_ROLES: RoleDef[] = [
-  { id: HELPER_ROLE_ID, name: 'ผู้ช่วยดูแล', color: '#4a4fe0', perms: [...PERMS] },
+  { id: HELPER_ROLE_ID, name: 'ผู้ช่วยดูแล', color: '#4a4fe0', perms: PERMS.filter((p) => p !== 'assign') },
   { id: DECORATOR_ROLE_ID, name: 'ช่างตกแต่ง', color: '#2f9e6b', perms: ['decor'] },
 ];
 

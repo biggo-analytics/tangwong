@@ -41,7 +41,8 @@ describe('roles', () => {
     expect(w.roleDefs).toEqual(DEFAULT_ROLES);
     expect(w.memberRoles).toEqual({});
     expect(DEFAULT_ROLES.map((r) => r.name)).toEqual(['ผู้ช่วยดูแล', 'ช่างตกแต่ง']);
-    expect(DEFAULT_ROLES[0]).toMatchObject({ color: '#4a4fe0', perms: [...PERMS] });
+    expect(DEFAULT_ROLES[0]).toMatchObject({ color: '#4a4fe0', perms: PERMS.filter((p) => p !== 'assign') });
+    expect(DEFAULT_ROLES[0]!.perms).not.toContain('assign');
     expect(DEFAULT_ROLES[1]).toMatchObject({ color: '#2f9e6b', perms: ['decor'] });
     for (const p of PERMS)
       expect(await runInDurableObject(stub(house.id), (o: SpaceDO) => o.allowed(a.uid, p))).toBe(true);
@@ -81,6 +82,31 @@ describe('roles', () => {
     expect(wb.memberRoles).toEqual({ [b.uid]: ['helper'], [c.uid]: ['decorator'] });
     cb.send({ t: 'land.add', x: 59, y: 0, w: 8, h: 8 });
     await cb.next('layout', (m) => m.did === 'land');
+    // a migrated mod gains nothing it did not have: it cannot hand out roles (only the owner could before)
+    expect(
+      (
+        await api(`/api/houses/${house.id}/members/${d.uid}/roles`, {
+          body: { role: 'decorator', on: true },
+          cookie: b.cookie,
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await api(`/api/houses/${house.id}/members/${d.uid}/roles`, {
+          body: { role: 'decorator', on: true },
+          cookie: a.cookie,
+        })
+      ).status,
+    ).toBe(200);
+    // and as a helper it kicks a plain member but not another helper
+    const kick = (uid: string) => api(`/api/houses/${house.id}/members/${uid}/kick`, { body: {}, cookie: b.cookie });
+    await api(`/api/houses/${house.id}/members/${c.uid}/roles`, {
+      body: { role: 'helper', on: true },
+      cookie: a.cookie,
+    });
+    expect((await kick(c.uid)).status).toBe(403);
+    expect((await kick(d.uid)).status).toBe(200);
   });
 
   it('each permission opens its own action and nothing else', async () => {
