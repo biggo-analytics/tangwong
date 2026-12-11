@@ -7,15 +7,17 @@ type W = { __pcs: RTCPeerConnection[]; __mics: MediaStreamTrack[] };
 
 /**
  * Remember every microphone track the page opens, so the test can take one away like another app would. It runs
- * before the app loads (an init script), so no capture can slip past it, whenever the app makes it.
+ * before the app loads (an init script), and it wraps the prototype: WebKit may drop the navigator.mediaDevices object
+ * and make a fresh one, which would lose a method set on the object itself (the app then calls the real one and the
+ * test sees no capture).
  */
 const RECORD_MICS = `(() => {
   window.__mics = [];
-  const md = navigator.mediaDevices;
-  if (!md) return;
-  const orig = md.getUserMedia.bind(md);
-  md.getUserMedia = async (c) => {
-    const s = await orig(c);
+  if (typeof MediaDevices === 'undefined') return;
+  const proto = MediaDevices.prototype;
+  const orig = proto.getUserMedia;
+  proto.getUserMedia = async function (c) {
+    const s = await orig.call(this, c);
     for (const t of s.getAudioTracks()) window.__mics.push(t);
     return s;
   };
