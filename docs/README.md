@@ -26,6 +26,7 @@
 - **Worker (`apps/worker`)**: [`apps/worker/README.md`](../apps/worker/README.md) (อังกฤษ) API และ Durable Objects ฝั่ง server
 - **Protocol (`packages/protocol`)**: [`packages/protocol/README.md`](../packages/protocol/README.md) (อังกฤษ) schema ของข้อความระหว่าง client กับ server
 - **ห้องประชุม (`packages/meeting`)**: [`packages/meeting/README.md`](../packages/meeting/README.md) (ไทย) reducer ของห้องประชุม
+- **คำแนะนำสำหรับ Claude Code (Guidance for Claude Code)**: [`CLAUDE.md`](../CLAUDE.md) (อังกฤษ) คำสั่งที่ใช้บ่อย ภาพรวมสถาปัตยกรรม และกติกาของ repository ที่ AI coding agent ต้องทำตาม
 - **แบบฟอร์ม pull request และ issue (Templates)**: [PR template](../.github/PULL_REQUEST_TEMPLATE.md) และ [issue forms](../.github/ISSUE_TEMPLATE/) สิ่งที่ต้องกรอกเมื่อเปิด pull request หรือ issue
 
 ## ผู้เขียนเกม (Game authors)
