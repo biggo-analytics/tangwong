@@ -74,8 +74,8 @@ import {
   deskTable,
   deskTableInFront,
   deskTopWidth,
-  type Emote,
   doorsGoingWith,
+  type Emote,
   emptyMusic,
   encodeEmoteRelay,
   encodePenRelay,
@@ -2183,7 +2183,7 @@ export class SpaceDO extends DurableObject<Env> {
    * owner's to change. `going`: rooms deleted in the same step. Staff and the neighbour's owner are never refused.
    */
   private neighbourDoorOwned(layout: Layout, room: Room, uid: string, going: readonly number[] = []): boolean {
-    if (this.isStaff(uid)) return false;
+    if (this.overridesRooms(uid)) return false;
     return layout.rooms.some((q) => {
       if (q.id === room.id || going.includes(q.id) || !q.owner || q.owner === uid) return false;
       const sw = sharedWall(room, q);

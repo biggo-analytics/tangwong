@@ -218,7 +218,8 @@ it('the standing fans of the house are taken away once; a fan a person placed st
         LEGACY_BY,
       );
     const v = Number(sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'schema'").one().v);
-    sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(v - 1));
+    // back to before the fan step (the two after it, the under-house moves, run again and are idempotent)
+    sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(v - 3));
     (o as unknown as { migrate(): void }).migrate();
   });
   const fans = await rows(house, "WHERE item = 'legacy-fan'");

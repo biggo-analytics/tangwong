@@ -147,8 +147,6 @@ export const LEGACY_MAP2_V2_WIDE: readonly LegacyPiece[] = [
   { item: 'board-hos', x: 172, y: 306, game: 'hos', ensure: 'hos-1' },
   { item: 'board-makruk', x: 362, y: 306, game: 'makruk', ensure: 'mkr-1' },
   { item: 'board-chess', x: 446, y: 306, game: 'chess', ensure: 'chs-1' },
-  { item: 'legacy-fan', x: 470, y: 205 },
-  { item: 'legacy-fan', x: 342, y: 105 },
 ];
 
 /** The two migrations' lists of a map version, and everything they put in a house of that map. */

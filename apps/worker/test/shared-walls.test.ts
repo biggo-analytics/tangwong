@@ -2,7 +2,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { derive, type Layout, planById, planRoom, type SpaceServerMsg, TILE } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import type { SpaceDO } from '../src/space-do';
-import { type Client, clearLegacy, connect, inviteAndJoin, newHouse, signup } from './helpers';
+import { type Client, clearLegacy, connect, grant, inviteAndJoin, newHouse, signup } from './helpers';
 
 type M = SpaceServerMsg;
 type C = Client<M>;
@@ -228,7 +228,7 @@ async function owned() {
   const { a, house, ca } = await bare();
   const b = await signup('สมาชิก');
   await inviteAndJoin(a.cookie, b.cookie, house.id);
-  ca.send({ t: 'member.decor', uid: b.uid, on: true });
+  await grant(a.cookie, house.id, b.uid, ['build']);
   const cb = await connect<M>(`/api/houses/${house.id}/ws`, b.cookie);
   await cb.next('welcome');
   const X = await add(ca, 2, -28);
@@ -280,7 +280,7 @@ it('taking a plan back next to a room someone else owns is refused for a member 
   await ca.next('welcome');
   const cb = await connect<M>(`/api/houses/${house.id}/ws`, b.cookie);
   await cb.next('welcome');
-  ca.send({ t: 'member.decor', uid: b.uid, on: true });
+  await grant(a.cookie, house.id, b.uid, ['build']);
   ca.send({ t: 'room.unplan', plan: 'office-wing' });
   await ca.next('layout', (m) => m.did === 'room.del');
   await resetRate(house);

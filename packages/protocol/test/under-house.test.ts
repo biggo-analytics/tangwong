@@ -155,8 +155,8 @@ describe('the under-house migration plan', () => {
   });
 
   it('house pieces in the undo bin are moved with the rest, so an undo does not bring one back to the old floor', () => {
-    const bin = row('legacy-fan', 470, 205, LEGACY_BY);
-    expect(planUnderHouse([], [bin]).moves).toEqual([{ id: bin.id, x: 446, y: 205, why: 'seed' }]);
+    const bin = row('legacy-pok-set', 88, 240, LEGACY_BY);
+    expect(planUnderHouse([], [bin]).moves).toEqual([{ id: bin.id, x: 88, y: 232, why: 'seed' }]);
   });
 
   it('every new first-house piece is valid on the new floor, except those the whisper room keeps', () => {

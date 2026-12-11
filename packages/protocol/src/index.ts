@@ -32,8 +32,8 @@ export * from './pen';
 export * from './prefab';
 export * from './push';
 export * from './roles';
-export * from './wire';
 export * from './under-house';
+export * from './wire';
 
 /** Every JSON message carries `v`. Bump it on breaking changes; servers reject unknown versions. */
 export const PROTOCOL_VERSION = 1 as const;
