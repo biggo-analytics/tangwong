@@ -38,6 +38,15 @@ async function hearsMore(p: Page) {
   await expect.poll(() => heard(p), { timeout: 20_000 }).toBeGreaterThan(before + 0.0005);
 }
 
+/** Switch the mic on and wait until the page holds it (WebKit's fake capture can take well over 10 s on a busy CI machine). */
+async function micOn(p: Page) {
+  const btn = p.getByRole('button', { name: 'ไมค์', exact: true });
+  await expect(async () => {
+    if ((await btn.getAttribute('aria-pressed')) !== 'true') await btn.click();
+    await expect(btn).toHaveAttribute('aria-pressed', 'true', { timeout: 5_000 });
+  }).toPass({ timeout: 30_000 });
+}
+
 /** What another app does when it takes the device: the capture ends and the page is told. */
 const takeMicAway = (p: Page) =>
   p.evaluate(() => {
@@ -51,14 +60,14 @@ test('a mic taken away by another app is opened again, and the friend hears me a
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านไมค์หลุด');
   await recordMics(a);
-  await a.getByRole('button', { name: 'ไมค์', exact: true }).click();
-  await b.getByRole('button', { name: 'ไมค์', exact: true }).click();
-  await expect.poll(() => a.evaluate(() => (window as unknown as W).__mics.length)).toBe(1);
+  await micOn(a);
+  await micOn(b);
+  await expect.poll(() => a.evaluate(() => (window as unknown as W).__mics.length), { timeout: 30_000 }).toBe(1);
   await hearsMore(b);
 
   await takeMicAway(a);
   // the page opens the mic again by itself and sends the new track on the same connection
-  await expect.poll(() => a.evaluate(() => (window as unknown as W).__mics.length)).toBe(2);
+  await expect.poll(() => a.evaluate(() => (window as unknown as W).__mics.length), { timeout: 30_000 }).toBe(2);
   await expect(a.getByRole('button', { name: 'ไมค์', exact: true })).toHaveAttribute('aria-pressed', 'true');
   const sending = await a.evaluate(() => {
     const w = window as unknown as W;
@@ -80,9 +89,9 @@ test("the same while the friend's tab is hidden, and the voice check readout sho
   await a.reload();
   await expect(a.getByText('เชื่อมต่อแล้ว')).toBeVisible();
   await recordMics(a);
-  await a.getByRole('button', { name: 'ไมค์', exact: true }).click();
-  await b.getByRole('button', { name: 'ไมค์', exact: true }).click();
-  await expect.poll(() => a.evaluate(() => (window as unknown as W).__mics.length)).toBe(1);
+  await micOn(a);
+  await micOn(b);
+  await expect.poll(() => a.evaluate(() => (window as unknown as W).__mics.length), { timeout: 30_000 }).toBe(1);
   await hearsMore(b);
   await expect(a.locator('.voice-check')).toContainText('voice check');
   await expect(a.locator('.voice-check')).toContainText('connected');
@@ -94,7 +103,7 @@ test("the same while the friend's tab is hidden, and the voice check readout sho
     window.requestAnimationFrame = () => 0;
   });
   await takeMicAway(a);
-  await expect.poll(() => a.evaluate(() => (window as unknown as W).__mics.length)).toBe(2);
+  await expect.poll(() => a.evaluate(() => (window as unknown as W).__mics.length), { timeout: 30_000 }).toBe(2);
   await hearsMore(b);
   expect(errors.filter((e) => !/404|Failed to load resource/.test(e))).toEqual([]);
 });
