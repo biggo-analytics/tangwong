@@ -24,13 +24,13 @@ export const xoScreen = defineClientGame({
 });
 ```
 
-| Field           | Where it is used                                                                                                                                                                                                  |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `spot`          | `act` must match a game area in `GAME_AREAS` in `apps/web/src/art/art.js`. A new game should use `null` (see [creating-a-game.en.md](creating-a-game.en.md))                                                      |
-| `rules.Form`    | The form in the "จัดวง" (Manage tables) dialog and behind the gear button at the table (for the house owner and moderators). It gets `{ r, set }` (`RulesFormProps`), and `set` takes only the fields that changed |
-| `rules.lines`   | The read-only rules page (for members) and the notices when the rules change. Returns `[label, value][]`                                                                                                          |
-| `rules.summary` | The short line under the table's name in the list, e.g. `ชนะก่อน 2 กระดาน · ไม่ใช้ชิป` ("first to win 2 games · no chips")                                                                                            |
-| `rules.error`   | Optional. Checks before sending, shows under the form, and disables the save button (the server always checks again)                                                                                              |
+| Field           | Where it is used                                                                                                                                                                                                                            |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `spot`          | `act` must match a game area in `GAME_AREAS` in `apps/web/src/art/art.js`. A new game should use `null` (see [creating-a-game.en.md](creating-a-game.en.md))                                                                                |
+| `rules.Form`    | The form in the "จัดวง" (Manage tables) dialog and behind the gear button at the table (for the house owner and members with the `tables` permission). It gets `{ r, set }` (`RulesFormProps`), and `set` takes only the fields that changed |
+| `rules.lines`   | The read-only rules page (for members) and the notices when the rules change. Returns `[label, value][]`                                                                                                                                    |
+| `rules.summary` | The short line under the table's name in the list, e.g. `ชนะก่อน 2 กระดาน · ไม่ใช้ชิป` ("first to win 2 games · no chips")                                                                                                                      |
+| `rules.error`   | Optional. Checks before sending, shows under the form, and disables the save button (the server always checks again)                                                                                                                        |
 
 ## `GameTableProps`: what a screen receives
 

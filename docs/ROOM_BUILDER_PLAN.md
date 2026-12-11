@@ -32,7 +32,7 @@
 
 ## 0. สรุปสั้น
 
-ผู้เล่นที่มีสิทธิ์แต่งบ้าน (เจ้าของ, mod, สมาชิกที่มี flag "ให้แต่งบ้านได้") สร้างได้ 3 อย่าง:
+ผู้เล่นที่มีสิทธิ์ (เจ้าของบ้าน และสมาชิกที่บทบาทให้สิทธิ์ `build` สร้างและปรับห้อง ตาม [ADR 0023](adr/0023-house-roles-and-permissions.md)) สร้างได้ 3 อย่าง:
 
 1. ที่ดิน (land plot): สี่เหลี่ยมหญ้าที่ต่อจากแผนที่เดิม
 2. ห้อง (room): สี่เหลี่ยมบนที่ดิน ระบบวาดพื้นและกำแพงให้เอง
@@ -123,7 +123,7 @@ ALTER TABLE decor ADD COLUMN gone_with INTEGER;   -- ของแต่งที
 
 ### 1.7 Protocol messages (valibot, ทุก field ใหม่ optional)
 
-Client → server (สิทธิ์ `canDecorate`, `space-do.ts:614`):
+Client → server (สิทธิ์ `build` ตามบทบาทของบ้าน ตรวจใน `layoutMessage` ของ `space-do.ts`):
 
 ```
 land.add     {x,y,w,h}
@@ -157,7 +157,7 @@ error: code 'layout_invalid' + optional reason ('overlap'|'no_land'|'too_small'|
 - `validateOp(layout, decor, op) -> {ok:true, next} | {ok:false, reason}`
 - `deriveFloorMask`, `deriveWalls`, `deriveDoors` (หัวข้อ 2) เพื่อให้เว็บใช้ฟังก์ชันเดียวกัน
 
-ข้อตรวจ: สิทธิ์ (canDecorate) ขนาดและช่วงเลข จำนวนสูงสุด ที่ดินต้องต่อกัน ห้ามซ้อน LEGACY/ห้อง/ทางเดิน footprint อยู่ในที่ดิน ย่อ/ย้ายห้องแล้วของแต่งที่อยู่ข้างในต้องยังอยู่ในพื้นห้อง (ย้าย = ของย้ายตามอยู่แล้ว) ถ้าไม่ผ่านตอบ `has_decor` ลบแปลงที่ดินที่มีของอยู่ไม่ได้ rate limit ต่อ uid
+ข้อตรวจ: สิทธิ์ (`build`) ขนาดและช่วงเลข จำนวนสูงสุด ที่ดินต้องต่อกัน ห้ามซ้อน LEGACY/ห้อง/ทางเดิน footprint อยู่ในที่ดิน ย่อ/ย้ายห้องแล้วของแต่งที่อยู่ข้างในต้องยังอยู่ในพื้นห้อง (ย้าย = ของย้ายตามอยู่แล้ว) ถ้าไม่ผ่านตอบ `has_decor` ลบแปลงที่ดินที่มีของอยู่ไม่ได้ rate limit ต่อ uid
 
 หมายเหตุสำคัญ: ตำแหน่งคนเป็น client-authoritative (server ไม่เช็คกำแพง) การชนจึงอยู่ฝั่ง client เท่านั้น server ไม่ต้องรู้เรื่องกำแพง ลดงานฝั่ง worker มาก
 
@@ -439,33 +439,33 @@ Phase 3 (ถ้าต้องการ "ห้องปิดเสียง"):
 
 ## ภาคผนวก: จุดเชื่อมโค้ด (file:line)
 
-| เรื่อง                        | ที่                                                                     |
-| --------------------------- | --------------------------------------------------------------------- |
-| ขนาดโลก, พื้นบ้าน              | `apps/web/src/art/art.js:266`                                         |
-| `grass()`, `dirtPath()`     | `art.js:300`, `art.js:307`                                            |
-| `buildStatic()`, `STATIC`   | `art.js:315`, `art.js:406`                                            |
-| `MEET`, `SPOTS`             | `art.js:386`, `art.js:390`                                            |
-| `SOLIDS`                    | `art.js:443` (ต่อท้ายที่ 463, 469)                                        |
-| `ZONES`, `LABELS`           | `art.js:445`, `art.js:455`                                            |
-| export ของ art              | `art.js:503`                                                          |
-| `hits()`                    | `engine.ts:899`                                                       |
-| `validAt()`                 | `engine.ts:1233`                                                      |
-| `zoneAt()`                  | `engine.ts:1334`                                                      |
-| click-to-walk clamp         | `engine.ts:717`                                                       |
-| กล้อง/pan                    | `engine.ts:1615-1623`                                                 |
-| วาด STATIC และ y-sort       | `engine.ts:1645`, `engine.ts:1663-1700`                               |
-| `setDecorMode`              | `engine.ts:986`                                                       |
-| `PRIVATE_ZONES`             | `engine.ts:60`, `space-do.ts:100,142`                                 |
-| MIGRATIONS, migrate         | `space-do.ts:193`, `space-do.ts:245`                                  |
-| `canDecorate`               | `space-do.ts:614`                                                     |
-| welcome                     | `space-do.ts:1133-1142`                                               |
-| decor.add/move/set/del      | `space-do.ts:1345-1415`                                               |
-| rate limit                  | `space-do.ts:1255-1262`                                               |
-| schemas decor               | `packages/protocol/src/index.ts:109-198`, server msgs `:534,582`      |
-| ปุ่มแต่งบ้าน, flag "ให้แต่งบ้านได้" | `ui/House.tsx:985-995`, `ui/House.tsx:1902`                           |
-| Decorate panel              | `ui/Decorate.tsx`                                                     |
-| pipeline atlas              | `scripts/decor.mjs`, `scripts/decor-catalog.mjs`, `scripts/icons.mjs` |
-| ตัวอย่าง e2e                  | `apps/web/e2e/decor.spec.ts`, `helpers.ts` (`twoInHouse`)             |
+| เรื่อง                      | ที่                                                                     |
+| ------------------------- | --------------------------------------------------------------------- |
+| ขนาดโลก, พื้นบ้าน            | `apps/web/src/art/art.js:266`                                         |
+| `grass()`, `dirtPath()`   | `art.js:300`, `art.js:307`                                            |
+| `buildStatic()`, `STATIC` | `art.js:315`, `art.js:406`                                            |
+| `MEET`, `SPOTS`           | `art.js:386`, `art.js:390`                                            |
+| `SOLIDS`                  | `art.js:443` (ต่อท้ายที่ 463, 469)                                        |
+| `ZONES`, `LABELS`         | `art.js:445`, `art.js:455`                                            |
+| export ของ art            | `art.js:503`                                                          |
+| `hits()`                  | `engine.ts:899`                                                       |
+| `validAt()`               | `engine.ts:1233`                                                      |
+| `zoneAt()`                | `engine.ts:1334`                                                      |
+| click-to-walk clamp       | `engine.ts:717`                                                       |
+| กล้อง/pan                  | `engine.ts:1615-1623`                                                 |
+| วาด STATIC และ y-sort     | `engine.ts:1645`, `engine.ts:1663-1700`                               |
+| `setDecorMode`            | `engine.ts:986`                                                       |
+| `PRIVATE_ZONES`           | `engine.ts:60`, `space-do.ts:100,142`                                 |
+| MIGRATIONS, migrate       | `space-do.ts:193`, `space-do.ts:245`                                  |
+| `canDecorate`             | `canDecorate` ใน `space-do.ts` (สิทธิ์ `decor` ตามบทบาทของบ้าน)           |
+| welcome                   | `space-do.ts:1133-1142`                                               |
+| decor.add/move/set/del    | `space-do.ts:1345-1415`                                               |
+| rate limit                | `space-do.ts:1255-1262`                                               |
+| schemas decor             | `packages/protocol/src/index.ts:109-198`, server msgs `:534,582`      |
+| ปุ่มแต่งบ้าน, การให้บทบาท      | `ui/House.tsx`, `ui/Members.tsx`, `ui/RolesPanel.tsx`                 |
+| Decorate panel            | `ui/Decorate.tsx`                                                     |
+| pipeline atlas            | `scripts/decor.mjs`, `scripts/decor-catalog.mjs`, `scripts/icons.mjs` |
+| ตัวอย่าง e2e                | `apps/web/e2e/decor.spec.ts`, `helpers.ts` (`twoInHouse`)             |
 
 ---
 

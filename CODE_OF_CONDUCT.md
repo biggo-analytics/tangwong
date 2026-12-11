@@ -41,7 +41,7 @@ GitHub Discussions and security advisories of
 [`biggo-analytics/tangwong`](https://github.com/biggo-analytics/tangwong). It also applies when a person represents
 the project in other places, for example when they speak for the project at an event or post as the project.
 
-What happens inside a house in the TangWong app is managed by that house's owner and moderators. To report content in
+What happens inside a house in the TangWong app is managed by that house's owner and the members they give roles to. To report content in
 the app that breaks the law, write to the address below.
 
 ### Reporting
@@ -112,7 +112,7 @@ inspired by Mozilla's code of conduct enforcement ladder.
 
 หลักปฏิบัตินี้ใช้กับทุกพื้นที่ของโครงการ ได้แก่ issue, pull request, review, comment, commit message, GitHub Discussions และ security advisory ของ [`biggo-analytics/tangwong`](https://github.com/biggo-analytics/tangwong) รวมถึงเมื่อบุคคลเป็นตัวแทนของโครงการในที่อื่น เช่น พูดในนามโครงการในงานสัมมนา หรือโพสต์ในนามโครงการ
 
-สิ่งที่เกิดขึ้นภายในบ้านในแอปตั้งวงอยู่ในความดูแลของเจ้าของบ้านและผู้ช่วยดูแลบ้านนั้น หากต้องการแจ้งเนื้อหาในแอปที่ผิดกฎหมาย ให้ติดต่ออีเมลด้านล่าง
+สิ่งที่เกิดขึ้นภายในบ้านในแอปตั้งวงอยู่ในความดูแลของเจ้าของบ้านและสมาชิกที่เจ้าของบ้านมอบบทบาทให้ หากต้องการแจ้งเนื้อหาในแอปที่ผิดกฎหมาย ให้ติดต่ออีเมลด้านล่าง
 
 ### การแจ้งเรื่อง
 

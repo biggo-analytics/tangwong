@@ -16,15 +16,20 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 - Tests for TURN credentials (`apps/worker/src/ice.ts`) and the LINE API calls.
 - A documentation index (`docs/README.md`), an ADR index with a template (`docs/adr/README.md`) and this changelog.
 - Placeholder art for people without access to the private art: `art.manifest` lists every image with its size, and `pnpm art --placeholders` draws a plain stand-in for each, so the web client builds and every test runs (ADR 0022). CI for a pull request from a fork uses them instead of failing, and the dev container falls back to them.
+- A voice check readout for finding out why someone cannot hear someone. Open a house with `?voicecheck=1` (remembered in that browser; `?voicecheck=0` turns it off) to see, for each voice link, its state, the bytes and sound received, whether the speaker is playing, and what your own mic is doing. Nobody else sees it.
 
 ### Changed
 
+- House roles replace the moderator role. The owner makes roles, each with a name, a colour and any of nine permissions (decorate, build rooms, manage tables, look after desks, chat and the board, see every private chat room, ask people to leave, give roles to others), and a member may hold several roles and gets all of their permissions. Existing houses get two roles, ผู้ช่วยดูแล (every permission but giving roles) and ช่างตกแต่ง (decorate): moderators move to the first and members allowed to decorate to the second. Only the owner links a LINE group now ([ADR 0023](docs/adr/0023-house-roles-and-permissions.md)). The members dialog has tabs for members, roles and house settings, and permission changes reach everyone at once.
+- A poke rings like a call (a repeating two-tone ring for up to 12 seconds) until it is answered or you touch the page, instead of a single chime that was easy to miss.
+- Throwing an item no longer plays a whoosh and a splat. A quiet bell plays once when the item lands.
+- When more people are in voice range than the link limit, links that already work are kept ahead of someone a step nearer, so who you hear does not flip back and forth as people move.
 - BigGo Analytics is named as the copyright holder, and `info@biggo-analytics.com` is given as a contact for conduct and security reports.
 - `.gitignore` ignores every image type in every folder.
 - `SECURITY.md` states that only the latest `main` receives fixes.
 - `scripts/github-setup.sh` sets the default branch to `main` and checks that `ART_DEPLOY_KEY` is set for Actions and Dependabot.
 - The preview smoke test waits until the preview serves the new build.
-- The documentation was brought in line with the current code, and missing guides were added.
+- The documentation was brought in line with the current code, and missing guides were added. It also describes house roles in place of moderators.
 
 ### Removed
 
@@ -33,6 +38,13 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 
 ### Fixed
 
+- Voice comes back by itself, without reloading the page:
+  - A mic taken away by another app, a headset or an unplugged device is opened again, and the new track goes to everyone you are linked to. If the chosen mic is gone, the computer's default mic is used. An audio context the system suspended (the mic's level meter and effect run in it) is resumed.
+  - A friend's voice that the system paused (a phone call, another app taking the speakers, a locked phone) plays again.
+  - The relay (TURN) passwords are fetched again every two hours and when you come back to the page, so a long session can still rebuild a dropped link.
+- The red hang-up button had red text on a red background. It is readable now.
+- A browser tab that was duplicated gets its own tab id, so the house no longer drops each copy as the other's ghost.
+- The person card stays inside the map and above the dock, and scrolls when it is too tall.
 - The `label` workflow runs again. It used `pull_request_target`, which GitHub blocks by default in public repositories since 2026-12-02, so every run ended in `startup_failure`. It now runs on `pull_request` and labels pull requests from branches in this repository; maintainers label pull requests from forks by hand.
 - The preview workflow retries GitHub's API when it posts the preview link, and warns instead of failing when the API does not answer. The preview itself is already deployed and tested by then.
 - Internal infrastructure details and a private prototype link were removed from `DEVLOG.md`.
