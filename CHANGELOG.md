@@ -30,6 +30,7 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 - `scripts/github-setup.sh` sets the default branch to `main` and checks that `ART_DEPLOY_KEY` is set for Actions and Dependabot.
 - The preview smoke test waits until the preview serves the new build.
 - The documentation was brought in line with the current code, and missing guides were added. It also describes house roles in place of moderators.
+- The house takes less of the browser's CPU. An idle map looks at its picture about half as often as the screen refreshes instead of on every frame, and paints only when something on it changed; a map hidden under a game table, the online meeting or the house call's big view is painted at most once a second; and the work done for every piece of furniture on every frame is now done once per change of the furniture. The "talking" bars in the people list and two progress bars are moved by the compositor, where they used to make the browser lay the page out on every frame. The screens that show who is talking are drawn again only when someone starts or stops, not with every reading of the mic, and a friend whose mic is off is listened for once a second instead of ten times.
 
 ### Removed
 

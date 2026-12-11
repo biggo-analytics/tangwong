@@ -2,7 +2,7 @@ import { batch, computed, effect, untracked, useComputed, useSignal } from '@pre
 import { currentTurn, MEET_ZONE, type MeetView, nextDaily } from '@tangwong/meeting';
 import type { HouseView, Member, Status, TableSummary, ThrowItem } from '@tangwong/protocol';
 import { EMOTES, isMeetRoomZone, isRoomZone, POKE_GAP_MS, roomVoiceLabel, roomZone } from '@tangwong/protocol';
-import { Fragment } from 'preact';
+import { type ComponentChildren, Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import * as A from '../art/art.js';
 import { DECOR_BY_ID } from '../art/decor';
@@ -307,6 +307,14 @@ const HOUSE_ERRORS: Record<string, string> = {
 };
 
 /** Whatever game the table belongs to, drawn by that game's own screen. */
+/**
+ * One row of the people list. Who is talking changes several times a second while a conversation goes on; read in here,
+ * only that person's row is drawn again and not the whole house screen around it.
+ */
+function TalkRow(p: { talking: () => boolean; row: (talking: boolean) => ComponentChildren }) {
+  return <>{p.row(p.talking())}</>;
+}
+
 function GameScreen(p: {
   table: string;
   houseId: string;
@@ -332,7 +340,7 @@ function HouseShell({ view }: { view: HouseView }) {
     const media = new LocalMedia();
     const mesh = new Mesh(house, media);
     // the house music goes quieter for me while my mic is on and someone (me included) is talking
-    const talking = computed(() => media.mic.value && (media.level.value > 0.08 || mesh.speaking.value.size > 0));
+    const talking = computed(() => media.mic.value && (media.loud.value || mesh.speaking.value.size > 0));
     const music = new MusicPlayer(house, talking);
     return { house, media, mesh, music };
   }, [view.id]);
@@ -345,7 +353,7 @@ function HouseShell({ view }: { view: HouseView }) {
     house.myDesk.value > 0 && status.value !== 'focus' && status.value !== 'meeting' ? 'work' : status.value,
   );
   /** I am talking to someone right now (the same test as the green ring on my own map tile). */
-  const meTalking = useComputed(() => mesh.remote.value.size > 0 && media.mic.value && media.level.value > 0.08);
+  const meTalking = useComputed(() => mesh.remote.value.size > 0 && media.mic.value && media.loud.value);
   /** The desk card (a tapped office chair) and where it was tapped. */
   const deskCard = useSignal<{ chair: number; x: number; y: number } | null>(null);
   /** The card of a tapped room name plate, and where it was tapped. */
@@ -1303,6 +1311,14 @@ function HouseShell({ view }: { view: HouseView }) {
 
   // "who is talking" rings are measured in the meeting room and while a game table screen is open
   const tableOpen = !!table.value;
+  // Under a full-screen view (a game table, the online meeting, the house call's big view) nobody sees the map: the engine
+  // keeps walking, hearing and the doors going and paints only now and then. (Asked of the page itself, after it changed,
+  // so the map is never slowed down while anything of it shows.)
+  const meetingOpen = inMeeting && meetMode.value === 'online';
+  const callBig = callOpen.value;
+  useEffect(() => {
+    world?.setCovered((tableOpen || callBig || meetingOpen) && !!document.querySelector('.tview, .world > .call'));
+  }, [world, tableOpen, callBig, meetingOpen]);
   /** What the pop-out mini window shows: my mic, who is here, the house name. */
   const pipProps = () => ({ house, media, mesh, self, houseName: house.house.value?.name ?? view.name });
   // and while the pop-out mini window shows the faces
@@ -1334,7 +1350,7 @@ function HouseShell({ view }: { view: HouseView }) {
       mic: media.mic,
       toggleMic: () => void media.setMic(!media.mic.value),
       stateOf: (uid) => {
-        if (uid === self.uid) return !media.mic.value ? 'muted' : media.level.value > 0.08 ? 'talk' : 'idle';
+        if (uid === self.uid) return !media.mic.value ? 'muted' : media.loud.value ? 'talk' : 'idle';
         const peer = house.roster.value.find((x) => x.uid === uid);
         if (!peer) return 'idle';
         if (!peer.mic) return 'muted';
@@ -1395,63 +1411,72 @@ function HouseShell({ view }: { view: HouseView }) {
   const roomPeople = (zid: string, people: typeof ents) => (
     <ul class="people">
       {roomOf(zone.id) === zid && (
-        <li class={`person${meTalking.value ? ' talking' : ''}`}>
-          <Portrait pid={myPid} />
-          <div class="pinfo">
-            <b>
-              {self.name}
-              <em>คุณ</em>
-              {media.fx.value && <FxBadge fx={media.fx.value} />}
-            </b>
-            <span>
-              {meTalking.value ? 'กำลังพูด' : label.value || STATUS_TEXT[shownStatus.value]}
-              {spotOf(zone.id) ? ` · ${spotOf(zone.id)}` : ''}
-            </span>
-          </div>
-          <span class="sdot" style={{ background: STATUS_HEX[shownStatus.value] }} />
-        </li>
-      )}
-      {people.map((e) => {
-        const talking = e.mic && mesh.speaking.value.has(e.sid);
-        return (
-          <li class={`person${talking ? ' talking' : ''}`} key={e.sid}>
-            <button
-              type="button"
-              class="person-btn"
-              onClick={(ev) => {
-                const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
-                person.value = { sid: e.sid, x: r.right, y: r.top };
-              }}
-            >
-              <Portrait pid={ensurePerson(e.uid, e.name, e.look)} />
+        <TalkRow
+          talking={() => meTalking.value}
+          row={(talking) => (
+            <li class={`person${talking ? ' talking' : ''}`}>
+              <Portrait pid={myPid} />
               <div class="pinfo">
                 <b>
-                  {e.name}
-                  {roleLabel(house, e.uid, 'เจ้าของ') && <em>{roleLabel(house, e.uid, 'เจ้าของ')}</em>}
-                  {e.fx && <FxBadge fx={e.fx} />}
+                  {self.name}
+                  <em>คุณ</em>
+                  {media.fx.value && <FxBadge fx={media.fx.value} />}
                 </b>
                 <span>
-                  {talking ? 'กำลังพูด' : e.label || (STATUS_TEXT[e.status] ?? '')}
-                  {e.call ? ' · ในคอล' : ''}
-                  {spotOf(e.zone) ? ` · ${spotOf(e.zone)}` : ''}
+                  {talking ? 'กำลังพูด' : label.value || STATUS_TEXT[shownStatus.value]}
+                  {spotOf(zone.id) ? ` · ${spotOf(zone.id)}` : ''}
                 </span>
               </div>
-            </button>
-            <span class={`pstat ${e.mic ? '' : 'off'}`} title={talking ? 'กำลังพูด' : e.mic ? 'เปิดไมค์' : 'ปิดไมค์'}>
-              {talking ? (
-                <span class="talk-bars" aria-hidden="true">
-                  <i />
-                  <i />
-                  <i />
-                </span>
-              ) : (
-                <Icon name={e.mic ? 'mic' : 'micOff'} />
-              )}
-            </span>
-          </li>
-        );
-      })}
+              <span class="sdot" style={{ background: STATUS_HEX[shownStatus.value] }} />
+            </li>
+          )}
+        />
+      )}
+      {people.map((e) => (
+        <TalkRow
+          key={e.sid}
+          talking={() => e.mic && mesh.speaking.value.has(e.sid)}
+          row={(talking) => personRow(e, talking)}
+        />
+      ))}
     </ul>
+  );
+  const personRow = (e: (typeof ents)[number], talking: boolean) => (
+    <li class={`person${talking ? ' talking' : ''}`}>
+      <button
+        type="button"
+        class="person-btn"
+        onClick={(ev) => {
+          const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+          person.value = { sid: e.sid, x: r.right, y: r.top };
+        }}
+      >
+        <Portrait pid={ensurePerson(e.uid, e.name, e.look)} />
+        <div class="pinfo">
+          <b>
+            {e.name}
+            {roleLabel(house, e.uid, 'เจ้าของ') && <em>{roleLabel(house, e.uid, 'เจ้าของ')}</em>}
+            {e.fx && <FxBadge fx={e.fx} />}
+          </b>
+          <span>
+            {talking ? 'กำลังพูด' : e.label || (STATUS_TEXT[e.status] ?? '')}
+            {e.call ? ' · ในคอล' : ''}
+            {spotOf(e.zone) ? ` · ${spotOf(e.zone)}` : ''}
+          </span>
+        </div>
+      </button>
+      <span class={`pstat ${e.mic ? '' : 'off'}`} title={talking ? 'กำลังพูด' : e.mic ? 'เปิดไมค์' : 'ปิดไมค์'}>
+        {talking ? (
+          <span class="talk-bars" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+        ) : (
+          <Icon name={e.mic ? 'mic' : 'micOff'} />
+        )}
+      </span>
+    </li>
   );
 
   /** One row of the room list: the meeting room, a built room, a game table, or a spot of the first house. */

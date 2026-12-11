@@ -254,6 +254,8 @@ export class HouseSession {
   onRoomKnock?: () => void;
   /** I walked into a locked room without a pass and the house sent me back. */
   onRoomDenied?: (room: number) => void;
+  /** Any message from the house was handled (the map's idle frame loop looks at once instead of at its next turn). */
+  onTraffic?: () => void;
   /** The house said no to an ownership change or a knock: the code (and seconds to wait). */
   onOwnError?: (code: string, reason?: string) => void;
   /** The house's roles, and the ids of the roles each member holds (members with none are left out). */
@@ -433,6 +435,7 @@ export class HouseSession {
       if (e.data === 'pong') return;
       if (typeof e.data === 'string') this.handle(JSON.parse(e.data) as SpaceServerMsg);
       else this.relay(e.data as ArrayBuffer);
+      this.onTraffic?.();
     };
     ws.onclose = (e) => {
       if (this.ws !== ws) return;

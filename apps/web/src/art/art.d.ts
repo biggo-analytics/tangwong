@@ -112,6 +112,10 @@ export function setPerson(
 export function shade(hex: string, k: number): string;
 export function hashStr(s: string): number;
 export const TV: { on: boolean; cv: HTMLCanvasElement | HTMLVideoElement | null };
+/** A string that changes exactly when the TV's idle screen does (now: the frame time); null while it shows a moving picture. */
+export function tvKey(now: number): string | null;
+/** The numbers the TV's idle screen is drawn from at a time (the old TV, or the LimeZu one): the scan row, the dots' x, the white dot's offsets. */
+export function tvPic(now: number, old: boolean): number[];
 /** How far left of the first house the TV corner stands (live: changes with the map version). */
 export const TVX: number;
 export const WW: number;

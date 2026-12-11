@@ -24,6 +24,10 @@ class FakePC {
   energy = 0;
   /** How often the (synchronous, costly) packet level was read. */
   syncCalls = 0;
+  /** How often the receiver's stats were read, how often the whole report was walked, and a wait before a read answers. */
+  statsCalls = 0;
+  walks = 0;
+  statsDelay = 0;
   private tx: unknown[] = [];
   constructor() {
     FakePC.all.push(this);
@@ -37,7 +41,20 @@ class FakePC {
           this.syncCalls++;
           return [];
         },
-        getStats: async () => new Map([['in', { type: 'inbound-rtp', totalAudioEnergy: this.energy }]]),
+        getStats: async () => {
+          this.statsCalls++;
+          if (this.statsDelay) await new Promise((r) => setTimeout(r, this.statsDelay));
+          const report = new Map<string, unknown>([
+            ['codec', { type: 'codec' }],
+            ['in', { type: 'inbound-rtp', totalAudioEnergy: this.energy }],
+          ]);
+          const walk = report.forEach.bind(report);
+          report.forEach = (f) => {
+            this.walks++;
+            walk(f);
+          };
+          return report;
+        },
       },
     });
   }
@@ -71,8 +88,11 @@ class FakePC {
 
 function setup(mySid: number) {
   const sent: OutMsg[] = [];
+  /** What the house knows of each peer (the mesh asks whether their mic is on); nobody listed by default. */
+  const peers = new Map<number, { mic: boolean }>();
   const house = {
     sid: signal(mySid),
+    peer: (sid: number) => peers.get(sid),
     send: (m: OutMsg) => sent.push(m),
     onRtc: undefined as ((from: number, data: RtcSignal) => void) | undefined,
     onLeave: undefined as ((sid: number) => void) | undefined,
@@ -88,7 +108,7 @@ function setup(mySid: number) {
     house.onRtc!(from, data);
     await new Promise((r) => setTimeout(r, 0));
   };
-  return { mesh, sent, signalFrom, house, media };
+  return { mesh, sent, signalFrom, house, media, peers };
 }
 
 beforeEach(() => {
@@ -187,6 +207,91 @@ describe('Mesh: level polling cost', () => {
     // 30 polls in 3 s, a packet look every 450 ms
     expect(FakePC.all[0]!.syncCalls).toBeGreaterThanOrEqual(5);
     expect(FakePC.all[0]!.syncCalls).toBeLessThanOrEqual(8);
+  });
+
+  it('looks at someone whose mic is off only once a second, after the end of their last words has come in', async () => {
+    const { mesh, peers } = setup(1);
+    peers.set(2, { mic: true });
+    mesh.update(new Set([2]), new Set([2]));
+    mesh.watchLevels(true);
+    await vi.advanceTimersByTimeAsync(300);
+    const pc = FakePC.all[0]!;
+    expect(pc.statsCalls).toBe(3);
+
+    // the house says "mic off" while the last syllable is still on its way: it is heard at the normal pace
+    peers.set(2, { mic: false });
+    pc.energy = 0.0002;
+    await vi.advanceTimersByTimeAsync(100);
+    expect([...mesh.speaking.value]).toEqual([2]);
+    await vi.advanceTimersByTimeAsync(1400);
+    expect(pc.statsCalls).toBe(3 + 15);
+    expect(mesh.speaking.value.size).toBe(0);
+
+    // from then on: a look a second, and no packet level at all
+    const sync = pc.syncCalls;
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(FakePC.all).toHaveLength(1);
+    expect(pc.statsCalls).toBe(3 + 15 + 2);
+    expect(pc.syncCalls).toBe(sync);
+    expect(mesh.speaking.value.size).toBe(0);
+
+    // the mic comes back on and a short word arrives before the next look: it counts against one look ago, as before
+    peers.set(2, { mic: true });
+    pc.energy += 0.0002;
+    await vi.advanceTimersByTimeAsync(100);
+    expect([...mesh.speaking.value]).toEqual([2]);
+    mesh.watchLevels(false);
+  });
+
+  it('still hears someone the house wrongly says is muted (their tab is hidden), and then measures them as usual', async () => {
+    const { mesh, peers } = setup(1);
+    peers.set(2, { mic: false });
+    mesh.update(new Set([2]), new Set([2]));
+    mesh.watchLevels(true);
+    await vi.advanceTimersByTimeAsync(2500);
+    const pc = FakePC.all[0]!;
+    expect(mesh.speaking.value.size).toBe(0);
+    const calls = pc.statsCalls;
+
+    // they talk: the next rare look, within a second, hears it ...
+    pc.energy = 0.01;
+    let waited = 0;
+    while (!mesh.speaking.value.has(2) && waited < 1000) {
+      await vi.advanceTimersByTimeAsync(100);
+      waited += 100;
+    }
+    expect([...mesh.speaking.value]).toEqual([2]);
+    expect(pc.statsCalls - calls).toBe(1);
+    // ... and from then on they are read ten times a second again
+    const then = pc.statsCalls;
+    pc.energy = 0.02;
+    await vi.advanceTimersByTimeAsync(500);
+    expect(pc.statsCalls - then).toBe(5);
+    expect([...mesh.speaking.value]).toEqual([2]);
+    mesh.watchLevels(false);
+  });
+
+  it('waits for a slow stats read instead of starting another on top of it', async () => {
+    const { mesh } = setup(1);
+    mesh.update(new Set([2]), new Set([2]));
+    const pc = FakePC.all[0]!;
+    pc.statsDelay = 350;
+    mesh.watchLevels(true);
+    await vi.advanceTimersByTimeAsync(1000);
+    mesh.watchLevels(false);
+    // a read takes 350 ms: looks at 100, 500 and 900 ms start one, the looks in between find one under way
+    expect(pc.statsCalls).toBe(3);
+  });
+
+  it('asks the report for the audio entry by the id it had last time, and walks it again only when that id is gone', async () => {
+    const { mesh } = setup(1);
+    mesh.update(new Set([2]), new Set([2]));
+    const pc = FakePC.all[0]!;
+    mesh.watchLevels(true);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(pc.statsCalls).toBe(10);
+    expect(pc.walks).toBe(1);
+    mesh.watchLevels(false);
   });
 });
 

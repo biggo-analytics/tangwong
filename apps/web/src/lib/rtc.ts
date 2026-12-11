@@ -40,6 +40,13 @@ interface Link {
   connectTimer?: ReturnType<typeof setTimeout>;
   /** Set while the link is down and a rebuild is waiting (see {@link Mesh.watchDown}). */
   downTimer?: ReturnType<typeof setTimeout>;
+  /** A read of the receiver's stats is under way (the next look waits for it), and the id of its inbound audio entry. */
+  reading?: boolean;
+  inboundId?: string;
+  /** Since when the house says their mic is off, when they were last looked at meanwhile, and whether sound came all the same. */
+  mutedAt?: number;
+  mutedLook?: number;
+  heardMuted?: boolean;
 }
 
 /** A peer stays "talking" this long after the last loud sample (voice comes in bursts; the ring should not blink). */
@@ -49,6 +56,14 @@ const LOUD_LEVEL = 0.03;
 /** How often incoming voice levels are looked at, and how often of those the (costly, synchronous) packet level too. */
 const LEVEL_POLL_MS = 100;
 const PACKET_LOOK_MS = 450;
+/**
+ * Someone whose mic is off sends silence, and a stats read ten times a second per such link is not free. Once the house
+ * has said "mic off" for MUTED_GRACE_MS (the end of their last words is still arriving until then) they are looked at
+ * only every MUTED_LOOK_MS. That look is kept because the house's word can be out of date (a mic turned on from the
+ * mini window while their tab is hidden reaches us late): sound heard then puts them back on the normal pace.
+ */
+const MUTED_GRACE_MS = 1500;
+const MUTED_LOOK_MS = 1000;
 
 export interface RemoteMedia {
   cam: MediaStream | null;
@@ -254,8 +269,26 @@ export class Mesh {
     const lookAtPacket = t - this.lastPacketLook >= PACKET_LOOK_MS;
     if (lookAtPacket) this.lastPacketLook = t;
     for (const l of this.links.values()) {
+      // someone whose mic is off is looked at rarely (see MUTED_LOOK_MS)
+      let rare = false;
+      if (this.house.peer?.(l.sid)?.mic === false) {
+        l.mutedAt ??= t;
+        rare = !l.heardMuted && t - l.mutedAt >= MUTED_GRACE_MS;
+        if (rare) {
+          if (t - (l.mutedLook ?? 0) < MUTED_LOOK_MS) continue;
+          l.mutedLook = t;
+        }
+      } else if (l.mutedAt !== undefined) {
+        // their mic is on again: what arrives from now on is compared with one look ago, as if no look had been left out
+        // (silence adds no energy, so the amount kept from the last rare look is still theirs)
+        const kept = this.energy.get(l.sid);
+        if (kept && !l.heardMuted) kept.at = Math.max(kept.at, t - LEVEL_POLL_MS);
+        l.mutedAt = undefined;
+        l.mutedLook = undefined;
+        l.heardMuted = false;
+      }
       const rx = l.pc.getTransceivers()[0]?.receiver;
-      if (lookAtPacket) {
+      if (lookAtPacket && !rare) {
         try {
           // RTP contributing sources carry the latest audio level (0..1) without a stats round trip
           const level = rx?.getSynchronizationSources?.()[0]?.audioLevel ?? 0;
@@ -264,28 +297,46 @@ export class Mesh {
           // not supported: no rings
         }
       }
-      void this.readEnergy(l, rx, t);
+      if (!l.reading) void this.readEnergy(l, rx, t, rare);
     }
     this.publishSpeaking(t);
   }
 
   /** Sound that arrived since the last look counts as loud (mean power above a level of {@link LOUD_LEVEL}). */
-  private async readEnergy(l: Link, rx: RTCRtpReceiver | undefined, t: number) {
+  private async readEnergy(l: Link, rx: RTCRtpReceiver | undefined, t: number, rare = false) {
     if (!rx?.getStats) return;
+    l.reading = true;
     try {
+      const report = await rx.getStats();
       let energy: number | undefined;
-      (await rx.getStats()).forEach((r) => {
-        if (r.type === 'inbound-rtp' && typeof r.totalAudioEnergy === 'number') energy = r.totalAudioEnergy;
-      });
+      // the entry is asked for by the id it had last time: walking the whole report builds an object for every entry in it
+      const known =
+        l.inboundId === undefined ? undefined : (report as unknown as Map<string, RTCStats>).get(l.inboundId);
+      const energyOf = (r: RTCStats | undefined) => {
+        const e = r?.type === 'inbound-rtp' ? (r as { totalAudioEnergy?: unknown }).totalAudioEnergy : undefined;
+        return typeof e === 'number' ? e : undefined;
+      };
+      energy = energyOf(known);
+      if (energy === undefined)
+        report.forEach((r: RTCStats, id: string) => {
+          const e = energyOf(r);
+          if (e === undefined) return;
+          energy = e;
+          l.inboundId = id;
+        });
       if (energy === undefined) return;
       const before = this.energy.get(l.sid);
       this.energy.set(l.sid, { at: t, value: energy });
       if (before && energy - before.value > LOUD_LEVEL ** 2 * ((t - before.at) / 1000)) {
         this.loudAt.set(l.sid, t);
+        // (heard although the house says their mic is off: they are measured like everyone else until it says otherwise)
+        if (rare) l.heardMuted = true;
         this.publishSpeaking(Date.now());
       }
     } catch {
       // not supported: the level above still works
+    } finally {
+      l.reading = false;
     }
   }
 
