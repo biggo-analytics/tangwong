@@ -89,6 +89,8 @@ test('poke: B hears the chime and sees the card even in focus mode, taps คุ�
   const card = b.locator('.pokebar');
   await expect(card).toContainText('ต้น อยากคุยด้วย');
   await expect(b.locator('body')).toHaveAttribute('data-last-sfx', 'chime');
+  // the call keeps ringing (a repeating ringtone) until B answers
+  await expect(b.locator('body')).toHaveAttribute('data-ringing', '1');
 
   // a second poke within 30 s is refused (client message and the server's rule agree)
   await a.locator('.person-btn', { hasText: 'แพรว' }).click();
@@ -99,6 +101,7 @@ test('poke: B hears the chime and sees the card even in focus mode, taps คุ�
   // one tap: the talk starts (A auto-accepts because A called)
   await card.getByRole('button', { name: 'คุยเลย' }).click();
   await expect(card).toHaveCount(0);
+  await expect(b.locator('body')).not.toHaveAttribute('data-ringing', '1');
   await expect(a.locator('.talkbar', { hasText: 'คุยส่วนตัวกับ แพรว' })).toBeVisible();
   await expect(b.locator('.talkbar', { hasText: 'คุยส่วนตัวกับ ต้น' })).toBeVisible();
   await expect(b.locator('#wc')).toHaveAttribute('data-hearing', /^\d+$/);

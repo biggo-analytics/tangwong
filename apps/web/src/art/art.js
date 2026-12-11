@@ -623,12 +623,12 @@ useMap('v1');
 }
 
 /* ---------- sound ---------- */
-const SFX=(()=>{let ac=null,out=null,on=true;
+const SFX=(()=>{let ac=null,out=null,on=true,ringT,ringE;
   function ctx(){if(!ac){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;ac=new AC();out=ac.createGain();out.gain.value=.55;out.connect(ac.destination)}if(ac.state==='suspended')ac.resume();return ac}
   function tone(f,d,{type='square',gain=.12,slide=0,delay=0}={}){if(!on)return;const a=ctx();if(!a)return;const t=a.currentTime+delay,o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(slide)o.frequency.linearRampToValueAtTime(Math.max(30,f+slide),t+d);g.gain.setValueAtTime(gain,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(out);o.start(t);o.stop(t+d+.02)}
   function noise(d,{hp=800,lp=9000,gain=.3,delay=0}={}){if(!on)return;const a=ctx();if(!a)return;const t=a.currentTime+delay,len=Math.max(1,Math.floor(a.sampleRate*d)),b=a.createBuffer(1,len,a.sampleRate),ch=b.getChannelData(0);for(let i=0;i<len;i++)ch[i]=(Math.random()*2-1)*(1-i/len);const s=a.createBufferSource();s.buffer=b;const h=a.createBiquadFilter();h.type='highpass';h.frequency.value=hp;const l=a.createBiquadFilter();l.type='lowpass';l.frequency.value=lp;const g=a.createGain();g.gain.value=gain;s.connect(h).connect(l).connect(g).connect(out);s.start(t)}
   function bp(d,{f=2000,q=1,gain=.3,delay=0,att=.004}={}){if(!on)return;const a=ctx();if(!a)return;const t=a.currentTime+delay,len=Math.max(1,Math.floor(a.sampleRate*(d+att))),b=a.createBuffer(1,len,a.sampleRate),ch=b.getChannelData(0);for(let i=0;i<len;i++)ch[i]=Math.random()*2-1;const s=a.createBufferSource();s.buffer=b;const fl=a.createBiquadFilter();fl.type='bandpass';fl.frequency.value=f;fl.Q.value=q;const g=a.createGain();g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(gain,t+att);g.gain.exponentialRampToValueAtTime(.0001,t+att+d);s.connect(fl).connect(g).connect(out);s.start(t);s.stop(t+att+d+.02)}
-  return{ctx,tone,get on(){return on},set on(v){on=v},
+  return{ctx,tone,get on(){return on},set on(v){on=v;if(!v)SFX.stopRing()},
     // table sounds, made from band-passed noise so they sound like paper and clay rather than a game console
     card(delay=0){bp(.15,{f:2600,q:.6,gain:.32,att:.035,delay});bp(.025,{f:1500,q:1.2,gain:.35,delay:delay+.13})},
     flip(delay=0){bp(.022,{f:4200,q:1.4,gain:.5,delay});bp(.07,{f:2300,q:.8,gain:.18,att:.01,delay:delay+.015})},
@@ -640,7 +640,7 @@ const SFX=(()=>{let ac=null,out=null,on=true;
     tap(delay=0){noise(.04,{hp:150,lp:900,gain:.8,delay});tone(120,.07,{type:'sine',slide:-30,gain:.18,delay})},
     win(){[523,659,784,1047].forEach((f,i)=>tone(f,.14,{delay:i*.08,gain:.1}))},lose(){tone(330,.18,{slide:-120,gain:.08});tone(247,.25,{slide:-80,gain:.08,delay:.16})},
     whoosh(){noise(.22,{hp:400,lp:2500,gain:.16})},splat(){noise(.16,{hp:80,lp:900,gain:.5});tone(200,.14,{type:'sine',slide:-140,gain:.18})},
-    bonk(){noise(.07,{hp:200,lp:1600,gain:.6});tone(160,.1,{slide:-70,gain:.14})},pop(){tone(700,.08,{type:'sine',slide:500,gain:.12})},knock(){noise(.035,{hp:300,lp:1800,gain:.55});tone(190,.05,{type:'sine',gain:.16})},chime(){tone(659,.14,{type:'sine',gain:.13});tone(880,.14,{type:'sine',gain:.13,delay:.13});tone(1175,.3,{type:'sine',gain:.1,delay:.26})}}})();
+    bonk(){noise(.07,{hp:200,lp:1600,gain:.6});tone(160,.1,{slide:-70,gain:.14})},pop(){tone(700,.08,{type:'sine',slide:500,gain:.12})},ting(){tone(1320,.12,{type:'sine',gain:.05});tone(1760,.08,{type:'sine',gain:.025,delay:.02})},knock(){noise(.035,{hp:300,lp:1800,gain:.55});tone(190,.05,{type:'sine',gain:.16})},ring(maxMs=12000){SFX.stopRing();if(!on)return;const burst=()=>{tone(784,.16,{type:'sine',gain:.12});tone(988,.16,{type:'sine',gain:.12,delay:.2});tone(784,.16,{type:'sine',gain:.12,delay:.6});tone(988,.22,{type:'sine',gain:.12,delay:.8})};burst();document.body.dataset.ringing='1';ringT=setInterval(burst,1800);ringE=setTimeout(()=>SFX.stopRing(),maxMs)},stopRing(){clearInterval(ringT);clearTimeout(ringE);ringT=ringE=undefined;delete document.body.dataset.ringing},get ringing(){return ringT!==undefined},chime(){tone(659,.14,{type:'sine',gain:.13});tone(880,.14,{type:'sine',gain:.13,delay:.13});tone(1175,.3,{type:'sine',gain:.1,delay:.26})}}})();
 const Radio=(()=>{const N={A4:440,C5:523.25,D5:587.33,E5:659.25,G5:783.99,A5:880,C3:130.81,D3:146.83,E3:164.81,G2:98,G3:196,A2:110};
   const mel=['E5','G5','A5','G5','E5','D5','C5','D5','E5',0,'G5','E5','D5','C5','A4',0,'C5','D5','E5','G5','A5','G5','E5','D5','E5','G5','E5','D5','C5',0,'C5',0];
   const bass=['C3','G3','A2','E3','C3','G3','G2','D3'];let timer=null,i=0;

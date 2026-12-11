@@ -518,6 +518,7 @@ body {
 .ppop {
   position: fixed;
   z-index: 30;
+  overflow-y: auto;
   width: 250px;
   padding: 12px;
   display: flex;
