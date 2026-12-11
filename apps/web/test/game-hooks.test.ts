@@ -51,7 +51,7 @@ describe('useTableConnection', () => {
   it('connects to the table, lets the screen add handlers, and turns errors into toasts', async () => {
     const setup = vi.fn();
     const { conn, ws } = await screen({}, setup);
-    expect(ws.url).toMatch(/\/api\/houses\/abcdefghij\/tables\/pok-1\/ws$/);
+    expect(ws.url).toMatch(/\/api\/houses\/abcdefghij\/tables\/pok-1\/ws\?bin=1$/);
     expect(setup).toHaveBeenCalledWith(conn);
     ws.receive({ v: 1, t: 'error', code: 'seat_taken', message: 'x' });
     expect(texts()).toEqual(['มีคนนั่งที่นี่แล้ว']);

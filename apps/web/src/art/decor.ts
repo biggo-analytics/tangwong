@@ -551,8 +551,8 @@ const LEGACY_ITEMS: DecorItem[] = [
     w: 16,
     h: 26,
     own: own(fanUrl, 32, 26),
-    // two pictures side by side: the blades as a plus, then as a cross
-    anim: { frames: 2, ms: 45 },
+    // two pictures side by side (the blades as a plus, then as a cross); a fan someone placed before it was retired
+    // stands still on the first one, because an animation keeps the whole map repainting
     feet: [],
     kw: 'ลม ใบพัด เย็น',
   },
@@ -654,12 +654,16 @@ export const DECOR_CATS: Record<DecorCat, string> = {
 };
 export const DECOR_CREDIT = 'ภาพของแต่งบ้าน: LimeZu (limezu.itch.io)';
 
+/** Items nobody can place any more (pieces already placed still draw). */
+const RETIRED: ReadonlySet<string> = new Set(['legacy-fan']);
+
 const fold = (s: string) => s.toLowerCase().normalize('NFC').replace(/\s+/g, ' ').trim();
 
 /** Items whose Thai or English name (or category) contains every word typed, best matches first. */
 export function searchDecor(q: string, cat?: DecorCat): DecorItem[] {
   const words = fold(q).split(' ').filter(Boolean);
-  const list = cat ? DECOR.filter((d) => d.cat === cat) : DECOR;
+  const pickable = DECOR.filter((d) => !RETIRED.has(d.id));
+  const list = cat ? pickable.filter((d) => d.cat === cat) : pickable;
   if (!words.length) return [...list];
   const scored: [DecorItem, number][] = [];
   for (const d of list) {

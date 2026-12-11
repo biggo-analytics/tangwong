@@ -38,8 +38,8 @@ describe('the first house game spots (version 2)', () => {
     ]);
     // only XO (never a starter game) opens a table for its piece
     expect(LEGACY_V2.filter((p) => p.ensure).map((p) => [p.item, p.ensure])).toEqual([['legacy-xo-set', 'xo-1']]);
-    // the fans play nothing
-    expect(LEGACY_V2.filter((p) => !p.game).map((p) => boardSetGame(p.item))).toEqual([undefined, undefined]);
+    // every piece of the list plays a game (the fans are gone)
+    expect(LEGACY_V2.every((p) => p.game)).toBe(true);
   });
 });
 

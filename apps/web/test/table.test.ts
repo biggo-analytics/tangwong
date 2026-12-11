@@ -27,7 +27,7 @@ function open() {
 describe('GameConnection', () => {
   it('opens the table socket of its house and table', () => {
     const { t, ws } = open();
-    expect(ws.url).toBe(`ws://${location.host}/api/houses/abcdefghij/tables/pok-1/ws`);
+    expect(ws.url).toBe(`ws://${location.host}/api/houses/abcdefghij/tables/pok-1/ws?bin=1`);
     expect(t.online.value).toBe(true);
   });
 

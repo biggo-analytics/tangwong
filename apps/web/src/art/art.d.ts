@@ -112,6 +112,8 @@ export function setPerson(
 export function shade(hex: string, k: number): string;
 export function hashStr(s: string): number;
 export const TV: { on: boolean; cv: HTMLCanvasElement | HTMLVideoElement | null };
+/** How far left of the first house the TV corner stands (live: changes with the map version). */
+export const TVX: number;
 export const WW: number;
 export const WH: number;
 export const FX0: number;

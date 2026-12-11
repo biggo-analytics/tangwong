@@ -22,6 +22,8 @@ class FakePC {
   closed = false;
   /** The receiver's total audio energy: a sound too short for the level to be caught still raises it. */
   energy = 0;
+  /** How often the (synchronous, costly) packet level was read. */
+  syncCalls = 0;
   private tx: unknown[] = [];
   constructor() {
     FakePC.all.push(this);
@@ -31,7 +33,10 @@ class FakePC {
       direction: 'sendrecv',
       sender: { track: null, replaceTrack: async () => undefined },
       receiver: {
-        getSynchronizationSources: () => [],
+        getSynchronizationSources: () => {
+          this.syncCalls++;
+          return [];
+        },
         getStats: async () => new Map([['in', { type: 'inbound-rtp', totalAudioEnergy: this.energy }]]),
       },
     });
@@ -166,6 +171,22 @@ describe('Mesh: who is talking', () => {
     await vi.advanceTimersByTimeAsync(300);
     expect(mesh.speaking.value.size).toBe(0);
     mesh.watchLevels(false);
+  });
+});
+
+describe('Mesh: level polling cost', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('reads the packet level (a synchronous call into the WebRTC thread) a few times a second, not on every poll', async () => {
+    const { mesh } = setup(1);
+    mesh.update(new Set([2]), new Set([2]));
+    mesh.watchLevels(true);
+    await vi.advanceTimersByTimeAsync(3000);
+    mesh.watchLevels(false);
+    // 30 polls in 3 s, a packet look every 450 ms
+    expect(FakePC.all[0]!.syncCalls).toBeGreaterThanOrEqual(5);
+    expect(FakePC.all[0]!.syncCalls).toBeLessThanOrEqual(8);
   });
 });
 

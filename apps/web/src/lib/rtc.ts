@@ -46,6 +46,9 @@ interface Link {
 const SPEAK_HOLD_MS = 700;
 /** Louder than this (0..1) counts as a voice. */
 const LOUD_LEVEL = 0.03;
+/** How often incoming voice levels are looked at, and how often of those the (costly, synchronous) packet level too. */
+const LEVEL_POLL_MS = 100;
+const PACKET_LOOK_MS = 450;
 
 export interface RemoteMedia {
   cam: MediaStream | null;
@@ -64,6 +67,8 @@ export class Mesh {
   /** Peers whose voice is audible right now (only measured while {@link watchLevels} is on). */
   readonly speaking = signal<ReadonlySet<number>>(new Set());
   private levelTimer: ReturnType<typeof setInterval> | null = null;
+  private lastHiddenPoll = 0;
+  private lastPacketLook = 0;
   /** When each peer last measured loud, so a short pause between words does not flicker the ring. */
   private loudAt = new Map<number, number>();
   /** The receiver's total audio energy at the last look, to see what arrived since. */
@@ -223,7 +228,7 @@ export class Mesh {
 
   /** Measure incoming voice levels a few times a second, for "who is talking" rings. Off when nobody looks. */
   watchLevels(on: boolean) {
-    if (on && !this.levelTimer) this.levelTimer = setInterval(() => this.pollLevels(), 100);
+    if (on && !this.levelTimer) this.levelTimer = setInterval(() => this.pollLevels(), LEVEL_POLL_MS);
     if (!on && this.levelTimer) {
       clearInterval(this.levelTimer);
       this.levelTimer = null;
@@ -240,14 +245,24 @@ export class Mesh {
    */
   private pollLevels() {
     const t = Date.now();
+    // A hidden tab has no rings to draw: look rarely (the music still ducks for whoever talks)
+    if (document.hidden && t - this.lastHiddenPoll < 1000) return;
+    this.lastHiddenPoll = t;
+    // getSynchronizationSources is synchronous and, in Chrome, waits for the WebRTC worker thread: at 10 Hz per link it was
+    // the biggest cost on the main thread. The packet level is only needed for the middle of a word, so look at it less often;
+    // the energy below (async getStats) still catches every sound between two looks.
+    const lookAtPacket = t - this.lastPacketLook >= PACKET_LOOK_MS;
+    if (lookAtPacket) this.lastPacketLook = t;
     for (const l of this.links.values()) {
       const rx = l.pc.getTransceivers()[0]?.receiver;
-      try {
-        // RTP contributing sources carry the latest audio level (0..1) without a stats round trip
-        const level = rx?.getSynchronizationSources?.()[0]?.audioLevel ?? 0;
-        if (level > LOUD_LEVEL) this.loudAt.set(l.sid, t);
-      } catch {
-        // not supported: no rings
+      if (lookAtPacket) {
+        try {
+          // RTP contributing sources carry the latest audio level (0..1) without a stats round trip
+          const level = rx?.getSynchronizationSources?.()[0]?.audioLevel ?? 0;
+          if (level > LOUD_LEVEL) this.loudAt.set(l.sid, t);
+        } catch {
+          // not supported: no rings
+        }
       }
       void this.readEnergy(l, rx, t);
     }

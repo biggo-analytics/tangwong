@@ -65,15 +65,22 @@ import {
   type DeskPiece,
   type DmMsg,
   type DmSummary,
+  decodeEmote,
   decodeMove,
+  decodePen,
+  decodeThrow,
   derive,
   deskPlace,
   deskSurface,
   deskTable,
   deskTableInFront,
   deskTopWidth,
+  type Emote,
   emptyMusic,
+  encodeEmoteRelay,
+  encodePenRelay,
   encodeRelay,
+  encodeThrowRelay,
   extractLinks,
   type FileItem,
   GAME_LABELS,
@@ -129,11 +136,15 @@ import {
   musicShuffle,
   type Note,
   newRoleId,
+  OP_EMOTE,
+  OP_PEN,
+  OP_THROW,
   onDeskTop,
   orphanDoors,
   PASS_MS,
   PERMS,
   type PeerInfo,
+  type PenFrame,
   type Perm,
   type Pin,
   type Plan,
@@ -179,6 +190,7 @@ import {
   type TalkGroup,
   type ThreadItem,
   type ThreadSummary,
+  type ThrowItem,
   TILE,
   type TileRect,
   tableSize,
@@ -216,6 +228,8 @@ interface Peer extends PeerInfo {
   rwin: number;
   rcount: number;
   lastMove: number;
+  /** This socket understands binary pen frames (the client said so when it connected): it gets them instead of JSON. */
+  bin?: boolean;
   /** Sharers only: false when other people may not draw on this share (a missing value means they may). */
   penOpen?: boolean;
   /** Sharers only: the pen's ink is drawn on the shared picture itself (this tab), so viewers need not redraw it. */
@@ -715,6 +729,11 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
     give("role = 'mod'", HELPER_ROLE_ID);
     give("role = 'member' AND decor = 1 AND banned = 0", DECORATOR_ROLE_ID);
     sql.exec("UPDATE members SET role = 'member' WHERE role = 'mod'");
+  },
+  // the house's own standing fans are gone (their animation kept the map repainting): only the pieces the house itself
+  // seeded (by = LEGACY_BY), never a fan a person placed. Deleted outright; idempotent.
+  (sql) => {
+    sql.exec("DELETE FROM decor WHERE item = 'legacy-fan' AND by = ?", LEGACY_BY);
   },
 ];
 /** Layout changes one person may make per minute (kept in memory, per uid). */
@@ -3824,6 +3843,7 @@ export class SpaceDO extends DurableObject<Env> {
       lastMove: 0,
       seen: Date.now(),
       ...(tab ? { tab } : {}),
+      ...(req.headers.get('x-tw-bin') === '1' ? { bin: true } : {}),
     };
     // a person who comes back starts standing: their old seat (kept while they were away) is let go
     if (!this.sockets(uid).some(({ p }) => p.desk)) this.sql.exec('DELETE FROM desk_sit WHERE uid = ?', uid);
@@ -3838,6 +3858,7 @@ export class SpaceDO extends DurableObject<Env> {
     this.send(server, {
       v: 1,
       t: 'welcome',
+      ...(peer.bin ? { bin: true as const } : {}),
       sid,
       house,
       role: row.role,
@@ -5111,10 +5132,70 @@ export class SpaceDO extends DurableObject<Env> {
       .map((r) => JSON.parse(r.data) as Stroke);
   }
 
+  /**
+   * Relay a pen batch (from the JSON or the binary form: both are validated before they get here) to the audience of the
+   * share. Strokes are not stored; viewers may draw only while the sharer allows it. Clients that said they understand
+   * binary get a binary frame, the others JSON.
+   */
+  private penStroke(me: Peer, m: PenFrame & { at: number }) {
+    const everyone = this.peers();
+    const sharer = everyone.find(({ p }) => p.sid === m.at)?.p;
+    if (!sharer?.share) return;
+    if (me.sid !== sharer.sid && (sharer.penOpen === false || !seesShare(me, sharer))) return;
+    const frame: PenFrame = {
+      at: m.at,
+      id: m.id,
+      c: m.c,
+      ...(m.end ? { end: true } : {}),
+      ...(m.keep ? { keep: true } : {}),
+      ...(m.col !== undefined ? { col: m.col } : {}),
+    };
+    let text: string | undefined;
+    let bin: Uint8Array | undefined;
+    for (const { ws: other, p } of everyone) {
+      if (p.sid === me.sid || !seesShare(p, sharer)) continue;
+      if (p.bin) {
+        bin ??= encodePenRelay(me.sid, frame);
+        this.sendRaw(other, bin);
+      } else {
+        text ??= JSON.stringify({ v: 1, t: 'pen', sid: me.sid, ...frame });
+        this.sendRaw(other, text);
+      }
+    }
+  }
+
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const me = ws.deserializeAttachment() as Peer;
     const now = Date.now();
     if (typeof message !== 'string') {
+      // pen frames count in the pen/signalling bucket, chosen here from the opcode (there is no text to be fooled by)
+      if (new Uint8Array(message)[0] === OP_PEN) {
+        if (now - me.rwin > 1000) Object.assign(me, { rwin: now, rcount: 0 });
+        me.rcount += 1;
+        me.seen = now;
+        ws.serializeAttachment(me);
+        if (me.rcount > MAX_RTC_PER_SEC) return this.send(ws, { v: 1, t: 'error', code: 'rate_limited' });
+        const pen = decodePen(message);
+        if (!pen) return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
+        return this.penStroke(me, pen);
+      }
+      // throw and emote: the ordinary (chat/state) bucket, like their JSON forms
+      const op = new Uint8Array(message)[0];
+      if (op === OP_THROW || op === OP_EMOTE) {
+        if (now - me.win > 1000) Object.assign(me, { win: now, count: 0 });
+        me.count += 1;
+        me.seen = now;
+        ws.serializeAttachment(me);
+        if (me.count > MAX_MSGS_PER_SEC) return this.send(ws, { v: 1, t: 'error', code: 'rate_limited' });
+        if (op === OP_THROW) {
+          const t = decodeThrow(message);
+          if (!t) return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
+          return this.throwItem(ws, me, t);
+        }
+        const e = decodeEmote(message);
+        if (!e) return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
+        return this.emoteFrom(me, e);
+      }
       const move = decodeMove(message);
       if (!move || now - me.lastMove < MOVE_MIN_GAP_MS) return;
       Object.assign(me, move, { lastMove: now, seen: now });
@@ -5124,7 +5205,9 @@ export class SpaceDO extends DurableObject<Env> {
         if (p.sid !== me.sid && dist(p, me) <= INTEREST_RADIUS) this.sendRaw(other, frame);
       return;
     }
-    const isRtc = message.startsWith('{"v":1,"t":"rtc"');
+    // WebRTC signalling and pen batches (~30 a second while someone draws) have a limit of their own, so they never eat
+    // into what chat, state and layout messages may send
+    const isRtc = message.startsWith('{"v":1,"t":"rtc"') || message.startsWith('{"v":1,"t":"pen",');
     if (isRtc) {
       if (now - me.rwin > 1000) Object.assign(me, { rwin: now, rcount: 0 });
       me.rcount += 1;
@@ -5132,6 +5215,9 @@ export class SpaceDO extends DurableObject<Env> {
       if (now - me.win > 1000) Object.assign(me, { win: now, count: 0 });
       me.count += 1;
     }
+    // a window that ran out also resets for the other bucket, or an old burst would refuse this message until the next one of its kind
+    if (now - me.win > 1000) Object.assign(me, { win: now, count: 0 });
+    if (now - me.rwin > 1000) Object.assign(me, { rwin: now, rcount: 0 });
     me.seen = now;
     ws.serializeAttachment(me);
     if (me.count > MAX_MSGS_PER_SEC || me.rcount > MAX_RTC_PER_SEC)
@@ -5139,6 +5225,10 @@ export class SpaceDO extends DurableObject<Env> {
     const parsed = parseMessage(SpaceClientSchema, message, MAX_SPACE_MESSAGE_BYTES);
     if (!parsed.ok) return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
     const m = parsed.msg;
+    // the bucket was picked from the text before parsing: a message that only looks like signalling or pen there
+    // (a repeated "t" key parses to its last value) must not escape the general limit
+    if (isRtc && m.t !== 'pen' && !m.t.startsWith('rtc'))
+      return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
     if (isMeetMsg(m)) return this.meetMessage(ws, me, m);
     if (isLayoutMsg(m)) return this.layoutMessage(ws, me, m, now);
     if (m.t === 'desk.sit' || m.t === 'desk.stand' || m.t === 'desk.own') return this.deskMessage(ws, me, m, now);
@@ -5600,27 +5690,15 @@ export class SpaceDO extends DurableObject<Env> {
         return;
       }
       case 'pen':
+        return this.penStroke(me, m);
       case 'pen.clear': {
-        const sharer = this.peers().find(({ p }) => p.sid === m.at)?.p;
+        const everyone = this.peers();
+        const sharer = everyone.find(({ p }) => p.sid === m.at)?.p;
         if (!sharer?.share) return;
-        // strokes are not stored: only relayed to the share's audience, and viewers only while the sharer allows it
         if (me.sid !== sharer.sid && (sharer.penOpen === false || !seesShare(me, sharer))) return;
-        const out: SpaceServerMsg =
-          m.t === 'pen'
-            ? {
-                v: 1,
-                t: 'pen',
-                sid: me.sid,
-                at: m.at,
-                id: m.id,
-                c: m.c,
-                ...(m.end ? { end: true } : {}),
-                ...(m.keep ? { keep: true } : {}),
-                ...(m.col !== undefined ? { col: m.col } : {}),
-              }
-            : { v: 1, t: 'pen.clear', sid: me.sid, at: m.at };
-        for (const { ws: other, p } of this.peers())
-          if (p.sid !== me.sid && seesShare(p, sharer)) this.send(other, out);
+        const text = JSON.stringify({ v: 1, t: 'pen.clear', sid: me.sid, at: m.at });
+        for (const { ws: other, p } of everyone)
+          if (p.sid !== me.sid && seesShare(p, sharer)) this.sendRaw(other, text);
         return;
       }
       case 'pen.cfg': {
@@ -5637,11 +5715,9 @@ export class SpaceDO extends DurableObject<Env> {
         });
       }
       case 'throw':
-        if (!this.peers().some(({ p }) => p.sid === m.to))
-          return this.send(ws, { v: 1, t: 'error', code: 'no_target' });
-        return this.broadcast({ v: 1, t: 'throw', from: me.sid, to: m.to, item: m.item });
+        return this.throwItem(ws, me, m);
       case 'emote':
-        return this.broadcast({ v: 1, t: 'emote', sid: me.sid, e: m.e });
+        return this.emoteFrom(me, m.e);
       case 'knock': {
         const target = this.peers().find(({ p }) => p.sid === m.to);
         if (target) this.send(target.ws, { v: 1, t: 'knock', from: me.sid });
@@ -5950,6 +6026,23 @@ export class SpaceDO extends DurableObject<Env> {
     }
   }
 
+  /** Everyone gets the message: a binary frame if they said they understand binary, else the JSON text. */
+  private broadcastMixed(msg: SpaceServerMsg, frame: Uint8Array) {
+    const text = JSON.stringify(msg);
+    for (const { ws, p } of this.peers()) this.sendRaw(ws, p.bin ? frame : text);
+  }
+
+  /** A thrown item (JSON or binary form, both validated before this): to everyone, for the flight and the hit. */
+  private throwItem(ws: WebSocket, me: Peer, m: { to: number; item: ThrowItem }) {
+    if (!this.peers().some(({ p }) => p.sid === m.to)) return this.send(ws, { v: 1, t: 'error', code: 'no_target' });
+    const out = { from: me.sid, to: m.to, item: m.item };
+    this.broadcastMixed({ v: 1, t: 'throw', ...out }, encodeThrowRelay(out));
+  }
+
+  private emoteFrom(me: Peer, e: Emote) {
+    this.broadcastMixed({ v: 1, t: 'emote', sid: me.sid, e }, encodeEmoteRelay(me.sid, e));
+  }
+
   private broadcast(msg: SpaceServerMsg, exceptSid?: number) {
     const text = JSON.stringify(msg);
     for (const { ws, p } of this.peers()) if (p.sid !== exceptSid) this.sendRaw(ws, text);
@@ -5981,6 +6074,7 @@ function info(p: Peer): PeerInfo {
     penFull: _pf,
     listen: _li,
     tab: _t,
+    bin: _b,
     seen: _s,
     ...rest
   } = p;
