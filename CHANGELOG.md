@@ -20,7 +20,7 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 
 ### Changed
 
-- House roles replace the moderator role. The owner makes roles, each with a name, a colour and any of nine permissions (decorate, build rooms, manage tables, look after desks, chat and the board, see every private chat room, ask people to leave, give roles to others), and a member may hold several roles and gets all of their permissions. Existing houses get two roles, ผู้ช่วยดูแล (all nine permissions) and ช่างตกแต่ง (decorate): moderators move to the first and members allowed to decorate to the second. The members dialog has tabs for members, roles and house settings, and permission changes reach everyone at once.
+- House roles replace the moderator role. The owner makes roles, each with a name, a colour and any of nine permissions (decorate, build rooms, manage tables, look after desks, chat and the board, see every private chat room, ask people to leave, give roles to others), and a member may hold several roles and gets all of their permissions. Existing houses get two roles, ผู้ช่วยดูแล (every permission but giving roles) and ช่างตกแต่ง (decorate): moderators move to the first and members allowed to decorate to the second. Only the owner links a LINE group now ([ADR 0023](docs/adr/0023-house-roles-and-permissions.md)). The members dialog has tabs for members, roles and house settings, and permission changes reach everyone at once.
 - A poke rings like a call (a repeating two-tone ring for up to 12 seconds) until it is answered or you touch the page, instead of a single chime that was easy to miss.
 - Throwing an item no longer plays a whoosh and a splat. A quiet bell plays once when the item lands.
 - When more people are in voice range than the link limit, links that already work are kept ahead of someone a step nearer, so who you hear does not flip back and forth as people move.
@@ -29,7 +29,7 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 - `SECURITY.md` states that only the latest `main` receives fixes.
 - `scripts/github-setup.sh` sets the default branch to `main` and checks that `ART_DEPLOY_KEY` is set for Actions and Dependabot.
 - The preview smoke test waits until the preview serves the new build.
-- The documentation was brought in line with the current code, and missing guides were added.
+- The documentation was brought in line with the current code, and missing guides were added. It also describes house roles in place of moderators.
 
 ### Removed
 

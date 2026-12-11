@@ -60,8 +60,8 @@ cards.
 - **Map versions.** A new house starts with a smaller under-house (ใต้ถุนบ้าน) and a full office wing: an office, a
   meeting room, a pantry, a bathroom, eight private rooms and the corridors between them. Older houses keep the map
   they were created with.
-- **Build and decorate.** House staff, and members they allow, can add land, rooms, corridors, walls and automatic
-  doors, place ready-made rooms or a whole office plan, and decorate with a catalogue of more than 1,400 furniture
+- **Build and decorate.** The owner, and members whose roles allow it, can add land, rooms, corridors, walls and
+  automatic doors, place ready-made rooms or a whole office plan, and decorate with a catalogue of more than 1,400 furniture
   pieces. Game table sets can be placed anywhere. Recent changes can be undone. The plan is in
   [`docs/ROOM_BUILDER_PLAN.md`](docs/ROOM_BUILDER_PLAN.md).
 - **Rooms and desks.** A member can own a private room, lock it and let visitors in when they knock. A member can also
@@ -121,10 +121,10 @@ the house works the same way as the built-in meeting room of older houses.
 - **Agenda and action items** with owners and check boxes. The minutes can be copied as text.
 - **Meeting chat** (แชทกลาง) for everyone in the room. Every message is kept, so latecomers can read back.
 - **Raise hand** with queue numbers, and emoji reactions on tiles.
-- **Daily time.** House staff set a daily standup time and weekdays (Thai time), and everyone with the house open is
-  reminded.
+- **Daily time.** The owner, and members with the build permission, set a daily standup time and weekdays (Thai
+  time), and everyone with the house open is reminded.
 - **Lock the room.** Anyone inside can lock it. Others knock, and someone inside lets them in. The lock opens by itself
-  when the last person leaves, and the owner or a moderator can open it from outside.
+  when the last person leaves, and the owner or a member with the build permission can open it from outside.
 
 ### Games
 
@@ -145,8 +145,9 @@ anywhere in the house, and the people at one table hear each other wherever they
 - **Pok Deng.** Bots play at three levels (easy, bold and hard). Cards are shuffled with a cryptographic random number
   generator and committed with SHA-256 before a player cuts the deck (see [Fair dealing](#fair-dealing)). Players can
   squeeze their cards open, and the game offers turn timers, coach tips, a round replay and shareable highlight cards.
-- **Table settings** for the owner and moderators ([ADR 0014](docs/adr/0014-table-settings.md)). Each game allows a
-  number of tables (`maxTables` in its module, for example 4 Pok Deng and 2 Dummy tables). Staff can name tables,
+- **Table settings** for the owner and members with the tables permission
+  ([ADR 0014](docs/adr/0014-table-settings.md)). Each game allows a number of tables (`maxTables` in its module, for
+  example 4 Pok Deng and 2 Dummy tables). They can name tables,
   pick a stake level or exact bets, set seats, turn time and house rules, and turn off adding bots. A change made
   during a round starts with the next round, and closing a table returns every seated player's chips.
 - **Draw & guess** (วาดทายคำ) on the board, for points.
@@ -162,8 +163,12 @@ anywhere in the house, and the people at one table hear each other wherever they
   devices. Each provider is asked only for a user id and a display name. Google is also asked for the email address,
   which only the account owner sees ([ADR 0021](docs/adr/0021-more-sign-in-providers.md)).
 - **Invite links** are signed with HMAC and valid for 1 to 30 days.
-- **Roles.** Owner, moderator and member. The owner can promote moderators, rename the house, hand the house over or
-  delete it. Staff can remove a member, who is disconnected at once and cannot rejoin with an old link.
+- **Roles** ([ADR 0023](docs/adr/0023-house-roles-and-permissions.md)). The owner makes roles, each a name, a colour
+  and any of nine permissions (decorate, build rooms, manage tables, look after desks, chat or the board, see every
+  private chat room, remove people, give roles), and gives them to members. A member may hold several roles and gets
+  all of their permissions. Every house starts with two roles: ผู้ช่วยดูแล (everything but giving roles) and
+  ช่างตกแต่ง (decorate). Only the owner edits roles, renames the house, links a LINE group, hands the house over or
+  deletes it. A removed member is disconnected at once and cannot rejoin with an old link.
 - **Privacy.** A privacy notice at `/privacy` written for Thailand's PDPA. Members can leave a house and erase what
   they wrote there, erase all their data at once, and delete their linked sign-ins
   ([ADR 0012](docs/adr/0012-privacy-notice-and-erasure.md)).
@@ -444,8 +449,8 @@ Bindings in `wrangler.jsonc`: the Durable Objects `SPACE`, `TABLE`, `DUMMY`, `BA
 set in production.
 
 Game house rules are defined and validated in each game package, for example
-[`packages/game-pokdeng/src/rules.ts`](packages/game-pokdeng/src/rules.ts). House staff change them per table in the
-app.
+[`packages/game-pokdeng/src/rules.ts`](packages/game-pokdeng/src/rules.ts). The owner and members with the tables
+permission change them per table in the app.
 
 The full reference, including CI secrets (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `ART_DEPLOY_KEY`) and the
 environment variables of the scripts, is in [`docs/configuration.en.md`](docs/configuration.en.md).

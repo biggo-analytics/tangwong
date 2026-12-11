@@ -60,7 +60,10 @@ The main code is in `apps/worker/src/` (the Worker and its Durable Objects) and 
 **Permissions**
 
 - Every house request checks membership in the house's Durable Object (SpaceDO). Removed (banned) members cannot
-  rejoin with an invite. Owner-only and staff-only actions (owner or moderator) are checked on the server.
+  rejoin with an invite. Owner-only actions, and actions that need one of the nine house-role permissions, are
+  checked on the server (`can(uid, perm)` in SpaceDO; [ADR 0023](docs/adr/0023-house-roles-and-permissions.md)). A
+  member who may give roles can give only roles within their own permissions, and a non-owner can remove or change the
+  roles of only people whose permissions are within their own and who cannot remove people or give roles.
 - The Worker passes identity to a Durable Object in `x-tw-*` headers that it sets itself, after deleting any `x-tw-*`
   headers sent by the client. Game tables take identity only from the Worker and never trust an id inside a message.
 
@@ -156,7 +159,7 @@ The main code is in `apps/worker/src/` (the Worker and its Durable Objects) and 
 **Optional LINE group bot** (`apps/worker/src/line.ts`)
 
 - The webhook checks `x-line-signature` (HMAC-SHA256 with the channel secret).
-- A link code is single-use, expires after 30 minutes, and only the house owner or a moderator can create one.
+- A link code is single-use, expires after 30 minutes, and only the house owner can create one.
 - The bot stores only the group id. It reads only messages that look like a link code; nothing else from the group is
   stored or logged.
 
@@ -296,7 +299,7 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 
 **สิทธิ์**
 
-- ทุกคำขอเกี่ยวกับบ้านตรวจสถานะสมาชิกที่ Durable Object ของบ้าน (SpaceDO) สมาชิกที่ถูกเชิญออก (ban) ใช้ลิงก์เชิญกลับเข้ามาไม่ได้ การกระทำที่จำกัดเฉพาะเจ้าของบ้านหรือผู้ดูแลบ้าน (เจ้าของหรือผู้ช่วยดูแล) ตรวจที่ server
+- ทุกคำขอเกี่ยวกับบ้านตรวจสถานะสมาชิกที่ Durable Object ของบ้าน (SpaceDO) สมาชิกที่ถูกเชิญออก (ban) ใช้ลิงก์เชิญกลับเข้ามาไม่ได้ การกระทำที่จำกัดเฉพาะเจ้าของบ้าน และการกระทำที่ต้องมีสิทธิ์ใดสิทธิ์หนึ่งใน 9 อย่างของบทบาทของบ้าน ตรวจที่ server (`can(uid, perm)` ใน SpaceDO และ [ADR 0023](docs/adr/0023-house-roles-and-permissions.md)) ผู้ที่ติดบทบาทให้คนอื่นได้ ติดได้เฉพาะบทบาทที่สิทธิ์ไม่เกินของตนเอง และคนที่ไม่ใช่เจ้าของเชิญออกหรือเปลี่ยนบทบาทได้เฉพาะคนที่สิทธิ์ไม่เกินของตน และไม่มีสิทธิ์เชิญคนออกหรือติดบทบาท
 - Worker ส่งตัวตนเข้า Durable Object ผ่าน header `x-tw-*` ที่ Worker ตั้งเอง หลังลบ header `x-tw-*` ที่ client ส่งมาทิ้งแล้ว โต๊ะเกมรับตัวตนจาก Worker เท่านั้น และไม่เชื่อ id ที่อยู่ใน message
 
 **CSRF และ WebSocket ข้ามเว็บไซต์**
@@ -359,7 +362,7 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 **บอทกลุ่ม LINE (ไม่บังคับ)** (`apps/worker/src/line.ts`)
 
 - webhook ตรวจ `x-line-signature` (HMAC-SHA256 ด้วย channel secret)
-- รหัสผูกกลุ่มใช้ได้ครั้งเดียว หมดอายุใน 30 นาที และออกได้เฉพาะเจ้าของบ้านหรือผู้ช่วยดูแล
+- รหัสผูกกลุ่มใช้ได้ครั้งเดียว หมดอายุใน 30 นาที และออกได้เฉพาะเจ้าของบ้าน
 - บอทเก็บเฉพาะรหัสกลุ่ม และอ่านเฉพาะข้อความที่มีรูปแบบเป็นรหัสผูกกลุ่ม ข้อความอื่นในกลุ่มไม่ถูกเก็บหรือบันทึกใน log
 
 **การแจ้งเตือน Web Push (ไม่บังคับ)** (ADR 0019, `apps/worker/src/push.ts`)

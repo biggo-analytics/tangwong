@@ -139,7 +139,7 @@
 
 ตรวจเลขบรรทัดทุกจุดในหัวข้อนี้กับโค้ดเมื่อ 2026-12-10 โค้ดที่อ่านคือ `packages/game-pokdeng/src/rules.ts`, `game.ts`, `bot.ts` และ test ใน `packages/game-pokdeng/test/` (`rules.test.ts`, `game.test.ts`) เลขบรรทัดที่ไม่ระบุโฟลเดอร์หมายถึงไฟล์ในสองโฟลเดอร์นี้
 
-กติกาที่ผู้เล่นเจอจริงคือ house rules ของแต่ละโต๊ะ โต๊ะใหม่เริ่มจาก `DEFAULT_RULES` (`rules.ts:49`) เพราะ `apps/worker/src/table-do.ts:109` เรียก `g.setup(g.rules.defaults)` เจ้าของบ้านและผู้ดูแลเปลี่ยนกติกาของแต่ละโต๊ะได้ (ดู [ADR 0014](../../adr/0014-table-settings.md)) โต๊ะที่บันทึกไว้โหลดกลับผ่าน `restoreTable` (`game.ts:135-139`) ซึ่งเติมกติกาที่เพิ่มมาทีหลังด้วยค่าเริ่ม
+กติกาที่ผู้เล่นเจอจริงคือ house rules ของแต่ละโต๊ะ โต๊ะใหม่เริ่มจาก `DEFAULT_RULES` (`rules.ts:49`) เพราะ `apps/worker/src/table-do.ts:109` เรียก `g.setup(g.rules.defaults)` เจ้าของบ้านและผู้มีสิทธิ์จัดวงเกม (`tables`) เปลี่ยนกติกาของแต่ละโต๊ะได้ (ดู [ADR 0014](../../adr/0014-table-settings.md)) โต๊ะที่บันทึกไว้โหลดกลับผ่าน `restoreTable` (`game.ts:135-139`) ซึ่งเติมกติกาที่เพิ่มมาทีหลังด้วยค่าเริ่ม
 
 ### สถานะหลังแก้ (2026-11-21)
 

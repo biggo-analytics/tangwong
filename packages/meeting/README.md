@@ -13,7 +13,7 @@
   - เวลา Daily และวันประชุม (`config`)
   - ล็อกห้อง (`lock`) และเปิดห้องเองเมื่อไม่มีใครเหลือ (`empty`)
   - ลบข้อมูลของคนหนึ่งคนตามคำขอ (`forget`)
-- `MeetCtx` มี `now`, `rng`, `inRoom` และ `staff` ค่า `inRoom` และ `staff` มาจากการเชื่อมต่อใน SpaceDO ไม่ได้มาจาก client
+- `MeetCtx` มี `now`, `rng`, `inRoom`, `staff` และ `board` ซึ่ง SpaceDO เป็นผู้กำหนด ไม่ได้มาจาก client `inRoom` คือยืนอยู่ในห้อง `staff` คือคุมห้องจากข้างนอกได้ (ปลดล็อก ล้างคิวยกมือ และตั้งเวลา Daily) ตามสิทธิ์ `build` และ `board` คือลบวาระหรืองานที่คนอื่นเขียนได้ ตามสิทธิ์ `board` ของบทบาทของบ้าน ([ADR 0023](../../docs/adr/0023-house-roles-and-permissions.md))
 - `meetView(state, now)`: สิ่งที่ทุกคนในบ้านเห็น อัปเดตแบบเขียนแสดงเฉพาะของ 3 วันล่าสุด (`VIEW_UPDATE_DAYS`) และเก็บไว้ 14 วัน (`KEEP_UPDATE_DAYS`)
 - `currentTurn`, `nextDaily`, `validDaily`, `dayKey`: ผู้พูดปัจจุบัน เวลา Daily ถัดไป และวันตามเวลาไทย
 - `summaryText`, `minutesText`, `daysText`, `thaiDay`, `bangkokClock`, `mmss`: ข้อความสรุปสแตนด์อัป บันทึกประชุม และการแสดงวันและเวลาตามเวลาไทย

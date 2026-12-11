@@ -52,12 +52,13 @@ The access levels in the table below mean:
 - **Anyone**: no session needed.
 - **Session**: the `tw_session` cookie of a guest or a signed-in person.
 - **Member**: a session that is a member of the house and is not banned.
-- **Staff**: the owner or a moderator (`mod`) of the house.
+- **Permission `x`**: the owner, or a member holding a role with permission `x` (one of `decor`, `build`, `tables`,
+  `desk`, `chat`, `board`, `seeall`, `kick` and `assign`; [ADR 0023](../../docs/adr/0023-house-roles-and-permissions.md)).
 - **Owner**: the owner of the house.
 - **Operator**: the header `Authorization: Bearer <ADMIN_TOKEN>`. Without `ADMIN_TOKEN` these routes answer 404.
 
 The Worker checks the access level. The Durable Object then makes the finer checks, for example who may kick whom,
-or who may delete a file.
+which roles someone may give, or who may delete a file.
 
 ### Profile and sign-in
 
@@ -77,31 +78,35 @@ or who may delete a file.
 
 ### Houses
 
-| Method | Path                                | Access                                              | Purpose                                                              |
-| ------ | ----------------------------------- | --------------------------------------------------- | -------------------------------------------------------------------- |
-| POST   | `/api/houses`                       | Session                                             | Create a house                                                       |
-| GET    | `/api/houses/:id`                   | Member                                              | The house                                                            |
-| PATCH  | `/api/houses/:id`                   | Owner                                               | Rename the house                                                     |
-| POST   | `/api/houses/:id/join`              | Session with a valid invite (none needed to rejoin) | Join a house                                                         |
-| POST   | `/api/houses/:id/invite`            | Member                                              | Make an invite link (1 to 30 days, 7 by default)                     |
-| POST   | `/api/houses/:id/leave`             | Member, not the owner                               | Leave the house                                                      |
-| POST   | `/api/houses/:id/forget-me`         | Member, not the owner                               | Leave and erase one's own data in the house                          |
-| POST   | `/api/houses/:id/members/:uid/kick` | Member (the house checks the role)                  | Remove a member                                                      |
-| POST   | `/api/houses/:id/members/:uid/role` | Member (the house checks the role)                  | Make a member a moderator, or back                                   |
-| POST   | `/api/houses/:id/transfer`          | Owner                                               | Give the house to another member                                     |
-| POST   | `/api/houses/:id/delete`            | Owner                                               | Delete the house for good (the name must match)                      |
-| GET    | `/api/houses/:id/ice`               | Member                                              | STUN and TURN servers for WebRTC                                     |
-| GET    | `/api/houses/:id/ws`                | Member                                              | The house WebSocket, forwarded to `SpaceDO`                          |
-| GET    | `/api/houses/:id/music/lookup`      | Member                                              | Title of a pasted YouTube link                                       |
-| GET    | `/api/houses/:id/music/search`      | Member                                              | Search YouTube by words (needs `YOUTUBE_API_KEY`; has a daily quota) |
+| Method | Path                                 | Access                                              | Purpose                                                                   |
+| ------ | ------------------------------------ | --------------------------------------------------- | ------------------------------------------------------------------------- |
+| POST   | `/api/houses`                        | Session                                             | Create a house                                                            |
+| GET    | `/api/houses/:id`                    | Member                                              | The house                                                                 |
+| PATCH  | `/api/houses/:id`                    | Owner                                               | Rename the house                                                          |
+| POST   | `/api/houses/:id/join`               | Session with a valid invite (none needed to rejoin) | Join a house                                                              |
+| POST   | `/api/houses/:id/invite`             | Member                                              | Make an invite link (1 to 30 days, 7 by default)                          |
+| POST   | `/api/houses/:id/leave`              | Member, not the owner                               | Leave the house                                                           |
+| POST   | `/api/houses/:id/forget-me`          | Member, not the owner                               | Leave and erase one's own data in the house                               |
+| POST   | `/api/houses/:id/members/:uid/kick`  | Member (the house checks permission `kick`)         | Remove a member                                                           |
+| POST   | `/api/houses/:id/members/:uid/roles` | Member (the house checks permission `assign`)       | Give a role to a member or take it off (`{ role, on }`)                   |
+| POST   | `/api/houses/:id/members/:uid/role`  | Owner (the house checks)                            | The old call: `mod` gives the ผู้ช่วยดูแล role, `member` takes every role off |
+| POST   | `/api/houses/:id/roles`              | Owner                                               | Make a role (name, colour, permissions)                                   |
+| POST   | `/api/houses/:id/roles/:rid`         | Owner                                               | Change a role                                                             |
+| POST   | `/api/houses/:id/roles/:rid/delete`  | Owner                                               | Delete a role                                                             |
+| POST   | `/api/houses/:id/transfer`           | Owner                                               | Give the house to another member                                          |
+| POST   | `/api/houses/:id/delete`             | Owner                                               | Delete the house for good (the name must match)                           |
+| GET    | `/api/houses/:id/ice`                | Member                                              | STUN and TURN servers for WebRTC                                          |
+| GET    | `/api/houses/:id/ws`                 | Member                                              | The house WebSocket, forwarded to `SpaceDO`                               |
+| GET    | `/api/houses/:id/music/lookup`       | Member                                              | Title of a pasted YouTube link                                            |
+| GET    | `/api/houses/:id/music/search`       | Member                                              | Search YouTube by words (needs `YOUTUBE_API_KEY`; has a daily quota)      |
 
 ### Tables, chips and loans
 
 | Method | Path                                   | Access                      | Purpose                                                      |
 | ------ | -------------------------------------- | --------------------------- | ------------------------------------------------------------ |
-| POST   | `/api/houses/:id/tables`               | Staff                       | Open a game table                                            |
-| POST   | `/api/houses/:id/tables/:table`        | Staff                       | Change a table's name or rules                               |
-| POST   | `/api/houses/:id/tables/:table/delete` | Staff                       | Close a table                                                |
+| POST   | `/api/houses/:id/tables`               | Permission `tables`         | Open a game table                                            |
+| POST   | `/api/houses/:id/tables/:table`        | Permission `tables`         | Change a table's name or rules                               |
+| POST   | `/api/houses/:id/tables/:table/delete` | Permission `tables`         | Close a table                                                |
 | GET    | `/api/houses/:id/tables/:table/ws`     | Member                      | The table WebSocket, forwarded to the table's Durable Object |
 | GET    | `/api/houses/:id/tables/:table/rounds` | Member                      | Past rounds, for games that keep them (Pok Deng)             |
 | GET    | `/api/houses/:id/bank`                 | Member                      | Balance, today's daily chips, and recent history             |
@@ -122,20 +127,20 @@ them.
 
 ### Files, notifications and LINE
 
-| Method | Path                                | Access                                 | Purpose                                             |
-| ------ | ----------------------------------- | -------------------------------------- | --------------------------------------------------- |
-| POST   | `/api/houses/:id/files`             | Member                                 | Upload a file (binary body, at most 10 MB)          |
-| GET    | `/api/houses/:id/files`             | Member                                 | List files                                          |
-| GET    | `/api/houses/:id/files/:fid`        | Member                                 | Download a file                                     |
-| POST   | `/api/houses/:id/files/:fid/delete` | Member (the file store checks who may) | Delete a file                                       |
-| GET    | `/api/houses/:id/push`              | Member                                 | Whether Web Push is on, and the public key          |
-| POST   | `/api/houses/:id/push`              | Member                                 | Subscribe this browser to the house's notifications |
-| POST   | `/api/houses/:id/push/delete`       | Member                                 | Unsubscribe this browser                            |
-| POST   | `/api/houses/:id/push/test`         | Member                                 | Send a test notification to this browser            |
-| GET    | `/api/houses/:id/line`              | Member                                 | Whether the LINE bot is on and the house is linked  |
-| POST   | `/api/houses/:id/line/link`         | Staff                                  | Make a code to link a LINE group                    |
-| POST   | `/api/houses/:id/line/unlink`       | Staff                                  | Unlink the LINE group                               |
-| POST   | `/api/line/webhook`                 | LINE (signature checked)               | Webhook of the LINE bot. 404 when the bot is off    |
+| Method | Path                                | Access                                                              | Purpose                                             |
+| ------ | ----------------------------------- | ------------------------------------------------------------------- | --------------------------------------------------- |
+| POST   | `/api/houses/:id/files`             | Member                                                              | Upload a file (binary body, at most 10 MB)          |
+| GET    | `/api/houses/:id/files`             | Member                                                              | List files                                          |
+| GET    | `/api/houses/:id/files/:fid`        | Member                                                              | Download a file                                     |
+| POST   | `/api/houses/:id/files/:fid/delete` | Member (the uploader, or permission `board`; the file store checks) | Delete a file                                       |
+| GET    | `/api/houses/:id/push`              | Member                                                              | Whether Web Push is on, and the public key          |
+| POST   | `/api/houses/:id/push`              | Member                                                              | Subscribe this browser to the house's notifications |
+| POST   | `/api/houses/:id/push/delete`       | Member                                                              | Unsubscribe this browser                            |
+| POST   | `/api/houses/:id/push/test`         | Member                                                              | Send a test notification to this browser            |
+| GET    | `/api/houses/:id/line`              | Member                                                              | Whether the LINE bot is on and the house is linked  |
+| POST   | `/api/houses/:id/line/link`         | Owner                                                               | Make a code to link a LINE group                    |
+| POST   | `/api/houses/:id/line/unlink`       | Owner                                                               | Unlink the LINE group                               |
+| POST   | `/api/line/webhook`                 | LINE (signature checked)                                            | Webhook of the LINE bot. 404 when the bot is off    |
 
 ### Operator tools and test routes
 
