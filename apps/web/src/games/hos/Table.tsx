@@ -1,4 +1,4 @@
-import { botsAllowed, type CoreMessage, type HosMessage, type HosView, owner } from '@tangwong/games';
+import { type BotStyle, botsAllowed, type CoreMessage, type HosMessage, type HosView, owner } from '@tangwong/games';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { BoardStage } from '../board/BoardStage';
 import { CREAM, piece, RED } from '../board/pixel';
@@ -18,6 +18,11 @@ import { hosLines } from './rules';
 
 type Out = CoreMessage | HosMessage;
 const SIDE = ['ขาว', 'แดง'] as const;
+const BOTS: [BotStyle, string][] = [
+  ['easy', 'มือใหม่'],
+  ['bold', 'ใจถึง'],
+  ['hard', 'เซียน'],
+];
 const CHIPS = [piece(7, CREAM, false), piece(7, RED, false)];
 const WHY = {
   wiped: 'หมากอีกฝั่งหมดกระดาน',
@@ -207,9 +212,11 @@ export function HosTable(props: GameTableProps) {
           ) : bots ? (
             <>
               <small>เติมบอท</small>
-              <button type="button" class="btn sm" onClick={() => send({ t: 'addBot', seat: i, style: 'easy' })}>
-                มือใหม่
-              </button>
+              {BOTS.map(([style, label]) => (
+                <button type="button" class="btn sm" key={style} onClick={() => send({ t: 'addBot', seat: i, style })}>
+                  {label}
+                </button>
+              ))}
             </>
           ) : (
             <small>รอเพื่อนมานั่ง</small>

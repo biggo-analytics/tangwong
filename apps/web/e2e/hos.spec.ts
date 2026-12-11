@@ -28,6 +28,9 @@ test('the owner opens a ฮอส table, makes a move and the bot replies', asyn
   const table = p.getByRole('region', { name: 'วงหมากฮอส' });
   await expect(table.getByRole('heading', { name: 'วงหมากฮอส' })).toBeVisible();
   await table.getByRole('button', { name: 'นั่งตรงนี้' }).first().click();
+  // three bot levels for the empty seat
+  await expect(table.getByRole('button', { name: 'ใจถึง' })).toBeVisible();
+  await expect(table.getByRole('button', { name: 'เซียน' })).toBeVisible();
   await table.getByRole('button', { name: 'มือใหม่' }).click();
   await expect(table.locator('.h-seat').filter({ hasText: 'ไอ้ด่าง' })).toBeVisible();
   await table.getByRole('button', { name: 'เริ่มเล่น' }).click();
