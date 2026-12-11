@@ -58,8 +58,8 @@ const WIN = 100_000;
 
 /**
  * Looks `depth` plies ahead (alpha-beta) and scores the end boards with {@link evaluate}. A side with no legal move
- * has lost. Captures are tried first so the cut-offs come early. `budget` caps the boards looked at, so a crowded
- * board with many ฮอส cannot make one turn slow.
+ * has lost. Captures are tried first so the cut-offs come early. `budget` caps every board looked at (leaves too), so
+ * a crowded board with many ฮอส cannot make one turn slow.
  */
 function search(
   board: readonly Piece[],
@@ -70,10 +70,12 @@ function search(
   beta: number,
   budget: { left: number },
 ): number {
+  // every board looked at is charged, the last ones too, so the work per turn has a hard ceiling
+  if (budget.left <= 0) return evaluate(board, me);
+  budget.left--;
   const moves = legalMoves(board, toMove);
   if (moves.length === 0) return toMove === me ? -WIN - depth : WIN + depth; // sooner wins score higher
-  if (depth === 0 || budget.left <= 0) return evaluate(board, me);
-  budget.left--;
+  if (depth === 0) return evaluate(board, me);
   moves.sort((a, b) => b.caps.length - a.caps.length);
   const other = toMove === 0 ? 1 : 0;
   if (toMove === me) {
