@@ -132,9 +132,7 @@ test('the pok deng mat: the cushions are seats of the pok deng table, the bare m
   expect(errors.filter((e) => !/404|Failed to load resource/.test(e))).toEqual([]);
 });
 
-test('the dummy cot: a click opens its card, the places along its front are seats', async ({
-  browser,
-}) => {
+test('the dummy cot: a click opens its card, the places along its front are seats', async ({ browser }) => {
   test.setTimeout(180_000);
   const errors: string[] = [];
   const { a } = await twoInHouse(browser, errors, 'บ้านวงดัมมี่');

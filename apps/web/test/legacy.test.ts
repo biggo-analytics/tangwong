@@ -7,7 +7,6 @@ import {
   DECOR_BY_ID,
   decorFacing,
   decorFrame,
-  searchDecor,
   decorPic,
   decorSize,
   decorSolid,
@@ -15,6 +14,7 @@ import {
   decorStyle,
   decorUse,
   decorViews,
+  searchDecor,
 } from '../src/art/decor';
 import { gameHit, gameNear, gameSeats } from '../src/art/game-set';
 
