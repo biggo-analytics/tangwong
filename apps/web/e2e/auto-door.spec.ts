@@ -97,8 +97,9 @@ async function walk(page: Page, cv: Locator, key: string, until: (x: number, y: 
 // (x 384..432), so a person walks up out of the under-house and through the door; on v1 it stands east of the house)
 const V2 = DEFAULT_MAP === 'v2';
 const HOUSE_W = houseRect({ map: DEFAULT_MAP }).w;
-const ROOM = V2 ? { x: 21, y: -12 } : { x: HOUSE_W + 1, y: 2 };
-const LAND = V2 ? { x: 19, y: -14, w: 15, h: 14 } : { x: HOUSE_W, y: 0, w: 64, h: 30 };
+// (v2: the room's door is over the entrance in the under-house's back wall, x 336..384: the wall either side is solid)
+const ROOM = V2 ? { x: 17, y: -12 } : { x: HOUSE_W + 1, y: 2 };
+const LAND = V2 ? { x: 15, y: -14, w: 15, h: 14 } : { x: HOUSE_W, y: 0, w: 64, h: 30 };
 /** The zone of someone standing in front of the door: the yard on v1, the under-house on v2. */
 // (a room's zone is rm<id>; on v2 the removed wing used the first ids)
 const ROOM_ZONE = V2 ? /^rm\d+$/ : 'rm1';
@@ -260,10 +261,10 @@ test('the office wing in a fresh house: every room has its tall face and an auto
   const cv = a.locator('#wc');
   await sendOnce(a, { t: 'room.plan', plan: plan.id });
   await expect(cv).toHaveAttribute('data-rooms', String(plan.rooms.length));
-  // one automatic door per room with a door on its north or south wall (11 in v1, 10 in v2), each one an automatic door in a shut state
+  // one automatic door per room with a door (11 in v1, 10 in v2 and the pantry's and the bath's side doors), each one shut
   const frames = ((await cv.getAttribute('data-doorf')) ?? '').split(';');
-  // (v2's pantry and bath open on their side walls: those two doors are plain doorways, not automatic ones)
-  expect(frames).toHaveLength(plan.rooms.length - (V2 ? 2 : 0));
+  expect(frames).toHaveLength(plan.rooms.length);
+  expect(frames.filter((f) => /\d[we]:/.test(f))).toHaveLength(V2 ? 2 : 0);
   expect(frames.every((f) => f.endsWith(':0'))).toBe(true);
   expect(frames.filter((f) => f.includes('s:'))).toHaveLength(V2 ? 8 : 7);
   expect(frames.filter((f) => f.includes('n:'))).toHaveLength(V2 ? 2 : 4);

@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { closePeople, DEFAULT_MAP, lineUp, settledView, twoInHouse } from './helpers';
+import { closePeople, DEFAULT_MAP, lineUp, settledView, twoInHouse, upThroughEntrance } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -69,6 +69,7 @@ async function smallCircle(page: Page) {
 
 /** Walk in through the door of the room (x lined up with the doorway, then up). */
 async function enter(page: Page, cv: Locator, zone: string) {
+  await upThroughEntrance(page, cv);
   await lineUp(page, cv, DOOR_X - 5, DOOR_X + 5);
   await walk(page, cv, 'ArrowUp', (_x, y) => y <= DOOR_Y - 6, 10_000);
   await walk(page, cv, 'ArrowUp', () => false, 1500);

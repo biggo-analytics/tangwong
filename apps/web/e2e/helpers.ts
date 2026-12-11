@@ -88,6 +88,16 @@ export async function lineUp(page: Page, cv: Locator, lo: number, hi: number, ax
   }
 }
 
+/**
+ * A map v2 house spawns inside the under-house (360, 100), left of the whisper room, whose wall blocks a walk sideways there. To reach a
+ * doorway on the land above the back wall, go up through the entrance (x 336..384) first, then sideways on the land. v1: nothing to do.
+ */
+export async function upThroughEntrance(page: Page, cv: Locator) {
+  if (DEFAULT_MAP !== 'v2' || (await standAt(cv, 'y')) < 40) return;
+  await lineUp(page, cv, 350, 370);
+  await lineUp(page, cv, -10, -2, 'y');
+}
+
 /** Close every person's browser after a test, so idle pages (WebRTC, the map's render loop) never pile up. */
 export async function closePeople() {
   await Promise.all([...open].map((c) => c.close().catch(() => {})));
@@ -237,3 +247,15 @@ export async function sideTab(page: Page, tab: 'ห้อง' | 'วงเกม
 }
 export const gamesTab = (page: Page) => sideTab(page, 'วงเกม');
 export const roomsTab = (page: Page) => sideTab(page, 'ห้อง');
+
+/** Open the ⋯ menu of a room card in the side panel (the meeting room's "นั่งในห้อง" / "ประชุมออนไลน์" live there). */
+export async function openRoomMenu(card: Locator): Promise<void> {
+  const more = card.getByRole('button', { name: 'เมนูของห้อง' });
+  if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click();
+}
+
+/** Pick one item from a room card's ⋯ menu. */
+export async function pickRoomItem(card: Locator, name: string): Promise<void> {
+  await openRoomMenu(card);
+  await card.getByRole('menuitem', { name, exact: true }).click();
+}

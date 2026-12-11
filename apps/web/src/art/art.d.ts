@@ -124,6 +124,8 @@ export const FY1: number;
 export const MAP: {
   /** 'v1' (every house made before map versions) or 'v2' (the smaller under-house of a new house). */
   readonly ver: string;
+  /** A v2 house with a fused plan: the under-house is one building with the room block (no lawn, yard, fence, trees or stairs). */
+  readonly fused: boolean;
   /** Has the built-in meeting room (the 'meet' zone, its card, its chairs). */
   readonly meet: boolean;
   /** Has the hammock. */
@@ -134,13 +136,15 @@ export const MAP: {
   readonly spawn: { readonly x: number; readonly y: number };
   /** The whisper room's door and the built-in meeting room's door (null: none), shut to people outside while locked. */
   readonly whisperDoor: Rect;
+  /** A spot of open floor in the middle of the under-house (the side panel's ใต้ถุน row steps there). */
+  readonly under: Rect;
   readonly meetDoor: Rect | null;
 };
 /**
  * Make this map version the current one ('v1' for anything else): sizes, zones, solids, labels, lights, props and the static picture
  * follow, in place. Safe to call again with the same version.
  */
-export function useMap(ver: string | undefined): void;
+export function useMap(ver: string | undefined, fuse?: boolean): void;
 export const STATIC: HTMLCanvasElement;
 export const PROPS: Prop[];
 export const SOLIDS: Rect[];

@@ -20,6 +20,7 @@ import { PEN_MAX, PEN_MAX_COORDS } from './pen';
 import { PREFAB_ID } from './prefab';
 import type { RoleDef } from './roles';
 
+export * from './item-sizes';
 export * from './layout';
 export * from './legacy';
 export * from './loan';
@@ -31,6 +32,7 @@ export * from './pen';
 export * from './prefab';
 export * from './push';
 export * from './roles';
+export * from './under-house';
 export * from './wire';
 
 /** Every JSON message carries `v`. Bump it on breaking changes; servers reject unknown versions. */

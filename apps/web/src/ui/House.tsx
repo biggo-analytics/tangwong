@@ -221,11 +221,26 @@ export function HouseApp({ id, invite }: { id: string; invite: string | null }) 
   return <HouseShell view={view} />;
 }
 
-/** Rooms the side panel lists, in this order (the meeting room first). Spots like the board count as under the house. */
+/**
+ * Places of the first house's map, in the order the side panel and the games tab used to list them (the meeting room first).
+ * Spots like the board count as under the house.
+ */
 const ROOMS = ['meet', 'whisper', 'pok', 'dummy', 'tv', 'hammock', 'checkers', 'kitchen', 'stairs', 'under', 'yard'];
+/**
+ * The open floor under the house: its corners (the TV corner, the kitchen, the stairs, the hammock) and the game spots are
+ * only labels and the places of the games (no voice rule: people hear each other by distance there, see hearing.ts), so
+ * the side panel lists them as one place, ใต้ถุน. The whisper room and the meeting rooms really are private, so they stay apart.
+ */
+const UNDER_SPOTS = new Set(['pok', 'dummy', 'checkers', 'tv', 'hammock', 'kitchen', 'stairs', 'board', 'wdoor']);
+/** The places the room list of the side panel shows for the first house's map (a v2 house has no built-in meeting room). */
+const PANEL_ROOMS = ['meet', 'whisper', 'under', 'yard'];
 /** The ones this house's map has: a v2 house has no built-in meeting room and no hammock. */
 const roomsOfMap = () => ROOMS.filter((z) => (z !== 'meet' || A.MAP.meet) && (z !== 'hammock' || A.MAP.hammock));
-const roomOf = (zone: string) => (ROOMS.includes(zone) ? zone : zone === 'wdoor' || zone === 'board' ? 'under' : zone);
+const panelRoomsOfMap = () => PANEL_ROOMS.filter((z) => z !== 'meet' || A.MAP.meet);
+const roomOf = (zone: string) => (UNDER_SPOTS.has(zone) ? 'under' : zone);
+/** The corner a person stands in, when the panel lists them under ใต้ถุน (the TV corner, the kitchen, the stairs). */
+const spotOf = (zone: string) =>
+  UNDER_SPOTS.has(zone) && zone !== 'under' ? A.ZONES.find((z) => z.id === zone)?.name : undefined;
 /** Rooms built with สร้างห้อง (zone ids rm<id>), kept here so the room list can name them. */
 let builtRooms: readonly { id: number; name: string }[] = [];
 const roomName = (zone: string) =>
@@ -323,7 +338,7 @@ function HouseShell({ view }: { view: HouseView }) {
   }, [view.id]);
   const { house, media, mesh, music } = rt;
   // the house's map version picks the art and geometry everything below reads (A.ZONES, A.PROMPTS …); a no-op when it is current
-  A.useMap(house.map.value);
+  A.useMap(house.map.value, house.layout.value.fuse);
   const status = useSignal<Status>('free');
   /** What my status reads: "กำลังทำงาน" while I sit at a desk, unless I picked focus or a meeting myself. */
   const shownStatus = useComputed<Status>(() =>
@@ -1012,10 +1027,12 @@ function HouseShell({ view }: { view: HouseView }) {
   // every room always in the same place; a room with people opens up to show them
   const built = layoutNow.rooms.map((r) => roomZone(r.id));
   const rooms = [
-    ...roomsOfMap(),
+    ...panelRoomsOfMap(),
     ...built,
     ...[...byRoom.keys()].filter((z) => !ROOMS.includes(z) && !built.includes(z)),
   ];
+  // the games tab keeps every game spot of the map (each has its own table list), the room list shows them as one place
+  const gameRooms = [...roomsOfMap(), ...built];
 
   // who plays what: the tag over their heads (a person seated at a table, wherever they stand on the map)
   useEffect(() => {
@@ -1386,7 +1403,10 @@ function HouseShell({ view }: { view: HouseView }) {
               <em>คุณ</em>
               {media.fx.value && <FxBadge fx={media.fx.value} />}
             </b>
-            <span>{meTalking.value ? 'กำลังพูด' : label.value || STATUS_TEXT[shownStatus.value]}</span>
+            <span>
+              {meTalking.value ? 'กำลังพูด' : label.value || STATUS_TEXT[shownStatus.value]}
+              {spotOf(zone.id) ? ` · ${spotOf(zone.id)}` : ''}
+            </span>
           </div>
           <span class="sdot" style={{ background: STATUS_HEX[shownStatus.value] }} />
         </li>
@@ -1413,6 +1433,7 @@ function HouseShell({ view }: { view: HouseView }) {
                 <span>
                   {talking ? 'กำลังพูด' : e.label || (STATUS_TEXT[e.status] ?? '')}
                   {e.call ? ' · ในคอล' : ''}
+                  {spotOf(e.zone) ? ` · ${spotOf(e.zone)}` : ''}
                 </span>
               </div>
             </button>
@@ -1509,35 +1530,40 @@ function HouseShell({ view }: { view: HouseView }) {
           />
         </div>
       );
-    // the game tables of a room are listed in the วงเกม tab; here the room is only its name and who is in it
+    // the front yard has no row of its own any more (it goes from the map later), but people standing in it are still listed (just their
+    // names, no card), so they can be poked, called into a talk and seen talking from here
+    if (zid === 'yard')
+      return people ? (
+        <div class="room-block" key={zid}>
+          {list}
+        </div>
+      ) : null;
+    // the game tables of a room are listed in the วงเกม tab; here the room is only its name and who is in it (ใต้ถุน, ห้องกระซิบ)
     const { area, act, game, here } = gameAt(zid);
-    const name = (
-      <button
-        type="button"
-        class="room-go"
-        title={area ? `เข้า${roomName(zid)}` : `ไปที่${roomName(zid)}`}
-        onClick={() =>
-          area && game ? (here.length > 1 && act ? openSpot(act) : openGame(game.module.id)) : goRoom(zid)
-        }
-      >
-        {people ? <b>{roomName(zid)}</b> : roomName(zid)}
-        {zid === 'whisper' && whisperLocker && <Icon name="lock" />}
-      </button>
-    );
-    if (!people)
-      return (
-        <div class="room-empty" key={zid} data-room={zid}>
-          {name}
-        </div>
-      );
+    const n = (people?.length ?? 0) + (roomOf(zone.id) === zid ? 1 : 0);
     return (
-      <section class="room on" key={zid} data-room={zid}>
-        <div class="room-head">
-          {name}
-          <span class="room-n">{people.length + (roomOf(zone.id) === zid ? 1 : 0)} คน</span>
-        </div>
-        {list}
-      </section>
+      <div class="room-block" key={zid} data-room={zid}>
+        <section class="prow shared" data-place={zid}>
+          <div class="prow-t">
+            <span class="prow-n">
+              <button
+                type="button"
+                class="room-go"
+                title={area ? `เข้า${roomName(zid)}` : `ไปที่${roomName(zid)}`}
+                onClick={() =>
+                  area && game ? (here.length > 1 && act ? openSpot(act) : openGame(game.module.id)) : goRoom(zid)
+                }
+              >
+                <Icon name={zid === 'whisper' ? 'door' : 'house'} />
+                <b>{roomName(zid)}</b>
+                {zid === 'whisper' && whisperLocker && <Icon name="lock" />}
+              </button>
+            </span>
+          </div>
+          <div class="prow-d">{n ? `ตอนนี้มี ${n} คนอยู่ในห้อง` : 'ตอนนี้ไม่มีใครอยู่'}</div>
+          {list}
+        </section>
+      </div>
     );
   };
 
@@ -1673,7 +1699,7 @@ function HouseShell({ view }: { view: HouseView }) {
     return { area, act, game, here, tables };
   };
   /** Every table the วงเกม tab lists (the green badge counts those with someone sitting). */
-  const listedTables = [...rooms.flatMap((zid) => gameAt(zid).tables), ...partyTables];
+  const listedTables = [...gameRooms.flatMap((zid) => gameAt(zid).tables), ...partyTables];
   const playing = listedTables.filter((t) => t.players.length > 0).length;
   const offline = members.value.filter((m) => m.uid !== self.uid && !ents.some((e) => e.uid === m.uid));
   const myPid = ensurePerson(self.uid, self.name, self.look);
@@ -1813,7 +1839,7 @@ function HouseShell({ view }: { view: HouseView }) {
                 <h2>วงเกม</h2>
               </div>
               {listedTables.length === 0 && <p class="side-empty">ยังไม่มีวงที่เปิดอยู่</p>}
-              {rooms.map((zid) => {
+              {gameRooms.map((zid) => {
                 const { act, game, here, tables } = gameAt(zid);
                 if (!game) return null;
                 const room = roomName(zid);

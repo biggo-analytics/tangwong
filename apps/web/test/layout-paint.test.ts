@@ -129,6 +129,8 @@ describe('painting plots from the atlas', () => {
       },
     ],
     walls,
+    doors: [],
+    sharedCols: [],
     holes: new Map([['-5,4', -1]]),
     faces: [{ room: 1, rect: { x: -9, y: 6, w: 3, h: 2 } }],
   } as unknown as Derived;

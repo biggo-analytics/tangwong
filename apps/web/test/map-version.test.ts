@@ -77,8 +77,8 @@ describe('map v1 (every house made before map versions)', () => {
 describe('map v2 (a new house)', () => {
   it('is smaller, with no built-in meeting room, no hammock and no meeting chairs', () => {
     A.useMap('v2');
-    expect(A.MAP).toMatchObject({ ver: 'v2', meet: false, hammock: false, gap: [384, 432] });
-    expect([A.WW, A.WH, A.FX0, A.FY0, A.FX1, A.FY1]).toEqual([592, 448, 80, 64, 528, 320]);
+    expect(A.MAP).toMatchObject({ ver: 'v2', meet: false, hammock: false, gap: [336, 384] });
+    expect([A.WW, A.WH, A.FX0, A.FY0, A.FX1, A.FY1]).toEqual([592, 448, 80, 64, 464, 304]);
     expect(A.STATIC.width).toBe(592);
     expect(A.ZONES.map((z) => z.id)).toEqual(['whisper', 'wdoor', 'board', 'tv', 'kitchen', 'stairs']);
     expect(A.ZONES.some((z) => z.act === 'meet')).toBe(false);
@@ -92,15 +92,15 @@ describe('map v2 (a new house)', () => {
 
   it('has a 3-tile entrance in the back wall: solid either side, open between, floor and zones inside', () => {
     A.useMap('v2');
-    for (const x of [392, 408, 424]) {
+    for (const x of [344, 360, 376]) {
       expect(walkable(x, 40), `x ${x} in the gap`).toBe(true);
       expect(walkable(x, 70), `x ${x} just inside`).toBe(true);
     }
-    for (const x of [300, 376, 440, 500]) expect(walkable(x, 40), `x ${x} in the wall`).toBe(false);
+    for (const x of [300, 328, 392, 440]) expect(walkable(x, 40), `x ${x} in the wall`).toBe(false);
     // the way in from the top edge to the spawn
-    for (let y = 8; y <= A.MAP.spawn.y; y += 4) expect(walkable(408, y), `y ${y}`).toBe(true);
+    for (let y = 8; y <= A.MAP.spawn.y; y += 4) expect(walkable(360, y), `y ${y}`).toBe(true);
     const z = [...A.ZONES].find(
-      (q) => 408 >= q.r[0] && 408 < q.r[0] + q.r[2] && 100 >= q.r[1] && 100 < q.r[1] + q.r[3],
+      (q) => 360 >= q.r[0] && 360 < q.r[0] + q.r[2] && 100 >= q.r[1] && 100 < q.r[1] + q.r[3],
     );
     expect(z?.id ?? 'under').not.toBe('whisper');
   });
@@ -108,8 +108,8 @@ describe('map v2 (a new house)', () => {
   it('spawns inside the under-house near the entrance, on open floor', () => {
     A.useMap('v2');
     const { x, y } = A.MAP.spawn;
-    expect(x).toBeGreaterThanOrEqual(384);
-    expect(x).toBeLessThan(432);
+    expect(x).toBeGreaterThanOrEqual(336);
+    expect(x).toBeLessThan(384);
     expect(y).toBeGreaterThan(A.FY0);
     expect(y).toBeLessThan(A.FY1);
     expect(walkable(x, y)).toBe(true);
@@ -127,7 +127,7 @@ describe('map v2 (a new house)', () => {
       expect(p.y, p.item).toBeLessThanOrEqual(A.FY1);
       // nothing hangs on the wall over the entrance
       const w = decorPic(DECOR_BY_ID.get(p.item)!, p.turn ?? 0).w;
-      if (p.y <= A.FY0) expect(p.x >= 432 || p.x + w <= 384, `${p.item} at ${p.x}`).toBe(true);
+      if (p.y <= A.FY0) expect(p.x >= 384 || p.x + w <= 336, `${p.item} at ${p.x}`).toBe(true);
     }
   });
 });

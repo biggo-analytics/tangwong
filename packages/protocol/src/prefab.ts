@@ -17,6 +17,7 @@ import {
   type Layout,
   type LayoutReason,
   MAX_DOORS,
+  plotsJoined,
   type Room,
   TILE,
   type TileRect,
@@ -66,6 +67,15 @@ export interface Prefab {
 }
 
 export const PREFAB_ID = /^[a-z0-9-]{1,24}$/;
+
+/** The PC sets that lie on a desk top (the catalog's picture sizes). */
+const PC_SET: Record<string, PrefabPiece> = {
+  'pc-setup-1': { item: 'pc-setup-1', dx: 0, dy: 0, w: 36, h: 26, kind: 'stand', on: true },
+  'pc-setup-2': { item: 'pc-setup-2', dx: 0, dy: 0, w: 42, h: 23, kind: 'stand', on: true },
+  'pc-setup-3': { item: 'pc-setup-3', dx: 0, dy: 0, w: 36, h: 26, kind: 'stand', on: true },
+  'pc-printer-setup': { item: 'pc-printer-setup', dx: 0, dy: 0, w: 37, h: 23, kind: 'stand', on: true },
+  'pc-printer-setup-2': { item: 'pc-printer-setup-2', dx: 0, dy: 0, w: 37, h: 23, kind: 'stand', on: true },
+};
 
 export const PREFABS: readonly Prefab[] = [
   {
@@ -305,6 +315,185 @@ export const PREFABS: readonly Prefab[] = [
       { item: 'plant-office-small', dx: 20, dy: 110, w: 12, h: 26, kind: 'stand' },
     ],
   },
+  // MOCKUP (not for merge): smaller variants of the ready-made rooms for the shared-wall plan 'compact-c'. Same
+  // furniture, set closer; each footprint (walls included) is noted with its floor (tiles inside the walls). Every
+  // default (south) door keeps its clear 2-tile lane; the plan's own doors (on the side walls, or in a shared wall) are
+  // in the plan, and the furniture also stays clear of those.
+  {
+    // 8 x 7: floor 6 x 4
+    id: 'private-c',
+    private: true,
+    name: 'ห้องส่วนตัว (เล็ก)',
+    sub: 'ห้องส่วนตัวขนาดเล็ก โต๊ะทำงาน และชั้นหนังสือ',
+    w: 8,
+    h: 7,
+    floor: 0,
+    wall: 0,
+    doors: [{ x: 3, y: 6, w: 2, h: 1 }],
+    walls: [],
+    pieces: [
+      { item: 'window-wood', dx: 24, dy: 23, w: 25, h: 20, kind: 'wall' },
+      { item: 'sea-picture', dx: 66, dy: 22, w: 30, h: 16, kind: 'wall' },
+      { item: 'desk-wide-beige', dx: 68, dy: 62, w: 41, h: 23, kind: 'stand' },
+      { item: 'pc-setup-2', dx: 68, dy: 50, w: 42, h: 23, kind: 'stand', on: true },
+      { item: 'office-chair-grey', dx: 80, dy: 79, w: 16, h: 21, kind: 'stand', turn: 2 },
+      { item: 'bookshelf', dx: 17, dy: 64, w: 32, h: 34, kind: 'stand' },
+    ],
+  },
+  {
+    // 8 x 9: floor 6 x 6, the same room with a sofa corner
+    id: 'private-cl',
+    private: true,
+    name: 'ห้องส่วนตัว (เล็ก มุมโซฟา)',
+    sub: 'ห้องส่วนตัวขนาดเล็ก โต๊ะทำงาน ชั้นหนังสือ และมุมโซฟา',
+    w: 8,
+    h: 9,
+    floor: 0,
+    wall: 0,
+    doors: [{ x: 3, y: 8, w: 2, h: 1 }],
+    walls: [],
+    pieces: [
+      { item: 'window-wood', dx: 24, dy: 23, w: 25, h: 20, kind: 'wall' },
+      { item: 'sea-picture', dx: 66, dy: 22, w: 30, h: 16, kind: 'wall' },
+      { item: 'desk-wide-beige', dx: 68, dy: 62, w: 41, h: 23, kind: 'stand' },
+      { item: 'pc-setup-2', dx: 68, dy: 50, w: 42, h: 23, kind: 'stand', on: true },
+      { item: 'office-chair-grey', dx: 80, dy: 79, w: 16, h: 21, kind: 'stand', turn: 2 },
+      { item: 'bookshelf', dx: 17, dy: 64, w: 32, h: 34, kind: 'stand' },
+      { item: 'rug-gold-big', dx: 52, dy: 126, w: 60, h: 40, kind: 'floor' },
+      { item: 'sofa-grey', dx: 80, dy: 119, w: 31, h: 24, kind: 'stand' },
+      { item: 'plant-office', dx: 19, dy: 126, w: 16, h: 28, kind: 'stand' },
+    ],
+  },
+  {
+    // 17 x 10: floor 15 x 7, 8 desks in two rows (the west column and the south door's lane stay free), a vending
+    // machine and a water cooler
+    id: 'office-c',
+    name: 'ออฟฟิศ 8 ที่นั่ง (เล็ก)',
+    sub: 'โต๊ะทำงาน 8 ตัว ไวท์บอร์ด ตู้ขายขนม และตู้กดน้ำ จัดชิดกัน',
+    w: 17,
+    h: 10,
+    floor: 5,
+    wall: 1,
+    doors: [{ x: 14, y: 9, w: 2, h: 1 }],
+    walls: [],
+    pieces: [
+      ...[36, 82, 128, 174].flatMap((dx, i): PrefabPiece[] => [
+        { item: i % 2 ? 'desk-wide-cream' : 'desk-wide-beige', dx, dy: 75, w: 41, h: 23, kind: 'stand' },
+        { item: i % 2 ? 'desk-wide-white' : 'desk-wide-beige', dx, dy: 125, w: 41, h: 23, kind: 'stand' },
+        {
+          ...PC_SET[['pc-setup-1', 'pc-setup-2', 'pc-printer-setup', 'pc-setup-3'][i]!]!,
+          dx: dx + (i === 1 ? 0 : 2),
+          dy: 63,
+        },
+        {
+          ...PC_SET[['pc-setup-2', 'pc-printer-setup-2', 'pc-setup-2', 'pc-setup-1'][i]!]!,
+          dx: dx + (i === 0 || i === 2 ? 0 : 2),
+          dy: 113,
+        },
+        {
+          item: i % 2 ? 'office-chair-orange' : 'office-chair-grey',
+          dx: dx + 12,
+          dy: 92,
+          w: 16,
+          h: 21,
+          kind: 'stand',
+          turn: 2,
+        },
+        {
+          item: i % 2 ? 'office-chair-grey' : 'office-chair-orange',
+          dx: dx + 12,
+          dy: 142,
+          w: 16,
+          h: 21,
+          kind: 'stand',
+          turn: 2,
+        },
+      ]),
+      { item: 'chart-board', dx: 40, dy: 28, w: 30, h: 23, kind: 'wall' },
+      { item: 'team-photo', dx: 100, dy: 26, w: 24, h: 20, kind: 'wall' },
+      { item: 'pie-board', dx: 140, dy: 28, w: 30, h: 23, kind: 'wall' },
+      { item: 'art-red', dx: 196, dy: 25, w: 14, h: 17, kind: 'wall' },
+      { item: 'vending', dx: 228, dy: 62, w: 23, h: 34, kind: 'stand' },
+      { item: 'water-cooler', dx: 232, dy: 96, w: 14, h: 30, kind: 'stand' },
+    ],
+  },
+  {
+    // 10 x 9: floor 8 x 6, one long table with 8 chairs (the west column stays free for the doors)
+    id: 'meeting-c',
+    name: 'ห้องประชุม (เล็ก)',
+    meeting: true,
+    sub: 'โต๊ะประชุมยาวพร้อมเก้าอี้ 8 ตัว และไวท์บอร์ด',
+    w: 10,
+    h: 9,
+    floor: 5,
+    wall: 1,
+    doors: [{ x: 1, y: 8, w: 2, h: 1 }],
+    walls: [],
+    pieces: [
+      { item: 'blank-board', dx: 54, dy: 28, w: 30, h: 23, kind: 'wall' },
+      { item: 'chart-board', dx: 96, dy: 28, w: 30, h: 23, kind: 'wall' },
+      { item: 'meeting-table', dx: 50, dy: 102, w: 46, h: 39, kind: 'stand' },
+      { item: 'meeting-table', dx: 96, dy: 102, w: 46, h: 39, kind: 'stand' },
+      ...[54, 78, 102, 126].map(
+        (dx): PrefabPiece => ({ item: 'office-chair-grey', dx, dy: 64, w: 16, h: 23, kind: 'stand', turn: 0 }),
+      ),
+      ...[54, 78, 102, 126].map(
+        (dx): PrefabPiece => ({ item: 'office-chair-grey', dx, dy: 128, w: 16, h: 21, kind: 'stand', turn: 2 }),
+      ),
+    ],
+  },
+  {
+    // 10 x 8: floor 8 x 5, counters along the wall and one dining table for 4
+    id: 'pantry-c',
+    name: 'แพนทรี (เล็ก)',
+    sub: 'ตู้เย็น ตู้เย็นใหญ่ ซิงค์ เคาน์เตอร์ ตู้กดน้ำ และโต๊ะกินข้าว 1 ตัวนั่งได้ 4 คน',
+    w: 10,
+    h: 8,
+    floor: 1,
+    wall: 8,
+    doors: [{ x: 1, y: 7, w: 2, h: 1 }],
+    walls: [],
+    pieces: [
+      { item: 'fridge-white-tall', dx: 17, dy: 56, w: 16, h: 36, kind: 'stand' },
+      { item: 'fridge-double-steel', dx: 35, dy: 58, w: 29, h: 36, kind: 'stand' },
+      { item: 'counter-wood-drawer', dx: 66, dy: 56, w: 29, h: 14, kind: 'stand' },
+      { item: 'counter-wood-drawer', dx: 95, dy: 56, w: 29, h: 14, kind: 'stand' },
+      { item: 'sink-basin-top', dx: 69, dy: 49, w: 24, h: 10, kind: 'stand', on: true },
+      { item: 'mixer', dx: 98, dy: 47, w: 15, h: 15, kind: 'stand', on: true },
+      { item: 'toaster-grey', dx: 112, dy: 47, w: 13, h: 11, kind: 'stand', on: true },
+      { item: 'water-cooler', dx: 128, dy: 59, w: 14, h: 30, kind: 'stand' },
+      { item: 'hang-utensils-rack', dx: 78, dy: 24, w: 32, h: 14, kind: 'wall' },
+      { item: 'picture-forest', dx: 38, dy: 21, w: 21, h: 13, kind: 'wall' },
+      { item: 'dining-table-long-light-a', dx: 78, dy: 91, w: 30, h: 21, kind: 'stand' },
+      { item: 'dining-table-long-light-b', dx: 78, dy: 112, w: 30, h: 21, kind: 'stand' },
+      { item: 'chair-side-red', dx: 65, dy: 96, w: 13, h: 21, kind: 'stand' },
+      { item: 'chair-side-red', dx: 108, dy: 96, w: 13, h: 21, kind: 'stand', flip: true },
+      { item: 'chair-side-red', dx: 65, dy: 112, w: 13, h: 21, kind: 'stand' },
+      { item: 'chair-side-red', dx: 108, dy: 112, w: 13, h: 21, kind: 'stand', flip: true },
+      { item: 'dish-veg', dx: 79, dy: 86, w: 13, h: 11, kind: 'stand', on: true },
+      { item: 'dish-pizza', dx: 91, dy: 103, w: 12, h: 10, kind: 'stand', on: true },
+    ],
+  },
+  {
+    // 8 x 8: floor 6 x 5
+    id: 'bath-c',
+    name: 'ห้องน้ำ (เล็ก)',
+    autoMute: true,
+    sub: 'ห้องสุขา 3 ห้องบานกระจก อ่างล้างมือพร้อมกระจก ถังขยะ และพรมเช็ดเท้า',
+    w: 8,
+    h: 8,
+    floor: 3,
+    wall: 4,
+    doors: [{ x: 3, y: 7, w: 2, h: 1 }],
+    walls: [],
+    pieces: [
+      { item: 'toilet-stalls-3', dx: 17, dy: 64, w: 61, h: 51, kind: 'stand' },
+      { item: 'sink-vanity-mirror-2', dx: 80, dy: 66, w: 31, h: 34, kind: 'stand' },
+      { item: 'bin-grey', dx: 98, dy: 110, w: 12, h: 13, kind: 'stand' },
+      { item: 'doormat-beige', dx: 20, dy: 96, w: 29, h: 15, kind: 'floor' },
+      { item: 'plant-office-small', dx: 34, dy: 110, w: 12, h: 26, kind: 'stand' },
+    ],
+  },
 ];
 
 export const prefabById = (id: string): Prefab | undefined => PREFABS.find((p) => p.id === id);
@@ -437,6 +626,15 @@ export interface Plan {
   rooms: PlanRoom[];
   /** The map version of the house this plan is for (absent: v1, the first house with its built-in meeting room beside it). */
   map?: MapVersion;
+  /** The floor style of the plan's corridors (absent: 0, the first floor style). */
+  floor?: number;
+  /** Where new arrivals stand once the plan's office is placed (map px; absent: WING_SPAWN, the office wing's). */
+  spawn?: { x: number; y: number };
+  /**
+   * Map v2: the plan joins the under-house into one building with it (the house's layout gets `fuse`, see FUSED_RECT): the lawn, yard,
+   * fence, trees, walkway and stairs of the map are gone, and the furniture that stood there is moved inside when the plan is placed.
+   */
+  fuse?: boolean;
 }
 
 /**
@@ -537,6 +735,180 @@ export const PLANS: readonly Plan[] = [
       { prefab: 'private-work', x: 41, y: -18, name: 'ห้องส่วนตัว 8', doors: NORTH_DOOR, without: ['window-wood'] },
     ],
   },
+  // MOCKUP (not for merge): compact idea ก. One block north of the house, 46 wide, 4 levels of rooms side by side. One
+  // central lane (x 20..22) runs from the spawn up through two 4-deep cross corridors (2 rows of tall face + 2 to walk).
+  {
+    id: 'compact-a',
+    map: 'v2',
+    name: 'ผังกระชับ ก',
+    sub: 'ห้องเรียงชิดกันเป็นแถว มีทางเดินกลางเส้นเดียว',
+    land: [{ x: -2, y: -60, w: 46, h: 60 }],
+    corridors: [
+      // the house-edge walkway (the spawn), the central lane, and the two cross corridors
+      { x: -2, y: -4, w: 32, h: 4 },
+      { x: 30, y: -4, w: 14, h: 4 },
+      { x: 20, y: -50, w: 2, h: 32 },
+      { x: 20, y: -18, w: 2, h: 14 },
+      { x: -2, y: -22, w: 32, h: 4 },
+      { x: 30, y: -22, w: 14, h: 4 },
+      { x: -2, y: -50, w: 32, h: 4 },
+      { x: 30, y: -50, w: 14, h: 4 },
+    ],
+    rooms: [
+      { prefab: 'office-8', x: 1, y: -18 },
+      { prefab: 'meeting', x: 22, y: -18 },
+      { prefab: 'private-work', x: -2, y: -32, name: 'ห้องส่วนตัว 1' },
+      { prefab: 'private-work', x: 9, y: -32, name: 'ห้องส่วนตัว 2' },
+      { prefab: 'bath', x: 22, y: -30 },
+      { prefab: 'private-work', x: 33, y: -32, name: 'ห้องส่วนตัว 3' },
+      { prefab: 'pantry', x: 6, y: -46, doors: [{ x: 6, y: 0, w: 2, h: 2 }] },
+      { prefab: 'private-work', x: 22, y: -46, name: 'ห้องส่วนตัว 4', doors: NORTH_DOOR, without: ['window-wood'] },
+      { prefab: 'private-work', x: 33, y: -46, name: 'ห้องส่วนตัว 5', doors: NORTH_DOOR, without: ['window-wood'] },
+      { prefab: 'private-work', x: -2, y: -60, name: 'ห้องส่วนตัว 6' },
+      { prefab: 'private-work', x: 9, y: -60, name: 'ห้องส่วนตัว 7' },
+      { prefab: 'private-work', x: 22, y: -60, name: 'ห้องส่วนตัว 8' },
+    ],
+  },
+  // MOCKUP (not for merge): compact idea ข. Rooms touch and the public ones have doors straight through the shared
+  // walls; no painted corridor at all (the rows are 4 apart: 2 of tall face + 2 of bare land to walk on, and a strip
+  // of bare land on the east joins them).
+  {
+    id: 'compact-b',
+    map: 'v2',
+    name: 'ผังกระชับ ข',
+    sub: 'ห้องติดกันเปิดประตูถึงกันได้ ไม่มีทางเดินปู',
+    land: [{ x: 0, y: -60, w: 48, h: 60 }],
+    corridors: [],
+    rooms: [
+      {
+        prefab: 'office-8',
+        x: 1,
+        y: -18,
+        doors: [
+          { x: 7, y: 13, w: 2, h: 1 },
+          { x: 18, y: 6, w: 1, h: 2 },
+        ],
+      },
+      {
+        prefab: 'meeting',
+        x: 20,
+        y: -18,
+        doors: [
+          { x: 6, y: 13, w: 2, h: 1 },
+          { x: 0, y: 6, w: 1, h: 2 },
+        ],
+      },
+      {
+        prefab: 'pantry',
+        x: 1,
+        y: -32,
+        doors: [
+          { x: 6, y: 9, w: 2, h: 1 },
+          { x: 13, y: 5, w: 1, h: 2 },
+        ],
+      },
+      {
+        prefab: 'bath',
+        x: 15,
+        y: -30,
+        doors: [
+          { x: 4, y: 7, w: 2, h: 1 },
+          { x: 0, y: 3, w: 1, h: 2 },
+        ],
+      },
+      { prefab: 'private-work', x: 26, y: -32, name: 'ห้องส่วนตัว 1' },
+      { prefab: 'private-work', x: 1, y: -46, name: 'ห้องส่วนตัว 2' },
+      { prefab: 'private-work', x: 12, y: -46, name: 'ห้องส่วนตัว 3' },
+      { prefab: 'private-work', x: 23, y: -46, name: 'ห้องส่วนตัว 4' },
+      { prefab: 'private-work', x: 34, y: -46, name: 'ห้องส่วนตัว 5' },
+      { prefab: 'private-work', x: 1, y: -60, name: 'ห้องส่วนตัว 6' },
+      { prefab: 'private-work', x: 12, y: -60, name: 'ห้องส่วนตัว 7' },
+      { prefab: 'private-work', x: 23, y: -60, name: 'ห้องส่วนตัว 8' },
+    ],
+  },
+  // MOCKUP (not for merge): compact idea ค. Rooms share walls (see sharedWall in layout.ts): one block 37 wide north of
+  // the house, fused with the under-house into one building (`fuse`, see FUSED_RECT in layout.ts). Three columns: 4 small
+  // private rooms (8 wide), a 2-wide hallway, a middle column (office, then meeting room and a private room, then pantry and
+  // bath, 17 wide), a 2-wide hallway, 3 more private rooms. The lowest rooms' tall south face (rows 0 and 1) rests on the
+  // under-house's back wall (rows 2 and 3): no lawn, no walkway between them. The office's south door stands over the
+  // under-house entrance (tiles 23 and 24: the lane right of the desks, so one can walk up from it), and its east door joins the
+  // right hallway. Rooms in a column share their
+  // top/bottom wall (the lower room's north wall is the upper room's south wall); the two pairs in the middle column also
+  // share a side wall, so four rooms meet in one tile.
+  {
+    id: 'compact-c',
+    map: 'v2',
+    fuse: true,
+    name: 'ผังกระชับ ค',
+    sub: 'ห้องใช้ผนังร่วมกัน ติดกันเป็นก้อนเดียวกับใต้ถุน ห้องเล็กลง ทางเดินกว้าง 2 ช่อง 2 เส้น',
+    // the block, and nothing else: no walkway, no empty corner (the top right is not land)
+    land: [
+      { x: 0, y: -25, w: 29, h: 27 },
+      { x: 29, y: -19, w: 8, h: 21 },
+    ],
+    // inside the under-house, just below the entrance
+    spawn: { x: 380, y: 100 },
+    // a sandy hallway floor, apart from every room's floor
+    floor: 6,
+    corridors: [
+      // the two hallways, down to the under-house's back wall
+      { x: 8, y: -25, w: 2, h: 27 },
+      { x: 27, y: -25, w: 2, h: 27 },
+    ],
+    rooms: [
+      {
+        prefab: 'office-c',
+        x: 10,
+        y: -10,
+        doors: [
+          // south: over the under-house entrance; west and east: the two hallways
+          { x: 13, y: 9, w: 2, h: 1 },
+          { x: 0, y: 6, w: 1, h: 2 },
+          { x: 16, y: 6, w: 1, h: 2 },
+        ],
+      },
+      {
+        prefab: 'meeting-c',
+        x: 10,
+        y: -18,
+        doors: [
+          { x: 0, y: 3, w: 1, h: 2 },
+          // through the wall it shares with the pantry above
+          { x: 1, y: 0, w: 2, h: 2 },
+        ],
+      },
+      { prefab: 'private-cl', x: 19, y: -18, name: 'ห้องส่วนตัว 8', doors: [{ x: 7, y: 4, w: 1, h: 2 }] },
+      {
+        prefab: 'pantry-c',
+        x: 10,
+        y: -25,
+        doors: [
+          { x: 0, y: 4, w: 1, h: 2 },
+          // through the wall it shares with the bath
+          { x: 9, y: 4, w: 1, h: 2 },
+        ],
+      },
+      { prefab: 'bath-c', x: 19, y: -25, doors: [{ x: 7, y: 4, w: 1, h: 2 }] },
+      ...[-7, -13, -19, -25].map(
+        (y, i): PlanRoom => ({
+          prefab: 'private-c',
+          x: 0,
+          y,
+          name: `ห้องส่วนตัว ${i + 1}`,
+          doors: [{ x: 7, y: 4, w: 1, h: 2 }],
+        }),
+      ),
+      ...[-7, -13, -19].map(
+        (y, i): PlanRoom => ({
+          prefab: 'private-c',
+          x: 29,
+          y,
+          name: `ห้องส่วนตัว ${i + 5}`,
+          doors: [{ x: 0, y: 4, w: 1, h: 2 }],
+        }),
+      ),
+    ],
+  },
 ];
 /** The plan of this id for a house of this map version (v1 unless said otherwise: the plan every house had before map v2). */
 export const planById = (id: string, map: MapVersion = 'v1'): Plan | undefined =>
@@ -545,16 +917,22 @@ export const planById = (id: string, map: MapVersion = 'v1'): Plan | undefined =
 export const plansOf = (map: MapVersion): Plan[] => PLANS.filter((p) => (p.map ?? 'v1') === map);
 /** Where new arrivals stand in a map v2 house that has the office wing (the junction of the spawn corridor and the top-edge corridor). */
 export const WING_SPAWN = { x: 336, y: -24 } as const;
-/** Is the office wing of a v2 house placed (its office stands where the plan puts it)? Any other house: false. */
-export function hasWing(layout: Pick<Layout, 'map' | 'rooms'>): boolean {
-  if (mapOf(layout.map) !== 'v2') return false;
-  const plan = planById('office-wing', 'v2')!;
-  const office = planRoom(plan.rooms[0]!)!.rect;
-  return layout.rooms.some((r) => r.x === office.x && r.y === office.y && r.w === office.w && r.h === office.h);
+/** The v2 plan whose office a house has (the office wing's first; a plan with its own spawn after it), if any. */
+function wingPlanOf(layout: Pick<Layout, 'map' | 'rooms'>): Plan | undefined {
+  if (mapOf(layout.map) !== 'v2') return undefined;
+  return plansOf('v2').find((p) => {
+    if (p.id !== 'office-wing' && !p.spawn) return false;
+    const office = planRoom(p.rooms[0]!)!.rect;
+    return layout.rooms.some((r) => r.x === office.x && r.y === office.y && r.w === office.w && r.h === office.h);
+  });
 }
+/** Is the office wing of a v2 house placed (its office stands where the plan puts it)? Any other house: false. */
+export const hasWing = (layout: Pick<Layout, 'map' | 'rooms'>): boolean => !!wingPlanOf(layout);
 /** Where a new arrival of this house stands: the wing's junction when the wing is placed, else the map's own spawn. */
-export const spawnOf = (layout: Pick<Layout, 'map' | 'rooms'>): { x: number; y: number } =>
-  hasWing(layout) ? { ...WING_SPAWN } : { ...MAP_SPAWN[mapOf(layout.map)] };
+export const spawnOf = (layout: Pick<Layout, 'map' | 'rooms'>): { x: number; y: number } => {
+  const plan = wingPlanOf(layout);
+  return plan ? { ...(plan.spawn ?? WING_SPAWN) } : { ...MAP_SPAWN[mapOf(layout.map)] };
+};
 
 /** One plan room made concrete: its template, footprint, name, doors, walls and furniture at their map positions. */
 export interface PlanRoomPlaced {
@@ -649,16 +1027,25 @@ export function checkPlan(layout: Layout, decor: readonly Anchor[], op: PlanOp, 
   if (!plan) return { ok: false, reason: 'bad_prefab' };
   const seq = { n: 0 };
   layout = withoutOrphanDoors(layout);
+  // a fused plan is placed on the house as it is once fused: only the under-house building is the first house's map
+  const joined = plan.fuse ? plotsJoined(layout) : null;
+  if (plan.fuse) layout = { ...layout, fuse: true };
   let next = layout;
   for (const r of planLand(layout, plan)) {
     const c = checkLand(next, r);
     if (!c.ok) return c;
     next = { ...next, land: [...next.land, { id: PENDING + ++seq.n, ...r }] };
   }
+  // the land someone bought is never taken away or cut off: a plot that touched the old map's lawn side (not the building) would hang in the
+  // air, so the plan is refused instead
+  if (joined) {
+    const after = plotsJoined(next);
+    if ([...joined].some((id) => !after.has(id))) return { ok: false, reason: 'land_cut' };
+  }
   for (const r of plan.corridors) {
     const c = checkCorridor(next, r, decor, true);
     if (!c.ok) return c;
-    next = { ...next, corridors: [...next.corridors, { id: PENDING + ++seq.n, floor: 0, ...r }] };
+    next = { ...next, corridors: [...next.corridors, { id: PENDING + ++seq.n, floor: plan.floor ?? 0, ...r }] };
   }
   let pieces = 0;
   for (const pr of plan.rooms) {

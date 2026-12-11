@@ -23,7 +23,7 @@ describe('the meeting template', () => {
     expect(p.pieces.filter((q) => q.item === 'meeting-table')).toHaveLength(2);
     expect(p.pieces.filter((q) => q.item === 'office-chair-grey')).toHaveLength(8);
     expect(p.pieces.some((q) => q.item === 'blank-board')).toBe(true);
-    expect(PREFABS.filter((q) => q.meeting).map((q) => q.id)).toEqual(['meeting']);
+    expect(PREFABS.filter((q) => q.meeting && !/-cl?$/.test(q.id)).map((q) => q.id)).toEqual(['meeting']);
   });
 });
 

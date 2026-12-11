@@ -78,7 +78,7 @@ test('a new house has the smaller under-house: no built-in meeting room, every g
   await expect(a.locator('.rail-btn', { hasText: 'ประชุม' })).toHaveCount(0);
   await expect(b.locator('.rail-btn', { hasText: 'ประชุม' })).toHaveCount(0);
 
-  // every game set is there, once, inside the floor (x 80..528, y 64..320)
+  // every game set is there, once, inside the floor (x 80..464, y 64..304)
   const set = legacySet('v2');
   await expect(cv).toHaveAttribute('data-legacy', String(set.all.length));
   await expect(cv).toHaveAttribute('data-legacy-screen', /\S/);
@@ -87,13 +87,13 @@ test('a new house has the smaller under-house: no built-in meeting room, every g
     const hit = shown.find((s) => s.startsWith(`${p.item}:`));
     expect(hit, `${p.item} is on the map`).toBeTruthy();
     expect(p.x).toBeGreaterThanOrEqual(80);
-    expect(p.y).toBeLessThanOrEqual(320);
+    expect(p.y).toBeLessThanOrEqual(304);
   }
   expect(new Set(set.all.filter((q) => q.game).map((q) => q.game)).size).toBe(7);
 
   // I arrive inside, just under the entrance
   const start = await mine(cv);
-  expect(start.x).toBe(408);
+  expect(start.x).toBe(360);
   expect(start.y).toBe(100);
   await expect(cv).toHaveAttribute('data-zone', 'under');
 
@@ -104,11 +104,11 @@ test('a new house has the smaller under-house: no built-in meeting room, every g
   await a.keyboard.up('ArrowUp');
   expect((await mine(cv)).y).toBeGreaterThanOrEqual(66);
 
-  // ... and the entrance (x 384..432) is open: walk through it to the yard behind the house, and back in
-  await lineUp(a, cv, 396, 420);
+  // ... and the entrance (x 336..384) is open: walk through it to the yard behind the house, and back in
+  await lineUp(a, cv, 346, 370);
   await walk(a, 'ArrowUp', (m) => m.y <= 30);
   await expect(cv).toHaveAttribute('data-zone', 'yard');
-  expect((await mine(cv)).x).toBeGreaterThanOrEqual(384);
+  expect((await mine(cv)).x).toBeGreaterThanOrEqual(336);
   await walk(a, 'ArrowDown', (m) => m.y >= 100);
   await expect(cv).toHaveAttribute('data-zone', 'under');
   expect(errors).toEqual([]);

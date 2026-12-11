@@ -69,12 +69,12 @@ import {
   decodeMove,
   decodePen,
   decodeThrow,
-  derive,
   deskPlace,
   deskSurface,
   deskTable,
   deskTableInFront,
   deskTopWidth,
+  doorsGoingWith,
   type Emote,
   emptyMusic,
   encodeEmoteRelay,
@@ -86,6 +86,7 @@ import {
   GAME_LABELS,
   HELPER_ROLE_ID,
   HIST_PAGE,
+  HOUSE_RECT,
   type HouseEvent,
   type HouseInfo,
   type HouseView,
@@ -141,6 +142,7 @@ import {
   OP_THROW,
   onDeskTop,
   orphanDoors,
+  overlaps,
   PASS_MS,
   PERMS,
   type PeerInfo,
@@ -156,8 +158,10 @@ import {
   parseMessage,
   permsOf,
   planById,
+  planFuse,
   planLand,
   planRoom,
+  planUnderHouse,
   planWalls,
   prefabById,
   prefabDoors,
@@ -182,6 +186,8 @@ import {
   type SpaceServerMsg,
   STALE_MS,
   type Stroke,
+  sharedRects,
+  sharedWall,
   spawnOf,
   TAB_ID_RE,
   type TableConf,
@@ -196,7 +202,10 @@ import {
   tableSize,
   toggleDoor,
   UNDO_MS,
+  type UnderPlan,
+  type UnderRow,
   type UnreadMark,
+  underSeedMoves,
   type WallSeg,
   wallsOfRoom,
 } from '@tangwong/protocol';
@@ -537,6 +546,99 @@ function seedGameSpots(sql: SqlStorage) {
   }
 }
 
+/**
+ * The under-house of a map v2 house shrank (packages/protocol/src/under-house.ts): the house's own pieces move from their old
+ * places to the new places of the same entries, and what people placed or moved that no longer fits (off the smaller floor,
+ * on the moved whisper room, entrance or stairs) goes to the nearest free valid spot, a desk with its chair and what lies on
+ * it as one. Whatever finds no spot is hidden like a deleted piece (undo bin). Only for a map v2 house; running it again moves
+ * nothing, because everything is already where it should be. What was done is kept in kv 'under_move'.
+ */
+function moveUnderHouse(sql: SqlStorage) {
+  if (mapOfKv(sql) !== 'v2') return;
+  movePieces(sql, planUnderHouse, 'under_move');
+}
+
+/**
+ * A fused plan (compact-c, packages/protocol/src/under-house.ts planFuse) is placed in a map v2 house, or the house already had it
+ * when this migration ran: everything of the old map that is not inside the building (yard, stairs, lawn, the strip above the back
+ * wall) moves onto the under-house's floor, the same way. A house without a fused plan is left alone. What was done is kept in kv
+ * 'fuse_move'; the house's kv 'fuse' is the flag the layout carries.
+ */
+function moveFused(sql: SqlStorage) {
+  if (mapOfKv(sql) !== 'v2') return;
+  if (sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'fuse'").toArray()[0]?.v !== '1') return;
+  movePieces(sql, planFuse, 'fuse_move');
+}
+
+/** Move (or hide) the pieces a planner says, and keep what was done in kv under `key`. */
+function movePieces(
+  sql: SqlStorage,
+  planner: (live: UnderRow[], hidden: UnderRow[], allowed: (x: number, y: number) => boolean) => UnderPlan,
+  key: string,
+): UnderPlan {
+  const cols = 'id, item, x, y, turn, flip, w, h, desk, tbl, by';
+  const row = (r: DecorRow): UnderRow => ({
+    id: r.id,
+    item: r.item,
+    x: r.x,
+    y: r.y,
+    turn: r.turn,
+    flip: !!r.flip,
+    ...(r.w != null ? { w: r.w } : {}),
+    ...(r.h != null ? { h: r.h } : {}),
+    ...(r.desk != null ? { desk: r.desk } : {}),
+    tbl: r.tbl,
+    by: r.by,
+  });
+  const live = sql.exec<DecorRow>(`SELECT ${cols} FROM decor WHERE gone_with IS NULL ORDER BY id`).toArray();
+  const bin = sql.exec<DecorRow>(`SELECT ${cols} FROM decor WHERE gone_with = 0 ORDER BY id`).toArray();
+  // (a room someone owns takes no furniture of others: none can stand in the house, but the rule is the placing rule)
+  const rooms = sql
+    .exec<{ x: number; y: number; w: number; h: number; owner: string | null }>(
+      'SELECT x, y, w, h, owner FROM rooms WHERE deleted_at IS NULL AND owner IS NOT NULL',
+    )
+    .toArray();
+  const allowed = (x: number, y: number) =>
+    !rooms.some(
+      (r) =>
+        Math.floor(x / TILE) >= r.x &&
+        Math.floor(x / TILE) < r.x + r.w &&
+        Math.floor((y - 1) / TILE) >= r.y &&
+        Math.floor((y - 1) / TILE) < r.y + r.h,
+    );
+  const plan = planner(live.map(row), bin.map(row), allowed);
+  for (const m of plan.moves) sql.exec('UPDATE decor SET x = ?, y = ? WHERE id = ?', m.x, m.y, m.id);
+  if (plan.hide.length) {
+    const batch = Number(sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'decor_batch'").toArray()[0]?.v ?? 0) + 1;
+    sql.exec("INSERT OR REPLACE INTO kv(k, v) VALUES ('decor_batch', ?)", String(batch));
+    const at = Date.now();
+    for (const id of plan.hide)
+      sql.exec(
+        'UPDATE decor SET gone_with = 0, gone_at = ?, gone_by = (SELECT by FROM decor WHERE id = ?), gone_batch = ? WHERE id = ? AND gone_with IS NULL',
+        at,
+        id,
+        batch,
+        id,
+      );
+  }
+  const item = new Map([...live, ...bin].map((r) => [r.id, r]));
+  const report = {
+    seeded: plan.moves.filter((m) => m.why === 'seed').length,
+    moved: plan.moves
+      .filter((m) => m.why === 'off')
+      .map((m) => ({
+        id: m.id,
+        item: item.get(m.id)?.item,
+        from: [item.get(m.id)?.x, item.get(m.id)?.y],
+        to: [m.x, m.y],
+      })),
+    hidden: plan.hide.map((id) => ({ id, item: item.get(id)?.item, at: [item.get(id)?.x, item.get(id)?.y] })),
+    kept: plan.kept.map((id) => ({ id, item: item.get(id)?.item, at: [item.get(id)?.x, item.get(id)?.y] })),
+  };
+  sql.exec('INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)', key, JSON.stringify(report));
+  return plan;
+}
+
 /** Schema changes after v0, applied in order and recorded in kv('schema'). Never edit a shipped entry. */
 const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
   `ALTER TABLE chat ADD COLUMN file TEXT;
@@ -735,6 +837,14 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
   (sql) => {
     sql.exec("DELETE FROM decor WHERE item = 'legacy-fan' AND by = ?", LEGACY_BY);
   },
+  // the under-house of a map v2 house shrank: its furniture moves with it (house pieces to the new places, the others to the
+  // nearest free valid spot, desks as one; what finds no spot is hidden). Houses of map v1 are left alone.
+  moveUnderHouse,
+
+  // a fused plan (compact-c) joins the under-house and the room block into one building: the old map's yard, stairs and lawn are
+  // gone, so a house that already has the plan (its kv 'fuse') moves what stood there onto the floor. A house without it is left alone
+  // (placing the plan does the same move at that moment).
+  moveFused,
 ];
 /** Layout changes one person may make per minute (kept in memory, per uid). */
 const LAYOUT_OPS_PER_MIN = 20;
@@ -852,7 +962,7 @@ export class SpaceDO extends DurableObject<Env> {
         r.y,
         r.w,
         r.h,
-        0,
+        plan.floor ?? 0,
         uid,
         now,
       );
@@ -897,6 +1007,38 @@ export class SpaceDO extends DurableObject<Env> {
         );
     }
     return { first, placed };
+  }
+
+  /** Test seam (e2e server only): the house as a map v2 house was before the under-house shrank (its own pieces at their old places). */
+  e2eOldUnder() {
+    this.ctx.storage.transactionSync(() => {
+      const seeds = underSeedMoves();
+      const mine = this.sql
+        .exec<{ id: number }>("SELECT id FROM decor WHERE by = 'house' AND gone_with IS NULL ORDER BY id")
+        .toArray();
+      mine.forEach((r, i) => {
+        const s = seeds[i];
+        if (s) this.sql.exec('UPDATE decor SET x = ?, y = ? WHERE id = ?', s.from.x, s.from.y, r.id);
+      });
+      this.sql.exec("DELETE FROM kv WHERE k = 'under_move'");
+    });
+    this.broadcast({ v: 1, t: 'decor.batch', decor: this.decor(), gone: [] });
+  }
+
+  /** Test seam (e2e server only): run the under-house migration again, as the house does once after a deploy, and tell the clients. */
+  e2eRunUnder() {
+    const before = new Map(this.decor().map((d) => [d.id, d]));
+    this.ctx.storage.transactionSync(() => {
+      moveUnderHouse(this.sql);
+      moveFused(this.sql);
+    });
+    const after = this.decor();
+    this.broadcast({
+      v: 1,
+      t: 'decor.batch',
+      decor: after.filter((d) => before.get(d.id)?.x !== d.x || before.get(d.id)?.y !== d.y),
+      gone: [...before.keys()].filter((id) => !after.some((d) => d.id === id)),
+    });
   }
 
   async create(p: {
@@ -1482,6 +1624,7 @@ export class SpaceDO extends DurableObject<Env> {
     return {
       ver: Number(this.kv('layout_ver') ?? 0),
       ...(this.mapVer() === 'v1' ? {} : { map: this.mapVer() }),
+      ...(this.mapVer() === 'v2' && this.kv('fuse') === '1' ? { fuse: true as const } : {}),
       land: q<Plot>('SELECT id, x, y, w, h FROM land ORDER BY id'),
       rooms: this.sql
         .exec<RoomOwnRow>(
@@ -1507,15 +1650,19 @@ export class SpaceDO extends DurableObject<Env> {
       .map((d) => ({ x: d.x, y: d.y }));
   }
 
-  /** Furniture whose foot stands inside this room's footprint (tiles). */
-  private decorIn(r: TileRect): number[] {
+  /**
+   * Furniture whose foot stands inside this room's footprint (tiles). `keep`: wall lines the room shares with a neighbour
+   * that stays: what stands on one belongs to the neighbour's wall too, so it stays with it.
+   */
+  private decorIn(r: TileRect, keep: readonly TileRect[] = []): number[] {
+    const at = (q: TileRect, tx: number, ty: number) => tx >= q.x && tx < q.x + q.w && ty >= q.y && ty < q.y + q.h;
     return this.sql
       .exec<{ id: number; x: number; y: number }>('SELECT id, x, y FROM decor WHERE gone_with IS NULL')
       .toArray()
       .filter((d) => {
         const tx = Math.floor(d.x / TILE);
         const ty = Math.floor((d.y - 1) / TILE);
-        return tx >= r.x && tx < r.x + r.w && ty >= r.y && ty < r.y + r.h;
+        return at(r, tx, ty) && !keep.some((k) => at(k, tx, ty));
       })
       .map((d) => d.id);
   }
@@ -2030,6 +2177,20 @@ export class SpaceDO extends DurableObject<Env> {
     }
   }
 
+  /**
+   * Would taking this room away (or moving it) remove a door in a wall it shares with a room someone else owns, when this
+   * person may not act on that room? Then the whole step is refused (room_owned): the neighbour's doors are the neighbour
+   * owner's to change. `going`: rooms deleted in the same step. Staff and the neighbour's owner are never refused.
+   */
+  private neighbourDoorOwned(layout: Layout, room: Room, uid: string, going: readonly number[] = []): boolean {
+    if (this.overridesRooms(uid)) return false;
+    return layout.rooms.some((q) => {
+      if (q.id === room.id || going.includes(q.id) || !q.owner || q.owner === uid) return false;
+      const sw = sharedWall(room, q);
+      return !!sw && (layout.doors ?? []).some((d) => overlaps(d, sw.rect));
+    });
+  }
+
   /** The owner of the owned room whose footprint holds this furniture foot (map px), if any. */
   private ownerAt(x: number, y: number): string | undefined {
     const tx = Math.floor(x / TILE);
@@ -2410,11 +2571,29 @@ export class SpaceDO extends DurableObject<Env> {
         // all in one transaction, or nothing
         let first = 0;
         let placed: number[] = [];
+        // a fused plan takes the lawn, yard and stairs of the map away: what stood there goes inside the under-house
+        const before = plan.fuse ? new Map(this.decor().map((d) => [d.id, d])) : null;
         this.ctx.storage.transactionSync(() => {
           ({ first, placed } = this.insertPlan(plan, layout, me.uid, now));
+          if (plan.fuse) {
+            this.setKv('fuse', '1');
+            movePieces(this.sql, planFuse, 'fuse_move');
+          }
         });
         done('prefab', first);
         this.broadcast({ v: 1, t: 'decor.batch', decor: this.decorByIds(placed), gone: [] });
+        if (before) {
+          const now2 = this.decor();
+          this.broadcast({
+            v: 1,
+            t: 'decor.batch',
+            decor: now2.filter((d) => {
+              const b = before.get(d.id);
+              return b && (b.x !== d.x || b.y !== d.y);
+            }),
+            gone: [...before.keys()].filter((id) => !now2.some((d) => d.id === id)),
+          });
+        }
         return;
       }
       case 'room.unplan': {
@@ -2428,21 +2607,32 @@ export class SpaceDO extends DurableObject<Env> {
         if (mine.some((r) => r.owner && r.owner !== me.uid) && !this.overridesRooms(me.uid))
           return this.send(ws, { v: 1, t: 'error', code: 'room_owned' });
         // the tables of the board-game sets in these rooms close with them (nothing is changed while a game runs there)
+        {
+          const going = mine.map((r) => r.id);
+          if (mine.some((r) => this.neighbourDoorOwned(layout, r, me.uid, going)))
+            return this.send(ws, { v: 1, t: 'error', code: 'room_owned' });
+        }
         if (!(await this.closeSetsInRooms(mine))) return this.send(ws, { v: 1, t: 'error', code: 'set_playing' });
         layout = this.layout();
         const hidden: number[] = [];
         this.ctx.storage.transactionSync(() => {
+          const going = mine.map((r) => r.id);
           for (const room of mine) {
-            hidden.push(...this.decorIn(room));
+            // what stands on a wall line shared with a room that stays belongs to that room's wall too: it stays
+            const keep = sharedRects(layout, room, going);
+            const here = this.decorIn(room, keep);
+            hidden.push(...here);
             this.sql.exec('UPDATE rooms SET deleted_at = ? WHERE id = ?', now, room.id);
             for (const s of wallsOfRoom(layout, room))
               this.sql.exec('UPDATE walls SET gone_with = ? WHERE id = ?', room.id, s.id);
-            for (const id of this.decorIn(room))
-              this.sql.exec('UPDATE decor SET gone_with = ? WHERE id = ?', room.id, id);
-            // the doors cut in its walls go too (they would be left hanging in the open otherwise)
+            for (const id of here) this.sql.exec('UPDATE decor SET gone_with = ? WHERE id = ?', room.id, id);
+            // the doors cut in its walls go too (they would be left hanging in the open otherwise), and so do the doors in
+            // a wall it shares with a room that stays (that room's wall is left whole)
+            const out = new Set(doorsGoingWith(layout, room, going).map((d) => d.id));
             for (const d of layout.doors ?? [])
               if (d.x >= room.x && d.y >= room.y && d.x + d.w <= room.x + room.w && d.y + d.h <= room.y + room.h)
-                this.sql.exec('DELETE FROM doors WHERE id = ?', d.id);
+                out.add(d.id);
+            for (const id of out) this.sql.exec('UPDATE doors SET gone_with = ? WHERE id = ?', room.id, id);
           }
           for (const r of plan.corridors)
             this.sql.exec('DELETE FROM corridors WHERE x = ? AND y = ? AND w = ? AND h = ?', r.x, r.y, r.w, r.h);
@@ -2458,6 +2648,9 @@ export class SpaceDO extends DurableObject<Env> {
             if (lay.land.some((q) => q.id === id) && checkLandDel(lay, id, this.anchors()).ok)
               this.sql.exec('DELETE FROM land WHERE id = ?', id);
           }
+          // the building is the whole first house's map again once no plot is left on the old map's rows
+          if (plan.fuse && this.kv('fuse') === '1' && !this.layout().land.some((q) => overlaps(q, HOUSE_RECT.v2)))
+            this.setKv('fuse', null);
         });
         done('room.del', mine[0]!.id);
         if (hidden.length) this.broadcast({ v: 1, t: 'decor.batch', decor: [], gone: hidden });
@@ -2512,7 +2705,11 @@ export class SpaceDO extends DurableObject<Env> {
         const c = checkRoomMove(layout, m.id, m.x, m.y, this.anchors());
         if (!c.ok || !old) return this.layoutError(ws, c.ok ? 'missing' : c.reason);
         // the room and the furniture standing in it move together, in one step
-        const moved = this.decorIn(old);
+        // (what stands on a wall line it shares with a neighbour stays with the neighbour)
+        if (this.neighbourDoorOwned(layout, old, me.uid))
+          return this.send(ws, { v: 1, t: 'error', code: 'room_owned' });
+        const lines = sharedRects(layout, old);
+        const moved = this.decorIn(old, lines);
         const dx = (m.x - old.x) * TILE;
         const dy = (m.y - old.y) * TILE;
         this.ctx.storage.transactionSync(() => {
@@ -2522,9 +2719,14 @@ export class SpaceDO extends DurableObject<Env> {
           const oy = m.y - old.y;
           for (const s of wallsOfRoom(layout, old))
             this.sql.exec('UPDATE walls SET x = x + ?, y = y + ? WHERE id = ?', ox, oy, s.id);
-          for (const d of layout.doors ?? [])
+          for (const d of layout.doors ?? []) {
             if (d.x >= old.x && d.y >= old.y && d.x + d.w <= old.x + old.w && d.y + d.h <= old.y + old.h)
               this.sql.exec('UPDATE doors SET x = x + ?, y = y + ? WHERE id = ?', ox, oy, d.id);
+            // a doorway cut in the neighbour's wall across the line they shared cannot follow: it closes (the wall is left
+            // whole). It is hidden, never dropped (gone_with is minus the room's id: nothing brings it back by accident)
+            else if (lines.some((l) => overlaps(d, l)))
+              this.sql.exec('UPDATE doors SET gone_with = ? WHERE id = ?', -old.id, d.id);
+          }
           for (const id of moved) this.sql.exec('UPDATE decor SET x = x + ?, y = y + ? WHERE id = ?', dx, dy, id);
         });
         done('room.move', m.id);
@@ -2538,22 +2740,18 @@ export class SpaceDO extends DurableObject<Env> {
         if (!(await this.closeSetsInRooms([room]))) return this.send(ws, { v: 1, t: 'error', code: 'set_playing' });
         layout = this.layout();
         if (!layout.rooms.some((q) => q.id === room.id)) return this.layoutError(ws, 'missing');
-        const hidden = this.decorIn(room);
+        // what stands on a wall line it shares with a neighbour belongs to the neighbour's wall too: it stays
+        if (this.neighbourDoorOwned(layout, room, me.uid))
+          return this.send(ws, { v: 1, t: 'error', code: 'room_owned' });
+        const hidden = this.decorIn(room, sharedRects(layout, room));
         this.sql.exec('UPDATE rooms SET deleted_at = ? WHERE id = ?', now, room.id);
         for (const s of wallsOfRoom(layout, room))
           this.sql.exec('UPDATE walls SET gone_with = ? WHERE id = ?', room.id, s.id);
         for (const id of hidden) this.sql.exec('UPDATE decor SET gone_with = ? WHERE id = ?', room.id, id);
-        // the doors that only stood in this room's walls go with it (a door that another room still uses stays)
-        const left = derive(this.layout()).doors.filter((q) => q.manual);
-        for (const d of layout.doors ?? [])
-          if (
-            d.x >= room.x &&
-            d.y >= room.y &&
-            d.x + d.w <= room.x + room.w &&
-            d.y + d.h <= room.y + room.h &&
-            !left.some((q) => q.x === d.x && q.y === d.y && q.w === d.w && q.h === d.h)
-          )
-            this.sql.exec('UPDATE doors SET gone_with = ? WHERE id = ?', room.id, d.id);
+        // the doors that only stood in this room's walls go with it (a door that another room still uses stays), and so
+        // does every door in a wall it shared with a neighbour: the neighbour's wall is left whole
+        for (const d of doorsGoingWith(layout, room))
+          this.sql.exec('UPDATE doors SET gone_with = ? WHERE id = ?', room.id, d.id);
         done('room.del', room.id);
         if (hidden.length) this.broadcast({ v: 1, t: 'decor.batch', decor: [], gone: hidden });
         return;

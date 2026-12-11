@@ -51,12 +51,12 @@ import {
   roomVoice,
   roomZone,
   type Status,
+  spawnOf,
   type TableSummary,
   type ThrowItem,
   TILE,
   type TileRect,
   toggleDoor,
-  WING_SPAWN,
   wallAt,
 } from '@tangwong/protocol';
 import * as A from '../art/art.js';
@@ -90,11 +90,11 @@ import type { LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
 import { mode } from '../lib/store';
 import { clamp, storeGet } from '../lib/util';
-import { type Actor, type DoorState, doorSolids, liveDoors, nudgeX, stepDoors } from './auto-door';
+import { type Actor, type DoorState, doorKey, doorRooms, doorSolids, liveDoors, nudgeX, stepDoors } from './auto-door';
 import { type Box, type BoxPiece, boxOf, pickInBox } from './boxselect';
 import { deleteDecor } from './decor-tools';
 import { DESK_PUSH_MS, walksIntoChair } from './desk-walk';
-import { DOOR_SHEET, DoorArt } from './door-art';
+import { DOOR_SHEET, DoorArt, type SideInfo } from './door-art';
 import { capWanted, hearsByPlace } from './hearing';
 import { loadRooms, type PlotArt, paintOpening, paintPlots } from './layout';
 import { ensurePerson, pidOf } from './people';
@@ -785,11 +785,11 @@ export class World {
     c.house.onWelcome = () => {
       // the house's map (it is already current from the page, but a house that answers differently wins), and the first time in,
       // standing at its entrance: later welcomes (the connection came back) leave me where I am
-      A.useMap(c.house.map.value);
+      A.useMap(c.house.map.value, c.house.layout.value.fuse);
       if (!this.arrived) {
         this.arrived = true;
         if (this.self.x === this.spawnedAt.x && this.self.y === this.spawnedAt.y)
-          Object.assign(this.self, hasWing(c.house.layout.value) ? WING_SPAWN : A.MAP.spawn);
+          Object.assign(this.self, hasWing(c.house.layout.value) ? spawnOf(c.house.layout.value) : A.MAP.spawn);
       }
       this.lastSig = '';
       this.lastState = '';
@@ -1077,7 +1077,7 @@ export class World {
     const r: A.Rect | undefined =
       A.ZONES.find((z) => z.id === id)?.r ??
       this.geoZones.get(id)?.r ??
-      (id === 'yard' ? [300, 370, 90, 40] : id === 'under' ? [380, 190, 80, 60] : undefined);
+      (id === 'yard' ? (A.MAP.fused ? undefined : [300, 370, 90, 40]) : id === 'under' ? A.MAP.under : undefined);
     if (!r) return false;
     const lockedByOther = [...this.c.house.ents.values()].some((e) => e.zone === 'whisper' && e.lock);
     if (id === 'whisper' && lockedByOther && this.zone.value.id !== 'whisper') return false;
@@ -2162,6 +2162,8 @@ export class World {
 
   /** The house's layout arrived or changed: new geometry and art, and anyone left inside a wall is moved out. */
   setLayout(layout: Layout) {
+    // a fused plan (compact-c) makes the first house's map only the building: its art and geometry follow the layout
+    A.useMap(this.c.house.map.value, layout.fuse);
     this.layout = layout;
     this.geo = derive(layout);
     this.geoClosed = derive(layout, { closed: true });
@@ -2301,12 +2303,24 @@ export class World {
   /** The floor under each doorway (seen when it opens), and the door sheet (loaded once). */
   private paintDoors() {
     const open = new Map<string, HTMLCanvasElement>();
-    for (const d of this.doors)
+    const sides = new Map<string, SideInfo>();
+    const hallAt = (tx: number, ty: number) =>
+      this.layout.corridors.some((c) => tx >= c.x && tx < c.x + c.w && ty >= c.y && ty < c.y + c.h);
+    for (const d of this.doors) {
+      const side = d.side === 'w' || d.side === 'e';
       open.set(
-        `${d.room}:${d.side}:${d.x},${d.y}`,
-        paintOpening({ x: d.px / TILE, y: d.top / TILE, w: 2, h: 2 }, this.layout, this.geo, this.roomsImg),
+        doorKey(d),
+        paintOpening({ x: d.px / TILE, y: d.top / TILE, w: side ? 1 : 2, h: 2 }, this.layout, this.geo, this.roomsImg),
       );
-    this.doorArt.reset(open);
+      if (side) {
+        const tx = d.px / TILE;
+        const ty = d.top / TILE;
+        const thin = this.geo.sharedCols.some((r) => r.x === tx && ty >= r.y && ty < r.y + r.h);
+        // the leaf swings into the hallway that the doorway opens on, else east (the shared wall's side)
+        sides.set(doorKey(d), { thin, east: hallAt(tx + 1, ty) || !hallAt(tx - 1, ty) });
+      }
+    }
+    this.doorArt.reset(open, sides);
     if (this.doors.length && !this.doorSheet) {
       this.doorSheet = true;
       const im = new Image();
@@ -2345,8 +2359,11 @@ export class World {
   private lockedDoorAt(l: number, t: number, w: number, h: number): Room | null {
     const uid = this.c.me.uid;
     for (const d of this.doors) {
-      const r = this.layout.rooms.find((q) => q.id === d.room);
-      if (!r || !this.shutToMe(r, uid)) continue;
+      // a door in a wall two rooms share is shut by either one's lock: knock on the one that is locked against me
+      const r = doorRooms(d)
+        .map((id) => this.layout.rooms.find((q) => q.id === id))
+        .find((q) => q && this.shutToMe(q, uid));
+      if (!r) continue;
       if (doorSolids(d).some((s) => l < s[0] + s[2] && l + w > s[0] && t < s[1] + s[3] && t + h > s[1])) return r;
     }
     return null;
@@ -2431,6 +2448,10 @@ export class World {
         this.lastSig = '';
         return;
       }
+    // nowhere near is free (left on the lawn that a fused plan took away): back at the house's arrival point
+    Object.assign(me, hasWing(this.layout) ? spawnOf(this.layout) : A.MAP.spawn, { sit: false, moving: false });
+    this.target = null;
+    this.lastSig = '';
   }
 
   setBuildMode(on: boolean) {
@@ -3886,7 +3907,8 @@ export class World {
     if (was && !this.gateSpot(was.x, was.y)) return false;
     if (!this.decorScope.canDecorate && !this.inOwnFloor(d, x, y, pic)) return false;
     // pictures and boards hang on the back wall (the strip above the floor); everything else stands on the floor
-    const top = d.kind === 'wall' ? 4 : A.FY0;
+    // (a fused building's back wall begins at y 32: above it are the block's south face and door)
+    const top = d.kind === 'wall' ? (A.MAP.fused ? 32 : 4) : A.FY0;
     const foot = decorSolid(d, x, y, turn, sw, sh);
     // trees may also be planted on the lawn: anywhere on land (the map and every plot), as long as the trunk is clear
     if (d.grow) {
@@ -4327,7 +4349,8 @@ export class World {
       )
     )
       return CORRIDOR_ZONE;
-    return A.YARD;
+    // (a fused building has no yard: the doorway between the block and the under-house belongs to the under-house)
+    return A.MAP.fused ? A.UNDER : A.YARD;
   }
 
   /** Touch joystick input; (0, 0) releases it. */
@@ -4410,7 +4433,7 @@ export class World {
       // blocked going straight up or down beside an open doorway I may use: slide toward its centre (nowhere else)
       if (vx === 0 && vy !== 0 && Math.abs(me.y - yBefore) < 0.001) {
         const nx = nudgeX(this.doors, me.x, me.y, vy < 0 ? -1 : 1, sp, (d) =>
-          this.mayUse(d.room, { x: me.x, y: me.y, uid: this.c.me.uid }),
+          doorRooms(d).every((r) => this.mayUse(r, { x: me.x, y: me.y, uid: this.c.me.uid })),
         );
         if (nx !== null && !this.hits(nx, me.y)) me.x = nx;
       }

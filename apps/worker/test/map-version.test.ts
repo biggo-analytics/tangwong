@@ -85,8 +85,8 @@ it('a house made now has map v2: the view, the welcome and the layout say so, an
   expect(wa.layout?.rooms.filter((r) => r.meet)).toHaveLength(1);
   expect(wa.layout?.rooms.every((r) => !r.owner)).toBe(true);
   // the map's own spawn stays inside the entrance (a house without the wing)
-  expect(MAP_SPAWN.v2.x).toBeGreaterThanOrEqual(384);
-  expect(MAP_SPAWN.v2.x).toBeLessThan(432);
+  expect(MAP_SPAWN.v2.x).toBeGreaterThanOrEqual(336);
+  expect(MAP_SPAWN.v2.x).toBeLessThan(384);
 });
 
 it('an old house (map v1) still has the old furniture, tables and spawn, and its layout and welcome carry no new field the old client does not know', async () => {
@@ -112,7 +112,7 @@ it('a house stored before map versions has no map value: it stays v1 through the
   // make it what an old house is: the schema one step behind (the map step), no map value, and the v1 furniture it had
   await sqlOf(house, (sql, o) => {
     sql.exec("DELETE FROM kv WHERE k = 'map'");
-    sql.exec("UPDATE kv SET v = CAST(v AS INTEGER) - 3 WHERE k = 'schema'");
+    sql.exec("UPDATE kv SET v = CAST(v AS INTEGER) - 5 WHERE k = 'schema'");
     sql.exec("INSERT INTO decor(item, x, y, by, at) VALUES ('lamp-1', 300, 200, 'someone', 1)");
     (o as unknown as { migrate(): void }).migrate();
   });
@@ -144,7 +144,7 @@ it('the map step leaves a v2 house alone when it runs again, and the migrations 
     for (const col of ['gone_at', 'gone_by', 'gone_batch', 'tbl']) sql.exec(`ALTER TABLE decor DROP COLUMN ${col}`);
     dropMeetRoomsSchema(sql);
     // back to the step before the house's own furniture (the steps after it run again, push tables and all)
-    sql.exec("UPDATE kv SET v = CAST(v AS INTEGER) - 10 WHERE k = 'schema'");
+    sql.exec("UPDATE kv SET v = CAST(v AS INTEGER) - 12 WHERE k = 'schema'");
     (o as unknown as { migrate(): void }).migrate();
   });
   expect((await furniture(old)).map((r) => [r.item, r.x, r.y, r.turn])).toEqual(

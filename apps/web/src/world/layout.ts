@@ -114,6 +114,16 @@ function paintPlot(plot: Plot, layout: Layout, geo: Derived, img: HTMLImageEleme
     if (inPlot(tx, ty)) floor(corridorFloor(cid), tx, ty, false, false);
   }
 
+  // a doorway in a side wall shows the floor outside it (the hallway's) when a corridor is there, not the room's own
+  const corridorAt = (tx: number, ty: number) =>
+    layout.corridors.find((c) => tx >= c.x && tx < c.x + c.w && ty >= c.y && ty < c.y + c.h);
+  // (the door itself, shut or open, is drawn by door-art.ts on top)
+  for (const d of geo.doors) {
+    if (d.inner || (d.side !== 'w' && d.side !== 'e')) continue;
+    const out = corridorAt(d.side === 'e' ? d.x + 1 : d.x - 1, d.y);
+    if (out) for (let ty = d.y; ty < d.y + d.h; ty++) if (inPlot(d.x, ty)) floor(out.floor, d.x, ty, false, false);
+  }
+
   const wallOf = new Map(geo.rooms.map((r) => [r.id, r.wall]));
   const draw = (w: WallTile) => {
     if (!inPlot(w.tx, w.ty)) return;
@@ -138,15 +148,62 @@ function paintPlot(plot: Plot, layout: Layout, geo: Derived, img: HTMLImageEleme
     // a side piece cut at both ends (a wall tile between two doors) also needs its lower outline
     if ((w.part === 'side' || w.part === 'iv') && w.end === 'S') R(dx, dy + 15, TILE, 1, st.outline);
   };
+  // a wall two rooms share side by side is drawn thin, like the top of a wall: each room's floor runs up to it, one
+  // outlined strip in the middle, and it runs into the cap of the wall row above and below (so every room gets its
+  // own inside corner, and where it meets a shared horizontal wall the tops cross as one T or +)
+  const inShared = (tx: number, ty: number) => geo.sharedCols.some((r) => tx === r.x && ty >= r.y && ty < r.y + r.h);
+  const thin = new Set<string>();
+  const wallAtTile = new Map(geo.walls.map((w) => [`${w.tx},${w.ty}`, w]));
+  for (const w of geo.walls) {
+    if (w.part !== 'side' || !inShared(w.tx, w.ty) || !inPlot(w.tx, w.ty)) continue;
+    thin.add(`${w.tx},${w.ty}`);
+    const left = geo.rooms.find(
+      (r) =>
+        r.footprint.x + r.footprint.w - 1 === w.tx && w.ty >= r.footprint.y && w.ty < r.footprint.y + r.footprint.h,
+    );
+    const right = geo.rooms.find(
+      (r) => r.footprint.x === w.tx && w.ty >= r.footprint.y && w.ty < r.footprint.y + r.footprint.h,
+    );
+    const dx = w.tx * TILE;
+    const dy = w.ty * TILE;
+    for (const [room, half] of [
+      [left, 0],
+      [right, 1],
+    ] as const) {
+      if (!room) continue;
+      g.save();
+      g.beginPath();
+      g.rect(dx + half * 8, dy, 8, TILE);
+      g.clip();
+      floor(room.floor, w.tx, w.ty, false, false);
+      g.restore();
+    }
+    const st = wallStyle(wallOf.get(w.room) ?? 0);
+    R(dx + 5, dy, 6, TILE, st.outline);
+    R(dx + 6, dy, 4, TILE, st.cap);
+    // an end that meets no wall row (a doorway) is closed with the outline
+    const up = wallAtTile.get(`${w.tx},${w.ty - 1}`);
+    const down = wallAtTile.get(`${w.tx},${w.ty + 1}`);
+    if (!up || up.part === 'side') {
+      if (!up) R(dx + 5, dy, 6, 1, st.outline);
+    }
+    if (!down) R(dx + 5, dy + TILE - 1, 6, 1, st.outline);
+  }
   // sides and the south wall first, the north faces over them
-  for (const w of geo.walls) if (w.part === 'side' || w.part === 'bot' || w.part === 'ih' || w.part === 'iv') draw(w);
+  for (const w of geo.walls) {
+    if (w.part === 'side' && thin.has(`${w.tx},${w.ty}`)) continue;
+    if (w.part === 'side' || w.part === 'bot' || w.part === 'ih' || w.part === 'iv') draw(w);
+  }
   for (const w of geo.walls) if (w.part === 'n0' || w.part === 'n1') draw(w);
   // the tall outside face under each room's south wall: the room's own north-wall pieces, 2 rows, cap on top
   if (faces)
     for (const f of geo.faces) {
       const st = wallStyle(wallOf.get(f.room) ?? 0);
-      for (let tx = f.rect.x; tx < f.rect.x + f.rect.w; tx++) {
-        const end = tx === f.rect.x ? 'L' : tx === f.rect.x + f.rect.w - 1 ? 'R' : 'M';
+      // a face cut short by a neighbour's wall (shared walls) lists the tiles it keeps and how each one ends
+      const cols: { tx: number; end?: keyof typeof END_X }[] =
+        f.tiles ?? Array.from({ length: f.rect.w }, (_, i) => ({ tx: f.rect.x + i }));
+      for (const { tx, end: shared } of cols) {
+        const end = shared ?? (tx === f.rect.x ? 'L' : tx === f.rect.x + f.rect.w - 1 ? 'R' : 'M');
         for (let r = 0; r < FACE_ROWS; r++) {
           const ty = f.rect.y + r;
           if (!inPlot(tx, ty)) continue;

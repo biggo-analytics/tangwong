@@ -41,7 +41,7 @@ describe('door plates', () => {
     expect(KNOCK_WAIT_MS).toBe(60_000);
   });
   it('only the three private ready-made rooms can have an owner', () => {
-    expect(PREFABS.filter((p) => p.private).map((p) => p.id)).toEqual([
+    expect(PREFABS.filter((p) => p.private && !/-cl?$/.test(p.id)).map((p) => p.id)).toEqual([
       'private-work',
       'private-rest',
       'private-suite',

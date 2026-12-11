@@ -395,7 +395,7 @@ it('a house from before interior walls gets the table by migration and keeps wha
     for (const col of ['gone_at', 'gone_by', 'gone_batch', 'tbl'])
       state.storage.sql.exec(`ALTER TABLE decor DROP COLUMN ${col}`);
     const before = state.storage.sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'schema'").one().v;
-    state.storage.sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(Number(before) - 19));
+    state.storage.sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(Number(before) - 21));
     (o as unknown as { migrate(): void }).migrate();
     expect(state.storage.sql.exec("SELECT v FROM kv WHERE k = 'schema'").one().v).toBe(before);
     expect(state.storage.sql.exec('SELECT COUNT(*) AS n FROM walls').one().n).toBe(0);

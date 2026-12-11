@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { closePeople, onboard, person, twoInHouse } from './helpers';
+import { closePeople, onboard, openRoomMenu, person, pickRoomItem, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -68,12 +68,16 @@ test('a meeting room placed from the ready-made room works like the built-in one
   await expect(card(b)).toContainText('ว่าง');
   await expect(card(c)).toContainText('0/8');
   await expect(a.locator('[data-meet-card="meet"]')).toBeVisible();
+  // like the other rooms, the card carries no buttons but its ⋯ menu; ใต้ถุน is a card of the group too, the yard has no row
+  await expect(card(a).getByRole('button')).toHaveCount(1);
+  await expect(a.locator('[data-place="under"]')).toBeVisible();
+  await expect(a.locator('[data-room="yard"]')).toHaveCount(0);
 
   // A and B sit in the room (on its own chairs): the map stays, the panel floats beside it
-  await card(a).getByRole('button', { name: 'นั่งในห้อง' }).click();
+  await pickRoomItem(card(a), 'นั่งในห้อง');
   // A is in before B sets off: the stand-up runs in arrival order, so who walks faster must not decide it
   await expect(cv[0]!).toHaveAttribute('data-zone', zone);
-  await card(b).getByRole('button', { name: 'นั่งในห้อง' }).click();
+  await pickRoomItem(card(b), 'นั่งในห้อง');
   const hudA = a.getByRole('region', { name: 'ห้องประชุม (ในห้อง)' });
   const hudB = b.getByRole('region', { name: 'ห้องประชุม (ในห้อง)' });
   await expect(hudA).toBeVisible();
@@ -129,10 +133,11 @@ test('a meeting room placed from the ready-made room works like the built-in one
   await expect(cv[2]!).toHaveAttribute('data-meetlocks', zone);
   await expect(cv[2]!).toHaveAttribute('data-meetlock', '0');
   await expect(c.locator('[data-meet-card="meet"] .mc-lock')).toHaveCount(0);
-  await expect(card(c).getByRole('button', { name: 'นั่งในห้อง' })).toHaveCount(0);
+  await openRoomMenu(card(c));
+  await expect(card(c).getByRole('menuitem', { name: 'นั่งในห้อง' })).toHaveCount(0);
 
   // C knocks from the card: both people inside get a knock card for this room, and C waits
-  await card(c).getByRole('button', { name: 'เคาะประตู' }).click();
+  await pickRoomItem(card(c), 'เคาะประตู');
   await expect(c.locator(`[data-knocked="wait"][data-door="${zone}"]`)).toContainText('รอคนในห้องประชุมตอบ');
   const knockA = a.locator(`[data-meet-knock][data-meet-zone="${zone}"]`);
   const knockB = b.locator(`[data-meet-knock][data-meet-zone="${zone}"]`);

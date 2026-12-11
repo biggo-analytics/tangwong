@@ -15,6 +15,6 @@ export const mapOf = (value: unknown): MapVersion => (value === 'v2' ? 'v2' : MA
 /** Where a person arrives in the house's first map (map px; the client uses its own, a little different, until the house answers). */
 export const MAP_SPAWN: Readonly<Record<MapVersion, { x: number; y: number }>> = {
   v1: { x: 344, y: 404 },
-  // inside the under-house, just below the entrance in its back wall (x 384..432), on open floor
-  v2: { x: 408, y: 100 },
+  // inside the under-house, just below the entrance in its back wall (x 336..384), on open floor
+  v2: { x: 360, y: 100 },
 };
