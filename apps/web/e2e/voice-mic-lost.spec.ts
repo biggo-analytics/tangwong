@@ -5,19 +5,23 @@ test.afterEach(closePeople);
 
 type W = { __pcs: RTCPeerConnection[]; __mics: MediaStreamTrack[] };
 
-/** Remember every microphone track the page opens, so the test can take one away like another app would. */
-const recordMics = (p: Page) =>
-  p.evaluate(() => {
-    const w = window as unknown as W;
-    w.__mics = [];
-    const md = navigator.mediaDevices;
-    const orig = md.getUserMedia.bind(md);
-    md.getUserMedia = async (c) => {
-      const s = await orig(c);
-      for (const t of s.getAudioTracks()) w.__mics.push(t);
-      return s;
-    };
-  });
+/**
+ * Remember every microphone track the page opens, so the test can take one away like another app would. It runs
+ * before the app loads (an init script), so no capture can slip past it, whenever the app makes it.
+ */
+const RECORD_MICS = `(() => {
+  window.__mics = [];
+  const md = navigator.mediaDevices;
+  if (!md) return;
+  const orig = md.getUserMedia.bind(md);
+  md.getUserMedia = async (c) => {
+    const s = await orig(c);
+    for (const t of s.getAudioTracks()) window.__mics.push(t);
+    return s;
+  };
+})();`;
+
+const mics = (p: Page) => p.evaluate(() => (window as unknown as W).__mics.length);
 
 /** Total sound that arrived on this page's open connections so far (it only grows while someone's voice comes in). */
 const heard = (p: Page) =>
@@ -58,16 +62,16 @@ const takeMicAway = (p: Page) =>
 test('a mic taken away by another app is opened again, and the friend hears me again', async ({ browser }) => {
   test.setTimeout(120_000);
   const errors: string[] = [];
-  const { a, b } = await twoInHouse(browser, errors, 'บ้านไมค์หลุด');
-  await recordMics(a);
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านไมค์หลุด', RECORD_MICS);
   await micOn(a);
   await micOn(b);
-  await expect.poll(() => a.evaluate(() => (window as unknown as W).__mics.length), { timeout: 30_000 }).toBe(1);
+  await expect.poll(() => mics(a), { timeout: 30_000 }).toBeGreaterThan(0);
+  const opened = await mics(a);
   await hearsMore(b);
 
   await takeMicAway(a);
   // the page opens the mic again by itself and sends the new track on the same connection
-  await expect.poll(() => a.evaluate(() => (window as unknown as W).__mics.length), { timeout: 30_000 }).toBe(2);
+  await expect.poll(() => mics(a), { timeout: 30_000 }).toBeGreaterThan(opened);
   await expect(a.getByRole('button', { name: 'ไมค์', exact: true })).toHaveAttribute('aria-pressed', 'true');
   const sending = await a.evaluate(() => {
     const w = window as unknown as W;
@@ -84,14 +88,14 @@ test("the same while the friend's tab is hidden, and the voice check readout sho
 }) => {
   test.setTimeout(120_000);
   const errors: string[] = [];
-  const { a, b } = await twoInHouse(browser, errors, 'บ้านแท็บซ่อนไมค์หลุด');
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านแท็บซ่อนไมค์หลุด', RECORD_MICS);
   await a.evaluate(() => localStorage.setItem('tw-voicecheck', '1'));
   await a.reload();
   await expect(a.getByText('เชื่อมต่อแล้ว')).toBeVisible();
-  await recordMics(a);
   await micOn(a);
   await micOn(b);
-  await expect.poll(() => a.evaluate(() => (window as unknown as W).__mics.length), { timeout: 30_000 }).toBe(1);
+  await expect.poll(() => mics(a), { timeout: 30_000 }).toBeGreaterThan(0);
+  const opened = await mics(a);
   await hearsMore(b);
   await expect(a.locator('.voice-check')).toContainText('voice check');
   await expect(a.locator('.voice-check')).toContainText('connected');
@@ -103,7 +107,7 @@ test("the same while the friend's tab is hidden, and the voice check readout sho
     window.requestAnimationFrame = () => 0;
   });
   await takeMicAway(a);
-  await expect.poll(() => a.evaluate(() => (window as unknown as W).__mics.length), { timeout: 30_000 }).toBe(2);
+  await expect.poll(() => mics(a), { timeout: 30_000 }).toBeGreaterThan(opened);
   await hearsMore(b);
   expect(errors.filter((e) => !/404|Failed to load resource/.test(e))).toEqual([]);
 });
