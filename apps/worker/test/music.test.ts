@@ -274,3 +274,16 @@ it('says search is off without a key, and answers no results', async () => {
   expect(r).toEqual({ on: false, results: [] });
   expect((await api(`/api/houses/${x.house.id}/music/search`, { cookie: x.b.cookie })).status).toBe(200);
 });
+
+it('bounds search results even when the provider ignores maxResults and skips malformed rows', async () => {
+  const result = (videoId: unknown) => ({ id: { videoId }, snippet: { title: 'เพลง' } });
+  const ids = Array.from({ length: 12 }, (_, n) => String(n).padStart(11, '0'));
+  const fetch = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(Response.json({ items: [null, result(12345678901), ...ids.map(result)] }))
+    .mockResolvedValueOnce(Response.json({ items: [null, { id: ids[0], contentDetails: { duration: 'PT1M' } }] }));
+  const found = await searchVideos({ YOUTUBE_API_KEY: 'test' } as Env, 'query');
+  expect(found).toHaveLength(8);
+  expect(found[0]).toMatchObject({ vid: ids[0], dur: 60 });
+  expect(new URL(String(fetch.mock.calls[1]![0])).searchParams.get('id')).toBe(ids.slice(0, 8).join(','));
+});

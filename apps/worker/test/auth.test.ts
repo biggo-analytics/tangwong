@@ -144,6 +144,27 @@ describe('HTTP API', () => {
     expect(await json(api(`/api/houses/${house.id}/audit`, { cookie: owner.cookie }))).toMatchObject({ sum: 0 });
   });
 
+  it('admits concurrent tabs once, and never lets a stale invitation re-admit a member who left', async () => {
+    const owner = await signup('นัท');
+    const friend = await signup('นิด');
+    const house = await newHouse(owner.cookie);
+    const path = `/api/houses/${house.id}`;
+    const { invite } = await json<{ invite: string }>(api(`${path}/invite`, { body: {}, cookie: owner.cookie }));
+    const join = (token: string) => api(`${path}/join`, { body: { invite: token }, cookie: friend.cookie });
+    const tabs = await Promise.all(Array.from({ length: 8 }, () => join(invite)));
+    for (const tab of tabs) {
+      expect(tab.status).toBe(200);
+      expect((await json<{ house: { members: unknown[] } }>(tab)).house.members).toHaveLength(2);
+    }
+    // Existing members can reopen the house from saved links even after the invite expires.
+    expect((await join('expired')).status).toBe(200);
+    const wallet = await json<{ history: unknown[] }>(api(`${path}/bank`, { cookie: friend.cookie }));
+    expect(wallet.history).toHaveLength(1);
+    expect((await api(`${path}/leave`, { body: {}, cookie: friend.cookie })).status).toBe(200);
+    expect(await json(join('expired'))).toEqual({ error: 'bad_invite' });
+    expect((await api(path, { cookie: friend.cookie })).status).toBe(403);
+  });
+
   it('hands out ICE servers to members only', async () => {
     const a = await signup('ไอซ์');
     const house = await newHouse(a.cookie);
@@ -182,6 +203,11 @@ describe('HTTP API', () => {
     const over = { to: b.uid, amount: 999_999, key: 'transfer-0002' };
     expect((await api(`/api/houses/${house.id}/bank/transfer`, { body: over, cookie: a.cookie })).status).toBe(409);
     const stranger = await signup('x');
+    const balance = `/api/houses/${house.id}/bank?view=balance`;
+    expect(await json(api(balance, { cookie: a.cookie }))).toEqual({ balance: 1050 });
+    expect(await json(api(balance, { cookie: b.cookie }))).toEqual({ balance: 1150 });
+    expect((await api(balance)).status).toBe(401);
+    expect((await api(balance, { cookie: stranger.cookie })).status).toBe(403);
     const toStranger = { to: stranger.uid, amount: 1, key: 'transfer-0003' };
     expect((await api(`/api/houses/${house.id}/bank/transfer`, { body: toStranger, cookie: a.cookie })).status).toBe(
       404,

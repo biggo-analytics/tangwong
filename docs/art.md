@@ -66,13 +66,14 @@
 
 ## `pnpm art`
 
-| คำสั่ง                      | ผลลัพธ์                                                                                         |
-| ------------------------- | --------------------------------------------------------------------------------------------- |
-| `pnpm art`                | คัดลอกไฟล์ภาพใน `app/` ของ `tangwong-art` ณ commit ใน `art.lock` มาวางที่พาธเดียวกันใน repository นี้ |
-| `pnpm art --check`        | ตรวจว่าภาพครบทุกไฟล์โดยไม่คัดลอก ถ้าขาดจะแสดงรายชื่อไฟล์และจบด้วย exit code 1                           |
-| `pnpm art --update`       | ตั้ง `art.lock` เป็น commit ล่าสุดของ branch `main` ของ `tangwong-art` แล้วคัดลอกภาพ                 |
-| `pnpm art --manifest`     | เขียน `art.manifest` ใหม่จาก `tangwong-art` ณ commit ใน `art.lock` แล้วคัดลอกภาพ                  |
-| `pnpm art --placeholders` | ไม่ต้องมีสิทธิ์: วาดภาพตัวแทนให้ทุกไฟล์ที่ยังขาด ([ผู้ที่ไม่มีสิทธิ์เข้าถึงภาพ](#ผู้ที่ไม่มีสิทธิ์เข้าถึงภาพ))                   |
+| คำสั่ง                      | ผลลัพธ์                                                                                                                  |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `pnpm art`                | คัดลอกไฟล์ภาพใน `app/` ของ `tangwong-art` ณ commit ใน `art.lock` มาวางที่พาธเดียวกันใน repository นี้                          |
+| `pnpm art --check`        | ตรวจว่าภาพครบทุกไฟล์โดยไม่คัดลอก ถ้าขาดจะแสดงรายชื่อไฟล์และจบด้วย exit code 1                                                    |
+| `pnpm art --release`      | ตรวจแบบออฟไลน์ว่าต้นฉบับใน Git ตรงกับ `art.lock` โฟลเดอร์ `app/` สะอาด เนื้อหาไฟล์ภาพที่ติดตั้งตรงกัน และ manifest ถูกต้อง คำสั่งนี้ไม่แก้ไฟล์ |
+| `pnpm art --update`       | ตั้ง `art.lock` เป็น commit ล่าสุดของ branch `main` ของ `tangwong-art` แล้วคัดลอกภาพ                                          |
+| `pnpm art --manifest`     | เขียน `art.manifest` ใหม่จาก `tangwong-art` ณ commit ใน `art.lock` แล้วคัดลอกภาพ                                           |
+| `pnpm art --placeholders` | ไม่ต้องมีสิทธิ์: วาดภาพตัวแทนให้ทุกไฟล์ที่ยังขาด ([ผู้ที่ไม่มีสิทธิ์เข้าถึงภาพ](#ผู้ที่ไม่มีสิทธิ์เข้าถึงภาพ))                                            |
 
 รัน `pnpm art` หนึ่งครั้งหลัง clone และรันอีกครั้งทุกครั้งที่ `art.lock` เปลี่ยน เช่น หลัง `git pull`
 
@@ -174,7 +175,7 @@ pnpm art --placeholders
 | test ของ web (`pnpm --filter @tangwong/web test`)         | ไม่ได้   | ได้         | unit test import โมดูลที่ import ไฟล์ภาพ แล้วจึง `vite build` |
 | `pnpm dev`, `pnpm start` และ `pnpm e2e`                   | ไม่ได้   | ได้         | ต้อง build web หรือวาดไอคอนจาก atlas ตอนเริ่ม               |
 | ดูว่าการเปลี่ยนแปลงแสดงผลอย่างไร                               | ไม่ได้   | ไม่ได้       | ต้องใช้ภาพจริงเท่านั้น                                        |
-| `pnpm run deploy`                                         | ไม่ได้   | ห้ามทำ      | จะเผยแพร่สี่เหลี่ยมสีเทาขึ้นเว็บ                                 |
+| `pnpm run deploy`                                         | ไม่ได้   | ไม่ได้       | การตรวจไฟล์ก่อนเผยแพร่จะปฏิเสธภาพจำลอง                      |
 
 **CI ของ pull request จาก fork:** fork ไม่ได้รับ secret จึงดึงภาพไม่ได้ job `check` และ `e2e` จึงวาดภาพตัวแทนแทน (input `placeholders` ของ [`.github/actions/art`](../.github/actions/art/action.yml) ซึ่งตั้งเฉพาะ pull request จาก fork) และแจ้งเป็น warning ส่วน run อื่นทั้งหมด รวมถึง merge queue, `main` และ deploy ยังล้มเมื่อไม่มี key ภาพตัวแทนจึงไม่มีทางขึ้น production fork ไม่มี preview maintainer จึงตรวจหน้าตาของการเปลี่ยนแปลงกับภาพจริงก่อน merge
 

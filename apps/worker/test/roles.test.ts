@@ -44,10 +44,8 @@ describe('roles', () => {
     expect(DEFAULT_ROLES[0]).toMatchObject({ color: '#4a4fe0', perms: PERMS.filter((p) => p !== 'assign') });
     expect(DEFAULT_ROLES[0]!.perms).not.toContain('assign');
     expect(DEFAULT_ROLES[1]).toMatchObject({ color: '#2f9e6b', perms: ['decor'] });
-    for (const p of PERMS)
-      expect(await runInDurableObject(stub(house.id), (o: SpaceDO) => o.allowed(a.uid, p))).toBe(true);
-    for (const p of PERMS)
-      expect(await runInDurableObject(stub(house.id), (o: SpaceDO) => o.allowed(b.uid, p))).toBe(false);
+    for (const p of PERMS) expect((await stub(house.id).access(a.uid, { permission: p })).ok).toBe(true);
+    for (const p of PERMS) expect((await stub(house.id).access(b.uid, { permission: p })).ok).toBe(false);
   });
 
   it('migrates a house from mod and decorers: helpers hold ผู้ช่วยดูแล, decorators hold ช่างตกแต่ง, once', async () => {
@@ -189,7 +187,7 @@ describe('roles', () => {
     // desk and assign: checked at the source
     const desk = await make('โต๊ะ', ['desk']);
     await give(a.cookie, c.uid, desk.id);
-    const can = (uid: string, p: Perm) => runInDurableObject(stub(house.id), (o: SpaceDO) => o.allowed(uid, p));
+    const can = async (uid: string, permission: Perm) => (await stub(house.id).access(uid, { permission })).ok;
     expect(await can(c.uid, 'desk')).toBe(true);
     expect(await can(c.uid, 'assign')).toBe(false);
     expect(await can(c.uid, 'kick')).toBe(false);
@@ -368,7 +366,7 @@ describe('roles', () => {
     expect(rows.find((r) => r.uid === a.uid)).toMatchObject({ role: 'member', roles: '["helper"]' });
     expect(rows.find((r) => r.uid === b.uid)).toMatchObject({ role: 'owner', roles: '[]' });
     // the old owner is a helper now: everything except what is the owner's
-    expect(await runInDurableObject(stub(house.id), (o: SpaceDO) => o.allowed(a.uid, 'kick'))).toBe(true);
+    expect((await stub(house.id).access(a.uid, { permission: 'kick' })).ok).toBe(true);
     expect(
       (
         await api(`/api/houses/${house.id}/roles`, {

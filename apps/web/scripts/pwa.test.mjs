@@ -26,6 +26,18 @@ test('the first page and the full client stay within their compressed transfer b
   assert.ok(total <= 450 * 1024, `total JS + CSS gzip: ${total} bytes`);
 });
 
+test('the public client ships no source maps or source map references', () => {
+  const files = fs.readdirSync(dist, { recursive: true });
+  assert.deepEqual(
+    files.filter((f) => f.endsWith('.map')),
+    [],
+  );
+  for (const file of files.filter((f) => /\.(?:js|css)$/.test(f))) {
+    assert.doesNotMatch(read(file).toString(), /[#@]\s*sourceMappingURL=/, file);
+  }
+  assert.ok(read('.assetsignore').toString().split('\n').includes('**/*.map'));
+});
+
 test('manifest meets Chrome installability requirements', () => {
   const m = JSON.parse(read('manifest.webmanifest'));
   assert.ok(m.name && m.short_name);

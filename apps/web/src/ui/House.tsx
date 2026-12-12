@@ -443,7 +443,7 @@ function HouseShell({ view }: { view: HouseView }) {
 
   const refreshChips = () =>
     api
-      .bank(view.id)
+      .balance(view.id)
       .then((b) => {
         chips.value = b.balance;
       })

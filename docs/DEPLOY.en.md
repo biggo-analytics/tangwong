@@ -53,8 +53,14 @@ Every setting (secrets, bindings and variables) is described in [`configuration.
    pnpm run deploy
    ```
 
-   This builds the web client, then runs `wrangler deploy`. Type `run`: `pnpm deploy` is a different, built-in pnpm
-   command. The result is a URL of the form `https://tangwong.<subdomain>.workers.dev`.
+   The manual command, CI and previews use `pnpm run build:release`. It verifies the local art checkout at
+   `art.lock` and the installed images, builds the web client and runs the PWA checks against that exact output.
+   Run it alone to check a release without publishing. A missing checkout, local edits under `app/`, mismatched
+   files or placeholders stop the release. Run `pnpm art` with the correct checkout to reinstall the images.
+   Public client builds omit source maps. Worker diagnostics keep private maps.
+
+   `pnpm run deploy` then runs `wrangler deploy`. Include `run` to avoid invoking pnpm's built-in deploy command.
+   The resulting URL has the form `https://tangwong.<subdomain>.workers.dev`.
 
 5. Set `SESSION_SECRET`, the only required secret.
 
@@ -357,7 +363,7 @@ The design is in [ADR 0017](adr/0017-contribution-flow-and-continuous-deployment
 The `deploy` job:
 
 1. Runs only for `main`, in the `production` environment, which accepts deploys from `main` only.
-2. Fetches the art, builds the web client, and attests the build provenance of the files in `apps/web/dist`.
+2. Fetches the art, runs `pnpm run build:release`, and attests the build provenance of the files in `apps/web/dist`.
 3. Runs `wrangler deploy --tag <commit> --message <commit subject>`.
 4. Runs `scripts/smoke.mjs <url> --expect-tag <commit> --dist apps/web/dist`, which waits until `/api/health` reports
    that commit as its tag, and checks that the page uses the same assets as the build.

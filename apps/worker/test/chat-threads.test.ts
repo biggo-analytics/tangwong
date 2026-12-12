@@ -1,6 +1,6 @@
 import type { SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
-import { api, connect, inviteAndJoin, newHouse, signup, sleep } from './helpers';
+import { api, connect, fetchFile, inviteAndJoin, newHouse, signup, sleep } from './helpers';
 
 type M = SpaceServerMsg;
 
@@ -253,7 +253,7 @@ it('a file attached to a thread (or a room) is announced there, not in the house
       body: undefined,
     },
   );
-  expect([201, 400]).toContain(up.status); // empty body is refused: send a real one below
+  expect(up.status).toBe(400); // empty body is refused: send a real one below
   const res = await fetchFile(x, `ch=${ch}&parent=${id}`, x.b.cookie);
   expect(res.status).toBe(201);
   const note = await x.ca.next('chat', (m) => !!m.msg.file);
@@ -303,15 +303,3 @@ it('a thread with more replies than SQLite takes bound values (100) still opens'
   expect(t.msgs).toHaveLength(120);
   expect(t.msgs.at(-1)?.text).toBe('ตอบ 120');
 }, 30_000);
-
-async function fetchFile(x: X, q: string, cookie: string) {
-  const { SELF } = await import('cloudflare:test');
-  return SELF.fetch(
-    `https://tangwong.test/api/houses/${x.house.id}/files?name=${encodeURIComponent('สรุป.txt')}&type=text%2Fplain&${q}`,
-    {
-      method: 'POST',
-      headers: { Cookie: cookie, Origin: 'https://tangwong.test', 'Content-Type': 'application/octet-stream' },
-      body: new TextEncoder().encode('hello'),
-    },
-  );
-}

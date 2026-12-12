@@ -171,7 +171,7 @@ jobs:
         with:
           ssh-key: ${{ secrets.ART_DEPLOY_KEY }}
       - uses: ./.github/actions/setup
-      - run: pnpm --filter @tangwong/web build
+      - run: pnpm run build:release
       # Anyone can check that a file served by production came from this workflow at this commit:
       #   gh attestation verify <file from /assets/> --repo biggo-analytics/tangwong   (SECURITY.md)
       - name: Attest the build provenance of the web app

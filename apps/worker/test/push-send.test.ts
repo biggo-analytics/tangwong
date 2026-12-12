@@ -2,7 +2,7 @@ import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import type { PushInfo, SpaceServerMsg } from '@tangwong/protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fromB64url } from '../src/auth';
-import { PUSH_GAP_MS } from '../src/push';
+import { PUSH_GAP_MS, sendPush, vapid } from '../src/push';
 import type { SpaceDO } from '../src/space-do';
 import { api, connect, inviteAndJoin, json, newHouse, ORIGIN, signup, sleep, waitFor } from './helpers';
 import { fakePushService, type PushCall, readPush, type Subscriber, subscriberKeys } from './push-helpers';
@@ -277,4 +277,20 @@ describe('Web Push: what gets pushed', () => {
     await sleep(100);
     expect(forSub(calls, sb)).toHaveLength(1);
   });
+});
+
+it('does not repeat a failed delivery or log the endpoint from a network exception', async () => {
+  const sub = await subscriberKeys();
+  const keys = await vapid(env);
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error(`connection failed to ${sub.endpoint}`));
+  const status = await sendPush(
+    keys!,
+    sub,
+    { v: 1, title: 'title', body: 'message', tag: 'topic', url: '/' },
+    { ttl: 300, subject: ORIGIN },
+  );
+  expect(status).toBe(0);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(log).toHaveBeenCalledWith(JSON.stringify({ msg: 'push failed', host: new URL(sub.endpoint).host }));
 });

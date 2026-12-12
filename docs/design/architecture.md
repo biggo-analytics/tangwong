@@ -113,17 +113,17 @@ id ของโต๊ะคือ `<prefix>-<n>` ตาม registry ใน `pack
 
 ## Worker และ HTTP API
 
-โค้ดอยู่ใน `apps/worker/src/index.ts` ทุกคำขอใต้ `/api/*` ผ่าน middleware ชุดเดียวกันตามลำดับนี้
+`apps/worker/src/index.ts` รวม router ของแต่ละโมดูล ทุกคำขอใต้ `/api/*` ผ่านการตรวจใน `http.ts`
 
-1. ตรวจว่ามี secret `SESSION_SECRET` ยาวอย่างน้อย 32 ตัวอักษร ถ้าไม่มีจะตอบ `500 server_misconfigured`
-2. ตรวจ `Origin` ของคำขอที่เปลี่ยนข้อมูลและของ WebSocket upgrade ต้องเป็น origin ของเว็บเองหรืออยู่ใน `ALLOWED_ORIGINS` (กัน CSRF และ cross-site WebSocket hijacking)
-3. คำขอที่เปลี่ยนข้อมูลต้องเป็น `application/json` ยกเว้นการอัปโหลดไฟล์ซึ่งต้องเป็น `application/octet-stream`
-4. จำกัดขนาด body: JSON 8 KB, webhook ของ LINE 64 KB, ไฟล์ตาม `MAX_FILE_BYTES` (10 MB)
-5. อ่านคุกกี้ `tw_session` ที่ลงลายเซ็น HMAC-SHA256 (`apps/worker/src/auth.ts`)
-6. ใส่ `Cache-Control: no-store`, `X-Content-Type-Options` และ `Referrer-Policy` ให้คำตอบที่ไม่ใช่ WebSocket
+1. ปฏิเสธ secret ที่ไม่ผ่านเกณฑ์และค่าทดสอบบนโฮสต์สาธารณะด้วย `500 server_misconfigured`
+2. บังคับให้ WebSocket มี origin ตรงกับรายการที่อนุญาต ตรวจ origin ของคำขอเขียน และปฏิเสธคำขอเขียนข้ามไซต์ที่ไม่มี origin
+3. คำขอเขียนใช้ JSON ส่วนการอัปโหลดไฟล์ใช้ข้อมูลไบนารี
+4. ตรวจลายเซ็นคุกกี้ `tw_session` และปฏิเสธการอัปโหลดที่ไม่มี session ก่อนอ่านข้อมูล
+5. จำกัด JSON ที่ 8 KB, webhook ของ LINE 64 KB และไฟล์ตาม `MAX_FILE_BYTES` (10 MB)
+6. ตั้ง `nosniff` และนโยบาย referrer ค่าปกติเป็น `no-store` สำหรับไฟล์ให้ตรวจสิทธิ์ก่อนใช้แคชส่วนตัว
 
-endpoint ที่เขียนข้อมูลส่วนใหญ่เรียก `limit()` ซึ่งใช้ Workers Rate Limiting binding `LIMITER` (30 ครั้งต่อ 60 วินาที ต่อผู้ใช้และต่อกลุ่มของ endpoint)
-Worker ตรวจสิทธิ์ขั้นแรกก่อนเรียก DO: `member()` ตรวจว่าเป็นสมาชิกที่ไม่ถูก ban, `needs(c, perm)` ตรวจว่าเป็นเจ้าของบ้านหรือสมาชิกที่บทบาทให้สิทธิ์นั้น และ `ownerOnly()` ตรวจว่าเป็นเจ้าของบ้าน
+คำขอเขียนส่วนใหญ่และ WebSocket upgrade ใช้ `LIMITER` (30 ครั้งต่อ 60 วินาทีต่อผู้ใช้หรือ IP และต่อกลุ่ม endpoint)
+`access.ts` มี `member(c)`, `member(c, { permission })` และ `ownerOnly(c)` โดย SpaceDO ตรวจสมาชิกและสิทธิ์ปัจจุบันพร้อมกัน
 DO ตรวจสิทธิ์ที่ละเอียดกว่าอีกชั้นด้วย `can(uid, perm)` เช่น คนที่ไม่ใช่เจ้าของเชิญออกได้เฉพาะคนที่สิทธิ์ไม่เกินของตน ([ADR 0023](../adr/0023-house-roles-and-permissions.md))
 
 | กลุ่ม        | Path                                                                                                                                                                                                                                     | หมายเหตุ                                                                                                           |
@@ -218,7 +218,7 @@ sequenceDiagram
   W-->>B: 403 not_member
   B->>W: POST /api/houses/:id/join {invite}
   W->>W: ตรวจลายเซ็นและวันหมดอายุของ invite (1 ถึง 30 วัน)
-  W->>S: join(uid, name, look)
+  W->>S: enter(profile, invited)
   W->>K: open(uid) ได้ชิปเริ่มต้น START_CHIPS
   B->>W: WebSocket /api/houses/:id/ws?tab=... (Origin ต้องตรง)
   W->>S: ส่งต่อพร้อม x-tw-uid, x-tw-name, x-tw-look ที่ Worker ตั้งเอง
@@ -291,12 +291,12 @@ sequenceDiagram
   participant S as SpaceDO
   participant B as แพรว (ผู้ยืม)
   A->>W: POST /api/houses/:id/loans {to, amount, days, key}
-  W->>S: member(to)
+  W->>S: access(to)
   W->>K: offerLoan (ตรวจยอด เพดาน และข้อเสนอค้าง) ชิปยังไม่ย้าย
   W->>S: loanNotice(แพรว, offer)
   S-->>B: loan {ev: offer} หรือ Web Push
   B->>W: POST /api/houses/:id/loans/:loan/accept
-  W->>S: member(ต้น) (ผู้ให้ยืมยังอยู่ในบ้านหรือไม่)
+  W->>S: access(ต้น) (ผู้ให้ยืมยังอยู่ในบ้านหรือไม่)
   W->>K: acceptLoan รายการ ledger loan:id (ต้น ลด, แพรว เพิ่ม) และเริ่มนับวันครบกำหนด
   W->>S: loanNotice(ต้น, accept)
   B->>W: POST /api/houses/:id/loans/:loan/repay {amount, key}
@@ -318,12 +318,13 @@ sequenceDiagram
   participant S as SpaceDO
   participant F as FileDO
   B->>W: POST /api/houses/:id/files?name=...&type=...&ch=... (application/octet-stream)
-  W->>S: member(uid) และ roomsOf(uid) เมื่อส่งเข้าห้องแชท
+  W->>S: access(uid) และ canShareFile(uid, target) เมื่อส่งเข้าห้องหรือเธรด
   W->>F: put (ตรวจขนาดและโควตา แบ่งเป็นชิ้นละ 1 MB)
-  W->>S: shareFile (สร้างข้อความแชทที่แนบไฟล์)
+  W->>S: shareFile ตรวจสิทธิ์และปลายทางอีกครั้งก่อนโพสต์
   S-->>B: chat {msg} เฉพาะคนที่เห็นห้องนั้น
   B->>W: GET /api/houses/:id/files/:fid
-  W->>F: get(fid, ห้องที่คนนี้เห็น)
+  W->>S: access(uid, {files: true})
+  W->>F: get(fid, rooms, metadataOnly)
   W-->>B: รูปแบบ raster แสดงในหน้า ไฟล์ชนิดอื่นเป็น attachment (CSP sandbox)
 ```
 

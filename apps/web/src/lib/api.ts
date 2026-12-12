@@ -16,7 +16,8 @@ import type {
   SignInProvider,
   TableSummary,
 } from '@tangwong/protocol';
-import { LOAN_MAX_OPEN, LOAN_MAX_PAIR } from '@tangwong/protocol';
+import { LOAN_MAX_OPEN, LOAN_MAX_PAIR, ProfileSchema } from '@tangwong/protocol';
+import { is } from 'valibot';
 
 export class ApiError extends Error {
   constructor(
@@ -56,12 +57,17 @@ const MESSAGES: Record<string, string> = {
   file_too_large: 'ไฟล์ใหญ่เกิน 10 MB',
   quota_full: 'พื้นที่ไฟล์ของบ้านเต็มแล้ว ลบไฟล์เก่าในแผงไฟล์ก่อนนะ',
   empty_file: 'ไฟล์ว่าง ส่งไม่ได้',
+  temporarily_unavailable: 'ระบบกำลังทำงานหนัก รอสักครู่แล้วลองใหม่',
+  server_misconfigured: 'ระบบยังไม่พร้อมใช้งาน กรุณาแจ้งผู้ดูแล',
+  bad_destination: 'ไม่พบปลายทางของไฟล์ กรุณาเลือกห้องหรือเธรดอีกครั้ง',
   bad_name: 'ชื่อไฟล์ใช้ไม่ได้ ลองเปลี่ยนชื่อไฟล์ก่อน',
   no_file: 'ไม่พบไฟล์นี้ อาจถูกลบไปแล้ว',
   binary_required: 'ส่งไฟล์ไม่สำเร็จ',
   line_disabled: 'ยังไม่ได้ตั้งค่า LINE bot ของระบบ',
   name_mismatch: 'ชื่อบ้านไม่ตรง พิมพ์ชื่อบ้านให้ตรงทุกตัวอักษร',
   network: 'ต่อเน็ตไม่ได้ ลองใหม่อีกครั้ง',
+  timeout: 'การเชื่อมต่อใช้เวลานานเกินไป ตรวจสอบผลของรายการก่อนลองใหม่',
+  invalid_response: 'ได้รับข้อมูลไม่ครบจากเซิร์ฟเวอร์ ตรวจสอบผลของรายการก่อนลองใหม่',
   no_table: 'ไม่พบวงนี้ อาจถูกปิดไปแล้ว',
   too_many_tables: 'วงประเภทนี้ครบแล้ว (ป๊อกเด้งได้ 4 วง ดัมมี่ได้ 2 วง)',
   last_table: 'บ้านต้องมีอย่างน้อย 1 วง',
@@ -99,24 +105,61 @@ const MESSAGES: Record<string, string> = {
   lender_left: 'คนให้ยืมออกจากบ้านไปแล้ว',
   nudge_wait: 'ทวงได้วันละครั้ง',
 };
-export const errorText = (e: unknown) =>
-  e instanceof ApiError ? (MESSAGES[e.code] ?? e.code) : e instanceof Error ? e.message : String(e);
+export function errorText(e: unknown): string {
+  if (e instanceof ApiError) return Object.hasOwn(MESSAGES, e.code) ? MESSAGES[e.code]! : e.code;
+  return e instanceof Error ? e.message : String(e);
+}
+
+const REQUEST_TIMEOUT_MS = 20_000;
+// A 10 MB file can take almost three minutes to send over a 512 kbps uplink.
+const UPLOAD_TIMEOUT_MS = 180_000;
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** Keep one deadline through the response body. Never replay a write whose result is unknown. */
+async function request<T>(path: string, init: RequestInit, timeoutMs = REQUEST_TIMEOUT_MS) {
+  if (init.signal?.aborted) throw new ApiError(0, 'cancelled');
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  init.signal?.addEventListener('abort', abort, { once: true });
+  const timer = setTimeout(abort, timeoutMs);
+  try {
+    const res = await fetch(path, {
+      ...init,
+      mode: 'same-origin',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      redirect: 'error',
+      signal: controller.signal,
+    });
+    const data: unknown = await res.json().catch(() => null);
+    if (controller.signal.aborted) throw controller.signal.reason;
+    if (!res.ok) {
+      const code = isObject(data) && typeof data.error === 'string' ? data.error : '';
+      throw new ApiError(res.status, /^[a-z][a-z0-9_]{0,63}$/.test(code) ? code : `http_${res.status}`);
+    }
+    // Even a 200 can be a proxy login page, a truncated response, or the SPA fallback.
+    if (!isObject(data) || 'error' in data) throw new ApiError(res.status, 'invalid_response');
+    return { data: data as T, status: res.status };
+  } catch (error) {
+    if (init.signal?.aborted) throw new ApiError(0, 'cancelled');
+    if (error instanceof ApiError) throw error;
+    throw new ApiError(0, controller.signal.aborted ? 'timeout' : 'network');
+  } finally {
+    clearTimeout(timer);
+    init.signal?.removeEventListener('abort', abort);
+  }
+}
 
 async function req<T>(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown): Promise<T> {
-  let res: Response;
-  try {
-    res = await fetch(path, {
-      method,
-      credentials: 'same-origin',
-      headers: method !== 'GET' ? { 'Content-Type': 'application/json' } : undefined,
-      body: method !== 'GET' ? JSON.stringify(body ?? {}) : undefined,
-    });
-  } catch {
-    throw new ApiError(0, 'network');
-  }
-  const data = (await res.json().catch(() => ({}))) as { error?: string };
-  if (!res.ok) throw new ApiError(res.status, data.error ?? `http_${res.status}`);
-  return data as T;
+  const { data } = await request<T>(path, {
+    method,
+    headers: method !== 'GET' ? { 'Content-Type': 'application/json' } : undefined,
+    body: method !== 'GET' ? JSON.stringify(body ?? {}) : undefined,
+  });
+  return data;
 }
 
 const h = (id: string) => `/api/houses/${encodeURIComponent(id)}`;
@@ -125,24 +168,24 @@ async function uploadFile(id: string, file: File, where: { ch?: number; parent?:
   const q = new URLSearchParams({ name: file.name || 'file', type: file.type || 'application/octet-stream' });
   if (where.ch) q.set('ch', String(where.ch));
   if (where.parent) q.set('parent', String(where.parent));
-  let res: Response;
-  try {
-    res = await fetch(`${h(id)}/files?${q}`, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/octet-stream' },
-      body: file,
-    });
-  } catch {
-    throw new ApiError(0, 'network');
-  }
-  const data = (await res.json().catch(() => ({}))) as { error?: string; file?: SharedFile };
-  if (!res.ok || !data.file) throw new ApiError(res.status, data.error ?? `http_${res.status}`);
+  const { data, status } = await request<{ file: SharedFile }>(
+    `${h(id)}/files?${q}`,
+    { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file },
+    UPLOAD_TIMEOUT_MS,
+  );
+  if (!isObject(data.file) || typeof data.file.id !== 'string' || !data.file.id)
+    throw new ApiError(status, 'invalid_response');
   return data.file;
 }
 
 export const api = {
-  me: () => req<{ me: Me | null }>('GET', '/api/me').then((r) => r.me),
+  me: async (signal?: AbortSignal): Promise<Me | null> => {
+    const { data, status } = await request<{ me: Me | null }>('/api/me', { method: 'GET', signal });
+    // Only an explicit null means that the browser has no session.
+    const m = data.me;
+    if (m === null || (isObject(m) && typeof m.uid === 'string' && m.uid && is(ProfileSchema, m))) return m;
+    throw new ApiError(status, 'invalid_response');
+  },
   saveMe: (name: string, look: Look) => req<{ me: Me }>('POST', '/api/me', { name, look }).then((r) => r.me),
   logout: () => req('POST', '/api/logout'),
   deleteAccount: () => req('POST', '/api/me/delete'),
@@ -176,6 +219,12 @@ export const api = {
     req('POST', `${h(id)}/members/${uid}/roles`, { role, on }),
   ice: (id: string) => req<{ iceServers: RTCIceServer[] }>('GET', `${h(id)}/ice`).then((r) => r.iceServers),
   bank: (id: string) => req<BankView>('GET', `${h(id)}/bank`),
+  /** Poll only the balance. An older Worker may still include the full history. */
+  balance: async (id: string) => {
+    const { data, status } = await request<{ balance: number }>(`${h(id)}/bank?view=balance`, { method: 'GET' });
+    if (!Number.isSafeInteger(data.balance)) throw new ApiError(status, 'invalid_response');
+    return { balance: data.balance };
+  },
   salary: (id: string) => req<{ balance: number }>('POST', `${h(id)}/bank/salary`),
   transfer: (id: string, to: string, amount: number, key: string, memo?: string) =>
     req<{ balance: number }>('POST', `${h(id)}/bank/transfer`, { to, amount, key, memo }),
@@ -211,7 +260,8 @@ export const api = {
   upload: uploadFile,
   files: (id: string) => req<{ files: SharedFile[]; used: number }>('GET', `${h(id)}/files`),
   deleteFile: (id: string, fid: string) => req('POST', `${h(id)}/files/${fid}/delete`),
-  fileUrl: (id: string, fid: string, download = false) => `${h(id)}/files/${fid}${download ? '?dl=1' : ''}`,
+  // Use a fresh URL so older, week-long immutable caches cannot bypass the new permission check.
+  fileUrl: (id: string, fid: string, download = false) => `${h(id)}/files/${fid}?v=2${download ? '&dl=1' : ''}`,
   addTable: (id: string, game: string, name: string, rules: object) =>
     req<{ table: TableSummary }>('POST', `${h(id)}/tables`, { game, name, rules }).then((r) => r.table),
   /** Rules changed during a round come back `pending`: they start when the round ends. */

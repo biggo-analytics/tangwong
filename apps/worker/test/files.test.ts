@@ -1,7 +1,7 @@
 import { env, runInDurableObject, SELF } from 'cloudflare:test';
 import { MAX_FILE_BYTES, type SharedFile, type SpaceServerMsg } from '@tangwong/protocol';
 import { describe, expect, it } from 'vitest';
-import type { FileDO } from '../src/file-do';
+import { FileDO } from '../src/file-do';
 import { api, connect, inviteAndJoin, json, newHouse, ORIGIN, signup } from './helpers';
 
 type M = SpaceServerMsg;
@@ -123,6 +123,93 @@ describe('shared files', () => {
     expect((await api(`/api/houses/${house.id}/files/${file.id}`, { cookie: a.cookie })).status).toBe(404);
   });
 
+  it('checks visibility before returning metadata or bytes, and applies the list limit after room filtering', async () => {
+    const stub = env.FILES.get(env.FILES.idFromName('file-visibility'));
+    const put = async (ch: number, now: number) => {
+      const r = await stub.put({ uid: 'u', by: 'x', name: 'a.png', type: 'image/png', data: PNG.buffer, ch }, { now });
+      if ('error' in r) throw new Error(r.error);
+      return r.file;
+    };
+    const common = await put(0, 10);
+    const own = await put(2, 20);
+    const other = await put(3, 30);
+    expect(await stub.get(own.id, [], true)).toBeNull();
+    expect(await stub.get(own.id, [3])).toBeNull();
+    expect(await stub.get(own.id, [2], true)).toEqual({ file: own, data: null });
+    expect(await stub.get(own.id, null, true)).toEqual({ file: own, data: null });
+    expect(await stub.get(own.id, [2])).toEqual({ file: own, data: PNG.buffer });
+    expect(await stub.list(1, [2])).toEqual({ files: [own], used: 3 * PNG.length });
+    expect((await stub.list(2, [2])).files).toEqual([own, common]);
+    expect((await stub.list(1)).files).toEqual([common]);
+    expect((await stub.list(1, null)).files).toEqual([other]);
+    expect((await stub.list(0, null)).files).toEqual([]);
+  });
+
+  it('counts existing files once, keeps quota consistent across erasure and wipe, and preserves legacy file bytes', async () => {
+    const stub = env.FILES.get(env.FILES.idFromName('files-before-channels'));
+    await runInDurableObject(stub, (_o: FileDO, state) => {
+      // This house predates the room column and the quota counter. Exercise a further cold start too.
+      const sql = state.storage.sql;
+      sql.exec(`DROP TABLE files;
+        DROP TABLE file_usage;
+        CREATE TABLE files(id TEXT PRIMARY KEY, uid TEXT, by TEXT, name TEXT, type TEXT, size INTEGER, at INTEGER);
+        INSERT INTO files VALUES('legacy', 'u1', 'x', 'old.png', 'image/png', ${PNG.length}, 0);`);
+      sql.exec("INSERT INTO chunks VALUES('legacy', 0, ?)", PNG.buffer);
+      new FileDO(state, env);
+      new FileDO(state, env);
+    });
+    expect((await stub.list()).used).toBe(PNG.length);
+    expect((await stub.get('legacy'))?.data).toEqual(PNG.buffer);
+    const base = { uid: 'u1', by: 'x', name: 'new.png', type: 'image/png', data: PNG.buffer };
+    const added = await stub.put(base);
+    const kept = await stub.put({ ...base, uid: 'u2', ch: 7 });
+    if ('error' in added || 'error' in kept) throw new Error('put failed');
+    expect(await stub.remove(kept.file.id, 'u1', false, [7])).toEqual({ ok: false, code: 'not_allowed' });
+    expect((await stub.list()).used).toBe(3 * PNG.length);
+    expect((await stub.removeBy('u1')).sort()).toEqual(['legacy', added.file.id].sort());
+    expect(await stub.list(100, null)).toEqual({ files: [kept.file], used: PNG.length });
+    expect(await stub.removeBy('u1')).toEqual([]);
+    expect(await stub.remove(kept.file.id, 'u2', false, [7])).toEqual({ ok: true });
+    expect((await stub.list()).used).toBe(0);
+    await runInDurableObject(stub, (_o: FileDO, state) => {
+      expect(state.storage.sql.exec('SELECT COUNT(*) AS n FROM chunks').one().n).toBe(0);
+    });
+    expect('file' in (await stub.put(base, { quota: PNG.length }))).toBe(true);
+    await stub.wipe();
+    expect(await stub.list()).toEqual({ files: [], used: 0 });
+    expect('file' in (await stub.put(base, { quota: PNG.length }))).toBe(true);
+    expect((await stub.list()).used).toBe(PNG.length);
+  });
+
+  it('serializes concurrent uploads at the quota boundary and frees space on deletion', async () => {
+    const stub = env.FILES.get(env.FILES.idFromName('quota-race'));
+    const upload = (uid: string) =>
+      stub.put({ uid, by: 'x', name: 'a.png', type: 'image/png', data: PNG.buffer }, { quota: PNG.length });
+    const writes = await Promise.all(['a', 'b', 'c'].map(upload));
+    expect(writes.filter((r) => 'error' in r)).toEqual([{ error: 'quota_full' }, { error: 'quota_full' }]);
+    const { files, used } = await stub.list();
+    expect(used).toBe(PNG.length);
+    expect(files).toHaveLength(1);
+    await stub.remove(files[0]!.id, files[0]!.uid, false);
+    expect('file' in (await upload('d'))).toBe(true);
+  });
+
+  it('rolls back metadata, chunk writes and quota together on a failed upload', async () => {
+    const stub = env.FILES.get(env.FILES.idFromName('chunk-write-failure'));
+    await runInDurableObject(stub, async (o: FileDO, state) => {
+      const sql = state.storage.sql;
+      sql.exec(`CREATE TRIGGER reject_second BEFORE INSERT ON chunks WHEN NEW.n = 1 BEGIN
+        SELECT RAISE(ABORT, 'write failed');
+      END;`);
+      const data = new ArrayBuffer(1_000_001);
+      await expect(
+        o.put({ uid: 'u', by: 'x', name: 'test', type: 'application/octet-stream', data }),
+      ).rejects.toThrow();
+      expect(sql.exec('SELECT COUNT(*) AS n FROM chunks').one().n).toBe(0);
+      expect(await o.list()).toEqual({ files: [], used: 0 });
+    });
+  });
+
   it('chunks large files and refuses an upload that would go over the quota, deleting nothing', async () => {
     const stub = env.FILES.get(env.FILES.idFromName('quota-test'));
     const blob = (n: number, fill: number) => new Uint8Array(n).fill(fill).buffer;
@@ -130,8 +217,8 @@ describe('shared files', () => {
     const big = await stub.put({ ...base, name: 'big', data: blob(2_500_000, 7) });
     if ('error' in big) throw new Error(big.error);
     const got = await stub.get(big.file.id);
-    expect(got?.data.byteLength).toBe(2_500_000);
-    expect(new Uint8Array(got!.data)[2_499_999]).toBe(7);
+    expect(got?.data?.byteLength).toBe(2_500_000);
+    expect(new Uint8Array(got!.data!)[2_499_999]).toBe(7);
     await runInDurableObject(stub, (_o: FileDO, state) => {
       expect(state.storage.sql.exec('SELECT COUNT(*) AS n FROM chunks').one().n).toBe(3);
     });
@@ -142,7 +229,7 @@ describe('shared files', () => {
       error: 'quota_full',
     });
     expect((await stub.list()).files.map((f) => f.name).sort()).toEqual(['big', 'old']);
-    expect((await stub.get(big.file.id))?.data.byteLength).toBe(2_500_000);
+    expect((await stub.get(big.file.id))?.data?.byteLength).toBe(2_500_000);
     // room for it once the quota allows
     const ok = await stub.put({ ...base, name: 'b', data: blob(1_000_000, 2) }, { quota: 3_600_000 });
     expect('file' in ok).toBe(true);
@@ -156,7 +243,7 @@ describe('shared files', () => {
     const fresh = await stub.put({ ...base, name: 'new', data: blob(10, 2) });
     if ('error' in old || 'error' in fresh) throw new Error('put failed');
     expect((await stub.list()).files.map((f) => f.name).sort()).toEqual(['new', 'old']);
-    expect((await stub.get(old.file.id))?.data.byteLength).toBe(10);
+    expect((await stub.get(old.file.id))?.data?.byteLength).toBe(10);
   });
 
   it('keeps taking a 10 MB upload right up to the quota, and refuses by one byte', async () => {
@@ -175,6 +262,6 @@ describe('shared files', () => {
     expect(await stub.put({ ...base, name: '5', data: new Uint8Array(1).buffer }, { quota })).toEqual({
       error: 'quota_full',
     });
-    expect((await stub.get((await stub.list()).files[0]!.id))?.data.byteLength).toBeGreaterThan(0);
+    expect((await stub.get((await stub.list()).files[0]!.id))?.data?.byteLength).toBeGreaterThan(0);
   });
 });

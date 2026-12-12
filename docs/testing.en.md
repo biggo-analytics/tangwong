@@ -56,6 +56,11 @@ Notes per package:
 - **Web:** the `test` script of `apps/web` runs three steps in order: `vitest run --coverage`, `vite build`, and
   `node --test scripts/pwa.test.mjs`.
 
+The root command also runs `node --test scripts/art.test.mjs` with disposable local Git repositories.
+The Worker capacity test uses five members with ten tabs each in local workerd. It verifies a full house, the
+response to one more connection, and recovery after a peer leaves. This measures correctness at the configured
+limit. Use a staging environment and representative traffic for throughput and latency measurements.
+
 ### Coverage thresholds
 
 The minimums are in each package's config file. If coverage falls below them, `test` fails. The values below are those
@@ -64,8 +69,8 @@ of 2026-12-10; the config files are the source of truth.
 | Package                        | File                                                                       | lines | functions | statements | branches |
 | ------------------------------ | -------------------------------------------------------------------------- | ----- | --------- | ---------- | -------- |
 | `packages/*` (all 11 packages) | `packages/<name>/vitest.config.ts`                                         | 90    | 90        | 90         | 85       |
-| `apps/worker`                  | [`apps/worker/vitest.config.ts`](../apps/worker/vitest.config.ts)          | 95    | 95        | 90         | 83       |
-| `apps/web`                     | [`apps/web/vite.config.ts`](../apps/web/vite.config.ts) (the `test` block) | 23    | 20        | 24         | 17       |
+| `apps/worker`                  | [`apps/worker/vitest.config.ts`](../apps/worker/vitest.config.ts)          | 96    | 95        | 92         | 85       |
+| `apps/web`                     | [`apps/web/vite.config.ts`](../apps/web/vite.config.ts) (the `test` block) | 25    | 21        | 26         | 18       |
 
 - The Worker and web thresholds sit close to today's numbers so that coverage can only go up. Raise them when coverage
   rises.

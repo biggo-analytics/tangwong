@@ -1,6 +1,7 @@
 import { SIGN_IN_PROVIDERS, type SignInProvider } from '@tangwong/protocol';
 import * as v from 'valibot';
 import { b64url, fromB64url, randomId, sign, verify } from './auth';
+import { providerJson } from './upstream';
 
 /**
  * Optional sign-in with LINE, Google, Facebook, Discord, Microsoft or GitHub (authorization code flow; ADR 0011 and
@@ -54,9 +55,9 @@ async function getJson<T extends v.GenericSchema>(
   url: string,
   headers: Record<string, string>,
 ): Promise<v.InferOutput<T> | null> {
-  const res = await fetch(url, { headers: { Accept: 'application/json', ...headers } });
+  const res = await providerJson(url, { headers: { Accept: 'application/json', ...headers } });
   if (!res.ok) return null;
-  const r = v.safeParse(schema, await res.json().catch(() => null));
+  const r = v.safeParse(schema, res.data);
   return r.success ? r.output : null;
 }
 
@@ -269,14 +270,14 @@ async function exchange(env: Env, p: Provider, flow: Flow, code: string, redirec
   });
   if (conf.pkce) params.set('code_verifier', flow.cv);
   const res = conf.tokenByGet
-    ? await fetch(`${conf.token}?${params}`, { headers: { Accept: 'application/json' } })
-    : await fetch(conf.token, {
+    ? await providerJson(`${conf.token}?${params}`, { headers: { Accept: 'application/json' } })
+    : await providerJson(conf.token, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
         body: params,
       });
   if (!res.ok) return null;
-  const r = v.safeParse(TokensSchema, await res.json().catch(() => null));
+  const r = v.safeParse(TokensSchema, res.data);
   return r.success ? r.output : null;
 }
 
@@ -298,7 +299,7 @@ export async function finish(
 ): Promise<FinishResult> {
   if (flow.p !== p || flow.s !== state) return { ok: false, code: 'bad_state' };
   const conf = CONF[p];
-  const tokens = await exchange(env, p, flow, code, redirectUri);
+  const tokens = await exchange(env, p, flow, code, redirectUri).catch(() => null);
   if (!tokens) return { ok: false, code: 'token_failed' };
 
   if (conf.profile) {

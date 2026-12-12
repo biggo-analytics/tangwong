@@ -101,7 +101,7 @@ function pwa(): Plugin {
 
 export default defineConfig({
   oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
-  build: { target: 'es2022', sourcemap: true, assetsInlineLimit: 0, chunkSizeWarningLimit: 400 },
+  build: { target: 'es2022', sourcemap: false, assetsInlineLimit: 0, chunkSizeWarningLimit: 400 },
   server: {
     port: 5173,
     proxy: { '/api': { target: 'http://127.0.0.1:8787', ws: true } },
@@ -119,7 +119,7 @@ export default defineConfig({
       // Unit tests cover the logic (lib/, world/ layout and tools, board marks, art helpers). The screens (.tsx) and the
       // canvas engine are covered by the Playwright e2e specs instead, so this total stays low. The thresholds sit just
       // under today's numbers so coverage can only go up: raise them when it does.
-      thresholds: { lines: 23, statements: 24, branches: 17, functions: 20 },
+      thresholds: { lines: 25, statements: 26, branches: 18, functions: 21 },
     },
   },
 });

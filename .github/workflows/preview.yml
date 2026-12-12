@@ -48,7 +48,7 @@ jobs:
         with:
           ssh-key: ${{ secrets.ART_DEPLOY_KEY }}
       - uses: ./.github/actions/setup
-      - run: pnpm --filter @tangwong/web build
+      - run: pnpm run build:release
       - name: No Cloudflare secrets, so no preview
         if: env.HAS_CLOUDFLARE_TOKEN != 'true'
         run: echo "::notice::CLOUDFLARE_API_TOKEN is not set for the preview environment. Skipping the preview."

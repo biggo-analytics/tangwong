@@ -1,4 +1,4 @@
-import { useEffect } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { api } from '../lib/api';
 import { lazyScreen } from '../lib/lazy-screen';
 import { me, route, toasts } from '../lib/store';
@@ -13,16 +13,22 @@ const HouseApp = lazyScreen('บ้าน', () => import('./House').then((m) => 
 
 export function App() {
   useLoginResult();
+  const [sessionFailed, setSessionFailed] = useState(false);
   useEffect(() => {
-    api
-      .me()
-      .then((m) => {
-        me.value = m;
-      })
-      .catch(() => {
-        me.value = null;
-      });
-  }, []);
+    if (sessionFailed || me.peek() !== undefined) return;
+    const controller = new AbortController();
+    // A late response must never replace a newer account or a deliberate sign-out.
+    const current = () => !controller.signal.aborted && me.peek() === undefined;
+    api.me(controller.signal).then(
+      (session) => {
+        if (current()) me.value = session;
+      },
+      () => {
+        if (current()) setSessionFailed(true);
+      },
+    );
+    return () => controller.abort();
+  }, [sessionFailed]);
 
   const r = route.value;
   let page = null;
@@ -30,7 +36,20 @@ export function App() {
   else if (me.value === undefined)
     page = (
       <main class="center-page">
-        <p class="muted">กำลังโหลด…</p>
+        {sessionFailed ? (
+          <div class="px notice-card">
+            <h2>ตรวจสอบสถานะการเข้าสู่ระบบไม่ได้</h2>
+            <p role="alert">ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง</p>
+            <button type="button" class="btn primary" onClick={() => setSessionFailed(false)}>
+              ลองอีกครั้ง
+            </button>
+            <PrivacyLink />
+          </div>
+        ) : (
+          <p class="muted" role="status">
+            กำลังโหลด…
+          </p>
+        )}
       </main>
     );
   else if (!me.value)

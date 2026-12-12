@@ -45,7 +45,9 @@
    pnpm run deploy
    ```
 
-   คำสั่งนี้ build web client แล้วรัน `wrangler deploy` ต้องพิมพ์ `run` ด้วย เพราะ `pnpm deploy` เป็นคำสั่งอื่นของ pnpm ผลลัพธ์คือ URL ในรูป `https://tangwong.<subdomain>.workers.dev`
+   คำสั่งนี้ใช้ `pnpm run build:release` ร่วมกับ CI และ preview เพื่อตรวจต้นฉบับภาพตาม `art.lock` และไฟล์ที่ติดตั้ง จากนั้น build และทดสอบ PWA กับไฟล์ชุดที่จะเผยแพร่จริง รันคำสั่ง build นี้แยกได้โดยไม่เผยแพร่ ระบบจะหยุดหากขาด repository ภาพ มีการแก้ไขใน `app/` ไฟล์ไม่ตรง หรือมีภาพจำลอง ใช้ `pnpm art` จากต้นฉบับที่ถูกต้องเพื่อติดตั้งภาพอีกครั้ง ตัวเว็บไม่เผยแพร่ source map ส่วน Worker เก็บ source map ไว้วิเคราะห์ปัญหาเป็นการภายใน
+
+   เมื่อผ่านแล้ว `pnpm run deploy` จึงรัน `wrangler deploy` ต้องพิมพ์ `run` ด้วยเพราะ `pnpm deploy` เป็นคำสั่งอื่นของ pnpm ผลลัพธ์คือ URL ในรูป `https://tangwong.<subdomain>.workers.dev`
 
 5. ตั้ง `SESSION_SECRET` ซึ่งเป็น secret เดียวที่บังคับ
 
@@ -291,7 +293,7 @@ TANGWONG_URL=https://<host> pnpm admin forget-account <uid> --yes  # ลบก�
 job `deploy` ทำงานดังนี้
 
 1. ทำงานเฉพาะ `main` และใช้ environment `production` ซึ่งรับ deploy จาก `main` เท่านั้น
-2. ดึงภาพ build web client และลงลายเซ็น build provenance ของไฟล์ใน `apps/web/dist`
+2. ดึงภาพ รัน `pnpm run build:release` และลงลายเซ็น build provenance ของไฟล์ใน `apps/web/dist`
 3. รัน `wrangler deploy --tag <commit> --message <ชื่อ commit>`
 4. รัน `scripts/smoke.mjs <url> --expect-tag <commit> --dist apps/web/dist` ซึ่งรอจน `/api/health` รายงาน tag เป็น commit นั้น และตรวจว่าหน้าเว็บใช้ assets ชุดเดียวกับที่ build
 5. ถ้าไม่มี secret `CLOUDFLARE_API_TOKEN` job จะข้ามขั้น deploy และ smoke test พร้อมคำเตือน ส่วนอื่นของ CI ยังทำงานตามปกติ

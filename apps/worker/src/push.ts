@@ -1,5 +1,6 @@
 import type { PushPayload } from '@tangwong/protocol';
 import { b64url, fromB64url } from './auth';
+import { providerStatus } from './upstream';
 
 /*
  * Web Push from the Worker (ADR 0019), with WebCrypto only:
@@ -200,9 +201,8 @@ export async function sendPush(
 ): Promise<number> {
   try {
     const body = await encryptPayload(enc.encode(JSON.stringify(payload)), to.p256dh, to.auth);
-    const res = await fetch(to.endpoint, {
+    return await providerStatus(to.endpoint, {
       method: 'POST',
-      redirect: 'manual',
       headers: {
         Authorization: await vapidAuthorization(keys, to.endpoint, o.subject),
         TTL: String(Math.max(0, Math.round(o.ttl))),
@@ -213,11 +213,9 @@ export async function sendPush(
       },
       body,
     });
-    // the body is never needed; let the connection go
-    await res.body?.cancel().catch(() => undefined);
-    return res.status;
-  } catch (e) {
-    console.error(JSON.stringify({ msg: 'push failed', host: hostOf(to.endpoint), error: String(e) }));
+  } catch {
+    // A fetch error can include the full subscription URL.
+    console.error(JSON.stringify({ msg: 'push failed', host: hostOf(to.endpoint) }));
     return 0;
   }
 }

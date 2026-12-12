@@ -45,7 +45,7 @@ export default defineConfig({
       provider: 'istanbul',
       include: ['src/**/*.ts'],
       // Close to what the tests reach today, so coverage can only go up. Raise these when it does.
-      thresholds: { lines: 95, functions: 95, statements: 90, branches: 83 },
+      thresholds: { lines: 96, functions: 95, statements: 92, branches: 85 },
     },
   },
 });

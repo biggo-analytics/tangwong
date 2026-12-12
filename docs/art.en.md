@@ -81,13 +81,14 @@ art therefore goes through a pull request that changes `art.lock`, like any chan
 
 ## `pnpm art`
 
-| Command                   | Result                                                                                                                     |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm art`                | Copies the image files under `app/` of `tangwong-art`, at the commit in `art.lock`, to the same paths here                 |
-| `pnpm art --check`        | Checks that every file is present, without copying. Lists the missing files and exits with code 1 if any are missing       |
-| `pnpm art --update`       | Sets `art.lock` to the latest commit of `tangwong-art`'s `main` branch, then copies                                        |
-| `pnpm art --manifest`     | Rewrites `art.manifest` from `tangwong-art` at the commit in `art.lock`, then copies                                       |
-| `pnpm art --placeholders` | Needs no access: draws a placeholder image for each missing file ([Without access to the art](#without-access-to-the-art)) |
+| Command                   | Result                                                                                                                           |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm art`                | Copies the image files under `app/` of `tangwong-art`, at the commit in `art.lock`, to the same paths here                       |
+| `pnpm art --check`        | Checks that every file is present, without copying. Lists the missing files and exits with code 1 if any are missing             |
+| `pnpm art --release`      | Verifies the local Git checkout at `art.lock`, a clean `app/`, installed image bytes and the manifest offline. Changes no files. |
+| `pnpm art --update`       | Sets `art.lock` to the latest commit of `tangwong-art`'s `main` branch, then copies                                              |
+| `pnpm art --manifest`     | Rewrites `art.manifest` from `tangwong-art` at the commit in `art.lock`, then copies                                             |
+| `pnpm art --placeholders` | Needs no access: draws a placeholder image for each missing file ([Without access to the art](#without-access-to-the-art))       |
 
 Run `pnpm art` once after cloning, and again whenever `art.lock` changes (for example after `git pull`).
 
@@ -223,7 +224,7 @@ committed and nothing is redistributed.
 | Web tests (`pnpm --filter @tangwong/web test`)              | No              | Yes               | Unit tests import modules that import image files, then `vite build` runs |
 | `pnpm dev`, `pnpm start` and `pnpm e2e`                     | No              | Yes               | They build the web client or draw icons from the atlases at start-up      |
 | See how a change looks                                      | No              | No                | Only the real art shows that                                              |
-| `pnpm run deploy`                                           | No              | Do not            | It would publish grey squares                                             |
+| `pnpm run deploy`                                           | No              | No                | The release check rejects placeholder files                               |
 
 **CI of a pull request from a fork.** A fork gets no secrets, so it cannot fetch the art. The `check` and `e2e` jobs
 then draw placeholders instead (the input `placeholders` of [`.github/actions/art`](../.github/actions/art/action.yml),

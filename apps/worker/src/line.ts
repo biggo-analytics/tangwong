@@ -1,4 +1,5 @@
 import { fromB64url } from './auth';
+import { providerStatus } from './upstream';
 
 /**
  * LINE Messaging API: a LINE Official Account bot that a house links to its friends' LINE group.
@@ -28,7 +29,7 @@ export async function verifyLineSignature(
 }
 
 async function call(env: Env, path: string, payload: unknown, retryKey?: string): Promise<boolean> {
-  const res = await fetch(`https://api.line.me/v2/bot/message/${path}`, {
+  const status = await providerStatus(`https://api.line.me/v2/bot/message/${path}`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${env.LINE_BOT_ACCESS_TOKEN}`,
@@ -36,9 +37,10 @@ async function call(env: Env, path: string, payload: unknown, retryKey?: string)
       ...(retryKey ? { 'X-Line-Retry-Key': retryKey } : {}),
     },
     body: JSON.stringify(payload),
-  }).catch(() => null);
-  if (!res?.ok) console.error(JSON.stringify({ msg: 'line api failed', path, status: res?.status ?? 0 }));
-  return !!res?.ok;
+  }).catch(() => 0);
+  const ok = status >= 200 && status < 300;
+  if (!ok) console.error(JSON.stringify({ msg: 'line api failed', path, status }));
+  return ok;
 }
 
 export const linePush = (env: Env, to: string, text: string) =>

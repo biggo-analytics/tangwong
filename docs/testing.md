@@ -44,6 +44,8 @@ turbo อาจใช้ผลจาก cache เมื่อไม่มีไ�
 - **Worker:** [`apps/worker/vitest.config.ts`](../apps/worker/vitest.config.ts) อ่าน `wrangler.jsonc` และตั้ง secret เป็นค่าทดสอบ Miniflare ใช้หน้าเว็บทดสอบใน `apps/worker/test/assets` จึงรันพร้อมกับ Vite ที่กำลังสร้าง `apps/web/dist` ได้ ส่วน Playwright กับ smoke test ใช้เว็บที่ build จริง
 - **Web:** สคริปต์ `test` ของ `apps/web` รันสามขั้นตามลำดับ ได้แก่ `vitest run --coverage`, `vite build` และ `node --test scripts/pwa.test.mjs`
 
+คำสั่งที่รากโครงการยังรัน `node --test scripts/art.test.mjs` ด้วย Git repository ชั่วคราวในเครื่อง เทสต์ความจุของ Worker ใช้สมาชิก 5 คน คนละ 10 แท็บใน workerd ตรวจการปฏิเสธผู้เข้าเกินเพดานและการเข้าใหม่เมื่อมีคนออก ผลนี้ยืนยันพฤติกรรมที่เพดานของบ้าน การวัด throughput และ latency ต้องใช้ staging ที่มีทราฟฟิกใกล้เคียงการใช้งานจริง
+
 ### เกณฑ์ coverage
 
 เกณฑ์ขั้นต่ำอยู่ในไฟล์ config ของแต่ละแพ็กเกจ ถ้า coverage ต่ำกว่าเกณฑ์ `test` จะล้ม ค่าด้านล่างเป็นค่า ณ วันที่ 2026-12-10 ไฟล์ config คือแหล่งอ้างอิงจริง
@@ -51,8 +53,8 @@ turbo อาจใช้ผลจาก cache เมื่อไม่มีไ�
 | แพ็กเกจ                      | ไฟล์                                                                   | lines | functions | statements | branches |
 | --------------------------- | --------------------------------------------------------------------- | ----- | --------- | ---------- | -------- |
 | `packages/*` (ทั้ง 11 แพ็กเกจ) | `packages/<ชื่อ>/vitest.config.ts`                                      | 90    | 90        | 90         | 85       |
-| `apps/worker`               | [`apps/worker/vitest.config.ts`](../apps/worker/vitest.config.ts)     | 95    | 95        | 90         | 83       |
-| `apps/web`                  | [`apps/web/vite.config.ts`](../apps/web/vite.config.ts) (บล็อก `test`) | 23    | 20        | 24         | 17       |
+| `apps/worker`               | [`apps/worker/vitest.config.ts`](../apps/worker/vitest.config.ts)     | 96    | 95        | 92         | 85       |
+| `apps/web`                  | [`apps/web/vite.config.ts`](../apps/web/vite.config.ts) (บล็อก `test`) | 25    | 21        | 26         | 18       |
 
 - เกณฑ์ของ Worker และ web ตั้งไว้ใกล้ค่าปัจจุบัน เพื่อให้ coverage เพิ่มขึ้นได้อย่างเดียว เมื่อ coverage สูงขึ้นให้ปรับเกณฑ์ขึ้นตาม
 - เกณฑ์ของ web ต่ำ เพราะ unit test ครอบคลุมเฉพาะ logic ส่วนหน้าจอ (`.tsx`) และ canvas engine ทดสอบด้วย e2e แทน
