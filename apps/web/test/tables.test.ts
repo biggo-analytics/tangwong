@@ -1,7 +1,15 @@
-import { parseDummyRules, parseRules } from '@tangwong/games';
+import { GAMES, parseDummyRules, parseRules } from '@tangwong/games';
 import type { TableSummary } from '@tangwong/protocol';
 import { describe, expect, it } from 'vitest';
-import { gamesAtSpot, INSTALLED, installed, installedAtSpot, installedForTable, spotActOf } from '../src/games';
+import {
+  gamesAtSpot,
+  INSTALLED,
+  installed,
+  installedAtSpot,
+  installedForTable,
+  SCREENS,
+  spotActOf,
+} from '../src/games';
 import { dummyLines } from '../src/games/dummy/rules';
 import { betSteps, POK_DEFAULTS, pokError, pokLines, STAKES, stakeOf } from '../src/games/pokdeng/rules';
 import { changeText } from '../src/lib/tables';
@@ -54,16 +62,20 @@ describe('table settings helpers', () => {
 });
 
 describe('installed games', () => {
-  it('pairs every server module with its screen, and finds games by table and by map spot', () => {
-    expect(INSTALLED.map((g) => [g.module.id, g.screen.id])).toEqual([
-      ['pokdeng', 'pokdeng'],
-      ['dummy', 'dummy'],
-      ['xo', 'xo'],
-      ['hos', 'hos'],
-      ['chess', 'chess'],
-      ['makruk', 'makruk'],
-      ['spy', 'spy'],
-    ]);
+  it('pairs every server module with exactly one screen and resolves shared spots', () => {
+    const ids = GAMES.map((g) => g.id);
+    expect(SCREENS.map((s) => s.id).sort()).toEqual([...ids].sort());
+    expect(INSTALLED.map((g) => g.screen.id)).toEqual(ids);
+    for (const screen of SCREENS) {
+      if (screen.spot) expect(installedAtSpot(screen.spot.act)?.screen).toBe(screen);
+      if (screen.shareSpot) {
+        expect(screen.spot).toBeNull();
+        expect(gamesAtSpot(screen.shareSpot).map((g) => g.screen)).toContain(screen);
+      }
+    }
+  });
+
+  it('finds games by table and by map spot', () => {
     expect(installedForTable('dum-2')?.module.name).toBe('ดัมมี่');
     expect(installedForTable('nope-1')).toBeNull();
     expect(installedAtSpot('checkers')?.module.id).toBe('xo');

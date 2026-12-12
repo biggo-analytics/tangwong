@@ -11,6 +11,10 @@ export const PUSH_MAX_PER_PERSON = 4;
 /** Subscriptions one house keeps in all. */
 export const PUSH_MAX_PER_HOUSE = 200;
 
+/** Per house and browser. Zero preserves legacy notifications. Bits are persisted, keep them stable. */
+export const PUSH_MUTE = { direct: 1, activity: 2, events: 4, daily: 8, loans: 16, preview: 32 } as const;
+export const PUSH_MASK_MAX = 63;
+
 /** Base64url (no padding) of an uncompressed P-256 point (65 bytes, first byte 0x04): 87 characters starting "B". */
 export const P256DH = /^B[A-Za-z0-9_-]{86}$/;
 /** Base64url (no padding) of the 16-byte auth secret. */
@@ -18,6 +22,7 @@ export const PUSH_AUTH = /^[A-Za-z0-9_-]{22}$/;
 
 /** `PushSubscription.toJSON()` as the page sends it (`expirationTime` and other extra fields are dropped). */
 export const PushSubscriptionSchema = v.object({
+  muted: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(PUSH_MASK_MAX))),
   endpoint: v.pipe(
     v.string(),
     v.maxLength(PUSH_ENDPOINT_MAX),
@@ -46,6 +51,8 @@ export interface PushInfo {
 /** The decrypted push message the service worker shows. Kept small: the house name, who, and a short preview. */
 export interface PushPayload {
   v: 1;
+  /** A redacted notification must remain visible without previews, including on iOS. */
+  private?: true;
   /** The house name. */
   title: string;
   body: string;

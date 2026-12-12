@@ -27,28 +27,35 @@ export interface InstalledGame {
   screen: ClientGame;
 }
 
+const screens = new Map(SCREENS.map((s) => [s.id, s]));
+
 /** Games with both halves, in registry order. */
 export const INSTALLED: readonly InstalledGame[] = GAMES.flatMap((module) => {
-  const screen = SCREENS.find((s) => s.id === module.id);
+  const screen = screens.get(module.id);
   return screen ? [{ module, screen }] : [];
 });
 
-export const installed = (id: string): InstalledGame | null => INSTALLED.find((g) => g.module.id === id) ?? null;
+const byId = new Map(INSTALLED.map((game) => [game.module.id, game]));
+const spots = new Map<string, InstalledGame[]>();
+for (const game of INSTALLED) {
+  const spot = game.screen.spot;
+  if (spot) spots.set(spot.act, [game]);
+}
+for (const game of INSTALLED) {
+  const act = game.screen.shareSpot;
+  if (act) spots.get(act)?.push(game);
+}
+
+export const installed = (id: string): InstalledGame | null => byId.get(id) ?? null;
 export const installedForTable = (table: string): InstalledGame | null => {
   const g = gameOfTable(table);
   return g ? installed(g.id) : null;
 };
-/** The game whose spot on the map has this zone action (sit-pok, sit-dummy, checkers …). */
-export const installedAtSpot = (act: string): InstalledGame | null =>
-  INSTALLED.find((g) => g.screen.spot?.act === act) ?? null;
 
-/**
- * Map spots that offer more than one game: the OX spot (zone act `checkers`, ลานโอเอ็กซ์) also opens ฮอส, หมากรุกสากล and หมากรุกไทย tables.
- * The first game listed owns the spot (character position); the others are chosen from a small menu.
- */
-const SHARED_SPOTS: Readonly<Record<string, readonly string[]>> = { checkers: ['xo', 'hos', 'chess', 'makruk'] };
-export const gamesAtSpot = (act: string): InstalledGame[] =>
-  (SHARED_SPOTS[act] ?? []).flatMap((id) => installed(id) ?? []);
-/** The zone action a game is played at: its own spot, or the shared spot it is offered at. */
-export const spotActOf = (id: string): string | null =>
-  installed(id)?.screen.spot?.act ?? Object.keys(SHARED_SPOTS).find((a) => SHARED_SPOTS[a]?.includes(id)) ?? null;
+/** The owner supplies the seat coordinates. Other games join its menu in registry order. */
+export const installedAtSpot = (act: string): InstalledGame | null => spots.get(act)?.[0] ?? null;
+export const gamesAtSpot = (act: string): readonly InstalledGame[] => spots.get(act) ?? [];
+export const spotActOf = (id: string): string | null => {
+  const screen = installed(id)?.screen;
+  return screen?.spot?.act ?? screen?.shareSpot ?? null;
+};

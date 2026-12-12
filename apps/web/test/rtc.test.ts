@@ -795,3 +795,55 @@ describe('Mesh: what each link carries', () => {
     expect(mesh.remote.value.size).toBe(0);
   });
 });
+
+describe('Mesh teardown', () => {
+  it('discards queued requests after the remote peer or this client leaves', async () => {
+    const { mesh, house, media } = setup(1);
+    mesh.update(new Set(), new Set([2, 3]));
+    house.onRtc!(2, { kind: 'hi' });
+    house.onLeave!(2);
+    await Promise.resolve();
+    expect(FakePC.all).toHaveLength(0);
+    house.onRtc!(3, { kind: 'hi' });
+    mesh.closeAll();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(FakePC.all).toHaveLength(0);
+    expect(house.onRtc).toBeUndefined();
+    expect(house.onLeave).toBeUndefined();
+    expect(media.onTracks).toBeUndefined();
+  });
+
+  it('does not send a pending offer or retain callbacks after losing permission to hear a peer', async () => {
+    const { mesh, sent } = setup(1);
+    mesh.update(new Set([2]), new Set([2]));
+    const pc = FakePC.all[0]!;
+    const offer = pc.onnegotiationneeded!();
+    mesh.update(new Set(), new Set());
+    await offer;
+    expect(sent.map((m) => m.t === 'rtc' && m.data.kind)).toEqual(['bye']);
+    expect([pc.ontrack, pc.onicecandidate, pc.onconnectionstatechange, pc.onnegotiationneeded]).toEqual([
+      null,
+      null,
+      null,
+      null,
+    ]);
+    mesh.closeAll();
+  });
+
+  it('does not answer an in-flight offer after leaving a voice zone', async () => {
+    vi.useFakeTimers();
+    const { mesh, sent, house } = setup(2);
+    try {
+      mesh.update(new Set(), new Set([1]));
+      house.onRtc!(1, { kind: 'sdp', type: 'offer', sdp: 'v=0' });
+      await Promise.resolve();
+      expect(FakePC.all).toHaveLength(1);
+      mesh.update(new Set(), new Set());
+      await vi.advanceTimersByTimeAsync(10);
+      expect(sent.map((m) => m.t === 'rtc' && m.data.kind)).toEqual(['bye']);
+    } finally {
+      mesh.closeAll();
+      vi.useRealTimers();
+    }
+  });
+});

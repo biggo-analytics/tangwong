@@ -1,36 +1,21 @@
 import type { MakrukRules } from '@tangwong/games';
-import { type RulesFormProps, Seg } from '../kit';
+import { MatchFields, matchLines, matchSummary } from '../board/MatchFields';
+import type { RulesFormProps } from '../kit';
 
 export const makrukLines = (r: MakrukRules): [string, string][] => [
-  ['ชนะแมตช์', `ชนะก่อน ${r.target} กระดาน`],
-  ['เวลาต่อตา', `${r.turnSeconds} วินาที`],
+  ...matchLines(r),
   ['ใครเดินก่อน', 'ฝ่ายขาวเดินก่อน สลับสีกันทุกกระดาน'],
   ['การนับ', 'นับศักดิ์กระดาน 64 · นับศักดิ์หมากตามหมากที่เหลือ'],
   ['เสมอ', 'อับ นับครบ ตำแหน่งซ้ำสามครั้ง เหลือขุนเปล่า หรือตกลงเสมอ'],
 ];
 
-export const makrukSummary = (r: MakrukRules) => `ชนะก่อน ${r.target} กระดาน · ไม่ใช้ชิป`;
+export const makrukSummary = matchSummary;
 
 /** The settings form, and the short rules of หมากรุกไทย for anyone who has not played. */
 export function MakrukForm({ r, set }: RulesFormProps<MakrukRules>) {
   return (
     <>
-      <Seg
-        legend="ชนะแมตช์"
-        hint="ใครชนะครบก่อนได้แมตช์"
-        value={r.target}
-        options={[1, 2, 3, 5]}
-        label={(v) => (v === 1 ? 'กระดานเดียว' : `${v} กระดาน`)}
-        onChange={(v) => set({ target: v })}
-      />
-      <Seg
-        legend="เวลาต่อตา"
-        hint="หมดเวลาแล้วระบบเดินให้ด้วยตาแรกที่เดินได้"
-        value={r.turnSeconds}
-        options={[30, 60, 120, 180]}
-        label={(v) => `${v} วิ`}
-        onChange={(v) => set({ turnSeconds: v })}
-      />
+      <MatchFields r={r} set={set} />
       <details class="h-help">
         <summary>กติกาหมากรุกไทยย่อ</summary>
         <ul>

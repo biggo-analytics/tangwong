@@ -7,8 +7,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:verified": "vite build && node --test scripts/pwa.test.mjs",
     "preview": "vite preview",
-    "test": "vitest run --coverage && vite build && node --test scripts/pwa.test.mjs",
+    "test": "vitest run --coverage && pnpm run build:verified",
     "typecheck": "tsc --noEmit -p .",
     "e2e": "playwright test"
   },

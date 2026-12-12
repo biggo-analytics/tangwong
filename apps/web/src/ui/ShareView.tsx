@@ -1,6 +1,6 @@
 import { PEN_MAX, PEN_MAX_COORDS } from '@tangwong/protocol';
 import { createPortal } from 'preact/compat';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import { storeGet, storeSet } from '../lib/util';
 import { Icon, Video } from './common';
@@ -390,7 +390,19 @@ export function ShareView(props: {
   }, [pen]);
 
   // my own stroke: draw at once, send in small batches
-  const mineStroke = useRef<{ ink: Ink; sent: number; pointer: number } | null>(null);
+  const mineStroke = useRef<{ ink: Ink; sent: number; pointer: number; timer: ReturnType<typeof setInterval> } | null>(
+    null,
+  );
+  function stopStroke() {
+    const stroke = mineStroke.current;
+    if (!stroke) return;
+    clearInterval(stroke.timer);
+    stroke.ink.ended = true;
+    stroke.ink.at = Date.now();
+    mineStroke.current = null;
+  }
+  // An unmount or revoked permission can preempt pointerup. Discard unsent points before the next timer tick.
+  useLayoutEffect(() => stopStroke, [house, sharer, props.stream, pen, allowed]);
   const strokeId = useRef(0);
   const sendRest = (end: boolean) => {
     const s = mineStroke.current;
@@ -419,7 +431,7 @@ export function ShareView(props: {
     return [f(e.clientX - b.left, b.width), f(e.clientY - b.top, b.height)] as const;
   };
   const down = (e: PointerEvent) => {
-    if (e.button > 0 || mineStroke.current) return;
+    if (!allowed || e.button > 0 || mineStroke.current) return;
     e.preventDefault();
     cv.current!.setPointerCapture(e.pointerId);
     strokeId.current = (strokeId.current + 1) % 65_536;
@@ -436,15 +448,10 @@ export function ShareView(props: {
     };
     // one of my strokes still fading under the new one stays; only the open one is tracked
     inks.current.push(ink);
-    mineStroke.current = { ink, sent: 0, pointer: e.pointerId };
+    mineStroke.current = { ink, sent: 2, pointer: e.pointerId, timer: setInterval(() => sendRest(false), SEND_MS) };
     setCounts((n) => ({ ...n, live: inks.current.length }));
     kick();
     house.send({ t: 'pen', at: sharer, id: ink.id, c: [x, y], ...(ink.keep ? { keep: true } : {}), col: myCol });
-    mineStroke.current.sent = 2;
-    const t = setInterval(() => {
-      if (mineStroke.current?.ink !== ink) return clearInterval(t);
-      sendRest(false);
-    }, SEND_MS);
   };
   const move = (e: PointerEvent) => {
     const s = mineStroke.current;
@@ -464,14 +471,12 @@ export function ShareView(props: {
     const s = mineStroke.current;
     if (!s || s.pointer !== e.pointerId) return;
     sendRest(true);
-    s.ink.ended = true;
-    s.ink.at = Date.now();
-    mineStroke.current = null;
+    stopStroke();
     kick();
   };
   const clear = () => {
     inks.current = inks.current.filter((k) => k.sid !== myId);
-    mineStroke.current = null;
+    stopStroke();
     setCounts((n) => ({ ...n, live: inks.current.length }));
     kick();
     house.send({ t: 'pen.clear', at: sharer });
@@ -590,17 +595,19 @@ export function ShareView(props: {
       ลากเมาส์ที่ไหนก็ได้เพื่อวาด · Esc เพื่อเลิก
     </div>
   );
+  // The fixed app root forms a stacking context. Keep the page ink and tools inside it so the dock can stay above them.
+  const overlay = eff.full ? (document.getElementById('root') ?? document.body) : null;
   return (
     <div class="shv" ref={wrap}>
       <Video stream={props.stream} class={props.class} />
-      {eff.full ? createPortal(ink, document.body) : ink}
-      {eff.full && pen ? (
+      {overlay ? createPortal(ink, overlay) : ink}
+      {overlay && pen ? (
         createPortal(
           <>
             {hint}
             {tools}
           </>,
-          document.body,
+          overlay,
         )
       ) : (
         <>

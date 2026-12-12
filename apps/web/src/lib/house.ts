@@ -47,6 +47,7 @@ import {
   type SavedItem,
   type SpaceClientInput,
   type SpaceServerMsg,
+  STALE_MS,
   type Stroke,
   type TableSummary,
   type ThreadItem,
@@ -54,8 +55,10 @@ import {
   type ThrowItem,
   type UnreadMark,
 } from '@tangwong/protocol';
+import { LiveSocket, readMessage } from './live-socket';
 import { loanText } from './loans';
 import { plain } from './markdown';
+import { ChatDrafts } from './pending';
 import { toast } from './store';
 import { randomKey } from './util';
 
@@ -146,11 +149,12 @@ const tabReady: Promise<void> = (async () => {
           .catch(() => done(true));
       });
     // a reload may reach this before the old page has let go of the id: look twice before giving it up
-    if (!(await hold(tabId)) && (await new Promise((r) => setTimeout(r, 150)), !(await hold(tabId)))) {
-      tabId = randomKey(16);
-      sessionStorage.setItem('tw-tab', tabId);
-      await hold(tabId);
-    }
+    if (await hold(tabId)) return;
+    await new Promise((r) => setTimeout(r, 150));
+    if (await hold(tabId)) return;
+    tabId = randomKey(16);
+    sessionStorage.setItem('tw-tab', tabId);
+    await hold(tabId);
   } catch {
     // storage or locks blocked: the id lasts until the page reloads
   } finally {
@@ -161,7 +165,6 @@ const tabReady: Promise<void> = (async () => {
 const tabKey = (): string => tabId;
 
 const ALL_PERMS: ReadonlySet<Perm> = new Set(PERMS);
-const wsUrl = (path: string) => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${path}`;
 
 /**
  * One live connection to a house (SpaceDO). Owns UI signals (roster, chat, board, schedule, tables)
@@ -171,6 +174,7 @@ const wsUrl = (path: string) => `${location.protocol === 'https:' ? 'wss' : 'ws'
 const FRESH_MEET: MeetView = meetView(meetInitial(), Date.now());
 
 export class HouseSession {
+  readonly drafts = new ChatDrafts();
   readonly status = signal<ConnStatus>('connecting');
   readonly house = signal<HouseInfo | null>(null);
   readonly role = signal<Role>('member');
@@ -385,9 +389,51 @@ export class HouseSession {
     return null;
   }
 
-  private ws: WebSocket | null = null;
-  private retries = 0;
-  private timer: ReturnType<typeof setTimeout> | null = null;
+  private unanswered = 0;
+  private readonly link = new LiveSocket({
+    initialMs: 800,
+    maxMs: 15_000,
+    onOpen: (ws) => {
+      this.binPen = false;
+      this.unanswered = 0;
+      // Count actual pings rather than elapsed wall time: a sleeping tab may skip whole intervals.
+      const ping = () => {
+        if (this.link.open !== ws) return;
+        if (this.unanswered * PING_MS >= STALE_MS) return this.link.expire(ws);
+        this.unanswered++;
+        ws.send('ping');
+      };
+      ping();
+      this.pinger = setInterval(ping, PING_MS);
+    },
+    onMessage: (data) => {
+      this.unanswered = 0;
+      if (data === 'pong') return;
+      if (typeof data === 'string') {
+        const message = readMessage<SpaceServerMsg>(data);
+        if (!message) return;
+        this.handle(message);
+      } else this.relay(data);
+      this.onTraffic?.();
+    },
+    onRelease: () => {
+      if (this.pinger !== null) clearInterval(this.pinger);
+      this.pinger = null;
+      for (const answer of this.asks.values()) answer(null);
+      this.asks.clear();
+      for (const answer of this.aroundWaiters.values()) answer(false);
+    },
+    retry: (code) => {
+      if (code === 4003 || code === 4004) {
+        this.drafts.clear();
+        this.status.value = code === 4003 ? 'kicked' : 'deleted';
+        return false;
+      }
+      this.status.value = 'retrying';
+      return true;
+    },
+  });
+
   private pinger: ReturnType<typeof setInterval> | null = null;
   private stopped = false;
   private noticeId = 0;
@@ -404,8 +450,6 @@ export class HouseSession {
   private waitingTab = false;
   connect() {
     this.stopped = false;
-    if (this.timer) clearTimeout(this.timer);
-    this.stopPing();
     if (!tabSettled) {
       // the tab id is still being claimed (a moment at page start)
       if (!this.waitingTab) {
@@ -417,46 +461,8 @@ export class HouseSession {
       }
       return;
     }
-    const ws = new WebSocket(wsUrl(`/api/houses/${this.id}/ws?tab=${tabKey()}&bin=1`));
-    ws.binaryType = 'arraybuffer';
-    this.ws = ws;
-    this.status.value = this.retries ? 'retrying' : 'connecting';
-    // The house answers `ping` with `pong`; silence from a pinging socket gets it dropped there, so keep pinging while open.
-    ws.onopen = () => {
-      if (this.ws !== ws) return;
-      this.binPen = false;
-      this.stopPing();
-      ws.send('ping');
-      this.pinger = setInterval(() => {
-        if (ws.readyState === WebSocket.OPEN) ws.send('ping');
-      }, PING_MS);
-    };
-    ws.onmessage = (e) => {
-      if (e.data === 'pong') return;
-      if (typeof e.data === 'string') this.handle(JSON.parse(e.data) as SpaceServerMsg);
-      else this.relay(e.data as ArrayBuffer);
-      this.onTraffic?.();
-    };
-    ws.onclose = (e) => {
-      if (this.ws !== ws) return;
-      this.stopPing();
-      this.ws = null;
-      if (
-        this.stopped ||
-        this.status.value === 'kicked' ||
-        this.status.value === 'deleted' ||
-        e.code === 4003 ||
-        e.code === 4004
-      ) {
-        if (e.code === 4003) this.status.value = 'kicked';
-        if (e.code === 4004) this.status.value = 'deleted';
-        return;
-      }
-      this.status.value = 'retrying';
-      const delay = Math.min(15_000, 800 * 2 ** this.retries) * (0.75 + Math.random() * 0.5);
-      this.retries += 1;
-      this.timer = setTimeout(() => this.connect(), delay);
-    };
+    this.status.value = 'connecting';
+    this.link.connect(`/api/houses/${this.id}/ws?tab=${tabKey()}&bin=1`);
   }
 
   /**
@@ -468,52 +474,39 @@ export class HouseSession {
    */
   wake(awayMs: number, frozen = true) {
     if (this.stopped || this.status.value === 'kicked' || this.status.value === 'deleted') return;
-    const ws = this.ws;
-    if (ws && ws.readyState <= WebSocket.OPEN && (awayMs < 20_000 || !frozen)) return;
-    if (ws) {
-      this.ws = null;
-      ws.close(1000);
-    }
-    if (this.timer) clearTimeout(this.timer);
-    this.retries = 0;
+    if ((this.link.connecting || this.open) && (awayMs < 20_000 || !frozen)) return;
     this.connect();
   }
 
-  private stopPing() {
-    if (this.pinger) clearInterval(this.pinger);
-    this.pinger = null;
-  }
-
   close() {
+    this.drafts.clear();
     this.stopped = true;
-    this.stopPing();
-    if (this.timer) clearTimeout(this.timer);
-    this.ws?.close(1000);
-    this.ws = null;
+    this.link.close();
     this.status.value = 'closed';
   }
 
   get open() {
-    return this.ws?.readyState === WebSocket.OPEN;
+    return this.link.open !== null;
   }
 
   send(msg: OutMsg) {
     // a meeting message that names no room is for the meeting room I am in (the built-in room needs no name)
     if (msg.t.startsWith('mt.') && !('room' in msg) && this.meetAt.peek() !== MEET_ZONE)
       msg = { ...msg, room: this.meetAt.peek() } as OutMsg;
-    if (!this.open) return;
+    const ws = this.link.open;
+    if (!ws) return;
     // a pen batch goes binary once the server has said it understands it (an older server would drop the frame)
-    if (this.binPen && msg.t === 'pen') this.ws!.send(encodePen(msg));
-    else if (this.binPen && msg.t === 'throw') this.ws!.send(encodeThrow(msg));
-    else if (this.binPen && msg.t === 'emote') this.ws!.send(encodeEmote(msg.e));
-    else this.ws!.send(JSON.stringify({ v: 1, ...msg }));
+    if (this.binPen && msg.t === 'pen') ws.send(encodePen(msg));
+    else if (this.binPen && msg.t === 'throw') ws.send(encodeThrow(msg));
+    else if (this.binPen && msg.t === 'emote') ws.send(encodeEmote(msg.e));
+    else ws.send(JSON.stringify({ v: 1, ...msg }));
   }
 
   /** The server of this connection understands the binary frames (pen, throw, emote: its welcome says so). */
   private binPen = false;
 
   sendMove(m: Move) {
-    if (this.open) this.ws!.send(encodeMove(m));
+    this.link.open?.send(encodeMove(m));
   }
 
   peer(sid: number): Ent | undefined {
@@ -582,13 +575,11 @@ export class HouseSession {
         newer: m.mode === 'before' ? cur.newer || trim : m.after,
         loading: false,
       });
-    if (m.mode === 'around') {
-      this.aroundWaiters.get(key)?.(m.found !== false);
-      this.aroundWaiters.delete(key);
-    }
+    if (m.mode === 'around') this.aroundWaiters.get(key)?.(m.found !== false);
   }
 
   private histAsk(key: string, extra: { before?: number; after?: number; around?: number }) {
+    if (!this.open) return;
     const m = this.histMeta.value[key];
     this.setMeta(key, { older: m?.older ?? false, newer: m?.newer ?? false, loading: true });
     const target = key.startsWith('dm:') ? { dm: key.slice(3) } : { ch: Number(key.slice(5)) };
@@ -629,14 +620,17 @@ export class HouseSession {
   /** Load the page around a message (a link, a pin, a search hit); resolves to whether it exists. */
   loadAround(key: string, id: number): Promise<boolean> {
     return new Promise((resolve) => {
-      this.aroundWaiters.set(key, resolve);
+      if (!this.open || this.aroundWaiters.has(key)) return resolve(false);
+      const finish = (found: boolean) => {
+        clearTimeout(timer);
+        this.aroundWaiters.delete(key);
+        const meta = this.histMeta.value[key];
+        if (meta?.loading) this.setMeta(key, { ...meta, loading: false });
+        resolve(found);
+      };
+      const timer = setTimeout(() => finish(false), 15_000);
+      this.aroundWaiters.set(key, finish);
       this.histAsk(key, { around: id });
-      setTimeout(() => {
-        if (this.aroundWaiters.get(key) === resolve) {
-          this.aroundWaiters.delete(key);
-          resolve(false);
-        }
-      }, 15_000);
     });
   }
 
@@ -809,7 +803,7 @@ export class HouseSession {
   private handle(m: SpaceServerMsg) {
     switch (m.t) {
       case 'welcome':
-        this.retries = 0;
+        this.link.ready();
         this.binPen = m.bin === true;
         batch(() => {
           this.ents.clear();
@@ -888,6 +882,7 @@ export class HouseSession {
         );
         return;
       case 'ch.gone': {
+        this.drafts.forgetRoom(m.id);
         this.channels.value = this.channels.value.filter((c) => c.id !== m.id);
         const { [m.id]: _gone, ...rest } = this.roomChat.value;
         this.roomChat.value = rest;
@@ -1263,10 +1258,10 @@ export class HouseSession {
         this.onMeetDenied?.(m.zone ?? MEET_ZONE);
         return;
       case 'kicked':
-        this.status.value = 'kicked';
-        return;
       case 'deleted':
-        this.status.value = 'deleted';
+        this.drafts.clear();
+        this.link.close();
+        this.status.value = m.t;
         return;
       case 'purge': {
         // a member left and erased their data: drop it from this screen too

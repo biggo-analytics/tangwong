@@ -10,6 +10,26 @@ import { Portrait } from './common';
 
 type Line = ChatMsg | DmMsg;
 
+/** Keep the newest line in view through rotation or keyboard resize only when the reader was already at the end. */
+export function followLatestOnResize(list: HTMLElement | null) {
+  if (!list) return;
+  const atEnd = () => list.scrollHeight - list.clientHeight - list.scrollTop < 2;
+  let following = atEnd();
+  const remember = () => {
+    following = atEnd();
+  };
+  const observer = new ResizeObserver(() => {
+    if (following) list.scrollTop = list.scrollHeight;
+    else remember();
+  });
+  observer.observe(list);
+  list.addEventListener('scroll', remember);
+  return () => {
+    observer.disconnect();
+    list.removeEventListener('scroll', remember);
+  };
+}
+
 /** A message body: Markdown turned into elements (never HTML), mentions highlighted, links opened safely. */
 export function Md(props: {
   text: string;
@@ -138,6 +158,7 @@ export function ThreadPanel(props: {
     list.current?.scrollTo({ top: list.current.scrollHeight });
     if (n) props.onRead();
   }, [n, props.storeKey]);
+  useEffect(() => followLatestOnResize(list.current), [props.storeKey]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && props.onClose();
     document.addEventListener('keydown', key);

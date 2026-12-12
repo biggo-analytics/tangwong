@@ -19,7 +19,7 @@ export const xoScreen = defineClientGame({
   // จุดบนแผนที่และตำแหน่งที่ตัวละครนั่ง หรือ null เมื่อเข้าได้จากแผงด้านข้างเท่านั้น
   spot: { act: 'checkers', x: 342, y: 304, dir: 'up' },
   emptyText: 'ลานโอเอ็กซ์ใต้ถุน · สองคน เติมบอทได้', // ข้อความในรายการวงเมื่อไม่มีใครนั่ง
-  Table: XoTable, // หน้าจอโต๊ะ (props: GameTableProps)
+  Table: lazyTable(() => import('./Table').then((m) => m.XoTable)), // หน้าจอโต๊ะ (props: GameTableProps)
   rules: { Form: XoForm, lines: xoLines, summary: xoSummary }, // error เป็นช่องที่ไม่บังคับ
 });
 ```
@@ -55,7 +55,7 @@ export const xoScreen = defineClientGame({
 | `TableHeader`                                                                                      | แถบบน: ปุ่มกลับ ชื่อวง บรรทัดสถานะ (`sub`) ป้าย "กติกาใหม่เริ่มตาหน้า" "เล่นกับคนเท่านั้น" และ "กำลังต่อใหม่…" ปุ่มไมค์ (เมื่อส่ง `voice`) ปุ่มของเกม (`children`) และปุ่มกติกา                                                              |
 | `TableChatPanel`                                                                                   | แผงแชตของวง                                                                                                                                                                                                   |
 | `useRulesNotice(rules, next, lines)`                                                               | toast แจ้งทุกคนในวงเมื่อกติกาจะเปลี่ยนในตาหน้า และอีกครั้งเมื่อเปลี่ยนจริง                                                                                                                                                    |
-| `useNow(ms)`, `secondsLeft(deadline, now)`                                                         | นาฬิกานับถอยหลังของตา (`useNow` ค่าเริ่มต้น 250 มิลลิวินาที)                                                                                                                                                             |
+| `useTurnClock(deadline)`, `secondsLeft(deadline, now)`                                             | นาฬิกานับถอยหลังของตา อัปเดตเมื่อวินาทีที่แสดงเปลี่ยนและหยุดเมื่อหมดเวลาหรือไม่มีตาเดิน                                                                                                                                          |
 | `Seg`, `Stepper`, `NumField`, `Mult`, `Toggle`                                                     | ช่องในฟอร์มกติกา: ปุ่มเลือก ปุ่ม − และ + ช่องตัวเลข ตัวคูณ และสวิตช์                                                                                                                                                        |
 | `Card`, `Portrait`, `Icon`, `Modal`, `ConfirmButton`                                               | ไพ่ รูปตัวละคร ไอคอน กล่องโต้ตอบ และปุ่มยืนยันสองจังหวะ                                                                                                                                                                 |
 | `seatPortrait(seat)`, `people`, `BOT_PIDS`, `ensurePerson`, `pidOf`                                | รูปตัวละครของคนหรือบอทที่นั่งอยู่                                                                                                                                                                                      |

@@ -2,15 +2,11 @@ import { MAX_MSG_CHARS, type Member } from '@tangwong/protocol';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
-import { stageFiles } from '../lib/pending';
+import { MAX_DRAFT_BYTES, stageFiles } from '../lib/pending';
 import { toast } from '../lib/store';
 import { Ico } from './ChatActions';
 import { Icon } from './common';
 import { sendStaged } from './Files';
-
-/** Unsent text and waiting files stay with their conversation while you look at another. */
-const drafts = new Map<string, string>();
-const waiting = new Map<string, File[]>();
 
 export interface ComposerApi {
   stage: (files: FileList | File[] | null | undefined) => void;
@@ -80,21 +76,20 @@ export function Composer(props: {
 }) {
   const ta = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const [text, setText] = useState(() => drafts.get(props.draftKey) ?? '');
-  const [files, setFiles] = useState<File[]>(() => waiting.get(props.draftKey) ?? []);
+  const drafts = props.house.drafts;
+  const [text, setText] = useState(() => drafts.get(props.draftKey)?.text ?? '');
+  const [files, setFiles] = useState<File[]>(() => drafts.get(props.draftKey)?.files ?? []);
   const [sending, setSending] = useState(false);
   const picked = useRef(new Map<string, string>());
   const [mention, setMention] = useState<{ from: number; q: string; idx: number } | null>(null);
 
   const set = (t: string) => {
     setText(t);
-    if (t) drafts.set(props.draftKey, t);
-    else drafts.delete(props.draftKey);
+    drafts.save(props.draftKey, { text: t });
   };
   const keepFiles = (f: File[]) => {
-    setFiles(f);
-    if (f.length) waiting.set(props.draftKey, f);
-    else waiting.delete(props.draftKey);
+    if (drafts.save(props.draftKey, { files: f })) setFiles(f);
+    else toast(`ไฟล์ที่รอส่งทุกห้องรวมกันได้ไม่เกิน ${humanSize(MAX_DRAFT_BYTES)}`);
   };
   const stage = (list: FileList | File[] | null | undefined) => {
     if (!props.attach) return;
@@ -119,6 +114,10 @@ export function Composer(props: {
   const replace = (from: number, to: number, ins: string, selA: number, selB: number) => {
     const el = ta.current;
     if (!el) return;
+    if (el.value.length - (to - from) + ins.length > MAX_MSG_CHARS) {
+      toast(`ข้อความยาวได้ไม่เกิน ${MAX_MSG_CHARS} ตัวอักษร`);
+      return;
+    }
     el.focus();
     el.setSelectionRange(from, to);
     const done = document.execCommand?.('insertText', false, ins);
@@ -238,8 +237,11 @@ export function Composer(props: {
     if (files.length) {
       // the files go up first (each is announced), then the words
       setSending(true);
-      const failed = await sendStaged(props.house, files, props.where);
+      const current = () => drafts.get(props.draftKey)?.files === files;
+      const failed = await sendStaged(props.house, files, current, props.where);
       setSending(false);
+      // Leaving the house or losing access while uploading must not recreate the old draft.
+      if (!current()) return;
       keepFiles(failed);
       if (failed.length) return;
     }
@@ -252,54 +254,56 @@ export function Composer(props: {
   const cands = candidates();
   return (
     <div class="composer">
-      {files.length > 0 && (
-        <div class="cchips">
-          {files.map((f, i) => (
-            <StagedChip
-              key={`${f.name}:${f.size}:${f.lastModified}:${i}`}
-              file={f}
-              onRemove={() => keepFiles(files.filter((_, j) => j !== i))}
-            />
-          ))}
-        </div>
-      )}
-      {mention && cands.length > 0 && (
-        <div class="mpick" role="listbox" aria-label="เลือกคนที่จะกล่าวถึง">
-          {cands.map((p, i) => (
+      <div class="composer-tools">
+        {files.length > 0 && (
+          <div class="cchips">
+            {files.map((f, i) => (
+              <StagedChip
+                key={`${f.name}:${f.size}:${f.lastModified}:${i}`}
+                file={f}
+                onRemove={() => keepFiles(files.filter((_, j) => j !== i))}
+              />
+            ))}
+          </div>
+        )}
+        {mention && cands.length > 0 && (
+          <div class="mpick" role="listbox" aria-label="เลือกคนที่จะกล่าวถึง">
+            {cands.map((p, i) => (
+              <button
+                type="button"
+                key={p.uid}
+                role="option"
+                aria-selected={i === Math.min(mention.idx, cands.length - 1)}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => pick(p)}
+              >
+                <span class="mav">{p.name.slice(0, 1)}</span>
+                {p.name}
+                {props.house.isStaff(p.uid) && <small>ผู้ดูแล</small>}
+              </button>
+            ))}
+          </div>
+        )}
+        <div class="ctool" role="toolbar" aria-label="จัดรูปแบบ">
+          {TOOLS.map((t) => (
             <button
               type="button"
-              key={p.uid}
-              role="option"
-              aria-selected={i === Math.min(mention.idx, cands.length - 1)}
+              key={t.k}
+              class={`tb tb-${t.k}`}
+              aria-label={t.label}
+              title={
+                t.key
+                  ? `${t.label} (${t.key.replace('Ctrl', navigator.platform.includes('Mac') ? '⌘' : 'Ctrl')})`
+                  : t.label
+              }
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => pick(p)}
+              onClick={() => format(t.k)}
             >
-              <span class="mav">{p.name.slice(0, 1)}</span>
-              {p.name}
-              {props.house.isStaff(p.uid) && <small>ผู้ดูแล</small>}
+              {t.icon.length === 1 ? <b>{t.icon}</b> : <Ico n={t.icon} />}
             </button>
           ))}
+          {props.extra}
         </div>
-      )}
-      <div class="ctool" role="toolbar" aria-label="จัดรูปแบบ">
-        {TOOLS.map((t) => (
-          <button
-            type="button"
-            key={t.k}
-            class={`tb tb-${t.k}`}
-            aria-label={t.label}
-            title={
-              t.key
-                ? `${t.label} (${t.key.replace('Ctrl', navigator.platform.includes('Mac') ? '⌘' : 'Ctrl')})`
-                : t.label
-            }
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => format(t.k)}
-          >
-            {t.icon.length === 1 ? <b>{t.icon}</b> : <Ico n={t.icon} />}
-          </button>
-        ))}
-        {props.extra}
       </div>
       <form
         onSubmit={(e) => {

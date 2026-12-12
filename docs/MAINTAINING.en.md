@@ -249,13 +249,13 @@ push to main ─► check ─► e2e ─► deploy (environment production) ─�
 
 ## When e2e or the smoke test fails
 
-Nothing rolls back automatically (ADR 0017). A maintainer decides, using this table.
+Check the current version and the CI summary first. Automatic rollback is limited to [verified client regressions](delivery.md). A maintainer handles the other cases below.
 
 | Where it failed               | State of production                       | What to do                                                                                                                                                                                          |
 | ----------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `e2e` on a PR or in the queue | unchanged                                 | Read the log and traces of the failed shard (below). Fix it in the PR, or re-run if the runner was at fault.                                                                                        |
 | `e2e` on `main`               | unchanged (the `deploy` job does not run) | Check whether `main` is really broken. If it is, revert the PR or fix forward with a new PR. If the runner was at fault, re-run.                                                                    |
-| Smoke test after a deploy     | **the new version is already live**       | Find the failed check in the log and open `/api/health`. If the site is really broken, roll back at once, then revert the PR. If the new version only had not spread yet, run the smoke test again. |
+| Smoke test after a deploy     | **check the current live version**        | Find the failed check in the log and open `/api/health`. If the site is really broken, roll back at once, then revert the PR. If the new version only had not spread yet, run the smoke test again. |
 | Smoke test of a preview       | production is not affected                | If `/api/health` reports `server_misconfigured`, set the preview `SESSION_SECRET` (see "First-time setup"), then close and reopen the PR. This check is not required.                               |
 
 **Investigating a failed e2e run**

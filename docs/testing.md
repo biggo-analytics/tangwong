@@ -41,21 +41,23 @@ turbo อาจใช้ผลจาก cache เมื่อไม่มีไ�
 
 หมายเหตุของแต่ละแพ็กเกจ
 
-- **Worker:** [`apps/worker/vitest.config.ts`](../apps/worker/vitest.config.ts) อ่าน `wrangler.jsonc` และตั้ง secret เป็นค่าทดสอบ ขั้น `pretest` สร้างโฟลเดอร์ `apps/web/dist` ว่างไว้ เพราะ `wrangler.jsonc` ชี้ assets ไปที่โฟลเดอร์นั้น
+- **Worker:** [`apps/worker/vitest.config.ts`](../apps/worker/vitest.config.ts) อ่าน `wrangler.jsonc` และตั้ง secret เป็นค่าทดสอบ Miniflare ใช้หน้าเว็บทดสอบใน `apps/worker/test/assets` จึงรันพร้อมกับ Vite ที่กำลังสร้าง `apps/web/dist` ได้ ส่วน Playwright กับ smoke test ใช้เว็บที่ build จริง
 - **Web:** สคริปต์ `test` ของ `apps/web` รันสามขั้นตามลำดับ ได้แก่ `vitest run --coverage`, `vite build` และ `node --test scripts/pwa.test.mjs`
+
+คำสั่งที่รากโครงการยังรัน `node --test scripts/art.test.mjs` ด้วย Git repository ชั่วคราวในเครื่อง เทสต์ความจุของ Worker ใช้สมาชิก 5 คน คนละ 10 แท็บใน workerd ตรวจการปฏิเสธผู้เข้าเกินเพดานและการเข้าใหม่เมื่อมีคนออก ผลนี้ยืนยันพฤติกรรมที่เพดานของบ้าน การวัด throughput และ latency ต้องใช้ staging ที่มีทราฟฟิกใกล้เคียงการใช้งานจริง
 
 ### เกณฑ์ coverage
 
-เกณฑ์ขั้นต่ำอยู่ในไฟล์ config ของแต่ละแพ็กเกจ ถ้า coverage ต่ำกว่าเกณฑ์ `test` จะล้ม ค่าด้านล่างเป็นค่า ณ วันที่ 2026-12-10 ไฟล์ config คือแหล่งอ้างอิงจริง
+เกณฑ์ขั้นต่ำอยู่ในไฟล์ config ของแต่ละแพ็กเกจ ถ้า coverage ต่ำกว่าเกณฑ์ `test` จะล้ม ค่าด้านล่างเป็นค่า ณ วันที่ 2026-12-12 ไฟล์ config คือแหล่งอ้างอิงจริง
 
 | แพ็กเกจ                      | ไฟล์                                                                   | lines | functions | statements | branches |
 | --------------------------- | --------------------------------------------------------------------- | ----- | --------- | ---------- | -------- |
 | `packages/*` (ทั้ง 11 แพ็กเกจ) | `packages/<ชื่อ>/vitest.config.ts`                                      | 90    | 90        | 90         | 85       |
-| `apps/worker`               | [`apps/worker/vitest.config.ts`](../apps/worker/vitest.config.ts)     | 95    | 95        | 90         | 83       |
-| `apps/web`                  | [`apps/web/vite.config.ts`](../apps/web/vite.config.ts) (บล็อก `test`) | 23    | 18        | 24         | 16       |
+| `apps/worker`               | [`apps/worker/vitest.config.ts`](../apps/worker/vitest.config.ts)     | 96    | 95        | 92         | 85       |
+| `apps/web`                  | [`apps/web/vite.config.ts`](../apps/web/vite.config.ts) (บล็อก `test`) | 45    | 38        | 45         | 34       |
 
 - เกณฑ์ของ Worker และ web ตั้งไว้ใกล้ค่าปัจจุบัน เพื่อให้ coverage เพิ่มขึ้นได้อย่างเดียว เมื่อ coverage สูงขึ้นให้ปรับเกณฑ์ขึ้นตาม
-- เกณฑ์ของ web ต่ำ เพราะ unit test ครอบคลุมเฉพาะ logic ส่วนหน้าจอ (`.tsx`) และ canvas engine ทดสอบด้วย e2e แทน
+- เว็บวัด coverage จาก Vitest ทั้งส่วนตรรกะ หน้าจอ และ canvas มีเกณฑ์บรรทัดเพิ่มสำหรับ `src/lib` ที่ 96% และ `src/modules` ที่ 80% ผล Playwright นับแยกต่างหาก
 - รายงานอยู่ในโฟลเดอร์ `coverage/` ของแต่ละแพ็กเกจ (เปิด `coverage/index.html` ในเบราว์เซอร์) โฟลเดอร์นี้อยู่ใน `.gitignore`
 
 ### รันแพ็กเกจเดียวหรือไฟล์เดียว
@@ -68,7 +70,6 @@ pnpm --filter @tangwong/protocol exec vitest                           # watch m
 ```
 
 - การรันผ่าน `exec vitest` ไม่เปิด coverage จึงไม่ล้มเพราะเกณฑ์
-- การรันไฟล์เดียวของ Worker ด้วย `exec vitest` ไม่ผ่านขั้น `pretest` ถ้ายังไม่มีโฟลเดอร์ `apps/web/dist` ให้สร้างก่อนด้วย `mkdir -p apps/web/dist` หรือรัน `pnpm --filter @tangwong/worker test` หนึ่งครั้ง
 
 ### PWA test
 
@@ -118,6 +119,16 @@ E2E_PORT=8790 pnpm e2e                           # ใช้ port อื่น �
 E2E_MAP=v2 pnpm e2e                              # บ้านทุกหลังในรอบนี้ใช้แผนที่ล่าสุด
 ```
 
+### จอเล็ก การหมุนจอ และคีย์บอร์ด
+
+ชุดนี้ตรวจปุ่มหลักที่ขนาดจอ 320×568 ถึง 1360×820 รวมถึงการหมุนจอขณะพิมพ์แชต ประชุม และเล่นเกม
+เทสจำลองพื้นที่ที่คีย์บอร์ดและขอบจอกินไป ตรวจซ้ำบนโทรศัพท์จริงเมื่อเปลี่ยนวิธีจัดการคีย์บอร์ดหรือแถบที่อยู่ของเบราว์เซอร์
+
+```bash
+pnpm e2e '(mobile|responsive)\.spec\.ts$'
+E2E_MAP=v2 pnpm e2e '(mobile|responsive)\.spec\.ts$'
+```
+
 ### แก้ปัญหาเมื่อ e2e ล้ม
 
 1. **ในเครื่อง:** Playwright เก็บ trace ของเทสที่ล้มไว้ใน `apps/web/test-results/<ชื่อเทส>/trace.zip` เปิดดูด้วย
@@ -152,7 +163,7 @@ node scripts/smoke.mjs <url> --expect-tag <commit> --dist apps/web/dist --wait 1
 
 1. `/api/health` ตอบ `ok: true` (และ tag ตรงเมื่อใช้ `--expect-tag`)
 2. หน้า `/` ตอบ 200 มี Content Security Policy ที่มี `script-src 'self'` และ `frame-ancestors 'none'` มี `X-Content-Type-Options: nosniff` และไฟล์ `/assets/*.js` กับ `*.css` ทุกไฟล์ที่หน้าอ้างตอบ 200
-3. เมื่อใช้ `--dist` หน้าเว็บใช้ assets ชุดเดียวกับ build ของ commit นี้
+3. เมื่อใช้ `--dist` หน้าเว็บต้องอ้างอิงไฟล์เริ่มต้นชุดเดียวกับ build ของ commit นี้ และทุกไฟล์ JS กับ CSS รวมทั้งไฟล์ที่โหลดภายหลังต้องตอบด้วยชนิดเนื้อหาที่ถูกต้อง เพื่อจับกรณีเซิร์ฟเวอร์ส่งหน้า HTML กลับมาแทนไฟล์ที่หายไป
 4. `/privacy` (SPA fallback), `/manifest.webmanifest`, `/sw.js`, `/api/me` ที่ไม่มีคุกกี้ได้ `me: null`, `/api/auth/providers`, `/api/about`, และเส้นทาง API ที่ไม่มีอยู่ตอบ 404
 5. `/_pilot/premade-01.png` ไม่ถูกเสิร์ฟเป็นภาพ
 
@@ -170,7 +181,7 @@ workflow หลักคือ [`.github/workflows/ci.yml`](../.github/workflows
 | `e2e`                    | หลังทุก shard จบ                                 | ผ่านเมื่อทุก shard ผ่าน (ชื่อนี้คือ required check)                                                                                                                                                     |
 | `deploy`                 | push เข้า `main` เท่านั้น                          | build → ลงลายเซ็น provenance → `wrangler deploy` → smoke test กับ production ([`DEPLOY.md`](DEPLOY.md))                                                                                         |
 
-งบขนาด bundle ใน job `check` ทำดังนี้: build web client แล้วล้มถ้าขนาด gzip รวมของไฟล์ JS และ CSS ใน `apps/web/dist/assets` เกิน 450 KiB จากนั้น bundle Worker ด้วย `wrangler deploy --dry-run --outdir dist` และพิมพ์ขนาดไว้ใน log
+เทสต์เว็บ build PWA หนึ่งครั้งและตรวจขนาด JS กับ CSS หลัง gzip โดยจำกัดหน้าแรกที่ 180 KiB และไฟล์ทั้งหมดรวมกันที่ 450 KiB ขั้น `check` ใช้ผล build เดิมกับ `wrangler deploy --dry-run --outdir dist` เทสต์ประตูข้างและการย้ายเฟอร์นิเจอร์สร้างบ้าน v2 โดยตรง จึงรันได้ในชุดทดสอบปกติ
 
 [`.github/workflows/preview.yml`](../.github/workflows/preview.yml) สร้าง preview ของ pull request จาก branch ใน repository นี้ แล้วรัน smoke test กับ preview ด้วย `--dist apps/web/dist`
 

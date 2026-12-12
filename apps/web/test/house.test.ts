@@ -375,6 +375,25 @@ describe('HouseSession keep-alive and tab id', () => {
     expect(tabOf(FakeWebSocket.instances[3]!)).toBe(tabOf(first));
   });
 
+  it('replaces a silently dead socket only after several unanswered heartbeats', () => {
+    const h = new HouseSession('abcdefghij', 'me');
+    h.connect();
+    const ws = FakeWebSocket.instances[0]!;
+    ws.open();
+    ws.receive(welcome);
+    vi.advanceTimersByTime(100_000);
+    expect(h.open).toBe(true);
+    ws.receive('pong');
+    vi.advanceTimersByTime(100_000);
+    expect(h.open).toBe(true);
+    vi.advanceTimersByTime(25_000);
+    expect(h.status.value).toBe('retrying');
+    expect(ws.readyState).toBe(FakeWebSocket.CLOSED);
+    vi.advanceTimersByTime(1000);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    h.close();
+  });
+
   it('pings on an interval while open, stops after close, and ignores the pong', () => {
     const h = new HouseSession('abcdefghij', 'me');
     h.connect();

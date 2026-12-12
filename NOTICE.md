@@ -1,7 +1,8 @@
 # Notice
 
 TangWong (ตั้งวง) is copyright BigGo Analytics and is released under the [MIT License](LICENSE). The licence covers the
-source code in this repository, and the art, sounds and text that this code draws or synthesises itself.
+source code in this repository, and the art, sounds and text that this code draws or synthesises itself. It also covers the original house and speech bubble icons in
+`apps/apple/TangWong/Assets.xcassets`.
 
 ## Not covered by the MIT License
 
@@ -11,7 +12,7 @@ license them to you.
 | Asset                                                                                                                                    | Where it lives                                                                                    | Terms                                                                                                                                         |
 | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | LimeZu pixel art: house pieces, rooms, floors and walls, furniture and decor, doors, character parts, and the images of the design pages | The private repository `biggo-analytics/tangwong-art`, copied into the working tree by `pnpm art` | Bought from [LimeZu](https://limezu.itch.io). May be used and modified in the game. May not be sold or redistributed as files. Credit: LimeZu |
-| App icons and spy-game cards                                                                                                             | Composed from the LimeZu art above, by the build (icons) or in the browser (cards)                | As for the LimeZu art                                                                                                                         |
+| Web app icons and spy-game cards                                                                                                         | Composed from the LimeZu art above, by the build (icons) or in the browser (cards)                | As for the LimeZu art                                                                                                                         |
 | Chess pieces (`apps/web/src/art/chess/`)                                                                                                 | The private repository                                                                            | Used with the artist's permission. Not MIT                                                                                                    |
 | Trees (`apps/web/src/art/trees/`)                                                                                                        | The private repository                                                                            | The project owner's own art. Not MIT                                                                                                          |
 | Fonts Anuphan, Kanit and Pixelify Sans                                                                                                   | Loaded from Google Fonts                                                                          | SIL Open Font License 1.1                                                                                                                     |

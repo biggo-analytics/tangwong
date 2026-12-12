@@ -8,7 +8,8 @@ import {
 } from '@tangwong/games';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { BoardStage } from '../board/BoardStage';
-import { OUTLINE, sprite } from '../board/pixel';
+import { MoveRows } from '../board/MoveRows';
+import { chipOf } from '../board/pixel';
 import { BoardSeat, ensureSeatPerson, Sprite } from '../board/Seat';
 import {
   ConfirmButton,
@@ -17,9 +18,9 @@ import {
   secondsLeft,
   sfx,
   TableHeader,
-  useNow,
   useRulesNotice,
   useTableConnection,
+  useTurnClock,
 } from '../kit';
 import { type Kind, kindOf, PAIR_SETS, SET_BODY, SET_NAME, type SetName, spriteUrl } from './art';
 import { CHESS_WANT, ChessBoard } from './ChessBoard';
@@ -39,25 +40,6 @@ const WHY = {
 } as const;
 const colorOf = (v: ChessSq): 0 | 1 => (v === v.toUpperCase() ? 0 : 1);
 
-const chips = new Map<SetName, HTMLCanvasElement>();
-/** A 7 px chip in the colour of a set, for the corner of a portrait. */
-function chipOf(set: SetName): HTMLCanvasElement {
-  let c = chips.get(set);
-  if (!c) {
-    const body = SET_BODY[set];
-    c = sprite(7, 7, (p) => {
-      for (let y = 0; y < 7; y++)
-        for (let x = 0; x < 7; x++) {
-          if ((x === 0 || x === 6) && (y === 0 || y === 6)) continue;
-          const e = Math.min(x, y, 6 - x, 6 - y);
-          p(x, y, e === 0 ? OUTLINE : body);
-        }
-    });
-    chips.set(set, c);
-  }
-  return c;
-}
-
 const materialOf = (board: readonly ChessSq[], color: 0 | 1) =>
   board.reduce((n, v) => (v && colorOf(v) === color ? n + VALUE[kindOf(v)] : n), 0);
 
@@ -76,28 +58,6 @@ function Tray({ taken, set, lead }: { taken: ChessSq[]; set: SetName; lead: numb
       ))}
       {lead > 0 && <span class="adv">+{lead}</span>}
     </fieldset>
-  );
-}
-
-/** The moves as rows: 1. e4 e5 (the list scrolls to the newest). */
-function MoveRows({ moves }: { moves: string[] }) {
-  const rows: [number, string, string][] = [];
-  for (let i = 0; i < moves.length; i += 2) rows.push([i / 2 + 1, moves[i]!, moves[i + 1] ?? '']);
-  const last = moves.length - 1;
-  return (
-    <ol
-      ref={(el) => {
-        if (el) el.scrollTop = el.scrollHeight;
-      }}
-    >
-      {rows.map(([n, w, b], k) => (
-        <li key={n}>
-          <span>{n}</span>
-          <span>{w && <i class={k * 2 === last ? 'cur' : ''}>{w}</i>}</span>
-          <span>{b && <i class={k * 2 + 1 === last ? 'cur' : ''}>{b}</i>}</span>
-        </li>
-      ))}
-    </ol>
   );
 }
 
@@ -122,8 +82,8 @@ export function ChessTable(props: GameTableProps) {
       setTimeout(() => setSays((s) => ({ ...s, [seat]: '' })), 2600);
     };
   });
-  const now = useNow();
   const view = conn.view.value;
+  const now = useTurnClock(view?.deadline);
   useRulesNotice(view?.rules, view?.next, chessLines);
 
   const boardKey = view ? `${view.round}|${view.moves.length}|${view.phase}` : '';
@@ -271,7 +231,7 @@ export function ChessTable(props: GameTableProps) {
         deadline={view?.deadline ?? null}
         now={now}
         say={says[i]}
-        chip={<Sprite src={chipOf(mySet)} scale={3} />}
+        chip={<Sprite src={chipOf(SET_BODY[mySet])} scale={3} />}
         meta={
           <>
             ชนะ {s?.wins ?? 0}/{view?.rules.target} · {SET_NAME[mySet]}

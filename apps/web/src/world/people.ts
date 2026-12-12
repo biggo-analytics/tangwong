@@ -21,7 +21,3 @@ export function ensurePerson(uid: string, name: string, look: Look): string {
 
 /** Bots at tables use the house's own characters. */
 export const BOT_PIDS: Record<string, string> = { easy: 'dang', bold: 'moo', hard: 'jam' };
-
-export function portraitOf(pid: string): HTMLCanvasElement {
-  return A.portrait(pid);
-}

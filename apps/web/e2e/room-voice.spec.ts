@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { closePeople, DEFAULT_MAP, lineUp, settledView, twoInHouse, upThroughEntrance } from './helpers';
+import { closePeople, DEFAULT_MAP, lineUp, me, settledView, twoInHouse, upThroughEntrance } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -16,8 +16,6 @@ const DOOR_Y = (ROOM.y + 9) * 16;
 /** Standing places along the room's wall (v1: x 985 and 1025 in a room whose door is at x 1040). */
 const APART_X = DOOR_X - 55;
 const TOGETHER_X = DOOR_X - 15;
-
-const me = async (cv: Locator) => (await cv.getAttribute('data-me'))!.split(',').map(Number) as [number, number];
 
 /** Land and the private room, made over a second connection of the house owner. */
 async function buildRoom(page: Page) {

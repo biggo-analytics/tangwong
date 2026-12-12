@@ -69,8 +69,9 @@ The main code is in `apps/worker/src/` (the Worker and its Durable Objects) and 
 
 **CSRF and cross-site WebSockets**
 
-- Every state-changing request and every WebSocket upgrade that carries an `Origin` header from a site other than
-  TangWong itself (or an origin listed in `ALLOWED_ORIGINS`) is refused.
+- A WebSocket upgrade requires `Origin` to match the site or a configured origin exactly. Writes check any
+  supplied origin and reject cross-site requests that omit it. Signed webhooks and CLI requests may omit it.
+  The Worker only forwards the upgrade and server-derived identity and capabilities to the Durable Object.
 - Writes must be `application/json`. The only exception is a file upload, which must be `application/octet-stream`.
 - Request bodies are limited to 8 KB (file uploads to 10 MB, the LINE webhook to 64 KB).
 
@@ -85,7 +86,7 @@ The main code is in `apps/worker/src/` (the Worker and its Durable Objects) and 
 - House WebSocket: 20 messages per second per connection (WebRTC signalling 80 per second) and movement at most
   10 times per second. Game table WebSocket: 20 messages per second, plus a limit on chat bursts.
 - Write endpoints: 30 requests per minute per user and per endpoint group (per IP address without a session), using
-  the Workers Rate Limiting binding `LIMITER`.
+  the Workers Rate Limiting binding `LIMITER`. House and table upgrades have separate buckets. A missing binding blocks protected routes.
 - Music search (YouTube): per day, 20 searches per person and 40 per IP address, under a site-wide cap.
 
 **Security headers** (`apps/web/public/_headers`)
@@ -133,6 +134,9 @@ The main code is in `apps/worker/src/` (the Worker and its Durable Objects) and 
 - Uploads must be `application/octet-stream` and come from TangWong itself. Each file is at most 10 MB, and each house
   has about 10 GB (`HOUSE_FILE_QUOTA` in `packages/protocol`). Files do not expire. When a house is full, new uploads
   are refused until members delete files.
+- A malformed room or thread is rejected. Membership and destination are checked again when announcing a file.
+  The client uses versioned URLs to avoid the old seven-day cache. Every revalidation checks room access before
+  returning 304. This cannot revoke files that were already downloaded or older clients' cached copies.
 - Only members can list or open files, and a file posted in a room only reaches people who can see that room.
 - Only raster images (PNG, JPEG, GIF, WebP, AVIF) are shown in the page. Every other type, including SVG and HTML, is
   served as a download, with a `sandbox` Content Security Policy, `nosniff` and `Cross-Origin-Resource-Policy: same-origin`.
@@ -304,7 +308,7 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 
 **CSRF และ WebSocket ข้ามเว็บไซต์**
 
-- คำขอที่เปลี่ยนแปลงข้อมูลและการเปิด WebSocket ทุกครั้งที่มี header `Origin` จากเว็บไซต์อื่นที่ไม่ใช่ตั้งวง (หรือ origin ที่ระบุใน `ALLOWED_ORIGINS`) จะถูกปฏิเสธ
+- การเปิด WebSocket ต้องมี `Origin` ที่ตรงกับเว็บหรือรายการที่อนุญาต คำขอเขียนตรวจ `Origin` เมื่อมี และปฏิเสธคำขอข้ามไซต์ที่ไม่มีค่านี้ webhook ที่ลงนามและ CLI ไม่จำเป็นต้องส่งค่านี้ Worker ส่งต่อเฉพาะข้อมูลเปิดการเชื่อมต่อ ตัวตนและความสามารถที่เซิร์ฟเวอร์กำหนดให้ Durable Object
 - คำขอเขียนต้องเป็น `application/json` ยกเว้นการอัปโหลดไฟล์ซึ่งต้องเป็น `application/octet-stream`
 - body ของคำขอจำกัดที่ 8 KB (การอัปโหลดไฟล์ 10 MB และ webhook ของ LINE 64 KB)
 
@@ -316,7 +320,7 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 **การจำกัดอัตรา (rate limit)**
 
 - WebSocket ของบ้าน: 20 message ต่อวินาทีต่อการเชื่อมต่อ (สัญญาณ WebRTC 80 ต่อวินาที) และการเดินไม่เกิน 10 ครั้งต่อวินาที WebSocket ของโต๊ะเกม: 20 message ต่อวินาที และจำกัดการส่งแชทถี่
-- endpoint ที่เขียนข้อมูล: 30 คำขอต่อนาทีต่อผู้ใช้และต่อกลุ่ม endpoint (ใช้ IP แทนเมื่อไม่มี session) ผ่าน Workers Rate Limiting binding `LIMITER`
+- endpoint ที่เขียนข้อมูล: 30 คำขอต่อนาทีต่อผู้ใช้และต่อกลุ่ม endpoint (ใช้ IP แทนเมื่อไม่มี session) ผ่าน Workers Rate Limiting binding `LIMITER` การเชื่อมต่อของบ้านและโต๊ะแยกกลุ่มกัน ถ้า binding หาย เส้นทางที่ต้องใช้จะปฏิเสธคำขอ
 - การค้นหาเพลง (YouTube): ต่อวัน 20 ครั้งต่อคน และ 40 ครั้งต่อ IP ภายใต้เพดานรวมของทั้งเว็บไซต์
 
 **Security header** (`apps/web/public/_headers`)
@@ -346,6 +350,7 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 **ไฟล์ที่แชร์**
 
 - การอัปโหลดต้องเป็น `application/octet-stream` และมาจากตั้งวงเอง ไฟล์ละไม่เกิน 10 MB บ้านละประมาณ 10 GB (`HOUSE_FILE_QUOTA` ใน `packages/protocol`) ไฟล์ไม่มีวันหมดอายุ เมื่อพื้นที่ของบ้านเต็ม ระบบจะปฏิเสธการอัปโหลดใหม่จนกว่าสมาชิกจะลบไฟล์
+- ระบบปฏิเสธห้องหรือเธรดที่ระบุไม่ถูกต้อง ตรวจสิทธิ์และปลายทางอีกครั้งก่อนประกาศไฟล์ และตรวจสิทธิ์ก่อนตอบ 304 ทุกครั้ง เว็บใช้ URL รุ่นใหม่เพื่อเลี่ยงแคชเดิมที่มีอายุเจ็ดวัน ผู้ใช้อาจยังมีสำเนาที่ดาวน์โหลดไว้แล้วหรือเก็บในแคชของเว็บรุ่นเก่า
 - เฉพาะสมาชิกที่ดูรายการและเปิดไฟล์ได้ และไฟล์ที่ส่งในห้องหนึ่งจะถึงเฉพาะผู้ที่เห็นห้องนั้น
 - แสดงในหน้าเว็บได้เฉพาะภาพแบบ raster (PNG, JPEG, GIF, WebP, AVIF) ไฟล์ชนิดอื่นทั้งหมด รวมถึง SVG และ HTML ส่งเป็นการดาวน์โหลด พร้อม Content Security Policy แบบ `sandbox`, `nosniff` และ `Cross-Origin-Resource-Policy: same-origin`
 

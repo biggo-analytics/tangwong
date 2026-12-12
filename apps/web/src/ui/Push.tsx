@@ -1,17 +1,29 @@
+import { PUSH_MUTE } from '@tangwong/protocol';
 import { useEffect, useState } from 'preact/hooks';
 import { errorText } from '../lib/api';
 import {
   PushError,
   pushAsked,
   pushInfo,
+  pushMuted,
   pushSupport,
   refreshPush,
+  setPushMuted,
   testPush,
   turnOffPush,
   turnOnPush,
 } from '../lib/push';
 import { toast } from '../lib/store';
 import { Toggle } from './common';
+
+const choices = [
+  [PUSH_MUTE.direct, 'ข้อความส่วนตัว'],
+  [PUSH_MUTE.activity, 'ตอบกลับและกล่าวถึง'],
+  [PUSH_MUTE.events, 'นัดวง'],
+  [PUSH_MUTE.daily, 'Daily standup'],
+  [PUSH_MUTE.loans, 'ยืมชิป'],
+  [PUSH_MUTE.preview, 'แสดงชื่อบ้านและข้อความ'],
+] as const;
 
 const say = (e: unknown) => toast(e instanceof PushError ? e.message : errorText(e), 4000);
 
@@ -30,6 +42,16 @@ export function PushSwitch({ house }: { house: string }) {
   const [on, setOn] = useState<boolean | null>(null);
   const [asked, setAsked] = useState(() => pushAsked(house));
   const [busy, setBusy] = useState(false);
+  const [muted, setMuted] = useState(() => pushMuted(house));
+  const change = (bit: number, enabled: boolean) => {
+    if (busy) return;
+    const next = enabled ? muted & ~bit : muted | bit;
+    setBusy(true);
+    setPushMuted(house, next)
+      .then(() => setMuted(next))
+      .catch(say)
+      .finally(() => setBusy(false));
+  };
   useEffect(() => {
     let live = true;
     pushInfo(house).then((i) => live && setOn(i.on));
@@ -58,6 +80,20 @@ export function PushSwitch({ house }: { house: string }) {
         <>
           <Toggle label="แจ้งเตือนตอนไม่ได้เปิดบ้าน" checked={asked} disabled={busy} onChange={toggle} />
           <p class="fine">นัดวง Daily standup ข้อความส่วนตัว คนที่ตอบหรือกล่าวถึงคุณ และเรื่องยืมชิป เฉพาะบ้านนี้ ในเครื่องนี้</p>
+          {asked && (
+            <details style={{ width: '100%' }}>
+              <summary>เลือกการแจ้งเตือน</summary>
+              {choices.map(([bit, label]) => (
+                <Toggle
+                  key={bit}
+                  label={label}
+                  checked={!(muted & bit)}
+                  disabled={busy}
+                  onChange={(enabled) => change(bit, enabled)}
+                />
+              ))}
+            </details>
+          )}
           {asked && (
             <button
               type="button"

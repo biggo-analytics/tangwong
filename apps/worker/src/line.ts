@@ -1,4 +1,6 @@
-import { fromB64url } from './auth';
+import * as v from 'valibot';
+import { fromB64url, sign } from './auth';
+import { providerStatus } from './upstream';
 
 /**
  * LINE Messaging API: a LINE Official Account bot that a house links to its friends' LINE group.
@@ -28,7 +30,7 @@ export async function verifyLineSignature(
 }
 
 async function call(env: Env, path: string, payload: unknown, retryKey?: string): Promise<boolean> {
-  const res = await fetch(`https://api.line.me/v2/bot/message/${path}`, {
+  const status = await providerStatus(`https://api.line.me/v2/bot/message/${path}`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${env.LINE_BOT_ACCESS_TOKEN}`,
@@ -36,9 +38,10 @@ async function call(env: Env, path: string, payload: unknown, retryKey?: string)
       ...(retryKey ? { 'X-Line-Retry-Key': retryKey } : {}),
     },
     body: JSON.stringify(payload),
-  }).catch(() => null);
-  if (!res?.ok) console.error(JSON.stringify({ msg: 'line api failed', path, status: res?.status ?? 0 }));
-  return !!res?.ok;
+  }).catch(() => 0);
+  const ok = status >= 200 && status < 300;
+  if (!ok) console.error(JSON.stringify({ msg: 'line api failed', path, status }));
+  return ok;
 }
 
 export const linePush = (env: Env, to: string, text: string) =>
@@ -50,11 +53,28 @@ export const lineReply = (env: Env, replyToken: string, text: string) =>
 /** "ตั้งวง ABC234" or "tangwong ABC234" typed in the group. */
 export const LINK_TEXT = /^\s*(?:ตั้งวง|tangwong)\s+([A-HJ-NP-Z2-9]{6})\s*$/i;
 
-export interface LineEvent {
-  type: string;
-  replyToken?: string;
-  source?: { type: string; groupId?: string; roomId?: string };
-  message?: { type: string; text?: string };
+const id = v.pipe(v.string(), v.minLength(1), v.maxLength(256));
+const linkMessage = v.object({
+  type: v.literal('message'),
+  replyToken: id,
+  source: v.object({ groupId: v.optional(id), roomId: v.optional(id) }),
+  message: v.object({ type: v.literal('text'), text: v.string() }),
+});
+
+/** Ignore unrelated or malformed events within a valid signed delivery. */
+export function lineLink(event: unknown) {
+  const parsed = v.safeParse(linkMessage, event);
+  if (!parsed.success) return null;
+  const { source, message, replyToken } = parsed.output;
+  const group = source.groupId ?? source.roomId;
+  const code = LINK_TEXT.exec(message.text)?.[1];
+  return group && code ? { group, replyToken, code: code.toUpperCase() } : null;
+}
+
+/** Ignore excess requests without triggering webhook redelivery or exposing group IDs to the limiter. */
+export async function allowLineLink(env: Env, group: string) {
+  const key = await sign(env.SESSION_SECRET, `line-link|${group}`);
+  return (await env.LIMITER.limit({ key: `line-link:${key}` })).success;
 }
 
 const bangkok = new Intl.DateTimeFormat('th-TH', {

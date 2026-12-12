@@ -8,6 +8,7 @@ import { toasts } from '../src/lib/store';
  */
 
 class FakeTrack extends EventTarget {
+  readonly applyConstraints = vi.fn(async (_constraints: MediaTrackConstraints) => {});
   enabled = true;
   readyState: 'live' | 'ended' = 'live';
   contentHint = '';
@@ -87,6 +88,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   delete (navigator as unknown as Record<string, unknown>).mediaDevices;
+  Reflect.deleteProperty(navigator, 'connection');
 });
 
 describe('LocalMedia: the microphone', () => {
@@ -338,5 +340,113 @@ describe('LocalMedia: camera and screen', () => {
     expect(d.opened.map((t) => t.readyState)).toEqual(['ended', 'ended', 'ended']);
     expect([m.mic.value, m.cam.value, m.share.value]).toEqual([false, false, false]);
     expect(FakeCtx.all[0]!.closed).toBe(true);
+  });
+});
+
+describe('LocalMedia: mobile connectivity and pending permissions', () => {
+  it('adapts both video sources to network changes without reopening devices or changing the mic', async () => {
+    const connection = Object.assign(new EventTarget(), { effectiveType: '3g', saveData: false });
+    Object.defineProperty(navigator, 'connection', { configurable: true, value: connection });
+    const remove = vi.spyOn(connection, 'removeEventListener');
+    const d = devices();
+    const m = new LocalMedia();
+    await m.setCam(true);
+    await m.setShare(true);
+    await m.setMic(true);
+    expect(d.asked[0]).toMatchObject({ video: { width: { ideal: 240 }, frameRate: { ideal: 8 } } });
+    expect(d.asked[1]).toMatchObject({ video: { frameRate: { ideal: 5 } } });
+    connection.effectiveType = '4g';
+    connection.dispatchEvent(new Event('change'));
+    connection.dispatchEvent(new Event('change'));
+    expect(d.opened[0]!.applyConstraints).toHaveBeenCalledOnce();
+    expect(d.opened[0]!.applyConstraints).toHaveBeenCalledWith(expect.objectContaining({ width: { ideal: 320 } }));
+    expect(d.opened[1]!.applyConstraints).toHaveBeenCalledWith({ frameRate: { ideal: 10, max: 15 } });
+    connection.saveData = true;
+    connection.dispatchEvent(new Event('change'));
+    expect(d.opened[1]!.applyConstraints).toHaveBeenLastCalledWith({ frameRate: { ideal: 5, max: 8 } });
+    expect(d.opened[2]!.applyConstraints).not.toHaveBeenCalled();
+    expect(d.opened).toHaveLength(3);
+    m.stopAll();
+    expect(remove).toHaveBeenCalledWith('change', expect.any(Function));
+  });
+
+  it('remembers the choice and keeps active tracks if a browser rejects an update', async () => {
+    const d = devices();
+    const m = new LocalMedia();
+    const opening = m.setCam(true);
+    m.setSaveData(true);
+    await opening;
+    expect(d.opened[0]!.applyConstraints).toHaveBeenCalledWith(expect.objectContaining({ width: { ideal: 240 } }));
+    m.stopAll();
+    const next = new LocalMedia();
+    expect(next.saveData.value).toBe(true);
+    await next.setShare(true);
+    expect(d.asked[1]).toMatchObject({ video: { frameRate: { ideal: 5 } } });
+    d.opened[1]!.applyConstraints.mockRejectedValueOnce(denied('OverconstrainedError'));
+    next.setSaveData(false);
+    await Promise.resolve();
+    expect(next.screenTrack?.readyState).toBe('live');
+    next.stopAll();
+  });
+
+  it('releases every capture that finishes after leaving a house', async () => {
+    const d = devices();
+    const m = new LocalMedia();
+    const opening = Promise.all([m.setMic(true), m.setCam(true), m.setShare(true)]);
+    m.stopAll();
+    await opening;
+    expect(d.opened.map((t) => t.readyState)).toEqual(['ended', 'ended', 'ended']);
+    expect([m.rawTrack, m.camTrack, m.screenTrack]).toEqual([null, null, null]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('ignores superseded permissions and stale camera events', async () => {
+    const d = devices();
+    const m = new LocalMedia();
+    await Promise.all([m.setCam(true), m.setCam(true)]);
+    expect(d.opened[0]!.readyState).toBe('ended');
+    expect(m.camTrack).toBe(d.opened[1]);
+    await m.chooseCam('other');
+    d.opened[1]!.dispatchEvent(new Event('ended'));
+    expect(m.camTrack).toBe(d.opened[2]);
+    d.opened[2]!.dispatchEvent(new Event('ended'));
+    expect(m.cam.value).toBe(false);
+    m.stopAll();
+  });
+});
+
+describe('LocalMedia: switching a microphone', () => {
+  it('mutes the previous device immediately and keeps the new one muted', async () => {
+    const d = devices();
+    const m = new LocalMedia();
+    await m.setMic(true);
+    const changing = m.chooseMic('other');
+    void m.setMic(false);
+    expect(d.opened[0]!.enabled).toBe(false);
+    await changing;
+    expect(d.opened[1]!.enabled).toBe(false);
+    m.stopAll();
+  });
+
+  it('never sends the previous mic when a failed device switch is displayed as muted', async () => {
+    const d = devices();
+    const m = new LocalMedia();
+    await m.setMic(true);
+    d.getUserMedia.mockRejectedValueOnce(denied('NotAllowedError'));
+    await m.chooseMic('other');
+    expect(m.mic.value).toBe(false);
+    expect(m.micTrack?.enabled).toBe(false);
+    m.stopAll();
+  });
+
+  it('can reopen a mic immediately after releasing an unfinished request', async () => {
+    const d = devices();
+    const m = new LocalMedia();
+    const stale = m.setMic(true);
+    m.releaseMic();
+    await Promise.all([stale, m.setMic(true)]);
+    expect(d.opened[0]!.readyState).toBe('ended');
+    expect(m.micTrack).toBe(d.opened[1]);
+    m.stopAll();
   });
 });

@@ -1,2 +1,14 @@
 # Images that are allowed in this repository on purpose, one path per line (see .gitignore and the
 # "No images are committed" step in .github/workflows/ci.yml). Never list LimeZu art or anything from tangwong-art.
+# Original pixel house and speech bubble drawn for the Apple apps. No third-party artwork.
+apps/apple/TangWong/Assets.xcassets/AppIcon.appiconset/Mac-1024.png
+apps/apple/TangWong/Assets.xcassets/AppIcon.appiconset/Mac-128.png
+apps/apple/TangWong/Assets.xcassets/AppIcon.appiconset/Mac-16.png
+apps/apple/TangWong/Assets.xcassets/AppIcon.appiconset/Mac-256-standard.png
+apps/apple/TangWong/Assets.xcassets/AppIcon.appiconset/Mac-256.png
+apps/apple/TangWong/Assets.xcassets/AppIcon.appiconset/Mac-32-standard.png
+apps/apple/TangWong/Assets.xcassets/AppIcon.appiconset/Mac-32.png
+apps/apple/TangWong/Assets.xcassets/AppIcon.appiconset/Mac-512-standard.png
+apps/apple/TangWong/Assets.xcassets/AppIcon.appiconset/Mac-512.png
+apps/apple/TangWong/Assets.xcassets/AppIcon.appiconset/Mac-64.png
+apps/apple/TangWong/Assets.xcassets/AppIcon.appiconset/Phone.png

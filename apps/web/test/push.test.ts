@@ -1,3 +1,5 @@
+import { h, render } from 'preact';
+import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../src/lib/api';
 import {
@@ -7,13 +9,16 @@ import {
   pushAsked,
   pushHouses,
   pushInfo,
+  pushMuted,
   pushSupport,
   refreshPush,
   sameKey,
+  setPushMuted,
   testPush,
   turnOffPush,
   turnOnPush,
 } from '../src/lib/push';
+import { PushSwitch } from '../src/ui/Push';
 
 /*
  * Web Push in the page (ADR 0019), against a stand-in browser: a service worker registration with a push manager,
@@ -98,6 +103,16 @@ describe('push support', () => {
     expect(pushSupport()).toBe('ok');
     vi.stubGlobal('Notification', { permission: 'denied' });
     expect(pushSupport()).toBe('blocked');
+  });
+
+  it('skips browser push setup and the home-screen hint inside the Apple app', async () => {
+    const { requestPermission } = browser();
+    const api = spyApi();
+    as({ userAgent: 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 TangWongApple/1' });
+    expect(pushSupport()).toBe('none');
+    expect(await pushInfo(freshHouse())).toEqual({ on: false, key: null });
+    expect(api.info).not.toHaveBeenCalled();
+    expect(requestPermission).not.toHaveBeenCalled();
   });
 
   it('on iPhone and iPad needs the site opened from the home screen', () => {
@@ -288,4 +303,68 @@ describe('refreshing push when a house opens', () => {
     expect(await done).toBeInstanceOf(PushError);
     expect(a.test).not.toHaveBeenCalled();
   });
+});
+
+describe('notification preferences', () => {
+  it('keeps choices per house on renewal and clears all mutes explicitly', async () => {
+    const h = freshHouse();
+    const a = spyApi();
+    browser();
+    await turnOnPush(h);
+    await setPushMuted(h, 9);
+    expect(pushMuted(h)).toBe(9);
+    expect(pushMuted(freshHouse())).toBe(0);
+    await refreshPush(h);
+    expect(a.on).toHaveBeenLastCalledWith(h, expect.objectContaining({ muted: 9 }));
+    await setPushMuted(h, 0);
+    expect(a.on).toHaveBeenLastCalledWith(h, expect.objectContaining({ muted: 0 }));
+    expect(pushMuted(h)).toBe(0);
+  });
+
+  it('does not report settings as saved if the house did not accept them', async () => {
+    const h = freshHouse();
+    const a = spyApi();
+    browser();
+    await expect(setPushMuted(h, 9)).rejects.toBeInstanceOf(PushError);
+    await turnOnPush(h);
+    a.on.mockRejectedValueOnce(new Error('offline'));
+    await expect(setPushMuted(h, 9)).rejects.toThrow('offline');
+    expect(pushMuted(h)).toBe(0);
+    localStorage.setItem('tw-push', 'false');
+    localStorage.setItem(`tw-push-muted-${h}`, '90');
+    expect(pushMuted(h)).toBe(0);
+    expect(pushAsked(h)).toBe(false);
+  });
+});
+
+it('offers individual choices only after opt-in and rolls the checkbox back if saving fails', async () => {
+  const house = freshHouse();
+  const a = spyApi();
+  browser();
+  const root = document.body.appendChild(document.createElement('div'));
+  try {
+    act(() => render(h(PushSwitch, { house }), root));
+    const inputs = () => root.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+    await vi.waitFor(() => expect(inputs()).toHaveLength(1));
+    act(() => inputs()[0]!.click());
+    await vi.waitFor(() => expect(inputs()[1]?.disabled).toBe(false));
+    expect(inputs()).toHaveLength(7);
+    act(() => inputs()[1]!.click());
+    await vi.waitFor(() => expect(pushMuted(house)).toBe(1));
+    expect(inputs()[1]!.checked).toBe(false);
+    a.on.mockRejectedValueOnce(new Error('offline'));
+    act(() => inputs()[2]!.click());
+    await vi.waitFor(() => {
+      expect(a.on).toHaveBeenCalledTimes(3);
+      expect(inputs()[2]!.disabled).toBe(false);
+    });
+    expect(inputs()[2]!.checked).toBe(true);
+    expect(pushMuted(house)).toBe(1);
+    act(() => inputs()[0]!.click());
+    await vi.waitFor(() => expect(pushAsked(house)).toBe(false));
+    expect(inputs()).toHaveLength(1);
+  } finally {
+    act(() => render(null, root));
+    root.remove();
+  }
 });

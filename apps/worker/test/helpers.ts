@@ -159,3 +159,15 @@ export function clearLegacy(house: { id: string }): Promise<void> {
     state.storage.sql.exec("DELETE FROM decor WHERE by = 'house'");
   });
 }
+
+/** Binary upload with room/thread query parameters. */
+export function fetchFile(x: { house: { id: string } }, q: string, cookie: string) {
+  return SELF.fetch(
+    `${ORIGIN}/api/houses/${x.house.id}/files?name=${encodeURIComponent('สรุป.txt')}&type=text%2Fplain&${q}`,
+    {
+      method: 'POST',
+      headers: { Cookie: cookie, Origin: ORIGIN, 'Content-Type': 'application/octet-stream' },
+      body: new TextEncoder().encode('hello'),
+    },
+  );
+}

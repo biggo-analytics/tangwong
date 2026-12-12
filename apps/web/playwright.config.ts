@@ -30,8 +30,13 @@ export default defineConfig({
   // CI: one retry, because e2e is a required check and WebKit on the runners is slow. Playwright reports a test that
   // passed only on retry as flaky; fix those rather than relying on the retry.
   retries: process.env.CI ? 1 : 0,
-  reporter: [['list']],
-  use: { baseURL: `http://127.0.0.1:${PORT}`, trace: 'retain-on-failure' },
+  // Surface failing assertions on the PR even when the trace artifact is unavailable.
+  reporter: process.env.GITHUB_ACTIONS ? [['list'], ['github']] : [['list']],
+  use: {
+    baseURL: `http://127.0.0.1:${PORT}`,
+    // Record the retry on CI. Capturing every canvas frame during the first pass distorts timing on WebKit.
+    trace: process.env.CI ? 'on-first-retry' : 'retain-on-failure',
+  },
   projects: [
     {
       name: 'chrome',

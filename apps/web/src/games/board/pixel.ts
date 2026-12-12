@@ -412,3 +412,20 @@ export function piece(n: number, body: string, king: boolean): HTMLCanvasElement
   }
   return s;
 }
+
+const chips = new Map<string, HTMLCanvasElement>();
+/** Side colour in the corner of a player's portrait. */
+export function chipOf(color: string): HTMLCanvasElement {
+  let chip = chips.get(color);
+  if (!chip) {
+    chip = sprite(7, 7, (put) => {
+      for (let y = 0; y < 7; y++)
+        for (let x = 0; x < 7; x++) {
+          if ((x === 0 || x === 6) && (y === 0 || y === 6)) continue;
+          put(x, y, Math.min(x, y, 6 - x, 6 - y) === 0 ? OUTLINE : color);
+        }
+    });
+    chips.set(color, chip);
+  }
+  return chip;
+}

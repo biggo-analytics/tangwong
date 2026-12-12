@@ -167,7 +167,8 @@ test('on a phone a long press opens the message menu', async ({ browser }) => {
   await onboard(p, 'ต้น');
   await p.getByLabel('ชื่อบ้าน').fill('บ้านกดค้าง');
   await p.getByRole('button', { name: 'สร้างบ้าน' }).click();
-  await expect(p.getByText('เชื่อมต่อแล้ว')).toBeVisible();
+  // The connection badge lives inside the closed mobile drawer.
+  await expect(p.getByText('เชื่อมต่อแล้ว')).toBeAttached();
   await p.getByRole('button', { name: 'แชท', exact: true }).click();
   const chat = p.locator('.chat');
   await chat.getByRole('button', { name: /ห้องรวม/ }).click();

@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { closePeople, houseTool, lineUp, settledView, twoInHouse } from './helpers';
+import { closePeople, houseTool, lineUp, me, settledView, twoInHouse, walk } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -47,25 +47,6 @@ async function addLand(page: Page, x: number, y: number, w: number, h: number) {
     },
     [x, y, w, h],
   );
-}
-
-const me = async (cv: Locator) => (await cv.getAttribute('data-me'))!.split(',').map(Number) as [number, number];
-
-/** Hold a key until a condition on where I stand holds (or a time limit passes). */
-async function walk(page: Page, cv: Locator, key: string, until: (x: number, y: number) => boolean, ms = 25_000) {
-  await page.keyboard.down('Shift');
-  await page.keyboard.down(key);
-  const t0 = Date.now();
-  try {
-    while (Date.now() - t0 < ms) {
-      const [x, y] = await me(cv);
-      if (until(x, y)) return;
-      await page.waitForTimeout(80);
-    }
-  } finally {
-    await page.keyboard.up(key);
-    await page.keyboard.up('Shift');
-  }
 }
 
 /** The room sits at tile (60, 2), 11 × 10: its door is the 2 tiles at x 64..65 in the bottom wall (row 11). */

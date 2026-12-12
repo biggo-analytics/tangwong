@@ -45,23 +45,11 @@ export function Ico({ n }: { n: string }) {
   );
 }
 
-/** Keep a floating box (w x h) inside the window, near (x, y). */
-export function place(x: number, y: number, w: number, h: number, within?: DOMRect | null) {
-  const minX = Math.max(8, (within?.left ?? 0) + 8);
-  const maxX = Math.min(window.innerWidth, within?.right ?? window.innerWidth) - w - 8;
-  const left = Math.max(minX, Math.min(x, maxX));
-  const top = Math.max(8, Math.min(y, window.innerHeight - h - 8));
-  return { left, top };
-}
-
 /** A floating layer that closes on Escape or a click outside. */
 function Float(props: {
-  /** Stay inside this box (the chat panel) when given. */
   within?: DOMRect | null;
   x: number;
   y: number;
-  w: number;
-  h: number;
   label: string;
   onClose: () => void;
   children: ComponentChildren;
@@ -72,24 +60,31 @@ function Float(props: {
     const down = (e: Event) => {
       if (!box.current?.contains(e.target as Node)) props.onClose();
     };
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && props.onClose();
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        props.onClose();
+      }
+    };
     // a tick later, so the click that opened it does not close it
     const t = setTimeout(() => document.addEventListener('pointerdown', down, true), 0);
-    document.addEventListener('keydown', key);
+    document.addEventListener('keydown', key, true);
     return () => {
       clearTimeout(t);
       document.removeEventListener('pointerdown', down, true);
-      document.removeEventListener('keydown', key);
+      document.removeEventListener('keydown', key, true);
     };
   }, []);
-  const pos = place(props.x, props.y, props.w, props.h, props.within);
   return (
     <div
       ref={box}
       class={`cfloat ${props.cls}`}
       role="dialog"
       aria-label={props.label}
-      style={{ left: `${pos.left}px`, top: `${pos.top}px` }}
+      style={{
+        '--x': `${props.x - (props.within?.left ?? 0) - 8}px`,
+        '--y': `${props.y - (props.within?.top ?? 0) - 8}px`,
+      }}
     >
       {props.children}
     </div>
@@ -130,7 +125,7 @@ export function EmojiPicker(props: {
     </div>
   );
   return (
-    <Float {...props} w={316} h={380} label="เลือกอีโมจิ" cls="epicker">
+    <Float {...props} label="เลือกอีโมจิ" cls="epicker">
       <div class="eq">
         <Ico n="search" />
         <input
@@ -212,7 +207,7 @@ export function MessageMenu(props: {
   const [sure, setSure] = useState('');
   const sepBefore = new Set(['pin', 'del']);
   return (
-    <Float {...props} w={250} h={props.items.length * 40 + 54} label="เมนูข้อความ" cls="cmenu">
+    <Float {...props} label="เมนูข้อความ" cls="cmenu">
       <p class="mh">{props.head}</p>
       {props.items.map((it) => (
         <div key={it.id}>

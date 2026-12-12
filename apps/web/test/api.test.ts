@@ -26,7 +26,10 @@ let f: ReturnType<typeof fakeFetch>;
 beforeEach(() => {
   f = fakeFetch();
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 describe('api requests', () => {
   it('sends GETs without a body and other methods as JSON, with the session cookie', async () => {
@@ -37,7 +40,15 @@ describe('api requests', () => {
     await api.renameHouse('abc', 'บ้านใหม่');
     const [get, post, patch] = f.calls;
     expect(get).toMatchObject({ method: 'GET', url: '/api/me', body: undefined });
-    expect(get!.init).toMatchObject({ credentials: 'same-origin', headers: undefined });
+    expect(get!.init.headers).toBeUndefined();
+    for (const { init } of f.calls) {
+      expect(init).toMatchObject({
+        credentials: 'same-origin',
+        mode: 'same-origin',
+        cache: 'no-store',
+        redirect: 'error',
+      });
+    }
     expect(post).toMatchObject({ method: 'POST', url: '/api/me', body: { name: 'ต้น', look } });
     expect(post!.init.headers).toEqual({ 'Content-Type': 'application/json' });
     expect(patch).toMatchObject({ method: 'PATCH', url: '/api/houses/abc', body: { name: 'บ้านใหม่' } });
@@ -61,9 +72,30 @@ describe('api requests', () => {
     expect(await api.league('h1').catch((e: unknown) => e)).toMatchObject({ status: 0, code: 'network' });
   });
 
-  it('takes an OK answer that is not JSON as an empty object', async () => {
-    f.answer(new Response('', { status: 200 }));
-    expect(await api.leave('h1')).toEqual({});
+  it.each(['', '<html>sign in</html>', '{"ok":', 'null', '1', '[]', '{"error":"internal"}'])(
+    'rejects a malformed 200 response instead of reporting a completed write (%s)',
+    async (body) => {
+      f.answer(new Response(body));
+      await expect(api.leave('h1')).rejects.toMatchObject({ status: 200, code: 'invalid_response' });
+      expect(f.calls).toHaveLength(1);
+    },
+  );
+
+  it('keeps the HTTP status when an upstream returns a malformed error', async () => {
+    for (const data of [null, { error: {} }, { error: 'proxy diagnostics' }]) {
+      f.answer(json(data, 503));
+      await expect(api.me()).rejects.toMatchObject({ status: 503, code: 'http_503' });
+    }
+  });
+
+  it('only accepts an explicit null or a profile with a valid look for the session', async () => {
+    const person = { uid: 'u1', name: 'ต้น', look: { skin: 0, hair: 0, style: 'short', shirt: 0, pattern: 'none' } };
+    for (const data of [{}, { me: false }, { me: { ...person, uid: '' } }, { me: { ...person, look: {} } }]) {
+      f.answer(json(data));
+      await expect(api.me()).rejects.toMatchObject({ code: 'invalid_response' });
+    }
+    f.answer(json({ me: person }));
+    expect(await api.me()).toEqual(person);
   });
 
   it('puts escaped ids in the house paths', async () => {
@@ -72,10 +104,82 @@ describe('api requests', () => {
   });
 });
 
+describe('request deadlines', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  function stall(signal: AbortSignal) {
+    return new Promise<never>((_, reject) => {
+      signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+    });
+  }
+
+  it('cancels session bootstrap when the view unmounts and never fetches with an already aborted signal', async () => {
+    const fetch = vi.fn((_path: string, init: RequestInit) => stall(init.signal!));
+    vi.stubGlobal('fetch', fetch);
+    const controller = new AbortController();
+    const loading = api.me(controller.signal);
+    controller.abort();
+    await expect(loading).rejects.toMatchObject({ status: 0, code: 'cancelled' });
+    await expect(api.me(controller.signal)).rejects.toMatchObject({ status: 0, code: 'cancelled' });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0]![1].signal?.aborted).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('cancels a stalled write without replaying it', async () => {
+    const fetch = vi.fn((_path: string, init: RequestInit) => stall(init.signal!));
+    vi.stubGlobal('fetch', fetch);
+    const result = expect(api.transfer('h', 'friend', 5, 'key')).rejects.toMatchObject({ status: 0, code: 'timeout' });
+    await vi.advanceTimersByTimeAsync(20_000);
+    await result;
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0]![1].signal?.aborted).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('keeps the original deadline while reading a stalled response body', async () => {
+    vi.stubGlobal('fetch', async (_path: string, init: RequestInit) => {
+      await new Promise((resolve) => setTimeout(resolve, 15_000));
+      return { ok: true, status: 200, json: () => stall(init.signal!) };
+    });
+    const result = expect(api.bank('h')).rejects.toMatchObject({ status: 0, code: 'timeout' });
+    await vi.advanceTimersByTimeAsync(20_000);
+    await result;
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('gives uploads their own longer deadline and cancels the transfer when it expires', async () => {
+    const fetch = vi.fn((_path: string, init: RequestInit) => stall(init.signal!));
+    vi.stubGlobal('fetch', fetch);
+    const result = expect(api.upload('h', new File(['data'], 'file'))).rejects.toMatchObject({
+      status: 0,
+      code: 'timeout',
+    });
+    const signal = fetch.mock.calls[0]![1].signal!;
+    await vi.advanceTimersByTimeAsync(179_999);
+    expect(signal.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await result;
+    expect(signal.aborted).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears all timers after completed, failed and rejected requests', async () => {
+    f.answer(json({ me: null }), json({ error: 'no_session' }, 401), new TypeError('offline'));
+    await api.me();
+    await expect(api.me()).rejects.toMatchObject({ code: 'no_session' });
+    await expect(api.me()).rejects.toMatchObject({ code: 'network' });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
 describe('api calls', () => {
   // [call, method, url, body sent, server answer, what the call gives back]
   const cases: [() => Promise<unknown>, string, string, unknown, unknown, unknown][] = [
-    [() => api.deleteAccount(), 'POST', '/api/me/delete', {}, { ok: true }, { ok: true }],
+    [() => api.deleteAccount('u'), 'POST', '/api/me/delete', { uid: 'u' }, { ok: true }, { ok: true }],
+    [() => api.eraseNextHouse('u'), 'POST', '/api/me/erase-houses', { uid: 'u' }, { ok: true, more: true }, true],
     [() => api.links(), 'GET', '/api/me/links', undefined, { links: [{ id: 'l1' }] }, [{ id: 'l1' }]],
     [() => api.unlink('l1'), 'POST', '/api/me/links/l1/delete', {}, { ok: true, left: 1 }, { ok: true, left: 1 }],
     [() => api.about(), 'GET', '/api/about', undefined, { app: 'x', contact: null }, { app: 'x', contact: null }],
@@ -236,9 +340,28 @@ describe('api calls', () => {
     },
   );
 
+  it('asks only for the balance and also accepts the full bank view from an older Worker', async () => {
+    const bank = { balance: 25, salaryToday: true, history: [{ tx: 'salary', amount: 25, at: 123 }] };
+    f.answer(json({ balance: 0 }), json(bank), json(bank));
+    expect(await api.balance('a/b')).toEqual({ balance: 0 });
+    expect(await api.balance('a/b')).toEqual({ balance: 25 });
+    expect(await api.bank('a/b')).toEqual(bank);
+    expect(f.calls.map(({ url }) => url)).toEqual([
+      '/api/houses/a%2Fb/bank?view=balance',
+      '/api/houses/a%2Fb/bank?view=balance',
+      '/api/houses/a%2Fb/bank',
+    ]);
+  });
+
+  it('never replaces a balance with malformed data', async () => {
+    f.answer(json({}), json({ balance: '25' }));
+    await expect(api.balance('h')).rejects.toMatchObject({ code: 'invalid_response' });
+    await expect(api.balance('h')).rejects.toMatchObject({ code: 'invalid_response' });
+  });
+
   it('builds file links for viewing and downloading', () => {
-    expect(api.fileUrl('h', 'f1')).toBe('/api/houses/h/files/f1');
-    expect(api.fileUrl('h', 'f1', true)).toBe('/api/houses/h/files/f1?dl=1');
+    expect(api.fileUrl('h', 'f1')).toBe('/api/houses/h/files/f1?v=2');
+    expect(api.fileUrl('h', 'f1', true)).toBe('/api/houses/h/files/f1?v=2&dl=1');
   });
 });
 
@@ -264,12 +387,14 @@ describe('api uploads', () => {
     expect(Object.fromEntries(u.searchParams)).toEqual({ name: 'file', type: 'application/octet-stream' });
   });
 
-  it('fails with the server code, an HTTP code when no file came back, or "network"', async () => {
+  it('distinguishes a server error, a missing file on success, and a network failure', async () => {
     const file = new File(['x'], 'a.txt', { type: 'text/plain' });
     f.answer(json({ error: 'quota_full' }, 413));
     expect(await api.upload('h', file).catch((e: unknown) => e)).toMatchObject({ status: 413, code: 'quota_full' });
-    f.answer(json({}));
-    expect(await api.upload('h', file).catch((e: unknown) => e)).toMatchObject({ status: 200, code: 'http_200' });
+    for (const invalid of [{}, { file: null }, { file: { id: 1 } }, { file: { id: '' } }]) {
+      f.answer(json(invalid, 201));
+      await expect(api.upload('h', file)).rejects.toMatchObject({ status: 201, code: 'invalid_response' });
+    }
     f.answer(new TypeError('offline'));
     expect(await api.upload('h', file).catch((e: unknown) => e)).toMatchObject({ status: 0, code: 'network' });
   });
@@ -281,8 +406,46 @@ describe('error text', () => {
     expect(errorText(new ApiError(0, 'network'))).toBe('ต่อเน็ตไม่ได้ ลองใหม่อีกครั้ง');
     expect(errorText(new ApiError(400, 'loan_pair_limit'))).toMatch(/^ยืมกันค้างอยู่ครบ \d+ รายการแล้ว/);
     expect(errorText(new ApiError(418, 'teapot'))).toBe('teapot');
+    expect(errorText(new ApiError(400, 'constructor'))).toBe('constructor');
+    expect(errorText(new ApiError(0, 'timeout'))).toContain('ตรวจสอบผลของรายการ');
+    expect(errorText(new ApiError(200, 'invalid_response'))).toContain('ตรวจสอบผลของรายการ');
     expect(errorText(new Error('พัง'))).toBe('พัง');
     expect(errorText('plain')).toBe('plain');
     expect(errorText(404)).toBe('404');
   });
+});
+
+describe('my houses', () => {
+  const summary = { id: 'abcdefghij', name: 'One', at: 1, role: 'member' };
+  const page = { uid: 'a', houses: [summary], next: 'a/b?c' };
+
+  it('sends just the ids for recovery and encodes opaque page cursors', async () => {
+    f.answer(json({ uid: 'a', ok: true }), json(page), json({ uid: 'a', houses: [], next: null }));
+    expect(await api.rememberLegacy([summary.id])).toEqual({ uid: 'a', ok: true });
+    expect(await api.myHouses()).toEqual(page);
+    expect((await api.myHouses(page.next)).next).toBeNull();
+    expect(f.calls[0]).toMatchObject({ method: 'POST', url: '/api/me/houses/sync', body: { ids: [summary.id] } });
+    expect(f.calls.slice(1).map((c) => c.url)).toEqual(['/api/me/houses', '/api/me/houses?cursor=a%2Fb%3Fc']);
+  });
+
+  it('rejects incomplete pages, invalid summaries and a cursor that would loop', async () => {
+    for (const patch of [
+      { uid: '' },
+      { houses: [null] },
+      { houses: [{ ...summary, role: 'guest' }] },
+      { houses: Array(21).fill(summary) },
+      { next: 2 },
+      { next: 'previous' },
+    ]) {
+      f.answer(json({ ...page, ...patch }));
+      await expect(api.myHouses('previous')).rejects.toMatchObject({ code: 'invalid_response' });
+    }
+  });
+});
+
+it('stops multi-device erasure if the Worker did not acknowledge the correct stage', async () => {
+  f.answer(json({ ok: true }), json({ more: true }), json({ ok: false }));
+  await expect(api.eraseNextHouse('a')).rejects.toMatchObject({ code: 'invalid_response' });
+  await expect(api.eraseNextHouse('a')).rejects.toMatchObject({ code: 'invalid_response' });
+  await expect(api.deleteAccount('a')).rejects.toMatchObject({ code: 'invalid_response' });
 });

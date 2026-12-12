@@ -10,14 +10,14 @@ which safeguards keep it from being redistributed, and what someone without acce
 - Most of the game's art (floors, walls, furniture, characters, doors and the meeting room) comes from pixel-art packs
   by [LimeZu](https://limezu.itch.io) that the project bought. Their licence allows use and modification in the game,
   but forbids selling or redistributing the files.
-- This repository is public, so it contains no image files at all. Every image lives in the private repository
-  `biggo-analytics/tangwong-art`.
+- Web game assets live in the private repository `biggo-analytics/tangwong-art`. The original Apple client icons
+  are tracked individually in the [image allowlist](../.github/allowed-images.txt).
 - `pnpm art` ([`scripts/art.mjs`](../scripts/art.mjs)) copies the images into the working tree at the commit pinned in
   [`art.lock`](../art.lock).
 - In CI, the action [`.github/actions/art`](../.github/actions/art/action.yml) does the same with the secret
   `ART_DEPLOY_KEY`.
-- People without read access to `tangwong-art` cannot currently build the web client. They can still work on the
-  Worker, the game packages and the protocol (see "Without access to the art" below).
+- People without read access to `tangwong-art` can use `pnpm art --placeholders` to build the web client
+  (see "Without access to the art" below).
 - Every asset, with its source and licence, is listed in [`ASSET_LICENSES.md`](ASSET_LICENSES.md) (Thai). What the MIT
   License covers is summarised in [`NOTICE.md`](../NOTICE.md).
 
@@ -81,13 +81,14 @@ art therefore goes through a pull request that changes `art.lock`, like any chan
 
 ## `pnpm art`
 
-| Command                   | Result                                                                                                                     |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm art`                | Copies the image files under `app/` of `tangwong-art`, at the commit in `art.lock`, to the same paths here                 |
-| `pnpm art --check`        | Checks that every file is present, without copying. Lists the missing files and exits with code 1 if any are missing       |
-| `pnpm art --update`       | Sets `art.lock` to the latest commit of `tangwong-art`'s `main` branch, then copies                                        |
-| `pnpm art --manifest`     | Rewrites `art.manifest` from `tangwong-art` at the commit in `art.lock`, then copies                                       |
-| `pnpm art --placeholders` | Needs no access: draws a placeholder image for each missing file ([Without access to the art](#without-access-to-the-art)) |
+| Command                   | Result                                                                                                                           |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm art`                | Copies the image files under `app/` of `tangwong-art`, at the commit in `art.lock`, to the same paths here                       |
+| `pnpm art --check`        | Checks that every file is present, without copying. Lists the missing files and exits with code 1 if any are missing             |
+| `pnpm art --release`      | Verifies the local Git checkout at `art.lock`, a clean `app/`, installed image bytes and the manifest offline. Changes no files. |
+| `pnpm art --update`       | Sets `art.lock` to the latest commit of `tangwong-art`'s `main` branch, then copies                                              |
+| `pnpm art --manifest`     | Rewrites `art.manifest` from `tangwong-art` at the commit in `art.lock`, then copies                                             |
+| `pnpm art --placeholders` | Needs no access: draws a placeholder image for each missing file ([Without access to the art](#without-access-to-the-art))       |
 
 Run `pnpm art` once after cloning, and again whenever `art.lock` changes (for example after `git pull`).
 
@@ -218,12 +219,12 @@ committed and nothing is redistributed.
 | Read the code, open issues, send pull requests              | Yes             | Yes               |                                                                           |
 | `pnpm install`, `pnpm lint`                                 | Yes             | Yes               |                                                                           |
 | `pnpm typecheck`                                            | Yes             | Yes               | Image imports are typed by `vite/client`; the files are not needed        |
-| Tests of the packages in `packages/`, Worker tests          | Yes             | Yes               | The Worker's `pretest` step creates an empty `apps/web/dist`              |
+| Tests of the packages in `packages/`, Worker tests          | Yes             | Yes               | The Worker uses a test shell in `apps/worker/test/assets`                 |
 | Run the Worker alone (`pnpm --filter @tangwong/worker dev`) | Yes             | Yes               | The API answers on port 8787, without web pages                           |
 | Web tests (`pnpm --filter @tangwong/web test`)              | No              | Yes               | Unit tests import modules that import image files, then `vite build` runs |
 | `pnpm dev`, `pnpm start` and `pnpm e2e`                     | No              | Yes               | They build the web client or draw icons from the atlases at start-up      |
 | See how a change looks                                      | No              | No                | Only the real art shows that                                              |
-| `pnpm run deploy`                                           | No              | Do not            | It would publish grey squares                                             |
+| `pnpm run deploy`                                           | No              | No                | The release check rejects placeholder files                               |
 
 **CI of a pull request from a fork.** A fork gets no secrets, so it cannot fetch the art. The `check` and `e2e` jobs
 then draw placeholders instead (the input `placeholders` of [`.github/actions/art`](../.github/actions/art/action.yml),

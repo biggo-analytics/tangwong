@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { isDeskItem, prefabById } from '@tangwong/protocol';
-import { closePeople, lineUp, settledView, twoInHouse } from './helpers';
+import { closePeople, lineUp, settledView, twoInHouse, walk } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -11,22 +11,6 @@ async function viewOf(cv: Locator) {
   const view = await settledView(cv);
   const [left, top, sc] = view.split(',').map(Number) as [number, number, number];
   return { left, top, sc };
-}
-const me = async (cv: Locator) => (await cv.getAttribute('data-me'))!.split(',').map(Number) as [number, number];
-async function walk(page: Page, cv: Locator, key: string, until: (x: number, y: number) => boolean, ms = 30_000) {
-  await page.keyboard.down('Shift');
-  await page.keyboard.down(key);
-  const t0 = Date.now();
-  try {
-    while (Date.now() - t0 < ms) {
-      const [x, y] = await me(cv);
-      if (until(x, y)) return;
-      await page.waitForTimeout(80);
-    }
-  } finally {
-    await page.keyboard.up(key);
-    await page.keyboard.up('Shift');
-  }
 }
 /** The owner's own socket: build land and a ready-made room, optionally claim it; returns the room's id. */
 async function build(page: Page, prefab: string, x: number, y: number, claim = false) {

@@ -37,28 +37,27 @@ jobs:
       name: preview
       url: ${{ steps.preview.outputs.url }}
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      HAS_CLOUDFLARE_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
       SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # The pixel art lives in the private repo tangwong-art. Without ART_DEPLOY_KEY this step fails (fork pull requests cannot build).
       - uses: ./.github/actions/art
         with:
           ssh-key: ${{ secrets.ART_DEPLOY_KEY }}
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @tangwong/web build
+      - uses: ./.github/actions/setup
+      - run: pnpm run build:release
       - name: No Cloudflare secrets, so no preview
-        if: env.CLOUDFLARE_API_TOKEN == ''
+        if: env.HAS_CLOUDFLARE_TOKEN != 'true'
         run: echo "::notice::CLOUDFLARE_API_TOKEN is not set for the preview environment. Skipping the preview."
       - name: Upload the preview
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         id: preview
-        if: env.CLOUDFLARE_API_TOKEN != ''
+        if: env.HAS_CLOUDFLARE_TOKEN == 'true'
         working-directory: apps/worker
         run: |
           pnpm exec wrangler preview --name "$NAME" --tag "$SHA" --message "PR #${{ github.event.number }}" --json > preview.json
@@ -71,7 +70,7 @@ jobs:
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "Preview: $url"
       - name: Smoke test the preview
-        if: env.CLOUDFLARE_API_TOKEN != ''
+        if: env.HAS_CLOUDFLARE_TOKEN == 'true'
         env:
           URL: ${{ steps.preview.outputs.url }}
         run: |
@@ -80,7 +79,7 @@ jobs:
             exit 1
           fi
       - name: Link the preview in the pull request
-        if: env.CLOUDFLARE_API_TOKEN != ''
+        if: env.HAS_CLOUDFLARE_TOKEN == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           URL: ${{ steps.preview.outputs.url }}
@@ -114,27 +113,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      HAS_CLOUDFLARE_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: env.CLOUDFLARE_API_TOKEN != ''
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        if: env.CLOUDFLARE_API_TOKEN != ''
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: env.CLOUDFLARE_API_TOKEN != ''
         with:
-          node-version: 22
-          cache: pnpm
-      - if: env.CLOUDFLARE_API_TOKEN != ''
-        run: pnpm install --frozen-lockfile
+          persist-credentials: false
+        if: env.HAS_CLOUDFLARE_TOKEN == 'true'
+      - uses: ./.github/actions/setup
+        if: env.HAS_CLOUDFLARE_TOKEN == 'true'
       - name: Delete the preview and its data
-        if: env.CLOUDFLARE_API_TOKEN != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        if: env.HAS_CLOUDFLARE_TOKEN == 'true'
         working-directory: apps/worker
         # A pull request that never got a preview has nothing to delete; that is fine.
         run: pnpm exec wrangler preview delete --name "$NAME" --skip-confirmation || echo "::notice::No preview named $NAME"
       - name: Say so in the pull request
-        if: env.CLOUDFLARE_API_TOKEN != ''
+        if: env.HAS_CLOUDFLARE_TOKEN == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.number }}

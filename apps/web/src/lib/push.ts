@@ -1,5 +1,6 @@
-import type { PushInfo } from '@tangwong/protocol';
+import { PUSH_MASK_MAX, type PushInfo } from '@tangwong/protocol';
 import { api } from './api';
+import { isAppleApp, isStandalone } from './standalone';
 import { storeGet, storeSet } from './util';
 
 /*
@@ -16,19 +17,20 @@ export type PushSupport = 'ok' | 'ios' | 'none' | 'blocked';
 /** iPhone and iPad (iPadOS calls itself a Mac with a touch screen). */
 const isIos = () =>
   /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-/** Opened from the home screen as an app. */
-const installed = () =>
-  matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
 
 export function pushSupport(): PushSupport {
+  if (isAppleApp()) return 'none';
   // iOS and iPadOS 16.4+ give Web Push only to a site added to the home screen and opened from there
-  if (isIos() && !installed()) return 'ios';
+  if (isIos() && !isStandalone()) return 'ios';
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'none';
   return Notification.permission === 'denied' ? 'blocked' : 'ok';
 }
 
 /** The houses this browser asked to be notified by. */
-export const pushHouses = (): string[] => storeGet<string[]>(KEY, []);
+export function pushHouses(): string[] {
+  const saved = storeGet<unknown>(KEY, []);
+  return Array.isArray(saved) ? saved.filter((h): h is string => typeof h === 'string') : [];
+}
 export const pushAsked = (house: string) => pushHouses().includes(house);
 function setAsked(house: string, on: boolean) {
   const rest = pushHouses().filter((h) => h !== house);
@@ -38,6 +40,8 @@ function setAsked(house: string, on: boolean) {
 /** Whether the house sends pushes, and its key; asked once per house while the page is open. */
 const infos = new Map<string, Promise<PushInfo>>();
 export function pushInfo(house: string): Promise<PushInfo> {
+  // The Apple client cannot use Web Push. Omit the browser switch and its network lookup.
+  if (isAppleApp()) return Promise.resolve({ on: false, key: null });
   let got = infos.get(house);
   if (!got) {
     got = api.pushInfo(house).catch(() => {
@@ -97,6 +101,27 @@ async function subscription(key?: string): Promise<PushSubscription | null> {
   }
 }
 
+/** Keep the same choices if the browser renews its endpoint. */
+export function pushMuted(house: string) {
+  const value = storeGet<number>(`${KEY}-muted-${house}`, 0);
+  return Number.isInteger(value) && value >= 0 && value <= PUSH_MASK_MAX ? value : 0;
+}
+
+function register(house: string, sub: PushSubscription, muted = pushMuted(house)) {
+  const data = sub.toJSON();
+  const settings = { ...data, muted };
+  return api.pushOn(house, muted === 0 ? data : settings);
+}
+
+/** Save only after the house confirms. Explicit zero clears all previous mutes. */
+export async function setPushMuted(house: string, muted: number) {
+  const sub = await subscription();
+  if (!sub || !pushAsked(house)) throw new PushError(CANNOT);
+  const settings = { ...sub.toJSON(), muted };
+  await api.pushOn(house, settings);
+  storeSet(`${KEY}-muted-${house}`, muted);
+}
+
 /** Turn it on for this house. Call it straight from the tap: Safari asks for permission only during one. */
 export async function turnOnPush(house: string): Promise<void> {
   const asked = Notification.requestPermission();
@@ -105,7 +130,7 @@ export async function turnOnPush(house: string): Promise<void> {
   if (permission !== 'granted') throw new PushError('ยังไม่ได้อนุญาตให้แจ้งเตือน');
   if (!info.on || !info.key) throw new PushError('เว็บนี้ยังไม่ได้เปิดระบบแจ้งเตือน');
   const sub = await subscription(info.key);
-  await api.pushOn(house, sub!.toJSON());
+  await register(house, sub!);
   setAsked(house, true);
 }
 
@@ -133,7 +158,7 @@ export async function refreshPush(house: string): Promise<boolean> {
   const info = await pushInfo(house);
   if (!info.on || !info.key) return false;
   const sub = await subscription(info.key);
-  await api.pushOn(house, sub!.toJSON());
+  await register(house, sub!);
   return true;
 }
 

@@ -1,5 +1,5 @@
 import { expect, type Locator, test } from '@playwright/test';
-import { closePeople, settledView, twoInHouse } from './helpers';
+import { closePeople, me, settledView, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -35,7 +35,6 @@ async function pieceAt(cv: Locator, item: string, nth = 0) {
     .map((s) => /@(-?\d+),(-?\d+)#(\d+)$/.exec(s)!)[nth]!;
   return { x: Number(hit[1]), y: Number(hit[2]), id: Number(hit[3]) };
 }
-const me = async (cv: Locator) => (await cv.getAttribute('data-me'))!.split(',').map(Number) as [number, number];
 const near = (p: [number, number], x: number, y: number) => Math.abs(p[0] - x) <= 2 && Math.abs(p[1] - y) <= 2;
 
 test('the XO lawn: its easel and chairs are one piece; a double click on a chair sits there and takes the seat of the XO table', async ({

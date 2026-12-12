@@ -26,34 +26,39 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
   if (req.mode === 'navigate') {
-    // Network first so a new deploy shows up immediately; fall back to the cached shell, then the offline page.
-    event.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put('/', copy));
-          }
-          return res;
-        })
-        .catch(() => caches.match('/').then((hit) => hit || caches.match('/offline.html'))),
-    );
+    // Only installation writes the known shell. Never replace it with a navigation response or an invite URL.
+    event.respondWith(fetch(req).catch(() => caches.match('/').then((hit) => hit || caches.match('/offline.html'))));
     return;
   }
+  // Leave unversioned sprites to the HTTP cache and avoid opening Cache Storage for every image.
+  const asset = url.pathname.startsWith('/assets/');
+  if (url.search || (!asset && !SHELL.includes(url.pathname))) return;
   event.respondWith(
-    caches.match(req).then(
-      (hit) =>
-        hit ||
-        fetch(req).then((res) => {
-          if (res.ok && res.type === 'basic' && url.pathname.startsWith('/assets/')) {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(req, copy));
-          }
-          return res;
-        }),
-    ),
+    caches.match(req).then(async (hit) => {
+      if (hit) return hit;
+      const res = await fetch(req);
+      // A stale chunk URL can return the SPA fallback after a deployment.
+      if (asset && res.status === 200 && res.type === 'basic' && !res.headers.get('content-type')?.includes('text/html')) {
+        const copy = res.clone();
+        event.waitUntil(caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => undefined));
+      }
+      return res;
+    }),
   );
 });
+
+// Check both incoming pushes and clicks on older notifications. A stored path must stay local when resolved again.
+function notificationPath(value) {
+  if (typeof value !== 'string') return '/';
+  try {
+    const u = new URL(value, self.location.origin);
+    if (u.origin === self.location.origin && u.protocol === self.location.protocol && !u.pathname.startsWith('//'))
+      return u.pathname + u.search;
+  } catch {
+    // Invalid notification data opens the home page.
+  }
+  return '/';
+}
 
 // Web Push (ADR 0019): while you are away a house sends a small encrypted message (house name, who, a short preview).
 // One notification per conversation, event or test: the same tag replaces the earlier one instead of piling up.
@@ -65,17 +70,12 @@ self.addEventListener('push', (event) => {
     msg = {};
   }
   const text = (v, fallback) => (typeof v === 'string' && v ? v.slice(0, 300) : fallback);
-  // only a page of this site ('//x' and '/\\x' would leave it)
-  let url = '/';
-  try {
-    const u = new URL(typeof msg.url === 'string' ? msg.url : '/', self.location.origin);
-    if (u.origin === self.location.origin) url = u.pathname + u.search;
-  } catch {
-    url = '/';
-  }
+  const url = notificationPath(msg.url);
+  // The house filters muted categories before sending. Every delivered push must stay visible on iOS.
+  const hidden = msg.private === true;
   event.waitUntil(
-    self.registration.showNotification(text(msg.title, 'ตั้งวง'), {
-      body: text(msg.body, 'มีความเคลื่อนไหวในบ้าน'),
+    self.registration.showNotification(hidden ? 'ตั้งวง' : text(msg.title, 'ตั้งวง'), {
+      body: hidden ? 'มีการแจ้งเตือนใหม่' : text(msg.body, 'มีความเคลื่อนไหวในบ้าน'),
       tag: text(msg.tag, undefined),
       icon: '/icons/icon-192.png',
       lang: 'th',
@@ -87,7 +87,7 @@ self.addEventListener('push', (event) => {
 // Tapping it brings the house forward when it is open in a tab, otherwise opens it. Other tabs (maybe in a call) stay put.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = new URL((event.notification.data && event.notification.data.url) || '/', self.location.origin);
+  const url = new URL(notificationPath(event.notification.data?.url), self.location.origin);
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
       const open = wins.find((w) => {

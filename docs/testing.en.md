@@ -51,26 +51,30 @@ Every package uses [Vitest](https://vitest.dev). The `test` script of every pack
 Notes per package:
 
 - **Worker:** [`apps/worker/vitest.config.ts`](../apps/worker/vitest.config.ts) reads `wrangler.jsonc` and sets the
-  secrets to test values. The `pretest` step creates an empty `apps/web/dist`, because `wrangler.jsonc` points the
-  assets at that folder.
+  secrets to test values. Miniflare uses `apps/worker/test/assets` as its SPA root so it can run while Vite rebuilds
+  `apps/web/dist`. Playwright and smoke tests exercise the real build.
 - **Web:** the `test` script of `apps/web` runs three steps in order: `vitest run --coverage`, `vite build`, and
   `node --test scripts/pwa.test.mjs`.
+
+The root command also runs `node --test scripts/art.test.mjs` with disposable local Git repositories.
+The Worker capacity test uses five members with ten tabs each in local workerd. It verifies a full house, the
+response to one more connection, and recovery after a peer leaves. This measures correctness at the configured
+limit. Use a staging environment and representative traffic for throughput and latency measurements.
 
 ### Coverage thresholds
 
 The minimums are in each package's config file. If coverage falls below them, `test` fails. The values below are those
-of 2026-12-10; the config files are the source of truth.
+of 2026-12-12; the config files are the source of truth.
 
 | Package                        | File                                                                       | lines | functions | statements | branches |
 | ------------------------------ | -------------------------------------------------------------------------- | ----- | --------- | ---------- | -------- |
 | `packages/*` (all 11 packages) | `packages/<name>/vitest.config.ts`                                         | 90    | 90        | 90         | 85       |
-| `apps/worker`                  | [`apps/worker/vitest.config.ts`](../apps/worker/vitest.config.ts)          | 95    | 95        | 90         | 83       |
-| `apps/web`                     | [`apps/web/vite.config.ts`](../apps/web/vite.config.ts) (the `test` block) | 23    | 18        | 24         | 16       |
+| `apps/worker`                  | [`apps/worker/vitest.config.ts`](../apps/worker/vitest.config.ts)          | 96    | 95        | 92         | 85       |
+| `apps/web`                     | [`apps/web/vite.config.ts`](../apps/web/vite.config.ts) (the `test` block) | 45    | 38        | 45         | 34       |
 
 - The Worker and web thresholds sit close to today's numbers so that coverage can only go up. Raise them when coverage
   rises.
-- The web thresholds are low because unit tests cover the logic only. The screens (`.tsx`) and the canvas engine are
-  covered by the end-to-end tests instead.
+- Web coverage includes component and canvas tests. Line coverage must also reach 96% in `src/lib` and 80% in `src/modules`. Playwright runs separately.
 - The reports are written to `coverage/` in each package (open `coverage/index.html` in a browser). That folder is in
   `.gitignore`.
 
@@ -84,8 +88,6 @@ pnpm --filter @tangwong/protocol exec vitest                           # watch m
 ```
 
 - Running through `exec vitest` does not turn on coverage, so it never fails on the thresholds.
-- Running one Worker test file with `exec vitest` skips the `pretest` step. If `apps/web/dist` does not exist yet,
-  create it first with `mkdir -p apps/web/dist`, or run `pnpm --filter @tangwong/worker test` once.
 
 ### PWA test
 
@@ -142,6 +144,16 @@ E2E_PORT=8790 pnpm e2e                           # another port, for example to 
 E2E_MAP=v2 pnpm e2e                              # every house in this run uses the newest map
 ```
 
+### Small screens, rotation and on-screen keyboards
+
+This subset checks the main controls from 320×568 to 1360×820 and rotates the viewport during chat, meetings and games.
+It simulates keyboard and safe-area insets. Check on physical phones when changing how the app handles browser bars or the on-screen keyboard.
+
+```bash
+pnpm e2e '(mobile|responsive)\.spec\.ts$'
+E2E_MAP=v2 pnpm e2e '(mobile|responsive)\.spec\.ts$'
+```
+
 ### Debugging a failing e2e test
 
 1. **Locally:** Playwright keeps the trace of a failed test in `apps/web/test-results/<test>/trace.zip`. Open it with:
@@ -183,7 +195,8 @@ What it checks:
 1. `/api/health` answers `ok: true` (and the tag matches, with `--expect-tag`).
 2. `/` answers 200, with a Content Security Policy that contains `script-src 'self'` and `frame-ancestors 'none'`, with
    `X-Content-Type-Options: nosniff`, and every `/assets/*.js` and `*.css` file the page references answers 200.
-3. With `--dist`, the page uses the same assets as the build of this commit.
+3. With `--dist`, the page references this build’s entry files. The smoke test also fetches every lazy JS and CSS chunk
+   and checks its content type so the SPA fallback cannot mask missing assets.
 4. `/privacy` (SPA fallback), `/manifest.webmanifest`, `/sw.js`, `/api/me` without a cookie gives `me: null`,
    `/api/auth/providers`, `/api/about`, and an unknown API path answers 404.
 5. `/_pilot/premade-01.png` is not served as an image.
@@ -204,9 +217,7 @@ requests in the merge queue, for pushes to `main`, and by hand (Run workflow). T
 | `e2e`                    | After every shard has finished                      | Passes when every shard passed (this name is the required check)                                                                                                                                                        |
 | `deploy`                 | Pushes to `main` only                               | Build → attest provenance → `wrangler deploy` → smoke test against production ([`DEPLOY.en.md`](DEPLOY.en.md))                                                                                                          |
 
-The bundle size budget in the `check` job builds the web client and fails if the total gzip size of the JS and CSS files
-in `apps/web/dist/assets` exceeds 450 KiB. It then bundles the Worker with `wrangler deploy --dry-run --outdir dist` and
-prints the size in the log.
+The web tests build the PWA once and enforce two gzip budgets for JS and CSS, 180 KiB for the initial page and 450 KiB for all chunks combined. The `check` job reuses this build for `wrangler deploy --dry-run --outdir dist`. The side door and furniture migration specs explicitly create v2 houses so the default browser suite covers them too.
 
 [`.github/workflows/preview.yml`](../.github/workflows/preview.yml) creates a preview for each pull request from a
 branch of this repository, then runs the smoke test against it with `--dist apps/web/dist`.

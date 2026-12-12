@@ -1,12 +1,11 @@
 import { expect, type Page, test } from '@playwright/test';
 import { FUSED_RECT, fuseFits, LEGACY_BY, TILE, underSeedMoves, underValid } from '@tangwong/protocol';
-import { closePeople, lineUp, twoInHouse } from './helpers';
+import { closePeople, lineUp, me, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
 // An existing map v2 house (made before the under-house shrank) gets the smaller under-house too: a server migration moves its
 // furniture. The e2e server can make a house what such a house was (E2E_OLD_MAP) and run the migration on request. Map v2 only.
-test.skip(process.env.E2E_MAP !== 'v2', 'a map v2 house');
 
 type P = { id: number; item: string; x: number; y: number; by: string };
 
@@ -90,9 +89,6 @@ test('an existing v2 house: after the migration the house pieces stand at the ne
   expect(errors).toEqual([]);
 });
 
-const me = async (page: Page) =>
-  (await page.locator('#wc').getAttribute('data-me'))!.split(',').map(Number) as [number, number];
-
 test('placing the compact-c plan fuses the house: what stood on the yard, the stairs and the lawn moves onto the floor, and a person left outside is put back inside', async ({
   browser,
 }) => {
@@ -107,14 +103,9 @@ test('placing the compact-c plan fuses the house: what stood on the yard, the st
   const fine = await add(a, 150, 200);
   // A walks up through the entrance (x 336..384) into the strip above the back wall (still the whole map: the block will stand there).
   // Left of the block's south door (x 368..400), so the plan puts a wall of its face over her: at the door she would be inside the office.
-  await lineUp(a, cv, 340, 352);
-  await a.keyboard.down('ArrowUp');
-  try {
-    for (let i = 0; i < 200 && (await me(a))[1] > 20; i++) await a.waitForTimeout(50);
-  } finally {
-    await a.keyboard.up('ArrowUp');
-  }
-  expect((await me(a))[1]).toBeLessThan(30);
+  // Keep the player's collision radius clear of both jambs, even when the canvas rounds the position.
+  await lineUp(a, cv, 350, 358);
+  await lineUp(a, cv, 0, 14, 'y');
   await viaSocket(a, { t: 'room.plan', plan: 'compact-c' }, 'none');
   await expect(cv).toHaveAttribute('data-rooms', '12');
   await expect(b.locator('#wc')).toHaveAttribute('data-rooms', '12');
@@ -126,18 +117,23 @@ test('placing the compact-c plan fuses the house: what stood on the yard, the st
   }
   expect(after.get(fine)).toMatchObject({ x: 150, y: 200 });
   // A, who stood in the strip that the block takes (now its south face, a wall), is put on free ground: the engine moves her to the nearest
-  // free spot, which is the building's floor or, from where she stood, the office of the block just above (never left in the wall)
+  // free spot on the floor, in the office, or in the two-tile doorway connecting them.
   await expect
     .poll(async () => {
-      const [x, y] = await me(a);
+      const [x, y] = await me(cv);
       const inBuilding =
         x >= FUSED_RECT.x * TILE &&
         x < (FUSED_RECT.x + FUSED_RECT.w) * TILE &&
         y >= FUSED_RECT.y * TILE &&
         y < (FUSED_RECT.y + FUSED_RECT.h) * TILE;
       const zone = (await cv.getAttribute('data-zone')) ?? '';
-      return inBuilding || /^rm\d+$/.test(zone);
+      const doorway = zone === 'under' && x >= 368 + 5 && x <= 400 - 5 && y >= -TILE && y < FUSED_RECT.y * TILE;
+      return inBuilding || doorway || /^rm\d+$/.test(zone);
     })
     .toBe(true);
+  // Prove she can actually leave the doorway or office and walk back to the under-house floor.
+  await lineUp(a, cv, 378, 386);
+  await lineUp(a, cv, 86, 104, 'y');
+  await expect(cv).toHaveAttribute('data-zone', 'under');
   expect(errors).toEqual([]);
 });

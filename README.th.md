@@ -1,6 +1,6 @@
 # TangWong (ตั้งวง)
 
-[English](README.md) · ภาษาไทย
+[English](README.md) · ภาษาไทย · [ติดตั้งบน Mac และ iPhone หรือเปิดต้นแบบใน Xcode](apps/apple/README.md)
 
 [![CI](https://github.com/biggo-analytics/tangwong/actions/workflows/ci.yml/badge.svg)](https://github.com/biggo-analytics/tangwong/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/biggo-analytics/tangwong/badge)](https://scorecard.dev/viewer/?uri=github.com/biggo-analytics/tangwong)
@@ -363,8 +363,8 @@ git ละเว้นไฟล์ภาพเหล่านี้ และห
 
 ### การ build โดยไม่มีภาพ
 
-ผู้ที่อยู่นอกทีมดึง `biggo-analytics/tangwong-art` ไม่ได้ คำสั่ง `pnpm art` จึงหยุดพร้อมข้อผิดพลาด repository นี้ไม่มีไฟล์ภาพ
-แต่ [`art.manifest`](art.manifest) ระบุภาพทุกไฟล์ที่ web client ต้องใช้พร้อมขนาด จึงวาดภาพตัวแทนแทนได้
+ผู้ที่อยู่นอกทีมดึง `biggo-analytics/tangwong-art` ไม่ได้ คำสั่ง `pnpm art` จึงหยุดพร้อมข้อผิดพลาด repository นี้ไม่รวมภาพเกมของเว็บ
+โดย [`art.manifest`](art.manifest) ระบุภาพทุกไฟล์ที่ web client ต้องใช้พร้อมขนาด จึงวาดภาพตัวแทนแทนได้
 
 ```bash
 pnpm art --placeholders
@@ -476,12 +476,13 @@ pnpm e2e                                                      # หรือ pnp
 เว็บของโปรเจกต์ deploy โดยอัตโนมัติ ทุกครั้งที่ merge เข้า `main` ระบบจะรัน CI ครบชุด และเมื่อผ่านจะ deploy ขึ้น production
 แล้วรัน smoke test
 
-| Workflow                                           | เมื่อใด                                            | หน้าที่                                                                                                                                                                                                                                                                |
-| -------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`ci.yml`](.github/workflows/ci.yml)               | pull request, merge queue และการ push เข้า `main` | `check` (ไม่มีภาพถูก commit, ดึงภาพ, lint, type ของ Worker, typecheck, test, งบขนาด bundle) แล้ว `e2e` สี่ shard เมื่อเป็น `main` จะรับรองที่มาของ build (attestation) deploy ขึ้น environment `production` โดยใช้ commit เป็น tag ของเวอร์ชัน และรัน `scripts/smoke.mjs` กับ production |
-| [`preview.yml`](.github/workflows/preview.yml)     | pull request จาก branch ใน repository นี้          | อัปโหลด preview ชื่อ `pr-<n>` ด้วย `wrangler preview` รัน smoke test ใส่ลิงก์ในความเห็นของ PR และลบเมื่อปิด PR แต่ละ preview มี Durable Objects ว่างของตัวเอง                                                                                                                       |
-| [`label.yml`](.github/workflows/label.yml)         | pull request                                     | ติดป้ายให้ pull request สำหรับ release notes                                                                                                                                                                                                                            |
-| [`scorecard.yml`](.github/workflows/scorecard.yml) | การ push เข้า `main` และทุกสัปดาห์                   | OpenSSF Scorecard                                                                                                                                                                                                                                                   |
+| Workflow                                           | เมื่อใด                                                                  | หน้าที่                                                                                                                                                                                                                                                                   |
+| -------------------------------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`apple.yml`](.github/workflows/apple.yml)         | เมื่อโครงการ Apple สคริปต์ตรวจหรือ workflow เปลี่ยนใน PR หรือ main และเมื่อสั่งเอง | ตรวจโครงการ Xcode รันเทส macOS และ build สำหรับ iPhone Simulator                                                                                                                                                                                                         |
+| [`ci.yml`](.github/workflows/ci.yml)               | pull request, merge queue และการ push เข้า `main`                       | `check` (ตรวจรายชื่อภาพที่อนุญาต, ดึงภาพ, lint, type ของ Worker, typecheck, test, งบขนาด bundle) แล้ว `e2e` สี่ shard เมื่อเป็น `main` จะรับรองที่มาของ build (attestation) deploy ขึ้น environment `production` โดยใช้ commit เป็น tag ของเวอร์ชัน และรัน `scripts/smoke.mjs` กับ production |
+| [`preview.yml`](.github/workflows/preview.yml)     | pull request จาก branch ใน repository นี้                                | อัปโหลด preview ชื่อ `pr-<n>` ด้วย `wrangler preview` รัน smoke test ใส่ลิงก์ในความเห็นของ PR และลบเมื่อปิด PR แต่ละ preview มี Durable Objects ว่างของตัวเอง                                                                                                                          |
+| [`label.yml`](.github/workflows/label.yml)         | pull request                                                           | ติดป้ายให้ pull request สำหรับ release notes                                                                                                                                                                                                                               |
+| [`scorecard.yml`](.github/workflows/scorecard.yml) | การ push เข้า `main` และทุกสัปดาห์                                         | OpenSSF Scorecard                                                                                                                                                                                                                                                      |
 
 การ deploy ฉบับของตนเอง (ต้องมีภาพ ดู [การ build โดยไม่มีภาพ](#การ-build-โดยไม่มีภาพ))
 

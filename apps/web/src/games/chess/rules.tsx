@@ -1,4 +1,5 @@
 import { CHESS_PAIRS, type ChessPair, type ChessRules } from '@tangwong/games';
+import { MatchFields, matchLines, matchSummary } from '../board/MatchFields';
 import { type RulesFormProps, Seg } from '../kit';
 import { PAIR_SETS, SET_NAME } from './art';
 
@@ -6,35 +7,19 @@ import { PAIR_SETS, SET_NAME } from './art';
 export const pairLabel = (pair: ChessPair) => `${SET_NAME[PAIR_SETS[pair][0]]}–${SET_NAME[PAIR_SETS[pair][1]]}`;
 
 export const chessLines = (r: ChessRules): [string, string][] => [
-  ['ชนะแมตช์', `ชนะก่อน ${r.target} กระดาน`],
-  ['เวลาต่อตา', `${r.turnSeconds} วินาที`],
+  ...matchLines(r),
   ['สีหมาก', pairLabel(r.pieces)],
   ['ใครเดินก่อน', 'ฝ่ายขาวเดินก่อน สลับสีกันทุกกระดาน'],
   ['เสมอ', 'เสนอเสมอ อับ เดิน 50 ตาไม่กินไม่เดินเบี้ย ตาซ้ำสามครั้ง หรือหมากไม่พอรุกจน'],
 ];
 
-export const chessSummary = (r: ChessRules) => `ชนะก่อน ${r.target} กระดาน · ไม่ใช้ชิป`;
+export const chessSummary = matchSummary;
 
 /** The settings form, and the short rules of chess for anyone who has not played. */
 export function ChessForm({ r, set }: RulesFormProps<ChessRules>) {
   return (
     <>
-      <Seg
-        legend="ชนะแมตช์"
-        hint="ใครชนะครบก่อนได้แมตช์"
-        value={r.target}
-        options={[1, 2, 3, 5]}
-        label={(v) => (v === 1 ? 'กระดานเดียว' : `${v} กระดาน`)}
-        onChange={(v) => set({ target: v })}
-      />
-      <Seg
-        legend="เวลาต่อตา"
-        hint="หมดเวลาแล้วระบบเดินให้ด้วยตาแรกที่เดินได้"
-        value={r.turnSeconds}
-        options={[30, 60, 120, 180]}
-        label={(v) => `${v} วิ`}
-        onChange={(v) => set({ turnSeconds: v })}
-      />
+      <MatchFields r={r} set={set} />
       <Seg
         legend="สีหมาก"
         hint="ตัวแรกคือฝ่ายที่เดินก่อน"

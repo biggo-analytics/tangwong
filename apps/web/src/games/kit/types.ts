@@ -56,9 +56,11 @@ export interface ClientGame<R extends RulesShape = RulesShape> {
   id: string;
   /**
    * Where the game sits on the house map: the action of its game area (GAME_AREAS in art/art.js)
-   * and where your character sits. Null: reachable from the side panel only.
+   * and where your character sits. Null for a shared spot or a game without a map location.
    */
   spot: { act: string; x: number; y: number; dir: Dir } | null;
+  /** Join another game's spot menu by action name, e.g. checkers. */
+  shareSpot?: string;
   /** Side panel text for an empty table. */
   emptyText: string;
   Table: ComponentType<GameTableProps>;

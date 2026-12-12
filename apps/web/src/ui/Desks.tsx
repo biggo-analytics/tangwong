@@ -6,7 +6,6 @@ import {
   deskTableInFront,
   isDeskItem,
   type Member,
-  onDeskTop,
 } from '@tangwong/protocol';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { DECOR_BY_ID, decorPic, loadDecor } from '../art/decor';
@@ -14,6 +13,7 @@ import type { HouseSession } from '../lib/house';
 import type { World } from '../world/engine';
 import { ConfirmButton, Icon } from './common';
 import { DupDelButtons } from './Decorate';
+import { MapCard } from './MapCard';
 
 /** "โต๊ะที่ N": the place of this chair among the office chairs of its room (all of them when it is in no room). */
 export function deskNumber(house: HouseSession, chair: number): number {
@@ -74,10 +74,6 @@ export function DeskCard(props: {
   const deco = house.decor.value;
   const hasTable = !!piece && !!deskTable(piece, deco);
   const no = deskNumber(house, chair);
-  // the card sits by the tap, kept inside the map area
-  const host = document.querySelector('.world')?.getBoundingClientRect();
-  const left = Math.max(8, Math.min((host?.width ?? 800) - 278, props.at.x - (host?.left ?? 0) - 131));
-  const top = Math.max(8, Math.min((host?.height ?? 600) - 220, props.at.y - (host?.top ?? 0) + 14));
   const sit = () => {
     house.send({ t: 'desk.sit', id: chair });
     props.onClose();
@@ -98,7 +94,7 @@ export function DeskCard(props: {
   // the owner may always sit: whoever sits there stands up and gives the chair back
   const canSit = mine || (!ownerOnline && !taken);
   return (
-    <div class="rcard deskcard" data-desk-card={chair} style={{ left: `${left}px`, top: `${top}px` }}>
+    <MapCard at={props.at} class="rcard deskcard" data-desk-card={chair}>
       <div class="rc-line dc-h">
         <b>โต๊ะที่ {no}</b>
         {chip}
@@ -264,7 +260,7 @@ export function DeskCard(props: {
           </div>
         </>
       )}
-    </div>
+    </MapCard>
   );
 }
 

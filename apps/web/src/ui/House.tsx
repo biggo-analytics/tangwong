@@ -3,7 +3,7 @@ import { currentTurn, MEET_ZONE, type MeetView, nextDaily } from '@tangwong/meet
 import type { HouseView, Member, Status, TableSummary, ThrowItem } from '@tangwong/protocol';
 import { EMOTES, isMeetRoomZone, isRoomZone, POKE_GAP_MS, roomVoiceLabel, roomZone } from '@tangwong/protocol';
 import { type ComponentChildren, Fragment } from 'preact';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import * as A from '../art/art.js';
 import { DECOR_BY_ID } from '../art/decor';
 import { gamesAtSpot, installed, installedAtSpot, installedForTable, spotActOf } from '../games';
@@ -11,11 +11,13 @@ import type { TableVoice } from '../games/kit';
 import { ApiError, api, errorText } from '../lib/api';
 import { parseMsgParam } from '../lib/chat-links';
 import { HouseSession } from '../lib/house';
+import { lazyScreen } from '../lib/lazy-screen';
 import { loadLoans, loanText, myLoans, offersFor, owedLine } from '../lib/loans';
-import { LocalMedia } from '../lib/media';
+import { CAN_SHARE_SCREEN, LocalMedia } from '../lib/media';
 import { MusicPlayer } from '../lib/music';
+import { pollWhileVisible } from '../lib/poll';
 import { Mesh } from '../lib/rtc';
-import { forgetHouse, knownHouses, me, mode, navigate, rememberHouse, setMode, toast } from '../lib/store';
+import { forgetHouse, me, mode, navigate, rememberHouse, setMode, toast } from '../lib/store';
 import { fmt, storeGet, storeSet } from '../lib/util';
 import { mountVoiceCheck } from '../lib/voicecheck';
 import { clearDecorUndo, decorResultToast } from '../world/decor-tools';
@@ -25,12 +27,14 @@ import { BoardModal } from './Board';
 import { BoardSetCard } from './BoardSetCard';
 import { BuildPanel } from './BuildRooms';
 import { CallOverlay, CamStage, camPick, ScreenStage } from './Call';
-import { ChatPanel } from './Chat';
-import { ConfirmButton, Icon, Modal, Portrait, Toggle } from './common';
+import { ConfirmButton, Icon, Modal, Portrait } from './common';
 import { type DecorHooks, DecorPanel, DecorToolbar, DecorUndoBar, MoveBar } from './Decorate';
 import { DeskCard, DeskEditPanel, DeskToolbar } from './Desks';
-import { GAME_INFO, GamesModal } from './Games';
+import { GamesModal } from './Games';
+import { BreakModal, HelpModal } from './HouseHelp';
+import { HouseTitle, ManageMenu } from './HouseTools';
 import { LeagueModal } from './League';
+import { MapCard } from './MapCard';
 import { MeetBoardPanel, MeetCard, MeetingHud, MeetingRoom, type MeetMode, type MeetTab } from './Meeting';
 import { InviteModal, MembersModal } from './Members';
 import { MusicCard, MusicHost, MusicPanel } from './Music';
@@ -51,11 +55,18 @@ import { NextEvent, ScheduleModal } from './Schedule';
 import { SpotPicker } from './SpotPicker';
 import { TableCard, TablePicker, TableRulesModal, TablesModal } from './Tables';
 import { Joystick } from './Touch';
-import { FxBadge, type VoiceAt, VoicePop, voiceAnchor } from './Voice';
+import { FxBadge, VoicePop } from './Voice';
+
+// The map, call and game controls remain usable while chat downloads on first open.
+const ChatPanel = lazyScreen(
+  'แชท',
+  () => import('./Chat').then((m) => m.ChatPanel),
+  (p) => p.onClose(),
+  'panel',
+);
 
 /** The statuses offered in the menu (busy is only kept for older clients). */
 const STATUS_MENU: Status[] = ['free', 'focus', 'lunch', 'meeting', 'away'];
-/** A label above the name clears itself after this long. */
 /** Phones and tablets (touch-first, no hover) freeze pages that are not on screen; computers do not. */
 const dropsInBackground = () =>
   matchMedia('(pointer: coarse) and (hover: none)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -64,6 +75,7 @@ const dropsInBackground = () =>
 const POKE_RING_MS = 12_000;
 /** How long after my poke their "ask to talk" counts as the answer and is accepted at once. */
 const POKE_ANSWER_MS = 120_000;
+/** A label above the name clears itself after this long. */
 const LABEL_TTL = 8 * 3600_000;
 const loadLabel = (): string => {
   const saved = storeGet<{ text: string; until: number } | null>('tw-label', null);
@@ -76,121 +88,39 @@ const ICE_REFRESH_MS = 2 * 3600_000;
 
 type PopName = 'emote' | 'throw' | 'more' | 'voice' | 'bell' | 'status' | null;
 
-/** The house name in the side panel; its owner gets a pencil that swaps it for a small rename form. */
-function HouseTitle({
-  id,
-  name,
-  role,
-  editing,
-}: {
-  id: string;
-  name: string;
-  role: string;
-  editing: { value: boolean };
-}) {
-  const [text, setText] = useState(name);
-  const [busy, setBusy] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (editing.value) input.current?.select();
-  }, [editing.value]);
-  if (!editing.value) {
-    return (
-      <h1>
-        {name}
-        {role === 'owner' && (
-          <button
-            type="button"
-            class="icon-btn side-rename-btn"
-            aria-label="เปลี่ยนชื่อบ้าน"
-            title="เปลี่ยนชื่อบ้าน"
-            onClick={() => {
-              setText(name);
-              editing.value = true;
-            }}
-          >
-            <Icon name="pencil" />
-          </button>
-        )}
-      </h1>
-    );
-  }
-  const clean = text.trim();
-  const save = async (e: Event) => {
-    e.preventDefault();
-    if (busy || !clean || clean === name) return;
-    setBusy(true);
-    try {
-      const r = await api.renameHouse(id, clean);
-      rememberHouse({
-        id,
-        name: r.house.name,
-        role: 'owner',
-        at: knownHouses.value.find((x) => x.id === id)?.at ?? Date.now(),
-      });
-      toast('เปลี่ยนชื่อบ้านแล้ว');
-      editing.value = false;
-    } catch (err) {
-      toast(errorText(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <form class="side-rename" onSubmit={save}>
-      <input
-        id="house-name-edit"
-        ref={input}
-        aria-label="ชื่อบ้าน"
-        value={text}
-        maxLength={40}
-        autoComplete="off"
-        onInput={(e) => setText((e.currentTarget as HTMLInputElement).value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            e.stopPropagation();
-            editing.value = false;
-          }
-        }}
-      />
-      <div class="side-rename-row">
-        <button type="submit" class="btn sm primary" disabled={busy || !clean || clean === name}>
-          บันทึก
-        </button>
-        <button type="button" class="btn sm" onClick={() => (editing.value = false)}>
-          ยกเลิก
-        </button>
-      </div>
-    </form>
-  );
-}
-
 /** Loads the house (joining with an invite when needed), then shows the live house. */
 export function HouseApp({ id, invite }: { id: string; invite: string | null }) {
   const [view, setView] = useState<HouseView | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
+    const uid = me.peek()?.uid;
+    if (!uid) return;
     let alive = true;
+    // An invitation changes membership. Never submit it or apply a result after leaving or switching accounts.
+    const current = () => alive && me.peek()?.uid === uid;
     (async () => {
       let h: HouseView;
+      let joined = false;
       try {
         h = await api.house(id);
       } catch (e) {
+        if (!current()) return;
         if (e instanceof ApiError && e.code === 'not_member' && invite) {
           try {
             h = await api.join(id, invite);
-            toast(`ยินดีต้อนรับเข้าบ้าน ${h.name}`);
+            joined = true;
           } catch (e2) {
-            if (alive) setError(errorText(e2));
+            if (current()) setError(errorText(e2));
             return;
           }
         } else {
           if (e instanceof ApiError && (e.code === 'banned' || e.code === 'no_house')) forgetHouse(id);
-          if (alive) setError(errorText(e));
+          setError(errorText(e));
           return;
         }
       }
-      if (!alive) return;
+      if (!current()) return;
+      if (joined) toast(`ยินดีต้อนรับเข้าบ้าน ${h.name}`);
       rememberHouse({ id: h.id, name: h.name, role: h.role, at: Date.now() });
       if (invite) navigate(`/h/${id}`, true); // keep the invite token out of history and screenshots
       setView(h);
@@ -253,9 +183,6 @@ const roomName = (zone: string) =>
         A.UNDER.name);
 
 type SideTab = 'ห้อง' | 'วงเกม';
-
-/** Mobile browsers have no screen capture; hide the button there. */
-const CAN_SHARE_SCREEN = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
 
 /** The small picture in front of the game name on the tag over a player's head. */
 const GAME_ICON: Record<string, string> = {
@@ -398,10 +325,8 @@ function HouseShell({ view }: { view: HouseView }) {
   /** Your name and look, edited from the status menu without leaving the house. */
   const profileOpen = useSignal(false);
   const pop = useSignal<PopName>(null);
-  /** Where the voice settings open: over the dock button that opened them, or by the side panel's link. */
-  const voiceAt = useSignal<VoiceAt>('side');
-  /** Where the open dock popover sits: centred over the button that opened it (px from the map's left). */
-  const popX = useSignal<number | null>(null);
+  /** Horizontal position relative to the map. CSS keeps the panel inside it through rotation. */
+  const popX = useSignal<string | null>(null);
   const person = useSignal<{ sid: number; x: number; y: number } | null>(null);
   const members = useSignal<Member[]>(view.members);
   const chips = useSignal<number | null>(null);
@@ -442,7 +367,7 @@ function HouseShell({ view }: { view: HouseView }) {
 
   const refreshChips = () =>
     api
-      .bank(view.id)
+      .balance(view.id)
       .then((b) => {
         chips.value = b.balance;
       })
@@ -523,7 +448,6 @@ function HouseShell({ view }: { view: HouseView }) {
     worldRef.current = w;
     setWorld(w);
     w.start();
-    void refreshChips();
     // The relay (TURN) passwords are short-lived. Every new link is made with whatever the mesh holds, so keep it fresh:
     // a long session would otherwise rebuild a dropped link with passwords that ran out hours ago.
     const loadIce = () =>
@@ -536,7 +460,7 @@ function HouseShell({ view }: { view: HouseView }) {
     void loadIce();
     const iceTimer = setInterval(loadIce, ICE_REFRESH_MS);
     const stopCheck = mountVoiceCheck(mesh, media);
-    const chipTimer = setInterval(refreshChips, 30_000);
+    const stopChips = pollWhileVisible(refreshChips, 30_000);
     const unlock = () => mesh.resumeAudio();
     addEventListener('pointerdown', unlock);
     // phones freeze a tab in the background: coming back reconnects at once and brings the mic back
@@ -577,7 +501,7 @@ function HouseShell({ view }: { view: HouseView }) {
     };
     addEventListener('focus', onFocus);
     return () => {
-      clearInterval(chipTimer);
+      stopChips();
       clearInterval(iceTimer);
       stopCheck();
       removeEventListener('focus', onFocus);
@@ -1201,6 +1125,9 @@ function HouseShell({ view }: { view: HouseView }) {
   // the desk card closes on a press anywhere else (capture: before the map opens a card for the new press) or Escape
   useEffect(() => {
     const away = (e: Event) => {
+      if (pop.peek() && !(e.target as Element | null)?.closest?.('.pop, .vpop, .bellpop, .bell, .dock, .side-links')) {
+        pop.value = null;
+      }
       if (deskCard.peek() && !(e.target as Element | null)?.closest?.('.deskcard')) deskCard.value = null;
       if (plateCard.peek() && !(e.target as Element | null)?.closest?.('.platecard')) plateCard.value = null;
       if (setCard.peek() && !(e.target as Element | null)?.closest?.('.boardcard')) setCard.value = null;
@@ -1317,7 +1244,9 @@ function HouseShell({ view }: { view: HouseView }) {
   const meetingOpen = inMeeting && meetMode.value === 'online';
   const callBig = callOpen.value;
   useEffect(() => {
-    world?.setCovered((tableOpen || callBig || meetingOpen) && !!document.querySelector('.tview, .world > .call'));
+    world?.setCovered(
+      (tableOpen || callBig || meetingOpen) && !!document.querySelector('.tview, .screen-loading, .world > .call'),
+    );
   }, [world, tableOpen, callBig, meetingOpen]);
   /** What the pop-out mini window shows: my mic, who is here, the house name. */
   const pipProps = () => ({ house, media, mesh, self, houseName: house.house.value?.name ?? view.name });
@@ -1448,6 +1377,7 @@ function HouseShell({ view }: { view: HouseView }) {
         class="person-btn"
         onClick={(ev) => {
           const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+          sideOpen.value = false;
           person.value = { sid: e.sid, x: r.right, y: r.top };
         }}
       >
@@ -1658,6 +1588,7 @@ function HouseShell({ view }: { view: HouseView }) {
         house.chatOpen = true;
       }
       if (e.code === 'Escape') {
+        sideOpen.value = false;
         pop.value = null;
         person.value = null;
       }
@@ -1681,15 +1612,57 @@ function HouseShell({ view }: { view: HouseView }) {
       pop.value = null;
       return;
     }
-    const b = (ev.currentTarget as HTMLElement).getBoundingClientRect();
-    const host = (ev.currentTarget as HTMLElement).closest('.world')?.getBoundingClientRect();
-    if (host) {
-      const half = name === 'more' || name === 'status' ? 155 : 120;
-      popX.value = Math.min(Math.max(b.left + b.width / 2 - host.left, half + 8), host.width - half - 8);
-    } else popX.value = null;
+    const button = ev.currentTarget as HTMLElement;
+    const b = button.getBoundingClientRect();
+    const host = button.closest('.world')?.getBoundingClientRect();
+    popX.value = host?.width ? `${((b.left + b.width / 2 - host.left) / host.width) * 100}%` : null;
     pop.value = name;
   };
-  const popLeft = (fallback: string) => (popX.value === null ? fallback : `${popX.value}px`);
+  const popStyle = { '--anchor': popX.value ?? '50%' };
+
+  // The same actions move into “อื่น ๆ” on maps too narrow for a full toolbar.
+  const extraActions = () => (
+    <>
+      <button
+        type="button"
+        class={`dk ${focus.value ? 'on focus' : ''}`}
+        aria-label="โฟกัส: ไม่ได้ยินเสียงคนรอบตัว"
+        aria-pressed={focus.value}
+        title="โฟกัส: ไม่ได้ยินเสียงคนรอบตัว และขึ้นสถานะอย่าเพิ่งกวน"
+        onClick={() => {
+          setFocus(!focus.value);
+          pop.value = null;
+        }}
+      >
+        <Icon name={focus.value ? 'headOff' : 'head'} />
+        <small>{focus.value ? 'กำลังโฟกัส' : 'โฟกัส'}</small>
+      </button>
+      {CAN_SHARE_SCREEN && (
+        <button
+          type="button"
+          class={`dk share ${media.share.value ? 'on' : ''}`}
+          aria-label="แชร์จอ"
+          aria-pressed={media.share.value}
+          onClick={() => {
+            pop.value = null;
+            void media.setShare(!media.share.value);
+          }}
+        >
+          <Icon name="screen" />
+          <small>{media.share.value ? 'หยุดแชร์' : 'แชร์จอ'}</small>
+        </button>
+      )}
+      <span class="dsep" />
+      <button type="button" class="dk" aria-label="ปาของ" onClick={(ev) => openPop('throw', ev)}>
+        <Icon name="egg" />
+        <small>ปาของ</small>
+      </button>
+      <button type="button" class="dk" aria-label="ความรู้สึก" onClick={(ev) => openPop('emote', ev)}>
+        <Icon name="smile" />
+        <small>ความรู้สึก</small>
+      </button>
+    </>
+  );
 
   const throwItem = (item: ThrowItem, sid?: number) => {
     pop.value = null;
@@ -1986,7 +1959,8 @@ function HouseShell({ view }: { view: HouseView }) {
             <button
               type="button"
               onClick={() => {
-                voiceAt.value = 'side';
+                sideOpen.value = false;
+                popX.value = null;
                 pop.value = pop.value === 'voice' ? null : 'voice';
               }}
             >
@@ -2329,7 +2303,7 @@ function HouseShell({ view }: { view: HouseView }) {
           />
         )}
         {pop.value === 'emote' && (
-          <div class="pop px emopop" style={{ left: popLeft('52%') }}>
+          <div class="pop px emopop" style={popStyle}>
             <div class="line">
               {EMOTES.map((e) => (
                 <button
@@ -2355,7 +2329,7 @@ function HouseShell({ view }: { view: HouseView }) {
           </div>
         )}
         {pop.value === 'throw' && (
-          <div class="pop px" style={{ left: popLeft('45%') }}>
+          <div class="pop px" style={popStyle}>
             {(Object.keys(ITEMS) as ThrowItem[]).map((k) => (
               <button type="button" key={k} onClick={() => throwItem(k)}>
                 <Icon name={k} />
@@ -2365,7 +2339,7 @@ function HouseShell({ view }: { view: HouseView }) {
           </div>
         )}
         {pop.value === 'status' && (
-          <div class="pop px list statuspop" style={{ left: popLeft('12%') }}>
+          <div class="pop px list statuspop" style={popStyle}>
             <h3>ตั้งสถานะ</h3>
             {STATUS_MENU.map((s) => (
               <button
@@ -2433,7 +2407,8 @@ function HouseShell({ view }: { view: HouseView }) {
           </div>
         )}
         {pop.value === 'more' && (
-          <div class="pop px list" style={{ left: popLeft('88%') }}>
+          <div class="pop px list" style={popStyle}>
+            <div class="pop-extra">{extraActions()}</div>
             <button
               type="button"
               onClick={() => {
@@ -2526,7 +2501,7 @@ function HouseShell({ view }: { view: HouseView }) {
           </div>
         )}
         {pop.value === 'voice' && (
-          <VoicePop media={media} world={world} at={voiceAt.value} onClose={() => (pop.value = null)} />
+          <VoicePop media={media} world={world} anchor={popX.value} onClose={() => (pop.value = null)} />
         )}
         {pop.value === 'bell' && (
           <div class="bellpop px">
@@ -2568,6 +2543,7 @@ function HouseShell({ view }: { view: HouseView }) {
           <button
             type="button"
             class="dk status"
+            aria-expanded={pop.value === 'status'}
             aria-label={`สถานะ: ${STATUS_TEXT[shownStatus.value]}`}
             onClick={(ev) => openPop('status', ev)}
           >
@@ -2591,15 +2567,7 @@ function HouseShell({ view }: { view: HouseView }) {
             <Icon name={media.mic.value ? 'mic' : 'micOff'} />
             <small>{media.mic.value ? (media.pushToTalk.value ? 'กดค้าง Space' : 'ไมค์') : 'ปิดไมค์'}</small>
           </button>
-          <button
-            type="button"
-            class="dk-caret"
-            aria-label="ตั้งค่าเสียง"
-            onClick={(e) => {
-              voiceAt.value = voiceAnchor(e.currentTarget);
-              pop.value = pop.value === 'voice' ? null : 'voice';
-            }}
-          >
+          <button type="button" class="dk-caret" aria-label="ตั้งค่าเสียง" onClick={(e) => openPop('voice', e)}>
             <Icon name="down" />
           </button>
           <button
@@ -2612,38 +2580,7 @@ function HouseShell({ view }: { view: HouseView }) {
             <Icon name={media.cam.value ? 'cam' : 'camOff'} />
             <small>{media.cam.value ? 'กล้อง' : 'ปิดกล้อง'}</small>
           </button>
-          <button
-            type="button"
-            class={`dk ${focus.value ? 'on focus' : ''}`}
-            aria-label="โฟกัส: ไม่ได้ยินเสียงคนรอบตัว"
-            aria-pressed={focus.value}
-            title="โฟกัส: ไม่ได้ยินเสียงคนรอบตัว และขึ้นสถานะอย่าเพิ่งกวน"
-            onClick={() => setFocus(!focus.value)}
-          >
-            <Icon name={focus.value ? 'headOff' : 'head'} />
-            <small>{focus.value ? 'กำลังโฟกัส' : 'โฟกัส'}</small>
-          </button>
-          {CAN_SHARE_SCREEN && (
-            <button
-              type="button"
-              class={`dk share ${media.share.value ? 'on' : ''}`}
-              aria-label="แชร์จอ"
-              aria-pressed={media.share.value}
-              onClick={() => void media.setShare(!media.share.value)}
-            >
-              <Icon name="screen" />
-              <small>{media.share.value ? 'หยุดแชร์' : 'แชร์จอ'}</small>
-            </button>
-          )}
-          <span class="dsep" />
-          <button type="button" class="dk" aria-label="ปาของ" onClick={(ev) => openPop('throw', ev)}>
-            <Icon name="egg" />
-            <small>ปาของ</small>
-          </button>
-          <button type="button" class="dk" aria-label="ความรู้สึก" onClick={(ev) => openPop('emote', ev)}>
-            <Icon name="smile" />
-            <small>ความรู้สึก</small>
-          </button>
+          <div class="dock-extra">{extraActions()}</div>
           <button type="button" class="dk accent" aria-label="ตั้งวง" onClick={() => (modal.value = 'games')}>
             <Icon name="cards" />
             <small>ตั้งวง</small>
@@ -2664,6 +2601,7 @@ function HouseShell({ view }: { view: HouseView }) {
             class="dk"
             aria-label={house.unread.value > 0 ? `แชท (${house.unread.value} ข้อความใหม่)` : 'แชท'}
             onClick={() => {
+              pop.value = null;
               chatOpen.value = !chatOpen.value;
               house.chatOpen = chatOpen.value;
             }}
@@ -2672,7 +2610,13 @@ function HouseShell({ view }: { view: HouseView }) {
             <small>แชท</small>
             {house.unread.value > 0 && <i class="nbadge">{house.unread.value}</i>}
           </button>
-          <button type="button" class="dk" aria-label="อื่น ๆ" onClick={(ev) => openPop('more', ev)}>
+          <button
+            type="button"
+            class="dk"
+            aria-label="อื่น ๆ"
+            aria-expanded={pop.value === 'more'}
+            onClick={(ev) => openPop('more', ev)}
+          >
             <Icon name="more" />
             <small>อื่น ๆ</small>
           </button>
@@ -2789,17 +2733,18 @@ function HouseShell({ view }: { view: HouseView }) {
         onClose={() => (modal.value = null)}
         onChanged={refreshMembers}
       />
-      <BreakModal
-        open={modal.value === 'break'}
-        onClose={() => (modal.value = null)}
-        onBreak={() => {
-          pickStatus('away');
-          void media.setMic(false);
-          modal.value = null;
-          toast('พักสายตาได้เลย สถานะเปลี่ยนเป็น "ไม่อยู่" แล้ว', 4000);
-        }}
-      />
-      <HelpModal open={modal.value === 'help'} onClose={() => (modal.value = null)} />
+      {modal.value === 'break' && (
+        <BreakModal
+          onClose={() => (modal.value = null)}
+          onBreak={() => {
+            pickStatus('away');
+            void media.setMic(false);
+            modal.value = null;
+            toast('พักสายตาได้เลย สถานะเปลี่ยนเป็น "ไม่อยู่" แล้ว', 4000);
+          }}
+        />
+      )}
+      {modal.value === 'help' && <HelpModal onClose={() => (modal.value = null)} />}
       <MusicPanel music={music} houseId={view.id} />
       <MusicHost music={music} />
     </div>
@@ -2882,32 +2827,6 @@ function PersonMenu(props: {
   onRoles: () => void;
 }) {
   const e = props.house.roster.value.find((p) => p.sid === props.sid);
-  // keep the whole card on screen: above the dock, flipped over the person when there is no room below, scrolling inside if still too tall
-  const card = useRef<HTMLDivElement>(null);
-  const place = () => {
-    const el = card.current;
-    if (!el) return;
-    const dockTop = document.querySelector('.dock')?.getBoundingClientRect().top ?? innerHeight;
-    const limit = Math.min(innerHeight, dockTop - 8);
-    el.style.maxHeight = `${Math.max(120, limit - 16)}px`;
-    const h = el.offsetHeight;
-    let top = props.at.y;
-    if (top + h > limit) top = props.at.y - h - 36 >= 8 ? props.at.y - h - 36 : limit - h;
-    el.style.top = `${Math.max(8, top)}px`;
-    el.style.left = `${Math.max(8, Math.min(props.at.x, innerWidth - el.offsetWidth - 8))}px`;
-  };
-  useLayoutEffect(() => {
-    place();
-    const el = card.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(place);
-    ro.observe(el);
-    addEventListener('resize', place);
-    return () => {
-      ro.disconnect();
-      removeEventListener('resize', place);
-    };
-  }, [props.at.x, props.at.y, props.sid, !!e]);
   if (!e) return null;
   const h = props.house;
   const id = h.id;
@@ -2916,7 +2835,7 @@ function PersonMenu(props: {
   const mayKick = h.can('kick') && e.role !== 'owner' && (asOwner || !h.permsOf(e.uid).has('kick'));
   const owed = owedLine(id, props.house.uid, e.uid);
   return (
-    <div class="ppop px" ref={card} role="dialog" aria-label={`เมนูของ ${e.name}`}>
+    <MapCard at={props.at} beside class="ppop px" role="dialog" aria-label={`เมนูของ ${e.name}`}>
       <header>
         <Portrait pid={pidOf(e.uid)} />
         <div>
@@ -3008,7 +2927,7 @@ function PersonMenu(props: {
           )}
         </div>
       )}
-    </div>
+    </MapCard>
   );
 }
 
@@ -3017,285 +2936,4 @@ function roleLabel(house: HouseSession, uid: string, ownerText: string): string 
   if (uid === house.house.value?.owner) return ownerText;
   const held = house.memberRoles.value[uid] ?? [];
   return house.roleDefs.value.find((r) => held.includes(r.id))?.name ?? '';
-}
-
-function BreakModal({ open, onClose, onBreak }: { open: boolean; onClose: () => void; onBreak: () => void }) {
-  const [every, setEvery] = useState(storeGet<number>('tw-break', 120));
-  return (
-    <Modal open={open} onClose={onClose} icon="coffee" title="พักสายตาหน่อยไหม" size="sm">
-      <div class="breakc">
-        <p>อยู่ในบ้านมาสักพักแล้ว ลุกยืดเส้น ดื่มน้ำ แล้วค่อยกลับมาล้อมวงต่อ</p>
-        <fieldset class="chipset">
-          <legend>เตือนให้พักทุก</legend>
-          {[
-            [60, '1 ชั่วโมง'],
-            [120, '2 ชั่วโมง'],
-            [0, 'ไม่ต้องเตือน'],
-          ].map(([v, name]) => (
-            <button
-              type="button"
-              key={v}
-              aria-pressed={every === v}
-              onClick={() => {
-                setEvery(v as number);
-                storeSet('tw-break', v as number);
-              }}
-            >
-              {name}
-            </button>
-          ))}
-        </fieldset>
-        <div class="breakc-acts">
-          <button type="button" class="btn" onClick={onClose}>
-            เล่นต่อ
-          </button>
-          <button type="button" class="btn primary" onClick={onBreak}>
-            พักสักครู่
-          </button>
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
-const HELP_TABS = [
-  ['start', 'เริ่มต้น', 'compass'],
-  ['talk', 'คุยกัน', 'chat'],
-  ['home', 'บ้านและห้อง', 'door'],
-  ['games', 'เกม', 'cards'],
-] as const;
-type HelpTab = (typeof HELP_TABS)[number][0];
-/** The games in the help, in the order people meet them (names as the games popup shows them). */
-const HELP_GAMES: [id: string, name: string][] = [
-  ['pokdeng', 'ป๊อกเด้ง'],
-  ['dummy', 'ดัมมี่'],
-  ['spy', 'หาสายลับ'],
-  ['drawguess', 'วาดทายคำ'],
-  ['xo', 'โอเอ็กซ์'],
-  ['hos', 'หมากฮอส'],
-  ['chess', 'หมากรุกสากล'],
-  ['makruk', 'หมากรุกไทย'],
-];
-
-function HelpModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  // opens on the tab read last time
-  const [tab, setTabState] = useState<HelpTab>(() => {
-    const t = storeGet<string>('tw-help-tab', 'start');
-    return HELP_TABS.some(([k]) => k === t) ? (t as HelpTab) : 'start';
-  });
-  const setTab = (t: HelpTab) => {
-    setTabState(t);
-    storeSet('tw-help-tab', t);
-  };
-  return (
-    <Modal open={open} onClose={onClose} icon="help" title="วิธีเล่น" size="md">
-      <div class="help">
-        <div class="tabs htabs" role="tablist" aria-label="หัวข้อวิธีเล่น">
-          {HELP_TABS.map(([k, label, icon]) => (
-            <button
-              key={k}
-              type="button"
-              role="tab"
-              aria-label={label}
-              aria-selected={tab === k}
-              onClick={() => setTab(k)}
-            >
-              <Icon name={icon} />
-              <span>{label}</span>
-            </button>
-          ))}
-        </div>
-        {tab === 'start' && (
-          <div role="tabpanel" aria-label="เริ่มต้น">
-            <ul>
-              <li>
-                <b>เดิน</b> WASD หรือลูกศร (กด Shift ค้างเพื่อวิ่ง) หรือคลิกที่พื้น
-              </li>
-              <li>
-                <b>คุยเสียง</b> เปิดไมค์แล้วเดินเข้าใกล้เพื่อน คนที่อยู่ในวงรอบตัวจะได้ยินกัน ยิ่งใกล้ยิ่งดัง
-              </li>
-              <li>
-                <b>ขนาดวงเสียง</b> ปรับได้ที่ "ตั้งค่าเสียง" (สองคน · เล็ก · กลาง · กว้าง) ถ้าวงของใครเล็กกว่า
-                ทั้งสองฝั่งจะได้ยินกันแค่ในวงที่เล็กกว่านั้น
-              </li>
-              <li>
-                <b>สถานะ</b> ตั้งป้ายเหนือชื่อ คนในบ้านเห็น หายเองใน 8 ชั่วโมง · <b>โฟกัส</b> ไม่ต้องได้ยินเสียงคนรอบตัว
-              </li>
-              <li>
-                <b>ปาของ · ความรู้สึก</b> ปุ่มที่แถบล่าง ปาของใส่เพื่อนที่อยู่ใกล้ หรือแสดงความรู้สึกเหนือหัวตัวเอง
-              </li>
-            </ul>
-            <p class="help-keys">
-              <span>
-                <kbd>E</kbd> ใช้ของตรงหน้า
-              </span>
-              <span>
-                <kbd>Enter</kbd> เปิดแชท
-              </span>
-              <span>
-                <kbd>Space</kbd> ค้างเพื่อพูด (โหมดกดค้าง)
-              </span>
-              <span>
-                <kbd>Esc</kbd> ปิดเมนู
-              </span>
-            </p>
-          </div>
-        )}
-        {tab === 'talk' && (
-          <ul role="tabpanel" aria-label="คุยกัน">
-            <li>
-              <b>ห้องประชุม</b> คุยพร้อมกันได้สูงสุด 8 คน คนนอกห้องไม่ได้ยิน มี 2 แบบ: <b>ประชุมออนไลน์</b> จอประชุมเต็มจอ หรือ{' '}
-              <b>นั่งในห้อง</b> นั่งรอบโต๊ะบนแผนที่ (เดินเข้าประตูก็เป็นแบบนี้) สลับได้ตลอด
-            </li>
-            <li>
-              <b>ในห้องประชุม</b> แชร์จอ · ไวท์บอร์ด (กดที่กระดานบนผนัง) · แชทของห้อง · ยกมือ · Daily standup จับเวลาคนละรอบ
-              พร้อมจดวาระและงาน
-            </li>
-            <li>
-              <b>ล็อกห้องประชุม</b> คนในห้องกดล็อกได้ คนข้างนอกต้องเคาะประตูให้คนในห้องเปิด ออกกันหมดแล้วปลดล็อกเอง
-            </li>
-            <li>
-              <b>คอลรวม</b> ทุกคนที่กดเข้าคอลได้ยินกันทั้งบ้าน ไม่ว่าจะอยู่ตรงไหน
-            </li>
-            <li>
-              <b>คุยส่วนตัว</b> กดที่เพื่อนแล้วเลือก "คุยกับคนนี้" พอเขารับ คนอื่นจะไม่ได้ยิน
-            </li>
-            <li>
-              <b>แชท</b> กด Enter เปิด คุยทั้งบ้านหรือส่งข้อความส่วนตัว ตอบกลับเป็นเธรด แนบไฟล์ และค้นหาข้อความเก่าได้
-            </li>
-            {PIP_SUPPORTED && (
-              <li>
-                <b>หน้าต่างลอย</b> เปิดไมค์อยู่แล้วสลับไปแท็บอื่น จะมีหน้าต่างเล็กลอยให้เห็นคนที่คุยด้วย กดปิดไมค์ได้ (เปิดเองได้ที่เมนู "อื่น ๆ")
-              </li>
-            )}
-            <li>
-              <b>เพลงในบ้าน</b> ทุกคนใช้คิวเพลงเดียวกัน กด "ฟังด้วย" เพื่อฟังพร้อมกัน วางลิงก์ YouTube หรือพิมพ์ค้นหาเพื่อเพิ่มเพลง
-              ตอนพูดเสียงเพลงจะเบาลงให้เอง
-            </li>
-          </ul>
-        )}
-        {tab === 'home' && (
-          <ul role="tabpanel" aria-label="บ้านและห้อง">
-            <li>
-              <b>ห้องส่วนตัว</b> กด "จองห้องนี้" ที่ห้องว่างในแถบข้าง ได้คนละ 1 ห้อง แต่งห้องตัวเองได้ และยกห้องให้คนอื่นได้ (เขาต้องกดรับก่อน)
-            </li>
-            <li>
-              <b>ล็อกห้อง · เคาะประตู</b> เจ้าของล็อกห้องได้ คนข้างนอกจะไม่ได้ยินและเข้าไม่ได้ ต้องเคาะประตู
-            </li>
-            <li>
-              <b>จัดการบ้าน</b> ปุ่ม "จัดการ" ข้างหัว "ห้อง" สำหรับคนที่มีสิทธิ์: แต่งบ้าน (วางของ ย้ายของ) · สร้างห้อง (ตั้งห้องใหม่ ปรับขนาด) ·
-              จัดวง (เพิ่ม ลบ ตั้งกติกาวงเกม)
-            </li>
-            <li>
-              <b>แถบซ้าย</b> นัดวง (นัดเวลาเล่นหรือประชุม) · ลีก (อันดับและรับชิปรายวัน) · บอร์ด (แปะโน้ต วาดเล่น วาดทายคำ แชร์ไฟล์) ·
-              ประชุม · สมาชิก
-            </li>
-            <li>
-              <b>ชวนเพื่อน</b> ปุ่ม "ชวน" มุมบนของแถบข้าง หรือเมนู "อื่น ๆ" ได้ลิงก์ไปส่งให้เพื่อน
-            </li>
-          </ul>
-        )}
-        {tab === 'games' && (
-          <div role="tabpanel" aria-label="เกม">
-            <ul>
-              <li>
-                <b>ตั้งวง</b> เดินไปที่เสื่อแล้วกด E หรือกดปุ่ม "ตั้งวง" ชวนเพื่อนนั่ง หรือเติมบอท 3 ระดับ (เจ้าของบ้านตั้งวงให้เล่นกับคนเท่านั้นได้)
-              </li>
-              <li>
-                <b>ชิป</b> รับเงินเดือนวันละ 200 ชิปที่หน้า "ลีก" ชิปไม่มีมูลค่าเป็นเงินและแลกเป็นเงินไม่ได้
-              </li>
-              <li>
-                <b>ความยุติธรรม</b> ระบบล็อกลำดับไพ่ด้วย SHA-256 ก่อนให้ผู้เล่นตัดไพ่ จบตาแล้วตรวจได้ที่ปุ่มโล่
-              </li>
-            </ul>
-            <h3 class="help-sub">เกมในบ้าน</h3>
-            <div class="help-games">
-              {HELP_GAMES.map(([id, name]) => {
-                const info = GAME_INFO[id];
-                return (
-                  <div key={id} class="help-game">
-                    <b>{name}</b>
-                    {info && (
-                      <>
-                        <span>{info.how}</span>
-                        <small>{info.pills.join(' · ')}</small>
-                      </>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-            <p class="help-more">กติกาละเอียดของแต่ละเกม เช่น ลำดับไพ่ป๊อกเด้ง ดูได้ในหน้าเกมตอนนั่งเล่น</p>
-          </div>
-        )}
-      </div>
-    </Modal>
-  );
-}
-
-type ManageAct = { icon: string; label: string; hint: string; run: () => void };
-
-/**
- * The owner's tools beside the "ห้อง" heading. One "จัดการ" button with a menu, so the heading never grows wider than
- * the side panel (three buttons there overflowed it once a scrollbar took its width). With only one tool allowed, that
- * tool is the button itself.
- */
-function ManageMenu({ acts: all }: { acts: (ManageAct | false)[] }) {
-  const acts = all.filter((a): a is ManageAct => !!a);
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('pointerdown', away);
-    document.addEventListener('keydown', esc);
-    return () => {
-      document.removeEventListener('pointerdown', away);
-      document.removeEventListener('keydown', esc);
-    };
-  }, [open]);
-  if (!acts.length) return null;
-  const only = acts.length === 1 ? acts[0] : undefined;
-  if (only)
-    return (
-      <button type="button" class="btn xs" onClick={only.run}>
-        <Icon name={only.icon} />
-        {only.label}
-      </button>
-    );
-  return (
-    <span class="side-acts" ref={box}>
-      <button type="button" class="btn xs" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <Icon name="gear" />
-        จัดการ ▾
-      </button>
-      {open && (
-        <div class="side-menu prow-menu" role="menu" aria-label="จัดการบ้าน">
-          {acts.map((a) => (
-            <button
-              key={a.label}
-              type="button"
-              class="pm-it"
-              role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                a.run();
-              }}
-            >
-              <Icon name={a.icon} />
-              <span>
-                {a.label}
-                <small>{a.hint}</small>
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
-    </span>
-  );
 }

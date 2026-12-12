@@ -3,6 +3,7 @@
 //
 //   pnpm art                 copy app/** of tangwong-art (at the commit pinned in art.lock) to the same paths here
 //   pnpm art --check         only verify every file is present and art.manifest lists them all; exit 1 if not
+//   pnpm art --release       offline check of a clean pinned checkout, installed bytes and manifest before a deploy
 //   pnpm art --update        pin art.lock to the current tangwong-art main, then copy and rewrite art.manifest
 //   pnpm art --manifest      rewrite art.manifest from tangwong-art at the commit in art.lock, then copy
 //   pnpm art --placeholders  needs no access: draw a plain image of the right size for each file in art.manifest that
@@ -23,7 +24,8 @@ const lockFile = path.join(root, 'art.lock');
 const manifestFile = path.join(root, 'art.manifest');
 const repoUrl = process.env.TANGWONG_ART_REPO || 'https://github.com/biggo-analytics/tangwong-art.git';
 const args = new Set(process.argv.slice(2));
-const check = args.has('--check');
+const release = args.has('--release');
+const check = release || args.has('--check');
 const update = args.has('--update');
 const writeManifest = update || args.has('--manifest');
 const placeholders = args.has('--placeholders');
@@ -33,6 +35,8 @@ const fail = (msg) => {
   console.error(`art: ${msg}`);
   process.exit(1);
 };
+
+if (release && args.size !== 1) fail('--release cannot be combined with other options');
 
 // Only images come from tangwong-art: anything else there (a script, package.json, a workflow) is never copied, so
 // write access to the art repository can't change the code that CI builds and deploys.
@@ -181,8 +185,17 @@ const sha = readLock();
 if (!sha) fail('art.lock is missing. Run: pnpm art --update');
 
 function sourceDir() {
+  const dir = path.resolve(process.env.TANGWONG_ART_DIR || path.join(root, '.art-cache', 'tangwong-art'));
+  if (release) {
+    // Never fetch, update a checkout or replace files during release verification.
+    if (!fs.existsSync(path.join(dir, '.git')) || !fs.existsSync(path.join(dir, 'app')))
+      fail('a local tangwong-art checkout is required for release. Run: pnpm art');
+    if (git(dir, 'rev-parse', 'HEAD') !== sha) fail('tangwong-art HEAD does not match art.lock');
+    if (git(dir, 'status', '--porcelain', '--untracked-files=all', '--ignored', '--', 'app'))
+      fail('tangwong-art app/ must be clean for release');
+    return dir;
+  }
   if (process.env.TANGWONG_ART_DIR) {
-    const dir = path.resolve(process.env.TANGWONG_ART_DIR);
     if (!fs.existsSync(path.join(dir, 'app'))) fail(`TANGWONG_ART_DIR=${dir} has no app/ folder`);
     let head = '';
     try {
@@ -192,7 +205,6 @@ function sourceDir() {
       console.warn(`art: warning: ${dir} is at ${head.slice(0, 8)}, art.lock pins ${sha.slice(0, 8)}`);
     return dir;
   }
-  const dir = path.join(root, '.art-cache', 'tangwong-art');
   fs.mkdirSync(dir, { recursive: true });
   if (!fs.existsSync(path.join(dir, '.git'))) {
     git(dir, 'init', '-q');
@@ -223,7 +235,7 @@ function* walk(dir) {
   }
 }
 
-const tracked = trackedFiles();
+const tracked = check ? null : trackedFiles();
 const src = path.join(sourceDir(), 'app');
 let copied = 0;
 let unchanged = 0;
@@ -242,12 +254,16 @@ for (const from of walk(src)) {
   if (size) listed.push(`${rel} ${size.w} ${size.h}`);
   else console.warn(`art: ${rel} is not a PNG, so art.manifest leaves it out and it gets no placeholder`);
   const exists = fs.existsSync(to);
-  if (check) {
+  if (check && !release) {
     if (!exists) missing.push(rel);
     continue;
   }
   if (exists && fs.statSync(to).size === fs.statSync(from).size && fs.readFileSync(to).equals(fs.readFileSync(from))) {
     unchanged++;
+    continue;
+  }
+  if (release) {
+    missing.push(rel);
     continue;
   }
   if (tracked.has(rel)) {
@@ -268,9 +284,13 @@ if (writeManifest && manifest !== manifestNow) {
 }
 
 if (check) {
+  if (release && !listed.length) fail('no PNG images in the pinned checkout');
   let ok = true;
   if (missing.length) {
-    console.error(`art: ${missing.length} file(s) missing. Run: pnpm art\n${missing.map((m) => `  ${m}`).join('\n')}`);
+    const reason = release ? 'missing or different from the pinned art' : 'missing';
+    console.error(
+      `art: ${missing.length} file(s) ${reason}. Run: pnpm art\n${missing.map((m) => `  ${m}`).join('\n')}`,
+    );
     ok = false;
   }
   if (manifest !== manifestNow) {

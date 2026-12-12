@@ -2,7 +2,6 @@
 import type { LayeredLook } from '@tangwong/protocol';
 import { lzUrls } from './chars';
 
-const loaded = new Map<string, HTMLImageElement>();
 const pending = new Map<string, Promise<HTMLImageElement | null>>();
 
 function load(url: string): Promise<HTMLImageElement | null> {
@@ -10,10 +9,7 @@ function load(url: string): Promise<HTMLImageElement | null> {
   if (!p) {
     p = new Promise((ok) => {
       const im = new Image();
-      im.onload = () => {
-        loaded.set(url, im);
-        ok(im);
-      };
+      im.onload = () => ok(im);
       im.onerror = () => ok(null);
       im.src = url;
     });
@@ -27,17 +23,6 @@ export async function lzImages(lz: LayeredLook): Promise<HTMLImageElement[]> {
   const urls = lzUrls(lz) ?? [];
   const ims = await Promise.all(urls.map(load));
   return ims.filter((i): i is HTMLImageElement => !!i);
-}
-
-/** Same, but only if every part is already loaded (otherwise starts loading and returns null). */
-export function lzImagesNow(lz: LayeredLook): HTMLImageElement[] | null {
-  const urls = lzUrls(lz) ?? [];
-  const ims = urls.map((u) => loaded.get(u));
-  if (ims.some((i) => !i)) {
-    for (const u of urls) void load(u);
-    return null;
-  }
-  return ims as HTMLImageElement[];
 }
 
 /** Whole-number crops of the 16x32 frame: [width, height, x offset, y offset, zoom]. */

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 
 const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist');
 const read = (f) => fs.readFileSync(path.join(dist, f));
@@ -10,6 +11,41 @@ const pngSize = (buf) => {
   assert.deepEqual([...buf.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
   return [buf.readUInt32BE(16), buf.readUInt32BE(20)];
 };
+
+test('the first page and the full client stay within their compressed transfer budgets', () => {
+  const html = read('index.html').toString();
+  let total = 0;
+  let entry = 0;
+  for (const name of fs.readdirSync(path.join(dist, 'assets'))) {
+    if (!/\.(js|css)$/.test(name)) continue;
+    const bytes = gzipSync(read(`assets/${name}`)).length;
+    total += bytes;
+    if (html.includes(`/assets/${name}`)) entry += bytes;
+  }
+  assert.ok(entry > 0 && entry <= 180 * 1024, `entry JS + CSS gzip: ${entry} bytes`);
+  assert.ok(total <= 450 * 1024, `total JS + CSS gzip: ${total} bytes`);
+});
+
+test('the public client ships no source maps or source map references', () => {
+  const files = fs.readdirSync(dist, { recursive: true });
+  assert.deepEqual(
+    files.filter((f) => f.endsWith('.map')),
+    [],
+  );
+  for (const file of files.filter((f) => /\.(?:js|css)$/.test(f))) {
+    assert.doesNotMatch(read(file).toString(), /[#@]\s*sourceMappingURL=/, file);
+  }
+  assert.ok(read('.assetsignore').toString().split('\n').includes('**/*.map'));
+});
+
+test('the viewport keeps safe area support and leaves keyboard resizing to the visual viewport', () => {
+  const html = read('index.html').toString();
+  const viewport = html.match(/<meta name="viewport" content="([^"]+)"/)?.[1];
+  assert.ok(viewport);
+  assert.match(viewport, /width=device-width/);
+  assert.match(viewport, /viewport-fit=cover/);
+  assert.doesNotMatch(viewport, /interactive-widget/, 'WebKit reports unsupported viewport keys as console errors');
+});
 
 test('manifest meets Chrome installability requirements', () => {
   const m = JSON.parse(read('manifest.webmanifest'));
@@ -31,7 +67,7 @@ test('index links the manifest, loads the app bundle that registers the service 
   assert.match(html, /<link rel="manifest" href="\/manifest.webmanifest">/);
   assert.match(html, /<title>ตั้งวง<\/title>/);
   assert.match(html, /<script type="module" crossorigin src="\/assets\/index-[\w-]+\.js"><\/script>/);
-  const js = fs.readdirSync(path.join(dist, 'assets')).find((f) => f.endsWith('.js'));
+  const js = html.match(/src="\/assets\/(index-[\w-]+\.js)"/)[1];
   const bundle = read(`assets/${js}`).toString();
   assert.match(bundle, /serviceWorker/);
   assert.match(bundle, /beforeinstallprompt/);
@@ -43,6 +79,12 @@ test('service worker is versioned, caches the shell and never caches the API', (
   assert.doesNotMatch(sw, /__BUILD_VERSION__/);
   assert.match(sw, /startsWith\('\/api\/'\)/);
   for (const f of ['/offline.html', '/icons/icon-192.png', '/manifest.webmanifest']) assert.ok(sw.includes(`"${f}"`));
+  const html = read('index.html').toString();
+  const entry = [...html.matchAll(/\/assets\/[\w.-]+\.(?:js|css)/g)].map(([url]) => url);
+  for (const url of entry) assert.ok(sw.includes(JSON.stringify(url)), url);
+  const house = fs.readdirSync(path.join(dist, 'assets')).find((f) => /^House-[\w-]+\.js$/.test(f));
+  assert.ok(house, 'house code must remain a lazy chunk');
+  assert.ok(!html.includes(house) && !sw.includes(house), 'do not fetch the house during onboarding');
   assert.match(sw, /"\/assets\/index-[\w-]+\.js"/, 'precaches the hashed bundle');
   assert.ok(read('offline.html').toString().includes('ออฟไลน์'));
   pngSize(read('icons/apple-touch-icon.png'));

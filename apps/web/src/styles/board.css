@@ -17,18 +17,18 @@
   box-shadow: var(--shadow);
   background: #d9a66a;
 }
-.bk-stage.side {
+.bk-stage.bk-floating {
   justify-content: center;
 }
-.bk-stage.side .bk-top,
-.bk-stage.side .bk-bot {
+.bk-stage.bk-floating .bk-top,
+.bk-stage.bk-floating .bk-bot {
   position: absolute;
 }
-.bk-stage.side .bk-top {
+.bk-stage.bk-floating .bk-top {
   left: 15px;
   top: 20px;
 }
-.bk-stage.side .bk-bot {
+.bk-stage.bk-floating .bk-bot {
   right: 15px;
   bottom: 28px;
 }
@@ -258,6 +258,8 @@
 }
 .bk-acts2 {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 
@@ -501,4 +503,64 @@
 .mk-count[data-kind="piece"] {
   background: #c8372d;
   color: #fff;
+}
+
+/* BoardStage reserves two 140px side columns on wide, short screens. Let the
+   seats wrap inside those columns and leave the whole centre for play. */
+.bk-stage[data-compact] {
+  padding: 10px;
+}
+.bk-stage[data-compact] .bk-mat {
+  margin-top: var(--lift);
+  margin-bottom: calc(var(--k) * 3px);
+}
+.bk-stage[data-compact] .bk-seat {
+  --por: 40px;
+  gap: 6px;
+}
+.bk-stage[data-compact] .bk-side {
+  gap: 2px;
+}
+.bk-stage[data-compact] .bk-seat .plate {
+  min-width: 92px;
+  padding: 2px 6px;
+  line-height: 1.25;
+}
+.bk-stage[data-compact] .ch-tray {
+  min-height: 20px;
+  max-width: 200px;
+}
+.bk-stage[data-compact].bk-floating .bk-top {
+  top: 10px;
+  left: 8px;
+}
+.bk-stage[data-compact].bk-floating .bk-bot {
+  bottom: 10px;
+  right: 8px;
+}
+.bk-stage[data-compact].bk-floating .bk-seat {
+  flex-direction: column;
+  width: 124px;
+}
+.bk-stage[data-compact].bk-floating .bk-side {
+  max-width: 100%;
+  align-items: center;
+}
+.bk-stage[data-compact].bk-floating :is(.ch-tray, .plate, .plate b) {
+  max-width: 100%;
+}
+.bk-stage[data-compact].bk-floating .bk-acts {
+  justify-content: center;
+}
+@media (max-width: 520px), (max-height: 500px) {
+  .bk-foot .bk-status {
+    flex-basis: 120px;
+    font-size: 12px;
+  }
+  .bk-foot .bk-acts2 {
+    gap: 4px;
+  }
+  .bk-foot .btn {
+    padding: 5px 8px;
+  }
 }

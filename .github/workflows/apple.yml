@@ -1,0 +1,54 @@
+name: Apple
+
+# The native clients use the hosted web UI. No art checkout, signing key or production access is needed.
+on:
+  pull_request:
+    paths:
+      - "apps/apple/**"
+      - "scripts/check-apple.py"
+      - ".github/workflows/apple.yml"
+  push:
+    branches: [main]
+    paths:
+      - "apps/apple/**"
+      - "scripts/check-apple.py"
+      - ".github/workflows/apple.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  apple:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify app metadata and shared scheme
+        run: |
+          python3 scripts/check-apple.py
+          xcodebuild -version
+      - name: Build and run macOS tests
+        working-directory: apps/apple
+        run: |
+          xcodebuild -project TangWong.xcodeproj -scheme TangWong -configuration Debug \
+            -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/mac" \
+            CODE_SIGNING_ALLOWED=NO TANGWONG_HOST=apple-ci.invalid build test
+          bundle="$RUNNER_TEMP/mac/Build/Products/Debug/TangWong.app/Contents"
+          test -f "$bundle/Resources/LocalProbe.html"
+          test "$(plutil -extract TangWongHost raw "$bundle/Info.plist")" = apple-ci.invalid
+      - name: Build for iPhone Simulator
+        working-directory: apps/apple
+        run: |
+          xcodebuild -project TangWong.xcodeproj -scheme TangWong -configuration Release \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/ios" \
+            CODE_SIGNING_ALLOWED=NO build
+          bundle="$RUNNER_TEMP/ios/Build/Products/Release-iphonesimulator/TangWong.app"
+          test -f "$bundle/Info.plist"
+          test ! -e "$bundle/LocalProbe.html"

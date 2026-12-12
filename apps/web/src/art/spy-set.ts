@@ -57,7 +57,7 @@ interface SeatDef {
 /** The 8 seats in picture coordinates (x from the left edge, y from the top). */
 function seatDefs(): SeatDef[] {
   const out: SeatDef[] = [];
-  const on = (x: number, base: number, face: SeatFace, w: number, h: number, cx: number) => {
+  const on = (base: number, face: SeatFace, w: number, h: number, cx: number) => {
     const p = seatPose({ x: cx - w / 2, y: base }, { w, h }, face);
     return { x: p.x, y: p.y, dir: p.dir };
   };
@@ -66,7 +66,7 @@ function seatDefs(): SeatDef[] {
     [P.rear, 'up'],
   ] as const)
     for (let k = 0; k < 2; k++) {
-      const s = on(piece.x, piece.base, face, SOFA.w, SOFA.h, piece.x + (k ? 23 : 8));
+      const s = on(piece.base, face, SOFA.w, SOFA.h, piece.x + (k ? 23 : 8));
       out.push({ ...s, box: [piece.x + (k ? 16 : 0), piece.base - SOFA.h, k ? 15 : 16, SOFA.h] });
     }
   for (const [piece, face, dx] of [
@@ -74,7 +74,7 @@ function seatDefs(): SeatDef[] {
     [P.right, 'left', 14],
   ] as const)
     for (let k = 0; k < 2; k++) {
-      const s = on(piece.x, piece.base, face, SIDE.w, SIDE.h, piece.x + dx);
+      const s = on(piece.base, face, SIDE.w, SIDE.h, piece.x + dx);
       // the two sitters on a side sofa overlap: the nearer (lower) one is drawn over the one behind
       out.push({ ...s, y: piece.base - 12 - k * 14, box: [piece.x, piece.base - SIDE.h + (k ? 0 : 20), SIDE.w, 20] });
     }

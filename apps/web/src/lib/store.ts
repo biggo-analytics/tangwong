@@ -1,5 +1,7 @@
 import { signal } from '@preact/signals';
-import type { Me, Role } from '@tangwong/protocol';
+import type { Me } from '@tangwong/protocol';
+import { type KnownHouse, validHouse } from './house-summary';
+import { isAppleApp, isStandalone } from './standalone';
 import { storeGet, storeSet } from './util';
 
 /** undefined while loading the session. */
@@ -39,30 +41,67 @@ export function toast(text: string, ms = 2800) {
 
 // ---- day / night ----
 export type Mode = 'day' | 'night';
-const prefersDark = typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches;
-export const mode = signal<Mode>(storeGet<Mode>('tw-mode', prefersDark ? 'night' : 'day'));
-export function setMode(m: Mode) {
-  mode.value = m;
-  storeSet('tw-mode', m);
-  document.documentElement.dataset.mode = m;
+export type Theme = Mode | 'system';
+const scheme = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
+const saved = storeGet<unknown>('tw-mode', null);
+export const theme = signal<Theme>(saved === 'night' || saved === 'day' ? saved : 'system');
+function resolvedMode(): Mode {
+  const choice = theme.peek();
+  if (choice !== 'system') return choice;
+  return scheme?.matches ? 'night' : 'day';
 }
-document.documentElement.dataset.mode = mode.value;
+export const mode = signal<Mode>(resolvedMode());
+function applyTheme() {
+  mode.value = resolvedMode();
+  document.documentElement.dataset.mode = mode.peek();
+}
+applyTheme();
 
-// ---- houses this browser has visited (the server checks membership on every request) ----
-export interface KnownHouse {
-  id: string;
-  name: string;
-  role: Role;
-  at: number;
+export function watchTheme() {
+  const changed = () => {
+    if (theme.peek() === 'system') applyTheme();
+  };
+  changed();
+  scheme?.addEventListener?.('change', changed);
+  return () => scheme?.removeEventListener?.('change', changed);
 }
-export const knownHouses = signal<KnownHouse[]>(storeGet<KnownHouse[]>('tw-houses', []));
+
+export function setMode(m: Theme) {
+  theme.value = m;
+  storeSet('tw-mode', m);
+  applyTheme();
+}
+
+// ---- account-scoped cache for the Home screen while the directory is loading or offline ----
+export type { KnownHouse };
+export const knownHouses = signal<KnownHouse[]>([]);
+export function clearLegacyHouses() {
+  try {
+    localStorage.removeItem('tw-houses');
+  } catch {
+    // Storage may be disabled. Browser-wide names are never rendered.
+  }
+}
+let housesKey = '';
+me.subscribe((user) => {
+  const key = user ? `tw-houses-${user.uid}` : '';
+  if (key === housesKey) return;
+  // A migration may still be waiting for the network when another tab signs out.
+  if (housesKey) clearLegacyHouses();
+  housesKey = key;
+  const saved = key && storeGet<KnownHouse[]>(key, []);
+  knownHouses.value = Array.isArray(saved) ? saved.slice(0, 20).filter(validHouse) : [];
+});
+
+export function cacheHouses(houses: KnownHouse[]) {
+  knownHouses.value = houses.slice(0, 20);
+  if (housesKey) storeSet(housesKey, knownHouses.value);
+}
 export function rememberHouse(h: KnownHouse) {
-  knownHouses.value = [h, ...knownHouses.value.filter((x) => x.id !== h.id)].slice(0, 20);
-  storeSet('tw-houses', knownHouses.value);
+  cacheHouses([h, ...knownHouses.value.filter((x) => x.id !== h.id)]);
 }
 export function forgetHouse(id: string) {
-  knownHouses.value = knownHouses.value.filter((x) => x.id !== id);
-  storeSet('tw-houses', knownHouses.value);
+  cacheHouses(knownHouses.value.filter((x) => x.id !== id));
 }
 
 // ---- install prompt (Chrome PWA) ----
@@ -71,17 +110,27 @@ interface InstallEvent extends Event {
   userChoice: Promise<{ outcome: string }>;
 }
 export const installPrompt = signal<InstallEvent | null>(null);
+export const installed = signal(isAppleApp() || isStandalone());
 addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
+  if (isAppleApp() || isStandalone()) return;
+  installed.value = false;
   installPrompt.value = e as InstallEvent;
 });
 addEventListener('appinstalled', () => {
+  installed.value = true;
   installPrompt.value = null;
 });
 export async function installApp() {
-  const p = installPrompt.value;
-  if (!p) return;
-  await p.prompt();
-  await p.userChoice.catch(() => undefined);
+  const p = installPrompt.peek();
+  if (!p) return false;
+  // A prompt can be consumed once. A replacement event may arrive while it is pending.
   installPrompt.value = null;
+  try {
+    await p.prompt();
+    if ((await p.userChoice).outcome === 'accepted' && !installPrompt.peek()) installed.value = true;
+    return true;
+  } catch {
+    return false;
+  }
 }

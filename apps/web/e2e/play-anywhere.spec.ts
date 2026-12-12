@@ -14,6 +14,7 @@ test('เข้าวง from the spawn point opens the game without moving; a f
   const { a, b } = await twoInHouse(browser, errors, 'บ้านเล่นที่ไหนก็ได้');
   const cv = a.locator('#wc');
   const cvB = b.locator('#wc');
+  await expect(cv).toHaveAttribute('data-me', /,/);
   const before = await cv.getAttribute('data-me');
 
   await gamesTab(a); // the tables are listed in the วงเกม tab of the side panel (#39)

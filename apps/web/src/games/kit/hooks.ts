@@ -1,5 +1,5 @@
 import { gameOfTable, type RulesShape } from '@tangwong/games';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useReducer, useRef } from 'preact/hooks';
 import { toast } from '../../lib/store';
 import { GameConnection } from '../../lib/table';
 import { changeText } from '../../lib/tables';
@@ -43,13 +43,17 @@ export function useTableConnection<V, Out extends { t: string }>(
   return conn;
 }
 
-/** The current time, refreshed every `ms` (for turn timers). */
-export function useNow(ms = 250): number {
-  const [now, setNow] = useState(Date.now());
+/** Wake only when the displayed second changes. Recompute from the deadline after a delayed frame or a sleeping tab. */
+export function useTurnClock(deadline: number | null | undefined): number {
+  const [, tick] = useReducer((n: number) => n + 1, 0);
+  const now = Date.now();
+  const remaining = deadline ? deadline - now : 0;
+  const next = remaining > 0 ? now + (remaining % 1000 || 1000) : null;
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), ms);
-    return () => clearInterval(t);
-  }, [ms]);
+    if (next === null) return;
+    const timer = setTimeout(tick, Math.max(0, next - Date.now()));
+    return () => clearTimeout(timer);
+  }, [next]);
   return now;
 }
 
@@ -66,8 +70,8 @@ export function useRulesNotice<R extends RulesShape>(
   next: R | null | undefined,
   lines: (r: R) => [string, string][],
 ) {
-  const rulesKey = rules ? JSON.stringify(rules) : '';
-  const nextKey = next ? JSON.stringify(next) : '';
+  const rulesKey = useMemo(() => (rules ? JSON.stringify(rules) : ''), [rules]);
+  const nextKey = useMemo(() => (next ? JSON.stringify(next) : ''), [next]);
   const shown = useRef<string | null>(null);
   useEffect(() => {
     if (!rules) return;

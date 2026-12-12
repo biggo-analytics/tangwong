@@ -113,17 +113,17 @@ A table id is `<prefix>-<n>` from the registry in `packages/games/src/registry.t
 
 ## Worker and HTTP API
 
-The code is in `apps/worker/src/index.ts`. Every request under `/api/*` passes through the same middleware, in this order.
+`apps/worker/src/index.ts` mounts feature routers. `http.ts` applies the same checks to every `/api/*` route.
 
-1. Check that the `SESSION_SECRET` secret is set and at least 32 characters long. If not, the answer is `500 server_misconfigured`.
-2. Check the `Origin` of state-changing requests and of WebSocket upgrades. It must be the site's own origin or listed in `ALLOWED_ORIGINS` (protection against CSRF and cross-site WebSocket hijacking).
-3. State-changing requests must be `application/json`, except file uploads, which must be `application/octet-stream`.
-4. Limit the body size: JSON 8 KB, the LINE webhook 64 KB, files `MAX_FILE_BYTES` (10 MB).
-5. Read the `tw_session` cookie, signed with HMAC-SHA256 (`apps/worker/src/auth.ts`).
-6. Add `Cache-Control: no-store`, `X-Content-Type-Options` and `Referrer-Policy` to every answer that is not a WebSocket.
+1. Reject invalid signing secrets and public test configurations with `500 server_misconfigured`.
+2. Require an exact allowed origin for WebSocket upgrades. Check the origin of writes and reject cross-site writes without it.
+3. Require JSON for writes and binary data for file uploads.
+4. Verify the signed `tw_session` cookie and reject unauthenticated uploads before reading their data.
+5. Cap JSON at 8 KB, LINE webhooks at 64 KB and files at `MAX_FILE_BYTES` (10 MB).
+6. Set `nosniff` and a referrer policy on HTTP responses. Default to `no-store`. File downloads require private revalidation.
 
-Most endpoints that write call `limit()`, which uses the Workers Rate Limiting binding `LIMITER` (30 requests per 60 seconds, per user and per endpoint group).
-The Worker makes the first permission check before it calls a DO: `member()` checks for a member who is not banned, `needs(c, perm)` checks for the owner or a member whose roles give that permission, and `ownerOnly()` checks for the owner.
+Most writes and WebSocket upgrades use `LIMITER` (30 requests per 60 seconds per user or IP and endpoint group).
+`access.ts` provides `member(c)`, `member(c, { permission })` and `ownerOnly(c)`. SpaceDO checks a member's current role and requested permissions together.
 The DO makes the finer checks with `can(uid, perm)`, for example that someone who is not the owner may remove only people whose permissions are within their own ([ADR 0023](../adr/0023-house-roles-and-permissions.md)).
 
 | Group      | Path                                                                                                                                                                                                                                     | Notes                                                                                                                        |
@@ -218,7 +218,7 @@ sequenceDiagram
   W-->>B: 403 not_member
   B->>W: POST /api/houses/:id/join {invite}
   W->>W: check the invite's signature and expiry (1 to 30 days)
-  W->>S: join(uid, name, look)
+  W->>S: enter(profile, invited)
   W->>K: open(uid) grants START_CHIPS
   B->>W: WebSocket /api/houses/:id/ws?tab=... (Origin must match)
   W->>S: forward with x-tw-uid, x-tw-name, x-tw-look set by the Worker
@@ -291,12 +291,12 @@ sequenceDiagram
   participant S as SpaceDO
   participant B as Praew (borrower)
   A->>W: POST /api/houses/:id/loans {to, amount, days, key}
-  W->>S: member(to)
+  W->>S: access(to)
   W->>K: offerLoan (checks balance, limits and open offers) no chips move yet
   W->>S: loanNotice(Praew, offer)
   S-->>B: loan {ev: offer} or a Web Push
   B->>W: POST /api/houses/:id/loans/:loan/accept
-  W->>S: member(Ton) (is the lender still in the house?)
+  W->>S: access(Ton) (is the lender still in the house?)
   W->>K: acceptLoan ledger entry loan:id (Ton down, Praew up) and the due date starts
   W->>S: loanNotice(Ton, accept)
   B->>W: POST /api/houses/:id/loans/:loan/repay {amount, key}
@@ -318,12 +318,13 @@ sequenceDiagram
   participant S as SpaceDO
   participant F as FileDO
   B->>W: POST /api/houses/:id/files?name=...&type=...&ch=... (application/octet-stream)
-  W->>S: member(uid), and roomsOf(uid) when posting into a chat room
+  W->>S: access(uid), canShareFile(uid, target) for room or thread uploads
   W->>F: put (checks size and quota, cuts into 1 MB chunks)
-  W->>S: shareFile (creates the chat message with the file)
+  W->>S: shareFile (recheck access and destination before posting)
   S-->>B: chat {msg} only to people who see that room
   B->>W: GET /api/houses/:id/files/:fid
-  W->>F: get(fid, the rooms this person sees)
+  W->>S: access(uid, {files: true})
+  W->>F: get(fid, rooms, metadataOnly)
   W-->>B: raster images show inline, any other type is an attachment (CSP sandbox)
 ```
 
