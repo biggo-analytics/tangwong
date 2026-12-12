@@ -38,6 +38,15 @@ test('the public client ships no source maps or source map references', () => {
   assert.ok(read('.assetsignore').toString().split('\n').includes('**/*.map'));
 });
 
+test('the viewport keeps safe area support and leaves keyboard resizing to the visual viewport', () => {
+  const html = read('index.html').toString();
+  const viewport = html.match(/<meta name="viewport" content="([^"]+)"/)?.[1];
+  assert.ok(viewport);
+  assert.match(viewport, /width=device-width/);
+  assert.match(viewport, /viewport-fit=cover/);
+  assert.doesNotMatch(viewport, /interactive-widget/, 'WebKit reports unsupported viewport keys as console errors');
+});
+
 test('manifest meets Chrome installability requirements', () => {
   const m = JSON.parse(read('manifest.webmanifest'));
   assert.ok(m.name && m.short_name);

@@ -595,17 +595,19 @@ export function ShareView(props: {
       ลากเมาส์ที่ไหนก็ได้เพื่อวาด · Esc เพื่อเลิก
     </div>
   );
+  // The fixed app root forms a stacking context. Keep the page ink and tools inside it so the dock can stay above them.
+  const overlay = eff.full ? (document.getElementById('root') ?? document.body) : null;
   return (
     <div class="shv" ref={wrap}>
       <Video stream={props.stream} class={props.class} />
-      {eff.full ? createPortal(ink, document.body) : ink}
-      {eff.full && pen ? (
+      {overlay ? createPortal(ink, overlay) : ink}
+      {overlay && pen ? (
         createPortal(
           <>
             {hint}
             {tools}
           </>,
-          document.body,
+          overlay,
         )
       ) : (
         <>
