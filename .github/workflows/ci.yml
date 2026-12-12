@@ -3,7 +3,7 @@
 #   pull request ─► check ─► e2e  + dependency-review   (all three are required to merge; see docs/MAINTAINING.md)
 #                                     dependency-review runs while the repository is public (see the job)
 #   merge queue  ─► check ─► e2e                        (the pull request on top of the latest main, before it merges)
-#   push to main ─► check ─► e2e ─► deploy ─► smoke      (attest the build, Cloudflare, then scripts/smoke.mjs)
+#   push to main ─► check ─► e2e ─► staging (optional) ─► deploy ─► smoke      (attest the build, Cloudflare, then scripts/smoke.mjs)
 #
 # Previews for pull requests live in preview.yml. Third-party actions are pinned to a commit; Dependabot bumps them.
 name: CI
@@ -34,6 +34,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Check tracked files for credentials before loading build secrets
+        run: node scripts/check-secrets.mjs
       # This repository is public and its images come from the private tangwong-art (LimeZu art may not be
       # redistributed), so no image may be committed here. .gitignore keeps them out by accident; this catches `git add -f`.
       # An image made for this repository goes on purpose into .github/allowed-images.txt.
@@ -53,6 +55,8 @@ jobs:
           ssh-key: ${{ secrets.ART_DEPLOY_KEY }}
           placeholders: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
       - uses: ./.github/actions/setup
+      - run: pnpm audit --prod --audit-level=high
+      - run: node scripts/architecture.mjs
       - run: pnpm lint
       # Types are generated with the secrets named in .dev.vars, so the check uses the example file's names.
       - name: Worker types match wrangler.jsonc (run `pnpm --filter @tangwong/worker types` after changing it)
@@ -70,6 +74,10 @@ jobs:
         run: |
           test -s apps/web/dist/index.html
           pnpm --filter @tangwong/worker exec wrangler deploy --dry-run --outdir dist
+      - name: Rehearse local recovery with disposable data
+        run: pnpm run recovery:drill
+        env:
+          WRANGLER_SEND_METRICS: "false"
 
   # Fails a pull request that adds a dependency with a known vulnerability or a strong copyleft license (the
   # client bundle ships to every browser under MIT). It compares the lockfile and package.json files of the two
@@ -140,11 +148,61 @@ jobs:
       - name: Every e2e shard passed
         run: test "${{ needs.e2e-shard.result }}" = success
 
+  # Enable in repository variables only after provisioning the isolated staging environment.
+  staging:
+    name: staging
+    if: >-
+      vars.ENABLE_STAGING == 'true' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: [check, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_URL }}
+    env:
+      STAGING_URL: ${{ vars.STAGING_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/art
+        with:
+          ssh-key: ${{ secrets.ART_DEPLOY_KEY }}
+      - uses: ./.github/actions/setup
+      - name: Validate staging target and build the release
+        run: |
+          [[ "$STAGING_URL" =~ ^https://tangwong-staging[.][a-z0-9-]+[.]workers[.]dev$ ]]
+          node scripts/delivery.mjs staging
+          pnpm run build:release
+      - name: Deploy the isolated staging Worker
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.STAGING_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.STAGING_CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/staging.ndjson
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID" || exit 1
+          pnpm exec wrangler deploy --config .wrangler/staging.json --tag "$GITHUB_SHA"
+      - name: Identify the exact staging Worker version
+        id: release
+        run: node scripts/delivery.mjs release staging
+      - name: Verify staging before promoting the commit
+        env:
+          VERSION_ID: ${{ steps.release.outputs.version }}
+        run: >-
+          node scripts/smoke.mjs "$STAGING_URL" --expect-tag "$GITHUB_SHA"
+          --expect-id "${VERSION_ID:?Missing staging version}" --dist apps/web/dist
+
   deploy:
     name: deploy
-    # Only main ships. Pull requests never reach this job, and the production environment only accepts main.
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: [check, e2e]
+    # Use an explicit status check because an intentionally skipped staging job is allowed.
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      needs.check.result == 'success' && needs.e2e.result == 'success' &&
+      (needs.staging.result == 'success' || (vars.ENABLE_STAGING != 'true' && needs.staging.result == 'skipped')) }}
+    needs: [check, e2e, staging]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -166,6 +224,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # Check rollback compatibility against the last live commit.
       # The pixel art lives in the private repo tangwong-art. The deploy never uses placeholders: no key, no deploy.
       - uses: ./.github/actions/art
         with:
@@ -181,22 +240,60 @@ jobs:
       - name: No Cloudflare secrets, so nothing is deployed
         if: env.HAS_CLOUDFLARE_TOKEN != 'true'
         run: echo "::warning::CLOUDFLARE_API_TOKEN is not set for the production environment. Skipping the deploy (see docs/MAINTAINING.md)."
+      - name: Establish a healthy baseline for automatic rollback
+        if: env.HAS_CLOUDFLARE_TOKEN == 'true' && vars.DISABLE_AUTO_ROLLBACK != 'true'
+        id: baseline
+        continue-on-error: true
+        run: node scripts/smoke.mjs "$PRODUCTION_URL" --wait 0 --report "$RUNNER_TEMP/previous.json"
       - name: Deploy to Cloudflare
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/production.ndjson
         if: env.HAS_CLOUDFLARE_TOKEN == 'true'
         working-directory: apps/worker
         run: |
           subject="$(git log -1 --format=%s | cut -c1-100)"
           pnpm exec wrangler deploy --tag "$GITHUB_SHA" --message "$subject"
-      - name: Smoke test production
+      - name: Identify the exact new Worker version
         if: env.HAS_CLOUDFLARE_TOKEN == 'true'
-        run: node scripts/smoke.mjs "$PRODUCTION_URL" --expect-tag "$GITHUB_SHA" --dist apps/web/dist
+        id: release
+        run: node scripts/delivery.mjs release production
+      - name: Smoke test production
+        id: first
+        if: env.HAS_CLOUDFLARE_TOKEN == 'true'
+        continue-on-error: true
+        env:
+          VERSION_ID: ${{ steps.release.outputs.version }}
+        run: >-
+          node scripts/smoke.mjs "$PRODUCTION_URL" --expect-tag "$GITHUB_SHA"
+          --expect-id "${VERSION_ID:?Missing production version}" --dist apps/web/dist --report "$RUNNER_TEMP/first.json"
+      - name: Confirm the failure after propagation
+        id: second
+        if: steps.first.outcome == 'failure'
+        env:
+          VERSION_ID: ${{ steps.release.outputs.version }}
+        run: |
+          sleep 30
+          node scripts/smoke.mjs "$PRODUCTION_URL" --expect-tag "$GITHUB_SHA" --expect-id "${VERSION_ID:?Missing production version}" --dist apps/web/dist --wait 20 --report "$RUNNER_TEMP/second.json"
+      - name: Restore the previous version only for a verified web regression
+        id: rollback
+        if: failure() && !cancelled() && steps.second.outcome == 'failure' && steps.baseline.outcome == 'success'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/delivery.mjs rollback
+      - name: Verify the restored Worker
+        id: restored
+        if: failure() && !cancelled() && steps.rollback.outcome == 'success'
+        env:
+          PREVIOUS_ID: ${{ steps.rollback.outputs.previous }}
+        run: node scripts/smoke.mjs "$PRODUCTION_URL" --expect-id "${PREVIOUS_ID:?Missing previous version}"
       - name: Summary
         if: always() && env.HAS_CLOUDFLARE_TOKEN == 'true'
         env:
           OUTCOME: ${{ job.status }}
+          RESTORED: ${{ steps.restored.outcome }}
         run: |
           {
             echo "### Production deploy: ${OUTCOME}"
@@ -205,6 +302,10 @@ jobs:
             echo "- URL: ${PRODUCTION_URL} · health: ${PRODUCTION_URL}/api/health"
             if [ "$OUTCOME" != "success" ]; then
               echo
-              echo "Roll back from a maintainer's machine: \`cd apps/worker && npx wrangler rollback\` (see docs/MAINTAINING.md)."
+              if [ "$RESTORED" = "success" ]; then
+                echo "Previous Worker restored and verified. Revert or fix the failed commit before merging again."
+              else
+                echo "Inspect the active deployment and follow docs/delivery.md before changing traffic."
+              fi
             fi
           } >> "$GITHUB_STEP_SUMMARY"

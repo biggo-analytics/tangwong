@@ -64,18 +64,17 @@ limit. Use a staging environment and representative traffic for throughput and l
 ### Coverage thresholds
 
 The minimums are in each package's config file. If coverage falls below them, `test` fails. The values below are those
-of 2026-12-10; the config files are the source of truth.
+of 2026-12-12; the config files are the source of truth.
 
 | Package                        | File                                                                       | lines | functions | statements | branches |
 | ------------------------------ | -------------------------------------------------------------------------- | ----- | --------- | ---------- | -------- |
 | `packages/*` (all 11 packages) | `packages/<name>/vitest.config.ts`                                         | 90    | 90        | 90         | 85       |
 | `apps/worker`                  | [`apps/worker/vitest.config.ts`](../apps/worker/vitest.config.ts)          | 96    | 95        | 92         | 85       |
-| `apps/web`                     | [`apps/web/vite.config.ts`](../apps/web/vite.config.ts) (the `test` block) | 25    | 21        | 26         | 18       |
+| `apps/web`                     | [`apps/web/vite.config.ts`](../apps/web/vite.config.ts) (the `test` block) | 45    | 38        | 45         | 34       |
 
 - The Worker and web thresholds sit close to today's numbers so that coverage can only go up. Raise them when coverage
   rises.
-- The web thresholds are low because unit tests cover the logic only. The screens (`.tsx`) and the canvas engine are
-  covered by the end-to-end tests instead.
+- Web coverage includes component and canvas tests. Line coverage must also reach 96% in `src/lib` and 80% in `src/modules`. Playwright runs separately.
 - The reports are written to `coverage/` in each package (open `coverage/index.html` in a browser). That folder is in
   `.gitignore`.
 

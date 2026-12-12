@@ -14,6 +14,10 @@
 
 ## ผู้ร่วมพัฒนา (Contributors)
 
+- [เพิ่มโมดูลเว็บ](modules.md) พร้อมสไตล์และเทส
+- [ภาษา ธีม การติดตั้ง และการเข้าถึง](accessibility.md)
+- [การประหยัดแบตเตอรี่และปริมาณข้อมูล](performance.md)
+
 - **คู่มือร่วมพัฒนา (Contributing guide)**: [ไทย](../CONTRIBUTING.md) · [English](../CONTRIBUTING.en.md) การตั้งเครื่อง การเปิด pull request และสิ่งที่ผู้รีวิวตรวจ
 - **จากไอเดียถึง production (From idea to production)**: [ไทย](workflow.th.md) · [English](workflow.en.md) ขั้นตอนตั้งแต่เปิด issue จนถึง deploy
 - **แนวปฏิบัติของชุมชน (Code of Conduct)**: [`CODE_OF_CONDUCT.md`](../CODE_OF_CONDUCT.md) (ไทย) ข้อตกลงเรื่องการปฏิบัติต่อกันและช่องทางแจ้งเหตุ
@@ -40,6 +44,10 @@
 - **โมดูลเกมแต่ละเกม (Game packages)** (ไทย): [โอเอ็กซ์ (แม่แบบ)](../packages/game-xo/README.md), [ป๊อกเด้ง](../packages/game-pokdeng/README.md), [ดัมมี่](../packages/game-dummy/README.md), [หมากฮอส](../packages/game-hos/README.md), [หมากรุกสากล](../packages/game-chess/README.md), [หมากรุกไทย](../packages/game-makruk/README.md) และ [หาสายลับ](../packages/game-spy/README.md)
 
 ## ผู้ดูแลและผู้ให้บริการ (Maintainers and operators)
+
+- [หน้าสรุปผู้ดูแล การรับเรื่อง และการเปิดปิดฟีเจอร์](operations.md)
+- [สิทธิ์และประวัติการเปลี่ยนแปลงในบ้าน](house-security.md) · [Session and file security](security-review.md)
+- [ผลทดสอบโหลดและแบบจำลอง](capacity.md) · [Staging การตรวจระบบ และ rollback](delivery.md) · [Data recovery](recovery.md)
 
 - **คู่มือ maintainer (Maintainer guide)**: [ไทย](MAINTAINING.md) · [English](MAINTAINING.en.md) การรีวิว การ merge การ deploy secret และการแก้ปัญหาเมื่อ production พัง
 - **การ deploy (Deploying)**: [ไทย](DEPLOY.md) · [English](DEPLOY.en.md) การตั้งบัญชี Cloudflare secret และฟีเจอร์ที่ไม่บังคับ

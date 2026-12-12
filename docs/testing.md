@@ -48,16 +48,16 @@ turbo อาจใช้ผลจาก cache เมื่อไม่มีไ�
 
 ### เกณฑ์ coverage
 
-เกณฑ์ขั้นต่ำอยู่ในไฟล์ config ของแต่ละแพ็กเกจ ถ้า coverage ต่ำกว่าเกณฑ์ `test` จะล้ม ค่าด้านล่างเป็นค่า ณ วันที่ 2026-12-10 ไฟล์ config คือแหล่งอ้างอิงจริง
+เกณฑ์ขั้นต่ำอยู่ในไฟล์ config ของแต่ละแพ็กเกจ ถ้า coverage ต่ำกว่าเกณฑ์ `test` จะล้ม ค่าด้านล่างเป็นค่า ณ วันที่ 2026-12-12 ไฟล์ config คือแหล่งอ้างอิงจริง
 
 | แพ็กเกจ                      | ไฟล์                                                                   | lines | functions | statements | branches |
 | --------------------------- | --------------------------------------------------------------------- | ----- | --------- | ---------- | -------- |
 | `packages/*` (ทั้ง 11 แพ็กเกจ) | `packages/<ชื่อ>/vitest.config.ts`                                      | 90    | 90        | 90         | 85       |
 | `apps/worker`               | [`apps/worker/vitest.config.ts`](../apps/worker/vitest.config.ts)     | 96    | 95        | 92         | 85       |
-| `apps/web`                  | [`apps/web/vite.config.ts`](../apps/web/vite.config.ts) (บล็อก `test`) | 25    | 21        | 26         | 18       |
+| `apps/web`                  | [`apps/web/vite.config.ts`](../apps/web/vite.config.ts) (บล็อก `test`) | 45    | 38        | 45         | 34       |
 
 - เกณฑ์ของ Worker และ web ตั้งไว้ใกล้ค่าปัจจุบัน เพื่อให้ coverage เพิ่มขึ้นได้อย่างเดียว เมื่อ coverage สูงขึ้นให้ปรับเกณฑ์ขึ้นตาม
-- เกณฑ์ของ web ต่ำ เพราะ unit test ครอบคลุมเฉพาะ logic ส่วนหน้าจอ (`.tsx`) และ canvas engine ทดสอบด้วย e2e แทน
+- เว็บวัด coverage จาก Vitest ทั้งส่วนตรรกะ หน้าจอ และ canvas มีเกณฑ์บรรทัดเพิ่มสำหรับ `src/lib` ที่ 96% และ `src/modules` ที่ 80% ผล Playwright นับแยกต่างหาก
 - รายงานอยู่ในโฟลเดอร์ `coverage/` ของแต่ละแพ็กเกจ (เปิด `coverage/index.html` ในเบราว์เซอร์) โฟลเดอร์นี้อยู่ใน `.gitignore`
 
 ### รันแพ็กเกจเดียวหรือไฟล์เดียว

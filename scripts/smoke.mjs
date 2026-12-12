@@ -2,7 +2,7 @@
 /**
  * Read-only smoke test for a deployed TangWong (production or a pull request preview).
  *
- *   node scripts/smoke.mjs <base-url> [--expect-tag <git-sha>] [--dist apps/web/dist] [--wait 120]
+ *   node scripts/smoke.mjs <base-url> [--expect-tag <git-sha>] [--expect-id <id>] [--report <file>] [--dist apps/web/dist] [--wait 120]
  *
  * - Waits until /api/health answers ok and, with --expect-tag, until the Worker version tag equals the commit
  *   (a fresh deploy takes a few seconds to reach every location).
@@ -13,13 +13,15 @@
  *
  * Exit code 0 = every check passed. Used by .github/workflows/ci.yml (after deploy) and preview.yml.
  */
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     'expect-tag': { type: 'string' },
+    'expect-id': { type: 'string' },
+    report: { type: 'string' },
     dist: { type: 'string' },
     wait: { type: 'string', default: '120' },
   },
@@ -27,16 +29,24 @@ const { values, positionals } = parseArgs({
 
 const base = positionals[0]?.replace(/\/+$/, '');
 if (!base || !/^https?:\/\//.test(base)) {
-  console.error('usage: node scripts/smoke.mjs <base-url> [--expect-tag <sha>] [--dist apps/web/dist] [--wait 120]');
+  console.error(
+    'usage: node scripts/smoke.mjs <base-url> [--expect-tag <sha>] [--expect-id <id>] [--report <file>] [--dist apps/web/dist] [--wait 120]',
+  );
   process.exit(2);
 }
+const expectId = values['expect-id'];
 const expectTag = values['expect-tag'];
 const waitMs = Number(values.wait) * 1000;
 const UA = { 'User-Agent': 'tangwong-smoke/1' };
 
+// Automation may act only on reproducible failures of served web content.
+// Transport errors, throttling, server failures and unverified releases require operator review.
+let version = null;
+const defects = [];
 let failed = 0;
 const pass = (name, detail = '') => console.log(`✓ ${name}${detail ? ` (${detail})` : ''}`);
-const fail = (name, detail) => {
+const fail = (name, detail, webDefect = false) => {
+  if (webDefect) defects.push(name);
   failed++;
   console.log(`✗ ${name}: ${detail}`);
 };
@@ -65,13 +75,14 @@ async function health() {
       const h = json(body);
       if (res.status === 200 && h?.ok === true) {
         const tag = h.version?.tag ?? '';
-        if (!expectTag || tag === expectTag) {
+        if ((!expectTag || tag === expectTag) && (!expectId || h.version?.id === expectId)) {
+          version = { id: h.version?.id, tag };
           pass('health', `version ${h.version?.id || '?'}${tag ? `, tag ${tag.slice(0, 12)}` : ''}`);
           return;
         }
-        last = `serving tag "${tag || '(none)'}", waiting for ${expectTag}`;
+        last = 'waiting for the expected Worker version';
       } else {
-        last = `HTTP ${res.status} ${body.slice(0, 120)}`;
+        last = `unhealthy response (HTTP ${res.status})`;
       }
     } catch (e) {
       last = String(e?.message ?? e);
@@ -114,20 +125,22 @@ async function page() {
   }
 
   if (res.status !== 200 || !body.includes('<div id="root">')) {
-    fail('page', `HTTP ${res.status}`);
+    fail('page', `HTTP ${res.status}`, res.status === 200 || res.status === 404);
     return;
   }
   pass('page');
 
   const csp = res.headers.get('content-security-policy') ?? '';
   if (csp.includes("script-src 'self'") && csp.includes("frame-ancestors 'none'")) pass('content security policy');
-  else fail('content security policy', csp || 'missing');
+  else fail('content security policy', 'missing or incomplete', true);
   if (res.headers.get('x-content-type-options') === 'nosniff') pass('nosniff');
-  else fail('nosniff', 'missing');
+  else fail('nosniff', 'missing', true);
 
-  if (served.length === 0) fail('assets', 'the page references no /assets/ files');
+  if (served.length === 0) fail('assets', 'the page references no /assets/ files', true);
   // Lazy routes and games are absent from index.html. A missing chunk can return the SPA fallback with HTTP 200.
-  const files = new Set(served);
+  // Only the entry assets can also be checked before release and after rollback, without a local build.
+  const entryAssets = new Set(served);
+  const files = new Set(entryAssets);
   if (values.dist) {
     for (const name of readdirSync(`${values.dist}/assets`)) if (/\.(js|css)$/.test(name)) files.add(`/assets/${name}`);
   }
@@ -136,6 +149,7 @@ async function page() {
       const expected = path.endsWith('.css') ? 'text/css' : 'javascript';
       return [path, (r, b) => r.status === 200 && b.length > 0 && contentType(r).includes(expected), `asset ${path}`];
     }),
+    entryAssets,
   );
 
   if (local) {
@@ -156,7 +170,13 @@ async function routes() {
     ['/api/about', (r, b) => r.status === 200 && typeof json(b)?.app === 'string', 'about'],
     ['/api/does-not-exist', (r) => r.status === 404, 'unknown API path is 404'],
     // LimeZu sheets as bought may not be handed out; the build drops them (apps/web/vite.config.ts).
-    ['/_pilot/premade-01.png', (r) => !r.headers.get('content-type')?.startsWith('image/'), 'pilot images not served'],
+    [
+      '/_pilot/premade-01.png',
+      (r, b) =>
+        (r.status === 404 && !contentType(r).startsWith('image/')) ||
+        (r.status === 200 && contentType(r) === 'text/html' && b.includes('<div id="root">') && b.search(ASSET) >= 0),
+      'pilot images not served',
+    ],
   ];
   await checkResources(checks);
 }
@@ -164,12 +184,13 @@ async function routes() {
 const contentType = (res) => (res.headers.get('content-type') ?? '').split(';', 1)[0].trim().toLowerCase();
 
 /** Keep the number of in-flight requests bounded as more games are added. Report every failure. */
-async function checkResources(checks) {
+async function checkResources(checks, entryAssets) {
   async function check([path, ok, name]) {
     try {
       const { res, body } = await get(path);
       if (ok(res, body)) pass(name);
-      else fail(name, `HTTP ${res.status} ${contentType(res)}`);
+      else
+        fail(name, `HTTP ${res.status} ${contentType(res)}`, entryAssets?.has(path) && [200, 404].includes(res.status));
     } catch (e) {
       fail(name, String(e?.message ?? e));
     }
@@ -183,4 +204,7 @@ await health();
 await page();
 await routes();
 console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed');
+if (values.report) {
+  writeFileSync(values.report, JSON.stringify({ version, failed, defects: defects.sort() }), { mode: 0o600 });
+}
 process.exit(failed ? 1 : 0);
