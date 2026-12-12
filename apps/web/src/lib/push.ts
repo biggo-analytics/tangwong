@@ -1,4 +1,4 @@
-import type { PushInfo } from '@tangwong/protocol';
+import { PUSH_MASK_MAX, type PushInfo } from '@tangwong/protocol';
 import { api } from './api';
 import { storeGet, storeSet } from './util';
 
@@ -28,7 +28,10 @@ export function pushSupport(): PushSupport {
 }
 
 /** The houses this browser asked to be notified by. */
-export const pushHouses = (): string[] => storeGet<string[]>(KEY, []);
+export function pushHouses(): string[] {
+  const saved = storeGet<unknown>(KEY, []);
+  return Array.isArray(saved) ? saved.filter((h): h is string => typeof h === 'string') : [];
+}
 export const pushAsked = (house: string) => pushHouses().includes(house);
 function setAsked(house: string, on: boolean) {
   const rest = pushHouses().filter((h) => h !== house);
@@ -97,6 +100,27 @@ async function subscription(key?: string): Promise<PushSubscription | null> {
   }
 }
 
+/** Keep the same choices if the browser renews its endpoint. */
+export function pushMuted(house: string) {
+  const value = storeGet<number>(`${KEY}-muted-${house}`, 0);
+  return Number.isInteger(value) && value >= 0 && value <= PUSH_MASK_MAX ? value : 0;
+}
+
+function register(house: string, sub: PushSubscription, muted = pushMuted(house)) {
+  const data = sub.toJSON();
+  const settings = { ...data, muted };
+  return api.pushOn(house, muted === 0 ? data : settings);
+}
+
+/** Save only after the house confirms. Explicit zero clears all previous mutes. */
+export async function setPushMuted(house: string, muted: number) {
+  const sub = await subscription();
+  if (!sub || !pushAsked(house)) throw new PushError(CANNOT);
+  const settings = { ...sub.toJSON(), muted };
+  await api.pushOn(house, settings);
+  storeSet(`${KEY}-muted-${house}`, muted);
+}
+
 /** Turn it on for this house. Call it straight from the tap: Safari asks for permission only during one. */
 export async function turnOnPush(house: string): Promise<void> {
   const asked = Notification.requestPermission();
@@ -105,7 +129,7 @@ export async function turnOnPush(house: string): Promise<void> {
   if (permission !== 'granted') throw new PushError('ยังไม่ได้อนุญาตให้แจ้งเตือน');
   if (!info.on || !info.key) throw new PushError('เว็บนี้ยังไม่ได้เปิดระบบแจ้งเตือน');
   const sub = await subscription(info.key);
-  await api.pushOn(house, sub!.toJSON());
+  await register(house, sub!);
   setAsked(house, true);
 }
 
@@ -133,7 +157,7 @@ export async function refreshPush(house: string): Promise<boolean> {
   const info = await pushInfo(house);
   if (!info.on || !info.key) return false;
   const sub = await subscription(info.key);
-  await api.pushOn(house, sub!.toJSON());
+  await register(house, sub!);
   return true;
 }
 

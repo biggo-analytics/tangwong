@@ -91,13 +91,14 @@ import type { HouseSession } from '../lib/house';
 import type { LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
 import { mode } from '../lib/store';
-import { clamp, storeGet } from '../lib/util';
+import { clamp, storeGet, storeSet } from '../lib/util';
 import { type Actor, type DoorState, doorKey, doorRooms, doorSolids, liveDoors, nudgeX, stepDoors } from './auto-door';
 import { type Box, type BoxPiece, boxOf, pickInBox } from './boxselect';
 import { resizeCanvas } from './canvas-size';
 import { deleteDecor } from './decor-tools';
 import { DESK_PUSH_MS, walksIntoChair } from './desk-walk';
 import { DOOR_SHEET, DoorArt, type SideInfo } from './door-art';
+import { FrameBudget } from './frame-budget';
 import { capWanted, hearsByPlace } from './hearing';
 import { loadRooms, type PlotArt, paintOpening, paintPlots } from './layout';
 import { ensurePerson, pidOf } from './people';
@@ -150,22 +151,10 @@ const CORRIDOR_ZONE: A.Zone = { ...A.YARD, name: 'ทางเดิน' };
 export const PRIVATE_ZONES = new Set(['whisper', 'meet']);
 /** Most peers this client opens voice/video links to (the mesh grows as n²; an SFU is the next step). */
 export const MAX_MEDIA_LINKS = 8;
-/** How far the map zooms (pixels per map pixel) and one step of the wheel, a pinch, + or -. */
-/** In start(): a painted frame slower than SLOW_PAINT_MS halves the canvas resolution; still slower than SLOW_SKIP_MS, it also paints only some frames (never waiting longer than the cap). */
-const SLOW_PAINT_MS = 80;
-const SLOW_SKIP_MS = 150;
-const MAX_PAINT_GAP_MS = 1500;
-/**
- * A scene nobody touches (no key, pointer or touch for IDLE_AFTER_MS, nobody walking, no zoom or throw under way) only has slow
- * ambient animation (the dog, steam, a flickering lamp), so it paints at ~30 fps instead of every frame; it goes back to the full
- * rate on the first input. Gaps are a little under the frame time (33 / 66 ms) so a 60 Hz screen lands on every 2nd / 4th frame.
- */
+/** After a pause with nobody moving, check for visual changes less frequently. */
 const IDLE_AFTER_MS = 2500;
-const IDLE_GAP_MS = 29;
-/** Under a full-screen view (a game table, the online meeting) nobody sees the map: it is painted this often, to stay current. */
+/** Under a full-screen view nobody sees the map. Refresh it occasionally to stay current. */
 const COVERED_GAP_MS = 1000;
-/** The same, but the window is not the focused one (the user works elsewhere): ambient motion is only glanced at. */
-const BLUR_GAP_MS = 62;
 /** Map px kept around the view when pieces and people off screen are skipped (name tags, bubbles and tall pieces reach beyond their feet). */
 const CULL_MARGIN = 64;
 /** A scene with nothing in view that moves still repaints this often when idle, and this long after a change. */
@@ -810,13 +799,9 @@ export class World {
   private lamps: A.Light[] = [];
   /** The glow of the charcoal stove's fire (night only), wherever the stove stands. */
   private fires: A.Light[] = [];
-  /** Smoothed ms the browser needs to paint one frame (see start()), when the frame before was painted. */
-  private paintCost = 0;
+  readonly powerSave = signal(storeGet<boolean>('tw-power-save', false) === true);
+  private frames = new FrameBudget(this.powerSave.peek());
   private paintedLast = false;
-  /** The highest pixel ratio the canvas may use; drops to 1 once painting is slow. */
-  private dprCap = 2;
-  /** Painted frames in a row that were slow. */
-  private slowRun = 0;
   private lastPaint = 0;
   /** The map rectangle painted last (map px), whether the camera was still gliding then, and the idle bookkeeping (see idleDue). */
   private view = { x0: 0, y0: 0, x1: 0, y1: 0 };
@@ -831,8 +816,6 @@ export class World {
   private tick: ((now: number) => void) | null = null;
   private nap = 0;
   private direct = false;
-  /** The screen's frame time, as seen between frames that followed each other (ms). */
-  private frameMs = 1000 / 60;
   /** When the frame after a sleep was asked for. */
   private askedAt = 0;
   /** A full-screen view is over the map (see setCovered), and a frame that must be painted whatever the idle rules say. */
@@ -924,39 +907,16 @@ export class World {
       // screen frame's start: such a frame's time is in the past when it runs (other browsers wait for the next screen frame)
       const handed = this.askedAt > 0 && now < this.askedAt - 1;
       this.askedAt = 0;
-      if (this.direct) {
-        // the screen's frame time: the shortest step between two frames in a row (it creeps up again when the screen changes)
-        const step = now - this.last;
-        if (step > 3 && step < 40)
-          this.frameMs = step < this.frameMs ? step : this.frameMs + (step - this.frameMs) * 0.05;
-      }
-      // the wait after a painted frame is what that paint cost the browser (it paints a canvas after our callback returns);
-      // only when this frame was asked for straight away, not after an idle loop's sleep or a spell in a hidden tab
-      if (this.paintedLast && this.direct) {
-        const cost = now - this.last;
-        this.paintCost = this.paintCost * 0.6 + Math.min(cost, 4000) * 0.4;
-        this.slowRun = this.paintCost > SLOW_PAINT_MS ? this.slowRun + 1 : 0;
-      }
+      if (this.direct) this.frames.observe(now - this.last, this.paintedLast);
       // (an idle loop steps less often than the screen: after a sleep the doors' clocks get the time that really went by)
       const ms = this.direct ? dt * 1000 : Math.min(100, now - this.last);
       this.last = now;
       this.update(dt, ms, now);
-      // A browser that paints in software (a phone, Linux WebKit without a GPU) can need seconds for one frame of a big
-      // canvas, and the page around it freezes meanwhile. Past ~12 fps it paints only every few frames, so the rest of
-      // the page (panels, buttons) stays responsive; walking and everything else still updates every frame.
-      // First step: a lower canvas resolution (a quarter of the pixels at dpr 2 -> 1), which keeps the motion smooth.
-      if (this.slowRun >= 6 && this.dprCap > 1) {
-        this.dprCap = 1;
-        this.paintCost = 0;
-        this.slowRun = 0;
-      }
-      const every =
-        this.slowRun >= 3 && this.paintCost > SLOW_SKIP_MS ? Math.min(MAX_PAINT_GAP_MS, this.paintCost * 3) : 0;
+      const every = this.frames.paintGap;
       const idle = this.idleGap(now);
-      const gap = Math.max(every, idle);
-      let paint = gap === 0 || now - this.lastPaint >= gap;
-      // idle: paint only when something you can see would look different (see idleDue)
-      if (paint && gap > 0 && every === 0 && !this.idleDue(now)) paint = false;
+      let paint = now - this.lastPaint >= Math.max(every, idle);
+      // Moving avatars must remain animated even if the frame budget limits their rate.
+      if (paint && idle > 0 && !this.idleDue(now)) paint = false;
       // under a full-screen view: now and then only
       const hidden = paint && this.covered && !this.mustPaint && now - this.lastPaint < COVERED_GAP_MS;
       if (hidden) {
@@ -970,22 +930,21 @@ export class World {
       if (paint) {
         this.lastPaint = now;
         this.render(now);
-      } else if (every > 0 || hidden) {
+      } else if ((every > 0 || hidden) && AUTOMATED) {
         // (an idle skip changed nothing the hooks show)
         this.box = this.cv.getBoundingClientRect();
         this.markView(this.ox, this.oy);
       }
       // test hook: whether this frame painted (on a skipped one data-view still shows the last painted view)
-      this.hook('painted', paint ? '1' : '0');
+      if (AUTOMATED) this.hook('painted', paint ? '1' : '0');
       // The next frame. While anything is going on, and after a painted frame (the wait until the next one is what times the
       // paint, and a paint that is due every other frame stays on its beat), it is the next one the screen shows. An idle
       // scene that had nothing to paint has nothing to work out on most screen frames (60 to 120 a second) either: its loop
       // sleeps on a timer and asks, half a screen frame ahead, for the first frame after the idle gap. A key, the pointer,
       // a touch or a message from the house ends the sleep at once (see wake).
       let sleep = 0;
-      if (!paint && idle > 0 && now - this.lastPaint >= idle) {
-        const due = (handed ? now + this.frameMs : now) + Math.ceil((idle - 1) / this.frameMs) * this.frameMs;
-        sleep = due - this.frameMs / 2 - performance.now();
+      if (!paint && idle > 0) {
+        sleep = this.frames.sleepUntil(now, handed, idle, now - this.lastPaint) - performance.now();
       }
       if (sleep < 2) {
         this.direct = true;
@@ -1024,6 +983,14 @@ export class World {
     if (!on && !document.hidden) this.resumeMap();
   }
 
+  setPowerSave(enabled: boolean) {
+    if (enabled === this.powerSave.peek()) return;
+    this.frames.saving = enabled;
+    this.powerSave.value = enabled;
+    storeSet('tw-power-save', enabled);
+    if (!document.hidden && !this.covered) this.resumeMap();
+  }
+
   /** Apply a rotation or pixel ratio change deferred while the map was out of sight. */
   private resumeMap() {
     this.mustPaint = true;
@@ -1054,7 +1021,7 @@ export class World {
     )
       return 0;
     for (const e of this.c.house.ents.values()) if (e.moving) return 0;
-    return document.hasFocus() ? IDLE_GAP_MS : BLUR_GAP_MS;
+    return this.frames.idleGap(document.hasFocus(), this.covered);
   }
 
   /**
@@ -1766,7 +1733,7 @@ export class World {
 
   private resize(size: DOMRectReadOnly) {
     if (!size.width || !size.height) return false;
-    const dpr = Math.min(this.dprCap, window.devicePixelRatio || 1);
+    const dpr = Math.min(this.frames.pixelRatioCap, window.devicePixelRatio || 1);
     if (!resizeCanvas(this.cv, size, dpr) && this.g && dpr === this.dpr) return false;
     // Allocating a new surface during rotation is not a sample of steady frame performance.
     this.paintedLast = false;

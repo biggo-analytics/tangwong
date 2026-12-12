@@ -3,6 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import * as A from '../art/art.js';
 import { cardURL } from '../art/cards.js';
+import { language, t } from '../lib/i18n';
 
 /** Pixel/stroke icon from the art module (static, trusted SVG markup). */
 export function Icon({ name }: { name: string }) {
@@ -25,6 +26,27 @@ export function Portrait({ pid, class: cls }: { pid: string; class?: string }) {
   return <span ref={ref} class={`por ${cls ?? ''}`} style={{ '--pbg': A.PEOPLE[pid]?.bg ?? '#3B5BB5' }} />;
 }
 
+const openDialogs: HTMLElement[] = [];
+
+export function trapTab(el: HTMLElement, e: KeyboardEvent) {
+  const controls = Array.from(
+    el.querySelectorAll<HTMLElement>('button, input, textarea, select, a[href], [tabindex], [contenteditable]'),
+  ).filter(
+    (c) =>
+      c.tabIndex >= 0 &&
+      !c.matches(':disabled, [type="hidden"]') &&
+      !c.closest('[hidden], [inert]') &&
+      (c.checkVisibility?.({ visibilityProperty: true }) ?? true),
+  );
+  const active = document.activeElement;
+  const first = controls[0];
+  const last = controls.at(-1);
+  if (!first || active === el || !el.contains(active) || active === (e.shiftKey ? first : last)) {
+    e.preventDefault();
+    ((e.shiftKey ? last : first) ?? el).focus();
+  }
+}
+
 export function Modal(props: {
   open: boolean;
   onClose: () => void;
@@ -38,18 +60,29 @@ export function Modal(props: {
   label?: string;
 }) {
   const dialog = useRef<HTMLDivElement>(null);
-  // Layout effect: the Escape handler must exist as soon as the dialog is on screen (rAF can be throttled).
+  const close = useRef(props.onClose);
+  close.current = props.onClose;
+  // Only the topmost dialog handles keys. Restore the previous dialog's focus on return.
   useLayoutEffect(() => {
-    if (!props.open) return;
+    const el = dialog.current;
+    if (!props.open || !el) return;
     const back = document.activeElement as HTMLElement | null;
-    dialog.current?.focus({ preventScroll: true });
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') props.onClose();
+    openDialogs.push(el);
+    el.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || openDialogs.at(-1) !== el) return;
+      if (e.key === 'Tab') trapTab(el, e);
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        close.current();
+      }
     };
-    addEventListener('keydown', esc);
+    addEventListener('keydown', onKey);
     return () => {
-      removeEventListener('keydown', esc);
-      back?.focus?.({ preventScroll: true });
+      removeEventListener('keydown', onKey);
+      const top = openDialogs.at(-1) === el;
+      openDialogs.splice(openDialogs.indexOf(el), 1);
+      if (top && back?.isConnected) back.focus?.({ preventScroll: true });
     };
   }, [props.open]);
   if (!props.open) return null;
@@ -79,7 +112,13 @@ export function Modal(props: {
             <h2>{props.title}</h2>
             {props.sub && <p>{props.sub}</p>}
           </div>
-          <button type="button" class="icon-btn" aria-label="ปิด" onClick={props.onClose}>
+          <button
+            type="button"
+            class="icon-btn"
+            lang={language.value}
+            aria-label={t('ปิด', 'Close')}
+            onClick={props.onClose}
+          >
             <Icon name="close" />
           </button>
         </header>
@@ -145,6 +184,7 @@ export function Toggle(props: { label: string; checked: boolean; onChange: (v: b
 export function ConfirmButton(props: {
   label: string;
   confirm: string;
+  disabled?: boolean;
   class?: string;
   /** Spoken name while the visible label is short (the confirm text names itself once armed). */
   aria?: string;
@@ -160,6 +200,7 @@ export function ConfirmButton(props: {
     <button
       type="button"
       class={`${props.class ?? 'btn sm'} ${armed ? 'armed' : ''}`}
+      disabled={props.disabled}
       aria-label={armed ? undefined : props.aria}
       onClick={() => {
         if (armed) {

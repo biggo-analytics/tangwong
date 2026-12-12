@@ -1,0 +1,158 @@
+import { DEFAULT_LOOK } from '@tangwong/protocol';
+import { expect, it, onTestFinished, vi } from 'vitest';
+import { HouseSession } from '../src/lib/house';
+import { LocalMedia } from '../src/lib/media';
+import { Mesh } from '../src/lib/rtc';
+import { mode } from '../src/lib/store';
+import { World } from '../src/world/engine';
+
+/** Exercise the real simulation and frame loop without a server or a wall clock. */
+function phone() {
+  vi.useFakeTimers();
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  vi.stubGlobal('devicePixelRatio', 3);
+  const previous = mode.value;
+  mode.value = 'day';
+  const canvas = document.createElement('canvas');
+  const paint = vi.fn();
+  const context = new Proxy(canvas.getContext('2d')!, {
+    get: (target, key) => (key === 'drawImage' ? paint : Reflect.get(target, key)),
+  });
+  vi.spyOn(canvas, 'getContext').mockReturnValue(context);
+  const size = vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 375, 810));
+  const house = new HouseSession('test', 'alice');
+  const media = new LocalMedia();
+  const mesh = new Mesh(house, media);
+  const world = new World(canvas, {
+    house,
+    media,
+    mesh,
+    me: { uid: 'alice', name: 'อลิส', look: DEFAULT_LOOK },
+    status: () => 'free',
+    label: () => '',
+    pair: () => 0,
+    inCall: () => false,
+    locked: () => false,
+    onPerson: vi.fn(),
+  });
+  onTestFinished(() => {
+    world.stop();
+    mesh.closeAll();
+    media.stopAll();
+    house.close();
+    mode.value = previous;
+    localStorage.removeItem('tw-power-save');
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+  world.start();
+  const frame = () => vi.advanceTimersToNextFrame();
+  frame();
+  return { world, canvas, size, frame, paint };
+}
+
+it('restores the saved preference on a narrow phone before the first paint', () => {
+  localStorage.setItem('tw-power-save', 'true');
+  const { world, canvas, frame } = phone();
+  frame();
+  expect(world.powerSave.value).toBe(true);
+  expect(world.zoomLevel.value).toBe(2);
+  expect([canvas.width, canvas.height]).toEqual([375, 810]);
+});
+
+it('applies the power setting at the next frame and defers rotation under a full-screen panel', () => {
+  const { world, canvas, size, frame } = phone();
+  expect([canvas.width, canvas.height]).toEqual([750, 1620]);
+  world.setCovered(true);
+  size.mockReturnValue(new DOMRect(0, 0, 810, 375));
+  world.setPowerSave(true);
+  frame();
+  expect([canvas.width, canvas.height]).toEqual([750, 1620]);
+  world.setCovered(false);
+  frame();
+  expect([canvas.width, canvas.height]).toEqual([810, 375]);
+  expect(localStorage.getItem('tw-power-save')).toBe('true');
+  world.setPowerSave(false);
+  frame();
+  expect([canvas.width, canvas.height]).toEqual([1620, 750]);
+});
+
+it('still runs touch movement between power-saving paints and clears the held pose on the first step', () => {
+  const { world, paint, frame } = phone();
+  expect(world.goToZone('yard')).toBe(true);
+  world.setPowerSave(true);
+  world.setPose('read');
+  world.setStick(0.1, 0);
+  frame();
+  expect(world.self.moving).toBe(false);
+  expect(world.pose.value).toBe('read');
+  paint.mockClear();
+  const start = world.self.x;
+  world.setStick(0.8, 0);
+  frame();
+  expect(world.self.x).toBeGreaterThan(start);
+  expect(world.pose.value).toBe('');
+  expect(paint).not.toHaveBeenCalled();
+  frame();
+  expect(paint).toHaveBeenCalled();
+  expect(world.self.dir).toBe('right');
+  world.setStick(0, 0);
+  frame();
+  expect(world.self.moving).toBe(false);
+});
+
+it('retains the user zoom through hidden-tab rotation and a collapsed viewport', () => {
+  const { world, canvas, size, frame } = phone();
+  const start = world.zoomLevel.value;
+  world.zoom(1);
+  vi.advanceTimersByTime(640);
+  const zoom = world.zoomLevel.value;
+  expect(zoom).toBeGreaterThan(start);
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+  document.dispatchEvent(new Event('visibilitychange'));
+  size.mockReturnValue(new DOMRect(0, 0, 810, 375));
+  world.setPowerSave(true);
+  frame();
+  expect(canvas.width).toBe(750);
+  size.mockReturnValue(new DOMRect());
+  hidden.mockReturnValue(false);
+  document.dispatchEvent(new Event('visibilitychange'));
+  frame();
+  expect(canvas.width).toBe(750);
+  size.mockReturnValue(new DOMRect(0, 0, 810, 375));
+  vi.advanceTimersByTime(48);
+  expect(canvas.width).toBe(810);
+  expect(world.zoomLevel.value).toBeCloseTo(zoom);
+});
+
+it('pans the camera while decorating and stops movement on focus loss', () => {
+  const { world, frame } = phone();
+  expect(world.goToZone('yard')).toBe(true);
+  world.setDecorMode(true);
+  const start = world.self.x;
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight' }));
+  frame();
+  expect(world.self.x).toBe(start);
+  world.setDecorMode(false);
+  frame();
+  expect(world.self.x).toBeGreaterThan(start);
+  window.dispatchEvent(new Event('blur'));
+  frame();
+  expect(world.self.moving).toBe(false);
+  expect(world.goToZone('unknown-room')).toBe(false);
+  expect(world.zone.value.id).toBe('yard');
+});
+
+it('avoids repainting the hidden map on input and wakes immediately on dismissal', () => {
+  const { world, paint, frame } = phone();
+  world.setCovered(true);
+  paint.mockClear();
+  vi.advanceTimersByTime(500);
+  window.dispatchEvent(new Event('pointermove'));
+  vi.advanceTimersByTime(32);
+  expect(paint).not.toHaveBeenCalled();
+  world.setCovered(false);
+  frame();
+  expect(paint).toHaveBeenCalled();
+});

@@ -2,6 +2,7 @@ import { canGrant, type Member, type Role, type RoleDef } from '@tangwong/protoc
 import { useEffect, useState } from 'preact/hooks';
 import { api, errorText } from '../lib/api';
 import type { HouseSession } from '../lib/house';
+import { lazyScreen } from '../lib/lazy-screen';
 import { owedLine } from '../lib/loans';
 import { forgetHouse, me, navigate, toast } from '../lib/store';
 import { ensurePerson } from '../world/people';
@@ -86,6 +87,20 @@ export function InviteModal({
         <p class="fine">ลิงก์หมดอายุเองตามเวลาที่เลือก ถ้าเชิญใครออกจากบ้าน เขาจะใช้ลิงก์เดิมกลับเข้ามาไม่ได้</p>
       </div>
     </Modal>
+  );
+}
+
+const SecurityLog = lazyScreen('ประวัติความปลอดภัย', () => import('./SecurityLog').then((m) => m.SecurityLog));
+
+function SecurityHistory(props: { houseId: string; members: Member[]; roles: RoleDef[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" class="btn" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name="shield" /> ประวัติความปลอดภัย
+      </button>
+      {open && <SecurityLog {...props} />}
+    </>
   );
 }
 
@@ -286,6 +301,7 @@ export function MembersModal(props: {
           <p class="fine">
             <Icon name="shield" /> โอนบ้านให้คนอื่นได้ที่ปุ่ม "ให้เป็นเจ้าของ" ในแท็บสมาชิก แล้วคุณจะเป็นผู้ช่วยดูแลและออกจากบ้านได้
           </p>
+          <SecurityHistory key={props.houseId} houseId={props.houseId} members={props.members} roles={defs} />
           <form class="danger" onSubmit={removeHouse}>
             <h3>ลบบ้านนี้ถาวร</h3>
             <p>ลบสมาชิก แชท ข้อความส่วนตัว บอร์ด นัด โต๊ะ ชิป และไฟล์ทั้งหมดของบ้าน กู้คืนไม่ได้ ทุกคนจะหลุดออกทันที</p>

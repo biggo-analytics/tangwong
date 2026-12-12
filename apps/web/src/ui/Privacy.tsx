@@ -1,11 +1,14 @@
+import { signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
-import { api, errorText } from '../lib/api';
+import { ApiError, api, errorText } from '../lib/api';
+import { language, t } from '../lib/i18n';
 import { endPush, pushHouses } from '../lib/push';
+import { finishSignOut } from '../lib/sign-out';
 import { knownHouses, me, navigate, toast } from '../lib/store';
 import { ConfirmButton, Icon } from './common';
 
 /** Date of the latest change to this notice. Update it whenever the text below changes. */
-const UPDATED = '2026-12-10';
+const UPDATED = '2026-12-12';
 const SOURCE = 'https://github.com/biggo-analytics/tangwong';
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -31,7 +34,7 @@ function Contact({ contact }: { contact: string | null | undefined }) {
 }
 
 /** In-app link to /privacy that keeps the single-page app (and an open call) alive. */
-export function PrivacyLink({ children = 'นโยบายความเป็นส่วนตัว' }: { children?: string }) {
+export function PrivacyLink({ children = t('นโยบายความเป็นส่วนตัว', 'Privacy policy (Thai)') }: { children?: string }) {
   return (
     <a
       href="/privacy"
@@ -45,37 +48,48 @@ export function PrivacyLink({ children = 'นโยบายความเป�
   );
 }
 
+// Erasure can outlive the page if the user leaves and reopens it during a slow request.
+const erasing = signal(false);
+
 /** Erase everything this device knows about: leave each house with erasure, then delete the account. */
 function EraseAll() {
-  const [busy, setBusy] = useState(false);
-  if (!me.value) return null;
+  const user = me.value;
+  if (!user) return null;
   const owned = knownHouses.value.filter((h) => h.role === 'owner');
   const run = async () => {
-    setBusy(true);
+    // A sign-out in another tab can interrupt a slow series of requests. Never continue as a different user.
+    const active = () => me.peek()?.uid === user.uid;
+    if (erasing.peek() || !active()) return;
+    erasing.value = true;
     try {
       for (const h of knownHouses.value) {
-        await api.forgetMe(h.id).catch((e: unknown) => {
-          // a house that is gone, or one we were already removed from, has nothing left to erase
-          const code = (e as { code?: string }).code;
-          if (code !== 'no_house' && code !== 'not_member' && code !== 'banned') throw e;
-        });
+        try {
+          await api.forgetMe(h.id);
+        } catch (e) {
+          // A retry may encounter a deleted house or a membership already removed on the first attempt.
+          if (!(e instanceof ApiError && (e.code === 'no_house' || e.code === 'not_member'))) throw e;
+        }
+        if (!active()) return;
       }
       await api.deleteAccount();
+      if (!active()) return;
       // the houses dropped this browser's notifications with the rest; end the subscription itself too
-      if (pushHouses().length) await endPush();
+      if (pushHouses().length) {
+        await endPush();
+        if (!active()) return;
+      }
       try {
         for (const k of Object.keys(localStorage)) if (k.startsWith('tw-')) localStorage.removeItem(k);
       } catch {
         // storage disabled: nothing was kept there
       }
-      knownHouses.value = [];
-      me.value = null;
+      finishSignOut(true);
       toast('ลบข้อมูลของคุณแล้ว');
       navigate('/');
     } catch (e) {
       toast(errorText(e));
     } finally {
-      setBusy(false);
+      erasing.value = false;
     }
   };
   return (
@@ -83,8 +97,16 @@ function EraseAll() {
       <h2 id="erase-all">ลบข้อมูลของฉันทั้งหมด</h2>
       <p>
         ออกจากทุกบ้านที่เครื่องนี้รู้จัก พร้อมลบแชท (รวมแชทห้องประชุมและแชทที่โต๊ะเกม) ข้อความส่วนตัว โน้ต นัดที่คุณตั้ง การตอบนัด
-        อัปเดตและรายการที่คุณเขียนในห้องประชุม ไฟล์ที่คุณแชร์ แถวในตารางลีก และการแจ้งเตือนของคุณ จากนั้นลบการผูกบัญชีที่ใช้เข้าสู่ระบบทั้งหมด
-        พร้อมชื่อและหน้าตาที่บันทึกไว้ ล้างการตั้งค่าที่เก็บในเครื่องนี้ และออกจากระบบในเครื่องนี้
+        อัปเดตและรายการที่คุณเขียนในห้องประชุม ไฟล์ที่คุณแชร์ แถวในตารางลีก และการแจ้งเตือนของคุณ จากนั้นลบการผูกบัญชีที่ใช้เข้าสู่ระบบทั้งหมด พร้อมชื่อ
+        หน้าตาที่บันทึกไว้ และรายงานปัญหาที่คุณส่ง ล้างการตั้งค่าที่เก็บในเครื่องนี้ และออกจากระบบในเครื่องนี้
+      </p>
+      <p class="fine">
+        บ้านที่เคยเข้าจากเครื่องอื่นแต่ไม่อยู่ในรายการของเครื่องนี้ ให้เปิดบ้านนั้นแล้วใช้ "ออกและลบข้อมูลของฉัน" ในเมนู อื่น ๆ ก่อนกดปุ่มนี้
+        เพราะเมื่อลบบัญชีแล้ว เครื่องนี้จะกลับเข้าบ้านเหล่านั้นในชื่อเดิมไม่ได้อีก
+      </p>
+      <p class="fine">
+        <strong>หากเคยถูกเชิญออกจากบ้าน</strong> คุณลบข้อมูลในบ้านนั้นเองไม่ได้ โปรดติดต่อผู้ให้บริการผ่านช่องทางด้านบน
+        เพื่อขอให้ช่วยลบข้อมูลในบ้านนั้นก่อนลบบัญชี
       </p>
       {owned.length > 0 ? (
         <p class="warn">
@@ -92,16 +114,14 @@ function EraseAll() {
         </p>
       ) : (
         <ConfirmButton
+          key={user.uid}
           class="btn danger"
-          label={busy ? 'กำลังลบ…' : 'ลบข้อมูลของฉันทั้งหมด'}
+          disabled={erasing.value}
+          label={erasing.value ? 'กำลังลบ…' : 'ลบข้อมูลของฉันทั้งหมด'}
           confirm="กดอีกครั้งเพื่อลบ (ย้อนกลับไม่ได้)"
           onConfirm={() => void run()}
         />
       )}
-      <p class="fine">
-        บ้านที่เคยเข้าจากเครื่องอื่นแต่ไม่อยู่ในรายการของเครื่องนี้ ให้เปิดบ้านนั้นแล้วใช้ "ออกและลบข้อมูลของฉัน" ในเมนู อื่น ๆ ก่อนกดปุ่มนี้
-        เพราะเมื่อลบบัญชีแล้ว เครื่องนี้จะกลับเข้าบ้านเหล่านั้นในชื่อเดิมไม่ได้อีก หรือติดต่อผู้ให้บริการ
-      </p>
     </section>
   );
 }
@@ -125,8 +145,8 @@ export function Privacy() {
   return (
     <main class="home privacy">
       <header class="home-head">
-        <button type="button" class="btn sm" onClick={() => navigate('/')}>
-          <Icon name="back" /> กลับหน้าแรก
+        <button type="button" class="btn sm" lang={language.value} onClick={() => navigate('/')}>
+          <Icon name="back" /> {t('กลับหน้าแรก', 'Back to home')}
         </button>
       </header>
       <article class="px home-card policy">
@@ -256,13 +276,15 @@ export function Privacy() {
               <tr>
                 <td>
                   ถ้าเปิด "แจ้งเตือนตอนไม่ได้เปิดบ้าน": ที่อยู่สำหรับส่งแจ้งเตือนไปที่เบราว์เซอร์ของคุณ (push subscription)
-                  และกุญแจเข้ารหัสที่เบราว์เซอร์สร้าง
+                  กุญแจเข้ารหัสที่เบราว์เซอร์สร้าง ประเภทการแจ้งเตือนที่ปิดไว้ และการตั้งค่าแสดงตัวอย่าง
                 </td>
                 <td>
                   แจ้งนัดวง เวลา Daily standup ข้อความส่วนตัว คนที่กล่าวถึงคุณ การตอบในเธรดที่คุณติดตาม และเรื่องยืมชิป ตอนที่คุณไม่ได้อยู่ในบ้าน
                   (การเตือนก่อนเริ่มนัดส่งถึงคุณแม้อยู่ในบ้าน แต่ไม่ส่งถ้าคุณตอบว่าไม่มา) แจ้งเตือนมีแค่ชื่อบ้าน ชื่อคนส่ง ข้อความตัวอย่างสั้น ๆ (ไม่เกิน 80
                   ตัวอักษร) ชนิดวงและเวลานัด หรือจำนวนชิป เข้ารหัสให้เปิดอ่านได้เฉพาะเบราว์เซอร์ของคุณ · ข้อความจากคนเดียวกันหรือเธรดเดียวกัน
-                  ส่งเป็นแจ้งเตือนได้ไม่เกินหนึ่งครั้งทุก 3 นาที ข้อความที่มาระหว่างนั้นรวมเป็นแจ้งเตือนเดียว
+                  ส่งเป็นแจ้งเตือนได้ไม่เกินหนึ่งครั้งทุก 3 นาที ข้อความที่มาระหว่างนั้นรวมเป็นแจ้งเตือนเดียว คุณปิดแจ้งเตือนแยกตามประเภทได้ที่กระดิ่ง →
+                  เลือกการแจ้งเตือน แยกกันสำหรับแต่ละบ้านและแต่ละเบราว์เซอร์บนอุปกรณ์นั้น เมื่อปิด “แสดงชื่อบ้านและข้อความ” ระบบจะส่งชื่อ “ตั้งวง”
+                  และข้อความ “มีการแจ้งเตือนใหม่” แทนชื่อบ้านและรายละเอียด
                 </td>
                 <td>
                   จนกว่าคุณจะปิดที่กระดิ่งในบ้าน ออกจากบ้าน บริการแจ้งเตือนบอกว่าที่อยู่นั้นใช้ไม่ได้แล้ว หรือผู้ให้บริการเปลี่ยนกุญแจของเซิร์ฟเวอร์ ·
@@ -307,8 +329,37 @@ export function Privacy() {
                 <td>บันทึกการทำงานของระบบเก็บไม่เกิน 7 วัน · ตัวนับการค้นหาเพลงเก็บเฉพาะของวันนั้น และถูกลบเมื่อมีการค้นหาในวันถัดไป</td>
               </tr>
               <tr>
-                <td>ในเครื่องของคุณ: เช่น รายชื่อบ้านที่เคยเข้า บ้านที่เปิดแจ้งเตือนไว้ การตั้งค่าไมค์ กล้อง เสียง เพลง และโหมดสี</td>
-                <td>จำการตั้งค่าของคุณ ข้อมูลส่วนนี้เก็บในเบราว์เซอร์ และไม่ได้ส่งมาเก็บที่เซิร์ฟเวอร์</td>
+                <td>ประวัติการจัดการบ้าน ได้แก่ เวลา ประเภทการเปลี่ยนแปลง รหัสผู้ดำเนินการ ผู้เกี่ยวข้อง และบทบาทที่เกี่ยวข้อง</td>
+                <td>ให้เจ้าของบ้านคนปัจจุบันตรวจสอบการเปลี่ยนบทบาท การเชิญสมาชิกออก การโอนบ้าน และการเปลี่ยนชื่อบ้าน</td>
+                <td>
+                  สูงสุด 100 รายการล่าสุดใน 30 วัน เมื่อลบข้อมูลของคุณในบ้าน ระบบจะลบรายการที่คุณเป็นผู้ดำเนินการหรือผู้เกี่ยวข้อง
+                  ลบทั้งหมดเมื่อลบบ้าน
+                </td>
+              </tr>
+              <tr>
+                <td>รหัสผู้ใช้และวันที่เข้าบ้านตามเวลาสากล (UTC)</td>
+                <td>นับผู้เข้าบ้านรายวันให้ผู้ดูแลระบบ โดยนับแต่ละคนครั้งเดียวต่อบ้านต่อวัน</td>
+                <td>ล้างชุดเดิมเมื่อมีผู้เข้าบ้านในวันถัดไปที่มีการใช้งาน หรือลบเมื่อคุณลบข้อมูลในบ้านหรือเมื่อลบบ้าน</td>
+              </tr>
+              <tr>
+                <td>รายงานปัญหา ได้แก่ ประเภท ข้อความที่คุณส่ง รหัสแทนผู้ส่ง และเวลาที่ส่ง</td>
+                <td>ให้ผู้ดูแลระบบตรวจสอบและแก้ไขปัญหา ไม่มีไฟล์แนบและไม่ดึงบันทึกการทำงานมาแนบอัตโนมัติ</td>
+                <td>
+                  เก็บรายงานไม่เกิน 30 วัน ลบก่อนกำหนดเมื่อผู้ดูแลปิดเรื่องหรือเมื่อคุณลบบัญชี หลังลบบัญชี
+                  ระบบเก็บรหัสแทนผู้ส่งที่สร้างด้วยแฮชแบบใช้กุญแจไว้ 24 ชั่วโมง เพื่อป้องกันไม่ให้รายงานที่กำลังส่งถูกบันทึกซ้ำหลังการลบ
+                </td>
+              </tr>
+              <tr>
+                <td>ข้อมูลเพิกถอนการเข้าสู่ระบบ ได้แก่ รหัสผู้ใช้หรือรหัสเซสชันที่แปลงด้วย HMAC เวลาตัดสิทธิ์และเวลาหมดอายุ</td>
+                <td>ป้องกันการใช้คุกกี้เดิมหลังออกจากระบบ การลงชื่อออกทุกอุปกรณ์มีผลเมื่อมีคำขอหรือเชื่อมต่อใหม่</td>
+                <td>จนกว่าสิทธิ์เดิมหมดอายุแล้วล้างออกตามรอบรายวัน รวมไม่เกิน 366 วัน</td>
+              </tr>
+              <tr>
+                <td>
+                  ในเครื่องของคุณ เช่น รายชื่อบ้านที่เคยเข้าแยกตามบัญชี บ้านที่เปิดแจ้งเตือนไว้ สำเนาตัวเลือกการแจ้งเตือน การตั้งค่าไมค์ กล้อง เสียง
+                  เพลง ภาษา และโหมดสี
+                </td>
+                <td>จำการตั้งค่าของคุณในเบราว์เซอร์ โดยส่งตัวเลือกการแจ้งเตือนให้บ้านตามที่อธิบายไว้ข้างต้น</td>
                 <td>จนกว่าคุณจะล้างข้อมูลเว็บไซต์ในเบราว์เซอร์ หรือกดปุ่มลบข้อมูลของฉันทั้งหมดท้ายหน้านี้</td>
               </tr>
             </tbody>

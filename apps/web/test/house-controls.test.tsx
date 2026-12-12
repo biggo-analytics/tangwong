@@ -1,0 +1,159 @@
+import { signal } from '@preact/signals';
+import { render } from 'preact';
+import { act } from 'preact/test-utils';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { ApiError, api } from '../src/lib/api';
+import { knownHouses } from '../src/lib/store';
+import { Support } from '../src/modules/support';
+import { GAME_ENTRIES } from '../src/ui/Games';
+import { BreakModal, HelpModal } from '../src/ui/HouseHelp';
+import { HouseTitle, ManageMenu } from '../src/ui/HouseTools';
+
+const host = document.createElement('div');
+const button = (selector: string) => host.querySelector<HTMLButtonElement>(selector)!;
+const click = (selector: string) =>
+  act(async () => {
+    button(selector).click();
+    await Promise.resolve();
+  });
+beforeEach(() => {
+  document.body.append(host);
+});
+afterEach(async () => {
+  await act(() => render(null, host));
+  host.remove();
+  localStorage.clear();
+  knownHouses.value = [];
+  vi.restoreAllMocks();
+});
+
+it('keeps an unsent draft, rejects duplicate submits, then displays a receipt without attaching other data', async () => {
+  const report = vi
+    .spyOn(api, 'report')
+    .mockRejectedValueOnce(new ApiError(503, 'feature_paused'))
+    .mockResolvedValue({ id: 'receipt' });
+  await act(() => render(<Support />, host));
+  await click('button');
+  const send = () => {
+    host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  };
+  const details = host.querySelector('textarea')!;
+  expect(button('[type=submit]').disabled).toBe(true);
+  await act(send);
+  expect(report).not.toHaveBeenCalled();
+  await act(() => {
+    const category = host.querySelector('select')!;
+    category.value = 'privacy';
+    category.dispatchEvent(new Event('change', { bubbles: true }));
+    details.value = '   request   ';
+    details.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => {
+    send();
+    send();
+    await Promise.resolve();
+  });
+  expect(report).toHaveBeenCalledExactlyOnceWith('privacy', 'request');
+  expect(host.querySelector('[role=alert]')?.textContent).toContain('ชั่วคราว');
+  expect(details.value.trim()).toBe('request');
+  await click('.m-head button');
+  await click('button');
+  expect(host.querySelector('select')!.value).toBe('privacy');
+  await act(async () => {
+    send();
+    await Promise.resolve();
+  });
+  expect(host.querySelector('[role=status]')?.textContent).toContain('receipt');
+  await click('.m-head button');
+  await click('button');
+  expect(host.querySelector('textarea')?.value).toBe('');
+});
+
+it('shows the installed games, restores the last valid help tab, and ignores an obsolete selection', async () => {
+  localStorage.setItem('tw-help-tab', '"unknown"');
+  const mount = () => act(() => render(<HelpModal onClose={vi.fn()} />, host));
+  await mount();
+  for (const label of ['เริ่มต้น', 'คุยกัน', 'บ้านและห้อง', 'เกม']) {
+    await click(`[role=tab][aria-label="${label}"]`);
+    expect(button('[role=tab][aria-selected=true]').getAttribute('aria-label')).toBe(label);
+    expect(host.querySelector('[role=tabpanel]')).toBeTruthy();
+  }
+  expect([...host.querySelectorAll('.help-game b')].map((el) => el.textContent)).toEqual(
+    GAME_ENTRIES.map((e) => e.name),
+  );
+  await act(() => render(null, host));
+  await mount();
+  expect(button('[role=tab][aria-selected=true]').getAttribute('aria-label')).toBe('เกม');
+});
+
+it('persists the chosen interval and separates taking a break from dismissing the prompt', async () => {
+  const onBreak = vi.fn(),
+    onClose = vi.fn();
+  await act(() => render(<BreakModal onBreak={onBreak} onClose={onClose} />, host));
+  await click('fieldset button:last-child');
+  expect(localStorage.getItem('tw-break')).toBe('0');
+  await click('.breakc-acts button');
+  expect(onClose).toHaveBeenCalledOnce();
+  expect(onBreak).not.toHaveBeenCalled();
+  await click('.breakc-acts .primary');
+  expect(onBreak).toHaveBeenCalledOnce();
+});
+
+it('only offers permitted actions, dismisses the tools menu and invokes the selected action once', async () => {
+  const action = { label: 'first', icon: 'gear', hint: 'first action', run: vi.fn() };
+  const other = { ...action, label: 'second', run: vi.fn() };
+  await act(() => render(<ManageMenu acts={[false]} />, host));
+  expect(host.textContent).toBe('');
+  await act(() => render(<ManageMenu acts={[action, false]} />, host));
+  await click('button');
+  expect(action.run).toHaveBeenCalledOnce();
+  await act(() => render(<ManageMenu acts={[action, other]} />, host));
+  await click('button');
+  await act(() => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  });
+  expect(host.querySelector('[role=menu]')).toBeNull();
+  await click('button');
+  await act(() => {
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  });
+  expect(host.querySelector('[role=menu]')).toBeNull();
+  await click('button');
+  await click('[role=menuitem]:last-child');
+  expect(other.run).toHaveBeenCalledOnce();
+  expect(host.querySelector('[role=menu]')).toBeNull();
+});
+
+it('allows only the owner to rename and preserves the last visit on retry', async () => {
+  const editing = signal(false);
+  const id = '1234567890';
+  const mount = (role: string) =>
+    act(() => render(<HouseTitle id={id} role={role} name="old" editing={editing} />, host));
+  await mount('member');
+  expect(host.querySelector('button')).toBeNull();
+  await mount('owner');
+  await click('button');
+  expect(button('[type=submit]').disabled).toBe(true);
+  await act(() => {
+    host.querySelector('input')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+  expect(editing.value).toBe(false);
+  await click('button');
+  const field = host.querySelector('input')!;
+  await act(() => {
+    field.value = ' next ';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  knownHouses.value = [{ id, name: 'old', role: 'owner', at: 123 }];
+  const rename = vi
+    .spyOn(api, 'renameHouse')
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValue({ house: { id, name: 'next', owner: 'abc', created: 1 } });
+  await click('[type=submit]');
+  expect(editing.value).toBe(true);
+  expect(knownHouses.value[0]?.name).toBe('old');
+  await click('[type=submit]');
+  expect(rename).toHaveBeenLastCalledWith(id, 'next');
+  expect(knownHouses.value[0]).toEqual({ id, name: 'next', role: 'owner', at: 123 });
+  expect(editing.value).toBe(false);
+});

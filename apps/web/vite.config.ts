@@ -116,10 +116,15 @@ export default defineConfig({
       include: ['src/**'],
       // The design pilot pages are dev tools that never ship; .d.ts files hold no code.
       exclude: ['**/*pilot*', '**/*.d.ts'],
-      // Unit tests cover the logic (lib/, world/ layout and tools, board marks, art helpers). The screens (.tsx) and the
-      // canvas engine are covered by the Playwright e2e specs instead, so this total stays low. The thresholds sit just
-      // under today's numbers so coverage can only go up: raise them when it does.
-      thresholds: { lines: 25, statements: 26, branches: 18, functions: 21 },
+      // Include all shipped UI and rendering code. Playwright results are reported separately.
+      thresholds: {
+        lines: 45,
+        statements: 45,
+        branches: 34,
+        functions: 38,
+        'src/lib/**': { lines: 96 },
+        'src/modules/**': { lines: 80 },
+      },
     },
   },
 });

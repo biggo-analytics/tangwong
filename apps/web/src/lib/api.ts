@@ -1,4 +1,5 @@
 import type {
+  AuditEntry,
   BankView,
   HouseInfo,
   HouseView,
@@ -29,6 +30,8 @@ export class ApiError extends Error {
 }
 
 const MESSAGES: Record<string, string> = {
+  feature_paused: 'ผู้ดูแลปิดฟีเจอร์นี้ชั่วคราว กรุณาลองใหม่ภายหลัง',
+  report_limit: 'ส่งรายงานครบจำนวนที่กำหนดแล้ว กรุณาลองใหม่ภายหลัง',
   no_session: 'ต้องตั้งชื่อก่อนเข้าบ้าน',
   not_member: 'ยังไม่ได้เป็นสมาชิกบ้านนี้ ต้องมีลิงก์ชวนจากคนในบ้าน',
   bad_invite: 'ลิงก์ชวนนี้ใช้ไม่ได้หรือหมดอายุแล้ว ขอลิงก์ใหม่จากคนในบ้าน',
@@ -179,6 +182,7 @@ async function uploadFile(id: string, file: File, where: { ch?: number; parent?:
 }
 
 export const api = {
+  report: (category: string, message: string) => req<{ id: string }>('POST', '/api/reports', { category, message }),
   me: async (signal?: AbortSignal): Promise<Me | null> => {
     const { data, status } = await request<{ me: Me | null }>('/api/me', { method: 'GET', signal });
     // Only an explicit null means that the browser has no session.
@@ -188,6 +192,7 @@ export const api = {
   },
   saveMe: (name: string, look: Look) => req<{ me: Me }>('POST', '/api/me', { name, look }).then((r) => r.me),
   logout: () => req('POST', '/api/logout'),
+  logoutAll: () => req('POST', '/api/logout/all', {}),
   deleteAccount: () => req('POST', '/api/me/delete'),
   /** The sign-ins (LINE, Google, …) linked to this account. */
   links: () =>
@@ -205,6 +210,10 @@ export const api = {
   /** Leave and erase my chat, notes, events, replies, files and league rows in this house. */
   forgetMe: (id: string) => req<{ ok: true; files: number }>('POST', `${h(id)}/forget-me`),
   renameHouse: (id: string, name: string) => req<{ house: HouseInfo }>('PATCH', `${h(id)}`, { name }),
+  securityLog: (id: string, signal: AbortSignal) =>
+    request<{ entries: AuditEntry[] }>(`${h(id)}/security-log`, { method: 'GET', signal }).then(
+      ({ data }) => data.entries,
+    ),
   transferHouse: (id: string, to: string) => req('POST', `${h(id)}/transfer`, { to }),
   deleteHouse: (id: string, name: string) => req('POST', `${h(id)}/delete`, { name }),
   kick: (id: string, uid: string) => req('POST', `${h(id)}/members/${uid}/kick`),

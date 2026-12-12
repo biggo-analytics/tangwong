@@ -71,9 +71,11 @@ self.addEventListener('push', (event) => {
   }
   const text = (v, fallback) => (typeof v === 'string' && v ? v.slice(0, 300) : fallback);
   const url = notificationPath(msg.url);
+  // The house filters muted categories before sending. Every delivered push must stay visible on iOS.
+  const hidden = msg.private === true;
   event.waitUntil(
-    self.registration.showNotification(text(msg.title, 'ตั้งวง'), {
-      body: text(msg.body, 'มีความเคลื่อนไหวในบ้าน'),
+    self.registration.showNotification(hidden ? 'ตั้งวง' : text(msg.title, 'ตั้งวง'), {
+      body: hidden ? 'มีการแจ้งเตือนใหม่' : text(msg.body, 'มีความเคลื่อนไหวในบ้าน'),
       tag: text(msg.tag, undefined),
       icon: '/icons/icon-192.png',
       lang: 'th',

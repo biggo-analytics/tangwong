@@ -56,6 +56,21 @@
   height: 120px;
 }
 
+.loading-panel {
+  position: absolute;
+  z-index: 8;
+  inset-inline-end: 14px;
+  inset-block-start: 12px;
+  max-width: calc(100% - 28px);
+  max-height: calc(100% - 24px);
+  overflow: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+}
+
 .screen-loading {
   position: fixed;
   inset: 0;
@@ -154,6 +169,7 @@
   color: var(--ink-2);
 }
 .field input,
+.field textarea,
 .field select,
 .sched-form input,
 .sched-form select,
@@ -169,6 +185,7 @@
   outline: 0;
 }
 .field input:focus,
+.field textarea:focus,
 .field select:focus {
   box-shadow: 0 0 0 2px var(--accent);
 }

@@ -2,15 +2,11 @@ import { MAX_MSG_CHARS, type Member } from '@tangwong/protocol';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
-import { stageFiles } from '../lib/pending';
+import { MAX_DRAFT_BYTES, stageFiles } from '../lib/pending';
 import { toast } from '../lib/store';
 import { Ico } from './ChatActions';
 import { Icon } from './common';
 import { sendStaged } from './Files';
-
-/** Unsent text and waiting files stay with their conversation while you look at another. */
-const drafts = new Map<string, string>();
-const waiting = new Map<string, File[]>();
 
 export interface ComposerApi {
   stage: (files: FileList | File[] | null | undefined) => void;
@@ -80,21 +76,20 @@ export function Composer(props: {
 }) {
   const ta = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const [text, setText] = useState(() => drafts.get(props.draftKey) ?? '');
-  const [files, setFiles] = useState<File[]>(() => waiting.get(props.draftKey) ?? []);
+  const drafts = props.house.drafts;
+  const [text, setText] = useState(() => drafts.get(props.draftKey)?.text ?? '');
+  const [files, setFiles] = useState<File[]>(() => drafts.get(props.draftKey)?.files ?? []);
   const [sending, setSending] = useState(false);
   const picked = useRef(new Map<string, string>());
   const [mention, setMention] = useState<{ from: number; q: string; idx: number } | null>(null);
 
   const set = (t: string) => {
     setText(t);
-    if (t) drafts.set(props.draftKey, t);
-    else drafts.delete(props.draftKey);
+    drafts.save(props.draftKey, { text: t });
   };
   const keepFiles = (f: File[]) => {
-    setFiles(f);
-    if (f.length) waiting.set(props.draftKey, f);
-    else waiting.delete(props.draftKey);
+    if (drafts.save(props.draftKey, { files: f })) setFiles(f);
+    else toast(`ไฟล์ที่รอส่งทุกห้องรวมกันได้ไม่เกิน ${humanSize(MAX_DRAFT_BYTES)}`);
   };
   const stage = (list: FileList | File[] | null | undefined) => {
     if (!props.attach) return;
@@ -119,6 +114,10 @@ export function Composer(props: {
   const replace = (from: number, to: number, ins: string, selA: number, selB: number) => {
     const el = ta.current;
     if (!el) return;
+    if (el.value.length - (to - from) + ins.length > MAX_MSG_CHARS) {
+      toast(`ข้อความยาวได้ไม่เกิน ${MAX_MSG_CHARS} ตัวอักษร`);
+      return;
+    }
     el.focus();
     el.setSelectionRange(from, to);
     const done = document.execCommand?.('insertText', false, ins);
@@ -238,8 +237,11 @@ export function Composer(props: {
     if (files.length) {
       // the files go up first (each is announced), then the words
       setSending(true);
-      const failed = await sendStaged(props.house, files, props.where);
+      const current = () => drafts.get(props.draftKey)?.files === files;
+      const failed = await sendStaged(props.house, files, current, props.where);
       setSending(false);
+      // Leaving the house or losing access while uploading must not recreate the old draft.
+      if (!current()) return;
       keepFiles(failed);
       if (failed.length) return;
     }

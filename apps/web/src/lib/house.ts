@@ -58,6 +58,7 @@ import {
 import { LiveSocket, readMessage } from './live-socket';
 import { loanText } from './loans';
 import { plain } from './markdown';
+import { ChatDrafts } from './pending';
 import { toast } from './store';
 import { randomKey } from './util';
 
@@ -173,6 +174,7 @@ const ALL_PERMS: ReadonlySet<Perm> = new Set(PERMS);
 const FRESH_MEET: MeetView = meetView(meetInitial(), Date.now());
 
 export class HouseSession {
+  readonly drafts = new ChatDrafts();
   readonly status = signal<ConnStatus>('connecting');
   readonly house = signal<HouseInfo | null>(null);
   readonly role = signal<Role>('member');
@@ -423,6 +425,7 @@ export class HouseSession {
     },
     retry: (code) => {
       if (code === 4003 || code === 4004) {
+        this.drafts.clear();
         this.status.value = code === 4003 ? 'kicked' : 'deleted';
         return false;
       }
@@ -476,6 +479,7 @@ export class HouseSession {
   }
 
   close() {
+    this.drafts.clear();
     this.stopped = true;
     this.link.close();
     this.status.value = 'closed';
@@ -878,6 +882,7 @@ export class HouseSession {
         );
         return;
       case 'ch.gone': {
+        this.drafts.forgetRoom(m.id);
         this.channels.value = this.channels.value.filter((c) => c.id !== m.id);
         const { [m.id]: _gone, ...rest } = this.roomChat.value;
         this.roomChat.value = rest;
@@ -1254,6 +1259,7 @@ export class HouseSession {
         return;
       case 'kicked':
       case 'deleted':
+        this.drafts.clear();
         this.link.close();
         this.status.value = m.t;
         return;

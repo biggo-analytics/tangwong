@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { api } from '../lib/api';
 import { clock, day } from '../lib/util';
 import { viewer } from '../lib/viewer';
-import { Icon } from './common';
+import { Icon, trapTab } from './common';
 
 /** The picture viewer: a dark page-wide overlay over everything, with ‹ › through the pictures of the same conversation. */
 export function ImageViewer() {
@@ -28,6 +28,11 @@ export function ImageViewer() {
     if (!open) return;
     // capture phase: while the viewer is open its keys are not seen by the thread or modal handlers underneath
     const key = (e: KeyboardEvent) => {
+      if (e.key === 'Tab' && box.current) {
+        e.stopImmediatePropagation();
+        trapTab(box.current, e);
+        return;
+      }
       if (e.key !== 'Escape' && e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       e.preventDefault();
       e.stopImmediatePropagation();

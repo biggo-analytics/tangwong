@@ -32,7 +32,25 @@ const MIC_MUTED_LOOKS = 2;
 /** Waits between tries to get a lost mic back: it may take a moment for the other app or the headset to let go. */
 export const MIC_RETRY_MS = [1000, 2000, 4000, 8000, 15000] as const;
 
+type NetworkHint = EventTarget & { saveData?: boolean; effectiveType?: string };
+
+/** Prefer readable screen text to high frame rates. Keep speech at the browser's native rate. */
+function videoConstraints(screen: boolean, reduced: boolean): MediaTrackConstraints {
+  if (screen) return { frameRate: reduced ? { ideal: 5, max: 8 } : { ideal: 10, max: 15 } };
+  return {
+    width: { ideal: reduced ? 240 : 320 },
+    height: { ideal: reduced ? 180 : 240 },
+    frameRate: reduced ? { ideal: 8, max: 10 } : { ideal: 15, max: 20 },
+  };
+}
+
 export class LocalMedia {
+  readonly saveData = signal(storeGet<boolean>('tw-save-data', false) === true);
+  private connection = (navigator as Navigator & { connection?: NetworkHint }).connection;
+  private reduced = this.reduceVideo();
+  private micLease = 0;
+  private camLease = 0;
+  private shareLease = 0;
   readonly mic = signal(false);
   readonly cam = signal(false);
   readonly share = signal(false);
@@ -79,6 +97,34 @@ export class LocalMedia {
   private micNextAt = 0;
   private onDevices = () => void this.checkMic();
 
+  private reduceVideo() {
+    const c = this.connection;
+    return this.saveData.peek() || !!c?.saveData || ['slow-2g', '2g', '3g'].includes(c?.effectiveType ?? '');
+  }
+
+  private tune(track: MediaStreamTrack | null, screen: boolean) {
+    // Browser support varies. Never stop an active call when constraints are rejected.
+    void track?.applyConstraints?.(videoConstraints(screen, this.reduced)).catch(() => undefined);
+  }
+
+  private updateNetwork = () => {
+    const next = this.reduceVideo();
+    if (next === this.reduced) return;
+    this.reduced = next;
+    this.tune(this.camTrack, false);
+    this.tune(this.screenTrack, true);
+  };
+
+  constructor() {
+    this.connection?.addEventListener?.('change', this.updateNetwork);
+  }
+
+  setSaveData(on: boolean) {
+    this.saveData.value = on;
+    storeSet('tw-save-data', on);
+    this.updateNetwork();
+  }
+
   get supported() {
     return !!navigator.mediaDevices?.getUserMedia;
   }
@@ -86,18 +132,15 @@ export class LocalMedia {
   /** Mic on or off. Off only mutes; `fresh` forces a new capture (another device or new settings). */
   async setMic(on: boolean, fresh = false) {
     this.wantMic = on;
-    if (this.opening) {
-      // a capture is still opening: it will apply the latest wish when it lands
-      if (!on) this.mic.value = false;
-      return this.opening;
-    }
     if (!on) {
+      // Mute the old device immediately, even while its replacement awaits permission.
       this.gate(false);
       this.mic.value = false;
       this.level.value = 0;
       this.onTracks?.();
       return;
     }
+    if (this.opening) return this.opening;
     if (!fresh && this.rawTrack?.readyState === 'live') {
       this.gate(!this.pushToTalk.value || this.pttDown);
       this.mic.value = true;
@@ -105,15 +148,21 @@ export class LocalMedia {
       return;
     }
     if (!this.supported) return toast('เบราว์เซอร์นี้ใช้ไมค์ไม่ได้ (ต้องเปิดผ่าน https)');
-    this.opening = this.capture();
+    await this.openMic();
+  }
+
+  private async openMic(quiet = false) {
+    const pending = this.capture(quiet);
+    this.opening = pending;
     try {
-      await this.opening;
+      return await pending;
     } finally {
-      this.opening = null;
+      if (this.opening === pending) this.opening = null;
     }
   }
 
   private async capture(quiet = false): Promise<boolean> {
+    const lease = this.micLease;
     const ask = (deviceId: string) =>
       navigator.mediaDevices.getUserMedia({
         audio: {
@@ -130,9 +179,18 @@ export class LocalMedia {
       } catch (e) {
         // the chosen mic is gone (unplugged, headset off): the computer's own default is better than silence
         const name = e instanceof DOMException ? e.name : '';
-        if (!this.micDevice.value || (name !== 'OverconstrainedError' && name !== 'NotFoundError')) throw e;
+        if (
+          lease !== this.micLease ||
+          !this.micDevice.value ||
+          (name !== 'OverconstrainedError' && name !== 'NotFoundError')
+        )
+          throw e;
         stream = await ask('');
-        if (!quiet) toast('ไม่พบไมค์ที่เลือกไว้ ใช้ไมค์ของเครื่องแทน');
+        if (!quiet && lease === this.micLease) toast('ไม่พบไมค์ที่เลือกไว้ ใช้ไมค์ของเครื่องแทน');
+      }
+      if (lease !== this.micLease) {
+        for (const track of stream.getAudioTracks()) track.stop();
+        return false;
       }
       this.rawTrack?.stop();
       this.rawTrack = stream.getAudioTracks()[0] ?? null;
@@ -143,6 +201,9 @@ export class LocalMedia {
       this.watchMic();
       return !!this.rawTrack;
     } catch (e) {
+      if (lease !== this.micLease) return false;
+      if (!quiet) this.wantMic = false;
+      this.gate(false);
       this.mic.value = false;
       if (!quiet || (e instanceof DOMException && e.name === 'NotAllowedError')) toast(explain(e, 'ไมค์'));
       return false;
@@ -193,6 +254,7 @@ export class LocalMedia {
       if (this.mutedLooks >= MIC_MUTED_LOOKS) lost = true;
       else if (!(await this.deviceStillThere(raw))) lost = true;
     }
+    if (!this.wantMic || this.opening || raw !== this.rawTrack) return;
     if (!lost) {
       this.micTries = 0;
       return;
@@ -205,13 +267,9 @@ export class LocalMedia {
     this.rawTrack?.stop();
     this.rawTrack = null;
     this.micTrack = null;
-    this.opening = this.capture(true);
-    let ok = false;
-    try {
-      ok = (await this.opening) === true;
-    } finally {
-      this.opening = null;
-    }
+    const lease = this.micLease;
+    const ok = await this.openMic(true);
+    if (lease !== this.micLease) return;
     if (ok) {
       this.micTries = 0;
       this.micNextAt = Date.now() + 1000; // a mic that keeps being taken away is not grabbed back in a tight loop
@@ -237,6 +295,7 @@ export class LocalMedia {
   }
 
   async setCam(on: boolean) {
+    const lease = ++this.camLease;
     if (!on) {
       this.camTrack?.stop();
       this.camTrack = null;
@@ -247,26 +306,34 @@ export class LocalMedia {
     }
     if (!this.supported) return toast('เบราว์เซอร์นี้ใช้กล้องไม่ได้ (ต้องเปิดผ่าน https)');
     try {
+      const reduced = this.reduced;
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           deviceId: this.camDevice.value ? { exact: this.camDevice.value } : undefined,
-          width: { ideal: 320 },
-          height: { ideal: 240 },
-          frameRate: { ideal: 15, max: 20 },
+          ...videoConstraints(false, reduced),
         },
       });
+      if (lease !== this.camLease) {
+        for (const track of stream.getVideoTracks()) track.stop();
+        return;
+      }
       this.camTrack?.stop();
       this.camTrack = stream.getVideoTracks()[0] ?? null;
+      if (reduced !== this.reduced) this.tune(this.camTrack, false);
+      const track = this.camTrack;
+      track?.addEventListener('ended', () => {
+        if (this.camTrack === track) void this.setCam(false);
+      });
       this.cam.value = !!this.camTrack;
       this.camStream.value = stream;
       this.onTracks?.();
     } catch (e) {
-      this.cam.value = false;
-      toast(explain(e, 'กล้อง'));
+      if (lease === this.camLease) toast(explain(e, 'กล้อง'));
     }
   }
 
   async setShare(on: boolean) {
+    const lease = ++this.shareLease;
     if (!on) {
       this.screenTrack?.stop();
       this.screenTrack = null;
@@ -277,21 +344,30 @@ export class LocalMedia {
     }
     if (!navigator.mediaDevices?.getDisplayMedia) return toast('เบราว์เซอร์นี้แชร์จอไม่ได้');
     try {
+      const reduced = this.reduced;
       const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: { ideal: 10, max: 15 } },
+        video: videoConstraints(true, reduced),
         audio: false,
       });
+      if (lease !== this.shareLease) {
+        for (const track of stream.getVideoTracks()) track.stop();
+        return;
+      }
       this.screenTrack?.stop();
       this.screenTrack = stream.getVideoTracks()[0] ?? null;
-      if (this.screenTrack) {
-        this.screenTrack.contentHint = 'detail';
-        this.screenTrack.addEventListener('ended', () => void this.setShare(false));
+      if (reduced !== this.reduced) this.tune(this.screenTrack, true);
+      const track = this.screenTrack;
+      if (track) {
+        track.contentHint = 'detail';
+        track.addEventListener('ended', () => {
+          if (this.screenTrack === track) void this.setShare(false);
+        });
       }
       this.share.value = !!this.screenTrack;
       this.screenStream.value = stream;
       this.onTracks?.();
     } catch (e) {
-      this.share.value = false;
+      if (lease !== this.shareLease) return;
       if (!(e instanceof DOMException && e.name === 'NotAllowedError')) toast(explain(e, 'การแชร์จอ'));
     }
   }
@@ -310,6 +386,8 @@ export class LocalMedia {
 
   /** Let go of the microphone for real: the capture stops and the browser's recording indicator goes away. */
   releaseMic() {
+    this.micLease++;
+    this.opening = null;
     this.wantMic = false;
     this.unwatchMic();
     this.rawTrack?.stop();
@@ -462,6 +540,7 @@ export class LocalMedia {
   }
 
   stopAll() {
+    this.connection?.removeEventListener?.('change', this.updateNetwork);
     this.releaseMic();
     void this.meterCtx?.close().catch(() => undefined);
     this.meterCtx = null;

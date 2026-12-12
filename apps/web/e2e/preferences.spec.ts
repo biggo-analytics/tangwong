@@ -1,0 +1,92 @@
+import { expect, test } from '@playwright/test';
+
+test('language and system theme change without losing the nickname or resetting after reload', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await page.goto('/');
+  const root = page.locator('html');
+  await expect(root).toHaveAttribute('data-mode', 'night');
+  await page.getByLabel('ชื่อที่เพื่อนเรียก').fill('Som');
+  await page.getByRole('combobox', { name: /Language/ }).selectOption('en');
+  await expect(page.getByLabel('Nickname')).toHaveValue('Som');
+  await expect(root).toHaveAttribute('lang', 'en');
+  await page.getByRole('button', { name: 'Layered' }).click();
+  await page.getByRole('tab', { name: 'Hair' }).press('ArrowRight');
+  await expect(page.getByRole('tab', { name: 'Outfit' })).toBeFocused();
+  await expect(page.getByRole('tabpanel', { name: 'Outfit' })).toBeVisible();
+  expect(await page.getByRole('main').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+  const selector = page.getByRole('combobox', { name: 'Theme' });
+  await selector.selectOption('day');
+  await expect(root).toHaveAttribute('data-mode', 'day');
+  await page.reload();
+  await expect(selector).toHaveValue('day');
+  await expect(root).toHaveAttribute('data-mode', 'day');
+  await selector.selectOption('system');
+  await expect(root).toHaveAttribute('data-mode', 'night');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(root).toHaveAttribute('data-mode', 'day');
+});
+
+test('install help traps keyboard focus and signing out every device requires confirmation', async ({ page }) => {
+  await page.route('**/api/auth/providers', (r) => r.fulfill({ json: { google: true } }));
+  await page.route('**/api/me/links', (r) =>
+    r.fulfill({ json: { links: [{ id: '1', provider: 'google', label: 'Som', email: null, at: 1 }] } }),
+  );
+  await page.goto('/');
+  await page.getByLabel('ชื่อที่เพื่อนเรียก').fill('Som');
+  await page.getByRole('button', { name: 'เข้าบ้าน' }).click();
+  const install = page.getByRole('button', { name: 'ติดตั้งเป็นแอป' });
+  // Simulate a browser without a native install event, even if Chrome makes an offer.
+  await install.evaluate(() => {
+    const event = new Event('beforeinstallprompt', { cancelable: true });
+    Object.assign(event, {
+      prompt: async () => {
+        throw new Error('unavailable');
+      },
+    });
+    dispatchEvent(event);
+  });
+  await install.press('Enter');
+  const modal = page.getByRole('dialog');
+  await expect(modal.getByText(/Safari/)).toBeVisible();
+  await page.keyboard.press('Tab');
+  const close = modal.getByRole('button', { name: 'ปิด' });
+  await expect(close).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(close).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(install).toBeFocused();
+  let requests = 0;
+  await page.route('**/api/logout/all', (r) => {
+    requests++;
+    return r.fulfill({ json: { ok: true } });
+  });
+  await page.getByRole('button', { name: 'ลงชื่อออกทุกอุปกรณ์', exact: true }).click();
+  expect(requests).toBe(0);
+  await page.getByRole('button', { name: 'ยืนยันลงชื่อออกทุกอุปกรณ์' }).click();
+  await expect(page.getByLabel('ชื่อที่เพื่อนเรียก')).toBeVisible();
+  expect(requests).toBe(1);
+});
+
+test('signing out closes the other tab and a different profile does not inherit the house list', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/');
+  await page.getByLabel('ชื่อที่เพื่อนเรียก').fill('แป้ง');
+  await page.getByRole('button', { name: 'เข้าบ้าน', exact: true }).click();
+  await page.getByLabel('ชื่อบ้าน').fill('บ้านบัญชีแรก');
+  await page.getByRole('button', { name: 'สร้างบ้าน', exact: true }).click();
+  await expect(page.locator('#wc')).toBeVisible();
+  const other = await context.newPage();
+  await other.goto('/');
+  await expect(other.getByText('บ้านบัญชีแรก')).toBeVisible();
+  await other.getByRole('button', { name: 'ออกจากระบบ', exact: true }).click();
+  await expect(other.getByLabel('ชื่อที่เพื่อนเรียก')).toBeVisible();
+  await expect(page.locator('#wc')).toHaveCount(0);
+  await expect(page.getByLabel('ชื่อที่เพื่อนเรียก')).toBeVisible();
+  await other.getByLabel('ชื่อที่เพื่อนเรียก').fill('ใหม่');
+  await other.getByRole('button', { name: 'เข้าบ้าน', exact: true }).click();
+  await expect(other.getByRole('heading', { name: 'สร้างบ้านใหม่' })).toBeVisible();
+  await expect(other.getByText('บ้านบัญชีแรก')).toHaveCount(0);
+});

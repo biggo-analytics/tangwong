@@ -168,3 +168,13 @@ describe('service worker: Web Push', () => {
     expect(w.opened).toEqual([`${ORIGIN}/h/zzzzzzzzzz`]);
   });
 });
+
+it('keeps private pushes visible without disclosing a house or preview on the lock screen', async () => {
+  const w = worker();
+  await w.push(JSON.stringify({ private: true, title: 'secret', body: 'sensitive', url: '/h/abcdefghij' }));
+  expect(w.shown).toHaveLength(1);
+  expect(w.shown[0]).toMatchObject({
+    title: 'ตั้งวง',
+    options: { body: 'มีการแจ้งเตือนใหม่', data: { url: '/h/abcdefghij' } },
+  });
+});

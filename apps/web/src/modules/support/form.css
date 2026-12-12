@@ -1,0 +1,9 @@
+.support-form .field :is(select, textarea) {
+  width: 100%;
+  min-height: 44px;
+  font-size: 16px;
+  resize: vertical;
+}
+.support-form button {
+  min-height: 44px;
+}

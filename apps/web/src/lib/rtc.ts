@@ -113,8 +113,15 @@ export class Mesh {
       this.signals = this.signals.then(() => this.onSignal(from, data)).catch((e) => console.warn('rtc signal', e));
     };
     house.onLeave = (sid) => {
+      // An offer queued behind a previous negotiation can outlive the peer.
+      if (this.allowed.has(sid)) {
+        this.allowed = new Set(this.allowed);
+        this.allowed.delete(sid);
+      }
       this.drop(sid, false);
       this.attempts.delete(sid);
+      this.hiSent.delete(sid);
+      this.rebuiltAt.delete(sid);
     };
     media.onTracks = () => this.syncTracks();
     this.host = document.createElement('div');
@@ -234,6 +241,10 @@ export class Mesh {
   }
 
   closeAll() {
+    this.allowed = new Set();
+    this.house.onRtc = undefined;
+    this.house.onLeave = undefined;
+    this.media.onTracks = undefined;
     this.watchLevels(false);
     if (this.healTimer) clearInterval(this.healTimer);
     this.healTimer = null;
@@ -308,6 +319,7 @@ export class Mesh {
     l.reading = true;
     try {
       const report = await rx.getStats();
+      if (!this.levelTimer || this.links.get(l.sid) !== l) return;
       let energy: number | undefined;
       // the entry is asked for by the id it had last time: walking the whole report builds an object for every entry in it
       const known =
@@ -404,6 +416,7 @@ export class Mesh {
       pc.onnegotiationneeded = async () => {
         try {
           await pc.setLocalDescription();
+          if (this.links.get(sid) !== link) return;
           const d = pc.localDescription;
           if (d)
             this.house.send({ t: 'rtc', to: sid, data: { kind: 'sdp', type: 'offer', sdp: d.sdp, ...genOf(link) } });
@@ -511,9 +524,11 @@ export class Mesh {
           }
           link ??= this.create(from, false, data.gen);
           await link.pc.setRemoteDescription({ type: 'offer', sdp: data.sdp });
+          if (this.links.get(from) !== link) return;
           for (const t of link.pc.getTransceivers()) t.direction = 'sendrecv';
           this.syncLink(link);
           await link.pc.setLocalDescription();
+          if (this.links.get(from) !== link) return;
           const d = link.pc.localDescription;
           if (d)
             this.house.send({ t: 'rtc', to: from, data: { kind: 'sdp', type: 'answer', sdp: d.sdp, ...genOf(link) } });
@@ -523,6 +538,7 @@ export class Mesh {
           // a late or repeated answer (the offer was restarted meanwhile) has nothing to answer: ignore it
           if (link.pc.signalingState !== 'have-local-offer') return;
           await link.pc.setRemoteDescription({ type: 'answer', sdp: data.sdp });
+          if (this.links.get(from) !== link) return;
         } else return;
         for (const c of link.pendingIce.splice(0)) await link.pc.addIceCandidate(c).catch(() => undefined);
         return;
@@ -557,6 +573,10 @@ export class Mesh {
     if (l.downTimer) clearTimeout(l.downTimer);
     if (l.connectTimer) clearTimeout(l.connectTimer);
     if (notify) this.house.send({ t: 'rtc', to: sid, data: { kind: 'bye', ...genOf(l) } });
+    l.pc.ontrack = null;
+    l.pc.onicecandidate = null;
+    l.pc.onconnectionstatechange = null;
+    l.pc.onnegotiationneeded = null;
     l.pc.close();
     l.audio.srcObject = null;
     l.audio.remove();

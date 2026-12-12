@@ -1,0 +1,259 @@
+import { DEFAULT_LOOK } from '@tangwong/protocol';
+import { render, type VNode } from 'preact';
+import { act } from 'preact/test-utils';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { ApiError, api } from '../src/lib/api';
+import { language } from '../src/lib/i18n';
+import { installed, installPrompt, knownHouses, me, navigate, route, setMode, toasts } from '../src/lib/store';
+import { App } from '../src/ui/App';
+import { Home } from '../src/ui/Home';
+import { LineGroupLink } from '../src/ui/SignIn';
+
+const host = document.createElement('div');
+const profile = { uid: 'one', name: 'Pat', look: DEFAULT_LOOK };
+const account = { id: 'sign-in', label: 'Work', provider: 'google' as const, at: 1, email: 'work@example.org' };
+const offline = new ApiError(0, 'network');
+const mount = async (page: VNode) => {
+  await act(() => render(page, host));
+  // Let the providers and linked-accounts effects settle before exercising their controls.
+  await act(() => Promise.resolve());
+};
+const button = (name: string) =>
+  [...host.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === name);
+const click = (name: string) =>
+  act(async () => {
+    const target = button(name);
+    expect(target, `Missing button: ${name}`).toBeDefined();
+    target!.click();
+  });
+const change = (selector: string, value: string) =>
+  act(() => {
+    const control = host.querySelector<HTMLInputElement | HTMLSelectElement>(selector)!;
+    control.value = value;
+    control.dispatchEvent(new Event(control instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+  });
+const latest = () => toasts.value.at(-1)?.text;
+
+beforeEach(() => {
+  document.body.append(host);
+  me.value = profile;
+  language.value = 'en';
+  vi.spyOn(api, 'providers').mockResolvedValue({ google: true });
+  vi.spyOn(api, 'links').mockResolvedValue([]);
+});
+afterEach(async () => {
+  await act(() => render(null, host));
+  host.remove();
+  vi.restoreAllMocks();
+  navigate('/', true);
+  me.value = undefined;
+  knownHouses.value = [];
+  toasts.value = [];
+  language.value = 'th';
+  document.documentElement.lang = 'th';
+  setMode('system');
+  installed.value = false;
+  installPrompt.value = null;
+  localStorage.clear();
+});
+
+it('validates and trims the house name, preserving the draft and remembering only successful creations', async () => {
+  const id = 'abcdefghij';
+  const create = vi.spyOn(api, 'createHouse').mockRejectedValueOnce(offline).mockResolvedValue({
+    id,
+    name: 'Team',
+    role: 'owner',
+    created: 1,
+    owner: profile.uid,
+    members: [],
+  });
+  await mount(<Home />);
+  await click('Create house');
+  expect(create).not.toHaveBeenCalled();
+  await change('input[maxlength="40"]', '  Team  ');
+  await click('Create house');
+  expect(create).toHaveBeenCalledExactlyOnceWith('Team');
+  expect(knownHouses.value).toEqual([]);
+  expect(button('Create house')?.disabled).toBe(false);
+  await click('Create house');
+  expect(route.value).toMatchObject({ name: 'house', id });
+  expect(knownHouses.value).toMatchObject([{ id, name: 'Team', role: 'owner' }]);
+  await act(() => navigate('/'));
+  const remembered = host.querySelector<HTMLButtonElement>('.house-list button')!;
+  expect(remembered.textContent).toContain('Team');
+  await act(() => remembered.click());
+  expect(route.value).toMatchObject({ id });
+});
+
+it('rejects invalid invitations and opens a valid house path locally without following an external origin', async () => {
+  await mount(<Home />);
+  const origin = location.origin;
+  await change('input[placeholder^="https"]', 'https://example.org/not-a-house');
+  await click('Join house');
+  expect(route.value.name).toBe('home');
+  expect(latest()).toContain('invitation link');
+  await change('input[placeholder^="https"]', 'https://example.org/h/abcdefghij/?invite=abc%2B123#other');
+  await click('Join house');
+  expect(location.origin).toBe(origin);
+  expect(route.value).toEqual({ name: 'house', id: 'abcdefghij', invite: 'abc+123' });
+});
+
+it('keeps the active account when sign-out fails and returns to onboarding after a confirmed response', async () => {
+  vi.spyOn(api, 'logout').mockRejectedValueOnce(offline).mockResolvedValue({});
+  await mount(<App />);
+  await click('Sign out');
+  expect(me.value).toBe(profile);
+  expect(host.querySelector('[aria-live="polite"]')?.textContent).toContain('Sign-out failed');
+  await click('Sign out');
+  expect(me.value).toBeNull();
+  expect(host.querySelector('[autocomplete=nickname]')).not.toBeNull();
+});
+
+it('retries loading linked accounts and warns before unlinking the last sign-in', async () => {
+  vi.mocked(api.links).mockRejectedValueOnce(offline).mockResolvedValueOnce([account]);
+  const unlink = vi.spyOn(api, 'unlink').mockRejectedValueOnce(offline).mockResolvedValue({ ok: true, left: 0 });
+  vi.spyOn(api, 'me').mockResolvedValue(profile);
+  await mount(<Home />);
+  await click('Could not load linked accounts. Try again.');
+  expect(host.textContent).toContain(account.email);
+  await click('Unlink');
+  expect(unlink).not.toHaveBeenCalled();
+  await click('Confirm (this device only)');
+  expect(host.textContent).toContain(account.email);
+  await click('Confirm (this device only)');
+  expect(unlink).toHaveBeenCalledWith(account.id);
+  await vi.waitFor(() => expect(host.textContent).toContain('This account works on this device.'));
+  expect(host.textContent).not.toContain(account.email);
+  expect(button('Sign out all devices')).toBeUndefined();
+});
+
+it('requires a fresh confirmation to retry signing out every device', async () => {
+  vi.mocked(api.links).mockResolvedValue([account]);
+  const all = vi.spyOn(api, 'logoutAll').mockRejectedValueOnce(offline).mockResolvedValue({});
+  await mount(<Home />);
+  await click('Sign out all devices');
+  expect(all).not.toHaveBeenCalled();
+  await click('Confirm sign out all devices');
+  expect(me.value).toBe(profile);
+  expect(latest()).toContain('Could not sign out');
+  await click('Sign out all devices');
+  expect(all).toHaveBeenCalledOnce();
+  await click('Confirm sign out all devices');
+  expect(me.value).toBeNull();
+});
+
+it.each([
+  ['__proto__', 'Sign-in failed'],
+  ['linked', 'Account linked'],
+  ['cancelled', 'Sign-in cancelled'],
+])('handles the %s sign-in result and removes only the result from the address bar', async (code, message) => {
+  navigate(`/?login=${code}&next=x#join`, true);
+  await mount(<App />);
+  expect(latest()).toContain(message);
+  expect(location.search + location.hash).toBe('?next=x#join');
+});
+
+it('switches language and theme while keeping the draft and restores focus after install help', async () => {
+  await mount(<Home />);
+  await change('input[maxlength="40"]', 'Team');
+  await change('[aria-label="Theme"]', 'night');
+  await change('[aria-label="ภาษา / Language"]', 'th');
+  expect(document.documentElement.dataset.mode).toBe('night');
+  expect(host.querySelector<HTMLInputElement>('input[maxlength="40"]')?.value).toBe('Team');
+  const opener = button('ติดตั้งเป็นแอป')!;
+  opener.focus();
+  await click('ติดตั้งเป็นแอป');
+  expect(document.activeElement?.getAttribute('role')).toBe('dialog');
+  expect(host.querySelector('[role=dialog]')?.textContent).toContain('Safari');
+  await click('ปิด');
+  expect(document.activeElement).toBe(opener);
+  await act(() => {
+    dispatchEvent(new Event('appinstalled'));
+  });
+  expect(button('ติดตั้งเป็นแอป')).toBeUndefined();
+});
+
+it('validates a guest nickname and preserves custom colors and style across a failed save', async () => {
+  me.value = null;
+  const save = vi.spyOn(api, 'saveMe').mockRejectedValueOnce(offline).mockResolvedValue(profile);
+  await mount(<App />);
+  await change('[autocomplete=nickname]', '   ');
+  await click('Continue');
+  expect(save).not.toHaveBeenCalled();
+  expect(latest()).toBe('Enter a nickname.');
+  await change('[autocomplete=nickname]', '  Pat  ');
+  await click('Customize');
+  await click('Skin tone 2');
+  await click('Short');
+  await click('Stripes');
+  await click('Continue');
+  expect(save).toHaveBeenCalledWith('Pat', expect.objectContaining({ skin: 1, style: 'short', pattern: 'stripe' }));
+  expect(button('Skin tone 2')?.getAttribute('aria-pressed')).toBe('true');
+  expect(me.value).toBeNull();
+  await click('Continue');
+  expect(button('Pat · Edit profile')).toBeDefined();
+});
+
+it('retains layered avatar edits across editor switches and closes the profile dialog after saving', async () => {
+  const save = vi.spyOn(api, 'saveMe').mockResolvedValue({ ...profile, name: 'Som' });
+  await mount(<Home />);
+  await click('Pat · Edit profile');
+  await change('[autocomplete=nickname]', 'Som');
+  await click('Layered');
+  await act(() => {
+    button('Hair')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+  });
+  expect(document.activeElement).toBe(button('Skin'));
+  expect(button('Skin')?.getAttribute('aria-controls')).toBe(host.querySelector('[role=tabpanel]')?.id);
+  await click('Skin 2');
+  await click('Classic');
+  await click('Layered');
+  await click('Skin');
+  expect(button('Skin 2')?.getAttribute('aria-pressed')).toBe('true');
+  await click('Save');
+  expect(save).toHaveBeenCalledWith('Som', expect.objectContaining({ lz: expect.objectContaining({ body: 1 }) }));
+  expect(host.querySelector('[role=dialog]')).toBeNull();
+  expect(button('Som · Edit profile')).toBeDefined();
+});
+
+it('ignores a late profile update after closing the editor and signing out', async () => {
+  let finish!: (value: typeof profile) => void;
+  const pending = new Promise<typeof profile>((resolve) => {
+    finish = resolve;
+  });
+  vi.spyOn(api, 'saveMe').mockReturnValue(pending);
+  vi.spyOn(api, 'logout').mockResolvedValue({});
+  await mount(<App />);
+  await click('Pat · Edit profile');
+  await change('[autocomplete=nickname]', 'Som');
+  await click('Save');
+  expect(button('Save')?.disabled).toBe(true);
+  await click('Close');
+  await click('Sign out');
+  expect(me.value).toBeNull();
+  await act(async () => {
+    finish({ ...profile, name: 'Som' });
+    await pending;
+  });
+  expect(me.value).toBeNull();
+  expect(host.querySelector('[autocomplete=nickname]')).not.toBeNull();
+});
+
+it('restricts LINE group actions to staff and asks for confirmation before unlinking', async () => {
+  const house = 'abcdefghij';
+  vi.spyOn(api, 'line')
+    .mockResolvedValueOnce({ enabled: true, linked: false })
+    .mockResolvedValue({ enabled: true, linked: true });
+  vi.spyOn(api, 'lineLink').mockResolvedValue({ code: '123456', expiresInMin: 30 });
+  const unlink = vi.spyOn(api, 'lineUnlink').mockResolvedValue({});
+  await mount(<LineGroupLink house={house} staff={false} />);
+  expect(button('ผูกกลุ่ม LINE')).toBeUndefined();
+  await mount(<LineGroupLink house={house} staff />);
+  await click('ผูกกลุ่ม LINE');
+  expect(host.querySelector('.code')?.textContent).toContain('123456');
+  await click('เช็กสถานะ');
+  await click('เลิกผูก');
+  expect(unlink).not.toHaveBeenCalled();
+  await click('เลิกผูกเลย?');
+  expect(unlink).toHaveBeenCalledExactlyOnceWith(house);
+});

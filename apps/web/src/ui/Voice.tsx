@@ -86,6 +86,10 @@ export function VoicePop({
         onChange={(v) => void media.setNoiseSuppression(v)}
       />
       <Toggle label="กด Space ค้างเพื่อพูด" checked={media.pushToTalk.value} onChange={(v) => media.setPushToTalk(v)} />
+      {world && (
+        <Toggle label="ประหยัดแบตเตอรี่แผนที่" checked={world.powerSave.value} onChange={(v) => world.setPowerSave(v)} />
+      )}
+      <Toggle label="ประหยัดเน็ตกล้องและแชร์จอ" checked={media.saveData.value} onChange={(v) => media.setSaveData(v)} />
       <fieldset class="ringset fxset">
         <legend class="rowlbl">เปลี่ยนเสียง</legend>
         <div class="fxopts">

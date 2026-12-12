@@ -39,14 +39,36 @@ export function toast(text: string, ms = 2800) {
 
 // ---- day / night ----
 export type Mode = 'day' | 'night';
-const prefersDark = typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches;
-export const mode = signal<Mode>(storeGet<Mode>('tw-mode', prefersDark ? 'night' : 'day'));
-export function setMode(m: Mode) {
-  mode.value = m;
-  storeSet('tw-mode', m);
-  document.documentElement.dataset.mode = m;
+export type Theme = Mode | 'system';
+const scheme = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
+const saved = storeGet<unknown>('tw-mode', null);
+export const theme = signal<Theme>(saved === 'night' || saved === 'day' ? saved : 'system');
+function resolvedMode(): Mode {
+  const choice = theme.peek();
+  if (choice !== 'system') return choice;
+  return scheme?.matches ? 'night' : 'day';
 }
-document.documentElement.dataset.mode = mode.value;
+export const mode = signal<Mode>(resolvedMode());
+function applyTheme() {
+  mode.value = resolvedMode();
+  document.documentElement.dataset.mode = mode.peek();
+}
+applyTheme();
+
+export function watchTheme() {
+  const changed = () => {
+    if (theme.peek() === 'system') applyTheme();
+  };
+  changed();
+  scheme?.addEventListener?.('change', changed);
+  return () => scheme?.removeEventListener?.('change', changed);
+}
+
+export function setMode(m: Theme) {
+  theme.value = m;
+  storeSet('tw-mode', m);
+  applyTheme();
+}
 
 // ---- houses this browser has visited (the server checks membership on every request) ----
 export interface KnownHouse {
@@ -56,13 +78,33 @@ export interface KnownHouse {
   at: number;
 }
 export const knownHouses = signal<KnownHouse[]>(storeGet<KnownHouse[]>('tw-houses', []));
+// Migrate the original browser-wide list once. Only show the active account's recent houses.
+let housesKey = 'tw-houses';
+me.subscribe((user) => {
+  if (user === undefined) return;
+  if (!user) {
+    housesKey = 'tw-houses';
+    knownHouses.value = [];
+    return;
+  }
+  const key = `tw-houses-${user.uid}`;
+  if (key === housesKey) return;
+  housesKey = key;
+  const legacy = storeGet<KnownHouse[]>('tw-houses', []);
+  const saved = storeGet<KnownHouse[]>(key, legacy);
+  knownHouses.value = Array.isArray(saved) ? saved.slice(0, 20) : [];
+  if (legacy?.length) {
+    storeSet(key, knownHouses.peek());
+    storeSet('tw-houses', []);
+  }
+});
 export function rememberHouse(h: KnownHouse) {
   knownHouses.value = [h, ...knownHouses.value.filter((x) => x.id !== h.id)].slice(0, 20);
-  storeSet('tw-houses', knownHouses.value);
+  storeSet(housesKey, knownHouses.value);
 }
 export function forgetHouse(id: string) {
   knownHouses.value = knownHouses.value.filter((x) => x.id !== id);
-  storeSet('tw-houses', knownHouses.value);
+  storeSet(housesKey, knownHouses.value);
 }
 
 // ---- install prompt (Chrome PWA) ----
@@ -71,17 +113,29 @@ interface InstallEvent extends Event {
   userChoice: Promise<{ outcome: string }>;
 }
 export const installPrompt = signal<InstallEvent | null>(null);
+export const installed = signal(
+  (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches) ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true,
+);
 addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
+  installed.value = false;
   installPrompt.value = e as InstallEvent;
 });
 addEventListener('appinstalled', () => {
+  installed.value = true;
   installPrompt.value = null;
 });
 export async function installApp() {
-  const p = installPrompt.value;
-  if (!p) return;
-  await p.prompt();
-  await p.userChoice.catch(() => undefined);
+  const p = installPrompt.peek();
+  if (!p) return false;
+  // A prompt can be consumed once. A replacement event may arrive while it is pending.
   installPrompt.value = null;
+  try {
+    await p.prompt();
+    if ((await p.userChoice).outcome === 'accepted' && !installPrompt.peek()) installed.value = true;
+    return true;
+  } catch {
+    return false;
+  }
 }

@@ -73,6 +73,7 @@ export function FileCard({
 export async function shareFiles(house: HouseSession, list: FileList | File[] | null | undefined) {
   const files = Array.from(list ?? []).slice(0, 5);
   for (const f of files) {
+    if (['closed', 'kicked', 'deleted'].includes(house.status.peek())) break;
     if (f.size > MAX_FILE_BYTES) {
       toast(`${f.name} ใหญ่เกิน ${bytes(MAX_FILE_BYTES)}`);
       continue;
@@ -91,14 +92,16 @@ export async function shareFiles(house: HouseSession, list: FileList | File[] | 
 export function sendStaged(
   house: HouseSession,
   files: File[],
+  current: () => boolean,
   where: { ch?: number; parent?: number } = {},
 ): Promise<File[]> {
   return uploadStaged(files, async (f) => {
+    if (!current()) return;
     toast(`กำลังส่ง ${f.name}…`, 1600);
     try {
       return await api.upload(house.id, f, where);
     } catch (e) {
-      toast(errorText(e));
+      if (current()) toast(errorText(e));
       throw e;
     }
   });
