@@ -1,6 +1,8 @@
 import { expect, type Locator, test } from '@playwright/test';
+import { DEFAULT_LOOK } from '@tangwong/protocol';
 
-test.use({ isMobile: true, hasTouch: true, locale: 'th-TH' });
+// Keep the simulated external account and privacy contact under Playwright routing on reload.
+test.use({ isMobile: true, hasTouch: true, locale: 'th-TH', serviceWorkers: 'block' });
 
 // Each page and the profile dialog scroll independently of the document.
 async function fitsPhone(panel: Locator) {
@@ -23,20 +25,20 @@ for (const viewport of [
 ]) {
   test(`sign-up, both avatar editors, account and privacy fit ${viewport.width}×${viewport.height}`, async ({
     page,
+    request,
   }) => {
     await page.setViewportSize(viewport);
     // Exercise long unbroken names and a linked account without an external sign-in.
     const house = 'W'.repeat(40);
     const contact = `https://example.com/${'privacy'.repeat(12)}`;
-    await page.route(
-      '**/api/me/houses',
-      async (r) => {
-        const response = await r.fetch();
-        const houses = [{ id: 'abcde12345', name: house, role: 'member', at: Date.now() }];
-        return r.fulfill({ response, json: { ...(await response.json()), houses } });
-      },
-      { times: 1 },
-    );
+    // Give the phone a real non-owner membership. The request fixture has its own cookie jar.
+    await expect(await request.post('/api/me', { data: { name: 'เจ้าของ', look: DEFAULT_LOOK } })).toBeOK();
+    const created = await request.post('/api/houses', { data: { name: house } });
+    await expect(created).toBeOK();
+    const { id } = (await created.json()).house;
+    const invitation = await request.post(`/api/houses/${id}/invite`, { data: {} });
+    await expect(invitation).toBeOK();
+    const { invite } = await invitation.json();
     await page.route('**/api/auth/providers', (r) => r.fulfill({ json: { google: true, microsoft: true } }));
     await page.route('**/api/me/links', (r) =>
       r.fulfill({
@@ -65,6 +67,9 @@ for (const viewport of [
     await fitsPhone(main);
     await page.getByRole('button', { name: 'เข้าบ้าน' }).tap();
 
+    await expect(page.getByLabel('ชื่อบ้าน')).toBeVisible();
+    await expect(await page.request.post(`/api/houses/${id}/join`, { data: { invite } })).toBeOK();
+    await page.reload();
     await expect(main.getByText(house)).toBeVisible();
     await page.getByRole('button', { name: 'ยกเลิกผูก' }).tap();
     await expect(page.getByRole('button', { name: /ยืนยัน/ })).toBeVisible();

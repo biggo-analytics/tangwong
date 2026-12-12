@@ -92,7 +92,7 @@ test('a side door is shut, opens when someone walks right up to it, lets them in
   const { a, cv, cvB, room, tx, ty } = await setup(browser, errors, 'บ้านประตูข้าง');
   // shut by default, on both screens
   await expect.poll(() => frame(cv, room, 'e')).toBe(0);
-  expect(await frame(cvB, room, 'e')).toBe(0);
+  await expect.poll(() => frame(cvB, room, 'e')).toBe(0);
   const top = ty * 16;
   // through the office to the hallway beside the door (tiles 8..9), then up it to the doorway's height
   await approachDoor(a, cv, top);

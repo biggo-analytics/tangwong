@@ -27,49 +27,56 @@ test('language and system theme change without losing the nickname or resetting 
   await expect(root).toHaveAttribute('data-mode', 'day');
 });
 
-test('install help traps keyboard focus and signing out every device requires confirmation', async ({ page }) => {
-  await page.route('**/api/auth/providers', (r) => r.fulfill({ json: { google: true } }));
-  await page.route('**/api/me/links', (r) =>
-    r.fulfill({ json: { links: [{ id: '1', provider: 'google', label: 'Som', email: null, at: 1 }] } }),
-  );
-  await page.goto('/');
-  await page.getByLabel('ชื่อที่เพื่อนเรียก').fill('Som');
-  await page.getByRole('button', { name: 'เข้าบ้าน' }).click();
-  const install = page.getByRole('button', { name: 'ติดตั้งเป็นแอป' });
-  // Simulate a browser without a native install event, even if Chrome makes an offer.
-  await install.evaluate(() => {
-    const event = new Event('beforeinstallprompt', { cancelable: true });
-    Object.assign(event, {
-      prompt: async () => {
-        throw new Error('unavailable');
-      },
+// Only the linked-account fixture intercepts OAuth data. Let the Worker handle sign-up and sign-out.
+const accountTest = test.extend({ serviceWorkers: 'block' });
+accountTest(
+  'install help traps keyboard focus and signing out every device requires confirmation',
+  async ({ page }) => {
+    await page.route('**/api/auth/providers', (r) => r.fulfill({ json: { google: true } }));
+    await page.route('**/api/me/links', (r) =>
+      r.fulfill({ json: { links: [{ id: '1', provider: 'google', label: 'Som', email: null, at: 1 }] } }),
+    );
+    await page.goto('/');
+    await page.getByLabel('ชื่อที่เพื่อนเรียก').fill('Som');
+    await page.getByRole('button', { name: 'เข้าบ้าน' }).click();
+    const signOut = page.getByRole('button', { name: 'ลงชื่อออกทุกอุปกรณ์', exact: true });
+    await expect(signOut).toBeVisible();
+    const install = page.getByRole('button', { name: 'ติดตั้งเป็นแอป' });
+    // Simulate a browser without a native install event, even if Chrome makes an offer.
+    await install.evaluate(() => {
+      const event = new Event('beforeinstallprompt', { cancelable: true });
+      Object.assign(event, {
+        prompt: async () => {
+          throw new Error('unavailable');
+        },
+      });
+      dispatchEvent(event);
     });
-    dispatchEvent(event);
-  });
-  await install.press('Enter');
-  const modal = page.getByRole('dialog');
-  await expect(modal.getByText(/Safari/)).toBeVisible();
-  await expect(modal).toContainText('เปิดเป็นเว็บแอป');
-  await expect(modal).toContainText('ไฟล์ → เพิ่มไปยัง Dock');
-  await expect(modal).toContainText('ผูกบัญชีก่อนติดตั้ง');
-  await page.keyboard.press('Tab');
-  const close = modal.getByRole('button', { name: 'ปิด' });
-  await expect(close).toBeFocused();
-  await page.keyboard.press('Shift+Tab');
-  await expect(close).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(install).toBeFocused();
-  let requests = 0;
-  await page.route('**/api/logout/all', (r) => {
-    requests++;
-    return r.fulfill({ json: { ok: true } });
-  });
-  await page.getByRole('button', { name: 'ลงชื่อออกทุกอุปกรณ์', exact: true }).click();
-  expect(requests).toBe(0);
-  await page.getByRole('button', { name: 'ยืนยันลงชื่อออกทุกอุปกรณ์' }).click();
-  await expect(page.getByLabel('ชื่อที่เพื่อนเรียก')).toBeVisible();
-  expect(requests).toBe(1);
-});
+    await install.press('Enter');
+    const modal = page.getByRole('dialog');
+    await expect(modal.getByText(/Safari/)).toBeVisible();
+    await expect(modal).toContainText('เปิดเป็นเว็บแอป');
+    await expect(modal).toContainText('ไฟล์ → เพิ่มไปยัง Dock');
+    await expect(modal).toContainText('ผูกบัญชีก่อนติดตั้ง');
+    await page.keyboard.press('Tab');
+    const close = modal.getByRole('button', { name: 'ปิด' });
+    await expect(close).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(close).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(install).toBeFocused();
+    let requests = 0;
+    page.on('request', (r) => {
+      if (new URL(r.url()).pathname === '/api/logout/all') requests++;
+    });
+    await signOut.click();
+    expect(requests).toBe(0);
+    await page.getByRole('button', { name: 'ยืนยันลงชื่อออกทุกอุปกรณ์' }).click();
+    await expect(page.getByLabel('ชื่อที่เพื่อนเรียก')).toBeVisible();
+    expect(requests).toBe(1);
+    expect((await (await page.request.get('/api/me')).json()).me).toBeNull();
+  },
+);
 
 test('signing out closes the other tab and a different profile does not inherit the house list', async ({
   page,

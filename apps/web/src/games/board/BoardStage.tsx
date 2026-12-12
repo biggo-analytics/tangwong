@@ -46,7 +46,9 @@ export function BoardStage(p: {
     const b = bottom.current;
     if (!el || !t || !b) return;
     let last = '';
+    let frame: number | undefined;
     const measure = () => {
+      frame = undefined;
       const W = el.clientWidth;
       const H = el.clientHeight;
       if (!W || !H) return;
@@ -115,11 +117,17 @@ export function BoardStage(p: {
       setFit((old) => (old && old.K === K && old.maxArt === maxArt ? old : { K, maxArt }));
     };
     measure();
-    const ro = new ResizeObserver(measure);
+    // Compact padding and seat placement resize the observed boxes. Apply changes after observer delivery.
+    const ro = new ResizeObserver(() => {
+      frame ??= requestAnimationFrame(measure);
+    });
     ro.observe(el);
     ro.observe(t);
     ro.observe(b);
-    return () => ro.disconnect();
+    return () => {
+      ro.disconnect();
+      if (frame !== undefined) cancelAnimationFrame(frame);
+    };
   }, []);
   return (
     <div class={side ? 'bk-stage bk-floating' : 'bk-stage'} ref={stage} style={{ '--k': fit?.K ?? 3 }}>

@@ -118,10 +118,13 @@ test('house call keeps a single video in view and exposes named controls without
 }) => {
   const errors: string[] = [];
   await context.addInitScript(() => {
-    if (navigator.mediaDevices) Object.defineProperty(navigator.mediaDevices, 'getDisplayMedia', { value: undefined });
+    // WebKit can replace navigator.mediaDevices. The simulated capability must survive that change.
+    if (typeof MediaDevices !== 'undefined')
+      Object.defineProperty(MediaDevices.prototype, 'getDisplayMedia', { value: undefined });
   });
   const page = await person(context, errors);
   await enter(page);
+  expect(await page.evaluate(() => typeof navigator.mediaDevices?.getDisplayMedia)).toBe('undefined');
   await page.getByRole('button', { name: 'คอลรวมทั้งบ้าน' }).tap();
   const call = page.getByRole('region', { name: 'คอลทั้งบ้าน' });
   await expect(call.getByRole('button', { name: 'แชร์จอ' })).toHaveCount(0);
