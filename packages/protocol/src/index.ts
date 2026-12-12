@@ -255,7 +255,11 @@ export function classifyLink(url: string): LinkType {
 export function extractLinks(text: string): LinkInfo[] {
   const out: LinkInfo[] = [];
   for (const m of text.matchAll(/https?:\/\/[^\s<>"“”]+/g)) {
-    const url = m[0].replace(/[).,!?]+$/, '');
+    // A single backward scan keeps trimming linear and preserves punctuation inside the link.
+    const raw = m[0];
+    let end = raw.length;
+    while (end > 0 && ').,!?'.includes(raw.charAt(end - 1))) end--;
+    const url = raw.slice(0, end);
     if (out.some((l) => l.url === url)) continue;
     let host = '';
     let path = '';
