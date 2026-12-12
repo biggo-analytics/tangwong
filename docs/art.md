@@ -7,10 +7,10 @@
 ## สรุป
 
 - ภาพส่วนใหญ่ในเกม ได้แก่ พื้น ผนัง เฟอร์นิเจอร์ ตัวละคร ประตู และห้องประชุม มาจากชุดภาพของ [LimeZu](https://limezu.itch.io) ที่โครงการซื้อมา สัญญาอนุญาต (licence) ของชุดภาพนี้อนุญาตให้ใช้และแก้ไขในเกม แต่ห้ามขายหรือแจกจ่ายไฟล์ต่อ
-- repository นี้เป็นสาธารณะ จึงไม่มีไฟล์ภาพแม้แต่ไฟล์เดียว ภาพทั้งหมดเก็บใน repository ส่วนตัว `biggo-analytics/tangwong-art`
+- ภาพของเกมบนเว็บอยู่ใน repository ส่วนตัว `biggo-analytics/tangwong-art` ไอคอนแอป Apple เป็นภาพที่โครงการวาดขึ้นเองและระบุพาธไว้ใน [รายการยกเว้น](../.github/allowed-images.txt)
 - คำสั่ง `pnpm art` ([`scripts/art.mjs`](../scripts/art.mjs)) คัดลอกภาพเข้ามาในโฟลเดอร์ทำงาน ตาม commit ที่ระบุในไฟล์ [`art.lock`](../art.lock)
 - ใน CI ขั้นตอน [`.github/actions/art`](../.github/actions/art/action.yml) ทำงานเดียวกันโดยใช้ secret `ART_DEPLOY_KEY`
-- ผู้ที่ไม่มีสิทธิ์อ่าน `tangwong-art` ยัง build web client ไม่ได้ในขณะนี้ แต่ยังทำงานกับ Worker แพ็กเกจเกม และ protocol ได้ (ดูหัวข้อ "ผู้ที่ไม่มีสิทธิ์เข้าถึงภาพ" ด้านล่าง)
+- ผู้ที่ไม่มีสิทธิ์อ่าน `tangwong-art` ใช้ `pnpm art --placeholders` เพื่อ build web client ด้วยภาพทดสอบได้ (ดูหัวข้อ "ผู้ที่ไม่มีสิทธิ์เข้าถึงภาพ" ด้านล่าง)
 - รายการ asset ทุกชิ้นพร้อมที่มาและสัญญาอนุญาตอยู่ใน [`ASSET_LICENSES.md`](ASSET_LICENSES.md) ส่วนขอบเขตของ MIT License สรุปไว้ใน [`NOTICE.md`](../NOTICE.md)
 
 ## ส่วนใดวาดด้วยโค้ด และส่วนใดมาจากภาพ

@@ -19,6 +19,7 @@ import type {
 } from '@tangwong/protocol';
 import { LOAN_MAX_OPEN, LOAN_MAX_PAIR, ProfileSchema } from '@tangwong/protocol';
 import { is } from 'valibot';
+import { type KnownHouse, validHouse } from './house-summary';
 
 export class ApiError extends Error {
   constructor(
@@ -54,6 +55,8 @@ const MESSAGES: Record<string, string> = {
   bad_color: 'สีไม่ถูกต้อง',
   bad_perms: 'สิทธิ์ไม่ถูกต้อง',
   owner_cannot_leave: 'เจ้าของบ้านออกจากบ้านตัวเองไม่ได้',
+  account_changed: 'บัญชีเปลี่ยนแล้ว กรุณาเปิดหน้าใหม่',
+  houses_pending: 'ยังมีข้อมูลบ้านค้างอยู่ กรุณาตรวจสอบแล้วลองอีกครั้ง',
   cannot_remove_owner: 'เชิญเจ้าของบ้านออกไม่ได้',
   bad_origin: 'คำขอนี้มาจากเว็บอื่น ระบบจึงไม่รับ',
   internal: 'ระบบขัดข้อง ลองใหม่อีกครั้ง',
@@ -193,7 +196,16 @@ export const api = {
   saveMe: (name: string, look: Look) => req<{ me: Me }>('POST', '/api/me', { name, look }).then((r) => r.me),
   logout: () => req('POST', '/api/logout'),
   logoutAll: () => req('POST', '/api/logout/all', {}),
-  deleteAccount: () => req('POST', '/api/me/delete'),
+  eraseNextHouse: async (uid: string) => {
+    const r = await req<{ ok: true; more: boolean }>('POST', '/api/me/erase-houses', { uid });
+    if (r.ok !== true || typeof r.more !== 'boolean') throw new ApiError(200, 'invalid_response');
+    return r.more;
+  },
+  deleteAccount: async (uid: string) => {
+    const r = await req<{ ok: true }>('POST', '/api/me/delete', { uid });
+    if (r.ok !== true) throw new ApiError(200, 'invalid_response');
+    return r;
+  },
   /** The sign-ins (LINE, Google, …) linked to this account. */
   links: () =>
     req<{
@@ -201,6 +213,30 @@ export const api = {
     }>('GET', '/api/me/links').then((r) => r.links),
   unlink: (id: string) => req<{ ok: true; left: number }>('POST', `/api/me/links/${id}/delete`, {}),
   about: () => req<{ app: string; contact: string | null }>('GET', '/api/about'),
+  myHouses: async (cursor?: string, signal?: AbortSignal) => {
+    const path = `/api/me/houses${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`;
+    const { data, status } = await request<{ uid: string; houses: KnownHouse[]; next: string | null }>(path, {
+      method: 'GET',
+      signal,
+    });
+    if (
+      !data.uid ||
+      typeof data.uid !== 'string' ||
+      !Array.isArray(data.houses) ||
+      data.houses.length > 20 ||
+      !data.houses.every(validHouse) ||
+      (data.next !== null && (!data.next || typeof data.next !== 'string' || data.next === cursor))
+    )
+      throw new ApiError(status, 'invalid_response');
+    return data;
+  },
+  rememberLegacy: (ids: string[], signal?: AbortSignal) =>
+    request<{ ok: true; uid: string }>('/api/me/houses/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids }),
+      signal,
+    }).then(({ data }) => data),
   createHouse: (name: string) => req<{ house: HouseView }>('POST', '/api/houses', { name }).then((r) => r.house),
   house: (id: string) => req<{ house: HouseView }>('GET', h(id)).then((r) => r.house),
   join: (id: string, invite: string) =>

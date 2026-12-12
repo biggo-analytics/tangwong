@@ -59,14 +59,19 @@ export async function revokeSessions(env: Env, uid: string, grant?: Grant) {
   await shard.revoke(owner, grant);
 }
 
+export async function grantRevoked(env: Env, uid: string, grant: Grant) {
+  if (grant.expires <= Date.now()) return true;
+  const { owner, shard } = await sessionShard(env, uid);
+  return shard.revoked(owner, grant);
+}
+
 const publicPaths = new Set(['/api/health', '/api/about', '/api/auth/providers', LINE_HOOK]);
 
 async function authenticate(c: Context<App>) {
   if (publicPaths.has(c.req.path) || c.req.path.startsWith('/api/admin/')) return null;
   const credentials = await readSession(c.env.SESSION_SECRET, getCookie(c, SESSION_COOKIE));
   if (!credentials) return null;
-  const { owner, shard } = await sessionShard(c.env, credentials.session.uid);
-  return (await shard.revoked(owner, credentials.grant)) ? null : credentials;
+  return (await grantRevoked(c.env, credentials.session.uid, credentials.grant)) ? null : credentials;
 }
 
 export function installHttp(app: Hono<App>) {

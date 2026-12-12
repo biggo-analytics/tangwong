@@ -5,6 +5,7 @@ import { randomId, sign } from './auth';
 import { FEATURES } from './directory-do';
 import { directory } from './house-wipe';
 import { type App, body, fail, limit, me } from './http';
+import { rememberHouses } from './my-houses';
 
 const report = v.strictObject({
   category: v.picklist(['bug', 'abuse', 'privacy']),
@@ -56,6 +57,23 @@ export function operations(app: Hono<App>, admin: (c: Context<App>) => Promise<v
       return row?.status !== 'fulfilled' || !row.value;
     });
     return c.json({ ...overview, houses, unavailable });
+  });
+
+  // Resume by house and rowid. Never expose account IDs or enumerate the directory on a user request.
+  app.post('/api/admin/index-houses', async (c) => {
+    await admin(c);
+    const { cursor } = await body(c, v.strictObject({ cursor: v.optional(v.string(), '') }));
+    const match = /^([a-z0-9]{10})\.(0|[1-9]\d{0,15})$/.exec(cursor);
+    const after = Number(match?.[2] ?? 0);
+    if ((cursor && !match) || !Number.isSafeInteger(after)) throw fail(400, 'bad_cursor');
+    const dir = directory(c.env);
+    const id = after ? match![1]! : await dir.nextHouse(match?.[1] ?? '');
+    if (!id) return c.json({ ok: true, processed: 0, next: null });
+    const { uids, next } = await space(c, id).memberPage(after);
+    for (let i = 0; i < uids.length; i += 4) {
+      await Promise.all(uids.slice(i, i + 4).map((uid) => rememberHouses(c.env, uid, [id])));
+    }
+    return c.json({ ok: true, processed: uids.length, next: `${id}.${next ?? 0}` });
   });
 
   app.post('/api/admin/features', async (c) => {

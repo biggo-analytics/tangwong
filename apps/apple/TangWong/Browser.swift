@@ -1,0 +1,155 @@
+import SwiftUI
+import WebKit
+
+/// One persistent first-party WebKit context. There is intentionally no JavaScript↔native message handler.
+@MainActor
+final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
+    let site: Site
+    let webView: WKWebView
+    @Published var loading = true
+    @Published var offline = false
+    @Published var signingIn = false
+    @Published var message: String?
+    @Published var saveAs = false {
+        didSet { if !saveAs { attachment = nil } }
+    }
+    var attachment: Attachment?
+    var transfer: AttachmentTransfer?
+
+    init(site: Site) {
+        self.site = site
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .default()
+        config.applicationNameForUserAgent = "TangWongApple/1"
+        #if os(iOS)
+        config.allowsInlineMediaPlayback = true
+        #endif
+        webView = WKWebView(frame: .zero, configuration: config)
+        super.init()
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        webView.allowsBackForwardNavigationGestures = true
+        reload()
+    }
+
+    func reload() {
+        guard !signingIn else { return }
+        loading = true
+        offline = false
+        if let url = webView.url, site.isPage(url) {
+            webView.load(URLRequest(url: url))
+        } else {
+            webView.load(URLRequest(url: site.home))
+        }
+    }
+
+    private func authenticate(_ signIn: Site.SignIn) {
+        guard !signingIn, let window = webView.window else { return }
+        signingIn = true
+        let store = webView.configuration.websiteDataStore.httpCookieStore
+        Task {
+            defer { signingIn = false }
+            do {
+                let login = AppleLogin(site: site, store: store, anchor: window)
+                let destination = try await login.run(signIn)
+                webView.load(URLRequest(url: destination))
+            } catch is CancellationError {
+                return
+            } catch {
+                message = "เข้าสู่ระบบไม่สำเร็จ กรุณาลองอีกครั้ง"
+            }
+        }
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+        guard let url = action.request.url else { return .cancel }
+        if action.targetFrame?.isMainFrame == false {
+            return Site.isPlayer(url) || url.absoluteString == "about:blank" ? .allow : .cancel
+        }
+        guard action.sourceFrame.isMainFrame else { return .cancel }
+        if site.isPage(url) {
+            if action.targetFrame != nil { return .allow }
+            webView.load(URLRequest(url: url))
+            return .cancel
+        }
+        guard action.navigationType == .linkActivated else { return .cancel }
+        if let signIn = site.signIn(url) {
+            authenticate(signIn)
+        } else if site.isAttachment(url) {
+            return .download
+        } else if !site.owns(url), url.user == nil, url.password == nil,
+                  url.scheme == "https" || url.scheme == "mailto" {
+            // Hand explicit external clicks to the system. Never follow a redirect out of the app.
+            #if os(macOS)
+            NSWorkspace.shared.open(url)
+            #else
+            await UIApplication.shared.open(url)
+            #endif
+        }
+        return .cancel
+    }
+
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {
+        let trusted = frame.isMainFrame && origin.protocol == "https" && origin.host == site.host &&
+            (origin.port == 0 || origin.port == 443) && webView.url.map(site.isPage) == true
+        return trusted ? .prompt : .deny
+    }
+
+    #if os(macOS)
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo) async -> [URL]? {
+        guard frame.isMainFrame, let window = webView.window,
+              webView.url.map(site.isPage) == true else { return nil }
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.canChooseDirectories = false
+        let choice = await panel.beginSheetModal(for: window)
+        return choice == .OK ? panel.urls : nil
+    }
+    #endif
+
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+        guard response.isForMainFrame else { return .allow }
+        guard let http = response.response as? HTTPURLResponse,
+              let url = http.url, site.isPage(url), (200...299).contains(http.statusCode),
+              http.mimeType == "text/html" else {
+            offline = true
+            return .cancel
+        }
+        return .allow
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        guard transfer == nil, !saveAs else {
+            download.cancel { _ in }
+            return
+        }
+        transfer = AttachmentTransfer(browser: self)
+        download.delegate = transfer
+    }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        loading = false
+        offline = false
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        didFail(error)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        didFail(error)
+    }
+
+    private func didFail(_ error: Error) {
+        let e = error as NSError
+        // WebKit also reports deliberate cancellations and conversions to downloads as navigation errors.
+        if e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled { return }
+        if e.domain == "WebKitErrorDomain" && e.code == 102 { return }
+        offline = true
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        offline = true
+    }
+}

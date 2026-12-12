@@ -3,7 +3,7 @@ import { DEFAULT_LOOK, type Look } from '@tangwong/protocol';
 import { type Grant, randomId, SESSION_TTL_S } from './auth';
 
 /**
- * The accounts namespace holds session revocation shards and the global directory (one instance, `idFromName('accounts')`): linked sign-in identities → TangWong uid,
+ * The accounts namespace holds separate session revocation and house index shards, plus the global directory (one instance, `idFromName('accounts')`): linked sign-in identities → TangWong uid,
  * the latest profile of linked accounts (so a new device gets the same name and look), and short-lived
  * codes that connect a LINE group to a house. Identity keys are HMACs, never raw provider ids.
  */
@@ -24,11 +24,31 @@ export class AccountDO extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS profiles(uid TEXT PRIMARY KEY, name TEXT NOT NULL, look TEXT NOT NULL, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS line_codes(code TEXT PRIMARY KEY, house TEXT NOT NULL, exp INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS line_codes_house ON line_codes(house);
-      CREATE INDEX IF NOT EXISTS line_codes_exp ON line_codes(exp);`);
+      CREATE INDEX IF NOT EXISTS line_codes_exp ON line_codes(exp);
+      CREATE TABLE IF NOT EXISTS apple_login(id TEXT PRIMARY KEY, sealed TEXT NOT NULL, expires INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS apple_login_exp ON apple_login(expires);`);
     // the name the provider shows for a sign-in, so people can tell their linked accounts apart
     const cols = this.sql.exec<{ name: string }>('PRAGMA table_info(identities)').toArray();
     if (!cols.some((c) => c.name === 'label')) this.sql.exec('ALTER TABLE identities ADD COLUMN label TEXT');
     if (!cols.some((c) => c.name === 'email')) this.sql.exec('ALTER TABLE identities ADD COLUMN email TEXT');
+  }
+
+  /** Opaque request and return tickets, bounded even during a provider outage. */
+  async saveAppleTicket(id: string, sealed: string) {
+    const now = Date.now();
+    const expires = now + 90_000;
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(expires);
+    this.sql.exec('DELETE FROM apple_login WHERE expires <= ?', now);
+    if (this.sql.exec<{ n: number }>('SELECT COUNT(*) n FROM apple_login').one().n >= 4096) return false;
+    this.sql.exec('INSERT INTO apple_login VALUES (?, ?, ?)', id, sealed, expires);
+    return true;
+  }
+
+  async takeAppleTicket(id: string) {
+    const result = this.sql
+      .exec<{ sealed: string }>('DELETE FROM apple_login WHERE id = ? AND expires > ? RETURNING sealed', id, Date.now())
+      .toArray();
+    return result[0]?.sealed ?? null;
   }
 
   /** Two indexed keys on the user's shard. An empty sid revokes all grants issued through the cutoff. */
@@ -61,6 +81,12 @@ export class AccountDO extends DurableObject<Env> {
   }
 
   override async alarm(): Promise<void> {
+    if (this.ctx.id.equals(this.env.ACCOUNTS.idFromName('accounts'))) {
+      this.sql.exec('DELETE FROM apple_login WHERE expires <= ?', Date.now());
+      const { next } = this.sql.exec<{ next: number | null }>('SELECT MIN(expires) AS next FROM apple_login').one();
+      if (next !== null) await this.ctx.storage.setAlarm(next + 30_000);
+      return;
+    }
     this.sql.exec('DELETE FROM revoked WHERE expires <= ?', Date.now());
     const { next } = this.sql.exec<{ next: number | null }>('SELECT MIN(expires) AS next FROM revoked').one();
     if (next !== null) await this.ctx.storage.setAlarm(next + 86_400_000);
@@ -169,6 +195,102 @@ export class AccountDO extends DurableObject<Env> {
       .exec<{ provider: string }>('SELECT DISTINCT provider FROM identities WHERE uid = ? ORDER BY provider', uid)
       .toArray()
       .map((r) => r.provider);
+  }
+
+  // ---------- cross-device house index ----------
+  // These methods run only on homes: shards. Keep their storage out of the hot session path.
+  private homesReady = false;
+  private homeIndex() {
+    if (!this.homesReady) {
+      this.sql.exec(`CREATE TABLE IF NOT EXISTS homes(
+        seq INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, id TEXT NOT NULL, UNIQUE(owner,id));
+        CREATE INDEX IF NOT EXISTS homes_pages ON homes(owner,seq);
+        CREATE TABLE IF NOT EXISTS erased_homes(owner TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS pending_homes(
+          owner TEXT NOT NULL, ticket TEXT NOT NULL, id TEXT NOT NULL, expires INTEGER NOT NULL, PRIMARY KEY(owner,ticket));`);
+      this.homesReady = true;
+    }
+    return this.sql;
+  }
+
+  /** Never update the sequence on repeat visits. Device imports and operator backfills are idempotent. */
+  private insertHome(owner: string, id: string) {
+    if (!this.sql.exec('SELECT 1 FROM homes WHERE owner = ? AND id = ?', owner, id).toArray().length)
+      this.sql.exec('INSERT INTO homes(owner,id) VALUES (?,?)', owner, id);
+  }
+
+  private sealed(owner: string) {
+    return this.homeIndex().exec('SELECT 1 FROM erased_homes WHERE owner = ?', owner).toArray().length > 0;
+  }
+
+  async addHomes(owner: string, ids: string[]) {
+    if (!this.sealed(owner)) for (const id of ids) this.insertHome(owner, id);
+  }
+
+  /** A crash after SpaceDO commits must not hide the house from an eventual erasure.
+   * Preserve uncertain references privately. Reads still require live membership. */
+  private recoverHomeChanges(owner: string) {
+    const expired = this.sql
+      .exec<{ id: string }>(
+        'DELETE FROM pending_homes WHERE owner = ? AND expires <= ? RETURNING id',
+        owner,
+        Date.now(),
+      )
+      .toArray();
+    for (const { id } of expired) this.insertHome(owner, id);
+  }
+
+  /** Reserve before changing membership in another DO. Only a server-generated id or a verified invite qualifies. */
+  async beginHomeChange(owner: string, id: string) {
+    if (this.sealed(owner)) return null;
+    this.recoverHomeChanges(owner);
+    const ticket = randomId(20);
+    this.sql.exec('INSERT INTO pending_homes VALUES (?,?,?,?)', owner, ticket, id, Date.now() + 600_000);
+    return ticket;
+  }
+
+  async finishHomeChange(owner: string, ticket: string, joined: boolean) {
+    const sql = this.homeIndex();
+    this.ctx.storage.transactionSync(() => {
+      const pending = sql
+        .exec<{ id: string }>('DELETE FROM pending_homes WHERE owner = ? AND ticket = ? RETURNING id', owner, ticket)
+        .toArray()[0];
+      if (joined && pending) this.insertHome(owner, pending.id);
+    });
+  }
+
+  /** The cursor still works if the last entry from the previous page has since been erased. */
+  async homePage(owner: string, before: number, limit: number) {
+    const rows = this.homeIndex()
+      .exec<{ id: string; seq: number }>(
+        'SELECT id,seq FROM homes WHERE owner = ? AND seq < ? ORDER BY seq DESC LIMIT ?',
+        owner,
+        before,
+        limit + 1,
+      )
+      .toArray();
+    return {
+      ids: rows.slice(0, limit).map((r) => r.id),
+      next: rows.length > limit ? String(rows[limit - 1]!.seq) : null,
+    };
+  }
+
+  /** Keep references after leaving or a kick until erasure has actually removed the member's data. */
+  async removeHomes(owner: string, ids: string[]) {
+    const sql = this.homeIndex();
+    for (const id of ids) sql.exec('DELETE FROM homes WHERE owner = ? AND id = ?', owner, id);
+  }
+
+  /** Atomically seal an empty index. A delayed write or a later migration must never recreate it. */
+  async sealHomes(owner: string) {
+    const sql = this.homeIndex();
+    return this.ctx.storage.transactionSync(() => {
+      this.recoverHomeChanges(owner);
+      if (sql.exec('SELECT 1 FROM pending_homes WHERE owner = ? LIMIT 1', owner).toArray().length) return false;
+      if (sql.exec('SELECT 1 FROM homes WHERE owner = ? LIMIT 1', owner).toArray().length) return false;
+      sql.exec('INSERT OR IGNORE INTO erased_homes VALUES (?)', owner);
+      return true;
+    });
   }
 
   // ---------- LINE group link codes ----------

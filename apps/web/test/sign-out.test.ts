@@ -12,10 +12,11 @@ afterEach(() => {
   localStorage.clear();
   vi.restoreAllMocks();
 });
-it('moves the legacy list once and separates recent houses on a shared device', () => {
+it('hides the browser-wide list and separates recent houses on a shared device', () => {
   localStorage.setItem('tw-houses', JSON.stringify([house]));
   me.value = first;
-  expect(knownHouses.value).toEqual([house]);
+  expect(knownHouses.value).toEqual([]);
+  rememberHouse(house);
   finishSignOut();
   expect(knownHouses.value).toEqual([]);
   me.value = { ...first, uid: 'bob' };

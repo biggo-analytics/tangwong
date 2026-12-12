@@ -17,8 +17,14 @@
 }
 .install-guide {
   display: grid;
-  gap: 12px;
+  gap: 8px;
   padding: 16px 20px 24px;
+  overflow-wrap: anywhere;
+}
+.install-guide h3 {
+  margin: 4px 0 0;
+  font-size: 1em;
+  color: var(--ink-2);
 }
 :where(.onboard, .home, .profile) {
   --ink-2: #505672;

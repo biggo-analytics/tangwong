@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Operator tools for a TangWong deployment. Talks to /api/admin with the ADMIN_TOKEN you set as a Worker secret.
 //   pnpm admin houses                       every house, least recently active first
+//   pnpm admin index-houses [cursor] --yes [--all]   index existing memberships, up to 20 rows per request
 //   pnpm admin house <id>                   one house (no chat, no member names)
 //   pnpm admin delete <id> --yes            erase a house with its tables, chips and files
 //   pnpm admin forget <house> <uid> --yes   erasure request for one person in one house (also if removed)
@@ -89,6 +90,28 @@ switch (cmd) {
     console.log(dashboard(await call('GET', `/overview?after=${after}`), args.includes('--html'), BASE));
     break;
   }
+  case 'index-houses': {
+    const valid = (s) => typeof s === 'string' && /^[a-z0-9]{10}\.(0|[1-9]\d{0,15})$/.test(s);
+    let cursor = pos[0] ?? '';
+    if (!yes || pos.length > 1 || (cursor && !valid(cursor)))
+      throw new Error('Use index-houses [cursor] --yes [--all]');
+    for (;;) {
+      const { processed, next } = await call('POST', '/index-houses', { cursor });
+      if (
+        !Number.isInteger(processed) ||
+        processed < 0 ||
+        processed > 20 ||
+        (next !== null && (!valid(next) || next === cursor))
+      )
+        throw new Error('Invalid indexing response. Resume from the last confirmed cursor.');
+      console.log(`Processed ${processed} memberships. ${next ? `Resume at ${next}` : 'Complete.'}`);
+      if (!next || !args.includes('--all')) break;
+      cursor = next;
+      // Leave room within the 30/minute operator budget.
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+    }
+    break;
+  }
   case 'feature': {
     need(2, 'feature newHouses|musicSearch|reports on|off --yes');
     const [name, value] = pos;
@@ -129,6 +152,11 @@ switch (cmd) {
     need(2, 'forget <house> <uid> --yes');
     confirm();
     const r = await call('POST', `/houses/${houseId(pos[0])}/members/${userId(pos[1])}/forget`);
+    if (r.houseMissing) {
+      console.warn('House not found. Cleared any stale reference. Check the house id before closing the request.');
+      process.exitCode = 1;
+      break;
+    }
     console.log(`erased what ${pos[1]} wrote in ${pos[0]} (${r.files} files)`);
     break;
   }

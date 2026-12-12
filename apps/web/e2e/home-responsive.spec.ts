@@ -28,10 +28,15 @@ for (const viewport of [
     // Exercise long unbroken names and a linked account without an external sign-in.
     const house = 'W'.repeat(40);
     const contact = `https://example.com/${'privacy'.repeat(12)}`;
-    await page.addInitScript((name) => {
-      const homes = [{ id: 'abcde12345', name, role: 'member', at: Date.now() }];
-      localStorage.setItem('tw-houses', JSON.stringify(homes));
-    }, house);
+    await page.route(
+      '**/api/me/houses',
+      async (r) => {
+        const response = await r.fetch();
+        const houses = [{ id: 'abcde12345', name: house, role: 'member', at: Date.now() }];
+        return r.fulfill({ response, json: { ...(await response.json()), houses } });
+      },
+      { times: 1 },
+    );
     await page.route('**/api/auth/providers', (r) => r.fulfill({ json: { google: true, microsoft: true } }));
     await page.route('**/api/me/links', (r) =>
       r.fulfill({

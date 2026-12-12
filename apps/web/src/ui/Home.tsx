@@ -1,10 +1,11 @@
 import { HouseNameSchema } from '@tangwong/protocol';
-import { useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import * as v from 'valibot';
-import { api, errorText } from '../lib/api';
+import { ApiError, api, errorText } from '../lib/api';
 import { appDescription, t } from '../lib/i18n';
+import { syncLegacyHouses } from '../lib/my-houses';
 import { finishSignOut } from '../lib/sign-out';
-import { knownHouses, me, navigate, rememberHouse, toast } from '../lib/store';
+import { cacheHouses, type KnownHouse, knownHouses, me, navigate, rememberHouse, toast } from '../lib/store';
 import { Support } from '../modules/support';
 import { Modal } from './common';
 import { DisplayOptions } from './DisplayOptions';
@@ -84,28 +85,7 @@ export function Home() {
 
       <section class="home-grid">
         <AccountCard />
-        <div class="px home-card">
-          <h2>{t('บ้านของฉัน', 'My houses')}</h2>
-          {knownHouses.value.length ? (
-            <ul class="house-list">
-              {knownHouses.value.map((h) => (
-                <li key={h.id}>
-                  <button type="button" onClick={() => navigate(`/h/${h.id}`)}>
-                    <b>{h.name}</b>
-                    <span>{h.role === 'owner' ? t('เจ้าของบ้าน', 'Owner') : t('สมาชิก', 'Member')}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p class="muted">
-              {t(
-                'ยังไม่มีบ้าน สร้างบ้านให้ก๊วน หรือเปิดลิงก์ชวนจากเพื่อน',
-                'Create your first house or open an invitation from a friend.',
-              )}
-            </p>
-          )}
-        </div>
+        {me.value && <MyHouses key={me.value.uid} uid={me.value.uid} />}
         <form class="px home-card" onSubmit={create}>
           <h2>{t('สร้างบ้านใหม่', 'Create a house')}</h2>
           <p class="muted">
@@ -158,5 +138,100 @@ export function Home() {
         <ProfileForm title={t('ชื่อและหน้าตา', 'Name and appearance')} onDone={() => setEditing(false)} />
       </Modal>
     </main>
+  );
+}
+
+/** Reload when coming back to Home. Only the first page is retained on this device. */
+function MyHouses({ uid }: { uid: string }) {
+  const [more, setMore] = useState<KnownHouse[]>([]);
+  const [next, setNext] = useState<string | null>(null);
+  const [state, setState] = useState<'loading' | 'retry' | 'ready'>('loading');
+  const request = useRef<AbortController | null>(null);
+  const load = useCallback(
+    async (cursor?: string) => {
+      if (request.current) return;
+      const controller = new AbortController();
+      request.current = controller;
+      const active = () => !controller.signal.aborted && me.peek()?.uid === uid;
+      setState('loading');
+      try {
+        if (!cursor) await syncLegacyHouses(uid, controller.signal);
+        if (!active()) return;
+        const page = await api.myHouses(cursor, controller.signal);
+        if (!active()) return;
+        if (page.uid !== uid) throw new ApiError(401, 'no_session');
+        if (cursor) setMore((items) => items.concat(page.houses));
+        else {
+          cacheHouses(page.houses);
+          setMore([]);
+        }
+        setNext(page.next);
+        setState('ready');
+      } catch (error) {
+        if (!active()) return;
+        if (error instanceof ApiError && error.status === 401) me.value = null;
+        else {
+          setNext(cursor ?? null);
+          setState('retry');
+        }
+      } finally {
+        request.current = null;
+      }
+    },
+    [uid],
+  );
+
+  useEffect(() => {
+    let last = Date.now();
+    const refresh = () => {
+      if (document.hidden || request.current) return;
+      last = Date.now();
+      void load();
+    };
+    const resume = () => {
+      if (Date.now() - last > 15_000) refresh();
+    };
+    void load();
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('online', refresh);
+    return () => {
+      request.current?.abort();
+      document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('online', refresh);
+    };
+  }, [load]);
+
+  // A house can move between pages while a second device joins, leaves or revisits it.
+  const rows = [...new Map([...knownHouses.value, ...more].map((h) => [h.id, h])).values()];
+  return (
+    <div class="px home-card">
+      <h2>{t('บ้านของฉัน', 'My houses')}</h2>
+      {rows.length > 0 ? (
+        <ul class="house-list">
+          {rows.map((h) => (
+            <li key={h.id}>
+              <button type="button" onClick={() => navigate(`/h/${h.id}`)}>
+                <b>{h.name}</b>
+                <span>{h.role === 'owner' ? t('เจ้าของบ้าน', 'Owner') : t('สมาชิก', 'Member')}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : !next && state === 'ready' ? (
+        <p class="muted">
+          {t(
+            'ยังไม่มีบ้าน สร้างบ้านให้ก๊วน หรือเปิดลิงก์ชวนจากเพื่อน',
+            'Create your first house or open an invitation from a friend.',
+          )}
+        </p>
+      ) : null}
+      {state === 'loading' && <p role="status">{t('กำลังโหลดบ้าน…', 'Loading houses…')}</p>}
+      {state === 'retry' && <p role="alert">{t('โหลดบ้านไม่สำเร็จ', 'Could not load houses.')}</p>}
+      {(next || state === 'retry') && (
+        <button type="button" class="btn" disabled={state === 'loading'} onClick={() => void load(next ?? undefined)}>
+          {state === 'retry' ? t('ลองอีกครั้ง', 'Try again') : t('ดูบ้านเพิ่มเติม', 'Load more houses')}
+        </button>
+      )}
+    </div>
   );
 }

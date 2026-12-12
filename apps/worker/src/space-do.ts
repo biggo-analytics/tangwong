@@ -720,6 +720,16 @@ export class SpaceDO extends DurableObject<Env> {
     return { ok: true as const, role: r.row.role, rooms, staff: perms?.has('board') ?? false };
   }
 
+  /** A home screen lookup must not update last activity or enumerate the other members. */
+  async houseSummary(uid: string) {
+    const member = this.sql
+      .exec<{ role: Role; joined: number }>('SELECT role, joined FROM members WHERE uid = ? AND banned = 0', uid)
+      .toArray()[0];
+    if (!member) return null;
+    const house = this.house();
+    return house ? { id: house.id, name: house.name, role: member.role, at: member.joined } : null;
+  }
+
   async members(): Promise<Member[]> {
     const known = this.knownRoles();
     return this.sql
@@ -949,6 +959,17 @@ export class SpaceDO extends DurableObject<Env> {
     await wipeStorage(this.ctx, () => this.migrate());
     await directory(this.env).remove(house.id);
     console.log(JSON.stringify({ msg: 'house erased', house: house.id, reason }));
+  }
+
+  /** Internal migration only. Keep bans in the erasure index, never in the visible list. */
+  async memberPage(after: number) {
+    const rows = this.sql
+      .exec<{ n: number; uid: string }>(
+        'SELECT rowid AS n, uid FROM members WHERE rowid > ? ORDER BY rowid LIMIT 21',
+        after,
+      )
+      .toArray();
+    return { uids: rows.slice(0, 20).map(({ uid }) => uid), next: rows.length > 20 ? rows[19]!.n : null };
   }
 
   /** Operator: a summary without any chat or member details. */

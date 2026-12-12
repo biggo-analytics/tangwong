@@ -2,6 +2,7 @@ import { signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
 import { ApiError, api, errorText } from '../lib/api';
 import { language, t } from '../lib/i18n';
+import { syncLegacyHouses } from '../lib/my-houses';
 import { endPush, pushHouses } from '../lib/push';
 import { finishSignOut } from '../lib/sign-out';
 import { knownHouses, me, navigate, toast } from '../lib/store';
@@ -51,27 +52,41 @@ export function PrivacyLink({ children = t('นโยบายความเป
 // Erasure can outlive the page if the user leaves and reopens it during a slow request.
 const erasing = signal(false);
 
-/** Erase everything this device knows about: leave each house with erasure, then delete the account. */
-function EraseAll() {
-  const user = me.value;
-  if (!user) return null;
-  const owned = knownHouses.value.filter((h) => h.role === 'owner');
+/** Only examine the full index after explicit confirmation, before the first irreversible request. */
+function EraseAll({ uid }: { uid: string }) {
+  const [owner, setOwner] = useState('');
+  const owned =
+    owner ||
+    knownHouses.value
+      .filter((h) => h.role === 'owner')
+      .map((h) => h.name)
+      .join(', ');
   const run = async () => {
     // A sign-out in another tab can interrupt a slow series of requests. Never continue as a different user.
-    const active = () => me.peek()?.uid === user.uid;
+    const active = () => me.peek()?.uid === uid;
     if (erasing.peek() || !active()) return;
     erasing.value = true;
     try {
-      for (const h of knownHouses.value) {
-        try {
-          await api.forgetMe(h.id);
-        } catch (e) {
-          // A retry may encounter a deleted house or a membership already removed on the first attempt.
-          if (!(e instanceof ApiError && (e.code === 'no_house' || e.code === 'not_member'))) throw e;
+      await syncLegacyHouses(uid);
+      let cursor: string | undefined;
+      do {
+        if (!active()) return;
+        const page = await api.myHouses(cursor);
+        if (!active()) return;
+        if (page.uid !== uid) throw new ApiError(409, 'account_changed');
+        const own = page.houses.find((h) => h.role === 'owner');
+        if (own) {
+          setOwner(own.name);
+          return;
         }
+        cursor = page.next ?? undefined;
+      } while (cursor);
+      // The Worker also checks every operation, including erased or hidden memberships.
+      while (await api.eraseNextHouse(uid)) {
         if (!active()) return;
       }
-      await api.deleteAccount();
+      if (!active()) return;
+      await api.deleteAccount(uid);
       if (!active()) return;
       // the houses dropped this browser's notifications with the rest; end the subscription itself too
       if (pushHouses().length) {
@@ -87,7 +102,7 @@ function EraseAll() {
       toast('ลบข้อมูลของคุณแล้ว');
       navigate('/');
     } catch (e) {
-      toast(errorText(e));
+      if (active()) toast(errorText(e));
     } finally {
       erasing.value = false;
     }
@@ -96,25 +111,19 @@ function EraseAll() {
     <section class="px home-card erase-all" aria-labelledby="erase-all">
       <h2 id="erase-all">ลบข้อมูลของฉันทั้งหมด</h2>
       <p>
-        ออกจากทุกบ้านที่เครื่องนี้รู้จัก พร้อมลบแชท (รวมแชทห้องประชุมและแชทที่โต๊ะเกม) ข้อความส่วนตัว โน้ต นัดที่คุณตั้ง การตอบนัด
+        ออกจากทุกบ้านที่ระบบบันทึกไว้ในบัญชีนี้ พร้อมลบแชท (รวมแชทห้องประชุมและแชทที่โต๊ะเกม) ข้อความส่วนตัว โน้ต นัดที่คุณตั้ง การตอบนัด
         อัปเดตและรายการที่คุณเขียนในห้องประชุม ไฟล์ที่คุณแชร์ แถวในตารางลีก และการแจ้งเตือนของคุณ จากนั้นลบการผูกบัญชีที่ใช้เข้าสู่ระบบทั้งหมด พร้อมชื่อ
-        หน้าตาที่บันทึกไว้ และรายงานปัญหาที่คุณส่ง ล้างการตั้งค่าที่เก็บในเครื่องนี้ และออกจากระบบในเครื่องนี้
+        หน้าตาที่บันทึกไว้ และรายงานปัญหาที่คุณส่ง ล้างการตั้งค่าในเครื่องนี้ และเพิกถอนสิทธิ์ทุกเครื่อง
       </p>
       <p class="fine">
-        บ้านที่เคยเข้าจากเครื่องอื่นแต่ไม่อยู่ในรายการของเครื่องนี้ ให้เปิดบ้านนั้นแล้วใช้ "ออกและลบข้อมูลของฉัน" ในเมนู อื่น ๆ ก่อนกดปุ่มนี้
-        เพราะเมื่อลบบัญชีแล้ว เครื่องนี้จะกลับเข้าบ้านเหล่านั้นในชื่อเดิมไม่ได้อีก
+        ก่อนลบบัญชี ระบบจะตรวจว่าคุณเป็นเจ้าของบ้านใดอยู่ แล้วลบข้อมูลทีละบ้าน รวมถึงบ้านที่มีประวัติว่าคุณออกหรือถูกเชิญออกแล้ว หากหยุดกลางทาง
+        ส่วนที่ลบแล้วจะกู้คืนไม่ได้ คุณกดยืนยันอีกครั้งเพื่อทำต่อได้
       </p>
-      <p class="fine">
-        <strong>หากเคยถูกเชิญออกจากบ้าน</strong> คุณลบข้อมูลในบ้านนั้นเองไม่ได้ โปรดติดต่อผู้ให้บริการผ่านช่องทางด้านบน
-        เพื่อขอให้ช่วยลบข้อมูลในบ้านนั้นก่อนลบบัญชี
-      </p>
+      <p class="fine">หากมีบ้านเก่าที่ยังไม่แสดง ให้เปิดจากลิงก์เดิมหรือติดต่อผู้ให้บริการก่อนเริ่มลบ เพื่อให้ตรวจสอบข้อมูลที่ยังไม่ได้เชื่อมกับบัญชี</p>
       {owned.length > 0 ? (
-        <p class="warn">
-          คุณยังเป็นเจ้าของบ้าน {owned.map((h) => h.name).join(', ')} โปรดเข้าไปที่ สมาชิก แล้วโอนบ้านให้สมาชิกคนอื่นหรือลบบ้านก่อน
-        </p>
+        <p class="warn">คุณยังเป็นเจ้าของบ้าน {owned} โปรดเข้าไปที่ สมาชิก แล้วโอนบ้านให้สมาชิกคนอื่นหรือลบบ้านก่อน</p>
       ) : (
         <ConfirmButton
-          key={user.uid}
           class="btn danger"
           disabled={erasing.value}
           label={erasing.value ? 'กำลังลบ…' : 'ลบข้อมูลของฉันทั้งหมด'}
@@ -350,6 +359,11 @@ export function Privacy() {
                 </td>
               </tr>
               <tr>
+                <td>รหัสบ้านกับรหัสบัญชีที่แปลงด้วย HMAC</td>
+                <td>แสดงบ้านข้ามอุปกรณ์หลังตรวจสิทธิ์ และค้นหาข้อมูลเพื่อลบแม้ออกจากบ้านแล้ว</td>
+                <td>จนกว่าคุณขอลบข้อมูลบ้านนั้นหรือลบบัญชี ระบบเก็บรหัสบัญชีที่แปลงแล้วโดยไม่กำหนดอายุเพื่อป้องกันการนำรายการที่ลบกลับมา</td>
+              </tr>
+              <tr>
                 <td>ข้อมูลเพิกถอนการเข้าสู่ระบบ ได้แก่ รหัสผู้ใช้หรือรหัสเซสชันที่แปลงด้วย HMAC เวลาตัดสิทธิ์และเวลาหมดอายุ</td>
                 <td>ป้องกันการใช้คุกกี้เดิมหลังออกจากระบบ การลงชื่อออกทุกอุปกรณ์มีผลเมื่อมีคำขอหรือเชื่อมต่อใหม่</td>
                 <td>จนกว่าสิทธิ์เดิมหมดอายุแล้วล้างออกตามรอบรายวัน รวมไม่เกิน 366 วัน</td>
@@ -486,7 +500,7 @@ export function Privacy() {
         <h2>การเปลี่ยนแปลงนโยบายนี้</h2>
         <p>ถ้าเราแก้ไขนโยบายนี้ จะเปลี่ยนวันที่ "ปรับปรุงล่าสุด" ด้านบน และถ้าเป็นเรื่องสำคัญจะแจ้งในแอปด้วย</p>
       </article>
-      <EraseAll />
+      {me.value && <EraseAll key={me.value.uid} uid={me.value.uid} />}
     </main>
   );
 }

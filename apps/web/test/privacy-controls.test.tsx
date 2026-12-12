@@ -35,7 +35,9 @@ beforeEach(() => {
   me.value = user;
   knownHouses.value = [member];
   vi.spyOn(api, 'about').mockResolvedValue({ app: 'Test site', contact: null });
-  vi.spyOn(api, 'forgetMe').mockResolvedValue({ ok: true, files: 0 });
+  vi.spyOn(api, 'rememberLegacy').mockResolvedValue({ ok: true, uid: user.uid });
+  vi.spyOn(api, 'myHouses').mockResolvedValue({ uid: user.uid, houses: [member], next: null });
+  vi.spyOn(api, 'eraseNextHouse').mockResolvedValue(false);
   vi.spyOn(api, 'deleteAccount').mockResolvedValue({ ok: true });
   vi.spyOn(push, 'endPush').mockResolvedValue();
 });
@@ -105,7 +107,7 @@ it('cancels an unconfirmed request on timeout or leaving the page', async () => 
   await act(() => render(null, host));
   await mount();
   await click();
-  expect(api.forgetMe).not.toHaveBeenCalled();
+  expect(api.eraseNextHouse).not.toHaveBeenCalled();
   expect(api.deleteAccount).not.toHaveBeenCalled();
 });
 
@@ -113,7 +115,7 @@ it.each([
   ['owner_cannot_leave', 'เจ้าของบ้าน'],
   ['banned', 'ถูกเชิญออก'],
 ])('stops on %s, keeps settings, and requires fresh confirmation to retry', async (code, message) => {
-  vi.mocked(api.forgetMe).mockRejectedValueOnce(new ApiError(code === 'banned' ? 403 : 409, code));
+  vi.mocked(api.eraseNextHouse).mockRejectedValueOnce(new ApiError(code === 'banned' ? 403 : 409, code));
   localStorage.setItem('tw-label', 'keep');
   await mount();
   expect(host.querySelector('.erase-all')?.textContent).toContain('ก่อนลบบัญชี');
@@ -123,8 +125,8 @@ it.each([
   expect(me.value).toEqual(user);
   expect(localStorage.getItem('tw-label')).toBe('keep');
   await click();
-  expect(api.forgetMe).toHaveBeenCalledOnce();
-  vi.mocked(api.forgetMe).mockRejectedValueOnce(new ApiError(403, 'not_member'));
+  expect(api.eraseNextHouse).toHaveBeenCalledOnce();
+
   await click();
   expect(api.deleteAccount).toHaveBeenCalledOnce();
   expect(push.endPush).not.toHaveBeenCalled();
@@ -132,14 +134,15 @@ it.each([
 
 it('erases houses in order before deleting the account, ending push and clearing app data only', async () => {
   knownHouses.value = [member, { ...member, id: '0123456789' }];
-  vi.mocked(api.forgetMe).mockRejectedValueOnce(new ApiError(404, 'no_house'));
+  vi.mocked(api.eraseNextHouse).mockResolvedValueOnce(true);
   localStorage.setItem('tw-push', JSON.stringify([member.id]));
   localStorage.setItem('tw-label', 'private-label');
   localStorage.setItem('unrelated', 'keep');
   await mount();
   await confirm();
-  expect(vi.mocked(api.forgetMe).mock.calls).toEqual([[member.id], ['0123456789']]);
-  expect(api.forgetMe).toHaveBeenCalledBefore(vi.mocked(api.deleteAccount));
+  expect(vi.mocked(api.eraseNextHouse).mock.calls).toEqual([[user.uid], [user.uid]]);
+  expect(api.eraseNextHouse).toHaveBeenCalledBefore(vi.mocked(api.deleteAccount));
+  expect(api.deleteAccount).toHaveBeenCalledWith(user.uid);
   expect(api.deleteAccount).toHaveBeenCalledBefore(vi.mocked(push.endPush));
   expect(push.endPush).toHaveBeenCalledOnce();
   expect(me.value).toBeNull();
@@ -150,9 +153,9 @@ it('erases houses in order before deleting the account, ending push and clearing
 });
 
 it('stops before account deletion if another tab signs out during a house request', async () => {
-  vi.mocked(api.forgetMe).mockImplementationOnce(async () => {
+  vi.mocked(api.eraseNextHouse).mockImplementationOnce(async () => {
     me.value = null;
-    return { ok: true, files: 0 };
+    return true;
   });
   await mount();
   await confirm();
@@ -160,9 +163,9 @@ it('stops before account deletion if another tab signs out during a house reques
 });
 
 it('rejects a second confirmation even after reopening the page while account deletion is pending', async () => {
-  let finish!: () => void;
+  let finish!: (r: { ok: true }) => void;
   vi.mocked(api.deleteAccount).mockReturnValueOnce(
-    new Promise<void>((resolve) => {
+    new Promise<{ ok: true }>((resolve) => {
       finish = resolve;
     }),
   );
@@ -172,8 +175,29 @@ it('rejects a second confirmation even after reopening the page while account de
   await mount();
   expect(host.querySelector<HTMLButtonElement>('.erase-all button')!.disabled).toBe(true);
   await confirm();
-  expect(api.forgetMe).toHaveBeenCalledOnce();
+  expect(api.eraseNextHouse).toHaveBeenCalledOnce();
   expect(api.deleteAccount).toHaveBeenCalledOnce();
-  finish();
+  finish({ ok: true });
   await advance();
+});
+
+it('checks later pages for ownership before removing data from even the first house', async () => {
+  vi.mocked(api.myHouses)
+    .mockResolvedValueOnce({ uid: user.uid, houses: [member], next: '2' })
+    .mockResolvedValueOnce({ uid: user.uid, houses: [{ ...member, role: 'owner', name: 'บน Mac' }], next: null });
+  await mount();
+  await confirm();
+  expect(api.myHouses).toHaveBeenLastCalledWith('2');
+  expect(host.querySelector('.erase-all .warn')!.textContent).toContain('บน Mac');
+  expect(api.eraseNextHouse).not.toHaveBeenCalled();
+  expect(api.deleteAccount).not.toHaveBeenCalled();
+});
+
+it('does not erase after another browser login has replaced the cookie', async () => {
+  vi.mocked(api.myHouses).mockResolvedValue({ uid: 'another', houses: [], next: null });
+  await mount();
+  await confirm();
+  expect(api.eraseNextHouse).not.toHaveBeenCalled();
+  expect(api.deleteAccount).not.toHaveBeenCalled();
+  expect(toasts.value.at(-1)?.text).toContain('บัญชีเปลี่ยน');
 });

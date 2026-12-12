@@ -1,9 +1,11 @@
+import { DEFAULT_LOOK } from '@tangwong/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   forgetHouse,
   installApp,
   installPrompt,
   knownHouses,
+  me,
   mode,
   navigate,
   rememberHouse,
@@ -105,8 +107,13 @@ describe('day and night', () => {
 });
 
 describe('houses this browser knows', () => {
+  const user = { uid: 'test', name: 'User', look: DEFAULT_LOOK };
   beforeEach(() => {
-    knownHouses.value = [];
+    me.value = user;
+  });
+  afterEach(() => {
+    me.value = null;
+    localStorage.clear();
   });
   const h = (id: string, at = 1) => ({ id, name: `บ้าน ${id}`, role: 'member' as const, at });
 
@@ -122,7 +129,7 @@ describe('houses this browser knows', () => {
     expect(knownHouses.value).toHaveLength(20);
     expect(knownHouses.value[0]!.id).toBe('x24');
     expect(knownHouses.value.some((x) => x.id === 'a')).toBe(false);
-    expect(JSON.parse(localStorage.getItem('tw-houses')!)).toEqual(knownHouses.value);
+    expect(JSON.parse(localStorage.getItem('tw-houses-test')!)).toEqual(knownHouses.value);
   });
 
   it('forgets a house', () => {
@@ -130,13 +137,17 @@ describe('houses this browser knows', () => {
     rememberHouse(h('b'));
     forgetHouse('a');
     expect(knownHouses.value.map((x) => x.id)).toEqual(['b']);
-    expect(JSON.parse(localStorage.getItem('tw-houses')!).map((x: { id: string }) => x.id)).toEqual(['b']);
+    expect(JSON.parse(localStorage.getItem('tw-houses-test')!).map((x: { id: string }) => x.id)).toEqual(['b']);
   });
 
-  it('loads them when the page opens', async () => {
-    localStorage.setItem('tw-houses', JSON.stringify([h('q')]));
+  it('only loads well-formed, scoped entries once the session is known', async () => {
+    const house = h('abcde12345');
+    localStorage.setItem('tw-houses-test', JSON.stringify([null, h('q'), house]));
     vi.resetModules();
-    expect((await import('../src/lib/store')).knownHouses.value).toEqual([h('q')]);
+    const fresh = await import('../src/lib/store');
+    expect(fresh.knownHouses.value).toEqual([]);
+    fresh.me.value = user;
+    expect(fresh.knownHouses.value).toEqual([house]);
   });
 });
 

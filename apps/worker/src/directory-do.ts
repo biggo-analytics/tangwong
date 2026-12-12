@@ -118,6 +118,11 @@ export class DirectoryDO extends DurableObject<Env> {
     return this.sql.exec('DELETE FROM reports WHERE id = ?', id).rowsWritten > 0;
   }
 
+  /** Legacy local storage is untrusted. Never wake or create arbitrary SpaceDOs from imported IDs. */
+  async registeredHouses(ids: string[]) {
+    return ids.filter((id) => this.sql.exec('SELECT 1 FROM houses WHERE id = ?', id).toArray().length > 0);
+  }
+
   /** Bounded page of active houses. Collect live figures only when an operator requests a page. */
   async overview(after: string) {
     const now = Date.now();
@@ -194,6 +199,14 @@ export class DirectoryDO extends DurableObject<Env> {
 
   async remove(id: string): Promise<void> {
     this.sql.exec('DELETE FROM houses WHERE id = ?', id);
+  }
+
+  /** Operator migration only. Keyset pagination stays stable as active timestamps change. */
+  async nextHouse(after: string): Promise<string | null> {
+    return (
+      this.sql.exec<{ id: string }>('SELECT id FROM houses WHERE id > ? ORDER BY id LIMIT 1', after).toArray()[0]?.id ??
+      null
+    );
   }
 
   /** Least recently active first. */

@@ -41,6 +41,21 @@ it('tracks system scheme changes only while subscribed and using system mode', a
   expect(mode.value).toBe('night');
 });
 
+it.each([
+  { userAgent: 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 TangWongApple/1' },
+  { userAgent: 'Mozilla/5.0 (Macintosh) tangwongapple/1.0' },
+  { userAgent: 'Mozilla/5.0 (iPhone)', standalone: true },
+])('hides installation in an app window even if an install event arrives ($userAgent)', async (navigator) => {
+  vi.stubGlobal('navigator', navigator);
+  vi.resetModules();
+  const { installApp, installPrompt, installed } = await import('../src/lib/store');
+  expect(installed.value).toBe(true);
+  dispatchEvent(new Event('beforeinstallprompt', { cancelable: true }));
+  expect(installPrompt.value).toBeNull();
+  expect(installed.value).toBe(true);
+  expect(await installApp()).toBe(false);
+});
+
 it('consumes a native install offer once and keeps a newer offer if the first prompt fails', async () => {
   vi.resetModules();
   const { installApp, installPrompt, installed } = await import('../src/lib/store');

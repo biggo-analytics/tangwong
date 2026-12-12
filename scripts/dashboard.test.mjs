@@ -62,3 +62,28 @@ test('operator mutations require valid input and a positive API acknowledgement'
   assert.match((await feature()).stdout, /reports off/);
   assert.equal(hits, 3);
 });
+
+test('the membership backfill sends one approved page and rejects malformed progress', async (t) => {
+  const requests = [];
+  const next = 'abcdefghij.20';
+  const server = createServer(async (req, res) => {
+    let raw = '';
+    for await (const chunk of req) raw += chunk;
+    requests.push([req.method, req.url, JSON.parse(raw)]);
+    res.end(JSON.stringify({ ok: true, processed: 20, next }));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const env = { TANGWONG_URL: `http://127.0.0.1:${server.address().port}`, TANGWONG_ADMIN_TOKEN: 'local-mock-only' };
+  const run = (...args) =>
+    promisify(execFile)(process.execPath, ['apps/worker/scripts/admin.mjs', 'index-houses', ...args], { env });
+  await assert.rejects(run('malformed', '--yes'), /Use index-houses/);
+  await assert.rejects(run(), /Use index-houses/);
+  assert.equal(requests.length, 0);
+  assert.match((await run('--yes')).stdout, /Resume at abcdefghij\.20/);
+  await assert.rejects(run(next, '--yes'), /Invalid indexing response/);
+  assert.deepEqual(requests, [
+    ['POST', '/api/admin/index-houses', { cursor: '' }],
+    ['POST', '/api/admin/index-houses', { cursor: next }],
+  ]);
+});

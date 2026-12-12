@@ -274,6 +274,8 @@ TANGWONG_URL=https://<host> pnpm admin forget <บ้าน> <uid> --yes   # ค
 TANGWONG_URL=https://<host> pnpm admin forget-account <uid> --yes  # ลบการผูกบัญชีและโปรไฟล์ที่บันทึกไว้
 ```
 
+เมื่ออัปเกรดเป็นรุ่นที่ซิงก์รายการบ้านข้ามอุปกรณ์ ให้ทำตาม[ขั้นตอนย้ายรายการบ้านเดิมและตรวจคำขอลบบัญชี](operations.md) บน staging ก่อน production
+
 ระบบไม่ลบบ้านอัตโนมัติเมื่อไม่มีคนเข้า บ้านถูกลบโดยเจ้าของบ้านหรือผู้ดูแลระบบเท่านั้น ([ADR 0013](adr/0013-operator-tools-and-idle-houses.md))
 
 ## Deploy อัตโนมัติจาก GitHub

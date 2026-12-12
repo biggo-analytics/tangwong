@@ -59,3 +59,34 @@ test('a friend leaves and erases their messages; then erases everything else', a
   expect(await b.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('tw-')))).toEqual([]);
   expect(errors.filter((e) => !/40[34]|Failed to load resource/.test(e))).toEqual([]);
 });
+
+test('a phone with no house cache can erase its account but cannot orphan an owned house', async ({ browser }) => {
+  const { a, b } = await twoInHouse(browser, [], 'บ้านจากอีกเครื่อง');
+  const id = new URL(a.url()).pathname.split('/')[2]!;
+  for (const original of [a, b]) {
+    const phone = await browser.newContext({
+      storageState: { cookies: await original.context().cookies(), origins: [] },
+      viewport: { width: 320, height: 568 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    try {
+      const page = await phone.newPage();
+      await page.goto('/privacy');
+      await page.getByRole('button', { name: 'ลบข้อมูลของฉันทั้งหมด' }).tap();
+      await page.getByRole('button', { name: /กดอีกครั้งเพื่อลบ/ }).tap();
+      if (original === a) {
+        await expect(page.locator('.erase-all .warn')).toContainText('บ้านจากอีกเครื่อง');
+        await expect(page.locator('.erase-all button')).toHaveCount(0);
+      } else {
+        await expect(page.getByLabel('ชื่อที่เพื่อนเรียก')).toBeVisible();
+        expect(await (await original.request.get('/api/me')).json()).toEqual({ me: null });
+      }
+    } finally {
+      await phone.close();
+    }
+  }
+  const { house } = await (await a.request.get(`/api/houses/${id}`)).json();
+  expect(house.members).toHaveLength(1);
+  expect(house.role).toBe('owner');
+});

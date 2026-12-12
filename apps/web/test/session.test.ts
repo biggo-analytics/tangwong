@@ -17,6 +17,7 @@ beforeEach(() => {
   vi.spyOn(api, 'providers').mockResolvedValue({});
   vi.spyOn(api, 'about').mockResolvedValue({ app: 'ตั้งวง', contact: null });
   vi.spyOn(api, 'links').mockResolvedValue([]);
+  vi.spyOn(api, 'myHouses').mockResolvedValue({ uid: person.uid, houses: [], next: null });
 });
 
 afterEach(async () => {

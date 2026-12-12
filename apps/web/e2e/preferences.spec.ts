@@ -49,6 +49,9 @@ test('install help traps keyboard focus and signing out every device requires co
   await install.press('Enter');
   const modal = page.getByRole('dialog');
   await expect(modal.getByText(/Safari/)).toBeVisible();
+  await expect(modal).toContainText('เปิดเป็นเว็บแอป');
+  await expect(modal).toContainText('ไฟล์ → เพิ่มไปยัง Dock');
+  await expect(modal).toContainText('ผูกบัญชีก่อนติดตั้ง');
   await page.keyboard.press('Tab');
   const close = modal.getByRole('button', { name: 'ปิด' });
   await expect(close).toBeFocused();
@@ -89,4 +92,37 @@ test('signing out closes the other tab and a different profile does not inherit 
   await other.getByRole('button', { name: 'เข้าบ้าน', exact: true }).click();
   await expect(other.getByRole('heading', { name: 'สร้างบ้านใหม่' })).toBeVisible();
   await expect(other.getByText('บ้านบัญชีแรก')).toHaveCount(0);
+});
+
+test('Apple install instructions fit a small phone even after rotating and changing language', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/');
+  await page.getByRole('combobox', { name: /Language/ }).selectOption('en');
+  const install = page.getByRole('button', { name: 'Install app' });
+  await install.evaluate(() => dispatchEvent(new Event('beforeinstallprompt', { cancelable: true })));
+  await install.click();
+  const modal = page.getByRole('dialog', { name: 'Install app' });
+  await expect(modal).toContainText('Open as Web App');
+  await expect(modal).toContainText('iOS 16.4');
+  await expect(modal).toContainText('File → Add to Dock');
+  for (const size of [
+    { width: 320, height: 568 },
+    { width: 568, height: 320 },
+  ]) {
+    await page.setViewportSize(size);
+    expect(await modal.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  }
+  await modal.getByRole('button', { name: 'Close' }).click();
+  await expect(modal).toBeHidden();
+});
+
+test('the Apple client omits browser installation but keeps language and theme controls', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'userAgent', { value: `${navigator.userAgent} TangWongApple/1` });
+  });
+  await page.goto('/');
+  await expect(page.getByLabel('ชื่อที่เพื่อนเรียก')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'ติดตั้งเป็นแอป' })).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: /Language/ })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'ธีม' })).toBeVisible();
 });

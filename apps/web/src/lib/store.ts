@@ -1,5 +1,7 @@
 import { signal } from '@preact/signals';
-import type { Me, Role } from '@tangwong/protocol';
+import type { Me } from '@tangwong/protocol';
+import { type KnownHouse, validHouse } from './house-summary';
+import { isAppleApp, isStandalone } from './standalone';
 import { storeGet, storeSet } from './util';
 
 /** undefined while loading the session. */
@@ -70,41 +72,36 @@ export function setMode(m: Theme) {
   applyTheme();
 }
 
-// ---- houses this browser has visited (the server checks membership on every request) ----
-export interface KnownHouse {
-  id: string;
-  name: string;
-  role: Role;
-  at: number;
+// ---- account-scoped cache for the Home screen while the directory is loading or offline ----
+export type { KnownHouse };
+export const knownHouses = signal<KnownHouse[]>([]);
+export function clearLegacyHouses() {
+  try {
+    localStorage.removeItem('tw-houses');
+  } catch {
+    // Storage may be disabled. Browser-wide names are never rendered.
+  }
 }
-export const knownHouses = signal<KnownHouse[]>(storeGet<KnownHouse[]>('tw-houses', []));
-// Migrate the original browser-wide list once. Only show the active account's recent houses.
-let housesKey = 'tw-houses';
+let housesKey = '';
 me.subscribe((user) => {
-  if (user === undefined) return;
-  if (!user) {
-    housesKey = 'tw-houses';
-    knownHouses.value = [];
-    return;
-  }
-  const key = `tw-houses-${user.uid}`;
+  const key = user ? `tw-houses-${user.uid}` : '';
   if (key === housesKey) return;
+  // A migration may still be waiting for the network when another tab signs out.
+  if (housesKey) clearLegacyHouses();
   housesKey = key;
-  const legacy = storeGet<KnownHouse[]>('tw-houses', []);
-  const saved = storeGet<KnownHouse[]>(key, legacy);
-  knownHouses.value = Array.isArray(saved) ? saved.slice(0, 20) : [];
-  if (legacy?.length) {
-    storeSet(key, knownHouses.peek());
-    storeSet('tw-houses', []);
-  }
+  const saved = key && storeGet<KnownHouse[]>(key, []);
+  knownHouses.value = Array.isArray(saved) ? saved.slice(0, 20).filter(validHouse) : [];
 });
+
+export function cacheHouses(houses: KnownHouse[]) {
+  knownHouses.value = houses.slice(0, 20);
+  if (housesKey) storeSet(housesKey, knownHouses.value);
+}
 export function rememberHouse(h: KnownHouse) {
-  knownHouses.value = [h, ...knownHouses.value.filter((x) => x.id !== h.id)].slice(0, 20);
-  storeSet(housesKey, knownHouses.value);
+  cacheHouses([h, ...knownHouses.value.filter((x) => x.id !== h.id)]);
 }
 export function forgetHouse(id: string) {
-  knownHouses.value = knownHouses.value.filter((x) => x.id !== id);
-  storeSet(housesKey, knownHouses.value);
+  cacheHouses(knownHouses.value.filter((x) => x.id !== id));
 }
 
 // ---- install prompt (Chrome PWA) ----
@@ -113,12 +110,10 @@ interface InstallEvent extends Event {
   userChoice: Promise<{ outcome: string }>;
 }
 export const installPrompt = signal<InstallEvent | null>(null);
-export const installed = signal(
-  (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches) ||
-    (navigator as Navigator & { standalone?: boolean }).standalone === true,
-);
+export const installed = signal(isAppleApp() || isStandalone());
 addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
+  if (isAppleApp() || isStandalone()) return;
   installed.value = false;
   installPrompt.value = e as InstallEvent;
 });

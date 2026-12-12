@@ -178,7 +178,8 @@ describe('request deadlines', () => {
 describe('api calls', () => {
   // [call, method, url, body sent, server answer, what the call gives back]
   const cases: [() => Promise<unknown>, string, string, unknown, unknown, unknown][] = [
-    [() => api.deleteAccount(), 'POST', '/api/me/delete', {}, { ok: true }, { ok: true }],
+    [() => api.deleteAccount('u'), 'POST', '/api/me/delete', { uid: 'u' }, { ok: true }, { ok: true }],
+    [() => api.eraseNextHouse('u'), 'POST', '/api/me/erase-houses', { uid: 'u' }, { ok: true, more: true }, true],
     [() => api.links(), 'GET', '/api/me/links', undefined, { links: [{ id: 'l1' }] }, [{ id: 'l1' }]],
     [() => api.unlink('l1'), 'POST', '/api/me/links/l1/delete', {}, { ok: true, left: 1 }, { ok: true, left: 1 }],
     [() => api.about(), 'GET', '/api/about', undefined, { app: 'x', contact: null }, { app: 'x', contact: null }],
@@ -412,4 +413,39 @@ describe('error text', () => {
     expect(errorText('plain')).toBe('plain');
     expect(errorText(404)).toBe('404');
   });
+});
+
+describe('my houses', () => {
+  const summary = { id: 'abcdefghij', name: 'One', at: 1, role: 'member' };
+  const page = { uid: 'a', houses: [summary], next: 'a/b?c' };
+
+  it('sends just the ids for recovery and encodes opaque page cursors', async () => {
+    f.answer(json({ uid: 'a', ok: true }), json(page), json({ uid: 'a', houses: [], next: null }));
+    expect(await api.rememberLegacy([summary.id])).toEqual({ uid: 'a', ok: true });
+    expect(await api.myHouses()).toEqual(page);
+    expect((await api.myHouses(page.next)).next).toBeNull();
+    expect(f.calls[0]).toMatchObject({ method: 'POST', url: '/api/me/houses/sync', body: { ids: [summary.id] } });
+    expect(f.calls.slice(1).map((c) => c.url)).toEqual(['/api/me/houses', '/api/me/houses?cursor=a%2Fb%3Fc']);
+  });
+
+  it('rejects incomplete pages, invalid summaries and a cursor that would loop', async () => {
+    for (const patch of [
+      { uid: '' },
+      { houses: [null] },
+      { houses: [{ ...summary, role: 'guest' }] },
+      { houses: Array(21).fill(summary) },
+      { next: 2 },
+      { next: 'previous' },
+    ]) {
+      f.answer(json({ ...page, ...patch }));
+      await expect(api.myHouses('previous')).rejects.toMatchObject({ code: 'invalid_response' });
+    }
+  });
+});
+
+it('stops multi-device erasure if the Worker did not acknowledge the correct stage', async () => {
+  f.answer(json({ ok: true }), json({ more: true }), json({ ok: false }));
+  await expect(api.eraseNextHouse('a')).rejects.toMatchObject({ code: 'invalid_response' });
+  await expect(api.eraseNextHouse('a')).rejects.toMatchObject({ code: 'invalid_response' });
+  await expect(api.deleteAccount('a')).rejects.toMatchObject({ code: 'invalid_response' });
 });

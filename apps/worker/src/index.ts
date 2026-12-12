@@ -20,7 +20,8 @@ import { type Context, Hono } from 'hono';
 import { getCookie } from 'hono/cookie';
 import { HTTPException } from 'hono/http-exception';
 import * as v from 'valibot';
-import { accounts, bank, files, houseId, member, ownerOnly, space } from './access';
+import { accounts, houseId, member, ownerOnly, space } from './access';
+import { appleCallback, appleError, authorizeApple, type Login, redeemApple, startApple } from './apple-auth';
 import {
   checkInvite,
   clearCookie,
@@ -34,11 +35,25 @@ import {
   UID_RE,
 } from './auth';
 import { bankRoutes } from './bank-routes';
+import { eraseHouseData, eraseMembership, eraseNextHouse } from './erase-houses';
 import { fileRoutes } from './file-routes';
-import { directory, forgetAtTables, tableStub } from './house-wipe';
-import { type App, body, fail, forward, installHttp, isFakePush, LINE_HOOK, limit, me, revokeSessions } from './http';
+import { directory, tableStub } from './house-wipe';
+import {
+  type App,
+  body,
+  fail,
+  forward,
+  grantRevoked,
+  installHttp,
+  isFakePush,
+  LINE_HOOK,
+  limit,
+  me,
+  revokeSessions,
+} from './http';
 import { iceServers } from './ice';
 import { allowLineLink, lineBotEnabled, lineLink, lineReply, verifyLineSignature } from './line';
+import { clearHouses, myHouseRoutes, openMembership, rememberHouses } from './my-houses';
 import {
   begin,
   enabled,
@@ -140,6 +155,13 @@ function provider(c: Context<App>): Provider {
 }
 const callbackUrl = (c: Context<App>, p: Provider) => `${new URL(c.req.url).origin}/api/auth/${p}/callback`;
 
+app.post('/api/apple/start', startApple);
+app.get('/api/apple/authorize', authorizeApple);
+app.post('/api/apple/finish', async (c) => {
+  const login = await redeemApple(c);
+  return c.json({ next: await signIn(c, login) });
+});
+
 app.get('/api/auth/:provider/start', async (c) => {
   const p = provider(c);
   await limit(c, 'auth');
@@ -157,11 +179,11 @@ app.get('/api/auth/:provider/start', async (c) => {
 
 app.get('/api/auth/:provider/callback', async (c) => {
   const p = provider(c);
+  const flow = await readFlow(c.env.SESSION_SECRET, getCookie(c, OAUTH_COOKIE));
   const back = (code: string) => {
     c.header('Set-Cookie', flowCookie('', secureCookie(c), 0));
-    return c.redirect(`/?login=${code}`, 302);
+    return c.redirect(flow?.apple ? appleError(code) : `/?login=${code}`, 302);
   };
-  const flow = await readFlow(c.env.SESSION_SECRET, getCookie(c, OAUTH_COOKIE));
   const grant = c.get('grant');
   if (!flow || flow.sid !== grant?.sid) return back('expired');
   if (c.req.query('error')) return back('cancelled');
@@ -174,26 +196,40 @@ app.get('/api/auth/:provider/callback', async (c) => {
     console.error(JSON.stringify({ msg: 'sign-in failed', provider: p, code: r.code }));
     return back('failed');
   }
-  const current = c.get('session');
   const name = v.safeParse(NameSchema, r.name.slice(0, 24));
-  const account = await accounts(c).resolve({
+  const login: Login = {
     key: await identityKey(c.env.SESSION_SECRET, p, r.sub),
     provider: p,
     label: name.success ? name.output : undefined,
     email: r.email,
+    next: safeNext(flow.next),
+  };
+  c.header('Set-Cookie', flowCookie('', secureCookie(c), 0));
+  if (flow.apple) return c.redirect(await appleCallback(c, flow.apple, login), 302);
+  return c.redirect(await signIn(c, login), 302);
+});
+
+/** Resolve and rotate only in the cookie jar that initiated the login. */
+async function signIn(c: Context<App>, { key, provider, label, email, next }: Login) {
+  const current = c.get('session');
+  const grant = c.get('grant');
+  // A logout during a slow provider exchange or delayed request body must win.
+  if (current && grant && (await grantRevoked(c.env, current.uid, grant))) throw fail(403, 'expired');
+  const account = await accounts(c).resolve({
+    key,
+    provider,
+    label,
+    email,
     current: current ? { uid: current.uid, name: current.name, look: current.look } : null,
-    fresh: { uid: newUid(), name: name.success ? name.output : 'เพื่อนใหม่' },
+    fresh: { uid: newUid(), name: label ?? 'เพื่อนใหม่' },
   });
   if (current && grant) await revokeSessions(c.env, current.uid, grant);
-  const session: Session = { uid: account.uid, name: account.name, look: account.look, provider: p };
-  c.header('Set-Cookie', flowCookie('', secureCookie(c), 0));
+  const session: Session = { uid: account.uid, name: account.name, look: account.look, provider };
   c.header('Set-Cookie', sessionCookie(await issueSession(c.env.SESSION_SECRET, session), secureCookie(c)), {
     append: true,
   });
-  // tell the page how it went (linked to this device, back to an existing account, or a new one)
-  const next = safeNext(flow.next);
-  return c.redirect(`${next}${next.includes('?') ? '&' : '?'}login=${account.how}`, 302);
-});
+  return `${next}${next.includes('?') ? '&' : '?'}login=${account.how}`;
+}
 
 /** The sign-ins (LINE, Google, …) linked to this account. */
 app.get('/api/me/links', async (c) => {
@@ -239,19 +275,27 @@ app.post('/api/logout/all', async (c) => {
 });
 
 async function forgetAccount(c: Context<App>, uid: string) {
+  if (!(await clearHouses(c.env, uid))) throw fail(409, 'houses_pending');
   await forgetReports(c.env, uid);
   await accounts(c).forget(uid);
   await revokeSessions(c.env, uid);
 }
+
+app.post('/api/me/erase-houses', eraseNextHouse);
 
 /** Right to erasure for the account itself: linked sign-ins and the saved profile go, then sign out. */
 app.post('/api/me/delete', async (c) => {
   const s = c.get('session');
   if (!s) throw fail(401, 'no_session');
   await limit(c, 'me');
+  // Older web clients send {}. The current client pins the account across all steps.
+  const request = await body(c, v.strictObject({ uid: v.optional(v.string()) }));
+  if (request.uid !== undefined && request.uid !== s.uid) throw fail(409, 'account_changed');
   await forgetAccount(c, s.uid);
   return signedOut(c);
 });
+
+myHouseRoutes(app);
 
 app.post('/api/houses', async (c) => {
   const s = me(c);
@@ -262,14 +306,16 @@ app.post('/api/houses', async (c) => {
   if (!(await directory(c.env).enabled('newHouses'))) throw fail(503, 'feature_paused');
   const id = randomId(10);
   // `map: 'v1'` (an old-style house) is a test seam: it counts only on the e2e server
-  const view = await space(c, id).create({
-    id,
-    name,
-    owner: { uid: s.uid, name: s.name, look: s.look },
-    ...(map && c.env.E2E_OLD_MAP === '1' ? { map } : {}),
+  const view = await openMembership(c, id, async () => {
+    const house = await space(c, id).create({
+      id,
+      name,
+      owner: { uid: s.uid, name: s.name, look: s.look },
+      ...(map && c.env.E2E_OLD_MAP === '1' ? { map } : {}),
+    });
+    if (!house) throw fail(409, 'id_taken');
+    return house;
   });
-  if (!view) throw fail(409, 'id_taken');
-  await bank(c, id).open(s.uid);
   return c.json({ house: view satisfies HouseView }, 201);
 });
 
@@ -277,6 +323,7 @@ app.get('/api/houses/:id', async (c) => {
   const { uid, name, look } = me(c);
   const r = await space(c, houseId(c)).enter({ uid, name, look });
   if (!r.ok) throw fail(r.code === 'no_house' ? 404 : 403, r.code);
+  await rememberHouses(c.env, uid, [r.house.id]);
   return c.json({ house: r.house });
 });
 
@@ -297,10 +344,17 @@ app.post('/api/houses/:id/join', async (c) => {
   await limit(c, 'join');
   const { invite } = await body(c, v.object({ invite: v.pipe(v.string(), v.maxLength(80)) }));
   const invited = await checkInvite(c.env.SESSION_SECRET, id, invite);
-  const r = await space(c, id).enter({ uid: s.uid, name: s.name, look: s.look }, invited);
-  if (!r.ok) throw fail(r.code === 'no_house' ? 404 : 403, r.code === 'not_member' ? 'bad_invite' : r.code);
-  await bank(c, id).open(s.uid);
-  return c.json({ house: r.house });
+  const house = await openMembership(
+    c,
+    id,
+    async () => {
+      const r = await space(c, id).enter({ uid: s.uid, name: s.name, look: s.look }, invited);
+      if (!r.ok) throw fail(r.code === 'no_house' ? 404 : 403, r.code === 'not_member' ? 'bad_invite' : r.code);
+      return r.house;
+    },
+    invited,
+  );
+  return c.json({ house });
 });
 
 app.post('/api/houses/:id/invite', async (c) => {
@@ -326,9 +380,7 @@ app.post('/api/houses/:id/forget-me', async (c) => {
   await limit(c, 'house');
   const r = await space(c, id).forget(s.uid);
   if (!r.ok) throw fail(409, r.code);
-  const removed = await files(c, id).removeBy(s.uid);
-  await Promise.all([space(c, id).filesRemoved(removed), bank(c, id).forget(s.uid), forgetAtTables(c.env, id, s.uid)]);
-  return c.json({ ok: true, files: removed.length });
+  return c.json({ ok: true, files: await eraseHouseData(c, id, s.uid) });
 });
 
 app.post('/api/houses/:id/members/:uid/kick', async (c) => {
@@ -431,6 +483,7 @@ app.post('/api/houses/:id/transfer', async (c) => {
   const { to } = await body(c, v.object({ to: v.pipe(v.string(), v.regex(UID_RE)) }));
   const r = await space(c, id).transfer(s.uid, to);
   if (!r.ok) throw fail(r.code === 'no_member' ? 404 : 403, r.code);
+  await rememberHouses(c.env, to, [id]);
   return c.json({ ok: true });
 });
 
@@ -795,11 +848,7 @@ app.post('/api/admin/houses/:id/members/:uid/forget', async (c) => {
   await admin(c);
   const id = houseId(c);
   const uid = uidParam(c);
-  const r = await space(c, id).adminForget(uid);
-  if (!r.ok) throw fail(r.code === 'no_house' ? 404 : 409, r.code);
-  const removed = await files(c, id).removeBy(uid);
-  await Promise.all([space(c, id).filesRemoved(removed), bank(c, id).forget(uid), forgetAtTables(c.env, id, uid)]);
-  return c.json({ ok: true, files: removed.length });
+  return c.json({ ok: true, ...(await eraseMembership(c, id, uid)) });
 });
 
 /** Erase an account's linked sign-ins and saved profile. */

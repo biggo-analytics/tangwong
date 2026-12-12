@@ -40,6 +40,7 @@ beforeEach(() => {
   language.value = 'en';
   vi.spyOn(api, 'providers').mockResolvedValue({ google: true });
   vi.spyOn(api, 'links').mockResolvedValue([]);
+  vi.spyOn(api, 'myHouses').mockResolvedValue({ uid: profile.uid, houses: [], next: null });
 });
 afterEach(async () => {
   await act(() => render(null, host));

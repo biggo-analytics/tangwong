@@ -43,20 +43,36 @@ export function DisplayOptions() {
         <div class="install-guide">
           <p>
             {t(
-              'บน iPhone หรือ iPad ให้เปิดเว็บใน Safari แตะปุ่มแชร์ แล้วเลือก “เพิ่มไปยังหน้าจอโฮม”',
-              'On iPhone or iPad, open this page in Safari. Tap Share, then Add to Home Screen.',
+              'หากใช้บัญชีในเครื่อง ให้ผูกบัญชีก่อนติดตั้ง แล้วลงชื่อเข้าใช้ด้วยบัญชีเดิมในแอป',
+              'Using a guest profile? Link a sign-in before installing, then sign in with that account in the app.',
+            )}
+          </p>
+          <h3>Safari</h3>
+          <p>
+            <strong>iPhone / iPad</strong>{' '}
+            {t(
+              'แตะแชร์ → เพิ่มไปยังหน้าจอโฮม เลือก “เปิดเป็นเว็บแอป” หากมี แล้วแตะเพิ่ม',
+              'Tap Share → Add to Home Screen. Turn on “Open as Web App” if available, then tap Add.',
+            )}
+          </p>
+          <p class="fine">
+            {t(
+              'บน iOS 16.4 ขึ้นไป เปิดแอปจากไอคอนแล้วเปิดแจ้งเตือนที่รูประฆังในบ้านได้ หากมีตัวเลือกนี้',
+              'On iOS 16.4 or later, launch from the Home Screen and enable notifications from the house bell if available.',
             )}
           </p>
           <p>
+            <strong>Mac</strong>{' '}
             {t(
-              'บน Android หรือคอมพิวเตอร์ เปิดเมนูเบราว์เซอร์ แล้วเลือก “ติดตั้งแอป” หรือ “เพิ่มลงในหน้าจอหลัก” หากมีตัวเลือกนี้',
-              'On Android or desktop, open the browser menu and choose Install app or Add to Home screen if available.',
+              'บน macOS Sonoma 14 ขึ้นไป เลือก ไฟล์ → เพิ่มไปยัง Dock แล้วเปิดจาก Dock',
+              'On macOS Sonoma 14 or later, choose File → Add to Dock. Launch from the Dock.',
             )}
           </p>
-          <p class="muted">
+          <h3>{t('เบราว์เซอร์อื่น', 'Other browsers')}</h3>
+          <p>
             {t(
-              'หากใช้บัญชีในเครื่อง ให้ผูกบัญชีก่อนติดตั้งเพื่อเข้าถึงบ้านเดิมในแอป',
-              'If you use a guest profile, link a sign-in first so you can access the same houses in the app.',
+              'เปิดเมนูเบราว์เซอร์ แล้วเลือก “ติดตั้งแอป” หรือ “เพิ่มลงในหน้าจอหลัก” หากมีตัวเลือกนี้',
+              'Open the browser menu and choose Install app or Add to Home screen if available.',
             )}
           </p>
         </div>

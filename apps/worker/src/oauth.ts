@@ -186,6 +186,7 @@ const FlowSchema = v.object({
   n: v.string(),
   next: v.string(),
   sid: v.optional(v.string()),
+  apple: v.optional(v.string()),
   exp: v.number(),
 });
 type Flow = v.InferOutput<typeof FlowSchema>;
@@ -198,6 +199,7 @@ export async function begin(
   next: string,
   now = Date.now(),
   sid?: string,
+  apple?: string,
 ): Promise<{ url: string; cookie: string }> {
   const conf = CONF[p];
   const flow: Flow = {
@@ -207,6 +209,7 @@ export async function begin(
     n: randomId(24, URL_SAFE.slice(0, 62)),
     next: safeNext(next),
     sid,
+    apple,
     exp: Math.floor(now / 1000) + FLOW_TTL_S,
   };
   const q = new URLSearchParams({

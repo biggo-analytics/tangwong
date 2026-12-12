@@ -10,14 +10,14 @@ which safeguards keep it from being redistributed, and what someone without acce
 - Most of the game's art (floors, walls, furniture, characters, doors and the meeting room) comes from pixel-art packs
   by [LimeZu](https://limezu.itch.io) that the project bought. Their licence allows use and modification in the game,
   but forbids selling or redistributing the files.
-- This repository is public, so it contains no image files at all. Every image lives in the private repository
-  `biggo-analytics/tangwong-art`.
+- Web game assets live in the private repository `biggo-analytics/tangwong-art`. The original Apple client icons
+  are tracked individually in the [image allowlist](../.github/allowed-images.txt).
 - `pnpm art` ([`scripts/art.mjs`](../scripts/art.mjs)) copies the images into the working tree at the commit pinned in
   [`art.lock`](../art.lock).
 - In CI, the action [`.github/actions/art`](../.github/actions/art/action.yml) does the same with the secret
   `ART_DEPLOY_KEY`.
-- People without read access to `tangwong-art` cannot currently build the web client. They can still work on the
-  Worker, the game packages and the protocol (see "Without access to the art" below).
+- People without read access to `tangwong-art` can use `pnpm art --placeholders` to build the web client
+  (see "Without access to the art" below).
 - Every asset, with its source and licence, is listed in [`ASSET_LICENSES.md`](ASSET_LICENSES.md) (Thai). What the MIT
   License covers is summarised in [`NOTICE.md`](../NOTICE.md).
 

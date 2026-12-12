@@ -1,9 +1,10 @@
 import { signal } from '@preact/signals';
+import { DEFAULT_LOOK } from '@tangwong/protocol';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiError, api } from '../src/lib/api';
-import { knownHouses } from '../src/lib/store';
+import { knownHouses, me, toasts } from '../src/lib/store';
 import { Support } from '../src/modules/support';
 import { GAME_ENTRIES } from '../src/ui/Games';
 import { BreakModal, HelpModal } from '../src/ui/HouseHelp';
@@ -23,7 +24,9 @@ afterEach(async () => {
   await act(() => render(null, host));
   host.remove();
   localStorage.clear();
+  me.value = null;
   knownHouses.value = [];
+  toasts.value = [];
   vi.restoreAllMocks();
 });
 
@@ -125,6 +128,7 @@ it('only offers permitted actions, dismisses the tools menu and invokes the sele
 });
 
 it('allows only the owner to rename and preserves the last visit on retry', async () => {
+  me.value = { uid: 'abc', name: 'Owner', look: DEFAULT_LOOK };
   const editing = signal(false);
   const id = '1234567890';
   const mount = (role: string) =>
@@ -156,4 +160,26 @@ it('allows only the owner to rename and preserves the last visit on retry', asyn
   expect(rename).toHaveBeenLastCalledWith(id, 'next');
   expect(knownHouses.value[0]).toEqual({ id, name: 'next', role: 'owner', at: 123 });
   expect(editing.value).toBe(false);
+});
+
+it('never stores a late rename or shows the result to a different account', async () => {
+  const editing = signal(true);
+  const role = 'owner';
+  const id = '1234567890';
+  me.value = { uid: 'abc', name: 'Owner', look: DEFAULT_LOOK };
+  const rename = vi.spyOn(api, 'renameHouse').mockImplementation(async () => {
+    me.value = { uid: 'second', name: 'Other', look: DEFAULT_LOOK };
+    return { house: { id, name: 'private', owner: 'abc', created: 1 } };
+  });
+  await act(() => render(<HouseTitle id={id} role={role} name="old" editing={editing} />, host));
+  await act(() => {
+    const field = host.querySelector('input')!;
+    field.value = 'private';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await click('[type=submit]');
+  expect(rename).toHaveBeenCalledOnce();
+  expect(knownHouses.value).toEqual([]);
+  expect(localStorage.getItem('tw-houses-second')).toBeNull();
+  expect(toasts.value).toEqual([]);
 });

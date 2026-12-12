@@ -1,6 +1,6 @@
 # TangWong (ตั้งวง)
 
-English · [ภาษาไทย](README.th.md)
+English · [ภาษาไทย](README.th.md) · [Mac and iPhone setup and Xcode prototype (Thai)](apps/apple/README.md)
 
 [![CI](https://github.com/biggo-analytics/tangwong/actions/workflows/ci.yml/badge.svg)](https://github.com/biggo-analytics/tangwong/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/biggo-analytics/tangwong/badge)](https://scorecard.dev/viewer/?uri=github.com/biggo-analytics/tangwong)
@@ -378,7 +378,7 @@ art step needs the same team access; without it, the dev container draws placeho
 ### Building without the art
 
 People outside the team cannot fetch `biggo-analytics/tangwong-art`, so `pnpm art` stops with an error. The repository
-holds no images, but [`art.manifest`](art.manifest) lists every image the web client needs, with its size. Draw a
+excludes the web game's art. The file [`art.manifest`](art.manifest) lists every image the web client needs, with its size. Draw a
 stand-in for each one:
 
 ```bash
@@ -494,12 +494,13 @@ The full testing guide is in [`docs/testing.en.md`](docs/testing.en.md). Writing
 The project's instance deploys automatically: every merge to `main` runs the full CI and, when it passes, deploys to
 production and runs the smoke test.
 
-| Workflow                                           | When                                             | What it does                                                                                                                                                                                                                                                                                              |
-| -------------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`ci.yml`](.github/workflows/ci.yml)               | Pull requests, the merge queue, pushes to `main` | `check` (no images committed, fetch the art, lint, Worker types, typecheck, tests, bundle budget), then `e2e` in four shards. On `main` it then attests the build provenance, deploys to the `production` environment with the commit as the version tag, and runs `scripts/smoke.mjs` against production |
-| [`preview.yml`](.github/workflows/preview.yml)     | Pull requests from branches of this repository   | Uploads a preview named `pr-<n>` with `wrangler preview`, runs the smoke test, links it in a PR comment, and deletes it when the PR closes. Each preview has its own empty Durable Objects                                                                                                                |
-| [`label.yml`](.github/workflows/label.yml)         | Pull requests                                    | Labels pull requests for the release notes                                                                                                                                                                                                                                                                |
-| [`scorecard.yml`](.github/workflows/scorecard.yml) | Pushes to `main` and weekly                      | OpenSSF Scorecard                                                                                                                                                                                                                                                                                         |
+| Workflow                                           | When                                                                                 | What it does                                                                                                                                                                                                                                                                                          |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`apple.yml`](.github/workflows/apple.yml)         | Changes to the Apple project, its check or workflow on PRs and main, or a manual run | Check the shared Xcode scheme, run macOS tests and build for iPhone Simulator                                                                                                                                                                                                                         |
+| [`ci.yml`](.github/workflows/ci.yml)               | Pull requests, the merge queue, pushes to `main`                                     | `check` (image allowlist, fetch the art, lint, Worker types, typecheck, tests, bundle budget), then `e2e` in four shards. On `main` it then attests the build provenance, deploys to the `production` environment with the commit as the version tag, and runs `scripts/smoke.mjs` against production |
+| [`preview.yml`](.github/workflows/preview.yml)     | Pull requests from branches of this repository                                       | Uploads a preview named `pr-<n>` with `wrangler preview`, runs the smoke test, links it in a PR comment, and deletes it when the PR closes. Each preview has its own empty Durable Objects                                                                                                            |
+| [`label.yml`](.github/workflows/label.yml)         | Pull requests                                                                        | Labels pull requests for the release notes                                                                                                                                                                                                                                                            |
+| [`scorecard.yml`](.github/workflows/scorecard.yml) | Pushes to `main` and weekly                                                          | OpenSSF Scorecard                                                                                                                                                                                                                                                                                     |
 
 To deploy your own copy (you need the art, see [Building without the art](#building-without-the-art)):
 
@@ -721,7 +722,7 @@ synthesises itself: the sprites drawn in code, the sounds and the word list.
 [`docs/ASSET_LICENSES.md`](docs/ASSET_LICENSES.md)):
 
 - The LimeZu pixel art ("Modern Interiors" and related packs, [limezu.itch.io](https://limezu.itch.io)): house, rooms,
-  floors and walls, decor, doors and character parts, and the app icons built from them. It is licensed to the
+  floors and walls, decor, doors and character parts, and the PWA icons built from them. It is licensed to the
   project for use in the game and may not be redistributed. A copy of this repository builds the full web client only
   once you supply your own art at the same paths.
 - The chess pieces, used with the artist's permission, and the trees, the owner's own art. Neither is released under

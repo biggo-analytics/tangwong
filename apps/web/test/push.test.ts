@@ -105,6 +105,16 @@ describe('push support', () => {
     expect(pushSupport()).toBe('blocked');
   });
 
+  it('skips browser push setup and the home-screen hint inside the Apple app', async () => {
+    const { requestPermission } = browser();
+    const api = spyApi();
+    as({ userAgent: 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 TangWongApple/1' });
+    expect(pushSupport()).toBe('none');
+    expect(await pushInfo(freshHouse())).toEqual({ on: false, key: null });
+    expect(api.info).not.toHaveBeenCalled();
+    expect(requestPermission).not.toHaveBeenCalled();
+  });
+
   it('on iPhone and iPad needs the site opened from the home screen', () => {
     browser();
     as({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)' });

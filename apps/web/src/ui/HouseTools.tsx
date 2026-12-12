@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, errorText } from '../lib/api';
-import { knownHouses, rememberHouse, toast } from '../lib/store';
+import { knownHouses, me, rememberHouse, toast } from '../lib/store';
 import { Icon } from './common';
 
 /** The house name in the side panel; its owner gets a pencil that swaps it for a small rename form. */
@@ -46,9 +46,11 @@ export function HouseTitle({
   const save = async (e: Event) => {
     e.preventDefault();
     if (busy || !clean || clean === name) return;
+    const uid = me.peek()?.uid;
     setBusy(true);
     try {
       const r = await api.renameHouse(id, clean);
+      if (uid !== me.peek()?.uid || uid !== r.house.owner) return;
       rememberHouse({
         id,
         name: r.house.name,
@@ -58,7 +60,7 @@ export function HouseTitle({
       toast('เปลี่ยนชื่อบ้านแล้ว');
       editing.value = false;
     } catch (err) {
-      toast(errorText(err));
+      if (me.peek()?.uid === uid) toast(errorText(err));
     } finally {
       setBusy(false);
     }

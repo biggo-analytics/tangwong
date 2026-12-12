@@ -1,5 +1,6 @@
 import { PUSH_MASK_MAX, type PushInfo } from '@tangwong/protocol';
 import { api } from './api';
+import { isAppleApp, isStandalone } from './standalone';
 import { storeGet, storeSet } from './util';
 
 /*
@@ -16,13 +17,11 @@ export type PushSupport = 'ok' | 'ios' | 'none' | 'blocked';
 /** iPhone and iPad (iPadOS calls itself a Mac with a touch screen). */
 const isIos = () =>
   /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-/** Opened from the home screen as an app. */
-const installed = () =>
-  matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
 
 export function pushSupport(): PushSupport {
+  if (isAppleApp()) return 'none';
   // iOS and iPadOS 16.4+ give Web Push only to a site added to the home screen and opened from there
-  if (isIos() && !installed()) return 'ios';
+  if (isIos() && !isStandalone()) return 'ios';
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'none';
   return Notification.permission === 'denied' ? 'blocked' : 'ok';
 }
@@ -41,6 +40,8 @@ function setAsked(house: string, on: boolean) {
 /** Whether the house sends pushes, and its key; asked once per house while the page is open. */
 const infos = new Map<string, Promise<PushInfo>>();
 export function pushInfo(house: string): Promise<PushInfo> {
+  // The Apple client cannot use Web Push. Omit the browser switch and its network lookup.
+  if (isAppleApp()) return Promise.resolve({ on: false, key: null });
   let got = infos.get(house);
   if (!got) {
     got = api.pushInfo(house).catch(() => {
