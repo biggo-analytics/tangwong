@@ -51,8 +51,8 @@ Every package uses [Vitest](https://vitest.dev). The `test` script of every pack
 Notes per package:
 
 - **Worker:** [`apps/worker/vitest.config.ts`](../apps/worker/vitest.config.ts) reads `wrangler.jsonc` and sets the
-  secrets to test values. The `pretest` step creates an empty `apps/web/dist`, because `wrangler.jsonc` points the
-  assets at that folder.
+  secrets to test values. Miniflare uses `apps/worker/test/assets` as its SPA root so it can run while Vite rebuilds
+  `apps/web/dist`. Playwright and smoke tests exercise the real build.
 - **Web:** the `test` script of `apps/web` runs three steps in order: `vitest run --coverage`, `vite build`, and
   `node --test scripts/pwa.test.mjs`.
 
@@ -65,7 +65,7 @@ of 2026-12-10; the config files are the source of truth.
 | ------------------------------ | -------------------------------------------------------------------------- | ----- | --------- | ---------- | -------- |
 | `packages/*` (all 11 packages) | `packages/<name>/vitest.config.ts`                                         | 90    | 90        | 90         | 85       |
 | `apps/worker`                  | [`apps/worker/vitest.config.ts`](../apps/worker/vitest.config.ts)          | 95    | 95        | 90         | 83       |
-| `apps/web`                     | [`apps/web/vite.config.ts`](../apps/web/vite.config.ts) (the `test` block) | 23    | 18        | 24         | 16       |
+| `apps/web`                     | [`apps/web/vite.config.ts`](../apps/web/vite.config.ts) (the `test` block) | 23    | 20        | 24         | 17       |
 
 - The Worker and web thresholds sit close to today's numbers so that coverage can only go up. Raise them when coverage
   rises.
@@ -84,8 +84,6 @@ pnpm --filter @tangwong/protocol exec vitest                           # watch m
 ```
 
 - Running through `exec vitest` does not turn on coverage, so it never fails on the thresholds.
-- Running one Worker test file with `exec vitest` skips the `pretest` step. If `apps/web/dist` does not exist yet,
-  create it first with `mkdir -p apps/web/dist`, or run `pnpm --filter @tangwong/worker test` once.
 
 ### PWA test
 
@@ -183,7 +181,8 @@ What it checks:
 1. `/api/health` answers `ok: true` (and the tag matches, with `--expect-tag`).
 2. `/` answers 200, with a Content Security Policy that contains `script-src 'self'` and `frame-ancestors 'none'`, with
    `X-Content-Type-Options: nosniff`, and every `/assets/*.js` and `*.css` file the page references answers 200.
-3. With `--dist`, the page uses the same assets as the build of this commit.
+3. With `--dist`, the page references this build’s entry files. The smoke test also fetches every lazy JS and CSS chunk
+   and checks its content type so the SPA fallback cannot mask missing assets.
 4. `/privacy` (SPA fallback), `/manifest.webmanifest`, `/sw.js`, `/api/me` without a cookie gives `me: null`,
    `/api/auth/providers`, `/api/about`, and an unknown API path answers 404.
 5. `/_pilot/premade-01.png` is not served as an image.
@@ -204,9 +203,7 @@ requests in the merge queue, for pushes to `main`, and by hand (Run workflow). T
 | `e2e`                    | After every shard has finished                      | Passes when every shard passed (this name is the required check)                                                                                                                                                        |
 | `deploy`                 | Pushes to `main` only                               | Build → attest provenance → `wrangler deploy` → smoke test against production ([`DEPLOY.en.md`](DEPLOY.en.md))                                                                                                          |
 
-The bundle size budget in the `check` job builds the web client and fails if the total gzip size of the JS and CSS files
-in `apps/web/dist/assets` exceeds 450 KiB. It then bundles the Worker with `wrangler deploy --dry-run --outdir dist` and
-prints the size in the log.
+The web tests build the PWA once and enforce two gzip budgets for JS and CSS, 180 KiB for the initial page and 450 KiB for all chunks combined. The `check` job reuses this build for `wrangler deploy --dry-run --outdir dist`. The side door and furniture migration specs explicitly create v2 houses so the default browser suite covers them too.
 
 [`.github/workflows/preview.yml`](../.github/workflows/preview.yml) creates a preview for each pull request from a
 branch of this repository, then runs the smoke test against it with `--dist apps/web/dist`.

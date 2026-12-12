@@ -182,7 +182,7 @@ export const GAMES: readonly AnyGameModule[] = [pokdeng, dummy, xo, hos, chess, 
 
 - `rules.tsx`: `lines(rules)`, `summary(rules)` และฟอร์มตั้งค่า (ใช้ `Seg`, `Stepper` และ `Toggle` จาก kit)
 - `Table.tsx`: หน้าจอโต๊ะ ใช้ `useTableConnection`, `TableHeader` และ `useRulesNotice`
-- `index.tsx`: `defineClientGame({ id: 'gomoku', spot: null, emptyText, Table, rules })`
+- `index.tsx`: `defineClientGame({ id: 'gomoku', spot: null, emptyText, Table: lazyTable(() => import('./Table').then((m) => m.GomokuTable)), rules })`
 - ลงทะเบียนใน `SCREENS` ของ `apps/web/src/games/index.ts`
 
 ```ts
@@ -201,14 +201,14 @@ export const SCREENS: readonly ClientGame[] = [
 ];
 ```
 
-การ build และรันหน้าเว็บต้องใช้ภาพ pixel art ที่มีสัญญาอนุญาตและไม่อยู่ใน repository นี้ ผู้ที่ไม่มีสิทธิ์เข้าถึงภาพยังเขียนหน้าจอ และรัน lint กับ typecheck ได้ แต่เปิดหน้าเว็บ รัน test ของ web และ e2e ในเครื่องไม่ได้ maintainer จะรันส่วนนี้ให้ระหว่างรีวิว (ดู [`docs/art.md`](../art.md))
+ใช้ `pnpm art --placeholders` เพื่อ build และทดสอบได้โดยไม่ต้องเข้าถึงคลังภาพส่วนตัว ใช้ภาพที่มีสิทธิ์เมื่อจะตรวจหน้าตาจริงหรือ deploy
 
 ## 9. ทางเข้าวงบนแผนที่ (ไม่บังคับ)
 
 ผู้เล่นเข้าวงจากรายการวงในแผงด้านข้างได้เสมอ นอกจากนั้นมีทางเลือกสามแบบ
 
-1. **ไม่มีจุดบนแผนที่** ใช้ `spot: null` แบบเดียวกับหาสายลับ หมากฮอส หมากรุกสากล และหมากรุกไทย นี่เป็นค่าที่แนะนำสำหรับเกมใหม่
-2. **ใช้ลานโอเอ็กซ์ร่วมกัน** สำหรับเกมกระดานสองคน ให้เพิ่ม id ของเกมใน `SHARED_SPOTS.checkers` ของ `apps/web/src/games/index.ts` แล้วผู้เล่นจะเลือกเกมจากเมนูเล็กที่ลานนั้น
+1. **ไม่มีจุดบนแผนที่** ใช้ `spot: null` แบบเดียวกับหาสายลับ นี่เป็นค่าที่แนะนำสำหรับเกมใหม่
+2. **ใช้ลานโอเอ็กซ์ร่วมกัน** สำหรับเกมกระดานสองคน ให้กำหนด `spot: null, shareSpot: 'checkers'` ในหน้าจอของเกม แล้วผู้เล่นจะเลือกเกมจากเมนูเล็กที่ลานนั้น
 3. **ชุดโต๊ะเกมของตนเอง** ต้องเพิ่ม item id ใน `BOARD_SET_GAMES` ของ `packages/protocol/src/index.ts` เพิ่มภาพและตำแหน่งที่นั่งใน `apps/web/src/art/` (เกมกระดานสองคนเริ่มจาก `board-set.ts`) และเพิ่มรายการใน catalog ของ `apps/web/src/art/decor.ts` ภาพของชุดโต๊ะใช้ภาพที่มีสัญญาอนุญาต จึงควรตกลงกับ maintainer ใน issue ก่อนเริ่ม
 
 `spot` ที่ไม่ใช่ null ต้องมี `act` ที่ตรงกับพื้นที่เกมใน `GAME_AREAS` ของ `apps/web/src/art/art.js` ปัจจุบันมีเพียง `sit-pok`, `sit-dummy` และ `checkers` ซึ่งเป็นของเกมเดิม

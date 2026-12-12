@@ -389,7 +389,7 @@ const short = (name: string) => {
  * not started. Nothing when nobody is there.
  */
 export function setTag(t: { live: boolean; players: { name: string }[]; seats: number } | undefined): string | null {
-  if (!t || !t.players.length) return null;
+  if (!t?.players.length) return null;
   const names = t.players.map((p) => short(p.name));
   const who = names.slice(0, 2).join(' กับ ') + (names.length > 2 ? ` +${names.length - 2} คน` : '');
   if (t.live) return `กำลังเล่น · ${who}`;

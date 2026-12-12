@@ -313,11 +313,15 @@ function emptyReport(c: TableConf): TableReport | null {
 /** Phases in which tables reported before `live` existed were between rounds. */
 const OLD_IDLE_PHASES = ['waiting', 'settled', 'handover', 'matchover'];
 
-const dist = (a: PeerInfo, b: PeerInfo) => Math.hypot(a.x - b.x, a.y - b.y);
+function within(a: PeerInfo, b: PeerInfo, radius: number): boolean {
+  const dx = a.x - b.x;
+  const dy = a.y - b.y;
+  return dx * dx + dy * dy <= radius * radius;
+}
 /** Same rule as voice: private zones only hear themselves; elsewhere it is distance. */
 export function canHear(a: PeerInfo, b: PeerInfo): boolean {
   if (isPrivateZone(a.zone) || isPrivateZone(b.zone)) return a.zone === b.zone;
-  return dist(a, b) <= NEAR_RADIUS;
+  return within(a, b, NEAR_RADIUS);
 }
 
 /** Who can see (and so draw on) a share: people who hear the sharer (near, meeting room) and everyone in the house call. */
@@ -1908,7 +1912,10 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   private online(uid: string): boolean {
-    return this.sockets(uid).length > 0;
+    for (const ws of this.ctx.getWebSockets()) {
+      if (!this.gone.has(ws) && (ws.deserializeAttachment() as Peer).uid === uid) return true;
+    }
+    return false;
   }
 
   /** What status shows while this person works at a desk: their own pick stays when it is focus or a meeting. */
@@ -2282,7 +2289,7 @@ export class SpaceDO extends DurableObject<Env> {
   private ownMessage(ws: WebSocket, me: Peer, m: Extract<SpaceClientMsg, { t: 'room.own' }>, now: number) {
     const fail = (code: string) => this.send(ws, { v: 1, t: 'error', code });
     const row = this.ownRow(m.id);
-    if (!row || !row.priv) return fail('no_room');
+    if (!row?.priv) return fail('no_room');
     const staff = this.can(me.uid, 'build');
     const overrides = this.overridesRooms(me.uid);
     const mine = row.owner === me.uid;
@@ -2787,7 +2794,7 @@ export class SpaceDO extends DurableObject<Env> {
           .exec<{ deleted_at: number | null }>('SELECT deleted_at FROM rooms WHERE id = ?', row.id)
           .toArray()[0];
         const again = now2 && now2.deleted_at !== null ? checkRoom(this.layout(), row, this.anchors()) : undefined;
-        if (!again || !again.ok) {
+        if (!again?.ok) {
           for (const d of reopened) await this.ctx.blockConcurrencyWhile(() => this.closeSetTable(d[1]));
           return this.layoutError(ws, again && !again.ok ? again.reason : 'missing');
         }
@@ -3974,17 +3981,18 @@ export class SpaceDO extends DurableObject<Env> {
 
   // ---------- realtime ----------
   private peers(): { ws: WebSocket; p: Peer }[] {
-    return this.ctx
-      .getWebSockets()
-      .filter((ws) => !this.gone.has(ws))
-      .map((ws) => ({ ws, p: ws.deserializeAttachment() as Peer }));
+    const peers: { ws: WebSocket; p: Peer }[] = [];
+    for (const ws of this.ctx.getWebSockets()) {
+      if (!this.gone.has(ws)) peers.push({ ws, p: ws.deserializeAttachment() as Peer });
+    }
+    return peers;
   }
 
   /** Sockets already let go by `drop` (the runtime may still list them for a moment, and their close event comes later). */
   private readonly gone = new WeakSet<WebSocket>();
 
-  private nextSid(): number {
-    const used = new Set(this.peers().map(({ p }) => p.sid));
+  private nextSid(others: PeerInfo[]): number {
+    const used = new Set(others.map((p) => p.sid));
     const row = this.sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'sid'").toArray()[0];
     let sid = row ? Number(row.v) : 0;
     do sid = (sid % 65_535) + 1;
@@ -4004,22 +4012,26 @@ export class SpaceDO extends DurableObject<Env> {
     const tabHeader = req.headers.get('x-tw-tab') ?? '';
     const tab = TAB_ID_RE.test(tabHeader) ? tabHeader : undefined;
     if (tab) for (const { ws, p } of this.peers()) if (p.uid === uid && p.tab === tab) this.drop(ws, 1000);
-    if (this.peers().length >= MAX_PEERS) return new Response('house is full', { status: 503 });
+    // Keep the join synchronous so the capacity check and welcome describe the same set of peers.
+    const connected = this.peers();
+    if (connected.length >= MAX_PEERS) return new Response('house is full', { status: 503 });
     const origin = req.headers.get('x-tw-origin');
     if (origin && /^https?:\/\/[^/]+$/.test(origin) && origin !== this.kv('origin')) this.setKv('origin', origin);
     // back in the house: what was counted for a push they will now read here
     this.sql.exec('DELETE FROM push_batch WHERE uid = ?', uid);
-    await this.touch();
+    this.ctx.waitUntil(this.touch());
     const name = safeDecode(req.headers.get('x-tw-name')) || row.name;
     const look = parseLook(req.headers.get('x-tw-look') ?? row.look);
-    const sid = this.nextSid();
+    const others = connected.map(({ p }) => info(p));
+    const sid = this.nextSid(others);
+    const layout = this.layout();
     const peer: Peer = {
       sid,
       uid,
       name,
       look,
       role: row.role,
-      ...spawnOf(this.layout()),
+      ...spawnOf(layout),
       dir: 'down',
       zone: 'yard',
       status: 'free',
@@ -4044,11 +4056,10 @@ export class SpaceDO extends DurableObject<Env> {
       ...(req.headers.get('x-tw-bin') === '1' ? { bin: true } : {}),
     };
     // a person who comes back starts standing: their old seat (kept while they were away) is let go
-    if (!this.sockets(uid).some(({ p }) => p.desk)) this.sql.exec('DELETE FROM desk_sit WHERE uid = ?', uid);
+    if (!connected.some(({ p }) => p.uid === uid && p.desk)) this.sql.exec('DELETE FROM desk_sit WHERE uid = ?', uid);
     this.purgeDesks(Date.now());
     // a lock left over with nobody inside (the house restarted under a meeting) opens before anyone sees it
     this.meetLocksCheck();
-    const others = this.peers().map(({ p }) => info(p));
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     this.ctx.acceptWebSocket(server);
@@ -4072,16 +4083,12 @@ export class SpaceDO extends DurableObject<Env> {
       decor: this.decor(),
       roleDefs: this.roleDefs(),
       memberRoles: this.memberRoles(),
-      layout: this.layout(),
+      layout,
       map: this.mapVer(),
       desks: this.deskList(),
       // someone arriving mid-share learns whether the sharer let others draw
-      penClosed: this.peers()
-        .filter(({ p }) => p.penOpen === false)
-        .map(({ p }) => p.sid),
-      penFull: this.peers()
-        .filter(({ p }) => p.penFull === true)
-        .map(({ p }) => p.sid),
+      penClosed: connected.filter(({ p }) => p.penOpen === false).map(({ p }) => p.sid),
+      penFull: connected.filter(({ p }) => p.penFull === true).map(({ p }) => p.sid),
       notes: this.notes(),
       events: this.events(),
       strokes: this.strokes(),
@@ -4596,7 +4603,7 @@ export class SpaceDO extends DurableObject<Env> {
     },
   ): ActItem | null {
     const w = this.loadMsg(r.kind, r.mid);
-    if (!w || w.scope !== 'all' || !this.mayView(uid, w)) return null;
+    if (w?.scope !== 'all' || !this.mayView(uid, w)) return null;
     return {
       id: r.id,
       type: r.type,
@@ -4657,14 +4664,15 @@ export class SpaceDO extends DurableObject<Env> {
 
   /** Tell one person's screens about their activity; `fresh` are the ids that just arrived. */
   private pushActivity(uid: string, fresh: number[] = []) {
-    if (!this.sockets(uid).length) return;
-    const feed = this.activityOf(uid);
-    const news = feed.items.filter((i) => fresh.includes(i.id));
-    this.tellUser(uid, { v: 1, t: 'act', ...feed, ...(news.length ? { fresh: news } : {}) });
+    this.tellUser(uid, () => {
+      const feed = this.activityOf(uid);
+      const news = feed.items.filter((i) => fresh.includes(i.id));
+      return { v: 1, t: 'act', ...feed, ...(news.length ? { fresh: news } : {}) };
+    });
   }
 
   private pushThreads(uid: string) {
-    if (this.sockets(uid).length) this.tellUser(uid, { v: 1, t: 'threads', items: this.threadsOf(uid) });
+    this.tellUser(uid, () => ({ v: 1, t: 'threads', items: this.threadsOf(uid) }));
   }
 
   /** Whatever follows a new message: mentions, thread follows, the replies in people's feeds and the thread summary. */
@@ -4936,8 +4944,13 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   /** Tell all of one person's screens something that is theirs alone. */
-  private tellUser(uid: string, msg: SpaceServerMsg) {
-    for (const { ws } of this.sockets(uid)) this.send(ws, msg);
+  /** Read the feed only if the user is online, and encode it once for all of their tabs. */
+  private tellUser(uid: string, message: () => SpaceServerMsg) {
+    let text: string | undefined;
+    for (const { ws } of this.sockets(uid)) {
+      text ??= JSON.stringify(message());
+      this.sendRaw(ws, text);
+    }
   }
 
   private sendPins(f: NonNullable<ReturnType<SpaceDO['findMsg']>>) {
@@ -5036,7 +5049,7 @@ export class SpaceDO extends DurableObject<Env> {
     if (m.t === 'msg.read') {
       const conv = m.dm !== undefined ? `d:${m.dm}` : `c:${m.ch ?? 0}`;
       this.sql.exec('DELETE FROM marks WHERE uid = ? AND conv = ?', me.uid, conv);
-      return this.tellUser(me.uid, { v: 1, t: 'marks', marks: this.marksOf(me.uid) });
+      return this.tellUser(me.uid, () => ({ v: 1, t: 'marks', marks: this.marksOf(me.uid) }));
     }
     const f = this.findMsg(me.uid, m);
     if (!f) return fail('no_message');
@@ -5118,12 +5131,12 @@ export class SpaceDO extends DurableObject<Env> {
         } else {
           this.sql.exec('DELETE FROM saved WHERE uid = ? AND kind = ? AND id = ?', me.uid, f.kind, f.msg.id);
         }
-        return this.tellUser(me.uid, { v: 1, t: 'saved', items: this.savedOf(me.uid) });
+        return this.tellUser(me.uid, () => ({ v: 1, t: 'saved', items: this.savedOf(me.uid) }));
       }
       case 'msg.unread': {
         const conv = f.kind === 'd' ? `d:${f.a === me.uid ? f.b : f.a}` : `c:${f.ch}`;
         this.sql.exec('INSERT OR REPLACE INTO marks(uid, conv, id) VALUES (?, ?, ?)', me.uid, conv, f.msg.id);
-        return this.tellUser(me.uid, { v: 1, t: 'marks', marks: this.marksOf(me.uid) });
+        return this.tellUser(me.uid, () => ({ v: 1, t: 'marks', marks: this.marksOf(me.uid) }));
       }
       case 'msg.del': {
         // your own message; staff may remove anyone's in the house chat and rooms, never in a private chat
@@ -5160,7 +5173,7 @@ export class SpaceDO extends DurableObject<Env> {
             : { v: 1, t: 'msg.gone', ch: f.ch, id: f.msg.id },
         );
         if (pinned) this.sendPins(f);
-        for (const u of savers) this.tellUser(u, { v: 1, t: 'saved', items: this.savedOf(u) });
+        for (const u of savers) this.tellUser(u, () => ({ v: 1, t: 'saved', items: this.savedOf(u) }));
         return;
       }
     }
@@ -5367,7 +5380,8 @@ export class SpaceDO extends DurableObject<Env> {
     const now = Date.now();
     if (typeof message !== 'string') {
       // pen frames count in the pen/signalling bucket, chosen here from the opcode (there is no text to be fooled by)
-      if (new Uint8Array(message)[0] === OP_PEN) {
+      const op = new Uint8Array(message)[0];
+      if (op === OP_PEN) {
         if (now - me.rwin > 1000) Object.assign(me, { rwin: now, rcount: 0 });
         me.rcount += 1;
         me.seen = now;
@@ -5378,7 +5392,6 @@ export class SpaceDO extends DurableObject<Env> {
         return this.penStroke(me, pen);
       }
       // throw and emote: the ordinary (chat/state) bucket, like their JSON forms
-      const op = new Uint8Array(message)[0];
       if (op === OP_THROW || op === OP_EMOTE) {
         if (now - me.win > 1000) Object.assign(me, { win: now, count: 0 });
         me.count += 1;
@@ -5398,9 +5411,16 @@ export class SpaceDO extends DurableObject<Env> {
       if (!move || now - me.lastMove < MOVE_MIN_GAP_MS) return;
       Object.assign(me, move, { lastMove: now, seen: now });
       ws.serializeAttachment(me);
-      const frame = encodeRelay(me.sid, move);
-      for (const { ws: other, p } of this.peers())
-        if (p.sid !== me.sid && dist(p, me) <= INTEREST_RADIUS) this.sendRaw(other, frame);
+      // Movement is the busiest path. Avoid a peer snapshot and only encode if someone can see this move.
+      let frame: Uint8Array | undefined;
+      for (const other of this.ctx.getWebSockets()) {
+        if (other === ws || this.gone.has(other)) continue;
+        const p = other.deserializeAttachment() as Peer;
+        if (p.sid !== me.sid && within(p, me, INTEREST_RADIUS)) {
+          frame ??= encodeRelay(me.sid, move);
+          this.sendRaw(other, frame);
+        }
+      }
       return;
     }
     // WebRTC signalling and pen batches (~30 a second while someone draws) have a limit of their own, so they never eat
@@ -6225,16 +6245,23 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   /** Everyone gets the message: a binary frame if they said they understand binary, else the JSON text. */
-  private broadcastMixed(msg: SpaceServerMsg, frame: Uint8Array) {
-    const text = JSON.stringify(msg);
-    for (const { ws, p } of this.peers()) this.sendRaw(ws, p.bin ? frame : text);
+  private broadcastMixed(msg: SpaceServerMsg, frame: Uint8Array, peers = this.peers()) {
+    let text: string | undefined;
+    for (const { ws, p } of peers) {
+      if (p.bin) this.sendRaw(ws, frame);
+      else {
+        text ??= JSON.stringify(msg);
+        this.sendRaw(ws, text);
+      }
+    }
   }
 
   /** A thrown item (JSON or binary form, both validated before this): to everyone, for the flight and the hit. */
   private throwItem(ws: WebSocket, me: Peer, m: { to: number; item: ThrowItem }) {
-    if (!this.peers().some(({ p }) => p.sid === m.to)) return this.send(ws, { v: 1, t: 'error', code: 'no_target' });
+    const peers = this.peers();
+    if (!peers.some(({ p }) => p.sid === m.to)) return this.send(ws, { v: 1, t: 'error', code: 'no_target' });
     const out = { from: me.sid, to: m.to, item: m.item };
-    this.broadcastMixed({ v: 1, t: 'throw', ...out }, encodeThrowRelay(out));
+    this.broadcastMixed({ v: 1, t: 'throw', ...out }, encodeThrowRelay(out), peers);
   }
 
   private emoteFrom(me: Peer, e: Emote) {
@@ -6242,8 +6269,13 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   private broadcast(msg: SpaceServerMsg, exceptSid?: number) {
-    const text = JSON.stringify(msg);
-    for (const { ws, p } of this.peers()) if (p.sid !== exceptSid) this.sendRaw(ws, text);
+    let text: string | undefined;
+    for (const ws of this.ctx.getWebSockets()) {
+      if (this.gone.has(ws)) continue;
+      if (exceptSid !== undefined && (ws.deserializeAttachment() as Peer).sid === exceptSid) continue;
+      text ??= JSON.stringify(msg);
+      this.sendRaw(ws, text);
+    }
   }
 }
 

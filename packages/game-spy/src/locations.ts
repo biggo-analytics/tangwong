@@ -213,6 +213,5 @@ export const LOCATIONS: readonly SpyLocation[] = [
 ];
 
 export const LOCATION_COUNT = LOCATIONS.length;
-export const LOCATION_IDS: readonly string[] = LOCATIONS.map((l) => l.id);
 export const locationOf = (id: string | null | undefined): SpyLocation | null =>
   LOCATIONS.find((l) => l.id === id) ?? null;

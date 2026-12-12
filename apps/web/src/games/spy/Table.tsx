@@ -20,9 +20,9 @@ import {
   sfx,
   TableChatPanel,
   TableHeader,
-  useNow,
   useRulesNotice,
   useTableConnection,
+  useTurnClock,
 } from '../kit';
 import { GameCard, Head, PlacePicture, Px } from './cards';
 import { spyLines } from './rules';
@@ -57,8 +57,8 @@ function outcomeText(r: NonNullable<SpyView['result']>, name: (seat: number) => 
  */
 export function SpyTable(props: GameTableProps) {
   const conn = useTableConnection<SpyView, Out>(props);
-  const now = useNow();
   const view = conn.view.value;
+  const now = useTurnClock(view?.deadline);
   useRulesNotice(view?.rules, view?.next, spyLines);
   const send = conn.send.bind(conn);
   const voice = props.voice;

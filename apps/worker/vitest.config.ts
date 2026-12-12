@@ -12,6 +12,8 @@ export default defineConfig({
     cloudflareTest({
       wrangler: { configPath: './wrangler.jsonc' },
       miniflare: {
+        // The web tests rebuild dist concurrently. Keep SPA routing but never scan the changing build in each pool.
+        assets: { directory: './test/assets' },
         bindings: {
           SESSION_SECRET: 'test-secret-that-is-long-enough-for-hmac-0123456789',
           ADMIN_TOKEN: 'admin-test-token-that-is-long-enough-0123456789',

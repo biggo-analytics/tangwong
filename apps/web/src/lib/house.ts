@@ -146,11 +146,12 @@ const tabReady: Promise<void> = (async () => {
           .catch(() => done(true));
       });
     // a reload may reach this before the old page has let go of the id: look twice before giving it up
-    if (!(await hold(tabId)) && (await new Promise((r) => setTimeout(r, 150)), !(await hold(tabId)))) {
-      tabId = randomKey(16);
-      sessionStorage.setItem('tw-tab', tabId);
-      await hold(tabId);
-    }
+    if (await hold(tabId)) return;
+    await new Promise((r) => setTimeout(r, 150));
+    if (await hold(tabId)) return;
+    tabId = randomKey(16);
+    sessionStorage.setItem('tw-tab', tabId);
+    await hold(tabId);
   } catch {
     // storage or locks blocked: the id lasts until the page reloads
   } finally {

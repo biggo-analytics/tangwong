@@ -9,9 +9,9 @@ import {
   secondsLeft,
   sfx,
   TableHeader,
-  useNow,
   useRulesNotice,
   useTableConnection,
+  useTurnClock,
 } from '../kit';
 import { OxBoard } from './OxBoard';
 import { xoLines } from './rules';
@@ -39,8 +39,8 @@ export function XoTable(props: GameTableProps) {
       setTimeout(() => setSays((s) => ({ ...s, [seat]: '' })), 2600);
     };
   });
-  const now = useNow();
   const view = conn.view.value;
+  const now = useTurnClock(view?.deadline);
   useRulesNotice(view?.rules, view?.next, xoLines);
 
   // a sound for every mark, and a fanfare and a banner when a game ends

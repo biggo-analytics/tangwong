@@ -326,14 +326,12 @@ export function PrivateRoomCard(props: {
             </button>
           )}
           {mine && (
-            <>
-              <button type="button" class="pm-it" role="menuitem" onClick={() => setMenu('plate')}>
-                <Icon name="pen" />
-                <span>
-                  ตั้งชื่อป้าย<small>{plateText(room)}</small>
-                </span>
-              </button>
-            </>
+            <button type="button" class="pm-it" role="menuitem" onClick={() => setMenu('plate')}>
+              <Icon name="pen" />
+              <span>
+                ตั้งชื่อป้าย<small>{plateText(room)}</small>
+              </span>
+            </button>
           )}
           {(staff || mine) && (
             <button type="button" class="pm-it" role="menuitem" onClick={() => setMenu('voice')}>

@@ -241,13 +241,13 @@ pnpm --filter @tangwong/worker test
 ```
 
 - The tests run inside workerd, the Workers runtime, with `@cloudflare/vitest-plugin`. The plugin reads
-  `wrangler.jsonc`, so the tests use the real Durable Objects, rate limiter and assets configuration.
+  `wrangler.jsonc`, so the tests use the configured Durable Objects, rate limiter and SPA routing.
 - [`vitest.config.ts`](vitest.config.ts) sets test-only secrets as Miniflare bindings. It makes a new Web Push key for
   every run, so no private key is ever written down.
 - Test files are `test/**/*.test.ts`. Shared helpers are in `test/helpers.ts` and `test/push-helpers.ts`.
 - Coverage uses `@vitest/coverage-istanbul`, because V8 coverage cannot be collected inside workerd. The minimums are
   in the `coverage.thresholds` of `vitest.config.ts`. Raise them when coverage goes up.
-- The tests do not need the art. The `pretest` step creates an empty `../web/dist`.
+- Miniflare serves [a small test shell](test/assets/index.html) so Worker tests can run independently of the web build and art.
 
 How to choose and write tests is described in [`docs/testing.en.md`](../../docs/testing.en.md).
 

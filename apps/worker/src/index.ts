@@ -111,6 +111,16 @@ const isUpload = (c: Context<App>) => c.req.method === 'POST' && UPLOAD_PATH.tes
 const FAKE_PUSH_PATH = /^\/api\/e2e\/push\/[A-Za-z0-9_-]{1,64}$/;
 const isFakePush = (c: Context<App>) => !!c.env.E2E_FAKE_PUSH && FAKE_PUSH_PATH.test(c.req.path);
 
+// Keep the same response protections on early validation failures and successful requests.
+app.use('/api/*', async (c, next) => {
+  await next();
+  if (c.res.status !== 101) {
+    if (!c.res.headers.has('Cache-Control')) c.res.headers.set('Cache-Control', 'no-store');
+    c.res.headers.set('X-Content-Type-Options', 'nosniff');
+    c.res.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  }
+});
+
 app.use('/api/*', async (c, next) => {
   const secret = c.env.SESSION_SECRET;
   if (!secret || secret.length < 32) throw fail(500, 'server_misconfigured');
@@ -120,17 +130,12 @@ app.use('/api/*', async (c, next) => {
   const upgrade = c.req.header('Upgrade') === 'websocket';
   if ((stateChanging || upgrade) && origin && !allowedOrigins(c).has(origin)) throw fail(403, 'bad_origin');
   if (stateChanging && !upgrade && !isFakePush(c)) {
-    const type = c.req.header('Content-Type') ?? '';
-    if (isUpload(c) ? type !== 'application/octet-stream' : !type.startsWith('application/json'))
+    const type = c.req.header('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase();
+    if (isUpload(c) ? type !== 'application/octet-stream' : type !== 'application/json')
       throw fail(400, isUpload(c) ? 'binary_required' : 'json_required');
   }
   c.set('session', await readSession(secret, getCookie(c, SESSION_COOKIE)));
   await next();
-  if (c.res.status !== 101) {
-    if (!c.res.headers.has('Cache-Control')) c.res.headers.set('Cache-Control', 'no-store');
-    c.res.headers.set('X-Content-Type-Options', 'nosniff');
-    c.res.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-  }
 });
 
 const smallBody = bodyLimit({ maxSize: 8 * 1024, onError: (c) => c.json({ error: 'body_too_large' }, 413) });

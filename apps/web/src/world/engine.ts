@@ -2625,7 +2625,7 @@ export class World {
         this.insideRoom(r, a) ||
         (a.uid === this.c.me.uid && this.c.house.hasMeetPass(roomZone(r.id)))
       );
-    return !r || !r.locked || !r.owner || r.owner === a.uid || (a.uid === this.c.me.uid && this.c.house.hasPass(room));
+    return !r?.locked || !r.owner || r.owner === a.uid || (a.uid === this.c.me.uid && this.c.house.hasPass(room));
   }
 
   /** Is this meeting room locked now? */

@@ -24,6 +24,7 @@ import type { LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
 import { me, toast } from '../lib/store';
 import { clock, storeGet, storeSet, until } from '../lib/util';
+import { useVisibleTick } from '../lib/visible-tick';
 import { EMOJI } from '../world/engine';
 import { ensurePerson } from '../world/people';
 import { type Pen, PenTools, useSketch } from './Board';
@@ -32,14 +33,6 @@ import { ConfirmButton, Icon, Portrait } from './common';
 import { ShareView } from './ShareView';
 
 const CAN_SHARE_SCREEN = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
-
-function useTick(ms: number) {
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => tick((n) => n + 1), ms);
-    return () => clearInterval(t);
-  }, [ms]);
-}
 
 async function copyText(text: string, done: string) {
   try {
@@ -102,7 +95,6 @@ export function MeetCard({
   /** The people rows, shown inside the frame. */
   children?: ComponentChildren;
 }) {
-  useTick(30_000);
   const meet = house.viewOf(zone);
   const locked = meet?.locked ?? null;
   // locked and I am outside without a pass: knock (staff may open it instead)
@@ -114,6 +106,7 @@ export function MeetCard({
     : others;
   const st = meet?.standup ?? null;
   const daily = dailyLine(meet);
+  useVisibleTick(daily ? 30_000 : null);
   const [menu, setMenu] = useState(false);
   /** One item of the ⋯ menu; picking it closes the menu. */
   const item = (label: string, run: () => void, icon?: string, hint?: string) => (
@@ -238,7 +231,7 @@ export function MeetingRoom(props: {
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [reactions, setReactions] = useState<Reaction[]>([]);
   const [t0] = useState(Date.now());
-  useTick(1000);
+  useVisibleTick(1000);
 
   useEffect(() => {
     mesh.resumeAudio();
@@ -718,7 +711,7 @@ export function MeetingHud(props: {
   const self = me.value!;
   const [open, setOpen] = useState<boolean>(() => storeGet('tw-meet-hud', !matchMedia('(max-width: 640px)').matches));
   const [t0] = useState(Date.now());
-  useTick(1000);
+  useVisibleTick(1000);
   const meet = house.viewOf(house.meetAt.value);
   const inRoom = peopleInRoom(house, house.meetAt.value).filter((p) => p.uid !== self.uid);
   const myHand = !!meet?.hands.some((h) => h.uid === self.uid);

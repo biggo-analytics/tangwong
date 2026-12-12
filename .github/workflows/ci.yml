@@ -32,6 +32,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # This repository is public and its images come from the private tangwong-art (LimeZu art may not be
       # redistributed), so no image may be committed here. .gitignore keeps them out by accident; this catches `git add -f`.
       # An image made for this repository goes on purpose into .github/allowed-images.txt.
@@ -50,12 +52,7 @@ jobs:
         with:
           ssh-key: ${{ secrets.ART_DEPLOY_KEY }}
           placeholders: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - run: pnpm lint
       # Types are generated with the secrets named in .dev.vars, so the check uses the example file's names.
       - name: Worker types match wrangler.jsonc (run `pnpm --filter @tangwong/worker types` after changing it)
@@ -68,11 +65,11 @@ jobs:
           exit "$status"
       - run: pnpm typecheck
       - run: pnpm test
-      - name: Bundle size budget (app JS+CSS ≤ 450 KiB gzip; the worker dry run must build)
+      # The web test already builds and checks the PWA and bundle budgets. Use that same output for the Worker.
+      - name: Check the Worker bundle
         run: |
-          pnpm --filter @tangwong/web build
-          pnpm --filter @tangwong/worker exec wrangler deploy --dry-run --outdir dist | tee bundle.txt
-          node -e "const fs=require('fs'),z=require('zlib'),d='apps/web/dist/assets';let n=0;for(const f of fs.readdirSync(d))if(/\.(js|css)$/.test(f))n+=z.gzipSync(fs.readFileSync(d+'/'+f)).length;console.log('app gzip bytes',n);if(n>450*1024)process.exit(1)"
+          test -s apps/web/dist/index.html
+          pnpm --filter @tangwong/worker exec wrangler deploy --dry-run --outdir dist
 
   # Fails a pull request that adds a dependency with a known vulnerability or a strong copyleft license (the
   # client bundle ships to every browser under MIT). It compares the lockfile and package.json files of the two
@@ -104,18 +101,15 @@ jobs:
         shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # The pixel art lives in the private repo tangwong-art. A pull request from a fork gets no ART_DEPLOY_KEY, so it
       # builds and tests with placeholder images (docs/art.md); anywhere else a missing key fails this step.
       - uses: ./.github/actions/art
         with:
           ssh-key: ${{ secrets.ART_DEPLOY_KEY }}
           placeholders: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       # GitHub's Ubuntu runners ship Google Chrome (project "chrome"). WebKit, Safari's engine, is installed here.
       - run: pnpm --filter @tangwong/web exec playwright install --with-deps webkit
       - run: pnpm e2e --shard=${{ matrix.shard }}/4
@@ -166,21 +160,17 @@ jobs:
       group: deploy-production
       cancel-in-progress: false
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      HAS_CLOUDFLARE_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
       PRODUCTION_URL: https://tangwong.biggo-analytics.dev
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # The pixel art lives in the private repo tangwong-art. The deploy never uses placeholders: no key, no deploy.
       - uses: ./.github/actions/art
         with:
           ssh-key: ${{ secrets.ART_DEPLOY_KEY }}
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - run: pnpm --filter @tangwong/web build
       # Anyone can check that a file served by production came from this workflow at this commit:
       #   gh attestation verify <file from /assets/> --repo biggo-analytics/tangwong   (SECURITY.md)
@@ -189,19 +179,22 @@ jobs:
         with:
           subject-path: apps/web/dist/**
       - name: No Cloudflare secrets, so nothing is deployed
-        if: env.CLOUDFLARE_API_TOKEN == ''
+        if: env.HAS_CLOUDFLARE_TOKEN != 'true'
         run: echo "::warning::CLOUDFLARE_API_TOKEN is not set for the production environment. Skipping the deploy (see docs/MAINTAINING.md)."
       - name: Deploy to Cloudflare
-        if: env.CLOUDFLARE_API_TOKEN != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        if: env.HAS_CLOUDFLARE_TOKEN == 'true'
         working-directory: apps/worker
         run: |
           subject="$(git log -1 --format=%s | cut -c1-100)"
           pnpm exec wrangler deploy --tag "$GITHUB_SHA" --message "$subject"
       - name: Smoke test production
-        if: env.CLOUDFLARE_API_TOKEN != ''
+        if: env.HAS_CLOUDFLARE_TOKEN == 'true'
         run: node scripts/smoke.mjs "$PRODUCTION_URL" --expect-tag "$GITHUB_SHA" --dist apps/web/dist
       - name: Summary
-        if: always() && env.CLOUDFLARE_API_TOKEN != ''
+        if: always() && env.HAS_CLOUDFLARE_TOKEN == 'true'
         env:
           OUTCOME: ${{ job.status }}
         run: |

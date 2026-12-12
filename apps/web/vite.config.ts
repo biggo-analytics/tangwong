@@ -67,30 +67,31 @@ function noPilotFilesInBuild(): Plugin {
 
 /** PWA: pixel icons, a versioned service worker that precaches the built shell. */
 function pwa(): Plugin {
-  let outDir = 'dist';
+  let swPath: string;
   return {
     name: 'tangwong-pwa',
     apply: 'build',
     configResolved(c) {
-      outDir = path.resolve(c.root, c.build.outDir);
+      swPath = path.join(c.publicDir, 'sw.js');
     },
-    closeBundle() {
+    // Only a successful build has an index. Running on close would hide the original error on a failed build.
+    writeBundle({ dir: outDir }) {
+      if (!outDir) return;
       makeIcons(path.join(outDir, 'icons'));
-      const assets = fs
-        .readdirSync(path.join(outDir, 'assets'))
-        .filter((f) => /\.(js|css)$/.test(f))
-        .map((f) => `/assets/${f}`);
+      // Precache only the entry and its static dependencies. The service worker caches lazy chunks on first use.
+      const html = fs.readFileSync(path.join(outDir, 'index.html'), 'utf8');
+      const assets = Array.from(html.matchAll(/(?:src|href)="(\/assets\/[\w.-]+\.(?:js|css))"/g), (m) => m[1]!);
       const shell = [
         '/',
         '/manifest.webmanifest',
         '/offline.html',
         '/icons/icon-192.png',
         '/icons/icon-512.png',
-        ...assets,
+        ...new Set(assets),
       ];
       const version = `${new Date().toISOString().slice(0, 10)}-${Date.now().toString(36)}`;
       const sw = fs
-        .readFileSync(path.resolve(outDir, '../public/sw.js'), 'utf8')
+        .readFileSync(swPath, 'utf8')
         .replace('__BUILD_VERSION__', version)
         .replace("'__SHELL__'", JSON.stringify(shell).slice(1, -1));
       fs.writeFileSync(path.join(outDir, 'sw.js'), sw);
@@ -118,7 +119,7 @@ export default defineConfig({
       // Unit tests cover the logic (lib/, world/ layout and tools, board marks, art helpers). The screens (.tsx) and the
       // canvas engine are covered by the Playwright e2e specs instead, so this total stays low. The thresholds sit just
       // under today's numbers so coverage can only go up: raise them when it does.
-      thresholds: { lines: 23, statements: 24, branches: 16, functions: 18 },
+      thresholds: { lines: 23, statements: 24, branches: 17, functions: 20 },
     },
   },
 });

@@ -13,7 +13,7 @@
  *
  * Exit code 0 = every check passed. Used by .github/workflows/ci.yml (after deploy) and preview.yml.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 
 const { values, positionals } = parseArgs({
@@ -126,11 +126,17 @@ async function page() {
   else fail('nosniff', 'missing');
 
   if (served.length === 0) fail('assets', 'the page references no /assets/ files');
-  for (const path of new Set(served)) {
-    const a = await get(path);
-    if (a.res.status === 200 && a.body.length > 0) pass(`asset ${path}`);
-    else fail(`asset ${path}`, `HTTP ${a.res.status}`);
+  // Lazy routes and games are absent from index.html. A missing chunk can return the SPA fallback with HTTP 200.
+  const files = new Set(served);
+  if (values.dist) {
+    for (const name of readdirSync(`${values.dist}/assets`)) if (/\.(js|css)$/.test(name)) files.add(`/assets/${name}`);
   }
+  await checkResources(
+    Array.from(files, (path) => {
+      const expected = path.endsWith('.css') ? 'text/css' : 'javascript';
+      return [path, (r, b) => r.status === 200 && b.length > 0 && contentType(r).includes(expected), `asset ${path}`];
+    }),
+  );
 
   if (local) {
     const missing = local.filter((p) => !served.includes(p));
@@ -144,7 +150,7 @@ async function routes() {
   const checks = [
     ['/privacy', (r, b) => r.status === 200 && b.includes('<div id="root">'), 'privacy page (SPA fallback)'],
     ['/manifest.webmanifest', (r, b) => r.status === 200 && json(b)?.name !== undefined, 'web app manifest'],
-    ['/sw.js', (r) => r.status === 200, 'service worker'],
+    ['/sw.js', (r, b) => r.status === 200 && contentType(r).includes('javascript') && b.length > 0, 'service worker'],
     ['/api/me', (r, b) => r.status === 200 && json(b)?.me === null, 'no session without a cookie'],
     ['/api/auth/providers', (r, b) => r.status === 200 && json(b) !== undefined, 'sign-in providers'],
     ['/api/about', (r, b) => r.status === 200 && typeof json(b)?.app === 'string', 'about'],
@@ -152,15 +158,24 @@ async function routes() {
     // LimeZu sheets as bought may not be handed out; the build drops them (apps/web/vite.config.ts).
     ['/_pilot/premade-01.png', (r) => !r.headers.get('content-type')?.startsWith('image/'), 'pilot images not served'],
   ];
-  for (const [path, ok, name] of checks) {
+  await checkResources(checks);
+}
+
+const contentType = (res) => (res.headers.get('content-type') ?? '').split(';', 1)[0].trim().toLowerCase();
+
+/** Keep the number of in-flight requests bounded as more games are added. Report every failure. */
+async function checkResources(checks) {
+  async function check([path, ok, name]) {
     try {
       const { res, body } = await get(path);
       if (ok(res, body)) pass(name);
-      else fail(name, `HTTP ${res.status} ${body.slice(0, 120)}`);
+      else fail(name, `HTTP ${res.status} ${contentType(res)}`);
     } catch (e) {
       fail(name, String(e?.message ?? e));
     }
   }
+  const batch = 4;
+  for (let i = 0; i < checks.length; i += batch) await Promise.all(checks.slice(i, i + batch).map(check));
 }
 
 console.log(`Smoke test ${base}${expectTag ? ` expecting ${expectTag}` : ''}`);

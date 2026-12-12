@@ -22,14 +22,41 @@ export function skipScreenShareOnLinuxWebkit() {
   );
 }
 
-/** Where I stand on the map (map px) along one axis, from the canvas test hook (written on the map's first frame). */
-async function standAt(cv: Locator, axis: 'x' | 'y') {
+/** Where I stand (map px). The map writes it on its first frame, which a slow browser may not have drawn yet. */
+export async function me(cv: Locator) {
   let at = await cv.getAttribute('data-me');
   if (at === null) {
     await expect(cv).toHaveAttribute('data-me', /,/);
     at = await cv.getAttribute('data-me');
   }
-  return Number(at!.split(',')[axis === 'x' ? 0 : 1]);
+  return at!.split(',').map(Number) as [number, number];
+}
+
+async function standAt(cv: Locator, axis: 'x' | 'y') {
+  return (await me(cv))[axis === 'x' ? 0 : 1];
+}
+
+/** Hold Shift and a direction until the target is reached or time runs out. Some tests deliberately walk against a wall. */
+export async function walk(
+  page: Page,
+  cv: Locator,
+  key: string,
+  until: (x: number, y: number) => boolean,
+  ms = 30_000,
+) {
+  await page.keyboard.down('Shift');
+  await page.keyboard.down(key);
+  const t0 = Date.now();
+  try {
+    while (Date.now() - t0 < ms) {
+      const [x, y] = await me(cv);
+      if (until(x, y)) return;
+      await page.waitForTimeout(80);
+    }
+  } finally {
+    await page.keyboard.up(key);
+    await page.keyboard.up('Shift');
+  }
 }
 
 /** Read my position until it stops changing (the last step has finished), at most `ms`. */

@@ -4,6 +4,7 @@ import type { HouseSession } from '../lib/house';
 import type { LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
 import { me } from '../lib/store';
+import { useVisibleTick } from '../lib/visible-tick';
 import { ensurePerson } from '../world/people';
 import { Icon, Portrait, Video } from './common';
 import { useFullscreen } from './fullscreen';
@@ -27,11 +28,7 @@ export function CallOverlay(props: {
   const { house, media, mesh } = props;
   const self = me.value!;
   const [t0] = useState(Date.now());
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(t);
-  }, []);
+  useVisibleTick(1000);
   const remote = mesh.remote.value;
   const inCall = house.roster.value.filter((p) => p.call);
   const shares = inCall.filter((p) => p.share && remote.get(p.sid)?.screen);

@@ -4,7 +4,7 @@ import { Modal } from './common';
 
 /** Walking up to a spot that offers more than one game (the OX spot: โอเอ็กซ์, หมากฮอส, หมากรุกสากล or หมากรุกไทย). */
 export function SpotPicker(props: {
-  games: InstalledGame[] | null;
+  games: readonly InstalledGame[] | null;
   tables: TableSummary[];
   onPick: (game: string) => void;
   onClose: () => void;

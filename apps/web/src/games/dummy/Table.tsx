@@ -30,9 +30,9 @@ import {
   storeSet,
   TableHeader,
   toast,
-  useNow,
   useRulesNotice,
   useTableConnection,
+  useTurnClock,
 } from '../kit';
 import { Deck } from '../pokdeng/Deck';
 import { dummyLines } from './rules';
@@ -161,9 +161,9 @@ export function DummyTable(props: GameTableProps) {
   const [botSeat, setBotSeat] = useState<number | null>(null);
   const [says, setSays] = useState<Record<number, string>>({});
   const [logOpen, setLogOpen] = useState(false);
-  const now = useNow(500);
 
   const view: DummyView | null = conn.view.value;
+  const now = useTurnClock(view?.deadline);
   const you = view?.you ?? null;
   const playing = view?.phase === 'play';
   // the house can set a table to people only (the table refuses bots then too); the header says so

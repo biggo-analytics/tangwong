@@ -1,7 +1,7 @@
 import { h, render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { secondsLeft, useNow, useRulesNotice, useTableConnection } from '../src/games/kit/hooks';
+import { secondsLeft, useRulesNotice, useTableConnection, useTurnClock } from '../src/games/kit/hooks';
 import { toasts } from '../src/lib/store';
 import type { GameConnection } from '../src/lib/table';
 import { FakeWebSocket } from './fake-ws';
@@ -116,21 +116,47 @@ describe('turn timers', () => {
     expect(secondsLeft(10_000, 12_000)).toBe(0);
   });
 
-  it('refreshes the time every tick and stops ticking when the screen goes away', async () => {
+  it('wakes only at second boundaries and stops when time runs out', async () => {
     vi.setSystemTime(1000);
-    const seen: number[] = [];
+    const seen: (number | null)[] = [];
     function Clock() {
-      seen.push(useNow(500));
+      seen.push(secondsLeft(2450, useTurnClock(2450)));
       return null;
     }
     await act(() => render(h(Clock, null), root));
+    const advance = (ms: number) =>
+      act(() => {
+        vi.advanceTimersByTime(ms);
+      });
+    await advance(449);
+    expect(seen).toEqual([2]);
+    await advance(1);
+    await advance(1000);
+    await advance(5000);
+    expect(seen).toEqual([2, 1, 0]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('sleeps between turns, reschedules on a new deadline and cancels on unmount', async () => {
+    vi.setSystemTime(1000);
+    const seen: (number | null)[] = [];
+    function Clock({ end }: { end: number | null }) {
+      seen.push(secondsLeft(end, useTurnClock(end)));
+      return null;
+    }
+    const show = (end: number | null) => act(() => render(h(Clock, { end }), root));
+    await show(null);
+    expect(vi.getTimerCount()).toBe(0);
+    await show(1100);
+    await show(3500);
     await act(() => {
-      vi.advanceTimersByTime(500);
+      vi.advanceTimersByTime(200);
     });
-    await act(() => {
-      vi.advanceTimersByTime(500);
-    });
-    expect(seen).toEqual([1000, 1500, 2000]);
+    expect(seen).toEqual([null, 1, 3]);
+    await show(null);
+    expect(vi.getTimerCount()).toBe(0);
+    await show(7000);
+    expect(vi.getTimerCount()).toBe(1);
     await act(() => render(null, root));
     expect(vi.getTimerCount()).toBe(0);
   });

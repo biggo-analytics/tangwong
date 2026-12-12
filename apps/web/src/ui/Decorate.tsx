@@ -18,6 +18,7 @@ import {
 } from '../art/decor';
 import type { HouseSession } from '../lib/house';
 import { toast } from '../lib/store';
+import { useVisibleTick } from '../lib/visible-tick';
 import { decorUndo, deleteDecor, undoDelete } from '../world/decor-tools';
 import type { World } from '../world/engine';
 
@@ -197,11 +198,7 @@ export function DecorToolbar({ house, world }: { house: HouseSession; world: Wor
     if (id !== null && !placed) world.selected.value = null;
   }, [id, placed, world]);
   // a tree's stage is read again every minute
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => setTick((n) => n + 1), 60_000);
-    return () => clearInterval(t);
-  }, []);
+  useVisibleTick(item?.grow && !item.sized && box ? 60_000 : null);
 
   if (world.multi.value.length) return <MultiBar house={house} world={world} />;
   if (!placed || !item || !box) return null;

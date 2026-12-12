@@ -1,6 +1,5 @@
 // Draws a person who holds a pose (the "ท่าทาง" row of the emotion menu), sits with a phone or a book, carries a piece
 // over their head, or lies in a bed or on a futon. Frames and timing come from art/poses.ts, pixels from art/pose-sprite.ts.
-import * as A from '../art/art.js';
 import { DECOR_BY_ID, type DecorItem, decorPic, drawDecor, drawDecorPart } from '../art/decor';
 import { boxSprite, carrySprite, seatedSprite, sleepHead, sleepHeadSide, standingSprite } from '../art/pose-sprite';
 import {
@@ -159,6 +158,3 @@ export function drawPosed(g: CanvasRenderingContext2D, o: DrawPose): boolean {
   if (above && o.dir !== 'up') drawCarried(g, o.carry, o.x, o.y, o.img);
   return true;
 }
-
-/** Test hook helper: is the full sheet of this person loaded? (poses need it) */
-export const posesReady = (pid: string) => !!A.lzFull(pid);

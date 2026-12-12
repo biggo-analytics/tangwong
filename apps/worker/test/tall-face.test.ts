@@ -1,18 +1,8 @@
 import { env, runInDurableObject } from 'cloudflare:test';
-import {
-  MAX_DECOR,
-  MAX_LAND_TILES,
-  PREFABS,
-  planById,
-  planRoom,
-  prefabById,
-  prefabDoors,
-  type SpaceServerMsg,
-  TILE,
-} from '@tangwong/protocol';
+import { MAX_LAND_TILES, planById, planRoom, type SpaceServerMsg, TILE } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import type { SpaceDO } from '../src/space-do';
-import { type Client, clearLegacy, connect, inviteAndJoin, newHouse, signup, sleep } from './helpers';
+import { type Client, clearLegacy, connect, inviteAndJoin, newHouse, signup } from './helpers';
 
 type M = SpaceServerMsg;
 

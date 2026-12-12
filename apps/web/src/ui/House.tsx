@@ -14,6 +14,7 @@ import { HouseSession } from '../lib/house';
 import { loadLoans, loanText, myLoans, offersFor, owedLine } from '../lib/loans';
 import { LocalMedia } from '../lib/media';
 import { MusicPlayer } from '../lib/music';
+import { pollWhileVisible } from '../lib/poll';
 import { Mesh } from '../lib/rtc';
 import { forgetHouse, knownHouses, me, mode, navigate, rememberHouse, setMode, toast } from '../lib/store';
 import { fmt, storeGet, storeSet } from '../lib/util';
@@ -26,7 +27,7 @@ import { BoardSetCard } from './BoardSetCard';
 import { BuildPanel } from './BuildRooms';
 import { CallOverlay, CamStage, camPick, ScreenStage } from './Call';
 import { ChatPanel } from './Chat';
-import { ConfirmButton, Icon, Modal, Portrait, Toggle } from './common';
+import { ConfirmButton, Icon, Modal, Portrait } from './common';
 import { type DecorHooks, DecorPanel, DecorToolbar, DecorUndoBar, MoveBar } from './Decorate';
 import { DeskCard, DeskEditPanel, DeskToolbar } from './Desks';
 import { GAME_INFO, GamesModal } from './Games';
@@ -523,7 +524,6 @@ function HouseShell({ view }: { view: HouseView }) {
     worldRef.current = w;
     setWorld(w);
     w.start();
-    void refreshChips();
     // The relay (TURN) passwords are short-lived. Every new link is made with whatever the mesh holds, so keep it fresh:
     // a long session would otherwise rebuild a dropped link with passwords that ran out hours ago.
     const loadIce = () =>
@@ -536,7 +536,7 @@ function HouseShell({ view }: { view: HouseView }) {
     void loadIce();
     const iceTimer = setInterval(loadIce, ICE_REFRESH_MS);
     const stopCheck = mountVoiceCheck(mesh, media);
-    const chipTimer = setInterval(refreshChips, 30_000);
+    const stopChips = pollWhileVisible(refreshChips, 30_000);
     const unlock = () => mesh.resumeAudio();
     addEventListener('pointerdown', unlock);
     // phones freeze a tab in the background: coming back reconnects at once and brings the mic back
@@ -577,7 +577,7 @@ function HouseShell({ view }: { view: HouseView }) {
     };
     addEventListener('focus', onFocus);
     return () => {
-      clearInterval(chipTimer);
+      stopChips();
       clearInterval(iceTimer);
       stopCheck();
       removeEventListener('focus', onFocus);
@@ -1317,7 +1317,9 @@ function HouseShell({ view }: { view: HouseView }) {
   const meetingOpen = inMeeting && meetMode.value === 'online';
   const callBig = callOpen.value;
   useEffect(() => {
-    world?.setCovered((tableOpen || callBig || meetingOpen) && !!document.querySelector('.tview, .world > .call'));
+    world?.setCovered(
+      (tableOpen || callBig || meetingOpen) && !!document.querySelector('.tview, .screen-loading, .world > .call'),
+    );
   }, [world, tableOpen, callBig, meetingOpen]);
   /** What the pop-out mini window shows: my mic, who is here, the house name. */
   const pipProps = () => ({ house, media, mesh, self, houseName: house.house.value?.name ?? view.name });

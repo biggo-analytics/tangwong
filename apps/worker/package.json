@@ -10,8 +10,6 @@
     "types": "wrangler types",
     "test": "vitest run --coverage",
     "typecheck": "tsc --noEmit -p .",
-    "pretest": "node -e \"require('fs').mkdirSync('../web/dist',{recursive:true})\"",
-    "pretypecheck": "node -e \"require('fs').existsSync('worker-configuration.d.ts')||process.exit(0)\"",
     "predev": "node -e \"require('fs').mkdirSync('../web/dist',{recursive:true})\""
   },
   "dependencies": {

@@ -19,8 +19,12 @@ export const GAMES: readonly AnyGameModule[] = [pokdeng, dummy, xo, hos, chess, 
 export function registryProblems(games: readonly AnyGameModule[] = GAMES): string[] {
   const out: string[] = [];
   const seen = (key: (g: AnyGameModule) => string, what: string) => {
-    const all = games.map(key);
-    for (const [i, k] of all.entries()) if (all.indexOf(k) !== i) out.push(`${what} "${k}" is used twice`);
+    const seenKeys = new Set<string>();
+    for (const game of games) {
+      const k = key(game);
+      if (seenKeys.has(k)) out.push(`${what} "${k}" is used twice`);
+      seenKeys.add(k);
+    }
   };
   seen((g) => g.id, 'game id');
   seen((g) => g.prefix, 'table prefix');
@@ -29,7 +33,9 @@ export function registryProblems(games: readonly AnyGameModule[] = GAMES): strin
 const problems = registryProblems();
 if (problems.length) throw new Error(`game registry: ${problems.join('; ')}`);
 
-export const gameById = (id: string): AnyGameModule | null => GAMES.find((g) => g.id === id) ?? null;
+const byId = new Map(GAMES.map((g) => [g.id, g]));
+const byPrefix = new Map(GAMES.map((g) => [g.prefix, g]));
+export const gameById = (id: string): AnyGameModule | null => byId.get(id) ?? null;
 
 /** Every table id one house may use for a game: pok-1 … pok-4. */
 export const tableIdsOf = (g: AnyGameModule): string[] =>
@@ -41,7 +47,7 @@ const TABLE_RE = /^([a-z]{2,5})-([1-8])$/;
 export function gameOfTable(table: string): AnyGameModule | null {
   const m = TABLE_RE.exec(table);
   if (!m) return null;
-  const g = GAMES.find((x) => x.prefix === m[1]);
+  const g = byPrefix.get(m[1]!);
   return g && Number(m[2]) <= g.maxTables ? g : null;
 }
 export const isTableId = (table: string): boolean => gameOfTable(table) !== null;

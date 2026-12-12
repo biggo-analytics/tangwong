@@ -37,9 +37,9 @@ import {
   storeSet,
   TableHeader,
   toast,
-  useNow,
   useRulesNotice,
   useTableConnection,
+  useTurnClock,
 } from '../kit';
 import { DECK_MS, Deck, type DeckAct, thick } from './Deck';
 import { betSteps, pokLines } from './rules';
@@ -382,11 +382,11 @@ export function PokTable(props: GameTableProps) {
   const [botSeat, setBotSeat] = useState<number | null>(null);
   // the house can set a table to people only (the table refuses bots then too); the header says so
   const bots = botsAllowed(props.summary?.rules);
-  const now = useNow();
   const score = useRef(new Map<string, { name: string; delta: number; pid: string }>());
   const counted = useRef(new Set<number>());
 
   const view = conn.view.value;
+  const now = useTurnClock(view?.deadline);
   // a cut, knock or reshuffle by anyone (bots too) shows on the deck for the whole table. The first view
   // after joining only sets the baseline, so a mid-round join does not replay old events.
   const deckEvents = view ? view.log.filter((e) => e.round === view.round && DECK_KINDS.has(e.k)) : [];

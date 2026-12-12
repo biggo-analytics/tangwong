@@ -218,7 +218,7 @@ committed and nothing is redistributed.
 | Read the code, open issues, send pull requests              | Yes             | Yes               |                                                                           |
 | `pnpm install`, `pnpm lint`                                 | Yes             | Yes               |                                                                           |
 | `pnpm typecheck`                                            | Yes             | Yes               | Image imports are typed by `vite/client`; the files are not needed        |
-| Tests of the packages in `packages/`, Worker tests          | Yes             | Yes               | The Worker's `pretest` step creates an empty `apps/web/dist`              |
+| Tests of the packages in `packages/`, Worker tests          | Yes             | Yes               | The Worker uses a test shell in `apps/worker/test/assets`                 |
 | Run the Worker alone (`pnpm --filter @tangwong/worker dev`) | Yes             | Yes               | The API answers on port 8787, without web pages                           |
 | Web tests (`pnpm --filter @tangwong/web test`)              | No              | Yes               | Unit tests import modules that import image files, then `vite build` runs |
 | `pnpm dev`, `pnpm start` and `pnpm e2e`                     | No              | Yes               | They build the web client or draw icons from the atlases at start-up      |

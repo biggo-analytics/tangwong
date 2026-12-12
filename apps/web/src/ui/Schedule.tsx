@@ -1,8 +1,9 @@
 import { GAME_LABELS, GAMES, type GameKind, type HouseEvent, type Rsvp } from '@tangwong/protocol';
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import { me, toast } from '../lib/store';
 import { clock, day, until } from '../lib/util';
+import { useVisibleTick } from '../lib/visible-tick';
 import { Icon, Modal } from './common';
 import { LineGroupLink } from './SignIn';
 
@@ -14,12 +15,8 @@ function lineText(ev: HouseEvent, house: string) {
 }
 
 export function NextEvent({ house, onOpen }: { house: HouseSession; onOpen: () => void }) {
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => tick((n) => n + 1), 60_000);
-    return () => clearInterval(t);
-  }, []);
   const ev = house.events.value.find((e) => e.at > Date.now() - 30 * 60_000);
+  useVisibleTick(ev ? 60_000 : null);
   if (!ev) return null;
   const yes = Object.values(ev.rsvp).filter((r) => r === 'yes').length;
   return (

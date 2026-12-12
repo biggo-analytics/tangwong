@@ -1,7 +1,7 @@
 import type { GameCtx } from '@tangwong/game-sdk';
 import { parseCode } from '@tangwong/game-sdk';
 import { autoDiscard, type DummyAction, type DummyState, findKnock, pickOptions } from './game';
-import { cardPoints, cards, codes, cover, isSpeto, layoffGroup, meldsWith, sortMeld, without } from './meld';
+import { cardPoints, cards, codes, isSpeto, layoffGroup, meldsWith, sortMeld, without } from './meld';
 
 /**
  * One step for the bot whose turn it is (the table calls this again after each step).
@@ -66,6 +66,3 @@ export function dummyBotStep(s: DummyState, ctx: GameCtx): DummyAction | null {
   }
   return { t: 'discard', id, card: autoDiscard(s, me) };
 }
-
-/** Exposed for tests: whether a whole hand can be melded (no face-down card). */
-export const canMeldAll = (hand: string[]) => cover(cards(hand), []) !== null;

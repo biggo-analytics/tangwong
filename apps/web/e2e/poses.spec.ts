@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { POSES } from '@tangwong/protocol';
-import { closePeople, houseTool, settledView, twoInHouse } from './helpers';
+import { closePeople, houseTool, me, settledView, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -28,16 +28,6 @@ async function viewOf(cv: Locator) {
   const [left, top, sc] = view.split(',').map(Number) as [number, number, number];
   return { left, top, sc };
 }
-/** Where I stand (map px). The map writes it on its first frame, which a slow browser may not have drawn yet. */
-async function me(cv: Locator) {
-  let at = await cv.getAttribute('data-me');
-  if (at === null) {
-    await expect(cv).toHaveAttribute('data-me', /,/);
-    at = await cv.getAttribute('data-me');
-  }
-  return at!.split(',').map(Number) as [number, number];
-}
-
 async function walk(page: Page, key: string, until: (x: number, y: number) => boolean, ms = 20_000) {
   const cv = page.locator('#wc');
   await page.keyboard.down(key);

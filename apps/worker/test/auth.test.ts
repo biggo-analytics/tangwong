@@ -53,6 +53,16 @@ describe('HTTP API', () => {
     expect((await api('/api/nope')).status).toBe(404);
   });
 
+  it('matches the JSON media type exactly and protects rejected writes too', async () => {
+    const post = (type: string) => api('/api/logout', { method: 'POST', headers: { 'Content-Type': type } });
+    expect((await post('Application/JSON; charset=utf-8')).status).toBe(200);
+    const res = await post('application/json-seq');
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'json_required' });
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
+  });
+
   it('creates guest sessions with HttpOnly cookies and lets people rename themselves', async () => {
     expect(await json(api('/api/me'))).toEqual({ me: null });
     const res = await api('/api/me', { body: { name: '  แพรว  ', look: LOOK } });

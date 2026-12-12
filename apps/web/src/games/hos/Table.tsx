@@ -9,9 +9,9 @@ import {
   secondsLeft,
   sfx,
   TableHeader,
-  useNow,
   useRulesNotice,
   useTableConnection,
+  useTurnClock,
 } from '../kit';
 import { HosBoard } from './HosBoard';
 import { hosLines } from './rules';
@@ -51,8 +51,8 @@ export function HosTable(props: GameTableProps) {
       setTimeout(() => setSays((s) => ({ ...s, [seat]: '' })), 2600);
     };
   });
-  const now = useNow();
   const view = conn.view.value;
+  const now = useTurnClock(view?.deadline);
   useRulesNotice(view?.rules, view?.next, hosLines);
 
   const boardKey = view ? `${view.board.join('')}${view.turn}${view.phase}` : '';

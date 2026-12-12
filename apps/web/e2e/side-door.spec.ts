@@ -1,14 +1,11 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { closePeople, lineUp, twoInHouse } from './helpers';
+import { closePeople, lineUp, me, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
 // Side doors (the doorways in the side walls of the compact-c plan's private rooms) are automatic doors like the north and south
 // ones: shut by default, they open when someone comes right up to them and close behind, and a locked room's door stays shut and solid.
-// Map v2 only (the plan is a v2 plan): `E2E_MAP=v2`.
-test.skip(process.env.E2E_MAP !== 'v2', 'the compact-c plan is a map v2 plan');
-
-const me = async (cv: Locator) => (await cv.getAttribute('data-me'))!.split(',').map(Number) as [number, number];
+// setup explicitly requests a v2 house, regardless of the suite default.
 
 /** Send one message to the house over a second connection of the owner. */
 async function sendOnce(page: Page, msg: object) {
@@ -60,6 +57,12 @@ async function toHallway(page: Page, cv: Locator) {
   await walk(page, cv, 'ArrowDown', (_x, y) => y > 8);
 }
 
+// A run can overshoot and leave the character against the jamb. Line up below the chair inside the door.
+async function approachDoor(page: Page, cv: Locator, top: number) {
+  await toHallway(page, cv);
+  await lineUp(page, cv, top + 20, top + 26, 'y');
+}
+
 /** The compact-c plan placed in a bare v2 house, and the first east-wall side door of a private room (tiles). */
 async function setup(browser: Parameters<typeof twoInHouse>[0], errors: string[], name: string) {
   const { a, b } = await twoInHouse(browser, errors, name, undefined, 'v2');
@@ -92,23 +95,7 @@ test('a side door is shut, opens when someone walks right up to it, lets them in
   expect(await frame(cvB, room, 'e')).toBe(0);
   const top = ty * 16;
   // through the office to the hallway beside the door (tiles 8..9), then up it to the doorway's height
-  await toHallway(a, cv);
-  await a.keyboard.down('Shift');
-  await a.keyboard.down('ArrowUp');
-  const t0 = Date.now();
-  try {
-    for (;;) {
-      const [, y] = await me(cv);
-      if (y <= top + 24 || Date.now() - t0 > 30_000) break;
-      await a.waitForTimeout(40);
-    }
-  } finally {
-    await a.keyboard.up('ArrowUp');
-    await a.keyboard.up('Shift');
-  }
-  // level with the middle of the doorway (a run overshoots, and the chair inside stands in the way of anyone who goes in too high: not above 20 px
-  // below the doorway's top edge)
-  await lineUp(a, cv, top + 20, top + 26, 'y');
+  await approachDoor(a, cv, top);
   // it opened by itself as A came up, and a friend far away sees it open
   await expect.poll(() => frame(cv, room, 'e'), { timeout: 8000 }).toBe(7);
   await expect.poll(() => frame(cvB, room, 'e'), { timeout: 8000 }).toBe(7);
@@ -134,20 +121,7 @@ test('the side door of a locked room stays shut and solid for a visitor, whoever
   await expect(cvB).toHaveAttribute('data-plates', new RegExp(`${room}:locked:`));
   const top = ty * 16;
   // B comes through the office into the hallway and up it, and stands against the door
-  await toHallway(b, cvB);
-  await b.keyboard.down('Shift');
-  await b.keyboard.down('ArrowUp');
-  const t0 = Date.now();
-  try {
-    for (;;) {
-      const [, y] = await me(cvB);
-      if (y <= top + 20 || Date.now() - t0 > 30_000) break;
-      await b.waitForTimeout(40);
-    }
-  } finally {
-    await b.keyboard.up('ArrowUp');
-    await b.keyboard.up('Shift');
-  }
+  await approachDoor(b, cvB, top);
   await b.keyboard.down('ArrowLeft');
   try {
     await expect(b.locator('[data-bump]')).toBeVisible({ timeout: 20_000 });
@@ -163,20 +137,7 @@ test('the side door of a locked room stays shut and solid for a visitor, whoever
   await expect(cvB).not.toHaveAttribute('data-zone', `rm${room}`);
   await expect(b.locator('[data-bump]')).toContainText('ล็อกอยู่');
   // the owner goes through it
-  await toHallway(a, cv);
-  await a.keyboard.down('Shift');
-  await a.keyboard.down('ArrowUp');
-  const t1 = Date.now();
-  try {
-    for (;;) {
-      const [, y] = await me(cv);
-      if (y <= top + 24 || Date.now() - t1 > 30_000) break;
-      await a.waitForTimeout(40);
-    }
-  } finally {
-    await a.keyboard.up('ArrowUp');
-    await a.keyboard.up('Shift');
-  }
+  await approachDoor(a, cv, top);
   await walk(a, cv, 'ArrowLeft', (x) => x < tx * 16 - 12, 12_000);
   await expect(cv).toHaveAttribute('data-zone', `rm${room}`);
   expect(errors).toEqual([]);

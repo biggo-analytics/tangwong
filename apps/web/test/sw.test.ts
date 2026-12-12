@@ -12,12 +12,26 @@ const ORIGIN = 'https://tangwong.example';
 
 type Handler = (e: object) => void;
 function worker(tabs: string[] = []) {
+  const saved = new Map<string, Response>();
+  const key = (req: Request | string) => (typeof req === 'string' ? req : new URL(req.url).pathname);
+  const cache = {
+    match: async (req: Request | string) => saved.get(key(req)),
+    open: async () => ({ put: async (req: Request | string, res: Response) => saved.set(key(req), res) }),
+  };
+  let requests = 0;
+  const network = async (req: Request) => {
+    requests++;
+    const res = new Response('content', {
+      headers: { 'content-type': req.url.includes('missing') ? 'text/html' : 'text/javascript' },
+    });
+    return Object.defineProperty(res, 'type', { value: 'basic' });
+  };
   const on: Record<string, Handler> = {};
   const shown: { title: string; options: NotificationOptions }[] = [];
   const focused: string[] = [];
   const opened: string[] = [];
   const self = {
-    location: { origin: ORIGIN },
+    location: new URL(ORIGIN),
     addEventListener: (type: string, h: Handler) => {
       on[type] = h;
     },
@@ -31,13 +45,24 @@ function worker(tabs: string[] = []) {
       openWindow: async (url: string) => opened.push(url),
     },
   };
-  new Function('self', 'caches', 'fetch', SRC)(self, {}, () => undefined);
+  new Function('self', 'caches', 'fetch', SRC)(self, cache, network);
   const fire = async (type: string, init: object) => {
     const waits: Promise<unknown>[] = [];
     on[type]!({ ...init, waitUntil: (p: Promise<unknown>) => waits.push(p) });
     await Promise.all(waits);
   };
   return {
+    saved,
+    requests: () => requests,
+    async get(path: string, mode = 'cors') {
+      const pending: Promise<unknown>[] = [];
+      on.fetch!({
+        request: { url: ORIGIN + path, method: 'GET', mode },
+        respondWith: (res: Promise<Response>) => pending.push(res),
+        waitUntil: (p: Promise<unknown>) => pending.push(p),
+      });
+      for (const promise of pending) await promise;
+    },
     shown,
     focused,
     opened,
@@ -50,6 +75,26 @@ function worker(tabs: string[] = []) {
     },
   };
 }
+
+describe('service worker: assets', () => {
+  it('fetches a lazy chunk once and ignores API calls, unversioned sprites and query variants', async () => {
+    const w = worker();
+    for (const path of ['/api/me', '/chars/a.png', '/assets/game.js?q=1']) await w.get(path);
+    expect(w.requests()).toBe(0);
+    await w.get('/assets/game.js');
+    await w.get('/assets/game.js');
+    expect(w.requests()).toBe(1);
+    expect([...w.saved.keys()]).toEqual(['/assets/game.js']);
+  });
+
+  it('keeps HTML fallbacks and invite navigations out of the asset cache', async () => {
+    const w = worker();
+    await w.get('/assets/missing.js');
+    await w.get('/h/abcdefghij?invite=x', 'navigate');
+    expect(w.requests()).toBe(2);
+    expect(w.saved.size).toBe(0);
+  });
+});
 
 describe('service worker: Web Push', () => {
   it('shows the house name, the line and the tag, and keeps the house link', async () => {
@@ -95,6 +140,23 @@ describe('service worker: Web Push', () => {
     for (const url of ['//evil.example/h', '/\\evil.example', 'https://evil.example/h/x', 'javascript:alert(1)', 42])
       await w.push(JSON.stringify({ title: 't', body: 'b', url }));
     expect(w.shown.map((n) => (n.options.data as { url: string }).url)).toEqual(['/', '/', '/', '/', '/']);
+  });
+
+  it('keeps old and malformed notification destinations on this origin at click time', async () => {
+    const w = worker();
+    for (const url of [
+      'https://other.example/',
+      'not a URL://',
+      '//other.example',
+      `${ORIGIN}//other.example`,
+      'https://[',
+    ]) {
+      await w.click(url);
+    }
+    expect(w.opened.every((url) => new URL(url).origin === ORIGIN)).toBe(true);
+    expect(w.opened).toHaveLength(5);
+    await w.click('/h/abcdefghij?m=x');
+    expect(w.opened.at(-1)).toBe(`${ORIGIN}/h/abcdefghij?m=x`);
   });
 
   it('a tap brings forward the tab that has the house open, or opens it', async () => {

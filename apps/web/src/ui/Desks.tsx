@@ -6,7 +6,6 @@ import {
   deskTableInFront,
   isDeskItem,
   type Member,
-  onDeskTop,
 } from '@tangwong/protocol';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { DECOR_BY_ID, decorPic, loadDecor } from '../art/decor';
