@@ -3,7 +3,7 @@ import { currentTurn, MEET_ZONE, type MeetView, nextDaily } from '@tangwong/meet
 import type { HouseView, Member, Status, TableSummary, ThrowItem } from '@tangwong/protocol';
 import { EMOTES, isMeetRoomZone, isRoomZone, POKE_GAP_MS, roomVoiceLabel, roomZone } from '@tangwong/protocol';
 import { type ComponentChildren, Fragment } from 'preact';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import * as A from '../art/art.js';
 import { DECOR_BY_ID } from '../art/decor';
 import { gamesAtSpot, installed, installedAtSpot, installedForTable, spotActOf } from '../games';
@@ -12,7 +12,7 @@ import { ApiError, api, errorText } from '../lib/api';
 import { parseMsgParam } from '../lib/chat-links';
 import { HouseSession } from '../lib/house';
 import { loadLoans, loanText, myLoans, offersFor, owedLine } from '../lib/loans';
-import { LocalMedia } from '../lib/media';
+import { CAN_SHARE_SCREEN, LocalMedia } from '../lib/media';
 import { MusicPlayer } from '../lib/music';
 import { pollWhileVisible } from '../lib/poll';
 import { Mesh } from '../lib/rtc';
@@ -32,6 +32,7 @@ import { type DecorHooks, DecorPanel, DecorToolbar, DecorUndoBar, MoveBar } from
 import { DeskCard, DeskEditPanel, DeskToolbar } from './Desks';
 import { GAME_INFO, GamesModal } from './Games';
 import { LeagueModal } from './League';
+import { MapCard } from './MapCard';
 import { MeetBoardPanel, MeetCard, MeetingHud, MeetingRoom, type MeetMode, type MeetTab } from './Meeting';
 import { InviteModal, MembersModal } from './Members';
 import { MusicCard, MusicHost, MusicPanel } from './Music';
@@ -52,7 +53,7 @@ import { NextEvent, ScheduleModal } from './Schedule';
 import { SpotPicker } from './SpotPicker';
 import { TableCard, TablePicker, TableRulesModal, TablesModal } from './Tables';
 import { Joystick } from './Touch';
-import { FxBadge, type VoiceAt, VoicePop, voiceAnchor } from './Voice';
+import { FxBadge, VoicePop } from './Voice';
 
 /** The statuses offered in the menu (busy is only kept for older clients). */
 const STATUS_MENU: Status[] = ['free', 'focus', 'lunch', 'meeting', 'away'];
@@ -255,9 +256,6 @@ const roomName = (zone: string) =>
 
 type SideTab = 'ห้อง' | 'วงเกม';
 
-/** Mobile browsers have no screen capture; hide the button there. */
-const CAN_SHARE_SCREEN = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
-
 /** The small picture in front of the game name on the tag over a player's head. */
 const GAME_ICON: Record<string, string> = {
   pokdeng: '🃏',
@@ -399,10 +397,8 @@ function HouseShell({ view }: { view: HouseView }) {
   /** Your name and look, edited from the status menu without leaving the house. */
   const profileOpen = useSignal(false);
   const pop = useSignal<PopName>(null);
-  /** Where the voice settings open: over the dock button that opened them, or by the side panel's link. */
-  const voiceAt = useSignal<VoiceAt>('side');
-  /** Where the open dock popover sits: centred over the button that opened it (px from the map's left). */
-  const popX = useSignal<number | null>(null);
+  /** Horizontal position relative to the map. CSS keeps the panel inside it through rotation. */
+  const popX = useSignal<string | null>(null);
   const person = useSignal<{ sid: number; x: number; y: number } | null>(null);
   const members = useSignal<Member[]>(view.members);
   const chips = useSignal<number | null>(null);
@@ -1201,6 +1197,9 @@ function HouseShell({ view }: { view: HouseView }) {
   // the desk card closes on a press anywhere else (capture: before the map opens a card for the new press) or Escape
   useEffect(() => {
     const away = (e: Event) => {
+      if (pop.peek() && !(e.target as Element | null)?.closest?.('.pop, .vpop, .bellpop, .bell, .dock, .side-links')) {
+        pop.value = null;
+      }
       if (deskCard.peek() && !(e.target as Element | null)?.closest?.('.deskcard')) deskCard.value = null;
       if (plateCard.peek() && !(e.target as Element | null)?.closest?.('.platecard')) plateCard.value = null;
       if (setCard.peek() && !(e.target as Element | null)?.closest?.('.boardcard')) setCard.value = null;
@@ -1450,6 +1449,7 @@ function HouseShell({ view }: { view: HouseView }) {
         class="person-btn"
         onClick={(ev) => {
           const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+          sideOpen.value = false;
           person.value = { sid: e.sid, x: r.right, y: r.top };
         }}
       >
@@ -1660,6 +1660,7 @@ function HouseShell({ view }: { view: HouseView }) {
         house.chatOpen = true;
       }
       if (e.code === 'Escape') {
+        sideOpen.value = false;
         pop.value = null;
         person.value = null;
       }
@@ -1683,15 +1684,57 @@ function HouseShell({ view }: { view: HouseView }) {
       pop.value = null;
       return;
     }
-    const b = (ev.currentTarget as HTMLElement).getBoundingClientRect();
-    const host = (ev.currentTarget as HTMLElement).closest('.world')?.getBoundingClientRect();
-    if (host) {
-      const half = name === 'more' || name === 'status' ? 155 : 120;
-      popX.value = Math.min(Math.max(b.left + b.width / 2 - host.left, half + 8), host.width - half - 8);
-    } else popX.value = null;
+    const button = ev.currentTarget as HTMLElement;
+    const b = button.getBoundingClientRect();
+    const host = button.closest('.world')?.getBoundingClientRect();
+    popX.value = host?.width ? `${((b.left + b.width / 2 - host.left) / host.width) * 100}%` : null;
     pop.value = name;
   };
-  const popLeft = (fallback: string) => (popX.value === null ? fallback : `${popX.value}px`);
+  const popStyle = { '--anchor': popX.value ?? '50%' };
+
+  // The same actions move into “อื่น ๆ” on maps too narrow for a full toolbar.
+  const extraActions = () => (
+    <>
+      <button
+        type="button"
+        class={`dk ${focus.value ? 'on focus' : ''}`}
+        aria-label="โฟกัส: ไม่ได้ยินเสียงคนรอบตัว"
+        aria-pressed={focus.value}
+        title="โฟกัส: ไม่ได้ยินเสียงคนรอบตัว และขึ้นสถานะอย่าเพิ่งกวน"
+        onClick={() => {
+          setFocus(!focus.value);
+          pop.value = null;
+        }}
+      >
+        <Icon name={focus.value ? 'headOff' : 'head'} />
+        <small>{focus.value ? 'กำลังโฟกัส' : 'โฟกัส'}</small>
+      </button>
+      {CAN_SHARE_SCREEN && (
+        <button
+          type="button"
+          class={`dk share ${media.share.value ? 'on' : ''}`}
+          aria-label="แชร์จอ"
+          aria-pressed={media.share.value}
+          onClick={() => {
+            pop.value = null;
+            void media.setShare(!media.share.value);
+          }}
+        >
+          <Icon name="screen" />
+          <small>{media.share.value ? 'หยุดแชร์' : 'แชร์จอ'}</small>
+        </button>
+      )}
+      <span class="dsep" />
+      <button type="button" class="dk" aria-label="ปาของ" onClick={(ev) => openPop('throw', ev)}>
+        <Icon name="egg" />
+        <small>ปาของ</small>
+      </button>
+      <button type="button" class="dk" aria-label="ความรู้สึก" onClick={(ev) => openPop('emote', ev)}>
+        <Icon name="smile" />
+        <small>ความรู้สึก</small>
+      </button>
+    </>
+  );
 
   const throwItem = (item: ThrowItem, sid?: number) => {
     pop.value = null;
@@ -1988,7 +2031,8 @@ function HouseShell({ view }: { view: HouseView }) {
             <button
               type="button"
               onClick={() => {
-                voiceAt.value = 'side';
+                sideOpen.value = false;
+                popX.value = null;
                 pop.value = pop.value === 'voice' ? null : 'voice';
               }}
             >
@@ -2331,7 +2375,7 @@ function HouseShell({ view }: { view: HouseView }) {
           />
         )}
         {pop.value === 'emote' && (
-          <div class="pop px emopop" style={{ left: popLeft('52%') }}>
+          <div class="pop px emopop" style={popStyle}>
             <div class="line">
               {EMOTES.map((e) => (
                 <button
@@ -2357,7 +2401,7 @@ function HouseShell({ view }: { view: HouseView }) {
           </div>
         )}
         {pop.value === 'throw' && (
-          <div class="pop px" style={{ left: popLeft('45%') }}>
+          <div class="pop px" style={popStyle}>
             {(Object.keys(ITEMS) as ThrowItem[]).map((k) => (
               <button type="button" key={k} onClick={() => throwItem(k)}>
                 <Icon name={k} />
@@ -2367,7 +2411,7 @@ function HouseShell({ view }: { view: HouseView }) {
           </div>
         )}
         {pop.value === 'status' && (
-          <div class="pop px list statuspop" style={{ left: popLeft('12%') }}>
+          <div class="pop px list statuspop" style={popStyle}>
             <h3>ตั้งสถานะ</h3>
             {STATUS_MENU.map((s) => (
               <button
@@ -2435,7 +2479,8 @@ function HouseShell({ view }: { view: HouseView }) {
           </div>
         )}
         {pop.value === 'more' && (
-          <div class="pop px list" style={{ left: popLeft('88%') }}>
+          <div class="pop px list" style={popStyle}>
+            <div class="pop-extra">{extraActions()}</div>
             <button
               type="button"
               onClick={() => {
@@ -2528,7 +2573,7 @@ function HouseShell({ view }: { view: HouseView }) {
           </div>
         )}
         {pop.value === 'voice' && (
-          <VoicePop media={media} world={world} at={voiceAt.value} onClose={() => (pop.value = null)} />
+          <VoicePop media={media} world={world} anchor={popX.value} onClose={() => (pop.value = null)} />
         )}
         {pop.value === 'bell' && (
           <div class="bellpop px">
@@ -2570,6 +2615,7 @@ function HouseShell({ view }: { view: HouseView }) {
           <button
             type="button"
             class="dk status"
+            aria-expanded={pop.value === 'status'}
             aria-label={`สถานะ: ${STATUS_TEXT[shownStatus.value]}`}
             onClick={(ev) => openPop('status', ev)}
           >
@@ -2593,15 +2639,7 @@ function HouseShell({ view }: { view: HouseView }) {
             <Icon name={media.mic.value ? 'mic' : 'micOff'} />
             <small>{media.mic.value ? (media.pushToTalk.value ? 'กดค้าง Space' : 'ไมค์') : 'ปิดไมค์'}</small>
           </button>
-          <button
-            type="button"
-            class="dk-caret"
-            aria-label="ตั้งค่าเสียง"
-            onClick={(e) => {
-              voiceAt.value = voiceAnchor(e.currentTarget);
-              pop.value = pop.value === 'voice' ? null : 'voice';
-            }}
-          >
+          <button type="button" class="dk-caret" aria-label="ตั้งค่าเสียง" onClick={(e) => openPop('voice', e)}>
             <Icon name="down" />
           </button>
           <button
@@ -2614,38 +2652,7 @@ function HouseShell({ view }: { view: HouseView }) {
             <Icon name={media.cam.value ? 'cam' : 'camOff'} />
             <small>{media.cam.value ? 'กล้อง' : 'ปิดกล้อง'}</small>
           </button>
-          <button
-            type="button"
-            class={`dk ${focus.value ? 'on focus' : ''}`}
-            aria-label="โฟกัส: ไม่ได้ยินเสียงคนรอบตัว"
-            aria-pressed={focus.value}
-            title="โฟกัส: ไม่ได้ยินเสียงคนรอบตัว และขึ้นสถานะอย่าเพิ่งกวน"
-            onClick={() => setFocus(!focus.value)}
-          >
-            <Icon name={focus.value ? 'headOff' : 'head'} />
-            <small>{focus.value ? 'กำลังโฟกัส' : 'โฟกัส'}</small>
-          </button>
-          {CAN_SHARE_SCREEN && (
-            <button
-              type="button"
-              class={`dk share ${media.share.value ? 'on' : ''}`}
-              aria-label="แชร์จอ"
-              aria-pressed={media.share.value}
-              onClick={() => void media.setShare(!media.share.value)}
-            >
-              <Icon name="screen" />
-              <small>{media.share.value ? 'หยุดแชร์' : 'แชร์จอ'}</small>
-            </button>
-          )}
-          <span class="dsep" />
-          <button type="button" class="dk" aria-label="ปาของ" onClick={(ev) => openPop('throw', ev)}>
-            <Icon name="egg" />
-            <small>ปาของ</small>
-          </button>
-          <button type="button" class="dk" aria-label="ความรู้สึก" onClick={(ev) => openPop('emote', ev)}>
-            <Icon name="smile" />
-            <small>ความรู้สึก</small>
-          </button>
+          <div class="dock-extra">{extraActions()}</div>
           <button type="button" class="dk accent" aria-label="ตั้งวง" onClick={() => (modal.value = 'games')}>
             <Icon name="cards" />
             <small>ตั้งวง</small>
@@ -2666,6 +2673,7 @@ function HouseShell({ view }: { view: HouseView }) {
             class="dk"
             aria-label={house.unread.value > 0 ? `แชท (${house.unread.value} ข้อความใหม่)` : 'แชท'}
             onClick={() => {
+              pop.value = null;
               chatOpen.value = !chatOpen.value;
               house.chatOpen = chatOpen.value;
             }}
@@ -2674,7 +2682,13 @@ function HouseShell({ view }: { view: HouseView }) {
             <small>แชท</small>
             {house.unread.value > 0 && <i class="nbadge">{house.unread.value}</i>}
           </button>
-          <button type="button" class="dk" aria-label="อื่น ๆ" onClick={(ev) => openPop('more', ev)}>
+          <button
+            type="button"
+            class="dk"
+            aria-label="อื่น ๆ"
+            aria-expanded={pop.value === 'more'}
+            onClick={(ev) => openPop('more', ev)}
+          >
             <Icon name="more" />
             <small>อื่น ๆ</small>
           </button>
@@ -2884,32 +2898,6 @@ function PersonMenu(props: {
   onRoles: () => void;
 }) {
   const e = props.house.roster.value.find((p) => p.sid === props.sid);
-  // keep the whole card on screen: above the dock, flipped over the person when there is no room below, scrolling inside if still too tall
-  const card = useRef<HTMLDivElement>(null);
-  const place = () => {
-    const el = card.current;
-    if (!el) return;
-    const dockTop = document.querySelector('.dock')?.getBoundingClientRect().top ?? innerHeight;
-    const limit = Math.min(innerHeight, dockTop - 8);
-    el.style.maxHeight = `${Math.max(120, limit - 16)}px`;
-    const h = el.offsetHeight;
-    let top = props.at.y;
-    if (top + h > limit) top = props.at.y - h - 36 >= 8 ? props.at.y - h - 36 : limit - h;
-    el.style.top = `${Math.max(8, top)}px`;
-    el.style.left = `${Math.max(8, Math.min(props.at.x, innerWidth - el.offsetWidth - 8))}px`;
-  };
-  useLayoutEffect(() => {
-    place();
-    const el = card.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(place);
-    ro.observe(el);
-    addEventListener('resize', place);
-    return () => {
-      ro.disconnect();
-      removeEventListener('resize', place);
-    };
-  }, [props.at.x, props.at.y, props.sid, !!e]);
   if (!e) return null;
   const h = props.house;
   const id = h.id;
@@ -2918,7 +2906,7 @@ function PersonMenu(props: {
   const mayKick = h.can('kick') && e.role !== 'owner' && (asOwner || !h.permsOf(e.uid).has('kick'));
   const owed = owedLine(id, props.house.uid, e.uid);
   return (
-    <div class="ppop px" ref={card} role="dialog" aria-label={`เมนูของ ${e.name}`}>
+    <MapCard at={props.at} beside class="ppop px" role="dialog" aria-label={`เมนูของ ${e.name}`}>
       <header>
         <Portrait pid={pidOf(e.uid)} />
         <div>
@@ -3010,7 +2998,7 @@ function PersonMenu(props: {
           )}
         </div>
       )}
-    </div>
+    </MapCard>
   );
 }
 

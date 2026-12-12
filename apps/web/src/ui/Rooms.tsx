@@ -15,6 +15,7 @@ import type { HouseSession } from '../lib/house';
 import { toast } from '../lib/store';
 import type { World } from '../world/engine';
 import { ConfirmButton, Icon, Toggle } from './common';
+import { MapCard } from './MapCard';
 
 /** What the house says when a room or knock request is refused. */
 export function ownErrorText(code: string, reason?: string): string | null {
@@ -811,12 +812,9 @@ export function PlateCard(props: {
 }) {
   const room = props.house.layout.value.rooms.find((r) => r.id === props.room);
   if (!room) return null;
-  const host = document.querySelector('.world')?.getBoundingClientRect();
-  const left = Math.max(8, Math.min((host?.width ?? 800) - 318, props.at.x - (host?.left ?? 0) - 150));
-  const top = Math.max(8, Math.min((host?.height ?? 600) - 240, props.at.y - (host?.top ?? 0) + 16));
   const inside = props.house.roster.value.filter((p) => p.zone === `rm${room.id}`);
   return (
-    <div class="platecard" data-plate-card={room.id} style={{ left: `${left}px`, top: `${top}px` }}>
+    <MapCard at={props.at} class="platecard" data-plate-card={room.id}>
       <PrivateRoomCard
         house={props.house}
         room={room}
@@ -827,6 +825,6 @@ export function PlateCard(props: {
         myUid={props.myUid}
         onGo={props.onGo}
       />
-    </div>
+    </MapCard>
   );
 }

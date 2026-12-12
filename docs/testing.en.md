@@ -145,6 +145,16 @@ E2E_PORT=8790 pnpm e2e                           # another port, for example to 
 E2E_MAP=v2 pnpm e2e                              # every house in this run uses the newest map
 ```
 
+### Small screens, rotation and on-screen keyboards
+
+This subset checks the main controls from 320×568 to 1360×820 and rotates the viewport during chat, meetings and games.
+It simulates keyboard and safe-area insets. Check on physical phones when changing how the app handles browser bars or the on-screen keyboard.
+
+```bash
+pnpm e2e '(mobile|responsive)\.spec\.ts$'
+E2E_MAP=v2 pnpm e2e '(mobile|responsive)\.spec\.ts$'
+```
+
 ### Debugging a failing e2e test
 
 1. **Locally:** Playwright keeps the trace of a failed test in `apps/web/test-results/<test>/trace.zip`. Open it with:

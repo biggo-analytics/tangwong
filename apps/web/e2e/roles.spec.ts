@@ -75,8 +75,8 @@ test('the roles tab fits a phone: a sheet from the bottom, the editor scrolls an
   await onboard(p, 'ต้น');
   await p.getByLabel('ชื่อบ้าน').fill('บ้านบทบาทมือถือ');
   await p.getByRole('button', { name: 'สร้างบ้าน' }).click();
-  await expect(p.getByText('เชื่อมต่อแล้ว')).toBeVisible();
   await p.getByRole('button', { name: /เมนูบ้าน/ }).click();
+  await expect(p.getByText('เชื่อมต่อแล้ว')).toBeVisible();
   await p.locator('nav[aria-label="เมนูบ้าน (มือถือ)"]').getByRole('button', { name: 'สมาชิก' }).click();
   const dialog = p.getByRole('dialog', { name: 'สมาชิกในบ้าน' });
   await dialog.getByRole('tab', { name: 'บทบาท' }).click();

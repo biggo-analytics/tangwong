@@ -2,6 +2,7 @@ import type { Decor, TableSummary } from '@tangwong/protocol';
 import { SET_NAME, setGameOf } from '../art/board-set';
 import { DECOR_BY_ID } from '../art/decor';
 import { Icon } from './common';
+import { MapCard } from './MapCard';
 
 /**
  * The small card of a board-game set (walk up to it or click it): the game's name, who plays or waits, and what you
@@ -32,21 +33,13 @@ export function BoardSetCard(props: {
         : t.players.length < t.seats
           ? `รอคู่ (${t.players.length}/${t.seats})`
           : 'พร้อมเล่น';
-  // the card sits by the tap, kept inside the map area
-  const host = document.querySelector('.world')?.getBoundingClientRect();
-  const left = Math.max(8, Math.min((host?.width ?? 800) - 278, props.at.x - (host?.left ?? 0) - 131));
-  // just below the tap; near the bottom edge it goes above instead, so it never lands under the pointer and swallows the
-  // second click of a double click on a chair
-  const py = props.at.y - (host?.top ?? 0);
-  const maxTop = (host?.height ?? 600) - 190;
-  const top = Math.max(8, py + 14 > maxTop ? Math.min(maxTop, py - 190 - 8) : py + 14);
   const who = t?.players.length ? t.players.map((p) => p.name).join(' กับ ') : 'ยังไม่มีใครนั่ง';
   return (
-    <div
+    <MapCard
+      at={props.at}
       class="rcard deskcard boardcard"
       data-board-card={piece.id}
       data-board-table={piece.table ?? ''}
-      style={{ left: `${left}px`, top: `${top}px` }}
     >
       <div class="rc-line dc-h">
         <b>{name}</b>
@@ -75,6 +68,6 @@ export function BoardSetCard(props: {
           ดูเกม
         </button>
       </div>
-    </div>
+    </MapCard>
   );
 }

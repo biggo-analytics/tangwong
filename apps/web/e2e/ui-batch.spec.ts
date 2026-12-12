@@ -13,16 +13,26 @@ for (const size of [
     const errors: string[] = [];
     const { a } = await twoInHouse(browser, errors, 'บ้านการ์ด');
     await a.setViewportSize(size);
-    await a.locator('.person-btn', { hasText: 'แพรว' }).first().click({ force: true });
+    await a.getByRole('button', { name: /เมนูบ้าน/ }).click();
+    await a.locator('.person-btn', { hasText: 'แพรว' }).first().click();
     const card = a.locator('.ppop');
     await expect(card).toBeVisible();
     await expect(card.getByRole('button', { name: 'เรียก', exact: true })).toBeVisible();
-    const box = (await card.boundingBox())!;
-    const dock = (await a.locator('.dock').boundingBox())!;
-    expect(box.y).toBeGreaterThanOrEqual(0);
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(size.width);
-    expect(box.y + box.height).toBeLessThanOrEqual(dock.y + 1);
+    for (const viewport of [size, { width: 568, height: 320 }]) {
+      await a.setViewportSize(viewport);
+      await expect(card).toBeInViewport({ ratio: 0.99 });
+      await expect
+        .poll(() =>
+          a.evaluate(
+            () =>
+              document.querySelector('.ppop')!.getBoundingClientRect().bottom <=
+              document.querySelector('.dock')!.getBoundingClientRect().top,
+          ),
+        )
+        .toBe(true);
+    }
+    await card.getByRole('button', { name: 'ปิด', exact: true }).click();
+    await expect(card).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 }

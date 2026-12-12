@@ -679,7 +679,7 @@ export function PokTable(props: GameTableProps) {
     .reverse();
 
   return (
-    <section class="tview" aria-label="วงป๊อกเด้ง">
+    <section class="tview pok-view" aria-label="วงป๊อกเด้ง">
       <TableHeader
         voice={props.voice}
         title="วงป๊อกเด้ง"

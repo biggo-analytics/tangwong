@@ -1,3 +1,4 @@
+import '../styles/meeting.css';
 import {
   currentTurn,
   daysText,
@@ -20,7 +21,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import * as A from '../art/art.js';
 import type { HouseSession } from '../lib/house';
-import type { LocalMedia } from '../lib/media';
+import { CAN_SHARE_SCREEN, type LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
 import { me, toast } from '../lib/store';
 import { clock, storeGet, storeSet, until } from '../lib/util';
@@ -31,8 +32,6 @@ import { type Pen, PenTools, useSketch } from './Board';
 import { Video } from './Call';
 import { ConfirmButton, Icon, Portrait } from './common';
 import { ShareView } from './ShareView';
-
-const CAN_SHARE_SCREEN = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
 
 async function copyText(text: string, done: string) {
   try {

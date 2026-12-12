@@ -18,8 +18,8 @@ export interface Want {
 
 /**
  * The stage of a board-game table: a pixel-art floor, the opponent on top, the board on a wooden table in the
- * middle, you at the bottom. It measures itself and hands the board its size, so the board always fills the table
- * in whole art pixels. Reusable by any two-seat board game; the card tables keep their own stage.
+ * middle, you at the bottom. It measures itself and hands the board its size, favouring whole-pixel scales
+ * when there is room. The card tables keep their own stage.
  */
 export function BoardStage(p: {
   top: ComponentChildren;
@@ -28,7 +28,7 @@ export function BoardStage(p: {
   board: (fit: Fit) => ComponentChildren;
   /**
    * A board that wants a certain size (chess: tall pieces need `min` art px a side) takes the biggest scale that
-   * gives it that, down to 2 screen px per art px, and keeps `lift` art px of room above for pieces that stand taller
+   * gives it that, down to a fractional scale on small phones, and keeps `lift` art px for pieces that stand taller
    * than their square. Without it the scale is 3, or 4 on a big stage. On a wide stage the seats (in the corners) may
    * float over the floor instead of taking rows, so the board gets the full height.
    */
@@ -52,6 +52,23 @@ export function BoardStage(p: {
       if (!W || !H) return;
       if (floor.current && last !== `${W}x${H}`) paintFloor(floor.current, W, H, 3);
       last = `${W}x${H}`;
+      // Short screens need room for the full grid, its tallest pieces and both seats.
+      // Use the same scale for the canvas and its hit targets, even below the 2× pixel-art minimum.
+      const compact = H < 540 || W < 370;
+      el.toggleAttribute('data-compact', compact);
+      if (compact) {
+        const side = W >= 470 && W > H;
+        // Keep the full chess cell. At 14 art pixels the next rank's tall pieces cover the preceding row's taps.
+        const { min, lift } = p.want ?? { min: 82, lift: 0 };
+        const width = W - (side ? 2 * 140 : 20);
+        const height = H - (side ? 20 : 32 + t.offsetHeight + b.offsetHeight);
+        const K = Math.max(0.5, Math.min(p.want ? 2 : 3, width / (min + 6), height / (min + 9 + lift)));
+        const maxArt = Math.max(min, Math.floor(Math.min(width / K - 6, height / K - 9 - lift)));
+        el.style.setProperty('--lift', `${lift * K}px`);
+        setSide(side);
+        setFit((old) => (old && old.K === K && old.maxArt === maxArt ? old : { K, maxArt }));
+        return;
+      }
       // the thin wood rim (3 art px each side) and the floor around it
       const room = (k: number, lift: number) =>
         Math.min(W - 30 - 6 * k, H - 48 - t.offsetHeight - b.offsetHeight - 24 - 6 * k - 3 * k - 22 - lift * k);
@@ -105,7 +122,7 @@ export function BoardStage(p: {
     return () => ro.disconnect();
   }, []);
   return (
-    <div class={side ? 'bk-stage side' : 'bk-stage'} ref={stage} style={{ '--k': fit?.K ?? 3 }}>
+    <div class={side ? 'bk-stage bk-floating' : 'bk-stage'} ref={stage} style={{ '--k': fit?.K ?? 3 }}>
       <canvas class="bk-floor" ref={floor} />
       {/* the bottom seat comes first in the DOM (a spectator reads seat 0 first); CSS puts it at the bottom */}
       <div class="bk-bot" ref={bottom}>

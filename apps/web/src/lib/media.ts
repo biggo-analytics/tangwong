@@ -3,6 +3,9 @@ import { toast } from './store';
 import { storeGet, storeSet } from './util';
 import { asFx, buildFx, type FxGraph, type VoiceFx } from './voicefx';
 
+/** Only offer screen capture when the current browser and context support it. */
+export const CAN_SHARE_SCREEN = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
+
 function explain(e: unknown, what: string): string {
   const name = e instanceof DOMException ? e.name : '';
   if (name === 'NotAllowedError') return `เบราว์เซอร์ไม่อนุญาตให้ใช้${what} กดรูปกุญแจข้างช่อง URL เพื่ออนุญาต`;

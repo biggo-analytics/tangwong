@@ -1,51 +1,74 @@
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import type { World } from '../world/engine';
 
-const RADIUS = 44;
+type Drag = { id: number; x: number; y: number; radius: number };
 
-/**
- * On-screen joystick for touch screens (CSS shows it only for coarse pointers without hover).
- * Drag from the base: direction and distance become an analog stick; pushing to the edge runs.
- * Keyboard and tap-to-walk keep working; this only adds a thumb-friendly way to move.
- */
+/** The map handles tap-to-walk and the keyboard separately from this analog stick. */
 export function Joystick({ world }: { world: World | null }) {
   const base = useRef<HTMLDivElement>(null);
-  const [knob, setKnob] = useState({ x: 0, y: 0, active: false });
-  const update = (e: PointerEvent) => {
-    const r = base.current!.getBoundingClientRect();
-    let dx = e.clientX - (r.left + r.width / 2);
-    let dy = e.clientY - (r.top + r.height / 2);
-    const d = Math.hypot(dx, dy);
-    if (d > RADIUS) {
-      dx = (dx / d) * RADIUS;
-      dy = (dy / d) * RADIUS;
-    }
-    setKnob({ x: dx, y: dy, active: true });
-    world?.setStick(dx / RADIUS, dy / RADIUS);
+  const knob = useRef<HTMLElement>(null);
+  const drag = useRef<Drag | null>(null);
+
+  // Measure only at the start of a gesture. Move the thumb without rerendering on each pointer event.
+  const move = (e: PointerEvent) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId || !knob.current) return;
+    const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
+    const scale = Math.max(d.radius, Math.hypot(dx, dy));
+    const x = dx / scale;
+    const y = dy / scale;
+    knob.current.style.transform = `translate(${x * d.radius}px, ${y * d.radius}px)`;
+    world?.setStick(x, y);
   };
   const release = () => {
-    setKnob({ x: 0, y: 0, active: false });
+    if (!drag.current) return;
+    drag.current = null;
+    base.current?.classList.remove('on');
+    knob.current?.style.removeProperty('transform');
     world?.setStick(0, 0);
   };
+  const end = (e: PointerEvent) => {
+    if (drag.current?.id === e.pointerId) release();
+  };
+  useEffect(() => {
+    window.addEventListener('blur', release);
+    window.addEventListener('resize', release);
+    document.addEventListener('visibilitychange', release);
+    return () => {
+      window.removeEventListener('blur', release);
+      window.removeEventListener('resize', release);
+      document.removeEventListener('visibilitychange', release);
+      release();
+    };
+  }, [world]);
+
   return (
     <div
       ref={base}
-      class={`joy${knob.active ? ' on' : ''}`}
+      class="joy"
       aria-hidden="true"
       onPointerDown={(e) => {
+        if (drag.current || e.button !== 0) return;
         e.preventDefault();
+        const el = e.currentTarget;
+        const r = el.getBoundingClientRect();
+        if (!r.width) return;
+        drag.current = { id: e.pointerId, x: r.left + r.width / 2, y: r.top + r.height / 2, radius: r.width * 0.4 };
+        el.classList.add('on');
         try {
-          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+          el.setPointerCapture(e.pointerId);
         } catch {
-          // synthetic pointers cannot be captured
+          // Synthetic events have no live pointer to capture.
         }
-        update(e);
+        move(e);
       }}
-      onPointerMove={(e) => knob.active && update(e)}
-      onPointerUp={release}
-      onPointerCancel={release}
+      onPointerMove={move}
+      onPointerUp={end}
+      onPointerCancel={end}
+      onLostPointerCapture={end}
     >
-      <i style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }} />
+      <i ref={knob} />
     </div>
   );
 }

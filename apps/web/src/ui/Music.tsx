@@ -1,3 +1,4 @@
+import '../styles/music.css';
 import {
   type MusicTrack,
   type MusicVideo,

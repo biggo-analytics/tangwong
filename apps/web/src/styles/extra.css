@@ -55,14 +55,6 @@
   width: 160px;
   height: 120px;
 }
-html,
-body,
-#root {
-  height: 100%;
-}
-body {
-  overflow: hidden;
-}
 
 .screen-loading {
   position: fixed;
@@ -70,15 +62,18 @@ body {
   z-index: 20;
 }
 
+/* Pages outside the house scroll inside themselves. Keep the first field reachable on short screens. */
 .center-page {
-  min-height: 100%;
+  height: 100%;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   gap: 20px;
   padding: 24px 16px;
   overflow: auto;
+  overscroll-behavior: contain;
   background: var(--bg);
 }
 .notice-card {
@@ -113,6 +108,7 @@ body {
 }
 .onboard-intro p {
   color: var(--ink-2);
+  white-space: normal;
 }
 .profile {
   display: flex;
@@ -130,12 +126,22 @@ body {
 }
 .look-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 14px;
+}
+.look-acts {
+  display: flex;
+  flex: 1 1 min-content;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
 }
 .look-preview {
   width: 188px;
-  height: 64px;
+  max-width: 100%;
+  height: auto;
   image-rendering: pixelated;
   background: var(--card-2);
   border-radius: 12px;
@@ -240,7 +246,7 @@ body {
   gap: 8px;
   flex: 1;
   min-width: 0;
-  color: #252a47;
+  color: var(--ink);
 }
 .lze-turn {
   display: flex;
@@ -411,10 +417,16 @@ body {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+  max-width: 100%;
+}
+.home-tools .btn,
+.erase-all .btn {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .home-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
   gap: 16px;
 }
 .home-card {
@@ -439,6 +451,8 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
   padding: 12px;
   border-radius: 12px;
   background: var(--card-2);
@@ -448,8 +462,78 @@ body {
   background: var(--accent-soft);
 }
 .house-list span {
+  flex: none;
   font-size: 12px;
   color: var(--ink-2);
+}
+
+@media (max-width: 640px), (max-height: 480px) {
+  .home,
+  .onboard {
+    padding: 12px;
+    gap: 12px;
+  }
+  .onboard-intro {
+    flex-flow: row wrap;
+    justify-content: center;
+    gap: 4px 10px;
+  }
+  .onboard-intro img {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+  }
+  .onboard-intro h1 {
+    font-size: 26px;
+  }
+  .home-card {
+    padding: 14px;
+  }
+  .profile {
+    padding: 12px;
+    gap: 10px;
+  }
+  .look-row {
+    gap: 8px;
+  }
+  .lze-stage {
+    gap: 8px;
+    padding: 8px;
+  }
+  .lze-stage-cv {
+    width: 64px;
+    height: 128px;
+  }
+  .lze-turn {
+    justify-content: center;
+  }
+  .lze-grid {
+    max-height: clamp(140px, 45dvh, 260px);
+  }
+  :is(.home, .onboard, .profile) .fine {
+    color: var(--ink-2);
+  }
+  .home > .fine a,
+  .onboard > .fine a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+  }
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .profile .chipset button,
+  .profile .swatches button,
+  .lze-turnbtn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  :is(.center-page, .home, .profile) .btn,
+  :is(.home-card, .profile) input,
+  .lze-tabs button,
+  .house-list button {
+    min-height: 44px;
+  }
 }
 
 .connbar {
@@ -521,10 +605,19 @@ body {
   font-size: 12px;
   color: var(--ink-2);
 }
+.map-card {
+  position: absolute;
+  z-index: 8;
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - var(--panel-bottom) - 8px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.map-card > * {
+  flex-shrink: 0;
+}
 .ppop {
-  position: fixed;
-  z-index: 30;
-  overflow-y: auto;
   width: 250px;
   padding: 12px;
   display: flex;
@@ -579,16 +672,6 @@ body {
   padding: 9px 10px;
   border-radius: 10px;
 }
-.bellpop {
-  position: absolute;
-  top: 66px;
-  right: 14px;
-  width: 300px;
-  max-height: 60vh;
-  overflow: auto;
-  z-index: 8;
-  padding: 12px;
-}
 .bellpop ul {
   list-style: none;
   margin: 8px 0 0;
@@ -606,9 +689,6 @@ body {
 .bellpop time {
   color: var(--ink-3);
   font-size: 11.5px;
-}
-.vpop {
-  z-index: 9;
 }
 .vpop h4 {
   display: flex;
@@ -2158,6 +2238,21 @@ fieldset.d-hand {
   justify-content: center;
   margin-top: 12px;
 }
+.onboard-or:empty {
+  display: none;
+}
+@media (max-width: 640px), (max-height: 480px) {
+  .onboard-or {
+    width: min(440px, 100%);
+    margin-top: 0;
+  }
+  .signin .btn {
+    flex: 1 1 144px;
+    padding-inline: 8px;
+    white-space: normal;
+    text-align: center;
+  }
+}
 .home-card.account p {
   margin: 6px 0 10px;
 }
@@ -2225,7 +2320,7 @@ form.danger .btn {
 .joy {
   display: none;
 }
-@media (max-width: 900px) {
+@media (max-width: 900px), (max-height: 520px) {
   .side-scrim {
     display: block;
     position: fixed;
@@ -2261,6 +2356,28 @@ form.danger .btn {
     font-size: 11.5px;
   }
 }
+@media (max-height: 560px) {
+  .side {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .side-scroll {
+    flex: none;
+    overflow: visible;
+  }
+  .side-nav button {
+    flex-direction: row;
+    justify-content: center;
+    gap: 5px;
+    padding: 6px 2px;
+    min-height: 40px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .side {
+    transition: none;
+  }
+}
 @media (hover: none) and (pointer: coarse) {
   .joy {
     display: block;
@@ -2290,26 +2407,32 @@ form.danger .btn {
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
     transition: transform 0.05s;
   }
-  #wc {
-    touch-action: none;
+}
+@media (hover: none) and (pointer: coarse) and (max-height: 520px) {
+  .joy {
+    width: 88px;
+    height: 88px;
+    left: 12px;
+    bottom: 78px;
+  }
+  .joy i {
+    width: 40px;
+    height: 40px;
+    margin: -20px 0 0 -20px;
   }
 }
-@media (max-width: 640px) {
-  .dock {
-    max-width: calc(100vw - 16px);
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .dock::-webkit-scrollbar {
-    display: none;
-  }
-  .dk-caret {
-    display: none;
-  }
-}
-@media (max-width: 420px) {
-  .dk {
-    min-width: 36px;
+@media (hover: none) and (pointer: coarse) {
+  @container stage (max-width: 640px) {
+    .prompt {
+      left: auto;
+      right: 12px;
+      max-width: calc(100% - 150px);
+      transform: none;
+    }
+    .prompt button {
+      min-height: 40px;
+      flex: none;
+    }
   }
 }
 @media (max-width: 640px) {
@@ -2324,11 +2447,9 @@ form.danger .btn {
     --ch: 48px;
   }
 }
-@media (max-width: 640px) {
-  /* iOS zooms into inputs smaller than 16px */
-  input,
-  textarea,
-  select {
+@media (pointer: coarse), (max-width: 640px) {
+  /* Avoid automatic zoom when focusing a text field on iOS. */
+  #root :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select) {
     font-size: 16px;
   }
 }
@@ -2336,6 +2457,7 @@ form.danger .btn {
 /* ---------- privacy notice ---------- */
 .privacy {
   align-items: center;
+  overflow-wrap: anywhere;
 }
 .privacy > * {
   width: min(860px, 100%);
@@ -2399,7 +2521,23 @@ form.danger .btn {
   color: inherit;
   text-decoration: underline;
 }
+@media (max-width: 640px), (max-height: 480px) {
+  .privacy {
+    padding-top: 0;
+    scroll-padding-top: 60px;
+  }
+  .privacy .home-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--bg);
+    padding-block: 8px;
+  }
+}
 @media (max-width: 640px) {
+  .policy h1 {
+    font-size: 22px;
+  }
   .policy-table thead {
     display: none;
   }
@@ -2421,23 +2559,6 @@ form.danger .btn {
 /* Dock popovers sit above the chat panel (z 7) like the bell and voice popovers, below the phone drawer (z 30). */
 .pop {
   z-index: 8;
-}
-
-/* Pages outside the house scroll inside themselves: html and body never scroll (the house is full-screen). */
-.center-page {
-  height: 100%;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  justify-content: safe center;
-}
-.onboard {
-  justify-content: flex-start;
-}
-.look-acts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 /* ---------- table settings: the house list, จัดวง, and the rules editor ---------- */
@@ -2853,9 +2974,6 @@ form.danger .btn {
 }
 
 /* Status menu: the statuses, then "what I'm up to" (a label shown above the name on the map). */
-.pop.list.statuspop {
-  min-width: 280px;
-}
 .statuspop h3 {
   margin: 4px 10px 2px;
   font-size: 12px;
@@ -3092,8 +3210,27 @@ form.danger .btn {
 .world > .pop .em {
   color: var(--on-dark);
 }
-.world > .pop.list {
-  min-width: 290px;
+/* Use relative anchors so panels stay reachable when the map resizes with a panel open. */
+.world > .pop,
+.world > .vpop {
+  --panel-width: 300px;
+  --edge: min(50%, var(--panel-width) / 2 + 8px);
+  left: clamp(var(--edge), var(--anchor, 50%), 100% - var(--edge));
+  width: min(var(--panel-width), 100% - 16px);
+  max-height: calc(100% - var(--panel-bottom) - 8px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.world > .vpop > * {
+  min-width: 0;
+  flex-shrink: 0;
+}
+.world > .pop.emopop {
+  --panel-width: 400px;
+}
+.world > .pop:not(.list, .emopop) {
+  justify-content: space-evenly;
+  flex-wrap: wrap;
 }
 .world > .pop.list button {
   gap: 16px;
@@ -3663,6 +3800,8 @@ fieldset.ringset legend {
 
 /* linked sign-ins on the home account card */
 .home-card.account .links {
+  container-type: inline-size;
+  overflow-wrap: anywhere;
   list-style: none;
   margin: 6px 0 10px;
   padding: 0;
@@ -3683,24 +3822,15 @@ fieldset.ringset legend {
 .home-card.account .links span {
   grid-area: n;
   font-weight: 600;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .home-card.account .links em {
   grid-area: e;
   font-style: normal;
   font-size: 12px;
   color: var(--ink-2);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .home-card.account .links em.dim {
   opacity: 0.6;
-  white-space: normal;
 }
 .home-card.account .links small {
   grid-area: d;
@@ -3709,6 +3839,17 @@ fieldset.ringset legend {
 }
 .home-card.account .links .btn {
   grid-area: b;
+}
+/* Keep the linked identity readable even when confirming removal takes a whole line. */
+@container (max-width: 340px) {
+  .home-card.account .links li {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "n" "e" "d" "b";
+  }
+  .home-card.account .links .btn {
+    margin-top: 6px;
+    white-space: normal;
+  }
 }
 
 /* ---------- your turn to cut: the deck comes up big in the middle, the table dims, a call above ---------- */
@@ -3836,11 +3977,14 @@ fieldset.ringset legend {
   color: var(--ink-2);
 }
 .decor {
+  --available: calc(var(--app-height) - var(--safe-top) - var(--safe-bottom));
   position: fixed;
   z-index: 40;
-  top: 12px;
-  right: 12px;
-  bottom: 12px;
+  top: calc(var(--app-top) + var(--safe-top) + 12px);
+  right: calc(var(--safe-right) + 12px);
+  height: calc(var(--available) - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   width: 300px;
   display: flex;
   flex-direction: column;
@@ -3982,14 +4126,49 @@ fieldset.ringset legend {
   font-size: 10px;
   color: var(--ink-3);
 }
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-height: 520px) {
   .decor {
-    top: auto;
-    left: 8px;
-    right: 8px;
-    bottom: 8px;
+    gap: 5px;
+    padding: 8px;
+    width: min(300px, 42vw);
+  }
+  .decor > * {
+    flex-shrink: 0;
+  }
+  /* Show the catalog immediately. Keep placement actions above it and instructions below. */
+  .decor-hint:not(:has(button)),
+  .decor-keys {
+    order: 1;
+  }
+  .decor-credit {
+    order: 2;
+  }
+  .decor .decor-grid,
+  .decor .build-list {
+    min-height: 116px;
+  }
+  .decor header {
+    position: sticky;
+    top: -8px;
+    z-index: 1;
+    background: var(--card);
+  }
+  .decor header button,
+  .decor-cats button,
+  .map-card .btn,
+  .map-card .icon-btn,
+  .map-card .dc-x {
+    min-height: 40px;
+    min-width: 40px;
+  }
+}
+@media (max-width: 480px), (max-width: 860px) and (orientation: portrait) {
+  .decor {
+    top: calc(var(--app-top) + var(--safe-top) + var(--available) * 0.52);
+    left: calc(var(--safe-left) + 8px);
+    right: calc(var(--safe-right) + 8px);
     width: auto;
-    height: 40vh;
+    height: calc(var(--available) * 0.48 - 8px);
   }
 }
 /* what a catalog piece can do: turn (how many ways) and what people do with it once placed */
@@ -4189,9 +4368,14 @@ fieldset.ringset legend {
 /* ---------- chat: a list on the left, the open conversation on the right ---------- */
 @media (max-width: 860px) {
   .chat {
-    left: 14px;
-    right: 14px;
+    inset: 0 0 clamp(0px, 100% - 250px, 86px);
     width: auto;
+    border-radius: 0;
+  }
+}
+@media (max-width: 640px), (max-height: 520px) {
+  .chat {
+    bottom: clamp(0px, 100% - 250px, 72px);
   }
 }
 .chat-list,
@@ -4214,6 +4398,12 @@ fieldset.ringset legend {
 .chat-conv {
   flex: 1;
 }
+.chat-options {
+  overflow-y: auto;
+}
+.chat-conv > ol {
+  min-height: min(22cqh, 72px);
+}
 .chat-scroll {
   flex: 1;
   min-height: 0;
@@ -4230,15 +4420,17 @@ fieldset.ringset legend {
   align-items: center;
   gap: 9px;
 }
-.chat header .ctitle h3 {
+.chat header .ctitle > span {
+  min-width: 0;
+}
+.chat header h3,
+.chat header .ctitle small {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .chat header .ctitle small {
-  display: flex;
-  align-items: center;
-  gap: 5px;
+  display: block;
   font-size: 11.5px;
   color: var(--ink-3);
 }
@@ -4323,6 +4515,7 @@ fieldset.ringset legend {
 }
 .chat header .sdot {
   display: inline-block;
+  margin-right: 5px;
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -4702,809 +4895,6 @@ fieldset.prefab-list {
   width: 16px;
   height: 16px;
 }
-.side-menu .pm-it .pxi {
-  width: 15px;
-  height: 15px;
-  flex: none;
-  color: var(--ink-2);
-}
-.decor {
-  position: fixed;
-  z-index: 40;
-  top: 12px;
-  right: 12px;
-  bottom: 12px;
-  width: 300px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  border-radius: var(--r);
-  background: var(--card);
-  color: var(--ink);
-  box-shadow: var(--shadow);
-}
-.decor header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.decor h2 {
-  margin: 0;
-  font-size: 16px;
-}
-/* the bar over a selected piece: placed from the map's coordinates, centred above it */
-.decor-bar {
-  position: fixed;
-  z-index: 41;
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  transform: translate(-50%, calc(-100% - 8px));
-  border-radius: var(--r-sm);
-  background: var(--card);
-  box-shadow: var(--shadow);
-}
-.decor-size {
-  padding: 2px 8px;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-}
-.decor-hint {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--ink-2);
-}
-.decor-q {
-  font: inherit;
-  padding: 7px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: var(--card-2);
-  color: var(--ink);
-}
-.decor-cats {
-  display: flex;
-  gap: 6px;
-  /* many categories: one row that scrolls sideways */
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  padding-bottom: 4px;
-  scrollbar-width: thin;
-  flex: none;
-}
-.decor-cats button {
-  flex: none;
-  white-space: nowrap;
-  font: inherit;
-  font-size: 12px;
-  padding: 3px 10px;
-  border-radius: 99px;
-  border: 1px solid var(--line);
-  background: var(--card-2);
-  color: var(--ink);
-  cursor: pointer;
-}
-.decor-cats button[aria-pressed="true"] {
-  background: var(--accent);
-  border-color: transparent;
-  color: var(--accent-ink);
-}
-.decor-grid {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
-  gap: 6px;
-  align-content: start;
-}
-.decor-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 6px 4px;
-  border-radius: var(--r-sm);
-  border: 1px solid var(--line);
-  background: var(--card-2);
-  color: var(--ink);
-  font: inherit;
-  cursor: pointer;
-  text-align: center;
-}
-.decor-tile[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-.decor-tile .pic {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 72px;
-  height: 72px;
-}
-.decor-tile .pic i {
-  display: block;
-  image-rendering: pixelated;
-  background-repeat: no-repeat;
-}
-.decor-tile b {
-  font-size: 12px;
-  line-height: 1.25;
-}
-.decor-tile small {
-  font-size: 10px;
-  color: var(--ink-3);
-}
-.decor-more {
-  grid-column: 1 / -1;
-  height: 1px;
-}
-.decor-note {
-  grid-column: 1 / -1;
-  margin: 8px 0;
-  font-size: 13px;
-  color: var(--ink-2);
-}
-.decor-credit {
-  font-size: 10px;
-  color: var(--ink-3);
-}
-@media (max-width: 860px) {
-  .decor {
-    top: auto;
-    left: 8px;
-    right: 8px;
-    bottom: 8px;
-    width: auto;
-    height: 40vh;
-  }
-}
-/* what a catalog piece can do: turn (how many ways) and what people do with it once placed */
-.decor-tags {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 2px;
-  margin-top: 2px;
-}
-.decor-tags em {
-  font-style: normal;
-  font-size: 10px;
-  line-height: 1.5;
-  padding: 0 5px;
-  border-radius: 6px;
-  background: var(--line);
-  color: var(--ink-2);
-}
-.decor-tags em.turn {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-/* the status menu: edit your character without leaving the house */
-.editlook {
-  width: 100%;
-  margin-top: 10px;
-  justify-content: center;
-}
-/* on the dark status menu the button is a light outline, like the text box above it */
-.world > .pop.list.statuspop > .editlook,
-.world > .pop.list.statuspop > .editlook:hover {
-  justify-content: center;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  color: var(--on-dark);
-}
-.world > .pop.list.statuspop > .editlook:hover {
-  background: rgba(255, 255, 255, 0.14);
-}
-
-/* Pen over a shared screen: the wrapper fills the stage; the canvas sits exactly on the video's picture */
-.shv {
-  position: relative;
-  width: 100%;
-  height: 100%;
-}
-.pip .shv {
-  height: auto;
-}
-.shv .shv-ink {
-  position: absolute;
-  max-width: none;
-  max-height: none;
-  aspect-ratio: auto;
-  pointer-events: none;
-  touch-action: none;
-}
-.shv .shv-ink.on {
-  pointer-events: auto;
-  cursor: crosshair;
-  outline: 3px solid #e5484d;
-  outline-offset: -3px;
-}
-/* sharing this tab: the ink covers the whole page, above the map and every panel */
-.shv-ink.fp {
-  position: fixed;
-  left: 0;
-  top: 0;
-  z-index: 1000;
-  pointer-events: none;
-}
-.shv-ink.fp.on {
-  pointer-events: auto;
-}
-.shv-tools.fp {
-  position: fixed;
-  left: 50%;
-  /* just above the dock (the dock is 16px from the bottom and about 70px high) */
-  bottom: 98px;
-  transform: translateX(-50%);
-  z-index: 1001;
-  justify-content: center;
-  max-width: calc(100vw - 24px);
-  padding: 8px 10px;
-  border-radius: 12px;
-  background: rgba(20, 22, 40, 0.96);
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
-}
-/* the line that says where to draw */
-.shv-hint {
-  position: absolute;
-  left: 50%;
-  top: 10px;
-  transform: translateX(-50%);
-  z-index: 3;
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: #e5484d;
-  color: #fff;
-  font-size: 13px;
-  font-weight: 700;
-  white-space: nowrap;
-  pointer-events: none;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
-}
-.shv-hint.fp {
-  position: fixed;
-  top: 14px;
-  z-index: 1001;
-}
-.shv-tools {
-  position: absolute;
-  left: 10px;
-  bottom: 10px;
-  z-index: 3;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  max-width: calc(100% - 20px);
-}
-.shv-tools .btn[aria-pressed="true"] {
-  background: #e5484d;
-  color: #fff;
-}
-/* the small floating picture: tools in a dark strip under the picture, always in view */
-.shv-tools.strip {
-  position: static;
-  max-width: none;
-  padding: 7px 8px;
-  background: rgba(20, 22, 40, 0.96);
-}
-.shv-tools .btn.shv-pen {
-  background: var(--accent);
-  color: #fff;
-  font-weight: 700;
-}
-.shv-tools .btn.shv-pen[aria-pressed="true"],
-.shv-tools .btn.shv-pen[aria-pressed="true"]:hover,
-.shv-tools .btn[aria-pressed="true"]:hover {
-  background: #e5484d;
-  color: #fff;
-}
-.shv-cols {
-  display: inline-flex;
-  gap: 4px;
-  margin: 0;
-  min-inline-size: 0;
-  border: 0;
-  padding: 3px 5px;
-  border-radius: 7px;
-  background: rgba(20, 22, 40, 0.8);
-}
-.shv-tools.strip .shv-cols {
-  background: transparent;
-  padding: 0;
-}
-.shv-col {
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: 2px solid transparent;
-  border-radius: 50%;
-  cursor: pointer;
-}
-.shv-col[aria-pressed="true"] {
-  border-color: #fff;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
-}
-.shv-allow {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 8px;
-  border-radius: 7px;
-  background: rgba(20, 22, 40, 0.8);
-  color: #fff;
-  font-size: 12px;
-  cursor: pointer;
-}
-/* the pen's two kinds of line: laser (fades as you draw) or a line that stays a few seconds */
-.shv-mode {
-  display: inline-flex;
-  gap: 2px;
-}
-.shv-mode .btn[aria-pressed="true"] {
-  background: var(--accent);
-  color: #fff;
-}
-.shv-mode {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-/* ---------- chat: a list on the left, the open conversation on the right ---------- */
-@media (max-width: 860px) {
-  .chat {
-    left: 14px;
-    right: 14px;
-    width: auto;
-  }
-}
-.chat-list,
-.chat-conv {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-}
-.chat-list {
-  width: 232px;
-  flex: none;
-  border-right: 1px solid var(--line);
-}
-.chat.narrow .chat-list {
-  width: auto;
-  flex: 1;
-  border-right: 0;
-}
-.chat-conv {
-  flex: 1;
-}
-.chat-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding-bottom: 8px;
-}
-.chat header {
-  gap: 8px;
-}
-.chat header .ctitle {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-.chat header .ctitle h3 {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.chat header .ctitle small {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11.5px;
-  color: var(--ink-3);
-}
-.chat-list header h3 {
-  flex: 1;
-}
-.csec {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 8px 2px 14px;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--ink-2);
-}
-.csec .icon-btn {
-  width: 28px;
-  height: 28px;
-}
-.citem {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 8px 14px;
-  text-align: left;
-  color: inherit;
-  background: none;
-  border: 0;
-  cursor: pointer;
-}
-.citem:hover {
-  background: var(--card-2);
-}
-.citem[aria-current="true"] {
-  background: var(--accent-soft);
-}
-.citem .ctx {
-  flex: 1;
-  min-width: 0;
-}
-.citem .ctx b {
-  display: block;
-  font-size: 14px;
-}
-.citem .ctx small {
-  display: block;
-  font-size: 12px;
-  color: var(--ink-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.chash {
-  flex: none;
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  display: grid;
-  place-items: center;
-  font-weight: 700;
-  background: var(--card-2);
-  color: var(--ink-2);
-}
-.cav {
-  position: relative;
-  flex: none;
-  display: inline-flex;
-}
-.cav .por {
-  width: 30px;
-  height: 30px;
-}
-.cav .sdot {
-  position: absolute;
-  right: -2px;
-  bottom: -2px;
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  border: 2px solid var(--card);
-}
-.chat header .sdot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
-.cbadge {
-  flex: none;
-  min-width: 18px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: #e5484d;
-  color: #fff;
-  font-size: 11px;
-  font-weight: 700;
-  text-align: center;
-}
-.cnone {
-  margin: 0;
-  padding: 8px 14px;
-  font-size: 12px;
-  color: var(--ink-3);
-}
-.cnone.cempty {
-  margin: auto;
-}
-.cpick {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  gap: 4px;
-  padding-top: 10px;
-}
-.cpick > input {
-  flex: none;
-  margin: 0 14px 4px;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--card-2);
-}
-.chat-conv > .roomedit {
-  overflow-y: auto;
-  min-height: 0;
-  margin-bottom: 10px;
-}
-
-/* สร้างห้อง: the room builder reuses the แต่งบ้าน panel's frame */
-.build-list {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.build-row {
-  border-radius: var(--r-sm);
-  border: 1px solid transparent;
-}
-.build-row[data-on="1"] {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-}
-.build-tool {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 8px 10px;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: var(--ink);
-  text-align: left;
-  cursor: pointer;
-}
-.build-tool span {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.build-tool b {
-  font-size: 15px;
-}
-.build-tool small {
-  font-size: 12px;
-  color: var(--ink-2);
-}
-.build-ico {
-  flex: none;
-  display: block;
-  width: 28px;
-  height: 28px;
-}
-.build-ico canvas {
-  display: block;
-  width: 28px;
-  height: 28px;
-  image-rendering: pixelated;
-}
-.build-body {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 0 10px 10px 48px;
-}
-.build-body small {
-  font-size: 11px;
-  color: var(--ink-3);
-}
-.build-sw {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
-}
-.build-sw > span {
-  color: var(--ink-2);
-}
-.build-sw-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.build-sw button {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 8px;
-  border: 2px solid var(--line);
-  background: var(--card);
-  font: inherit;
-  color: var(--ink);
-  cursor: pointer;
-}
-.build-sw button[aria-pressed="true"] {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
-}
-.build-sw small {
-  font-size: 10px;
-  line-height: 1.2;
-  color: var(--ink-2);
-}
-/* a real piece of the atlas: 3 × 2 tiles (48 × 32 px), crisp */
-.build-tile {
-  display: block;
-  width: 48px;
-  height: 32px;
-  border-radius: 3px;
-  image-rendering: pixelated;
-  background-repeat: no-repeat;
-}
-.build-room-preview {
-  width: 96px;
-  height: 80px;
-  image-rendering: pixelated;
-  border-radius: 4px;
-}
-.build-name {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: 12px;
-  color: var(--ink-2);
-}
-.build-name input {
-  font: inherit;
-  padding: 7px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: var(--card-2);
-  color: var(--ink);
-}
-.build-status {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 10px;
-  border-radius: var(--r-sm);
-  font-size: 13px;
-  background: color-mix(in srgb, #3ddc84 18%, var(--card-2));
-  border: 1px solid #3ddc84;
-}
-.build-status[data-ok="0"] {
-  background: color-mix(in srgb, #e5484d 14%, var(--card-2));
-  border-color: #e5484d;
-}
-.build-modes {
-  display: flex;
-  gap: 6px;
-}
-.build-modes button {
-  flex: 1;
-}
-.build-modes button[aria-pressed="true"] {
-  border-color: var(--accent, #4a4fe0);
-  background: color-mix(in srgb, var(--accent, #4a4fe0) 18%, var(--card-2));
-  font-weight: 700;
-}
-.build-acts {
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
-}
-.build-undo {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: var(--r-sm);
-  font-size: 13px;
-  background: var(--card-2);
-  border: 1px solid var(--line);
-}
-
-/* Ready-made rooms (ห้องพร้อมใช้): a card per template with its picture. */
-.prefab-list {
-  display: grid;
-  gap: 8px;
-  grid-template-columns: 1fr;
-}
-.prefab-card {
-  display: grid;
-  gap: 4px;
-  justify-items: start;
-  text-align: left;
-  padding: 8px;
-  border-radius: 10px;
-  border: 1px solid var(--line, #d9d4c8);
-  background: var(--card, #fff);
-  cursor: pointer;
-}
-.prefab-card[aria-pressed="true"] {
-  outline: 2px solid var(--acc, #4a4fe0);
-  background: color-mix(in srgb, var(--acc, #4a4fe0) 8%, var(--card, #fff));
-}
-.prefab-card small {
-  color: var(--ink2, #666);
-  line-height: 1.3;
-}
-.prefab-thumb.plan-thumb {
-  max-width: 100%;
-  image-rendering: pixelated;
-}
-.prefab-thumb {
-  width: 100%;
-  max-width: 190px;
-  height: auto;
-  image-rendering: auto;
-  border-radius: 6px;
-  background: #3d8c4f;
-}
-fieldset.prefab-list {
-  border: 0;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
-}
-
-/* ---------- private rooms: owner, lock, knock ---------- */
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border-radius: 999px;
-  padding: 1px 9px;
-  font-size: 12px;
-  font-weight: 600;
-  background: var(--card-2);
-  color: var(--ink-2);
-  white-space: nowrap;
-}
-.chip .pxi {
-  width: 11px;
-  height: 11px;
-}
-.chip.ok {
-  background: var(--leaf-soft);
-  color: #1d6b3e;
-}
-.chip.amb {
-  background: #fbefd2;
-  color: #9a6a12;
-}
-.chip.acc {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.chip.bad {
-  background: #fbe5e3;
-  color: var(--chili);
-}
-:root[data-mode="night"] .chip.ok {
-  color: var(--leaf);
-}
-:root[data-mode="night"] .chip.amb {
-  background: #3a2f14;
-  color: #f2b92e;
-}
-:root[data-mode="night"] .chip.bad {
-  background: #3a1d1f;
-  color: #ff6b6f;
-}
 .prow {
   margin: 6px 0 10px;
   padding: 8px 10px 9px 12px;
@@ -5834,8 +5224,6 @@ fieldset.prefab-list {
 
 /* ---------- desks: the card on a tapped office chair ---------- */
 .rcard.deskcard {
-  position: absolute;
-  z-index: 5;
   width: 262px;
 }
 .dc-h {
@@ -5877,16 +5265,14 @@ fieldset.prefab-list {
 .cchips {
   display: flex;
   gap: 8px;
-  flex-wrap: wrap;
+  overflow-x: auto;
   align-items: center;
   padding: 8px 10px 0;
   border-top: 1px solid var(--line);
 }
-.cchips + form {
-  border-top: 0;
-}
 .cchip {
   position: relative;
+  flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -6133,7 +5519,15 @@ fieldset.prefab-list {
   }
 }
 .cfloat {
-  position: fixed;
+  /* Bound the actual dialog size to the chat even while the keyboard or orientation changes. */
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - 16px);
+  transform: translate(clamp(0px, var(--x), 100cqw - 100% - 16px), clamp(0px, var(--y), 100cqh - 100% - 16px));
+  overflow: auto;
+  overscroll-behavior: contain;
   z-index: 60;
   background: var(--card);
   color: var(--ink);
@@ -6208,6 +5602,8 @@ fieldset.prefab-list {
 }
 .epicker .eqk {
   display: flex;
+  min-width: 0;
+  overflow-x: auto;
   justify-content: space-between;
   margin: 0;
   padding: 0 0 6px;
@@ -6217,6 +5613,7 @@ fieldset.prefab-list {
 .epicker .etabs {
   display: flex;
   gap: 2px;
+  overflow-x: auto;
 }
 .epicker .etabs button {
   flex: 1;
@@ -6232,7 +5629,7 @@ fieldset.prefab-list {
 }
 .epicker .escroll {
   flex: 1;
-  min-height: 0;
+  min-height: 44px;
   overflow-y: auto;
 }
 .epicker .ecat {
@@ -6243,7 +5640,7 @@ fieldset.prefab-list {
 }
 .egrid {
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));
   gap: 2px;
 }
 .eb {
@@ -6363,16 +5760,21 @@ fieldset.prefab-list {
 }
 .fwd-scrim {
   position: fixed;
-  inset: 0;
+  inset: var(--app-top) 0 auto;
+  height: var(--app-height);
   z-index: 70;
   display: grid;
   place-items: center;
   background: var(--scrim);
-  padding: 16px;
+  padding: max(12px, var(--safe-top)) max(12px, var(--safe-right)) max(12px, var(--safe-bottom))
+    max(12px, var(--safe-left));
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
 .fwd {
   width: min(420px, 100%);
-  max-height: min(560px, 90vh);
+  max-height: min(560px, 100%);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -6420,8 +5822,7 @@ fieldset.prefab-list {
   box-shadow: 0 0 0 2px var(--accent);
 }
 .fwd-list {
-  flex: 1;
-  min-height: 0;
+  min-height: 80px;
   overflow-y: auto;
 }
 .fwd .csec2 {
@@ -6682,10 +6083,7 @@ fieldset.prefab-list {
 
 /* the card that opens on a tapped room name plate: the room-list card, floating by the plate */
 .platecard {
-  position: absolute;
-  z-index: 5;
   width: 300px;
-  max-width: calc(100% - 16px);
 }
 .platecard .prow {
   margin: 0;
@@ -6709,8 +6107,24 @@ fieldset.prefab-list {
   gap: 4px;
 }
 .pop.emopop .line {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 4px;
+}
+.pop.emopop .pose-row {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.pop.emopop .line button {
+  padding-inline: 2px;
+  min-height: 40px;
+}
+@container stage (max-width: 391px) {
+  .pop.emopop .line {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .pop.emopop .pose-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 .pop .pose-h {
   margin: 2px 8px 0;
@@ -6723,14 +6137,18 @@ fieldset.prefab-list {
   background: var(--accent-soft);
   color: var(--ink);
 }
-.pop .pose-row button {
-  min-width: 52px;
-}
 
 /* ---------- chat: composer with formatting, Markdown text, threads, activity ---------- */
 .composer {
   position: relative;
   border-top: 1px solid var(--line);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  max-height: max(68px, 50cqh);
+}
+.composer-tools {
+  overflow-y: auto;
 }
 .composer .cchips {
   border-top: 0;
@@ -6752,7 +6170,7 @@ fieldset.prefab-list {
   font: inherit;
   line-height: 1.45;
   outline: 0;
-  max-height: 150px;
+  max-height: clamp(40px, 20cqh, 150px);
 }
 .chat textarea:focus {
   box-shadow: 0 0 0 2px var(--accent);
@@ -6813,6 +6231,8 @@ fieldset.prefab-list {
   left: 10px;
   right: 10px;
   bottom: 100%;
+  max-height: 40cqh;
+  overflow-y: auto;
   z-index: 5;
   margin-bottom: 4px;
   padding: 4px;
@@ -6982,7 +6402,7 @@ fieldset.prefab-list {
     width: min(55%, 460px);
   }
 }
-.tlist {
+.cthread .tlist {
   list-style: none;
   margin: 0;
   padding: 12px 14px;
@@ -7008,8 +6428,47 @@ fieldset.prefab-list {
   flex: 1;
   border-top: 1px solid var(--line);
 }
-.cthread .composer {
-  flex: none;
+/* The chat's height also changes with the visual viewport when a phone keyboard opens. */
+@container chat (max-height: 420px) {
+  .chat header {
+    padding: 2px 6px;
+    gap: 4px;
+  }
+  .chat header .ctitle small {
+    display: none;
+  }
+  .chat .ctabs button {
+    padding-block: 4px;
+  }
+  .chat fieldset.scope {
+    padding-top: 4px;
+  }
+  .chat-conv > ol,
+  .cthread .tlist {
+    padding-block: 6px;
+  }
+  .chat .ctool {
+    padding: 2px 6px;
+  }
+  .chat .composer form {
+    padding: 3px 6px 5px;
+  }
+  .chat .cchips {
+    padding-top: 3px;
+  }
+  .chat .cchip img,
+  .chat .cchip .cfile {
+    width: 26px;
+    height: 26px;
+  }
+}
+@media (pointer: coarse) {
+  .chat input:not([type="checkbox"]),
+  .chat textarea,
+  .chat .epicker .eq input,
+  .fwd > input {
+    font-size: 16px;
+  }
 }
 .orow {
   display: block;
@@ -7059,9 +6518,11 @@ fieldset.prefab-list {
   padding: 0;
 }
 
-.tlist li:not(.thdiv) {
+.cthread .tlist li:not(.thdiv) {
   border: 0;
   box-shadow: none;
+  flex-wrap: nowrap;
+  align-items: flex-start;
 }
 .chat .md ul.mdl,
 .chat .md ol.mdl {
@@ -7176,7 +6637,15 @@ fieldset.prefab-list {
   box-shadow: var(--shadow-sm);
 }
 .room-menu {
+  --start: calc(var(--app-top) + var(--safe-top) + 8px);
+  --end: calc(var(--app-top) + var(--app-height) - var(--safe-bottom) - 8px);
   position: fixed;
+  top: clamp(var(--start), var(--y), var(--end) - 322px);
+  left: clamp(var(--safe-left) + 8px, var(--x), 100% - var(--safe-right) - 244px);
+  max-height: min(322px, var(--end) - var(--start));
+  max-width: calc(100% - var(--safe-left) - var(--safe-right) - 16px);
+  overflow: auto;
+  overflow-wrap: anywhere;
   z-index: 60;
   width: 236px;
   display: flex;
@@ -7188,6 +6657,9 @@ fieldset.prefab-list {
   box-shadow:
     0 0 0 1px var(--line),
     var(--shadow);
+}
+.room-menu > * {
+  flex-shrink: 0;
 }
 .room-menu > button {
   display: flex;
@@ -7262,23 +6734,6 @@ fieldset.prefab-list {
 .room-menu .rm-list button.on {
   background: var(--accent-soft);
   color: var(--accent);
-}
-
-/* "ย้าย": the bar at the top of the map while a piece is carried on the pointer */
-.move-bar {
-  position: fixed;
-  top: 14px;
-  left: 50%;
-  z-index: 42;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  transform: translateX(-50%);
-  border-radius: var(--r-sm);
-  background: var(--card);
-  box-shadow: var(--shadow);
-  font-size: 13px;
 }
 
 /* "ย้าย": the bar at the top of the map while a piece is carried on the pointer */
@@ -7443,25 +6898,6 @@ body.pen-page .dock {
   height: 16px;
 }
 
-/* the voice settings sit by the button that opened them: over the dock button (tail pointing at it) or by the side panel */
-.vpop.at-dock,
-.vpop.at-side {
-  transform: none;
-}
-.vpop.at-side {
-  left: 12px;
-  bottom: 16px;
-}
-.vpop-tail {
-  position: absolute;
-  bottom: -6px;
-  width: 12px;
-  height: 12px;
-  margin-left: -6px;
-  background: var(--card);
-  transform: rotate(45deg);
-  box-shadow: 2px 2px 3px rgb(0 0 0 / 0.08);
-}
 /* opened from the dark dock it is dark like the dock's other popovers; from the side panel it stays light */
 .vpop.at-dock {
   --card: var(--dark);
@@ -7519,11 +6955,11 @@ body.pen-page .dock {
 @media (max-width: 640px) {
   .modal-wrap.sheet {
     place-items: end center;
-    padding: 0;
+    padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
   }
   .modal.sheet {
     width: 100%;
-    max-height: 92dvh;
+    max-height: 92%;
     border-radius: 24px 24px 0 0;
   }
 }

@@ -94,6 +94,7 @@ import { mode } from '../lib/store';
 import { clamp, storeGet } from '../lib/util';
 import { type Actor, type DoorState, doorKey, doorRooms, doorSolids, liveDoors, nudgeX, stepDoors } from './auto-door';
 import { type Box, type BoxPiece, boxOf, pickInBox } from './boxselect';
+import { resizeCanvas } from './canvas-size';
 import { deleteDecor } from './decor-tools';
 import { DESK_PUSH_MS, walksIntoChair } from './desk-walk';
 import { DOOR_SHEET, DoorArt, type SideInfo } from './door-art';
@@ -848,7 +849,6 @@ export class World {
   private hookedMe = [Number.NaN, Number.NaN];
   private hookedDesks: unknown = null;
   private hookedScreen: unknown[] = [];
-  private ro: ResizeObserver;
   private cleanup: (() => void)[] = [];
 
   constructor(
@@ -859,15 +859,16 @@ export class World {
     this.videoHost = document.createElement('div');
     this.videoHost.className = 'rtc-video';
     document.body.append(this.videoHost);
-    this.ro = new ResizeObserver(() => {
-      this.resize();
-      // a canvas is cleared when its size is set: paint it again before the browser shows this frame, not one or two frames later
-      if (this.tick && this.g) {
-        this.lastPaint = performance.now();
-        this.render(this.lastPaint);
-      }
+    const observer = new ResizeObserver(([entry]) => {
+      if (!this.tick || document.hidden || this.covered || !entry || !this.resize(entry.contentRect)) return;
+      // An idle loop may have skipped this frame. Repaint the cleared canvas before the
+      // browser presents it and keep this extra render out of the regular frame cost estimate.
+      this.direct = false;
+      this.lastPaint = performance.now();
+      this.render(this.lastPaint);
     });
-    this.ro.observe(cv);
+    observer.observe(cv);
+    this.cleanup.push(() => observer.disconnect());
     this.bindInput();
     c.house.onWelcome = () => {
       // the house's map (it is already current from the page, but a house that answers differently wins), and the first time in,
@@ -888,7 +889,6 @@ export class World {
   }
 
   start() {
-    this.resize();
     // A hidden tab gets no animation frames, so the voice pass would freeze with the list of people allowed to call
     // in: a friend whose link drops (or who reconnects) could not call back until I return. Keep it going on a timer.
     this.hiddenVoice = window.setInterval(() => {
@@ -897,19 +897,16 @@ export class World {
     // The live tiles are drawn from hidden <video> elements; a hidden tab draws nothing, so let them rest (their decode and
     // compositing cost real CPU) and start again when the tab comes back. Voice uses its own audio elements.
     const rest = () => {
+      // Time in the background says nothing about how long a frame takes to paint.
+      this.direct = false;
       for (const v of this.videos.values()) {
         if (document.hidden) v.pause();
         else void v.play().catch(() => undefined);
       }
+      if (!document.hidden && !this.covered) this.resumeMap();
     };
     document.addEventListener('visibilitychange', rest);
     this.cleanup.push(() => document.removeEventListener('visibilitychange', rest));
-    // a hidden tab gets no frames: the wait until the next one says nothing about how long a frame takes to paint
-    const away = () => {
-      this.direct = false;
-    };
-    document.addEventListener('visibilitychange', away);
-    this.cleanup.push(() => document.removeEventListener('visibilitychange', away));
     const touched = () => {
       this.lastInput = performance.now();
       // (under a full-screen view the input is for that view: the map's loop keeps its slow pace)
@@ -952,7 +949,6 @@ export class World {
         this.dprCap = 1;
         this.paintCost = 0;
         this.slowRun = 0;
-        this.resize();
       }
       const every =
         this.slowRun >= 3 && this.paintCost > SLOW_SKIP_MS ? Math.min(MAX_PAINT_GAP_MS, this.paintCost * 3) : 0;
@@ -968,6 +964,7 @@ export class World {
         this.coverSkips++;
       }
       if (this.mustPaint) paint = true;
+      if (document.hidden) paint = false;
       this.mustPaint = false;
       this.paintedLast = paint;
       if (paint) {
@@ -1024,10 +1021,13 @@ export class World {
     if (this.covered === on) return;
     this.covered = on;
     this.hook('covered', on ? '1' : '0');
-    if (!on) {
-      this.mustPaint = true;
-      this.wake();
-    }
+    if (!on && !document.hidden) this.resumeMap();
+  }
+
+  /** Apply a rotation or pixel ratio change deferred while the map was out of sight. */
+  private resumeMap() {
+    this.mustPaint = true;
+    this.wake();
   }
 
   /** Write a test hook (data-* on the canvas) when its value changed. */
@@ -1223,7 +1223,6 @@ export class World {
     this.nap = 0;
     this.tick = null;
     clearInterval(this.hiddenVoice);
-    this.ro.disconnect();
     for (const f of this.cleanup) f();
     this.videoHost.remove();
   }
@@ -1765,21 +1764,23 @@ export class World {
     this.flying.push({ item, fx: src.x, fy: src.y - 14, to, t0: performance.now(), dur: 620 });
   }
 
-  private resize() {
-    const r = this.cv.getBoundingClientRect();
-    if (!r.width) return;
-    this.dpr = Math.min(this.dprCap, window.devicePixelRatio || 1);
-    if (this.first) {
+  private resize(size: DOMRectReadOnly) {
+    if (!size.width || !size.height) return false;
+    const dpr = Math.min(this.dprCap, window.devicePixelRatio || 1);
+    if (!resizeCanvas(this.cv, size, dpr) && this.g && dpr === this.dpr) return false;
+    // Allocating a new surface during rotation is not a sample of steady frame performance.
+    this.paintedLast = false;
+    this.dpr = dpr;
+    if (!this.g) {
       // start on a crisp zoom for this screen
       this.zoomTo = this.crisp(this.zoomLevel.value);
       this.zoomLevel.value = this.zoomTo;
+      this.g = this.cv.getContext('2d');
     }
-    this.cv.width = Math.max(1, Math.round(r.width * this.dpr));
-    this.cv.height = Math.max(1, Math.round(r.height * this.dpr));
+    // Keep the character in view immediately after rotation, without changing the user's zoom.
+    this.first = true;
     this.S = Math.max(1, this.zoomLevel.value * this.dpr);
-    this.g = this.cv.getContext('2d');
-    this.ncv.width = this.cv.width;
-    this.ncv.height = this.cv.height;
+    return true;
   }
 
   private bindInput() {
@@ -5037,6 +5038,11 @@ export class World {
   }
 
   private render(now: number) {
+    // Reuse the layout read for the floating bars and hooks. Fitting before drawing catches a
+    // change of DPR alone and avoids drawing twice when a ResizeObserver callback follows us.
+    this.box = this.cv.getBoundingClientRect();
+    if (!this.box.width || !this.box.height) return;
+    if (!this.covered) this.resize(this.box);
     const g = this.g;
     if (!g) return;
     // the zoom glides: a share of the way each frame, then exactly onto the target
@@ -5098,8 +5104,6 @@ export class World {
     // a while and then go on: two equal readings of a piece's screen spot do not prove it is settled, this flag does.
     const settled = Math.abs(tx - this.camX) < 0.3 && Math.abs(ty - this.camY) < 0.3 ? '1' : '0';
     this.hook('camSettled', settled);
-    // where the canvas is on the page, for this frame's hooks and floating bars
-    this.box = this.cv.getBoundingClientRect();
     const ox = Math.round(this.camX * S);
     const oy = Math.round(this.camY * S);
     this.ox = ox;
@@ -5347,6 +5351,7 @@ export class World {
     g.setTransform(1, 0, 0, 1, 0, 0);
 
     if (night) this.nightPass(g, now);
+    else if (this.ncv.width > 1 || this.ncv.height > 1) resizeCanvas(this.ncv, { width: 1, height: 1 });
 
     // labels, names and tiles grow with the zoom (and shrink a little zoomed out) so they stay readable
     d = dpr * clamp(this.zoomLevel.value / 2.5, 0.85, 1.7);
@@ -5742,6 +5747,7 @@ export class World {
   private nightPass(g: CanvasRenderingContext2D, now: number) {
     const { S, ox, oy } = this;
     const n = this.ncv;
+    resizeCanvas(n, this.cv);
     const ng = n.getContext('2d')!;
     ng.globalCompositeOperation = 'source-over';
     ng.clearRect(0, 0, n.width, n.height);
@@ -5772,10 +5778,12 @@ export class World {
     }
     g.drawImage(n, 0, 0);
     g.globalCompositeOperation = 'lighter';
-    for (const L of [...A.LIGHTS, ...this.fires, ...this.lamps]) {
+    lights.pop(); // The player's light only cuts out the darkness. The lamps also cast a glow.
+    for (const L of lights) {
       const sx = L.x * S - ox;
       const sy = L.y * S - oy;
       const r = L.r * S * 0.7;
+      if (sx < -r || sy < -r || sx > n.width + r || sy > n.height + r) continue;
       const gr = g.createRadialGradient(sx, sy, 0, sx, sy, r);
       gr.addColorStop(0, `rgba(${L.c},.2)`);
       gr.addColorStop(1, `rgba(${L.c},0)`);

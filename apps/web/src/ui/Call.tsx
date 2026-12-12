@@ -1,7 +1,7 @@
 import { signal } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
-import type { LocalMedia } from '../lib/media';
+import { CAN_SHARE_SCREEN, type LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
 import { me } from '../lib/store';
 import { useVisibleTick } from '../lib/visible-tick';
@@ -35,7 +35,7 @@ export function CallOverlay(props: {
   const secs = Math.floor((Date.now() - t0) / 1000);
   const stage = shares[0];
   return (
-    <section class="call" aria-label="คอลทั้งบ้าน">
+    <section class="call house-call" aria-label="คอลทั้งบ้าน">
       <header class="call-head">
         <span class="m-ico">
           <Icon name="phone" />
@@ -54,7 +54,7 @@ export function CallOverlay(props: {
           </button>
         </div>
       </header>
-      <div class="call-body">
+      <div class={stage || media.share.value ? 'call-body presenting' : 'call-body'}>
         {(stage || media.share.value) && (
           <div class="stage">
             <span class="stag">
@@ -97,6 +97,8 @@ export function CallOverlay(props: {
       <footer class="call-bar">
         <button
           type="button"
+          aria-label="ไมค์"
+          aria-pressed={media.mic.value}
           class={`cb ${media.mic.value ? '' : 'off'}`}
           onClick={() => void media.setMic(!media.mic.value)}
         >
@@ -105,21 +107,27 @@ export function CallOverlay(props: {
         </button>
         <button
           type="button"
+          aria-label="กล้อง"
+          aria-pressed={media.cam.value}
           class={`cb ${media.cam.value ? '' : 'off'}`}
           onClick={() => void media.setCam(!media.cam.value)}
         >
           <Icon name={media.cam.value ? 'cam' : 'camOff'} />
           <small>กล้อง</small>
         </button>
-        <button
-          type="button"
-          class={`cb ${media.share.value ? 'on' : ''}`}
-          onClick={() => void media.setShare(!media.share.value)}
-        >
-          <Icon name="screen" />
-          <small>{media.share.value ? 'หยุดแชร์' : 'แชร์จอ'}</small>
-        </button>
-        <button type="button" class="cb leave" onClick={props.onLeave}>
+        {CAN_SHARE_SCREEN && (
+          <button
+            type="button"
+            aria-label="แชร์จอ"
+            aria-pressed={media.share.value}
+            class={`cb ${media.share.value ? 'on' : ''}`}
+            onClick={() => void media.setShare(!media.share.value)}
+          >
+            <Icon name="screen" />
+            <small>{media.share.value ? 'หยุดแชร์' : 'แชร์จอ'}</small>
+          </button>
+        )}
+        <button type="button" class="cb leave" aria-label="ออกจากคอล" onClick={props.onLeave}>
           <Icon name="phoneOff" />
           <small>ออกจากคอล</small>
         </button>

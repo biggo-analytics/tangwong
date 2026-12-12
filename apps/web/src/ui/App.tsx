@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { api } from '../lib/api';
 import { lazyScreen } from '../lib/lazy-screen';
 import { me, route, toasts } from '../lib/store';
+import { watchViewport } from '../lib/viewport';
 import { Home } from './Home';
 import { ImageViewer } from './ImageViewer';
 import { Privacy, PrivacyLink } from './Privacy';
@@ -13,6 +14,7 @@ const HouseApp = lazyScreen('บ้าน', () => import('./House').then((m) => 
 
 export function App() {
   useLoginResult();
+  useEffect(watchViewport, []);
   const [sessionFailed, setSessionFailed] = useState(false);
   useEffect(() => {
     if (sessionFailed || me.peek() !== undefined) return;

@@ -252,54 +252,56 @@ export function Composer(props: {
   const cands = candidates();
   return (
     <div class="composer">
-      {files.length > 0 && (
-        <div class="cchips">
-          {files.map((f, i) => (
-            <StagedChip
-              key={`${f.name}:${f.size}:${f.lastModified}:${i}`}
-              file={f}
-              onRemove={() => keepFiles(files.filter((_, j) => j !== i))}
-            />
-          ))}
-        </div>
-      )}
-      {mention && cands.length > 0 && (
-        <div class="mpick" role="listbox" aria-label="เลือกคนที่จะกล่าวถึง">
-          {cands.map((p, i) => (
+      <div class="composer-tools">
+        {files.length > 0 && (
+          <div class="cchips">
+            {files.map((f, i) => (
+              <StagedChip
+                key={`${f.name}:${f.size}:${f.lastModified}:${i}`}
+                file={f}
+                onRemove={() => keepFiles(files.filter((_, j) => j !== i))}
+              />
+            ))}
+          </div>
+        )}
+        {mention && cands.length > 0 && (
+          <div class="mpick" role="listbox" aria-label="เลือกคนที่จะกล่าวถึง">
+            {cands.map((p, i) => (
+              <button
+                type="button"
+                key={p.uid}
+                role="option"
+                aria-selected={i === Math.min(mention.idx, cands.length - 1)}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => pick(p)}
+              >
+                <span class="mav">{p.name.slice(0, 1)}</span>
+                {p.name}
+                {props.house.isStaff(p.uid) && <small>ผู้ดูแล</small>}
+              </button>
+            ))}
+          </div>
+        )}
+        <div class="ctool" role="toolbar" aria-label="จัดรูปแบบ">
+          {TOOLS.map((t) => (
             <button
               type="button"
-              key={p.uid}
-              role="option"
-              aria-selected={i === Math.min(mention.idx, cands.length - 1)}
+              key={t.k}
+              class={`tb tb-${t.k}`}
+              aria-label={t.label}
+              title={
+                t.key
+                  ? `${t.label} (${t.key.replace('Ctrl', navigator.platform.includes('Mac') ? '⌘' : 'Ctrl')})`
+                  : t.label
+              }
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => pick(p)}
+              onClick={() => format(t.k)}
             >
-              <span class="mav">{p.name.slice(0, 1)}</span>
-              {p.name}
-              {props.house.isStaff(p.uid) && <small>ผู้ดูแล</small>}
+              {t.icon.length === 1 ? <b>{t.icon}</b> : <Ico n={t.icon} />}
             </button>
           ))}
+          {props.extra}
         </div>
-      )}
-      <div class="ctool" role="toolbar" aria-label="จัดรูปแบบ">
-        {TOOLS.map((t) => (
-          <button
-            type="button"
-            key={t.k}
-            class={`tb tb-${t.k}`}
-            aria-label={t.label}
-            title={
-              t.key
-                ? `${t.label} (${t.key.replace('Ctrl', navigator.platform.includes('Mac') ? '⌘' : 'Ctrl')})`
-                : t.label
-            }
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => format(t.k)}
-          >
-            {t.icon.length === 1 ? <b>{t.icon}</b> : <Ico n={t.icon} />}
-          </button>
-        ))}
-        {props.extra}
       </div>
       <form
         onSubmit={(e) => {
