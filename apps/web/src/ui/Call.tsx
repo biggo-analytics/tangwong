@@ -7,7 +7,7 @@ import { me } from '../lib/store';
 import { ensurePerson } from '../world/people';
 import { Icon, Portrait, Video } from './common';
 import { useFullscreen } from './fullscreen';
-import { ShareView } from './ShareView';
+import { ShareView } from './ShareLazy';
 
 export { Video };
 

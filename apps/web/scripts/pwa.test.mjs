@@ -31,7 +31,7 @@ test('index links the manifest, loads the app bundle that registers the service 
   assert.match(html, /<link rel="manifest" href="\/manifest.webmanifest">/);
   assert.match(html, /<title>ตั้งวง<\/title>/);
   assert.match(html, /<script type="module" crossorigin src="\/assets\/index-[\w-]+\.js"><\/script>/);
-  const js = fs.readdirSync(path.join(dist, 'assets')).find((f) => f.endsWith('.js'));
+  const js = fs.readdirSync(path.join(dist, 'assets')).find((f) => /^index-.*\.js$/.test(f)); // the entry; the rest are chunks loaded on demand
   const bundle = read(`assets/${js}`).toString();
   assert.match(bundle, /serviceWorker/);
   assert.match(bundle, /beforeinstallprompt/);

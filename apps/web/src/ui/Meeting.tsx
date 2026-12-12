@@ -29,7 +29,7 @@ import { ensurePerson } from '../world/people';
 import { type Pen, PenTools, useSketch } from './Board';
 import { Video } from './Call';
 import { ConfirmButton, Icon, Portrait } from './common';
-import { ShareView } from './ShareView';
+import { ShareView } from './ShareLazy';
 
 const CAN_SHARE_SCREEN = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
 
