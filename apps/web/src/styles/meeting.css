@@ -543,11 +543,13 @@
   background: rgba(255, 255, 255, 0.1);
   overflow: hidden;
 }
+/* (the bar is full width and scaled from its left end: growing it is the compositor's work, not a layout a frame) */
 .su-bar i {
   display: block;
   height: 100%;
   background: #f2b92e;
-  transition: width 0.9s linear;
+  transform-origin: left center;
+  transition: transform 0.9s linear;
 }
 .su-now.over .su-bar i {
   background: #e5484d;

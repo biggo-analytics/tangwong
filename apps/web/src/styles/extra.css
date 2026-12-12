@@ -5800,19 +5800,18 @@ fieldset.prefab-list {
   background: var(--line);
   overflow: hidden;
 }
+/* (the full bar slides in from the left under the track's own clip: no layout while it runs) */
 .rc-bar i {
   display: block;
   height: 4px;
   border-radius: 2px;
   background: var(--accent);
+  transform: translateX(-100%);
   animation: rcwait 60s linear forwards;
 }
 @keyframes rcwait {
-  from {
-    width: 0;
-  }
   to {
-    width: 100%;
+    transform: translateX(0);
   }
 }
 .rcard.visit {

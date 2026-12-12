@@ -291,7 +291,7 @@ export function MeetingRoom(props: {
     const pid = p ? ensurePerson(p.uid, p.name, p.look) : ensurePerson(self.uid, self.name, self.look);
     const cam = p ? (p.cam ? (remote.get(p.sid)?.cam ?? null) : null) : media.cam.value ? media.camStream.value : null;
     const mic = p ? p.mic : media.mic.value;
-    const talking = p ? speaking.has(p.sid) : media.mic.value && media.level.value > 0.08;
+    const talking = p ? speaking.has(p.sid) : media.mic.value && media.loud.value;
     const hand = hands.findIndex((h) => h.uid === uid);
     const onTurn = turn?.uid === uid;
     const r = p ? remote.get(p.sid) : null;
@@ -990,7 +990,7 @@ function StandupPanel(props: { house: HouseSession; meet: MeetView; inRoom: Peer
             </span>
           </div>
           <div class="su-bar">
-            <i style={{ width: `${pct}%` }} />
+            <i style={{ transform: `scaleX(${pct / 100})` }} />
           </div>
           {words ? <UpdateBody u={words} /> : <p class="muted">ยังไม่ได้เขียนอัปเดตไว้ ให้เล่าสด ๆ ได้เลย</p>}
           <div class="su-acts">

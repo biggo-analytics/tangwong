@@ -68,6 +68,7 @@ import {
   decorFacing,
   decorFrame,
   decorHasTurns,
+  decorLoaded,
   decorNextView,
   decorNow,
   decorPic,
@@ -76,6 +77,7 @@ import {
   decorSolids,
   decorUse,
   drawDecor,
+  growsUntil,
   loadDecor,
   type SetLive,
   STRETCH_MAX,
@@ -159,6 +161,8 @@ const MAX_PAINT_GAP_MS = 1500;
  */
 const IDLE_AFTER_MS = 2500;
 const IDLE_GAP_MS = 29;
+/** Under a full-screen view (a game table, the online meeting) nobody sees the map: it is painted this often, to stay current. */
+const COVERED_GAP_MS = 1000;
 /** The same, but the window is not the focused one (the user works elsewhere): ambient motion is only glanced at. */
 const BLUR_GAP_MS = 62;
 /** Map px kept around the view when pieces and people off screen are skipped (name tags, bubbles and tall pieces reach beyond their feet). */
@@ -171,6 +175,8 @@ const CULL_BIG = 400;
 /** How far a person's drawing reaches from their feet: sideways, and up (a carried piece rides over the head). */
 const CULL_BODY_X = 48;
 const CULL_BODY_UP = 90;
+/** A browser driven by a test (Playwright sets navigator.webdriver): the only reader of the costly test hooks (see markDecorScreen). */
+const AUTOMATED = typeof navigator !== 'undefined' && navigator.webdriver === true;
 const ZOOM_MIN = 1;
 const ZOOM_MAX = 5;
 const ZOOM_STEP = 0.5;
@@ -380,6 +386,56 @@ export interface PlacedDecor {
   /** Who placed it (LEGACY_BY: the first house's own furniture, which every house starts with). */
   by?: string;
 }
+/** One thing in a frame's depth-sorted draw list: a prop of the map, a placed piece, a person or the dog. */
+interface DrawItem {
+  y: number;
+  /** The depth it sorts by: y, unless it differs (a plate on a table draws over the table, a sitter over the seat). */
+  o: number;
+  prop?: A.Prop;
+  pid?: string;
+  e?: { x: number; y: number; dir: Dir; walk: number; moving: boolean; sit: boolean };
+  dec?: { d: DecorItem; x: number; turn?: number; flip?: boolean; w?: number; h?: number; live?: SetLive };
+}
+/** A placed piece with what the frame loop reads about it (see World.index). */
+interface Piece {
+  p: PlacedDecor;
+  /** Its item as it looks now (a growing tree at its stage). */
+  d: DecorItem;
+  /** The size it is drawn at. */
+  w: number;
+  h: number;
+  /** The box that decides whether it is in view: its picture, or a big box when the picture's size is not in the item. */
+  cw: number;
+  ch: number;
+  /** What blocks walking (map px). */
+  solids: A.Rect[];
+  /** Its entry in the draw list while that is the same on every frame: null for a floor piece and for a set that shows a live board. */
+  item: DrawItem | null;
+  /** The spy set's rear sofa, drawn over the people who sit behind it. */
+  front: DrawItem | null;
+  /** The places to sit at a piece that plays a table, before and after the table's seat count is applied (see seatsOf). */
+  seats?: PieceSeat[];
+  seatsN?: number;
+  seatsFor?: PieceSeat[];
+}
+interface DecorIndex {
+  /** The list this was made from, and the span of the growth clock it holds for. */
+  list: PlacedDecor[];
+  from: number;
+  until: number;
+  /** Every piece with a known item, in the list's order. */
+  pieces: Piece[];
+  byId: Map<number, Piece>;
+  /** The pieces with a stepwise animation, the charcoal stoves (steam), the pieces that play a table and the game pieces among them. */
+  anim: Piece[];
+  stoves: Piece[];
+  tabled: Piece[];
+  sets: Piece[];
+  /** Where a sitter sits on each seat: the depth they are drawn at, and whether their legs show. */
+  sits: { x: number; y: number; depth: number; legs: boolean }[];
+  /** Test hooks that only change with the list, worked out when first asked for. */
+  deskTop?: string;
+}
 export type BuildTool = 'hand' | 'land' | 'room' | 'prefab' | 'corridor' | 'door' | 'wall' | 'edit' | 'move' | 'del';
 /** The land plot, room or corridor being drawn: its tiles, whether the house would take it, and if not why. */
 export interface BuildGhost {
@@ -579,6 +635,8 @@ export class World {
   private videos = new Map<string, HTMLVideoElement>();
   private videoHost: HTMLElement;
   private ncv = A.mk(1, 1);
+  /** The draw-list entries of the map's own props (see render). */
+  private propItems: DrawItem[] = [];
   private decor: PlacedDecor[] = [];
   private decorImg: HTMLImageElement | null = null;
   private decorMode = false;
@@ -768,6 +826,28 @@ export class World {
   private busyUntil = 0;
   /** When the last key, pointer or touch input arrived (see IDLE_AFTER_MS). */
   private lastInput = 0;
+  /** The frame loop, the timer an idle loop sleeps on, and whether this frame was asked for straight from the one before. */
+  private tick: ((now: number) => void) | null = null;
+  private nap = 0;
+  private direct = false;
+  /** The screen's frame time, as seen between frames that followed each other (ms). */
+  private frameMs = 1000 / 60;
+  /** When the frame after a sleep was asked for. */
+  private askedAt = 0;
+  /** A full-screen view is over the map (see setCovered), and a frame that must be painted whatever the idle rules say. */
+  private covered = false;
+  private mustPaint = false;
+  /** Frames that were due but not painted under that view: the camera glides a step per painted frame, and makes these up. */
+  private coverSkips = 0;
+  /** The canvas's place on the page, read once per painted frame (every test hook and floating bar uses it). */
+  private box: DOMRect | null = null;
+  /** The last value written to each test hook (data-* on the canvas), so one that did not change costs a lookup, not a DOM read. */
+  private hooked: Record<string, string> = {};
+  /** What the hooks that are costly to work out were made from last time: they are made again only when one of these changes. */
+  private hookedView = [0, 0, 0, 0, 0, 0];
+  private hookedMe = [Number.NaN, Number.NaN];
+  private hookedDesks: unknown = null;
+  private hookedScreen: unknown[] = [];
   private ro: ResizeObserver;
   private cleanup: (() => void)[] = [];
 
@@ -779,7 +859,14 @@ export class World {
     this.videoHost = document.createElement('div');
     this.videoHost.className = 'rtc-video';
     document.body.append(this.videoHost);
-    this.ro = new ResizeObserver(() => this.resize());
+    this.ro = new ResizeObserver(() => {
+      this.resize();
+      // a canvas is cleared when its size is set: paint it again before the browser shows this frame, not one or two frames later
+      if (this.tick && this.g) {
+        this.lastPaint = performance.now();
+        this.render(this.lastPaint);
+      }
+    });
     this.ro.observe(cv);
     this.bindInput();
     c.house.onWelcome = () => {
@@ -796,6 +883,8 @@ export class World {
       this.sync(performance.now(), true);
     };
     c.house.onThrow = (from, to, item) => this.launch(item, from, to === c.house.sid.value ? 0 : to);
+    // anything the house says may change the picture (someone walks, sits, talks): an idle loop looks at once
+    c.house.onTraffic = () => this.wake();
   }
 
   start() {
@@ -815,8 +904,16 @@ export class World {
     };
     document.addEventListener('visibilitychange', rest);
     this.cleanup.push(() => document.removeEventListener('visibilitychange', rest));
+    // a hidden tab gets no frames: the wait until the next one says nothing about how long a frame takes to paint
+    const away = () => {
+      this.direct = false;
+    };
+    document.addEventListener('visibilitychange', away);
+    this.cleanup.push(() => document.removeEventListener('visibilitychange', away));
     const touched = () => {
       this.lastInput = performance.now();
+      // (under a full-screen view the input is for that view: the map's loop keeps its slow pace)
+      if (!this.covered) this.wake();
     };
     const inputs = ['keydown', 'keyup', 'pointerdown', 'pointermove', 'wheel', 'touchstart', 'touchmove'] as const;
     for (const t of inputs) window.addEventListener(t, touched, { capture: true, passive: true });
@@ -824,15 +921,29 @@ export class World {
       for (const t of inputs) window.removeEventListener(t, touched, { capture: true });
     });
     const loop = (now: number) => {
+      this.raf = 0;
       const dt = Math.min(0.05, (now - this.last) / 1000);
-      // the wait after a painted frame is what that paint cost the browser (it paints a canvas after our callback returns)
-      if (this.paintedLast) {
+      // Chrome hands a frame asked for in the middle of a screen frame it had nothing to do in over at once, stamped with that
+      // screen frame's start: such a frame's time is in the past when it runs (other browsers wait for the next screen frame)
+      const handed = this.askedAt > 0 && now < this.askedAt - 1;
+      this.askedAt = 0;
+      if (this.direct) {
+        // the screen's frame time: the shortest step between two frames in a row (it creeps up again when the screen changes)
+        const step = now - this.last;
+        if (step > 3 && step < 40)
+          this.frameMs = step < this.frameMs ? step : this.frameMs + (step - this.frameMs) * 0.05;
+      }
+      // the wait after a painted frame is what that paint cost the browser (it paints a canvas after our callback returns);
+      // only when this frame was asked for straight away, not after an idle loop's sleep or a spell in a hidden tab
+      if (this.paintedLast && this.direct) {
         const cost = now - this.last;
         this.paintCost = this.paintCost * 0.6 + Math.min(cost, 4000) * 0.4;
         this.slowRun = this.paintCost > SLOW_PAINT_MS ? this.slowRun + 1 : 0;
       }
+      // (an idle loop steps less often than the screen: after a sleep the doors' clocks get the time that really went by)
+      const ms = this.direct ? dt * 1000 : Math.min(100, now - this.last);
       this.last = now;
-      this.update(dt, now);
+      this.update(dt, ms, now);
       // A browser that paints in software (a phone, Linux WebKit without a GPU) can need seconds for one frame of a big
       // canvas, and the page around it freezes meanwhile. Past ~12 fps it paints only every few frames, so the rest of
       // the page (panels, buttons) stays responsive; walking and everything else still updates every frame.
@@ -845,26 +956,91 @@ export class World {
       }
       const every =
         this.slowRun >= 3 && this.paintCost > SLOW_SKIP_MS ? Math.min(MAX_PAINT_GAP_MS, this.paintCost * 3) : 0;
-      const gap = Math.max(every, this.idleGap(now));
-      this.paintedLast = gap === 0 || now - this.lastPaint >= gap;
+      const idle = this.idleGap(now);
+      const gap = Math.max(every, idle);
+      let paint = gap === 0 || now - this.lastPaint >= gap;
       // idle: paint only when something you can see would look different (see idleDue)
-      if (this.paintedLast && gap > 0 && every === 0 && !this.idleDue(now)) this.paintedLast = false;
-      if (this.paintedLast) {
+      if (paint && gap > 0 && every === 0 && !this.idleDue(now)) paint = false;
+      // under a full-screen view: now and then only
+      const hidden = paint && this.covered && !this.mustPaint && now - this.lastPaint < COVERED_GAP_MS;
+      if (hidden) {
+        paint = false;
+        this.coverSkips++;
+      }
+      if (this.mustPaint) paint = true;
+      this.mustPaint = false;
+      this.paintedLast = paint;
+      if (paint) {
         this.lastPaint = now;
         this.render(now);
-      } else if (every > 0) this.markView(this.ox, this.oy); // (an idle skip changed nothing the hooks show)
+      } else if (every > 0 || hidden) {
+        // (an idle skip changed nothing the hooks show)
+        this.box = this.cv.getBoundingClientRect();
+        this.markView(this.ox, this.oy);
+      }
       // test hook: whether this frame painted (on a skipped one data-view still shows the last painted view)
-      const painted = this.paintedLast ? '1' : '0';
-      if (this.cv.dataset.painted !== painted) this.cv.dataset.painted = painted;
-      this.raf = requestAnimationFrame(loop);
+      this.hook('painted', paint ? '1' : '0');
+      // The next frame. While anything is going on, and after a painted frame (the wait until the next one is what times the
+      // paint, and a paint that is due every other frame stays on its beat), it is the next one the screen shows. An idle
+      // scene that had nothing to paint has nothing to work out on most screen frames (60 to 120 a second) either: its loop
+      // sleeps on a timer and asks, half a screen frame ahead, for the first frame after the idle gap. A key, the pointer,
+      // a touch or a message from the house ends the sleep at once (see wake).
+      let sleep = 0;
+      if (!paint && idle > 0 && now - this.lastPaint >= idle) {
+        const due = (handed ? now + this.frameMs : now) + Math.ceil((idle - 1) / this.frameMs) * this.frameMs;
+        sleep = due - this.frameMs / 2 - performance.now();
+      }
+      if (sleep < 2) {
+        this.direct = true;
+        this.raf = requestAnimationFrame(loop);
+      } else {
+        this.direct = false;
+        this.nap = window.setTimeout(() => {
+          this.nap = 0;
+          this.askedAt = performance.now();
+          this.raf = requestAnimationFrame(loop);
+        }, sleep);
+      }
     };
+    this.tick = loop;
     this.raf = requestAnimationFrame(loop);
+  }
+
+  /** An idle loop that sleeps runs its next frame right away: something just happened (input, a throw, the map came back into view). */
+  private wake() {
+    if (!this.nap || !this.tick) return;
+    clearTimeout(this.nap);
+    this.nap = 0;
+    this.direct = false;
+    this.askedAt = 0;
+    this.raf = requestAnimationFrame(this.tick);
+  }
+
+  /**
+   * A full-screen view covers the map (a game table, the online meeting, the house call's big view): walking, hearing and
+   * the doors go on, the map is painted only once a second, and it is painted at once when the view goes away.
+   */
+  setCovered(on: boolean) {
+    if (this.covered === on) return;
+    this.covered = on;
+    this.hook('covered', on ? '1' : '0');
+    if (!on) {
+      this.mustPaint = true;
+      this.wake();
+    }
+  }
+
+  /** Write a test hook (data-* on the canvas) when its value changed. */
+  private hook(name: string, v: string) {
+    if (this.hooked[name] === v) return;
+    this.hooked[name] = v;
+    this.cv.dataset[name] = v;
   }
 
   /** Minimum ms between two painted frames right now: 0 while anything is going on, else the idle cap (see IDLE_AFTER_MS). */
   private idleGap(now: number): number {
     if (
-      now - this.lastInput < IDLE_AFTER_MS ||
+      (!this.covered && now - this.lastInput < IDLE_AFTER_MS) ||
       this.keys.size ||
       this.stick.x ||
       this.stick.y ||
@@ -912,7 +1088,7 @@ export class World {
       this.c.mesh.remote.value,
       this.c.media.mic.value,
       this.c.media.cam.value,
-      this.c.media.level.value > 0.08,
+      this.c.media.loud.value,
       this.playing.size,
       this.setTables.size,
       this.c.shownStatus?.() ?? this.c.status(),
@@ -990,8 +1166,8 @@ export class World {
     )
       return true;
     const v = this.view;
-    // the TV's screen (a scan line runs over it even when it shows nothing)
-    if (v.x1 >= 495 + A.TVX && v.x0 <= 560 + A.TVX && v.y1 >= 44 && v.y0 <= 90) return true;
+    // the TV while it shows a moving picture (its idle screen changes in steps: see idleFramesKey)
+    if (this.tvInView() && A.tvKey(now) === null) return true;
     const speaker = this.c.marks?.()?.speaker;
     const lies = (e: { x: number; y: number; sit: boolean }) => {
       if (!e.sit) return false;
@@ -1008,12 +1184,17 @@ export class World {
       if (e.emote && e.emote.until > now) return true;
       if (speaker && e.uid === speaker) return true;
     }
-    for (const p of this.decor) {
-      if (p.item !== 'legacy-stove') continue;
+    for (const { p } of this.index().stoves) {
       // (the steam rises to 48 px above its base, up to 13 px right of the stove's corner)
       if (p.x + 16 >= v.x0 && p.x <= v.x1 && p.y >= v.y0 && p.y - 52 <= v.y1) return true;
     }
     return false;
+  }
+
+  /** Is the TV's screen in the view painted last? */
+  private tvInView(): boolean {
+    const v = this.view;
+    return v.x1 >= 495 + A.TVX && v.x0 <= 560 + A.TVX && v.y1 >= 44 && v.y0 <= 90;
   }
 
   /** The frame of every stepwise animation that is (or may be) in view, as one string. */
@@ -1022,12 +1203,11 @@ export class World {
     // people's idle sway (a new picture every 300 ms)
     let k = String(Math.floor(now / 300) % 6);
     if (113 + 22 >= v.x0 && 113 <= v.x1 && 221 >= v.y0 && 209 <= v.y1) k += `d${Math.floor(now / 900) % 2}`;
-    for (const p of this.decor) {
-      const d = this.itemOf(p);
-      if (!d?.anim) continue;
-      const pic = decorSize(d, p.turn, p.w, p.h);
-      if (p.x + pic.w >= v.x0 && p.x <= v.x1 && p.y >= v.y0 && p.y - pic.h <= v.y1)
-        k += `f${Math.floor(now / d.anim.ms) % d.anim.frames}`;
+    // the TV's idle screen: a scan line that moves a row every 70 ms, and a few slow dots
+    if (this.tvInView()) k += `t${A.tvKey(now)}`;
+    for (const { p, d, w, h } of this.index().anim) {
+      if (p.x + w >= v.x0 && p.x <= v.x1 && p.y >= v.y0 && p.y - h <= v.y1)
+        k += `f${Math.floor(now / d.anim!.ms) % d.anim!.frames}`;
     }
     return k;
   }
@@ -1039,6 +1219,9 @@ export class World {
 
   stop() {
     cancelAnimationFrame(this.raf);
+    clearTimeout(this.nap);
+    this.nap = 0;
+    this.tick = null;
     clearInterval(this.hiddenVoice);
     this.ro.disconnect();
     for (const f of this.cleanup) f();
@@ -1503,8 +1686,8 @@ export class World {
         g.lineWidth = 1;
         g.strokeRect(foot[0] + 0.5, foot[1] + 0.5, foot[2] - 1, foot[3] - 1);
       }
-      this.cv.dataset.carryGhost = `${gh.x},${gh.y}:${gh.ok ? 'ok' : 'no'}`;
-    } else if (this.cv.dataset.carryGhost) this.cv.dataset.carryGhost = '';
+      this.hook('carryGhost', `${gh.x},${gh.y}:${gh.ok ? 'ok' : 'no'}`);
+    } else this.hook('carryGhost', '');
     // a short word over my head: why a piece cannot go there, or what to do first
     const hint = gh && !gh.ok ? gh.reason : this.carryHint && now < this.carryHint.until ? this.carryHint.text : '';
     if (hint) {
@@ -1541,18 +1724,18 @@ export class World {
 
   /** Test hook: my pose, the piece I carry, and how long till the desk phone comes out next (ms). */
   private markPose(now: number) {
-    const v = this.pose.value;
-    if (this.cv.dataset.pose !== v) this.cv.dataset.pose = v;
-    const car = this.carry ? `${this.carry.d.id}:${this.carry.phase}` : '';
-    if (this.cv.dataset.carry !== car) this.cv.dataset.carry = car;
-    const others = [...this.c.house.ents.values()]
-      .filter((e) => e.pose)
-      .map((e) => `${e.name}:${e.pose}${e.carry ? `+${e.carry}` : ''}`)
-      .join(',');
-    if (this.cv.dataset.poses !== others) this.cv.dataset.poses = others;
-    if (!this.carry && this.cv.dataset.carryGhost) this.cv.dataset.carryGhost = '';
-    const nx = this.nextDeskPhone ? String(Math.max(0, Math.round(this.nextDeskPhone - now))) : '';
-    if (this.cv.dataset.deskPhone !== nx) this.cv.dataset.deskPhone = nx;
+    this.hook('pose', this.pose.value);
+    this.hook('carry', this.carry ? `${this.carry.d.id}:${this.carry.phase}` : '');
+    let others = '';
+    for (const e of this.c.house.ents.values())
+      if (e.pose) others += `${others ? ',' : ''}${e.name}:${e.pose}${e.carry ? `+${e.carry}` : ''}`;
+    this.hook('poses', others);
+    if (!this.carry) this.hook('carryGhost', '');
+    // ms until the next desk phone break, in whole seconds (a value that changed on every frame was written on every frame)
+    this.hook(
+      'deskPhone',
+      this.nextDeskPhone ? String(Math.max(0, Math.ceil((this.nextDeskPhone - now) / 1000) * 1000)) : '',
+    );
   }
 
   /** Throw at the nearest person (or a given one). Returns their name, or null if nobody is around. */
@@ -1991,29 +2174,53 @@ export class World {
     }
     const gh = this.ghostNow();
     if (!gh || !img) {
-      if (this.cv.dataset.decorGhost) this.cv.dataset.decorGhost = '';
+      this.hook('decorGhost', '');
       return;
     }
     const { d, turn, flip, x, y } = gh;
     const p = { w: gh.w, h: gh.h };
     const ok = this.validAt(d, turn, x, y, this.drag?.id ?? this.sizing?.id ?? this.moveMode?.id, gh.sw, gh.sh);
     // test hook: is the ghost white (ok) or red (no)?
-    const gv = ok ? 'ok' : 'no';
-    if (this.cv.dataset.decorGhost !== gv) this.cv.dataset.decorGhost = gv;
-    const c = A.mk(p.w, p.h);
-    const cg = c.getContext('2d')!;
-    drawDecor(cg, img, d, 0, p.h, turn, flip, gh.sw, gh.sh);
-    if (!ok) {
-      cg.globalCompositeOperation = 'source-atop';
-      cg.fillStyle = 'rgba(229,72,77,.7)';
-      cg.fillRect(0, 0, p.w, p.h);
-    }
+    this.hook('decorGhost', ok ? 'ok' : 'no');
+    const c = this.ghostCanvas(
+      `${d.id}|${d.stage}|${turn}|${flip}|${gh.sw}|${gh.sh}|${ok}|.7`,
+      p.w,
+      p.h,
+      decorLoaded(d, turn, gh.sw, gh.sh),
+      (cg) => {
+        drawDecor(cg, img, d, 0, p.h, turn, flip, gh.sw, gh.sh);
+        if (!ok) {
+          cg.globalCompositeOperation = 'source-atop';
+          cg.fillStyle = 'rgba(229,72,77,.7)';
+          cg.fillRect(0, 0, p.w, p.h);
+        }
+      },
+    );
     g.globalAlpha = 0.65;
     g.drawImage(c, x, y - p.h);
     g.globalAlpha = 1;
     g.strokeStyle = ok ? 'rgba(255,255,255,.7)' : '#E5484D';
     g.lineWidth = 1;
     g.strokeRect(x - 0.5, y - p.h - 0.5, p.w + 1, p.h + 1);
+  }
+
+  /** The picture of the piece in hand (placing, moving, on a desk), kept while it looks the same: it was a new canvas on every frame. */
+  private ghostArt: { key: string; img: HTMLImageElement | null; cv: HTMLCanvasElement } | null = null;
+  private ghostCanvas(
+    key: string,
+    w: number,
+    h: number,
+    loaded: boolean,
+    paint: (cg: CanvasRenderingContext2D) => void,
+  ) {
+    const kept = this.ghostArt;
+    if (kept && kept.key === key && kept.img === this.decorImg && kept.cv.width === w && kept.cv.height === h)
+      return kept.cv;
+    const cv = A.mk(w, h);
+    paint(cv.getContext('2d')!);
+    // (a picture that has not loaded yet drew nothing: that canvas is not kept, and the next frame tries again)
+    this.ghostArt = loaded ? { key, img: this.decorImg, cv } : null;
+    return cv;
   }
 
   /** The box (map px) whose corners carry resize handles: the selected stretch table, or the one being resized. */
@@ -2064,12 +2271,18 @@ export class World {
     const blocked = (s: A.Rect) => l < s[0] + s[2] && l + w > s[0] && t < s[1] + s[3] && t + h > s[1];
     if (A.SOLIDS.some(blocked) || this.geo.solids.some(blocked)) return true;
     for (const d of this.doors) if (doorSolids(d).some(blocked)) return true;
-    for (const f of this.decorFeet(this.carry?.piece.id)) if (blocked(f)) return true;
+    const carried = this.carry?.piece.id;
+    for (const q of this.index().pieces) {
+      if (q.p.id === carried) continue;
+      for (const f of q.solids) if (blocked(f)) return true;
+    }
     if (this.barrier(l, t, w, h)) return true;
     const meetDoor = A.MAP.meetDoor;
     if (meetDoor && blocked(meetDoor) && !this.mayEnterMeet('meet')) return true;
-    const lockedByOther = [...this.c.house.ents.values()].some((e) => e.zone === 'whisper' && e.lock);
-    return lockedByOther && this.zone.value.id !== 'whisper' && blocked(A.MAP.whisperDoor);
+    if (this.zone.value.id === 'whisper' || !blocked(A.MAP.whisperDoor)) return false;
+    // the whisper room's door, while someone inside has locked it
+    for (const e of this.c.house.ents.values()) if (e.zone === 'whisper' && e.lock) return true;
+    return false;
   }
 
   /** Is this box (map px) standing against the door of the locked meeting room, which will not let me in? */
@@ -2084,6 +2297,73 @@ export class World {
   private itemOf(p: PlacedDecor): DecorItem | undefined {
     const d = DECOR_BY_ID.get(p.item);
     return d && decorAs(d, p.at);
+  }
+
+  private idx: DecorIndex | null = null;
+  /**
+   * The placed pieces with what the frame loop reads about each: its item as it looks now, its size, what blocks walking,
+   * its entry in the draw list. Worked out once and kept until the list is replaced (setDecor and the tools always put a
+   * new array in place, never change one) or a tree reaches its next stage; the loop used to work all of it out again for
+   * every piece, several times a frame.
+   */
+  private index(): DecorIndex {
+    const now = decorNow();
+    const old = this.idx;
+    if (old && old.list === this.decor && now >= old.from && now < old.until) return old;
+    const ix: DecorIndex = {
+      list: this.decor,
+      from: now,
+      until: Number.POSITIVE_INFINITY,
+      pieces: [],
+      byId: new Map(),
+      anim: [],
+      stoves: [],
+      tabled: [],
+      sets: [],
+      sits: [],
+    };
+    for (const p of this.decor) {
+      const base = DECOR_BY_ID.get(p.item);
+      if (!base) continue;
+      ix.until = Math.min(ix.until, growsUntil(base, p.at, now));
+      const d = decorAs(base, p.at, now);
+      const pic = decorSize(d, p.turn, p.w, p.h);
+      // pieces whose picture size is not in the item (sets, trees) get a big box
+      const big = !!(d.boardSet || d.grow);
+      const q: Piece = {
+        p,
+        d,
+        w: pic.w,
+        h: pic.h,
+        cw: big ? CULL_BIG : pic.w,
+        ch: big ? CULL_BIG : pic.h,
+        solids: decorSolids(d, p.x, p.y, p.turn, p.w, p.h),
+        item: null,
+        front: null,
+      };
+      // (a set with a table shows that table's board, which changes: its entry is made on each frame)
+      if (d.kind !== 'floor' && !(d.boardSet && p.table)) {
+        // things put on a desk top draw over everything that lies on it (a PC set included), but under the chair
+        const o = d.top ? p.y + TOP_BIAS + (p.desk !== undefined ? 12 : 0) : p.y;
+        q.item = { y: p.y, o, dec: { d, x: p.x, turn: p.turn, flip: p.flip, w: p.w, h: p.h } };
+      }
+      // the spy set's rear sofa stands over the people who sit behind it (they are drawn just after the rest of the set)
+      if (d.boardSet === 'spy') q.front = { y: p.y, o: p.y + 0.55, dec: { d, x: p.x, live: { layer: 'front' } } };
+      ix.pieces.push(q);
+      if (!ix.byId.has(p.id)) ix.byId.set(p.id, q);
+      if (d.anim) ix.anim.push(q);
+      if (p.item === 'legacy-stove') ix.stoves.push(q);
+      if (p.table) {
+        ix.tabled.push(q);
+        if (d.boardSet || d.gameSet) ix.sets.push(q);
+      }
+      if (decorUse(d) === 'sit') {
+        const pose = seatPose(p, decorPic(d, p.turn), decorFacing(d, p.turn ?? 0, !!p.flip));
+        ix.sits.push({ x: pose.x, y: pose.y, depth: seatDepth(p.y, pose.order), legs: showsLegs(pose.dir) });
+      }
+    }
+    this.idx = ix;
+    return ix;
   }
 
   /** Every minute (or when the test clock moves) the trees' stage is looked at again. */
@@ -2130,11 +2410,14 @@ export class World {
 
   /** Test hook: how many people are drawn with the layered sprites (and who). */
   private markLz(list: { pid?: string }[]) {
-    const drawn = list.filter((it) => it.pid && A.lzReady(it.pid));
-    const names = drawn.map((it) => A.PEOPLE[it.pid!]?.name ?? '').join(',');
-    const n = String(drawn.length);
-    if (this.cv.dataset.lz !== n) this.cv.dataset.lz = n;
-    if (this.cv.dataset.lzNames !== names) this.cv.dataset.lzNames = names;
+    let n = 0;
+    let names = '';
+    for (const it of list) {
+      if (!it.pid || !A.lzReady(it.pid)) continue;
+      names += `${n++ ? ',' : ''}${A.PEOPLE[it.pid]?.name ?? ''}`;
+    }
+    this.hook('lz', String(n));
+    this.hook('lzNames', names);
   }
 
   /** Test hooks: how many placed items are drawn, where the first is, lit lamps, and whether we are placing. */
@@ -2168,6 +2451,7 @@ export class World {
     this.geo = derive(layout);
     this.geoClosed = derive(layout, { closed: true });
     this.doors = liveDoors(this.geo.autoDoors, this.doors);
+    this.doorWas = [];
     this.geoZones.clear();
     // a built meeting room takes the same key (E) and the same dashed outline as the built-in one
     const meets = new Set(meetRoomZones(layout));
@@ -2385,46 +2669,63 @@ export class World {
 
   /** Test hook: where the map's origin is on screen and how many screen px one map px is: "left,top,scale". */
   private markView(ox: number, oy: number) {
-    const r = this.cv.getBoundingClientRect();
-    const v = `${(r.left - ox / this.dpr).toFixed(1)},${(r.top - oy / this.dpr).toFixed(1)},${(this.S / this.dpr).toFixed(4)}`;
-    if (this.cv.dataset.view !== v) this.cv.dataset.view = v;
+    // (each hook is worked out again only when what it is made from changed: this runs on every painted frame)
+    const r = this.box ?? this.cv.getBoundingClientRect();
+    const hv = this.hookedView;
+    if (hv[0] !== r.left || hv[1] !== r.top || hv[2] !== ox || hv[3] !== oy || hv[4] !== this.S || hv[5] !== this.dpr) {
+      this.hookedView = [r.left, r.top, ox, oy, this.S, this.dpr];
+      this.hook(
+        'view',
+        `${(r.left - ox / this.dpr).toFixed(1)},${(r.top - oy / this.dpr).toFixed(1)},${(this.S / this.dpr).toFixed(4)}`,
+      );
+    }
     // test hook: the room the ปรับห้อง tool picked
-    const sel = String(this.editSel.value ?? '');
-    if (this.cv.dataset.editSel !== sel) this.cv.dataset.editSel = sel;
+    this.hook('editSel', String(this.editSel.value ?? ''));
     // test hook: where I stand (map px)
-    const me = `${Math.round(this.self.x)},${Math.round(this.self.y)}`;
-    if (this.cv.dataset.me !== me) this.cv.dataset.me = me;
-    // test hook: the desks with an owner or a sitter, as chair:owner:sitter
-    const desks = this.c.house.desks.value
-      .filter((k) => !k.room)
-      .map((k) => `${k.chair}:${k.owner ? k.ownerName : ''}:${k.sit ? k.sitName : ''}`)
-      .join(';');
-    if (this.cv.dataset.desks !== desks) this.cv.dataset.desks = desks;
-    // test hook: the desk tags on show (owner name per chair)
-    const tags = this.c.house.desks.value
-      .filter((k) => k.owner && !k.room && k.sit !== k.owner)
-      .map((k) => `${k.chair}:${k.ownerName}`)
-      .join(';');
-    if (this.cv.dataset.deskTags !== tags) this.cv.dataset.deskTags = tags;
-    // test hook: the desks of private rooms (chair:owner), the small pieces on each desk top (chair:count), the desk I dress
-    const rd = this.c.house.desks.value
-      .filter((k) => k.room)
-      .map((k) => `${k.chair}:${k.ownerName}`)
-      .join(';');
-    if (this.cv.dataset.deskRooms !== rd) this.cv.dataset.deskRooms = rd;
-    const tops = new Map<number, number>();
-    for (const q of this.decor) if (q.desk !== undefined) tops.set(q.desk, (tops.get(q.desk) ?? 0) + 1);
-    const dt = [...tops].map(([c, n]) => `${c}:${n}`).join(';');
-    if (this.cv.dataset.deskTop !== dt) this.cv.dataset.deskTop = dt;
-    const de = String(this.deskEdit.value ?? '');
-    if (this.cv.dataset.deskEdit !== de) this.cv.dataset.deskEdit = de;
+    const mx = Math.round(this.self.x);
+    const my = Math.round(this.self.y);
+    if (this.hookedMe[0] !== mx || this.hookedMe[1] !== my) {
+      this.hookedMe = [mx, my];
+      this.hook('me', `${mx},${my}`);
+    }
+    const all = this.c.house.desks.value;
+    if (this.hookedDesks !== all) {
+      this.hookedDesks = all;
+      // test hook: the desks with an owner or a sitter, as chair:owner:sitter
+      const desks = all
+        .filter((k) => !k.room)
+        .map((k) => `${k.chair}:${k.owner ? k.ownerName : ''}:${k.sit ? k.sitName : ''}`)
+        .join(';');
+      this.hook('desks', desks);
+      // test hook: the desk tags on show (owner name per chair)
+      const tags = all
+        .filter((k) => k.owner && !k.room && k.sit !== k.owner)
+        .map((k) => `${k.chair}:${k.ownerName}`)
+        .join(';');
+      this.hook('deskTags', tags);
+      // test hook: the desks of private rooms (chair:owner)
+      const rd = all
+        .filter((k) => k.room)
+        .map((k) => `${k.chair}:${k.ownerName}`)
+        .join(';');
+      this.hook('deskRooms', rd);
+    }
+    // test hook: the small pieces on each desk top (chair:count)
+    const ix = this.index();
+    if (ix.deskTop === undefined) {
+      const tops = new Map<number, number>();
+      for (const q of this.decor) if (q.desk !== undefined) tops.set(q.desk, (tops.get(q.desk) ?? 0) + 1);
+      ix.deskTop = [...tops].map(([c, n]) => `${c}:${n}`).join(';');
+    }
+    this.hook('deskTop', ix.deskTop);
+    // test hook: the desk I dress
+    this.hook('deskEdit', String(this.deskEdit.value ?? ''));
     // test hook: am I sitting (on a chair or a bed)
-    const sitting = this.self.sit ? '1' : '0';
-    if (this.cv.dataset.sitting !== sitting) this.cv.dataset.sitting = sitting;
+    this.hook('sitting', this.self.sit ? '1' : '0');
     const z = this.zone.value.id;
-    if (this.cv.dataset.zone !== z) {
-      this.cv.dataset.zone = z;
-      this.cv.dataset.private = isPrivateZone(z) ? '1' : '0';
+    if (this.hooked.zone !== z) {
+      this.hook('zone', z);
+      this.hook('private', isPrivateZone(z) ? '1' : '0');
     }
   }
 
@@ -3264,14 +3565,14 @@ export class World {
     const pic = decorSize(d, 0, undefined, undefined);
     const gx = sp.inside ? sp.x : Math.round(w.x - pic.w / 2);
     const gy = sp.inside ? sp.base : Math.round(w.y);
-    const c = A.mk(pic.w, pic.h);
-    drawDecor(c.getContext('2d')!, img, d, 0, pic.h, 0, false);
-    if (!sp.ok) {
-      const cg = c.getContext('2d')!;
-      cg.globalCompositeOperation = 'source-atop';
-      cg.fillStyle = 'rgba(229,72,77,.85)';
-      cg.fillRect(0, 0, pic.w, pic.h);
-    }
+    const c = this.ghostCanvas(`${d.id}|${d.stage}|desk|${sp.ok}|.85`, pic.w, pic.h, decorLoaded(d), (cg) => {
+      drawDecor(cg, img, d, 0, pic.h, 0, false);
+      if (!sp.ok) {
+        cg.globalCompositeOperation = 'source-atop';
+        cg.fillStyle = 'rgba(229,72,77,.85)';
+        cg.fillRect(0, 0, pic.w, pic.h);
+      }
+    });
     g.globalAlpha = 0.78;
     g.drawImage(c, gx, gy - pic.h);
     g.globalAlpha = 1;
@@ -3858,11 +4159,7 @@ export class World {
 
   private decorFeet(skip?: number): A.Rect[] {
     const out: A.Rect[] = [];
-    for (const p of this.decor) {
-      if (p.id === skip) continue;
-      const d = this.itemOf(p);
-      if (d) out.push(...decorSolids(d, p.x, p.y, p.turn, p.w, p.h));
-    }
+    for (const q of this.index().pieces) if (q.p.id !== skip) for (const f of q.solids) out.push(f);
     return out;
   }
 
@@ -4016,33 +4313,25 @@ export class World {
     // someone asleep in a bed is drawn just after the bed (its blanket is drawn again over them)
     const bed = this.bedAt(e.x, e.y);
     if (bed) return bed.p.y + 0.5;
-    for (const p of this.decor) {
-      const d = this.itemOf(p);
-      if (!d || decorUse(d) !== 'sit') continue;
-      const pose = seatPose(p, decorPic(d, p.turn), decorFacing(d, p.turn ?? 0, !!p.flip));
-      if (Math.abs(pose.x - e.x) < 1.5 && Math.abs(pose.y - e.y) < 1.5) return seatDepth(p.y, pose.order);
-    }
+    const ix = this.index();
+    for (const s of ix.sits) if (Math.abs(s.x - e.x) < 1.5 && Math.abs(s.y - e.y) < 1.5) return s.depth;
     // a chair of a board-game set (or a seat at a game spot): the sitter is drawn over the whole piece
-    for (const p of this.decor)
-      for (const s of this.seatsOf(p))
+    for (const q of ix.tabled)
+      for (const s of this.seatsOf(q.p))
         if (Math.abs(s.x - e.x) < 1.5 && Math.abs(s.y - e.y) < 1.5)
           // two sitters on one piece: the one lower on screen is drawn last
-          return seatDepth(p.y, s.order) + (s.y - p.y) * 1e-4;
+          return seatDepth(q.p.y, s.order) + (s.y - q.p.y) * 1e-4;
     return undefined;
   }
 
   /** Is this sitter facing the camera on a seat (their whole front frame is drawn, legs and shoes included)? */
   private softSeatUnder(e: { x: number; y: number; sit: boolean; dir: Dir }): boolean {
     if (!e.sit || e.dir !== 'down') return false;
-    for (const p of this.decor) {
-      const d = this.itemOf(p);
-      if (!d || decorUse(d) !== 'sit') continue;
-      const pose = seatPose(p, decorPic(d, p.turn), decorFacing(d, p.turn ?? 0, !!p.flip));
-      if (showsLegs(pose.dir) && Math.abs(pose.x - e.x) < 1.5 && Math.abs(pose.y - e.y) < 1.5) return true;
-    }
+    const ix = this.index();
+    for (const s of ix.sits) if (s.legs && Math.abs(s.x - e.x) < 1.5 && Math.abs(s.y - e.y) < 1.5) return true;
     // a cushion at a game spot that faces the camera
-    for (const p of this.decor)
-      for (const s of this.seatsOf(p))
+    for (const q of ix.tabled)
+      for (const s of this.seatsOf(q.p))
         if (showsLegs(s.dir) && Math.abs(s.x - e.x) < 1.5 && Math.abs(s.y - e.y) < 1.5) return true;
     return false;
   }
@@ -4104,12 +4393,23 @@ export class World {
    */
   private seatsOf(p: PlacedDecor): PieceSeat[] {
     if (!p.table) return [];
-    const d = this.itemOf(p);
+    const q = this.index().byId.get(p.id);
+    // (a piece that is not the one in the list, such as a copy being tried out: nothing is kept for it)
+    const own = q?.p === p ? q : undefined;
+    const d = own ? own.d : this.itemOf(p);
     if (!d) return [];
-    const seats =
+    const made = (): PieceSeat[] =>
       d.boardSet === 'spy' ? spySeats(p) : d.boardSet ? setSeats(p) : d.gameSet ? gameSeats(d.gameSet, d.h, p) : [];
     const n = this.setTables.get(p.table)?.seats;
-    return n === undefined ? seats : seats.filter((s) => s.seat < n);
+    if (!own) return n === undefined ? made() : made().filter((s) => s.seat < n);
+    // callers only read the list, so the same one serves every frame
+    own.seats ??= made();
+    if (n === undefined) return own.seats;
+    if (own.seatsN !== n || !own.seatsFor) {
+      own.seatsN = n;
+      own.seatsFor = own.seats.filter((s) => s.seat < n);
+    }
+    return own.seatsFor;
   }
 
   /** Does a click at (wx, wy) on this piece ask for its game card (a set anywhere on it, a game spot where it says)? */
@@ -4166,9 +4466,7 @@ export class World {
   private checkNearSet(me: { x: number; y: number; moving: boolean; sit: boolean }) {
     let found: { p: PlacedDecor; d: DecorItem } | null = null;
     if (!this.decorMode && !this.buildMode && !me.sit && this.c.onBoardSet) {
-      for (const p of this.decor) {
-        const d = p.table ? this.itemOf(p) : undefined;
-        if (!d) continue;
+      for (const { p, d } of this.index().tabled) {
         const near = d.boardSet
           ? me.x > p.x - 8 && me.x < p.x + d.w + 8 && me.y > p.y - 4 && me.y < p.y + 12
           : !!d.gameSet && gameNear(d.gameSet, d.w, p, me.x, me.y);
@@ -4215,31 +4513,42 @@ export class World {
   }
 
   /** Test hook: where each placed piece's middle is on screen (client px), as "item:x,y;item:x,y". */
-  private markDecorScreen() {
-    const r = this.cv.getBoundingClientRect();
-    const out: string[] = [];
-    const legacy: string[] = [];
-    for (const p of this.decor) {
-      const d = this.itemOf(p);
-      if (!d) continue;
-      const pic = decorSize(d, p.turn, p.w, p.h);
-      const x = Math.round(r.left + ((p.x + pic.w / 2) * this.S - this.ox) / this.dpr);
-      const y = Math.round(r.top + ((p.y - pic.h / 2) * this.S - this.oy) / this.dpr);
-      if (p.by === LEGACY_BY) legacy.push(`${p.item}:${x},${y}@${p.x},${p.y}#${p.id}`);
-      else out.push(`${p.item}:${x},${y}`);
+  private markDecorScreen(ix: DecorIndex) {
+    const r = this.box!;
+    // Test hooks: where every piece is on screen. Only a browser driven by a test reads them, and they are a string of
+    // every piece that changes with each step of the camera, so they are written only there, and only when a piece or
+    // the view changed.
+    const was = this.hookedScreen;
+    if (
+      AUTOMATED &&
+      (was[0] !== ix ||
+        was[1] !== this.ox ||
+        was[2] !== this.oy ||
+        was[3] !== this.S ||
+        was[4] !== r.left ||
+        was[5] !== r.top ||
+        was[6] !== this.dpr)
+    ) {
+      this.hookedScreen = [ix, this.ox, this.oy, this.S, r.left, r.top, this.dpr];
+      const out: string[] = [];
+      const legacy: string[] = [];
+      for (const { p, w, h } of ix.pieces) {
+        const x = Math.round(r.left + ((p.x + w / 2) * this.S - this.ox) / this.dpr);
+        const y = Math.round(r.top + ((p.y - h / 2) * this.S - this.oy) / this.dpr);
+        if (p.by === LEGACY_BY) legacy.push(`${p.item}:${x},${y}@${p.x},${p.y}#${p.id}`);
+        else out.push(`${p.item}:${x},${y}`);
+      }
+      this.hook('decorScreen', out.join(';'));
+      // the house's own furniture, in the same form, with its place on the map: "item:screenX,screenY@x,y#id"
+      this.hook('legacyScreen', legacy.join(';'));
     }
-    const v = out.join(';');
-    if (this.cv.dataset.decorScreen !== v) this.cv.dataset.decorScreen = v;
-    // the house's own furniture, in the same form, with its place on the map: "item:screenX,screenY@x,y#id"
-    const lv = legacy.join(';');
-    if (this.cv.dataset.legacyScreen !== lv) this.cv.dataset.legacyScreen = lv;
     // test hook: where the corner resize handle is on screen (client px), empty when none shows
     const hb = this.handleBox();
     const hp = hb && this.handlePoints(hb)[0]!;
     const hv = hp
       ? `${Math.round(r.left + (hp.x * this.S - this.ox) / this.dpr)},${Math.round(r.top + (hp.y * this.S - this.oy) / this.dpr)}`
       : '';
-    if (this.cv.dataset.decorHandle !== hv) this.cv.dataset.decorHandle = hv;
+    this.hook('decorHandle', hv);
   }
 
   /** Keep the floating toolbar's spot (client px, top middle of the selected piece) up to date. */
@@ -4255,7 +4564,7 @@ export class World {
       const rz = this.sizing?.id === p.id ? this.sizing : null;
       const pic = rz ?? decorSize(d, p.turn, p.w, p.h);
       const top = rz ? rz.top : p.y - pic.h;
-      const r = this.cv.getBoundingClientRect();
+      const r = this.box ?? this.cv.getBoundingClientRect();
       box = {
         x: Math.round(r.left + ((p.x + pic.w / 2) * this.S - this.ox) / this.dpr),
         y: Math.round(r.top + (top * this.S - this.oy) / this.dpr),
@@ -4278,7 +4587,7 @@ export class World {
     }
     // the bar over the box selection: above the top of what was taken
     const top = (ids: number[]) => {
-      const rs = this.cv.getBoundingClientRect();
+      const rs = this.box ?? this.cv.getBoundingClientRect();
       let x0 = Number.POSITIVE_INFINITY;
       let x1 = Number.NEGATIVE_INFINITY;
       let y0 = Number.POSITIVE_INFINITY;
@@ -4358,7 +4667,19 @@ export class World {
     this.stick = { x: clamp(x, -1, 1), y: clamp(y, -1, 1) };
   }
 
-  private update(dt: number, now: number) {
+  /** The people the doors look at, and each door's frame after the last step (see update). */
+  private actors: Actor[] = [];
+  private doorWas: number[] = [];
+  private doorRules = {
+    locked: (room: number) => {
+      const r = this.layout.rooms.find((q) => q.id === room);
+      return r?.meet ? this.meetLockedRoom(r) : !!r?.locked && !!r.owner;
+    },
+    may: (room: number, a: Actor) => this.mayUse(room, a),
+  };
+
+  /** One step of the world: `dt` seconds for walking (never more than 50 ms at once), `ms` the time that really went by, for the doors. */
+  private update(dt: number, ms: number, now: number) {
     const me = this.self;
     // an activity lasts while you stay put (and keep lying down, for sleep)
     if (this.activity.value) {
@@ -4469,18 +4790,35 @@ export class World {
     }
 
     if (this.doors.length) {
-      const people: Actor[] = [{ x: me.x, y: me.y, uid: this.c.me.uid }];
+      // (the list and its entries are used again on every frame)
+      const people = this.actors;
+      let n = 0;
+      const put = (x: number, y: number, uid: string) => {
+        let a = people[n];
+        if (!a) {
+          a = { x: 0, y: 0, uid: '' };
+          people[n] = a;
+        }
+        a.x = x;
+        a.y = y;
+        a.uid = uid;
+        n++;
+      };
+      put(me.x, me.y, this.c.me.uid);
       // others by where they last said they stood, so every client reads the same positions (the glide is only for looks)
-      for (const e of this.c.house.ents.values()) people.push({ x: e.tx, y: e.ty, uid: e.uid });
-      stepDoors(this.doors, people, dt * 1000, {
-        locked: (room) => {
-          const r = this.layout.rooms.find((q) => q.id === room);
-          return r?.meet ? this.meetLockedRoom(r) : !!r?.locked && !!r.owner;
-        },
-        may: (room, a) => this.mayUse(room, a),
-      });
-      const fr = this.doors.map((d) => `${d.room}${d.side}:${Math.floor(d.f)}`).join(';');
-      if (this.cv.dataset.doorf !== fr) this.cv.dataset.doorf = fr;
+      for (const e of this.c.house.ents.values()) put(e.tx, e.ty, e.uid);
+      people.length = n;
+      stepDoors(this.doors, people, ms, this.doorRules);
+      // test hook: every door's frame (written when a door reaches another frame, not on every step)
+      const was = this.doorWas;
+      let stepped = was.length !== this.doors.length;
+      was.length = this.doors.length;
+      for (let i = 0; i < this.doors.length; i++) {
+        const f = Math.floor(this.doors[i]!.f);
+        if (was[i] !== f) stepped = true;
+        was[i] = f;
+      }
+      if (stepped) this.hook('doorf', this.doors.map((d) => `${d.room}${d.side}:${Math.floor(d.f)}`).join(';'));
     }
 
     const z = this.zoneAt(me.x, me.y);
@@ -4504,9 +4842,9 @@ export class World {
     }
     if (this.bump.value !== null && Math.hypot(me.x - this.bumpAt.x, me.y - this.bumpAt.y) > 48) this.bump.value = null;
     if (this.meetBump.value && Math.hypot(me.x - this.bumpAt.x, me.y - this.bumpAt.y) > 48) this.meetBump.value = null;
-    const spot = [...A.SPOTS, ...this.meetSpots].find(
-      ({ r: [x, y, w, h] }) => me.x > x - 6 && me.x < x + w + 6 && me.y > y && me.y < y + h + 34,
-    );
+    const beside = ({ r: [x, y, w, h] }: { r: A.Rect }) =>
+      me.x > x - 6 && me.x < x + w + 6 && me.y > y && me.y < y + h + 34;
+    const spot = A.SPOTS.find(beside) ?? this.meetSpots.find(beside);
     if ((spot?.id ?? null) !== this.nearSpot.value) this.nearSpot.value = spot?.id ?? null;
     this.checkNearSet(me);
     this.sync(now, false);
@@ -4515,11 +4853,12 @@ export class World {
       this.voice();
       if (this.isMeetZone(this.zone.value.id)) this.keepOwnChair(this.zone.value.id);
     }
-    this.flying = this.flying.filter((f) => {
-      if (now - f.t0 < f.dur) return true;
-      this.impact(f);
-      return false;
-    });
+    if (this.flying.length)
+      this.flying = this.flying.filter((f) => {
+        if (now - f.t0 < f.dur) return true;
+        this.impact(f);
+        return false;
+      });
   }
 
   /** Position at most 8 times a second, state only when it changes. */
@@ -4658,7 +4997,7 @@ export class World {
     if (prev.length !== near.length || prev.some((s, i) => s !== near[i])) this.nearby.value = near;
     // test hook: the sids I hear (and am connected to) right now
     const hearing = (this.c.mesh.deafened ? near.filter((s) => talkers.has(s)) : near).join(',');
-    if (this.cv.dataset.hearing !== hearing) this.cv.dataset.hearing = hearing;
+    this.hook('hearing', hearing);
   }
 
   private impact(f: Flying) {
@@ -4749,13 +5088,18 @@ export class World {
       this.camY = ty;
       this.first = false;
     } else {
-      this.camX += (tx - this.camX) * 0.16;
-      this.camY += (ty - this.camY) * 0.16;
+      // (with the steps of the frames left out under a full-screen view, so the camera is where it would have been)
+      const k = 1 - 0.84 ** (1 + Math.min(this.coverSkips, 200));
+      this.camX += (tx - this.camX) * k;
+      this.camY += (ty - this.camY) * k;
     }
+    this.coverSkips = 0;
     // test hook: the camera has arrived. The glide moves a fixed share per frame, so on a slow painter it can stand still for
     // a while and then go on: two equal readings of a piece's screen spot do not prove it is settled, this flag does.
     const settled = Math.abs(tx - this.camX) < 0.3 && Math.abs(ty - this.camY) < 0.3 ? '1' : '0';
-    if (this.cv.dataset.camSettled !== settled) this.cv.dataset.camSettled = settled;
+    this.hook('camSettled', settled);
+    // where the canvas is on the page, for this frame's hooks and floating bars
+    this.box = this.cv.getBoundingClientRect();
     const ox = Math.round(this.camX * S);
     const oy = Math.round(this.camY * S);
     this.ox = ox;
@@ -4787,29 +5131,23 @@ export class World {
     const vy1 = this.camY + vh + CULL_MARGIN;
     this.view = { x0: this.camX, y0: this.camY, x1: this.camX + vw, y1: this.camY + vh };
     this.camBusy = settled === '0';
-    const decorSeen = (d: DecorItem, p: PlacedDecor) => {
-      // pieces whose picture size is not in the item (sets, trees, stretched ones) get a big box
-      const big = d.boardSet || d.grow;
-      const pic = big ? { w: CULL_BIG, h: CULL_BIG } : decorSize(d, p.turn, p.w, p.h);
-      return p.x + pic.w >= vx0 && p.x <= vx1 && p.y >= vy0 && p.y - pic.h <= vy1;
-    };
+    const ix = this.index();
+    const seen = (q: Piece) =>
+      q.p.id !== moving && q.p.x + q.cw >= vx0 && q.p.x <= vx1 && q.p.y >= vy0 && q.p.y - q.ch <= vy1;
     if (img) {
-      for (const p of this.decor) {
-        const d = this.itemOf(p);
-        if (d?.kind === 'floor' && p.id !== moving && decorSeen(d, p))
-          drawDecor(g, img, d, p.x, p.y, p.turn, p.flip, p.w, p.h);
+      for (const q of ix.pieces) {
+        const p = q.p;
+        if (q.d.kind === 'floor' && seen(q)) drawDecor(g, img, q.d, p.x, p.y, p.turn, p.flip, p.w, p.h);
       }
     }
     this.doorArt.drawLayer(g, this.doors, this.plots, this.decorImg);
     const meetLocked = !!house.meet.value?.locked;
     if (meetLocked) drawMeetDoor(g);
-    if (this.cv.dataset.meetlock !== (meetLocked ? '1' : '0')) this.cv.dataset.meetlock = meetLocked ? '1' : '0';
+    this.hook('meetlock', meetLocked ? '1' : '0');
     // test hook: the built meeting rooms that are locked now (their zones, comma apart)
-    const lockedRooms = Object.entries(house.meets.value)
-      .filter(([, v]) => v.locked)
-      .map(([z]) => z)
-      .join(',');
-    if (this.cv.dataset.meetlocks !== lockedRooms) this.cv.dataset.meetlocks = lockedRooms;
+    let lockedRooms = '';
+    for (const z in house.meets.value) if (house.meets.value[z]!.locked) lockedRooms += `${lockedRooms ? ',' : ''}${z}`;
+    this.hook('meetlocks', lockedRooms);
     const zone = this.zone.value;
     if (zone.act) {
       const r = zone.r;
@@ -4836,35 +5174,33 @@ export class World {
       g.fillRect(x, y - 2, 1, 5);
     }
 
-    type Item = {
-      y: number;
-      /** draw order when it differs from y (a plate on a table draws over the table) */
-      key?: number;
-      prop?: A.Prop;
-      pid?: string;
-      e?: { x: number; y: number; dir: Dir; walk: number; moving: boolean; sit: boolean };
-      dec?: { d: DecorItem; x: number; turn?: number; flip?: boolean; w?: number; h?: number; live?: SetLive };
-    };
-    const list: Item[] = A.PROPS.map((p) => ({ y: p.y, prop: p }));
+    // the map's own props: their entries are kept while the list holds the same props (the art fills that list again in
+    // place when the map's version changes, so each one is compared)
+    const props = A.PROPS;
+    let kept = this.propItems.length === props.length;
+    for (let i = 0; kept && i < props.length; i++)
+      kept = this.propItems[i]!.prop === props[i] && this.propItems[i]!.y === props[i]!.y;
+    if (!kept) this.propItems = props.map((p) => ({ y: p.y, o: p.y, prop: p }));
+    const list: DrawItem[] = this.propItems.slice();
     if (img) {
-      for (const p of this.decor) {
-        const d = this.itemOf(p);
-        if (d && d.kind !== 'floor' && p.id !== moving && decorSeen(d, p))
+      // the placed pieces in view: the index holds each one's entry, except a set whose table's board is live
+      for (const q of ix.pieces) {
+        if (!seen(q)) continue;
+        const { p, d } = q;
+        if (q.item) list.push(q.item);
+        else if (d.kind !== 'floor')
           list.push({
             y: p.y,
-            // things put on a desk top draw over everything that lies on it (a PC set included), but under the chair
-            key: d.top ? p.y + TOP_BIAS + (p.desk !== undefined ? 12 : 0) : undefined,
+            o: d.top ? p.y + TOP_BIAS + (p.desk !== undefined ? 12 : 0) : p.y,
             dec: { d, x: p.x, turn: p.turn, flip: p.flip, w: p.w, h: p.h, live: this.liveOf(p, d) },
           });
-        // the spy set's rear sofa stands over the people who sit behind it (they are drawn just after the rest of the set)
-        if (d?.boardSet === 'spy' && p.id !== moving && decorSeen(d, p))
-          list.push({ y: p.y, key: p.y + 0.55, dec: { d, x: p.x, live: { layer: 'front' } } });
+        if (q.front) list.push(q.front);
       }
     }
     // (the test hook below counts everyone, drawn or not)
-    const who: Item[] = [{ y: me.y, key: this.seatKey(me), pid: myPid, e: me }];
+    const who: DrawItem[] = [{ y: me.y, o: this.seatKey(me) ?? me.y, pid: myPid, e: me }];
     for (const e of house.ents.values())
-      who.push({ y: e.y, key: this.seatKey(e), pid: ensurePerson(e.uid, e.name, e.look), e });
+      who.push({ y: e.y, o: this.seatKey(e) ?? e.y, pid: ensurePerson(e.uid, e.name, e.look), e });
     this.markLz(who);
     for (const it of who) {
       const e = it.e!;
@@ -4874,8 +5210,8 @@ export class World {
       else
         this.poseTracker.see(e, e === me ? this.pose.value : ((e as { pose?: '' | Pose }).pose ?? ''), now, !e.moving);
     }
-    list.push({ y: 222, pid: 'dog' });
-    list.sort((a, b) => (a.key ?? a.y) - (b.key ?? b.y));
+    list.push({ y: 222, o: 222, pid: 'dog' });
+    list.sort((a, b) => a.o - b.o);
     const marks = this.c.marks?.() ?? null;
     const speakerPid = marks?.speaker ? (marks.speaker === this.c.me.uid ? myPid : pidOf(marks.speaker)) : null;
     for (const it of list) {
@@ -4990,7 +5326,7 @@ export class World {
     if (this.carry) this.drawCarryGhost(g, img, now);
     this.placeToolbar(img !== null);
     this.checkGrowth(now);
-    this.markDecorScreen();
+    this.markDecorScreen(ix);
     // throws in flight
     for (const f of this.flying) {
       const tgt = f.to === 0 ? me : house.ents.get(f.to);
@@ -5019,7 +5355,9 @@ export class World {
     g.textBaseline = 'middle';
     g.font = `600 ${Math.round(11 * d)}px Anuphan, "Noto Sans Thai", sans-serif`;
     const meetLabel = A.LABELS.find((l) => l[2] === 'ห้องประชุม');
-    for (const label of [...A.LABELS, ...this.roomLabels]) {
+    const builtIn = A.LABELS.length;
+    for (let li = 0; li < builtIn + this.roomLabels.length; li++) {
+      const label = li < builtIn ? A.LABELS[li]! : this.roomLabels[li - builtIn]!;
       const [lx, ly, txt] = label;
       // the locked meeting room: a red lock before its name
       const mz = this.meetLabels.get(label);
@@ -5046,17 +5384,15 @@ export class World {
     }
 
     // the small tag over each board-game set that has people at its table
-    for (const p of this.decor) {
-      const dd = p.table ? this.itemOf(p) : undefined;
-      if (!p.table || !dd || !(dd.boardSet || dd.gameSet)) continue;
-      const txt = setTag(this.setTables.get(p.table));
+    for (const { p, d: dd } of ix.sets) {
+      const txt = setTag(this.setTables.get(p.table!));
       if (!txt) continue;
       const w = g.measureText(txt).width + 16 * d;
       const h = 20 * d;
       const sx = Math.round((p.x + dd.w / 2) * S - ox - w / 2);
       // a set that says how far its sitters' heads reach (the spy set) has the tag float just above them
       // (with people close together each wears a video-size tile over the head, so the tag clears those too)
-      const crowd = (this.setTables.get(p.table)?.players.length ?? 0) > 1;
+      const crowd = (this.setTables.get(p.table!)?.players.length ?? 0) > 1;
       const gap = dd.tagUp ? dd.tagUp * S + (crowd ? 68 : 28) * d : 22 * d;
       const sy = Math.round((p.y - dd.h) * S - oy - gap);
       if (sx > cw || sy > ch || sx + w < 0 || sy < 0) continue;
@@ -5119,15 +5455,15 @@ export class World {
     }
 
     // test hook: where each plate is on screen (client px, its middle): room:x,y
-    if (this.plateBoxes.length || this.cv.dataset.platePt) {
-      const r = this.cv.getBoundingClientRect();
+    if (this.plateBoxes.length || this.hooked.platePt) {
+      const r = this.box!;
       const pts = this.plateBoxes
         .map(
           (b) =>
             `${b.room}:${Math.round(r.left + (b.x + b.w / 2) / this.dpr)},${Math.round(r.top + (b.y + b.h / 2) / this.dpr)}`,
         )
         .join(';');
-      if (this.cv.dataset.platePt !== pts) this.cv.dataset.platePt = pts;
+      this.hook('platePt', pts);
     }
     // desk name tags: the owner's name under the chair (hidden while the owner sits there), a purple ring for mine
     const desks = this.c.house.desks.value;
@@ -5136,10 +5472,9 @@ export class World {
       for (const k of desks) {
         // the owner sitting there shows by their own name pill: the desk tag is for when they are not
         if (!k.owner || k.room || k.sit === k.owner) continue;
-        const p = this.decor.find((q) => q.id === k.chair);
-        const it = p && this.itemOf(p);
-        const pic = it && decorSize(it, p.turn, p.w, p.h);
-        if (!p || !pic) continue;
+        const pic = ix.byId.get(k.chair);
+        if (!pic) continue;
+        const p = pic.p;
         const name = k.ownerName || 'โต๊ะประจำ';
         const w = g.measureText(name).width + 16 * d;
         const h = 18 * d;
@@ -5201,7 +5536,7 @@ export class World {
       tile: near.size > 0,
       cam: this.c.media.camStream.value,
       mic: this.c.media.mic.value,
-      talk: near.size > 0 && this.c.media.mic.value && this.c.media.level.value > 0.08,
+      talk: near.size > 0 && this.c.media.mic.value && this.c.media.loud.value,
       status: this.c.shownStatus?.() ?? this.c.status(),
       label: this.c.label(),
       grp: grpOf(house.sid.value),
@@ -5224,11 +5559,9 @@ export class World {
       });
     }
     // test hook: who wears a group bubble (sid:group id)
-    const marks2 = people
-      .filter((p) => p.grp)
-      .map((p) => `${p.you ? house.sid.value : p.key}:${p.grp}`)
-      .join(',');
-    if (this.cv.dataset.grpMarks !== marks2) this.cv.dataset.grpMarks = marks2;
+    let marks2 = '';
+    for (const p of people) if (p.grp) marks2 += `${marks2 ? ',' : ''}${p.you ? house.sid.value : p.key}:${p.grp}`;
+    this.hook('grpMarks', marks2);
     // people sitting at a desk show as the small seated character with a name tag, not as a big tile over the desk
     const deskSitters = new Set(this.c.house.desks.value.map((k) => k.sit));
     this.gameTagBoxes = [];
@@ -5385,18 +5718,19 @@ export class World {
       }
     }
     // test hook: where the game tags are on screen, "table:x,y,w,h;…" (css px)
-    if (this.gameTagBoxes.length || this.cv.dataset.gameTags) {
-      const cr = this.cv.getBoundingClientRect();
+    if (this.gameTagBoxes.length || this.hooked.gameTags) {
+      const cr = this.box!;
       const v = this.gameTagBoxes
         .map(
           (b) =>
             `${b.table}:${Math.round(cr.left + b.x / this.dpr)},${Math.round(cr.top + b.y / this.dpr)},${Math.round(b.w / this.dpr)},${Math.round(b.h / this.dpr)}`,
         )
         .join(';');
-      if (this.cv.dataset.gameTags !== v) this.cv.dataset.gameTags = v;
+      this.hook('gameTags', v);
     }
     // drop videos of people who left
-    for (const key of [...this.videos.keys()]) if (!people.some((p) => p.key === key)) this.videoFor(key, null);
+    if (this.videos.size)
+      for (const key of [...this.videos.keys()]) if (!people.some((p) => p.key === key)) this.videoFor(key, null);
   }
 
   /** The indoor spaces lit evenly at night (map px): the space under the house and the meeting room. */

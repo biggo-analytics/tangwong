@@ -489,17 +489,25 @@ const oldProp=(cv,x,base,extra)=>(g,t)=>{const c=typeof cv==='function'?cv(t):cv
 const drawLz=(im,x,base)=>(g)=>g.drawImage(im,x,base-im.naturalHeight+1);
 let TVX=0; // how far left of v1 the TV corner stands
 let tvT=0;
+/* What the TV's idle screen is drawn from at time t: the scan line's row, each dot's x, then the white dot's offsets (the old TV has 4 rows
+   of dots on a 24 x 15 screen, the LimeZu one 3 on 25 x 11). The same numbers give the same picture, so the map's idle loop repaints the
+   screen only when tvKey changes (the scan line moves a row every 70 ms) instead of on every frame. */
+const tvPic=(t,old)=>{const x=(old?515:514)+TVX,k=t/900,n=old?4:3,o=[(t/70|0)%(old?15:11)];
+  for(let i=0;i<n;i++)o.push(x+3+((i*5+Math.sin(k+i)*3+30)%(old?9:8))|0,x+13+((i*4+Math.cos(k*1.2+i)*3+30)%8)|0);
+  o.push(Math.round(Math.sin(k*1.7)*7),Math.round(Math.cos(k*1.3)*(old?4:3)));return o};
+/** Changes exactly when the TV's idle screen does; null while it shows a shared screen (a moving picture). */
+const tvKey=t=>TV.on&&TV.cv?null:tvPic(t,!HR).join();
 const makeOldTv=()=>oldProp(TVCAB,496+TVX,86,(g,t)=>{const R=rectFn(g),x=515+TVX,y=47;if(TV.on&&TV.cv){g.imageSmoothingEnabled=true;g.drawImage(TV.cv,x,y,24,15);g.imageSmoothingEnabled=false;R(x,y+((t/70|0)%15),24,1,'rgba(255,255,255,.14)');return}R(x,y,24,15,'#2F7D46');for(let i=0;i<4;i++)R(x+i*6,y,3,15,'#358A4E');R(x+12,y,1,15,'#E8F0E8');R(x,y,24,1,'#E8F0E8');R(x,y+14,24,1,'#E8F0E8');
-  const k=t/900;for(let i=0;i<4;i++){R(x+3+((i*5+Math.sin(k+i)*3+30)%9)|0,y+2+i*3,1,2,'#E04848');R(x+13+((i*4+Math.cos(k*1.2+i)*3+30)%8)|0,y+3+i*3,1,2,'#3E6FE0')}
-  R(x+10+Math.round(Math.sin(k*1.7)*7),y+7+Math.round(Math.cos(k*1.3)*4),1,1,'#FFFFFF');R(x,y+((t/70|0)%15),24,1,'rgba(255,255,255,.14)')});
+  const q=tvPic(t,true);for(let i=0;i<4;i++){R(q[1+2*i],y+2+i*3,1,2,'#E04848');R(q[2+2*i],y+3+i*3,1,2,'#3E6FE0')}
+  R(x+10+q[9],y+7+q[10],1,1,'#FFFFFF');R(x,y+q[0],24,1,'rgba(255,255,255,.14)')});
 // LimeZu TV on two low wooden cabinets; the screen (25 x 11 inside the TV's frame) shows the shared screen
 const lzTv=(g,t)=>{
   const R=rectFn(g);g.drawImage(HI.tvcab,495+TVX,66);g.drawImage(HI.tvcab,527+TVX,66);g.drawImage(HI.tv,512+TVX,49);
   const x=514+TVX,y=52,w=25,h=11;
   if(TV.on&&TV.cv){g.imageSmoothingEnabled=true;g.drawImage(TV.cv,x,y,w,h);g.imageSmoothingEnabled=false;R(x,y+((t/70|0)%h),w,1,'rgba(255,255,255,.14)');return}
-  R(x,y,w,h,'#1E2A22');const k=t/900;
-  for(let i=0;i<3;i++){R(x+3+((i*5+Math.sin(k+i)*3+30)%8)|0,y+1+i*3,1,2,'#E04848');R(x+13+((i*4+Math.cos(k*1.2+i)*3+30)%8)|0,y+2+i*3,1,2,'#3E6FE0')}
-  R(x+10+Math.round(Math.sin(k*1.7)*7),y+4+Math.round(Math.cos(k*1.3)*3),1,1,'#FFFFFF');R(x,y+((t/70|0)%h),w,1,'rgba(255,255,255,.14)');
+  R(x,y,w,h,'#1E2A22');const q=tvPic(t,false);
+  for(let i=0;i<3;i++){R(q[1+2*i],y+1+i*3,1,2,'#E04848');R(q[2+2*i],y+2+i*3,1,2,'#3E6FE0')}
+  R(x+10+q[7],y+4+q[8],1,1,'#FFFFFF');R(x,y+q[0],w,1,'rgba(255,255,255,.14)');
 };
 // the meeting room picture goes onto the static map once loaded (v1 only); its furniture sorts with people
 const MEET_PROPS=[];
@@ -683,4 +691,4 @@ function setPerson(pid,name,c){const prev=PEOPLE[pid];const p={name,skin:c.skin,
   const same=prev&&prev.skin===p.skin&&prev.hair===p.hair&&prev.hairStyle===p.hairStyle&&prev.shirt===p.shirt&&prev.pattern===p.pattern;
   PEOPLE[pid]=p;if(!same){for(const k of [...spriteCache.keys()])if(k.startsWith(pid+'|'))spriteCache.delete(k);delete porCache[pid]}return p}
 export {INK,STROKE,BM,svgRows,icon,SV,SUIT_SVG,mk,rectFn,grass,disc,outline,sprite2,mulberry32,PEOPLE,sprite,spriteAnim,setPersonLz,lzReady,lzKey,lzFull,onLz,porSrc,portrait,DOG,setPerson,shade,hashStr,
-  TV,TVX,WW,WH,FX0,FY0,FX1,FY1,MAP,useMap,STATIC,PROPS,SOLIDS,ZONES,GAME_AREAS,UNDER,YARD,LABELS,BULBS,LIGHTS,PROMPTS,SFX,Radio,MEET_SEATS,MEET_EXIT,SPOTS};
+  TV,TVX,tvKey,tvPic,WW,WH,FX0,FY0,FX1,FY1,MAP,useMap,STATIC,PROPS,SOLIDS,ZONES,GAME_AREAS,UNDER,YARD,LABELS,BULBS,LIGHTS,PROMPTS,SFX,Radio,MEET_SEATS,MEET_EXIT,SPOTS};
