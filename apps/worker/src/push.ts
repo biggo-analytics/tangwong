@@ -1,4 +1,4 @@
-import type { PushPayload } from '@tangwong/protocol';
+import { PUSH_MUTE, type PushPayload } from '@tangwong/protocol';
 import { b64url, fromB64url } from './auth';
 import { providerStatus } from './upstream';
 
@@ -12,6 +12,28 @@ import { providerStatus } from './upstream';
  */
 
 const enc = new TextEncoder();
+
+/** Keys are internal, e.g. d:sender or t:thread. Tests always go through. */
+export function pushCategory(key: string): number {
+  switch (key.split(':', 1)[0]) {
+    case 'd':
+      return PUSH_MUTE.direct;
+    case 'm':
+    case 't':
+      return PUSH_MUTE.activity;
+    case 'ev':
+      return PUSH_MUTE.events;
+    case 'daily':
+      return PUSH_MUTE.daily;
+    case 'loan':
+      return PUSH_MUTE.loans;
+    default:
+      return 0;
+  }
+}
+
+/** Tags on queued messages also include the house id. */
+export const pushBit = (payload: PushPayload) => pushCategory(payload.tag.slice(payload.tag.indexOf(':') + 1));
 
 /** Batching: at most one push per person per conversation (sender or thread) in this window. See batchMessage. */
 export const PUSH_GAP_MS = 3 * 60_000;

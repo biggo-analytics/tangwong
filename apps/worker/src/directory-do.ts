@@ -11,6 +11,11 @@ export const MUSIC_SEARCH_UNITS = 101;
 export const MUSIC_SEARCHES_PER_UID = 20;
 export const MUSIC_SEARCHES_PER_IP = 40;
 
+export const FEATURES = ['newHouses', 'musicSearch', 'reports'] as const;
+export type Feature = (typeof FEATURES)[number];
+const DAY = 86_400_000;
+const RETENTION = 30 * DAY;
+
 export interface DirectoryEntry {
   id: string;
   name: string;
@@ -38,6 +43,117 @@ export class DirectoryDO extends DurableObject<Env> {
     this.sql.exec(
       'CREATE TABLE IF NOT EXISTS music_quota(day TEXT NOT NULL, k TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(day, k))',
     );
+    this.sql.exec('CREATE TABLE IF NOT EXISTS disabled(name TEXT PRIMARY KEY)');
+    this.sql.exec(
+      'CREATE TABLE IF NOT EXISTS reports(id TEXT PRIMARY KEY, sender TEXT NOT NULL, category TEXT NOT NULL, message TEXT NOT NULL, created INTEGER NOT NULL)',
+    );
+    this.sql.exec('CREATE INDEX IF NOT EXISTS reports_sender ON reports(sender, created)');
+    this.sql.exec('CREATE INDEX IF NOT EXISTS reports_age ON reports(created)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS report_erasure(sender TEXT PRIMARY KEY, expires INTEGER NOT NULL)');
+    this.sql.exec('CREATE INDEX IF NOT EXISTS erasure_age ON report_erasure(expires)');
+  }
+
+  async enabled(feature: Feature): Promise<boolean> {
+    return !this.sql.exec('SELECT 1 FROM disabled WHERE name = ?', feature).toArray().length;
+  }
+
+  async setEnabled(feature: Feature, enabled: boolean) {
+    this.sql.exec(
+      enabled ? 'DELETE FROM disabled WHERE name = ?' : 'INSERT OR IGNORE INTO disabled VALUES (?)',
+      feature,
+    );
+  }
+
+  private async scheduleCleanup(at: number) {
+    const alarm = await this.ctx.storage.getAlarm();
+    if (alarm === null || alarm > at) await this.ctx.storage.setAlarm(at);
+  }
+
+  async report(id: string, sender: string, category: string, message: string, receivedAt: number) {
+    const now = Date.now();
+    // Keep concurrent submissions within both bounds. Alarm scheduling precedes the synchronous checks.
+    await this.scheduleCleanup(now + RETENTION);
+    // An authenticated request may have paused while reading its body during erasure.
+    // Never accept a request older than the lifetime of the erasure marker.
+    if (
+      !(receivedAt > Date.now() - DAY) ||
+      this.sql.exec('SELECT 1 FROM report_erasure WHERE sender = ?', sender).toArray().length
+    )
+      return 'erased';
+    if (this.sql.exec('SELECT 1 FROM disabled WHERE name = ?', 'reports').toArray().length) return 'paused';
+    if (
+      this.sql
+        .exec('SELECT 1 FROM reports WHERE sender = ? AND created > ? LIMIT 1 OFFSET 4', sender, now - DAY)
+        .toArray().length ||
+      this.sql.exec('SELECT 1 FROM reports LIMIT 1 OFFSET 4999').toArray().length
+    )
+      return 'full';
+    this.sql.exec('INSERT INTO reports VALUES (?, ?, ?, ?, ?)', id, sender, category, message, now);
+    return 'created';
+  }
+
+  override async alarm() {
+    const now = Date.now();
+    this.sql.exec('DELETE FROM reports WHERE created <= ?', now - RETENTION);
+    this.sql.exec('DELETE FROM report_erasure WHERE expires <= ?', now);
+    const next = this.sql
+      .exec<{ at: number | null }>(
+        'SELECT MIN(at) at FROM (SELECT MIN(created) + ? at FROM reports UNION ALL SELECT MIN(expires) at FROM report_erasure)',
+        RETENTION,
+      )
+      .one().at;
+    if (next !== null) await this.ctx.storage.setAlarm(next);
+  }
+
+  async clearReports(sender: string) {
+    const expires = Date.now() + DAY;
+    await this.scheduleCleanup(expires);
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec('INSERT OR REPLACE INTO report_erasure VALUES (?,?)', sender, expires);
+      this.sql.exec('DELETE FROM reports WHERE sender = ?', sender);
+    });
+  }
+
+  async closeReport(id: string) {
+    return this.sql.exec('DELETE FROM reports WHERE id = ?', id).rowsWritten > 0;
+  }
+
+  /** Bounded page of active houses. Collect live figures only when an operator requests a page. */
+  async overview(after: string) {
+    const now = Date.now();
+    const ids = this.sql
+      .exec<{ id: string }>('SELECT id FROM houses WHERE id > ? ORDER BY id LIMIT 21', after)
+      .toArray()
+      .map((r) => r.id);
+    const disabled = new Set(
+      this.sql
+        .exec<{ name: string }>('SELECT name FROM disabled')
+        .toArray()
+        .map((r) => r.name),
+    );
+    const reports = this.sql
+      .exec<{ id: string; category: string; message: string; created: number }>(
+        'SELECT id, category, message, created FROM reports WHERE created > ? ORDER BY created, id LIMIT 25',
+        now - RETENTION,
+      )
+      .toArray();
+    return {
+      ids: ids.slice(0, 20),
+      next: ids.length > 20 ? ids[19] : null,
+      total: this.sql.exec<{ n: number }>('SELECT COUNT(*) n FROM houses').one().n,
+      directoryBytes: this.sql.databaseSize,
+      musicUnits:
+        this.sql
+          .exec<{ n: number }>(
+            "SELECT n FROM music_quota WHERE day = ? AND k = 'units'",
+            new Date(now).toISOString().slice(0, 10),
+          )
+          .toArray()[0]?.n ?? 0,
+      flags: Object.fromEntries(FEATURES.map((k) => [k, !disabled.has(k)])),
+      pending: this.sql.exec<{ n: number }>('SELECT COUNT(*) n FROM reports WHERE created > ?', now - RETENTION).one()
+        .n,
+      reports,
+    };
   }
 
   /**

@@ -3,7 +3,7 @@ import { type Context, Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import * as v from 'valibot';
 import { files, member, space } from './access';
-import { type App, fail, limit } from './http';
+import { type App, fail, isUpload, limit } from './http';
 
 export const fileRoutes = new Hono<App>();
 
@@ -20,10 +20,10 @@ function destination(c: Context<App>, key: 'ch' | 'parent'): number | undefined 
 
 // ---------- shared files (แชร์ไฟล์) ----------
 fileRoutes.post('/', async (c) => {
+  if (!isUpload(c)) throw fail(400, 'binary_required');
   const { s, id } = await member(c);
-  await limit(c, 'file');
   const name = v.safeParse(FileNameSchema, c.req.query('name') ?? '');
-  if (!name.success) throw fail(400, 'bad_name');
+  if (!name.success || /^\.{1,2}$|\p{Bidi_Control}/u.test(name.output)) throw fail(400, 'bad_name');
   const type = v.safeParse(FileTypeSchema, c.req.query('type') || 'application/octet-stream');
   const house = space(c, id);
   const ch = destination(c, 'ch') ?? 0;

@@ -36,9 +36,9 @@ import {
 import { bankRoutes } from './bank-routes';
 import { fileRoutes } from './file-routes';
 import { directory, forgetAtTables, tableStub } from './house-wipe';
-import { type App, body, fail, forward, installHttp, isFakePush, LINE_HOOK, limit, me } from './http';
+import { type App, body, fail, forward, installHttp, isFakePush, LINE_HOOK, limit, me, revokeSessions } from './http';
 import { iceServers } from './ice';
-import { LINK_TEXT, type LineEvent, lineBotEnabled, lineReply, verifyLineSignature } from './line';
+import { allowLineLink, lineBotEnabled, lineLink, lineReply, verifyLineSignature } from './line';
 import {
   begin,
   enabled,
@@ -52,6 +52,7 @@ import {
   readFlow,
   safeNext,
 } from './oauth';
+import { forgetReports, operations } from './operations';
 import { vapid } from './push';
 import { DOWN, lookupVideo, searchEnabled, searchVideos } from './youtube';
 
@@ -104,12 +105,17 @@ async function current(c: Context<App>, s: Session): Promise<Session> {
   }
 }
 
+async function refreshCookie(c: Context<App>, session: Session) {
+  const grant = c.get('grant');
+  const token = await issueSession(c.env.SESSION_SECRET, session, Date.now(), grant);
+  c.header('Set-Cookie', sessionCookie(token, secureCookie(c), grant));
+}
+
 app.get('/api/me', async (c) => {
   const s = c.get('session');
   if (!s) return c.json({ me: null });
   const fresh = await current(c, s);
-  if (fresh.name !== s.name || JSON.stringify(fresh.look) !== JSON.stringify(s.look))
-    c.header('Set-Cookie', sessionCookie(await issueSession(c.env.SESSION_SECRET, fresh), secureCookie(c)));
+  if (fresh.name !== s.name || JSON.stringify(fresh.look) !== JSON.stringify(s.look)) await refreshCookie(c, fresh);
   return c.json({ me: meOf(fresh) });
 });
 
@@ -120,7 +126,7 @@ app.post('/api/me', async (c) => {
   const current = c.get('session');
   const session: Session = { uid: current?.uid ?? newUid(), name: p.name, look: p.look, provider: current?.provider };
   if (session.provider) await accounts(c).saveProfile(session.uid, session.name, session.look);
-  c.header('Set-Cookie', sessionCookie(await issueSession(c.env.SESSION_SECRET, session), secureCookie(c)));
+  await refreshCookie(c, session);
   return c.json({ me: meOf(session) });
 });
 
@@ -137,7 +143,14 @@ const callbackUrl = (c: Context<App>, p: Provider) => `${new URL(c.req.url).orig
 app.get('/api/auth/:provider/start', async (c) => {
   const p = provider(c);
   await limit(c, 'auth');
-  const { url, cookie } = await begin(c.env, p, callbackUrl(c, p), c.req.query('next') ?? '/');
+  const { url, cookie } = await begin(
+    c.env,
+    p,
+    callbackUrl(c, p),
+    c.req.query('next') ?? '/',
+    Date.now(),
+    c.get('grant')?.sid,
+  );
   c.header('Set-Cookie', flowCookie(cookie, secureCookie(c)));
   return c.redirect(url, 302);
 });
@@ -149,11 +162,13 @@ app.get('/api/auth/:provider/callback', async (c) => {
     return c.redirect(`/?login=${code}`, 302);
   };
   const flow = await readFlow(c.env.SESSION_SECRET, getCookie(c, OAUTH_COOKIE));
-  if (!flow) return back('expired');
+  const grant = c.get('grant');
+  if (!flow || flow.sid !== grant?.sid) return back('expired');
   if (c.req.query('error')) return back('cancelled');
   const code = c.req.query('code');
   const state = c.req.query('state');
   if (!code || !state || code.length > 2048 || state.length > 256) return back('failed');
+  await limit(c, 'auth-callback');
   const r = await finish(c.env, p, flow, code, state, callbackUrl(c, p));
   if (!r.ok) {
     console.error(JSON.stringify({ msg: 'sign-in failed', provider: p, code: r.code }));
@@ -169,6 +184,7 @@ app.get('/api/auth/:provider/callback', async (c) => {
     current: current ? { uid: current.uid, name: current.name, look: current.look } : null,
     fresh: { uid: newUid(), name: name.success ? name.output : 'เพื่อนใหม่' },
   });
+  if (current && grant) await revokeSessions(c.env, current.uid, grant);
   const session: Session = { uid: account.uid, name: account.name, look: account.look, provider: p };
   c.header('Set-Cookie', flowCookie('', secureCookie(c), 0));
   c.header('Set-Cookie', sessionCookie(await issueSession(c.env.SESSION_SECRET, session), secureCookie(c)), {
@@ -197,24 +213,44 @@ app.post('/api/me/links/:id/delete', async (c) => {
   if (left < 0) return c.json({ error: 'no_link' }, 404);
   if (left === 0) {
     const session: Session = { uid: s.uid, name: s.name, look: s.look };
-    c.header('Set-Cookie', sessionCookie(await issueSession(c.env.SESSION_SECRET, session), secureCookie(c)));
+    await refreshCookie(c, session);
   }
   return c.json({ ok: true, left });
 });
 
-app.post('/api/logout', (c) => {
+function signedOut(c: Context<App>) {
   c.header('Set-Cookie', clearCookie(secureCookie(c)));
+  c.header('Set-Cookie', flowCookie('', secureCookie(c), 0), { append: true });
   return c.json({ ok: true });
+}
+
+app.post('/api/logout', async (c) => {
+  const session = c.get('session');
+  const grant = c.get('grant');
+  if (session && grant) await revokeSessions(c.env, session.uid, grant);
+  return signedOut(c);
 });
+
+app.post('/api/logout/all', async (c) => {
+  const { uid } = me(c);
+  await limit(c, 'me');
+  await revokeSessions(c.env, uid);
+  return signedOut(c);
+});
+
+async function forgetAccount(c: Context<App>, uid: string) {
+  await forgetReports(c.env, uid);
+  await accounts(c).forget(uid);
+  await revokeSessions(c.env, uid);
+}
 
 /** Right to erasure for the account itself: linked sign-ins and the saved profile go, then sign out. */
 app.post('/api/me/delete', async (c) => {
   const s = c.get('session');
   if (!s) throw fail(401, 'no_session');
   await limit(c, 'me');
-  await accounts(c).forget(s.uid);
-  c.header('Set-Cookie', clearCookie(secureCookie(c)));
-  return c.json({ ok: true });
+  await forgetAccount(c, s.uid);
+  return signedOut(c);
 });
 
 app.post('/api/houses', async (c) => {
@@ -223,6 +259,7 @@ app.post('/api/houses', async (c) => {
   const { name, map: asked } = await body(c, v.object({ name: HouseNameSchema, map: v.optional(v.literal('v1')) }));
   // the e2e pages ask by a header (a rewritten request body is ignored by WebKit), the worker tests by the body
   const map = asked ?? (c.req.header('x-e2e-map') === 'v1' ? ('v1' as const) : undefined);
+  if (!(await directory(c.env).enabled('newHouses'))) throw fail(503, 'feature_paused');
   const id = randomId(10);
   // `map: 'v1'` (an old-style house) is a test seam: it counts only on the e2e server
   const view = await space(c, id).create({
@@ -313,6 +350,17 @@ const ROLE_ERRORS: Record<string, 400 | 403 | 404 | 409> = {
   too_many_roles: 409,
 };
 const roleFail = (code: string) => fail(ROLE_ERRORS[code] ?? 409, code);
+
+/** Security history belongs to the current owner. The house checks again after the Worker awaits the rate limit. */
+app.get('/api/houses/:id/security-log', async (c) => {
+  const { s, id, role } = await member(c);
+  if (role !== 'owner') throw fail(403, 'owner_only');
+  await limit(c, 'house');
+  const result = await space(c, id).securityLog(s.uid);
+  if (!result.ok) throw fail(403, result.code);
+  c.header('Cache-Control', 'private, no-store');
+  return c.json({ entries: result.entries });
+});
 
 /** Make a role (owner only). */
 app.post('/api/houses/:id/roles', async (c) => {
@@ -456,7 +504,7 @@ const searchCache = new Map<string, { at: number; results: unknown }>();
 /** Search by words. Without `q` it only says whether search is on (it needs a YOUTUBE_API_KEY). */
 app.get('/api/houses/:id/music/search', async (c) => {
   await member(c);
-  const on = searchEnabled(c.env);
+  const on = searchEnabled(c.env) && (await directory(c.env).enabled('musicSearch'));
   const q = (c.req.query('q') ?? '')
     .replace(/\p{Cc}/gu, ' ')
     .trim()
@@ -586,6 +634,7 @@ app.post('/api/houses/:id/line/link', async (c) => {
 app.post('/api/houses/:id/line/unlink', async (c) => {
   const { id } = await ownerOnly(c);
   await limit(c, 'line');
+  await accounts(c).cancelLineCode(id);
   await space(c, id).setLineGroup(null);
   return c.json({ ok: true });
 });
@@ -596,24 +645,26 @@ app.post(LINE_HOOK, async (c) => {
   const raw = await c.req.text();
   if (!(await verifyLineSignature(c.env.LINE_BOT_CHANNEL_SECRET!, raw, c.req.header('x-line-signature'))))
     throw fail(401, 'bad_signature');
-  let events: LineEvent[] = [];
+  let events: unknown[];
   try {
-    events = ((JSON.parse(raw) as { events?: LineEvent[] }).events ?? []).slice(0, 20);
+    const payload = JSON.parse(raw) as { events?: unknown };
+    if (!Array.isArray(payload.events)) throw new Error('events');
+    events = payload.events.slice(0, 20);
   } catch {
     throw fail(400, 'bad_json');
   }
-  for (const e of events) {
-    const group = e.source?.groupId ?? e.source?.roomId;
-    const m = e.type === 'message' && e.message?.type === 'text' ? LINK_TEXT.exec(e.message.text ?? '') : null;
-    if (!m || !group || !e.replyToken) continue;
-    const house = await accounts(c).useLineCode(m[1]!.toUpperCase());
+  for (const event of events) {
+    const link = lineLink(event);
+    if (!link || !(await allowLineLink(c.env, link.group))) continue;
+    const { group, replyToken, code } = link;
+    const house = await accounts(c).useLineCode(code);
     if (!house) {
-      c.executionCtx.waitUntil(lineReply(c.env, e.replyToken, 'รหัสนี้ใช้ไม่ได้หรือหมดอายุแล้ว ขอรหัสใหม่จากหน้าบ้านในตั้งวง'));
+      c.executionCtx.waitUntil(lineReply(c.env, replyToken, 'รหัสนี้ใช้ไม่ได้หรือหมดอายุแล้ว ขอรหัสใหม่จากหน้าบ้านในตั้งวง'));
       continue;
     }
     const name = await space(c, house).setLineGroup(group);
     c.executionCtx.waitUntil(
-      lineReply(c.env, e.replyToken, `ผูกกลุ่มนี้กับบ้าน "${name}" แล้ว จะแจ้งเมื่อมีนัดวงใหม่ และเตือนก่อนเริ่ม 30 นาที`),
+      lineReply(c.env, replyToken, `ผูกกลุ่มนี้กับบ้าน "${name}" แล้ว จะแจ้งเมื่อมีนัดวงใหม่ และเตือนก่อนเริ่ม 30 นาที`),
     );
   }
   return c.json({ ok: true });
@@ -635,7 +686,7 @@ app.post('/api/houses/:id/push', async (c) => {
   const sub = await body(c, PushSubscriptionSchema);
   const r = await space(c, id).pushSubscribe(
     s.uid,
-    { endpoint: sub.endpoint, p256dh: sub.keys.p256dh, auth: sub.keys.auth },
+    { endpoint: sub.endpoint, p256dh: sub.keys.p256dh, auth: sub.keys.auth, muted: sub.muted },
     new URL(c.req.url).origin,
   );
   if (!r.ok) throw fail(r.code === 'push_service' ? 400 : r.code === 'no_member' ? 403 : 409, r.code);
@@ -698,6 +749,8 @@ app.get('/api/e2e/push/:box', (c) => {
   return c.json({ pushes: fakePushes.get(c.req.param('box')) ?? [] });
 });
 
+operations(app, admin);
+
 // ---------- operator tools (only when the ADMIN_TOKEN secret is set) ----------
 const digest = async (s: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
 
@@ -752,7 +805,7 @@ app.post('/api/admin/houses/:id/members/:uid/forget', async (c) => {
 /** Erase an account's linked sign-ins and saved profile. */
 app.post('/api/admin/accounts/:uid/forget', async (c) => {
   await admin(c);
-  await accounts(c).forget(uidParam(c));
+  await forgetAccount(c, uidParam(c));
   return c.json({ ok: true });
 });
 

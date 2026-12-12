@@ -5,9 +5,9 @@ import { getCookie } from 'hono/cookie';
 import { HTTPException } from 'hono/http-exception';
 import { routePath } from 'hono/route';
 import * as v from 'valibot';
-import { readSession, SESSION_COOKIE, type Session } from './auth';
+import { type Grant, readSession, SESSION_COOKIE, type Session, sign } from './auth';
 
-export type App = { Bindings: Env; Variables: { session: Session | null } };
+export type App = { Bindings: Env; Variables: { receivedAt: number; session: Session | null; grant: Grant | null } };
 
 export const fail = (status: 400 | 401 | 403 | 404 | 409 | 429 | 500 | 503, code: string) =>
   new HTTPException(status, { message: code });
@@ -15,7 +15,7 @@ export const fail = (status: 400 | 401 | 403 | 404 | 409 | 429 | 500 | 503, code
 export const LINE_HOOK = '/api/line/webhook';
 const UPLOAD_PATH = /^\/api\/houses\/[a-z0-9]{10}\/files$/;
 const FAKE_PUSH_PATH = /^\/api\/e2e\/push\/[A-Za-z0-9_-]{1,64}$/;
-const isUpload = (c: Context<App>) => c.req.method === 'POST' && UPLOAD_PATH.test(c.req.path);
+export const isUpload = (c: Context<App>) => c.req.method === 'POST' && UPLOAD_PATH.test(c.req.path);
 export const isFakePush = (c: Context<App>) => c.env.E2E_FAKE_PUSH === '1' && FAKE_PUSH_PATH.test(c.req.path);
 
 const smallBody = bodyLimit({ maxSize: 8 * 1024, onError: (c) => c.json({ error: 'body_too_large' }, 413) });
@@ -44,6 +44,29 @@ function matchesOrigin(origin: string, url: string, extra: string): boolean {
   if (origin === new URL(url).origin) return true;
   // An origin is an exact scheme/host/port triple. Never interpret a missing origin, "null" or "*" as a grant.
   return !!extra && /^https?:\/\/[^/?#@\s]+$/.test(origin) && extra.split(',').some((s) => s.trim() === origin);
+}
+
+/** Separate revocation reads from the global identity directory. Only opaque markers survive erasure. */
+async function sessionShard(env: Env, uid: string) {
+  if (!env.ACCOUNTS) throw fail(500, 'server_misconfigured');
+  const owner = await sign(env.SESSION_SECRET, `session-owner|${uid}`);
+  const id = env.ACCOUNTS.idFromName(`sessions:${owner.slice(0, 2)}`);
+  return { owner, shard: env.ACCOUNTS.get(id, { locationHint: 'apac' }) };
+}
+
+export async function revokeSessions(env: Env, uid: string, grant?: Grant) {
+  const { owner, shard } = await sessionShard(env, uid);
+  await shard.revoke(owner, grant);
+}
+
+const publicPaths = new Set(['/api/health', '/api/about', '/api/auth/providers', LINE_HOOK]);
+
+async function authenticate(c: Context<App>) {
+  if (publicPaths.has(c.req.path) || c.req.path.startsWith('/api/admin/')) return null;
+  const credentials = await readSession(c.env.SESSION_SECRET, getCookie(c, SESSION_COOKIE));
+  if (!credentials) return null;
+  const { owner, shard } = await sessionShard(c.env, credentials.session.uid);
+  return (await shard.revoked(owner, credentials.grant)) ? null : credentials;
 }
 
 export function installHttp(app: Hono<App>) {
@@ -92,10 +115,15 @@ export function installHttp(app: Hono<App>) {
       if (upload ? type !== 'application/octet-stream' : type !== 'application/json')
         throw fail(400, upload ? 'binary_required' : 'json_required');
     }
-    const session = await readSession(c.env.SESSION_SECRET, getCookie(c, SESSION_COOKIE));
-    c.set('session', session);
-    // Reject unauthenticated uploads before even a chunked body is buffered.
-    if (upload && !session) throw fail(401, 'no_session');
+    c.set('receivedAt', Date.now());
+    const credentials = await authenticate(c);
+    c.set('session', credentials?.session ?? null);
+    c.set('grant', credentials?.grant ?? null);
+    // Reject unauthenticated or throttled uploads before even a chunked body is buffered.
+    if (upload) {
+      if (!credentials) throw fail(401, 'no_session');
+      await limit(c, 'file');
+    }
     const checkSize = upload ? fileBody : c.req.path === LINE_HOOK ? hookBody : smallBody;
     return checkSize(c, next);
   });

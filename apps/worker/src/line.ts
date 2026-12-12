@@ -1,4 +1,5 @@
-import { fromB64url } from './auth';
+import * as v from 'valibot';
+import { fromB64url, sign } from './auth';
 import { providerStatus } from './upstream';
 
 /**
@@ -52,11 +53,28 @@ export const lineReply = (env: Env, replyToken: string, text: string) =>
 /** "ตั้งวง ABC234" or "tangwong ABC234" typed in the group. */
 export const LINK_TEXT = /^\s*(?:ตั้งวง|tangwong)\s+([A-HJ-NP-Z2-9]{6})\s*$/i;
 
-export interface LineEvent {
-  type: string;
-  replyToken?: string;
-  source?: { type: string; groupId?: string; roomId?: string };
-  message?: { type: string; text?: string };
+const id = v.pipe(v.string(), v.minLength(1), v.maxLength(256));
+const linkMessage = v.object({
+  type: v.literal('message'),
+  replyToken: id,
+  source: v.object({ groupId: v.optional(id), roomId: v.optional(id) }),
+  message: v.object({ type: v.literal('text'), text: v.string() }),
+});
+
+/** Ignore unrelated or malformed events within a valid signed delivery. */
+export function lineLink(event: unknown) {
+  const parsed = v.safeParse(linkMessage, event);
+  if (!parsed.success) return null;
+  const { source, message, replyToken } = parsed.output;
+  const group = source.groupId ?? source.roomId;
+  const code = LINK_TEXT.exec(message.text)?.[1];
+  return group && code ? { group, replyToken, code: code.toUpperCase() } : null;
+}
+
+/** Ignore excess requests without triggering webhook redelivery or exposing group IDs to the limiter. */
+export async function allowLineLink(env: Env, group: string) {
+  const key = await sign(env.SESSION_SECRET, `line-link|${group}`);
+  return (await env.LIMITER.limit({ key: `line-link:${key}` })).success;
 }
 
 const bangkok = new Intl.DateTimeFormat('th-TH', {

@@ -21,7 +21,7 @@ describe('tokens', () => {
     const uid = newUid();
     expect(uid).toMatch(UID_RE);
     const token = await issueSession(SECRET, { uid, name: 'ต้น', look: LOOK });
-    expect(await readSession(SECRET, token)).toEqual({ uid, name: 'ต้น', look: LOOK });
+    expect((await readSession(SECRET, token))?.session).toEqual({ uid, name: 'ต้น', look: LOOK });
     expect(await readSession('another-secret-another-secret-0123', token)).toBeNull();
     const [body, sig] = token.split('.');
     const forged = b64url(new TextEncoder().encode(JSON.stringify({ v: 1, u: newUid(), n: 'x', l: LOOK, exp: 9e9 })));

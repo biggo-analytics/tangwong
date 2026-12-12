@@ -175,7 +175,7 @@ export const providers = (env: Env): Record<Provider, boolean> =>
 
 /** Only same-site relative paths, never `//host` or `/\host`. */
 export function safeNext(next: string | undefined): string {
-  if (!next?.startsWith('/') || next.startsWith('//') || next.startsWith('/\\') || next.length > 200) return '/';
+  if (!next?.startsWith('/') || next.startsWith('//') || /[\\\p{Cc}]/u.test(next) || next.length > 200) return '/';
   return next;
 }
 
@@ -185,6 +185,7 @@ const FlowSchema = v.object({
   cv: v.string(),
   n: v.string(),
   next: v.string(),
+  sid: v.optional(v.string()),
   exp: v.number(),
 });
 type Flow = v.InferOutput<typeof FlowSchema>;
@@ -196,6 +197,7 @@ export async function begin(
   redirectUri: string,
   next: string,
   now = Date.now(),
+  sid?: string,
 ): Promise<{ url: string; cookie: string }> {
   const conf = CONF[p];
   const flow: Flow = {
@@ -204,6 +206,7 @@ export async function begin(
     cv: randomId(64, URL_SAFE),
     n: randomId(24, URL_SAFE.slice(0, 62)),
     next: safeNext(next),
+    sid,
     exp: Math.floor(now / 1000) + FLOW_TTL_S,
   };
   const q = new URLSearchParams({
@@ -229,7 +232,7 @@ export async function readFlow(secret: string, token: string | undefined, now = 
   if (!body || !sig || extra !== undefined || !(await verify(secret, `oauth|${body}`, sig))) return null;
   try {
     const r = v.safeParse(FlowSchema, JSON.parse(dec.decode(fromB64url(body))));
-    return r.success && r.output.exp * 1000 >= now ? r.output : null;
+    return r.success && r.output.exp * 1000 > now ? r.output : null;
   } catch {
     return null;
   }

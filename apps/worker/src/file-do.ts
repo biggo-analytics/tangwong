@@ -1,11 +1,29 @@
 import { DurableObject } from 'cloudflare:workers';
-import { HOUSE_FILE_QUOTA, MAX_FILE_BYTES, type SharedFile } from '@tangwong/protocol';
+import { HOUSE_FILE_QUOTA, INLINE_IMAGE_TYPES, MAX_FILE_BYTES, type SharedFile } from '@tangwong/protocol';
 import { randomId } from './auth';
 import { wipeStorage } from './wipe';
 
 /** SQLite values in Durable Objects are limited to 2 MB, so files are stored in 1 MB chunks. */
 const CHUNK = 1_000_000;
 const BASE62 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+
+/** Never trust a supplied image type on its own. Inspect a bounded prefix only, without decoding the image. */
+function checkedType(type: string, data: ArrayBuffer): string {
+  if (!INLINE_IMAGE_TYPES.includes(type)) return type;
+  const head = String.fromCharCode(...new Uint8Array(data, 0, Math.min(64, data.byteLength)));
+  if (type === 'image/png' && head.startsWith('\x89PNG\r\n\x1a\n')) return type;
+  if (type === 'image/jpeg' && head.startsWith('\xff\xd8\xff')) return type;
+  if (type === 'image/gif' && /^GIF8[79]a/.test(head)) return type;
+  if (type === 'image/webp' && head.startsWith('RIFF') && head.startsWith('WEBP', 8)) return type;
+  if (type === 'image/avif' && head.startsWith('ftyp', 4)) {
+    const end = Math.min(head.length, new DataView(data).getUint32(0));
+    // ISO BMFF major brand and compatible brands, skipping the minor version.
+    for (let pos = 8; pos + 4 <= end; pos += 4) {
+      if (pos !== 12 && /^avi[fs]$/.test(head.slice(pos, pos + 4))) return type;
+    }
+  }
+  return 'application/octet-stream';
+}
 
 type Plain<T> = { [K in keyof T]: T[K] };
 export type RemoveResult = { ok: true } | { ok: false; code: 'no_file' | 'not_allowed' };
@@ -83,7 +101,7 @@ export class FileDO extends DurableObject<Env> {
       uid: p.uid,
       by: p.by,
       name: p.name,
-      type: p.type,
+      type: checkedType(p.type, p.data),
       size,
       at: now,
     };
@@ -118,7 +136,7 @@ export class FileDO extends DurableObject<Env> {
       .toArray()[0];
   }
 
-  /** HEAD and cache revalidation need the same room check as a download, but no file bytes. */
+  /** HEAD and cache revalidation need the same room check as a download, without assembling the file. */
   async get(
     id: string,
     rooms: SeenRooms = [],
@@ -127,11 +145,21 @@ export class FileDO extends DurableObject<Env> {
     const row = this.meta(id);
     if (!row || !sees(rooms, row.ch)) return null;
     const { ch: _ch, ...file } = row;
-    if (metadataOnly) return { file, data: null };
+    if (metadataOnly) {
+      // Files uploaded before signature checks may still have an untrusted image type.
+      if (INLINE_IMAGE_TYPES.includes(file.type)) {
+        const { header } = this.sql
+          .exec<{ header: ArrayBuffer }>('SELECT substr(data, 1, 64) AS header FROM chunks WHERE id = ? AND n = 0', id)
+          .one();
+        file.type = checkedType(file.type, header);
+      }
+      return { file, data: null };
+    }
     const chunks = this.sql.exec<{ data: ArrayBuffer }>('SELECT data FROM chunks WHERE id = ? ORDER BY n', id);
     if (file.size <= CHUNK) {
       const { data } = chunks.one();
       if (data.byteLength !== file.size) throw new Error('Incomplete file');
+      file.type = checkedType(file.type, data);
       return { file, data };
     }
     const out = new Uint8Array(file.size);
@@ -141,6 +169,7 @@ export class FileDO extends DurableObject<Env> {
       off += data.byteLength;
     }
     if (off !== file.size) throw new Error('Incomplete file');
+    file.type = checkedType(file.type, out.buffer);
     return { file, data: out.buffer };
   }
 

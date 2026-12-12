@@ -1,8 +1,8 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
-import type { PushInfo, SpaceServerMsg } from '@tangwong/protocol';
+import { PUSH_MUTE, type PushInfo, type SpaceServerMsg } from '@tangwong/protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fromB64url } from '../src/auth';
-import { PUSH_GAP_MS, sendPush, vapid } from '../src/push';
+import { PUSH_GAP_MS, pushCategory, sendPush, vapid } from '../src/push';
 import type { SpaceDO } from '../src/space-do';
 import { api, connect, inviteAndJoin, json, newHouse, ORIGIN, signup, sleep, waitFor } from './helpers';
 import { fakePushService, type PushCall, readPush, type Subscriber, subscriberKeys } from './push-helpers';
@@ -293,4 +293,73 @@ it('does not repeat a failed delivery or log the endpoint from a network excepti
   expect(status).toBe(0);
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(log).toHaveBeenCalledWith(JSON.stringify({ msg: 'push failed', host: new URL(sub.endpoint).host }));
+});
+
+describe('Web Push: per-browser settings', () => {
+  it('classifies current notification keys including batched replies', () => {
+    expect(['d:u1', 'm:1:u1', 't:9', 'ev:4', 'daily', 'loan:3', 'test'].map(pushCategory)).toEqual([
+      PUSH_MUTE.direct,
+      PUSH_MUTE.activity,
+      PUSH_MUTE.activity,
+      PUSH_MUTE.events,
+      PUSH_MUTE.daily,
+      PUSH_MUTE.loans,
+      0,
+    ]);
+  });
+
+  it('filters before delivery, never sends hidden previews and preserves preferences on old client refresh', async () => {
+    const { a, b, house } = await houseOfTwo();
+    const calls = fakePushService();
+    const muted = await subscriberKeys();
+    const privateSub = await subscriberKeys();
+    expect((await subscribe(house.id, b.cookie, { ...muted.json, muted: PUSH_MUTE.direct })).ok).toBe(true);
+    await subscribe(house.id, b.cookie, muted);
+    await subscribe(house.id, b.cookie, { ...privateSub.json, muted: PUSH_MUTE.preview | PUSH_MUTE.activity });
+    const ws = await owner(house.id, a.cookie);
+    ws.send({ t: 'dm', to: b.uid, text: 'ความลับ' });
+    const dm = await waitFor(() => forSub(calls, privateSub)[0]);
+    const safe = await readPush(dm, privateSub);
+    expect(safe).toMatchObject({ private: true, title: 'ตั้งวง', body: 'มีการแจ้งเตือนใหม่' });
+    expect(JSON.stringify(safe)).not.toContain('ความลับ');
+    ws.send({ t: 'chat', text: `<@${b.uid}> สวัสดี`, scope: 'all' });
+    const other = await waitFor(() => forSub(calls, muted)[0]);
+    expect((await readPush(other, muted)).body).toContain('สวัสดี');
+    expect(calls).toHaveLength(2);
+  });
+
+  it('rejects invalid bits and removes old choices and queued messages after account changes', async () => {
+    const { a, b, house } = await houseOfTwo();
+    const sub = await subscriberKeys();
+    for (const muted of [-1, 64, 2.5, '3'])
+      expect((await subscribe(house.id, b.cookie, { ...sub.json, muted })).status).toBe(400);
+    await subscribe(house.id, b.cookie, { ...sub.json, muted: PUSH_MUTE.direct });
+    await rows(
+      house.id,
+      "INSERT INTO push_out(sub, uid, actor, msg, ttl, at) SELECT id, uid, '', '{}', 60, ? FROM push_subs",
+      Date.now(),
+    );
+    expect(await rows(house.id, 'SELECT muted FROM push_preferences')).toEqual([{ muted: PUSH_MUTE.direct }]);
+    await subscribe(house.id, a.cookie, sub);
+    expect(await rows(house.id, 'SELECT * FROM push_out')).toEqual([]);
+    expect(await rows(house.id, 'SELECT * FROM push_preferences')).toEqual([]);
+  });
+
+  it('discards a job muted after queueing without dropping the subscription', async () => {
+    const { b, house } = await houseOfTwo();
+    const sub = await subscriberKeys();
+    const calls = fakePushService();
+    await subscribe(house.id, b.cookie, sub);
+    await rows(
+      house.id,
+      "INSERT INTO push_out(sub, uid, actor, msg, ttl, at) SELECT id, uid, '', ?, 60, ? FROM push_subs",
+      JSON.stringify({ v: 1, title: 'h', body: 'secret', tag: `${house.id}:d:u`, url: '/' }),
+      Date.now(),
+    );
+    await subscribe(house.id, b.cookie, { ...sub.json, muted: PUSH_MUTE.direct });
+    await runDurableObjectAlarm(stub(house.id));
+    expect(await rows(house.id, 'SELECT * FROM push_out')).toEqual([]);
+    expect(await rows(house.id, 'SELECT 1 FROM push_subs')).toHaveLength(1);
+    expect(calls).toEqual([]);
+  });
 });

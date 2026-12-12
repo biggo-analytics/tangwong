@@ -1342,6 +1342,24 @@ export type TableServerMsg<V = unknown> =
   | { v: 1; t: 'error'; code: string; message: string };
 
 // ---- HTTP API shapes ----
+/** Only ids are recorded. Keep free text, credentials and role definitions out of the log. */
+export type HouseChange = {
+  actor: string;
+} & (
+  | { action: 'role.create' | 'role.update' | 'role.delete'; role: string }
+  | { action: 'role.grant' | 'role.revoke'; role: string; target: string }
+  | { action: 'role.clear' | 'member.kick' | 'house.transfer'; target: string }
+  | { action: 'house.rename' }
+);
+export type AuditEntry = {
+  id: number;
+  at: number;
+  action: HouseChange['action'];
+  actor: string;
+  target: string | null;
+  role: string | null;
+};
+
 export interface Me {
   uid: string;
   name: string;

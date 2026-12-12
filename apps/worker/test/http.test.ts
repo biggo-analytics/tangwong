@@ -1,3 +1,4 @@
+import { env as testEnv } from 'cloudflare:test';
 import { DEFAULT_LOOK } from '@tangwong/protocol';
 import { Hono } from 'hono';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -14,7 +15,7 @@ const write = (headers: Record<string, string> = {}) => ({
   body: '{"note":"private message"}',
 });
 
-// Exercise the shared HTTP boundary under workerd without reaching a real Durable Object or external service.
+// Exercise the shared HTTP boundary under workerd with a local session store and no external service.
 const app = new Hono<App>();
 installHttp(app);
 app.all('/api/check/:id', (c) => c.json({ ok: true }));
@@ -151,9 +152,19 @@ describe('rate limits and operational errors', () => {
     assertHeaders(res);
   });
 
+  it('requires the revocation store only for an authenticated request and throttles files before routing', async () => {
+    const token = await issueSession(secret, { uid: newUid(), name: 'ทดสอบ', look: DEFAULT_LOOK });
+    const Cookie = `${SESSION_COOKIE}=${token}`;
+    expect((await app.request(check, write({ Cookie }), bindings())).status).toBe(500);
+    expect((await app.request(check, write({ Cookie: 'tw_session=bad' }), bindings())).status).toBe(200);
+    const env = bindings({ ACCOUNTS: testEnv.ACCOUNTS, LIMITER: { limit: async () => ({ success: false }) } });
+    const init = write({ Cookie, 'Content-Type': 'application/octet-stream' });
+    expect((await app.request(`${origin}/api/houses/abcdefghij/files`, init, env)).status).toBe(429);
+  });
+
   it('limits by signed uid first, then IP, and signals when to try again', async () => {
     const consume = vi.fn(async () => ({ success: false }));
-    const env = bindings({ LIMITER: { limit: consume } });
+    const env = bindings({ LIMITER: { limit: consume }, ACCOUNTS: testEnv.ACCOUNTS });
     const uid = newUid();
     const token = await issueSession(secret, { uid, name: 'ทดสอบ', look: DEFAULT_LOOK });
     const ip = '192.0.2.1';

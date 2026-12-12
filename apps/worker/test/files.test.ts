@@ -67,12 +67,36 @@ describe('shared files', () => {
     expect((await api(`/api/houses/${house.id}/files/nope`, { cookie: a.cookie })).status).toBe(404);
   });
 
-  it('serves HTML and SVG only as downloads', async () => {
+  it('checks raster signatures before announcing an image, including compatible AVIF brands', async () => {
+    const stub = env.FILES.get(env.FILES.idFromName('image-checks'));
+    const enc = new TextEncoder();
+    for (const [type, data] of [
+      ['image/jpeg', new Uint8Array([0xff, 0xd8, 0xff])],
+      ['image/gif', enc.encode('GIF89a')],
+      ['image/webp', enc.encode('RIFF1234WEBP')],
+      ['image/avif', enc.encode('\0\0\0\x14ftypmif1\0\0\0\0avif')],
+    ] as const) {
+      const stored = await stub.put({ uid: 'u', by: 'x', name: 'test', type, data: data.slice().buffer });
+      expect(stored).toMatchObject({ file: { type } });
+    }
+    const stored = await stub.put({ uid: 'u', by: 'x', name: 'claim', type: 'image/jpeg', data: PNG.buffer });
+    if ('error' in stored) throw new Error(stored.error);
+    expect(stored.file.type).toBe('application/octet-stream');
+    await runInDurableObject(stub, (_object, state) => {
+      state.storage.sql.exec("UPDATE files SET type = 'image/jpeg' WHERE id = ?", stored.file.id);
+    });
+    for (const meta of [true, false]) {
+      expect((await stub.get(stored.file.id, [], meta))?.file.type).toBe('application/octet-stream');
+    }
+  });
+
+  it('serves HTML, SVG and mislabeled images only as downloads', async () => {
     const a = await signup('แพรว');
     const house = await newHouse(a.cookie);
     for (const [name, type] of [
       ['page.html', 'text/html'],
       ['logo.svg', 'image/svg+xml'],
+      ['claimed.png', 'image/png'],
     ] as const) {
       const { file } = (await (await upload(house.id, a.cookie, '<script>alert(1)</script>', name, type)).json()) as {
         file: SharedFile;
@@ -94,6 +118,9 @@ describe('shared files', () => {
     expect((await upload(house.id, a.cookie, new Uint8Array(0), 'a.png')).status).toBe(400);
     expect((await upload(house.id, a.cookie, PNG, '../etc/passwd')).status).toBe(400);
     expect((await upload(house.id, a.cookie, PNG, '')).status).toBe(400);
+    for (const name of ['.', '..', 'fake\u202epng.exe', 'fake\u2066name']) {
+      expect((await upload(house.id, a.cookie, PNG, name)).status).toBe(400);
+    }
     const big = await upload(house.id, a.cookie, new Uint8Array(MAX_FILE_BYTES + 1), 'big.bin');
     expect(big.status).toBe(413);
   });
