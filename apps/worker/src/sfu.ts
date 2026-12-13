@@ -1,0 +1,332 @@
+import {
+  SFU_BATCH,
+  SFU_MIN,
+  type SfuKind,
+  type SfuMember,
+  type SfuMessage,
+  type SfuReply,
+  type SfuRequest,
+  type SfuSource,
+} from '@tangwong/protocol';
+
+type Session = { id: string; mids: string[] };
+/** Private to a single authenticated house socket. Stored with that socket across DO hibernation. */
+export interface SfuState {
+  scope: string;
+  epoch: number;
+  rev: number;
+  ready?: boolean;
+  kinds?: SfuKind[];
+  tx?: Session;
+  rx?: Session;
+  answering?: boolean;
+  lastPublish?: number;
+}
+interface Peer {
+  sid: number;
+  zone: string;
+  pair: number;
+  grp?: number;
+  call: boolean;
+  sfu?: SfuState;
+}
+type Socket = { ws: WebSocket; p: Peer };
+type Result = {
+  sessionId?: string;
+  errorCode?: string;
+  sessionDescription?: { type: string; sdp: string };
+  tracks?: { mid?: string; errorCode?: string; sessionId?: string; trackName?: string }[];
+};
+const nonce = () => 1 + (crypto.getRandomValues(new Uint32Array(1))[0]! % 2147483647);
+const unique = (a: unknown[]) => new Set(a).size === a.length;
+function check(ok: unknown): asserts ok {
+  if (!ok) throw new Error('SFU negotiation failed');
+}
+function description(r: Result, type: string) {
+  check(r.sessionDescription?.type === type && r.sessionDescription.sdp);
+  return r.sessionDescription.sdp;
+}
+// An already absent track is a successful close, never a successful publication or subscription.
+const closed = (t: { errorCode?: string }) => !t.errorCode || t.errorCode === 'close_track_error';
+function midsOf(r: Result, count: number, closing = false) {
+  check(r.tracks?.length === count);
+  const mids = r.tracks.map((t) => {
+    check((closing ? closed(t) : !t.errorCode) && t.mid && /^[a-zA-Z0-9_-]{1,8}$/.test(t.mid));
+    return t.mid;
+  });
+  check(unique(mids));
+  return mids;
+}
+
+/** Cloudflare IDs and credentials stay here. There is no general purpose proxy or client supplied session ID. */
+export class SfuRooms {
+  private pending = new Set<WebSocket>();
+  constructor(
+    private env: Env,
+    private sockets: () => Socket[],
+    private send: (ws: WebSocket, m: SfuMessage) => void,
+    private background: (p: Promise<void>) => void,
+  ) {}
+
+  get enabled() {
+    return !!(this.env.SFU_APP_ID && this.env.SFU_APP_SECRET);
+  }
+
+  private async api(path: string, body?: object): Promise<Result> {
+    const url = `https://rtc.live.cloudflare.com/v1/apps/${encodeURIComponent(this.env.SFU_APP_ID!)}/sessions/${path}`;
+    const res = await fetch(url, {
+      method: path.endsWith('new') ? 'POST' : 'PUT',
+      headers: { Authorization: `Bearer ${this.env.SFU_APP_SECRET}`, 'Content-Type': 'application/json' },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      redirect: 'manual', // workerd supports manual or follow. Reject non-2xx below without following redirects.
+      signal: AbortSignal.timeout(8000),
+    });
+    check(res.ok);
+    const data = (await res.json()) as Result;
+    check(!data.errorCode);
+    return data;
+  }
+
+  private async create(): Promise<Session> {
+    const { sessionId } = await this.api('new');
+    check(sessionId && /^[\w-]{1,64}$/.test(sessionId));
+    return { id: sessionId, mids: [] };
+  }
+
+  /** Withdraw even when a browser disappeared without sending a final offer. Never log SDP, tracks or credentials. */
+  private retire(session?: Session) {
+    if (!session?.mids.length) return;
+    const close = async () => {
+      let tracks = session.mids.map((mid) => ({ mid }));
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const r = await this.api(`${session.id}/tracks/close`, { force: true, tracks });
+          const done = new Set(r.tracks?.filter(closed).map((t) => t.mid));
+          tracks = tracks.filter((t) => !done.has(t.mid));
+          if (!tracks.length) return;
+        } catch {
+          /* retry a failed revocation once */
+        }
+      }
+      console.warn('SFU track cleanup incomplete');
+    };
+    this.background(close());
+  }
+
+  drop(s?: SfuState) {
+    this.retire(s?.tx);
+    this.retire(s?.rx);
+  }
+
+  /** Only room-wide meetings and explicit house calls. Never bridge two rooms, private talks or proximity circles. */
+  reconcile(meetings: ReadonlySet<string>) {
+    if (!this.enabled) return;
+    const all = this.sockets();
+    const scopes = all.map(({ p }) => (p.grp || p.pair ? '' : meetings.has(p.zone) ? p.zone : p.call ? 'call' : ''));
+    const counts = new Map<string, number>();
+    for (const scope of scopes) counts.set(scope, (counts.get(scope) ?? 0) + 1);
+    const changed = new Set<string>();
+    for (const [i, { p, ws }] of all.entries()) {
+      const scope = scopes[i]!;
+      const next = scope && counts.get(scope)! >= SFU_MIN ? scope : '';
+      if ((p.sfu?.scope ?? '') === next) continue;
+      if (p.sfu) {
+        changed.add(p.sfu.scope);
+        this.drop(p.sfu);
+        delete p.sfu;
+      }
+      if (next) {
+        p.sfu = { scope: next, epoch: nonce(), rev: nonce() };
+        changed.add(next);
+      } else this.send(ws, { v: 1, t: 'sfu.room', room: null });
+      ws.serializeAttachment(p);
+    }
+    for (const scope of changed) this.announce(scope);
+  }
+
+  announce(scope: string) {
+    const members: SfuMember[] = [];
+    const joining: number[] = [];
+    const all = this.sockets().filter(({ p }) => p.sfu?.scope === scope);
+    for (const { p } of all) {
+      const s = p.sfu!;
+      if (s.ready) members.push({ sid: p.sid, rev: s.rev, kinds: s.kinds ?? [] });
+      else joining.push(p.sid);
+    }
+    for (const { ws, p } of all)
+      this.send(ws, { v: 1, t: 'sfu.room', room: { scope, epoch: p.sfu!.epoch, members, joining } });
+  }
+
+  async handle(ws: WebSocket, msg: SfuRequest) {
+    const reply: SfuReply = { v: 1, t: 'sfu.result', req: msg.req, ok: false };
+    const peer = ws.deserializeAttachment() as Peer;
+    const s = peer.sfu;
+    if (!this.enabled || !s || s.epoch !== msg.epoch || this.pending.has(ws)) return this.send(ws, reply);
+    this.pending.add(ws);
+    const current = () => this.sockets().find((x) => x.ws === ws)?.p;
+    try {
+      if (msg.action.op === 'publish' && s.ready) {
+        // Stop advertising old publications before any fetch yields to a new subscriber.
+        s.ready = false;
+        ws.serializeAttachment(peer);
+        this.announce(s.scope);
+      }
+      const changed = await this.perform(s, peer.sid, msg.action, reply);
+      // A change of room, kick or reconnect can interleave with fetch. Never resurrect a stale attachment.
+      const latest = current();
+      check(latest && latest.sfu?.epoch === s.epoch);
+      latest.sfu = s;
+      ws.serializeAttachment(latest);
+      if (changed) this.announce(s.scope);
+      reply.ok = !reply.stale;
+    } catch {
+      const latest = current();
+      if (s.ready && latest?.sfu?.epoch === s.epoch && ['pull', 'trim', 'answer'].includes(msg.action.op)) {
+        // One failed subscription must not tear down this person's mic for the entire group.
+        this.retire(s.rx);
+        s.rx = undefined;
+        s.answering = false;
+        latest.sfu = s;
+        ws.serializeAttachment(latest);
+        reply.retryReceiver = true;
+      } else {
+        this.drop(s);
+        if (latest?.sfu?.epoch === s.epoch) {
+          latest.sfu = { scope: s.scope, epoch: s.epoch, rev: nonce(), lastPublish: s.lastPublish };
+          ws.serializeAttachment(latest);
+          this.announce(s.scope);
+        }
+      }
+    } finally {
+      this.pending.delete(ws);
+    }
+    this.send(
+      ws,
+      reply.ok
+        ? reply
+        : { v: 1, t: 'sfu.result', req: msg.req, ok: false, stale: reply.stale, retryReceiver: reply.retryReceiver },
+    );
+  }
+
+  /** A publisher can leave while the provider is allocating a session or preparing an offer. */
+  private sources(s: SfuState, sid: number, wanted: SfuSource[]) {
+    const peers = new Map(this.sockets().map(({ p }) => [p.sid, p.sfu]));
+    if (peers.get(sid)?.epoch !== s.epoch) return null;
+    const tracks = [];
+    for (const t of wanted) {
+      const pub = peers.get(t.sid);
+      if (
+        t.sid === sid ||
+        !pub?.ready ||
+        pub.scope !== s.scope ||
+        pub.rev !== t.rev ||
+        !pub.tx ||
+        !pub.kinds?.includes(t.kind)
+      )
+        return null;
+      tracks.push({ location: 'remote', sessionId: pub.tx.id, trackName: t.kind });
+    }
+    return tracks;
+  }
+
+  private async perform(s: SfuState, sid: number, a: SfuRequest['action'], reply: SfuReply): Promise<boolean> {
+    if (a.op === 'reset') {
+      this.drop(s);
+      const changed = !!s.ready;
+      s.tx = s.rx = undefined;
+      s.kinds = undefined;
+      s.ready = s.answering = false;
+      s.rev = nonce();
+      return changed;
+    }
+    check(!!s.answering === (a.op === 'answer'));
+    switch (a.op) {
+      case 'publish': {
+        check(!s.lastPublish || Date.now() - s.lastPublish >= 500);
+        s.lastPublish = Date.now();
+        check(unique(a.tracks.map((t) => t.kind)) && unique(a.tracks.map((t) => t.mid)));
+        this.retire(s.tx);
+        s.tx = undefined;
+        s.rev = nonce();
+        s.kinds = a.tracks.map((t) => t.kind);
+        if (a.tracks.length) {
+          s.tx = await this.create();
+          check(this.sockets().some(({ p }) => p.sid === sid && p.sfu?.epoch === s.epoch));
+          s.tx.mids = a.tracks.map((t) => t.mid);
+          const r = await this.api(`${s.tx.id}/tracks/new`, {
+            sessionDescription: { type: 'offer', sdp: a.sdp },
+            tracks: a.tracks.map(({ mid, kind }) => ({ location: 'local', mid, trackName: kind })),
+          });
+          check(midsOf(r, a.tracks.length).every((mid) => s.tx!.mids.includes(mid)));
+          reply.sdp = description(r, 'answer');
+        }
+        return false;
+      }
+      case 'ready': {
+        if (s.ready) return false;
+        s.ready = true;
+        return true;
+      }
+      case 'pull': {
+        check(s.ready && (s.rx?.mids.length ?? 0) + a.tracks.length <= SFU_BATCH);
+        check(unique(a.tracks.map((t) => `${t.sid}/${t.kind}`)));
+        const tracks = this.sources(s, sid, a.tracks);
+        if (!tracks) {
+          reply.stale = true;
+          return false;
+        }
+        if (!s.rx) {
+          s.rx = await this.create();
+          if (!this.sources(s, sid, a.tracks)) {
+            reply.stale = true;
+            return false;
+          }
+        }
+        const r = await this.api(`${s.rx.id}/tracks/new`, { tracks });
+        // Even a partial allocation must be included in cleanup if negotiation fails.
+        for (const t of r.tracks ?? []) if (t.mid && !t.errorCode) s.rx.mids.push(t.mid);
+        check(unique(s.rx.mids) && this.sources(s, sid, a.tracks));
+        const mids = midsOf(r, tracks.length);
+        // A multi-track result can arrive in a different order. Never attach another person's audio to a tile.
+        const bySource = new Map<string, string>();
+        for (const [i, t] of r.tracks!.entries()) {
+          if (tracks.length === 1) {
+            check(!t.sessionId || t.sessionId === tracks[0]!.sessionId);
+            check(!t.trackName || t.trackName === tracks[0]!.trackName);
+          } else {
+            check(t.sessionId && t.trackName);
+            bySource.set(`${t.sessionId}/${t.trackName}`, mids[i]!);
+          }
+        }
+        reply.mids =
+          tracks.length === 1
+            ? mids
+            : tracks.map((t) => {
+                const mid = bySource.get(`${t.sessionId}/${t.trackName}`);
+                check(mid);
+                return mid;
+              });
+        reply.sdp = description(r, 'offer');
+        s.answering = true;
+        return false;
+      }
+      case 'answer':
+        check(s.rx);
+        await this.api(`${s.rx.id}/renegotiate`, { sessionDescription: { type: 'answer', sdp: a.sdp } });
+        s.answering = false;
+        return false;
+      case 'trim': {
+        check(s.rx && unique(a.mids) && a.mids.every((mid) => s.rx!.mids.includes(mid)));
+        const r = await this.api(`${s.rx.id}/tracks/close`, {
+          force: false,
+          tracks: a.mids.map((mid) => ({ mid })),
+          sessionDescription: { type: 'offer', sdp: a.sdp },
+        });
+        check(midsOf(r, a.mids.length, true).every((mid) => a.mids.includes(mid)));
+        s.rx.mids = s.rx.mids.filter((mid) => !a.mids.includes(mid));
+        reply.sdp = description(r, 'answer');
+        return false;
+      }
+    }
+  }
+}

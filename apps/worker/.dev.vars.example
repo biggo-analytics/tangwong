@@ -6,6 +6,9 @@ ALLOWED_ORIGINS=http://localhost:5173
 # Optional: Cloudflare Realtime TURN for strict networks
 # TURN_KEY_ID=
 # TURN_KEY_API_TOKEN=
+# Optional: Cloudflare Realtime SFU for large house calls and meetings (a separate SFU app, not TURN)
+# SFU_APP_ID=
+# SFU_APP_SECRET=
 # Optional: sign in with Google (OAuth client "Web application"; redirect URI <origin>/api/auth/google/callback)
 # GOOGLE_CLIENT_ID=
 # GOOGLE_CLIENT_SECRET=

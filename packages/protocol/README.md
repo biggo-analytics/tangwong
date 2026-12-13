@@ -51,6 +51,19 @@ Every JSON message carries `v: 1`. The schemas accept only `v` equal to `PROTOCO
 Messages from the server to the client are TypeScript types only. The web client does not validate them at run
 time. It handles the types it knows and ignores the rest.
 
+### Optional house capabilities
+
+- `src/sfu.ts` defines `sfu`, `sfu.room` and `sfu.result` in v1. A socket in an eligible call may send a larger
+  negotiation frame (up to `SFU_FRAME`, 256 KiB). The compact JSON prefix must start with `{"v":1,"t":"sfu",`.
+  The server checks the parsed type, current room epoch and requested source revisions. Provider credentials
+  and session IDs stay on the server. The optional `joining` list lets clients defer new mesh offers briefly.
+  Only ready publications in `members` are available for subscription. Old browsers can ignore the invitation and continue using mesh.
+- With `?batch=1` on the house socket a server may send opcode 10 followed by 2–49 complete eight-byte movement
+  relays, in order. Single relays stay valid. A busy house collects nearby movements for up to one 24 ms timer
+  per burst. Browsers without this parameter always receive individual relays. Clients still send six-byte moves.
+- The optional house theme defaults to `classic`. The owner sets one of `HOUSE_THEMES` through
+  `PATCH /api/houses/:id/theme`. A missing theme on an older house must remain readable.
+
 ## Adding a message without breaking old clients
 
 TangWong is a PWA, and every merge to `main` deploys. People keep the app open for hours, so an old client often talks

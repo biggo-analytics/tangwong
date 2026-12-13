@@ -162,6 +162,47 @@ E2E_MAP=v2 pnpm e2e                              # every house in this run uses 
 4. If a test fails only on WebKit in CI, the cause is often timing. Use assertions that wait by themselves, such as
    `toContainText`, instead of fixed waits (see [`games/testing.en.md`](games/testing.en.md)).
 
+## Large calls, house themes, load and phones
+
+Run these checks from the root with the browsers and art installed. Run each browser command separately.
+
+```bash
+pnpm e2e e2e/house-theme.spec.ts e2e/mobile-network.spec.ts
+pnpm e2e e2e/sfu.spec.ts --project=chrome
+pnpm e2e:sfu
+pnpm load:test
+```
+
+- The theme tests cover owner permissions, immediate updates for other members, reloads and phone layout.
+- The single-browser SFU test exchanges real WebRTC media with two loopback peers and replaces the signalling service.
+  `pnpm e2e:sfu` exercises the full Worker and nine independent Chrome profiles with fake microphones. It reserves
+  `E2E_PORT` and the following port (8788 and 8789 by default). A test-only entry point redirects the provider
+  requests to a local Chrome peer. The test checks eight incoming voices per browser, one outgoing microphone,
+  camera and screen sharing changes, and the transition back to direct audio at eight users. No Realtime account is needed.
+  The fixture re-encodes video for each viewer, so its outgoing test copies are downscaled to limit local CPU use.
+  This checks that recipients decode video and receive audio on all 72 paths. It does not measure picture quality
+  or the throughput of the Cloudflare service.
+- [Load tests](load-test.en.md) measure end-to-end delivery of chat and position updates on local WebSockets.
+  [Phone tests](mobile-qa.en.md) distinguish browser emulation from physical devices and independent networks.
+
+### Local verification on 2026-12-13
+
+The development checkout based on `2623f4a` was tested on macOS. All 13 packages passed without the Turbo cache (1,616 Vitest cases and 4 PWA checks). The separate load harness passed 7 checks. The [200-user run](load-test.en.md) covered chat and movement in four houses. The earlier concurrent attempts and the passing separate run are listed there.
+
+The first full Playwright run passed 270 of 286 cases, with 4 failures and 12 skips. The two interrupted Chrome pose cases, a WebKit shared-tab resize and the mobile person card passed on targeted runs. The two WebKit interactions also passed three further runs each. Enabling map v2 exercised ten conditional cases. The locked side-door case passed on both engines after the test aligned the avatar with the doorway. Across these runs 284 distinct project cases passed. Two WebKit entries use Chrome-specific tooling for Push and SFU loopback and were skipped. Only the affected scenarios were rerun after fixes.
+
+The separate `pnpm e2e:sfu --repeat-each=2` run passed twice with nine Chrome profiles, including camera, shared screen, direct audio after one departure and zero media tracks left on the test service after teardown. This local fixture does not test the Cloudflare service, real devices, independent internet connections or mobile network switching.
+
+### Acceptance with a live SFU
+
+Use a disposable house and an isolated test app as described in [deployment](DEPLOY.en.md). With nine distinct
+participants in the house call, open `?voicecheck=1` and check for eight rows with `SFU connected` and increasing
+audio bytes for active speakers. Repeat inside a room-wide meeting. Check mute, camera, screen sharing, pinning,
+private talks, denied room entry, removal and rejoining. A person outside the call must receive no SFU tracks.
+Drop to eight and confirm two-way mesh audio resumes. Test a connection loss and recovery on two separate networks.
+Record the build, anonymized counts, durations, device types and pass/fail results. Never save credentials, SDP,
+network addresses or call recordings. Local runs cannot establish service latency or actual mobile audio quality.
+
 ## Smoke test
 
 [`scripts/smoke.mjs`](../scripts/smoke.mjs) checks a deployed site, production or a preview. It sends GET requests

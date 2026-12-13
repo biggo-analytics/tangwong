@@ -7,9 +7,20 @@ import { me } from '../lib/store';
 import { ensurePerson } from '../world/people';
 import { Icon, Portrait, Video } from './common';
 import { useFullscreen } from './fullscreen';
-import { ShareView } from './ShareView';
+import { observeShareSize, ShareView } from './ShareView';
 
 export { Video };
+
+export function CallRoute({ mesh }: { mesh: Mesh }) {
+  const mode = mesh.sfu.status.value;
+  if (mode === 'off') return null;
+  return (
+    <span role="status">
+      {' '}
+      · {mode === 'active' ? 'คอลกลุ่มใหญ่ (SFU)' : mode === 'fallback' ? 'ต่อโดยตรงชั่วคราว' : 'กำลังต่อคอลกลุ่มใหญ่'}
+    </span>
+  );
+}
 
 /** How far the share picture lifts the camera box (its height plus a gap), so the two stack and never overlap. */
 const shareLift = signal(0);
@@ -48,6 +59,7 @@ export function CallOverlay(props: {
           <span>
             {inCall.length + 1} คนในคอล · {String(Math.floor(secs / 60)).padStart(2, '0')}:
             {String(secs % 60).padStart(2, '0')}
+            <CallRoute mesh={mesh} />
           </span>
         </div>
         <span class="norec">ไม่มีการบันทึกเสียงหรือภาพ</span>
@@ -177,10 +189,9 @@ export function ScreenStage({
       shareLift.value = el.offsetHeight + 8;
     };
     measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
+    const stopObserving = observeShareSize(measure, el);
     return () => {
-      ro.disconnect();
+      stopObserving();
       shareLift.value = 0;
     };
   }, [lifted]);

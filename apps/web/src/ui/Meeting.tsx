@@ -27,7 +27,7 @@ import { clock, storeGet, storeSet, until } from '../lib/util';
 import { EMOJI } from '../world/engine';
 import { ensurePerson } from '../world/people';
 import { type Pen, PenTools, useSketch } from './Board';
-import { Video } from './Call';
+import { CallRoute, Video } from './Call';
 import { ConfirmButton, Icon, Portrait } from './common';
 import { ShareView } from './ShareView';
 
@@ -149,7 +149,8 @@ export function MeetCard({
         </button>
       </div>
       <div class="prow-d">
-        {st ? 'กำลังสแตนด์อัป' : inside.length ? 'มีคนประชุม' : 'ว่าง'} · {inside.length}/{MEET_SEATS}
+        {st ? 'กำลังสแตนด์อัป' : inside.length ? 'มีคนประชุม' : 'ว่าง'} ·{' '}
+        {inside.length > MEET_SEATS ? `${inside.length} คน` : `${inside.length}/${MEET_SEATS}`}
       </div>
       {locked && (
         <p class="mc-lock" data-meet-locked="1" data-meet-zone={zone}>
@@ -234,6 +235,10 @@ export function MeetingRoom(props: {
   const meet = house.viewOf(house.meetAt.value);
   const [stage, setStage] = useState<Stage>('video');
   const [pinned, setPinned] = useState<number | null>(null);
+  useEffect(() => {
+    mesh.sfu.pin(pinned);
+    return () => mesh.sfu.pin(null);
+  }, [mesh, pinned]);
   const [screenOf, setScreenOf] = useState<number | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [reactions, setReactions] = useState<Reaction[]>([]);
@@ -341,6 +346,7 @@ export function MeetingRoom(props: {
           <span>
             {meet?.locked && 'ล็อกอยู่ · '}
             {inRoom.length + 1} คนในห้อง · {mmss(secs)}
+            <CallRoute mesh={mesh} />
             {hands.length > 0 && ` · ยกมือ ${hands.length}`}
           </span>
         </div>

@@ -2,6 +2,7 @@ import { meetApply, meetInitial, meetView } from '@tangwong/meeting';
 import {
   decodeTable,
   encodeEmoteRelay,
+  encodeMoveBatch,
   encodePenRelay,
   encodeRelay,
   encodeThrowRelay,
@@ -300,7 +301,7 @@ describe('HouseSession', () => {
     const h = new HouseSession('abcdefghij', 'me');
     h.connect();
     const ws = FakeWebSocket.instances[0]!;
-    expect(ws.url).toMatch(/\/api\/houses\/abcdefghij\/ws\?tab=[A-Za-z0-9_-]+&bin=1$/);
+    expect(ws.url).toMatch(/\/api\/houses\/abcdefghij\/ws\?tab=[A-Za-z0-9_-]+&bin=1&batch=1$/);
     ws.open();
     ws.receive(welcome);
     expect(h.status.value).toBe('open');
@@ -315,6 +316,8 @@ describe('HouseSession', () => {
     const frame = encodeRelay(2, { x: 300, y: 250, dir: 'left' });
     ws.receive(frame.buffer.slice(frame.byteOffset, frame.byteOffset + frame.byteLength));
     expect(h.ents.get(2)).toMatchObject({ tx: 300, ty: 250, dir: 'left', x: 100 });
+    ws.receive(encodeMoveBatch([frame, encodeRelay(3, { x: -10, y: 13, dir: 'up' })]).buffer);
+    expect(h.ents.get(3)).toMatchObject({ tx: -10, ty: 13, dir: 'up', x: 100 });
 
     ws.receive({
       v: 1,
