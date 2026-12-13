@@ -14,9 +14,8 @@ The full guide is [`CONTRIBUTING.en.md`](../CONTRIBUTING.en.md), and the guide f
 
 **Two rules shape every step**
 
-1. `main` changes in one way only: through a pull request (PR) that a code owner approved, that passed the checks
-   `check`, `e2e` and `dependency-review`, and that went through the merge queue. Nobody can push to `main` directly,
-   maintainers included.
+1. All changes to `main` require a pull request (PR). Nobody can push directly. The normal process requires code owner
+   approval, passing `check`, `e2e` and `dependency-review`, and the merge queue. See step 8 for exceptions.
 2. **Every merge deploys to production automatically.** Anything you merge must be ready for real users.
 
 ---
@@ -122,6 +121,10 @@ gh pr create                                       # or open it on the GitHub we
 A maintainer presses **Merge when ready**. The PR joins the merge queue, which runs `check` and `e2e` again on the
 latest `main` and squash-merges one PR at a time once they pass. If the PR drops out of the queue because it conflicts
 with another PR, fix it and add it to the queue again. The PR branch is deleted automatically.
+
+On `github.com/biggo-analytics/tangwong`, `chaiyaphum` may manually merge any PR into `main`, including their own,
+without a reviewer or the queue. This grants no self-approval and does not schedule an automatic merge. Wait for CI to pass.
+See the [maintainer guide](MAINTAINING.en.md#merging-a-pr-with-bypass) for the CI repair exception and the existing rules for other admins.
 
 Release notes are grouped by the labels that come from the branch name (`feat/`, `fix/`, `docs/`), so name your branch
 that way. On a pull request from a fork, a maintainer adds the label.

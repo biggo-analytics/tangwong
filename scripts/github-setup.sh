@@ -12,6 +12,19 @@ ACTIONS_APP_ID=15368 # GitHub Actions, the app that reports the "check", "e2e" a
 
 step() { printf '\n→ %s\n' "$1"; }
 
+# A ruleset update replaces its bypass list. Keep the admin role on every installation.
+bypass_actors='{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "pull_request"}'
+target="$(printf '%s/%s' "${GH_HOST:-github.com}" "$REPO" | tr '[:upper:]' '[:lower:]')"
+if [[ "$target" == github.com/biggo-analytics/tangwong ]]; then
+  # Pin both GitHub IDs so a reused repository name or login cannot inherit this exception.
+  if [[ "$(gh api "repos/$REPO" --jq '.id')" != 1490779842 ]]; then
+    echo "Could not verify the TangWong repository ID. No settings changed." >&2
+    exit 1
+  fi
+  # chaiyaphum may bypass the rules only when merging a pull request.
+  bypass_actors+=', {"actor_id": 2750978, "actor_type": "User", "bypass_mode": "pull_request"}'
+fi
+
 step "Repository page: default branch main (the ruleset and the production environment follow it), description, website and topics; Discussions on; no wiki (documentation lives in docs/)"
 gh api -X PATCH "repos/$REPO" --silent -f default_branch=main \
   -f description="ตั้งวง (TangWong) – pixel-art virtual house for friends: cards, voice, video, chat. Cloudflare Workers + Durable Objects." \
@@ -51,7 +64,7 @@ ruleset="$(
   "target": "branch",
   "enforcement": "active",
   "conditions": { "ref_name": { "include": ["~DEFAULT_BRANCH"], "exclude": [] } },
-  "bypass_actors": [{ "actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "pull_request" }],
+  "bypass_actors": [$bypass_actors],
   "rules": [
     { "type": "deletion" },
     { "type": "non_fast_forward" },

@@ -237,7 +237,7 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 
 - Every merge to `main` deploys automatically (ADR 0017). The `main` ruleset requires a pull request approved by a code
   owner, the checks `check`, `e2e` and `dependency-review`, and the merge queue. Force pushes and deletion are blocked.
-  Admins may bypass the rules only inside a pull request.
+  The [merge exceptions](docs/MAINTAINING.en.md#merging-a-pr-with-bypass) for admins and the designated account apply only inside pull requests.
 - Workflow tokens are read-only by default. Third-party actions are pinned to a commit SHA. Production deploys only from
   `main` (environment `production`).
 - Pull requests from forks receive no secrets (neither the Cloudflare token nor the art deploy key), and no workflow
@@ -408,7 +408,7 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 
 ### Pipeline (CI/CD)
 
-- merge เข้า `main` แล้ว deploy อัตโนมัติ (ADR 0017) ruleset ของ `main` บังคับ pull request ที่ code owner อนุมัติ check `check`, `e2e` และ `dependency-review` และ merge queue ห้าม force push และห้ามลบ branch admin ข้ามกฎได้เฉพาะภายใน pull request
+- merge เข้า `main` แล้ว deploy อัตโนมัติ (ADR 0017) ruleset ของ `main` บังคับ pull request ที่ code owner อนุมัติ check `check`, `e2e` และ `dependency-review` และ merge queue ห้าม force push และห้ามลบ branch [ข้อยกเว้น](docs/MAINTAINING.md#การ-merge-pr-โดยข้ามกฎ) สำหรับ admin และบัญชีที่ระบุมีผลเฉพาะการ merge ผ่าน pull request
 - token ของ workflow อ่านอย่างเดียวเป็นค่าเริ่มต้น action ของผู้อื่นปักไว้ที่ commit SHA และ deploy production ได้จาก `main` เท่านั้น (environment `production`)
 - pull request จาก fork ไม่ได้รับ secret (ทั้ง token ของ Cloudflare และ deploy key ของภาพ) และไม่มี workflow ใดใช้ `pull_request_target` โดย `label.yml` รันด้วย `pull_request` และติด label ให้เฉพาะ pull request จาก branch ใน repository นี้ (ADR 0018)
 - preview มี Durable Objects ของตนเอง และใช้ `SESSION_SECRET` คนละค่ากับ production

@@ -250,7 +250,7 @@ The jobs are defined in [`.github/workflows/ci.yml`](.github/workflows/ci.yml),
 
 ## 6. Review
 
-- A PR needs at least 1 approval from a code owner listed in [`.github/CODEOWNERS`](.github/CODEOWNERS), the required
+- By default a PR needs at least 1 approval from a code owner listed in [`.github/CODEOWNERS`](.github/CODEOWNERS), the required
   checks must pass, and every review thread must be resolved.
 - Answer every comment, either by making the change or by explaining your reasoning. After you fix something, resolve
   the thread or let the reviewer resolve it.
