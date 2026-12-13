@@ -62,7 +62,7 @@ function stub() {
   let i = 0;
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
     const path = String(url);
-    expect(path).toMatch(/^https:\/\/rtc.live.cloudflare.com\/v1\/apps\/local\/sessions\//);
+    expect(path.startsWith('https://rtc.live.cloudflare.com/v1/apps/local/sessions/')).toBe(true);
     expect(new Headers(init?.headers).has('authorization')).toBe(true);
     expect(init?.method).toBe(path.endsWith('/new') ? 'POST' : 'PUT');
     expect(init?.redirect).toBe('manual');
@@ -86,6 +86,14 @@ const pub: SfuRequest['action'] = {
   ],
 };
 const pull = (rev: number, sid = 1): SfuRequest['action'] => ({ op: 'pull', tracks: [{ kind: 'mic', sid, rev }] });
+
+it('rejects zero and accepts both endpoints of the SFU key range', () => {
+  vi.spyOn(crypto, 'getRandomValues')
+    .mockReturnValueOnce(new Uint32Array([0]))
+    .mockReturnValueOnce(new Uint32Array([0xffff_ffff]))
+    .mockReturnValueOnce(new Uint32Array([2]));
+  expect(setup().a.p.sfu).toMatchObject({ epoch: 2_147_483_647, rev: 1 });
+});
 
 it('does not offer the service in small calls, with partial configuration or to members of a private conversation', async () => {
   expect(setup(8).a.msgs).toHaveLength(0);

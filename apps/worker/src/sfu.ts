@@ -37,7 +37,15 @@ type Result = {
   sessionDescription?: { type: string; sdp: string };
   tracks?: { mid?: string; errorCode?: string; sessionId?: string; trackName?: string }[];
 };
-const nonce = () => 1 + (crypto.getRandomValues(new Uint32Array(1))[0]! % 2147483647);
+/** Draw 31 uniform bits and reject zero, which the protocol reserves. */
+function nonce() {
+  const word = new Uint32Array(1);
+  let key: number;
+  do {
+    key = crypto.getRandomValues(word)[0]! >>> 1;
+  } while (key === 0);
+  return key;
+}
 const unique = (a: unknown[]) => new Set(a).size === a.length;
 function check(ok: unknown): asserts ok {
   if (!ok) throw new Error('SFU negotiation failed');
