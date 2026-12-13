@@ -22,8 +22,10 @@ import {
   encodePen,
   encodeThrow,
   HIST_PAGE,
+  type HouseBadge,
   type HouseEvent,
   type HouseInfo,
+  type HouseJournal,
   isMeetRoomZone,
   type Layout,
   type LoanNotice,
@@ -264,6 +266,9 @@ export class HouseSession {
   /** The house's roles, and the ids of the roles each member holds (members with none are left out). */
   readonly roleDefs = signal<RoleDef[]>([]);
   readonly memberRoles = signal<Record<string, string[]>>({});
+  /** Absent on older houses. Other people's private journals are never on this socket. */
+  readonly journal = signal<HouseJournal | undefined>(undefined);
+  readonly memberBadges = signal<Record<string, HouseBadge>>({});
   /** What this person (or another) may do: the owner everything, a member what their roles add up to. Reads signals, so a render that asks follows changes. */
   permsOf(uid: string): ReadonlySet<Perm> {
     if (uid === this.house.value?.owner || (uid === this.uid && this.role.value === 'owner')) return ALL_PERMS;
@@ -839,6 +844,8 @@ export class HouseSession {
           this.decor.value = m.decor ?? [];
           this.roleDefs.value = m.roleDefs ?? [];
           this.memberRoles.value = m.memberRoles ?? {};
+          this.journal.value = m.journal;
+          this.memberBadges.value = m.memberBadges ?? {};
           this.layout.value = m.layout ?? EMPTY_LAYOUT;
           this.map.value = mapOf(m.map ?? m.layout?.map);
           this.passes.value = new Map();
@@ -914,6 +921,20 @@ export class HouseSession {
           (a, b) => a.id - b.id,
         );
         return;
+      case 'journal': {
+        const previous = this.journal.value;
+        this.journal.value = m.journal;
+        if (m.notice === 'sent') toast('ส่งคำขอบคุณแล้ว');
+        if (m.notice === 'received') this.notify('มีเพื่อนส่งคำขอบคุณให้คุณวันนี้');
+        if (Object.keys(m.journal.earned ?? {}).length > Object.keys(previous?.earned ?? {}).length)
+          this.notify('มีเข็มกลัดใหม่ในสมุดประจำบ้าน');
+        return;
+      }
+      case 'journal.pin': {
+        const { [m.uid]: _old, ...rest } = this.memberBadges.value;
+        this.memberBadges.value = m.badge ? { ...rest, [m.uid]: m.badge } : rest;
+        return;
+      }
       case 'roledefs':
         this.roleDefs.value = m.roles;
         return;
@@ -1289,6 +1310,8 @@ export class HouseSession {
       case 'purge': {
         // a member left and erased their data: drop it from this screen too
         const gone = m.uid;
+        const { [gone]: _badge, ...badges } = this.memberBadges.value;
+        this.memberBadges.value = badges;
         this.chat.value = this.chat.value.filter((c) => c.uid !== gone);
         this.roomChat.value = Object.fromEntries(
           Object.entries(this.roomChat.value).map(([k, v]) => [k, v.filter((c) => c.uid !== gone)]),

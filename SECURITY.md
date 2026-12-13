@@ -194,6 +194,11 @@ According to the code:
 
 - **Profile**: display name, character look and a random user id, in the cookie and in the member list of each house
   you join.
+- **House journal**. Per member and house, SpaceDO stores counts and latest Bangkok calendar days for participation,
+  notes, songs, shared games and thanks received, the last day thanks were sent, badge award days and one optional
+  displayed badge. Membership age uses the existing join date. Only the selected badge is shared with other members.
+  No journal entry contains message text, time online or a sender-recipient pair. Leaving, removal and house deletion
+  clear the journal and displayed badge. The recipient's aggregate count stays with them.
 - **House content**: house, room and thread chat; private messages between two members; reactions, pins, saved
   messages and read markers; links found in messages; notes (latest 60); whiteboard strokes (latest 800); meeting room
   data (stand-up updates, summaries, agenda, tasks, meeting chat and the meeting whiteboard); events and replies
@@ -226,7 +231,7 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
   `PRIVACY_CONTACT`.
 - A member can leave and erase their data in a house ("ออกและลบข้อมูลของฉัน", `POST /api/houses/:id/forget-me`). This
   deletes their chat, private messages (both sides), reactions, saved items, notes, events and replies, meeting chat,
-  files, league statistics, data at game tables, push subscriptions and pending notifications. Furniture and songs
+  files, house journal, displayed badge, league statistics, data at game tables, push subscriptions and pending notifications. Furniture and songs
   they added stay but no longer name them. An owner must hand over or delete the house first.
 - A person can delete their account (`POST /api/me/delete`), which deletes every linked sign-in and the saved profile
   and signs them out.
@@ -384,6 +389,7 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 หน้า `/privacy` (`apps/web/src/ui/Privacy.tsx`) เป็นประกาศสำหรับผู้ใช้ และ ADR 0012 บันทึกการตัดสินใจ ตามโค้ดปัจจุบัน ระบบเก็บข้อมูลดังนี้
 
 - **โปรไฟล์**: ชื่อที่แสดง หน้าตาตัวละคร และรหัสผู้ใช้แบบสุ่ม ในคุกกี้ และในรายชื่อสมาชิกของทุกบ้านที่เข้าร่วม
+- **สมุดประจำบ้าน** SpaceDO เก็บจำนวนวันและวันล่าสุดตามเวลาไทยที่สมาชิกแต่ละคนร่วมกิจกรรม ฝากโน้ต เพิ่มเพลง เล่นกับเพื่อน และได้รับคำขอบคุณ รวมถึงวันล่าสุดที่ส่งคำขอบคุณ วันที่ได้เข็มกลัด และเข็มกลัดที่เลือกติดได้หนึ่งอัน ใช้วันที่เข้าบ้านเดิมคำนวณวันครบรอบ เพื่อนเห็นเฉพาะเข็มกลัดที่เลือกติด สมุดไม่บันทึกเนื้อหา เวลาออนไลน์ หรือคู่ผู้ส่งและผู้รับคำขอบคุณ ลบสมุดและเข็มกลัดเมื่อออกจากบ้าน ถูกเชิญออก หรือลบบ้าน จำนวนวันที่เพื่อนเคยได้รับคำขอบคุณยังอยู่กับผู้รับ
 - **เนื้อหาในบ้าน**: แชทของบ้าน ห้อง และเธรด, ข้อความส่วนตัวระหว่างสมาชิกสองคน, reaction, การปักหมุด, ข้อความที่บันทึกไว้ และตำแหน่งที่อ่านถึง, ลิงก์ที่พบในข้อความ, โน้ต (60 รายการล่าสุด), เส้นบนไวท์บอร์ด (800 เส้นล่าสุด), ข้อมูลห้องประชุม (อัปเดต stand-up สรุป วาระ งาน แชท และไวท์บอร์ดของห้องประชุม), นัดและการตอบนัด (ลบหลังเวลานัด 7 วัน), คิวเพลงพร้อมชื่อผู้เพิ่ม, ผังบ้านและของแต่งบ้าน แชทและข้อความส่วนตัวไม่ถูกลบตามอายุ แต่จะคงอยู่จนกว่าผู้เขียนจะลบข้อมูลของตน ห้องถูกลบ หรือบ้านถูกลบ
 - **ชิป**: บัญชีชิป รายการยืม ผลแต่ละตา (200 ตาล่าสุดต่อโต๊ะ) และสรุปรายวัน (60 วัน)
 - **ไฟล์**: จนกว่าสมาชิกจะลบ หรือบ้านถูกลบ
@@ -402,7 +408,7 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 **PDPA (พระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล)**
 
 - หน้า `/privacy` แจ้งรายละเอียดตามมาตรา 23 ช่องทางติดต่อเรื่องข้อมูลส่วนบุคคลตั้งด้วย secret `PRIVACY_CONTACT`
-- สมาชิกเลือก "ออกและลบข้อมูลของฉัน" ได้เอง (`POST /api/houses/:id/forget-me`) ซึ่งลบแชท ข้อความส่วนตัว (ทั้งสองฝ่าย) reaction รายการที่บันทึกไว้ โน้ต นัดและการตอบนัด แชทห้องประชุม ไฟล์ สถิติในลีก ข้อมูลที่โต๊ะเกม push subscription และการแจ้งเตือนที่รอส่ง ของแต่งบ้านและเพลงที่บุคคลนั้นเพิ่มยังคงอยู่ แต่ไม่ระบุชื่อแล้ว เจ้าของบ้านต้องโอนบ้านหรือลบบ้านก่อน
+- สมาชิกเลือก "ออกและลบข้อมูลของฉัน" ได้เอง (`POST /api/houses/:id/forget-me`) ซึ่งลบแชท ข้อความส่วนตัว (ทั้งสองฝ่าย) reaction รายการที่บันทึกไว้ โน้ต นัดและการตอบนัด แชทห้องประชุม ไฟล์ สมุดประจำบ้าน เข็มกลัดที่ติดไว้ สถิติในลีก ข้อมูลที่โต๊ะเกม push subscription และการแจ้งเตือนที่รอส่ง ของแต่งบ้านและเพลงที่บุคคลนั้นเพิ่มยังคงอยู่ แต่ไม่ระบุชื่อแล้ว เจ้าของบ้านต้องโอนบ้านหรือลบบ้านก่อน
 - ผู้ใช้ลบบัญชีของตนได้เอง (`POST /api/me/delete`) ซึ่งลบการเข้าสู่ระบบที่ผูกไว้ทั้งหมดและโปรไฟล์ที่บันทึก แล้วออกจากระบบ
 - ผู้ดูแลระบบลบข้อมูลให้ผู้ที่เข้าบ้านไม่ได้แล้วได้ เช่น ผู้ที่ถูกเชิญออก (PDPA มาตรา 33) รายละเอียดอยู่ใน ADR 0012
 

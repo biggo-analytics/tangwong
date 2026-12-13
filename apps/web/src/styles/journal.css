@@ -1,0 +1,327 @@
+/* A personal, per-house journal. Only the selected pin is also worn in the roster. */
+.journal-rail {
+  display: grid;
+  position: relative;
+  border-radius: 12px;
+}
+.journal-rail .pxi {
+  width: 19px;
+  height: 19px;
+  position: absolute;
+  bottom: -4px;
+  right: -4px;
+  background: var(--card);
+  border-radius: 50%;
+  padding: 2px;
+  stroke: var(--ink);
+  fill: var(--turmeric);
+}
+.journal {
+  padding: 10px 20px max(18px, env(safe-area-inset-bottom));
+  min-width: 0;
+}
+.journal-cover {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(110deg, #28264e, #454a95 62%, #7066af);
+  color: #fff;
+  padding: 18px;
+  border-radius: 16px;
+}
+.journal-scene {
+  position: absolute;
+  width: 36%;
+  max-height: 100%;
+  bottom: 0;
+  right: 0;
+  z-index: -1;
+}
+.journal-profile,
+.journal-meter p,
+.journal-shared,
+.journal-footer,
+.journal-members,
+.journal-history li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.journal-profile,
+.journal-meter {
+  width: 65%;
+}
+.journal-profile .por {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  border: 2px solid #f9edca;
+}
+.journal-profile div {
+  min-width: 0;
+}
+.journal-profile p {
+  font-size: 13px;
+  color: #e3e5ff;
+  overflow-wrap: anywhere;
+}
+.journal-profile h3 {
+  font: 500 22px / 1.35 var(--f-display);
+}
+.journal-profile h3 span {
+  color: #ffdc78;
+}
+.journal-meter {
+  margin-top: 14px;
+}
+.journal-meter p {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  font-size: 13px;
+}
+.journal-meter progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 4px;
+  border: 0;
+  appearance: none;
+  overflow: hidden;
+  background: #1f244e;
+  color: #ffda72;
+}
+.journal-meter progress::-webkit-progress-bar {
+  background: #1f244e;
+}
+.journal-meter progress::-webkit-progress-value {
+  background: #ffda72;
+}
+.journal-meter progress::-moz-progress-bar {
+  background: #ffda72;
+}
+.journal-guide {
+  padding: 10px 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.journal-guide summary {
+  cursor: pointer;
+  width: fit-content;
+  color: var(--accent);
+  font-weight: 600;
+  padding-block: 2px;
+}
+.journal-guide p {
+  margin-top: 6px;
+  line-height: 1.6;
+}
+.journal-kind {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  background: var(--peach);
+  font-weight: 600;
+  border-radius: 10px;
+}
+.journal-kind .pxi {
+  width: 20px;
+  height: 20px;
+}
+.journal-choice {
+  border: 0;
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--line);
+}
+.journal-choice button {
+  padding: 8px 0;
+  color: var(--ink-2);
+  border-radius: 9px;
+  font-weight: 600;
+}
+.journal-choice [aria-pressed="true"] {
+  background: var(--card);
+  color: var(--accent);
+  box-shadow: var(--shadow-sm);
+}
+.journal-shared {
+  color: var(--ink-2);
+  min-height: 44px;
+  gap: 4px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  padding-block: 8px;
+}
+.journal-worn,
+.pinfo .journal-worn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.journal-worn .journal-pin {
+  width: 22px;
+  height: 24px;
+}
+.journal-shelf,
+.journal-history {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.journal-shelf {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.journal-shelf li {
+  display: flex;
+  align-items: center;
+  text-align: center;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 10px 6px;
+  background: var(--card);
+}
+.journal-shelf .worn {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.journal-shelf .journal-pin {
+  width: 49px;
+  height: 56px;
+  margin-bottom: 3px;
+}
+.journal-shelf .locked {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--ink-2) 40%, var(--card));
+  background: var(--card-2);
+}
+.journal-shelf .locked .journal-pin {
+  filter: grayscale(0.75);
+  opacity: 0.55;
+}
+.journal-shelf strong {
+  font-size: 15px;
+}
+.journal-shelf small,
+.journal-history p,
+.journal-history time,
+.journal-footer p,
+.journal-members span {
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.journal-shelf small {
+  margin: 2px 0 8px;
+}
+.journal-shelf li > span,
+.journal-shelf li > button {
+  margin-top: auto;
+  min-height: 34px;
+}
+.journal-shelf li > span {
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+.journal-history {
+  background: var(--card);
+  border-radius: 14px;
+  margin-top: 12px;
+  padding: 0 14px;
+}
+.journal-history li {
+  padding: 12px 0;
+}
+.journal-history li + li {
+  border-top: 1px solid var(--line);
+}
+.journal-history .journal-pin,
+.journal-history .pxi {
+  width: 35px;
+  height: 40px;
+  flex: none;
+}
+.journal-history .pxi {
+  color: var(--accent);
+  padding: 4px;
+}
+.journal-history time {
+  margin-left: auto;
+  flex: none;
+}
+.journal-footer,
+.journal-members {
+  justify-content: space-between;
+  margin-top: 12px;
+}
+.journal-footer .btn,
+.journal-members .btn {
+  flex: none;
+}
+.journal-members {
+  flex-wrap: wrap;
+  margin-inline: 20px;
+  gap: 6px;
+}
+.journal-members .btn,
+.journal-thank.btn {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: none;
+}
+@media (max-width: 660px) {
+  .journal {
+    padding-inline: 14px;
+  }
+  .journal-cover {
+    padding: 14px;
+  }
+  .journal-profile {
+    width: 100%;
+  }
+  .journal-profile h3 {
+    font-size: 19px;
+  }
+  .journal-profile .por {
+    width: 44px;
+    height: 44px;
+  }
+  .journal-meter {
+    margin-top: 10px;
+  }
+  .journal-meter p {
+    font-size: 12px;
+  }
+  .journal-shelf {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .journal-shelf .journal-pin {
+    width: 42px;
+    height: 48px;
+  }
+  .journal-shelf li {
+    padding-block: 8px;
+  }
+  .journal-shelf li > button,
+  .journal-members .btn,
+  .journal-thank.btn {
+    min-height: 40px;
+  }
+}
