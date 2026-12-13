@@ -34,9 +34,9 @@ access is therefore given only to people who are trusted to deploy to production
 
 ### How decisions are made
 
-- **Changes to the code and documentation** are proposed and decided in pull requests. A pull request is merged when
-  a code owner other than its author approves it and the required checks pass (the `main` ruleset; see
-  [`docs/MAINTAINING.en.md`](docs/MAINTAINING.en.md)). Every merge to `main` is deployed to production.
+- **Changes to the code and documentation** are proposed and decided in pull requests. Normally, a code owner other than
+  the author approves the change and all required checks pass before merge. The [maintainer guide](docs/MAINTAINING.en.md#merging-a-pr-with-bypass)
+  lists the exceptions. Every merge to `main` is deployed to production.
 - **Design decisions that are hard to reverse**, such as a new Durable Object, a change to stored data, a change to
   the protocol, or a change to how the project is built and deployed, are recorded as an ADR in
   [`docs/adr/`](docs/adr/README.md), in the same pull request as the change.
@@ -115,7 +115,7 @@ maintainer ปัจจุบันคือ [@chaiyaphum](https://github.com/ch
 
 ### การตัดสินใจ
 
-- **การเปลี่ยนแปลงโค้ดและเอกสาร** เสนอและตัดสินใน pull request ซึ่งจะ merge ได้เมื่อ code owner ที่ไม่ใช่ผู้เปิด pull request อนุมัติ และ check ที่บังคับผ่านทั้งหมด (ruleset ของ `main` ดู [`docs/MAINTAINING.md`](docs/MAINTAINING.md)) ทุกการ merge เข้า `main` จะ deploy ขึ้น production
+- **การเปลี่ยนแปลงโค้ดและเอกสาร** เสนอและตัดสินใน pull request โดยปกติ code owner ที่ไม่ใช่ผู้เปิดต้องอนุมัติและผลตรวจที่บังคับต้องผ่านทั้งหมดก่อน merge ดูข้อยกเว้นใน[คู่มือผู้ดูแล](docs/MAINTAINING.md#การ-merge-pr-โดยข้ามกฎ) ทุกการ merge เข้า `main` จะ deploy ขึ้น production
 - **การตัดสินใจด้านการออกแบบที่ย้อนกลับได้ยาก** เช่น เพิ่ม Durable Object เปลี่ยนรูปแบบข้อมูลที่เก็บ เปลี่ยน protocol หรือเปลี่ยนวิธี build และ deploy ให้บันทึกเป็น ADR ใน [`docs/adr/`](docs/adr/README.md) ใน pull request เดียวกับการเปลี่ยนแปลง
 - **ไอเดียและข้อเสนอขนาดใหญ่** เริ่มจาก issue หรือ GitHub Discussions เพื่อให้ผู้อื่นแสดงความเห็นก่อนเริ่มงาน
 - maintainer พยายามหาข้อตกลงร่วมกันในการพูดคุย หาก maintainer ตกลงกันไม่ได้ BigGo Analytics เป็นผู้ตัดสิน

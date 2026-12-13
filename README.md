@@ -553,7 +553,7 @@ This is a summary. The full model and the reporting process are in [`SECURITY.md
   download with a sandboxing CSP, `nosniff` and a same-origin resource policy.
 - **Optional sign-in.** OpenID Connect with PKCE, state and nonce. Identities are stored as HMACs, and redirects go only
   to same-site paths.
-- **Supply chain.** `main` accepts changes only through pull requests, which need a code owner's approval and green
+- **Supply chain.** `main` accepts changes only through pull requests, which normally need a code owner's approval and green
   checks. Pull requests from forks get no secrets. Third-party actions are pinned to commits. Production files carry
   a signed build provenance attestation (`gh attestation verify <file> --repo biggo-analytics/tangwong`).
 

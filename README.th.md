@@ -534,7 +534,7 @@ pnpm run deploy        # ไม่ใช่ `pnpm deploy` ซึ่งเป็�
   ส่งเป็นไฟล์ดาวน์โหลดพร้อม CSP แบบ sandbox, `nosniff` และนโยบาย resource แบบ same-origin
 - **การเข้าสู่ระบบ (ไม่บังคับ)** ใช้ OpenID Connect พร้อม PKCE, state และ nonce เก็บตัวตนเป็น HMAC และ redirect ไปได้เฉพาะ
   พาธในเว็บเดียวกัน
-- **ห่วงโซ่อุปทานของซอฟต์แวร์** `main` รับการเปลี่ยนแปลงผ่าน pull request เท่านั้น ซึ่งต้องได้รับอนุมัติจาก code owner
+- **ห่วงโซ่อุปทานของซอฟต์แวร์** `main` รับการเปลี่ยนแปลงผ่าน pull request เท่านั้น โดยปกติต้องได้รับอนุมัติจาก code owner
   และผ่านการตรวจทุกขั้น pull request จาก fork ไม่ได้รับ secret action ของบุคคลที่สามตรึงไว้ที่ commit
   และไฟล์บน production มี attestation ที่ลงลายเซ็นยืนยันที่มาของ build
   (`gh attestation verify <file> --repo biggo-analytics/tangwong`)

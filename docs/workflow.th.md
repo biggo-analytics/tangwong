@@ -12,7 +12,7 @@
 
 **กฎสองข้อที่กำหนดทุกขั้นตอน**
 
-1. `main` เปลี่ยนได้ทางเดียว คือ pull request (PR) ที่ code owner อนุมัติ ผ่าน check `check`, `e2e` และ `dependency-review` แล้วผ่าน merge queue ไม่มีผู้ใดสามารถ push เข้า `main` โดยตรงได้ รวมถึง maintainer
+1. ทุกการเปลี่ยนแปลงบน `main` ต้องผ่าน pull request (PR) ห้ามทุกคน push ตรง โดยปกติ code owner ต้องอนุมัติ PR ต้องผ่าน `check`, `e2e` และ `dependency-review` แล้วเข้า merge queue ดูข้อยกเว้นในขั้นตอนที่ 8
 2. **merge แล้วจะ deploy ขึ้น production โดยอัตโนมัติ** สิ่งที่ merge จึงต้องพร้อมให้ผู้ใช้จริงใช้งาน
 
 ---
@@ -99,6 +99,8 @@ gh pr create                                       # หรือเปิดจ
 ## 8. Merge
 
 maintainer กด **Merge when ready** แล้ว PR จะเข้า merge queue ซึ่งรัน `check` และ `e2e` อีกครั้งบน `main` ล่าสุด เมื่อผ่านจึง squash เข้า `main` ทีละ PR หาก PR หลุดจากคิวเพราะขัดกับ PR อื่น ให้แก้ไขแล้วนำเข้าคิวใหม่ branch ของ PR จะถูกลบอัตโนมัติ
+
+ที่ `github.com/biggo-analytics/tangwong` บัญชี `chaiyaphum` สามารถสั่ง merge PR ของตนเองหรือผู้อื่นเข้า `main` ได้โดยไม่ต้องมีผู้รีวิวหรือผ่านคิว สิทธิ์นี้ไม่อนุญาตให้อนุมัติ PR ของตนเองและไม่เปิด auto-merge ต้องรอให้ CI ผ่านก่อน ดูข้อยกเว้นกรณีแก้ CI และกฎเดิมของ admin คนอื่นใน[คู่มือผู้ดูแล](MAINTAINING.md#การ-merge-pr-โดยข้ามกฎ)
 
 release notes แบ่งหมวดตาม label ที่ได้จากชื่อ branch (`feat/`, `fix/`, `docs/`) จึงควรตั้งชื่อ branch ตามรูปแบบ ส่วน pull request จาก fork นั้น maintainer จะติด label ให้
 
