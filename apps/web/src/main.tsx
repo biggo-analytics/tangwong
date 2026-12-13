@@ -3,6 +3,7 @@ import './styles/app.css';
 import './styles/extra.css';
 import './styles/meeting.css';
 import './styles/music.css';
+import './styles/themes.css';
 import { App } from './ui/App';
 
 render(<App />, document.getElementById('root')!);

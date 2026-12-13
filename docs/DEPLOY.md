@@ -88,6 +88,17 @@
    npx wrangler secret put TURN_KEY_API_TOKEN
    ```
 
+### คอลใหญ่ด้วย Realtime SFU
+
+เริ่มจาก[การทดสอบในเครื่อง](testing.md) เมื่อต้องตรวจระบบที่ deploy แล้ว ให้สร้าง [Cloudflare Realtime SFU app](https://developers.cloudflare.com/realtime/sfu/api/) แยกสำหรับทดสอบ เก็บ app ID และ secret ไว้ที่ Worker เท่านั้น ตรวจบัญชี Worker ปลายทางและค่าใช้จ่ายข้อมูลขาออกก่อน รันคำสั่งใน `apps/worker` โดยใช้ config ของ Worker ทดสอบที่แยกไว้
+
+```bash
+npx wrangler secret put SFU_APP_ID
+npx wrangler secret put SFU_APP_SECRET
+```
+
+แยก secret ของ preview และ production ถ้าขาดค่าใดค่าหนึ่งการเชื่อมต่อใหม่จะใช้ mesh คอลทั้งบ้านหรือห้องประชุมที่ได้ยินทั้งห้องตั้งแต่ 9 คนขึ้นไปจึงใช้ SFU ได้ สื่อเข้ารหัสแยกแต่ละขาผ่าน Cloudflare ดู [ADR 0024](adr/0024-realtime-sfu.md) และทดสอบบริการจริงก่อนเปิดใช้ เมื่อต้องการย้อนกลับให้ลบการตั้งค่าทั้งคู่ในสภาพแวดล้อมนั้นแล้วให้ผู้ร่วมคอลเชื่อมต่อใหม่ การตั้งค่า TURN แยกจาก SFU
+
 ### ค้นหาเพลงในบ้าน (YouTube)
 
 ถ้าไม่ตั้ง ผู้ใช้ยังวางลิงก์ YouTube ได้ แต่ค้นหาด้วยคำไม่ได้

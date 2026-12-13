@@ -11,6 +11,7 @@ import {
   type DmMsg,
   type DmSummary,
   decodeEmoteRelay,
+  decodeMoveBatch,
   decodePenRelay,
   decodeRelay,
   decodeThrowRelay,
@@ -32,6 +33,7 @@ import {
   mapOf,
   type Note,
   OP_EMOTE_RELAY,
+  OP_MOVE_BATCH,
   OP_PEN_RELAY,
   OP_THROW_RELAY,
   PERMS,
@@ -45,6 +47,7 @@ import {
   type RoleDef,
   type RtcSignal,
   type SavedItem,
+  type SfuMessage,
   type SpaceClientInput,
   type SpaceServerMsg,
   type Stroke,
@@ -359,6 +362,7 @@ export class HouseSession {
   chatOpen = false;
 
   onWelcome?: () => void;
+  onSfu?: (m: SfuMessage) => void;
   onRtc?: (from: number, data: RtcSignal) => void;
   onStroke?: (s: Stroke | null) => void;
   onThrow?: (from: number, to: number, item: ThrowItem) => void;
@@ -417,7 +421,7 @@ export class HouseSession {
       }
       return;
     }
-    const ws = new WebSocket(wsUrl(`/api/houses/${this.id}/ws?tab=${tabKey()}&bin=1`));
+    const ws = new WebSocket(wsUrl(`/api/houses/${this.id}/ws?tab=${tabKey()}&bin=1&batch=1`));
     ws.binaryType = 'arraybuffer';
     this.ws = ws;
     this.status.value = this.retries ? 'retrying' : 'connecting';
@@ -432,6 +436,7 @@ export class HouseSession {
       }, PING_MS);
     };
     ws.onmessage = (e) => {
+      if (this.ws !== ws) return;
       if (e.data === 'pong') return;
       if (typeof e.data === 'string') this.handle(JSON.parse(e.data) as SpaceServerMsg);
       else this.relay(e.data as ArrayBuffer);
@@ -480,6 +485,7 @@ export class HouseSession {
   }
 
   private stopPing() {
+    this.onSfu?.({ v: 1, t: 'sfu.room', room: null });
     if (this.pinger) clearInterval(this.pinger);
     this.pinger = null;
   }
@@ -766,9 +772,17 @@ export class HouseSession {
           f({ kind: 'stroke', sid: p.sid, at: p.at, id: p.id, c: p.c, end: !!p.end, keep: !!p.keep, col: p.col });
       return;
     }
+    if (op === OP_MOVE_BATCH) {
+      for (const move of decodeMoveBatch(buf) ?? []) this.moved(move);
+      return;
+    }
     const r = decodeRelay(buf);
-    const e = r && this.ents.get(r.sid);
-    if (!r || !e) return;
+    if (r) this.moved(r);
+  }
+
+  private moved(r: Move & { sid: number }) {
+    const e = this.ents.get(r.sid);
+    if (!e) return;
     e.tx = r.x;
     e.ty = r.y;
     e.dir = r.dir as Dir;
@@ -1128,6 +1142,10 @@ export class HouseSession {
       case 'knock':
         this.notify(`${this.ents.get(m.from)?.name ?? 'มีคน'} เคาะประตูห้องกระซิบ`, 'knock');
         this.onKnock?.(m.from);
+        return;
+      case 'sfu.room':
+      case 'sfu.result':
+        this.onSfu?.(m);
         return;
       case 'rtc':
         this.onRtc?.(m.from, m.data);

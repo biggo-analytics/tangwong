@@ -13,7 +13,9 @@ for (const size of [
     const errors: string[] = [];
     const { a } = await twoInHouse(browser, errors, 'บ้านการ์ด');
     await a.setViewportSize(size);
-    await a.locator('.person-btn', { hasText: 'แพรว' }).first().click({ force: true });
+    // On a phone the list slides offscreen. Open it and let the transition settle before clicking a name.
+    if (size.width <= 900) await a.getByRole('button', { name: /^เมนูบ้าน/ }).click();
+    await a.locator('.person-btn', { hasText: 'แพรว' }).first().click();
     const card = a.locator('.ppop');
     await expect(card).toBeVisible();
     await expect(card.getByRole('button', { name: 'เรียก', exact: true })).toBeVisible();

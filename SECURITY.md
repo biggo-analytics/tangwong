@@ -77,7 +77,7 @@ The main code is in `apps/worker/src/` (the Worker and its Durable Objects) and 
 **Input**
 
 - Every message is validated with a Valibot schema and carries a protocol version `v`. Frames are size-limited
-  (4 KB on a game table, 16 KB in a house), and text fields reject control characters.
+  (4 KiB on a game table, 16 KiB in a house, up to 256 KiB for authorized SFU negotiation), and text fields reject control characters.
 - The UI renders with Preact, which escapes text, and never uses `innerHTML` with user data.
 
 **Rate limits**
@@ -121,6 +121,7 @@ The main code is in `apps/worker/src/` (the Worker and its Durable Objects) and 
 
 - WebRTC media is encrypted (DTLS-SRTP) and sent directly between browsers, or through Cloudflare's TURN relay when the
   deployment configures it. TURN credentials are short-lived and only members can request them.
+- With optional Realtime SFU, Cloudflare terminates DTLS-SRTP on each leg of large calls. SpaceDO authorizes each subscription against the current WebSocket, room and publication revision. The Worker keeps the app secret and session IDs server-side, withdraws media on exit and stores no recordings. See [ADR 0024](docs/adr/0024-realtime-sfu.md).
 - The client ignores connection offers from people it cannot hear: people too far away, in a different private room
   (the whisper room, a meeting room or a private built room), unless both are in the house call.
 - Switching the camera or screen share off stops the track. Switching the microphone off mutes it (the track is
@@ -310,7 +311,7 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 
 **Input**
 
-- ทุก message ตรวจด้วย Valibot schema และมีเวอร์ชันของ protocol (`v`) frame มีขนาดจำกัด (โต๊ะเกม 4 KB บ้าน 16 KB) และช่องข้อความไม่รับอักขระควบคุม
+- ทุก message ตรวจด้วย Valibot schema และมีเวอร์ชันของ protocol (`v`) frame มีขนาดจำกัด (โต๊ะเกม 4 KiB บ้าน 16 KiB การเจรจา SFU ในคอลที่ได้รับอนุญาตสูงสุด 256 KiB) และช่องข้อความไม่รับอักขระควบคุม
 - UI render ด้วย Preact ซึ่ง escape ข้อความให้อัตโนมัติ และไม่ใช้ `innerHTML` กับข้อมูลผู้ใช้
 
 **การจำกัดอัตรา (rate limit)**
@@ -339,6 +340,7 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 **เสียงและวิดีโอ**
 
 - สื่อของ WebRTC เข้ารหัส (DTLS-SRTP) และส่งตรงระหว่างเบราว์เซอร์ หรือผ่าน TURN relay ของ Cloudflare หากผู้ดูแลระบบตั้งค่าไว้ credential ของ TURN มีอายุสั้น และขอได้เฉพาะสมาชิก
+- เมื่อเปิด Realtime SFU ในคอลใหญ่ Cloudflare จะถอดรหัสและเข้ารหัสสื่อใหม่ในแต่ละขา SpaceDO ตรวจซ็อกเก็ต ห้อง และรุ่นของสื่อที่จะรับ คีย์และรหัสเซสชันอยู่ฝั่งเซิร์ฟเวอร์ เมื่อออกจะถอนสื่อและแอปไม่เก็บบันทึกเสียงหรือภาพ ดู [ADR 0024](docs/adr/0024-realtime-sfu.md)
 - client ไม่รับคำขอเชื่อมต่อ (offer) จากผู้ที่ไม่ได้ยินกัน ได้แก่ ผู้ที่อยู่ไกลเกินระยะ หรืออยู่ในห้องส่วนตัวคนละห้อง (ห้องกระซิบ ห้องประชุม หรือห้องส่วนตัวที่สร้างเอง) เว้นแต่ทั้งสองฝ่ายอยู่ในสายรวมของบ้าน (house call)
 - การปิดกล้องหรือการแชร์หน้าจอจะหยุด track การปิดไมโครโฟนขณะอยู่ในบ้านเป็นการปิดเสียง (track ถูก disable และส่งความเงียบ) และไมโครโฟนจะถูกปล่อยเมื่อออกจากบ้าน
 - ระบบไม่บันทึกเสียงหรือภาพ ผู้ที่คุยด้วยอาจเห็น IP address ของคุณ เพราะการเชื่อมต่อส่งตรงระหว่างเครื่อง

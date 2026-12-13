@@ -106,6 +106,23 @@ be unable to connect.
    npx wrangler secret put TURN_KEY_API_TOKEN
    ```
 
+### Large calls with Realtime SFU
+
+Start with the [local tests](testing.en.md). To validate a deployment, create a separate
+[Cloudflare Realtime SFU application](https://developers.cloudflare.com/realtime/sfu/api/) for the test environment.
+Only use its app ID and secret on the Worker. Check the target account, Worker and expected egress costs first.
+For a dedicated test Worker, run these commands in `apps/worker` with its own configuration.
+
+```bash
+npx wrangler secret put SFU_APP_ID
+npx wrangler secret put SFU_APP_SECRET
+```
+
+Keep preview and production secrets separate. A fresh connection uses mesh if either setting is absent.
+A house call or a room-wide meeting with at least nine participants can use the SFU. Media is encrypted separately
+on each leg through Cloudflare. See [ADR 0024](adr/0024-realtime-sfu.md) and run the live checks before rollout.
+To revert, remove both settings in that environment and reconnect participants. TURN credentials remain independent.
+
 ### Music search in the house (YouTube)
 
 Without it, people can still paste YouTube links, but cannot search by words.

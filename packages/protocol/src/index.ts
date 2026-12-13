@@ -20,6 +20,8 @@ import { PEN_MAX, PEN_MAX_COORDS } from './pen';
 import { PREFAB_ID } from './prefab';
 import type { RoleDef } from './roles';
 
+import { type SfuMessage, SfuRequest } from './sfu';
+
 export * from './item-sizes';
 export * from './layout';
 export * from './legacy';
@@ -32,6 +34,7 @@ export * from './pen';
 export * from './prefab';
 export * from './push';
 export * from './roles';
+export * from './sfu';
 export * from './under-house';
 export * from './wire';
 
@@ -279,6 +282,7 @@ export const MAX_SAVED = 100;
 
 /** Client → SpaceDO (JSON). Movement uses the binary format in move.ts. */
 export const SpaceClientSchema = v.variant('t', [
+  SfuRequest,
   /** `ch` picks a chat room (0 or left out = the whole-house chat, as older clients send). */
   v.object({
     v: V,
@@ -1063,14 +1067,23 @@ export interface Desk {
 export const isDeskItem = (item: string) => item.startsWith('office-chair');
 /** A sitter who went offline stands up (the desk is free again) after this long. */
 export const DESK_OFFLINE_MS = 5 * 60_000;
+
+/** Stable ids only. A client that predates a theme shows the original house instead. */
+export const HOUSE_THEMES = ['classic', 'forest', 'coast', 'blossom'] as const;
+export type HouseTheme = (typeof HOUSE_THEMES)[number];
+export const houseTheme = (id: unknown): HouseTheme => HOUSE_THEMES.find((t) => t === id) ?? 'classic';
+
 export interface HouseInfo {
   id: string;
   name: string;
   owner: string;
   created: number;
+  /** Shared by the whole house. Older houses have no value, and keep their original appearance. */
+  theme?: HouseTheme;
 }
 
 export type SpaceServerMsg =
+  | SfuMessage
   | {
       v: 1;
       t: 'welcome';
@@ -1304,7 +1317,7 @@ export type SpaceServerMsg =
   /** The house refused my way into the locked meeting room: step back out. */
   | { v: 1; t: 'mt.denied'; zone?: string }
   | { v: 1; t: 'role'; uid: string; role: Role }
-  /** The house's details changed (its owner renamed it). */
+  /** The owner changed the name or the shared theme. */
   | { v: 1; t: 'house'; house: HouseInfo }
   /** The house's role definitions changed (made, edited, deleted): the whole list. */
   | { v: 1; t: 'roledefs'; roles: RoleDef[] }

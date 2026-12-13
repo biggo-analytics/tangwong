@@ -135,19 +135,8 @@ test('the side door of a locked room stays shut and solid for a visitor, whoever
   const top = ty * 16;
   // B comes through the office into the hallway and up it, and stands against the door
   await toHallway(b, cvB);
-  await b.keyboard.down('Shift');
-  await b.keyboard.down('ArrowUp');
-  const t0 = Date.now();
-  try {
-    for (;;) {
-      const [, y] = await me(cvB);
-      if (y <= top + 20 || Date.now() - t0 > 30_000) break;
-      await b.waitForTimeout(40);
-    }
-  } finally {
-    await b.keyboard.up('ArrowUp');
-    await b.keyboard.up('Shift');
-  }
+  // Stop inside the opening rather than testing a collision against the jamb on a slow frame.
+  await lineUp(b, cvB, top + 20, top + 26, 'y');
   await b.keyboard.down('ArrowLeft');
   try {
     await expect(b.locator('[data-bump]')).toBeVisible({ timeout: 20_000 });
@@ -164,19 +153,8 @@ test('the side door of a locked room stays shut and solid for a visitor, whoever
   await expect(b.locator('[data-bump]')).toContainText('ล็อกอยู่');
   // the owner goes through it
   await toHallway(a, cv);
-  await a.keyboard.down('Shift');
-  await a.keyboard.down('ArrowUp');
-  const t1 = Date.now();
-  try {
-    for (;;) {
-      const [, y] = await me(cv);
-      if (y <= top + 24 || Date.now() - t1 > 30_000) break;
-      await a.waitForTimeout(40);
-    }
-  } finally {
-    await a.keyboard.up('ArrowUp');
-    await a.keyboard.up('Shift');
-  }
+  await lineUp(a, cv, top + 20, top + 26, 'y');
+  await expect.poll(() => frame(cv, room, 'e'), { timeout: 8000 }).toBe(7);
   await walk(a, cv, 'ArrowLeft', (x) => x < tx * 16 - 12, 12_000);
   await expect(cv).toHaveAttribute('data-zone', `rm${room}`);
   expect(errors).toEqual([]);

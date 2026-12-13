@@ -25,6 +25,7 @@ import {
   deskTopWidth,
   EMPTY_LAYOUT,
   type Emote,
+  type HouseTheme,
   hasWing,
   isDeskItem,
   isMeetRoomZone,
@@ -147,7 +148,7 @@ export const STATUS_TEXT: Record<Status, string> = {
 /** The yard as the location chip names it when the person stands on a corridor; same id, so nothing else changes. */
 const CORRIDOR_ZONE: A.Zone = { ...A.YARD, name: 'ทางเดิน' };
 export const PRIVATE_ZONES = new Set(['whisper', 'meet']);
-/** Most peers this client opens voice/video links to (the mesh grows as n²; an SFU is the next step). */
+/** Maximum simultaneous direct links. Peers already on the SFU do not consume a mesh slot. */
 export const MAX_MEDIA_LINKS = 8;
 /** How far the map zooms (pixels per map pixel) and one step of the wheel, a pinch, + or -. */
 /** In start(): a painted frame slower than SLOW_PAINT_MS halves the canvas resolution; still slower than SLOW_SKIP_MS, it also paints only some frames (never waiting longer than the cap). */
@@ -458,8 +459,6 @@ export interface BuildGhost {
 const TAP_ROOM = { w: 10, h: 8 } as const;
 const TAP_CORRIDOR = { w: 2, h: 4 } as const;
 const TAP_WALL = { w: 4, h: 1 } as const;
-/** The ground outside the first house's map once land has been added: dark, so the edge of the estate shows. */
-const VOID = '#1F3F36';
 /** Furniture snaps to this grid (map px). */
 const DECOR_GRID = 4;
 const snap = (n: number) => Math.round(n / DECOR_GRID) * DECOR_GRID;
@@ -2443,11 +2442,20 @@ export class World {
 
   // ---------- room builder ----------
 
+  /** Only refresh the cached terrain, leaving movement, building tools and open doors alone. */
+  setTheme(theme: HouseTheme) {
+    if (!A.useTheme(theme)) return;
+    if (this.plots.length) this.paintLayout();
+    this.mustPaint = true;
+    this.wake();
+  }
+
   /** The house's layout arrived or changed: new geometry and art, and anyone left inside a wall is moved out. */
   setLayout(layout: Layout) {
     // a fused plan (compact-c) makes the first house's map only the building: its art and geometry follow the layout
     A.useMap(this.c.house.map.value, layout.fuse);
     this.layout = layout;
+    this.syncAudience();
     this.geo = derive(layout);
     this.geoClosed = derive(layout, { closed: true });
     this.doors = liveDoors(this.geo.autoDoors, this.doors);
@@ -4890,8 +4898,16 @@ export class World {
     const key = JSON.stringify(st);
     if (force || key !== this.lastState) {
       this.lastState = key;
+      this.syncAudience();
       this.c.house.send({ t: 'state', ...st });
     }
+  }
+
+  private syncAudience() {
+    const zone = this.zone.value.id;
+    const meeting =
+      this.isMeetZone(zone) && roomVoice(this.layout.rooms.find((r) => roomZone(r.id) === zone)) !== 'near';
+    this.c.mesh.sfu.audience(this.c.pair() ? '' : meeting ? zone : this.c.inCall() ? 'call' : '');
   }
 
   /** Who can hear whom: private zones only hear themselves, otherwise distance; the house call joins everyone in it. */
@@ -4968,14 +4984,15 @@ export class World {
         paired ||
         mate ||
         (!busy && hearsByPlace({ myZone, theirZone: e.zone, inCircle: d <= ring && duoOk, nearRoom: myNear }));
-      const call = inCall && e.call;
+      const call = !busy && inCall && e.call;
       if (hear) near.push(e.sid);
       if (paired) talkers.add(e.sid);
       const media = myMedia || e.mic || e.cam || e.share;
       if ((hear || call) && media) wanted.add(e.sid);
-      if (paired || mate || call || (priv ? myZone === e.zone : d <= ring * 1.5 + 40)) allowed.add(e.sid);
+      if (!busy && (paired || mate || call || (priv ? myZone === e.zone : d <= ring * 1.5 + 40))) allowed.add(e.sid);
       this.c.mesh.setVolume(e.sid, paired || mate || call ? 1 : hear ? clamp(1.25 - d / ring, 0.3, 1) : 0);
     }
+    this.c.mesh.sfu.route(wanted, allowed);
     // A P2P mesh gets heavy past ~8 links: keep screen sharers first, then the nearest people.
     if (wanted.size > MAX_MEDIA_LINKS) {
       const keep = capWanted(
@@ -5111,7 +5128,7 @@ export class World {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.imageSmoothingEnabled = false;
     // beyond the map's edge: the lawn colour (art.js grass); once land is added, a dark ground so the estate's edge shows
-    g.fillStyle = this.plots.length ? VOID : '#3D8C4F';
+    g.fillStyle = this.plots.length ? A.finish.outside : A.finish.grass.base;
     g.fillRect(0, 0, cw, ch);
     g.setTransform(S, 0, 0, S, -ox, -oy);
     g.drawImage(A.STATIC, 0, 0);

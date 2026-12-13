@@ -94,5 +94,6 @@ ADR เป็นบันทึกทางประวัติศาสตร�
 | [0021](0021-more-sign-in-providers.md)                      | เข้าสู่ระบบด้วย Facebook, Discord, Microsoft และ GitHub เพิ่มจาก LINE และ Google     | ยอมรับ                                                         | 2026-12-10 |
 | [0022](0022-placeholder-art.md)                             | ภาพตัวแทนสำหรับผู้ที่ไม่มีสิทธิ์เข้าถึงภาพ (`pnpm art --placeholders`)                      | ยอมรับ                                                         | 2026-12-10 |
 | [0023](0023-house-roles-and-permissions.md)                 | บทบาทของบ้านและสิทธิ์ 9 อย่าง แทนบทบาท mod                                          | ยอมรับ                                                         | 2026-12-11 |
+| [0024](0024-realtime-sfu.md)                                | Cloudflare Realtime SFU สำหรับคอลใหญ่                                            | เสนอ                                                          | 2026-12-12 |
 
 การออกแบบที่ยังไม่ได้เป็น ADR อยู่ใน [`docs/design/`](../design/architecture.md) และ [`docs/ROOM_BUILDER_PLAN.md`](../ROOM_BUILDER_PLAN.md) ส่วนสถานะงานที่วางแผนไว้อยู่ใน [`docs/plan/ROADMAP.md`](../plan/ROADMAP.md)
