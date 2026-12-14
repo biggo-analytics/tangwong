@@ -31,7 +31,7 @@ import { ensurePerson } from '../world/people';
 import { type Pen, PenTools, useSketch } from './Board';
 import { CallRoute, Video } from './Call';
 import { ConfirmButton, Icon, Portrait } from './common';
-import { ShareView } from './ShareView';
+import { ShareView } from './ShareLazy';
 
 async function copyText(text: string, done: string) {
   try {

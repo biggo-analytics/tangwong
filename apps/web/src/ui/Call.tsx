@@ -8,7 +8,8 @@ import { useVisibleTick } from '../lib/visible-tick';
 import { ensurePerson } from '../world/people';
 import { Icon, Portrait, Video } from './common';
 import { useFullscreen } from './fullscreen';
-import { observeShareSize, ShareView } from './ShareView';
+import { ShareView } from './ShareLazy';
+import { observeShareSize } from './share-size';
 
 export { Video };
 

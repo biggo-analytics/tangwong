@@ -19,9 +19,9 @@ import {
   secondsLeft,
   sfx,
   TableHeader,
+  useCountdown,
   useRulesNotice,
   useTableConnection,
-  useTurnClock,
 } from '../kit';
 import { type MkKind, type MkSide, mkKindOf, mkSideOf, pieceSprite, SIDE_BODY, SIDE_NAME } from './art';
 import { MAKRUK_WANT, MakrukBoard } from './MakrukBoard';
@@ -91,7 +91,7 @@ export function MakrukTable(props: GameTableProps) {
     };
   });
   const view = conn.view.value;
-  const now = useTurnClock(view?.deadline);
+  const now = useCountdown(view?.deadline);
   useRulesNotice(view?.rules, view?.next, makrukLines);
 
   const boardKey = view ? `${view.round}|${view.moves.length}|${view.phase}|${view.count?.kind ?? ''}` : '';
@@ -221,7 +221,6 @@ export function MakrukTable(props: GameTableProps) {
         mine={i === you}
         turn={playing && view?.turn === i}
         deadline={view?.deadline ?? null}
-        now={now}
         say={says[i]}
         chip={<Sprite src={chipOf(SIDE_BODY[side])} scale={3} />}
         meta={

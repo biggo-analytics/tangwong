@@ -10,6 +10,7 @@ import { BOT_PIDS, ensurePerson, pidOf } from '../../world/people';
 import type { GameTableProps } from './types';
 
 export { api, errorText } from '../../lib/api';
+export { useCountdown } from '../../lib/countdown';
 export type { HouseSession } from '../../lib/house';
 export { me, toast } from '../../lib/store';
 export { GameConnection } from '../../lib/table';
@@ -17,9 +18,10 @@ export { clamp, fmt, signed, storeGet, storeSet } from '../../lib/util';
 export { Card, ConfirmButton, Icon, Modal, Portrait, Toggle } from '../../ui/common';
 export { ITEMS } from '../../world/engine';
 export { Mult, NumField, Seg, Stepper } from './form';
-export { secondsLeft, useRulesNotice, useTableConnection, useTurnClock } from './hooks';
+export { secondsLeft, useRulesNotice, useTableConnection } from './hooks';
 export { TableChatPanel } from './TableChat';
 export { TableHeader } from './TableHeader';
+export { TurnRing } from './TurnRing';
 export { type ClientGame, defineClientGame, type GameTableProps, type RulesFormProps, type TableVoice } from './types';
 
 export const lazyTable = (load: () => Promise<ComponentType<GameTableProps>>) =>

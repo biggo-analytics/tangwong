@@ -106,6 +106,8 @@ export function lzReady(pid: string): boolean;
 export function lzKey(pid: string): string;
 /** The whole 896x640 character sheet (every pose), or null while it loads (the first call starts the load). */
 export function lzFull(pid: string): HTMLCanvasElement | null;
+/** Let go of the full sheets that no pose has needed for a few minutes (2.3 MB each); `now` from performance.now(). */
+export function lzTrim(now: number): void;
 export function onLz(cb: (pid: string) => void): () => void;
 export function porSrc(pid: string): HTMLCanvasElement;
 export function portrait(pid: string): HTMLCanvasElement;

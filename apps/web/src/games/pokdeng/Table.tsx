@@ -36,10 +36,11 @@ import {
   storeGet,
   storeSet,
   TableHeader,
+  TurnRing,
   toast,
+  useCountdown,
   useRulesNotice,
   useTableConnection,
-  useTurnClock,
 } from '../kit';
 import { DECK_MS, Deck, type DeckAct, thick } from './Deck';
 import { betSteps, pokLines } from './rules';
@@ -386,7 +387,7 @@ export function PokTable(props: GameTableProps) {
   const counted = useRef(new Set<number>());
 
   const view = conn.view.value;
-  const now = useTurnClock(view?.deadline);
+  const now = useCountdown(view?.deadline);
   // a cut, knock or reshuffle by anyone (bots too) shows on the deck for the whole table. The first view
   // after joining only sets the baseline, so a mid-round join does not replay old events.
   const deckEvents = view ? view.log.filter((e) => e.round === view.round && DECK_KINDS.has(e.k)) : [];
@@ -853,11 +854,7 @@ export function PokTable(props: GameTableProps) {
               class={`seat ${pos.place} ${isMe ? 'me' : ''} ${turn ? 'turn' : ''}`}
               key={i}
               data-seat={k}
-              style={{
-                left: `${pos.left}%`,
-                top: `${pos.top}%`,
-                '--dur': `${Math.max(0, (view?.deadline ?? now) - now)}ms`,
-              }}
+              style={{ left: `${pos.left}%`, top: `${pos.top}%` }}
             >
               <div class="who">
                 <div class={`say ${says[i] ? 'show' : ''}`}>{says[i]}</div>
@@ -879,9 +876,7 @@ export function PokTable(props: GameTableProps) {
                   ) : (
                     s.bot && <span class="role bot">บอท{BOT_TEXT[s.bot]}</span>
                   )}
-                  <svg class="ring" viewBox="0 0 64 64" preserveAspectRatio="none" aria-hidden="true">
-                    <rect x="2" y="2" width="60" height="60" rx="14" pathLength={100} />
-                  </svg>
+                  <TurnRing deadline={view?.deadline} on={!!turn} />
                   <span class="nm">{s.name}</span>
                   {s.peek && (
                     <span class="peekb" title="เปิดให้คนดูส่องไพ่">

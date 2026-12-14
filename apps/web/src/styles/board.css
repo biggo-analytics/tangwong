@@ -209,9 +209,6 @@
   pointer-events: none;
   overflow: visible;
 }
-.bk-seat .ring rect {
-  animation: ringdown var(--dur, 8s) linear forwards;
-}
 .bk-chip {
   position: absolute;
   right: -10px;

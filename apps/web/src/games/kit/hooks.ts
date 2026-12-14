@@ -1,5 +1,5 @@
 import { gameInfoOfTable, type RulesShape } from '@tangwong/games';
-import { useEffect, useMemo, useReducer, useRef } from 'preact/hooks';
+import { useEffect, useMemo, useRef } from 'preact/hooks';
 import { toast } from '../../lib/store';
 import { GameConnection } from '../../lib/table';
 import { changeText } from '../../lib/tables';
@@ -41,20 +41,6 @@ export function useTableConnection<V, Out extends { t: string }>(
     };
   }, [conn]);
   return conn;
-}
-
-/** Wake only when the displayed second changes. Recompute from the deadline after a delayed frame or a sleeping tab. */
-export function useTurnClock(deadline: number | null | undefined): number {
-  const [, tick] = useReducer((n: number) => n + 1, 0);
-  const now = Date.now();
-  const remaining = deadline ? deadline - now : 0;
-  const next = remaining > 0 ? now + (remaining % 1000 || 1000) : null;
-  useEffect(() => {
-    if (next === null) return;
-    const timer = setTimeout(tick, Math.max(0, next - Date.now()));
-    return () => clearTimeout(timer);
-  }, [next]);
-  return now;
 }
 
 /** Seconds left until `deadline`, or null. */

@@ -19,6 +19,7 @@ import type { TableVoice } from '../games/kit';
 import { ApiError, api, errorText } from '../lib/api';
 import { parseMsgParam } from '../lib/chat-links';
 import { HouseSession } from '../lib/house';
+import { lazyOf } from '../lib/lazy';
 import { lazyScreen } from '../lib/lazy-screen';
 import { loadLoans, loanText, myLoans, offersFor, owedLine } from '../lib/loans';
 import { CAN_SHARE_SCREEN, LocalMedia } from '../lib/media';
@@ -33,10 +34,10 @@ import { type Activity, EMOJI, HAMMOCK, ITEMS, type MeetMarks, STATUS_HEX, STATU
 import { ensurePerson, pidOf } from '../world/people';
 import { BoardModal } from './Board';
 import { BoardSetCard } from './BoardSetCard';
-import { BuildPanel } from './BuildRooms';
 import { CallOverlay, CamStage, camPick, ScreenStage } from './Call';
 import { ConfirmButton, Icon, Modal, Portrait } from './common';
-import { type DecorHooks, DecorPanel, DecorToolbar, DecorUndoBar, MoveBar } from './Decorate';
+import type { DecorHooks } from './Decorate';
+import { DecorUndoBar, MoveBar } from './DecorBars';
 import { DeskCard, DeskEditPanel, DeskToolbar } from './Desks';
 import { GamesModal } from './Games';
 import { BreakModal, HelpModal } from './HouseHelp';
@@ -46,7 +47,6 @@ import { LeagueModal } from './League';
 import { MapCard } from './MapCard';
 import { MeetBoardPanel, MeetCard, MeetingHud, MeetingRoom, type MeetMode, type MeetTab } from './Meeting';
 import { InviteModal, MembersModal } from './Members';
-import { MusicCard, MusicHost, MusicPanel } from './Music';
 import { autoPip, closePip, PIP_SUPPORTED, pipOpen, togglePip } from './PipPopup';
 import { PoseRow } from './PoseMenu';
 import { ProfileForm } from './Profile';
@@ -73,6 +73,15 @@ const ChatPanel = lazyScreen(
   (p) => p.onClose(),
   'panel',
 );
+
+// Parts that most visits never open load their own chunk when first drawn.
+const BuildPanel = lazyOf(() => import('./BuildRooms').then((m) => m.BuildPanel));
+const DecorPanel = lazyOf(() => import('./Decorate').then((m) => m.DecorPanel));
+const DecorToolbar = lazyOf(() => import('./Decorate').then((m) => m.DecorToolbar), null);
+const MusicCard = lazyOf(() => import('./Music').then((m) => m.MusicCard));
+// the panel and the player are drawn from the start but show nothing until a song plays or the panel opens
+const MusicPanel = lazyOf(() => import('./Music').then((m) => m.MusicPanel), null);
+const MusicHost = lazyOf(() => import('./Music').then((m) => m.MusicHost), null);
 
 /** The statuses offered in the menu (busy is only kept for older clients). */
 const STATUS_MENU: Status[] = ['free', 'focus', 'lunch', 'meeting', 'away'];
@@ -278,7 +287,7 @@ function GameScreen(p: {
 }) {
   const game = installedForTable(p.table);
   if (!game) return null;
-  const Screen = game.screen.Table;
+  const Screen = game.screen.Table; // loads the game's own chunk on first use
   const summary = p.house.tables.value.find((t) => t.table === p.table);
   return <Screen {...p} summary={summary} />;
 }

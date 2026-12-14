@@ -1,7 +1,8 @@
 import { h, render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { secondsLeft, useRulesNotice, useTableConnection, useTurnClock } from '../src/games/kit/hooks';
+import { secondsLeft, useRulesNotice, useTableConnection } from '../src/games/kit/hooks';
+import { useCountdown } from '../src/lib/countdown';
 import { toasts } from '../src/lib/store';
 import type { GameConnection } from '../src/lib/table';
 import { FakeWebSocket } from './fake-ws';
@@ -120,7 +121,7 @@ describe('turn timers', () => {
     vi.setSystemTime(1000);
     const seen: (number | null)[] = [];
     function Clock() {
-      seen.push(secondsLeft(2450, useTurnClock(2450)));
+      seen.push(secondsLeft(2450, useCountdown(2450)));
       return null;
     }
     await act(() => render(h(Clock, null), root));
@@ -141,7 +142,7 @@ describe('turn timers', () => {
     vi.setSystemTime(1000);
     const seen: (number | null)[] = [];
     function Clock({ end }: { end: number | null }) {
-      seen.push(secondsLeft(end, useTurnClock(end)));
+      seen.push(secondsLeft(end, useCountdown(end)));
       return null;
     }
     const show = (end: number | null) => act(() => render(h(Clock, { end }), root));

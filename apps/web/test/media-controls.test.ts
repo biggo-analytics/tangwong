@@ -187,6 +187,7 @@ it('only previews the local screen outside a call and releases drawing listeners
   await show(true);
   expect(root.querySelector('video')).toBeNull();
   await show(false);
+  await act(() => vi.dynamicImportSettled());
   expect(root.querySelector('video')?.srcObject).toBe(media.screenStream.value);
   expect(named('เต็มจอ')).toBeNull();
   expect(house.penSubs.size).toBe(1);
@@ -201,6 +202,7 @@ async function remoteShare() {
   house.roster.value = [participant(2, 'ต้น')];
   mesh.remote.value.set(2, { connected: true, cam: null, screen: stream() });
   await act(() => render(h(ScreenStage, { house, mesh, media, near: [2], coveredByOverlay: false }), root));
+  await act(() => vi.dynamicImportSettled());
   expect(named('ปากกา').disabled).toBe(true);
   const video = root.querySelector('video')!;
   Object.defineProperties(video, { videoWidth: { value: 1600 }, videoHeight: { value: 900 } });

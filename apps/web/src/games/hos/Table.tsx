@@ -9,9 +9,9 @@ import {
   secondsLeft,
   sfx,
   TableHeader,
+  useCountdown,
   useRulesNotice,
   useTableConnection,
-  useTurnClock,
 } from '../kit';
 import { HosBoard } from './HosBoard';
 import { hosLines } from './rules';
@@ -52,7 +52,7 @@ export function HosTable(props: GameTableProps) {
     };
   });
   const view = conn.view.value;
-  const now = useTurnClock(view?.deadline);
+  const now = useCountdown(view?.deadline);
   useRulesNotice(view?.rules, view?.next, hosLines);
 
   const boardKey = view ? `${view.board.join('')}${view.turn}${view.phase}` : '';
@@ -178,7 +178,6 @@ export function HosTable(props: GameTableProps) {
         mine={i === you}
         turn={playing && view?.turn === i}
         deadline={view?.deadline ?? null}
-        now={now}
         say={says[i]}
         chip={<Sprite src={CHIPS[i]!} scale={3} />}
         meta={

@@ -1846,14 +1846,6 @@ kbd {
 .seat.turn .ring {
   opacity: 1;
 }
-.seat.turn .ring rect {
-  animation: ringdown var(--dur, 8s) linear forwards;
-}
-@keyframes ringdown {
-  to {
-    stroke-dashoffset: 100;
-  }
-}
 .plate {
   display: flex;
   align-items: center;

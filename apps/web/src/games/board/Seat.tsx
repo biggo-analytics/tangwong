@@ -1,7 +1,7 @@
 import type { BotStyle } from '@tangwong/games';
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import { ensurePerson, type HouseSession, Icon, me, Portrait, people, seatPortrait } from '../kit';
+import { ensurePerson, type HouseSession, Icon, me, Portrait, people, seatPortrait, TurnRing } from '../kit';
 
 export const BOT_LABEL: Record<BotStyle, string> = { easy: 'บอทมือใหม่', bold: 'บอทใจกล้า', hard: 'บอทเซียน' };
 
@@ -45,7 +45,6 @@ export function BoardSeat(p: {
   mine: boolean;
   turn: boolean;
   deadline: number | null;
-  now: number;
   meta: ComponentChildren;
   chip: ComponentChildren;
   say?: string;
@@ -70,27 +69,12 @@ export function BoardSeat(p: {
       </div>
     );
   const pid = seatPortrait(s);
-  const dur = `${Math.max(0, (p.deadline ?? p.now) - p.now)}ms`;
   return (
-    <div
-      class={`bk-seat ${p.className ?? ''}${p.turn ? ' turn' : ''}${p.mine ? ' mine' : ''}`}
-      style={{ '--dur': dur }}
-    >
+    <div class={`bk-seat ${p.className ?? ''}${p.turn ? ' turn' : ''}${p.mine ? ' mine' : ''}`}>
       <div class="bubble bk-bubble" style={{ '--bg-p': people[pid]?.bg ?? '#5B6BD0' }}>
         <Portrait pid={pid} />
         {s.bot && <span class="role bot">{BOT_LABEL[s.bot]}</span>}
-        {p.turn && (
-          <svg
-            class="ring"
-            key={p.deadline}
-            viewBox="0 0 64 64"
-            preserveAspectRatio="none"
-            role="img"
-            aria-label="เวลาของตา"
-          >
-            <rect x="2" y="2" width="60" height="60" rx="14" pathLength={100} />
-          </svg>
-        )}
+        {p.turn && <TurnRing deadline={p.deadline} label="เวลาของตา" />}
         <span class="bk-chip">{p.chip}</span>
         {p.say && <div class="say show">{p.say}</div>}
       </div>

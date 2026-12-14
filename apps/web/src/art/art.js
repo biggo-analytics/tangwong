@@ -240,15 +240,27 @@ function lzKey(pid){return LZ[pid]?.key??''}
  */
 function lzFull(pid){
   const st=LZ[pid];if(!st||!st.urls)return null;
+  st.fullAt=performance.now();
   if(st.full)return st.full;
+  // let go by lzTrim: its parts are still loaded, so it is put together again at once
+  if(st.fullIms){st.full=lzCompose(st.fullIms);return st.full}
   if(!st.fullP){
     st.fullP=Promise.all(st.urls.map(u=>lzLoad(u.replace('/chars/','/chars/full/')))).then(ims=>{
       if(LZ[pid]!==st)return;
-      const c=mk(896,640),g=c.getContext('2d');for(const im of ims)g.drawImage(im,0,0);
-      st.full=c;for(const f of lzSubs)f(pid);
+      st.fullIms=ims;st.full=lzCompose(ims);for(const f of lzSubs)f(pid);
     }).catch(()=>{st.fullP=null});
   }
   return null;
+}
+function lzCompose(ims){const c=mk(896,640),g=c.getContext('2d');for(const im of ims)g.drawImage(im,0,0);return c}
+/** A full sheet no pose has asked for in this long is let go (2.3 MB each; whoever poses keeps theirs). */
+const FULL_KEEP_MS=180000;
+/** Let go of the full sheets that no pose has needed for FULL_KEEP_MS (call it now and then, with performance.now()). */
+function lzTrim(now){
+  for(const pid in LZ){
+    const st=LZ[pid];
+    if(st.full&&now-(st.fullAt??0)>FULL_KEEP_MS){st.full.width=0;st.full=null}
+  }
 }
 /** One frame as an 18x33 canvas: like the chibi's 18x25 with 8 more rows on top (feet on row 31 standing). */
 function lzSprite(pid,st,dir,mode,i){
@@ -697,5 +709,5 @@ const PANTS=['#3A3F4C','#2F3A5C','#4B5A3A','#33384A'];
 function setPerson(pid,name,c){const prev=PEOPLE[pid];const p={name,skin:c.skin,hair:c.hair,hairStyle:c.style,shirt:c.shirt,shirt2:shade(c.shirt,.78),pants:PANTS[hashStr(pid)%4],pattern:c.pattern==='none'?undefined:c.pattern,bg:shade(c.shirt,.9)};
   const same=prev&&prev.skin===p.skin&&prev.hair===p.hair&&prev.hairStyle===p.hairStyle&&prev.shirt===p.shirt&&prev.pattern===p.pattern;
   PEOPLE[pid]=p;if(!same){for(const k of [...spriteCache.keys()])if(k.startsWith(pid+'|'))spriteCache.delete(k);delete porCache[pid]}return p}
-export {INK,STROKE,BM,svgRows,icon,SV,SUIT_SVG,mk,rectFn,grass,disc,outline,sprite2,mulberry32,PEOPLE,sprite,spriteAnim,setPersonLz,lzReady,lzKey,lzFull,onLz,porSrc,portrait,DOG,setPerson,shade,hashStr,
+export {INK,STROKE,BM,svgRows,icon,SV,SUIT_SVG,mk,rectFn,grass,disc,outline,sprite2,mulberry32,PEOPLE,sprite,spriteAnim,setPersonLz,lzReady,lzKey,lzFull,lzTrim,onLz,porSrc,portrait,DOG,setPerson,shade,hashStr,
   TV,TVX,tvKey,tvPic,WW,WH,FX0,FY0,FX1,FY1,MAP,useMap,STATIC,PROPS,SOLIDS,ZONES,GAME_AREAS,UNDER,YARD,LABELS,BULBS,LIGHTS,PROMPTS,SFX,Radio,MEET_SEATS,MEET_EXIT,SPOTS};

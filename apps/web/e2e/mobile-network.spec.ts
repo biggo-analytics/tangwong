@@ -35,7 +35,8 @@ async function pair(browser: Browser, errors: string[], narrow = false) {
     await guest.goto(invite);
     await guest.getByLabel('ชื่อที่เพื่อนเรียก').fill('แพรว');
     await guest.getByRole('button', { name: 'เข้าบ้าน', exact: true }).tap();
-    await expect(guest.getByText('เชื่อมต่อแล้ว')).toBeVisible();
+    // The phone drawer hides its connection label while closed. The owner's live roster confirms the join.
+    await expect(guest.locator('.netb.live')).toHaveText('เชื่อมต่อแล้ว');
     await expect(owner.locator('.side-head')).toContainText('ออนไลน์ 2 คน');
   };
   return { owner, guest, join };
@@ -147,7 +148,7 @@ test('delayed mobile signalling recovers chat and two-way audio after a failed r
   await expect(message(owner, missed)).toHaveCount(1);
   await expect.poll(() => retries).toBeGreaterThan(0);
   down = false;
-  await expect(guest.getByText('เชื่อมต่อแล้ว')).toBeVisible({ timeout: 25_000 });
+  await expect(guest.locator('.netb.live')).toHaveText('เชื่อมต่อแล้ว', { timeout: 25_000 });
   await expect(owner.locator('.side-head')).toContainText('ออนไลน์ 2 คน');
   await expect(owner.locator('.side .people').getByText('แพรว')).toHaveCount(1);
   await expect(mic(guest)).toHaveAttribute('aria-pressed', 'true');

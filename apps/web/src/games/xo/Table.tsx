@@ -9,9 +9,9 @@ import {
   secondsLeft,
   sfx,
   TableHeader,
+  useCountdown,
   useRulesNotice,
   useTableConnection,
-  useTurnClock,
 } from '../kit';
 import { OxBoard } from './OxBoard';
 import { xoLines } from './rules';
@@ -40,7 +40,7 @@ export function XoTable(props: GameTableProps) {
     };
   });
   const view = conn.view.value;
-  const now = useTurnClock(view?.deadline);
+  const now = useCountdown(view?.deadline);
   useRulesNotice(view?.rules, view?.next, xoLines);
 
   // a sound for every mark, and a fanfare and a banner when a game ends
@@ -106,7 +106,6 @@ export function XoTable(props: GameTableProps) {
         mine={i === you}
         turn={playing && view?.turn === i}
         deadline={view?.deadline ?? null}
-        now={now}
         say={says[i]}
         chip={<Sprite src={CHIPS[i]!} scale={3} />}
         meta={

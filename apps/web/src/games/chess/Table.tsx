@@ -18,9 +18,9 @@ import {
   secondsLeft,
   sfx,
   TableHeader,
+  useCountdown,
   useRulesNotice,
   useTableConnection,
-  useTurnClock,
 } from '../kit';
 import { type Kind, kindOf, PAIR_SETS, SET_BODY, SET_NAME, type SetName, spriteUrl } from './art';
 import { CHESS_WANT, ChessBoard } from './ChessBoard';
@@ -83,7 +83,7 @@ export function ChessTable(props: GameTableProps) {
     };
   });
   const view = conn.view.value;
-  const now = useTurnClock(view?.deadline);
+  const now = useCountdown(view?.deadline);
   useRulesNotice(view?.rules, view?.next, chessLines);
 
   const boardKey = view ? `${view.round}|${view.moves.length}|${view.phase}` : '';
@@ -229,7 +229,6 @@ export function ChessTable(props: GameTableProps) {
         mine={i === you}
         turn={playing && view?.turn === i}
         deadline={view?.deadline ?? null}
-        now={now}
         say={says[i]}
         chip={<Sprite src={chipOf(SET_BODY[mySet])} scale={3} />}
         meta={
