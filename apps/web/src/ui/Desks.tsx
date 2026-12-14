@@ -13,7 +13,7 @@ import { DECOR_BY_ID, decorPic, loadDecor } from '../art/decor';
 import type { HouseSession } from '../lib/house';
 import type { World } from '../world/engine';
 import { ConfirmButton, Icon } from './common';
-import { DupDelButtons } from './Decorate';
+import { DupDelButtons } from './DecorBars';
 
 /** "โต๊ะที่ N": the place of this chair among the office chairs of its room (all of them when it is in no room). */
 export function deskNumber(house: HouseSession, chair: number): number {

@@ -4,25 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import { storeGet, storeSet } from '../lib/util';
 import { Icon, Video } from './common';
-
-/**
- * A new video can resize both the player and the floating stage in the same layout pass.
- * Read the final dimensions together next frame so moving the overlay cannot reenter ResizeObserver.
- */
-export function observeShareSize(measure: () => void, ...elements: Element[]) {
-  let frame: number | undefined;
-  const ro = new ResizeObserver(() => {
-    frame ??= requestAnimationFrame(() => {
-      frame = undefined;
-      measure();
-    });
-  });
-  for (const el of elements) ro.observe(el);
-  return () => {
-    ro.disconnect();
-    if (frame !== undefined) cancelAnimationFrame(frame);
-  };
-}
+import { observeShareSize } from './share-size';
 
 /** One colour per person, stable by sid. */
 const PALETTE = ['#e5484d', '#2f7de1', '#1f9d55', '#f08c00', '#8e4ec6', '#0ea5a5', '#d6409f', '#6b7280'];
