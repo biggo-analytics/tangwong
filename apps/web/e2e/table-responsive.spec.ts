@@ -82,6 +82,7 @@ test('every Pok Deng seat can be reached on a short phone', async ({ context }) 
     for (const seat of await seats.all()) await expect(seat).toBeInViewport({ ratio: 0.99 });
   }
   await seats.last().tap();
+  await expect(table.locator('.seat.me')).toBeVisible();
   await table.getByRole('button', { name: 'เติมบอท' }).first().tap();
   await page.setViewportSize(portrait);
   await table.getByRole('button', { name: 'เซียน' }).tap();
