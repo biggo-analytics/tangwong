@@ -37,7 +37,7 @@ flowchart LR
   subgraph Browser["เบราว์เซอร์ (PWA)"]
     UI["Preact UI + โลก Canvas 2D"]
     SW["Service worker"]
-    RTC["WebRTC mesh"]
+    RTC["WebRTC mesh / SFU"]
   end
   subgraph CF["Cloudflare"]
     AS["Static Assets<br/>apps/web/dist + _headers"]
@@ -85,6 +85,7 @@ flowchart LR
   W -->|"ขอ credential TURN"| TURN
   W -->|"ชื่อเพลงและค้นเพลง"| YT
   RTC <-.->|"signalling ผ่านข้อความ rtc ของบ้าน"| SP
+  RTC <==>|"9+"| SFU["Cloudflare Realtime SFU"]
   RTC <==>|"เสียง วิดีโอ จอ แบบ P2P"| PEER
   RTC -.->|"STUN / TURN"| TURN
 ```
@@ -126,21 +127,21 @@ id ของโต๊ะคือ `<prefix>-<n>` ตาม registry ใน `pack
 `access.ts` มี `member(c)`, `member(c, { permission })` และ `ownerOnly(c)` โดย SpaceDO ตรวจสมาชิกและสิทธิ์ปัจจุบันพร้อมกัน
 DO ตรวจสิทธิ์ที่ละเอียดกว่าอีกชั้นด้วย `can(uid, perm)` เช่น คนที่ไม่ใช่เจ้าของเชิญออกได้เฉพาะคนที่สิทธิ์ไม่เกินของตน ([ADR 0023](../adr/0023-house-roles-and-permissions.md))
 
-| กลุ่ม        | Path                                                                                                                                                                                                                                     | หมายเหตุ                                                                                                           |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| สถานะ      | `GET /api/health`, `GET /api/about`                                                                                                                                                                                                      | health รายงาน version id และ tag ที่ deploy, about ให้ชื่อแอปและช่องทางติดต่อของหน้า `/privacy`                            |
-| ตัวเอง      | `/api/me`, `/api/me/links`, `/api/me/delete`, `/api/logout`                                                                                                                                                                              | สร้างหรือแก้โปรไฟล์ guest, ดูและยกเลิกการผูกบัญชี, ลบบัญชี                                                                   |
-| เข้าสู่ระบบ   | `/api/auth/providers`, `/api/auth/:provider/start`, `/api/auth/:provider/callback`                                                                                                                                                       | LINE, Google, Microsoft แบบ OIDC · Facebook, Discord, GitHub แบบ OAuth 2.0 · แต่ละรายเปิดเมื่อตั้ง client id และ secret |
-| บ้าน        | `/api/houses`, `/api/houses/:id` และ `/join`, `/invite`, `/leave`, `/forget-me`, `/members/:uid/kick`, `/members/:uid/roles`, `/members/:uid/role`, `/roles`, `/roles/:rid`, `/roles/:rid/delete`, `/transfer`, `/delete`, `/ice`, `/ws` | `/roles` และเส้นทางย่อยเป็นของเจ้าของบ้านเท่านั้น, `/ice` ให้ ICE server ของ WebRTC, `/ws` คือ WebSocket ของบ้าน             |
-| เพลง       | `/api/houses/:id/music/lookup`, `/music/search`                                                                                                                                                                                          | ถาม YouTube ผ่าน Worker ส่วนคิวเพลงอยู่ใน `SpaceDO`                                                                    |
-| โต๊ะ        | `/api/houses/:id/tables`, `/tables/:table`, `/tables/:table/delete`, `/tables/:table/ws`, `/tables/:table/rounds`                                                                                                                        | ตั้งค่าโต๊ะต้องมีสิทธิ์ `tables`, `/ws` คือ WebSocket ของโต๊ะ                                                                |
-| ชิป         | `/api/houses/:id/bank`, `/bank/salary`, `/bank/transfer`, `/league`, `/audit`                                                                                                                                                            | `/audit` เฉพาะเจ้าของบ้าน                                                                                           |
-| ยืมชิป       | `/api/houses/:id/loans`, `/loans/:loan/accept`, `/cancel`, `/repay`, `/nudge`, `/forgive`                                                                                                                                                | ดู [ADR 0020](../adr/0020-chip-loans.md)                                                                           |
-| LINE       | `/api/houses/:id/line`, `/line/link`, `/line/unlink`, `/api/line/webhook`                                                                                                                                                                | webhook ตรวจลายเซ็น `x-line-signature`                                                                             |
-| Web Push   | `/api/houses/:id/push`, `/push/delete`, `/push/test`                                                                                                                                                                                     | ปิดอยู่จนกว่าจะตั้ง `VAPID_PRIVATE_KEY`                                                                                 |
-| ไฟล์        | `/api/houses/:id/files`, `/files/:fid`, `/files/:fid/delete`                                                                                                                                                                             | อัปโหลดเป็น body แบบ binary                                                                                         |
-| ผู้ดูแลระบบ   | `/api/admin/houses`, `/api/admin/houses/:id`, `/delete`, `/members/:uid/forget`, `/api/admin/accounts/:uid/forget`                                                                                                                       | เปิดเฉพาะเมื่อตั้ง `ADMIN_TOKEN` ดู [ADR 0013](../adr/0013-operator-tools-and-idle-houses.md)                           |
-| ทดสอบเท่านั้น | `/api/e2e/push/:box`                                                                                                                                                                                                                     | push service ปลอม ใช้ได้เฉพาะเมื่อตั้ง `E2E_FAKE_PUSH`                                                                  |
+| กลุ่ม        | Path                                                                                                                                                                                                                                               | หมายเหตุ                                                                                                           |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| สถานะ      | `GET /api/health`, `GET /api/about`                                                                                                                                                                                                                | health รายงาน version id และ tag ที่ deploy, about ให้ชื่อแอปและช่องทางติดต่อของหน้า `/privacy`                            |
+| ตัวเอง      | `/api/me`, `/api/me/links`, `/api/me/delete`, `/api/logout`                                                                                                                                                                                        | สร้างหรือแก้โปรไฟล์ guest, ดูและยกเลิกการผูกบัญชี, ลบบัญชี                                                                   |
+| เข้าสู่ระบบ   | `/api/auth/providers`, `/api/auth/:provider/start`, `/api/auth/:provider/callback`                                                                                                                                                                 | LINE, Google, Microsoft แบบ OIDC · Facebook, Discord, GitHub แบบ OAuth 2.0 · แต่ละรายเปิดเมื่อตั้ง client id และ secret |
+| บ้าน        | `/api/houses`, `/api/houses/:id` และ `/theme`, `/join`, `/invite`, `/leave`, `/forget-me`, `/members/:uid/kick`, `/members/:uid/roles`, `/members/:uid/role`, `/roles`, `/roles/:rid`, `/roles/:rid/delete`, `/transfer`, `/delete`, `/ice`, `/ws` | `/roles` และเส้นทางย่อยเป็นของเจ้าของบ้านเท่านั้น, `/ice` ให้ ICE server ของ WebRTC, `/ws` คือ WebSocket ของบ้าน             |
+| เพลง       | `/api/houses/:id/music/lookup`, `/music/search`                                                                                                                                                                                                    | ถาม YouTube ผ่าน Worker ส่วนคิวเพลงอยู่ใน `SpaceDO`                                                                    |
+| โต๊ะ        | `/api/houses/:id/tables`, `/tables/:table`, `/tables/:table/delete`, `/tables/:table/ws`, `/tables/:table/rounds`                                                                                                                                  | ตั้งค่าโต๊ะต้องมีสิทธิ์ `tables`, `/ws` คือ WebSocket ของโต๊ะ                                                                |
+| ชิป         | `/api/houses/:id/bank`, `/bank/salary`, `/bank/transfer`, `/league`, `/audit`                                                                                                                                                                      | `/audit` เฉพาะเจ้าของบ้าน                                                                                           |
+| ยืมชิป       | `/api/houses/:id/loans`, `/loans/:loan/accept`, `/cancel`, `/repay`, `/nudge`, `/forgive`                                                                                                                                                          | ดู [ADR 0020](../adr/0020-chip-loans.md)                                                                           |
+| LINE       | `/api/houses/:id/line`, `/line/link`, `/line/unlink`, `/api/line/webhook`                                                                                                                                                                          | webhook ตรวจลายเซ็น `x-line-signature`                                                                             |
+| Web Push   | `/api/houses/:id/push`, `/push/delete`, `/push/test`                                                                                                                                                                                               | ปิดอยู่จนกว่าจะตั้ง `VAPID_PRIVATE_KEY`                                                                                 |
+| ไฟล์        | `/api/houses/:id/files`, `/files/:fid`, `/files/:fid/delete`                                                                                                                                                                                       | อัปโหลดเป็น body แบบ binary                                                                                         |
+| ผู้ดูแลระบบ   | `/api/admin/houses`, `/api/admin/houses/:id`, `/delete`, `/members/:uid/forget`, `/api/admin/accounts/:uid/forget`                                                                                                                                 | เปิดเฉพาะเมื่อตั้ง `ADMIN_TOKEN` ดู [ADR 0013](../adr/0013-operator-tools-and-idle-houses.md)                           |
+| ทดสอบเท่านั้น | `/api/e2e/push/:box`                                                                                                                                                                                                                               | push service ปลอม ใช้ได้เฉพาะเมื่อตั้ง `E2E_FAKE_PUSH`                                                                  |
 
 method และสิทธิ์ของแต่ละเส้นอยู่ใน [`apps/worker/README.md`](../../apps/worker/README.md#routes) ส่วน secret และ binding ทั้งหมดอยู่ใน [`docs/configuration.md`](../configuration.md)
 
@@ -151,8 +152,8 @@ Worker ลบ header `x-tw-*` ที่มาจากเบราว์เซ�
 
 **WebSocket ของบ้าน** (`/api/houses/:id/ws` ไปยัง `SpaceDO`)
 
-- ข้อความ JSON ทุกชนิดมี `v: 1` และ `t` ตรวจด้วย `SpaceClientSchema` ใน `packages/protocol` ขนาดไม่เกิน 16 KB
-- การเดินส่งเป็น binary frame 6 byte (`encodeMove`) และ `SpaceDO` ส่งต่อเป็น frame 8 byte (`encodeRelay`) เฉพาะคนที่อยู่ในรัศมี 640 px
+- ข้อความ JSON ทุกชนิดมี `v: 1` และ `t` ตรวจด้วย `SpaceClientSchema` ใน `packages/protocol` ขนาดไม่เกิน 16 KiB ยกเว้นการเจรจา SFU ของผู้ร่วมคอลที่ได้รับอนุญาตซึ่งส่งได้ถึง 256 KiB
+- การเดินส่งเป็น binary frame 6 byte (`encodeMove`) และ `SpaceDO` ส่งต่อเป็น frame 8 byte (`encodeRelay`) เฉพาะคนที่อยู่ในรัศมี 640 px เมื่อมีการเชื่อมต่อตั้งแต่ 12 รายจะรวมการเดินในช่วง 24 มิลลิวินาทีสูงสุด 49 รายการต่อเฟรมสำหรับ client ที่ระบุ `batch=1`
 - `SpaceDO` จำกัดข้อความ 20 ครั้งต่อวินาทีต่อ socket (signalling ของ WebRTC 80 ครั้งต่อวินาที) และการเดินไม่ถี่กว่า 10 ครั้งต่อวินาที
 - client ส่งข้อความ `ping` ทุก `PING_MS` และ DO ตอบ `pong` โดยอัตโนมัติโดยไม่ต้องตื่น (`setWebSocketAutoResponse`)
 - client ใส่ `?tab=<id>` เพื่อให้ socket ใหม่ของแท็บเดิมแทนที่ socket เก่าที่ค้าง บ้านหนึ่งรับได้สูงสุด 50 socket
@@ -167,20 +168,21 @@ Worker ลบ header `x-tw-*` ที่มาจากเบราว์เซ�
 
 client อยู่ใน `apps/web/src` และแบ่งตามหน้าที่
 
-| โฟลเดอร์  | หน้าที่                                                                                                                                                                    |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lib/`   | logic ที่ไม่มี UI: `api.ts` (HTTP), `house.ts` (WebSocket บ้าน), `table.ts` (WebSocket โต๊ะ), `rtc.ts` (WebRTC mesh), `media.ts`, `push.ts`, `music.ts`, `store.ts` (signals) |
-| `world/` | engine ของแผนที่: เดิน ชน กล้อง ระยะได้ยิน ที่นั่ง ท่าทาง ประตูอัตโนมัติ และการวาดผังห้องที่สร้าง                                                                                           |
-| `art/`   | ข้อมูลภาพและการวาด: catalog ของภาพ LimeZu (`chars.json`, `decor.json`, `rooms.json`) และส่วนที่วาดด้วยโค้ด เช่น ไอคอนและเสียงเอฟเฟกต์                                             |
-| `ui/`    | หน้าจอ Preact                                                                                                                                                            |
-| `games/` | หน้าจอของแต่ละเกมและ kit กลาง (`games/kit`)                                                                                                                               |
+| โฟลเดอร์  | หน้าที่                                                                                                                                                                                             |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `lib/`   | logic ที่ไม่มี UI: `api.ts` (HTTP), `house.ts` (WebSocket บ้าน), `table.ts` (WebSocket โต๊ะ), `rtc.ts` (WebRTC mesh), `sfu.ts` (Realtime SFU), `media.ts`, `push.ts`, `music.ts`, `store.ts` (signals) |
+| `world/` | engine ของแผนที่: เดิน ชน กล้อง ระยะได้ยิน ที่นั่ง ท่าทาง ประตูอัตโนมัติ และการวาดผังห้องที่สร้าง                                                                                                                    |
+| `art/`   | ข้อมูลภาพและการวาด: catalog ของภาพ LimeZu (`chars.json`, `decor.json`, `rooms.json`) และส่วนที่วาดด้วยโค้ด เช่น ไอคอนและเสียงเอฟเฟกต์                                                                      |
+| `ui/`    | หน้าจอ Preact                                                                                                                                                                                     |
+| `games/` | หน้าจอของแต่ละเกมและ kit กลาง (`games/kit`)                                                                                                                                                        |
 
 ภาพไทล์ เฟอร์นิเจอร์ และตัวละครมาจากชุดภาพ LimeZu ที่ซื้อสิทธิ์ใช้งาน ภาพเหล่านี้ไม่อยู่ใน repository นี้ และ `pnpm art` คัดลอกเข้ามาจาก repository ส่วนตัว `biggo-analytics/tangwong-art`
 บางส่วนวาดด้วยโค้ด เช่น ไอคอนในหน้าจอ สนามหญ้า และภาพประกอบบางชิ้นของเกมหาสายลับ ดู [`docs/ASSET_LICENSES.md`](../ASSET_LICENSES.md) และ [`docs/art.md`](../art.md)
 
-**เสียง วิดีโอ และแชร์จอ** ใช้ WebRTC แบบ full mesh (ทุกคนเชื่อมตรงกับทุกคนที่ได้ยิน) โดยไม่มี media server
+**เสียง วิดีโอ และแชร์จอ** ใช้ WebRTC mesh เป็นค่าเริ่มต้น
 
-- signalling (offer, answer, ICE candidate) ส่งเป็นข้อความ `rtc` ผ่าน WebSocket ของบ้าน
+- เมื่อกำหนดคีย์ [Realtime SFU](../adr/0024-realtime-sfu.md) คอลทั้งบ้านและห้องประชุมที่เปิดเสียงทั่วห้องตั้งแต่ 9 คนจะใช้การส่งสื่อออกชุดเดียวต่อคน SpaceDO ตรวจผู้เข้าร่วมทาง WebSocket และเรียก API ของ Cloudflare เฉพาะฝั่งเซิร์ฟเวอร์ หากต่อไม่ได้จะกลับมาใช้ mesh
+- signalling ของ mesh (offer, answer, ICE candidate) ส่งเป็นข้อความ `rtc` ผ่าน WebSocket ของบ้าน
 - ICE server ได้จาก `GET /api/houses/:id/ice`: STUN ของ Cloudflare เสมอ และ TURN ของ Cloudflare Realtime เมื่อตั้ง `TURN_KEY_ID` และ `TURN_KEY_API_TOKEN`
 - นอกโซนส่วนตัว คนสองคนได้ยินกันเมื่ออยู่ในวงเสียง (voice circle) ของกัน ในโซนส่วนตัว (ห้องกระซิบ ห้องประชุม และห้องที่สร้าง) ได้ยินเฉพาะคนในโซนเดียวกัน กฎนี้อยู่ใน `apps/web/src/world/hearing.ts`
 - คอลทั้งบ้านและกลุ่มคุย (talk group สูงสุด 8 คน) เชื่อมคนที่อยู่ห่างกันได้

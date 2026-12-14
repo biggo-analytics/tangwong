@@ -14,6 +14,9 @@
     "build:release": "node scripts/art.mjs --release && pnpm --filter @tangwong/web run build:verified",
     "test": "node --test scripts/*.test.mjs && turbo run test",
     "e2e": "pnpm --filter @tangwong/web e2e",
+    "e2e:sfu": "TW_LOCAL_SFU=1 pnpm e2e e2e/sfu-local.spec.ts --project=chrome",
+    "load": "node apps/worker/scripts/load.mjs",
+    "load:test": "node --test apps/worker/scripts/load.test.mjs",
     "typecheck": "turbo run typecheck",
     "lint": "biome check --error-on-warnings .",
     "format": "biome format --write .",
@@ -31,6 +34,7 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
     "turbo": "2.11.14",
-    "typescript": "7.0.2"
+    "typescript": "7.0.2",
+    "ws": "8.23.1"
   }
 }

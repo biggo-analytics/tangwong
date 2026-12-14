@@ -1,4 +1,4 @@
-import { type AnyGameModule, GAMES, gameOfTable } from '@tangwong/games';
+import { GAME_CATALOG, type GameInfo, gameInfoOfTable } from '@tangwong/games';
 import { chessScreen } from './chess';
 import { dummyScreen } from './dummy';
 import { hosScreen } from './hos';
@@ -23,14 +23,14 @@ export const SCREENS: readonly ClientGame[] = [
 ];
 
 export interface InstalledGame {
-  module: AnyGameModule;
+  module: GameInfo;
   screen: ClientGame;
 }
 
 const screens = new Map(SCREENS.map((s) => [s.id, s]));
 
 /** Games with both halves, in registry order. */
-export const INSTALLED: readonly InstalledGame[] = GAMES.flatMap((module) => {
+export const INSTALLED: readonly InstalledGame[] = GAME_CATALOG.flatMap((module) => {
   const screen = screens.get(module.id);
   return screen ? [{ module, screen }] : [];
 });
@@ -48,7 +48,7 @@ for (const game of INSTALLED) {
 
 export const installed = (id: string): InstalledGame | null => byId.get(id) ?? null;
 export const installedForTable = (table: string): InstalledGame | null => {
-  const g = gameOfTable(table);
+  const g = gameInfoOfTable(table);
   return g ? installed(g.id) : null;
 };
 

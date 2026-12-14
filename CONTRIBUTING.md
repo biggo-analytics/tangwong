@@ -204,7 +204,7 @@ pnpm e2e --project=chrome                     # เมื่อแก้ UI, Web
 
 ## 6. การรีวิว
 
-- PR ต้องได้รับการอนุมัติ (approve) อย่างน้อย 1 รายการจาก code owner ตาม [`.github/CODEOWNERS`](.github/CODEOWNERS) check ที่บังคับต้องผ่าน และต้อง resolve ความเห็นทุกรายการ
+- โดยปกติ PR ต้องได้รับการอนุมัติ (approve) อย่างน้อย 1 รายการจาก code owner ตาม [`.github/CODEOWNERS`](.github/CODEOWNERS) check ที่บังคับต้องผ่าน และต้อง resolve ความเห็นทุกรายการ
 - ตอบทุกความเห็น จะแก้ไขตามหรืออธิบายเหตุผลก็ได้ เมื่อแก้แล้วให้กด resolve หรือให้ผู้รีวิวเป็นผู้ resolve
 - แก้ไขโดย push commit ใหม่ หลังเริ่มรีวิวแล้วไม่ควร force-push เพื่อให้ผู้รีวิวเห็นสิ่งที่เปลี่ยน การ push ใหม่จะยกเลิกการอนุมัติเดิม จึงต้องขอรีวิวอีกครั้ง
 - หาก `main` มี commit ใหม่ ให้กด "Update branch" ใน PR หรือรัน `git merge origin/main` ไม่ต้อง rebase ทั้งนี้ไม่จำเป็นต้องอัปเดตเพียงเพื่อ merge เพราะ merge queue ทดสอบ PR บน `main` ล่าสุดให้อยู่แล้ว

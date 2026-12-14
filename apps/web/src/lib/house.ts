@@ -11,6 +11,7 @@ import {
   type DmMsg,
   type DmSummary,
   decodeEmoteRelay,
+  decodeMoveBatch,
   decodePenRelay,
   decodeRelay,
   decodeThrowRelay,
@@ -32,6 +33,7 @@ import {
   mapOf,
   type Note,
   OP_EMOTE_RELAY,
+  OP_MOVE_BATCH,
   OP_PEN_RELAY,
   OP_THROW_RELAY,
   PERMS,
@@ -45,6 +47,7 @@ import {
   type RoleDef,
   type RtcSignal,
   type SavedItem,
+  type SfuMessage,
   type SpaceClientInput,
   type SpaceServerMsg,
   STALE_MS,
@@ -363,6 +366,7 @@ export class HouseSession {
   chatOpen = false;
 
   onWelcome?: () => void;
+  onSfu?: (m: SfuMessage) => void;
   onRtc?: (from: number, data: RtcSignal) => void;
   onStroke?: (s: Stroke | null) => void;
   onThrow?: (from: number, to: number, item: ThrowItem) => void;
@@ -417,6 +421,7 @@ export class HouseSession {
       this.onTraffic?.();
     },
     onRelease: () => {
+      this.onSfu?.({ v: 1, t: 'sfu.room', room: null });
       if (this.pinger !== null) clearInterval(this.pinger);
       this.pinger = null;
       for (const answer of this.asks.values()) answer(null);
@@ -462,7 +467,7 @@ export class HouseSession {
       return;
     }
     this.status.value = 'connecting';
-    this.link.connect(`/api/houses/${this.id}/ws?tab=${tabKey()}&bin=1`);
+    this.link.connect(`/api/houses/${this.id}/ws?tab=${tabKey()}&bin=1&batch=1`);
   }
 
   /**
@@ -760,9 +765,17 @@ export class HouseSession {
           f({ kind: 'stroke', sid: p.sid, at: p.at, id: p.id, c: p.c, end: !!p.end, keep: !!p.keep, col: p.col });
       return;
     }
+    if (op === OP_MOVE_BATCH) {
+      for (const move of decodeMoveBatch(buf) ?? []) this.moved(move);
+      return;
+    }
     const r = decodeRelay(buf);
-    const e = r && this.ents.get(r.sid);
-    if (!r || !e) return;
+    if (r) this.moved(r);
+  }
+
+  private moved(r: Move & { sid: number }) {
+    const e = this.ents.get(r.sid);
+    if (!e) return;
     e.tx = r.x;
     e.ty = r.y;
     e.dir = r.dir as Dir;
@@ -1123,6 +1136,10 @@ export class HouseSession {
       case 'knock':
         this.notify(`${this.ents.get(m.from)?.name ?? 'มีคน'} เคาะประตูห้องกระซิบ`, 'knock');
         this.onKnock?.(m.from);
+        return;
+      case 'sfu.room':
+      case 'sfu.result':
+        this.onSfu?.(m);
         return;
       case 'rtc':
         this.onRtc?.(m.from, m.data);

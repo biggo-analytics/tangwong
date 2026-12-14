@@ -37,7 +37,7 @@ flowchart LR
   subgraph Browser["Browser (PWA)"]
     UI["Preact UI + Canvas 2D world"]
     SW["Service worker"]
-    RTC["WebRTC mesh"]
+    RTC["WebRTC mesh / SFU"]
   end
   subgraph CF["Cloudflare"]
     AS["Static Assets<br/>apps/web/dist + _headers"]
@@ -85,6 +85,7 @@ flowchart LR
   W -->|"TURN credentials"| TURN
   W -->|"song titles and search"| YT
   RTC <-.->|"signalling as house rtc messages"| SP
+  RTC <==>|"9+"| SFU["Cloudflare Realtime SFU"]
   RTC <==>|"P2P voice, video, screen"| PEER
   RTC -.->|"STUN / TURN"| TURN
 ```
@@ -126,21 +127,21 @@ Most writes and WebSocket upgrades use `LIMITER` (30 requests per 60 seconds per
 `access.ts` provides `member(c)`, `member(c, { permission })` and `ownerOnly(c)`. SpaceDO checks a member's current role and requested permissions together.
 The DO makes the finer checks with `can(uid, perm)`, for example that someone who is not the owner may remove only people whose permissions are within their own ([ADR 0023](../adr/0023-house-roles-and-permissions.md)).
 
-| Group      | Path                                                                                                                                                                                                                                     | Notes                                                                                                                        |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Status     | `GET /api/health`, `GET /api/about`                                                                                                                                                                                                      | health reports the deployed version id and tag; about gives the app name and the contact shown on `/privacy`                 |
-| Yourself   | `/api/me`, `/api/me/links`, `/api/me/delete`, `/api/logout`                                                                                                                                                                              | create or edit a guest profile, list and unlink sign-ins, delete the account                                                 |
-| Sign-in    | `/api/auth/providers`, `/api/auth/:provider/start`, `/api/auth/:provider/callback`                                                                                                                                                       | LINE, Google, Microsoft with OIDC · Facebook, Discord, GitHub with OAuth 2.0 · each on when the client id and secret are set |
-| House      | `/api/houses`, `/api/houses/:id` and `/join`, `/invite`, `/leave`, `/forget-me`, `/members/:uid/kick`, `/members/:uid/roles`, `/members/:uid/role`, `/roles`, `/roles/:rid`, `/roles/:rid/delete`, `/transfer`, `/delete`, `/ice`, `/ws` | `/roles` and its children are for the owner only; `/ice` gives the WebRTC ICE servers; `/ws` is the house WebSocket          |
-| Music      | `/api/houses/:id/music/lookup`, `/music/search`                                                                                                                                                                                          | asks YouTube through the Worker; the queue itself lives in `SpaceDO`                                                         |
-| Tables     | `/api/houses/:id/tables`, `/tables/:table`, `/tables/:table/delete`, `/tables/:table/ws`, `/tables/:table/rounds`                                                                                                                        | table settings need the `tables` permission; `/ws` is the table WebSocket                                                    |
-| Chips      | `/api/houses/:id/bank`, `/bank/salary`, `/bank/transfer`, `/league`, `/audit`                                                                                                                                                            | `/audit` is for the house owner only                                                                                         |
-| Chip loans | `/api/houses/:id/loans`, `/loans/:loan/accept`, `/cancel`, `/repay`, `/nudge`, `/forgive`                                                                                                                                                | see [ADR 0020](../adr/0020-chip-loans.md)                                                                                    |
-| LINE       | `/api/houses/:id/line`, `/line/link`, `/line/unlink`, `/api/line/webhook`                                                                                                                                                                | the webhook checks the `x-line-signature` signature                                                                          |
-| Web Push   | `/api/houses/:id/push`, `/push/delete`, `/push/test`                                                                                                                                                                                     | off until `VAPID_PRIVATE_KEY` is set                                                                                         |
-| Files      | `/api/houses/:id/files`, `/files/:fid`, `/files/:fid/delete`                                                                                                                                                                             | uploads are a binary body                                                                                                    |
-| Operator   | `/api/admin/houses`, `/api/admin/houses/:id`, `/delete`, `/members/:uid/forget`, `/api/admin/accounts/:uid/forget`                                                                                                                       | only when `ADMIN_TOKEN` is set; see [ADR 0013](../adr/0013-operator-tools-and-idle-houses.md)                                |
-| Tests only | `/api/e2e/push/:box`                                                                                                                                                                                                                     | a fake push service, only when `E2E_FAKE_PUSH` is set                                                                        |
+| Group      | Path                                                                                                                                                                                                                                               | Notes                                                                                                                        |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Status     | `GET /api/health`, `GET /api/about`                                                                                                                                                                                                                | health reports the deployed version id and tag; about gives the app name and the contact shown on `/privacy`                 |
+| Yourself   | `/api/me`, `/api/me/links`, `/api/me/delete`, `/api/logout`                                                                                                                                                                                        | create or edit a guest profile, list and unlink sign-ins, delete the account                                                 |
+| Sign-in    | `/api/auth/providers`, `/api/auth/:provider/start`, `/api/auth/:provider/callback`                                                                                                                                                                 | LINE, Google, Microsoft with OIDC · Facebook, Discord, GitHub with OAuth 2.0 · each on when the client id and secret are set |
+| House      | `/api/houses`, `/api/houses/:id` and `/theme`, `/join`, `/invite`, `/leave`, `/forget-me`, `/members/:uid/kick`, `/members/:uid/roles`, `/members/:uid/role`, `/roles`, `/roles/:rid`, `/roles/:rid/delete`, `/transfer`, `/delete`, `/ice`, `/ws` | `/roles` and its children are for the owner only; `/ice` gives the WebRTC ICE servers; `/ws` is the house WebSocket          |
+| Music      | `/api/houses/:id/music/lookup`, `/music/search`                                                                                                                                                                                                    | asks YouTube through the Worker; the queue itself lives in `SpaceDO`                                                         |
+| Tables     | `/api/houses/:id/tables`, `/tables/:table`, `/tables/:table/delete`, `/tables/:table/ws`, `/tables/:table/rounds`                                                                                                                                  | table settings need the `tables` permission; `/ws` is the table WebSocket                                                    |
+| Chips      | `/api/houses/:id/bank`, `/bank/salary`, `/bank/transfer`, `/league`, `/audit`                                                                                                                                                                      | `/audit` is for the house owner only                                                                                         |
+| Chip loans | `/api/houses/:id/loans`, `/loans/:loan/accept`, `/cancel`, `/repay`, `/nudge`, `/forgive`                                                                                                                                                          | see [ADR 0020](../adr/0020-chip-loans.md)                                                                                    |
+| LINE       | `/api/houses/:id/line`, `/line/link`, `/line/unlink`, `/api/line/webhook`                                                                                                                                                                          | the webhook checks the `x-line-signature` signature                                                                          |
+| Web Push   | `/api/houses/:id/push`, `/push/delete`, `/push/test`                                                                                                                                                                                               | off until `VAPID_PRIVATE_KEY` is set                                                                                         |
+| Files      | `/api/houses/:id/files`, `/files/:fid`, `/files/:fid/delete`                                                                                                                                                                                       | uploads are a binary body                                                                                                    |
+| Operator   | `/api/admin/houses`, `/api/admin/houses/:id`, `/delete`, `/members/:uid/forget`, `/api/admin/accounts/:uid/forget`                                                                                                                                 | only when `ADMIN_TOKEN` is set; see [ADR 0013](../adr/0013-operator-tools-and-idle-houses.md)                                |
+| Tests only | `/api/e2e/push/:box`                                                                                                                                                                                                                               | a fake push service, only when `E2E_FAKE_PUSH` is set                                                                        |
 
 The method and permission of each route are in [`apps/worker/README.md`](../../apps/worker/README.md#routes). Every secret and binding is in [`docs/configuration.en.md`](../configuration.en.md).
 
@@ -151,8 +152,8 @@ The Worker always deletes any `x-tw-*` header that came from the browser first, 
 
 **House WebSocket** (`/api/houses/:id/ws` to `SpaceDO`)
 
-- Every JSON message has `v: 1` and a `t`, is checked with `SpaceClientSchema` from `packages/protocol`, and is at most 16 KB.
-- Movement is a 6-byte binary frame (`encodeMove`), which `SpaceDO` relays as an 8-byte frame (`encodeRelay`) only to people within 640 px.
+- Every JSON message has `v: 1` and a `t`, is checked with `SpaceClientSchema` from `packages/protocol`, and is at most 16 KiB. Authorized SFU negotiations allow up to 256 KiB.
+- Movement is a 6-byte binary frame (`encodeMove`), which `SpaceDO` relays as an 8-byte frame (`encodeRelay`) only to people within 640 px. With 12 or more connections it groups up to 49 relays per frame over a 24 ms window for clients that request `batch=1`.
 - `SpaceDO` allows 20 messages per second per socket (80 per second for WebRTC signalling) and at most 10 moves per second.
 - The client sends the text `ping` every `PING_MS`, and the DO answers `pong` automatically without waking up (`setWebSocketAutoResponse`).
 - The client adds `?tab=<id>` so that a new socket from the same tab replaces its stale one. A house accepts at most 50 sockets.
@@ -167,20 +168,21 @@ The Worker always deletes any `x-tw-*` header that came from the browser first, 
 
 The client is in `apps/web/src` and is split by purpose.
 
-| Folder   | Purpose                                                                                                                                                                        |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `lib/`   | logic without UI: `api.ts` (HTTP), `house.ts` (house WebSocket), `table.ts` (table WebSocket), `rtc.ts` (WebRTC mesh), `media.ts`, `push.ts`, `music.ts`, `store.ts` (signals) |
-| `world/` | the map engine: walking, collisions, camera, hearing range, seats, poses, automatic doors and painting the built rooms                                                         |
-| `art/`   | art data and drawing: the catalogs of the LimeZu art (`chars.json`, `decor.json`, `rooms.json`) and the parts drawn in code, such as icons and sound effects                   |
-| `ui/`    | Preact screens                                                                                                                                                                 |
-| `games/` | each game's screen and the shared kit (`games/kit`)                                                                                                                            |
+| Folder   | Purpose                                                                                                                                                                                                 |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lib/`   | logic without UI: `api.ts` (HTTP), `house.ts` (house WebSocket), `table.ts` (table WebSocket), `rtc.ts` (WebRTC mesh), `sfu.ts` (Realtime SFU), `media.ts`, `push.ts`, `music.ts`, `store.ts` (signals) |
+| `world/` | the map engine: walking, collisions, camera, hearing range, seats, poses, automatic doors and painting the built rooms                                                                                  |
+| `art/`   | art data and drawing: the catalogs of the LimeZu art (`chars.json`, `decor.json`, `rooms.json`) and the parts drawn in code, such as icons and sound effects                                            |
+| `ui/`    | Preact screens                                                                                                                                                                                          |
+| `games/` | each game's screen and the shared kit (`games/kit`)                                                                                                                                                     |
 
 Tiles, furniture and characters come from LimeZu art packs used under a purchased licence. These images are not in this repository; `pnpm art` copies them in from the private repository `biggo-analytics/tangwong-art`.
 Some parts are drawn in code, such as the interface icons, the lawn and some pictures of the spy game. See [`docs/ASSET_LICENSES.md`](../ASSET_LICENSES.md) and [`docs/art.en.md`](../art.en.md).
 
-**Voice, video and screen sharing** use a full WebRTC mesh (everyone connects directly to everyone they hear) without a media server.
+**Voice, video and screen sharing** use WebRTC mesh by default.
 
-- Signalling (offer, answer, ICE candidates) travels as `rtc` messages over the house WebSocket.
+- With [Realtime SFU](../adr/0024-realtime-sfu.md) configured, house calls and room-wide meetings with nine or more participants send one copy of each track per publisher. SpaceDO authorizes members over the house WebSocket and calls the Cloudflare API on their behalf. Failed connections fall back to mesh.
+- Direct signalling (offer, answer, ICE candidates) travels as `rtc` messages over the house WebSocket.
 - The ICE servers come from `GET /api/houses/:id/ice`: Cloudflare STUN always, and Cloudflare Realtime TURN when `TURN_KEY_ID` and `TURN_KEY_API_TOKEN` are set.
 - Outside private zones, two people hear each other when they are inside each other's voice circle. In a private zone (the whisper room, a meeting room and built rooms) people hear only those in the same zone. The rule is in `apps/web/src/world/hearing.ts`.
 - The house call and talk groups (at most 8 people) connect people who are far apart.

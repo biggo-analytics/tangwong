@@ -1,12 +1,29 @@
 import { type Browser, type BrowserContext, expect, type Locator, type Page, test } from '@playwright/test';
 
-// Record every RTCPeerConnection so the test can check that voice/video really connected.
-const TRACK_PCS = `(() => {
-  const Orig = window.RTCPeerConnection;
-  window.__pcs = [];
-  window.RTCPeerConnection = function (...args) { const pc = new Orig(...args); window.__pcs.push(pc); return pc; };
-  window.RTCPeerConnection.prototype = Orig.prototype;
-})();`;
+/** Record every connection so tests can check that voice and video really connected. */
+function trackPeers(macWebKit: boolean) {
+  const peers: RTCPeerConnection[] = [];
+  Object.assign(window, { __pcs: peers });
+  // macOS WebKit peers on one machine can gather LAN candidates but receive no ICE checks on that
+  // interface. Target their real UDP ports over loopback in local tests. ICE, DTLS and RTP stay real.
+  const loopback = macWebKit && location.hostname === '127.0.0.1';
+  const PC = window.RTCPeerConnection;
+  window.RTCPeerConnection = class extends PC {
+    constructor(options?: RTCConfiguration) {
+      super(loopback ? { ...options, iceServers: [] } : options);
+      peers.push(this);
+    }
+
+    override addIceCandidate(candidate?: RTCIceCandidateInit | null) {
+      const fields = loopback ? candidate?.candidate?.split(' ') : undefined;
+      if (fields?.[6] !== 'typ' || fields[7] !== 'host' || fields[2]?.toLowerCase() !== 'udp')
+        return super.addIceCandidate(candidate);
+      fields[4] = fields[4]?.includes(':') ? '::1' : '127.0.0.1';
+      const init = candidate instanceof RTCIceCandidate ? candidate.toJSON() : candidate;
+      return super.addIceCandidate({ ...init, candidate: fields.join(' ') });
+    }
+  };
+}
 
 const open = new Set<BrowserContext>();
 
@@ -142,7 +159,10 @@ export const DEFAULT_MAP: E2EMap = process.env.E2E_MAP === 'v2' ? 'v2' : 'v1';
 
 export async function person(ctx: BrowserContext, errors: string[], map: E2EMap = DEFAULT_MAP): Promise<Page> {
   open.add(ctx);
-  await ctx.addInitScript(TRACK_PCS);
+  await ctx.addInitScript(
+    trackPeers,
+    process.platform === 'darwin' && ctx.browser()?.browserType().name() === 'webkit',
+  );
   // a header, not a rewritten body: WebKit ignores route.continue({ postData })
   if (map === 'v1') await ctx.setExtraHTTPHeaders({ 'x-e2e-map': 'v1' });
   const page = await ctx.newPage();

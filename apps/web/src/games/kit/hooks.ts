@@ -1,4 +1,4 @@
-import { gameOfTable, type RulesShape } from '@tangwong/games';
+import { gameInfoOfTable, type RulesShape } from '@tangwong/games';
 import { useEffect, useMemo, useReducer, useRef } from 'preact/hooks';
 import { toast } from '../../lib/store';
 import { GameConnection } from '../../lib/table';
@@ -17,7 +17,7 @@ export function useTableConnection<V, Out extends { t: string }>(
   useEffect(() => {
     conn.onError = (t) => toast(t);
     conn.onClosed = () => {
-      const chips = gameOfTable(props.table)?.economy === 'chips';
+      const chips = gameInfoOfTable(props.table)?.economy === 'chips';
       toast(chips ? 'วงนี้ถูกปิดแล้ว ชิปที่นั่งอยู่คืนเข้ากระเป๋าแล้ว' : 'วงนี้ถูกปิดแล้ว');
       props.onChips();
       props.onClose();

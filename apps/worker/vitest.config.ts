@@ -1,4 +1,4 @@
-import { generateKeyPairSync } from 'node:crypto';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { cloudflareTest } from '@cloudflare/vitest-plugin';
 import { defineConfig } from 'vitest/config';
 
@@ -31,6 +31,8 @@ export default defineConfig({
           GITHUB_CLIENT_SECRET: 'github-test-secret',
           LINE_BOT_CHANNEL_SECRET: 'line-bot-test-secret',
           LINE_BOT_ACCESS_TOKEN: 'line-bot-test-token',
+          SFU_APP_ID: 'test-only',
+          SFU_APP_SECRET: randomUUID(),
           VAPID_PRIVATE_KEY,
           // a house may be asked for with the old map (the test seam of POST /api/houses)
           E2E_OLD_MAP: '1',

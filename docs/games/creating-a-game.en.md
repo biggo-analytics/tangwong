@@ -99,13 +99,18 @@ import { GOMOKU_DEFAULTS, type GomokuRules, GomokuRulesSchema } from './rules';
 export const GOMOKU_MESSAGES = [v.object({ t: v.literal('place'), cell: intIn(0, 224) })] as const;
 export type GomokuMessage = MessageOf<typeof GOMOKU_MESSAGES>;
 
-export const gomoku = defineGame<GomokuState, GomokuAction, GomokuView, GomokuRules>({
+export const gomokuInfo = {
   id: 'gomoku',
   prefix: 'gmk',
   name: 'โกโมกุ',
   maxTables: 4,
   economy: 'points',
-  rules: { schema: GomokuRulesSchema, defaults: GOMOKU_DEFAULTS },
+  rules: { defaults: GOMOKU_DEFAULTS },
+} as const;
+
+export const gomoku = /* @__PURE__ */ defineGame<GomokuState, GomokuAction, GomokuView, GomokuRules>({
+  ...gomokuInfo,
+  rules: { ...gomokuInfo.rules, schema: GomokuRulesSchema },
   messages: GOMOKU_MESSAGES,
   setup: createGomoku,
   restore: restoreGomoku,
@@ -165,10 +170,22 @@ export * from '@tangwong/game-gomoku';
 
 ```ts
 // packages/games/src/registry.ts
-import { gomoku } from '@tangwong/game-gomoku';
+import { gomoku, gomokuInfo } from '@tangwong/game-gomoku';
 
 export const GAMES: readonly AnyGameModule[] = [pokdeng, dummy, xo, hos, chess, makruk, spy, gomoku];
+export const GAME_CATALOG: readonly GameInfo[] = [
+  pokdengInfo,
+  dummyInfo,
+  xoInfo,
+  hosInfo,
+  chessInfo,
+  makrukInfo,
+  spyInfo,
+  gomokuInfo,
+];
 ```
+
+Keep both lists in the same order. The web reads names, table limits and defaults from `GAME_CATALOG`. The Worker runs the full modules in `GAMES`.
 
 Then run `pnpm install` again so that `@tangwong/games` links to the new package.
 
@@ -228,4 +245,4 @@ A `spot` that is not null needs an `act` that matches a game area in `GAME_AREAS
 
 ## Removing a game
 
-Once a game is removed from `GAMES` and `SCREENS`, its tables disappear from the house's table list, but their data stays in the Durable Objects (`tableConfs` in `apps/worker/src/space-do.ts`). For a chip game with players still seated, close the tables from "จัดวง" (Manage tables) before removing the game, so that the chips are refunded. If the game has a set on the map, remove its item from `BOARD_SET_GAMES` too.
+Once a game is removed from `GAMES`, `GAME_CATALOG` and `SCREENS`, its tables disappear from the house's table list, but their data stays in the Durable Objects (`tableConfs` in `apps/worker/src/space-do.ts`). For a chip game with players still seated, close the tables from "จัดวง" (Manage tables) before removing the game, so that the chips are refunded. If the game has a set on the map, remove its item from `BOARD_SET_GAMES` too.

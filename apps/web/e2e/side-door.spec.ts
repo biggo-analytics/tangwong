@@ -138,6 +138,7 @@ test('the side door of a locked room stays shut and solid for a visitor, whoever
   await expect(b.locator('[data-bump]')).toContainText('ล็อกอยู่');
   // the owner goes through it
   await approachDoor(a, cv, top);
+  await expect.poll(() => frame(cv, room, 'e'), { timeout: 8000 }).toBe(7);
   await walk(a, cv, 'ArrowLeft', (x) => x < tx * 16 - 12, 12_000);
   await expect(cv).toHaveAttribute('data-zone', `rm${room}`);
   expect(errors).toEqual([]);

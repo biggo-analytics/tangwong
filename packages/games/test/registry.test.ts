@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   defaultTableName,
+  GAME_CATALOG,
   GAMES,
   gameById,
   gameOfTable,
@@ -28,6 +29,15 @@ describe('game registry', () => {
       'game id "pokdeng" is used twice',
       'table prefix "pok" is used twice',
     ]);
+  });
+
+  it('keeps the browser catalog in server order with the same defaults and no engine methods', () => {
+    expect(GAME_CATALOG.map((g) => g.id)).toEqual(GAMES.map((g) => g.id));
+    GAME_CATALOG.forEach((info, i) => {
+      expect(GAMES[i]).toMatchObject(info);
+      expect(info).not.toHaveProperty('apply');
+      expect(info).not.toHaveProperty('bot');
+    });
   });
 
   it('maps table ids to games, within each game’s table limit', () => {

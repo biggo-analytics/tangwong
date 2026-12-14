@@ -1,5 +1,6 @@
 import { GAMES, gameOfTable, isTableId } from '@tangwong/games';
 import {
+  HOUSE_THEMES,
   HouseNameSchema,
   type HouseView,
   LEGACY_ROLES,
@@ -338,6 +339,15 @@ app.patch('/api/houses/:id', async (c) => {
   return c.json({ house: r.house });
 });
 
+app.patch('/api/houses/:id/theme', async (c) => {
+  const { s, id } = await ownerOnly(c);
+  await limit(c, 'house');
+  const { theme } = await body(c, v.strictObject({ theme: v.picklist(HOUSE_THEMES) }));
+  const result = await space(c, id).setTheme(s.uid, theme);
+  if (!result.ok) throw fail(403, 'owner_only');
+  return c.json(result);
+});
+
 app.post('/api/houses/:id/join', async (c) => {
   const s = me(c);
   const id = houseId(c);
@@ -529,6 +539,7 @@ app.get('/api/houses/:id/ws', async (c) => {
       ...(TAB_ID_RE.test(tab) ? { 'x-tw-tab': tab } : {}),
       // the client understands binary pen frames (an old client sends nothing, an old server ignores the query)
       ...(c.req.query('bin') === '1' ? { 'x-tw-bin': '1' } : {}),
+      ...(c.req.query('batch') === '1' ? { 'x-tw-batch': '1' } : {}),
     }),
   );
 });

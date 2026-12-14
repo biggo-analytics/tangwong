@@ -2,6 +2,7 @@ import type {
   AuditEntry,
   BankView,
   HouseInfo,
+  HouseTheme,
   HouseView,
   LeagueRow,
   LoanView,
@@ -250,6 +251,7 @@ export const api = {
     request<{ entries: AuditEntry[] }>(`${h(id)}/security-log`, { method: 'GET', signal }).then(
       ({ data }) => data.entries,
     ),
+  setHouseTheme: (id: string, theme: HouseTheme) => req<{ ok: true }>('PATCH', `${h(id)}/theme`, { theme }),
   transferHouse: (id: string, to: string) => req('POST', `${h(id)}/transfer`, { to }),
   deleteHouse: (id: string, name: string) => req('POST', `${h(id)}/delete`, { name }),
   kick: (id: string, uid: string) => req('POST', `${h(id)}/members/${uid}/kick`),

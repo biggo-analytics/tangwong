@@ -36,15 +36,20 @@ export const DUMMY_MESSAGES = [
 ] as const;
 export type DummyMessage = MessageOf<typeof DUMMY_MESSAGES>;
 
-/** ดัมมี่ as a game module: Thai rummy for match points (never chips). */
-export const dummy = defineGame<DummyState, DummyAction, DummyView, DummyRules>({
+export const dummyInfo = {
   id: 'dummy',
   prefix: 'dum',
   name: 'ดัมมี่',
   maxTables: 2,
   economy: 'points',
   starter: true,
-  rules: { schema: DummyRulesSchema, defaults: parseDummyRules({}) },
+  rules: { defaults: parseDummyRules({}) },
+} as const;
+
+/** ดัมมี่ as a game module: Thai rummy for match points (never chips). */
+export const dummy = /* @__PURE__ */ defineGame<DummyState, DummyAction, DummyView, DummyRules>({
+  ...dummyInfo,
+  rules: { ...dummyInfo.rules, schema: DummyRulesSchema },
   messages: DUMMY_MESSAGES,
   setup: createDummy,
   restore: restoreDummy,

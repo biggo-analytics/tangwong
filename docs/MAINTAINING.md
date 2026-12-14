@@ -39,7 +39,7 @@ scripts/github-setup.sh        # ต้อง login gh เป็น admin ขอ
 | เรื่อง                     | ค่า                                                                                                                                                                                                                                                                                                             |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Ruleset `main`           | ต้องผ่าน PR · อนุมัติ 1 รายการและต้องมาจาก code owner · push ใหม่ยกเลิกการอนุมัติเดิม · ต้อง resolve ความเห็นครบ · check `check`, `e2e` และ `dependency-review` ต้องผ่าน · merge ผ่าน merge queue (สร้างพร้อมกันได้ 5 รายการ merge ทีละ 1 PR รอ check ไม่เกิน 60 นาที) · squash เท่านั้น · ประวัติเป็นเส้นตรง · ห้าม force push และห้ามลบ branch |
-| การข้ามกฎ (bypass)        | admin เท่านั้น และทำได้ภายใน PR เท่านั้น (admin ก็ push ตรงเข้า `main` ไม่ได้)                                                                                                                                                                                                                                            |
+| การข้ามกฎ (bypass)        | เฉพาะใน PR (`pull_request`) สำหรับ admin (`RepositoryRole` 5) และเพิ่ม `chaiyaphum` (`User` 2750978) เฉพาะที่ `github.com/biggo-analytics/tangwong` ทุกคนยังต้องผ่าน PR ห้าม push ตรงเข้า `main`                                                                                                                          |
 | Merge                    | squash อย่างเดียว ชื่อ PR เป็นชื่อ commit และข้อความของ commit ย่อยเป็นเนื้อความ · ลบ branch หลัง merge · เปิด auto-merge และปุ่ม Update branch                                                                                                                                                                                |
 | Actions                  | token ของ workflow อ่านอย่างเดียวหากไม่ขอเพิ่ม · workflow อนุมัติ PR ไม่ได้                                                                                                                                                                                                                                               |
 | Environment `production` | deploy ได้จาก `main` เท่านั้น                                                                                                                                                                                                                                                                                      |
@@ -48,6 +48,16 @@ scripts/github-setup.sh        # ต้อง login gh เป็น admin ขอ
 | Security                 | รับรายงานช่องโหว่แบบส่วนตัว · Dependabot alerts และ security updates · secret scanning และ push protection · CodeQL (default setup)                                                                                                                                                                                 |
 | หน้า repository           | description, website และ topics · เปิด Discussions · ปิด Wiki (เอกสารอยู่ใน `docs/`)                                                                                                                                                                                                                               |
 | Releases                 | immutable: เมื่อเผยแพร่แล้วแก้ tag และไฟล์แนบไม่ได้                                                                                                                                                                                                                                                                    |
+
+เมื่อรันสคริปต์ซ้ำ สิทธิ์เฉพาะบัญชีนี้จะคงอยู่เฉพาะใน repository ต้นทาง หากชื่อตรงแต่ ID ของ repository ไม่ตรง สคริปต์จะหยุดก่อนเปลี่ยนค่า ทดสอบแบบออฟไลน์ด้วย `bash scripts/github-setup.test.sh` (ต้องมี `jq`)
+
+ตรวจ ruleset จริงโดยไม่เปลี่ยนค่าด้วยบัญชี `chaiyaphum` ผลควรแสดง `pull_requests_only` และทั้งสองรายการในตารางควรมี `bypass_mode` เป็น `pull_request`
+
+```bash
+repo=biggo-analytics/tangwong
+id=$(gh api --hostname github.com "repos/$repo/rulesets?includes_parents=false" --jq '.[] | select(.name == "main") | .id')
+gh api --hostname github.com "repos/$repo/rulesets/${id:?}" --jq '{current_user_can_bypass,bypass_actors}'
+```
 
 สิ่งที่สคริปต์ทำไม่ได้ (GitHub ไม่มี API): ภาพ **social preview** ตั้งที่ Settings → General → Social preview → Edit → Upload an image... ไฟล์ภาพนี้ไม่ได้เก็บใน repository เพราะ repository ไม่เก็บไฟล์ภาพ
 
@@ -182,8 +192,25 @@ gh pr create --fill --head <ประเภท>/<เรื่อง>       # ร
 - กด **Merge when ready** (หรือ `gh pr merge <หมายเลข> --squash`) PR จะเข้าคิว GitHub วาง PR บน `main` ล่าสุด (รวม PR ที่อยู่ก่อนหน้าในคิว) แล้วรัน `check` และ `e2e` อีกครั้ง เมื่อผ่านจึง merge กดได้ตั้งแต่ CI ของ PR ยังไม่จบ PR จะเข้าคิวเองเมื่อพร้อม
 - ชื่อ PR จะกลายเป็นชื่อ commit (squash) ให้แก้ชื่อเป็นภาษาอังกฤษรูปประโยคคำสั่ง **ก่อน** เข้าคิว
 - คิว merge ทีละ PR จึง deploy ทีละ PR · หาก check ในคิวไม่ผ่าน PR จะถูกนำออกจากคิวพร้อมเหตุผลใน timeline ของ PR เมื่อแก้แล้วให้นำเข้าคิวใหม่ · ดูคิวได้ที่ https://github.com/biggo-analytics/tangwong/queue/main
-- **PR ของ maintainer เองที่ไม่มีผู้อื่นรีวิว**: admin ใช้ "Merge without waiting for requirements to be met (bypass rules)" หรือ `gh pr merge <หมายเลข> --squash --admin` ได้ (merge โดยตรง ไม่ผ่านคิว) แต่ **ต้องรอให้ CI ผ่านก่อนเสมอ** ข้อยกเว้นเดียวคือการแก้ pipeline ที่เสียเอง ในกรณีนี้ให้เขียนเหตุผลใน PR
 - merge แล้วจะ deploy ต่อทันที เวลาตั้งแต่ merge จนขึ้น production ขึ้นกับความยาวของคิวและเวลาที่ e2e ใช้ จึงควร merge ในช่วงที่อยู่ติดตามผลได้จนกว่า job `deploy` จะผ่าน
+
+### การ merge PR โดยข้ามกฎ
+
+ที่ `github.com/biggo-analytics/tangwong` บัญชี `chaiyaphum` สามารถสั่ง merge PR ของตนเองหรือผู้อื่นเข้า `main` ได้โดยไม่ต้องมีผู้รีวิวหรือผ่าน merge queue สิทธิ์นี้ไม่อนุญาตให้อนุมัติ PR ของตนเองและไม่เปิด auto-merge ให้ PR นั้น ส่วน admin คนอื่นยังข้ามกฎได้เมื่อเป็น PR ของ maintainer เองที่ไม่มีผู้อื่นรีวิว ทุกคนที่เหลือใช้กฎเดิม
+
+**ต้องรอให้ CI ผ่านก่อน** ยกเว้นกรณีแก้ pipeline ที่เสียเอง ซึ่งต้องระบุเหตุผลใน PR กำหนด `PR` เป็นหมายเลข PR แล้วตรวจว่าปลายทางคือ `main` และผลตรวจเป็นของ commit ล่าสุดของ PR
+
+```bash
+repo=github.com/biggo-analytics/tangwong
+gh pr view "${PR:?}" --repo "$repo" --json baseRefName,headRefOid
+gh pr checks "$PR" --repo "$repo" --required
+```
+
+กำหนด `TESTED_SHA` เป็น SHA เต็มของ commit ที่ CI ทดสอบแล้ว หาก commit ล่าสุดของ PR เปลี่ยนไป คำสั่งจะหยุดโดยไม่ merge
+
+```bash
+gh pr merge "${PR:?}" --repo "${repo:?}" --squash --admin --match-head-commit "${TESTED_SHA:?}"
+```
 
 ## Deploy
 

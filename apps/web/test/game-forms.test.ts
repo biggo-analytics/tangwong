@@ -1,3 +1,4 @@
+import { gameById } from '@tangwong/games';
 import { h, render } from 'preact';
 import { act } from 'preact/test-utils';
 import { parse } from 'valibot';
@@ -26,7 +27,7 @@ for (const { module: game, screen } of INSTALLED) {
         button.click();
         expect(set).toHaveBeenCalledTimes(1);
         const patch = set.mock.calls[0]![0];
-        const rules = parse(game.rules.schema, { ...r, ...patch });
+        const rules = parse(gameById(game.id)!.rules.schema, { ...r, ...patch });
         expect(rules).toMatchObject(patch);
         if (button.getAttribute('aria-pressed') === 'true') expect(rules).toEqual(r);
       }

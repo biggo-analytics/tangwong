@@ -10,14 +10,19 @@ export const HOS_MESSAGES = [
 ] as const;
 export type HosMessage = MessageOf<typeof HOS_MESSAGES>;
 
-/** หมากฮอสไทย as a game module. */
-export const hos = defineGame<HosState, HosAction, HosView, HosRules>({
+export const hosInfo = {
   id: 'hos',
   prefix: 'hos',
   name: 'หมากฮอส',
   maxTables: 8,
   economy: 'points',
-  rules: { schema: HosRulesSchema, defaults: HOS_DEFAULTS },
+  rules: { defaults: HOS_DEFAULTS },
+} as const;
+
+/** หมากฮอสไทย as a game module. */
+export const hos = /* @__PURE__ */ defineGame<HosState, HosAction, HosView, HosRules>({
+  ...hosInfo,
+  rules: { ...hosInfo.rules, schema: HosRulesSchema },
   messages: HOS_MESSAGES,
   setup: createHos,
   restore: restoreHos,

@@ -1,4 +1,4 @@
-import { canGrant, type Member, type Role, type RoleDef } from '@tangwong/protocol';
+import { canGrant, houseTheme, type Member, type Role, type RoleDef } from '@tangwong/protocol';
 import { useEffect, useState } from 'preact/hooks';
 import { api, errorText } from '../lib/api';
 import type { HouseSession } from '../lib/house';
@@ -8,6 +8,7 @@ import { forgetHouse, me, navigate, toast } from '../lib/store';
 import { ensurePerson } from '../world/people';
 import { ConfirmButton, Icon, Modal, Portrait } from './common';
 import { OWNER_COLOR, RolesTab, useRolesDraft } from './RolesPanel';
+import { ThemePicker } from './ThemePicker';
 
 export function InviteModal({
   open,
@@ -140,6 +141,7 @@ export function MembersModal(props: {
   const [busy, setBusy] = useState(false);
   const { draft, setDraft } = useRolesDraft(house);
   const owner = props.role === 'owner';
+  const theme = houseTheme(house.house.value?.theme);
   const mine = house.permsOf(self.uid);
   const defs = house.roleDefs.value;
   // the owner sees the other tabs; if the house changed hands while one was open, fall back to the member list
@@ -298,6 +300,7 @@ export function MembersModal(props: {
       {shown === 'roles' && <RolesTab house={house} draft={draft} setDraft={setDraft} />}
       {shown === 'settings' && (
         <div class="rl-settings">
+          <ThemePicker current={theme} houseId={props.houseId} online={house.status.value === 'open'} />
           <p class="fine">
             <Icon name="shield" /> โอนบ้านให้คนอื่นได้ที่ปุ่ม "ให้เป็นเจ้าของ" ในแท็บสมาชิก แล้วคุณจะเป็นผู้ช่วยดูแลและออกจากบ้านได้
           </p>

@@ -99,13 +99,18 @@ import { GOMOKU_DEFAULTS, type GomokuRules, GomokuRulesSchema } from './rules';
 export const GOMOKU_MESSAGES = [v.object({ t: v.literal('place'), cell: intIn(0, 224) })] as const;
 export type GomokuMessage = MessageOf<typeof GOMOKU_MESSAGES>;
 
-export const gomoku = defineGame<GomokuState, GomokuAction, GomokuView, GomokuRules>({
+export const gomokuInfo = {
   id: 'gomoku',
   prefix: 'gmk',
   name: 'โกโมกุ',
   maxTables: 4,
   economy: 'points',
-  rules: { schema: GomokuRulesSchema, defaults: GOMOKU_DEFAULTS },
+  rules: { defaults: GOMOKU_DEFAULTS },
+} as const;
+
+export const gomoku = /* @__PURE__ */ defineGame<GomokuState, GomokuAction, GomokuView, GomokuRules>({
+  ...gomokuInfo,
+  rules: { ...gomokuInfo.rules, schema: GomokuRulesSchema },
   messages: GOMOKU_MESSAGES,
   setup: createGomoku,
   restore: restoreGomoku,
@@ -165,10 +170,22 @@ export * from '@tangwong/game-gomoku';
 
 ```ts
 // packages/games/src/registry.ts
-import { gomoku } from '@tangwong/game-gomoku';
+import { gomoku, gomokuInfo } from '@tangwong/game-gomoku';
 
 export const GAMES: readonly AnyGameModule[] = [pokdeng, dummy, xo, hos, chess, makruk, spy, gomoku];
+export const GAME_CATALOG: readonly GameInfo[] = [
+  pokdengInfo,
+  dummyInfo,
+  xoInfo,
+  hosInfo,
+  chessInfo,
+  makrukInfo,
+  spyInfo,
+  gomokuInfo,
+];
 ```
+
+เรียงเกมทั้งสองรายการให้ตรงกัน เว็บอ่านชื่อเกม จำนวนโต๊ะ และค่าเริ่มต้นจาก `GAME_CATALOG` ส่วน Worker เรียกใช้โมดูลเกมใน `GAMES`
 
 แล้วรัน `pnpm install` อีกครั้ง เพื่อให้ `@tangwong/games` เชื่อมกับแพ็กเกจใหม่
 
@@ -228,4 +245,4 @@ export const SCREENS: readonly ClientGame[] = [
 
 ## การถอดเกมออก
 
-นำเกมออกจาก `GAMES` และ `SCREENS` แล้ว วงของเกมนั้นที่บ้านเปิดไว้จะหายจากรายการวง แต่ข้อมูลยังอยู่ใน Durable Object (`tableConfs` ใน `apps/worker/src/space-do.ts`) ถ้าเป็นเกมชิปและยังมีผู้เล่นนั่งอยู่ ให้ปิดวงจาก "จัดวง" ก่อนถอด เพื่อคืนชิป ถ้าเกมมีชุดโต๊ะบนแผนที่ ให้นำ item ออกจาก `BOARD_SET_GAMES` ด้วย
+นำเกมออกจาก `GAMES`, `GAME_CATALOG` และ `SCREENS` แล้ว วงของเกมนั้นที่บ้านเปิดไว้จะหายจากรายการวง แต่ข้อมูลยังอยู่ใน Durable Object (`tableConfs` ใน `apps/worker/src/space-do.ts`) ถ้าเป็นเกมชิปและยังมีผู้เล่นนั่งอยู่ ให้ปิดวงจาก "จัดวง" ก่อนถอด เพื่อคืนชิป ถ้าเกมมีชุดโต๊ะบนแผนที่ ให้นำ item ออกจาก `BOARD_SET_GAMES` ด้วย

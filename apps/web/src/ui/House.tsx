@@ -1,9 +1,17 @@
 import { batch, computed, effect, untracked, useComputed, useSignal } from '@preact/signals';
 import { currentTurn, MEET_ZONE, type MeetView, nextDaily } from '@tangwong/meeting';
 import type { HouseView, Member, Status, TableSummary, ThrowItem } from '@tangwong/protocol';
-import { EMOTES, isMeetRoomZone, isRoomZone, POKE_GAP_MS, roomVoiceLabel, roomZone } from '@tangwong/protocol';
+import {
+  EMOTES,
+  houseTheme,
+  isMeetRoomZone,
+  isRoomZone,
+  POKE_GAP_MS,
+  roomVoiceLabel,
+  roomZone,
+} from '@tangwong/protocol';
 import { type ComponentChildren, Fragment } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import * as A from '../art/art.js';
 import { DECOR_BY_ID } from '../art/decor';
 import { gamesAtSpot, installed, installedAtSpot, installedForTable, spotActOf } from '../games';
@@ -364,6 +372,10 @@ function HouseShell({ view }: { view: HouseView }) {
   const [buildOpen, setBuildOpen] = useState(false);
   const cvRef = useRef<HTMLCanvasElement>(null);
   const [world, setWorld] = useState<World | null>(null);
+  const theme = houseTheme((house.house.value ?? view).theme);
+  useLayoutEffect(() => {
+    world?.setTheme(theme);
+  }, [world, theme]);
 
   const refreshChips = () =>
     api
@@ -611,6 +623,8 @@ function HouseShell({ view }: { view: HouseView }) {
     toast(`ชวน ${nameOf(sid)} คุยส่วนตัวแล้ว รอเขาตอบ`);
   };
   const startTalk = (sid: number) => {
+    mesh.sfu.audience('');
+    mesh.update(new Set(), new Set([sid]));
     batch(() => {
       pair.value = sid;
       asking.value = 0;
@@ -787,6 +801,8 @@ function HouseShell({ view }: { view: HouseView }) {
   const lastGrp = useRef(0);
   useEffect(() => {
     if (myGrpId) {
+      mesh.sfu.stop();
+      mesh.update(new Set(), new Set(myGrp?.members));
       if (pair.value || asking.value) endTalk();
       mesh.resumeAudio();
       if (!media.mic.value) void media.setMic(true);
@@ -830,7 +846,8 @@ function HouseShell({ view }: { view: HouseView }) {
   // large calls: tell people why some friends are not heard
   const capped = world?.capped.value ?? 0;
   useEffect(() => {
-    if (capped > 0) toast(`คนในคอลเยอะ: ต่อเสียงกับ 8 คนที่ใกล้ที่สุดก่อน (อีก ${capped} คนเดินเข้าไปใกล้ ๆ เพื่อคุย)`, 4200);
+    if (capped > 0 && mesh.sfu.status.peek() !== 'joining')
+      toast(`คนในคอลเยอะ: ต่อเสียงกับ 8 คนที่ใกล้ที่สุดก่อน (อีก ${capped} คนเดินเข้าไปใกล้ ๆ เพื่อคุย)`, 4200);
   }, [capped > 0]);
 
   // the owner deleted the house while we were inside
@@ -1308,7 +1325,7 @@ function HouseShell({ view }: { view: HouseView }) {
     if (inside) meetMode.value = mode;
     else pendingMode.current = mode;
     if (!inside || !w.self.sit) {
-      if (!w.sitAtMeeting(zoneId)) toast('เก้าอี้เต็มแล้ว ยืนร่วมประชุมได้ (เสียงและภาพต่อได้ครั้งละ 8 คน)', 4000);
+      if (!w.sitAtMeeting(zoneId)) toast('เก้าอี้เต็มแล้ว ยืนร่วมประชุมได้', 4000);
     }
     mesh.resumeAudio();
     if (inside) return;
@@ -1598,6 +1615,7 @@ function HouseShell({ view }: { view: HouseView }) {
   }, []);
 
   const toggleCall = () => {
+    if (inCall.value && !worldRef.current?.isMeetZone(worldRef.current.zone.value.id)) mesh.sfu.audience('');
     batch(() => {
       inCall.value = !inCall.value;
       callOpen.value = inCall.value;
@@ -1704,7 +1722,7 @@ function HouseShell({ view }: { view: HouseView }) {
   const loanOffers = myLoans.value?.house === view.id ? offersFor(self.uid, myLoans.value.list).length : 0;
 
   return (
-    <div class="app" id="app">
+    <div class="app" id="app" data-house-theme={theme}>
       <nav class="rail" aria-label="เมนูบ้าน">
         <button type="button" class="home-btn" aria-label="กลับหน้าแรก" title="กลับหน้าแรก" onClick={() => navigate('/')}>
           <span>{view.name.slice(0, 2)}</span>

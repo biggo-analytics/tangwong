@@ -75,6 +75,7 @@ import {
   type Emote,
   emptyMusic,
   encodeEmoteRelay,
+  encodeMoveBatch,
   encodePenRelay,
   encodeRelay,
   encodeThrowRelay,
@@ -87,6 +88,7 @@ import {
   type HouseChange,
   type HouseEvent,
   type HouseInfo,
+  type HouseTheme,
   type HouseView,
   isDeskItem,
   isPrivateZone,
@@ -106,6 +108,7 @@ import {
   MAX_CHANNELS,
   MAX_DECOR,
   MAX_GROUP,
+  MAX_MOVE_BATCH,
   MAX_PINS,
   MAX_REACTIONS,
   MAX_ROLES,
@@ -175,6 +178,7 @@ import {
   roomZone,
   type SavedItem,
   type SearchHit,
+  SFU_FRAME,
   type SharedFile,
   type SpaceClientMsg,
   SpaceClientSchema,
@@ -231,6 +235,7 @@ import {
   sendPush,
   vapid,
 } from './push';
+import { SfuRooms, type SfuState } from './sfu';
 import { acceptFrame, MemberLimiter, type SocketCounters } from './space-rate';
 import {
   DEFAULT_TABLES,
@@ -246,9 +251,12 @@ import {
 import { wipeStorage } from './wipe';
 
 interface Peer extends PeerInfo, SocketCounters {
+  sfu?: SfuState;
+  moveBatch?: boolean;
   /** The talk group this socket joined (kept here so a woken house can rebuild its groups). */
   grp?: number;
   lastMove: number;
+  moveTimes?: number[];
   /** This socket understands binary pen frames (the client said so when it connected): it gets them instead of JSON. */
   bin?: boolean;
   /** Sharers only: false when other people may not draw on this share (a missing value means they may). */
@@ -290,7 +298,19 @@ export const NEAR_RADIUS = 160;
 /** People inside a private zone hear (and near-chat with) only each other: the whisper room and the meeting room. */
 export const PRIVATE_ZONES = new Set(['whisper', MEET_ZONE]);
 // built rooms (zone ids rm<id>) are private too: see isPrivateZone in the protocol
-const MOVE_MIN_GAP_MS = 100; // 10 Hz ceiling; clients send ≤ 8 Hz
+/**
+ * A scheduler pause or a network hop can deliver several valid moves at once. Keep the strict limit
+ * in every rolling second, allow at most three in 200 ms, and retain it across hibernation.
+ */
+export function admitMove(p: Pick<Peer, 'moveTimes' | 'lastMove'>, now: number) {
+  const times = p.moveTimes ?? (p.lastMove ? [p.lastMove] : []);
+  while (times.length && times[0]! <= now - 1000) times.shift();
+  if (times.length >= 10 || (times.length >= 3 && times[times.length - 3]! > now - 200)) return false;
+  times.push(now);
+  p.moveTimes = times;
+  p.lastMove = now;
+  return true;
+}
 const KEEP_NOTES = 60;
 const KEEP_STROKES = 800;
 const MAX_EVENTS = 30;
@@ -923,6 +943,18 @@ export class SpaceDO extends DurableObject<Env> {
     return { ok: true, house: next };
   }
 
+  /** Change the shared finish only. No changes to room styles, geometry or the operator directory. */
+  async setTheme(by: string, theme: HouseTheme): Promise<{ ok: boolean }> {
+    const house = this.house();
+    if (!house || house.owner !== by) return { ok: false };
+    if ((house.theme ?? 'classic') !== theme) {
+      const next = { ...house, theme };
+      this.sql.exec("UPDATE kv SET v = ? WHERE k = 'house'", JSON.stringify(next));
+      this.broadcast({ v: 1, t: 'house', house: next });
+    }
+    return { ok: true };
+  }
+
   /** Owner only: disconnect everyone and erase the house. The Worker then wipes its tables, bank and files. */
   async destroy(by: string, name: string): Promise<{ ok: true } | { ok: false; code: string }> {
     const house = this.house();
@@ -956,6 +988,12 @@ export class SpaceDO extends DurableObject<Env> {
     const house = this.house();
     if (!house) return;
     await wipeHouseParts(this.env, house.id);
+    for (const { ws, p } of this.peers()) {
+      this.gone.add(ws);
+      this.sfu.drop(p.sfu);
+    }
+    this.positions?.clear();
+    this.outbox.clear();
     await wipeStorage(this.ctx, () => this.migrate());
     await directory(this.env).remove(house.id);
     console.log(JSON.stringify({ msg: 'house erased', house: house.id, reason }));
@@ -1339,6 +1377,7 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   private bumpLayout(): Layout {
+    this.syncSfu();
     this.setKv('layout_ver', String(Number(this.kv('layout_ver') ?? 0) + 1));
     return this.layout();
   }
@@ -3734,6 +3773,62 @@ export class SpaceDO extends DurableObject<Env> {
     return all.find((ws) => !this.gone.has(ws) && this.routeOf(ws).sid === sid);
   }
 
+  private readonly sfu = new SfuRooms(
+    this.env,
+    () => this.peers(),
+    (ws, m) => this.send(ws, m),
+    (p) => this.ctx.waitUntil(p),
+  );
+
+  private syncSfu() {
+    if (!this.sfu.enabled) return;
+    const meetings = new Set([MEET_ZONE as string]);
+    for (const row of this.sql.exec<{ id: number }>(
+      "SELECT id FROM rooms WHERE meet = 1 AND deleted_at IS NULL AND voice = 'room'",
+    ))
+      meetings.add(roomZone(row.id));
+    this.sfu.reconcile(meetings);
+  }
+
+  // Never deserialize the entire house (names, avatars, SFU state, etc.) for each movement.
+  // Rebuild just the positions on the first move after hibernation. The socket attachment remains authoritative.
+  private positions?: Map<WebSocket, { x: number; y: number; batch?: boolean }>;
+  private outbox = new Map<WebSocket, Uint8Array[]>();
+  private flushing = false;
+
+  /** A single bounded wait per burst, only while there is mail. No periodic wake-ups or persisted movement queue. */
+  private async flushMoves() {
+    this.flushing = true;
+    await scheduler.wait(24);
+    this.flushing = false;
+    for (const [ws, frames] of this.outbox) this.sendRaw(ws, encodeMoveBatch(frames));
+    this.outbox.clear();
+  }
+
+  private relayMove(ws: WebSocket, me: Peer, move: Parameters<typeof encodeRelay>[1]) {
+    let frame: Uint8Array | undefined;
+    this.positions ??= new Map(this.peers().map(({ ws, p }) => [ws, { x: p.x, y: p.y, batch: p.moveBatch }]));
+    this.positions.set(ws, { x: me.x, y: me.y, batch: me.moveBatch });
+    for (const [other, p] of this.positions) {
+      if (other === ws) continue;
+      const dx = p.x - me.x;
+      const dy = p.y - me.y;
+      if (dx * dx + dy * dy > INTEREST_RADIUS * INTEREST_RADIUS) continue;
+      frame ??= encodeRelay(me.sid, move);
+      // Drain an existing queue in order even if people just left and the room is now small.
+      const queue = this.outbox.get(other);
+      if (queue) {
+        queue.push(frame);
+        if (queue.length === MAX_MOVE_BATCH) {
+          this.sendRaw(other, encodeMoveBatch(queue));
+          this.outbox.delete(other);
+        }
+      } else if (p.batch && this.positions.size >= 12) this.outbox.set(other, [frame]);
+      else this.sendRaw(other, frame);
+    }
+    if (this.outbox.size && !this.flushing) this.ctx.waitUntil(this.flushMoves());
+  }
+
   private peers(): { ws: WebSocket; p: Peer }[] {
     const peers: { ws: WebSocket; p: Peer }[] = [];
     for (const ws of this.ctx.getWebSockets()) {
@@ -3809,6 +3904,7 @@ export class SpaceDO extends DurableObject<Env> {
       seen: Date.now(),
       ...(tab ? { tab } : {}),
       ...(req.headers.get('x-tw-bin') === '1' ? { bin: true } : {}),
+      ...(req.headers.get('x-tw-batch') === '1' ? { moveBatch: true } : {}),
     };
     // a person who comes back starts standing: their old seat (kept while they were away) is let go
     if (!connected.some(({ p }) => p.uid === uid && p.desk)) this.sql.exec('DELETE FROM desk_sit WHERE uid = ?', uid);
@@ -3821,6 +3917,7 @@ export class SpaceDO extends DurableObject<Env> {
     server.serializeAttachment(peer);
     this.rememberRoute(server, peer);
     recordVisit(this.sql, uid, Date.now());
+    this.positions?.set(server, { x: peer.x, y: peer.y, batch: peer.moveBatch });
     this.send(server, {
       v: 1,
       t: 'welcome',
@@ -5175,33 +5272,27 @@ export class SpaceDO extends DurableObject<Env> {
         return this.emoteFrom(me, e);
       }
       const move = decodeMove(message);
-      if (!move || now - me.lastMove < MOVE_MIN_GAP_MS) return;
-      Object.assign(me, move, { lastMove: now, seen: now });
+      if (!move || !admitMove(me, now)) return;
+      Object.assign(me, move, { seen: now });
       ws.serializeAttachment(me);
       this.rememberRoute(ws, me);
-      // Movement is the busiest path. Avoid a peer snapshot and only encode if someone can see this move.
-      let frame: Uint8Array | undefined;
-      for (const other of this.ctx.getWebSockets()) {
-        if (other === ws || this.gone.has(other)) continue;
-        const p = this.routeOf(other);
-        if (p.sid !== me.sid && within(p, me, INTEREST_RADIUS)) {
-          frame ??= encodeRelay(me.sid, move);
-          this.sendRaw(other, frame);
-        }
-      }
-      return;
+      return this.relayMove(ws, me, move);
     }
     // WebRTC signalling and pen batches (~30 a second while someone draws) have a limit of their own, so they never eat
     // into what chat, state and layout messages may send
     const isRtc = message.startsWith('{"v":1,"t":"rtc"') || message.startsWith('{"v":1,"t":"pen",');
     if (!this.acceptMessage(ws, me, isRtc, now)) return this.send(ws, { v: 1, t: 'error', code: 'rate_limited' });
-    const parsed = parseMessage(SpaceClientSchema, message, MAX_SPACE_MESSAGE_BYTES);
+    const bigSfu =
+      message.length > MAX_SPACE_MESSAGE_BYTES && this.sfu.enabled && me.sfu && message.startsWith('{"v":1,"t":"sfu",');
+    const parsed = parseMessage(SpaceClientSchema, message, bigSfu ? SFU_FRAME : MAX_SPACE_MESSAGE_BYTES);
     if (!parsed.ok) return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
     const m = parsed.msg;
     // the bucket was picked from the text before parsing: a message that only looks like signalling or pen there
     // (a repeated "t" key parses to its last value) must not escape the general limit
     if (isRtc && m.t !== 'pen' && !m.t.startsWith('rtc'))
       return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
+    if (bigSfu && m.t !== 'sfu') return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
+    if (m.t === 'sfu') return this.sfu.handle(ws, m);
     if (isMeetMsg(m)) return this.meetMessage(ws, me, m);
     if (isLayoutMsg(m)) return this.layoutMessage(ws, me, m, now);
     if (m.t === 'desk.sit' || m.t === 'desk.stand' || m.t === 'desk.own') return this.deskMessage(ws, me, m, now);
@@ -5635,6 +5726,7 @@ export class SpaceDO extends DurableObject<Env> {
           st.zone = me.zone;
         }
         // Only someone inside a private zone can lock it.
+        const routingChanged = me.call !== st.call || me.zone !== st.zone || me.pair !== st.pair;
         Object.assign(me, st, { lock: st.lock && PRIVATE_ZONES.has(st.zone) });
         me.base = st.status;
         // at a desk: the chair is taken once the character shows seated, and standing up (or walking off) frees it
@@ -5652,6 +5744,13 @@ export class SpaceDO extends DurableObject<Env> {
         ws.serializeAttachment(me);
         const { zone } = me;
         this.broadcastState(me);
+        // A denied transition may already have stopped the old browser PC. Reissue a fresh audience.
+        if ((refused || meetRefused) && me.sfu) {
+          this.sfu.drop(me.sfu);
+          delete me.sfu;
+          ws.serializeAttachment(me);
+          this.syncSfu();
+        } else if (routingChanged) this.syncSfu();
         if (stood) {
           this.send(ws, { v: 1, t: 'desk.me', id: 0 });
           this.broadcastDesks();
@@ -5847,6 +5946,8 @@ export class SpaceDO extends DurableObject<Env> {
     // let go once: a socket replaced or swept here still gets its close event later
     if (this.gone.has(ws)) return;
     this.gone.add(ws);
+    this.positions?.delete(ws);
+    this.outbox.delete(ws);
     const me = ws.deserializeAttachment() as Peer | null;
     try {
       ws.close(code === 1005 || code === 1006 ? 1000 : code, reason);
@@ -5856,6 +5957,11 @@ export class SpaceDO extends DurableObject<Env> {
     if (!me) return;
     this.broadcast({ v: 1, t: 'leave', sid: me.sid }, me.sid);
     this.grpRemove(me.sid, ws);
+    if (me.sfu) {
+      this.sfu.drop(me.sfu);
+      this.syncSfu();
+      this.sfu.announce(me.sfu.scope);
+    }
     for (const [k, kn] of this.knocks)
       if (kn.sid === me.sid) {
         this.knocks.delete(k);
@@ -5913,6 +6019,7 @@ export class SpaceDO extends DurableObject<Env> {
     if (grp) p.grp = grp;
     else delete p.grp;
     ws.serializeAttachment(p);
+    this.syncSfu();
   }
 
   /** Tell the house about a group's members, end it when nobody is left to talk to. */
@@ -6048,12 +6155,15 @@ function inParts<T, Id extends number | string>(ids: readonly Id[], run: (part: 
 
 function info(p: Peer): PeerInfo {
   const {
+    sfu: _sfu,
+    moveBatch: _moveBatch,
     grp: _g,
     win: _w,
     count: _c,
     rwin: _rw,
     rcount: _rc,
     lastMove: _l,
+    moveTimes: _times,
     penOpen: _po,
     penFull: _pf,
     listen: _li,

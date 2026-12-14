@@ -24,7 +24,7 @@ export function mountVoiceCheck(mesh: Mesh, media: LocalMedia): () => void {
   box.setAttribute('aria-hidden', 'true');
   box.style.cssText =
     'position:fixed;left:4px;bottom:4px;z-index:99999;margin:0;padding:6px 8px;max-width:96vw;overflow:auto;' +
-    'font:11px/1.35 ui-monospace,monospace;color:#9f9;background:rgba(0,0,0,.78);border-radius:6px;pointer-events:none;white-space:pre';
+    'font:11px/1.35 ui-monospace,monospace;color:#9f9;background:rgba(0,0,0,.78);border-radius:6px;pointer-events:none;white-space:pre-wrap;overflow-wrap:anywhere';
   document.body.append(box);
   const last = new Map<number, number>();
   const tick = async () => {
@@ -34,7 +34,7 @@ export function mountVoiceCheck(mesh: Mesh, media: LocalMedia): () => void {
     const lines = rows.map((r) => {
       const grew = r.bytes > (last.get(r.sid) ?? 0);
       last.set(r.sid, r.bytes);
-      return `#${r.sid} ${r.state}/${r.ice} rx=${r.bytes}${grew ? '+' : '='} e=${r.energy} ${r.paused ? 'PAUSED ' : ''}${r.muted ? 'mute ' : ''}vol=${r.volume.toFixed(2)} tx=${r.sending}`;
+      return `#${r.sid} ${r.state}/${r.ice} rx=${r.bytes}${grew ? '+' : '='} e=${r.energy} ${r.paused ? 'PAUSED ' : ''}${r.muted ? 'mute ' : ''}vol=${r.volume.toFixed(2)} tx=${r.sending} ${r.path}`;
     });
     box.textContent = [`voice check  mic=${mic}  wantMic=${media.mic.value}`, ...lines].join('\n');
   };
@@ -44,5 +44,6 @@ export function mountVoiceCheck(mesh: Mesh, media: LocalMedia): () => void {
   return () => {
     clearInterval(timer);
     box.remove();
+    delete (window as unknown as { __voiceCheck?: () => Promise<unknown> }).__voiceCheck;
   };
 }

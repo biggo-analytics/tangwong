@@ -8,6 +8,10 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 
 ### Added
 
+- Four house themes with owner previews, live updates and a separate day/night preference for each visitor.
+- Optional Cloudflare Realtime SFU for large house calls and meetings, with direct audio fallback ([ADR 0024](docs/adr/0024-realtime-sfu.md)).
+- Local nine-browser WebRTC, mobile reconnect and [load tests](docs/load-test.en.md), plus a [physical phone test plan](docs/mobile-qa.en.md).
+
 - Sign-in with Facebook, Discord, Microsoft and GitHub, next to LINE and Google. Each provider is offered only when its id and secret are set, and is asked only for a user id and a display name ([ADR 0021](docs/adr/0021-more-sign-in-providers.md)).
 - `NOTICE.md`, which states what the MIT licence covers and what it does not (the LimeZu pixel art and the icons built from it, among others).
 - A CI step that fails when an image file is committed, with an allowlist in `.github/allowed-images.txt`.
@@ -19,6 +23,8 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 - A voice check readout for finding out why someone cannot hear someone. Open a house with `?voicecheck=1` (remembered in that browser; `?voicecheck=0` turns it off) to see, for each voice link, its state, the bytes and sound received, whether the speaker is playing, and what your own mic is doing. Nobody else sees it.
 
 ### Changed
+
+- Busy houses batch nearby movement updates for compatible browsers. Existing clients still receive single position updates.
 
 - House roles replace the moderator role. The owner makes roles, each with a name, a colour and any of nine permissions (decorate, build rooms, manage tables, look after desks, chat and the board, see every private chat room, ask people to leave, give roles to others), and a member may hold several roles and gets all of their permissions. Existing houses get two roles, ผู้ช่วยดูแล (every permission but giving roles) and ช่างตกแต่ง (decorate): moderators move to the first and members allowed to decorate to the second. Only the owner links a LINE group now ([ADR 0023](docs/adr/0023-house-roles-and-permissions.md)). The members dialog has tabs for members, roles and house settings, and permission changes reach everyone at once.
 - A poke rings like a call (a repeating two-tone ring for up to 12 seconds) until it is answered or you touch the page, instead of a single chime that was easy to miss.

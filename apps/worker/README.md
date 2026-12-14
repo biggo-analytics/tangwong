@@ -17,6 +17,7 @@ How the parts fit together is described in [`docs/design/architecture.en.md`](..
 | `src/index.ts`                             | Hono app, route registration, operator tools and Durable Object exports                                                       |
 | `src/http.ts`, `src/access.ts`             | HTTP policy, request validation, error handling, session and house permissions                                                |
 | `src/bank-routes.ts`, `src/file-routes.ts` | House subrouters for wallets, loans, league and files                                                                         |
+| `src/sfu.ts`                               | Realtime SFU sessions, per-room subscriptions and track cleanup for large calls                                               |
 | `src/upstream.ts`                          | Provider fetches with a 5 second deadline, redirects disabled and a 128 KiB JSON limit                                        |
 | `src/auth.ts`                              | Session cookie, signed invite links, HMAC helpers                                                                             |
 | `src/oauth.ts`                             | Optional sign-in with LINE, Google, Facebook, Discord, Microsoft or GitHub (OpenID Connect or OAuth 2.0)                      |
