@@ -56,6 +56,13 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 - The preview workflow retries GitHub's API when it posts the preview link, and warns instead of failing when the API does not answer. The preview itself is already deployed and tested by then.
 - Internal infrastructure details and a private prototype link were removed from `DEVLOG.md`.
 
+## 2026-12-14
+
+### Added
+
+- Open **สมาชิก → สมุดประจำบ้านของฉัน** to see a private timeline, five participation levels and eight badges for each house. Members can choose one earned badge to display beside their name ([ADR 0026](docs/adr/0026-house-journal.md)).
+- Thank one friend per house each day. Participation counts once per Bangkok calendar day, starting with this update. Days away never lower a level. The 100-day badge uses the original date you joined the house.
+
 ## 2026-12-10
 
 ### Added

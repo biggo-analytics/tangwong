@@ -10,6 +10,7 @@ import {
   WHO_MAX,
 } from '@tangwong/meeting';
 import * as v from 'valibot';
+import { HOUSE_BADGES, type HouseBadge, type HouseJournal } from './journal';
 import { type Layout, PLATE_MAX, ROOM_NAME_MAX, STYLE_MAX } from './layout';
 import type { LoanNotice } from './loan';
 import type { Look, SignInProvider } from './look';
@@ -23,6 +24,7 @@ import type { RoleDef } from './roles';
 import { type SfuMessage, SfuRequest } from './sfu';
 
 export * from './item-sizes';
+export * from './journal';
 export * from './layout';
 export * from './legacy';
 export * from './loan';
@@ -627,6 +629,8 @@ export const SpaceClientSchema = v.variant('t', [
   v.object({ v: V, t: v.literal('grp.decline'), id: intIn(1, 65_535) }),
   v.object({ v: V, t: v.literal('grp.leave') }),
   v.object({ v: V, t: v.literal('rtc'), to: sid, data: RtcSignalSchema }),
+  v.strictObject({ v: V, t: v.literal('journal.pin'), badge: v.nullable(v.picklist(HOUSE_BADGES)) }),
+  v.strictObject({ v: V, t: v.literal('journal.thank'), to: DmUid }),
   v.object({ v: V, t: v.literal('note.add'), text: shortText(200), color: intIn(0, 4) }),
   v.object({ v: V, t: v.literal('note.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
   v.object({
@@ -1117,6 +1121,9 @@ export type SpaceServerMsg =
       /** The house's roles and who holds which (members with none are left out). Older servers leave them out. */
       roleDefs?: RoleDef[];
       memberRoles?: Record<string, string[]>;
+      /** Only my own journal. The only public part is a badge each member may choose to wear. */
+      journal?: HouseJournal;
+      memberBadges?: Record<string, HouseBadge>;
       /** Land, rooms and corridors built on top of the first house (older servers leave it out). */
       layout?: Layout;
       /** The first house's map version (older servers leave it out: 'v1'). */
@@ -1327,6 +1334,8 @@ export type SpaceServerMsg =
   | { v: 1; t: 'roledefs'; roles: RoleDef[] }
   /** The roles a member holds changed: the ids they hold now. */
   | { v: 1; t: 'mroles'; uid: string; roles: string[] }
+  | { v: 1; t: 'journal'; journal: HouseJournal; notice?: 'sent' | 'received' }
+  | { v: 1; t: 'journal.pin'; uid: string; badge: HouseBadge | null }
   /** Something happened to a chip loan this person is part of (ADR 0020). Older clients ignore it. */
   | ({ v: 1; t: 'loan' } & LoanNotice)
   /** A member left and erased their messages, notes, events and replies. */

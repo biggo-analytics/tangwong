@@ -80,6 +80,33 @@ afterEach(() => {
 });
 
 describe('HouseSession', () => {
+  it('keeps the private journal distinct from displayed badges and resets both on older welcomes', () => {
+    const h = new HouseSession('abcdefghij', 'me');
+    h.connect();
+    const ws = FakeWebSocket.instances[0]!;
+    ws.open();
+    ws.receive(welcome);
+    expect(h.journal.value).toBeUndefined();
+    ws.receive({ ...welcome, journal: {}, memberBadges: { other: 'kind' } });
+    expect(h.journal.value).toEqual({});
+    expect(h.memberBadges.value).toEqual({ other: 'kind' });
+    ws.receive({ v: 1, t: 'journal', journal: { kind: { days: 1, last: 4 } }, notice: 'received' });
+    expect(h.notices.value[0]?.text).toContain('คำขอบคุณ');
+    ws.receive({ v: 1, t: 'journal', journal: { earned: { first: 5, thanks: 5 }, lastThanks: 5 }, notice: 'sent' });
+    expect(h.notices.value[0]?.text).toContain('เข็มกลัดใหม่');
+    expect(h.journal.value).toMatchObject({ lastThanks: 5 });
+    ws.receive({ v: 1, t: 'journal.pin', uid: 'me', badge: 'first' });
+    expect(h.memberBadges.value).toEqual({ other: 'kind', me: 'first' });
+    ws.receive({ v: 1, t: 'journal.pin', uid: 'me', badge: null });
+    expect(h.memberBadges.value).toEqual({ other: 'kind' });
+    ws.receive({ v: 1, t: 'purge', uid: 'other' });
+    expect(h.memberBadges.value).toEqual({});
+    ws.receive({ ...welcome, journal: {}, memberBadges: { other: 'host' } });
+    ws.receive(welcome);
+    expect(h.journal.value).toBeUndefined();
+    expect(h.memberBadges.value).toEqual({});
+    h.close();
+  });
   it('tells the map of every message the house sends (its idle frame loop looks at once), but not of a pong', () => {
     const h = new HouseSession('abcdefghij', 'me');
     let told = 0;

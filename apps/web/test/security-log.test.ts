@@ -54,6 +54,7 @@ const mount = (role: Role, members: Member[] = []) =>
         members,
         role,
         online: new Set<string>(),
+        onJournal: () => {},
         onClose: () => {},
         onChanged: () => {},
       }),

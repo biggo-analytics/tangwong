@@ -41,6 +41,7 @@ import { DeskCard, DeskEditPanel, DeskToolbar } from './Desks';
 import { GamesModal } from './Games';
 import { BreakModal, HelpModal } from './HouseHelp';
 import { HouseTitle, ManageMenu } from './HouseTools';
+import { JournalModal } from './Journal';
 import { LeagueModal } from './League';
 import { MapCard } from './MapCard';
 import { MeetBoardPanel, MeetCard, MeetingHud, MeetingRoom, type MeetMode, type MeetTab } from './Meeting';
@@ -89,7 +90,18 @@ const loadLabel = (): string => {
   const saved = storeGet<{ text: string; until: number } | null>('tw-label', null);
   return saved && saved.until > Date.now() ? saved.text : '';
 };
-type ModalName = 'games' | 'sched' | 'league' | 'board' | 'invite' | 'members' | 'tables' | 'break' | 'help' | null;
+type ModalName =
+  | 'games'
+  | 'sched'
+  | 'league'
+  | 'board'
+  | 'invite'
+  | 'members'
+  | 'journal'
+  | 'tables'
+  | 'break'
+  | 'help'
+  | null;
 
 /** Fetch the relay passwords again this often (the house hands out ones that last 12 hours). */
 const ICE_REFRESH_MS = 2 * 3600_000;
@@ -204,6 +216,9 @@ const GAME_ICON: Record<string, string> = {
 };
 
 const HOUSE_ERRORS: Record<string, string> = {
+  badge_locked: 'ยังไม่ได้รับเข็มกลัดนี้',
+  thanks_target: 'ส่งคำขอบคุณได้เฉพาะเพื่อนในบ้านนี้',
+  thanks_today: 'วันนี้ส่งคำขอบคุณแล้ว ส่งได้อีกครั้งหลังเที่ยงคืนเวลาไทย',
   set_playing: 'มีคนกำลังเล่นอยู่ที่โต๊ะนี้ ลบไม่ได้ รอให้จบเกมก่อน',
   set_no_table: 'วางโต๊ะเกมนี้ไม่ได้ วงของเกมนี้ครบแล้ว ลบโต๊ะเกมเก่าก่อน',
   desk_full: 'โต๊ะนี้ของเยอะมากแล้ว',
@@ -1719,6 +1734,7 @@ function HouseShell({ view }: { view: HouseView }) {
   const playing = listedTables.filter((t) => t.players.length > 0).length;
   const offline = members.value.filter((m) => m.uid !== self.uid && !ents.some((e) => e.uid === m.uid));
   const myPid = ensurePerson(self.uid, self.name, self.look);
+  const journalMember = house.journal.value && members.value.find((member) => member.uid === self.uid);
   const loanOffers = myLoans.value?.house === view.id ? offersFor(self.uid, myLoans.value.list).length : 0;
 
   return (
@@ -1773,7 +1789,20 @@ function HouseShell({ view }: { view: HouseView }) {
           <small>สมาชิก</small>
         </button>
         <div class="rail-foot">
-          <Portrait pid={myPid} />
+          {journalMember ? (
+            <button
+              type="button"
+              class="journal-rail"
+              title="สมุดประจำบ้าน"
+              aria-label="สมุดประจำบ้าน"
+              onClick={() => (modal.value = 'journal')}
+            >
+              <Portrait pid={myPid} />
+              <Icon name="star" />
+            </button>
+          ) : (
+            <Portrait pid={myPid} />
+          )}
         </div>
       </nav>
 
@@ -2422,6 +2451,19 @@ function HouseShell({ view }: { view: HouseView }) {
               <Icon name="gear" />
               แต่งตัวละคร · เปลี่ยนชื่อ
             </button>
+            {journalMember && (
+              <button
+                type="button"
+                class="btn sm editlook"
+                onClick={() => {
+                  pop.value = null;
+                  modal.value = 'journal';
+                }}
+              >
+                <Icon name="star" />
+                สมุดประจำบ้าน
+              </button>
+            )}
           </div>
         )}
         {pop.value === 'more' && (
@@ -2490,7 +2532,11 @@ function HouseShell({ view }: { view: HouseView }) {
             {role !== 'owner' && (
               <ConfirmButton
                 class="leave-house"
-                label="ออกจากบ้านนี้ (ต้องขอลิงก์ใหม่ถึงจะกลับมาได้)"
+                label={
+                  journalMember
+                    ? 'ออกจากบ้านนี้ (สมุดประจำบ้านจะถูกลบ ต้องขอลิงก์ใหม่เพื่อกลับมา)'
+                    : 'ออกจากบ้านนี้ (ต้องขอลิงก์ใหม่ถึงจะกลับมาได้)'
+                }
                 confirm="กดอีกครั้งเพื่อออกจากบ้าน"
                 onConfirm={async () => {
                   await api.leave(view.id).catch((e) => toast(errorText(e)));
@@ -2502,7 +2548,7 @@ function HouseShell({ view }: { view: HouseView }) {
             {role !== 'owner' && (
               <ConfirmButton
                 class="leave-house"
-                label="ออกและลบข้อมูลของฉัน (แชท ข้อความส่วนตัว โน้ต นัด ประชุม ไฟล์ ลีก)"
+                label={`ออกและลบข้อมูลของฉัน (แชท ข้อความส่วนตัว โน้ต นัด ประชุม ไฟล์ ลีก${journalMember ? ' สมุดประจำบ้าน' : ''})`}
                 confirm="กดอีกครั้งเพื่อออกและลบ (ย้อนกลับไม่ได้)"
                 onConfirm={async () => {
                   try {
@@ -2740,6 +2786,16 @@ function HouseShell({ view }: { view: HouseView }) {
         houseName={view.name}
         onClose={() => (modal.value = null)}
       />
+      {modal.value === 'journal' && house.journal.value && journalMember && (
+        <JournalModal
+          house={house}
+          journal={house.journal.value}
+          member={journalMember}
+          alone={members.value.length === 1}
+          onVisit={(page) => (modal.value = page)}
+          onClose={() => (modal.value = null)}
+        />
+      )}
       <MembersModal
         house={house}
         open={modal.value === 'members'}
@@ -2748,6 +2804,7 @@ function HouseShell({ view }: { view: HouseView }) {
         members={members.value}
         role={role}
         online={new Set(ents.map((e) => e.uid))}
+        onJournal={() => (modal.value = 'journal')}
         onClose={() => (modal.value = null)}
         onChanged={refreshMembers}
       />

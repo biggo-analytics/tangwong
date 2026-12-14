@@ -37,6 +37,7 @@ import {
   type ActItem,
   type Anchor,
   type AuditEntry,
+  badgeProgress,
   boardSetGame,
   type Channel,
   type ChatMsg,
@@ -85,14 +86,18 @@ import {
   HELPER_ROLE_ID,
   HIST_PAGE,
   HOUSE_RECT,
+  type HouseBadge,
   type HouseChange,
   type HouseEvent,
   type HouseInfo,
+  type HouseJournal,
   type HouseTheme,
   type HouseView,
+  houseDay,
   isDeskItem,
   isPrivateZone,
   isRoomZone,
+  type JournalAction,
   KNOCK_STALE_MS,
   KNOCK_WAIT_MS,
   type Layout,
@@ -173,6 +178,7 @@ import {
   type RoleInput,
   type Room,
   type Rsvp,
+  recordJournal,
   ridersOf,
   roomHolding,
   roomZone,
@@ -799,6 +805,7 @@ export class SpaceDO extends DurableObject<Env> {
         this.sql.exec("UPDATE members SET banned = 1, role = 'member', decor = 0, roles = '[]' WHERE uid = ?", target);
       });
     } else this.sql.exec('DELETE FROM members WHERE uid = ?', target);
+    this.clearJournal(target);
     // someone who left (or was removed) is no longer notified by this house
     this.forgetPush(target, false);
     this.releaseRoomsOf(target);
@@ -1060,6 +1067,7 @@ export class SpaceDO extends DurableObject<Env> {
     const row = this.memberRow(uid);
     if (row?.role === 'owner') return { ok: false, code: 'owner_cannot_leave' };
     if (row && !row.banned) return this.forget(uid);
+    this.clearJournal(uid);
     this.eraseContent(uid);
     if (row)
       this.sql.exec(
@@ -1071,6 +1079,82 @@ export class SpaceDO extends DurableObject<Env> {
     this.broadcast({ v: 1, t: 'purge', uid });
     this.broadcast({ v: 1, t: 'music', st: this.music(), now: Date.now() });
     return { ok: true };
+  }
+
+  // ---------- house journal ----------
+  // The common case after the first public message costs no extra SQL. After hibernation the journal is authoritative.
+  private readonly chatDay = new WeakMap<WebSocket, number>();
+
+  // Separate keys let us list only the badges people chose to show, without reading other members' journals.
+  private journal(uid: string): HouseJournal {
+    return JSON.parse(this.kv(`journal:${uid}`) ?? '{}') as HouseJournal;
+  }
+
+  private memberBadges(): Record<string, HouseBadge> {
+    const rows = this.sql.exec<{ uid: string; badge: HouseBadge }>(
+      "SELECT substr(k, 7) AS uid, v AS badge FROM kv WHERE k GLOB 'badge:*'",
+    );
+    return Object.fromEntries(rows.toArray().map((r) => [r.uid, r.badge]));
+  }
+
+  private clearJournal(uid: string) {
+    this.setKv(`journal:${uid}`, null);
+    this.showBadge(uid, null);
+  }
+
+  private showBadge(uid: string, badge: HouseBadge | null) {
+    const key = `badge:${uid}`;
+    if (this.kv(key) === badge) return;
+    this.setKv(key, badge);
+    this.broadcast({ v: 1, t: 'journal.pin', uid, badge });
+  }
+
+  private markDay(uid: string, action: Exclude<JournalAction, 'thanks' | 'kind'>, now: number) {
+    const before = this.journal(uid);
+    const journal = recordJournal(before, action, houseDay(now));
+    if (journal === before) return;
+    this.setKv(`journal:${uid}`, JSON.stringify(journal));
+    this.tellUser(uid, () => ({ v: 1, t: 'journal', journal }));
+  }
+
+  /** A new round with another member. No bots, spectators, solo play or late reports for people who left. */
+  private gameDay(players: string[], started: number) {
+    const members = [...new Set(players)].filter((uid) => {
+      const row = this.memberRow(uid);
+      return row && !row.banned && row.joined <= started;
+    });
+    if (members.length > 1) for (const uid of members) this.markDay(uid, 'games', started);
+  }
+
+  private journalMessage(
+    ws: WebSocket,
+    uid: string,
+    m: Extract<SpaceClientMsg, { t: 'journal.pin' | 'journal.thank' }>,
+    now: number,
+  ) {
+    const fail = (code: string) => this.send(ws, { v: 1, t: 'error', code });
+    const member = this.memberRow(uid);
+    if (!member || member.banned) return fail('not_allowed');
+    const today = houseDay(now);
+    const before = this.journal(uid);
+    if (m.t === 'journal.pin') {
+      if (m.badge && badgeProgress(before, m.badge, houseDay(member.joined), today).earned === undefined)
+        return fail('badge_locked');
+      return this.showBadge(uid, m.badge);
+    }
+    const target = this.memberRow(m.to);
+    if (m.to === uid || !target || target.banned) return fail('thanks_target');
+    const sent = recordJournal(before, 'thanks', today);
+    if (sent === before) return fail('thanks_today');
+    const other = this.journal(m.to);
+    const received = recordJournal(other, 'kind', today);
+    // Synchronous through both writes, even across tabs. Neither journal identifies the other person.
+    this.ctx.storage.transactionSync(() => {
+      this.setKv(`journal:${uid}`, JSON.stringify(sent));
+      if (received !== other) this.setKv(`journal:${m.to}`, JSON.stringify(received));
+    });
+    this.tellUser(uid, () => ({ v: 1, t: 'journal', journal: sent, notice: 'sent' }));
+    if (received !== other) this.tellUser(m.to, () => ({ v: 1, t: 'journal', journal: received, notice: 'received' }));
   }
 
   // ---------- roles ----------
@@ -1311,9 +1395,15 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   /** Table DOs report who is seated and their rules so the house can list its tables. */
-  async tableUpdate(report: TableReport): Promise<void> {
+  async tableUpdate(report: TableReport, started?: number): Promise<void> {
     this.sql.exec('INSERT OR REPLACE INTO tables(tbl, data) VALUES (?, ?)', report.table, JSON.stringify(report));
-    if (this.tableConfs().some((c) => c.table === report.table)) this.broadcastTables();
+    if (!this.tableConfs().some((c) => c.table === report.table)) return;
+    this.broadcastTables();
+    if (started !== undefined && report.live)
+      this.gameDay(
+        report.players.flatMap((p) => (!p.bot && p.uid ? [p.uid] : [])),
+        started,
+      );
   }
 
   private broadcastTables() {
@@ -3361,7 +3451,12 @@ export class SpaceDO extends DurableObject<Env> {
         return this.dgCommit(s, dgLeave(s, me.uid, now));
       case 'dg.start': {
         const r = dgStart(s, me.uid, m.laps, now, cryptoRng());
-        return r.ok ? this.dgCommit(s, r.state) : fail(r.code);
+        if (!r.ok) return fail(r.code);
+        this.dgCommit(s, r.state);
+        return this.gameDay(
+          r.state.players.map((p) => p.uid),
+          now,
+        );
       }
       case 'dg.skip': {
         const r = dgSkip(s, me.uid, now, cryptoRng());
@@ -3937,6 +4032,8 @@ export class SpaceDO extends DurableObject<Env> {
       decor: this.decor(),
       roleDefs: this.roleDefs(),
       memberRoles: this.memberRoles(),
+      journal: this.journal(uid),
+      memberBadges: this.memberBadges(),
       layout,
       map: this.mapVer(),
       desks: this.deskList(),
@@ -5164,7 +5261,8 @@ export class SpaceDO extends DurableObject<Env> {
         };
         const r = musicAdd(st, track, ctx);
         if (!r.ok) return this.send(ws, { v: 1, t: 'error', code: r.code });
-        return this.musicCommit(st, r.state, now);
+        this.musicCommit(st, r.state, now);
+        return this.markDay(me.uid, 'music', now);
       }
       case 'music.rm':
         return this.musicCommit(st, musicRemove(st, m.id, ctx), now);
@@ -5302,6 +5400,9 @@ export class SpaceDO extends DurableObject<Env> {
     if (m.t === 'room.knock') return this.knockMessage(ws, me, m.id, now);
     if (m.t === 'room.answer') return this.answerKnock(ws, me, m, now);
     switch (m.t) {
+      case 'journal.pin':
+      case 'journal.thank':
+        return this.journalMessage(ws, me.uid, m, now);
       case 'chat': {
         const room = m.ch ? this.channel(m.ch) : undefined;
         if (m.ch && (!room || !this.canSee(room, me.uid)))
@@ -5329,6 +5430,10 @@ export class SpaceDO extends DurableObject<Env> {
           )
           .one();
         if (scope === 'all') this.saveLinks('c', row.id, ch, '', '', m.text, now);
+        if (scope === 'all' && !room && this.chatDay.get(ws) !== houseDay(now)) {
+          this.markDay(me.uid, 'active', now);
+          this.chatDay.set(ws, houseDay(now));
+        }
         const msg: ChatMsg = { id: row.id, uid: me.uid, name: me.name, text: m.text, scope, at: now };
         if (room) msg.ch = room.id;
         if (m.parent) Object.assign(msg, { parent: m.parent, ...(m.also ? { also: true } : {}) });
@@ -5856,6 +5961,7 @@ export class SpaceDO extends DurableObject<Env> {
           )
           .one();
         this.sql.exec('DELETE FROM notes WHERE id <= ?', note.id - KEEP_NOTES);
+        this.markDay(me.uid, 'notes', now);
         return this.broadcast({ v: 1, t: 'note', note });
       }
       case 'note.del': {
@@ -5886,6 +5992,7 @@ export class SpaceDO extends DurableObject<Env> {
         const soon = m.at - now <= REMIND_BEFORE_MS;
         if (soon) this.sql.exec('UPDATE events SET reminded = 1 WHERE id = ?', row.id);
         const event = this.event(row.id);
+        if (m.at >= now) this.markDay(me.uid, 'active', now);
         if (event) this.broadcast({ v: 1, t: 'event', event });
         if (event && soon && this.pushWanted()) {
           const mins = Math.max(1, Math.round((m.at - now) / 60_000));
@@ -5907,8 +6014,14 @@ export class SpaceDO extends DurableObject<Env> {
       case 'event.rsvp': {
         const event = this.event(m.id);
         if (!event) return this.send(ws, { v: 1, t: 'error', code: 'no_event' });
+        const changed = event.rsvp[me.uid] !== m.rsvp;
         event.rsvp[me.uid] = m.rsvp;
         this.sql.exec('UPDATE events SET rsvp = ? WHERE id = ?', JSON.stringify(event.rsvp), m.id);
+        if (changed && me.uid !== event.uid && event.at >= now) {
+          this.markDay(me.uid, 'active', now);
+          const host = this.memberRow(event.uid);
+          if (m.rsvp === 'yes' && host && !host.banned) this.markDay(event.uid, 'host', now);
+        }
         return this.broadcast({ v: 1, t: 'event', event });
       }
       case 'event.del': {

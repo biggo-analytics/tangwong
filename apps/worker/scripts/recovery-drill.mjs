@@ -1,7 +1,7 @@
 /** Rehearse local recovery on a fresh pair of workerd instances. No credentials, caller paths or target URLs. */
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +11,8 @@ import { stagingConfig } from '../../../scripts/delivery.mjs';
 
 const fresh = () => randomBytes(32).toString('hex');
 const source = fileURLToPath(new URL('../src/index.ts', import.meta.url));
-const temp = mkdtempSync(join(tmpdir(), 'tangwong-drill-'));
+// macOS exposes its temporary directory through /var. Use the physical path for the archive's strict directory checks.
+const temp = realpathSync.native(mkdtempSync(join(tmpdir(), 'tangwong-drill-')));
 const config = join(temp, 'wrangler.json');
 const archive = join(temp, 'local.twbackup');
 const key = fresh();

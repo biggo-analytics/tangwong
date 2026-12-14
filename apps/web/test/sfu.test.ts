@@ -256,8 +256,8 @@ it('waits for ICE gathering and publisher connectivity before advertising readin
   vi.stubGlobal(
     'RTCPeerConnection',
     class extends PC {
-      iceGatheringState = PC.all.length === 1 ? 'gathering' : 'complete';
-      connectionState = PC.all.length === 1 ? 'connecting' : 'connected';
+      override iceGatheringState = PC.all.length === 1 ? 'gathering' : 'complete';
+      override connectionState = PC.all.length === 1 ? 'connecting' : 'connected';
     },
   );
   const { join, sfu, sent } = setup();
@@ -282,8 +282,8 @@ it('bounds the ICE wait and falls back when the publisher fails before it connec
   vi.stubGlobal(
     'RTCPeerConnection',
     class extends PC {
-      iceGatheringState = 'gathering';
-      connectionState = 'connecting';
+      override iceGatheringState = 'gathering';
+      override connectionState = 'connecting';
     },
   );
   const { join, sfu, sent } = setup();
