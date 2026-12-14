@@ -14,6 +14,7 @@ test('the privacy notice is one tap from sign-up and works without an account', 
     await expect(p.getByRole('heading', { name: h })).toBeVisible();
   // no contact configured on this server: the notice points to the project page instead
   await expect(p.getByRole('link', { name: 'บน GitHub' })).toBeVisible();
+  await expect(p.getByRole('row').filter({ hasText: 'สมุดประจำบ้าน' })).toContainText('สมุดไม่เก็บเนื้อหากิจกรรม');
   // not signed in: nothing to erase
   await expect(p.getByRole('heading', { name: 'ลบข้อมูลของฉันทั้งหมด' })).toHaveCount(0);
   await p.getByRole('button', { name: 'กลับหน้าแรก' }).click();

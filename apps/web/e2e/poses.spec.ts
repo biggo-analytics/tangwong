@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { POSES } from '@tangwong/protocol';
-import { closePeople, houseTool, settledView, twoInHouse } from './helpers';
+import { closePeople, DEFAULT_MAP, houseTool, lineUp, settledView, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -214,13 +214,15 @@ test('poses: decorate mode, E picks up the piece beside me, I walk with it, E pu
   await layered(a);
   const cv = a.locator('#wc');
   const cvB = b.locator('#wc');
-  await walk(a, 'ArrowUp', (_x, y) => y <= 290);
+  // The XO lawn stops the v1 walk at y=306. Line up on the clear floor in front of it.
+  if (DEFAULT_MAP === 'v1') await lineUp(a, cv, 306, 322, 'y');
   const [px, py] = await me(cv);
   await addDecor(a, [{ item: 'plant-small', x: px + 10, y: py + 2 }]);
   await expect(cv).toHaveAttribute('data-decor', '1');
   const first = (await cv.getAttribute('data-decor-first'))!;
   await houseTool(a, 'แต่งบ้าน');
-  await expect(a.locator('aside.decor')).toBeVisible();
+  // The panel can paint before the effect that enables the E key. Its first tile appears after that effect.
+  await expect(a.locator('aside.decor .decor-tile').first()).toBeVisible();
   await expect(cv).toHaveAttribute('data-carry', '');
 
   // E: the lift frames, then I carry it; the other person sees me carrying it

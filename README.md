@@ -88,6 +88,10 @@ cards.
   private messages, threads, reactions, pins, saved messages, unread markers, search, Markdown, and a list of the files
   and links shared in each conversation.
 - **Board.** Sticky notes, a shared real-time whiteboard, draw & guess (วาดทายคำ), and the house's shared files.
+- **House journal (สมุดประจำบ้าน).** Open your portrait or the member list for a personal history in this house.
+  Five levels count days you take part, with no streak to maintain. Eight badges mark shared activities, thanks
+  and your 100th day. Choose one badge to show beside your name or keep all of them private. You can thank one
+  other member per Bangkok calendar day. These milestones have no effect on chips, permissions or league standings.
 - **File sharing.** Attach, paste or drop files into the chat, up to 10 MB each. Images open in a viewer on the page.
 - **House music.** A shared YouTube queue that everyone in the house hears in sync. Searching by words needs a
   `YOUTUBE_API_KEY`; pasting a link always works.

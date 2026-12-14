@@ -6,6 +6,7 @@ import { owedLine } from '../lib/loans';
 import { forgetHouse, me, navigate, toast } from '../lib/store';
 import { ensurePerson } from '../world/people';
 import { ConfirmButton, Icon, Modal, Portrait } from './common';
+import { useHouseDay, WornBadge } from './Journal';
 import { OWNER_COLOR, RolesTab, useRolesDraft } from './RolesPanel';
 import { ThemePicker } from './ThemePicker';
 
@@ -117,9 +118,13 @@ export function MembersModal(props: {
   online: Set<string>;
   onClose: () => void;
   onChanged: () => void;
+  onJournal: () => void;
 }) {
   const self = me.value!;
   const house = props.house;
+  const journal = props.open ? house.journal.value : undefined;
+  const today = useHouseDay(house, !!journal);
+  const thanked = (journal?.lastThanks ?? -1) >= today;
   const [tab, setTab] = useState<Tab>('members');
   const [pickFor, setPickFor] = useState<string | null>(null);
   const [confirmName, setConfirmName] = useState('');
@@ -177,6 +182,15 @@ export function MembersModal(props: {
       )}
       {shown === 'members' && (
         <>
+          {journal && (
+            <div class="journal-members">
+              <button type="button" class="btn sm" onClick={props.onJournal}>
+                <Icon name="star" />
+                สมุดประจำบ้านของฉัน
+              </button>
+              <span aria-live="polite">{thanked ? 'ส่งคำขอบคุณแล้ววันนี้' : 'ขอบคุณเพื่อนได้วันละ 1 คน ผู้รับจะไม่เห็นชื่อคุณ'}</span>
+            </div>
+          )}
           <ul class="members">
             {props.members.map((m) => {
               const isOwner = m.role === 'owner';
@@ -198,6 +212,7 @@ export function MembersModal(props: {
                       {props.online.has(m.uid) || m.uid === self.uid ? 'ออนไลน์' : 'ออฟไลน์'}
                       {owed && ` · ${owed}`}
                     </span>
+                    {journal && <WornBadge badge={house.memberBadges.value[m.uid]} />}
                     <div class="mroles">
                       {isOwner && <RoleChip color={OWNER_COLOR} name="เจ้าของบ้าน" />}
                       {held.map((r) => (
@@ -241,6 +256,15 @@ export function MembersModal(props: {
                       </div>
                     )}
                   </div>
+                  {journal && m.uid !== self.uid && !thanked && house.status.value === 'open' && (
+                    <ConfirmButton
+                      class="btn sm journal-thank"
+                      label="ขอบคุณ"
+                      aria={`ขอบคุณ ${m.name}`}
+                      confirm="ยืนยันส่งคำขอบคุณ"
+                      onConfirm={() => house.send({ t: 'journal.thank', to: m.uid })}
+                    />
+                  )}
                   {owner && m.uid !== self.uid && (
                     <ConfirmButton
                       class="btn sm"

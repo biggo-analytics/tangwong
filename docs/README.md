@@ -19,6 +19,7 @@
 - **แนวปฏิบัติของชุมชน (Code of Conduct)**: [`CODE_OF_CONDUCT.md`](../CODE_OF_CONDUCT.md) (ไทย) ข้อตกลงเรื่องการปฏิบัติต่อกันและช่องทางแจ้งเหตุ
 - **การทดสอบ (Testing)**: [ไทย](testing.md) · [English](testing.en.md) unit test, coverage, e2e, smoke test และสิ่งที่ CI ตรวจ
 - **คอลใหญ่ (Realtime SFU)** [ADR 0024](adr/0024-realtime-sfu.md) · [ทดสอบในเครื่อง](testing.md) · [Local tests](testing.en.md)
+- **สมุดประจำบ้าน (House journal)** [ADR 0026](adr/0026-house-journal.md) · [กติกาและเข็มกลัด](../packages/protocol/src/journal.ts)
 - **ทดสอบโหลด (Load testing)** [ไทย](load-test.md) · [English](load-test.en.md) จำลองผู้ใช้หลายบ้านบน Worker ในเครื่องและตรวจการรับส่งข้อมูล
 - **มือถือและเครือข่าย (Mobile and network testing)** [ไทย](mobile-qa.md) · [English](mobile-qa.en.md) แยกการจำลองออกจากการทดสอบด้วยเครื่องจริง
 - **การตั้งค่า (Configuration)**: [ไทย](configuration.md) · [English](configuration.en.md) ตัวแปร secret binding และ `.dev.vars` ทั้งหมด

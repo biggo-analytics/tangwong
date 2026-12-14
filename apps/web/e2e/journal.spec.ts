@@ -1,0 +1,85 @@
+import { devices, expect, test } from '@playwright/test';
+import { closePeople, onboard, person, twoInHouse } from './helpers';
+
+test.afterEach(closePeople);
+
+test('the private journal counts once, thanks a friend and only shares the worn badge', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านเพื่อนวันศุกร์', undefined, 'v2', true);
+  const book = a.getByRole('dialog', { name: 'สมุดประจำบ้าน' });
+  const membersA = a.getByRole('dialog', { name: 'สมาชิกในบ้าน' });
+  const membersB = b.getByRole('dialog', { name: 'สมาชิกในบ้าน' });
+  const avatar = a.getByRole('button', { name: 'สมุดประจำบ้าน', exact: true });
+  await avatar.click();
+  await expect(book.getByText('ร่วมกิจกรรม 0 วัน')).toBeVisible();
+  await expect(book.getByText('เข็มกลัด 0/8')).toBeVisible();
+  await expect(book.getByRole('button', { name: /ติดเข็มกลัด/ })).toHaveCount(0);
+  await book.getByRole('button', { name: 'เลือกเพื่อน' }).click();
+  await expect(membersA.getByRole('button', { name: 'ขอบคุณ ต้น' })).toHaveCount(0);
+  await membersA.getByRole('button', { name: 'ขอบคุณ แพรว' }).click();
+  await membersA.getByRole('button', { name: 'ยืนยันส่งคำขอบคุณ' }).click();
+  await expect(membersA.getByText('ส่งคำขอบคุณแล้ววันนี้')).toBeVisible();
+  await expect(membersA.getByRole('button', { name: 'ขอบคุณ แพรว' })).toHaveCount(0);
+  await membersA.getByRole('button', { name: 'สมุดประจำบ้านของฉัน' }).click();
+  await expect(book.getByText('ร่วมกิจกรรม 1 วัน')).toBeVisible();
+  await expect(book.getByText('เข็มกลัด 2/8')).toBeVisible();
+  await b.getByRole('button', { name: 'สมาชิก', exact: true }).click();
+  await expect(membersB.getByText('ส่งต่อหัวใจ')).toHaveCount(0);
+  await book.getByRole('button', { name: 'ติดเข็มกลัด ส่งต่อหัวใจ' }).click();
+  await expect(membersB.getByText('ส่งต่อหัวใจ')).toBeVisible();
+  await expect(membersB.getByText('ก้าวเข้าวง')).toHaveCount(0);
+  await expect(book.getByRole('button', { name: 'ถอดเข็มกลัด ส่งต่อหัวใจ' })).toBeVisible();
+  await book.getByRole('button', { name: 'ความทรงจำ' }).click();
+  await expect(book.getByText('วันแรกที่เข้าบ้าน')).toBeVisible();
+  await expect(book.locator('time')).toHaveCount(3);
+  await a.reload();
+  await avatar.click();
+  await expect(book.getByText('ร่วมกิจกรรม 1 วัน')).toBeVisible();
+  await book.getByRole('button', { name: 'ติดเข็มกลัด ก้าวเข้าวง' }).click();
+  await expect(membersB.getByText('ก้าวเข้าวง')).toBeVisible();
+  await expect(membersB.getByText('ส่งต่อหัวใจ')).toHaveCount(0);
+  await book.getByRole('button', { name: 'ถอดเข็มกลัด ก้าวเข้าวง' }).click();
+  await expect(membersB.getByText('ก้าวเข้าวง')).toHaveCount(0);
+  await membersB.getByRole('button', { name: 'สมุดประจำบ้านของฉัน' }).click();
+  const other = b.getByRole('dialog', { name: 'สมุดประจำบ้าน' });
+  await expect(other.getByText('วันนี้มีเพื่อนส่งคำขอบคุณให้คุณ')).toBeVisible();
+  await expect(other.getByText('ร่วมกิจกรรม 0 วัน')).toBeVisible();
+  await expect(other.getByRole('listitem').filter({ hasText: 'น้ำใจงาม' })).toContainText('1 / 3 วัน');
+  expect(errors.filter((e) => !/404|Failed to load resource/.test(e))).toEqual([]);
+});
+
+test('a phone can reach the journal through the roster and read every badge without horizontal scrolling', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const p = await person(await browser.newContext({ ...devices['Pixel 7'], locale: 'th-TH' }), errors);
+  await p.emulateMedia({ colorScheme: 'dark' });
+  await p.goto('/');
+  await onboard(p, 'ต้น');
+  await p.getByLabel('ชื่อบ้าน').fill('บ้านของเรา');
+  await p.getByRole('button', { name: 'สร้างบ้าน' }).click();
+  await expect(p.getByText('เชื่อมต่อแล้ว')).toBeVisible();
+  await p.getByRole('button', { name: /เมนูบ้าน/ }).click();
+  await p.locator('nav[aria-label="เมนูบ้าน (มือถือ)"]').getByRole('button', { name: 'สมาชิก' }).click();
+  await p.getByRole('button', { name: 'สมุดประจำบ้านของฉัน' }).click();
+  const book = p.getByRole('dialog', { name: 'สมุดประจำบ้าน' });
+  await expect(book.getByText('เข็มกลัด 0/8')).toBeVisible();
+  await expect(book.getByRole('listitem')).toHaveCount(8);
+  expect(await book.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await book.getByText(/สะสมวันอย่างไร/).click();
+  await expect(book.getByText(/ตัดรอบเที่ยงคืนเวลาไทย/)).toBeVisible();
+  await book.getByText('ร้อยวันด้วยกัน').scrollIntoViewIfNeeded();
+  await expect(book.getByText('ร้อยวันด้วยกัน')).toBeInViewport();
+  await book.getByRole('button', { name: 'ไปที่บอร์ด' }).click();
+  await p.getByPlaceholder(/เขียนโน้ตแปะบอร์ด/).fill('ยินดีต้อนรับทุกคน');
+  await p.getByRole('button', { name: 'แปะโน้ต', exact: true }).click();
+  await expect(p.getByText('ยินดีต้อนรับทุกคน')).toBeVisible();
+  await p.getByRole('dialog', { name: 'บอร์ดใต้ถุน' }).getByRole('button', { name: 'ปิด', exact: true }).click();
+  await p.getByRole('button', { name: /^สถานะ:/ }).click();
+  await p.getByRole('button', { name: 'สมุดประจำบ้าน', exact: true }).click();
+  await expect(book.getByRole('button', { name: 'ติดเข็มกลัด ก้าวเข้าวง' })).toBeVisible();
+  await expect(book.getByRole('listitem').filter({ hasText: 'เพื่อนฝากโน้ต' })).toContainText('1 / 3 วัน');
+  await p.setViewportSize({ width: 320, height: 620 });
+  await expect.poll(() => book.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  expect(errors.filter((e) => !/404|Failed to load resource/.test(e))).toEqual([]);
+});

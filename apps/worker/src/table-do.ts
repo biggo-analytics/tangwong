@@ -497,7 +497,7 @@ export class TableDO extends DurableObject<Env> {
             .catch((e: unknown) => console.error(JSON.stringify({ msg: 'recordRound failed', error: String(e) }))),
         );
     }
-    this.report();
+    this.report(prev);
     for (const ws of this.ctx.getWebSockets()) {
       const conn = ws.deserializeAttachment() as Conn;
       this.send(ws, { v: 1, t: 'state', view: g.view(next, conn.pid) });
@@ -533,7 +533,7 @@ export class TableDO extends DurableObject<Env> {
    * throttled (at most one report per BOARD_REPORT_MS, the latest position wins); anything else goes at once, with
    * the position as it is then, so the end of a game is never late.
    */
-  private report() {
+  private report(previous?: State) {
     if (this.space === 'default' || !this.game) return;
     const summary = this.summary();
     const { board, ...rest } = summary;
@@ -561,7 +561,10 @@ export class TableDO extends DurableObject<Env> {
     this.lastSentAt = now;
     this.ctx.waitUntil(
       this.house
-        .tableUpdate(summary)
+        .tableUpdate(
+          summary,
+          summary.live && previous !== undefined && !this.game.status(previous).live ? now : undefined,
+        )
         .catch((e: unknown) => console.error(JSON.stringify({ msg: 'tableUpdate failed', error: String(e) }))),
     );
   }
