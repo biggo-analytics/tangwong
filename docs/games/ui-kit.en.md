@@ -19,7 +19,7 @@ export const xoScreen = defineClientGame({
   // the spot on the map and where the character sits, or null when the table is reached only from the side panel
   spot: { act: 'checkers', x: 342, y: 304, dir: 'up' },
   emptyText: 'ลานโอเอ็กซ์ใต้ถุน · สองคน เติมบอทได้', // the table list text when nobody is seated
-  Table: XoTable, // the table screen (props: GameTableProps)
+  Table: lazyTable(() => import('./Table').then((m) => m.XoTable)), // the table screen (props: GameTableProps)
   rules: { Form: XoForm, lines: xoLines, summary: xoSummary }, // error is optional
 });
 ```

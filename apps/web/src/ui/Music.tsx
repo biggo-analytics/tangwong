@@ -1,3 +1,4 @@
+import '../styles/music.css';
 import {
   type MusicTrack,
   type MusicVideo,
@@ -11,6 +12,7 @@ import { api, errorText } from '../lib/api';
 import type { OutMsg } from '../lib/house';
 import type { Corner, MusicPlayer } from '../lib/music';
 import { me, toast } from '../lib/store';
+import { useVisibleTick, visibleInterval } from '../lib/visible-tick';
 import { ensurePerson } from '../world/people';
 import { Icon, Portrait } from './common';
 
@@ -23,15 +25,6 @@ import { Icon, Portrait } from './common';
 const send = (m: MusicPlayer, msg: OutMsg) => m.house.send(msg);
 /** How long the time bar rests before a drag on it is sent as a jump. */
 const SEEK_REST_MS = 350;
-
-/** Re-render now and then, for the moving progress bar. */
-function useTick(ms = 1000) {
-  const [, set] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => set((n) => n + 1), ms);
-    return () => clearInterval(t);
-  }, [ms]);
-}
 
 const ICONS: Record<string, string> = {
   next: 'M6 5l9 7-9 7zM17 5v14',
@@ -151,31 +144,15 @@ function Faces({ music, max = 4 }: { music: MusicPlayer; max?: number }) {
   );
 }
 
-/** The people (uids, each once) who listen, with their names from whoever is in the house. */
-function useListeners(m: MusicPlayer) {
-  const who = m.house.musicWho.value;
-  const roster = m.house.roster.value;
-  // the roster lists the others, so my own name comes from my profile
-  return who.map((uid) => ({
-    uid,
-    name: uid === m.house.uid ? (me.value?.name ?? '') : (roster.find((p) => p.uid === uid)?.name ?? ''),
-  }));
-}
-
-function usePlaying(m: MusicPlayer) {
-  const v = m.house.music.value;
-  const track = v && v.st.cur !== null ? (v.st.queue.find((t) => t.id === v.st.cur) ?? null) : null;
-  return { st: v?.st ?? null, track };
-}
-
 // ---------------------------------------------------------------------------------------------------------
 // the card in the side panel
 // ---------------------------------------------------------------------------------------------------------
 
 export function MusicCard({ music, onOpen }: { music: MusicPlayer; onOpen: () => void }) {
-  useTick();
-  const { st, track } = usePlaying(music);
-  const listeners = useListeners(music);
+  const st = music.house.music.value?.st;
+  const cur = music.now();
+  const track = cur?.track;
+  useVisibleTick(cur?.playing ? 1000 : null);
   const mine = music.listening.value;
   const { seekTo, seekInput, seekChange } = useSeek(music);
   if (!st || !track)
@@ -190,9 +167,8 @@ export function MusicCard({ music, onOpen }: { music: MusicPlayer; onOpen: () =>
         </span>
       </button>
     );
-  const cur = music.now();
   const frac = track.dur && cur ? Math.min(1, cur.pos / track.dur) : 0;
-  const n = listeners.length;
+  const n = music.house.musicWho.value.length;
   const playBtns = (
     <span class="mu-ctl">
       <button
@@ -486,10 +462,10 @@ function AddBox({ music, houseId, searchOn }: { music: MusicPlayer; houseId: str
 }
 
 export function MusicPanel({ music, houseId }: { music: MusicPlayer; houseId: string }) {
-  useTick();
   const open = music.panelOpen.value;
-  const { st, track } = usePlaying(music);
-  const listeners = useListeners(music);
+  const cur = open ? music.now() : null;
+  useVisibleTick(cur?.playing ? 1000 : null);
+  const { seekTo, seekInput, seekChange } = useSeek(music);
   const [searchOn, setSearchOn] = useState<boolean | null>(null);
   // is search on in this house? asked once, when the panel is first opened
   useEffect(() => {
@@ -511,21 +487,24 @@ export function MusicPanel({ music, houseId }: { music: MusicPlayer; houseId: st
   if (!open) return null;
 
   const mine = music.listening.value;
-  const cur = music.now();
+  const st = music.house.music.value?.st;
+  const track = cur?.track;
+  const listeners = music.house.musicWho.value;
+  const roster = music.house.roster.value;
   const upcoming = st ? musicUpcoming(st) : [];
   const frac = track?.dur && cur ? Math.min(1, cur.pos / track.dur) : 0;
   const playing = st?.playing ?? false;
   const ctl = (msg: OutMsg) => () => send(music, msg);
-  const { seekTo, seekInput, seekChange } = useSeek(music);
   return (
     <section class="mu-panel" id="mu-panel" role="dialog" aria-label="เพลงในบ้าน">
       <header class="mu-ph">
         <b>เพลงในบ้าน</b>
         <span class="mu-lis">
           <span class="mu-dots">
-            {listeners.slice(0, 4).map((l) => (
-              <Dot key={l.uid} uid={l.uid} name={l.name} />
-            ))}
+            {listeners.slice(0, 4).map((uid) => {
+              const name = uid === music.house.uid ? me.value?.name : roster.find((p) => p.uid === uid)?.name;
+              return <Dot key={uid} uid={uid} name={name ?? ''} />;
+            })}
           </span>
           ฟังอยู่ {listeners.length} คน
         </span>
@@ -695,7 +674,8 @@ function HostBox({ music }: { music: MusicPlayer }) {
   const wrap = useRef<HTMLDivElement>(null);
   const vid = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<{ x: number; y: number; dx: number; dy: number } | null>(null);
-  const { st, track } = usePlaying(music);
+  const st = music.house.music.value?.st;
+  const track = st?.queue.find((t) => t.id === st.cur);
 
   useEffect(() => {
     music.attach(vid.current);
@@ -713,8 +693,9 @@ function HostBox({ music }: { music: MusicPlayer }) {
       let h = FLOAT_H;
       let clip = '';
       // the card's slot counts while the side panel shows it at full size (a folded phone sidebar does not)
-      const side = document.getElementById('mu-card-slot')?.closest('.side')?.getBoundingClientRect();
-      const card = document.getElementById('mu-card-slot')?.getBoundingClientRect();
+      const slot = !docked && !drag ? document.getElementById('mu-card-slot') : null;
+      const side = slot?.closest('.side')?.getBoundingClientRect();
+      const card = slot?.getBoundingClientRect();
       const inCard =
         !docked && !drag && !!card && !!side && card.width >= FLOAT_W && side.left >= 0 && side.right <= innerWidth;
       el.classList.toggle('docked', docked);
@@ -745,10 +726,10 @@ function HostBox({ music }: { music: MusicPlayer }) {
       s.clipPath = clip;
     };
     place();
-    const t = setInterval(place, 150);
+    const stop = visibleInterval(place, 150);
     addEventListener('resize', place);
     return () => {
-      clearInterval(t);
+      stop();
       removeEventListener('resize', place);
     };
   }, [docked, corner, drag]);

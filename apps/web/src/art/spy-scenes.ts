@@ -810,8 +810,6 @@ export const EDITS: Record<string, SceneEdit> = {
   },
 };
 EDITS['wedding-m'] = { ...EDITS.wedding!, fig: { x: 36, base: 76, dress: 'groom', acc: undefined } };
-/** The cards that carry hand-drawn pieces, with the drawn pieces' Thai names (for the "วาดเอง" tag). */
-export const DRAWN_CARDS = Object.keys(EDITS);
 
 /** Role accessory per location (chars.json acc index); absent = none fits, the avatar stays plain. */
 export const ROLE_ACC: Record<string, number> = {

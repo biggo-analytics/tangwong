@@ -17,6 +17,36 @@ it('refuses non-members, foreign origins and unauthenticated sockets', async () 
   expect(evil.status).toBe(403);
 });
 
+it('relays a move exactly at the interest radius, excluding the sender and farther peers', async () => {
+  const owner = await signup('ต้น');
+  const house = await newHouse(owner.cookie);
+  const path = `/api/houses/${house.id}/ws`;
+  const [a, b, c] = await Promise.all([
+    connect<M>(path, owner.cookie),
+    connect<M>(path, owner.cookie),
+    connect<M>(path, owner.cookie),
+  ]);
+  try {
+    const { sid } = await a.next('welcome');
+    // Each socket's following chat confirms its move was processed, without a timer.
+    for (const [client, x] of [
+      [b, 640],
+      [c, 641],
+      [a, 0],
+    ] as const) {
+      client.ws.send(encodeMove({ x, y: 0, dir: 'down' }));
+      client.send({ t: 'chat', scope: 'all', text: String(x) });
+      await Promise.all([a, b, c].map((peer) => peer.next('chat', (m) => m.msg.text === String(x))));
+    }
+    const fromA = (bins: Uint8Array[]) => bins.map(decodeRelay).filter((m) => m?.sid === sid);
+    expect(fromA(b.bins)).toHaveLength(1);
+    expect(fromA(a.bins)).toHaveLength(0);
+    expect(fromA(c.bins)).toHaveLength(0);
+  } finally {
+    for (const peer of [a, b, c]) peer.ws.close();
+  }
+});
+
 it('relays presence, movement, chat, signalling, board, schedule and whiteboard between members', async () => {
   const a = await signup('แพรว');
   const b = await signup('บอย');

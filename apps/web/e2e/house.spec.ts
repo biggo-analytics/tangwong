@@ -101,6 +101,8 @@ test('two friends meet in a house: invite, presence, chat, board, schedule, voic
     .getByRole('button', { name: /^เล่นป๊อกเด้ง/ })
     .click();
   await b.getByRole('button', { name: /นั่งลงเล่น/ }).click();
+  // Until the server confirms the seat, the same add-bot button only explains how to sit down.
+  await expect(b.locator('.seat.me')).toBeVisible();
   await b.getByRole('button', { name: 'เติมบอท' }).first().click();
   await b.getByRole('button', { name: 'เซียน' }).click();
   await expect(b.locator('.seat .role.bot')).toBeVisible();

@@ -50,8 +50,8 @@
   .mat { position: relative; z-index: 2; flex: none; padding: calc(var(--k) * 2px); border: calc(var(--k) * 1px) solid #343246; background: #c9935f;
     box-shadow: 0 calc(var(--k) * 2px) 0 0 #6a4a3a, 0 calc(var(--k) * 3px) 0 0 #343246, 0 calc(var(--k) * 3px + 14px) 22px rgba(0,0,0,.26); }
   .mat::before { content: ""; position: absolute; inset: 0; box-shadow: inset calc(var(--k) * 1px) calc(var(--k) * 1px) 0 0 #e8bc82, inset calc(var(--k) * -1px) calc(var(--k) * -1px) 0 0 #b57d52; pointer-events: none; }
-  .mat > .inner { position: relative; z-index: 1; }
   .inner { position: relative; }
+  .mat > .inner { position: relative; z-index: 1; }
 
   .top, .bot { position: relative; z-index: 4; display: flex; }
   .top { align-self: flex-start; } .bot { align-self: flex-end; }
@@ -67,7 +67,6 @@
   .role { position: absolute; top: -11px; left: 50%; transform: translateX(-50%); font: 700 10.5px/1.5 var(--f-body); padding: 0 8px; border-radius: 999px; background: #c9d2ff; color: #2a2210; white-space: nowrap; z-index: 3; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
   .plate { text-align: center; padding: 3px 12px; border-radius: 12px; background: rgba(18,20,34,.84); color: #fff; font: 400 12px/1.3 var(--f-body); min-width: 114px; }
   .plate b { display: block; font: 600 13px var(--f-body); }
-  .plate.turn b { color: #ffe08a; }
   .plate small { color: #d7daea; font-size: 11px; display: block; }
   .plate .tm { color: #ffe08a; font-weight: 700; }
   .wins { display: inline-flex; gap: 4px; vertical-align: middle; margin-right: 4px; }
@@ -84,6 +83,7 @@
   .banner { position: absolute; left: 50%; top: 46%; z-index: 8; transform: translate(-50%,-50%); display: flex; flex-direction: column; align-items: center; pointer-events: none; white-space: nowrap; }
   .banner b { font: 600 clamp(36px, 10cqw, 66px)/1.05 var(--f-display); color: #ffe08a; -webkit-text-stroke: 1.5px #4a2e08; text-shadow: 0 5px 0 #8a5a10, 0 10px 28px rgba(0,0,0,.45); }
   .banner small { margin-top: 10px; font: 700 16px var(--f-body); padding: 3px 12px; border-radius: 999px; background: rgba(18,20,34,.85); color: #ffe08a; }
+  .plate.turn b { color: #ffe08a; }
   .stage { container-type: size; }
   .kb { position: absolute; left: 50%; top: calc(var(--k) * -11px); transform: translateX(-50%); padding: 3px 15px; color: #fff; font: 600 14px var(--f-display); z-index: 7; white-space: nowrap; }
 
@@ -368,7 +368,7 @@ function chessBoard(look, style, pos, o = {}) {
         if (r === 7) letter(p, 'abcdefgh'[c], x0 + cell - 5, y0 + cell - 7, lc);
       }
       const t = target(i);
-      if (t && t[1]) capRing(p, x0, y0, cell);
+      if (t?.[1]) capRing(p, x0, y0, cell);
       else if (t) moveDot(p, x0, y0, cell);
     }
     const size = cell >= 16 ? 'L' : 'S', set = SET[style];

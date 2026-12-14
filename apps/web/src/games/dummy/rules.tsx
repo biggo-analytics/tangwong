@@ -1,7 +1,5 @@
-import { type DummyRules, parseDummyRules } from '@tangwong/games';
+import type { DummyRules } from '@tangwong/games';
 import { fmt, type RulesFormProps, Seg, Stepper, Toggle } from '../kit';
-
-export const DUMMY_DEFAULTS: DummyRules = parseDummyRules({});
 
 export function dummyLines(r: DummyRules): [string, string][] {
   return [

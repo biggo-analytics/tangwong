@@ -27,14 +27,19 @@ export const MAKRUK_MESSAGES = [
 ] as const;
 export type MakrukMessage = MessageOf<typeof MAKRUK_MESSAGES>;
 
-/** หมากรุกไทย as a game module. */
-export const makruk = defineGame<MakrukState, MakrukAction, MakrukView, MakrukRules>({
+export const makrukInfo = {
   id: 'makruk',
   prefix: 'mkr',
   name: 'หมากรุกไทย',
   maxTables: 8,
   economy: 'points',
-  rules: { schema: MakrukRulesSchema, defaults: MAKRUK_DEFAULTS },
+  rules: { defaults: MAKRUK_DEFAULTS },
+} as const;
+
+/** หมากรุกไทย as a game module. */
+export const makruk = /* @__PURE__ */ defineGame<MakrukState, MakrukAction, MakrukView, MakrukRules>({
+  ...makrukInfo,
+  rules: { ...makrukInfo.rules, schema: MakrukRulesSchema },
   messages: MAKRUK_MESSAGES,
   setup: createMakruk,
   restore: restoreMakruk,

@@ -2,6 +2,8 @@ import { signal } from '@preact/signals';
 import { SIGN_IN_NAMES, SIGN_IN_PROVIDERS, type SignInProvider } from '@tangwong/protocol';
 import { useEffect, useState } from 'preact/hooks';
 import { api, errorText } from '../lib/api';
+import { t } from '../lib/i18n';
+import { finishSignOut } from '../lib/sign-out';
 import { me, toast } from '../lib/store';
 import { ConfirmButton } from './common';
 
@@ -28,13 +30,19 @@ function useProviders(): Providers | null {
 /** The providers this server offers, in button order. */
 const offered = (p: Providers | null): SignInProvider[] => (p ? SIGN_IN_PROVIDERS.filter((k) => p[k]) : []);
 
-const LOGIN_RESULT: Record<string, string> = {
-  failed: 'เข้าสู่ระบบไม่สำเร็จ ลองใหม่อีกครั้ง',
-  cancelled: 'ยกเลิกการเข้าสู่ระบบแล้ว',
-  expired: 'หน้าเข้าสู่ระบบหมดเวลา ลองใหม่อีกครั้ง',
-  linked: 'ผูกบัญชีแล้ว เข้าจากเครื่องอื่นด้วยปุ่มเดียวกันจะเป็นคนเดิม บ้านและชิปตามไปด้วย',
-  existing: 'เข้าบัญชีเดิมที่เคยผูกไว้แล้ว',
-  new: 'สร้างบัญชีใหม่แล้ว เข้าจากเครื่องอื่นด้วยปุ่มเดียวกันจะเป็นคนเดิม',
+const LOGIN_RESULT: Record<string, [string, string]> = {
+  failed: ['เข้าสู่ระบบไม่สำเร็จ ลองใหม่อีกครั้ง', 'Sign-in failed. Try again.'],
+  cancelled: ['ยกเลิกการเข้าสู่ระบบแล้ว', 'Sign-in cancelled.'],
+  expired: ['หน้าเข้าสู่ระบบหมดเวลา ลองใหม่อีกครั้ง', 'Sign-in expired. Try again.'],
+  linked: [
+    'ผูกบัญชีแล้ว เข้าจากเครื่องอื่นด้วยปุ่มเดียวกันจะเป็นคนเดิม บ้านและชิปตามไปด้วย',
+    'Account linked. Use the same sign-in on another device to keep your houses and chips.',
+  ],
+  existing: ['เข้าบัญชีเดิมที่เคยผูกไว้แล้ว', 'Signed in to your linked account.'],
+  new: [
+    'สร้างบัญชีใหม่แล้ว เข้าจากเครื่องอื่นด้วยปุ่มเดียวกันจะเป็นคนเดิม',
+    'Account created. Use the same sign-in on your other devices.',
+  ],
 };
 
 /** Show the result of a sign-in redirect (`/?login=…`) once, then tidy the address bar. */
@@ -43,14 +51,14 @@ export function useLoginResult() {
     const url = new URL(location.href);
     const code = url.searchParams.get('login');
     if (!code) return;
-    toast(LOGIN_RESULT[code] ?? LOGIN_RESULT.failed!);
+    toast(t(...(Object.hasOwn(LOGIN_RESULT, code) ? LOGIN_RESULT[code]! : LOGIN_RESULT.failed!)));
     url.searchParams.delete('login');
     history.replaceState(null, '', url.pathname + url.search + url.hash);
   }, []);
 }
 
 /** "Continue with LINE / Google / …" links. Hidden when the server has no providers configured. */
-export function SignInButtons({ next, label = 'เข้าด้วย' }: { next: string; label?: string }) {
+export function SignInButtons({ next, label = t('เข้าด้วย', 'Continue with') }: { next: string; label?: string }) {
   const list = offered(useProviders());
   if (!list.length) return null;
   return (
@@ -70,65 +78,121 @@ export function AccountCard() {
   const cur = me.value;
   const [links, setLinks] = useState<Awaited<ReturnType<typeof api.links>> | null>(null);
   const [sure, setSure] = useState<string | null>(null);
-  const load = () =>
-    api
-      .links()
-      .then(setLinks)
-      .catch(() => setLinks([]));
+  const [failed, setFailed] = useState(false);
+  const load = async () => {
+    setLinks(null);
+    setFailed(false);
+    try {
+      const result = await api.links();
+      if (me.peek()?.uid === cur?.uid) setLinks(result);
+    } catch {
+      setFailed(true);
+    }
+  };
   useEffect(() => {
     if (cur) void load();
-  }, [cur?.uid, cur?.provider]);
-  if (!cur || !offered(p).length) return null;
+  }, [cur?.uid]);
+  if (!cur || (!offered(p).length && !links?.length)) return null;
+  const logoutAll = async () => {
+    try {
+      await api.logoutAll();
+      finishSignOut();
+    } catch {
+      toast(t('ลงชื่อออกทุกอุปกรณ์ไม่สำเร็จ ลองอีกครั้ง', 'Could not sign out all devices. Try again.'));
+    }
+  };
   const unlink = async (id: string) => {
     try {
       const r = await api.unlink(id);
       setSure(null);
-      toast(r.left ? 'ยกเลิกผูกแล้ว' : 'ยกเลิกผูกแล้ว ตอนนี้บัญชีใช้ได้เฉพาะในเครื่องนี้');
-      me.value = await api.me();
-      await load();
+      toast(
+        r.left
+          ? t('ยกเลิกผูกแล้ว', 'Unlinked.')
+          : t('ยกเลิกผูกแล้ว ตอนนี้บัญชีใช้ได้เฉพาะในเครื่องนี้', 'Unlinked. This account now works only on this device.'),
+      );
+      const updated = await api.me();
+      if (me.peek()?.uid !== cur.uid) return;
+      me.value = updated;
+      if (updated?.uid === cur.uid) await load();
     } catch (e) {
       toast(errorText(e));
     }
   };
   return (
     <div class="px home-card account">
-      <h2>บัญชี</h2>
-      {links && links.length > 0 ? (
+      <h2>{t('บัญชี', 'Account')}</h2>
+      {failed ? (
+        <button class="btn sm" type="button" onClick={load}>
+          {t('โหลดบัญชีที่ผูกไว้ไม่ได้ ลองอีกครั้ง', 'Could not load linked accounts. Try again.')}
+        </button>
+      ) : !links ? (
+        <p role="status">{t('กำลังโหลด…', 'Loading…')}</p>
+      ) : links.length > 0 ? (
         <>
-          <p>ผูกไว้ {links.length} บัญชี เข้าจากเครื่องอื่นด้วยบัญชีไหนก็ได้ จะได้บ้านและชิปชุดเดิม</p>
+          <p>
+            {t(
+              `ผูกไว้ ${links.length} บัญชี เข้าจากเครื่องอื่นด้วยบัญชีไหนก็ได้ จะได้บ้านและชิปชุดเดิม`,
+              'Use any linked account on another device to access your houses and chips.',
+            )}
+          </p>
           <ul class="links">
             {links.map((l, i) => (
               <li key={l.id}>
-                <span>{l.label ?? `บัญชีที่ ${i + 1}`}</span>
+                <span>{l.label ?? t(`บัญชีที่ ${i + 1}`, `Account ${i + 1}`)}</span>
                 {l.email ? (
                   <em>{l.email}</em>
                 ) : (
                   // only Google gives an email; links made before it was asked for show it after the next sign-in
-                  l.provider === 'google' && <em class="dim">ยังไม่มีอีเมล เข้าด้วยบัญชีนี้อีกครั้งเพื่อแสดง</em>
+                  l.provider === 'google' && (
+                    <em class="dim">
+                      {t('ยังไม่มีอีเมล เข้าด้วยบัญชีนี้อีกครั้งเพื่อแสดง', 'Sign in again to see your email address.')}
+                    </em>
+                  )
                 )}
                 <small>
-                  {SIGN_IN_NAMES[l.provider] ?? l.provider} · ผูกเมื่อ{' '}
-                  {new Date(l.at).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })}
+                  {SIGN_IN_NAMES[l.provider] ?? l.provider} · {t('ผูกเมื่อ', 'Linked')}{' '}
+                  {new Date(l.at).toLocaleDateString(t('th-TH', 'en-GB'), { day: 'numeric', month: 'short' })}
                 </small>
                 {sure === l.id ? (
                   <button type="button" class="btn sm stop" onClick={() => void unlink(l.id)}>
-                    {links.length === 1 ? 'ยืนยัน (จะเหลือแค่เครื่องนี้)' : 'ยืนยันยกเลิก'}
+                    {links.length === 1
+                      ? t('ยืนยัน (จะเหลือแค่เครื่องนี้)', 'Confirm (this device only)')
+                      : t('ยืนยันยกเลิก', 'Confirm unlink')}
                   </button>
                 ) : (
                   <button type="button" class="btn sm" onClick={() => setSure(l.id)}>
-                    ยกเลิกผูก
+                    {t('ยกเลิกผูก', 'Unlink')}
                   </button>
                 )}
               </li>
             ))}
           </ul>
+          <ConfirmButton
+            label={t('ลงชื่อออกทุกอุปกรณ์', 'Sign out all devices')}
+            confirm={t('ยืนยันลงชื่อออกทุกอุปกรณ์', 'Confirm sign out all devices')}
+            onConfirm={logoutAll}
+          />
+          <p class="fine">
+            {t(
+              'รวมเครื่องนี้ด้วย อุปกรณ์อื่นจะออกจากระบบเมื่อส่งคำขอหรือเชื่อมต่อใหม่',
+              'This includes the current device. Other devices will be signed out on their next request or reconnect.',
+            )}
+          </p>
         </>
       ) : (
-        <p class="muted">ตอนนี้เป็นบัญชีในเครื่องนี้เท่านั้น ผูกไว้เพื่อใช้ต่อในมือถือหรือเครื่องอื่นได้</p>
+        <p class="muted">
+          {t(
+            'ตอนนี้เป็นบัญชีในเครื่องนี้เท่านั้น ผูกไว้เพื่อใช้ต่อในมือถือหรือเครื่องอื่นได้',
+            'This account works on this device. Link a sign-in to use it elsewhere.',
+          )}
+        </p>
       )}
-      <SignInButtons next="/" label={links?.length ? 'ผูกเพิ่มกับ' : 'ผูกกับ'} />
+      <SignInButtons next="/" label={links?.length ? t('ผูกเพิ่มกับ', 'Also link with') : t('ผูกกับ', 'Link with')} />
       <p class="fine">
-        เราขอเพียงชื่อที่แสดงและรหัสผู้ใช้ (Google ให้อีเมลด้วย ซึ่งแสดงให้คุณเห็นในรายการนี้เท่านั้น) ไม่ขอรายชื่อเพื่อน และไม่โพสต์อะไรแทนคุณ
+        {t(
+          'เราขอเพียงชื่อที่แสดงและรหัสผู้ใช้ (Google ให้อีเมลด้วย ซึ่งแสดงให้คุณเห็นในรายการนี้เท่านั้น) ไม่ขอรายชื่อเพื่อน และไม่โพสต์อะไรแทนคุณ',
+          'We request your display name and user ID. Google also provides your email, visible only to you here. We never request your contacts or post on your behalf.',
+        )}
       </p>
     </div>
   );

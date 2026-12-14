@@ -79,3 +79,40 @@ it('never puts the TURN token in what it logs', async () => {
   await iceServers(withTurn, 0);
   expect(JSON.stringify(quiet.mock.calls)).not.toContain('token-1');
 });
+
+it('keeps working relays through brief outages and bounds refresh traffic, but stops before their expiry', async () => {
+  const { fetch } = turnApi(() => Response.json({ iceServers: [TURN] }));
+  await iceServers(withTurn, 0);
+  fetch.mockImplementation(async () => new Response(null, { status: 503 }));
+  const arrivals = await Promise.all(Array.from({ length: 25 }, () => iceServers(withTurn, 6 * HOUR)));
+  expect(arrivals.every((list) => list[1]?.username === TURN.username)).toBe(true);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(await iceServers(withTurn, 6 * HOUR + 30_000)).toEqual([STUN, TURN]);
+  expect(fetch).toHaveBeenCalledTimes(3);
+  expect(await iceServers(withTurn, 10 * HOUR)).toEqual([STUN]);
+});
+
+it('keeps different TURN configurations isolated and never logs raw fetch errors', async () => {
+  const { fetch, quiet } = turnApi(() => Response.json({ iceServers: [TURN] }));
+  await iceServers(withTurn, 0);
+  fetch.mockRejectedValue(new Error('an upstream error containing token-1'));
+  expect(await iceServers({ ...withTurn, TURN_KEY_ID: 'other' } as Env, 1)).toEqual([STUN]);
+  expect(await iceServers({ ...withTurn, TURN_KEY_API_TOKEN: 'token-2' } as Env, 1)).toEqual([STUN]);
+  expect(JSON.stringify(quiet.mock.calls)).not.toContain('token-1');
+});
+
+it('keeps malformed entries out of the browser and does not cache an empty answer', async () => {
+  const bad = [{ urls: ['turn:example.org'] }, { ...TURN, urls: [42] }, { ...TURN, urls: 'https://example.org' }];
+  const { fetch } = turnApi(() => Response.json({ iceServers: bad }));
+  expect(await iceServers(withTurn, 0)).toEqual([STUN]);
+  fetch.mockResolvedValueOnce(Response.json({ iceServers: [...bad, { ...TURN, unexpected: 1 }] }));
+  expect(await iceServers(withTurn, 100)).toEqual([STUN, TURN]);
+});
+
+it('discards cached credentials when the key is no longer authorised', async () => {
+  const { fetch } = turnApi(() => Response.json({ iceServers: [TURN] }));
+  await iceServers(withTurn, 0);
+  fetch.mockImplementation(async () => new Response(null, { status: 403 }));
+  expect(await iceServers(withTurn, 6 * HOUR)).toEqual([STUN]);
+  expect(await iceServers(withTurn, 6 * HOUR + 1)).toEqual([STUN]);
+});

@@ -75,8 +75,10 @@ test('two teammates hold a daily standup in the meeting room', async ({ browser 
 
   // the meeting whiteboard: A draws, B sees it
   await roomA.getByRole('tab', { name: 'ไวท์บอร์ด' }).click();
-  const box = (await roomA.locator('.meet-board canvas').boundingBox())!;
-  await a.mouse.move(box.x + 40, box.y + 40);
+  const canvas = roomA.locator('.meet-board canvas');
+  // Wait for a stable, unobstructed drawing surface before measuring the stroke.
+  await canvas.hover({ position: { x: 40, y: 40 } });
+  const box = (await canvas.boundingBox())!;
   await a.mouse.down();
   for (let i = 1; i <= 12; i++) await a.mouse.move(box.x + 40 + i * 15, box.y + 40 + i * 8);
   await a.mouse.up();

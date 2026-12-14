@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals';
 import { encodeTable, type TableChat, type ThrowItem } from '@tangwong/protocol';
+import { LiveSocket, readMessage } from './live-socket';
 
 type ServerMsg<V> =
   | { v: 1; t: 'welcome'; you: string; bin?: true }
@@ -36,12 +37,24 @@ export class GameConnection<V, Out extends { t: string }> {
   onError?: (text: string) => void;
   /** The house removed this table (or the whole house). No reconnecting after this. */
   onClosed?: () => void;
-  private ws: WebSocket | null = null;
   /** The table server understands table frames (its welcome says so); an older one gets JSON. */
   private bin = false;
-  private stopped = false;
-  private retries = 0;
-  private timer: ReturnType<typeof setTimeout> | null = null;
+  private readonly link = new LiveSocket({
+    initialMs: 600,
+    maxMs: 10_000,
+    onOpen: () => {
+      this.bin = false;
+      this.online.value = true;
+    },
+    onMessage: (data) => {
+      const message = typeof data === 'string' ? readMessage<ServerMsg<V>>(data) : null;
+      if (message) this.handle(message);
+    },
+    onRelease: () => {
+      this.online.value = false;
+    },
+    retry: () => true,
+  });
 
   constructor(
     readonly house: string,
@@ -49,50 +62,29 @@ export class GameConnection<V, Out extends { t: string }> {
   ) {}
 
   connect() {
-    this.stopped = false;
-    const ws = new WebSocket(
-      `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/houses/${this.house}/tables/${this.table}/ws?bin=1`,
-    );
-    this.ws = ws;
-    ws.onopen = () => {
-      this.bin = false;
-      this.online.value = true;
-      this.retries = 0;
-    };
-    ws.onmessage = (e) => this.handle(JSON.parse(String(e.data)) as ServerMsg<V>);
-    ws.onclose = () => {
-      if (this.ws !== ws) return;
-      this.online.value = false;
-      this.ws = null;
-      if (this.stopped) return;
-      const delay = Math.min(10_000, 600 * 2 ** this.retries) * (0.75 + Math.random() * 0.5);
-      this.retries += 1;
-      this.timer = setTimeout(() => this.connect(), delay);
-    };
+    this.link.connect(`/api/houses/${this.house}/tables/${this.table}/ws?bin=1`);
   }
 
   close() {
-    this.stopped = true;
-    if (this.timer) clearTimeout(this.timer);
-    this.ws?.close(1000);
-    this.ws = null;
+    this.link.close();
   }
 
   send(msg: Out) {
-    if (this.ws?.readyState === WebSocket.OPEN)
-      this.ws.send(this.bin ? encodeTable(msg) : JSON.stringify({ v: 1, ...msg }));
+    const ws = this.link.open;
+    if (ws) ws.send(this.bin ? encodeTable(msg) : JSON.stringify({ v: 1, ...msg }));
     else this.onError?.('กำลังต่อโต๊ะใหม่ ลองอีกครั้ง');
   }
 
   private handle(m: ServerMsg<V>) {
     switch (m.t) {
       case 'welcome':
+        // A proxy can complete the HTTP upgrade without the table ever answering.
+        this.link.ready();
         this.you.value = m.you;
         this.bin = m.bin === true;
         return;
       case 'closed':
       case 'deleted':
-        if (this.stopped) return;
         this.close();
         this.onClosed?.();
         return;

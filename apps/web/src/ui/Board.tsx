@@ -1,6 +1,7 @@
 import type { Stroke } from '@tangwong/protocol';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { secondsLeft } from '../games/kit/hooks';
 import { useCountdown } from '../lib/countdown';
 import type { HouseSession } from '../lib/house';
 import { me, toast } from '../lib/store';
@@ -204,8 +205,8 @@ function DrawGuess({ house }: { house: HouseSession }) {
   const inGame = !!game?.players.some((p) => p.uid === self.uid && p.here);
   const guessedIt = !!game?.players.find((p) => p.uid === self.uid)?.guessed;
   const staff = house.can('tables');
-  const now = useCountdown(drawing || game?.phase === 'reveal' ? game?.endsAt : null);
-  const left = game ? Math.max(0, Math.ceil((game.endsAt - now) / 1000)) : 0;
+  const deadline = drawing || game?.phase === 'reveal' ? game?.endsAt : null;
+  const left = secondsLeft(deadline, useCountdown(deadline)) ?? 0;
   const log = house.dgLog.value;
 
   useSketch(ref, {

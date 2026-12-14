@@ -77,9 +77,11 @@ test('react, pin, save, forward, mark unread and delete with two people', async 
   await expect(chatB.locator('.pinbar')).toContainText('ประชุมพรุ่งนี้');
   await expect(chatB.locator('.pinbar')).toContainText('ปักหมุด 1 รายการ');
   await msg(b, 'ประชุมพรุ่งนี้').click({ button: 'right' });
+  await expect(menu).toBeVisible();
   await expect(b.getByRole('button', { name: 'ปักหมุดไว้ในห้อง' })).toHaveCount(0);
   await expect(b.getByRole('button', { name: 'เลิกปักหมุด' })).toHaveCount(0);
   await b.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
 
   // save (B only) and see it in the บันทึกไว้ row, then jump back
   await msg(b, 'ประชุมพรุ่งนี้').click({ button: 'right' });
@@ -167,7 +169,8 @@ test('on a phone a long press opens the message menu', async ({ browser }) => {
   await onboard(p, 'ต้น');
   await p.getByLabel('ชื่อบ้าน').fill('บ้านกดค้าง');
   await p.getByRole('button', { name: 'สร้างบ้าน' }).click();
-  await expect(p.getByText('เชื่อมต่อแล้ว')).toBeVisible();
+  // The connection badge lives inside the closed mobile drawer.
+  await expect(p.getByText('เชื่อมต่อแล้ว')).toBeAttached();
   await p.getByRole('button', { name: 'แชท', exact: true }).click();
   const chat = p.locator('.chat');
   await chat.getByRole('button', { name: /ห้องรวม/ }).click();

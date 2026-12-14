@@ -620,12 +620,7 @@ function RoomMenu(props: {
     .filter((m) => !find.trim() || m.name.includes(find.trim()));
   const chosen = members.find((m) => m.uid === pick);
   const chosenHas = chosen && rooms.find((r) => r.owner === chosen.uid && r.id !== room.id);
-  const vw = typeof innerWidth === 'number' ? innerWidth : 1200;
-  const vh = typeof innerHeight === 'number' ? innerHeight : 800;
-  const style = {
-    left: `${Math.max(8, Math.min(at.x, vw - 250))}px`,
-    top: `${Math.max(8, Math.min(at.y, vh - 330))}px`,
-  };
+  const style = { '--x': `${at.x}px`, '--y': `${at.y}px` };
   return (
     <div class="room-menu" role="menu" aria-label={`เมนูห้อง ${name}`} data-room-menu={room.id} style={style}>
       <div class="rm-who">{mine || room.owner ? plateText(room) : name}</div>

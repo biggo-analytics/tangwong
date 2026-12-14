@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>TangWong · Local WebKit probe</title>
+<style>
+  body { color-scheme: light dark; margin: 24px; font: 17px/1.45 system-ui; }
+  li { margin-block: .65rem; }
+</style>
+<h1>Local WebKit</h1>
+<p>This bundled page checks API availability only. It never contacts a server or opens a camera or microphone.</p>
+<ul></ul>
+<script>
+  const checks = {
+    'Secure context': window.isSecureContext,
+    'WebSocket (WSS client)': typeof WebSocket === 'function',
+    'Peer connection': typeof RTCPeerConnection === 'function',
+    'Camera and microphone API': typeof navigator.mediaDevices?.getUserMedia === 'function',
+    'Screen capture API': typeof navigator.mediaDevices?.getDisplayMedia === 'function',
+    'Web Audio': typeof AudioContext === 'function',
+    'Service worker API': 'serviceWorker' in navigator,
+    'Web Push API': 'PushManager' in window,
+  };
+  for (const [name, present] of Object.entries(checks)) {
+    const row = document.createElement('li');
+    row.textContent = name + (present ? ' · yes' : ' · no');
+    document.querySelector('ul').append(row);
+  }
+</script>
+</html>

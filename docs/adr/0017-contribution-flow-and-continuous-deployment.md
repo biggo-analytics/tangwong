@@ -40,3 +40,7 @@
 - e2e แบ่งเป็น 4 shard ที่รันพร้อมกัน และมี job รวมชื่อ `e2e` ที่ผ่านเมื่อทุก shard ผ่าน ชื่อ check ที่บังคับจึงยังเป็น `e2e` (`.github/workflows/ci.yml`) การลองซ้ำ 1 ครั้งบน CI ยังอยู่ใน `apps/web/playwright.config.ts`
 - ตั้งแต่ 2026-12-04 ภาพ pixel art ไม่ได้อยู่ใน repository นี้ ทุก job ที่ build ต้องดึงภาพจาก repository ภาพส่วนตัวผ่าน `.github/actions/art` ด้วย secret `ART_DEPLOY_KEY` ซึ่งต้องตั้งเป็น Dependabot secret ด้วย (ดู [`docs/MAINTAINING.md`](../MAINTAINING.md)) ผลคือ PR จาก fork ไม่ผ่าน `check` เสมอ maintainer จึงต้องรีวิวและทดสอบ PR จาก fork ในเครื่องหรือย้ายไปเป็น branch ใน repository
 - preview ไม่สร้างให้ PR ของ Dependabot และใช้ GitHub environment ชื่อ `preview` (`.github/workflows/preview.yml`)
+
+## การปรับขั้นตอนส่งขึ้นระบบ 2026-12-12
+
+มี staging แบบแยกข้อมูลที่เปิดได้ตาม [คู่มือส่งขึ้นระบบ](../delivery.md) และข้อยกเว้นการย้อนรุ่นอัตโนมัติเฉพาะเมื่อการเปลี่ยนแปลงจำกัดอยู่ในเว็บหรือเอกสาร ยืนยันรุ่นเดิมและรุ่นใหม่ได้ และพบข้อผิดพลาดเดิมซ้ำสองครั้ง การเปลี่ยน Worker, protocol, migration หรือโครงสร้างพื้นฐานยังต้องให้ผู้ดูแลตรวจสอบเอง

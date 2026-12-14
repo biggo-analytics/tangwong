@@ -57,7 +57,7 @@ interface Entry {
   zone: string;
 }
 
-const ENTRIES: Entry[] = [
+export const GAME_ENTRIES: readonly Entry[] = [
   ...INSTALLED.map((g) => ({
     id: g.module.id,
     name: g.module.name,
@@ -226,7 +226,7 @@ export function GamesModal(props: {
   return (
     <Modal open={props.open} onClose={props.onClose} icon="cards" title="เกม" sub="ชวนคนในบ้านมาเล่นด้วยกัน ไม่ต้องออกจากบ้าน">
       <div class="gm-grid">
-        {ENTRIES.map((e) => {
+        {GAME_ENTRIES.map((e) => {
           const info = GAME_INFO[e.id];
           const tables = props.tables.filter((t) => t.game === e.id);
           const players = e.id === 'drawguess' ? props.drawers : tables.flatMap((t) => t.players.map((p) => p.name));

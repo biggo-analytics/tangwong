@@ -27,7 +27,7 @@ test('a picture in the chat opens in the viewer, not a new tab', async ({ browse
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText('1/2')).toBeVisible();
   expect(pages).toEqual([]);
-  await expect(dialog.getByRole('link', { name: 'ดาวน์โหลด' })).toHaveAttribute('href', /\/files\/[^/?]+\?dl=1$/);
+  await expect(dialog.getByRole('link', { name: 'ดาวน์โหลด' })).toHaveAttribute('href', /\/files\/[^/?]+\?v=2&dl=1$/);
   await expect(dialog.getByRole('button', { name: 'รูปก่อนหน้า' })).toHaveCount(0);
 
   await a.keyboard.press('ArrowRight');

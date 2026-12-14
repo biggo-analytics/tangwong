@@ -19,8 +19,6 @@ const SH = 48;
 /** The lintel: the top rows of the leaf's frame, over a walker. */
 const LINTEL = 6;
 
-export type Mats = { img: HTMLImageElement | null };
-
 // the door sheet's palette (animated_door_condominium_2.png), for the side doors
 const OUT = '#3a3a50';
 const FRAME = '#6b5052';

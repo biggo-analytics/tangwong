@@ -320,3 +320,17 @@ describe('providers that are not configured', () => {
     expect(res.status).toBe(404);
   });
 });
+
+it('expires the flow and redirects without a session or secret-bearing logs when the token exchange times out', async () => {
+  const s = await start('facebook');
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+    throw new Error(`Timed out requesting ${url}`);
+  });
+  const r = await callback('facebook', s.flow, { code: 'private-code', state: s.state });
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(r.headers.get('Location')).toBe('/?login=failed');
+  expect(r.headers.get('Set-Cookie')).toContain('Max-Age=0');
+  expect(sessionOf(r)).toBeUndefined();
+  expect(JSON.stringify(log.mock.calls)).not.toMatch(/private-code|facebook-test-secret/);
+});

@@ -1,4 +1,5 @@
 import { MUSIC_CHANNEL_MAX, MUSIC_TITLE_MAX, type MusicVideo, VIDEO_ID } from '@tangwong/protocol';
+import { providerJson } from './upstream';
 
 /** What the house needs to queue a song. */
 type VideoInfo = MusicVideo;
@@ -6,7 +7,6 @@ type VideoInfo = MusicVideo;
 /** A source that could not be asked (network, quota): not the same as "no such video". */
 export const DOWN = 'down' as const;
 
-const TIMEOUT_MS = 5000;
 const SEARCH_MAX = 8;
 
 /** Search needs a YouTube Data API key; e2e swaps the whole thing for fixed answers (see env.d.ts). */
@@ -39,11 +39,7 @@ export function isoSeconds(iso: string): number {
   return m ? Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) : 0;
 }
 
-const getJson = async (url: string): Promise<{ status: number; data: unknown }> => {
-  const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { Accept: 'application/json' } });
-  const data = await res.json().catch(() => null);
-  return { status: res.status, data };
-};
+const getJson = (url: string) => providerJson(url, { headers: { Accept: 'application/json' } });
 
 /**
  * Title and channel of a video through YouTube's oEmbed (no key needed). null: no such video, or the owner does not
@@ -91,9 +87,10 @@ export async function searchVideos(env: Env, q: string): Promise<VideoInfo[] | t
     if (found.status !== 200 || !Array.isArray(items)) return DOWN;
     const out: VideoInfo[] = [];
     for (const it of items) {
-      const vid = it.id?.videoId;
-      const title = clean(it.snippet?.title, MUSIC_TITLE_MAX);
-      if (vid && VIDEO_ID.test(vid) && title)
+      if (out.length === SEARCH_MAX) break;
+      const vid = it?.id?.videoId;
+      const title = clean(it?.snippet?.title, MUSIC_TITLE_MAX);
+      if (typeof vid === 'string' && VIDEO_ID.test(vid) && title)
         out.push({ vid, title, channel: clean(it.snippet?.channelTitle, MUSIC_CHANNEL_MAX) });
     }
     if (out.length === 0) return out;
@@ -104,9 +101,11 @@ export async function searchVideos(env: Env, q: string): Promise<VideoInfo[] | t
       const list = (r.data as { items?: { id?: string; contentDetails?: { duration?: string } }[] } | null)?.items;
       if (r.status === 200 && Array.isArray(list))
         for (const d of list) {
-          const secs = isoSeconds(d.contentDetails?.duration ?? '');
+          const duration = d?.contentDetails?.duration;
+          if (typeof duration !== 'string') continue;
+          const secs = isoSeconds(duration);
           const hit = out.find((o) => o.vid === d.id);
-          if (hit && secs > 0) hit.dur = secs;
+          if (hit && Number.isSafeInteger(secs) && secs > 0) hit.dur = secs;
         }
     } catch {
       // no lengths

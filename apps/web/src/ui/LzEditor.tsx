@@ -1,8 +1,10 @@
 import { ACC_COUNT, BODY_COUNT, EYES_COUNT, HAIR_COUNT, type LayeredLook, OUTFIT_COUNT } from '@tangwong/protocol';
 import type { JSX } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
 import { CHARS, type CharLayer, type CharPart } from '../art/chars';
-import { CROPS, type Crop, drawFrame, lzImages, lzImagesNow } from '../art/lzdraw';
+import { CROPS, type Crop, drawFrame, lzImages } from '../art/lzdraw';
+import { t } from '../lib/i18n';
+import { visibleInterval } from '../lib/visible-tick';
 
 const rnd = (n: number) => Math.floor(Math.random() * n);
 export function randomLz(): LayeredLook {
@@ -15,12 +17,12 @@ export function randomLz(): LayeredLook {
   };
 }
 
-const TABS: [CharLayer, string][] = [
-  ['body', 'ผิว'],
-  ['eyes', 'ตา'],
-  ['hair', 'ผม'],
-  ['outfit', 'ชุด'],
-  ['acc', 'ประดับ'],
+const TABS: [CharLayer, string, string][] = [
+  ['body', 'ผิว', 'Skin'],
+  ['eyes', 'ตา', 'Eyes'],
+  ['hair', 'ผม', 'Hair'],
+  ['outfit', 'ชุด', 'Outfit'],
+  ['acc', 'ประดับ', 'Extras'],
 ];
 const CROP_OF: Record<CharLayer, Crop> = { body: 'head', eyes: 'face', hair: 'head', outfit: 'outfit', acc: 'head' };
 
@@ -48,25 +50,48 @@ function Pic({ lz, crop, zoom }: { lz: LayeredLook; crop: Crop; zoom?: number })
 /** Big walking preview (6x), same walk row the map uses; rows are right, up, left, down. */
 function Stage({ lz, dir }: { lz: LayeredLook; dir: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const cur = useRef({ lz, dir });
-  cur.current = { lz, dir };
   useEffect(() => {
-    let f = 0;
-    const tick = () => {
+    let dead = false;
+    let cleanup: (() => void) | undefined;
+    const reduced = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+    void lzImages(lz).then((images) => {
       const g = ref.current?.getContext('2d');
-      if (!g) return;
-      const ims = lzImagesNow(cur.current.lz);
-      if (!ims) return;
-      f = (f + 1) % 6;
-      g.clearRect(0, 0, 16, 32);
-      drawFrame(g, ims, cur.current.dir * 6 + f, 2);
+      if (dead || !g) return;
+      let stop: (() => void) | undefined;
+      let frame = 0;
+      const tick = () => {
+        g.clearRect(0, 0, 16, 32);
+        drawFrame(g, images, dir * 6 + frame, 2);
+        frame = (frame + 1) % 6;
+      };
+      const sync = () => {
+        stop?.();
+        frame = 0;
+        tick();
+        stop = reduced?.matches ? undefined : visibleInterval(tick, 140);
+      };
+      reduced?.addEventListener?.('change', sync);
+      sync();
+      cleanup = () => {
+        reduced?.removeEventListener?.('change', sync);
+        stop?.();
+      };
+    });
+    return () => {
+      dead = true;
+      cleanup?.();
     };
-    const t = setInterval(tick, 140);
-    tick();
-    return () => clearInterval(t);
-  }, []);
+  }, [lz, dir]);
   return (
-    <canvas ref={ref} class="lze-stage-cv" width={16} height={32} data-dir={dir} role="img" aria-label="ตัวอย่างตัวละคร" />
+    <canvas
+      ref={ref}
+      class="lze-stage-cv"
+      width={16}
+      height={32}
+      data-dir={dir}
+      role="img"
+      aria-label={t('ตัวอย่างตัวละคร', 'Avatar preview')}
+    />
   );
 }
 
@@ -120,7 +145,9 @@ export function LzEditor({
   const presets = useMemo(() => Array.from({ length: 8 }, randomLz), []);
   const set = (layer: CharLayer, i: number) => onChange({ [layer]: i });
   const parts = CHARS[tab];
-  const label = TABS.find(([l]) => l === tab)![1];
+  const [, th, en] = TABS.find(([l]) => l === tab)!;
+  const label = t(th, en);
+  const id = useId();
 
   let cards: JSX.Element[];
   let colours: number[] = [];
@@ -151,10 +178,10 @@ export function LzEditor({
               class="lze-opt lze-none"
               key="none"
               aria-pressed={cur < 0}
-              aria-label="ประดับ ไม่ใส่"
+              aria-label={t('ประดับ ไม่ใส่', 'No accessory')}
               onClick={() => set('acc', -1)}
             >
-              ไม่ใส่
+              {t('ไม่ใส่', 'None')}
             </button>,
           ]
         : []),
@@ -184,48 +211,84 @@ export function LzEditor({
         <Stage lz={lz} dir={dir} />
         <div class="lze-side">
           <div class="lze-turn">
-            <button type="button" class="lze-turnbtn" aria-label="หมุนซ้าย" onClick={() => setDir((dir + 3) % 4)}>
+            <button
+              type="button"
+              class="lze-turnbtn"
+              aria-label={t('หมุนซ้าย', 'Turn left')}
+              onClick={() => setDir((dir + 3) % 4)}
+            >
               ◀
             </button>
-            <span>หมุนดู</span>
-            <button type="button" class="lze-turnbtn" aria-label="หมุนขวา" onClick={() => setDir((dir + 1) % 4)}>
+            <span>{t('หมุนดู', 'Turn')}</span>
+            <button
+              type="button"
+              class="lze-turnbtn"
+              aria-label={t('หมุนขวา', 'Turn right')}
+              onClick={() => setDir((dir + 1) % 4)}
+            >
               ▶
             </button>
           </div>
           <button type="button" class="btn sm" onClick={() => onRandom(randomLz())}>
             <Dice />
-            สุ่มทั้งตัว
+            {t('สุ่มทั้งตัว', 'Randomize')}
           </button>
         </div>
       </div>
-      <div class="lze-label">เริ่มจากแบบสำเร็จ</div>
+      <div class="lze-label">{t('เริ่มจากแบบสำเร็จ', 'Start with a preset')}</div>
       <div class="lze-presets">
         {presets.map((p, i) => (
-          <button type="button" key={i} aria-label={`แบบสำเร็จ ${i + 1}`} onClick={() => onRandom(p)}>
+          <button type="button" key={i} aria-label={`${t('แบบสำเร็จ', 'Preset')} ${i + 1}`} onClick={() => onRandom(p)}>
             <Pic lz={p} crop="body" />
           </button>
         ))}
       </div>
-      <div class="lze-tabs" role="tablist">
-        {TABS.map(([l, name]) => (
-          <button type="button" role="tab" key={l} aria-selected={tab === l} onClick={() => setTab(l)}>
-            {name}
+      <div class="lze-tabs" role="tablist" aria-label={t('ปรับตัวละคร', 'Customize avatar')}>
+        {TABS.map(([l, name, english], i) => (
+          <button
+            type="button"
+            role="tab"
+            key={l}
+            id={`${id}-${l}`}
+            aria-controls={id}
+            aria-selected={tab === l}
+            tabIndex={tab === l ? 0 : -1}
+            onKeyDown={(e) => {
+              const next =
+                e.key === 'ArrowRight'
+                  ? (i + 1) % TABS.length
+                  : e.key === 'ArrowLeft'
+                    ? (i + TABS.length - 1) % TABS.length
+                    : e.key === 'Home'
+                      ? 0
+                      : e.key === 'End'
+                        ? TABS.length - 1
+                        : -1;
+              if (next < 0) return;
+              e.preventDefault();
+              const layer = TABS[next]![0];
+              setTab(layer);
+              document.getElementById(`${id}-${layer}`)?.focus();
+            }}
+            onClick={() => setTab(l)}
+          >
+            {t(name, english)}
           </button>
         ))}
       </div>
-      <div class="lze-grid" role="tabpanel" data-tab={tab}>
+      <div id={id} class="lze-grid" role="tabpanel" aria-labelledby={`${id}-${tab}`} data-tab={tab}>
         {cards}
       </div>
       {colours.length > 0 && (
         <div class="lze-colours">
-          <small>สี</small>
+          <small>{t('สี', 'Color')}</small>
           {colours.map((i) => (
             <button
               type="button"
               class="lze-sw"
               key={i}
               aria-pressed={lz[tab] === i}
-              aria-label={`สี ${parts[i]?.c}`}
+              aria-label={`${t('สี', 'Color')} ${parts[i]?.c}`}
               onClick={() => set(tab, i)}
             >
               {/* the colour shown on the part it colours: head for hair/accessory, chest for clothes */}

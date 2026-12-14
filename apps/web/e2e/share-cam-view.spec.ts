@@ -22,7 +22,20 @@ test('a friend with the camera on gets a floating camera box that goes full scre
   await expect(box).toHaveCount(0);
 
   // A turns the camera on: B gets the box with A's picture (muted, so it can autoplay; the voice is elsewhere)
-  await a.getByRole('button', { name: 'กล้อง', exact: true }).click();
+  const camera = a.getByRole('button', { name: 'กล้อง', exact: true });
+  await camera.click();
+  await expect(camera).toHaveAttribute('aria-pressed', 'true');
+  // The presence update can show the camera box before WebRTC finishes negotiating on a slow runner.
+  await Promise.all(
+    [a, b].map((p) =>
+      p.waitForFunction(
+        () =>
+          (window as unknown as { __pcs: RTCPeerConnection[] }).__pcs.some((pc) => pc.connectionState === 'connected'),
+        null,
+        { timeout: 25_000 },
+      ),
+    ),
+  );
   await expect(box).toBeVisible({ timeout: 25_000 });
   const video = box.locator('video').first();
   await expect(video).toHaveJSProperty('muted', true);
@@ -43,9 +56,11 @@ test('a friend with the camera on gets a floating camera box that goes full scre
   // closing hides the box; turning the camera off and on again brings it back
   await box.getByRole('button', { name: 'ปิดกล้อง' }).click();
   await expect(box).toHaveCount(0);
-  await a.getByRole('button', { name: 'กล้อง', exact: true }).click();
+  await camera.click();
+  await expect(camera).toHaveAttribute('aria-pressed', 'false');
   await expect(box).toHaveCount(0);
-  await a.getByRole('button', { name: 'กล้อง', exact: true }).click();
+  await camera.click();
+  await expect(camera).toHaveAttribute('aria-pressed', 'true');
   await expect(box).toBeVisible({ timeout: 25_000 });
   expect(errors).toEqual([]);
 });

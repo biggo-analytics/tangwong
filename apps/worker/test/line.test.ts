@@ -1,6 +1,7 @@
 import { env, runDurableObjectAlarm, runInDurableObject, SELF } from 'cloudflare:test';
 import type { SpaceServerMsg } from '@tangwong/protocol';
 import { afterEach, expect, it, vi } from 'vitest';
+import { allowLineLink } from '../src/line';
 import type { SpaceDO } from '../src/space-do';
 import { api, connect, inviteAndJoin, json, newHouse, ORIGIN, signup, waitFor } from './helpers';
 
@@ -63,7 +64,7 @@ it('links a LINE group with a one-time code, announces new games and reminds bef
     source: { type: 'group', groupId: 'Cgroup123' },
     message: { type: 'text', text },
   });
-  expect((await hook([msg('ใครว่างคืนนี้')])).status).toBe(200);
+  expect((await hook([null, {}, msg('ใครว่างคืนนี้')])).status).toBe(200);
   expect(calls).toHaveLength(0);
   expect((await hook([msg(`ตั้งวง ${code.toLowerCase()}`)])).status).toBe(200);
   await waitFor(() => calls.find((c) => c.path === '/v2/bot/message/reply'));
@@ -101,9 +102,21 @@ it('links a LINE group with a one-time code, announces new games and reminds bef
   await runDurableObjectAlarm(stub);
   expect(calls.filter((c) => c.path === '/v2/bot/message/push')).toHaveLength(2);
 
-  // unlink stops messages
+  // Unlink stops messages and invalidates any code generated before unlinking.
+  const pending = await json<{ code: string }>(
+    api(`/api/houses/${house.id}/line/link`, { body: {}, cookie: owner.cookie }),
+  );
   expect((await api(`/api/houses/${house.id}/line/unlink`, { body: {}, cookie: owner.cookie })).status).toBe(200);
+  await hook([msg(`ตั้งวง ${pending.code}`)]);
+  expect(await json(api(`/api/houses/${house.id}/line`, { cookie: owner.cookie }))).toMatchObject({ linked: false });
   ws.send({ t: 'event.add', game: 'pokdeng', at: Date.now() + 5 * 3_600_000, note: '' });
   await ws.next('event');
   expect(calls.filter((c) => c.path === '/v2/bot/message/push')).toHaveLength(2);
+});
+
+it('limits link attempts using a pseudonymous key per group', async () => {
+  const limit = vi.fn(async () => ({ success: false }));
+  const bindings = { ...env, LIMITER: { limit } };
+  expect(await allowLineLink(bindings, 'private-group')).toBe(false);
+  expect(limit).toHaveBeenCalledWith({ key: expect.stringMatching(/^line-link:[a-zA-Z0-9_-]{43}$/) });
 });

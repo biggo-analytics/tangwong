@@ -23,8 +23,7 @@ export const SPY_MESSAGES = [
 ] as const;
 export type SpyMessage = MessageOf<typeof SPY_MESSAGES>;
 
-/** หาสายลับ as a game module. */
-export const spy = defineGame<SpyState, SpyAction, SpyView, SpyRules>({
+export const spyInfo = {
   id: 'spy',
   prefix: 'spy',
   name: 'หาสายลับ',
@@ -32,7 +31,13 @@ export const spy = defineGame<SpyState, SpyAction, SpyView, SpyRules>({
   economy: 'points',
   // the table's buttons take the first free seat as each person saw it
   anySeat: true,
-  rules: { schema: SpyRulesSchema, defaults: SPY_DEFAULTS },
+  rules: { defaults: SPY_DEFAULTS },
+} as const;
+
+/** หาสายลับ as a game module. */
+export const spy = /* @__PURE__ */ defineGame<SpyState, SpyAction, SpyView, SpyRules>({
+  ...spyInfo,
+  rules: { ...spyInfo.rules, schema: SpyRulesSchema },
   messages: SPY_MESSAGES,
   setup: createSpy,
   restore: restoreSpy,

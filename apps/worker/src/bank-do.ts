@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
+  type BankView,
   DAILY_CHIPS,
   LOAN_KEEP_MS,
   LOAN_KEY,
@@ -182,12 +183,25 @@ export class BankDO extends DurableObject<Env> {
 
   async open(account: string): Promise<number> {
     if (!ACCOUNT_RE.test(account)) throw new Error('bad account');
+    // Regular balance polls need a single indexed read. Open and grant atomically only on the first visit.
+    const current = this.bal(account);
+    if (current !== null) return current;
     this.ctx.storage.transactionSync(() => this.ensure(account, Date.now()));
     return this.bal(account) ?? 0;
   }
 
   async balance(account: string): Promise<number> {
     return this.open(account);
+  }
+
+  /** Return the full wallet in one RPC. All three local reads run before yielding to other transactions. */
+  async wallet(account: string, day: string): Promise<BankView> {
+    const [balance, salaryToday, history] = await Promise.all([
+      this.balance(account),
+      this.hasSalary(account, day),
+      this.history(account, 30),
+    ]);
+    return { balance, salaryToday, history };
   }
 
   /** Move up to `amount` chips from an account into a table's escrow. Returns the chips actually seated. */

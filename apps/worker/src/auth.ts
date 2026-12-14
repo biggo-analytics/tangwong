@@ -4,7 +4,7 @@ import * as v from 'valibot';
 // Signed, HttpOnly session cookies and expiring invite tokens. HMAC-SHA256 with a secret that only the Worker holds.
 
 export const SESSION_COOKIE = 'tw_session';
-const SESSION_TTL_S = 60 * 60 * 24 * 365;
+export const SESSION_TTL_S = 60 * 60 * 24 * 365;
 export const INVITE_TTL_DAYS_MAX = 30;
 
 const enc = new TextEncoder();
@@ -68,6 +68,8 @@ const SessionSchema = v.object({
   l: LookSchema,
   /** Signed in with this provider (absent for guests). */
   p: v.optional(v.picklist(SIGN_IN_PROVIDERS)),
+  sid: v.optional(v.string()),
+  issued: v.optional(v.number()),
   exp: v.number(),
 });
 
@@ -78,7 +80,19 @@ export interface Session {
   provider?: SignInProvider | undefined;
 }
 
-export async function issueSession(secret: string, s: Session, now = Date.now()): Promise<string> {
+/** A profile refresh must neither rotate a login's id nor extend its lifetime. Times in milliseconds. */
+export interface Grant {
+  sid: string;
+  issued: number;
+  expires: number;
+}
+
+export async function issueSession(
+  secret: string,
+  s: Session,
+  now = Date.now(),
+  grant?: Grant | null,
+): Promise<string> {
   const body = b64url(
     enc.encode(
       JSON.stringify({
@@ -87,7 +101,9 @@ export async function issueSession(secret: string, s: Session, now = Date.now())
         n: s.name,
         l: s.look,
         p: s.provider,
-        exp: Math.floor(now / 1000) + SESSION_TTL_S,
+        sid: grant?.sid ?? randomId(26),
+        issued: grant?.issued ?? now,
+        exp: grant ? grant.expires / 1000 : Math.floor(now / 1000) + SESSION_TTL_S,
       }),
     ),
   );
@@ -98,22 +114,32 @@ export async function readSession(
   secret: string,
   token: string | undefined,
   now = Date.now(),
-): Promise<Session | null> {
+): Promise<{ session: Session; grant: Grant } | null> {
   if (!token || token.length > 2048) return null;
   const [body, sig, extra] = token.split('.');
   if (!body || !sig || extra !== undefined) return null;
   if (!(await verify(secret, `session|${body}`, sig))) return null;
   try {
     const parsed = v.safeParse(SessionSchema, JSON.parse(dec.decode(fromB64url(body))));
-    if (!parsed.success || parsed.output.exp * 1000 < now) return null;
-    return { uid: parsed.output.u, name: parsed.output.n, look: parsed.output.l, provider: parsed.output.p };
+    if (!parsed.success || parsed.output.exp * 1000 <= now) return null;
+    const { u, n, l, p, exp, sid, issued } = parsed.output;
+    return {
+      session: { uid: u, name: n, look: l, provider: p },
+      grant: {
+        // Old v1 cookies had no login id. Derive one from the authenticated body, independent of signature encoding.
+        sid: sid ?? (await sign(secret, `legacy-session|${body}`)),
+        issued: issued ?? (exp - SESSION_TTL_S) * 1000,
+        expires: exp * 1000,
+      },
+    };
   } catch {
     return null;
   }
 }
 
-export function sessionCookie(token: string, secure: boolean): string {
-  return `${SESSION_COOKIE}=${token}; Path=/; Max-Age=${SESSION_TTL_S}; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`;
+export function sessionCookie(token: string, secure: boolean, grant?: Grant | null): string {
+  const ttl = grant ? Math.max(0, Math.floor((grant.expires - Date.now()) / 1000)) : SESSION_TTL_S;
+  return `${SESSION_COOKIE}=${token}; Path=/; Max-Age=${ttl}; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`;
 }
 
 export function clearCookie(secure: boolean): string {
@@ -129,7 +155,7 @@ export async function issueInvite(secret: string, house: string, days: number, n
 export async function checkInvite(secret: string, house: string, token: string, now = Date.now()): Promise<boolean> {
   const m = /^(\d{9,11})\.([A-Za-z0-9_-]{43})$/.exec(token);
   if (!m) return false;
-  if (Number(m[1]) * 1000 < now) return false;
+  if (Number(m[1]) * 1000 <= now) return false;
   return verify(secret, `invite|${house}|${m[1]}`, m[2]!);
 }
 

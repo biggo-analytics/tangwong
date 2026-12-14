@@ -1,5 +1,6 @@
 import { SELF } from 'cloudflare:test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { safeNext } from '../src/oauth';
 import { api, json, LOOK, newHouse, ORIGIN, signup } from './helpers';
 
 const b64 = (o: unknown) =>
@@ -85,6 +86,7 @@ describe('sign in with Google or LINE', () => {
     expect(r1.headers.get('Location')).toBe(`/h/${house.id}?login=linked`);
     expect(calls[0]!.url).toBe('https://oauth2.googleapis.com/token');
     expect(calls[0]!.body).toContain('code_verifier=');
+    expect(await json(api('/api/me', { cookie: guest.cookie }))).toEqual({ me: null });
     const linked = sessionOf(r1)!;
     const me1 = await json<{ me: { uid: string; name: string; provider: string } }>(api('/api/me', { cookie: linked }));
     expect(me1.me).toEqual({ uid: guest.uid, name: 'แพรว', look: LOOK, provider: 'google' });
@@ -148,7 +150,21 @@ describe('sign in with Google or LINE', () => {
     expect(r.headers.get('Location')).toBe('/?login=expired');
   });
 
+  it('abandons linking after a session change, before contacting a provider', async () => {
+    const a = await signup('คนแรก');
+    const b = await signup('คนที่สอง');
+    const s = await start('google', a.cookie);
+    const calls = provide({});
+    for (const cookie of [b.cookie, '']) {
+      const result = await callback('google', s.flow, { code: 'ok', state: s.state }, cookie);
+      expect(result.headers.get('Location')).toBe('/?login=expired');
+    }
+    expect(calls).toHaveLength(0);
+  });
+
   it('only redirects back to same-site paths', async () => {
+    expect(safeNext('/\t/other.example')).toBe('/');
+    expect(safeNext('/h/abc\\name')).toBe('/');
     const s = await start('line', '', '//evil.example/x');
     provide({
       iss: 'https://access.line.me',

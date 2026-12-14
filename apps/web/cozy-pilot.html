@@ -50,7 +50,6 @@
   .btn.sm { min-height: 32px; padding: 0 8px; font-size: 13px; }
   .btn.wide { width: 100%; min-height: 40px; font-size: 15px; }
   .phone .btn { min-height: 44px; }
-  .phone .list { -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), transparent); mask-image: linear-gradient(#000 calc(100% - 26px), transparent); }
   .phone .btn.sm { min-height: 44px; }
 
   .tag { display: inline-block; font: 600 12px/1 var(--f-body); padding: 4px 6px 3px; border-radius: 2px; box-shadow: 0 0 0 2px var(--ol); margin: 2px; background: var(--tw-bg); color: var(--tw-ink); white-space: nowrap; }
@@ -71,6 +70,7 @@
   .sec span { font: 600 15px var(--f-display); color: var(--ink); display: flex; align-items: center; gap: 8px; }
   .sec span::before { content: ""; width: 8px; height: 8px; background: var(--acc); box-shadow: 0 0 0 2px var(--ol); }
   .list { flex: 1; min-height: 0; overflow: hidden; margin: 0 4px 10px; display: flex; flex-direction: column; }
+  .phone .list { -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), transparent); mask-image: linear-gradient(#000 calc(100% - 26px), transparent); }
   .row { display: grid; grid-template-columns: 36px 1fr auto; gap: 8px; align-items: center; padding: 6px 8px; position: relative; }
   .row + .row { border-top: 2px dotted var(--line); }
   .row.cur { background: var(--paper-hi); box-shadow: inset 4px 0 0 var(--acc); }
@@ -118,8 +118,6 @@
   .dock .btn { flex-direction: column; gap: 2px; width: 54px; min-height: 52px; padding: 2px 0; font-size: 12px; font-weight: 500; }
   .dock .btn.w { width: 64px; }
   .dock .me { display: flex; gap: 8px; align-items: center; padding: 0 8px 0 2px; }
-  .dock .me b { display: block; font: 600 14px/1.2 var(--f-body); }
-  .dock .me small { font-size: 12px; opacity: .85; }
   .dock .bar { width: 2px; height: 36px; background: var(--line); margin: 0 2px; }
   .v-a .dock .bar { background: rgba(243, 228, 195, .25); }
   .ghost { position: absolute; border: 3px dashed #e8b84a; background: rgba(232, 184, 74, .14); }
@@ -138,6 +136,8 @@
   .tool small { color: var(--ink2); font-size: 12.5px; line-height: 1.35; display: block; }
   .tool.on { background: var(--paper-hi); box-shadow: inset 4px 0 0 var(--acc); }
   .tool .more { grid-column: 1 / 3; padding: 2px 0 2px; }
+  .dock .me b { display: block; font: 600 14px/1.2 var(--f-body); }
+  .dock .me small { font-size: 12px; opacity: .85; }
   .lab { font: 600 13px var(--f-body); color: var(--ink2); margin: 6px 0 4px; }
   .sws { display: flex; gap: 6px; }
   .sw { width: 40px; height: 40px; background: var(--paper); box-shadow: 0 0 0 2px var(--ol); position: relative; image-rendering: pixelated; }

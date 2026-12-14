@@ -61,15 +61,22 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 - Open **สมาชิก → สมุดประจำบ้านของฉัน** to see a private timeline, five participation levels and eight badges for each house. Members can choose one earned badge to display beside their name ([#23](https://github.com/biggo-analytics/tangwong/pull/23), [ADR 0026](docs/adr/0026-house-journal.md)).
 - Thank one friend per house each day. Participation counts once per Bangkok calendar day, starting with this update. Days away never lower a level. The 100-day badge uses the original date you joined the house.
 - Added a contributor guide covering development commands, the architecture and the release process ([#18](https://github.com/biggo-analytics/tangwong/pull/18)).
+- A linked account now lists its houses across devices after checking current membership. Members can review linked accounts, sign out on all devices and erase account data across devices ([#20](https://github.com/biggo-analytics/tangwong/pull/20)).
+- Added [Safari installation instructions and an Xcode prototype for macOS and iPhone](apps/apple/README.md). The prototype is available as source code.
+- Operators can review activity and reports, resume membership indexing and verify a release against the deployed Worker version. CI rehearses local recovery and checks the previous deployment before an automatic rollback.
 
 ### Changed
 
-- Game tables and draw & guess now update the countdown once per second. Turn rings update 20 times per second, and the หาสายลับ speaking indicator fades between two static glows to reduce repaints.
+- Game tables and draw & guess now update the countdown once per second. Turn rings update 20 times per second, and the หาสายลับ speaking indicator fades between two static glows to reduce repaints ([#24](https://github.com/biggo-analytics/tangwong/pull/24)).
 - The browser releases each idle character's 2.3 MB pose sheet after three minutes and rebuilds it on demand.
+- Game tables, screen sharing, the room builder, decoration panels and music use separate downloads. The game list no longer bundles server-only game engines and bots ([#17](https://github.com/biggo-analytics/tangwong/pull/17), [#20](https://github.com/biggo-analytics/tangwong/pull/20)).
+- Navigation, chat, calls and game tables adapt to smaller screens. The map and shared board do less rendering work when idle.
 
 ### Fixed
 
 - The turn ring used to empty halfway through a turn because each redraw reset its duration. It now tracks the full turn and reaches zero with the countdown.
+- Pressing Escape as soon as a chat message menu opens now closes it reliably.
+- Drawing on a shared screen no longer blocks the call controls. WebKit uses the visible viewport when the browser resizes.
 
 ## 2026-12-13
 

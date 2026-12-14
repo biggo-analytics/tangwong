@@ -8,14 +8,19 @@ import { XO_DEFAULTS, type XoRules, XoRulesSchema } from './rules';
 export const XO_MESSAGES = [v.object({ t: v.literal('mark'), cell: intIn(0, 8) })] as const;
 export type XoMessage = MessageOf<typeof XO_MESSAGES>;
 
-/** โอเอ็กซ์ as a game module. Read this file first when writing a new game: it is the whole contract. */
-export const xo = defineGame<XoState, XoAction, XoView, XoRules>({
+export const xoInfo = {
   id: 'xo',
   prefix: 'xo',
   name: 'โอเอ็กซ์',
   maxTables: 8,
   economy: 'points',
-  rules: { schema: XoRulesSchema, defaults: XO_DEFAULTS },
+  rules: { defaults: XO_DEFAULTS },
+} as const;
+
+/** โอเอ็กซ์ as a game module. Read this file first when writing a new game: it is the whole contract. */
+export const xo = /* @__PURE__ */ defineGame<XoState, XoAction, XoView, XoRules>({
+  ...xoInfo,
+  rules: { ...xoInfo.rules, schema: XoRulesSchema },
   messages: XO_MESSAGES,
   setup: createXo,
   restore: restoreXo,

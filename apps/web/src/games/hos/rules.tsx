@@ -1,35 +1,20 @@
 import type { HosRules } from '@tangwong/games';
-import { type RulesFormProps, Seg } from '../kit';
+import { MatchFields, matchLines, matchSummary } from '../board/MatchFields';
+import type { RulesFormProps } from '../kit';
 
 export const hosLines = (r: HosRules): [string, string][] => [
-  ['ชนะแมตช์', `ชนะก่อน ${r.target} กระดาน`],
-  ['เวลาต่อตา', `${r.turnSeconds} วินาที`],
+  ...matchLines(r),
   ['ใครเดินก่อน', 'ขาวเดินก่อนในกระดานแรก แล้วสลับกันเริ่มทุกกระดาน'],
   ['เสมอ', 'เดินครบ 30 ตาติดโดยไม่มีใครกินหรือเดินหมากธรรมดา'],
 ];
 
-export const hosSummary = (r: HosRules) => `ชนะก่อน ${r.target} กระดาน · ไม่ใช้ชิป`;
+export const hosSummary = matchSummary;
 
 /** The settings form, and the short rules of Thai checkers for anyone who has not played. */
 export function HosForm({ r, set }: RulesFormProps<HosRules>) {
   return (
     <>
-      <Seg
-        legend="ชนะแมตช์"
-        hint="ใครชนะครบก่อนได้แมตช์"
-        value={r.target}
-        options={[1, 2, 3, 5]}
-        label={(v) => (v === 1 ? 'กระดานเดียว' : `${v} กระดาน`)}
-        onChange={(v) => set({ target: v })}
-      />
-      <Seg
-        legend="เวลาต่อตา"
-        hint="หมดเวลาแล้วระบบเดินให้ด้วยตาแรกที่เดินได้"
-        value={r.turnSeconds}
-        options={[15, 30, 45, 90]}
-        label={(v) => `${v} วิ`}
-        onChange={(v) => set({ turnSeconds: v })}
-      />
+      <MatchFields r={r} set={set} times={[15, 30, 45, 90]} />
       <details class="h-help">
         <summary>กติกาหมากฮอสไทยย่อ</summary>
         <ul>

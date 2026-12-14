@@ -1,0 +1,107 @@
+import { FILE_ID, FileNameSchema, FileTypeSchema, INLINE_IMAGE_TYPES } from '@tangwong/protocol';
+import { type Context, Hono } from 'hono';
+import { HTTPException } from 'hono/http-exception';
+import * as v from 'valibot';
+import { files, member, space } from './access';
+import { type App, fail, isUpload, limit } from './http';
+
+export const fileRoutes = new Hono<App>();
+
+/** A missing room means house chat. Invalid or ambiguous destinations must never widen the audience. */
+function destination(c: Context<App>, key: 'ch' | 'parent'): number | undefined {
+  const values = c.req.queries(key);
+  if (!values) return undefined;
+  const value = values[0] ?? '';
+  const id = Number(value);
+  if (values.length !== 1 || !/^(0|[1-9][0-9]*)$/.test(value) || !Number.isSafeInteger(id) || (key === 'parent' && !id))
+    throw fail(400, 'bad_destination');
+  return id;
+}
+
+// ---------- shared files (แชร์ไฟล์) ----------
+fileRoutes.post('/', async (c) => {
+  if (!isUpload(c)) throw fail(400, 'binary_required');
+  const { s, id } = await member(c);
+  const name = v.safeParse(FileNameSchema, c.req.query('name') ?? '');
+  if (!name.success || /^\.{1,2}$|\p{Bidi_Control}/u.test(name.output)) throw fail(400, 'bad_name');
+  const type = v.safeParse(FileTypeSchema, c.req.query('type') || 'application/octet-stream');
+  const house = space(c, id);
+  const ch = destination(c, 'ch') ?? 0;
+  const parent = destination(c, 'parent');
+  // Check restricted targets before writing anything, then recheck when announcing after the upload.
+  const where = { ch, parent };
+  if ((ch || parent) && !(await house.canShareFile(s.uid, where))) throw fail(403, 'not_allowed');
+  const data = await c.req.arrayBuffer();
+  const store = files(c, id);
+  const r = await store.put({
+    uid: s.uid,
+    by: s.name,
+    name: name.output,
+    type: type.success ? type.output : 'application/octet-stream',
+    data,
+    ch,
+  });
+  if ('error' in r) {
+    if (r.error === 'quota_full') throw fail(409, 'quota_full');
+    throw r.error === 'too_large' ? new HTTPException(413, { message: 'file_too_large' }) : fail(400, 'empty_file');
+  }
+  const shared = await house.shareFile(r.file, where);
+  if (!shared) {
+    // the room went away (or let the sender go) while the file was on its way: it is not kept anywhere else
+    await store.remove(r.file.id, s.uid, true, null);
+    throw fail(403, 'not_allowed');
+  }
+  return c.json({ file: r.file }, 201);
+});
+
+fileRoutes.get('/', async (c) => {
+  const { id, rooms } = await member(c, { files: true });
+  return c.json(await files(c, id).list(100, rooms));
+});
+
+function fileId(c: Context<App>): string {
+  const fid = c.req.param('fid') ?? '';
+  if (!FILE_ID.test(fid)) throw fail(404, 'no_file');
+  return fid;
+}
+
+fileRoutes.get('/:fid', async (c) => {
+  const { id, rooms } = await member(c, { files: true });
+  const fid = fileId(c);
+  // Each id names immutable bytes, but access can change. Even HEAD and 304 require a fresh room check.
+  const tag = `"${fid}"`;
+  const matches = c.req
+    .header('If-None-Match')
+    ?.split(',')
+    .some((entry) => {
+      const value = entry.trim();
+      return value === '*' || value === tag || value === `W/${tag}`;
+    });
+  const r = await files(c, id).get(fid, rooms, matches || c.req.method === 'HEAD');
+  if (!r) throw fail(404, 'no_file');
+  const cache = { 'Cache-Control': 'private, no-cache, must-revalidate', ETag: tag, Vary: 'Cookie' };
+  if (matches) return new Response(null, { status: 304, headers: cache });
+  // Only raster images render in the page; anything else (HTML, SVG, PDF, scripts) is a download.
+  const inline = INLINE_IMAGE_TYPES.includes(r.file.type) && c.req.query('dl') === undefined;
+  const filename = encodeURIComponent(r.file.name).replace(/['()*]/g, (ch) => `%${ch.charCodeAt(0).toString(16)}`);
+  return new Response(r.data, {
+    headers: {
+      'Content-Type': inline ? r.file.type : 'application/octet-stream',
+      'Content-Length': String(r.file.size),
+      'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${filename}`,
+      'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
+      'Cross-Origin-Resource-Policy': 'same-origin',
+      ...cache,
+    },
+  });
+});
+
+fileRoutes.post('/:fid/delete', async (c) => {
+  const { s, id, rooms, staff } = await member(c, { files: true });
+  await limit(c, 'file-delete');
+  const fid = fileId(c);
+  const r = await files(c, id).remove(fid, s.uid, staff, rooms);
+  if (!r.ok) throw fail(r.code === 'no_file' ? 404 : 403, r.code);
+  await space(c, id).filesRemoved([fid]);
+  return c.json({ ok: true });
+});

@@ -1,7 +1,6 @@
 export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 export const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 export const signed = (n: number) => (n > 0 ? `+${fmt(n)}` : n < 0 ? `−${fmt(-n)}` : '0');
-export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const timeFmt = new Intl.DateTimeFormat('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
 const dayFmt = new Intl.DateTimeFormat('th-TH', {

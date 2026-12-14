@@ -1,6 +1,6 @@
 import { type Browser, expect, type Locator, type Page, test } from '@playwright/test';
 import { isDeskItem, prefabById, roomFloor } from '@tangwong/protocol';
-import { closePeople, gamesTab, houseTool, lineUp, onboard, person, settledView } from './helpers';
+import { closePeople, gamesTab, houseTool, lineUp, onboard, person, settledView, walk } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -360,22 +360,6 @@ async function build(page: Page, prefab: string, x: number, y: number) {
 const OFFICE = { x: 61, y: 2 };
 const office = prefabById('office-8')!;
 const chairs = office.pieces.filter((p) => isDeskItem(p.item));
-const me = async (cv: Locator) => (await cv.getAttribute('data-me'))!.split(',').map(Number) as [number, number];
-async function walk(page: Page, cv: Locator, key: string, until: (x: number, y: number) => boolean, ms = 30_000) {
-  await page.keyboard.down('Shift');
-  await page.keyboard.down(key);
-  const t0 = Date.now();
-  try {
-    while (Date.now() - t0 < ms) {
-      const [x, y] = await me(cv);
-      if (until(x, y)) return;
-      await page.waitForTimeout(80);
-    }
-  } finally {
-    await page.keyboard.up(key);
-    await page.keyboard.up('Shift');
-  }
-}
 
 test('dressing a desk: the bar over a piece on the desk top mirrors, copies and deletes with undo', async ({
   browser,

@@ -111,7 +111,8 @@ test('on a phone there is no drag handle and the list still opens full width; fi
   await onboard(p, 'ต้น');
   await p.getByLabel('ชื่อบ้าน').fill('บ้านแชทมือถือแนบ');
   await p.getByRole('button', { name: 'สร้างบ้าน' }).click();
-  await expect(p.getByText('เชื่อมต่อแล้ว')).toBeVisible();
+  // The connection badge lives inside the closed mobile drawer.
+  await expect(p.getByText('เชื่อมต่อแล้ว')).toBeAttached();
   await p.getByRole('button', { name: 'แชท', exact: true }).click();
   const chat = p.locator('.chat');
   await expect(chat.locator('.chat-grip')).toBeHidden();

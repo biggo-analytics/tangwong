@@ -99,13 +99,18 @@ import { GOMOKU_DEFAULTS, type GomokuRules, GomokuRulesSchema } from './rules';
 export const GOMOKU_MESSAGES = [v.object({ t: v.literal('place'), cell: intIn(0, 224) })] as const;
 export type GomokuMessage = MessageOf<typeof GOMOKU_MESSAGES>;
 
-export const gomoku = defineGame<GomokuState, GomokuAction, GomokuView, GomokuRules>({
+export const gomokuInfo = {
   id: 'gomoku',
   prefix: 'gmk',
   name: 'โกโมกุ',
   maxTables: 4,
   economy: 'points',
-  rules: { schema: GomokuRulesSchema, defaults: GOMOKU_DEFAULTS },
+  rules: { defaults: GOMOKU_DEFAULTS },
+} as const;
+
+export const gomoku = /* @__PURE__ */ defineGame<GomokuState, GomokuAction, GomokuView, GomokuRules>({
+  ...gomokuInfo,
+  rules: { ...gomokuInfo.rules, schema: GomokuRulesSchema },
   messages: GOMOKU_MESSAGES,
   setup: createGomoku,
   restore: restoreGomoku,
@@ -165,10 +170,22 @@ export * from '@tangwong/game-gomoku';
 
 ```ts
 // packages/games/src/registry.ts
-import { gomoku } from '@tangwong/game-gomoku';
+import { gomoku, gomokuInfo } from '@tangwong/game-gomoku';
 
 export const GAMES: readonly AnyGameModule[] = [pokdeng, dummy, xo, hos, chess, makruk, spy, gomoku];
+export const GAME_CATALOG: readonly GameInfo[] = [
+  pokdengInfo,
+  dummyInfo,
+  xoInfo,
+  hosInfo,
+  chessInfo,
+  makrukInfo,
+  spyInfo,
+  gomokuInfo,
+];
 ```
+
+Keep both lists in the same order. The web reads names, table limits and defaults from `GAME_CATALOG`. The Worker runs the full modules in `GAMES`.
 
 Then run `pnpm install` again so that `@tangwong/games` links to the new package.
 
@@ -182,7 +199,7 @@ Create the folder as a copy of `apps/web/src/games/xo`. The details are in [ui-k
 
 - `rules.tsx`: `lines(rules)`, `summary(rules)` and the settings form (use `Seg`, `Stepper` and `Toggle` from the kit)
 - `Table.tsx`: the table screen, using `useTableConnection`, `TableHeader` and `useRulesNotice`
-- `index.tsx`: `defineClientGame({ id: 'gomoku', spot: null, emptyText, Table, rules })`
+- `index.tsx`: `defineClientGame({ id: 'gomoku', spot: null, emptyText, Table: lazyTable(() => import('./Table').then((m) => m.GomokuTable)), rules })`
 - Register it in `SCREENS` in `apps/web/src/games/index.ts`:
 
 ```ts
@@ -201,14 +218,14 @@ export const SCREENS: readonly ClientGame[] = [
 ];
 ```
 
-Building and running the web app needs licensed pixel art that is not in this repository. Without access to the art, you can still write the screen and run lint and typecheck on it, but you cannot open the web app, run the web tests or run e2e locally. A maintainer runs those during review (see [`docs/art.en.md`](../art.en.md)).
+Run `pnpm art --placeholders` to build and test without the private artwork. Use licensed art for visual review and deployment.
 
 ## 9. Reaching the table from the map (optional)
 
 Players can always join from the table list in the side panel. Beyond that, there are three options:
 
-1. **No spot on the map.** Use `spot: null`, as find the spy, Thai checkers, chess and Thai chess do. This is the recommended choice for a new game.
-2. **Share the XO lawn.** For a two-player board game, add the game's id to `SHARED_SPOTS.checkers` in `apps/web/src/games/index.ts`. Players then choose the game from a small menu at that spot.
+1. **No spot on the map.** Use `spot: null`, as find the spy does. This is the recommended choice for a new game.
+2. **Share the XO lawn.** For a two-player board game, set `spot: null, shareSpot: 'checkers'` in its screen definition. Players then choose the game from a small menu at that spot.
 3. **A game set of its own.** Add the item id to `BOARD_SET_GAMES` in `packages/protocol/src/index.ts`, add the picture and the seat positions in `apps/web/src/art/` (for a two-player board game, start from `board-set.ts`), and add a catalog entry in `apps/web/src/art/decor.ts`. Set pictures use licensed art, so agree on this with a maintainer in the issue before you start.
 
 A `spot` that is not null needs an `act` that matches a game area in `GAME_AREAS` in `apps/web/src/art/art.js`. Today there are only `sit-pok`, `sit-dummy` and `checkers`, which belong to existing games.
@@ -228,4 +245,4 @@ A `spot` that is not null needs an `act` that matches a game area in `GAME_AREAS
 
 ## Removing a game
 
-Once a game is removed from `GAMES` and `SCREENS`, its tables disappear from the house's table list, but their data stays in the Durable Objects (`tableConfs` in `apps/worker/src/space-do.ts`). For a chip game with players still seated, close the tables from "จัดวง" (Manage tables) before removing the game, so that the chips are refunded. If the game has a set on the map, remove its item from `BOARD_SET_GAMES` too.
+Once a game is removed from `GAMES`, `GAME_CATALOG` and `SCREENS`, its tables disappear from the house's table list, but their data stays in the Durable Objects (`tableConfs` in `apps/worker/src/space-do.ts`). For a chip game with players still seated, close the tables from "จัดวง" (Manage tables) before removing the game, so that the chips are refunded. If the game has a set on the map, remove its item from `BOARD_SET_GAMES` too.

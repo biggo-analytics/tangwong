@@ -1,0 +1,48 @@
+name: Production monitoring
+
+on:
+  schedule:
+    - cron: "17 0-2,4-23 * * *"
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-monitor
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    if: github.repository == 'biggo-analytics/tangwong' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read-only health, assets, policy and anonymous API checks
+        env:
+          URL: https://tangwong.biggo-analytics.dev
+        run: |
+          if ! node scripts/smoke.mjs "$URL" --wait 10; then
+            sleep 30
+            node scripts/smoke.mjs "$URL" --wait 10
+          fi
+      - name: Flag a persistent outage in the workflow and notify subscribers
+        if: failure()
+        run: echo "::error title=Production smoke failed::Inspect the checks above and follow docs/delivery.md."
+
+  dependencies:
+    if: >-
+      github.repository == 'biggo-analytics/tangwong' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || github.event.schedule == '17 3 * * *')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - run: pnpm audit --prod --audit-level=high

@@ -2,7 +2,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { DEFAULT_ROLES, type Perm, type SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import type { SpaceDO } from '../src/space-do';
-import { api, connect, grant, inviteAndJoin, json, newHouse, signup } from './helpers';
+import { api, connect, inviteAndJoin, json, newHouse, signup } from './helpers';
 
 type M = SpaceServerMsg;
 

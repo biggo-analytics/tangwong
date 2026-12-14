@@ -251,3 +251,52 @@ it('coalesces rapid camera changes during the publish cooldown and cancels stale
   expect(pubs()).toHaveLength(2);
   expect(sfu.status.peek()).toBe('off');
 });
+
+it('waits for ICE gathering and publisher connectivity before advertising readiness', async () => {
+  vi.stubGlobal(
+    'RTCPeerConnection',
+    class extends PC {
+      override iceGatheringState = PC.all.length === 1 ? 'gathering' : 'complete';
+      override connectionState = PC.all.length === 1 ? 'connecting' : 'connected';
+    },
+  );
+  const { join, sfu, sent } = setup();
+  sfu.audience('meet');
+  join();
+  await vi.advanceTimersByTimeAsync(150);
+  const publisher = PC.all[0]!;
+  expect(sent).toHaveLength(0);
+  publisher.iceGatheringState = 'complete';
+  publisher.dispatchEvent(new Event('icegatheringstatechange'));
+  await vi.advanceTimersByTimeAsync(100);
+  expect(sent.map((a) => a.op)).toEqual(['publish']);
+  publisher.connectionState = 'connected';
+  publisher.dispatchEvent(new Event('connectionstatechange'));
+  await vi.advanceTimersByTimeAsync(200);
+  expect(sent.map((a) => a.op)).toEqual(['publish', 'ready', 'pull', 'answer']);
+  expect(sfu.status.value).toBe('active');
+  sfu.stop();
+});
+
+it('bounds the ICE wait and falls back when the publisher fails before it connects', async () => {
+  vi.stubGlobal(
+    'RTCPeerConnection',
+    class extends PC {
+      override iceGatheringState = 'gathering';
+      override connectionState = 'connecting';
+    },
+  );
+  const { join, sfu, sent } = setup();
+  sfu.audience('meet');
+  join();
+  await vi.advanceTimersByTimeAsync(2200);
+  expect(sent.map((a) => a.op)).toEqual(['publish']);
+  const publisher = PC.all[0]!;
+  publisher.connectionState = 'failed';
+  publisher.dispatchEvent(new Event('connectionstatechange'));
+  await vi.advanceTimersByTimeAsync(100);
+  expect(sent.map((a) => a.op)).not.toContain('ready');
+  expect(sfu.status.value).toBe('fallback');
+  expect(publisher.connectionState).toBe('closed');
+  sfu.stop();
+});

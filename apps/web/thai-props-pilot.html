@@ -54,7 +54,7 @@ const ITEMS = [
   { r2: 1, th: 'ราวตากผ้า / เชือกธง (รอบ 2: เสื้อของ LimeZu จริง)', crop: [12, 312, 62, 32], r1: [['', 'clothesline']], news: [['', 'clothesline2', 'เสื้อพาดเชือก 3 ตัว + เสื้อยืดแขวนไม้แขวน 2 ตัว จาก Clothing Store ของ LimeZu บนเสาไม้ไผ่']] },
 ];
 const zoomed = (src, sx, sy, w, h, z) => { const c = document.createElement('canvas'); c.width = w * z; c.height = h * z; c.className = 'px'; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(src, sx, sy, w, h, 0, 0, w * z, h * z); return c; };
-const cell = (label, node, extra) => { const d = document.createElement('div'); d.className = 'cell' + (extra ? ' ' + extra : ''); const b = document.createElement('b'); b.textContent = label; d.append(b, node); return d; };
+const cell = (label, node, extra) => { const d = document.createElement('div'); d.className = extra ? `cell ${extra}` : 'cell'; const b = document.createElement('b'); b.textContent = label; d.append(b, node); return d; };
 const root = document.getElementById('items');
 const imgs = {};
 for (const it of ITEMS) {
@@ -65,13 +65,13 @@ for (const it of ITEMS) {
     g.append(cell(`เก่า · ${z === 1 ? '1:1' : '4 เท่า'}`, zoomed(old, x, y, w, h, z)));
     for (const [opt, id] of it.r1 || []) {
       if (!(id in imgs)) imgs[id] = await load(`${P}${id}.png`);
-      if (imgs[id]) g.append(cell(`รอบ 1${opt ? ' ' + opt : ''} · ${z === 1 ? '1:1' : '4 เท่า'}`, zoomed(imgs[id], 0, 0, imgs[id].width, imgs[id].height, z), 'r1'));
+      if (imgs[id]) g.append(cell(`รอบ 1${opt ? ` ${opt}` : ''} · ${z === 1 ? '1:1' : '4 เท่า'}`, zoomed(imgs[id], 0, 0, imgs[id].width, imgs[id].height, z), 'r1'));
     }
     for (const [opt, id, desc] of it.news) {
       if (!(id in imgs)) imgs[id] = await load(`${P}${id}.png`);
       const im = imgs[id];
-      if (!im) { g.append(cell('ไม่พบ ' + id, document.createElement('span'))); continue; }
-      const n = cell(`${it.r2 ? 'รอบ 2' : 'ใหม่'}${opt ? ' ' + opt : ''} · ${z === 1 ? '1:1' : '4 เท่า'}`, zoomed(im, 0, 0, im.width, im.height, z), 'pick');
+      if (!im) { g.append(cell(`ไม่พบ ${id}`, document.createElement('span'))); continue; }
+      const n = cell(`${it.r2 ? 'รอบ 2' : 'ใหม่'}${opt ? ` ${opt}` : ''} · ${z === 1 ? '1:1' : '4 เท่า'}`, zoomed(im, 0, 0, im.width, im.height, z), 'pick');
       if (z === 4) { const s = document.createElement('small'); s.textContent = desc; n.append(s); }
       g.append(n);
     }

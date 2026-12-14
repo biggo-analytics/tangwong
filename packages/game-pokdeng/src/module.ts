@@ -20,15 +20,20 @@ export type PokMessage = MessageOf<typeof POK_MESSAGES>;
 
 const live = (s: PokState) => s.phase !== 'waiting' && s.phase !== 'settled';
 
-/** ป๊อกเด้ง as a game module: chips, a rotating dealer, commit–reveal deals with a player cut. */
-export const pokdeng = defineGame<PokState, PokAction, PokView, HouseRules>({
+export const pokdengInfo = {
   id: 'pokdeng',
   prefix: 'pok',
   name: 'ป๊อกเด้ง',
   maxTables: 4,
   economy: 'chips',
   starter: true,
-  rules: { schema: HouseRulesSchema, defaults: DEFAULT_RULES, check: rulesProblem },
+  rules: { defaults: DEFAULT_RULES },
+} as const;
+
+/** ป๊อกเด้ง as a game module: chips, a rotating dealer, commit–reveal deals with a player cut. */
+export const pokdeng = /* @__PURE__ */ defineGame<PokState, PokAction, PokView, HouseRules>({
+  ...pokdengInfo,
+  rules: { ...pokdengInfo.rules, schema: HouseRulesSchema, check: rulesProblem },
   messages: POK_MESSAGES,
   setup: createTable,
   restore: restoreTable,

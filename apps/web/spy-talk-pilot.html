@@ -33,7 +33,6 @@
   /* ก: who is talking, on the player chips */
   .spy-chip { position: relative; transition: box-shadow 0.2s; }
   .spy-chip .spy-vo { display: none; place-items: center; width: 20px; height: 20px; border-radius: 50%; flex: none; }
-  .spy-chip .spy-vo .pxi { width: 13px; height: 13px; }
   .spy-chip.talking { box-shadow: 0 0 0 3px rgba(45, 181, 99, 0.38), 0 0 14px rgba(45, 181, 99, 0.5); animation: spy-glow 1.4s ease-in-out infinite; }
   .spy-chip.talking .spy-head { box-shadow: 0 0 0 2px var(--leaf); }
   .spy-chip.talking .spy-vo { display: grid; background: var(--leaf); color: #fff; border: 2px solid var(--o); animation: spy-pop 0.7s ease-in-out infinite alternate; }
@@ -47,6 +46,7 @@
   /* ข: mic toggle next to the timer, same cream/dark-border look */
   .spy-mic { display: inline-flex; align-items: center; gap: 6px; font: 600 13.5px var(--f-body); color: var(--o); background: #bfe8c8; border: 2px solid var(--o); border-radius: 8px; padding: 4px 11px; margin-right: 4px; box-shadow: 0 2px 0 var(--o); touch-action: manipulation; }
   .spy-mic .pxi { width: 18px; height: 18px; }
+  .spy-chip .spy-vo .pxi { width: 13px; height: 13px; }
   .spy-mic[aria-pressed="false"] { background: #ffc9c2; }
   .spy-mic:active { transform: translateY(1px); box-shadow: 0 1px 0 var(--o); }
   .spy-mic.hearing .pxi { animation: spy-pop 0.5s ease-in-out infinite alternate; }

@@ -48,15 +48,14 @@ test('scrolling up loads older messages, keeps the place, and a link opens an ol
   await expect(list.getByText('ข้อความที่ 130', { exact: true })).toBeVisible();
   // only the latest page is loaded
   await expect(list.getByText('ข้อความที่ 70', { exact: true })).toHaveCount(0);
-  const first = list.locator('li[data-mid]').first();
-  const firstText = (await first.innerText()).split('\n').at(-1)!;
+  const firstId = await list.locator('li[data-mid]').first().getAttribute('data-mid');
 
   await list.evaluate((el) => {
     el.scrollTop = 0;
   });
   await expect(list.getByText('ข้อความที่ 40', { exact: true })).toHaveCount(1, { timeout: 8000 });
   // the message that was at the top is still at the top of the view (not thrown to the end of the new page)
-  const same = list.locator('li[data-mid]', { hasText: firstText }).first();
+  const same = list.locator(`li[data-mid="${firstId}"]`);
   const after = await same.evaluate(
     (el) => el.getBoundingClientRect().top - el.closest('ol')!.getBoundingClientRect().top,
   );

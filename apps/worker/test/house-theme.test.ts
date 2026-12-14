@@ -39,6 +39,7 @@ describe('house theme', () => {
     const x = await signup('คนนอก');
     const house = await newHouse(a.cookie);
     const path = `/api/houses/${house.id}`;
+    const readHouse = async () => (await json<{ house: HouseView }>(api(path, { cookie: a.cookie }))).house;
     const apply = (cookie: string, body: unknown = { theme: 'coast' }) =>
       api(`${path}/theme`, { method: 'PATCH', cookie, body });
     await inviteAndJoin(a.cookie, b.cookie, house.id);
@@ -50,13 +51,13 @@ describe('house theme', () => {
     expect((await apply(x.cookie)).status).toBe(403);
     expect((await apply(b.cookie)).status).toBe(403);
     expect((await stub.setTheme(b.uid, 'blossom')).ok).toBe(false);
-    expect((await stub.view(a.uid))?.theme).toBeUndefined();
+    expect((await readHouse()).theme).toBeUndefined();
     expect((await apply(a.cookie)).status).toBe(200);
     expect((await api(`${path}/transfer`, { cookie: a.cookie, body: { to: b.uid } })).status).toBe(200);
     expect((await apply(a.cookie)).status).toBe(403);
     expect((await stub.setTheme(a.uid, 'forest')).ok).toBe(false);
-    expect(await stub.view(a.uid)).toMatchObject({ theme: 'coast', owner: b.uid });
+    expect(await readHouse()).toMatchObject({ theme: 'coast', owner: b.uid });
     expect((await apply(b.cookie, { theme: 'blossom' })).status).toBe(200);
-    expect(await stub.view(a.uid)).toMatchObject({ theme: 'blossom', owner: b.uid });
+    expect(await readHouse()).toMatchObject({ theme: 'blossom', owner: b.uid });
   });
 });

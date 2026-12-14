@@ -24,6 +24,7 @@ test('the owner turns bots off for a table in จัดวง: a member there ca
   // the member sits down; bots can be added as always
   const table = await openPokDeng(b);
   await table.getByRole('button', { name: /นั่งลงเล่น/ }).click();
+  await expect(table.locator('.seat.me')).toBeVisible();
   const addBot = table.getByRole('button', { name: 'เติมบอท' });
   await expect(addBot.first()).toBeVisible();
   await expect(table.locator('.t-title')).not.toContainText('เล่นกับคนเท่านั้น');

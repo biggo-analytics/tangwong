@@ -21,6 +21,7 @@ function open() {
   t.connect();
   const ws = FakeWebSocket.instances.at(-1)!;
   ws.open();
+  ws.receive({ v: 1, t: 'welcome', you: 'u1' });
   return { t, ws };
 }
 
@@ -77,8 +78,9 @@ describe('GameConnection', () => {
     expect(FakeWebSocket.instances).toHaveLength(2);
     vi.advanceTimersByTime(1);
     expect(FakeWebSocket.instances).toHaveLength(3);
-    // once it is open again the wait starts over
+    // once a welcome arrives the wait starts over
     FakeWebSocket.instances[2]!.open();
+    FakeWebSocket.instances[2]!.receive({ v: 1, t: 'welcome', you: 'u1' });
     FakeWebSocket.instances[2]!.close(1006);
     vi.advanceTimersByTime(600);
     expect(FakeWebSocket.instances).toHaveLength(4);

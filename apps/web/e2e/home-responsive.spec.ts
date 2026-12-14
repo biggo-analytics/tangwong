@@ -1,0 +1,93 @@
+import { expect, type Locator, test } from '@playwright/test';
+import { DEFAULT_LOOK } from '@tangwong/protocol';
+
+// Keep the simulated external account and privacy contact under Playwright routing on reload.
+test.use({ isMobile: true, hasTouch: true, locale: 'th-TH', serviceWorkers: 'block' });
+
+// Each page and the profile dialog scroll independently of the document.
+async function fitsPhone(panel: Locator) {
+  await expect(panel).toBeVisible();
+  expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  const small = await panel.locator('button, input, a.btn').evaluateAll((items) =>
+    items
+      .filter((item) => {
+        const { width, height } = item.getBoundingClientRect();
+        return width < 40 || height < 40;
+      })
+      .map((item) => item.getAttribute('aria-label') ?? item.textContent),
+  );
+  expect(small).toEqual([]);
+}
+
+for (const viewport of [
+  { width: 320, height: 568 },
+  { width: 568, height: 320 },
+]) {
+  test(`sign-up, both avatar editors, account and privacy fit ${viewport.width}×${viewport.height}`, async ({
+    page,
+    request,
+  }) => {
+    await page.setViewportSize(viewport);
+    // Exercise long unbroken names and a linked account without an external sign-in.
+    const house = 'W'.repeat(40);
+    const contact = `https://example.com/${'privacy'.repeat(12)}`;
+    // Give the phone a real non-owner membership. The request fixture has its own cookie jar.
+    await expect(await request.post('/api/me', { data: { name: 'เจ้าของ', look: DEFAULT_LOOK } })).toBeOK();
+    const created = await request.post('/api/houses', { data: { name: house } });
+    await expect(created).toBeOK();
+    const { id } = (await created.json()).house;
+    const invitation = await request.post(`/api/houses/${id}/invite`, { data: {} });
+    await expect(invitation).toBeOK();
+    const { invite } = await invitation.json();
+    await page.route('**/api/auth/providers', (r) => r.fulfill({ json: { google: true, microsoft: true } }));
+    await page.route('**/api/me/links', (r) =>
+      r.fulfill({
+        json: {
+          links: [
+            { id: '1', provider: 'google', label: 'A'.repeat(36), email: `${'a'.repeat(50)}@example.com`, at: 1 },
+          ],
+        },
+      }),
+    );
+    await page.route('**/api/about', (r) => r.fulfill({ json: { app: 'ตั้งวง', contact } }));
+
+    await page.goto('/');
+    const main = page.getByRole('main');
+    const nickname = page.getByLabel('ชื่อที่เพื่อนเรียก');
+    await nickname.fill('W'.repeat(24));
+    await expect(page.getByRole('link', { name: /Microsoft/ })).toBeVisible();
+    await fitsPhone(main);
+    await page.getByRole('button', { name: 'ตัวละครแบบใหม่' }).tap();
+    await page.getByRole('button', { name: 'หมุนขวา' }).tap();
+    await page.getByRole('tab', { name: 'ชุด' }).tap();
+    await fitsPhone(main);
+    await page.getByRole('button', { name: 'แบบเดิม', exact: true }).tap();
+    await page.getByRole('button', { name: 'แต่งเอง' }).tap();
+    await page.getByRole('button', { name: 'สีผิว 2' }).tap();
+    await fitsPhone(main);
+    await page.getByRole('button', { name: 'เข้าบ้าน' }).tap();
+
+    await expect(page.getByLabel('ชื่อบ้าน')).toBeVisible();
+    await expect(await page.request.post(`/api/houses/${id}/join`, { data: { invite } })).toBeOK();
+    await page.reload();
+    await expect(main.getByText(house)).toBeVisible();
+    await page.getByRole('button', { name: 'ยกเลิกผูก' }).tap();
+    await expect(page.getByRole('button', { name: /ยืนยัน/ })).toBeVisible();
+    await fitsPhone(main);
+    await page.getByRole('button', { name: /แก้โปรไฟล์/ }).tap();
+    const dialog = page.getByRole('dialog');
+    await fitsPhone(dialog);
+    await nickname.fill('ต้น');
+    await dialog.getByRole('button', { name: 'บันทึก' }).tap();
+    await expect(page.getByRole('button', { name: /ต้น · แก้โปรไฟล์/ })).toBeVisible();
+
+    await page.getByRole('link', { name: 'ความเป็นส่วนตัวและการลบข้อมูล' }).tap();
+    await expect(page.getByRole('link', { name: contact })).toBeVisible();
+    await page.getByRole('button', { name: 'ลบข้อมูลของฉันทั้งหมด' }).scrollIntoViewIfNeeded();
+    await fitsPhone(main);
+    const back = page.getByRole('button', { name: 'กลับหน้าแรก' });
+    await expect(back).toBeInViewport();
+    await back.tap();
+    await expect(page.getByLabel('ชื่อบ้าน')).toBeVisible();
+  });
+}

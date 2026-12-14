@@ -23,3 +23,6 @@ test-results/
 *.[iI][cC][oO]
 *.[aA][vV][iI][fF]
 *.[bB][mM][pP]
+
+# Encrypted local state snapshots
+*.twbackup

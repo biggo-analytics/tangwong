@@ -58,8 +58,8 @@ test('a phone can reach the journal through the roster and read every badge with
   await onboard(p, 'ต้น');
   await p.getByLabel('ชื่อบ้าน').fill('บ้านของเรา');
   await p.getByRole('button', { name: 'สร้างบ้าน' }).click();
-  await expect(p.getByText('เชื่อมต่อแล้ว')).toBeVisible();
   await p.getByRole('button', { name: /เมนูบ้าน/ }).click();
+  await expect(p.getByText('เชื่อมต่อแล้ว')).toBeVisible();
   await p.locator('nav[aria-label="เมนูบ้าน (มือถือ)"]').getByRole('button', { name: 'สมาชิก' }).click();
   await p.getByRole('button', { name: 'สมุดประจำบ้านของฉัน' }).click();
   const book = p.getByRole('dialog', { name: 'สมุดประจำบ้าน' });

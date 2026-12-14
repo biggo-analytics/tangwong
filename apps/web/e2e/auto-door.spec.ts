@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { houseRect, planById } from '@tangwong/protocol';
-import { closePeople, DEFAULT_MAP, houseTool, lineUp, removeWing, settledView, twoInHouse } from './helpers';
+import { closePeople, DEFAULT_MAP, houseTool, lineUp, me, removeWing, settledView, twoInHouse, walk } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -73,25 +73,6 @@ async function addLand(page: Page, x: number, y: number, w: number, h: number) {
   );
 }
 
-const me = async (cv: Locator) => (await cv.getAttribute('data-me'))!.split(',').map(Number) as [number, number];
-
-/** Hold a key until a condition on where I stand holds (or a time limit passes). */
-async function walk(page: Page, cv: Locator, key: string, until: (x: number, y: number) => boolean, ms = 25_000) {
-  await page.keyboard.down('Shift');
-  await page.keyboard.down(key);
-  const t0 = Date.now();
-  try {
-    while (Date.now() - t0 < ms) {
-      const [x, y] = await me(cv);
-      if (until(x, y)) return;
-      await page.waitForTimeout(80);
-    }
-  } finally {
-    await page.keyboard.up(key);
-    await page.keyboard.up('Shift');
-  }
-}
-
 /** The room sits at tile (60, 2), 11 × 10: its door is the 2 tiles at x 64..65 in the bottom wall, in the tall face below. */
 // (on map v2 the room stands on the land just above the house, its door straight over the entrance in the back wall
 // (x 384..432), so a person walks up out of the under-house and through the door; on v1 it stands east of the house)
@@ -148,7 +129,7 @@ test('an unlocked door opens when someone comes near, lets them through, closes 
 
   // the friend stands within the house's interest radius (640 px) of the door: positions are only sent to those near
   // (a v2 house is narrower and its spawn is already within it)
-  if (DEFAULT_MAP === 'v1') await walk(b, cvB, 'ArrowRight', (x) => x >= 640);
+  if (DEFAULT_MAP === 'v1') await walk(b, cvB, 'ArrowRight', (x) => x >= 640, 25_000);
   // A walks to the door (the way the owner's room spec does: along the yard, then up under the door)
   await lineUp(a, cv, DOOR_X - 5, DOOR_X + 5);
   await a.keyboard.down('ArrowUp');

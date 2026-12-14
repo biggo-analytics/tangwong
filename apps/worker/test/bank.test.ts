@@ -15,6 +15,25 @@ describe('BankDO ledger', () => {
     expect(await b.audit()).toEqual({ sum: 0, negatives: 0, accounts: 2 });
   });
 
+  it('opens once under concurrent polls and bounds full wallet history', async () => {
+    const b = bank('wallet-poll');
+    const polls = await Promise.all(Array.from({ length: 24 }, () => b.balance('u-a')));
+    expect(polls).toEqual(Array(24).fill(START_GRANT));
+    const day = '2026-12-12';
+    expect(await b.history('u-a')).toHaveLength(1);
+    for (let i = 0; i < 35; i++) {
+      const result = await b.transfer({ from: 'u-a', to: 'u-b', amount: 1, key: `pay-${i}` });
+      expect(result.ok).toBe(true);
+    }
+    await b.salary({ account: 'u-a', day });
+    const full = await b.wallet('u-a', day);
+    expect(full.balance).toBe(START_GRANT - 35 + DAILY_SALARY);
+    expect(full.salaryToday).toBe(true);
+    expect(full.history).toHaveLength(30);
+    expect(full.history).toEqual(await b.history('u-a', 30));
+    expect(await b.audit()).toMatchObject({ sum: 0, negatives: 0 });
+  });
+
   it('buy-in is capped at the balance and cash-out returns chips', async () => {
     const b = bank('bank-buyin');
     const r = await b.buyIn({ table: 't1', account: 'u-a', amount: 5000, key: 'k1' });

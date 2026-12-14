@@ -27,14 +27,19 @@ export const CHESS_MESSAGES = [
 ] as const;
 export type ChessMessage = MessageOf<typeof CHESS_MESSAGES>;
 
-/** หมากรุกสากล as a game module. */
-export const chess = defineGame<ChessState, ChessAction, ChessView, ChessRules>({
+export const chessInfo = {
   id: 'chess',
   prefix: 'chs',
   name: 'หมากรุกสากล',
   maxTables: 8,
   economy: 'points',
-  rules: { schema: ChessRulesSchema, defaults: CHESS_DEFAULTS },
+  rules: { defaults: CHESS_DEFAULTS },
+} as const;
+
+/** หมากรุกสากล as a game module. */
+export const chess = /* @__PURE__ */ defineGame<ChessState, ChessAction, ChessView, ChessRules>({
+  ...chessInfo,
+  rules: { ...chessInfo.rules, schema: ChessRulesSchema },
   messages: CHESS_MESSAGES,
   setup: createChess,
   restore: restoreChess,

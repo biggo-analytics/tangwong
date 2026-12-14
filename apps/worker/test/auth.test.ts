@@ -21,7 +21,7 @@ describe('tokens', () => {
     const uid = newUid();
     expect(uid).toMatch(UID_RE);
     const token = await issueSession(SECRET, { uid, name: 'ต้น', look: LOOK });
-    expect(await readSession(SECRET, token)).toEqual({ uid, name: 'ต้น', look: LOOK });
+    expect((await readSession(SECRET, token))?.session).toEqual({ uid, name: 'ต้น', look: LOOK });
     expect(await readSession('another-secret-another-secret-0123', token)).toBeNull();
     const [body, sig] = token.split('.');
     const forged = b64url(new TextEncoder().encode(JSON.stringify({ v: 1, u: newUid(), n: 'x', l: LOOK, exp: 9e9 })));
@@ -51,6 +51,16 @@ describe('HTTP API', () => {
     expect(res.headers.get('Cache-Control')).toBe('no-store');
     expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
     expect((await api('/api/nope')).status).toBe(404);
+  });
+
+  it('matches the JSON media type exactly and protects rejected writes too', async () => {
+    const post = (type: string) => api('/api/logout', { method: 'POST', headers: { 'Content-Type': type } });
+    expect((await post('Application/JSON; charset=utf-8')).status).toBe(200);
+    const res = await post('application/json-seq');
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'json_required' });
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
   });
 
   it('creates guest sessions with HttpOnly cookies and lets people rename themselves', async () => {
@@ -134,6 +144,27 @@ describe('HTTP API', () => {
     expect(await json(api(`/api/houses/${house.id}/audit`, { cookie: owner.cookie }))).toMatchObject({ sum: 0 });
   });
 
+  it('admits concurrent tabs once, and never lets a stale invitation re-admit a member who left', async () => {
+    const owner = await signup('นัท');
+    const friend = await signup('นิด');
+    const house = await newHouse(owner.cookie);
+    const path = `/api/houses/${house.id}`;
+    const { invite } = await json<{ invite: string }>(api(`${path}/invite`, { body: {}, cookie: owner.cookie }));
+    const join = (token: string) => api(`${path}/join`, { body: { invite: token }, cookie: friend.cookie });
+    const tabs = await Promise.all(Array.from({ length: 8 }, () => join(invite)));
+    for (const tab of tabs) {
+      expect(tab.status).toBe(200);
+      expect((await json<{ house: { members: unknown[] } }>(tab)).house.members).toHaveLength(2);
+    }
+    // Existing members can reopen the house from saved links even after the invite expires.
+    expect((await join('expired')).status).toBe(200);
+    const wallet = await json<{ history: unknown[] }>(api(`${path}/bank`, { cookie: friend.cookie }));
+    expect(wallet.history).toHaveLength(1);
+    expect((await api(`${path}/leave`, { body: {}, cookie: friend.cookie })).status).toBe(200);
+    expect(await json(join('expired'))).toEqual({ error: 'bad_invite' });
+    expect((await api(path, { cookie: friend.cookie })).status).toBe(403);
+  });
+
   it('hands out ICE servers to members only', async () => {
     const a = await signup('ไอซ์');
     const house = await newHouse(a.cookie);
@@ -172,6 +203,11 @@ describe('HTTP API', () => {
     const over = { to: b.uid, amount: 999_999, key: 'transfer-0002' };
     expect((await api(`/api/houses/${house.id}/bank/transfer`, { body: over, cookie: a.cookie })).status).toBe(409);
     const stranger = await signup('x');
+    const balance = `/api/houses/${house.id}/bank?view=balance`;
+    expect(await json(api(balance, { cookie: a.cookie }))).toEqual({ balance: 1050 });
+    expect(await json(api(balance, { cookie: b.cookie }))).toEqual({ balance: 1150 });
+    expect((await api(balance)).status).toBe(401);
+    expect((await api(balance, { cookie: stranger.cookie })).status).toBe(403);
     const toStranger = { to: stranger.uid, amount: 1, key: 'transfer-0003' };
     expect((await api(`/api/houses/${house.id}/bank/transfer`, { body: toStranger, cookie: a.cookie })).status).toBe(
       404,

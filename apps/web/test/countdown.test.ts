@@ -29,11 +29,11 @@ afterEach(async () => {
 });
 
 describe('untilNextSecond', () => {
-  it('waits until just after the rounded-up seconds left change', () => {
-    expect(untilNextSecond(10_000, 0)).toBe(1005);
-    expect(untilNextSecond(10_000, 1)).toBe(1004);
-    expect(untilNextSecond(12_345, 0)).toBe(350);
-    expect(untilNextSecond(10_000, 9_999)).toBe(6);
+  it('waits until the rounded-up seconds left change', () => {
+    expect(untilNextSecond(10_000, 0)).toBe(1000);
+    expect(untilNextSecond(10_000, 1)).toBe(999);
+    expect(untilNextSecond(12_345, 0)).toBe(345);
+    expect(untilNextSecond(10_000, 9_999)).toBe(1);
     expect(untilNextSecond(10_000, 10_000)).toBeNull();
     expect(untilNextSecond(10_000, 12_000)).toBeNull();
     // and the number shown has changed by then

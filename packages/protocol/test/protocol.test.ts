@@ -219,6 +219,11 @@ describe('history, files and search messages', () => {
     const l = extractLinks('ดู https://www.example.com/a/b, และ https://www.example.com/a/b อีกที https://x.io');
     expect(l.map((i) => i.label)).toEqual(['example.com/a/b', 'x.io']);
   });
+  it('trims sentence punctuation without changing the link path or query', () => {
+    const url = 'https://example.com/a,b!c?lang=th';
+    const links = extractLinks(`ดู (${url}).,!? หรือ ${url} แล้วไปที่ https://x.io/home`);
+    expect(links.map((link) => link.url)).toEqual([url, 'https://x.io/home']);
+  });
 });
 
 describe('threads, activity and long Markdown messages', () => {

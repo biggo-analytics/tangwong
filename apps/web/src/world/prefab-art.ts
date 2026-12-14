@@ -21,9 +21,6 @@ import { loadRooms, paintPlots } from './layout';
 const cache = new Map<string, HTMLCanvasElement>();
 let warm: Promise<void> | null = null;
 
-/** The room's own size in px (the footprint). */
-export const prefabSize = (p: Prefab) => ({ w: p.w * TILE, h: p.h * TILE });
-
 function build(
   p: Prefab,
   rooms: HTMLImageElement | null,

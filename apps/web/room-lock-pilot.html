@@ -28,10 +28,7 @@
   .plate { position: absolute; transform: translateY(-50%); display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px 0 9px;
            border-radius: 18px; background: #fff; font: 600 14px/1 var(--f-body); color: var(--ink); box-shadow: 0 1px 5px rgba(0, 0, 0, .38); white-space: nowrap; z-index: 3; }
   .plate svg { width: 21px; height: 21px; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .plate.locked svg { stroke: var(--chili); }
-  .plate.open svg { stroke: var(--leaf); }
   .plate.vacant { background: rgba(255, 255, 255, .9); box-shadow: none; border: 1.5px dashed var(--leaf); color: var(--ink); }
-  .plate.vacant svg { stroke: var(--leaf); }
   /* the visitor's knock card (the game's .rcard.visit) */
   .rcard { position: relative; margin: 8px auto 0; width: 300px; padding: 12px 14px; border-radius: 14px; background: #fff;
            box-shadow: 0 0 0 1px var(--line), 0 8px 24px rgba(37, 42, 71, .18); display: flex; flex-direction: column; gap: 8px; z-index: 4; }
@@ -45,6 +42,9 @@
          font: 500 13px var(--f-body); border: 1px solid var(--line); }
   .btn.primary { background: var(--accent); color: #fff; border-color: transparent; flex: 1; }
   .btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .plate.locked svg { stroke: var(--chili); }
+  .plate.open svg { stroke: var(--leaf); }
+  .plate.vacant svg { stroke: var(--leaf); }
   .cap { font-size: 12px; color: var(--ink2); margin: 6px 0 0; max-width: 480px; }
 </style>
 </head>

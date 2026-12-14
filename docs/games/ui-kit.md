@@ -19,7 +19,7 @@ export const xoScreen = defineClientGame({
   // จุดบนแผนที่และตำแหน่งที่ตัวละครนั่ง หรือ null เมื่อเข้าได้จากแผงด้านข้างเท่านั้น
   spot: { act: 'checkers', x: 342, y: 304, dir: 'up' },
   emptyText: 'ลานโอเอ็กซ์ใต้ถุน · สองคน เติมบอทได้', // ข้อความในรายการวงเมื่อไม่มีใครนั่ง
-  Table: XoTable, // หน้าจอโต๊ะ (props: GameTableProps)
+  Table: lazyTable(() => import('./Table').then((m) => m.XoTable)), // หน้าจอโต๊ะ (props: GameTableProps)
   rules: { Form: XoForm, lines: xoLines, summary: xoSummary }, // error เป็นช่องที่ไม่บังคับ
 });
 ```

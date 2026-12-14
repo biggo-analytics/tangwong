@@ -153,3 +153,11 @@ describe('house music after an operator erasure', () => {
     expect(m.st.queue[0]).toMatchObject({ vid: 'dQw4w9WgXcQ', uid: '', name: '' });
   });
 });
+
+it('revokes account credentials on administrator erasure', async () => {
+  const { uid, cookie } = await signup('ใบเตย');
+  const path = `/api/admin/accounts/${uid}/forget`;
+  expect((await api(path, { body: {}, cookie })).status).toBe(401);
+  expect((await api(path, { body: {}, headers: auth })).status).toBe(200);
+  expect(await json(api('/api/me', { cookie }))).toEqual({ me: null });
+});

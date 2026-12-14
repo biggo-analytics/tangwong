@@ -13,7 +13,7 @@ import { EmojiPicker, Ico, type MenuItem, MessageMenu, PinBar, quote, ReactionBa
 import { Composer, type ComposerApi } from './ChatComposer';
 import { FilesLinks, SearchPane, SearchResults, useSearch } from './ChatFind';
 import { ActivityPane, ThreadsPane } from './ChatOverview';
-import { Md, ThreadPanel, ThreadSum } from './ChatThread';
+import { followLatestOnResize, Md, ThreadPanel, ThreadSum } from './ChatThread';
 import { Icon, Portrait } from './common';
 import { FileCard, FilesPane } from './Files';
 
@@ -342,6 +342,7 @@ export function ChatPanel({
     anchor.current = null;
     lastShown.current = { key, id: tail };
   }, [lines.length, lines[0]?.id, lines.at(-1)?.id, key, tab, convSearch]);
+  useEffect(() => followLatestOnResize(list.current), [key, tab, convSearch, editing]);
   const more = () => {
     const el = list.current;
     if (!el || !key) return;
@@ -1156,69 +1157,92 @@ export function ChatPanel({
     const roomName = sel.k === 'room' ? (sel.id ? (current?.name ?? '') : 'ห้องรวม') : '';
     conv = (
       <div class="chat-conv">
-        <header>
-          {backBtn}
-          {isDm ? (
-            <span class="ctitle">
-              <span class="cav">
-                <Portrait pid={pidOf(sel.uid, peerName)} />
+        <div class="chat-options">
+          <header>
+            {backBtn}
+            {isDm ? (
+              <span class="ctitle">
+                <span class="cav">
+                  <Portrait pid={pidOf(sel.uid, peerName)} />
+                </span>
+                <span>
+                  <h3>{peerName}</h3>
+                  <small>
+                    <i class="sdot" style={{ background: st ? STATUS_HEX[st] : OFFLINE_HEX }} />
+                    {st ? STATUS_TEXT[st] : 'ไม่ได้อยู่ในบ้านตอนนี้'}
+                  </small>
+                </span>
               </span>
-              <span>
-                <h3>{peerName}</h3>
-                <small>
-                  <i class="sdot" style={{ background: st ? STATUS_HEX[st] : OFFLINE_HEX }} />
-                  {st ? STATUS_TEXT[st] : 'ไม่ได้อยู่ในบ้านตอนนี้'}
-                </small>
+            ) : (
+              <span class="ctitle">
+                <span class="chash">#</span>
+                <span>
+                  <h3>{roomName}</h3>
+                  <small>{current ? `${current.members.length} คน · เฉพาะที่เลือก` : 'ทุกคนในบ้าน'}</small>
+                </span>
               </span>
-            </span>
-          ) : (
-            <span class="ctitle">
-              <span class="chash">#</span>
-              <span>
-                <h3>{roomName}</h3>
-                <small>{current ? `${current.members.length} คน · เฉพาะที่เลือก` : 'ทุกคนในบ้าน'}</small>
-              </span>
-            </span>
-          )}
-          <button
-            type="button"
-            class="icon-btn"
-            aria-label="ค้นหาในการสนทนานี้"
-            aria-pressed={convSearch}
-            onClick={() => setConvSearch(!convSearch)}
-          >
-            <Ico n="search" />
-          </button>
-          {staff && current && (
-            <button type="button" class="icon-btn" aria-label="ตั้งค่าห้องนี้" onClick={() => setEditing(current.id)}>
-              <Icon name="gear" />
+            )}
+            <button
+              type="button"
+              class="icon-btn"
+              aria-label="ค้นหาในการสนทนานี้"
+              aria-pressed={convSearch}
+              onClick={() => setConvSearch(!convSearch)}
+            >
+              <Ico n="search" />
             </button>
+            {staff && current && (
+              <button type="button" class="icon-btn" aria-label="ตั้งค่าห้องนี้" onClick={() => setEditing(current.id)}>
+                <Icon name="gear" />
+              </button>
+            )}
+            {closeBtn}
+          </header>
+          <div class="ctabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'msgs' && !convSearch}
+              onClick={() => {
+                setTab('msgs');
+                setConvSearch(false);
+              }}
+            >
+              ข้อความ
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'files' && !convSearch}
+              onClick={() => {
+                setTab('files');
+                setConvSearch(false);
+              }}
+            >
+              ไฟล์และลิงก์
+            </button>
+          </div>
+          {!convSearch && tab === 'msgs' && (
+            <>
+              {sel.k === 'room' && !sel.id && (
+                <fieldset class="scope" aria-label="ส่งถึง">
+                  <button type="button" aria-pressed={scope === 'all'} onClick={() => setScope('all')}>
+                    ทั้งบ้าน
+                  </button>
+                  <button type="button" aria-pressed={scope === 'near'} onClick={() => setScope('near')}>
+                    คนใกล้ ๆ
+                  </button>
+                </fieldset>
+              )}
+              <PinBar
+                pins={pinsHere}
+                nameOf={(u) => (u === self.uid ? 'คุณ' : nameOf(u))}
+                canUnpin={canUnpin}
+                onJump={jumpHere}
+                onUnpin={unpin}
+              />
+            </>
           )}
-          {closeBtn}
-        </header>
-        <div class="ctabs" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'msgs' && !convSearch}
-            onClick={() => {
-              setTab('msgs');
-              setConvSearch(false);
-            }}
-          >
-            ข้อความ
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'files' && !convSearch}
-            onClick={() => {
-              setTab('files');
-              setConvSearch(false);
-            }}
-          >
-            ไฟล์และลิงก์
-          </button>
         </div>
         {convSearch && (
           <SearchPane
@@ -1242,23 +1266,6 @@ export function ChatPanel({
         )}
         {!convSearch && tab === 'msgs' && (
           <>
-            {sel.k === 'room' && !sel.id && (
-              <fieldset class="scope" aria-label="ส่งถึง">
-                <button type="button" aria-pressed={scope === 'all'} onClick={() => setScope('all')}>
-                  ทั้งบ้าน
-                </button>
-                <button type="button" aria-pressed={scope === 'near'} onClick={() => setScope('near')}>
-                  คนใกล้ ๆ
-                </button>
-              </fieldset>
-            )}
-            <PinBar
-              pins={pinsHere}
-              nameOf={(u) => (u === self.uid ? 'คุณ' : nameOf(u))}
-              canUnpin={canUnpin}
-              onJump={jumpHere}
-              onUnpin={unpin}
-            />
             <ol ref={list} aria-live="polite" onScroll={more}>
               {meta?.loading && !meta.newer && (
                 <li class="sys loading" aria-busy="true">
@@ -1441,32 +1448,32 @@ export function ChatPanel({
         {grip}
         {showList && listPane}
         {showConv && conv}
+        {menu && (
+          <MessageMenu
+            within={root.current?.getBoundingClientRect()}
+            x={menu.x}
+            y={menu.y}
+            head={`ข้อความของ ${menu.m.uid === self.uid ? 'คุณ' : (menu.m.name ?? nameOf(menu.m.uid))} · ${clock(menu.m.at)}`}
+            items={menuItems(menu.m, menu.inThread)}
+            onClose={() => setMenu(null)}
+          />
+        )}
+        {picking && (
+          <EmojiPicker
+            within={root.current?.getBoundingClientRect()}
+            x={picking.x}
+            y={picking.y}
+            uid={self.uid}
+            onClose={() => setPicking(null)}
+            onPick={(e) => {
+              const m = picking.m;
+              setPicking(null);
+              // picking the one you already gave takes it back, like tapping its chip
+              react(m, e, !myReacted(m, e));
+            }}
+          />
+        )}
       </section>
-      {menu && (
-        <MessageMenu
-          within={root.current?.getBoundingClientRect()}
-          x={menu.x}
-          y={menu.y}
-          head={`ข้อความของ ${menu.m.uid === self.uid ? 'คุณ' : (menu.m.name ?? nameOf(menu.m.uid))} · ${clock(menu.m.at)}`}
-          items={menuItems(menu.m, menu.inThread)}
-          onClose={() => setMenu(null)}
-        />
-      )}
-      {picking && (
-        <EmojiPicker
-          within={root.current?.getBoundingClientRect()}
-          x={picking.x}
-          y={picking.y}
-          uid={self.uid}
-          onClose={() => setPicking(null)}
-          onPick={(e) => {
-            const m = picking.m;
-            setPicking(null);
-            // picking the one you already gave takes it back, like tapping its chip
-            react(m, e, !myReacted(m, e));
-          }}
-        />
-      )}
       {forwardOf && (
         <ForwardDialog
           line={forwardOf}

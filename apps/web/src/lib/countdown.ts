@@ -1,13 +1,13 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useReducer } from 'preact/hooks';
 
 /**
  * How long to wait until the whole seconds left before `deadline` (rounded up, as a countdown shows them) next change,
- * plus a little so the change has surely happened; null once the deadline has passed.
+ * or null once the deadline has passed.
  */
 export function untilNextSecond(deadline: number, now: number): number | null {
   const left = deadline - now;
   if (left <= 0) return null;
-  return (left % 1000 || 1000) + 5;
+  return left % 1000 || 1000;
 }
 
 /**
@@ -16,18 +16,21 @@ export function untilNextSecond(deadline: number, now: number): number | null {
  * table four times a second, and showed each new second up to 250 ms late.)
  */
 export function useCountdown(deadline: number | null | undefined): number {
-  const [now, setNow] = useState(Date.now);
+  const [, tick] = useReducer((n: number) => n + 1, 0);
+  // Read wall time on every render so a delayed tick or a changed deadline never shows stale seconds.
+  const now = Date.now();
+  const wait = deadline ? untilNextSecond(deadline, now) : null;
+  const next = wait === null ? null : now + wait;
   useEffect(() => {
-    if (!deadline) return;
-    let t = 0;
+    if (next === null) return;
+    let timer = 0;
     const step = () => {
-      const at = Date.now();
-      setNow(at);
-      const wait = untilNextSecond(deadline, at);
-      if (wait !== null) t = window.setTimeout(step, wait);
+      const remaining = next - Date.now();
+      if (remaining > 0) timer = window.setTimeout(step, remaining);
+      else tick(undefined);
     };
     step();
-    return () => window.clearTimeout(t);
-  }, [deadline]);
+    return () => window.clearTimeout(timer);
+  }, [next]);
   return now;
 }

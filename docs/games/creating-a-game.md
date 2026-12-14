@@ -99,13 +99,18 @@ import { GOMOKU_DEFAULTS, type GomokuRules, GomokuRulesSchema } from './rules';
 export const GOMOKU_MESSAGES = [v.object({ t: v.literal('place'), cell: intIn(0, 224) })] as const;
 export type GomokuMessage = MessageOf<typeof GOMOKU_MESSAGES>;
 
-export const gomoku = defineGame<GomokuState, GomokuAction, GomokuView, GomokuRules>({
+export const gomokuInfo = {
   id: 'gomoku',
   prefix: 'gmk',
   name: 'โกโมกุ',
   maxTables: 4,
   economy: 'points',
-  rules: { schema: GomokuRulesSchema, defaults: GOMOKU_DEFAULTS },
+  rules: { defaults: GOMOKU_DEFAULTS },
+} as const;
+
+export const gomoku = /* @__PURE__ */ defineGame<GomokuState, GomokuAction, GomokuView, GomokuRules>({
+  ...gomokuInfo,
+  rules: { ...gomokuInfo.rules, schema: GomokuRulesSchema },
   messages: GOMOKU_MESSAGES,
   setup: createGomoku,
   restore: restoreGomoku,
@@ -165,10 +170,22 @@ export * from '@tangwong/game-gomoku';
 
 ```ts
 // packages/games/src/registry.ts
-import { gomoku } from '@tangwong/game-gomoku';
+import { gomoku, gomokuInfo } from '@tangwong/game-gomoku';
 
 export const GAMES: readonly AnyGameModule[] = [pokdeng, dummy, xo, hos, chess, makruk, spy, gomoku];
+export const GAME_CATALOG: readonly GameInfo[] = [
+  pokdengInfo,
+  dummyInfo,
+  xoInfo,
+  hosInfo,
+  chessInfo,
+  makrukInfo,
+  spyInfo,
+  gomokuInfo,
+];
 ```
+
+เรียงเกมทั้งสองรายการให้ตรงกัน เว็บอ่านชื่อเกม จำนวนโต๊ะ และค่าเริ่มต้นจาก `GAME_CATALOG` ส่วน Worker เรียกใช้โมดูลเกมใน `GAMES`
 
 แล้วรัน `pnpm install` อีกครั้ง เพื่อให้ `@tangwong/games` เชื่อมกับแพ็กเกจใหม่
 
@@ -182,7 +199,7 @@ export const GAMES: readonly AnyGameModule[] = [pokdeng, dummy, xo, hos, chess, 
 
 - `rules.tsx`: `lines(rules)`, `summary(rules)` และฟอร์มตั้งค่า (ใช้ `Seg`, `Stepper` และ `Toggle` จาก kit)
 - `Table.tsx`: หน้าจอโต๊ะ ใช้ `useTableConnection`, `TableHeader` และ `useRulesNotice`
-- `index.tsx`: `defineClientGame({ id: 'gomoku', spot: null, emptyText, Table, rules })`
+- `index.tsx`: `defineClientGame({ id: 'gomoku', spot: null, emptyText, Table: lazyTable(() => import('./Table').then((m) => m.GomokuTable)), rules })`
 - ลงทะเบียนใน `SCREENS` ของ `apps/web/src/games/index.ts`
 
 ```ts
@@ -201,14 +218,14 @@ export const SCREENS: readonly ClientGame[] = [
 ];
 ```
 
-การ build และรันหน้าเว็บต้องใช้ภาพ pixel art ที่มีสัญญาอนุญาตและไม่อยู่ใน repository นี้ ผู้ที่ไม่มีสิทธิ์เข้าถึงภาพยังเขียนหน้าจอ และรัน lint กับ typecheck ได้ แต่เปิดหน้าเว็บ รัน test ของ web และ e2e ในเครื่องไม่ได้ maintainer จะรันส่วนนี้ให้ระหว่างรีวิว (ดู [`docs/art.md`](../art.md))
+ใช้ `pnpm art --placeholders` เพื่อ build และทดสอบได้โดยไม่ต้องเข้าถึงคลังภาพส่วนตัว ใช้ภาพที่มีสิทธิ์เมื่อจะตรวจหน้าตาจริงหรือ deploy
 
 ## 9. ทางเข้าวงบนแผนที่ (ไม่บังคับ)
 
 ผู้เล่นเข้าวงจากรายการวงในแผงด้านข้างได้เสมอ นอกจากนั้นมีทางเลือกสามแบบ
 
-1. **ไม่มีจุดบนแผนที่** ใช้ `spot: null` แบบเดียวกับหาสายลับ หมากฮอส หมากรุกสากล และหมากรุกไทย นี่เป็นค่าที่แนะนำสำหรับเกมใหม่
-2. **ใช้ลานโอเอ็กซ์ร่วมกัน** สำหรับเกมกระดานสองคน ให้เพิ่ม id ของเกมใน `SHARED_SPOTS.checkers` ของ `apps/web/src/games/index.ts` แล้วผู้เล่นจะเลือกเกมจากเมนูเล็กที่ลานนั้น
+1. **ไม่มีจุดบนแผนที่** ใช้ `spot: null` แบบเดียวกับหาสายลับ นี่เป็นค่าที่แนะนำสำหรับเกมใหม่
+2. **ใช้ลานโอเอ็กซ์ร่วมกัน** สำหรับเกมกระดานสองคน ให้กำหนด `spot: null, shareSpot: 'checkers'` ในหน้าจอของเกม แล้วผู้เล่นจะเลือกเกมจากเมนูเล็กที่ลานนั้น
 3. **ชุดโต๊ะเกมของตนเอง** ต้องเพิ่ม item id ใน `BOARD_SET_GAMES` ของ `packages/protocol/src/index.ts` เพิ่มภาพและตำแหน่งที่นั่งใน `apps/web/src/art/` (เกมกระดานสองคนเริ่มจาก `board-set.ts`) และเพิ่มรายการใน catalog ของ `apps/web/src/art/decor.ts` ภาพของชุดโต๊ะใช้ภาพที่มีสัญญาอนุญาต จึงควรตกลงกับ maintainer ใน issue ก่อนเริ่ม
 
 `spot` ที่ไม่ใช่ null ต้องมี `act` ที่ตรงกับพื้นที่เกมใน `GAME_AREAS` ของ `apps/web/src/art/art.js` ปัจจุบันมีเพียง `sit-pok`, `sit-dummy` และ `checkers` ซึ่งเป็นของเกมเดิม
@@ -228,4 +245,4 @@ export const SCREENS: readonly ClientGame[] = [
 
 ## การถอดเกมออก
 
-นำเกมออกจาก `GAMES` และ `SCREENS` แล้ว วงของเกมนั้นที่บ้านเปิดไว้จะหายจากรายการวง แต่ข้อมูลยังอยู่ใน Durable Object (`tableConfs` ใน `apps/worker/src/space-do.ts`) ถ้าเป็นเกมชิปและยังมีผู้เล่นนั่งอยู่ ให้ปิดวงจาก "จัดวง" ก่อนถอด เพื่อคืนชิป ถ้าเกมมีชุดโต๊ะบนแผนที่ ให้นำ item ออกจาก `BOARD_SET_GAMES` ด้วย
+นำเกมออกจาก `GAMES`, `GAME_CATALOG` และ `SCREENS` แล้ว วงของเกมนั้นที่บ้านเปิดไว้จะหายจากรายการวง แต่ข้อมูลยังอยู่ใน Durable Object (`tableConfs` ใน `apps/worker/src/space-do.ts`) ถ้าเป็นเกมชิปและยังมีผู้เล่นนั่งอยู่ ให้ปิดวงจาก "จัดวง" ก่อนถอด เพื่อคืนชิป ถ้าเกมมีชุดโต๊ะบนแผนที่ ให้นำ item ออกจาก `BOARD_SET_GAMES` ด้วย

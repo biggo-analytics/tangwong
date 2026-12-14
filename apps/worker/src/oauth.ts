@@ -1,6 +1,7 @@
 import { SIGN_IN_PROVIDERS, type SignInProvider } from '@tangwong/protocol';
 import * as v from 'valibot';
 import { b64url, fromB64url, randomId, sign, verify } from './auth';
+import { providerJson } from './upstream';
 
 /**
  * Optional sign-in with LINE, Google, Facebook, Discord, Microsoft or GitHub (authorization code flow; ADR 0011 and
@@ -54,9 +55,9 @@ async function getJson<T extends v.GenericSchema>(
   url: string,
   headers: Record<string, string>,
 ): Promise<v.InferOutput<T> | null> {
-  const res = await fetch(url, { headers: { Accept: 'application/json', ...headers } });
+  const res = await providerJson(url, { headers: { Accept: 'application/json', ...headers } });
   if (!res.ok) return null;
-  const r = v.safeParse(schema, await res.json().catch(() => null));
+  const r = v.safeParse(schema, res.data);
   return r.success ? r.output : null;
 }
 
@@ -174,7 +175,7 @@ export const providers = (env: Env): Record<Provider, boolean> =>
 
 /** Only same-site relative paths, never `//host` or `/\host`. */
 export function safeNext(next: string | undefined): string {
-  if (!next?.startsWith('/') || next.startsWith('//') || next.startsWith('/\\') || next.length > 200) return '/';
+  if (!next?.startsWith('/') || next.startsWith('//') || /[\\\p{Cc}]/u.test(next) || next.length > 200) return '/';
   return next;
 }
 
@@ -184,6 +185,8 @@ const FlowSchema = v.object({
   cv: v.string(),
   n: v.string(),
   next: v.string(),
+  sid: v.optional(v.string()),
+  apple: v.optional(v.string()),
   exp: v.number(),
 });
 type Flow = v.InferOutput<typeof FlowSchema>;
@@ -195,6 +198,8 @@ export async function begin(
   redirectUri: string,
   next: string,
   now = Date.now(),
+  sid?: string,
+  apple?: string,
 ): Promise<{ url: string; cookie: string }> {
   const conf = CONF[p];
   const flow: Flow = {
@@ -203,6 +208,8 @@ export async function begin(
     cv: randomId(64, URL_SAFE),
     n: randomId(24, URL_SAFE.slice(0, 62)),
     next: safeNext(next),
+    sid,
+    apple,
     exp: Math.floor(now / 1000) + FLOW_TTL_S,
   };
   const q = new URLSearchParams({
@@ -228,7 +235,7 @@ export async function readFlow(secret: string, token: string | undefined, now = 
   if (!body || !sig || extra !== undefined || !(await verify(secret, `oauth|${body}`, sig))) return null;
   try {
     const r = v.safeParse(FlowSchema, JSON.parse(dec.decode(fromB64url(body))));
-    return r.success && r.output.exp * 1000 >= now ? r.output : null;
+    return r.success && r.output.exp * 1000 > now ? r.output : null;
   } catch {
     return null;
   }
@@ -269,14 +276,14 @@ async function exchange(env: Env, p: Provider, flow: Flow, code: string, redirec
   });
   if (conf.pkce) params.set('code_verifier', flow.cv);
   const res = conf.tokenByGet
-    ? await fetch(`${conf.token}?${params}`, { headers: { Accept: 'application/json' } })
-    : await fetch(conf.token, {
+    ? await providerJson(`${conf.token}?${params}`, { headers: { Accept: 'application/json' } })
+    : await providerJson(conf.token, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
         body: params,
       });
   if (!res.ok) return null;
-  const r = v.safeParse(TokensSchema, await res.json().catch(() => null));
+  const r = v.safeParse(TokensSchema, res.data);
   return r.success ? r.output : null;
 }
 
@@ -298,7 +305,7 @@ export async function finish(
 ): Promise<FinishResult> {
   if (flow.p !== p || flow.s !== state) return { ok: false, code: 'bad_state' };
   const conf = CONF[p];
-  const tokens = await exchange(env, p, flow, code, redirectUri);
+  const tokens = await exchange(env, p, flow, code, redirectUri).catch(() => null);
   if (!tokens) return { ok: false, code: 'token_failed' };
 
   if (conf.profile) {
