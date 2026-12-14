@@ -684,7 +684,30 @@
 /* ก: who is talking, on the player chips */
 .spy-chip {
   position: relative;
-  transition: box-shadow 0.2s;
+  isolation: isolate;
+}
+/* The glow of someone talking is two still glows on two layers under the chip's content, and only their opacity moves
+   (the compositor's work). Animating the box-shadow itself painted the chip again on every frame while anyone talked. */
+.spy-chip::before,
+.spy-chip::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  z-index: -1;
+  border-radius: 8px;
+  pointer-events: none;
+  opacity: 0;
+}
+.spy-chip::before {
+  box-shadow:
+    0 0 0 3px rgba(45, 181, 99, 0.38),
+    0 0 14px rgba(45, 181, 99, 0.5);
+  transition: opacity 0.2s;
+}
+.spy-chip::after {
+  box-shadow:
+    0 0 0 4px rgba(45, 181, 99, 0.22),
+    0 0 20px rgba(45, 181, 99, 0.65);
 }
 .spy-chip .spy-vo {
   display: none;
@@ -698,11 +721,12 @@
   width: 13px;
   height: 13px;
 }
-.spy-chip.talking {
-  box-shadow:
-    0 0 0 3px rgba(45, 181, 99, 0.38),
-    0 0 14px rgba(45, 181, 99, 0.5);
-  animation: spy-glow 1.4s ease-in-out infinite;
+.spy-chip.talking::before {
+  opacity: 1;
+  animation: spy-glow-out 1.4s ease-in-out infinite;
+}
+.spy-chip.talking::after {
+  animation: spy-glow-in 1.4s ease-in-out infinite;
 }
 .spy-chip.talking .spy-head {
   box-shadow: 0 0 0 2px var(--leaf);
@@ -726,11 +750,14 @@
   color: #b3261e;
   border: 2px solid var(--o);
 }
-@keyframes spy-glow {
+@keyframes spy-glow-out {
   50% {
-    box-shadow:
-      0 0 0 4px rgba(45, 181, 99, 0.22),
-      0 0 20px rgba(45, 181, 99, 0.65);
+    opacity: 0;
+  }
+}
+@keyframes spy-glow-in {
+  50% {
+    opacity: 1;
   }
 }
 @keyframes spy-pop {
@@ -739,7 +766,8 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .spy-chip.talking,
+  .spy-chip.talking::before,
+  .spy-chip.talking::after,
   .spy-chip.talking .spy-vo {
     animation: none;
   }

@@ -18,7 +18,7 @@ import {
   secondsLeft,
   sfx,
   TableHeader,
-  useNow,
+  useCountdown,
   useRulesNotice,
   useTableConnection,
 } from '../kit';
@@ -128,8 +128,8 @@ export function MakrukTable(props: GameTableProps) {
       setTimeout(() => setSays((s) => ({ ...s, [seat]: '' })), 2600);
     };
   });
-  const now = useNow();
   const view = conn.view.value;
+  const now = useCountdown(view?.deadline);
   useRulesNotice(view?.rules, view?.next, makrukLines);
 
   const boardKey = view ? `${view.round}|${view.moves.length}|${view.phase}|${view.count?.kind ?? ''}` : '';
@@ -259,7 +259,6 @@ export function MakrukTable(props: GameTableProps) {
         mine={i === you}
         turn={playing && view?.turn === i}
         deadline={view?.deadline ?? null}
-        now={now}
         say={says[i]}
         chip={<Sprite src={chipOf(side)} scale={3} />}
         meta={
