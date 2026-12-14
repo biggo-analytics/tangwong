@@ -224,6 +224,8 @@ test('poses: decorate mode, E picks up the piece beside me, I walk with it, E pu
   // The panel can paint before the effect that enables the E key. Its first tile appears after that effect.
   await expect(a.locator('aside.decor .decor-tile').first()).toBeVisible();
   await expect(cv).toHaveAttribute('data-carry', '');
+  // (the panel turns the decorate keys on in an effect, a frame after it shows: an E pressed before that does nothing)
+  await expect(cv).toHaveAttribute('data-decor-mode', '1');
 
   // E: the lift frames, then I carry it; the other person sees me carrying it
   await a.keyboard.press('KeyE');

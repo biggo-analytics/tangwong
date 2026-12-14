@@ -838,6 +838,8 @@ export class World {
   private mustPaint = false;
   /** Frames that were due but not painted under that view: the camera glides a step per painted frame, and makes these up. */
   private coverSkips = 0;
+  /** When the full pose sheets nobody poses with were last let go (see A.lzTrim). */
+  private trimAt = 0;
   /** The canvas's place on the page, read once per painted frame (every test hook and floating bar uses it). */
   private box: DOMRect | null = null;
   /** The last value written to each test hook (data-* on the canvas), so one that did not change costs a lookup, not a DOM read. */
@@ -3591,6 +3593,8 @@ export class World {
 
   setDecorMode(on: boolean) {
     this.decorMode = on;
+    // test hook: the keys decorate (E picks up, R turns, F flips) once the panel's effect has switched this on
+    this.hook('decorMode', on ? '1' : '0');
     if (!on) {
       this.carryCancel();
       this.cancelMove();
@@ -4689,6 +4693,10 @@ export class World {
   /** One step of the world: `dt` seconds for walking (never more than 50 ms at once), `ms` the time that really went by, for the doors. */
   private update(dt: number, ms: number, now: number) {
     const me = this.self;
+    if (now - this.trimAt > 15_000) {
+      this.trimAt = now;
+      A.lzTrim(now);
+    }
     // an activity lasts while you stay put (and keep lying down, for sleep)
     if (this.activity.value) {
       const at = this.activityAt;

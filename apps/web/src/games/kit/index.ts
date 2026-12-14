@@ -7,6 +7,7 @@ import * as A from '../../art/art.js';
 import { BOT_PIDS, ensurePerson, pidOf } from '../../world/people';
 
 export { api, errorText } from '../../lib/api';
+export { useCountdown } from '../../lib/countdown';
 export type { HouseSession } from '../../lib/house';
 export { me, toast } from '../../lib/store';
 export { GameConnection } from '../../lib/table';
@@ -17,6 +18,7 @@ export { Mult, NumField, Seg, Stepper } from './form';
 export { secondsLeft, useNow, useRulesNotice, useTableConnection } from './hooks';
 export { TableChatPanel } from './TableChat';
 export { TableHeader } from './TableHeader';
+export { TurnRing } from './TurnRing';
 export { type ClientGame, defineClientGame, type GameTableProps, type RulesFormProps, type TableVoice } from './types';
 
 /** Sound effects made in the browser with Web Audio (card, chip, flip, win, lose, splat …). */

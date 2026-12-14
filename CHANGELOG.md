@@ -11,8 +11,6 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 - Four house themes with owner previews, live updates and a separate day/night preference for each visitor.
 - Optional Cloudflare Realtime SFU for large house calls and meetings, with direct audio fallback ([ADR 0024](docs/adr/0024-realtime-sfu.md)).
 - Local nine-browser WebRTC, mobile reconnect and [load tests](docs/load-test.en.md), plus a [physical phone test plan](docs/mobile-qa.en.md).
-
-- Sign-in with Facebook, Discord, Microsoft and GitHub, next to LINE and Google. Each provider is offered only when its id and secret are set, and is asked only for a user id and a display name ([ADR 0021](docs/adr/0021-more-sign-in-providers.md)).
 - `NOTICE.md`, which states what the MIT licence covers and what it does not (the LimeZu pixel art and the icons built from it, among others).
 - A CI step that fails when an image file is committed, with an allowlist in `.github/allowed-images.txt`.
 - Code coverage with minimum thresholds for the worker (istanbul), `packages/protocol` and the web app (V8), in addition to the game packages.
@@ -60,8 +58,24 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 
 ### Added
 
-- Open **สมาชิก → สมุดประจำบ้านของฉัน** to see a private timeline, five participation levels and eight badges for each house. Members can choose one earned badge to display beside their name ([ADR 0026](docs/adr/0026-house-journal.md)).
+- Open **สมาชิก → สมุดประจำบ้านของฉัน** to see a private timeline, five participation levels and eight badges for each house. Members can choose one earned badge to display beside their name ([#23](https://github.com/biggo-analytics/tangwong/pull/23), [ADR 0026](docs/adr/0026-house-journal.md)).
 - Thank one friend per house each day. Participation counts once per Bangkok calendar day, starting with this update. Days away never lower a level. The 100-day badge uses the original date you joined the house.
+- Added a contributor guide covering development commands, the architecture and the release process ([#18](https://github.com/biggo-analytics/tangwong/pull/18)).
+
+### Changed
+
+- Game tables and draw & guess now update the countdown once per second. Turn rings update 20 times per second, and the หาสายลับ speaking indicator fades between two static glows to reduce repaints.
+- The browser releases each idle character's 2.3 MB pose sheet after three minutes and rebuilds it on demand.
+
+### Fixed
+
+- The turn ring used to empty halfway through a turn because each redraw reset its duration. It now tracks the full turn and reaches zero with the countdown.
+
+## 2026-12-13
+
+### Added
+
+- Enabled Google, GitHub, Microsoft and LINE sign-in on the live site. Guest access remains available. The sign-in screen shows configured providers only. Facebook and Discord support exists in the code and remains disabled in production ([ADR 0021](docs/adr/0021-more-sign-in-providers.md)).
 
 ## 2026-12-10
 

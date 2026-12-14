@@ -29,8 +29,9 @@ import {
   storeGet,
   storeSet,
   TableHeader,
+  TurnRing,
   toast,
-  useNow,
+  useCountdown,
   useRulesNotice,
   useTableConnection,
 } from '../kit';
@@ -161,9 +162,8 @@ export function DummyTable(props: GameTableProps) {
   const [botSeat, setBotSeat] = useState<number | null>(null);
   const [says, setSays] = useState<Record<number, string>>({});
   const [logOpen, setLogOpen] = useState(false);
-  const now = useNow(500);
-
   const view: DummyView | null = conn.view.value;
+  const now = useCountdown(view?.deadline);
   const you = view?.you ?? null;
   const playing = view?.phase === 'play';
   // the house can set a table to people only (the table refuses bots then too); the header says so
@@ -479,9 +479,7 @@ export function DummyTable(props: GameTableProps) {
         <div class="bubble" style={{ '--bg-p': people[pid]?.bg ?? '#5B6BD0' }}>
           <Portrait pid={pid} />
           {x.bot && <span class="role bot">{BOT_LABEL[x.bot]}</span>}
-          <svg class="ring" viewBox="0 0 64 64" preserveAspectRatio="none" aria-hidden="true">
-            <rect x="2" y="2" width="60" height="60" rx="14" pathLength={100} />
-          </svg>
+          <TurnRing deadline={view.deadline} on={turn} />
         </div>
         {x.bot && !playing && (
           <button
@@ -508,10 +506,9 @@ export function DummyTable(props: GameTableProps) {
         </div>
       </div>
     );
-    const dur = `${Math.max(0, (view.deadline ?? now) - now)}ms`;
     if (isMe)
       return (
-        <div class={`seat d-self${turn ? ' turn' : ''}`} key={i} data-s={i} style={{ '--dur': dur }}>
+        <div class={`seat d-self${turn ? ' turn' : ''}`} key={i} data-s={i}>
           {who}
           <div class="d-selfmain">
             <div class="d-bar">
@@ -615,7 +612,7 @@ export function DummyTable(props: GameTableProps) {
         class={`seat d-seat ${pos.place === 'me' ? 'bottom' : pos.place}${turn ? ' turn' : ''}`}
         key={i}
         data-s={i}
-        style={{ left: `${pos.left}%`, top: `${pos.top}%`, '--dur': dur }}
+        style={{ left: `${pos.left}%`, top: `${pos.top}%` }}
       >
         {who}
         {playing && (

@@ -9,7 +9,7 @@ import {
   secondsLeft,
   sfx,
   TableHeader,
-  useNow,
+  useCountdown,
   useRulesNotice,
   useTableConnection,
 } from '../kit';
@@ -39,8 +39,8 @@ export function XoTable(props: GameTableProps) {
       setTimeout(() => setSays((s) => ({ ...s, [seat]: '' })), 2600);
     };
   });
-  const now = useNow();
   const view = conn.view.value;
+  const now = useCountdown(view?.deadline);
   useRulesNotice(view?.rules, view?.next, xoLines);
 
   // a sound for every mark, and a fanfare and a banner when a game ends
@@ -106,7 +106,6 @@ export function XoTable(props: GameTableProps) {
         mine={i === you}
         turn={playing && view?.turn === i}
         deadline={view?.deadline ?? null}
-        now={now}
         say={says[i]}
         chip={<Sprite src={CHIPS[i]!} scale={3} />}
         meta={
