@@ -77,9 +77,11 @@ test('react, pin, save, forward, mark unread and delete with two people', async 
   await expect(chatB.locator('.pinbar')).toContainText('ประชุมพรุ่งนี้');
   await expect(chatB.locator('.pinbar')).toContainText('ปักหมุด 1 รายการ');
   await msg(b, 'ประชุมพรุ่งนี้').click({ button: 'right' });
+  await expect(menu).toBeVisible();
   await expect(b.getByRole('button', { name: 'ปักหมุดไว้ในห้อง' })).toHaveCount(0);
   await expect(b.getByRole('button', { name: 'เลิกปักหมุด' })).toHaveCount(0);
   await b.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
 
   // save (B only) and see it in the บันทึกไว้ row, then jump back
   await msg(b, 'ประชุมพรุ่งนี้').click({ button: 'right' });

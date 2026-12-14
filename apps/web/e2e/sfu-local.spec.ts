@@ -123,7 +123,9 @@ if (process.env.TW_LOCAL_SFU === '1')
       await camera.click();
       await expect(call(other).locator('.vgrid video')).toHaveCount(0);
       await full();
-      await call(owner).getByRole('button', { name: 'แชร์จอ' }).click();
+      const share = call(owner).getByRole('button', { name: 'แชร์จอ', exact: true });
+      await expect(share).toHaveAttribute('aria-pressed', 'false');
+      await share.click();
       await expect
         .poll(
           () =>
@@ -134,7 +136,10 @@ if (process.env.TW_LOCAL_SFU === '1')
         )
         .toBe(true);
       await full();
-      await call(owner).getByRole('button', { name: 'หยุดแชร์' }).click();
+      await expect(share).toHaveAttribute('aria-pressed', 'true');
+      await expect(share).toContainText('หยุดแชร์');
+      await share.click();
+      await expect(share).toHaveAttribute('aria-pressed', 'false');
       await expect(call(other).locator('.stage video')).toHaveCount(0);
       await full();
       expect(service.errors).toEqual([]);

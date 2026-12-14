@@ -75,6 +75,7 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 ### Fixed
 
 - The turn ring used to empty halfway through a turn because each redraw reset its duration. It now tracks the full turn and reaches zero with the countdown.
+- Pressing Escape as soon as a chat message menu opens now closes it reliably.
 - Drawing on a shared screen no longer blocks the call controls. WebKit uses the visible viewport when the browser resizes.
 
 ## 2026-12-13

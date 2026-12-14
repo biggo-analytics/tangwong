@@ -1,6 +1,6 @@
 import type { Pin, QuotedMsg, Reactions } from '@tangwong/protocol';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { plain } from '../lib/markdown';
 import { storeGet, storeSet } from '../lib/util';
 import { EMOJI_CATS, pushRecent, QUICK, searchEmoji } from './emoji-data';
@@ -56,7 +56,8 @@ function Float(props: {
   cls: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  // Escape must work from the first frame the menu is visible.
+  useLayoutEffect(() => {
     const down = (e: Event) => {
       if (!box.current?.contains(e.target as Node)) props.onClose();
     };
