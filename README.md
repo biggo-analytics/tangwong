@@ -187,25 +187,25 @@ anywhere in the house, and the people at one table hear each other wherever they
 
 Versions are the ones pinned in the `package.json` files on 2026-12-10.
 
-| Layer                      | Technology                                                                                                       | Why                                                                             |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Language                   | TypeScript 7.0 (`strict`, `noUncheckedIndexedAccess`)                                                            | One language for server, client and game rules                                  |
-| Monorepo                   | pnpm 10.17 workspaces and Turborepo 2.11                                                                         | Game rules and protocol are shared by server and client                         |
-| Lint and format            | Biome 2.6                                                                                                        | One fast tool for lint, format and accessibility rules                          |
-| Runtime                    | Cloudflare Workers (Wrangler 4)                                                                                  | Runs close to users, with a generous free tier                                  |
-| HTTP API                   | Hono 4.13                                                                                                        | Small, typed, standard middleware                                               |
-| State and real time        | Durable Objects with SQLite storage, WebSocket Hibernation and alarms                                            | One authoritative object per house, table and bank. Idle objects cost nothing   |
-| Validation                 | Valibot 1.6                                                                                                      | Small schemas used on both sides                                                |
-| Authentication             | HMAC-SHA256 signed cookies (Web Crypto), signed invite tokens, optional OpenID Connect                           | No passwords and no user database                                               |
-| Voice, video and screen    | WebRTC peer-to-peer mesh, signalling through the house Durable Object, Cloudflare STUN, optional Cloudflare TURN | No media server for small groups                                                |
-| Front end                  | Vite 8.4, Preact 11.3 and @preact/signals 2.11                                                                   | Small bundle (CI budget: 450 KiB gzip for app JS and CSS)                       |
-| World rendering            | Canvas 2D: licensed LimeZu sprites and atlases, plus sprites drawn in code                                       | Pixel-exact drawing; the licensed images stay outside the repository            |
-| Sound                      | Web Audio, synthesised in code                                                                                   | No audio files                                                                  |
-| PWA                        | Web App Manifest and a service worker                                                                            | Installable, fast start, offline page                                           |
-| Unit and integration tests | Vitest 5.1, fast-check 4.11, `@cloudflare/vitest-plugin` 1.10 (runs inside `workerd`), happy-dom 21              | Durable Objects, WebSockets and the ledger are tested in the production runtime |
-| End-to-end tests           | Playwright 1.65 on Google Chrome and WebKit, with a fake camera and microphone                                   | Two real browser users, including a real WebRTC connection                      |
-| CI/CD                      | GitHub Actions                                                                                                   | check, then e2e in four shards, then deploy and smoke test                      |
-| Observability              | Workers Logs with structured JSON logs                                                                           | Errors are visible in the Cloudflare dashboard                                  |
+| Layer                      | Technology                                                                                                | Why                                                                             |
+| -------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Language                   | TypeScript 7.0 (`strict`, `noUncheckedIndexedAccess`)                                                     | One language for server, client and game rules                                  |
+| Monorepo                   | pnpm 10.17 workspaces and Turborepo 2.11                                                                  | Game rules and protocol are shared by server and client                         |
+| Lint and format            | Biome 2.6                                                                                                 | One fast tool for lint, format and accessibility rules                          |
+| Runtime                    | Cloudflare Workers (Wrangler 4)                                                                           | Runs close to users, with a generous free tier                                  |
+| HTTP API                   | Hono 4.13                                                                                                 | Small, typed, standard middleware                                               |
+| State and real time        | Durable Objects with SQLite storage, WebSocket Hibernation and alarms                                     | One authoritative object per house, table and bank. Idle objects cost nothing   |
+| Validation                 | Valibot 1.6                                                                                               | Small schemas used on both sides                                                |
+| Authentication             | HMAC-SHA256 signed cookies (Web Crypto), signed invite tokens, optional OpenID Connect                    | No passwords and no user database                                               |
+| Voice, video and screen    | WebRTC mesh, signalling through the house Durable Object, Cloudflare STUN, optional TURN and Realtime SFU | No media server for small groups                                                |
+| Front end                  | Vite 8.4, Preact 11.3 and @preact/signals 2.11                                                            | Small bundle (CI budget: 450 KiB gzip for app JS and CSS)                       |
+| World rendering            | Canvas 2D: licensed LimeZu sprites and atlases, plus sprites drawn in code                                | Pixel-exact drawing; the licensed images stay outside the repository            |
+| Sound                      | Web Audio, synthesised in code                                                                            | No audio files                                                                  |
+| PWA                        | Web App Manifest and a service worker                                                                     | Installable, fast start, offline page                                           |
+| Unit and integration tests | Vitest 5.1, fast-check 4.11, `@cloudflare/vitest-plugin` 1.10 (runs inside `workerd`), happy-dom 21       | Durable Objects, WebSockets and the ledger are tested in the production runtime |
+| End-to-end tests           | Playwright 1.65 on Google Chrome and WebKit, with a fake camera and microphone                            | Two real browser users, including a real WebRTC connection                      |
+| CI/CD                      | GitHub Actions                                                                                            | check, then e2e in four shards, then deploy and smoke test                      |
+| Observability              | Workers Logs with structured JSON logs                                                                    | Errors are visible in the Cloudflare dashboard                                  |
 
 More detail is in [`docs/design/tech-stack.md`](docs/design/tech-stack.md) (Thai).
 
@@ -218,7 +218,7 @@ flowchart LR
   subgraph Browser[PWA in the browser]
     UI[Preact UI + Canvas world]
     SW[Service worker]
-    RTC[WebRTC mesh]
+    RTC[WebRTC mesh / optional SFU]
   end
   UI -- HTTPS JSON + signed cookie --> W[Worker / Hono<br/>auth, origin check, rate limit]
   UI -- WebSocket: JSON + binary movement --> SP[SpaceDO<br/>one per house]
@@ -228,6 +228,7 @@ flowchart LR
   TB -- RPC tableUpdate --> SP
   RTC <-. signalling via SpaceDO .-> SP
   RTC <== audio / video / screen, P2P via STUN/TURN ==> RTC
+  RTC <== large calls ==> SFU[Cloudflare Realtime SFU]
   W -- static assets + _headers --> UI
 ```
 
@@ -241,7 +242,7 @@ flowchart LR
 | **FileDO** (`file-do.ts`)                               | Files shared in one house, stored in 1 MB chunks in SQLite with a quota (no R2 bucket)                                                                                                                                         |
 | **AccountDO** (`account-do.ts`)                         | Site-wide directory of sign-in identities (stored as HMACs), linked profiles, and one-time LINE group link codes                                                                                                               |
 | **DirectoryDO** (`directory-do.ts`)                     | Site-wide list of houses for the operator tools, and the daily YouTube search quota                                                                                                                                            |
-| **Web client** (`apps/web`)                             | Preact UI, canvas engine, WebSocket clients, media and WebRTC mesh, PWA shell                                                                                                                                                  |
+| **Web client** (`apps/web`)                             | Preact UI, canvas engine, WebSocket clients, media and WebRTC mesh and SFU, PWA shell                                                                                                                                          |
 | **Game packages** (`packages/game-*`, `packages/games`) | Pure, deterministic game modules, bots, the registry and draw & guess                                                                                                                                                          |
 | **`@tangwong/meeting`**                                 | The meeting room logic: standup runner, updates, agenda, action items, raised hands (pure)                                                                                                                                     |
 | **`@tangwong/protocol`**                                | Versioned Valibot message schemas, the binary movement format, and the house layout model                                                                                                                                      |
@@ -268,7 +269,7 @@ apps/
     src/art/              Sprites drawn in code, map data, catalogues (decor.json, rooms.json, chars.json); the
                           licensed images are copied here by `pnpm art`
     src/world/            Canvas engine: movement, collision, camera, rooms and doors, seats, hearing
-    src/lib/              API client, store, house and table connections, media, WebRTC mesh, push
+    src/lib/              API client, store, house and table connections, media, WebRTC mesh and SFU, push
     src/ui/               Screens: home, house, chat, call, meeting room, board, schedule, league, members, privacy
     src/games/            One screen per game, plus a shared kit for tables and boards
     public/               Manifest, service worker, _headers (CSP and security headers), offline page
@@ -430,6 +431,7 @@ locally or from `wrangler secret put` in production. Secrets are optional unless
 | `ALLOWED_ORIGINS`                                    | var                  | Extra origins allowed to call the API, comma-separated. The Worker's own origin is always allowed |
 | `APP_NAME`                                           | var                  | Display name of the app (default `ตั้งวง`)                                                          |
 | `TURN_KEY_ID`, `TURN_KEY_API_TOKEN`                  | secret               | Cloudflare Realtime TURN, for strict networks                                                     |
+| `SFU_APP_ID`, `SFU_APP_SECRET`                       | secret               | Optional Cloudflare Realtime SFU for large calls                                                  |
 | `ADMIN_TOKEN`                                        | secret               | Enables `/api/admin` and `pnpm admin` (at least 32 characters)                                    |
 | `PRIVACY_CONTACT`                                    | secret               | E-mail address or `https://` link for personal-data requests, shown on `/privacy`                 |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`           | secret               | "Continue with Google"                                                                            |
@@ -539,21 +541,19 @@ This is a summary. The full model and the reporting process are in [`SECURITY.md
 - **CSRF and cross-site WebSocket hijacking.** The `Origin` header is checked on every state-changing request and
   every WebSocket upgrade. Request bodies must be `application/json` and at most 8 KB, except file uploads
   (`application/octet-stream`, up to 10 MB) and the LINE webhook (up to 64 KB).
-- **Input.** Every message is validated with a versioned Valibot schema and size-limited (4 KB for tables, 16 KB for
-  the house). Control characters are rejected.
+- **Input.** Every message is validated with a versioned Valibot schema and size-limited (4 KiB for tables, 16 KiB for the house, up to 256 KiB for authorized SFU negotiation). Control characters are rejected.
 - **Rate limits.** 20 house messages per second (80 for WebRTC signalling), 20 table messages per second, movement at
   most 10 Hz, and 30 API writes per minute per user and bucket.
 - **Headers.** A strict Content Security Policy with `script-src 'self'` and no inline scripts. The only outside
   sources are the Cloudflare Web Analytics beacon, the YouTube player and thumbnails for house music, and Google Fonts.
   `frame-ancestors 'none'`, `nosniff`, `Referrer-Policy`, COOP and a `Permissions-Policy` complete the set
   ([`apps/web/public/_headers`](apps/web/public/_headers)). API responses are `no-store`.
-- **Media privacy.** WebRTC is encrypted end to end (DTLS-SRTP) between peers. Turning the microphone or camera off
-  stops the track. Nothing is recorded.
+- **Media privacy.** Direct connections encrypt media between peers. SFU calls encrypt each leg between the browser and Cloudflare. The app does not record media. Muting disables the microphone track and turning off the camera stops capture.
 - **Shared files.** Members only. Only raster images render inline; everything else, SVG and HTML included, is a
   download with a sandboxing CSP, `nosniff` and a same-origin resource policy.
 - **Optional sign-in.** OpenID Connect with PKCE, state and nonce. Identities are stored as HMACs, and redirects go only
   to same-site paths.
-- **Supply chain.** `main` accepts changes only through pull requests, which need a code owner's approval and green
+- **Supply chain.** `main` accepts changes only through pull requests, which normally need a code owner's approval and green
   checks. Pull requests from forks get no secrets. Third-party actions are pinned to commits. Production files carry
   a signed build provenance attestation (`gh attestation verify <file> --repo biggo-analytics/tangwong`).
 
@@ -589,7 +589,7 @@ These values come from the code on 2026-12-10. The source is named so you can ch
 | Movement relay radius                            | 640 px                                                                                                                                  | `INTEREST_RADIUS` in `space-do.ts`                                       |
 | Near-chat radius                                 | 160 px                                                                                                                                  | `NEAR_RADIUS` in `space-do.ts`                                           |
 | Voice circle                                     | 24 to 240 px per person (default 112)                                                                                                   | `ring` in the `state` message, `packages/protocol/src/index.ts`          |
-| Voice and video links per person                 | 8 (screen sharers first, then the nearest). Larger calls need an SFU                                                                    | `MAX_MEDIA_LINKS` in `apps/web/src/world/engine.ts`                      |
+| Voice and video links per person                 | Mesh prioritizes 8 peers. Optional SFU from 9 participants, up to 49 incoming microphones, 8 cameras and 4 screens                      | `MAX_MEDIA_LINKS` in `apps/web/src/world/engine.ts`                      |
 | Talk group                                       | 8 people, pending invites included                                                                                                      | `MAX_GROUP` in `packages/protocol/src/index.ts`                          |
 | Meeting room                                     | 8 chairs; agenda and action items 40 each; whiteboard 1,500 strokes; written updates kept 14 days; last 10 standup summaries            | `packages/meeting/src/index.ts`                                          |
 | Shared files                                     | 10 MB per file; 9.5 GB per house (shown as 10 GB). Files are kept until deleted, and a full house refuses new uploads with `quota_full` | `MAX_FILE_BYTES`, `HOUSE_FILE_QUOTA` in `packages/protocol/src/index.ts` |
@@ -643,9 +643,10 @@ Status on 2026-12-10. Details are in [`docs/plan/ROADMAP.md`](docs/plan/ROADMAP.
 - [x] Chip loans and Web Push notifications
 - [x] Voice per room, talk groups, a voice changer, playing a table game from anywhere
 - [x] Sign-in with Facebook, Discord, Microsoft and GitHub
-- [ ] SFU (Cloudflare Realtime) for calls larger than about 8 people
-- [ ] House themes
-- [ ] Load testing and checks on real phones and across home networks
+- [x] Optional [Cloudflare Realtime SFU](docs/adr/0024-realtime-sfu.md) in house calls and meetings from 9 participants
+- [x] Four shared house themes. The owner can preview and apply a theme under Members → House settings. Each member keeps their own day or night setting and custom rooms keep their finishes.
+- [x] [Local load tests](docs/load-test.en.md) and [mobile and network simulations](docs/mobile-qa.en.md)
+- [ ] Validate with a live Realtime SFU application, physical phones and independent networks
 
 ---
 

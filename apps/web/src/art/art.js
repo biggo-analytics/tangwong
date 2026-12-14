@@ -23,6 +23,7 @@ import meetVendingUrl from './rooms/meeting-vending.png';
 import meetCoolerUrl from './rooms/meeting-cooler.png';
 import meetChairBackUrl from './rooms/meeting-chair-back.png';
 import roomsCat from './rooms.json';
+import { FINISHES } from './themes';
 import hPillarUrl from './house/pillar.png';
 import hStairsUrl from './house/stairs.png';
 import hTvUrl from './house/tv.png';
@@ -311,8 +312,8 @@ let M=null;
 const MAP={ver:'',fused:false,meet:true,hammock:true,gap:null,under:[380,190,80,60],spawn:{x:344,y:386},whisperDoor:[528,300,6,22],meetDoor:[732,224,4,44]};
 /** Lawn in the LimeZu manner: flat green, loose groups of small "v" tufts, and oval clumps of upright blades. */
 // LimeZu-like lawn: flat base, tall dark grass patches with blade-tip edges and upright blades, yellow-green sprigs at their edges
-const GR={base:'#3D8C4F',dark:'#2F7947',blade:'#246844',edge:'#1F7F43',light:'#479B56',spark:'#8EBB46',spark2:'#56AD3C'};
-function grassPatch(R,rnd,cx,cy,rx,ry,x0,y0,w,h){
+export let finish=FINISHES.classic;
+function grassPatch(R,rnd,cx,cy,rx,ry,x0,y0,w,h,GR){
   for(let x=cx-rx;x<=cx+rx;x++){const t=1-((x-cx)/rx)**2;if(t<=0||x<x0||x>=x0+w)continue;const hh=ry*Math.sqrt(t);
     const top=Math.max(y0,Math.round(cy-hh-(((x>>1)*7919+cx)%4))),bot=Math.min(y0+h,Math.round(cy+hh-(((x>>1)*104729+cy)%3)));
     if(bot>top)R(x,top,1,bot-top,GR.dark)}
@@ -320,19 +321,20 @@ function grassPatch(R,rnd,cx,cy,rx,ry,x0,y0,w,h){
     if(1-((x-cx)/rx)**2-((y-cy)/ry)**2<.15||x<x0||x>=x0+w||y<y0||y>=y0+h)continue;
     if(rnd()<.85)R(x,y,1,3+(rnd()*4|0),GR.blade);else R(x,y,1,2,GR.base)}
 }
-function grass(R,rnd,x0,y0,w,h){
+function grass(R,rnd,x0,y0,w,h,GR=finish.grass){
   R(x0,y0,w,h,GR.base);
   const tuft=(x,y,c)=>{R(x,y,1,2,c);R(x+2,y,1,2,c);R(x+1,y+1,1,1,c)};
   for(let i=0;i<w*h/260;i++)tuft(x0+rnd()*w|0,y0+rnd()*h|0,rnd()<.7?GR.dark:GR.light);
   const ps=[];
   for(let i=0;i<w*h/2560;i++){const p=[x0+rnd()*w|0,y0+rnd()*h|0,8+(rnd()*14|0),6+(rnd()*8|0)];ps.push(p);
-    grassPatch(R,rnd,p[0],p[1],p[2],p[3],x0,y0,w,h);
-    grassPatch(R,rnd,p[0]+(rnd()*14|0)-7,p[1]+(rnd()*8|0)-4,p[2]*.7|0,p[3]*.8|0,x0,y0,w,h)}
+    grassPatch(R,rnd,p[0],p[1],p[2],p[3],x0,y0,w,h,GR);
+    grassPatch(R,rnd,p[0]+(rnd()*14|0)-7,p[1]+(rnd()*8|0)-4,p[2]*.7|0,p[3]*.8|0,x0,y0,w,h,GR)}
   for(const [cx,cy,rx,ry] of ps)for(let k=0;k<2;k++){const a=rnd()*Math.PI*2,x=cx+Math.cos(a)*rx*.8|0,y=cy+Math.sin(a)*ry*.8|0;
     R(x,y,1,2,GR.spark);R(x-1,y+1,1,1,GR.spark);R(x+1,y+1,1,1,GR.spark2);R(x,y+2,1,2,GR.dark)}
 }
 /** A dirt path whose grass edges hang over it as blades. */
 function dirtPath(R,rnd,x0,y0,w,h){
+  const GR=finish.grass;
   R(x0,y0,w,h,'#C17F4F');
   for(let i=0;i<w*h/14;i++)R(x0+(rnd()*w|0),y0+(rnd()*h|0),1,1,rnd()<.5?'#AB6C47':'#CF9160');
   for(let y=y0;y<y0+h;y+=2){const a=rnd()*3|0,b=rnd()*3|0;
@@ -362,7 +364,7 @@ function leafBush(R,x,y,seed,fruit){
    the old flat drawings below are used, and the map is redrawn once they are in. The pieces the packs do not have (mats,
    cot, hammock, screens) are drawn from their own files. The house's loose furniture (kitchen, bikes, clothes line, wall
    things, stools, whisper chairs) is not here: every house has it as ordinary decor pieces (packages/protocol/src/legacy.ts). */
-const HOUSE_LZ=true,HOUSE_FLOOR='cream',HOUSE_WALL='wood';
+const HOUSE_LZ=true;
 const hImg=src=>{const i=new Image();i.src=src;return i};
 const ROOMS_IMG=hImg(roomsCat.atlas);
 const HI={pillar:hImg(hPillarUrl),stairs:hImg(hStairsUrl),tv:hImg(hTvUrl),tvcab:hImg(hTvCabUrl),board:hImg(hBoardUrl),
@@ -375,25 +377,25 @@ const HI={pillar:hImg(hPillarUrl),stairs:hImg(hStairsUrl),tv:hImg(hTvUrl),tvcab:
 const hOk=i=>i.complete&&i.naturalWidth>0;
 const houseReady=()=>HOUSE_LZ&&hOk(ROOMS_IMG)&&Object.values(HI).every(hOk);
 function houseFloor(g){
-  const f=roomsCat.floors.find(x=>x.id===HOUSE_FLOOR)||roomsCat.floors[0];
+  const f=finish.floor;
   for(let ty=FY0/16;ty<FY1/16;ty++)for(let tx=FX0/16;tx<FX1/16;tx++)
     g.drawImage(ROOMS_IMG,f.x+16,f.y+(ty===FY0/16?0:16),16,16,tx*16,ty*16,16,16);
 }
 /** The back wall: the builder's 2-tile north wall face, end pieces at both ends, its foot on the floor's top edge. */
 function houseWall(g){
-  const w=roomsCat.walls.find(x=>x.id===HOUSE_WALL)||roomsCat.walls[0],F=M.fused;
+  const w=finish.wall,F=M.fused;
   // a fused building has its back wall's corners (one tile left and right of the floor) too
   const t0=FX0/16-(F?1:0),t1=FX1/16+(F?1:0);
   // an entrance (v2): no wall over the gap, the floor runs on up to the map's top edge (a fused building: only through the wall), and the wall ends on both sides of it
-  const [g0,g1]=M.gap?M.gap.map(v=>v/16):[-9,-9],f=roomsCat.floors.find(x=>x.id===HOUSE_FLOOR)||roomsCat.floors[0];
+  const [g0,g1]=M.gap?M.gap.map(v=>v/16):[-9,-9],f=finish.floor;
   for(let tx=t0;tx<t1;tx++){
     if(tx>=g0&&tx<g1){for(let ty=F?FY0/16-2:0;ty<=FY0/16;ty++)g.drawImage(ROOMS_IMG,f.x+16,f.y+16,16,16,tx*16,ty*16,16,16);continue}
     g.drawImage(ROOMS_IMG,w.x+(tx===t0||tx===g1?0:tx===t1-1||tx===g0-1?32:16),w.y,16,32,tx*16,FY0-32,16,32);
   }
 }
-/** A fused building's left, right and bottom walls (tiles of the builder's wood wall, as a room's own walls). */
+/** A fused building's left, right and bottom walls (tiles of the same wall as the back). */
 function houseShell(g){
-  const w=roomsCat.walls.find(x=>x.id===HOUSE_WALL)||roomsCat.walls[0],t0=FX0/16-1,t1=FX1/16,y1=FY1/16;
+  const w=finish.wall,t0=FX0/16-1,t1=FX1/16,y1=FY1/16;
   for(let ty=FY0/16;ty<y1;ty++)for(const tx of [t0,t1])g.drawImage(ROOMS_IMG,w.x+64,w.y,16,16,tx*16,ty*16,16,16);
   for(let tx=t0;tx<=t1;tx++)g.drawImage(ROOMS_IMG,w.x+(tx===t0?0:tx===t1?32:16),w.y+32,16,16,tx*16,y1*16,16,16);
 }
@@ -489,17 +491,25 @@ const oldProp=(cv,x,base,extra)=>(g,t)=>{const c=typeof cv==='function'?cv(t):cv
 const drawLz=(im,x,base)=>(g)=>g.drawImage(im,x,base-im.naturalHeight+1);
 let TVX=0; // how far left of v1 the TV corner stands
 let tvT=0;
+/* What the TV's idle screen is drawn from at time t: the scan line's row, each dot's x, then the white dot's offsets (the old TV has 4 rows
+   of dots on a 24 x 15 screen, the LimeZu one 3 on 25 x 11). The same numbers give the same picture, so the map's idle loop repaints the
+   screen only when tvKey changes (the scan line moves a row every 70 ms) instead of on every frame. */
+const tvPic=(t,old)=>{const x=(old?515:514)+TVX,k=t/900,n=old?4:3,o=[(t/70|0)%(old?15:11)];
+  for(let i=0;i<n;i++)o.push(x+3+((i*5+Math.sin(k+i)*3+30)%(old?9:8))|0,x+13+((i*4+Math.cos(k*1.2+i)*3+30)%8)|0);
+  o.push(Math.round(Math.sin(k*1.7)*7),Math.round(Math.cos(k*1.3)*(old?4:3)));return o};
+/** Changes exactly when the TV's idle screen does; null while it shows a shared screen (a moving picture). */
+const tvKey=t=>TV.on&&TV.cv?null:tvPic(t,!HR).join();
 const makeOldTv=()=>oldProp(TVCAB,496+TVX,86,(g,t)=>{const R=rectFn(g),x=515+TVX,y=47;if(TV.on&&TV.cv){g.imageSmoothingEnabled=true;g.drawImage(TV.cv,x,y,24,15);g.imageSmoothingEnabled=false;R(x,y+((t/70|0)%15),24,1,'rgba(255,255,255,.14)');return}R(x,y,24,15,'#2F7D46');for(let i=0;i<4;i++)R(x+i*6,y,3,15,'#358A4E');R(x+12,y,1,15,'#E8F0E8');R(x,y,24,1,'#E8F0E8');R(x,y+14,24,1,'#E8F0E8');
-  const k=t/900;for(let i=0;i<4;i++){R(x+3+((i*5+Math.sin(k+i)*3+30)%9)|0,y+2+i*3,1,2,'#E04848');R(x+13+((i*4+Math.cos(k*1.2+i)*3+30)%8)|0,y+3+i*3,1,2,'#3E6FE0')}
-  R(x+10+Math.round(Math.sin(k*1.7)*7),y+7+Math.round(Math.cos(k*1.3)*4),1,1,'#FFFFFF');R(x,y+((t/70|0)%15),24,1,'rgba(255,255,255,.14)')});
+  const q=tvPic(t,true);for(let i=0;i<4;i++){R(q[1+2*i],y+2+i*3,1,2,'#E04848');R(q[2+2*i],y+3+i*3,1,2,'#3E6FE0')}
+  R(x+10+q[9],y+7+q[10],1,1,'#FFFFFF');R(x,y+q[0],24,1,'rgba(255,255,255,.14)')});
 // LimeZu TV on two low wooden cabinets; the screen (25 x 11 inside the TV's frame) shows the shared screen
 const lzTv=(g,t)=>{
   const R=rectFn(g);g.drawImage(HI.tvcab,495+TVX,66);g.drawImage(HI.tvcab,527+TVX,66);g.drawImage(HI.tv,512+TVX,49);
   const x=514+TVX,y=52,w=25,h=11;
   if(TV.on&&TV.cv){g.imageSmoothingEnabled=true;g.drawImage(TV.cv,x,y,w,h);g.imageSmoothingEnabled=false;R(x,y+((t/70|0)%h),w,1,'rgba(255,255,255,.14)');return}
-  R(x,y,w,h,'#1E2A22');const k=t/900;
-  for(let i=0;i<3;i++){R(x+3+((i*5+Math.sin(k+i)*3+30)%8)|0,y+1+i*3,1,2,'#E04848');R(x+13+((i*4+Math.cos(k*1.2+i)*3+30)%8)|0,y+2+i*3,1,2,'#3E6FE0')}
-  R(x+10+Math.round(Math.sin(k*1.7)*7),y+4+Math.round(Math.cos(k*1.3)*3),1,1,'#FFFFFF');R(x,y+((t/70|0)%h),w,1,'rgba(255,255,255,.14)');
+  R(x,y,w,h,'#1E2A22');const q=tvPic(t,false);
+  for(let i=0;i<3;i++){R(q[1+2*i],y+1+i*3,1,2,'#E04848');R(q[2+2*i],y+2+i*3,1,2,'#3E6FE0')}
+  R(x+10+q[7],y+4+q[8],1,1,'#FFFFFF');R(x,y+q[0],w,1,'rgba(255,255,255,.14)');
 };
 // the meeting room picture goes onto the static map once loaded (v1 only); its furniture sorts with people
 const MEET_PROPS=[];
@@ -628,6 +638,11 @@ function fillProps(){
 }
 /** The static map, drawn again (its size follows the current map; resizing the canvas clears it). */
 function paintStatic(){STATIC.width=WW;STATIC.height=WH;STATIC.getContext('2d').drawImage(buildStatic(),0,0);meetPaint()}
+/** Change just the cached picture. The map's geometry, props and collision lists stay in place. */
+export function useTheme(theme){
+  if(finish===FINISHES[theme])return false;
+  finish=FINISHES[theme];paintStatic();return true;
+}
 /** Make this map version the current one ('v1' for anything else): the first house's map of the house you are in. Safe to call again. */
 function useMap(ver,fuse){
   const v=MAPS[ver]?ver:'v1',fused=!!fuse&&v==='v2';
@@ -683,4 +698,4 @@ function setPerson(pid,name,c){const prev=PEOPLE[pid];const p={name,skin:c.skin,
   const same=prev&&prev.skin===p.skin&&prev.hair===p.hair&&prev.hairStyle===p.hairStyle&&prev.shirt===p.shirt&&prev.pattern===p.pattern;
   PEOPLE[pid]=p;if(!same){for(const k of [...spriteCache.keys()])if(k.startsWith(pid+'|'))spriteCache.delete(k);delete porCache[pid]}return p}
 export {INK,STROKE,BM,svgRows,icon,SV,SUIT_SVG,mk,rectFn,grass,disc,outline,sprite2,mulberry32,PEOPLE,sprite,spriteAnim,setPersonLz,lzReady,lzKey,lzFull,onLz,porSrc,portrait,DOG,setPerson,shade,hashStr,
-  TV,TVX,WW,WH,FX0,FY0,FX1,FY1,MAP,useMap,STATIC,PROPS,SOLIDS,ZONES,GAME_AREAS,UNDER,YARD,LABELS,BULBS,LIGHTS,PROMPTS,SFX,Radio,MEET_SEATS,MEET_EXIT,SPOTS};
+  TV,TVX,tvKey,tvPic,WW,WH,FX0,FY0,FX1,FY1,MAP,useMap,STATIC,PROPS,SOLIDS,ZONES,GAME_AREAS,UNDER,YARD,LABELS,BULBS,LIGHTS,PROMPTS,SFX,Radio,MEET_SEATS,MEET_EXIT,SPOTS};

@@ -215,6 +215,35 @@ describe('LocalMedia: the microphone', () => {
     expect(m.level.value).toBe(0);
   });
 
+  it('says "loud" only when a voice starts or stops, however the level moves meanwhile', async () => {
+    devices();
+    const m = new LocalMedia();
+    await m.setMic(true);
+    let told = 0;
+    const stop = m.loud.subscribe(() => told++);
+    expect(m.loud.value).toBe(false);
+    expect(told).toBe(1); // (subscribing tells the value once)
+    // quiet room noise, under the line: nothing to tell
+    for (const s of [128 + 2, 128 + 4, 128 + 3]) {
+      sample = s;
+      vi.advanceTimersByTime(120);
+    }
+    expect(m.loud.value).toBe(false);
+    expect(told).toBe(1);
+    // a voice, its level different at every look: told once
+    for (const s of [128 + 20, 128 + 40, 128 + 9, 128 + 60]) {
+      sample = s;
+      vi.advanceTimersByTime(120);
+      expect(m.loud.value).toBe(true);
+    }
+    expect(told).toBe(2);
+    sample = 128;
+    vi.advanceTimersByTime(120);
+    expect(m.loud.value).toBe(false);
+    expect(told).toBe(3);
+    stop();
+  });
+
   it('remembers push-to-talk', () => {
     new LocalMedia().setPushToTalk(true);
     expect(new LocalMedia().pushToTalk.value).toBe(true);

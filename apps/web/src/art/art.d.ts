@@ -1,3 +1,6 @@
+import type { HouseTheme } from '@tangwong/protocol';
+import type { FINISHES } from './themes';
+
 export type Dir = 'down' | 'up' | 'left' | 'right';
 export type Rect = [number, number, number, number];
 export interface Person {
@@ -72,6 +75,8 @@ export function mk(w: number, h: number): HTMLCanvasElement;
 /** fillRect shorthand: (x, y, w, h, colour). */
 export function rectFn(g: CanvasRenderingContext2D): (x: number, y: number, w: number, h: number, c: string) => void;
 export function mulberry32(seed: number): () => number;
+export const finish: (typeof FINISHES)[HouseTheme];
+export function useTheme(theme: HouseTheme): boolean;
 /** The lawn pattern of the first house's map, painted into a rectangle (map px) with its own random stream. */
 export function grass(
   R: (x: number, y: number, w: number, h: number, c: string) => void,
@@ -80,6 +85,7 @@ export function grass(
   y: number,
   w: number,
   h: number,
+  palette?: typeof finish.grass,
 ): void;
 export const PEOPLE: Record<string, Person>;
 export function sprite(pid: string, dir: Dir, frame: number, sit: boolean): HTMLCanvasElement;
@@ -112,6 +118,10 @@ export function setPerson(
 export function shade(hex: string, k: number): string;
 export function hashStr(s: string): number;
 export const TV: { on: boolean; cv: HTMLCanvasElement | HTMLVideoElement | null };
+/** A string that changes exactly when the TV's idle screen does (now: the frame time); null while it shows a moving picture. */
+export function tvKey(now: number): string | null;
+/** The numbers the TV's idle screen is drawn from at a time (the old TV, or the LimeZu one): the scan row, the dots' x, the white dot's offsets. */
+export function tvPic(now: number, old: boolean): number[];
 /** How far left of the first house the TV corner stands (live: changes with the map version). */
 export const TVX: number;
 export const WW: number;

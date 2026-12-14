@@ -80,6 +80,14 @@ describe('api calls', () => {
     [() => api.unlink('l1'), 'POST', '/api/me/links/l1/delete', {}, { ok: true, left: 1 }, { ok: true, left: 1 }],
     [() => api.about(), 'GET', '/api/about', undefined, { app: 'x', contact: null }, { app: 'x', contact: null }],
     [() => api.createHouse('บ้าน'), 'POST', '/api/houses', { name: 'บ้าน' }, { house: { id: 'h' } }, { id: 'h' }],
+    [
+      () => api.setHouseTheme('h', 'coast'),
+      'PATCH',
+      '/api/houses/h/theme',
+      { theme: 'coast' },
+      { ok: true },
+      { ok: true },
+    ],
     [() => api.join('h', 'inv'), 'POST', '/api/houses/h/join', { invite: 'inv' }, { house: { id: 'h' } }, { id: 'h' }],
     [
       () => api.invite('h'),

@@ -1,4 +1,4 @@
-import { signal } from '@preact/signals';
+import { computed, signal } from '@preact/signals';
 import { toast } from './store';
 import { storeGet, storeSet } from './util';
 import { asFx, buildFx, type FxGraph, type VoiceFx } from './voicefx';
@@ -36,6 +36,11 @@ export class LocalMedia {
   readonly camStream = signal<MediaStream | null>(null);
   readonly screenStream = signal<MediaStream | null>(null);
   readonly level = signal(0);
+  /**
+   * My mic hears a voice right now (the green ring, "กำลังพูด"). Screens read this and not `level`: the level changes with
+   * every look at the mic (eight a second), this only when the voice starts or stops, so they are drawn again only then.
+   */
+  readonly loud = computed(() => this.level.value > 0.08);
   readonly micDevice = signal<string>(storeGet('tw-mic', ''));
   readonly camDevice = signal<string>(storeGet('tw-cam', ''));
   readonly noiseSuppression = signal<boolean>(storeGet('tw-ns', true));

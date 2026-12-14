@@ -41,7 +41,7 @@ function PipBar({ house, media, mesh, houseName, self, onBack }: Props) {
       pid: ensurePerson(self.uid, self.name, self.look),
       name: `${self.name} (คุณ)`,
       mic: on,
-      talking: on && media.level.value > 0.08,
+      talking: on && media.loud.value,
     },
     ...house.roster.value.map((e) => ({
       key: String(e.sid),

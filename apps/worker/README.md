@@ -28,6 +28,7 @@ How the parts fit together is described in [`docs/design/architecture.en.md`](..
 | `src/wipe.ts`               | Erasing a Durable Object's storage when its house is deleted                                                                  |
 | `src/push.ts`               | Web Push (RFC 8291 and RFC 8292) with WebCrypto                                                                               |
 | `src/line.ts`               | LINE Messaging API: webhook signature, reply and push                                                                         |
+| `src/sfu.ts`                | Realtime SFU sessions, per-room subscriptions and track cleanup for large calls                                               |
 | `src/ice.ts`                | STUN and TURN servers for WebRTC                                                                                              |
 | `src/youtube.ts`            | Song titles (oEmbed) and song search (YouTube Data API v3)                                                                    |
 | `src/env.d.ts`              | Types of the optional secrets                                                                                                 |

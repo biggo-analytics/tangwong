@@ -173,25 +173,25 @@
 
 เวอร์ชันในตารางเป็นเวอร์ชันที่ระบุในไฟล์ `package.json` ณ วันที่ 2026-12-10
 
-| ชั้น                             | เทคโนโลยี                                                                                                                 | เหตุผล                                                                    |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
-| ภาษา                           | TypeScript 7.0 (`strict`, `noUncheckedIndexedAccess`)                                                                    | ใช้ภาษาเดียวทั้ง server, client และกติกาเกม                                   |
-| Monorepo                       | pnpm 10.17 workspaces และ Turborepo 2.11                                                                                 | server และ client ใช้กติกาเกมและ protocol ชุดเดียวกัน                         |
-| Lint และ format                | Biome 2.6                                                                                                                | เครื่องมือเดียวที่เร็ว ครอบคลุม lint, format และกฎด้านการเข้าถึง                    |
-| Runtime                        | Cloudflare Workers (Wrangler 4)                                                                                          | ทำงานใกล้ผู้ใช้และมี free tier เพียงพอ                                         |
-| HTTP API                       | Hono 4.13                                                                                                                | เล็ก มี type และมี middleware มาตรฐาน                                       |
-| State และ real time            | Durable Objects ที่เก็บข้อมูลด้วย SQLite, WebSocket Hibernation และ alarm                                                      | หนึ่ง object ต่อบ้าน ต่อโต๊ะ และต่อคลังชิป object ที่ว่างไม่มีค่าใช้จ่าย                  |
-| Validation                     | Valibot 1.6                                                                                                              | schema ขนาดเล็กที่ใช้ได้ทั้งสองฝั่ง                                               |
-| การยืนยันตัวตน                    | คุกกี้ที่ลงลายเซ็นด้วย HMAC-SHA256 (Web Crypto), invite token ที่ลงลายเซ็น และ OpenID Connect (ไม่บังคับ)                             | ไม่มีรหัสผ่านและไม่มีฐานข้อมูลผู้ใช้                                                |
-| เสียง วิดีโอ และหน้าจอ             | WebRTC แบบ peer-to-peer mesh, signalling ผ่าน Durable Object ของบ้าน, STUN ของ Cloudflare และ TURN ของ Cloudflare (ไม่บังคับ) | ไม่ต้องมี media server สำหรับกลุ่มเล็ก                                          |
-| Front end                      | Vite 8.4, Preact 11.3 และ @preact/signals 2.11                                                                           | bundle เล็ก (CI กำหนดงบ JS และ CSS ของแอปไว้ที่ 450 KiB หลัง gzip)            |
-| การวาดโลก                      | Canvas 2D: sprite และ atlas ของ LimeZu ที่มีสัญญาอนุญาต ร่วมกับ sprite ที่วาดด้วยโค้ด                                               | วาดพิกเซลได้ตรงทุกจุด และภาพที่มีสัญญาอนุญาตอยู่นอก repository                      |
-| เสียง                           | Web Audio สังเคราะห์ด้วยโค้ด                                                                                                 | ไม่มีไฟล์เสียง                                                               |
-| PWA                            | Web App Manifest และ service worker                                                                                      | ติดตั้งได้ เปิดเร็ว และมีหน้าออฟไลน์                                              |
-| Unit test และ integration test | Vitest 5.1, fast-check 4.11, `@cloudflare/vitest-plugin` 1.10 (รันใน `workerd`) และ happy-dom 21                          | ทดสอบ Durable Objects, WebSocket และ ledger ใน runtime เดียวกับ production |
-| End-to-end test                | Playwright 1.65 บน Google Chrome และ WebKit พร้อมกล้องและไมโครโฟนจำลอง                                                     | ผู้ใช้สองคนบนเบราว์เซอร์จริง รวมการเชื่อมต่อ WebRTC จริง                           |
-| CI/CD                          | GitHub Actions                                                                                                           | check แล้ว e2e สี่ shard แล้ว deploy และ smoke test                          |
-| Observability                  | Workers Logs พร้อม log แบบ JSON                                                                                           | ดูข้อผิดพลาดได้ใน dashboard ของ Cloudflare                                   |
+| ชั้น                             | เทคโนโลยี                                                                                              | เหตุผล                                                                    |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| ภาษา                           | TypeScript 7.0 (`strict`, `noUncheckedIndexedAccess`)                                                 | ใช้ภาษาเดียวทั้ง server, client และกติกาเกม                                   |
+| Monorepo                       | pnpm 10.17 workspaces และ Turborepo 2.11                                                              | server และ client ใช้กติกาเกมและ protocol ชุดเดียวกัน                         |
+| Lint และ format                | Biome 2.6                                                                                             | เครื่องมือเดียวที่เร็ว ครอบคลุม lint, format และกฎด้านการเข้าถึง                    |
+| Runtime                        | Cloudflare Workers (Wrangler 4)                                                                       | ทำงานใกล้ผู้ใช้และมี free tier เพียงพอ                                         |
+| HTTP API                       | Hono 4.13                                                                                             | เล็ก มี type และมี middleware มาตรฐาน                                       |
+| State และ real time            | Durable Objects ที่เก็บข้อมูลด้วย SQLite, WebSocket Hibernation และ alarm                                   | หนึ่ง object ต่อบ้าน ต่อโต๊ะ และต่อคลังชิป object ที่ว่างไม่มีค่าใช้จ่าย                  |
+| Validation                     | Valibot 1.6                                                                                           | schema ขนาดเล็กที่ใช้ได้ทั้งสองฝั่ง                                               |
+| การยืนยันตัวตน                    | คุกกี้ที่ลงลายเซ็นด้วย HMAC-SHA256 (Web Crypto), invite token ที่ลงลายเซ็น และ OpenID Connect (ไม่บังคับ)          | ไม่มีรหัสผ่านและไม่มีฐานข้อมูลผู้ใช้                                                |
+| เสียง วิดีโอ และหน้าจอ             | WebRTC mesh, signalling ผ่าน Durable Object ของบ้าน, STUN ของ Cloudflare และตัวเลือก TURN กับ Realtime SFU | ไม่ต้องมี media server สำหรับกลุ่มเล็ก                                          |
+| Front end                      | Vite 8.4, Preact 11.3 และ @preact/signals 2.11                                                        | bundle เล็ก (CI กำหนดงบ JS และ CSS ของแอปไว้ที่ 450 KiB หลัง gzip)            |
+| การวาดโลก                      | Canvas 2D: sprite และ atlas ของ LimeZu ที่มีสัญญาอนุญาต ร่วมกับ sprite ที่วาดด้วยโค้ด                            | วาดพิกเซลได้ตรงทุกจุด และภาพที่มีสัญญาอนุญาตอยู่นอก repository                      |
+| เสียง                           | Web Audio สังเคราะห์ด้วยโค้ด                                                                              | ไม่มีไฟล์เสียง                                                               |
+| PWA                            | Web App Manifest และ service worker                                                                   | ติดตั้งได้ เปิดเร็ว และมีหน้าออฟไลน์                                              |
+| Unit test และ integration test | Vitest 5.1, fast-check 4.11, `@cloudflare/vitest-plugin` 1.10 (รันใน `workerd`) และ happy-dom 21       | ทดสอบ Durable Objects, WebSocket และ ledger ใน runtime เดียวกับ production |
+| End-to-end test                | Playwright 1.65 บน Google Chrome และ WebKit พร้อมกล้องและไมโครโฟนจำลอง                                  | ผู้ใช้สองคนบนเบราว์เซอร์จริง รวมการเชื่อมต่อ WebRTC จริง                           |
+| CI/CD                          | GitHub Actions                                                                                        | check แล้ว e2e สี่ shard แล้ว deploy และ smoke test                          |
+| Observability                  | Workers Logs พร้อม log แบบ JSON                                                                        | ดูข้อผิดพลาดได้ใน dashboard ของ Cloudflare                                   |
 
 รายละเอียดเพิ่มเติมอยู่ใน [`docs/design/tech-stack.md`](docs/design/tech-stack.md)
 
@@ -204,7 +204,7 @@ flowchart LR
   subgraph Browser[PWA in the browser]
     UI[Preact UI + Canvas world]
     SW[Service worker]
-    RTC[WebRTC mesh]
+    RTC[WebRTC mesh / optional SFU]
   end
   UI -- HTTPS JSON + signed cookie --> W[Worker / Hono<br/>auth, origin check, rate limit]
   UI -- WebSocket: JSON + binary movement --> SP[SpaceDO<br/>one per house]
@@ -214,6 +214,7 @@ flowchart LR
   TB -- RPC tableUpdate --> SP
   RTC <-. signalling via SpaceDO .-> SP
   RTC <== audio / video / screen, P2P via STUN/TURN ==> RTC
+  RTC <== large calls ==> SFU[Cloudflare Realtime SFU]
   W -- static assets + _headers --> UI
 ```
 
@@ -227,7 +228,7 @@ flowchart LR
 | **FileDO** (`file-do.ts`)                           | ไฟล์ที่แชร์ในบ้านหนึ่งหลัง เก็บเป็นชิ้นละ 1 MB ใน SQLite และมีโควตา (ไม่ใช้ R2 bucket)                                                                                                                   |
 | **AccountDO** (`account-do.ts`)                     | ทะเบียนกลางของตัวตนจากการเข้าสู่ระบบ (เก็บเป็น HMAC), โปรไฟล์ที่ผูกไว้ และรหัสผูกกลุ่ม LINE แบบใช้ครั้งเดียว                                                                                                  |
 | **DirectoryDO** (`directory-do.ts`)                 | รายชื่อบ้านทั้งหมดสำหรับเครื่องมือผู้ดูแลระบบ และโควตาการค้นหา YouTube รายวัน                                                                                                                           |
-| **Web client** (`apps/web`)                         | Preact UI, canvas engine, WebSocket client, สื่อและ WebRTC mesh และโครงของ PWA                                                                                                              |
+| **Web client** (`apps/web`)                         | Preact UI, canvas engine, WebSocket client, สื่อ WebRTC mesh และ SFU และโครงของ PWA                                                                                                         |
 | **แพ็กเกจเกม** (`packages/game-*`, `packages/games`) | โมดูลเกมแบบ pure และ deterministic, บอท, ทะเบียนเกม และวาดทายคำ                                                                                                                             |
 | **`@tangwong/meeting`**                             | ตรรกะของห้องประชุม: ตัวช่วยดำเนิน standup, อัปเดต, วาระ, งานที่ต้องทำ และการยกมือ (pure)                                                                                                            |
 | **`@tangwong/protocol`**                            | schema ข้อความแบบ Valibot ที่มีเวอร์ชัน, รูปแบบ binary ของการเดิน และโมเดลผังบ้าน                                                                                                                   |
@@ -253,7 +254,7 @@ apps/
     src/art/              Sprites drawn in code, map data, catalogues (decor.json, rooms.json, chars.json); the
                           licensed images are copied here by `pnpm art`
     src/world/            Canvas engine: movement, collision, camera, rooms and doors, seats, hearing
-    src/lib/              API client, store, house and table connections, media, WebRTC mesh, push
+    src/lib/              API client, store, house and table connections, media, WebRTC mesh and SFU, push
     src/ui/               Screens: home, house, chat, call, meeting room, board, schedule, league, members, privacy
     src/games/            One screen per game, plus a shared kit for tables and boards
     public/               Manifest, service worker, _headers (CSP and security headers), offline page
@@ -414,6 +415,7 @@ Worker อ่านตัวแปรทั่วไปจาก `apps/worker/wr
 | `ALLOWED_ORIGINS`                                    | var               | origin เพิ่มเติมที่เรียก API ได้ คั่นด้วยจุลภาค origin ของ Worker เองได้รับอนุญาตเสมอ |
 | `APP_NAME`                                           | var               | ชื่อแอปที่แสดง (ค่าเริ่มต้น `ตั้งวง`)                                             |
 | `TURN_KEY_ID`, `TURN_KEY_API_TOKEN`                  | secret            | TURN ของ Cloudflare Realtime สำหรับเครือข่ายที่เข้มงวด                        |
+| `SFU_APP_ID`, `SFU_APP_SECRET`                       | secret            | Cloudflare Realtime SFU สำหรับคอลใหญ่ (ไม่บังคับ)                            |
 | `ADMIN_TOKEN`                                        | secret            | เปิด `/api/admin` และ `pnpm admin` (อย่างน้อย 32 อักขระ)                    |
 | `PRIVACY_CONTACT`                                    | secret            | อีเมลหรือลิงก์ `https://` สำหรับคำขอเรื่องข้อมูลส่วนบุคคล แสดงที่ `/privacy`         |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`           | secret            | ปุ่ม "Continue with Google"                                               |
@@ -520,21 +522,19 @@ pnpm run deploy        # ไม่ใช่ `pnpm deploy` ซึ่งเป็�
 - **CSRF และการขโมย WebSocket ข้ามเว็บ** ตรวจ header `Origin` ในทุกคำขอที่เปลี่ยนสถานะและทุกการ upgrade เป็น WebSocket
   body ของคำขอต้องเป็น `application/json` และไม่เกิน 8 KB ยกเว้นการอัปโหลดไฟล์ (`application/octet-stream` ไม่เกิน
   10 MB) และ webhook ของ LINE (ไม่เกิน 64 KB)
-- **ข้อมูลขาเข้า** ทุกข้อความผ่านการตรวจด้วย schema ของ Valibot ที่มีเวอร์ชันและจำกัดขนาด (4 KB สำหรับโต๊ะ และ 16 KB
-  สำหรับบ้าน) และปฏิเสธอักขระควบคุม
+- **ข้อมูลขาเข้า** ทุกข้อความผ่านการตรวจด้วย schema ของ Valibot ที่มีเวอร์ชันและจำกัดขนาด (โต๊ะ 4 KiB บ้าน 16 KiB การเจรจา SFU ในคอลที่ได้รับอนุญาตสูงสุด 256 KiB) และปฏิเสธอักขระควบคุม
 - **จำกัดอัตรา** ข้อความในบ้าน 20 ข้อความต่อวินาที (80 สำหรับ signalling ของ WebRTC) ข้อความในโต๊ะ 20 ข้อความต่อวินาที
   การเดินไม่เกิน 10 Hz และการเขียนผ่าน API 30 ครั้งต่อนาทีต่อผู้ใช้และต่อกลุ่มคำสั่ง
 - **Header** Content Security Policy แบบเข้มงวดด้วย `script-src 'self'` และไม่มี inline script แหล่งภายนอกมีเพียง beacon
   ของ Cloudflare Web Analytics, player และภาพตัวอย่างของ YouTube สำหรับเพลงในบ้าน และ Google Fonts นอกจากนี้มี
   `frame-ancestors 'none'`, `nosniff`, `Referrer-Policy`, COOP และ `Permissions-Policy`
   ([`apps/web/public/_headers`](apps/web/public/_headers)) และคำตอบของ API เป็น `no-store`
-- **ความเป็นส่วนตัวของสื่อ** WebRTC เข้ารหัสแบบ end-to-end (DTLS-SRTP) ระหว่างเครื่อง การปิดไมโครโฟนหรือกล้องจะหยุด track
-  ทันที และระบบไม่บันทึกเสียงหรือภาพ
+- **ความเป็นส่วนตัวของสื่อ** การต่อตรงเข้ารหัสระหว่างเครื่อง ส่วน SFU เข้ารหัสแต่ละขาระหว่างเบราว์เซอร์กับ Cloudflare แอปไม่บันทึกเสียงหรือภาพ ปิดไมค์จะส่งความเงียบ ปิดกล้องจะหยุดถ่ายภาพ
 - **ไฟล์ที่แชร์** เข้าถึงได้เฉพาะสมาชิก แสดงในหน้าเว็บได้เฉพาะภาพแบบ raster ไฟล์อื่นทั้งหมดรวมถึง SVG และ HTML
   ส่งเป็นไฟล์ดาวน์โหลดพร้อม CSP แบบ sandbox, `nosniff` และนโยบาย resource แบบ same-origin
 - **การเข้าสู่ระบบ (ไม่บังคับ)** ใช้ OpenID Connect พร้อม PKCE, state และ nonce เก็บตัวตนเป็น HMAC และ redirect ไปได้เฉพาะ
   พาธในเว็บเดียวกัน
-- **ห่วงโซ่อุปทานของซอฟต์แวร์** `main` รับการเปลี่ยนแปลงผ่าน pull request เท่านั้น ซึ่งต้องได้รับอนุมัติจาก code owner
+- **ห่วงโซ่อุปทานของซอฟต์แวร์** `main` รับการเปลี่ยนแปลงผ่าน pull request เท่านั้น โดยปกติต้องได้รับอนุมัติจาก code owner
   และผ่านการตรวจทุกขั้น pull request จาก fork ไม่ได้รับ secret action ของบุคคลที่สามตรึงไว้ที่ commit
   และไฟล์บน production มี attestation ที่ลงลายเซ็นยืนยันที่มาของ build
   (`gh attestation verify <file> --repo biggo-analytics/tangwong`)
@@ -571,7 +571,7 @@ client ได้รับเฉพาะไพ่ในมือของตน�
 | รัศมีการส่งต่อการเดิน                 | 640 px                                                                                                       | `INTEREST_RADIUS` ใน `space-do.ts`                                       |
 | รัศมีแชทคนใกล้                      | 160 px                                                                                                       | `NEAR_RADIUS` ใน `space-do.ts`                                           |
 | วงเสียง                           | 24 ถึง 240 px ต่อคน (ค่าเริ่มต้น 112)                                                                              | `ring` ในข้อความ `state` ของ `packages/protocol/src/index.ts`             |
-| การเชื่อมต่อเสียงและวิดีโอต่อคน         | 8 (ผู้แชร์หน้าจอก่อน แล้วจึงเป็นคนที่อยู่ใกล้ที่สุด) คอลที่ใหญ่กว่านี้ต้องใช้ SFU                                                    | `MAX_MEDIA_LINKS` ใน `apps/web/src/world/engine.ts`                      |
+| การเชื่อมต่อเสียงและวิดีโอต่อคน         | mesh เลือก 8 คู่สายก่อน หากเปิด SFU คอลตั้งแต่ 9 คนรับได้สูงสุด 49 ไมค์ 8 กล้อง และ 4 จอแชร์                                | `MAX_MEDIA_LINKS` ใน `apps/web/src/world/engine.ts`                      |
 | กลุ่มคุย                            | 8 คน นับรวมคำเชิญที่ยังไม่ตอบ                                                                                      | `MAX_GROUP` ใน `packages/protocol/src/index.ts`                          |
 | ห้องประชุม                         | เก้าอี้ 8 ตัว วาระและงานที่ต้องทำอย่างละ 40 รายการ ไวท์บอร์ด 1,500 เส้น อัปเดตแบบเขียนเก็บ 14 วัน สรุป standup 10 ครั้งล่าสุด    | `packages/meeting/src/index.ts`                                          |
 | ไฟล์ที่แชร์                          | ไฟล์ละ 10 MB บ้านละ 9.5 GB (แสดงในแอปเป็น 10 GB) เก็บไว้จนกว่าจะถูกลบ และบ้านที่เต็มจะปฏิเสธการอัปโหลดใหม่ด้วย `quota_full` | `MAX_FILE_BYTES`, `HOUSE_FILE_QUOTA` ใน `packages/protocol/src/index.ts` |
@@ -625,9 +625,10 @@ client ได้รับเฉพาะไพ่ในมือของตน�
 - [x] การยืมชิป และการแจ้งเตือนผ่าน Web Push
 - [x] เสียงแยกตามห้อง กลุ่มคุย ตัวเปลี่ยนเสียง และการเล่นเกมบนโต๊ะจากทุกจุดในบ้าน
 - [x] การเข้าสู่ระบบด้วย Facebook, Discord, Microsoft และ GitHub
-- [ ] SFU (Cloudflare Realtime) สำหรับคอลที่มีมากกว่าประมาณ 8 คน
-- [ ] ธีมบ้าน
-- [ ] การทดสอบภาระงาน และการทดสอบบนโทรศัพท์จริงและข้ามเครือข่ายบ้าน
+- [x] [Cloudflare Realtime SFU](docs/adr/0024-realtime-sfu.md) สำหรับคอลทั้งบ้านและห้องประชุมตั้งแต่ 9 คน เมื่อเปิดใช้งาน
+- [x] ธีมบ้าน 4 แบบ เจ้าของดูตัวอย่างและเปลี่ยนได้ใน สมาชิก → ตั้งค่าบ้าน → ธีมบ้าน โดยโหมดกลางวันกลางคืนส่วนตัวและห้องที่สร้างเองยังคงเดิม
+- [x] [ทดสอบโหลดในเครื่อง](docs/load-test.md) และ [จำลองมือถือกับเครือข่ายล่าช้า](docs/mobile-qa.md)
+- [ ] ตรวจรับกับ Realtime SFU จริง มือถือจริง และเครือข่ายต่างบ้าน
 
 ---
 

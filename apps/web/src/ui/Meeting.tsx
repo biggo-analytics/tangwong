@@ -27,7 +27,7 @@ import { clock, storeGet, storeSet, until } from '../lib/util';
 import { EMOJI } from '../world/engine';
 import { ensurePerson } from '../world/people';
 import { type Pen, PenTools, useSketch } from './Board';
-import { Video } from './Call';
+import { CallRoute, Video } from './Call';
 import { ConfirmButton, Icon, Portrait } from './common';
 import { ShareView } from './ShareLazy';
 
@@ -149,7 +149,8 @@ export function MeetCard({
         </button>
       </div>
       <div class="prow-d">
-        {st ? 'กำลังสแตนด์อัป' : inside.length ? 'มีคนประชุม' : 'ว่าง'} · {inside.length}/{MEET_SEATS}
+        {st ? 'กำลังสแตนด์อัป' : inside.length ? 'มีคนประชุม' : 'ว่าง'} ·{' '}
+        {inside.length > MEET_SEATS ? `${inside.length} คน` : `${inside.length}/${MEET_SEATS}`}
       </div>
       {locked && (
         <p class="mc-lock" data-meet-locked="1" data-meet-zone={zone}>
@@ -234,6 +235,10 @@ export function MeetingRoom(props: {
   const meet = house.viewOf(house.meetAt.value);
   const [stage, setStage] = useState<Stage>('video');
   const [pinned, setPinned] = useState<number | null>(null);
+  useEffect(() => {
+    mesh.sfu.pin(pinned);
+    return () => mesh.sfu.pin(null);
+  }, [mesh, pinned]);
   const [screenOf, setScreenOf] = useState<number | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [reactions, setReactions] = useState<Reaction[]>([]);
@@ -291,7 +296,7 @@ export function MeetingRoom(props: {
     const pid = p ? ensurePerson(p.uid, p.name, p.look) : ensurePerson(self.uid, self.name, self.look);
     const cam = p ? (p.cam ? (remote.get(p.sid)?.cam ?? null) : null) : media.cam.value ? media.camStream.value : null;
     const mic = p ? p.mic : media.mic.value;
-    const talking = p ? speaking.has(p.sid) : media.mic.value && media.level.value > 0.08;
+    const talking = p ? speaking.has(p.sid) : media.mic.value && media.loud.value;
     const hand = hands.findIndex((h) => h.uid === uid);
     const onTurn = turn?.uid === uid;
     const r = p ? remote.get(p.sid) : null;
@@ -341,6 +346,7 @@ export function MeetingRoom(props: {
           <span>
             {meet?.locked && 'ล็อกอยู่ · '}
             {inRoom.length + 1} คนในห้อง · {mmss(secs)}
+            <CallRoute mesh={mesh} />
             {hands.length > 0 && ` · ยกมือ ${hands.length}`}
           </span>
         </div>
@@ -990,7 +996,7 @@ function StandupPanel(props: { house: HouseSession; meet: MeetView; inRoom: Peer
             </span>
           </div>
           <div class="su-bar">
-            <i style={{ width: `${pct}%` }} />
+            <i style={{ transform: `scaleX(${pct / 100})` }} />
           </div>
           {words ? <UpdateBody u={words} /> : <p class="muted">ยังไม่ได้เขียนอัปเดตไว้ ให้เล่าสด ๆ ได้เลย</p>}
           <div class="su-acts">

@@ -18,6 +18,9 @@
 - **จากไอเดียถึง production (From idea to production)**: [ไทย](workflow.th.md) · [English](workflow.en.md) ขั้นตอนตั้งแต่เปิด issue จนถึง deploy
 - **แนวปฏิบัติของชุมชน (Code of Conduct)**: [`CODE_OF_CONDUCT.md`](../CODE_OF_CONDUCT.md) (ไทย) ข้อตกลงเรื่องการปฏิบัติต่อกันและช่องทางแจ้งเหตุ
 - **การทดสอบ (Testing)**: [ไทย](testing.md) · [English](testing.en.md) unit test, coverage, e2e, smoke test และสิ่งที่ CI ตรวจ
+- **คอลใหญ่ (Realtime SFU)** [ADR 0024](adr/0024-realtime-sfu.md) · [ทดสอบในเครื่อง](testing.md) · [Local tests](testing.en.md)
+- **ทดสอบโหลด (Load testing)** [ไทย](load-test.md) · [English](load-test.en.md) จำลองผู้ใช้หลายบ้านบน Worker ในเครื่องและตรวจการรับส่งข้อมูล
+- **มือถือและเครือข่าย (Mobile and network testing)** [ไทย](mobile-qa.md) · [English](mobile-qa.en.md) แยกการจำลองออกจากการทดสอบด้วยเครื่องจริง
 - **การตั้งค่า (Configuration)**: [ไทย](configuration.md) · [English](configuration.en.md) ตัวแปร secret binding และ `.dev.vars` ทั้งหมด
 - **ภาพ pixel art (Pixel art)**: [ไทย](art.md) · [English](art.en.md) ที่มาของภาพ วิธีดึงภาพด้วย `pnpm art` และสิ่งที่คนนอกที่ไม่มีสิทธิ์เข้าถึงภาพ build ได้
 - **สถาปัตยกรรม (Architecture)**: [ไทย](design/architecture.md) · [English](design/architecture.en.md) ส่วนประกอบของระบบและการไหลของข้อมูล
@@ -26,6 +29,7 @@
 - **Worker (`apps/worker`)**: [`apps/worker/README.md`](../apps/worker/README.md) (อังกฤษ) API และ Durable Objects ฝั่ง server
 - **Protocol (`packages/protocol`)**: [`packages/protocol/README.md`](../packages/protocol/README.md) (อังกฤษ) schema ของข้อความระหว่าง client กับ server
 - **ห้องประชุม (`packages/meeting`)**: [`packages/meeting/README.md`](../packages/meeting/README.md) (ไทย) reducer ของห้องประชุม
+- **คำแนะนำสำหรับ Claude Code (Guidance for Claude Code)**: [`CLAUDE.md`](../CLAUDE.md) (อังกฤษ) คำสั่งที่ใช้บ่อย ภาพรวมสถาปัตยกรรม และกติกาของ repository ที่ AI coding agent ต้องทำตาม
 - **แบบฟอร์ม pull request และ issue (Templates)**: [PR template](../.github/PULL_REQUEST_TEMPLATE.md) และ [issue forms](../.github/ISSUE_TEMPLATE/) สิ่งที่ต้องกรอกเมื่อเปิด pull request หรือ issue
 
 ## ผู้เขียนเกม (Game authors)

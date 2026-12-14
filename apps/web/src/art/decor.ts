@@ -215,6 +215,15 @@ export function growStage(at: number | undefined, now: number): number {
   if (at === undefined || !Number.isFinite(at)) return GROW_STAGES;
   return 1 + Math.max(0, Math.min(GROW_STAGES - 1, Math.floor((now - at) / DAY_MS)));
 }
+/**
+ * Until when (on the growth clock) `decorAs(d, at)` keeps giving what it gives at `now`: the start of the piece's next
+ * stage, or Infinity for a full tree and for everything that does not grow. Lets the map keep what it worked out per piece.
+ */
+export function growsUntil(d: DecorItem, at: number | undefined, now: number): number {
+  if (!d.grow || d.sized) return Number.POSITIVE_INFINITY;
+  const stage = growStage(at, now);
+  return stage >= GROW_STAGES ? Number.POSITIVE_INFINITY : (at as number) + stage * DAY_MS;
+}
 declare global {
   interface Window {
     /** Test hook: milliseconds added to the clock that decides how far trees have grown. */
@@ -563,9 +572,10 @@ const stageCache = new Map<string, DecorItem>();
  * else is returned as is. `at` is when it was planted (left out = fully grown). Results are cached, so the same
  * stage gives the same object.
  */
-export function decorAs(d: DecorItem, at: number | undefined, now = decorNow()): DecorItem {
+export function decorAs(d: DecorItem, at: number | undefined, now?: number): DecorItem {
+  // (the clock is read only for a piece that grows: the map asks this for every piece on every frame)
   if (!d.grow || d.sized) return d;
-  const stage = growStage(at, now);
+  const stage = growStage(at, now ?? decorNow());
   const key = `${d.id}|${stage}`;
   let r = stageCache.get(key);
   if (!r) {
@@ -783,6 +793,20 @@ export function drawDecor(
   g.scale(-1, 1);
   g.drawImage(src, p.x + frame * p.w, p.y, p.w, p.h, 0, 0, p.w, p.h);
   g.restore();
+}
+
+/**
+ * Has the picture drawDecor draws this piece from loaded? A tree and a piece with a picture file of its own load theirs
+ * on first use, and drawDecor draws nothing until then (the same arguments decide which picture that is).
+ */
+export function decorLoaded(d: DecorItem, turn = 0, sw?: number, sh?: number): boolean {
+  if (d.boardSet) return true;
+  const im = d.grow
+    ? treeImage(d.grow, d.sized ? sizedStage(turn) : (d.stage ?? GROW_STAGES))
+    : d.stretch && sw && sh
+      ? null
+      : ownImage(d);
+  return !im || (im.complete && !!im.naturalWidth);
 }
 
 /** Which view of an animated piece shows at this time (0 for a piece that does not move). */

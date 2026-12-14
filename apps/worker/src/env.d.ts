@@ -12,6 +12,9 @@ interface Env {
   PRIVACY_CONTACT?: string;
   /** Cloudflare Realtime TURN key id. With the token below, voice/video also works behind strict NATs. */
   TURN_KEY_ID?: string;
+  /** Optional Realtime SFU application. Both settings are required. */
+  SFU_APP_ID?: string;
+  SFU_APP_SECRET?: string;
   TURN_KEY_API_TOKEN?: string;
   /** Google sign-in (OAuth client of type "Web application"). */
   GOOGLE_CLIENT_ID?: string;

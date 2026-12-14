@@ -2,6 +2,8 @@ import { signal } from '@preact/signals';
 import type { RtcSignal } from '@tangwong/protocol';
 import type { HouseSession } from './house';
 import type { LocalMedia } from './media';
+import { SfuClient, type SfuMedia } from './sfu';
+import { voiceStats } from './voice-stats';
 
 const DEFAULT_ICE: RTCIceServer[] = [{ urls: 'stun:stun.cloudflare.com:3478' }];
 /** Transceiver order is fixed by the offerer: 0 = mic, 1 = camera, 2 = screen. */
@@ -29,6 +31,7 @@ const stale = (link: Link, gen: number | undefined) => gen !== undefined && link
 const genOf = (link: Link) => (link.gen === undefined ? {} : { gen: link.gen });
 
 interface Link {
+  sfu?: SfuMedia;
   sid: number;
   pc: RTCPeerConnection;
   offerer: boolean;
@@ -40,6 +43,13 @@ interface Link {
   connectTimer?: ReturnType<typeof setTimeout>;
   /** Set while the link is down and a rebuild is waiting (see {@link Mesh.watchDown}). */
   downTimer?: ReturnType<typeof setTimeout>;
+  /** A read of the receiver's stats is under way (the next look waits for it), and the id of its inbound audio entry. */
+  reading?: boolean;
+  inboundId?: string;
+  /** Since when the house says their mic is off, when they were last looked at meanwhile, and whether sound came all the same. */
+  mutedAt?: number;
+  mutedLook?: number;
+  heardMuted?: boolean;
 }
 
 /** A peer stays "talking" this long after the last loud sample (voice comes in bursts; the ring should not blink). */
@@ -49,6 +59,14 @@ const LOUD_LEVEL = 0.03;
 /** How often incoming voice levels are looked at, and how often of those the (costly, synchronous) packet level too. */
 const LEVEL_POLL_MS = 100;
 const PACKET_LOOK_MS = 450;
+/**
+ * Someone whose mic is off sends silence, and a stats read ten times a second per such link is not free. Once the house
+ * has said "mic off" for MUTED_GRACE_MS (the end of their last words is still arriving until then) they are looked at
+ * only every MUTED_LOOK_MS. That look is kept because the house's word can be out of date (a mic turned on from the
+ * mini window while their tab is hidden reaches us late): sound heard then puts them back on the normal pace.
+ */
+const MUTED_GRACE_MS = 1500;
+const MUTED_LOOK_MS = 1000;
 
 export interface RemoteMedia {
   cam: MediaStream | null;
@@ -73,7 +91,15 @@ export class Mesh {
   private loudAt = new Map<number, number>();
   /** The receiver's total audio energy at the last look, to see what arrived since. */
   private energy = new Map<number, { at: number; value: number }>();
+  readonly sfu: SfuClient;
+  private forwarded = new Map<number, Link>();
   private links = new Map<number, Link>();
+  private *allLinks() {
+    yield* this.links.values();
+    yield* this.forwarded.values();
+  }
+  private lastForwardedPoll = 0;
+  private pollingForwarded = false;
   private allowed = new Set<number>();
   private hiSent = new Map<number, number>();
   private rebuiltAt = new Map<number, number>();
@@ -94,14 +120,24 @@ export class Mesh {
   ) {
     // One signal at a time, in order. Handled side by side, two answers in a row both passed the "is our offer
     // out?" check before either was applied, and the second threw "Called in wrong state: stable".
+    this.sfu = new SfuClient(
+      house,
+      media,
+      () => this.iceServers,
+      (sid, streams) => this.receive(sid, streams),
+    );
     house.onRtc = (from, data) => {
       this.signals = this.signals.then(() => this.onSignal(from, data)).catch((e) => console.warn('rtc signal', e));
     };
     house.onLeave = (sid) => {
       this.drop(sid, false);
+      this.receive(sid, null);
       this.attempts.delete(sid);
     };
-    media.onTracks = () => this.syncTracks();
+    media.onTracks = () => {
+      this.syncTracks();
+      this.sfu.refresh();
+    };
     this.host = document.createElement('div');
     this.host.className = 'rtc-audio';
     this.host.hidden = true;
@@ -121,9 +157,9 @@ export class Mesh {
    * Both are put right here, quietly.
    */
   heal() {
-    for (const l of this.links.values()) {
+    for (const l of this.allLinks()) {
       if (l.audio.srcObject && l.audio.paused) void l.audio.play().catch(() => undefined);
-      this.syncLink(l);
+      if (!l.sfu) this.syncLink(l);
     }
   }
 
@@ -133,6 +169,7 @@ export class Mesh {
       sid: number;
       state: string;
       ice: string;
+      path: string;
       bytes: number;
       energy: number;
       paused: boolean;
@@ -142,25 +179,18 @@ export class Mesh {
     }[]
   > {
     const out = [];
-    for (const l of this.links.values()) {
-      let bytes = 0;
-      let energy = 0;
-      try {
-        const rx = l.pc.getTransceivers()[0]?.receiver;
-        (await rx?.getStats())?.forEach((r) => {
-          if (r.type === 'inbound-rtp') {
-            if (typeof r.bytesReceived === 'number') bytes = r.bytesReceived;
-            if (typeof r.totalAudioEnergy === 'number') energy = r.totalAudioEnergy;
-          }
-        });
-      } catch {
-        // stats are optional
-      }
-      const tr = l.pc.getTransceivers()[0]?.sender.track;
+    const stats = new Map<RTCPeerConnection, Awaited<ReturnType<typeof voiceStats>>>();
+    for (const l of this.allLinks()) {
+      const snapshot = stats.get(l.pc) ?? (await voiceStats(l.pc));
+      stats.set(l.pc, snapshot);
+      const mic = l.sfu ? l.sfu.mic?.transceiver : l.pc.getTransceivers()[0];
+      const { bytes, energy } = snapshot.audio(mic) ?? { bytes: 0, energy: 0 };
+      const tr = l.sfu ? this.media.micTrack : l.pc.getTransceivers()[0]?.sender.track;
       out.push({
         sid: l.sid,
-        state: l.pc.connectionState,
+        state: (l.sfu ? 'SFU ' : '') + l.pc.connectionState,
         ice: l.pc.iceConnectionState ?? '',
+        path: snapshot.path,
         bytes,
         energy: Math.round(energy * 1000) / 1000,
         paused: l.audio.paused,
@@ -188,7 +218,7 @@ export class Mesh {
   }
 
   setVolume(sid: number, v: number) {
-    const l = this.links.get(sid);
+    const l = this.links.get(sid) ?? this.forwarded.get(sid);
     if (l) l.audio.volume = Math.max(0, Math.min(1, v));
   }
 
@@ -210,15 +240,17 @@ export class Mesh {
   }
 
   private applyMute() {
-    for (const l of this.links.values()) l.audio.muted = this.muted && !this.talkers.has(l.sid);
+    for (const l of this.allLinks()) l.audio.muted = this.muted && !this.talkers.has(l.sid);
   }
 
   /** Autoplay may be blocked until the user interacts; call this from a click. */
   resumeAudio() {
-    for (const l of this.links.values()) void l.audio.play().catch(() => undefined);
+    for (const l of this.allLinks()) void l.audio.play().catch(() => undefined);
   }
 
   closeAll() {
+    this.house.onSfu = undefined;
+    this.sfu.stop();
     this.watchLevels(false);
     if (this.healTimer) clearInterval(this.healTimer);
     this.healTimer = null;
@@ -254,8 +286,26 @@ export class Mesh {
     const lookAtPacket = t - this.lastPacketLook >= PACKET_LOOK_MS;
     if (lookAtPacket) this.lastPacketLook = t;
     for (const l of this.links.values()) {
+      // someone whose mic is off is looked at rarely (see MUTED_LOOK_MS)
+      let rare = false;
+      if (this.house.peer?.(l.sid)?.mic === false) {
+        l.mutedAt ??= t;
+        rare = !l.heardMuted && t - l.mutedAt >= MUTED_GRACE_MS;
+        if (rare) {
+          if (t - (l.mutedLook ?? 0) < MUTED_LOOK_MS) continue;
+          l.mutedLook = t;
+        }
+      } else if (l.mutedAt !== undefined) {
+        // their mic is on again: what arrives from now on is compared with one look ago, as if no look had been left out
+        // (silence adds no energy, so the amount kept from the last rare look is still theirs)
+        const kept = this.energy.get(l.sid);
+        if (kept && !l.heardMuted) kept.at = Math.max(kept.at, t - LEVEL_POLL_MS);
+        l.mutedAt = undefined;
+        l.mutedLook = undefined;
+        l.heardMuted = false;
+      }
       const rx = l.pc.getTransceivers()[0]?.receiver;
-      if (lookAtPacket) {
+      if (lookAtPacket && !rare) {
         try {
           // RTP contributing sources carry the latest audio level (0..1) without a stats round trip
           const level = rx?.getSynchronizationSources?.()[0]?.audioLevel ?? 0;
@@ -264,34 +314,81 @@ export class Mesh {
           // not supported: no rings
         }
       }
-      void this.readEnergy(l, rx, t);
+      if (!l.reading) void this.readEnergy(l, rx, t, rare);
     }
+    if (this.forwarded.size && !this.pollingForwarded && t - this.lastForwardedPoll >= 300)
+      void this.forwardedLevels(t);
     this.publishSpeaking(t);
   }
 
-  /** Sound that arrived since the last look counts as loud (mean power above a level of {@link LOUD_LEVEL}). */
-  private async readEnergy(l: Link, rx: RTCRtpReceiver | undefined, t: number) {
-    if (!rx?.getStats) return;
+  /** One report for the entire receiver, independent of the number of participants. */
+  private async forwardedLevels(t: number) {
+    const first = this.forwarded.values().next().value;
+    if (!first) return;
+    this.lastForwardedPoll = t;
+    this.pollingForwarded = true;
     try {
-      let energy: number | undefined;
-      (await rx.getStats()).forEach((r) => {
-        if (r.type === 'inbound-rtp' && typeof r.totalAudioEnergy === 'number') energy = r.totalAudioEnergy;
+      const mids = new Map<string, number>();
+      for (const l of this.forwarded.values()) {
+        const mid = l.sfu?.mic?.transceiver.mid;
+        if (mid) mids.set(mid, l.sid);
+      }
+      if (!mids.size) return;
+      const stats = await first.pc.getStats();
+      stats.forEach((r) => {
+        if (r.type !== 'inbound-rtp' || r.kind !== 'audio') return;
+        const sid = mids.get(r.mid);
+        if (sid && this.forwarded.get(sid)?.pc === first.pc && r.audioLevel > LOUD_LEVEL) this.loudAt.set(sid, t);
       });
+      this.publishSpeaking(t);
+    } catch {
+      /* Stats can disappear when the room closes. */
+    } finally {
+      this.pollingForwarded = false;
+    }
+  }
+
+  /** Sound that arrived since the last look counts as loud (mean power above a level of {@link LOUD_LEVEL}). */
+  private async readEnergy(l: Link, rx: RTCRtpReceiver | undefined, t: number, rare = false) {
+    if (!rx?.getStats) return;
+    l.reading = true;
+    try {
+      const report = await rx.getStats();
+      let energy: number | undefined;
+      // the entry is asked for by the id it had last time: walking the whole report builds an object for every entry in it
+      const known =
+        l.inboundId === undefined ? undefined : (report as unknown as Map<string, RTCStats>).get(l.inboundId);
+      const energyOf = (r: RTCStats | undefined) => {
+        const e = r?.type === 'inbound-rtp' ? (r as { totalAudioEnergy?: unknown }).totalAudioEnergy : undefined;
+        return typeof e === 'number' ? e : undefined;
+      };
+      energy = energyOf(known);
+      if (energy === undefined)
+        report.forEach((r: RTCStats, id: string) => {
+          const e = energyOf(r);
+          if (e === undefined) return;
+          energy = e;
+          l.inboundId = id;
+        });
       if (energy === undefined) return;
       const before = this.energy.get(l.sid);
       this.energy.set(l.sid, { at: t, value: energy });
       if (before && energy - before.value > LOUD_LEVEL ** 2 * ((t - before.at) / 1000)) {
         this.loudAt.set(l.sid, t);
+        // (heard although the house says their mic is off: they are measured like everyone else until it says otherwise)
+        if (rare) l.heardMuted = true;
         this.publishSpeaking(Date.now());
       }
     } catch {
       // not supported: the level above still works
+    } finally {
+      l.reading = false;
     }
   }
 
   private publishSpeaking(t: number) {
     const now = new Set<number>();
-    for (const l of this.links.values()) if (t - (this.loudAt.get(l.sid) ?? 0) < SPEAK_HOLD_MS) now.add(l.sid);
+    for (const l of this.allLinks()) if (t - (this.loudAt.get(l.sid) ?? 0) < SPEAK_HOLD_MS) now.add(l.sid);
     const prev = this.speaking.value;
     if (now.size !== prev.size || [...now].some((s) => !prev.has(s))) this.speaking.value = now;
   }
@@ -306,16 +403,54 @@ export class Mesh {
     }
   }
 
-  private create(sid: number, offerer: boolean, gen?: number): Link {
-    const pc = new RTCPeerConnection({ iceServers: this.iceServers });
+  /** Cut over a single peer with no double playback. A legacy client stays on its own mesh link. */
+  private receive(sid: number, media: SfuMedia | null) {
+    let l = this.forwarded.get(sid);
+    if (!media) {
+      if (!l) return;
+      this.forwarded.delete(sid);
+      l.audio.srcObject = null;
+      l.audio.remove();
+      this.loudAt.delete(sid);
+      this.energy.delete(sid);
+      const next = new Map(this.remote.peek());
+      next.delete(sid);
+      this.remote.value = next;
+      return;
+    }
+    this.allowed.delete(sid);
+    this.drop(sid, true);
+    if (!l) {
+      l = { sid, pc: media.pc, offerer: false, pendingIce: [], audio: this.audioFor(sid) };
+      this.forwarded.set(sid, l);
+    }
+    if (l.sfu?.mic !== media.mic) {
+      l.audio.srcObject = media.mic?.stream ?? null;
+      if (media.mic) void l.audio.play().catch(() => undefined);
+    }
+    l.sfu = media;
+    const prev = this.remote.peek().get(sid);
+    const cam = media.cam?.stream ?? null;
+    const screen = media.screen?.stream ?? null;
+    if (!prev || prev.cam !== cam || prev.screen !== screen) this.setRemote(sid, { connected: true, cam, screen });
+  }
+
+  private audioFor(sid: number) {
     const audio = new Audio();
     audio.autoplay = true;
     // nobody pauses a voice on purpose: a pause is the system taking the speakers (a call, another app), so start again
     audio.addEventListener('pause', () => {
-      if (audio.srcObject && this.links.get(sid)?.audio === audio) void audio.play().catch(() => undefined);
+      if (audio.srcObject && (this.links.get(sid) ?? this.forwarded.get(sid))?.audio === audio)
+        void audio.play().catch(() => undefined);
     });
     audio.muted = this.muted && !this.talkers.has(sid);
     this.host.append(audio);
+    return audio;
+  }
+
+  private create(sid: number, offerer: boolean, gen?: number): Link {
+    const pc = new RTCPeerConnection({ iceServers: this.iceServers, bundlePolicy: 'max-bundle' });
+    const audio = this.audioFor(sid);
     const link: Link = { sid, pc, offerer, pendingIce: [], audio, gen: offerer ? newGen() : gen };
     this.links.set(sid, link);
     const tries = (this.attempts.get(sid) ?? 0) + 1;
@@ -330,6 +465,7 @@ export class Mesh {
         data: { kind: 'ice', candidate: e.candidate ? (e.candidate.toJSON() as never) : null, ...genOf(link) },
       });
     pc.ontrack = (e) => {
+      if (this.links.get(sid) !== link) return;
       const i = pc.getTransceivers().indexOf(e.transceiver);
       const stream = new MediaStream([e.track]);
       if (i === 0) {
@@ -339,6 +475,7 @@ export class Mesh {
       else if (i === 2) this.setRemote(sid, { screen: stream });
     };
     pc.onconnectionstatechange = () => {
+      if (this.links.get(sid) !== link) return;
       const st = pc.connectionState;
       this.setRemote(sid, { connected: st === 'connected' });
       if (st === 'connected') {

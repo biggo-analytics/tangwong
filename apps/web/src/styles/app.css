@@ -518,28 +518,38 @@ kbd {
   height: 16px;
   justify-content: center;
 }
+/* Each bar is a 14px slot with the bar sliding inside it (5px to 14px showing): moving it is the compositor's work alone.
+   Animating the bar's height made the browser lay the page out again on every frame for as long as anyone talked. */
 .talk-bars i {
   width: 3px;
-  height: 5px;
+  height: 14px;
+  border-radius: 2px;
+  overflow: hidden;
+}
+.talk-bars i::before {
+  content: "";
+  display: block;
+  height: 100%;
   border-radius: 2px;
   background: var(--leaf);
+  transform: translateY(9px);
   animation: talk-bar 0.7s ease-in-out infinite;
 }
-.talk-bars i:nth-child(2) {
+.talk-bars i:nth-child(2)::before {
   animation-delay: 0.15s;
 }
-.talk-bars i:nth-child(3) {
+.talk-bars i:nth-child(3)::before {
   animation-delay: 0.3s;
 }
 @keyframes talk-bar {
   50% {
-    height: 14px;
+    transform: translateY(0);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .talk-bars i {
+  .talk-bars i::before {
     animation: none;
-    height: 10px;
+    transform: translateY(4px);
   }
 }
 .side-foot {

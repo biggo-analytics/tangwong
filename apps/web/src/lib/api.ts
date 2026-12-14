@@ -1,6 +1,7 @@
 import type {
   BankView,
   HouseInfo,
+  HouseTheme,
   HouseView,
   LeagueRow,
   LoanView,
@@ -162,6 +163,7 @@ export const api = {
   /** Leave and erase my chat, notes, events, replies, files and league rows in this house. */
   forgetMe: (id: string) => req<{ ok: true; files: number }>('POST', `${h(id)}/forget-me`),
   renameHouse: (id: string, name: string) => req<{ house: HouseInfo }>('PATCH', `${h(id)}`, { name }),
+  setHouseTheme: (id: string, theme: HouseTheme) => req<{ ok: true }>('PATCH', `${h(id)}/theme`, { theme }),
   transferHouse: (id: string, to: string) => req('POST', `${h(id)}/transfer`, { to }),
   deleteHouse: (id: string, name: string) => req('POST', `${h(id)}/delete`, { name }),
   kick: (id: string, uid: string) => req('POST', `${h(id)}/members/${uid}/kick`),

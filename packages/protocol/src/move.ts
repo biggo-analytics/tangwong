@@ -75,3 +75,31 @@ export function decodeRelay(data: ArrayBuffer | Uint8Array): (Move & { sid: numb
   if (b[0] === OP_MOVE_NEG) return { sid: d.getUint16(1), x: d.getInt16(3), y: d.getInt16(5), dir };
   return { sid: d.getUint16(1), x: d.getUint16(3), y: d.getUint16(5), dir };
 }
+
+/** House → browser only, and only with ?batch=1. Concatenate intact eight-byte relays, including negative positions. */
+export const OP_MOVE_BATCH = 10;
+export const MAX_MOVE_BATCH = 49;
+export function encodeMoveBatch(frames: readonly Uint8Array[]): Uint8Array {
+  if (frames.length === 1) return frames[0]!;
+  if (!frames.length || frames.length > MAX_MOVE_BATCH) throw new RangeError('Invalid movement batch');
+  const out = new Uint8Array(1 + 8 * frames.length);
+  out[0] = OP_MOVE_BATCH;
+  for (let i = 0; i < frames.length; i++) out.set(frames[i]!, 1 + i * 8);
+  return out;
+}
+export function decodeMoveBatch(buf: ArrayBuffer): (Move & { sid: number })[] | null {
+  if (
+    buf.byteLength < 17 ||
+    buf.byteLength > 1 + 8 * MAX_MOVE_BATCH ||
+    buf.byteLength % 8 !== 1 ||
+    new Uint8Array(buf)[0] !== OP_MOVE_BATCH
+  )
+    return null;
+  const moves = [];
+  for (let i = 1; i < buf.byteLength; i += 8) {
+    const m = decodeRelay(new Uint8Array(buf, i, 8));
+    if (!m) return null;
+    moves.push(m);
+  }
+  return moves;
+}

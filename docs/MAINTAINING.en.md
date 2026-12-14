@@ -45,7 +45,7 @@ in the web UI, so that the change has a history in git.
 | Topic                    | Setting                                                                                                                                                                                                                                                                                                                                                                            |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Ruleset `main`           | PR required · 1 approval, which must come from a code owner · a new push dismisses earlier approvals · all review threads resolved · checks `check`, `e2e` and `dependency-review` must pass · merges go through the merge queue (builds up to 5 entries, merges 1 PR at a time, waits up to 60 minutes for checks) · squash only · linear history · no force push and no deletion |
-| Bypass                   | Admins only, and only inside a PR (not even an admin can push to `main` directly).                                                                                                                                                                                                                                                                                                 |
+| Bypass                   | PRs only (`pull_request`). Repository admins (`RepositoryRole` 5) and, only on `github.com/biggo-analytics/tangwong`, `chaiyaphum` (`User` 2750978). Nobody can push directly to `main`.                                                                                                                                                                                           |
 | Merging                  | Squash only. The PR title becomes the commit title and the individual commit messages become its body · branches are deleted after merge · auto-merge and the Update branch button are on.                                                                                                                                                                                         |
 | Actions                  | Workflow tokens are read-only unless a workflow asks for more · workflows cannot approve PRs.                                                                                                                                                                                                                                                                                      |
 | Environment `production` | Deploys only from `main`.                                                                                                                                                                                                                                                                                                                                                          |
@@ -54,6 +54,17 @@ in the web UI, so that the change has a history in git.
 | Security                 | Private vulnerability reporting · Dependabot alerts and security updates · secret scanning and push protection · CodeQL (default setup).                                                                                                                                                                                                                                           |
 | Repository page          | Description, website and topics · Discussions on · Wiki off (documentation lives in `docs/`).                                                                                                                                                                                                                                                                                      |
 | Releases                 | Immutable: once published, the tag and attached files cannot change.                                                                                                                                                                                                                                                                                                               |
+
+Rerunning setup keeps the account exception only on the original repository. If the name matches but the repository
+ID differs, setup stops before writing. Run `bash scripts/github-setup.test.sh` offline with `jq` to test this.
+To inspect the live ruleset without changing it, sign in as `chaiyaphum` and check for `pull_requests_only` and
+both actors above with `bypass_mode` set to `pull_request`.
+
+```bash
+repo=biggo-analytics/tangwong
+id=$(gh api --hostname github.com "repos/$repo/rulesets?includes_parents=false" --jq '.[] | select(.name == "main") | .id')
+gh api --hostname github.com "repos/$repo/rulesets/${id:?}" --jq '{current_user_can_bypass,bypass_actors}'
+```
 
 What the script cannot do (GitHub has no API for it): the **social preview** image, under Settings → General → Social
 preview → Edit → Upload an image... The image file is not kept in this repository, because the repository holds no
@@ -217,12 +228,29 @@ approved + CI passes ─► Merge when ready ─► merge queue: check + e2e on 
 - The queue merges one PR at a time, so each PR is deployed on its own · if a check fails in the queue, the PR is
   removed from the queue and the reason appears in the PR timeline; after the fix, add it to the queue again · see the
   queue at https://github.com/biggo-analytics/tangwong/queue/main.
-- **A maintainer's own PR that nobody else can review**: an admin may use "Merge without waiting for requirements to be
-  met (bypass rules)" or `gh pr merge <number> --squash --admin` (a direct merge that skips the queue), but **must
-  always wait for CI to pass first**. The only exception is fixing a broken pipeline itself; in that case, write the
-  reason in the PR.
 - A merge deploys straight away. The time from merge to production depends on the length of the queue and on how long
   e2e takes, so merge when you can stay until the `deploy` job has passed.
+
+### Merging a PR with bypass
+
+On `github.com/biggo-analytics/tangwong`, `chaiyaphum` can manually merge any PR into `main`, including their own,
+without a reviewer or the merge queue. This grants no self-approval and does not enable auto-merge for the PR.
+Other admins may bypass for a maintainer's own PR when nobody else can review it. The usual rules still apply to everyone else.
+
+**Wait for CI to pass first.** The only exception is repairing the broken pipeline itself. Document that reason in the PR.
+Set `PR` to the PR number. Check the target is `main` and verify the checks for the exact head commit.
+
+```bash
+repo=github.com/biggo-analytics/tangwong
+gh pr view "${PR:?}" --repo "$repo" --json baseRefName,headRefOid
+gh pr checks "$PR" --repo "$repo" --required
+```
+
+Set `TESTED_SHA` to the full SHA tested by CI. The merge stops if the PR head has changed.
+
+```bash
+gh pr merge "${PR:?}" --repo "${repo:?}" --squash --admin --match-head-commit "${TESTED_SHA:?}"
+```
 
 ## Deploying
 

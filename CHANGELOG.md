@@ -8,6 +8,10 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 
 ### Added
 
+- Four house themes with owner previews, live updates and a separate day/night preference for each visitor.
+- Optional Cloudflare Realtime SFU for large house calls and meetings, with direct audio fallback ([ADR 0024](docs/adr/0024-realtime-sfu.md)).
+- Local nine-browser WebRTC, mobile reconnect and [load tests](docs/load-test.en.md), plus a [physical phone test plan](docs/mobile-qa.en.md).
+
 - Sign-in with Facebook, Discord, Microsoft and GitHub, next to LINE and Google. Each provider is offered only when its id and secret are set, and is asked only for a user id and a display name ([ADR 0021](docs/adr/0021-more-sign-in-providers.md)).
 - `NOTICE.md`, which states what the MIT licence covers and what it does not (the LimeZu pixel art and the icons built from it, among others).
 - A CI step that fails when an image file is committed, with an allowlist in `.github/allowed-images.txt`.
@@ -20,6 +24,8 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 
 ### Changed
 
+- Busy houses batch nearby movement updates for compatible browsers. Existing clients still receive single position updates.
+
 - House roles replace the moderator role. The owner makes roles, each with a name, a colour and any of nine permissions (decorate, build rooms, manage tables, look after desks, chat and the board, see every private chat room, ask people to leave, give roles to others), and a member may hold several roles and gets all of their permissions. Existing houses get two roles, ผู้ช่วยดูแล (every permission but giving roles) and ช่างตกแต่ง (decorate): moderators move to the first and members allowed to decorate to the second. Only the owner links a LINE group now ([ADR 0023](docs/adr/0023-house-roles-and-permissions.md)). The members dialog has tabs for members, roles and house settings, and permission changes reach everyone at once.
 - A poke rings like a call (a repeating two-tone ring for up to 12 seconds) until it is answered or you touch the page, instead of a single chime that was easy to miss.
 - Throwing an item no longer plays a whoosh and a splat. A quiet bell plays once when the item lands.
@@ -30,6 +36,7 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 - `scripts/github-setup.sh` sets the default branch to `main` and checks that `ART_DEPLOY_KEY` is set for Actions and Dependabot.
 - The preview smoke test waits until the preview serves the new build.
 - The documentation was brought in line with the current code, and missing guides were added. It also describes house roles in place of moderators.
+- The house takes less of the browser's CPU. An idle map looks at its picture about half as often as the screen refreshes instead of on every frame, and paints only when something on it changed; a map hidden under a game table, the online meeting or the house call's big view is painted at most once a second; and the work done for every piece of furniture on every frame is now done once per change of the furniture. The "talking" bars in the people list and two progress bars are moved by the compositor, where they used to make the browser lay the page out on every frame. The screens that show who is talking are drawn again only when someone starts or stops, not with every reading of the mic, and a friend whose mic is off is listened for once a second instead of ten times.
 
 ### Removed
 

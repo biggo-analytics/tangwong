@@ -207,8 +207,7 @@ it('binary pen is validated like the JSON form: audience, sharer switch, malform
   // 100 frames in a burst: the pen bucket (80/s) answers rate_limited, and the general bucket is untouched
   for (let i = 0; i < 100; i++) b.c.ws.send(binFrame(a.sid));
   expect((await b.c.next('error')).code).toBe('rate_limited');
-  // (a message in the same second is refused too: the window is shared; the next second is clean)
-  await sleep(1100);
+  // Ordinary state must still get through immediately, while the signalling bucket is exhausted.
   b.c.send(state({ status: 'busy' }));
   await a.c.next('state', (m) => m.sid === b.sid && m.status === 'busy');
 });
