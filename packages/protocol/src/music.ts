@@ -192,12 +192,10 @@ export function musicAddMany(
 export const musicAuto = (st: MusicState, on: boolean): MusicState => (!!st.auto === on ? st : { ...st, auto: on });
 
 /**
- * The queue has nothing more to play after the current song (or nothing at all) and the house asked for more by
- * itself. Repeat keeps the same songs coming, so it never needs more.
+ * The queue ran out (the last song ended, was skipped or taken out) and the house asked for more by itself. Not while
+ * the last song still plays: songs people add meanwhile come before anything added for them.
  */
-export function musicWantsMore(st: MusicState): boolean {
-  return !!st.auto && !st.repeat && musicUpcoming(st).length === 0;
-}
+export const musicWantsMore = (st: MusicState): boolean => !!st.auto && st.cur === null;
 
 /** Take a song out. Taking out the current one moves on to the next (or empties the queue). */
 export function musicRemove(st: MusicState, id: number, ctx: MusicCtx): MusicState {

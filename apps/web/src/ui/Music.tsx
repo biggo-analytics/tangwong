@@ -656,6 +656,16 @@ export function MusicPanel({ music, houseId }: { music: MusicPlayer; houseId: st
         )}
       </div>
       <AddBox music={music} houseId={houseId} searchOn={searchOn} />
+      {searchOn && (
+        <label class="mu-auto">
+          <input
+            type="checkbox"
+            checked={!!st?.auto}
+            onChange={(e) => send(music, { t: 'music.auto', on: (e.target as HTMLInputElement).checked })}
+          />
+          <span>คิวหมดแล้วเพิ่มเพลงที่คล้ายกันต่อเอง</span>
+        </label>
+      )}
       <div class="mu-qh">
         <span>ต่อไป · {upcoming.length} เพลง</span>
         <span>ลากเพื่อสลับลำดับ</span>

@@ -471,16 +471,16 @@ describe('adding many songs and the auto-continue switch', () => {
     expect(r.state).toBe(full);
   });
 
-  it('wants more songs only when the switch is on and nothing is left to play', () => {
+  it('wants more songs only when the switch is on and the queue has run out', () => {
     const one = queue(1);
-    expect(musicWantsMore(one)).toBe(false);
-    const on = musicAuto(one, true);
-    expect(on.auto).toBe(true);
-    expect(musicWantsMore(on)).toBe(true);
+    expect(musicWantsMore(musicAuto(one, true))).toBe(false); // the last song still plays
+    const ran = musicEnded(musicAuto(one, true), 1, ctx(300_000));
+    expect(ran.cur).toBeNull();
+    expect(musicWantsMore(ran)).toBe(true);
+    expect(musicWantsMore(musicAuto(ran, false))).toBe(false);
     expect(musicWantsMore(musicAuto(queue(3), true))).toBe(false);
-    expect(musicWantsMore({ ...on, repeat: true })).toBe(false);
     expect(musicWantsMore(musicAuto(emptyMusic(), true))).toBe(true);
-    expect(musicWantsMore(musicAuto(on, false))).toBe(false);
+    expect(musicWantsMore(emptyMusic())).toBe(false);
   });
 
   it('leaves the state alone when the switch already is as asked', () => {

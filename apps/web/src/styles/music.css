@@ -461,6 +461,21 @@
 .mu-note {
   color: var(--chili);
 }
+.mu-auto {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 16px 10px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.mu-auto input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--dark);
+  flex: none;
+}
 .mu-res {
   list-style: none;
   margin: 0 8px 6px;

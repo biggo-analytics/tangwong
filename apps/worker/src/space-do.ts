@@ -140,6 +140,7 @@ import {
   musicSeek,
   musicSetPlaying,
   musicShuffle,
+  musicWantsMore,
   type NetReport,
   type Note,
   newRoleId,
@@ -272,6 +273,7 @@ import {
   USAGE_FLUSH_MS,
 } from './usage';
 import { wipeStorage } from './wipe';
+import { DOWN, searchEnabled, searchVideos } from './youtube';
 
 interface Peer extends PeerInfo, SocketCounters {
   sfu?: SfuState;
@@ -319,6 +321,11 @@ export const SWEEP_MS = 30_000;
 export const LONE_STALE_MS = 15 * 60_000;
 /** While the house music plays to somebody, where the song is gets saved this often (see musicCheckpoint). */
 export const MUSIC_SAVE_MS = 30_000;
+/** "Add similar songs": how many it adds at a time, how many played songs it remembers, and who it says added them. */
+const MUSIC_AUTO_BATCH = 5;
+const MUSIC_AUTO_RECENT = 60;
+const MUSIC_AUTO_UID = 'auto';
+const MUSIC_AUTO_NAME = 'เพลงที่คล้ายกัน';
 interface Group {
   id: number;
   /** Who joined (sids, in order of joining) and who was asked and has not answered. */
@@ -5444,6 +5451,74 @@ export class SpaceDO extends DurableObject<Env> {
     this.setKv('music', JSON.stringify(after));
     this.broadcast({ v: 1, t: 'music', st: after, now, ...(skip ? { skip } : {}) });
     this.scheduleAlarm();
+    this.musicAutoCheck(after);
+  }
+
+  /** What "add similar songs" remembers: the channel of the latest song, the songs played lately, today's tries. */
+  private musicAutoMemory(): { seed: string; recent: string[] } {
+    const raw = this.kv('musicauto');
+    try {
+      const m = raw ? (JSON.parse(raw) as { seed?: unknown; recent?: unknown }) : {};
+      return {
+        seed: typeof m.seed === 'string' ? m.seed : '',
+        recent: Array.isArray(m.recent) ? m.recent.filter((x): x is string => typeof x === 'string') : [],
+      };
+    } catch {
+      return { seed: '', recent: [] };
+    }
+  }
+
+  private musicAutoBusy = false;
+
+  /**
+   * "Add similar songs" is on: remember which channel the latest song came from (the queue is emptied when it runs
+   * out, so this is the only place it can be learned), and when nothing is left to play ask for more.
+   */
+  private musicAutoCheck(st: MusicState) {
+    if (!st.auto) return;
+    const last = st.queue.at(-1);
+    if (last) {
+      const mem = this.musicAutoMemory();
+      const recent = [...new Set([...mem.recent, ...st.queue.map((t) => t.vid)])].slice(-MUSIC_AUTO_RECENT);
+      const seed = last.channel || mem.seed;
+      if (seed !== mem.seed || recent.length !== mem.recent.length)
+        this.setKv('musicauto', JSON.stringify({ seed, recent }));
+    }
+    if (!musicWantsMore(st) || this.musicAutoBusy) return;
+    this.musicAutoBusy = true;
+    this.ctx.waitUntil(
+      this.musicRefill()
+        .catch((e) => console.error(JSON.stringify({ msg: 'music auto failed', error: String(e) })))
+        .finally(() => {
+          this.musicAutoBusy = false;
+        }),
+    );
+  }
+
+  /**
+   * Search YouTube for the channel of the latest song and queue the first few results nobody played lately. A search
+   * counts against the house's own share of the day (the directory counts it like a person's) and the site's.
+   */
+  private async musicRefill() {
+    const house = this.house();
+    const { seed, recent } = this.musicAutoMemory();
+    if (!house || !seed || !searchEnabled(this.env)) return;
+    const dir = directory(this.env);
+    if (!(await dir.enabled('musicSearch')) || !(await dir.musicSearch(`house:${house.id}`, ''))) return;
+    const found = await searchVideos(this.env, seed);
+    if (found === DOWN) return;
+    const st = this.music();
+    if (!musicWantsMore(st)) return;
+    const seen = new Set([...recent, ...st.queue.map((t) => t.vid)]);
+    const fresh = found.filter((v) => !seen.has(v.vid)).slice(0, MUSIC_AUTO_BATCH);
+    if (fresh.length === 0) return;
+    const at = Date.now();
+    const r = musicAddMany(
+      st,
+      fresh.map((v) => ({ ...v, uid: MUSIC_AUTO_UID, name: MUSIC_AUTO_NAME })),
+      this.musicCtx(at),
+    );
+    this.musicCommit(st, r.state, at);
   }
 
   /** The song clock runs: somebody listens and the house wants the music playing. */
