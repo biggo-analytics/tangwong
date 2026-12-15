@@ -1044,8 +1044,11 @@ export interface TableReport {
   /** A round is being played. */
   live: boolean;
   round: number;
-  /** `uid` is the person's id (left out for a bot, and by older servers). */
-  players: { name: string; bot: boolean; uid?: string }[];
+  /**
+   * `uid` is the person's id (left out for a bot, and by older servers). `away` is set while the person keeps their seat
+   * but has closed the table screen (a round in progress does not let them stand up): no "playing …" tag over their head.
+   */
+  players: { name: string; bot: boolean; uid?: string; away?: true }[];
   seats: number;
   /**
    * The game's rules, plus the ones the table host keeps for every game (`bots`: false = people only; see

@@ -408,6 +408,13 @@ export class TableDO extends DurableObject<Env> {
   }
 
   override async webSocketClose(ws: WebSocket, code: number): Promise<void> {
+    // the house hears at once that this person is no longer looking at the table (their seat stays mid-round)
+    this.closing.add(ws);
+    try {
+      this.report();
+    } finally {
+      this.closing.delete(ws);
+    }
     try {
       ws.close(code === 1005 || code === 1006 ? 1000 : code, 'bye');
     } catch {
@@ -419,10 +426,23 @@ export class TableDO extends DurableObject<Env> {
     await this.webSocketClose(ws, 1011);
   }
 
+  /** Sockets that are being closed: they no longer count as someone being at the table. */
+  private readonly closing = new WeakSet<WebSocket>();
+
+  /** The people who have the table open right now. */
+  private online(): Set<string> {
+    return new Set(
+      this.ctx
+        .getWebSockets()
+        .filter((ws) => !this.closing.has(ws))
+        .map((ws) => (ws.deserializeAttachment() as Conn).pid),
+    );
+  }
+
   /** Before a new round, people who closed the table (and are not connected) give their seat back. */
   private async dropAbsent() {
     if (!this.game || this.status().live) return;
-    const online = new Set(this.ctx.getWebSockets().map((ws) => (ws.deserializeAttachment() as Conn).pid));
+    const online = this.online();
     for (const seat of this.seats()) {
       if (!seat || seat.bot || online.has(seat.id)) continue;
       if (this.act({ t: 'leave', id: seat.id }, null)) await this.refund(seat.id, seat.chips);
@@ -511,6 +531,7 @@ export class TableDO extends DurableObject<Env> {
     const seats = this.seats();
     // the host's rules ride along with the game's (they never wait for a round, so `next` has the same ones)
     const host = this.tableRules();
+    const online = this.online();
     return {
       table: this.table,
       game: g.id,
@@ -520,7 +541,12 @@ export class TableDO extends DurableObject<Env> {
       // a person's uid rides along so every screen can tag who plays what above their head (bots have none)
       players: seats
         .filter((x) => x !== null)
-        .map((x) => ({ name: x.name, bot: !!x.bot, ...(x.bot ? {} : { uid: x.id }) })),
+        .map((x) => ({
+          name: x.name,
+          bot: !!x.bot,
+          ...(x.bot ? {} : { uid: x.id }),
+          ...(!x.bot && !online.has(x.id) ? { away: true as const } : {}),
+        })),
       seats: seats.length,
       rules: { ...st.rules, ...host },
       next: st.next && { ...st.next, ...host },
