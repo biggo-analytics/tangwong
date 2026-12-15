@@ -601,6 +601,11 @@ export const SpaceClientSchema = v.variant('t', [
     carry: v.optional(v.pipe(v.string(), v.regex(/^[a-z0-9-]{0,40}$/)), ''),
     /** The voice effect I speak with ('' for none); older clients don't send it. */
     fx: v.optional(v.picklist(['', ...VOICE_FX]), ''),
+    /**
+     * I set "work" myself when I sit at a desk and may pick any status while seated, so the house must not turn my
+     * status into "work" for me. Older clients don't send it: for them the house still does.
+     */
+    ownStatus: v.optional(v.boolean(), false),
   }),
   v.object({ v: V, t: v.literal('throw'), item: ThrowItemSchema, to: sid }),
   v.object({ v: V, t: v.literal('emote'), e: v.picklist(EMOTES) }),

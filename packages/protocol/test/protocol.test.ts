@@ -47,6 +47,11 @@ describe('JSON messages', () => {
     // pose and carry are optional (older clients) and checked when present
     const withPose = (o: object) => parseMessage(SpaceClientSchema, JSON.stringify({ ...state, ...o }));
     expect(withPose({ pose: 'phone', carry: 'plant-small' }).ok).toBe(true);
+    // ownStatus is optional (older clients do not send it, and then it is false) and must be a boolean
+    const own = parseMessage(SpaceClientSchema, JSON.stringify(state));
+    expect(own.ok && own.msg.t === 'state' && own.msg.ownStatus).toBe(false);
+    expect(withPose({ ownStatus: true, status: 'work' }).ok).toBe(true);
+    expect(withPose({ ownStatus: 'yes' }).ok).toBe(false);
     expect(withPose({ pose: '', carry: '' }).ok).toBe(true);
     expect(withPose({ pose: 'punch' }).ok).toBe(false);
     expect(withPose({ carry: 'Bad Id!' }).ok).toBe(false);

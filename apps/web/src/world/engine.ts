@@ -135,7 +135,7 @@ export const STATUS_HEX: Record<Status, string> = {
   meeting: '#E5484D',
   busy: '#F2B92E',
   away: '#9AA0B5',
-  work: '#2F7BE0',
+  work: '#3D8BFD',
 };
 export const STATUS_TEXT: Record<Status, string> = {
   free: 'ว่าง',
@@ -323,8 +323,6 @@ interface Ctx {
   mesh: Mesh;
   me: { uid: string; name: string; look: Look };
   status: () => Status;
-  /** The status shown on my own name tag (it reads "กำลังทำงาน" at a desk); `status` is what I picked and is sent. */
-  shownStatus?: () => Status;
   /** Someone clicked an office chair (or the desk by it): its furniture id and where on screen. */
   onDesk?: (chair: number, at: { x: number; y: number }) => void;
   /** Someone tapped the name plate of a private room: its id and where on screen. */
@@ -1061,7 +1059,7 @@ export class World {
       this.c.media.loud.value,
       this.playing.size,
       this.setTables.size,
-      this.c.shownStatus?.() ?? this.c.status(),
+      this.c.status(),
       this.c.label(),
       this.c.marks?.()?.speaker,
       this.c.marks?.()?.hands.size,
@@ -4868,6 +4866,8 @@ export class World {
     const st = {
       zone: this.zone.value.id,
       status: this.c.status(),
+      // the page sets "work" itself when I sit (see HouseShell), so the house must not
+      ownStatus: true,
       label: this.c.label(),
       ring: this.radius,
       pair: this.c.pair(),
@@ -5545,7 +5545,7 @@ export class World {
       cam: this.c.media.camStream.value,
       mic: this.c.media.mic.value,
       talk: near.size > 0 && this.c.media.mic.value && this.c.media.loud.value,
-      status: this.c.shownStatus?.() ?? this.c.status(),
+      status: this.c.status(),
       label: this.c.label(),
       grp: grpOf(house.sid.value),
     });

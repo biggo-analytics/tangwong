@@ -84,7 +84,7 @@ const MusicPanel = lazyOf(() => import('./Music').then((m) => m.MusicPanel), nul
 const MusicHost = lazyOf(() => import('./Music').then((m) => m.MusicHost), null);
 
 /** The statuses offered in the menu (busy is only kept for older clients). */
-const STATUS_MENU: Status[] = ['free', 'focus', 'lunch', 'meeting', 'away'];
+const STATUS_MENU: Status[] = ['free', 'work', 'focus', 'lunch', 'meeting', 'away'];
 /** Phones and tablets (touch-first, no hover) freeze pages that are not on screen; computers do not. */
 const dropsInBackground = () =>
   matchMedia('(pointer: coarse) and (hover: none)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -310,10 +310,6 @@ function HouseShell({ view }: { view: HouseView }) {
   // the house's map version picks the art and geometry everything below reads (A.ZONES, A.PROMPTS …); a no-op when it is current
   A.useMap(house.map.value, house.layout.value.fuse);
   const status = useSignal<Status>('free');
-  /** What my status reads: "กำลังทำงาน" while I sit at a desk, unless I picked focus or a meeting myself. */
-  const shownStatus = useComputed<Status>(() =>
-    house.myDesk.value > 0 && status.value !== 'focus' && status.value !== 'meeting' ? 'work' : status.value,
-  );
   /** I am talking to someone right now (the same test as the green ring on my own map tile). */
   const meTalking = useComputed(() => mesh.remote.value.size > 0 && media.mic.value && media.loud.value);
   /** The desk card (a tapped office chair) and where it was tapped. */
@@ -436,7 +432,6 @@ function HouseShell({ view }: { view: HouseView }) {
         },
       },
       status: () => status.value,
-      shownStatus: () => shownStatus.peek(),
       onPlate: (room, at) => {
         deskCard.value = null;
         plateCard.value = { room, ...at };
@@ -630,6 +625,27 @@ function HouseShell({ view }: { view: HouseView }) {
       if (status.peek() === prev.now) status.value = prev.was;
     }
   };
+
+  // sitting at a desk sets "กำลังทำงาน" once; any status can be picked while seated, and standing up gives back the
+  // one I had unless I picked another meanwhile. Focus and a meeting are never overwritten.
+  const beforeDesk = useRef<Status | null>(null);
+  useEffect(() => {
+    return effect(() => {
+      const seated = house.myDesk.value > 0;
+      untracked(() => {
+        const was = beforeDesk.current;
+        if (seated) {
+          const now = status.peek();
+          if (was !== null || now === 'focus' || now === 'meeting') return;
+          beforeDesk.current = now;
+          status.value = 'work';
+        } else if (was !== null) {
+          beforeDesk.current = null;
+          if (status.peek() === 'work') status.value = was;
+        }
+      });
+    });
+  }, [house]);
 
   const pickStatus = (s: Status) => {
     if (s === 'focus') return setFocus(true);
@@ -1403,11 +1419,11 @@ function HouseShell({ view }: { view: HouseView }) {
                   {media.fx.value && <FxBadge fx={media.fx.value} />}
                 </b>
                 <span>
-                  {talking ? 'กำลังพูด' : label.value || STATUS_TEXT[shownStatus.value]}
+                  {talking ? 'กำลังพูด' : label.value || STATUS_TEXT[status.value]}
                   {spotOf(zone.id) ? ` · ${spotOf(zone.id)}` : ''}
                 </span>
               </div>
-              <span class="sdot" style={{ background: STATUS_HEX[shownStatus.value] }} />
+              <span class="sdot" style={{ background: STATUS_HEX[status.value] }} />
             </li>
           )}
         />
@@ -2627,15 +2643,15 @@ function HouseShell({ view }: { view: HouseView }) {
             type="button"
             class="dk status"
             aria-expanded={pop.value === 'status'}
-            aria-label={`สถานะ: ${STATUS_TEXT[shownStatus.value]}`}
+            aria-label={`สถานะ: ${STATUS_TEXT[status.value]}`}
             onClick={(ev) => openPop('status', ev)}
           >
             <Portrait pid={myPid} />
             <span class="stxt">
               <b>{self.name}</b>
               <small>
-                <i class="sdot" style={{ background: STATUS_HEX[shownStatus.value] }} />
-                {label.value || STATUS_TEXT[shownStatus.value]}
+                <i class="sdot" style={{ background: STATUS_HEX[status.value] }} />
+                {label.value || STATUS_TEXT[status.value]}
               </small>
             </span>
           </button>
