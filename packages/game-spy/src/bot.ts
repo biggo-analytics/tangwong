@@ -20,6 +20,13 @@ const chance = (p: number, ctx: GameCtx) => ctx.rng.int(1000) < p * 1000;
  * alone, never on the random numbers (the host asks with a fixed seed just to know if an alarm is needed).
  */
 export function spyBotStep(s: SpyState, ctx: GameCtx): SpyAction | null {
+  // a caught spy that is a bot makes its last guess at once (it knows the place as often as it does when it reveals itself)
+  if (s.phase === 'play' && s.caught !== null) {
+    const bot = s.seats[s.caught];
+    if (!bot?.bot) return null;
+    const place = chance(KNOWS[bot.bot], ctx) ? s.location! : s.set[ctx.rng.int(s.set.length)]!;
+    return { t: 'guess', id: bot.id, location: place };
+  }
   const vote = s.vote;
   if (s.phase !== 'vote' || !vote) return null;
   const seat = s.seats.findIndex((x, i) => !!x?.bot && vote.ballots[i] === null && i !== vote.target);

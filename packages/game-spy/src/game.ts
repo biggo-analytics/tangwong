@@ -15,8 +15,9 @@ import { type SpyRules, safeSpyRules } from './rules';
  * place and given a role there (flavour only); the spy knows only the list of places in play. People talk by voice or
  * chat, asking each other questions that the spy can answer without knowing where they are. The round ends when
  *
- *  - someone starts an accusation and a majority of the others agree (the spy caught: the group wins; an innocent
- *    accused: the spy wins),
+ *  - someone starts an accusation and a majority of the others agree (an innocent accused: the spy wins; the spy
+ *    caught: nothing is revealed yet, the spy gets GUESS_SECONDS to name the place, and the group wins unless the guess
+ *    is right),
  *  - the spy reveals themself and guesses the place (right: the spy wins; wrong: the group wins), or
  *  - the timer runs out and a final vote is held (the spy wins unless one player is named by more votes than any other
  *    and that player is the spy).
@@ -28,6 +29,8 @@ export const SEATS = 8;
 export const MIN_PLAYERS = 3;
 /** Seconds an accusation stays open for votes (the round timer is paused meanwhile). */
 export const ACCUSE_SECONDS = 30;
+/** Seconds a caught spy has to guess the place before the group wins (nothing is revealed until then). */
+export const GUESS_SECONDS = 45;
 /** Seconds the final vote at the end of the timer stays open. */
 export const FINAL_SECONDS = 45;
 export const SPY_WIN_POINTS = 2;
@@ -94,6 +97,8 @@ export interface SpyState {
   vote: SpyVote | null;
   /** Seats that were accused and cleared this round (a player is put to the vote at most once a round). */
   tried: number[];
+  /** The seat of the spy once an accusation caught them and the last guess is open (the round stays in `play`). */
+  caught: number | null;
   result: SpyResult | null;
 }
 
@@ -123,6 +128,7 @@ export function createSpy(rules: SpyRules): SpyState {
     roles: blanks<number | null>(null),
     vote: null,
     tried: [],
+    caught: null,
     result: null,
   };
 }
@@ -133,6 +139,7 @@ export const restoreSpy = (saved: SpyState): SpyState => ({
   next: saved.next ?? null,
   left: saved.left ?? null,
   tried: saved.tried ?? [],
+  caught: saved.caught ?? null,
   result: saved.result ?? null,
 });
 
@@ -194,6 +201,7 @@ function deal(s: SpyState, ctx: GameCtx): SpyState {
     roles: dealRoles(players, spy, ctx.rng),
     vote: null,
     tried: [],
+    caught: null,
     result: null,
   };
 }
@@ -214,6 +222,7 @@ function endRound(s: SpyState, r: Omit<SpyResult, 'spy' | 'location' | 'roles' |
     deadline: null,
     left: null,
     vote: null,
+    caught: null,
     result: { ...r, spy, location: s.location!, roles: s.roles, points },
   };
   return ended.next ? { ...ended, rules: ended.next, next: null } : ended;
@@ -227,10 +236,21 @@ function settleAccusation(s: SpyState, now: number, timedOut: boolean): SpyState
   const yes = voters.filter((i) => vote.ballots[i] === 1).length;
   const no = voters.filter((i) => vote.ballots[i] === 0).length;
   // a majority of everyone but the accused must agree
+  if (yes * 2 > voters.length && target === s.spy)
+    // the spy is caught, but the place stays secret: the spy gets one last guess before anything is revealed
+    return {
+      ...s,
+      phase: 'play',
+      deadline: now + GUESS_SECONDS * 1000,
+      left: null,
+      vote: null,
+      tried: [...s.tried, target],
+      caught: target,
+    };
   if (yes * 2 > voters.length)
     return endRound(s, {
-      outcome: target === s.spy ? 'caught' : 'innocent',
-      winner: target === s.spy ? 'crew' : 'spy',
+      outcome: 'innocent',
+      winner: 'spy',
       guess: null,
       accused: target,
       ballots: null,
@@ -311,6 +331,11 @@ export function applySpy(s: SpyState, a: SpyAction, ctx: GameCtx): Result<SpySta
     }
     case 'timeout': {
       if (!isLive(s) || s.deadline === null || ctx.now < s.deadline) return reject('not_due', 'ยังไม่หมดเวลา');
+      if (s.phase === 'play' && s.caught !== null)
+        // the caught spy did not guess in time
+        return accept(
+          endRound(s, { outcome: 'caught', winner: 'crew', guess: null, accused: s.caught, ballots: null }),
+        );
       if (s.phase === 'play')
         // the round timer ran out: everyone names who they think the spy is
         return accept({
@@ -329,6 +354,7 @@ export function applySpy(s: SpyState, a: SpyAction, ctx: GameCtx): Result<SpySta
       if (s.phase !== 'play') return reject('not_playing', 'ยังไม่ได้เริ่มรอบ');
       if (!Number.isInteger(a.target) || !s.seats[a.target]) return reject('bad_target', 'ไม่มีคนนั่งที่นั่งนี้');
       if (a.target === me) return reject('self', 'กล่าวหาตัวเองไม่ได้');
+      if (s.caught !== null) return reject('caught', 'จับสายลับได้แล้ว รอสายลับเดาสถานที่');
       if (s.tried.includes(a.target)) return reject('already_tried', 'คนนี้ถูกลงคะแนนไปแล้วในรอบนี้');
       const ballots = blanks<number | null>(null);
       ballots[me] = 1;
@@ -415,6 +441,8 @@ export interface SpyView {
   card: { spy: true } | { spy: false; location: string; role: number } | null;
   vote: SpyViewVote | null;
   tried: number[];
+  /** The seat of the spy while they are caught and may still guess the place (null: nobody caught). */
+  caught: number | null;
   /** Only once the round is over: who the spy was, where, everyone's role, and the points. */
   result: SpyResult | null;
 }
@@ -451,6 +479,7 @@ export function viewSpy(s: SpyState, viewer: string | null): SpyView {
     card,
     vote,
     tried: s.tried,
+    caught: s.caught,
     result: s.phase === 'over' ? s.result : null,
   };
 }

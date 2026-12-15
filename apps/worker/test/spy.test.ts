@@ -111,9 +111,19 @@ it('หาสายลับ runs on the shared table host: three people, secret
   expect(open.vote).toMatchObject({ kind: 'accuse', by: crew[0], target: s2.spy });
   expect(open.left).toBeGreaterThan(0);
   ws[crew[1]!]!.send({ t: 'ballot', yes: true });
-  const caught = await viewWhere(ws[s2.spy!]!, (v) => v.phase === 'over');
-  expect(caught.result).toMatchObject({ outcome: 'caught', winner: 'crew', accused: s2.spy });
-  expect(caught.seats[crew[0]!]!.score).toBeGreaterThanOrEqual(1);
+  // the spy is caught, but nothing is revealed yet: everyone sees who, nobody sees the place, the spy may still guess
+  const caught = await viewWhere(ws[crew[0]!]!, (v) => v.phase === 'play' && v.caught === s2.spy);
+  expect(caught.result).toBeNull();
+  expect(JSON.stringify(caught.card)).toContain(s2.location!);
+  const spyView = await viewWhere(ws[s2.spy!]!, (v) => v.caught === s2.spy);
+  expect(spyView.card).toEqual({ spy: true });
+  ws[crew[0]!]!.send({ t: 'accuse', target: crew[1]! });
+  expect((await ws[crew[0]!]!.next('error')).code).toBe('caught');
+  const wrong2 = s2.set.find((id) => id !== s2.location)!;
+  ws[s2.spy!]!.send({ t: 'guess', location: wrong2 });
+  const done = await viewWhere(ws[s2.spy!]!, (v) => v.phase === 'over');
+  expect(done.result).toMatchObject({ outcome: 'guess_wrong', winner: 'crew', spy: s2.spy });
+  expect(done.seats[crew[0]!]!.score).toBeGreaterThanOrEqual(1);
   // a seated player cannot leave in the middle of a round, and may between rounds
   ws[1]!.send({ t: 'leave' });
   await viewWhere(ws[0]!, (v) => v.seats[1] === null);
