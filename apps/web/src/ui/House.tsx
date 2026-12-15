@@ -19,6 +19,7 @@ import type { TableVoice } from '../games/kit';
 import { ApiError, api, errorText } from '../lib/api';
 import { parseMsgParam } from '../lib/chat-links';
 import { type ChatSoundKind, chatSound } from '../lib/chat-sound';
+import { freshMembers } from '../lib/fresh-members';
 import { HouseSession } from '../lib/house';
 import { lazyOf } from '../lib/lazy';
 import { lazyScreen } from '../lib/lazy-screen';
@@ -948,6 +949,12 @@ function HouseShell({ view }: { view: HouseView }) {
     arm();
     return () => clearTimeout(timer);
   }, [meetSettings]);
+
+  // the member list is old for anyone who changed their name or look since it was read: keep it current from the map
+  // and my own profile, so a screen that draws a person from it does not put their old look back
+  useEffect(() => {
+    members.value = freshMembers(members.value, house.roster.value, me.value);
+  }, [house.roster.value, me.value, members.value]);
 
   // members change when someone new joins
   const rosterUids = useComputed(() => house.roster.value.map((p) => p.uid).join(','));
