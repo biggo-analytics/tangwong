@@ -1,5 +1,5 @@
 import { accept, type BotStyle, type CoreAction, type GameCtx, type Result, reject } from '@tangwong/game-sdk';
-import { type HosRules, safeHosRules } from './rules';
+import { type HosRules, hosTurnDeadline, safeHosRules } from './rules';
 
 /**
  * หมากฮอสไทย (Thai checkers). Two seats on an 8x8 board, play on the dark squares.
@@ -219,7 +219,7 @@ function move(s: HosState, seat: 0 | 1, path: number[], now: number): Result<Hos
   if (!board.some((p) => owner(p) === other)) return accept(endBoard(moved, seat, 'wiped'));
   if (legalMoves(board, other).length === 0) return accept(endBoard(moved, seat, 'blocked'));
   if (quiet >= DRAW_PLIES) return accept(endBoard(moved, null, 'draw'));
-  return accept({ ...moved, turn: other, deadline: now + s.rules.turnSeconds * 1000 });
+  return accept({ ...moved, turn: other, deadline: hosTurnDeadline(s.rules, now) });
 }
 
 export function applyHos(s: HosState, a: HosAction, ctx: GameCtx): Result<HosState> {
@@ -253,7 +253,7 @@ export function applyHos(s: HosState, a: HosAction, ctx: GameCtx): Result<HosSta
         round: s.round + 1,
         board: startBoard(),
         turn: s.starter,
-        deadline: ctx.now + s.rules.turnSeconds * 1000,
+        deadline: hosTurnDeadline(s.rules, ctx.now),
         winner: null,
         reason: null,
         quiet: 0,
