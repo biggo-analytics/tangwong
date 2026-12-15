@@ -63,10 +63,20 @@ it('a time typed by hand is sent only while it is a whole number of 10 to 600 se
   set.mockClear();
   for (const bad of ['9', '601', '12.5', '-20']) {
     await typeInto(bad);
+    expect(root.querySelector('[role="alert"]')?.textContent).toBe('ใส่เลขเต็มตั้งแต่ 10 ถึง 600 วินาที');
+    expect(root.querySelector('input')!.getAttribute('aria-invalid')).toBe('true');
   }
   expect(set).not.toHaveBeenCalled();
   await typeInto('600');
   expect(set).toHaveBeenLastCalledWith({ turnSeconds: 600 });
+  expect(root.querySelector('[role="alert"]')).toBeNull();
+  expect(root.querySelector('input')!.getAttribute('aria-invalid')).toBe('false');
+  // leaving the box with a wrong number puts the rule's value back
+  await typeInto('5');
+  await act(() => {
+    root.querySelector('input')!.dispatchEvent(new Event('focusout', { bubbles: true }));
+  });
+  expect(root.querySelector('input')!.value).toBe('60');
 });
 
 it('without the new options (xo, chess) there is no ไม่จำกัด button and no box', async () => {

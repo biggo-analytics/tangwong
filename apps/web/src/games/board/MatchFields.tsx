@@ -23,6 +23,8 @@ export const matchSummary = (r: MatchRules) => `ชนะก่อน ${r.target
 /** A number of seconds typed by hand: the rules change only while the box holds a whole number in range. */
 function CustomTurn({ value, set }: { value: number; set: (seconds: number) => void }) {
   const [text, setText] = useState(String(value || ''));
+  const n = Number(text);
+  const bad = text !== '' && !(Number.isInteger(n) && n >= 10 && n <= 600);
   // another button was pressed: the box follows the rule
   useEffect(() => setText(String(value || '')), [value]);
   return (
@@ -30,8 +32,10 @@ function CustomTurn({ value, set }: { value: number; set: (seconds: number) => v
       <span>พิมพ์เอง (วินาที 10–600)</span>
       <input
         type="number"
+        inputMode="numeric"
         min="10"
         max="600"
+        aria-invalid={bad}
         value={text}
         onInput={(e) => {
           const raw = (e.currentTarget as HTMLInputElement).value;
@@ -39,7 +43,9 @@ function CustomTurn({ value, set }: { value: number; set: (seconds: number) => v
           const v = Number(raw);
           if (raw !== '' && Number.isInteger(v) && v >= 10 && v <= 600) set(v);
         }}
+        onBlur={() => setText(String(value || ''))}
       />
+      {bad && <small role="alert">ใส่เลขเต็มตั้งแต่ 10 ถึง 600 วินาที</small>}
     </label>
   );
 }
@@ -68,7 +74,7 @@ export function MatchFields({
       />
       <Seg
         legend="เวลาต่อตา"
-        hint={r.turnSeconds === 0 ? 'อีกฝั่งหายเกิน 5 นาที กดขอชนะได้' : timeoutHint}
+        hint={r.turnSeconds === 0 ? 'ไม่จับเวลา ถ้าอีกฝั่งหายเกิน 5 นาที กด "ขอชนะ" ได้' : timeoutHint}
         value={r.turnSeconds}
         options={unlimited ? [...times, 0] : times}
         label={(v) => (v === 0 ? 'ไม่จำกัด' : turnLabel(v))}

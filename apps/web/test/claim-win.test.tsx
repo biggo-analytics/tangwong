@@ -49,7 +49,7 @@ it('the button turns on by itself when the five minutes are up, and goes when th
   await act(async () => {
     await vi.advanceTimersByTimeAsync(60_000 + 100);
   });
-  expect(root.textContent).toBe('ขอชนะ');
+  expect(root.textContent).toBe('ขอชนะ (อีกฝั่งหายไปเกิน 5 นาที)');
   await act(() => render(h(Probe, { ...base, summary: summary([{ name: 'เขา', bot: false, uid: 'them' }]) }), root));
   expect(root.textContent).toBe('');
 });

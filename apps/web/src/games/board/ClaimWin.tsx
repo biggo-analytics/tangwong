@@ -25,7 +25,7 @@ export function ClaimWin(p: Parameters<typeof claimWinAt>[0] & { onClaim: () => 
   const now = useCountdown(at);
   return at !== null && now >= at ? (
     <button type="button" class="btn sm primary" onClick={p.onClaim}>
-      ขอชนะ
+      ขอชนะ (อีกฝั่งหายไปเกิน 5 นาที)
     </button>
   ) : null;
 }
