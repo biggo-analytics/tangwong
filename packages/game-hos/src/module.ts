@@ -4,9 +4,11 @@ import { hosBotStep } from './bot';
 import { applyHos, createHos, type HosAction, type HosState, type HosView, restoreHos, viewHos } from './game';
 import { HOS_DEFAULTS, type HosRules, HosRulesSchema } from './rules';
 
-/** ฮอส's own client message: the squares of one move (a chain is one message), 0–63 row by row. */
+/** ฮอส's own client messages: the squares of one move (a chain is one message), 0–63 row by row. */
 export const HOS_MESSAGES = [
   v.object({ t: v.literal('move'), path: v.pipe(v.array(intIn(0, 63)), v.minLength(2), v.maxLength(16)) }),
+  /** Give up the board: the other side wins it. */
+  v.object({ t: v.literal('resign') }),
 ] as const;
 export type HosMessage = MessageOf<typeof HOS_MESSAGES>;
 

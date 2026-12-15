@@ -2,6 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import {
   type AnyGameModule,
   type BotStyle,
+  CLAIM_AFTER_MS,
   cryptoRng,
   type GameCtx,
   gameOfTable,
@@ -313,6 +314,20 @@ export class TableDO extends DurableObject<Env> {
         await this.botsLeaveIfAlone();
         return;
       }
+      case 'claimWin': {
+        if (me < 0) return this.fail(ws, 'not_seated', 'ต้องนั่งที่วงก่อน');
+        const st = this.status();
+        if (!st.live || st.deadline !== null)
+          return this.fail(ws, 'cannot_claim', 'ขอชนะได้เฉพาะตอนกำลังเล่นในวงที่ไม่จำกัดเวลา');
+        const away = this.syncAway();
+        const now = Date.now();
+        const gone = seats.find(
+          (x, i) => x && i !== me && !x.bot && away[x.id] !== undefined && now - away[x.id]! >= CLAIM_AFTER_MS,
+        );
+        if (!gone) return this.fail(ws, 'not_away', 'อีกฝั่งยังไม่หายไปเกิน 5 นาที');
+        this.act({ t: 'resign', id: gone.id }, ws);
+        return;
+      }
       case 'addBot': {
         if (!this.tableRules().bots) return this.fail(ws, 'bots_off', 'วงนี้เล่นกับคนเท่านั้น เติมบอทไม่ได้');
         if (me < 0) return this.fail(ws, 'not_seated', 'ต้องนั่งที่วงก่อนถึงจะเติมบอทได้');
@@ -426,6 +441,19 @@ export class TableDO extends DurableObject<Env> {
     await this.webSocketClose(ws, 1011);
   }
 
+  /** The people seated here with no socket to the table, and since when (ms): `{ uid: since }`. Kept in `kv`. */
+  private syncAway(): Record<string, number> {
+    const online = this.online();
+    const saved = this.kv('away');
+    const before: Record<string, number> = saved ? JSON.parse(saved) : {};
+    const now = Date.now();
+    const next: Record<string, number> = {};
+    for (const x of this.seats()) if (x && !x.bot && !online.has(x.id)) next[x.id] = before[x.id] ?? now;
+    if (JSON.stringify(next) !== JSON.stringify(before))
+      this.sql.exec('INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)', 'away', JSON.stringify(next));
+    return next;
+  }
+
   /** Sockets that are being closed: they no longer count as someone being at the table. */
   private readonly closing = new WeakSet<WebSocket>();
 
@@ -531,7 +559,7 @@ export class TableDO extends DurableObject<Env> {
     const seats = this.seats();
     // the host's rules ride along with the game's (they never wait for a round, so `next` has the same ones)
     const host = this.tableRules();
-    const online = this.online();
+    const away = this.syncAway();
     return {
       table: this.table,
       game: g.id,
@@ -545,7 +573,7 @@ export class TableDO extends DurableObject<Env> {
           name: x.name,
           bot: !!x.bot,
           ...(x.bot ? {} : { uid: x.id }),
-          ...(!x.bot && !online.has(x.id) ? { away: true as const } : {}),
+          ...(!x.bot && away[x.id] !== undefined ? { away: true as const, awayAt: away[x.id] } : {}),
         })),
       seats: seats.length,
       rules: { ...st.rules, ...host },

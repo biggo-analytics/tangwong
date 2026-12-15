@@ -46,7 +46,7 @@ defineGame<State, Action, View, Rules>({ id, prefix, name, maxTables, economy, s
 
 ### Messages
 
-- The shared messages that the host handles for every game (`CORE_MESSAGES` in `packages/game-sdk/src/messages.ts`) are `sit`, `leave`, `start`, `addBot`, `kickBot`, `say`, `throw` and `chat`. A game must not reuse these names.
+- The shared messages that the host handles for every game (`CORE_MESSAGES` in `packages/game-sdk/src/messages.ts`) are `sit`, `leave`, `start`, `addBot`, `kickBot`, `say`, `throw`, `chat` and `claimWin`. A game must not reuse these names.
 - A game's own messages can carry any field that Valibot can check. Keep number ranges as narrow as possible (e.g. `intIn(0, 8)`), and give every list a maximum length (e.g. `cardList(1, 9)` or `v.maxLength`).
 - The host always checks the size (at most 4 KB), the JSON, `v: 1`, the schema and the message rate (20 messages per second per connection) before a message reaches the module. The module must still check that the move follows the game's rules, for example whether it is the player's turn, or whether the card is really in their hand.
 

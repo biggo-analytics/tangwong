@@ -1,9 +1,11 @@
 import { type BotStyle, botsAllowed, type CoreMessage, type HosMessage, type HosView, owner } from '@tangwong/games';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { BoardStage } from '../board/BoardStage';
+import { ClaimWin } from '../board/ClaimWin';
 import { CREAM, piece, RED } from '../board/pixel';
 import { BoardSeat, ensureSeatPerson, Sprite } from '../board/Seat';
 import {
+  ConfirmButton,
   type GameTableProps,
   Icon,
   secondsLeft,
@@ -28,6 +30,7 @@ const WHY = {
   wiped: 'หมากอีกฝั่งหมดกระดาน',
   blocked: 'อีกฝั่งไม่มีทางเดิน',
   draw: 'เดิน 30 ตาไม่มีใครกิน',
+  resign: 'อีกฝั่งยอมแพ้',
 } as const;
 
 /** The enemy piece a capture step from `a` to `b` jumps (the one piece between them), or -1 for a plain step. */
@@ -277,6 +280,19 @@ export function HosTable(props: GameTableProps) {
           {status}
           {playing && left !== null && <span class="bk-left">{left} วิ</span>}
         </p>
+        {you !== null && playing && view && (
+          <div class="bk-acts2">
+            <ClaimWin
+              summary={props.summary}
+              seats={view.seats}
+              you={you}
+              playing={playing}
+              unlimited={view.rules.turnSeconds === 0}
+              onClaim={() => send({ t: 'claimWin' })}
+            />
+            <ConfirmButton label="ยอมแพ้" confirm="ยืนยันยอมแพ้" onConfirm={() => send({ t: 'resign' })} />
+          </div>
+        )}
         {you !== null && !playing && view && (
           <div class="bk-acts2">
             <button

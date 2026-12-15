@@ -15,7 +15,7 @@ export const makrukSummary = matchSummary;
 export function MakrukForm({ r, set }: RulesFormProps<MakrukRules>) {
   return (
     <>
-      <MatchFields r={r} set={set} times={[30, 60, 120, 180, 300, 600]} unlimited custom />
+      <MatchFields r={r} set={set} times={[30, 60, 120, 180, 300, 600]} unlimited />
       <details class="h-help">
         <summary>กติกาหมากรุกไทยย่อ</summary>
         <ul>

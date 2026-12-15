@@ -1101,8 +1101,9 @@ export interface TableReport {
   /**
    * `uid` is the person's id (left out for a bot, and by older servers). `away` is set while the person keeps their seat
    * but has closed the table screen (a round in progress does not let them stand up): no "playing …" tag over their head.
+   * `awayAt` is when they went away (ms since the epoch), so a screen can count how long for "claim the win".
    */
-  players: { name: string; bot: boolean; uid?: string; away?: true }[];
+  players: { name: string; bot: boolean; uid?: string; away?: true; awayAt?: number }[];
   seats: number;
   /**
    * The game's rules, plus the ones the table host keeps for every game (`bots`: false = people only; see

@@ -9,6 +9,7 @@ import {
 } from '@tangwong/games';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { BoardStage } from '../board/BoardStage';
+import { ClaimWin } from '../board/ClaimWin';
 import { MoveRows } from '../board/MoveRows';
 import { chipOf } from '../board/pixel';
 import { BoardSeat, ensureSeatPerson, Sprite } from '../board/Seat';
@@ -407,6 +408,14 @@ export function MakrukTable(props: GameTableProps) {
             ) : view.canOffer ? (
               <ConfirmButton label="เสนอเสมอ" confirm="ยืนยันเสนอเสมอ" onConfirm={() => send({ t: 'offerDraw' })} />
             ) : null}
+            <ClaimWin
+              summary={props.summary}
+              seats={view.seats}
+              you={you}
+              playing={playing}
+              unlimited={view.rules.turnSeconds === 0}
+              onClaim={() => send({ t: 'claimWin' })}
+            />
             <ConfirmButton label="ยอมแพ้" confirm="ยืนยันยอมแพ้" onConfirm={() => send({ t: 'resign' })} />
           </div>
         )}

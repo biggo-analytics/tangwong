@@ -262,6 +262,27 @@ describe('ฮอส match', () => {
     expect(w.deadline).toBe(s.deadline);
   });
 
+  it('resigning gives the board to the other side, and the match when that was the last board needed', () => {
+    const s = started(1);
+    const lost = act(s, { t: 'resign', id: 'a' });
+    expect(lost).toMatchObject({ phase: 'matchover', winner: 1, reason: 'resign', turn: null, deadline: null });
+    expect(lost.seats[1]!.wins).toBe(1);
+    const more = act(started(2), { t: 'resign', id: 'b' });
+    expect(more).toMatchObject({ phase: 'gameover', winner: 0, reason: 'resign' });
+    // either seat may resign at any time in a board, not only on their own turn
+    expect(act(started(), { t: 'resign', id: 'b' }).winner).toBe(0);
+    expect(viewHos(lost, 'a').reason).toBe('resign');
+  });
+
+  it('only a seated person can resign, and only while a board is on', () => {
+    const s = started();
+    expect(applyHos(s, { t: 'resign', id: 'stranger' }, ctx())).toMatchObject({ ok: false, code: 'not_seated' });
+    const over = act(s, { t: 'resign', id: 'a' });
+    expect(applyHos(over, { t: 'resign', id: 'a' }, ctx())).toMatchObject({ ok: false, code: 'not_playing' });
+    const waiting = act(createHos(parseHosRules({})), { t: 'sit', seat: 0, id: 'a', name: 'ก', chips: 0, bot: null });
+    expect(applyHos(waiting, { t: 'resign', id: 'a' }, ctx())).toMatchObject({ ok: false, code: 'not_playing' });
+  });
+
   it('leaving between boards ends the match for the one who stays', () => {
     let s = act(withBoard(started(), B([2, 3, 1], [1, 4, 2])), { t: 'move', id: 'a', path: [sq(2, 3), sq(0, 5)] });
     s = act(s, { t: 'leave', id: 'b' });

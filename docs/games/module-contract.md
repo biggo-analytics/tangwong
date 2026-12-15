@@ -46,7 +46,7 @@ defineGame<State, Action, View, Rules>({ id, prefix, name, maxTables, economy, s
 
 ### ข้อความ (messages)
 
-- ข้อความกลางที่ host จัดการให้ทุกเกม (`CORE_MESSAGES` ใน `packages/game-sdk/src/messages.ts`) ได้แก่ `sit`, `leave`, `start`, `addBot`, `kickBot`, `say`, `throw` และ `chat` เกมห้ามใช้ชื่อซ้ำ
+- ข้อความกลางที่ host จัดการให้ทุกเกม (`CORE_MESSAGES` ใน `packages/game-sdk/src/messages.ts`) ได้แก่ `sit`, `leave`, `start`, `addBot`, `kickBot`, `say`, `throw`, `chat` และ `claimWin` เกมห้ามใช้ชื่อซ้ำ
 - ข้อความของเกมมี field อะไรก็ได้ที่ Valibot ตรวจได้ ช่วงตัวเลขควรแคบที่สุด (เช่น `intIn(0, 8)`) และรายการต้องมีความยาวสูงสุด (เช่น `cardList(1, 9)` หรือ `v.maxLength`)
 - host ตรวจขนาด (ไม่เกิน 4 KB) JSON, `v: 1`, schema และอัตราข้อความ (20 ข้อความต่อวินาทีต่อการเชื่อมต่อ) ก่อนส่งถึงโมดูลเสมอ แต่โมดูลต้องตรวจความถูกต้องตามกติกาเอง เช่น ถึงตาหรือยัง หรือไพ่อยู่ในมือจริงหรือไม่
 
