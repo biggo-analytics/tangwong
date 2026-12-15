@@ -93,7 +93,9 @@ test('a dialog is over the floating music picture', async ({ browser }) => {
   const { a, host } = await floating(browser, errors, 'บ้านเพลงหน้าต่าง');
   const at = await middle(host);
   await a.getByRole('button', { name: /^สถานะ:/ }).click();
-  await a.getByRole('button', { name: /แต่งตัวละคร · เปลี่ยนชื่อ/ }).click();
+  // a DOM click: where the picture covers the menu a real click would hit the picture (the bug), and the layer of the
+  // dialog itself is what this case is about
+  await a.getByRole('button', { name: /แต่งตัวละคร · เปลี่ยนชื่อ/ }).dispatchEvent('click');
   await expect(a.locator('.modal-wrap')).toBeVisible();
   expect(await topAt(a, at)).toContain('modal-wrap');
   expect(await topAt(a, at)).not.toContain('mu-host');
@@ -117,6 +119,41 @@ test('a menu of the bottom bar hides the floating music picture, which keeps pla
   // the menu closes: the picture is back, still the same player
   await a.getByRole('button', { name: /^สถานะ:/ }).click();
   await expect(a.locator('.statuspop')).toHaveCount(0);
+  await expect(host).toBeVisible();
+  expect(await ytState(a)).toEqual([1]);
+  expect((await ytLog(a)).slice(before)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('a card on a person hides the floating music picture, which keeps playing', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a, host } = await floating(browser, errors, 'บ้านเพลงการ์ดคน');
+  const before = (await ytLog(a)).length;
+  await a.getByRole('button', { name: /เมนูบ้าน/ }).click();
+  await a.locator('.person-btn', { hasText: 'แพรว' }).first().click();
+  const card = a.locator('.ppop');
+  await expect(card).toBeVisible();
+  await expect(host).toBeHidden();
+  expect(await ytState(a)).toEqual([1]);
+  await card.getByRole('button', { name: 'ปิด', exact: true }).click();
+  await expect(card).toHaveCount(0);
+  await expect(host).toBeVisible();
+  expect(await ytState(a)).toEqual([1]);
+  expect((await ytLog(a)).slice(before)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('the house call hides the floating music picture, which keeps playing', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a, host } = await floating(browser, errors, 'บ้านเพลงคอล');
+  const before = (await ytLog(a)).length;
+  await a.getByRole('button', { name: 'คอลรวมทั้งบ้าน' }).click();
+  const call = a.getByRole('region', { name: 'คอลทั้งบ้าน' });
+  await expect(call).toBeVisible();
+  await expect(host).toBeHidden();
+  expect(await ytState(a)).toEqual([1]);
+  await call.getByRole('button', { name: 'ย่อคอล' }).click();
+  await expect(call).toHaveCount(0);
   await expect(host).toBeVisible();
   expect(await ytState(a)).toEqual([1]);
   expect((await ytLog(a)).slice(before)).toEqual([]);

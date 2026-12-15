@@ -9,6 +9,7 @@ import {
 } from '@tangwong/protocol';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { api, errorText } from '../lib/api';
+import { covering } from '../lib/cover';
 import type { OutMsg } from '../lib/house';
 import type { Corner, MusicPlayer } from '../lib/music';
 import { me, toast } from '../lib/store';
@@ -760,7 +761,7 @@ function HostBox({ music }: { music: MusicPlayer }) {
       ref={wrap}
       class={`mu-host${drag ? ' dragging' : ''}`}
       data-testid="music-host"
-      data-covered={music.covered.value ? '' : undefined}
+      data-covered={music.covered.value || covering.value > 0 ? '' : undefined}
     >
       <div
         class="mu-strip"
