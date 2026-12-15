@@ -1,5 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
+import type { MonitorChange } from '@tangwong/protocol';
 import { addCounters, analytics, type Counters, prepareMetrics, RETAIN, readCounters, WINDOW } from './metrics';
+import { applyChange, operations, prepareActions } from './monitor-operations';
 
 /**
  * The YouTube Data API key's daily quota (Google's default is 10,000 units, reset at midnight Pacific time) is
@@ -37,6 +39,7 @@ export class DirectoryDO extends DurableObject<Env> {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     prepareMetrics(this.sql);
+    prepareActions(this.sql);
     this.sql.exec(
       'CREATE TABLE IF NOT EXISTS houses(id TEXT PRIMARY KEY, name TEXT NOT NULL, created INTEGER NOT NULL, active INTEGER NOT NULL)',
     );
@@ -96,18 +99,27 @@ export class DirectoryDO extends DurableObject<Env> {
 
   override async alarm() {
     const now = Date.now();
+    this.sql.exec('DELETE FROM monitor_actions WHERE at <= ?', now - RETAIN);
     this.sql.exec('DELETE FROM monitor_versions WHERE at <= ?', now - RETAIN);
     this.sql.exec('DELETE FROM monitor_bins WHERE at <= ?', now - RETAIN);
     this.sql.exec('DELETE FROM reports WHERE created <= ?', now - RETENTION);
     this.sql.exec('DELETE FROM report_erasure WHERE expires <= ?', now);
     const next = this.sql
       .exec<{ at: number | null }>(
-        'SELECT MIN(at) at FROM (SELECT MIN(created) + ? at FROM reports UNION ALL SELECT MIN(expires) at FROM report_erasure UNION ALL SELECT MIN(at)+? at FROM monitor_bins)',
+        'SELECT MIN(at) at FROM (SELECT MIN(created) + ? at FROM reports UNION ALL SELECT MIN(expires) at FROM report_erasure UNION ALL SELECT MIN(at)+? at FROM monitor_bins UNION ALL SELECT MIN(at)+? at FROM monitor_actions)',
         RETENTION,
+        RETAIN,
         RETAIN,
       )
       .one().at;
     if (next !== null) await this.ctx.storage.setAlarm(next);
+  }
+
+  async monitorChange(change: MonitorChange) {
+    const now = Date.now();
+    const updated = this.ctx.storage.transactionSync(() => applyChange(this.sql, change, now));
+    if (updated) await this.scheduleCleanup(now + RETAIN);
+    return updated;
   }
 
   async analytics(hours: number) {
@@ -201,7 +213,7 @@ export class DirectoryDO extends DurableObject<Env> {
         now - RETENTION,
       )
       .toArray();
-    return { ...this.summary(after, id, now), queue };
+    return { ...this.summary(after, id, now), queue, operations: operations(this.sql, now) };
   }
 
   async overview(after: string) {

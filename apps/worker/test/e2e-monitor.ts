@@ -29,13 +29,15 @@ export default {
     )) as CryptoKeyPair;
     const secret = { ...((await crypto.subtle.exportKey('jwk', pair.privateKey)) as JsonWebKey), ...key };
     const headers = new Headers(req.headers);
+    // Distinct loopback browser projects should not consume one another's rate limit.
+    headers.set('CF-Connecting-IP', headers.get('User-Agent')?.includes('Chrome') ? '192.0.2.1' : '192.0.2.2');
     headers.set(
       'Cf-Access-Jwt-Assertion',
       await sign({ iss, aud: [aud], exp: Date.now() / 1000 + 60, sub: 'local', type: 'app' }, secret),
     );
     return app.fetch(
       new Request(req, { headers }),
-      { ...env, MONITOR_ACCESS_TEAM: team, MONITOR_ACCESS_AUD: aud },
+      { ...env, MONITOR_ACCESS_TEAM: team, MONITOR_ACCESS_AUD: aud, MONITOR_OPERATOR_SUBS: 'local' },
       ctx,
     );
   },

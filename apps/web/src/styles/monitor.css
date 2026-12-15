@@ -440,3 +440,26 @@
 .mon-chart button[aria-pressed="true"] span {
   background: #0e5265;
 }
+.mon-heat {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.mon-heat div {
+  border-radius: 8px;
+  font-size: 14px;
+  padding: 10px;
+}
+.mon-heat b {
+  display: block;
+  font-size: 20px;
+}
+.mon-ops .mon-toolbar {
+  margin: 8px 0;
+}
+.mon-ops button {
+  font-size: 14px;
+}
+.mon-ops .mon-note {
+  margin-bottom: 9px;
+}

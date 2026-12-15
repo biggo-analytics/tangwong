@@ -74,6 +74,13 @@ export function LivePanel({ live }: { live: MonitorLive | null }) {
           </div>
           <div>
             <h3>เสียงจากฝั่งรับ</h3>
+            <p>
+              RTT เฉลี่ย {average(c.rttMs, c.rtt)} · {c.rtt ?? 0} ตัวอย่าง
+            </p>
+            <p>
+              แพ็กเก็ตหายสะสมเฉลี่ย {c.loss ? `${((c.lossBps ?? 0) / c.loss / 100).toFixed(2)}%` : '—'} · {c.loss ?? 0}{' '}
+              ตัวอย่าง
+            </p>
             <p>Jitter เฉลี่ย {average(c.jitterMs, c.voice)}</p>
             <p>
               เกิน 30 ms {c.jitterHigh ?? 0} จาก {c.voice ?? 0} ตัวอย่าง

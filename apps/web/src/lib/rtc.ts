@@ -172,7 +172,7 @@ export class Mesh {
       const links = [...this.allLinks()].filter(
         (l) => l.pc.connectionState === 'connected' && !l.audio.muted && l.audio.volume > 0,
       );
-      const chosen = links[this.sampleIndex++ % links.length];
+      const chosen = links.length ? links[this.sampleIndex++ % links.length] : undefined;
       if (chosen) void sampleVoice(chosen.pc, !!chosen.sfu);
     }
     for (const l of this.allLinks()) {

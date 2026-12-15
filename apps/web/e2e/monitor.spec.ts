@@ -6,6 +6,9 @@ const endpoint = '**/api/monitor/overview?*';
 const data: MonitorOverview = {
   at: Date.now(),
   total: 21,
+  linkedAccounts: 12,
+  operator: false,
+  operations: { incidents: [], changes: [] },
   capacity: 50,
   directoryBytes: 1048576,
   musicUnits: 0,
@@ -63,6 +66,8 @@ test('monitor uses scoped totals, preserves incomplete pages, supports search an
   await page.route('**/api/monitor/houses/*', (r) =>
     r.fulfill({
       json: {
+        meetingSizes: [6, 4],
+        zones: { yard: 20, meeting: 10, common: 10, private: 10 },
         cohorts: [{ age: 7, returned: 2, members: 4 }],
         files: { used: 10, quota: 1024, fileCount: 1, storageBytes: 1024 },
       },
@@ -81,11 +86,14 @@ test('monitor uses scoped totals, preserves incomplete pages, supports search an
   await expect(page.getByRole('alert')).toContainText('missing001');
   await expect(page.getByText('เต็ม', { exact: true })).toBeVisible();
   await expect(page.getByText('26', { exact: true })).toHaveCount(2);
+  await page.locator('.mon-ops summary').click();
+  await expect(page.getByRole('button', { name: 'พักสร้างบ้านใหม่' })).toHaveCount(0);
   await page.locator('.mon-live summary').click();
   await expect(page.getByText('Jitter เฉลี่ย 10 ms')).toBeVisible();
   await page.locator('.mon-houses summary').click();
   await expect(page.getByText('ระงับสมาชิก 2 บัญชี')).toBeVisible();
   await expect(page.getByText('2 / 4 (50%)')).toBeVisible();
+  await expect(page.getByText(/จำนวนการเชื่อมต่อแต่ละห้อง 6 \/ 4/)).toBeVisible();
   await page.getByRole('button', { name: 'ถัดไป' }).click();
   await expect(page.getByText('หน้า 2', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'ถัดไป' })).toBeDisabled();
@@ -143,10 +151,33 @@ test('the local Access issuer signs the real Worker request and only aggregate r
   await expect(page.getByText('ไฟล์ที่แชร์ · 0 ไฟล์')).toBeVisible();
   await page.getByLabel('บาทต่อ GB ต่อเดือน').fill('5');
   await expect(page.getByText(/^ประมาณ .* บาท$/)).toBeVisible();
-  await page.locator('.mon-analysis summary').click();
+  await expect(page.locator('.mon-heat')).toContainText('ลานบ้าน');
+  await page.locator('.mon-analysis:not(.mon-ops) summary').click();
   await expect(page.locator('.mon-chart button')).toHaveCount(24);
   await page.getByLabel('ช่วงเวลา').selectOption('168');
   await expect(page.locator('.mon-chart button')).toHaveCount(28);
   await page.setViewportSize({ width: 360, height: 760 });
   expect(await page.locator('.monitor').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+test('an operator can cancel, pause and restore a switch through signed requests', async ({ page }) => {
+  test.skip(!local, 'uses the isolated worker');
+  await page.goto('/admin');
+  await page.locator('.mon-ops summary').click();
+  const pause = page.getByRole('button', { name: 'พักค้นหาเพลง' });
+  const resume = page.getByRole('button', { name: 'เปิดค้นหาเพลง' });
+  page.once('dialog', (d) => d.dismiss());
+  await pause.click();
+  await expect(pause).toBeEnabled();
+  const perform = async (button: typeof pause) => {
+    page.once('dialog', (d) => d.accept());
+    const result = page.waitForResponse((r) => r.url().endsWith('/api/monitor/actions'));
+    await button.click();
+    expect((await result).status()).toBe(204);
+  };
+  await perform(pause);
+  await expect(resume).toBeEnabled();
+  await perform(resume);
+  await expect(pause).toBeEnabled();
+  await expect(page.locator('.mon-ops').getByRole('status')).toContainText('บันทึกแล้ว');
 });

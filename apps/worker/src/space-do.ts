@@ -1035,7 +1035,21 @@ export class SpaceDO extends DurableObject<Env> {
         day - 30,
       )
       .toArray();
-    return { cohorts };
+    const zones = { yard: 0, meeting: 0, private: 0, common: 0 };
+    const meetings = new Set(this.meetZones());
+    const sizes = new Map<string, number>();
+    for (const { p } of this.peers()) {
+      if (meetings.has(p.zone)) sizes.set(p.zone, (sizes.get(p.zone) ?? 0) + 1);
+      const zone = meetings.has(p.zone)
+        ? 'meeting'
+        : isPrivateZone(p.zone)
+          ? 'private'
+          : p.zone === 'yard'
+            ? 'yard'
+            : 'common';
+      zones[zone]++;
+    }
+    return { cohorts, zones, meetingSizes: [...sizes.values()].sort((a, b) => b - a) };
   }
 
   /** Only the Worker uses these ephemeral IDs to deduplicate a live reading. */

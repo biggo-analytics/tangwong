@@ -1,7 +1,8 @@
 import type { MonitorHouse, MonitorLive, MonitorOverview } from '@tangwong/protocol';
-import { useCallback, useEffect, useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { Analytics, HouseDetail } from './MonitorAnalytics';
 import { LivePanel } from './MonitorLive';
+import { featureNames as labels, Operations } from './MonitorOperations';
 import '../styles/monitor.css';
 
 const time = new Intl.DateTimeFormat('th-TH', {
@@ -16,7 +17,7 @@ const time = new Intl.DateTimeFormat('th-TH', {
 const amount = new Intl.NumberFormat('en-US');
 const bytes = (value: number) =>
   value < 1048576 ? `${Math.ceil(value / 1024)} KiB` : `${(value / 1048576).toFixed(2)} MiB`;
-const labels = { newHouses: 'สร้างบ้านใหม่', musicSearch: 'ค้นหาเพลง', reports: 'รับแจ้งปัญหา' };
+
 const categories: Record<string, string> = { bug: 'ปัญหาการใช้งาน', abuse: 'พฤติกรรมไม่เหมาะสม', privacy: 'ความเป็นส่วนตัว' };
 type Query = { path: string[]; id: string; revision: number };
 type Status = 'disabled' | 'denied' | 'busy' | 'error' | 'expired';
@@ -191,6 +192,10 @@ function Summary({ data, health }: { data: MonitorOverview; health: string | nul
         <div class="mon-card">
           <h2>ข้อมูลระบบ</h2>
           <div class="mon-row mon-line">
+            <span>บัญชีที่ผูกช่องทางเข้าสู่ระบบ</span>
+            <b>{data.linkedAccounts === null ? 'อ่านไม่ได้' : amount.format(data.linkedAccounts)}</b>
+          </div>
+          <div class="mon-row mon-line">
             <span>ฐานทะเบียนบ้าน</span>
             <b>{bytes(data.directoryBytes)}</b>
           </div>
@@ -219,7 +224,9 @@ export function Monitor() {
   const [error, setError] = useState<Status>();
   const [busy, setBusy] = useState(true);
   const [auto, setAuto] = useState(false);
+  const active = useRef<AbortController | null>(null);
   const denied = useCallback(() => {
+    active.current?.abort();
     setSnapshot(undefined);
     setError('denied');
     setAuto(false);
@@ -229,6 +236,7 @@ export function Monitor() {
   useEffect(() => {
     document.title = 'ตั้งวง · ติดตามระบบ';
     const hide = () => {
+      active.current?.abort();
       setSnapshot(undefined);
       setError('expired');
       setAuto(false);
@@ -245,11 +253,20 @@ export function Monitor() {
   }, []);
   useEffect(() => {
     const controller = new AbortController();
+    active.current = controller;
     const options: RequestInit = { signal: controller.signal, cache: 'no-store', redirect: 'manual' };
     setBusy(true);
     setError(undefined);
-    const timeout = window.setTimeout(() => controller.abort(), 15000);
     let current = true;
+    controller.signal.onabort = () => {
+      current = false;
+      setBusy(false);
+    };
+    const timeout = window.setTimeout(() => {
+      controller.abort();
+      setSnapshot(undefined);
+      setError('error');
+    }, 15000);
     const params = new URLSearchParams(query.id ? { id: query.id } : { after: query.path.at(-1)! });
     async function load() {
       const health = fetch('/api/health', options)
@@ -301,6 +318,7 @@ export function Monitor() {
       });
     return () => {
       current = false;
+      controller.signal.onabort = null;
       controller.abort();
       clearTimeout(timeout);
     };
@@ -308,6 +326,7 @@ export function Monitor() {
   useEffect(() => {
     if (!snapshot) return;
     const expiry = window.setTimeout(() => {
+      active.current?.abort();
       setSnapshot(undefined);
       setError('expired');
       setAuto(false);
@@ -337,7 +356,7 @@ export function Monitor() {
             ตั้งวง <span>ติดตามระบบ</span>
           </div>
           <div class="mon-toolbar">
-            <span>อ่านอย่างเดียว</span>
+            <span>{data?.operator ? 'ผู้ดูแลระบบ' : 'อ่านอย่างเดียว'}</span>
             {snapshot && <a href="/cdn-cgi/access/logout">ออกจากระบบ</a>}
           </div>
         </div>
@@ -379,6 +398,7 @@ export function Monitor() {
           <>
             <LivePanel live={snapshot.live} />
             <Summary {...snapshot} />
+            <Operations data={data} refresh={refresh} denied={denied} busy={busy} />
             <Analytics revision={data.at} denied={denied} />
             <section class="mon-card mon-houses">
               <div class="mon-row">

@@ -7,7 +7,7 @@ import { directory } from '../src/house-wipe';
 import app from '../src/index';
 import { addCounters, WINDOW } from '../src/metrics';
 import type { SpaceDO } from '../src/space-do';
-import { api, connect, json, newHouse, ORIGIN, signup } from './helpers';
+import { api, connect, json, LOOK, newHouse, ORIGIN, signup } from './helpers';
 
 const path = '/api/monitor/overview';
 const aud = 'monitor-test';
@@ -16,13 +16,21 @@ const options = () => ({ ...env, MONITOR_ACCESS_TEAM: crypto.randomUUID(), MONIT
 afterEach(() => vi.restoreAllMocks());
 beforeEach(async () => {
   await runInDurableObject(dir(), (_o: DirectoryDO, state) => {
-    for (const table of ['houses', 'reports', 'disabled', 'monitor_presence', 'monitor_bins', 'monitor_versions'])
+    for (const table of [
+      'houses',
+      'reports',
+      'disabled',
+      'monitor_presence',
+      'monitor_bins',
+      'monitor_versions',
+      'monitor_actions',
+    ])
       state.storage.sql.exec(`DELETE FROM ${table}`);
   });
 });
 
-async function fixture() {
-  const bindings = options();
+async function fixture(operators?: string) {
+  const bindings = { ...options(), MONITOR_OPERATOR_SUBS: operators };
   const iss = `https://${bindings.MONITOR_ACCESS_TEAM}.cloudflareaccess.com`;
   const pair = (await crypto.subtle.generateKey(
     { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, hash: 'SHA-256', publicExponent: new Uint8Array([1, 0, 1]) },
@@ -33,14 +41,31 @@ async function fixture() {
   const secret = { ...((await crypto.subtle.exportKey('jwk', pair.privateKey)) as JsonWebKey), ...key };
   const pub = { ...((await crypto.subtle.exportKey('jwk', pair.publicKey)) as JsonWebKey), ...key };
   const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ keys: [pub] }));
-  const request = async (query = '', extra: Record<string, unknown> = {}, method = 'GET', route = path) => {
+  const request = async (
+    query = '',
+    extra: Record<string, unknown> = {},
+    method = 'GET',
+    route = path,
+    payload?: unknown,
+    origin?: string,
+  ) => {
     const token = await sign(
       { iss, aud: [aud], exp: Date.now() / 1000 + 50, sub: 'operator', type: 'app', ...extra },
       secret,
     );
     return app.request(
       ORIGIN + route + query,
-      { method, headers: { 'Cf-Access-Jwt-Assertion': token, 'Content-Type': 'application/json' } },
+      {
+        method,
+        body: JSON.stringify(payload),
+        headers: {
+          ...(origin ? { Origin: origin } : {}),
+          // Isolate the rate limit for each simulated issuer. Keep the actual limiter in use.
+          'CF-Connecting-IP': `2001:db8::${bindings.MONITOR_ACCESS_TEAM.slice(0, 4)}`,
+          'Cf-Access-Jwt-Assertion': token,
+          'Content-Type': 'application/json',
+        },
+      },
       bindings,
     );
   };
@@ -168,11 +193,13 @@ it('strictly bounds client samples, groups only counters and removes expired bin
       { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: session }, body: JSON.stringify(value) },
       bindings,
     );
-  const voice = { kind: 'voice', jitter: 40, sfu: true };
+  const voice = { rtt: 35, lossBps: 230, kind: 'voice', jitter: 40, sfu: true };
   expect((await submit(voice, '')).status).toBe(401);
   for (const sample of [
     { ...voice, id: 'private' },
     { ...voice, jitter: -1 },
+    { ...voice, lossBps: 10001 },
+    { ...voice, rtt: -1 },
     { ...voice, jitter: 1.1 },
     { ...voice, jitter: 5001 },
   ])
@@ -189,6 +216,10 @@ it('strictly bounds client samples, groups only counters and removes expired bin
     reconnect: 1,
     voice: 1,
     jitterHigh: 1,
+    rtt: 1,
+    rttMs: 35,
+    loss: 1,
+    lossBps: 230,
     jitterMs: 40,
     sfu: 1,
   });
@@ -252,4 +283,89 @@ it('reads only registered houses and reports membership cohorts without names or
   expect(result).toMatchObject({ cohorts: [{ age: 7, members: 1, returned: 1 }], files: { fileCount: 0, used: 0 } });
   expect(JSON.stringify(result)).not.toContain(uid);
   expect(JSON.stringify(result)).not.toContain('ชื่อเฉพาะ');
+});
+
+const actionPath = '/api/monitor/actions';
+it('requires an explicitly listed subject, same-origin JSON and a current switch value', async () => {
+  const pause = { kind: 'feature', name: 'newHouses', expected: true, enabled: false };
+  const viewer = await fixture();
+  expect((await viewer.request('', {}, 'POST', actionPath, pause, ORIGIN)).status).toBe(403);
+  const { request } = await fixture('first, operator');
+  const submit = (value: unknown) => request('', {}, 'POST', actionPath, value, ORIGIN);
+  expect((await request('', { sub: 'oper' }, 'POST', actionPath, pause, ORIGIN)).status).toBe(403);
+  expect((await request('', {}, 'POST', actionPath, pause)).status).toBe(403);
+  expect((await request('', {}, 'POST', actionPath, pause, 'https://other.invalid')).status).toBe(403);
+  expect((await submit({ ...pause, name: 'deleteHouse' })).status).toBe(400);
+  expect((await submit({ ...pause, reason: 'arbitrary' })).status).toBe(400);
+  expect((await submit({ ...pause, enabled: true })).status).toBe(409);
+  expect(await dir().enabled('newHouses')).toBe(true);
+  const results = await Promise.all([submit(pause), submit(pause)]);
+  expect(results.map((r) => r.status).sort()).toEqual([204, 409]);
+  expect(await dir().enabled('newHouses')).toBe(false);
+  expect(await json(request())).toMatchObject({ operator: true, operations: { changes: [{ change: pause }] } });
+  expect((await submit({ ...pause, expected: false, enabled: true })).status).toBe(204);
+  expect(await dir().enabled('newHouses')).toBe(true);
+  await runInDurableObject(dir(), (_o: DirectoryDO, state) =>
+    state.storage.sql.exec('UPDATE monitor_actions SET at=1').toArray(),
+  );
+  await runDurableObjectAlarm(dir());
+  expect((await dir().monitor('', '')).operations.changes).toEqual([]);
+});
+
+it('uses completed samples and a weighted prior hour, tracks incidents independently and rejects stale changes', async () => {
+  const until = (await dir().live()).until;
+  const at = until - WINDOW;
+  await runInDurableObject(dir(), (_o: DirectoryDO, state) => {
+    const sql = state.storage.sql;
+    addCounters(sql, { http: 40, httpMs: 4000 }, at - 12 * WINDOW);
+    addCounters(sql, { http: 10, httpMs: 7000, http5xx: 2, voice: 9, jitterHigh: 7 }, at - WINDOW);
+    addCounters(
+      sql,
+      { http: 20, httpMs: 20000, http5xx: 1, voice: 10, jitterHigh: 3, leave: 10, abnormal: 3, full: 2 },
+      at,
+    );
+    addCounters(sql, { full: 3 }, until);
+    addCounters(sql, { full: 4 }, until - 289 * WINDOW);
+  });
+  const { request } = await fixture('operator');
+  const current = async () => (await json<MonitorOverview>(request())).operations.incidents;
+  expect(await current()).toEqual([
+    {
+      at,
+      state: 'open',
+      slow: { ms: 1000, baseline: 220 },
+      failures: { n: 1, total: 20 },
+      jitter: { n: 3, total: 10 },
+      disconnect: { n: 3, total: 10 },
+      full: 2,
+    },
+  ]);
+  const change = (expected: string, state: string, time = at) =>
+    request('', {}, 'POST', actionPath, { kind: 'incident', at: time, expected, state }, ORIGIN);
+  expect((await change('open', 'resolved', until)).status).toBe(409);
+  expect((await change('open', 'acknowledged')).status).toBe(204);
+  expect((await change('open', 'resolved')).status).toBe(409);
+  expect((await change('acknowledged', 'resolved')).status).toBe(204);
+  expect((await current())[0]?.state).toBe('resolved');
+  expect((await change('resolved', 'open')).status).toBe(204);
+  expect((await current())[0]?.state).toBe('open');
+});
+
+it('deduplicates linked accounts across providers and reflects erasure without exposing sign-in details', async () => {
+  const { request } = await fixture();
+  const accounts = env.ACCOUNTS.get(env.ACCOUNTS.idFromName('accounts'));
+  const initial = (await json<MonitorOverview>(request())).linkedAccounts!;
+  const fresh = { uid: crypto.randomUUID(), name: 'ทดสอบบัญชี' };
+  try {
+    for (const provider of ['google', 'line']) {
+      await accounts.resolve({ key: crypto.randomUUID(), provider, current: { ...fresh, look: LOOK }, fresh });
+    }
+    const result = await json<MonitorOverview>(request());
+    expect(result.linkedAccounts).toBe(initial + 1);
+    expect(JSON.stringify(result)).not.toContain(fresh.uid);
+    expect(JSON.stringify(result)).not.toContain(fresh.name);
+  } finally {
+    await accounts.forget(fresh.uid);
+  }
+  expect((await json<MonitorOverview>(request())).linkedAccounts).toBe(initial);
 });

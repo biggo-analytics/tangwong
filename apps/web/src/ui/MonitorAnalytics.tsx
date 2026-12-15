@@ -52,7 +52,9 @@ function Pending({ failed }: { failed: boolean }) {
 export function HouseDetail(props: Props & { id: string; space: number }) {
   const data = useReading<MonitorDetail>(`houses/${props.id}`, props);
   if (!data) return <Pending failed={data === null} />;
-  const { files } = data;
+  const { files, zones } = data;
+  const areas = { yard: 'ลานบ้าน', common: 'ส่วนกลางอื่น', meeting: 'ห้องประชุม', private: 'พื้นที่ส่วนตัว' };
+  const peak = Math.max(1, ...Object.values(zones));
   return (
     <div class="mon-sides mon-detail">
       <div>
@@ -84,6 +86,23 @@ export function HouseDetail(props: Props & { id: string; space: number }) {
           label="บาทต่อ GB ต่อเดือน"
           note="เฉพาะ SpaceDO และ FileDO หากขนาดคงที่ตลอดเดือน"
         />
+      </div>
+      <div>
+        <h3>ความหนาแน่นขณะนี้</h3>
+        <div class="mon-heat">
+          {(Object.keys(areas) as Array<keyof typeof areas>).map((k) => (
+            <div key={k} style={{ backgroundColor: `rgba(27, 162, 139, ${0.045 + (0.32 * zones[k]) / peak})` }}>
+              <span>{areas[k]}</span>
+              <b>{zones[k]}</b>
+            </div>
+          ))}
+        </div>
+        {data.meetingSizes.length > 0 && (
+          <p>
+            ห้องประชุมที่ใช้อยู่ {data.meetingSizes.length} ห้อง · จำนวนการเชื่อมต่อแต่ละห้อง {data.meetingSizes.join(' / ')}
+          </p>
+        )}
+        <p class="mon-note">สีเข้มตามจำนวนการเชื่อมต่อเทียบกับพื้นที่ที่มีคนมากที่สุดในบ้าน รวมทุกห้องประเภทเดียวกัน</p>
       </div>
     </div>
   );

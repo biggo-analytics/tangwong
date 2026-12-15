@@ -4,6 +4,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import { catalogModule } from './catalogs.mjs';
 
 const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist');
 const read = (f) => fs.readFileSync(path.join(dist, f));
@@ -11,6 +12,15 @@ const pngSize = (buf) => {
   assert.deepEqual([...buf.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
   return [buf.readUInt32BE(16), buf.readUInt32BE(20)];
 };
+
+test('packed catalogs restore every original label, optional field, coordinate and index', async () => {
+  for (const name of ['chars', 'decor']) {
+    const original = JSON.parse(read(`../src/art/${name}.json`).toString());
+    const code = catalogModule(original);
+    const result = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+    assert.deepEqual(result.default, original);
+  }
+});
 
 test('the first page and the full client stay within their compressed transfer budgets', () => {
   const html = read('index.html').toString();

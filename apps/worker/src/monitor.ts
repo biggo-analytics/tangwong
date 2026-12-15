@@ -2,8 +2,8 @@ import type { MonitorDetail, MonitorHouse, MonitorLive, MonitorOverview } from '
 import type { Context, Hono } from 'hono';
 import { verifyWithJwks } from 'hono/jwt';
 import * as v from 'valibot';
-import { files, HOUSE_ID, space } from './access';
-import { MUSIC_UNITS_PER_DAY } from './directory-do';
+import { accounts, files, HOUSE_ID, space } from './access';
+import { FEATURES, MUSIC_UNITS_PER_DAY } from './directory-do';
 import { directory } from './house-wipe';
 import { type App, body, fail, limit, me } from './http';
 import { monitoring } from './metrics';
@@ -38,11 +38,30 @@ async function viewer(c: Context<App>) {
   }).catch(() => null);
   if (claims?.type !== 'app' || typeof claims.exp !== 'number' || typeof claims.sub !== 'string' || !claims.sub)
     throw fail(403, 'access_denied');
+  return c.env.MONITOR_OPERATOR_SUBS?.split(',').some((s) => s.trim() === claims.sub) ?? false;
 }
+
+const state = v.picklist(['open', 'acknowledged', 'resolved']);
+const change = v.variant('kind', [
+  v.strictObject({
+    kind: v.literal('feature'),
+    name: v.picklist(FEATURES),
+    expected: v.boolean(),
+    enabled: v.boolean(),
+  }),
+  v.strictObject({ kind: v.literal('incident'), at: v.pipe(v.number(), v.safeInteger()), expected: state, state }),
+]);
 
 /** One bounded page, or one directory match. Only explicitly listed fields may cross this boundary. */
 export function monitor(app: Hono<App>) {
   app.get('/api/monitor/live', live);
+  app.post('/api/monitor/actions', async (c) => {
+    if (!(await viewer(c)) || c.req.header('Origin') !== new URL(c.req.url).origin) throw fail(403, 'action_denied');
+    await limit(c, 'monitor-change');
+    const action = await body(c, change);
+    if (!(await directory(c.env).monitorChange(action))) throw fail(409, 'outdated');
+    return c.body(null, 204);
+  });
   app.get('/api/monitor/analytics', async (c) => {
     await viewer(c);
     const hours = c.req.query('hours') ?? '24';
@@ -65,16 +84,31 @@ export function monitor(app: Hono<App>) {
     const counters =
       s.kind === 'ready'
         ? { ready: 1, readyMs: s.ms, reconnect: Number(s.reconnect) }
-        : { voice: 1, jitterMs: s.jitter, jitterHigh: Number(s.jitter > 30), sfu: Number(s.sfu), mesh: Number(!s.sfu) };
+        : {
+            voice: 1,
+            jitterMs: s.jitter,
+            jitterHigh: Number(s.jitter > 30),
+            rtt: Number(s.rtt !== undefined),
+            rttMs: s.rtt ?? 0,
+            loss: Number(s.lossBps !== undefined),
+            lossBps: s.lossBps ?? 0,
+            sfu: Number(s.sfu),
+            mesh: Number(!s.sfu),
+          };
     await directory(c.env).count(counters);
     return c.body(null, 204);
   });
   app.get('/api/monitor/overview', async (c) => {
-    await viewer(c);
+    const operator = await viewer(c);
     const after = c.req.query('after') ?? '';
     const id = c.req.query('id') ?? '';
     if ((after && !HOUSE_ID.test(after)) || (id && !HOUSE_ID.test(id)) || (after && id)) throw fail(400, 'bad_filter');
-    const { ids, ...summary } = await directory(c.env).monitor(after, id);
+    const [{ ids, ...summary }, linkedAccounts] = await Promise.all([
+      directory(c.env).monitor(after, id),
+      accounts(c)
+        .linkedAccountCount()
+        .catch(() => null),
+    ]);
     const results = await Promise.allSettled(
       ids.map(async (key): Promise<MonitorHouse | null> => {
         const info = await space(c, key).adminInfo();
@@ -91,6 +125,8 @@ export function monitor(app: Hono<App>) {
     }
     return c.json({
       ...summary,
+      linkedAccounts,
+      operator,
       at: Date.now(),
       capacity: MAX_PEERS,
       musicLimit: MUSIC_UNITS_PER_DAY,
@@ -103,7 +139,13 @@ export function monitor(app: Hono<App>) {
 const ms = (max: number) => v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(max));
 const sample = v.variant('kind', [
   v.strictObject({ kind: v.literal('ready'), ms: ms(60000), reconnect: v.boolean() }),
-  v.strictObject({ kind: v.literal('voice'), jitter: ms(5000), sfu: v.boolean() }),
+  v.strictObject({
+    kind: v.literal('voice'),
+    jitter: ms(5000),
+    rtt: v.optional(ms(60000)),
+    lossBps: v.optional(ms(10000)),
+    sfu: v.boolean(),
+  }),
 ]);
 
 /** Each request deduplicates in memory; no identifiers are returned or saved by the directory. */
