@@ -99,6 +99,8 @@ export class MusicPlayer {
   readonly volume = signal(clamp01(storeGet<number>('tw-music-vol', 0.7)));
   /** The full music panel is open. */
   readonly panelOpen = signal(false);
+  /** A menu of the map's bottom bar is open: the floating picture steps aside (hidden, still playing) while it is. */
+  readonly covered = signal(false);
   readonly corner = signal<Corner>(
     ((c) => (CORNERS.includes(c) ? c : 'br'))(storeGet<Corner>('tw-music-corner', 'br')),
   );

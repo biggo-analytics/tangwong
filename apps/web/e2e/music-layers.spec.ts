@@ -1,10 +1,11 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { closePeople, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
 /** Same stand-in for the YouTube player as music.spec.ts, plus a log of everything the app asks the player to do. */
 const FAKE_YT = `(() => {
+  try { localStorage.setItem('tw-music-corner', '"bl"'); } catch {}
   const live = new Set();
   window.__yt = { created: 0, live, log: [] };
   class Player {
@@ -36,29 +37,88 @@ const FAKE_YT = `(() => {
   window.YT = { Player };
 })();`;
 
-test('the floating music picture stays under dialogs and does not cover them', async ({ browser }) => {
-  const errors: string[] = [];
-  const { a } = await twoInHouse(browser, errors, 'บ้านเพลงชั้นหน้าต่าง', FAKE_YT);
+const ytLog = (p: Page) => p.evaluate(() => (window as unknown as { __yt: { log: string[] } }).__yt.log);
+const ytState = (p: Page) =>
+  p.evaluate(() => {
+    const y = (window as unknown as { __yt: { live: Set<{ state: number }> } }).__yt;
+    return [...y.live].map((x) => x.state);
+  });
+/** What is on top at the middle of the floating picture: its own class chain, as one string. */
+const topAt = (p: Page, at: { x: number; y: number }) =>
+  p.evaluate(({ x, y }) => {
+    const out: string[] = [];
+    for (let e = document.elementFromPoint(x, y); e; e = e.parentElement) out.push(`${e.tagName}.${e.className}`);
+    return out.join(' ');
+  }, at);
+
+/** A narrow window (the side panel folds into a drawer) with the picture floating in the bottom-left corner. */
+async function floating(browser: Parameters<typeof twoInHouse>[0], errors: string[], name: string) {
+  const { a } = await twoInHouse(browser, errors, name, FAKE_YT);
   await a.route('https://i.ytimg.com/**', (r) => r.abort());
+  await a.setViewportSize({ width: 760, height: 820 });
+  await a.getByRole('button', { name: /เมนูบ้าน/ }).click();
   await a.locator('.side-foot .mu-card').click();
   await a.getByLabel('วางลิงก์ YouTube หรือพิมพ์ค้นหา').fill('https://youtu.be/aaaaaaaaaa1');
   await a.getByRole('button', { name: '+ เพิ่มเข้าคิว' }).click();
   await a.locator('#mu-panel').getByRole('button', { name: 'ฟังด้วย' }).click();
   await a.locator('#mu-panel').getByRole('button', { name: 'ปิดแผงเพลง' }).click();
-  // a narrow window: the side panel folds away and the picture floats in its corner
-  await a.setViewportSize({ width: 760, height: 820 });
+  // the drawer closes again: only the map and the floating picture are left
+  const scrim = a.locator('.side-scrim');
+  if (await scrim.isVisible()) await scrim.click({ position: { x: 700, y: 400 } });
   const host = a.getByTestId('music-host');
   await expect(host).toHaveClass(/float/);
+  await expect.poll(() => ytState(a)).toEqual([1]);
+  return { a, host };
+}
+const middle = async (host: ReturnType<Page['getByTestId']>) => {
   const box = (await host.boundingBox())!;
-  const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+};
 
-  // while nothing is open the picture is on top there
-  expect(await a.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('.mu-host'), at)).toBe(true);
+test('the side drawer is over the floating music picture', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a, host } = await floating(browser, errors, 'บ้านเพลงลิ้นชัก');
+  const at = await middle(host);
+  expect(await topAt(a, at)).toContain('mu-host');
+  await a.getByRole('button', { name: /เมนูบ้าน/ }).click();
+  await expect(a.locator('aside.side')).toHaveClass(/open/);
+  await expect.poll(() => topAt(a, at)).toContain('side');
+  expect(await topAt(a, at)).not.toContain('mu-host');
+  expect(await ytState(a)).toEqual([1]);
+  expect(errors).toEqual([]);
+});
 
-  // a dialog (the character editor) opens: what is under the picture's corner is the dialog's backdrop, not the picture
+test('a dialog is over the floating music picture', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a, host } = await floating(browser, errors, 'บ้านเพลงหน้าต่าง');
+  const at = await middle(host);
   await a.getByRole('button', { name: /^สถานะ:/ }).click();
   await a.getByRole('button', { name: /แต่งตัวละคร · เปลี่ยนชื่อ/ }).click();
   await expect(a.locator('.modal-wrap')).toBeVisible();
-  expect(await a.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('.modal-wrap'), at)).toBe(true);
+  expect(await topAt(a, at)).toContain('modal-wrap');
+  expect(await topAt(a, at)).not.toContain('mu-host');
+  expect(errors).toEqual([]);
+});
+
+test('a menu of the bottom bar hides the floating music picture, which keeps playing', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a, host } = await floating(browser, errors, 'บ้านเพลงเมนูล่าง');
+  const before = (await ytLog(a)).length;
+  await expect(host).toBeVisible();
+
+  await a.getByRole('button', { name: /^สถานะ:/ }).click();
+  await expect(a.locator('.statuspop')).toBeVisible();
+  await expect(host).toBeHidden();
+  await a.waitForTimeout(2500);
+  // the same player kept playing: not paused, loaded again, or rebuilt
+  expect(await ytState(a)).toEqual([1]);
+  expect((await ytLog(a)).slice(before)).toEqual([]);
+
+  // the menu closes: the picture is back, still the same player
+  await a.getByRole('button', { name: /^สถานะ:/ }).click();
+  await expect(a.locator('.statuspop')).toHaveCount(0);
+  await expect(host).toBeVisible();
+  expect(await ytState(a)).toEqual([1]);
+  expect((await ytLog(a)).slice(before)).toEqual([]);
   expect(errors).toEqual([]);
 });

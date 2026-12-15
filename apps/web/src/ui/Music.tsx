@@ -756,7 +756,12 @@ function HostBox({ music }: { music: MusicPlayer }) {
   const playing = st?.playing ?? false;
   return (
     // docked / incard / float are set by place(), which knows where the box ended up
-    <div ref={wrap} class={`mu-host${drag ? ' dragging' : ''}`} data-testid="music-host">
+    <div
+      ref={wrap}
+      class={`mu-host${drag ? ' dragging' : ''}`}
+      data-testid="music-host"
+      data-covered={music.covered.value ? '' : undefined}
+    >
       <div
         class="mu-strip"
         onPointerDown={onDown}

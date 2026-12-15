@@ -356,6 +356,10 @@ function HouseShell({ view }: { view: HouseView }) {
   /** Your name and look, edited from the status menu without leaving the house. */
   const profileOpen = useSignal(false);
   const pop = useSignal<PopName>(null);
+  // a menu of the bottom bar opens over where the floating music picture may sit: it steps aside while the menu is open
+  useEffect(() => {
+    music.covered.value = pop.value !== null;
+  }, [pop.value]);
   /** Horizontal position relative to the map. CSS keeps the panel inside it through rotation. */
   const popX = useSignal<string | null>(null);
   const person = useSignal<{ sid: number; x: number; y: number } | null>(null);
