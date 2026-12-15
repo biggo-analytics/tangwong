@@ -126,6 +126,8 @@ import {
   type MusicState,
   type MusicTrack,
   musicAdd,
+  musicAddMany,
+  musicAuto,
   musicBad,
   musicDur,
   musicEnded,
@@ -5505,6 +5507,26 @@ export class SpaceDO extends DurableObject<Env> {
         this.count({ music: 1 });
         return this.markDay(me.uid, 'music', now);
       }
+      case 'music.addMany': {
+        const r = musicAddMany(
+          st,
+          m.songs.map((s) => ({
+            vid: s.vid,
+            title: s.title,
+            channel: s.channel,
+            uid: me.uid,
+            name: me.name,
+            ...(s.dur ? { dur: s.dur } : {}),
+          })),
+          ctx,
+        );
+        if (r.added === 0) return this.send(ws, { v: 1, t: 'error', code: 'music_full' });
+        this.musicCommit(st, r.state, now);
+        this.count({ music: r.added });
+        return this.markDay(me.uid, 'music', now);
+      }
+      case 'music.auto':
+        return this.musicCommit(st, musicAuto(st, m.on), now);
       case 'music.rm':
         return this.musicCommit(st, musicRemove(st, m.id, ctx), now);
       case 'music.move':

@@ -88,6 +88,8 @@ const MESSAGES: Record<string, string> = {
   group_full: 'กลุ่มคุยเต็มแล้ว (สูงสุด 8 คน รวมคนที่ชวนไว้)',
   not_invited: 'ไม่ได้รับเชิญเข้ากลุ่มนี้ หรือกลุ่มจบไปแล้ว',
   bad_video: 'ลิงก์ YouTube ไม่ถูกต้อง',
+  bad_playlist: 'ลิงก์เพลย์ลิสต์ YouTube ไม่ถูกต้อง',
+  playlist_unavailable: 'อ่านเพลย์ลิสต์นี้ไม่ได้ อาจตั้งเป็นส่วนตัว หรือเป็นมิกซ์ที่ YouTube สร้างให้เฉพาะคน',
   music_unavailable: 'เพลงนี้เล่นนอก YouTube ไม่ได้ หรือหาวิดีโอไม่เจอ',
   music_lookup_failed: 'ติดต่อ YouTube ไม่ได้ ลองใหม่อีกครั้ง',
   music_search_failed: 'ค้นหาไม่สำเร็จ ลองใหม่อีกครั้ง หรือวางลิงก์ YouTube แทน',
@@ -311,6 +313,9 @@ export const api = {
   /** Title and channel of a YouTube video id (the house asks YouTube for us). */
   musicLookup: (id: string, vid: string) =>
     req<{ video: MusicVideo }>('GET', `${h(id)}/music/lookup?v=${encodeURIComponent(vid)}`).then((r) => r.video),
+  /** The first songs of a YouTube playlist (the house asks YouTube for us); `total` is how long the playlist is. */
+  musicPlaylist: (id: string, list: string) =>
+    req<{ videos: MusicVideo[]; total: number }>('GET', `${h(id)}/music/playlist?list=${encodeURIComponent(list)}`),
   /** Search by words; with no words it only says whether search is on (`on`). */
   musicSearch: (id: string, q: string) =>
     req<{ on: boolean; results: MusicVideo[] }>('GET', `${h(id)}/music/search?q=${encodeURIComponent(q)}`),

@@ -16,7 +16,7 @@ import type { LoanNotice } from './loan';
 import type { Look, SignInProvider } from './look';
 import type { MapVersion } from './map';
 import type { Dir } from './move';
-import { MUSIC_CHANNEL_MAX, MUSIC_TITLE_MAX, type MusicView, VIDEO_ID } from './music';
+import { MUSIC_ADD_MANY_MAX, MUSIC_CHANNEL_MAX, MUSIC_TITLE_MAX, type MusicView, VIDEO_ID } from './music';
 import { PEN_MAX, PEN_MAX_COORDS } from './pen';
 import { PREFAB_ID } from './prefab';
 import type { RoleDef } from './roles';
@@ -697,6 +697,25 @@ export const SpaceClientSchema = v.variant('t', [
     channel: v.pipe(v.string(), v.trim(), v.maxLength(MUSIC_CHANNEL_MAX), v.regex(/^[^\p{Cc}]*$/u)),
     dur: v.optional(intIn(1, 172_800)),
   }),
+  // many songs at once (a playlist), as many as the queue has room for; at most MUSIC_ADD_MANY_MAX a message
+  v.object({
+    v: V,
+    t: v.literal('music.addMany'),
+    songs: v.pipe(
+      v.array(
+        v.object({
+          vid: v.pipe(v.string(), v.regex(VIDEO_ID)),
+          title: shortText(MUSIC_TITLE_MAX),
+          channel: v.pipe(v.string(), v.trim(), v.maxLength(MUSIC_CHANNEL_MAX), v.regex(/^[^\p{Cc}]*$/u)),
+          dur: v.optional(intIn(1, 172_800)),
+        }),
+      ),
+      v.minLength(1),
+      v.maxLength(MUSIC_ADD_MANY_MAX),
+    ),
+  }),
+  // add similar songs by itself when the queue runs out
+  v.object({ v: V, t: v.literal('music.auto'), on: v.boolean() }),
   v.object({ v: V, t: v.literal('music.rm'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
   v.object({
     v: V,

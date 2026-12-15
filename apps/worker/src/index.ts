@@ -6,6 +6,7 @@ import {
   LEGACY_ROLES,
   type Me,
   NameSchema,
+  PLAYLIST_ID,
   ProfileSchema,
   PushEndpointSchema,
   type PushInfo,
@@ -72,7 +73,7 @@ import {
 } from './oauth';
 import { forgetReports, operations } from './operations';
 import { vapid } from './push';
-import { DOWN, lookupVideo, searchEnabled, searchVideos } from './youtube';
+import { DOWN, lookupVideo, playlistVideos, searchEnabled, searchVideos } from './youtube';
 
 export { HOUSE_ID } from './access';
 export { AccountDO } from './account-do';
@@ -557,6 +558,22 @@ app.get('/api/houses/:id/music/lookup', async (c) => {
   if (info === DOWN) throw new HTTPException(502, { message: 'music_lookup_failed' });
   if (!info) throw fail(404, 'music_unavailable');
   return c.json({ video: info });
+});
+
+/**
+ * The songs of a YouTube playlist (the first 100, what the queue holds at most). It costs a handful of the key's quota
+ * units (a page of 50 songs is 1, their lengths another), a hundredth of a search, so it only has the usual limit on
+ * requests. Without a key it says the playlist cannot be read.
+ */
+app.get('/api/houses/:id/music/playlist', async (c) => {
+  await member(c);
+  await limit(c, 'music');
+  const list = c.req.query('list') ?? '';
+  if (!PLAYLIST_ID.test(list)) throw fail(400, 'bad_playlist');
+  const r = await playlistVideos(c.env, list);
+  if (r === DOWN) throw new HTTPException(502, { message: 'music_lookup_failed' });
+  if (!r) throw fail(404, 'playlist_unavailable');
+  return c.json(r);
 });
 
 /**
