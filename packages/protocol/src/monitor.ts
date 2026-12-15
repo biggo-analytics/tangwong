@@ -42,6 +42,11 @@ export interface MonitorLive {
   until: number;
   counts: Partial<
     Record<
+      | 'post'
+      | 'notes'
+      | 'music'
+      | 'upload'
+      | `game.${string}`
       | 'join'
       | 'full'
       | 'leave'
@@ -61,4 +66,18 @@ export interface MonitorLive {
       number
     >
   >;
+}
+
+export interface MonitorDetail {
+  cohorts: { age: number; members: number; returned: number }[];
+  files: { used: number; quota: number; fileCount: number; storageBytes: number };
+}
+
+export interface MonitorAnalytics {
+  from: number;
+  until: number;
+  step: number;
+  counts: MonitorLive['counts'];
+  bins: { at: number; counts: MonitorLive['counts'] }[];
+  versions: { version: string; latest: number; requests: number; ms: number; errors: number }[];
 }

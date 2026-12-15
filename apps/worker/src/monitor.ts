@@ -1,8 +1,8 @@
-import type { MonitorHouse, MonitorLive, MonitorOverview } from '@tangwong/protocol';
+import type { MonitorDetail, MonitorHouse, MonitorLive, MonitorOverview } from '@tangwong/protocol';
 import type { Context, Hono } from 'hono';
 import { verifyWithJwks } from 'hono/jwt';
 import * as v from 'valibot';
-import { HOUSE_ID, space } from './access';
+import { files, HOUSE_ID, space } from './access';
 import { MUSIC_UNITS_PER_DAY } from './directory-do';
 import { directory } from './house-wipe';
 import { type App, body, fail, limit, me } from './http';
@@ -43,6 +43,20 @@ async function viewer(c: Context<App>) {
 /** One bounded page, or one directory match. Only explicitly listed fields may cross this boundary. */
 export function monitor(app: Hono<App>) {
   app.get('/api/monitor/live', live);
+  app.get('/api/monitor/analytics', async (c) => {
+    await viewer(c);
+    const hours = c.req.query('hours') ?? '24';
+    if (!['1', '24', '168'].includes(hours)) throw fail(400, 'bad_filter');
+    return c.json(await directory(c.env).analytics(Number(hours)));
+  });
+  app.get('/api/monitor/houses/:id', async (c) => {
+    await viewer(c);
+    const id = c.req.param('id');
+    if (!HOUSE_ID.test(id) || !(await directory(c.env).registeredHouses([id])).length) throw fail(404, 'not_found');
+    const detail = await space(c, id).monitorDetail();
+    if (!detail) throw fail(404, 'not_found');
+    return c.json({ ...detail, files: await files(c, id).monitorUsage() } satisfies MonitorDetail);
+  });
   app.post('/api/quality', async (c) => {
     if (!monitoring(c.env)) throw fail(404, 'not_found');
     me(c);

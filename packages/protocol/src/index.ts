@@ -30,7 +30,7 @@ export * from './legacy';
 export * from './loan';
 export * from './look';
 export * from './map';
-export type { MonitorHouse, MonitorLive, MonitorOverview } from './monitor';
+export type { MonitorAnalytics, MonitorDetail, MonitorHouse, MonitorLive, MonitorOverview } from './monitor';
 export * from './move';
 export * from './music';
 export * from './pen';

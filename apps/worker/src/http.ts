@@ -105,7 +105,10 @@ export function installHttp(app: Hono<App>) {
       const ms = Math.max(0, Date.now() - c.get('receivedAt'));
       c.executionCtx.waitUntil(
         directory(c.env)
-          .count({ http: 1, http5xx: Number(c.res.status >= 500), httpSlow: Number(ms > 1000), httpMs: ms })
+          .count(
+            { http: 1, http5xx: Number(c.res.status >= 500), httpSlow: Number(ms > 1000), httpMs: ms },
+            c.env.CF_VERSION_METADATA?.tag || c.env.CF_VERSION_METADATA?.id,
+          )
           .catch(() => undefined),
       );
     }

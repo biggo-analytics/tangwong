@@ -60,6 +60,14 @@ test('monitor uses scoped totals, preserves incomplete pages, supports search an
       },
     }),
   );
+  await page.route('**/api/monitor/houses/*', (r) =>
+    r.fulfill({
+      json: {
+        cohorts: [{ age: 7, returned: 2, members: 4 }],
+        files: { used: 10, quota: 1024, fileCount: 1, storageBytes: 1024 },
+      },
+    }),
+  );
   let denied = false;
   await page.route(endpoint, (route) => {
     const query = new URL(route.request().url()).searchParams;
@@ -77,6 +85,7 @@ test('monitor uses scoped totals, preserves incomplete pages, supports search an
   await expect(page.getByText('Jitter เฉลี่ย 10 ms')).toBeVisible();
   await page.locator('.mon-houses summary').click();
   await expect(page.getByText('ระงับสมาชิก 2 บัญชี')).toBeVisible();
+  await expect(page.getByText('2 / 4 (50%)')).toBeVisible();
   await page.getByRole('button', { name: 'ถัดไป' }).click();
   await expect(page.getByText('หน้า 2', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'ถัดไป' })).toBeDisabled();
@@ -130,4 +139,14 @@ test('the local Access issuer signs the real Worker request and only aggregate r
   expect(await (await response).text()).not.toContain('ข้อความเฉพาะเจ้าหน้าที่');
   await expect(page.locator('.mon-houses summary')).toContainText(house.id);
   await expect(page.getByText('บ้านทดสอบระบบ', { exact: true })).toBeVisible();
+  await page.locator('.mon-houses summary').click();
+  await expect(page.getByText('ไฟล์ที่แชร์ · 0 ไฟล์')).toBeVisible();
+  await page.getByLabel('บาทต่อ GB ต่อเดือน').fill('5');
+  await expect(page.getByText(/^ประมาณ .* บาท$/)).toBeVisible();
+  await page.locator('.mon-analysis summary').click();
+  await expect(page.locator('.mon-chart button')).toHaveCount(24);
+  await page.getByLabel('ช่วงเวลา').selectOption('168');
+  await expect(page.locator('.mon-chart button')).toHaveCount(28);
+  await page.setViewportSize({ width: 360, height: 760 });
+  expect(await page.locator('.monitor').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });

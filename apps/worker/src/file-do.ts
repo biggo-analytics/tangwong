@@ -73,6 +73,15 @@ export class FileDO extends DurableObject<Env> {
     this.sql.exec(INDEXES_AND_USAGE);
   }
 
+  async monitorUsage() {
+    return {
+      used: this.used(),
+      fileCount: this.sql.exec<{ n: number }>('SELECT COUNT(*) n FROM files').one().n,
+      storageBytes: this.sql.databaseSize,
+      quota: HOUSE_FILE_QUOTA,
+    };
+  }
+
   private used() {
     return this.sql.exec<{ used: number }>('SELECT used FROM file_usage').one().used;
   }

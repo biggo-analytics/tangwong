@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { addCounters, type Counters, prepareMetrics, RETAIN, readCounters, WINDOW } from './metrics';
+import { addCounters, analytics, type Counters, prepareMetrics, RETAIN, readCounters, WINDOW } from './metrics';
 
 /**
  * The YouTube Data API key's daily quota (Google's default is 10,000 units, reset at midnight Pacific time) is
@@ -96,6 +96,7 @@ export class DirectoryDO extends DurableObject<Env> {
 
   override async alarm() {
     const now = Date.now();
+    this.sql.exec('DELETE FROM monitor_versions WHERE at <= ?', now - RETAIN);
     this.sql.exec('DELETE FROM monitor_bins WHERE at <= ?', now - RETAIN);
     this.sql.exec('DELETE FROM reports WHERE created <= ?', now - RETENTION);
     this.sql.exec('DELETE FROM report_erasure WHERE expires <= ?', now);
@@ -109,9 +110,13 @@ export class DirectoryDO extends DurableObject<Env> {
     if (next !== null) await this.ctx.storage.setAlarm(next);
   }
 
-  async count(values: Counters) {
+  async analytics(hours: number) {
+    return analytics(this.sql, hours, Date.now());
+  }
+
+  async count(values: Counters, version?: string) {
     const now = Date.now();
-    addCounters(this.sql, values, now);
+    addCounters(this.sql, values, now, version);
     await this.scheduleCleanup(Math.floor(now / WINDOW) * WINDOW + RETAIN);
   }
 

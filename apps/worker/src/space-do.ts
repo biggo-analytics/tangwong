@@ -1019,6 +1019,25 @@ export class SpaceDO extends DurableObject<Env> {
     return { uids: rows.slice(0, 20).map(({ uid }) => uid), next: rows.length > 20 ? rows[19]!.n : null };
   }
 
+  /** Reuse today's visitor set. No second membership history survives a removal or erasure. */
+  async monitorDetail() {
+    if (!this.house()) return null;
+    const day = Math.floor(Date.now() / 86400000);
+    const cohorts = this.sql
+      .exec<{ age: number; members: number; returned: number }>(
+        `SELECT ? - CAST(m.joined/86400000 AS INTEGER) age, COUNT(*) members, COUNT(v.uid) returned
+       FROM members m LEFT JOIN house_visit v ON m.uid=v.uid AND v.day=?
+       WHERE m.banned=0 AND CAST(m.joined/86400000 AS INTEGER) IN (?,?,?) GROUP BY age`,
+        day,
+        day,
+        day - 1,
+        day - 7,
+        day - 30,
+      )
+      .toArray();
+    return { cohorts };
+  }
+
   /** Only the Worker uses these ephemeral IDs to deduplicate a live reading. */
   async livePresence() {
     const peers = this.peers().map(({ p }) => p);
@@ -1439,11 +1458,13 @@ export class SpaceDO extends DurableObject<Env> {
     this.sql.exec('INSERT OR REPLACE INTO tables(tbl, data) VALUES (?, ?)', report.table, JSON.stringify(report));
     if (!this.tableConfs().some((c) => c.table === report.table)) return;
     this.broadcastTables();
-    if (started !== undefined && report.live)
+    if (started !== undefined && report.live) {
+      this.count({ [`game.${report.game}`]: 1 });
       this.gameDay(
         report.players.flatMap((p) => (!p.bot && p.uid ? [p.uid] : [])),
         started,
       );
+    }
   }
 
   private broadcastTables() {
@@ -2991,6 +3012,7 @@ export class SpaceDO extends DurableObject<Env> {
         parent ?? null,
       )
       .one();
+    this.count({ upload: 1 });
     const msg: ChatMsg = { id: row.id, uid: file.uid, name: file.by, text: file.name, scope: 'all', at, file };
     if (room) msg.ch = room.id;
     if (parent) msg.parent = parent;
@@ -5310,6 +5332,7 @@ export class SpaceDO extends DurableObject<Env> {
         const r = musicAdd(st, track, ctx);
         if (!r.ok) return this.send(ws, { v: 1, t: 'error', code: r.code });
         this.musicCommit(st, r.state, now);
+        this.count({ music: 1 });
         return this.markDay(me.uid, 'music', now);
       }
       case 'music.rm':
@@ -5480,6 +5503,7 @@ export class SpaceDO extends DurableObject<Env> {
         if (scope === 'all') this.saveLinks('c', row.id, ch, '', '', m.text, now);
         if (scope === 'all' && !room && this.chatDay.get(ws) !== houseDay(now)) {
           this.markDay(me.uid, 'active', now);
+          this.count({ post: 1 });
           this.chatDay.set(ws, houseDay(now));
         }
         const msg: ChatMsg = { id: row.id, uid: me.uid, name: me.name, text: m.text, scope, at: now };
@@ -6009,6 +6033,7 @@ export class SpaceDO extends DurableObject<Env> {
           )
           .one();
         this.sql.exec('DELETE FROM notes WHERE id <= ?', note.id - KEEP_NOTES);
+        this.count({ notes: 1 });
         this.markDay(me.uid, 'notes', now);
         return this.broadcast({ v: 1, t: 'note', note });
       }

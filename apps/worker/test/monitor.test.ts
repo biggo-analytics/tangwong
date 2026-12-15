@@ -5,6 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { DirectoryDO } from '../src/directory-do';
 import { directory } from '../src/house-wipe';
 import app from '../src/index';
+import { addCounters, WINDOW } from '../src/metrics';
+import type { SpaceDO } from '../src/space-do';
 import { api, connect, json, newHouse, ORIGIN, signup } from './helpers';
 
 const path = '/api/monitor/overview';
@@ -14,7 +16,7 @@ const options = () => ({ ...env, MONITOR_ACCESS_TEAM: crypto.randomUUID(), MONIT
 afterEach(() => vi.restoreAllMocks());
 beforeEach(async () => {
   await runInDurableObject(dir(), (_o: DirectoryDO, state) => {
-    for (const table of ['houses', 'reports', 'disabled', 'monitor_presence', 'monitor_bins'])
+    for (const table of ['houses', 'reports', 'disabled', 'monitor_presence', 'monitor_bins', 'monitor_versions'])
       state.storage.sql.exec(`DELETE FROM ${table}`);
   });
 });
@@ -197,4 +199,57 @@ it('strictly bounds client samples, groups only counters and removes expired bin
   await runInDurableObject(dir(), (_o: DirectoryDO, state) => {
     expect(state.storage.sql.exec('SELECT * FROM monitor_bins').toArray()).toHaveLength(0);
   });
+});
+
+it('groups completed buckets and weights HTTP samples per release even during a rollout', async () => {
+  const until = (await dir().live()).until;
+  await runInDurableObject(dir(), (_o: DirectoryDO, state) => {
+    const sql = state.storage.sql;
+    addCounters(sql, { http: 1, httpMs: 200, 'game.xo': 2 }, until - WINDOW, 'one');
+    addCounters(sql, { http: 3, httpMs: 60, http5xx: 1 }, until - WINDOW, 'two');
+    addCounters(sql, { http: 1, httpMs: 20 }, until - WINDOW * 2, 'one');
+    addCounters(sql, { join: 100 }, until - 13 * WINDOW);
+    addCounters(sql, { join: 500 }, until);
+  });
+  const { request } = await fixture();
+  const get = (hours: string) => request(`?hours=${hours}`, {}, 'GET', '/api/monitor/analytics');
+  expect((await get('0')).status).toBe(400);
+  expect(await json(get('1'))).toMatchObject({
+    until,
+    step: WINDOW,
+    counts: { http: 5, httpMs: 280, 'game.xo': 2 },
+    bins: [
+      { at: until - WINDOW * 2, counts: { http: 1 } },
+      { at: until - WINDOW, counts: { http: 4 } },
+    ],
+    versions: [
+      { version: 'one', requests: 2, ms: 220, errors: 0 },
+      { version: 'two', requests: 3, ms: 60, errors: 1 },
+    ],
+  });
+  expect(await json(get('24'))).toMatchObject({
+    step: 3600000,
+    bins: [{ counts: { join: 100 } }, { counts: { http: 5 } }],
+  });
+  expect(await json(get('168'))).toMatchObject({ step: 21600000, bins: [{ counts: { http: 5, join: 100 } }] });
+});
+
+it('reads only registered houses and reports membership cohorts without names or IDs', async () => {
+  const { cookie, uid } = await signup('ชื่อเฉพาะ');
+  const { id } = await newHouse(cookie);
+  const { request } = await fixture();
+  const detail = (id: string) => request('', {}, 'GET', `/api/monitor/houses/${id}`);
+  expect((await detail('zzzzzzzzzz')).status).toBe(404);
+  await dir().touch({ id: 'zzzzzzzzzz', created: 1, active: 1, name: 'missing' });
+  expect((await detail('zzzzzzzzzz')).status).toBe(404);
+  const day = Math.floor(Date.now() / 86400000);
+  await runInDurableObject(env.SPACE.get(env.SPACE.idFromName(id)), (_o: SpaceDO, state) => {
+    const sql = state.storage.sql;
+    sql.exec('UPDATE members SET joined=?', (day - 7) * 86400000);
+    sql.exec('INSERT OR REPLACE INTO house_visit VALUES (?,?)', uid, day);
+  });
+  const result = await json(detail(id));
+  expect(result).toMatchObject({ cohorts: [{ age: 7, members: 1, returned: 1 }], files: { fileCount: 0, used: 0 } });
+  expect(JSON.stringify(result)).not.toContain(uid);
+  expect(JSON.stringify(result)).not.toContain('ชื่อเฉพาะ');
 });

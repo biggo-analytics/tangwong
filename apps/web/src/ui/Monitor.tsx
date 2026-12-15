@@ -1,5 +1,6 @@
 import type { MonitorHouse, MonitorLive, MonitorOverview } from '@tangwong/protocol';
-import { useEffect, useState } from 'preact/hooks';
+import { useCallback, useEffect, useState } from 'preact/hooks';
+import { Analytics, HouseDetail } from './MonitorAnalytics';
 import { LivePanel } from './MonitorLive';
 import '../styles/monitor.css';
 
@@ -27,7 +28,8 @@ const messages: Record<Status, string> = {
   expired: 'หมดเวลาการแสดงข้อมูล กรุณาตรวจสอบสิทธิ์อีกครั้ง',
 };
 
-function Houses({ data }: { data: MonitorOverview }) {
+function Houses({ data, denied }: { data: MonitorOverview; denied: () => void }) {
+  const [selected, expand] = useState<string>();
   const [order, setOrder] = useState<'online' | 'storageBytes' | 'members'>('online');
   const list = [...data.houses].sort((a, b) => b[order] - a[order]);
   const sum = (k: keyof Pick<MonitorHouse, 'online' | 'daily' | 'storageBytes'>) => list.reduce((n, h) => n + h[k], 0);
@@ -77,7 +79,14 @@ function Houses({ data }: { data: MonitorOverview }) {
           {list.map((h) => {
             const high = h.online >= data.capacity * 0.9;
             return (
-              <details key={h.id}>
+              <details
+                key={h.id}
+                open={selected === h.id}
+                onToggle={(e) => {
+                  const open = e.currentTarget.open;
+                  expand((previous) => (open ? h.id : previous === h.id ? undefined : previous));
+                }}
+              >
                 <summary class="mon-grid">
                   <span>
                     <strong>
@@ -115,6 +124,9 @@ function Houses({ data }: { data: MonitorOverview }) {
                   <span>กิจกรรมล่าสุดโดยประมาณ {time.format(h.active)}</span>
                   <span>ระงับสมาชิก {h.banned} บัญชี</span>
                 </div>
+                {selected === h.id && (
+                  <HouseDetail id={h.id} revision={data.at} space={h.storageBytes} denied={denied} />
+                )}
               </details>
             );
           })}
@@ -207,6 +219,11 @@ export function Monitor() {
   const [error, setError] = useState<Status>();
   const [busy, setBusy] = useState(true);
   const [auto, setAuto] = useState(false);
+  const denied = useCallback(() => {
+    setSnapshot(undefined);
+    setError('denied');
+    setAuto(false);
+  }, []);
   const page = query.path.length;
   const refresh = () => setQuery((q) => ({ ...q, revision: q.revision + 1 }));
   useEffect(() => {
@@ -362,6 +379,7 @@ export function Monitor() {
           <>
             <LivePanel live={snapshot.live} />
             <Summary {...snapshot} />
+            <Analytics revision={data.at} denied={denied} />
             <section class="mon-card mon-houses">
               <div class="mon-row">
                 <h2>บ้านและการใช้งาน</h2>
@@ -397,7 +415,7 @@ export function Monitor() {
                   {query.id ? 'ไม่พบรหัสบ้านในทะเบียน' : page === 1 ? 'ยังไม่มีบ้านในทะเบียน' : 'ไม่มีบ้านเพิ่มเติม'}
                 </p>
               ) : (
-                <Houses data={data} />
+                <Houses data={data} denied={denied} />
               )}
               {!query.id && (
                 <div class="mon-row mon-pages">
