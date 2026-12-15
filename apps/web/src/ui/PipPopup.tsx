@@ -72,7 +72,7 @@ function PipBar({ house, media, mesh, houseName, self, hearing, onBack }: Props)
       <div class="pipb-mid">
         <b>{houseName}</b>
         <span class="pipb-sub">
-          ออนไลน์ {faces.length} คน{talker ? ` · ${talker.key === 'me' ? 'คุณ' : talker.name} กำลังพูด` : ''}
+          คุยอยู่ด้วย {faces.length - 1} คน{talker ? ` · ${talker.key === 'me' ? 'คุณ' : talker.name} กำลังพูด` : ''}
         </span>
         <ul class="pipb-faces" aria-label="คนในบ้านตอนนี้">
           {shown.map((f) => (
