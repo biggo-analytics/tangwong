@@ -52,6 +52,13 @@ describe('JSON messages', () => {
     expect(own.ok && own.msg.t === 'state' && own.msg.ownStatus).toBe(false);
     expect(withPose({ ownStatus: true, status: 'work' }).ok).toBe(true);
     expect(withPose({ ownStatus: 'yes' }).ok).toBe(false);
+    // mt.start: the picked order is optional (older clients) and a list of uids
+    const mt = (o: object) =>
+      parseMessage(SpaceClientSchema, JSON.stringify({ v: 1, t: 'mt.start', shuffle: true, secs: 60, ...o })).ok;
+    expect(mt({})).toBe(true);
+    expect(mt({ first: ['u1', 'u2'] })).toBe(true);
+    expect(mt({ first: [1] })).toBe(false);
+    expect(mt({ first: Array.from({ length: 65 }, (_, i) => `u${i}`) })).toBe(false);
     expect(withPose({ pose: '', carry: '' }).ok).toBe(true);
     expect(withPose({ pose: 'punch' }).ok).toBe(false);
     expect(withPose({ carry: 'Bad Id!' }).ok).toBe(false);

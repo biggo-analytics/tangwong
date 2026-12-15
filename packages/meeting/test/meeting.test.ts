@@ -89,6 +89,39 @@ describe('standup', () => {
     expect(s.standup?.order.map((t) => t.uid)).toEqual(['ub', 'ua']);
   });
 
+  it('puts the people the starter picked first in that order, then the rest as usual', () => {
+    const start = (over: object) =>
+      run(meetInitial(), {
+        t: 'start',
+        by: A,
+        present: [A, B, C],
+        shuffle: false,
+        secs: 60,
+        ...over,
+      }).standup?.order.map((t) => t.uid);
+    expect(start({ first: ['uc', 'ua'] })).toEqual(['uc', 'ua', 'ub']);
+    // without a choice, the order is what it was
+    expect(start({})).toEqual(['ua', 'ub', 'uc']);
+    expect(start({ first: [] })).toEqual(['ua', 'ub', 'uc']);
+    // somebody who is not in the room, and a name picked twice, are left out
+    expect(start({ first: ['ub', 'ghost', 'ub'] })).toEqual(['ub', 'ua', 'uc']);
+  });
+
+  it('keeps the picked order when the rest are shuffled, and everyone appears once', () => {
+    fc.assert(
+      fc.property(fc.integer(), (seed) => {
+        const s = run(
+          meetInitial(),
+          { t: 'start', by: A, present: [A, B, C], shuffle: true, secs: 60, first: ['uc'] },
+          { ...room(), rng: seededRng(seed) },
+        );
+        const got = s.standup!.order.map((t) => t.uid);
+        expect(got[0]).toBe('uc');
+        expect([...got].sort()).toEqual(['ua', 'ub', 'uc']);
+      }),
+    );
+  });
+
   it('shuffles with the injected rng and keeps everyone exactly once', () => {
     fc.assert(
       fc.property(fc.integer(), fc.uniqueArray(fc.integer({ min: 1, max: 99 }), { maxLength: 8 }), (seed, ids) => {

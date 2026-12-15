@@ -221,3 +221,15 @@ it('keeps every meeting chat message, and hands the history over a page at a tim
   expect(texts[0]).toBe('ข้อความ 1');
   expect(texts.at(-1)).toBe('ล่าสุด');
 });
+
+it('starts a standup in the order the starter picked, and ignores people who are not in the room', async () => {
+  const { a, b, c, ca, cb, cc } = await threeInHouse();
+  ca.send({ t: 'state', zone: 'meet', ...STATE });
+  cb.send({ t: 'state', zone: 'meet', ...STATE });
+  await cc.next('state', (m) => m.zone === 'meet');
+  await cc.next('state', (m) => m.zone === 'meet');
+  // บอย (outside) and a stranger are named: they are left out; แพรว goes first
+  ca.send({ t: 'mt.start', shuffle: false, secs: 90, first: [c.uid, b.uid, 'nobody'] });
+  const started = (await cc.next('mt', (m) => m.meet.standup !== null)).meet.standup!;
+  expect(started.order.map((t) => t.uid)).toEqual([b.uid, a.uid]);
+});

@@ -4026,7 +4026,7 @@ export class SpaceDO extends DurableObject<Env> {
         this.sql.exec('DELETE FROM meet_strokes WHERE room = ?', zone);
         return this.toRoom({ v: 1, t: 'mt.wb.clear' }, undefined, zone);
       case 'mt.start':
-        action = { t: 'start', by, present: this.inMeeting(zone), shuffle: m.shuffle, secs: m.secs };
+        action = { t: 'start', by, present: this.inMeeting(zone), shuffle: m.shuffle, secs: m.secs, first: m.first };
         break;
       case 'mt.next':
         action = { t: 'next', by };
