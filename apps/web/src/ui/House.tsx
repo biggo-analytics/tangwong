@@ -1,4 +1,4 @@
-import { batch, computed, effect, untracked, useComputed, useSignal } from '@preact/signals';
+import { batch, computed, effect, signal, untracked, useComputed, useSignal } from '@preact/signals';
 import { currentTurn, MEET_ZONE, type MeetView, nextDaily } from '@tangwong/meeting';
 import type { HouseView, Member, Status, TableSummary, ThrowItem } from '@tangwong/protocol';
 import {
@@ -116,6 +116,9 @@ type ModalName =
 const ICE_REFRESH_MS = 2 * 3600_000;
 
 type PopName = 'emote' | 'throw' | 'more' | 'voice' | 'bell' | 'status' | null;
+
+/** Stands in for the world's list of who I hear until the map has started. */
+const emptyNearby = signal<number[]>([]);
 
 /** Loads the house (joining with an invite when needed), then shows the live house. */
 export function HouseApp({ id, invite }: { id: string; invite: string | null }) {
@@ -1290,7 +1293,14 @@ function HouseShell({ view }: { view: HouseView }) {
     );
   }, [world, tableOpen, callBig, meetingOpen]);
   /** What the pop-out mini window shows: my mic, who is here, the house name. */
-  const pipProps = () => ({ house, media, mesh, self, houseName: house.house.value?.name ?? view.name });
+  const pipProps = () => ({
+    house,
+    media,
+    mesh,
+    self,
+    houseName: house.house.value?.name ?? view.name,
+    hearing: { nearby: worldRef.current?.nearby ?? emptyNearby, inCall },
+  });
   // and while the pop-out mini window shows the faces
   const pipShown = pipOpen.value;
   // (and while I listen to the house music with my mic on, so the music can duck for whoever talks)

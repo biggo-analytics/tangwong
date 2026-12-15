@@ -44,3 +44,17 @@ export function voiceGain(o: { hear: boolean; call: boolean }): number {
 export function throwIsMine(o: { fromMe: boolean; toMe: boolean }): boolean {
   return o.fromMe || o.toMe;
 }
+
+/**
+ * The people who hear me right now, for the mini window: those I hear by place, pair or group (`nearby`, the world's
+ * list of the sids it plays), and in a call everyone else who is in it. The rules are symmetric, so who I hear is who
+ * hears me.
+ */
+export function whoHearsMe<T extends { sid: number; call: boolean }>(
+  roster: readonly T[],
+  nearby: readonly number[],
+  inCall: boolean,
+): T[] {
+  const near = new Set(nearby);
+  return roster.filter((p) => near.has(p.sid) || (inCall && p.call));
+}
