@@ -23,6 +23,9 @@ export const MUSIC_SEARCH_UNITS = 101;
 /** Searches a day for one person and for one IP address, so that nobody (or one script) uses up the day's share. */
 export const MUSIC_SEARCHES_PER_UID = 20;
 export const MUSIC_SEARCHES_PER_IP = 40;
+/** Reading a playlist: up to 2 pages of songs and 2 of lengths for the 100 the queue takes, a few units, counted so a script cannot use the day up on them. */
+export const MUSIC_PLAYLIST_UNITS = 5;
+export const MUSIC_PLAYLISTS_PER_UID = 60;
 
 export const FEATURES = ['newHouses', 'musicSearch', 'reports'] as const;
 export type Feature = (typeof FEATURES)[number];
@@ -295,6 +298,29 @@ export class DirectoryDO extends DurableObject<Env> {
     add('units', MUSIC_SEARCH_UNITS);
     add(`uid:${uid}`, 1);
     if (ip) add(`ip:${ip}`, 1);
+    return true;
+  }
+
+  /**
+   * Count the reading of one playlist for this person (their `pl:` share, apart from searches) and the site's units, or
+   * say no (false) when either is used up. A refusal is not counted.
+   */
+  async musicPlaylist(uid: string, now = Date.now()): Promise<boolean> {
+    const day = new Date(now).toISOString().slice(0, 10);
+    const used = (k: string) =>
+      this.sql.exec<{ n: number }>('SELECT n FROM music_quota WHERE day = ? AND k = ?', day, k).toArray()[0]?.n ?? 0;
+    if (used('units') + MUSIC_PLAYLIST_UNITS > MUSIC_UNITS_PER_DAY) return false;
+    if (used(`pl:${uid}`) >= MUSIC_PLAYLISTS_PER_UID) return false;
+    this.sql.exec('DELETE FROM music_quota WHERE day <> ?', day);
+    const add = (k: string, n: number) =>
+      this.sql.exec(
+        'INSERT INTO music_quota(day, k, n) VALUES (?, ?, ?) ON CONFLICT(day, k) DO UPDATE SET n = n + excluded.n',
+        day,
+        k,
+        n,
+      );
+    add('units', MUSIC_PLAYLIST_UNITS);
+    add(`pl:${uid}`, 1);
     return true;
   }
 

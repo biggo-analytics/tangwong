@@ -560,19 +560,30 @@ app.get('/api/houses/:id/music/lookup', async (c) => {
   return c.json({ video: info });
 });
 
+const SEARCH_CACHE_MS = 10 * 60_000;
+const playlistCache = new Map<string, { at: number; result: unknown }>();
+
 /**
  * The songs of a YouTube playlist (the first 100, what the queue holds at most). It costs a handful of the key's quota
- * units (a page of 50 songs is 1, their lengths another), a hundredth of a search, so it only has the usual limit on
- * requests. Without a key it says the playlist cannot be read.
+ * units (a page of 50 songs is 1, their lengths another), a twentieth of a search: the directory counts them in the
+ * site's day and in each person's share of playlists (see DirectoryDO.musicPlaylist), and the same list is answered
+ * from memory for a while. Without a key it says the playlist cannot be read.
  */
 app.get('/api/houses/:id/music/playlist', async (c) => {
   await member(c);
   await limit(c, 'music');
   const list = c.req.query('list') ?? '';
   if (!PLAYLIST_ID.test(list)) throw fail(400, 'bad_playlist');
+  // the same list asked again soon is answered from memory, at no cost
+  const now = Date.now();
+  const hit = playlistCache.get(list);
+  if (hit && now - hit.at < SEARCH_CACHE_MS) return c.json(hit.result);
+  if (!(await directory(c.env).musicPlaylist(me(c).uid))) throw fail(429, 'music_quota');
   const r = await playlistVideos(c.env, list);
   if (r === DOWN) throw new HTTPException(502, { message: 'music_lookup_failed' });
   if (!r) throw fail(404, 'playlist_unavailable');
+  if (playlistCache.size > 50) playlistCache.clear();
+  playlistCache.set(list, { at: now, result: r });
   return c.json(r);
 });
 
@@ -581,7 +592,6 @@ app.get('/api/houses/:id/music/playlist', async (c) => {
  * them per day for the site, each person and each IP address (see DirectoryDO.musicSearch). The same words are
  * answered from memory for a while (per Worker instance) and such an answer costs nothing.
  */
-const SEARCH_CACHE_MS = 10 * 60_000;
 const searchCache = new Map<string, { at: number; results: unknown }>();
 
 /** Search by words. Without `q` it only says whether search is on (it needs a YOUTUBE_API_KEY). */
