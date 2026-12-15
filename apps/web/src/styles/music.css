@@ -579,9 +579,10 @@
 }
 
 /* ---------- the player ---------- */
+/* above the side panel (30) and the placing bars (40-42), under dialogs, menus and popups (60 and up) */
 .mu-host {
   position: fixed;
-  z-index: 70;
+  z-index: 45;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -601,6 +602,8 @@
 }
 .mu-host.docked {
   border-radius: 14px;
+  /* it sits on the music panel (60), so it is above the panel */
+  z-index: 61;
 }
 .mu-host.docked .mu-strip,
 .mu-host.docked .mu-fbar {
