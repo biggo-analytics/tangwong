@@ -68,7 +68,8 @@ export async function grantRevoked(env: Env, uid: string, grant: Grant) {
 const publicPaths = new Set(['/api/health', '/api/about', '/api/auth/providers', LINE_HOOK]);
 
 async function authenticate(c: Context<App>) {
-  if (publicPaths.has(c.req.path) || c.req.path.startsWith('/api/admin/')) return null;
+  if (publicPaths.has(c.req.path) || c.req.path.startsWith('/api/admin/') || c.req.path.startsWith('/api/monitor/'))
+    return null;
   const credentials = await readSession(c.env.SESSION_SECRET, getCookie(c, SESSION_COOKIE));
   if (!credentials) return null;
   return (await grantRevoked(c.env, credentials.session.uid, credentials.grant)) ? null : credentials;

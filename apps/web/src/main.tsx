@@ -3,11 +3,14 @@ import './styles/app.css';
 import './styles/extra.css';
 import './styles/journal.css';
 import './styles/themes.css';
+import { lazyScreen } from './lib/lazy-screen';
 import { App } from './ui/App';
 
-render(<App />, document.getElementById('root')!);
+const monitor = /^\/admin\/?$/.test(location.pathname);
+const Screen = monitor ? lazyScreen('หน้าติดตามระบบ', () => import('./ui/Monitor').then((m) => m.Monitor)) : App;
+render(<Screen />, document.getElementById('root')!);
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
+if (!monitor && 'serviceWorker' in navigator && import.meta.env.PROD) {
   addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => undefined);
   });

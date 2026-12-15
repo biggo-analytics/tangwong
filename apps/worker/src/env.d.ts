@@ -5,6 +5,9 @@ interface Env {
    * Generate and set it yourself: see docs/DEPLOY.md. Never commit it.
    */
   ADMIN_TOKEN?: string;
+  /** Dedicated Cloudflare Access application for the read-only monitor. Both required. */
+  MONITOR_ACCESS_TEAM?: string;
+  MONITOR_ACCESS_AUD?: string;
   /**
    * How to reach whoever runs this deployment about personal data: an e-mail address or an https:// link.
    * Shown on /privacy. Set it as a secret (`wrangler secret put PRIVACY_CONTACT`) so it stays out of the repo.

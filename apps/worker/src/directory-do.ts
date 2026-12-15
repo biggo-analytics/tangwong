@@ -123,28 +123,26 @@ export class DirectoryDO extends DurableObject<Env> {
     return ids.filter((id) => this.sql.exec('SELECT 1 FROM houses WHERE id = ?', id).toArray().length > 0);
   }
 
-  /** Bounded page of active houses. Collect live figures only when an operator requests a page. */
-  async overview(after: string) {
-    const now = Date.now();
-    const ids = this.sql
-      .exec<{ id: string }>('SELECT id FROM houses WHERE id > ? ORDER BY id LIMIT 21', after)
-      .toArray()
-      .map((r) => r.id);
+  /** Keyset pagination stays stable across changes to activity. Exact lookup only visits registered houses. */
+  private summary(after: string, id: string, now: number) {
+    const ids = id
+      ? this.sql
+          .exec<{ id: string }>('SELECT id FROM houses WHERE id = ?', id)
+          .toArray()
+          .map((row) => row.id)
+      : this.sql
+          .exec<{ id: string }>('SELECT id FROM houses WHERE id > ? ORDER BY id LIMIT 21', after)
+          .toArray()
+          .map((row) => row.id);
     const disabled = new Set(
       this.sql
         .exec<{ name: string }>('SELECT name FROM disabled')
         .toArray()
         .map((r) => r.name),
     );
-    const reports = this.sql
-      .exec<{ id: string; category: string; message: string; created: number }>(
-        'SELECT id, category, message, created FROM reports WHERE created > ? ORDER BY created, id LIMIT 25',
-        now - RETENTION,
-      )
-      .toArray();
     return {
       ids: ids.slice(0, 20),
-      next: ids.length > 20 ? ids[19] : null,
+      next: ids.length > 20 ? ids[19]! : null,
       total: this.sql.exec<{ n: number }>('SELECT COUNT(*) n FROM houses').one().n,
       directoryBytes: this.sql.databaseSize,
       musicUnits:
@@ -154,7 +152,32 @@ export class DirectoryDO extends DurableObject<Env> {
             new Date(now).toISOString().slice(0, 10),
           )
           .toArray()[0]?.n ?? 0,
-      flags: Object.fromEntries(FEATURES.map((k) => [k, !disabled.has(k)])),
+      flags: Object.fromEntries(FEATURES.map((k) => [k, !disabled.has(k)])) as Record<Feature, boolean>,
+    };
+  }
+
+  /** Count the entire open queue. The browser viewer never reads a report body. */
+  async monitor(after: string, id: string) {
+    const now = Date.now();
+    const queue = this.sql
+      .exec<{ category: string; count: number; oldest: number }>(
+        'SELECT category, COUNT(*) AS count, MIN(created) AS oldest FROM reports WHERE created > ? GROUP BY category ORDER BY oldest',
+        now - RETENTION,
+      )
+      .toArray();
+    return { ...this.summary(after, id, now), queue };
+  }
+
+  async overview(after: string) {
+    const now = Date.now();
+    const reports = this.sql
+      .exec<{ id: string; category: string; message: string; created: number }>(
+        'SELECT id, category, message, created FROM reports WHERE created > ? ORDER BY created, id LIMIT 25',
+        now - RETENTION,
+      )
+      .toArray();
+    return {
+      ...this.summary(after, '', now),
       pending: this.sql.exec<{ n: number }>('SELECT COUNT(*) n FROM reports WHERE created > ?', now - RETENTION).one()
         .n,
       reports,

@@ -1,0 +1,101 @@
+import { expect, test } from '@playwright/test';
+import type { MonitorOverview } from '@tangwong/protocol';
+
+const local = process.env.TW_LOCAL_MONITOR === '1';
+const endpoint = '**/api/monitor/overview?*';
+const data: MonitorOverview = {
+  at: Date.now(),
+  total: 21,
+  capacity: 50,
+  directoryBytes: 1048576,
+  musicUnits: 0,
+  musicLimit: 9000,
+  flags: { reports: true, newHouses: true, musicSearch: false },
+  queue: [{ category: 'bug', count: 26, oldest: Date.now() - 60000 }],
+  houses: [
+    {
+      id: 'abcd123456',
+      name: 'บ้านริมคลอง',
+      onlineUsers: 42,
+      online: 50,
+      created: Date.now(),
+      members: 70,
+      daily: 49,
+      banned: 2,
+      active: Date.now(),
+      storageBytes: 524288,
+    },
+  ],
+  unavailable: ['missing001'],
+  next: 'missing001',
+};
+
+test('the ordinary site cannot read monitor data without Access', async ({ page }) => {
+  test.skip(local, 'the isolated worker simulates Access');
+  await page.goto('/admin');
+  await expect(page.getByRole('alert')).toContainText('ยังไม่ได้เปิดใช้งาน');
+  await expect(page.locator('details')).toHaveCount(0);
+});
+
+test('monitor uses scoped totals, preserves incomplete pages, supports search and clears on denial', async ({
+  page,
+}) => {
+  let denied = false;
+  await page.route(endpoint, (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    if (denied) return route.fulfill({ status: 403, json: {} });
+    if (query.get('after')) return route.fulfill({ json: { ...data, houses: [], next: null } });
+    if (query.get('id')) return route.fulfill({ json: { ...data, houses: [], unavailable: [], next: null } });
+    return route.fulfill({ json: data });
+  });
+  await page.goto('/admin');
+  await expect(page.getByText('บ้านริมคลอง')).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('missing001');
+  await expect(page.getByText('เต็ม', { exact: true })).toBeVisible();
+  await expect(page.getByText('26', { exact: true })).toHaveCount(2);
+  await page.locator('summary').click();
+  await expect(page.getByText('ระงับสมาชิก 2 บัญชี')).toBeVisible();
+  await page.getByRole('button', { name: 'ถัดไป' }).click();
+  await expect(page.getByText('หน้า 2', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'ถัดไป' })).toBeDisabled();
+  await page.getByRole('button', { name: 'ก่อนหน้า' }).click();
+  await page.getByRole('searchbox').fill('AAAAAAAAAA');
+  await page.getByRole('button', { name: 'ค้นหา' }).click();
+  await expect(page.getByText('ไม่พบรหัสบ้านในทะเบียน')).toBeVisible();
+  await page.getByRole('button', { name: 'ดูทั้งหมด' }).click();
+  await expect(page.getByText('บ้านริมคลอง')).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 760 });
+  expect(await page.locator('.monitor').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  denied = true;
+  await page.getByRole('button', { name: 'อัปเดตข้อมูล' }).click();
+  await expect(page.getByRole('alert')).toContainText('Cloudflare Access');
+  await expect(page.getByText('บ้านริมคลอง')).toHaveCount(0);
+});
+
+test('the local Access issuer signs the real Worker request and only aggregate report counts reach the page', async ({
+  page,
+  baseURL,
+}) => {
+  test.skip(!local, 'run with TW_LOCAL_MONITOR=1');
+  const headers = { Origin: baseURL! };
+  const api = page.context().request;
+  const profile = await api.post('/api/me', {
+    headers,
+    data: { name: 'ทดสอบ', look: { skin: 1, hair: 2, style: 'bob', shirt: 3, pattern: 'stripe' } },
+  });
+  expect(profile.ok()).toBe(true);
+  const created = await api.post('/api/houses', { headers, data: { name: 'บ้านทดสอบระบบ' } });
+  const { house } = await created.json();
+  const report = await api.post('/api/reports', {
+    headers,
+    data: { category: 'privacy', message: 'ข้อความเฉพาะเจ้าหน้าที่' },
+  });
+  expect(report.status()).toBe(201);
+  await page.goto('/admin');
+  await page.getByRole('searchbox').fill(house.id);
+  const response = page.waitForResponse((r) => r.url().includes(`overview?id=${house.id}`));
+  await page.getByRole('button', { name: 'ค้นหา' }).click();
+  expect(await (await response).text()).not.toContain('ข้อความเฉพาะเจ้าหน้าที่');
+  await expect(page.locator('summary')).toContainText(house.id);
+  await expect(page.getByText('บ้านทดสอบระบบ', { exact: true })).toBeVisible();
+});

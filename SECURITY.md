@@ -219,6 +219,11 @@ According to the code:
 - Not stored in the database: phone numbers, raw IP addresses, and email addresses other than the Google sign-in email
   above. IP addresses appear in the Workers logs, which the privacy page states are kept for at most 7 days.
 
+**Read-only monitor** (ADR 0027)
+
+- Protect `/admin` and `/api/monitor/*` with one dedicated Cloudflare Access application. The Worker verifies the signed application JWT against the configured team and audience on each read, including requests through alternate hostnames. Missing configuration disables the API.
+- The browser receives bounded house summaries and aggregate report counts. Member sessions and the CLI bearer token do not grant monitor access. The viewer cannot invoke CLI actions with its Access assertion.
+
 **Operator tools** (`/api/admin/*`, ADR 0013)
 
 - Disabled (404) unless the secret `ADMIN_TOKEN` (at least 32 characters) is set. The bearer token is compared in
@@ -402,6 +407,11 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 - **LINE**: รหัสของกลุ่มที่ผูกไว้ **Web Push**: subscription แต่ละรายการ (endpoint และกุญแจที่เบราว์เซอร์สร้าง) และข้อความตัวอย่างไม่เกิน 80 ตัวอักษรที่รอรวมส่ง (ไม่เกิน 3 นาที)
 - **สำหรับผู้ดูแลระบบ**: รายชื่อบ้าน (รหัส ชื่อ เวลาสร้าง และเวลาที่ใช้งานล่าสุด)
 - สิ่งที่ไม่เก็บในฐานข้อมูล: เบอร์โทรศัพท์ IP address จริง และอีเมลอื่นนอกจากอีเมลของการเข้าสู่ระบบด้วย Google ข้างต้น IP address ปรากฏใน log ของ Workers ซึ่งหน้า `/privacy` ระบุว่าเก็บไม่เกิน 7 วัน
+
+**หน้าติดตามแบบอ่านอย่างเดียว** (ADR 0027)
+
+- ป้องกัน `/admin` และ `/api/monitor/*` ด้วยแอป Cloudflare Access เฉพาะแอปเดียว Worker ตรวจ JWT ที่ลงลายเซ็นของทีมและแอปที่กำหนดทุกครั้ง รวมถึงการอ่านผ่านโฮสต์สำรอง ปิด API เมื่อยังไม่ตั้งค่า
+- เว็บได้รับเฉพาะสรุปบ้านแบบแบ่งหน้าและสถิติเรื่องร้องเรียน สิทธิ์สมาชิกและโทเคน CLI ไม่ให้สิทธิ์อ่านหน้านี้ โทเคน Access ไม่ให้สิทธิ์สั่งงาน CLI
 
 **เครื่องมือผู้ดูแลระบบ** (`/api/admin/*`, ADR 0013)
 
