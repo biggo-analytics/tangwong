@@ -2,7 +2,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { encodeEmote, type SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import type { SpaceDO } from '../src/space-do';
-import { acceptFrame, MemberLimiter } from '../src/space-rate';
+import { acceptFrame, MemberLimiter, SIGNAL_PER_SECOND } from '../src/space-rate';
 import { connect, newHouse, signup } from './helpers';
 
 it('keeps ordinary and signalling frame budgets independent at the one-second boundary', () => {
@@ -13,6 +13,12 @@ it('keeps ordinary and signalling frame budgets independent at the one-second bo
   expect(acceptFrame(p, true, 999)).toBe(false);
   expect(acceptFrame(p, false, 1000)).toBe(true);
   expect(acceptFrame(p, true, 1000)).toBe(true);
+});
+
+it('gives signalling a larger media budget than pen', () => {
+  const p = { win: 0, count: 0, rwin: 0, rcount: 0 };
+  for (let i = 0; i < SIGNAL_PER_SECOND; i++) expect(acceptFrame(p, true, 10, SIGNAL_PER_SECOND)).toBe(true);
+  expect(acceptFrame(p, true, 10, SIGNAL_PER_SECOND)).toBe(false);
 });
 
 it('isolates member bursts, refills at 20/s and erases a forgotten account', () => {
