@@ -302,6 +302,32 @@ export class DirectoryDO extends DurableObject<Env> {
   }
 
   /**
+   * Count one search the house makes by itself (queue ran out with "add similar songs" on): it needs room in the site's
+   * day, in the house's share and in the share of the person whose action ran the queue out, and counts in all three
+   * (the units once). False when any is used up; a refusal is not counted.
+   */
+  async musicAutoSearch(house: string, uid: string, now = Date.now()): Promise<boolean> {
+    const day = new Date(now).toISOString().slice(0, 10);
+    const used = (k: string) =>
+      this.sql.exec<{ n: number }>('SELECT n FROM music_quota WHERE day = ? AND k = ?', day, k).toArray()[0]?.n ?? 0;
+    if (used('units') + MUSIC_SEARCH_UNITS > MUSIC_UNITS_PER_DAY) return false;
+    if (used(`house:${house}`) >= MUSIC_SEARCHES_PER_UID) return false;
+    if (used(`uid:${uid}`) >= MUSIC_SEARCHES_PER_UID) return false;
+    this.sql.exec('DELETE FROM music_quota WHERE day <> ?', day);
+    const add = (k: string, n: number) =>
+      this.sql.exec(
+        'INSERT INTO music_quota(day, k, n) VALUES (?, ?, ?) ON CONFLICT(day, k) DO UPDATE SET n = n + excluded.n',
+        day,
+        k,
+        n,
+      );
+    add('units', MUSIC_SEARCH_UNITS);
+    add(`house:${house}`, 1);
+    add(`uid:${uid}`, 1);
+    return true;
+  }
+
+  /**
    * Count the reading of one playlist for this person (their `pl:` share, apart from searches) and the site's units, or
    * say no (false) when either is used up. A refusal is not counted.
    */

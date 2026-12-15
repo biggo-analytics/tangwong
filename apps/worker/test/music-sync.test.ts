@@ -133,6 +133,24 @@ describe('the daily YouTube search quota (one count for the whole site)', () => 
     expect(await dir().musicPlaylist('u-c', DAY2)).toBe(true);
   });
 
+  it('counts a search the house makes by itself in the site, the house and the person, the units once', async () => {
+    await reset();
+    for (let i = 0; i < MUSIC_SEARCHES_PER_UID; i++)
+      expect(await dir().musicAutoSearch('h1', `u-${i}`, DAY1)).toBe(true);
+    // the house's day is used up, whoever acts
+    expect(await dir().musicAutoSearch('h1', 'u-new', DAY1)).toBe(false);
+    // the person's own day is used up (shared with their searches), in any house
+    for (let i = 0; i < MUSIC_SEARCHES_PER_UID; i++)
+      expect(await dir().musicAutoSearch(`h-${i}`, 'u-busy', DAY1)).toBe(true);
+    expect(await dir().musicAutoSearch('h-fresh', 'u-busy', DAY1)).toBe(false);
+    expect(await dir().musicSearch('u-busy', '10.0.0.1', DAY1)).toBe(false);
+    expect(await dir().musicAutoSearch('h-fresh', 'u-other', DAY1)).toBe(true);
+    await runInDurableObject(dir(), (_o: DirectoryDO, state) => {
+      const units = state.storage.sql.exec<{ n: number }>("SELECT n FROM music_quota WHERE k = 'units'").one().n;
+      expect(units).toBe((MUSIC_SEARCHES_PER_UID * 2 + 1) * MUSIC_SEARCH_UNITS);
+    });
+  });
+
   it('caps one address however many guest accounts it makes', async () => {
     await reset();
     for (let i = 0; i < MUSIC_SEARCHES_PER_IP; i++)

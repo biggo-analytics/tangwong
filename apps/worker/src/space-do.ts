@@ -5469,6 +5469,8 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   private musicAutoBusy = false;
+  /** Who sent the music message being handled (the one whose action may run the queue out), or '' for no one. */
+  private musicBy = '';
 
   /**
    * "Add similar songs" is on: remember which channel the latest song came from (the queue is emptied when it runs
@@ -5484,10 +5486,12 @@ export class SpaceDO extends DurableObject<Env> {
       if (seed !== mem.seed || recent.length !== mem.recent.length)
         this.setKv('musicauto', JSON.stringify({ seed, recent }));
     }
-    if (!musicWantsMore(st) || this.musicAutoBusy) return;
+    // only somebody's own action counts (not a socket closing): the search is charged to them
+    if (!musicWantsMore(st) || this.musicAutoBusy || !this.musicBy) return;
     this.musicAutoBusy = true;
+    const by = this.musicBy;
     this.ctx.waitUntil(
-      this.musicRefill()
+      this.musicRefill(by)
         .catch((e) => console.error(JSON.stringify({ msg: 'music auto failed', error: String(e) })))
         .finally(() => {
           this.musicAutoBusy = false;
@@ -5499,12 +5503,12 @@ export class SpaceDO extends DurableObject<Env> {
    * Search YouTube for the channel of the latest song and queue the first few results nobody played lately. A search
    * counts against the house's own share of the day (the directory counts it like a person's) and the site's.
    */
-  private async musicRefill() {
+  private async musicRefill(by: string) {
     const house = this.house();
     const { seed, recent } = this.musicAutoMemory();
     if (!house || !seed || !searchEnabled(this.env)) return;
     const dir = directory(this.env);
-    if (!(await dir.enabled('musicSearch')) || !(await dir.musicSearch(`house:${house.id}`, ''))) return;
+    if (!(await dir.enabled('musicSearch')) || !(await dir.musicAutoSearch(house.id, by))) return;
     const found = await searchVideos(this.env, seed);
     if (found === DOWN) return;
     const st = this.music();
@@ -5564,6 +5568,15 @@ export class SpaceDO extends DurableObject<Env> {
 
   private musicMessage(ws: WebSocket, me: Peer, m: MusicMsg, now: number) {
     if (m.t === 'music.listen') return this.musicListeners(ws, now, { on: m.on });
+    this.musicBy = me.uid;
+    try {
+      this.musicDo(ws, me, m, now);
+    } finally {
+      this.musicBy = '';
+    }
+  }
+
+  private musicDo(ws: WebSocket, me: Peer, m: Exclude<MusicMsg, { t: 'music.listen' }>, now: number) {
     const st = this.music();
     const ctx = this.musicCtx(now);
     switch (m.t) {

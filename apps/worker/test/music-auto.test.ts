@@ -70,17 +70,21 @@ it('adds similar songs by itself when the queue runs out, only when the switch i
   const units = async () =>
     runInDurableObject(env.DIRECTORY.get(env.DIRECTORY.idFromName('directory')), (_o, state) =>
       state.storage.sql
-        .exec<{ k: string; n: number }>('SELECT k, n FROM music_quota WHERE k LIKE ?', `uid:house:${x.house.id}`)
+        .exec<{ k: string; n: number }>(
+          'SELECT k, n FROM music_quota WHERE k IN (?, ?) ORDER BY k',
+          `house:${x.house.id}`,
+          `uid:${x.a.uid}`,
+        )
         .toArray()
         .map((r) => r.n),
     );
-  // it asked once, and not again while songs are waiting
+  // it asked once, charged to the house and to the person whose action ran the queue out; not again while songs wait
   await sleep(100);
-  expect(await units()).toEqual([1]);
+  expect(await units()).toEqual([1, 1]);
 
   // the house's day is used up: the queue is left to end
   await runInDurableObject(env.DIRECTORY.get(env.DIRECTORY.idFromName('directory')), (_o, state) => {
-    state.storage.sql.exec('UPDATE music_quota SET n = 20 WHERE k = ?', `uid:house:${x.house.id}`);
+    state.storage.sql.exec('UPDATE music_quota SET n = 20 WHERE k = ?', `house:${x.house.id}`);
   });
   x.ca.send({ t: 'music.rm', id: filled.st.queue[1]!.id });
   await playedFor(x.house.id, 60_000);
