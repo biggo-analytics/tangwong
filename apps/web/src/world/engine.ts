@@ -108,6 +108,7 @@ import { drawPosed } from './pose-draw';
 import { type PoseNow, PoseTracker } from './pose-track';
 import { planRoomArt, prefabArt } from './prefab-art';
 import { seatDepth, seatPose, showsLegs } from './seat';
+import { fitTag } from './tag-fit';
 
 export const EMOJI: Record<Emote, string> = {
   wave: '👋',
@@ -5571,8 +5572,8 @@ export class World {
     for (const p of people) if (p.grp) marks2 += `${marks2 ? ',' : ''}${p.you ? house.sid.value : p.key}:${p.grp}`;
     this.hook('grpMarks', marks2);
     // people sitting at a desk show as the small seated character with a name tag, not as a big tile over the desk
-    const deskSitters = new Set(this.c.house.desks.value.map((k) => k.sit));
     this.gameTagBoxes = [];
+    const nameTags: string[] = [];
     for (const p of people) {
       const e = p.e;
       const cx = Math.round(e.x * S - ox);
@@ -5581,7 +5582,14 @@ export class World {
       if (cx < -200 || cx > cw + 200 || top < -140 || top > ch + 80) continue;
       let head = top;
       g.font = tagFont;
-      if (p.tile && !(e.sit && deskSitters.has(p.uid) && !p.cam)) {
+      // what they play at a table (they may sit anywhere): its icon goes before their name, and pressing the tag opens it
+      const plays = this.playing.get(p.uid);
+      const shown = plays ? `${plays.text} ${p.name}` : p.name;
+      // names stay on the screen: a tag that would cross an edge slides in, as long as the person is on the screen
+      const keepIn = (x: number, w: number) => fitTag(x, w, cw, 4 * d, cx);
+      // a person with a camera on shows its picture over their head while they talk; everyone else is a name tag
+      const camTile = p.tile && !!p.cam;
+      if (camTile) {
         const ts = Math.round(46 * d);
         head = top - ts - 12 * d;
         const x = cx - ts / 2;
@@ -5605,13 +5613,17 @@ export class World {
         }
         g.font = `600 ${Math.round(9.5 * d)}px Anuphan, "Noto Sans Thai", sans-serif`;
         const gx = p.grp ? 12 * d : 0;
-        const nw = g.measureText(p.name).width + 8 * d + gx;
+        const nw = g.measureText(shown).width + 8 * d + gx;
         rrect(g, x + 3 * d, head + ts - 16 * d, nw, 13 * d, 4 * d, 'rgba(18,20,34,.72)');
         if (p.grp)
           groupBubble(g, x + 6 * d, head + ts - 9.5 * d, 1.2 * d, GROUP_COLS[(p.grp - 1) % GROUP_COLS.length]!);
         g.fillStyle = '#fff';
-        g.fillText(p.name, x + 7 * d + gx, head + ts - 9.5 * d);
+        g.fillText(shown, x + 7 * d + gx, head + ts - 9.5 * d);
         g.restore();
+        if (plays) this.gameTagBoxes.push({ table: plays.table, x, y: head, w: ts, h: ts });
+        nameTags.push(
+          `${p.you ? 'me' : p.key}:cam,${Math.round(x / this.dpr)},${Math.round(head / this.dpr)},${ts},${ts}`,
+        );
         const ring = p.uid === marks?.speaker ? GOLD : p.talk ? TALK : null;
         if (ring) {
           g.strokeStyle = ring;
@@ -5634,11 +5646,11 @@ export class World {
         }
       } else {
         this.videoFor(p.key, null);
-        const tw = g.measureText(p.name).width;
+        const tw = g.measureText(shown).width;
         const gx = p.grp ? 14 * d : 0;
         const w = tw + 26 * d + gx;
         const h = 20 * d;
-        const x = cx - w / 2;
+        const x = keepIn(cx - w / 2, w);
         const y = top - h;
         rrect(g, x, y, w, h, 7 * d, p.you ? 'rgba(74,79,224,.95)' : 'rgba(30,33,54,.9)');
         const ring = p.uid === marks?.speaker ? GOLD : p.talk ? TALK : null;
@@ -5655,15 +5667,28 @@ export class World {
         g.arc(x + 10 * d + gx, y + h / 2, 3.2 * d, 0, 7);
         g.fill();
         g.fillStyle = '#fff';
-        g.fillText(p.name, x + 18 * d + gx, y + h / 2 + 0.5);
+        g.fillText(shown, x + 18 * d + gx, y + h / 2 + 0.5);
+        // near others and the mic is off: the same red mute mark the camera picture has, on the tag's corner
+        if (p.tile && !p.mic) {
+          g.fillStyle = '#E5484D';
+          g.beginPath();
+          g.arc(x + w - 2 * d, y + 2 * d, 6 * d, 0, 7);
+          g.fill();
+          g.strokeStyle = '#fff';
+          g.lineWidth = 1.5 * d;
+          g.beginPath();
+          g.moveTo(x + w - 5 * d, y - 1 * d);
+          g.lineTo(x + w + 1 * d, y + 5 * d);
+          g.stroke();
+        }
+        if (plays) this.gameTagBoxes.push({ table: plays.table, x, y, w, h });
+        nameTags.push(
+          `${p.you ? 'me' : p.key}:pill,${Math.round(x / this.dpr)},${Math.round(y / this.dpr)},${Math.round(w / this.dpr)},${Math.round(h / this.dpr)}`,
+        );
         head = y;
       }
       {
-        const badges: { text: string; bg: string; ink: string; edge?: string; table?: string }[] = [];
-        // what they play at a table (they may sit anywhere): a small tag a friend can press to open that table
-        const plays = this.playing.get(p.uid);
-        if (plays)
-          badges.push({ text: plays.text, bg: '#E3F3E6', ink: '#1F4B2A', edge: '#7DBB8A', table: plays.table });
+        const badges: { text: string; bg: string; ink: string; edge?: string }[] = [];
         if (p.label) badges.push({ text: p.label, bg: '#FBEFC9', ink: '#4A3A1C', edge: '#D9B35A' });
         if (marks) {
           const hand = marks.hands.get(p.uid);
@@ -5674,7 +5699,8 @@ export class World {
           g.font = `700 ${Math.round(10.5 * d)}px Anuphan, "Noto Sans Thai", sans-serif`;
           const bh = 18 * d;
           const widths = badges.map((b) => g.measureText(b.text).width + 14 * d);
-          let bx = cx - (widths.reduce((a, b) => a + b, 0) + (badges.length - 1) * 4 * d) / 2;
+          const rowW = widths.reduce((a, b) => a + b, 0) + (badges.length - 1) * 4 * d;
+          let bx = keepIn(cx - rowW / 2, rowW);
           // a label sits snug on the name tag, like a speech tag; meeting marks keep a little gap
           const by = head - bh - (p.label ? 1 : 4) * d;
           badges.forEach((b, i) => {
@@ -5689,7 +5715,6 @@ export class World {
             }
             g.fillStyle = b.ink;
             g.fillText(b.text, bx + 7 * d, by + bh / 2 + 0.5);
-            if (b.table) this.gameTagBoxes.push({ table: b.table, x: bx, y: by, w: bw, h: bh });
             bx += bw + 4 * d;
           });
           head = by;
@@ -5700,7 +5725,7 @@ export class World {
         g.font = tagFont;
         const bw = g.measureText(say.text).width + 20 * d;
         const bh = 26 * d;
-        const bx = cx - bw / 2;
+        const bx = keepIn(cx - bw / 2, bw);
         const by = head - bh - 10 * d;
         g.shadowColor = 'rgba(0,0,0,.22)';
         g.shadowBlur = 8 * d;
@@ -5725,6 +5750,8 @@ export class World {
         g.globalAlpha = 1;
       }
     }
+    // test hook: the name tags, "who:kind,x,y,w,h;…" (css px, in the canvas)
+    this.hook('nameTags', nameTags.join(';'));
     // test hook: where the game tags are on screen, "table:x,y,w,h;…" (css px)
     if (this.gameTagBoxes.length || this.hooked.gameTags) {
       const cr = this.box!;

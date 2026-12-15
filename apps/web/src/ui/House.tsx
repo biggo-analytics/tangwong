@@ -1044,7 +1044,7 @@ function HouseShell({ view }: { view: HouseView }) {
       for (const p of t.players) {
         if (!p.uid || p.bot || p.away || m.has(p.uid)) continue;
         m.set(p.uid, {
-          text: `${GAME_ICON[t.game] ?? '🎲'} เล่น${installed(t.game)?.module.name ?? t.game}`,
+          text: GAME_ICON[t.game] ?? '🎲',
           table: t.table,
         });
       }
