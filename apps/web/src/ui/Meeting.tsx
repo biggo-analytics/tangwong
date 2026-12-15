@@ -23,6 +23,7 @@ import * as A from '../art/art.js';
 import type { HouseSession } from '../lib/house';
 import { CAN_SHARE_SCREEN, type LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
+import { moveInOrder, orderInRoom, toggleInOrder } from '../lib/standup-order';
 import { me, toast } from '../lib/store';
 import { clock, storeGet, storeSet, until } from '../lib/util';
 import { useVisibleTick } from '../lib/visible-tick';
@@ -866,6 +867,81 @@ function MeetBoard({ house }: { house: HouseSession }) {
   );
 }
 
+/**
+ * Pick who speaks first: tap a name and it gets the next number, tap it again to take it out, drag a numbered name to
+ * move it. Nobody tapped: the usual order. Names left without a number follow after the numbered ones.
+ */
+function OrderPicker(props: {
+  people: { uid: string; name: string }[];
+  order: string[];
+  onChange: (order: string[]) => void;
+  pid: PidOf;
+}) {
+  const { people, order, onChange, pid } = props;
+  const drag = useRef<{ uid: string; x: number; y: number; moved: boolean } | null>(null);
+  const [dragging, setDragging] = useState('');
+  const onMove = (e: PointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return;
+    d.moved = true;
+    setDragging(d.uid);
+    const over = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-order-uid]');
+    const to = over ? order.indexOf(over.dataset.orderUid ?? '') : -1;
+    if (to >= 0) onChange(moveInOrder(order, order.indexOf(d.uid), to));
+  };
+  const end = () => {
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', end);
+    window.removeEventListener('pointercancel', end);
+    // a drag ends with a click on the name: keep it from counting as a tap
+    setTimeout(() => {
+      drag.current = null;
+      setDragging('');
+    }, 0);
+  };
+  return (
+    <div class="su-order">
+      <p class="muted">แตะชื่อตามลำดับที่อยากให้พูด ลากเพื่อเรียงใหม่ แตะซ้ำเพื่อเอาออก ไม่แตะเลยใช้ลำดับปกติ</p>
+      <ul>
+        {people.map((p) => {
+          const i = order.indexOf(p.uid);
+          return (
+            <li key={p.uid} data-order-uid={i >= 0 ? p.uid : undefined} class={dragging === p.uid ? 'drag' : ''}>
+              <button
+                type="button"
+                aria-pressed={i >= 0}
+                aria-label={i >= 0 ? `${p.name} ลำดับที่ ${i + 1}` : p.name}
+                onPointerDown={(e) => {
+                  if (i < 0 || e.button > 0) return;
+                  drag.current = { uid: p.uid, x: e.clientX, y: e.clientY, moved: false };
+                  window.addEventListener('pointermove', onMove);
+                  window.addEventListener('pointerup', end);
+                  window.addEventListener('pointercancel', end);
+                }}
+                onClick={() => {
+                  if (drag.current?.moved) return;
+                  onChange(toggleInOrder(order, p.uid));
+                }}
+                onKeyDown={(e) => {
+                  // keyboard: Alt + arrow moves a numbered name
+                  if (!e.altKey || i < 0 || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+                  e.preventDefault();
+                  onChange(moveInOrder(order, i, i + (e.key === 'ArrowUp' ? -1 : 1)));
+                }}
+              >
+                <Portrait pid={pid(p.uid, p.name)} />
+                <span class="nm">{p.name}</span>
+                {i >= 0 && <b class="no">{i + 1}</b>}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 const DAY_LABELS = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
 
 type PidOf = (uid: string, name: string) => string;
@@ -876,6 +952,7 @@ function StandupPanel(props: { house: HouseSession; meet: MeetView; inRoom: Peer
   const st = meet.standup;
   const [secs, setSecs] = useState<number>(() => storeGet('tw-turn-secs', meet.settings.turnSecs));
   const [shuffle, setShuffle] = useState<boolean>(() => storeGet('tw-turn-shuffle', true));
+  const [order, setOrder] = useState<string[]>([]);
   const [setup, setSetup] = useState(false);
   const [history, setHistory] = useState(false);
   const chimed = useRef<string>('');
@@ -938,10 +1015,19 @@ function StandupPanel(props: { house: HouseSession; meet: MeetView; inRoom: Peer
             />
             สุ่มลำดับ
           </label>
+          <OrderPicker
+            people={[{ uid: self.uid, name: self.name }, ...inRoom]}
+            order={orderInRoom(order, here)}
+            onChange={setOrder}
+            pid={pid}
+          />
           <button
             type="button"
             class="btn primary"
-            onClick={() => house.send({ t: 'mt.start', shuffle, secs: asTurn(secs) })}
+            onClick={() => {
+              const first = orderInRoom(order, here);
+              house.send({ t: 'mt.start', shuffle, secs: asTurn(secs), ...(first.length ? { first } : {}) });
+            }}
           >
             <Icon name="timer" />
             เริ่ม Daily standup ({inRoom.length + 1} คน)

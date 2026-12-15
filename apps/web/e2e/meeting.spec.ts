@@ -48,15 +48,40 @@ test('two teammates hold a daily standup in the meeting room', async ({ browser 
   await roomB.getByRole('button', { name: 'บันทึกอัปเดต' }).click();
   await expect(roomA.locator('.su-card', { hasText: 'แพรว' })).toContainText('รอรีวิวโค้ด');
 
-  // A runs the standup in arrival order
+  // A picks the order by tapping names: แพรว first, then ต้น; the numbers show, and a second tap takes one out
+  const order = roomA.locator('.su-order');
+  await order.getByRole('button', { name: 'แพรว', exact: true }).click();
+  await order.getByRole('button', { name: 'ต้น', exact: true }).click();
+  await expect(order.getByRole('button', { name: 'แพรว ลำดับที่ 1' })).toBeVisible();
+  await expect(order.getByRole('button', { name: 'ต้น ลำดับที่ 2' })).toBeVisible();
+  await order.getByRole('button', { name: 'ต้น ลำดับที่ 2' }).click();
+  await expect(order.getByRole('button', { name: 'ต้น', exact: true })).toBeVisible();
+  await order.getByRole('button', { name: 'ต้น', exact: true }).click();
+  // ...then drags ต้น above แพรว (ต้น 1, แพรว 2) and back again (แพรว 1, ต้น 2): the usual order would be ต้น first
+  const drag = async (name: string, onto: string) => {
+    const from = (await order.getByRole('button', { name }).boundingBox())!;
+    const to = (await order.getByRole('button', { name: onto }).boundingBox())!;
+    await a.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await a.mouse.down();
+    await a.mouse.move(from.x + from.width / 2, from.y + from.height / 2 - 12, { steps: 4 });
+    await a.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+    await a.mouse.up();
+  };
+  await drag('ต้น ลำดับที่ 2', 'แพรว ลำดับที่ 1');
+  await expect(order.getByRole('button', { name: 'ต้น ลำดับที่ 1' })).toBeVisible();
+  await expect(order.getByRole('button', { name: 'แพรว ลำดับที่ 2' })).toBeVisible();
+  await drag('แพรว ลำดับที่ 2', 'ต้น ลำดับที่ 1');
+  await expect(order.getByRole('button', { name: 'แพรว ลำดับที่ 1' })).toBeVisible();
+  await expect(order.getByRole('button', { name: 'ต้น ลำดับที่ 2' })).toBeVisible();
+
+  // A runs the standup in the picked order: แพรว speaks first
   await roomA.getByLabel('สุ่มลำดับ').uncheck();
   await roomA.getByRole('button', { name: /เริ่ม Daily standup \(2 คน\)/ }).click();
-  await expect(roomB.locator('.su-now')).toContainText('ต้น');
+  await expect(roomB.locator('.su-now')).toContainText('แพรว (คุณ)');
+  await expect(roomA.locator('.su-now')).toContainText('เขียนเทสต์ห้องประชุม');
   await expect(b.locator('.meetcard')).toContainText('ตาพูดคนที่ 1/2');
   await roomA.getByRole('button', { name: 'คนถัดไป' }).click();
-  await expect(roomA.locator('.su-now')).toContainText('แพรว');
-  await expect(roomA.locator('.su-now')).toContainText('เขียนเทสต์ห้องประชุม');
-  await expect(roomB.locator('.su-now')).toContainText('แพรว (คุณ)');
+  await expect(roomA.locator('.su-now')).toContainText('ต้น (คุณ)');
   await roomB.getByRole('button', { name: 'จบสแตนด์อัป' }).click();
   const summary = roomA.locator('.su-sum').first();
   await expect(summary).toContainText('2 คนพูด');
