@@ -3410,6 +3410,8 @@ fieldset.ringset legend {
 }
 .livebar.talkbar {
   top: 112px;
+  /* above the full-screen call and meeting room (.call, z-index 6): a poke or a talk request must show there too */
+  z-index: 7;
 }
 /* Group talk: the member bar sits above the dock; the picker is a checklist. */
 .livebar.grpbar {
