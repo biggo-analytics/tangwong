@@ -27,3 +27,20 @@ it('delivers every signalling message of a member who joins a room of eight', as
     for (const c of [sender, ...peers]) c.ws.close();
   }
 });
+
+it('does not let a pen message that starts like signalling use the signalling budget', async () => {
+  const owner = await signup('แพรว');
+  const house = await newHouse(owner.cookie);
+  const sender = await connect<SpaceServerMsg>(`/api/houses/${house.id}/ws`, owner.cookie);
+  try {
+    await sender.next('welcome');
+    // a repeated "t" key parses to its last value: a valid pen batch behind an rtc-looking prefix
+    const disguised = '{"v":1,"t":"rtc","t":"pen","at":1,"id":1,"c":[1,2]}';
+    for (let i = 0; i < 100; i++) sender.ws.send(disguised);
+    await sleep(500);
+    const errors = sender.msgs.flatMap((m) => (m.t === 'error' ? [m.code] : []));
+    expect(errors.filter((c) => c === 'bad_message').length).toBe(100);
+  } finally {
+    sender.ws.close();
+  }
+});
