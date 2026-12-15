@@ -283,7 +283,7 @@ export function MakrukTable(props: GameTableProps) {
         summary={props.summary}
         sub={
           view
-            ? `กระดานที่ ${view.round || '-'} · ชนะก่อน ${view.rules.target} กระดานได้แมตช์ · เวลาต่อตา ${view.rules.turnSeconds} วิ`
+            ? `กระดานที่ ${view.round || '-'} · ชนะก่อน ${view.rules.target} กระดานได้แมตช์ · ${view.rules.turnSeconds === 0 ? 'ไม่จำกัดเวลา' : `เวลาต่อตา ${view.rules.turnSeconds} วิ`}`
             : 'กำลังต่อกระดาน…'
         }
         pending={!!view?.next}

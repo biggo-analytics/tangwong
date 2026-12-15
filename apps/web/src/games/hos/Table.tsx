@@ -235,7 +235,7 @@ export function HosTable(props: GameTableProps) {
         summary={props.summary}
         sub={
           view
-            ? `กระดานที่ ${view.round || '-'} · ชนะก่อน ${view.rules.target} กระดานได้แมตช์ · เดิน 30 ตาไม่มีกินเสมอ`
+            ? `กระดานที่ ${view.round || '-'} · ชนะก่อน ${view.rules.target} กระดานได้แมตช์ · ${view.rules.turnSeconds === 0 ? 'ไม่จำกัดเวลา · ' : ''}เดิน 30 ตาไม่มีกินเสมอ`
             : 'กำลังต่อกระดาน…'
         }
         pending={!!view?.next}
