@@ -25,6 +25,10 @@ const DUCK = 0.4;
 const TICK_MS = 1000;
 /** Waiting for data longer than this while the house plays: the player is told to play again. */
 const STUCK_MS = 3000;
+/** A player that starts playing this soon after a song was loaded did so by itself, not by a click on the picture. */
+const LOAD_GRACE_MS = 2000;
+/** After a click on the picture asks the house to play, the player is not put back to pause for this long. */
+const PLAY_ASK_MS = 3000;
 
 export interface YTPlayer {
   loadVideoById(arg: { videoId: string; startSeconds: number }): void;
@@ -111,6 +115,9 @@ export class MusicPlayer {
   private prevVid = '';
   /** When the player started waiting for data (0: it is not). */
   private bufferingSince = 0;
+  /** When a song was last loaded into the player, and when I last asked the house to play by a click on the picture. */
+  private loadedAt = 0;
+  private playAskedAt = 0;
   private reported = '';
   private bad = '';
   private durSent = new Set<number>();
@@ -274,6 +281,7 @@ export class MusicPlayer {
       this.loadedVid = track.vid;
       this.reported = '';
       this.bad = '';
+      this.loadedAt = Date.now();
       const arg = { videoId: track.vid, startSeconds: pos };
       if (want) yt.loadVideoById(arg);
       else yt.cueVideoById(arg);
@@ -307,7 +315,8 @@ export class MusicPlayer {
       if (state === PAUSED || state === CUED || state === -1 || (state === ENDED && Math.abs(off) > DRIFT_S))
         yt.playVideo();
     } else {
-      if (state === PLAYING) yt.pauseVideo();
+      // a person who pressed play on the picture has asked the house to play: wait for its answer before pausing
+      if (state === PLAYING && Date.now() - this.playAskedAt > PLAY_ASK_MS) yt.pauseVideo();
       if (Math.abs(off) > 1) yt.seekTo(pos, true);
     }
   }
@@ -317,6 +326,12 @@ export class MusicPlayer {
     if (!cur || cur.track.vid !== this.loadedVid) return;
     if (state === PLAYING) {
       this.reported = '';
+      // playing while the house is paused, and not because a song was just loaded: a click on the picture's own play
+      // button. It is the same as the play button below it, so the house plays for everyone.
+      if (!this.house.music.value?.st.playing && Date.now() - this.loadedAt > LOAD_GRACE_MS) {
+        this.playAskedAt = Date.now();
+        this.house.send({ t: 'music.play', on: true });
+      }
       const dur = Math.round(this.yt?.getDuration() ?? 0);
       if (dur > 0 && !cur.track.dur && !this.durSent.has(cur.track.id)) {
         this.durSent.add(cur.track.id);
