@@ -54,6 +54,7 @@ import {
 } from './http';
 import { iceServers } from './ice';
 import { allowLineLink, lineBotEnabled, lineLink, lineReply, verifyLineSignature } from './line';
+import { monitor } from './monitor';
 import { clearHouses, myHouseRoutes, openMembership, rememberHouses } from './my-houses';
 import {
   begin,
@@ -814,6 +815,7 @@ app.get('/api/e2e/push/:box', (c) => {
 });
 
 operations(app, admin);
+monitor(app);
 
 // ---------- operator tools (only when the ADMIN_TOKEN secret is set) ----------
 const digest = async (s: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));

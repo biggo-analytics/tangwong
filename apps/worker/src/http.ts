@@ -6,6 +6,8 @@ import { HTTPException } from 'hono/http-exception';
 import { routePath } from 'hono/route';
 import * as v from 'valibot';
 import { type Grant, readSession, SESSION_COOKIE, type Session, sign } from './auth';
+import { directory } from './house-wipe';
+import { monitoring } from './metrics';
 
 export type App = { Bindings: Env; Variables: { receivedAt: number; session: Session | null; grant: Grant | null } };
 
@@ -68,7 +70,8 @@ export async function grantRevoked(env: Env, uid: string, grant: Grant) {
 const publicPaths = new Set(['/api/health', '/api/about', '/api/auth/providers', LINE_HOOK]);
 
 async function authenticate(c: Context<App>) {
-  if (publicPaths.has(c.req.path) || c.req.path.startsWith('/api/admin/')) return null;
+  if (publicPaths.has(c.req.path) || c.req.path.startsWith('/api/admin/') || c.req.path.startsWith('/api/monitor/'))
+    return null;
   const credentials = await readSession(c.env.SESSION_SECRET, getCookie(c, SESSION_COOKIE));
   if (!credentials) return null;
   return (await grantRevoked(c.env, credentials.session.uid, credentials.grant)) ? null : credentials;
@@ -91,6 +94,24 @@ export function installHttp(app: Hono<App>) {
   app.use('/api/*', async (c, next) => {
     await next();
     if (c.res.status === 101) return;
+    // Sample one in ten signed-in HTTP calls. Never count the observer or delay the response.
+    if (
+      monitoring(c.env) &&
+      c.get('session') &&
+      c.req.path !== '/api/quality' &&
+      !c.req.header('Upgrade') &&
+      Math.random() < 0.1
+    ) {
+      const ms = Math.max(0, Date.now() - c.get('receivedAt'));
+      c.executionCtx.waitUntil(
+        directory(c.env)
+          .count(
+            { http: 1, http5xx: Number(c.res.status >= 500), httpSlow: Number(ms > 1000), httpMs: ms },
+            c.env.CF_VERSION_METADATA?.tag || c.env.CF_VERSION_METADATA?.id,
+          )
+          .catch(() => undefined),
+      );
+    }
     // A rejected upgrade may be an immutable Response from another Worker or a Durable Object.
     if (c.req.header('Upgrade')) {
       c.res = new Response(c.res.body, c.res);

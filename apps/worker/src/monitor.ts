@@ -1,0 +1,178 @@
+import type { MonitorDetail, MonitorHouse, MonitorLive, MonitorOverview } from '@tangwong/protocol';
+import type { Context, Hono } from 'hono';
+import { verifyWithJwks } from 'hono/jwt';
+import * as v from 'valibot';
+import { accounts, files, HOUSE_ID, space } from './access';
+import { FEATURES, MUSIC_UNITS_PER_DAY } from './directory-do';
+import { directory } from './house-wipe';
+import { type App, body, fail, limit, me } from './http';
+import { monitoring } from './metrics';
+import { MAX_PEERS } from './space-do';
+import { providerJson } from './upstream';
+
+let cached: { issuer: string; keys: JsonWebKey[]; until: number } | undefined;
+
+/** Pin the provider to the configured team. Cache public keys only, never a token or an authorization decision. */
+async function keys(issuer: string): Promise<JsonWebKey[]> {
+  if (cached?.issuer === issuer && cached.until > Date.now()) return cached.keys;
+  const result = await providerJson(`${issuer}/cdn-cgi/access/certs`).catch(() => null);
+  const data = result?.data;
+  if (!data || typeof data !== 'object' || !('keys' in data) || !Array.isArray(data.keys) || !data.keys.length)
+    throw fail(503, 'access_unavailable');
+  cached = { issuer, keys: data.keys, until: Date.now() + 60_000 };
+  return cached.keys;
+}
+
+async function viewer(c: Context<App>) {
+  const team = c.env.MONITOR_ACCESS_TEAM;
+  const aud = c.env.MONITOR_ACCESS_AUD;
+  if (!monitoring(c.env) || !aud) throw fail(404, 'not_found');
+  await limit(c, 'monitor');
+  const token = c.req.header('Cf-Access-Jwt-Assertion');
+  if (!token) throw fail(401, 'access_required');
+  const iss = `https://${team}.cloudflareaccess.com`;
+  const claims = await verifyWithJwks(token, {
+    keys: await keys(iss),
+    allowedAlgorithms: ['RS256'],
+    verification: { iss, aud },
+  }).catch(() => null);
+  if (claims?.type !== 'app' || typeof claims.exp !== 'number' || typeof claims.sub !== 'string' || !claims.sub)
+    throw fail(403, 'access_denied');
+  return c.env.MONITOR_OPERATOR_SUBS?.split(',').some((s) => s.trim() === claims.sub) ?? false;
+}
+
+const state = v.picklist(['open', 'acknowledged', 'resolved']);
+const change = v.variant('kind', [
+  v.strictObject({
+    kind: v.literal('feature'),
+    name: v.picklist(FEATURES),
+    expected: v.boolean(),
+    enabled: v.boolean(),
+  }),
+  v.strictObject({ kind: v.literal('incident'), at: v.pipe(v.number(), v.safeInteger()), expected: state, state }),
+]);
+
+/** One bounded page, or one directory match. Only explicitly listed fields may cross this boundary. */
+export function monitor(app: Hono<App>) {
+  app.get('/api/monitor/live', live);
+  app.post('/api/monitor/actions', async (c) => {
+    if (!(await viewer(c)) || c.req.header('Origin') !== new URL(c.req.url).origin) throw fail(403, 'action_denied');
+    await limit(c, 'monitor-change');
+    const action = await body(c, change);
+    if (!(await directory(c.env).monitorChange(action))) throw fail(409, 'outdated');
+    return c.body(null, 204);
+  });
+  app.get('/api/monitor/analytics', async (c) => {
+    await viewer(c);
+    const hours = c.req.query('hours') ?? '24';
+    if (!['1', '24', '168'].includes(hours)) throw fail(400, 'bad_filter');
+    return c.json(await directory(c.env).analytics(Number(hours)));
+  });
+  app.get('/api/monitor/houses/:id', async (c) => {
+    await viewer(c);
+    const id = c.req.param('id');
+    if (!HOUSE_ID.test(id) || !(await directory(c.env).registeredHouses([id])).length) throw fail(404, 'not_found');
+    const detail = await space(c, id).monitorDetail();
+    if (!detail) throw fail(404, 'not_found');
+    return c.json({ ...detail, files: await files(c, id).monitorUsage() } satisfies MonitorDetail);
+  });
+  app.post('/api/quality', async (c) => {
+    if (!monitoring(c.env)) throw fail(404, 'not_found');
+    me(c);
+    await limit(c, 'quality');
+    const s = await body(c, sample);
+    const counters =
+      s.kind === 'ready'
+        ? { ready: 1, readyMs: s.ms, reconnect: Number(s.reconnect) }
+        : {
+            voice: 1,
+            jitterMs: s.jitter,
+            jitterHigh: Number(s.jitter > 30),
+            rtt: Number(s.rtt !== undefined),
+            rttMs: s.rtt ?? 0,
+            loss: Number(s.lossBps !== undefined),
+            lossBps: s.lossBps ?? 0,
+            sfu: Number(s.sfu),
+            mesh: Number(!s.sfu),
+          };
+    await directory(c.env).count(counters);
+    return c.body(null, 204);
+  });
+  app.get('/api/monitor/overview', async (c) => {
+    const operator = await viewer(c);
+    const after = c.req.query('after') ?? '';
+    const id = c.req.query('id') ?? '';
+    if ((after && !HOUSE_ID.test(after)) || (id && !HOUSE_ID.test(id)) || (after && id)) throw fail(400, 'bad_filter');
+    const [{ ids, ...summary }, linkedAccounts] = await Promise.all([
+      directory(c.env).monitor(after, id),
+      accounts(c)
+        .linkedAccountCount()
+        .catch(() => null),
+    ]);
+    const results = await Promise.allSettled(
+      ids.map(async (key): Promise<MonitorHouse | null> => {
+        const info = await space(c, key).adminInfo();
+        if (!info) return null;
+        const { name, created, active, members, banned, online, onlineUsers, daily, storageBytes } = info;
+        return { id: key, name, created, active, members, banned, online, onlineUsers, daily, storageBytes };
+      }),
+    );
+    const houses: MonitorHouse[] = [];
+    const unavailable: string[] = [];
+    for (const [i, result] of results.entries()) {
+      if (result.status === 'fulfilled' && result.value) houses.push(result.value);
+      else unavailable.push(ids[i]!);
+    }
+    return c.json({
+      ...summary,
+      linkedAccounts,
+      operator,
+      at: Date.now(),
+      capacity: MAX_PEERS,
+      musicLimit: MUSIC_UNITS_PER_DAY,
+      houses,
+      unavailable,
+    } satisfies MonitorOverview);
+  });
+}
+
+const ms = (max: number) => v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(max));
+const sample = v.variant('kind', [
+  v.strictObject({ kind: v.literal('ready'), ms: ms(60000), reconnect: v.boolean() }),
+  v.strictObject({
+    kind: v.literal('voice'),
+    jitter: ms(5000),
+    rtt: v.optional(ms(60000)),
+    lossBps: v.optional(ms(10000)),
+    sfu: v.boolean(),
+  }),
+]);
+
+/** Each request deduplicates in memory; no identifiers are returned or saved by the directory. */
+async function live(c: Context<App>) {
+  await viewer(c);
+  const { houses, known, until, counts } = await directory(c.env).live();
+  const users = new Set<string>();
+  const totals = { connections: 0, rooms: 0, meeting: 0, microphones: 0, cameras: 0, shares: 0, games: 0 };
+  let sampled = 0,
+    homes = 0;
+  const results = await Promise.allSettled(houses.map((id) => space(c, id).livePresence()));
+  for (const result of results) {
+    if (result.status !== 'fulfilled') continue;
+    sampled++;
+    const row = result.value;
+    if (row.connections) homes++;
+    for (const id of row.users) users.add(id);
+    for (const k of Object.keys(totals) as Array<keyof typeof totals>) totals[k] += row[k];
+  }
+  return c.json({
+    ...totals,
+    users: users.size,
+    homes,
+    sampled,
+    known,
+    at: Date.now(),
+    until,
+    counts,
+  } satisfies MonitorLive);
+}

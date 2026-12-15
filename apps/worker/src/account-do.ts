@@ -167,6 +167,11 @@ export class AccountDO extends DurableObject<Env> {
     );
   }
 
+  /** Count an account once across providers. Unlinked guest sessions have no global directory. */
+  async linkedAccountCount() {
+    return this.sql.exec<{ n: number }>('SELECT COUNT(DISTINCT uid) AS n FROM identities').one().n;
+  }
+
   /** The sign-ins linked to an account. `id` is a short prefix of the identity key (an HMAC, not a provider id). */
   async links(
     uid: string,

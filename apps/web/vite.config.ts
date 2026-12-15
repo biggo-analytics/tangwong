@@ -4,6 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 // @ts-expect-error plain ESM helper without types
+import { compactCatalogs } from './scripts/catalogs.mjs';
+// @ts-expect-error plain ESM helper without types
 import { makeIcons } from './scripts/icons.mjs';
 
 /** The dev server has no build output: draw the same pixel icons into a temp folder and serve /icons from it. */
@@ -106,7 +108,7 @@ export default defineConfig({
     port: 5173,
     proxy: { '/api': { target: 'http://127.0.0.1:8787', ws: true } },
   },
-  plugins: [noPilotFilesInBuild(), pwa(), devIcons(), devPilotFiles()],
+  plugins: [compactCatalogs(), noPilotFilesInBuild(), pwa(), devIcons(), devPilotFiles()],
   test: {
     environment: 'happy-dom',
     include: ['test/**/*.test.{ts,tsx}'],

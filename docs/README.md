@@ -51,6 +51,7 @@
 
 ## ผู้ดูแลและผู้ให้บริการ (Maintainers and operators)
 
+- [การยืนยันตัวตนของหน้าติดตามระบบ](adr/0027-admin-monitor.md)
 - [หน้าสรุปผู้ดูแล การรับเรื่อง และการเปิดปิดฟีเจอร์](operations.md)
 - [สิทธิ์และประวัติการเปลี่ยนแปลงในบ้าน](house-security.md) · [Session and file security](security-review.md)
 - [ผลทดสอบโหลดและแบบจำลอง](capacity.md) · [Staging การตรวจระบบ และ rollback](delivery.md) · [Data recovery](recovery.md)
