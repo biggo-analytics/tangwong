@@ -255,6 +255,11 @@ export class MusicPlayer {
     const me = this.house.uid;
     const cur = this.now();
     // wait until the house knows I listen: before that its clock may still be standing still
+    if (cur && !this.house.musicWho.value.includes(me) && this.loadedVid) {
+      // my connection was replaced (a new look is saved, the network blinked): the house forgot that I listen until my
+      // "listen" arrives again. The song is still playing here, so leave it be instead of pausing and loading it anew.
+      return;
+    }
     if (!cur || !this.house.musicWho.value.includes(me)) {
       if (this.loadedVid) {
         yt.pauseVideo();

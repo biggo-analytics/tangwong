@@ -312,17 +312,32 @@ describe('MusicPlayer: keeping the player in step with the house', () => {
     expect(yt.calls).toEqual(['seek 44', 'play']);
   });
 
-  it('switches songs when the house moves on, and pauses when the house drops me as a listener', async () => {
+  it('switches songs when the house moves on', async () => {
     const { yt, house } = await listening();
     yt.state = PLAYING;
     yt.calls = [];
     house.music.value = view({ cur: 2, pos: 0, at: NOW });
     expect(yt.calls).toEqual([`load ${VID_B} 0`]);
-    house.musicWho.value = [];
-    expect(yt.calls.at(-1)).toBe('pause');
+  });
+
+  it('keeps playing when the house forgets me for a moment (a new connection) and I am back', async () => {
+    const { yt, house } = await listening();
+    yt.state = PLAYING;
     yt.calls = [];
+    // my old connection is gone and the new one has not said "listen" yet
+    house.musicWho.value = [];
     vi.advanceTimersByTime(1000);
     expect(yt.calls).toEqual([]);
+    house.musicWho.value = ['me'];
+    expect(yt.calls).toEqual([]);
+  });
+
+  it('pauses when the queue is emptied', async () => {
+    const { yt, house } = await listening();
+    yt.state = PLAYING;
+    yt.calls = [];
+    house.music.value = view({ cur: null });
+    expect(yt.calls.at(-1)).toBe('pause');
   });
 
   it('offers a video picked from the player suggestions and goes back to the house song', async () => {
