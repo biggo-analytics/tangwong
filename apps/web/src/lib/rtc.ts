@@ -2,6 +2,7 @@ import { signal } from '@preact/signals';
 import type { RtcSignal } from '@tangwong/protocol';
 import type { HouseSession } from './house';
 import type { LocalMedia } from './media';
+import { sampleVoice } from './quality';
 import { SfuClient, type SfuMedia } from './sfu';
 import { voiceStats } from './voice-stats';
 
@@ -85,6 +86,8 @@ export class Mesh {
   /** Peers whose voice is audible right now (only measured while {@link watchLevels} is on). */
   readonly speaking = signal<ReadonlySet<number>>(new Set());
   private levelTimer: ReturnType<typeof setInterval> | null = null;
+  private sampleAt = 0;
+  private sampleIndex = 0;
   private lastHiddenPoll = 0;
   private lastPacketLook = 0;
   /** When each peer last measured loud, so a short pause between words does not flicker the ring. */
@@ -164,6 +167,14 @@ export class Mesh {
    * Both are put right here, quietly.
    */
   heal() {
+    if (this.house.quality && !document.hidden && Date.now() >= this.sampleAt) {
+      this.sampleAt = Date.now() + 60000;
+      const links = [...this.allLinks()].filter(
+        (l) => l.pc.connectionState === 'connected' && !l.audio.muted && l.audio.volume > 0,
+      );
+      const chosen = links[this.sampleIndex++ % links.length];
+      if (chosen) void sampleVoice(chosen.pc, !!chosen.sfu);
+    }
     for (const l of this.allLinks()) {
       if (l.audio.srcObject && l.audio.paused) void l.audio.play().catch(() => undefined);
       if (!l.sfu) this.syncLink(l);

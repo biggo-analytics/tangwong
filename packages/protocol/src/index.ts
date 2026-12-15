@@ -30,7 +30,7 @@ export * from './legacy';
 export * from './loan';
 export * from './look';
 export * from './map';
-export type { MonitorHouse, MonitorOverview } from './monitor';
+export type { MonitorHouse, MonitorLive, MonitorOverview } from './monitor';
 export * from './move';
 export * from './music';
 export * from './pen';
@@ -1096,6 +1096,8 @@ export type SpaceServerMsg =
   | {
       v: 1;
       t: 'welcome';
+      /** This deployment accepts bounded aggregate quality samples. */
+      quality?: true;
       /** This server understands the binary pen frames (pen.ts); older servers leave it out. */
       bin?: true;
       sid: number;

@@ -11,7 +11,7 @@ if (localSfu && !/^[0-9a-f-]{36}$/.test(sfuToken ?? '')) throw new Error('Invali
 const workerEntry = localSfu
   ? `test/e2e-sfu.ts --var SFU_APP_ID:e2e-local-${PORT + 1} --var SFU_APP_SECRET:${sfuToken}`
   : process.env.TW_LOCAL_MONITOR === '1'
-    ? 'test/e2e-monitor.ts'
+    ? 'test/e2e-monitor.ts --var MONITOR_ACCESS_TEAM:tangwong-local-test --var MONITOR_ACCESS_AUD:local-monitor'
     : '';
 const SHARED = { viewport: { width: 1360, height: 820 }, locale: 'th-TH' } as const;
 /**

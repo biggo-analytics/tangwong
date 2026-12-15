@@ -1,5 +1,6 @@
-import type { MonitorHouse, MonitorOverview } from '@tangwong/protocol';
+import type { MonitorHouse, MonitorLive, MonitorOverview } from '@tangwong/protocol';
 import { useEffect, useState } from 'preact/hooks';
+import { LivePanel } from './MonitorLive';
 import '../styles/monitor.css';
 
 const time = new Intl.DateTimeFormat('th-TH', {
@@ -198,7 +199,11 @@ function Summary({ data, health }: { data: MonitorOverview; health: string | nul
 export function Monitor() {
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState<Query>({ id: '', path: [''], revision: 0 });
-  const [snapshot, setSnapshot] = useState<{ data: MonitorOverview; health: string | null }>();
+  const [snapshot, setSnapshot] = useState<{
+    data: MonitorOverview;
+    health: string | null;
+    live: MonitorLive | null;
+  }>();
   const [error, setError] = useState<Status>();
   const [busy, setBusy] = useState(true);
   const [auto, setAuto] = useState(false);
@@ -254,8 +259,17 @@ export function Monitor() {
         return;
       }
       const data = (await response.json()) as MonitorOverview;
+      if (!current) return;
+      const live = await fetch('/api/monitor/live', options).catch(() => null);
+      if (!current) return;
+      if (live && [0, 401, 403].includes(live.status)) {
+        setSnapshot(undefined);
+        setError('denied');
+        return;
+      }
+      const metrics = live?.ok ? ((await live.json().catch(() => null)) as MonitorLive | null) : null;
       const version = await health;
-      if (current) setSnapshot({ data, health: version });
+      if (current) setSnapshot({ data, health: version, live: metrics });
     }
     load()
       .catch(() => {
@@ -346,6 +360,7 @@ export function Monitor() {
         )}
         {snapshot && data && (
           <>
+            <LivePanel live={snapshot.live} />
             <Summary {...snapshot} />
             <section class="mon-card mon-houses">
               <div class="mon-row">

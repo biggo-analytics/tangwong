@@ -17,11 +17,11 @@ globalThis.fetch = ((input, init) => {
 }) as typeof fetch;
 
 export default {
-  async fetch(req: Request, env: Env) {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext) {
     const url = new URL(req.url);
     if (url.hostname !== '127.0.0.1' || !env.SESSION_SECRET.startsWith('e2e-only-'))
       return new Response(null, { status: 404 });
-    if (!url.pathname.startsWith('/api/monitor/')) return app.fetch(req, env);
+    if (!url.pathname.startsWith('/api/monitor/')) return app.fetch(req, env, ctx);
     pair ??= (await crypto.subtle.generateKey(
       { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, hash: 'SHA-256', publicExponent: new Uint8Array([1, 0, 1]) },
       true,
@@ -33,6 +33,10 @@ export default {
       'Cf-Access-Jwt-Assertion',
       await sign({ iss, aud: [aud], exp: Date.now() / 1000 + 60, sub: 'local', type: 'app' }, secret),
     );
-    return app.fetch(new Request(req, { headers }), { ...env, MONITOR_ACCESS_TEAM: team, MONITOR_ACCESS_AUD: aud });
+    return app.fetch(
+      new Request(req, { headers }),
+      { ...env, MONITOR_ACCESS_TEAM: team, MONITOR_ACCESS_AUD: aud },
+      ctx,
+    );
   },
 };

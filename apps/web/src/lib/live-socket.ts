@@ -2,6 +2,7 @@
 interface SocketOptions {
   initialMs: number;
   maxMs: number;
+  onAttempt?(): void;
   onOpen(ws: WebSocket): void;
   onMessage(data: string | ArrayBuffer): void;
   /** Release pending work on replacement or loss. */
@@ -89,6 +90,7 @@ export class LiveSocket {
     if (navigator.onLine === false) return this.dropped();
     let ws: WebSocket;
     try {
+      this.options.onAttempt?.();
       ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${this.path}`);
     } catch {
       this.dropped();

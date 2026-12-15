@@ -224,6 +224,7 @@ import {
 } from './house-audit';
 import { directory, tableStub, wipeHouseParts } from './house-wipe';
 import { lineBotEnabled, linePush, whenText } from './line';
+import { type Counters, monitoring } from './metrics';
 import {
   type BatchRow,
   batchDue,
@@ -529,6 +530,7 @@ export class SpaceDO extends DurableObject<Env> {
     this.migrate();
     // A house waking up with pre-tag sockets needs the attachment lookup until its next wake.
     this.hasUntaggedSockets = ctx.getWebSockets().some((ws) => ctx.getTags(ws).length === 0);
+    if (monitoring(env) && ctx.getWebSockets().length) this.notePresence(true);
     // a client's keep-alive is answered without waking the house; the time of the last one tells a dead socket from a quiet one
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
@@ -1015,6 +1017,44 @@ export class SpaceDO extends DurableObject<Env> {
       )
       .toArray();
     return { uids: rows.slice(0, 20).map(({ uid }) => uid), next: rows.length > 20 ? rows[19]!.n : null };
+  }
+
+  /** Only the Worker uses these ephemeral IDs to deduplicate a live reading. */
+  async livePresence() {
+    const peers = this.peers().map(({ p }) => p);
+    const meetings = new Set(this.meetZones());
+    const occupied = peers.filter((p) => meetings.has(p.zone));
+    return {
+      users: [...new Set(peers.map((p) => p.uid))],
+      connections: peers.length,
+      rooms: new Set(occupied.map((p) => p.zone)).size,
+      meeting: occupied.length,
+      microphones: peers.filter((p) => p.mic).length,
+      cameras: peers.filter((p) => p.cam).length,
+      shares: peers.filter((p) => p.share).length,
+      games: this.tableList().filter((t) => t.live).length,
+    };
+  }
+
+  private notePresence(occupied: boolean) {
+    const id = this.house()?.id;
+    if (!id) return;
+    const version = Number(this.kv('monitorRevision') ?? 0) + 1;
+    this.setKv('monitorRevision', String(version));
+    this.ctx.waitUntil(
+      directory(this.env)
+        .occupancy(id, version, occupied)
+        .catch(() => undefined),
+    );
+  }
+
+  private count(values: Counters) {
+    if (monitoring(this.env))
+      this.ctx.waitUntil(
+        directory(this.env)
+          .count(values)
+          .catch(() => undefined),
+      );
   }
 
   /** Operator: a summary without any chat or member details. */
@@ -3959,7 +3999,10 @@ export class SpaceDO extends DurableObject<Env> {
       for (const ws of this.sockets(uid)) if ((ws.deserializeAttachment() as Peer).tab === tab) this.drop(ws, 1000);
     // Keep the join synchronous so the capacity check and welcome describe the same set of peers.
     const connected = this.peers();
-    if (connected.length >= MAX_PEERS) return new Response('house is full', { status: 503 });
+    if (connected.length >= MAX_PEERS) {
+      this.count({ full: 1 });
+      return new Response('house is full', { status: 503 });
+    }
     const origin = req.headers.get('x-tw-origin');
     if (origin && /^https?:\/\/[^/]+$/.test(origin) && origin !== this.kv('origin')) this.setKv('origin', origin);
     // back in the house: what was counted for a push they will now read here
@@ -4012,10 +4055,15 @@ export class SpaceDO extends DurableObject<Env> {
     server.serializeAttachment(peer);
     this.rememberRoute(server, peer);
     recordVisit(this.sql, uid, Date.now());
+    if (monitoring(this.env)) {
+      this.notePresence(true);
+      this.count({ join: 1 });
+    }
     this.positions?.set(server, { x: peer.x, y: peer.y, batch: peer.moveBatch });
     this.send(server, {
       v: 1,
       t: 'welcome',
+      ...(monitoring(this.env) ? { quality: true as const } : {}),
       ...(peer.bin ? { bin: true as const } : {}),
       sid,
       house,
@@ -6068,6 +6116,10 @@ export class SpaceDO extends DurableObject<Env> {
       // already closed
     }
     if (!me) return;
+    if (monitoring(this.env)) {
+      this.notePresence(this.peers().length > 0);
+      this.count({ leave: 1, abnormal: code === 1006 || code === 1011 ? 1 : 0 });
+    }
     this.broadcast({ v: 1, t: 'leave', sid: me.sid }, me.sid);
     this.grpRemove(me.sid, ws);
     if (me.sfu) {

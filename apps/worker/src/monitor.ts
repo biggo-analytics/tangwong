@@ -1,10 +1,12 @@
-import type { MonitorHouse, MonitorOverview } from '@tangwong/protocol';
+import type { MonitorHouse, MonitorLive, MonitorOverview } from '@tangwong/protocol';
 import type { Context, Hono } from 'hono';
 import { verifyWithJwks } from 'hono/jwt';
+import * as v from 'valibot';
 import { HOUSE_ID, space } from './access';
 import { MUSIC_UNITS_PER_DAY } from './directory-do';
 import { directory } from './house-wipe';
-import { type App, fail, limit } from './http';
+import { type App, body, fail, limit, me } from './http';
+import { monitoring } from './metrics';
 import { MAX_PEERS } from './space-do';
 import { providerJson } from './upstream';
 
@@ -24,7 +26,7 @@ async function keys(issuer: string): Promise<JsonWebKey[]> {
 async function viewer(c: Context<App>) {
   const team = c.env.MONITOR_ACCESS_TEAM;
   const aud = c.env.MONITOR_ACCESS_AUD;
-  if (!team || !/^[a-z0-9][a-z0-9-]{0,62}$/.test(team) || !aud?.trim()) throw fail(404, 'not_found');
+  if (!monitoring(c.env) || !aud) throw fail(404, 'not_found');
   await limit(c, 'monitor');
   const token = c.req.header('Cf-Access-Jwt-Assertion');
   if (!token) throw fail(401, 'access_required');
@@ -40,6 +42,19 @@ async function viewer(c: Context<App>) {
 
 /** One bounded page, or one directory match. Only explicitly listed fields may cross this boundary. */
 export function monitor(app: Hono<App>) {
+  app.get('/api/monitor/live', live);
+  app.post('/api/quality', async (c) => {
+    if (!monitoring(c.env)) throw fail(404, 'not_found');
+    me(c);
+    await limit(c, 'quality');
+    const s = await body(c, sample);
+    const counters =
+      s.kind === 'ready'
+        ? { ready: 1, readyMs: s.ms, reconnect: Number(s.reconnect) }
+        : { voice: 1, jitterMs: s.jitter, jitterHigh: Number(s.jitter > 30), sfu: Number(s.sfu), mesh: Number(!s.sfu) };
+    await directory(c.env).count(counters);
+    return c.body(null, 204);
+  });
   app.get('/api/monitor/overview', async (c) => {
     await viewer(c);
     const after = c.req.query('after') ?? '';
@@ -69,4 +84,39 @@ export function monitor(app: Hono<App>) {
       unavailable,
     } satisfies MonitorOverview);
   });
+}
+
+const ms = (max: number) => v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(max));
+const sample = v.variant('kind', [
+  v.strictObject({ kind: v.literal('ready'), ms: ms(60000), reconnect: v.boolean() }),
+  v.strictObject({ kind: v.literal('voice'), jitter: ms(5000), sfu: v.boolean() }),
+]);
+
+/** Each request deduplicates in memory; no identifiers are returned or saved by the directory. */
+async function live(c: Context<App>) {
+  await viewer(c);
+  const { houses, known, until, counts } = await directory(c.env).live();
+  const users = new Set<string>();
+  const totals = { connections: 0, rooms: 0, meeting: 0, microphones: 0, cameras: 0, shares: 0, games: 0 };
+  let sampled = 0,
+    homes = 0;
+  const results = await Promise.allSettled(houses.map((id) => space(c, id).livePresence()));
+  for (const result of results) {
+    if (result.status !== 'fulfilled') continue;
+    sampled++;
+    const row = result.value;
+    if (row.connections) homes++;
+    for (const id of row.users) users.add(id);
+    for (const k of Object.keys(totals) as Array<keyof typeof totals>) totals[k] += row[k];
+  }
+  return c.json({
+    ...totals,
+    users: users.size,
+    homes,
+    sampled,
+    known,
+    at: Date.now(),
+    until,
+    counts,
+  } satisfies MonitorLive);
 }

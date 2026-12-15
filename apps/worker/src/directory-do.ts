@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import { addCounters, type Counters, prepareMetrics, RETAIN, readCounters, WINDOW } from './metrics';
 
 /**
  * The YouTube Data API key's daily quota (Google's default is 10,000 units, reset at midnight Pacific time) is
@@ -35,6 +36,7 @@ export class DirectoryDO extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
+    prepareMetrics(this.sql);
     this.sql.exec(
       'CREATE TABLE IF NOT EXISTS houses(id TEXT PRIMARY KEY, name TEXT NOT NULL, created INTEGER NOT NULL, active INTEGER NOT NULL)',
     );
@@ -94,15 +96,44 @@ export class DirectoryDO extends DurableObject<Env> {
 
   override async alarm() {
     const now = Date.now();
+    this.sql.exec('DELETE FROM monitor_bins WHERE at <= ?', now - RETAIN);
     this.sql.exec('DELETE FROM reports WHERE created <= ?', now - RETENTION);
     this.sql.exec('DELETE FROM report_erasure WHERE expires <= ?', now);
     const next = this.sql
       .exec<{ at: number | null }>(
-        'SELECT MIN(at) at FROM (SELECT MIN(created) + ? at FROM reports UNION ALL SELECT MIN(expires) at FROM report_erasure)',
+        'SELECT MIN(at) at FROM (SELECT MIN(created) + ? at FROM reports UNION ALL SELECT MIN(expires) at FROM report_erasure UNION ALL SELECT MIN(at)+? at FROM monitor_bins)',
         RETENTION,
+        RETAIN,
       )
       .one().at;
     if (next !== null) await this.ctx.storage.setAlarm(next);
+  }
+
+  async count(values: Counters) {
+    const now = Date.now();
+    addCounters(this.sql, values, now);
+    await this.scheduleCleanup(Math.floor(now / WINDOW) * WINDOW + RETAIN);
+  }
+
+  /** Only house IDs, never user IDs. Ignore out-of-order, retried and deleted-house updates. */
+  async occupancy(house: string, version: number, occupied: boolean) {
+    this.sql.exec(
+      'INSERT INTO monitor_presence SELECT id, ?, ? FROM houses WHERE id=? ON CONFLICT(house) DO UPDATE SET version=excluded.version,occupied=excluded.occupied WHERE excluded.version>version',
+      version,
+      occupied ? 1 : 0,
+      house,
+    );
+  }
+
+  async live() {
+    const now = Date.now(),
+      until = Math.floor(now / WINDOW) * WINDOW;
+    const houses = this.sql
+      .exec<{ house: string }>('SELECT house FROM monitor_presence WHERE occupied=1 ORDER BY house LIMIT 40')
+      .toArray()
+      .map((r) => r.house);
+    const known = this.sql.exec<{ n: number }>('SELECT COUNT(*) n FROM monitor_presence WHERE occupied=1').one().n;
+    return { houses, known, until, counts: readCounters(this.sql, until - WINDOW, until) };
   }
 
   async clearReports(sender: string) {
@@ -221,6 +252,7 @@ export class DirectoryDO extends DurableObject<Env> {
   }
 
   async remove(id: string): Promise<void> {
+    this.sql.exec('DELETE FROM monitor_presence WHERE house=?', id);
     this.sql.exec('DELETE FROM houses WHERE id = ?', id);
   }
 

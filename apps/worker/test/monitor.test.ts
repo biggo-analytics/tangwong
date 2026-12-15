@@ -1,4 +1,4 @@
-import { env, runInDurableObject } from 'cloudflare:test';
+import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import type { MonitorOverview, SpaceServerMsg } from '@tangwong/protocol';
 import { sign } from 'hono/jwt';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -14,7 +14,8 @@ const options = () => ({ ...env, MONITOR_ACCESS_TEAM: crypto.randomUUID(), MONIT
 afterEach(() => vi.restoreAllMocks());
 beforeEach(async () => {
   await runInDurableObject(dir(), (_o: DirectoryDO, state) => {
-    for (const table of ['houses', 'reports', 'disabled']) state.storage.sql.exec(`DELETE FROM ${table}`);
+    for (const table of ['houses', 'reports', 'disabled', 'monitor_presence', 'monitor_bins'])
+      state.storage.sql.exec(`DELETE FROM ${table}`);
   });
 });
 
@@ -30,13 +31,13 @@ async function fixture() {
   const secret = { ...((await crypto.subtle.exportKey('jwk', pair.privateKey)) as JsonWebKey), ...key };
   const pub = { ...((await crypto.subtle.exportKey('jwk', pair.publicKey)) as JsonWebKey), ...key };
   const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ keys: [pub] }));
-  const request = async (query = '', extra: Record<string, unknown> = {}, method = 'GET') => {
+  const request = async (query = '', extra: Record<string, unknown> = {}, method = 'GET', route = path) => {
     const token = await sign(
       { iss, aud: [aud], exp: Date.now() / 1000 + 50, sub: 'operator', type: 'app', ...extra },
       secret,
     );
     return app.request(
-      ORIGIN + path + query,
+      ORIGIN + route + query,
       { method, headers: { 'Cf-Access-Jwt-Assertion': token, 'Content-Type': 'application/json' } },
       bindings,
     );
@@ -130,5 +131,70 @@ it('paginates past unreadable houses and bounds the lookup', async () => {
     next: null,
     total: 21,
     unavailable: ['abcdefgh30'],
+  });
+});
+
+it('deduplicates three open connections across two houses and never exposes the identity', async () => {
+  const { cookie, uid } = await signup('ทดสอบ');
+  const a = await newHouse(cookie),
+    b = await newHouse(cookie);
+  const sockets = await Promise.all([a, a, b].map((h) => connect<SpaceServerMsg>(`/api/houses/${h.id}/ws`, cookie)));
+  try {
+    await Promise.all(sockets.map((s) => s.next('welcome')));
+    for (const h of [a, b]) {
+      await dir().occupancy(h.id, 2, true);
+      await dir().occupancy(h.id, 1, false);
+    }
+    const { request } = await fixture();
+    const get = () => request('', {}, 'GET', '/api/monitor/live');
+    const live = await json(get());
+    expect(live).toMatchObject({ users: 1, known: 2, sampled: 2, homes: 2, connections: 3, rooms: 0, games: 0 });
+    expect(JSON.stringify(live)).not.toContain(uid);
+    await dir().remove(b.id);
+    await dir().occupancy(b.id, 3, true);
+    expect(await json(get())).toMatchObject({ users: 1, known: 1, connections: 2 });
+  } finally {
+    for (const s of sockets) s.ws.close();
+  }
+});
+it('strictly bounds client samples, groups only counters and removes expired bins', async () => {
+  const { cookie } = await signup('ทดสอบ');
+  const bindings = options();
+  const submit = (value: unknown, session = cookie) =>
+    app.request(
+      `${ORIGIN}/api/quality`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: session }, body: JSON.stringify(value) },
+      bindings,
+    );
+  const voice = { kind: 'voice', jitter: 40, sfu: true };
+  expect((await submit(voice, '')).status).toBe(401);
+  for (const sample of [
+    { ...voice, id: 'private' },
+    { ...voice, jitter: -1 },
+    { ...voice, jitter: 1.1 },
+    { ...voice, jitter: 5001 },
+  ])
+    expect((await submit(sample)).status).toBe(400);
+  expect((await submit(voice)).status).toBe(204);
+  expect((await submit({ kind: 'ready', reconnect: true, ms: 200 })).status).toBe(204);
+  const until = (await dir().live()).until;
+  await runInDurableObject(dir(), (_o: DirectoryDO, state) =>
+    state.storage.sql.exec('UPDATE monitor_bins SET at=?', until - 300000).toArray(),
+  );
+  expect((await dir().live()).counts).toMatchObject({
+    ready: 1,
+    readyMs: 200,
+    reconnect: 1,
+    voice: 1,
+    jitterHigh: 1,
+    jitterMs: 40,
+    sfu: 1,
+  });
+  await runInDurableObject(dir(), (_o: DirectoryDO, state) =>
+    state.storage.sql.exec('UPDATE monitor_bins SET at=0').toArray(),
+  );
+  await runDurableObjectAlarm(dir());
+  await runInDurableObject(dir(), (_o: DirectoryDO, state) => {
+    expect(state.storage.sql.exec('SELECT * FROM monitor_bins').toArray()).toHaveLength(0);
   });
 });

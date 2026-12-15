@@ -40,6 +40,26 @@ test('the ordinary site cannot read monitor data without Access', async ({ page 
 test('monitor uses scoped totals, preserves incomplete pages, supports search and clears on denial', async ({
   page,
 }) => {
+  await page.route('**/api/monitor/live', (route) =>
+    route.fulfill({
+      json: {
+        at: Date.now(),
+        until: Date.now(),
+        known: 1,
+        sampled: 1,
+        users: 42,
+        homes: 1,
+        connections: 50,
+        rooms: 1,
+        meeting: 3,
+        microphones: 2,
+        cameras: 1,
+        shares: 1,
+        games: 0,
+        counts: { voice: 2, jitterMs: 20 },
+      },
+    }),
+  );
   let denied = false;
   await page.route(endpoint, (route) => {
     const query = new URL(route.request().url()).searchParams;
@@ -53,7 +73,9 @@ test('monitor uses scoped totals, preserves incomplete pages, supports search an
   await expect(page.getByRole('alert')).toContainText('missing001');
   await expect(page.getByText('เต็ม', { exact: true })).toBeVisible();
   await expect(page.getByText('26', { exact: true })).toHaveCount(2);
-  await page.locator('summary').click();
+  await page.locator('.mon-live summary').click();
+  await expect(page.getByText('Jitter เฉลี่ย 10 ms')).toBeVisible();
+  await page.locator('.mon-houses summary').click();
   await expect(page.getByText('ระงับสมาชิก 2 บัญชี')).toBeVisible();
   await page.getByRole('button', { name: 'ถัดไป' }).click();
   await expect(page.getByText('หน้า 2', { exact: true })).toBeVisible();
@@ -92,10 +114,20 @@ test('the local Access issuer signs the real Worker request and only aggregate r
   });
   expect(report.status()).toBe(201);
   await page.goto('/admin');
+  await page.evaluate(async (id) => {
+    const ws = new WebSocket(`ws://${location.host}/api/houses/${id}/ws`);
+    await new Promise<void>((resolve, reject) => {
+      ws.onerror = () => reject(new Error('house socket failed'));
+      ws.onmessage = (event) => {
+        if (JSON.parse(event.data).t === 'welcome') resolve();
+      };
+    });
+  }, house.id);
+  await expect.poll(async () => (await (await api.get('/api/monitor/live')).json()).users).toBeGreaterThan(0);
   await page.getByRole('searchbox').fill(house.id);
   const response = page.waitForResponse((r) => r.url().includes(`overview?id=${house.id}`));
   await page.getByRole('button', { name: 'ค้นหา' }).click();
   expect(await (await response).text()).not.toContain('ข้อความเฉพาะเจ้าหน้าที่');
-  await expect(page.locator('summary')).toContainText(house.id);
+  await expect(page.locator('.mon-houses summary')).toContainText(house.id);
   await expect(page.getByText('บ้านทดสอบระบบ', { exact: true })).toBeVisible();
 });

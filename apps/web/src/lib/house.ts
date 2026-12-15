@@ -64,6 +64,7 @@ import { LiveSocket, readMessage } from './live-socket';
 import { loanText } from './loans';
 import { plain } from './markdown';
 import { ChatDrafts } from './pending';
+import { sendQuality } from './quality';
 import { toast } from './store';
 import { randomKey } from './util';
 
@@ -398,10 +399,16 @@ export class HouseSession {
     return null;
   }
 
+  quality = false;
+  private joined = false;
+  private attemptAt = 0;
   private unanswered = 0;
   private readonly link = new LiveSocket({
     initialMs: 800,
     maxMs: 15_000,
+    onAttempt: () => {
+      this.attemptAt = performance.now();
+    },
     onOpen: (ws) => {
       this.binPen = false;
       this.unanswered = 0;
@@ -822,6 +829,14 @@ export class HouseSession {
     switch (m.t) {
       case 'welcome':
         this.link.ready();
+        this.quality = !!m.quality;
+        if (this.quality)
+          sendQuality({
+            kind: 'ready',
+            ms: Math.min(60000, Math.max(0, Math.round(performance.now() - this.attemptAt))),
+            reconnect: this.joined,
+          });
+        this.joined = true;
         this.binPen = m.bin === true;
         batch(() => {
           this.ents.clear();

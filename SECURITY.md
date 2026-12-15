@@ -224,6 +224,8 @@ According to the code:
 - Protect `/admin` and `/api/monitor/*` with one dedicated Cloudflare Access application. The Worker verifies the signed application JWT against the configured team and audience on each read, including requests through alternate hostnames. Missing configuration disables the API.
 - The browser receives bounded house summaries and aggregate report counts. Member sessions and the CLI bearer token do not grant monitor access. The viewer cannot invoke CLI actions with its Access assertion.
 
+- Online totals deduplicate socket identities in Worker memory for one request. The directory keeps a house occupancy bit and sequence, removed on house erasure. Seven-day counters have no identity or house dimension. Authenticated quality samples are untrusted, bounded observations and cannot authorize an action.
+
 **Operator tools** (`/api/admin/*`, ADR 0013)
 
 - Disabled (404) unless the secret `ADMIN_TOKEN` (at least 32 characters) is set. The bearer token is compared in
@@ -412,6 +414,8 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 
 - ป้องกัน `/admin` และ `/api/monitor/*` ด้วยแอป Cloudflare Access เฉพาะแอปเดียว Worker ตรวจ JWT ที่ลงลายเซ็นของทีมและแอปที่กำหนดทุกครั้ง รวมถึงการอ่านผ่านโฮสต์สำรอง ปิด API เมื่อยังไม่ตั้งค่า
 - เว็บได้รับเฉพาะสรุปบ้านแบบแบ่งหน้าและสถิติเรื่องร้องเรียน สิทธิ์สมาชิกและโทเคน CLI ไม่ให้สิทธิ์อ่านหน้านี้ โทเคน Access ไม่ให้สิทธิ์สั่งงาน CLI
+
+- Worker นับรหัสที่เชื่อมต่อไม่ซ้ำในหน่วยความจำต่อคำขอ ทะเบียนเก็บสถานะมีผู้ใช้และลำดับของบ้านซึ่งลบพร้อมบ้าน ตัวนับรวมเก็บไม่เกิน 7 วันโดยไม่มีรหัสผู้ใช้หรือบ้าน ตัวอย่างคุณภาพที่ผู้ใช้ส่งผ่านการตรวจรูปแบบและจำกัดอัตรา ใช้เพื่อสังเกตอาการเท่านั้น
 
 **เครื่องมือผู้ดูแลระบบ** (`/api/admin/*`, ADR 0013)
 

@@ -25,3 +25,40 @@ export interface MonitorOverview {
   unavailable: string[];
   next: string | null;
 }
+
+export interface MonitorLive {
+  at: number;
+  known: number;
+  sampled: number;
+  users: number;
+  homes: number;
+  connections: number;
+  rooms: number;
+  meeting: number;
+  microphones: number;
+  cameras: number;
+  shares: number;
+  games: number;
+  until: number;
+  counts: Partial<
+    Record<
+      | 'join'
+      | 'full'
+      | 'leave'
+      | 'abnormal'
+      | 'http'
+      | 'http5xx'
+      | 'httpSlow'
+      | 'httpMs'
+      | 'voice'
+      | 'jitterMs'
+      | 'jitterHigh'
+      | 'sfu'
+      | 'mesh'
+      | 'reconnect'
+      | 'ready'
+      | 'readyMs',
+      number
+    >
+  >;
+}
