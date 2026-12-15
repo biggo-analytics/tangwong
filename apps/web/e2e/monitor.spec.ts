@@ -84,12 +84,14 @@ test('monitor uses scoped totals, preserves incomplete pages, supports search an
   await page.goto('/admin');
   await expect(page.getByText('บ้านริมคลอง')).toBeVisible();
   await expect(page.getByRole('alert')).toContainText('missing001');
-  await expect(page.getByText('เต็ม', { exact: true })).toBeVisible();
-  await expect(page.getByText('26', { exact: true })).toHaveCount(2);
-  await page.locator('.mon-ops summary').click();
+  await expect(page.locator('.mon-status')).toContainText('มีจุดที่ควรเฝ้าระวัง');
+  await expect(page.locator('#houses').getByText('เต็ม', { exact: true })).toBeVisible();
+  await expect(page.locator('#system')).toContainText('26 · เก่าสุด');
+  await expect(page.locator('#incidents')).toContainText('ไม่พบเหตุผิดปกติ');
   await expect(page.getByRole('button', { name: 'พักสร้างบ้านใหม่' })).toHaveCount(0);
-  await page.locator('.mon-live summary').click();
-  await expect(page.getByText('Jitter เฉลี่ย 10 ms')).toBeVisible();
+  await expect(page.locator('#quality .mon-metric', { hasText: 'Jitter เฉลี่ย' })).toContainText('10 ms');
+  await page.getByRole('link', { name: 'บ้าน', exact: true }).click();
+  await expect(page.locator('#houses')).toBeInViewport();
   await page.locator('.mon-houses summary').click();
   await expect(page.getByText('ระงับสมาชิก 2 บัญชี')).toBeVisible();
   await expect(page.getByText('2 / 4 (50%)')).toBeVisible();
@@ -99,7 +101,7 @@ test('monitor uses scoped totals, preserves incomplete pages, supports search an
   await expect(page.getByRole('button', { name: 'ถัดไป' })).toBeDisabled();
   await page.getByRole('button', { name: 'ก่อนหน้า' }).click();
   await page.getByRole('searchbox').fill('AAAAAAAAAA');
-  await page.getByRole('button', { name: 'ค้นหา' }).click();
+  await page.getByRole('button', { name: 'ค้นหา', exact: true }).click();
   await expect(page.getByText('ไม่พบรหัสบ้านในทะเบียน')).toBeVisible();
   await page.getByRole('button', { name: 'ดูทั้งหมด' }).click();
   await expect(page.getByText('บ้านริมคลอง')).toBeVisible();
@@ -143,7 +145,7 @@ test('the local Access issuer signs the real Worker request and only aggregate r
   await expect.poll(async () => (await (await api.get('/api/monitor/live')).json()).users).toBeGreaterThan(0);
   await page.getByRole('searchbox').fill(house.id);
   const response = page.waitForResponse((r) => r.url().includes(`overview?id=${house.id}`));
-  await page.getByRole('button', { name: 'ค้นหา' }).click();
+  await page.getByRole('button', { name: 'ค้นหา', exact: true }).click();
   expect(await (await response).text()).not.toContain('ข้อความเฉพาะเจ้าหน้าที่');
   await expect(page.locator('.mon-houses summary')).toContainText(house.id);
   await expect(page.getByText('บ้านทดสอบระบบ', { exact: true })).toBeVisible();
@@ -152,9 +154,8 @@ test('the local Access issuer signs the real Worker request and only aggregate r
   await page.getByLabel('บาทต่อ GB ต่อเดือน').fill('5');
   await expect(page.getByText(/^ประมาณ .* บาท$/)).toBeVisible();
   await expect(page.locator('.mon-heat')).toContainText('ลานบ้าน');
-  await page.locator('.mon-analysis:not(.mon-ops) summary').click();
   await expect(page.locator('.mon-chart button')).toHaveCount(24);
-  await page.getByLabel('ช่วงเวลา').selectOption('168');
+  await page.getByRole('button', { name: '7 วัน', exact: true }).click();
   await expect(page.locator('.mon-chart button')).toHaveCount(28);
   await page.setViewportSize({ width: 360, height: 760 });
   expect(await page.locator('.monitor').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -163,7 +164,6 @@ test('the local Access issuer signs the real Worker request and only aggregate r
 test('an operator can cancel, pause and restore a switch through signed requests', async ({ page }) => {
   test.skip(!local, 'uses the isolated worker');
   await page.goto('/admin');
-  await page.locator('.mon-ops summary').click();
   const pause = page.getByRole('button', { name: 'พักค้นหาเพลง' });
   const resume = page.getByRole('button', { name: 'เปิดค้นหาเพลง' });
   page.once('dialog', (d) => d.dismiss());

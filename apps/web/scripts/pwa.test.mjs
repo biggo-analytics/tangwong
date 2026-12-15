@@ -22,18 +22,28 @@ test('packed catalogs restore every original label, optional field, coordinate a
   }
 });
 
-test('the first page and the full client stay within their compressed transfer budgets', () => {
+test('the first page, the player client and the admin monitor stay within their compressed transfer budgets', () => {
   const html = read('index.html').toString();
+  const sw = read('sw.js').toString();
   let total = 0;
   let entry = 0;
+  let monitor = 0;
   for (const name of fs.readdirSync(path.join(dist, 'assets'))) {
     if (!/\.(js|css)$/.test(name)) continue;
     const bytes = gzipSync(read(`assets/${name}`)).length;
+    // The operator monitor (/admin, ADR 0027) is a lazy chunk that only /admin loads and the service worker never
+    // precaches, so players never download it. It has its own budget instead of eating into theirs.
+    if (/^Monitor-[\w-]+\.(?:js|css)$/.test(name)) {
+      assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
+      monitor += bytes;
+      continue;
+    }
     total += bytes;
     if (html.includes(`/assets/${name}`)) entry += bytes;
   }
   assert.ok(entry > 0 && entry <= 180 * 1024, `entry JS + CSS gzip: ${entry} bytes`);
-  assert.ok(total <= 450 * 1024, `total JS + CSS gzip: ${total} bytes`);
+  assert.ok(total <= 450 * 1024, `player JS + CSS gzip: ${total} bytes`);
+  assert.ok(monitor > 0 && monitor <= 24 * 1024, `admin monitor JS + CSS gzip: ${monitor} bytes`);
 });
 
 test('the public client ships no source maps or source map references', () => {

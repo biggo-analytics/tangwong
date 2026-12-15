@@ -1,86 +1,264 @@
+import { GAME_CATALOG } from '@tangwong/games';
 import type { MonitorAnalytics, MonitorDetail } from '@tangwong/protocol';
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
+import { axisTop, bytes, num, percent, quality, series, type TrendKey } from '../lib/monitor-status';
+import { Badge, Bar, clock, Estimate, Head, Pending, type Reading, stamp, useReading } from './MonitorKit';
 
-type Props = { revision: number; denied: () => void };
-const mb = (n: number) => (n / 1048576).toFixed(2);
-const date = (at: number) =>
-  new Date(at).toLocaleString('th-TH', {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Asia/Bangkok',
-  });
+const trends: { key: TrendKey; label: string; unit: string }[] = [
+  { key: 'join', label: 'เข้าบ้าน', unit: 'ครั้ง' },
+  { key: 'abnormal', label: 'หลุดผิดปกติ', unit: 'ครั้ง' },
+  { key: 'http', label: 'ตัวอย่าง API', unit: 'ตัวอย่าง' },
+  { key: 'http5xx', label: 'API ตอบ 5xx', unit: 'ครั้ง' },
+];
+const ranges = [
+  ['1', '1 ชม.'],
+  ['24', '24 ชม.'],
+  ['168', '7 วัน'],
+] as const;
+const gameNames = new Map(GAME_CATALOG.map((g) => [g.id, g.name]));
 
-/** Load only expanded panels, drop obsolete responses, and clear the entire screen on a lost Access session. */
-function useReading<T>(path: string, { revision, denied }: Props) {
-  const [reading, set] = useState<{ path: string; value: T | null }>();
-  useEffect(() => {
-    if (!path) return;
-    const controller = new AbortController();
-    let active = true;
-    const timer = window.setTimeout(() => controller.abort(), 12000);
-    fetch(`/api/monitor/${path}`, { cache: 'no-store', redirect: 'manual', signal: controller.signal })
-      .then(async (r) => {
-        if (!active) return;
-        if ([0, 401, 403].includes(r.status) || (r.ok && !r.headers.get('content-type')?.includes('application/json')))
-          return denied();
-        const value = r.ok ? ((await r.json()) as T) : null;
-        if (active) set({ path, value });
-      })
-      .catch(() => {
-        if (active) set({ path, value: null });
-      })
-      .finally(() => clearTimeout(timer));
-    return () => {
-      active = false;
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [path, revision, denied]);
-  return reading?.path === path ? reading.value : undefined;
-}
-
-function Pending({ failed }: { failed: boolean }) {
+/** A small line per metric. Gaps (no counters recorded) break the line instead of drawing zero. */
+function Spark({ points, top }: { points: { value?: number }[]; top: number }) {
+  let d = '';
+  let pen = false;
+  for (const [i, p] of points.entries()) {
+    if (p.value === undefined) {
+      pen = false;
+      continue;
+    }
+    const x = points.length > 1 ? (100 * i) / (points.length - 1) : 50;
+    d += `${pen ? 'L' : 'M'}${x.toFixed(1)} ${(30 - (28 * p.value) / top).toFixed(1)}`;
+    pen = true;
+  }
   return (
-    <p role="status" class={failed ? 'mon-warning' : 'mon-note'}>
-      {failed ? 'อ่านข้อมูลส่วนนี้ไม่ได้ ลองอัปเดตข้อมูลอีกครั้ง' : 'กำลังอ่านข้อมูล…'}
-    </p>
+    <svg viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true">
+      <path d={d} />
+    </svg>
   );
 }
 
-export function HouseDetail(props: Props & { id: string; space: number }) {
+function Trends({ data, health }: { data: MonitorAnalytics; health: string | null }) {
+  const [metric, setMetric] = useState<TrendKey>('join');
+  const [focus, select] = useState<number>();
+  const points = series(data, metric);
+  const top = axisTop(Math.max(0, ...points.map((p) => p.value ?? 0)));
+  const active = points.find((p) => p.at === focus) ?? points.at(-1)!;
+  const unit = trends.find((t) => t.key === metric)!.unit;
+  const when = (at: number) => (data.step >= 21600000 ? stamp.format(at) : clock.format(at));
+  const show = (v?: number) => (v === undefined ? 'ไม่มีข้อมูล' : `${num(v)} ${unit}`);
+  const c = data.counts;
+  const activity = (
+    [
+      ['join', 'เข้าบ้าน'],
+      ['post', 'ส่งแชทส่วนกลางครั้งแรก¹'],
+      ['music', 'เพิ่มเพลง'],
+      ['notes', 'เขียนโน้ต'],
+      ['upload', 'แชร์ไฟล์'],
+    ] as const
+  ).map(([k, label]) => [label, c[k] ?? 0] as const);
+  const games = Object.entries(c)
+    .filter(([k]) => k.startsWith('game.'))
+    .map(([k, n]) => [gameNames.get(k.slice(5)) ?? k.slice(5), n ?? 0] as const)
+    .sort((a, b) => b[1] - a[1]);
+  const q = quality(c).flatMap((g) => g.metrics);
+  const range = ['เวลาตอบเฉลี่ย', 'ตอบผิดพลาด (5xx)', 'หลุดผิดปกติ', 'Jitter เกิน 30 ms'].map(
+    (label) => q.find((m) => m.label === label)!,
+  );
+  return (
+    <>
+      <div class="mon-trend-tiles">
+        {trends.map((t) => {
+          const p = series(data, t.key);
+          return (
+            <button type="button" key={t.key} aria-pressed={metric === t.key} onClick={() => setMetric(t.key)}>
+              <span>{t.label}</span>
+              <b>{num(c[t.key] ?? 0)}</b>
+              <Spark points={p} top={axisTop(Math.max(0, ...p.map((x) => x.value ?? 0)))} />
+            </button>
+          );
+        })}
+      </div>
+      <div class="mon-card mon-plot-card">
+        <div class="mon-group-head">
+          <h3>{trends.find((t) => t.key === metric)!.label}</h3>
+          <span class="mon-readout" aria-live="polite">
+            {stamp.format(active.at)}–{clock.format(active.at + data.step)} น. · <b>{show(active.value)}</b>
+          </span>
+        </div>
+        <div class="mon-plot">
+          <div class="mon-axis" aria-hidden="true">
+            <span>{num(top)}</span>
+            <span>{num(top / 2)}</span>
+            <span>0</span>
+          </div>
+          <div class="mon-chart">
+            {points.map((p) => (
+              <button
+                type="button"
+                key={p.at}
+                class={p.value === undefined ? 'is-gap' : ''}
+                aria-label={`${stamp.format(p.at)} · ${show(p.value)}`}
+                aria-pressed={active.at === p.at}
+                onFocus={() => select(p.at)}
+                onClick={() => select(p.at)}
+                onMouseEnter={() => select(p.at)}
+              >
+                <span style={{ height: `${(100 * (p.value ?? 0)) / top}%` }} />
+              </button>
+            ))}
+          </div>
+        </div>
+        <div class="mon-xaxis" aria-hidden="true">
+          <span>{when(data.from)}</span>
+          <span>{when(data.from + (data.until - data.from) / 2)}</span>
+          <span>{when(data.until)} น.</span>
+        </div>
+        <p class="mon-note">ชี้หรือเลือกแท่งเพื่อดูค่าในช่วงนั้น · แท่งลายเส้นคือช่วงที่ไม่มีตัวนับบันทึก ไม่ใช่ศูนย์</p>
+      </div>
+      <div class="mon-groups">
+        <div class="mon-card">
+          <h3>กิจกรรมในช่วงนี้</h3>
+          {activity.map(([label, n]) => (
+            <Bar key={label} label={label} value={n} max={Math.max(1, ...activity.map((a) => a[1]))} text={num(n)} />
+          ))}
+          <p class="mon-note">¹ นับครั้งแรกต่อการเชื่อมต่อในแต่ละวัน</p>
+        </div>
+        <div class="mon-card">
+          <h3>รอบที่เริ่มตามเกมโต๊ะ</h3>
+          {!games.length && <p class="mon-empty">ยังไม่มีรอบที่บันทึก</p>}
+          {games.map(([name, n]) => (
+            <Bar key={name} label={name} value={n} max={games[0]?.[1] ?? 1} text={num(n)} />
+          ))}
+        </div>
+        <div class="mon-card">
+          <h3>คุณภาพตลอดช่วง</h3>
+          {range.map((m) => (
+            <div class={`mon-metric is-${m.level}`} key={m.label}>
+              <span>
+                {m.label}
+                {m.detail && <small>{m.detail}</small>}
+              </span>
+              <b>{m.value}</b>
+            </div>
+          ))}
+          {c.http ? (
+            <Estimate
+              label="บาทต่อล้านคำขอ"
+              quantity={c.http / 100000}
+              note={`คำขอทั้งหมดโดยประมาณ ≈ ${num(c.http * 10)} จากตัวอย่าง 10% ของ HTTP ที่มีเซสชัน`}
+            />
+          ) : (
+            <p class="mon-note">ยังไม่มีตัวอย่าง API สำหรับประมาณการค่าใช้จ่าย</p>
+          )}
+        </div>
+      </div>
+      <div class="mon-card">
+        <div class="mon-group-head">
+          <h3>เปรียบเทียบรุ่น Worker</h3>
+          <span class="mon-note-inline">5 รุ่นล่าสุดที่พบในตัวอย่าง API</span>
+        </div>
+        {data.versions.length ? (
+          <div class="mon-scroll">
+            <table class="mon-table">
+              <thead>
+                <tr>
+                  <th scope="col">รุ่น</th>
+                  <th scope="col">ตัวอย่าง</th>
+                  <th scope="col">เวลาเฉลี่ย</th>
+                  <th scope="col">5xx</th>
+                  <th scope="col">พบล่าสุด</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.versions.map((v) => (
+                  <tr key={v.version}>
+                    <td>
+                      <code title={v.version}>{v.version.slice(0, 12)}</code>
+                      {health && (v.version.startsWith(health) || health.startsWith(v.version)) && (
+                        <Badge level="ok">ให้บริการอยู่</Badge>
+                      )}
+                    </td>
+                    <td>{num(v.requests)}</td>
+                    <td>{num(v.ms / v.requests)} ms</td>
+                    <td class={v.errors / v.requests > 0.01 ? 'is-warn' : ''}>
+                      {num(v.errors)} ({percent(v.errors / v.requests)})
+                    </td>
+                    <td>{stamp.format(v.latest)} น.</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p class="mon-empty">ยังไม่มีตัวอย่างที่ระบุรุ่นได้</p>
+        )}
+      </div>
+    </>
+  );
+}
+
+export function Analytics(props: Reading & { health: string | null }) {
+  const [hours, change] = useState('24');
+  const data = useReading<MonitorAnalytics>(`analytics?hours=${hours}`, props);
+  return (
+    <section class="mon-section mon-analysis" id="trends" aria-labelledby="trends-title">
+      <Head
+        id="trends-title"
+        title="แนวโน้มการใช้งาน"
+        note={
+          data
+            ? `${stamp.format(data.from)} – ${stamp.format(data.until)} น. ถึงช่วง 5 นาทีล่าสุดที่จบแล้ว`
+            : 'ตัวนับรายช่วง 5 นาที เก็บย้อนหลัง 7 วัน'
+        }
+      >
+        <fieldset class="mon-seg">
+          <legend class="mon-sr">ช่วงเวลา</legend>
+          {ranges.map(([value, text]) => (
+            <button type="button" key={value} aria-pressed={hours === value} onClick={() => change(value)}>
+              {text}
+            </button>
+          ))}
+        </fieldset>
+      </Head>
+      {data ? <Trends data={data} health={props.health} /> : <Pending failed={data === null} />}
+    </section>
+  );
+}
+
+const areas = { yard: 'ลานบ้าน', common: 'ส่วนกลางอื่น', meeting: 'ห้องประชุม', private: 'พื้นที่ส่วนตัว' };
+
+export function HouseDetail(props: Reading & { id: string; space: number }) {
   const data = useReading<MonitorDetail>(`houses/${props.id}`, props);
   if (!data) return <Pending failed={data === null} />;
   const { files, zones } = data;
-  const areas = { yard: 'ลานบ้าน', common: 'ส่วนกลางอื่น', meeting: 'ห้องประชุม', private: 'พื้นที่ส่วนตัว' };
   const peak = Math.max(1, ...Object.values(zones));
   return (
-    <div class="mon-sides mon-detail">
+    <div class="mon-detail">
       <div>
-        <h3>สมาชิกที่กลับมาวันนี้</h3>
-        {[1, 7, 30].map((day) => {
-          const group = data.cohorts.find((c) => c.age === day);
+        <h4>สมาชิกที่กลับมาวันนี้</h4>
+        {[1, 7, 30].map((age) => {
+          const g = data.cohorts.find((c) => c.age === age);
           return (
-            <div class="mon-row mon-line" key={day}>
-              เข้าร่วม {day} วันก่อน{' '}
-              <b>
-                {group
-                  ? `${group.returned} / ${group.members} (${Math.round((100 * group.returned) / group.members)}%)`
-                  : 'ไม่มีกลุ่มนี้'}
-              </b>
-            </div>
+            <Bar
+              key={age}
+              label={`เข้าร่วม ${age} วันก่อน`}
+              value={g?.returned ?? 0}
+              max={g?.members ?? 1}
+              text={g ? `${g.returned} / ${g.members} (${Math.round((100 * g.returned) / g.members)}%)` : 'ไม่มีกลุ่มนี้'}
+            />
           );
         })}
         <p class="mon-note">นับสมาชิกปัจจุบันที่ไม่ถูกระงับ แบ่งวันตาม UTC</p>
       </div>
       <div>
-        <h3>ไฟล์ที่แชร์ · {files.fileCount} ไฟล์</h3>
-        <progress aria-label="โควตาไฟล์ที่ใช้" value={files.used} max={files.quota} />
-        <p>
-          {mb(files.used)} / {mb(files.quota)} MiB
-        </p>
-        <p class="mon-note">ฐานข้อมูลไฟล์รวมดัชนี {mb(files.storageBytes)} MiB</p>
+        <h4>ไฟล์ที่แชร์ · {num(files.fileCount)} ไฟล์</h4>
+        <Bar
+          label="โควตาไฟล์"
+          value={files.used}
+          max={files.quota}
+          text={`${bytes(files.used)} / ${bytes(files.quota)}`}
+        />
+        <p class="mon-note">ฐานข้อมูลไฟล์รวมดัชนี {bytes(files.storageBytes)}</p>
         <Estimate
           quantity={(props.space + files.storageBytes) / 1e9}
           label="บาทต่อ GB ต่อเดือน"
@@ -88,178 +266,22 @@ export function HouseDetail(props: Props & { id: string; space: number }) {
         />
       </div>
       <div>
-        <h3>ความหนาแน่นขณะนี้</h3>
+        <h4>ความหนาแน่นขณะนี้</h4>
         <div class="mon-heat">
           {(Object.keys(areas) as Array<keyof typeof areas>).map((k) => (
-            <div key={k} style={{ backgroundColor: `rgba(27, 162, 139, ${0.045 + (0.32 * zones[k]) / peak})` }}>
+            <div key={k} style={{ backgroundColor: `rgba(11, 122, 107, ${0.06 + (0.4 * zones[k]) / peak})` }}>
               <span>{areas[k]}</span>
-              <b>{zones[k]}</b>
+              <b>{num(zones[k])}</b>
             </div>
           ))}
         </div>
         {data.meetingSizes.length > 0 && (
-          <p>
+          <p class="mon-note">
             ห้องประชุมที่ใช้อยู่ {data.meetingSizes.length} ห้อง · จำนวนการเชื่อมต่อแต่ละห้อง {data.meetingSizes.join(' / ')}
           </p>
         )}
         <p class="mon-note">สีเข้มตามจำนวนการเชื่อมต่อเทียบกับพื้นที่ที่มีคนมากที่สุดในบ้าน รวมทุกห้องประเภทเดียวกัน</p>
       </div>
     </div>
-  );
-}
-
-function Estimate({ quantity, label, note }: { quantity: number; label: string; note: string }) {
-  const [rate, set] = useState('');
-  return (
-    <div class="mon-rate">
-      <label>
-        {label}{' '}
-        <input
-          type="number"
-          step="any"
-          min="0"
-          max="1000000"
-          placeholder="ระบุราคา"
-          value={rate}
-          onInput={(e) => set(e.currentTarget.value)}
-        />
-      </label>
-      {rate !== '' && Number(rate) >= 0 && Number(rate) <= 1000000 && (
-        <p>ประมาณ {(quantity * Number(rate)).toLocaleString('th-TH', { maximumFractionDigits: 6 })} บาท</p>
-      )}
-      <p class="mon-note">{note} ยังไม่หักโควตาฟรี</p>
-    </div>
-  );
-}
-
-function Trends({ data }: { data: MonitorAnalytics }) {
-  const [metric, setMetric] = useState<'join' | 'abnormal' | 'http' | 'http5xx'>('join');
-  const [focus, select] = useState<number>();
-  const times = Array.from({ length: (data.until - data.from) / data.step }, (_, i) => data.from + i * data.step);
-  const buckets = new Map(data.bins.map((b) => [b.at, b.counts]));
-  const peak = Math.max(1, ...data.bins.map((b) => b.counts[metric] ?? 0));
-  const value = (at: number) => buckets.get(at)?.[metric] ?? '—';
-  const active = focus !== undefined && times.includes(focus) ? focus : times.at(-1)!;
-  const c = data.counts;
-  const games = Object.entries(c)
-    .filter(([k]) => k.startsWith('game.'))
-    .sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0));
-  return (
-    <>
-      <div class="mon-row mon-line">
-        <select aria-label="ตัวชี้วัด" value={metric} onChange={(e) => setMetric(e.currentTarget.value as typeof metric)}>
-          <option value="join">เชื่อมต่อบ้าน</option>
-          <option value="abnormal">หลุดผิดปกติ</option>
-          <option value="http">ตัวอย่าง API</option>
-          <option value="http5xx">ตัวอย่าง 5xx</option>
-        </select>
-        <span>
-          {date(active)} – {date(active + data.step)} · <b>{value(active)}</b>
-        </span>
-      </div>
-      <div class="mon-chart">
-        {times.map((at) => (
-          <button
-            type="button"
-            key={at}
-            aria-label={`${date(at)} · ${value(at)}`}
-            aria-pressed={active === at}
-            onFocus={() => select(at)}
-            onClick={() => select(at)}
-            onMouseEnter={() => select(at)}
-          >
-            <span style={{ height: `${((buckets.get(at)?.[metric] ?? 0) / peak) * 100}%` }} />
-          </button>
-        ))}
-      </div>
-      <div class="mon-row mon-note">
-        <span>{date(data.from)}</span>
-        <span>{date(data.until)} น. ไทย</span>
-      </div>
-      <p class="mon-note">เลือกแท่งเพื่อดูค่าในช่วงนั้น · — ไม่มีตัวอย่างที่บันทึก</p>
-      <div class="mon-sides">
-        <div>
-          <h3>กิจกรรมที่บันทึก</h3>
-          {Object.entries({
-            join: 'เชื่อมต่อบ้าน',
-            post: 'ส่งแชทส่วนกลางครั้งแรก¹',
-            music: 'เพิ่มเพลง',
-            notes: 'เขียนโน้ต',
-            upload: 'แชร์ไฟล์',
-          }).map(([k, text]) => (
-            <div class="mon-row mon-line" key={k}>
-              {text}
-              <b>{c[k as keyof typeof c] ?? '—'}</b>
-            </div>
-          ))}
-          <p class="mon-note">¹ ครั้งแรกต่อการเชื่อมต่อในแต่ละวัน</p>
-        </div>
-        <div>
-          <h3>รอบที่เริ่มตามเกมโต๊ะ</h3>
-          {games.length === 0 && <p class="mon-note">ยังไม่มีรอบที่บันทึก</p>}
-          {games.map(([k, n]) => (
-            <div key={k} class="mon-row mon-line">
-              {k.slice(5)}
-              <b>{n}</b>
-            </div>
-          ))}
-        </div>
-        <div>
-          <h3>ประมาณการคำขอ API</h3>
-          {c.http ? (
-            <>
-              <p>≈ {(c.http * 10).toLocaleString('en-US')} คำขอ</p>
-              <Estimate
-                label="บาทต่อล้านคำขอ"
-                quantity={c.http / 100000}
-                note="คำนวณจากตัวอย่าง 10% ของ HTTP ที่มีเซสชันในช่วงนี้"
-              />
-            </>
-          ) : (
-            <p class="mon-note">ยังไม่มีตัวอย่าง API</p>
-          )}
-        </div>
-      </div>
-      <h3>เปรียบเทียบรุ่น Worker · 5 รุ่นล่าสุดที่พบในตัวอย่าง API</h3>
-      {data.versions.length === 0 && <p class="mon-note">ยังไม่มีตัวอย่างที่ระบุรุ่นได้</p>}
-      {data.versions.map((v) => (
-        <div class="mon-row mon-line" key={v.version}>
-          <code title={v.version}>{v.version.slice(0, 12)}</code>
-          <span>{v.requests} ตัวอย่าง</span>
-          <span>เฉลี่ย {Math.round(v.ms / v.requests)} ms</span>
-          <span>
-            5xx {v.errors} ({((100 * v.errors) / v.requests).toFixed(1)}%)
-          </span>
-          <span>ล่าสุด {date(v.latest)}</span>
-        </div>
-      ))}
-    </>
-  );
-}
-
-export function Analytics(props: Props) {
-  const [open, toggle] = useState(false);
-  const [hours, change] = useState('24');
-  const data = useReading<MonitorAnalytics>(open ? `analytics?hours=${hours}` : '', props);
-  return (
-    <details class="mon-card mon-analysis" onToggle={(e) => toggle(e.currentTarget.open)}>
-      <summary>แนวโน้มการใช้งาน เกม และรุ่นระบบ</summary>
-      {open && (
-        <>
-          <div class="mon-row mon-line">
-            <label>
-              ช่วงเวลา{' '}
-              <select value={hours} onChange={(e) => change(e.currentTarget.value)}>
-                <option value="1">1 ชั่วโมง</option>
-                <option value="24">24 ชั่วโมง</option>
-                <option value="168">7 วัน</option>
-              </select>
-            </label>
-            <span>ถึงช่วง 5 นาทีล่าสุดที่สิ้นสุดแล้ว</span>
-          </div>
-          {data ? <Trends data={data} /> : <Pending failed={data === null} />}
-        </>
-      )}
-    </details>
   );
 }
