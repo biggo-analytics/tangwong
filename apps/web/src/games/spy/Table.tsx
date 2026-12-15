@@ -100,6 +100,12 @@ export function SpyTable(props: GameTableProps) {
     if (voting && mode === 'accuse') setMode('none');
   }, [voting]);
 
+  // the spy was caught: the guess panel opens for them at once (the others only watch the clock)
+  const caught = playing ? (view?.caught ?? null) : null;
+  useEffect(() => {
+    if (caught !== null && caught === you) setMode('guess');
+  }, [caught]);
+
   // sounds: a deal, and the end of a round
   const prev = useRef({ phase: '', round: 0 });
   useEffect(() => {
@@ -363,6 +369,18 @@ export function SpyTable(props: GameTableProps) {
     </section>
   );
 
+  // the spy was caught but the place is still secret: everyone sees who, the clock and what happens next
+  const caughtCard = caught !== null && (
+    <section class="spy-vote" aria-label="จับสายลับได้แล้ว" data-kind="caught">
+      <div class="spy-vh">
+        <Px name="magnifier" />
+        <b>จับได้แล้ว! {seatName(caught)} คือสายลับ</b>
+        <span class="spy-vt">{clock(left)}</span>
+      </div>
+      <p>ทายถูก สายลับชนะ · ทายผิดหรือหมดเวลา ทุกคนชนะ</p>
+    </section>
+  );
+
   // the vote of the moment
   const vote = voting && view?.vote && (
     <section class="spy-vote" aria-label="ลงคะแนน" data-kind={view.vote.kind}>
@@ -538,7 +556,7 @@ export function SpyTable(props: GameTableProps) {
         ) : (
           <>
             <span class="spy-hint">{iAmSpy ? 'ฟังคำตอบให้ดี แล้วเดาสถานที่ก่อนถูกจับได้' : 'ลงคะแนนเมื่อมั่นใจว่าใครคือสายลับ'}</span>
-            {playing && (
+            {playing && caught === null && (
               <button type="button" class="spy-btn accuse" onClick={() => setMode('accuse')}>
                 <Px name="ballot" />
                 กล่าวหา
@@ -603,11 +621,13 @@ export function SpyTable(props: GameTableProps) {
             <>
               {cardPanel}
               {vote}
+              {caughtCard}
               {notes}
               <div class="spy-foot-in">{foot()}</div>
             </>
           )}
           {live && you === null && vote}
+          {live && you === null && caughtCard}
           {!view && <p class="spy-note">กำลังต่อโต๊ะ…</p>}
         </div>
       </div>
