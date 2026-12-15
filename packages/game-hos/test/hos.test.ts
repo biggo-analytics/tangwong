@@ -10,6 +10,7 @@ import {
   hos,
   hosBotMove,
   hosBotStep,
+  hosSearchMove,
   legalMoves,
   type Piece,
   parseHosRules,
@@ -301,6 +302,52 @@ describe('ฮอส bot', () => {
       expect(s.phase).not.toBe('play');
     }
   });
+});
+
+/** One whole board between two bot levels (seat 0 starts); the winner's seat, or null for a draw, and the slowest turn. */
+function botGame(a: 'easy' | 'bold' | 'hard', b: 'easy' | 'bold' | 'hard', seed: number) {
+  let s = createHos(parseHosRules({ target: 1 }));
+  s = act(s, { t: 'sit', seat: 0, id: `bot:${a}-0`, name: 'ก', chips: 0, bot: a });
+  s = act(s, { t: 'sit', seat: 1, id: `bot:${b}-1`, name: 'ข', chips: 0, bot: b });
+  s = act(s, { t: 'start', id: `bot:${a}-0` });
+  for (let i = 0; i < 400 && s.phase === 'play'; i++) {
+    s = must(applyHos(s, hosBotStep(s, ctx(seed * 1000 + i))!, ctx()));
+  }
+  return { winner: s.phase === 'play' ? null : s.winner };
+}
+
+describe('ฮอส bot levels', () => {
+  it('ใจถึง and เซียน play legal moves and take the bigger capture', () => {
+    const b = B([6, 1, 1], [5, 2, 2], [3, 4, 2], [5, 6, 1], [4, 5, 2]);
+    for (const style of ['bold', 'hard'] as const) {
+      const m = hosSearchMove(b, 0, style, ctx())!;
+      expect(legalMoves(b, 0).map((x) => x.path)).toContainEqual(m.path);
+      expect(m.caps.length).toBe(2);
+      expect(hosSearchMove(B(), 0, style, ctx())).toBeNull();
+    }
+  });
+
+  it('each level beats the one below it more often than not', () => {
+    const score = (strong: 'bold' | 'hard', weak: 'easy' | 'bold') => {
+      let wins = 0;
+      let losses = 0;
+      for (let seed = 1; seed <= 6; seed++) {
+        // half the games with the stronger bot moving first, half second
+        const first = seed % 2 === 0;
+        const g = first ? botGame(strong, weak, seed) : botGame(weak, strong, seed);
+        const strongSeat = first ? 0 : 1;
+        if (g.winner === strongSeat) wins++;
+        else if (g.winner !== null) losses++;
+      }
+      return { wins, losses };
+    };
+    const boldVsEasy = score('bold', 'easy');
+    expect(boldVsEasy.wins).toBeGreaterThan(boldVsEasy.losses);
+    const hardVsBold = score('hard', 'bold');
+    expect(hardVsBold.wins).toBeGreaterThan(hardVsBold.losses);
+    // no wall-clock check: the shared CI runner with coverage is several times slower than a worker,
+    // and a turn is already capped by the search budget in bot.ts, not by time
+  }, 120_000);
 });
 
 describe('ฮอส as a module', () => {
