@@ -100,7 +100,7 @@ import { deleteDecor } from './decor-tools';
 import { DESK_PUSH_MS, walksIntoChair } from './desk-walk';
 import { DOOR_SHEET, DoorArt, type SideInfo } from './door-art';
 import { FrameBudget } from './frame-budget';
-import { capWanted, hearsByPlace } from './hearing';
+import { capWanted, hearsByPlace, voiceGain } from './hearing';
 import { loadRooms, type PlotArt, paintOpening, paintPlots } from './layout';
 import { ensurePerson, pidOf } from './people';
 import { pickPiece } from './pick';
@@ -1729,7 +1729,14 @@ export class World {
   private launch(item: ThrowItem, from: number, to: number) {
     const src = from === this.c.house.sid.value ? this.self : this.c.house.ents.get(from);
     if (!src) return;
-    this.flying.push({ item, fx: src.x, fy: src.y - 14, to, t0: performance.now(), dur: 620 });
+    this.flying.push({
+      item,
+      fx: src.x,
+      fy: src.y - 14,
+      to,
+      t0: performance.now(),
+      dur: 620,
+    });
   }
 
   private resize(size: DOMRectReadOnly) {
@@ -4966,7 +4973,7 @@ export class World {
       const media = myMedia || e.mic || e.cam || e.share;
       if ((hear || call) && media) wanted.add(e.sid);
       if (!busy && (paired || mate || call || (priv ? myZone === e.zone : d <= ring * 1.5 + 40))) allowed.add(e.sid);
-      this.c.mesh.setVolume(e.sid, paired || mate || call ? 1 : hear ? clamp(1.25 - d / ring, 0.3, 1) : 0);
+      this.c.mesh.setVolume(e.sid, voiceGain({ hear, call }));
     }
     this.c.mesh.sfu.route(wanted, allowed);
     // A P2P mesh gets heavy past ~8 links: keep screen sharers first, then the nearest people.

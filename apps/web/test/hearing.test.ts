@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { capWanted, hearsByPlace } from '../src/world/hearing';
+import { capWanted, hearsByPlace, voiceGain } from '../src/world/hearing';
 
 const rule = (myZone: string, theirZone: string, inCircle: boolean, nearRoom: boolean) =>
   hearsByPlace({ myZone, theirZone, inCircle, nearRoom });
@@ -59,5 +59,15 @@ describe('the cap on voice links', () => {
     const a = capWanted(new Set([5, 3, 9, 1, 7, 2, 8, 4, 6, 10]), near, new Set(), 8);
     const b = capWanted(new Set([10, 9, 8, 7, 6, 5, 4, 3, 2, 1]), near, new Set(), 8);
     expect([...a].sort()).toEqual([...b].sort());
+  });
+});
+
+describe('voiceGain', () => {
+  it('plays everyone who is heard at full level, near the middle of the circle or at its edge alike', () => {
+    expect(voiceGain({ hear: true, call: false })).toBe(1);
+    expect(voiceGain({ hear: false, call: true })).toBe(1);
+  });
+  it('plays nobody who is not heard', () => {
+    expect(voiceGain({ hear: false, call: false })).toBe(0);
   });
 });

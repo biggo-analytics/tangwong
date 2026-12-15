@@ -31,3 +31,11 @@ export function capWanted(
   const sorted = [...wanted].sort((a, b) => rank(a) - rank(b) || a - b);
   return new Set(sorted.slice(0, max));
 }
+
+/**
+ * How loud one person's voice plays for me. Everyone who is heard (in my circle, a pair, a group, a game table or a
+ * call) is at full level, whatever the distance; the edge of the circle still decides who is heard at all.
+ */
+export function voiceGain(o: { hear: boolean; call: boolean }): number {
+  return o.hear || o.call ? 1 : 0;
+}
