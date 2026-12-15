@@ -39,3 +39,8 @@ export function capWanted(
 export function voiceGain(o: { hear: boolean; call: boolean }): number {
   return o.hear || o.call ? 1 : 0;
 }
+
+/** The throw sound is only for the person who throws and the person hit; everyone else just sees the item fly. */
+export function throwIsMine(o: { fromMe: boolean; toMe: boolean }): boolean {
+  return o.fromMe || o.toMe;
+}

@@ -100,7 +100,7 @@ import { deleteDecor } from './decor-tools';
 import { DESK_PUSH_MS, walksIntoChair } from './desk-walk';
 import { DOOR_SHEET, DoorArt, type SideInfo } from './door-art';
 import { FrameBudget } from './frame-budget';
-import { capWanted, hearsByPlace, voiceGain } from './hearing';
+import { capWanted, hearsByPlace, throwIsMine, voiceGain } from './hearing';
 import { loadRooms, type PlotArt, paintOpening, paintPlots } from './layout';
 import { ensurePerson, pidOf } from './people';
 import { pickPiece } from './pick';
@@ -312,6 +312,8 @@ interface Flying {
   fx: number;
   fy: number;
   to: number; // sid, or 0 for me
+  /** I threw it: the sound of the hit is mine too, even though the target is someone else. */
+  fromMe: boolean;
   t0: number;
   dur: number;
 }
@@ -1734,6 +1736,7 @@ export class World {
       fx: src.x,
       fy: src.y - 14,
       to,
+      fromMe: from === this.c.house.sid.value,
       t0: performance.now(),
       dur: 620,
     });
@@ -5003,8 +5006,9 @@ export class World {
   private impact(f: Flying) {
     const target = f.to === 0 ? this.self : this.c.house.ents.get(f.to);
     if (!target) return;
-    // one small bell for every item: quiet enough not to annoy when people throw a lot
-    A.SFX.ting();
+    // one small bell for every item: quiet enough not to annoy when people throw a lot. Only the thrower and the
+    // person hit hear it; the others see the item fly and land without a sound
+    if (throwIsMine({ fromMe: f.fromMe, toMe: f.to === 0 })) A.SFX.ting();
     const lines = ITEMS[f.item].react;
     if (f.to === 0)
       target.say = { text: lines[Math.floor(Math.random() * lines.length)]!, until: performance.now() + 2200 };

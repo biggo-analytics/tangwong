@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { capWanted, hearsByPlace, voiceGain } from '../src/world/hearing';
+import { capWanted, hearsByPlace, throwIsMine, voiceGain } from '../src/world/hearing';
 
 const rule = (myZone: string, theirZone: string, inCircle: boolean, nearRoom: boolean) =>
   hearsByPlace({ myZone, theirZone, inCircle, nearRoom });
@@ -69,5 +69,13 @@ describe('voiceGain', () => {
   });
   it('plays nobody who is not heard', () => {
     expect(voiceGain({ hear: false, call: false })).toBe(0);
+  });
+});
+
+describe('throwIsMine', () => {
+  it('gives the throw sound to the thrower and to the person hit only', () => {
+    expect(throwIsMine({ fromMe: true, toMe: false })).toBe(true);
+    expect(throwIsMine({ fromMe: false, toMe: true })).toBe(true);
+    expect(throwIsMine({ fromMe: false, toMe: false })).toBe(false);
   });
 });
