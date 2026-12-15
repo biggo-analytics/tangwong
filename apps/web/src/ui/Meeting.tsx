@@ -878,6 +878,7 @@ function OrderPicker(props: {
   pid: PidOf;
 }) {
   const { people, order, onChange, pid } = props;
+  const numbered = order.length > 0;
   const drag = useRef<{ uid: string; x: number; y: number; moved: boolean } | null>(null);
   const [dragging, setDragging] = useState('');
   const onMove = (e: PointerEvent) => {
@@ -902,7 +903,11 @@ function OrderPicker(props: {
   };
   return (
     <div class="su-order">
-      <p class="muted">แตะชื่อตามลำดับที่อยากให้พูด ลากเพื่อเรียงใหม่ แตะซ้ำเพื่อเอาออก ไม่แตะเลยใช้ลำดับปกติ</p>
+      <p class="muted">
+        {numbered
+          ? 'ลากชื่อที่มีเลขเพื่อเรียงใหม่ แตะอีกครั้งเพื่อเอาออก คนที่ไม่มีเลขพูดต่อจากนี้ตามลำดับปกติ'
+          : 'แตะชื่อตามลำดับที่อยากให้พูด ถ้าไม่แตะเลยจะใช้ลำดับปกติ'}
+      </p>
       <ul>
         {people.map((p) => {
           const i = order.indexOf(p.uid);
