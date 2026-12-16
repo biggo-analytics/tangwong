@@ -1,9 +1,34 @@
-import type { MonitorLive } from '@tangwong/protocol';
-import { quality } from '../lib/monitor-status';
+import type { MonitorAnalytics, MonitorLive } from '@tangwong/protocol';
+import { MEASURES, quality, scaleTop, series } from '../lib/monitor-status';
+import { MetricRow, Spark } from './MonitorChart';
 import { Badge, clock, Head } from './MonitorKit';
 
-/** Service quality in the last finished five-minute window, judged by the thresholds in monitor-status.ts. */
-export function Quality({ live }: { live: MonitorLive | null }) {
+type Props = {
+  live: MonitorLive | null;
+  analytics?: MonitorAnalytics | null;
+  range: string;
+  pick: (key: string) => void;
+};
+
+/**
+ * Service quality in the last finished five-minute window, judged by the thresholds in monitor-status.ts. Each value
+ * has a line for the chosen range and opens its full history in the trends chart.
+ */
+export function Quality({ live, analytics, range, pick }: Props) {
+  const spark = (key?: string) => {
+    const m = MEASURES.find((x) => x.key === key);
+    if (!analytics || !m) return undefined;
+    const points = series(analytics, m);
+    return (
+      <Spark
+        points={points}
+        top={scaleTop(
+          points.map((p) => p.value),
+          m,
+        )}
+      />
+    );
+  };
   return (
     <section class="mon-section" id="quality" aria-labelledby="quality-title">
       <Head
@@ -11,7 +36,7 @@ export function Quality({ live }: { live: MonitorLive | null }) {
         title="คุณภาพบริการ"
         note={
           live
-            ? `ช่วง 5 นาทีล่าสุด ${clock.format(live.until - 300000)}–${clock.format(live.until)} น. เวลาไทย`
+            ? `ช่วง 5 นาทีล่าสุด ${clock.format(live.until - 300000)}–${clock.format(live.until)} น. เวลาไทย · เส้นเล็กคือ ${range} ที่ผ่านมา กดค่าใดก็ได้เพื่อดูกราฟย้อนหลัง`
             : 'ไม่มีข้อมูลสดในรอบนี้'
         }
       >
@@ -30,13 +55,7 @@ export function Quality({ live }: { live: MonitorLive | null }) {
                 <Badge level={g.level} />
               </div>
               {g.metrics.map((m) => (
-                <div class={`mon-metric is-${m.level}`} key={m.label}>
-                  <span>
-                    {m.label}
-                    {m.detail && <small>{m.detail}</small>}
-                  </span>
-                  <b>{m.value}</b>
-                </div>
+                <MetricRow key={m.label} m={m} pick={pick} spark={spark(m.key)} />
               ))}
             </div>
           ))}
@@ -47,7 +66,7 @@ export function Quality({ live }: { live: MonitorLive | null }) {
       <p class="mon-note">
         เกณฑ์เปิดเหตุของระบบ: 5xx เกิน 1% จาก 20 ตัวอย่างขึ้นไป · jitter เกิน 30 ms มากกว่า 20% ของตัวอย่างเสียง · หลุดผิดปกติมากกว่า 20%
         ของการออก ส่วนเวลาตอบ 500 ms, RTT 300 ms และแพ็กเก็ตหาย 2% เป็นเกณฑ์ช่วยอ่านเท่านั้น ตัวอย่างจากอุปกรณ์อาจไม่ครบ และ —
-        หมายถึงไม่มีตัวอย่าง
+        หมายถึงไม่มีตัวอย่าง ตัวนับเก็บย้อนหลัง 7 วัน
       </p>
     </section>
   );

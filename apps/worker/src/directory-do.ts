@@ -1,7 +1,17 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { MonitorChange } from '@tangwong/protocol';
-import { addCounters, analytics, type Counters, prepareMetrics, RETAIN, readCounters, WINDOW } from './metrics';
-import { applyChange, operations, prepareActions } from './monitor-operations';
+import {
+  addCounters,
+  analytics,
+  type Counters,
+  HISTORY_DAYS,
+  prepareMetrics,
+  RETAIN,
+  readCounters,
+  thaiDay,
+  WINDOW,
+} from './metrics';
+import { applyChange, history, operations, prepareActions } from './monitor-operations';
 
 /**
  * The YouTube Data API key's daily quota (Google's default is 10,000 units, reset at midnight Pacific time) is
@@ -126,6 +136,24 @@ export class DirectoryDO extends DurableObject<Env> {
     return analytics(this.sql, hours, Date.now());
   }
 
+  /** Seven days of incidents and actions, houses by the day they were created and waiting reports by day. */
+  async history() {
+    const now = Date.now();
+    const houses = this.sql
+      .exec<{ day: number; count: number }>(
+        `SELECT ${thaiDay('created')} day,COUNT(*) count FROM houses GROUP BY 1 ORDER BY 1 DESC LIMIT ?`,
+        HISTORY_DAYS,
+      )
+      .toArray();
+    const reports = this.sql
+      .exec<{ day: number; category: string; count: number }>(
+        `SELECT ${thaiDay('created')} day,category,COUNT(*) count FROM reports WHERE created>? GROUP BY 1,category ORDER BY 1 DESC`,
+        now - RETENTION,
+      )
+      .toArray();
+    return { ...history(this.sql, now), houses, reports };
+  }
+
   async count(values: Counters, version?: string) {
     const now = Date.now();
     addCounters(this.sql, values, now, version);
@@ -151,6 +179,19 @@ export class DirectoryDO extends DurableObject<Env> {
       .map((r) => r.house);
     const known = this.sql.exec<{ n: number }>('SELECT COUNT(*) n FROM monitor_presence WHERE occupied=1').one().n;
     return { houses, known, until, counts: readCounters(this.sql, until - WINDOW, until) };
+  }
+
+  /** Houses used since a time, most recent first, for the people view: id and name only. */
+  async usedSince(since: number, limit: number) {
+    const houses = this.sql
+      .exec<{ id: string; name: string }>(
+        'SELECT id, name FROM houses WHERE active>=? ORDER BY active DESC LIMIT ?',
+        since,
+        limit,
+      )
+      .toArray();
+    const used = this.sql.exec<{ n: number }>('SELECT COUNT(*) n FROM houses WHERE active>=?', since).one().n;
+    return { houses, used };
   }
 
   async clearReports(sender: string) {

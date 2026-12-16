@@ -1,4 +1,11 @@
-import type { MonitorLive, MonitorOverview } from '@tangwong/protocol';
+import type {
+  MonitorAnalytics,
+  MonitorCloud,
+  MonitorHistory,
+  MonitorLive,
+  MonitorOverview,
+  MonitorPeople,
+} from '@tangwong/protocol';
 import type { ComponentChildren } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import {
@@ -12,16 +19,29 @@ import {
   percent,
   type Section,
   type Snapshot,
+  scaleTop,
+  stackDays,
   verdicts,
 } from '../lib/monitor-status';
-import { Analytics } from './MonitorAnalytics';
+import { Analytics, Growth, ranges } from './MonitorAnalytics';
+import { Chart } from './MonitorChart';
 import { Houses } from './MonitorHouses';
-import { Badge, Bar, clock, Head, seconds, stamp } from './MonitorKit';
+import { Badge, Bar, clock, date, Head, Pending, seconds, stamp, useReading } from './MonitorKit';
 import { Quality } from './MonitorLive';
 import { Operations } from './MonitorOperations';
+import { Cloud, People } from './MonitorPeople';
 import '../styles/monitor.css';
 
 const categories: Record<string, string> = { bug: 'ปัญหาการใช้งาน', abuse: 'พฤติกรรมไม่เหมาะสม', privacy: 'ความเป็นส่วนตัว' };
+const providers: Record<string, string> = {
+  google: 'Google',
+  github: 'GitHub',
+  line: 'LINE',
+  microsoft: 'Microsoft',
+  discord: 'Discord',
+  facebook: 'Facebook',
+};
+const provider = (id: string) => providers[id] ?? id;
 const sections: [Section, string][] = [
   ['overview', 'ภาพรวม'],
   ['quality', 'คุณภาพบริการ'],
@@ -29,6 +49,7 @@ const sections: [Section, string][] = [
   ['trends', 'แนวโน้ม'],
   ['houses', 'บ้าน'],
   ['system', 'ระบบ'],
+  ['people', 'ผู้ใช้'],
 ];
 type Query = { path: string[]; id: string; revision: number };
 type Status = 'disabled' | 'denied' | 'busy' | 'error' | 'expired';
@@ -49,7 +70,7 @@ const remembered = () => {
   }
 };
 
-function Overview({ snapshot, now }: { snapshot: Snapshot; now: number }) {
+function Overview({ snapshot, now, pick }: { snapshot: Snapshot; now: number; pick: (key: string) => void }) {
   const { data, live } = snapshot;
   const list = findings(snapshot, now);
   const state = overall(list);
@@ -113,11 +134,84 @@ function Overview({ snapshot, now }: { snapshot: Snapshot; now: number }) {
           </small>
         )}
       </div>
+      <p class="mon-note">
+        ตัวเลขในส่วนนี้เป็นค่าขณะอ่าน ระบบไม่ได้เก็บยอดออนไลน์ย้อนหลัง{' '}
+        <button type="button" class="mon-linkbtn" onClick={() => pick('join')}>
+          ดูจำนวนการเข้าบ้านย้อนหลัง
+        </button>
+      </p>
     </section>
   );
 }
 
-function System({ snapshot, now }: { snapshot: Snapshot; now: number }) {
+/** Houses, accounts and waiting reports by day, from what the Worker still keeps. */
+function Kept({ history, data, now }: { history: MonitorHistory; data: MonitorOverview; now: number }) {
+  const reports = stackDays(
+    history.reports.map((r) => ({ day: r.day, key: r.category, count: r.count })),
+    30,
+    now,
+  );
+  const links = new Map<string, number>();
+  for (const p of history.accounts?.providers ?? []) links.set(p.provider, (links.get(p.provider) ?? 0) + p.count);
+  return (
+    <div class="mon-groups">
+      <Growth
+        title="บ้านที่สร้างใหม่"
+        rows={history.houses}
+        total={data.total}
+        now={now}
+        unit="หลัง"
+        note="นับบ้านที่ยังอยู่ในทะเบียนตามวันที่สร้าง (เวลาไทย) บ้านที่ถูกลบไม่อยู่ในกราฟ"
+      />
+      {history.accounts ? (
+        <Growth
+          title="บัญชีใหม่"
+          rows={history.accounts.days}
+          total={data.linkedAccounts}
+          now={now}
+          unit="บัญชี"
+          extra={(at) => {
+            const day = history.accounts!.providers.filter((p) => p.day === at);
+            return day.length
+              ? `ผูก ${day.map((p) => `${provider(p.provider)} ${num(p.count)}`).join(' · ')}`
+              : undefined;
+          }}
+          note={`นับตามวันที่ผูกช่องทางแรกที่ยังอยู่ · ช่องทางที่ผูกอยู่ทั้งหมด ${[...links]
+            .sort((a, b) => b[1] - a[1])
+            .map(([k, n]) => `${provider(k)} ${num(n)}`)
+            .join(' · ')}`}
+        />
+      ) : (
+        <div class="mon-card">
+          <h3>บัญชีใหม่</h3>
+          <p class="mon-empty">อ่านประวัติบัญชีไม่ได้ในรอบนี้</p>
+        </div>
+      )}
+      <Chart
+        title="เรื่องที่รอตรวจ ตามวันที่แจ้ง"
+        points={reports.points}
+        top={scaleTop(reports.points.map((p) => p.value))}
+        format={num}
+        when={(at) => date.format(at)}
+        tick={(at) => date.format(at)}
+        legend={reports.keys.map((k) => categories[k] ?? k)}
+        note="เรื่องที่ปิดแล้วถูกลบทันที จึงเห็นเฉพาะเรื่องที่ยังค้าง และเก็บไม่เกิน 30 วัน"
+      />
+    </div>
+  );
+}
+
+function System({
+  snapshot,
+  now,
+  history,
+  cloud,
+}: {
+  snapshot: Snapshot;
+  now: number;
+  history?: MonitorHistory | null;
+  cloud?: MonitorCloud | null;
+}) {
   const { data, health } = snapshot;
   const share = data.musicLimit ? data.musicUnits / data.musicLimit : 0;
   const music: Level = share >= 0.95 ? 'bad' : share >= 0.8 ? 'warn' : 'ok';
@@ -159,7 +253,7 @@ function System({ snapshot, now }: { snapshot: Snapshot; now: number }) {
             level={music}
             text={`${num(data.musicUnits)} / ${num(data.musicLimit)} หน่วย`}
           />
-          <p class="mon-note">เริ่มนับใหม่ทุกวัน 07:00 น. เวลาไทย</p>
+          <p class="mon-note">เริ่มนับใหม่ทุกวัน 07:00 น. เวลาไทย ระบบเก็บเฉพาะยอดของวันนี้ จึงไม่มีประวัติย้อนหลัง</p>
         </div>
         <div class="mon-card">
           <div class="mon-group-head">
@@ -173,6 +267,12 @@ function System({ snapshot, now }: { snapshot: Snapshot; now: number }) {
           <p class="mon-note">หน้านี้เห็นเฉพาะจำนวน อ่านเนื้อหาเรื่องได้ผ่านเครื่องมือผู้ดูแลเท่านั้น</p>
         </div>
       </div>
+      <Cloud data={cloud} />
+      <div class="mon-subhead">
+        <h3>ประวัติย้อนหลัง</h3>
+        <p>รายวันตามเวลาไทย จากข้อมูลที่ระบบยังเก็บอยู่ · ขนาดฐานข้อมูลและโควตาเพลงไม่มีประวัติ</p>
+      </div>
+      {history ? <Kept history={history} data={data} now={now} /> : <Pending failed={history === null} />}
     </section>
   );
 }
@@ -184,6 +284,14 @@ export function Monitor() {
   const [busy, setBusy] = useState(true);
   const [auto, setAuto] = useState(remembered);
   const [now, setNow] = useState(Date.now);
+  const [hours, setHours] = useState('24');
+  const [metric, setMetric] = useState('join');
+  const [days, setDays] = useState(7);
+  // People and cloud usage fan out to every house used in the range: they reload only when someone asks, never on the
+  // one-minute timer.
+  const [asked, setAsked] = useState(0);
+  const [lookedAtPeople, setLookedAtPeople] = useState(false);
+  const lookAtPeople = useCallback(() => setLookedAtPeople(true), []);
   const active = useRef<AbortController | null>(null);
   const resume = useRef(() => {});
   const denied = useCallback(() => {
@@ -192,6 +300,16 @@ export function Monitor() {
     setError('denied');
   }, []);
   const page = query.path.length;
+  const reading = { revision: query.revision, denied };
+  const analytics = useReading<MonitorAnalytics>(snapshot ? `analytics?hours=${hours}` : '', reading);
+  const history = useReading<MonitorHistory>(snapshot ? 'history' : '', reading);
+  const once = { revision: asked, denied };
+  const people = useReading<MonitorPeople>(snapshot && lookedAtPeople ? `people?days=${days}` : '', once);
+  const cloud = useReading<MonitorCloud>(snapshot ? 'cloud' : '', once);
+  const pick = (key: string) => {
+    setMetric(key);
+    document.getElementById('trends')?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+  };
   const refresh = () => setQuery((q) => ({ ...q, revision: q.revision + 1 }));
   // Coming back to a tab that hid its data: reload only if the operator asked for automatic updates.
   resume.current = () => {
@@ -363,7 +481,15 @@ export function Monitor() {
                 <input type="checkbox" checked={auto} onChange={(e) => toggle(e.currentTarget.checked)} />
                 ทุก 1 นาที
               </label>
-              <button type="button" class="mon-btn" disabled={busy} onClick={refresh}>
+              <button
+                type="button"
+                class="mon-btn"
+                disabled={busy}
+                onClick={() => {
+                  setAsked((n) => n + 1);
+                  refresh();
+                }}
+              >
                 {busy ? 'กำลังอัปเดต…' : 'อัปเดตข้อมูล'}
               </button>
             </div>
@@ -392,10 +518,22 @@ export function Monitor() {
         )}
         {snapshot && data && (
           <>
-            <Overview snapshot={snapshot} now={now} />
-            <Quality live={snapshot.live} />
-            <Operations data={data} refresh={refresh} denied={denied} busy={busy} />
-            <Analytics revision={query.revision} denied={denied} health={snapshot.health} />
+            <Overview snapshot={snapshot} now={now} pick={pick} />
+            <Quality
+              live={snapshot.live}
+              analytics={analytics}
+              range={ranges.find((r) => r[0] === hours)![1]}
+              pick={pick}
+            />
+            <Operations data={data} history={history} now={now} refresh={refresh} denied={denied} busy={busy} />
+            <Analytics
+              data={analytics}
+              hours={hours}
+              range={setHours}
+              health={snapshot.health}
+              metric={metric}
+              pick={pick}
+            />
             <Houses
               data={data}
               busy={busy}
@@ -407,9 +545,11 @@ export function Monitor() {
               next={() => go('', [...query.path, data.next!])}
               denied={denied}
             />
-            <System snapshot={snapshot} now={now} />
+            <System snapshot={snapshot} now={now} history={history} cloud={cloud} />
+            <People data={people} days={days} range={setDays} now={now} seen={lookAtPeople} />
             <footer class="mon-foot">
-              หน้านี้แสดงเฉพาะตัวเลขรวม ไม่มีชื่อสมาชิก ข้อความที่แจ้งเข้ามา หรือพิกัดในบ้าน ข้อมูลจะถูกซ่อนเมื่อไม่ได้อัปเดตเกิน 5 นาที
+              ส่วนผู้ใช้และพฤติกรรมแสดงชื่อสมาชิกพร้อมการใช้งานของแต่ละคน ส่วนอื่นเป็นตัวเลขรวม ไม่มีข้อความแชท ข้อความที่แจ้งเข้ามา หรือพิกัดในบ้าน
+              ข้อมูลจะถูกซ่อนเมื่อไม่ได้อัปเดตเกิน 5 นาที
             </footer>
           </>
         )}

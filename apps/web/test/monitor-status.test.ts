@@ -1,17 +1,26 @@
-import type { MonitorAnalytics, MonitorLive, MonitorOverview } from '@tangwong/protocol';
+import type { MonitorAnalytics, MonitorIncident, MonitorLive, MonitorOverview } from '@tangwong/protocol';
 import { describe, expect, it } from 'vitest';
 import {
   ago,
   axisTop,
   bytes,
   capacity,
+  daily,
   duration,
   environment,
   findings,
+  gameMeasure,
+  incidentSlots,
+  MEASURES,
+  nice,
   overall,
   percent,
   quality,
+  scaleTop,
   series,
+  show,
+  slot,
+  stackDays,
   worst,
 } from '../src/lib/monitor-status';
 
@@ -255,10 +264,150 @@ describe('environment and series', () => {
         { at: 2 * 3_600_000, counts: { http: 1 } },
       ],
     };
-    expect(series(data, 'join')).toEqual([
+    expect(series(data, measure('join'))).toEqual([
       { at: 0, value: 4 },
       { at: 3_600_000, value: undefined },
       { at: 2 * 3_600_000, value: 0 },
     ]);
+    // A rate has no value in a slot without samples, even when other counters were recorded there.
+    expect(series(data, measure('errorRate')).map((p) => p.value)).toEqual([undefined, undefined, 0]);
+  });
+});
+
+const measure = (key: string) => MEASURES.find((m) => m.key === key)!;
+describe('measures', () => {
+  it('turns every stored counter into a value per slot, weighted by its samples', () => {
+    const c = {
+      join: 5,
+      leave: 10,
+      abnormal: 3,
+      http: 50,
+      httpMs: 10_000,
+      http5xx: 1,
+      httpSlow: 5,
+      voice: 4,
+      jitterMs: 100,
+      jitterHigh: 1,
+      rtt: 2,
+      rttMs: 300,
+      loss: 2,
+      lossBps: 300,
+      sfu: 1,
+      mesh: 3,
+      ready: 2,
+      readyMs: 3000,
+      'game.xo': 2,
+      'game.hos': 3,
+    };
+    const values = Object.fromEntries(MEASURES.map((m) => [m.key, m.of(c)]));
+    expect(values).toMatchObject({
+      join: 5,
+      abnormalRate: 0.3,
+      httpMs: 200,
+      errorRate: 0.02,
+      slowRate: 0.1,
+      jitterMs: 25,
+      jitterRate: 0.25,
+      rttMs: 150,
+      loss: 1.5,
+      sfuShare: 0.25,
+      readyMs: 1500,
+      games: 5,
+      post: 0,
+    });
+    for (const key of ['abnormalRate', 'httpMs', 'errorRate', 'jitterRate', 'rttMs', 'loss', 'sfuShare', 'readyMs'])
+      expect(measure(key).of({}), key).toBeUndefined();
+    expect(new Set(MEASURES.map((m) => m.key)).size).toBe(MEASURES.length);
+    expect(gameMeasure('game.xo', 'โอเอ็กซ์')).toMatchObject({ group: 'เกมโต๊ะ', unit: 'count', label: 'โอเอ็กซ์' });
+    expect(gameMeasure('game.xo', 'โอเอ็กซ์').of(c)).toBe(2);
+  });
+
+  it('links every judged quality value to a measure the trends chart can draw', () => {
+    const keys = quality({}).flatMap((g) => g.metrics.map((m) => m.key));
+    expect(keys.every((k) => MEASURES.some((m) => m.key === k))).toBe(true);
+  });
+
+  it('formats values by unit and keeps guides under the axis top', () => {
+    expect(show(measure('join'), 1234)).toBe('1,234');
+    expect(show(measure('httpMs'), 1450)).toBe('1.5 วินาที');
+    expect(show(measure('errorRate'), 0.012)).toBe('1.2%');
+    expect(show(measure('loss'), 1.5)).toBe('1.50%');
+    expect(show(measure('micSec'), 5400)).toBe('1 ชม. 30 นาที');
+    expect(show(measure('netSfu'), 2_500_000)).toBe('2.5 MB');
+    expect(show(measure('join'), undefined)).toBe('ไม่มีข้อมูล');
+    expect([0, -1, 0.0125, 0.03, 3, 37.5, 625].map(nice)).toEqual([1, 1, 0.02, 0.04, 4, 40, 800]);
+    expect(scaleTop([3, undefined, 5])).toBe(6);
+    expect(scaleTop([0.001], measure('errorRate'))).toBe(0.02);
+    expect(scaleTop([0.9], measure('abnormalRate'))).toBe(1);
+    expect(scaleTop([undefined], measure('sfuShare'))).toBe(1);
+    expect(scaleTop([120], measure('httpMs'))).toBe(800);
+    expect(scaleTop([1200], measure('httpMs'))).toBe(2000);
+  });
+});
+
+describe('days and slots', () => {
+  const DAY = 86_400_000;
+  // 15 Dec 2026 10:00 in Bangkok is 03:00 UTC.
+  const now = Date.UTC(2026, 11, 15, 3);
+  const today = Date.UTC(2026, 11, 14, 17);
+
+  it('starts Thai days at midnight in Bangkok and six-hour slots at 00, 06, 12 and 18', () => {
+    expect(slot(now)).toBe(today);
+    expect(slot(today)).toBe(today);
+    expect(slot(today - 1)).toBe(today - DAY);
+    expect(slot(now, 6 * 3_600_000)).toBe(today + 6 * 3_600_000);
+  });
+
+  it('counts new items per day and the running total back from what exists now', () => {
+    const rows = [
+      { day: today, count: 2 },
+      { day: today - 2 * DAY, count: 1 },
+      { day: today - 40 * DAY, count: 4 },
+    ];
+    expect(daily(rows, 3, now, 10)).toEqual([
+      { at: today - 2 * DAY, value: 1, total: 8 },
+      { at: today - DAY, value: 0, total: 8 },
+      { at: today, value: 2, total: 10 },
+    ]);
+    // Without a known total, the kept rows are the total.
+    expect(daily(rows, 1, now)).toEqual([{ at: today, value: 2, total: 7 }]);
+    expect(daily(rows, 1, now, null)[0]?.total).toBe(7);
+  });
+
+  it('stacks days by key with the largest key first and ignores days before the window', () => {
+    const { keys, points } = stackDays(
+      [
+        { day: today, key: 'bug', count: 1 },
+        { day: today, key: 'abuse', count: 2 },
+        { day: today - DAY, key: 'bug', count: 2 },
+        { day: today - 9 * DAY, key: 'privacy', count: 5 },
+      ],
+      2,
+      now,
+    );
+    expect(keys).toEqual(['bug', 'abuse']);
+    expect(points).toEqual([
+      { at: today - DAY, value: 2, parts: [2, 0] },
+      { at: today, value: 3, parts: [1, 2] },
+    ]);
+    expect(stackDays([], 1, now)).toEqual({ keys: [], points: [{ at: today, value: 0, parts: [] }] });
+  });
+
+  it('counts incidents per slot by state', () => {
+    const H = 3_600_000;
+    const list: MonitorIncident[] = [
+      { at: now - 5 * 60_000, state: 'open', full: 1 },
+      { at: now - 10 * 60_000, state: 'resolved', full: 1 },
+      { at: now - 2 * H, state: 'acknowledged', full: 1 },
+      { at: now - 30 * H, state: 'open', full: 1 },
+    ];
+    const slots = incidentSlots(list, now, H, 3);
+    expect(slots.map((s) => [s.at, s.value, s.parts])).toEqual([
+      [now - 2 * H, 1, [0, 1, 0]],
+      [now - H, 2, [1, 0, 1]],
+      [now, 0, [0, 0, 0]],
+    ]);
+    expect(incidentSlots(list, now + 1, H, 1)[0]).toMatchObject({ value: 0 });
+    expect(incidentSlots(list, now - 1, H, 1)[0]).toMatchObject({ value: 2, parts: [1, 0, 1] });
   });
 });

@@ -43,7 +43,7 @@ test('the first page, the player client and the admin monitor stay within their 
   }
   assert.ok(entry > 0 && entry <= 180 * 1024, `entry JS + CSS gzip: ${entry} bytes`);
   assert.ok(total <= 450 * 1024, `player JS + CSS gzip: ${total} bytes`);
-  assert.ok(monitor > 0 && monitor <= 24 * 1024, `admin monitor JS + CSS gzip: ${monitor} bytes`);
+  assert.ok(monitor > 0 && monitor <= 32 * 1024, `admin monitor JS + CSS gzip: ${monitor} bytes`);
 });
 
 test('the public client ships no source maps or source map references', () => {

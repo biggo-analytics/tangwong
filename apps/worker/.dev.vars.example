@@ -6,6 +6,9 @@ ALLOWED_ORIGINS=http://localhost:5173
 # Optional: Cloudflare Realtime TURN for strict networks
 # TURN_KEY_ID=
 # TURN_KEY_API_TOKEN=
+# Optional: the admin monitor shows Cloudflare's TURN and SFU traffic (an API token with only Account Analytics: Read)
+# CF_ACCOUNT_ID=
+# CF_ANALYTICS_TOKEN=
 # Optional: Cloudflare Realtime SFU for large house calls and meetings (a separate SFU app, not TURN)
 # SFU_APP_ID=
 # SFU_APP_SECRET=

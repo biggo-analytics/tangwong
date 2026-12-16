@@ -401,6 +401,8 @@ export class HouseSession {
   }
 
   quality = false;
+  /** The house takes `net` traffic reports (it said so in welcome). */
+  net = false;
   private joined = false;
   private attemptAt = 0;
   private unanswered = 0;
@@ -833,6 +835,7 @@ export class HouseSession {
         this.link.ready();
         trackEvent('house_enter');
         this.quality = !!m.quality;
+        this.net = !!m.net;
         if (this.quality)
           sendQuality({
             kind: 'ready',
