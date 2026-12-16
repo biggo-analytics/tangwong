@@ -1,4 +1,12 @@
-import type { MonitorAnalytics, MonitorDetail, MonitorHistory, MonitorLive, MonitorOverview } from '@tangwong/protocol';
+import type {
+  MonitorAnalytics,
+  MonitorCloud,
+  MonitorDetail,
+  MonitorHistory,
+  MonitorLive,
+  MonitorOverview,
+  MonitorPeople,
+} from '@tangwong/protocol';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -123,8 +131,73 @@ const detail: MonitorDetail = {
   ],
 };
 
+const people = (days: number): MonitorPeople => ({
+  at: NOW,
+  from: today - (days - 1) * DAY,
+  days,
+  houses: { used: 3, read: 2, partial: true },
+  people: [
+    {
+      name: 'น้องฝน',
+      houses: ['บ้านริมคลอง'],
+      days: [today - DAY, today],
+      joined: today - DAY + 3_600_000,
+      values: {
+        online: 7_200,
+        visits: 3,
+        talk: 1_800,
+        mic: 900,
+        share: 600,
+        'z.yard': 5_000,
+        'z.meeting': 2_200,
+        'f.chat': 12,
+        'f.poke': 2,
+        'g.pokdeng': 4,
+        'gt.pokdeng': 1_200,
+        'hr.20': 3,
+        'dev.m': 2,
+        'dev.d': 1,
+        'n.sfu.screen.u': 40_000_000,
+        'n.p2p.audio.d': 2_000_000,
+      },
+    },
+    {
+      name: 'พี่โอ๊ต',
+      houses: ['บ้านริมคลอง', 'บ้านสวน'],
+      days: [today],
+      values: { online: 600, visits: 1, 'f.decor': 5, 'z.common': 600, 'hr.9': 1, 'dev.d': 1 },
+    },
+  ],
+  daily: [
+    { day: today - DAY, people: 1, values: { online: 3_000, 'f.chat': 5 } },
+    { day: today, people: 2, values: { online: 4_800, 'n.sfu.screen.u': 40_000_000 } },
+  ],
+});
+const cloud = (): MonitorCloud =>
+  configured
+    ? {
+        at: NOW,
+        configured: true,
+        turn: {
+          month: { egress: 12e9, ingress: 3e9 },
+          days: [{ day: Math.floor(NOW / DAY) * DAY, egress: 2e9, ingress: 1e8 }],
+        },
+        sfu: null,
+      }
+    : { at: NOW, configured: false, turn: null, sfu: null };
+
 const host = document.createElement('div');
 const calls: string[] = [];
+let configured = true;
+/** Whether the people section has come into view (IntersectionObserver). */
+let inView = true;
+class View {
+  constructor(private readonly report: (e: { isIntersecting: boolean }[]) => void) {}
+  observe() {
+    this.report([{ isIntersecting: inView }]);
+  }
+  disconnect() {}
+}
 let mode: 'ok' | 'deny' | 'off' | 'busy' | 'nolive' = 'ok';
 let operator = false;
 let action = 204;
@@ -149,6 +222,8 @@ function server(input: RequestInfo | URL, init?: RequestInit) {
   if (url.startsWith('/api/monitor/analytics')) return json(analytics(Number(q.get('hours'))));
   if (url.startsWith('/api/monitor/houses/')) return json(detail);
   if (url === '/api/monitor/history') return past === 200 ? json(history()) : json({}, past);
+  if (url.startsWith('/api/monitor/people')) return json(people(Number(q.get('days'))));
+  if (url === '/api/monitor/cloud') return json(cloud());
   if (url === '/api/monitor/actions') return new Response(null, { status: action });
   return json({}, 404);
 }
@@ -178,7 +253,10 @@ beforeEach(() => {
   operator = false;
   action = 204;
   past = 200;
+  configured = true;
+  inView = true;
   localStorage.clear();
+  vi.stubGlobal('IntersectionObserver', View);
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => server(input, init)),
@@ -198,9 +276,9 @@ it('opens with a verdict, the findings that explain it and every section', async
   expect(findings).toContainEqual(['เหตุผิดปกติรอตรวจ 1 เหตุใน 24 ชั่วโมง', '#incidents']);
   expect(findings).toContainEqual(['พักฟีเจอร์ชั่วคราว: ค้นหาเพลง', '#system']);
   expect(findings).toContainEqual(['อ่านบ้านที่ออนไลน์ได้ 2 จาก 3 หลัง ยอดสดเป็นจำนวนขั้นต่ำ', '#overview']);
-  for (const id of ['overview', 'quality', 'incidents', 'trends', 'houses', 'system'])
+  for (const id of ['overview', 'quality', 'incidents', 'trends', 'people', 'houses', 'system'])
     expect(host.querySelector(`#${id}`), id).not.toBeNull();
-  expect(host.querySelectorAll('.mon-bar nav a')).toHaveLength(6);
+  expect(host.querySelectorAll('.mon-bar nav a')).toHaveLength(7);
   // A partial live read is a minimum, never presented as the exact total.
   expect(host.querySelector('.mon-tile strong')?.textContent).toBe('≥ 42');
   expect(text()).toContain('Jitter เฉลี่ย');
@@ -440,4 +518,107 @@ it('keeps the rest of the page when the history cannot be read', async () => {
   expect(host.querySelector('#incidents')?.textContent).toContain('10 รายการล่าสุดใน 7 วัน');
   await click(button('7 วัน', host.querySelector('#incidents')!));
   expect(host.querySelector('#incidents [role="status"]')?.textContent).toContain('อ่านข้อมูลส่วนนี้ไม่ได้');
+});
+
+it('shows what each person did by name, over the chosen days, and reloads it only when asked', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval'] });
+  try {
+    await mount();
+    const section = host.querySelector<HTMLElement>('#people')!;
+    expect(section.textContent).toContain('จากบ้าน 2 หลังที่ใช้งานในช่วงนี้ (จาก 3 หลัง)');
+    const tiles = Array.from(section.querySelectorAll('.mon-trend-tiles b'), (b) => b.textContent);
+    expect(tiles).toEqual(['2', '2 ชม. 10 นาที', '4', '1']);
+    expect(section.textContent).toContain('กลับมาอีกวัน 1 คน');
+    // Features name how many people used them; games show rounds, players and time.
+    expect(section.textContent).toContain('แชท · 1 คน');
+    expect(section.textContent).toContain('ป๊อกเด้ง · 1 คน · 20 นาที');
+    expect(section.textContent).toContain('ส่งตรง');
+    // The chart switches measure; traffic stacks by path.
+    const pick = section.querySelector<HTMLSelectElement>('.mon-pick select')!;
+    await act(() => {
+      pick.value = 'net';
+      pick.dispatchEvent(new Event('change'));
+    });
+    expect(section.querySelector('.mon-plot-card h3')?.textContent).toBe('Traffic เสียง วิดีโอ และจอ');
+    expect(section.querySelectorAll('.mon-plot-card .mon-keys li')).toHaveLength(3);
+    // The list: sort, search, expand one person.
+    const rows = () => Array.from(section.querySelectorAll('.mon-person .mon-who-name b'), (b) => b.textContent);
+    expect(rows()).toEqual(['น้องฝน', 'พี่โอ๊ต']);
+    const sort = section.querySelectorAll<HTMLSelectElement>('.mon-pick select')[1]!;
+    await act(() => {
+      sort.value = 'name';
+      sort.dispatchEvent(new Event('change'));
+    });
+    expect(rows()).toEqual(['น้องฝน', 'พี่โอ๊ต']);
+    const search = section.querySelector<HTMLInputElement>('input[type="search"]')!;
+    await act(() => {
+      search.value = 'บ้านสวน';
+      search.dispatchEvent(new Event('input'));
+    });
+    expect(rows()).toEqual(['พี่โอ๊ต']);
+    await act(() => {
+      search.value = 'ไม่มีใคร';
+      search.dispatchEvent(new Event('input'));
+    });
+    expect(section.textContent).toContain('ไม่พบคนที่ตรงกับคำค้น');
+    await act(() => {
+      search.value = '';
+      search.dispatchEvent(new Event('input'));
+    });
+    const first = section.querySelector<HTMLDetailsElement>('.mon-person')!;
+    first.open = true;
+    expect(first.textContent).toContain('ห้องประชุม');
+    expect(first.textContent).toContain('40 MB / 0 B');
+    expect(first.textContent).toContain('มือถือ 2 · คอมพิวเตอร์ 1');
+    // A range asks again; the one-minute timer never does.
+    await click(button('30 วัน', section));
+    expect(calls.filter((c) => c.includes('/people?days=30'))).toHaveLength(1);
+    const auto = host.querySelector<HTMLInputElement>('.mon-switch input')!;
+    await act(() => {
+      auto.checked = true;
+      auto.dispatchEvent(new Event('change'));
+    });
+    const before = calls.filter((c) => c.includes('/people')).length;
+    await act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    await settle();
+    expect(calls.filter((c) => c.includes('/api/monitor/overview')).length).toBeGreaterThan(1);
+    expect(calls.filter((c) => c.includes('/people'))).toHaveLength(before);
+    await click(button('อัปเดตข้อมูล'));
+    expect(calls.filter((c) => c.includes('/people'))).toHaveLength(before + 1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('shows Cloudflare relay traffic when it is set up, and how to set it up when not', async () => {
+  await mount();
+  const card = () => host.querySelector<HTMLElement>('#system .mon-cloud')!;
+  expect(card().textContent).toContain('TURN เดือนนี้ (ขาออก)12 GB · ขาเข้า 3.0 GB');
+  expect(card().textContent).toContain('อ่านยอด SFU ไม่ได้');
+  expect(card().textContent).toContain('ขาออกรวมเดือนนี้ 12 GB');
+  render(null, host);
+  configured = false;
+  await mount();
+  expect(host.querySelector('#system')?.textContent).toContain('ยังไม่ได้ตั้งค่า ใส่ CF_ACCOUNT_ID และ CF_ANALYTICS_TOKEN');
+});
+
+it('says so when nobody used a house in the range', async () => {
+  vi.mocked(fetch).mockImplementation(async (input, init) =>
+    String(input).startsWith('/api/monitor/people')
+      ? json({ ...people(7), people: [], daily: [] })
+      : server(input, init),
+  );
+  await mount();
+  expect(host.querySelector('#people')?.textContent).toContain('ยังไม่มีข้อมูลการใช้งานในช่วงนี้');
+});
+
+it('reads every house for the people view only once that section comes into view', async () => {
+  inView = false;
+  await mount();
+  expect(calls.some((c) => c.includes('/api/monitor/people'))).toBe(false);
+  expect(host.querySelector('#people [role="status"]')).not.toBeNull();
+  expect(host.querySelectorAll('.mon-bar nav a')[6]?.getAttribute('href')).toBe('#people');
+  expect(Array.from(host.querySelectorAll('section.mon-section'), (x) => x.id).at(-1)).toBe('people');
 });

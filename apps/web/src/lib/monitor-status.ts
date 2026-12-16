@@ -1,4 +1,11 @@
-import type { MonitorAnalytics, MonitorDay, MonitorIncident, MonitorLive, MonitorOverview } from '@tangwong/protocol';
+import type {
+  MonitorAnalytics,
+  MonitorCloud,
+  MonitorDay,
+  MonitorIncident,
+  MonitorLive,
+  MonitorOverview,
+} from '@tangwong/protocol';
 
 /**
  * Status rules for the admin monitor (ADR 0027). Pure, so the page and its tests agree on every threshold.
@@ -8,7 +15,7 @@ import type { MonitorAnalytics, MonitorDay, MonitorIncident, MonitorLive, Monito
  */
 export type Level = 'ok' | 'warn' | 'bad' | 'info' | 'none';
 export type Counts = MonitorLive['counts'];
-export type Section = 'overview' | 'quality' | 'incidents' | 'trends' | 'houses' | 'system';
+export type Section = 'overview' | 'quality' | 'incidents' | 'trends' | 'people' | 'houses' | 'system';
 
 export interface Metric {
   label: string;
@@ -55,6 +62,28 @@ export const duration = (ms: number) =>
   ms < 1000 ? `${num(ms)} ms` : `${(Math.round(ms / 100) / 10).toFixed(1)} วินาที`;
 export const bytes = (n: number) =>
   n < 1048576 ? `${num(Math.ceil(n / 1024))} KiB` : `${(n / 1048576).toFixed(n < 104857600 ? 2 : 0)} MiB`;
+
+/** Seconds as Thai hours and minutes. */
+export function hm(sec: number) {
+  if (sec < 60) return `${num(sec)} วินาที`;
+  const minutes = Math.round(sec / 60);
+  if (minutes < 60) return `${minutes} นาที`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? `${num(h)} ชม. ${m} นาที` : `${num(h)} ชม.`;
+}
+
+/** Bytes in the largest unit that keeps the number small. */
+export function size(n: number) {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let v = n;
+  let i = 0;
+  while (v >= 1000 && i < units.length - 1) {
+    v /= 1000;
+    i++;
+  }
+  return `${i === 0 || v >= 10 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
+}
 
 /** Coarse Thai relative time for "last updated" and "oldest" labels. */
 export function ago(at: number, now: number) {
@@ -210,7 +239,7 @@ export interface Measure {
   key: string;
   label: string;
   group: string;
-  unit: 'count' | 'ms' | 'rate' | 'loss';
+  unit: 'count' | 'ms' | 'rate' | 'loss' | 'sec' | 'bytes';
   of: (c: Counts) => number | undefined;
   warn?: number;
   note?: string;
@@ -276,6 +305,12 @@ export const MEASURES: Measure[] = [
     unit: 'rate',
     of: (c) => (read(c, 'sfu') + read(c, 'mesh') ? read(c, 'sfu') / (read(c, 'sfu') + read(c, 'mesh')) : undefined),
   },
+  { ...tally('micSec', 'เวลาเปิดไมค์', VOICE), unit: 'sec' },
+  { ...tally('camSec', 'เวลาเปิดกล้อง', VOICE), unit: 'sec' },
+  { ...tally('shareSec', 'เวลาแชร์จอ', VOICE), unit: 'sec' },
+  { ...tally('netP2p', 'Traffic ส่งตรง', VOICE, 'ไบต์ขึ้นและลงที่เบราว์เซอร์รายงาน'), unit: 'bytes' },
+  { ...tally('netTurn', 'Traffic ผ่าน TURN', VOICE, 'ไบต์ขึ้นและลงที่เบราว์เซอร์รายงาน'), unit: 'bytes' },
+  { ...tally('netSfu', 'Traffic ผ่าน SFU', VOICE, 'ไบต์ขึ้นและลงที่เบราว์เซอร์รายงาน'), unit: 'bytes' },
   tally('post', 'ส่งแชทส่วนกลางครั้งแรก', USE, 'นับครั้งแรกต่อการเชื่อมต่อในแต่ละวัน'),
   tally('notes', 'เขียนโน้ต', USE),
   tally('music', 'เพิ่มเพลง', USE),
@@ -295,11 +330,15 @@ export function show(m: Measure, v: number | undefined) {
   if (v === undefined) return 'ไม่มีข้อมูล';
   return m.unit === 'count'
     ? num(v)
-    : m.unit === 'ms'
-      ? duration(v)
-      : m.unit === 'rate'
-        ? percent(v)
-        : `${v.toFixed(2)}%`;
+    : m.unit === 'sec'
+      ? hm(v)
+      : m.unit === 'bytes'
+        ? size(v)
+        : m.unit === 'ms'
+          ? duration(v)
+          : m.unit === 'rate'
+            ? percent(v)
+            : `${v.toFixed(2)}%`;
 }
 
 export interface Point {
@@ -389,5 +428,18 @@ export function incidentSlots(list: MonitorIncident[], now: number, step: number
     const inside = list.filter((x) => x.at >= at && x.at < at + step);
     const parts = incidentStates.map((s) => inside.filter((x) => x.state === s).length);
     return { at, value: inside.length, parts };
+  });
+}
+
+/** Thirty UTC days of Cloudflare's relay egress, TURN and SFU stacked; a service that could not be read is a gap. */
+export function cloudDays(data: MonitorCloud, now: number): Point[] {
+  const today = Math.floor(now / DAY) * DAY;
+  const of = (s: MonitorCloud['turn'], at: number) => (s ? (s.days.find((d) => d.day === at)?.egress ?? 0) : undefined);
+  return Array.from({ length: 30 }, (_, i) => {
+    const at = today - (29 - i) * DAY;
+    const parts = [of(data.turn, at), of(data.sfu, at)];
+    if (parts.every((p) => p === undefined)) return { at };
+    const filled = parts.map((p) => p ?? 0);
+    return { at, value: filled[0]! + filled[1]!, parts: filled };
   });
 }

@@ -332,6 +332,8 @@ describe('measures', () => {
     expect(show(measure('httpMs'), 1450)).toBe('1.5 วินาที');
     expect(show(measure('errorRate'), 0.012)).toBe('1.2%');
     expect(show(measure('loss'), 1.5)).toBe('1.50%');
+    expect(show(measure('micSec'), 5400)).toBe('1 ชม. 30 นาที');
+    expect(show(measure('netSfu'), 2_500_000)).toBe('2.5 MB');
     expect(show(measure('join'), undefined)).toBe('ไม่มีข้อมูล');
     expect([0, -1, 0.0125, 0.03, 3, 37.5, 625].map(nice)).toEqual([1, 1, 0.02, 0.04, 4, 40, 800]);
     expect(scaleTop([3, undefined, 5])).toBe(6);

@@ -138,6 +138,7 @@ import {
   musicSeek,
   musicSetPlaying,
   musicShuffle,
+  type NetReport,
   type Note,
   newRoleId,
   OP_EMOTE,
@@ -255,6 +256,19 @@ import {
   seedGameSpots,
   seedHouseFurniture,
 } from './space-schema';
+import {
+  addSpan,
+  addUsage,
+  eraseUsage,
+  FEATURES,
+  netValues,
+  personIn,
+  personTime,
+  pruneUsage,
+  readUsage,
+  thaiMidnight,
+  USAGE_FLUSH_MS,
+} from './usage';
 import { wipeStorage } from './wipe';
 
 interface Peer extends PeerInfo, SocketCounters {
@@ -281,7 +295,18 @@ interface Peer extends PeerInfo, SocketCounters {
   tab?: string;
   /** The last time this socket sent anything (clients that ping and then go silent are dropped, see sweepStale). */
   seen?: number;
+  /** Usage (ADR 0028): this socket's zone and media time is written up to here; and its last traffic report. */
+  ua?: number;
+  netAt?: number;
 }
+/** A round's players, kept until it ends so their game time can be written (usage, ADR 0028). */
+interface UsageRound {
+  game: string;
+  at: number;
+  uids: string[];
+}
+/** The longest a round counts for, in case its end was never reported. */
+const ROUND_MAX_MS = 3 * 3_600_000;
 
 export const MAX_PEERS = 50;
 /** How often the house looks for dead sockets (the alarm; only while clients that keep alive are connected). */
@@ -841,6 +866,7 @@ export class SpaceDO extends DurableObject<Env> {
     this.memberLimiter.forget(uid);
     this.ctx.storage.transactionSync(() => {
       eraseHouseHistory(this.sql, uid);
+      eraseUsage(this.sql, uid);
       this.dropMeta(
         'c',
         this.sql
@@ -1094,6 +1120,116 @@ export class SpaceDO extends DurableObject<Env> {
           .count(values)
           .catch(() => undefined),
       );
+  }
+
+  // ---------- usage (ADR 0028): per-person counts and seconds by day, written to this house's SQLite only ----------
+  /** Kept only where the monitor can be read. */
+  private tracking() {
+    return monitoring(this.env);
+  }
+
+  private zoneKind(zone: string, meetings = new Set(this.meetZones())) {
+    return meetings.has(zone) ? 'meeting' : isPrivateZone(zone) ? 'private' : zone === 'yard' ? 'yard' : 'common';
+  }
+
+  /** What a socket's time counts as right now. */
+  private usageKeys(p: Pick<Peer, 'zone' | 'mic' | 'cam' | 'share' | 'status' | 'call' | 'pair' | 'grp' | 'desk'>) {
+    const keys = [`z.${this.zoneKind(p.zone)}`];
+    if (p.mic) keys.push('mic');
+    if (p.cam) keys.push('cam');
+    if (p.share) keys.push('share');
+    if (p.status === 'away') keys.push('away');
+    if (p.call || p.pair || p.grp) keys.push('talk');
+    if (p.desk) keys.push('desk');
+    return keys;
+  }
+
+  /**
+   * Write this socket's time since its last write under its current state (the caller saves the attachment). `end` is
+   * earlier than `now` for a socket that went silent. Returns the media seconds for the house-wide counters.
+   */
+  private usageSpan(p: Peer, now: number, end = now) {
+    if (p.ua === undefined) return null;
+    const from = p.ua;
+    p.ua = now;
+    if (end <= from || !this.memberRow(p.uid)) return null;
+    addSpan(this.sql, p.uid, from, end, this.usageKeys(p));
+    const sec = Math.round((end - from) / 1000);
+    return { micSec: p.mic ? sec : 0, camSec: p.cam ? sec : 0, shareSec: p.share ? sec : 0 };
+  }
+
+  private countMedia(media: { micSec: number; camSec: number; shareSec: number } | null) {
+    if (media && (media.micSec || media.camSec || media.shareSec)) this.count(media);
+  }
+
+  private feature(uid: string, key: string | undefined, now: number) {
+    if (key && this.tracking()) addUsage(this.sql, uid, now, { [`f.${key}`]: 1 });
+  }
+
+  /**
+   * Write every open span (the alarm, at most every USAGE_FLUSH_MS; `force` before a reading). Also drops days past
+   * the 90 kept, once a day.
+   */
+  private usageFlush(now: number, force = false) {
+    if (!this.tracking()) return;
+    if (!force && now - Number(this.kv('usageFlush') ?? 0) < USAGE_FLUSH_MS) return;
+    this.setKv('usageFlush', String(now));
+    const media = { micSec: 0, camSec: 0, shareSec: 0 };
+    const people = new Set<string>();
+    for (const { ws, p } of this.peers()) {
+      people.add(p.uid);
+      if (p.ua === undefined) continue;
+      const m = this.usageSpan(p, now);
+      ws.serializeAttachment(p);
+      if (!m) continue;
+      media.micSec += m.micSec;
+      media.camSec += m.camSec;
+      media.shareSec += m.shareSec;
+    }
+    for (const uid of people) personTime(this.sql, uid, now, false);
+    this.countMedia(media);
+    const today = String(thaiMidnight(now));
+    if (this.kv('usagePrune') !== today) {
+      pruneUsage(this.sql, now);
+      this.setKv('usagePrune', today);
+    }
+  }
+
+  /** A round started or ended at a table: rounds per player, and the time of the round that ended. */
+  private usageRound(report: TableReport, started: number | undefined, now: number) {
+    if (!this.tracking()) return;
+    const key = `round:${report.table}`;
+    const raw = this.kv(key);
+    if (raw && (started !== undefined || !report.live)) {
+      const round = JSON.parse(raw) as UsageRound;
+      this.sql.exec('DELETE FROM kv WHERE k = ?', key);
+      for (const uid of round.uids)
+        if (this.memberRow(uid))
+          addSpan(this.sql, uid, round.at, Math.min(now, round.at + ROUND_MAX_MS), [`gt.${round.game}`]);
+    }
+    if (started === undefined || !report.live) return;
+    const uids = report.players.flatMap((p) => (!p.bot && p.uid ? [p.uid] : []));
+    for (const uid of uids) addUsage(this.sql, uid, started, { [`g.${report.game}`]: 1 });
+    if (uids.length) this.setKv(key, JSON.stringify({ game: report.game, at: started, uids } satisfies UsageRound));
+  }
+
+  /** A tab's media bytes since its last report: at most one a minute per socket, kept per person and house-wide. */
+  private netReport(ws: WebSocket, me: Peer, report: NetReport, now: number) {
+    if (!this.tracking() || (me.netAt && now - me.netAt < 50_000)) return;
+    me.netAt = now;
+    ws.serializeAttachment(me);
+    const { values, totals } = netValues(report);
+    addUsage(this.sql, me.uid, now, values);
+    if (totals.netP2p || totals.netTurn || totals.netSfu) this.count(totals);
+  }
+
+  /** The operator's monitor: this house's usage since a day, with open spans written first. */
+  async usageReport(since: number) {
+    if (!this.house()) return null;
+    const now = Date.now();
+    this.usageFlush(now, true);
+    pruneUsage(this.sql, now);
+    return readUsage(this.sql, since);
   }
 
   /** Operator: a summary without any chat or member details. */
@@ -1478,6 +1614,7 @@ export class SpaceDO extends DurableObject<Env> {
     this.sql.exec('INSERT OR REPLACE INTO tables(tbl, data) VALUES (?, ?)', report.table, JSON.stringify(report));
     if (!this.tableConfs().some((c) => c.table === report.table)) return;
     this.broadcastTables();
+    this.usageRound(report, started, Date.now());
     if (started !== undefined && report.live) {
       this.count({ [`game.${report.game}`]: 1 });
       this.gameDay(
@@ -3017,6 +3154,7 @@ export class SpaceDO extends DurableObject<Env> {
   async shareFile(file: SharedFile, where: FileTarget): Promise<boolean> {
     const target = this.fileTarget(file.uid, where);
     if (!target) return false;
+    this.feature(file.uid, 'file', Date.now());
     const { room, ch, parent } = target;
     const at = Date.now();
     const row = this.sql
@@ -3491,6 +3629,7 @@ export class SpaceDO extends DurableObject<Env> {
     this.pushDaily(now);
     this.flushPush();
     this.sweepStale(now);
+    this.usageFlush(now);
     this.scheduleAlarm();
   }
 
@@ -4054,6 +4193,8 @@ export class SpaceDO extends DurableObject<Env> {
     const look = parseLook(req.headers.get('x-tw-look') ?? row.look);
     const others = connected.map(({ p }) => info(p));
     const sid = this.nextSid(others);
+    const firstTab = !connected.some(({ p }) => p.uid === uid);
+    const joinedAt = Date.now();
     const layout = this.layout();
     const peer: Peer = {
       sid,
@@ -4085,6 +4226,7 @@ export class SpaceDO extends DurableObject<Env> {
       ...(tab ? { tab } : {}),
       ...(req.headers.get('x-tw-bin') === '1' ? { bin: true } : {}),
       ...(req.headers.get('x-tw-batch') === '1' ? { moveBatch: true } : {}),
+      ...(this.tracking() ? { ua: joinedAt } : {}),
     };
     // a person who comes back starts standing: their old seat (kept while they were away) is let go
     if (!connected.some(({ p }) => p.uid === uid && p.desk)) this.sql.exec('DELETE FROM desk_sit WHERE uid = ?', uid);
@@ -4100,12 +4242,14 @@ export class SpaceDO extends DurableObject<Env> {
     if (monitoring(this.env)) {
       this.notePresence(true);
       this.count({ join: 1 });
+      if (firstTab)
+        personIn(this.sql, uid, joinedAt, /Mobi|Android|iPhone|iPad/i.test(req.headers.get('user-agent') ?? ''));
     }
     this.positions?.set(server, { x: peer.x, y: peer.y, batch: peer.moveBatch });
     this.send(server, {
       v: 1,
       t: 'welcome',
-      ...(monitoring(this.env) ? { quality: true as const } : {}),
+      ...(monitoring(this.env) ? { quality: true as const, net: true as const } : {}),
       ...(peer.bin ? { bin: true as const } : {}),
       sid,
       house,
@@ -5454,10 +5598,12 @@ export class SpaceDO extends DurableObject<Env> {
         if (op === OP_THROW) {
           const t = decodeThrow(message);
           if (!t) return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
+          this.feature(me.uid, 'throw', now);
           return this.throwItem(ws, me, t);
         }
         const e = decodeEmote(message);
         if (!e) return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
+        this.feature(me.uid, 'emote', now);
         return this.emoteFrom(me, e);
       }
       const move = decodeMove(message);
@@ -5482,6 +5628,8 @@ export class SpaceDO extends DurableObject<Env> {
       return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
     if (bigSfu && m.t !== 'sfu') return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
     if (m.t === 'sfu') return this.sfu.handle(ws, m);
+    if (m.t === 'net') return this.netReport(ws, me, m, now);
+    this.feature(me.uid, FEATURES[m.t] ?? (isLayoutMsg(m) ? 'build' : undefined), now);
     if (isMeetMsg(m)) return this.meetMessage(ws, me, m);
     if (isLayoutMsg(m)) return this.layoutMessage(ws, me, m, now);
     if (m.t === 'desk.sit' || m.t === 'desk.stand' || m.t === 'desk.own') return this.deskMessage(ws, me, m, now);
@@ -5922,6 +6070,11 @@ export class SpaceDO extends DurableObject<Env> {
           meetRefused = st.zone;
           st.zone = me.zone;
         }
+        // usage: the time so far counts under the old state, when what it counts as changes
+        if (me.ua !== undefined && this.usageKeys(me).join() !== this.usageKeys({ ...me, ...st }).join()) {
+          this.countMedia(this.usageSpan(me, now));
+          if (this.isMeetZone(st.zone) && !this.isMeetZone(me.zone)) this.feature(me.uid, 'meetroom', now);
+        }
         // Only someone inside a private zone can lock it.
         const routingChanged = me.call !== st.call || me.zone !== st.zone || me.pair !== st.pair;
         Object.assign(me, st, { lock: st.lock && PRIVATE_ZONES.has(st.zone) });
@@ -6164,6 +6317,13 @@ export class SpaceDO extends DurableObject<Env> {
     if (monitoring(this.env)) {
       this.notePresence(this.peers().length > 0);
       this.count({ leave: 1, abnormal: code === 1006 || code === 1011 ? 1 : 0 });
+      // a socket that went silent (swept) stops counting at its last sign of life
+      const now = Date.now();
+      const ping = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime();
+      const last = Math.max(ping ?? 0, me.seen ?? 0);
+      const end = ping && now - last > 120_000 ? last : now;
+      this.countMedia(this.usageSpan(me, now, end));
+      if (!this.online(me.uid)) personTime(this.sql, me.uid, end, true);
     }
     this.broadcast({ v: 1, t: 'leave', sid: me.sid }, me.sid);
     this.grpRemove(me.sid, ws);
