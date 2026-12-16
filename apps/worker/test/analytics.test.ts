@@ -14,7 +14,7 @@ it('hands the Measurement ID and a keyed hash of the member to the client, never
   expect((await analyticsOf(withGa('G-ABC123XYZ'), 'u_member_one')).analytics?.user).toBe(a.analytics?.user);
   expect((await analyticsOf(withGa('G-ABC123XYZ'), 'u_member_two')).analytics?.user).not.toBe(a.analytics?.user);
   // a different session secret (another deployment) gives unrelated ids
-  const other = { ...withGa('G-ABC123XYZ'), SESSION_SECRET: 'another-secret-of-at-least-32-chars!!' } as Env;
+  const other = { ...withGa('G-ABC123XYZ'), SESSION_SECRET: 'test-secret-another-deployment-0123456789' } as Env;
   expect((await analyticsOf(other, 'u_member_one')).analytics?.user).not.toBe(a.analytics?.user);
   expect(await analyticsOf(withGa('G-ABC123XYZ'), undefined)).toEqual({ analytics: { id: 'G-ABC123XYZ' } });
 });
