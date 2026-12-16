@@ -224,7 +224,7 @@ import {
 } from './house-audit';
 import { directory, tableStub, wipeHouseParts } from './house-wipe';
 import { lineBotEnabled, linePush, whenText } from './line';
-import { type Counters, monitoring } from './metrics';
+import { type Counters, HISTORY_DAYS, monitoring, thaiDay } from './metrics';
 import {
   type BatchRow,
   batchDue,
@@ -1049,7 +1049,13 @@ export class SpaceDO extends DurableObject<Env> {
             : 'common';
       zones[zone]++;
     }
-    return { cohorts, zones, meetingSizes: [...sizes.values()].sort((a, b) => b - a) };
+    const joins = this.sql
+      .exec<{ day: number; count: number }>(
+        `SELECT ${thaiDay('joined')} day,COUNT(*) count FROM members WHERE banned=0 GROUP BY 1 ORDER BY 1 DESC LIMIT ?`,
+        HISTORY_DAYS,
+      )
+      .toArray();
+    return { cohorts, zones, joins, meetingSizes: [...sizes.values()].sort((a, b) => b - a) };
   }
 
   /** Only the Worker uses these ephemeral IDs to deduplicate a live reading. */

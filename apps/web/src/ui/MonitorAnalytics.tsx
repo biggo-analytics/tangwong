@@ -1,145 +1,145 @@
 import { GAME_CATALOG } from '@tangwong/games';
 import type { MonitorAnalytics, MonitorDetail } from '@tangwong/protocol';
 import { useState } from 'preact/hooks';
-import { axisTop, bytes, num, percent, quality, series, type TrendKey } from '../lib/monitor-status';
-import { Badge, Bar, clock, Estimate, Head, Pending, type Reading, stamp, useReading } from './MonitorKit';
+import {
+  bytes,
+  daily,
+  gameMeasure,
+  MEASURES,
+  type Measure,
+  num,
+  percent,
+  quality,
+  scaleTop,
+  series,
+  show,
+} from '../lib/monitor-status';
+import { Chart, MetricRow, Spark } from './MonitorChart';
+import { Badge, Bar, clock, date, Estimate, Head, Pending, type Reading, stamp, useReading } from './MonitorKit';
 
-const trends: { key: TrendKey; label: string; unit: string }[] = [
-  { key: 'join', label: 'เข้าบ้าน', unit: 'ครั้ง' },
-  { key: 'abnormal', label: 'หลุดผิดปกติ', unit: 'ครั้ง' },
-  { key: 'http', label: 'ตัวอย่าง API', unit: 'ตัวอย่าง' },
-  { key: 'http5xx', label: 'API ตอบ 5xx', unit: 'ครั้ง' },
-];
-const ranges = [
+export const ranges = [
   ['1', '1 ชม.'],
   ['24', '24 ชม.'],
   ['168', '7 วัน'],
 ] as const;
+const tiles = ['join', 'abnormalRate', 'httpMs', 'errorRate'];
 const gameNames = new Map(GAME_CATALOG.map((g) => [g.id, g.name]));
 
-/** A small line per metric. Gaps (no counters recorded) break the line instead of drawing zero. */
-function Spark({ points, top }: { points: { value?: number }[]; top: number }) {
-  let d = '';
-  let pen = false;
-  for (const [i, p] of points.entries()) {
-    if (p.value === undefined) {
-      pen = false;
-      continue;
-    }
-    const x = points.length > 1 ? (100 * i) / (points.length - 1) : 50;
-    d += `${pen ? 'L' : 'M'}${x.toFixed(1)} ${(30 - (28 * p.value) / top).toFixed(1)}`;
-    pen = true;
-  }
-  return (
-    <svg viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true">
-      <path d={d} />
-    </svg>
-  );
+/** The stored measures plus one per table game that has rounds in this range. */
+export function measuresOf(data: MonitorAnalytics): Measure[] {
+  const games = Object.keys(data.counts)
+    .filter((k) => k.startsWith('game.'))
+    .sort()
+    .map((k) => gameMeasure(k, gameNames.get(k.slice(5)) ?? k.slice(5)));
+  return [...MEASURES, ...games];
 }
 
-function Trends({ data, health }: { data: MonitorAnalytics; health: string | null }) {
-  const [metric, setMetric] = useState<TrendKey>('join');
-  const [focus, select] = useState<number>();
-  const points = series(data, metric);
-  const top = axisTop(Math.max(0, ...points.map((p) => p.value ?? 0)));
-  const active = points.find((p) => p.at === focus) ?? points.at(-1)!;
-  const unit = trends.find((t) => t.key === metric)!.unit;
-  const when = (at: number) => (data.step >= 21600000 ? stamp.format(at) : clock.format(at));
-  const show = (v?: number) => (v === undefined ? 'ไม่มีข้อมูล' : `${num(v)} ${unit}`);
+type TrendProps = { data: MonitorAnalytics; health: string | null; metric: string; pick: (key: string) => void };
+
+function Trends({ data, health, metric, pick }: TrendProps) {
+  const all = measuresOf(data);
+  const m = all.find((x) => x.key === metric) ?? all[0]!;
+  const points = series(data, m);
+  const long = data.step >= 21600000;
   const c = data.counts;
-  const activity = (
-    [
-      ['join', 'เข้าบ้าน'],
-      ['post', 'ส่งแชทส่วนกลางครั้งแรก¹'],
-      ['music', 'เพิ่มเพลง'],
-      ['notes', 'เขียนโน้ต'],
-      ['upload', 'แชร์ไฟล์'],
-    ] as const
-  ).map(([k, label]) => [label, c[k] ?? 0] as const);
+  const groups = [...new Set(all.map((x) => x.group))];
+  const activity = (['join', 'post', 'music', 'notes', 'upload'] as const).map(
+    (k) => [MEASURES.find((x) => x.key === k)!, c[k] ?? 0] as const,
+  );
   const games = Object.entries(c)
     .filter(([k]) => k.startsWith('game.'))
-    .map(([k, n]) => [gameNames.get(k.slice(5)) ?? k.slice(5), n ?? 0] as const)
-    .sort((a, b) => b[1] - a[1]);
+    .map(([k, n]) => [k, gameNames.get(k.slice(5)) ?? k.slice(5), n ?? 0] as const)
+    .sort((a, b) => b[2] - a[2]);
   const q = quality(c).flatMap((g) => g.metrics);
-  const range = ['เวลาตอบเฉลี่ย', 'ตอบผิดพลาด (5xx)', 'หลุดผิดปกติ', 'Jitter เกิน 30 ms'].map(
-    (label) => q.find((m) => m.label === label)!,
-  );
+  const overall = ['httpMs', 'errorRate', 'abnormalRate', 'jitterRate'].map((key) => q.find((x) => x.key === key)!);
+  const releases = data.releases ?? [];
+  const names = data.versions.map((v) => v.version.slice(0, 7));
+  const rollout = series(data, MEASURES[0]!).map(({ at }) => {
+    const inside = releases.filter((r) => r.at === at);
+    return {
+      at,
+      value: inside.length ? inside.reduce((n, r) => n + r.requests, 0) : undefined,
+      parts: data.versions.map((v) => inside.find((r) => r.version === v.version)?.requests ?? 0),
+    };
+  });
+  const slotName = (at: number) => `${stamp.format(at)}–${clock.format(at + data.step)} น.`;
+  const tick = (at: number) => (long ? date.format(at) : clock.format(at));
   return (
     <>
       <div class="mon-trend-tiles">
-        {trends.map((t) => {
-          const p = series(data, t.key);
+        {tiles.map((key) => {
+          const t = all.find((x) => x.key === key)!;
+          const p = series(data, t);
           return (
-            <button type="button" key={t.key} aria-pressed={metric === t.key} onClick={() => setMetric(t.key)}>
+            <button type="button" key={key} aria-pressed={m.key === key} onClick={() => pick(key)}>
               <span>{t.label}</span>
-              <b>{num(c[t.key] ?? 0)}</b>
-              <Spark points={p} top={axisTop(Math.max(0, ...p.map((x) => x.value ?? 0)))} />
+              <b>{show(t, t.of(c))}</b>
+              <Spark
+                points={p}
+                top={scaleTop(
+                  p.map((x) => x.value),
+                  t,
+                )}
+              />
             </button>
           );
         })}
       </div>
-      <div class="mon-card mon-plot-card">
-        <div class="mon-group-head">
-          <h3>{trends.find((t) => t.key === metric)!.label}</h3>
-          <span class="mon-readout" aria-live="polite">
-            {stamp.format(active.at)}–{clock.format(active.at + data.step)} น. · <b>{show(active.value)}</b>
-          </span>
-        </div>
-        <div class="mon-plot">
-          <div class="mon-axis" aria-hidden="true">
-            <span>{num(top)}</span>
-            <span>{num(top / 2)}</span>
-            <span>0</span>
-          </div>
-          <div class="mon-chart">
-            {points.map((p) => (
-              <button
-                type="button"
-                key={p.at}
-                class={p.value === undefined ? 'is-gap' : ''}
-                aria-label={`${stamp.format(p.at)} · ${show(p.value)}`}
-                aria-pressed={active.at === p.at}
-                onFocus={() => select(p.at)}
-                onClick={() => select(p.at)}
-                onMouseEnter={() => select(p.at)}
-              >
-                <span style={{ height: `${(100 * (p.value ?? 0)) / top}%` }} />
-              </button>
-            ))}
-          </div>
-        </div>
-        <div class="mon-xaxis" aria-hidden="true">
-          <span>{when(data.from)}</span>
-          <span>{when(data.from + (data.until - data.from) / 2)}</span>
-          <span>{when(data.until)} น.</span>
-        </div>
-        <p class="mon-note">ชี้หรือเลือกแท่งเพื่อดูค่าในช่วงนั้น · แท่งลายเส้นคือช่วงที่ไม่มีตัวนับบันทึก ไม่ใช่ศูนย์</p>
-      </div>
+      <Chart
+        title={m.label}
+        points={points}
+        top={scaleTop(
+          points.map((p) => p.value),
+          m,
+        )}
+        format={(v) => show(m, v)}
+        when={slotName}
+        tick={tick}
+        guide={m.warn === undefined ? undefined : { value: m.warn, label: `เกณฑ์เฝ้าระวัง ${show(m, m.warn)}` }}
+        extra={() => `ทั้งช่วง ${show(m, m.of(c))}`}
+        tools={
+          <label class="mon-pick">
+            <span>ตัวชี้วัด</span>
+            <select value={m.key} onChange={(e) => pick(e.currentTarget.value)}>
+              {groups.map((g) => (
+                <optgroup label={g} key={g}>
+                  {all
+                    .filter((x) => x.group === g)
+                    .map((x) => (
+                      <option value={x.key} key={x.key}>
+                        {x.label}
+                      </option>
+                    ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+        }
+        note={`${m.group}${m.note ? ` · ${m.note}` : ''} · ชี้หรือเลือกแท่งเพื่อดูค่าในช่วงนั้น · แท่งลายเส้นคือช่วงที่ไม่มีตัวนับหรือไม่มีตัวอย่าง ไม่ใช่ศูนย์`}
+      />
       <div class="mon-groups">
         <div class="mon-card">
           <h3>กิจกรรมในช่วงนี้</h3>
-          {activity.map(([label, n]) => (
-            <Bar key={label} label={label} value={n} max={Math.max(1, ...activity.map((a) => a[1]))} text={num(n)} />
+          {activity.map(([x, n]) => (
+            <button type="button" class="mon-barlink" key={x.key} onClick={() => pick(x.key)}>
+              <Bar label={x.label} value={n} max={Math.max(1, ...activity.map((a) => a[1]))} text={num(n)} />
+            </button>
           ))}
-          <p class="mon-note">¹ นับครั้งแรกต่อการเชื่อมต่อในแต่ละวัน</p>
+          <p class="mon-note">กดรายการเพื่อดูกราฟ · ส่งแชทนับครั้งแรกต่อการเชื่อมต่อในแต่ละวัน</p>
         </div>
         <div class="mon-card">
           <h3>รอบที่เริ่มตามเกมโต๊ะ</h3>
           {!games.length && <p class="mon-empty">ยังไม่มีรอบที่บันทึก</p>}
-          {games.map(([name, n]) => (
-            <Bar key={name} label={name} value={n} max={games[0]?.[1] ?? 1} text={num(n)} />
+          {games.map(([key, name, n]) => (
+            <button type="button" class="mon-barlink" key={key} onClick={() => pick(key)}>
+              <Bar label={name} value={n} max={games[0]?.[2] ?? 1} text={num(n)} />
+            </button>
           ))}
         </div>
         <div class="mon-card">
           <h3>คุณภาพตลอดช่วง</h3>
-          {range.map((m) => (
-            <div class={`mon-metric is-${m.level}`} key={m.label}>
-              <span>
-                {m.label}
-                {m.detail && <small>{m.detail}</small>}
-              </span>
-              <b>{m.value}</b>
-            </div>
+          {overall.map((x) => (
+            <MetricRow key={x.label} m={x} pick={pick} />
           ))}
           {c.http ? (
             <Estimate
@@ -158,37 +158,53 @@ function Trends({ data, health }: { data: MonitorAnalytics; health: string | nul
           <span class="mon-note-inline">5 รุ่นล่าสุดที่พบในตัวอย่าง API</span>
         </div>
         {data.versions.length ? (
-          <div class="mon-scroll">
-            <table class="mon-table">
-              <thead>
-                <tr>
-                  <th scope="col">รุ่น</th>
-                  <th scope="col">ตัวอย่าง</th>
-                  <th scope="col">เวลาเฉลี่ย</th>
-                  <th scope="col">5xx</th>
-                  <th scope="col">พบล่าสุด</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.versions.map((v) => (
-                  <tr key={v.version}>
-                    <td>
-                      <code title={v.version}>{v.version.slice(0, 12)}</code>
-                      {health && (v.version.startsWith(health) || health.startsWith(v.version)) && (
-                        <Badge level="ok">ให้บริการอยู่</Badge>
-                      )}
-                    </td>
-                    <td>{num(v.requests)}</td>
-                    <td>{num(v.ms / v.requests)} ms</td>
-                    <td class={v.errors / v.requests > 0.01 ? 'is-warn' : ''}>
-                      {num(v.errors)} ({percent(v.errors / v.requests)})
-                    </td>
-                    <td>{stamp.format(v.latest)} น.</td>
+          <>
+            <div class="mon-scroll">
+              <table class="mon-table">
+                <thead>
+                  <tr>
+                    <th scope="col">รุ่น</th>
+                    <th scope="col">ตัวอย่าง</th>
+                    <th scope="col">เวลาเฉลี่ย</th>
+                    <th scope="col">5xx</th>
+                    <th scope="col">พบล่าสุด</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {data.versions.map((v, i) => (
+                    <tr key={v.version}>
+                      <td>
+                        {releases.length > 0 && <i class={`mon-swatch is-s${i % 5}`} />}
+                        <code title={v.version}>{v.version.slice(0, 12)}</code>
+                        {health && (v.version.startsWith(health) || health.startsWith(v.version)) && (
+                          <Badge level="ok">ให้บริการอยู่</Badge>
+                        )}
+                      </td>
+                      <td>{num(v.requests)}</td>
+                      <td>{num(v.ms / v.requests)} ms</td>
+                      <td class={v.errors / v.requests > 0.01 ? 'is-warn' : ''}>
+                        {num(v.errors)} ({percent(v.errors / v.requests)})
+                      </td>
+                      <td>{stamp.format(v.latest)} น.</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {releases.length > 0 && (
+              <Chart
+                small
+                title="ตัวอย่าง API ตามรุ่นในแต่ละช่วง"
+                points={rollout}
+                top={scaleTop(rollout.map((p) => p.value))}
+                format={num}
+                when={slotName}
+                tick={tick}
+                legend={names}
+                note="ดูช่วงที่รุ่นใหม่เริ่มรับคำขอและรุ่นเก่าหมดไป"
+              />
+            )}
+          </>
         ) : (
           <p class="mon-empty">ยังไม่มีตัวอย่างที่ระบุรุ่นได้</p>
         )}
@@ -197,9 +213,16 @@ function Trends({ data, health }: { data: MonitorAnalytics; health: string | nul
   );
 }
 
-export function Analytics(props: Reading & { health: string | null }) {
-  const [hours, change] = useState('24');
-  const data = useReading<MonitorAnalytics>(`analytics?hours=${hours}`, props);
+type Props = {
+  data: MonitorAnalytics | null | undefined;
+  hours: string;
+  range: (hours: string) => void;
+  health: string | null;
+  metric: string;
+  pick: (key: string) => void;
+};
+
+export function Analytics({ data, hours, range, ...rest }: Props) {
   return (
     <section class="mon-section mon-analysis" id="trends" aria-labelledby="trends-title">
       <Head
@@ -207,27 +230,79 @@ export function Analytics(props: Reading & { health: string | null }) {
         title="แนวโน้มการใช้งาน"
         note={
           data
-            ? `${stamp.format(data.from)} – ${stamp.format(data.until)} น. ถึงช่วง 5 นาทีล่าสุดที่จบแล้ว`
+            ? `${stamp.format(data.from)} – ${stamp.format(data.until)} น. ถึงช่วง 5 นาทีล่าสุดที่จบแล้ว · ตัวนับเก็บย้อนหลัง 7 วัน`
             : 'ตัวนับรายช่วง 5 นาที เก็บย้อนหลัง 7 วัน'
         }
       >
         <fieldset class="mon-seg">
           <legend class="mon-sr">ช่วงเวลา</legend>
           {ranges.map(([value, text]) => (
-            <button type="button" key={value} aria-pressed={hours === value} onClick={() => change(value)}>
+            <button type="button" key={value} aria-pressed={hours === value} onClick={() => range(value)}>
               {text}
             </button>
           ))}
         </fieldset>
       </Head>
-      {data ? <Trends data={data} health={props.health} /> : <Pending failed={data === null} />}
+      {data ? <Trends data={data} {...rest} /> : <Pending failed={data === null} />}
     </section>
   );
 }
 
 const areas = { yard: 'ลานบ้าน', common: 'ส่วนกลางอื่น', meeting: 'ห้องประชุม', private: 'พื้นที่ส่วนตัว' };
 
-export function HouseDetail(props: Reading & { id: string; space: number }) {
+/** A chart of new items per Thai day, switchable to the running total, over 30 or 90 days. */
+export function Growth(props: {
+  title: string;
+  rows: { day: number; count: number }[];
+  total?: number | null;
+  now: number;
+  unit: string;
+  note?: string;
+  small?: boolean;
+  extra?: (at: number) => string | undefined;
+}) {
+  const [span, setSpan] = useState(30);
+  const [sum, setSum] = useState(false);
+  const points = daily(props.rows, span, props.now, props.total).map((p) => (sum ? { ...p, value: p.total } : p));
+  return (
+    <Chart
+      small={props.small}
+      title={props.title}
+      points={points}
+      top={scaleTop(points.map((p) => p.value))}
+      format={num}
+      when={(at) => `${date.format(at)} · ${sum ? 'สะสม' : 'ใหม่'}`}
+      tick={(at) => date.format(at)}
+      extra={(p) =>
+        [sum ? undefined : `สะสม ${num(p.total ?? 0)} ${props.unit}`, props.extra?.(p.at)].filter(Boolean).join(' · ')
+      }
+      tools={
+        <div class="mon-tools">
+          <fieldset class="mon-seg is-small">
+            <legend class="mon-sr">{`มุมมอง${props.title}`}</legend>
+            <button type="button" aria-pressed={!sum} onClick={() => setSum(false)}>
+              รายวัน
+            </button>
+            <button type="button" aria-pressed={sum} onClick={() => setSum(true)}>
+              สะสม
+            </button>
+          </fieldset>
+          <fieldset class="mon-seg is-small">
+            <legend class="mon-sr">{`ช่วงวันของ${props.title}`}</legend>
+            {[30, 90].map((d) => (
+              <button type="button" key={d} aria-pressed={span === d} onClick={() => setSpan(d)}>
+                {d} วัน
+              </button>
+            ))}
+          </fieldset>
+        </div>
+      }
+      note={props.note}
+    />
+  );
+}
+
+export function HouseDetail(props: Reading & { id: string; space: number; members: number; now: number }) {
   const data = useReading<MonitorDetail>(`houses/${props.id}`, props);
   if (!data) return <Pending failed={data === null} />;
   const { files, zones } = data;
@@ -248,7 +323,7 @@ export function HouseDetail(props: Reading & { id: string; space: number }) {
             />
           );
         })}
-        <p class="mon-note">นับสมาชิกปัจจุบันที่ไม่ถูกระงับ แบ่งวันตาม UTC</p>
+        <p class="mon-note">นับสมาชิกปัจจุบันที่ไม่ถูกระงับ แบ่งวันตาม UTC ระบบเก็บผู้เข้าเฉพาะวันนี้ จึงไม่มีประวัติรายวัน</p>
       </div>
       <div>
         <h4>ไฟล์ที่แชร์ · {num(files.fileCount)} ไฟล์</h4>
@@ -282,6 +357,19 @@ export function HouseDetail(props: Reading & { id: string; space: number }) {
         )}
         <p class="mon-note">สีเข้มตามจำนวนการเชื่อมต่อเทียบกับพื้นที่ที่มีคนมากที่สุดในบ้าน รวมทุกห้องประเภทเดียวกัน</p>
       </div>
+      {data.joins && (
+        <div class="mon-detail-wide">
+          <Growth
+            small
+            title="สมาชิกเข้าร่วมตามวัน"
+            rows={data.joins}
+            total={props.members}
+            now={props.now}
+            unit="คน"
+            note="นับสมาชิกปัจจุบันที่ไม่ถูกระงับตามวันที่เข้าร่วม (เวลาไทย) สมาชิกที่ออกหรือถูกลบไม่อยู่ในกราฟ"
+          />
+        </div>
+      )}
     </div>
   );
 }

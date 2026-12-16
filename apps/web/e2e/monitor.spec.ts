@@ -132,7 +132,17 @@ test('the local Access issuer signs the real Worker request and only aggregate r
     data: { category: 'privacy', message: 'ข้อความเฉพาะเจ้าหน้าที่' },
   });
   expect(report.status()).toBe(201);
+  const kept = page.waitForResponse((r) => r.url().endsWith('/api/monitor/history'));
   await page.goto('/admin');
+  // The history is counts and days only: no house name, report text or identity.
+  const history = await (await kept).text();
+  for (const value of ['ข้อความเฉพาะเจ้าหน้าที่', 'บ้านทดสอบระบบ', house.id]) expect(history).not.toContain(value);
+  const houses = page.locator('#system .mon-plot-card', { hasText: 'บ้านที่สร้างใหม่' });
+  await expect(houses.locator('.mon-chart button')).toHaveCount(30);
+  await expect(houses.locator('.mon-readout')).toContainText('สะสม');
+  await expect(page.locator('#system .mon-plot-card', { hasText: 'เรื่องที่รอตรวจ' }).locator('.mon-keys')).toContainText(
+    'ความเป็นส่วนตัว',
+  );
   await page.evaluate(async (id) => {
     const ws = new WebSocket(`ws://${location.host}/api/houses/${id}/ws`);
     await new Promise<void>((resolve, reject) => {
@@ -147,6 +157,8 @@ test('the local Access issuer signs the real Worker request and only aggregate r
   const response = page.waitForResponse((r) => r.url().includes(`overview?id=${house.id}`));
   await page.getByRole('button', { name: 'ค้นหา', exact: true }).click();
   expect(await (await response).text()).not.toContain('ข้อความเฉพาะเจ้าหน้าที่');
+  // Wait for the search to replace the first page before reading the only row.
+  await expect(page.locator('.mon-houses summary')).toHaveCount(1);
   await expect(page.locator('.mon-houses summary')).toContainText(house.id);
   await expect(page.getByText('บ้านทดสอบระบบ', { exact: true })).toBeVisible();
   await page.locator('.mon-houses summary').click();
@@ -154,9 +166,17 @@ test('the local Access issuer signs the real Worker request and only aggregate r
   await page.getByLabel('บาทต่อ GB ต่อเดือน').fill('5');
   await expect(page.getByText(/^ประมาณ .* บาท$/)).toBeVisible();
   await expect(page.locator('.mon-heat')).toContainText('ลานบ้าน');
-  await expect(page.locator('.mon-chart button')).toHaveCount(24);
-  await page.getByRole('button', { name: '7 วัน', exact: true }).click();
-  await expect(page.locator('.mon-chart button')).toHaveCount(28);
+  const trend = page.locator('#trends .mon-plot-card').first().locator('.mon-chart button');
+  await expect(trend).toHaveCount(24);
+  await page.locator('#trends').getByRole('button', { name: '7 วัน', exact: true }).click();
+  await expect(trend).toHaveCount(28);
+  await page
+    .locator('#quality')
+    .getByRole('button', { name: /^เวลาตอบเฉลี่ย/ })
+    .click();
+  await expect(page.locator('#trends .mon-plot-card h3').first()).toHaveText('เวลาตอบเฉลี่ย');
+  await page.locator('#incidents').getByRole('button', { name: '7 วัน', exact: true }).click();
+  await expect(page.locator('#incidents .mon-plot-card .mon-chart button')).toHaveCount(28);
   await page.setViewportSize({ width: 360, height: 760 });
   expect(await page.locator('.monitor').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });

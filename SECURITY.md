@@ -225,6 +225,7 @@ According to the code:
 - The browser receives bounded house summaries and aggregate report counts. Member sessions and the CLI bearer token do not grant monitor access. The viewer cannot invoke CLI actions with its Access assertion.
 - Read-only by default. Only an exact subject in the optional `MONITOR_OPERATOR_SUBS` allowlist may update incidents or feature switches via same-origin JSON. Each change checks the previous value and records the change atomically. The last seven days of monitor actions contain time and change only. Use Access logs separately for identity review.
 - Online totals deduplicate socket identities in Worker memory for one request. The directory keeps a house occupancy bit and sequence, removed on house erasure. Seven-day counters have no identity or house dimension. Authenticated quality samples are untrusted, bounded observations and cannot authorize an action.
+- The history view (`/api/monitor/history`, the per-release rollout and members by join day in one house) reads only what is already kept and stores nothing new. It returns counts by day, category or sign-in provider: houses by creation day, accounts by their first linked sign-in, open reports, and the last seven days of incidents and monitor actions. No names, ids, report text or sign-in details. It has its own rate limit, apart from the regular refresh.
 
 **Operator tools** (`/api/admin/*`, ADR 0013)
 
@@ -416,6 +417,7 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 - เว็บได้รับเฉพาะสรุปบ้านแบบแบ่งหน้าและสถิติเรื่องร้องเรียน สิทธิ์สมาชิกและโทเคน CLI ไม่ให้สิทธิ์อ่านหน้านี้ โทเคน Access ไม่ให้สิทธิ์สั่งงาน CLI
 - ค่าเริ่มต้นอ่านอย่างเดียว ผู้ที่มี subject ตรงกับรายการ `MONITOR_OPERATOR_SUBS` เท่านั้นที่เปลี่ยนสถานะเหตุและฟีเจอร์ผ่าน JSON จากโฮสต์เดียวกันได้ ตรวจค่าเดิมและบันทึกการเปลี่ยนในธุรกรรมเดียวกัน เก็บเวลาและสิ่งที่เปลี่ยน 7 วัน การตรวจบัญชีที่เข้าถึงให้ดูบันทึกของ Access แยกต่างหาก
 - Worker นับรหัสที่เชื่อมต่อไม่ซ้ำในหน่วยความจำต่อคำขอ ทะเบียนเก็บสถานะมีผู้ใช้และลำดับของบ้านซึ่งลบพร้อมบ้าน ตัวนับรวมเก็บไม่เกิน 7 วันโดยไม่มีรหัสผู้ใช้หรือบ้าน ตัวอย่างคุณภาพที่ผู้ใช้ส่งผ่านการตรวจรูปแบบและจำกัดอัตรา ใช้เพื่อสังเกตอาการเท่านั้น
+- ประวัติย้อนหลัง (`/api/monitor/history`, สัดส่วนคำขอตามรุ่น และสมาชิกตามวันเข้าร่วมของบ้านหนึ่งหลัง) อ่านเฉพาะข้อมูลที่ระบบเก็บอยู่แล้ว ไม่เก็บอะไรเพิ่ม คืนเฉพาะจำนวนตามวัน หมวด หรือช่องทางเข้าสู่ระบบ ได้แก่ บ้านตามวันที่สร้าง บัญชีตามวันที่ผูกช่องทางแรก เรื่องที่รอตรวจ และเหตุกับการสั่งงาน 7 วันล่าสุด ไม่มีชื่อ รหัส เนื้อหาเรื่อง หรือข้อมูลการเข้าสู่ระบบ จำกัดอัตราแยกจากการอัปเดตตามปกติ
 
 **เครื่องมือผู้ดูแลระบบ** (`/api/admin/*`, ADR 0013)
 
