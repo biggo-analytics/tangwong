@@ -1274,3 +1274,132 @@ h3 + .mon-metric {
     height: 150px;
   }
 }
+
+/* People and behaviour */
+.monitor .mon-trend-tiles.is-static > div {
+  display: grid;
+  align-content: start;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--mon-card);
+  border: 1px solid var(--mon-line);
+}
+.mon-trend-tiles small {
+  color: var(--mon-ink-3);
+  font-size: 12.5px;
+}
+.mon-groups.is-two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: 14px;
+}
+.mon-groups.is-two > * {
+  min-width: 0;
+}
+.mon-groups.is-two .mon-plot-card.is-small {
+  padding: 16px;
+  background: var(--mon-card);
+  border: 1px solid var(--mon-line);
+  border-radius: 12px;
+}
+.monitor .mon-input {
+  min-width: 200px;
+}
+.mon-prow {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 0.8fr)) minmax(0, 1.6fr) 16px;
+  gap: 10px;
+  align-items: center;
+  padding: 11px 6px;
+}
+.mon-prow.mon-cols {
+  grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 0.8fr)) minmax(0, 1.6fr) 16px;
+}
+.mon-who-name b,
+.mon-who-name small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.mon-who-name small {
+  color: var(--mon-ink-3);
+  font-size: 12px;
+}
+.mon-person {
+  border-bottom: 1px solid var(--mon-line-2);
+}
+.mon-person[open] {
+  background: #f8fbfb;
+}
+.mon-person summary {
+  cursor: pointer;
+  list-style: none;
+}
+.mon-person summary::-webkit-details-marker {
+  display: none;
+}
+.mon-person summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: solid var(--mon-ink-3);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  justify-self: center;
+}
+.mon-person[open] summary::after {
+  transform: rotate(-135deg);
+}
+.mon-person summary:hover {
+  background: #f6f9f9;
+}
+.mon-detail h4 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+.mon-table.is-compact td,
+.mon-table.is-compact th {
+  padding-block: 6px;
+  font-size: 12.5px;
+}
+.mon-cloud .mon-plot-card {
+  margin-top: 12px;
+}
+.mon-cloud {
+  margin-top: 14px;
+}
+@media (max-width: 860px) {
+  .mon-groups.is-two {
+    grid-template-columns: 1fr;
+  }
+  .mon-prow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    position: relative;
+    padding: 12px 4px;
+  }
+  .mon-prow .mon-who-name {
+    grid-column: 1 / -1;
+    padding-inline-end: 28px;
+  }
+  .mon-prow > span[data-label]::before {
+    content: attr(data-label) " ";
+    color: var(--mon-ink-3);
+    font-size: 12px;
+  }
+  .mon-person summary::after {
+    position: absolute;
+    top: 20px;
+    inset-inline-end: 8px;
+  }
+  .mon-prow.mon-cols {
+    display: none;
+  }
+  .mon-detail .mon-table {
+    display: block;
+    overflow-x: auto;
+  }
+}
+@media (max-width: 640px) {
+  .monitor .mon-input {
+    min-width: 0;
+    width: 100%;
+  }
+}

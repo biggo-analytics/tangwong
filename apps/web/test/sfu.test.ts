@@ -300,3 +300,21 @@ it('bounds the ICE wait and falls back when the publisher fails before it connec
   expect(publisher.connectionState).toBe('closed');
   sfu.stop();
 });
+
+it('names what each SFU transceiver carries, for the traffic report', async () => {
+  const { sfu, join } = setup();
+  expect(sfu.trafficParts()).toEqual([]);
+  sfu.audience('meet');
+  join({ ...room, members: room.members.slice(0, 2) });
+  await vi.advanceTimersByTimeAsync(150);
+  const [tx, rx] = sfu.trafficParts();
+  expect(tx).toMatchObject({ sfu: true, kinds: new Map([['0', 'audio']]) });
+  expect(rx).toMatchObject({
+    sfu: true,
+    kinds: new Map([
+      ['0', 'screen'],
+      ['1', 'video'],
+      ['2', 'audio'],
+    ]),
+  });
+});

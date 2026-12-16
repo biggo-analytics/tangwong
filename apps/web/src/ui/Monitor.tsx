@@ -1,4 +1,11 @@
-import type { MonitorAnalytics, MonitorHistory, MonitorLive, MonitorOverview } from '@tangwong/protocol';
+import type {
+  MonitorAnalytics,
+  MonitorCloud,
+  MonitorHistory,
+  MonitorLive,
+  MonitorOverview,
+  MonitorPeople,
+} from '@tangwong/protocol';
 import type { ComponentChildren } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import {
@@ -22,6 +29,7 @@ import { Houses } from './MonitorHouses';
 import { Badge, Bar, clock, date, Head, Pending, seconds, stamp, useReading } from './MonitorKit';
 import { Quality } from './MonitorLive';
 import { Operations } from './MonitorOperations';
+import { Cloud, People } from './MonitorPeople';
 import '../styles/monitor.css';
 
 const categories: Record<string, string> = { bug: 'ปัญหาการใช้งาน', abuse: 'พฤติกรรมไม่เหมาะสม', privacy: 'ความเป็นส่วนตัว' };
@@ -41,6 +49,7 @@ const sections: [Section, string][] = [
   ['trends', 'แนวโน้ม'],
   ['houses', 'บ้าน'],
   ['system', 'ระบบ'],
+  ['people', 'ผู้ใช้'],
 ];
 type Query = { path: string[]; id: string; revision: number };
 type Status = 'disabled' | 'denied' | 'busy' | 'error' | 'expired';
@@ -192,7 +201,17 @@ function Kept({ history, data, now }: { history: MonitorHistory; data: MonitorOv
   );
 }
 
-function System({ snapshot, now, history }: { snapshot: Snapshot; now: number; history?: MonitorHistory | null }) {
+function System({
+  snapshot,
+  now,
+  history,
+  cloud,
+}: {
+  snapshot: Snapshot;
+  now: number;
+  history?: MonitorHistory | null;
+  cloud?: MonitorCloud | null;
+}) {
   const { data, health } = snapshot;
   const share = data.musicLimit ? data.musicUnits / data.musicLimit : 0;
   const music: Level = share >= 0.95 ? 'bad' : share >= 0.8 ? 'warn' : 'ok';
@@ -248,6 +267,7 @@ function System({ snapshot, now, history }: { snapshot: Snapshot; now: number; h
           <p class="mon-note">หน้านี้เห็นเฉพาะจำนวน อ่านเนื้อหาเรื่องได้ผ่านเครื่องมือผู้ดูแลเท่านั้น</p>
         </div>
       </div>
+      <Cloud data={cloud} />
       <div class="mon-subhead">
         <h3>ประวัติย้อนหลัง</h3>
         <p>รายวันตามเวลาไทย จากข้อมูลที่ระบบยังเก็บอยู่ · ขนาดฐานข้อมูลและโควตาเพลงไม่มีประวัติ</p>
@@ -266,6 +286,12 @@ export function Monitor() {
   const [now, setNow] = useState(Date.now);
   const [hours, setHours] = useState('24');
   const [metric, setMetric] = useState('join');
+  const [days, setDays] = useState(7);
+  // People and cloud usage fan out to every house used in the range: they reload only when someone asks, never on the
+  // one-minute timer.
+  const [asked, setAsked] = useState(0);
+  const [lookedAtPeople, setLookedAtPeople] = useState(false);
+  const lookAtPeople = useCallback(() => setLookedAtPeople(true), []);
   const active = useRef<AbortController | null>(null);
   const resume = useRef(() => {});
   const denied = useCallback(() => {
@@ -277,6 +303,9 @@ export function Monitor() {
   const reading = { revision: query.revision, denied };
   const analytics = useReading<MonitorAnalytics>(snapshot ? `analytics?hours=${hours}` : '', reading);
   const history = useReading<MonitorHistory>(snapshot ? 'history' : '', reading);
+  const once = { revision: asked, denied };
+  const people = useReading<MonitorPeople>(snapshot && lookedAtPeople ? `people?days=${days}` : '', once);
+  const cloud = useReading<MonitorCloud>(snapshot ? 'cloud' : '', once);
   const pick = (key: string) => {
     setMetric(key);
     document.getElementById('trends')?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
@@ -452,7 +481,15 @@ export function Monitor() {
                 <input type="checkbox" checked={auto} onChange={(e) => toggle(e.currentTarget.checked)} />
                 ทุก 1 นาที
               </label>
-              <button type="button" class="mon-btn" disabled={busy} onClick={refresh}>
+              <button
+                type="button"
+                class="mon-btn"
+                disabled={busy}
+                onClick={() => {
+                  setAsked((n) => n + 1);
+                  refresh();
+                }}
+              >
                 {busy ? 'กำลังอัปเดต…' : 'อัปเดตข้อมูล'}
               </button>
             </div>
@@ -508,9 +545,11 @@ export function Monitor() {
               next={() => go('', [...query.path, data.next!])}
               denied={denied}
             />
-            <System snapshot={snapshot} now={now} history={history} />
+            <System snapshot={snapshot} now={now} history={history} cloud={cloud} />
+            <People data={people} days={days} range={setDays} now={now} seen={lookAtPeople} />
             <footer class="mon-foot">
-              หน้านี้แสดงเฉพาะตัวเลขรวม ไม่มีชื่อสมาชิก ข้อความที่แจ้งเข้ามา หรือพิกัดในบ้าน ข้อมูลจะถูกซ่อนเมื่อไม่ได้อัปเดตเกิน 5 นาที
+              ส่วนผู้ใช้และพฤติกรรมแสดงชื่อสมาชิกพร้อมการใช้งานของแต่ละคน ส่วนอื่นเป็นตัวเลขรวม ไม่มีข้อความแชท ข้อความที่แจ้งเข้ามา หรือพิกัดในบ้าน
+              ข้อมูลจะถูกซ่อนเมื่อไม่ได้อัปเดตเกิน 5 นาที
             </footer>
           </>
         )}

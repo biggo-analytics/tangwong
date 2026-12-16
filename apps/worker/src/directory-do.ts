@@ -181,6 +181,19 @@ export class DirectoryDO extends DurableObject<Env> {
     return { houses, known, until, counts: readCounters(this.sql, until - WINDOW, until) };
   }
 
+  /** Houses used since a time, most recent first, for the people view: id and name only. */
+  async usedSince(since: number, limit: number) {
+    const houses = this.sql
+      .exec<{ id: string; name: string }>(
+        'SELECT id, name FROM houses WHERE active>=? ORDER BY active DESC LIMIT ?',
+        since,
+        limit,
+      )
+      .toArray();
+    const used = this.sql.exec<{ n: number }>('SELECT COUNT(*) n FROM houses WHERE active>=?', since).one().n;
+    return { houses, used };
+  }
+
   async clearReports(sender: string) {
     const expires = Date.now() + DAY;
     await this.scheduleCleanup(expires);

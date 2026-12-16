@@ -11,6 +11,12 @@ interface Env {
   /** Optional comma-separated Access subjects allowed to manage monitor incidents and feature switches. */
   MONITOR_OPERATOR_SUBS?: string;
   /**
+   * Optional: the account id and a token with only "Account Analytics: Read", so the monitor shows Cloudflare's own
+   * TURN and SFU traffic. Both required; set the token as a secret.
+   */
+  CF_ACCOUNT_ID?: string;
+  CF_ANALYTICS_TOKEN?: string;
+  /**
    * How to reach whoever runs this deployment about personal data: an e-mail address or an https:// link.
    * Shown on /privacy. Set it as a secret (`wrangler secret put PRIVACY_CONTACT`) so it stays out of the repo.
    */

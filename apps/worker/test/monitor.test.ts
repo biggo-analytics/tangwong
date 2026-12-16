@@ -444,3 +444,48 @@ it('keeps the slow-changing history on its own rate limit, apart from each refre
   expect((await request()).status).toBe(429);
   expect((await request('', {}, 'GET', '/api/monitor/history')).status).toBe(200);
 });
+
+it('lists what each person did by name across the houses used in the range, without ids', async () => {
+  const { cookie, uid } = await signup('คนใช้งาน');
+  const a = await newHouse(cookie, 'บ้านหนึ่ง');
+  const b = await newHouse(cookie, 'บ้านสอง');
+  const now = Date.now();
+  for (const [h, at] of [
+    [a, now],
+    [b, now - 86_400_000],
+  ] as const) {
+    await dir().touch({ id: h.id, name: h.name, created: at, active: at });
+    await runInDurableObject(env.SPACE.get(env.SPACE.idFromName(h.id)), (_o: SpaceDO, state) => {
+      state.storage.sql.exec('INSERT INTO usage_days VALUES (?,?,?,?)', uid, thai(at), 'online', 600);
+      state.storage.sql.exec('INSERT INTO usage_days VALUES (?,?,?,?)', uid, thai(at), 'f.chat', 2);
+    });
+  }
+  // used long ago: not opened for a week
+  const old = await newHouse(cookie, 'บ้านเก่า');
+  await runInDurableObject(dir(), (_o: DirectoryDO, state) => {
+    state.storage.sql.exec('UPDATE houses SET active=? WHERE id=?', now - 30 * 86_400_000, old.id);
+  });
+  const { request } = await fixture();
+  const people = (days: string) => request(`?days=${days}`, {}, 'GET', '/api/monitor/people');
+  expect((await people('5')).status).toBe(400);
+  const result = await json<import('@tangwong/protocol').MonitorPeople>(people('7'));
+  expect(result).toMatchObject({
+    days: 7,
+    from: thai(now) - 6 * 86_400_000,
+    houses: { used: 2, read: 2, partial: false },
+    people: [
+      {
+        name: 'คนใช้งาน',
+        houses: expect.arrayContaining(['บ้านหนึ่ง', 'บ้านสอง']),
+        days: [thai(now - 86_400_000), thai(now)],
+        values: { online: 1200, 'f.chat': 4 },
+      },
+    ],
+    daily: [
+      { day: thai(now - 86_400_000), people: 1, values: { online: 600, 'f.chat': 2 } },
+      { day: thai(now), people: 1, values: { online: 600, 'f.chat': 2 } },
+    ],
+  });
+  expect(JSON.stringify(result)).not.toContain(uid);
+  expect(JSON.stringify(result)).not.toContain('บ้านเก่า');
+});

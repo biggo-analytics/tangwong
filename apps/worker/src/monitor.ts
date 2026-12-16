@@ -1,14 +1,24 @@
-import type { MonitorDetail, MonitorHistory, MonitorHouse, MonitorLive, MonitorOverview } from '@tangwong/protocol';
+import type {
+  MonitorDetail,
+  MonitorHistory,
+  MonitorHouse,
+  MonitorLive,
+  MonitorOverview,
+  MonitorPeople,
+} from '@tangwong/protocol';
 import type { Context, Hono } from 'hono';
 import { verifyWithJwks } from 'hono/jwt';
 import * as v from 'valibot';
 import { accounts, files, HOUSE_ID, space } from './access';
+import { cloudUsage } from './cloud';
 import { FEATURES, MUSIC_UNITS_PER_DAY } from './directory-do';
 import { directory } from './house-wipe';
 import { type App, body, fail, limit, me } from './http';
 import { monitoring } from './metrics';
+import { mergePeople, PEOPLE_HOUSES } from './people';
 import { MAX_PEERS } from './space-do';
 import { providerJson } from './upstream';
+import { thaiMidnight } from './usage';
 
 let cached: { issuer: string; keys: JsonWebKey[]; until: number } | undefined;
 
@@ -78,6 +88,31 @@ export function monitor(app: Hono<App>) {
         .catch(() => null),
     ]);
     return c.json({ ...kept, accounts: links, at: Date.now() } satisfies MonitorHistory);
+  });
+  app.get('/api/monitor/people', async (c) => {
+    await viewer(c, 'monitor-history');
+    const days = Number(c.req.query('days') ?? '7');
+    if (![7, 30, 90].includes(days)) throw fail(400, 'bad_filter');
+    const now = Date.now();
+    const from = thaiMidnight(now) - (days - 1) * 86_400_000;
+    const { houses, used } = await directory(c.env).usedSince(from, PEOPLE_HOUSES);
+    const read = await Promise.allSettled(
+      houses.map(async (h) => ({ name: h.name, usage: await space(c, h.id).usageReport(from) })),
+    );
+    const usable = read.flatMap((r) =>
+      r.status === 'fulfilled' && r.value.usage ? [{ name: r.value.name, usage: r.value.usage }] : [],
+    );
+    return c.json({
+      at: now,
+      from,
+      days,
+      houses: { used, read: usable.length, partial: usable.length < used },
+      ...mergePeople(usable),
+    } satisfies MonitorPeople);
+  });
+  app.get('/api/monitor/cloud', async (c) => {
+    await viewer(c, 'monitor-history');
+    return c.json(await cloudUsage(c.env));
   });
   app.get('/api/monitor/houses/:id', async (c) => {
     await viewer(c);

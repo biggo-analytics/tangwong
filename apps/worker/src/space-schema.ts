@@ -16,6 +16,7 @@ import {
   type UnderPlan,
   type UnderRow,
 } from '@tangwong/protocol';
+import { USAGE_SCHEMA } from './usage';
 
 /** Houses from before table settings (and new houses) run the first table of every starter game. */
 export const DEFAULT_TABLES: TableConf[] = STARTER_TABLES.map((table) => ({
@@ -423,7 +424,8 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NUL
       CREATE TABLE IF NOT EXISTS house_audit(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, action TEXT NOT NULL, actor TEXT NOT NULL, target TEXT, role TEXT);
       CREATE INDEX IF NOT EXISTS house_audit_at ON house_audit(at);
       CREATE TABLE IF NOT EXISTS house_visit(uid TEXT PRIMARY KEY, day INTEGER NOT NULL);
-      CREATE INDEX IF NOT EXISTS house_visit_day ON house_visit(day);`;
+      CREATE INDEX IF NOT EXISTS house_visit_day ON house_visit(day);
+      ${USAGE_SCHEMA}`;
 
 export function migrateHouse(storage: DurableObjectStorage) {
   const sql = storage.sql;
