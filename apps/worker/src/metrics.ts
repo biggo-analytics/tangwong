@@ -9,6 +9,12 @@ export const monitoring = (env: Env) =>
   );
 
 export type Counters = import('@tangwong/protocol').MonitorLive['counts'];
+
+/** SQL for the Asia/Bangkok midnight (UTC+7, no daylight saving) of a millisecond column. Only constant names. */
+export const thaiDay = (column: 'at' | 'created' | 'joined') =>
+  `(CAST((${column}+25200000)/86400000 AS INTEGER)*86400000-25200000)`;
+/** Enough days for any chart on the page; older days still count in totals the page already has. */
+export const HISTORY_DAYS = 1000;
 type Metric = keyof Counters;
 
 export function prepareMetrics(sql: SqlStorage) {
@@ -84,6 +90,19 @@ export function analytics(sql: SqlStorage, hours: number, now: number): import('
       until,
     )
     .toArray();
+  const releases = versions.length
+    ? sql
+        .exec<{ at: number; version: string; requests: number; ms: number; errors: number }>(
+          `SELECT at-((at-?)%?) AS at,version,SUM(requests) requests,SUM(ms) ms,SUM(errors) errors FROM monitor_versions
+        WHERE at>=? AND at<? AND version IN (${versions.map(() => '?').join(',')}) GROUP BY 1,version ORDER BY 1,version`,
+          from,
+          step,
+          from,
+          until,
+          ...versions.map((v) => v.version),
+        )
+        .toArray()
+    : [];
   return {
     from,
     until,
@@ -91,5 +110,6 @@ export function analytics(sql: SqlStorage, hours: number, now: number): import('
     counts: readCounters(sql, from, until),
     bins: Array.from(groups, ([at, counts]) => ({ at, counts })),
     versions,
+    releases,
   };
 }

@@ -1,7 +1,14 @@
-import type { IncidentState, MonitorChange, MonitorIncident, MonitorOverview } from '@tangwong/protocol';
+import type {
+  IncidentState,
+  MonitorChange,
+  MonitorHistory,
+  MonitorIncident,
+  MonitorOverview,
+} from '@tangwong/protocol';
 import { useState } from 'preact/hooks';
-import { featureNames, type Level, num, percent } from '../lib/monitor-status';
-import { Badge, clock, date, Head, stamp } from './MonitorKit';
+import { featureNames, incidentSlots, type Level, num, percent, scaleTop } from '../lib/monitor-status';
+import { Chart } from './MonitorChart';
+import { Badge, clock, date, Head, Pending, stamp } from './MonitorKit';
 
 const states: Record<IncidentState, { text: string; level: Level }> = {
   open: { text: 'รอตรวจ', level: 'bad' },
@@ -30,14 +37,36 @@ function causes(i: MonitorIncident): [string, string][] {
   return out;
 }
 
-type Props = { data: MonitorOverview; refresh: () => void; denied: () => void; busy: boolean };
+type Props = {
+  data: MonitorOverview;
+  history: MonitorHistory | null | undefined;
+  now: number;
+  refresh: () => void;
+  denied: () => void;
+  busy: boolean;
+};
+const HOUR = 3600000;
+const spans = { day: { text: '24 ชม.', step: HOUR, count: 24 }, week: { text: '7 วัน', step: 6 * HOUR, count: 28 } };
 
-export function Operations({ data, refresh, denied, busy }: Props) {
+export function Operations({ data, history, now, refresh, denied, busy }: Props) {
   const [pending, send] = useState(false);
   const [message, report] = useState('');
   const [filter, choose] = useState<IncidentState | 'all'>('all');
   const [page, select] = useState(0);
-  const { incidents, changes } = data.operations;
+  const [span, setSpan] = useState<keyof typeof spans>('day');
+  const week = span === 'week';
+  const incidents = week ? (history?.incidents ?? []) : data.operations.incidents;
+  const current = new Set(data.operations.incidents.map((i) => i.at));
+  const changes = history?.changes ?? data.operations.changes;
+  const slots = incidentSlots(incidents, now, spans[span].step, spans[span].count);
+  const tally = (key: keyof MonitorIncident) => incidents.filter((i) => i[key] !== undefined).length;
+  const kinds: [string, number][] = [
+    ['API ช้า', tally('slow')],
+    ['API ผิดพลาด', tally('failures')],
+    ['เสียงกระตุก', tally('jitter')],
+    ['หลุดผิดปกติ', tally('disconnect')],
+    ['บ้านเต็ม', tally('full')],
+  ];
   const count = (s: IncidentState) => incidents.filter((i) => i.state === s).length;
   const shown = filter === 'all' ? incidents : incidents.filter((i) => i.state === filter);
   const pages = Math.max(1, Math.ceil(shown.length / PAGE));
@@ -80,8 +109,25 @@ export function Operations({ data, refresh, denied, busy }: Props) {
       <Head
         id="incidents-title"
         title="เหตุผิดปกติและการควบคุม"
-        note="ระบบเปิดเหตุจากช่วง 5 นาทีที่จบแล้วใน 24 ชั่วโมงล่าสุด การปิดเหตุใช้ติดตามงาน ถ้าพบปัญหาซ้ำในช่วงใหม่จะเปิดเหตุใหม่"
-      />
+        note="ระบบเปิดเหตุจากช่วง 5 นาทีที่จบแล้ว ดูย้อนหลังได้ 7 วันตามอายุตัวนับ รับทราบหรือปิดเหตุได้เฉพาะ 24 ชั่วโมงล่าสุด ถ้าพบปัญหาซ้ำในช่วงใหม่จะเปิดเหตุใหม่"
+      >
+        <fieldset class="mon-seg">
+          <legend class="mon-sr">ช่วงของเหตุ</legend>
+          {(Object.keys(spans) as Array<keyof typeof spans>).map((key) => (
+            <button
+              type="button"
+              key={key}
+              aria-pressed={span === key}
+              onClick={() => {
+                setSpan(key);
+                select(0);
+              }}
+            >
+              {spans[key].text}
+            </button>
+          ))}
+        </fieldset>
+      </Head>
       {message && (
         <p role="status" class="mon-alert is-info">
           {message}
@@ -89,8 +135,24 @@ export function Operations({ data, refresh, denied, busy }: Props) {
       )}
       <div class="mon-split">
         <div class="mon-card">
+          {week && !history ? (
+            <Pending failed={history === null} />
+          ) : (
+            <Chart
+              small
+              title={week ? 'เหตุต่อช่วง 6 ชั่วโมง' : 'เหตุต่อชั่วโมง'}
+              points={slots}
+              top={scaleTop(slots.map((p) => p.value))}
+              format={num}
+              when={(at) => `${stamp.format(at)}–${clock.format(at + spans[span].step)} น.`}
+              tick={(at) => (week ? date.format(at) : clock.format(at))}
+              legend={['รอตรวจ', 'รับทราบแล้ว', 'ปิดแล้ว']}
+              tones={['is-bad', 'is-warn', 'is-ok']}
+              note={`สาเหตุในช่วงนี้: ${kinds.map(([k, n]) => `${k} ${num(n)}`).join(' · ')} (เหตุหนึ่งมีได้หลายสาเหตุ)`}
+            />
+          )}
           <div class="mon-group-head">
-            <h3>เหตุใน 24 ชั่วโมง</h3>
+            <h3>{week ? 'เหตุใน 7 วัน' : 'เหตุใน 24 ชั่วโมง'}</h3>
             <fieldset class="mon-seg">
               <legend class="mon-sr">กรองตามสถานะเหตุ</legend>
               {filters.map(([key, text, n]) => (
@@ -109,7 +171,9 @@ export function Operations({ data, refresh, denied, busy }: Props) {
             </fieldset>
           </div>
           {!shown.length && (
-            <p class="mon-empty">{incidents.length ? 'ไม่มีเหตุในสถานะนี้' : 'ไม่พบเหตุผิดปกติจากตัวอย่างใน 24 ชั่วโมงที่ผ่านมา'}</p>
+            <p class="mon-empty">
+              {incidents.length ? 'ไม่มีเหตุในสถานะนี้' : `ไม่พบเหตุผิดปกติจากตัวอย่างใน${week ? ' 7 วัน' : ' 24 ชั่วโมง'}ที่ผ่านมา`}
+            </p>
           )}
           <ol class="mon-incidents">
             {shown.slice(active * PAGE, active * PAGE + PAGE).map((i) => (
@@ -128,7 +192,7 @@ export function Operations({ data, refresh, denied, busy }: Props) {
                     </p>
                   ))}
                 </div>
-                {data.operator && (
+                {data.operator && current.has(i.at) && (
                   <div class="mon-tools">
                     {(['acknowledged', 'resolved', 'open'] as IncidentState[])
                       .filter((s) => s !== i.state && (i.state === 'resolved' ? s === 'open' : s !== 'open'))
@@ -201,10 +265,12 @@ export function Operations({ data, refresh, denied, busy }: Props) {
           <div class="mon-card">
             <div class="mon-group-head">
               <h3>ประวัติการสั่งงาน</h3>
-              <span class="mon-note-inline">10 รายการล่าสุดใน 7 วัน</span>
+              <span class="mon-note-inline">
+                {history ? `ทั้งหมด ${num(changes.length)} รายการใน 7 วัน` : '10 รายการล่าสุดใน 7 วัน'}
+              </span>
             </div>
             {!changes.length && <p class="mon-empty">ยังไม่มีรายการ</p>}
-            <ol class="mon-timeline">
+            <ol class="mon-timeline is-scroll">
               {changes.map(({ at, change }, idx) => (
                 <li key={`${at}-${idx}`}>
                   <time>{stamp.format(at)} น.</time>

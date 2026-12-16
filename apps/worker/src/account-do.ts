@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { DEFAULT_LOOK, type Look } from '@tangwong/protocol';
 import { type Grant, randomId, SESSION_TTL_S } from './auth';
+import { HISTORY_DAYS, thaiDay } from './metrics';
 
 /**
  * The accounts namespace holds separate session revocation and house index shards, plus the global directory (one instance, `idFromName('accounts')`): linked sign-in identities → TangWong uid,
@@ -170,6 +171,27 @@ export class AccountDO extends DurableObject<Env> {
   /** Count an account once across providers. Unlinked guest sessions have no global directory. */
   async linkedAccountCount() {
     return this.sql.exec<{ n: number }>('SELECT COUNT(DISTINCT uid) AS n FROM identities').one().n;
+  }
+
+  /**
+   * Accounts by the Thai day of their oldest kept link, and links by provider and day, newest first. Counts only: an
+   * account, a key or a label never leaves.
+   */
+  async linkHistory() {
+    const days = this.sql
+      .exec<{ day: number; count: number }>(
+        `SELECT day,COUNT(*) count FROM (SELECT ${thaiDay('at')} day FROM (SELECT MIN(at) at FROM identities GROUP BY uid))
+         GROUP BY day ORDER BY day DESC LIMIT ?`,
+        HISTORY_DAYS,
+      )
+      .toArray();
+    const providers = this.sql
+      .exec<{ day: number; provider: string; count: number }>(
+        `SELECT ${thaiDay('at')} day,provider,COUNT(*) count FROM identities GROUP BY 1,provider ORDER BY 1 DESC LIMIT ?`,
+        HISTORY_DAYS * 8,
+      )
+      .toArray();
+    return { days, providers };
   }
 
   /** The sign-ins linked to an account. `id` is a short prefix of the identity key (an HMAC, not a provider id). */

@@ -1,4 +1,4 @@
-import type { MonitorDetail, MonitorHouse, MonitorLive, MonitorOverview } from '@tangwong/protocol';
+import type { MonitorDetail, MonitorHistory, MonitorHouse, MonitorLive, MonitorOverview } from '@tangwong/protocol';
 import type { Context, Hono } from 'hono';
 import { verifyWithJwks } from 'hono/jwt';
 import * as v from 'valibot';
@@ -23,11 +23,12 @@ async function keys(issuer: string): Promise<JsonWebKey[]> {
   return cached.keys;
 }
 
-async function viewer(c: Context<App>) {
+/** `bucket` lets a slow-changing reading keep its own rate limit, out of the budget of each refresh. */
+async function viewer(c: Context<App>, bucket = 'monitor') {
   const team = c.env.MONITOR_ACCESS_TEAM;
   const aud = c.env.MONITOR_ACCESS_AUD;
   if (!monitoring(c.env) || !aud) throw fail(404, 'not_found');
-  await limit(c, 'monitor');
+  await limit(c, bucket);
   const token = c.req.header('Cf-Access-Jwt-Assertion');
   if (!token) throw fail(401, 'access_required');
   const iss = `https://${team}.cloudflareaccess.com`;
@@ -67,6 +68,16 @@ export function monitor(app: Hono<App>) {
     const hours = c.req.query('hours') ?? '24';
     if (!['1', '24', '168'].includes(hours)) throw fail(400, 'bad_filter');
     return c.json(await directory(c.env).analytics(Number(hours)));
+  });
+  app.get('/api/monitor/history', async (c) => {
+    await viewer(c, 'monitor-history');
+    const [kept, links] = await Promise.all([
+      directory(c.env).history(),
+      accounts(c)
+        .linkHistory()
+        .catch(() => null),
+    ]);
+    return c.json({ ...kept, accounts: links, at: Date.now() } satisfies MonitorHistory);
   });
   app.get('/api/monitor/houses/:id', async (c) => {
     await viewer(c);

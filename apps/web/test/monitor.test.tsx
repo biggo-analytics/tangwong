@@ -1,4 +1,4 @@
-import type { MonitorAnalytics, MonitorDetail, MonitorLive, MonitorOverview } from '@tangwong/protocol';
+import type { MonitorAnalytics, MonitorDetail, MonitorHistory, MonitorLive, MonitorOverview } from '@tangwong/protocol';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -71,20 +71,56 @@ function analytics(hours: number): MonitorAnalytics {
     step,
     counts: { join: 30, abnormal: 2, http: 40, http5xx: 1, httpMs: 4000, post: 4, 'game.pokdeng': 3, 'game.zzz': 1 },
     bins: [
-      { at: from, counts: { join: 10, abnormal: 2 } },
+      { at: from, counts: { join: 10, abnormal: 2, leave: 10 } },
       { at: until - step, counts: { join: 20, http: 40 } },
     ],
     versions: [
       { version: 'abc123def4567890', latest: NOW, requests: 40, ms: 4000, errors: 1 },
       { version: 'old999', latest: NOW - 7_200_000, requests: 10, ms: 900, errors: 0 },
     ],
+    releases: [
+      { at: from, version: 'old999', requests: 10, ms: 900, errors: 0 },
+      { at: until - step, version: 'abc123def4567890', requests: 40, ms: 4000, errors: 1 },
+    ],
   };
 }
+const DAY = 86_400_000;
+const today = Math.floor((NOW + 25_200_000) / DAY) * DAY - 25_200_000;
+const history = (): MonitorHistory => ({
+  at: NOW,
+  incidents: [
+    ...overview(operator).operations.incidents,
+    { at: until - 30 * 3_600_000, state: 'open', jitter: { n: 5, total: 10 } },
+  ],
+  changes: Array.from({ length: 12 }, (_, i) => ({
+    at: NOW - i * 60_000,
+    change: { kind: 'feature' as const, name: 'musicSearch' as const, expected: i % 2 === 0, enabled: i % 2 === 1 },
+  })),
+  houses: [
+    { day: today, count: 2 },
+    { day: today - 3 * DAY, count: 5 },
+  ],
+  accounts: {
+    days: [{ day: today, count: 1 }],
+    providers: [
+      { day: today, provider: 'google', count: 1 },
+      { day: today - DAY, provider: 'line', count: 3 },
+    ],
+  },
+  reports: [
+    { day: today, category: 'bug', count: 20 },
+    { day: today - DAY, category: 'abuse', count: 6 },
+  ],
+});
 const detail: MonitorDetail = {
   meetingSizes: [6, 4],
   zones: { yard: 20, meeting: 10, common: 10, private: 10 },
   cohorts: [{ age: 7, returned: 2, members: 4 }],
   files: { used: 10, quota: 1024, fileCount: 2, storageBytes: 1024 },
+  joins: [
+    { day: today, count: 2 },
+    { day: today - 2 * DAY, count: 1 },
+  ],
 };
 
 const host = document.createElement('div');
@@ -92,6 +128,7 @@ const calls: string[] = [];
 let mode: 'ok' | 'deny' | 'off' | 'busy' | 'nolive' = 'ok';
 let operator = false;
 let action = 204;
+let past = 200;
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
@@ -111,6 +148,7 @@ function server(input: RequestInfo | URL, init?: RequestInit) {
   if (url === '/api/monitor/live') return mode === 'nolive' ? json({}, 500) : json(live);
   if (url.startsWith('/api/monitor/analytics')) return json(analytics(Number(q.get('hours'))));
   if (url.startsWith('/api/monitor/houses/')) return json(detail);
+  if (url === '/api/monitor/history') return past === 200 ? json(history()) : json({}, past);
   if (url === '/api/monitor/actions') return new Response(null, { status: action });
   return json({}, 404);
 }
@@ -139,6 +177,7 @@ beforeEach(() => {
   mode = 'ok';
   operator = false;
   action = 204;
+  past = 200;
   localStorage.clear();
   vi.stubGlobal(
     'fetch',
@@ -182,20 +221,35 @@ it('filters incidents, switches trend metrics and ranges, and keeps gaps apart f
   expect(incidents.textContent).toContain('บ้านเต็ม');
 
   const trends = host.querySelector('#trends')!;
-  expect(trends.querySelectorAll('.mon-chart button')).toHaveLength(24);
-  expect(trends.querySelectorAll('.mon-chart button.is-gap')).toHaveLength(22);
+  const main = () => trends.querySelector('.mon-plot-card')!;
+  expect(main().querySelectorAll('.mon-chart button')).toHaveLength(24);
+  expect(main().querySelectorAll('.mon-chart button.is-gap')).toHaveLength(22);
   expect(trends.textContent).toContain('ป๊อกเด้ง');
   expect(trends.textContent).toContain('zzz');
   expect(trends.querySelector('.mon-table')?.textContent).toContain('ให้บริการอยู่');
-  const first = trends.querySelector<HTMLButtonElement>('.mon-chart button')!;
+  const first = main().querySelector<HTMLButtonElement>('.mon-chart button')!;
   await act(() => {
     first.dispatchEvent(new MouseEvent('mouseenter'));
   });
-  expect(trends.querySelector('.mon-readout')?.textContent).toContain('10 ครั้ง');
+  expect(main().querySelector('.mon-readout b')?.textContent).toBe('10');
+  expect(main().querySelector('.mon-readout')?.textContent).toContain('ทั้งช่วง 30');
   await click(trends.querySelectorAll<HTMLButtonElement>('.mon-trend-tiles button')[1]!);
-  expect(trends.querySelector('.mon-plot-card h3')?.textContent).toBe('หลุดผิดปกติ');
+  expect(main().querySelector('h3')?.textContent).toBe('หลุดผิดปกติ');
+  // A rate draws the incident rule as a guide and keeps slots without departures empty.
+  expect(main().querySelector('.mon-guide')?.textContent).toBe('เกณฑ์เฝ้าระวัง 20%');
+  expect(main().querySelectorAll('.mon-chart button.is-gap')).toHaveLength(23);
+  const select = main().querySelector('select')!;
+  await act(() => {
+    select.value = 'game.pokdeng';
+    select.dispatchEvent(new Event('change'));
+  });
+  expect(main().querySelector('h3')?.textContent).toBe('ป๊อกเด้ง');
+  await click(button('เขียนโน้ต0', trends));
+  expect(main().querySelector('h3')?.textContent).toBe('เขียนโน้ต');
+  // Each release keeps its colour from the table to the rollout chart.
+  expect(trends.querySelector('.mon-keys')?.textContent).toBe('abc123dold999');
   await click(button('7 วัน', trends));
-  expect(trends.querySelectorAll('.mon-chart button')).toHaveLength(28);
+  expect(main().querySelectorAll('.mon-chart button')).toHaveLength(28);
   expect(calls).toContain('GET /api/monitor/analytics?hours=168');
 
   const rate = trends.querySelector<HTMLInputElement>('.mon-rate input')!;
@@ -314,4 +368,76 @@ it('explains a disabled monitor, a rate limit and missing live data', async () =
   await click(button('ลองอีกครั้ง'));
   expect(host.querySelector('#quality')?.textContent).toContain('อ่านข้อมูลสดไม่ได้');
   expect(host.querySelector('.mon-tile strong')?.textContent).toBe('—');
+});
+
+it('opens the history of any quality value and of the live counts in the trends chart', async () => {
+  await mount();
+  const quality = host.querySelector('#quality')!;
+  expect(quality.querySelectorAll('.mon-metric .mon-spark').length).toBeGreaterThan(10);
+  const latency = Array.from(quality.querySelectorAll<HTMLButtonElement>('button.mon-metric')).find((b) =>
+    b.textContent?.startsWith('เวลาตอบเฉลี่ย'),
+  )!;
+  await click(latency);
+  const main = host.querySelector('#trends .mon-plot-card')!;
+  expect(main.querySelector('h3')?.textContent).toBe('เวลาตอบเฉลี่ย');
+  expect(main.querySelector('.mon-guide')?.textContent).toBe('เกณฑ์เฝ้าระวัง 500 ms');
+  await click(button('ดูจำนวนการเข้าบ้านย้อนหลัง'));
+  expect(main.querySelector('h3')?.textContent).toBe('เข้าบ้านสำเร็จ');
+  await click(button('1 ชม.', host.querySelector('#trends')!));
+  expect(calls).toContain('GET /api/monitor/analytics?hours=1');
+  expect(quality.querySelector('.mon-head p')?.textContent).toContain('1 ชม. ที่ผ่านมา');
+});
+
+it('shows seven days of incidents and actions, and what the system keeps by day', async () => {
+  operator = true;
+  await mount();
+  const ops = host.querySelector('#incidents')!;
+  expect(ops.querySelector('.mon-plot-card h4')?.textContent).toBe('เหตุต่อชั่วโมง');
+  expect(ops.querySelectorAll('.mon-plot-card .mon-chart button')).toHaveLength(24);
+  expect(ops.querySelectorAll('.mon-timeline li')).toHaveLength(12);
+  expect(ops.textContent).toContain('ทั้งหมด 12 รายการใน 7 วัน');
+  await click(button('7 วัน', ops));
+  expect(ops.querySelector('.mon-plot-card h4')?.textContent).toBe('เหตุต่อช่วง 6 ชั่วโมง');
+  expect(ops.querySelectorAll('.mon-plot-card .mon-chart button')).toHaveLength(28);
+  expect(ops.querySelector('.mon-plot-card .mon-note')?.textContent).toContain('เสียงกระตุก 2');
+  const items = ops.querySelectorAll('.mon-incidents li');
+  expect(items).toHaveLength(4);
+  // Only incidents of the last 24 hours accept a change.
+  expect(items[3]!.querySelector('button')).toBeNull();
+  expect(items[0]!.querySelector('button')).not.toBeNull();
+
+  const system = host.querySelector('#system')!;
+  const card = (title: string) =>
+    Array.from(system.querySelectorAll('.mon-plot-card')).find((c) => c.querySelector('h3')?.textContent === title)!;
+  const houses = card('บ้านที่สร้างใหม่');
+  expect(houses.querySelectorAll('.mon-chart button')).toHaveLength(30);
+  expect(houses.querySelector('.mon-readout')?.textContent).toContain('สะสม 21 หลัง');
+  await click(button('สะสม', houses));
+  expect(houses.querySelector('.mon-readout b')?.textContent).toBe('21');
+  await click(button('90 วัน', houses));
+  expect(houses.querySelectorAll('.mon-chart button')).toHaveLength(90);
+  const accounts = card('บัญชีใหม่');
+  expect(accounts.querySelector('.mon-readout')?.textContent).toContain('ผูก Google 1');
+  expect(accounts.querySelector('.mon-note')?.textContent).toContain('LINE 3 · Google 1');
+  const reports = card('เรื่องที่รอตรวจ ตามวันที่แจ้ง');
+  expect(reports.querySelector('.mon-keys')?.textContent).toBe('ปัญหาการใช้งานพฤติกรรมไม่เหมาะสม');
+  expect(reports.querySelector('.mon-readout')?.textContent).toContain('ปัญหาการใช้งาน 20');
+
+  const row = host.querySelector<HTMLDetailsElement>('#houses details')!;
+  await act(() => {
+    row.open = true;
+    row.dispatchEvent(new Event('toggle'));
+  });
+  await settle();
+  expect(row.querySelector('.mon-detail-wide h4')?.textContent).toBe('สมาชิกเข้าร่วมตามวัน');
+  expect(row.querySelector('.mon-detail-wide .mon-readout')?.textContent).toContain('สะสม 70 คน');
+});
+
+it('keeps the rest of the page when the history cannot be read', async () => {
+  past = 500;
+  await mount();
+  expect(host.querySelector('#system [role="status"]')?.textContent).toContain('อ่านข้อมูลส่วนนี้ไม่ได้');
+  expect(host.querySelector('#incidents')?.textContent).toContain('10 รายการล่าสุดใน 7 วัน');
+  await click(button('7 วัน', host.querySelector('#incidents')!));
+  expect(host.querySelector('#incidents [role="status"]')?.textContent).toContain('อ่านข้อมูลส่วนนี้ไม่ได้');
 });

@@ -35,10 +35,10 @@ function detect(at: number, c: Counters, previous: Map<number, Counters>): Monit
   if (item.slow || item.failures || item.jitter || item.disconnect || item.full) return item;
 }
 
-/** Bound the history and include an extra hour for each window's baseline. */
-function incidents(sql: SqlStorage, now: number) {
+/** Bound the history and include an extra hour for each window's baseline. Only the last 24 hours accept a change. */
+function incidents(sql: SqlStorage, now: number, hours = 24) {
   const until = Math.floor(now / WINDOW) * WINDOW;
-  const start = until - 24 * HOUR;
+  const start = until - hours * HOUR;
   const bins = new Map<number, Counters>();
   for (const r of sql.exec<{ at: number; kind: keyof Counters; value: number }>(
     `SELECT at,kind,value FROM monitor_bins WHERE at>=? AND at<? AND kind IN
@@ -59,6 +59,7 @@ function incidents(sql: SqlStorage, now: number) {
     if (change.kind === 'incident') states.set(row.target, change.state);
   }
   const result: MonitorIncident[] = [];
+  // newest first: the counters were read in descending order
   for (const [at, c] of bins) {
     if (at < start) continue;
     const item = detect(at, c, bins);
@@ -76,6 +77,18 @@ export function operations(sql: SqlStorage, now: number): MonitorOperations {
     .toArray()
     .map(({ at, data }) => ({ at, change: JSON.parse(data) as MonitorChange }));
   return { incidents: incidents(sql, now), changes };
+}
+
+/** Everything the seven days of counters and actions still hold, for the history views. */
+export function history(sql: SqlStorage, now: number): Pick<MonitorOperations, 'incidents' | 'changes'> {
+  const changes = sql
+    .exec<{ at: number; data: string }>(
+      'SELECT at,data FROM monitor_actions WHERE at>? ORDER BY n DESC LIMIT 200',
+      now - RETAIN,
+    )
+    .toArray()
+    .map(({ at, data }) => ({ at, change: JSON.parse(data) as MonitorChange }));
+  return { incidents: incidents(sql, now, RETAIN / HOUR), changes };
 }
 
 /** Called inside a single synchronous transaction after Access and payload validation. */

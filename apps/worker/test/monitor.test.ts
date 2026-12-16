@@ -1,5 +1,5 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
-import type { MonitorOverview, SpaceServerMsg } from '@tangwong/protocol';
+import type { MonitorHistory, MonitorOverview, SpaceServerMsg } from '@tangwong/protocol';
 import { sign } from 'hono/jwt';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { DirectoryDO } from '../src/directory-do';
@@ -10,6 +10,8 @@ import type { SpaceDO } from '../src/space-do';
 import { api, connect, json, LOOK, newHouse, ORIGIN, signup } from './helpers';
 
 const path = '/api/monitor/overview';
+/** Midnight in Asia/Bangkok (UTC+7) of a moment, as the history endpoint groups days. */
+const thai = (ms: number) => Math.floor((ms + 25200000) / 86400000) * 86400000 - 25200000;
 const aud = 'monitor-test';
 const dir = () => directory(env);
 const options = () => ({ ...env, MONITOR_ACCESS_TEAM: crypto.randomUUID(), MONITOR_ACCESS_AUD: aud });
@@ -257,6 +259,11 @@ it('groups completed buckets and weights HTTP samples per release even during a 
       { version: 'one', requests: 2, ms: 220, errors: 0 },
       { version: 'two', requests: 3, ms: 60, errors: 1 },
     ],
+    releases: [
+      { at: until - WINDOW * 2, version: 'one', requests: 1, ms: 20, errors: 0 },
+      { at: until - WINDOW, version: 'one', requests: 1, ms: 200, errors: 0 },
+      { at: until - WINDOW, version: 'two', requests: 3, ms: 60, errors: 1 },
+    ],
   });
   expect(await json(get('24'))).toMatchObject({
     step: 3600000,
@@ -280,7 +287,11 @@ it('reads only registered houses and reports membership cohorts without names or
     sql.exec('INSERT OR REPLACE INTO house_visit VALUES (?,?)', uid, day);
   });
   const result = await json(detail(id));
-  expect(result).toMatchObject({ cohorts: [{ age: 7, members: 1, returned: 1 }], files: { fileCount: 0, used: 0 } });
+  expect(result).toMatchObject({
+    cohorts: [{ age: 7, members: 1, returned: 1 }],
+    joins: [{ day: thai((day - 7) * 86400000), count: 1 }],
+    files: { fileCount: 0, used: 0 },
+  });
   expect(JSON.stringify(result)).not.toContain(uid);
   expect(JSON.stringify(result)).not.toContain('ชื่อเฉพาะ');
 });
@@ -368,4 +379,68 @@ it('deduplicates linked accounts across providers and reflects erasure without e
     await accounts.forget(fresh.uid);
   }
   expect((await json<MonitorOverview>(request())).linkedAccounts).toBe(initial);
+});
+
+it('returns seven days of incidents and actions and the kept history by Thai day, as counts only', async () => {
+  const until = (await dir().live()).until;
+  const now = Date.now();
+  await runInDurableObject(dir(), (_o: DirectoryDO, state) => {
+    const sql = state.storage.sql;
+    // one window yesterday-and-more (outside the 24-hour list) and one in the last hour
+    addCounters(sql, { full: 2 }, until - 30 * 12 * WINDOW);
+    addCounters(sql, { full: 1 }, until - WINDOW);
+  });
+  await dir().touch({ id: 'aaaaaaaaaa', name: 'ชื่อบ้านลับ', created: now, active: now });
+  await dir().touch({ id: 'bbbbbbbbbb', name: 'old', created: now, active: now });
+  await dir().touch({ id: 'cccccccccc', name: 'older', created: now - 3 * 86400000, active: now });
+  await dir().report('r1', 'sender-one', 'bug', 'ข้อความลับ', now);
+  await dir().report('r2', 'sender-two', 'bug', 'ข้อความลับ', now);
+  await dir().report('r3', 'sender-three', 'abuse', 'ข้อความลับ', now);
+  for (let i = 0; i < 12; i++)
+    await dir().monitorChange({ kind: 'feature', name: 'reports', expected: i % 2 === 0, enabled: i % 2 === 1 });
+  const accounts = env.ACCOUNTS.get(env.ACCOUNTS.idFromName('accounts'));
+  const fresh = { uid: crypto.randomUUID(), name: 'ชื่อบัญชีลับ' };
+  const { request } = await fixture();
+  const get = () => json<MonitorHistory>(request('', {}, 'GET', '/api/monitor/history'));
+  const before = await get();
+  const today = (r: MonitorHistory) => r.accounts?.days.find((d) => d.day === thai(Date.now()))?.count ?? 0;
+  try {
+    for (const provider of ['google', 'line'])
+      await accounts.resolve({ key: crypto.randomUUID(), provider, current: { ...fresh, look: LOOK }, fresh });
+    const result = await get();
+    expect(result.incidents.map((i) => [i.at, i.full])).toEqual([
+      [until - WINDOW, 1],
+      [until - 30 * 12 * WINDOW, 2],
+    ]);
+    expect((await json<MonitorOverview>(request())).operations.incidents).toHaveLength(1);
+    expect(result.changes).toHaveLength(12);
+    expect(result.changes[0]?.change).toMatchObject({ kind: 'feature', name: 'reports', enabled: true });
+    expect(result.houses).toEqual([
+      { day: thai(now), count: 2 },
+      { day: thai(now - 3 * 86400000), count: 1 },
+    ]);
+    expect(result.reports).toEqual(
+      expect.arrayContaining([
+        { day: thai(now), category: 'bug', count: 2 },
+        { day: thai(now), category: 'abuse', count: 1 },
+      ]),
+    );
+    expect(today(result)).toBe(today(before) + 1);
+    const links = (r: MonitorHistory, provider: string) =>
+      r.accounts?.providers.find((d) => d.day === thai(Date.now()) && d.provider === provider)?.count ?? 0;
+    expect(links(result, 'line')).toBe(links(before, 'line') + 1);
+    for (const value of [fresh.uid, fresh.name, 'ชื่อบ้านลับ', 'aaaaaaaaaa', 'sender-one', 'ข้อความลับ', 'r1'])
+      expect(JSON.stringify(result)).not.toContain(value);
+  } finally {
+    await accounts.forget(fresh.uid);
+  }
+  expect(today(await get())).toBe(today(before));
+});
+
+it('keeps the slow-changing history on its own rate limit, apart from each refresh', async () => {
+  const { request } = await fixture();
+  // A rejected token still spends the budget: the limit runs before verification.
+  for (let i = 0; i < 30; i++) expect((await request('', { type: 'service' })).status).toBe(403);
+  expect((await request()).status).toBe(429);
+  expect((await request('', {}, 'GET', '/api/monitor/history')).status).toBe(200);
 });

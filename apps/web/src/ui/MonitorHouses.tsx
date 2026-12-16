@@ -202,7 +202,14 @@ export function Houses({ data, busy, now, page, searched, search, previous, next
                     <span>ระงับสมาชิก {h.banned} บัญชี</span>
                   </div>
                   {selected === h.id && (
-                    <HouseDetail id={h.id} revision={data.at} space={h.storageBytes} denied={denied} />
+                    <HouseDetail
+                      id={h.id}
+                      revision={data.at}
+                      space={h.storageBytes}
+                      members={h.members}
+                      now={now}
+                      denied={denied}
+                    />
                   )}
                 </details>
               );
