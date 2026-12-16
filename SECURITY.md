@@ -219,6 +219,12 @@ According to the code:
 - Not stored in the database: phone numbers, raw IP addresses, and email addresses other than the Google sign-in email
   above. IP addresses appear in the Workers logs, which the privacy page states are kept for at most 7 days.
 
+**Google Analytics** (ADR 0029)
+
+- Off unless the optional Worker setting `GA_MEASUREMENT_ID` holds a valid `G-` id. `/api/me` then adds `analytics: { id, user? }`; `user` is an HMAC of the member id under a key derived from `SESSION_SECRET`, never the id, a name or an e-mail address. `/admin` never loads it.
+- The client defines `gtag()` in its own file (no inline script) and loads gtag.js from `https://www.googletagmanager.com` when idle. The CSP allows only the hosts Google lists for GA4 without ads features; no doubleclick, ad syndication or frames. Google signals and ad personalisation are off, cookies are host-only, and every hit carries a cleaned page address (`/h/:house`, no house id or invite token), a generic title and only another site's origin as referrer.
+- Events are bounded: page views, house entry, game table opened, mic/camera/screen turned on and feature use by message type, at most one per name and detail per minute and tab. Erasing your data removes the GA cookies from the browser; data already sent is deleted in Google Analytics by the operator on request, and retention is set to two months.
+
 **Admin monitor** (ADR 0027)
 
 - Protect `/admin` and `/api/monitor/*` with one dedicated Cloudflare Access application. The Worker verifies the signed application JWT against the configured team and audience on each request, including requests through alternate hostnames. Missing configuration disables the API.
@@ -409,6 +415,12 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 - **LINE**: รหัสของกลุ่มที่ผูกไว้ **Web Push**: subscription แต่ละรายการ (endpoint และกุญแจที่เบราว์เซอร์สร้าง) และข้อความตัวอย่างไม่เกิน 80 ตัวอักษรที่รอรวมส่ง (ไม่เกิน 3 นาที)
 - **สำหรับผู้ดูแลระบบ**: รายชื่อบ้าน (รหัส ชื่อ เวลาสร้าง และเวลาที่ใช้งานล่าสุด)
 - สิ่งที่ไม่เก็บในฐานข้อมูล: เบอร์โทรศัพท์ IP address จริง และอีเมลอื่นนอกจากอีเมลของการเข้าสู่ระบบด้วย Google ข้างต้น IP address ปรากฏใน log ของ Workers ซึ่งหน้า `/privacy` ระบุว่าเก็บไม่เกิน 7 วัน
+
+**Google Analytics** (ADR 0029)
+
+- ปิดอยู่จนกว่าจะตั้งค่า `GA_MEASUREMENT_ID` ที่ Worker เป็นรหัส `G-` ที่ถูกต้อง เมื่อตั้งแล้ว `/api/me` เพิ่ม `analytics: { id, user? }` โดย `user` เป็น HMAC ของรหัสผู้ใช้ด้วยกุญแจที่ได้จาก `SESSION_SECRET` ไม่ใช่รหัส ชื่อ หรืออีเมล หน้า `/admin` ไม่โหลด GA
+- เว็บสร้าง `gtag()` ในไฟล์ของตัวเอง (ไม่มีสคริปต์ inline) และโหลด gtag.js จาก `https://www.googletagmanager.com` เมื่อหน้าว่าง CSP อนุญาตเฉพาะโฮสต์ที่ Google ระบุสำหรับ GA4 แบบไม่มีฟีเจอร์โฆษณา ไม่มี doubleclick การโฆษณา หรือ frame ปิด Google signals และการปรับโฆษณาตามบุคคล คุกกี้เป็นของโฮสต์นี้เท่านั้น ทุก hit ใช้ที่อยู่หน้าที่ล้างแล้ว (`/h/:house` ไม่มีรหัสบ้านหรือลิงก์ชวน) ชื่อหน้าแบบทั่วไป และ referrer เฉพาะ origin ของเว็บอื่น
+- event มีขอบเขต: การเปิดหน้า การเข้าบ้าน การเปิดโต๊ะเกม การเปิดไมค์ กล้อง หรือแชร์จอ และการใช้ฟีเจอร์ตามชนิดข้อความ ไม่เกินหนึ่งครั้งต่อชื่อและรายละเอียดต่อนาทีต่อแท็บ การลบข้อมูลของผู้ใช้ลบคุกกี้ GA ในเบราว์เซอร์ ข้อมูลที่ส่งไปแล้วให้ผู้ดูแลลบใน Google Analytics ตามคำขอ และตั้งระยะเก็บ 2 เดือน
 
 **หน้าติดตามระบบสำหรับผู้ดูแล** (ADR 0027)
 

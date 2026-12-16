@@ -109,12 +109,19 @@ test('service worker is versioned, caches the shell and never caches the API', (
   assert.ok(read('offline.html').toString().includes('ออฟไลน์'));
   pngSize(read('icons/apple-touch-icon.png'));
   const headers = read('_headers').toString();
-  // our own scripts only, plus Cloudflare Web Analytics (cookieless; the zone injects it, with SRI) and the YouTube
-  // IFrame Player API that only a house music listener loads
+  // our own scripts only, plus Google Analytics gtag.js (loaded only when the Worker has a Measurement ID, ADR 0029),
+  // Cloudflare Web Analytics (cookieless; the zone injects it, with SRI) and the YouTube IFrame Player API that only a
+  // house music listener loads
   assert.match(
     headers,
-    /Content-Security-Policy: default-src 'self'; script-src 'self' https:\/\/static\.cloudflareinsights\.com https:\/\/www\.youtube\.com\/iframe_api https:\/\/www\.youtube\.com\/s\/player\/;/,
+    /Content-Security-Policy: default-src 'self'; script-src 'self' https:\/\/www\.googletagmanager\.com https:\/\/static\.cloudflareinsights\.com https:\/\/www\.youtube\.com\/iframe_api https:\/\/www\.youtube\.com\/s\/player\/;/,
   );
+  // Analytics hits only to Google's documented hosts for GA4 without ads features: no doubleclick or ad syndication
+  assert.match(
+    headers,
+    /connect-src 'self' https:\/\/cloudflareinsights\.com https:\/\/www\.googletagmanager\.com https:\/\/\*\.google-analytics\.com https:\/\/\*\.google\.com;/,
+  );
+  assert.doesNotMatch(headers, /doubleclick|googlesyndication|googleadservices/);
   // the player is embedded from the cookieless host only (lib/music.ts `host`)
   assert.match(headers, /frame-src https:\/\/www\.youtube-nocookie\.com;/);
   assert.match(headers, /autoplay=\(self "https:\/\/www\.youtube-nocookie\.com"\)/);

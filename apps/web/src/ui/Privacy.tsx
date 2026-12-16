@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
+import { forgetAnalytics } from '../lib/analytics';
 import { ApiError, api, errorText } from '../lib/api';
 import { language, t } from '../lib/i18n';
 import { syncLegacyHouses } from '../lib/my-houses';
@@ -9,7 +10,7 @@ import { knownHouses, me, navigate, toast } from '../lib/store';
 import { ConfirmButton, Icon } from './common';
 
 /** Date of the latest change to this notice. Update it whenever the text below changes. */
-const UPDATED = '2026-12-14';
+const UPDATED = '2026-12-16';
 const SOURCE = 'https://github.com/biggo-analytics/tangwong';
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -93,6 +94,7 @@ function EraseAll({ uid }: { uid: string }) {
         await endPush();
         if (!active()) return;
       }
+      forgetAnalytics();
       try {
         for (const k of Object.keys(localStorage)) if (k.startsWith('tw-')) localStorage.removeItem(k);
       } catch {
@@ -360,6 +362,19 @@ export function Privacy() {
               </tr>
               <tr>
                 <td>
+                  สถิติการใช้งาน (Google Analytics) ถ้าเว็บนี้เปิดใช้: ประเภทหน้าที่เปิด (หน้าแรก บ้าน หรือนโยบายนี้ ไม่มีรหัสบ้านหรือลิงก์ชวน)
+                  การเข้าบ้าน การเปิดโต๊ะเกม การเปิดไมค์ กล้อง หรือแชร์จอ ชนิดฟีเจอร์ที่ใช้ (ไม่มีเนื้อหา) เวลาที่ใช้งาน ชนิดอุปกรณ์ เบราว์เซอร์
+                  ภาษา ขนาดจอ เว็บที่ลิงก์มา (เฉพาะชื่อเว็บ) และตำแหน่งโดยประมาณที่ Google คำนวณจาก IP address
+                  พร้อมรหัสแฝงที่เราสร้างจากรหัสผู้ใช้ (Google ไม่รู้รหัสผู้ใช้หรือชื่อของคุณ)
+                </td>
+                <td>ดูว่าคนใช้ส่วนไหนของเว็บและใช้อย่างไร เพื่อปรับปรุงบริการ ไม่ใช้ทำโฆษณาและปิด Google signals</td>
+                <td>
+                  Google เก็บตามระยะที่ผู้ดูแลตั้งใน Google Analytics (2 เดือน) คุกกี้ <code>_ga</code> อยู่ในเบราว์เซอร์ได้ถึง 2 ปี
+                  และถูกลบเมื่อคุณลบข้อมูลทั้งหมดที่ท้ายหน้านี้ ข้อมูลที่ส่งไปแล้วลบออกจาก Google Analytics ได้เมื่อแจ้งผู้ดูแล
+                </td>
+              </tr>
+              <tr>
+                <td>
                   ข้อมูลทางเทคนิค เช่น IP address และรายละเอียดคำขอ รวมถึงจำนวนครั้งที่ค้นหาเพลงในวันนั้น ซึ่งนับตามรหัสผู้ใช้และค่าแฮชของ IP
                   address (ไม่เก็บ IP address ตรง ๆ)
                 </td>
@@ -415,7 +430,8 @@ export function Privacy() {
         </p>
         <p>
           คุกกี้ที่ใช้มีเฉพาะที่จำเป็น: <code>tw_session</code> จำว่าคุณคือใคร โดยเก็บรหัสผู้ใช้ ชื่อที่แสดง และหน้าตาตัวละคร (1 ปี) และ{' '}
-          <code>tw_oauth</code> ใช้ระหว่างเข้าสู่ระบบ (10 นาที) ไม่มีคุกกี้โฆษณาหรือคุกกี้วิเคราะห์ สถิติการเข้าชมของ Cloudflare ไม่ใช้คุกกี้
+          <code>tw_oauth</code> ใช้ระหว่างเข้าสู่ระบบ (10 นาที) ถ้าเว็บนี้เปิดใช้ Google Analytics จะมีคุกกี้วิเคราะห์ <code>_ga</code>{' '}
+          และ <code>_ga_*</code> ของเว็บนี้เพิ่ม (2 ปี) ไม่มีคุกกี้โฆษณา สถิติการเข้าชมของ Cloudflare ไม่ใช้คุกกี้
           เราไม่ขายข้อมูลและไม่ใช้ข้อมูลทำโฆษณา การนับวันร่วมกิจกรรมใช้เฉพาะในสมุดประจำบ้านของคุณ
         </p>
 
@@ -426,7 +442,8 @@ export function Privacy() {
             และแจ้งเตือนที่คุณเปิดเอง
           </li>
           <li>
-            <b>ประโยชน์โดยชอบด้วยกฎหมาย</b> (มาตรา 24(5)): ความปลอดภัย กันสแปม แก้ปัญหาระบบ และสถิติการเข้าชมแบบรวม
+            <b>ประโยชน์โดยชอบด้วยกฎหมาย</b> (มาตรา 24(5)): ความปลอดภัย กันสแปม แก้ปัญหาระบบ สถิติการเข้าชมแบบรวม
+            และสถิติการใช้งานผ่าน Google Analytics
           </li>
         </ul>
         <p>คุณต้องตั้งชื่อที่แสดงก่อนใช้งาน เพื่อให้เพื่อนในบ้านรู้ว่าเป็นใคร จะใช้ชื่อเล่นหรือชื่อสมมติก็ได้ ถ้าไม่ตั้งชื่อจะเข้าบ้านไม่ได้</p>
@@ -449,7 +466,8 @@ export function Privacy() {
           <li>
             <b>ผู้ให้บริการที่เราใช้</b>: Cloudflare (เซิร์ฟเวอร์ ฐานข้อมูล เครื่องช่วยเชื่อมต่อและเครื่องส่งต่อสัญญาณเสียงและวิดีโอ
             และสถิติการเข้าชม), Google Fonts (เบราว์เซอร์ของคุณโหลดฟอนต์จาก Google), LINE, Google, Facebook (Meta), Discord,
-            Microsoft หรือ GitHub (เฉพาะเมื่อคุณเลือกเข้าสู่ระบบด้วยบัญชีนั้น) และ LINE (ข้อความแจ้งเตือนนัดในกลุ่มที่ผูกไว้)
+            Microsoft หรือ GitHub (เฉพาะเมื่อคุณเลือกเข้าสู่ระบบด้วยบัญชีนั้น) LINE (ข้อความแจ้งเตือนนัดในกลุ่มที่ผูกไว้) และ Google Analytics
+            (สถิติการใช้งาน ถ้าเว็บนี้เปิดใช้ เบราว์เซอร์ของคุณโหลดสคริปต์และส่งสถิติไปที่ Google โดยตรง)
           </li>
           <li>
             <b>บริการแจ้งเตือนของเบราว์เซอร์</b> เฉพาะเมื่อคุณเปิดแจ้งเตือน: Google (Chrome, Edge บน Android, Opera และ Samsung

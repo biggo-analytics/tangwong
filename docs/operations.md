@@ -128,3 +128,20 @@ pnpm admin feature musicSearch on --yes
 - ค่าเริ่มต้นอ่านอย่างเดียว หากต้องการผู้สั่งงาน ให้ตั้ง secret `MONITOR_OPERATOR_SUBS` เป็นค่า `sub` จาก Access ของผู้ได้รับอนุญาต คั่นด้วยจุลภาค ตรวจกลุ่มและ MFA แยกตามสภาพแวดล้อม ห้ามใช้ชื่อหรืออีเมล ให้ทดสอบกับบัญชีผู้ดูและผู้สั่งงานแยกกัน เมื่อต้องการถอนสิทธิ์ ให้เอา subject ออกจากรายการหรือเอา secret ออกทั้งหมด
 - อ่านชื่อโฮสต์ในกล่องยืนยันก่อนกดทุกครั้ง การพักฟีเจอร์มีผลทั่วระบบ ให้กดเปิดฟีเจอร์เดิมเพื่อย้อนการเปลี่ยน หากสถานะเปลี่ยนระหว่างทำงาน API ตอบ 409 และเว็บอ่านใหม่ เมื่อเชื่อมต่อขาดให้ตรวจประวัติและสถานะล่าสุดก่อนสั่งซ้ำ
 - ประวัติเก็บเฉพาะเวลาและการเปลี่ยนผ่านหน้าเว็บ 7 วัน แสดง 10 รายการล่าสุด ไม่รวมการสั่งผ่าน CLI และไม่มีข้อมูลยืนยันตัวผู้สั่ง ตรวจบัญชีที่เข้าถึงระบบจากบันทึก Access แยกต่างหาก
+
+## Google Analytics
+
+ปิดอยู่จนกว่าจะตั้ง `GA_MEASUREMENT_ID` ([ADR 0029](adr/0029-google-analytics.md)) ตั้งค่าครั้งเดียว:
+
+1. ใน Google Analytics สร้าง property แบบ GA4 และ data stream แบบ Web ของโดเมนนี้ คัด Measurement ID (ขึ้นต้น `G-`)
+2. ใน Admin › Data collection and modification › Data retention ตั้ง event data retention เป็น 2 เดือนตามที่หน้า `/privacy` บอกไว้ และปิด Google signals data collection
+3. ใน data stream › Enhanced measurement ปิด "Page changes based on browser history events" และ "Site search" เพราะเว็บส่ง page_view เองด้วยที่อยู่ที่ล้างรหัสบ้านและลิงก์ชวนแล้ว ปิด "Form interactions" ด้วยถ้าไม่ต้องการ
+4. ตั้ง secret ที่ Worker (Measurement ID ไม่ใช่ความลับ แต่เก็บนอกโค้ดเพื่อให้เว็บอื่นที่ใช้โค้ดนี้ไม่ส่งข้อมูลมาที่ property นี้)
+
+   ```sh
+   pnpm --filter @tangwong/worker exec wrangler secret put GA_MEASUREMENT_ID
+   ```
+
+5. เปิดแอปแล้วตรวจใน Realtime ของ GA ว่ามี `page_view` ที่อยู่หน้าเป็น `/h/:house` ไม่ใช่รหัสบ้าน
+
+ถ้าผู้ใช้ขอลบข้อมูล หลังลบในแอปแล้ว ให้ลบผู้ใช้ใน Google Analytics ด้วย (Explore › User explorer › Delete user) หรือรอให้หมดระยะเก็บ ปิดการใช้งานได้ทุกเมื่อโดยลบ secret (`wrangler secret delete GA_MEASUREMENT_ID`)

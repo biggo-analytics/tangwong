@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals';
 import { encodeTable, type TableChat, type ThrowItem } from '@tangwong/protocol';
+import { trackEvent } from './analytics';
 import { LiveSocket, readMessage } from './live-socket';
 
 type ServerMsg<V> =
@@ -62,6 +63,7 @@ export class GameConnection<V, Out extends { t: string }> {
   ) {}
 
   connect() {
+    trackEvent('game_open', { game: this.table.replace(/-\d+$/, '') });
     this.link.connect(`/api/houses/${this.house}/tables/${this.table}/ws?bin=1`);
   }
 

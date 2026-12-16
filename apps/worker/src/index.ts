@@ -22,6 +22,7 @@ import { getCookie } from 'hono/cookie';
 import { HTTPException } from 'hono/http-exception';
 import * as v from 'valibot';
 import { accounts, houseId, member, ownerOnly, space } from './access';
+import { analyticsOf } from './analytics';
 import { appleCallback, appleError, authorizeApple, type Login, redeemApple, startApple } from './apple-auth';
 import {
   checkInvite,
@@ -130,10 +131,10 @@ async function refreshCookie(c: Context<App>, session: Session) {
 
 app.get('/api/me', async (c) => {
   const s = c.get('session');
-  if (!s) return c.json({ me: null });
+  if (!s) return c.json({ me: null, ...(await analyticsOf(c.env, undefined)) });
   const fresh = await current(c, s);
   if (fresh.name !== s.name || JSON.stringify(fresh.look) !== JSON.stringify(s.look)) await refreshCookie(c, fresh);
-  return c.json({ me: meOf(fresh) });
+  return c.json({ me: meOf(fresh), ...(await analyticsOf(c.env, fresh.uid)) });
 });
 
 /** Create a guest profile, or update the name and look of the current one (the uid never changes). */
@@ -144,7 +145,7 @@ app.post('/api/me', async (c) => {
   const session: Session = { uid: current?.uid ?? newUid(), name: p.name, look: p.look, provider: current?.provider };
   if (session.provider) await accounts(c).saveProfile(session.uid, session.name, session.look);
   await refreshCookie(c, session);
-  return c.json({ me: meOf(session) });
+  return c.json({ me: meOf(session), ...(await analyticsOf(c.env, session.uid)) });
 });
 
 // ---------- optional sign-in (LINE, Google, Facebook, Discord, Microsoft, GitHub; ADR 0011, ADR 0021) ----------
