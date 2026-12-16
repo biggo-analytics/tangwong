@@ -60,6 +60,7 @@ import {
   type ThrowItem,
   type UnreadMark,
 } from '@tangwong/protocol';
+import { trackEvent, trackMessage } from './analytics';
 import { LiveSocket, readMessage } from './live-socket';
 import { loanText } from './loans';
 import { plain } from './markdown';
@@ -514,6 +515,7 @@ export class HouseSession {
       msg = { ...msg, room: this.meetAt.peek() } as OutMsg;
     const ws = this.link.open;
     if (!ws) return;
+    trackMessage(msg.t);
     // a pen batch goes binary once the server has said it understands it (an older server would drop the frame)
     if (this.binPen && msg.t === 'pen') ws.send(encodePen(msg));
     else if (this.binPen && msg.t === 'throw') ws.send(encodeThrow(msg));
@@ -831,6 +833,7 @@ export class HouseSession {
     switch (m.t) {
       case 'welcome':
         this.link.ready();
+        trackEvent('house_enter');
         this.quality = !!m.quality;
         this.net = !!m.net;
         if (this.quality)

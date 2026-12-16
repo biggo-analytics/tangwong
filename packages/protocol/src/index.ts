@@ -1436,6 +1436,14 @@ export interface Me {
   /** Signed in with this provider (LINE, Google, …); absent for guests. */
   provider?: SignInProvider | undefined;
 }
+/**
+ * Google Analytics settings that `GET` and `POST /api/me` add when the site has a Measurement ID (ADR 0029). `user` is
+ * a keyed hash of the member id, never the id itself; absent without a session.
+ */
+export interface AnalyticsConfig {
+  id: string;
+  user?: string;
+}
 export interface HouseView extends HouseInfo {
   role: Role;
   members: Member[];

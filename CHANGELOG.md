@@ -8,6 +8,7 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 
 ### Added
 
+- Optional Google Analytics 4 through gtag.js ([ADR 0029](docs/adr/0029-google-analytics.md)): set the Worker secret `GA_MEASUREMENT_ID` to turn it on. Page views carry cleaned addresses (no house id or invite token), the user id is a keyed hash of the member id, Google signals and ad personalisation are off, and the house, games, media and feature use send a few rate-limited events. The CSP allows only Google's GA4 hosts without ads features, and erasing your data removes the GA cookies.
 - Four house themes with owner previews, live updates and a separate day/night preference for each visitor.
 - Optional Cloudflare Realtime SFU for large house calls and meetings, with direct audio fallback ([ADR 0024](docs/adr/0024-realtime-sfu.md)).
 - Local nine-browser WebRTC, mobile reconnect and [load tests](docs/load-test.en.md), plus a [physical phone test plan](docs/mobile-qa.en.md).

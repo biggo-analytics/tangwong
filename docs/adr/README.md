@@ -99,5 +99,6 @@ ADR เป็นบันทึกทางประวัติศาสตร�
 | [0026](0026-house-journal.md)                               | สมุดประจำบ้านและการขอบคุณเพื่อน                                                     | ยอมรับ                                                         | 2026-12-14 |
 | [0027](0027-admin-monitor.md)                               | หน้าติดตามระบบสำหรับผู้ดูแล                                                          | เสนอ                                                          | 2026-12-15 |
 | [0028](0028-usage-by-person.md)                             | การใช้งานรายคนและ traffic เสียง วิดีโอ และจอ                                       | เสนอ                                                          | 2026-12-16 |
+| [0029](0029-google-analytics.md)                            | Google Analytics 4 ผ่าน gtag.js                                                 | เสนอ                                                          | 2026-12-16 |
 
 การออกแบบที่ยังไม่ได้เป็น ADR อยู่ใน [`docs/design/`](../design/architecture.md) และ [`docs/ROOM_BUILDER_PLAN.md`](../ROOM_BUILDER_PLAN.md) ส่วนสถานะงานที่วางแผนไว้อยู่ใน [`docs/plan/ROADMAP.md`](../plan/ROADMAP.md)

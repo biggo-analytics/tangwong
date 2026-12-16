@@ -10,6 +10,8 @@ interface Env {
   MONITOR_ACCESS_AUD?: string;
   /** Optional comma-separated Access subjects allowed to manage monitor incidents and feature switches. */
   MONITOR_OPERATOR_SUBS?: string;
+  /** Google Analytics 4 Measurement ID (G-…). Unset = no analytics script and no analytics settings (ADR 0029). */
+  GA_MEASUREMENT_ID?: string;
   /**
    * Optional: the account id and a token with only "Account Analytics: Read", so the monitor shows Cloudflare's own
    * TURN and SFU traffic. Both required; set the token as a secret.
