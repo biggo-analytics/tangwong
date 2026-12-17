@@ -76,9 +76,9 @@ it('after the fix the layout is the one a fresh placement gives, and nothing of 
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.report).toMatchObject({ walls: 1, doors: 2, desksOutside: 0 });
-    // (the house's own older corridors go too, besides the one added here)
-    expect(r.report.corridors).toBeGreaterThan(1);
-    expect(r.report.landCut).toBeGreaterThanOrEqual(3);
+    // (a replan clears the house's own older corridors and land itself: only what was added here is left)
+    expect(r.report.corridors).toBe(1);
+    expect(r.report.landCut).toBe(3);
     expect(shape((o as unknown as Priv).layout())).toEqual(fresh);
     const gone = (id: number) => sql.exec('SELECT gone_with FROM decor WHERE id = ?', id).one().gone_with;
     expect(gone(outside)).not.toBeNull();
@@ -157,5 +157,32 @@ it('the follow-up one-off waits for the replan, runs once for its house only, an
   const bare = await fixture();
   await runInDurableObject(bare.stub, async (o: SpaceDO) => {
     expect(await o.fixPlanArea('compact-c', true)).toEqual({ ok: false, reason: 'no_plan' });
+  });
+});
+
+it('a replan leaves no older corridors or land behind, and replanRestore puts them back', async () => {
+  const { stub } = await fixture();
+  await runInDurableObject(stub, async (o: SpaceDO, state) => {
+    const sql = state.storage.sql;
+    const lay = () => (o as unknown as Priv).layout();
+    const before = shape(lay());
+    expect(before.corridors.length).toBeGreaterThan(2);
+    expect((await o.replanHouse('compact-c', true)).ok).toBe(true);
+    const plan = planById('compact-c', 'v2')!;
+    const now = shape(lay());
+    expect(now.corridors).toEqual(keys(plan.corridors.map((c, i) => ({ id: i, ...c }))));
+    expect(now.land).toEqual(tiles(plan.land.map((c, i) => ({ id: i, ...c }))));
+    expect(
+      derive(lay() as unknown as Layout)
+        .autoDoors.map((a) => `${a.x},${a.y}`)
+        .sort(),
+    ).toHaveLength(16);
+    expect(await o.replanRestore()).toEqual({ ok: true });
+    const back = shape(lay());
+    expect(back.corridors).toEqual(before.corridors);
+    expect(back.land).toEqual(before.land);
+    expect(back.walls).toEqual(before.walls);
+    expect(back.doors).toEqual(before.doors);
+    expect(sql.exec("SELECT 1 FROM kv WHERE k = 'replan_fix_last'").toArray()).toHaveLength(0);
   });
 });

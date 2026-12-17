@@ -1403,6 +1403,9 @@ export class SpaceDO extends DurableObject<Env> {
     if (keep) {
       // the one-off is marked done in the same transaction, so it can never run twice
       if (flag) this.setKv(flag, '1');
+      // what the house's older plans left behind (corridors, walls, doors, land, pieces outside the plan) goes too, as
+      // fixPlanArea does; replanRestore undoes it first
+      this.fixInTx(plan, now);
       const ids = (t: string, b: number) =>
         sql
           .exec<{ id: number }>(`SELECT id FROM ${t} WHERE id > ?`, b)
@@ -1449,6 +1452,7 @@ export class SpaceDO extends DurableObject<Env> {
     const marks = (a: number[]) => a.map(() => '?').join(',');
     const gone: number[] = [];
     this.ctx.storage.transactionSync(() => {
+      this.fixRestoreInTx();
       for (const m of r.moves) {
         sql.exec('DELETE FROM desks WHERE chair = ?', m.to);
         sql.exec('INSERT OR REPLACE INTO desks(chair, owner) VALUES (?, ?)', m.from, m.owner);
@@ -1673,18 +1677,31 @@ export class SpaceDO extends DurableObject<Env> {
       decor: hiddenDecor.length,
       desksOutside: desksOutside.length,
     };
-    this.setKv(
-      'replan_fix_last',
-      JSON.stringify({ at: now, walls, doors, decor: hiddenDecor, corridors, landRemoved, landAdded }),
-    );
+    // (nothing to undo: leave an earlier stash, such as the one a replan made, as it is)
+    if (walls.length || doors.length || hiddenDecor.length || corridors.length || landRemoved.length)
+      this.setKv(
+        'replan_fix_last',
+        JSON.stringify({ at: now, walls, doors, decor: hiddenDecor, corridors, landRemoved, landAdded }),
+      );
     if (flag) this.setKv(flag, '1');
     return { ok: true, report, hiddenDecor };
   }
 
   /** Undo fixPlanArea (within a day): hidden pieces are back, removed corridors and land restored. */
   async fixPlanRestore() {
+    let out: { ok: true } | { ok: false; reason: string } = { ok: false, reason: 'none' };
+    this.ctx.storage.transactionSync(() => {
+      out = this.fixRestoreInTx();
+    });
+    if (!out.ok) return out;
+    this.broadcast({ v: 1, t: 'layout', layout: this.bumpLayout(), by: 0, did: 'room.undo' });
+    this.broadcast({ v: 1, t: 'decor.batch', decor: this.decor(), gone: [] });
+    return { ok: true as const };
+  }
+
+  private fixRestoreInTx(): { ok: true } | { ok: false; reason: string } {
     const raw = this.kv('replan_fix_last');
-    if (!raw) return { ok: false as const, reason: 'none' };
+    if (!raw) return { ok: false, reason: 'none' };
     const r = JSON.parse(raw) as {
       at: number;
       walls: number[];
@@ -1694,54 +1711,46 @@ export class SpaceDO extends DurableObject<Env> {
       landRemoved: { id: number; x: number; y: number; w: number; h: number; by: string; at: number }[];
       landAdded: number[];
     };
-    if (Date.now() - r.at > UNDO_MS) return { ok: false as const, reason: 'expired' };
+    if (Date.now() - r.at > UNDO_MS) return { ok: false, reason: 'expired' };
     const sql = this.sql;
     const marks = (a: number[]) => a.map(() => '?').join(',');
     const chunks = (a: number[]) =>
       Array.from({ length: Math.ceil(a.length / 50) }, (_, i) => a.slice(i * 50, i * 50 + 50));
-    this.ctx.storage.transactionSync(() => {
-      for (const part of chunks(r.landAdded)) sql.exec(`DELETE FROM land WHERE id IN (${marks(part)})`, ...part);
-      for (const l of r.landRemoved)
-        sql.exec(
-          'INSERT INTO land(id, x, y, w, h, by, at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-          l.id,
-          l.x,
-          l.y,
-          l.w,
-          l.h,
-          l.by,
-          l.at,
-        );
-      for (const c of r.corridors)
-        sql.exec(
-          'INSERT INTO corridors(id, x, y, w, h, floor, by, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-          c.id,
-          c.x,
-          c.y,
-          c.w,
-          c.h,
-          c.floor,
-          c.by,
-          c.at,
-        );
-      for (const t of ['walls', 'doors'] as const)
-        for (const part of chunks(r[t]))
-          sql.exec(
-            `UPDATE ${t} SET gone_with = NULL WHERE gone_with = ? AND id IN (${marks(part)})`,
-            FIX_GONE,
-            ...part,
-          );
-      for (const part of chunks(r.decor))
-        sql.exec(
-          `UPDATE decor SET gone_with = NULL, gone_at = NULL, gone_by = NULL WHERE gone_with = ? AND id IN (${marks(part)})`,
-          FIX_GONE,
-          ...part,
-        );
-      this.setKv('replan_fix_last', null);
-    });
-    this.broadcast({ v: 1, t: 'layout', layout: this.bumpLayout(), by: 0, did: 'room.undo' });
-    this.broadcast({ v: 1, t: 'decor.batch', decor: this.decor(), gone: [] });
-    return { ok: true as const };
+    for (const part of chunks(r.landAdded)) sql.exec(`DELETE FROM land WHERE id IN (${marks(part)})`, ...part);
+    for (const l of r.landRemoved)
+      sql.exec(
+        'INSERT INTO land(id, x, y, w, h, by, at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        l.id,
+        l.x,
+        l.y,
+        l.w,
+        l.h,
+        l.by,
+        l.at,
+      );
+    for (const c of r.corridors)
+      sql.exec(
+        'INSERT INTO corridors(id, x, y, w, h, floor, by, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        c.id,
+        c.x,
+        c.y,
+        c.w,
+        c.h,
+        c.floor,
+        c.by,
+        c.at,
+      );
+    for (const t of ['walls', 'doors'] as const)
+      for (const part of chunks(r[t]))
+        sql.exec(`UPDATE ${t} SET gone_with = NULL WHERE gone_with = ? AND id IN (${marks(part)})`, FIX_GONE, ...part);
+    for (const part of chunks(r.decor))
+      sql.exec(
+        `UPDATE decor SET gone_with = NULL, gone_at = NULL, gone_by = NULL WHERE gone_with = ? AND id IN (${marks(part)})`,
+        FIX_GONE,
+        ...part,
+      );
+    this.setKv('replan_fix_last', null);
+    return { ok: true };
   }
 
   async monitorDetail() {
