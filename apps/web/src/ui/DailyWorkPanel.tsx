@@ -300,6 +300,9 @@ function Edit({
         void save(action, close);
       }}
     >
+      {house.viewOf(item.zone)?.slackDaily && (
+        <small>เมื่อจบ Daily ระบบจะส่งรายละเอียดงานนี้ไปยัง Slack ของทีม รวมถึงปัญหา คำขอช่วย และข้อมูลส่งต่อ</small>
+      )}
       {report ? (
         <>
           <label>

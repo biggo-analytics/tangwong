@@ -4975,7 +4975,8 @@ export class SpaceDO extends DurableObject<Env> {
     if (!round) return;
     round.slack = sent ? 'sent' : 'failed';
     this.setKv(this.meetKey('meet', zone), JSON.stringify(current));
-    this.publishMeet(zone, current);
+    // Soft-deleted rooms retain the receipt for undo, but their data must stay hidden.
+    if (this.isMeetZone(zone)) this.publishMeet(zone, current);
   }
 
   /** Run one meeting action; when the state changes, save it and show it to the whole house. */

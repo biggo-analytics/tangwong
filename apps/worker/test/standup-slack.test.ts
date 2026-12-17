@@ -1,5 +1,5 @@
 import { env, runInDurableObject } from 'cloudflare:test';
-import type { SpaceServerMsg } from '@tangwong/protocol';
+import { roomZone, type SpaceServerMsg } from '@tangwong/protocol';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { SpaceDO } from '../src/space-do';
 import { postStandup, slackRoute } from '../src/standup-slack';
@@ -124,5 +124,70 @@ it('posts once on an actual finish, never on edits, rejected duplicate ends or u
   socket.send({ t: 'mt.end' });
   await socket.next('mt', (m) => m.meet.history[0]?.slack === 'failed');
   expect(request).toHaveBeenCalledTimes(2);
+  socket.ws.close();
+});
+
+it('keeps a delayed Slack receipt for undo without broadcasting the deleted room', async () => {
+  const owner = await signup('ต้น');
+  const house = await newHouse(owner.cookie);
+  const stub = env.SPACE.get(env.SPACE.idFromName(house.id));
+  const socket = await connect<SpaceServerMsg>(`/api/houses/${house.id}/ws`, owner.cookie);
+  await socket.next('welcome');
+  socket.send({ t: 'land.add', x: 59, y: 0, w: 32, h: 32 });
+  await socket.next('layout', (m) => m.did === 'land');
+  socket.send({ t: 'room.prefab', prefab: 'meeting', x: 61, y: 2 });
+  const id = (await socket.next('layout', (m) => m.did === 'prefab')).room!;
+  const room = roomZone(id);
+  await runInDurableObject(stub, (obj: SpaceDO) => {
+    Object.assign(obj, { dailySlack: { ...route, house: house.id, room } });
+  });
+  let reply!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    reply = resolve;
+  });
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+    await pending;
+    return receipt();
+  });
+  const state = {
+    t: 'state',
+    status: 'free',
+    mic: false,
+    cam: false,
+    share: false,
+    sit: false,
+    lock: false,
+    call: false,
+  };
+  socket.send({ ...state, zone: room });
+  socket.send({ t: 'mt.start', room, shuffle: false, secs: 90 });
+  socket.send({ t: 'mt.end', room });
+  await socket.next('mt.room', (m) => m.zone === room && m.meet.history[0]?.slack === 'sending');
+  socket.send({ ...state, zone: 'yard' });
+  socket.send({ t: 'room.del', id });
+  await socket.next('layout', (m) => m.did === 'room.del');
+  reply();
+  await vi.waitFor(async () => {
+    const status = await runInDurableObject(
+      stub,
+      (_obj: SpaceDO, state) =>
+        state.storage.sql
+          .exec<{ status: string }>(
+            "SELECT json_extract(v, '$.history[0].slack') AS status FROM kv WHERE k=?",
+            `meet:${room}`,
+          )
+          .one().status,
+    );
+    expect(status).toBe('sent');
+  });
+  // The rejected lookup confirms every earlier frame has arrived while the room is still hidden.
+  socket.send({ t: 'mt.chat.sync', room });
+  await socket.next('error', (m) => m.code === 'mt_no_room');
+  expect(socket.msgs.some((m) => m.t === 'mt.room' && m.zone === room && m.meet.history[0]?.slack === 'sent')).toBe(
+    false,
+  );
+  socket.send({ t: 'room.undo', id });
+  await socket.next('layout', (m) => m.did === 'room.undo');
+  await socket.next('mt.room', (m) => m.zone === room && m.meet.history[0]?.slack === 'sent');
   socket.ws.close();
 });
