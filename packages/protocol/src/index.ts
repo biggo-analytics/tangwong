@@ -21,6 +21,8 @@ import {
   TURN_CHOICES,
   UPDATE_TEXT_MAX,
   WHO_MAX,
+  type WorkEvent,
+  type WorkItem,
 } from '@tangwong/meeting';
 import * as v from 'valibot';
 import { HOUSE_BADGES, type HouseBadge, type HouseJournal } from './journal';
@@ -264,6 +266,49 @@ const decorH = v.optional(intIn(STRETCH_MIN.h, STRETCH_MAX.h));
 const ChannelMembersSchema = v.pipe(v.array(v.pipe(v.string(), v.minLength(1), v.maxLength(64))), v.maxLength(200));
 
 const DmUid = v.pipe(v.string(), v.minLength(1), v.maxLength(64));
+const workId = v.pipe(v.string(), v.uuid());
+const editWork = { id: workId, revision: intIn(1, Number.MAX_SAFE_INTEGER) };
+const workDue = v.pipe(v.string(), v.regex(/^(?:\d{4}-\d\d-\d\d)?$/));
+const workTime = v.optional(v.pipe(v.string(), v.regex(/^(?:(?:[01]\d|2[0-3]):[0-5]\d)?$/)));
+const workBody = longText(UPDATE_TEXT_MAX);
+// Only confirmed work is sent. The house resolves identities and checks dates, ownership and revisions.
+const WorkActionSchema = v.variant('kind', [
+  v.strictObject({ kind: v.literal('list') }),
+  v.strictObject({ kind: v.literal('history'), id: workId }),
+  v.strictObject({ kind: v.literal('get'), id: workId }),
+  v.strictObject({
+    kind: v.literal('find'),
+    q: shortText(80),
+    month: v.optional(v.pipe(v.string(), v.regex(/^\d{4}-(0[1-9]|1[0-2])$/))),
+  }),
+  v.strictObject({
+    kind: v.literal('create'),
+    id: workId,
+    zone: MeetRoomId,
+    title: shortText(ITEM_TEXT_MAX),
+    due: workDue,
+    dueTime: workTime,
+    blocker: workBody,
+    incident: v.optional(v.boolean()),
+  }),
+  v.strictObject({
+    kind: v.literal('report'),
+    ...editWork,
+    status: v.picklist(['working', 'blocked', 'done']),
+    result: workBody,
+    remaining: workBody,
+    blocker: workBody,
+    due: workDue,
+    dueTime: workTime,
+  }),
+  v.strictObject({ kind: v.literal('ask'), ...editWork, help: workBody, target: v.optional(DmUid) }),
+  v.strictObject({ kind: v.literal('handoff'), ...editWork, note: workBody, target: DmUid }),
+  v.strictObject({
+    kind: v.picklist(['accept', 'release', 'cancel', 'carry', 'reopen', 'remove', 'takeover', 'withdraw', 'decline']),
+    ...editWork,
+  }),
+]);
+export type WorkAction = v.InferOutput<typeof WorkActionSchema>;
 /** One emoji (a flag, a keycap, a face with a skin tone, a ZWJ family...): at most 24 UTF-16 units, nothing else in it. */
 const EMOJI_RE =
   /^(?:\p{Regional_Indicator}{2}|[#*0-9]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:[\uFE0F\u{1F3FB}-\u{1F3FF}]|\u200D\p{Extended_Pictographic}|[\u{E0020}-\u{E007F}])*\uFE0F?)$/u;
@@ -338,6 +383,7 @@ export const MAX_SAVED = 100;
 
 /** Client → SpaceDO (JSON). Movement uses the binary format in move.ts. */
 export const SpaceClientSchema = v.variant('t', [
+  v.object({ v: V, t: v.literal('work'), req: intIn(0, 1_000_000_000), action: WorkActionSchema }),
   v.strictObject({ v: V, t: v.literal('social'), action: SocialActionSchema }),
   v.strictObject({ v: V, t: v.literal('life'), action: LifeActionSchema }),
   v.strictObject({ v: V, t: v.literal('office'), action: OfficeActionSchema }),
@@ -1086,6 +1132,8 @@ export interface DmSummary {
   peer: string;
   last: DmMsg;
   unread: number;
+  /** First unread note left at a desk in this private conversation. */
+  deskId?: number;
 }
 /** A chat room only the members listed (and the house staff) can see. */
 export interface Channel {
@@ -1225,6 +1273,8 @@ export interface HouseInfo {
 }
 
 export type SpaceServerMsg =
+  | { v: 1; t: 'work'; req: number; items?: WorkItem[]; events?: WorkEvent[]; error?: string }
+  | { v: 1; t: 'work.changed'; id?: string }
   | { v: 1; t: 'activity.error'; message: string }
   | { v: 1; t: 'social.view'; view: SocialView }
   | { v: 1; t: 'life.view'; view: LifeView }

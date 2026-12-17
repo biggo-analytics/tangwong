@@ -1,5 +1,12 @@
 import { dayKey, MEET_ZONE, mmss, nextDaily, thaiDay } from '@tangwong/meeting';
-import { type OfficeAction, type OfficeBooking, officeOverlap, officePhase, roomZone } from '@tangwong/protocol';
+import {
+  type Member,
+  type OfficeAction,
+  type OfficeBooking,
+  officeOverlap,
+  officePhase,
+  roomZone,
+} from '@tangwong/protocol';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { SFX } from '../art/art.js';
 import type { HouseSession } from '../lib/house';
@@ -8,11 +15,13 @@ import { me, toast } from '../lib/store';
 import { clock, day } from '../lib/util';
 import { useVisibleTick } from '../lib/visible-tick';
 import { ConfirmButton } from './common';
+import { DailyWork } from './DailyWork';
 import { GoogleCalendarSync } from './GoogleCalendarSync';
 import { EndStage, liveStage, Seminar } from './Seminar';
 import '../styles/office-activities.css';
 
 type Props = {
+  members: Member[];
   house: HouseSession;
   tab: string;
   close: () => void;
@@ -158,13 +167,14 @@ function Cowork({ house }: { house: HouseSession }) {
   );
 }
 
-function Help({ house, talk, close }: Props) {
+function Help({ house, talk, close, members }: Props) {
   const [text, set] = useState('');
   const signs = house.office.value.help.filter((h) => h.until > house.serverNow());
   const mine = signs.some((h) => h.uid === house.uid);
   useVisibleTick(signs.length ? 10000 : null);
   return (
     <>
+      <DailyWork house={house} members={members} requests />
       <h3>ขอความช่วยเหลือ</h3>
       <p>ป้ายจะอยู่เหนือหัว 30 นาที เพื่อนกดชวนคุยส่วนตัวได้</p>
       <form
@@ -391,6 +401,7 @@ function Dashboard(props: Props) {
   });
   return (
     <>
+      <DailyWork house={house} members={props.members} />
       <h3>งานที่ได้รับมอบหมาย · {tasks.length}</h3>
       {!tasks.length && <p>ไม่มีงานค้างที่มอบหมายให้คุณ</p>}
       {tasks.map(({ zone, name, item }) => (

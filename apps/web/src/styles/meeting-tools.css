@@ -1,0 +1,35 @@
+.mt-tools {
+  grid-template-columns: minmax(0, 1fr);
+}
+.mt-tools p,
+.mt-tools ol {
+  margin: 5px 0;
+}
+.mt-tools ol {
+  padding-left: 24px;
+}
+.mt-diagram,
+.mt-tools details {
+  background: #17192e;
+  font-size: 13px;
+  border-radius: 9px;
+  padding: 6px 10px;
+  overflow-wrap: anywhere;
+}
+.mt-diagram {
+  max-height: 36%;
+  overflow: auto;
+}
+.mt-diagram summary,
+.mt-tools summary {
+  cursor: pointer;
+  color: #c9cbff;
+}
+.mt-flow {
+  overflow-x: auto;
+  margin: 4px 0;
+}
+.mt-flow svg {
+  display: block;
+  max-width: none;
+}

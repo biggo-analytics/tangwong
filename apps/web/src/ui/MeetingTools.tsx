@@ -1,0 +1,243 @@
+import '../styles/meeting-tools.css';
+import { CHAT_TEXT_MAX } from '@tangwong/meeting';
+import { memo } from 'preact/compat';
+import { useState } from 'preact/hooks';
+import type { HouseSession } from '../lib/house';
+import type { LocalMedia } from '../lib/media';
+import { diagram, MAX_STEPS, recap, shareSteps, steps } from '../lib/meeting-tools';
+import { toast } from '../lib/store';
+import { clock, day } from '../lib/util';
+import { useVisibleTick } from '../lib/visible-tick';
+import { VoiceDraft } from './VoiceDraft';
+
+type Props = { house: HouseSession; media: LocalMedia };
+
+function Flow({ lines }: { lines: string[] }) {
+  // Thai combining marks take no extra horizontal space. Scroll the flow instead of shrinking labels.
+  let x = 0;
+  const nodes = lines.map((line, i) => {
+    const width = Math.max(74, line.replace(/\p{M}/gu, '').length * 13 + 20);
+    const left = x;
+    x += width + 24;
+    return (
+      <g transform={`translate(${left} 0)`}>
+        {i > 0 && <path d="M-21 20h17m-6 -6 6 6-6 6" fill="none" stroke="#a6aafe" stroke-width="2" />}
+        <rect width={width} height="40" rx="9" fill="#e3e5ff" />
+        <text x={width / 2} y="25" text-anchor="middle" fill="#252748" font-size="13">
+          {line}
+        </text>
+      </g>
+    );
+  });
+  return (
+    <div class="mt-flow">
+      <svg width={x - 24} height="40" role="img" aria-label={lines.join(' → ')}>
+        {nodes}
+      </svg>
+    </div>
+  );
+}
+
+/** This is a view of the latest diagram in loaded room chat. The drawing canvas stays independent. */
+export const BoardDiagram = memo(function BoardDiagram({ house }: { house: HouseSession }) {
+  const msgs = house.meetChat.value;
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const msg = msgs[i]!;
+    const lines = diagram(msg.text);
+    if (lines) {
+      return (
+        <details class="mt-diagram" open>
+          <summary>
+            แผนผังจากแชท · {msg.name} · {day(msg.at)} {clock(msg.at)}
+          </summary>
+          <Flow lines={lines} />
+        </details>
+      );
+    }
+  }
+  return null;
+});
+
+function CatchUp({ house }: Pick<Props, 'house'>) {
+  const [mins, setMins] = useState(15);
+  useVisibleTick(30000);
+  const groups = recap(house.meetChat.value, house.serverNow() - mins * 60000);
+  const room = house.viewOf(house.meetAt.value);
+  const open = [...(room?.agenda ?? []), ...(room?.todo ?? [])].filter((item) => !item.done);
+  return (
+    <>
+      <label>
+        ย้อนดูแชทห้องนี้
+        <select value={mins} onChange={(e) => setMins(Number(e.currentTarget.value))}>
+          <option value="15">15 นาที</option>
+          <option value="30">30 นาที</option>
+        </select>
+      </label>
+      <small>จัดกลุ่มจากคำสำคัญใน 40 ข้อความล่าสุด เฉพาะที่แชร์ในแชท</small>
+      {!groups.length && <p>ยังไม่มีข้อความในช่วงนี้</p>}
+      {groups.map(([label, messages]) => (
+        <details open={label !== 'บทสนทนา'}>
+          <summary>
+            {label} · {messages.length}
+          </summary>
+          {messages.map((m) => (
+            <p key={m.id}>
+              <small>
+                {m.name} · {clock(m.at)} · #{m.id}
+              </small>
+              <br />
+              {m.text}
+            </p>
+          ))}
+        </details>
+      ))}
+      {open.length > 0 && (
+        <details open>
+          <summary>วาระและงานที่ยังเปิดอยู่ · {open.length}</summary>
+          {open.map((item) => (
+            <p key={item.id}>
+              {item.who && `${item.who} · `}
+              {item.text}
+            </p>
+          ))}
+        </details>
+      )}
+    </>
+  );
+}
+
+const tools = ['ตามให้ทัน', 'แผนผัง', 'คู่มือ'] as const;
+
+export const MeetingTools = memo(function MeetingTools(props: Props) {
+  return <RoomTools key={props.house.meetAt.value} {...props} />;
+});
+
+function RoomTools({ house, media }: Props) {
+  const [open, toggle] = useState(false);
+  const [mode, choose] = useState(0);
+  const [draft, set] = useState(['', '', '']);
+  const [sent, remember] = useState<{ message: string; after: number }>();
+  const zone = house.meetAt.value;
+  const guide = mode === 2;
+  const text = draft[mode]!;
+  const write = (value: string) => set((prev) => prev.map((s, i) => (i === mode ? value : s)));
+  const lines = steps(text);
+  const message = shareSteps(lines, guide);
+  const marking = guide && /\[\d\d:\d\d\]$/.test(text.trimEnd());
+  const ready = lines.length >= (guide ? 1 : 2) && !marking;
+  const fits = message.length <= CHAT_TEXT_MAX && lines.length <= MAX_STEPS;
+  const shared =
+    sent?.message === message &&
+    house.meetChat.value.some((m) => m.id > sent.after && m.uid === house.uid && m.text === message);
+  const add = (part: string) => {
+    const prefix = text.trimEnd();
+    write(prefix + (prefix ? (marking ? ' ' : '\n') : '') + part);
+    return true;
+  };
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(guide ? lines.map((s, i) => `${i + 1}. ${s}`).join('\n') : lines.join(' → '));
+      toast('คัดลอกแล้ว');
+    } catch {
+      toast('คัดลอกไม่ได้ เลือกข้อความในร่างแล้วคัดลอกเอง');
+    }
+  }
+  const send = () => {
+    if (!ready || !fits || !house.open || house.meetAt.peek() !== zone) return;
+    remember({ message, after: house.meetChat.peek().at(-1)?.id ?? 0 });
+    house.send({ t: 'mt.chat', room: zone, text: message });
+  };
+  return (
+    <>
+      <button type="button" class="btn sm" aria-expanded={open} onClick={() => toggle(!open)}>
+        เครื่องมือประชุม
+      </button>
+      {open && (
+        <section class="su-speech mt-tools" aria-label="เครื่องมือประชุม">
+          <div class="su-acts">
+            {tools.map((label, i) => (
+              <button
+                type="button"
+                class={`btn sm ${mode === i ? 'primary' : ''}`}
+                aria-pressed={mode === i}
+                onClick={() => choose(i)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {mode === 0 ? (
+            <CatchUp house={house} />
+          ) : (
+            <>
+              <small>
+                {guide
+                  ? 'ระหว่างแชร์จอ ปักเวลาแล้วเพิ่มคำอธิบายทีละขั้น ไม่บันทึกภาพ'
+                  : 'พูดว่า “ขอสิทธิ์ จากนั้นทดสอบ แล้วค่อยเปิดใช้” เพื่อร่างแผนผัง'}
+              </small>
+              {guide && media.share.value && (
+                <button
+                  type="button"
+                  class="btn sm"
+                  disabled={marking}
+                  onClick={() => add(`[${clock(house.serverNow())}]`)}
+                >
+                  ปักเวลาขณะสาธิต
+                </button>
+              )}
+              <VoiceDraft
+                key={mode}
+                media={media}
+                insertLabel="เพิ่มขั้นตอนจากเสียง"
+                onInsert={(part) => add(steps(part, true).join('\n') || part)}
+              />
+              <label>
+                ขั้นตอน{tools[mode]} · หนึ่งขั้นต่อบรรทัด
+                <textarea rows={4} value={text} onInput={(e) => write(e.currentTarget.value)} />
+              </label>
+              <div class="su-acts">
+                <button
+                  type="button"
+                  class="btn sm"
+                  disabled={!text.trim()}
+                  onClick={() => write(steps(text, true).join('\n'))}
+                >
+                  แยกคำเชื่อม
+                </button>
+                <button type="button" class="btn sm" disabled={!ready} onClick={copy}>
+                  คัดลอก{tools[mode]}
+                </button>
+              </div>
+              {!ready ? (
+                <small>{guide ? 'เพิ่มคำอธิบายก่อนแชร์' : 'เพิ่มอย่างน้อย 2 ขั้นตอน'}</small>
+              ) : fits ? (
+                guide ? (
+                  <ol>
+                    {lines.map((line) => (
+                      <li>{line}</li>
+                    ))}
+                  </ol>
+                ) : (
+                  <Flow lines={lines} />
+                )
+              ) : (
+                <span role="status">
+                  แชทรองรับ {MAX_STEPS} ขั้นตอนและ {CHAT_TEXT_MAX} ตัวอักษร รวมป้ายและตัวคั่น ลองย่อหรือคัดลอกแทน
+                </span>
+              )}
+              <small>ตรวจข้อมูลก่อนส่ง ผู้เข้าห้องภายหลังจะเห็นในแชทด้วย{guide ? '' : ' แผนผังจะแสดงบนไวท์บอร์ด'}</small>
+              <button
+                type="button"
+                class="btn sm primary"
+                disabled={!ready || !fits || shared || house.status.value !== 'open'}
+                onClick={send}
+              >
+                {shared ? 'แชร์ในแชทแล้ว' : `แชร์${tools[mode]}ในแชทห้อง`}
+              </button>
+            </>
+          )}
+        </section>
+      )}
+    </>
+  );
+}

@@ -292,6 +292,8 @@ import {
   seedGameSpots,
   seedHouseFurniture,
 } from './space-schema';
+import { standupReport } from './standup-report';
+import { postStandup, slackRoute } from './standup-slack';
 import {
   addSpan,
   addUsage,
@@ -306,6 +308,7 @@ import {
   USAGE_FLUSH_MS,
 } from './usage';
 import { wipeStorage } from './wipe';
+import { dailyItems, eraseWork, expireWork, releaseWork, runWork, workDeadline } from './work-store';
 import { DOWN, searchEnabled, searchVideos } from './youtube';
 
 interface Peer extends PeerInfo, SocketCounters {
@@ -617,10 +620,13 @@ interface FixReport {
 export class SpaceDO extends DurableObject<Env> {
   private sql: SqlStorage;
   private readonly hasUntaggedSockets: boolean;
+  private readonly dailySlack?: ReturnType<typeof slackRoute>;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
+    const route = slackRoute(env.SLACK_STANDUP);
+    if (route && ctx.id.equals(env.SPACE.idFromName(route.house))) this.dailySlack = route;
     this.migrate();
     void ctx.blockConcurrencyWhile(async () => {
       await this.autoReplan();
@@ -680,6 +686,7 @@ export class SpaceDO extends DurableObject<Env> {
 
   private migrate() {
     migrateHouse(this.ctx.storage);
+    this.workWake = undefined;
   }
 
   // ---------- membership (RPC from the Worker) ----------
@@ -952,6 +959,8 @@ export class SpaceDO extends DurableObject<Env> {
     } else this.sql.exec('DELETE FROM members WHERE uid = ?', target);
     this.clearJournal(target);
     this.eraseActivities(target);
+    if (this.ctx.storage.transactionSync(() => releaseWork(this.sql, target)))
+      this.broadcast({ v: 1, t: 'work.changed' });
     // someone who left (or was removed) is no longer notified by this house
     this.forgetPush(target, false);
     this.releaseRoomsOf(target);
@@ -987,6 +996,7 @@ export class SpaceDO extends DurableObject<Env> {
     this.ctx.storage.transactionSync(() => {
       eraseHouseHistory(this.sql, uid);
       eraseUsage(this.sql, uid);
+      eraseWork(this.sql, uid);
       this.dropMeta(
         'c',
         this.sql
@@ -1055,6 +1065,8 @@ export class SpaceDO extends DurableObject<Env> {
       const meetPasses = this.meetPasses(Date.now(), zone);
       if (meetPasses.delete(uid)) this.setMeetPasses(meetPasses, zone);
     }
+    this.workWake = undefined;
+    this.broadcast({ v: 1, t: 'work.changed' });
     this.scheduleAlarm();
   }
 
@@ -1207,6 +1219,7 @@ export class SpaceDO extends DurableObject<Env> {
     const done = run(true);
     if (!done.ok) return done;
     this.broadcast({ v: 1, t: 'layout', layout: this.bumpLayout(), by: 0, did: 'prefab' });
+    this.workRoomsChanged();
     this.broadcast({ v: 1, t: 'decor.batch', decor: this.decor(), gone: [] });
     this.broadcast({ v: 1, t: 'desks', desks: this.deskList() });
     for (const [zone, meet] of Object.entries(this.meetsOf(Date.now())))
@@ -1494,6 +1507,7 @@ export class SpaceDO extends DurableObject<Env> {
       this.setKv('replan_last', null);
     });
     this.broadcast({ v: 1, t: 'layout', layout: this.bumpLayout(), by: 0, did: 'room.undo' });
+    this.workRoomsChanged();
     this.broadcast({ v: 1, t: 'decor.batch', decor: this.decor(), gone });
     this.broadcast({ v: 1, t: 'desks', desks: this.deskList() });
     for (const [zone, meet] of Object.entries(this.meetsOf(Date.now())))
@@ -3561,6 +3575,7 @@ export class SpaceDO extends DurableObject<Env> {
       room?: number,
     ) => {
       this.broadcast({ v: 1, t: 'layout', layout: this.bumpLayout(), by: me.sid, did, ...(room ? { room } : {}) });
+      if (did === 'room.del' || did === 'room.undo') this.workRoomsChanged();
       // a meeting room that has just come (or come back) gets its state to everyone, so its card works at once
       if (did === 'prefab' || did === 'room.undo') {
         const views = this.meetsOf(Date.now());
@@ -4330,6 +4345,8 @@ export class SpaceDO extends DurableObject<Env> {
     if (socialWake) times.push(Math.max(now + 1, Number(socialWake)));
     const expiry = auditDeadline(this.sql);
     if (expiry !== null) times.push(expiry);
+    const work = this.nextWorkWake();
+    if (work !== null) times.push(work);
     const dg = dgDeadline(this.dg());
     if (dg !== null) times.push(dg);
     const pushing = this.pushWanted();
@@ -4700,6 +4717,7 @@ export class SpaceDO extends DurableObject<Env> {
   override async alarm(): Promise<void> {
     const now = Date.now();
     expireAudit(this.sql, now);
+    this.expireWorkDue(now);
     const wake = this.kv('activities:next');
     if (wake && Number(wake) <= now) this.saveActivity('social', tickSocial(this.activityState('social'), now), now);
     this.musicCheckpoint(now);
@@ -4804,6 +4822,60 @@ export class SpaceDO extends DurableObject<Env> {
     }
   }
 
+  // ---------- confirmed daily work ----------
+  // Deadlines only change when tasks close, reopen or disappear. Other wakeups and joins reuse this value.
+  private workWake?: number | null;
+
+  private nextWorkWake() {
+    if (this.workWake === undefined) this.workWake = workDeadline(this.sql);
+    return this.workWake;
+  }
+
+  private expireWorkDue(now: number) {
+    const wake = this.nextWorkWake();
+    if (wake === null || wake > now) return;
+    this.workWake = undefined;
+    if (expireWork(this.sql, now)) this.broadcast({ v: 1, t: 'work.changed' });
+  }
+
+  private workRoomsChanged() {
+    this.workWake = undefined;
+    if (!this.sql.exec('SELECT 1 FROM work_items LIMIT 1').toArray().length) return;
+    this.broadcast({ v: 1, t: 'work.changed' });
+    this.scheduleAlarm();
+  }
+
+  private workMessage(ws: WebSocket, me: Peer, m: Extract<SpaceClientMsg, { t: 'work' }>, now: number) {
+    const { req, action } = m;
+    const member = this.memberRow(me.uid);
+    if (!member || member.banned) return this.send(ws, { v: 1, t: 'work', req, error: 'สมาชิกเท่านั้นที่ดูงานได้' });
+    this.expireWorkDue(now);
+    const target = 'target' in action && action.target ? this.memberRow(action.target) : undefined;
+    const run = () =>
+      runWork(this.sql, action, {
+        now,
+        by: { uid: member.uid, name: member.name },
+        target: target && !target.banned ? { uid: target.uid, name: target.name } : undefined,
+        zone: me.zone,
+        builtIn: this.mapVer() === 'v1',
+        board: action.kind === 'remove' && this.memberPerms(member).has('board'),
+      });
+    if (action.kind === 'list' || action.kind === 'find' || action.kind === 'get' || action.kind === 'history')
+      return this.send(ws, { v: 1, t: 'work', req, ...run() });
+    const result = this.ctx.storage.transactionSync(run);
+    this.send(ws, { v: 1, t: 'work', req, ...result });
+    if (result.error) return;
+    this.broadcast({ v: 1, t: 'work.changed', id: action.id });
+    if (
+      (action.kind === 'report' && action.status === 'done') ||
+      action.kind === 'reopen' ||
+      action.kind === 'remove'
+    ) {
+      this.workWake = undefined;
+      this.scheduleAlarm();
+    }
+  }
+
   // ---------- meeting room ----------
   // The built-in meeting room (zone "meet") and every built room marked as a meeting room (zone rm<id>, rooms.meet = 1)
   // work the same and are independent of each other: each keeps its own state, whiteboard, chat, lock, knocks and passes.
@@ -4880,8 +4952,31 @@ export class SpaceDO extends DurableObject<Env> {
   /** Every meeting room's view, for people who connect (the built-in room's is `meet` of the welcome). */
   private meetsOf(now: number): Record<string, MeetView> {
     const out: Record<string, MeetView> = {};
-    for (const z of this.meetZones()) if (z !== MEET_ZONE) out[z] = meetView(this.meet(z), now);
+    for (const z of this.meetZones()) if (z !== MEET_ZONE) out[z] = this.roomView(z, this.meet(z), now);
     return out;
+  }
+
+  private roomView(zone: string, state: MeetState, now: number) {
+    const view = meetView(state, now);
+    if (this.dailySlack?.room === zone) view.slackDaily = true;
+    return view;
+  }
+
+  private publishMeet(zone: string, state: MeetState) {
+    const meet = this.roomView(zone, state, Date.now());
+    this.broadcast(zone === MEET_ZONE ? { v: 1, t: 'mt', meet } : { v: 1, t: 'mt.room', zone, meet });
+  }
+
+  private async deliverDaily(zone: string, id: number, report: string) {
+    const sent = await postStandup(this.dailySlack!, report);
+    // The room may have been erased or changed while Slack replied. Never write the old state back.
+    const current = this.meet(zone);
+    const round = current.history.find((h) => h.id === id && h.slack === 'sending');
+    if (!round) return;
+    round.slack = sent ? 'sent' : 'failed';
+    this.setKv(this.meetKey('meet', zone), JSON.stringify(current));
+    // Soft-deleted rooms retain the receipt for undo, but their data must stay hidden.
+    if (this.isMeetZone(zone)) this.publishMeet(zone, current);
   }
 
   /** Run one meeting action; when the state changes, save it and show it to the whole house. */
@@ -4895,10 +4990,18 @@ export class SpaceDO extends DurableObject<Env> {
     const r = meetApply(s, action, { now: Date.now(), rng: cryptoRng(), ...who });
     if (!r.ok) return r.code;
     if (r.state !== s) {
+      // Only a real transition out of a running standup, including the last next/skip.
+      // Starting a new round over an abandoned one must not publish the stale round.
+      const round =
+        publish && this.dailySlack?.room === zone && s.standup && !r.state.standup ? r.state.history[0] : undefined;
+      if (round) round.slack = 'sending';
       this.setKv(this.meetKey('meet', zone), JSON.stringify(r.state));
       if (!publish) return null;
-      const view = meetView(r.state, Date.now());
-      this.broadcast(zone === MEET_ZONE ? { v: 1, t: 'mt', meet: view } : { v: 1, t: 'mt.room', zone, meet: view });
+      this.publishMeet(zone, r.state);
+      if (round) {
+        const report = standupReport(round, r.state.updates, dailyItems(this.sql, zone, round.day));
+        this.ctx.waitUntil(this.deliverDaily(zone, round.id, report));
+      }
       // a new daily standup time moves the push alarm
       if (action.t === 'config') this.scheduleAlarm();
     }
@@ -5069,6 +5172,7 @@ export class SpaceDO extends DurableObject<Env> {
         return;
       }
       case 'mt.wb.sync':
+        if (!inRoom) return fail('not_in_room');
         return this.send(ws, this.zoned({ v: 1, t: 'mt.strokes', strokes: this.meetStrokes(zone) }, zone));
       case 'mt.chat.sync':
         if (!inRoom) return fail('not_in_room');
@@ -5384,7 +5488,7 @@ export class SpaceDO extends DurableObject<Env> {
       tables: this.tableList(),
       dg: dgView(this.dg(), uid),
       dgStrokes: this.dgStrokes(),
-      meet: meetView(this.meet(), Date.now()),
+      meet: this.roomView(MEET_ZONE, this.meet(), Date.now()),
       ...(this.meetRoomIds().length ? { meets: this.meetsOf(Date.now()) } : {}),
       groups: this.shownGroups(),
       music: { st: this.music(), now: Date.now() },
@@ -5413,8 +5517,9 @@ export class SpaceDO extends DurableObject<Env> {
     return rows.map((r) => {
       const peer = r.a === uid ? r.b : r.a;
       const unread = this.sql
-        .exec<{ n: number }>(
-          `SELECT COUNT(*) AS n FROM dm WHERE a = ? AND b = ? AND uid = ? AND ${MAIN}
+        .exec<{ n: number; deskId: number | null }>(
+          `SELECT COUNT(*) AS n, MIN(CASE WHEN text LIKE '📌 ฝากที่โต๊ะ%' THEN id END) AS deskId
+           FROM dm WHERE a = ? AND b = ? AND uid = ? AND ${MAIN}
            AND id > COALESCE((SELECT upto FROM dm_read WHERE uid = ? AND peer = ?), 0)`,
           r.a,
           r.b,
@@ -5422,8 +5527,8 @@ export class SpaceDO extends DurableObject<Env> {
           uid,
           peer,
         )
-        .one().n;
-      return { peer, last: toDm(r), unread };
+        .one();
+      return { peer, last: toDm(r), unread: unread.n, ...(unread.deskId ? { deskId: unread.deskId } : {}) };
     });
   }
 
@@ -6861,6 +6966,7 @@ export class SpaceDO extends DurableObject<Env> {
     if (bigSfu && m.t !== 'sfu') return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
     if (m.t === 'sfu') return this.sfu.handle(ws, m);
     if (m.t === 'net') return this.netReport(ws, me, m, now);
+    if (m.t === 'work') return this.workMessage(ws, me, m, now);
     this.feature(me.uid, FEATURES[m.t] ?? (isLayoutMsg(m) ? 'build' : undefined), now);
     if (isMeetMsg(m)) return this.meetMessage(ws, me, m);
     if (isLayoutMsg(m)) return this.layoutMessage(ws, me, m, now);

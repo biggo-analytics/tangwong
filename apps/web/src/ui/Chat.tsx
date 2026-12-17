@@ -15,6 +15,7 @@ import { FilesLinks, SearchPane, SearchResults, useSearch } from './ChatFind';
 import { ActivityPane, ThreadsPane } from './ChatOverview';
 import { followLatestOnResize, Md, ThreadPanel, ThreadSum } from './ChatThread';
 import { Icon, Portrait } from './common';
+import { DeskWork, deskBody } from './DeskNote';
 import { FileCard, FilesPane } from './Files';
 
 /** Make or change a chat room: its name and who may see it (staff always can). */
@@ -873,8 +874,9 @@ export function ChatPanel({
               gallery={imagesOf(house.id, peers, (p) => (p.uid === self.uid ? 'คุณ' : (p.name ?? nameOf(p.uid))))}
             />
           ) : (
-            <Md text={m.text} names={nameOf} self={self.uid} onLink={followLink} />
+            <Md text={isDmView ? deskBody(m.text) : m.text} names={nameOf} self={self.uid} onLink={followLink} />
           )}
+          {isDmView && m.text.startsWith('📌 ฝากที่โต๊ะ') && <DeskWork house={house} text={m.text} />}
           {real && (
             <ReactionBar
               rx={m.rx}

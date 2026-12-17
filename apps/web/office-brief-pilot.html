@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ตั้งวง · วันนี้ทีมทำอะไร</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./src/styles/office-brief-pilot.css">
+  <script defer src="./scripts/office-brief-pilot.js"></script>
+</head>
+<body>
+  <header><b><i></i> ตั้งวง <span> / ออฟฟิศ</span></b><span>ต้นแบบ · ข้อมูลสมมติ</span><button id="reset" type="button">เริ่มใหม่</button></header>
+  <main>
+    <section class="title"><div><small>พฤหัสบดี 17 ธันวาคม 2569 · เวลาไทย</small><h1>วันนี้ทีมทำอะไร</h1></div>
+      <nav aria-label="ช่วงเวลา"><button type="button" id="am" aria-pressed="true">09:15 รอบเช้า</button><button type="button" id="pm" aria-pressed="false">17:00 รอบเย็น</button></nav>
+    </section>
+    <div class="banner">
+      <div><b id="headline"></b><p id="hint"></p></div>
+      <button type="button" class="primary" id="next"></button>
+    </div>
+    <div class="board">
+      <div>
+        <div class="line"><h2>งานที่ทีมยืนยัน</h2><label>จัดตาม <select id="group"><option value="topic">หัวข้อ</option><option value="owner">ผู้รับผิดชอบ</option><option value="status">สถานะ</option></select></label></div>
+        <div id="tasks"></div>
+      </div>
+      <aside aria-live="polite">
+        <small id="code"></small><h2 id="task">รายละเอียดงาน</h2>
+        <p id="owner"></p>
+        <div class="history" id="events"></div>
+        <div id="actions"></div>
+        <details><summary>ดูที่มาของงาน · เฉพาะผู้ร่วมประชุม</summary><p id="source"></p><small>ตัวอย่างมุมมองผู้มีสิทธิ์ · ในระบบจริงตรวจสิทธิ์ก่อนส่งข้อมูล</small></details>
+      </aside>
+    </div>
+    <section class="ask">
+      <h2>ถามจากสิ่งที่ทีมแชร์</h2>
+      <div id="questions">
+        <button type="button" id="impact">ถ้ามีเวลา 15 นาที ช่วยเรื่องอะไรดี</button>
+        <button type="button" id="decision">ทำไมยังไม่เปิดใช้ระบบสมาชิก</button>
+        <button type="button" id="whatif">ถ้า iOS ช้าไปหนึ่งวัน ใครได้รับผลกระทบ</button>
+        <button type="button" id="tomorrow">พรุ่งนี้ควรเริ่มถามเรื่องอะไร</button>
+      </div>
+      <p id="answer" role="status">ลองเลือกคำถาม ระบบจะแสดงคำตอบตัวอย่างตามสถานะงานในรอบนี้</p>
+    </section>
+    <section class="topics">
+      <h2>เรื่องที่กำลังคุยกัน</h2>
+      <p>เจ้าของห้องแชร์เฉพาะหัวข้อและข้อสรุปให้ทั้งออฟฟิศ</p>
+      <div class="topicgrid">
+        <article><small>ห้องทดสอบ · ระบบสมาชิก</small><h3>เปิดใช้ปุ่มเข้าสู่ระบบได้เมื่อไร</h3><p id="release"></p><button type="button" id="related">ดูงานที่เกี่ยวข้อง ↗</button></article>
+        <article><small>ห้องออกแบบ · รายงาน</small><h3>ยอดวันหยุดนับรวมด้วยไหม</h3><p id="holiday"></p><button type="button" id="why">ดูงานตรวจยอด ↗</button></article>
+      </div>
+    </section>
+    <footer>กดชื่อเรื่องเพื่อดูประวัติ · ทุกการเปลี่ยนแปลงอยู่ในหน้านี้เท่านั้น · ไม่มีการเปิดไมค์หรือส่งข้อความจริง</footer>
+  </main>
+</body>
+</html>

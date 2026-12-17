@@ -25,7 +25,8 @@ const type = (selector: string, value: string) =>
   });
 const unmount = () => act(() => render(null, host));
 const controls = () => ({ house, members: [], onMode: vi.fn(), onTab: vi.fn(), onLock: vi.fn(), onLeave: vi.fn() });
-const hud = (tab: MeetTab) => act(() => render(<MeetingHud {...controls()} tab={tab} onBoard={vi.fn()} />, host));
+const hud = (tab: MeetTab) =>
+  act(() => render(<MeetingHud {...controls()} media={new LocalMedia()} tab={tab} onBoard={vi.fn()} />, host));
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -184,6 +185,11 @@ it('shows reactions briefly, syncs the whiteboard on entry and detaches both lis
     expect(host.querySelector('.vreact')).toBeNull();
     click('ไวท์บอร์ด');
     expect(house.send).toHaveBeenCalledWith({ t: 'mt.wb.sync' });
+    vi.mocked(house.send).mockClear();
+    act(() => {
+      house.sid.value++;
+    });
+    expect(house.send).toHaveBeenCalledExactlyOnceWith({ t: 'mt.wb.sync' });
     expect(house.onMeetStroke).toBeDefined();
     click('วิดีโอ');
     expect(house.onMeetStroke).toBeUndefined();

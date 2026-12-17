@@ -1,8 +1,10 @@
 /// <reference types="vitest/config" />
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, normalizePath, type Plugin } from 'vite';
 // @ts-expect-error plain ESM helper without types
 import { compactCatalogs } from './scripts/catalogs.mjs';
 // @ts-expect-error plain ESM helper without types
@@ -101,14 +103,80 @@ function pwa(): Plugin {
   };
 }
 
+// Keep the package's module worker URL intact in dev. Only the worklet needs the internal
+// resampler export. Pin the package and check the actual processor in the browser tests.
+const speechDist = path.dirname(createRequire(import.meta.url).resolve('@paxalabs/poopeyasr'));
+// PoopeyASR 0.2.0 embeds its CPU backend as base64. Keep the exact binary but only
+// download it when the worker chooses the CPU, including fallback after WebGPU loss.
+const kernelHash = '1e7053f7df4b14525842c7f148ecb4b6d30aadc15141297e6f655e54240b027f';
+const kernelFile = `assets/speech-${kernelHash.slice(0, 16)}.wasm`;
+function speechKernel(): Plugin {
+  const cpu = normalizePath(path.join(speechDist, 'cpu.js'));
+  return {
+    name: 'tangwong-speech-kernel',
+    apply: 'build',
+    enforce: 'pre',
+    transform(code, id) {
+      if (id !== cpu) return;
+      const file = path.join(speechDist, 'kernels.js');
+      this.addWatchFile(file);
+      const blob = /export const KERNELS = "([A-Za-z0-9+/=]+)";/.exec(fs.readFileSync(file, 'utf8'))?.[1];
+      const source = Buffer.from(blob ?? '', 'base64');
+      const load = 'import { KERNELS } from "./kernels.js";';
+      const decode = 'const bytes = Uint8Array.from(atob(KERNELS), (c) => c.charCodeAt(0));';
+      if (
+        JSON.parse(fs.readFileSync(path.join(speechDist, '..', 'package.json'), 'utf8')).version !== '0.2.0' ||
+        createHash('sha256').update(source).digest('hex') !== kernelHash ||
+        !code.includes(load) ||
+        !code.includes(decode)
+      )
+        this.error('Review the PoopeyASR CPU loader and kernel before updating the pinned SDK.');
+      this.emitFile({ type: 'asset', fileName: kernelFile, source });
+      return code.replace(load, '').replace(
+        decode,
+        `
+        const response = await fetch("/${kernelFile}");
+        if (!response.ok) throw new Error("Could not load speech kernels");
+        const bytes = await response.arrayBuffer();`,
+      );
+    },
+  };
+}
+
+function speechNotices(): Plugin {
+  return {
+    name: 'tangwong-speech-notices',
+    apply: 'build',
+    generateBundle() {
+      for (const file of ['LICENSE', 'NOTICE']) {
+        this.emitFile({
+          type: 'asset',
+          fileName: `licenses/poopeyasr/${file}.txt`,
+          source:
+            fs.readFileSync(path.join(speechDist, '..', file), 'utf8') +
+            (file === 'NOTICE'
+              ? '\nTangWong modified the CPU loader to fetch the unmodified WebAssembly kernels as a separate asset.\n'
+              : ''),
+        });
+      }
+    },
+    writeBundle(_, bundle) {
+      if (!bundle[kernelFile]) this.error('Missing standalone PoopeyASR kernel.');
+    },
+  };
+}
+
 export default defineConfig({
+  worker: { plugins: () => [speechKernel()] },
+  optimizeDeps: { exclude: ['@paxalabs/poopeyasr'] },
+  resolve: { alias: { 'poopeyasr-resampler': path.join(speechDist, 'microphone.js') } },
   oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
   build: { target: 'es2022', sourcemap: false, assetsInlineLimit: 0, chunkSizeWarningLimit: 400 },
   server: {
     port: 5173,
     proxy: { '/api': { target: 'http://127.0.0.1:8787', ws: true } },
   },
-  plugins: [compactCatalogs(), noPilotFilesInBuild(), pwa(), devIcons(), devPilotFiles()],
+  plugins: [speechNotices(), compactCatalogs(), noPilotFilesInBuild(), pwa(), devIcons(), devPilotFiles()],
   test: {
     environment: 'happy-dom',
     include: ['test/**/*.test.{ts,tsx}'],

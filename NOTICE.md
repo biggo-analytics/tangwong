@@ -28,3 +28,10 @@ images at the same paths, or your own licence for the LimeZu packs (see [`docs/a
 The JavaScript dependencies keep their own licences, as listed in each package under `node_modules`
 (`pnpm licenses list`). The code shipped to browsers and to the Worker uses Preact, @preact/signals, Hono and Valibot,
 all under the MIT License.
+
+## Optional standup transcription
+
+[Paxa PoopeyASR by Paxa Labs](https://paxalabs.com/models/paxa-poopeyasr), © 2026 Paxa Labs.
+The recognizer and resampler are distributed under [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+The browser downloads the original, unmodified int8 weights from Paxa Labs under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).

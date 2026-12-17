@@ -59,7 +59,7 @@ const controls = { enter: vi.fn(), talk: vi.fn(), close: vi.fn() };
 let house: HouseSession;
 let media: LocalMedia;
 const pane = (tab: string, zone = 'yard') =>
-  act(() => render(<OfficeActivities house={house} {...controls} tab={tab} zone={zone} />, host));
+  act(() => render(<OfficeActivities members={[]} house={house} {...controls} tab={tab} zone={zone} />, host));
 const status = (zone = 'yard') =>
   act(() => render(<OfficeStatus house={house} zone={zone} media={media} open={controls.close} />, host));
 const type = (selector: string, value: string) =>

@@ -481,6 +481,17 @@ export class HouseSession {
     map?: MapVersion,
   ) {
     this.map.value = mapOf(map);
+    // Drop room-only data before the new room's chat and drawing history arrive.
+    // The room signal lives for this session and forMyMeeting ignores late frames.
+    this.meetAt.subscribe(() => this.clearMeetingContent());
+  }
+
+  clearMeetingContent() {
+    this.meetChat.value = [];
+    this.meetChatMore.value = false;
+    this.meetUnread.value = 0;
+    this.meetStrokes = [];
+    this.onMeetStroke?.(null);
   }
 
   private waitingTab = false;
@@ -569,12 +580,12 @@ export class HouseSession {
   }
 
   private readonly asks = new Map<number, (m: unknown) => void>();
+  /** A closed daily work panel pays no fetch or state cost for invalidations. */
+  readonly workChanges = new Set<(id?: string) => void>();
   private askId = 0;
-  /** Ask the server something that has a numbered answer (files and links, search). */
-  ask<T extends 'items' | 'search'>(
-    msg: T extends 'items'
-      ? Omit<Extract<OutMsg, { t: 'items' }>, 'req'>
-      : Omit<Extract<OutMsg, { t: 'search' }>, 'req'>,
+  /** Ask the server something that has a numbered answer. */
+  ask<T extends 'items' | 'search' | 'work'>(
+    msg: Omit<Extract<OutMsg, { t: T }>, 'req'>,
   ): Promise<Extract<SpaceServerMsg, { t: T }> | null> {
     return new Promise((resolve) => {
       if (!this.open) return resolve(null);
@@ -770,7 +781,7 @@ export class HouseSession {
     }
     const peer = key.slice(3);
     if (this.dms.value.some((d) => d.peer === peer && d.unread > 0)) {
-      this.dms.value = this.dms.value.map((d) => (d.peer === peer ? { ...d, unread: 0 } : d));
+      this.dms.value = this.dms.value.map((d) => (d.peer === peer ? { peer, last: d.last, unread: 0 } : d));
       this.send({ t: 'dm.read', with: peer });
     }
   }
@@ -1076,6 +1087,10 @@ export class HouseSession {
         return;
       case 'hist':
         return this.gotHist(m);
+      case 'work.changed':
+        for (const listener of this.workChanges) listener(m.id);
+        return;
+      case 'work':
       case 'items':
       case 'search':
         this.asks.get(m.req)?.(m);
@@ -1114,6 +1129,8 @@ export class HouseSession {
           return Object.keys(m.rx).length ? { ...rest, rx: m.rx } : rest;
         });
       case 'msg.gone':
+        if (m.dm && this.dms.value.some((d) => d.deskId === m.id))
+          this.dms.value = this.dms.value.map((d) => (d.deskId === m.id ? { ...d, deskId: undefined } : d));
         return this.patchMsg(m.ch, m.dm, m.id, null);
       case 'thr':
         this.threadStore.value = {
@@ -1155,8 +1172,9 @@ export class HouseSession {
           this.dmChat.value = { ...this.dmChat.value, [peer]: [...known, m.msg].slice(-MAX_LOADED) };
         const before = this.dms.value.find((d) => d.peer === peer);
         const unread = mine || seen ? (before?.unread ?? 0) : (before?.unread ?? 0) + 1;
+        const deskId = before?.deskId ?? (!mine && m.msg.text.startsWith('📌 ฝากที่โต๊ะ') ? m.msg.id : undefined);
         this.dms.value = [
-          { peer, last: m.msg, unread: seen ? 0 : unread },
+          { peer, last: m.msg, unread: seen ? 0 : unread, ...(!seen && deskId ? { deskId } : {}) },
           ...this.dms.value.filter((d) => d.peer !== peer),
         ];
         if (seen && !mine) this.send({ t: 'dm.read', with: peer });

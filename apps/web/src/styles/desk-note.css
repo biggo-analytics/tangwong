@@ -1,0 +1,15 @@
+.desk-note {
+  --m-line: var(--line);
+  --m-panel-2: var(--card);
+  --m-ink-2: var(--ink-2);
+}
+.desk-note select {
+  max-width: 100%;
+}
+.desk-note textarea {
+  width: 100%;
+  resize: vertical;
+}
+.desk-note .su-speech a {
+  color: var(--accent);
+}

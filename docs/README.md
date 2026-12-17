@@ -8,6 +8,7 @@
 
 - [ติดตั้งเว็บแอปบน Mac และ iPhone และทดสอบต้นแบบใน Xcode](../apps/apple/README.md) (ไทย)
 - **ภาพรวมของตั้งวง (Overview)**: [English](../README.md) · [ไทย](../README.th.md) ตั้งวงคืออะไร มีฟีเจอร์อะไร และเริ่มใช้งานอย่างไร
+- **คู่มือสแตนด์อัปและติดตามงาน (Standup and work tracking guide)** [ไทย](design/office-brief.md) · [English](design/office-brief.en.md) ถอดเสียง สรุปงาน ขอคนช่วย และส่งต่องาน · [ต้นแบบแยกที่ใช้ข้อมูลสมมติ](../apps/web/office-brief-pilot.html)
 - **นโยบายความเป็นส่วนตัว (Privacy notice)**: หน้า `/privacy` ในแอป (โค้ดอยู่ที่ `apps/web/src/ui/Privacy.tsx`) ข้อมูลที่เก็บ ระยะเวลาเก็บ และวิธีลบข้อมูลของตัวเอง
 - **การขอความช่วยเหลือ (Support)**: [`SUPPORT.md`](../SUPPORT.md) (ไทยและอังกฤษในไฟล์เดียว) ช่องทางถามคำถามและแจ้งปัญหา
 - **กติกาเกมที่ใช้ในตั้งวง (Game rules)**: [ป๊อกเด้ง](design/games/pokdeng.md), [ดัมมี่](design/games/dummy.md) และ [หมากรุกไทย](design/games/makruk.md) (ไทย) กติกาที่ค้นคว้าและเลือกใช้ พร้อมแหล่งอ้างอิง

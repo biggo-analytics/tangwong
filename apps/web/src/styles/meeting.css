@@ -516,6 +516,29 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+.su-speech {
+  display: grid;
+  gap: 7px;
+  border: 1px solid var(--m-line);
+  border-radius: 12px;
+  padding: 10px;
+  font-size: 13px;
+  background: var(--m-panel-2);
+}
+.su-speech .su-acts {
+  align-items: center;
+}
+.su-speech small {
+  font-size: 12px;
+  color: var(--m-ink-2);
+}
+.su-speech a {
+  color: #c9cbff;
+}
+.su-speech textarea {
+  min-width: 0;
+  line-height: 1.5;
+}
 .su-mine {
   align-self: flex-start;
 }

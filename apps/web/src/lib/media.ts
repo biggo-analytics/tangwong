@@ -33,6 +33,13 @@ const MIC_MUTED_LOOKS = 2;
 /** Waits between tries to get a lost mic back: it may take a moment for the other app or the headset to let go. */
 export const MIC_RETRY_MS = [1000, 2000, 4000, 8000, 15000] as const;
 
+/** Other local audio tools can tap the meter without making a second reader for the same track. */
+export interface MicInput {
+  track: MediaStreamTrack;
+  context: AudioContext;
+  source: MediaStreamAudioSourceNode;
+}
+
 type NetworkHint = EventTarget & { saveData?: boolean; effectiveType?: string };
 
 /** Prefer readable screen text to high frame rates. Keep speech at the browser's native rate. */
@@ -76,6 +83,7 @@ export class LocalMedia {
   micTrack: MediaStreamTrack | null = null;
   /** The microphone capture itself (meter, talking, gate). */
   rawTrack: MediaStreamTrack | null = null;
+  readonly micInput = signal<MicInput | null>(null);
   camTrack: MediaStreamTrack | null = null;
   screenTrack: MediaStreamTrack | null = null;
   onTracks?: () => void;
@@ -584,6 +592,7 @@ export class LocalMedia {
         this.level.value = this.rawTrack?.enabled ? Math.min(1, peak / 64) : 0;
       }, 120);
       this.meter = { timer, src };
+      if (this.rawTrack) this.micInput.value = { track: this.rawTrack, context: ctx, source: src };
     } catch {
       // metering is optional
     }
@@ -591,6 +600,7 @@ export class LocalMedia {
 
   private stopMeter() {
     if (!this.meter) return;
+    this.micInput.value = null;
     clearInterval(this.meter.timer);
     this.meter.src.disconnect();
     this.meter = null;

@@ -141,6 +141,7 @@ export function DeskCard(props: {
   members: Member[];
   staff: boolean;
   myUid: string;
+  onNote?: (to: { uid: string; name: string }) => void;
   onClose: () => void;
 }) {
   const { house, chair, staff, myUid } = props;
@@ -265,6 +266,19 @@ export function DeskCard(props: {
             <button type="button" class={`btn block ${canSit ? 'primary' : ''}`} disabled={!canSit} onClick={sit}>
               <Icon name="desk" />
               นั่งทำงาน
+            </button>
+          )}
+          {owner && !mine && props.onNote && (
+            <button
+              type="button"
+              class="btn block"
+              onClick={() => {
+                props.onNote?.({ uid: owner, name: desk?.ownerName ?? 'เจ้าของโต๊ะ' });
+                props.onClose();
+              }}
+            >
+              <Icon name="chat" />
+              ฝากข้อความที่โต๊ะ
             </button>
           )}
           {!owner && !inPrivate && (
