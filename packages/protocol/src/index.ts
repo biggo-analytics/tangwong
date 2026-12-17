@@ -89,6 +89,12 @@ export const STALE_MS = 90_000;
 /** The id a browser tab puts on the house socket URL (`?tab=`), so a reconnect of the same tab replaces its ghost. */
 export const TAB_ID_RE = /^[A-Za-z0-9_-]{8,40}$/;
 
+/** Most characters of a note on a desk. */
+export const DESK_NOTE_MAX = 200;
+/** Public notes on one desk; private notes on one desk per person; all of one person's notes in the house. */
+export const DESK_NOTES_PUBLIC = 5;
+export const DESK_NOTES_PRIVATE = 5;
+export const DESK_NOTES_PER_PERSON = 30;
 const V = v.literal(PROTOCOL_VERSION);
 const intIn = (min: number, max: number) => v.pipe(v.number(), v.integer(), v.minValue(min), v.maxValue(max));
 const shortText = (max: number) =>
@@ -577,6 +583,19 @@ export const SpaceClientSchema = v.variant('t', [
     /** release / transfer by the owner: also delete the small things on the desk top (otherwise they stay). */
     wipe: v.optional(v.boolean()),
   }),
+  /**
+   * Stick a note on the desk whose office chair is placed furniture `chair` (it must have an owner). `priv`: only the
+   * writer sees it (it is never sent to anyone else); otherwise everybody does.
+   */
+  v.object({
+    v: V,
+    t: v.literal('desknote.add'),
+    chair: intIn(1, Number.MAX_SAFE_INTEGER),
+    text: shortText(DESK_NOTE_MAX),
+    priv: v.optional(v.boolean()),
+  }),
+  /** Take a note down: its writer, or (a public one) the owner of the desk. */
+  v.object({ v: V, t: v.literal('desknote.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
   /** Knock on a locked private room. */
   v.object({ v: V, t: v.literal('room.knock'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
   /** The owner answers a knock from session `sid`: let them in (5 minutes) or "ไว้ก่อน". */
@@ -1169,6 +1188,16 @@ export interface Desk {
   /** A desk in a private room that has an owner: the room's owner is its owner, with no claim (and no quota). */
   room?: true;
 }
+/** A note stuck on a desk (`chair` = the desk's office chair id). `priv`: only its writer sees it. */
+export interface DeskNote {
+  id: number;
+  chair: number;
+  uid: string;
+  name: string;
+  text: string;
+  priv?: true;
+  at: number;
+}
 /** Is this catalog item an office chair, that is a desk seat? */
 export const isDeskItem = (item: string) => item.startsWith('office-chair');
 /** A sitter who went offline stands up (the desk is free again) after this long. */
@@ -1239,6 +1268,8 @@ export type SpaceServerMsg =
       map?: MapVersion;
       /** Desks with an owner or a sitter (older servers leave it out). */
       desks?: Desk[];
+      /** The notes on desks that this person may see: every public one and their own private ones (older servers leave it out). */
+      deskNotes?: DeskNote[];
       notes: Note[];
       events: HouseEvent[];
       strokes: Stroke[];
@@ -1384,6 +1415,10 @@ export type SpaceServerMsg =
     }
   /** Desks that have an owner or someone sitting: the whole list again whenever it changes. */
   | { v: 1; t: 'desks'; desks: Desk[] }
+  /** A note was stuck on a desk (a private one goes only to its writer's tabs). */
+  | { v: 1; t: 'desknote'; note: DeskNote }
+  /** Notes were taken down, by id (a private one is told only to its writer's tabs). */
+  | { v: 1; t: 'desknote.del'; ids: number[] }
   /** My own desk seat: its chair id (0 when I stand up); `out` names the owner who took it back from me. */
   | { v: 1; t: 'desk.me'; id: number; out?: string }
   /** A desk was given to me, or is offered to me (`offer`: answer accept or decline), by `by`. */
