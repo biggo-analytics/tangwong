@@ -212,7 +212,7 @@ According to the code:
 - **House content**: house, room and thread chat; private messages between two members; reactions, pins, saved
   messages and read markers; links found in messages; notes (latest 60); whiteboard strokes (latest 800); meeting room
   data (stand-up updates, summaries, agenda, tasks, meeting chat and the meeting whiteboard); events and replies
-  (deleted 7 days after the event); the music queue with who added each song; the house layout and decor. Chat and
+  (deleted 7 days after the event); the music queue with who added each song; notes stuck on desks (up to 200 characters each, with the writer's name and time; public ones are shown to the house, private ones only to their writer and never sent to anyone else; deleted with the desk, when the desk is released, or by the writer); the house layout and decor. Chat and
   private messages are not deleted by age: they stay until the author erases their data, the room is deleted, or the
   house is deleted.
 - **Chips**: the ledger, loans, round results (latest 200 per table) and daily summaries (60 days).
@@ -256,7 +256,7 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 - The `/privacy` page gives the notice required by section 23. The contact for data requests is set with the secret
   `PRIVACY_CONTACT`.
 - A member can leave and erase their data in a house ("ออกและลบข้อมูลของฉัน", `POST /api/houses/:id/forget-me`). This
-  deletes their chat, private messages (both sides), reactions, saved items, notes, events and replies, meeting chat,
+  deletes their chat, private messages (both sides), reactions, saved items, notes, notes stuck on desks, events and replies, meeting chat,
   files, house journal, displayed badge, league statistics, data at game tables, push subscriptions and pending notifications. Furniture and songs
   they added stay but no longer name them. An owner must hand over or delete the house first.
 - A person can delete their account (`POST /api/me/delete`), which deletes every linked sign-in and the saved profile
@@ -423,7 +423,7 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 
 - **โปรไฟล์**: ชื่อที่แสดง หน้าตาตัวละคร และรหัสผู้ใช้แบบสุ่ม ในคุกกี้ และในรายชื่อสมาชิกของทุกบ้านที่เข้าร่วม
 - **สมุดประจำบ้าน** SpaceDO เก็บจำนวนวันและวันล่าสุดตามเวลาไทยที่สมาชิกแต่ละคนร่วมกิจกรรม ฝากโน้ต เพิ่มเพลง เล่นกับเพื่อน และได้รับคำขอบคุณ รวมถึงวันล่าสุดที่ส่งคำขอบคุณ วันที่ได้เข็มกลัด และเข็มกลัดที่เลือกติดได้หนึ่งอัน ใช้วันที่เข้าบ้านเดิมคำนวณวันครบรอบ เพื่อนเห็นเฉพาะเข็มกลัดที่เลือกติด สมุดไม่บันทึกเนื้อหา เวลาออนไลน์ หรือคู่ผู้ส่งและผู้รับคำขอบคุณ ลบสมุดและเข็มกลัดเมื่อออกจากบ้าน ถูกเชิญออก หรือลบบ้าน จำนวนวันที่เพื่อนเคยได้รับคำขอบคุณยังอยู่กับผู้รับ
-- **เนื้อหาในบ้าน**: แชทของบ้าน ห้อง และเธรด, ข้อความส่วนตัวระหว่างสมาชิกสองคน, reaction, การปักหมุด, ข้อความที่บันทึกไว้ และตำแหน่งที่อ่านถึง, ลิงก์ที่พบในข้อความ, โน้ต (60 รายการล่าสุด), เส้นบนไวท์บอร์ด (800 เส้นล่าสุด), ข้อมูลห้องประชุม (อัปเดต stand-up สรุป วาระ งาน แชท และไวท์บอร์ดของห้องประชุม), นัดและการตอบนัด (ลบหลังเวลานัด 7 วัน), คิวเพลงพร้อมชื่อผู้เพิ่ม, ผังบ้านและของแต่งบ้าน แชทและข้อความส่วนตัวไม่ถูกลบตามอายุ แต่จะคงอยู่จนกว่าผู้เขียนจะลบข้อมูลของตน ห้องถูกลบ หรือบ้านถูกลบ
+- **เนื้อหาในบ้าน**: แชทของบ้าน ห้อง และเธรด, ข้อความส่วนตัวระหว่างสมาชิกสองคน, reaction, การปักหมุด, ข้อความที่บันทึกไว้ และตำแหน่งที่อ่านถึง, ลิงก์ที่พบในข้อความ, โน้ต (60 รายการล่าสุด), เส้นบนไวท์บอร์ด (800 เส้นล่าสุด), ข้อมูลห้องประชุม (อัปเดต stand-up สรุป วาระ งาน แชท และไวท์บอร์ดของห้องประชุม), นัดและการตอบนัด (ลบหลังเวลานัด 7 วัน), คิวเพลงพร้อมชื่อผู้เพิ่ม, โน้ตแปะโต๊ะ (ไม่เกิน 200 ตัวอักษร เก็บชื่อผู้เขียนและเวลา โน้ตสาธารณะให้ทั้งบ้านเห็น โน้ตส่วนตัวส่งให้เฉพาะผู้เขียน ลบเมื่อโต๊ะถูกลบหรือปล่อย หรือผู้เขียนลบเอง), ผังบ้านและของแต่งบ้าน แชทและข้อความส่วนตัวไม่ถูกลบตามอายุ แต่จะคงอยู่จนกว่าผู้เขียนจะลบข้อมูลของตน ห้องถูกลบ หรือบ้านถูกลบ
 - **ชิป**: บัญชีชิป รายการยืม ผลแต่ละตา (200 ตาล่าสุดต่อโต๊ะ) และสรุปรายวัน (60 วัน)
 - **ไฟล์**: จนกว่าสมาชิกจะลบ หรือบ้านถูกลบ
 - **การเข้าสู่ระบบ** (หากใช้): HMAC ของรหัสผู้ใช้จากผู้ให้บริการ ชื่อที่ผู้ให้บริการแสดง อีเมลของบัญชี Google และโปรไฟล์ที่บันทึกไว้
@@ -457,7 +457,7 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 **PDPA (พระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล)**
 
 - หน้า `/privacy` แจ้งรายละเอียดตามมาตรา 23 ช่องทางติดต่อเรื่องข้อมูลส่วนบุคคลตั้งด้วย secret `PRIVACY_CONTACT`
-- สมาชิกเลือก "ออกและลบข้อมูลของฉัน" ได้เอง (`POST /api/houses/:id/forget-me`) ซึ่งลบแชท ข้อความส่วนตัว (ทั้งสองฝ่าย) reaction รายการที่บันทึกไว้ โน้ต นัดและการตอบนัด แชทห้องประชุม ไฟล์ สมุดประจำบ้าน เข็มกลัดที่ติดไว้ สถิติในลีก ข้อมูลที่โต๊ะเกม push subscription และการแจ้งเตือนที่รอส่ง ของแต่งบ้านและเพลงที่บุคคลนั้นเพิ่มยังคงอยู่ แต่ไม่ระบุชื่อแล้ว เจ้าของบ้านต้องโอนบ้านหรือลบบ้านก่อน
+- สมาชิกเลือก "ออกและลบข้อมูลของฉัน" ได้เอง (`POST /api/houses/:id/forget-me`) ซึ่งลบแชท ข้อความส่วนตัว (ทั้งสองฝ่าย) reaction รายการที่บันทึกไว้ โน้ต นัดและการตอบนัด แชทห้องประชุม โน้ตแปะโต๊ะ ไฟล์ สมุดประจำบ้าน เข็มกลัดที่ติดไว้ สถิติในลีก ข้อมูลที่โต๊ะเกม push subscription และการแจ้งเตือนที่รอส่ง ของแต่งบ้านและเพลงที่บุคคลนั้นเพิ่มยังคงอยู่ แต่ไม่ระบุชื่อแล้ว เจ้าของบ้านต้องโอนบ้านหรือลบบ้านก่อน
 - ผู้ใช้ลบบัญชีของตนได้เอง (`POST /api/me/delete`) ซึ่งลบการเข้าสู่ระบบที่ผูกไว้ทั้งหมดและโปรไฟล์ที่บันทึก แล้วออกจากระบบ
 - ผู้ดูแลระบบลบข้อมูลให้ผู้ที่เข้าบ้านไม่ได้แล้วได้ เช่น ผู้ที่ถูกเชิญออก (PDPA มาตรา 33) รายละเอียดอยู่ใน ADR 0012
 

@@ -411,11 +411,6 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
   // gone, so a house that already has the plan (its kv 'fuse') moves what stood there onto the floor. A house without it is left alone
   // (placing the plan does the same move at that moment).
   moveFused,
-
-  // notes stuck on an owned desk: chair = the desk's office chair id; priv = 1 means only its writer sees it
-  `CREATE TABLE IF NOT EXISTS desk_notes(id INTEGER PRIMARY KEY AUTOINCREMENT, chair INTEGER NOT NULL, uid TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, priv INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL);
-   CREATE INDEX IF NOT EXISTS desk_notes_chair ON desk_notes(chair);
-   CREATE INDEX IF NOT EXISTS desk_notes_uid ON desk_notes(uid);`,
 ];
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);
@@ -423,6 +418,9 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NUL
       CREATE TABLE IF NOT EXISTS chat(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, scope TEXT NOT NULL, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, color INTEGER NOT NULL, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, name TEXT NOT NULL, game TEXT NOT NULL, at INTEGER NOT NULL, note TEXT NOT NULL, rsvp TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS desk_notes(id INTEGER PRIMARY KEY AUTOINCREMENT, chair INTEGER NOT NULL, uid TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, priv INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS desk_notes_chair ON desk_notes(chair);
+      CREATE INDEX IF NOT EXISTS desk_notes_uid ON desk_notes(uid);
       CREATE TABLE IF NOT EXISTS strokes(id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS tables(tbl TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS push_preferences(sub INTEGER PRIMARY KEY REFERENCES push_subs(id) ON DELETE CASCADE, muted INTEGER NOT NULL);
