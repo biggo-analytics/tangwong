@@ -30,7 +30,7 @@ import { EMOJI } from '../world/engine';
 import { ensurePerson } from '../world/people';
 import { type Pen, PenTools, useSketch } from './Board';
 import { CallRoute, Video } from './Call';
-import { ConfirmButton, Icon, Portrait } from './common';
+import { ConfirmButton, Icon, Portrait, useOutsideClose } from './common';
 import { ShareView } from './ShareLazy';
 
 async function copyText(text: string, done: string) {
@@ -107,6 +107,8 @@ export function MeetCard({
   const daily = dailyLine(meet);
   useVisibleTick(daily ? 30_000 : null);
   const [menu, setMenu] = useState(false);
+  const box = useRef<HTMLElement>(null);
+  useOutsideClose(menu, () => setMenu(false), box);
   /** One item of the ⋯ menu; picking it closes the menu. */
   const item = (label: string, run: () => void, icon?: string, hint?: string) => (
     <button
@@ -124,7 +126,7 @@ export function MeetCard({
     </button>
   );
   return (
-    <section class="prow shared meetcard" data-meet-card={zone}>
+    <section ref={box} class="prow shared meetcard" data-meet-card={zone}>
       <div class="prow-t">
         <span class="prow-n">
           <Icon name="meet" />

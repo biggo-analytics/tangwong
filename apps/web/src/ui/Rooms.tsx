@@ -10,11 +10,11 @@ import {
   roomZone,
 } from '@tangwong/protocol';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import { toast } from '../lib/store';
 import type { World } from '../world/engine';
-import { ConfirmButton, Icon, Toggle } from './common';
+import { ConfirmButton, Icon, Toggle, useOutsideClose } from './common';
 import { MapCard } from './MapCard';
 
 /** What the house says when a room or knock request is refused. */
@@ -142,9 +142,11 @@ export function SharedRoomCard(props: {
   const { house, room, staff, count } = props;
   const [menu, setMenu] = useState<'' | 'main' | 'voice'>('');
   const close = () => setMenu('');
+  const box = useRef<HTMLElement>(null);
+  useOutsideClose(menu !== '', close, box);
   const chips = roomVoiceChips(room);
   return (
-    <section class="prow shared" data-room={roomZone(room.id)} data-shared={room.id}>
+    <section ref={box} class="prow shared" data-room={roomZone(room.id)} data-shared={room.id}>
       <div class="prow-t">
         <span class="prow-n">
           <Icon name="meet" />
@@ -230,6 +232,9 @@ export function PrivateRoomCard(props: {
     setPick('');
     setFind('');
   };
+  const box = useRef<HTMLElement>(null);
+  // the name and give forms hold typed input: only the plain menus close on an outside press
+  useOutsideClose(menu === 'main' || menu === 'voice', close, box);
   const people = members
     .filter((m) => (mine ? m.uid !== myUid : m.uid !== room.owner))
     .filter((m) => !find.trim() || m.name.includes(find.trim()));
@@ -237,7 +242,7 @@ export function PrivateRoomCard(props: {
   const chosenHas = chosen && rooms.find((r) => r.owner === chosen.uid && r.id !== room.id);
 
   return (
-    <section class={`prow ${mine ? 'mine' : ''}`} data-room={`rm${room.id}`} data-priv={room.id}>
+    <section ref={box} class={`prow ${mine ? 'mine' : ''}`} data-room={`rm${room.id}`} data-priv={room.id}>
       {/* one line: name and small note, then a text link for the main action, then the menu */}
       <div class="prow-l">
         <div class="prow-n">

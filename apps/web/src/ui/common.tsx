@@ -10,6 +10,28 @@ export function Icon({ name }: { name: string }) {
   return <span class="ico" aria-hidden="true" dangerouslySetInnerHTML={{ __html: A.icon(name) }} />;
 }
 
+/**
+ * Call `onClose` on a press outside `keep` (a ref'd element, or a selector for several) while `active`.
+ * Registered a tick later so the press that opened the popup does not close it.
+ */
+export function useOutsideClose(active: boolean, onClose: () => void, keep: { current: Element | null } | string) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    if (!active) return;
+    const down = (e: Event) => {
+      const el = e.target as Element | null;
+      const inside = typeof keep === 'string' ? !!el?.closest?.(keep) : !!keep.current?.contains(el);
+      if (!inside) close.current();
+    };
+    const t = setTimeout(() => document.addEventListener('pointerdown', down, true), 0);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener('pointerdown', down, true);
+    };
+  }, [active]);
+}
+
 /** A character portrait canvas (the sprite must already be registered). */
 export function Portrait({ pid, class: cls }: { pid: string; class?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
