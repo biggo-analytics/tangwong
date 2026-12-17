@@ -710,15 +710,6 @@ function HouseShell({ view }: { view: HouseView }) {
     if (talk) askTalk(from);
     else house.send({ t: 'poke.reply', to: from });
   };
-  // the poke ring stops at the first touch, key press or click anywhere (the person is back), and after 12 s on its own
-  useEffect(() => {
-    const quiet = () => A.SFX.stopRing();
-    const evs = ['pointerdown', 'keydown', 'touchstart'] as const;
-    for (const e of evs) window.addEventListener(e, quiet, { capture: true, passive: true });
-    return () => {
-      for (const e of evs) window.removeEventListener(e, quiet, { capture: true });
-    };
-  }, []);
   useEffect(() => {
     house.onPoke = (from) => {
       A.SFX.ring(POKE_RING_MS);

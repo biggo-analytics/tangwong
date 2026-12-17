@@ -91,6 +91,10 @@ test('poke: B hears the chime and sees the card even in focus mode, taps คุ�
   await expect(b.locator('body')).toHaveAttribute('data-last-sfx', 'chime');
   // the call keeps ringing (a repeating ringtone) until B answers
   await expect(b.locator('body')).toHaveAttribute('data-ringing', '1');
+  // a touch, a key press or a click elsewhere does not silence it: only answering (or the time running out) does
+  await b.locator('#wc').click({ position: { x: 5, y: 5 } });
+  await b.keyboard.press('Shift');
+  await expect(b.locator('body')).toHaveAttribute('data-ringing', '1');
 
   // a second poke within 30 s is refused (client message and the server's rule agree)
   await a.locator('.person-btn', { hasText: 'แพรว' }).click();
