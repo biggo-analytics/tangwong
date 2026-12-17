@@ -285,3 +285,48 @@ it("furniture outside the rooms but in the new plan's corridor goes too (recover
     expect(sql.exec<{ owner: string }>('SELECT owner FROM desks WHERE chair = ?', chair).one().owner).toBe(owner.uid);
   });
 });
+
+it('desks move room to room and keep their place in reading order (1st, 3rd, 5th desk of the office stay the 1st, 3rd, 5th)', async () => {
+  const { owner, stub } = await fixture();
+  await runInDurableObject(stub, async (o: SpaceDO, state) => {
+    const sql = state.storage.sql;
+    type R = { id: number; name: string; x: number; y: number; w: number; h: number };
+    const room = (name: string) =>
+      sql.exec<R>('SELECT id, name, x, y, w, h FROM rooms WHERE deleted_at IS NULL AND name = ?', name).toArray()[0]!;
+    const seatsIn = (r: R) => {
+      const live = sql
+        .exec<Row>('SELECT id, item, x, y, turn, flip FROM decor WHERE gone_with IS NULL ORDER BY id')
+        .toArray();
+      const all = live.map((l) => ({ ...l, flip: !!l.flip }));
+      return all
+        .filter((d) => isOfficeChair(d.item) && deskTable(d, all))
+        .filter((d) => {
+          const tx = Math.floor(d.x / 16);
+          const ty = Math.floor((d.y - 1) / 16);
+          return tx >= r.x && tx < r.x + r.w && ty >= r.y && ty < r.y + r.h;
+        })
+        .sort((a, b) => a.y - b.y || a.x - b.x);
+    };
+    const office = seatsIn(room('ออฟฟิศ 8 ที่นั่ง'));
+    expect(office.length).toBeGreaterThanOrEqual(6);
+    const picks = [0, 2, 4];
+    const people = ['u1', 'u2', 'u3'];
+    for (const [i, p] of picks.entries())
+      sql.exec('INSERT INTO desks(chair, owner) VALUES (?, ?)', office[p]!.id, people[i]!);
+    const private3 = seatsIn(room('ห้องส่วนตัว 3'));
+    expect(private3.length).toBeGreaterThan(0);
+    sql.exec('INSERT INTO desks(chair, owner) VALUES (?, ?)', private3[0]!.id, 'u4');
+    const r = await o.replanHouse('compact-c', true);
+    expect(r.ok && r.report.desksMoved).toBe(4);
+    const newOffice = seatsIn(room('ออฟฟิศ 8 ที่นั่ง (เล็ก)'));
+    const ownerAt = (c: { id: number }) =>
+      sql.exec<{ owner: string }>('SELECT owner FROM desks WHERE chair = ?', c.id).toArray()[0]?.owner;
+    expect(newOffice.map(ownerAt)).toEqual(
+      office.map((_, i) => (picks.includes(i) ? people[picks.indexOf(i)] : undefined)).slice(0, newOffice.length),
+    );
+    // the private room 3 of the old plan pairs with the private room of the same name
+    const newPrivate3 = seatsIn(room('ห้องส่วนตัว 3'));
+    expect(newPrivate3.map(ownerAt)).toContain('u4');
+    void owner;
+  });
+});

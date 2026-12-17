@@ -1162,6 +1162,20 @@ export class SpaceDO extends DurableObject<Env> {
     const footprint = [...plan.corridors, ...plan.rooms.map((r) => planRoom(r)!.rect)];
     const inFootprint = new Set(footprint.flatMap((r) => this.decorIn(r)));
     for (const id of inRooms) inFootprint.delete(id);
+    const roomOfChair = new Map<number, (typeof layout.rooms)[number]>();
+    // a chair's place among the desk seats of its room, in reading order (the 1st desk, the 3rd ...)
+    const seatNo = new Map<number, number>();
+    {
+      const live = this.decor();
+      for (const room of layout.rooms) {
+        const ids = new Set(this.decorIn(room));
+        const seats = live
+          .filter((d) => ids.has(d.id) && isOfficeChair(d.item) && deskTable(d, live))
+          .sort((a, b) => a.y - b.y || a.x - b.x);
+        for (const [i, d] of seats.entries()) seatNo.set(d.id, i);
+        for (const id of ids) roomOfChair.set(id, room);
+      }
+    }
     const claimed = sql
       .exec<{ id: number; owner: string; item: string; x: number; y: number; turn: number; flip: number }>(
         'SELECT c.id, d.owner, c.item, c.x, c.y, c.turn, c.flip FROM desks d JOIN decor c ON c.id = d.chair WHERE c.gone_with IS NULL ORDER BY c.id',
@@ -1237,13 +1251,52 @@ export class SpaceDO extends DurableObject<Env> {
     const moves: { from: number; to: number; owner: string; items: { id: number; x: number; y: number }[] }[] = [];
     const released: { chair: number; owner: string }[] = [];
     const free = [...spots];
+    const reading = (a: { x: number; y: number }, b: { x: number; y: number }) => a.y - b.y || a.x - b.x;
+    // room to room: an old room with claimed desks pairs with a new room of the same kind that has desk spots (the same name
+    // first, else in reading order of the rooms), and its desks in reading order take that room's spots in reading order
+    const kind = (r: { priv?: boolean | number; meet?: boolean | number }) => (r.priv ? 'p' : r.meet ? 'm' : 'o');
+    const inRect = (d: { x: number; y: number }, r: TileRect) => {
+      const tx = Math.floor(d.x / TILE);
+      const ty = Math.floor((d.y - 1) / TILE);
+      return tx >= r.x && tx < r.x + r.w && ty >= r.y && ty < r.y + r.h;
+    };
+    const newRooms = sql
+      .exec<{ id: number; name: string; x: number; y: number; w: number; h: number; priv: number; meet: number }>(
+        'SELECT id, name, x, y, w, h, priv, meet FROM rooms WHERE id > ? AND deleted_at IS NULL ORDER BY id',
+        before.rooms,
+      )
+      .toArray()
+      .map((r) => ({ ...r, spots: spots.filter((d) => inRect(d, r)) }))
+      .filter((r) => r.spots.length)
+      .sort(reading);
+    const taken = new Set<number>();
+    const target = new Map<number, (typeof spots)[number]>();
+    const oldRooms = [...new Set(claimed.map((c) => roomOfChair.get(c.id)).filter((r) => !!r))].sort(reading);
+    for (const old of oldRooms) {
+      const mine = claimed.filter((c) => roomOfChair.get(c.id) === old).sort(reading);
+      const cand = newRooms.filter((r) => !taken.has(r.id) && kind(r) === kind(old!));
+      const pair = cand.find((r) => r.name === old!.name) ?? cand[0];
+      if (!pair) continue;
+      taken.add(pair.id);
+      mine.forEach((c, i) => {
+        const sp = pair.spots[seatNo.get(c.id) ?? i];
+        if (sp) target.set(c.id, sp);
+      });
+    }
+    for (const sp of target.values()) free.splice(free.indexOf(sp), 1);
     for (const cl of claimed) {
       const f = face({ item: cl.item, turn: cl.turn, flip: !!cl.flip });
-      const i = Math.max(
-        0,
-        free.findIndex((s) => face(s) === f),
-      );
-      const spot = free.length ? free.splice(i, 1)[0]! : undefined;
+      // no counterpart or no spot left in it: any remaining spot, one facing the same way first
+      let spot = target.get(cl.id);
+      if (!spot && free.length) {
+        spot = free.splice(
+          Math.max(
+            0,
+            free.findIndex((s) => face(s) === f),
+          ),
+          1,
+        )[0]!;
+      }
       sql.exec('DELETE FROM desks WHERE chair = ?', cl.id);
       if (!spot) {
         released.push({ chair: cl.id, owner: cl.owner });
