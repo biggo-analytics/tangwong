@@ -260,3 +260,14 @@ describe('threads, activity and long Markdown messages', () => {
     expect(ok({ t: 'act.read' })).toBe(true);
   });
 });
+
+describe('desknote.pin', () => {
+  it('takes a note id and on/off, and nothing else', () => {
+    const ok = (m: unknown) => parseMessage(SpaceClientSchema, JSON.stringify(m)).ok;
+    expect(ok({ v: 1, t: 'desknote.pin', id: 3, on: true })).toBe(true);
+    expect(ok({ v: 1, t: 'desknote.pin', id: 3, on: false })).toBe(true);
+    expect(ok({ v: 1, t: 'desknote.pin', id: 3 })).toBe(false);
+    expect(ok({ v: 1, t: 'desknote.pin', id: 0, on: true })).toBe(false);
+    expect(ok({ v: 1, t: 'desknote.pin', id: 3, on: 'yes' })).toBe(false);
+  });
+});

@@ -1,6 +1,11 @@
 import {
+  DESK_NOTE_MAX,
+  DESK_NOTES_PER_PERSON,
+  DESK_NOTES_PRIVATE,
+  DESK_NOTES_PUBLIC,
   DESK_TOP,
   type Desk,
+  type DeskNote,
   type DeskTopGroup,
   deskTable,
   deskTableInFront,
@@ -11,7 +16,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { DECOR_BY_ID, decorPic, loadDecor } from '../art/decor';
 import type { HouseSession } from '../lib/house';
 import type { World } from '../world/engine';
-import { ConfirmButton, Icon } from './common';
+import { ConfirmButton, Icon, useOutsideClose } from './common';
 import { DupDelButtons } from './DecorBars';
 import { MapCard } from './MapCard';
 import { chooseDisplay } from './ViewPicker';
@@ -31,6 +36,97 @@ export function deskNumber(house: HouseSession, chair: number): number {
     .filter((d) => isDeskItem(d.item) && deskTableInFront(d, decor) && room(d) === mine)
     .sort((a, b) => a.id - b.id);
   return same.findIndex((d) => d.id === chair) + 1;
+}
+
+/** The notes stuck on one desk: a list (public, or my private ones), a box to add, delete for the writer or the owner. */
+function DeskNotes(props: { house: HouseSession; chair: number; myUid: string; isOwner: boolean }) {
+  const { house, chair, myUid, isOwner } = props;
+  const [priv, setPriv] = useState(false);
+  const [text, setText] = useState('');
+  const all = house.deskNotes.value.filter((n) => n.chair === chair);
+  const shown = all.filter((n) => !!n.priv === priv);
+  const mineHere = all.filter((n) => n.uid === myUid && !!n.priv === priv).length;
+  const limit = priv ? DESK_NOTES_PRIVATE : DESK_NOTES_PUBLIC;
+  const full = priv ? mineHere >= limit : shown.length >= limit;
+  const total = house.deskNotes.value.filter((n) => n.uid === myUid).length;
+  const add = () => {
+    const t = text.trim();
+    if (!t || full) return;
+    house.send({ t: 'desknote.add', chair, text: t, ...(priv ? { priv: true } : {}) } as never);
+    setText('');
+  };
+  const err = house.lastError.value;
+  const msg =
+    full || err === 'desknote_full'
+      ? 'ลบอันเก่าก่อน'
+      : err === 'desknote_quota' || total >= DESK_NOTES_PER_PERSON
+        ? `แปะได้รวม ${DESK_NOTES_PER_PERSON} โน้ตต่อคน`
+        : '';
+  const mayDel = (n: DeskNote) => n.uid === myUid || (isOwner && !n.priv);
+  return (
+    <div class="dn" data-desk-notes={chair}>
+      <div class="dn-tabs">
+        <button type="button" class={`dn-tab ${priv ? '' : 'on'}`} onClick={() => setPriv(false)}>
+          ทุกคนเห็น · {all.filter((n) => !n.priv).length}/{DESK_NOTES_PUBLIC}
+        </button>
+        <button type="button" class={`dn-tab ${priv ? 'on' : ''}`} onClick={() => setPriv(true)}>
+          ส่วนตัว · {all.filter((n) => n.priv && n.uid === myUid).length}/{DESK_NOTES_PRIVATE}
+        </button>
+      </div>
+      {priv && <small class="rc-note">เห็นคนเดียว: ไม่มีใครเห็นโน้ตกลุ่มนี้นอกจากคุณ</small>}
+      <div class="dn-list">
+        {shown.map((n) => (
+          <div key={n.id} class={`dn-note ${n.priv ? 'pri' : 'pub'}`} data-note={n.id}>
+            <div class="dn-t">{n.text}</div>
+            {!n.priv && (n.uid === myUid || isOwner) && (
+              <label class="dn-pin">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-checked={!!n.pinned}
+                  checked={!!n.pinned}
+                  onChange={(e) =>
+                    house.send({ t: 'desknote.pin', id: n.id, on: (e.target as HTMLInputElement).checked } as never)
+                  }
+                />
+                <span>แสดงบนแผนที่</span>
+              </label>
+            )}
+            <small>
+              <span>{n.uid === myUid ? 'คุณ' : n.name}</span>
+              {mayDel(n) && (
+                <button
+                  type="button"
+                  class="dn-del"
+                  onClick={() => house.send({ t: 'desknote.del', id: n.id } as never)}
+                >
+                  ลบ
+                </button>
+              )}
+            </small>
+          </div>
+        ))}
+        {!shown.length && <small class="rc-note">ยังไม่มีโน้ต</small>}
+      </div>
+      <div class="dn-add">
+        <textarea
+          maxLength={DESK_NOTE_MAX}
+          value={text}
+          placeholder={priv ? 'เขียนโน้ตส่วนตัวไว้ที่โต๊ะนี้…' : 'เขียนโน้ตแปะโต๊ะนี้…'}
+          onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
+        />
+        <div class="dn-bar">
+          <span>
+            {text.length}/{DESK_NOTE_MAX}
+          </span>
+          <button type="button" class="btn sm primary" disabled={!text.trim() || full} onClick={add}>
+            แปะโน้ต
+          </button>
+        </div>
+      </div>
+      <small class="rc-note">{msg || (priv ? 'โน้ตนี้อยู่แค่ในบ้านนี้ และหายเมื่อปล่อยโต๊ะ' : 'แปะแล้วทุกคนในบ้านเห็นที่โต๊ะนี้')}</small>
+    </div>
+  );
 }
 
 const own = (house: HouseSession, id: number, op: string, extra: Record<string, unknown> = {}) =>
@@ -68,6 +164,8 @@ export function DeskCard(props: {
       return r.priv && tx >= r.x && tx < r.x + r.w && ty >= r.y && ty < r.y + r.h;
     });
   const [pick, setPick] = useState(false);
+  const [notes, setNotes] = useState(false);
+  useOutsideClose(true, props.onClose, '.deskcard');
   const [releasing, setReleasing] = useState(false);
   // "ลบของบนโต๊ะ": off unless pressed, so the things on the desk stay for whoever has it next
   const [wipe, setWipe] = useState(false);
@@ -143,8 +241,14 @@ export function DeskCard(props: {
           </div>
         </>
       )}
-      {!pick && !releasing && (
+      {notes && owner && <DeskNotes house={house} chair={chair} myUid={myUid} isOwner={mine} />}
+      {!pick && !releasing && !notes && (
         <div class="dc-acts">
+          {owner && (
+            <button type="button" class="btn block dc-notes" onClick={() => setNotes(true)}>
+              โน้ตบนโต๊ะ ({house.deskNotes.value.filter((n) => n.chair === chair).length})
+            </button>
+          )}
           {sittingHere ? (
             <button
               type="button"

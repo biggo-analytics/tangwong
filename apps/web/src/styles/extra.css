@@ -5311,6 +5311,92 @@ fieldset.prefab-list {
 .rcard .btn.block {
   width: 100%;
 }
+.dc-notes {
+  background: #fff3b8;
+  border-color: #e8d46a;
+  color: #4a3a1c;
+}
+.dn {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dn-tabs {
+  display: flex;
+  gap: 6px;
+}
+.dn-tab {
+  flex: 1;
+  padding: 6px 0;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.dn-tab.on {
+  background: var(--ink);
+  color: #fff;
+  border-color: var(--ink);
+}
+.dn-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 200px;
+  overflow: auto;
+}
+.dn-note {
+  border-radius: 10px;
+  padding: 7px 9px;
+  border: 1px solid;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.dn-note.pub {
+  background: #fff3b8;
+  border-color: #e8d46a;
+}
+.dn-note.pri {
+  background: #d9ecff;
+  border-color: #8fbbe6;
+}
+.dn-t {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.dn-note small {
+  display: flex;
+  justify-content: space-between;
+  color: var(--ink-3);
+  font-size: 11px;
+  margin-top: 3px;
+}
+.dn-del {
+  color: #d64541;
+  font-size: 11px;
+}
+.dn-add {
+  border: 1.5px dashed var(--line);
+  border-radius: 12px;
+  padding: 6px;
+}
+.dn-add textarea {
+  width: 100%;
+  height: 52px;
+  border: 0;
+  resize: none;
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+  background: transparent;
+}
+.dn-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
 .rcard .btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
@@ -7436,4 +7522,41 @@ body.pen-page .dock {
 }
 .rl-settings form.danger {
   margin: 0;
+}
+
+.dn-pin {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 2px;
+  font-size: 12px;
+  color: var(--ink-2, #646a85);
+}
+.dn-pin input[type="checkbox"] {
+  appearance: none;
+  width: 34px;
+  height: 20px;
+  border-radius: 10px;
+  background: #c9c8d3;
+  position: relative;
+  margin: 0;
+  flex: none;
+  cursor: pointer;
+}
+.dn-pin input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: left 0.15s;
+}
+.dn-pin input[type="checkbox"]:checked {
+  background: #2f8f5b;
+}
+.dn-pin input[type="checkbox"]:checked::after {
+  left: 16px;
 }

@@ -7,6 +7,7 @@ import {
   type ChatMsg,
   type Decor,
   type Desk,
+  type DeskNote,
   type Dir,
   type DmMsg,
   type DmSummary,
@@ -216,6 +217,8 @@ export class HouseSession {
   readonly desks = signal<Desk[]>([]);
   /** The office chair I sit at as a desk (0 when none). */
   readonly myDesk = signal(0);
+  /** Notes stuck on desks: every public one, and my own private ones (the house sends no one else's). */
+  readonly deskNotes = signal<DeskNote[]>([]);
   /** Desks offered to me by their owner, waiting for accept or decline. */
   readonly deskOffers = signal<{ id: number; by: string }[]>([]);
   /** The house sat me down at a desk (its chair id) or stood me up (0; `out` names the owner who took it back). */
@@ -904,6 +907,7 @@ export class HouseSession {
           this.map.value = mapOf(m.map ?? m.layout?.map);
           this.passes.value = new Map();
           this.desks.value = m.desks ?? [];
+          this.deskNotes.value = m.deskNotes ?? [];
           this.myDesk.value = 0;
           this.deskOffers.value = [];
           this.knocks.value = [];
@@ -1019,6 +1023,14 @@ export class HouseSession {
       case 'desks':
         this.desks.value = m.desks;
         return;
+      case 'desknote':
+        this.deskNotes.value = [...this.deskNotes.value.filter((n) => n.id !== m.note.id), m.note];
+        return;
+      case 'desknote.del': {
+        const gone = new Set(m.ids);
+        this.deskNotes.value = this.deskNotes.value.filter((n) => !gone.has(n.id));
+        return;
+      }
       case 'desk.me':
         this.myDesk.value = m.id;
         this.onDeskMe?.(m.id, m.out);

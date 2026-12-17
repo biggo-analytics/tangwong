@@ -469,6 +469,25 @@ describe('HouseSession: furniture and desks', () => {
     expect(h.can('decor')).toBe(true);
   });
 
+  it('keeps the notes stuck on desks: from the welcome, added, and deleted', () => {
+    const { h, ws } = open();
+    const n = (id: number, priv?: true) => ({
+      id,
+      chair: 7,
+      uid: 'u1',
+      name: 'แพรว',
+      text: `n${id}`,
+      at: 1,
+      ...(priv ? { priv } : {}),
+    });
+    ws.receive({ v: 1, t: 'desknote', note: n(1) });
+    ws.receive({ v: 1, t: 'desknote', note: n(2, true) });
+    ws.receive({ v: 1, t: 'desknote', note: n(1) });
+    expect(h.deskNotes.value.map((x) => x.id)).toEqual([2, 1]);
+    ws.receive({ v: 1, t: 'desknote.del', ids: [2] });
+    expect(h.deskNotes.value.map((x) => x.id)).toEqual([1]);
+  });
+
   it('follows the desks, my own desk, and desks offered or given to me', () => {
     const { h, ws } = open();
     const me: [number, string | undefined][] = [];
