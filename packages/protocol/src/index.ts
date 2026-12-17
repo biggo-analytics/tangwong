@@ -1091,6 +1091,8 @@ export interface HouseEvent {
  * What a table tells its house: who sits there and the rules in force (and any waiting for the round to end).
  * `rules` belong to the table's game; each game's screen knows their shape.
  */
+/** The most watchers a table report names (the screen shows three and counts the rest). */
+export const MAX_TABLE_WATCHERS = 30;
 export interface TableReport {
   table: string;
   game: string;
@@ -1105,6 +1107,11 @@ export interface TableReport {
    */
   players: { name: string; bot: boolean; uid?: string; away?: true; awayAt?: number }[];
   seats: number;
+  /**
+   * People who have the table screen open without a seat ("ดูอยู่"), at most MAX_TABLE_WATCHERS, by uid with the name
+   * they came in with. Left out when nobody watches (and by older servers).
+   */
+  watchers?: { uid: string; name: string }[];
   /**
    * The game's rules, plus the ones the table host keeps for every game (`bots`: false = people only; see
    * TableRulesSchema in game-sdk). Reports saved before a host rule existed leave it out: its default applies.

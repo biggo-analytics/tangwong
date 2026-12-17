@@ -3,6 +3,7 @@ import type { TableSummary } from '@tangwong/protocol';
 import type { ComponentChildren } from 'preact';
 import { Icon } from '../../ui/common';
 import type { TableVoice } from './types';
+import { Watchers } from './Watchers';
 
 /**
  * The top bar every table shares: back, the table's name, a status line, the game's own tools and the
@@ -44,6 +45,7 @@ export function TableHeader(p: {
         </p>
       </div>
       <div class="t-tools">
+        <Watchers summary={p.summary} />
         {p.voice && (
           <button
             type="button"

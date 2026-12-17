@@ -1580,6 +1580,35 @@ kbd {
   align-items: center;
   gap: 4px;
 }
+/* the people watching a table: up to three faces, a green ring while one talks, "+N" for the rest */
+.t-watch {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 6px;
+}
+.t-w {
+  display: inline-flex;
+  margin-left: -6px;
+  border-radius: 50%;
+}
+.t-w:first-child {
+  margin-left: 0;
+}
+.t-w .por {
+  width: 26px;
+  height: 26px;
+}
+.t-w.talking .por {
+  box-shadow:
+    0 0 0 2px var(--card),
+    0 0 0 4px var(--leaf);
+}
+.t-more {
+  margin-left: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
 /* the mic in a game's top bar: green while on, red while off, like the dock's */
 .t-mic {
   display: inline-flex;

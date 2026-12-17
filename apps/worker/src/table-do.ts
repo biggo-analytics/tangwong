@@ -16,6 +16,7 @@ import {
 } from '@tangwong/games';
 import {
   decodeTable,
+  MAX_TABLE_WATCHERS,
   parseMessage,
   parseValue,
   type RoundRecord,
@@ -467,6 +468,18 @@ export class TableDO extends DurableObject<Env> {
     );
   }
 
+  /** The people with the table open and no seat, once each (a second tab does not count twice), the first MAX_TABLE_WATCHERS. */
+  private watchers(seats: ReturnType<TableDO['seats']>): { uid: string; name: string }[] {
+    const seated = new Set(seats.flatMap((x) => (x && !x.bot ? [x.id] : [])));
+    const seen = new Map<string, string>();
+    for (const ws of this.ctx.getWebSockets()) {
+      if (this.closing.has(ws)) continue;
+      const c = ws.deserializeAttachment() as Conn;
+      if (!seated.has(c.pid) && !seen.has(c.pid)) seen.set(c.pid, c.name);
+    }
+    return [...seen].slice(0, MAX_TABLE_WATCHERS).map(([uid, name]) => ({ uid, name }));
+  }
+
   /** Before a new round, people who closed the table (and are not connected) give their seat back. */
   private async dropAbsent() {
     if (!this.game || this.status().live) return;
@@ -560,6 +573,7 @@ export class TableDO extends DurableObject<Env> {
     // the host's rules ride along with the game's (they never wait for a round, so `next` has the same ones)
     const host = this.tableRules();
     const away = this.syncAway();
+    const watchers = this.watchers(seats);
     return {
       table: this.table,
       game: g.id,
@@ -576,6 +590,7 @@ export class TableDO extends DurableObject<Env> {
           ...(!x.bot && away[x.id] !== undefined ? { away: true as const, awayAt: away[x.id] } : {}),
         })),
       seats: seats.length,
+      ...(watchers.length ? { watchers } : {}),
       rules: { ...st.rules, ...host },
       next: st.next && { ...st.next, ...host },
       ...(g.position ? { board: g.position(this.s) } : {}),
