@@ -18,7 +18,7 @@ import type { Corner, MusicPlayer } from '../lib/music';
 import { me, toast } from '../lib/store';
 import { useVisibleTick, visibleInterval } from '../lib/visible-tick';
 import { ensurePerson } from '../world/people';
-import { Icon, Portrait } from './common';
+import { Icon, Portrait, useOutsideClose } from './common';
 
 /*
  * เพลงในบ้าน, the screens: the card in the side panel, the full panel (queue, controls, adding songs) and the one
@@ -151,6 +151,73 @@ function Faces({ music, max = 4 }: { music: MusicPlayer; max?: number }) {
 // ---------------------------------------------------------------------------------------------------------
 // the card in the side panel
 // ---------------------------------------------------------------------------------------------------------
+
+/** The small player that opens from the rail's ♪ button while the side panel is folded: title, progress, prev / play / next. */
+export function MiniMusic({
+  music,
+  onClose,
+  onOpenPanel,
+}: {
+  music: MusicPlayer;
+  onClose: () => void;
+  onOpenPanel: () => void;
+}) {
+  const st = music.house.music.value?.st;
+  const cur = music.now();
+  const track = cur?.track;
+  useVisibleTick(cur?.playing ? 1000 : null);
+  useOutsideClose(true, onClose, '.mu-mini, .rail-music');
+  const frac = track?.dur && cur ? Math.min(1, cur.pos / track.dur) : 0;
+  return (
+    <div class="mu-mini" role="dialog" aria-label="เพลงของบ้าน" data-mini-music>
+      {st && track ? (
+        <>
+          <div class="mu-mini-t">
+            <b title={track.title}>{track.title}</b>
+            <span>{track.channel}</span>
+          </div>
+          <div class="mu-mini-bar" style={{ '--fill': `${Math.round(frac * 100)}%` }}>
+            <i />
+          </div>
+          <div class="mu-mini-ctl">
+            <button
+              type="button"
+              class="mu-ib"
+              aria-label="เพลงก่อนหน้า"
+              onClick={() => send(music, { t: 'music.prev', ...seen(music) })}
+            >
+              <MIcon name="prev" />
+            </button>
+            <button
+              type="button"
+              class="mu-ib p"
+              aria-label={st.playing ? 'หยุดเพลงทั้งบ้าน' : 'เล่นเพลงทั้งบ้านต่อ'}
+              onClick={() => send(music, { t: 'music.play', on: !st.playing })}
+            >
+              <Icon name={st.playing ? 'pause' : 'play'} />
+            </button>
+            <button
+              type="button"
+              class="mu-ib"
+              aria-label="เพลงถัดไป"
+              onClick={() => send(music, { t: 'music.next', ...seen(music) })}
+            >
+              <MIcon name="next" />
+            </button>
+          </div>
+        </>
+      ) : (
+        <div class="mu-mini-t">
+          <b>ยังไม่มีเพลง</b>
+          <span>เปิดแผงเพลงเพื่อเพิ่มเพลงเข้าคิว</span>
+        </div>
+      )}
+      <button type="button" class="mu-mini-open" onClick={onOpenPanel}>
+        เปิดแผงเพลงเต็ม
+      </button>
+    </div>
+  );
+}
 
 export function MusicCard({ music, onOpen }: { music: MusicPlayer; onOpen: () => void }) {
   const st = music.house.music.value?.st;
