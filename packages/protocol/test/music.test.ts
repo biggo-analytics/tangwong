@@ -4,6 +4,7 @@ import {
   MAX_SPACE_MESSAGE_BYTES,
   MUSIC_ADD_MANY_MAX,
   MUSIC_MAX_QUEUE,
+  MUSIC_OVERRUN_MS,
   type MusicCtx,
   type MusicState,
   musicAdd,
@@ -15,6 +16,7 @@ import {
   musicEnded,
   musicMove,
   musicNext,
+  musicOverrunAt,
   musicPos,
   musicPrev,
   musicRebase,
@@ -526,5 +528,16 @@ describe('adding many songs and the auto-continue switch', () => {
       expect(parse({ t: 'music.addMany' }).ok).toBe(false);
       expect(parse({ t: 'music.auto', on: 'yes' }).ok).toBe(false);
     });
+  });
+});
+
+describe('musicOverrunAt', () => {
+  it('is the moment the clock is 10 s past the known length, only while it runs', () => {
+    const st = { ...queue(1), queue: [{ ...queue(1).queue[0]!, dur: 100 }], pos: 20_000, at: 5_000 };
+    expect(musicOverrunAt(st, true)).toBe(5_000 + 80_000 + MUSIC_OVERRUN_MS);
+    expect(musicOverrunAt(st, false)).toBeNull();
+    expect(musicOverrunAt({ ...st, playing: false }, true)).toBeNull();
+    expect(musicOverrunAt({ ...st, queue: [{ ...st.queue[0]!, dur: undefined }] }, true)).toBeNull();
+    expect(musicOverrunAt(emptyMusic(), true)).toBeNull();
   });
 });

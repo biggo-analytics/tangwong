@@ -133,6 +133,7 @@ import {
   musicEnded,
   musicMove,
   musicNext,
+  musicOverrunAt,
   musicPrev,
   musicRebase,
   musicRemove,
@@ -297,6 +298,8 @@ interface Peer extends PeerInfo, SocketCounters {
   ownStatus?: boolean;
   /** This socket listens to the house music. */
   listen?: boolean;
+  /** When this socket began listening (server ms), while it does. */
+  listenAt?: number;
   /** The browser tab's id (new clients): a new socket of the same person and tab replaces this one. */
   tab?: string;
   /** The last time this socket sent anything (clients that ping and then go silent are dropped, see sweepStale). */
@@ -322,6 +325,8 @@ export const LONE_STALE_MS = 15 * 60_000;
 /** While the house music plays to somebody, where the song is gets saved this often (see musicCheckpoint). */
 export const MUSIC_SAVE_MS = 30_000;
 /** "Add similar songs": how many it adds at a time, how many played songs it remembers, and who it says added them. */
+/** A listener is a newcomer for this long after pressing listen (see musicNewcomerReport). */
+const MUSIC_NEWCOMER_MS = 8000;
 const MUSIC_AUTO_BATCH = 5;
 const MUSIC_AUTO_RECENT = 60;
 const MUSIC_AUTO_UID = 'auto';
@@ -3320,6 +3325,8 @@ export class SpaceDO extends DurableObject<Env> {
       .one().at;
     if (off !== null) times.push(Math.max(now + 1000, off + DESK_OFFLINE_MS));
     if (this.musicRunning()) times.push(now + MUSIC_SAVE_MS);
+    const overrun = musicOverrunAt(this.music(), this.musicWho().length > 0);
+    if (overrun !== null) times.push(Math.max(now + 1000, overrun));
     // only while a client that keeps alive is connected, so an empty house can sleep
     if (this.peers().some(({ p }) => p.tab)) times.push(now + SWEEP_MS);
     if (times.length) void this.ctx.storage.setAlarm(Math.min(...times));
@@ -3636,6 +3643,7 @@ export class SpaceDO extends DurableObject<Env> {
     const now = Date.now();
     expireAudit(this.sql, now);
     this.musicCheckpoint(now);
+    this.musicOverrun(now);
     this.purgeDesks(now);
     const prev = this.dg();
     this.dgCommit(prev, dgTick(prev, now, cryptoRng()));
@@ -5468,6 +5476,26 @@ export class SpaceDO extends DurableObject<Env> {
     }
   }
 
+  /** The song clock ran past the song's known length and nobody said it ended: go on to the next song. */
+  private musicOverrun(now: number) {
+    const st = this.music();
+    const at = musicOverrunAt(st, this.musicWho().length > 0);
+    if (at === null || now < at) return;
+    this.musicCommit(st, musicNext(st, this.musicCtx(now)), now);
+  }
+
+  /**
+   * An end or "cannot play" report from somebody who began listening a moment ago, while others have listened longer, is
+   * not believed: their player was started where the house clock stands, which may be past the end of the song (or
+   * their browser alone cannot play it). Those who listen longer report a real end or a real fault themselves.
+   */
+  private musicNewcomerReport(me: Peer, now: number): boolean {
+    if (me.listenAt === undefined || now - me.listenAt >= MUSIC_NEWCOMER_MS) return false;
+    return this.peers().some(
+      ({ p }) => p.listen && p.uid !== me.uid && (p.listenAt === undefined || now - p.listenAt >= MUSIC_NEWCOMER_MS),
+    );
+  }
+
   private musicAutoBusy = false;
   /** Who sent the music message being handled (the one whose action may run the queue out), or '' for no one. */
   private musicBy = '';
@@ -5555,6 +5583,8 @@ export class SpaceDO extends DurableObject<Env> {
     if (gone?.listen) before.add(gone.uid);
     if ('on' in change) {
       const p = ws.deserializeAttachment() as Peer;
+      if (change.on && !p.listen) p.listenAt = now;
+      if (!change.on) delete p.listenAt;
       p.listen = change.on;
       ws.serializeAttachment(p);
     }
@@ -5637,8 +5667,10 @@ export class SpaceDO extends DurableObject<Env> {
       case 'music.repeat':
         return this.musicCommit(st, musicRepeat(st, m.on), now);
       case 'music.ended':
+        if (this.musicNewcomerReport(me, now)) return;
         return this.musicCommit(st, musicEnded(st, m.id, ctx), now);
       case 'music.bad': {
+        if (this.musicNewcomerReport(me, now)) return;
         const after = musicBad(st, m.id, ctx);
         return this.musicCommit(st, after, now, after === st ? undefined : m.id);
       }

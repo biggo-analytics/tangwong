@@ -300,6 +300,20 @@ export function musicRepeat(st: MusicState, on: boolean): MusicState {
   return st.repeat === on ? st : { ...st, repeat: on };
 }
 
+/** How far past its known length the house clock may run before the house moves on without waiting for a report. */
+export const MUSIC_OVERRUN_MS = 10_000;
+
+/**
+ * When the song clock passes the song's known length by MUSIC_OVERRUN_MS (the server time), or null while the song's
+ * length is not known, nothing is playing or nobody listens. Listeners report the end of a song themselves; this is for
+ * when none does (their players do not play: sound blocked, a page asleep) so the clock would run on for ever.
+ */
+export function musicOverrunAt(st: MusicState, listening: boolean): number | null {
+  if (st.cur === null || !st.playing || !listening) return null;
+  const dur = st.queue.find((t) => t.id === st.cur)?.dur;
+  return dur ? st.at + dur * 1000 + MUSIC_OVERRUN_MS - st.pos : null;
+}
+
 /** The length of a song, as the player reported it (only when it was not known). */
 export function musicDur(st: MusicState, id: number, dur: number): MusicState {
   const t = st.queue.find((x) => x.id === id);
