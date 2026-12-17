@@ -1278,12 +1278,21 @@ export class SpaceDO extends DurableObject<Env> {
       const pair = cand.find((r) => r.name === old!.name) ?? cand[0];
       if (!pair) continue;
       taken.add(pair.id);
-      mine.forEach((c, i) => {
-        const sp = pair.spots[seatNo.get(c.id) ?? i];
-        if (sp) target.set(c.id, sp);
-      });
+      // (a spot is given once: a desk whose own place is already taken, or that has none, waits for the fallback below)
+      const used = new Set<(typeof spots)[number]>();
+      for (const c of mine) {
+        const n = seatNo.get(c.id);
+        const sp = n === undefined ? undefined : pair.spots[n];
+        if (sp && !used.has(sp)) {
+          used.add(sp);
+          target.set(c.id, sp);
+        }
+      }
     }
-    for (const sp of target.values()) free.splice(free.indexOf(sp), 1);
+    for (const sp of target.values()) {
+      const at = free.indexOf(sp);
+      if (at >= 0) free.splice(at, 1);
+    }
     for (const cl of claimed) {
       const f = face({ item: cl.item, turn: cl.turn, flip: !!cl.flip });
       // no counterpart or no spot left in it: any remaining spot, one facing the same way first
