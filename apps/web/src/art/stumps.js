@@ -244,6 +244,7 @@ function burrow(g,cx,base,n,seed,mine){
   const out=st===3?OUT3:st===4?OUT4:[];
   out.slice().sort((a,b)=>a[1]-b[1]).forEach(([dx,dy],i)=>{R(g,cx+dx-3,gy+dy,7,2,'rgba(25,45,20,.28)');small(ty(i+5),cx+dx,gy+dy+1,false)});
   if(mine&&n>0)badge(g,cx+(st===4?16:13),base-2,n);   // only my own burrow shows its exact count
+}
 const icon=(g,k,x,y,w)=>{const S=k===3?15:12,key=k+'|'+S;if(!SPR[key])SPR[key]=FRUIT[k](S);g.drawImage(SPR[key],x,y,w,w)};
 
 /** The ground: a grass field of W x H art pixels. */
