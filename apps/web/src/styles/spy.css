@@ -505,6 +505,16 @@
   border-radius: 12px;
   background: var(--cream);
 }
+.spy-peek .scene-box {
+  align-self: center;
+  width: 100%;
+  max-width: 336px;
+  border: 2px solid var(--o);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #000;
+  line-height: 0;
+}
 .spy-peek-top {
   display: flex;
   align-items: center;
