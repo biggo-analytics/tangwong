@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals';
 import {
+  type NetKind,
   SFU_CAMERAS,
   SFU_SCREENS,
   type SfuKind,
@@ -11,6 +12,7 @@ import {
 } from '@tangwong/protocol';
 import type { HouseSession } from './house';
 import type { LocalMedia } from './media';
+import type { TrafficPart } from './traffic';
 
 /** Stable camera selection. Never sacrifice a microphone to fit a picture. */
 export function subscriptions(room: SfuRoom, self: number, pinned?: number): SfuSource[] {
@@ -100,6 +102,24 @@ export class SfuClient {
   private scope = '';
   private deferMesh = new Map<number, number>();
   private nextPublish = 0;
+
+  /** The SFU connections and the media kind behind each transceiver (by mid), for traffic reports. */
+  trafficParts(): TrafficPart[] {
+    const kind = (k: SfuKind): NetKind => (k === 'mic' ? 'audio' : k === 'cam' ? 'video' : 'screen');
+    const parts: TrafficPart[] = [];
+    if (this.tx) {
+      const kinds = new Map<string, NetKind>();
+      for (const t of this.tx.getTransceivers())
+        for (const [k, sender] of this.senders) if (t.sender === sender && t.mid) kinds.set(t.mid, kind(k));
+      parts.push({ pc: this.tx, sfu: true, kinds });
+    }
+    if (this.rx) {
+      const kinds = new Map<string, NetKind>();
+      for (const i of this.incoming.values()) if (i.transceiver.mid) kinds.set(i.transceiver.mid, kind(i.source.kind));
+      parts.push({ pc: this.rx, sfu: true, kinds });
+    }
+    return parts;
+  }
 
   constructor(
     private house: HouseSession,

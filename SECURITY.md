@@ -219,12 +219,21 @@ According to the code:
 - Not stored in the database: phone numbers, raw IP addresses, and email addresses other than the Google sign-in email
   above. IP addresses appear in the Workers logs, which the privacy page states are kept for at most 7 days.
 
+**Google Analytics** (ADR 0029)
+
+- Off unless the optional Worker setting `GA_MEASUREMENT_ID` holds a valid `G-` id. `/api/me` then adds `analytics: { id, user? }`; `user` is an HMAC of the member id under a key derived from `SESSION_SECRET`, never the id, a name or an e-mail address. `/admin` never loads it.
+- The client defines `gtag()` in its own file (no inline script) and loads gtag.js from `https://www.googletagmanager.com` when idle. The CSP allows only the hosts Google lists for GA4 without ads features; no doubleclick, ad syndication or frames. Google signals and ad personalisation are off, cookies are host-only, and every hit carries a cleaned page address (`/h/:house`, no house id or invite token), a generic title and only another site's origin as referrer.
+- Events are bounded: page views, house entry, game table opened, mic/camera/screen turned on and feature use by message type, at most one per name and detail per minute and tab. Erasing your data removes the GA cookies from the browser; data already sent is deleted in Google Analytics by the operator on request, and retention is set to two months.
+
 **Admin monitor** (ADR 0027)
 
 - Protect `/admin` and `/api/monitor/*` with one dedicated Cloudflare Access application. The Worker verifies the signed application JWT against the configured team and audience on each request, including requests through alternate hostnames. Missing configuration disables the API.
 - The browser receives bounded house summaries and aggregate report counts. Member sessions and the CLI bearer token do not grant monitor access. The viewer cannot invoke CLI actions with its Access assertion.
 - Read-only by default. Only an exact subject in the optional `MONITOR_OPERATOR_SUBS` allowlist may update incidents or feature switches via same-origin JSON. Each change checks the previous value and records the change atomically. The last seven days of monitor actions contain time and change only. Use Access logs separately for identity review.
 - Online totals deduplicate socket identities in Worker memory for one request. The directory keeps a house occupancy bit and sequence, removed on house erasure. Seven-day counters have no identity or house dimension. Authenticated quality samples are untrusted, bounded observations and cannot authorize an action.
+- The history view (`/api/monitor/history`, the per-release rollout and members by join day in one house) reads only what is already kept and stores nothing new. It returns counts by day, category or sign-in provider: houses by creation day, accounts by their first linked sign-in, open reports, and the last seven days of incidents and monitor actions. No names, ids, report text or sign-in details. It has its own rate limit, apart from the regular refresh.
+- Usage by person (ADR 0028) is personal data and is shown by display name. Each house keeps daily totals per member for 90 days (`usage_days`, `usage_live`), only while the monitor is configured: time by area kind, visits, start hour, device class, media and call time, feature counts by message type, game rounds and play time, and browser-reported media bytes. No message content, media, files or positions. Forget-me, member erasure by an operator, account erasure and house deletion remove it. `/api/monitor/people` merges houses in the Worker and returns names, house names, days and totals, never ids. Traffic reports (`net`) are bounded, schema-checked and kept at most once per socket per 50 seconds; they are observations and never authorize anything.
+- `/api/monitor/cloud` reads account-level TURN and SFU traffic from Cloudflare GraphQL Analytics with the optional secrets `CF_ACCOUNT_ID` and `CF_ANALYTICS_TOKEN`. Give the token only Account Analytics: Read. The token never reaches the browser.
 
 **Operator tools** (`/api/admin/*`, ADR 0013)
 
@@ -410,12 +419,21 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 - **สำหรับผู้ดูแลระบบ**: รายชื่อบ้าน (รหัส ชื่อ เวลาสร้าง และเวลาที่ใช้งานล่าสุด)
 - สิ่งที่ไม่เก็บในฐานข้อมูล: เบอร์โทรศัพท์ IP address จริง และอีเมลอื่นนอกจากอีเมลของการเข้าสู่ระบบด้วย Google ข้างต้น IP address ปรากฏใน log ของ Workers ซึ่งหน้า `/privacy` ระบุว่าเก็บไม่เกิน 7 วัน
 
+**Google Analytics** (ADR 0029)
+
+- ปิดอยู่จนกว่าจะตั้งค่า `GA_MEASUREMENT_ID` ที่ Worker เป็นรหัส `G-` ที่ถูกต้อง เมื่อตั้งแล้ว `/api/me` เพิ่ม `analytics: { id, user? }` โดย `user` เป็น HMAC ของรหัสผู้ใช้ด้วยกุญแจที่ได้จาก `SESSION_SECRET` ไม่ใช่รหัส ชื่อ หรืออีเมล หน้า `/admin` ไม่โหลด GA
+- เว็บสร้าง `gtag()` ในไฟล์ของตัวเอง (ไม่มีสคริปต์ inline) และโหลด gtag.js จาก `https://www.googletagmanager.com` เมื่อหน้าว่าง CSP อนุญาตเฉพาะโฮสต์ที่ Google ระบุสำหรับ GA4 แบบไม่มีฟีเจอร์โฆษณา ไม่มี doubleclick การโฆษณา หรือ frame ปิด Google signals และการปรับโฆษณาตามบุคคล คุกกี้เป็นของโฮสต์นี้เท่านั้น ทุก hit ใช้ที่อยู่หน้าที่ล้างแล้ว (`/h/:house` ไม่มีรหัสบ้านหรือลิงก์ชวน) ชื่อหน้าแบบทั่วไป และ referrer เฉพาะ origin ของเว็บอื่น
+- event มีขอบเขต: การเปิดหน้า การเข้าบ้าน การเปิดโต๊ะเกม การเปิดไมค์ กล้อง หรือแชร์จอ และการใช้ฟีเจอร์ตามชนิดข้อความ ไม่เกินหนึ่งครั้งต่อชื่อและรายละเอียดต่อนาทีต่อแท็บ การลบข้อมูลของผู้ใช้ลบคุกกี้ GA ในเบราว์เซอร์ ข้อมูลที่ส่งไปแล้วให้ผู้ดูแลลบใน Google Analytics ตามคำขอ และตั้งระยะเก็บ 2 เดือน
+
 **หน้าติดตามระบบสำหรับผู้ดูแล** (ADR 0027)
 
 - ป้องกัน `/admin` และ `/api/monitor/*` ด้วยแอป Cloudflare Access เฉพาะแอปเดียว Worker ตรวจ JWT ที่ลงลายเซ็นของทีมและแอปที่กำหนดทุกครั้ง รวมถึงการอ่านผ่านโฮสต์สำรอง ปิด API เมื่อยังไม่ตั้งค่า
 - เว็บได้รับเฉพาะสรุปบ้านแบบแบ่งหน้าและสถิติเรื่องร้องเรียน สิทธิ์สมาชิกและโทเคน CLI ไม่ให้สิทธิ์อ่านหน้านี้ โทเคน Access ไม่ให้สิทธิ์สั่งงาน CLI
 - ค่าเริ่มต้นอ่านอย่างเดียว ผู้ที่มี subject ตรงกับรายการ `MONITOR_OPERATOR_SUBS` เท่านั้นที่เปลี่ยนสถานะเหตุและฟีเจอร์ผ่าน JSON จากโฮสต์เดียวกันได้ ตรวจค่าเดิมและบันทึกการเปลี่ยนในธุรกรรมเดียวกัน เก็บเวลาและสิ่งที่เปลี่ยน 7 วัน การตรวจบัญชีที่เข้าถึงให้ดูบันทึกของ Access แยกต่างหาก
 - Worker นับรหัสที่เชื่อมต่อไม่ซ้ำในหน่วยความจำต่อคำขอ ทะเบียนเก็บสถานะมีผู้ใช้และลำดับของบ้านซึ่งลบพร้อมบ้าน ตัวนับรวมเก็บไม่เกิน 7 วันโดยไม่มีรหัสผู้ใช้หรือบ้าน ตัวอย่างคุณภาพที่ผู้ใช้ส่งผ่านการตรวจรูปแบบและจำกัดอัตรา ใช้เพื่อสังเกตอาการเท่านั้น
+- ประวัติย้อนหลัง (`/api/monitor/history`, สัดส่วนคำขอตามรุ่น และสมาชิกตามวันเข้าร่วมของบ้านหนึ่งหลัง) อ่านเฉพาะข้อมูลที่ระบบเก็บอยู่แล้ว ไม่เก็บอะไรเพิ่ม คืนเฉพาะจำนวนตามวัน หมวด หรือช่องทางเข้าสู่ระบบ ได้แก่ บ้านตามวันที่สร้าง บัญชีตามวันที่ผูกช่องทางแรก เรื่องที่รอตรวจ และเหตุกับการสั่งงาน 7 วันล่าสุด ไม่มีชื่อ รหัส เนื้อหาเรื่อง หรือข้อมูลการเข้าสู่ระบบ จำกัดอัตราแยกจากการอัปเดตตามปกติ
+- การใช้งานรายคน (ADR 0028) เป็นข้อมูลส่วนบุคคลและแสดงตามชื่อที่แสดง บ้านแต่ละหลังเก็บยอดรายวันของสมาชิก 90 วัน (`usage_days`, `usage_live`) เฉพาะเมื่อเปิดหน้าติดตามระบบ ได้แก่ เวลาตามประเภทพื้นที่ จำนวนครั้งที่เข้า ชั่วโมงที่เข้า ชนิดอุปกรณ์ เวลาไมค์ กล้อง แชร์จอ และการคุย จำนวนการใช้ฟีเจอร์ตามชนิดข้อความ รอบเกมและเวลาเล่น และปริมาณข้อมูลสื่อที่เบราว์เซอร์รายงาน ไม่มีเนื้อหาข้อความ เสียง ภาพ ไฟล์ หรือพิกัด ลบเมื่อผู้ใช้ลบข้อมูลของตัวเอง ผู้ดูแลลบสมาชิก ลบบัญชี หรือลบบ้าน `/api/monitor/people` รวมข้อมูลหลายบ้านใน Worker แล้วคืนชื่อ ชื่อบ้าน วัน และยอด ไม่คืนรหัส รายงาน traffic (`net`) ผ่านการตรวจรูปแบบ จำกัดขนาด และรับไม่เกินหนึ่งครั้งต่อ 50 วินาทีต่อการเชื่อมต่อ ใช้เป็นค่าสังเกตเท่านั้น
+- `/api/monitor/cloud` อ่าน traffic TURN และ SFU ของบัญชีจาก Cloudflare GraphQL Analytics ด้วย secret ตัวเลือก `CF_ACCOUNT_ID` และ `CF_ANALYTICS_TOKEN` ให้โทเคนมีสิทธิ์ Account Analytics: Read เท่านั้น โทเคนไม่ถูกส่งถึงเบราว์เซอร์
 
 **เครื่องมือผู้ดูแลระบบ** (`/api/admin/*`, ADR 0013)
 

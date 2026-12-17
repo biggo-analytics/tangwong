@@ -180,19 +180,27 @@ pnpm smoke https://tangwong.biggo-analytics.dev
 node scripts/smoke.mjs <url> --expect-tag <commit> --dist apps/web/dist --wait 120
 ```
 
-| ตัวเลือก                  | ความหมาย                                                                |
-| ----------------------- | ----------------------------------------------------------------------- |
-| `--expect-tag <commit>` | รอจน `/api/health` รายงาน tag ของเวอร์ชันเป็น commit นี้                     |
-| `--dist <โฟลเดอร์>`      | หน้าเว็บต้องอ้าง assets ชุดเดียวกับ build ในเครื่อง (รอระหว่างที่ build เก่ายังตอบอยู่) |
-| `--wait <วินาที>`         | เวลารอสูงสุด ค่าเริ่มต้น 120                                                  |
+| ตัวเลือก                  | ความหมาย                                                                     |
+| ----------------------- | ---------------------------------------------------------------------------- |
+| `--expect-tag <commit>` | รอจน `/api/health` รายงาน tag ของเวอร์ชันเป็น commit นี้                          |
+| `--dist <โฟลเดอร์>`      | หน้าเว็บต้องอ้าง assets ชุดเดียวกับ build ในเครื่อง (รอระหว่างที่ build เก่ายังตอบอยู่)      |
+| `--wait <วินาที>`         | เวลารอสูงสุด ค่าเริ่มต้น 120                                                       |
+| `--edge <url>`          | ที่อยู่สาธารณะต้องตอบด้วย ทั้งตัวเว็บเอง หรือหน้า bot challenge ของ Cloudflare ที่อยู่ด้านหน้า |
 
 รายการที่ตรวจ
 
 1. `/api/health` ตอบ `ok: true` (และ tag ตรงเมื่อใช้ `--expect-tag`)
 2. หน้า `/` ตอบ 200 มี Content Security Policy ที่มี `script-src 'self'` และ `frame-ancestors 'none'` มี `X-Content-Type-Options: nosniff` และไฟล์ `/assets/*.js` กับ `*.css` ทุกไฟล์ที่หน้าอ้างตอบ 200
-3. เมื่อใช้ `--dist` หน้าเว็บต้องอ้างอิงไฟล์เริ่มต้นชุดเดียวกับ build ของ commit นี้ และทุกไฟล์ JS กับ CSS รวมทั้งไฟล์ที่โหลดภายหลังต้องตอบด้วยชนิดเนื้อหาที่ถูกต้อง เพื่อจับกรณีเซิร์ฟเวอร์ส่งหน้า HTML กลับมาแทนไฟล์ที่หายไป
+3. เมื่อใช้ `--dist` หน้าเว็บต้องอ้างอิงไฟล์เริ่มต้นชุดเดียวกับ build ของ commit นี้ และทุกไฟล์ JS กับ CSS รวมทั้งไฟล์ที่โหลดภายหลังต้องตอบด้วยชนิดเนื้อหาที่ถูกต้อง เพื่อจับกรณีเซิร์ฟเวอร์ส่งหน้า HTML กลับมาแทนไฟล์ที่หายไป หลัง deploy ไฟล์ใหม่อาจยังได้ SPA fallback หรือ 404 ในบางตำแหน่ง จึงถามไฟล์เหล่านั้นซ้ำจนหมดเวลา `--wait` (ไม่เกิน 60 วินาที) ถ้าใช้ `--wait 0` จะถามไฟล์ละครั้งเดียว
 4. `/privacy` (SPA fallback), `/manifest.webmanifest`, `/sw.js`, `/api/me` ที่ไม่มีคุกกี้ได้ `me: null`, `/api/auth/providers`, `/api/about`, และเส้นทาง API ที่ไม่มีอยู่ตอบ 404
 5. `/_pilot/premade-01.png` ไม่ถูกเสิร์ฟเป็นภาพ
+6. เมื่อใช้ `--edge` ที่อยู่สาธารณะตอบ `/api/health` หรือ Cloudflare ตอบด้วย bot challenge (`cf-mitigated: challenge`)
+
+CI และงานตรวจ production รันในดาต้าเซ็นเตอร์ของ GitHub ซึ่ง Bot Fight Mode ของโซน `biggo-analytics.dev` ตอบด้วย challenge (HTTP 403) จึงตรวจ Worker ตัวเดียวกันที่ที่อยู่ workers.dev และส่งที่อยู่สาธารณะเป็น `--edge` ซึ่งยังยืนยันได้ว่า DNS, TLS และ edge ตอบอยู่
+
+```bash
+node scripts/smoke.mjs https://tangwong.biggo-analytics-tech.workers.dev --edge https://tangwong.biggo-analytics.dev
+```
 
 exit code 0 หมายถึงผ่านทุกข้อ exit code 1 หมายถึงมีข้อที่ไม่ผ่าน และ exit code 2 หมายถึงใช้คำสั่งผิดรูปแบบ
 
@@ -208,7 +216,7 @@ workflow หลักคือ [`.github/workflows/ci.yml`](../.github/workflows
 | `e2e`                    | หลังทุก shard จบ                                 | ผ่านเมื่อทุก shard ผ่าน (ชื่อนี้คือ required check)                                                                                                                                                     |
 | `deploy`                 | push เข้า `main` เท่านั้น                          | build → ลงลายเซ็น provenance → `wrangler deploy` → smoke test กับ production ([`DEPLOY.md`](DEPLOY.md))                                                                                         |
 
-เทสต์เว็บ build PWA หนึ่งครั้งและตรวจขนาด JS กับ CSS หลัง gzip โดยจำกัดหน้าแรกที่ 180 KiB และไฟล์ทั้งหมดรวมกันที่ 450 KiB ขั้น `check` ใช้ผล build เดิมกับ `wrangler deploy --dry-run --outdir dist` เทสต์ประตูข้างและการย้ายเฟอร์นิเจอร์สร้างบ้าน v2 โดยตรง จึงรันได้ในชุดทดสอบปกติ
+เทสต์เว็บ build PWA หนึ่งครั้งและตรวจขนาด JS กับ CSS หลัง gzip โดยจำกัดหน้าแรกที่ 180 KiB ไฟล์ของผู้เล่นทั้งหมดรวมกันที่ 450 KiB และหน้า `/admin` (ไฟล์ `Monitor-*` ที่ผู้เล่นไม่ได้โหลด) ที่ 32 KiB ขั้น `check` ใช้ผล build เดิมกับ `wrangler deploy --dry-run --outdir dist` เทสต์ประตูข้างและการย้ายเฟอร์นิเจอร์สร้างบ้าน v2 โดยตรง จึงรันได้ในชุดทดสอบปกติ
 
 [`.github/workflows/preview.yml`](../.github/workflows/preview.yml) สร้าง preview ของ pull request จาก branch ใน repository นี้ แล้วรัน smoke test กับ preview ด้วย `--dist apps/web/dist`
 

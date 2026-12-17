@@ -220,6 +220,9 @@ jobs:
     env:
       HAS_CLOUDFLARE_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
       PRODUCTION_URL: https://tangwong.biggo-analytics.dev
+      # The same Worker on workers.dev. Bot Fight Mode on the zone challenges GitHub's runners (HTTP 403), so the
+      # smoke test checks this address and only asks the public one to answer (--edge).
+      WORKER_URL: https://tangwong.biggo-analytics-tech.workers.dev
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -244,7 +247,7 @@ jobs:
         if: env.HAS_CLOUDFLARE_TOKEN == 'true' && vars.DISABLE_AUTO_ROLLBACK != 'true'
         id: baseline
         continue-on-error: true
-        run: node scripts/smoke.mjs "$PRODUCTION_URL" --wait 0 --report "$RUNNER_TEMP/previous.json"
+        run: node scripts/smoke.mjs "$WORKER_URL" --edge "$PRODUCTION_URL" --wait 0 --report "$RUNNER_TEMP/previous.json"
       - name: Deploy to Cloudflare
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -266,7 +269,7 @@ jobs:
         env:
           VERSION_ID: ${{ steps.release.outputs.version }}
         run: >-
-          node scripts/smoke.mjs "$PRODUCTION_URL" --expect-tag "$GITHUB_SHA"
+          node scripts/smoke.mjs "$WORKER_URL" --edge "$PRODUCTION_URL" --expect-tag "$GITHUB_SHA"
           --expect-id "${VERSION_ID:?Missing production version}" --dist apps/web/dist --report "$RUNNER_TEMP/first.json"
       - name: Confirm the failure after propagation
         id: second
@@ -275,7 +278,7 @@ jobs:
           VERSION_ID: ${{ steps.release.outputs.version }}
         run: |
           sleep 30
-          node scripts/smoke.mjs "$PRODUCTION_URL" --expect-tag "$GITHUB_SHA" --expect-id "${VERSION_ID:?Missing production version}" --dist apps/web/dist --wait 20 --report "$RUNNER_TEMP/second.json"
+          node scripts/smoke.mjs "$WORKER_URL" --edge "$PRODUCTION_URL" --expect-tag "$GITHUB_SHA" --expect-id "${VERSION_ID:?Missing production version}" --dist apps/web/dist --wait 20 --report "$RUNNER_TEMP/second.json"
       - name: Restore the previous version only for a verified web regression
         id: rollback
         if: failure() && !cancelled() && steps.second.outcome == 'failure' && steps.baseline.outcome == 'success'
@@ -288,7 +291,7 @@ jobs:
         if: failure() && !cancelled() && steps.rollback.outcome == 'success'
         env:
           PREVIOUS_ID: ${{ steps.rollback.outputs.previous }}
-        run: node scripts/smoke.mjs "$PRODUCTION_URL" --expect-id "${PREVIOUS_ID:?Missing previous version}"
+        run: node scripts/smoke.mjs "$WORKER_URL" --edge "$PRODUCTION_URL" --expect-id "${PREVIOUS_ID:?Missing previous version}"
       - name: Summary
         if: always() && env.HAS_CLOUDFLARE_TOKEN == 'true'
         env:

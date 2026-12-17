@@ -3,7 +3,7 @@ import type { RtcSignal } from '@tangwong/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HouseSession, OutMsg } from '../src/lib/house';
 import type { LocalMedia } from '../src/lib/media';
-import { CONNECT_MS, Mesh, RECOVER_MS } from '../src/lib/rtc';
+import { CONNECT_MS, Mesh, NET_MS, RECOVER_MS } from '../src/lib/rtc';
 
 /** Just enough of RTCPeerConnection to watch which links the mesh opens, keeps and closes. */
 class FakePC {
@@ -29,8 +29,13 @@ class FakePC {
   walks = 0;
   statsDelay = 0;
   private tx: unknown[] = [];
+  /** What the connection's own stats report holds (the traffic report reads it). */
+  stats = new Map<string, unknown>();
   constructor() {
     FakePC.all.push(this);
+  }
+  async getStats() {
+    return this.stats;
   }
   addTransceiver() {
     this.tx.push({
@@ -91,6 +96,7 @@ function setup(mySid: number) {
   /** What the house knows of each peer (the mesh asks whether their mic is on); nobody listed by default. */
   const peers = new Map<number, { mic: boolean }>();
   const house = {
+    net: false,
     sid: signal(mySid),
     peer: (sid: number) => peers.get(sid),
     send: (m: OutMsg) => sent.push(m),
@@ -550,6 +556,24 @@ describe('Mesh: connection generations and links stuck connecting', () => {
   describe('quiet healing', () => {
     beforeEach(() => vi.useFakeTimers());
     afterEach(() => vi.useRealTimers());
+
+    it('tells a house that takes them the media bytes of its links once a minute, and only what moved', async () => {
+      const { mesh, sent, house } = setup(1);
+      house.net = true;
+      mesh.heal();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent.filter((m) => m.t === 'net')).toEqual([]);
+      mesh.update(new Set([2]), new Set([2]));
+      FakePC.all[0]!.connectionState = 'connected';
+      FakePC.all[0]!.stats = new Map([['o', { type: 'outbound-rtp', id: 'o', kind: 'audio', bytesSent: 500 }]]);
+      mesh.heal();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent.filter((m) => m.t === 'net')).toEqual([]);
+      await vi.advanceTimersByTimeAsync(NET_MS);
+      expect(sent.filter((m) => m.t === 'net')).toEqual([{ t: 'net', p2p: { audio: [500, 0] } }]);
+      await vi.advanceTimersByTimeAsync(NET_MS);
+      expect(sent.filter((m) => m.t === 'net')).toHaveLength(1);
+    });
 
     it('plays a voice again when the system pauses it', () => {
       class FakeAudio extends EventTarget {

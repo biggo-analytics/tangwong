@@ -382,8 +382,10 @@ The `deploy` job:
 1. Runs only for `main`, in the `production` environment, which accepts deploys from `main` only.
 2. Fetches the art, runs `pnpm run build:release`, and attests the build provenance of the files in `apps/web/dist`.
 3. Runs `wrangler deploy --tag <commit> --message <commit subject>`.
-4. Runs `scripts/smoke.mjs <url> --expect-tag <commit> --dist apps/web/dist`, which waits until `/api/health` reports
-   that commit as its tag, and checks that the page uses the same assets as the build.
+4. Runs `scripts/smoke.mjs <workers.dev url> --edge <url> --expect-tag <commit> --dist apps/web/dist`, which waits
+   until `/api/health` reports that commit as its tag, and checks that the page uses the same assets as the build. It
+   checks the Worker at its workers.dev address because Bot Fight Mode on the zone challenges GitHub's runners; the
+   public address only has to answer (`--edge`).
 5. Skips the deploy and the smoke test with a warning when the secret `CLOUDFLARE_API_TOKEN` is not set. The rest of
    CI still runs.
 

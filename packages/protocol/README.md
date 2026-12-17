@@ -67,6 +67,10 @@ time. It handles the types it knows and ignores the rest.
 - With `?batch=1` on the house socket a server may send opcode 10 followed by 2–49 complete eight-byte movement
   relays, in order. Single relays stay valid. A busy house collects nearby movements for up to one 24 ms timer
   per burst. Browsers without this parameter always receive individual relays. Clients still send six-byte moves.
+- `welcome.net: true` means the house takes media traffic reports. Only then does a client send `net` at most once a
+  minute per tab: bytes since its last report by path (`p2p`, `turn`, `sfu`) and kind (`audio`, `video`, `screen`),
+  each an `[up, down]` pair. The server keeps one report per socket per 50 seconds and treats the numbers as
+  observations (ADR 0028). Clients that never saw the field send nothing.
 - The optional house theme defaults to `classic`. The owner sets one of `HOUSE_THEMES` through
   `PATCH /api/houses/:id/theme`. A missing theme on an older house must remain readable.
 
