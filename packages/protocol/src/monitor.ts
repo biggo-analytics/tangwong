@@ -184,3 +184,27 @@ export interface MonitorCloud {
   turn: { month: { egress: number; ingress: number }; days: { day: number; egress: number; ingress: number }[] } | null;
   sfu: { month: { egress: number; ingress: number }; days: { day: number; egress: number; ingress: number }[] } | null;
 }
+
+/** What an operator's one-off "replace the rooms with a plan" counts (a dry run changes nothing). */
+export interface ReplanReport {
+  rooms: number;
+  walls: number;
+  doors: number;
+  /** Furniture soft-deleted with the rooms (the claimed desks' chairs, tables and on-desk items that move are not in it). */
+  decor: number;
+  /** Open board-game set tables in those rooms (a table with a game running blocks the apply). */
+  tables: number;
+  /** Rooms that are private or have an owner. */
+  privateRooms: number;
+  /** Claimed desks that move to a desk spot of the new plan, and the on-desk items that go with them. */
+  desksMoved: number;
+  itemsMoved: number;
+  /** Claimed desks with no free spot: released, their items kept for recovery. */
+  desksReleased: number;
+  /** Free desk spots the new plan has. */
+  spots: number;
+}
+
+export type ReplanResult = { ok: true; report: ReplanReport; applied: boolean } | { ok: false; reason: string };
+
+export type ReplanRestoreResult = { ok: true } | { ok: false; reason: 'none' | 'expired' };

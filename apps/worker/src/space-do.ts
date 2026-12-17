@@ -95,6 +95,7 @@ import {
   type HouseView,
   houseDay,
   isDeskItem,
+  isOfficeChair,
   isPrivateZone,
   isRoomZone,
   type JournalAction,
@@ -149,6 +150,7 @@ import {
   OP_EMOTE,
   OP_PEN,
   OP_THROW,
+  officeChairFace,
   onDeskTop,
   orphanDoors,
   overlaps,
@@ -179,6 +181,9 @@ import {
   prefabWalls,
   type QuotedMsg,
   type Reactions,
+  type ReplanReport,
+  type ReplanRestoreResult,
+  type ReplanResult,
   type Role,
   type RoleDef,
   type RoleInput,
@@ -564,6 +569,11 @@ const PUSH_TTL_TEST_S = 120;
  * chat with history, WebRTC signalling, bulletin board, schedule with RSVPs, whiteboard and table summaries.
  * Event-driven only, so it hibernates when idle.
  */
+/** The one house and plan of the one-off replace (autoReplan), and the kv flag that says it ran. */
+const REPLAN_HOUSE = 'ki9fxplvqa';
+const REPLAN_PLAN = 'compact-c';
+const REPLAN_KEY = `replan:${REPLAN_PLAN}`;
+
 export class SpaceDO extends DurableObject<Env> {
   private sql: SqlStorage;
   private readonly hasUntaggedSockets: boolean;
@@ -572,11 +582,35 @@ export class SpaceDO extends DurableObject<Env> {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.migrate();
+    void ctx.blockConcurrencyWhile(() => this.autoReplan());
     // A house waking up with pre-tag sockets needs the attachment lookup until its next wake.
     this.hasUntaggedSockets = ctx.getWebSockets().some((ws) => ctx.getTags(ws).length === 0);
     if (monitoring(env) && ctx.getWebSockets().length) this.notePresence(true);
     // a client's keep-alive is answered without waking the house; the time of the last one tells a dead socket from a quiet one
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+  }
+
+  /**
+   * One-off (user decision, December 2026): the first time this one house wakes after the deploy, its rooms are replaced with
+   * the compact-c plan, its claimed desks moving along with the pieces on them (see replanHouse). A game running at a table
+   * skips it until the next wake; any other refusal is final and noted in the flag. Open clients get the new layout in the
+   * same moment (a layout, decor and desks broadcast), and everyone else on their next connect.
+   */
+  /** `only`: the house it is for (a test seam; the constructor leaves it at the one house). */
+  private async autoReplan(only = REPLAN_HOUSE) {
+    const h = this.house();
+    if (!h || h.id !== only || this.kv(REPLAN_KEY)) return;
+    try {
+      const r = await this.replanHouse(REPLAN_PLAN, true, REPLAN_KEY);
+      if (r.ok) console.log(`replan ${REPLAN_PLAN} done`, JSON.stringify(r.report));
+      else if (r.reason === 'set_playing') console.log(`replan ${REPLAN_PLAN} waits: a game is running`);
+      else {
+        this.setKv(REPLAN_KEY, `skipped:${r.reason}`);
+        console.log(`replan ${REPLAN_PLAN} skipped: ${r.reason}`);
+      }
+    } catch {
+      console.log(`replan ${REPLAN_PLAN} failed, will retry on the next wake`);
+    }
   }
 
   private migrate() {
@@ -1065,6 +1099,234 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   /** Reuse today's visitor set. No second membership history survives a removal or erasure. */
+  // ---------- operator: replace the rooms with a plan, once (dry run, apply, restore) ----------
+
+  /**
+   * Operator tool. Every room of the house goes (soft-deleted, recoverable like room.unplan), the plan is placed, and each
+   * claimed desk whose chair stood in a deleted room moves, with all the pieces put on it (decor.desk = its chair), to a free
+   * desk spot of the new plan: the owner is kept and so is every piece's offset from the chair. A claimed desk with no spot is
+   * released and its pieces stay recoverable. `apply: false` runs the same steps and rolls them back, so it only counts.
+   */
+  async replanHouse(planId: string, apply: boolean, flag?: string): Promise<ReplanResult> {
+    const plan = planById(planId, this.mapVer());
+    if (!this.house() || !plan) return { ok: false, reason: 'bad_plan' };
+    const sentinel = new Error('rollback');
+    const run = (keep: boolean): ReplanResult => {
+      let out: ReplanResult = { ok: false, reason: 'failed' };
+      try {
+        this.ctx.storage.transactionSync(() => {
+          out = this.replanInTx(plan, Date.now(), keep, flag);
+          if (!keep || !out.ok) throw sentinel;
+        });
+      } catch (e) {
+        if (e !== sentinel) throw e;
+      }
+      return out;
+    };
+    const dry = run(false);
+    if (!apply || !dry.ok) return dry;
+    // the tables of board-game sets in the rooms close with them; a game running at one stops everything
+    if (!(await this.closeSetsInRooms(this.layout().rooms))) return { ok: false, reason: 'set_playing' };
+    const done = run(true);
+    if (!done.ok) return done;
+    this.broadcast({ v: 1, t: 'layout', layout: this.bumpLayout(), by: 0, did: 'prefab' });
+    this.broadcast({ v: 1, t: 'decor.batch', decor: this.decor(), gone: [] });
+    this.broadcast({ v: 1, t: 'desks', desks: this.deskList() });
+    for (const [zone, meet] of Object.entries(this.meetsOf(Date.now())))
+      this.broadcast({ v: 1, t: 'mt.room', zone, meet });
+    return { ...done, applied: true };
+  }
+
+  private replanInTx(plan: Plan, now: number, keep: boolean, flag?: string): ReplanResult {
+    const sql = this.sql;
+    const layout = this.layout();
+    const going = layout.rooms.map((r) => r.id);
+    const maxOf = (t: string) => sql.exec<{ m: number }>(`SELECT COALESCE(MAX(id), 0) AS m FROM ${t}`).one().m;
+    const report: ReplanReport = {
+      rooms: layout.rooms.length,
+      walls: 0,
+      doors: 0,
+      decor: 0,
+      tables: 0,
+      privateRooms: layout.rooms.filter((r) => r.priv || r.owner).length,
+      desksMoved: 0,
+      itemsMoved: 0,
+      desksReleased: 0,
+      spots: 0,
+    };
+    // the claimed desks whose chair stands in these rooms, with their pieces, before anything is hidden
+    const inRooms = new Set(layout.rooms.flatMap((r) => this.decorIn(r)));
+    report.tables = this.openSetTablesOf([...inRooms]).length;
+    const claimed = sql
+      .exec<{ id: number; owner: string; item: string; x: number; y: number; turn: number; flip: number }>(
+        'SELECT c.id, d.owner, c.item, c.x, c.y, c.turn, c.flip FROM desks d JOIN decor c ON c.id = d.chair WHERE c.gone_with IS NULL ORDER BY c.id',
+      )
+      .toArray()
+      .filter((c) => inRooms.has(c.id))
+      .map((c) => ({
+        ...c,
+        items: sql
+          .exec<{ id: number; x: number; y: number }>(
+            'SELECT id, x, y FROM decor WHERE desk = ? AND gone_with IS NULL',
+            c.id,
+          )
+          .toArray(),
+      }));
+    const hiddenDecor = new Set<number>();
+    for (const room of layout.rooms) {
+      const keepRects = sharedRects(layout, room, going);
+      for (const id of this.decorIn(room, keepRects)) hiddenDecor.add(id);
+      sql.exec('UPDATE rooms SET deleted_at = ? WHERE id = ?', now, room.id);
+      for (const s of wallsOfRoom(layout, room)) {
+        sql.exec('UPDATE walls SET gone_with = ? WHERE id = ?', room.id, s.id);
+        report.walls++;
+      }
+      for (const id of this.decorIn(room, keepRects))
+        sql.exec('UPDATE decor SET gone_with = ? WHERE id = ?', room.id, id);
+      const out = new Set(doorsGoingWith(layout, room, going).map((d) => d.id));
+      for (const d of layout.doors ?? [])
+        if (d.x >= room.x && d.y >= room.y && d.x + d.w <= room.x + room.w && d.y + d.h <= room.y + room.h)
+          out.add(d.id);
+      for (const id of out) sql.exec('UPDATE doors SET gone_with = ? WHERE id = ?', room.id, id);
+      report.doors += out.size;
+    }
+    report.decor = hiddenDecor.size;
+    const fuseBefore = this.kv('fuse');
+    const after = this.layout();
+    const c = checkPlan(after, this.anchors(), { t: 'room.plan', plan: plan.id }, MAX_DECOR);
+    if (!c.ok) return { ok: false, reason: c.reason };
+    const before = {
+      land: maxOf('land'),
+      corridors: maxOf('corridors'),
+      rooms: maxOf('rooms'),
+      walls: maxOf('walls'),
+      doors: maxOf('doors'),
+      decor: maxOf('decor'),
+    };
+    const { placed } = this.insertPlan(plan, after, 'house', now);
+    if (plan.fuse) {
+      this.setKv('fuse', '1');
+      movePieces(sql, planFuse, 'fuse_move');
+    }
+    // the free desk spots: a chair of the new plan with a desk in front of it, in reading order
+    const fresh = this.decorByIds(placed);
+    const spots = fresh
+      .filter((d) => isOfficeChair(d.item) && deskTable(d, fresh))
+      .sort((a, b) => a.y - b.y || a.x - b.x);
+    report.spots = spots.length;
+    const face = (d: { item: string; turn?: number; flip?: boolean }) => officeChairFace(d.item, d.turn, d.flip);
+    const moves: { from: number; to: number; owner: string; items: { id: number; x: number; y: number }[] }[] = [];
+    const released: { chair: number; owner: string }[] = [];
+    const free = [...spots];
+    for (const cl of claimed) {
+      const f = face({ item: cl.item, turn: cl.turn, flip: !!cl.flip });
+      const i = Math.max(
+        0,
+        free.findIndex((s) => face(s) === f),
+      );
+      const spot = free.length ? free.splice(i, 1)[0]! : undefined;
+      sql.exec('DELETE FROM desks WHERE chair = ?', cl.id);
+      if (!spot) {
+        released.push({ chair: cl.id, owner: cl.owner });
+        report.desksReleased++;
+        continue;
+      }
+      sql.exec('INSERT OR REPLACE INTO desks(chair, owner) VALUES (?, ?)', spot.id, cl.owner);
+      for (const it of cl.items)
+        sql.exec(
+          'UPDATE decor SET x = ?, y = ?, desk = ?, gone_with = NULL WHERE id = ?',
+          spot.x + (it.x - cl.x),
+          spot.y + (it.y - cl.y),
+          spot.id,
+          it.id,
+        );
+      moves.push({ from: cl.id, to: spot.id, owner: cl.owner, items: cl.items });
+      report.desksMoved++;
+      report.itemsMoved += cl.items.length;
+    }
+    report.decor -= report.itemsMoved;
+    if (keep) {
+      // the one-off is marked done in the same transaction, so it can never run twice
+      if (flag) this.setKv(flag, '1');
+      const ids = (t: string, b: number) =>
+        sql
+          .exec<{ id: number }>(`SELECT id FROM ${t} WHERE id > ?`, b)
+          .toArray()
+          .map((r) => r.id);
+      this.setKv(
+        'replan_last',
+        JSON.stringify({
+          at: now,
+          rooms: going,
+          fuseBefore: fuseBefore ?? null,
+          added: {
+            land: ids('land', before.land),
+            corridors: ids('corridors', before.corridors),
+            rooms: ids('rooms', before.rooms),
+            walls: ids('walls', before.walls),
+            doors: ids('doors', before.doors),
+            decor: ids('decor', before.decor),
+          },
+          moves,
+          released,
+        }),
+      );
+    }
+    return { ok: true, report, applied: false };
+  }
+
+  /** Undo the last replace (within UNDO_MS): the old rooms, walls, doors and furniture come back, the plan goes, desks return. */
+  async replanRestore(): Promise<ReplanRestoreResult> {
+    const raw = this.kv('replan_last');
+    if (!raw) return { ok: false, reason: 'none' };
+    const r = JSON.parse(raw) as {
+      at: number;
+      rooms: number[];
+      fuseBefore: string | null;
+      added: Record<'land' | 'corridors' | 'rooms' | 'walls' | 'doors' | 'decor', number[]>;
+      moves: { from: number; to: number; owner: string; items: { id: number; x: number; y: number }[] }[];
+      released: { chair: number; owner: string }[];
+    };
+    if (Date.now() - r.at > UNDO_MS) return { ok: false, reason: 'expired' };
+    const sql = this.sql;
+    const marks = (a: number[]) => a.map(() => '?').join(',');
+    const gone: number[] = [];
+    this.ctx.storage.transactionSync(() => {
+      for (const m of r.moves) {
+        sql.exec('DELETE FROM desks WHERE chair = ?', m.to);
+        sql.exec('INSERT OR REPLACE INTO desks(chair, owner) VALUES (?, ?)', m.from, m.owner);
+        for (const it of m.items)
+          sql.exec('UPDATE decor SET x = ?, y = ?, desk = ? WHERE id = ?', it.x, it.y, m.from, it.id);
+      }
+      for (const x of r.released)
+        sql.exec('INSERT OR REPLACE INTO desks(chair, owner) VALUES (?, ?)', x.chair, x.owner);
+      for (const [t, ids] of Object.entries(r.added)) {
+        if (!ids.length) continue;
+        if (t === 'decor') gone.push(...ids);
+        for (let i = 0; i < ids.length; i += 50) {
+          const part = ids.slice(i, i + 50);
+          sql.exec(`DELETE FROM ${t} WHERE id IN (${marks(part)})`, ...part);
+        }
+      }
+      if (r.rooms.length) {
+        sql.exec(`UPDATE rooms SET deleted_at = NULL WHERE id IN (${marks(r.rooms)})`, ...r.rooms);
+        for (const t of ['walls', 'doors', 'decor'])
+          sql.exec(`UPDATE ${t} SET gone_with = NULL WHERE gone_with IN (${marks(r.rooms)})`, ...r.rooms);
+      }
+      // the moved pieces were hidden with their room: they are back where they were
+      for (const m of r.moves)
+        for (const it of m.items) sql.exec('UPDATE decor SET gone_with = NULL WHERE id = ?', it.id);
+      if (r.fuseBefore !== '1') this.setKv('fuse', null);
+      this.setKv('replan_last', null);
+    });
+    this.broadcast({ v: 1, t: 'layout', layout: this.bumpLayout(), by: 0, did: 'room.undo' });
+    this.broadcast({ v: 1, t: 'decor.batch', decor: this.decor(), gone });
+    this.broadcast({ v: 1, t: 'desks', desks: this.deskList() });
+    for (const [zone, meet] of Object.entries(this.meetsOf(Date.now())))
+      this.broadcast({ v: 1, t: 'mt.room', zone, meet });
+    return { ok: true };
+  }
+
   async monitorDetail() {
     if (!this.house()) return null;
     const day = Math.floor(Date.now() / 86400000);
