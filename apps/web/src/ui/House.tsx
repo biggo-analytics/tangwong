@@ -18,6 +18,7 @@ import { gamesAtSpot, installed, installedAtSpot, installedForTable, spotActOf }
 import type { TableVoice } from '../games/kit';
 import { ApiError, api, errorText } from '../lib/api';
 import { parseMsgParam } from '../lib/chat-links';
+import { type ChatSoundKind, chatSound } from '../lib/chat-sound';
 import { HouseSession } from '../lib/house';
 import { lazyOf } from '../lib/lazy';
 import { lazyScreen } from '../lib/lazy-screen';
@@ -692,6 +693,8 @@ function HouseShell({ view }: { view: HouseView }) {
   const pokedTo = useRef(new Map<number, number>());
   const pokeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pokeLast = useRef(0);
+  /** When a chat pop last played (one per few seconds for the whole house). */
+  const lastChatPop = useRef(0);
   const pokeSid = (sid: number) => {
     const wait = Math.ceil((POKE_GAP_MS - (Date.now() - (pokedTo.current.get(sid) ?? 0))) / 1000);
     if (wait > 0 && wait <= POKE_GAP_MS / 1000) return toast(`เรียกได้อีกครั้งใน ${wait} วินาที`);
@@ -804,13 +807,22 @@ function HouseShell({ view }: { view: HouseView }) {
   }, [house]);
   // a private message nobody is looking at: a toast and an entry in the notices
   useEffect(() => {
+    // (the sound: a chime for a private message or an @mention, a pop for the rest, nothing in focus mode: chat-sound.ts)
+    const hear = (kind: ChatSoundKind) => {
+      const r = chatSound(kind, { focus: status.peek() === 'focus', now: Date.now(), lastPop: lastChatPop.current });
+      lastChatPop.current = r.lastPop;
+      if (r.play === 'pop') A.SFX.chatPop();
+      else if (r.play === 'chime') A.SFX.chatChime();
+    };
     house.onDm = (name, text) => {
-      A.SFX.knock();
+      hear('dm');
       toast(`${name}: ${text.slice(0, 60)}`, 3500);
       house.notify(`${name} ส่งข้อความส่วนตัวถึงคุณ`, 'info');
     };
+    house.onRoomChat = ({ mention }) => hear(mention ? 'mention' : 'room');
     return () => {
       house.onDm = undefined;
+      house.onRoomChat = undefined;
     };
   }, [house]);
   // group talk: an invitation arrives, and joining one ends a one-to-one talk and opens the mic like it does

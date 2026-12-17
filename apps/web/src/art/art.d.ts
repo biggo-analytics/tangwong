@@ -60,6 +60,9 @@ export interface Sfx {
   knock(): void;
   /** A short friendly two-note chime (a poke: someone wants to talk). */
   chime(): void;
+  /** The chat sounds, a little louder than pop and chime: a message in the house or a room, and a private message or an @mention. */
+  chatPop(): void;
+  chatChime(): void;
   /** A repeating two-tone ringtone (a poke), until stopRing(), or maxMs (default 12 s). Silent when effects are muted. */
   ring(maxMs?: number): void;
   stopRing(): void;

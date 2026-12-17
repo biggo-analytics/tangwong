@@ -292,6 +292,44 @@ describe('HouseSession: chat rooms', () => {
   });
 });
 
+describe('HouseSession: sound for a chat message', () => {
+  const say = (id: number, uid: string, text: string, ch?: number) => ({
+    v: 1 as const,
+    t: 'chat' as const,
+    msg: { id, uid, name: 'x', text, at: id, ...(ch ? { ch } : {}) },
+  });
+
+  it('tells the house chat and rooms about live messages from others, and whether they name me', () => {
+    const { h, ws } = open();
+    const got: [number, boolean][] = [];
+    h.onRoomChat = ({ ch, mention }) => got.push([ch, mention]);
+    ws.receive(say(1, 'ux', 'hi'));
+    ws.receive(say(2, 'ux', `hey <@${h.uid}>`));
+    ws.receive(say(3, 'ux', 'in a room', 4));
+    expect(got).toEqual([
+      [0, false],
+      [0, true],
+      [4, false],
+    ]);
+  });
+
+  it('stays quiet for my own messages and for a room that is open on a tab being looked at', () => {
+    const { h, ws } = open();
+    const got: number[] = [];
+    h.onRoomChat = ({ ch }) => got.push(ch);
+    ws.receive(say(1, h.uid, 'mine'));
+    h.chatOpen = true;
+    h.viewing = 'room:4';
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    ws.receive(say(2, 'ux', 'seen', 4));
+    expect(got).toEqual([]);
+    // the same room, but the tab is not focused: it is news again
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    ws.receive(say(3, 'ux', 'away', 4));
+    expect(got).toEqual([4]);
+  });
+});
+
 describe('HouseSession: private messages', () => {
   it('counts a message from someone as unread, names them, and puts the conversation first', () => {
     const { h, ws } = open({ dms: [{ peer: 'zz', last: dm(1, 'zz', 'me'), unread: 0 }] });

@@ -55,3 +55,15 @@ it('keeps repeating until stopRing or the time runs out', () => {
   vi.advanceTimersByTime(1400);
   expect(SFX.ringing).toBe(false);
 });
+
+it('has chat sounds at gain .2 and leaves pop and chime as they were', () => {
+  SFX.chatPop();
+  expect(notes).toEqual([0.2]);
+  notes.length = 0;
+  SFX.chatChime();
+  expect(notes).toEqual([0.2, 0.2, 0.2]);
+  notes.length = 0;
+  SFX.pop();
+  SFX.chime();
+  expect(notes).toEqual([0.12, 0.13, 0.13, 0.1]);
+});
