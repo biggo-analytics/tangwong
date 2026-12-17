@@ -146,7 +146,7 @@ it('keeps notes to 200 characters, 5 public per desk, 5 private per desk per per
 }, async () => {
   const { house, owner, chairs, ton, praew, mod } = await setup();
   const people = [ton, mod, owner, praew];
-  people.forEach((w, i) => own(w, chairs[i]!, 'claim'));
+  for (const [i, w] of people.entries()) own(w, chairs[i]!, 'claim');
   await sleep(100);
   for (const w of people) w.c.msgs.length = 0;
   // too long (or empty) never reaches storage
