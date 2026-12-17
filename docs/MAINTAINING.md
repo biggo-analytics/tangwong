@@ -219,7 +219,7 @@ push เข้า main ─► check ─► e2e ─► deploy (environment produc
 ```
 
 - job `deploy` build หน้าเว็บ ลงลายเซ็น build provenance ให้ไฟล์ใน `apps/web/dist` แล้วรัน `wrangler deploy --tag <commit> --message <ชื่อ commit>`
-- จากนั้น `scripts/smoke.mjs` รอจน `/api/health` รายงาน tag เป็น commit นั้น แล้วตรวจหน้าเว็บ assets ชุดเดียวกับที่ build, security header และ API ที่อ่านอย่างเดียว smoke test ไม่สร้างข้อมูลใน production
+- จากนั้น `scripts/smoke.mjs` รอจน `/api/health` รายงาน tag เป็น commit นั้น แล้วตรวจหน้าเว็บ assets ชุดเดียวกับที่ build, security header และ API ที่อ่านอย่างเดียว smoke test ไม่สร้างข้อมูลใน production โดยตรวจ Worker ที่ `https://tangwong.biggo-analytics-tech.workers.dev` เพราะ Bot Fight Mode ของโซนตอบเครื่องของ GitHub ด้วย challenge (HTTP 403) ส่วน `tangwong.biggo-analytics.dev` ต้องตอบได้ (`--edge`) จึงห้ามปิด `workers_dev` ใน `wrangler.jsonc`
 - deploy production ทำทีละครั้ง (concurrency group `deploy-production`) และ run บน `main` ไม่ถูกยกเลิกกลางทาง
 - ดูประวัติ: Actions → CI หรือหน้า Environments → production · ดูเวอร์ชันที่ทำงานอยู่: `https://tangwong.biggo-analytics.dev/api/health`
 - **deploy `main` ซ้ำ**: Actions → CI → Run workflow (เลือก `main`)

@@ -262,7 +262,9 @@ push to main ─► check ─► e2e ─► deploy (environment production) ─�
   `wrangler deploy --tag <commit> --message <commit title>`.
 - Then `scripts/smoke.mjs` waits until `/api/health` reports that commit as the tag, and checks the page, that the
   assets are the same build, the security headers and read-only API routes. The smoke test creates no data in
-  production.
+  production. It checks the Worker at `https://tangwong.biggo-analytics-tech.workers.dev`, because Bot Fight Mode on the zone challenges
+  GitHub's runners (HTTP 403), and `tangwong.biggo-analytics.dev` only has to answer (`--edge`). Keep `workers_dev`
+  on in `wrangler.jsonc`.
 - Only one production deploy runs at a time (concurrency group `deploy-production`), and runs on `main` are never
   cancelled half way.
 - History: Actions → CI, or Environments → production · the version that is live: `https://tangwong.biggo-analytics.dev/api/health`.

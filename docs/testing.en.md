@@ -230,6 +230,7 @@ node scripts/smoke.mjs <url> --expect-tag <commit> --dist apps/web/dist --wait 1
 | `--expect-tag <commit>` | Wait until `/api/health` reports this commit as the version tag                                           |
 | `--dist <folder>`       | The page must reference the same assets as this local build (it waits while an older build still answers) |
 | `--wait <seconds>`      | The longest wait. The default is 120                                                                      |
+| `--edge <url>`          | The public address must answer too: the site itself, or a Cloudflare bot challenge in front of it         |
 
 What it checks:
 
@@ -237,10 +238,22 @@ What it checks:
 2. `/` answers 200, with a Content Security Policy that contains `script-src 'self'` and `frame-ancestors 'none'`, with
    `X-Content-Type-Options: nosniff`, and every `/assets/*.js` and `*.css` file the page references answers 200.
 3. With `--dist`, the page references this build’s entry files. The smoke test also fetches every lazy JS and CSS chunk
-   and checks its content type so the SPA fallback cannot mask missing assets.
+   and checks its content type so the SPA fallback cannot mask missing assets. Right after a deploy a new file can
+   still get the SPA fallback or a 404 at some locations, so such files are asked again until `--wait` runs out (at
+   most 60 seconds); with `--wait 0` each file is asked once.
 4. `/privacy` (SPA fallback), `/manifest.webmanifest`, `/sw.js`, `/api/me` without a cookie gives `me: null`,
    `/api/auth/providers`, `/api/about`, and an unknown API path answers 404.
 5. `/_pilot/premade-01.png` is not served as an image.
+6. With `--edge`, the public address answers `/api/health`, or Cloudflare answers with a bot challenge
+   (`cf-mitigated: challenge`).
+
+CI and the production monitor run in GitHub's datacenter, which Bot Fight Mode on the `biggo-analytics.dev` zone
+challenges with HTTP 403. They therefore check the same Worker at its workers.dev address and pass the public address
+as `--edge`, which still proves that DNS, TLS and the edge answer:
+
+```bash
+node scripts/smoke.mjs https://tangwong.biggo-analytics-tech.workers.dev --edge https://tangwong.biggo-analytics.dev
+```
 
 Exit code 0 means every check passed, 1 means at least one failed, and 2 means the command was used incorrectly.
 

@@ -22,7 +22,7 @@ CI สร้าง `apps/worker/.wrangler/staging.json` จาก `wrangler.json
 
 - `node scripts/check-secrets.mjs` ตรวจไฟล์ที่ Git ติดตามก่อนดึงภาพส่วนตัว รายงานชนิดและชื่อไฟล์ที่น่าสงสัย ตรวจได้เฉพาะรูปแบบที่รู้จักในไฟล์ปัจจุบัน ควรเปิด GitHub secret scanning และ push protection เพิ่ม หากพบข้อมูลจริงให้เพิกถอนและออก secret ใหม่ทันที
 - `pnpm audit --prod --audit-level=high` ตรวจช่องโหว่ของ dependency ที่ใช้งานจริงทุกครั้งที่รัน CI และทุกวันเวลา 03:17 UTC หากไม่ผ่าน ให้ดูว่าพบช่องโหว่หรือเข้าถึง registry ไม่ได้ก่อนตัดสินใจอัปเดต
-- **Actions → Production monitoring** ตรวจ production ทุกชั่วโมงที่นาที 17 ผ่าน GET โดยไม่ใช้ token ตรวจหน้าเว็บ ไฟล์หลัก PWA นโยบายความปลอดภัยและ API สาธารณะ ถ้าล้มเหลวจะรอ 30 วินาทีแล้วตรวจอีกครั้ง หากยังผิดปกติ workflow จะแสดงข้อผิดพลาด งานตามเวลาไม่มีสิทธิ์ deploy และไม่สั่ง rollback
+- **Actions → Production monitoring** ตรวจ production ทุกชั่วโมงที่นาที 17 ผ่าน GET โดยไม่ใช้ token ตรวจหน้าเว็บ ไฟล์หลัก PWA นโยบายความปลอดภัยและ API สาธารณะ ที่ Worker บน workers.dev เพราะ Bot Fight Mode ของโซนตอบเครื่องของ GitHub ด้วย challenge ส่วนที่อยู่สาธารณะต้องตอบได้ (`--edge`) ถ้าล้มเหลวจะรอ 30 วินาทีแล้วตรวจอีกครั้ง หากยังผิดปกติ workflow จะแสดงข้อผิดพลาด งานตามเวลาไม่มีสิทธิ์ deploy และไม่สั่ง rollback
 - เปิดรับแจ้งเตือน GitHub Actions สำหรับ workflow ที่ล้มเหลวใน **Settings → Notifications → Actions** ของผู้ใช้ GitHub จะส่งการแจ้งเตือนงานตามเวลาให้ผู้ที่แก้ตารางล่าสุดตามการตั้งค่าแต่ละบัญชี ตารางของ GitHub อาจล่าช้าได้ ตรวจซ้ำได้ด้วย **Run workflow** บน main หรือ `pnpm smoke https://tangwong.biggo-analytics.dev`
 
 ## เมื่อ production deploy ล้มเหลว
