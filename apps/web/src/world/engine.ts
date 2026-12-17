@@ -97,6 +97,7 @@ import { type Actor, type DoorState, doorKey, doorRooms, doorSolids, liveDoors, 
 import { type Box, type BoxPiece, boxOf, pickInBox } from './boxselect';
 import { resizeCanvas } from './canvas-size';
 import { deleteDecor } from './decor-tools';
+import { deskNoteMarks } from './desk-notes';
 import { DESK_PUSH_MS, walksIntoChair } from './desk-walk';
 import { DOOR_SHEET, DoorArt, type SideInfo } from './door-art';
 import { FrameBudget } from './frame-budget';
@@ -5639,6 +5640,45 @@ export class World {
           )
           .join(';');
         this.hook('platePt', pts);
+      }
+      // notes stuck on desks: small squares on the desk top (yellow = for everyone, blue = mine alone) and a count badge
+      const noteMarks = deskNoteMarks(this.c.house.deskNotes.value);
+      if (noteMarks.size !== 0 || this.hooked.deskNotes) {
+        const seen: string[] = [];
+        for (const [chair, m] of noteMarks) {
+          seen.push(`${chair}:${m.count}`);
+          const pic = ix.byId.get(chair);
+          const table = pic && deskTable(pic.p, this.decor);
+          if (!table) continue;
+          const sf = deskSurface(table);
+          const q = 7 * S;
+          const bx = Math.round(sf.x0 * S - ox);
+          const by = Math.round((sf.y0 + 2) * S - oy);
+          if (bx > cw || by > ch || bx + 60 * S < 0 || by + q < 0) continue;
+          m.squares.forEach((priv, i) => {
+            const x = bx + Math.round(i * (q + 2 * d));
+            g.save();
+            g.shadowColor = 'rgba(0,0,0,.3)';
+            g.shadowBlur = 2 * d;
+            g.shadowOffsetY = 1 * d;
+            g.fillStyle = priv ? '#d9ecff' : '#fff3b8';
+            g.fillRect(x, by + (i % 2) * d, q, q);
+            g.restore();
+            g.fillStyle = priv ? '#8fbbe6' : '#e8d46a';
+            g.fillRect(x + Math.round(1.5 * d), by + (i % 2) * d + Math.round(2 * d), q - 3 * d, Math.max(1, d));
+          });
+          g.font = `700 ${Math.round(9.5 * d)}px Anuphan, "Noto Sans Thai", sans-serif`;
+          const label = String(m.count);
+          const bw = g.measureText(label).width + 10 * d;
+          const bh = 14 * d;
+          const x = Math.round(sf.x1 * S - ox - bw);
+          const y = Math.round((sf.y0 - 5) * S - oy);
+          rrect(g, x, y, bw, bh, bh / 2, '#2b2f4a');
+          g.fillStyle = '#fff';
+          g.fillText(label, x + 5 * d, y + bh / 2 + 0.5);
+        }
+        // test hook: the notes on each desk, chair:count
+        this.hook('deskNotes', seen.join(';'));
       }
       // desk name plates: a small wooden plate on the front edge of the desk top with the owner's name (hidden while the
       // owner sits there), a purple edge for mine. Square-ish and wooden, so it does not read as a person's name tag

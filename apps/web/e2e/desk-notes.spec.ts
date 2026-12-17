@@ -119,11 +119,15 @@ test('desk notes: a public note on a desk is seen by a housemate, a private one 
   await cardB.getByPlaceholder('เขียนโน้ตแปะโต๊ะนี้…').fill('ขอยืมที่ชาร์จนะ');
   await cardB.getByRole('button', { name: 'แปะโน้ต' }).click();
   await expect(cardB.locator('.dn-note.pub')).toContainText('ขอยืมที่ชาร์จนะ');
+  // the map counts it for B (public + B's private ones) and for A (public only)
+  await expect(cvB).toHaveAttribute('data-desk-notes', /^\d+:1$/);
+  await expect(cv).toHaveAttribute('data-desk-notes', /^\d+:1$/);
   // a private one, seen by B only
   await cardB.getByRole('button', { name: /^ส่วนตัว/ }).click();
   await cardB.getByPlaceholder('เขียนโน้ตส่วนตัวไว้ที่โต๊ะนี้…').fill('เรื่องลับ');
   await cardB.getByRole('button', { name: 'แปะโน้ต' }).click();
   await expect(cardB.locator('.dn-note.pri')).toContainText('เรื่องลับ');
+  await expect(cvB).toHaveAttribute('data-desk-notes', /^\d+:2$/);
 
   // A (the owner) sees the public note only, and may delete it
   await a.keyboard.press('Escape');
@@ -138,6 +142,8 @@ test('desk notes: a public note on a desk is seen by a housemate, a private one 
   await expect(card.locator('.dn-note')).toHaveCount(0);
   // gone for B too (only the private one is left)
   await expect(cardB.locator('.dn-tab').first()).toContainText('0/5');
+  await expect(cv).toHaveAttribute('data-desk-notes', '');
+  await expect(cvB).toHaveAttribute('data-desk-notes', /^\d+:1$/);
 
   // pressing outside closes the card
   await a.mouse.click(5, 5);
