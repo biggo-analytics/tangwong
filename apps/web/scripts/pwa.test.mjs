@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { catalogModule } from './catalogs.mjs';
 
@@ -16,9 +17,21 @@ const pngSize = (buf) => {
 test('packed catalogs restore every original label, optional field, coordinate and index', async () => {
   for (const name of ['chars', 'decor']) {
     const original = JSON.parse(read(`../src/art/${name}.json`).toString());
-    const code = catalogModule(original);
+    const code = catalogModule(original, (packed) => {
+      const asset = fs.readdirSync(path.join(dist, 'assets')).find((file) => /^decor-[\w-]+\.json$/.test(file));
+      assert.ok(asset);
+      const table = read(`assets/${asset}`);
+      assert.equal(table.toString(), packed);
+      assert.ok(gzipSync(table).length <= 40 * 1024);
+      return JSON.stringify(`data:application/json;base64,${table.toString('base64')}`);
+    });
     const result = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
-    assert.deepEqual(result.default, original);
+    const data = result.default;
+    if (name === 'decor') {
+      await data.loadItems();
+      delete data.loadItems;
+    }
+    assert.deepEqual(data, original);
   }
 });
 
@@ -44,6 +57,33 @@ test('the first page, the player client and the admin monitor stay within their 
   assert.ok(entry > 0 && entry <= 180 * 1024, `entry JS + CSS gzip: ${entry} bytes`);
   assert.ok(total <= 500 * 1024, `player JS + CSS gzip: ${total} bytes`);
   assert.ok(monitor > 0 && monitor <= 32 * 1024, `admin monitor JS + CSS gzip: ${monitor} bytes`);
+});
+
+test('speech runs on demand with same-origin processors and the package notices', () => {
+  const shell = read('index.html') + read('sw.js').toString();
+  for (const name of ['LICENSE', 'NOTICE']) {
+    assert.ok(read(`licenses/poopeyasr/${name}.txt`).length > 0);
+  }
+  const assets = fs.readdirSync(path.join(dist, 'assets'));
+  const panel = assets.find((name) => /^DailyWorkPanel-[\w-]+\.js$/.test(name));
+  assert.ok(panel && !shell.includes(panel), 'load tracking on demand');
+  for (const marker of ['weights.paxalabs.com', 'registerProcessor(', 'WebAssembly.']) {
+    const file = assets.find((asset) => asset.endsWith('.js') && read(`assets/${asset}`).includes(marker));
+    assert.ok(file && !shell.includes(file), marker);
+  }
+  assert.ok(!assets.some((name) => name.endsWith('.safetensors')));
+});
+
+test('the speech worker fetches the original CPU kernel as a separate lazy asset', async () => {
+  const entry = createRequire(import.meta.url).resolve('@paxalabs/poopeyasr');
+  const { KERNELS } = await import(new URL('kernels.js', pathToFileURL(entry)));
+  const assets = fs.readdirSync(path.join(dist, 'assets'));
+  const wasm = assets.find((name) => /^speech-[a-f0-9]{16}\.wasm$/.test(name));
+  assert.ok(wasm && !read('index.html').includes(wasm) && !read('sw.js').includes(wasm));
+  assert.deepEqual(read(`assets/${wasm}`), Buffer.from(KERNELS, 'base64'));
+  const worker = assets.find((name) => /^worker-[\w-]+\.js$/.test(name) && read(`assets/${name}`).includes(wasm));
+  assert.ok(worker && !read(`assets/${worker}`).includes(KERNELS));
+  assert.ok(read('licenses/poopeyasr/NOTICE.txt').includes('TangWong modified the CPU loader'));
 });
 
 test('the public client ships no source maps or source map references', () => {
@@ -114,12 +154,15 @@ test('service worker is versioned, caches the shell and never caches the API', (
   // house music listener loads
   assert.match(
     headers,
-    /Content-Security-Policy: default-src 'self'; script-src 'self' https:\/\/www\.googletagmanager\.com https:\/\/static\.cloudflareinsights\.com https:\/\/www\.youtube\.com\/iframe_api https:\/\/www\.youtube\.com\/s\/player\/;/,
+    /Content-Security-Policy: default-src 'self'; script-src 'self' https:\/\/www\.googletagmanager\.com https:\/\/static\.cloudflareinsights\.com https:\/\/www\.youtube\.com\/iframe_api https:\/\/www\.youtube\.com\/s\/player\/ 'wasm-unsafe-eval';/,
   );
+  // WebAssembly SIMD is the CPU fallback. No blob scripts or JavaScript eval for microphone capture.
+  assert.doesNotMatch(headers, /script-src[^;]*(?:blob:|'unsafe-eval')/);
+  // The model folder is the only speech-specific network exception.
   // Analytics hits only to Google's documented hosts for GA4 without ads features: no doubleclick or ad syndication
   assert.match(
     headers,
-    /connect-src 'self' https:\/\/cloudflareinsights\.com https:\/\/www\.googletagmanager\.com https:\/\/\*\.google-analytics\.com https:\/\/\*\.google\.com;/,
+    /connect-src 'self' https:\/\/cloudflareinsights\.com https:\/\/www\.googletagmanager\.com https:\/\/\*\.google-analytics\.com https:\/\/\*\.google\.com https:\/\/weights\.paxalabs\.com\/paxa-poopeyasr-50m\/;/,
   );
   assert.doesNotMatch(headers, /doubleclick|googlesyndication|googleadservices/);
   // the player is embedded from the cookieless host only (lib/music.ts `host`)

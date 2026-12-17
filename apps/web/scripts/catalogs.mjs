@@ -25,7 +25,7 @@ function unpack(columns) {
   return rows;
 }
 
-export function catalogModule(catalog) {
+export function catalogModule(catalog, emitItems) {
   const fields = Object.entries(catalog).map(([key, value]) => {
     const table =
       Array.isArray(value) &&
@@ -38,6 +38,12 @@ export function catalogModule(catalog) {
           Object.keys(row).length &&
           !Object.values(row).includes(null),
       );
+    // The large furniture table can be cached independently across client releases. The lazy
+    // house module awaits it once, before any consumers construct their synchronous lookups.
+    if (table && key === 'items' && emitItems) {
+      const url = emitItems(JSON.stringify(pack(value)));
+      return `items:[],async loadItems(){this.items=unpack(await (await fetch(${url})).json())}`;
+    }
     const data = table ? `unpack(${JSON.stringify(pack(value))})` : JSON.stringify(value);
     return `${JSON.stringify(key)}:${data}`;
   });
@@ -53,14 +59,17 @@ export function compactCatalogs() {
     enforce: 'pre',
     resolveId(source, importer) {
       const name = /^\.\/(chars|decor)\.json$/.exec(source)?.[1];
-      if (!name || !importer?.endsWith(`/src/art/${name}.ts`)) return;
+      if (!name || !importer?.endsWith(`/src/art/${name === 'decor' ? 'furniture' : name}.ts`)) return;
       return `${prefix + path.resolve(path.dirname(importer), source)}.js`;
     },
     load(id) {
       if (!id.startsWith(prefix)) return;
       const file = id.slice(prefix.length, -3);
       this.addWatchFile(file);
-      return catalogModule(JSON.parse(fs.readFileSync(file, 'utf8')));
+      return catalogModule(JSON.parse(fs.readFileSync(file, 'utf8')), (source) => {
+        const ref = this.emitFile({ type: 'asset', name: 'decor.json', source });
+        return `import.meta.ROLLUP_FILE_URL_${ref}`;
+      });
     },
   };
 }

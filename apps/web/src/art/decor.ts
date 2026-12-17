@@ -3,7 +3,7 @@
 import type { ChessPair } from '@tangwong/games';
 import { deskTopWidth, STRETCH_MAX, STRETCH_MIN } from '@tangwong/protocol';
 import { BOARD_SETS, SET, SET_FEET, type SetGame, setCanvas } from './board-set';
-import catalog from './decor.json';
+import catalog from './furniture';
 import type { GameSetDef } from './game-set';
 import broomUrl from './house/legacy-broom.png';
 import clockUrl from './house/legacy-clock.png';

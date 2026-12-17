@@ -156,10 +156,13 @@ it('each meeting room has its own whiteboard, shared by the people inside only',
   expect(s.stroke).toEqual(stroke(1));
   await quiet(mali, (m) => m.t === 'mt.stroke');
   // a late joiner of room A asks for the board and gets room A's strokes; room B's board is empty
+  await walk(owner, a, praew);
   owner.c.send({ t: 'mt.wb.sync', room: a });
   expect((await owner.c.next('mt.strokes', (m) => m.zone === a)).strokes).toEqual([stroke(1)]);
+  await walk(owner, b, praew);
   owner.c.send({ t: 'mt.wb.sync', room: b });
   expect((await owner.c.next('mt.strokes', (m) => m.zone === b)).strokes).toEqual([]);
+  await walk(owner, 'meet', praew);
   owner.c.send({ t: 'mt.wb.sync' });
   const builtin = await owner.c.next('mt.strokes');
   expect(builtin.zone).toBeUndefined();
@@ -169,10 +172,33 @@ it('each meeting room has its own whiteboard, shared by the people inside only',
   await sleep(50);
   praew.c.send({ t: 'mt.wb.clear', room: a });
   await boy.c.next('mt.wb.clear', (m) => m.zone === a);
+  boy.c.send({ t: 'mt.wb.sync', room: a });
+  expect((await boy.c.next('mt.strokes', (m) => m.zone === a)).strokes).toEqual([]);
+  mali.c.send({ t: 'mt.wb.sync', room: b });
+  expect((await mali.c.next('mt.strokes', (m) => m.zone === b)).strokes).toEqual([stroke(7)]);
+});
+
+it('checks the requesting tab’s current room for chat pages and diagrams, even for the owner', async () => {
+  const { owner, praew, a, b } = await setup();
+  await walk(owner, a, praew);
+  owner.c.send({ t: 'mt.stroke', room: a, stroke: stroke(3) });
+  owner.c.send({ t: 'mt.chat', room: a, text: 'ขั้นตอนกู้ระบบ' });
+  const { msg } = await owner.c.next('mt.chat');
+  const otherTab = await join(owner);
+  await walk(otherTab, b, praew);
+  // A second tab in another room cannot use the owner's presence in A to read its history.
+  otherTab.c.send({ t: 'mt.chat.sync', room: a, before: msg.id + 1 });
+  expect((await otherTab.c.next('error')).code).toBe('mt_not_in_room');
+  otherTab.c.send({ t: 'mt.wb.sync', room: a });
+  expect((await otherTab.c.next('error')).code).toBe('mt_not_in_room');
+  expect(otherTab.c.msgs.some((m) => m.t === 'mt.chats' || m.t === 'mt.strokes')).toBe(false);
+  // Leaving revokes access on the original tab as well.
+  await walk(owner, 'yard', praew);
+  owner.c.send({ t: 'mt.chat.sync', room: a });
+  expect((await owner.c.next('error')).code).toBe('mt_not_in_room');
   owner.c.send({ t: 'mt.wb.sync', room: a });
-  expect((await owner.c.next('mt.strokes', (m) => m.zone === a)).strokes).toEqual([]);
-  owner.c.send({ t: 'mt.wb.sync', room: b });
-  expect((await owner.c.next('mt.strokes', (m) => m.zone === b)).strokes).toEqual([stroke(7)]);
+  expect((await owner.c.next('error')).code).toBe('mt_not_in_room');
+  expect(owner.c.msgs.some((m) => m.t === 'mt.chats' || m.t === 'mt.strokes')).toBe(false);
 });
 
 it('a meeting room can be locked: others knock, someone inside lets them in, and the other rooms are unaffected', async () => {
@@ -186,9 +212,14 @@ it('a meeting room can be locked: others knock, someone inside lets them in, and
   await quiet(owner, (m) => m.t === 'mt' || (m.t === 'mt.room' && m.zone === b));
   // walking in without a pass is refused, and the visitor is told which room
   mali.c.send(state(a));
+  mali.c.send({ t: 'mt.wb.sync', room: a });
+  mali.c.send({ t: 'mt.chat.sync', room: a });
   const denied = await mali.c.next('mt.denied');
   expect(denied.zone).toBe(a);
   await mali.c.next('state', (m) => m.sid === mali.sid);
+  expect((await mali.c.next('error')).code).toBe('mt_not_in_room');
+  expect((await mali.c.next('error')).code).toBe('mt_not_in_room');
+  expect(mali.c.msgs.some((m) => m.t === 'mt.chats' || m.t === 'mt.strokes')).toBe(false);
   // room B is not locked: she can go in there
   await walk(mali, b, owner);
   // knock on A from outside: only the people inside hear it
@@ -278,7 +309,8 @@ it('the built-in meeting room is not touched: its messages carry no zone and it 
 });
 
 it('a meeting message with a room that is no zone id is refused by the schema, and one without a room still works', async () => {
-  const { owner } = await setup();
+  const { owner, praew } = await setup();
+  await walk(owner, 'meet', praew);
   owner.c.send({ t: 'mt.wb.sync', room: 'yard' });
   await sleep(100);
   owner.c.send({ t: 'mt.wb.sync' });

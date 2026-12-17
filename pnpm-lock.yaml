@@ -26,6 +26,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@paxalabs/poopeyasr':
+        specifier: 0.2.0
+        version: 0.2.0
       '@preact/signals':
         specifier: 2.11.4
         version: 2.11.4(preact@11.3.0)
@@ -839,6 +842,9 @@ packages:
 
   '@oxc-project/types@0.160.0':
     resolution: {integrity: sha512-gw4k9syEmnckbOgw2A2FU1TBDdX9hfwV9jEn/uio65pguPzwWiXQS3OIJDMEhv9m06tj9XiEe6RoD0YA+LgreA==}
+
+  '@paxalabs/poopeyasr@0.2.0':
+    resolution: {integrity: sha512-YOmjkcXNolVsx44sp+AgjBFlczMXBcLayoOT3v/T7zuJdDzrBO8MW7BUrPj+Zza0+Qq7C96aXTzBcVynljH0Gw==}
 
   '@playwright/test@1.65.2':
     resolution: {integrity: sha512-YCNiTHPXCL7V3SOXfjAW27WcmwhqtInvsSbz8by1nRKZ7n6/GGgZfXtEx2ALLs+yUpiMptPFCT9V4HskTVw8Tg==}
@@ -2087,6 +2093,8 @@ snapshots:
       '@jridgewell/sourcemap-codec': 1.6.0
 
   '@oxc-project/types@0.160.0': {}
+
+  '@paxalabs/poopeyasr@0.2.0': {}
 
   '@playwright/test@1.65.2':
     dependencies:

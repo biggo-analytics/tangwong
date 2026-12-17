@@ -83,10 +83,12 @@ it('keeps the meeting whiteboard to the room, and raised hands to the people sti
   expect((await cc.next('error')).code).toBe('mt_not_in_room');
   ca.send({ t: 'mt.stroke', stroke: stroke(5) });
   expect((await cb.next('mt.stroke')).stroke.p[0]).toBe(5);
-  // anyone may read the board (it opens as they walk in); live strokes only go to the room
+  // Reading stored strokes follows the same room boundary as receiving live strokes.
   cc.send({ t: 'mt.wb.sync' });
-  expect((await cc.next('mt.strokes')).strokes).toHaveLength(1);
-  expect(cc.msgs.some((m) => m.t === 'mt.stroke')).toBe(false);
+  expect((await cc.next('error')).code).toBe('mt_not_in_room');
+  expect(cc.msgs.some((m) => m.t === 'mt.stroke' || m.t === 'mt.strokes')).toBe(false);
+  cb.send({ t: 'mt.wb.sync' });
+  expect((await cb.next('mt.strokes')).strokes).toEqual([stroke(5)]);
   cb.send({ t: 'mt.wb.clear' });
   await ca.next('mt.wb.clear');
   ca.send({ t: 'mt.wb.sync' });

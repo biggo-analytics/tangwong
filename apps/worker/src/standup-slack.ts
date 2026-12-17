@@ -1,0 +1,86 @@
+// Only an operator secret can route a report. No destination, URL or credentials come from a client.
+type Route = { house: string; room: string; channel: string; token: string };
+
+export function slackRoute(secret?: string): Route | undefined {
+  if (!secret) return;
+  try {
+    const route = JSON.parse(secret) as Route;
+    if (
+      typeof route.house === 'string' &&
+      /^[a-z0-9]{10}$/.test(route.house) &&
+      typeof route.room === 'string' &&
+      /^(meet|rm[1-9]\d*)$/.test(route.room) &&
+      typeof route.channel === 'string' &&
+      /^C[A-Z0-9]{8,}$/.test(route.channel) &&
+      typeof route.token === 'string' &&
+      /^xoxb-[A-Za-z0-9-]+$/.test(route.token)
+    )
+      return route;
+  } catch {
+    // Fail closed. Do not log parsing errors, which may contain the token.
+  }
+}
+
+/** Keep lines intact whenever possible and never split a surrogate pair. */
+function sections(report: string) {
+  const out: string[] = [];
+  let rest = report;
+  while (rest.length > 2800) {
+    const line = rest.lastIndexOf('\n', 2799);
+    const cut = line > 1399 ? line + 1 : /[\uD800-\uDBFF]/.test(rest[2799]!) ? 2799 : 2800;
+    out.push(rest.slice(0, cut));
+    rest = rest.slice(cut);
+  }
+  if (rest) out.push(rest);
+  return out;
+}
+
+type Receipt = { ok?: boolean; ts?: string; channel?: string; response_metadata?: { warnings?: string[] } };
+/** Send one message for a typical round. Long reports stay together in its thread.
+ * Only retry an explicit rate-limit rejection. A lost acknowledgement may already be a public post. */
+export async function postStandup({ channel, token }: Route, report: string): Promise<boolean> {
+  try {
+    const parts = sections(report);
+    let thread: string | undefined;
+    for (let i = 0; i < parts.length; i += 10) {
+      if (i) await scheduler.wait(1050);
+      const body = JSON.stringify({
+        channel,
+        thread_ts: thread,
+        unfurl_links: false,
+        unfurl_media: false,
+        blocks: parts
+          .slice(i, i + 10)
+          .map((text) => ({ type: 'section', text: { type: 'plain_text', text, emoji: false } })),
+      });
+      const send = () =>
+        fetch('https://slack.com/api/chat.postMessage', {
+          method: 'POST',
+          redirect: 'error',
+          signal: AbortSignal.timeout(8000),
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json; charset=utf-8' },
+          body,
+        });
+      let response = await send();
+      if (response.status === 429) {
+        const seconds = Number(response.headers.get('retry-after'));
+        if (!Number.isInteger(seconds) || seconds < 1 || seconds > 5) return false;
+        await scheduler.wait(seconds * 1000);
+        response = await send();
+      }
+      if (!response.ok) return false;
+      const receipt = await response.json<Receipt>();
+      if (
+        !receipt.ok ||
+        !receipt.ts ||
+        receipt.channel !== channel ||
+        receipt.response_metadata?.warnings?.includes('message_truncated')
+      )
+        return false;
+      thread ??= receipt.ts;
+    }
+    return !!thread;
+  } catch {
+    return false;
+  }
+}

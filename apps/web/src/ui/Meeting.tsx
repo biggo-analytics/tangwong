@@ -14,11 +14,12 @@ import {
   summaryText,
   TURN_CHOICES,
   thaiDay,
+  UPDATE_TEXT_MAX,
   type Update,
 } from '@tangwong/meeting';
 import { DEFAULT_LOOK, EMOTES, type Emote, type Member, type PeerInfo } from '@tangwong/protocol';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import * as A from '../art/art.js';
 import { useCoversMusic } from '../lib/cover';
 import type { HouseSession } from '../lib/house';
@@ -33,8 +34,11 @@ import { ensurePerson } from '../world/people';
 import { type Pen, PenTools, useSketch } from './Board';
 import { CallRoute, Video } from './Call';
 import { ConfirmButton, Icon, Portrait, useOutsideClose } from './common';
+import { DailyWork } from './DailyWork';
+import { BoardDiagram, MeetingTools } from './MeetingTools';
 import { liveStage, Seminar } from './Seminar';
 import { ShareView } from './ShareLazy';
+import { StandupSpeech } from './StandupSpeech';
 
 async function copyText(text: string, done: string) {
   try {
@@ -489,6 +493,7 @@ export function MeetingRoom(props: {
         </div>
 
         <MeetPanel
+          media={props.media}
           house={house}
           members={props.members}
           inRoom={inRoom}
@@ -632,6 +637,7 @@ function ModeSwitch({ mode, onMode }: { mode: MeetMode; onMode: (m: MeetMode) =>
 
 /** Standup, meeting chat, agenda and action items: the same panel in both modes. */
 function MeetPanel(props: {
+  media: LocalMedia;
   house: HouseSession;
   members: Member[];
   inRoom: PeerInfo[];
@@ -671,6 +677,9 @@ function MeetPanel(props: {
           <p class="muted">กำลังโหลด…</p>
         ) : tab === 'standup' ? (
           <StandupPanel
+            members={props.members}
+            key={house.meetAt.value}
+            media={props.media}
             house={house}
             meet={meet}
             inRoom={props.inRoom}
@@ -768,6 +777,7 @@ function MeetChatPanel({ house, pid }: { house: HouseSession; pid: PidOf }) {
  * camera bubbles, who is talking, raised hands and the standup speaker. The meeting tools float beside it.
  */
 export function MeetingHud(props: {
+  media: LocalMedia;
   house: HouseSession;
   members: Member[];
   tab: MeetTab;
@@ -823,6 +833,7 @@ export function MeetingHud(props: {
       )}
       {open && (
         <MeetPanel
+          media={props.media}
           house={house}
           members={props.members}
           inRoom={inRoom}
@@ -896,9 +907,10 @@ export function MeetBoardPanel({ house, onClose }: { house: HouseSession; onClos
 function MeetBoard({ house }: { house: HouseSession }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [pen, setPen] = useState<Pen>({ color: 0, width: 4, erase: false });
+  const zone = house.meetAt.value;
   useEffect(() => {
     house.send({ t: 'mt.wb.sync' });
-  }, []);
+  }, [zone, house.sid.value]);
   useSketch(ref, {
     strokes: () => house.meetStrokes,
     listen: (fn) => {
@@ -924,6 +936,7 @@ function MeetBoard({ house }: { house: HouseSession }) {
           onConfirm={() => house.send({ t: 'mt.wb.clear' })}
         />
       </PenTools>
+      <BoardDiagram key={zone} house={house} />
       <div class="wbwrap">
         <canvas ref={ref} width={1280} height={720} aria-label="ไวท์บอร์ดห้องประชุม วาดด้วยเมาส์หรือนิ้ว" />
       </div>
@@ -1015,7 +1028,15 @@ const DAY_LABELS = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
 
 type PidOf = (uid: string, name: string) => string;
 
-function StandupPanel(props: { house: HouseSession; meet: MeetView; inRoom: PeerInfo[]; staff: boolean; pid: PidOf }) {
+function StandupPanel(props: {
+  members: Member[];
+  media: LocalMedia;
+  house: HouseSession;
+  meet: MeetView;
+  inRoom: PeerInfo[];
+  staff: boolean;
+  pid: PidOf;
+}) {
   const { house, meet, inRoom, staff, pid } = props;
   const self = me.value!;
   const st = meet.standup;
@@ -1028,6 +1049,11 @@ function StandupPanel(props: { house: HouseSession; meet: MeetView; inRoom: Peer
   const turn = currentTurn(meet);
   const here = new Set([self.uid, ...inRoom.map((p) => p.uid)]);
   const updateOf = (uid: string) => meet.updates.find((u) => u.uid === uid && u.day === meet.day) ?? null;
+
+  // Keep the same editor through the transitions into, between and out of turns.
+  const editor = (
+    <UpdateForm key={self.uid + meet.day} members={props.members} media={props.media} house={house} meet={meet} />
+  );
 
   // a soft chime once when the speaker reaches their time
   const spoken = st ? Math.max(0, Math.floor((Date.now() - st.turnAt) / 1000)) : 0;
@@ -1103,7 +1129,7 @@ function StandupPanel(props: { house: HouseSession; meet: MeetView; inRoom: Peer
           </button>
           <p class="muted">ทุกคนในห้องได้พูดคนละรอบ: ทำอะไรไป · จะทำอะไรต่อ · ติดอะไรไหม คนที่มาไม่ทันเขียนอัปเดตไว้ล่วงหน้าได้</p>
         </div>
-        <UpdateForm house={house} meet={meet} />
+        {editor}
         <UpdateList meet={meet} pid={pid} />
         {last && <SummaryCard sum={last} />}
         {meet.history.length > 1 && (
@@ -1165,6 +1191,7 @@ function StandupPanel(props: { house: HouseSession; meet: MeetView; inRoom: Peer
           </div>
         </div>
       )}
+      {editor}
       <ol class="su-queue" aria-label="คิวพูด">
         {st.order.map((t, i) => (
           <li
@@ -1192,7 +1219,6 @@ function StandupPanel(props: { house: HouseSession; meet: MeetView; inRoom: Peer
           </button>
         )}
       </div>
-      <UpdateForm house={house} meet={meet} folded />
     </div>
   );
 }
@@ -1211,6 +1237,9 @@ function DailySettings({ house, meet, onDone }: { house: HouseSession; meet: Mee
         onDone();
       }}
     >
+      <small>
+        รหัสสำหรับเชื่อม Slack · บ้าน {house.id} · ห้อง {house.meetAt.value}
+      </small>
       <label>
         เวลา Daily
         <input type="time" value={daily} onInput={(e) => setDaily((e.target as HTMLInputElement).value)} />
@@ -1263,60 +1292,112 @@ function DailySettings({ house, meet, onDone }: { house: HouseSession; meet: Mee
 }
 
 /** My written update for today. "เมื่อวาน" starts from what I planned last time. */
-function UpdateForm({ house, meet, folded = false }: { house: HouseSession; meet: MeetView; folded?: boolean }) {
+function UpdateForm({
+  house,
+  meet,
+  media,
+  members,
+}: {
+  house: HouseSession;
+  meet: MeetView;
+  media: LocalMedia;
+  members: Member[];
+}) {
+  const [tracking, setTracking] = useState(false);
   const self = me.value!;
   const mine = meet.updates.find((u) => u.uid === self.uid) ?? null;
   const today = mine?.day === meet.day ? mine : null;
-  const [open, setOpen] = useState(!folded && !today);
+  const [open, setOpen] = useState<boolean | null>(null);
   const [y, setY] = useState(today?.yesterday ?? mine?.today ?? '');
   const [t, setT] = useState(today?.today ?? '');
   const [b, setB] = useState(today?.blockers ?? '');
-  if (!open)
-    return (
-      <button type="button" class="btn sm su-mine" onClick={() => setOpen(true)}>
-        <Icon name="pen" />
-        {today ? 'แก้อัปเดตของฉันวันนี้' : 'เขียนอัปเดตของฉัน'}
-      </button>
-    );
+  const draft = useMemo(() => ({ title: t, blocker: b }), [t, b]);
+  const st = meet.standup;
+  const turn =
+    st && currentTurn(meet)?.uid === self.uid && house.status.value === 'open' ? `${st.startedAt}/${st.at}` : null;
   return (
-    <form
-      class="su-form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!y.trim() && !t.trim() && !b.trim()) return toast('เขียนอย่างน้อยหนึ่งช่อง');
-        house.send({ t: 'mt.update', yesterday: y, today: t, blockers: b });
-        toast('บันทึกอัปเดตแล้ว ทุกคนในบ้านเห็น');
-        setOpen(false);
-      }}
-    >
-      <b>อัปเดตของฉันวันนี้</b>
-      <label>
-        ทำอะไรไปแล้ว
-        <textarea rows={2} maxLength={300} value={y} onInput={(e) => setY((e.target as HTMLTextAreaElement).value)} />
-      </label>
-      <label>
-        วันนี้จะทำอะไร
-        <textarea rows={2} maxLength={300} value={t} onInput={(e) => setT((e.target as HTMLTextAreaElement).value)} />
-      </label>
-      <label>
-        ติดอะไรไหม
-        <textarea
-          rows={2}
-          maxLength={300}
-          placeholder="ไม่มีก็เว้นว่าง"
-          value={b}
-          onInput={(e) => setB((e.target as HTMLTextAreaElement).value)}
-        />
-      </label>
+    <>
+      {meet.slackDaily && <small>เมื่อจบ Daily ระบบจะส่งอัปเดตและงานของห้องนี้ไปยัง Slack ของทีม รวมถึงปัญหาและข้อมูลส่งต่องาน</small>}
       <div class="su-acts">
-        <button type="submit" class="btn primary sm">
-          บันทึกอัปเดต
+        <button class="btn sm" type="button" aria-expanded={tracking} onClick={() => setTracking(!tracking)}>
+          ติดตามงาน
         </button>
-        <button type="button" class="btn sm ghost" onClick={() => setOpen(false)}>
-          ปิด
-        </button>
+        <MeetingTools house={house} media={media} />
       </div>
-    </form>
+      {tracking && <DailyWork house={house} media={media} members={members} zone={house.meetAt.value} draft={draft} />}
+      <StandupSpeech
+        media={media}
+        turn={turn}
+        append={(field, text) => {
+          const entry = [
+            [y, setY],
+            [t, setT],
+            [b, setB],
+          ] as const;
+          const [previous, set] = entry[field]!;
+          const value = [previous.trimEnd(), text].filter(Boolean).join('\n');
+          if (value.length > UPDATE_TEXT_MAX) return false;
+          set(value);
+          setOpen(true);
+          return true;
+        }}
+      />
+      {!(open ?? (!st && !today)) ? (
+        <button type="button" class="btn sm su-mine" onClick={() => setOpen(true)}>
+          <Icon name="pen" />
+          {today ? 'แก้อัปเดตของฉันวันนี้' : 'เขียนอัปเดตของฉัน'}
+        </button>
+      ) : (
+        <form
+          class="su-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!y.trim() && !t.trim() && !b.trim()) return toast('เขียนอย่างน้อยหนึ่งช่อง');
+            house.send({ t: 'mt.update', yesterday: y, today: t, blockers: b });
+            toast('บันทึกอัปเดตแล้ว ทุกคนในบ้านเห็น');
+            setOpen(false);
+          }}
+        >
+          <b>อัปเดตของฉันวันนี้</b>
+          <label>
+            ทำอะไรไปแล้ว
+            <textarea
+              rows={2}
+              maxLength={UPDATE_TEXT_MAX}
+              value={y}
+              onInput={(e) => setY((e.target as HTMLTextAreaElement).value)}
+            />
+          </label>
+          <label>
+            วันนี้จะทำอะไร
+            <textarea
+              rows={2}
+              maxLength={UPDATE_TEXT_MAX}
+              value={t}
+              onInput={(e) => setT((e.target as HTMLTextAreaElement).value)}
+            />
+          </label>
+          <label>
+            ติดอะไรไหม
+            <textarea
+              rows={2}
+              maxLength={UPDATE_TEXT_MAX}
+              placeholder="ไม่มีก็เว้นว่าง"
+              value={b}
+              onInput={(e) => setB((e.target as HTMLTextAreaElement).value)}
+            />
+          </label>
+          <div class="su-acts">
+            <button type="submit" class="btn primary sm">
+              บันทึกอัปเดต
+            </button>
+            <button type="button" class="btn sm ghost" onClick={() => setOpen(false)}>
+              ปิด
+            </button>
+          </div>
+        </form>
+      )}
+    </>
   );
 }
 
@@ -1381,6 +1462,15 @@ function SummaryCard({ sum, compact = false }: { sum: Summary; compact?: boolean
           คัดลอก
         </button>
       </header>
+      {sum.slack && (
+        <small role="status">
+          {sum.slack === 'sent'
+            ? 'ส่งสรุปไป Slack แล้ว'
+            : sum.slack === 'sending'
+              ? 'กำลังส่งสรุปไป Slack'
+              : 'ยืนยันการส่งไม่ได้ ตรวจ Slack ก่อนส่งซ้ำ'}
+        </small>
+      )}
       {!compact && (
         <>
           <ul class="su-turns">

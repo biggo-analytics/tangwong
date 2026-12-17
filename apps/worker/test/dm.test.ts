@@ -76,6 +76,40 @@ it('counts unread private messages per person until they are read, and lists the
   expect(last.dms?.[0]?.unread).toBe(1);
 });
 
+it('remembers the first unread desk note across ordinary DMs until that conversation is read', async () => {
+  const { a, b, c, house, ca, cb, cc } = await threeInHouse();
+  const summaries = async (cookie: string) => {
+    const tab = await connect<M>(`/api/houses/${house.id}/ws`, cookie);
+    const welcome = await tab.next('welcome');
+    tab.ws.close();
+    return welcome.dms ?? [];
+  };
+  try {
+    const first = '📌 ฝากที่โต๊ะ\nรบกวนตรวจไฟล์';
+    const last = 'ข้อความปกติ';
+    for (const text of ['ทักทาย', first, '📌 ฝากที่โต๊ะ\nดูผลทดสอบด้วย', last]) ca.send({ t: 'dm', to: b.uid, text });
+    const note = (await cb.next('dm', (m) => m.msg.text === first)).msg;
+    await cb.next('dm', (m) => m.msg.text === last);
+    expect(await summaries(b.cookie)).toMatchObject([
+      { peer: a.uid, unread: 4, deskId: note.id, last: { text: last } },
+    ]);
+    expect((await summaries(a.cookie))[0]).not.toHaveProperty('deskId');
+    expect(await summaries(c.cookie)).toEqual([]);
+
+    cb.send({ t: 'dm.read', with: a.uid });
+    cb.send({ t: 'dm.sync', with: a.uid });
+    await cb.next('dm.chats');
+    const read = (await summaries(b.cookie))[0];
+    expect(read?.unread).toBe(0);
+    expect(read).not.toHaveProperty('deskId');
+    ca.send({ t: 'dm', to: b.uid, text: '📌 ฝากที่โต๊ะ\nเรื่องใหม่' });
+    const fresh = (await cb.next('dm', (m) => m.msg.text.endsWith('เรื่องใหม่'))).msg;
+    expect(await summaries(b.cookie)).toMatchObject([{ unread: 1, deskId: fresh.id }]);
+  } finally {
+    for (const client of [ca, cb, cc]) client.ws.close();
+  }
+});
+
 it('erases private messages and read markers when a person leaves and erases their data', async () => {
   const { a, b, house, ca, cb, cc } = await threeInHouse();
   ca.send({ t: 'dm', to: b.uid, text: 'ก่อนลบ' });

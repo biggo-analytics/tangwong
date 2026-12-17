@@ -217,7 +217,19 @@ describe('HouseSession', () => {
     ws.sent.length = 0;
     h.send({ t: 'mt.chat', text: 'สวัสดี' });
     h.send({ t: 'mt.knock', room: 'meet' });
+    h.meetChatMore.value = true;
+    h.onMeetStroke = vi.fn();
     h.meetAt.value = 'meet';
+    // No stale material on the board or in the recap before the new room synchronizes.
+    expect(h.meetChat.value).toEqual([]);
+    expect(h.meetChatMore.value).toBe(false);
+    expect(h.meetUnread.value).toBe(0);
+    expect(h.onMeetStroke).toHaveBeenCalledWith(null);
+    ws.receive({ v: 1, t: 'mt.chats', zone: 'rm3', msgs: [msg(3, 'แผนผังเดิม')], more: true });
+    ws.receive({ v: 1, t: 'mt.strokes', zone: 'rm3', strokes: [st] });
+    expect(h.meetChat.value).toEqual([]);
+    expect(h.meetChatMore.value).toBe(false);
+    expect(h.meetStrokes).toEqual([]);
     h.send({ t: 'mt.chat', text: 'ห้องเดิม' });
     expect(ws.sent.map((x) => JSON.parse(String(x)))).toEqual([
       { v: 1, t: 'mt.chat', text: 'สวัสดี', room: 'rm3' },
@@ -541,6 +553,21 @@ describe('HouseSession history paging', () => {
     ws.receive({ v: 1, t: 'search', req: sent.req + 50, q: 'x', hits: [], more: false });
     ws.receive({ v: 1, t: 'search', req: sent.req, q: 'ประชุม', hits: [], more: false });
     expect((await a)?.q).toBe('ประชุม');
+  });
+  it('loads work only on demand and scopes an invalidation to a visible subscriber', async () => {
+    const { h, ws } = open();
+    const count = ws.sent.length;
+    ws.receive({ v: 1, t: 'work.changed' });
+    expect(ws.sent).toHaveLength(count);
+    const change = vi.fn();
+    h.workChanges.add(change);
+    const reply = h.ask<'work'>({ t: 'work', action: { kind: 'list' } });
+    const msg = JSON.parse(String(ws.sent.at(-1)));
+    expect(msg.action).toEqual({ kind: 'list' });
+    ws.receive({ v: 1, t: 'work.changed', id: 'a' });
+    expect(change).toHaveBeenCalledWith('a');
+    ws.receive({ v: 1, t: 'work', req: msg.req, items: [] });
+    expect((await reply)?.items).toEqual([]);
   });
 });
 

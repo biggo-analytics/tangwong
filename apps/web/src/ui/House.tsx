@@ -44,6 +44,7 @@ import { CallOverlay, CamStage, camPick, ScreenStage } from './Call';
 import { ConfirmButton, Icon, Modal, Portrait } from './common';
 import type { DecorHooks } from './Decorate';
 import { DecorUndoBar, MoveBar } from './DecorBars';
+import { DeskInbox, DeskNote } from './DeskNote';
 import { DeskCard, DeskEditPanel, DeskToolbar } from './Desks';
 import { GamesModal } from './Games';
 import { BreakModal, HelpModal } from './HouseHelp';
@@ -445,6 +446,7 @@ function HouseShell({ view }: { view: HouseView }) {
   const members = useSignal<Member[]>(view.members);
   const chips = useSignal<number | null>(null);
   const chatOpen = useSignal(false);
+  const deskRecipient = useSignal<{ uid: string; name: string } | null>(null);
   // notifications while away (Web Push): this browser hands the house its subscription again
   usePushRefresh(view.id);
   // a link to a chat message (?m=...) opens the chat there
@@ -1438,12 +1440,17 @@ function HouseShell({ view }: { view: HouseView }) {
       house.meetAt.value = zone.id;
       house.meetKnocked.value = null;
       house.meetUnread.value = 0;
-      house.send({ t: 'mt.chat.sync' });
     } else {
+      house.clearMeetingContent();
       boardOpen.value = false;
       meetMicOn.current = false;
     }
   }, [zone.id]);
+
+  // The engine republishes position on welcome, including after a reconnect in the same room.
+  useEffect(() => {
+    if (meetZ && house.open) house.send({ t: 'mt.chat.sync', room: meetZ });
+  }, [meetZ, house.sid.value]);
 
   // a meeting room opened while I stood at its door (or waited for an answer): just go in
   const lockedMeets = [
@@ -2544,6 +2551,7 @@ function HouseShell({ view }: { view: HouseView }) {
             )}
             {inMeeting && meetMode.value === 'room' && (
               <MeetingHud
+                media={media}
                 house={house}
                 members={members.value}
                 tab={meetTab.value}
@@ -2594,6 +2602,7 @@ function HouseShell({ view }: { view: HouseView }) {
             members={members.value}
             staff={house.can('desk')}
             myUid={self.uid}
+            onNote={(p) => (deskRecipient.value = p)}
             onClose={() => (deskCard.value = null)}
           />
         )}
@@ -2735,6 +2744,14 @@ function HouseShell({ view }: { view: HouseView }) {
               </button>
             </div>
           </div>
+        )}
+        {deskRecipient.value && (
+          <DeskNote
+            house={house}
+            to={deskRecipient.value}
+            micOn={media.mic.value}
+            onClose={() => (deskRecipient.value = null)}
+          />
         )}
         {chatOpen.value && (
           <ChatPanel
@@ -3045,6 +3062,14 @@ function HouseShell({ view }: { view: HouseView }) {
               <small>{media.cam.value ? 'กล้อง' : 'ปิดกล้อง'}</small>
             </button>
             <div class="dock-extra">{extraActions()}</div>
+            <DeskInbox
+              house={house}
+              onOpen={(dm, id) => {
+                house.jump.value = { dm, id };
+                chatOpen.value = true;
+                house.chatOpen = true;
+              }}
+            />
             <button type="button" class="dk accent" aria-label="ตั้งวง" onClick={() => (modal.value = 'games')}>
               <Icon name="cards" />
               <small>ตั้งวง</small>

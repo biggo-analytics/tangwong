@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { loadFurniture } from '../art/furniture';
 import { api } from '../lib/api';
 import { appDescription, language, t } from '../lib/i18n';
 import { lazyScreen } from '../lib/lazy-screen';
@@ -13,7 +14,10 @@ import { ProfileForm } from './Profile';
 import { SignInButtons, useLoginResult } from './SignIn';
 
 // Keep the canvas, WebRTC and game screens off the sign-in and home routes.
-const HouseApp = lazyScreen('บ้าน', () => import('./House').then((m) => m.HouseApp));
+const HouseApp = lazyScreen('บ้าน', async () => {
+  await loadFurniture();
+  return (await import('./House')).HouseApp;
+});
 
 export function App() {
   useLoginResult();
