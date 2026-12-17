@@ -2161,7 +2161,7 @@ function HouseShell({ view }: { view: HouseView }) {
             </button>
           </div>
         )}
-        <CamStage house={house} mesh={mesh} near={near} />
+        <CamStage house={house} mesh={mesh} near={near} media={media} />
         <ScreenStage
           house={house}
           mesh={mesh}

@@ -156,7 +156,7 @@ it('shows only call participants and keeps mic/camera buttons truthful after den
 it('filters camera feeds by proximity, follows map picks and exits the fullscreen grid when everyone leaves', async () => {
   house.roster.value = [participant(1, 'ฉัน'), participant(2, 'ต้น'), participant(3, 'ฟ้า'), participant(4, 'ไกล')];
   for (const sid of [1, 2, 3, 4]) mesh.remote.value.set(sid, { connected: true, cam: stream(), screen: null });
-  const show = (near: number[]) => act(() => render(h(CamStage, { house, mesh, near }), root));
+  const show = (near: number[]) => act(() => render(h(CamStage, { house, mesh, near, media }), root));
   await show([1, 2, 3]);
   expect(root.textContent).not.toContain('ไกล');
   expect(root.textContent).not.toContain('ฉัน');
@@ -177,6 +177,24 @@ it('filters camera feeds by proximity, follows map picks and exits the fullscree
   await show([3]);
   expect(root.querySelectorAll('video')).toHaveLength(1);
   expect(named('ขยาย')).toBeTruthy();
+});
+
+it('shows our own camera as a tile like the others in the grid and as a thumbnail in the row', async () => {
+  house.roster.value = [participant(1, 'ฉัน'), participant(2, 'ต้น')];
+  mesh.remote.value.set(2, { connected: true, cam: stream(), screen: null });
+  const own = stream();
+  media.cam.value = true;
+  media.camStream.value = own;
+  await act(() => render(h(CamStage, { house, mesh, near: [1, 2], media }), root));
+  // the row appears with one other person because we are in it too
+  expect(named('ดูกล้องของคุณ')).toBeTruthy();
+  await click(named('ดูกล้องของคุณ'));
+  expect(root.querySelector('section')?.getAttribute('aria-label')).toBe('กล้องของคุณ');
+  expect(root.querySelector<HTMLVideoElement>('.cammain video.mirror')?.srcObject).toBe(own);
+  await click(named('เต็มจอ'));
+  const caps = [...root.querySelectorAll('figcaption')].map((f) => f.textContent);
+  expect(caps).toEqual(['ต้น', 'คุณ']);
+  expect(root.querySelectorAll('.camgrid video')).toHaveLength(2);
 });
 
 it('only previews the local screen outside a call and releases drawing listeners on hide', async () => {
