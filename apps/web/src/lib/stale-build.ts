@@ -11,10 +11,12 @@ export const markStale = () => {
   staleBuild.value = true;
 };
 
-/** A chunk that the page tried to preload and could not get (Vite sends this event on a failed dynamic import). */
+/**
+ * A chunk that the page tried to preload and could not get (Vite sends this event on a failed dynamic import). The event is
+ * not cancelled: Vite then rethrows the error, which each screen already handles (a retry card, or nothing for a panel).
+ */
 export function watchPreloadErrors(): () => void {
-  const on = (e: Event) => {
-    e.preventDefault();
+  const on = () => {
     markStale();
   };
   addEventListener('vite:preloadError', on);

@@ -11,12 +11,12 @@ describe('stale build notice', () => {
     markStale();
     expect(staleBuild.value).toBe(true);
   });
-  it('is set by a failed preload event, which is then not reported as an error', () => {
+  it('is set by a failed preload event, which is left alone so the import still fails for its own handler', () => {
     const stop = watchPreloadErrors();
     const e = new Event('vite:preloadError', { cancelable: true });
     dispatchEvent(e);
     expect(staleBuild.value).toBe(true);
-    expect(e.defaultPrevented).toBe(true);
+    expect(e.defaultPrevented).toBe(false);
     stop();
     staleBuild.value = false;
     dispatchEvent(new Event('vite:preloadError'));
