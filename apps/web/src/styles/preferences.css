@@ -67,3 +67,70 @@
     outline: 2px solid Highlight;
   }
 }
+
+#wc[hidden] {
+  display: none;
+}
+.app[data-view="simple"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.app[data-view="simple"] .world {
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--bg);
+}
+.app .view-picker {
+  font: 600 13px var(--f-body);
+  color: var(--accent);
+  appearance: none;
+  background:
+    linear-gradient(45deg, transparent 50%, currentColor 50%) right 14px center / 5px 5px no-repeat,
+    linear-gradient(-45deg, transparent 50%, currentColor 50%) right 9px center / 5px 5px no-repeat,
+    var(--accent-soft);
+  border: 0;
+  border-radius: 9px;
+  min-height: 40px;
+  padding-inline: 10px 27px;
+  cursor: pointer;
+}
+.loc.px:has(.view-picker) {
+  padding: 2px 12px 2px 2px;
+}
+.loc .locnear {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.loc b {
+  flex-shrink: 0;
+  max-width: min(180px, 40%);
+}
+@container stage (min-width: 500px) and (max-width: 700px) {
+  .world .topr .chip-pill {
+    display: none;
+  }
+  .world .loc.px {
+    max-width: calc(100% - 300px);
+  }
+}
+@container stage (max-width: 750px) {
+  .loc > .pxi,
+  .loc > .ico,
+  .loc .locnear,
+  .loc .sep {
+    display: none;
+  }
+  .world .loc b {
+    flex-shrink: 1;
+    max-width: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .app .view-picker {
+    appearance: auto;
+    padding-inline: 6px;
+  }
+}

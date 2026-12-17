@@ -54,6 +54,18 @@ cards.
 
 ### The house
 
+Choose **House view** on the home screen or next to the location inside a house. Your browser remembers your choice.
+Switching views keeps you in the same room and call.
+
+- **2D map** is the default. Room building, decorating and desk editing use this view.
+- **Simple** shows rooms and people online. Tap a room to join or a person to request a private conversation.
+  Use the bottom controls to turn on your mic, camera or screen sharing where supported. Entering another room
+  or ending a private conversation in Simple turns off your outgoing media. Room locks and voice range still apply.
+- **3D office** uses WebGL to show the live floor plan and people. Walk with WASD or click the floor, drag to
+  rotate and tilt, Shift-drag to pan, and scroll to zoom. Click a name, room sign or desk to interact.
+  Use the target button to reset the camera. Some furnishings and avatar details are simplified.
+  If WebGL is unavailable, the house returns to the 2D map.
+
 - **Pixel world** on a Canvas 2D. The house, rooms, floors, walls, doors, furniture and characters use licensed
   LimeZu pixel art, which is kept outside this repository. Icons, playing cards, chips, thrown items, game boards and
   the night lighting are drawn in code. Sound effects are synthesised with Web Audio.

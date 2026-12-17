@@ -576,7 +576,36 @@ interface CarryState {
   sent?: boolean;
 }
 
+export interface OfficeSurface {
+  readonly yaw: number;
+  draw(now: number, pixelRatio: number): void;
+  recenter(): void;
+  zoom(delta: number): void;
+}
+
 export class World {
+  private display: 'map' | 'simple' | 'office' = 'map';
+  office: OfficeSurface | null = null;
+
+  /** One simulation and one socket. The active presentation alone owns drawing and pointer input. */
+  setDisplay(display: 'map' | 'simple' | 'office') {
+    if (display === this.display) return;
+    this.display = display;
+    this.keys.clear();
+    this.setStick(0, 0);
+    this.target = null;
+    this.lastClick = null;
+    this.first = true;
+    if (display !== 'map') {
+      for (const key of this.videos.keys()) this.videoFor(key, null);
+      this.plots = [];
+    } else {
+      this.paintLayout();
+      this.loadDecorArt();
+    }
+    this.resumeMap();
+  }
+
   readonly zone = signal<A.Zone>(A.UNDER);
   readonly nearby = signal<number[]>([]);
   /** The clickable spot (A.SPOTS) we stand right next to, if any: lets E open it too. */
@@ -644,6 +673,9 @@ export class World {
   private geoClosed: Derived = derive(EMPTY_LAYOUT, { closed: true });
   /** The automatic doors, with their frames. */
   private doors: DoorState[] = [];
+  get officeDoors(): readonly DoorState[] {
+    return this.doors;
+  }
   private doorArt = new DoorArt();
   private doorSheet = false;
   private plots: PlotArt[] = [];
@@ -845,7 +877,15 @@ export class World {
     this.videoHost.className = 'rtc-video';
     document.body.append(this.videoHost);
     const observer = new ResizeObserver(([entry]) => {
-      if (!this.tick || document.hidden || this.covered || !entry || !this.resize(entry.contentRect)) return;
+      if (
+        this.display !== 'map' ||
+        !this.tick ||
+        document.hidden ||
+        this.covered ||
+        !entry ||
+        !this.resize(entry.contentRect)
+      )
+        return;
       // An idle loop may have skipped this frame. Repaint the cleared canvas before the
       // browser presents it and keep this extra render out of the regular frame cost estimate.
       this.direct = false;
@@ -914,11 +954,19 @@ export class World {
       const ms = this.direct ? dt * 1000 : Math.min(100, now - this.last);
       this.last = now;
       this.update(dt, ms, now);
+      // The directory needs presence, doors and voice, but no map frames. Sleeping between
+      // passes also avoids a frame-rate loop when a remote avatar is continuously moving.
+      if (this.display === 'simple') {
+        this.paintedLast = false;
+        this.direct = false;
+        this.nap = window.setTimeout(() => this.wake(), 90);
+        return;
+      }
       const every = this.frames.paintGap;
       const idle = this.idleGap(now);
       let paint = now - this.lastPaint >= Math.max(every, idle);
       // Moving avatars must remain animated even if the frame budget limits their rate.
-      if (paint && idle > 0 && !this.idleDue(now)) paint = false;
+      if (this.display === 'map' && paint && idle > 0 && !this.idleDue(now)) paint = false;
       // under a full-screen view: now and then only
       const hidden = paint && this.covered && !this.mustPaint && now - this.lastPaint < COVERED_GAP_MS;
       if (hidden) {
@@ -926,13 +974,14 @@ export class World {
         this.coverSkips++;
       }
       if (this.mustPaint) paint = true;
-      if (document.hidden) paint = false;
+      if (document.hidden || (this.display === 'office' && this.covered)) paint = false;
       this.mustPaint = false;
       this.paintedLast = paint;
       if (paint) {
         this.lastPaint = now;
-        this.render(now);
-      } else if ((every > 0 || hidden) && AUTOMATED) {
+        if (this.display === 'office') this.office?.draw(now, this.frames.pixelRatioCap);
+        else this.render(now);
+      } else if (this.display === 'map' && (every > 0 || hidden) && AUTOMATED) {
         // (an idle skip changed nothing the hooks show)
         this.box = this.cv.getBoundingClientRect();
         this.markView(this.ox, this.oy);
@@ -1014,7 +1063,7 @@ export class World {
       this.stick.x ||
       this.stick.y ||
       this.self.moving ||
-      this.zoomLevel.value !== this.zoomTo ||
+      (this.display === 'map' && this.zoomLevel.value !== this.zoomTo) ||
       this.flying.length ||
       this.drag ||
       this.sizing ||
@@ -1197,6 +1246,7 @@ export class World {
 
   /** One step in or out (buttons, + and -): glides there. */
   zoom(delta: number) {
+    if (this.office) return this.office.zoom(delta);
     // steps are a share of the current zoom, so one step feels the same zoomed in or far out
     this.zoomGlide(this.zoomTo * (delta > 0 ? 1.25 : 0.8));
   }
@@ -1216,6 +1266,7 @@ export class World {
   }
 
   recenter() {
+    if (this.office) return this.office.recenter();
     this.first = true;
   }
 
@@ -1759,6 +1810,64 @@ export class World {
     return true;
   }
 
+  private lastClick: { t: number; x: number; y: number } | null = null;
+
+  /** Both cameras pick on the same floor, so locks, desk actions and collision checks agree. */
+  activateAt(wx: number, wy: number, e: PointerEvent, picked?: number | null) {
+    if (this.c.blocked?.()) return;
+    for (const s of [...A.SPOTS, ...(this.decorating ? [] : this.meetSpots)]) {
+      const [x, y, w, h] = s.r;
+      if (wx >= x && wx < x + w && wy >= y && wy < y + h && this.c.onSpot?.(s.id)) return;
+    }
+    if (this.display === 'map') this.cv.focus();
+    // the same spot again quickly (a double click): sit on a chair there, or jump there instead of walking.
+    // Timed by when the clicks happened, not when they are handled: a slow painter can take most of a second
+    // between the two handlers, which would turn a quick double click into two walks.
+    const now = e.timeStamp || performance.now();
+    const again =
+      this.lastClick && now - this.lastClick.t < 400 && Math.hypot(wx - this.lastClick.x, wy - this.lastClick.y) < 14;
+    this.lastClick = again ? null : { t: now, x: wx, y: wy };
+    const piece =
+      picked === undefined ? this.decorAt(wx, wy) : picked === null ? null : this.index().byId.get(picked)?.p;
+    const pd = piece && this.itemOf(piece);
+    const use = pd && decorUse(pd);
+    if (piece && pd && this.isGameSpot(piece, pd, wx, wy) && this.c.onBoardSet) {
+      // a board-game set or a game spot: its card (who plays, sit, watch); a double click on one of its chairs sits there
+      const chair = again && piece.table ? this.seatsOf(piece).find((s) => inBox(s.box, wx, wy)) : undefined;
+      this.c.onBoardSet(piece.id, { x: e.clientX, y: e.clientY }, chair?.seat);
+      return;
+    }
+    if (piece && use === 'lamp') {
+      // a lamp is a switch for the whole house
+      this.c.house.send({ t: 'decor.set', id: piece.id, on: !piece.on });
+      return;
+    }
+    // an office chair, or the desk by it, is a desk: a card to sit and work there (the house decides who may)
+    const chair = piece && this.deskChairOf(piece);
+    if (chair && this.c.onDesk) {
+      this.c.onDesk(chair.id, { x: e.clientX, y: e.clientY });
+      return;
+    }
+    if (use === 'board' && this.c.onSpot?.('board')) return;
+    if (again && piece && pd && (use === 'sit' || use === 'sleep') && this.useDecorSeat(piece, pd, use)) return;
+    if (again && piece && pd && use === 'eat') {
+      // step up to the basket and eat there
+      const pic = decorPic(pd, piece.turn);
+      if (this.warpTo(piece.x + pic.w / 2, piece.y + 6)) this.startActivity('eat');
+      return;
+    }
+    if (again) {
+      const chair = CHAIRS().find((c) => wx >= c.r[0] && wx < c.r[0] + c.r[2] && wy >= c.r[1] && wy < c.r[1] + c.r[3]);
+      if (chair && !this.takenBy(chair.x, chair.y)) {
+        this.sitAt(chair.x, chair.y, chair.dir);
+        return;
+      }
+      if (this.warpTo(wx, wy)) return;
+    }
+    const bd = this.geo.bounds;
+    this.target = { x: clamp(wx, bd.x0 + 4, bd.x1 - 4), y: clamp(wy, bd.y0 + 4, bd.y1 - 4) };
+  }
+
   private bindInput() {
     const KEYMAP: Record<string, string> = {
       ArrowUp: 'up',
@@ -1781,7 +1890,7 @@ export class World {
     const down = (e: KeyboardEvent) => {
       if (typing(e) || document.querySelector('.modal-wrap:not([hidden])')) return;
       // + and - zoom the map (with or without Shift, and on the number pad)
-      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (this.display !== 'simple' && !e.ctrlKey && !e.metaKey && !e.altKey) {
         if (e.code === 'Equal' || e.code === 'NumpadAdd') return this.zoom(ZOOM_STEP);
         if (e.code === 'Minus' || e.code === 'NumpadSubtract') return this.zoom(-ZOOM_STEP);
       }
@@ -1789,6 +1898,7 @@ export class World {
         this.c.media.talk(true);
         if (this.c.media.pushToTalk.value) e.preventDefault();
       }
+      if (this.display === 'simple') return;
       // moving a piece: R turns and F flips it (by key position)
       if (this.moveMode && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
         if (e.code === 'KeyR') {
@@ -1842,7 +1952,6 @@ export class World {
       if (e.code === 'Space') this.c.media.talk(false);
     };
     const blur = () => this.keys.clear();
-    let lastClick: { t: number; x: number; y: number } | null = null;
     const click = (e: PointerEvent) => {
       const r = this.cv.getBoundingClientRect();
       const wx = ((e.clientX - r.left) * this.dpr + this.ox) / this.S;
@@ -1890,57 +1999,7 @@ export class World {
           return;
         }
       }
-      for (const s of [...A.SPOTS, ...(this.decorating ? [] : this.meetSpots)]) {
-        const [x, y, w, h] = s.r;
-        if (wx >= x && wx < x + w && wy >= y && wy < y + h && this.c.onSpot?.(s.id)) return;
-      }
-      this.cv.focus();
-      // the same spot again quickly (a double click): sit on a chair there, or jump there instead of walking.
-      // Timed by when the clicks happened, not when they are handled: a slow painter can take most of a second
-      // between the two handlers, which would turn a quick double click into two walks.
-      const now = e.timeStamp || performance.now();
-      const again = lastClick && now - lastClick.t < 400 && Math.hypot(wx - lastClick.x, wy - lastClick.y) < 14;
-      lastClick = again ? null : { t: now, x: wx, y: wy };
-      const piece = this.decorAt(wx, wy);
-      const pd = piece && this.itemOf(piece);
-      const use = pd && decorUse(pd);
-      if (piece && pd && this.isGameSpot(piece, pd, wx, wy) && this.c.onBoardSet) {
-        // a board-game set or a game spot: its card (who plays, sit, watch); a double click on one of its chairs sits there
-        const chair = again && piece.table ? this.seatsOf(piece).find((s) => inBox(s.box, wx, wy)) : undefined;
-        this.c.onBoardSet(piece.id, { x: e.clientX, y: e.clientY }, chair?.seat);
-        return;
-      }
-      if (piece && use === 'lamp') {
-        // a lamp is a switch for the whole house
-        this.c.house.send({ t: 'decor.set', id: piece.id, on: !piece.on });
-        return;
-      }
-      // an office chair, or the desk by it, is a desk: a card to sit and work there (the house decides who may)
-      const chair = piece && this.deskChairOf(piece);
-      if (chair && this.c.onDesk) {
-        this.c.onDesk(chair.id, { x: e.clientX, y: e.clientY });
-        return;
-      }
-      if (use === 'board' && this.c.onSpot?.('board')) return;
-      if (again && piece && pd && (use === 'sit' || use === 'sleep') && this.useDecorSeat(piece, pd, use)) return;
-      if (again && piece && pd && use === 'eat') {
-        // step up to the basket and eat there
-        const pic = decorPic(pd, piece.turn);
-        if (this.warpTo(piece.x + pic.w / 2, piece.y + 6)) this.startActivity('eat');
-        return;
-      }
-      if (again) {
-        const chair = CHAIRS().find(
-          (c) => wx >= c.r[0] && wx < c.r[0] + c.r[2] && wy >= c.r[1] && wy < c.r[1] + c.r[3],
-        );
-        if (chair && !this.takenBy(chair.x, chair.y)) {
-          this.sitAt(chair.x, chair.y, chair.dir);
-          return;
-        }
-        if (this.warpTo(wx, wy)) return;
-      }
-      const bd = this.geo.bounds;
-      this.target = { x: clamp(wx, bd.x0 + 4, bd.x1 - 4), y: clamp(wy, bd.y0 + 4, bd.y1 - 4) };
+      this.activateAt(wx, wy, e);
     };
     // the mouse wheel and a trackpad pinch (a wheel event with ctrlKey) zoom; a burst of events counts once
     const wheel = (e: WheelEvent) => {
@@ -2359,6 +2418,11 @@ export class World {
     this.markMeetSpots();
     this.growSig = this.decor.map((p) => this.itemOf(p)?.stage ?? 0).join('');
     this.indexDecor();
+    if (this.display === 'map') this.loadDecorArt();
+    this.markDecor();
+  }
+
+  private loadDecorArt() {
     // the atlas may be missing in some builds: items are then simply not drawn
     loadDecor()
       .then((img) => {
@@ -2366,7 +2430,6 @@ export class World {
         this.markDecor();
       })
       .catch(() => {});
-    this.markDecor();
   }
 
   /** Where people lie down and where lit lamps shine; rebuilt whenever the list changes. */
@@ -2556,6 +2619,7 @@ export class World {
   private roomsAsked = false;
   private awaiting = false;
   private paintLayout() {
+    if (this.display !== 'map') return;
     this.plots = paintPlots(this.layout, this.geoClosed, this.roomsImg);
     this.paintDoors();
     if (this.layout.land.length && !this.roomsAsked) {
@@ -2563,6 +2627,7 @@ export class World {
       loadRooms()
         .then((img) => {
           this.roomsImg = img;
+          if (this.display !== 'map') return;
           this.plots = paintPlots(this.layout, this.geoClosed, img);
           this.paintDoors();
         })
@@ -4690,6 +4755,12 @@ export class World {
       vx = this.stick.x;
       vy = this.stick.y;
     }
+    if (this.office && (vx || vy)) {
+      // The keys and joystick follow the camera. A click target already uses map coordinates.
+      const c = Math.cos(this.office.yaw);
+      const s = Math.sin(this.office.yaw);
+      [vx, vy] = [c * vx + s * vy, c * vy - s * vx];
+    }
     // sat down by walking into a chair with the key still down: stay seated until the keys are let go
     if (this.sitHold) {
       if (vx || vy) {
@@ -4818,6 +4889,7 @@ export class World {
       this.zone.value = z; // yard <-> corridor: only the chip's name differs
     else if (z.id !== this.zone.value.id) {
       this.zone.value = z;
+      this.lastVoice = Number.NEGATIVE_INFINITY;
       // a pass is spent when I walk in: once I walk out I have to knock again
       if (isRoomZone(z.id)) {
         this.c.house.spendPass(Number(z.id.slice(2)));

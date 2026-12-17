@@ -14,6 +14,7 @@ import type { World } from '../world/engine';
 import { ConfirmButton, Icon } from './common';
 import { DupDelButtons } from './DecorBars';
 import { MapCard } from './MapCard';
+import { chooseDisplay } from './ViewPicker';
 
 /** "โต๊ะที่ N": the place of this chair among the office chairs of its room (all of them when it is in no room). */
 export function deskNumber(house: HouseSession, chair: number): number {
@@ -178,6 +179,7 @@ export function DeskCard(props: {
               type="button"
               class="btn block"
               onClick={() => {
+                chooseDisplay('map');
                 props.world?.setDeskEdit(chair);
                 props.onClose();
               }}
