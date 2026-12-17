@@ -30,6 +30,7 @@ import { CAN_SHARE_SCREEN, LocalMedia } from '../lib/media';
 import { MusicPlayer } from '../lib/music';
 import { pollWhileVisible } from '../lib/poll';
 import { Mesh } from '../lib/rtc';
+import { pressSideTab, readSideFold, saveSideFold } from '../lib/side-fold';
 import { forgetHouse, me, mode, navigate, rememberHouse, setMode, toast } from '../lib/store';
 import { fmt, storeGet, storeSet } from '../lib/util';
 import { mountVoiceCheck } from '../lib/voicecheck';
@@ -100,6 +101,7 @@ const BuildPanel = lazyOf(() => import('./BuildRooms').then((m) => m.BuildPanel)
 const DecorPanel = lazyOf(() => import('./Decorate').then((m) => m.DecorPanel));
 const DecorToolbar = lazyOf(() => import('./Decorate').then((m) => m.DecorToolbar), null);
 const MusicCard = lazyOf(() => import('./Music').then((m) => m.MusicCard));
+const MiniMusic = lazyOf(() => import('./Music').then((m) => m.MiniMusic));
 // the panel and the player are drawn from the start but show nothing until a song plays or the panel opens
 const MusicPanel = lazyOf(() => import('./Music').then((m) => m.MusicPanel), null);
 const MusicHost = lazyOf(() => import('./Music').then((m) => m.MusicHost), null);
@@ -463,6 +465,20 @@ function HouseShell({ view }: { view: HouseView }) {
   const pickSideTab = (t: SideTab) => {
     sideTab.value = t;
     storeSet('tw-sidetab', t);
+  };
+  // the side panel folded away on wide screens (only the rail stays); remembered per device, open by default
+  const sideFold = useSignal(readSideFold());
+  const miniMusic = useSignal(false);
+  const setFold = (v: boolean) => {
+    sideFold.value = v;
+    miniMusic.value = false;
+    saveSideFold(v);
+  };
+  /** A press on a side tab icon: the open tab's icon folds the panel, another tab (also while folded) opens it on that tab. */
+  const railTab = (t: SideTab) => {
+    const next = pressSideTab(sideTab.value, t, sideFold.value);
+    if (next.tab !== sideTab.value) pickSideTab(next.tab);
+    if (next.folded !== sideFold.value) setFold(next.folded);
   };
   const worldRef = useRef<World | null>(null);
   /** Sit at a game piece's chair (set below, where the tables are known): the world's double click on a chair calls it. */
@@ -1961,7 +1977,13 @@ function HouseShell({ view }: { view: HouseView }) {
     tagRef.current?.(id);
   };
   return (
-    <div class="app" id="app" data-house-theme={theme} data-view={display}>
+    <div
+      class={`app${sideFold.value ? ' side-fold' : ''}`}
+      id="app"
+      data-house-theme={theme}
+      data-view={display}
+      data-side={sideFold.value ? 'fold' : 'open'}
+    >
       {!simple && (
         <>
           <nav class="rail" aria-label="เมนูบ้าน">
@@ -1980,7 +2002,7 @@ function HouseShell({ view }: { view: HouseView }) {
               type="button"
               class={`rail-btn${sideTab.value === 'ห้อง' ? ' on' : ''}`}
               aria-pressed={sideTab.value === 'ห้อง'}
-              onClick={() => pickSideTab('ห้อง')}
+              onClick={() => railTab('ห้อง')}
             >
               <Icon name="house" />
               <small>ห้อง</small>
@@ -1990,7 +2012,7 @@ function HouseShell({ view }: { view: HouseView }) {
               class={`rail-btn${sideTab.value === 'วงเกม' ? ' on' : ''}`}
               aria-pressed={sideTab.value === 'วงเกม'}
               aria-label={playing > 0 ? `วงเกม ${playing} วงมีคนเล่น` : 'วงเกม'}
-              onClick={() => pickSideTab('วงเกม')}
+              onClick={() => railTab('วงเกม')}
             >
               <Icon name="cards" />
               <small>วงเกม</small>
@@ -2020,6 +2042,19 @@ function HouseShell({ view }: { view: HouseView }) {
               <Icon name="friends" />
               <small>สมาชิก</small>
             </button>
+            {sideFold.value && (
+              <button
+                type="button"
+                class="rail-btn rail-music"
+                aria-label="เพลงของบ้าน"
+                aria-expanded={miniMusic.value}
+                onClick={() => (miniMusic.value = !miniMusic.value)}
+              >
+                <Icon name="head" />
+                <small>เพลง</small>
+                {music.house.music.value?.st?.playing && <i class="rail-playing" data-playing />}
+              </button>
+            )}
             <div class="rail-foot">
               {journalMember ? (
                 <button
@@ -2040,6 +2075,25 @@ function HouseShell({ view }: { view: HouseView }) {
 
           {sideOpen.value && (
             <button type="button" class="side-scrim" aria-label="ปิดเมนู" onClick={() => (sideOpen.value = false)} />
+          )}
+          <button
+            type="button"
+            class="side-fold-btn"
+            aria-label={sideFold.value ? 'ขยายแผงข้าง' : 'พับแผงข้าง'}
+            title={sideFold.value ? 'ขยายแผงข้าง' : 'พับแผงข้าง'}
+            onClick={() => setFold(!sideFold.value)}
+          >
+            {sideFold.value ? '›' : '‹'}
+          </button>
+          {sideFold.value && miniMusic.value && (
+            <MiniMusic
+              music={music}
+              onClose={() => (miniMusic.value = false)}
+              onOpenPanel={() => {
+                miniMusic.value = false;
+                music.panelOpen.value = true;
+              }}
+            />
           )}
           <aside class={`side${sideOpen.value ? ' open' : ''}`} aria-label="คนและวงในบ้าน" id="house-side">
             <header class="side-head">
