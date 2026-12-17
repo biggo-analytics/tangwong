@@ -119,6 +119,7 @@ import {
   MAX_ROLES,
   MAX_SAVED,
   MAX_SPACE_MESSAGE_BYTES,
+  MAX_TABLE_WATCHERS,
   type ManualDoor,
   type MapVersion,
   type Member,
@@ -300,6 +301,8 @@ interface Peer extends PeerInfo, SocketCounters {
   listen?: boolean;
   /** When this socket began listening (server ms), while it does. */
   listenAt?: number;
+  /** This tab has the draw & guess board open. */
+  dgLook?: boolean;
   /** The browser tab's id (new clients): a new socket of the same person and tab replaces this one. */
   tab?: string;
   /** The last time this socket sent anything (clients that ping and then go silent are dropped, see sweepStale). */
@@ -3637,6 +3640,33 @@ export class SpaceDO extends DurableObject<Env> {
     }
     this.scheduleAlarm();
     for (const { ws, p } of this.peers()) this.send(ws, { v: 1, t: 'dg', game: dgView(next, p.uid) });
+    this.dgWatchSync();
+  }
+
+  /** The last list of draw & guess watchers sent (a woken house sends it once more, which is harmless). */
+  private dgWatching = '';
+
+  /** People with the board open and not in the game, once each. */
+  private dgWatchers(): { uid: string; name: string }[] {
+    const inGame = new Set(
+      this.dg()
+        .players.filter((x) => x.here)
+        .map((x) => x.uid),
+    );
+    const seen = new Map<string, string>();
+    for (const { p } of this.peers()) if (p.dgLook && !inGame.has(p.uid) && !seen.has(p.uid)) seen.set(p.uid, p.name);
+    return [...seen].slice(0, MAX_TABLE_WATCHERS).map(([uid, name]) => ({ uid, name }));
+  }
+
+  /** Tell the tabs that have the board open who is watching, when that changed (or to `to`, whatever changed). */
+  private dgWatchSync(to?: WebSocket) {
+    const watchers = this.dgWatchers();
+    const key = JSON.stringify(watchers);
+    const msg = { v: 1, t: 'dg.watch', watchers } as const;
+    if (to) this.send(to, msg);
+    if (key === this.dgWatching) return;
+    this.dgWatching = key;
+    for (const { ws, p } of this.peers()) if (p.dgLook && ws !== to) this.send(ws, msg);
   }
 
   override async alarm(): Promise<void> {
@@ -3693,6 +3723,11 @@ export class SpaceDO extends DurableObject<Env> {
       }
       case 'dg.leave':
         return this.dgCommit(s, dgLeave(s, me.uid, now));
+      case 'dg.look': {
+        me.dgLook = m.on;
+        ws.serializeAttachment(me);
+        return this.dgWatchSync(m.on ? ws : undefined);
+      }
       case 'dg.start': {
         const r = dgStart(s, me.uid, m.laps, now, cryptoRng());
         if (!r.ok) return fail(r.code);
@@ -6502,6 +6537,7 @@ export class SpaceDO extends DurableObject<Env> {
       this.leftMeeting(me.zone, me.uid, ws);
     }
     if (me.listen) this.musicListeners(ws, Date.now(), { gone: me });
+    if (me.dgLook) this.dgWatchSync();
     // Leave draw & guess once the member has no other open connection.
     if (!this.online(me.uid)) {
       this.deskOffline(me.uid, Date.now());

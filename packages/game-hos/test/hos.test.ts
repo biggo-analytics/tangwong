@@ -227,6 +227,62 @@ describe('ฮอส match', () => {
     expect(t.last).toEqual(legalMoves(s.board, 0)[0]!.path);
   });
 
+  it('turnSeconds 0 means no limit: no deadline on any move, and the table never moves for anyone', () => {
+    let s = createHos(parseHosRules({ turnSeconds: 0 }));
+    s = act(s, { t: 'sit', seat: 0, id: 'a', name: 'ก', chips: 0, bot: null });
+    s = act(s, { t: 'sit', seat: 1, id: 'b', name: 'ข', chips: 0, bot: null });
+    s = act(s, { t: 'start', id: 'a' });
+    expect(s.phase).toBe('play');
+    expect(s.deadline).toBeNull();
+    expect(applyHos(s, { t: 'timeout' }, { rng: seededRng(1), now: 1e12 })).toMatchObject({
+      ok: false,
+      code: 'not_due',
+    });
+    const first = legalMoves(s.board, 0)[0]!;
+    const after = act(s, { t: 'move', id: 'a', path: first.path });
+    expect(after.turn).toBe(1);
+    expect(after.deadline).toBeNull();
+    expect(viewHos(after, 'b').deadline).toBeNull();
+  });
+
+  it('takes more times per move; 0 and 10 to 600 are the only values; a table saved with a limit reads as before', () => {
+    for (const ok of [0, 10, 45, 180, 600]) expect(parseHosRules({ turnSeconds: ok }).turnSeconds).toBe(ok);
+    for (const bad of [-1, 1, 9, 601, 1.5, '30', null]) expect(() => parseHosRules({ turnSeconds: bad })).toThrow();
+    expect(parseHosRules({}).turnSeconds).toBe(45);
+    const saved = started();
+    expect(saved.rules.turnSeconds).toBe(45);
+    expect(restoreHos(JSON.parse(JSON.stringify(saved))).deadline).toBe(saved.deadline);
+  });
+
+  it('the owner can switch to no limit and back; mid-board it waits for the next board', () => {
+    const s = started();
+    const w = act(s, { t: 'rules', rules: parseHosRules({ turnSeconds: 0 }) });
+    expect(w.rules.turnSeconds).toBe(45);
+    expect(w.next?.turnSeconds).toBe(0);
+    expect(w.deadline).toBe(s.deadline);
+  });
+
+  it('resigning gives the board to the other side, and the match when that was the last board needed', () => {
+    const s = started(1);
+    const lost = act(s, { t: 'resign', id: 'a' });
+    expect(lost).toMatchObject({ phase: 'matchover', winner: 1, reason: 'resign', turn: null, deadline: null });
+    expect(lost.seats[1]!.wins).toBe(1);
+    const more = act(started(2), { t: 'resign', id: 'b' });
+    expect(more).toMatchObject({ phase: 'gameover', winner: 0, reason: 'resign' });
+    // either seat may resign at any time in a board, not only on their own turn
+    expect(act(started(), { t: 'resign', id: 'b' }).winner).toBe(0);
+    expect(viewHos(lost, 'a').reason).toBe('resign');
+  });
+
+  it('only a seated person can resign, and only while a board is on', () => {
+    const s = started();
+    expect(applyHos(s, { t: 'resign', id: 'stranger' }, ctx())).toMatchObject({ ok: false, code: 'not_seated' });
+    const over = act(s, { t: 'resign', id: 'a' });
+    expect(applyHos(over, { t: 'resign', id: 'a' }, ctx())).toMatchObject({ ok: false, code: 'not_playing' });
+    const waiting = act(createHos(parseHosRules({})), { t: 'sit', seat: 0, id: 'a', name: 'ก', chips: 0, bot: null });
+    expect(applyHos(waiting, { t: 'resign', id: 'a' }, ctx())).toMatchObject({ ok: false, code: 'not_playing' });
+  });
+
   it('leaving between boards ends the match for the one who stays', () => {
     let s = act(withBoard(started(), B([2, 3, 1], [1, 4, 2])), { t: 'move', id: 'a', path: [sq(2, 3), sq(0, 5)] });
     s = act(s, { t: 'leave', id: 'b' });

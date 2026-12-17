@@ -1,4 +1,4 @@
-import { env, runDurableObjectAlarm } from 'cloudflare:test';
+import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import type { MakrukState, MakrukView } from '@tangwong/games';
 import type { TableServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
@@ -81,4 +81,41 @@ it('หมากรุกไทย runs on the shared table host: a move over We
   expect(done.winner).toBe(1);
   expect(done.reason).toBe('resign');
   await viewWhere(w, (x) => x.phase === 'matchover');
+});
+
+it('makruk: a table with no time limit sets no timer, and the limit can be changed by the owner within 10 to 600 seconds', async () => {
+  const p = await signup('ต้น');
+  const friend = await signup('แพรว');
+  const house = await newHouse(p.cookie);
+  await inviteAndJoin(p.cookie, friend.cookie, house.id);
+  const add = await api(`/api/houses/${house.id}/tables`, {
+    body: { game: 'makruk', name: 'ไม่จับเวลา', rules: { target: 1, turnSeconds: 0 } },
+    cookie: p.cookie,
+  });
+  expect(add.status).toBe(201);
+  const stub = () => env.TABLE.get(env.TABLE.idFromName(`${house.id}:mkr-1`));
+  const a = await connect<M>(`/api/houses/${house.id}/tables/mkr-1/ws`, p.cookie);
+  const b = await connect<M>(`/api/houses/${house.id}/tables/mkr-1/ws`, friend.cookie);
+  await a.next('welcome');
+  await b.next('welcome');
+  a.send({ t: 'sit', seat: 0 });
+  await viewWhere(a, (v) => v.you === 0);
+  b.send({ t: 'sit', seat: 1 });
+  await viewWhere(b, (v) => v.you === 1);
+  a.send({ t: 'start' });
+  const v = await viewWhere(a, (x) => x.phase === 'play');
+  expect(v.rules.turnSeconds).toBe(0);
+  expect(v.deadline).toBeNull();
+  // two people and no deadline: the table keeps no alarm, so it never moves for anyone
+  expect(await runInDurableObject(stub(), (_o, state) => state.storage.getAlarm())).toBeNull();
+  expect({ ...((await stub().debugState()) as MakrukState) }.deadline).toBeNull();
+  // the owner's rule changes: 601 is refused, a new time waits for the end of the board
+  const edit = (turnSeconds: number) =>
+    api(`/api/houses/${house.id}/tables/mkr-1`, { body: { rules: { turnSeconds } }, cookie: p.cookie });
+  expect((await edit(601)).status).toBe(400);
+  expect((await edit(300)).status).toBe(200);
+  const waiting = await viewWhere(a, (x) => x.next?.turnSeconds === 300);
+  expect(waiting.rules.turnSeconds).toBe(0);
+  a.ws.close();
+  b.ws.close();
 });

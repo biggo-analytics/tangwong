@@ -18,7 +18,7 @@ import {
   makrukSan,
   makrukStart,
 } from './engine';
-import { type MakrukRules, safeMakrukRules } from './rules';
+import { type MakrukRules, makrukTurnDeadline, safeMakrukRules } from './rules';
 
 /**
  * หมากรุกไทย (Makruk). Two seats; the seat with white moves first and the colours swap every board.
@@ -219,7 +219,7 @@ function play(s: MakrukState, m: MakrukMove, now: number): MakrukState {
   // the chasing side has had its last move after the count reached the limit
   if (count && count.by !== moverColor && count.n >= count.limit) return endBoard(counted, null, 'counted');
   if (keys.filter((k) => k === keys[keys.length - 1]).length >= 3) return endBoard(counted, null, 'repeat');
-  return { ...counted, turn: other(mover), deadline: now + s.rules.turnSeconds * 1000 };
+  return { ...counted, turn: other(mover), deadline: makrukTurnDeadline(s.rules, now) };
 }
 
 /** The checks every in-board action shares: seated, a board running. Returns the seat or a refusal. */
@@ -266,7 +266,7 @@ export function applyMakruk(s: MakrukState, a: MakrukAction, ctx: GameCtx): Resu
         pos,
         keys: [makrukKey(pos)],
         turn: white,
-        deadline: ctx.now + s.rules.turnSeconds * 1000,
+        deadline: makrukTurnDeadline(s.rules, ctx.now),
         winner: null,
         reason: null,
         last: null,

@@ -1,4 +1,4 @@
-import type { BotStyle } from '@tangwong/games';
+import { type BotStyle, LOCATIONS } from '@tangwong/games';
 import type { Look } from '@tangwong/protocol';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { pxSvg } from '../../art/spy-icons';
@@ -193,6 +193,35 @@ export function PlacePicture(props: { location: string; role: number; look: Look
   return (
     <div class="scene-box">
       <Scene pic={placeCard(props.location, props.role, props.look)} />
+    </div>
+  );
+}
+
+/**
+ * A look at a place from the list of possible places: the player's own avatar in the scene, dressed as the role they tap.
+ * It starts on the first role for every place, never the role actually dealt, so it tells nothing about the real place.
+ */
+export function PlacePeek(props: { location: string; look: Look | undefined | null; onClose: () => void }) {
+  const loc = LOCATIONS.find((l) => l.id === props.location);
+  const [role, setRole] = useState(0);
+  useEffect(() => setRole(0), [props.location]);
+  if (!loc) return null;
+  return (
+    <div class="spy-peek" role="dialog" aria-label={loc.th} data-peek={loc.id}>
+      <div class="spy-peek-top">
+        <b>{loc.th}</b>
+        <button type="button" class="spy-peek-x" aria-label="ปิด" onClick={props.onClose}>
+          ✕
+        </button>
+      </div>
+      <PlacePicture location={loc.id} role={role} look={props.look} />
+      <div class="spy-peek-roles">
+        {loc.roles.map((r, i) => (
+          <button type="button" key={r} class="spy-peek-role" aria-pressed={role === i} onClick={() => setRole(i)}>
+            {r}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

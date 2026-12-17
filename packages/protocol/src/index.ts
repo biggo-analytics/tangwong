@@ -747,6 +747,8 @@ export const SpaceClientSchema = v.variant('t', [
   // Draw & guess (วาดทายคำ). The server owns the secret word, the timer and the scores.
   v.object({ v: V, t: v.literal('dg.join') }),
   v.object({ v: V, t: v.literal('dg.leave') }),
+  /** This tab has the draw & guess board open (true) or closed (false), so others see who is watching. */
+  v.object({ v: V, t: v.literal('dg.look'), on: v.boolean() }),
   v.object({ v: V, t: v.literal('dg.start'), laps: intIn(1, 3) }),
   v.object({ v: V, t: v.literal('dg.stroke'), stroke: StrokeSchema }),
   v.object({ v: V, t: v.literal('dg.clear') }),
@@ -1091,6 +1093,8 @@ export interface HouseEvent {
  * What a table tells its house: who sits there and the rules in force (and any waiting for the round to end).
  * `rules` belong to the table's game; each game's screen knows their shape.
  */
+/** The most watchers a table report names (the screen shows three and counts the rest). */
+export const MAX_TABLE_WATCHERS = 30;
 export interface TableReport {
   table: string;
   game: string;
@@ -1101,9 +1105,15 @@ export interface TableReport {
   /**
    * `uid` is the person's id (left out for a bot, and by older servers). `away` is set while the person keeps their seat
    * but has closed the table screen (a round in progress does not let them stand up): no "playing …" tag over their head.
+   * `awayAt` is when they went away (ms since the epoch), so a screen can count how long for "claim the win".
    */
-  players: { name: string; bot: boolean; uid?: string; away?: true }[];
+  players: { name: string; bot: boolean; uid?: string; away?: true; awayAt?: number }[];
   seats: number;
+  /**
+   * People who have the table screen open without a seat ("ดูอยู่"), at most MAX_TABLE_WATCHERS, by uid with the name
+   * they came in with. Left out when nobody watches (and by older servers).
+   */
+  watchers?: { uid: string; name: string }[];
   /**
    * The game's rules, plus the ones the table host keeps for every game (`bots`: false = people only; see
    * TableRulesSchema in game-sdk). Reports saved before a host rule existed leave it out: its default applies.
@@ -1376,6 +1386,8 @@ export type SpaceServerMsg =
   | { v: 1; t: 'dg'; game: DrawGuessView }
   | { v: 1; t: 'dg.stroke'; stroke: Stroke }
   | { v: 1; t: 'dg.clear' }
+  /** Who has the draw & guess board open without being in the game (to those who have it open), at most MAX_TABLE_WATCHERS. */
+  | { v: 1; t: 'dg.watch'; watchers: { uid: string; name: string }[] }
   | { v: 1; t: 'dg.guess'; uid: string; name: string; text: string; ok: boolean }
   | { v: 1; t: 'mt'; meet: MeetView }
   /** The state of a built meeting room (a room placed from the ห้องประชุม ready-made room). Older clients ignore it. */

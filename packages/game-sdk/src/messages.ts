@@ -23,6 +23,9 @@ export const cardList = (min: number, max: number) =>
 /** Seat numbers on the wire. Each game checks the real range for its table. */
 export const SeatSchema = intIn(0, 15);
 
+/** How long a seated person may have no connection to the table before the other side can claim the board. */
+export const CLAIM_AFTER_MS = 5 * 60_000;
+
 /**
  * Messages every table understands; the host handles them (with the module's help) for every game.
  * A game adds its own in `GameModule.messages` and must not reuse these `t` values.
@@ -37,6 +40,11 @@ export const CORE_MESSAGES = [
   v.object({ t: v.literal('throw'), item: ThrowItemSchema, seat: SeatSchema }),
   /** A line in the table-only chat (seen by everyone connected to this table, never by the house). */
   v.object({ t: v.literal('chat'), text: shortText(TABLE_CHAT_MAX) }),
+  /**
+   * Win a round the other person has walked away from: allowed once they have had no connection to the table for
+   * CLAIM_AFTER_MS while a round with no time limit is on. The host checks it and plays the game's `resign` for them.
+   */
+  v.object({ t: v.literal('claimWin') }),
 ] as const;
 export const CORE_TYPES: readonly string[] = CORE_MESSAGES.map((m) => m.entries.t.literal);
 export type CoreMessage = v.InferOutput<(typeof CORE_MESSAGES)[number]>;

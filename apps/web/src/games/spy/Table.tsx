@@ -24,7 +24,7 @@ import {
   useRulesNotice,
   useTableConnection,
 } from '../kit';
-import { GameCard, Head, PlacePicture, Px } from './cards';
+import { GameCard, Head, PlacePeek, PlacePicture, Px } from './cards';
 import { spyLines } from './rules';
 import '../../styles/spy.css';
 
@@ -88,17 +88,25 @@ export function SpyTable(props: GameTableProps) {
   const [cardHidden, setCardHidden] = useState(false);
   const [mode, setMode] = useState<'none' | 'accuse' | 'guess'>('none');
   const [pick, setPick] = useState<string | null>(null);
+  const [peek, setPeek] = useState<string | null>(null);
   const round = view?.round ?? 0;
   useEffect(() => {
     setCrossed(new Set());
     setMode('none');
     setPick(null);
+    setPeek(null);
     setCardHidden(false);
   }, [round]);
   // an open vote closes the accuse list
   useEffect(() => {
     if (voting && mode === 'accuse') setMode('none');
   }, [voting]);
+
+  // the spy was caught: the guess panel opens for them at once (the others only watch the clock)
+  const caught = playing ? (view?.caught ?? null) : null;
+  useEffect(() => {
+    if (caught !== null && caught === you) setMode('guess');
+  }, [caught]);
 
   // sounds: a deal, and the end of a round
   const prev = useRef({ phase: '', round: 0 });
@@ -363,6 +371,18 @@ export function SpyTable(props: GameTableProps) {
     </section>
   );
 
+  // the spy was caught but the place is still secret: everyone sees who, the clock and what happens next
+  const caughtCard = caught !== null && (
+    <section class="spy-vote" aria-label="จับสายลับได้แล้ว" data-kind="caught">
+      <div class="spy-vh">
+        <Px name="magnifier" />
+        <b>จับได้แล้ว! {seatName(caught)} คือสายลับ</b>
+        <span class="spy-vt">{clock(left)}</span>
+      </div>
+      <p>ทายถูก สายลับชนะ · ทายผิดหรือหมดเวลา ทุกคนชนะ</p>
+    </section>
+  );
+
   // the vote of the moment
   const vote = voting && view?.vote && (
     <section class="spy-vote" aria-label="ลงคะแนน" data-kind={view.vote.kind}>
@@ -455,25 +475,39 @@ export function SpyTable(props: GameTableProps) {
       </div>
       <div class="spy-locs">
         {view.set.map((id) => (
-          <button
-            type="button"
-            key={id}
-            class={`spy-loc${crossed.has(id) && !guessing ? ' crossed' : ''}${guessing && pick === id ? ' pick' : ''}`}
-            aria-pressed={guessing ? pick === id : crossed.has(id)}
-            data-loc={id}
-            onClick={() => {
-              if (guessing) return setPick(id);
-              setCrossed((c) => {
-                const n = new Set(c);
-                if (!n.delete(id)) n.add(id);
-                return n;
-              });
-            }}
-          >
-            {nameOf(id)}
-          </button>
+          <div key={id} class={`spy-locw${peek === id ? ' open' : ''}`}>
+            <button
+              type="button"
+              class={`spy-loc${crossed.has(id) && !guessing ? ' crossed' : ''}${guessing && pick === id ? ' pick' : ''}`}
+              aria-pressed={guessing ? pick === id : crossed.has(id)}
+              data-loc={id}
+              onClick={() => {
+                if (guessing) return setPick(id);
+                setCrossed((c) => {
+                  const n = new Set(c);
+                  if (!n.delete(id)) n.add(id);
+                  return n;
+                });
+              }}
+            >
+              {nameOf(id)}
+            </button>
+            <button
+              type="button"
+              class="spy-loc-pic"
+              aria-label={`ดูรูป ${nameOf(id)}`}
+              aria-expanded={peek === id}
+              data-peek-btn={id}
+              onClick={() => setPeek((c) => (c === id ? null : id))}
+            >
+              <Px name="picture" />
+            </button>
+          </div>
         ))}
       </div>
+      {peek && view.set.includes(peek) && (
+        <PlacePeek location={peek} look={lookOf(you ?? -1)} onClose={() => setPeek(null)} />
+      )}
     </section>
   );
 
@@ -538,7 +572,7 @@ export function SpyTable(props: GameTableProps) {
         ) : (
           <>
             <span class="spy-hint">{iAmSpy ? 'ฟังคำตอบให้ดี แล้วเดาสถานที่ก่อนถูกจับได้' : 'ลงคะแนนเมื่อมั่นใจว่าใครคือสายลับ'}</span>
-            {playing && (
+            {playing && caught === null && (
               <button type="button" class="spy-btn accuse" onClick={() => setMode('accuse')}>
                 <Px name="ballot" />
                 กล่าวหา
@@ -603,11 +637,13 @@ export function SpyTable(props: GameTableProps) {
             <>
               {cardPanel}
               {vote}
+              {caughtCard}
               {notes}
               <div class="spy-foot-in">{foot()}</div>
             </>
           )}
           {live && you === null && vote}
+          {live && you === null && caughtCard}
           {!view && <p class="spy-note">กำลังต่อโต๊ะ…</p>}
         </div>
       </div>

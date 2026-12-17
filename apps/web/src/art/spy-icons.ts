@@ -87,6 +87,20 @@ export const PX: Record<string, { rows: string[]; pal: Record<string, string> }>
     ],
     pal: { X: '#343246', w: '#FFF8EC' },
   },
+  picture: {
+    rows: [
+      'XXXXXXXXX',
+      'XssssssyX',
+      'XssssssyX',
+      'XsssXssyX',
+      'XssXXXssX',
+      'XgggXgggX',
+      'XgggggggX',
+      'XgggggggX',
+      'XXXXXXXXX',
+    ],
+    pal: { X: '#343246', s: '#BFE3F2', y: '#F2C94C', g: '#6BAA5A' },
+  },
 };
 
 /** The SVG markup of an icon by name (an empty string for an unknown name). */

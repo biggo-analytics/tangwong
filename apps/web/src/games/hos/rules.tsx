@@ -14,7 +14,7 @@ export const hosSummary = matchSummary;
 export function HosForm({ r, set }: RulesFormProps<HosRules>) {
   return (
     <>
-      <MatchFields r={r} set={set} times={[15, 30, 45, 90]} />
+      <MatchFields r={r} set={set} times={[15, 30, 45, 90, 180, 300]} unlimited />
       <details class="h-help">
         <summary>กติกาหมากฮอสไทยย่อ</summary>
         <ul>

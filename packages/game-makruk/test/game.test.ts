@@ -199,6 +199,34 @@ describe('the board and the match', () => {
     const idle = act(createMakruk(parseMakrukRules({})), { t: 'rules', rules: parseMakrukRules({ target: 1 }) });
     expect(idle.rules.target).toBe(1);
   });
+  it('turnSeconds 0 means no limit: no deadline on any move, and the table never moves for anyone', () => {
+    let s = createMakruk(parseMakrukRules({ turnSeconds: 0 }));
+    s = act(s, { t: 'sit', seat: 0, id: 'a', name: 'ก', chips: 0, bot: null });
+    s = act(s, { t: 'sit', seat: 1, id: 'b', name: 'ข', chips: 0, bot: null });
+    s = act(s, { t: 'start', id: 'a' });
+    expect(s.phase).toBe('play');
+    expect(s.deadline).toBeNull();
+    expect(applyMakruk(s, { t: 'timeout' }, { rng: seededRng(1), now: 1e12 })).toMatchObject({
+      ok: false,
+      code: 'not_due',
+    });
+    const r = must(mv(s, 'a', 'e3', 'e4'));
+    expect(r.turn).toBe(1);
+    expect(r.deadline).toBeNull();
+    expect(viewMakruk(r, 'b').deadline).toBeNull();
+    // the person who stays can still end a board whose opponent has gone: resigning needs nobody else
+    const over = act(r, { t: 'resign', id: 'a' });
+    expect(over.phase).not.toBe('play');
+  });
+
+  it('takes more times per move; 0 and 10 to 600 are the only values; a table saved with a limit reads as before', () => {
+    for (const ok of [0, 10, 60, 180, 600]) expect(parseMakrukRules({ turnSeconds: ok }).turnSeconds).toBe(ok);
+    for (const bad of [-1, 1, 9, 601, 1.5, '30', null]) expect(() => parseMakrukRules({ turnSeconds: bad })).toThrow();
+    expect(parseMakrukRules({}).turnSeconds).toBe(60);
+    const saved = started();
+    expect(restoreMakruk(JSON.parse(JSON.stringify(saved))).deadline).toBe(saved.deadline);
+  });
+
   it('timeout plays the first legal move, only when due', () => {
     const s = started();
     expect(applyMakruk(s, { t: 'timeout' }, { rng: seededRng(1), now: s.deadline! - 1 })).toMatchObject({

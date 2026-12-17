@@ -8,6 +8,7 @@ import {
   dealRoles,
   drawPlaces,
   FINAL_SECONDS,
+  GUESS_SECONDS,
   LOCATION_COUNT,
   LOCATIONS,
   parseSpyRules,
@@ -225,7 +226,7 @@ describe('the spy guesses the place', () => {
 });
 
 describe('an accusation', () => {
-  it('catches the spy when a majority of the others agree: the group wins', () => {
+  it('catches the spy when a majority of the others agree: nothing is revealed, the spy gets one last guess', () => {
     const s = started(5, 8);
     const [a, b, c] = nonSpy(s) as [number, number, number];
     const open = run(s, [{ t: 'accuse', id: idOf(s, a), target: s.spy! }]);
@@ -234,11 +235,90 @@ describe('an accusation', () => {
     // 5 players: 4 voters besides the spy, the accuser already agreed; two more yes = 3 of 4
     const one = run(open, [{ t: 'ballot', id: idOf(s, b), yes: true }]);
     expect(one.phase).toBe('vote');
-    const done = run(one, [{ t: 'ballot', id: idOf(s, c), yes: true }]);
+    const now = 1_000_000;
+    const caught = run(one, [{ t: 'ballot', id: idOf(s, c), yes: true }]);
+    // still playing: no result, the place and roles stay secret, the vote is closed
+    expect(caught.phase).toBe('play');
+    expect(caught.caught).toBe(s.spy);
+    expect(caught.result).toBeNull();
+    expect(caught.vote).toBeNull();
+    expect(caught.deadline).toBe(now + GUESS_SECONDS * 1000);
+    for (const seat of caught.seats) expect(seat?.score ?? 0).toBe(0);
+    const watcher = viewSpy(caught, null);
+    expect(watcher.caught).toBe(s.spy);
+    expect(watcher.result).toBeNull();
+    expect(JSON.stringify(watcher)).not.toContain(`"location":"${s.location}"`);
+    expect(viewSpy(caught, idOf(s, s.spy!)).card).toEqual({ spy: true });
+    expect(viewSpy(caught, idOf(s, a)).card).toMatchObject({ spy: false, location: s.location });
+  });
+
+  it('a caught spy who guesses the place wins; a wrong guess hands the win to the group', () => {
+    const s = started(5, 8);
+    const [a, b, c] = nonSpy(s) as [number, number, number];
+    const caught = run(s, [
+      { t: 'accuse', id: idOf(s, a), target: s.spy! },
+      { t: 'ballot', id: idOf(s, b), yes: true },
+      { t: 'ballot', id: idOf(s, c), yes: true },
+    ]);
+    const right = run(caught, [{ t: 'guess', id: idOf(s, s.spy!), location: s.location! }]);
+    expect(right.phase).toBe('over');
+    expect(right.caught).toBeNull();
+    expect(right.result).toMatchObject({ outcome: 'guess_right', winner: 'spy', location: s.location });
+    expect(right.seats[s.spy!]!.score).toBe(2);
+    const wrong = s.set.find((id) => id !== s.location)!;
+    const lost = run(caught, [{ t: 'guess', id: idOf(s, s.spy!), location: wrong }]);
+    expect(lost.result).toMatchObject({ outcome: 'guess_wrong', winner: 'crew', guess: wrong });
+    for (const i of nonSpy(s)) expect(lost.seats[i]!.score).toBe(1);
+  });
+
+  it('a caught spy who does not guess in time loses: the group wins and the place is revealed', () => {
+    const s = started(5, 8);
+    const [a, b, c] = nonSpy(s) as [number, number, number];
+    const caught = run(s, [
+      { t: 'accuse', id: idOf(s, a), target: s.spy! },
+      { t: 'ballot', id: idOf(s, b), yes: true },
+      { t: 'ballot', id: idOf(s, c), yes: true },
+    ]);
+    expect(applySpy(caught, { t: 'timeout' }, ctx(1, caught.deadline! - 1))).toMatchObject({
+      ok: false,
+      code: 'not_due',
+    });
+    const done = run(caught, [{ t: 'timeout' }], ctx(1, caught.deadline!));
     expect(done.phase).toBe('over');
-    expect(done.result).toMatchObject({ outcome: 'caught', winner: 'crew', accused: s.spy });
+    expect(done.result).toMatchObject({ outcome: 'caught', winner: 'crew', accused: s.spy, location: s.location });
     for (const i of nonSpy(s)) expect(done.seats[i]!.score).toBe(1);
     expect(done.seats[s.spy!]!.score).toBe(0);
+  });
+
+  it('nobody can accuse again while the caught spy is guessing, and an old saved table loads', () => {
+    const s = started(5, 8);
+    const [a, b, c] = nonSpy(s) as [number, number, number];
+    const caught = run(s, [
+      { t: 'accuse', id: idOf(s, a), target: s.spy! },
+      { t: 'ballot', id: idOf(s, b), yes: true },
+      { t: 'ballot', id: idOf(s, c), yes: true },
+    ]);
+    expect(applySpy(caught, { t: 'accuse', id: idOf(s, b), target: c }, ctx())).toMatchObject({
+      ok: false,
+      code: 'caught',
+    });
+    const { caught: _gone, ...old } = caught;
+    expect(restoreSpy(old as SpyState).caught).toBeNull();
+  });
+
+  it('a bot spy that is caught guesses at once; a person is left to guess', () => {
+    const s = started(5, 8);
+    const [a, b, c] = nonSpy(s) as [number, number, number];
+    const caught = run(s, [
+      { t: 'accuse', id: idOf(s, a), target: s.spy! },
+      { t: 'ballot', id: idOf(s, b), yes: true },
+      { t: 'ballot', id: idOf(s, c), yes: true },
+    ]);
+    expect(spyBotStep(caught, ctx())).toBeNull();
+    const seats = caught.seats.map((x, i) => (x && i === s.spy ? { ...x, bot: 'hard' as const } : x));
+    const step = spyBotStep({ ...caught, seats }, ctx());
+    expect(step).toMatchObject({ t: 'guess', id: seats[s.spy!]!.id });
+    expect(s.set).toContain((step as { location: string }).location);
   });
 
   it('lets the spy win when an innocent is accused and the others agree', () => {

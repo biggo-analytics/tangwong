@@ -184,3 +184,27 @@ describe('the "playing …" tag over a head', () => {
     friend.ws.close();
   });
 });
+
+describe('people watching a table', () => {
+  it('lists those with the table open and no seat, once each, and drops them when they sit or leave', async () => {
+    const { guest, mod, owner, id } = await house();
+    const lobby = await connect<SpaceServerMsg>(`/api/houses/${id}/ws`, owner.cookie);
+    await lobby.next('welcome');
+    const watching = (m: { tables: TableSummary[] }) => m.tables.find((x) => x.table === 'pok-1')?.watchers;
+    const seated = await sitAt(id, guest.cookie, guest.uid);
+    // a person with the screen open and no seat shows up; the one seated does not
+    const look = await connect<M>(`/api/houses/${id}/tables/pok-1/ws`, mod.cookie);
+    await look.next('welcome');
+    const one = await lobby.next('tables', (m) => watching(m)?.length === 1 && watching(m)?.[0]?.uid === mod.uid);
+    expect(watching(one)).toEqual([{ uid: mod.uid, name: expect.any(String) }]);
+    // a second tab of the same person is still one
+    const again = await connect<M>(`/api/houses/${id}/tables/pok-1/ws`, mod.cookie);
+    await again.next('welcome');
+    // sitting down takes them off the list: the field goes away when nobody watches
+    look.send({ t: 'sit', seat: 1 });
+    await lobby.next('tables', (m) => watching(m) === undefined);
+    again.ws.close();
+    look.ws.close();
+    seated.ws.close();
+  });
+});

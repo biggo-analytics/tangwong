@@ -1,5 +1,5 @@
 import { accept, type BotStyle, type CoreAction, type GameCtx, type Result, reject } from '@tangwong/game-sdk';
-import { type HosRules, safeHosRules } from './rules';
+import { type HosRules, hosTurnDeadline, safeHosRules } from './rules';
 
 /**
  * หมากฮอสไทย (Thai checkers). Two seats on an 8x8 board, play on the dark squares.
@@ -17,7 +17,7 @@ import { type HosRules, safeHosRules } from './rules';
  */
 export type Piece = 0 | 1 | 2 | 3 | 4; // empty, cream man, red man, cream king, red king
 export type HosPhase = 'waiting' | 'play' | 'gameover' | 'matchover';
-export type HosReason = 'wiped' | 'blocked' | 'draw';
+export type HosReason = 'wiped' | 'blocked' | 'draw' | 'resign';
 
 export interface HosSeat {
   id: string;
@@ -53,7 +53,7 @@ export interface HosState {
   lastCaps: number[];
 }
 
-export type HosAction = CoreAction<HosRules> | { t: 'move'; id: string; path: number[] };
+export type HosAction = CoreAction<HosRules> | { t: 'move'; id: string; path: number[] } | { t: 'resign'; id: string };
 
 /** Plies without a capture or a man move before the board is drawn. */
 export const DRAW_PLIES = 30;
@@ -219,7 +219,7 @@ function move(s: HosState, seat: 0 | 1, path: number[], now: number): Result<Hos
   if (!board.some((p) => owner(p) === other)) return accept(endBoard(moved, seat, 'wiped'));
   if (legalMoves(board, other).length === 0) return accept(endBoard(moved, seat, 'blocked'));
   if (quiet >= DRAW_PLIES) return accept(endBoard(moved, null, 'draw'));
-  return accept({ ...moved, turn: other, deadline: now + s.rules.turnSeconds * 1000 });
+  return accept({ ...moved, turn: other, deadline: hosTurnDeadline(s.rules, now) });
 }
 
 export function applyHos(s: HosState, a: HosAction, ctx: GameCtx): Result<HosState> {
@@ -253,7 +253,7 @@ export function applyHos(s: HosState, a: HosAction, ctx: GameCtx): Result<HosSta
         round: s.round + 1,
         board: startBoard(),
         turn: s.starter,
-        deadline: ctx.now + s.rules.turnSeconds * 1000,
+        deadline: hosTurnDeadline(s.rules, ctx.now),
         winner: null,
         reason: null,
         quiet: 0,
@@ -273,6 +273,13 @@ export function applyHos(s: HosState, a: HosAction, ctx: GameCtx): Result<HosSta
       // the table moves for a player who ran out of time: the first legal move
       const first = legalMoves(s.board, s.turn)[0];
       return first ? move(s, s.turn, first.path, ctx.now) : reject('bad_move', 'เดินไม่ได้');
+    }
+    case 'resign': {
+      // also what the table plays for a person who walked away from a board with no time limit ("claim the win")
+      const me = hosSeat(s, a.id);
+      if (me < 0) return reject('not_seated', 'ต้องนั่งก่อน');
+      if (!live(s)) return reject('not_playing', 'ยังไม่เริ่มกระดาน');
+      return accept(endBoard(s, me === 0 ? 1 : 0, 'resign'));
     }
     case 'move': {
       const me = hosSeat(s, a.id);

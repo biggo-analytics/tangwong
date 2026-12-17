@@ -16,6 +16,7 @@ import * as A from '../art/art.js';
 import { DECOR_BY_ID } from '../art/decor';
 import { gamesAtSpot, installed, installedAtSpot, installedForTable, spotActOf } from '../games';
 import type { TableVoice } from '../games/kit';
+import { TableContext } from '../games/kit/Watchers';
 import { ApiError, api, errorText } from '../lib/api';
 import { parseMsgParam } from '../lib/chat-links';
 import { type ChatSoundKind, chatSound } from '../lib/chat-sound';
@@ -294,7 +295,11 @@ function GameScreen(p: {
   if (!game) return null;
   const Screen = game.screen.Table; // loads the game's own chunk on first use
   const summary = p.house.tables.value.find((t) => t.table === p.table);
-  return <Screen {...p} summary={summary} />;
+  return (
+    <TableContext.Provider value={{ house: p.house, voice: p.voice }}>
+      <Screen {...p} summary={summary} />
+    </TableContext.Provider>
+  );
 }
 
 function HouseShell({ view }: { view: HouseView }) {
@@ -2827,7 +2832,9 @@ function HouseShell({ view }: { view: HouseView }) {
         onClose={() => (modal.value = null)}
         onChips={refreshChips}
       />
-      <BoardModal open={modal.value === 'board'} house={house} onClose={() => (modal.value = null)} />
+      <TableContext.Provider value={{ house, voice: tableVoice }}>
+        <BoardModal open={modal.value === 'board'} house={house} onClose={() => (modal.value = null)} />
+      </TableContext.Provider>
       <InviteModal
         open={modal.value === 'invite'}
         houseId={view.id}

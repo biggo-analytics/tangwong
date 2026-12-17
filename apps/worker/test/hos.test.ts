@@ -1,8 +1,8 @@
-import { env, runDurableObjectAlarm } from 'cloudflare:test';
+import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import type { HosState, HosView } from '@tangwong/games';
-import type { TableServerMsg } from '@tangwong/protocol';
+import type { SpaceServerMsg, TableServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
-import { api, type Client, connect, newHouse, signup, waitFor } from './helpers';
+import { api, type Client, connect, inviteAndJoin, newHouse, signup, waitFor } from './helpers';
 
 type M = TableServerMsg<HosView>;
 const lastView = (c: Client<M>): HosView | undefined => {
@@ -51,4 +51,140 @@ it('หมากฮอส runs on the shared table host: a move over WebSocket, 
   const s = (await stub().debugState()) as HosState;
   expect(s.board.filter((x) => x === 2)).toHaveLength(8);
   expect(s.last).not.toBeNull();
+});
+
+it('hos: a table with no time limit sets no timer, and the limit can be changed by the owner within 10 to 600 seconds', async () => {
+  const p = await signup('ต้น');
+  const friend = await signup('แพรว');
+  const house = await newHouse(p.cookie);
+  await inviteAndJoin(p.cookie, friend.cookie, house.id);
+  const add = await api(`/api/houses/${house.id}/tables`, {
+    body: { game: 'hos', name: 'ไม่จับเวลา', rules: { target: 1, turnSeconds: 0 } },
+    cookie: p.cookie,
+  });
+  expect(add.status).toBe(201);
+  const stub = () => env.TABLE.get(env.TABLE.idFromName(`${house.id}:hos-1`));
+  const a = await connect<M>(`/api/houses/${house.id}/tables/hos-1/ws`, p.cookie);
+  const b = await connect<M>(`/api/houses/${house.id}/tables/hos-1/ws`, friend.cookie);
+  await a.next('welcome');
+  await b.next('welcome');
+  a.send({ t: 'sit', seat: 0 });
+  await viewWhere(a, (v) => v.you === 0);
+  b.send({ t: 'sit', seat: 1 });
+  await viewWhere(b, (v) => v.you === 1);
+  a.send({ t: 'start' });
+  const v = await viewWhere(a, (x) => x.phase === 'play');
+  expect(v.rules.turnSeconds).toBe(0);
+  expect(v.deadline).toBeNull();
+  // two people and no deadline: the table keeps no alarm, so it never moves for anyone
+  expect(await runInDurableObject(stub(), (_o, state) => state.storage.getAlarm())).toBeNull();
+  expect({ ...((await stub().debugState()) as HosState) }.deadline).toBeNull();
+  // the owner's rule changes: 601 is refused, a new time waits for the end of the board
+  const edit = (turnSeconds: number) =>
+    api(`/api/houses/${house.id}/tables/hos-1`, { body: { rules: { turnSeconds } }, cookie: p.cookie });
+  expect((await edit(601)).status).toBe(400);
+  expect((await edit(300)).status).toBe(200);
+  const waiting = await viewWhere(a, (x) => x.next?.turnSeconds === 300);
+  expect(waiting.rules.turnSeconds).toBe(0);
+  a.ws.close();
+  b.ws.close();
+});
+
+/** A hos table with no time limit and two people seated and playing; returns what the tests need. */
+async function noLimitBoard(limit = 0) {
+  const p = await signup('ต้น');
+  const friend = await signup('แพรว');
+  const house = await newHouse(p.cookie);
+  await inviteAndJoin(p.cookie, friend.cookie, house.id);
+  await api(`/api/houses/${house.id}/tables`, {
+    body: { game: 'hos', name: 'ขอชนะ', rules: { target: 1, turnSeconds: limit } },
+    cookie: p.cookie,
+  });
+  const stub = () => env.TABLE.get(env.TABLE.idFromName(`${house.id}:hos-1`));
+  const path = `/api/houses/${house.id}/tables/hos-1/ws`;
+  const lobby = await connect<SpaceServerMsg>(`/api/houses/${house.id}/ws`, p.cookie);
+  await lobby.next('welcome');
+  const a = await connect<M>(path, p.cookie);
+  const b = await connect<M>(path, friend.cookie);
+  await a.next('welcome');
+  await b.next('welcome');
+  a.send({ t: 'sit', seat: 0 });
+  await viewWhere(a, (v) => v.you === 0);
+  b.send({ t: 'sit', seat: 1 });
+  await viewWhere(b, (v) => v.you === 1);
+  a.send({ t: 'start' });
+  await viewWhere(a, (x) => x.phase === 'play');
+  /** Pretend the friend has been away for `ms`: the table keeps the time they went away in its storage. */
+  const awayFor = (ms: number) =>
+    runInDurableObject(stub(), (_o, state) => {
+      const row = state.storage.sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'away'").toArray()[0];
+      const away = JSON.parse(row!.v) as Record<string, number>;
+      for (const uid of Object.keys(away)) away[uid] = Date.now() - ms;
+      state.storage.sql.exec("INSERT OR REPLACE INTO kv(k, v) VALUES ('away', ?)", JSON.stringify(away));
+    });
+  return { p, friend, house, path, lobby, a, b, awayFor };
+}
+
+it('hos: the one who stays can claim the board once the other has been away for 5 minutes, and not before', async () => {
+  const { friend, path, lobby, a, b, awayFor, p } = await noLimitBoard();
+  // while the friend is connected nothing can be claimed
+  a.send({ t: 'claimWin' });
+  expect((await a.next('error')).code).toBe('not_away');
+  // the friend closes the screen: the house hears when, so a screen can count the five minutes
+  const before = Date.now();
+  b.ws.close();
+  const tables = await lobby.next('tables', (m) =>
+    m.tables.some((t) => t.players.some((x) => x.uid === friend.uid && x.awayAt)),
+  );
+  const gone = tables.tables.find((t) => t.table === 'hos-1')!.players.find((x) => x.uid === friend.uid)!;
+  expect(gone.away).toBe(true);
+  expect(gone.awayAt).toBeGreaterThanOrEqual(before - 1000);
+  // too early
+  a.send({ t: 'claimWin' });
+  expect((await a.next('error', (m) => m.code === 'not_away')).message).toContain('5 นาที');
+  await awayFor(4 * 60_000);
+  a.send({ t: 'claimWin' });
+  expect((await a.next('error', (m) => m.code === 'not_away')).code).toBe('not_away');
+  // five minutes: the board is mine, by resignation of the one who is away
+  await awayFor(5 * 60_000 + 1000);
+  a.send({ t: 'claimWin' });
+  const done = await viewWhere(a, (x) => x.phase === 'matchover');
+  expect(done).toMatchObject({ winner: 0, reason: 'resign' });
+  // the seat the one who left held is theirs still; nothing else changed
+  expect(done.seats[1]?.id).toBe(friend.uid);
+  expect(done.seats[0]?.id).toBe(p.uid);
+  // the friend coming back clears the mark
+  const back = await connect<M>(path, friend.cookie);
+  await back.next('welcome');
+  await lobby.next('tables', (m) => m.tables.every((t) => t.players.every((x) => x.away === undefined)));
+  a.ws.close();
+  back.ws.close();
+});
+
+it('hos: claimWin is refused for someone who is not seated, and on a table with a time limit', async () => {
+  const { a, b, awayFor, path, p, house } = await noLimitBoard();
+  const watcher = await signup('คนดู');
+  await inviteAndJoin(p.cookie, watcher.cookie, house.id);
+  b.ws.close();
+  await waitFor(
+    async () =>
+      (await runInDurableObject(
+        env.TABLE.get(env.TABLE.idFromName(`${house.id}:hos-1`)),
+        (_o, st) => st.storage.sql.exec("SELECT v FROM kv WHERE k = 'away'").toArray().length,
+      )) || undefined,
+  );
+  await awayFor(6 * 60_000);
+  // a member who only watches cannot claim a board of two others, even one whose player is long gone
+  const w = await connect<M>(path, watcher.cookie);
+  await w.next('welcome');
+  w.send({ t: 'claimWin' });
+  expect((await w.next('error')).code).toBe('not_seated');
+  w.ws.close();
+  a.ws.close();
+
+  const timed = await noLimitBoard(30);
+  timed.a.send({ t: 'claimWin' });
+  expect((await timed.a.next('error')).code).toBe('cannot_claim');
+  timed.a.ws.close();
+  timed.b.ws.close();
 });
