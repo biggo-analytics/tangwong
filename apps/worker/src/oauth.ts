@@ -187,6 +187,7 @@ const FlowSchema = v.object({
   next: v.string(),
   sid: v.optional(v.string()),
   apple: v.optional(v.string()),
+  calendar: v.optional(v.object({ house: v.string(), booking: v.number() })),
   exp: v.number(),
 });
 type Flow = v.InferOutput<typeof FlowSchema>;
@@ -200,6 +201,7 @@ export async function begin(
   now = Date.now(),
   sid?: string,
   apple?: string,
+  calendar?: Flow['calendar'],
 ): Promise<{ url: string; cookie: string }> {
   const conf = CONF[p];
   const flow: Flow = {
@@ -210,6 +212,7 @@ export async function begin(
     next: safeNext(next),
     sid,
     apple,
+    calendar,
     exp: Math.floor(now / 1000) + FLOW_TTL_S,
   };
   const q = new URLSearchParams({
@@ -218,7 +221,10 @@ export async function begin(
     redirect_uri: redirectUri,
     state: flow.s,
   });
-  if (conf.scope) q.set('scope', conf.scope);
+  if (calendar) {
+    q.set('scope', 'https://www.googleapis.com/auth/calendar.events.owned');
+    q.set('prompt', 'select_account consent');
+  } else if (conf.scope) q.set('scope', conf.scope);
   for (const [k, val] of Object.entries(conf.params ?? {})) q.set(k, val);
   if (conf.issuer) q.set('nonce', flow.n);
   if (conf.pkce) {
@@ -265,7 +271,7 @@ const TokensSchema = v.object({
 export type FinishResult = ({ ok: true } & Identity) | { ok: false; code: string };
 
 /** Exchange the code for tokens at the provider's token endpoint. */
-async function exchange(env: Env, p: Provider, flow: Flow, code: string, redirectUri: string) {
+export async function exchange(env: Env, p: Provider, flow: Flow, code: string, redirectUri: string) {
   const conf = CONF[p];
   const params = new URLSearchParams({
     grant_type: 'authorization_code',

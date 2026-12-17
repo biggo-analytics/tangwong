@@ -1,0 +1,28 @@
+.social-notice {
+  position: fixed;
+  z-index: 29;
+  left: 50%;
+  top: calc(72px + var(--safe-top));
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(440px, 94vw);
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--r);
+  box-shadow: var(--shadow);
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+}
+.social-notice > button {
+  min-width: 30px;
+  flex: none;
+}
+.social-notice > button:last-child {
+  min-height: 34px;
+  font-size: 20px;
+}

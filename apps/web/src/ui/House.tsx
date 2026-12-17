@@ -35,6 +35,7 @@ import { fmt, storeGet, storeSet } from '../lib/util';
 import { mountVoiceCheck } from '../lib/voicecheck';
 import { clearDecorUndo, decorResultToast } from '../world/decor-tools';
 import { type Activity, EMOJI, HAMMOCK, ITEMS, type MeetMarks, STATUS_HEX, STATUS_TEXT, World } from '../world/engine';
+import { FLOOR_NAMES, isLevel } from '../world/levels';
 import { ensurePerson, pidOf } from '../world/people';
 import { BoardModal } from './Board';
 import { BoardSetCard } from './BoardSetCard';
@@ -48,9 +49,11 @@ import { BreakModal, HelpModal } from './HouseHelp';
 import { HouseTitle, ManageMenu } from './HouseTools';
 import { JournalModal } from './Journal';
 import { LeagueModal } from './League';
+import { LifeScene } from './LifeScene';
 import { MapCard } from './MapCard';
 import { MeetBoardPanel, MeetCard, MeetingHud, MeetingRoom, type MeetMode, type MeetTab } from './Meeting';
 import { InviteModal, MembersModal } from './Members';
+import { OfficeStatus } from './OfficeActivities';
 import { autoPip, closePip, PIP_SUPPORTED, pipOpen, togglePip } from './PipPopup';
 import { PoseRow } from './PoseMenu';
 import { ProfileForm } from './Profile';
@@ -65,12 +68,14 @@ import {
   SharedRoomCard,
 } from './Rooms';
 import { NextEvent, ScheduleModal } from './Schedule';
+import { SocialNotices } from './SocialNotices';
 import { SpotPicker } from './SpotPicker';
 import { TableCard, TablePicker, TableRulesModal, TablesModal } from './Tables';
 import { Joystick } from './Touch';
 import { chooseDisplay, houseDisplay, ViewPicker } from './ViewPicker';
 import { FxBadge, VoicePop } from './Voice';
 
+const Activities = lazyOf(() => import('./Activities').then((m) => m.Activities));
 const SimpleView = lazyScreen(
   'มุมมองแบบง่าย',
   () => import('./SimpleView').then((m) => m.SimpleView),
@@ -222,13 +227,15 @@ const spotOf = (zone: string) =>
 /** Rooms built with สร้างห้อง (zone ids rm<id>), kept here so the room list can name them. */
 let builtRooms: readonly { id: number; name: string }[] = [];
 const roomName = (zone: string) =>
-  zone === 'yard'
-    ? A.YARD.name
-    : zone === 'under'
-      ? A.UNDER.name
-      : ([...A.ZONES, ...A.GAME_AREAS].find((z) => z.id === zone)?.name ??
-        (isRoomZone(zone) ? builtRooms.find((r) => roomZone(r.id) === zone)?.name || `ห้อง ${zone.slice(2)}` : null) ??
-        A.UNDER.name);
+  isLevel(zone)
+    ? FLOOR_NAMES[zone]
+    : zone === 'yard'
+      ? A.YARD.name
+      : zone === 'under'
+        ? A.UNDER.name
+        : ([...A.ZONES, ...A.GAME_AREAS].find((z) => z.id === zone)?.name ??
+          (isRoomZone(zone) ? builtRooms.find((r) => roomZone(r.id) === zone)?.name || `ห้อง ${zone.slice(2)}` : null) ??
+          A.UNDER.name);
 
 type SideTab = 'ห้อง' | 'วงเกม';
 
@@ -392,6 +399,33 @@ function HouseShell({ view }: { view: HouseView }) {
   /** The rules sheet of the table we sit at. */
   const rulesOpen = useSignal(false);
   const modal = useSignal<ModalName>(null);
+  const activityTab = useSignal('');
+  const openActivity = (tab: string) => {
+    sideOpen.value = false;
+    modal.value = null;
+    activityTab.value = tab;
+    if (tab === 'gifts' || tab === 'catchup') void refreshMembers();
+  };
+  useEffect(() => {
+    const url = new URL(location.href);
+    const result = url.searchParams.get('calendar');
+    if (!result) return;
+    url.searchParams.delete('calendar');
+    history.replaceState(history.state, '', url);
+    toast(
+      result === 'added'
+        ? 'บันทึกนัดลง Google Calendar แล้ว'
+        : result === 'exists'
+          ? 'นัดนี้อยู่ในปฏิทินแล้ว'
+          : result === 'cancelled'
+            ? 'ยกเลิกการเพิ่มนัดแล้ว'
+            : result === 'missing'
+              ? 'การจองนี้สิ้นสุดหรือถูกยกเลิกแล้ว'
+              : 'บันทึกนัดไม่ได้ ลองเปิดแบบฟอร์ม Google Calendar',
+    );
+    activityTab.value = 'booking';
+  }, []);
+
   /** Your name and look, edited from the status menu without leaving the house. */
   const profileOpen = useSignal(false);
   const pop = useSignal<PopName>(null);
@@ -517,6 +551,13 @@ function HouseShell({ view }: { view: HouseView }) {
         return true;
       },
       onPerson: pickPerson,
+      onActivity: (tab, uid) => {
+        if (tab === 'help' && uid && uid !== self.uid) {
+          const person = house.roster.peek().find((p) => p.uid === uid);
+          if (person) return askTalk(person.sid);
+        }
+        openActivity(tab);
+      },
       onGameTag: (t) => tagRef.current?.(t),
       onPlaceCancel: () => decorHooks.current?.cancel(),
       onTurnBlocked: () => toast('ตรงนี้ไม่มีที่พอให้หมุน'),
@@ -1346,7 +1387,7 @@ function HouseShell({ view }: { view: HouseView }) {
         toast('นอนเล่นในเปลญวน · เดินเพื่อลุก');
         return;
       case 'stairs':
-        toast('ชั้นบนยังสร้างไม่เสร็จ');
+        travel('upstairs');
         return;
       case 'whisper':
         locked.value = !locked.value;
@@ -1484,6 +1525,7 @@ function HouseShell({ view }: { view: HouseView }) {
     const w = worldRef.current;
     if (!w) return;
     if (house.status.value !== 'open') return toast('กำลังเชื่อมต่อบ้าน รอสักครู่');
+    w.visitLevel(null);
     const inside = w.zone.value.id === zoneId;
     if (houseDisplay.peek() === 'simple') mode = 'room';
     else if (houseDisplay.peek() === 'map' || mode === 'online') storeSet('tw-meet-mode', mode);
@@ -1496,7 +1538,11 @@ function HouseShell({ view }: { view: HouseView }) {
     }
     mesh.resumeAudio();
     if (inside) return;
-    if (mode === 'online' && !media.mic.value) {
+    if (
+      mode === 'online' &&
+      !media.mic.value &&
+      !house.office.value.stages.some((s) => s.zone === zoneId && s.uid !== self.uid && s.until > house.serverNow())
+    ) {
       void media.setMic(true);
       meetMicOn.current = true;
       toast('เข้าห้องประชุมแล้ว เปิดไมค์ให้แล้ว คนนอกห้องไม่ได้ยิน', 3500);
@@ -1505,7 +1551,18 @@ function HouseShell({ view }: { view: HouseView }) {
   };
 
   /** Jump into a room from the side panel (the meeting room: take a seat at the table). */
+  const travel = (id: string) => {
+    const w = worldRef.current;
+    if (!w || w.deskEdit.value !== null) return toast('จัดโต๊ะให้เสร็จก่อนเปลี่ยนชั้น');
+    setDecorOpen(false);
+    setBuildOpen(false);
+    sideOpen.value = false;
+    activityTab.value = '';
+    chooseDisplay('map');
+    w.visitLevel(isLevel(id) ? id : null);
+  };
   const goRoom = (id: string) => {
+    if (isLevel(id)) return travel(id);
     sideOpen.value = false;
     const w = worldRef.current;
     if (!w) return;
@@ -1893,6 +1950,16 @@ function HouseShell({ view }: { view: HouseView }) {
   const journalMember = house.journal.value && members.value.find((member) => member.uid === self.uid);
   const loanOffers = myLoans.value?.house === view.id ? offersFor(self.uid, myLoans.value.list).length : 0;
 
+  const launch = (className: string) => (
+    <button type="button" class={className} aria-label="กิจกรรมในบ้าน" onClick={() => openActivity('catchup')}>
+      <Icon name="star" />
+      <small>กิจกรรม</small>
+    </button>
+  );
+  const enterTable = (id: string) => {
+    activityTab.value = '';
+    tagRef.current?.(id);
+  };
   return (
     <div class="app" id="app" data-house-theme={theme} data-view={display}>
       {!simple && (
@@ -1929,6 +1996,7 @@ function HouseShell({ view }: { view: HouseView }) {
               <small>วงเกม</small>
               {playing > 0 && <i class="nbadge ok">{playing}</i>}
             </button>
+            {launch('rail-btn')}
             <button type="button" class="rail-btn" onClick={() => (modal.value = 'sched')}>
               <Icon name="calendar" />
               <small>นัดวง</small>
@@ -2116,6 +2184,7 @@ function HouseShell({ view }: { view: HouseView }) {
                           run: () => {
                             // on phones the side drawer covers the map: close it so there is floor to place on
                             sideOpen.value = false;
+                            world?.visitLevel(null);
                             chooseDisplay('map');
                             setBuildOpen(false);
                             setDecorOpen(true);
@@ -2127,6 +2196,7 @@ function HouseShell({ view }: { view: HouseView }) {
                           hint: 'ตั้งห้องใหม่ ปรับขนาดห้อง',
                           run: () => {
                             sideOpen.value = false;
+                            world?.visitLevel(null);
                             chooseDisplay('map');
                             setDecorOpen(false);
                             setBuildOpen(true);
@@ -2191,6 +2261,34 @@ function HouseShell({ view }: { view: HouseView }) {
       )}
 
       <main class="world">
+        <LifeScene house={house} world={world} music={music} openTab={openActivity} />
+        <SocialNotices house={house} openTab={openActivity} enterTable={enterTable} />
+        <OfficeStatus house={house} media={media} zone={zone.id} open={() => openActivity('cowork')} />
+        {!simple && launch('px small-activities')}
+        {isLevel(zone.id) && (
+          <div class="floor-controls">
+            <button type="button" class="btn sm" onClick={() => openActivity('levels')}>
+              ลิฟต์
+            </button>
+            {zone.id === 'backyard' ? (
+              <button type="button" class="btn sm" onClick={() => openActivity('garden')}>
+                ดูแลสวน
+              </button>
+            ) : (
+              <button
+                type="button"
+                class="btn sm"
+                onClick={() => travel(zone.id === 'rooftop' ? 'upstairs' : 'rooftop')}
+              >
+                {zone.id === 'rooftop' ? 'ลงชั้น 2' : 'ขึ้นดาดฟ้า'}
+              </button>
+            )}
+            <button type="button" class="btn sm" onClick={() => travel('ground')}>
+              กลับชั้น 1
+            </button>
+          </div>
+        )}
+
         <canvas
           ref={cvRef}
           id="wc"
@@ -2201,7 +2299,12 @@ function HouseShell({ view }: { view: HouseView }) {
         {simple && (
           <SimpleView
             title={house.house.value?.name ?? view.name}
-            switcher={<ViewPicker />}
+            switcher={
+              <>
+                {launch('simple-activities')}
+                <ViewPicker />
+              </>
+            }
             house={house}
             media={media}
             mesh={mesh}
@@ -2966,6 +3069,27 @@ function HouseShell({ view }: { view: HouseView }) {
         onPlay={openGame}
         onBoard={() => (modal.value = 'board')}
       />
+      {activityTab.value && (
+        <Activities
+          tab={activityTab.value}
+          openTab={openActivity}
+          close={() => {
+            activityTab.value = '';
+          }}
+          house={house}
+          zone={zone.id}
+          members={members.value}
+          talk={askTalk}
+          enterTable={enterTable}
+          travel={travel}
+          enter={(id) => enterMeeting('online', id)}
+          furnish={(id) => {
+            travel('ground');
+            goRoom(id);
+            setDecorOpen(true);
+          }}
+        />
+      )}
       <ScheduleModal open={modal.value === 'sched'} house={house} onClose={() => (modal.value = null)} />
       {buildOpen && world && (
         <BuildPanel

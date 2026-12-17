@@ -26,13 +26,14 @@ import { CAN_SHARE_SCREEN, type LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
 import { moveInOrder, orderInRoom, toggleInOrder } from '../lib/standup-order';
 import { me, toast } from '../lib/store';
-import { clock, storeGet, storeSet, until } from '../lib/util';
+import { clock, day, storeGet, storeSet, until } from '../lib/util';
 import { useVisibleTick } from '../lib/visible-tick';
 import { EMOJI } from '../world/engine';
 import { ensurePerson } from '../world/people';
 import { type Pen, PenTools, useSketch } from './Board';
 import { CallRoute, Video } from './Call';
 import { ConfirmButton, Icon, Portrait, useOutsideClose } from './common';
+import { liveStage, Seminar } from './Seminar';
 import { ShareView } from './ShareLazy';
 
 async function copyText(text: string, done: string) {
@@ -107,7 +108,10 @@ export function MeetCard({
     : others;
   const st = meet?.standup ?? null;
   const daily = dailyLine(meet);
-  useVisibleTick(daily ? 30_000 : null);
+  const seminar = liveStage(house, zone);
+  const now = house.serverNow();
+  const booking = house.office.value.bookings.find((b) => b.zone === zone && b.end > now);
+  useVisibleTick(daily || booking || seminar ? 30_000 : null);
   const [menu, setMenu] = useState(false);
   const box = useRef<HTMLElement>(null);
   useOutsideClose(menu, () => setMenu(false), box);
@@ -145,8 +149,16 @@ export function MeetCard({
         </button>
       </div>
       <div class="prow-d">
-        {st ? 'กำลังสแตนด์อัป' : inside.length ? 'มีคนประชุม' : 'ว่าง'} ·{' '}
-        {inside.length > MEET_SEATS ? `${inside.length} คน` : `${inside.length}/${MEET_SEATS}`}
+        {seminar
+          ? 'กำลังสัมมนา'
+          : st
+            ? 'กำลังสแตนด์อัป'
+            : inside.length
+              ? 'มีคนประชุม'
+              : booking && booking.start <= now
+                ? 'จองแล้ว'
+                : 'ว่าง'}{' '}
+        · {inside.length > MEET_SEATS ? `${inside.length} คน` : `${inside.length}/${MEET_SEATS}`}
       </div>
       {locked && (
         <p class="mc-lock" data-meet-locked="1" data-meet-zone={zone}>
@@ -168,6 +180,17 @@ export function MeetCard({
           ))}
           {inside.length > 6 && <li class="more">+{inside.length - 6}</li>}
         </ul>
+      )}
+      {seminar && (
+        <p class="mc-daily">
+          {seminar.title} · {seminar.name}
+        </p>
+      )}
+      {booking && (
+        <p class="mc-daily">
+          {booking.start <= now ? `จองถึง ${clock(booking.end)}` : `${day(booking.start)} ${clock(booking.start)}`} น. ·{' '}
+          {booking.title}
+        </p>
       )}
       {daily && <p class="mc-daily">{daily}</p>}
       {children}
@@ -203,7 +226,7 @@ export function MeetCard({
 type Stage = 'video' | 'board';
 type TurnSecs = (typeof TURN_CHOICES)[number];
 const asTurn = (n: number): TurnSecs => ((TURN_CHOICES as readonly number[]).includes(n) ? (n as TurnSecs) : 90);
-export type MeetTab = 'standup' | 'chat' | 'agenda' | 'todo';
+export type MeetTab = 'standup' | 'chat' | 'agenda' | 'todo' | 'stage';
 
 interface Reaction {
   id: number;
@@ -231,11 +254,10 @@ export function MeetingRoom(props: {
   const self = me.value!;
   const meet = house.viewOf(house.meetAt.value);
   const [stage, setStage] = useState<Stage>('video');
+  const seminar = liveStage(house, house.meetAt.value);
+  const audience = !!seminar && seminar.uid !== self.uid;
   const [pinned, setPinned] = useState<number | null>(null);
-  useEffect(() => {
-    mesh.sfu.pin(pinned);
-    return () => mesh.sfu.pin(null);
-  }, [mesh, pinned]);
+
   const [screenOf, setScreenOf] = useState<number | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [reactions, setReactions] = useState<Reaction[]>([]);
@@ -259,12 +281,18 @@ export function MeetingRoom(props: {
 
   const mySid = house.sid.value;
   const inRoom = peopleInRoom(house, house.meetAt.value).filter((p) => p.uid !== self.uid);
+  const presenter = inRoom.find((p) => p.uid === seminar?.uid);
+  const focusSid = seminar ? (audience ? (presenter?.sid ?? null) : mySid) : pinned;
   const remote = mesh.remote.value;
+  useEffect(() => {
+    mesh.sfu.pin(focusSid);
+    return () => mesh.sfu.pin(null);
+  }, [mesh, focusSid]);
   const speaking = mesh.speaking.value;
   const hands = meet?.hands ?? [];
   const myHand = hands.some((h) => h.uid === self.uid);
   const turn = meet ? currentTurn(meet) : null;
-  const sharers = inRoom.filter((p) => p.share && remote.get(p.sid)?.screen);
+  const sharers = inRoom.filter((p) => (!seminar || p.uid === seminar.uid) && p.share && remote.get(p.sid)?.screen);
   const shownScreen = sharers.find((p) => p.sid === screenOf) ?? sharers[0] ?? null;
   const pinnedPeer = pinned !== null && pinned !== mySid ? inRoom.find((p) => p.sid === pinned) : null;
   const pinnedMe = pinned === mySid;
@@ -275,8 +303,14 @@ export function MeetingRoom(props: {
     mirror?: boolean;
     screen?: { sid: number; mine: boolean };
   } | null = null;
-  if (pinnedPeer) spot = { label: pinnedPeer.name, stream: remote.get(pinnedPeer.sid)?.cam ?? null };
-  else if (pinnedMe) spot = { label: 'คุณ', stream: media.camStream.value, mirror: true };
+  if (seminar && !shownScreen && (audience || !media.share.value)) {
+    spot = {
+      label: `${seminar.title} · ${seminar.name}`,
+      stream: audience ? ((presenter && remote.get(presenter.sid)?.cam) ?? null) : media.camStream.value,
+      mirror: !audience,
+    };
+  } else if (!seminar && pinnedPeer) spot = { label: pinnedPeer.name, stream: remote.get(pinnedPeer.sid)?.cam ?? null };
+  else if (!seminar && pinnedMe) spot = { label: 'คุณ', stream: media.camStream.value, mirror: true };
   else if (shownScreen)
     spot = {
       label: `จอของ ${shownScreen.name}`,
@@ -302,8 +336,9 @@ export function MeetingRoom(props: {
         type="button"
         key={sid}
         class={`vt${talking ? ' speaking' : ''}${onTurn ? ' onturn' : ''}${cam ? ' camvid' : ''}`}
-        aria-label={`${name}${hand >= 0 ? ' ยกมือ' : ''}${onTurn ? ' กำลังพูดในสแตนด์อัป' : ''} (กดเพื่อขยาย)`}
-        aria-pressed={pinned === sid}
+        aria-label={`${name}${hand >= 0 ? ' ยกมือ' : ''}${onTurn ? ' กำลังพูดในสแตนด์อัป' : ''} ${seminar ? (seminar.uid === uid ? 'ผู้บรรยาย' : 'ผู้ชม') : '(กดเพื่อขยาย)'}`}
+        disabled={!!seminar}
+        aria-pressed={focusSid === sid}
         onClick={() => setPinned(pinned === sid ? null : sid)}
       >
         {cam ? <Video stream={cam} class={p ? '' : 'mirror'} /> : <Portrait pid={pid} class="av" />}
@@ -339,7 +374,7 @@ export function MeetingRoom(props: {
           <Icon name="meet" />
         </span>
         <div class="ttl">
-          <b>ห้องประชุม</b>
+          <b>{seminar ? `${audience ? 'ผู้ชม' : 'ผู้บรรยาย'} · ${seminar.title}` : 'ห้องประชุม'}</b>
           <span>
             {meet?.locked && 'ล็อกอยู่ · '}
             {inRoom.length + 1} คนในห้อง · {mmss(secs)}
@@ -374,6 +409,11 @@ export function MeetingRoom(props: {
               <Icon name="pen" />
               ไวท์บอร์ด
             </button>
+            {seminar && (
+              <button type="button" class="btn sm" onClick={() => props.onTab('stage')}>
+                ถามตอบ · {seminar.questions.filter((q) => !q.answer).length}
+              </button>
+            )}
             {stage === 'video' && sharers.length > 1 && (
               <span class="meet-screens">
                 {sharers.map((p) => (
@@ -413,10 +453,17 @@ export function MeetingRoom(props: {
                     />
                   ) : spot.stream ? (
                     <Video stream={spot.stream} class={spot.mirror ? 'mirror' : ''} />
+                  ) : seminar ? (
+                    <div class="seminar-speaker">
+                      <b>{seminar.name}</b>
+                      <p>
+                        {audience && !presenter ? 'ผู้บรรยายไม่อยู่ในห้อง' : 'ผู้บรรยาย'} · {seminar.title}
+                      </p>
+                    </div>
                   ) : (
                     <p class="muted">ยังไม่ได้เปิดกล้อง</p>
                   )}
-                  {(pinned !== null || screenOf !== null) && (
+                  {!seminar && (pinned !== null || screenOf !== null) && (
                     <button
                       type="button"
                       class="btn xs unpin"
@@ -456,6 +503,8 @@ export function MeetingRoom(props: {
           type="button"
           class={`cb ${media.mic.value ? '' : 'off'}`}
           aria-label="ไมค์"
+          disabled={audience}
+          title={audience ? 'ผู้ชมส่งคำถามได้ที่แท็บเวที' : undefined}
           aria-pressed={media.mic.value}
           onClick={() => void media.setMic(!media.mic.value)}
         >
@@ -466,6 +515,8 @@ export function MeetingRoom(props: {
           type="button"
           class={`cb ${media.cam.value ? '' : 'off'}`}
           aria-label="กล้อง"
+          disabled={audience}
+          title={audience ? 'ผู้ชมส่งคำถามได้ที่แท็บเวที' : undefined}
           aria-pressed={media.cam.value}
           onClick={() => void media.setCam(!media.cam.value)}
         >
@@ -477,6 +528,8 @@ export function MeetingRoom(props: {
             type="button"
             class={`cb ${media.share.value ? 'on' : ''}`}
             aria-label="แชร์จอ"
+            disabled={audience}
+            title={audience ? 'ผู้ชมส่งคำถามได้ที่แท็บเวที' : undefined}
             aria-pressed={media.share.value}
             onClick={() => void media.setShare(!media.share.value)}
           >
@@ -600,11 +653,16 @@ function MeetPanel(props: {
             ['chat', 'แชท', unread || ''],
             ['agenda', 'วาระ', meet?.agenda.filter((i) => !i.done).length || ''],
             ['todo', 'งาน', meet?.todo.filter((i) => !i.done).length || ''],
+            ['stage', 'เวที', liveStage(house, house.meetAt.value) ? '●' : ''],
           ] as const
         ).map(([k, label, n]) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => props.onTab(k)}>
             {label}
-            {n === '●' ? <i class="tdot" title="กำลังสแตนด์อัป" /> : n !== '' && <span>{n}</span>}
+            {n === '●' ? (
+              <i class="tdot" title={k === 'stage' ? 'กำลังสัมมนา' : 'กำลังสแตนด์อัป'} />
+            ) : (
+              n !== '' && <span>{n}</span>
+            )}
           </button>
         ))}
       </div>
@@ -619,10 +677,12 @@ function MeetPanel(props: {
             staff={staff}
             pid={pidResolver(house, props.members)}
           />
+        ) : tab === 'stage' ? (
+          <Seminar house={house} zone={house.meetAt.value} />
         ) : tab === 'chat' ? (
           <MeetChatPanel house={house} pid={pidResolver(house, props.members)} />
         ) : (
-          <ListPanel house={house} meet={meet} list={tab} staff={board} inRoom={props.inRoom} />
+          <ListPanel house={house} meet={meet} list={tab} staff={board} members={props.members} />
         )}
       </div>
     </aside>
@@ -1353,13 +1413,15 @@ const LIST_TEXT: Record<ListName, { add: string; empty: string; label: string }>
   todo: { add: 'งานที่ต้องทำ เช่น ส่งรายงานวันศุกร์', empty: 'ยังไม่มีงาน จดสิ่งที่ตกลงกันไว้ที่นี่', label: 'งาน' },
 };
 
-function ListPanel(props: { house: HouseSession; meet: MeetView; list: ListName; staff: boolean; inRoom: PeerInfo[] }) {
+function ListPanel(props: { house: HouseSession; meet: MeetView; list: ListName; staff: boolean; members: Member[] }) {
   const { house, meet, list, staff } = props;
   const self = me.value!;
   const [text, setText] = useState('');
   const [who, setWho] = useState('');
   const items: Item[] = meet[list];
-  const names = [...new Set([self.name, ...house.roster.value.map((p) => p.name)])];
+  const people = [...new Map([...props.members, ...house.roster.value, self].map((p) => [p.uid, p])).values()];
+  const names = [...new Set(people.map((p) => p.name))];
+  const matches = people.filter((p) => p.name === who.trim());
   const t = LIST_TEXT[list];
   return (
     <div class="ml">
@@ -1368,7 +1430,8 @@ function ListPanel(props: { house: HouseSession; meet: MeetView; list: ListName;
         onSubmit={(e) => {
           e.preventDefault();
           if (!text.trim()) return;
-          house.send({ t: 'mt.add', list, text: text.trim(), who: who.trim() });
+          const assignee = list === 'todo' && matches.length === 1 ? matches[0]?.uid : undefined;
+          house.send({ t: 'mt.add', list, text: text.trim(), who: who.trim(), ...(assignee ? { assignee } : {}) });
           setText('');
           setWho('');
         }}
@@ -1395,6 +1458,7 @@ function ListPanel(props: { house: HouseSession; meet: MeetView; list: ListName;
                 <option key={n} value={n} />
               ))}
             </datalist>
+            {matches.length > 1 && <small>ชื่อซ้ำกัน งานนี้จะบันทึกเฉพาะชื่อ</small>}
           </>
         )}
         <button type="submit" class="btn primary sm" disabled={!text.trim()}>

@@ -1,0 +1,142 @@
+.life-pane {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 14px;
+  color: var(--ink);
+}
+.life-pane :is(h3, h4, p) {
+  margin: 0;
+}
+.life-pane h3 {
+  font-size: 18px;
+}
+.life-pane p,
+.life-pane small {
+  color: var(--ink-2);
+  line-height: 1.6;
+}
+.life-pane label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.life-pane input {
+  accent-color: var(--accent);
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.life-feature,
+.life-row,
+.life-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.life-feature {
+  gap: 16px;
+  background: var(--card-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: 16px;
+}
+.life-dog,
+.life-preview {
+  border-radius: var(--r-sm);
+  image-rendering: pixelated;
+  background: linear-gradient(#b4e0fc 0 62%, #a8d56e 62% 72%, #91bf61 72%);
+}
+.life-dog {
+  width: min(40%, 144px);
+  height: auto;
+}
+.life-preview {
+  position: relative;
+  height: 112px;
+  background: linear-gradient(#6487c9, #fbdaba 72%, #699e53 72%, #91bf61 76%);
+}
+.life-preview .life-scene .ls-action i {
+  animation-name: ls-preview;
+}
+@keyframes ls-preview {
+  from {
+    transform: translateY(5px) scale(0.6);
+    opacity: 0;
+  }
+  40% {
+    transform: translateY(-12px) scale(0.89);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(-17px) scale(1);
+    opacity: 0;
+  }
+}
+.life-feature > div {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  overflow-wrap: anywhere;
+}
+.life-line {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding-block: 6px;
+}
+.life-line canvas {
+  width: 42px;
+  height: 54px;
+  image-rendering: pixelated;
+}
+.life-meter {
+  flex: 1;
+  display: grid;
+  gap: 4px;
+}
+.life-meter progress {
+  width: 100%;
+  max-width: 280px;
+  height: 14px;
+  accent-color: var(--leaf);
+}
+.life-row [aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.life-plots {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(125px, 100%), 1fr));
+}
+.life-plots > button {
+  background: var(--leaf-soft);
+  color: var(--ink);
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  min-height: 135px;
+  padding: 8px 4px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  cursor: pointer;
+}
+.life-plots > button:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.life-plots > button:enabled:is(:hover, :focus-visible) {
+  border-color: var(--leaf);
+}
+.life-contents {
+  padding: 12px;
+  border: 3px solid var(--sky);
+  border-radius: var(--r);
+}

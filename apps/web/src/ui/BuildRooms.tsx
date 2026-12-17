@@ -792,7 +792,7 @@ const previewStyle = (kind: 'floor' | 'wall', i: number) => {
 };
 
 /** A row of tile previews for picking a floor or wall style: the real texture, crisp, with its Thai name. */
-function Swatches({
+export function Swatches({
   label,
   kind,
   value,
@@ -827,7 +827,7 @@ function Swatches({
 }
 
 /** The chosen floor and wall together: a small 6 × 5 tile room that follows the choices. */
-function RoomPreview({ floor, wall }: { floor: number; wall: number }) {
+export function RoomPreview({ floor, wall }: { floor: number; wall: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const g = ref.current?.getContext('2d');

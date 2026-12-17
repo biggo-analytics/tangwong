@@ -425,3 +425,14 @@ describe('formatting', () => {
     );
   });
 });
+
+it('preserves task ownership across reloads and clears erased assignments without deleting the author’s task', () => {
+  const old = run(meetInitial(), { t: 'add', by: A, list: 'todo', text: 'งานเดิม', who: 'ทีม' });
+  const updated = run(old, { t: 'add', by: A, list: 'todo', text: 'งานใหม่', who: B.name, assignee: B.uid });
+  const restored = meetRestore(JSON.parse(JSON.stringify(updated)));
+  expect(restored.todo[1]?.assignee).toBe(B.uid);
+  const forgotten = run(restored, { t: 'forget', uid: B.uid });
+  expect(forgotten.todo[0]).toEqual(old.todo[0]);
+  expect(forgotten.todo[1]).toMatchObject({ who: '', uid: A.uid, text: 'งานใหม่' });
+  expect(forgotten.todo[1]).not.toHaveProperty('assignee');
+});

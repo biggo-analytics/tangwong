@@ -6,6 +6,7 @@ import type { LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
 import { me, mode, toast } from '../lib/store';
 import type { World } from '../world/engine';
+import { isLevel } from '../world/levels';
 import { drawAvatar } from '../world/office-avatar';
 import { OfficeCamera, type OfficeFrame, type PickBox, pickOffice } from '../world/office-camera';
 import { Geometry, officeGL } from '../world/office-gl';
@@ -111,7 +112,7 @@ export function OfficeView(props: OfficeProps) {
       const rebuild = lastLayout !== layout || lastDecor !== decor || map !== lastMap;
       const ratio = Math.min(cap, window.devicePixelRatio || 1, Math.sqrt(3200000 / (w * h)));
       const speaking = mesh.speaking.peek();
-      const people = [...house.ents.values()];
+      const people = [...house.ents.values()].filter((p) => !isLevel(p.zone));
       const actorState = (a: World['self']) => [
         a.x,
         a.y,

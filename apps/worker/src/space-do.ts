@@ -35,8 +35,12 @@ import {
 } from '@tangwong/meeting';
 import {
   type ActItem,
+  type ActivityContext,
   type Anchor,
   type AuditEntry,
+  applyLife,
+  applyOffice,
+  applySocial,
   badgeProgress,
   boardSetGame,
   type Channel,
@@ -80,6 +84,9 @@ import {
   encodePenRelay,
   encodeRelay,
   encodeThrowRelay,
+  eraseLife,
+  eraseOffice,
+  eraseSocial,
   extractLinks,
   type FileItem,
   GAME_LABELS,
@@ -94,6 +101,9 @@ import {
   type HouseTheme,
   type HouseView,
   houseDay,
+  initialLife,
+  initialOffice,
+  initialSocial,
   isDeskItem,
   isOfficeChair,
   isPrivateZone,
@@ -105,6 +115,7 @@ import {
   type LayoutReason,
   LEGACY_BY,
   type LEGACY_ROLES,
+  type LifeState,
   type LinkType,
   LOAN_OFFER_MS,
   type LoanNotice,
@@ -147,6 +158,8 @@ import {
   type NetReport,
   type Note,
   newRoleId,
+  nextSocialAlarm,
+  type OfficeState,
   OP_EMOTE,
   OP_PEN,
   OP_THROW,
@@ -197,6 +210,7 @@ import {
   type SearchHit,
   SFU_FRAME,
   type SharedFile,
+  type SocialState,
   type SpaceClientMsg,
   SpaceClientSchema,
   type SpaceServerMsg,
@@ -216,11 +230,15 @@ import {
   TILE,
   type TileRect,
   tableSize,
+  tickSocial,
   toggleDoor,
   turnOffset,
   UNDO_MS,
   type UnreadMark,
   underSeedMoves,
+  viewLife,
+  viewOffice,
+  viewSocial,
   type WallSeg,
   wallsOfRoom,
 } from '@tangwong/protocol';
@@ -484,6 +502,8 @@ const MENTION = /<@([A-Za-z0-9_]{1,64})>/g;
 const pairOf = (x: string, y: string): [string, string] => (x < y ? [x, y] : [y, x]);
 type ChannelRow = Omit<Channel, 'members'> & { members: string };
 const toChannel = (c: ChannelRow): Channel => ({ ...c, members: JSON.parse(c.members) as string[] });
+type ActivityStates = { office: OfficeState; life: LifeState; social: SocialState };
+type ActivityKey = keyof ActivityStates;
 type MeetMsg = Extract<SpaceClientMsg, { t: `mt.${string}` }>;
 const isMeetMsg = (m: SpaceClientMsg): m is MeetMsg => m.t.startsWith('mt.');
 type MusicMsg = Extract<SpaceClientMsg, { t: `music.${string}` }>;
@@ -887,6 +907,7 @@ export class SpaceDO extends DurableObject<Env> {
       });
     } else this.sql.exec('DELETE FROM members WHERE uid = ?', target);
     this.clearJournal(target);
+    this.eraseActivities(target);
     // someone who left (or was removed) is no longer notified by this house
     this.forgetPush(target, false);
     this.releaseRoomsOf(target);
@@ -974,6 +995,16 @@ export class SpaceDO extends DurableObject<Env> {
         this.sql.exec('UPDATE events SET rsvp = ? WHERE id = ?', JSON.stringify(rsvp), e.id);
       }
     });
+    // A room is still restorable during its undo window. Purge it silently before it can come back.
+    const hidden = this.sql
+      .exec<{ id: number }>('SELECT id FROM rooms WHERE meet = 1 AND deleted_at IS NOT NULL')
+      .toArray();
+    for (const { id } of hidden) {
+      const zone = roomZone(id);
+      this.meetAct({ t: 'forget', uid }, { inRoom: false, staff: true }, zone, false);
+      const passes = this.meetPasses(Date.now(), zone);
+      if (passes.delete(uid)) this.setMeetPasses(passes, zone);
+    }
     for (const zone of this.meetZones()) {
       this.meetAct({ t: 'forget', uid }, { inRoom: false, staff: true }, zone);
       const meetPasses = this.meetPasses(Date.now(), zone);
@@ -1658,6 +1689,7 @@ export class SpaceDO extends DurableObject<Env> {
     if (row?.role === 'owner') return { ok: false, code: 'owner_cannot_leave' };
     if (row && !row.banned) return this.forget(uid);
     this.clearJournal(uid);
+    this.eraseActivities(uid);
     this.eraseContent(uid);
     if (row)
       this.sql.exec(
@@ -1669,6 +1701,141 @@ export class SpaceDO extends DurableObject<Env> {
     this.broadcast({ v: 1, t: 'purge', uid });
     this.broadcast({ v: 1, t: 'music', st: this.music(), now: Date.now() });
     return { ok: true };
+  }
+
+  // Activity state lives in the existing per-house kv table. Only projections leave the DO.
+  private activityState<K extends ActivityKey>(key: K): ActivityStates[K] {
+    const saved = this.kv(`activities:${key}`);
+    if (saved) return JSON.parse(saved) as ActivityStates[K];
+    const create: { [A in ActivityKey]: () => ActivityStates[A] } = {
+      office: initialOffice,
+      social: initialSocial,
+      life: initialLife,
+    };
+    return create[key]();
+  }
+
+  private saveActivity<K extends ActivityKey>(key: K, state: ActivityStates[K], now: number) {
+    this.setKv(`activities:${key}`, JSON.stringify(state));
+    if (key === 'social') {
+      const next = nextSocialAlarm(state as SocialState, now);
+      this.setKv('activities:next', next === null ? null : String(next));
+      this.scheduleAlarm();
+    }
+    for (const { ws, p } of this.peers()) {
+      if (key === 'social')
+        this.send(ws, { v: 1, t: 'social.view', view: viewSocial(state as SocialState, p.uid, now) });
+      else if (key === 'life') this.send(ws, { v: 1, t: 'life.view', view: viewLife(state as LifeState, p.uid, now) });
+      else this.send(ws, { v: 1, t: 'office.view', view: viewOffice(state as OfficeState, p.uid, now, p.zone) });
+    }
+  }
+
+  private eraseActivities(uid: string) {
+    const now = Date.now();
+    for (const key of ['office', 'life', 'social'] as const) {
+      const saved = this.kv(`activities:${key}`);
+      if (!saved) continue;
+      const clean =
+        key === 'office'
+          ? eraseOffice(JSON.parse(saved), uid)
+          : key === 'life'
+            ? eraseLife(JSON.parse(saved), uid)
+            : eraseSocial(JSON.parse(saved), uid);
+      if (JSON.stringify(clean) !== saved) this.saveActivity(key, clean, now);
+    }
+  }
+
+  /** Read canonical booking data again after OAuth. No event titles, dates or recipients from the redirect. */
+  async calendarBooking(uid: string, id: number) {
+    const member = this.memberRow(uid);
+    if (!member || member.banned) return null;
+    const booking = this.activityState('office').bookings.find((b) => b.id === id && b.end > Date.now());
+    if (!booking) return null;
+    const room =
+      booking.zone === MEET_ZONE
+        ? 'ห้องประชุม'
+        : this.layout().rooms.find((r) => r.meet && roomZone(r.id) === booking.zone)?.name;
+    if (!room) return null;
+    const { title, start, end } = booking;
+    return { title, start, end, room };
+  }
+
+  private handleActivity(ws: WebSocket, me: Peer, m: Extract<SpaceClientMsg, { t: ActivityKey }>, now: number) {
+    const area = m.t;
+    const staff = this.can(me.uid, area === 'office' ? 'build' : area === 'social' ? 'board' : 'decor');
+    const peers = this.peers();
+    const ctx: ActivityContext = {
+      now,
+      uid: me.uid,
+      name: me.name,
+      staff,
+      owner: me.role === 'owner',
+      zone: me.zone,
+      online: [...new Set(peers.map(({ p }) => p.uid))],
+      inZone: peers.filter(({ p }) => p.zone === me.zone).map(({ p }) => p.uid),
+      looks: Object.fromEntries(peers.map(({ p }) => [p.uid, p.look])),
+      members:
+        area === 'social'
+          ? this.sql
+              .exec<{ uid: string }>('SELECT uid FROM members WHERE banned=0')
+              .toArray()
+              .map((r) => r.uid)
+          : [],
+      tables: area === 'social' && 'table' in m.action ? this.tableList() : [],
+      meetingZones: area === 'office' ? this.meetZones().filter((z) => z !== MEET_ZONE || this.mapVer() === 'v1') : [],
+      schedule: (at, note) =>
+        at >= now && note.length <= 120 && !this.addEvent(me, { t: 'event.add', v: 1, at, note, game: 'hangout' }, now),
+    };
+    const next =
+      m.t === 'social'
+        ? applySocial(this.activityState('social'), m.action, ctx)
+        : m.t === 'office'
+          ? applyOffice(this.activityState('office'), m.action, ctx)
+          : applyLife(this.activityState('life'), m.action, ctx);
+    if (typeof next === 'string') return this.send(ws, { v: 1, t: 'activity.error', message: next });
+    if (new TextEncoder().encode(JSON.stringify(next)).length > 512 * 1024)
+      return this.send(ws, { v: 1, t: 'activity.error', message: 'พื้นที่กิจกรรมเต็มแล้ว กรุณาลบรายการเก่าก่อน' });
+    this.saveActivity(area, next, now);
+  }
+
+  private addEvent(me: Peer, m: Extract<SpaceClientMsg, { t: 'event.add' }>, now: number): string | null {
+    if (m.at < now - 3_600_000 || m.at > now + EVENT_HORIZON_MS) return 'bad_time';
+    const upcoming = this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM events WHERE at >= ?', now).one().n;
+    if (upcoming >= MAX_EVENTS) return 'too_many_events';
+    const row = this.sql
+      .exec<{ id: number }>(
+        'INSERT INTO events(uid, name, game, at, note, rsvp) VALUES (?, ?, ?, ?, ?, ?) RETURNING id',
+        me.uid,
+        me.name,
+        m.game,
+        m.at,
+        m.note,
+        JSON.stringify({ [me.uid]: 'yes' }),
+      )
+      .one();
+    this.sql.exec('DELETE FROM events WHERE at < ?', now - 7 * 86_400_000);
+    // Starting within the reminder window: the announcement below is the reminder (and a push says it now).
+    const soon = m.at - now <= REMIND_BEFORE_MS;
+    if (soon) this.sql.exec('UPDATE events SET reminded = 1 WHERE id = ?', row.id);
+    const event = this.event(row.id);
+    if (m.at >= now) this.markDay(me.uid, 'active', now);
+    if (event) this.broadcast({ v: 1, t: 'event', event });
+    if (event && soon && this.pushWanted()) {
+      const mins = Math.max(1, Math.round((m.at - now) / 60_000));
+      // people in the house see the new event (and a notice) already
+      this.pushEvent(
+        event,
+        `📅 ${me.name} นัดวง${GAME_LABELS[m.game]} ${whenText(m.at)} (อีก ${mins} นาที)`,
+        me.uid,
+        false,
+      );
+      this.flushPush();
+    }
+    this.notifyLine(
+      `📅 ${me.name} นัดวง${GAME_LABELS[m.game]} ${whenText(m.at)}${m.note ? `\n${m.note}` : ''}\nตอบว่ามาไม่มาในบ้าน: ${this.houseUrl()}`,
+    );
+    this.scheduleAlarm();
+    return null;
   }
 
   // ---------- house journal ----------
@@ -2062,7 +2229,20 @@ export class SpaceDO extends DurableObject<Env> {
   private bumpLayout(): Layout {
     this.syncSfu();
     this.setKv('layout_ver', String(Number(this.kv('layout_ver') ?? 0) + 1));
-    return this.layout();
+    const layout = this.layout();
+    const saved = this.kv('activities:office');
+    if (saved) {
+      const office = JSON.parse(saved) as OfficeState;
+      const live = (b: { zone: string }) =>
+        b.zone === MEET_ZONE || layout.rooms.some((r) => r.meet && roomZone(r.id) === b.zone);
+      if (!office.stages.every(live) || !office.bookings.every(live))
+        this.saveActivity(
+          'office',
+          { ...office, stages: office.stages.filter(live), bookings: office.bookings.filter(live) },
+          Date.now(),
+        );
+    }
+    return layout;
   }
 
   private anchors(): Anchor[] {
@@ -2865,7 +3045,20 @@ export class SpaceDO extends DurableObject<Env> {
 
   /** The room builder's messages. Positions are not checked against walls: people move on their own say. */
   private async layoutMessage(ws: WebSocket, me: Peer, m: LayoutMsg, now: number): Promise<void> {
-    if (!this.can(me.uid, 'build')) return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
+    if (!this.can(me.uid, 'build')) {
+      // Private room owners may change finishes, never the footprint or name.
+      const own = m.t === 'room.edit' && this.layout().rooms.find((r) => r.id === m.id && r.priv && r.owner === me.uid);
+      if (
+        m.t !== 'room.edit' ||
+        !own ||
+        m.name !== undefined ||
+        m.x !== own.x ||
+        m.y !== own.y ||
+        m.w !== own.w ||
+        m.h !== own.h
+      )
+        return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
+    }
     if (!this.layoutAllowed(me.uid, now)) return this.send(ws, { v: 1, t: 'error', code: 'rate_limited' });
     let layout = this.layout();
     // an owned room is run by its owner (and the house's staff): nobody else changes its shape
@@ -3656,6 +3849,8 @@ export class SpaceDO extends DurableObject<Env> {
   private scheduleAlarm() {
     const now = Date.now();
     const times: number[] = [];
+    const socialWake = this.kv('activities:next');
+    if (socialWake) times.push(Math.max(now + 1, Number(socialWake)));
     const expiry = auditDeadline(this.sql);
     if (expiry !== null) times.push(expiry);
     const dg = dgDeadline(this.dg());
@@ -4028,6 +4223,8 @@ export class SpaceDO extends DurableObject<Env> {
   override async alarm(): Promise<void> {
     const now = Date.now();
     expireAudit(this.sql, now);
+    const wake = this.kv('activities:next');
+    if (wake && Number(wake) <= now) this.saveActivity('social', tickSocial(this.activityState('social'), now), now);
     this.musicCheckpoint(now);
     this.musicOverrun(now);
     this.purgeDesks(now);
@@ -4215,12 +4412,14 @@ export class SpaceDO extends DurableObject<Env> {
     action: MeetAction,
     who: { inRoom: boolean; staff: boolean; board?: boolean },
     zone: string = MEET_ZONE,
+    publish = true,
   ): string | null {
     const s = this.meet(zone);
     const r = meetApply(s, action, { now: Date.now(), rng: cryptoRng(), ...who });
     if (!r.ok) return r.code;
     if (r.state !== s) {
       this.setKv(this.meetKey('meet', zone), JSON.stringify(r.state));
+      if (!publish) return null;
       const view = meetView(r.state, Date.now());
       this.broadcast(zone === MEET_ZONE ? { v: 1, t: 'mt', meet: view } : { v: 1, t: 'mt.room', zone, meet: view });
       // a new daily standup time moves the push alarm
@@ -4451,9 +4650,19 @@ export class SpaceDO extends DurableObject<Env> {
       case 'mt.update':
         action = { t: 'update', by, yesterday: m.yesterday, today: m.today, blockers: m.blockers };
         break;
-      case 'mt.add':
-        action = { t: 'add', by, list: m.list, text: m.text, who: m.who };
+      case 'mt.add': {
+        const assignee = m.assignee ? this.memberRow(m.assignee) : undefined;
+        if (m.assignee && (!assignee || assignee.banned || m.list !== 'todo')) return fail('not_allowed');
+        action = {
+          t: 'add',
+          by,
+          list: m.list,
+          text: m.text,
+          who: assignee?.name ?? m.who,
+          ...(assignee ? { assignee: assignee.uid } : {}),
+        };
         break;
+      }
       case 'mt.done':
         action = { t: 'done', by, id: m.id, done: m.done };
         break;
@@ -4681,6 +4890,9 @@ export class SpaceDO extends DurableObject<Env> {
       roleDefs: this.roleDefs(),
       memberRoles: this.memberRoles(),
       journal: this.journal(uid),
+      life: viewLife(this.activityState('life'), uid, joinedAt),
+      social: viewSocial(this.activityState('social'), uid, joinedAt),
+      office: viewOffice(this.activityState('office'), uid, joinedAt, peer.zone),
       memberBadges: this.memberBadges(),
       layout,
       map: this.mapVer(),
@@ -6181,6 +6393,10 @@ export class SpaceDO extends DurableObject<Env> {
     if (m.t === 'room.knock') return this.knockMessage(ws, me, m.id, now);
     if (m.t === 'room.answer') return this.answerKnock(ws, me, m, now);
     switch (m.t) {
+      case 'office':
+      case 'social':
+      case 'life':
+        return this.handleActivity(ws, me, m, now);
       case 'journal.pin':
       case 'journal.thank':
         return this.journalMessage(ws, me.uid, m, now);
@@ -6618,6 +6834,11 @@ export class SpaceDO extends DurableObject<Env> {
           if (this.isMeetZone(st.zone) && !this.isMeetZone(me.zone)) this.feature(me.uid, 'meetroom', now);
         }
         // Only someone inside a private zone can lock it.
+        if (me.zone !== st.zone && (wasMeetZone || this.isMeetZone(st.zone))) {
+          const office = this.activityState('office');
+          if (office.stages.length)
+            this.send(ws, { v: 1, t: 'office.view', view: viewOffice(office, me.uid, now, st.zone) });
+        }
         const routingChanged = me.call !== st.call || me.zone !== st.zone || me.pair !== st.pair;
         Object.assign(me, st, { lock: st.lock && PRIVATE_ZONES.has(st.zone) });
         me.base = st.status;
@@ -6760,43 +6981,8 @@ export class SpaceDO extends DurableObject<Env> {
         return this.broadcast({ v: 1, t: 'note.del', id: m.id });
       }
       case 'event.add': {
-        if (m.at < now - 3_600_000 || m.at > now + EVENT_HORIZON_MS)
-          return this.send(ws, { v: 1, t: 'error', code: 'bad_time' });
-        const upcoming = this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM events WHERE at >= ?', now).one().n;
-        if (upcoming >= MAX_EVENTS) return this.send(ws, { v: 1, t: 'error', code: 'too_many_events' });
-        const row = this.sql
-          .exec<{ id: number }>(
-            'INSERT INTO events(uid, name, game, at, note, rsvp) VALUES (?, ?, ?, ?, ?, ?) RETURNING id',
-            me.uid,
-            me.name,
-            m.game,
-            m.at,
-            m.note,
-            JSON.stringify({ [me.uid]: 'yes' }),
-          )
-          .one();
-        this.sql.exec('DELETE FROM events WHERE at < ?', now - 7 * 86_400_000);
-        // Starting within the reminder window: the announcement below is the reminder (and a push says it now).
-        const soon = m.at - now <= REMIND_BEFORE_MS;
-        if (soon) this.sql.exec('UPDATE events SET reminded = 1 WHERE id = ?', row.id);
-        const event = this.event(row.id);
-        if (m.at >= now) this.markDay(me.uid, 'active', now);
-        if (event) this.broadcast({ v: 1, t: 'event', event });
-        if (event && soon && this.pushWanted()) {
-          const mins = Math.max(1, Math.round((m.at - now) / 60_000));
-          // people in the house see the new event (and a notice) already
-          this.pushEvent(
-            event,
-            `📅 ${me.name} นัดวง${GAME_LABELS[m.game]} ${whenText(m.at)} (อีก ${mins} นาที)`,
-            me.uid,
-            false,
-          );
-          this.flushPush();
-        }
-        this.notifyLine(
-          `📅 ${me.name} นัดวง${GAME_LABELS[m.game]} ${whenText(m.at)}${m.note ? `\n${m.note}` : ''}\nตอบว่ามาไม่มาในบ้าน: ${this.houseUrl()}`,
-        );
-        this.scheduleAlarm();
+        const code = this.addEvent(me, m, now);
+        if (code) this.send(ws, { v: 1, t: 'error', code });
         return;
       }
       case 'event.rsvp': {

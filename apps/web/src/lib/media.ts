@@ -49,6 +49,7 @@ export class LocalMedia {
   readonly saveData = signal(storeGet<boolean>('tw-save-data', false) === true);
   private connection = (navigator as Navigator & { connection?: NetworkHint }).connection;
   private reduced = this.reduceVideo();
+  private audience = false;
   private micLease = 0;
   private camLease = 0;
   private shareLease = 0;
@@ -130,8 +131,20 @@ export class LocalMedia {
     return !!navigator.mediaDevices?.getUserMedia;
   }
 
+  /** Invalidate pending device prompts as well as any live capture. No device reopens on exit. */
+  setAudience(on: boolean) {
+    if (this.audience === on) return;
+    this.audience = on;
+    if (on) {
+      this.releaseMic();
+      void this.setCam(false);
+      void this.setShare(false);
+    }
+  }
+
   /** Mic on or off. Off only mutes; `fresh` forces a new capture (another device or new settings). */
   async setMic(on: boolean, fresh = false) {
+    if (on && this.audience) return toast('ผู้ชมส่งคำถามได้ที่แท็บเวที');
     this.wantMic = on;
     if (on) trackEvent('media_on', { kind: 'mic' });
     if (!on) {
@@ -297,6 +310,7 @@ export class LocalMedia {
   }
 
   async setCam(on: boolean) {
+    if (on && this.audience) return toast('ผู้ชมส่งคำถามได้ที่แท็บเวที');
     const lease = ++this.camLease;
     if (on) trackEvent('media_on', { kind: 'camera' });
     if (!on) {
@@ -336,6 +350,7 @@ export class LocalMedia {
   }
 
   async setShare(on: boolean) {
+    if (on && this.audience) return toast('ผู้ชมส่งคำถามได้ที่แท็บเวที');
     const lease = ++this.shareLease;
     if (!on) {
       this.screenTrack?.stop();

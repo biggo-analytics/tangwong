@@ -117,6 +117,23 @@ Switching views keeps you in the same room and call.
   operator enables Web Push with `pnpm vapid` ([ADR 0019](docs/adr/0019-web-push.md)).
 - **Break reminders** for long sessions.
 
+### House activities
+
+Open **กิจกรรม** from the rail, the mobile map or the simple view header.
+
+- **Friends** — invite people straight to a table, vote on possible dates and turn a winning time into an event.
+  Leave gifts for offline members. Complete shared missions to unlock scenes for timed, opt-in group portraits.
+  The album holds the latest 12 portraits. Catch up since the last visit on this device and send a time capsule to a friend or the house.
+- **Office** — work and rest together on a shared timer, ask for help with a badge over your character and review assigned tasks, Daily updates and appointments.
+  Room reservations last 15 minutes to 4 hours. The current organizer or a builder can present and answer audience questions in the room.
+- **Home** — claim a vacant private room and change its finishes and furniture. In 2D, take the lift to the upstairs lounge, rooftop or backyard.
+  Walk, feed and play with the dog. Grow six plots of crops and stock the fridge. Use the coffee machine, jukebox, TV or bed.
+  Save outfits by activity. Decorators set weather and host Songkran, Loy Krathong or New Year activities. Ambient audio is opt-in.
+
+Export one booking at a time through the Google Calendar form or authorize a one-time insert into the primary calendar.
+The API option reuses Google sign-in credentials and the existing callback. Enable the Google Calendar API in that project
+and configure the `calendar.events.owned` consent scope. Canceling a booking leaves the exported copy in Google Calendar.
+
 ### Meeting rooms
 
 For online meetings and daily standups ([ADR 0016](docs/adr/0016-meeting-room.md)). A ready-made meeting room placed in

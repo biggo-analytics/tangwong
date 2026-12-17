@@ -1,0 +1,143 @@
+.life-scene {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+}
+/* Animate the two texture layers as a composite. A moving background-position repaints the map every frame. */
+.ls-air {
+  position: absolute;
+  inset: -150px 0 0 -140px;
+  background:
+    radial-gradient(ellipse 1px 8px at 14px 11px, #e4f6ff99 66%, transparent) 0 0 / 46px 75px,
+    radial-gradient(ellipse 1px 6px at 36px 43px, #d2efff80 75%, transparent) 0 0 / 62px 50px;
+  background-color: #2e52721c;
+  animation: ls-rain 0.62s linear infinite;
+}
+.life-scene[data-weather="storm"] .ls-air {
+  background-color: #17244342;
+  animation-duration: 0.42s;
+}
+.life-scene[data-weather="wind"] .ls-air {
+  background:
+    radial-gradient(ellipse 9px 1px at 12px 20px, #eafffba6 82%, transparent) 0 0 / 138px 107px,
+    radial-gradient(ellipse 4px 2px at 58px 40px, #acc95e 70%, transparent) 0 0 / 69px 91px;
+  animation: ls-wind 1.4s ease-in-out infinite;
+}
+@keyframes ls-rain {
+  to {
+    transform: translateY(150px);
+  }
+}
+@keyframes ls-wind {
+  to {
+    transform: translateX(138px);
+  }
+}
+.ls-garland {
+  position: absolute;
+  inset: 2px 0 auto;
+  height: 16px;
+  background:
+    linear-gradient(55deg, transparent 55%, #3ad8d7 56% 78%, transparent 79%) 0 0 / 42px 16px,
+    linear-gradient(-55deg, transparent 55%, #ffcc46 56% 78%, transparent 79%) 21px 0 / 42px 16px;
+  border-top: 2px solid #9e6f45;
+}
+.life-scene[data-festival="krathong"] .ls-garland {
+  height: 23px;
+  background:
+    radial-gradient(ellipse 8px 11px at 26px 10px, #fff5af 35%, #ffc252 60%, #e67535 80%, transparent 90%) 0 0 / 58px
+    22px;
+}
+.life-scene[data-festival="newyear"] .ls-garland {
+  background:
+    radial-gradient(circle at 8px 5px, #fff4bb 4px, transparent 5px) 0 0 / 58px 20px,
+    radial-gradient(circle at 36px 5px, #fa7779 4px, transparent 5px) 0 0 / 58px 20px;
+}
+.ls-action i {
+  position: absolute;
+  left: calc(5% + var(--ls-n) * 12%);
+  bottom: 22%;
+  width: 8px;
+  height: 8px;
+  background: #81dbfa;
+  box-shadow:
+    9px 8px #48b6ee,
+    -17px 3px #c6ecff,
+    7px -11px #eefbff;
+  animation: ls-splash 1.5s calc(var(--ls-n) * 0.13s) ease-out both;
+}
+@keyframes ls-splash {
+  from {
+    transform: translateY(70px);
+    opacity: 0;
+  }
+  40% {
+    transform: translateY(-160px) rotate(90deg);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(10px) rotate(180deg);
+    opacity: 0;
+  }
+}
+.life-scene[data-festival="krathong"] .ls-action i {
+  width: 12px;
+  height: 6px;
+  background: #fe89aa;
+  box-shadow:
+    0 6px #377f47,
+    8px 3px #6db64d,
+    -8px 3px #6db64d,
+    0 -4px #f9e788,
+    0 -10px 0 -1px #ffc151;
+  animation-name: ls-float;
+}
+@keyframes ls-float {
+  from {
+    transform: translate(-26px, 10px);
+    opacity: 0;
+  }
+  50% {
+    transform: translate(0, -2px);
+    opacity: 1;
+  }
+  to {
+    transform: translate(28px, 8px);
+    opacity: 0;
+  }
+}
+.life-scene[data-festival="newyear"] .ls-action i {
+  bottom: 65%;
+  background: #fff3a7;
+  box-shadow:
+    14px 14px #ff8794,
+    -14px 14px #ffcd54,
+    14px -14px #ffcd54,
+    -14px -14px #ff8794,
+    0 -21px #fff3a7,
+    0 21px #fff3a7,
+    21px 0 #fff3a7,
+    -21px 0 #fff3a7;
+  animation-name: ls-firework;
+}
+@keyframes ls-firework {
+  from {
+    transform: scale(0.1);
+    opacity: 0;
+  }
+  35% {
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.8);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .life-scene[data-weather] .ls-air,
+  .life-scene[data-weather][data-festival] .ls-action i {
+    animation: none;
+  }
+}

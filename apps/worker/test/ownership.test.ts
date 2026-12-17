@@ -391,6 +391,29 @@ it('a pass given before reconnecting is handed back on connecting', async () => 
   void resetRate;
 });
 
+it('the owner of a private room may restyle it but cannot resize, rename or restyle a neighbour', async () => {
+  const { room, ton, praew, layout } = await setup();
+  owned(ton, room, 'claim');
+  await ton.c.next('layout', (m) => m.did === 'own');
+  const { x, y, w, h } = layout.rooms.find((r) => r.id === room)!;
+  const update = { t: 'room.edit', id: room, x, y, w, h, floor: 1, wall: 2 };
+  ton.c.send(update);
+  expect(roomOf(await praew.c.next('layout', (m) => m.did === 'room.edit'), room)).toMatchObject({
+    floor: 1,
+    wall: 2,
+    x,
+    y,
+    w,
+    h,
+  });
+  for (const change of [{ w: w + 1 }, { name: 'เปลี่ยนชื่อ' }, { x: x + 1 }]) {
+    ton.c.send({ ...update, ...change });
+    expect((await ton.c.next('error')).code).toBe('not_allowed');
+  }
+  praew.c.send({ ...update, floor: 3 });
+  expect((await praew.c.next('error')).code).toBe('not_allowed');
+});
+
 it('a member who leaves the house frees their room at once; the decor stays', async () => {
   const { room, ton, praew, house } = await setup();
   owned(ton, room, 'claim');

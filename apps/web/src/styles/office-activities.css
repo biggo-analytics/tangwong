@@ -1,0 +1,153 @@
+.oa,
+.oa-form,
+.oa article,
+.seminar-panel,
+.seminar-panel article {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.oa h3,
+.oa p,
+.seminar-panel p {
+  margin: 0;
+}
+.oa h3 {
+  font-size: 16px;
+}
+.oa h3:not(:first-child) {
+  margin-top: 10px;
+}
+.oa article,
+.seminar-panel article {
+  border: 1px solid var(--line);
+  background: var(--card-2);
+  padding: 12px;
+  border-radius: var(--r);
+  gap: 6px;
+}
+.oa article small,
+.oa > p,
+.oa-form p {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.oa-row,
+.seminar-form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+}
+.oa-row > input,
+.seminar-form input {
+  flex: 1 1 150px;
+}
+.oa-fields label {
+  flex: 1 1 100px;
+}
+.oa label:not(.oa-check) {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  width: 100%;
+}
+.oa label,
+.oa input,
+.oa select,
+.seminar-form input {
+  min-width: 0;
+  max-width: 100%;
+}
+.oa input:not([type="checkbox"]),
+.oa select,
+.seminar-form input {
+  padding: 8px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font: 14px var(--f-body);
+  border-radius: 10px;
+}
+.oa input[type="datetime-local"] {
+  width: 100%;
+}
+.oa .btn[aria-pressed="true"] {
+  color: var(--accent);
+  outline: 1px solid var(--accent);
+  background: var(--accent-soft);
+}
+.oa .oa-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.oa-dial {
+  padding: 18px;
+  background: var(--accent-soft);
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+  border-radius: var(--r);
+}
+.oa-dial output {
+  font: 700 46px / 1.2 var(--f-display);
+}
+.oa-dial progress {
+  width: min(260px, 100%);
+  accent-color: var(--accent);
+}
+.oa-rest {
+  background: var(--leaf-soft);
+}
+.oa-clock {
+  position: fixed;
+  top: calc(62px + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  border-radius: 20px;
+  box-shadow: var(--shadow-sm);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+}
+.meet .seminar-panel {
+  color: var(--on-dark);
+}
+.meet .seminar-form input,
+.meet .seminar-panel article {
+  background: var(--m-panel-2);
+  border: 1px solid var(--m-line);
+  color: var(--on-dark);
+}
+.seminar-panel small {
+  opacity: 0.8;
+}
+.seminar-panel blockquote {
+  border-left: 3px solid var(--leaf);
+  padding-left: 10px;
+  margin: 4px 0;
+  font-weight: 600;
+}
+.seminar-speaker {
+  text-align: center;
+  overflow-wrap: anywhere;
+  padding: 18px;
+}
+.seminar-speaker b {
+  font-size: 26px;
+}

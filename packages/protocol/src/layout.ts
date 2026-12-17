@@ -161,7 +161,7 @@ export const meetRoomZones = (layout: Pick<Layout, 'rooms'>): string[] =>
 /** Is this zone a meeting room of the layout (a built room marked `meet`)? The built-in "meet" is not counted. */
 export const isMeetRoomZone = (layout: Pick<Layout, 'rooms'>, zone: string) =>
   isRoomZone(zone) && layout.rooms.some((r) => r.meet && roomZone(r.id) === zone);
-const PRIVATE_BASE = new Set(['whisper', 'meet']);
+const PRIVATE_BASE = new Set(['whisper', 'meet', 'upstairs', 'rooftop', 'backyard']);
 /** Zones where people hear (and near-chat with) only people in the same zone. */
 export const isPrivateZone = (zone: string) => PRIVATE_BASE.has(zone) || isRoomZone(zone);
 

@@ -38,6 +38,7 @@ import {
   UID_RE,
 } from './auth';
 import { bankRoutes } from './bank-routes';
+import { calendarFinish, calendarStart } from './calendar';
 import { eraseHouseData, eraseMembership, eraseNextHouse } from './erase-houses';
 import { fileRoutes } from './file-routes';
 import { directory, tableStub } from './house-wipe';
@@ -166,6 +167,8 @@ app.post('/api/apple/finish', async (c) => {
   return c.json({ next: await signIn(c, login) });
 });
 
+app.post('/api/houses/:id/calendar', calendarStart);
+
 app.get('/api/auth/:provider/start', async (c) => {
   const p = provider(c);
   await limit(c, 'auth');
@@ -190,6 +193,10 @@ app.get('/api/auth/:provider/callback', async (c) => {
   };
   const grant = c.get('grant');
   if (!flow || flow.sid !== grant?.sid) return back('expired');
+  if (flow.calendar) {
+    c.header('Set-Cookie', flowCookie('', secureCookie(c), 0));
+    return calendarFinish(c, p, flow);
+  }
   if (c.req.query('error')) return back('cancelled');
   const code = c.req.query('code');
   const state = c.req.query('state');

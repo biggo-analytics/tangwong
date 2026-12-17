@@ -26,6 +26,9 @@ import {
   type HouseEvent,
   type HouseInfo,
   type HouseJournal,
+  initialLife,
+  initialOffice,
+  initialSocial,
   isMeetRoomZone,
   type Layout,
   type LoanNotice,
@@ -59,6 +62,9 @@ import {
   type ThreadSummary,
   type ThrowItem,
   type UnreadMark,
+  viewLife,
+  viewOffice,
+  viewSocial,
 } from '@tangwong/protocol';
 import { trackEvent, trackMessage } from './analytics';
 import { LiveSocket, readMessage } from './live-socket';
@@ -181,6 +187,9 @@ const ALL_PERMS: ReadonlySet<Perm> = new Set(PERMS);
 const FRESH_MEET: MeetView = meetView(meetInitial(), Date.now());
 
 export class HouseSession {
+  readonly social = signal(viewSocial(initialSocial(), '', Date.now()));
+  readonly life = signal(viewLife(initialLife(), '', Date.now()));
+  readonly office = signal(viewOffice(initialOffice(), '', Date.now(), ''));
   readonly drafts = new ChatDrafts();
   readonly status = signal<ConnStatus>('connecting');
   readonly house = signal<HouseInfo | null>(null);
@@ -847,6 +856,18 @@ export class HouseSession {
 
   private handle(m: SpaceServerMsg) {
     switch (m.t) {
+      case 'office.view':
+        this.office.value = m.view;
+        return;
+      case 'life.view':
+        this.life.value = m.view;
+        return;
+      case 'social.view':
+        this.social.value = m.view;
+        return;
+      case 'activity.error':
+        toast(m.message);
+        return;
       case 'welcome':
         this.link.ready();
         trackEvent('house_enter');
@@ -874,6 +895,9 @@ export class HouseSession {
           this.decor.value = m.decor ?? [];
           this.roleDefs.value = m.roleDefs ?? [];
           this.memberRoles.value = m.memberRoles ?? {};
+          this.office.value = m.office ?? viewOffice(initialOffice(), '', Date.now(), '');
+          this.life.value = m.life ?? viewLife(initialLife(), '', Date.now());
+          this.social.value = m.social ?? viewSocial(initialSocial(), '', Date.now());
           this.journal.value = m.journal;
           this.memberBadges.value = m.memberBadges ?? {};
           this.layout.value = m.layout ?? EMPTY_LAYOUT;
