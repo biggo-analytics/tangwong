@@ -24,7 +24,7 @@ import {
   useRulesNotice,
   useTableConnection,
 } from '../kit';
-import { GameCard, Head, PlacePicture, Px } from './cards';
+import { GameCard, Head, PlacePeek, PlacePicture, Px } from './cards';
 import { spyLines } from './rules';
 import '../../styles/spy.css';
 
@@ -88,11 +88,13 @@ export function SpyTable(props: GameTableProps) {
   const [cardHidden, setCardHidden] = useState(false);
   const [mode, setMode] = useState<'none' | 'accuse' | 'guess'>('none');
   const [pick, setPick] = useState<string | null>(null);
+  const [peek, setPeek] = useState<string | null>(null);
   const round = view?.round ?? 0;
   useEffect(() => {
     setCrossed(new Set());
     setMode('none');
     setPick(null);
+    setPeek(null);
     setCardHidden(false);
   }, [round]);
   // an open vote closes the accuse list
@@ -473,25 +475,39 @@ export function SpyTable(props: GameTableProps) {
       </div>
       <div class="spy-locs">
         {view.set.map((id) => (
-          <button
-            type="button"
-            key={id}
-            class={`spy-loc${crossed.has(id) && !guessing ? ' crossed' : ''}${guessing && pick === id ? ' pick' : ''}`}
-            aria-pressed={guessing ? pick === id : crossed.has(id)}
-            data-loc={id}
-            onClick={() => {
-              if (guessing) return setPick(id);
-              setCrossed((c) => {
-                const n = new Set(c);
-                if (!n.delete(id)) n.add(id);
-                return n;
-              });
-            }}
-          >
-            {nameOf(id)}
-          </button>
+          <div key={id} class={`spy-locw${peek === id ? ' open' : ''}`}>
+            <button
+              type="button"
+              class={`spy-loc${crossed.has(id) && !guessing ? ' crossed' : ''}${guessing && pick === id ? ' pick' : ''}`}
+              aria-pressed={guessing ? pick === id : crossed.has(id)}
+              data-loc={id}
+              onClick={() => {
+                if (guessing) return setPick(id);
+                setCrossed((c) => {
+                  const n = new Set(c);
+                  if (!n.delete(id)) n.add(id);
+                  return n;
+                });
+              }}
+            >
+              {nameOf(id)}
+            </button>
+            <button
+              type="button"
+              class="spy-loc-pic"
+              aria-label={`ดูรูป ${nameOf(id)}`}
+              aria-expanded={peek === id}
+              data-peek-btn={id}
+              onClick={() => setPeek((c) => (c === id ? null : id))}
+            >
+              <Px name="picture" />
+            </button>
+          </div>
         ))}
       </div>
+      {peek && view.set.includes(peek) && (
+        <PlacePeek location={peek} look={lookOf(you ?? -1)} onClose={() => setPeek(null)} />
+      )}
     </section>
   );
 
