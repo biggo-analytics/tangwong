@@ -1,14 +1,18 @@
 import '../styles/music.css';
 import {
+  MUSIC_ADD_MANY_MAX,
+  MUSIC_MAX_QUEUE,
   type MusicTrack,
   type MusicVideo,
   musicClock,
   musicThumb,
   musicUpcoming,
   parseYouTubeId,
+  parseYouTubePlaylistId,
 } from '@tangwong/protocol';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { api, errorText } from '../lib/api';
+import { covering } from '../lib/cover';
 import type { OutMsg } from '../lib/house';
 import type { Corner, MusicPlayer } from '../lib/music';
 import { me, toast } from '../lib/store';
@@ -390,19 +394,48 @@ function AddBox({ music, houseId, searchOn }: { music: MusicPlayer; houseId: str
     send(music, { t: 'music.add', vid: v.vid, title: v.title, channel: v.channel, ...(v.dur ? { dur: v.dur } : {}) });
     toast(`เพิ่มเข้าคิวแล้ว: ${v.title}`, 2200);
   };
+  // a link to one video wins over the playlist it sits in; a link to a playlist alone adds the playlist
+  const link = (q: string) => {
+    const vid = parseYouTubeId(q);
+    return { vid, list: vid ? null : parseYouTubePlaylistId(q) };
+  };
+  const queueList = (songs: MusicVideo[]) => {
+    const room = MUSIC_MAX_QUEUE - (music.house.music.value?.st.queue.length ?? 0);
+    for (let i = 0; i < songs.length; i += MUSIC_ADD_MANY_MAX)
+      send(music, {
+        t: 'music.addMany',
+        songs: songs
+          .slice(i, i + MUSIC_ADD_MANY_MAX)
+          .map((v) => ({ vid: v.vid, title: v.title, channel: v.channel, ...(v.dur ? { dur: v.dur } : {}) })),
+      });
+    toast(
+      songs.length > room && room > 0
+        ? `เพิ่มเข้าคิว ${songs.length} เพลง (คิวรับได้ไม่ครบ 100 เพลง)`
+        : `เพิ่มเข้าคิวแล้ว ${songs.length} เพลง`,
+      2800,
+    );
+  };
   const submit = async (e: Event) => {
     e.preventDefault();
     const q = text.trim();
     if (!q || busy) return;
     setNote('');
-    const vid = parseYouTubeId(q);
-    if (!vid && !searchOn) {
+    const { vid, list } = link(q);
+    if (!vid && !list && !searchOn) {
       setNote(searchOn === null ? 'รอสักครู่แล้วลองใหม่' : 'วางลิงก์ YouTube ให้ถูกต้อง (youtube.com หรือ youtu.be)');
       return;
     }
     setBusy(true);
     try {
-      if (vid) {
+      if (list) {
+        const r = await api.musicPlaylist(houseId, list);
+        if (r.videos.length === 0) setNote('ไม่มีเพลงที่เล่นได้ในเพลย์ลิสต์นี้');
+        else {
+          queueList(r.videos);
+          setText('');
+          setFound(null);
+        }
+      } else if (vid) {
         queue(await api.musicLookup(houseId, vid));
         setText('');
         setFound(null);
@@ -426,7 +459,7 @@ function AddBox({ music, houseId, searchOn }: { music: MusicPlayer; houseId: str
           onInput={(e) => setText((e.target as HTMLInputElement).value)}
         />
         <button type="submit" disabled={busy || !text.trim()}>
-          {busy ? 'รอสักครู่…' : parseYouTubeId(text) || !searchOn ? '+ เพิ่มเข้าคิว' : 'ค้นหา'}
+          {busy ? 'รอสักครู่…' : link(text).vid || link(text).list || !searchOn ? '+ เพิ่มเข้าคิว' : 'ค้นหา'}
         </button>
       </form>
       {note && (
@@ -456,7 +489,7 @@ function AddBox({ music, houseId, searchOn }: { music: MusicPlayer; houseId: str
             ))}
           </ul>
         ))}
-      {searchOn && <p class="mu-hint">วางลิงก์ YouTube ก็ได้ ระบบจะดึงชื่อเพลงมาให้</p>}
+      {searchOn && <p class="mu-hint">วางลิงก์เพลงหรือเพลย์ลิสต์ YouTube ก็ได้ ระบบจะดึงชื่อเพลงมาให้</p>}
     </>
   );
 }
@@ -623,6 +656,16 @@ export function MusicPanel({ music, houseId }: { music: MusicPlayer; houseId: st
         )}
       </div>
       <AddBox music={music} houseId={houseId} searchOn={searchOn} />
+      {searchOn && (
+        <label class="mu-auto">
+          <input
+            type="checkbox"
+            checked={!!st?.auto}
+            onChange={(e) => send(music, { t: 'music.auto', on: (e.target as HTMLInputElement).checked })}
+          />
+          <span>คิวหมดแล้วเพิ่มเพลงที่คล้ายกันต่อเอง</span>
+        </label>
+      )}
       <div class="mu-qh">
         <span>ต่อไป · {upcoming.length} เพลง</span>
         <span>ลากเพื่อสลับลำดับ</span>
@@ -756,7 +799,12 @@ function HostBox({ music }: { music: MusicPlayer }) {
   const playing = st?.playing ?? false;
   return (
     // docked / incard / float are set by place(), which knows where the box ended up
-    <div ref={wrap} class={`mu-host${drag ? ' dragging' : ''}`} data-testid="music-host">
+    <div
+      ref={wrap}
+      class={`mu-host${drag ? ' dragging' : ''}`}
+      data-testid="music-host"
+      data-covered={music.covered.value || covering.value > 0 ? '' : undefined}
+    >
       <div
         class="mu-strip"
         onPointerDown={onDown}

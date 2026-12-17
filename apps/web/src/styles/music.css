@@ -461,6 +461,21 @@
 .mu-note {
   color: var(--chili);
 }
+.mu-auto {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 16px 10px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.mu-auto input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--dark);
+  flex: none;
+}
 .mu-res {
   list-style: none;
   margin: 0 8px 6px;
@@ -579,9 +594,15 @@
 }
 
 /* ---------- the player ---------- */
+/*
+ * Floating in a corner of the map: above the map, under the side panel and its drawer (29, 30), under dialogs, menus and
+ * popups (60 and up). The menus of the bottom bar live inside the map, which the picture cannot go under, so it hides
+ * itself while one is open (data-covered; it keeps playing). In the side panel's music card (incard) it is above the
+ * panel; on the music panel (docked) it is above that.
+ */
 .mu-host {
   position: fixed;
-  z-index: 70;
+  z-index: 20;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -601,6 +622,14 @@
 }
 .mu-host.docked {
   border-radius: 14px;
+  z-index: 61;
+}
+.mu-host.incard {
+  z-index: 31;
+}
+/* place() writes visibility inline, so this needs !important */
+.mu-host.float[data-covered] {
+  visibility: hidden !important;
 }
 .mu-host.docked .mu-strip,
 .mu-host.docked .mu-fbar {

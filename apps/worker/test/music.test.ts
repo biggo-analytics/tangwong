@@ -1,7 +1,7 @@
 import { env, runInDurableObject } from 'cloudflare:test';
 import { type MusicState, musicPos, type SpaceServerMsg } from '@tangwong/protocol';
 import { afterEach, expect, it, vi } from 'vitest';
-import { DOWN, decodeEntities, isoSeconds, lookupVideo, searchVideos } from '../src/youtube';
+import { DOWN, decodeEntities, isoSeconds, lookupVideo, playlistVideos, searchVideos } from '../src/youtube';
 import { api, connect, inviteAndJoin, json, newHouse, signup, sleep } from './helpers';
 
 type M = SpaceServerMsg;
@@ -286,4 +286,137 @@ it('bounds search results even when the provider ignores maxResults and skips ma
   expect(found).toHaveLength(8);
   expect(found[0]).toMatchObject({ vid: ids[0], dur: 60 });
   expect(new URL(String(fetch.mock.calls[1]![0])).searchParams.get('id')).toBe(ids.slice(0, 8).join(','));
+});
+
+const PL = 'PLabcdefghij_-KLMN12';
+const item = (vid: string, title: string, owner = 'ช่อง') => ({
+  snippet: { title, videoOwnerChannelTitle: owner, resourceId: { videoId: vid } },
+});
+
+it('reads a playlist: pages, titles, lengths, and leaves out private, deleted and not-embeddable videos', async () => {
+  const urls: URL[] = [];
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = new URL(String(input instanceof Request ? input.url : input));
+    urls.push(url);
+    if (url.pathname.endsWith('/playlistItems')) {
+      return url.searchParams.get('pageToken')
+        ? Response.json({ items: [item(V3, 'เพลงสาม')], pageInfo: { totalResults: 4 } })
+        : Response.json({
+            items: [
+              item(V1, 'เพลง &amp; หนึ่ง'),
+              item('aaaaaaaaaa4', 'Private video'),
+              item('aaaaaaaaaa5', 'Deleted video'),
+              item('bad', 'bad id'),
+              item(V2, 'ห้ามฝัง'),
+            ],
+            nextPageToken: 'next',
+            pageInfo: { totalResults: 4 },
+          });
+    }
+    return Response.json({
+      items: [
+        { id: V1, contentDetails: { duration: 'PT3M' }, status: { embeddable: true } },
+        { id: V2, contentDetails: { duration: 'PT2M' }, status: { embeddable: false } },
+        { id: V3, contentDetails: { duration: 'PT1M5S' }, status: { embeddable: true } },
+      ],
+    });
+  });
+  const r = await playlistVideos({ YOUTUBE_API_KEY: 'secret-key' } as Env, PL);
+  expect(r).toEqual({
+    total: 4,
+    videos: [
+      { vid: V1, title: 'เพลง & หนึ่ง', channel: 'ช่อง', dur: 180 },
+      { vid: V3, title: 'เพลงสาม', channel: 'ช่อง', dur: 65 },
+    ],
+  });
+  const first = urls[0]!;
+  expect(first.searchParams.get('playlistId')).toBe(PL);
+  expect(first.searchParams.get('maxResults')).toBe('50');
+  expect(urls[1]!.searchParams.get('pageToken')).toBe('next');
+});
+
+it('stops reading a long playlist once the queue could not take more', async () => {
+  const calls: string[] = [];
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = new URL(String(input instanceof Request ? input.url : input));
+    calls.push(url.pathname);
+    if (url.pathname.endsWith('/playlistItems'))
+      return Response.json({
+        items: Array.from({ length: 50 }, (_, i) => item(`v${String(calls.length * 100 + i).padStart(10, '0')}`, 'x')),
+        nextPageToken: 'more',
+        pageInfo: { totalResults: 5000 },
+      });
+    return Response.json({ items: [] });
+  });
+  const r = await playlistVideos({ YOUTUBE_API_KEY: 'k' } as Env, PL, 60);
+  expect(r).not.toBe(DOWN);
+  expect(calls.filter((c) => c.endsWith('/playlistItems'))).toHaveLength(2);
+});
+
+it('tells a missing or private playlist from YouTube being down', async () => {
+  const fetch = vi.spyOn(globalThis, 'fetch');
+  fetch.mockResolvedValueOnce(Response.json({ error: {} }, { status: 404 }));
+  expect(await playlistVideos({ YOUTUBE_API_KEY: 'k' } as Env, PL)).toBeNull();
+  fetch.mockResolvedValueOnce(Response.json({ error: {} }, { status: 403 }));
+  expect(await playlistVideos({ YOUTUBE_API_KEY: 'k' } as Env, PL)).toBeNull();
+  fetch.mockResolvedValueOnce(Response.json({ error: {} }, { status: 500 }));
+  expect(await playlistVideos({ YOUTUBE_API_KEY: 'k' } as Env, PL)).toBe(DOWN);
+  fetch.mockRejectedValueOnce(new Error('offline'));
+  expect(await playlistVideos({ YOUTUBE_API_KEY: 'k' } as Env, PL)).toBe(DOWN);
+  expect(await playlistVideos({} as Env, PL)).toBe(DOWN);
+});
+
+it('keeps a playlist whose lengths cannot be read', async () => {
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = new URL(String(input instanceof Request ? input.url : input));
+    return url.pathname.endsWith('/playlistItems')
+      ? Response.json({ items: [item(V1, 'เพลงหนึ่ง')] })
+      : Response.json({}, { status: 500 });
+  });
+  expect(await playlistVideos({ YOUTUBE_API_KEY: 'k' } as Env, PL)).toEqual({
+    total: 0,
+    videos: [{ vid: V1, title: 'เพลงหนึ่ง', channel: 'ช่อง' }],
+  });
+});
+
+it('answers the playlist endpoint for members only, and refuses a bad id', async () => {
+  const x = await crew();
+  const out = await signup('คนนอก');
+  expect((await api(`/api/houses/${x.house.id}/music/playlist?list=${PL}`, { cookie: out.cookie })).status).toBe(403);
+  expect((await api(`/api/houses/${x.house.id}/music/playlist?list=no`, { cookie: x.a.cookie })).status).toBe(400);
+  expect((await api(`/api/houses/${x.house.id}/music/playlist`, { cookie: x.a.cookie })).status).toBe(400);
+  // no key in the tests: YouTube "cannot be asked"
+  expect((await api(`/api/houses/${x.house.id}/music/playlist?list=${PL}`, { cookie: x.a.cookie })).status).toBe(502);
+});
+
+it('adds a playlist of songs at once and starts the first, telling the others, as many as fit', async () => {
+  const x = await crew();
+  const songs = Array.from({ length: 5 }, (_, i) => ({
+    vid: `aaaaaaaa${String(i).padStart(3, '0')}`,
+    title: `เพลง ${i + 1}`,
+    channel: 'ช่อง',
+    dur: 100 + i,
+  }));
+  x.ca.send({ t: 'music.addMany', songs });
+  for (const c of [x.ca, x.cb]) {
+    const m = await latest(c, (m) => m.st.queue.length === 5);
+    expect(m.st.queue.map((t) => t.title)).toEqual(songs.map((s) => s.title));
+    expect(m.st.queue.every((t) => t.uid === x.a.uid && t.name === 'ต้น')).toBe(true);
+    expect(m.st.cur).toBe(m.st.queue[0]!.id);
+    expect(m.st.queue[2]!.dur).toBe(102);
+  }
+  // and only what the queue has room for goes in; with no room at all it says so
+  const batch = (from: number, n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      vid: `bbbbbb${String(from + i).padStart(5, '0')}`,
+      title: 'ก',
+      channel: '',
+    }));
+  // the five above and 85 more make 90
+  for (let at = 0; at < 85; at += 20) x.ca.send({ t: 'music.addMany', songs: batch(at, Math.min(20, 85 - at)) });
+  await latest(x.ca, (m) => m.st.queue.length === 90);
+  x.ca.send({ t: 'music.addMany', songs: batch(1000, 20) });
+  expect((await latest(x.ca, (m) => m.st.queue.length === 100)).st.queue).toHaveLength(100);
+  x.ca.send({ t: 'music.addMany', songs: batch(2000, 5) });
+  expect((await x.ca.next('error')).code).toBe('music_full');
 });

@@ -1,16 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import {
   emptyMusic,
+  MAX_SPACE_MESSAGE_BYTES,
+  MUSIC_ADD_MANY_MAX,
   MUSIC_MAX_QUEUE,
+  MUSIC_OVERRUN_MS,
   type MusicCtx,
   type MusicState,
   musicAdd,
+  musicAddMany,
+  musicAuto,
   musicBad,
   musicClock,
   musicDur,
   musicEnded,
   musicMove,
   musicNext,
+  musicOverrunAt,
   musicPos,
   musicPrev,
   musicRebase,
@@ -20,8 +26,10 @@ import {
   musicSetPlaying,
   musicShuffle,
   musicUpcoming,
+  musicWantsMore,
   parseMessage,
   parseYouTubeId,
+  parseYouTubePlaylistId,
   SpaceClientSchema,
   VIDEO_ID,
 } from '../src/index';
@@ -403,5 +411,133 @@ describe('the wire messages', () => {
     expect(parse({ t: 'music.seek', ms: 1000, id: 'x' }).ok).toBe(false);
     expect(parse({ t: 'music.play', on: 'yes' }).ok).toBe(false);
     expect(parse({ t: 'music.listen' }).ok).toBe(false);
+  });
+});
+
+describe('parseYouTubePlaylistId', () => {
+  const PL = 'PLabcdefghij_-KLMN12';
+  it('finds the list in playlist, watch, music and short addresses', () => {
+    for (const url of [
+      `https://www.youtube.com/playlist?list=${PL}`,
+      `youtube.com/playlist?list=${PL}`,
+      `https://music.youtube.com/playlist?list=${PL}`,
+      `https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=${PL}&index=3`,
+      `https://youtu.be/dQw4w9WgXcQ?list=${PL}`,
+      `  https://m.youtube.com/playlist?list=${PL}  `,
+    ])
+      expect(parseYouTubePlaylistId(url), url).toBe(PL);
+  });
+  it('knows a link to a video inside a playlist is also a link to the video alone', () => {
+    const url = `https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=${PL}`;
+    expect(parseYouTubeId(url)).toBe('dQw4w9WgXcQ');
+    expect(parseYouTubePlaylistId(url)).toBe(PL);
+  });
+  it('says no to anything that is not a YouTube playlist address', () => {
+    for (const text of [
+      '',
+      PL,
+      'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+      'https://www.youtube.com/playlist?list=short',
+      `https://www.youtube.com/playlist?list=${PL}+bad`,
+      `https://evil.example/playlist?list=${PL}`,
+      `ftp://www.youtube.com/playlist?list=${PL}`,
+      `https://www.youtube.com/playlist?list=${PL} two words`,
+      `javascript:alert(1)?list=${PL}`,
+    ])
+      expect(parseYouTubePlaylistId(text), text).toBeNull();
+  });
+});
+
+describe('adding many songs and the auto-continue switch', () => {
+  const many = (n: number, from = 1) => Array.from({ length: n }, (_, i) => track(from + i));
+
+  it('adds all of them, the first one starting when the queue was empty', () => {
+    const r = musicAddMany(emptyMusic(), many(5), ctx(1000));
+    expect(r.added).toBe(5);
+    expect(r.state.queue.map((t) => t.title)).toEqual(['เพลง 1', 'เพลง 2', 'เพลง 3', 'เพลง 4', 'เพลง 5']);
+    expect(r.state.cur).toBe(1);
+    expect(r.state.seq).toBe(5);
+  });
+
+  it('adds only as many as there is room for, the first ones', () => {
+    const r = musicAddMany(queue(MUSIC_MAX_QUEUE - 2), many(5, 500), ctx(2000));
+    expect(r.added).toBe(2);
+    expect(r.state.queue).toHaveLength(MUSIC_MAX_QUEUE);
+    expect(r.state.queue.at(-1)!.title).toBe('เพลง 501');
+  });
+
+  it('adds none to a full queue', () => {
+    const full = queue(MUSIC_MAX_QUEUE);
+    const r = musicAddMany(full, many(3, 900), ctx(2000));
+    expect(r.added).toBe(0);
+    expect(r.state).toBe(full);
+  });
+
+  it('wants more songs only when the switch is on and the queue has run out', () => {
+    const one = queue(1);
+    expect(musicWantsMore(musicAuto(one, true))).toBe(false); // the last song still plays
+    const ran = musicEnded(musicAuto(one, true), 1, ctx(300_000));
+    expect(ran.cur).toBeNull();
+    expect(musicWantsMore(ran)).toBe(true);
+    expect(musicWantsMore(musicAuto(ran, false))).toBe(false);
+    expect(musicWantsMore(musicAuto(queue(3), true))).toBe(false);
+    expect(musicWantsMore(musicAuto(emptyMusic(), true))).toBe(true);
+    expect(musicWantsMore(emptyMusic())).toBe(false);
+  });
+
+  it('leaves the state alone when the switch already is as asked', () => {
+    const st = queue(1);
+    expect(musicAuto(st, false)).toBe(st);
+    const on = musicAuto(st, true);
+    expect(musicAuto(on, true)).toBe(on);
+  });
+
+  describe('on the wire', () => {
+    const parse = (o: object) =>
+      parseMessage(SpaceClientSchema, JSON.stringify({ v: 1, ...o }), MAX_SPACE_MESSAGE_BYTES);
+    const song = (n: number) => ({
+      vid: `video${String(n).padStart(6, '0')}`,
+      title: 'ก'.repeat(150),
+      channel: 'ข'.repeat(80),
+      dur: 200,
+    });
+    it('accepts a message of songs, and the switch', () => {
+      expect(parse({ t: 'music.addMany', songs: [song(1), { vid: 'dQw4w9WgXcQ', title: 'x', channel: '' }] }).ok).toBe(
+        true,
+      );
+      expect(parse({ t: 'music.auto', on: true }).ok).toBe(true);
+    });
+    it('keeps a whole message of the longest songs under the size limit', () => {
+      const text = JSON.stringify({
+        v: 1,
+        t: 'music.addMany',
+        songs: Array.from({ length: MUSIC_ADD_MANY_MAX }, (_, i) => song(i)),
+      });
+      expect(text.length).toBeLessThan(MAX_SPACE_MESSAGE_BYTES);
+      expect(
+        parse({ t: 'music.addMany', songs: Array.from({ length: MUSIC_ADD_MANY_MAX }, (_, i) => song(i)) }).ok,
+      ).toBe(true);
+    });
+    it('refuses none, too many, and a bad song', () => {
+      expect(parse({ t: 'music.addMany', songs: [] }).ok).toBe(false);
+      expect(
+        parse({ t: 'music.addMany', songs: Array.from({ length: MUSIC_ADD_MANY_MAX + 1 }, (_, i) => song(i)) }).ok,
+      ).toBe(false);
+      expect(parse({ t: 'music.addMany', songs: [{ ...song(1), vid: 'no' }] }).ok).toBe(false);
+      expect(parse({ t: 'music.addMany', songs: [{ ...song(1), channel: 'a\nb' }] }).ok).toBe(false);
+      expect(parse({ t: 'music.addMany' }).ok).toBe(false);
+      expect(parse({ t: 'music.auto', on: 'yes' }).ok).toBe(false);
+    });
+  });
+});
+
+describe('musicOverrunAt', () => {
+  it('is the moment the clock is 10 s past the known length, only while it runs', () => {
+    const st = { ...queue(1), queue: [{ ...queue(1).queue[0]!, dur: 100 }], pos: 20_000, at: 5_000 };
+    expect(musicOverrunAt(st, true)).toBe(5_000 + 80_000 + MUSIC_OVERRUN_MS);
+    expect(musicOverrunAt(st, false)).toBeNull();
+    expect(musicOverrunAt({ ...st, playing: false }, true)).toBeNull();
+    expect(musicOverrunAt({ ...st, queue: [{ ...st.queue[0]!, dur: undefined }] }, true)).toBeNull();
+    expect(musicOverrunAt(emptyMusic(), true)).toBeNull();
   });
 });

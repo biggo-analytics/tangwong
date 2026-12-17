@@ -20,6 +20,7 @@ import { DEFAULT_LOOK, EMOTES, type Emote, type Member, type PeerInfo } from '@t
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import * as A from '../art/art.js';
+import { useCoversMusic } from '../lib/cover';
 import type { HouseSession } from '../lib/house';
 import { CAN_SHARE_SCREEN, type LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
@@ -226,6 +227,7 @@ export function MeetingRoom(props: {
   onLeave: () => void;
 }) {
   const { house, media, mesh } = props;
+  useCoversMusic();
   const self = me.value!;
   const meet = house.viewOf(house.meetAt.value);
   const [stage, setStage] = useState<Stage>('video');

@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { useCoversMusic } from '../lib/cover';
 import type { HouseSession } from '../lib/house';
 import { CAN_SHARE_SCREEN, type LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
@@ -38,6 +39,7 @@ export function CallOverlay(props: {
   onLeave: () => void;
 }) {
   const { house, media, mesh } = props;
+  useCoversMusic();
   const self = me.value!;
   const [t0] = useState(Date.now());
   useVisibleTick(1000);

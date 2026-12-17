@@ -219,17 +219,28 @@ function lzClear(pid){for(const k of [...spriteCache.keys()])if(k.startsWith(pid
 /** Call back whenever a person's layered sprite finishes loading (portraits redraw). Returns an unsubscribe. */
 function onLz(cb){lzSubs.add(cb);return()=>lzSubs.delete(cb)}
 /** Give a person a layered look (part image urls in draw order) or clear it with null. Falls back to the chibi until loaded. */
+const LZP={};
 function setPersonLz(pid,urls){
   const key=urls?urls.join('|'):'';
-  if((LZ[pid]?.key??'')===key)return;
-  delete LZ[pid];lzClear(pid);
-  if(!urls)return;
-  const st={key,urls,sheet:null,full:null,fullP:null};LZ[pid]=st;
+  if(!urls){
+    // back to the chibi: at once
+    delete LZP[pid];
+    if(LZ[pid]){delete LZ[pid];lzClear(pid)}
+    return;
+  }
+  // same look already shown: nothing to do (a still-loading placeholder keeps its pending load)
+  if(key===(LZ[pid]?.key??'')){if(LZ[pid].sheet)delete LZP[pid];return}
+  if(LZP[pid]===key)return;
+  LZP[pid]=key;
+  const st={key,urls,sheet:null,full:null,fullP:null};
+  // a person who had a layered picture keeps it until the new parts are in (the chibi would show for a moment)
+  if(!LZ[pid]?.sheet){delete LZ[pid];lzClear(pid);LZ[pid]=st}
   Promise.all(urls.map(lzLoad)).then(ims=>{
-    if(LZ[pid]!==st)return;
+    if(LZP[pid]!==key)return;
+    delete LZP[pid];
     const c=mk(384,192),g=c.getContext('2d');for(const im of ims)g.drawImage(im,0,0);
-    st.sheet=c;lzClear(pid);for(const f of lzSubs)f(pid);
-  }).catch(()=>{if(LZ[pid]===st)delete LZ[pid]});
+    LZ[pid]=st;st.sheet=c;lzClear(pid);for(const f of lzSubs)f(pid);
+  }).catch(()=>{if(LZP[pid]===key){delete LZP[pid];if(LZ[pid]===st)delete LZ[pid]}});
 }
 function lzReady(pid){return !!LZ[pid]?.sheet}
 /** The look's key, which changes when the look does (poses cache their frames by it). */

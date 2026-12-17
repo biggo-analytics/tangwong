@@ -56,6 +56,8 @@ export interface MusicState {
   seq: number;
   /** Shuffle only: ids already played in this round, oldest first. */
   done: number[];
+  /** The house wants songs like the last one added by itself when the queue runs out (absent: no). */
+  auto?: boolean;
 }
 
 /** The state with the server time it was sent at (the receiver works out its clock offset from `now`). */
@@ -166,6 +168,35 @@ export function musicAdd(st: MusicState, track: Omit<MusicTrack, 'id'>, ctx: Mus
   return { ok: true, id, state: base };
 }
 
+/** How many songs one `music.addMany` carries: a message is at most 16 KB and a song's text up to about 300 characters. */
+export const MUSIC_ADD_MANY_MAX = 20;
+
+/** Add songs at the end, as many as the queue has room for (the first ones). `added` is how many went in. */
+export function musicAddMany(
+  st: MusicState,
+  tracks: Omit<MusicTrack, 'id'>[],
+  ctx: MusicCtx,
+): { state: MusicState; added: number } {
+  let state = st;
+  let added = 0;
+  for (const t of tracks) {
+    const r = musicAdd(state, t, ctx);
+    if (!r.ok) break;
+    state = r.state;
+    added++;
+  }
+  return { state, added };
+}
+
+/** Switch "add similar songs when the queue runs out" on or off. */
+export const musicAuto = (st: MusicState, on: boolean): MusicState => (!!st.auto === on ? st : { ...st, auto: on });
+
+/**
+ * The queue ran out (the last song ended, was skipped or taken out) and the house asked for more by itself. Not while
+ * the last song still plays: songs people add meanwhile come before anything added for them.
+ */
+export const musicWantsMore = (st: MusicState): boolean => !!st.auto && st.cur === null;
+
 /** Take a song out. Taking out the current one moves on to the next (or empties the queue). */
 export function musicRemove(st: MusicState, id: number, ctx: MusicCtx): MusicState {
   if (idxOf(st, id) < 0) return st;
@@ -269,6 +300,20 @@ export function musicRepeat(st: MusicState, on: boolean): MusicState {
   return st.repeat === on ? st : { ...st, repeat: on };
 }
 
+/** How far past its known length the house clock may run before the house moves on without waiting for a report. */
+export const MUSIC_OVERRUN_MS = 10_000;
+
+/**
+ * When the song clock passes the song's known length by MUSIC_OVERRUN_MS (the server time), or null while the song's
+ * length is not known, nothing is playing or nobody listens. Listeners report the end of a song themselves; this is for
+ * when none does (their players do not play: sound blocked, a page asleep) so the clock would run on for ever.
+ */
+export function musicOverrunAt(st: MusicState, listening: boolean): number | null {
+  if (st.cur === null || !st.playing || !listening) return null;
+  const dur = st.queue.find((t) => t.id === st.cur)?.dur;
+  return dur ? st.at + dur * 1000 + MUSIC_OVERRUN_MS - st.pos : null;
+}
+
 /** The length of a song, as the player reported it (only when it was not known). */
 export function musicDur(st: MusicState, id: number, dur: number): MusicState {
   const t = st.queue.find((x) => x.id === id);
@@ -299,6 +344,29 @@ export function parseYouTubeId(input: string): string | null {
     else if (first === 'shorts' || first === 'embed' || first === 'live' || first === 'v') id = second ?? null;
   }
   return id && VIDEO_ID.test(id) ? id : null;
+}
+
+/** A YouTube playlist id (PL…, UU…, OLAK5uy_…): the characters of its `list=` parameter. */
+export const PLAYLIST_ID = /^[A-Za-z0-9_-]{10,64}$/;
+
+/**
+ * The playlist id in a pasted YouTube address (`list=` on youtube.com, music.youtube.com or youtu.be), or null. A link
+ * to a video inside a playlist has both: use parseYouTubeId for the video alone.
+ */
+export function parseYouTubePlaylistId(input: string): string | null {
+  const text = input.trim();
+  if (!text || /\s/.test(text)) return null;
+  let url: URL;
+  try {
+    url = new URL(/^[a-z]+:\/\//i.test(text) ? text : `https://${text}`);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+  const host = url.hostname.toLowerCase().replace(/^(www\.|m\.|music\.)/, '');
+  if (host !== 'youtu.be' && host !== 'youtube.com' && host !== 'youtube-nocookie.com') return null;
+  const list = url.searchParams.get('list');
+  return list && PLAYLIST_ID.test(list) ? list : null;
 }
 
 /** The little picture YouTube serves for a video. */

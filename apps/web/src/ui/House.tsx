@@ -19,6 +19,7 @@ import type { TableVoice } from '../games/kit';
 import { ApiError, api, errorText } from '../lib/api';
 import { parseMsgParam } from '../lib/chat-links';
 import { type ChatSoundKind, chatSound } from '../lib/chat-sound';
+import { freshMembers } from '../lib/fresh-members';
 import { HouseSession } from '../lib/house';
 import { lazyOf } from '../lib/lazy';
 import { lazyScreen } from '../lib/lazy-screen';
@@ -356,6 +357,10 @@ function HouseShell({ view }: { view: HouseView }) {
   /** Your name and look, edited from the status menu without leaving the house. */
   const profileOpen = useSignal(false);
   const pop = useSignal<PopName>(null);
+  // a menu of the bottom bar opens over where the floating music picture may sit: it steps aside while the menu is open
+  useEffect(() => {
+    music.covered.value = pop.value !== null;
+  }, [pop.value]);
   /** Horizontal position relative to the map. CSS keeps the panel inside it through rotation. */
   const popX = useSignal<string | null>(null);
   const person = useSignal<{ sid: number; x: number; y: number } | null>(null);
@@ -945,6 +950,12 @@ function HouseShell({ view }: { view: HouseView }) {
     return () => clearTimeout(timer);
   }, [meetSettings]);
 
+  // the member list is old for anyone who changed their name or look since it was read: keep it current from the map
+  // and my own profile, so a screen that draws a person from it does not put their old look back
+  useEffect(() => {
+    members.value = freshMembers(members.value, house.roster.value, me.value);
+  }, [house.roster.value, me.value, members.value]);
+
   // members change when someone new joins
   const rosterUids = useComputed(() => house.roster.value.map((p) => p.uid).join(','));
   useEffect(() => {
@@ -1033,7 +1044,7 @@ function HouseShell({ view }: { view: HouseView }) {
       for (const p of t.players) {
         if (!p.uid || p.bot || p.away || m.has(p.uid)) continue;
         m.set(p.uid, {
-          text: `${GAME_ICON[t.game] ?? '🎲'} เล่น${installed(t.game)?.module.name ?? t.game}`,
+          text: GAME_ICON[t.game] ?? '🎲',
           table: t.table,
         });
       }

@@ -126,11 +126,14 @@ import {
   type MusicState,
   type MusicTrack,
   musicAdd,
+  musicAddMany,
+  musicAuto,
   musicBad,
   musicDur,
   musicEnded,
   musicMove,
   musicNext,
+  musicOverrunAt,
   musicPrev,
   musicRebase,
   musicRemove,
@@ -138,6 +141,7 @@ import {
   musicSeek,
   musicSetPlaying,
   musicShuffle,
+  musicWantsMore,
   type NetReport,
   type Note,
   newRoleId,
@@ -270,6 +274,7 @@ import {
   USAGE_FLUSH_MS,
 } from './usage';
 import { wipeStorage } from './wipe';
+import { DOWN, searchEnabled, searchVideos } from './youtube';
 
 interface Peer extends PeerInfo, SocketCounters {
   sfu?: SfuState;
@@ -293,6 +298,8 @@ interface Peer extends PeerInfo, SocketCounters {
   ownStatus?: boolean;
   /** This socket listens to the house music. */
   listen?: boolean;
+  /** When this socket began listening (server ms), while it does. */
+  listenAt?: number;
   /** The browser tab's id (new clients): a new socket of the same person and tab replaces this one. */
   tab?: string;
   /** The last time this socket sent anything (clients that ping and then go silent are dropped, see sweepStale). */
@@ -317,6 +324,13 @@ export const SWEEP_MS = 30_000;
 export const LONE_STALE_MS = 15 * 60_000;
 /** While the house music plays to somebody, where the song is gets saved this often (see musicCheckpoint). */
 export const MUSIC_SAVE_MS = 30_000;
+/** "Add similar songs": how many it adds at a time, how many played songs it remembers, and who it says added them. */
+/** A listener is a newcomer for this long after pressing listen (see musicNewcomerReport). */
+const MUSIC_NEWCOMER_MS = 8000;
+const MUSIC_AUTO_BATCH = 5;
+const MUSIC_AUTO_RECENT = 60;
+const MUSIC_AUTO_UID = 'auto';
+const MUSIC_AUTO_NAME = 'เพลงที่คล้ายกัน';
 interface Group {
   id: number;
   /** Who joined (sids, in order of joining) and who was asked and has not answered. */
@@ -3311,6 +3325,8 @@ export class SpaceDO extends DurableObject<Env> {
       .one().at;
     if (off !== null) times.push(Math.max(now + 1000, off + DESK_OFFLINE_MS));
     if (this.musicRunning()) times.push(now + MUSIC_SAVE_MS);
+    const overrun = musicOverrunAt(this.music(), this.musicWho().length > 0);
+    if (overrun !== null) times.push(Math.max(now + 1000, overrun));
     // only while a client that keeps alive is connected, so an empty house can sleep
     if (this.peers().some(({ p }) => p.tab)) times.push(now + SWEEP_MS);
     if (times.length) void this.ctx.storage.setAlarm(Math.min(...times));
@@ -3627,6 +3643,7 @@ export class SpaceDO extends DurableObject<Env> {
     const now = Date.now();
     expireAudit(this.sql, now);
     this.musicCheckpoint(now);
+    this.musicOverrun(now);
     this.purgeDesks(now);
     const prev = this.dg();
     this.dgCommit(prev, dgTick(prev, now, cryptoRng()));
@@ -5442,6 +5459,98 @@ export class SpaceDO extends DurableObject<Env> {
     this.setKv('music', JSON.stringify(after));
     this.broadcast({ v: 1, t: 'music', st: after, now, ...(skip ? { skip } : {}) });
     this.scheduleAlarm();
+    this.musicAutoCheck(after);
+  }
+
+  /** What "add similar songs" remembers: the channel of the latest song, the songs played lately, today's tries. */
+  private musicAutoMemory(): { seed: string; recent: string[] } {
+    const raw = this.kv('musicauto');
+    try {
+      const m = raw ? (JSON.parse(raw) as { seed?: unknown; recent?: unknown }) : {};
+      return {
+        seed: typeof m.seed === 'string' ? m.seed : '',
+        recent: Array.isArray(m.recent) ? m.recent.filter((x): x is string => typeof x === 'string') : [],
+      };
+    } catch {
+      return { seed: '', recent: [] };
+    }
+  }
+
+  /** The song clock ran past the song's known length and nobody said it ended: go on to the next song. */
+  private musicOverrun(now: number) {
+    const st = this.music();
+    const at = musicOverrunAt(st, this.musicWho().length > 0);
+    if (at === null || now < at) return;
+    this.musicCommit(st, musicNext(st, this.musicCtx(now)), now);
+  }
+
+  /**
+   * An end or "cannot play" report from somebody who began listening a moment ago, while others have listened longer, is
+   * not believed: their player was started where the house clock stands, which may be past the end of the song (or
+   * their browser alone cannot play it). Those who listen longer report a real end or a real fault themselves.
+   */
+  private musicNewcomerReport(me: Peer, now: number): boolean {
+    if (me.listenAt === undefined || now - me.listenAt >= MUSIC_NEWCOMER_MS) return false;
+    return this.peers().some(
+      ({ p }) => p.listen && p.uid !== me.uid && (p.listenAt === undefined || now - p.listenAt >= MUSIC_NEWCOMER_MS),
+    );
+  }
+
+  private musicAutoBusy = false;
+  /** Who sent the music message being handled (the one whose action may run the queue out), or '' for no one. */
+  private musicBy = '';
+
+  /**
+   * "Add similar songs" is on: remember which channel the latest song came from (the queue is emptied when it runs
+   * out, so this is the only place it can be learned), and when nothing is left to play ask for more.
+   */
+  private musicAutoCheck(st: MusicState) {
+    if (!st.auto) return;
+    const last = st.queue.at(-1);
+    if (last) {
+      const mem = this.musicAutoMemory();
+      const recent = [...new Set([...mem.recent, ...st.queue.map((t) => t.vid)])].slice(-MUSIC_AUTO_RECENT);
+      const seed = last.channel || mem.seed;
+      if (seed !== mem.seed || recent.length !== mem.recent.length)
+        this.setKv('musicauto', JSON.stringify({ seed, recent }));
+    }
+    // only somebody's own action counts (not a socket closing): the search is charged to them
+    if (!musicWantsMore(st) || this.musicAutoBusy || !this.musicBy) return;
+    this.musicAutoBusy = true;
+    const by = this.musicBy;
+    this.ctx.waitUntil(
+      this.musicRefill(by)
+        .catch((e) => console.error(JSON.stringify({ msg: 'music auto failed', error: String(e) })))
+        .finally(() => {
+          this.musicAutoBusy = false;
+        }),
+    );
+  }
+
+  /**
+   * Search YouTube for the channel of the latest song and queue the first few results nobody played lately. A search
+   * counts against the house's own share of the day (the directory counts it like a person's) and the site's.
+   */
+  private async musicRefill(by: string) {
+    const house = this.house();
+    const { seed, recent } = this.musicAutoMemory();
+    if (!house || !seed || !searchEnabled(this.env)) return;
+    const dir = directory(this.env);
+    if (!(await dir.enabled('musicSearch')) || !(await dir.musicAutoSearch(house.id, by))) return;
+    const found = await searchVideos(this.env, seed);
+    if (found === DOWN) return;
+    const st = this.music();
+    if (!musicWantsMore(st)) return;
+    const seen = new Set([...recent, ...st.queue.map((t) => t.vid)]);
+    const fresh = found.filter((v) => !seen.has(v.vid)).slice(0, MUSIC_AUTO_BATCH);
+    if (fresh.length === 0) return;
+    const at = Date.now();
+    const r = musicAddMany(
+      st,
+      fresh.map((v) => ({ ...v, uid: MUSIC_AUTO_UID, name: MUSIC_AUTO_NAME })),
+      this.musicCtx(at),
+    );
+    this.musicCommit(st, r.state, at);
   }
 
   /** The song clock runs: somebody listens and the house wants the music playing. */
@@ -5474,6 +5583,8 @@ export class SpaceDO extends DurableObject<Env> {
     if (gone?.listen) before.add(gone.uid);
     if ('on' in change) {
       const p = ws.deserializeAttachment() as Peer;
+      if (change.on && !p.listen) p.listenAt = now;
+      if (!change.on) delete p.listenAt;
       p.listen = change.on;
       ws.serializeAttachment(p);
     }
@@ -5487,6 +5598,15 @@ export class SpaceDO extends DurableObject<Env> {
 
   private musicMessage(ws: WebSocket, me: Peer, m: MusicMsg, now: number) {
     if (m.t === 'music.listen') return this.musicListeners(ws, now, { on: m.on });
+    this.musicBy = me.uid;
+    try {
+      this.musicDo(ws, me, m, now);
+    } finally {
+      this.musicBy = '';
+    }
+  }
+
+  private musicDo(ws: WebSocket, me: Peer, m: Exclude<MusicMsg, { t: 'music.listen' }>, now: number) {
     const st = this.music();
     const ctx = this.musicCtx(now);
     switch (m.t) {
@@ -5505,6 +5625,26 @@ export class SpaceDO extends DurableObject<Env> {
         this.count({ music: 1 });
         return this.markDay(me.uid, 'music', now);
       }
+      case 'music.addMany': {
+        const r = musicAddMany(
+          st,
+          m.songs.map((s) => ({
+            vid: s.vid,
+            title: s.title,
+            channel: s.channel,
+            uid: me.uid,
+            name: me.name,
+            ...(s.dur ? { dur: s.dur } : {}),
+          })),
+          ctx,
+        );
+        if (r.added === 0) return this.send(ws, { v: 1, t: 'error', code: 'music_full' });
+        this.musicCommit(st, r.state, now);
+        this.count({ music: r.added });
+        return this.markDay(me.uid, 'music', now);
+      }
+      case 'music.auto':
+        return this.musicCommit(st, musicAuto(st, m.on), now);
       case 'music.rm':
         return this.musicCommit(st, musicRemove(st, m.id, ctx), now);
       case 'music.move':
@@ -5527,8 +5667,10 @@ export class SpaceDO extends DurableObject<Env> {
       case 'music.repeat':
         return this.musicCommit(st, musicRepeat(st, m.on), now);
       case 'music.ended':
+        if (this.musicNewcomerReport(me, now)) return;
         return this.musicCommit(st, musicEnded(st, m.id, ctx), now);
       case 'music.bad': {
+        if (this.musicNewcomerReport(me, now)) return;
         const after = musicBad(st, m.id, ctx);
         return this.musicCommit(st, after, now, after === st ? undefined : m.id);
       }

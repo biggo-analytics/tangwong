@@ -1,5 +1,6 @@
 import type { ComponentProps } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
+import { useCoversMusic } from '../lib/cover';
 
 type Props = ComponentProps<'div'> & {
   at: { x: number; y: number };
@@ -8,6 +9,7 @@ type Props = ComponentProps<'div'> & {
 
 /** Anchor to a tap in screen coordinates, staying inside the map and clear of the toolbar. */
 export function MapCard({ at: { x, y }, beside, class: cls, ...props }: Props) {
+  useCoversMusic();
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const card = ref.current;

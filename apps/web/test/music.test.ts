@@ -312,17 +312,71 @@ describe('MusicPlayer: keeping the player in step with the house', () => {
     expect(yt.calls).toEqual(['seek 44', 'play']);
   });
 
-  it('switches songs when the house moves on, and pauses when the house drops me as a listener', async () => {
+  it('switches songs when the house moves on', async () => {
     const { yt, house } = await listening();
     yt.state = PLAYING;
     yt.calls = [];
     house.music.value = view({ cur: 2, pos: 0, at: NOW });
     expect(yt.calls).toEqual([`load ${VID_B} 0`]);
-    house.musicWho.value = [];
-    expect(yt.calls.at(-1)).toBe('pause');
+  });
+
+  it('keeps playing when the house forgets me for a moment (a new connection) and I am back', async () => {
+    const { yt, house } = await listening();
+    yt.state = PLAYING;
     yt.calls = [];
+    // my old connection is gone and the new one has not said "listen" yet
+    house.musicWho.value = [];
     vi.advanceTimersByTime(1000);
     expect(yt.calls).toEqual([]);
+    house.musicWho.value = ['me'];
+    expect(yt.calls).toEqual([]);
+  });
+
+  it('tells the house again that I listen after every kind of reconnect (wake, a saved look, a lost network)', async () => {
+    const { house, sent } = await listening();
+    for (const gap of ['connecting', 'retrying', 'closed'] as const) {
+      sent.length = 0;
+      house.status.value = gap;
+      house.musicWho.value = [];
+      expect(sent).toEqual([]);
+      house.status.value = 'open';
+      expect(sent).toEqual([{ t: 'music.listen', on: true }]);
+      house.musicWho.value = ['me'];
+    }
+  });
+
+  it('pauses when the queue is emptied', async () => {
+    const { yt, house } = await listening();
+    yt.state = PLAYING;
+    yt.calls = [];
+    house.music.value = view({ cur: null });
+    expect(yt.calls.at(-1)).toBe('pause');
+  });
+
+  it('plays the house music when I press play on the picture while the house is paused', async () => {
+    const { yt, house, sent } = await listening({ playing: false, pos: 5000, at: NOW });
+    yt.report(5);
+    vi.advanceTimersByTime(4000);
+    yt.calls = [];
+    sent.length = 0;
+    // a click on the picture itself: the player starts playing on its own
+    yt.report(PLAYING);
+    expect(sent).toEqual([{ t: 'music.play', on: true }]);
+    // until the house answers, the next tick does not pause it again
+    vi.advanceTimersByTime(1000);
+    expect(yt.calls).not.toContain('pause');
+    // the house answers: it plays on
+    house.music.value = view({ playing: true, pos: 5000, at: NOW + 4000 });
+    vi.advanceTimersByTime(1000);
+    expect(yt.calls).not.toContain('pause');
+  });
+
+  it('does not ask the house to play when the player starts by itself right after loading a song', async () => {
+    const { yt, house, sent } = await listening({ playing: false, pos: 5000, at: NOW });
+    sent.length = 0;
+    yt.report(PLAYING);
+    expect(sent).toEqual([]);
+    expect(house.music.value!.st.playing).toBe(false);
   });
 
   it('offers a video picked from the player suggestions and goes back to the house song', async () => {

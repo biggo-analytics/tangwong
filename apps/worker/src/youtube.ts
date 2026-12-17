@@ -1,4 +1,4 @@
-import { MUSIC_CHANNEL_MAX, MUSIC_TITLE_MAX, type MusicVideo, VIDEO_ID } from '@tangwong/protocol';
+import { MUSIC_CHANNEL_MAX, MUSIC_MAX_QUEUE, MUSIC_TITLE_MAX, type MusicVideo, VIDEO_ID } from '@tangwong/protocol';
 import { providerJson } from './upstream';
 
 /** What the house needs to queue a song. */
@@ -111,6 +111,107 @@ export async function searchVideos(env: Env, q: string): Promise<VideoInfo[] | t
       // no lengths
     }
     return out;
+  } catch {
+    return DOWN;
+  }
+}
+
+/** A playlist: the Data API gives its items 50 at a time, a page costs one quota unit. */
+const PLAYLIST_PAGE = 50;
+
+/**
+ * The songs of a playlist (the first `max`, in order), through the Data API key the house already uses for search, at
+ * about 1 quota unit a page (a search costs 100). Videos that are private, deleted or not allowed to play outside
+ * YouTube are left out. null: no such playlist, or it is private (and a "mix", which YouTube makes up per viewer, has no
+ * items to read). e2e: `PLfake<N>` is a playlist of N songs, anything starting `PLprivate` is not there.
+ */
+export async function playlistVideos(
+  env: Env,
+  list: string,
+  max = MUSIC_MAX_QUEUE,
+): Promise<{ videos: VideoInfo[]; total: number } | null | typeof DOWN> {
+  if (env.E2E_FAKE_YOUTUBE) {
+    if (list.startsWith('PLprivate')) return null;
+    const n = Math.min(300, Number(/(\d+)$/.exec(list)?.[1] ?? 3));
+    const all = Array.from({ length: n }, (_, i) => ({
+      vid: `fakePlay${String(i + 1).padStart(3, '0')}`,
+      title: `เพลงในรายการ ${i + 1}`,
+      channel: 'ช่องทดสอบ',
+      dur: 150 + i,
+    }));
+    return { videos: all.slice(0, max), total: n };
+  }
+  const key = env.YOUTUBE_API_KEY;
+  if (!key) return DOWN;
+  try {
+    const out: VideoInfo[] = [];
+    let total = 0;
+    let page = '';
+    // a playlist of 5,000 songs would need 100 pages: read only as many as the queue could take
+    for (let i = 0; i < Math.ceil(max / PLAYLIST_PAGE) + 1 && out.length < max; i++) {
+      const q = new URLSearchParams({
+        part: 'snippet',
+        maxResults: String(PLAYLIST_PAGE),
+        playlistId: list,
+        // only what is used: a page with every picture address would be over the size the provider reader accepts
+        fields:
+          'nextPageToken,pageInfo/totalResults,items/snippet(title,channelTitle,videoOwnerChannelTitle,resourceId/videoId)',
+        key,
+      });
+      if (page) q.set('pageToken', page);
+      const r = await getJson(`https://www.googleapis.com/youtube/v3/playlistItems?${q}`);
+      if (r.status === 404 || r.status === 403) return null;
+      const data = r.data as {
+        items?: { snippet?: Record<string, unknown> }[];
+        nextPageToken?: string;
+        pageInfo?: { totalResults?: number };
+      } | null;
+      if (r.status !== 200 || !data || !Array.isArray(data.items)) return DOWN;
+      total = data.pageInfo?.totalResults ?? total;
+      for (const it of data.items) {
+        const sn = it?.snippet;
+        const res = sn?.resourceId as { videoId?: unknown } | undefined;
+        const vid = res?.videoId;
+        const title = clean(sn?.title, MUSIC_TITLE_MAX);
+        // a deleted or private video keeps its place in the list with a stand-in title
+        if (typeof vid !== 'string' || !VIDEO_ID.test(vid) || !title || /^(Private|Deleted) video$/.test(title))
+          continue;
+        if (out.length < max)
+          out.push({ vid, title, channel: clean(sn?.videoOwnerChannelTitle ?? sn?.channelTitle, MUSIC_CHANNEL_MAX) });
+      }
+      page = data.nextPageToken ?? '';
+      if (!page) break;
+    }
+    if (out.length === 0) return { videos: out, total };
+    // lengths, and who may not be played outside YouTube: one call for 50 songs. Failing leaves the list as it is.
+    const kept: VideoInfo[] = [];
+    try {
+      for (let i = 0; i < out.length; i += PLAYLIST_PAGE) {
+        const chunk = out.slice(i, i + PLAYLIST_PAGE);
+        const det = new URLSearchParams({ part: 'contentDetails,status', id: chunk.map((o) => o.vid).join(','), key });
+        const r = await getJson(`https://www.googleapis.com/youtube/v3/videos?${det}`);
+        const items = (
+          r.data as {
+            items?: { id?: string; contentDetails?: { duration?: string }; status?: { embeddable?: boolean } }[];
+          } | null
+        )?.items;
+        if (r.status !== 200 || !Array.isArray(items)) {
+          kept.push(...chunk);
+          continue;
+        }
+        const info = new Map(items.map((d) => [d.id, d]));
+        for (const o of chunk) {
+          const d = info.get(o.vid);
+          // not in the answer: private or gone. Present but not embeddable: it could not play here.
+          if (!d || d.status?.embeddable === false) continue;
+          const secs = typeof d.contentDetails?.duration === 'string' ? isoSeconds(d.contentDetails.duration) : 0;
+          kept.push(Number.isSafeInteger(secs) && secs > 0 ? { ...o, dur: secs } : o);
+        }
+      }
+    } catch {
+      return { videos: out, total };
+    }
+    return { videos: kept, total };
   } catch {
     return DOWN;
   }

@@ -3,6 +3,8 @@ import type { MusicState, SpaceServerMsg } from '@tangwong/protocol';
 import { describe, expect, it } from 'vitest';
 import {
   type DirectoryDO,
+  MUSIC_PLAYLIST_UNITS,
+  MUSIC_PLAYLISTS_PER_UID,
   MUSIC_SEARCH_UNITS,
   MUSIC_SEARCHES_PER_IP,
   MUSIC_SEARCHES_PER_UID,
@@ -106,6 +108,46 @@ describe('the daily YouTube search quota (one count for the whole site)', () => 
     await runInDurableObject(dir(), (_o: DirectoryDO, state) => {
       const days = state.storage.sql.exec<{ day: string }>('SELECT DISTINCT day FROM music_quota').toArray();
       expect(days.map((d) => d.day)).toEqual(['2026-12-03']);
+    });
+  });
+
+  it('counts a playlist read in the site day and gives each person a share of them, apart from searches', async () => {
+    await reset();
+    for (let i = 0; i < MUSIC_PLAYLISTS_PER_UID; i++) expect(await dir().musicPlaylist('u-a', DAY1)).toBe(true);
+    expect(await dir().musicPlaylist('u-a', DAY1)).toBe(false);
+    expect(await dir().musicPlaylist('u-b', DAY1)).toBe(true);
+    // searches are a share of their own
+    expect(await dir().musicSearch('u-a', '10.0.0.1', DAY1)).toBe(true);
+    await runInDurableObject(dir(), (_o: DirectoryDO, state) => {
+      const units = state.storage.sql.exec<{ n: number }>("SELECT n FROM music_quota WHERE k = 'units'").one().n;
+      expect(units).toBe((MUSIC_PLAYLISTS_PER_UID + 1) * MUSIC_PLAYLIST_UNITS + MUSIC_SEARCH_UNITS);
+    });
+    // the site's day: nobody reads one once there is no room, and the refusal is not counted
+    await runInDurableObject(dir(), (_o: DirectoryDO, state) => {
+      state.storage.sql.exec(
+        "UPDATE music_quota SET n = ? WHERE k = 'units'",
+        MUSIC_UNITS_PER_DAY - MUSIC_PLAYLIST_UNITS + 1,
+      );
+    });
+    expect(await dir().musicPlaylist('u-c', DAY1)).toBe(false);
+    expect(await dir().musicPlaylist('u-c', DAY2)).toBe(true);
+  });
+
+  it('counts a search the house makes by itself in the site, the house and the person, the units once', async () => {
+    await reset();
+    for (let i = 0; i < MUSIC_SEARCHES_PER_UID; i++)
+      expect(await dir().musicAutoSearch('h1', `u-${i}`, DAY1)).toBe(true);
+    // the house's day is used up, whoever acts
+    expect(await dir().musicAutoSearch('h1', 'u-new', DAY1)).toBe(false);
+    // the person's own day is used up (shared with their searches), in any house
+    for (let i = 0; i < MUSIC_SEARCHES_PER_UID; i++)
+      expect(await dir().musicAutoSearch(`h-${i}`, 'u-busy', DAY1)).toBe(true);
+    expect(await dir().musicAutoSearch('h-fresh', 'u-busy', DAY1)).toBe(false);
+    expect(await dir().musicSearch('u-busy', '10.0.0.1', DAY1)).toBe(false);
+    expect(await dir().musicAutoSearch('h-fresh', 'u-other', DAY1)).toBe(true);
+    await runInDurableObject(dir(), (_o: DirectoryDO, state) => {
+      const units = state.storage.sql.exec<{ n: number }>("SELECT n FROM music_quota WHERE k = 'units'").one().n;
+      expect(units).toBe((MUSIC_SEARCHES_PER_UID * 2 + 1) * MUSIC_SEARCH_UNITS);
     });
   });
 
