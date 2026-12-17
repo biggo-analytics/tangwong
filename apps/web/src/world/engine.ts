@@ -5740,7 +5740,6 @@ export class World {
     g.textBaseline = 'middle';
     // name tags, or live tiles for people in earshot (Gather-style)
     const near = new Set(this.nearby.value);
-    const remote = this.c.mesh.remote.value;
     const tagFont = `600 ${Math.round(11.5 * d)}px Anuphan, "Noto Sans Thai", sans-serif`;
     const talking = this.c.mesh.speaking.value;
     const people: {
@@ -5772,7 +5771,8 @@ export class World {
       e: me,
       you: true,
       tile: near.size > 0,
-      cam: this.c.media.camStream.value,
+      // cameras are in the floating camera box (Call.tsx), not over heads
+      cam: null,
       mic: this.c.media.mic.value,
       talk: near.size > 0 && this.c.media.mic.value && this.c.media.loud.value,
       status: this.c.status(),
@@ -5789,7 +5789,7 @@ export class World {
         e,
         you: false,
         tile: near.has(e.sid),
-        cam: e.cam ? (remote.get(e.sid)?.cam ?? null) : null,
+        cam: null,
         mic: e.mic,
         talk: talking.has(e.sid),
         status: e.status,

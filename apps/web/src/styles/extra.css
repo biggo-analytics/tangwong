@@ -7604,3 +7604,13 @@ body.pen-page .dock {
     font-size: 12px;
   }
 }
+/* only my own camera while nobody is near: the same box, with a note that only I see it */
+.pip.camstage .solo-note {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #dfe3ff;
+  font-size: 10px;
+  white-space: nowrap;
+}

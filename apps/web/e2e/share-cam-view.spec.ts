@@ -42,8 +42,8 @@ test('a friend with the camera on gets a floating camera box that goes full scre
   await expect
     .poll(async () => video.evaluate((v: HTMLVideoElement) => v.videoWidth), { timeout: 25_000 })
     .toBeGreaterThan(0);
-  // A does not get a box for their own camera
-  await expect(a.getByRole('region', { name: /^กล้อง/ })).toHaveCount(0);
+  // A's own camera is in A's box too (the only one shown, so it says that only A sees it)
+  await expect(a.getByRole('region', { name: 'กล้องของคุณ' })).toContainText('มีแต่คุณเห็น');
 
   // full screen and back
   await box.getByRole('button', { name: 'เต็มจอ', exact: true }).click();
