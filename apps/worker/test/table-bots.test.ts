@@ -156,3 +156,31 @@ describe('bots per table (issue #10)', () => {
     }
   });
 });
+
+describe('the "playing …" tag over a head', () => {
+  it('goes away at once when a seated person closes the table mid-round, and comes back when they return', async () => {
+    const { guest, mod, id } = await house();
+    const lobby = await connect<SpaceServerMsg>(`/api/houses/${id}/ws`, guest.cookie);
+    await lobby.next('welcome');
+    const t = await sitAt(id, guest.cookie, guest.uid);
+    const friend = await sitAt(id, mod.cookie, mod.uid, 1);
+    t.send({ t: 'start' });
+    await viewWhere(t, (v) => v.round === 1);
+    const mine = (m: { tables: TableSummary[] }) =>
+      m.tables.find((x) => x.table === 'pok-1')?.players.find((p) => p.uid === guest.uid);
+    await lobby.next('tables', (m) => mine(m) !== undefined && mine(m)?.away === undefined);
+
+    // closing the screen mid-round keeps the seat but tells the house they are away
+    t.ws.close();
+    await lobby.next('tables', (m) => mine(m)?.away === true);
+
+    // coming back clears it
+    const back = await connect<M>(`/api/houses/${id}/tables/pok-1/ws`, guest.cookie);
+    await back.next('welcome');
+    await lobby.next('tables', (m) => mine(m) !== undefined && mine(m)?.away === undefined);
+    // the friend never left, so they were never marked
+    expect(friend.msgs.length).toBeGreaterThan(0);
+    back.ws.close();
+    friend.ws.close();
+  });
+});
