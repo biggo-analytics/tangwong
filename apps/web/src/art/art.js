@@ -228,7 +228,8 @@ function setPersonLz(pid,urls){
     if(LZ[pid]){delete LZ[pid];lzClear(pid)}
     return;
   }
-  if(key===(LZ[pid]?.key??'')){delete LZP[pid];return}
+  // same look already shown: nothing to do (a still-loading placeholder keeps its pending load)
+  if(key===(LZ[pid]?.key??'')){if(LZ[pid].sheet)delete LZP[pid];return}
   if(LZP[pid]===key)return;
   LZP[pid]=key;
   const st={key,urls,sheet:null,full:null,fullP:null};
