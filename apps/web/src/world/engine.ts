@@ -102,6 +102,8 @@ import { DOOR_SHEET, DoorArt, type SideInfo } from './door-art';
 import { FrameBudget } from './frame-budget';
 import { capWanted, hearsByPlace, throwIsMine, voiceGain } from './hearing';
 import { loadRooms, type PlotArt, paintOpening, paintPlots } from './layout';
+import { canWalk, drawLevel, isLevel, type Level, levelAction, levelBounds, levelZone } from './levels';
+import { dogAt, drawHouseDog, openAppliance } from './life-scene';
 import { ensurePerson, pidOf } from './people';
 import { pickPiece } from './pick';
 import { drawPosed } from './pose-draw';
@@ -349,6 +351,7 @@ interface Ctx {
   onSpot?: (spot: string) => boolean;
   onPerson: (sid: number, at: { x: number; y: number }) => void;
   /** Someone clicked the "playing …" tag over a player's head: open that table to watch or join. */
+  onActivity?: (tab: string, uid?: string) => void;
   onGameTag?: (table: string) => void;
   /** Escape (or the เลิกวาง button) stopped placing. */
   onPlaceCancel?: () => void;
@@ -590,6 +593,7 @@ export class World {
   /** One simulation and one socket. The active presentation alone owns drawing and pointer input. */
   setDisplay(display: 'map' | 'simple' | 'office') {
     if (display === this.display) return;
+    if (display !== 'map' && this.level) this.visitLevel(null);
     this.display = display;
     this.keys.clear();
     this.setStick(0, 0);
@@ -604,6 +608,36 @@ export class World {
       this.loadDecorArt();
     }
     this.resumeMap();
+  }
+
+  private level: Level | null = null;
+  private activityHits: { tab: string; uid?: string; x: number; y: number; w: number; h: number }[] = [];
+  private visiblePeer(zone: string) {
+    return (isLevel(zone) ? zone : null) === this.level;
+  }
+
+  /** The map shares positions and proximity with the house. Floor changes also invalidate hit tests. */
+  visitLevel(level: Level | null) {
+    if (level === this.level) return;
+    this.level = level;
+    this.activityHits = [];
+    this.plateBoxes = [];
+    this.gameTagBoxes = [];
+    this.target = null;
+    this.pose.value = '';
+    this.keys.clear();
+    this.self.sit = false;
+    this.self.moving = false;
+    this.first = true;
+    if (level) {
+      Object.assign(this.self, { x: 94 + (this.c.house.sid.value % 6) * 14, y: 104, dir: 'down' });
+      this.zone.value = levelZone(level);
+    } else {
+      if (!this.goToZone('under')) Object.assign(this.self, A.MAP.spawn);
+      this.zone.value = this.zoneAt(this.self.x, this.self.y);
+    }
+    this.sync(performance.now(), true);
+    this.lastVoice = Number.NEGATIVE_INFINITY;
   }
 
   readonly zone = signal<A.Zone>(A.UNDER);
@@ -1098,6 +1132,9 @@ export class World {
       this.plates,
       this.zone.value,
       house.desks.value,
+      house.life?.value,
+      house.office?.value,
+      house.social?.value,
       house.groups.value,
       house.meet.value,
       house.meets.value,
@@ -1275,6 +1312,7 @@ export class World {
    * False when we may not go in (the whisper room locked by someone else) or nowhere is free.
    */
   goToZone(id: string): boolean {
+    if (this.level) this.visitLevel(null);
     const r: A.Rect | undefined =
       A.ZONES.find((z) => z.id === id)?.r ??
       this.geoZones.get(id)?.r ??
@@ -1815,6 +1853,14 @@ export class World {
   /** Both cameras pick on the same floor, so locks, desk actions and collision checks agree. */
   activateAt(wx: number, wy: number, e: PointerEvent, picked?: number | null) {
     if (this.c.blocked?.()) return;
+    if (this.level) {
+      this.cv.focus();
+      const action = levelAction(this.level, wx, wy);
+      if (action === 'levels' || action === 'garden') this.c.onActivity?.(action);
+      else if (action) this.visitLevel(action === 'ground' ? null : action);
+      else if (canWalk(this.level, wx, wy)) this.target = { x: wx, y: wy };
+      return;
+    }
     for (const s of [...A.SPOTS, ...(this.decorating ? [] : this.meetSpots)]) {
       const [x, y, w, h] = s.r;
       if (wx >= x && wx < x + w && wy >= y && wy < y + h && this.c.onSpot?.(s.id)) return;
@@ -1842,6 +1888,7 @@ export class World {
       this.c.house.send({ t: 'decor.set', id: piece.id, on: !piece.on });
       return;
     }
+    if (pd && openAppliance(this.c.house, pd.id)) return;
     // an office chair, or the desk by it, is a desk: a card to sit and work there (the house decides who may)
     const chair = piece && this.deskChairOf(piece);
     if (chair && this.c.onDesk) {
@@ -1987,6 +2034,11 @@ export class World {
       {
         const px = (e.clientX - r.left) * this.dpr;
         const py = (e.clientY - r.top) * this.dpr;
+        const activity = this.activityHits.find((b) => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h);
+        if (activity) {
+          this.c.onActivity?.(activity.tab, activity.uid);
+          return;
+        }
         const hit = this.gameTagBoxes.find((b) => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h);
         if (hit && this.c.onGameTag) {
           this.c.onGameTag(hit.table);
@@ -1994,7 +2046,7 @@ export class World {
         }
       }
       for (const p of this.c.house.ents.values()) {
-        if (Math.abs(p.x - wx) < 9 && wy > p.y - 24 && wy < p.y + 3) {
+        if (this.visiblePeer(p.zone) && Math.abs(p.x - wx) < 9 && wy > p.y - 24 && wy < p.y + 3) {
           this.c.onPerson(p.sid, { x: e.clientX, y: e.clientY });
           return;
         }
@@ -2523,7 +2575,7 @@ export class World {
     this.markMeetSpots();
     this.paintLayout();
     this.markLayout();
-    this.unstick();
+    if (!this.level) this.unstick();
     if (this.awaiting) {
       this.awaiting = false;
       this.setGhost(null);
@@ -4673,6 +4725,10 @@ export class World {
   private tryMove(dx: number, dy: number) {
     const nx = this.self.x + dx;
     const ny = this.self.y + dy;
+    if (this.level) {
+      if (canWalk(this.level, nx, ny)) Object.assign(this.self, { x: nx, y: ny });
+      return;
+    }
     if (!this.hits(nx, ny) || this.hits(this.self.x, this.self.y)) {
       this.self.x = nx;
       this.self.y = ny;
@@ -4693,6 +4749,7 @@ export class World {
   }
 
   private zoneAt(x: number, y: number): A.Zone {
+    if (this.level) return this.zone.value;
     for (const z of A.ZONES) {
       const r = z.r;
       if (x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3]) return z;
@@ -4815,7 +4872,7 @@ export class World {
       const yBefore = me.y;
       this.tryMove(0, vy * sp);
       // blocked going straight up or down beside an open doorway I may use: slide toward its centre (nowhere else)
-      if (vx === 0 && vy !== 0 && Math.abs(me.y - yBefore) < 0.001) {
+      if (!this.level && vx === 0 && vy !== 0 && Math.abs(me.y - yBefore) < 0.001) {
         const nx = nudgeX(this.doors, me.x, me.y, vy < 0 ? -1 : 1, sp, (d) =>
           doorRooms(d).every((r) => this.mayUse(r, { x: me.x, y: me.y, uid: this.c.me.uid })),
         );
@@ -4867,9 +4924,9 @@ export class World {
         a.uid = uid;
         n++;
       };
-      put(me.x, me.y, this.c.me.uid);
+      if (!this.level) put(me.x, me.y, this.c.me.uid);
       // others by where they last said they stood, so every client reads the same positions (the glide is only for looks)
-      for (const e of this.c.house.ents.values()) put(e.tx, e.ty, e.uid);
+      for (const e of this.c.house.ents.values()) if (!isLevel(e.zone)) put(e.tx, e.ty, e.uid);
       people.length = n;
       stepDoors(this.doors, people, ms, this.doorRules);
       // test hook: every door's frame (written when a door reaches another frame, not on every step)
@@ -4908,9 +4965,9 @@ export class World {
     if (this.meetBump.value && Math.hypot(me.x - this.bumpAt.x, me.y - this.bumpAt.y) > 48) this.meetBump.value = null;
     const beside = ({ r: [x, y, w, h] }: { r: A.Rect }) =>
       me.x > x - 6 && me.x < x + w + 6 && me.y > y && me.y < y + h + 34;
-    const spot = A.SPOTS.find(beside) ?? this.meetSpots.find(beside);
+    const spot = this.level ? undefined : (A.SPOTS.find(beside) ?? this.meetSpots.find(beside));
     if ((spot?.id ?? null) !== this.nearSpot.value) this.nearSpot.value = spot?.id ?? null;
-    this.checkNearSet(me);
+    if (!this.level) this.checkNearSet(me);
     this.sync(now, false);
     if (now - this.lastVoice > 400) {
       this.lastVoice = now;
@@ -4984,7 +5041,9 @@ export class World {
     // Every browser works it out from the same positions, so both sides agree who the pair is.
     const all = [
       { sid: 0, x: me.x, y: me.y },
-      ...[...this.c.house.ents.values()].map((e) => ({ sid: e.sid, x: e.x, y: e.y })),
+      ...[...this.c.house.ents.values()]
+        .filter((e) => this.visiblePeer(e.zone))
+        .map((e) => ({ sid: e.sid, x: e.x, y: e.y })),
     ];
     const nearestTo = (p: { sid: number; x: number; y: number }) => {
       let best: number | null = null;
@@ -5146,6 +5205,7 @@ export class World {
       x1: this.geo.bounds.x1 + m,
       y1: this.geo.bounds.y1 + m,
     };
+    if (this.level) Object.assign(bd, levelBounds);
     // a plan's ghost lies beyond the land: the camera may reach all of it
     const pg = this.buildMode && this.ghost.value?.tool === 'plan' ? this.ghost.value.rect : null;
     if (pg) {
@@ -5193,15 +5253,23 @@ export class World {
     g.fillStyle = this.plots.length ? A.finish.outside : A.finish.grass.base;
     g.fillRect(0, 0, cw, ch);
     g.setTransform(S, 0, 0, S, -ox, -oy);
-    g.drawImage(A.STATIC, 0, 0);
-    for (const p of this.plots) {
-      // only plots in view
-      if (p.x + p.cv.width < this.camX || p.x > this.camX + vw || p.y + p.cv.height < this.camY || p.y > this.camY + vh)
-        continue;
-      g.drawImage(p.cv, p.x, p.y);
+    if (this.level) drawLevel(g, this.level, house.life.value, night);
+    else {
+      g.drawImage(A.STATIC, 0, 0);
+      for (const p of this.plots) {
+        // only plots in view
+        if (
+          p.x + p.cv.width < this.camX ||
+          p.x > this.camX + vw ||
+          p.y + p.cv.height < this.camY ||
+          p.y > this.camY + vh
+        )
+          continue;
+        g.drawImage(p.cv, p.x, p.y);
+      }
     }
     this.markView(ox, oy);
-    const img = this.decorImg;
+    const img = this.level ? null : this.decorImg;
     const moving = this.drag?.id ?? this.sizing?.id ?? this.carriedHidden(now);
     // what is in view (map px), with room around it for tall pieces, name tags and bubbles: the rest is not drawn
     const vx0 = this.camX - CULL_MARGIN;
@@ -5219,9 +5287,9 @@ export class World {
         if (q.d.kind === 'floor' && seen(q)) drawDecor(g, img, q.d, p.x, p.y, p.turn, p.flip, p.w, p.h);
       }
     }
-    this.doorArt.drawLayer(g, this.doors, this.plots, this.decorImg);
+    if (!this.level) this.doorArt.drawLayer(g, this.doors, this.plots, this.decorImg);
     const meetLocked = !!house.meet.value?.locked;
-    if (meetLocked) drawMeetDoor(g);
+    if (!this.level && meetLocked) drawMeetDoor(g);
     this.hook('meetlock', meetLocked ? '1' : '0');
     // test hook: the built meeting rooms that are locked now (their zones, comma apart)
     let lockedRooms = '';
@@ -5252,7 +5320,7 @@ export class World {
     for (let i = 0; kept && i < props.length; i++)
       kept = this.propItems[i]!.prop === props[i] && this.propItems[i]!.y === props[i]!.y;
     if (!kept) this.propItems = props.map((p) => ({ y: p.y, o: p.y, prop: p }));
-    const list: DrawItem[] = this.propItems.slice();
+    const list: DrawItem[] = this.level ? [] : this.propItems.slice();
     if (img) {
       // the placed pieces in view: the index holds each one's entry, except a set whose table's board is live
       for (const q of ix.pieces) {
@@ -5271,7 +5339,8 @@ export class World {
     // (the test hook below counts everyone, drawn or not)
     const who: DrawItem[] = [{ y: me.y, o: this.seatKey(me) ?? me.y, pid: myPid, e: me }];
     for (const e of house.ents.values())
-      who.push({ y: e.y, o: this.seatKey(e) ?? e.y, pid: ensurePerson(e.uid, e.name, e.look), e });
+      if (this.visiblePeer(e.zone))
+        who.push({ y: e.y, o: this.seatKey(e) ?? e.y, pid: ensurePerson(e.uid, e.name, e.look), e });
     this.markLz(who);
     for (const it of who) {
       const e = it.e!;
@@ -5281,7 +5350,15 @@ export class World {
       else
         this.poseTracker.see(e, e === me ? this.pose.value : ((e as { pose?: '' | Pose }).pose ?? ''), now, !e.moving);
     }
-    list.push({ y: 222, o: 222, pid: 'dog' });
+    const dog = dogAt(house, this.c.me.uid, me, now);
+    const lead = house.life?.value.dog.walk;
+    const dogZone =
+      lead && lead.until > house.serverNow()
+        ? lead.uid === house.uid
+          ? this.zone.value.id
+          : house.roster.value.find((p) => p.uid === lead.uid)?.zone
+        : undefined;
+    if (this.visiblePeer(dogZone ?? 'yard')) list.push({ y: dog.y, o: dog.y, pid: 'dog' });
     list.sort((a, b) => a.o - b.o);
     const marks = this.c.marks?.() ?? null;
     const speakerPid = marks?.speaker ? (marks.speaker === this.c.me.uid ? myPid : pidOf(marks.speaker)) : null;
@@ -5308,8 +5385,7 @@ export class World {
         continue;
       }
       if (it.pid === 'dog') {
-        if (113 + 22 >= vx0 && 113 <= vx1 && 221 >= vy0 && 209 <= vy1)
-          g.drawImage(A.DOG[Math.floor(now / 900) % 2]!, 113, 209);
+        drawHouseDog(g, dog, now);
         continue;
       }
       const e = it.e!;
@@ -5379,7 +5455,8 @@ export class World {
       g.drawImage(spr, x - 9, y - (spr.height - (e.sit ? 6 : 2)));
     }
     // the wall above a doorway goes back over anyone standing in it
-    if (this.doors.length) this.doorArt.drawOverlay(g, this.doors, this.plots, [me, ...house.ents.values()]);
+    if (!this.level && this.doors.length)
+      this.doorArt.drawOverlay(g, this.doors, this.plots, [me, ...house.ents.values()]);
     // the reach of my voice: a yellow line (3 px, whatever the zoom) round a floor a little lighter than the rest, whose
     // yellow fades from 14% in the middle to 4% at the edge. It is drawn over the walls, furniture and people (so nothing
     // hides it), under the night, the name tags and the screen's own parts.
@@ -5405,7 +5482,7 @@ export class World {
       );
     } else this.hook('voiceRing', '');
     // a lit lamp glows (the night pass adds its light on top)
-    if (this.lamps.length) {
+    if (!this.level && this.lamps.length) {
       g.globalCompositeOperation = 'lighter';
       for (const L of this.lamps) {
         const gr = g.createRadialGradient(L.x, L.y, 0, L.x, L.y, L.r * 0.7);
@@ -5441,164 +5518,169 @@ export class World {
     if (this.buildMode) this.drawBuildTools(g);
     g.setTransform(1, 0, 0, 1, 0, 0);
 
-    if (night) this.nightPass(g, now);
+    if (night && !this.level) this.nightPass(g, now);
     else if (this.ncv.width > 1 || this.ncv.height > 1) resizeCanvas(this.ncv, { width: 1, height: 1 });
 
     // labels, names and tiles grow with the zoom (and shrink a little zoomed out) so they stay readable
     d = dpr * clamp(this.zoomLevel.value / 2.5, 0.85, 1.7);
 
-    // area labels
-    g.textBaseline = 'middle';
-    g.font = `600 ${Math.round(11 * d)}px Anuphan, "Noto Sans Thai", sans-serif`;
-    const meetLabel = A.LABELS.find((l) => l[2] === 'ห้องประชุม');
-    const builtIn = A.LABELS.length;
-    for (let li = 0; li < builtIn + this.roomLabels.length; li++) {
-      const label = li < builtIn ? A.LABELS[li]! : this.roomLabels[li - builtIn]!;
-      const [lx, ly, txt] = label;
-      // the locked meeting room: a red lock before its name
-      const mz = this.meetLabels.get(label);
-      const ic = (label === meetLabel ? meetLocked : !!mz && !!house.meets.value[mz]?.locked) ? 12 * d : 0;
-      const sx = Math.round(lx * S - ox);
-      const sy = Math.round(ly * S - oy);
-      const w = g.measureText(txt).width + 16 * d + (ic ? ic + 4 * d : 0);
-      const h = 20 * d;
-      if (sx > cw || sy > ch || sx + w < 0 || sy + h < 0) continue;
-      rrect(g, sx, sy - h, w, h, 7 * d, 'rgba(255,255,255,.88)');
-      if (ic) {
+    this.activityHits = [];
+    if (!this.level) {
+      // area labels
+      g.textBaseline = 'middle';
+      g.font = `600 ${Math.round(11 * d)}px Anuphan, "Noto Sans Thai", sans-serif`;
+      const meetLabel = A.LABELS.find((l) => l[2] === 'ห้องประชุม');
+      const builtIn = A.LABELS.length;
+      for (let li = 0; li < builtIn + this.roomLabels.length; li++) {
+        const label = li < builtIn ? A.LABELS[li]! : this.roomLabels[li - builtIn]!;
+        const [lx, ly, txt] = label;
+        // the locked meeting room: a red lock before its name
+        const mz = this.meetLabels.get(label);
+        const ic = (label === meetLabel ? meetLocked : !!mz && !!house.meets.value[mz]?.locked) ? 12 * d : 0;
+        const sx = Math.round(lx * S - ox);
+        const sy = Math.round(ly * S - oy);
+        const w = g.measureText(txt).width + 16 * d + (ic ? ic + 4 * d : 0);
+        const h = 20 * d;
+        if (sx > cw || sy > ch || sx + w < 0 || sy + h < 0) continue;
+        rrect(g, sx, sy - h, w, h, 7 * d, 'rgba(255,255,255,.88)');
+        if (ic) {
+          g.save();
+          g.translate(sx + 7 * d, sy - h / 2 - ic / 2);
+          g.scale(ic / 24, ic / 24);
+          g.strokeStyle = '#d64541';
+          g.lineWidth = 2.4;
+          g.lineCap = 'round';
+          g.lineJoin = 'round';
+          for (const path of plateIcon('lock')) g.stroke(path);
+          g.restore();
+        }
+        g.fillStyle = '#3A3F5C';
+        g.fillText(txt, sx + 8 * d + (ic ? ic + 4 * d : 0), sy - h / 2 + 0.5);
+      }
+
+      // the small tag over each board-game set that has people at its table
+      for (const { p, d: dd } of ix.sets) {
+        const txt = setTag(this.setTables.get(p.table!));
+        if (!txt) continue;
+        const w = g.measureText(txt).width + 16 * d;
+        const h = 20 * d;
+        const sx = Math.round((p.x + dd.w / 2) * S - ox - w / 2);
+        // a set that says how far its sitters' heads reach (the spy set) has the tag float just above them
+        // (with people close together each wears a video-size tile over the head, so the tag clears those too)
+        const crowd = (this.setTables.get(p.table!)?.players.length ?? 0) > 1;
+        const gap = dd.tagUp ? dd.tagUp * S + (crowd ? 68 : 28) * d : 22 * d;
+        const sy = Math.round((p.y - dd.h) * S - oy - gap);
+        if (sx > cw || sy > ch || sx + w < 0 || sy < 0) continue;
+        rrect(g, sx, sy - h, w, h, 7 * d, 'rgba(255,255,255,.92)');
+        g.fillStyle = '#3A3F5C';
+        g.fillText(txt, sx + 8 * d, sy - h / 2 + 0.5);
+      }
+
+      // plates over the doors of private rooms: a key for a vacant room, an open or a closed lock for an owned one
+      g.font = `600 ${Math.round(12.5 * d)}px Anuphan, "Noto Sans Thai", sans-serif`;
+      this.plateBoxes = [];
+      for (const p of this.plates) {
+        const ic = 14 * d;
+        const tw = g.measureText(p.text).width;
+        const w = 9 * d + ic + 6 * d + tw + 11 * d;
+        const h = 24 * d;
+        const sx = Math.round(p.x * S - ox - (p.wall ? 0 : w / 2));
+        const sy = Math.round(p.y * S - oy - (p.wall ? h / 2 : h));
+        if (sx > cw || sy > ch || sx + w < 0 || sy + h < 0) continue;
+        this.plateBoxes.push({ room: p.room, x: sx, y: sy, w, h });
+        const vacant = p.state === 'vacant';
         g.save();
-        g.translate(sx + 7 * d, sy - h / 2 - ic / 2);
+        if (!vacant) {
+          g.shadowColor = 'rgba(0,0,0,.38)';
+          g.shadowBlur = 5 * d;
+          g.shadowOffsetY = 1 * d;
+        }
+        rrect(g, sx, sy, w, h, h / 2, vacant ? 'rgba(255,255,255,.9)' : '#fff');
+        g.restore();
+        if (vacant) {
+          g.save();
+          g.strokeStyle = '#2f9e5b';
+          g.lineWidth = 1.5 * d;
+          g.setLineDash([4 * d, 3 * d]);
+          g.beginPath();
+          g.roundRect(sx + 0.75 * d, sy + 0.75 * d, w - 1.5 * d, h - 1.5 * d, h / 2);
+          g.stroke();
+          g.restore();
+        } else if (p.mine) {
+          g.save();
+          g.strokeStyle = '#4a4fe0';
+          g.lineWidth = 2 * d;
+          g.beginPath();
+          g.roundRect(sx, sy, w, h, h / 2);
+          g.stroke();
+          g.restore();
+        }
+        const color = p.state === 'locked' ? '#d64541' : '#2f9e5b';
+        g.save();
+        g.translate(sx + 9 * d, sy + (h - ic) / 2);
         g.scale(ic / 24, ic / 24);
-        g.strokeStyle = '#d64541';
-        g.lineWidth = 2.4;
+        g.strokeStyle = color;
+        g.lineWidth = 2;
         g.lineCap = 'round';
         g.lineJoin = 'round';
-        for (const path of plateIcon('lock')) g.stroke(path);
+        for (const path of plateIcon(vacant ? 'key' : p.state === 'locked' ? 'lock' : 'unlock')) g.stroke(path);
         g.restore();
+        g.fillStyle = vacant ? '#1d6b3e' : '#252a47';
+        g.fillText(p.text, sx + 9 * d + ic + 6 * d, sy + h / 2 + 0.5);
       }
-      g.fillStyle = '#3A3F5C';
-      g.fillText(txt, sx + 8 * d + (ic ? ic + 4 * d : 0), sy - h / 2 + 0.5);
-    }
 
-    // the small tag over each board-game set that has people at its table
-    for (const { p, d: dd } of ix.sets) {
-      const txt = setTag(this.setTables.get(p.table!));
-      if (!txt) continue;
-      const w = g.measureText(txt).width + 16 * d;
-      const h = 20 * d;
-      const sx = Math.round((p.x + dd.w / 2) * S - ox - w / 2);
-      // a set that says how far its sitters' heads reach (the spy set) has the tag float just above them
-      // (with people close together each wears a video-size tile over the head, so the tag clears those too)
-      const crowd = (this.setTables.get(p.table!)?.players.length ?? 0) > 1;
-      const gap = dd.tagUp ? dd.tagUp * S + (crowd ? 68 : 28) * d : 22 * d;
-      const sy = Math.round((p.y - dd.h) * S - oy - gap);
-      if (sx > cw || sy > ch || sx + w < 0 || sy < 0) continue;
-      rrect(g, sx, sy - h, w, h, 7 * d, 'rgba(255,255,255,.92)');
-      g.fillStyle = '#3A3F5C';
-      g.fillText(txt, sx + 8 * d, sy - h / 2 + 0.5);
-    }
-
-    // plates over the doors of private rooms: a key for a vacant room, an open or a closed lock for an owned one
-    g.font = `600 ${Math.round(12.5 * d)}px Anuphan, "Noto Sans Thai", sans-serif`;
-    this.plateBoxes = [];
-    for (const p of this.plates) {
-      const ic = 14 * d;
-      const tw = g.measureText(p.text).width;
-      const w = 9 * d + ic + 6 * d + tw + 11 * d;
-      const h = 24 * d;
-      const sx = Math.round(p.x * S - ox - (p.wall ? 0 : w / 2));
-      const sy = Math.round(p.y * S - oy - (p.wall ? h / 2 : h));
-      if (sx > cw || sy > ch || sx + w < 0 || sy + h < 0) continue;
-      this.plateBoxes.push({ room: p.room, x: sx, y: sy, w, h });
-      const vacant = p.state === 'vacant';
-      g.save();
-      if (!vacant) {
-        g.shadowColor = 'rgba(0,0,0,.38)';
-        g.shadowBlur = 5 * d;
-        g.shadowOffsetY = 1 * d;
+      // test hook: where each plate is on screen (client px, its middle): room:x,y
+      if (this.plateBoxes.length || this.hooked.platePt) {
+        const r = this.box!;
+        const pts = this.plateBoxes
+          .map(
+            (b) =>
+              `${b.room}:${Math.round(r.left + (b.x + b.w / 2) / this.dpr)},${Math.round(r.top + (b.y + b.h / 2) / this.dpr)}`,
+          )
+          .join(';');
+        this.hook('platePt', pts);
       }
-      rrect(g, sx, sy, w, h, h / 2, vacant ? 'rgba(255,255,255,.9)' : '#fff');
-      g.restore();
-      if (vacant) {
-        g.save();
-        g.strokeStyle = '#2f9e5b';
-        g.lineWidth = 1.5 * d;
-        g.setLineDash([4 * d, 3 * d]);
-        g.beginPath();
-        g.roundRect(sx + 0.75 * d, sy + 0.75 * d, w - 1.5 * d, h - 1.5 * d, h / 2);
-        g.stroke();
-        g.restore();
-      } else if (p.mine) {
-        g.save();
-        g.strokeStyle = '#4a4fe0';
-        g.lineWidth = 2 * d;
-        g.beginPath();
-        g.roundRect(sx, sy, w, h, h / 2);
-        g.stroke();
-        g.restore();
-      }
-      const color = p.state === 'locked' ? '#d64541' : '#2f9e5b';
-      g.save();
-      g.translate(sx + 9 * d, sy + (h - ic) / 2);
-      g.scale(ic / 24, ic / 24);
-      g.strokeStyle = color;
-      g.lineWidth = 2;
-      g.lineCap = 'round';
-      g.lineJoin = 'round';
-      for (const path of plateIcon(vacant ? 'key' : p.state === 'locked' ? 'lock' : 'unlock')) g.stroke(path);
-      g.restore();
-      g.fillStyle = vacant ? '#1d6b3e' : '#252a47';
-      g.fillText(p.text, sx + 9 * d + ic + 6 * d, sy + h / 2 + 0.5);
-    }
-
-    // test hook: where each plate is on screen (client px, its middle): room:x,y
-    if (this.plateBoxes.length || this.hooked.platePt) {
-      const r = this.box!;
-      const pts = this.plateBoxes
-        .map(
-          (b) =>
-            `${b.room}:${Math.round(r.left + (b.x + b.w / 2) / this.dpr)},${Math.round(r.top + (b.y + b.h / 2) / this.dpr)}`,
-        )
-        .join(';');
-      this.hook('platePt', pts);
-    }
-    // desk name plates: a small wooden plate on the front edge of the desk top with the owner's name (hidden while the
-    // owner sits there), a purple edge for mine. Square-ish and wooden, so it does not read as a person's name tag
-    const desks = this.c.house.desks.value;
-    if (desks.length) {
-      g.font = `600 ${Math.round(9 * d)}px Anuphan, "Noto Sans Thai", sans-serif`;
-      for (const k of desks) {
-        if (!k.owner || k.room || k.sit === k.owner) continue;
-        const pic = ix.byId.get(k.chair);
-        if (!pic) continue;
-        const p = pic.p;
-        const table = deskTable(p, this.decor);
-        const name = k.ownerName || 'โต๊ะประจำ';
-        const w = g.measureText(name).width + 10 * d;
-        const h = 12 * d;
-        // the middle of the table's front edge (the chair's middle when the chair has no table)
-        const sf = table ? deskSurface(table) : null;
-        const cxm = sf ? (sf.x0 + sf.x1) / 2 : p.x + pic.w / 2;
-        const edge = sf ? sf.y1 : p.y + 3;
-        const sx = Math.round(cxm * S - ox - w / 2);
-        const sy = Math.round((edge - 1) * S - oy - h);
-        if (sx > cw || sy > ch || sx + w < 0 || sy + h < 0) continue;
-        const mine = k.owner === this.c.me.uid;
-        g.save();
-        g.shadowColor = 'rgba(0,0,0,.25)';
-        g.shadowBlur = 2 * d;
-        g.shadowOffsetY = 1 * d;
-        rrect(g, sx, sy, w, h, 2 * d, '#f3e6cf');
-        g.restore();
-        g.strokeStyle = mine ? '#4a4fe0' : '#b8946a';
-        g.lineWidth = Math.max(1, d);
-        g.beginPath();
-        g.roundRect(sx + 0.5, sy + 0.5, w - 1, h - 1, 2 * d);
-        g.stroke();
-        g.fillStyle = '#5b4326';
-        g.fillText(name, sx + 5 * d, sy + h / 2 + 0.5);
+      // desk name plates: a small wooden plate on the front edge of the desk top with the owner's name (hidden while the
+      // owner sits there), a purple edge for mine. Square-ish and wooden, so it does not read as a person's name tag
+      const desks = this.c.house.desks.value;
+      if (desks.length) {
+        g.font = `600 ${Math.round(9 * d)}px Anuphan, "Noto Sans Thai", sans-serif`;
+        for (const k of desks) {
+          const gift = k.owner && house.social?.value.gifts.some((g) => g.to === k.owner && !g.read);
+          if (!k.owner || (!gift && (k.room || k.sit === k.owner))) continue;
+          const pic = ix.byId.get(k.chair);
+          if (!pic) continue;
+          const p = pic.p;
+          const table = deskTable(p, this.decor);
+          const name = (gift ? '🎁 ' : '') + (k.ownerName || 'โต๊ะประจำ');
+          const w = g.measureText(name).width + 10 * d;
+          const h = 12 * d;
+          // the middle of the table's front edge (the chair's middle when the chair has no table)
+          const sf = table ? deskSurface(table) : null;
+          const cxm = sf ? (sf.x0 + sf.x1) / 2 : p.x + pic.w / 2;
+          const edge = sf ? sf.y1 : p.y + 3;
+          const sx = Math.round(cxm * S - ox - w / 2);
+          const sy = Math.round((edge - 1) * S - oy - h);
+          if (sx > cw || sy > ch || sx + w < 0 || sy + h < 0) continue;
+          if (gift) this.activityHits.push({ tab: 'gifts', x: sx, y: sy, w, h });
+          const mine = k.owner === this.c.me.uid;
+          g.save();
+          g.shadowColor = 'rgba(0,0,0,.25)';
+          g.shadowBlur = 2 * d;
+          g.shadowOffsetY = 1 * d;
+          rrect(g, sx, sy, w, h, 2 * d, '#f3e6cf');
+          g.restore();
+          g.strokeStyle = mine ? '#4a4fe0' : '#b8946a';
+          g.lineWidth = Math.max(1, d);
+          g.beginPath();
+          g.roundRect(sx + 0.5, sy + 0.5, w - 1, h - 1, 2 * d);
+          g.stroke();
+          g.fillStyle = '#5b4326';
+          g.fillText(name, sx + 5 * d, sy + h / 2 + 0.5);
+        }
       }
     }
-
+    g.textBaseline = 'middle';
     // name tags, or live tiles for people in earshot (Gather-style)
     const near = new Set(this.nearby.value);
     const remote = this.c.mesh.remote.value;
@@ -5641,6 +5723,7 @@ export class World {
       grp: grpOf(house.sid.value),
     });
     for (const e of house.ents.values()) {
+      if (!this.visiblePeer(e.zone)) continue;
       people.push({
         key: String(e.sid),
         uid: e.uid,
@@ -5779,6 +5862,13 @@ export class World {
       }
       {
         const badges: { text: string; bg: string; ink: string; edge?: string }[] = [];
+        const help = house.office?.value.help.find((h) => h.uid === p.uid && h.until > house.serverNow());
+        if (help)
+          badges.push({
+            text: `✋ ${help.text.length > 26 ? `${help.text.slice(0, 25)}…` : help.text}`,
+            bg: '#ffc353',
+            ink: '#372312',
+          });
         if (p.label) badges.push({ text: p.label, bg: '#FBEFC9', ink: '#4A3A1C', edge: '#D9B35A' });
         if (marks) {
           const hand = marks.hands.get(p.uid);
@@ -5795,6 +5885,7 @@ export class World {
           const by = head - bh - (p.label ? 1 : 4) * d;
           badges.forEach((b, i) => {
             const bw = widths[i]!;
+            if (help && i === 0) this.activityHits.push({ tab: 'help', uid: p.uid, x: bx, y: by, w: bw, h: bh });
             rrect(g, bx, by, bw, bh, 9 * d, b.bg);
             if (b.edge) {
               g.strokeStyle = b.edge;

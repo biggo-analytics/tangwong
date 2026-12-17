@@ -80,6 +80,8 @@ export interface Item extends MeetPerson {
   text: string;
   done: boolean;
   who: string;
+  /** Stable member identifier for assigned work. Older items carry a free-form name only. */
+  assignee?: string;
   at: number;
 }
 
@@ -178,7 +180,7 @@ export type MeetAction =
   | { t: 'join'; by: MeetPerson }
   | { t: 'end'; by: MeetPerson }
   | { t: 'update'; by: MeetPerson; yesterday: string; today: string; blockers: string }
-  | { t: 'add'; by: MeetPerson; list: ListName; text: string; who: string }
+  | { t: 'add'; by: MeetPerson; list: ListName; text: string; who: string; assignee?: string }
   | { t: 'done'; by: MeetPerson; id: number; done: boolean }
   | { t: 'del'; by: MeetPerson; id: number }
   | { t: 'hand'; by: MeetPerson; up: boolean }
@@ -415,6 +417,7 @@ export function meetApply(s: MeetState, a: MeetAction, ctx: MeetCtx): MeetResult
         text,
         done: false,
         who: a.list === 'todo' ? clean(a.who, WHO_MAX) : '',
+        ...(a.list === 'todo' && a.assignee ? { assignee: a.assignee } : {}),
         at: now,
       };
       return ok({ ...s, seq: s.seq + 1, [a.list]: [...list, item] });
@@ -468,7 +471,13 @@ export function meetApply(s: MeetState, a: MeetAction, ctx: MeetCtx): MeetResult
         lock: s.lock ? { ...s.lock, by: rename(s.lock.by) } : null,
         updates: s.updates.filter((u) => u.uid !== gone),
         agenda: s.agenda.filter((i) => i.uid !== gone),
-        todo: s.todo.filter((i) => i.uid !== gone),
+        todo: s.todo
+          .filter((i) => i.uid !== gone)
+          .map((item) => {
+            if (item.assignee !== gone) return item;
+            const { assignee: _, ...rest } = item;
+            return { ...rest, who: '' };
+          }),
         hands: s.hands.filter((h) => h.uid !== gone),
         standup: st ? { ...st, by: rename(st.by), order: st.order.map(rename) } : null,
         history: s.history.map((h) => ({

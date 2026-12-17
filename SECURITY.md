@@ -191,6 +191,12 @@ The main code is in `apps/worker/src/` (the Worker and its Durable Objects) and 
 - The player comes from `www.youtube-nocookie.com` and loads only when a person chooses to listen. Song covers load
   from `i.ytimg.com` without a referrer.
 
+**House activities and optional Google Calendar export**
+
+Activity commands use the authenticated house socket and bounded schemas. The house projects the state for each viewer. Gift text and addressed capsules are private to the two parties. The server withholds capsule contents until due. Seminar questions are scoped to the socket's room. Outfits are private per member. Photos store opted-in avatar appearances and poses only. Leaving, removal and erasure clear the member's activity data. The browser keeps a last-visit timestamp by house and user.
+
+Each Calendar export requires a separate authorization code flow with PKCE and a session-bound signed state cookie. The Worker requests `calendar.events.owned` for this action only, checks current membership and the booking again at callback, and sends a single event to the primary calendar. No tokens are stored. No attendee list is sent. Calendar copies remain under the user's control.
+
 **Data we store**
 
 The `/privacy` page (`apps/web/src/ui/Privacy.tsx`) is the notice for users, and ADR 0012 records the decisions.
@@ -404,6 +410,12 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 
 - การค้นหาผ่าน Worker ด้วย `YOUTUBE_API_KEY` (ไม่บังคับ) การนับจำนวนต่อ IP รายวันใช้ค่า hash แบบมีกุญแจของที่อยู่ซึ่งตัดให้สั้นลง ไม่เก็บที่อยู่จริง และลบข้อมูลการนับของวันก่อนหน้า
 - ตัวเล่นมาจาก `www.youtube-nocookie.com` และโหลดเมื่อผู้ใช้เลือกฟังเท่านั้น ภาพปกเพลงโหลดจาก `i.ytimg.com` โดยไม่ส่ง referrer
+
+**กิจกรรมในบ้านและการเพิ่มนัดลง Google Calendar**
+
+ระบบตรวจข้อความกิจกรรมผ่านการเชื่อมต่อของสมาชิก และกรองข้อมูลแยกตามผู้รับ ของฝากกับแคปซูลที่ระบุผู้รับเห็นเฉพาะผู้ส่งและผู้รับ เซิร์ฟเวอร์ส่งเนื้อหาแคปซูลเมื่อถึงเวลาเท่านั้น คำถามในสัมมนาส่งเฉพาะคนในห้อง ชุดโปรดเห็นเฉพาะเจ้าของ รูปหมู่บันทึกเฉพาะตัวละครและท่าที่ผู้ร่วมกิจกรรมเลือก เมื่อออกจากบ้าน ถูกเชิญออก หรือลบข้อมูล ระบบจะล้างข้อมูลกิจกรรมของสมาชิก เบราว์เซอร์เก็บเวลาเข้าล่าสุดแยกตามผู้ใช้และบ้าน
+
+การเพิ่มนัดลง Google Calendar ผ่าน API ขอสิทธิ์ `calendar.events.owned` แยกเป็นรายครั้ง ใช้ PKCE และคุกกี้ลงลายเซ็นผูกกับ session ตรวจสมาชิกและการจองซ้ำก่อนส่งนัดเดียวไปปฏิทินหลัก ไม่เก็บโทเคนและไม่ส่งรายชื่อผู้ร่วมประชุม เจ้าของปฏิทินจัดการสำเนานัดเอง
 
 **ข้อมูลที่จัดเก็บ**
 

@@ -47,7 +47,7 @@ test('@mention picker, highlight, notification toast beside the panel, and the a
   await b.getByRole('dialog', { name: 'เมนูข้อความ' }).getByRole('button', { name: 'เพิ่มรีแอ็กชัน' }).click();
   await b.getByRole('dialog', { name: 'เลือกอีโมจิ' }).getByRole('button', { name: '👍' }).first().click();
   await expect(chatA.getByRole('button', { name: /^กิจกรรม/ }).locator('.cbadge')).toContainText('2');
-  await a.getByRole('button', { name: /^กิจกรรม/ }).click();
+  await chatA.getByRole('button', { name: /^กิจกรรม/ }).click();
   await expect(chatA.locator('.orow').first()).toContainText('ตอบ 👍');
   await expect(chatA.locator('.orow.isnew')).toHaveCount(2);
   await a.waitForTimeout(500);

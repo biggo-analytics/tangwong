@@ -450,3 +450,21 @@ describe('LocalMedia: switching a microphone', () => {
     m.stopAll();
   });
 });
+
+it('stops live and pending media while in the seminar audience and never auto-restores capture', async () => {
+  const d = devices();
+  const media = new LocalMedia();
+  await media.setMic(true);
+  const pending = Promise.all([media.setCam(true), media.setShare(true)]);
+  media.setAudience(true);
+  await pending;
+  expect(d.opened).toHaveLength(3);
+  expect(d.opened.every((t) => t.readyState === 'ended')).toBe(true);
+  await Promise.all([media.setMic(true), media.setCam(true), media.setShare(true)]);
+  expect(d.opened).toHaveLength(3);
+  media.setAudience(false);
+  expect([media.mic.value, media.cam.value, media.share.value]).toEqual([false, false, false]);
+  await media.setMic(true);
+  expect(media.mic.value).toBe(true);
+  media.stopAll();
+});

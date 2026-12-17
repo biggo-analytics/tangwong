@@ -1,3 +1,16 @@
+import { SocialActionSchema, type SocialView } from './social';
+
+export * from './social';
+
+import { LifeActionSchema, type LifeView } from './life';
+
+export * from './life';
+
+import { OfficeActionSchema, type OfficeView } from './office';
+
+export * from './activity';
+export * from './office';
+
 import { type BotStyle, BotStyleSchema, type RulesShape, type ThrowItem, ThrowItemSchema } from '@tangwong/game-sdk';
 import type { DrawGuessView, LogEvent, Reveal, RoundResult } from '@tangwong/games';
 import {
@@ -319,6 +332,9 @@ export const MAX_SAVED = 100;
 
 /** Client → SpaceDO (JSON). Movement uses the binary format in move.ts. */
 export const SpaceClientSchema = v.variant('t', [
+  v.strictObject({ v: V, t: v.literal('social'), action: SocialActionSchema }),
+  v.strictObject({ v: V, t: v.literal('life'), action: LifeActionSchema }),
+  v.strictObject({ v: V, t: v.literal('office'), action: OfficeActionSchema }),
   SfuRequest,
   /** `ch` picks a chat room (0 or left out = the whole-house chat, as older clients send). */
   v.object({
@@ -785,6 +801,7 @@ export const SpaceClientSchema = v.variant('t', [
     v: V,
     ...MT,
     t: v.literal('mt.add'),
+    assignee: v.optional(DmUid),
     list: v.picklist(['agenda', 'todo']),
     text: shortText(ITEM_TEXT_MAX),
     who: v.pipe(v.string(), v.trim(), v.maxLength(WHO_MAX), v.regex(/^[^\p{Cc}]*$/u)),
@@ -1172,10 +1189,17 @@ export interface HouseInfo {
 }
 
 export type SpaceServerMsg =
+  | { v: 1; t: 'activity.error'; message: string }
+  | { v: 1; t: 'social.view'; view: SocialView }
+  | { v: 1; t: 'life.view'; view: LifeView }
+  | { v: 1; t: 'office.view'; view: OfficeView }
   | SfuMessage
   | {
       v: 1;
       t: 'welcome';
+      social?: SocialView;
+      life?: LifeView;
+      office?: OfficeView;
       /** This deployment accepts bounded aggregate quality samples. */
       quality?: true;
       /** This server takes `net` traffic reports (left out by older servers and deployments without the monitor). */

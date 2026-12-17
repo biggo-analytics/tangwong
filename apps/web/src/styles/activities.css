@@ -1,0 +1,99 @@
+.activity-grid {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  height: min(72dvh, 700px);
+  gap: 14px;
+  padding: 14px 18px 18px;
+}
+.activity-grid nav,
+.activity-pane {
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.activity-grid nav {
+  padding: 0 8px 8px 0;
+}
+.activity-grid nav h3 {
+  color: var(--ink-2);
+  font-size: 13px;
+  padding: 8px 10px 4px;
+}
+.activity-grid nav button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  color: var(--ink);
+  font-size: 14px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  font-weight: 500;
+}
+.activity-grid nav button:hover {
+  background: var(--card);
+}
+.activity-grid nav button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+.activity-pane {
+  background: var(--card);
+  border-radius: 16px;
+  padding: 18px;
+  overflow-wrap: anywhere;
+}
+.my-room {
+  display: flex;
+  align-items: start;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.my-room h3,
+.my-room p,
+.my-room .build-sw {
+  width: 100%;
+  min-width: 0;
+}
+.my-room .build-sw-list {
+  display: flex;
+  overflow: auto;
+  max-height: 165px;
+  flex-wrap: wrap;
+}
+.my-room canvas {
+  image-rendering: pixelated;
+  width: 144px;
+}
+@media (max-width: 680px) {
+  .activity-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    padding: 10px;
+    height: calc(100dvh - 110px);
+    gap: 6px;
+  }
+  .activity-grid nav {
+    display: flex;
+    gap: 5px;
+    padding: 0 0 5px;
+    max-height: 142px;
+    flex-wrap: wrap;
+  }
+  .activity-grid nav section {
+    display: contents;
+  }
+  .activity-grid nav h3 {
+    display: none;
+  }
+  .activity-grid nav button {
+    width: auto;
+    font-size: 13px;
+    padding: 7px 10px;
+    background: var(--card);
+  }
+  .activity-pane {
+    padding: 12px;
+  }
+}

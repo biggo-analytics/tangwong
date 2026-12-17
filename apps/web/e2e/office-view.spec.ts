@@ -35,9 +35,14 @@ test('3D office shares the map, people, room and media session with both other v
   }
   const tag = a.locator('.office-room').filter({ hasText: 'ห้องประชุม' }).first();
   await expect(tag).toBeVisible();
-  const at = await peer.getAttribute('style');
+  // Nearby name tags are moved to avoid overlaps and rounded to whole pixels. Use the
+  // fixed room signs as landmarks for rotation, including signs leaving the viewport.
+  const landmarks = () =>
+    a.locator('.office-room').evaluateAll((pins) => pins.map((pin) => [pin.textContent, pin.getAttribute('style')]));
+  const at = await landmarks();
   await a.getByRole('button', { name: 'หมุนกล้องขวา' }).click();
-  await expect(peer).not.toHaveAttribute('style', at!);
+  await expect.poll(landmarks).not.toEqual(at);
+  await expect(peer).toBeVisible();
   await a.getByRole('button', { name: 'กลับไปที่ตัวเอง' }).click();
   await view(a).selectOption('map');
   await expect(map).toBeVisible();

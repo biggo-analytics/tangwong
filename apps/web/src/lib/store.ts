@@ -101,6 +101,14 @@ export function rememberHouse(h: KnownHouse) {
   cacheHouses([h, ...knownHouses.value.filter((x) => x.id !== h.id)]);
 }
 export function forgetHouse(id: string) {
+  const uid = me.peek()?.uid;
+  if (uid) {
+    try {
+      localStorage.removeItem(`tw-visit-${uid}-${id}`);
+    } catch {
+      // Storage may be disabled.
+    }
+  }
   cacheHouses(knownHouses.value.filter((x) => x.id !== id));
 }
 

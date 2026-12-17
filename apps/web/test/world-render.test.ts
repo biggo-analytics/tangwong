@@ -156,3 +156,15 @@ it('avoids repainting the hidden map on input and wakes immediately on dismissal
   frame();
   expect(paint).toHaveBeenCalled();
 });
+
+it('uses a separate walkable floor for each stop and returns to the map on view change', () => {
+  const { world } = phone();
+  for (const level of ['upstairs', 'rooftop', 'backyard'] as const) {
+    world.visitLevel(level);
+    expect(world.zone.value.id).toBe(level);
+    vi.advanceTimersByTime(300);
+    expect(world.self.sit).toBe(false);
+  }
+  world.setDisplay('office');
+  expect(world.zone.value.id).not.toBe('backyard');
+});

@@ -5398,3 +5398,44 @@ a.btn {
   display: flex;
   gap: 8px;
 }
+
+/* The rail gives way to a floating shortcut on compact screens. */
+.rail {
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.rail > * {
+  flex-shrink: 0;
+}
+.small-activities {
+  display: none;
+}
+.floor-controls {
+  z-index: 3;
+  position: absolute;
+  top: 84px;
+  left: 14px;
+  display: flex;
+  gap: 5px;
+}
+.simple-activities small {
+  display: none;
+}
+@media (max-width: 900px), (max-height: 520px) {
+  .small-activities {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 3;
+    gap: 4px;
+    top: 64px;
+    left: 14px;
+    height: 36px;
+    border-radius: 12px;
+    padding: 0 10px;
+  }
+  .floor-controls {
+    top: 106px;
+  }
+}
