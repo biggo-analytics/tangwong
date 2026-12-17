@@ -62,7 +62,9 @@ export function StumpsTable(props: GameTableProps) {
   const over = view?.phase === 'over';
   const bots = botsAllowed(props.summary?.rules);
   const left = secondsLeft(view?.deadline, now);
-  const players = view?.players ?? [];
+  // before the deal `players` is empty: the people seated are the players-to-be
+  const seated = view?.seats.flatMap((s, i) => (s ? [i] : [])) ?? [];
+  const players = view && view.phase !== 'waiting' ? view.players : seated;
   const n = players.length;
   const layout = LAYOUTS[Math.min(6, Math.max(3, n))]!;
   const mineRest = you !== null && !!view?.rest[you];
@@ -238,14 +240,14 @@ export function StumpsTable(props: GameTableProps) {
         {playing && left !== null && <span class="bk-left">{left} วิ</span>}
       </p>
 
-      {view && (
+      {view && view.phase !== 'waiting' && (
         <ul class="stp-baskets" aria-label="ตะกร้าของทุกคน">
           {order.map((seat) => (
             <li key={seat} data-mine={seat === you ? '1' : undefined}>
               <b>{name(seat)}</b>
               {view.rest[seat] && <em> พัก</em>}
               {playing && view.chosen[seat] && <em> เลือกแล้ว</em>}
-              <Counts c={view.baskets[seat]!} label={`ตะกร้าของ${name(seat)}`} />
+              <Counts c={view.baskets[seat] ?? [0, 0, 0, 0]} label={`ตะกร้าของ${name(seat)}`} />
               {over && view.burrows && <Counts c={view.burrows[seat]!} label={`โพรงของ${name(seat)}`} />}
             </li>
           ))}
