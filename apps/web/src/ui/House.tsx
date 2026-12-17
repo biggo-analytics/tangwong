@@ -31,6 +31,7 @@ import { MusicPlayer } from '../lib/music';
 import { pollWhileVisible } from '../lib/poll';
 import { Mesh } from '../lib/rtc';
 import { pressSideTab, readSideFold, saveSideFold } from '../lib/side-fold';
+import { staleBusy } from '../lib/stale-build';
 import { forgetHouse, me, mode, navigate, rememberHouse, setMode, toast } from '../lib/store';
 import { fmt, storeGet, storeSet } from '../lib/util';
 import { mountVoiceCheck } from '../lib/voicecheck';
@@ -378,6 +379,13 @@ function HouseShell({ view }: { view: HouseView }) {
   /** The page is in the background (phones freeze it soon after): friends see it on my name tag. */
   const labelDraft = useSignal(label.value);
   const inCall = useSignal(false);
+  // while a call is on, the new-version notice does not offer an instant reload
+  useEffect(() => {
+    staleBusy.value = inCall.value;
+    return () => {
+      staleBusy.value = false;
+    };
+  }, [inCall.value]);
   const callOpen = useSignal(false);
   /** How we sit in the meeting room: the full-screen meeting, or on the map with a panel beside it. */
   const meetMode = useSignal<MeetMode>(storeGet<MeetMode>('tw-meet-mode', 'online'));

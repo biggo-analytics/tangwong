@@ -7560,3 +7560,47 @@ body.pen-page .dock {
 .dn-pin input[type="checkbox"]:checked::after {
   left: 16px;
 }
+
+/* a newer version of the app exists: a small pill at the top centre (never reloads by itself) */
+.stale-bar {
+  position: fixed;
+  z-index: 90;
+  top: calc(var(--safe-top, 0px) + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 16px);
+  padding: 6px 6px 6px 14px;
+  border-radius: 999px;
+  background: #2b2f4a;
+  color: #fff;
+  font-size: 14px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+  white-space: nowrap;
+}
+.stale-bar button {
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font: inherit;
+  font-weight: 700;
+  background: #5b5bd6;
+  color: #fff;
+  cursor: pointer;
+}
+.stale-bar button.dim {
+  background: #555;
+  color: #bbb;
+}
+.stale-bar button.x {
+  background: transparent;
+  color: #aab;
+  padding: 6px 8px;
+}
+@media (max-width: 520px) {
+  .stale-bar {
+    font-size: 12px;
+  }
+}

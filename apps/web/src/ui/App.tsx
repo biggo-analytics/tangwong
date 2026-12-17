@@ -4,6 +4,7 @@ import { api } from '../lib/api';
 import { appDescription, language, t } from '../lib/i18n';
 import { lazyScreen } from '../lib/lazy-screen';
 import { watchSignOut } from '../lib/sign-out';
+import { watchPreloadErrors } from '../lib/stale-build';
 import { me, route, toasts, watchTheme } from '../lib/store';
 import { watchViewport } from '../lib/viewport';
 import { DisplayOptions } from './DisplayOptions';
@@ -12,6 +13,7 @@ import { ImageViewer } from './ImageViewer';
 import { Privacy, PrivacyLink } from './Privacy';
 import { ProfileForm } from './Profile';
 import { SignInButtons, useLoginResult } from './SignIn';
+import { StaleBar } from './StaleBar';
 
 // Keep the canvas, WebRTC and game screens off the sign-in and home routes.
 const HouseApp = lazyScreen('บ้าน', async () => {
@@ -24,6 +26,7 @@ export function App() {
   useEffect(watchViewport, []);
   useEffect(watchSignOut, []);
   useEffect(watchTheme, []);
+  useEffect(watchPreloadErrors, []);
   const [sessionFailed, setSessionFailed] = useState(false);
   useEffect(() => {
     if (sessionFailed || me.peek() !== undefined) return;
@@ -100,6 +103,7 @@ export function App() {
     <>
       {page}
       <ImageViewer />
+      <StaleBar />
       <div id="toasts" role="status" aria-live="polite">
         {toasts.value.map((t) => (
           <div class="toast" key={t.id}>
