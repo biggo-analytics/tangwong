@@ -240,3 +240,18 @@ export function ridersOf<T extends DeskPiece>(table: T, pieces: readonly T[], is
   const s = deskSurface(table);
   return pieces.filter((p) => p !== table && (isDeskTable || p.desk !== undefined) && onDeskSurface(p, s));
 }
+
+const FACE_VECTOR: Record<SeatFace, [number, number]> = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0] };
+
+/**
+ * Turn an offset from a chair (map px) the way the chair turned, from facing `from` to facing `to`: a piece that lay to the
+ * chair's right still lies to its right. Positions only (a piece's own picture is not turned).
+ */
+export function turnOffset(from: SeatFace, to: SeatFace, dx: number, dy: number): { dx: number; dy: number } {
+  const [ax, ay] = FACE_VECTOR[from];
+  const [bx, by] = FACE_VECTOR[to];
+  const cos = ax * bx + ay * by;
+  const sin = ax * by - ay * bx;
+  // (a - 0 keeps a plain 0 where the product is -0)
+  return { dx: dx * cos - dy * sin + 0, dy: dx * sin + dy * cos + 0 };
+}

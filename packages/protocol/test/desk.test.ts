@@ -10,6 +10,7 @@ import {
   onDeskTop,
   ridersOf,
   tableSize,
+  turnOffset,
 } from '../src/desk';
 
 // the office-8 layout: a desk (41 x 23) with its chair tucked in below it, the chair facing up (turn 2)
@@ -79,5 +80,16 @@ describe('a desk top', () => {
     expect(onDeskTop(chairIn, [table, chairIn, { ...pc, desk: 99 }])).toEqual([]);
     expect(ridersOf(table, all, true)).toEqual([pc]);
     expect(ridersOf(table, all, false)).toEqual([]); // a table that is nobody's desk carries nothing unless put there
+  });
+});
+
+describe('turning an offset with a chair', () => {
+  it('keeps it when the facing is the same and turns it with the chair otherwise', () => {
+    expect(turnOffset('up', 'up', 6, -20)).toEqual({ dx: 6, dy: -20 });
+    expect(turnOffset('up', 'down', 6, -20)).toEqual({ dx: -6, dy: 20 });
+    // a piece in front of the chair stays in front, a piece to its right stays to its right
+    expect(turnOffset('up', 'right', 0, -20)).toEqual({ dx: 20, dy: 0 });
+    expect(turnOffset('up', 'right', 10, 0)).toEqual({ dx: 0, dy: 10 });
+    expect(turnOffset('left', 'up', -20, 0)).toEqual({ dx: 0, dy: -20 });
   });
 });
