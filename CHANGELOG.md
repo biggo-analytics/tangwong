@@ -47,6 +47,7 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 
 ### Fixed
 
+- The production deploy check and the hourly production monitor no longer fail on Cloudflare's Bot Fight Mode, which answers GitHub's runners with a challenge (HTTP 403). They check the same Worker at its workers.dev address and only ask `tangwong.biggo-analytics.dev` to answer, so the automatic rollback works again. Files that a new build adds are asked again for up to a minute while the deploy reaches every location.
 - Voice comes back by itself, without reloading the page:
   - A mic taken away by another app, a headset or an unplugged device is opened again, and the new track goes to everyone you are linked to. If the chosen mic is gone, the computer's default mic is used. An audio context the system suspended (the mic's level meter and effect run in it) is resumed.
   - A friend's voice that the system paused (a phone call, another app taking the speakers, a locked phone) plays again.
