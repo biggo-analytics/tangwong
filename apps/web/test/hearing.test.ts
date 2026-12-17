@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { capWanted, hearsByPlace } from '../src/world/hearing';
+import { capWanted, hearsByPlace, throwIsMine, voiceGain, whoHearsMe } from '../src/world/hearing';
 
 const rule = (myZone: string, theirZone: string, inCircle: boolean, nearRoom: boolean) =>
   hearsByPlace({ myZone, theirZone, inCircle, nearRoom });
@@ -59,5 +59,40 @@ describe('the cap on voice links', () => {
     const a = capWanted(new Set([5, 3, 9, 1, 7, 2, 8, 4, 6, 10]), near, new Set(), 8);
     const b = capWanted(new Set([10, 9, 8, 7, 6, 5, 4, 3, 2, 1]), near, new Set(), 8);
     expect([...a].sort()).toEqual([...b].sort());
+  });
+});
+
+describe('voiceGain', () => {
+  it('plays everyone who is heard at full level, near the middle of the circle or at its edge alike', () => {
+    expect(voiceGain({ hear: true, call: false })).toBe(1);
+    expect(voiceGain({ hear: false, call: true })).toBe(1);
+  });
+  it('plays nobody who is not heard', () => {
+    expect(voiceGain({ hear: false, call: false })).toBe(0);
+  });
+});
+
+describe('throwIsMine', () => {
+  it('gives the throw sound to the thrower and to the person hit only', () => {
+    expect(throwIsMine({ fromMe: true, toMe: false })).toBe(true);
+    expect(throwIsMine({ fromMe: false, toMe: true })).toBe(true);
+    expect(throwIsMine({ fromMe: false, toMe: false })).toBe(false);
+  });
+});
+
+describe('whoHearsMe', () => {
+  const roster = [
+    { sid: 1, call: false },
+    { sid: 2, call: false },
+    { sid: 3, call: true },
+    { sid: 4, call: true },
+  ];
+  it('shows only the people the world plays for me, not everyone in the house', () => {
+    expect(whoHearsMe(roster, [2], false).map((p) => p.sid)).toEqual([2]);
+    expect(whoHearsMe(roster, [], false)).toEqual([]);
+  });
+  it('adds the others in the call while I am in it, and not otherwise', () => {
+    expect(whoHearsMe(roster, [1], true).map((p) => p.sid)).toEqual([1, 3, 4]);
+    expect(whoHearsMe(roster, [1], false).map((p) => p.sid)).toEqual([1]);
   });
 });

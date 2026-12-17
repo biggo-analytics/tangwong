@@ -1,4 +1,4 @@
-import { batch, computed, effect, untracked, useComputed, useSignal } from '@preact/signals';
+import { batch, computed, effect, signal, untracked, useComputed, useSignal } from '@preact/signals';
 import { currentTurn, MEET_ZONE, type MeetView, nextDaily } from '@tangwong/meeting';
 import type { HouseView, Member, Status, TableSummary, ThrowItem } from '@tangwong/protocol';
 import {
@@ -18,6 +18,7 @@ import { gamesAtSpot, installed, installedAtSpot, installedForTable, spotActOf }
 import type { TableVoice } from '../games/kit';
 import { ApiError, api, errorText } from '../lib/api';
 import { parseMsgParam } from '../lib/chat-links';
+import { type ChatSoundKind, chatSound } from '../lib/chat-sound';
 import { HouseSession } from '../lib/house';
 import { lazyOf } from '../lib/lazy';
 import { lazyScreen } from '../lib/lazy-screen';
@@ -84,7 +85,7 @@ const MusicPanel = lazyOf(() => import('./Music').then((m) => m.MusicPanel), nul
 const MusicHost = lazyOf(() => import('./Music').then((m) => m.MusicHost), null);
 
 /** The statuses offered in the menu (busy is only kept for older clients). */
-const STATUS_MENU: Status[] = ['free', 'focus', 'lunch', 'meeting', 'away'];
+const STATUS_MENU: Status[] = ['free', 'work', 'focus', 'lunch', 'meeting', 'away'];
 /** Phones and tablets (touch-first, no hover) freeze pages that are not on screen; computers do not. */
 const dropsInBackground = () =>
   matchMedia('(pointer: coarse) and (hover: none)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -116,6 +117,9 @@ type ModalName =
 const ICE_REFRESH_MS = 2 * 3600_000;
 
 type PopName = 'emote' | 'throw' | 'more' | 'voice' | 'bell' | 'status' | null;
+
+/** Stands in for the world's list of who I hear until the map has started. */
+const emptyNearby = signal<number[]>([]);
 
 /** Loads the house (joining with an invite when needed), then shows the live house. */
 export function HouseApp({ id, invite }: { id: string; invite: string | null }) {
@@ -307,10 +311,6 @@ function HouseShell({ view }: { view: HouseView }) {
   // the house's map version picks the art and geometry everything below reads (A.ZONES, A.PROMPTS …); a no-op when it is current
   A.useMap(house.map.value, house.layout.value.fuse);
   const status = useSignal<Status>('free');
-  /** What my status reads: "กำลังทำงาน" while I sit at a desk, unless I picked focus or a meeting myself. */
-  const shownStatus = useComputed<Status>(() =>
-    house.myDesk.value > 0 && status.value !== 'focus' && status.value !== 'meeting' ? 'work' : status.value,
-  );
   /** I am talking to someone right now (the same test as the green ring on my own map tile). */
   const meTalking = useComputed(() => mesh.remote.value.size > 0 && media.mic.value && media.loud.value);
   /** The desk card (a tapped office chair) and where it was tapped. */
@@ -432,7 +432,6 @@ function HouseShell({ view }: { view: HouseView }) {
         },
       },
       status: () => status.value,
-      shownStatus: () => shownStatus.peek(),
       onPlate: (room, at) => {
         deskCard.value = null;
         plateCard.value = { room, ...at };
@@ -625,6 +624,27 @@ function HouseShell({ view }: { view: HouseView }) {
     }
   };
 
+  // sitting at a desk sets "กำลังทำงาน" once; any status can be picked while seated, and standing up gives back the
+  // one I had unless I picked another meanwhile. Focus and a meeting are never overwritten.
+  const beforeDesk = useRef<Status | null>(null);
+  useEffect(() => {
+    return effect(() => {
+      const seated = house.myDesk.value > 0;
+      untracked(() => {
+        const was = beforeDesk.current;
+        if (seated) {
+          const now = status.peek();
+          if (was !== null || now === 'focus' || now === 'meeting') return;
+          beforeDesk.current = now;
+          status.value = 'work';
+        } else if (was !== null) {
+          beforeDesk.current = null;
+          if (status.peek() === 'work') status.value = was;
+        }
+      });
+    });
+  }, [house]);
+
   const pickStatus = (s: Status) => {
     if (s === 'focus') return setFocus(true);
     // ติดประชุม keeps focus as it is (it can be turned on or off under it); other statuses end it
@@ -670,6 +690,8 @@ function HouseShell({ view }: { view: HouseView }) {
   const pokedTo = useRef(new Map<number, number>());
   const pokeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pokeLast = useRef(0);
+  /** When a chat pop last played (one per few seconds for the whole house). */
+  const lastChatPop = useRef(0);
   const pokeSid = (sid: number) => {
     const wait = Math.ceil((POKE_GAP_MS - (Date.now() - (pokedTo.current.get(sid) ?? 0))) / 1000);
     if (wait > 0 && wait <= POKE_GAP_MS / 1000) return toast(`เรียกได้อีกครั้งใน ${wait} วินาที`);
@@ -688,15 +710,6 @@ function HouseShell({ view }: { view: HouseView }) {
     if (talk) askTalk(from);
     else house.send({ t: 'poke.reply', to: from });
   };
-  // the poke ring stops at the first touch, key press or click anywhere (the person is back), and after 12 s on its own
-  useEffect(() => {
-    const quiet = () => A.SFX.stopRing();
-    const evs = ['pointerdown', 'keydown', 'touchstart'] as const;
-    for (const e of evs) window.addEventListener(e, quiet, { capture: true, passive: true });
-    return () => {
-      for (const e of evs) window.removeEventListener(e, quiet, { capture: true });
-    };
-  }, []);
   useEffect(() => {
     house.onPoke = (from) => {
       A.SFX.ring(POKE_RING_MS);
@@ -791,13 +804,22 @@ function HouseShell({ view }: { view: HouseView }) {
   }, [house]);
   // a private message nobody is looking at: a toast and an entry in the notices
   useEffect(() => {
+    // (the sound: a chime for a private message or an @mention, a pop for the rest, nothing in focus mode: chat-sound.ts)
+    const hear = (kind: ChatSoundKind) => {
+      const r = chatSound(kind, { focus: status.peek() === 'focus', now: Date.now(), lastPop: lastChatPop.current });
+      lastChatPop.current = r.lastPop;
+      if (r.play === 'pop') A.SFX.chatPop();
+      else if (r.play === 'chime') A.SFX.chatChime();
+    };
     house.onDm = (name, text) => {
-      A.SFX.knock();
+      hear('dm');
       toast(`${name}: ${text.slice(0, 60)}`, 3500);
       house.notify(`${name} ส่งข้อความส่วนตัวถึงคุณ`, 'info');
     };
+    house.onRoomChat = ({ mention }) => hear(mention ? 'mention' : 'room');
     return () => {
       house.onDm = undefined;
+      house.onRoomChat = undefined;
     };
   }, [house]);
   // group talk: an invitation arrives, and joining one ends a one-to-one talk and opens the mic like it does
@@ -1287,7 +1309,14 @@ function HouseShell({ view }: { view: HouseView }) {
     );
   }, [world, tableOpen, callBig, meetingOpen]);
   /** What the pop-out mini window shows: my mic, who is here, the house name. */
-  const pipProps = () => ({ house, media, mesh, self, houseName: house.house.value?.name ?? view.name });
+  const pipProps = () => ({
+    house,
+    media,
+    mesh,
+    self,
+    houseName: house.house.value?.name ?? view.name,
+    hearing: { nearby: worldRef.current?.nearby ?? emptyNearby, inCall },
+  });
   // and while the pop-out mini window shows the faces
   const pipShown = pipOpen.value;
   // (and while I listen to the house music with my mic on, so the music can duck for whoever talks)
@@ -1390,11 +1419,11 @@ function HouseShell({ view }: { view: HouseView }) {
                   {media.fx.value && <FxBadge fx={media.fx.value} />}
                 </b>
                 <span>
-                  {talking ? 'กำลังพูด' : label.value || STATUS_TEXT[shownStatus.value]}
+                  {talking ? 'กำลังพูด' : label.value || STATUS_TEXT[status.value]}
                   {spotOf(zone.id) ? ` · ${spotOf(zone.id)}` : ''}
                 </span>
               </div>
-              <span class="sdot" style={{ background: STATUS_HEX[shownStatus.value] }} />
+              <span class="sdot" style={{ background: STATUS_HEX[status.value] }} />
             </li>
           )}
         />
@@ -2132,7 +2161,7 @@ function HouseShell({ view }: { view: HouseView }) {
             </button>
           </div>
         )}
-        <CamStage house={house} mesh={mesh} near={near} />
+        <CamStage house={house} mesh={mesh} near={near} media={media} />
         <ScreenStage
           house={house}
           mesh={mesh}
@@ -2227,7 +2256,7 @@ function HouseShell({ view }: { view: HouseView }) {
         {world && <MoveBar world={world} />}
         <KnockVisitor house={house} world={world} onEnterMeeting={(zoneId) => enterMeeting(undefined, zoneId)} />
         {poke.value > 0 && (
-          <div class="livebar talkbar pokebar" data-poke={poke.value}>
+          <div class="livebar talkbar callcard pokebar" data-poke={poke.value}>
             <div class="lpill">
               <i class="gd" />
               <span>{nameOf(poke.value)} อยากคุยด้วย</span>
@@ -2240,20 +2269,22 @@ function HouseShell({ view }: { view: HouseView }) {
             </div>
           </div>
         )}
-        {(incoming.value || asking.value || pair.value) > 0 && (
+        {incoming.value > 0 && (
+          <div class="livebar talkbar callcard">
+            <div class="lpill">
+              <i class="gd" />
+              <span>{nameOf(incoming.value)} ชวนคุยส่วนตัว</span>
+              <button type="button" class="btn sm primary" onClick={() => answerTalk(true)}>
+                รับ
+              </button>
+              <button type="button" class="btn sm" onClick={() => answerTalk(false)}>
+                ไม่สะดวก
+              </button>
+            </div>
+          </div>
+        )}
+        {(asking.value || pair.value) > 0 && (
           <div class="livebar talkbar">
-            {incoming.value > 0 && (
-              <div class="lpill">
-                <i class="gd" />
-                <span>{nameOf(incoming.value)} ชวนคุยส่วนตัว</span>
-                <button type="button" class="btn sm primary" onClick={() => answerTalk(true)}>
-                  รับ
-                </button>
-                <button type="button" class="btn sm" onClick={() => answerTalk(false)}>
-                  ไม่สะดวก
-                </button>
-              </div>
-            )}
             {asking.value > 0 && (
               <div class="lpill">
                 <span>กำลังชวน {nameOf(asking.value)} คุยส่วนตัว…</span>
@@ -2274,7 +2305,7 @@ function HouseShell({ view }: { view: HouseView }) {
           </div>
         )}
         {grpInvite.value && (
-          <div class="livebar talkbar" data-grp-invite={grpInvite.value.id}>
+          <div class="livebar talkbar callcard" data-grp-invite={grpInvite.value.id}>
             <div class="lpill">
               <i class="gd" />
               <span>
@@ -2614,15 +2645,15 @@ function HouseShell({ view }: { view: HouseView }) {
             type="button"
             class="dk status"
             aria-expanded={pop.value === 'status'}
-            aria-label={`สถานะ: ${STATUS_TEXT[shownStatus.value]}`}
+            aria-label={`สถานะ: ${STATUS_TEXT[status.value]}`}
             onClick={(ev) => openPop('status', ev)}
           >
             <Portrait pid={myPid} />
             <span class="stxt">
               <b>{self.name}</b>
               <small>
-                <i class="sdot" style={{ background: STATUS_HEX[shownStatus.value] }} />
-                {label.value || STATUS_TEXT[shownStatus.value]}
+                <i class="sdot" style={{ background: STATUS_HEX[status.value] }} />
+                {label.value || STATUS_TEXT[status.value]}
               </small>
             </span>
           </button>

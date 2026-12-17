@@ -31,3 +31,30 @@ export function capWanted(
   const sorted = [...wanted].sort((a, b) => rank(a) - rank(b) || a - b);
   return new Set(sorted.slice(0, max));
 }
+
+/**
+ * How loud one person's voice plays for me. Everyone who is heard (in my circle, a pair, a group, a game table or a
+ * call) is at full level, whatever the distance; the edge of the circle still decides who is heard at all.
+ */
+export function voiceGain(o: { hear: boolean; call: boolean }): number {
+  return o.hear || o.call ? 1 : 0;
+}
+
+/** The throw sound is only for the person who throws and the person hit; everyone else just sees the item fly. */
+export function throwIsMine(o: { fromMe: boolean; toMe: boolean }): boolean {
+  return o.fromMe || o.toMe;
+}
+
+/**
+ * The people who hear me right now, for the mini window: those I hear by place, pair or group (`nearby`, the world's
+ * list of the sids it plays), and in a call everyone else who is in it. The rules are symmetric, so who I hear is who
+ * hears me.
+ */
+export function whoHearsMe<T extends { sid: number; call: boolean }>(
+  roster: readonly T[],
+  nearby: readonly number[],
+  inCall: boolean,
+): T[] {
+  const near = new Set(nearby);
+  return roster.filter((p) => near.has(p.sid) || (inCall && p.call));
+}

@@ -100,7 +100,7 @@ import { deleteDecor } from './decor-tools';
 import { DESK_PUSH_MS, walksIntoChair } from './desk-walk';
 import { DOOR_SHEET, DoorArt, type SideInfo } from './door-art';
 import { FrameBudget } from './frame-budget';
-import { capWanted, hearsByPlace } from './hearing';
+import { capWanted, hearsByPlace, throwIsMine, voiceGain } from './hearing';
 import { loadRooms, type PlotArt, paintOpening, paintPlots } from './layout';
 import { ensurePerson, pidOf } from './people';
 import { pickPiece } from './pick';
@@ -135,7 +135,7 @@ export const STATUS_HEX: Record<Status, string> = {
   meeting: '#E5484D',
   busy: '#F2B92E',
   away: '#9AA0B5',
-  work: '#2F7BE0',
+  work: '#3D8BFD',
 };
 export const STATUS_TEXT: Record<Status, string> = {
   free: 'ว่าง',
@@ -312,6 +312,8 @@ interface Flying {
   fx: number;
   fy: number;
   to: number; // sid, or 0 for me
+  /** I threw it: the sound of the hit is mine too, even though the target is someone else. */
+  fromMe: boolean;
   t0: number;
   dur: number;
 }
@@ -321,8 +323,6 @@ interface Ctx {
   mesh: Mesh;
   me: { uid: string; name: string; look: Look };
   status: () => Status;
-  /** The status shown on my own name tag (it reads "กำลังทำงาน" at a desk); `status` is what I picked and is sent. */
-  shownStatus?: () => Status;
   /** Someone clicked an office chair (or the desk by it): its furniture id and where on screen. */
   onDesk?: (chair: number, at: { x: number; y: number }) => void;
   /** Someone tapped the name plate of a private room: its id and where on screen. */
@@ -1059,7 +1059,7 @@ export class World {
       this.c.media.loud.value,
       this.playing.size,
       this.setTables.size,
-      this.c.shownStatus?.() ?? this.c.status(),
+      this.c.status(),
       this.c.label(),
       this.c.marks?.()?.speaker,
       this.c.marks?.()?.hands.size,
@@ -1729,7 +1729,15 @@ export class World {
   private launch(item: ThrowItem, from: number, to: number) {
     const src = from === this.c.house.sid.value ? this.self : this.c.house.ents.get(from);
     if (!src) return;
-    this.flying.push({ item, fx: src.x, fy: src.y - 14, to, t0: performance.now(), dur: 620 });
+    this.flying.push({
+      item,
+      fx: src.x,
+      fy: src.y - 14,
+      to,
+      fromMe: from === this.c.house.sid.value,
+      t0: performance.now(),
+      dur: 620,
+    });
   }
 
   private resize(size: DOMRectReadOnly) {
@@ -4858,6 +4866,8 @@ export class World {
     const st = {
       zone: this.zone.value.id,
       status: this.c.status(),
+      // the page sets "work" itself when I sit (see HouseShell), so the house must not
+      ownStatus: true,
       label: this.c.label(),
       ring: this.radius,
       pair: this.c.pair(),
@@ -4966,7 +4976,7 @@ export class World {
       const media = myMedia || e.mic || e.cam || e.share;
       if ((hear || call) && media) wanted.add(e.sid);
       if (!busy && (paired || mate || call || (priv ? myZone === e.zone : d <= ring * 1.5 + 40))) allowed.add(e.sid);
-      this.c.mesh.setVolume(e.sid, paired || mate || call ? 1 : hear ? clamp(1.25 - d / ring, 0.3, 1) : 0);
+      this.c.mesh.setVolume(e.sid, voiceGain({ hear, call }));
     }
     this.c.mesh.sfu.route(wanted, allowed);
     // A P2P mesh gets heavy past ~8 links: keep screen sharers first, then the nearest people.
@@ -4996,8 +5006,9 @@ export class World {
   private impact(f: Flying) {
     const target = f.to === 0 ? this.self : this.c.house.ents.get(f.to);
     if (!target) return;
-    // one small bell for every item: quiet enough not to annoy when people throw a lot
-    A.SFX.ting();
+    // one small bell for every item: quiet enough not to annoy when people throw a lot. Only the thrower and the
+    // person hit hear it; the others see the item fly and land without a sound
+    if (throwIsMine({ fromMe: f.fromMe, toMe: f.to === 0 })) A.SFX.ting();
     const lines = ITEMS[f.item].react;
     if (f.to === 0)
       target.say = { text: lines[Math.floor(Math.random() * lines.length)]!, until: performance.now() + 2200 };
@@ -5534,7 +5545,7 @@ export class World {
       cam: this.c.media.camStream.value,
       mic: this.c.media.mic.value,
       talk: near.size > 0 && this.c.media.mic.value && this.c.media.loud.value,
-      status: this.c.shownStatus?.() ?? this.c.status(),
+      status: this.c.status(),
       label: this.c.label(),
       grp: grpOf(house.sid.value),
     });

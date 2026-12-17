@@ -170,6 +170,22 @@ it('sitting sets the status to "work" for everyone and standing up gives back wh
   expect((await stateOf(ton, praew, (m) => m.status === 'focus')).status).toBe('focus');
 });
 
+it('a client that sets its own status keeps what it picked while seated, and others never see the flag', async () => {
+  const { chairs, ton, praew } = await setup();
+  await sit(ton, chairs[0]!, { status: 'free', ownStatus: true });
+  const seated = await stateOf(praew, ton, (m) => m.sit);
+  expect(seated.status).toBe('free');
+  ton.c.send(state('rm1', { sit: true, status: 'work', ownStatus: true }));
+  expect((await stateOf(praew, ton, (m) => m.status === 'work')).sit).toBe(true);
+  ton.c.send(state('rm1', { sit: true, status: 'away', ownStatus: true }));
+  const away = await stateOf(praew, ton, (m) => m.status === 'away');
+  expect(away.sit).toBe(true);
+  expect(JSON.stringify(away)).not.toContain('ownStatus');
+  // an older client does not send it: the house still shows "work" for it while it sits
+  await sit(praew, chairs[1]!, { status: 'free' });
+  expect((await stateOf(ton, praew, (m) => m.status === 'work')).sit).toBe(true);
+});
+
 it("somebody else's desk cannot be taken while its owner is online, and a chair in use cannot be shared", async () => {
   const { chairs, ton, praew, mod } = await setup();
   own(ton, chairs[0]!, 'claim');

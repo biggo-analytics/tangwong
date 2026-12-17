@@ -289,6 +289,8 @@ interface Peer extends PeerInfo, SocketCounters {
   deskSeated?: boolean;
   /** The status this person picked (`status` shows "work" while they sit at a desk). */
   base?: PeerInfo['status'];
+  /** The client sets "work" itself at a desk (see `effectiveStatus`). */
+  ownStatus?: boolean;
   /** This socket listens to the house music. */
   listen?: boolean;
   /** The browser tab's id (new clients): a new socket of the same person and tab replaces this one. */
@@ -1954,9 +1956,13 @@ export class SpaceDO extends DurableObject<Env> {
     return this.sql.exec<{ chair: number }>('SELECT chair FROM desks WHERE owner = ?', uid).toArray()[0]?.chair;
   }
 
-  /** What status shows while this person works at a desk: their own pick stays when it is focus or a meeting. */
+  /**
+   * What status shows while this person works at a desk: their own pick stays when it is focus or a meeting. A client
+   * that sets "work" itself (`ownStatus`) always shows what it picked.
+   */
   private effectiveStatus(p: Peer): PeerInfo['status'] {
     const base = p.base ?? p.status;
+    if (p.ownStatus) return base;
     return p.desk && p.deskSeated && base !== 'focus' && base !== 'meeting' ? 'work' : base;
   }
 
@@ -4020,7 +4026,7 @@ export class SpaceDO extends DurableObject<Env> {
         this.sql.exec('DELETE FROM meet_strokes WHERE room = ?', zone);
         return this.toRoom({ v: 1, t: 'mt.wb.clear' }, undefined, zone);
       case 'mt.start':
-        action = { t: 'start', by, present: this.inMeeting(zone), shuffle: m.shuffle, secs: m.secs };
+        action = { t: 'start', by, present: this.inMeeting(zone), shuffle: m.shuffle, secs: m.secs, first: m.first };
         break;
       case 'mt.next':
         action = { t: 'next', by };
@@ -6543,6 +6549,7 @@ function info(p: Peer): PeerInfo {
     tab: _t,
     bin: _b,
     seen: _s,
+    ownStatus: _os,
     ...rest
   } = p;
   // sockets attached before labels existed have none

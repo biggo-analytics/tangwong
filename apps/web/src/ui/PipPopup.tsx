@@ -1,8 +1,9 @@
-import { effect, signal } from '@preact/signals';
+import { effect, type ReadonlySignal, signal } from '@preact/signals';
 import { render } from 'preact';
 import type { HouseSession } from '../lib/house';
 import type { LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
+import { whoHearsMe } from '../world/hearing';
 import { ensurePerson } from '../world/people';
 import { Icon, Portrait } from './common';
 
@@ -26,13 +27,15 @@ type Props = {
   mesh: Mesh;
   houseName: string;
   self: { uid: string; name: string; look: Parameters<typeof ensurePerson>[2] };
+  /** The sids the world plays for me (who hears me), and whether I am in the house call. */
+  hearing: { nearby: ReadonlySignal<number[]>; inCall: ReadonlySignal<boolean> };
   onBack: () => void;
 };
 
 type Face = { key: string; pid: string; name: string; mic: boolean; talking: boolean };
 
 /** The mini window: a big mic switch, who is in the house (faces with a mic badge), and a way back to the tab. */
-function PipBar({ house, media, mesh, houseName, self, onBack }: Props) {
+function PipBar({ house, media, mesh, houseName, self, hearing, onBack }: Props) {
   const on = media.mic.value;
   const speaking = mesh.speaking.value;
   const faces: Face[] = [
@@ -43,7 +46,7 @@ function PipBar({ house, media, mesh, houseName, self, onBack }: Props) {
       mic: on,
       talking: on && media.loud.value,
     },
-    ...house.roster.value.map((e) => ({
+    ...whoHearsMe(house.roster.value, hearing.nearby.value, hearing.inCall.value).map((e) => ({
       key: String(e.sid),
       pid: ensurePerson(e.uid, e.name, e.look),
       name: e.name,
@@ -69,7 +72,7 @@ function PipBar({ house, media, mesh, houseName, self, onBack }: Props) {
       <div class="pipb-mid">
         <b>{houseName}</b>
         <span class="pipb-sub">
-          ออนไลน์ {faces.length} คน{talker ? ` · ${talker.key === 'me' ? 'คุณ' : talker.name} กำลังพูด` : ''}
+          คุยอยู่ด้วย {faces.length - 1} คน{talker ? ` · ${talker.key === 'me' ? 'คุณ' : talker.name} กำลังพูด` : ''}
         </span>
         <ul class="pipb-faces" aria-label="คนในบ้านตอนนี้">
           {shown.map((f) => (

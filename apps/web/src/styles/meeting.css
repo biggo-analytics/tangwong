@@ -1243,3 +1243,53 @@
   z-index: 7;
   bottom: 96px;
 }
+
+/* Standup: pick who speaks first (tap a name for its number, drag a numbered name to move it). */
+.su-order ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.su-order button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--m-line);
+  background: transparent;
+  color: #e6e7f4;
+  text-align: left;
+  touch-action: manipulation;
+}
+.su-order button[aria-pressed="true"] {
+  background: var(--m-panel);
+  cursor: grab;
+  touch-action: none;
+}
+.su-order li.drag button {
+  opacity: 0.7;
+  cursor: grabbing;
+}
+.su-order .nm {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.su-order .no {
+  min-width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #3d8bfd;
+  color: #fff;
+  font-size: 12px;
+}

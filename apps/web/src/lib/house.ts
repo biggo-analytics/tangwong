@@ -320,6 +320,8 @@ export class HouseSession {
   viewing: string | null = null;
   /** A private message came in that nobody is looking at: (sender name, text). */
   onDm?: (name: string, text: string) => void;
+  /** A live message from someone else in the house chat (ch 0) or a room that nobody is looking at; `mention` when it names me. */
+  onRoomChat?: (info: { ch: number; mention: boolean }) => void;
   readonly notes = signal<Note[]>([]);
   /** The house's shared music queue (null until the house sends it) and who (uids) listens to it. */
   readonly music = signal<MusicView | null>(null);
@@ -532,6 +534,18 @@ export class HouseSession {
 
   peer(sid: number): Ent | undefined {
     return this.ents.get(sid);
+  }
+
+  /** The page is on screen and has the keyboard focus (the person is here, not on another tab or app). */
+  private tabFocused() {
+    return typeof document !== 'undefined' && document.visibilityState === 'visible' && document.hasFocus();
+  }
+
+  /** A live chat message made a sound's worth of news unless it is mine or that room is open on a tab being looked at. */
+  private roomHeard(room: number, msg: { uid: string; text: string }) {
+    if (msg.uid === this.uid) return;
+    if (this.chatOpen && this.viewing === `room:${room}` && this.tabFocused()) return;
+    this.onRoomChat?.({ ch: room, mention: msg.text.includes(`<@${this.uid}>`) });
   }
 
   /** A chat message from someone else arrived: it is unread unless that room is on screen. */
@@ -1042,10 +1056,12 @@ export class HouseSession {
               [room]: [...(this.roomChat.value[room] ?? []), m.msg].slice(-MAX_LOADED),
             };
           this.countUnread(room, m.msg.uid);
+          this.roomHeard(room, m.msg);
           return;
         }
         if (!this.histMeta.value['room:0']?.newer) this.chat.value = [...this.chat.value, m.msg].slice(-MAX_LOADED);
         this.countUnread(0, m.msg.uid);
+        this.roomHeard(0, m.msg);
         const e = [...this.ents.values()].find((x) => x.uid === m.msg.uid);
         if (e) e.say = { text: plain(m.msg.text).slice(0, 60), until: performance.now() + 5000 };
         return;
@@ -1106,7 +1122,7 @@ export class HouseSession {
           ...this.dms.value.filter((d) => d.peer !== peer),
         ];
         if (seen && !mine) this.send({ t: 'dm.read', with: peer });
-        if (!mine && !seen) {
+        if (!mine && !(seen && this.chatOpen && this.tabFocused())) {
           const name = [...this.ents.values()].find((x) => x.uid === peer)?.name ?? 'มีคน';
           this.onDm?.(name, m.msg.text);
         }

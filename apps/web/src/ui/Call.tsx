@@ -258,10 +258,20 @@ export function ScreenStage({
 
 /**
  * Cameras of people you can hear, as a floating box like the share picture: one person big, a row of small ones
- * to switch between when several have a camera, and full screen showing everybody in a grid. Our own camera is not
- * here (we have it on the dock and in the map tile). The picture only; the voice comes through the mesh's audio.
+ * to switch between when several have a camera, and full screen showing everybody in a grid. Our own camera is a tile
+ * of the same size as the others in the full-screen grid and a thumbnail in the row (while others' cameras show). The picture only; the voice comes through the mesh's audio.
  */
-export function CamStage({ house, mesh, near }: { house: HouseSession; mesh: Mesh; near: number[] }) {
+export function CamStage({
+  house,
+  mesh,
+  near,
+  media,
+}: {
+  house: HouseSession;
+  mesh: Mesh;
+  near: number[];
+  media: LocalMedia;
+}) {
   const [big, setBig] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [sel, setSel] = useState<number | null>(null);
@@ -292,8 +302,11 @@ export function CamStage({ house, mesh, near }: { house: HouseSession; mesh: Mes
   if (!people.length || (hidden && !fs.full)) return null;
   const cur = people.find((p) => p.sid === sel) ?? people[0]!;
   const lift = shareLift.value;
-  const title = fs.full ? `กล้อง ${people.length} คน` : `กล้องของ ${cur.name}`;
-  const cols = Math.ceil(Math.sqrt(people.length));
+  const mySid = house.sid.value;
+  const mine = media.cam.value ? media.camStream.value : null;
+  const viewMine = !!mine && sel === mySid;
+  const title = fs.full ? `กล้อง ${people.length + (mine ? 1 : 0)} คน` : viewMine ? 'กล้องของคุณ' : `กล้องของ ${cur.name}`;
+  const cols = Math.ceil(Math.sqrt(people.length + (mine ? 1 : 0)));
   return (
     <section
       ref={fs.ref}
@@ -336,20 +349,26 @@ export function CamStage({ house, mesh, near }: { house: HouseSession; mesh: Mes
               <figcaption>{p.name}</figcaption>
             </figure>
           ))}
+          {mine && (
+            <figure class="camme">
+              <Video stream={mine} class="mirror" />
+              <figcaption>คุณ</figcaption>
+            </figure>
+          )}
         </div>
       ) : (
         <>
           <div class="cammain">
-            <Video stream={remote.get(cur.sid)?.cam ?? null} />
+            {viewMine ? <Video stream={mine} class="mirror" /> : <Video stream={remote.get(cur.sid)?.cam ?? null} />}
           </div>
-          {people.length > 1 && (
+          {(people.length > 1 || mine) && (
             <div class="camthumbs">
               {people.map((p) => (
                 <button
                   type="button"
                   key={p.sid}
-                  class={p.sid === cur.sid ? 'on' : ''}
-                  aria-pressed={p.sid === cur.sid}
+                  class={p.sid === cur.sid && !viewMine ? 'on' : ''}
+                  aria-pressed={p.sid === cur.sid && !viewMine}
                   aria-label={`ดูกล้องของ ${p.name}`}
                   onClick={() => setSel(p.sid)}
                 >
@@ -357,6 +376,18 @@ export function CamStage({ house, mesh, near }: { house: HouseSession; mesh: Mes
                   <small>{p.name}</small>
                 </button>
               ))}
+              {mine && (
+                <button
+                  type="button"
+                  class={viewMine ? 'on' : ''}
+                  aria-pressed={viewMine}
+                  aria-label="ดูกล้องของคุณ"
+                  onClick={() => setSel(mySid)}
+                >
+                  <Video stream={mine} class="mirror" />
+                  <small>คุณ</small>
+                </button>
+              )}
             </div>
           )}
         </>

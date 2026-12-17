@@ -165,8 +165,11 @@ export interface MeetCtx {
 }
 
 export type MeetAction =
-  /** Start a standup with the people in the room (`present`, in the order the house lists them). */
-  | { t: 'start'; by: MeetPerson; present: MeetPerson[]; shuffle: boolean; secs: number }
+  /**
+   * Start a standup with the people in the room (`present`, in the order the house lists them). `first` is the order
+   * the starter chose: those who are in the room speak first in that order, the rest follow as without it.
+   */
+  | { t: 'start'; by: MeetPerson; present: MeetPerson[]; shuffle: boolean; secs: number; first?: readonly string[] }
   /** The current speaker is done: on to the next (the last one ends the standup). */
   | { t: 'next'; by: MeetPerson }
   /** Pass over the current speaker (they can queue again with `join`). */
@@ -351,7 +354,13 @@ export function meetApply(s: MeetState, a: MeetAction, ctx: MeetCtx): MeetResult
       const base = s.standup ? finish(s, now) : s;
       const seen = new Set<string>();
       const people = [...a.present, a.by].filter((p) => !seen.has(p.uid) && seen.add(p.uid));
-      const order = (a.shuffle ? shuffled(people, ctx.rng) : people).map((p) => ({
+      const rest = a.shuffle ? shuffled(people, ctx.rng) : people;
+      const chosen = new Set<string>();
+      const picked = (a.first ?? []).flatMap((uid) => {
+        const p = people.find((q) => q.uid === uid);
+        return p && !chosen.has(uid) && chosen.add(uid) ? [p] : [];
+      });
+      const order = [...picked, ...rest.filter((p) => !chosen.has(p.uid))].map((p) => ({
         uid: p.uid,
         name: p.name,
         secs: null,
