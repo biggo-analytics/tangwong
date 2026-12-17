@@ -172,8 +172,18 @@ test('three people: setup, deal, hide and peek the card, cross out places, the s
   await expect(tableOf(pages[voter]!).getByRole('timer')).toHaveAttribute('data-paused', '1');
   await pages[voter]!.waitForTimeout(300);
   await tableOf(pages[voter]!).locator('.spy-vote').getByRole('button', { name: 'เห็นด้วย', exact: true }).click();
-  for (const p of pages) await expect(tableOf(p).locator('.spy-result')).toHaveAttribute('data-outcome', 'caught');
-  await expect(tableOf(pages[voter]!).locator('.spy-result .spy-verdict')).toContainText('จับสายลับได้แล้ว');
+  // a caught spy is not revealed yet: everyone sees who was caught, and the spy gets one last guess at the place
+  for (const [i, p] of pages.entries())
+    await expect(tableOf(p).locator('.spy-vote[data-kind="caught"]')).toContainText(
+      i === second.spy ? 'คุณ คือสายลับ' : `${spyName} คือสายลับ`,
+    );
+  await expect(tableOf(pages[acc]!).getByRole('button', { name: 'กล่าวหา' })).toHaveCount(0);
+  const place2 = (await tableOf(pages[acc]!).locator('[data-card-place]').textContent())!.trim();
+  const caughtSpy = tableOf(pages[second.spy]!);
+  await caughtSpy.locator('.spy-notes .spy-loc', { hasNotText: place2 }).first().click();
+  await caughtSpy.getByRole('button', { name: 'ยืนยันเดา' }).click();
+  for (const p of pages) await expect(tableOf(p).locator('.spy-result')).toHaveAttribute('data-outcome', 'guess_wrong');
+  await expect(tableOf(pages[voter]!).locator('.spy-result .spy-verdict')).toContainText('คุณชนะรอบนี้');
   // points add up across rounds: the crew gets 1 in a round it wins, the spy nothing when caught or wrong (the spy is
   // drawn again each round, so the accuser may have been round one's spy)
   await expect(tableOf(pages[acc]!).locator('.spy-chip.me .spy-sc')).toHaveText(`${acc === spy ? 1 : 2} แต้ม`);
