@@ -5457,18 +5457,10 @@ export class World {
     // the wall above a doorway goes back over anyone standing in it
     if (!this.level && this.doors.length)
       this.doorArt.drawOverlay(g, this.doors, this.plots, [me, ...house.ents.values()]);
-    // the reach of my voice: a yellow line (3 px, whatever the zoom) round a floor a little lighter than the rest, whose
-    // yellow fades from 14% in the middle to 4% at the edge. It is drawn over the walls, furniture and people (so nothing
-    // hides it), under the night, the name tags and the screen's own parts.
+    // the reach of my voice: only a yellow line (3 px, whatever the zoom), no tint inside and no dimming outside. It is drawn over
+    // the walls, furniture and people (so nothing hides it), under the night, the name tags and the screen's own parts.
     if (this.c.media.mic.value || this.c.media.cam.value) {
       const vy = me.y - 3;
-      const fill = g.createRadialGradient(me.x, vy, 0, me.x, vy, this.radius);
-      fill.addColorStop(0, 'rgba(255,210,63,.14)');
-      fill.addColorStop(1, 'rgba(255,210,63,.04)');
-      g.fillStyle = fill;
-      g.beginPath();
-      g.arc(me.x, vy, this.radius, 0, Math.PI * 2);
-      g.fill();
       g.strokeStyle = '#ffd23f';
       g.lineWidth = (3 * this.dpr) / S;
       g.beginPath();
