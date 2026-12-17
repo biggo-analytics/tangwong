@@ -3184,6 +3184,7 @@ export class SpaceDO extends DurableObject<Env> {
     name: string;
     text: string;
     priv: number;
+    pinned?: number;
     at: number;
   }): DeskNote {
     return {
@@ -3193,6 +3194,7 @@ export class SpaceDO extends DurableObject<Env> {
       name: r.name,
       text: r.text,
       ...(r.priv ? { priv: true as const } : {}),
+      ...(r.pinned && !r.priv ? { pinned: true as const } : {}),
       at: r.at,
     };
   }
@@ -3200,8 +3202,17 @@ export class SpaceDO extends DurableObject<Env> {
   /** What this person may see: every public note and their own private ones, never anyone else's private note. */
   private deskNotesFor(uid: string): DeskNote[] {
     return this.sql
-      .exec<{ id: number; chair: number; uid: string; name: string; text: string; priv: number; at: number }>(
-        'SELECT id, chair, uid, name, text, priv, at FROM desk_notes WHERE priv = 0 OR uid = ? ORDER BY id',
+      .exec<{
+        id: number;
+        chair: number;
+        uid: string;
+        name: string;
+        text: string;
+        priv: number;
+        pinned: number;
+        at: number;
+      }>(
+        'SELECT id, chair, uid, name, text, priv, pinned, at FROM desk_notes WHERE priv = 0 OR uid = ? ORDER BY id',
         uid,
       )
       .toArray()
@@ -3229,8 +3240,57 @@ export class SpaceDO extends DurableObject<Env> {
     return this.sql.exec<{ owner: string }>('SELECT owner FROM desks WHERE chair = ?', chair).toArray()[0]?.owner;
   }
 
-  private deskNoteMessage(ws: WebSocket, me: Peer, m: Extract<SpaceClientMsg, { t: 'desknote.add' | 'desknote.del' }>) {
+  private deskNoteMessage(
+    ws: WebSocket,
+    me: Peer,
+    m: Extract<SpaceClientMsg, { t: 'desknote.add' | 'desknote.del' | 'desknote.pin' }>,
+  ) {
     const fail = (code: string) => this.send(ws, { v: 1, t: 'error', code });
+    if (m.t === 'desknote.pin') {
+      const row = this.sql
+        .exec<{ id: number; chair: number; uid: string; priv: number }>(
+          'SELECT id, chair, uid, priv FROM desk_notes WHERE id = ?',
+          m.id,
+        )
+        .toArray()[0];
+      if (!row) return fail('no_note');
+      // only a public note shows on the map; its writer or the owner of the desk decides
+      if (row.priv) return fail('desknote_private');
+      if (row.uid !== me.uid && this.deskOwnerOf(row.chair) !== me.uid) return fail('not_allowed');
+      // one per desk: the others on the desk are taken off first, and everything that changed goes out
+      const changed = this.sql
+        .exec<{ id: number }>(
+          'SELECT id FROM desk_notes WHERE chair = ? AND priv = 0 AND pinned = ? AND id <> ?',
+          row.chair,
+          1,
+          row.id,
+        )
+        .toArray()
+        .map((r) => r.id);
+      const was = this.sql.exec<{ pinned: number }>('SELECT pinned FROM desk_notes WHERE id = ?', row.id).one().pinned;
+      if (m.on) for (const id of changed) this.sql.exec('UPDATE desk_notes SET pinned = 0 WHERE id = ?', id);
+      else changed.length = 0;
+      if (!!was !== m.on) {
+        this.sql.exec('UPDATE desk_notes SET pinned = ? WHERE id = ?', m.on ? 1 : 0, row.id);
+        changed.push(row.id);
+      }
+      for (const id of changed) {
+        const n = this.sql
+          .exec<{
+            id: number;
+            chair: number;
+            uid: string;
+            name: string;
+            text: string;
+            priv: number;
+            pinned: number;
+            at: number;
+          }>('SELECT id, chair, uid, name, text, priv, pinned, at FROM desk_notes WHERE id = ?', id)
+          .one();
+        this.broadcast({ v: 1, t: 'desknote', note: this.toDeskNote(n) });
+      }
+      return;
+    }
     if (m.t === 'desknote.del') {
       const row = this.sql
         .exec<{ id: number; chair: number; uid: string; priv: number }>(
@@ -6805,7 +6865,8 @@ export class SpaceDO extends DurableObject<Env> {
     if (isMeetMsg(m)) return this.meetMessage(ws, me, m);
     if (isLayoutMsg(m)) return this.layoutMessage(ws, me, m, now);
     if (m.t === 'desk.sit' || m.t === 'desk.stand' || m.t === 'desk.own') return this.deskMessage(ws, me, m, now);
-    if (m.t === 'desknote.add' || m.t === 'desknote.del') return this.deskNoteMessage(ws, me, m);
+    if (m.t === 'desknote.add' || m.t === 'desknote.del' || m.t === 'desknote.pin')
+      return this.deskNoteMessage(ws, me, m);
     if (isMusicMsg(m)) return this.musicMessage(ws, me, m, now);
     if (m.t === 'room.own') return this.ownMessage(ws, me, m, now);
     if (m.t === 'room.voice') return this.roomVoiceMessage(ws, me, m);

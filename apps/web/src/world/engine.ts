@@ -5645,8 +5645,10 @@ export class World {
       const noteMarks = deskNoteMarks(this.c.house.deskNotes.value);
       if (noteMarks.size !== 0 || this.hooked.deskNotes) {
         const seen: string[] = [];
+        const pins: string[] = [];
         for (const [chair, m] of noteMarks) {
           seen.push(`${chair}:${m.count}`);
+          if (m.pin) pins.push(`${chair}:${m.pin}`);
           const pic = ix.byId.get(chair);
           const table = pic && deskTable(pic.p, this.decor);
           if (!table) continue;
@@ -5676,9 +5678,32 @@ export class World {
           rrect(g, x, y, bw, bh, bh / 2, '#2b2f4a');
           g.fillStyle = '#fff';
           g.fillText(label, x + 5 * d, y + bh / 2 + 0.5);
+          // the pinned note: its text on a yellow paper above the desk, a little tilted (canvas text: no markup is ever read)
+          if (m.pin) {
+            g.save();
+            g.font = `500 ${Math.round(10.5 * d)}px Anuphan, "Noto Sans Thai", sans-serif`;
+            const tw = Math.min(g.measureText(m.pin).width, 150 * d);
+            const pw = tw + 12 * d;
+            const ph = 18 * d;
+            const cx = Math.round(((sf.x0 + sf.x1) / 2) * S - ox);
+            const cy = Math.round((sf.y0 - 14) * S - oy);
+            g.translate(cx, cy);
+            g.rotate(-0.035);
+            g.shadowColor = 'rgba(0,0,0,.3)';
+            g.shadowBlur = 3 * d;
+            g.shadowOffsetY = 1.5 * d;
+            g.fillStyle = '#fff3b8';
+            g.fillRect(-pw / 2, -ph, pw, ph);
+            g.shadowColor = 'transparent';
+            g.fillStyle = '#3b3000';
+            g.textBaseline = 'middle';
+            g.fillText(m.pin, -pw / 2 + 6 * d, -ph / 2 + 0.5, 150 * d);
+            g.restore();
+          }
         }
-        // test hook: the notes on each desk, chair:count
+        // test hooks: the notes on each desk (chair:count), and the pinned text shown on a desk (chair:text)
         this.hook('deskNotes', seen.join(';'));
+        this.hook('deskPins', pins.join(';'));
       }
       // desk name plates: a small wooden plate on the front edge of the desk top with the owner's name (hidden while the
       // owner sits there), a purple edge for mine. Square-ish and wooden, so it does not read as a person's name tag

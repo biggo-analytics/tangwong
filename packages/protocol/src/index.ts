@@ -92,8 +92,8 @@ export const TAB_ID_RE = /^[A-Za-z0-9_-]{8,40}$/;
 /** Most characters of a note on a desk. */
 export const DESK_NOTE_MAX = 200;
 /** Public notes on one desk; private notes on one desk per person; all of one person's notes in the house. */
-export const DESK_NOTES_PUBLIC = 5;
-export const DESK_NOTES_PRIVATE = 5;
+export const DESK_NOTES_PUBLIC = 10;
+export const DESK_NOTES_PRIVATE = 10;
 export const DESK_NOTES_PER_PERSON = 30;
 const V = v.literal(PROTOCOL_VERSION);
 const intIn = (min: number, max: number) => v.pipe(v.number(), v.integer(), v.minValue(min), v.maxValue(max));
@@ -596,6 +596,11 @@ export const SpaceClientSchema = v.variant('t', [
   }),
   /** Take a note down: its writer, or (a public one) the owner of the desk. */
   v.object({ v: V, t: v.literal('desknote.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+  /**
+   * Show a public note's text on the map (`on`) or take it off again. One note per desk is pinned: pinning one unpins the
+   * desk's other. Its writer or the desk's owner may; a private note never.
+   */
+  v.object({ v: V, t: v.literal('desknote.pin'), id: intIn(1, Number.MAX_SAFE_INTEGER), on: v.boolean() }),
   /** Knock on a locked private room. */
   v.object({ v: V, t: v.literal('room.knock'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
   /** The owner answers a knock from session `sid`: let them in (5 minutes) or "ไว้ก่อน". */
@@ -1196,6 +1201,8 @@ export interface DeskNote {
   name: string;
   text: string;
   priv?: true;
+  /** Pinned: its text shows on the map above the desk (a public note only, one per desk). */
+  pinned?: true;
   at: number;
 }
 /** Is this catalog item an office chair, that is a desk seat? */

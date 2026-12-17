@@ -141,7 +141,53 @@ it('a private note reaches only its writer: never another socket, not even in a 
   expect(await rows(house)).toHaveLength(1);
 });
 
-it('keeps notes to 200 characters, 5 public per desk, 5 private per desk per person, 30 per person', {
+const pin = (w: Who, id: number, on: boolean) => w.c.send({ t: 'desknote.pin', id, on });
+
+it('a public note is pinned by its writer or the desk owner, one per desk; a private one never; others are refused', async () => {
+  const { house, chairs, ton, praew, mod } = await setup();
+  own(ton, chairs[0]!, 'claim');
+  await praew.c.next('desks');
+  note(praew, chairs[0]!, 'หนึ่ง');
+  note(mod, chairs[0]!, 'สอง');
+  note(praew, chairs[0]!, 'ลับ', true);
+  await sleep(150);
+  const [first, second, secret] = (await rows(house)).map((r) => r.id) as [number, number, number];
+  for (const w of [ton, praew, mod]) w.c.msgs.length = 0;
+  // someone who wrote neither and does not own the desk may not
+  pin(praew, second, true);
+  expect((await praew.c.next('error')).code).toBe('not_allowed');
+  // a private note never shows on the map
+  pin(praew, secret, true);
+  expect((await praew.c.next('error', (m) => m.code === 'desknote_private')).code).toBe('desknote_private');
+  pin(ton, 999_999, true);
+  expect((await ton.c.next('error')).code).toBe('no_note');
+  // the writer pins theirs: everybody hears it
+  pin(praew, first, true);
+  for (const w of [ton, praew, mod])
+    expect((await w.c.next('desknote')).note).toMatchObject({ id: first, pinned: true });
+  // the desk's owner pins the other one: the first comes off, the second goes on
+  for (const w of [ton, praew, mod]) w.c.msgs.length = 0;
+  pin(ton, second, true);
+  const heard = [await mod.c.next('desknote'), await mod.c.next('desknote')].map((m) => ({
+    id: m.note.id,
+    pinned: !!m.note.pinned,
+  }));
+  expect(heard).toEqual(
+    expect.arrayContaining([
+      { id: first, pinned: false },
+      { id: second, pinned: true },
+    ]),
+  );
+  expect(await sql(house, 'SELECT id FROM desk_notes WHERE pinned = 1')).toEqual([{ id: second }]);
+  // taking it off (and asking again to do the same changes nothing)
+  pin(mod, second, false);
+  expect((await ton.c.next('desknote', (m) => m.note.id === second && !m.note.pinned)).note.pinned).toBeUndefined();
+  pin(mod, second, false);
+  await sleep(60);
+  expect(await sql(house, 'SELECT id FROM desk_notes WHERE pinned = 1')).toEqual([]);
+});
+
+it('keeps notes to 200 characters, 10 public per desk, 10 private per desk per person, 30 per person', {
   timeout: 60_000,
 }, async () => {
   const { house, owner, chairs, ton, praew, mod } = await setup();
@@ -162,22 +208,19 @@ it('keeps notes to 200 characters, 5 public per desk, 5 private per desk per per
     }
     await sleep(250);
   };
-  // 200 characters exactly is fine; 5 public on one desk from anyone together, the sixth is refused
+  // 200 characters exactly is fine; 10 public on one desk from anyone together, the eleventh is refused
   note(praew, chairs[0]!, 'ก'.repeat(DESK_NOTE_MAX));
-  await burst(4, (i) => note(i % 2 ? mod : praew, chairs[0]!, `n${i}`));
-  note(praew, chairs[0]!, 'หก');
+  await burst(9, (i) => note(i % 2 ? mod : praew, chairs[0]!, `n${i}`));
+  note(praew, chairs[0]!, 'สิบเอ็ด');
   expect((await praew.c.next('error')).code).toBe('desknote_full');
-  expect((await rows(house)).filter((r) => r.chair === chairs[0] && !r.priv)).toHaveLength(5);
-  // 5 private on one desk for one person, and the public wall does not count against them
-  await burst(5, (i) => note(mod, chairs[0]!, `p${i}`, true));
-  note(mod, chairs[0]!, 'p5', true);
+  expect((await rows(house)).filter((r) => r.chair === chairs[0] && !r.priv)).toHaveLength(10);
+  // 10 private on one desk for one person, and the public wall does not count against them
+  await burst(10, (i) => note(mod, chairs[0]!, `p${i}`, true));
+  note(mod, chairs[0]!, 'p10', true);
   expect((await mod.c.next('error')).code).toBe('desknote_full');
-  // up to 30 in all for one person: praew has 3 here, then fills three more desks and private ones
-  for (const c of [1, 2, 3]) await burst(5, (i) => note(praew, chairs[c]!, `x${c}${i}`));
-  await burst(5, (i) => note(praew, chairs[0]!, `q${i}`, true));
-  await burst(5, (i) => note(praew, chairs[1]!, `q${i}`, true));
-  // 28 so far; the next five private ones on a third desk stop at 30
-  await burst(5, (n) => note(praew, chairs[2]!, `r${n}`, true));
+  // up to 30 in all for one person: praew has 6 public here, then fills two more desks (10 each) and 4 private ones
+  for (const c of [1, 2]) await burst(10, (i) => note(praew, chairs[c]!, `x${c}${i}`));
+  await burst(4, (i) => note(praew, chairs[0]!, `q${i}`, true));
   expect((await rows(house)).filter((r) => r.uid === praew.uid)).toHaveLength(30);
   praew.c.msgs.length = 0;
   note(praew, chairs[3]!, 'เกิน', true);

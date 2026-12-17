@@ -78,6 +78,20 @@ function DeskNotes(props: { house: HouseSession; chair: number; myUid: string; i
         {shown.map((n) => (
           <div key={n.id} class={`dn-note ${n.priv ? 'pri' : 'pub'}`} data-note={n.id}>
             <div class="dn-t">{n.text}</div>
+            {!n.priv && (n.uid === myUid || isOwner) && (
+              <label class="dn-pin">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-checked={!!n.pinned}
+                  checked={!!n.pinned}
+                  onChange={(e) =>
+                    house.send({ t: 'desknote.pin', id: n.id, on: (e.target as HTMLInputElement).checked } as never)
+                  }
+                />
+                <span>แสดงบนแผนที่</span>
+              </label>
+            )}
             <small>
               <span>{n.uid === myUid ? 'คุณ' : n.name}</span>
               {mayDel(n) && (

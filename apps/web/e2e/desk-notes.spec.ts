@@ -135,13 +135,18 @@ test('desk notes: a public note on a desk is seen by a housemate, a private one 
   await expect(card.getByRole('button', { name: 'โน้ตบนโต๊ะ (1)' })).toBeVisible();
   await card.getByRole('button', { name: /^โน้ตบนโต๊ะ/ }).click();
   await expect(card.locator('.dn-note.pub')).toContainText('ขอยืมที่ชาร์จนะ');
+  // the owner pins it: its text shows on the map for both of them (a private note has no such switch)
+  await card.locator('.dn-note.pub').getByRole('switch', { name: 'แสดงบนแผนที่' }).check();
+  await expect(cv).toHaveAttribute('data-desk-pins', /^\d+:ขอยืมที่ชาร์จนะ$/);
+  await expect(cvB).toHaveAttribute('data-desk-pins', /^\d+:ขอยืมที่ชาร์จนะ$/);
   await card.getByRole('button', { name: /^ส่วนตัว/ }).click();
   await expect(card.locator('.dn-note')).toHaveCount(0);
   await card.getByRole('button', { name: /^ทุกคนเห็น/ }).click();
   await card.locator('.dn-note.pub').getByRole('button', { name: 'ลบ' }).click();
+  await expect(cv).toHaveAttribute('data-desk-pins', '');
   await expect(card.locator('.dn-note')).toHaveCount(0);
   // gone for B too (only the private one is left)
-  await expect(cardB.locator('.dn-tab').first()).toContainText('0/5');
+  await expect(cardB.locator('.dn-tab').first()).toContainText('0/10');
   await expect(cv).toHaveAttribute('data-desk-notes', '');
   await expect(cvB).toHaveAttribute('data-desk-notes', /^\d+:1$/);
 
