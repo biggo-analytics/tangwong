@@ -271,7 +271,7 @@ requests in the merge queue, for pushes to `main`, and by hand (Run workflow). T
 | `e2e`                    | After every shard has finished                      | Passes when every shard passed (this name is the required check)                                                                                                                                                        |
 | `deploy`                 | Pushes to `main` only                               | Build → attest provenance → `wrangler deploy` → smoke test against production ([`DEPLOY.en.md`](DEPLOY.en.md))                                                                                                          |
 
-The web tests build the PWA once and enforce three gzip budgets for JS and CSS: 180 KiB for the initial page, 500 KiB for all player chunks combined, and 32 KiB for the `/admin` monitor (the `Monitor-*` files, which players never load). The `check` job reuses this build for `wrangler deploy --dry-run --outdir dist`. The side door and furniture migration specs explicitly create v2 houses so the default browser suite covers them too.
+The web tests build the PWA once and enforce three gzip budgets for JS and CSS: 180 KiB for the initial page, 550 KiB for all player chunks combined, and 32 KiB for the `/admin` monitor (the `Monitor-*` files, which players never load). The `check` job reuses this build for `wrangler deploy --dry-run --outdir dist`. The side door and furniture migration specs explicitly create v2 houses so the default browser suite covers them too.
 
 [`.github/workflows/preview.yml`](../.github/workflows/preview.yml) creates a preview for each pull request from a
 branch of this repository, then runs the smoke test against it with `--dist apps/web/dist`.

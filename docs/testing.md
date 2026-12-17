@@ -216,7 +216,7 @@ workflow หลักคือ [`.github/workflows/ci.yml`](../.github/workflows
 | `e2e`                    | หลังทุก shard จบ                                 | ผ่านเมื่อทุก shard ผ่าน (ชื่อนี้คือ required check)                                                                                                                                                     |
 | `deploy`                 | push เข้า `main` เท่านั้น                          | build → ลงลายเซ็น provenance → `wrangler deploy` → smoke test กับ production ([`DEPLOY.md`](DEPLOY.md))                                                                                         |
 
-เทสต์เว็บ build PWA หนึ่งครั้งและตรวจขนาด JS กับ CSS หลัง gzip โดยจำกัดหน้าแรกที่ 180 KiB ไฟล์ของผู้เล่นทั้งหมดรวมกันที่ 500 KiB และหน้า `/admin` (ไฟล์ `Monitor-*` ที่ผู้เล่นไม่ได้โหลด) ที่ 32 KiB ขั้น `check` ใช้ผล build เดิมกับ `wrangler deploy --dry-run --outdir dist` เทสต์ประตูข้างและการย้ายเฟอร์นิเจอร์สร้างบ้าน v2 โดยตรง จึงรันได้ในชุดทดสอบปกติ
+เทสต์เว็บ build PWA หนึ่งครั้งและตรวจขนาด JS กับ CSS หลัง gzip โดยจำกัดหน้าแรกที่ 180 KiB ไฟล์ของผู้เล่นทั้งหมดรวมกันที่ 550 KiB และหน้า `/admin` (ไฟล์ `Monitor-*` ที่ผู้เล่นไม่ได้โหลด) ที่ 32 KiB ขั้น `check` ใช้ผล build เดิมกับ `wrangler deploy --dry-run --outdir dist` เทสต์ประตูข้างและการย้ายเฟอร์นิเจอร์สร้างบ้าน v2 โดยตรง จึงรันได้ในชุดทดสอบปกติ
 
 [`.github/workflows/preview.yml`](../.github/workflows/preview.yml) สร้าง preview ของ pull request จาก branch ใน repository นี้ แล้วรัน smoke test กับ preview ด้วย `--dist apps/web/dist`
 
