@@ -290,7 +290,11 @@ export async function houseTool(p: Page, name: 'แต่งบ้าน' | 'ส
  */
 export async function sideTab(page: Page, tab: 'ห้อง' | 'วงเกม') {
   const nav = page.locator('nav[aria-label^="เมนูบ้าน"]');
-  await nav.getByRole('button', { name: tab === 'ห้อง' ? 'ห้อง' : /^วงเกม/, exact: tab === 'ห้อง' }).click();
+  const btn = nav.getByRole('button', { name: tab === 'ห้อง' ? 'ห้อง' : /^วงเกม/, exact: tab === 'ห้อง' });
+  // on a computer, pressing the open tab's icon folds the panel: leave a tab that is already open alone
+  const folded = (await page.locator('#app').getAttribute('data-side')) === 'fold';
+  if (!folded && (await btn.getAttribute('aria-pressed')) === 'true') return;
+  await btn.click();
 }
 export const gamesTab = (page: Page) => sideTab(page, 'วงเกม');
 export const roomsTab = (page: Page) => sideTab(page, 'ห้อง');
