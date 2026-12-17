@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { language, setLanguage, t } from '../lib/i18n';
 import { installApp, installed, setMode, type Theme, theme } from '../lib/store';
 import { Modal } from './common';
+import { ViewPicker } from './ViewPicker';
 import '../styles/preferences.css';
 
 /** Entry and home controls. Native selects keep large touch targets and system keyboard behavior. */
@@ -34,6 +35,7 @@ export function DisplayOptions() {
         <option value="day">{t('กลางวัน', 'Light')}</option>
         <option value="night">{t('กลางคืน', 'Dark')}</option>
       </select>
+      <ViewPicker />
       {!installed.value && (
         <button type="button" class="btn sm" onClick={install}>
           {title}

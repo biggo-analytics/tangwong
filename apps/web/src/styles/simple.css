@@ -1,0 +1,445 @@
+/* The app shell already reserves the safe area and follows the visual viewport. */
+.simple-view {
+  --gutter: clamp(12px, 3vw, 28px);
+  --edge: max(var(--gutter), (100% - 1080px) / 2);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  font-size: 16px;
+  color: var(--ink);
+}
+.simple-view button {
+  min-height: 44px;
+  touch-action: manipulation;
+}
+.simple-head,
+.simple-foot {
+  flex: none;
+  padding: 10px var(--edge);
+  background: var(--card);
+}
+.simple-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.simple-head button {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  border-radius: var(--r);
+  background: var(--card-2);
+}
+.simple-head h1 {
+  flex: 1;
+  font: 600 clamp(18px, 4vw, 22px) var(--f-display);
+}
+.simple-head .view-picker {
+  min-height: 44px;
+  font-size: 15px;
+}
+.simple-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gutter);
+  padding: var(--gutter) var(--edge);
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.simple-directory {
+  container: directory / inline-size;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  /* Keep a full row reachable below the tabs even with camera, focus and push-to-talk on. */
+  min-height: 134px;
+  flex: 1;
+}
+.simple-tabs {
+  display: flex;
+  flex: none;
+  margin-bottom: 12px;
+  border-radius: var(--r);
+  padding: 4px;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+.simple-tabs button,
+.simple-lists h2 {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font-size: 16px;
+  font-weight: 600;
+}
+.simple-tabs button {
+  flex: 1;
+  justify-content: center;
+  border-radius: var(--r-sm);
+  color: var(--ink-2);
+}
+.simple-tabs button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.simple-tabs button > span:not(.ico),
+.simple-lists h2 > span:not(.ico) {
+  border-radius: 20px;
+  min-width: 24px;
+  padding: 2px 6px;
+  font-size: 13px;
+  text-align: center;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.simple-lists {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 20px;
+}
+.simple-lists section {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  align-self: start;
+  max-height: 100%;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  box-shadow: 0 3px 12px #16163406;
+}
+.simple-lists h2,
+.simple-lists .simple-away {
+  display: none;
+}
+@container directory (min-width: 700px) {
+  .simple-tabs {
+    display: none;
+  }
+  .simple-lists {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .simple-lists .simple-away {
+    display: block;
+  }
+  .simple-lists h2 {
+    display: flex;
+    position: sticky;
+    top: -6px;
+    padding: 14px 12px;
+    background: var(--card);
+    color: var(--ink-2);
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 6px;
+    font-weight: 500;
+  }
+}
+.simple-room,
+.simple-person,
+.simple-now {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+}
+.simple-room,
+.simple-person {
+  padding: 13px 12px;
+  border-radius: var(--r);
+}
+.simple-room[aria-current] {
+  background: var(--accent-soft);
+  opacity: 1;
+  cursor: default;
+}
+.simple-person:disabled {
+  opacity: 1;
+}
+.simple-person:disabled strong {
+  background: var(--card-2);
+  color: var(--ink-2);
+}
+.simple-detail {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.simple-detail b,
+.simple-detail small,
+.simple-head h1,
+.simple-media button span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.simple-detail b {
+  font-weight: 600;
+}
+.simple-lists .simple-detail b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.simple-detail small {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.simple-symbol,
+.simple-person .por {
+  width: 42px;
+  height: 42px;
+  flex: none;
+}
+.simple-symbol {
+  display: grid;
+  place-items: center;
+  border-radius: var(--r);
+  background: var(--sky);
+  color: var(--ink);
+}
+.simple-symbol[data-icon="meet"] {
+  background: var(--lav);
+}
+.simple-symbol[data-icon="lock"],
+.simple-symbol[data-icon="sun"] {
+  background: var(--peach);
+}
+.simple-symbol[data-icon="chat"] {
+  background: var(--mint);
+}
+.simple-room[aria-current] .simple-symbol {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.simple-symbol .pxi,
+.simple-head .pxi {
+  width: 22px;
+  height: 22px;
+}
+.simple-room > .ico .pxi {
+  transform: rotate(-90deg);
+  color: var(--ink-2);
+}
+.simple-room strong,
+.simple-person strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent);
+}
+.simple-person strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  background: var(--accent-soft);
+}
+.simple-speaking {
+  outline: 3px solid var(--leaf);
+  outline-offset: 2px;
+}
+.simple-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 36px 12px;
+  color: var(--ink-2);
+}
+.simple-empty .pxi {
+  width: 32px;
+  height: 32px;
+}
+
+/* The audience and media controls never scroll away with the room list. */
+.simple-foot {
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+}
+.simple-now .simple-symbol {
+  background: var(--leaf-soft);
+  border-radius: 50%;
+}
+.simple-leave,
+.simple-notice,
+.simple-controls button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: var(--r);
+  font-size: 15px;
+  font-weight: 600;
+}
+.simple-leave {
+  padding: 8px 12px;
+  color: white;
+  background: #bf373e;
+}
+.simple-notices {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.simple-notice {
+  flex: 1 0 204px;
+  font-size: 14px;
+  font-weight: 400;
+  background: var(--peach);
+}
+.simple-notice b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.simple-controls {
+  display: flex;
+  gap: 8px;
+}
+.simple-controls button {
+  flex: 1;
+  min-height: 72px;
+  flex-direction: column;
+  background: var(--card-2);
+  border: 1px solid var(--line);
+}
+.simple-controls .pxi {
+  width: 25px;
+  height: 25px;
+}
+.simple-controls button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: transparent;
+}
+@media (hover: hover) {
+  .simple-lists button:enabled:hover,
+  .simple-tabs button[aria-pressed="false"]:hover {
+    background: var(--card-2);
+  }
+  .simple-head button:hover,
+  .simple-foot button:enabled:hover {
+    filter: brightness(0.94);
+  }
+}
+.simple-view button:enabled:active {
+  transform: scale(0.98);
+}
+
+/* Screens come first, then camera previews. Any preview can fill the display. */
+.simple-media {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  overflow: auto;
+  height: min(36%, 55vw);
+  scroll-snap-type: x proximity;
+}
+.simple-media section {
+  position: relative;
+  min-width: 0;
+  flex: 1 0 44%;
+  border-radius: var(--r);
+  background: #141628;
+  overflow: hidden;
+  scroll-snap-align: start;
+}
+.simple-media .simple-screen {
+  flex-basis: 100%;
+}
+.simple-media video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.simple-media button {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 10px;
+  color: white;
+  background: linear-gradient(transparent calc(100% - 50px), #101125bd);
+  outline-offset: -4px;
+}
+.simple-media .simple-full {
+  position: fixed;
+  z-index: 10;
+  inset: 0;
+  border-radius: 0;
+}
+@media (min-width: 680px), (min-width: 460px) and (max-height: 500px) {
+  .simple-body {
+    flex-direction: row;
+  }
+  .simple-media {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+    grid-auto-rows: minmax(min(50%, 180px), 1fr);
+    flex: 1.35;
+    min-width: 0;
+    height: auto;
+    scroll-snap-type: y proximity;
+  }
+  .simple-media .simple-screen {
+    grid-column: 1 / -1;
+  }
+  .simple-directory {
+    min-width: 266px;
+  }
+  .simple-foot {
+    grid-template-columns: minmax(0, 1fr) min(44%, 392px);
+    gap: 16px;
+  }
+  .simple-controls button {
+    min-height: 64px;
+  }
+}
+@media (max-width: 359px), (max-height: 500px) {
+  .simple-view {
+    --gutter: 8px;
+  }
+  .simple-head,
+  .simple-foot {
+    padding-block: 4px;
+    gap: 6px;
+  }
+  .simple-tabs {
+    margin-bottom: 6px;
+    padding: 2px;
+  }
+  .simple-tabs button,
+  .simple-now,
+  .simple-person,
+  .simple-room {
+    gap: 6px;
+    font-size: 15px;
+  }
+  .simple-person,
+  .simple-room,
+  .simple-leave {
+    padding: 7px;
+  }
+  .simple-now .simple-symbol {
+    display: none;
+  }
+  .simple-controls button {
+    min-height: 56px;
+    gap: 3px;
+    font-size: 14px;
+  }
+  .simple-controls .pxi {
+    width: 20px;
+    height: 20px;
+  }
+}

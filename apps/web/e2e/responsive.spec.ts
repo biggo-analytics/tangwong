@@ -146,6 +146,7 @@ test('furniture and room tools keep a scrollable catalog and leave the map cente
   const errors: string[] = [];
   const page = await person(context, errors);
   await enter(page);
+  const view = page.getByRole('combobox', { name: 'มุมมองบ้าน' });
   for (const [tool, list] of [
     ['แต่งบ้าน', '.decor-grid'],
     ['สร้างห้อง', '.build-list'],
@@ -154,6 +155,8 @@ test('furniture and room tools keep a scrollable catalog and leave the map cente
     await houseTool(page, tool);
     const panel = page.getByRole('complementary', { name: tool });
     await expect(panel.locator(list).getByRole('button').first()).toBeVisible();
+    await expect(view).toBeHidden();
+    await expect(page.locator('.loc')).toHaveCSS('pointer-events', 'none');
     for (const size of [portrait, landscape]) {
       await page.setViewportSize(size);
       await expect(panel).toBeInViewport({ ratio: 1 });
@@ -164,6 +167,7 @@ test('furniture and room tools keep a scrollable catalog and leave the map cente
     }
     await panel.getByRole('button', { name: 'เสร็จ' }).tap();
     await expect(panel).toHaveCount(0);
+    await expect(view).toBeVisible();
   }
   expect(errors).toEqual([]);
 });
