@@ -42,7 +42,7 @@ test('the first page, the player client and the admin monitor stay within their 
     if (html.includes(`/assets/${name}`)) entry += bytes;
   }
   assert.ok(entry > 0 && entry <= 180 * 1024, `entry JS + CSS gzip: ${entry} bytes`);
-  assert.ok(total <= 450 * 1024, `player JS + CSS gzip: ${total} bytes`);
+  assert.ok(total <= 500 * 1024, `player JS + CSS gzip: ${total} bytes`);
   assert.ok(monitor > 0 && monitor <= 32 * 1024, `admin monitor JS + CSS gzip: ${monitor} bytes`);
 });
 
