@@ -2256,7 +2256,7 @@ function HouseShell({ view }: { view: HouseView }) {
         {world && <MoveBar world={world} />}
         <KnockVisitor house={house} world={world} onEnterMeeting={(zoneId) => enterMeeting(undefined, zoneId)} />
         {poke.value > 0 && (
-          <div class="livebar talkbar pokebar" data-poke={poke.value}>
+          <div class="livebar talkbar callcard pokebar" data-poke={poke.value}>
             <div class="lpill">
               <i class="gd" />
               <span>{nameOf(poke.value)} อยากคุยด้วย</span>
@@ -2269,20 +2269,22 @@ function HouseShell({ view }: { view: HouseView }) {
             </div>
           </div>
         )}
-        {(incoming.value || asking.value || pair.value) > 0 && (
+        {incoming.value > 0 && (
+          <div class="livebar talkbar callcard">
+            <div class="lpill">
+              <i class="gd" />
+              <span>{nameOf(incoming.value)} ชวนคุยส่วนตัว</span>
+              <button type="button" class="btn sm primary" onClick={() => answerTalk(true)}>
+                รับ
+              </button>
+              <button type="button" class="btn sm" onClick={() => answerTalk(false)}>
+                ไม่สะดวก
+              </button>
+            </div>
+          </div>
+        )}
+        {(asking.value || pair.value) > 0 && (
           <div class="livebar talkbar">
-            {incoming.value > 0 && (
-              <div class="lpill">
-                <i class="gd" />
-                <span>{nameOf(incoming.value)} ชวนคุยส่วนตัว</span>
-                <button type="button" class="btn sm primary" onClick={() => answerTalk(true)}>
-                  รับ
-                </button>
-                <button type="button" class="btn sm" onClick={() => answerTalk(false)}>
-                  ไม่สะดวก
-                </button>
-              </div>
-            )}
             {asking.value > 0 && (
               <div class="lpill">
                 <span>กำลังชวน {nameOf(asking.value)} คุยส่วนตัว…</span>
@@ -2303,7 +2305,7 @@ function HouseShell({ view }: { view: HouseView }) {
           </div>
         )}
         {grpInvite.value && (
-          <div class="livebar talkbar" data-grp-invite={grpInvite.value.id}>
+          <div class="livebar talkbar callcard" data-grp-invite={grpInvite.value.id}>
             <div class="lpill">
               <i class="gd" />
               <span>
