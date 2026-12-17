@@ -327,7 +327,6 @@ function HouseShell({ view }: { view: HouseView }) {
   /** "What I'm up to" above my name, and the draft typed in the status menu. */
   const label = useSignal(loadLabel());
   /** The page is in the background (phones freeze it soon after): friends see it on my name tag. */
-  const offScreen = useSignal(false);
   const labelDraft = useSignal(label.value);
   const inCall = useSignal(false);
   const callOpen = useSignal(false);
@@ -451,7 +450,7 @@ function HouseShell({ view }: { view: HouseView }) {
         if (seat !== undefined) return sitSetRef.current?.(id, seat);
         setCard.value = { id, ...at };
       },
-      label: () => (offScreen.value ? 'ไม่อยู่หน้าจอ' : label.value),
+      label: () => label.value,
       pair: () => pair.value,
       inCall: () => inCall.value,
       locked: () => locked.value,
@@ -513,11 +512,9 @@ function HouseShell({ view }: { view: HouseView }) {
         // only phones and tablets freeze a hidden page and drop out: tell the house before that happens.
         // A computer stays connected in the background, so no tag there.
         if (dropsInBackground()) {
-          offScreen.value = true;
           w.pushState();
         }
       } else {
-        offScreen.value = false;
         back(hiddenAt ? Date.now() - hiddenAt : 0, dropsInBackground());
         w.pushState();
       }

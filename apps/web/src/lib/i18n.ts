@@ -17,6 +17,6 @@ export function t(th: string, en: string) {
 
 export const appDescription = () =>
   t(
-    'ออฟฟิศพิกเซลน่ารักให้ทีมและเพื่อนมานั่งทำงานด้วยกัน มีห้องส่วนตัวให้เคาะประตู ห้องประชุม แชท คุยเสียง วิดีโอ แชร์จอ และมุมพักเล่นไพ่',
-    'A pixel office for working and playing together. Visit private rooms, chat, meet by voice or video, share your screen and play cards.',
+    'ออฟฟิศพิกเซลน่ารักให้ทีมและเพื่อนมานั่งทำงานด้วยกัน มีห้องส่วนตัวให้เคาะประตู ห้องประชุม แชท คุยเสียง วิดีโอ แชร์จอ และมุมพักเล่นเกมกับเพื่อน',
+    'A pixel office for working and playing together. Visit private rooms, chat, meet by voice or video, share your screen and have a corner to play games with friends.',
   );

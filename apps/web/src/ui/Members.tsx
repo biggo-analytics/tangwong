@@ -6,7 +6,7 @@ import { lazyScreen } from '../lib/lazy-screen';
 import { owedLine } from '../lib/loans';
 import { forgetHouse, me, navigate, toast } from '../lib/store';
 import { ensurePerson } from '../world/people';
-import { ConfirmButton, Icon, Modal, Portrait } from './common';
+import { ConfirmButton, Icon, Modal, Portrait, useOutsideClose } from './common';
 import { useHouseDay, WornBadge } from './Journal';
 import { OWNER_COLOR, RolesTab, useRolesDraft } from './RolesPanel';
 import { ThemePicker } from './ThemePicker';
@@ -142,6 +142,7 @@ export function MembersModal(props: {
   const thanked = (journal?.lastThanks ?? -1) >= today;
   const [tab, setTab] = useState<Tab>('members');
   const [pickFor, setPickFor] = useState<string | null>(null);
+  useOutsideClose(pickFor !== null, () => setPickFor(null), '.rpick, .rchip.new');
   const [confirmName, setConfirmName] = useState('');
   const [busy, setBusy] = useState(false);
   const { draft, setDraft } = useRolesDraft(house);
