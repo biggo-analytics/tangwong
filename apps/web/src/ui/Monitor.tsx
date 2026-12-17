@@ -1,24 +1,56 @@
-import type { MonitorHouse, MonitorLive, MonitorOverview } from '@tangwong/protocol';
+import type {
+  MonitorAnalytics,
+  MonitorCloud,
+  MonitorHistory,
+  MonitorLive,
+  MonitorOverview,
+  MonitorPeople,
+} from '@tangwong/protocol';
+import type { ComponentChildren } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { Analytics, HouseDetail } from './MonitorAnalytics';
-import { LivePanel } from './MonitorLive';
-import { featureNames as labels, Operations } from './MonitorOperations';
+import {
+  ago,
+  bytes,
+  environment,
+  findings,
+  type Level,
+  num,
+  overall,
+  percent,
+  type Section,
+  type Snapshot,
+  scaleTop,
+  stackDays,
+  verdicts,
+} from '../lib/monitor-status';
+import { Analytics, Growth, ranges } from './MonitorAnalytics';
+import { Chart } from './MonitorChart';
+import { Houses } from './MonitorHouses';
+import { Badge, Bar, clock, date, Head, Pending, seconds, stamp, useReading } from './MonitorKit';
+import { Quality } from './MonitorLive';
+import { Operations } from './MonitorOperations';
+import { Cloud, People } from './MonitorPeople';
 import '../styles/monitor.css';
 
-const time = new Intl.DateTimeFormat('th-TH', {
-  day: 'numeric',
-  month: 'short',
-  year: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  timeZone: 'Asia/Bangkok',
-});
-const amount = new Intl.NumberFormat('en-US');
-const bytes = (value: number) =>
-  value < 1048576 ? `${Math.ceil(value / 1024)} KiB` : `${(value / 1048576).toFixed(2)} MiB`;
-
 const categories: Record<string, string> = { bug: 'ปัญหาการใช้งาน', abuse: 'พฤติกรรมไม่เหมาะสม', privacy: 'ความเป็นส่วนตัว' };
+const providers: Record<string, string> = {
+  google: 'Google',
+  github: 'GitHub',
+  line: 'LINE',
+  microsoft: 'Microsoft',
+  discord: 'Discord',
+  facebook: 'Facebook',
+};
+const provider = (id: string) => providers[id] ?? id;
+const sections: [Section, string][] = [
+  ['overview', 'ภาพรวม'],
+  ['quality', 'คุณภาพบริการ'],
+  ['incidents', 'เหตุผิดปกติ'],
+  ['trends', 'แนวโน้ม'],
+  ['houses', 'บ้าน'],
+  ['system', 'ระบบ'],
+  ['people', 'ผู้ใช้'],
+];
 type Query = { path: string[]; id: string; revision: number };
 type Status = 'disabled' | 'denied' | 'busy' | 'error' | 'expired';
 const messages: Record<Status, string> = {
@@ -28,227 +60,279 @@ const messages: Record<Status, string> = {
   error: 'อ่านข้อมูลไม่ได้ โปรดตรวจสอบการเชื่อมต่อแล้วลองใหม่',
   expired: 'หมดเวลาการแสดงข้อมูล กรุณาตรวจสอบสิทธิ์อีกครั้ง',
 };
+// Only the operator's own choice to refresh every minute is remembered on this device. No monitor data is stored.
+const AUTO = 'tw-monitor-auto';
+const remembered = () => {
+  try {
+    return localStorage.getItem(AUTO) === '1';
+  } catch {
+    return false;
+  }
+};
 
-function Houses({ data, denied }: { data: MonitorOverview; denied: () => void }) {
-  const [selected, expand] = useState<string>();
-  const [order, setOrder] = useState<'online' | 'storageBytes' | 'members'>('online');
-  const list = [...data.houses].sort((a, b) => b[order] - a[order]);
-  const sum = (k: keyof Pick<MonitorHouse, 'online' | 'daily' | 'storageBytes'>) => list.reduce((n, h) => n + h[k], 0);
+function Overview({ snapshot, now, pick }: { snapshot: Snapshot; now: number; pick: (key: string) => void }) {
+  const { data, live } = snapshot;
+  const list = findings(snapshot, now);
+  const state = overall(list);
+  const serious = list.filter((f) => f.level === 'warn' || f.level === 'bad').length;
+  const floor = live && live.sampled < live.known ? '≥ ' : '';
+  const value = (n: number | undefined) => (live ? `${floor}${num(n ?? 0)}` : '—');
+  const tiles: [string, string, string][] = [
+    ['ผู้ใช้ออนไลน์', value(live?.users), live ? `บัญชีไม่ซ้ำ · ${value(live.connections)} การเชื่อมต่อ` : 'ไม่มีข้อมูลสด'],
+    ['บ้านที่มีคนอยู่', value(live?.homes), `จาก ${num(data.total)} บ้านในทะเบียน`],
+    ['อยู่ในห้องประชุม', value(live?.meeting), live ? `${value(live.rooms)} ห้องที่ใช้อยู่` : 'ไม่มีข้อมูลสด'],
+    ['โต๊ะเกมที่เล่นอยู่', value(live?.games), 'นับโต๊ะที่มีรอบกำลังเล่น'],
+  ];
   return (
-    <>
-      <div class="mon-row mon-line">
-        <span>
-          อ่านได้ {list.length} จาก {list.length + data.unavailable.length} หลังในหน้านี้
-        </span>
-        <label>
-          เรียงตาม{' '}
-          <select value={order} onChange={(e) => setOrder(e.currentTarget.value as typeof order)}>
-            <option value="online">การเชื่อมต่อ</option>
-            <option value="members">สมาชิก</option>
-            <option value="storageBytes">พื้นที่ฐานข้อมูล</option>
-          </select>
-        </label>
-      </div>
-      {data.unavailable.length > 0 && (
-        <p class="mon-warning" role="alert">
-          อ่านไม่ได้ {data.unavailable.length} หลัง · {data.unavailable.join(', ')} · ไม่รวมในยอดด้านล่าง
+    <section class="mon-section" id="overview" aria-labelledby="overview-title">
+      <div class="mon-title">
+        <h1 id="overview-title">ภาพรวมระบบ</h1>
+        <p>
+          {location.host} · ข้อมูล ณ {stamp.format(data.at)} น. เวลาไทย
         </p>
-      )}
-      {list.length > 0 && (
-        <>
-          <div class="mon-row mon-totals">
-            <span>เฉพาะบ้านที่อ่านได้ในหน้านี้</span>
-            <span>
-              เชื่อมต่อ <b>{sum('online')}</b>
-            </span>
-            <span>
-              ผู้เข้าบ้านวันนี้รวม <b>{sum('daily')}</b>
-            </span>
-            <span>
-              SpaceDO <b>{bytes(sum('storageBytes'))}</b>
-            </span>
+      </div>
+      <div class={`mon-status is-${state}`}>
+        <div class="mon-verdict">
+          <span class="mon-light" aria-hidden="true" />
+          <div>
+            <strong>{verdicts[state]}</strong>
+            <p>{serious ? `พบ ${serious} จุดที่ควรดูจากข้อมูลล่าสุด` : 'ไม่พบสิ่งผิดปกติจากข้อมูลล่าสุด'}</p>
           </div>
-          <div class="mon-grid mon-cols" aria-hidden="true">
-            <span>บ้าน / รหัส</span>
-            <span>สมาชิก</span>
-            <span>ออนไลน์</span>
-            <span>การเชื่อมต่อ</span>
-            <span>วันนี้</span>
-            <span>SpaceDO</span>
-            <span>ความจุ</span>
-          </div>
-          {list.map((h) => {
-            const high = h.online >= data.capacity * 0.9;
-            return (
-              <details
-                key={h.id}
-                open={selected === h.id}
-                onToggle={(e) => {
-                  const open = e.currentTarget.open;
-                  expand((previous) => (open ? h.id : previous === h.id ? undefined : previous));
-                }}
-              >
-                <summary class="mon-grid">
-                  <span>
-                    <strong>
-                      <bdi>{h.name}</bdi>
-                    </strong>
-                    <code>{h.id}</code>
-                  </span>
-                  <span>
-                    <i>สมาชิก</i>
-                    {h.members}
-                  </span>
-                  <span>
-                    <i>ออนไลน์</i>
-                    {h.onlineUsers}
-                  </span>
-                  <span>
-                    <i>การเชื่อมต่อ</i>
-                    {h.online} / {data.capacity}
-                    <progress max={data.capacity} value={h.online} aria-label="การเชื่อมต่อที่ใช้" />
-                  </span>
-                  <span>
-                    <i>วันนี้</i>
-                    {h.daily}
-                  </span>
-                  <span>
-                    <i>SpaceDO</i>
-                    {bytes(h.storageBytes)}
-                  </span>
-                  <span class={high ? 'mon-warn' : 'mon-ok'}>
-                    {h.online >= data.capacity ? 'เต็ม' : high ? 'ใกล้เต็ม' : h.online ? 'มีที่ว่าง' : 'ว่าง'}
-                  </span>
-                </summary>
-                <div class="mon-extra">
-                  <span>สร้างเมื่อ {time.format(h.created)}</span>
-                  <span>กิจกรรมล่าสุดโดยประมาณ {time.format(h.active)}</span>
-                  <span>ระงับสมาชิก {h.banned} บัญชี</span>
-                </div>
-                {selected === h.id && (
-                  <HouseDetail id={h.id} revision={data.at} space={h.storageBytes} denied={denied} />
-                )}
-              </details>
-            );
-          })}
-          <p class="mon-note">
-            ออนไลน์และผู้เข้าวันนี้นับบัญชีไม่ซ้ำภายในบ้านเดียวกัน ผู้ใช้หลายบ้านจะถูกนับซ้ำ ยอดวันนี้เริ่ม 07:00 น. เวลาไทย ขนาด SpaceDO ไม่รวมไฟล์
-            โต๊ะเกม และธนาคาร
-          </p>
-        </>
-      )}
-    </>
-  );
-}
-
-function Summary({ data, health }: { data: MonitorOverview; health: string | null }) {
-  const pending = data.queue.reduce((n, r) => n + r.count, 0);
-  const share = Math.round((100 * data.musicUnits) / data.musicLimit);
-  return (
-    <>
-      <section class="mon-kpis" aria-label="ทั้งระบบ">
-        {[
-          ['บ้านในทะเบียน', amount.format(data.total), 'ทุกหน้า'],
-          [
-            'สถานะ API',
-            health === null ? 'ตรวจไม่ได้' : 'ตอบสนอง',
-            health === null ? 'ตรวจ /api/health ไม่สำเร็จ' : health ? `รุ่น ${health.slice(0, 12)}` : 'ไม่มีป้ายรุ่น',
-          ],
-          [
-            'เรื่องที่รอตรวจ',
-            amount.format(pending),
-            data.queue[0] ? `เก่าสุด ${time.format(data.queue[0].oldest)}` : 'ไม่มีเรื่องค้าง',
-          ],
-          ['โควตาค้นเพลง', `${share}%`, `${amount.format(data.musicUnits)} / ${amount.format(data.musicLimit)} หน่วย`],
-        ].map(([label, value, note]) => (
-          <div class="mon-card" key={label}>
+        </div>
+        <ul class="mon-findings" aria-label="สิ่งที่ตรวจพบ">
+          {list.map((f) => (
+            <li key={f.text} class={`is-${f.level}`}>
+              <a href={`#${f.section}`}>{f.text}</a>
+            </li>
+          ))}
+          {!list.length && <li class="is-ok">API ตอบสนอง ไม่มีเหตุรอตรวจ และคุณภาพบริการ 5 นาทีล่าสุดอยู่ในเกณฑ์</li>}
+        </ul>
+      </div>
+      <div class="mon-tiles">
+        {tiles.map(([label, n, note]) => (
+          <div class="mon-card mon-tile" key={label}>
             <span>{label}</span>
-            <strong class={value === 'ตรวจไม่ได้' || (label === 'โควตาค้นเพลง' && share >= 80) ? 'mon-warn' : ''}>
-              {value}
-            </strong>
+            <strong>{n}</strong>
             <small>{note}</small>
           </div>
         ))}
-      </section>
-      <section class="mon-sides">
+      </div>
+      <div class="mon-media">
+        <span>สื่อที่เปิดอยู่</span>
+        <span>
+          ไมค์ <b>{value(live?.microphones)}</b>
+        </span>
+        <span>
+          กล้อง <b>{value(live?.cameras)}</b>
+        </span>
+        <span>
+          แชร์จอ <b>{value(live?.shares)}</b>
+        </span>
+        {live && (
+          <small>
+            อ่านสดจาก {live.sampled} จาก {live.known} บ้านที่แจ้งว่ามีคนอยู่ (สูงสุด 40 หลังต่อครั้ง) · นับตามการเชื่อมต่อ
+          </small>
+        )}
+      </div>
+      <p class="mon-note">
+        ตัวเลขในส่วนนี้เป็นค่าขณะอ่าน ระบบไม่ได้เก็บยอดออนไลน์ย้อนหลัง{' '}
+        <button type="button" class="mon-linkbtn" onClick={() => pick('join')}>
+          ดูจำนวนการเข้าบ้านย้อนหลัง
+        </button>
+      </p>
+    </section>
+  );
+}
+
+/** Houses, accounts and waiting reports by day, from what the Worker still keeps. */
+function Kept({ history, data, now }: { history: MonitorHistory; data: MonitorOverview; now: number }) {
+  const reports = stackDays(
+    history.reports.map((r) => ({ day: r.day, key: r.category, count: r.count })),
+    30,
+    now,
+  );
+  const links = new Map<string, number>();
+  for (const p of history.accounts?.providers ?? []) links.set(p.provider, (links.get(p.provider) ?? 0) + p.count);
+  return (
+    <div class="mon-groups">
+      <Growth
+        title="บ้านที่สร้างใหม่"
+        rows={history.houses}
+        total={data.total}
+        now={now}
+        unit="หลัง"
+        note="นับบ้านที่ยังอยู่ในทะเบียนตามวันที่สร้าง (เวลาไทย) บ้านที่ถูกลบไม่อยู่ในกราฟ"
+      />
+      {history.accounts ? (
+        <Growth
+          title="บัญชีใหม่"
+          rows={history.accounts.days}
+          total={data.linkedAccounts}
+          now={now}
+          unit="บัญชี"
+          extra={(at) => {
+            const day = history.accounts!.providers.filter((p) => p.day === at);
+            return day.length
+              ? `ผูก ${day.map((p) => `${provider(p.provider)} ${num(p.count)}`).join(' · ')}`
+              : undefined;
+          }}
+          note={`นับตามวันที่ผูกช่องทางแรกที่ยังอยู่ · ช่องทางที่ผูกอยู่ทั้งหมด ${[...links]
+            .sort((a, b) => b[1] - a[1])
+            .map(([k, n]) => `${provider(k)} ${num(n)}`)
+            .join(' · ')}`}
+        />
+      ) : (
         <div class="mon-card">
-          <h2>สถานะฟีเจอร์</h2>
-          {(Object.keys(labels) as Array<keyof typeof labels>).map((k) => (
-            <div key={k} class="mon-row mon-line">
-              <span>{labels[k]}</span>
-              <b class={data.flags[k] ? 'mon-ok' : 'mon-warn'}>{data.flags[k] ? 'เปิด' : 'พักชั่วคราว'}</b>
-            </div>
-          ))}
+          <h3>บัญชีใหม่</h3>
+          <p class="mon-empty">อ่านประวัติบัญชีไม่ได้ในรอบนี้</p>
+        </div>
+      )}
+      <Chart
+        title="เรื่องที่รอตรวจ ตามวันที่แจ้ง"
+        points={reports.points}
+        top={scaleTop(reports.points.map((p) => p.value))}
+        format={num}
+        when={(at) => date.format(at)}
+        tick={(at) => date.format(at)}
+        legend={reports.keys.map((k) => categories[k] ?? k)}
+        note="เรื่องที่ปิดแล้วถูกลบทันที จึงเห็นเฉพาะเรื่องที่ยังค้าง และเก็บไม่เกิน 30 วัน"
+      />
+    </div>
+  );
+}
+
+function System({
+  snapshot,
+  now,
+  history,
+  cloud,
+}: {
+  snapshot: Snapshot;
+  now: number;
+  history?: MonitorHistory | null;
+  cloud?: MonitorCloud | null;
+}) {
+  const { data, health } = snapshot;
+  const share = data.musicLimit ? data.musicUnits / data.musicLimit : 0;
+  const music: Level = share >= 0.95 ? 'bad' : share >= 0.8 ? 'warn' : 'ok';
+  const pending = data.queue.reduce((n, r) => n + r.count, 0);
+  const row = (label: string, value: ComponentChildren, key = label) => (
+    <div class="mon-metric" key={key}>
+      <span>{label}</span>
+      <b>{value}</b>
+    </div>
+  );
+  return (
+    <section class="mon-section" id="system" aria-labelledby="system-title">
+      <Head id="system-title" title="ระบบและข้อมูล" note="ค่าทั้งระบบ ไม่ขึ้นกับหน้าของรายการบ้าน" />
+      <div class="mon-groups is-four">
+        <div class="mon-card">
+          <div class="mon-group-head">
+            <h3>บริการ</h3>
+            <Badge level={health === null ? 'bad' : 'ok'}>{health === null ? 'ตรวจไม่ได้' : 'ตอบสนอง'}</Badge>
+          </div>
+          {row('API (/api/health)', health === null ? 'ตรวจไม่สำเร็จ' : 'ตอบสนอง')}
+          {row('รุ่นที่ให้บริการ', health ? <code title={health}>{health.slice(0, 12)}</code> : 'ไม่มีป้ายรุ่น')}
+          {row('ขีดจำกัดต่อบ้าน', `${num(data.capacity)} การเชื่อมต่อ`)}
         </div>
         <div class="mon-card">
-          <h2>เรื่องค้างแยกตามประเภท</h2>
-          {Object.entries(categories).map(([k, label]) => (
-            <div key={k} class="mon-row mon-line">
-              <span>{label}</span>
-              <b>{data.queue.find((r) => r.category === k)?.count ?? 0}</b>
-            </div>
-          ))}
+          <h3>ข้อมูลและบัญชี</h3>
+          {row('บ้านในทะเบียน', `${num(data.total)} หลัง`)}
+          {row('บัญชีที่ผูกช่องทางเข้าสู่ระบบ', data.linkedAccounts === null ? 'อ่านไม่ได้' : num(data.linkedAccounts))}
+          {row('ฐานทะเบียนบ้าน', bytes(data.directoryBytes))}
         </div>
         <div class="mon-card">
-          <h2>ข้อมูลระบบ</h2>
-          <div class="mon-row mon-line">
-            <span>บัญชีที่ผูกช่องทางเข้าสู่ระบบ</span>
-            <b>{data.linkedAccounts === null ? 'อ่านไม่ได้' : amount.format(data.linkedAccounts)}</b>
+          <div class="mon-group-head">
+            <h3>โควตาค้นเพลงวันนี้</h3>
+            <Badge level={music}>{percent(share)}</Badge>
           </div>
-          <div class="mon-row mon-line">
-            <span>ฐานทะเบียนบ้าน</span>
-            <b>{bytes(data.directoryBytes)}</b>
-          </div>
-          <div class="mon-row mon-line">
-            <span>ขีดจำกัดต่อบ้าน</span>
-            <b>{data.capacity} การเชื่อมต่อ</b>
-          </div>
-          <div class="mon-row mon-line">
-            <span>เริ่มนับโควตาใหม่</span>
-            <b>07:00 น. ไทย</b>
-          </div>
+          <Bar
+            label="ใช้ไปแล้ว"
+            value={data.musicUnits}
+            max={data.musicLimit}
+            level={music}
+            text={`${num(data.musicUnits)} / ${num(data.musicLimit)} หน่วย`}
+          />
+          <p class="mon-note">เริ่มนับใหม่ทุกวัน 07:00 น. เวลาไทย ระบบเก็บเฉพาะยอดของวันนี้ จึงไม่มีประวัติย้อนหลัง</p>
         </div>
-      </section>
-    </>
+        <div class="mon-card">
+          <div class="mon-group-head">
+            <h3>เรื่องแจ้งเข้ามารอตรวจ</h3>
+            <Badge level={pending ? 'warn' : 'ok'}>{num(pending)} เรื่อง</Badge>
+          </div>
+          {Object.entries(categories).map(([k, label]) => {
+            const r = data.queue.find((q) => q.category === k);
+            return row(label, r ? `${num(r.count)} · เก่าสุด ${ago(r.oldest, now)}` : '0', k);
+          })}
+          <p class="mon-note">หน้านี้เห็นเฉพาะจำนวน อ่านเนื้อหาเรื่องได้ผ่านเครื่องมือผู้ดูแลเท่านั้น</p>
+        </div>
+      </div>
+      <Cloud data={cloud} />
+      <div class="mon-subhead">
+        <h3>ประวัติย้อนหลัง</h3>
+        <p>รายวันตามเวลาไทย จากข้อมูลที่ระบบยังเก็บอยู่ · ขนาดฐานข้อมูลและโควตาเพลงไม่มีประวัติ</p>
+      </div>
+      {history ? <Kept history={history} data={data} now={now} /> : <Pending failed={history === null} />}
+    </section>
   );
 }
 
 export function Monitor() {
-  const [search, setSearch] = useState('');
   const [query, setQuery] = useState<Query>({ id: '', path: [''], revision: 0 });
-  const [snapshot, setSnapshot] = useState<{
-    data: MonitorOverview;
-    health: string | null;
-    live: MonitorLive | null;
-  }>();
+  const [snapshot, setSnapshot] = useState<Snapshot>();
   const [error, setError] = useState<Status>();
   const [busy, setBusy] = useState(true);
-  const [auto, setAuto] = useState(false);
+  const [auto, setAuto] = useState(remembered);
+  const [now, setNow] = useState(Date.now);
+  const [hours, setHours] = useState('24');
+  const [metric, setMetric] = useState('join');
+  const [days, setDays] = useState(7);
+  // People and cloud usage fan out to every house used in the range: they reload only when someone asks, never on the
+  // one-minute timer.
+  const [asked, setAsked] = useState(0);
+  const [lookedAtPeople, setLookedAtPeople] = useState(false);
+  const lookAtPeople = useCallback(() => setLookedAtPeople(true), []);
   const active = useRef<AbortController | null>(null);
+  const resume = useRef(() => {});
   const denied = useCallback(() => {
     active.current?.abort();
     setSnapshot(undefined);
     setError('denied');
-    setAuto(false);
   }, []);
   const page = query.path.length;
+  const reading = { revision: query.revision, denied };
+  const analytics = useReading<MonitorAnalytics>(snapshot ? `analytics?hours=${hours}` : '', reading);
+  const history = useReading<MonitorHistory>(snapshot ? 'history' : '', reading);
+  const once = { revision: asked, denied };
+  const people = useReading<MonitorPeople>(snapshot && lookedAtPeople ? `people?days=${days}` : '', once);
+  const cloud = useReading<MonitorCloud>(snapshot ? 'cloud' : '', once);
+  const pick = (key: string) => {
+    setMetric(key);
+    document.getElementById('trends')?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+  };
   const refresh = () => setQuery((q) => ({ ...q, revision: q.revision + 1 }));
+  // Coming back to a tab that hid its data: reload only if the operator asked for automatic updates.
+  resume.current = () => {
+    if (auto && error === 'expired' && !document.hidden) refresh();
+  };
   useEffect(() => {
     document.title = 'ตั้งวง · ติดตามระบบ';
     const hide = () => {
       active.current?.abort();
       setSnapshot(undefined);
       setError('expired');
-      setAuto(false);
     };
     const back = (event: PageTransitionEvent) => {
       if (event.persisted) refresh();
     };
+    const visible = () => resume.current();
     window.addEventListener('pagehide', hide);
     window.addEventListener('pageshow', back);
+    document.addEventListener('visibilitychange', visible);
     return () => {
       window.removeEventListener('pagehide', hide);
       window.removeEventListener('pageshow', back);
+      document.removeEventListener('visibilitychange', visible);
     };
   }, []);
   useEffect(() => {
@@ -303,7 +387,10 @@ export function Monitor() {
       }
       const metrics = live?.ok ? ((await live.json().catch(() => null)) as MonitorLive | null) : null;
       const version = await health;
-      if (current) setSnapshot({ data, health: version, live: metrics });
+      if (current) {
+        setSnapshot({ data, health: version, live: metrics });
+        setNow(Date.now());
+      }
     }
     load()
       .catch(() => {
@@ -325,13 +412,17 @@ export function Monitor() {
   }, [query]);
   useEffect(() => {
     if (!snapshot) return;
+    // Data that nobody refreshed for five minutes leaves the screen; the next look checks Access again.
     const expiry = window.setTimeout(() => {
       active.current?.abort();
       setSnapshot(undefined);
       setError('expired');
-      setAuto(false);
     }, 300000);
-    return () => clearTimeout(expiry);
+    const tick = window.setInterval(() => setNow(Date.now()), 15000);
+    return () => {
+      clearTimeout(expiry);
+      clearInterval(tick);
+    };
   }, [snapshot]);
   useEffect(() => {
     if (!auto || busy || !snapshot) return;
@@ -341,54 +432,85 @@ export function Monitor() {
     return () => clearInterval(timer);
   }, [auto, busy, snapshot]);
   function go(id: string, path = ['']) {
-    setSnapshot(undefined);
     setBusy(true);
-    setSearch(id);
-    setQuery({ id, path, revision: 0 });
+    setQuery((q) => ({ id, path, revision: q.revision }));
+  }
+  function toggle(on: boolean) {
+    setAuto(on);
+    try {
+      localStorage.setItem(AUTO, on ? '1' : '0');
+    } catch {
+      // Private browsing: the choice lasts for this page only.
+    }
   }
   const data = snapshot?.data;
+  const env = environment(location.host);
+  const open = data?.operations.incidents.filter((i) => i.state === 'open').length ?? 0;
+  const stale = data ? now - data.at > 120000 : false;
   return (
     <div class="monitor">
-      <header>
-        <div class="mon-wrap mon-row">
+      <header class="mon-top">
+        <div class="mon-wrap">
           <div class="mon-brand">
-            <img src="/icons/icon-192.png" width="36" height="36" alt="" />
-            ตั้งวง <span>ติดตามระบบ</span>
+            <img src="/icons/icon-192.png" width="32" height="32" alt="" />
+            ตั้งวง <span>ศูนย์ติดตามระบบ</span>
           </div>
-          <div class="mon-toolbar">
-            <span>{data?.operator ? 'ผู้ดูแลระบบ' : 'อ่านอย่างเดียว'}</span>
+          <div class="mon-who">
+            <span class={`mon-env is-${env.kind}`}>{env.label}</span>
+            {data && <span>{data.operator ? 'ผู้ดูแลระบบ' : 'อ่านอย่างเดียว'}</span>}
             {snapshot && <a href="/cdn-cgi/access/logout">ออกจากระบบ</a>}
           </div>
         </div>
       </header>
-      <main class="mon-wrap">
-        <div class="mon-row mon-intro">
-          <div>
-            <h1>ภาพรวมระบบ</h1>
-            <span>
-              {location.host}
-              {data && ` · อัปเดต ${time.format(data.at)} น. เวลาไทย`}
-            </span>
-          </div>
-          {data && (
-            <div class="mon-toolbar">
-              <label>
-                <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.currentTarget.checked)} /> ทุก 1 นาที
+      {snapshot && data && (
+        <div class="mon-bar">
+          <div class="mon-wrap">
+            <nav aria-label="ส่วนของหน้า">
+              {sections.map(([id, label]) => (
+                <a href={`#${id}`} key={id}>
+                  {label}
+                  {id === 'incidents' && open > 0 && <b title="เหตุรอตรวจ">{open}</b>}
+                </a>
+              ))}
+            </nav>
+            <div class="mon-refresh">
+              <span class={stale ? 'is-stale' : ''} title={`อัปเดต ${seconds.format(data.at)} น.`}>
+                อัปเดต {clock.format(data.at)} น. · {ago(data.at, now)}
+              </span>
+              <label class="mon-switch">
+                <input type="checkbox" checked={auto} onChange={(e) => toggle(e.currentTarget.checked)} />
+                ทุก 1 นาที
               </label>
-              <button type="button" disabled={busy} onClick={refresh}>
-                อัปเดตข้อมูล
+              <button
+                type="button"
+                class="mon-btn"
+                disabled={busy}
+                onClick={() => {
+                  setAsked((n) => n + 1);
+                  refresh();
+                }}
+              >
+                {busy ? 'กำลังอัปเดต…' : 'อัปเดตข้อมูล'}
               </button>
             </div>
-          )}
+          </div>
         </div>
-        {busy && <p role="status">กำลังตรวจสอบข้อมูล…</p>}
+      )}
+      <main class="mon-wrap">
+        {busy && !snapshot && (
+          <p role="status" class="mon-loading">
+            กำลังตรวจสอบข้อมูล…
+          </p>
+        )}
         {error && (
-          <section class="mon-card mon-empty">
+          <section class="mon-card mon-gate">
             <p role="alert">{messages[error]}</p>
             {error === 'denied' ? (
-              <a href="/admin">เข้าสู่ระบบผ่าน Cloudflare Access</a>
+              <a class="mon-btn" href="/admin">
+                เข้าสู่ระบบผ่าน Cloudflare Access
+              </a>
             ) : (
-              <button type="button" onClick={refresh}>
+              <button type="button" class="mon-btn" onClick={refresh}>
                 ลองอีกครั้ง
               </button>
             )}
@@ -396,69 +518,39 @@ export function Monitor() {
         )}
         {snapshot && data && (
           <>
-            <LivePanel live={snapshot.live} />
-            <Summary {...snapshot} />
-            <Operations data={data} refresh={refresh} denied={denied} busy={busy} />
-            <Analytics revision={data.at} denied={denied} />
-            <section class="mon-card mon-houses">
-              <div class="mon-row">
-                <h2>บ้านและการใช้งาน</h2>
-                <form
-                  class="mon-toolbar"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    go(search.trim().toLowerCase());
-                  }}
-                >
-                  <input
-                    aria-label="รหัสบ้าน"
-                    placeholder="รหัสบ้าน 10 ตัว"
-                    type="search"
-                    value={search}
-                    pattern="[a-zA-Z0-9]{10}"
-                    maxLength={10}
-                    required
-                    onInput={(e) => setSearch(e.currentTarget.value)}
-                  />
-                  <button type="submit" disabled={busy}>
-                    ค้นหา
-                  </button>
-                  {query.id && (
-                    <button type="button" class="mon-light" onClick={() => go('')}>
-                      ดูทั้งหมด
-                    </button>
-                  )}
-                </form>
-              </div>
-              {data.houses.length + data.unavailable.length === 0 ? (
-                <p class="mon-empty">
-                  {query.id ? 'ไม่พบรหัสบ้านในทะเบียน' : page === 1 ? 'ยังไม่มีบ้านในทะเบียน' : 'ไม่มีบ้านเพิ่มเติม'}
-                </p>
-              ) : (
-                <Houses data={data} denied={denied} />
-              )}
-              {!query.id && (
-                <div class="mon-row mon-pages">
-                  <button
-                    class="mon-light"
-                    type="button"
-                    disabled={page === 1 || busy}
-                    onClick={() => go('', query.path.slice(0, -1))}
-                  >
-                    ก่อนหน้า
-                  </button>
-                  <span>หน้า {page}</span>
-                  <button
-                    type="button"
-                    class="mon-light"
-                    disabled={!data.next || busy}
-                    onClick={() => go('', [...query.path, data.next!])}
-                  >
-                    ถัดไป
-                  </button>
-                </div>
-              )}
-            </section>
+            <Overview snapshot={snapshot} now={now} pick={pick} />
+            <Quality
+              live={snapshot.live}
+              analytics={analytics}
+              range={ranges.find((r) => r[0] === hours)![1]}
+              pick={pick}
+            />
+            <Operations data={data} history={history} now={now} refresh={refresh} denied={denied} busy={busy} />
+            <Analytics
+              data={analytics}
+              hours={hours}
+              range={setHours}
+              health={snapshot.health}
+              metric={metric}
+              pick={pick}
+            />
+            <Houses
+              data={data}
+              busy={busy}
+              now={now}
+              page={page}
+              searched={query.id}
+              search={(id) => go(id)}
+              previous={() => go('', query.path.slice(0, -1))}
+              next={() => go('', [...query.path, data.next!])}
+              denied={denied}
+            />
+            <System snapshot={snapshot} now={now} history={history} cloud={cloud} />
+            <People data={people} days={days} range={setDays} now={now} seen={lookAtPeople} />
+            <footer class="mon-foot">
+              ส่วนผู้ใช้และพฤติกรรมแสดงชื่อสมาชิกพร้อมการใช้งานของแต่ละคน ส่วนอื่นเป็นตัวเลขรวม ไม่มีข้อความแชท ข้อความที่แจ้งเข้ามา หรือพิกัดในบ้าน
+              ข้อมูลจะถูกซ่อนเมื่อไม่ได้อัปเดตเกิน 5 นาที
+            </footer>
           </>
         )}
       </main>

@@ -308,7 +308,7 @@ job `deploy` ทำงานดังนี้
 1. ทำงานเฉพาะ `main` และใช้ environment `production` ซึ่งรับ deploy จาก `main` เท่านั้น
 2. ดึงภาพ รัน `pnpm run build:release` และลงลายเซ็น build provenance ของไฟล์ใน `apps/web/dist`
 3. รัน `wrangler deploy --tag <commit> --message <ชื่อ commit>`
-4. รัน `scripts/smoke.mjs <url> --expect-tag <commit> --dist apps/web/dist` ซึ่งรอจน `/api/health` รายงาน tag เป็น commit นั้น และตรวจว่าหน้าเว็บใช้ assets ชุดเดียวกับที่ build
+4. รัน `scripts/smoke.mjs <url workers.dev> --edge <url> --expect-tag <commit> --dist apps/web/dist` ซึ่งรอจน `/api/health` รายงาน tag เป็น commit นั้น และตรวจว่าหน้าเว็บใช้ assets ชุดเดียวกับที่ build โดยตรวจ Worker ที่ที่อยู่ workers.dev เพราะ Bot Fight Mode ของโซนตอบเครื่องของ GitHub ด้วย challenge ส่วนที่อยู่สาธารณะต้องตอบได้ (`--edge`)
 5. ถ้าไม่มี secret `CLOUDFLARE_API_TOKEN` job จะข้ามขั้น deploy และ smoke test พร้อมคำเตือน ส่วนอื่นของ CI ยังทำงานตามปกติ
 
 preview ของแต่ละ pull request มี Durable Objects ของตนเองซึ่งเริ่มว่าง จึงไม่แตะข้อมูล production pull request จาก fork และของ Dependabot ไม่ได้รับ secret จึงไม่มี preview

@@ -69,7 +69,15 @@ export interface MonitorLive {
       | 'mesh'
       | 'reconnect'
       | 'ready'
-      | 'readyMs',
+      | 'readyMs'
+      /** Seconds with the microphone, camera or screen share on (added with the people view). */
+      | 'micSec'
+      | 'camSec'
+      | 'shareSec'
+      /** Media bytes up and down as the browsers report them, by path. */
+      | 'netP2p'
+      | 'netTurn'
+      | 'netSfu',
       number
     >
   >;
@@ -80,6 +88,14 @@ export interface MonitorDetail {
   zones: Record<'yard' | 'meeting' | 'private' | 'common', number>;
   cohorts: { age: number; members: number; returned: number }[];
   files: { used: number; quota: number; fileCount: number; storageBytes: number };
+  /** Current members who are not banned, by the Thai day they joined, newest first. Added after the first release. */
+  joins?: MonitorDay[];
+}
+
+/** A count for one calendar day in Thailand. `day` is that day's midnight in Asia/Bangkok, in epoch milliseconds. */
+export interface MonitorDay {
+  day: number;
+  count: number;
 }
 
 export interface MonitorAnalytics {
@@ -89,6 +105,8 @@ export interface MonitorAnalytics {
   counts: MonitorLive['counts'];
   bins: { at: number; counts: MonitorLive['counts'] }[];
   versions: { version: string; latest: number; requests: number; ms: number; errors: number }[];
+  /** API samples of the listed versions per slot, so a rollout shows over time. Added after the first release. */
+  releases?: { at: number; version: string; requests: number; ms: number; errors: number }[];
 }
 
 export type IncidentState = 'open' | 'acknowledged' | 'resolved';
@@ -109,4 +127,60 @@ export type MonitorChange =
 export interface MonitorOperations {
   incidents: MonitorIncident[];
   changes: { at: number; change: MonitorChange }[];
+}
+
+/**
+ * The history the Worker already keeps, as counts and times only. Incidents and operator actions cover the seven days
+ * of five-minute counters, newest first; only incidents of the last 24 hours accept a change. Houses, accounts and
+ * member joins count what still exists, so a deleted house, an unlinked sign-in or an erased account is gone from them.
+ */
+export interface MonitorHistory {
+  at: number;
+  incidents: MonitorIncident[];
+  changes: MonitorOperations['changes'];
+  /** Houses in the registry by the day they were created, newest first. */
+  houses: MonitorDay[];
+  /** Accounts by the day of their oldest kept sign-in link, and links by provider. Null when unreadable. */
+  accounts: { days: MonitorDay[]; providers: (MonitorDay & { provider: string })[] } | null;
+  /** Reports still waiting, by the day they came in. */
+  reports: (MonitorDay & { category: string })[];
+}
+
+/**
+ * What each person did, by name, in the houses used during the range (ADR 0028). `values` holds counts and seconds by key:
+ * `online`, `away`, `visits`, `talk`, `mic`, `cam`, `share`, `z.<zone kind>` (seconds), `f.<feature>` (uses),
+ * `g.<game>` (rounds), `gt.<game>` (seconds), `hr.<0-23>` and `dev.m`/`dev.d` (visits), and
+ * `n.<path>.<kind>.<u|d>` (bytes). Unknown keys are for newer pages to show.
+ */
+export interface MonitorPerson {
+  name: string;
+  /** The houses this person used in the range, by name. */
+  houses: string[];
+  /** Thai days with any activity, oldest first. */
+  days: number[];
+  /** When this person first joined any of those houses (still a member). */
+  joined?: number;
+  values: Record<string, number>;
+}
+
+export interface MonitorPeople {
+  at: number;
+  from: number;
+  days: number;
+  /** Houses used in the range, how many were read and whether more were left out. */
+  houses: { used: number; read: number; partial: boolean };
+  people: MonitorPerson[];
+  /** All people by Thai day: how many were active and the summed values. */
+  daily: { day: number; people: number; values: Record<string, number> }[];
+}
+
+/**
+ * Cloudflare's own account usage for Realtime relays, when the Worker has an analytics token. Bytes; `month` is the
+ * calendar month to date (UTC), `days` the last 30 UTC days. Null parts could not be read.
+ */
+export interface MonitorCloud {
+  at: number;
+  configured: boolean;
+  turn: { month: { egress: number; ingress: number }; days: { day: number; egress: number; ingress: number }[] } | null;
+  sfu: { month: { egress: number; ingress: number }; days: { day: number; egress: number; ingress: number }[] } | null;
 }

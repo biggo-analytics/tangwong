@@ -25,10 +25,13 @@ jobs:
       - name: Read-only health, assets, policy and anonymous API checks
         env:
           URL: https://tangwong.biggo-analytics.dev
+          # Bot Fight Mode on the zone challenges GitHub's runners, so the checks go to the same Worker on workers.dev
+          # and the public address only has to answer (ci.yml does the same).
+          WORKER_URL: https://tangwong.biggo-analytics-tech.workers.dev
         run: |
-          if ! node scripts/smoke.mjs "$URL" --wait 10; then
+          if ! node scripts/smoke.mjs "$WORKER_URL" --edge "$URL" --wait 10; then
             sleep 30
-            node scripts/smoke.mjs "$URL" --wait 10
+            node scripts/smoke.mjs "$WORKER_URL" --edge "$URL" --wait 10
           fi
       - name: Flag a persistent outage in the workflow and notify subscribers
         if: failure()

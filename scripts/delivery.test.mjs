@@ -227,3 +227,61 @@ test('only a confirmed release with faulty content produces actionable web evide
   assert.equal(mixed.failed, 2);
   assert.throws(() => verifyEvidence({ ...evidence, first: mixed, second: mixed }), /Ambiguous/);
 });
+
+test('a file not served yet is asked again, and a bot challenge on the public address still counts as reachable', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'tangwong-smoke-'));
+  const report = join(dir, 'report.json');
+  const smoke = new URL('./smoke.mjs', import.meta.url);
+  const html = '<div id="root"></div><script src="/assets/app.js"></script>';
+  writeFileSync(join(dir, 'index.html'), html);
+  mkdirSync(join(dir, 'assets'));
+  writeFileSync(join(dir, 'assets/lazy.js'), 'ok');
+  // The new lazy chunk answers with the SPA fallback until `fallbacks` requests have gone by.
+  let fallbacks = 0;
+  const worker = createServer((req, res) => {
+    res.setHeader('Content-Security-Policy', "script-src 'self'; frame-ancestors 'none'");
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (req.url === '/' || req.url === '/privacy') return res.end(html);
+    if (req.url === '/_pilot/premade-01.png') return res.writeHead(404, { 'Content-Type': 'text/plain' }).end('no');
+    if (req.url === '/api/does-not-exist') return res.writeHead(404).end();
+    if (req.url === '/assets/lazy.js' && fallbacks-- > 0)
+      return res.writeHead(200, { 'Content-Type': 'text/html' }).end(html);
+    if (req.url === '/sw.js' || req.url.startsWith('/assets/'))
+      return res.writeHead(200, { 'Content-Type': 'application/javascript' }).end('ok');
+    res.end(JSON.stringify({ ok: true, version: { id, tag: sha }, me: null, name: 'TangWong', app: 'TangWong' }));
+  });
+  // What Bot Fight Mode sends a datacenter, or an edge that is down.
+  let edge = [403, { 'Content-Type': 'text/html', 'cf-mitigated': 'challenge' }];
+  const domain = createServer((_req, res) => res.writeHead(edge[0], edge[1]).end('<title>Just a moment...</title>'));
+  t.after(() => {
+    worker.close();
+    domain.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  for (const server of [worker, domain]) await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const run = async (wait, exit) => {
+    const invocation = promisify(execFile)(process.execPath, [
+      smoke.pathname,
+      `http://127.0.0.1:${worker.address().port}`,
+      ...['--wait', String(wait), '--expect-tag', sha, '--report', report, '--dist', dir],
+      ...['--edge', `http://127.0.0.1:${domain.address().port}`],
+    ]);
+    const { stdout } = exit ? { stdout: '' } : await invocation;
+    if (exit) await assert.rejects(invocation, { code: exit });
+    return { ...JSON.parse(readFileSync(report, 'utf8')), stdout };
+  };
+
+  fallbacks = 1;
+  const settled = await run(10, 0);
+  assert.equal(settled.failed, 0);
+  assert.match(settled.stdout, /1 file\(s\) not served yet, asking again/);
+  assert.match(settled.stdout, /✓ public address \(127\.0\.0\.1:\d+, behind a Cloudflare bot challenge\)/);
+
+  // With --wait 0 the file is asked once: a lazy chunk is not an entry asset, so this is no evidence for a rollback.
+  fallbacks = 1;
+  assert.deepEqual(await run(0, 1), { version: { id, tag: sha }, failed: 1, defects: [], stdout: '' });
+
+  // A public address that fails for real is reported, but it is not a web defect either.
+  edge = [503, { 'Content-Type': 'text/plain' }];
+  assert.deepEqual(await run(0, 1), { version: { id, tag: sha }, failed: 1, defects: [], stdout: '' });
+});

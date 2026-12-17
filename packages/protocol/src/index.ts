@@ -34,12 +34,17 @@ export type {
   IncidentState,
   MonitorAnalytics,
   MonitorChange,
+  MonitorCloud,
+  MonitorDay,
   MonitorDetail,
+  MonitorHistory,
   MonitorHouse,
   MonitorIncident,
   MonitorLive,
   MonitorOperations,
   MonitorOverview,
+  MonitorPeople,
+  MonitorPerson,
 } from './monitor';
 export * from './move';
 export * from './music';
@@ -73,6 +78,18 @@ const intIn = (min: number, max: number) => v.pipe(v.number(), v.integer(), v.mi
 const shortText = (max: number) =>
   v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(max), v.regex(/^[^\p{Cc}]*$/u));
 const sid = intIn(1, 65_535);
+/** Bytes of one media kind since the last report, [up, down]: at most a few GB, beyond any real minute of video. */
+const netPair = v.tuple([intIn(0, 4_000_000_000), intIn(0, 4_000_000_000)]);
+const NetKinds = v.strictObject({
+  audio: v.optional(netPair),
+  video: v.optional(netPair),
+  screen: v.optional(netPair),
+});
+export const NET_PATHS = ['p2p', 'turn', 'sfu'] as const;
+export const NET_KINDS = ['audio', 'video', 'screen'] as const;
+export type NetPath = (typeof NET_PATHS)[number];
+export type NetKind = (typeof NET_KINDS)[number];
+export type NetReport = Partial<Record<NetPath, Partial<Record<NetKind, [number, number]>>>>;
 /** The meeting room a meeting message is for: the built-in one ("meet") or a built room's zone (rm<id>). */
 const MeetRoomId = v.pipe(v.string(), v.regex(/^(meet|rm\d+)$/));
 const MT = { room: v.optional(MeetRoomId) };
@@ -621,6 +638,17 @@ export const SpaceClientSchema = v.variant('t', [
     full: v.optional(v.boolean()),
   }),
   v.object({ v: V, t: v.literal('knock'), to: sid }),
+  /**
+   * Media bytes this tab sent and received since its last report, by path (direct, through TURN, through the SFU) and by
+   * kind, each as [up, down]. Only to a server that said `net` in welcome; the house keeps at most one a minute per tab.
+   */
+  v.object({
+    v: V,
+    t: v.literal('net'),
+    p2p: v.optional(NetKinds),
+    turn: v.optional(NetKinds),
+    sfu: v.optional(NetKinds),
+  }),
   /** "เรียก": ask someone, with a chime that rings even in focus mode, to come and talk. One per sender and target per POKE_GAP_MS. */
   v.object({ v: V, t: v.literal('poke'), to: sid }),
   /** The quiet answer to a poke: "เดี๋ยวก่อน" (not now). Only passed on if that person poked me lately. */
@@ -1111,6 +1139,8 @@ export type SpaceServerMsg =
       t: 'welcome';
       /** This deployment accepts bounded aggregate quality samples. */
       quality?: true;
+      /** This server takes `net` traffic reports (left out by older servers and deployments without the monitor). */
+      net?: true;
       /** This server understands the binary pen frames (pen.ts); older servers leave it out. */
       bin?: true;
       sid: number;
@@ -1408,6 +1438,14 @@ export interface Me {
   look: Look;
   /** Signed in with this provider (LINE, Google, …); absent for guests. */
   provider?: SignInProvider | undefined;
+}
+/**
+ * Google Analytics settings that `GET` and `POST /api/me` add when the site has a Measurement ID (ADR 0029). `user` is
+ * a keyed hash of the member id, never the id itself; absent without a session.
+ */
+export interface AnalyticsConfig {
+  id: string;
+  user?: string;
 }
 export interface HouseView extends HouseInfo {
   role: Role;

@@ -1,4 +1,5 @@
 import { computed, signal } from '@preact/signals';
+import { trackEvent } from './analytics';
 import { toast } from './store';
 import { storeGet, storeSet } from './util';
 import { asFx, buildFx, type FxGraph, type VoiceFx } from './voicefx';
@@ -132,6 +133,7 @@ export class LocalMedia {
   /** Mic on or off. Off only mutes; `fresh` forces a new capture (another device or new settings). */
   async setMic(on: boolean, fresh = false) {
     this.wantMic = on;
+    if (on) trackEvent('media_on', { kind: 'mic' });
     if (!on) {
       // Mute the old device immediately, even while its replacement awaits permission.
       this.gate(false);
@@ -296,6 +298,7 @@ export class LocalMedia {
 
   async setCam(on: boolean) {
     const lease = ++this.camLease;
+    if (on) trackEvent('media_on', { kind: 'camera' });
     if (!on) {
       this.camTrack?.stop();
       this.camTrack = null;
@@ -353,6 +356,7 @@ export class LocalMedia {
         for (const track of stream.getVideoTracks()) track.stop();
         return;
       }
+      trackEvent('media_on', { kind: 'screen' });
       this.screenTrack?.stop();
       this.screenTrack = stream.getVideoTracks()[0] ?? null;
       if (reduced !== this.reduced) this.tune(this.screenTrack, true);

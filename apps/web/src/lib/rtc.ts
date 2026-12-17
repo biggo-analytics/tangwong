@@ -4,6 +4,7 @@ import type { HouseSession } from './house';
 import type { LocalMedia } from './media';
 import { sampleVoice } from './quality';
 import { SfuClient, type SfuMedia } from './sfu';
+import { meshKinds, trafficSince } from './traffic';
 import { voiceStats } from './voice-stats';
 
 const DEFAULT_ICE: RTCIceServer[] = [{ urls: 'stun:stun.cloudflare.com:3478' }];
@@ -21,6 +22,8 @@ export const CONNECT_MS = [4000, 8000, 15000] as const;
 
 /** How often {@link Mesh.heal} looks for a paused voice or a sender that lost its track. */
 const HEAL_MS = 5000;
+/** How often the media bytes since the last report go to the house (it keeps one a minute per tab). */
+export const NET_MS = 60_000;
 
 const newGen = () => 1 + Math.floor(Math.random() * 0x7ffffffe);
 
@@ -88,6 +91,7 @@ export class Mesh {
   private levelTimer: ReturnType<typeof setInterval> | null = null;
   private sampleAt = 0;
   private sampleIndex = 0;
+  private netAt = 0;
   private lastHiddenPoll = 0;
   private lastPacketLook = 0;
   /** When each peer last measured loud, so a short pause between words does not flicker the ring. */
@@ -175,10 +179,24 @@ export class Mesh {
       const chosen = links.length ? links[this.sampleIndex++ % links.length] : undefined;
       if (chosen) void sampleVoice(chosen.pc, !!chosen.sfu);
     }
+    // traffic goes on in a hidden tab as well, so it is counted there too
+    if (this.house.net && Date.now() >= this.netAt) {
+      this.netAt = Date.now() + NET_MS;
+      void this.reportTraffic();
+    }
     for (const l of this.allLinks()) {
       if (l.audio.srcObject && l.audio.paused) void l.audio.play().catch(() => undefined);
       if (!l.sfu) this.syncLink(l);
     }
+  }
+
+  /** The media bytes of every direct link and the SFU since the last report, as one `net` message (ADR 0028). */
+  private async reportTraffic() {
+    const direct = [...this.links.values()].filter((l) => !l.sfu).map((l) => l.pc);
+    const parts = [...direct.map((pc) => ({ pc, sfu: false, kinds: meshKinds(pc) })), ...this.sfu.trafficParts()];
+    if (!parts.length) return;
+    const report = await trafficSince(parts);
+    if (Object.keys(report).length) this.house.send({ t: 'net', ...report });
   }
 
   /** One line per peer for the "voice check" readout: link state, bytes and sound received, playback state. */

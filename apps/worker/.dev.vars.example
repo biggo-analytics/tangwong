@@ -6,6 +6,9 @@ ALLOWED_ORIGINS=http://localhost:5173
 # Optional: Cloudflare Realtime TURN for strict networks
 # TURN_KEY_ID=
 # TURN_KEY_API_TOKEN=
+# Optional: the admin monitor shows Cloudflare's TURN and SFU traffic (an API token with only Account Analytics: Read)
+# CF_ACCOUNT_ID=
+# CF_ANALYTICS_TOKEN=
 # Optional: Cloudflare Realtime SFU for large house calls and meetings (a separate SFU app, not TURN)
 # SFU_APP_ID=
 # SFU_APP_SECRET=
@@ -34,3 +37,5 @@ ALLOWED_ORIGINS=http://localhost:5173
 # YOUTUBE_API_KEY=
 # Optional: Web Push notifications (ADR 0019). `pnpm vapid --local` writes one here without showing it; unset = off
 # VAPID_PRIVATE_KEY=
+# Optional: Google Analytics 4 Measurement ID (G-...; ADR 0029). Unset = no analytics script
+# GA_MEASUREMENT_ID=

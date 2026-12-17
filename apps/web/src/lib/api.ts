@@ -1,4 +1,5 @@
 import type {
+  AnalyticsConfig,
   AuditEntry,
   BankView,
   HouseInfo,
@@ -20,6 +21,7 @@ import type {
 } from '@tangwong/protocol';
 import { LOAN_MAX_OPEN, LOAN_MAX_PAIR, ProfileSchema } from '@tangwong/protocol';
 import { is } from 'valibot';
+import { startAnalytics } from './analytics';
 import { type KnownHouse, validHouse } from './house-summary';
 
 export class ApiError extends Error {
@@ -188,13 +190,21 @@ async function uploadFile(id: string, file: File, where: { ch?: number; parent?:
 export const api = {
   report: (category: string, message: string) => req<{ id: string }>('POST', '/api/reports', { category, message }),
   me: async (signal?: AbortSignal): Promise<Me | null> => {
-    const { data, status } = await request<{ me: Me | null }>('/api/me', { method: 'GET', signal });
+    const { data, status } = await request<{ me: Me | null; analytics?: AnalyticsConfig }>('/api/me', {
+      method: 'GET',
+      signal,
+    });
+    startAnalytics(data.analytics);
     // Only an explicit null means that the browser has no session.
     const m = data.me;
     if (m === null || (isObject(m) && typeof m.uid === 'string' && m.uid && is(ProfileSchema, m))) return m;
     throw new ApiError(status, 'invalid_response');
   },
-  saveMe: (name: string, look: Look) => req<{ me: Me }>('POST', '/api/me', { name, look }).then((r) => r.me),
+  saveMe: (name: string, look: Look) =>
+    req<{ me: Me; analytics?: AnalyticsConfig }>('POST', '/api/me', { name, look }).then((r) => {
+      startAnalytics(r.analytics);
+      return r.me;
+    }),
   logout: () => req('POST', '/api/logout'),
   logoutAll: () => req('POST', '/api/logout/all', {}),
   eraseNextHouse: async (uid: string) => {
