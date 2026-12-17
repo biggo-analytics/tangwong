@@ -138,6 +138,15 @@ const USE_BY_ID: Record<string, DecorUse> = {
   'notice-board': 'board',
   blackboard: 'board',
   'rolling-board': 'board',
+  // the whiteboards and the other boards hung on a wall open the house board too
+  'whiteboard-blank': 'board',
+  'whiteboard-notes': 'board',
+  'blank-board': 'board',
+  'chart-board': 'board',
+  'pie-board': 'board',
+  'schedule-board-1': 'board',
+  'schedule-board-2': 'board',
+  'schedule-board-3': 'board',
   'fruit-basket': 'eat',
 };
 export const decorUse = (d: DecorItem): DecorUse | undefined =>
