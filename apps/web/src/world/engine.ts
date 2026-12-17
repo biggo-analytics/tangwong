@@ -5561,38 +5561,41 @@ export class World {
         .join(';');
       this.hook('platePt', pts);
     }
-    // desk name tags: the owner's name under the chair (hidden while the owner sits there), a purple ring for mine
+    // desk name plates: a small wooden plate on the front edge of the desk top with the owner's name (hidden while the
+    // owner sits there), a purple edge for mine. Square-ish and wooden, so it does not read as a person's name tag
     const desks = this.c.house.desks.value;
     if (desks.length) {
-      g.font = `600 ${Math.round(11 * d)}px Anuphan, "Noto Sans Thai", sans-serif`;
+      g.font = `600 ${Math.round(9 * d)}px Anuphan, "Noto Sans Thai", sans-serif`;
       for (const k of desks) {
-        // the owner sitting there shows by their own name pill: the desk tag is for when they are not
         if (!k.owner || k.room || k.sit === k.owner) continue;
         const pic = ix.byId.get(k.chair);
         if (!pic) continue;
         const p = pic.p;
+        const table = deskTable(p, this.decor);
         const name = k.ownerName || 'โต๊ะประจำ';
-        const w = g.measureText(name).width + 16 * d;
-        const h = 18 * d;
-        const sx = Math.round((p.x + pic.w / 2) * S - ox - w / 2);
-        const sy = Math.round((p.y + 3) * S - oy);
+        const w = g.measureText(name).width + 10 * d;
+        const h = 12 * d;
+        // the middle of the table's front edge (the chair's middle when the chair has no table)
+        const sf = table ? deskSurface(table) : null;
+        const cxm = sf ? (sf.x0 + sf.x1) / 2 : p.x + pic.w / 2;
+        const edge = sf ? sf.y1 : p.y + 3;
+        const sx = Math.round(cxm * S - ox - w / 2);
+        const sy = Math.round((edge - 1) * S - oy - h);
         if (sx > cw || sy > ch || sx + w < 0 || sy + h < 0) continue;
+        const mine = k.owner === this.c.me.uid;
         g.save();
-        g.shadowColor = 'rgba(0,0,0,.3)';
-        g.shadowBlur = 4 * d;
+        g.shadowColor = 'rgba(0,0,0,.25)';
+        g.shadowBlur = 2 * d;
         g.shadowOffsetY = 1 * d;
-        rrect(g, sx, sy, w, h, h / 2, '#fff');
+        rrect(g, sx, sy, w, h, 2 * d, '#f3e6cf');
         g.restore();
-        if (k.owner === this.c.me.uid) {
-          g.strokeStyle = '#4a4fe0';
-          g.lineWidth = 2 * d;
-          g.beginPath();
-          g.roundRect(sx, sy, w, h, h / 2);
-          g.stroke();
-        }
-        const tx = sx + 8 * d;
-        g.fillStyle = '#252a47';
-        g.fillText(name, tx, sy + h / 2 + 0.5);
+        g.strokeStyle = mine ? '#4a4fe0' : '#b8946a';
+        g.lineWidth = Math.max(1, d);
+        g.beginPath();
+        g.roundRect(sx + 0.5, sy + 0.5, w - 1, h - 1, 2 * d);
+        g.stroke();
+        g.fillStyle = '#5b4326';
+        g.fillText(name, sx + 5 * d, sy + h / 2 + 0.5);
       }
     }
 
