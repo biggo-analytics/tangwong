@@ -14,9 +14,8 @@ test('the voice ring is a whole yellow line, and it is there only while the mic 
   await a.getByRole('button', { name: 'ไมค์', exact: true }).click();
   await expect(cv).toHaveAttribute('data-voice-ring', /^-?\d+,-?\d+,\d+$/);
 
-  // all round the ring the line's yellow is found within a pixel or two of its radius, in a few long runs: dashes would
-  // be many short ones. Where the house's own walls and furniture are drawn over the floor the line is hidden, so
-  // only a part of the ring is yellow.
+  // all round the ring the line's yellow is found within a pixel or two of its radius, in one or two long runs: dashes
+  // would be many short ones, and walls or furniture drawn over it would cut it in pieces (it is drawn over them)
   const ring = await a.evaluate(() => {
     const c = document.querySelector<HTMLCanvasElement>('#wc')!;
     const [x, y, r] = c.dataset.voiceRing!.split(',').map(Number) as [number, number, number];
@@ -45,8 +44,8 @@ test('the voice ring is a whole yellow line, and it is there only while the mic 
     return { seen, lit, runs };
   });
   expect(ring.seen).toBeGreaterThan(200);
-  expect(ring.lit / ring.seen).toBeGreaterThan(0.4);
-  expect(ring.runs).toBeLessThan(20);
+  expect(ring.lit / ring.seen).toBeGreaterThan(0.97);
+  expect(ring.runs).toBeLessThanOrEqual(2);
 
   await a.getByRole('button', { name: 'ไมค์', exact: true }).click();
   await expect(cv).toHaveAttribute('data-voice-ring', '');
