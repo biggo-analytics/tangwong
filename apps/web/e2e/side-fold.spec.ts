@@ -24,8 +24,11 @@ test('side panel: folds to the rail, remembers it, and the rail music button ope
   // the rail music button opens the small player, and a press outside closes it
   await a.getByRole('button', { name: 'เพลงของบ้าน' }).click();
   await expect(a.locator('[data-mini-music]')).toBeVisible();
-  await a.mouse.click(600, 300);
-  await expect(a.locator('[data-mini-music]')).toHaveCount(0);
+  // the player starts listening for outside presses a moment after it shows, so press again until it closes
+  await expect(async () => {
+    await a.mouse.click(600, 300);
+    await expect(a.locator('[data-mini-music]')).toHaveCount(0, { timeout: 1000 });
+  }).toPass();
 
   // the icon of the open tab unfolds it; pressing it again folds; another tab while folded opens on that tab
   await a.locator('.rail-btn.on').first().click();
