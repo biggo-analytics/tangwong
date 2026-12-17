@@ -15,10 +15,9 @@ test('a pasted playlist link adds the whole playlist, a video inside one adds on
   await a.locator('.side-foot .mu-card').click();
   await expect(panel(a)).toBeVisible();
 
-  // a link to a playlist: the button says so, and all its songs land in the queue in order, for both people
+  // a link to a playlist goes in the same box with the same button, and all its songs land in the queue in order, for both people
   await box(a).fill('https://www.youtube.com/playlist?list=PLfakeList12');
-  await expect(panel(a).getByRole('button', { name: '+ เพิ่มเพลย์ลิสต์' })).toBeVisible();
-  await panel(a).getByRole('button', { name: '+ เพิ่มเพลย์ลิสต์' }).click();
+  await panel(a).getByRole('button', { name: '+ เพิ่มเข้าคิว' }).click();
   await expect(box(a)).toHaveValue('');
   await expect(panel(a).locator('.mu-qh')).toContainText('ต่อไป · 11 เพลง');
   await expect(upcoming(a).first()).toHaveText('เพลงในรายการ 2');
@@ -37,13 +36,13 @@ test('a pasted playlist link adds the whole playlist, a video inside one adds on
 
   // a playlist YouTube will not show: a plain note, nothing added
   await box(a).fill('https://www.youtube.com/playlist?list=PLprivate00123');
-  await panel(a).getByRole('button', { name: '+ เพิ่มเพลย์ลิสต์' }).click();
+  await panel(a).getByRole('button', { name: '+ เพิ่มเข้าคิว' }).click();
   await expect(panel(a).locator('.mu-note')).toContainText('อ่านเพลย์ลิสต์นี้ไม่ได้');
   await expect(panel(a).locator('.mu-qh')).toContainText('ต่อไป · 12 เพลง');
 
   // a long playlist: the queue takes 100, all in one go over several messages
   await box(a).fill('https://www.youtube.com/playlist?list=PLfakeList250');
-  await panel(a).getByRole('button', { name: '+ เพิ่มเพลย์ลิสต์' }).click();
+  await panel(a).getByRole('button', { name: '+ เพิ่มเข้าคิว' }).click();
   await expect(panel(a).locator('.mu-qh')).toContainText('ต่อไป · 99 เพลง');
   expect(errors).toEqual([]);
 });

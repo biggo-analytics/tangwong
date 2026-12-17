@@ -459,7 +459,7 @@ function AddBox({ music, houseId, searchOn }: { music: MusicPlayer; houseId: str
           onInput={(e) => setText((e.target as HTMLInputElement).value)}
         />
         <button type="submit" disabled={busy || !text.trim()}>
-          {busy ? 'รอสักครู่…' : link(text).list ? '+ เพิ่มเพลย์ลิสต์' : link(text).vid || !searchOn ? '+ เพิ่มเข้าคิว' : 'ค้นหา'}
+          {busy ? 'รอสักครู่…' : link(text).vid || link(text).list || !searchOn ? '+ เพิ่มเข้าคิว' : 'ค้นหา'}
         </button>
       </form>
       {note && (
