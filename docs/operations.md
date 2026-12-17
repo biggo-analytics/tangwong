@@ -156,15 +156,16 @@ pnpm admin feature musicSearch on --yes
 
 ปิดอยู่จนกว่าจะตั้ง `GA_MEASUREMENT_ID` ([ADR 0029](adr/0029-google-analytics.md)) ตั้งค่าครั้งเดียว:
 
-1. ใน Google Analytics สร้าง property แบบ GA4 และ data stream แบบ Web ของโดเมนนี้ คัด Measurement ID (ขึ้นต้น `G-`)
-2. ใน Admin › Data collection and modification › Data retention ตั้ง event data retention เป็น 2 เดือนตามที่หน้า `/privacy` บอกไว้ และปิด Google signals data collection
-3. ใน data stream › Enhanced measurement ปิด "Page changes based on browser history events" และ "Site search" เพราะเว็บส่ง page_view เองด้วยที่อยู่ที่ล้างรหัสบ้านและลิงก์ชวนแล้ว ปิด "Form interactions" ด้วยถ้าไม่ต้องการ
-4. ตั้ง secret ที่ Worker (Measurement ID ไม่ใช่ความลับ แต่เก็บนอกโค้ดเพื่อให้เว็บอื่นที่ใช้โค้ดนี้ไม่ส่งข้อมูลมาที่ property นี้)
+1. ใน Google Analytics สร้างบัญชีและ property แบบ GA4 ตอนสร้างบัญชีให้ปิดตัวเลือก data sharing ทุกข้อ ตั้งเขตเวลาเป็นประเทศไทยและสกุลเงินเป็นบาท แล้วสร้าง data stream แบบ Web ของโดเมนนี้ คัด Measurement ID (ขึ้นต้น `G-`)
+2. ใน Admin › Data collection and modification › Data retention ตั้งทั้ง event data และ user data เป็น 2 เดือนตามที่หน้า `/privacy` บอกไว้ และปิด "Reset user data on new activity" เพื่อให้ข้อมูลหมดอายุใน 2 เดือนเสมอ
+3. ใน Admin › Data collection and modification › Data collection ปิด Google signals และ user-provided data collection
+4. ใน data stream › Enhanced measurement เหลือไว้เฉพาะ "Page views" และ "Scrolls" ปิดที่เหลือทั้งหมด ได้แก่ "Page changes based on browser history events" (เว็บส่ง page_view เองด้วยที่อยู่ที่ล้างรหัสบ้านและลิงก์ชวนแล้ว), "Outbound clicks", "Site search", "Form interactions", "Video engagement" และ "File downloads" เพื่อให้ event ที่ GA ได้รับตรงกับรายการใน `SECURITY.md`
+5. ตั้ง secret ที่ Worker (Measurement ID ไม่ใช่ความลับ แต่เก็บนอกโค้ดเพื่อให้เว็บอื่นที่ใช้โค้ดนี้ไม่ส่งข้อมูลมาที่ property นี้)
 
    ```sh
    pnpm --filter @tangwong/worker exec wrangler secret put GA_MEASUREMENT_ID
    ```
 
-5. เปิดแอปแล้วตรวจใน Realtime ของ GA ว่ามี `page_view` ที่อยู่หน้าเป็น `/h/:house` ไม่ใช่รหัสบ้าน
+6. เปิดแอปแล้วตรวจใน Realtime ของ GA ว่ามี `page_view` ที่อยู่หน้าเป็น `/h/:house` ไม่ใช่รหัสบ้าน
 
 ถ้าผู้ใช้ขอลบข้อมูล หลังลบในแอปแล้ว ให้ลบผู้ใช้ใน Google Analytics ด้วย (Explore › User explorer › Delete user) หรือรอให้หมดระยะเก็บ ปิดการใช้งานได้ทุกเมื่อโดยลบ secret (`wrangler secret delete GA_MEASUREMENT_ID`)
