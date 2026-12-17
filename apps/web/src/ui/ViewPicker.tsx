@@ -11,14 +11,13 @@ export function chooseDisplay(value: HouseDisplay) {
   storeSet('tw-house-view', value);
 }
 
-export function ViewPicker({ disabled }: { disabled?: boolean }) {
+export function ViewPicker() {
   const label = t('มุมมองบ้าน', 'House view');
   return (
     <select
       class="view-picker"
-      disabled={disabled}
       aria-label={label}
-      title={disabled ? t('ปิดเครื่องมือแก้ไขก่อนสลับมุมมอง', 'Finish editing to switch views') : label}
+      title={label}
       value={houseDisplay.value}
       onChange={(e) => {
         chooseDisplay(e.currentTarget.value as HouseDisplay);

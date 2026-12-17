@@ -97,6 +97,10 @@
 .loc.px:has(.view-picker) {
   padding: 2px 12px 2px 2px;
 }
+/* While editing, the location is informational. Let drags reach the tiles underneath. */
+.loc.px:not(:has(.view-picker)) {
+  pointer-events: none;
+}
 .loc .locnear {
   min-width: 0;
   overflow: hidden;

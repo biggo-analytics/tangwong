@@ -2274,7 +2274,7 @@ function HouseShell({ view }: { view: HouseView }) {
             </button>
             <Joystick world={world} />
             <div class="loc px">
-              <ViewPicker disabled={decorOpen || buildOpen || world?.deskEdit.value != null} />
+              {!decorOpen && !buildOpen && world?.deskEdit.value == null && <ViewPicker />}
               <Icon name="pin" />
               <b>{zone.name}</b>
               <span class="sep" />
