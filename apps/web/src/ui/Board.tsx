@@ -2,6 +2,7 @@ import type { Stroke } from '@tangwong/protocol';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { secondsLeft } from '../games/kit/hooks';
+import { WatcherFaces } from '../games/kit/Watchers';
 import { useCountdown } from '../lib/countdown';
 import type { HouseSession } from '../lib/house';
 import { me, toast } from '../lib/store';
@@ -208,6 +209,13 @@ function DrawGuess({ house }: { house: HouseSession }) {
   const deadline = drawing || game?.phase === 'reveal' ? game?.endsAt : null;
   const left = secondsLeft(deadline, useCountdown(deadline)) ?? 0;
   const log = house.dgLog.value;
+  // tell the house this tab has the board open (again after a reconnect), so others see who is watching
+  const online = house.status.value === 'open';
+  useEffect(() => {
+    if (!online) return;
+    house.send({ t: 'dg.look', on: true });
+    return () => house.send({ t: 'dg.look', on: false });
+  }, [house, online]);
 
   useSketch(ref, {
     strokes: () => house.dgStrokes,
@@ -276,6 +284,7 @@ function DrawGuess({ house }: { house: HouseSession }) {
         <div>
           <div class="dg-top">
             <span aria-live="polite">{headline}</span>
+            <WatcherFaces watchers={house.dgWatchers.value} />
             {(drawing || game?.phase === 'reveal') && (
               <span class="dgtime" role="timer" aria-label={`เหลือ ${left} วินาที`}>
                 {left}

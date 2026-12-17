@@ -2832,7 +2832,9 @@ function HouseShell({ view }: { view: HouseView }) {
         onClose={() => (modal.value = null)}
         onChips={refreshChips}
       />
-      <BoardModal open={modal.value === 'board'} house={house} onClose={() => (modal.value = null)} />
+      <TableContext.Provider value={{ house, voice: tableVoice }}>
+        <BoardModal open={modal.value === 'board'} house={house} onClose={() => (modal.value = null)} />
+      </TableContext.Provider>
       <InviteModal
         open={modal.value === 'invite'}
         houseId={view.id}

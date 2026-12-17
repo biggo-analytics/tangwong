@@ -339,6 +339,8 @@ export class HouseSession {
   /** Draw & guess: the game as this member may see it, its guesses, and the current drawing. */
   readonly dg = signal<DrawGuessView | null>(null);
   readonly dgLog = signal<GuessLine[]>([]);
+  /** Who has the draw & guess board open without playing (the server tells only tabs that have it open). */
+  readonly dgWatchers = signal<{ uid: string; name: string }[]>([]);
   dgStrokes: Stroke[] = [];
   onDgStroke?: (s: Stroke | null) => void;
   /** The meeting room as every member sees it, and its whiteboard (loaded when someone opens it). */
@@ -1243,6 +1245,9 @@ export class HouseSession {
         this.chat.value = this.chat.value.filter((c) => !c.file || !gone.has(c.file.id));
         return;
       }
+      case 'dg.watch':
+        this.dgWatchers.value = m.watchers;
+        return;
       case 'dg': {
         const prev = this.dg.value;
         this.dg.value = m.game;

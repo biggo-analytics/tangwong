@@ -747,6 +747,8 @@ export const SpaceClientSchema = v.variant('t', [
   // Draw & guess (วาดทายคำ). The server owns the secret word, the timer and the scores.
   v.object({ v: V, t: v.literal('dg.join') }),
   v.object({ v: V, t: v.literal('dg.leave') }),
+  /** This tab has the draw & guess board open (true) or closed (false), so others see who is watching. */
+  v.object({ v: V, t: v.literal('dg.look'), on: v.boolean() }),
   v.object({ v: V, t: v.literal('dg.start'), laps: intIn(1, 3) }),
   v.object({ v: V, t: v.literal('dg.stroke'), stroke: StrokeSchema }),
   v.object({ v: V, t: v.literal('dg.clear') }),
@@ -1384,6 +1386,8 @@ export type SpaceServerMsg =
   | { v: 1; t: 'dg'; game: DrawGuessView }
   | { v: 1; t: 'dg.stroke'; stroke: Stroke }
   | { v: 1; t: 'dg.clear' }
+  /** Who has the draw & guess board open without being in the game (to those who have it open), at most MAX_TABLE_WATCHERS. */
+  | { v: 1; t: 'dg.watch'; watchers: { uid: string; name: string }[] }
   | { v: 1; t: 'dg.guess'; uid: string; name: string; text: string; ok: boolean }
   | { v: 1; t: 'mt'; meet: MeetView }
   /** The state of a built meeting room (a room placed from the ห้องประชุม ready-made room). Older clients ignore it. */

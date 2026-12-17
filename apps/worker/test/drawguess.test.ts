@@ -87,3 +87,41 @@ it('drops a member from draw & guess when their last socket closes', async () =>
   cb.ws.close(1000);
   await ca.next('dg', (m) => m.game.players.length === 1);
 });
+
+it('tells the tabs with the board open who else watches, never those who play, and drops them on close', async () => {
+  const a = await signup('แพรว');
+  const b = await signup('บอย');
+  const c = await signup('ใบเตย');
+  const house = await newHouse(a.cookie);
+  await inviteAndJoin(a.cookie, b.cookie, house.id);
+  await inviteAndJoin(a.cookie, c.cookie, house.id);
+  const ca = await connect<M>(`/api/houses/${house.id}/ws`, a.cookie);
+  const cb = await connect<M>(`/api/houses/${house.id}/ws`, b.cookie);
+  const cc = await connect<M>(`/api/houses/${house.id}/ws`, c.cookie);
+  await ca.next('welcome');
+  await cb.next('welcome');
+  await cc.next('welcome');
+
+  // a tab that closes the board gets no list; the one that opens it gets the current one at once
+  ca.send({ t: 'dg.look', on: true });
+  expect((await ca.next('dg.watch')).watchers).toEqual([{ uid: a.uid, name: 'แพรว' }]);
+  cb.send({ t: 'dg.look', on: true });
+  const both = await ca.next('dg.watch', (m) => m.watchers.length === 2);
+  expect(both.watchers.map((w) => w.uid).sort()).toEqual([a.uid, b.uid].sort());
+  // someone who has not opened the board hears nothing and is not listed
+  expect(cc.msgs.some((m) => m.t === 'dg.watch')).toBe(false);
+
+  // joining the game makes them a player, not a watcher
+  cb.send({ t: 'dg.join' });
+  await ca.next('dg.watch', (m) => m.watchers.length === 1 && m.watchers[0]?.uid === a.uid);
+
+  // closing the board, or the socket, takes them off the list
+  cb.send({ t: 'dg.leave' });
+  await ca.next('dg.watch', (m) => m.watchers.length === 2);
+  cb.send({ t: 'dg.look', on: false });
+  await ca.next('dg.watch', (m) => m.watchers.length === 1);
+  cc.send({ t: 'dg.look', on: true });
+  await ca.next('dg.watch', (m) => m.watchers.length === 2);
+  cc.ws.close(1000);
+  await ca.next('dg.watch', (m) => m.watchers.length === 1);
+});

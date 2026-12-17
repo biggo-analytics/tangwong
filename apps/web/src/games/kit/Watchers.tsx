@@ -14,13 +14,13 @@ export const TableContext = createContext<{ house: HouseSession; voice: TableVoi
 export const WATCHER_FACES = 3;
 
 /**
- * "ดูอยู่": the people with this table open and no seat, never me. Up to three faces (a green ring while one talks)
- * and "+N" for the rest. Nothing is drawn when nobody watches.
+ * "ดูอยู่": the people watching, never me. Up to three faces (a green ring while one talks) and "+N" for the rest.
+ * Nothing is drawn when nobody watches.
  */
-export function Watchers({ summary }: { summary: TableSummary | undefined }) {
+export function WatcherFaces({ watchers }: { watchers: readonly { uid: string; name: string }[] | undefined }) {
   const ctx = useContext(TableContext);
   const self = me.value?.uid;
-  const others = (summary?.watchers ?? []).filter((w) => w.uid !== self);
+  const others = (watchers ?? []).filter((w) => w.uid !== self);
   if (others.length === 0) return null;
   const shown = others.slice(0, WATCHER_FACES);
   const label = `ดูอยู่ ${others.length} คน: ${others.map((w) => w.name).join(', ')}`;
@@ -39,3 +39,8 @@ export function Watchers({ summary }: { summary: TableSummary | undefined }) {
     </span>
   );
 }
+
+/** The watchers of a table, from the house's list of tables. */
+export const Watchers = ({ summary }: { summary: TableSummary | undefined }) => (
+  <WatcherFaces watchers={summary?.watchers} />
+);
