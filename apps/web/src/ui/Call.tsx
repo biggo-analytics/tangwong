@@ -301,24 +301,31 @@ export function CamStage({
     setSel(pick.sid);
     setHidden(false);
   }, [pick]);
-  if (!people.length || (hidden && !fs.full)) return null;
-  const cur = people.find((p) => p.sid === sel) ?? people[0]!;
-  const lift = shareLift.value;
   const mySid = house.sid.value;
   const mine = media.cam.value ? media.camStream.value : null;
-  const viewMine = !!mine && sel === mySid;
-  const title = fs.full ? `กล้อง ${people.length + (mine ? 1 : 0)} คน` : viewMine ? 'กล้องของคุณ' : `กล้องของ ${cur.name}`;
+  // the box holds whoever has a camera on: me (so I can see it works) and the people near me. It stays while one of them is left.
+  const solo = !people.length && !!mine;
+  if ((!people.length && !solo) || (hidden && !fs.full)) return null;
+  const cur = people.find((p) => p.sid === sel) ?? people[0];
+  const lift = shareLift.value;
+  const viewMine = !!mine && (solo || sel === mySid);
+  const title = fs.full
+    ? `กล้อง ${people.length + (mine ? 1 : 0)} คน`
+    : viewMine
+      ? 'กล้องของคุณ'
+      : `กล้องของ ${cur?.name ?? ''}`;
   const cols = Math.ceil(Math.sqrt(people.length + (mine ? 1 : 0)));
   return (
     <section
       ref={fs.ref}
-      class={`pip camstage ${fs.full ? `fs${fs.fallback ? ' fs-fb' : ''}` : big ? 'big' : ''}`}
+      class={`pip camstage ${fs.full ? `fs${fs.fallback ? ' fs-fb' : ''}` : big ? 'big' : ''}${solo ? ' solo' : ''}`}
       style={{ '--lift': `${lift}px` }}
       aria-label={title}
     >
       <header>
         <i class="rd live" />
         <span>{title}</span>
+        {solo && <small class="solo-note">มีแต่คุณเห็น</small>}
         {fs.full ? (
           <button type="button" class="btn xs pipsize" onClick={fs.exit}>
             ออกจากเต็มจอ
@@ -361,16 +368,20 @@ export function CamStage({
       ) : (
         <>
           <div class="cammain">
-            {viewMine ? <Video stream={mine} class="mirror" /> : <Video stream={remote.get(cur.sid)?.cam ?? null} />}
+            {viewMine ? (
+              <Video stream={mine} class="mirror" />
+            ) : (
+              <Video stream={remote.get(cur?.sid ?? 0)?.cam ?? null} />
+            )}
           </div>
-          {(people.length > 1 || mine) && (
+          {!solo && (people.length > 1 || mine) && (
             <div class="camthumbs">
               {people.map((p) => (
                 <button
                   type="button"
                   key={p.sid}
-                  class={p.sid === cur.sid && !viewMine ? 'on' : ''}
-                  aria-pressed={p.sid === cur.sid && !viewMine}
+                  class={p.sid === cur?.sid && !viewMine ? 'on' : ''}
+                  aria-pressed={p.sid === cur?.sid && !viewMine}
                   aria-label={`ดูกล้องของ ${p.name}`}
                   onClick={() => setSel(p.sid)}
                 >
