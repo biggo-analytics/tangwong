@@ -13,6 +13,33 @@ test('the voice ring is a whole yellow line, and it is there only while the mic 
 
   await a.getByRole('button', { name: 'ไมค์', exact: true }).click();
   await expect(cv).toHaveAttribute('data-voice-ring', /^-?\d+,-?\d+,\d+$/);
+  // inside the ring the picture is the one without it: points at half the radius, read with the ring and without
+  const center = (await cv.getAttribute('data-voice-ring'))!.split(',').map(Number) as [number, number, number];
+  const inside = () =>
+    a.evaluate(([x, y, r]) => {
+      const c = document.querySelector<HTMLCanvasElement>('#wc')!;
+      const g = c.getContext('2d')!;
+      const k = devicePixelRatio;
+      const out: number[][] = [];
+      for (let i = 0; i < 8; i++) {
+        const t = (i / 8) * Math.PI * 2;
+        out.push([
+          ...g.getImageData(
+            Math.round((x + Math.cos(t) * r * 0.5) * k),
+            Math.round((y + Math.sin(t) * r * 0.5) * k),
+            1,
+            1,
+          ).data,
+        ]);
+      }
+      return out;
+    }, center);
+  const withRing = await inside();
+  await a.getByRole('button', { name: 'ไมค์', exact: true }).click();
+  await expect(cv).toHaveAttribute('data-voice-ring', '');
+  expect(await inside()).toEqual(withRing);
+  await a.getByRole('button', { name: 'ไมค์', exact: true }).click();
+  await expect(cv).toHaveAttribute('data-voice-ring', /^-?\d+,-?\d+,\d+$/);
 
   // all round the ring the line's yellow is found within a pixel or two of its radius, in one or two long runs: dashes
   // would be many short ones, and walls or furniture drawn over it would cut it in pieces (it is drawn over them)

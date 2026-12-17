@@ -53,6 +53,20 @@ describe('the big catalog', () => {
     expect(searchDecor('เตียง', 'bedroom').every((d) => d.cat === 'bedroom')).toBe(true);
   });
   it('lets people sleep on beds and sit on chairs, facing the way the picture shows', () => {
+    for (const id of [
+      'notice-board',
+      'blackboard',
+      'rolling-board',
+      'whiteboard-blank',
+      'whiteboard-notes',
+      'blank-board',
+      'chart-board',
+      'pie-board',
+      'schedule-board-1',
+      'schedule-board-2',
+      'schedule-board-3',
+    ])
+      expect(decorUse(DECOR_BY_ID.get(id)!), id).toBe('board');
     expect(decorUse(DECOR_BY_ID.get('bed-green')!)).toBe('sleep');
     expect(decorUse(DECOR_BY_ID.get('bunk-sky')!)).toBe('sleep');
     expect(decorUse(DECOR_BY_ID.get('chair-black')!)).toBe('sit');
