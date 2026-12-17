@@ -217,6 +217,7 @@ import {
   type TileRect,
   tableSize,
   toggleDoor,
+  turnOffset,
   UNDO_MS,
   type UnreadMark,
   underSeedMoves,
@@ -1157,12 +1158,16 @@ export class SpaceDO extends DurableObject<Env> {
     // the claimed desks whose chair stands in these rooms, with their pieces, before anything is hidden
     const inRooms = new Set(layout.rooms.flatMap((r) => this.decorIn(r)));
     report.tables = this.openSetTablesOf([...inRooms]).length;
+    // what stands outside the rooms but where the plan's rooms and corridors will be: it goes too (a desk moves like the others)
+    const footprint = [...plan.corridors, ...plan.rooms.map((r) => planRoom(r)!.rect)];
+    const inFootprint = new Set(footprint.flatMap((r) => this.decorIn(r)));
+    for (const id of inRooms) inFootprint.delete(id);
     const claimed = sql
       .exec<{ id: number; owner: string; item: string; x: number; y: number; turn: number; flip: number }>(
         'SELECT c.id, d.owner, c.item, c.x, c.y, c.turn, c.flip FROM desks d JOIN decor c ON c.id = d.chair WHERE c.gone_with IS NULL ORDER BY c.id',
       )
       .toArray()
-      .filter((c) => inRooms.has(c.id))
+      .filter((c) => inRooms.has(c.id) || inFootprint.has(c.id))
       .map((c) => ({
         ...c,
         items: sql
@@ -1189,6 +1194,20 @@ export class SpaceDO extends DurableObject<Env> {
           out.add(d.id);
       for (const id of out) sql.exec('UPDATE doors SET gone_with = ? WHERE id = ?', room.id, id);
       report.doors += out.size;
+    }
+    // the strays are recoverable as long as the rooms are: they carry the first room's id (a bin id of 0 would be emptied in
+    // minutes); a house with no room at all keeps them in the bin
+    const strayId = going[0] ?? 0;
+    const strays = [...inFootprint];
+    for (const id of strays) {
+      hiddenDecor.add(id);
+      sql.exec(
+        'UPDATE decor SET gone_with = ?, gone_at = ?, gone_by = ? WHERE id = ? AND gone_with IS NULL',
+        strayId,
+        now,
+        'house',
+        id,
+      );
     }
     report.decor = hiddenDecor.size;
     const fuseBefore = this.kv('fuse');
@@ -1232,14 +1251,18 @@ export class SpaceDO extends DurableObject<Env> {
         continue;
       }
       sql.exec('INSERT OR REPLACE INTO desks(chair, owner) VALUES (?, ?)', spot.id, cl.owner);
-      for (const it of cl.items)
+      // (a spot facing another way turns the offsets with the chair: a piece on its right stays on its right)
+      const toFace = face(spot);
+      for (const it of cl.items) {
+        const o = turnOffset(f, toFace, it.x - cl.x, it.y - cl.y);
         sql.exec(
           'UPDATE decor SET x = ?, y = ?, desk = ?, gone_with = NULL WHERE id = ?',
-          spot.x + (it.x - cl.x),
-          spot.y + (it.y - cl.y),
+          spot.x + o.dx,
+          spot.y + o.dy,
           spot.id,
           it.id,
         );
+      }
       moves.push({ from: cl.id, to: spot.id, owner: cl.owner, items: cl.items });
       report.desksMoved++;
       report.itemsMoved += cl.items.length;
@@ -1258,6 +1281,7 @@ export class SpaceDO extends DurableObject<Env> {
         JSON.stringify({
           at: now,
           rooms: going,
+          strays,
           fuseBefore: fuseBefore ?? null,
           added: {
             land: ids('land', before.land),
@@ -1282,6 +1306,7 @@ export class SpaceDO extends DurableObject<Env> {
     const r = JSON.parse(raw) as {
       at: number;
       rooms: number[];
+      strays?: number[];
       fuseBefore: string | null;
       added: Record<'land' | 'corridors' | 'rooms' | 'walls' | 'doors' | 'decor', number[]>;
       moves: { from: number; to: number; owner: string; items: { id: number; x: number; y: number }[] }[];
@@ -1300,6 +1325,13 @@ export class SpaceDO extends DurableObject<Env> {
       }
       for (const x of r.released)
         sql.exec('INSERT OR REPLACE INTO desks(chair, owner) VALUES (?, ?)', x.chair, x.owner);
+      for (let i = 0; i < (r.strays ?? []).length; i += 50) {
+        const part = r.strays!.slice(i, i + 50);
+        sql.exec(
+          `UPDATE decor SET gone_with = NULL, gone_at = NULL, gone_by = NULL WHERE id IN (${marks(part)})`,
+          ...part,
+        );
+      }
       for (const [t, ids] of Object.entries(r.added)) {
         if (!ids.length) continue;
         if (t === 'decor') gone.push(...ids);

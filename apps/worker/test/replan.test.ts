@@ -242,3 +242,46 @@ it('the one-off runs for its own house only, waits while a game runs, and runs o
     expect(JSON.stringify(roomsLive(sql))).toBe(after);
   });
 });
+
+it("furniture outside the rooms but in the new plan's corridor goes too (recoverable), and a claimed desk there moves", async () => {
+  const { owner, stub } = await fixture();
+  await runInDurableObject(stub, async (o: SpaceDO, state) => {
+    const sql = state.storage.sql;
+    // compact-c's west hallway is tiles x 8..9, y -25..1
+    const put = (item: string, desk: number | null) =>
+      sql
+        .exec<{ id: number }>(
+          'INSERT INTO decor(item, x, y, turn, flip, desk, by, at) VALUES (?, 136, -40, 0, 0, ?, ?, 1) RETURNING id',
+          item,
+          desk,
+          owner.uid,
+        )
+        .one().id;
+    const plant = put('plant', null);
+    const chair = put('office-chair', null);
+    sql.exec('INSERT INTO desks(chair, owner) VALUES (?, ?)', chair, owner.uid);
+    const mug = sql
+      .exec<{ id: number }>(
+        "INSERT INTO decor(item, x, y, turn, flip, desk, by, at) VALUES ('mug', 140, -60, 0, 0, ?, ?, 1) RETURNING id",
+        chair,
+        owner.uid,
+      )
+      .one().id;
+    const r = await o.replanHouse('compact-c', true);
+    expect(r.ok).toBe(true);
+    const g = (id: number) =>
+      sql.exec<{ g: number | null }>('SELECT gone_with AS g FROM decor WHERE id = ?', id).one().g;
+    expect(g(plant)).not.toBeNull();
+    // the claimed chair's piece moved with the desk and is live again
+    expect(g(mug)).toBeNull();
+    expect(sql.exec('SELECT 1 FROM desks WHERE chair = ?', chair).toArray()).toHaveLength(0);
+    expect(
+      sql
+        .exec<{ owner: string }>('SELECT owner FROM desks WHERE chair = (SELECT desk FROM decor WHERE id = ?)', mug)
+        .one().owner,
+    ).toBe(owner.uid);
+    await o.replanRestore();
+    expect(g(plant)).toBeNull();
+    expect(sql.exec<{ owner: string }>('SELECT owner FROM desks WHERE chair = ?', chair).one().owner).toBe(owner.uid);
+  });
+});
