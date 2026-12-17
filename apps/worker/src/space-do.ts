@@ -244,7 +244,7 @@ import {
   vapid,
 } from './push';
 import { SfuRooms, type SfuState } from './sfu';
-import { acceptFrame, MemberLimiter, type SocketCounters } from './space-rate';
+import { acceptFrame, MemberLimiter, SIGNAL_PER_SECOND, type SocketCounters } from './space-rate';
 import {
   DEFAULT_TABLES,
   type DecorRow,
@@ -5572,8 +5572,8 @@ export class SpaceDO extends DurableObject<Env> {
 
   private readonly memberLimiter = new MemberLimiter();
 
-  private acceptMessage(ws: WebSocket, me: Peer, media: boolean, now: number) {
-    if (!acceptFrame(me, media, now)) return false;
+  private acceptMessage(ws: WebSocket, me: Peer, media: boolean, now: number, signal = false) {
+    if (!acceptFrame(me, media, now, signal ? SIGNAL_PER_SECOND : undefined)) return false;
     me.seen = now;
     ws.serializeAttachment(me);
     return media || this.memberLimiter.accept(me.uid, now);
@@ -5616,7 +5616,9 @@ export class SpaceDO extends DurableObject<Env> {
     // WebRTC signalling and pen batches (~30 a second while someone draws) have a limit of their own, so they never eat
     // into what chat, state and layout messages may send
     const isRtc = message.startsWith('{"v":1,"t":"rtc"') || message.startsWith('{"v":1,"t":"pen",');
-    if (!this.acceptMessage(ws, me, isRtc, now)) return this.send(ws, { v: 1, t: 'error', code: 'rate_limited' });
+    const signal = message.startsWith('{"v":1,"t":"rtc"');
+    if (!this.acceptMessage(ws, me, isRtc, now, signal))
+      return this.send(ws, { v: 1, t: 'error', code: 'rate_limited' });
     const bigSfu =
       message.length > MAX_SPACE_MESSAGE_BYTES && this.sfu.enabled && me.sfu && message.startsWith('{"v":1,"t":"sfu",');
     const parsed = parseMessage(SpaceClientSchema, message, bigSfu ? SFU_FRAME : MAX_SPACE_MESSAGE_BYTES);
@@ -5624,7 +5626,8 @@ export class SpaceDO extends DurableObject<Env> {
     const m = parsed.msg;
     // the bucket was picked from the text before parsing: a message that only looks like signalling or pen there
     // (a repeated "t" key parses to its last value) must not escape the general limit
-    if (isRtc && m.t !== 'pen' && !m.t.startsWith('rtc'))
+    // (the larger signalling budget is for a message that really is signalling, so "pen" does not pass from there)
+    if (isRtc && (signal ? !m.t.startsWith('rtc') : m.t !== 'pen' && !m.t.startsWith('rtc')))
       return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
     if (bigSfu && m.t !== 'sfu') return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
     if (m.t === 'sfu') return this.sfu.handle(ws, m);
