@@ -89,6 +89,7 @@ import {
   eraseSocial,
   extractLinks,
   type FileItem,
+  FUSED_RECT,
   GAME_LABELS,
   HELPER_ROLE_ID,
   HIST_PAGE,
@@ -231,6 +232,7 @@ import {
   type TileRect,
   tableSize,
   tickSocial,
+  tilesNotCovered,
   toggleDoor,
   turnOffset,
   UNDO_MS,
@@ -594,6 +596,18 @@ const PUSH_TTL_TEST_S = 120;
 const REPLAN_HOUSE = 'ki9fxplvqa';
 const REPLAN_PLAN = 'compact-c';
 const REPLAN_KEY = `replan:${REPLAN_PLAN}`;
+/** The second one-off for the same house: make the plan's area match a fresh placement (see fixPlanArea). */
+const FIX_KEY = `replan:${REPLAN_PLAN}-fix1`;
+/** `gone_with` of a wall, door or piece the fix hides: no room, so nothing that forgets a room ever deletes it. */
+const FIX_GONE = -2;
+interface FixReport {
+  walls: number;
+  doors: number;
+  corridors: number;
+  landCut: number;
+  decor: number;
+  desksOutside: number;
+}
 
 export class SpaceDO extends DurableObject<Env> {
   private sql: SqlStorage;
@@ -603,7 +617,10 @@ export class SpaceDO extends DurableObject<Env> {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.migrate();
-    void ctx.blockConcurrencyWhile(() => this.autoReplan());
+    void ctx.blockConcurrencyWhile(async () => {
+      await this.autoReplan();
+      await this.autoFix();
+    });
     // A house waking up with pre-tag sockets needs the attachment lookup until its next wake.
     this.hasUntaggedSockets = ctx.getWebSockets().some((ws) => ctx.getTags(ws).length === 0);
     if (monitoring(env) && ctx.getWebSockets().length) this.notePresence(true);
@@ -631,6 +648,28 @@ export class SpaceDO extends DurableObject<Env> {
       }
     } catch {
       console.log(`replan ${REPLAN_PLAN} failed, will retry on the next wake`);
+    }
+  }
+
+  /** The follow-up one-off: it waits for the replan (no flag yet), and any refusal is final. `only`: a test seam. */
+  private async autoFix(only = REPLAN_HOUSE) {
+    const h = this.house();
+    if (!h || h.id !== only || this.kv(FIX_KEY)) return;
+    const replan = this.kv(REPLAN_KEY);
+    if (!replan) return;
+    if (replan.startsWith('skipped')) {
+      this.setKv(FIX_KEY, 'skipped:no_replan');
+      return;
+    }
+    try {
+      const r = await this.fixPlanArea(REPLAN_PLAN, true, FIX_KEY);
+      if (r.ok) console.log(`replan ${REPLAN_PLAN} fix1 done`, JSON.stringify(r.report));
+      else {
+        this.setKv(FIX_KEY, `skipped:${r.reason}`);
+        console.log(`replan ${REPLAN_PLAN} fix1 skipped: ${r.reason}`);
+      }
+    } catch {
+      console.log(`replan ${REPLAN_PLAN} fix1 failed, will retry on the next wake`);
     }
   }
 
@@ -1450,6 +1489,259 @@ export class SpaceDO extends DurableObject<Env> {
     for (const [zone, meet] of Object.entries(this.meetsOf(Date.now())))
       this.broadcast({ v: 1, t: 'mt.room', zone, meet });
     return { ok: true };
+  }
+
+  // ---------- operator: make a house's plan area match a fresh placement of the plan ----------
+
+  /**
+   * The plan's rooms are already placed (see replanHouse). Whatever else is in the house's layout that a fresh placement
+   * would not have goes: a wall or door that is not one of the plan's (or is there twice) is hidden, a corridor that is not
+   * one of the plan's is removed, land outside the plan's plots is cut away, and furniture on that land (or anywhere outside
+   * the plan's plots and the building) is hidden. Rooms, claimed desks, the pieces on them and their notes are never touched:
+   * land under a claimed desk's chair outside the plots stays (counted in `desksOutside`). All of it is recoverable with
+   * fixPlanRestore for a day (hidden rows keep a marker; removed corridors and land are kept in kv).
+   */
+  async fixPlanArea(planId: string, apply: boolean, flag?: string) {
+    const plan = planById(planId, this.mapVer());
+    if (!this.house() || !plan) return { ok: false as const, reason: 'bad_plan' };
+    const sentinel = new Error('rollback');
+    const box: { r: ReturnType<SpaceDO['fixInTx']> } = { r: { ok: false, reason: 'failed' } };
+    try {
+      this.ctx.storage.transactionSync(() => {
+        box.r = this.fixInTx(plan, Date.now(), flag);
+        if (!apply || !box.r.ok) throw sentinel;
+      });
+    } catch (e) {
+      if (e !== sentinel) throw e;
+    }
+    const r = box.r;
+    if (!r.ok) return r;
+    if (!apply) return { ok: true as const, report: r.report };
+    this.broadcast({ v: 1, t: 'layout', layout: this.bumpLayout(), by: 0, did: 'prefab' });
+    this.broadcast({ v: 1, t: 'decor.batch', decor: this.decor(), gone: r.hiddenDecor });
+    return { ok: true as const, report: r.report, applied: true as const };
+  }
+
+  private fixInTx(
+    plan: Plan,
+    now: number,
+    flag?: string,
+  ): { ok: true; report: FixReport; hiddenDecor: number[] } | { ok: false; reason: string } {
+    const sql = this.sql;
+    const layout = this.layout();
+    const placed = plan.rooms.map((r) => planRoom(r)!);
+    const key = (r: TileRect) => `${r.x},${r.y},${r.w},${r.h}`;
+    const planRooms = new Set(placed.map((p) => key(p.rect)));
+    if (![...planRooms].every((k) => layout.rooms.some((q) => key(q) === k))) return { ok: false, reason: 'no_plan' };
+    const others = layout.rooms.filter((q) => !planRooms.has(key(q)));
+    const inOther = (r: TileRect) =>
+      others.some((q) => r.x >= q.x && r.y >= q.y && r.x + r.w <= q.x + q.w && r.y + r.h <= q.y + q.h);
+    const marks = (a: number[]) => a.map(() => '?').join(',');
+    const hide = (table: 'walls' | 'doors', rows: { id: number }[] & TileRect[], want: TileRect[]) => {
+      const wanted = new Set(want.map(key));
+      const seen = new Set<string>();
+      const ids: number[] = [];
+      for (const r of rows) {
+        if (inOther(r)) continue;
+        const k = key(r);
+        if (!wanted.has(k) || seen.has(k)) ids.push(r.id);
+        else seen.add(k);
+      }
+      for (let i = 0; i < ids.length; i += 50) {
+        const part = ids.slice(i, i + 50);
+        sql.exec(`UPDATE ${table} SET gone_with = ? WHERE id IN (${marks(part)})`, FIX_GONE, ...part);
+      }
+      return ids;
+    };
+    const walls = hide(
+      'walls',
+      layout.walls as never,
+      placed.flatMap((p) => p.walls),
+    );
+    const doors = hide(
+      'doors',
+      (layout.doors ?? []) as never,
+      placed.flatMap((p) => p.doors),
+    );
+
+    // corridors: only the plan's, once each
+    const wantC = new Set(plan.corridors.map(key));
+    const seenC = new Set<string>();
+    const corridors = sql
+      .exec<{ id: number; x: number; y: number; w: number; h: number; floor: number; by: string; at: number }>(
+        'SELECT id, x, y, w, h, floor, by, at FROM corridors ORDER BY id',
+      )
+      .toArray()
+      .filter((c) => {
+        const k = key(c);
+        if (wantC.has(k) && !seenC.has(k)) {
+          seenC.add(k);
+          return false;
+        }
+        return true;
+      });
+    for (const c of corridors) sql.exec('DELETE FROM corridors WHERE id = ?', c.id);
+
+    // claimed desks (chair and the pieces on it) are never hidden; the land under a chair outside the plots stays
+    const claimedIds = new Set(
+      sql
+        .exec<{ chair: number }>('SELECT chair FROM desks')
+        .toArray()
+        .map((d) => d.chair),
+    );
+    const decorRows = sql
+      .exec<{ id: number; x: number; y: number; desk: number | null }>(
+        'SELECT id, x, y, desk FROM decor WHERE gone_with IS NULL',
+      )
+      .toArray();
+    const protectedRow = (d: { id: number; desk: number | null }) =>
+      claimedIds.has(d.id) || (d.desk !== null && claimedIds.has(d.desk));
+    const tileOf = (d: { x: number; y: number }): TileRect => ({
+      x: Math.floor(d.x / TILE),
+      y: Math.floor((d.y - 1) / TILE),
+      w: 1,
+      h: 1,
+    });
+    const at = (q: TileRect, t: TileRect) => t.x >= q.x && t.y >= q.y && t.x < q.x + q.w && t.y < q.y + q.h;
+    const keepLand = [...plan.land];
+    const building = FUSED_RECT;
+    const desksOutside: number[] = [];
+    for (const d of decorRows)
+      if (protectedRow(d) && !keepLand.some((q) => at(q, tileOf(d))) && !at(building, tileOf(d))) {
+        keepLand.push(tileOf(d));
+        if (claimedIds.has(d.id)) desksOutside.push(d.id);
+      }
+    const hiddenDecor = decorRows
+      .filter((d) => !protectedRow(d) && !keepLand.some((q) => at(q, tileOf(d))) && !at(building, tileOf(d)))
+      .map((d) => d.id);
+    for (let i = 0; i < hiddenDecor.length; i += 50) {
+      const part = hiddenDecor.slice(i, i + 50);
+      sql.exec(
+        `UPDATE decor SET gone_with = ?, gone_at = ?, gone_by = ? WHERE id IN (${marks(part)})`,
+        FIX_GONE,
+        now,
+        'house',
+        ...part,
+      );
+    }
+
+    // land: what lies inside the plan's plots stays (as pieces when a plot of the house crossed the edge)
+    const inter = (a: TileRect, b: TileRect): TileRect | null => {
+      const x = Math.max(a.x, b.x);
+      const y = Math.max(a.y, b.y);
+      const w = Math.min(a.x + a.w, b.x + b.w) - x;
+      const h = Math.min(a.y + a.h, b.y + b.h) - y;
+      return w > 0 && h > 0 ? { x, y, w, h } : null;
+    };
+    const landRemoved: { id: number; x: number; y: number; w: number; h: number; by: string; at: number }[] = [];
+    const landAdded: number[] = [];
+    let landCut = 0;
+    for (const row of sql
+      .exec<{ id: number; x: number; y: number; w: number; h: number; by: string; at: number }>(
+        'SELECT id, x, y, w, h, by, at FROM land ORDER BY id',
+      )
+      .toArray()) {
+      const pieces: TileRect[] = [];
+      for (const k of keepLand) {
+        const i = inter(row, k);
+        if (i) pieces.push(...tilesNotCovered(i, pieces));
+      }
+      if (pieces.length === 1 && key(pieces[0]!) === key(row)) continue;
+      landRemoved.push(row);
+      sql.exec('DELETE FROM land WHERE id = ?', row.id);
+      landCut++;
+      for (const q of pieces)
+        landAdded.push(
+          sql
+            .exec<{ id: number }>(
+              'INSERT INTO land(x, y, w, h, by, at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id',
+              q.x,
+              q.y,
+              q.w,
+              q.h,
+              row.by,
+              row.at,
+            )
+            .one().id,
+        );
+    }
+    const report = {
+      walls: walls.length,
+      doors: doors.length,
+      corridors: corridors.length,
+      landCut,
+      decor: hiddenDecor.length,
+      desksOutside: desksOutside.length,
+    };
+    this.setKv(
+      'replan_fix_last',
+      JSON.stringify({ at: now, walls, doors, decor: hiddenDecor, corridors, landRemoved, landAdded }),
+    );
+    if (flag) this.setKv(flag, '1');
+    return { ok: true, report, hiddenDecor };
+  }
+
+  /** Undo fixPlanArea (within a day): hidden pieces are back, removed corridors and land restored. */
+  async fixPlanRestore() {
+    const raw = this.kv('replan_fix_last');
+    if (!raw) return { ok: false as const, reason: 'none' };
+    const r = JSON.parse(raw) as {
+      at: number;
+      walls: number[];
+      doors: number[];
+      decor: number[];
+      corridors: { id: number; x: number; y: number; w: number; h: number; floor: number; by: string; at: number }[];
+      landRemoved: { id: number; x: number; y: number; w: number; h: number; by: string; at: number }[];
+      landAdded: number[];
+    };
+    if (Date.now() - r.at > UNDO_MS) return { ok: false as const, reason: 'expired' };
+    const sql = this.sql;
+    const marks = (a: number[]) => a.map(() => '?').join(',');
+    const chunks = (a: number[]) =>
+      Array.from({ length: Math.ceil(a.length / 50) }, (_, i) => a.slice(i * 50, i * 50 + 50));
+    this.ctx.storage.transactionSync(() => {
+      for (const part of chunks(r.landAdded)) sql.exec(`DELETE FROM land WHERE id IN (${marks(part)})`, ...part);
+      for (const l of r.landRemoved)
+        sql.exec(
+          'INSERT INTO land(id, x, y, w, h, by, at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          l.id,
+          l.x,
+          l.y,
+          l.w,
+          l.h,
+          l.by,
+          l.at,
+        );
+      for (const c of r.corridors)
+        sql.exec(
+          'INSERT INTO corridors(id, x, y, w, h, floor, by, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          c.id,
+          c.x,
+          c.y,
+          c.w,
+          c.h,
+          c.floor,
+          c.by,
+          c.at,
+        );
+      for (const t of ['walls', 'doors'] as const)
+        for (const part of chunks(r[t]))
+          sql.exec(
+            `UPDATE ${t} SET gone_with = NULL WHERE gone_with = ? AND id IN (${marks(part)})`,
+            FIX_GONE,
+            ...part,
+          );
+      for (const part of chunks(r.decor))
+        sql.exec(
+          `UPDATE decor SET gone_with = NULL, gone_at = NULL, gone_by = NULL WHERE gone_with = ? AND id IN (${marks(part)})`,
+          FIX_GONE,
+          ...part,
+        );
+      this.setKv('replan_fix_last', null);
+    });
+    this.broadcast({ v: 1, t: 'layout', layout: this.bumpLayout(), by: 0, did: 'room.undo' });
+    this.broadcast({ v: 1, t: 'decor.batch', decor: this.decor(), gone: [] });
+    return { ok: true as const };
   }
 
   async monitorDetail() {

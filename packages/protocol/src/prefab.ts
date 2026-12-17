@@ -1000,6 +1000,9 @@ function uncovered(r: TileRect, covered: readonly TileRect[]): TileRect[] {
   return out;
 }
 
+/** The rectangles of `r` that `covered` does not cover. */
+export const tilesNotCovered = uncovered;
+
 /**
  * The land the plan adds: for each of its plots, only the tiles that are not land yet (as one or more rectangles). A
  * plot that is already there adds nothing; one that is half there adds the rest. Land that overlaps is fine: only
