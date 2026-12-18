@@ -71,9 +71,9 @@ it('stumps: tokens of people who picked the same stump line up in a row, a steal
   expect(spots[3]!.x).toBeGreaterThan(l.slots[3]!.bx * 2);
 });
 
-it('stumps: a stump shows what it held before the round, and every item flies in the same beat', () => {
+it('stumps: a stump shows what it held before the round, and every piece of a pile flies', () => {
   expect(beforeStump([1, 0, 0, 0], [2, 1, 0, 0], [0, 0, 3, 0])).toEqual([3, 1, -3, 0]);
   expect(beforeStump([2, 0, 0, 0], null, undefined)).toEqual([2, 0, 0, 0]);
   const fl = flightsOf([2, 0, 1, 9], [0, 0], [5, 5]);
-  expect(fl.map((f) => f.k)).toEqual([0, 0, 2, 3, 3, 3, 3, 3, 3]);
+  expect(fl.map((f) => f.k)).toEqual([0, 0, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3]);
 });

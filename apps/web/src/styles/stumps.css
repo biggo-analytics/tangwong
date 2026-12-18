@@ -15,16 +15,6 @@
   font-weight: 700;
   color: #ffe08a;
 }
-.stp-baskets {
-  list-style: none;
-  margin: 8px 0;
-  padding: 0;
-  display: grid;
-  gap: 4px;
-}
-.stp-baskets li[data-mine="1"] {
-  outline: 1px solid #ffe08a;
-}
 .stp-counts {
   border: 0;
   padding: 0;
@@ -59,18 +49,6 @@
 .stp-log ul {
   margin: 4px 0 0;
   padding-left: 18px;
-}
-.stp-score {
-  border-collapse: collapse;
-  margin: 8px 0;
-}
-.stp-score th,
-.stp-score td {
-  padding: 2px 10px;
-  text-align: left;
-}
-.stp-score tr[data-win="1"] {
-  font-weight: 700;
 }
 
 /* the round tokens and the flying fruit sit over the scene */
@@ -124,4 +102,55 @@
   .stp-token {
     animation: none;
   }
+}
+
+.stp-ringbox {
+  position: absolute;
+  pointer-events: none;
+}
+.stp-ringbox .ring {
+  opacity: 1;
+}
+.stp-strip {
+  position: absolute;
+  width: 46px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+  pointer-events: none;
+}
+.stp-strip small {
+  max-width: 46px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 9px;
+  color: #fff;
+  background: rgba(18, 20, 34, 0.7);
+  padding: 0 3px;
+  border-radius: 4px;
+}
+.stp-strip[data-mine="1"] small {
+  background: #8a6a00;
+}
+.stp-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 2px;
+  margin-top: 1px;
+  padding: 1px 2px;
+  background: rgba(18, 20, 34, 0.55);
+  border-radius: 4px;
+  color: #fff;
+  font-size: 9px;
+}
+.stp-grid .bk-sprite {
+  width: 9px !important;
+  height: 9px !important;
+}
+.stp-result-acts {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
 }

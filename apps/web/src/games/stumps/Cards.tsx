@@ -87,16 +87,16 @@ export interface Flight {
   to: [number, number];
 }
 
-/** One flight per item (at most six of a kind), all in the same beat. */
+/** One flight per item: every piece of the pile flies. */
 export function flightsOf(counts: StumpsCounts, from: [number, number], to: [number, number]): Flight[] {
   const out: Flight[] = [];
   counts.forEach((n, k) => {
-    for (let i = 0; i < Math.min(n, 6); i++) out.push({ k, from, to });
+    for (let i = 0; i < n; i++) out.push({ k, from, to });
   });
   return out;
 }
 
-/** One fruit jumping in an arc (about 600 ms) from a stump or a basket to a basket. */
+/** One fruit jumping in an arc (about 700 ms) from a stump or a basket to a basket. */
 export function FlyingFruit({ f, delay }: { f: Flight; delay: number }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -104,13 +104,15 @@ export function FlyingFruit({ f, delay }: { f: Flight; delay: number }) {
     if (!el?.animate) return;
     const dx = f.to[0] - f.from[0];
     const dy = f.to[1] - f.from[1];
+    // every piece starts a hair apart and arcs a little differently, so a pile scatters instead of moving as one
+    const lift = 22 + Math.random() * 26;
     el.animate(
       [
         { transform: 'translate(0,0)', opacity: 1 },
-        { transform: `translate(${dx / 2}px,${dy / 2 - 34}px)`, opacity: 1, offset: 0.5 },
+        { transform: `translate(${dx / 2}px,${dy / 2 - lift}px)`, opacity: 1, offset: 0.5 },
         { transform: `translate(${dx}px,${dy}px)`, opacity: 1 },
       ],
-      { duration: 600, delay, easing: 'ease-in-out', fill: 'both' },
+      { duration: 700, delay: delay + Math.random() * 60, easing: 'ease-in-out', fill: 'both' },
     );
   }, []);
   return (

@@ -31,6 +31,8 @@ test('one person plays a few rounds against two bots', async ({ browser }) => {
     .click();
   await table.getByRole('button', { name: 'เริ่มเล่น' }).click();
   await expect(table.getByLabel('ฉากตอไม้กลางป่า')).toBeVisible();
+  // the bots choose at once; the ring of the round's timer stays only round me until I choose
+  await expect(table.locator('.stp-ringbox')).toHaveCount(1);
 
   // play rounds by the buttons under the scene until a result log shows three times (or I am resting)
   for (let round = 1; round <= 3; round++) {
@@ -41,6 +43,6 @@ test('one person plays a few rounds against two bots', async ({ browser }) => {
     if (round === 1) await expect(table.locator('[data-token]').first()).toBeVisible();
   }
   // the private stash line is mine alone and the baskets of everyone are listed
-  await expect(table.getByRole('list', { name: 'ตะกร้าของทุกคน' }).getByRole('listitem')).toHaveCount(3);
+  await expect(table.getByRole('img', { name: /^ตะกร้าของ/ })).toHaveCount(3);
   expect(errors).toEqual([]);
 });

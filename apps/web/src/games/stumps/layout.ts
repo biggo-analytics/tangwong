@@ -31,7 +31,7 @@ const RL = slot(161, 122, 'left', 154, 198);
 /** Seats round the stumps for 3 to 6 players, from the approved mock-up. */
 export const LAYOUTS: Record<number, Layout> = {
   3: {
-    h: 248,
+    h: 262,
     slots: [BOTTOM, slot(3, 80, 'right', 26, 162), slot(161, 80, 'left', 154, 162)],
     stumps: [
       [70, 92],
@@ -39,7 +39,7 @@ export const LAYOUTS: Record<number, Layout> = {
     ],
   },
   4: {
-    h: 248,
+    h: 262,
     slots: [BOTTOM, slot(3, 96, 'right', 26, 178), TOP, slot(161, 96, 'left', 154, 178)],
     stumps: [
       [60, 84],
@@ -48,7 +48,7 @@ export const LAYOUTS: Record<number, Layout> = {
     ],
   },
   5: {
-    h: 264,
+    h: 278,
     slots: [{ ...BOTTOM, y: 212, by: 254 }, LL, LU, RU, RL],
     stumps: [
       [66, 96],
@@ -58,7 +58,7 @@ export const LAYOUTS: Record<number, Layout> = {
     ],
   },
   6: {
-    h: 264,
+    h: 278,
     slots: [{ ...BOTTOM, y: 212, by: 254 }, LL, LU, TOP, RU, RL],
     stumps: [
       [66, 90],
