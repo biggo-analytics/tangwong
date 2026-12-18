@@ -2,6 +2,7 @@ import { type Decor, legacySet, type TableSummary } from '@tangwong/protocol';
 import { useEffect, useRef } from 'preact/hooks';
 import * as A from '../art/art.js';
 import { DECOR_BY_ID, drawDecor, loadDecor, ownImage } from '../art/decor';
+import { drawForestCard } from '../art/stumps.js';
 import { INSTALLED, spotActOf } from '../games';
 import { Modal } from './common';
 
@@ -41,6 +42,11 @@ export const GAME_INFO: Record<string, { desc: string; pills: string[]; how: str
     desc: 'ทุกคนอยู่ที่เดียวกันยกเว้นสายลับที่ไม่รู้ว่าที่ไหน ถามตอบให้เนียนแล้วจับสายลับให้ได้ก่อนหมดเวลา คุยกันด้วยเสียงหรือแชท',
     pills: ['3 ถึง 8 คน', 'รอบละราว 8 นาที', 'ไม่ใช้ชิป'],
     how: 'ระบบแจกการ์ดสถานที่กับบทบาทให้ เติมบอทได้',
+  },
+  stumps: {
+    desc: 'ตอไม้กลางป่า ทุกคนเลือกลับพร้อมกัน แย่งผลไม้บนตอ ขโมยตะกร้าเพื่อน หรือเก็บเข้าโพรงให้ปลอดภัย พอผลไม้ในถุงหมดเล่นอีกหนึ่งรอบแล้วนับแต้ม ใครได้ชุดครบมากสุดชนะ',
+    pills: ['3 ถึง 6 คน', 'รอบละ 10–30 วินาที หรือไม่จำกัด', 'ไม่ใช้ชิป'],
+    how: 'ระบบแจกผลไม้และนับแต้มให้ เติมบอทได้',
   },
   drawguess: {
     desc: 'คนหนึ่งวาด ที่เหลือทาย ใครทายถูกก่อนได้แต้ม เล่นได้ทั้งบ้านพร้อมกัน',
@@ -136,6 +142,11 @@ function MapShot({
   useEffect(() => {
     const cv = ref.current;
     const g = cv?.getContext('2d');
+    // a game with a picture of its own (ตอไม้กลางป่า has no place on the map) draws it in code
+    if (cv && g && game === 'stumps') {
+      drawForestCard(g, w, h);
+      return;
+    }
     const z = [...A.ZONES, ...A.GAME_AREAS].find((x) => x.id === zone);
     if (!cv || !g || !z) return;
     let alive = true;

@@ -22,3 +22,5 @@ export function drawBurrow(g: Ctx, cx: number, base: number, n: number, seed: nu
 export function fruitCanvas(kind: number): HTMLCanvasElement;
 /** Burrow pile stage 0–4 for a count. */
 export function burrowStage(n: number): number;
+/** The picture of the game in the games popup, scaled crisp to w x h. */
+export function drawForestCard(g: Ctx, w: number, h: number): void;

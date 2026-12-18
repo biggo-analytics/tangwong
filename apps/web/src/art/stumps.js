@@ -259,3 +259,15 @@ export const drawBurrow=burrow;
 /** The 14x14-ish canvas of one kind of fruit (0 apple, 1 acorn, 2 plum, 3 golden cone). */
 export const fruitCanvas=k=>{const S=k===3?15:12,key=k+'|'+S;if(!SPR[key])SPR[key]=FRUIT[k](S);return SPR[key]};
 export const burrowStage=stageOf;
+
+/** The picture of the game in the games popup: a small forest, grass, two stumps with fruit piles and a burrow, scaled crisp to w x h. */
+export const drawForestCard=(g,w,h)=>{
+  const W=120,H=68,c=document.createElement('canvas');c.width=W;c.height=H;
+  const p=c.getContext('2d');
+  grass(p,W,H);
+  const a=stump(p,36,40,15,12,3,11);pile(p,a.top,[3,2,1,1],5);
+  const b=stump(p,82,46,15,12,3,18);pile(p,b.top,[1,2,3,0],6);
+  burrow(p,60,62,9,3,false);
+  g.imageSmoothingEnabled=false;
+  g.drawImage(c,0,0,W,H,0,0,w,h);
+};
