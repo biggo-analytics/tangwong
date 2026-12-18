@@ -1,4 +1,4 @@
-import { useRef } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { appDescription, t } from '../lib/i18n';
 import { mode } from '../lib/store';
 import { Icon } from './common';
@@ -7,6 +7,41 @@ import { PrivacyLink } from './Privacy';
 import { ProfileForm } from './Profile';
 import { SignInButtons, useSignInAvailable } from './SignIn';
 import '../styles/landing.css';
+
+function SpeechFeature() {
+  const [draft, setDraft] = useState(false);
+  const quote = t('พรุ่งนี้ส่งแบบบ้านให้ทีมดูกันนะ', 'Let’s share the house plans with the team tomorrow.');
+  return (
+    <article class="welcome-ai">
+      <img width={192} height={96} src="/icons/welcome-ai.png" alt="" />
+      <div>
+        <h3>{t('ให้ AI ช่วยจดประชุมภาษาไทย', 'AI notes for meetings in Thai')}</h3>
+        <p>
+          {t(
+            'เปิดไมค์ในห้องประชุมแล้วให้ Paxa ถอดเสียงอัตโนมัติพร้อมชื่อผู้พูดและเวลา ย้อนดูสิ่งที่ทีมตกลงกัน เลือกคำพูดมาเป็นร่างงาน วาระประชุม หรืออัปเดตทีม แล้วแก้ไขก่อนบันทึก',
+            'Paxa automatically transcribes Thai speech from open meeting mics, with names and timestamps. Look back at decisions and edit a quote into a task, agenda item or team update.',
+          )}
+        </p>
+      </div>
+      <div class="welcome-example">
+        {draft ? (
+          <label>
+            {t('ลองแก้ร่างงานได้เลย · ตัวอย่างนี้ไม่บันทึก', 'Edit this sample task · Changes aren’t saved')}
+            <textarea rows={2} defaultValue={quote} />
+          </label>
+        ) : (
+          <>
+            <strong>{t('ตัวอย่างคำพูด · 10:15 น.', 'Sample transcript · 10:15 AM')}</strong>
+            <p>“{quote}”</p>
+          </>
+        )}
+        <button type="button" class="welcome-button" onClick={() => setDraft(!draft)}>
+          {draft ? t('กลับไปดูคำพูด', 'Back to transcript') : t('ลองใช้เป็นร่างงาน', 'Try drafting a task')}
+        </button>
+      </div>
+    </article>
+  );
+}
 
 function Features() {
   const features = [
@@ -54,6 +89,7 @@ function Features() {
             <p>{description}</p>
           </article>
         ))}
+        <SpeechFeature />
       </div>
     </section>
   );
@@ -72,6 +108,15 @@ function Guide() {
       </section>
       <section id="faq">
         <h2>{t('คำถามที่พบบ่อย', 'Common questions')}</h2>
+        <details>
+          <summary>{t('AI ถอดเสียงที่ไหน ใครอ่านได้บ้าง?', 'Where does AI run and who can read the transcript?')}</summary>
+          <p>
+            {t(
+              'ปกติ Paxa ถอดเสียงบนคลาวด์ จะเลือกถอดบนเครื่องแล้วส่งเฉพาะข้อความก็ได้ ระบบไม่เก็บไฟล์เสียง คนที่อยู่ในห้องรวมถึงคนที่เข้าทีหลังอ่านบทถอดเสียงย้อนหลังได้ 24 ชั่วโมง',
+              'Paxa runs in the cloud by default. You can transcribe on your device and share only text. Audio isn’t saved. Anyone in the room, including late arrivals, can read the last 24 hours of transcripts.',
+            )}
+          </p>
+        </details>
         <details>
           <summary>{t('มีลิงก์จากเพื่อนแล้ว ต้องสร้างบ้านไหม?', 'Do I need a house to accept an invite?')}</summary>
           <p>
