@@ -1575,6 +1575,8 @@ function HouseShell({ view }: { view: HouseView }) {
     if (inside) return;
     if (
       mode === 'online' &&
+      // Keep the user's mute state on entering a room with automatic transcription.
+      !house.speechEnabled.value &&
       !media.mic.value &&
       !house.office.value.stages.some((s) => s.zone === zoneId && s.uid !== self.uid && s.until > house.serverNow())
     ) {
