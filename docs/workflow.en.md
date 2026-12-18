@@ -103,7 +103,7 @@ gh pr create                                       # or open it on the GitHub we
 | Check               | What it checks                                                                                                                   | Required |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------- | -------- |
 | `check`             | no image files, fetching the images, lint, worker types, typecheck, unit and integration tests with coverage, bundle size budget | yes      |
-| `e2e`               | two users with WebRTC in Chrome and WebKit, in 4 shards                                                                          | yes      |
+| `e2e`               | two users with WebRTC in Chrome and WebKit, in 8 shards                                                                          | yes      |
 | `dependency-review` | added dependencies have no vulnerability of moderate severity or higher, and no GPL or AGPL licence                              | yes      |
 | `preview`           | deploys the branch with its own empty data and posts the link on the PR                                                          | no       |
 | CodeQL              | security scan of the code                                                                                                        | no       |

@@ -86,7 +86,7 @@ gh pr create                                       # หรือเปิดจ
 | Check               | สิ่งที่ตรวจ                                                                                                 | บังคับ |
 | ------------------- | ------------------------------------------------------------------------------------------------------- | ---- |
 | `check`             | ไม่มีไฟล์ภาพ, ดึงภาพ, lint, worker types, typecheck, unit และ integration test พร้อม coverage, งบขนาด bundle | ใช่   |
-| `e2e`               | ผู้ใช้สองคนพร้อม WebRTC บน Chrome และ WebKit แบ่ง 4 shard                                                    | ใช่   |
+| `e2e`               | ผู้ใช้สองคนพร้อม WebRTC บน Chrome และ WebKit แบ่ง 8 shard                                                    | ใช่   |
 | `dependency-review` | dependency ที่เพิ่มต้องไม่มีช่องโหว่ระดับ moderate ขึ้นไป และไม่ใช้สัญญาอนุญาต GPL หรือ AGPL                             | ใช่   |
 | `preview`           | deploy branch นี้โดยแยกข้อมูล (เริ่มว่าง) แล้วแสดงลิงก์ใน PR                                                      | ไม่   |
 | CodeQL              | สแกนความปลอดภัยของโค้ด                                                                                    | ไม่   |

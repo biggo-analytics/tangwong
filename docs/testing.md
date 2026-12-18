@@ -114,7 +114,7 @@ pnpm e2e                                         # ทุก spec ทั้ง�
 pnpm e2e --project=chrome                        # project เดียว
 pnpm e2e e2e/xo.spec.ts --project=chrome         # spec เดียว
 pnpm e2e -g "<ชื่อเทส>"                           # เฉพาะเทสที่ชื่อตรงกับข้อความ
-pnpm e2e --shard=2/4                             # ส่วนที่ 2 จาก 4 แบบเดียวกับ CI
+pnpm e2e --shard=2/8                             # ส่วนที่ 2 จาก 8 แบบเดียวกับ CI
 E2E_PORT=8790 pnpm e2e                           # ใช้ port อื่น เช่น เมื่อรันสองชุดพร้อมกัน
 E2E_MAP=v2 pnpm e2e                              # บ้านทุกหลังในรอบนี้ใช้แผนที่ล่าสุด
 ```
@@ -212,7 +212,7 @@ workflow หลักคือ [`.github/workflows/ci.yml`](../.github/workflows
 | ------------------------ | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `check`                  | ทุกครั้ง                                          | ตรวจว่าไม่มีไฟล์ภาพใน commit → ดึงภาพ → `pnpm install --frozen-lockfile` → `pnpm lint` → `wrangler types --check` (ใช้ชื่อคีย์จาก `.dev.vars.example`) → `pnpm typecheck` → `pnpm test` → งบขนาด bundle |
 | `dependency-review`      | pull request เท่านั้น (ขณะ repository เป็นสาธารณะ) | ปฏิเสธ dependency ใหม่ที่มีช่องโหว่ระดับ moderate ขึ้นไป หรือมีสัญญาอนุญาต GPL หรือ AGPL                                                                                                                     |
-| `e2e shard 1/4` ถึง `4/4` | หลัง `check` ผ่าน                                | ดึงภาพ → ติดตั้ง WebKit → `pnpm e2e --shard=<n>/4` → เมื่อล้ม: ลบภาพออกจาก trace แล้วอัปโหลด                                                                                                           |
+| `e2e shard 1/8` ถึง `8/8` | หลัง `check` ผ่าน                                | ดึงภาพ → ติดตั้ง WebKit → `pnpm e2e --shard=<n>/8` → เมื่อล้ม: ลบภาพออกจาก trace แล้วอัปโหลด                                                                                                           |
 | `e2e`                    | หลังทุก shard จบ                                 | ผ่านเมื่อทุก shard ผ่าน (ชื่อนี้คือ required check)                                                                                                                                                     |
 | `deploy`                 | push เข้า `main` เท่านั้น                          | build → ลงลายเซ็น provenance → `wrangler deploy` → smoke test กับ production ([`DEPLOY.md`](DEPLOY.md))                                                                                         |
 

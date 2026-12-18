@@ -127,7 +127,7 @@ preview ไม่ต้องตั้ง TURN การเข้าสู่ร
 | `art.lock`                             | commit ของ tangwong-art ที่ commit นี้ใช้ build เปลี่ยนด้วย `pnpm art --update` ใน PR                                                                                                     |
 | `scripts/art.mjs` (`pnpm art`)         | คัดลอกเฉพาะไฟล์ภาพจาก `app/` ไปยังพาธเดียวกัน ไม่คัดลอกไฟล์อื่น ผู้ที่เขียน tangwong-art ได้จึงเปลี่ยนโค้ดที่ CI build ไม่ได้                                                                             |
 | `.github/actions/art`                  | ใน CI: อ่าน `art.lock` แล้ว checkout tangwong-art ที่ commit นั้นด้วย `ART_DEPLOY_KEY` (เฉพาะ `app/` ไม่เก็บ credential) จากนั้นรัน `node scripts/art.mjs` และ `node scripts/art.mjs --check` |
-| job ที่ใช้                                | `check`, `e2e shard 1/4` ถึง `4/4` และ `deploy` ใน `ci.yml` และ `preview` ใน `preview.yml`                                                                                         |
+| job ที่ใช้                                | `check`, `e2e shard 1/8` ถึง `8/8` และ `deploy` ใน `ci.yml` และ `preview` ใน `preview.yml`                                                                                         |
 
 มาตรการที่ป้องกันไม่ให้ภาพหลุดออกสู่สาธารณะ
 
@@ -240,9 +240,9 @@ push เข้า main ─► check ─► e2e ─► deploy (environment produc
 
 **ตรวจ e2e ที่ไม่ผ่าน**
 
-1. เปิด run ใน Actions แล้วดู log ของ `e2e shard <n>/4` ที่ไม่ผ่าน
+1. เปิด run ใน Actions แล้วดู log ของ `e2e shard <n>/8` ที่ไม่ผ่าน
 2. ดาวน์โหลด artifact `playwright-traces-<n>` แล้วเปิดด้วย `pnpm --filter @tangwong/web exec playwright show-trace <ไฟล์ zip>` (ภาพถูกลบออกจาก trace แล้ว หากลบไม่สำเร็จจะไม่มี artifact)
-3. ทดลองซ้ำในเครื่อง เช่น `pnpm e2e --project=webkit` หรือ `pnpm e2e --shard=<n>/4` (ใช้ `E2E_PORT` หากรันหลายชุดพร้อมกัน)
+3. ทดลองซ้ำในเครื่อง เช่น `pnpm e2e --project=webkit` หรือ `pnpm e2e --shard=<n>/8` (ใช้ `E2E_PORT` หากรันหลายชุดพร้อมกัน)
 
 - หาก shard ค้างจนหมดเวลา (45 นาที) โดยไม่มี test ใดไม่ผ่าน เช่น ค้างระหว่างติดตั้ง WebKit ให้ run ซ้ำเฉพาะ job ที่ไม่ผ่าน: ปุ่ม "Re-run failed jobs" หรือ `gh run rerun <run-id> --failed`
 - test ที่ผ่านเฉพาะในรอบลองซ้ำ (flaky) ให้เปิด issue เพื่อแก้ ไม่ควรพึ่งการลองซ้ำ
