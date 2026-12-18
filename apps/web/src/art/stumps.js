@@ -19,10 +19,11 @@ function stump(g,cx,base,rx,H,flare,seed,hollow){
   const c=document.createElement('canvas');c.width=W;c.height=HH;const o=c.getContext('2d');
   const cells=new Map();const put=(x,y,col)=>cells.set(x+','+y,col);
   const X=x=>x-ox,Y=y=>y-oy;
-  // ground shadow (soft, dithered), drawn on the scene first
-  for(let y=-ry;y<=ry+2;y++)for(let x=-(rx+flare+4);x<=rx+flare+6;x++){
-    const d=(x-2)*(x-2)/((rx+flare+5)*(rx+flare+5))+y*y/((ry+2)*(ry+2));
-    if(d<1&&((x+y)&1||d<.6)){g.fillStyle=d<.6?'rgba(25,45,20,.30)':'rgba(25,45,20,.18)';g.fillRect(cx+x,base-1+y+1,1,1)}
+  // ground shadow: a solid soft ellipse under the trunk (a dithered checkerboard here showed as stray dark dashes
+  // beside the stump), drawn on the scene first
+  for(let y=-ry;y<=ry+2;y++)for(let x=-(rx+flare+2);x<=rx+flare+2;x++){
+    const d=x*x/((rx+flare+3)*(rx+flare+3))+y*y/((ry+2)*(ry+2));
+    if(d<1){g.fillStyle=d<.6?'rgba(25,45,20,.28)':'rgba(25,45,20,.16)';g.fillRect(cx+x,base-1+y+1,1,1)}
   }
   // smooth, rounded trunk: a cylinder shaded from the left, long flowing grooves that follow the flare of the base, a wide
   // buttress that runs into a few thick rounded roots, and a thin bark lip under the cut edge

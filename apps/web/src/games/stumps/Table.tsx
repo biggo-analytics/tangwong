@@ -88,7 +88,15 @@ export function StumpsTable(props: GameTableProps) {
   const primed = useRef(false);
   // a revealed round: its tokens and flights show for REVEAL_MS; 'lag' keeps the stumps as they were while the fruit leaves
   const [closed, setClosed] = useState(false);
-  useEffect(() => setClosed(false), [view?.phase]);
+  // the end of the game: the win banner first, and when it fades the result popup opens
+  const [popup, setPopup] = useState(false);
+  useEffect(() => {
+    setClosed(false);
+    setPopup(false);
+    if (view?.phase !== 'over') return;
+    const t = setTimeout(() => setPopup(true), reducedMotion() ? 0 : 1900);
+    return () => clearTimeout(t);
+  }, [view?.phase]);
   const [reveal, setReveal] = useState<{ turn: number; lag: boolean } | null>(null);
   useEffect(() => {
     if (!view) return;
@@ -365,6 +373,15 @@ export function StumpsTable(props: GameTableProps) {
     for (const s of last.stored) logLines.push(`${name(s)} เก็บเข้าโพรง`);
   }
 
+  // the win banner: who won, with the points and full sets of the first winner
+  const w0 = view?.winners[0];
+  const winText = !view
+    ? ''
+    : view.winners.includes(you ?? -1)
+      ? 'คุณชนะ!'
+      : `${view.winners.map(name).join(' และ ')} ชนะ!`;
+  const winSub =
+    view && w0 !== undefined ? `${view.scores?.[w0]?.points ?? 0} คะแนน · ${view.scores?.[w0]?.sets ?? 0} ชุด` : '';
   // the banner over the scene: the round and its timer, with a hint under it
   let head = 'กำลังต่อโต๊ะ…';
   let hint = '';
@@ -398,6 +415,12 @@ export function StumpsTable(props: GameTableProps) {
         openRules={props.openRules}
       />
       <div class="stp-stage" ref={wrap}>
+        {over && view?.scores && !popup && (
+          <div class="banner show" key="win">
+            <b>{winText}</b>
+            <small>{winSub}</small>
+          </div>
+        )}
         <div class="stp-board" style={{ width: `${SCENE_W * scale}px` }}>
           <p class="stp-banner" aria-live="polite" style={{ height: `${BANNER_H}px` }}>
             <b>{head}</b>
@@ -433,9 +456,9 @@ export function StumpsTable(props: GameTableProps) {
           </details>
         )}
 
-        {over && view?.scores && !closed && (
+        {over && view?.scores && popup && !closed && (
           <div class="d-result stp-result" role="status" aria-label="ผลเกม">
-            <h3>{view.winners.includes(you ?? -1) ? 'คุณชนะ!' : `จบเกม ผู้ชนะ ${view.winners.map(name).join(', ')}`}</h3>
+            <h3>🏆 จบเกม</h3>
             <table>
               <thead>
                 <tr>

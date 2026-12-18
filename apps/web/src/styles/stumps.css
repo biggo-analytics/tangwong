@@ -212,3 +212,29 @@
 .stp-stash small {
   background: #8a6a00;
 }
+
+.stp-stage {
+  position: relative;
+}
+/* the result popup: wood frame, cream ground, hard pixel shadow, like the forest scene */
+.d-result.stp-result {
+  background: #fff3d6;
+  color: #3b2412;
+  border: 3px solid #3b2412;
+  border-radius: 0;
+  box-shadow: 4px 4px 0 #3b2412;
+}
+.stp-result h3 {
+  font: 600 28px / 1.1 var(--f-display);
+  color: #ffe08a;
+  -webkit-text-stroke: 1px #4a2e08;
+  text-shadow: 0 3px 0 #8a5a10;
+}
+.stp-result th,
+.stp-result td {
+  border-bottom-color: #d9c49a;
+}
+.stp-result tr.win td {
+  color: #b07a00;
+  font-weight: 800;
+}
