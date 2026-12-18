@@ -116,11 +116,82 @@ function decor(s) {
   heart(s, 54, 7);
 }
 
+function ai({ rect: r, oval }) {
+  const violet = '#7755cf';
+  const lilac = '#b092ff';
+  // A sound wave enters the mic from the left.
+  for (const [i, h] of [2, 5, 10, 4, 7, 3].entries()) {
+    const x = 5 + i * 4;
+    r(x, 23 - h, 3, h * 2 + 1, '#24749b');
+    r(x, 23 - h, 2, h * 2, i % 2 ? '#45d8ce' : '#62afff');
+    r(x, 23 - h, 2, 2, '#a1f9ee');
+  }
+  // Desktop stand, yoke and the rounded head of the microphone.
+  oval(45, 42, 15, 2, shadow);
+  r(42, 32, 7, 9, ink);
+  r(44, 33, 3, 8, lilac);
+  r(34, 40, 23, 4, ink);
+  r(36, 39, 19, 5, ink);
+  r(36, 41, 19, 1, lilac);
+  r(33, 33, 26, 4, ink);
+  r(34, 34, 24, 1, lilac);
+  for (const x of [29, 54]) {
+    r(x + 2, 21, 5, 13, ink);
+    r(x + 3, 26, 2, 8, lilac);
+    r(x, 18, 9, 9, ink);
+    r(x + 1, 19, 7, 6, violet);
+    r(x + 2, 20, 5, 4, '#ffbd52');
+    r(x + 2, 20, 4, 1, '#ffec99');
+  }
+  for (const [d, color] of [ink, violet, lilac].entries()) {
+    r(39, 4 + d, 14, 28 - d * 2, color);
+    r(36 + d, 6 + d, 20 - d * 2, 24 - d * 2, color);
+    r(34 + d, 9, 24 - d * 2, 18, color);
+  }
+  r(39, 6, 13, 1, '#eee0ff');
+  for (const y of [9, 12, 26]) r(40, y, 12, 2, violet);
+  r(37, 15, 18, 9, ink);
+  r(38, 14, 16, 11, ink);
+  for (const x of [40, 49]) {
+    r(x, 17, 3, 4, '#78f6da');
+    r(x, 17, 2, 1, '#ffffff');
+    r(x, 22, 3, 1, '#ff90ae');
+  }
+  for (const x of [44, 47]) r(x, 20, 1, 1, '#78f6da');
+  r(45, 21, 2, 1, '#78f6da');
+  // Spiral checklist with two completed actions and an open one.
+  r(65, 12, 20, 29, ink);
+  r(66, 13, 18, 26, '#c09cf3');
+  r(66, 13, 17, 24, '#fffdf6');
+  r(66, 13, 17, 4, '#ff8d83');
+  for (const x of [68, 73, 78]) r(x, 10, 2, 5, ink);
+  for (const y of [19, 25, 31]) {
+    r(74, y + 1, 7, 2, '#9c98c4');
+    if (y === 31) {
+      r(68, y, 4, 4, ink);
+      r(69, y + 1, 2, 2, '#fffdf6');
+    } else {
+      for (const [i, dy] of [1, 2, 1, 0, -1].entries()) r(68 + i, y + dy, 1, 2, '#1fa78a');
+    }
+  }
+  for (const [x, y] of [
+    [19, 7],
+    [61, 6],
+    [89, 23],
+    [23, 36],
+  ]) {
+    r(x - 3, y, 7, 1, '#ff983c');
+    r(x, y - 3, 1, 7, '#ff983c');
+    r(x - 1, y - 1, 3, 3, '#ffca42');
+    r(x, y, 1, 1, '#fff8bf');
+  }
+}
+
 export function makeFeatureArt(dir) {
   fs.mkdirSync(dir, { recursive: true });
   const catalog = JSON.parse(fs.readFileSync(new URL('../src/art/decor.json', import.meta.url)));
   const atlas = decodePng(fs.readFileSync(new URL(`../public${catalog.atlas}`, import.meta.url)));
-  for (const [name, paint] of Object.entries({ chat, work, play, decor })) {
+  for (const [name, paint] of Object.entries({ chat, work, play, decor, ai })) {
     const s = scene(96, 48);
     s.oval(48, 41, 39, 4, shadow);
     const prop = (id, x, y, left = 0, width) => {

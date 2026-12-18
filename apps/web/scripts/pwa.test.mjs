@@ -107,11 +107,11 @@ test('the viewport keeps safe area support and leaves keyboard resizing to the v
   assert.doesNotMatch(viewport, /interactive-widget/, 'WebKit reports unsupported viewport keys as console errors');
 });
 
-test('the public landing ships the garden, house and four feature scenes at native pixel sizes', () => {
+test('the public landing ships the garden, house and five feature scenes at native pixel sizes', () => {
   assert.deepEqual(pngSize(read('icons/welcome-garden.png')), [800, 220]);
   assert.deepEqual(pngSize(read('icons/welcome-night.png')), [800, 220]);
   assert.deepEqual(pngSize(read('icons/welcome-house.png')), [22, 22]);
-  for (const card of ['chat', 'work', 'play', 'decor']) {
+  for (const card of ['chat', 'work', 'play', 'decor', 'ai']) {
     assert.deepEqual(pngSize(read(`icons/welcome-${card}.png`)), [96, 48]);
   }
 });
