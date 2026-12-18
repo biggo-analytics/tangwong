@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { loadFurniture } from '../art/furniture';
 import { api } from '../lib/api';
-import { appDescription, language, t } from '../lib/i18n';
+import { language, t } from '../lib/i18n';
 import { lazyScreen } from '../lib/lazy-screen';
 import { watchSignOut } from '../lib/sign-out';
 import { watchPreloadErrors } from '../lib/stale-build';
@@ -10,9 +10,9 @@ import { watchViewport } from '../lib/viewport';
 import { DisplayOptions } from './DisplayOptions';
 import { Home } from './Home';
 import { ImageViewer } from './ImageViewer';
+import { Landing } from './Landing';
 import { Privacy, PrivacyLink } from './Privacy';
-import { ProfileForm } from './Profile';
-import { SignInButtons, useLoginResult } from './SignIn';
+import { useLoginResult } from './SignIn';
 import { StaleBar } from './StaleBar';
 
 // Keep the canvas, WebRTC and game screens off the sign-in and home routes.
@@ -72,30 +72,7 @@ export function App() {
         )}
       </main>
     );
-  else if (!me.value)
-    page = (
-      <main class="center-page onboard">
-        <div class="onboard-intro">
-          <img src="/icons/icon-192.png" alt="" width={72} height={72} />
-          <h1>{t('ตั้งวง', 'TangWong')}</h1>
-          <p>{appDescription()}</p>
-          {r.name === 'house' && (
-            <p class="pill live">
-              {t('มีคนชวนคุณเข้าบ้าน ตั้งชื่อก่อนแล้วเข้าได้เลย', 'You have an invitation. Enter a name to join the house.')}
-            </p>
-          )}
-        </div>
-        <DisplayOptions />
-        <ProfileForm title={t('คุณชื่ออะไร', 'What is your name?')} />
-        <div class="onboard-or">
-          <SignInButtons next={location.pathname + location.search} />
-        </div>
-        <p class="fine centered">
-          {t('ตั้งชื่อแล้วระบบจะจำคุณด้วยคุกกี้ในเครื่องนี้ อ่านรายละเอียดที่', 'Your browser saves your profile in a cookie. Read our')}{' '}
-          <PrivacyLink />
-        </p>
-      </main>
-    );
+  else if (!me.value) page = <Landing invited={r.name === 'house'} />;
   else if (r.name === 'house') page = <HouseApp key={r.id} id={r.id} invite={r.invite} />;
   else page = <Home />;
 

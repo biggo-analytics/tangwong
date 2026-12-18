@@ -9,6 +9,13 @@ import { defineConfig, normalizePath, type Plugin } from 'vite';
 import { compactCatalogs } from './scripts/catalogs.mjs';
 // @ts-expect-error plain ESM helper without types
 import { makeIcons } from './scripts/icons.mjs';
+// @ts-expect-error plain ESM helper without types
+import { makeWelcomeArt } from './scripts/welcome-art.mjs';
+
+function drawArt(dir: string) {
+  makeIcons(dir);
+  makeWelcomeArt(dir);
+}
 
 /** The dev server has no build output: draw the same pixel icons into a temp folder and serve /icons from it. */
 function devIcons(): Plugin {
@@ -17,7 +24,7 @@ function devIcons(): Plugin {
     apply: 'serve',
     configureServer(server) {
       const dir = path.join(os.tmpdir(), 'tangwong-dev-icons');
-      makeIcons(dir);
+      drawArt(dir);
       server.middlewares.use('/icons', (req, res, next) => {
         const name = path.basename((req.url ?? '').split('?')[0] ?? '');
         const file = path.join(dir, name);
@@ -81,7 +88,7 @@ function pwa(): Plugin {
     // Only a successful build has an index. Running on close would hide the original error on a failed build.
     writeBundle({ dir: outDir }) {
       if (!outDir) return;
-      makeIcons(path.join(outDir, 'icons'));
+      drawArt(path.join(outDir, 'icons'));
       // Precache only the entry and its static dependencies. The service worker caches lazy chunks on first use.
       const html = fs.readFileSync(path.join(outDir, 'index.html'), 'utf8');
       const assets = Array.from(html.matchAll(/(?:src|href)="(\/assets\/[\w.-]+\.(?:js|css))"/g), (m) => m[1]!);
