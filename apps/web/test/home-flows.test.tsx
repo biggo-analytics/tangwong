@@ -58,6 +58,34 @@ afterEach(async () => {
   localStorage.clear();
 });
 
+it('takes guests to the right entry control and keeps their draft while they explore the landing page', async () => {
+  me.value = null;
+  await mount(<App />);
+  const field = host.querySelector('[autocomplete=nickname]');
+  const provider = host.querySelector('.signin a.google');
+  expect(provider).not.toBeNull();
+  await click('Sign in');
+  expect(document.activeElement).toBe(provider);
+  await click('Start for free');
+  expect(document.activeElement).toBe(field);
+  await change('[autocomplete=nickname]', 'Pat');
+  await change('[aria-label="ภาษา / Language"]', 'th');
+  expect(host.querySelector('h1')?.textContent).toContain('บ้านพิกเซล');
+  expect(host.querySelectorAll('#features article')).toHaveLength(4);
+  expect(host.querySelector<HTMLInputElement>('[autocomplete=nickname]')?.value).toBe('Pat');
+});
+
+it('keeps the invitation destination and skips the marketing page for a signed-out visitor', async () => {
+  me.value = null;
+  const next = '/h/abcdefghij?invite=abc%2B123';
+  navigate(next, true);
+  await mount(<App />);
+  expect(host.querySelector('#features')).toBeNull();
+  expect(host.querySelector('[autocomplete=nickname]')).not.toBeNull();
+  const provider = host.querySelector<HTMLAnchorElement>('.signin a.google')!;
+  expect(new URL(provider.href).searchParams.get('next')).toBe(next);
+});
+
 it('validates and trims the house name, preserving the draft and remembering only successful creations', async () => {
   const id = 'abcdefghij';
   const create = vi.spyOn(api, 'createHouse').mockRejectedValueOnce(offline).mockResolvedValue({

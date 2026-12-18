@@ -53,6 +53,15 @@ async function retry() {
   await act(() => Promise.resolve());
 }
 
+it('offers a nickname instead of sign-in when no external providers are configured', async () => {
+  vi.spyOn(api, 'me').mockResolvedValue(null);
+  await start();
+  const action = root.querySelector<HTMLButtonElement>('header button')!;
+  expect(action.textContent).toBe('เริ่มต้น');
+  await act(() => action.click());
+  expect(document.activeElement).toBe(root.querySelector('[autocomplete=nickname]'));
+});
+
 it('keeps the invite on a failed session check and offers onboarding only after the server confirms no session', async () => {
   navigate('/h/abcdefghij?invite=abc', true);
   const check = vi.spyOn(api, 'me').mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(null);
