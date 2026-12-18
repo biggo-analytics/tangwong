@@ -64,43 +64,53 @@
 .stp-ringbox .ring {
   opacity: 1;
 }
+
 .stp-strip {
   position: absolute;
-  width: 46px;
+  width: 76px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  line-height: 1.15;
+  line-height: 1.2;
   pointer-events: none;
 }
+
 .stp-strip small {
-  max-width: 46px;
+  max-width: 76px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 9px;
-  color: #fff;
-  background: rgba(18, 20, 34, 0.7);
-  padding: 0 3px;
-  border-radius: 4px;
+  font-size: 12px;
+  color: #fff3d6;
+  background: #3b2412;
+  padding: 0 4px;
 }
 .stp-strip[data-mine="1"] small {
   background: #8a6a00;
 }
+
 .stp-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0 2px;
-  margin-top: 1px;
-  padding: 1px 2px;
-  background: rgba(18, 20, 34, 0.55);
-  border-radius: 4px;
-  color: #fff;
-  font-size: 9px;
+  gap: 1px 6px;
+  padding: 2px 4px;
+  background: #4a2f1b;
+  border: 2px solid #3b2412;
+  box-shadow: 2px 2px 0 #3b2412;
+  color: #fff3d6;
+  font-size: 12px;
+  font-weight: 700;
+}
+@media (min-width: 900px) {
+  .stp-grid,
+  .stp-strip small,
+  .stp-cnt {
+    font-size: 13.5px;
+  }
 }
 .stp-grid .bk-sprite {
-  width: 9px !important;
-  height: 9px !important;
+  width: 14px !important;
+  height: 14px !important;
 }
 .stp-result-acts {
   display: flex;
@@ -157,16 +167,16 @@
 }
 .stp-cnt {
   position: absolute;
-  min-width: 16px;
-  padding: 0 3px;
+  min-width: 20px;
+  padding: 0 4px;
   text-align: center;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 15px;
-  color: #3b2a1a;
-  background: #fff0b8;
-  border: 1px solid #2e1c10;
-  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 18px;
+  color: #3b2412;
+  background: #fff3d6;
+  border: 2px solid #3b2412;
+  box-shadow: 2px 2px 0 #3b2412;
 }
 .stp-target {
   position: absolute;
@@ -237,4 +247,24 @@
 .stp-result tr.win td {
   color: #b07a00;
   font-weight: 800;
+}
+
+.stp-bubble {
+  position: absolute;
+  max-width: 132px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 3px 6px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #3b2412;
+  background: #fff3d6;
+  border: 2px solid #3b2412;
+  box-shadow: 2px 2px 0 #3b2412;
+  pointer-events: none;
+}
+.stp-log summary {
+  cursor: pointer;
 }

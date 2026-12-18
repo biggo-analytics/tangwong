@@ -22,25 +22,25 @@ export interface Layout {
 
 const slot = (x: number, y: number, dir: Dir, bx: number, by: number): Slot => ({ x, y, dir, bx, by });
 const BOTTOM = slot(82, 196, 'up', 40, 228);
-const LL = slot(3, 122, 'right', 26, 198);
-const LU = slot(3, 32, 'right', 26, 108);
+const LL = slot(11, 122, 'right', 26, 198);
+const LU = slot(11, 32, 'right', 26, 108);
 const TOP = slot(82, 6, 'down', 132, 38);
-const RU = slot(161, 32, 'left', 154, 108);
-const RL = slot(161, 122, 'left', 154, 198);
+const RU = slot(153, 32, 'left', 154, 108);
+const RL = slot(153, 122, 'left', 154, 198);
 
 /** Seats round the stumps for 3 to 6 players, from the approved mock-up. */
 export const LAYOUTS: Record<number, Layout> = {
   3: {
-    h: 262,
-    slots: [BOTTOM, slot(3, 80, 'right', 26, 162), slot(161, 80, 'left', 154, 162)],
+    h: 272,
+    slots: [BOTTOM, slot(11, 80, 'right', 26, 162), slot(153, 80, 'left', 154, 162)],
     stumps: [
       [70, 92],
       [110, 92],
     ],
   },
   4: {
-    h: 262,
-    slots: [BOTTOM, slot(3, 96, 'right', 26, 178), TOP, slot(161, 96, 'left', 154, 178)],
+    h: 272,
+    slots: [BOTTOM, slot(11, 96, 'right', 26, 178), TOP, slot(153, 96, 'left', 154, 178)],
     stumps: [
       [60, 84],
       [120, 84],
@@ -48,7 +48,7 @@ export const LAYOUTS: Record<number, Layout> = {
     ],
   },
   5: {
-    h: 278,
+    h: 292,
     slots: [{ ...BOTTOM, y: 212, by: 254 }, LL, LU, RU, RL],
     stumps: [
       [66, 96],
@@ -58,7 +58,7 @@ export const LAYOUTS: Record<number, Layout> = {
     ],
   },
   6: {
-    h: 278,
+    h: 292,
     slots: [{ ...BOTTOM, y: 212, by: 254 }, LL, LU, TOP, RU, RL],
     stumps: [
       [66, 90],
@@ -71,10 +71,11 @@ export const LAYOUTS: Record<number, Layout> = {
 };
 
 /**
- * The largest scale at which the scene fits the room it has (`width` x `height` screen pixels): a whole number or a
- * half step from 1×, up to 6×; below 1× it simply fits (a phone fits to its width).
+ * The largest scale at which the scene fits the room it has (`width` x `height` screen pixels), up to 6×. From 2.5× up
+ * it is a whole number or a half step; below that it fits as closely as it can (a phone fits to its width), in 0.05 steps.
  */
 export function sceneScale(width: number, height: number, sceneH: number): number {
   const fit = Math.min(width / SCENE_W, height / sceneH, 6);
-  return fit >= 1 ? Math.floor(fit * 2) / 2 : Math.max(0.5, fit);
+  if (fit < 2.5) return Math.max(0.5, Math.floor(fit * 20) / 20);
+  return Math.floor(fit * 2) / 2;
 }

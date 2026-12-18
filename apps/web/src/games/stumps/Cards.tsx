@@ -11,6 +11,8 @@ export const reducedMotion = (): boolean =>
 /** Width of a token in screen pixels, and the gap between tokens in a row. */
 export const TOKEN = 26;
 const GAP = 3;
+/** Half the width of a basket chip, in screen pixels. */
+export const CHIP_HALF = 38;
 
 export interface Spot {
   seat: number;
@@ -48,9 +50,11 @@ export function tokenSpots(
       const sl = layout.slots[slotOf(c.n)];
       if (!sl) return;
       const j = nextInRow(`t${c.n}`);
+      // beside the victim's basket chip (it sits under their character), not on the character or its speech bubble
+      const cx = (sl.x + 8) * scale;
       const right = sl.x < 100;
-      const x = right ? (sl.x + 18) * scale + j * (TOKEN + GAP) : sl.x * scale - TOKEN - j * (TOKEN + GAP);
-      out.push({ seat, kind: 'steal', x, y: sl.y * scale });
+      const x = right ? cx + CHIP_HALF + 3 + j * (TOKEN + GAP) : cx - CHIP_HALF - 3 - TOKEN - j * (TOKEN + GAP);
+      out.push({ seat, kind: 'steal', x, y: (sl.y + 36) * scale + 8 });
     } else {
       const sl = layout.slots[slotOf(seat)];
       if (!sl) return;
@@ -123,6 +127,47 @@ export function FlyingFruit({ f, delay }: { f: Flight; delay: number }) {
       style={{ left: `${f.from[0] - 6}px`, top: `${f.from[1] - 6}px`, opacity: 0 }}
     >
       <Sprite src={fruitCanvas(f.k)} scale={1} />
+    </div>
+  );
+}
+
+const total = (n: StumpsCounts | null | undefined) => (n ? n.reduce((a, b) => a + b, 0) : 0);
+
+/** What a person gets to read beside their character when a round opens (empty: nothing to say). */
+export function bubbleLines(last: StumpsReveal, seat: number, name: (seat: number) => string): string[] {
+  const out: string[] = [];
+  const c = last.choices[seat];
+  if (!c) {
+    if (last.rested.includes(seat)) out.push('พักรอบนี้');
+  } else if (c.k === 'stump') {
+    const s = last.stumps[c.n];
+    if (s && s.by.length > 1) out.push('ชนกัน ไม่ได้');
+    else if (s?.took && total(s.took) > 0) out.push(`ได้ ${total(s.took)} ลูกจากตอ ${c.n + 1}`);
+    else out.push(`ตอ ${c.n + 1} ว่าง`);
+  } else if (c.k === 'steal') {
+    const t = last.steals.find((x) => x.thief === seat);
+    const who = name(c.n);
+    if (t?.why === 'ok') out.push(`ขโมย ${who} ได้ ${total(t.got)}`);
+    else if (t?.why === 'clash') out.push(`ขโมย ${who} ชนกัน ไม่ได้`);
+    else if (t?.why === 'stored') out.push(`ขโมย ${who} ไม่ได้ เก็บเข้าโพรงแล้ว`);
+    else out.push(`ขโมย ${who} ไม่ได้ ตะกร้าว่าง`);
+  } else out.push('เก็บเข้าโพรง');
+  const lost = last.steals.filter((x) => x.target === seat && x.why === 'ok').reduce((a, x) => a + total(x.got), 0);
+  if (lost > 0) out.push(`โดนขโมย −${lost}`);
+  return out;
+}
+
+/** A speech bubble beside a character; `onLeft` puts it on their left when the right side would run off the scene. */
+export function Bubble({ lines, x, y, onLeft }: { lines: string[]; x: number; y: number; onLeft: boolean }) {
+  return (
+    <div
+      class="stp-bubble"
+      data-bubble=""
+      style={onLeft ? { right: `${x}px`, top: `${y}px` } : { left: `${x}px`, top: `${y}px` }}
+    >
+      {lines.map((l) => (
+        <span key={l}>{l}</span>
+      ))}
     </div>
   );
 }

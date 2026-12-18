@@ -25,7 +25,17 @@ import {
   useRulesNotice,
   useTableConnection,
 } from '../kit';
-import { beforeStump, FlyingFruit, flightsOf, reducedMotion, type Spot, Token, tokenSpots } from './Cards';
+import {
+  Bubble,
+  beforeStump,
+  bubbleLines,
+  FlyingFruit,
+  flightsOf,
+  reducedMotion,
+  type Spot,
+  Token,
+  tokenSpots,
+} from './Cards';
 import { LAYOUTS, SCENE_W, sceneScale } from './layout';
 import { stumpsLines } from './rules';
 import '../../styles/stumps.css';
@@ -195,10 +205,10 @@ export function StumpsTable(props: GameTableProps) {
           <div
             class="stp-ringbox"
             style={{
-              left: `${(sl.x + 8 - 19) * scale}px`,
-              top: `${(sl.y + 16 - 19) * scale}px`,
-              width: `${38 * scale}px`,
-              height: `${38 * scale}px`,
+              left: `${(sl.x + 8 - 17) * scale}px`,
+              top: `${(sl.y + 16 - 17) * scale}px`,
+              width: `${34 * scale}px`,
+              height: `${34 * scale}px`,
             }}
           >
             <TurnRing deadline={view.deadline} label="เวลาเลือก" />
@@ -208,7 +218,7 @@ export function StumpsTable(props: GameTableProps) {
           <div
             class="stp-strip"
             data-mine={seat === you ? '1' : undefined}
-            style={{ left: `${Math.max(0, Math.min(boxW - 46, cx - 23))}px`, top: `${(sl.y + 36) * scale}px` }}
+            style={{ left: `${Math.max(0, Math.min(boxW - 76, cx - 38))}px`, top: `${(sl.y + 36) * scale}px` }}
           >
             <small>
               {name(seat)}
@@ -273,7 +283,7 @@ export function StumpsTable(props: GameTableProps) {
             `t${seat}`,
             `ขโมยจาก ${name(seat)}`,
             picked('steal', seat),
-            [Math.max(0, Math.min(boxW - 46, (sl.x + 8) * scale - 23)), (sl.y - 2) * scale, 46, 38 * scale + 34],
+            [Math.max(0, Math.min(boxW - 76, (sl.x + 8) * scale - 38)), (sl.y - 2) * scale, 46, 38 * scale + 34],
             () => choose('steal', seat),
           ),
         );
@@ -301,7 +311,7 @@ export function StumpsTable(props: GameTableProps) {
         role="img"
         aria-label="คลังโพรงของฉัน (เห็นเฉพาะฉัน)"
         style={{
-          left: `${Math.max(0, layout.slots[0].bx * scale - 23)}px`,
+          left: `${Math.max(0, Math.min(boxW - 76, layout.slots[0].bx * scale - 38))}px`,
           top: `${(layout.slots[0].by + 3) * scale}px`,
         }}
       >
@@ -332,8 +342,24 @@ export function StumpsTable(props: GameTableProps) {
           }),
           ...last.steals.flatMap((s) => (s.why === 'ok' ? flightsOf(s.got, at(s.target), at(s.thief)) : [])),
         ];
+    const bubbles = order.map((seat, k) => {
+      const sl = layout.slots[k];
+      const lines = bubbleLines(last, seat, name);
+      if (!sl || !lines.length) return null;
+      const onLeft = sl.x >= 100;
+      return (
+        <Bubble
+          key={`b${reveal.turn}-${seat}`}
+          lines={lines}
+          x={onLeft ? boxW - sl.x * scale + 4 : (sl.x + 18) * scale}
+          y={sl.y * scale - 2}
+          onLeft={onLeft}
+        />
+      );
+    });
     overlay = (
       <>
+        {bubbles}
         {spots.map((sp) => {
           const s = view.seats[sp.seat];
           return (
@@ -446,7 +472,7 @@ export function StumpsTable(props: GameTableProps) {
       </div>
       <div class="stp-under">
         {logLines.length > 0 && (
-          <details class="stp-log" open key={lastTurn}>
+          <details class="stp-log" key={lastTurn}>
             <summary>ผลรอบที่ {last?.turn}</summary>
             <ul>
               {logLines.map((l) => (
