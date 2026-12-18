@@ -336,7 +336,7 @@ function HouseShell({ view }: { view: HouseView }) {
     // the house music goes quieter for me while my mic is on and someone (me included) is talking
     const talking = computed(() => media.mic.value && (media.loud.value || mesh.speaking.value.size > 0));
     const music = new MusicPlayer(house, talking);
-    return { house, media, mesh, music };
+    return { house, media, mesh, music, callOpenedMic: false };
   }, [view.id]);
   const { house, media, mesh, music } = rt;
   const display = houseDisplay.value;
@@ -380,6 +380,11 @@ function HouseShell({ view }: { view: HouseView }) {
   /** The page is in the background (phones freeze it soon after): friends see it on my name tag. */
   const labelDraft = useSignal(label.value);
   const inCall = useSignal(false);
+  const openCallMic = () => {
+    if (media.mic.peek()) return;
+    rt.callOpenedMic = true;
+    void media.setMic(true);
+  };
   // while a call is on, the new-version notice does not offer an instant reload
   useEffect(() => {
     staleBusy.value = inCall.value;
@@ -611,6 +616,13 @@ function HouseShell({ view }: { view: HouseView }) {
       if (previous !== next && !pair.peek() && !house.myGroup() && !inCall.peek()) stopSimpleMedia();
       previous = next;
     });
+    // Restore mute before MeetingCapture resumes, even if permission is still pending.
+    // A direct switch between calls keeps the mic until the last call ends.
+    const stopCallMic = effect(() => {
+      if (pair.value || inCall.value || house.myGroup() || !rt.callOpenedMic) return;
+      rt.callOpenedMic = false;
+      if (house.speechEnabled.peek() && w.isMeetZone(w.zone.peek().id)) void media.setMic(false);
+    });
     // The relay (TURN) passwords are short-lived. Every new link is made with whatever the mesh holds, so keep it fresh:
     // a long session would otherwise rebuild a dropped link with passwords that ran out hours ago.
     const loadIce = () =>
@@ -672,6 +684,7 @@ function HouseShell({ view }: { view: HouseView }) {
       removeEventListener('pageshow', onShow);
       stopSession();
       stopZone();
+      stopCallMic();
       w.stop();
       music.dispose();
       mesh.closeAll();
@@ -836,7 +849,7 @@ function HouseShell({ view }: { view: HouseView }) {
       incoming.value = 0;
     });
     mesh.resumeAudio();
-    if (!simpleTalk.current && !media.mic.value) void media.setMic(true);
+    if (!simpleTalk.current) openCallMic();
     toast(`คุยส่วนตัวกับ ${nameOf(sid)} แล้ว ได้ยินกันทั้งบ้าน คนอื่นไม่ได้ยิน`, 3500);
   };
   const answerTalk = (ok: boolean) => {
@@ -1020,7 +1033,7 @@ function HouseShell({ view }: { view: HouseView }) {
       if (pair.value || asking.value) endTalk();
       mesh.resumeAudio();
       if (houseDisplay.peek() === 'simple') simpleGroup.current = myGrpId;
-      if (simpleGroup.current !== myGrpId && !media.mic.value) void media.setMic(true);
+      if (simpleGroup.current !== myGrpId && house.myGroup()?.id === myGrpId) openCallMic();
       toast('เข้ากลุ่มคุยแล้ว ได้ยินกันเฉพาะคนในกลุ่ม คนอื่นไม่ได้ยิน', 3500);
     } else if (lastGrp.current) {
       stopSimpleMedia(simpleGroup.current === lastGrp.current);
@@ -1885,7 +1898,7 @@ function HouseShell({ view }: { view: HouseView }) {
       inCall.value = !inCall.value;
       callOpen.value = inCall.value;
     });
-    if (inCall.value && !media.mic.value) void media.setMic(true);
+    if (inCall.value) openCallMic();
     toast(inCall.value ? 'เข้าคอลทั้งบ้านแล้ว ทุกคนที่อยู่ในคอลได้ยินกันทั้งบ้าน' : 'ออกจากคอลทั้งบ้านแล้ว');
   };
 

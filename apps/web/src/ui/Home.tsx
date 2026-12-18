@@ -2,16 +2,18 @@ import { HouseNameSchema } from '@tangwong/protocol';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import * as v from 'valibot';
 import { ApiError, api, errorText } from '../lib/api';
-import { appDescription, t } from '../lib/i18n';
+import { t } from '../lib/i18n';
 import { syncLegacyHouses } from '../lib/my-houses';
 import { finishSignOut } from '../lib/sign-out';
-import { cacheHouses, type KnownHouse, knownHouses, me, navigate, rememberHouse, toast } from '../lib/store';
+import { cacheHouses, type KnownHouse, knownHouses, me, mode, navigate, rememberHouse, toast } from '../lib/store';
 import { Support } from '../modules/support';
-import { Modal } from './common';
+import { ensurePerson } from '../world/people';
+import { Icon, Modal, Portrait } from './common';
 import { DisplayOptions } from './DisplayOptions';
 import { PrivacyLink } from './Privacy';
 import { ProfileForm } from './Profile';
 import { AccountCard } from './SignIn';
+import '../styles/landing.css';
 
 /** Landing page after sign-in: your houses, create a house, open an invite link. */
 export function Home() {
@@ -62,35 +64,53 @@ export function Home() {
     }
   };
 
+  const user = me.value;
   return (
-    <main class="home">
-      <header class="home-head">
-        <div class="brand">
-          <img src="/icons/icon-192.png" alt="" width={44} height={44} />
-          <div>
-            <h1>{t('ตั้งวง', 'TangWong')}</h1>
-            <p>{appDescription()}</p>
+    <main class="home lobby">
+      <header>
+        <div class="welcome-width home-head">
+          <div class="welcome-brand">
+            <img src="/icons/welcome-house.png" alt="" width={44} height={44} />
+            {t('ตั้งวง', 'TangWong')}
           </div>
-        </div>
-        <div class="home-tools">
           <DisplayOptions />
-          <button type="button" class="btn sm" onClick={() => setEditing(true)}>
-            {me.value?.name} · {t('แก้โปรไฟล์', 'Edit profile')}
-          </button>
-          <button type="button" class="btn sm" onClick={() => void logout()}>
+          <button type="button" class="btn" onClick={() => void logout()}>
             {t('ออกจากระบบ', 'Sign out')}
           </button>
         </div>
       </header>
-
-      <section class="home-grid">
-        <AccountCard />
-        {me.value && <MyHouses key={me.value.uid} uid={me.value.uid} />}
-        <form class="px home-card" onSubmit={create}>
+      <div class="welcome-width lobby-body">
+        {user && (
+          <>
+            <div class="lobby-sky">
+              <img
+                width={800}
+                height={220}
+                alt=""
+                src={mode.value === 'night' ? '/icons/welcome-night.png' : '/icons/welcome-garden.png'}
+              />
+              <Portrait pid={ensurePerson(user.uid, user.name, user.look)} />
+              <div>
+                <h1>
+                  {t('สวัสดี', 'Hello,')} <bdi>{user.name}</bdi>
+                </h1>
+                <button
+                  type="button"
+                  class="btn"
+                  aria-label={`${user.name} · ${t('แก้โปรไฟล์', 'Edit profile')}`}
+                  onClick={() => setEditing(true)}
+                >
+                  <Icon name="gear" /> {t('แก้โปรไฟล์', 'Edit profile')}
+                </button>
+              </div>
+            </div>
+            <MyHouses key={user.uid} uid={user.uid} />
+          </>
+        )}
+        <form class="home-card" onSubmit={create}>
+          <img width={84} height={70} src="/icons/lobby-owner.png" alt="" />
           <h2>{t('สร้างบ้านใหม่', 'Create a house')}</h2>
-          <p class="muted">
-            {t('คุณเป็นเจ้าของบ้าน แล้วส่งลิงก์ชวนให้เพื่อนในก๊วน', 'As the owner, you can invite friends by link.')}
-          </p>
+          <p class="muted">{t('ตั้งชื่อบ้าน แล้วชวนเพื่อนมาด้วยลิงก์', 'Name your house and invite friends by link.')}</p>
           <label class="field">
             {t('ชื่อบ้าน', 'House name')}
             <input
@@ -100,26 +120,31 @@ export function Home() {
               onInput={(e) => setName((e.target as HTMLInputElement).value)}
             />
           </label>
-          <button class="btn primary" type="submit" disabled={busy}>
-            {t('สร้างบ้าน', 'Create house')}
+          <button class="welcome-button" type="submit" disabled={busy}>
+            {busy ? t('กำลังสร้างบ้าน…', 'Creating…') : t('สร้างบ้าน', 'Create house')}
           </button>
         </form>
-        <form class="px home-card" onSubmit={open}>
+        <form class="home-card" onSubmit={open}>
+          <img width={84} height={70} src="/icons/lobby-invite.png" alt="" />
           <h2>{t('มีลิงก์ชวน?', 'Have an invitation?')}</h2>
           <p class="muted">{t('วางลิงก์ที่เพื่อนส่งมา', 'Paste the link your friend sent you.')}</p>
           <label class="field">
             {t('ลิงก์ชวน', 'Invitation link')}
             <input
               value={link}
+              inputMode="url"
+              autoCapitalize="none"
+              spellcheck={false}
               placeholder="https://…/h/…?invite=…"
               onInput={(e) => setLink((e.target as HTMLInputElement).value)}
             />
           </label>
-          <button class="btn" type="submit">
+          <button class="welcome-button" type="submit">
             {t('เข้าบ้าน', 'Join house')}
           </button>
         </form>
-      </section>
+        <AccountCard />
+      </div>
       <Support />
       <p class="fine centered">
         {t(
@@ -204,21 +229,33 @@ function MyHouses({ uid }: { uid: string }) {
   // A house can move between pages while a second device joins, leaves or revisits it.
   const rows = [...new Map([...knownHouses.value, ...more].map((h) => [h.id, h])).values()];
   return (
-    <div class="px home-card">
-      <h2>{t('บ้านของฉัน', 'My houses')}</h2>
+    <section class="lobby-houses">
+      <h2>
+        <Icon name="house" /> {t('บ้านของฉัน', 'My houses')}
+      </h2>
       {rows.length > 0 ? (
         <ul class="house-list">
           {rows.map((h) => (
             <li key={h.id}>
               <button type="button" onClick={() => navigate(`/h/${h.id}`)}>
-                <b>{h.name}</b>
-                <span>{h.role === 'owner' ? t('เจ้าของบ้าน', 'Owner') : t('สมาชิก', 'Member')}</span>
+                <img
+                  width={72}
+                  height={60}
+                  src={h.role === 'owner' ? '/icons/lobby-owner.png' : '/icons/lobby-member.png'}
+                  alt=""
+                />
+                <span class="house-label">
+                  <b dir="auto">{h.name}</b>
+                  <span>{h.role === 'owner' ? t('เจ้าของบ้าน', 'Owner') : t('สมาชิก', 'Member')}</span>
+                </span>
+                <Icon name="play" />
               </button>
             </li>
           ))}
         </ul>
       ) : !next && state === 'ready' ? (
-        <p class="muted">
+        <p class="lobby-empty">
+          <img src="/icons/welcome-decor.png" alt="" width={112} height={56} />
           {t(
             'ยังไม่มีบ้าน สร้างบ้านให้ก๊วน หรือเปิดลิงก์ชวนจากเพื่อน',
             'Create your first house or open an invitation from a friend.',
@@ -232,6 +269,6 @@ function MyHouses({ uid }: { uid: string }) {
           {state === 'retry' ? t('ลองอีกครั้ง', 'Try again') : t('ดูบ้านเพิ่มเติม', 'Load more houses')}
         </button>
       )}
-    </div>
+    </section>
   );
 }
