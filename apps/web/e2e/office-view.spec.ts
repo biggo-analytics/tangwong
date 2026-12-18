@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { OfficeCamera } from '../src/world/office-camera';
-import { closePeople, me, twoInHouse } from './helpers';
+import { closePeople, lineUp, me, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -47,6 +47,10 @@ test('3D office shares the map, people, room and media session with both other v
   await view(a).selectOption('map');
   await expect(map).toBeVisible();
   await expect(map).not.toHaveAttribute('data-me', start!);
+  // A slow WebKit frame can leave KeyD down long enough to move the desk off screen.
+  // Stand in the entrance corridor before projecting the chair into the new view.
+  await map.focus();
+  await lineUp(a, map, 350, 370);
   const pos = await me(map);
   await view(a).selectOption('office');
   await expect(peer).toBeVisible();

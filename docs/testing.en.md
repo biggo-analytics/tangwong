@@ -139,7 +139,7 @@ pnpm e2e                                         # every spec, both projects
 pnpm e2e --project=chrome                        # one project
 pnpm e2e e2e/xo.spec.ts --project=chrome         # one spec
 pnpm e2e -g "<test name>"                        # only tests whose name matches
-pnpm e2e --shard=2/4                             # the second of four parts, as in CI
+pnpm e2e --shard=2/8                             # the second of eight parts, as in CI
 E2E_PORT=8790 pnpm e2e                           # another port, for example to run two suites at once
 E2E_MAP=v2 pnpm e2e                              # every house in this run uses the newest map
 ```
@@ -267,7 +267,7 @@ requests in the merge queue, for pushes to `main`, and by hand (Run workflow). T
 | ------------------------ | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `check`                  | Always                                              | No images are committed → fetch the art → `pnpm install --frozen-lockfile` → `pnpm lint` → `wrangler types --check` (with the key names from `.dev.vars.example`) → `pnpm typecheck` → `pnpm test` → bundle size budget |
 | `dependency-review`      | Pull requests only (while the repository is public) | Rejects new dependencies with a known vulnerability of moderate severity or higher, or a GPL or AGPL licence                                                                                                            |
-| `e2e shard 1/4` to `4/4` | After `check` passes                                | Fetch the art → install WebKit → `pnpm e2e --shard=<n>/4` → on failure: strip images from the traces, then upload them                                                                                                  |
+| `e2e shard 1/8` to `8/8` | After `check` passes                                | Fetch the art → install WebKit → `pnpm e2e --shard=<n>/8` → on failure: strip images from the traces, then upload them                                                                                                  |
 | `e2e`                    | After every shard has finished                      | Passes when every shard passed (this name is the required check)                                                                                                                                                        |
 | `deploy`                 | Pushes to `main` only                               | Build → attest provenance → `wrangler deploy` → smoke test against production ([`DEPLOY.en.md`](DEPLOY.en.md))                                                                                                          |
 

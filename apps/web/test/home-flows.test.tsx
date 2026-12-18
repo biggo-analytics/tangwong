@@ -69,9 +69,19 @@ it('takes guests to the right entry control and keeps their draft while they exp
   await click('Start for free');
   expect(document.activeElement).toBe(field);
   await change('[autocomplete=nickname]', 'Pat');
+  expect(host.querySelector('#features .welcome-ai')?.textContent).toContain('Paxa');
+  await click('Try drafting a task');
+  expect(host.querySelector<HTMLTextAreaElement>('.welcome-ai textarea')?.value).toContain('house plans');
+  await click('Back to transcript');
   await change('[aria-label="ภาษา / Language"]', 'th');
   expect(host.querySelector('h1')?.textContent).toContain('บ้านพิกเซล');
-  expect(host.querySelectorAll('#features article')).toHaveLength(4);
+  expect(host.querySelectorAll('#features article')).toHaveLength(5);
+  expect(host.querySelector('#faq')?.textContent).toContain('24 ชั่วโมง');
+  await click('ลองใช้เป็นร่างงาน');
+  expect(host.querySelector<HTMLTextAreaElement>('.welcome-ai textarea')?.value).toContain('ส่งแบบบ้าน');
+  await change('.welcome-ai textarea', 'แก้ร่างตัวอย่าง');
+  await click('กลับไปดูคำพูด');
+  expect(host.querySelector('.welcome-example')?.textContent).toContain('ส่งแบบบ้าน');
   expect(host.querySelector<HTMLInputElement>('[autocomplete=nickname]')?.value).toBe('Pat');
 });
 

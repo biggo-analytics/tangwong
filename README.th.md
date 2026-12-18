@@ -223,7 +223,7 @@
 | PWA                            | Web App Manifest และ service worker                                                                   | ติดตั้งได้ เปิดเร็ว และมีหน้าออฟไลน์                                              |
 | Unit test และ integration test | Vitest 5.1, fast-check 4.11, `@cloudflare/vitest-plugin` 1.10 (รันใน `workerd`) และ happy-dom 21       | ทดสอบ Durable Objects, WebSocket และ ledger ใน runtime เดียวกับ production |
 | End-to-end test                | Playwright 1.65 บน Google Chrome และ WebKit พร้อมกล้องและไมโครโฟนจำลอง                                  | ผู้ใช้สองคนบนเบราว์เซอร์จริง รวมการเชื่อมต่อ WebRTC จริง                           |
-| CI/CD                          | GitHub Actions                                                                                        | check แล้ว e2e สี่ shard แล้ว deploy และ smoke test                          |
+| CI/CD                          | GitHub Actions                                                                                        | check แล้ว e2e 8 shard แล้ว deploy และ smoke test                          |
 | Observability                  | Workers Logs พร้อม log แบบ JSON                                                                        | ดูข้อผิดพลาดได้ใน dashboard ของ Cloudflare                                   |
 
 รายละเอียดเพิ่มเติมอยู่ใน [`docs/design/tech-stack.md`](docs/design/tech-stack.md)
@@ -498,7 +498,7 @@ pnpm e2e                                                      # หรือ pnp
 ทดสอบด้วยชุด end-to-end แทน
 
 ชุด end-to-end ใช้อุปกรณ์สื่อจำลองในทั้งสองเบราว์เซอร์ จึงไม่ต้องมีกล้องหรือไมโครโฟน WebKit ในที่นี้เป็นรุ่นของ Playwright
-ไม่ใช่ Safari โดยตรง การทดสอบบน iPhone จริงจึงยังมีประโยชน์ CI แบ่งชุดทดสอบเป็นสี่ shard และหลัง deploy ทุกครั้ง
+ไม่ใช่ Safari โดยตรง การทดสอบบน iPhone จริงจึงยังมีประโยชน์ CI แบ่งชุดทดสอบเป็น 8 shard และหลัง deploy ทุกครั้ง
 `pnpm smoke` จะตรวจเว็บที่ใช้งานจริง
 
 คู่มือการทดสอบฉบับเต็มอยู่ใน [`docs/testing.md`](docs/testing.md) และการเขียน test ของเกมอยู่ใน
@@ -514,7 +514,7 @@ pnpm e2e                                                      # หรือ pnp
 | Workflow                                           | เมื่อใด                                                                  | หน้าที่                                                                                                                                                                                                                                                                   |
 | -------------------------------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`apple.yml`](.github/workflows/apple.yml)         | เมื่อโครงการ Apple สคริปต์ตรวจหรือ workflow เปลี่ยนใน PR หรือ main และเมื่อสั่งเอง | ตรวจโครงการ Xcode รันเทส macOS และ build สำหรับ iPhone Simulator                                                                                                                                                                                                         |
-| [`ci.yml`](.github/workflows/ci.yml)               | pull request, merge queue และการ push เข้า `main`                       | `check` (ตรวจรายชื่อภาพที่อนุญาต, ดึงภาพ, lint, type ของ Worker, typecheck, test, งบขนาด bundle) แล้ว `e2e` สี่ shard เมื่อเป็น `main` จะรับรองที่มาของ build (attestation) deploy ขึ้น environment `production` โดยใช้ commit เป็น tag ของเวอร์ชัน และรัน `scripts/smoke.mjs` กับ production |
+| [`ci.yml`](.github/workflows/ci.yml)               | pull request, merge queue และการ push เข้า `main`                       | `check` (ตรวจรายชื่อภาพที่อนุญาต, ดึงภาพ, lint, type ของ Worker, typecheck, test, งบขนาด bundle) แล้ว `e2e` 8 shard เมื่อเป็น `main` จะรับรองที่มาของ build (attestation) deploy ขึ้น environment `production` โดยใช้ commit เป็น tag ของเวอร์ชัน และรัน `scripts/smoke.mjs` กับ production |
 | [`preview.yml`](.github/workflows/preview.yml)     | pull request จาก branch ใน repository นี้                                | อัปโหลด preview ชื่อ `pr-<n>` ด้วย `wrangler preview` รัน smoke test ใส่ลิงก์ในความเห็นของ PR และลบเมื่อปิด PR แต่ละ preview มี Durable Objects ว่างของตัวเอง                                                                                                                          |
 | [`label.yml`](.github/workflows/label.yml)         | pull request                                                           | ติดป้ายให้ pull request สำหรับ release notes                                                                                                                                                                                                                               |
 | [`scorecard.yml`](.github/workflows/scorecard.yml) | การ push เข้า `main` และทุกสัปดาห์                                         | OpenSSF Scorecard                                                                                                                                                                                                                                                      |

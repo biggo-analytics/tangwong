@@ -1,6 +1,6 @@
 # การส่งขึ้นระบบและรับมือเมื่อพบปัญหา
 
-เมื่อ push เข้า `main` หรือสั่ง **CI → Run workflow** บน `main` ระบบจะรอให้ `check` และ E2E ทั้ง 4 ส่วนผ่านก่อน ถ้าเปิด staging อยู่ ต้องผ่าน smoke test บน staging ด้วย จึงจะสร้างและรับรองไฟล์ production จาก commit เดียวกัน การ deploy ไป production ใช้ GitHub environment ชื่อ `production` และรันทีละงาน
+เมื่อ push เข้า `main` หรือสั่ง **CI → Run workflow** บน `main` ระบบจะรอให้ `check` และ E2E ทั้ง 8 ส่วนผ่านก่อน ถ้าเปิด staging อยู่ ต้องผ่าน smoke test บน staging ด้วย จึงจะสร้างและรับรองไฟล์ production จาก commit เดียวกัน การ deploy ไป production ใช้ GitHub environment ชื่อ `production` และรันทีละงาน
 
 ## เปิด staging ครั้งแรก
 

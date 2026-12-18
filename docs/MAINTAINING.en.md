@@ -143,7 +143,7 @@ image files. Full details are in [`art.en.md`](art.en.md) and [`ASSET_LICENSES.m
 | `art.lock`                               | The tangwong-art commit that this commit builds with. Change it with `pnpm art --update` in a PR.                                                                                               |
 | `scripts/art.mjs` (`pnpm art`)           | Copies only image files from `app/` to the same paths. Nothing else is copied, so people who can write to tangwong-art cannot change the code that CI builds.                                   |
 | `.github/actions/art`                    | In CI: reads `art.lock`, checks out tangwong-art at that commit with `ART_DEPLOY_KEY` (only `app/`, credentials not kept), then runs `node scripts/art.mjs` and `node scripts/art.mjs --check`. |
-| Jobs that use it                         | `check`, `e2e shard 1/4` to `4/4` and `deploy` in `ci.yml`, and `preview` in `preview.yml`.                                                                                                     |
+| Jobs that use it                         | `check`, `e2e shard 1/8` to `8/8` and `deploy` in `ci.yml`, and `preview` in `preview.yml`.                                                                                                     |
 
 Safeguards that keep the images from becoming public:
 
@@ -290,11 +290,11 @@ Check the current version and the CI summary first. Automatic rollback is limite
 
 **Investigating a failed e2e run**
 
-1. Open the run in Actions and read the log of the failed `e2e shard <n>/4`.
+1. Open the run in Actions and read the log of the failed `e2e shard <n>/8`.
 2. Download the artifact `playwright-traces-<n>` and open it with
    `pnpm --filter @tangwong/web exec playwright show-trace <zip file>` (the images have been removed from the trace;
    if that failed, there is no artifact).
-3. Reproduce it locally, for example with `pnpm e2e --project=webkit` or `pnpm e2e --shard=<n>/4` (use `E2E_PORT` if
+3. Reproduce it locally, for example with `pnpm e2e --project=webkit` or `pnpm e2e --shard=<n>/8` (use `E2E_PORT` if
    you run several at once).
 
 - If a shard hangs until its time limit (45 minutes) with no failed test, for example while installing WebKit, re-run

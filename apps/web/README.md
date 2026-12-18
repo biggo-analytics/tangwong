@@ -130,7 +130,7 @@ every 30 seconds. Opening the wallet loads the full history view.
   pnpm e2e --project=chrome
   ```
 
-- CI runs the suite in 4 shards. Before CI uploads the traces of failed tests, `scripts/strip-traces.mjs` removes the
+- CI runs the suite in 8 shards. Before CI uploads the traces of failed tests, `scripts/strip-traces.mjs` removes the
   images from them, because the repository is public and the art may not be redistributed.
 
 How to choose and write tests is described in [`docs/testing.en.md`](../../docs/testing.en.md).
