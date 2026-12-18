@@ -430,6 +430,11 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NUL
       CREATE TABLE IF NOT EXISTS house_visit(uid TEXT PRIMARY KEY, day INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS house_visit_day ON house_visit(day);
       ${USAGE_SCHEMA}
+      CREATE TABLE IF NOT EXISTS meeting_speech(
+        id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, uid TEXT NOT NULL,
+        name TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, clip TEXT NOT NULL, UNIQUE(uid,clip));
+      CREATE INDEX IF NOT EXISTS speech_room ON meeting_speech(room,id);
+      CREATE INDEX IF NOT EXISTS speech_at ON meeting_speech(at);
       ${WORK_SCHEMA}`;
 
 export function migrateHouse(storage: DurableObjectStorage) {

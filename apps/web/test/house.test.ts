@@ -80,6 +80,63 @@ afterEach(() => {
 });
 
 describe('HouseSession', () => {
+  it('limits transcript pages to the active room and sorts by speech time instead of request completion', () => {
+    const h = new HouseSession('abcdefghij', 'me');
+    h.connect();
+    const ws = FakeWebSocket.instances[0]!;
+    ws.open();
+    ws.receive(welcome);
+    h.loadTranscript('meet');
+    expect(h.speechEnabled.value).toBe(false);
+    ws.receive({ ...welcome, speech: true });
+    h.loadTranscript('meet');
+    const row = { at: Date.now(), id: 4, name: 'ต้น', text: 'ทดสอบ', uid: 'me' };
+    ws.receive({ t: 'mt.transcript', v: 1, msgs: [row, { ...row, id: 1, at: row.at - 86400001 }], more: true });
+    expect(h.moreTranscript.value).toBe(true);
+    ws.receive({ t: 'mt.speech', v: 1, msg: { ...row, id: 5, at: row.at - 200 } });
+    ws.receive({ t: 'mt.speech', v: 1, zone: 'rm1', msg: { ...row, id: 11 } });
+    expect(h.transcript.value.map((m) => m.id)).toEqual([5, 4]);
+    h.loadTranscript();
+    expect(JSON.parse(ws.sent.at(-1) as string)).toMatchObject({ t: 'mt.transcript.sync', before: 4, room: 'meet' });
+    ws.receive({ t: 'mt.transcript', v: 1, msgs: [{ ...row, id: 3, at: row.at - 300 }], older: true });
+    expect(h.transcript.value.map((m) => m.id)).toEqual([3, 5, 4]);
+    expect(h.moreTranscript.value).toBe(false);
+    ws.receive({ v: 1, t: 'purge', uid: 'me' });
+    expect(h.transcript.value).toEqual([]);
+    h.clearMeetingContent();
+    ws.receive({ t: 'mt.speech', v: 1, msg: row });
+    expect(h.transcript.value).toEqual([]);
+    h.close();
+  });
+  it('sends audio by default, sends text in device mode, and retries only the same clip', async () => {
+    const h = new HouseSession('abcdefghij', 'me');
+    h.connect();
+    const ws = FakeWebSocket.instances[0]!;
+    ws.open();
+    ws.receive({ ...welcome, speech: true });
+    h.loadTranscript('meet');
+    const controller = new AbortController();
+    const send = vi.fn().mockResolvedValueOnce({ ok: false, status: 503 }).mockResolvedValue({ ok: true });
+    vi.stubGlobal('fetch', send);
+    expect(h.speechMode.value).toBe('cloud');
+    const bytes = new ArrayBuffer(3200);
+    const req = h.submitSpeech('meet', 1, bytes, controller.signal, Date.now());
+    await vi.advanceTimersByTimeAsync(500);
+    await req;
+    expect(send).toHaveBeenCalledTimes(2);
+    const prev = send.mock.calls[0]![1];
+    expect(prev.body).toBe(bytes);
+    expect(send.mock.calls[1]![1].headers['X-Meeting-Clip']).toBe(prev.headers['X-Meeting-Clip']);
+    h.setSpeechMode('local');
+    await h.submitSpeech('meet', 1, 'งาน', controller.signal, Date.now());
+    expect(send.mock.calls[2]![1].body).toBe(JSON.stringify({ text: 'งาน' }));
+    send.mockResolvedValueOnce({ ok: false, status: 403 });
+    await expect(h.submitSpeech('meet', 1, 'งาน', controller.signal, Date.now())).rejects.toThrow('speech_failed');
+    h.clearMeetingContent();
+    await expect(h.submitSpeech('meet', 1, bytes, controller.signal, Date.now())).rejects.toThrow('speech_closed');
+    h.setSpeechMode('cloud');
+    h.close();
+  });
   it('keeps the private journal distinct from displayed badges and resets both on older welcomes', () => {
     const h = new HouseSession('abcdefghij', 'me');
     h.connect();

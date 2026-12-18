@@ -57,6 +57,7 @@ import {
 } from './http';
 import { iceServers } from './ice';
 import { allowLineLink, lineBotEnabled, lineLink, lineReply, verifyLineSignature } from './line';
+import { meetingSpeech } from './meeting-speech';
 import { monitor } from './monitor';
 import { clearHouses, myHouseRoutes, openMembership, rememberHouses } from './my-houses';
 import {
@@ -533,6 +534,8 @@ async function socketMember(c: Context<App>, bucket: 'house-ws' | 'table-ws') {
   await limit(c, bucket);
   return member(c);
 }
+
+app.post('/api/houses/:id/meeting-speech', meetingSpeech);
 
 app.get('/api/houses/:id/ws', async (c) => {
   const { s, id } = await socketMember(c, 'house-ws');

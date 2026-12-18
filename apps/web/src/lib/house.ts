@@ -74,7 +74,7 @@ import { plain } from './markdown';
 import { ChatDrafts } from './pending';
 import { sendQuality } from './quality';
 import { toast } from './store';
-import { randomKey } from './util';
+import { randomKey, storeGet, storeSet } from './util';
 
 type WithoutV<T> = T extends unknown ? Omit<T, 'v'> : never;
 export type OutMsg = WithoutV<SpaceClientInput>;
@@ -374,6 +374,60 @@ export class HouseSession {
   onMeetStroke?: (s: Stroke | null) => void;
   /** The meeting chat (people in the room only), messages not read yet, and whether it is on screen. */
   readonly meetChat = signal<MeetChat[]>([]);
+  readonly speechEnabled = signal(false);
+  readonly speechMode = signal<'cloud' | 'local'>(
+    storeGet<string>('tw-speech-mode', 'cloud') === 'local' ? 'local' : 'cloud',
+  );
+  readonly transcript = signal<MeetChat[]>([]);
+  readonly moreTranscript = signal(false);
+  private speechRoom = '';
+
+  setSpeechMode(mode: 'cloud' | 'local') {
+    this.speechMode.value = mode;
+    storeSet('tw-speech-mode', mode);
+  }
+
+  loadTranscript(room?: string) {
+    if (!this.speechEnabled.peek()) return;
+    if (room) this.speechRoom = room;
+    if (!this.speechRoom) return;
+    // IDs reflect receipt order. Sort the displayed text by utterance time, even for slow recognizers.
+    const before = room
+      ? undefined
+      : this.transcript.peek().reduce((n, m) => Math.min(n, m.id), Number.MAX_SAFE_INTEGER);
+    this.send({ t: 'mt.transcript.sync', room: this.speechRoom, before });
+  }
+
+  async submitSpeech(room: string, sid: number, payload: ArrayBuffer | string, signal: AbortSignal, startedAt: number) {
+    const clip = crypto.randomUUID();
+    const local = typeof payload === 'string';
+    for (let attempt = 0; ; attempt++) {
+      if (signal.aborted || !this.open || this.sid.peek() !== sid || this.speechRoom !== room)
+        throw new Error('speech_closed');
+      const response = await fetch(`/api/houses/${this.id}/meeting-speech`, {
+        method: 'POST',
+        signal,
+        headers: {
+          'Content-Type': local ? 'application/json' : 'application/octet-stream',
+          'X-Meeting-Session': String(sid),
+          'X-Meeting-Room': room,
+          'X-Meeting-Clip': clip,
+          'X-Meeting-Age': String(Math.max(0, Date.now() - startedAt)),
+        },
+        body: local ? JSON.stringify({ text: payload }) : payload,
+      });
+      if (response.ok) return;
+      if (attempt >= 2 || ![429, 503].includes(response.status)) throw new Error('speech_failed');
+      await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+    }
+  }
+
+  private pruneTranscript() {
+    const lines = this.transcript.peek(),
+      cut = this.serverNow() - 86400000;
+    if (lines.length && lines[0]!.at <= cut) this.transcript.value = lines.filter((m) => m.at > cut);
+  }
+
   /** Older meeting chat messages exist on the server (shown as a button at the top). */
   readonly meetChatMore = signal(false);
   readonly meetUnread = signal(0);
@@ -436,6 +490,7 @@ export class HouseSession {
         if (this.link.open !== ws) return;
         if (this.unanswered * PING_MS >= STALE_MS) return this.link.expire(ws);
         this.unanswered++;
+        this.pruneTranscript();
         ws.send('ping');
       };
       ping();
@@ -487,6 +542,9 @@ export class HouseSession {
   }
 
   clearMeetingContent() {
+    this.speechRoom = '';
+    this.transcript.value = [];
+    this.moreTranscript.value = false;
     this.meetChat.value = [];
     this.meetChatMore.value = false;
     this.meetUnread.value = 0;
@@ -898,6 +956,7 @@ export class HouseSession {
         batch(() => {
           this.ents.clear();
           for (const p of m.peers) this.addEnt(p);
+          this.speechEnabled.value = !!m.speech;
           this.sid.value = m.sid;
           this.house.value = m.house;
           this.role.value = m.role;
@@ -1346,6 +1405,17 @@ export class HouseSession {
         this.meetStrokes = m.strokes;
         this.onMeetStroke?.(null);
         return;
+      case 'mt.transcript':
+      case 'mt.speech': {
+        if (!this.speechRoom || this.speechRoom !== (m.zone ?? MEET_ZONE)) return;
+        const page = m.t === 'mt.transcript';
+        const lines = new Map((page && !m.older ? [] : this.transcript.peek()).map((m) => [m.id, m]));
+        for (const row of page ? m.msgs : [m.msg]) lines.set(row.id, row);
+        this.transcript.value = [...lines.values()].sort((a, b) => a.at - b.at || a.id - b.id);
+        if (page) this.moreTranscript.value = !!m.more;
+        this.pruneTranscript();
+        return;
+      }
       case 'mt.chats':
         if (!this.forMyMeeting(m.zone)) return;
         // an older page goes in front of what is shown; the newest page replaces it
@@ -1410,6 +1480,7 @@ export class HouseSession {
         this.dms.value = this.dms.value.filter((d) => d.peer !== gone);
         const { [gone]: _dm, ...dmRest } = this.dmChat.value;
         this.dmChat.value = dmRest;
+        this.transcript.value = this.transcript.value.filter((c) => c.uid !== gone);
         this.meetChat.value = this.meetChat.value.filter((c) => c.uid !== gone);
         this.notes.value = this.notes.value.filter((n) => n.uid !== gone);
         this.events.value = this.events.value

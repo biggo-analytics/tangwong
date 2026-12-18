@@ -8,6 +8,7 @@ import { HouseSession } from '../src/lib/house';
 import { LocalMedia } from '../src/lib/media';
 import { Mesh } from '../src/lib/rtc';
 import { me, toasts } from '../src/lib/store';
+import { clock } from '../src/lib/util';
 import { MeetCard, MeetingHud, MeetingRoom, type MeetTab } from '../src/ui/Meeting';
 
 const host = document.createElement('div');
@@ -22,6 +23,12 @@ const type = (selector: string, value: string) =>
     const el = host.querySelector<HTMLInputElement>(selector)!;
     el.value = value;
     el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+const choose = (selector: string, value: string) =>
+  act(() => {
+    const el = host.querySelector<HTMLSelectElement>(selector)!;
+    el.value = value;
+    el.dispatchEvent(new Event('change', { bubbles: true }));
   });
 const unmount = () => act(() => render(null, host));
 const controls = () => ({ house, members: [], onMode: vi.fn(), onTab: vi.fn(), onLock: vi.fn(), onLeave: vi.fn() });
@@ -117,6 +124,108 @@ it('distinguishes board permissions from build permissions when editing tasks', 
     house.memberRoles.value = {};
   });
   expect(button('ลบ ส่งเอกสาร')).toBeUndefined();
+});
+
+it('separates room speech from chat with matching IDs and includes only loaded speech in the minutes', () => {
+  const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+  const older = vi.spyOn(house, 'loadTranscript').mockImplementation(() => {});
+  const at = Date.now();
+  house.speechEnabled.value = true;
+  house.moreTranscript.value = true;
+  house.transcript.value = [
+    { ...bob, id: 6, at: at - 3600000, text: 'ก่อนเริ่มงาน' },
+    { ...bob, id: 7, at, text: 'ตกลงติดตามพรุ่งนี้' },
+  ];
+  house.meetChat.value = [{ ...alice, id: 7, at, text: 'เคลียร์หรือยัง?' }];
+  hud('standup');
+  expect(button('เตรียมถอดเสียง')).toBeUndefined();
+  click('เครื่องมือประชุม');
+  const panel = host.querySelector('.mt-tools')!;
+  expect(panel.textContent).toContain('คำถาม · 1');
+  expect(panel.textContent).toContain('ข้อความที่อาจเป็นข้อสรุป · 1');
+  expect(panel.textContent).toContain('แชท · อลิส');
+  expect(panel.textContent).toContain('เสียง · บ็อบ');
+  expect(panel.textContent).not.toContain('ก่อนเริ่มงาน');
+  expect(panel.querySelector('select')!.value).toBe('cloud');
+  choose('.mt-tools select', 'local');
+  expect(house.speechMode.value).toBe('local');
+  expect(panel.textContent).toContain('เครื่องนี้ถอดเสียงแล้วส่งข้อความ');
+  act(() => {
+    const timeline = panel.querySelector('details')!;
+    timeline.open = true;
+    timeline.dispatchEvent(new Event('toggle'));
+  });
+  click('ดูคำพูดก่อนหน้า');
+  expect(older).toHaveBeenCalledOnce();
+  click('คัดลอกส่วนที่โหลดแล้ว');
+  const speech = write.mock.calls[0]![0];
+  expect(speech).toContain(`${clock(at)} · บ็อบ: ตกลงติดตามพรุ่งนี้`);
+  expect(speech).toContain('ก่อนเริ่มงาน');
+  expect(speech).not.toContain('เคลียร์หรือยัง');
+  hud('agenda');
+  click('คัดลอกบันทึกประชุมพร้อมบทถอดเสียงที่โหลดแล้ว');
+  expect(write.mock.calls[1]![0]).toContain(speech);
+  expect(house.send).not.toHaveBeenCalled();
+});
+
+it('keeps speech excerpts editable and private until the usual task or agenda save', () => {
+  house.status.value = 'open';
+  house.speechEnabled.value = true;
+  house.transcript.value = [{ ...bob, id: 1, at: Date.now(), text: `สรุป${'ก'.repeat(141)}` }];
+  hud('standup');
+  click('เครื่องมือประชุม');
+  click('ใช้เป็นร่าง');
+  expect(button('เพิ่มงาน')!.disabled).toBe(true);
+  expect(host.querySelector('[role=alert]')?.textContent).toContain('140');
+  type('.ml-add textarea', 'ส่งเอกสาร\nพรุ่งนี้');
+  type('[aria-label="ใครทำ"]', alice.name);
+  expect(house.send).not.toHaveBeenCalled();
+  click('เพิ่มงาน');
+  expect(house.send).toHaveBeenCalledExactlyOnceWith({
+    t: 'mt.add',
+    list: 'todo',
+    text: 'ส่งเอกสาร พรุ่งนี้',
+    who: alice.name,
+    assignee: alice.uid,
+  });
+  click('เครื่องมือประชุม');
+  click('ใช้เป็นร่าง');
+  type('.ml-add textarea', 'ปรับขั้นตอน');
+  type('[aria-label="ใครทำ"]', alice.name);
+  choose('.ml-add select', 'agenda');
+  click('เพิ่มวาระ');
+  expect(house.send).toHaveBeenLastCalledWith({ t: 'mt.add', list: 'agenda', text: 'ปรับขั้นตอน', who: '' });
+});
+
+it('keeps an unsent standup draft through transcript edits and clears a selected excerpt when the room changes', () => {
+  house.speechEnabled.value = true;
+  house.transcript.value = [{ ...bob, id: 4, at: Date.now(), text: 'มติตามงาน' }];
+  hud('standup');
+  type('.su-form label:nth-of-type(2) textarea', 'ของเดิม');
+  click('เครื่องมือประชุม');
+  click('ใช้เป็นร่าง');
+  choose('.ml-add select', '1');
+  type('.ml-add textarea', 'ก'.repeat(300));
+  click('ใส่ในร่างอัปเดต');
+  expect(toasts.value.at(-1)?.text).toContain('ข้อความรวมเกิน 300');
+  type('.ml-add textarea', 'ตามผล');
+  click('ใส่ในร่างอัปเดต');
+  expect(host.querySelectorAll('textarea')[1]?.value).toBe('ของเดิม\nตามผล');
+  expect(house.send).not.toHaveBeenCalled();
+  click('บันทึกอัปเดต');
+  expect(house.send).toHaveBeenCalledExactlyOnceWith({
+    t: 'mt.update',
+    yesterday: '',
+    today: 'ของเดิม\nตามผล',
+    blockers: '',
+  });
+  click('เครื่องมือประชุม');
+  click('ใช้เป็นร่าง');
+  act(() => {
+    house.meetAt.value = 'rm4';
+  });
+  expect(host.querySelector('.ml-add')).toBeNull();
+  expect(host.textContent).not.toContain('มติตามงาน');
 });
 
 it('checks scheduling permissions and submits the selected daily time and speaking order', () => {

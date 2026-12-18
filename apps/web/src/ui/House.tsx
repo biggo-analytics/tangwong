@@ -55,6 +55,7 @@ import { LeagueModal } from './League';
 import { LifeScene } from './LifeScene';
 import { MapCard } from './MapCard';
 import { MeetBoardPanel, MeetCard, MeetingHud, MeetingRoom, type MeetMode, type MeetTab } from './Meeting';
+import { MeetingCapture } from './MeetingCapture';
 import { InviteModal, MembersModal } from './Members';
 import { OfficeStatus } from './OfficeActivities';
 import { autoPip, closePip, PIP_SUPPORTED, pipOpen, togglePip } from './PipPopup';
@@ -1457,7 +1458,10 @@ function HouseShell({ view }: { view: HouseView }) {
 
   // The engine republishes position on welcome, including after a reconnect in the same room.
   useEffect(() => {
-    if (meetZ && house.open) house.send({ t: 'mt.chat.sync', room: meetZ });
+    if (meetZ && house.open) {
+      house.send({ t: 'mt.chat.sync', room: meetZ });
+      house.loadTranscript(meetZ);
+    }
   }, [meetZ, house.sid.value]);
 
   // a meeting room opened while I stood at its door (or waited for an answer): just go in
@@ -1571,6 +1575,8 @@ function HouseShell({ view }: { view: HouseView }) {
     if (inside) return;
     if (
       mode === 'online' &&
+      // Keep the user's mute state on entering a room with automatic transcription.
+      !house.speechEnabled.value &&
       !media.mic.value &&
       !house.office.value.stages.some((s) => s.zone === zoneId && s.uid !== self.uid && s.until > house.serverNow())
     ) {
@@ -2330,6 +2336,12 @@ function HouseShell({ view }: { view: HouseView }) {
       )}
 
       <main class="world">
+        <MeetingCapture
+          house={house}
+          media={media}
+          room={meetZ}
+          privateCall={!!(pair.value || myGrpId || inCall.value)}
+        />
         <LifeScene house={house} world={world} music={music} openTab={openActivity} />
         <SocialNotices house={house} openTab={openActivity} enterTable={enterTable} />
         <OfficeStatus house={house} media={media} zone={zone.id} open={() => openActivity('cowork')} />

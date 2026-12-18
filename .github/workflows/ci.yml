@@ -58,6 +58,12 @@ jobs:
       - run: pnpm audit --prod --audit-level=high
       - run: node scripts/architecture.mjs
       - run: pnpm lint
+      - name: Test speech isolation and run the real Paxa model without network access
+        run: |
+          node --test apps/speech/*.test.mjs
+          docker build -t tangwong-speech-ci apps/speech
+          docker run --rm --network none --memory 2g --cpus 1 tangwong-speech-ci node main.mjs --smoke
+          pnpm --filter @tangwong/worker exec wrangler deploy --config ../speech/wrangler.jsonc --dry-run --containers-rollout none
       # Types are generated with the secrets named in .dev.vars, so the check uses the example file's names.
       - name: Worker types match wrangler.jsonc (run `pnpm --filter @tangwong/worker types` after changing it)
         working-directory: apps/worker
@@ -243,6 +249,16 @@ jobs:
       - name: No Cloudflare secrets, so nothing is deployed
         if: env.HAS_CLOUDFLARE_TOKEN != 'true'
         run: echo "::warning::CLOUDFLARE_API_TOKEN is not set for the production environment. Skipping the deploy (see docs/MAINTAINING.md)."
+      # The application must never advertise automatic transcription before the binding works.
+      - name: Deploy private speech and test the live binding with synthetic audio
+        if: env.HAS_CLOUDFLARE_TOKEN == 'true'
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          pnpm exec wrangler deploy --config ../speech/wrangler.jsonc --tag "$GITHUB_SHA"
+          node probe-speech.mjs
       - name: Establish a healthy baseline for automatic rollback
         if: env.HAS_CLOUDFLARE_TOKEN == 'true' && vars.DISABLE_AUTO_ROLLBACK != 'true'
         id: baseline

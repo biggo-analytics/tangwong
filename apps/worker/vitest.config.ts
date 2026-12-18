@@ -14,7 +14,31 @@ export default defineConfig({
       miniflare: {
         // The web tests rebuild dist concurrently. Keep SPA routing but never scan the changing build in each pool.
         assets: { directory: './test/assets' },
+        // Keep speech tests entirely in workerd. Byte zero of synthetic PCM selects the fixture.
+        serviceBindings: { SPEECH: 'test-speech' },
+        workers: [
+          {
+            name: 'test-speech',
+            modules: true,
+            script: `export default {
+              async fetch(request) {
+                if (request.method !== 'POST' || new URL(request.url).pathname !== '/transcribe' ||
+                    request.headers.get('content-type') !== 'application/octet-stream' ||
+                    ['cookie','authorization','x-meeting-room','x-meeting-session','x-tw-uid'].some(k => request.headers.has(k)))
+                  return new Response(null, {status: 400});
+                const pcm = new Uint8Array(await request.arrayBuffer());
+                if (pcm[0] === 1) return new Response(null, {status: 503});
+                if (pcm[0] === 2) return Response.json({text: null});
+                if (pcm[0] === 3) return Response.json({text: '   '});
+                return Response.json({text: '  ทดสอบ ' + pcm.length + '  '});
+              }
+            }`,
+          },
+        ],
+        // Wrangler's local runtime supplies an empty tag. Inject a tagged deployment for these tests.
+        versionMetadata: 'TEST_RUNTIME_VERSION',
         bindings: {
+          CF_VERSION_METADATA: { id: 'test-version', tag: 'test-tag', timestamp: '2026-01-01T00:00:00Z' },
           SESSION_SECRET: 'test-secret-that-is-long-enough-for-hmac-0123456789',
           ADMIN_TOKEN: 'admin-test-token-that-is-long-enough-0123456789',
           GOOGLE_CLIENT_ID: 'google-test-client',
