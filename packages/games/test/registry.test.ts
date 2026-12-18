@@ -14,7 +14,7 @@ import {
 } from '../src';
 
 describe('game registry', () => {
-  it('installs Pok Deng, Dummy, XO, ฮอส, หมากรุกสากล, หมากรุกไทย and หาสายลับ with unique ids and prefixes', () => {
+  it('installs Pok Deng, Dummy, XO, ฮอส, หมากรุกสากล, หมากรุกไทย, หาสายลับ and ตอไม้กลางป่า with unique ids and prefixes', () => {
     expect(GAMES.map((g) => [g.id, g.prefix])).toEqual([
       ['pokdeng', 'pok'],
       ['dummy', 'dum'],
@@ -23,6 +23,7 @@ describe('game registry', () => {
       ['chess', 'chs'],
       ['makruk', 'mkr'],
       ['spy', 'spy'],
+      ['stumps', 'stp'],
     ]);
     expect(registryProblems()).toEqual([]);
     expect(registryProblems([pokdeng, { ...xo, prefix: 'pok' }, { ...xo, id: 'pokdeng', prefix: 'zz' }])).toEqual([
@@ -47,6 +48,8 @@ describe('game registry', () => {
     expect(gameOfTable('xo-1')?.id).toBe('xo');
     expect(gameOfTable('spy-4')?.id).toBe('spy');
     expect(gameOfTable('spy-5')).toBeNull();
+    expect(gameOfTable('stp-4')?.id).toBe('stumps');
+    expect(gameOfTable('stp-5')).toBeNull();
     expect(gameOfTable('mkr-8')?.id).toBe('makruk');
     expect(gameOfTable('mkr-9')).toBeNull();
     expect(isTableId('evil')).toBe(false);

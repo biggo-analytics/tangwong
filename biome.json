@@ -12,6 +12,7 @@
       "!**/worker-configuration.d.ts",
       "!**/.turbo",
       "!**/src/art/art.js",
+      "!**/src/art/stumps.js",
       "!**/playwright-report",
       "!**/test-results"
     ]

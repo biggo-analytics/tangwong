@@ -87,7 +87,7 @@ scripts/               art.mjs, smoke.mjs, vapid.mjs, strip-traces.mjs, github-s
 
 These numbers can change. The files named below are the source of truth.
 
-- **Web app size**: the JS and CSS in `apps/web/dist/assets` must be at most 500 KiB after gzip, and what the first page loads at most 180 KiB (`apps/web/scripts/pwa.test.mjs`, run by the web test step in `.github/workflows/ci.yml`). The `Monitor-*` files of `/admin` are not counted, because players never load them and the service worker does not precache them; they have their own 24 KiB budget.
+- **Web app size**: the JS and CSS in `apps/web/dist/assets` must be at most 550 KiB after gzip, and what the first page loads at most 180 KiB (`apps/web/scripts/pwa.test.mjs`, run by the web test step in `.github/workflows/ci.yml`). The `Monitor-*` files of `/admin` are not counted, because players never load them and the service worker does not precache them; they have their own 24 KiB budget.
 - **Minimum coverage**: set in each package's `vitest.config.ts` (`apps/web/vite.config.ts` for the web client).
   - Game packages, `packages/games`, `packages/meeting` and `packages/protocol`: lines 90, functions 90, statements 90, branches 85.
   - `apps/worker`: lines 95, functions 95, statements 90, branches 83.

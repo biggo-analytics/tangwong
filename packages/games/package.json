@@ -19,6 +19,7 @@
     "@tangwong/game-pokdeng": "workspace:*",
     "@tangwong/game-sdk": "workspace:*",
     "@tangwong/game-spy": "workspace:*",
+    "@tangwong/game-stumps": "workspace:*",
     "@tangwong/game-xo": "workspace:*",
     "valibot": "1.6.0"
   },
