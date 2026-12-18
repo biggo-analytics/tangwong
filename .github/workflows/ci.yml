@@ -154,41 +154,6 @@ jobs:
       - name: Every e2e shard passed
         run: test "${{ needs.e2e-shard.result }}" = success
 
-  # One-time bootstrap from the approved same-repository branch. Never replace an existing Worker here.
-  provision-speech:
-    if: >-
-      github.event_name == 'pull_request' && github.repository == 'biggo-analytics/tangwong' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.head_ref == 'feat/cloud-meeting-speech' &&
-      github.event.number == 53 && github.actor == github.event.pull_request.user.login
-    needs: check
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment: preview
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-      - name: Prepare the private service before binding the application
-        working-directory: apps/worker
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID"
-          code="$(curl -sS -o "$RUNNER_TEMP/speech-status.json" -w '%{http_code}' \
-            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/tangwong-speech/settings")"
-          if [ "$code" = 404 ]; then
-            jq -e '.success == false and (.errors | length > 0)' "$RUNNER_TEMP/speech-status.json" >/dev/null
-            pnpm exec wrangler deploy --config ../speech/wrangler.jsonc --tag "$GITHUB_SHA"
-          elif [ "$code" != 200 ]; then
-            echo "::error::Cannot verify speech namespace (HTTP $code)"
-            exit 1
-          fi
-          node probe-speech.mjs
-
   # Enable in repository variables only after provisioning the isolated staging environment.
   staging:
     name: staging
