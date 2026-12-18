@@ -516,18 +516,22 @@ export function mmss(secs: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/** Use the same Bangkok interval in history and on the clipboard, including overnight rounds. */
+export function summaryPeriod(sum: Summary): string {
+  const end = dayKey(sum.endedAt);
+  const mins = Math.max(1, Math.round((sum.endedAt - sum.startedAt) / 60_000));
+  return `${thaiDay(sum.day)} ${bangkokClock(sum.startedAt)}–${end === sum.day ? '' : `${thaiDay(end)} `}${bangkokClock(sum.endedAt)} (${mins} นาที)`;
+}
+
 /** Plain text to paste into a chat or a ticket. */
 export function summaryText(sum: Summary): string {
-  const mins = Math.max(1, Math.round((sum.endedAt - sum.startedAt) / 60_000));
-  const lines = [
-    `Daily standup ${thaiDay(sum.day)} ${bangkokClock(sum.startedAt)}–${bangkokClock(sum.endedAt)} (${mins} นาที)`,
-  ];
+  const lines = [`Daily standup ${summaryPeriod(sum)}`];
   for (const t of sum.turns)
-    lines.push(`• ${t.name}: ${t.skipped ? 'ข้าม' : t.secs === null ? 'ไม่ได้พูด' : mmss(t.secs)}`);
+    lines.push(`• ${t.name}: ${t.skipped ? 'ข้าม' : t.secs === null ? 'ยังไม่ถึงคิว' : mmss(t.secs)}`);
   if (sum.blockers.length) {
     lines.push('ติดอะไรอยู่:');
     for (const b of sum.blockers) lines.push(`- ${b.name}: ${b.text}`);
-  } else lines.push('ไม่มีใครติดอะไร');
+  } else lines.push('ไม่มีปัญหาที่บันทึกไว้');
   return lines.join('\n');
 }
 

@@ -26,14 +26,19 @@ it('requires an explicit single-house, single-room bot route', () => {
 });
 
 it('sends long summaries as safe plain text in order and threads continuation messages', async () => {
-  const request = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => receipt());
+  const request = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+    // Exercise workerd's RequestInit validation even though Slack itself is offline.
+    const outbound = new Request(url, init);
+    expect(outbound.redirect).toBe('manual');
+    return receipt();
+  });
   const text = `${'ก'.repeat(2799)}🦊 <!channel> <@U123>\n${'งานของทีม\n'.repeat(3300)}`;
   expect(await postStandup(route, text)).toBe(true);
   expect(request).toHaveBeenCalledTimes(2);
   const all: string[] = [];
   for (const [index, [url, opts]] of request.mock.calls.entries()) {
     expect(url).toBe('https://slack.com/api/chat.postMessage');
-    expect(opts?.redirect).toBe('error');
+    expect(opts?.redirect).toBe('manual');
     expect(new Headers(opts?.headers).get('Authorization')).toBe(`Bearer ${route.token}`);
     const body = JSON.parse(String(opts?.body));
     expect(body.thread_ts).toBe(index ? '100.123' : undefined);
@@ -48,6 +53,24 @@ it('sends long summaries as safe plain text in order and threads continuation me
     }
   }
   expect(all.join('')).toBe(text);
+});
+
+it('rejects redirects without forwarding the bot token and logs only safe failure categories', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const request = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(Response.redirect('https://other.invalid/', 307))
+    .mockResolvedValueOnce(Response.json({ ok: false, error: 'missing_scope' }))
+    .mockResolvedValueOnce(Response.json({ ok: false, error: route.token }))
+    .mockRejectedValueOnce(new Error(route.token));
+  for (const code of ['http', 'missing_scope', 'rejected', 'transport']) {
+    expect(await postStandup(route, 'private report')).toBe(false);
+    expect(JSON.parse(log.mock.calls.at(-1)![0])).toMatchObject({ msg: 'standup_slack_failed', code });
+  }
+  expect(request).toHaveBeenCalledTimes(4);
+  const logged = JSON.stringify(log.mock.calls);
+  for (const value of [route.token, route.channel, 'private report', 'other.invalid'])
+    expect(logged).not.toContain(value);
 });
 
 it('retries only a short explicit rate limit and checks Slack acknowledgements', async () => {
