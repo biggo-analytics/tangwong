@@ -38,6 +38,8 @@ const BOTS: [BotStyle, string][] = [
   ['hard', 'เซียน'],
 ];
 /** What a burrow is drawn with when only its stage is known (others never learn the real count). */
+/** The banner row above the scene, in screen pixels. */
+const BANNER_H = 40;
 const STAGE_SAMPLE = [0, 2, 8, 20, 30];
 const sum = (c: StumpsCounts | undefined | null) => (c ? c.reduce((a, b) => a + b, 0) : 0);
 
@@ -53,20 +55,6 @@ function drawLeaf(g: CanvasRenderingContext2D, x: number, y: number) {
   px(0, 3, 5, '#5fae45');
   px(1, 4, 3, '#2e5a24');
   px(0, 5, 2, '#2e5a24');
-}
-
-/** The little fruit and its number for each kind (zeros dimmed). */
-function Counts({ c, label }: { c: StumpsCounts; label?: string }) {
-  return (
-    <fieldset class="stp-counts" aria-label={label}>
-      {c.map((n, k) => (
-        <span key={KIND_NAMES[k]} class={n ? 'stp-c' : 'stp-c zero'} title={KIND_NAMES[k]}>
-          <Sprite src={fruitCanvas(k)} scale={1} />
-          {n}
-        </span>
-      ))}
-    </fieldset>
-  );
 }
 
 export function StumpsTable(props: GameTableProps) {
@@ -141,15 +129,12 @@ export function StumpsTable(props: GameTableProps) {
   useEffect(() => {
     const el = wrap.current;
     if (!el) return;
-    const fit = () => setScale(sceneScale(el.clientWidth, layout.h, window.innerHeight * 0.6));
+    // the largest scale that fits the room the game panel really has (less the banner row above the scene)
+    const fit = () => setScale(sceneScale(el.clientWidth, el.clientHeight - BANNER_H, layout.h));
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
-    window.addEventListener('resize', fit);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener('resize', fit);
-    };
+    return () => ro.disconnect();
   }, [layout.h]);
   useEffect(() => {
     const c = cv.current;
@@ -180,43 +165,8 @@ export function StumpsTable(props: GameTableProps) {
       else
         g.drawImage(sprite(pid, lzReady(pid) ? sl.dir : 'down', 0, lzReady(pid)), sl.x, sl.y + (lzReady(pid) ? 0 : 4));
       if (playing && view.chosen[seat] && !reveal) drawLeaf(g, sl.x + 5, sl.y - 9);
-      if (isMe && canPick) {
-        g.fillStyle = '#ffe08a';
-        g.fillRect(sl.x + 5, sl.y - 12, 7, 3);
-      }
     });
-    if (mine) {
-      g.strokeStyle = '#ffe08a';
-      g.lineWidth = 1;
-      const ring = (x: number, y: number, rx: number, ry: number) => {
-        g.beginPath();
-        g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-        g.stroke();
-      };
-      if (mine.k === 'stump' && layout.stumps[mine.n]) {
-        const [x, y] = layout.stumps[mine.n]!;
-        ring(x, y - 6, 20, 14);
-      } else if (mine.k === 'steal') {
-        const sl = layout.slots[order.indexOf(mine.n)];
-        if (sl) ring(sl.x + 8, sl.y + 14, 13, 18);
-      } else if (mine.k === 'store' && layout.slots[0]) ring(layout.slots[0].bx, layout.slots[0].by - 6, 16, 12);
-    }
   }, [view, scale, reveal]);
-
-  const tap = (e: MouseEvent) => {
-    const c = cv.current;
-    if (!c || !canPick) return;
-    const r = c.getBoundingClientRect();
-    const x = ((e.clientX - r.left) / r.width) * SCENE_W;
-    const y = ((e.clientY - r.top) / r.height) * layout.h;
-    const near = layout.stumps.findIndex(([sx, sy]) => Math.abs(x - sx) < 20 && y > sy - 20 && y < sy + 4);
-    if (near >= 0) return choose('stump', near);
-    const k = layout.slots.findIndex(
-      (sl, i) => i < n && Math.abs(x - (sl.x + 8)) < 14 && Math.abs(y - (sl.y + 14)) < 20,
-    );
-    if (k === 0) return choose('store');
-    if (k > 0) return choose('steal', order[k]!);
-  };
 
   // tokens and flights of the round that just opened
   const slotOf = (seat: number) => order.indexOf(seat);
@@ -237,10 +187,10 @@ export function StumpsTable(props: GameTableProps) {
           <div
             class="stp-ringbox"
             style={{
-              left: `${(sl.x - 1) * scale}px`,
-              top: `${(sl.y - 1) * scale}px`,
-              width: `${18 * scale}px`,
-              height: `${34 * scale}px`,
+              left: `${(sl.x + 8 - 19) * scale}px`,
+              top: `${(sl.y + 16 - 19) * scale}px`,
+              width: `${38 * scale}px`,
+              height: `${38 * scale}px`,
             }}
           >
             <TurnRing deadline={view.deadline} label="เวลาเลือก" />
@@ -269,6 +219,95 @@ export function StumpsTable(props: GameTableProps) {
       </div>
     );
   });
+  // the things I can pick are buttons over the scene: a stump, another person (or their basket), my own burrow
+  const target = (key: string, label: string, on: boolean, box: [number, number, number, number], run: () => void) => (
+    <button
+      type="button"
+      key={key}
+      class={`stp-target${on ? ' on' : ''}`}
+      aria-label={label}
+      aria-pressed={on}
+      onClick={run}
+      style={{ left: `${box[0]}px`, top: `${box[1]}px`, width: `${box[2]}px`, height: `${box[3]}px` }}
+    />
+  );
+  const targets: ComponentChildren[] = [];
+  if (canPick && view) {
+    view.stumps.forEach((st, i) => {
+      const at0 = layout.stumps[i];
+      if (at0)
+        targets.push(
+          target(
+            `s${i}`,
+            `ตอ ${i + 1} (${sum(st)})`,
+            picked('stump', i),
+            [(at0[0] - 22) * scale, (at0[1] - 26) * scale, 44 * scale, 32 * scale],
+            () => choose('stump', i),
+          ),
+        );
+    });
+    order.forEach((seat, k) => {
+      const sl = layout.slots[k];
+      if (!sl) return;
+      if (seat === you)
+        targets.push(
+          target(
+            'store',
+            'เก็บเข้าโพรง',
+            picked('store'),
+            [(sl.bx - 15) * scale, (sl.by - 20) * scale, 30 * scale, 24 * scale],
+            () => choose('store'),
+          ),
+        );
+      else
+        targets.push(
+          target(
+            `t${seat}`,
+            `ขโมยจาก ${name(seat)}`,
+            picked('steal', seat),
+            [Math.max(0, Math.min(boxW - 46, (sl.x + 8) * scale - 23)), (sl.y - 2) * scale, 46, 38 * scale + 34],
+            () => choose('steal', seat),
+          ),
+        );
+    });
+  }
+  const labels =
+    view?.phase !== 'waiting' && view
+      ? view.stumps.map((st, i) => {
+          const at0 = layout.stumps[i];
+          return at0 ? (
+            <span
+              key={`c${i}`}
+              class="stp-cnt"
+              style={{ left: `${(at0[0] + 12) * scale}px`, top: `${(at0[1] - 20) * scale}px` }}
+            >
+              {sum(st)}
+            </span>
+          ) : null;
+        })
+      : null;
+  const stash =
+    view?.mine && layout.slots[0] ? (
+      <div
+        class="stp-strip stp-stash"
+        role="img"
+        aria-label="คลังโพรงของฉัน (เห็นเฉพาะฉัน)"
+        style={{
+          left: `${Math.max(0, layout.slots[0].bx * scale - 23)}px`,
+          top: `${(layout.slots[0].by + 3) * scale}px`,
+        }}
+      >
+        <small>โพรงฉัน</small>
+        <span class="stp-grid">
+          {view.mine.map((n, k) => (
+            <span key={KIND_NAMES[k]} class={n ? 'stp-c' : 'stp-c zero'} title={KIND_NAMES[k]}>
+              <Sprite src={fruitCanvas(k)} scale={1} />
+              {n}
+            </span>
+          ))}
+        </span>
+      </div>
+    ) : null;
   let overlay: ComponentChildren = null;
   if (reveal && view?.last && view.last.turn === reveal.turn) {
     const last = view.last;
@@ -326,16 +365,23 @@ export function StumpsTable(props: GameTableProps) {
     for (const s of last.stored) logLines.push(`${name(s)} เก็บเข้าโพรง`);
   }
 
-  let status = 'กำลังต่อโต๊ะ…';
+  // the banner over the scene: the round and its timer, with a hint under it
+  let head = 'กำลังต่อโต๊ะ…';
+  let hint = '';
   if (view) {
-    if (over) status = view.winners.includes(you ?? -1) ? 'คุณชนะ!' : `จบเกม ผู้ชนะ ${view.winners.map(name).join(', ')}`;
-    else if (playing)
-      status = mineRest
+    if (over) head = view.winners.includes(you ?? -1) ? 'คุณชนะ!' : `จบเกม ผู้ชนะ ${view.winners.map(name).join(', ')}`;
+    else if (playing) {
+      head = `รอบที่ ${view.turn}${left !== null ? ` · ${left} วิ` : ''}${view.lastTurn ? ' · รอบสุดท้าย' : ''}`;
+      hint = mineRest
         ? 'รอบนี้คุณพัก (เพิ่งเก็บเข้าโพรง)'
-        : mine
-          ? 'เลือกแล้ว รอคนอื่น (เปลี่ยนใจได้จนกว่าจะเปิด)'
-          : `รอบที่ ${view.turn}: เลือกตอ คนที่จะขโมย หรือโพรงของคุณ`;
-    else status = n >= STUMPS_MIN_PLAYERS ? 'พร้อมแล้ว กดเริ่มได้เลย' : `ต้องมีอย่างน้อย ${STUMPS_MIN_PLAYERS} คน`;
+        : canPick
+          ? mine
+            ? 'เลือกแล้ว เปลี่ยนใจได้จนกว่าจะเปิด'
+            : 'แตะตอ / ตะกร้าคนอื่น / โพรงของคุณ'
+          : 'รอเพื่อนเลือก';
+    } else {
+      head = n >= STUMPS_MIN_PLAYERS ? 'พร้อมแล้ว กดเริ่มได้เลย' : `ต้องมีอย่างน้อย ${STUMPS_MIN_PLAYERS} คน`;
+    }
   }
 
   return (
@@ -352,152 +398,117 @@ export function StumpsTable(props: GameTableProps) {
         openRules={props.openRules}
       />
       <div class="stp-stage" ref={wrap}>
-        <div class="stp-board">
+        <div class="stp-board" style={{ width: `${SCENE_W * scale}px` }}>
+          <p class="stp-banner" aria-live="polite" style={{ height: `${BANNER_H}px` }}>
+            <b>{head}</b>
+            {hint && <small>{hint}</small>}
+          </p>
           <canvas
             ref={cv}
             width={SCENE_W}
             height={layout.h}
             class="stp-scene"
             style={{ width: `${SCENE_W * scale}px`, height: `${layout.h * scale}px` }}
-            onClick={tap}
             role="img"
             aria-label="ฉากตอไม้กลางป่า"
           />
-          {seatBox}
-          {overlay}
-        </div>
-        {view?.lastTurn && playing && <p class="stp-last">รอบสุดท้าย</p>}
-      </div>
-      <p class="bk-status stp-status" aria-live="polite">
-        {status}
-        {playing && left !== null && <span class="bk-left">{left} วิ</span>}
-      </p>
-
-      {view?.mine && (
-        <p class="stp-stash">
-          <b>คลังโพรงของฉัน (เห็นเฉพาะฉัน)</b>
-          <Counts c={view.mine} label="โพรงของฉัน" />
-        </p>
-      )}
-
-      {canPick && view && (
-        <fieldset class="stp-choices" aria-label="เลือกของรอบนี้">
-          {view.stumps.map((st, i) => (
-            <button
-              type="button"
-              key={i}
-              class="btn sm"
-              aria-pressed={picked('stump', i)}
-              onClick={() => choose('stump', i)}
-            >
-              ตอ {i + 1} ({sum(st)})
-            </button>
-          ))}
-          {players
-            .filter((p) => p !== you)
-            .map((p) => (
-              <button
-                type="button"
-                key={p}
-                class="btn sm"
-                aria-pressed={picked('steal', p)}
-                onClick={() => choose('steal', p)}
-              >
-                ขโมยจาก {name(p)}
-              </button>
-            ))}
-          <button type="button" class="btn sm" aria-pressed={picked('store')} onClick={() => choose('store')}>
-            เก็บเข้าโพรง
-          </button>
-        </fieldset>
-      )}
-
-      {logLines.length > 0 && (
-        <details class="stp-log" open key={lastTurn}>
-          <summary>ผลรอบที่ {last?.turn}</summary>
-          <ul>
-            {logLines.map((l) => (
-              <li key={l}>{l}</li>
-            ))}
-          </ul>
-        </details>
-      )}
-
-      {over && view?.scores && !closed && (
-        <div class="d-result stp-result" role="status" aria-label="ผลเกม">
-          <h3>{view.winners.includes(you ?? -1) ? 'คุณชนะ!' : `จบเกม ผู้ชนะ ${view.winners.map(name).join(', ')}`}</h3>
-          <table>
-            <thead>
-              <tr>
-                <th>ผู้เล่น</th>
-                <th>แต้ม</th>
-                <th>ชุดครบ</th>
-              </tr>
-            </thead>
-            <tbody>
-              {players.map((p) => (
-                <tr key={p} class={view.winners.includes(p) ? 'win' : ''}>
-                  <td>{name(p)}</td>
-                  <td>{view.scores?.[p]?.points}</td>
-                  <td>{view.scores?.[p]?.sets}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div class="stp-result-acts">
-            {you !== null && (
-              <button type="button" class="btn primary" onClick={() => send({ t: 'start' })}>
-                <Icon name="play" />
-                เล่นอีกรอบ
-              </button>
-            )}
-            <button type="button" class="btn" onClick={() => setClosed(true)}>
-              ปิด
-            </button>
+          <div class="stp-over" style={{ top: `${BANNER_H}px` }}>
+            {labels}
+            {seatBox}
+            {stash}
+            {targets}
+            {overlay}
           </div>
         </div>
-      )}
+      </div>
+      <div class="stp-under">
+        {logLines.length > 0 && (
+          <details class="stp-log" open key={lastTurn}>
+            <summary>ผลรอบที่ {last?.turn}</summary>
+            <ul>
+              {logLines.map((l) => (
+                <li key={l}>{l}</li>
+              ))}
+            </ul>
+          </details>
+        )}
 
-      <footer class="t-actions bk-foot">
-        {view && !playing && !props.spectate && (
-          <div class="bk-acts2">
-            {you === null ? (
-              <button
-                type="button"
-                class="btn primary"
-                disabled={freeSeat < 0}
-                onClick={() => send({ t: 'sit', seat: freeSeat })}
-              >
-                นั่งเล่น
+        {over && view?.scores && !closed && (
+          <div class="d-result stp-result" role="status" aria-label="ผลเกม">
+            <h3>{view.winners.includes(you ?? -1) ? 'คุณชนะ!' : `จบเกม ผู้ชนะ ${view.winners.map(name).join(', ')}`}</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>ผู้เล่น</th>
+                  <th>แต้ม</th>
+                  <th>ชุดครบ</th>
+                </tr>
+              </thead>
+              <tbody>
+                {players.map((p) => (
+                  <tr key={p} class={view.winners.includes(p) ? 'win' : ''}>
+                    <td>{name(p)}</td>
+                    <td>{view.scores?.[p]?.points}</td>
+                    <td>{view.scores?.[p]?.sets}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div class="stp-result-acts">
+              {you !== null && (
+                <button type="button" class="btn primary" onClick={() => send({ t: 'start' })}>
+                  <Icon name="play" />
+                  เล่นอีกรอบ
+                </button>
+              )}
+              <button type="button" class="btn" onClick={() => setClosed(true)}>
+                ปิด
               </button>
-            ) : (
-              <>
-                {freeSeat >= 0 &&
-                  bots &&
-                  BOTS.map(([style, label]) => (
-                    <button
-                      type="button"
-                      class="btn sm"
-                      key={style}
-                      onClick={() => send({ t: 'addBot', seat: freeSeat, style })}
-                    >
-                      เติมบอท{label}
-                    </button>
-                  ))}
+            </div>
+          </div>
+        )}
+
+        <footer class="t-actions bk-foot">
+          {view && !playing && !props.spectate && (
+            <div class="bk-acts2">
+              {you === null ? (
                 <button
                   type="button"
                   class="btn primary"
-                  disabled={n < STUMPS_MIN_PLAYERS}
-                  onClick={() => send({ t: 'start' })}
+                  disabled={freeSeat < 0}
+                  onClick={() => send({ t: 'sit', seat: freeSeat })}
                 >
-                  <Icon name="play" />
-                  {over ? 'เล่นอีกรอบ' : 'เริ่มเล่น'}
+                  นั่งเล่น
                 </button>
-              </>
-            )}
-          </div>
-        )}
-      </footer>
+              ) : (
+                <>
+                  {freeSeat >= 0 &&
+                    bots &&
+                    BOTS.map(([style, label]) => (
+                      <button
+                        type="button"
+                        class="btn sm"
+                        key={style}
+                        onClick={() => send({ t: 'addBot', seat: freeSeat, style })}
+                      >
+                        เติมบอท{label}
+                      </button>
+                    ))}
+                  <button
+                    type="button"
+                    class="btn primary"
+                    disabled={n < STUMPS_MIN_PLAYERS}
+                    onClick={() => send({ t: 'start' })}
+                  >
+                    <Icon name="play" />
+                    {over ? 'เล่นอีกรอบ' : 'เริ่มเล่น'}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+        </footer>
+      </div>
     </section>
   );
 }

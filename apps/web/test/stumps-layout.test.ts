@@ -2,21 +2,13 @@ import { expect, it } from 'vitest';
 import { LAYOUTS, SCENE_W, sceneScale } from '../src/games/stumps/layout';
 import { stumpsLines, stumpsSummary } from '../src/games/stumps/rules';
 
-it('stumps: the scene scales by whole numbers from 360 px and fits the width below that', () => {
-  expect(sceneScale(380)).toBe(2);
-  expect(sceneScale(540)).toBe(3);
-  expect(sceneScale(720)).toBe(4);
-  expect(sceneScale(1400)).toBe(4);
-  expect(sceneScale(270)).toBeCloseTo(1.5);
-  expect(sceneScale(SCENE_W * 2 - 1)).toBeLessThan(2);
-});
-
-it('stumps: the scene never grows taller than the share of the screen it is given', () => {
-  // a phone 380 x 700 gives it 420 px: 264 px tall scene fits at 1.5x, not 2x, so the bottom seat stays on screen
-  expect(sceneScale(380, 264, 420)).toBe(1.5);
-  expect(sceneScale(380, 248, 420)).toBe(1.5);
-  expect(sceneScale(1280, 264, 4000)).toBe(4);
-  expect(sceneScale(380, 264, 200)).toBeCloseTo(200 / 264);
+it('stumps: the scene takes the largest whole or half step that fits the room it has', () => {
+  expect(sceneScale(380, 600, 262)).toBe(2); // a phone: the width decides
+  expect(sceneScale(1000, 800, 262)).toBe(3); // the height decides
+  expect(sceneScale(1400, 1200, 262)).toBe(4.5);
+  expect(sceneScale(2400, 2400, 262)).toBe(6);
+  expect(sceneScale(300, 500, 262)).toBe(1.5); // floored to a half step
+  expect(sceneScale(150, 500, 262)).toBeCloseTo(150 / 180); // under 1x it just fits
 });
 
 it('stumps: every table size has a seat for each player, one stump fewer than players, all inside the scene', () => {
