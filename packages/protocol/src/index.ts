@@ -896,6 +896,7 @@ export const SpaceClientSchema = v.variant('t', [
   v.object({ v: V, ...MT, t: v.literal('mt.chat'), text: shortText(CHAT_TEXT_MAX) }),
   /** Ask for the meeting chat: the newest page, or (with `before`) the page of older messages before that message id. */
   v.object({ v: V, ...MT, t: v.literal('mt.chat.sync'), before: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)) }),
+  v.object({ v: V, ...MT, t: v.literal('mt.transcript.sync'), before: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)) }),
   /** Lock the meeting room (someone inside) or open it (someone inside, or staff from anywhere). */
   v.object({ v: V, ...MT, t: v.literal('mt.lock'), on: v.boolean() }),
   /** Knock on the locked meeting room: everyone inside hears it. */
@@ -1283,6 +1284,8 @@ export type SpaceServerMsg =
   | {
       v: 1;
       t: 'welcome';
+      /** A tagged deployment with private speech inference. Older clients ignore it. */
+      speech?: true;
       social?: SocialView;
       life?: LifeView;
       office?: OfficeView;
@@ -1516,6 +1519,8 @@ export type SpaceServerMsg =
   | { v: 1; t: 'mt.strokes'; strokes: Stroke[]; zone?: string }
   | { v: 1; t: 'mt.chat'; msg: MeetChat; zone?: string }
   /** A page of the meeting chat, oldest first. `more`: older ones exist; `older`: this page goes before what you have. */
+  | { v: 1; t: 'mt.transcript'; msgs: MeetChat[]; more?: boolean; older?: boolean; zone?: string }
+  | { v: 1; t: 'mt.speech'; msg: MeetChat; zone?: string }
   | { v: 1; t: 'mt.chats'; msgs: MeetChat[]; more?: boolean; older?: boolean; zone?: string }
   /** Someone knocks on the locked meeting room (sent to the people inside). `zone` names a built meeting room. */
   | { v: 1; t: 'mt.knock'; from: number; name: string; zone?: string }
