@@ -261,6 +261,7 @@ import {
 } from './house-audit';
 import { directory, tableStub, wipeHouseParts } from './house-wipe';
 import { lineBotEnabled, linePush, whenText } from './line';
+import { type ClipHeader, SPEECH_TTL, speechAvailable, transcribeClip } from './meeting-speech';
 import { type Counters, HISTORY_DAYS, monitoring, thaiDay } from './metrics';
 import {
   type BatchRow,
@@ -312,6 +313,7 @@ import { dailyItems, eraseWork, expireWork, releaseWork, runWork, workDeadline }
 import { DOWN, searchEnabled, searchVideos } from './youtube';
 
 interface Peer extends PeerInfo, SocketCounters {
+  speechMutedAt?: number;
   sfu?: SfuState;
   moveBatch?: boolean;
   /** The talk group this socket joined (kept here so a woken house can rebuild its groups). */
@@ -1018,6 +1020,7 @@ export class SpaceDO extends DurableObject<Env> {
       for (const t of ['follows', 'thread_read', 'activity']) this.sql.exec(`DELETE FROM ${t} WHERE uid = ?`, uid);
       this.sql.exec('DELETE FROM activity WHERE actor = ?', uid);
       this.sql.exec('DELETE FROM meet_chat WHERE uid = ?', uid);
+      this.sql.exec('DELETE FROM meeting_speech WHERE uid = ?', uid);
       // their browsers, and notification previews of what they wrote that are still waiting
       this.forgetPush(uid, true);
       // private messages: both directions, since the other person's half only makes sense beside theirs
@@ -2631,6 +2634,7 @@ export class SpaceDO extends DurableObject<Env> {
       // what a meeting room kept goes with it
       const zone = roomZone(id);
       this.sql.exec('DELETE FROM meet_chat WHERE room = ?', zone);
+      this.sql.exec('DELETE FROM meeting_speech WHERE room = ?', zone);
       this.sql.exec('DELETE FROM meet_strokes WHERE room = ?', zone);
       this.setKv(this.meetKey('meet', zone), null);
       this.setKv(this.meetKey('meetpass', zone), null);
@@ -4343,6 +4347,8 @@ export class SpaceDO extends DurableObject<Env> {
     const times: number[] = [];
     const socialWake = this.kv('activities:next');
     if (socialWake) times.push(Math.max(now + 1, Number(socialWake)));
+    const speechAt = this.sql.exec<{ at: number | null }>('SELECT MIN(at) AS at FROM meeting_speech').one().at;
+    if (speechAt !== null) times.push(Math.max(now + 1, speechAt + SPEECH_TTL));
     const expiry = auditDeadline(this.sql);
     if (expiry !== null) times.push(expiry);
     const work = this.nextWorkWake();
@@ -4716,6 +4722,7 @@ export class SpaceDO extends DurableObject<Env> {
 
   override async alarm(): Promise<void> {
     const now = Date.now();
+    this.sql.exec('DELETE FROM meeting_speech WHERE at <= ?', now - SPEECH_TTL);
     expireAudit(this.sql, now);
     this.expireWorkDue(now);
     const wake = this.kv('activities:next');
@@ -5152,6 +5159,53 @@ export class SpaceDO extends DurableObject<Env> {
     for (const { ws, p } of this.peers()) if (p.zone === zone && p.sid !== exceptSid) this.sendRaw(ws, text);
   }
 
+  /** Speech is never part of a house-wide view. Validate the live tab before inference and again before storing. */
+  private readonly speechBusy = new Set<string>();
+  private readonly speechBudget = new WeakMap<WebSocket, { since: number; clips: number; bytes: number }>();
+  async meetingSpeech(uid: string, header: ClipHeader, payload: ArrayBuffer | string): Promise<number> {
+    if (!speechAvailable(this.env)) return 503;
+    const { sid, room, clip, age } = header;
+    const now = Date.now();
+    const at = now - age;
+    const speaker = () =>
+      this.peers().find(({ p }) => p.sid === sid && p.uid === uid && p.zone === room && !p.pair && !p.grp && !p.call);
+    const tab = speaker();
+    if (!tab || !this.isMeetZone(room)) return 403;
+    const { p, ws } = tab;
+    // Permit a final, already captured utterance to flush on mute.
+    if (!p.mic && (!p.speechMutedAt || now - p.speechMutedAt > 10000 || at > p.speechMutedAt + 500)) return 403;
+    const bucket = this.speechBudget.get(ws);
+    const budget = bucket && now - bucket.since < 60000 ? bucket : { since: now, clips: 0, bytes: 0 };
+    this.speechBudget.set(ws, budget);
+    budget.bytes += typeof payload === 'string' ? 0 : payload.byteLength;
+    if (++budget.clips > 120 || budget.bytes > 32000 * 80 || this.speechBusy.has(uid)) return 429;
+    if (this.sql.exec('SELECT 1 FROM meeting_speech WHERE uid=? AND clip=?', uid, clip).toArray().length) return 200;
+    this.speechBusy.add(uid);
+    try {
+      const words = typeof payload === 'string' ? payload : await transcribeClip(this.env.SPEECH, payload);
+      if (words === null) return 503;
+      const text = words.trim();
+      if (!text) return 200;
+      if (speaker()?.ws !== ws || !this.isMeetZone(room)) return 403;
+      const msg = this.sql
+        .exec<Plain<MeetChat>>(
+          'INSERT INTO meeting_speech(room,uid,name,text,at,clip) VALUES(?,?,?,?,?,?) RETURNING id,uid,name,text,at',
+          room,
+          uid,
+          p.name,
+          text.slice(0, 500),
+          at,
+          clip,
+        )
+        .one();
+      this.toRoom({ v: 1, t: 'mt.speech', msg }, undefined, room);
+      this.scheduleAlarm();
+      return 200;
+    } finally {
+      this.speechBusy.delete(uid);
+    }
+  }
+
   private meetMessage(ws: WebSocket, me: Peer, m: MeetMsg) {
     const fail = (code: string) => this.send(ws, { v: 1, t: 'error', code: `mt_${code}` });
     const zone = m.room ?? MEET_ZONE;
@@ -5174,6 +5228,30 @@ export class SpaceDO extends DurableObject<Env> {
       case 'mt.wb.sync':
         if (!inRoom) return fail('not_in_room');
         return this.send(ws, this.zoned({ v: 1, t: 'mt.strokes', strokes: this.meetStrokes(zone) }, zone));
+      case 'mt.transcript.sync': {
+        if (!inRoom) return fail('not_in_room');
+        const rows = this.sql
+          .exec<Plain<MeetChat>>(
+            'SELECT id, uid, name, text, at FROM meeting_speech WHERE room=? AND id<? AND at>? ORDER BY id DESC LIMIT 101',
+            zone,
+            m.before ?? Number.MAX_SAFE_INTEGER,
+            Date.now() - SPEECH_TTL,
+          )
+          .toArray();
+        return this.send(
+          ws,
+          this.zoned(
+            {
+              v: 1,
+              t: 'mt.transcript',
+              msgs: rows.slice(0, 100).reverse(),
+              more: rows.length > 100,
+              older: !!m.before,
+            },
+            zone,
+          ),
+        );
+      }
       case 'mt.chat.sync':
         if (!inRoom) return fail('not_in_room');
         return this.send(
@@ -5453,6 +5531,7 @@ export class SpaceDO extends DurableObject<Env> {
     this.send(server, {
       v: 1,
       t: 'welcome',
+      ...(speechAvailable(this.env) ? { speech: true as const } : {}),
       ...(monitoring(this.env) ? { quality: true as const, net: true as const } : {}),
       ...(peer.bin ? { bin: true as const } : {}),
       sid,
@@ -7426,6 +7505,8 @@ export class SpaceDO extends DurableObject<Env> {
             this.send(ws, { v: 1, t: 'office.view', view: viewOffice(office, me.uid, now, st.zone) });
         }
         const routingChanged = me.call !== st.call || me.zone !== st.zone || me.pair !== st.pair;
+        if (routingChanged || st.mic) delete me.speechMutedAt;
+        else if (me.mic) me.speechMutedAt = now;
         Object.assign(me, st, { lock: st.lock && PRIVATE_ZONES.has(st.zone) });
         me.base = st.status;
         // at a desk: the chair is taken once the character shows seated, and standing up (or walking off) frees it

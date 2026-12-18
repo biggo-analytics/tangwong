@@ -16,6 +16,8 @@ export const fail = (status: 400 | 401 | 403 | 404 | 409 | 429 | 500 | 503, code
 
 export const LINE_HOOK = '/api/line/webhook';
 const UPLOAD_PATH = /^\/api\/houses\/[a-z0-9]{10}\/files$/;
+const SPEECH_PATH = /^\/api\/houses\/[a-z0-9]{10}\/meeting-speech$/;
+const speechBody = bodyLimit({ maxSize: 320000, onError: (c) => c.json({ error: 'body_too_large' }, 413) });
 const FAKE_PUSH_PATH = /^\/api\/e2e\/push\/[A-Za-z0-9_-]{1,64}$/;
 export const isUpload = (c: Context<App>) => c.req.method === 'POST' && UPLOAD_PATH.test(c.req.path);
 export const isFakePush = (c: Context<App>) => c.env.E2E_FAKE_PUSH === '1' && FAKE_PUSH_PATH.test(c.req.path);
@@ -136,9 +138,14 @@ export function installHttp(app: Hono<App>) {
       if (!accepted) throw fail(403, 'bad_origin');
     }
     const upload = isUpload(c);
+    const speech = c.req.method === 'POST' && SPEECH_PATH.test(c.req.path);
     if (write && !isFakePush(c)) {
       const type = c.req.header('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase();
-      if (upload ? type !== 'application/octet-stream' : type !== 'application/json')
+      if (
+        upload
+          ? type !== 'application/octet-stream'
+          : type !== 'application/json' && !(speech && type === 'application/octet-stream')
+      )
         throw fail(400, upload ? 'binary_required' : 'json_required');
     }
     c.set('receivedAt', Date.now());
@@ -150,7 +157,15 @@ export function installHttp(app: Hono<App>) {
       if (!credentials) throw fail(401, 'no_session');
       await limit(c, 'file');
     }
-    const checkSize = upload ? fileBody : c.req.path === LINE_HOOK ? hookBody : smallBody;
+    if (speech && !credentials) throw fail(401, 'no_session');
+    const checkSize =
+      speech && c.req.header('Content-Type') === 'application/octet-stream'
+        ? speechBody
+        : upload
+          ? fileBody
+          : c.req.path === LINE_HOOK
+            ? hookBody
+            : smallBody;
     return checkSize(c, next);
   });
 }
