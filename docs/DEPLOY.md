@@ -78,6 +78,19 @@
 - ถ้า zone มีกฎ rate limiting ของ WAF ให้ยกเว้น hostname นี้ เพราะการเปิดหน้าเว็บหนึ่งครั้งส่งคำขอจำนวนมาก และกฎอาจตอบ HTTP 429 ทั้งนี้ Worker จำกัดความถี่ของคำขอที่เขียนข้อมูลต่อผู้ใช้อยู่แล้วผ่าน binding `LIMITER`
 - `ALLOWED_ORIGINS` ใช้เฉพาะเมื่อมี front end ที่อยู่คนละ origin กับ Worker เท่านั้น origin ของ Worker เองผ่านเสมอ
 
+### ส่งต่อลิงก์ตั้งวงจาก .com ไป .dev
+
+ตั้งค่าการส่งต่อไว้ใน Cloudflare ที่ zone `biggo-analytics.com` แยกจาก Wrangler เพื่อป้องกันรายการ DNS ซ้ำซ้อน อย่าเพิ่มชื่อโฮสต์ `.com` นี้ใน Custom Domains ของ Worker
+
+- DNS มี A record ชื่อ `tangwong` ชี้ไปที่ `192.0.2.1` และเปิด **Proxied**
+- กฎ Single Redirect ชื่อ **TangWong .com to .dev** ใช้เงื่อนไข `(http.host eq "tangwong.biggo-analytics.com")` กำหนดปลายทางแบบ Dynamic เป็น `concat("https://tangwong.biggo-analytics.dev", http.request.uri.path)` ใช้ HTTP 301 และเปิด **Preserve query string**
+
+```bash
+curl -sSI 'https://tangwong.biggo-analytics.com/h/abcdefghij?invite=check%2B1'
+```
+
+ควรได้ HTTP 301 พร้อม `Location: https://tangwong.biggo-analytics.dev/h/abcdefghij?invite=check%2B1` หากต้องการยกเลิก ให้ลบเฉพาะ A record นี้และปิดกฎข้างต้น โดยคงการตั้งค่า `.dev` ไว้ตามเดิม
+
 ### เสียงและวิดีโอผ่านเครือข่ายที่เข้มงวด (TURN)
 
 ถ้าไม่ตั้ง การเชื่อมต่อใช้ STUN ของ Cloudflare อย่างเดียว ผู้ใช้บางคนที่อยู่หลัง NAT หรือเครือข่ายองค์กรอาจต่อเสียงไม่ได้

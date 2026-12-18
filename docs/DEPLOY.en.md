@@ -99,6 +99,23 @@ without showing it.
   answer HTTP 429. The Worker already limits write requests per person with the `LIMITER` binding.
 - `ALLOWED_ORIGINS` is only for a front end served from another origin. The Worker's own origin is always allowed.
 
+### Forward TangWong's .com links to .dev
+
+Cloudflare handles this redirect in the `biggo-analytics.com` zone, independently of Wrangler.
+Keep the `.com` hostname out of the Worker's Custom Domains to avoid a DNS conflict.
+
+- DNS has a **Proxied** A record for `tangwong` pointing to `192.0.2.1`.
+- The Single Redirect **TangWong .com to .dev** matches `(http.host eq "tangwong.biggo-analytics.com")`.
+  Its dynamic target is `concat("https://tangwong.biggo-analytics.dev", http.request.uri.path)` with
+  HTTP 301 and **Preserve query string** enabled.
+
+```bash
+curl -sSI 'https://tangwong.biggo-analytics.com/h/abcdefghij?invite=check%2B1'
+```
+
+Expect HTTP 301 with `Location: https://tangwong.biggo-analytics.dev/h/abcdefghij?invite=check%2B1`.
+To undo the alias, remove only this A record and disable this redirect rule. Leave `.dev` unchanged.
+
 ### Voice and video on strict networks (TURN)
 
 Without it, connections use Cloudflare's STUN server only. Some people behind strict NATs or company networks may then
