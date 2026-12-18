@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 /*
  * The service worker's Web Push handlers (ADR 0019), run against a stand-in `self`: what a push shows, and where
@@ -76,10 +76,66 @@ function worker(tabs: string[] = []) {
   };
 }
 
+it('only navigates unresponsive legacy app windows on the first upgrade, never first installs or API pages', async () => {
+  vi.useFakeTimers();
+  try {
+    const navigate = vi.fn().mockResolvedValue(null);
+    const acknowledge = vi.fn((_ping: string, [port]: MessagePort[]) => port?.postMessage(true));
+    const old = { url: `${ORIGIN}/h/abcdefghij?view=day#room`, frameType: 'top-level', postMessage: vi.fn(), navigate };
+    const clients = {
+      claim: vi.fn(),
+      matchAll: async () => [
+        old,
+        { ...old, url: `${ORIGIN}/`, postMessage: acknowledge },
+        { ...old, url: `${ORIGIN}/api/me` },
+        { ...old, url: 'https://other.example/' },
+        { ...old, frameType: 'nested' },
+      ],
+    };
+    const keys = ['unrelated', 'tangwong-__BUILD_VERSION__'];
+    const cache = { keys: async () => keys, delete: vi.fn() };
+    let activate!: Handler;
+    const self = {
+      location: new URL(ORIGIN),
+      clients,
+      addEventListener: (type: string, handler: Handler) => {
+        if (type === 'activate') activate = handler;
+      },
+    };
+    class Channel {
+      port1 = { onmessage: null as null | (() => void), close: vi.fn() };
+      port2 = { postMessage: () => this.port1.onmessage?.() };
+    }
+    new Function('self', 'caches', 'MessageChannel', SRC)(self, cache, Channel);
+    const run = async () => {
+      let done!: Promise<void>;
+      activate({
+        waitUntil: (task: Promise<void>) => {
+          done = task;
+        },
+      });
+      await vi.advanceTimersByTimeAsync(3100);
+      await done;
+    };
+    await run();
+    expect(cache.delete).not.toHaveBeenCalled();
+    keys.push('tangwong-1797580871201');
+    await run();
+    expect(navigate).not.toHaveBeenCalled();
+    keys.push('tangwong-2026-12-18-old');
+    await run();
+    expect(clients.claim).toHaveBeenCalledTimes(3);
+    expect(acknowledge).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(old.url);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 describe('service worker: assets', () => {
   it('fetches a lazy chunk once and ignores API calls, unversioned sprites and query variants', async () => {
     const w = worker();
-    for (const path of ['/api/me', '/chars/a.png', '/assets/game.js?q=1']) await w.get(path);
+    for (const path of ['/api/me', '/build.json', '/chars/a.png', '/assets/game.js?q=1']) await w.get(path);
     expect(w.requests()).toBe(0);
     await w.get('/assets/game.js');
     await w.get('/assets/game.js');

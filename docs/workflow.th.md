@@ -111,7 +111,8 @@ merge queue ─► merge ─► CI บน main (check ─► e2e) ─► wrangle
 ```
 
 - smoke test รอจน `https://tangwong.biggo-analytics.dev/api/health` รายงาน commit ของคุณใน `version.tag` แล้วตรวจหน้าเว็บ assets และ security header
-- เวลาตั้งแต่ merge จนขึ้น production ขึ้นกับความยาวของคิวและเวลาที่ e2e ใช้ ติดตามได้ที่ **Actions → CI** หรือ **Environments → production** บน GitHub ผู้ที่เปิดแอปค้างไว้จะได้เวอร์ชันใหม่เมื่อโหลดหน้าใหม่
+- เวลาตั้งแต่ merge จนขึ้น production ขึ้นกับความยาวของคิวและเวลาที่ e2e ใช้ ติดตามได้ที่ **Actions → CI** หรือ **Environments → production** บน GitHub
+- แท็บที่เปิดไว้และแอปที่ติดตั้งตรวจ `/build.json` ทุกนาทีและเมื่อกลับมาใช้งาน ถ้ารุ่นเปลี่ยน ระบบเตือน 15 วินาทีแล้วตรวจซ้ำก่อนโหลดใหม่อัตโนมัติ แม้กำลังคอลอยู่ ควรบันทึกงานก่อน เครื่องที่ออฟไลน์หรือพักอยู่จะตรวจอีกครั้งเมื่อเชื่อมต่อหรือตื่น แท็บรุ่นก่อนมีระบบตรวจนี้จะอัปเดตได้เมื่อเบราว์เซอร์เปิดใช้ service worker ใหม่หรือเมื่อโหลดหน้าเว็บครั้งถัดไป
 - **หากเกิดปัญหา** maintainer จะ rollback (`npx wrangler rollback`) และ revert PR บน GitHub เพื่อให้ `main` ตรงกับ production แล้วแก้ไขผ่าน PR ใหม่
 
 ---

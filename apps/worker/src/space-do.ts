@@ -261,7 +261,14 @@ import {
 } from './house-audit';
 import { directory, tableStub, wipeHouseParts } from './house-wipe';
 import { lineBotEnabled, linePush, whenText } from './line';
-import { type ClipHeader, SPEECH_TTL, speechAvailable, transcribeClip } from './meeting-speech';
+import {
+  type ClipHeader,
+  expireSpeech,
+  SPEECH_TTL,
+  speechAvailable,
+  speechDeadline,
+  transcribeClip,
+} from './meeting-speech';
 import { type Counters, HISTORY_DAYS, monitoring, thaiDay } from './metrics';
 import {
   type BatchRow,
@@ -1222,7 +1229,7 @@ export class SpaceDO extends DurableObject<Env> {
     const done = run(true);
     if (!done.ok) return done;
     this.broadcast({ v: 1, t: 'layout', layout: this.bumpLayout(), by: 0, did: 'prefab' });
-    this.workRoomsChanged();
+    this.roomHistoryChanged();
     this.broadcast({ v: 1, t: 'decor.batch', decor: this.decor(), gone: [] });
     this.broadcast({ v: 1, t: 'desks', desks: this.deskList() });
     for (const [zone, meet] of Object.entries(this.meetsOf(Date.now())))
@@ -1510,7 +1517,7 @@ export class SpaceDO extends DurableObject<Env> {
       this.setKv('replan_last', null);
     });
     this.broadcast({ v: 1, t: 'layout', layout: this.bumpLayout(), by: 0, did: 'room.undo' });
-    this.workRoomsChanged();
+    this.roomHistoryChanged();
     this.broadcast({ v: 1, t: 'decor.batch', decor: this.decor(), gone });
     this.broadcast({ v: 1, t: 'desks', desks: this.deskList() });
     for (const [zone, meet] of Object.entries(this.meetsOf(Date.now())))
@@ -3579,7 +3586,7 @@ export class SpaceDO extends DurableObject<Env> {
       room?: number,
     ) => {
       this.broadcast({ v: 1, t: 'layout', layout: this.bumpLayout(), by: me.sid, did, ...(room ? { room } : {}) });
-      if (did === 'room.del' || did === 'room.undo') this.workRoomsChanged();
+      if (did === 'room.del' || did === 'room.undo') this.roomHistoryChanged();
       // a meeting room that has just come (or come back) gets its state to everyone, so its card works at once
       if (did === 'prefab' || did === 'room.undo') {
         const views = this.meetsOf(Date.now());
@@ -4347,8 +4354,8 @@ export class SpaceDO extends DurableObject<Env> {
     const times: number[] = [];
     const socialWake = this.kv('activities:next');
     if (socialWake) times.push(Math.max(now + 1, Number(socialWake)));
-    const speechAt = this.sql.exec<{ at: number | null }>('SELECT MIN(at) AS at FROM meeting_speech').one().at;
-    if (speechAt !== null) times.push(Math.max(now + 1, speechAt + SPEECH_TTL));
+    const speechAt = speechDeadline(this.sql);
+    if (speechAt !== null) times.push(Math.max(now + 1, speechAt));
     const expiry = auditDeadline(this.sql);
     if (expiry !== null) times.push(expiry);
     const work = this.nextWorkWake();
@@ -4722,7 +4729,7 @@ export class SpaceDO extends DurableObject<Env> {
 
   override async alarm(): Promise<void> {
     const now = Date.now();
-    this.sql.exec('DELETE FROM meeting_speech WHERE at <= ?', now - SPEECH_TTL);
+    expireSpeech(this.sql, now);
     expireAudit(this.sql, now);
     this.expireWorkDue(now);
     const wake = this.kv('activities:next');
@@ -4845,10 +4852,10 @@ export class SpaceDO extends DurableObject<Env> {
     if (expireWork(this.sql, now)) this.broadcast({ v: 1, t: 'work.changed' });
   }
 
-  private workRoomsChanged() {
+  private roomHistoryChanged() {
     this.workWake = undefined;
-    if (!this.sql.exec('SELECT 1 FROM work_items LIMIT 1').toArray().length) return;
-    this.broadcast({ v: 1, t: 'work.changed' });
+    if (this.sql.exec('SELECT 1 FROM work_items LIMIT 1').toArray().length) this.broadcast({ v: 1, t: 'work.changed' });
+    // A deleted room may have transcripts even when the house has no tracked work.
     this.scheduleAlarm();
   }
 
@@ -5187,6 +5194,7 @@ export class SpaceDO extends DurableObject<Env> {
       const text = words.trim();
       if (!text) return 200;
       if (speaker()?.ws !== ws || !this.isMeetZone(room)) return 403;
+      // Only recognized text and its attribution persist. The clip is the retry UUID, never audio.
       const msg = this.sql
         .exec<Plain<MeetChat>>(
           'INSERT INTO meeting_speech(room,uid,name,text,at,clip) VALUES(?,?,?,?,?,?) RETURNING id,uid,name,text,at',

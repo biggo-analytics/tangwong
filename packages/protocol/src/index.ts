@@ -88,6 +88,8 @@ export const MAX_SPACE_MESSAGE_BYTES = 16_384;
  */
 export const PING_MS = 25_000;
 export const STALE_MS = 90_000;
+/** Room transcript text expires 90 days after each utterance. Audio isn't persisted. */
+export const MEETING_SPEECH_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 /** The id a browser tab puts on the house socket URL (`?tab=`), so a reconnect of the same tab replaces its ghost. */
 export const TAB_ID_RE = /^[A-Za-z0-9_-]{8,40}$/;
 

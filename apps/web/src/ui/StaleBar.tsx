@@ -1,7 +1,28 @@
-import { staleBuild, staleBusy, staleHidden } from '../lib/stale-build';
+import { t } from '../lib/i18n';
+import { reloadIn, staleBuild, staleBusy, staleHidden } from '../lib/stale-build';
 
-/** A small floating notice: a newer version exists. It never reloads by itself; a call is not interrupted. */
+/** A verified release takes precedence over a hidden or dismissible chunk failure. */
 export function StaleBar() {
+  const seconds = reloadIn.value;
+  if (seconds)
+    return (
+      <div
+        class="stale-bar"
+        data-update-required
+        role="status"
+        style={{ width: 'max-content', whiteSpace: 'normal', borderRadius: 16, zIndex: 10000 }}
+      >
+        <span>
+          {t(
+            `จะโหลดรุ่นใหม่ใน ${seconds} วินาที บันทึกงานก่อน สายที่คุยอยู่จะตัด`,
+            `Updating in ${seconds}s. Save your work. Calls will disconnect.`,
+          )}
+        </span>
+        <button type="button" style={{ whiteSpace: 'nowrap', minHeight: 44 }} onClick={() => location.reload()}>
+          {t('โหลดเลย', 'Reload now')}
+        </button>
+      </div>
+    );
   if (!staleBuild.value || staleHidden.value) return null;
   const busy = staleBusy.value;
   return (

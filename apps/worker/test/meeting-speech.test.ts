@@ -1,10 +1,11 @@
 import { env, runInDurableObject, SELF } from 'cloudflare:test';
-import type { SpaceServerMsg } from '@tangwong/protocol';
+import { roomZone, type SpaceServerMsg, UNDO_MS } from '@tangwong/protocol';
 import { afterEach, expect, it } from 'vitest';
-import { SPEECH_TTL, speechAvailable, transcribeClip } from '../src/meeting-speech';
+import { expireSpeech, SPEECH_TTL, speechAvailable, transcribeClip } from '../src/meeting-speech';
 import { SpaceDO } from '../src/space-do';
 import { api, type Client, connect, inviteAndJoin, newHouse, ORIGIN, signup } from './helpers';
 
+const DAY = 86_400_000;
 const clients: Client<SpaceServerMsg>[] = [];
 afterEach(() => {
   for (const c of clients.splice(0)) c.ws.close();
@@ -142,7 +143,7 @@ it('allows a final utterance on mute only within the short flush window', async 
 });
 
 it('timestamps and attributes clips on the server, deduplicates per speaker and erases only their lines', async () => {
-  const { a, join, path } = await setup();
+  const { a, join, path, stub } = await setup();
   const b = await join('แพรว');
   const outside = await join('บอย');
   await a.state();
@@ -165,15 +166,61 @@ it('timestamps and attributes clips on the server, deduplicates per speaker and 
   outside.c.send({ t: 'mt.transcript.sync' });
   expect((await outside.c.next('error')).code).toBe('mt_not_in_room');
   expect(outside.c.msgs.some((m) => m.t === 'mt.speech' || m.t === 'mt.transcript')).toBe(false);
+  // Forget-me also removes a speaker's older lines that are outside the most recent page.
+  await runInDurableObject(stub, (_o, state) => {
+    state.storage.sql.exec(
+      `INSERT INTO meeting_speech(room,uid,name,text,at,clip)
+       SELECT 'rm1',uid,name,text,?,? FROM meeting_speech WHERE uid=?`,
+      Date.now() - 89 * DAY,
+      crypto.randomUUID(),
+      b.uid,
+    );
+  });
   expect((await api(`${path}/forget-me`, { cookie: b.cookie, body: {} })).status).toBe(200);
   expect((await a.c.next('purge')).uid).toBe(b.uid);
   expect((await a.page()).msgs).toEqual([msg]);
+  await runInDurableObject(stub, (_o, state) => {
+    expect(state.storage.sql.exec('SELECT uid FROM meeting_speech').toArray()).toEqual([{ uid: a.uid }]);
+  });
+});
+
+it('persists only transcript fields, keeps text beyond 24 hours and expires it exactly at 90 days', async () => {
+  const { a, stub } = await setup();
+  await a.state();
+  expect(SPEECH_TTL).toBe(90 * DAY);
+  const clip = crypto.randomUUID();
+  expect(await a.pcm(320000, { 'X-Meeting-Clip': clip }, 42)).toBe(200);
+  const { msg } = await a.c.next('mt.speech');
+  await runInDurableObject(stub, async (o: SpaceDO, state) => {
+    const sql = state.storage.sql;
+    expect(sql.exec('SELECT * FROM meeting_speech').one()).toEqual({
+      id: msg.id,
+      uid: a.uid,
+      name: 'ต้น',
+      room: 'meet',
+      at: msg.at,
+      text: 'ทดสอบ 320000',
+      clip,
+    });
+    expect((await state.storage.list()).size).toBe(0);
+    expect(await state.storage.getAlarm()).toBe(msg.at + 90 * DAY);
+    // A pending alarm created by the old 24-hour policy must reschedule instead of erasing text.
+    const at = Date.now() - DAY - 1;
+    sql.exec('UPDATE meeting_speech SET at=?', at);
+    await o.alarm();
+    expect(await state.storage.getAlarm()).toBe(at + 90 * DAY);
+    expireSpeech(sql, at + 90 * DAY - 1);
+    expect(sql.exec('SELECT text FROM meeting_speech').one().text).toBe(msg.text);
+    expireSpeech(sql, at + 90 * DAY);
+    expect(sql.exec('SELECT * FROM meeting_speech').toArray()).toEqual([]);
+    await o.alarm();
+    expect(await state.storage.getAlarm()).toBeNull();
+  });
 });
 
 it('pages only current room lines and hides expired text even before the alarm deletes it', async () => {
   const { a, stub } = await setup();
   await a.state();
-  expect(SPEECH_TTL).toBe(86400000);
   await runInDurableObject(stub, (_o, state) => {
     const add = (room: string, text: string, at = Date.now()) =>
       state.storage.sql.exec(
@@ -185,9 +232,12 @@ it('pages only current room lines and hides expired text even before the alarm d
         at,
         crypto.randomUUID(),
       );
-    for (let n = 1; n <= 102; n++) add('meet', String(n));
+    add('meet', '1', Date.now() - 90 * DAY + 60_000);
+    add('meet', '2', Date.now() - DAY - 1);
+    for (let n = 3; n <= 102; n++) add('meet', String(n));
     add('rm1', 'other');
-    add('meet', 'expired', Date.now() - SPEECH_TTL - 1);
+    add('meet', 'expired', Date.now() - 90 * DAY);
+    add('rm1', 'expired too', Date.now() - 91 * DAY);
   });
   const latest = await a.page();
   expect(latest).toMatchObject({ more: true, older: false });
@@ -198,6 +248,33 @@ it('pages only current room lines and hides expired text even before the alarm d
   await runInDurableObject(stub, async (o: SpaceDO, state) => {
     await o.alarm();
     expect(state.storage.sql.exec('SELECT count(*) AS n FROM meeting_speech').one().n).toBe(103);
+  });
+});
+
+it('deletes a removed room’s transcript after the undo window without waiting for another edit', async () => {
+  const { a, stub } = await setup();
+  a.c.send({ t: 'land.add', x: 59, y: 0, w: 40, h: 40 });
+  await a.c.next('layout', (m) => m.did === 'land');
+  a.c.send({ t: 'room.prefab', prefab: 'meeting', x: 61, y: 2 });
+  const id = (await a.c.next('layout', (m) => m.did === 'prefab')).layout.rooms[0]!.id;
+  const room = roomZone(id);
+  await a.state({ zone: room });
+  expect(await a.text({ text: 'หนึ่ง' }, { 'X-Meeting-Room': room })).toBe(200);
+  await a.state();
+  expect(await a.text({ text: 'สอง' })).toBe(200);
+  a.c.send({ t: 'room.del', id });
+  await a.c.next('layout', (m) => m.did === 'room.del');
+  await runInDurableObject(stub, async (o: SpaceDO, state) => {
+    const sql = state.storage.sql;
+    const at = sql.exec<{ deleted_at: number }>('SELECT deleted_at FROM rooms WHERE id=?', id).one().deleted_at;
+    expect(await state.storage.getAlarm()).toBe(at + UNDO_MS + 1);
+    expireSpeech(sql, at + UNDO_MS);
+    expect(sql.exec('SELECT text FROM meeting_speech WHERE room=?', room).one().text).toBe('หนึ่ง');
+    sql.exec('UPDATE rooms SET deleted_at=? WHERE id=?', Date.now() - UNDO_MS - 1, id);
+    await o.alarm();
+    const row = sql.exec<{ room: string; at: number }>('SELECT room,at FROM meeting_speech').one();
+    expect(row.room).toBe('meet');
+    expect(await state.storage.getAlarm()).toBe(row.at + 90 * DAY);
   });
 });
 

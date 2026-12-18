@@ -138,8 +138,11 @@ merge queue ─► merge ─► CI on main (check ─► e2e) ─► wrangler de
 - The smoke test waits until `https://tangwong.biggo-analytics.dev/api/health` reports your commit in `version.tag`,
   then checks the page, its assets and the security headers.
 - The time from merge to production depends on the length of the queue and on how long e2e takes. Follow it under
-  **Actions → CI** or **Environments → production** on GitHub. People who have the app open get the new version when
-  they reload the page.
+  **Actions → CI** or **Environments → production** on GitHub.
+- Open tabs and installed apps check `/build.json` every minute and on resume. A changed build starts a 15-second
+  warning. After confirming the same build again, the app reloads automatically, including during calls. Save drafts
+  first. Offline or suspended devices check again when they reconnect or wake up. Tabs predating the watcher can
+  refresh when the browser activates the new service worker or on their next normal load.
 - **If something breaks**, a maintainer rolls back (`npx wrangler rollback`) and reverts the PR on GitHub so that
   `main` matches production again. The fix then goes through a new PR.
 

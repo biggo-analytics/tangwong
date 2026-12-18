@@ -112,8 +112,8 @@ function Guide() {
           <summary>{t('AI ถอดเสียงที่ไหน ใครอ่านได้บ้าง?', 'Where does AI run and who can read the transcript?')}</summary>
           <p>
             {t(
-              'ปกติ Paxa ถอดเสียงบนคลาวด์ จะเลือกถอดบนเครื่องแล้วส่งเฉพาะข้อความก็ได้ ระบบไม่เก็บไฟล์เสียง คนที่อยู่ในห้องรวมถึงคนที่เข้าทีหลังอ่านบทถอดเสียงย้อนหลังได้ 24 ชั่วโมง',
-              'Paxa runs in the cloud by default. You can transcribe on your device and share only text. Audio isn’t saved. Anyone in the room, including late arrivals, can read the last 24 hours of transcripts.',
+              'ปกติ Paxa ถอดเสียงบนคลาวด์ จะเลือกถอดบนเครื่องแล้วส่งเฉพาะข้อความก็ได้ ระบบไม่เก็บไฟล์เสียง คนที่อยู่ในห้องรวมถึงคนที่เข้าทีหลังอ่านบทถอดเสียงย้อนหลังได้ 90 วัน',
+              'Paxa runs in the cloud by default. You can transcribe on your device and share only text. Audio isn’t saved. Anyone in the room, including late arrivals, can read the last 90 days of transcripts.',
             )}
           </p>
         </details>
