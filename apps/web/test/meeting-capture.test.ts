@@ -1,0 +1,305 @@
+import type { Recognizer } from '@paxalabs/poopeyasr';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { MicInput } from '../src/lib/media';
+import { startCapture } from '../src/lib/meeting-capture';
+import { borrowModel } from '../src/lib/speech-session';
+
+vi.mock('../src/lib/speech-session', () => ({ borrowModel: vi.fn() }));
+const borrow = vi.mocked(borrowModel);
+const tick = () => vi.advanceTimersByTimeAsync(0);
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.resetAllMocks();
+});
+
+function deferred<T>() {
+  let resolve!: (result: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+function tap(mode: 'cloud' | 'local' = 'cloud') {
+  const track = Object.assign(new EventTarget(), { readyState: 'live', enabled: true, muted: false, stop: vi.fn() });
+  const source = { connect: vi.fn(), disconnect: vi.fn() };
+  const context = {
+    resume: vi.fn(async () => {}),
+    close: vi.fn(),
+    audioWorklet: { addModule: vi.fn(async () => {}) },
+  };
+  const port = { postMessage: vi.fn(), close: vi.fn(), onmessage: vi.fn() };
+  let node!: { disconnect: () => void; onprocessorerror: () => void };
+  vi.stubGlobal(
+    'AudioWorkletNode',
+    class {
+      port = port;
+      connect = vi.fn();
+      disconnect = vi.fn();
+      onprocessorerror = vi.fn();
+      constructor() {
+        node = this;
+      }
+    },
+  );
+  const transcribe = vi.fn<Recognizer['transcribe']>().mockResolvedValue({ text: ' คุยกัน ', words: [], syllables: [] });
+  const lease = { model: { transcribe } as unknown as Recognizer, release: vi.fn() };
+  borrow.mockImplementation(async (progress) => {
+    progress(1);
+    return lease;
+  });
+  const submit = vi.fn<Parameters<typeof startCapture>[2]>().mockResolvedValue(undefined);
+  const error = vi.fn();
+  const done = vi.fn();
+  const capture = startCapture({ track, source, context } as unknown as MicInput, mode, submit, error, done);
+  const send = (data: Float32Array | null) => port.onmessage({ data });
+  const frames = (count: number, amplitude = 0) => {
+    for (let i = 0; i < count; i++) send(new Float32Array(1600).fill(amplitude));
+  };
+  const audio = (index = 0) => new DataView(submit.mock.calls[index]![0] as ArrayBuffer);
+  return {
+    ...capture,
+    get node() {
+      return node;
+    },
+    track,
+    source,
+    context,
+    port,
+    lease,
+    transcribe,
+    submit,
+    error,
+    done,
+    send,
+    frames,
+    audio,
+  };
+}
+
+it('sends little-endian PCM with a short pre-roll, soft endings and the speech onset time', async () => {
+  const r = tap();
+  await tick();
+  expect(r.source.connect).toHaveBeenCalledExactlyOnceWith(r.node);
+  r.frames(100, 0.001);
+  expect(r.submit).not.toHaveBeenCalled();
+  const onset = Date.now() - 100;
+  r.frames(1, 0.5);
+  r.frames(5);
+  r.frames(1, 0.005);
+  r.frames(5);
+  expect(r.submit).not.toHaveBeenCalled();
+  r.frames(1);
+  expect(r.submit).toHaveBeenCalledExactlyOnceWith(expect.any(ArrayBuffer), expect.any(AbortSignal), onset);
+  const audio = r.audio();
+  expect(audio.byteLength).toBe(15 * 3200);
+  expect(audio.getInt16(0, true)).toBe(33);
+  expect(audio.getInt16(6400, true)).toBe(16384);
+  expect(audio.getInt16(8 * 3200, true)).toBe(164);
+  r.frames(100);
+  r.stop();
+  r.send(null);
+  expect(r.submit).toHaveBeenCalledOnce();
+  expect(borrow).not.toHaveBeenCalled();
+});
+
+it('pads a short tail on track loss, clamps samples and leaves the shared mic running', async () => {
+  const r = tap();
+  await tick();
+  r.source.disconnect.mockImplementationOnce(() => {
+    throw new Error('already detached');
+  });
+  r.track.dispatchEvent(new Event('ended'));
+  r.stop();
+  expect(r.port.postMessage).toHaveBeenCalledExactlyOnceWith('finish');
+  r.send(new Float32Array([-2, 2, -0.5]));
+  r.send(null);
+  r.send(null);
+  await tick();
+  expect(r.audio().byteLength).toBe(3200);
+  expect([...new Uint8Array(r.audio().buffer, 0, 8)]).toEqual([0, 128, 255, 127, 0, 192, 0, 0]);
+  expect(r.source.disconnect).toHaveBeenCalledExactlyOnceWith(r.node);
+  expect(r.node.disconnect).toHaveBeenCalledOnce();
+  expect(r.port.close).toHaveBeenCalledOnce();
+  expect(r.track.stop).not.toHaveBeenCalled();
+  expect(r.context.close).not.toHaveBeenCalled();
+  expect(r.error).not.toHaveBeenCalled();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('does not submit muted or disabled audio, even if a source still delivers nonzero data', async () => {
+  const r = tap();
+  await tick();
+  r.track.enabled = false;
+  r.frames(90, 1);
+  r.track.enabled = true;
+  r.track.muted = true;
+  r.frames(90, 1);
+  r.track.muted = false;
+  expect(r.submit).not.toHaveBeenCalled();
+  r.frames(1, 0.25);
+  r.stop();
+  await vi.advanceTimersByTimeAsync(1000); // no flush reply from the worklet
+  expect(r.audio().getInt16(0, true)).toBe(0);
+  expect(r.audio().getInt16(6400, true)).toBe(8192);
+  expect(r.port.close).toHaveBeenCalledOnce();
+});
+
+it('ignores a muted tail and a late processor error after a clean stop', async () => {
+  const r = tap();
+  await tick();
+  r.track.enabled = false;
+  r.stop();
+  r.send(new Float32Array(20).fill(1));
+  r.send(null);
+  r.node.onprocessorerror();
+  expect(r.submit).not.toHaveBeenCalled();
+  expect(r.error).not.toHaveBeenCalled();
+});
+
+it.each(['processor', 'port'])('flushes buffered speech when the %s fails during stop', async (failure) => {
+  const r = tap();
+  await tick();
+  r.frames(2, 0.25);
+  if (failure === 'port')
+    r.port.postMessage.mockImplementationOnce(() => {
+      throw new Error('closed port');
+    });
+  r.stop();
+  if (failure === 'processor') r.node.onprocessorerror();
+  await tick();
+  expect(r.audio().byteLength).toBe(6400);
+  expect(r.port.close).toHaveBeenCalledOnce();
+  expect(r.error).not.toHaveBeenCalled();
+});
+
+it('splits long turns at eight seconds and drains a slow first request before later segments', async () => {
+  const r = tap();
+  await tick();
+  const first = deferred<void>();
+  r.submit.mockReturnValueOnce(first.promise);
+  r.frames(80, 0.5);
+  await vi.advanceTimersByTimeAsync(8000);
+  r.frames(80, -0.5);
+  await vi.advanceTimersByTimeAsync(7000);
+  r.frames(70, 0.25);
+  r.stop();
+  r.send(null);
+  expect(r.submit).toHaveBeenCalledOnce();
+  expect(r.audio().byteLength).toBe(256000);
+  first.resolve();
+  await tick();
+  expect(r.submit).toHaveBeenCalledTimes(3);
+  expect(r.audio(1).getInt16(0, true)).toBe(-16384);
+  expect(r.audio(2).byteLength).toBe(70 * 3200);
+  expect(r.submit.mock.calls[1]![2] - r.submit.mock.calls[0]![2]).toBe(8000);
+  expect(r.error).not.toHaveBeenCalled();
+});
+
+it('reuses a local model, submits only nonempty text and releases after the final upload', async () => {
+  const r = tap('local');
+  await tick();
+  r.transcribe.mockResolvedValueOnce({ text: '   ', words: [], syllables: [] });
+  const last = deferred<void>();
+  r.submit.mockReturnValueOnce(last.promise);
+  r.frames(1, 0.5);
+  r.frames(6);
+  await tick();
+  expect(r.submit).not.toHaveBeenCalled();
+  expect(r.lease.release).not.toHaveBeenCalled();
+  r.frames(1, 0.25);
+  r.stop();
+  r.send(null);
+  await tick();
+  expect(borrow).toHaveBeenCalledOnce();
+  expect(r.transcribe).toHaveBeenCalledTimes(2);
+  const signal = r.transcribe.mock.calls[1]![1]!.signal;
+  expect(r.submit).toHaveBeenCalledExactlyOnceWith('คุยกัน', signal, expect.any(Number));
+  expect(r.lease.release).not.toHaveBeenCalled();
+  expect(r.done).not.toHaveBeenCalled();
+  last.resolve();
+  await tick();
+  expect(r.lease.release).toHaveBeenCalledOnce();
+  expect(r.done).toHaveBeenCalledOnce();
+});
+
+it('aborts in-flight and queued requests on discard, including during stop', async () => {
+  const r = tap();
+  await tick();
+  r.submit.mockImplementationOnce(
+    (_, signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('cancelled')))),
+  );
+  r.frames(161, 1);
+  r.stop();
+  r.discard();
+  r.send(null);
+  await tick();
+  expect(r.submit.mock.calls[0]![1].aborted).toBe(true);
+  expect(r.submit).toHaveBeenCalledOnce();
+  expect(r.port.close).toHaveBeenCalledOnce();
+  expect(r.error).not.toHaveBeenCalled();
+});
+
+it.each(['download', 'recognition'])('drops late local %s results and releases the model', async (stage) => {
+  const r = tap('local');
+  const download = deferred<typeof r.lease>();
+  const recognition = deferred<Awaited<ReturnType<Recognizer['transcribe']>>>();
+  if (stage === 'download') borrow.mockReturnValueOnce(download.promise);
+  r.transcribe.mockReturnValueOnce(recognition.promise);
+  await tick();
+  r.frames(80, 1);
+  await tick();
+  r.discard();
+  download.resolve(r.lease);
+  recognition.resolve({ text: 'late', words: [], syllables: [] });
+  await tick();
+  if (stage === 'recognition') expect(r.transcribe.mock.calls[0]![1]?.signal?.aborted).toBe(true);
+  else expect(r.transcribe).not.toHaveBeenCalled();
+  expect(r.submit).not.toHaveBeenCalled();
+  expect(r.lease.release).toHaveBeenCalledOnce();
+  expect(r.done).toHaveBeenCalledOnce();
+  expect(r.error).not.toHaveBeenCalled();
+});
+
+it('does not attach after an early stop or a device loss during setup', async () => {
+  const stopped = tap();
+  stopped.stop();
+  await tick();
+  expect(stopped.source.connect).not.toHaveBeenCalled();
+  expect(stopped.error).not.toHaveBeenCalled();
+  const gone = tap();
+  gone.track.readyState = 'ended';
+  await tick();
+  expect(gone.source.connect).not.toHaveBeenCalled();
+  expect(gone.error).toHaveBeenCalledOnce();
+});
+
+it.each(['queue', 'timeout', 'processor', 'interruption', 'oversized', 'upload', 'recognizer'])(
+  'closes exactly once on %s failure',
+  async (failure) => {
+    const r = tap(failure === 'recognizer' ? 'local' : 'cloud');
+    await tick();
+    r.submit.mockReturnValue(deferred<void>().promise);
+    if (failure === 'upload') r.submit.mockRejectedValueOnce(new Error('offline'));
+    if (failure === 'recognizer') r.transcribe.mockRejectedValueOnce(new Error('failed'));
+    if (failure === 'queue') r.frames(400, 1);
+    else if (failure === 'processor') r.node.onprocessorerror();
+    else if (failure === 'interruption') await vi.advanceTimersByTimeAsync(10000);
+    else if (failure === 'oversized') r.send(new Float32Array(1601));
+    else {
+      r.frames(80, 1);
+      r.stop();
+      r.send(null);
+      await vi.advanceTimersByTimeAsync(60_000);
+    }
+    expect(r.error).toHaveBeenCalledOnce();
+    expect(r.port.close).toHaveBeenCalledOnce();
+    expect(r.source.disconnect).toHaveBeenCalledOnce();
+    if (failure === 'queue' || failure === 'timeout') expect(r.submit.mock.calls[0]![1].aborted).toBe(true);
+    if (failure === 'recognizer') expect(r.lease.release).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  },
+);

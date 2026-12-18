@@ -1,0 +1,178 @@
+import { render } from 'preact';
+import { act } from 'preact/test-utils';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { HouseSession } from '../src/lib/house';
+import { LocalMedia, type MicInput } from '../src/lib/media';
+import { startCapture } from '../src/lib/meeting-capture';
+import { MeetingCapture } from '../src/ui/MeetingCapture';
+
+vi.mock('../src/lib/meeting-capture', () => ({ startCapture: vi.fn() }));
+
+const start = vi.mocked(startCapture);
+const host = document.createElement('div');
+const input = { track: { readyState: 'live' } } as unknown as MicInput;
+let house: HouseSession;
+let media: LocalMedia;
+
+const show = (room: string | null = 'meet', privateCall = false) =>
+  act(() => render(<MeetingCapture house={house} media={media} room={room} privateCall={privateCall} />, host));
+const badge = () => host.querySelector('[role=status]');
+const unmount = () => act(() => render(null, host));
+const capture = (i = 0) => start.mock.results[i]!.value!;
+const fail = (i = 0) =>
+  act(() => {
+    const [, , , onError, onDone] = start.mock.calls[i]!;
+    onDone!();
+    onError();
+  });
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  house = new HouseSession('home', 'member');
+  house.status.value = 'open';
+  house.speechEnabled.value = true;
+  house.sid.value = 5;
+  vi.spyOn(house, 'submitSpeech').mockResolvedValue(undefined);
+  media = new LocalMedia();
+  media.mic.value = true;
+  media.micInput.value = input;
+  start.mockImplementation(() => ({ stop: vi.fn(), discard: vi.fn() }));
+});
+
+afterEach(() => {
+  unmount();
+  house.close();
+  vi.restoreAllMocks();
+  vi.resetAllMocks();
+  vi.useRealTimers();
+});
+
+it('requires an enabled live meeting session, and explains when the mic is off or unavailable', () => {
+  show(null);
+  expect(badge()).toBeNull();
+  house.speechEnabled.value = false;
+  show();
+  expect(badge()).toBeNull();
+  act(() => {
+    house.speechEnabled.value = true;
+    house.sid.value = 0;
+  });
+  expect(badge()).toBeNull();
+  act(() => {
+    house.sid.value = 7;
+    media.mic.value = false;
+  });
+  expect(badge()?.textContent).toContain('ปิดไมค์อยู่');
+  act(() => {
+    media.micInput.value = null;
+    media.mic.value = true;
+  });
+  expect(badge()?.textContent).toContain('รอไมค์');
+  expect(start).not.toHaveBeenCalled();
+  act(() => {
+    media.micInput.value = input;
+  });
+  expect(badge()?.textContent).toContain('ถอดเสียงบนคลาวด์');
+  expect(badge()?.getAttribute('data-live')).toBe('true');
+  act(() => {
+    media.pushToTalk.value = true;
+  });
+  expect(badge()?.textContent).toContain('เมื่อกดพูด');
+  expect(start).toHaveBeenCalledOnce();
+});
+
+it('forwards timestamps with the correct session and drains only on mic changes', async () => {
+  show();
+  const signal = new AbortController().signal;
+  const pcm = new ArrayBuffer(3200);
+  act(() => {
+    media.mic.value = false;
+  });
+  expect(capture().stop).toHaveBeenCalledOnce();
+  expect(capture().discard).not.toHaveBeenCalled();
+  await start.mock.calls[0]![2](pcm, signal, 1000);
+  expect(house.submitSpeech).toHaveBeenCalledExactlyOnceWith('meet', 5, pcm, signal, 1000);
+  start.mock.calls[0]![4]!(); // the final submission has completed
+  act(() => {
+    media.mic.value = true;
+  });
+  const replacement = { ...input };
+  act(() => {
+    media.micInput.value = replacement;
+  });
+  expect(capture(1).stop).toHaveBeenCalledOnce();
+  expect(start.mock.calls[2]![0]).toBe(replacement);
+  show('rm2');
+  expect(capture().discard).not.toHaveBeenCalled();
+  expect(capture(1).discard).toHaveBeenCalledOnce();
+  expect(capture(2).discard).toHaveBeenCalledOnce();
+  expect(capture(2).stop).not.toHaveBeenCalled();
+  await start.mock.calls[3]![2](pcm, signal, 2000);
+  expect(house.submitSpeech).toHaveBeenLastCalledWith('rm2', 5, pcm, signal, 2000);
+  unmount();
+  expect(capture(3).discard).toHaveBeenCalledOnce();
+});
+
+it('revokes live and draining audio for private calls, offline transitions, rejoining, disabling and leaving', () => {
+  show();
+  act(() => {
+    media.mic.value = false;
+  });
+  show('meet', true);
+  expect(capture().discard).toHaveBeenCalledOnce();
+  act(() => {
+    media.mic.value = true;
+  });
+  expect(badge()?.textContent).toContain('พักระหว่างคอล');
+  expect(start).toHaveBeenCalledOnce();
+  show();
+  act(() => {
+    house.status.value = 'retrying';
+  });
+  expect(capture(1).discard).toHaveBeenCalledOnce();
+  expect(badge()).toBeNull();
+  act(() => {
+    house.status.value = 'open';
+  });
+  act(() => {
+    house.sid.value++;
+  });
+  expect(capture(2).discard).toHaveBeenCalledOnce();
+  act(() => {
+    house.speechEnabled.value = false;
+  });
+  expect(capture(3).discard).toHaveBeenCalledOnce();
+  act(() => {
+    house.speechEnabled.value = true;
+  });
+  show(null);
+  expect(capture(4).discard).toHaveBeenCalledOnce();
+  expect(start).toHaveBeenCalledTimes(5);
+});
+
+it('shows failures, retries only in the chosen mode, and cancels stale callbacks', async () => {
+  show();
+  act(() => {
+    house.speechMode.value = 'local';
+  });
+  expect(capture().discard).toHaveBeenCalledOnce();
+  expect(badge()?.textContent).toContain('ถอดเสียงในเครื่อง');
+  fail(1);
+  expect(badge()?.textContent).toContain('ลองใหม่');
+  expect(badge()?.getAttribute('data-live')).toBe('false');
+  act(() => {
+    vi.advanceTimersByTime(5000);
+  });
+  expect(start.mock.calls.map((args) => args[1])).toEqual(['cloud', 'local', 'local']);
+  expect(badge()?.textContent).toContain('คนในห้องอ่านได้');
+  const signal = new AbortController().signal;
+  await start.mock.calls[2]![2]('สวัสดี', signal, 123);
+  expect(house.submitSpeech).toHaveBeenCalledExactlyOnceWith('meet', 5, 'สวัสดี', signal, 123);
+  fail(2);
+  show(null);
+  fail(2);
+  act(() => {
+    vi.advanceTimersByTime(15000);
+  });
+  expect(start).toHaveBeenCalledTimes(3);
+});
