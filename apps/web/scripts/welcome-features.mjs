@@ -187,6 +187,126 @@ function ai({ rect: r, oval }) {
   }
 }
 
+// Shared cottage silhouette for the signed-in house list. The flag distinguishes owners without relying on color.
+function cottage({ rect: r, oval }, owner) {
+  const [dark, roof, light] = owner ? ['#6943ae', '#9871ed', '#d5b2ff'] : ['#116a79', '#29b2ac', '#82edcc'];
+  const cream = '#fff0bf';
+  const timber = '#925344';
+  oval(24, 35, 22, 4, shadow);
+  oval(24, 34, 22, 4, '#4a9c61');
+  oval(24, 33, 22, 4, '#a6da5b');
+  if (owner) {
+    r(28, 1, 2, 10, ink);
+    for (let i = 0; i < 10; i++) {
+      const y = i < 4 || i >= 8 ? 1 : 2;
+      r(30 + i, y, 1, 6, '#ad562b');
+      r(30 + i, y + 1, 1, 4, i === 4 ? '#ff922b' : '#ffc62c');
+      r(30 + i, y + 1, 1, 1, '#fff49e');
+    }
+  } else {
+    oval(35, 2, 3, 1, '#a2b4d6');
+    oval(32, 4, 2, 1, '#b0c7e7');
+    r(28, 5, 7, 6, ink);
+    r(29, 6, 5, 5, '#dc7652');
+    r(29, 6, 5, 1, '#ffc16f');
+  }
+  // Timber frame and staggered shingles.
+  r(8, 17, 31, 18, ink);
+  r(9, 18, 29, 15, '#ffc681');
+  for (let y = 21; y < 33; y += 3) r(10, y, 27, 2, cream);
+  for (const x of [9, 24, 37]) r(x, 20, 1, 13, timber);
+  for (let i = 0; i < 4; i++) {
+    const y = 9 + i * 3;
+    r(14 - i, y, 24 + 2 * i, 4, ink);
+    r(15 - i, y + 1, 22 + 2 * i, 2, roof);
+    r(15 - i, y + 1, 22 + 2 * i, 1, light);
+    for (let x = 17 + (i % 2) * 3; x < 37 + i; x += 6) r(x, y + 1, 1, 2, dark);
+  }
+  // Front gable, attic window and the doorstep.
+  for (let i = 0; i <= 10; i++) {
+    r(17 - i, 11 + i, 1 + i * 2, 2, cream);
+    for (const x of [17 - i, 17 + i]) {
+      r(x, 6 + i, 1, 6, ink);
+      r(x, 7 + i, 1, 4, roof);
+      r(x, 7 + i, 1, 1, light);
+      r(x, 10 + i, 1, 1, dark);
+    }
+  }
+  oval(17, 17, 3, 2, timber);
+  oval(17, 17, 2, 1, '#7cdaea');
+  r(17, 16, 1, 3, cream);
+  r(13, 23, 9, 12, ink);
+  r(14, 22, 7, 13, ink);
+  r(14, 24, 7, 10, timber);
+  r(15, 24, 5, 9, '#dd7d4f');
+  r(16, 25, 3, 2, '#ffef97');
+  r(19, 29, 2, 2, '#ffd048');
+  for (const y of [34, 36]) {
+    r(12, y, 11, 2, timber);
+    r(12, y, 11, 1, '#ffe3a4');
+  }
+  r(26, 23, 10, 8, timber);
+  for (const x of [27, 32]) {
+    r(x, 24, 3, 6, '#50acd4');
+    r(x, 25, 3, 4, '#a6f6ff');
+    r(x, 26, 3, 1, cream);
+    r(x + 1, 27, 1, 1, '#ffffff');
+    r(x, 28, 1, 1, '#ffffff');
+  }
+  // Flower beds wrap around each side of the porch.
+  for (const x of [6, 10, 28, 32, 37, 41]) {
+    const y = x === 6 || x === 37 ? 30 : 32;
+    oval(x, y, 3, 3, '#36875b');
+    oval(x, y - 1, 3, 2, '#79c64e');
+    const bloom = x % 4 ? '#ff6081' : '#fff8db';
+    r(x - 1, y - 1, 3, 1, bloom);
+    r(x, y - 2, 1, 3, bloom);
+    r(x, y - 1, 1, 1, '#ffb335');
+  }
+}
+
+function invite(s) {
+  const { rect: r, oval } = s;
+  oval(24, 36, 14, 2, shadow);
+  // Mirror the two feathered wings and the envelope folds.
+  for (const side of [0, 1]) {
+    const stripe = (x, y, w, h, color) => r(side ? 48 - x - w : x, y, w, h, color);
+    for (let feather = 2; feather >= 0; feather--) {
+      const start = 1 + 2 * feather;
+      for (let x = start; x < 12; x++) {
+        const y = 7 + feather * 5 + Math.floor((x - 1) / 3);
+        stripe(x, y, 1, x === start ? 5 : 6, ink);
+        if (x > start) stripe(x, y + 1, 1, 3, '#ffffff');
+        if (x > start + 1) stripe(x, y + 4, 1, 1, '#aedcfa');
+      }
+    }
+    stripe(11, 11, 1, 1, ink);
+    stripe(10, 12, 14, 19, ink);
+    stripe(11, 13, 13, 17, '#c8c2f3');
+    stripe(11, 13, 13, 15, '#fff6e1');
+    for (let i = 0; i < 13; i++) {
+      const dy = Math.floor(i * 0.7);
+      stripe(11 + i, 27 - dy, 1, 2, '#ca95a7');
+      stripe(11 + i, 13, 1, dy + 1, '#ffffff');
+      stripe(11 + i, 14 + dy, 1, 2, '#9b74c6');
+    }
+  }
+  for (const [x, y] of [
+    [12, 4],
+    [33, 5],
+    [42, 29],
+    [5, 28],
+  ]) {
+    r(x - 2, y, 5, 1, '#ff932e');
+    r(x, y - 3, 1, 7, '#ff932e');
+    r(x - 1, y - 1, 3, 3, '#ffc139');
+    r(x, y, 1, 1, '#fffbea');
+  }
+  for (const [i, width] of [4, 5, 5, 5, 4, 3, 2, 1].entries()) r(24 - width, 18 + i, width * 2, 1, '#ae3864');
+  r(23, 18, 2, 1, '#ffffff');
+  heart(s, 24, 19);
+}
+
 export function makeFeatureArt(dir) {
   fs.mkdirSync(dir, { recursive: true });
   const catalog = JSON.parse(fs.readFileSync(new URL('../src/art/decor.json', import.meta.url)));
@@ -200,5 +320,11 @@ export function makeFeatureArt(dir) {
     };
     paint({ ...s, prop });
     fs.writeFileSync(path.join(dir, `welcome-${name}.png`), s.png());
+  }
+  for (const name of ['owner', 'member', 'invite']) {
+    const s = scene(48, 40);
+    if (name === 'invite') invite(s);
+    else cottage(s, name === 'owner');
+    fs.writeFileSync(path.join(dir, `lobby-${name}.png`), s.png());
   }
 }

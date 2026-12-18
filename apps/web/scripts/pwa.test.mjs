@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { catalogModule } from './catalogs.mjs';
+import { decodePng } from './icons.mjs';
 
 const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist');
 const read = (f) => fs.readFileSync(path.join(dist, f));
@@ -113,6 +114,15 @@ test('the public landing ships the garden, house and five feature scenes at nati
   assert.deepEqual(pngSize(read('icons/welcome-house.png')), [22, 22]);
   for (const card of ['chat', 'work', 'play', 'decor', 'ai']) {
     assert.deepEqual(pngSize(read(`icons/welcome-${card}.png`)), [96, 48]);
+  }
+});
+
+test('the signed-in lobby ships transparent house and invitation sprites', () => {
+  for (const name of ['owner', 'member', 'invite']) {
+    const { w, h, px } = decodePng(read(`icons/lobby-${name}.png`));
+    assert.deepEqual([w, h], [48, 40]);
+    assert.equal(px[3], 0);
+    assert.equal(px[4 * (20 * w + 24) + 3], 255);
   }
 });
 
