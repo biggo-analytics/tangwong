@@ -168,6 +168,74 @@ it('separates room speech from chat with matching IDs and includes only loaded s
   expect(house.send).not.toHaveBeenCalled();
 });
 
+it('shows only the selected Daily interval, including speech during skipped turns, and keeps copying separate', () => {
+  const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+  const older = vi.spyOn(house, 'loadTranscript').mockImplementation(() => {});
+  const start = Date.parse('2026-12-18T09:00:00+07:00');
+  const end = start + 19 * 60_000;
+  const round = {
+    by: bob,
+    day: '2026-12-18',
+    id: 1,
+    startedAt: start,
+    endedAt: end,
+    turnSecs: 90,
+    turns: [{ ...bob, secs: 0, skipped: true }],
+    blockers: [],
+    slack: 'failed' as const,
+  };
+  house.meet.value!.history = [
+    { ...round, id: 2, startedAt: start + 7 * 3600000, endedAt: end + 7 * 3600000, slack: 'sent' },
+    round,
+  ];
+  house.speechEnabled.value = true;
+  house.moreTranscript.value = true;
+  house.transcript.value = [
+    { ...bob, id: 2, at: end - 1, text: 'ตกลงส่งรายงาน' },
+    { ...bob, id: 3, at: end, text: 'หลังจบรอบ' },
+    { ...bob, id: 4, at: end + 6 * 3600000, text: 'ระหว่างรอบ' },
+  ];
+  hud('standup');
+  expect(host.querySelector('.su-sum')!.textContent).toContain('16:00–16:19');
+  expect(host.querySelector('.su-sum')!.textContent).toContain('ส่งสรุปไป Slack แล้ว');
+  click('ดูย้อนหลัง 1 ครั้ง');
+  const card = host.querySelector('.su-sum.compact')!;
+  expect(card.textContent).toContain('09:00–09:19');
+  expect(card.textContent).toContain('จับเวลา 0 จาก 1 คิว');
+  expect(card.textContent).not.toContain('คนพูด');
+  expect(card.textContent).toContain('ยืนยันการส่งไม่ได้');
+  act(() => {
+    const panel = card.querySelector('details')!;
+    panel.open = true;
+    panel.dispatchEvent(new Event('toggle'));
+  });
+  expect(card.textContent).toContain('ตกลงส่งรายงาน');
+  click('ดูคำพูดก่อนหน้า');
+  expect(older).toHaveBeenCalledOnce();
+  act(() => {
+    house.moreTranscript.value = false;
+    house.transcript.value = [
+      { ...bob, id: 5, at: start - 1, text: 'ก่อนเริ่มรอบ' },
+      { ...bob, id: 1, at: start, text: 'เริ่มงาน' },
+      ...house.transcript.value,
+    ];
+  });
+  expect(card.textContent).toContain('เริ่มงาน');
+  expect(button('ดูคำพูดก่อนหน้า')).toBeUndefined();
+  click('คัดลอกส่วนที่โหลดแล้ว');
+  expect(write.mock.calls[0]![0]).toContain('เริ่มงาน');
+  expect(write.mock.calls[0]![0]).toContain('ตกลงส่งรายงาน');
+  expect(write.mock.calls[0]![0]).not.toMatch(/ก่อนเริ่มรอบ|หลังจบรอบ|ระหว่างรอบ/);
+  act(() => card.querySelector<HTMLButtonElement>('header button')!.click());
+  expect(write.mock.calls[1]![0]).not.toContain('ตกลงส่งรายงาน');
+  act(() => {
+    house.transcript.value = [];
+  });
+  expect(card.textContent).toContain('ยังไม่พบบทถอดเสียงในช่วงเวลานี้');
+  expect(card.textContent).not.toContain('ตกลงส่งรายงาน');
+  expect(house.send).not.toHaveBeenCalled();
+});
+
 it('keeps speech excerpts editable and private until the usual task or agenda save', () => {
   house.status.value = 'open';
   house.speechEnabled.value = true;

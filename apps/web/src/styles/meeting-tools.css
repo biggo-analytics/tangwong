@@ -6,6 +6,7 @@
 .mt-tools.ml-add {
   display: grid;
 }
+.su-transcript .btn,
 .mt-tools .btn,
 .ml > .btn {
   white-space: normal;
@@ -18,6 +19,7 @@
   border-top: 1px solid var(--m-line);
   padding-top: 6px;
 }
+.su-transcript p,
 .mt-tools p,
 .mt-tools ol {
   margin: 5px 0;
@@ -25,6 +27,7 @@
 .mt-tools ol {
   padding-left: 24px;
 }
+.su-transcript,
 .mt-diagram,
 .mt-tools details {
   background: #17192e;
@@ -37,6 +40,7 @@
   max-height: 36%;
   overflow: auto;
 }
+.su-transcript summary,
 .mt-diagram summary,
 .mt-tools summary {
   cursor: pointer;

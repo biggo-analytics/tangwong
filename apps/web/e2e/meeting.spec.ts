@@ -84,7 +84,7 @@ test('two teammates hold a daily standup in the meeting room', async ({ browser 
   await expect(roomA.locator('.su-now')).toContainText('ต้น (คุณ)');
   await roomB.getByRole('button', { name: 'จบสแตนด์อัป' }).click();
   const summary = roomA.locator('.su-sum').first();
-  await expect(summary).toContainText('2 คนพูด');
+  await expect(summary).toContainText('จับเวลา 2 จาก 2 คิว');
   await expect(summary.locator('.su-blockers')).toContainText('รอรีวิวโค้ด');
 
   // agenda and action items are shared

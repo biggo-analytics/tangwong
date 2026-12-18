@@ -35,7 +35,34 @@ function sections(report: string) {
   return out;
 }
 
-type Receipt = { ok?: boolean; ts?: string; channel?: string; response_metadata?: { warnings?: string[] } };
+type Receipt = {
+  ok?: boolean;
+  error?: string;
+  ts?: string;
+  channel?: string;
+  response_metadata?: { warnings?: string[] };
+};
+const knownErrors = new Set([
+  'invalid_auth',
+  'not_authed',
+  'token_revoked',
+  'token_expired',
+  'missing_scope',
+  'not_in_channel',
+  'channel_not_found',
+  'is_archived',
+  'restricted_action',
+  'invalid_blocks',
+  'msg_too_long',
+  'ratelimited',
+]);
+
+/** Never include the request, report, raw response or exception in logs. */
+function failed(code: string, status?: number): false {
+  console.error(JSON.stringify({ msg: 'standup_slack_failed', code, status }));
+  return false;
+}
+
 /** Send one message for a typical round. Long reports stay together in its thread.
  * Only retry an explicit rate-limit rejection. A lost acknowledgement may already be a public post. */
 export async function postStandup({ channel, token }: Route, report: string): Promise<boolean> {
@@ -56,7 +83,8 @@ export async function postStandup({ channel, token }: Route, report: string): Pr
       const send = () =>
         fetch('https://slack.com/api/chat.postMessage', {
           method: 'POST',
-          redirect: 'error',
+          // workerd rejects 'error' at our compatibility date. Never follow a redirect with the bot token.
+          redirect: 'manual',
           signal: AbortSignal.timeout(8000),
           headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json; charset=utf-8' },
           body,
@@ -64,23 +92,25 @@ export async function postStandup({ channel, token }: Route, report: string): Pr
       let response = await send();
       if (response.status === 429) {
         const seconds = Number(response.headers.get('retry-after'));
-        if (!Number.isInteger(seconds) || seconds < 1 || seconds > 5) return false;
+        await response.body?.cancel();
+        if (!Number.isInteger(seconds) || seconds < 1 || seconds > 5) return failed('ratelimited', 429);
         await scheduler.wait(seconds * 1000);
         response = await send();
       }
-      if (!response.ok) return false;
-      const receipt = await response.json<Receipt>();
-      if (
-        !receipt.ok ||
-        !receipt.ts ||
-        receipt.channel !== channel ||
-        receipt.response_metadata?.warnings?.includes('message_truncated')
-      )
-        return false;
+      if (!response.ok) {
+        await response.body?.cancel();
+        return failed('http', response.status);
+      }
+      const receipt = await response.json<Receipt>().catch(() => null);
+      if (!receipt || typeof receipt.ok !== 'boolean') return failed('invalid_receipt');
+      if (!receipt.ok) return failed(receipt.error && knownErrors.has(receipt.error) ? receipt.error : 'rejected');
+      if (typeof receipt.ts !== 'string' || !receipt.ts || receipt.channel !== channel)
+        return failed('invalid_receipt');
+      if (receipt.response_metadata?.warnings?.includes('message_truncated')) return failed('message_truncated');
       thread ??= receipt.ts;
     }
     return !!thread;
   } catch {
-    return false;
+    return failed('transport');
   }
 }
