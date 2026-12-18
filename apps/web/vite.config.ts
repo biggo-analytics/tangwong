@@ -79,9 +79,11 @@ function noPilotFilesInBuild(): Plugin {
 /** PWA: pixel icons, a versioned service worker that precaches the built shell. */
 function pwa(): Plugin {
   let swPath: string;
+  const version = Date.now();
   return {
     name: 'tangwong-pwa',
     apply: 'build',
+    config: () => ({ define: { 'import.meta.env.TW_BUILD': String(version) } }),
     configResolved(c) {
       swPath = path.join(c.publicDir, 'sw.js');
     },
@@ -100,10 +102,11 @@ function pwa(): Plugin {
         '/icons/icon-512.png',
         ...new Set(assets),
       ];
-      const version = `${new Date().toISOString().slice(0, 10)}-${Date.now().toString(36)}`;
+      // One release ID for the page, its uncached update check and the service worker.
+      fs.writeFileSync(path.join(outDir, 'build.json'), JSON.stringify({ build: version }));
       const sw = fs
         .readFileSync(swPath, 'utf8')
-        .replace('__BUILD_VERSION__', version)
+        .replace('__BUILD_VERSION__', String(version))
         .replace("'__SHELL__'", JSON.stringify(shell).slice(1, -1));
       fs.writeFileSync(path.join(outDir, 'sw.js'), sw);
     },

@@ -91,14 +91,25 @@ describe('HouseSession', () => {
     ws.receive({ ...welcome, speech: true });
     h.loadTranscript('meet');
     const row = { at: Date.now(), id: 4, name: 'ต้น', text: 'ทดสอบ', uid: 'me' };
-    ws.receive({ t: 'mt.transcript', v: 1, msgs: [row, { ...row, id: 1, at: row.at - 86400001 }], more: true });
+    const day = 86_400_000;
+    ws.receive({ t: 'mt.transcript', v: 1, msgs: [row, { ...row, id: 1, at: row.at - 90 * day }], more: true });
     expect(h.moreTranscript.value).toBe(true);
     ws.receive({ t: 'mt.speech', v: 1, msg: { ...row, id: 5, at: row.at - 200 } });
     ws.receive({ t: 'mt.speech', v: 1, zone: 'rm1', msg: { ...row, id: 11 } });
     expect(h.transcript.value.map((m) => m.id)).toEqual([5, 4]);
     h.loadTranscript();
     expect(JSON.parse(ws.sent.at(-1) as string)).toMatchObject({ t: 'mt.transcript.sync', before: 4, room: 'meet' });
-    ws.receive({ t: 'mt.transcript', v: 1, msgs: [{ ...row, id: 3, at: row.at - 300 }], older: true });
+    ws.receive({
+      t: 'mt.transcript',
+      v: 1,
+      msgs: [
+        { ...row, id: 3, at: row.at - 2 * day },
+        { ...row, id: 2, at: row.at - 90 * day + 1 },
+      ],
+      older: true,
+    });
+    expect(h.transcript.value.map((m) => m.id)).toEqual([2, 3, 5, 4]);
+    vi.advanceTimersByTime(25_000);
     expect(h.transcript.value.map((m) => m.id)).toEqual([3, 5, 4]);
     expect(h.moreTranscript.value).toBe(false);
     ws.receive({ v: 1, t: 'purge', uid: 'me' });

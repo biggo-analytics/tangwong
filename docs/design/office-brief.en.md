@@ -24,7 +24,7 @@ Under **สแตนด์อัป → เครื่องมือประ�
 - **Paxa บนคลาวด์** (default) sends short segments of your mic audio to a private Cloudflare Container.
 - **Paxa บนเครื่องนี้** processes your mic locally and sends the recognized text to the room. Other participants still hear your meeting audio.
 
-Neither mode keeps an audio or video recording. **Anyone in this room, including a later arrival, can read the previous 24 hours of text** with each mic owner’s name and time. The transcript can miss words or misidentify speech picked up by a nearby mic. Verify decisions with the people involved.
+Neither mode keeps an audio or video recording. **Anyone in this room, including a later arrival, can read transcript text from the previous 90 days** with each mic owner’s name and time. The transcript can miss words or misidentify speech picked up by a nearby mic. Verify decisions with the people involved.
 
 ### Review, copy and follow up
 

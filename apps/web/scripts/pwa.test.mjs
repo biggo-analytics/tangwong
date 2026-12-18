@@ -155,10 +155,25 @@ test('index links the manifest, loads the app bundle that registers the service 
 
 test('service worker is versioned, caches the shell and never caches the API', () => {
   const sw = read('sw.js').toString();
+  const { build } = JSON.parse(read('build.json').toString());
+  assert.ok(Number.isSafeInteger(build) && build >= 1e12);
+  assert.ok(sw.includes(`const VERSION = '${build}'`));
+  assert.ok(!sw.includes('/build.json'));
+  assert.match(read('_headers').toString(), /\/build\.json\s+Cache-Control: no-store/);
   assert.doesNotMatch(sw, /__BUILD_VERSION__/);
   assert.match(sw, /startsWith\('\/api\/'\)/);
   for (const f of ['/offline.html', '/icons/icon-192.png', '/manifest.webmanifest']) assert.ok(sw.includes(`"${f}"`));
   const html = read('index.html').toString();
+  const js = html.match(/src="\/(assets\/index-[\w-]+\.js)"/)[1];
+  const numbers =
+    read(js)
+      .toString()
+      .match(/\b(?:0x[\da-f]+|\d+(?:\.\d+)?(?:e\+?\d+)?)\b/gi) ?? [];
+  // The minifier can shorten a millisecond timestamp to hex or scientific notation.
+  assert.ok(
+    numbers.some((id) => Number(id) === build),
+    'the running app must compare the same release token',
+  );
   const entry = [...html.matchAll(/\/assets\/[\w.-]+\.(?:js|css)/g)].map(([url]) => url);
   for (const url of entry) assert.ok(sw.includes(JSON.stringify(url)), url);
   const house = fs.readdirSync(path.join(dist, 'assets')).find((f) => /^House-[\w-]+\.js$/.test(f));

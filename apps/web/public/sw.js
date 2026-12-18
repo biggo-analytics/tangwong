@@ -12,13 +12,39 @@ self.addEventListener('install', (event) => {
   );
 });
 
+// Older pages have no release watcher. On the first upgrade from a date-prefixed cache, only
+// navigate legacy app windows. A new page (including the one that installed us) answers the ping.
+async function upgradeLegacy(client) {
+  const url = new URL(client.url);
+  if (
+    client.frameType !== 'top-level' ||
+    url.origin !== self.location.origin ||
+    !/^\/(?:admin\/?|privacy\/?|h\/[a-z0-9]{10}\/?)?$/.test(url.pathname)
+  ) return;
+  const { port1, port2 } = new MessageChannel();
+  const current = await new Promise((resolve) => {
+    const timeout = setTimeout(() => resolve(false), 3000);
+    port1.onmessage = () => {
+      clearTimeout(timeout);
+      resolve(true);
+    };
+    client.postMessage('tw:watching', [port2]);
+  });
+  port1.close();
+  // Do not hold activation open for a navigation whose fetch might need this worker.
+  if (!current) void client.navigate(client.url).catch(() => undefined);
+}
+
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches
-      .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('tangwong-') && k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim()),
-  );
+  event.waitUntil((async () => {
+    const old = (await caches.keys()).filter((k) => k.startsWith('tangwong-') && k !== CACHE);
+    await Promise.all(old.map((k) => caches.delete(k)));
+    await self.clients.claim();
+    if (old.some((k) => /^tangwong-\d{4}-\d\d-\d\d-/.test(k))) {
+      const clients = await self.clients.matchAll({ type: 'window' });
+      await Promise.allSettled(clients.map(upgradeLegacy));
+    }
+  })());
 });
 
 self.addEventListener('fetch', (event) => {
