@@ -30,6 +30,10 @@ function useProviders(): Providers | null {
 /** The providers this server offers, in button order. */
 const offered = (p: Providers | null): SignInProvider[] => (p ? SIGN_IN_PROVIDERS.filter((k) => p[k]) : []);
 
+export function useSignInAvailable() {
+  return offered(useProviders()).length > 0;
+}
+
 const LOGIN_RESULT: Record<string, [string, string]> = {
   failed: ['เข้าสู่ระบบไม่สำเร็จ ลองใหม่อีกครั้ง', 'Sign-in failed. Try again.'],
   cancelled: ['ยกเลิกการเข้าสู่ระบบแล้ว', 'Sign-in cancelled.'],

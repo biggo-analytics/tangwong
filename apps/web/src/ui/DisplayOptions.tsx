@@ -6,7 +6,24 @@ import { ViewPicker } from './ViewPicker';
 import '../styles/preferences.css';
 
 /** Entry and home controls. Native selects keep large touch targets and system keyboard behavior. */
-export function DisplayOptions() {
+export function LanguagePicker() {
+  return (
+    <select
+      aria-label="ภาษา / Language"
+      value={language.value}
+      onChange={(e) => setLanguage(e.currentTarget.value === 'en' ? 'en' : 'th')}
+    >
+      <option lang="th" value="th">
+        ไทย
+      </option>
+      <option lang="en" value="en">
+        English
+      </option>
+    </select>
+  );
+}
+
+export function DisplayOptions({ hideLanguage = false }: { hideLanguage?: boolean }) {
   const [help, setHelp] = useState(false);
   const install = async () => {
     if (!(await installApp())) setHelp(true);
@@ -14,18 +31,7 @@ export function DisplayOptions() {
   const title = t('ติดตั้งเป็นแอป', 'Install app');
   return (
     <div class="display-options">
-      <select
-        aria-label="ภาษา / Language"
-        value={language.value}
-        onChange={(e) => setLanguage(e.currentTarget.value === 'en' ? 'en' : 'th')}
-      >
-        <option lang="th" value="th">
-          ไทย
-        </option>
-        <option lang="en" value="en">
-          English
-        </option>
-      </select>
+      {!hideLanguage && <LanguagePicker />}
       <select
         aria-label={t('ธีม', 'Theme')}
         value={theme.value}
