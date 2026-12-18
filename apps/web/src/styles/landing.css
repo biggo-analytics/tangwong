@@ -1,5 +1,6 @@
 /* The fixed app shell leaves scrolling to the page. Invitations keep the compact .onboard layout. */
-.onboard.welcome {
+.onboard.welcome,
+.home.lobby {
   --paper: #fffaf0;
   --edge: #282641;
   --purple: #6042de;
@@ -15,7 +16,7 @@
   font-size: 16px;
   line-height: 1.6;
 }
-:root[data-mode="night"] .welcome {
+:root[data-mode="night"] :is(.welcome, .lobby) {
   --paper: #1c1e32;
   --edge: #111325;
   --purple: #bcb2ff;
@@ -23,14 +24,16 @@
   --sky-base: #566bb4;
   --field: #272b4b;
 }
-.welcome img {
+.welcome img,
+.lobby img {
   image-rendering: pixelated;
 }
 .welcome-width {
   width: min(86%, 1184px);
   margin-inline: auto;
 }
-.welcome header {
+.welcome header,
+.lobby header {
   border-bottom: 2px solid var(--edge);
 }
 .welcome header .welcome-width,
@@ -43,7 +46,8 @@
   display: flex;
   align-items: center;
 }
-.welcome header .welcome-width {
+.welcome header .welcome-width,
+.lobby .home-head {
   min-height: 78px;
   justify-content: space-between;
 }
@@ -560,5 +564,275 @@
   }
   .welcome-features h2 {
     font-size: 23px;
+  }
+}
+
+/* Keep the house picker close to the entrance, independent of the account's length. */
+.home.lobby {
+  display: block;
+  padding-bottom: 26px;
+}
+.lobby .display-options {
+  margin-left: auto;
+}
+.lobby .btn,
+.lobby input {
+  min-height: 44px;
+  white-space: normal;
+}
+.lobby-body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  margin-block: 28px;
+}
+.lobby-body > :not(form) {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.lobby-sky,
+.lobby form.home-card,
+.lobby .house-list button {
+  border: 2px solid var(--edge);
+  border-radius: 18px;
+  box-shadow: 0 4px var(--edge);
+}
+.lobby-sky {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(to bottom, var(--sky-top), var(--sky-base));
+  min-height: clamp(174px, 18vw, 234px);
+  padding: 24px 46% 24px 4%;
+}
+.lobby-sky img {
+  position: absolute;
+  z-index: -1;
+  right: -6%;
+  bottom: 0;
+  height: 100%;
+  width: auto;
+  mask-image: linear-gradient(to right, transparent 20%, black 46%);
+}
+.lobby-sky .por {
+  width: clamp(68px, 7vw, 96px);
+  height: auto;
+  aspect-ratio: 1;
+  border: 3px solid var(--edge);
+  box-shadow: 0 0 0 5px var(--paper);
+}
+.lobby-sky h1 {
+  font: 600 clamp(25px, 3.2vw, 44px) / 1.2 var(--f-display);
+  overflow-wrap: anywhere;
+  margin-bottom: 12px;
+}
+.lobby-sky bdi,
+.lobby-houses .pxi {
+  color: var(--purple);
+}
+.lobby-sky button {
+  background: var(--paper);
+  border-color: var(--edge);
+}
+.lobby-body h2 {
+  font: 600 23px / 1.4 var(--f-display);
+}
+.lobby-houses h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.lobby-empty {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--ink-2);
+}
+.lobby > .centered {
+  text-align: center;
+}
+.lobby-houses .pxi {
+  width: 24px;
+  height: 24px;
+}
+.lobby .house-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: 16px;
+}
+.lobby .house-list:has(> :nth-child(7)) {
+  max-height: 340px;
+  overflow: auto;
+  padding: 6px;
+}
+.lobby .house-list button {
+  background: var(--card);
+  gap: 16px;
+  height: 100%;
+  padding: 14px 20px;
+}
+.lobby .house-list button:is(:hover, :focus-visible) {
+  background: var(--lav);
+  transform: translateY(-2px);
+}
+.lobby .house-label {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+}
+.lobby .house-list b {
+  display: block;
+  font-size: 18px;
+}
+.lobby .house-list span {
+  font-size: 14px;
+}
+.lobby-body .home-card {
+  padding: 24px;
+  gap: 6px;
+}
+.lobby form.home-card {
+  position: relative;
+  background: var(--lav);
+}
+.lobby form.home-card + form {
+  background: var(--sky);
+}
+.lobby form + form .welcome-button {
+  background: #ffcf49;
+  color: #252a47;
+}
+.lobby form.home-card > img {
+  position: absolute;
+  right: 20px;
+  top: 18px;
+}
+.lobby form.home-card :is(h2, p) {
+  margin-right: 88px;
+}
+.lobby form.home-card p {
+  padding-bottom: 12px;
+  font-size: 15px;
+}
+.lobby .field {
+  margin-top: auto;
+  font: 600 14px var(--f-body);
+}
+.lobby .field input {
+  border-color: var(--ink-2);
+  background: var(--card);
+  margin-bottom: 6px;
+  font: 400 16px var(--f-body);
+}
+.lobby .account {
+  font-size: 15px;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-sm);
+}
+.lobby .account > .btn {
+  align-self: start;
+}
+.lobby > .fine {
+  margin: 16px;
+}
+@media (min-width: 901px) {
+  .lobby .account {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 32px;
+    align-items: start;
+  }
+  .lobby .account > * {
+    grid-column: 1;
+  }
+  .lobby .account > .signin {
+    grid-column: 2;
+    grid-row: 2 / 4;
+  }
+  .lobby .account > .fine:last-child {
+    grid-column: 2;
+    grid-row: 4 / 6;
+  }
+}
+@media (max-width: 900px) {
+  .lobby .home-head {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-block: 10px;
+  }
+  .lobby .display-options {
+    order: 1;
+    width: 100%;
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  .lobby .display-options > *:is(select, .btn) {
+    min-width: 0;
+    flex: 1 auto;
+    font-size: 14px;
+    padding-inline: 4px;
+  }
+  .lobby-sky img {
+    right: -15%;
+    mask-image: linear-gradient(to right, transparent 38%, black 54%);
+  }
+  .lobby-body {
+    gap: 16px;
+  }
+  .lobby-body .home-card {
+    padding: 18px;
+  }
+}
+@media (max-width: 680px) {
+  .lobby-body {
+    grid-template-columns: minmax(0, 1fr);
+    margin-block: 16px 24px;
+  }
+  .lobby-sky {
+    gap: 14px;
+    padding: 18px 16px min(33vw, 164px);
+    justify-content: center;
+  }
+  .lobby-sky img {
+    height: min(33vw, 164px);
+    right: 0;
+    width: 100%;
+    object-fit: cover;
+    object-position: right bottom;
+    mask-image: none;
+  }
+  .lobby-sky .por {
+    width: 58px;
+  }
+  .lobby .house-list button {
+    gap: 10px;
+    padding: 10px;
+  }
+  .lobby .account > .btn {
+    align-self: stretch;
+  }
+  .lobby .home-head {
+    font-size: 14px;
+  }
+}
+@media (max-width: 480px) {
+  .lobby .display-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lobby form.home-card > img {
+    width: 60px;
+    height: 50px;
+    right: 12px;
+  }
+  .lobby form.home-card :is(h2, p) {
+    margin-right: 56px;
+  }
+  .lobby-body h2 {
+    font-size: 20px;
   }
 }
