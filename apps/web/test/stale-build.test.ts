@@ -107,6 +107,22 @@ describe('mandatory release updates', () => {
     expect(reloadIn.value).toBe(0);
   });
 
+  it('skips the departing document and checks again when the tab becomes visible', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    const request = vi.fn().mockResolvedValueOnce(response(build)).mockResolvedValueOnce(response(next));
+    vi.stubGlobal('fetch', request);
+    stop = watchReleases(build);
+    await vi.advanceTimersByTimeAsync(0);
+    dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(request).toHaveBeenCalledTimes(1);
+    hidden.mockReturnValue(false);
+    dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(reloadIn.value).toBe(15);
+  });
+
   it('checks on controller changes without reloading on install and handles the legacy worker ping', async () => {
     const worker = Object.assign(new EventTarget(), {
       getRegistration: vi.fn().mockResolvedValue({ update: vi.fn().mockRejectedValue(new Error('blocked')) }),

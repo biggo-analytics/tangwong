@@ -67,7 +67,11 @@ export function watchReleases(build: number, reload = () => location.reload()) {
       checking = false;
     }
   };
-  const refresh = () => void check();
+  const refresh = (event?: Event) => {
+    // WebKit fires this during navigation and rejects new requests from the departing document.
+    if (event?.type === 'visibilitychange' && document.hidden) return;
+    void check();
+  };
   const reply = (event: MessageEvent) => {
     if (event.data === 'tw:watching') event.ports[0]?.postMessage(true);
   };
