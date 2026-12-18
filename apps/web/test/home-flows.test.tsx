@@ -96,6 +96,34 @@ it('keeps the invitation destination and skips the marketing page for a signed-o
   expect(new URL(provider.href).searchParams.get('next')).toBe(next);
 });
 
+it('lets returning members choose a house by name and role before account settings', async () => {
+  vi.mocked(api.links).mockResolvedValue([account]);
+  vi.mocked(api.myHouses).mockResolvedValue({
+    uid: profile.uid,
+    houses: [
+      { id: 'abcdefghij', name: 'Studio', role: 'owner', at: 2 },
+      { id: 'klmnopqrst', name: 'Garden', role: 'member', at: 1 },
+    ],
+    next: null,
+  });
+  setMode('day');
+  await mount(<Home />);
+  expect(host.querySelector('h1')?.textContent).toContain(profile.name);
+  expect(host.querySelector('.lobby-sky')?.textContent).not.toContain(account.email);
+  expect(host.querySelector('.lobby-sky img')?.getAttribute('src')).toBe('/icons/welcome-garden.png');
+  const choices = host.querySelectorAll<HTMLButtonElement>('.house-list button');
+  expect(choices).toHaveLength(2);
+  expect(choices[0]?.textContent).toMatch(/Studio.*Owner/);
+  expect(choices[1]?.textContent).toMatch(/Garden.*Member/);
+  expect(choices[0]?.querySelector('img')?.src).toMatch(/lobby-owner\.png$/);
+  expect(choices[1]?.querySelector('img')?.src).toMatch(/lobby-member\.png$/);
+  expect(host.textContent?.indexOf('Studio')).toBeLessThan(host.textContent!.indexOf(account.email));
+  await change('[aria-label="ภาษา / Language"]', 'th');
+  expect(choices[1]?.textContent).toContain('สมาชิก');
+  await act(() => choices[1]!.click());
+  expect(route.value).toMatchObject({ name: 'house', id: 'klmnopqrst' });
+});
+
 it('validates and trims the house name, preserving the draft and remembering only successful creations', async () => {
   const id = 'abcdefghij';
   const create = vi.spyOn(api, 'createHouse').mockRejectedValueOnce(offline).mockResolvedValue({
@@ -194,10 +222,12 @@ it.each([
 
 it('switches language and theme while keeping the draft and restores focus after install help', async () => {
   await mount(<Home />);
+  expect(host.querySelector('.lobby-empty')?.textContent).toContain('Create your first house');
   await change('input[maxlength="40"]', 'Team');
   await change('[aria-label="Theme"]', 'night');
   await change('[aria-label="ภาษา / Language"]', 'th');
   expect(document.documentElement.dataset.mode).toBe('night');
+  expect(host.querySelector('.lobby-sky img')?.getAttribute('src')).toBe('/icons/welcome-night.png');
   expect(host.querySelector<HTMLInputElement>('input[maxlength="40"]')?.value).toBe('Team');
   const opener = button('ติดตั้งเป็นแอป')!;
   opener.focus();
