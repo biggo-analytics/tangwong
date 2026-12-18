@@ -1,0 +1,35 @@
+.meet-capture {
+  position: absolute;
+  z-index: 7;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  padding: 0 10px;
+  border-radius: 0 0 10px 10px;
+  background: #252a47;
+  color: #fff;
+  white-space: nowrap;
+  font: 600 12px / 20px var(--f-body);
+}
+.meet-capture::before {
+  content: "●";
+  color: #ffcf75;
+  margin-right: 6px;
+}
+.meet-capture[data-live="true"]::before {
+  color: #ff848e;
+}
+
+/* Keep the badge out of the header and map controls, including on short landscape screens. */
+.world:has(> .meet-capture) > :is(.call, .simple-view) {
+  padding-top: 20px;
+}
+.world:has(> .meet-capture) > :is(.loc, .menu-btn, .topr) {
+  margin-top: 6px;
+}
+@media (max-height: 520px) {
+  .world:has(> .meet-capture) > .meet-hud.open {
+    top: 20px;
+  }
+}

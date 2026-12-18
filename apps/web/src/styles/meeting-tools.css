@@ -1,5 +1,22 @@
 .mt-tools {
+  flex: 1 0 100%;
+  min-width: 0;
   grid-template-columns: minmax(0, 1fr);
+}
+.mt-tools.ml-add {
+  display: grid;
+}
+.mt-tools .btn,
+.ml > .btn {
+  white-space: normal;
+}
+.mt-transcript {
+  max-height: min(42dvh, 380px);
+  overflow-y: auto;
+}
+.mt-transcript p + p {
+  border-top: 1px solid var(--m-line);
+  padding-top: 6px;
 }
 .mt-tools p,
 .mt-tools ol {
