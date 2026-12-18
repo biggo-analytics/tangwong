@@ -1,9 +1,29 @@
+import { MEETING_SPEECH_TTL_MS, UNDO_MS } from '@tangwong/protocol';
 import type { Context } from 'hono';
 import * as v from 'valibot';
 import { member, space } from './access';
 import { type App, body, fail } from './http';
 
-export const SPEECH_TTL = 24 * 60 * 60 * 1000;
+export const SPEECH_TTL = MEETING_SPEECH_TTL_MS;
+
+/** A room can still be restored at exactly UNDO_MS. Deleted rooms need no further builder activity to expire. */
+export function speechDeadline(sql: SqlStorage): number | null {
+  const oldest = sql.exec<{ at: number | null }>('SELECT MIN(at) AS at FROM meeting_speech').one().at;
+  if (oldest === null) return null;
+  const deleted = sql
+    .exec<{ at: number | null }>(
+      `SELECT MIN(deleted_at) AS at FROM rooms r WHERE deleted_at IS NOT NULL
+       AND EXISTS (SELECT 1 FROM meeting_speech s WHERE s.room='rm'||r.id)`,
+    )
+    .one().at;
+  return Math.min(oldest + SPEECH_TTL, deleted === null ? Infinity : deleted + UNDO_MS + 1);
+}
+
+export function expireSpeech(sql: SqlStorage, now: number) {
+  sql.exec('DELETE FROM meeting_speech WHERE at <= ?', now - SPEECH_TTL);
+  sql.exec("DELETE FROM meeting_speech WHERE room IN (SELECT 'rm'||id FROM rooms WHERE deleted_at < ?)", now - UNDO_MS);
+}
+
 const metadata = v.object({
   sid: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(65535)),
   room: v.pipe(v.string(), v.regex(/^(meet|rm[1-9]\d{0,14})$/)),
