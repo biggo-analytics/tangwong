@@ -34,13 +34,14 @@ import {
   flightsOf,
   PickRing,
   reducedMotion,
+  settleReveal,
 } from './Cards';
 import {
-  BUBBLE_H,
-  bubbleRect,
   burrowRect,
   chipRect,
+  histRect,
   LAYOUTS,
+  pillRect,
   RING_ART,
   SCENE_W,
   sceneScale,
@@ -62,21 +63,6 @@ const BOTS: [BotStyle, string][] = [
 const BANNER_H = 40;
 const STAGE_SAMPLE = [0, 2, 8, 20, 30];
 const sum = (c: StumpsCounts | undefined | null) => (c ? c.reduce((a, b) => a + b, 0) : 0);
-
-/** A small green leaf tick (7 x 6 art pixels): this person has chosen, and nothing about what. */
-function drawLeaf(g: CanvasRenderingContext2D, x: number, y: number) {
-  // 7 x 6 art pixels drawn double size so it reads on a phone
-  const px = (dx: number, dy: number, w: number, c: string) => {
-    g.fillStyle = c;
-    g.fillRect(x + dx * 2, y + dy * 2, w * 2, 2);
-  };
-  px(4, 0, 2, '#2e5a24');
-  px(2, 1, 4, '#5fae45');
-  px(1, 2, 5, '#7bd05a');
-  px(0, 3, 5, '#5fae45');
-  px(1, 4, 3, '#2e5a24');
-  px(0, 5, 2, '#2e5a24');
-}
 
 export function StumpsTable(props: GameTableProps) {
   const conn = useTableConnection<StumpsView, Out>(props);
@@ -193,7 +179,6 @@ export function StumpsTable(props: GameTableProps) {
       if (pid === 'dang') g.drawImage(porSrc(pid), sl.x, sl.y + 10);
       else
         g.drawImage(sprite(pid, lzReady(pid) ? sl.dir : 'down', 0, lzReady(pid)), sl.x, sl.y + (lzReady(pid) ? 0 : 4));
-      if (playing && view.chosen[seat] && !reveal) drawLeaf(g, sl.x + 1, sl.y - 17);
     });
   }, [view, scale, reveal]);
 
@@ -204,7 +189,6 @@ export function StumpsTable(props: GameTableProps) {
     return sl ? [(sl.x + 8) * scale, (sl.y + 12) * scale] : [0, 0];
   };
   // a ring (the round's timer) round everyone who has not chosen yet, and the basket in front of every person
-  const boxW = SCENE_W * scale;
   const seatBox = order.map((seat, k) => {
     const sl = layout.slots[k];
     if (!sl || !view) return null;
@@ -351,7 +335,7 @@ export function StumpsTable(props: GameTableProps) {
     for (const s of last.stored) logLines.push(`${name(s)} เก็บเข้าโพรง`);
   }
 
-  // my own pick, to me alone, the moment I tap: a half transparent card beside what I picked (others see my leaf only)
+  // my own pick, to me alone, the moment I tap: a half transparent card beside what I picked (others see only that I have picked)
   let ghost: ComponentChildren = null;
   if (canPick && mine && you !== null && !reveal) {
     const mineOnly: (typeof mine | null)[] = [];
@@ -371,28 +355,51 @@ export function StumpsTable(props: GameTableProps) {
       );
   }
   // the latest round's result, in the free corner beside my character
+  const hr = histRect(layout, scale);
   const histBox =
-    view && logLines.length > 0 && layout.slots[0] ? (
+    view && !reveal && logLines.length > 0 ? (
       <div
         class="stp-hist"
         data-hist=""
-        style={{
-          left: `${(layout.slots[0].x + 22) * scale}px`,
-          top: `${layout.slots[0].y * scale + BUBBLE_H + 4}px`,
-          width: `${boxW - (layout.slots[0].x + 22) * scale - 4}px`,
-        }}
+        style={{ left: `${hr.x}px`, top: `${hr.y}px`, width: `${hr.w}px`, height: `${hr.h}px` }}
       >
         <b>ผลรอบที่ {view.last?.turn}</b>
-        {logLines.slice(0, 3).map((l) => (
+        {logLines.slice(0, 4).map((l) => (
           <span key={l}>{l}</span>
         ))}
       </div>
     ) : null;
+  // who has picked, over their head: a labelled pill, never what they picked
+  const pills =
+    playing && !reveal && view
+      ? order.map((seat, k) => {
+          const sl = layout.slots[k];
+          if (!sl || !view.chosen[seat] || view.rest[seat]) return null;
+          const r = pillRect(sl, scale);
+          return (
+            <span
+              key={`p${seat}`}
+              class="stp-pill"
+              data-pill={seat}
+              style={{ left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` }}
+            >
+              <i>✓</i> เลือกแล้ว
+            </span>
+          );
+        })
+      : null;
   let overlay: ComponentChildren = null;
   if (reveal && view?.last && view.last.turn === reveal.turn) {
     const last = view.last;
     const still = reducedMotion();
-    const spots = cardSpots(last.choices, layout, slotOf, scale);
+    const placed = settleReveal(
+      layout,
+      scale,
+      cardSpots(last.choices, layout, slotOf, scale),
+      order.filter((seat) => bubbleLines(last, seat, name).length > 0),
+      slotOf,
+    );
+    const spots = placed.spots;
     const flights = still
       ? []
       : [
@@ -404,11 +411,10 @@ export function StumpsTable(props: GameTableProps) {
           }),
           ...last.steals.flatMap((s) => (s.why === 'ok' ? flightsOf(s.got, at(s.target), at(s.thief)) : [])),
         ];
-    const bubbles = order.map((seat, k) => {
-      const sl = layout.slots[k];
+    const bubbles = order.map((seat) => {
       const lines = bubbleLines(last, seat, name);
-      if (!sl || !lines.length) return null;
-      const r = bubbleRect(sl, scale);
+      const r = placed.bubbles.get(seat);
+      if (!r || !lines.length) return null;
       return <Bubble key={`b${reveal.turn}-${seat}`} lines={lines} x={r.x} y={r.y} />;
     });
     overlay = (
@@ -507,6 +513,7 @@ export function StumpsTable(props: GameTableProps) {
             {stash}
             {targets}
             {ghost}
+            {pills}
             {histBox}
             {overlay}
           </div>

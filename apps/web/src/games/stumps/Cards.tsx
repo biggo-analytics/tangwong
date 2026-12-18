@@ -1,10 +1,23 @@
 import type { StumpsChoice, StumpsCounts, StumpsReveal } from '@tangwong/games';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { porSrc } from '../../art/art.js';
+import { lzReady, mk, porSrc, sprite } from '../../art/art.js';
 import { fruitCanvas } from '../../art/stumps.js';
 import { Sprite } from '../board/Seat';
 import { RING_STEP_MS, ringGone } from '../kit/TurnRing';
-import { burrowRect, CARD_GAP, CARD_H, CARD_W, chipRect, type Layout, onRight } from './layout';
+import {
+  bubbleRect,
+  burrowRect,
+  CARD_GAP,
+  CARD_H,
+  CARD_W,
+  chipRect,
+  type Layout,
+  onRight,
+  type Rect,
+  SCENE_W,
+  settle,
+  staticBoxes,
+} from './layout';
 
 export const reducedMotion = (): boolean =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -73,6 +86,36 @@ export function beforeStump(now: StumpsCounts, took: StumpsCounts | null, added:
   return now.map((n, k) => n - (added?.[k] ?? 0) + (took?.[k] ?? 0)) as StumpsCounts;
 }
 
+const faceCache = new Map<string, HTMLCanvasElement>();
+/**
+ * The face on a card: the same front-facing frame the seat shows (the layered look once it has loaded), cropped from
+ * the top of the head, so hair and a dark outfit never read as a bar across the eyes. The dog bot shows its dog face.
+ */
+export function faceOf(pid: string): HTMLCanvasElement {
+  if (pid === 'dang') return porSrc(pid);
+  const lz = lzReady(pid);
+  const key = `${pid}|${lz ? 1 : 0}`;
+  const hit = faceCache.get(key);
+  if (hit) return hit;
+  const sp = sprite(pid, 'down', 0, lz) as HTMLCanvasElement;
+  const g = sp.getContext('2d');
+  let top = 0;
+  if (g) {
+    const px = g.getImageData(0, 0, sp.width, sp.height).data;
+    top = sp.height - 1;
+    for (let y = 0; y < sp.height && top === sp.height - 1; y++)
+      for (let x = 0; x < sp.width; x++) if (px[(y * sp.width + x) * 4 + 3]! > 0) top = y;
+    if (top >= sp.height - 1) top = 0;
+  }
+  const out = mk(18, 15) as HTMLCanvasElement;
+  out.getContext('2d')?.drawImage(sp, (sp.width - 18) / 2, top, 18, 15, 0, 0, 18, 15);
+  if (lz) faceCache.set(key, out);
+  return out;
+}
+
+/** Only a steal card carries the black mask over the eyes. */
+export const hasMask = (kind: Spot['kind']) => kind === 'steal';
+
 /**
  * A round card: the player's face over their name. It lands face down (the leaf back) and flips face up (about 300 ms,
  * all at once); a steal has a pink ground with a black mask over the eyes. `ghost` is my own pick shown to me alone
@@ -110,8 +153,8 @@ export function Card({
         <div class="stp-card-back" />
         <div class="stp-card-face">
           <span class="stp-card-head">
-            <Sprite src={porSrc(pid)} scale={2} />
-            {spot.kind === 'steal' && <i class="stp-mask" />}
+            <Sprite src={faceOf(pid)} scale={2} />
+            {hasMask(spot.kind) && <i class="stp-mask" />}
           </span>
           <b>{name}</b>
         </div>
@@ -233,4 +276,41 @@ export function PickRing({ x, y, size, deadline }: { x: number; y: number; size:
       <circle ref={arc} class="stp-ring-arc" cx="50" cy="50" r="46" pathLength={100} transform="rotate(-90 50 50)" />
     </svg>
   );
+}
+
+/**
+ * Where the cards and speech bubbles of a revealed round settle: cards under stumps stay (they are the rule), then the
+ * cards beside baskets and burrows and the bubbles each take a free place that touches no stump, chip, the result box
+ * (`extra`) or other box.
+ */
+export function settleReveal(
+  l: Layout,
+  s: number,
+  spots: Spot[],
+  bubbleSeats: number[],
+  slotOf: (seat: number) => number,
+  extra: Rect[] = [],
+): { spots: Spot[]; bubbles: Map<number, Rect> } {
+  const bounds = { w: SCENE_W * s, h: l.h * s };
+  const taken: Rect[] = [...staticBoxes(l, s), ...extra];
+  const card = (sp: Spot): Rect => ({ x: sp.x, y: sp.y, w: CARD_W, h: CARD_H });
+  for (const sp of spots) if (sp.kind === 'stump') taken.push(card(sp));
+  const settled = spots.map((sp) => {
+    if (sp.kind === 'stump') return sp;
+    // a card must show: with no free place it keeps its own
+    const r = settle(card(sp), taken, bounds) ?? card(sp);
+    taken.push(r);
+    return { ...sp, x: r.x, y: r.y };
+  });
+  const bubbles = new Map<number, Rect>();
+  for (const seat of bubbleSeats) {
+    const sl = l.slots[slotOf(seat)];
+    if (!sl) continue;
+    // a bubble with no free place is dropped: the cards and the result box say the same
+    const r = settle(bubbleRect(sl, s), taken, bounds);
+    if (!r) continue;
+    taken.push(r);
+    bubbles.set(seat, r);
+  }
+  return { spots: settled, bubbles };
 }

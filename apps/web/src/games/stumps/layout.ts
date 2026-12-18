@@ -45,7 +45,7 @@ export const RING_ART = 43;
 const ME = slot(82, 226, 'up', 26, 256);
 const lslot = (y: number) => slot(16, y, 'right', 30, y + 86);
 const rslot = (y: number) => slot(148, y, 'left', 150, y + 86);
-const TOP = slot(82, 8, 'down', 125, 28);
+const TOP = slot(82, 14, 'down', 125, 34);
 
 /** Seats round the stumps for 3 to 6 players. */
 export const LAYOUTS: Record<number, Layout> = {
@@ -68,7 +68,7 @@ export const LAYOUTS: Record<number, Layout> = {
   },
   5: {
     h: 292,
-    slots: [ME, lslot(112), lslot(8), rslot(8), rslot(112)],
+    slots: [ME, lslot(122), lslot(14), rslot(14), rslot(122)],
     stumps: [
       [68, 104],
       [112, 104],
@@ -78,13 +78,13 @@ export const LAYOUTS: Record<number, Layout> = {
   },
   6: {
     h: 292,
-    slots: [ME, lslot(112), lslot(8), TOP, rslot(8), rslot(112)],
+    slots: [ME, lslot(122), lslot(14), TOP, rslot(14), rslot(122)],
     stumps: [
       [68, 104],
       [112, 104],
       [68, 168],
       [112, 168],
-      [90, 212],
+      [90, 204],
     ],
   },
 };
@@ -125,6 +125,22 @@ export const bubbleRect = (sl: Slot, s: number): Rect => ({
   w: BUBBLE_W,
   h: BUBBLE_H,
 });
+/** The "เลือกแล้ว" pill over the head of someone who has picked. */
+export const PILL_W = 68;
+export const PILL_H = 20;
+export const pillRect = (sl: Slot, s: number): Rect => ({
+  x: (sl.x + 8) * s - PILL_W / 2,
+  y: Math.max(0, sl.y * s - PILL_H - 3),
+  w: PILL_W,
+  h: PILL_H,
+});
+/** The result of the last round, in the free corner beside my character and down to the bottom of the scene. */
+export const histRect = (l: Layout, s: number): Rect => {
+  const me = l.slots[0]!;
+  const x = Math.max((me.x + 20) * s, chipRect(me, s).x + CHIP_W + 4);
+  const y = me.y * s + 4;
+  return { x, y, w: SCENE_W * s - x - 2, h: l.h * s - y - 2 };
+};
 export const hit = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 /**
@@ -135,4 +151,34 @@ export function sceneScale(width: number, height: number, sceneH: number): numbe
   const fit = Math.min(width / SCENE_W, height / sceneH, 6);
   if (fit < 2.5) return Math.max(0.5, Math.floor(fit * 20) / 20);
   return Math.floor(fit * 2) / 2;
+}
+
+const room = (r: Rect, w: number, h: number) => r.x >= 0 && r.y >= 0 && r.x + r.w <= w && r.y + r.h <= h;
+
+/** Offsets round a box's own place, nearest first (a 6 px grid out to 180 px), tried in turn by `settle`. */
+const OFFSETS: [number, number][] = (() => {
+  const out: [number, number][] = [];
+  for (let dx = -180; dx <= 180; dx += 6) for (let dy = -180; dy <= 180; dy += 6) out.push([dx, dy]);
+  return out.sort((a, b) => a[0] ** 2 + a[1] ** 2 - (b[0] ** 2 + b[1] ** 2));
+})();
+
+/**
+ * Settle a floating box (a speech bubble, a card beside a basket) where it keeps clear of everything: its own place
+ * if it is free, else the nearest free place inside the scene, or null when the scene has none. `bounds` is the scene in screen pixels.
+ */
+export function settle(r: Rect, obstacles: Rect[], bounds: { w: number; h: number }): Rect | null {
+  for (const [dx, dy] of OFFSETS) {
+    const c = { ...r, x: r.x + dx, y: r.y + dy };
+    if (room(c, bounds.w, bounds.h) && !obstacles.some((o) => hit(c, o))) return c;
+  }
+  return null;
+}
+
+/** Everything that stays on the scene, to keep floating boxes off. */
+export function staticBoxes(l: Layout, s: number): Rect[] {
+  return [
+    ...l.stumps.map((st) => stumpRect(st, s)),
+    ...l.slots.flatMap((sl) => [chipRect(sl, s), burrowRect(sl, s), charRect(sl, s)]),
+    stashRect(l.slots[0]!, s),
+  ];
 }

@@ -16,17 +16,16 @@ it('stumps: the rules text names the time to choose', () => {
 });
 
 import type { StumpsReveal } from '@tangwong/games';
-import { beforeStump, bubbleLines, cardSpots, flightsOf } from '../src/games/stumps/Cards';
+import { beforeStump, bubbleLines, cardSpots, flightsOf, hasMask, settleReveal } from '../src/games/stumps/Cards';
 import {
-  BUBBLE_H,
-  BUBBLE_W,
-  bubbleRect,
   burrowRect,
   CARD_H,
   CARD_W,
   charRect,
   chipRect,
+  histRect,
   hit,
+  pillRect,
   type Rect,
   stashRect,
   stumpRect,
@@ -64,10 +63,15 @@ it('stumps: nothing that stays on screen overlaps anything else, at a phone, a l
           'char',
           l.slots.map((sl) => charRect(sl, s)),
         ),
+        ...named(
+          'pill',
+          l.slots.map((sl) => pillRect(sl, s)),
+        ),
         ['stash', stashRect(l.slots[0]!, s)],
+        ['hist', histRect(l, s)],
       ];
       for (const [name, r] of items)
-        if (r.x < -0.5 || r.x + r.w > SCENE_W * s + 0.5 || r.y + r.h > l.h * s + 0.5)
+        if (r.x < -0.5 || r.x + r.w > SCENE_W * s + 0.5 || r.y < -0.5 || r.y + r.h > l.h * s + 0.5)
           problems.push(`${n}p@${s}: ${name} leaves the scene`);
       for (const p of touching(`${n}p@${s}`, items, items))
         if (p.split(' x ')[0]! < p.split(' x ')[1]!) problems.push(p);
@@ -75,45 +79,79 @@ it('stumps: nothing that stays on screen overlaps anything else, at a phone, a l
   expect(problems).toEqual([]);
 });
 
-it('stumps: speech bubbles and round cards keep off the chips, and cards under a stump off the stumps', () => {
+it('stumps: the result box is big enough to read (at least 120 x 70 px)', () => {
+  for (const n of [3, 4, 5, 6])
+    for (const s of SCALES) {
+      const r = histRect(LAYOUTS[n]!, s);
+      expect(r.w, `${n}p@${s}`).toBeGreaterThanOrEqual(120);
+      expect(r.h, `${n}p@${s}`).toBeGreaterThanOrEqual(70);
+    }
+});
+
+it('stumps: bubbles and round cards settle clear of every stump, chip, burrow, character and the result box', () => {
   const problems: string[] = [];
+  const picks = (n: number) => [
+    // everyone on the first stump, then a thief and a store, the worst crowd
+    Array.from({ length: n }, (_, i) =>
+      i % 3 === 0
+        ? { k: 'stump' as const, n: 0 }
+        : i % 3 === 1
+          ? { k: 'steal' as const, n: 0 }
+          : { k: 'store' as const },
+    ),
+    Array.from({ length: n }, (_, i) =>
+      i === 0 ? { k: 'store' as const } : i < 3 ? { k: 'stump' as const, n: 1 } : { k: 'steal' as const, n: 0 },
+    ),
+    // two on one stump (three or more on one stump may reach a neighbour's chip: told in the hand-over)
+    Array.from({ length: n }, (_, i) =>
+      i === 0 ? { k: 'steal' as const, n: 1 } : i < 3 ? { k: 'stump' as const, n: 0 } : { k: 'store' as const },
+    ),
+  ];
   for (const n of [3, 4, 5, 6])
     for (const s of SCALES) {
       const l = LAYOUTS[n]!;
-      const chips = [
-        ...named(
-          'chip',
-          l.slots.map((sl) => chipRect(sl, s)),
-        ),
-        ['stash', stashRect(l.slots[0]!, s)] as [string, Rect],
-      ];
-      const stumps = named(
-        'stump',
-        l.stumps.map((st) => stumpRect(st, s)),
-      );
-      const bubbles = named(
-        'bubble',
-        l.slots.map((sl) => bubbleRect(sl, s)),
-      );
-      for (const [, b] of bubbles) if (b.w !== BUBBLE_W || b.h !== BUBBLE_H) problems.push('bubble size');
-      problems.push(...touching(`${n}p@${s}`, bubbles, chips));
-      // two people on the first stump, then two stealing from the person at seat 1, then two storing
-      const picks = [
-        l.slots.map((_, i) => (i < 2 ? { k: 'stump' as const, n: 0 } : null)),
-        l.slots.map((_, i) => (i === 2 || i === 3 ? { k: 'steal' as const, n: 1 } : null)),
-        l.slots.map((_, i) => (i === 0 || i === 1 ? { k: 'store' as const } : null)),
-      ];
-      picks.forEach((choices, p) => {
-        const cards = named(
-          `card${p}-`,
-          cardSpots(choices, l, (seat) => seat, s).map((sp) => ({ x: sp.x, y: sp.y, w: CARD_W, h: CARD_H })),
+      const seats = l.slots.map((_, i) => i);
+      for (const [p, choices] of picks(n).entries()) {
+        const placed = settleReveal(
+          l,
+          s,
+          cardSpots(choices, l, (x) => x, s),
+          seats,
+          (x) => x,
         );
-        // cards fanned under a stump must keep off every stump; a card beside a basket or burrow only off the chips
-        if (p === 0) problems.push(...touching(`${n}p@${s}`, cards, stumps));
-        problems.push(...touching(`${n}p@${s}`, cards, chips));
-        for (const c of touching(`${n}p@${s}`, cards, cards))
+        const boxes: [string, Rect][] = [
+          ...named(
+            `card${p}-`,
+            placed.spots.map((sp) => ({ x: sp.x, y: sp.y, w: CARD_W, h: CARD_H })),
+          ),
+          ...[...placed.bubbles].map(([seat, r]): [string, Rect] => [`bubble${p}-${seat}`, r]),
+        ];
+        const still: [string, Rect][] = [
+          ...named(
+            'stump',
+            l.stumps.map((st) => stumpRect(st, s)),
+          ),
+          ...named(
+            'chip',
+            l.slots.map((sl) => chipRect(sl, s)),
+          ),
+          ...named(
+            'burrow',
+            l.slots.map((sl) => burrowRect(sl, s)),
+          ),
+          ...named(
+            'char',
+            l.slots.map((sl) => charRect(sl, s)),
+          ),
+          ['stash', stashRect(l.slots[0]!, s)],
+        ];
+        problems.push(...touching(`${n}p@${s}`, boxes, still));
+        for (const c of touching(`${n}p@${s}`, boxes, boxes))
           if (c.split(' x ')[0]! < c.split(' x ')[1]!) problems.push(c);
-      });
+        for (const [name, r] of boxes)
+          if (r.x < -0.5 || r.x + r.w > SCENE_W * s + 0.5 || r.y < -0.5 || r.y + r.h > l.h * s + 0.5)
+            problems.push(`${n}p@${s}: ${name} leaves the scene`);
+      }
     }
   expect(problems).toEqual([]);
 });
@@ -166,4 +204,10 @@ it('stumps: the speech bubbles tell each person what happened to them', () => {
   };
   expect(bubbleLines({ ...clash, choices: [{ k: 'stump', n: 0 }, null, null, null] }, 0, name)).toEqual(['ชนกัน ไม่ได้']);
   expect(bubbleLines({ ...r, choices: [{ k: 'store' }, null, null, null] }, 0, name)).toEqual(['เก็บเข้าโพรง']);
+});
+
+it('stumps: only a steal card has the mask over the eyes', () => {
+  expect(hasMask('steal')).toBe(true);
+  expect(hasMask('store')).toBe(false);
+  expect(hasMask('stump')).toBe(false);
 });

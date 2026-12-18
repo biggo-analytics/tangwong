@@ -41,12 +41,15 @@ test('one person plays a few rounds against two bots', async ({ browser }) => {
   for (let round = 1; round <= 3; round++) {
     const stump = table.getByRole('button', { name: /^ตอ \d/ }).first();
     if (await stump.isVisible()) await stump.click();
-    await expect(table.getByText(new RegExp(`ผลรอบที่ ${round}$`))).toBeVisible({ timeout: 30_000 });
-    // the round's cards show who picked what, for a moment, and the result sits in the scene
+    // the round's cards show who picked what while the round opens; the result box shows after them
     if (round === 1) {
-      await expect(table.locator('[data-card]').first()).toBeVisible();
-      await expect(table.locator('[data-hist]')).toBeVisible();
+      await expect(table.locator('[data-card]').first()).toBeVisible({ timeout: 30_000 });
+      // only steal cards carry the mask
+      await expect(table.locator('[data-card]:not([data-kind="steal"]) .stp-mask')).toHaveCount(0);
     }
+    // the result box shows once the cards are gone
+    await expect(table.getByText(new RegExp(`ผลรอบที่ ${round}$`))).toBeVisible({ timeout: 30_000 });
+    if (round === 1) await expect(table.locator('[data-hist]')).toBeVisible();
   }
   // the private stash line is mine alone and the baskets of everyone are listed
   await expect(table.getByRole('img', { name: /^ตะกร้าของ/ })).toHaveCount(3);

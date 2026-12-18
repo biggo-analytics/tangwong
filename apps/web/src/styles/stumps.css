@@ -54,6 +54,12 @@
   font-weight: 700;
 }
 @media (min-width: 900px) {
+  .stp-hist {
+    font-size: 14px;
+  }
+  .stp-hist b {
+    font-size: 15px;
+  }
   .stp-grid,
   .stp-strip small,
   .stp-cnt {
@@ -307,15 +313,55 @@
 }
 .stp-hist {
   position: absolute;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  padding: 3px 6px;
-  font-size: 12px;
-  line-height: 1.25;
+  gap: 3px;
+  overflow: hidden;
+  padding: 6px 8px;
+  font-size: 13px;
+  line-height: 1.35;
   color: #3b2412;
   background: #fff3d6;
   border: 2px solid #3b2412;
   box-shadow: 2px 2px 0 #3b2412;
   pointer-events: none;
+}
+.stp-hist b {
+  font-size: 14px;
+  font-weight: 800;
+}
+.stp-pill {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  color: #3b2412;
+  background: #fff3d6;
+  border: 2px solid #3b2412;
+  box-shadow: 2px 2px 0 #3b2412;
+  pointer-events: none;
+  animation: stp-pill-in 160ms ease-out;
+}
+.stp-pill i {
+  font-style: normal;
+  font-size: 12px;
+  color: #2f9e3f;
+}
+@keyframes stp-pill-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stp-pill {
+    animation: none;
+  }
 }
