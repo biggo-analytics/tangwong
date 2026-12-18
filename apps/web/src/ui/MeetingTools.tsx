@@ -1,5 +1,5 @@
 import '../styles/meeting-tools.css';
-import { CHAT_TEXT_MAX } from '@tangwong/meeting';
+import { CHAT_TEXT_MAX, type MeetChat } from '@tangwong/meeting';
 import { memo } from 'preact/compat';
 import { useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
@@ -10,7 +10,20 @@ import { clock, day } from '../lib/util';
 import { useVisibleTick } from '../lib/visible-tick';
 import { VoiceDraft } from './VoiceDraft';
 
-type Props = { house: HouseSession; media: LocalMedia };
+type Props = { house: HouseSession; media: LocalMedia; onPick?: (line: MeetChat) => void };
+
+export function transcriptText(lines: MeetChat[]) {
+  return lines.map((m) => `${day(m.at)} ${clock(m.at)} · ${m.name}: ${m.text}`).join('\n');
+}
+
+export async function copyText(text: string, done: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(done);
+  } catch {
+    toast('คัดลอกไม่ได้ เบราว์เซอร์ไม่อนุญาต');
+  }
+}
 
 function Flow({ lines }: { lines: string[] }) {
   // Thai combining marks take no extra horizontal space. Scroll the flow instead of shrinking labels.
@@ -58,37 +71,90 @@ export const BoardDiagram = memo(function BoardDiagram({ house }: { house: House
   return null;
 });
 
-function CatchUp({ house }: Pick<Props, 'house'>) {
+function CatchUp({ house, onPick }: Pick<Props, 'house' | 'onPick'>) {
   const [mins, setMins] = useState(15);
+  const [expanded, expand] = useState(false);
   useVisibleTick(30000);
-  const groups = recap(house.meetChat.value, house.serverNow() - mins * 60000);
+  const lines = house.transcript.value;
+  const recent = lines.slice(-40);
+  const messages = [...house.meetChat.value.slice(-40), ...recent].sort((a, b) => a.at - b.at);
+  const groups = recap(messages, house.serverNow() - mins * 60000);
   const room = house.viewOf(house.meetAt.value);
   const open = [...(room?.agenda ?? []), ...(room?.todo ?? [])].filter((item) => !item.done);
+  const row = (m: MeetChat, speech: boolean) => (
+    <p key={`${speech}:${m.id}`}>
+      <small>
+        {speech ? 'เสียง' : 'แชท'} · {m.name} · {day(m.at)} {clock(m.at)} · #{m.id}
+      </small>
+      <br />
+      {m.text}{' '}
+      {speech && (
+        <button type="button" class="btn xs" disabled={!onPick} onClick={() => onPick?.(m)}>
+          ใช้เป็นร่าง
+        </button>
+      )}
+    </p>
+  );
   return (
     <>
+      {house.speechEnabled.value && (
+        <>
+          <label>
+            ถอดเสียงไมค์ของฉัน
+            <select
+              value={house.speechMode.value}
+              onChange={(e) => house.setSpeechMode(e.currentTarget.value === 'local' ? 'local' : 'cloud')}
+            >
+              <option value="cloud">Paxa บนคลาวด์ (ค่าเริ่มต้น)</option>
+              <option value="local">Paxa บนเครื่องนี้</option>
+            </select>
+          </label>
+          <small>
+            {house.speechMode.value === 'local' ? 'เครื่องนี้ถอดเสียงแล้วส่งข้อความ' : 'ส่งเสียงไมค์ไปถอดบนคลาวด์'}{' '}
+            ผู้เข้าห้องนี้อ่านย้อนหลังได้ 24 ชม. ตรวจคำที่ถอดก่อนแชร์ต่อ
+          </small>
+        </>
+      )}
+      {(lines.length > 0 || house.moreTranscript.value) && (
+        <details onToggle={(e) => expand(e.currentTarget.open)}>
+          <summary>บทถอดเสียงตามเวลา · {lines.length}</summary>
+          {expanded && (
+            <>
+              <div class="su-acts">
+                {house.moreTranscript.value && (
+                  <button type="button" class="btn sm" onClick={() => house.loadTranscript()}>
+                    ดูคำพูดก่อนหน้า
+                  </button>
+                )}
+                <button
+                  type="button"
+                  class="btn sm"
+                  disabled={!lines.length}
+                  onClick={() => void copyText(transcriptText(lines), 'คัดลอกบทถอดเสียงแล้ว ตรวจสอบก่อนแชร์ต่อ')}
+                >
+                  คัดลอกส่วนที่โหลดแล้ว
+                </button>
+              </div>
+              <div class="mt-transcript">{lines.map((m) => row(m, true))}</div>
+            </>
+          )}
+        </details>
+      )}
       <label>
-        ย้อนดูแชทห้องนี้
+        ย้อนดูแชทห้องนี้{lines.length > 0 && 'และบทถอดเสียง'}
         <select value={mins} onChange={(e) => setMins(Number(e.currentTarget.value))}>
           <option value="15">15 นาที</option>
           <option value="30">30 นาที</option>
         </select>
       </label>
-      <small>จัดกลุ่มจากคำสำคัญใน 40 ข้อความล่าสุด เฉพาะที่แชร์ในแชท</small>
+      <small>จัดกลุ่มจากคำสำคัญใน 40 ข้อความล่าสุดที่โหลดแล้ว</small>
       {!groups.length && <p>ยังไม่มีข้อความในช่วงนี้</p>}
       {groups.map(([label, messages]) => (
         <details open={label !== 'บทสนทนา'}>
           <summary>
             {label} · {messages.length}
           </summary>
-          {messages.map((m) => (
-            <p key={m.id}>
-              <small>
-                {m.name} · {clock(m.at)} · #{m.id}
-              </small>
-              <br />
-              {m.text}
-            </p>
-          ))}
+          {messages.map((m) => row(m, recent.includes(m)))}
         </details>
       ))}
       {open.length > 0 && (
@@ -112,7 +178,7 @@ export const MeetingTools = memo(function MeetingTools(props: Props) {
   return <RoomTools key={props.house.meetAt.value} {...props} />;
 });
 
-function RoomTools({ house, media }: Props) {
+function RoomTools({ house, media, onPick }: Props) {
   const [open, toggle] = useState(false);
   const [mode, choose] = useState(0);
   const [draft, set] = useState(['', '', '']);
@@ -167,7 +233,16 @@ function RoomTools({ house, media }: Props) {
             ))}
           </div>
           {mode === 0 ? (
-            <CatchUp house={house} />
+            <CatchUp
+              house={house}
+              onPick={
+                onPick &&
+                ((line) => {
+                  toggle(false);
+                  onPick(line);
+                })
+              }
+            />
           ) : (
             <>
               <small>

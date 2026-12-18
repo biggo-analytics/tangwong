@@ -2,10 +2,12 @@ import '../styles/meeting.css';
 import {
   currentTurn,
   daysText,
+  ITEM_TEXT_MAX,
   type Item,
   type ListName,
   MEET_SEATS,
   MEET_ZONE,
+  type MeetChat,
   type MeetView,
   minutesText,
   mmss,
@@ -35,18 +37,28 @@ import { type Pen, PenTools, useSketch } from './Board';
 import { CallRoute, Video } from './Call';
 import { ConfirmButton, Icon, Portrait, useOutsideClose } from './common';
 import { DailyWork } from './DailyWork';
-import { BoardDiagram, MeetingTools } from './MeetingTools';
+import { BoardDiagram, copyText, MeetingTools, transcriptText } from './MeetingTools';
 import { liveStage, Seminar } from './Seminar';
 import { ShareView } from './ShareLazy';
 import { StandupSpeech } from './StandupSpeech';
 
-async function copyText(text: string, done: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-    toast(done);
-  } catch {
-    toast('คัดลอกไม่ได้ เบราว์เซอร์ไม่อนุญาต');
-  }
+function CopyMinutes({ house, meet, compact }: { house: HouseSession; meet: MeetView | null; compact?: boolean }) {
+  const lines = house.transcript.value;
+  const label = lines.length ? 'คัดลอกบันทึกประชุมพร้อมบทถอดเสียงที่โหลดแล้ว' : 'คัดลอกบันทึกประชุม';
+  const copy = () => {
+    if (!meet) return;
+    const speech = lines.length ? `\n\nบทถอดเสียงห้องนี้ (เฉพาะส่วนที่โหลดแล้ว)\n${transcriptText(lines)}` : '';
+    void copyText(
+      minutesText(meet) + speech,
+      lines.length ? 'คัดลอกพร้อมบทถอดเสียงแล้ว ตรวจสอบก่อนแชร์ต่อ' : 'คัดลอกบันทึกประชุมแล้ว',
+    );
+  };
+  return (
+    <button type="button" class={compact ? 'icon-btn' : 'btn xs ghost'} aria-label={label} title={label} onClick={copy}>
+      <Icon name="copy" />
+      {!compact && label}
+    </button>
+  );
 }
 
 /** "Daily จ–ศ 09:30 น. · อีก 12 นาที", or null when the house has not set a daily time. */
@@ -369,8 +381,6 @@ export function MeetingRoom(props: {
     );
   };
 
-  const copyMinutes = () => meet && void copyText(minutesText(meet), 'คัดลอกบันทึกประชุมแล้ว วางในแชทหรือเอกสารได้เลย');
-
   return (
     <section class="call meet" aria-label="ห้องประชุม">
       <header class="call-head">
@@ -386,18 +396,12 @@ export function MeetingRoom(props: {
             {hands.length > 0 && ` · ยกมือ ${hands.length}`}
           </span>
         </div>
-        <span class="norec">คนนอกห้องไม่ได้ยิน · ไม่มีการบันทึกเสียงหรือภาพ</span>
+        <span class="norec">
+          {house.speechEnabled.value ? 'ถอดเสียงอัตโนมัติเมื่อเปิดไมค์ · คนในห้องอ่านได้' : 'คุยเสียงเฉพาะคนในห้อง'}
+        </span>
         <div class="tools">
           <LockButton locked={!!meet?.locked} onLock={props.onLock} />
-          <button
-            type="button"
-            class="icon-btn"
-            aria-label="คัดลอกบันทึกประชุม"
-            title="คัดลอกบันทึกประชุม"
-            onClick={copyMinutes}
-          >
-            <Icon name="copy" />
-          </button>
+          <CopyMinutes house={house} meet={meet} compact />
           <ModeSwitch mode="online" onMode={props.onMode} />
         </div>
       </header>
@@ -691,7 +695,14 @@ function MeetPanel(props: {
         ) : tab === 'chat' ? (
           <MeetChatPanel house={house} pid={pidResolver(house, props.members)} />
         ) : (
-          <ListPanel house={house} meet={meet} list={tab} staff={board} members={props.members} />
+          <ListPanel
+            key={house.meetAt.value + tab}
+            house={house}
+            meet={meet}
+            list={tab}
+            staff={board}
+            members={props.members}
+          />
         )}
       </div>
     </aside>
@@ -1304,6 +1315,7 @@ function UpdateForm({
   members: Member[];
 }) {
   const [tracking, setTracking] = useState(false);
+  const [clip, setClip] = useState<MeetChat | null>(null);
   const self = me.value!;
   const mine = meet.updates.find((u) => u.uid === self.uid) ?? null;
   const today = mine?.day === meet.day ? mine : null;
@@ -1315,6 +1327,19 @@ function UpdateForm({
   const st = meet.standup;
   const turn =
     st && currentTurn(meet)?.uid === self.uid && house.status.value === 'open' ? `${st.startedAt}/${st.at}` : null;
+  function append(field: number, text: string) {
+    const entry = [
+      [y, setY],
+      [t, setT],
+      [b, setB],
+    ] as const;
+    const [previous, set] = entry[field]!;
+    const value = [previous.trimEnd(), text].filter(Boolean).join('\n');
+    if (value.length > UPDATE_TEXT_MAX) return false;
+    set(value);
+    setOpen(true);
+    return true;
+  }
   return (
     <>
       {meet.slackDaily && <small>เมื่อจบ Daily ระบบจะส่งอัปเดตและงานของห้องนี้ไปยัง Slack ของทีม รวมถึงปัญหาและข้อมูลส่งต่องาน</small>}
@@ -1322,26 +1347,13 @@ function UpdateForm({
         <button class="btn sm" type="button" aria-expanded={tracking} onClick={() => setTracking(!tracking)}>
           ติดตามงาน
         </button>
-        <MeetingTools house={house} media={media} />
+        <MeetingTools house={house} media={media} onPick={clip ? undefined : setClip} />
       </div>
+      {clip && (
+        <MeetingDraft house={house} members={members} source={{ line: clip, append, close: () => setClip(null) }} />
+      )}
       {tracking && <DailyWork house={house} media={media} members={members} zone={house.meetAt.value} draft={draft} />}
-      <StandupSpeech
-        media={media}
-        turn={turn}
-        append={(field, text) => {
-          const entry = [
-            [y, setY],
-            [t, setT],
-            [b, setB],
-          ] as const;
-          const [previous, set] = entry[field]!;
-          const value = [previous.trimEnd(), text].filter(Boolean).join('\n');
-          if (value.length > UPDATE_TEXT_MAX) return false;
-          set(value);
-          setOpen(true);
-          return true;
-        }}
-      />
+      {!house.speechEnabled.value && <StandupSpeech media={media} turn={turn} append={append} />}
       {!(open ?? (!st && !today)) ? (
         <button type="button" class="btn sm su-mine" onClick={() => setOpen(true)}>
           <Icon name="pen" />
@@ -1503,58 +1515,120 @@ const LIST_TEXT: Record<ListName, { add: string; empty: string; label: string }>
   todo: { add: 'งานที่ต้องทำ เช่น ส่งรายงานวันศุกร์', empty: 'ยังไม่มีงาน จดสิ่งที่ตกลงกันไว้ที่นี่', label: 'งาน' },
 };
 
-function ListPanel(props: { house: HouseSession; meet: MeetView; list: ListName; staff: boolean; members: Member[] }) {
-  const { house, meet, list, staff } = props;
+/** A transcript excerpt is a local draft. Only an explicit save uses the ordinary task or standup flow. */
+function MeetingDraft(props: {
+  house: HouseSession;
+  members: Member[];
+  list?: ListName;
+  source?: { line: MeetChat; append: (field: number, text: string) => boolean; close: () => void };
+}) {
+  const { house, source } = props;
   const self = me.value!;
-  const [text, setText] = useState('');
+  const [text, setText] = useState(source?.line.text ?? '');
+  const [target, setTarget] = useState<string>(props.list ?? 'todo');
+  const list = target === 'todo' || target === 'agenda' ? target : null;
+  const max = list ? ITEM_TEXT_MAX : UPDATE_TEXT_MAX;
   const [who, setWho] = useState('');
-  const items: Item[] = meet[list];
+  const editor = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => editor.current?.focus(), []);
   const people = [...new Map([...props.members, ...house.roster.value, self].map((p) => [p.uid, p])).values()];
   const names = [...new Set(people.map((p) => p.name))];
   const matches = people.filter((p) => p.name === who.trim());
-  const t = LIST_TEXT[list];
+  // The agenda and task schema takes a single line. Keep the original draft until submit.
+  const value = (list ? text.replace(/\p{Cc}/gu, ' ') : text).trim();
+  const ok = !!value && value.length <= max && (!source || !list || house.status.value === 'open');
   return (
-    <div class="ml">
-      <form
-        class="ml-add"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!text.trim()) return;
-          const assignee = list === 'todo' && matches.length === 1 ? matches[0]?.uid : undefined;
-          house.send({ t: 'mt.add', list, text: text.trim(), who: who.trim(), ...(assignee ? { assignee } : {}) });
-          setText('');
-          setWho('');
-        }}
-      >
+    <form
+      class={source ? 'ml-add su-speech mt-tools' : 'ml-add'}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!ok) return;
+        if (!list) {
+          if (source?.append(Number(target), value)) source.close();
+          else toast(`ข้อความรวมเกิน ${UPDATE_TEXT_MAX} ตัวอักษร ลองย่อร่างก่อน`);
+          return;
+        }
+        const assignee = list === 'todo' && matches.length === 1 ? matches[0]?.uid : undefined;
+        house.send({
+          t: 'mt.add',
+          list,
+          text: value,
+          who: list === 'todo' ? who.trim() : '',
+          ...(assignee ? { assignee } : {}),
+        });
+        setText('');
+        setWho('');
+        source?.close();
+      }}
+    >
+      {source ? (
+        <>
+          <label>
+            ร่างจากเสียง · {source.line.name} · {clock(source.line.at)}
+            <textarea ref={editor} rows={4} value={text} onInput={(e) => setText(e.currentTarget.value)} />
+          </label>
+          <label>
+            นำร่างไปใช้กับ
+            <select value={target} onChange={(e) => setTarget(e.currentTarget.value)}>
+              <option value="todo">งานที่ต้องทำ</option>
+              <option value="agenda">วาระประชุม</option>
+              <option value="0">สแตนด์อัป · ทำไปแล้ว</option>
+              <option value="1">สแตนด์อัป · วันนี้</option>
+              <option value="2">สแตนด์อัป · ติดอะไรไหม</option>
+            </select>
+          </label>
+          {value.length > max && <small role="alert">ย่อข้อความให้เหลือไม่เกิน {max} ตัวอักษร</small>}
+          <small>
+            {list ? 'ทุกคนในบ้านเห็นรายการที่เพิ่ม ตรวจทานก่อนบันทึก' : 'ตรวจทานในแบบฟอร์มอีกครั้งก่อนบันทึกอัปเดตให้คนในบ้านเห็น'}
+          </small>
+        </>
+      ) : (
         <input
-          aria-label={t.add}
-          placeholder={t.add}
-          maxLength={140}
+          aria-label={LIST_TEXT[list!].add}
+          placeholder={LIST_TEXT[list!].add}
+          maxLength={ITEM_TEXT_MAX}
           value={text}
           onInput={(e) => setText((e.target as HTMLInputElement).value)}
         />
-        {list === 'todo' && (
-          <>
-            <input
-              aria-label="ใครทำ"
-              placeholder="ใครทำ"
-              list="meet-names"
-              maxLength={24}
-              value={who}
-              onInput={(e) => setWho((e.target as HTMLInputElement).value)}
-            />
-            <datalist id="meet-names">
-              {names.map((n) => (
-                <option key={n} value={n} />
-              ))}
-            </datalist>
-            {matches.length > 1 && <small>ชื่อซ้ำกัน งานนี้จะบันทึกเฉพาะชื่อ</small>}
-          </>
-        )}
-        <button type="submit" class="btn primary sm" disabled={!text.trim()}>
-          เพิ่ม
+      )}
+      {list === 'todo' && (
+        <>
+          <input
+            aria-label="ใครทำ"
+            placeholder="ใครทำ"
+            list="meet-names"
+            maxLength={24}
+            value={who}
+            onInput={(e) => setWho((e.target as HTMLInputElement).value)}
+          />
+          <datalist id="meet-names">
+            {names.map((n) => (
+              <option key={n} value={n} />
+            ))}
+          </datalist>
+          {matches.length > 1 && <small>ชื่อซ้ำกัน งานนี้จะบันทึกเฉพาะชื่อ</small>}
+        </>
+      )}
+      <button type="submit" class="btn primary sm" disabled={!ok}>
+        {!source ? 'เพิ่ม' : list ? `เพิ่ม${LIST_TEXT[list].label}` : 'ใส่ในร่างอัปเดต'}
+      </button>
+      {source && (
+        <button type="button" class="btn sm" onClick={source.close}>
+          ยกเลิกร่าง
         </button>
-      </form>
+      )}
+    </form>
+  );
+}
+
+function ListPanel(props: { house: HouseSession; meet: MeetView; list: ListName; staff: boolean; members: Member[] }) {
+  const { house, meet, list, staff } = props;
+  const self = me.value!;
+  const items: Item[] = meet[list];
+  const t = LIST_TEXT[list];
+  return (
+    <div class="ml">
+      <MeetingDraft house={house} members={props.members} list={list} />
       {items.length === 0 ? (
         <p class="muted">{t.empty}</p>
       ) : (
@@ -1587,16 +1661,7 @@ function ListPanel(props: { house: HouseSession; meet: MeetView; list: ListName;
           ))}
         </ul>
       )}
-      {items.length > 0 && (
-        <button
-          type="button"
-          class="btn xs ghost"
-          onClick={() => void copyText(minutesText(meet), 'คัดลอกบันทึกประชุมแล้ว')}
-        >
-          <Icon name="copy" />
-          คัดลอกบันทึกประชุม
-        </button>
-      )}
+      {(items.length > 0 || house.transcript.value.length > 0) && <CopyMinutes house={house} meet={meet} />}
     </div>
   );
 }
