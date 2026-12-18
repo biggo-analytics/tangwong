@@ -8,9 +8,9 @@ import {
   type StumpsView,
 } from '@tangwong/games';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { sprite } from '../../art/art.js';
+import { lzReady, porSrc, sprite } from '../../art/art.js';
 import { drawBurrow, drawGround, drawPile, drawStump, fruitCanvas } from '../../art/stumps.js';
-import { Sprite } from '../board/Seat';
+import { ensureSeatPerson, Sprite } from '../board/Seat';
 import {
   type GameTableProps,
   Icon,
@@ -103,12 +103,16 @@ export function StumpsTable(props: GameTableProps) {
   useEffect(() => {
     const el = wrap.current;
     if (!el) return;
-    const fit = () => setScale(sceneScale(el.clientWidth));
+    const fit = () => setScale(sceneScale(el.clientWidth, layout.h, window.innerHeight * 0.6));
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+    window.addEventListener('resize', fit);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', fit);
+    };
+  }, [layout.h]);
   useEffect(() => {
     const c = cv.current;
     if (!c || !view) return;
@@ -128,7 +132,13 @@ export function StumpsTable(props: GameTableProps) {
       const count = isMe && view.mine ? sum(view.mine) : (STAGE_SAMPLE[view.stages[seat] ?? 0] ?? 0);
       drawBurrow(g, sl.bx, sl.by, count, 3 + k * 5, isMe);
       const s = view.seats[seat];
-      g.drawImage(sprite(s ? seatPortrait(s) : 'jam', sl.dir, 0, true), sl.x, sl.y);
+      if (s) ensureSeatPerson(props.house, s, isMe);
+      const pid = s ? seatPortrait(s) : 'jam';
+      // only a layered look has a sitting frame; the chibi's sitting frame is a dark blob, so it stands.
+      // ไอ้ด่าง (the easy bot) is a dog with no body palette: it shows its face, like at the card tables
+      if (pid === 'dang') g.drawImage(porSrc(pid), sl.x, sl.y + 10);
+      else
+        g.drawImage(sprite(pid, lzReady(pid) ? sl.dir : 'down', 0, lzReady(pid)), sl.x, sl.y + (lzReady(pid) ? 0 : 4));
       if (playing && view.chosen[seat]) {
         g.fillStyle = '#ffe08a';
         g.fillRect(sl.x + 6, sl.y - 5, 5, 3);

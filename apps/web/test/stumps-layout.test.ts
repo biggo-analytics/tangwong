@@ -11,6 +11,14 @@ it('stumps: the scene scales by whole numbers from 360 px and fits the width bel
   expect(sceneScale(SCENE_W * 2 - 1)).toBeLessThan(2);
 });
 
+it('stumps: the scene never grows taller than the share of the screen it is given', () => {
+  // a phone 380 x 700 gives it 420 px: 264 px tall scene fits at 1.5x, not 2x, so the bottom seat stays on screen
+  expect(sceneScale(380, 264, 420)).toBe(1.5);
+  expect(sceneScale(380, 248, 420)).toBe(1.5);
+  expect(sceneScale(1280, 264, 4000)).toBe(4);
+  expect(sceneScale(380, 264, 200)).toBeCloseTo(200 / 264);
+});
+
 it('stumps: every table size has a seat for each player, one stump fewer than players, all inside the scene', () => {
   for (const n of [3, 4, 5, 6]) {
     const l = LAYOUTS[n]!;

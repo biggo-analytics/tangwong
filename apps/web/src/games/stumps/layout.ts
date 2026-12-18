@@ -70,8 +70,14 @@ export const LAYOUTS: Record<number, Layout> = {
   },
 };
 
-/** A whole-number scale for the width the scene gets: 2× from 360 px, 4× from 720 px; below 360 px it fits the width. */
-export function sceneScale(width: number): number {
-  if (width >= SCENE_W * 2) return Math.min(4, Math.floor(width / SCENE_W));
-  return Math.max(0.5, width / SCENE_W);
+/**
+ * A scale for the width the scene gets: whole numbers 2× from 360 px and up to 4× from 720 px; below 360 px it fits the
+ * width. It also never makes the scene taller than `maxH` (a share of the screen height), so my own seat, stump and
+ * burrow at the bottom are always on screen, going down to 1× and then to fit-to-height.
+ */
+export function sceneScale(width: number, sceneH = 264, maxH = Number.POSITIVE_INFINITY): number {
+  const byWidth = width >= SCENE_W * 2 ? Math.min(4, Math.floor(width / SCENE_W)) : Math.max(0.5, width / SCENE_W);
+  const byHeight = maxH / sceneH;
+  if (byHeight >= byWidth) return byWidth;
+  return Math.max(0.5, byHeight >= 1 ? Math.floor(byHeight * 2) / 2 : byHeight);
 }
