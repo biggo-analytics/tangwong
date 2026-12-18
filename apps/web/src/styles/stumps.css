@@ -12,59 +12,11 @@
   padding-left: 18px;
 }
 
-/* the round tokens and the flying fruit sit over the scene */
-.stp-token {
-  position: absolute;
-  box-sizing: border-box;
-  border: 2px solid #2e1c10;
-  border-radius: 50%;
-  overflow: hidden;
-  background: #fff0b8;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-  animation: stp-pop 200ms ease-out both;
-}
-.stp-token.steal {
-  background: #f4a6b8;
-}
-.stp-token.store {
-  background: #cfe8b0;
-}
-.stp-token[data-still="1"] {
-  animation: none;
-}
-.stp-mask {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 8px;
-  height: 5px;
-  background: #111;
-}
+/* the round cards and the flying fruit sit over the scene */
 .stp-fly {
   position: absolute;
   pointer-events: none;
 }
-@keyframes stp-pop {
-  from {
-    transform: scale(0);
-  }
-  to {
-    transform: scale(1);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .stp-token {
-    animation: none;
-  }
-}
-
-.stp-ringbox .ring {
-  opacity: 1;
-}
-
 .stp-strip {
   position: absolute;
   width: 76px;
@@ -211,14 +163,6 @@
     border-color: rgba(255, 224, 138, 0.5);
   }
 }
-.stp-ringbox {
-  position: absolute;
-  pointer-events: none;
-}
-.stp-ringbox .ring rect {
-  rx: 32px;
-  ry: 32px;
-}
 .stp-stash small {
   background: #8a6a00;
 }
@@ -251,7 +195,7 @@
 
 .stp-bubble {
   position: absolute;
-  max-width: 132px;
+  max-width: 96px;
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -267,4 +211,111 @@
 }
 .stp-log summary {
   cursor: pointer;
+}
+
+.stp-ring {
+  position: absolute;
+  pointer-events: none;
+  overflow: visible;
+}
+.stp-ring circle {
+  fill: none;
+  stroke-width: 5;
+}
+.stp-ring-track {
+  stroke: rgba(255, 210, 63, 0.35);
+}
+.stp-ring-arc {
+  stroke: #ffd23f;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 0;
+}
+.stp-card {
+  position: absolute;
+  box-sizing: border-box;
+  perspective: 240px;
+  pointer-events: none;
+  line-height: 1.15;
+}
+.stp-card-in {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 300ms ease-out;
+}
+.stp-card[data-face="up"] .stp-card-in {
+  transform: rotateY(180deg);
+}
+.stp-card[data-still="1"] .stp-card-in {
+  transition: none;
+}
+.stp-card.ghost {
+  opacity: 0.55;
+}
+.stp-card-back,
+.stp-card-face {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  backface-visibility: hidden;
+  border: 2px solid #3b2412;
+  box-shadow: 2px 2px 0 #3b2412;
+}
+.stp-card-back {
+  background:
+    radial-gradient(circle at 50% 50%, #8fd06a 0 4px, transparent 5px),
+    repeating-linear-gradient(45deg, #3f843f 0 3px, #4f9a3f 3px 6px);
+}
+.stp-card-face {
+  transform: rotateY(180deg);
+  background: #fff3d6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 1px;
+  color: #3b2412;
+}
+.stp-card.steal .stp-card-face {
+  background: #f4a6b8;
+}
+.stp-card.store .stp-card-face {
+  background: #cfe8b0;
+}
+.stp-card-head {
+  position: relative;
+  display: flex;
+  line-height: 0;
+}
+.stp-mask {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 10px;
+  height: 7px;
+  background: #111;
+}
+.stp-card-face b {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  padding: 0 1px;
+}
+.stp-hist {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 3px 6px;
+  font-size: 12px;
+  line-height: 1.25;
+  color: #3b2412;
+  background: #fff3d6;
+  border: 2px solid #3b2412;
+  box-shadow: 2px 2px 0 #3b2412;
+  pointer-events: none;
 }

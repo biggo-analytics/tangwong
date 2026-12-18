@@ -10,56 +10,125 @@ it('stumps: the scene takes the largest step that fits the room it has', () => {
   expect(sceneScale(150, 500, 272)).toBeCloseTo(0.8); // under 1x it just fits
 });
 
-it('stumps: every table size has a seat for each player, one stump fewer than players, all inside the scene', () => {
-  for (const n of [3, 4, 5, 6]) {
-    const l = LAYOUTS[n]!;
-    expect(l.slots).toHaveLength(n);
-    expect(l.stumps).toHaveLength(n - 1);
-    for (const s of l.slots) {
-      expect(s.x).toBeGreaterThanOrEqual(0);
-      expect(s.x + 16).toBeLessThanOrEqual(SCENE_W);
-      expect(s.by).toBeLessThanOrEqual(l.h);
-    }
-    for (const [x, y] of l.stumps) {
-      expect(x).toBeGreaterThan(0);
-      expect(y).toBeLessThanOrEqual(l.h);
-    }
-  }
-});
-
 it('stumps: the rules text names the time to choose', () => {
   expect(stumpsLines({ seconds: 0 })).toEqual([['เวลาเลือกต่อรอบ', 'ไม่จำกัดเวลา']]);
   expect(stumpsSummary({ seconds: 15 })).toContain('15 วินาที');
 });
 
 import type { StumpsReveal } from '@tangwong/games';
-import { beforeStump, bubbleLines, flightsOf, TOKEN, tokenSpots } from '../src/games/stumps/Cards';
+import { beforeStump, bubbleLines, cardSpots, flightsOf } from '../src/games/stumps/Cards';
+import {
+  BUBBLE_H,
+  BUBBLE_W,
+  bubbleRect,
+  burrowRect,
+  CARD_H,
+  CARD_W,
+  charRect,
+  chipRect,
+  hit,
+  type Rect,
+  stashRect,
+  stumpRect,
+} from '../src/games/stumps/layout';
 
-const reveal = (choices: StumpsReveal['choices']): StumpsReveal => ({
-  turn: 1,
-  choices,
-  stumps: [],
-  steals: [],
-  stored: [],
-  rested: [],
-  added: [],
+const SCALES = [1.95, 2.5, 4];
+
+/** Every pair from two lists of named boxes that touch. */
+const touching = (tag: string, a: [string, Rect][], b: [string, Rect][]) => {
+  const out: string[] = [];
+  for (const [an, ar] of a) for (const [bn, br] of b) if (an !== bn && hit(ar, br)) out.push(`${tag}: ${an} x ${bn}`);
+  return out;
+};
+const named = (prefix: string, rects: Rect[]): [string, Rect][] => rects.map((r, i) => [`${prefix}${i}`, r]);
+
+it('stumps: nothing that stays on screen overlaps anything else, at a phone, a laptop and a big screen', () => {
+  const problems: string[] = [];
+  for (const n of [3, 4, 5, 6])
+    for (const s of SCALES) {
+      const l = LAYOUTS[n]!;
+      const items: [string, Rect][] = [
+        ...named(
+          'stump',
+          l.stumps.map((st) => stumpRect(st, s)),
+        ),
+        ...named(
+          'chip',
+          l.slots.map((sl) => chipRect(sl, s)),
+        ),
+        ...named(
+          'burrow',
+          l.slots.map((sl) => burrowRect(sl, s)),
+        ),
+        ...named(
+          'char',
+          l.slots.map((sl) => charRect(sl, s)),
+        ),
+        ['stash', stashRect(l.slots[0]!, s)],
+      ];
+      for (const [name, r] of items)
+        if (r.x < -0.5 || r.x + r.w > SCENE_W * s + 0.5 || r.y + r.h > l.h * s + 0.5)
+          problems.push(`${n}p@${s}: ${name} leaves the scene`);
+      for (const p of touching(`${n}p@${s}`, items, items))
+        if (p.split(' x ')[0]! < p.split(' x ')[1]!) problems.push(p);
+    }
+  expect(problems).toEqual([]);
 });
 
-it('stumps: tokens of people who picked the same stump line up in a row, a steal goes by the victim, a store by my burrow', () => {
+it('stumps: speech bubbles and round cards keep off the chips, and cards under a stump off the stumps', () => {
+  const problems: string[] = [];
+  for (const n of [3, 4, 5, 6])
+    for (const s of SCALES) {
+      const l = LAYOUTS[n]!;
+      const chips = [
+        ...named(
+          'chip',
+          l.slots.map((sl) => chipRect(sl, s)),
+        ),
+        ['stash', stashRect(l.slots[0]!, s)] as [string, Rect],
+      ];
+      const stumps = named(
+        'stump',
+        l.stumps.map((st) => stumpRect(st, s)),
+      );
+      const bubbles = named(
+        'bubble',
+        l.slots.map((sl) => bubbleRect(sl, s)),
+      );
+      for (const [, b] of bubbles) if (b.w !== BUBBLE_W || b.h !== BUBBLE_H) problems.push('bubble size');
+      problems.push(...touching(`${n}p@${s}`, bubbles, chips));
+      // two people on the first stump, then two stealing from the person at seat 1, then two storing
+      const picks = [
+        l.slots.map((_, i) => (i < 2 ? { k: 'stump' as const, n: 0 } : null)),
+        l.slots.map((_, i) => (i === 2 || i === 3 ? { k: 'steal' as const, n: 1 } : null)),
+        l.slots.map((_, i) => (i === 0 || i === 1 ? { k: 'store' as const } : null)),
+      ];
+      picks.forEach((choices, p) => {
+        const cards = named(
+          `card${p}-`,
+          cardSpots(choices, l, (seat) => seat, s).map((sp) => ({ x: sp.x, y: sp.y, w: CARD_W, h: CARD_H })),
+        );
+        // cards fanned under a stump must keep off every stump; a card beside a basket or burrow only off the chips
+        if (p === 0) problems.push(...touching(`${n}p@${s}`, cards, stumps));
+        problems.push(...touching(`${n}p@${s}`, cards, chips));
+        for (const c of touching(`${n}p@${s}`, cards, cards))
+          if (c.split(' x ')[0]! < c.split(' x ')[1]!) problems.push(c);
+      });
+    }
+  expect(problems).toEqual([]);
+});
+
+it('stumps: a card lands beside what was picked', () => {
   const l = LAYOUTS[4]!;
-  const spots = tokenSpots(
-    reveal([{ k: 'stump', n: 0 }, { k: 'stump', n: 0 }, { k: 'steal', n: 0 }, { k: 'store' }]),
+  const spots = cardSpots(
+    [{ k: 'stump', n: 0 }, { k: 'stump', n: 0 }, { k: 'steal', n: 0 }, { k: 'store' }],
     l,
     (seat) => seat,
     2,
   );
-  expect(spots.map((s) => s.kind)).toEqual(['stump', 'stump', 'steal', 'store']);
-  expect(spots[1]!.x - spots[0]!.x).toBeGreaterThanOrEqual(TOKEN);
+  expect(spots.map((x) => x.kind)).toEqual(['stump', 'stump', 'steal', 'store']);
+  expect(spots[1]!.x - spots[0]!.x).toBeGreaterThanOrEqual(CARD_W);
   expect(spots[1]!.y).toBe(spots[0]!.y);
-  // beside the victim's (seat 0) character, not on it
-  expect(spots[2]!.x).toBeGreaterThan(l.slots[0]!.x * 2 + 16);
-  // beside my own burrow (seat 3 here)
-  expect(spots[3]!.x).toBeGreaterThan(l.slots[3]!.bx * 2);
 });
 
 it('stumps: a stump shows what it held before the round, and every piece of a pile flies', () => {

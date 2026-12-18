@@ -1,64 +1,68 @@
-import type { StumpsCounts, StumpsReveal } from '@tangwong/games';
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import type { StumpsChoice, StumpsCounts, StumpsReveal } from '@tangwong/games';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { porSrc } from '../../art/art.js';
 import { fruitCanvas } from '../../art/stumps.js';
 import { Sprite } from '../board/Seat';
-import type { Layout } from './layout';
+import { RING_STEP_MS, ringGone } from '../kit/TurnRing';
+import { burrowRect, CARD_GAP, CARD_H, CARD_W, chipRect, type Layout, onRight } from './layout';
 
 export const reducedMotion = (): boolean =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** Width of a token in screen pixels, and the gap between tokens in a row. */
-export const TOKEN = 26;
-const GAP = 3;
-/** Half the width of a basket chip, in screen pixels. */
-export const CHIP_HALF = 38;
-
 export interface Spot {
   seat: number;
   kind: 'stump' | 'steal' | 'store';
-  /** Top-left of the token over the scene, in screen pixels. */
+  /** Top-left of the card over the scene, in screen pixels. */
   x: number;
   y: number;
 }
 
 /**
- * Where each person's token goes when a round opens: beside the stump they picked (several on one stump line up in a
- * row), beside the basket they steal from, or beside their own burrow. `slotOf` gives a seat's place in the layout.
+ * Where each person's card goes when a round opens, beside what they picked: under the stump (several on one stump
+ * fan out side by side, never over the stump), beside the victim's basket chip, or beside their own burrow.
+ * `slotOf` gives a seat's place in the layout.
  */
-export function tokenSpots(
-  last: StumpsReveal,
+export function cardSpots(
+  choices: (StumpsChoice | null)[],
   layout: Layout,
   slotOf: (seat: number) => number,
   scale: number,
 ): Spot[] {
-  const rows = new Map<string, number>();
-  const nextInRow = (key: string) => {
-    const j = rows.get(key) ?? 0;
-    rows.set(key, j + 1);
+  const count = (key: string) => choices.filter((c) => c && `${c.k}${'n' in c ? c.n : ''}` === key).length;
+  const used = new Map<string, number>();
+  const take = (key: string) => {
+    const j = used.get(key) ?? 0;
+    used.set(key, j + 1);
     return j;
   };
   const out: Spot[] = [];
-  last.choices.forEach((c, seat) => {
+  choices.forEach((c, seat) => {
     if (!c) return;
     if (c.k === 'stump') {
-      const at = layout.stumps[c.n];
-      if (!at) return;
-      const j = nextInRow(`s${c.n}`);
-      out.push({ seat, kind: 'stump', x: at[0] * scale + 18 * scale + j * (TOKEN + GAP), y: (at[1] - 16) * scale });
+      const st = layout.stumps[c.n];
+      if (!st) return;
+      const key = `stump${c.n}`;
+      const m = count(key);
+      const j = take(key);
+      const rowW = m * (CARD_W + CARD_GAP) - CARD_GAP;
+      out.push({ seat, kind: 'stump', x: st[0] * scale - rowW / 2 + j * (CARD_W + CARD_GAP), y: (st[1] + 7) * scale });
     } else if (c.k === 'steal') {
       const sl = layout.slots[slotOf(c.n)];
       if (!sl) return;
-      const j = nextInRow(`t${c.n}`);
-      // beside the victim's basket chip (it sits under their character), not on the character or its speech bubble
-      const cx = (sl.x + 8) * scale;
-      const right = sl.x < 100;
-      const x = right ? cx + CHIP_HALF + 3 + j * (TOKEN + GAP) : cx - CHIP_HALF - 3 - TOKEN - j * (TOKEN + GAP);
-      out.push({ seat, kind: 'steal', x, y: (sl.y + 36) * scale + 8 });
+      const j = take(`steal${c.n}`);
+      const chip = chipRect(sl, scale);
+      const x = onRight(sl)
+        ? chip.x - CARD_GAP - CARD_W - j * (CARD_W + CARD_GAP)
+        : chip.x + chip.w + CARD_GAP + j * (CARD_W + CARD_GAP);
+      out.push({ seat, kind: 'steal', x, y: chip.y });
     } else {
-      const sl = layout.slots[slotOf(seat)];
+      const k = slotOf(seat);
+      const sl = layout.slots[k];
       if (!sl) return;
-      out.push({ seat, kind: 'store', x: (sl.bx + 14) * scale, y: (sl.by - 16) * scale });
+      const b = burrowRect(sl, scale);
+      // mine sits above my burrow (my chips are beside and under it); the others beside theirs, towards the middle
+      if (k === 0) out.push({ seat, kind: 'store', x: b.x, y: b.y - CARD_H - CARD_GAP });
+      else out.push({ seat, kind: 'store', x: onRight(sl) ? b.x - CARD_GAP - CARD_W : b.x + b.w + CARD_GAP, y: b.y });
     }
   });
   return out;
@@ -69,18 +73,49 @@ export function beforeStump(now: StumpsCounts, took: StumpsCounts | null, added:
   return now.map((n, k) => n - (added?.[k] ?? 0) + (took?.[k] ?? 0)) as StumpsCounts;
 }
 
-/** A round token: the player's head in a circle; a steal has a pink ground and a black mask bar over the eyes. */
-export function Token({ spot, pid, reduced }: { spot: Spot; pid: string; reduced: boolean }) {
+/**
+ * A round card: the player's face over their name. It lands face down (the leaf back) and flips face up (about 300 ms,
+ * all at once); a steal has a pink ground with a black mask over the eyes. `ghost` is my own pick shown to me alone
+ * before the reveal: half transparent, face up at once.
+ */
+export function Card({
+  spot,
+  pid,
+  name,
+  reduced,
+  ghost,
+}: {
+  spot: Spot;
+  pid: string;
+  name: string;
+  reduced: boolean;
+  ghost?: boolean;
+}) {
+  const [up, setUp] = useState(reduced || !!ghost);
+  useEffect(() => {
+    if (up) return;
+    const t = setTimeout(() => setUp(true), 30);
+    return () => clearTimeout(t);
+  }, []);
   return (
     <div
-      class={`stp-token ${spot.kind}`}
-      data-token={spot.seat}
+      class={`stp-card ${spot.kind}${ghost ? ' ghost' : ''}`}
+      data-card={spot.seat}
       data-kind={spot.kind}
+      data-face={up ? 'up' : 'down'}
       data-still={reduced ? '1' : undefined}
-      style={{ left: `${spot.x}px`, top: `${spot.y}px`, width: `${TOKEN}px`, height: `${TOKEN}px` }}
+      style={{ left: `${spot.x}px`, top: `${spot.y}px`, width: `${CARD_W}px`, height: `${CARD_H}px` }}
     >
-      <Sprite src={porSrc(pid)} scale={1} />
-      {spot.kind === 'steal' && <i class="stp-mask" />}
+      <div class="stp-card-in">
+        <div class="stp-card-back" />
+        <div class="stp-card-face">
+          <span class="stp-card-head">
+            <Sprite src={porSrc(pid)} scale={2} />
+            {spot.kind === 'steal' && <i class="stp-mask" />}
+          </span>
+          <b>{name}</b>
+        </div>
+      </div>
     </div>
   );
 }
@@ -157,17 +192,45 @@ export function bubbleLines(last: StumpsReveal, seat: number, name: (seat: numbe
   return out;
 }
 
-/** A speech bubble beside a character; `onLeft` puts it on their left when the right side would run off the scene. */
-export function Bubble({ lines, x, y, onLeft }: { lines: string[]; x: number; y: number; onLeft: boolean }) {
+/** A speech bubble beside a character, at a place worked out by `bubbleRect`. */
+export function Bubble({ lines, x, y }: { lines: string[]; x: number; y: number }) {
   return (
-    <div
-      class="stp-bubble"
-      data-bubble=""
-      style={onLeft ? { right: `${x}px`, top: `${y}px` } : { left: `${x}px`, top: `${y}px` }}
-    >
+    <div class="stp-bubble" data-bubble="" style={{ left: `${x}px`, top: `${y}px` }}>
       {lines.map((l) => (
         <span key={l}>{l}</span>
       ))}
     </div>
+  );
+}
+
+/** The timer round a person who has not chosen yet: a full round ring (the whole circle, always) whose bright arc runs down with the clock. */
+export function PickRing({ x, y, size, deadline }: { x: number; y: number; size: number; deadline: number | null }) {
+  const arc = useRef<SVGCircleElement>(null);
+  useEffect(() => {
+    const el = arc.current;
+    if (!el) return;
+    const total = deadline === null ? 0 : deadline - Date.now();
+    let t = 0;
+    const step = () => {
+      const left = deadline === null ? 0 : deadline - Date.now();
+      el.style.strokeDashoffset = ringGone(left, total).toFixed(2);
+      if (left > 0) t = window.setTimeout(step, Math.min(RING_STEP_MS, left));
+    };
+    step();
+    return () => window.clearTimeout(t);
+  }, [deadline]);
+  return (
+    <svg
+      class="stp-ring"
+      width={size}
+      height={size}
+      viewBox="0 0 100 100"
+      role="img"
+      aria-label="เวลาเลือก"
+      style={{ left: `${x - size / 2}px`, top: `${y - size / 2}px`, width: `${size}px`, height: `${size}px` }}
+    >
+      <circle class="stp-ring-track" cx="50" cy="50" r="46" pathLength={100} />
+      <circle ref={arc} class="stp-ring-arc" cx="50" cy="50" r="46" pathLength={100} transform="rotate(-90 50 50)" />
+    </svg>
   );
 }
