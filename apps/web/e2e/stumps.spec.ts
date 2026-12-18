@@ -37,6 +37,8 @@ test('one person plays a few rounds against two bots', async ({ browser }) => {
     const stump = table.getByRole('button', { name: /^ตอ \d/ }).first();
     if (await stump.isVisible()) await stump.click();
     await expect(table.getByText(new RegExp(`ผลรอบที่ ${round}$`))).toBeVisible({ timeout: 30_000 });
+    // the round's tokens show who picked what, for a moment
+    if (round === 1) await expect(table.locator('[data-token]').first()).toBeVisible();
   }
   // the private stash line is mine alone and the baskets of everyone are listed
   await expect(table.getByRole('list', { name: 'ตะกร้าของทุกคน' }).getByRole('listitem')).toHaveCount(3);

@@ -3,10 +3,12 @@ import {
   botsAllowed,
   type CoreMessage,
   STUMPS_MIN_PLAYERS,
+  STUMPS_REVEAL_MS,
   type StumpsCounts,
   type StumpsMessage,
   type StumpsView,
 } from '@tangwong/games';
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { lzReady, porSrc, sprite } from '../../art/art.js';
 import { drawBurrow, drawGround, drawPile, drawStump, fruitCanvas } from '../../art/stumps.js';
@@ -22,6 +24,7 @@ import {
   useRulesNotice,
   useTableConnection,
 } from '../kit';
+import { beforeStump, FlyingFruit, flightsOf, reducedMotion, type Spot, Token, tokenSpots } from './Cards';
 import { LAYOUTS, SCENE_W, sceneScale } from './layout';
 import { stumpsLines } from './rules';
 import '../../styles/stumps.css';
@@ -36,6 +39,20 @@ const BOTS: [BotStyle, string][] = [
 /** What a burrow is drawn with when only its stage is known (others never learn the real count). */
 const STAGE_SAMPLE = [0, 2, 8, 20, 30];
 const sum = (c: StumpsCounts | undefined | null) => (c ? c.reduce((a, b) => a + b, 0) : 0);
+
+/** A small green leaf tick (7 x 6 art pixels): this person has chosen, and nothing about what. */
+function drawLeaf(g: CanvasRenderingContext2D, x: number, y: number) {
+  const px = (dx: number, dy: number, w: number, c: string) => {
+    g.fillStyle = c;
+    g.fillRect(x + dx, y + dy, w, 1);
+  };
+  px(4, 0, 2, '#2e5a24');
+  px(2, 1, 4, '#5fae45');
+  px(1, 2, 5, '#7bd05a');
+  px(0, 3, 5, '#5fae45');
+  px(1, 4, 3, '#2e5a24');
+  px(0, 5, 2, '#2e5a24');
+}
 
 /** The little fruit and its number for each kind (zeros dimmed). */
 function Counts({ c, label }: { c: StumpsCounts; label?: string }) {
@@ -79,12 +96,30 @@ export function StumpsTable(props: GameTableProps) {
 
   const lastTurn = view?.last?.turn ?? 0;
   const seenTurn = useRef(0);
+  const primed = useRef(false);
+  // a revealed round: its tokens and flights show for REVEAL_MS; 'lag' keeps the stumps as they were while the fruit leaves
+  const [reveal, setReveal] = useState<{ turn: number; lag: boolean } | null>(null);
   useEffect(() => {
+    if (!view) return;
+    // a round already revealed when I open the table is not replayed
+    const first = !primed.current;
+    primed.current = true;
+    if (first) seenTurn.current = lastTurn;
     if (lastTurn > seenTurn.current) {
-      if (seenTurn.current > 0) sfx.flip();
       seenTurn.current = lastTurn;
+      {
+        sfx.flip();
+        const still = reducedMotion();
+        setReveal({ turn: lastTurn, lag: !still });
+        const t1 = setTimeout(() => setReveal((r) => (r && r.turn === lastTurn ? { ...r, lag: false } : r)), 900);
+        const t2 = setTimeout(() => setReveal((r) => (r && r.turn === lastTurn ? null : r)), STUMPS_REVEAL_MS);
+        return () => {
+          clearTimeout(t1);
+          clearTimeout(t2);
+        };
+      }
     }
-  }, [lastTurn]);
+  }, [lastTurn, !!view]);
   useEffect(() => {
     if (over && you !== null) (view?.winners.includes(you) ? sfx.win : sfx.lose)();
   }, [over]);
@@ -123,7 +158,9 @@ export function StumpsTable(props: GameTableProps) {
       const at = layout.stumps[i];
       if (!at) return;
       const { top } = drawStump(g, at[0], at[1], 11 + i * 7);
-      drawPile(g, top, st, 5 + i);
+      const was =
+        reveal?.lag && view.last ? beforeStump(st, view.last.stumps[i]?.took ?? null, view.last.added[i]) : st;
+      drawPile(g, top, was, 5 + i);
     });
     order.forEach((seat, k) => {
       const sl = layout.slots[k];
@@ -139,10 +176,7 @@ export function StumpsTable(props: GameTableProps) {
       if (pid === 'dang') g.drawImage(porSrc(pid), sl.x, sl.y + 10);
       else
         g.drawImage(sprite(pid, lzReady(pid) ? sl.dir : 'down', 0, lzReady(pid)), sl.x, sl.y + (lzReady(pid) ? 0 : 4));
-      if (playing && view.chosen[seat]) {
-        g.fillStyle = '#ffe08a';
-        g.fillRect(sl.x + 6, sl.y - 5, 5, 3);
-      }
+      if (playing && view.chosen[seat] && !reveal) drawLeaf(g, sl.x + 5, sl.y - 9);
       if (isMe && canPick) {
         g.fillStyle = '#ffe08a';
         g.fillRect(sl.x + 5, sl.y - 12, 7, 3);
@@ -164,7 +198,7 @@ export function StumpsTable(props: GameTableProps) {
         if (sl) ring(sl.x + 8, sl.y + 14, 13, 18);
       } else if (mine.k === 'store' && layout.slots[0]) ring(layout.slots[0].bx, layout.slots[0].by - 6, 16, 12);
     }
-  }, [view, scale]);
+  }, [view, scale, reveal]);
 
   const tap = (e: MouseEvent) => {
     const c = cv.current;
@@ -180,6 +214,43 @@ export function StumpsTable(props: GameTableProps) {
     if (k === 0) return choose('store');
     if (k > 0) return choose('steal', order[k]!);
   };
+
+  // tokens and flights of the round that just opened
+  const slotOf = (seat: number) => order.indexOf(seat);
+  const at = (seat: number): [number, number] => {
+    const sl = layout.slots[slotOf(seat)];
+    return sl ? [(sl.x + 8) * scale, (sl.y + 12) * scale] : [0, 0];
+  };
+  let overlay: ComponentChildren = null;
+  if (reveal && view?.last && view.last.turn === reveal.turn) {
+    const last = view.last;
+    const still = reducedMotion();
+    const spots: Spot[] = tokenSpots(last, layout, slotOf, scale);
+    const flights = still
+      ? []
+      : [
+          ...last.stumps.flatMap((s, i) => {
+            const st = layout.stumps[i];
+            return st && s.by.length === 1 && s.took
+              ? flightsOf(s.took, [st[0] * scale, (st[1] - 8) * scale], at(s.by[0]!))
+              : [];
+          }),
+          ...last.steals.flatMap((s) => (s.why === 'ok' ? flightsOf(s.got, at(s.target), at(s.thief)) : [])),
+        ];
+    overlay = (
+      <>
+        {spots.map((sp) => {
+          const s = view.seats[sp.seat];
+          return (
+            <Token key={`${reveal.turn}-${sp.seat}`} spot={sp} pid={s ? seatPortrait(s) : 'jam'} reduced={still} />
+          );
+        })}
+        {flights.map((f, i) => (
+          <FlyingFruit key={`${reveal.turn}-${i}`} f={f} delay={250} />
+        ))}
+      </>
+    );
+  }
 
   const close = () => {
     if (you !== null && !playing) send({ t: 'leave' });
@@ -233,16 +304,19 @@ export function StumpsTable(props: GameTableProps) {
         openRules={props.openRules}
       />
       <div class="stp-stage" ref={wrap}>
-        <canvas
-          ref={cv}
-          width={SCENE_W}
-          height={layout.h}
-          class="stp-scene"
-          style={{ width: `${SCENE_W * scale}px`, height: `${layout.h * scale}px` }}
-          onClick={tap}
-          role="img"
-          aria-label="ฉากตอไม้กลางป่า"
-        />
+        <div class="stp-board">
+          <canvas
+            ref={cv}
+            width={SCENE_W}
+            height={layout.h}
+            class="stp-scene"
+            style={{ width: `${SCENE_W * scale}px`, height: `${layout.h * scale}px` }}
+            onClick={tap}
+            role="img"
+            aria-label="ฉากตอไม้กลางป่า"
+          />
+          {overlay}
+        </div>
         {view?.lastTurn && playing && <p class="stp-last">รอบสุดท้าย</p>}
       </div>
       <p class="bk-status stp-status" aria-live="polite">
