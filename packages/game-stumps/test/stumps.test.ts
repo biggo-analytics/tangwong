@@ -356,6 +356,27 @@ describe('the timer, bots and saving', () => {
     expect(applyStumps(s, { t: 'timeout' }, ctx())).toMatchObject({ ok: false, code: 'not_due' });
   });
 
+  it('a host-verified absence resumes only this untimed game and preserves picks and pending rules', () => {
+    const absent = { t: 'resign', id: id(2) } as const;
+    for (const pending of [0, 30] as const) {
+      let s = pick(pick(started(3, 0), 0, 'stump', 0), 1, 'stump', 1);
+      if (pending) s = act(s, { t: 'rules', rules: { seconds: pending } });
+      expect(applyStumps(s, { ...absent, id: 'unknown' }, ctx()).ok).toBe(false);
+      const timed = act(s, absent);
+      expect(timed.deadline).toBe(now + 15_000);
+      expect(timed.choices).toEqual(s.choices);
+      expect(applyStumps(timed, absent, ctx()).ok).toBe(false);
+      s = restoreStumps(JSON.parse(JSON.stringify(timed)));
+      for (let i = 0; i < 60 && s.phase === 'choose'; i++) {
+        expect(s.deadline).not.toBeNull();
+        s = must(applyStumps(s, { t: 'timeout' }, { rng: seededRng(i + 1), now: s.deadline! }));
+        if (i === 0) expect(s.last?.choices.slice(0, 2)).toEqual(timed.choices.slice(0, 2));
+      }
+      expect(s).toMatchObject({ phase: 'over', deadline: null, rules: { seconds: pending }, next: null });
+      expect(act(s, { t: 'start', id: id(0) }).deadline).toBe(pending ? now + 30_000 : null);
+    }
+  });
+
   it('a bot is due only while it has not chosen, and only chooses valid moves', () => {
     let s = createStumps(parseStumpsRules({}));
     s = act(s, { t: 'sit', seat: 0, id: id(0), name: 'ก', chips: 0, bot: null });

@@ -13,6 +13,9 @@ round. Points only, no chips.
 - Score (basket + burrow): a set of แอปเปิ้ล + โอ๊ก + พลัม = 5, leftover singles 1 each, ลูกสนทอง 2 each. A tie goes to
   more ลูกสนทอง, then the win is shared.
 - Table rule: `seconds` (0 = no limit, 10, 15, 30). When it runs out the table picks at random for whoever is late.
+  If someone disconnects from an untimed game for five minutes, a remaining seated player can start the 15-second
+  clock for the rest of that game. The host verifies the absence. Existing choices stand and the next game uses
+  the configured rules.
 
 What a client may see (`viewStumps`): the stumps and every basket per kind, who has chosen (not what), the choices
 once revealed, a burrow stage 0–4 for each seat (0, 1–4, 5–15, 16–25, 26+), and only its own burrow per kind. The bag

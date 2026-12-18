@@ -7,7 +7,7 @@ import {
   type Rng,
   reject,
 } from '@tangwong/game-sdk';
-import { type StumpsRules, safeStumpsRules } from './rules';
+import { STUMPS_DEFAULTS, type StumpsRules, safeStumpsRules } from './rules';
 
 /**
  * ตอไม้กลางป่า (stumps). 3–6 players round `players − 1` stumps. Every round all choose in secret and at once: take
@@ -114,7 +114,11 @@ export interface StumpsState {
   winners: number[];
 }
 
-export type StumpsAction = CoreAction<StumpsRules> | { t: 'pick'; id: string; k: StumpsChoice['k']; n?: number };
+export type StumpsAction =
+  | CoreAction<StumpsRules>
+  // Only TableDO can send this after checking the absent player's connections and grace period.
+  | { t: 'resign'; id: string }
+  | { t: 'pick'; id: string; k: StumpsChoice['k']; n?: number };
 
 const blanks = <T>(f: () => T): T[] => Array.from({ length: STUMPS_SEATS }, f);
 
@@ -365,6 +369,15 @@ export function applyStumps(s: StumpsState, a: StumpsAction, ctx: GameCtx): Resu
       if (!rules) return reject('bad_rules', 'กติกาไม่ถูกต้อง');
       if (!isLive(s)) return accept({ ...s, rules, next: null });
       return accept({ ...s, next: JSON.stringify(rules) === JSON.stringify(s.rules) ? null : rules });
+    }
+    case 'resign': {
+      // A multiplayer table has no single opponent to award a win to. Keep all picks and resume with
+      // the normal clock for this game only, including later turns if the absent player never returns.
+      const seat = stumpsSeat(s, a.id);
+      if (!isLive(s) || s.deadline !== null || !s.players.includes(seat) || s.seats[seat]?.bot)
+        return reject('cannot_claim', 'เริ่มจับเวลาแทนผู้เล่นที่ไม่อยู่ไม่ได้');
+      const timed = { ...s, rules: STUMPS_DEFAULTS, next: s.next ?? s.rules };
+      return accept({ ...timed, deadline: limit(timed, ctx.now) });
     }
     case 'timeout': {
       if (!isLive(s) || s.deadline === null || ctx.now < s.deadline) return reject('not_due', 'ยังไม่หมดเวลา');

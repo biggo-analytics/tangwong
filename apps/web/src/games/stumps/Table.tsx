@@ -2,6 +2,7 @@ import {
   type BotStyle,
   botsAllowed,
   type CoreMessage,
+  STUMPS_DEFAULTS,
   STUMPS_MIN_PLAYERS,
   STUMPS_REVEAL_MS,
   type StumpsCounts,
@@ -12,6 +13,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { lzReady, porSrc, sprite } from '../../art/art.js';
 import { drawBurrow, drawGround, drawPile, drawStump, fruitCanvas } from '../../art/stumps.js';
+import { ClaimWin } from '../board/ClaimWin';
 import { ensureSeatPerson, Sprite } from '../board/Seat';
 import {
   type GameTableProps,
@@ -92,7 +94,7 @@ export function StumpsTable(props: GameTableProps) {
 
   const lastTurn = view?.last?.turn ?? 0;
   const seenTurn = useRef(0);
-  const primed = useRef(false);
+  const seenGame = useRef<number | null>(null);
   // a revealed round: its tokens and flights show for REVEAL_MS; 'lag' keeps the stumps as they were while the fruit leaves
   const [closed, setClosed] = useState(false);
   // the end of the game: the win banner first, and when it fades the result popup opens
@@ -107,10 +109,14 @@ export function StumpsTable(props: GameTableProps) {
   const [reveal, setReveal] = useState<{ turn: number; lag: boolean } | null>(null);
   useEffect(() => {
     if (!view) return;
-    // a round already revealed when I open the table is not replayed
-    const first = !primed.current;
-    primed.current = true;
-    if (first) seenTurn.current = lastTurn;
+    // Turn numbers restart on a rematch. Discard any unfinished reveal from the previous game.
+    // On first connection the last turn in the snapshot has already been revealed.
+    if (seenGame.current !== view.round) {
+      seenGame.current = view.round;
+      seenTurn.current = lastTurn;
+      setReveal(null);
+      return;
+    }
     if (lastTurn > seenTurn.current) {
       seenTurn.current = lastTurn;
       {
@@ -125,7 +131,7 @@ export function StumpsTable(props: GameTableProps) {
         };
       }
     }
-  }, [lastTurn, !!view]);
+  }, [view?.round, lastTurn]);
   useEffect(() => {
     if (over && you !== null) (view?.winners.includes(you) ? sfx.win : sfx.lose)();
   }, [over]);
@@ -556,6 +562,17 @@ export function StumpsTable(props: GameTableProps) {
         )}
 
         <footer class="t-actions bk-foot">
+          {view && playing && !props.spectate && (
+            <ClaimWin
+              summary={props.summary}
+              seats={view.seats}
+              you={you}
+              playing={playing}
+              unlimited={view.deadline === null}
+              label={`เพื่อนหายไปครบ 5 นาที · จับเวลารอบละ ${STUMPS_DEFAULTS.seconds} วินาทีจนจบเกมนี้`}
+              onClaim={() => send({ t: 'claimWin' })}
+            />
+          )}
           {view && !playing && !props.spectate && (
             <div class="bk-acts2">
               {you === null ? (

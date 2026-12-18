@@ -1,5 +1,5 @@
-import { env } from 'cloudflare:test';
-import type { StumpsState, StumpsView } from '@tangwong/games';
+import { env, runInDurableObject } from 'cloudflare:test';
+import { CLAIM_AFTER_MS, type StumpsState, type StumpsView } from '@tangwong/games';
 import type { TableServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import { api, type Client, clearLegacy, connect, inviteAndJoin, newHouse, signup, waitFor } from './helpers';
@@ -18,7 +18,7 @@ const viewWhere = (c: Client<M>, pred: (v: StumpsView) => boolean) =>
     return v && pred(v) ? v : undefined;
   });
 
-it('ตอไม้กลางป่า runs on the shared table host: choices stay secret until the round opens and a burrow is only a stage to others', async () => {
+async function seatedTable() {
   const owner = await signup('ต้น');
   const g1 = await signup('แพรว');
   const g2 = await signup('มิ้น');
@@ -46,6 +46,11 @@ it('ตอไม้กลางป่า runs on the shared table host: choices 
     c.send({ t: 'sit', seat: i });
     await viewWhere(c, (v) => v.you === i);
   }
+  return { ws, stub, g2 };
+}
+
+it('ตอไม้กลางป่า runs on the shared table host: choices stay secret until the round opens and a burrow is only a stage to others', async () => {
+  const { ws, stub } = await seatedTable();
   ws[0]!.send({ t: 'pick', k: 'store' });
   expect((await ws[0]!.next('error')).code).toBe('not_playing');
   ws[1]!.send({ t: 'start' });
@@ -81,4 +86,39 @@ it('ตอไม้กลางป่า runs on the shared table host: choices 
   }
   expect(opened[1]!.mine).toEqual(JSON.parse(burrowRaw));
   expect(opened[0]!.stages).toHaveLength(6);
+});
+
+it('stumps: only a verified five-minute absence can restart the clock on an untimed table', async () => {
+  const { ws, stub, g2 } = await seatedTable();
+  const a = ws[0]!;
+  a.send({ t: 'start' });
+  await viewWhere(a, (v) => v.phase === 'choose');
+  a.send({ t: 'pick', k: 'stump', n: 0 });
+  ws[1]!.send({ t: 'pick', k: 'stump', n: 1 });
+  await viewWhere(a, (v) => !!v.chosen[0] && !!v.chosen[1]);
+  a.send({ t: 'resign', id: g2.uid });
+  expect((await a.next('error')).code).toBe('bad_message');
+  ws[2]!.ws.close();
+  await waitFor(() =>
+    runInDurableObject(stub(), (_o, state) => {
+      const row = state.storage.sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'away'").toArray()[0];
+      return row && JSON.parse(row.v)[g2.uid];
+    }),
+  );
+  a.send({ t: 'claimWin' });
+  expect((await a.next('error')).code).toBe('not_away');
+  await runInDurableObject(stub(), (_o, state) => {
+    state.storage.sql.exec(
+      "UPDATE kv SET v = ? WHERE k = 'away'",
+      JSON.stringify({ [g2.uid]: Date.now() - CLAIM_AFTER_MS - 1 }),
+    );
+  });
+  a.send({ t: 'claimWin' });
+  const timed = await viewWhere(a, (v) => v.deadline !== null);
+  expect(timed).toMatchObject({ turn: 1, rules: { seconds: 15 }, next: { seconds: 0 }, choice: { k: 'stump', n: 0 } });
+  expect(await runInDurableObject(stub(), (_o, state) => state.storage.getAlarm())).toBe(timed.deadline);
+  a.send({ t: 'claimWin' });
+  expect((await a.next('error')).code).toBe('cannot_claim');
+  a.ws.close();
+  ws[1]!.ws.close();
 });
