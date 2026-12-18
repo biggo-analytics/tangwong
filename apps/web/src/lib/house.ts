@@ -34,6 +34,7 @@ import {
   type Layout,
   type LoanNotice,
   type MapVersion,
+  MEETING_SPEECH_TTL_MS,
   type Move,
   type MusicView,
   mapOf,
@@ -424,7 +425,7 @@ export class HouseSession {
 
   private pruneTranscript() {
     const lines = this.transcript.peek(),
-      cut = this.serverNow() - 86400000;
+      cut = this.serverNow() - MEETING_SPEECH_TTL_MS;
     if (lines.length && lines[0]!.at <= cut) this.transcript.value = lines.filter((m) => m.at > cut);
   }
 
