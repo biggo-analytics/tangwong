@@ -176,8 +176,13 @@ function speechNotices(): Plugin {
 export default defineConfig({
   worker: { plugins: () => [speechKernel()] },
   optimizeDeps: { exclude: ['@paxalabs/poopeyasr'] },
-  resolve: { alias: { 'poopeyasr-resampler': path.join(speechDist, 'microphone.js') } },
-  oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
+  resolve: { dedupe: ['preact'], alias: { 'poopeyasr-resampler': path.join(speechDist, 'microphone.js') } },
+  // Preact's h() takes children directly, saving a children property on each JSX element.
+  // Distinct local names leave existing Fragment imports and h variables untouched.
+  oxc: {
+    jsx: { runtime: 'classic', pragma: 'twH', pragmaFrag: 'twFragment' },
+    jsxInject: 'import { h as twH, Fragment as twFragment } from "preact"',
+  },
   build: { target: 'es2022', sourcemap: false, assetsInlineLimit: 0, chunkSizeWarningLimit: 400 },
   server: {
     port: 5173,
