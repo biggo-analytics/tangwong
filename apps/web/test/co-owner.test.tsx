@@ -1,0 +1,195 @@
+import { CO_OWNER_ROLE_ID, DEFAULT_LOOK, DEFAULT_ROLES, type Member } from '@tangwong/protocol';
+import { render } from 'preact';
+import { act } from 'preact/test-utils';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { HouseSession } from '../src/lib/house';
+import { me } from '../src/lib/store';
+import { MembersModal } from '../src/ui/Members';
+
+const root = document.createElement('div');
+const request = vi.fn<typeof fetch>();
+const member = (uid: string, name: string): Member => ({ uid, name, look: DEFAULT_LOOK, joined: 0, role: 'member' });
+const list = [member('primary', 'เจ้าบ้าน'), member('second', 'เพื่อน'), member('third', 'เพื่อน')];
+const noChange = () => {};
+let house: HouseSession;
+function Screen() {
+  return (
+    <MembersModal
+      open
+      house={house}
+      houseId={house.id}
+      houseName="บ้านทดสอบ"
+      role={house.role.value}
+      members={list}
+      online={new Set()}
+      onClose={noChange}
+      onChanged={noChange}
+      onJournal={noChange}
+    />
+  );
+}
+function mount(as: 'primary' | 'second' = 'primary') {
+  house = new HouseSession('house', as);
+  house.house.value = { id: 'house', name: 'บ้านทดสอบ', created: 0, owner: 'primary' };
+  house.status.value = 'open';
+  house.role.value = as === 'primary' ? 'owner' : 'member';
+  house.roleDefs.value = [
+    ...DEFAULT_ROLES,
+    { id: 'custom', name: 'เจ้าของร่วม', color: '#000000', perms: ['decor'] },
+    { id: 'inviteout', name: 'เชิญคนออก', color: '#000000', perms: ['kick'] },
+    { id: 'visibility', name: 'ห้องลับ', color: '#000000', perms: ['seeall'] },
+    { id: 'grant', name: 'จัดคน', color: '#000000', perms: ['assign'] },
+  ];
+  house.memberRoles.value = as === 'second' ? { second: [CO_OWNER_ROLE_ID] } : {};
+  me.value = list.find((m) => m.uid === as)!;
+  act(() => render(<Screen />, root));
+}
+beforeEach(() => {
+  document.body.append(root);
+  vi.stubGlobal(
+    'fetch',
+    request.mockReset().mockImplementation(async () => Response.json({ ok: true })),
+  );
+});
+afterEach(() => {
+  act(() => render(null, root));
+  root.remove();
+  me.value = undefined;
+  vi.unstubAllGlobals();
+});
+const button = (label: string, el: Element = root) =>
+  [...el.querySelectorAll('button')].find((b) => b.textContent === label);
+const click = (label: string, el: Element = root) => act(() => button(label, el)!.click());
+const row = (i: number) => root.querySelectorAll('.mrow')[i]!;
+const review = () => root.querySelectorAll('[role="dialog"]')[1];
+const check = () => review()!.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+async function appoint() {
+  await click('ตั้งเจ้าของร่วม', row(2));
+  await vi.waitFor(() => expect(button('ยืนยันแต่งตั้ง')).toBeDefined());
+}
+
+it('distinguishes same-name members and requires a checked, single-use confirmation for the correct uid', async () => {
+  mount();
+  expect(button('ตั้งเจ้าของร่วม', row(0))).toBeUndefined();
+  expect(row(1).textContent).toContain('second');
+  expect(row(2).textContent).toContain('third');
+  await appoint();
+  expect(review()?.textContent).toContain('third');
+  expect(review()?.textContent).toContain('ปลดล็อกห้องประชุมจากนอกห้อง');
+  expect(button('ยืนยันแต่งตั้ง')?.disabled).toBe(true);
+  expect(request).not.toHaveBeenCalled();
+  await act(() => check().click());
+  const confirm = button('ยืนยันแต่งตั้ง')!;
+  await act(() => {
+    confirm.click();
+    confirm.click();
+  });
+  expect(request).toHaveBeenCalledExactlyOnceWith(
+    '/api/houses/house/members/third/co-owner',
+    expect.objectContaining({ method: 'POST', body: JSON.stringify({ on: true }) }),
+  );
+  act(() => {
+    house.memberRoles.value = { third: [CO_OWNER_ROLE_ID] };
+  });
+  expect(row(2).querySelector('.rchip.static')?.textContent).toBe('เจ้าของร่วม');
+  await click('ถอดเจ้าของร่วม', row(2));
+  await click('ยืนยันถอดสิทธิ์');
+  expect(request).toHaveBeenLastCalledWith(
+    '/api/houses/house/members/third/co-owner',
+    expect.objectContaining({ method: 'POST', body: JSON.stringify({ on: false }) }),
+  );
+  act(() => {
+    house.memberRoles.value = {};
+  });
+  expect(row(2).querySelector('.rchip.static')).toBeNull();
+});
+it('cancels an obsolete review on Escape, loss of connection, a concurrent appointment or transfer', async () => {
+  mount();
+  await appoint();
+  await act(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  });
+  expect(review()).toBeUndefined();
+  await appoint();
+  act(() => {
+    house.status.value = 'retrying';
+  });
+  expect(review()).toBeUndefined();
+  act(() => {
+    house.status.value = 'open';
+  });
+  await appoint();
+  act(() => {
+    house.memberRoles.value = { third: [CO_OWNER_ROLE_ID] };
+  });
+  expect(review()).toBeUndefined();
+  await click('ถอดเจ้าของร่วม', row(2));
+  act(() => {
+    house.role.value = 'member';
+  });
+  expect(review()).toBeUndefined();
+  expect(button('ตั้งค่าบ้าน')).toBeUndefined();
+  expect(request).not.toHaveBeenCalled();
+});
+it('keeps a failed appointment unconfirmed and editable', async () => {
+  mount();
+  request.mockResolvedValueOnce(Response.json({ error: 'no_member' }, { status: 404 }));
+  await appoint();
+  await act(() => check().click());
+  await click('ยืนยันแต่งตั้ง');
+  await vi.waitFor(() => expect(review()?.querySelector('[role="alert"]')?.textContent).toContain('ไม่พบสมาชิก'));
+  expect(button('ถอดเจ้าของร่วม')).toBeUndefined();
+  await click('ยกเลิก');
+  expect(review()).toBeUndefined();
+});
+it('shows co-owners only theme settings and drops the tab immediately when rights are revoked', async () => {
+  mount('second');
+  expect(button('บทบาท')).toBeUndefined();
+  expect(button('ตั้งเจ้าของร่วม')).toBeUndefined();
+  expect(button('ให้เป็นเจ้าของ')).toBeUndefined();
+  await click('ตั้งค่าบ้าน');
+  expect(root.querySelectorAll('input[name="house-theme"]')).toHaveLength(4);
+  expect(button('ลบบ้านถาวร')).toBeUndefined();
+  expect(root.textContent).not.toContain('ประวัติความปลอดภัย');
+  act(() => {
+    house.memberRoles.value = { second: ['custom'] };
+  });
+  expect(button('ตั้งค่าบ้าน')).toBeUndefined();
+  expect(root.querySelector('.theme-picker')).toBeNull();
+  expect(row(1).textContent).toContain('บทบาท · เจ้าของร่วม');
+  expect(row(1).querySelector('.rchip.static .ico')).toBeNull();
+  expect(request).not.toHaveBeenCalled();
+});
+it('only delegates routine roles even with independent permissions, and protects peers', async () => {
+  mount('second');
+  act(() => {
+    house.memberRoles.value = { second: [CO_OWNER_ROLE_ID, 'visibility'] };
+  });
+  expect(row(0).querySelector('button')).toBeNull();
+  await act(() => row(2).querySelector<HTMLButtonElement>('.rchip.new')!.click());
+  const menu = row(2).querySelector('[role="menu"]')!;
+  expect(menu.textContent).toContain('ช่างตกแต่ง');
+  expect(menu.textContent).not.toContain('เชิญคนออก');
+  expect(menu.textContent).not.toContain('จัดคน');
+  expect(menu.textContent).not.toContain('ห้องลับ');
+  for (const id of [CO_OWNER_ROLE_ID, 'inviteout', 'grant', 'helper']) {
+    act(() => {
+      house.memberRoles.value = { second: [CO_OWNER_ROLE_ID], third: [id] };
+    });
+    expect(row(2).querySelector('button')).toBeNull();
+  }
+});
+it('keeps the owner role editor draft when switching tabs after a lazy load', async () => {
+  mount();
+  await click('บทบาท');
+  await vi.waitFor(() => expect(button('+ บทบาทใหม่')).toBeDefined());
+  await click('+ บทบาทใหม่');
+  const field = root.querySelector<HTMLInputElement>('.rolesui input:not([type=checkbox])')!;
+  act(() => {
+    field.value = 'บทบาทใหม่';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await click('สมาชิก');
+  await click('บทบาท');
+  expect(root.querySelector<HTMLInputElement>('.rolesui input:not([type=checkbox])')?.value).toBe('บทบาทใหม่');
+});

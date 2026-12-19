@@ -45,7 +45,9 @@ import {
   boardSetGame,
   type Channel,
   type ChatMsg,
+  CO_OWNER_ROLE_ID,
   type Corridor,
+  canDelegateRole,
   canGrant,
   checkCorridor,
   checkLand,
@@ -475,7 +477,7 @@ export function seesShare(viewer: PeerInfo, sharer: PeerInfo): boolean {
 
 /** Interfaces have no index signature; SqlStorage rows need one. */
 type Plain<T> = { [K in keyof T]: T[K] };
-export type HouseAccess = { files?: boolean; permission?: Perm };
+export type HouseAccess = { files?: boolean; permission?: Perm; appearance?: boolean };
 type EntryProfile = { uid: string; name: string; look: Look };
 type FileTarget = { ch?: number; parent?: number };
 type MemberRow = {
@@ -922,9 +924,10 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   /** One authorization RPC, without building an avatar/profile or looking up permissions per room. */
-  async access(uid: string, { files, permission }: HouseAccess = {}) {
+  async access(uid: string, { files, permission, appearance }: HouseAccess = {}) {
     const r = this.activeMember(uid);
     if (!r.ok) return r;
+    if (appearance && !this.canChangeAppearance(r.house, r.row)) return { ok: false, code: 'owner_only' } as const;
     const perms = files || permission ? this.memberPerms(r.row) : undefined;
     if (permission && !perms?.has(permission)) return { ok: false, code: 'not_allowed' } as const;
     // null means all rooms, including files left behind when a room was removed.
@@ -1004,6 +1007,7 @@ export class SpaceDO extends DurableObject<Env> {
         this.sql.exec("UPDATE members SET banned = 1, role = 'member', decor = 0, roles = '[]' WHERE uid = ?", target);
       });
     } else this.sql.exec('DELETE FROM members WHERE uid = ?', target);
+    if (this.isCoOwner(victim)) this.broadcast({ v: 1, t: 'mroles', uid: target, roles: [] });
     this.revokeTeamAccess(target, false);
     this.clearJournal(target);
     this.eraseActivities(target);
@@ -1125,16 +1129,31 @@ export class SpaceDO extends DurableObject<Env> {
     const house = this.house();
     const actor = this.memberRow(by);
     const next = this.memberRow(target);
-    if (!house || actor?.role !== 'owner') return { ok: false, code: 'owner_only' };
+    if (!house || house.owner !== by || actor?.role !== 'owner' || actor.banned)
+      return { ok: false, code: 'owner_only' };
     if (!next || next.banned || next.uid === by) return { ok: false, code: 'no_member' };
     // the former owner stays on as a helper (when the house still has that role)
-    const helper = this.roleDefs().some((r) => r.id === HELPER_ROLE_ID) ? [HELPER_ROLE_ID] : [];
+    const known = this.knownRoles();
+    const helper = known.has(HELPER_ROLE_ID) ? [HELPER_ROLE_ID] : [];
+    const updated = { ...house, owner: target };
     const before = this.visibleNow([by, target]);
-    this.audited({ action: 'house.transfer', actor: by, target }, () => {
+    const cleared = this.audited({ action: 'house.transfer', actor: by, target }, () => {
       cancelOwnerRequest(this.sql);
       this.sql.exec("UPDATE members SET role = 'member', roles = ? WHERE uid = ?", JSON.stringify(helper), by);
       this.sql.exec("UPDATE members SET role = 'owner', roles = '[]' WHERE uid = ?", target);
-      this.sql.exec("UPDATE kv SET v = ? WHERE k = 'house'", JSON.stringify({ ...house, owner: target }));
+      this.setKv('house', JSON.stringify(updated));
+      // Appointments belong to the outgoing owner. Keep the other members' ordinary roles intact.
+      const holders = this.sql
+        .exec<Pick<MemberRow, 'uid' | 'roles'>>(
+          'SELECT uid, roles FROM members WHERE roles LIKE ?',
+          `%"${CO_OWNER_ROLE_ID}"%`,
+        )
+        .toArray();
+      for (const row of holders) {
+        row.roles = JSON.stringify(this.roleIds(row).filter((id) => id !== CO_OWNER_ROLE_ID));
+        this.sql.exec('UPDATE members SET roles = ? WHERE uid = ?', row.roles, row.uid);
+      }
+      return holders;
     });
     // Ownership grants implicit team access. Never retain it through a stale room role.
     this.revokeTeamAccess(by, false);
@@ -1142,6 +1161,7 @@ export class SpaceDO extends DurableObject<Env> {
       this.teamChanged(zone, [by, target]);
     this.broadcast({ v: 1, t: 'mroles', uid: by, roles: helper });
     this.broadcast({ v: 1, t: 'mroles', uid: target, roles: [] });
+    for (const row of cleared) this.broadcast({ v: 1, t: 'mroles', uid: row.uid, roles: this.heldRoles(row, known) });
     for (const [uid, role] of [
       [by, 'member'],
       [target, 'owner'],
@@ -1153,6 +1173,7 @@ export class SpaceDO extends DurableObject<Env> {
       }
       this.broadcast({ v: 1, t: 'role', uid, role });
     }
+    this.broadcast({ v: 1, t: 'house', house: updated });
     this.tellVisibility(before);
     return { ok: true };
   }
@@ -1175,10 +1196,14 @@ export class SpaceDO extends DurableObject<Env> {
     return { ok: true, house: next };
   }
 
+  private canChangeAppearance(house: HouseInfo, actor: MemberRow | undefined): boolean {
+    return !!actor && !actor.banned && ((house.owner === actor.uid && actor.role === 'owner') || this.isCoOwner(actor));
+  }
+
   /** Change the shared finish only. No changes to room styles, geometry or the operator directory. */
   async setTheme(by: string, theme: HouseTheme): Promise<{ ok: boolean }> {
     const house = this.house();
-    if (!house || house.owner !== by) return { ok: false };
+    if (!house || !this.canChangeAppearance(house, this.memberRow(by))) return { ok: false };
     if ((house.theme ?? 'classic') !== theme) {
       const next = { ...house, theme };
       this.sql.exec("UPDATE kv SET v = ? WHERE k = 'house'", JSON.stringify(next));
@@ -1196,8 +1221,7 @@ export class SpaceDO extends DurableObject<Env> {
   /** Turning the scene off leaves the house's choices and completed souvenirs intact. */
   async setFestival(by: string, mode: FestivalMode) {
     const house = this.house();
-    const actor = this.memberRow(by);
-    if (!house || house.owner !== by || actor?.role !== 'owner' || actor.banned) return { ok: false };
+    if (!house || !this.canChangeAppearance(house, this.memberRow(by))) return { ok: false };
     if ((house.festival?.mode ?? 'off') !== mode) this.saveFestival(house, { ...house.festival, mode });
     return { ok: true };
   }
@@ -2346,10 +2370,17 @@ export class SpaceDO extends DurableObject<Env> {
     return new Set(this.roleDefs().map((d) => d.id));
   }
 
-  /** The role ids a member row holds (ids of roles that are gone are dropped). */
+  private roleIds(row: Pick<MemberRow, 'roles'>): string[] {
+    return JSON.parse(row.roles || '[]');
+  }
+
+  private isCoOwner(row: Pick<MemberRow, 'roles'>): boolean {
+    return this.roleIds(row).includes(CO_OWNER_ROLE_ID);
+  }
+
+  /** Drop deleted roles, but retain the appointment even though it has no editable definition. */
   private heldRoles(r: Pick<MemberRow, 'roles'>, known: ReadonlySet<string>): string[] {
-    const ids = JSON.parse(r.roles || '[]') as string[];
-    return ids.filter((id) => known.has(id));
+    return this.roleIds(r).filter((id) => id === CO_OWNER_ROLE_ID || known.has(id));
   }
 
   /** What this person may do: everything for the owner, the union of their roles for a member, nothing for others. Read from the DB each time: roles change while sockets stay open. */
@@ -2360,7 +2391,7 @@ export class SpaceDO extends DurableObject<Env> {
 
   private memberPerms(row: MemberRow): ReadonlySet<Perm> {
     if (row.role === 'owner') return new Set(PERMS);
-    const ids: string[] = JSON.parse(row.roles || '[]');
+    const ids = this.roleIds(row);
     // permsOf iterates the current definitions, ignoring any role that no longer exists.
     return ids.length ? permsOf(this.roleDefs(), ids) : new Set();
   }
@@ -2520,9 +2551,26 @@ export class SpaceDO extends DurableObject<Env> {
     const own = this.permsOfUid(by);
     // not the owner: only roles within your own permissions, and only for people whose permissions are within yours too
     // (as with kicking: nobody strips or adds roles of someone with more power)
-    if (actor.role !== 'owner' && (!own.has('assign') || !canGrant(own, role) || !this.mayActOn(by, target)))
+    if (
+      actor.role !== 'owner' &&
+      (!own.has('assign') || !canDelegateRole(own, role, this.isCoOwner(actor)) || !this.mayActOn(by, target))
+    )
       return { ok: false, code: 'not_allowed' };
-    const held = JSON.parse(victim.roles || '[]') as string[];
+    return this.updateHeldRole(by, victim, roleId, on);
+  }
+
+  /** Recheck authority at the write, including after a concurrent transfer. */
+  async setCoOwner(by: string, target: string, on: boolean): Promise<{ ok: true } | { ok: false; code: string }> {
+    const actor = this.memberRow(by);
+    if (actor?.role !== 'owner' || actor.banned || this.house()?.owner !== by) return { ok: false, code: 'owner_only' };
+    const victim = this.memberRow(target);
+    if (!victim || victim.banned || victim.role === 'owner') return { ok: false, code: 'no_member' };
+    return this.updateHeldRole(by, victim, CO_OWNER_ROLE_ID, on);
+  }
+
+  private updateHeldRole(by: string, victim: MemberRow, roleId: string, on: boolean): { ok: true } {
+    const target = victim.uid;
+    const held = this.roleIds(victim);
     if (held.includes(roleId) === on) return { ok: true };
     this.changeRoles({ actor: by, action: on ? 'role.grant' : 'role.revoke', role: roleId, target }, () => {
       this.sql.exec(
@@ -2535,16 +2583,17 @@ export class SpaceDO extends DurableObject<Env> {
     return { ok: true };
   }
 
-  /** The old "set role" call: 'mod' gives the default helper role, 'member' takes every role away. Owner only. */
+  /** Older clients only know about ordinary roles. They cannot accidentally revoke an appointment. */
   async setRole(by: string, target: string, role: (typeof LEGACY_ROLES)[number]) {
     if (this.memberRow(by)?.role !== 'owner') return { ok: false as const, code: 'owner_only' };
     const victim = this.memberRow(target);
     if (!victim || victim.banned || victim.role === 'owner') return { ok: false as const, code: 'no_member' };
     if (role === 'mod') return this.setMemberRole(by, target, HELPER_ROLE_ID, true);
-    const held = JSON.parse(victim.roles || '[]') as string[];
-    if (!held.length) return { ok: true as const };
+    const held = this.roleIds(victim);
+    const kept = held.filter((id) => id === CO_OWNER_ROLE_ID);
+    if (kept.length === held.length) return { ok: true as const };
     this.changeRoles({ actor: by, action: 'role.clear', target }, () => {
-      this.sql.exec("UPDATE members SET roles = '[]' WHERE uid = ?", target);
+      this.sql.exec('UPDATE members SET roles = ? WHERE uid = ?', JSON.stringify(kept), target);
       return [target];
     });
     return { ok: true as const };

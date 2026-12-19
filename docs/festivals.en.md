@@ -2,15 +2,25 @@
 
 [ภาษาไทย](festivals.md)
 
-Choose **More → House festivals** or **House activities → Festival calendar** in simple view. Festivals start off. Owners can enable them across the house without changing the floor plan, furniture or permanent theme.
+Choose **More → House festivals** or **House activities → Festival calendar** in simple view. Festivals start off. The owner and co-owners can enable them across the house without changing the floor plan, furniture or permanent theme.
 
 ## Try a festival
 
-In **Calendar**, select a scene and try the days before, during and after the event. Preview choices stay on your device. The owner can apply the scene immediately until changed or follow the calendar at midnight in Bangkok.
+In **Calendar**, any member can select a scene and try the days before, during and after the event. Preview choices stay on your device. The owner and co-owners can apply a scene immediately until changed, follow the calendar at midnight in Bangkok or turn festivals off for the house.
 
 During the event, open **Today's room**. Add a gold star, stocking and bow to see the Christmas gift train, or float flowers for a Songkran rainbow. Each gem under the map ornament represents one contribution. All three unlock a souvenir in the **House album**. Friends can join at different times. One person can complete the set, and duplicate choices count once.
 
 The house remembers the last 32 events in first-contribution order without recording who chose each item. Switching themes or turning festivals off preserves the collection. A manual choice and its calendar event share progress for the year. New Year spans December and January as one event.
+
+## Let a friend help manage the house
+
+As the owner, open **Members** and choose **ตั้งเจ้าของร่วม** beside a friend's name. Check their name, member ID and permissions, tick the review box and choose **ยืนยันแต่งตั้ง**. You remain the owner. The separate **ให้เป็นเจ้าของ** button transfers the house.
+
+Any member can contribute to a festival without an appointment. Co-owners can also change the permanent theme under **Members → House settings**, manage rooms, desks and game tables, and assign certain roles within [these limits](adr/0032-house-co-owners.en.md).
+
+**Co-owners can remove eligible members.** Removal deletes that member's [time records](team-hub.en.md) in every room, including approved entries.
+
+To revoke the appointment, choose **ถอดเจ้าของร่วม → ยืนยันถอดสิทธิ์** in the member list. This takes effect immediately. The member stays in the house and keeps their separate roles. Transferring the house ends all co-owner appointments.
 
 ## Calendar in Bangkok time
 
@@ -35,7 +45,7 @@ These are TangWong event windows. Hints may appear up to three days early and a 
 | Full moon of the twelfth Thai month   | Loy Krathong · design a float                                                                    |
 | From the first house anniversary      | House birthday · decorate a cake. Houses created on 29 Feb celebrate on 28 Feb in shorter years. |
 
-Lunar New Year and Mid-Autumn use the Hong Kong Observatory tables for [2026](https://www.hko.gov.hk/en/gts/time/calendar/pdf/files/2026e.pdf), [2027](https://www.hko.gov.hk/en/gts/time/calendar/pdf/files/2027e.pdf) and [2028](https://www.hko.gov.hk/en/gts/time/calendar/pdf/files/2028e.pdf). The 2028 [Loy Krathong date](https://date2thai.com/loy-krathong-2026/) is provisional. Maintainers should review and extend the [shared calendar](../packages/protocol/src/festival.ts) annually. Owners can select an event manually when dates are unavailable.
+Lunar New Year and Mid-Autumn use the Hong Kong Observatory tables for [2026](https://www.hko.gov.hk/en/gts/time/calendar/pdf/files/2026e.pdf), [2027](https://www.hko.gov.hk/en/gts/time/calendar/pdf/files/2027e.pdf) and [2028](https://www.hko.gov.hk/en/gts/time/calendar/pdf/files/2028e.pdf). The 2028 [Loy Krathong date](https://date2thai.com/loy-krathong-2026/) is provisional. Maintainers should review and extend the [shared calendar](../packages/protocol/src/festival.ts) annually. The owner and co-owners can select an event manually when dates are unavailable.
 
 ## Personal display
 

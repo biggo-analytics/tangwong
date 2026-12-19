@@ -1,4 +1,4 @@
-import type { AuditEntry, Member, RoleDef } from '@tangwong/protocol';
+import { type AuditEntry, CO_OWNER_ROLE_ID, type Member, type RoleDef } from '@tangwong/protocol';
 import { memo } from 'preact/compat';
 import { useEffect, useState } from 'preact/hooks';
 import { ApiError, api, errorText } from '../lib/api';
@@ -15,6 +15,14 @@ const labels: Record<AuditEntry['action'], string> = {
   'house.transfer': 'โอนบ้าน',
   'house.rename': 'เปลี่ยนชื่อบ้าน',
 };
+
+function actionLabel({ action, role }: AuditEntry) {
+  if (role === CO_OWNER_ROLE_ID) {
+    if (action === 'role.grant') return 'แต่งตั้งเจ้าของร่วม';
+    if (action === 'role.revoke') return 'ถอดเจ้าของร่วม';
+  }
+  return Object.hasOwn(labels, action) ? labels[action] : action;
+}
 
 // Never render a partial or incompatible response as an empty history.
 function valid(entry: AuditEntry) {
@@ -59,7 +67,9 @@ export const SecurityLog = memo(function SecurityLog({
   }, [houseId, revision]);
 
   if (result === null) return <p role="status">กำลังโหลดประวัติ…</p>;
-  const names = new Map(members.map((m) => [m.uid, m.name]));
+  const counts = new Map<string, number>();
+  for (const m of members) counts.set(m.name, (counts.get(m.name) ?? 0) + 1);
+  const names = new Map(members.map((m) => [m.uid, counts.get(m.name) === 1 ? m.name : `${m.name} · ${m.uid}`]));
   const titles = new Map(roles.map((r) => [r.id, r.name]));
   return (
     <>
@@ -78,9 +88,8 @@ export const SecurityLog = memo(function SecurityLog({
                   {day(row.at)} · {clock(row.at)}
                 </small>
                 <p>
-                  <bdi>{names.get(row.actor) ?? row.actor}</bdi>{' '}
-                  <strong>{Object.hasOwn(labels, row.action) ? labels[row.action] : row.action}</strong>
-                  {row.role && (
+                  <bdi>{names.get(row.actor) ?? row.actor}</bdi> <strong>{actionLabel(row)}</strong>
+                  {row.role && row.role !== CO_OWNER_ROLE_ID && (
                     <>
                       {' '}
                       · บทบาท <bdi>{titles.get(row.role) ?? row.role}</bdi>

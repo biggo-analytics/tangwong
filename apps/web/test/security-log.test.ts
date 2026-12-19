@@ -1,5 +1,6 @@
 import {
   type AuditEntry,
+  CO_OWNER_ROLE_ID,
   DEFAULT_LOOK,
   DEFAULT_ROLES,
   HELPER_ROLE_ID,
@@ -126,4 +127,29 @@ it('hides history from helpers and cancels an open request on loss of ownership'
   expect(signal.aborted).toBe(true);
   expect(button('ประวัติความปลอดภัย')).toBeUndefined();
   expect(root.querySelector('[role="alert"]')).toBeNull();
+});
+
+it('distinguishes appointments and revocations from ordinary grants with the same display name', async () => {
+  house.roleDefs.value = [{ ...DEFAULT_ROLES[0]!, name: 'เจ้าของร่วม' }];
+  fetchLog.mockResolvedValueOnce(
+    Response.json({
+      entries: [
+        entry,
+        { ...entry, id: 2, role: CO_OWNER_ROLE_ID },
+        { ...entry, id: 3, role: CO_OWNER_ROLE_ID, action: 'role.revoke' },
+      ],
+    }),
+  );
+  await expand();
+  await mount(
+    'owner',
+    ['former', 'other'].map((uid) => ({ ...user, uid, joined: 0, role: 'member' })),
+  );
+  await vi.waitFor(() => expect(root.querySelectorAll('ol li')).toHaveLength(3));
+  expect(root.querySelector('ol')?.textContent).toContain('ปอ · former');
+  expect([...root.querySelectorAll('ol li strong')].map((n) => n.textContent)).toEqual([
+    'มอบบทบาท',
+    'แต่งตั้งเจ้าของร่วม',
+    'ถอดเจ้าของร่วม',
+  ]);
 });

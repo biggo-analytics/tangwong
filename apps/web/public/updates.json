@@ -1,5 +1,18 @@
 [
   {
+    "id": "house-co-owners",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ตั้งเจ้าของร่วมมาช่วยดูแลบ้าน",
+      "เจ้าของบ้านเปิด “สมาชิก” แล้วเลือก “ตั้งเจ้าของร่วม” เพื่อให้เพื่อนช่วยจัดห้อง ดูแลสมาชิก เปลี่ยนธีม และเปิดเทศกาลได้ ถอดสิทธิ์ได้จากหน้าเดิม เจ้าของบ้านคนเดียวเท่านั้นที่แต่งตั้งเจ้าของร่วม โอนบ้าน หรือลบบ้านได้"
+    ],
+    "en": [
+      "Share the work of running your house",
+      "Open Members to appoint a co-owner who can manage rooms and members, choose a theme and turn on festivals. You can revoke the appointment there at any time. Only the primary owner can appoint co-owners, transfer ownership or delete the house."
+    ]
+  },
+  {
     "id": "house-festivals",
     "day": null,
     "kind": "new",

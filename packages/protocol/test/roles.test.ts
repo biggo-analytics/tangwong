@@ -1,6 +1,9 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import {
+  CO_OWNER_ROLE_ID,
+  CoOwnerSchema,
+  canDelegateRole,
   canGrant,
   DEFAULT_ROLES,
   newRoleId,
@@ -95,5 +98,25 @@ describe('messages', () => {
   it('the old member.decor message is gone', () => {
     const r = parseMessage(SpaceClientSchema, JSON.stringify({ v: 1, t: 'member.decor', uid: 'u', on: true }), 4000);
     expect(r.ok).toBe(false);
+  });
+});
+
+describe('co-owner appointments', () => {
+  it('reserves the marker for an explicit boolean owner action', () => {
+    expect(ROLE_ID.test(CO_OWNER_ROLE_ID)).toBe(false);
+    for (const on of [true, false]) expect(v.is(CoOwnerSchema, { on })).toBe(true);
+    for (const data of [{}, { on: 1 }, { on: 'true' }, { on: true, uid: 'me' }, { on: true, role: 'owner' }])
+      expect(v.is(CoOwnerSchema, data)).toBe(false);
+  });
+  it('grants only house management, independently of role names and other permissions', () => {
+    const defs = [{ id: 'mock', name: 'เจ้าของร่วม', color: '#111111', perms: ['board' as const] }];
+    expect([...permsOf(defs, ['mock'])]).toEqual(['board']);
+    const rights = permsOf([], [CO_OWNER_ROLE_ID]);
+    expect([...rights].sort()).toEqual(['assign', 'build', 'decor', 'desk', 'kick', 'tables']);
+    expect(permsOf(defs, [CO_OWNER_ROLE_ID, 'mock']).has('board')).toBe(true);
+    expect(canDelegateRole(rights, { perms: ['build', 'decor'] }, true)).toBe(true);
+    for (const perm of ['kick', 'assign', 'seeall', 'chat', 'board'] as const)
+      expect(canDelegateRole(new Set([...rights, perm]), { perms: [perm] }, true)).toBe(false);
+    expect(canDelegateRole(rights, { perms: ['kick'] }, false)).toBe(true);
   });
 });

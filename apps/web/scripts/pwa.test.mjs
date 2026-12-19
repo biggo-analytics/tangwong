@@ -36,7 +36,7 @@ test('packed catalogs restore every original label, optional field, coordinate a
   }
 });
 
-test('the first page, player client, house festivals, optional team workspace, plans and admin monitor stay within their compressed transfer budgets', () => {
+test('the first page, player client, owner tools, house festivals, optional team workspace, plans and admin monitor stay within their compressed transfer budgets', () => {
   const html = read('index.html').toString();
   const sw = read('sw.js').toString();
   let total = 0;
@@ -46,6 +46,7 @@ test('the first page, player client, house festivals, optional team workspace, p
   let optional = 0;
   let plans = 0;
   let festivals = 0;
+  let ownerTools = 0;
   for (const name of fs.readdirSync(path.join(dist, 'assets'))) {
     if (!/\.(js|css)$/.test(name)) continue;
     const bytes = gzipSync(read(`assets/${name}`)).length;
@@ -54,6 +55,12 @@ test('the first page, player client, house festivals, optional team workspace, p
     if (/^Monitor-[\w-]+\.(?:js|css)$/.test(name)) {
       assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
       monitor += bytes;
+      continue;
+    }
+    // Only a primary owner opening the editor or appointment dialog needs these tools.
+    if (/^(?:RolesPanel|CoOwner)-[\w-]+\.(?:js|css)$/.test(name)) {
+      assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
+      ownerTools += bytes;
       continue;
     }
     // Only houses opting in or members opening the calendar download the festival scenes.
@@ -85,6 +92,7 @@ test('the first page, player client, house festivals, optional team workspace, p
   assert.ok(total <= 550 * 1024, `player JS + CSS gzip: ${total} bytes`);
   assert.ok(workspace > 0 && workspace <= 48 * 1024, `team workspace JS + CSS gzip: ${workspace} bytes`);
   assert.ok(optional > 0 && optional <= 18 * 1024, `on-demand management tools gzip: ${optional} bytes`);
+  assert.ok(ownerTools > 0 && ownerTools <= 5 * 1024, `on-demand owner tools gzip: ${ownerTools} bytes`);
   assert.ok(festivals > 0 && festivals <= 22 * 1024, `on-demand house festivals gzip: ${festivals} bytes`);
   assert.ok(plans > 0 && plans <= 16 * 1024, `on-demand pricing and subscription gzip: ${plans} bytes`);
   assert.ok(monitor > 0 && monitor <= 32 * 1024, `admin monitor JS + CSS gzip: ${monitor} bytes`);

@@ -14,9 +14,6 @@ import type { HouseSession } from '../lib/house';
 import { toast } from '../lib/store';
 import { ConfirmButton, Icon } from './common';
 
-/** The colour of the owner's chip: gold, like the owner badge. */
-export const OWNER_COLOR = '#e5a93b';
-
 /** What the owner is editing in the roles tab. Kept by the members modal so that switching tabs loses nothing. */
 export interface RolesDraft {
   view: 'list' | 'table';
@@ -26,19 +23,16 @@ export interface RolesDraft {
   edits: Record<string, RoleInput>;
 }
 
-export function useRolesDraft(house: HouseSession) {
-  const [draft, setDraft] = useState<RolesDraft>({ view: 'list', sel: 'owner', edits: {} });
-  const defs = house.roleDefs.value;
+function liveDraft(draft: RolesDraft, defs: RoleDef[]): RolesDraft {
   // a role that went (the owner deleted it elsewhere) cannot stay selected or edited
   const gone = (id: string) => id !== 'owner' && id !== 'new' && !defs.some((r) => r.id === id);
-  const live: RolesDraft = gone(draft.sel)
+  return gone(draft.sel)
     ? {
         ...draft,
         sel: defs[0]?.id ?? 'owner',
         edits: Object.fromEntries(Object.entries(draft.edits).filter(([k]) => !gone(k))),
       }
     : draft;
-  return { draft: live, setDraft };
 }
 
 const same = (a: RoleInput, b: RoleInput) =>
@@ -51,9 +45,15 @@ const freshInput = (defs: RoleDef[]): RoleInput => ({
   perms: [],
 });
 
-export function RolesTab(props: { house: HouseSession; draft: RolesDraft; setDraft: (d: RolesDraft) => void }) {
-  const { house, draft, setDraft } = props;
+export function RolesTab(props: {
+  house: HouseSession;
+  ownerColor: string;
+  draft: RolesDraft;
+  setDraft: (d: RolesDraft) => void;
+}) {
+  const { house, setDraft } = props;
   const defs = house.roleDefs.value;
+  const draft = liveDraft(props.draft, defs);
   const [busy, setBusy] = useState(false);
   const [tip, setTip] = useState<Perm | null>(null);
   const set = (patch: Partial<RolesDraft>) => setDraft({ ...draft, ...patch });
@@ -114,7 +114,7 @@ export function RolesTab(props: { house: HouseSession; draft: RolesDraft; setDra
       <button
         type="button"
         class="rchip"
-        style={{ '--rc': OWNER_COLOR }}
+        style={{ '--rc': props.ownerColor }}
         aria-pressed={draft.sel === 'owner'}
         onClick={() => set({ sel: 'owner' })}
       >

@@ -1,4 +1,12 @@
-import { canGrant, houseTheme, type Member, type Role, type RoleDef } from '@tangwong/protocol';
+import {
+  CO_OWNER_ROLE_ID,
+  canDelegateRole,
+  canGrant,
+  houseTheme,
+  type Member,
+  type Role,
+  type RoleDef,
+} from '@tangwong/protocol';
 import { useEffect, useState } from 'preact/hooks';
 import { api, errorText } from '../lib/api';
 import type { HouseSession } from '../lib/house';
@@ -8,7 +16,7 @@ import { forgetHouse, me, navigate, toast } from '../lib/store';
 import { ensurePerson } from '../world/people';
 import { ConfirmButton, Icon, Modal, Portrait, useOutsideClose } from './common';
 import { useHouseDay, WornBadge } from './Journal';
-import { OWNER_COLOR, RolesTab, useRolesDraft } from './RolesPanel';
+import type { RolesDraft } from './RolesPanel';
 import { ThemePicker } from './ThemePicker';
 
 export function InviteModal({
@@ -92,6 +100,9 @@ export function InviteModal({
   );
 }
 
+const OWNER_COLOR = '#e5a93b';
+const RolesTab = lazyScreen('บทบาท', () => import('./RolesPanel').then((m) => m.RolesTab), undefined, 'panel');
+const CoOwner = lazyScreen('สิทธิ์เจ้าของร่วม', () => import('./CoOwner').then((m) => m.CoOwner), undefined, 'panel');
 const SecurityLog = lazyScreen('ประวัติความปลอดภัย', () => import('./SecurityLog').then((m) => m.SecurityLog));
 
 function SecurityHistory(props: { houseId: string; members: Member[]; roles: RoleDef[] }) {
@@ -107,6 +118,16 @@ function SecurityHistory(props: { houseId: string; members: Member[]; roles: Rol
 }
 
 type Tab = 'members' | 'roles' | 'settings';
+
+// A role name is free text, never a system badge.
+export const roleName = (r: RoleDef) =>
+  r.name === 'เจ้าของร่วม' || r.name === 'เจ้าของบ้าน' ? `บทบาท · ${r.name}` : r.name;
+
+/** Match SpaceDO.mayActOn in both the map and the member list. */
+export function mayManageMember(house: HouseSession, uid: string) {
+  const theirs = house.permsOf(uid);
+  return !theirs.has('kick') && !theirs.has('assign') && canGrant(house.permsOf(house.uid), { perms: [...theirs] });
+}
 
 /** A role as a small coloured chip; `onRemove` adds the × that takes it off. */
 function RoleChip(props: { color: string; name: string; onRemove?: () => void }) {
@@ -145,15 +166,40 @@ export function MembersModal(props: {
   useOutsideClose(pickFor !== null, () => setPickFor(null), '.rpick, .rchip.new');
   const [confirmName, setConfirmName] = useState('');
   const [busy, setBusy] = useState(false);
-  const { draft, setDraft } = useRolesDraft(house);
-  const owner = props.role === 'owner';
-  const theme = houseTheme(house.house.value?.theme);
+  const [draft, setDraft] = useState<RolesDraft>({ view: 'list', sel: 'owner', edits: {} });
+  const [review, setReview] = useState<{ uid: string; name: string; on: boolean } | null>(null);
+  const info = house.house.value;
+  const owner = props.role === 'owner' && (!info || info.owner === self.uid);
+  const members = props.open ? props.members : [];
+  const coOwner = !owner && house.isCoOwner();
+  const connected = house.status.value === 'open';
+  const theme = houseTheme(info?.theme);
+  const primary = (member: Member) => (info ? info.owner === member.uid : member.role === 'owner');
   const mine = house.permsOf(self.uid);
-  const defs = house.roleDefs.value;
-  // the owner sees the other tabs; if the house changed hands while one was open, fall back to the member list
-  const shown: Tab = owner ? tab : 'members';
-  /** May I give or take this role? The owner any, a holder of assign the roles within their own permissions. */
-  const grantable = (r: RoleDef) => owner || (mine.has('assign') && canGrant(mine, r));
+  const defs = house.roleDefs.value.filter((r) => r.id !== CO_OWNER_ROLE_ID);
+  const shown: Tab = owner || (coOwner && tab === 'settings') ? tab : 'members';
+  // Re-evaluate on every broadcast. A disconnected, demoted or renamed member needs a fresh review.
+  const reviewing =
+    review &&
+    house.id === props.houseId &&
+    info?.owner === self.uid &&
+    props.open &&
+    shown === 'members' &&
+    owner &&
+    connected &&
+    house.role.value === 'owner' &&
+    house.isCoOwner(review.uid) !== review.on &&
+    members.some((m) => m.uid === review.uid && m.name === review.name && !primary(m));
+  useEffect(() => {
+    if (review && !reviewing) setReview(null);
+  }, [review, reviewing]);
+  const seen = new Set<string>();
+  const repeated = new Set<string>();
+  for (const m of members) {
+    if (seen.has(m.name)) repeated.add(m.name);
+    seen.add(m.name);
+  }
+  const grantable = (r: RoleDef) => owner || (mine.has('assign') && canDelegateRole(mine, r, coOwner));
   const setHeld = (uid: string, rid: string, on: boolean) =>
     void api.setMemberRole(props.houseId, uid, rid, on).catch((e) => toast(errorText(e)));
   const removeHouse = async (e: Event) => {
@@ -170,20 +216,16 @@ export function MembersModal(props: {
       setBusy(false);
     }
   };
-  const tabs: [Tab, string][] = owner
-    ? [
-        ['members', 'สมาชิก'],
-        ['roles', 'บทบาท'],
-        ['settings', 'ตั้งค่าบ้าน'],
-      ]
-    : [['members', 'สมาชิก']];
-  return (
+  const tabs: [Tab, string][] = [['members', 'สมาชิก']];
+  if (owner) tabs.push(['roles', 'บทบาท']);
+  if (owner || coOwner) tabs.push(['settings', 'ตั้งค่าบ้าน']);
+  const membersDialog = (
     <Modal
       open={props.open}
       onClose={props.onClose}
       icon="friends"
       title="สมาชิกในบ้าน"
-      sub="เจ้าของบ้านสร้างบทบาทและติดให้สมาชิกได้ ผู้ที่ได้สิทธิ์เชิญออกเชิญคนป่วนออกได้"
+      sub={owner ? 'ตั้งเจ้าของร่วมเพื่อช่วยดูแลบ้าน โดยคุณยังเป็นเจ้าของบ้าน' : 'ป้ายรูปโล่แสดงเจ้าของร่วมที่เจ้าของบ้านแต่งตั้ง'}
       size="md"
       sheet
     >
@@ -208,13 +250,14 @@ export function MembersModal(props: {
             </div>
           )}
           <ul class="members">
-            {props.members.map((m) => {
-              const isOwner = m.role === 'owner';
-              const canKick =
-                m.uid !== self.uid && !isOwner && mine.has('kick') && (owner || !house.permsOf(m.uid).has('kick'));
+            {members.map((m) => {
+              const isOwner = primary(m);
+              const appointed = !isOwner && house.isCoOwner(m.uid);
+              const mayAct = !isOwner && m.uid !== self.uid && (owner || mayManageMember(house, m.uid));
+              const canKick = mayAct && mine.has('kick');
+              const mayAssign = mayAct && (owner || mine.has('assign'));
               const held = defs.filter((r) => (house.memberRoles.value[m.uid] ?? []).includes(r.id));
-              const addable = isOwner ? [] : defs.filter((r) => !held.some((h) => h.id === r.id) && grantable(r));
-              const mayAssign = !isOwner && (owner || mine.has('assign'));
+              const addable = mayAssign ? defs.filter((r) => !held.some((h) => h.id === r.id) && grantable(r)) : [];
               const owed = m.uid === self.uid ? '' : owedLine(props.houseId, self.uid, m.uid);
               return (
                 <li key={m.uid} class="mrow">
@@ -228,14 +271,25 @@ export function MembersModal(props: {
                       {props.online.has(m.uid) || m.uid === self.uid ? 'ออนไลน์' : 'ออฟไลน์'}
                       {owed && ` · ${owed}`}
                     </span>
+                    {repeated.has(m.name) && (
+                      <small style={{ overflowWrap: 'anywhere' }}>
+                        รหัสสมาชิก <bdi>{m.uid}</bdi>
+                      </small>
+                    )}
                     {journal && <WornBadge badge={house.memberBadges.value[m.uid]} />}
                     <div class="mroles">
                       {isOwner && <RoleChip color={OWNER_COLOR} name="เจ้าของบ้าน" />}
+                      {appointed && (
+                        <span class="rchip static">
+                          <Icon name="shield" />
+                          เจ้าของร่วม
+                        </span>
+                      )}
                       {held.map((r) => (
                         <RoleChip
                           key={r.id}
                           color={r.color}
-                          name={r.name}
+                          name={roleName(r)}
                           onRemove={mayAssign && grantable(r) ? () => setHeld(m.uid, r.id, false) : undefined}
                         />
                       ))}
@@ -266,7 +320,7 @@ export function MembersModal(props: {
                             }}
                           >
                             <i />
-                            {r.name}
+                            {roleName(r)}
                           </button>
                         ))}
                       </div>
@@ -281,7 +335,18 @@ export function MembersModal(props: {
                       onConfirm={() => house.send({ t: 'journal.thank', to: m.uid })}
                     />
                   )}
-                  {owner && m.uid !== self.uid && (
+                  {owner && mayAct && (
+                    <button
+                      type="button"
+                      class="btn sm"
+                      disabled={!connected}
+                      aria-haspopup="dialog"
+                      onClick={() => setReview({ uid: m.uid, name: m.name, on: !appointed })}
+                    >
+                      {appointed ? 'ถอดเจ้าของร่วม' : 'ตั้งเจ้าของร่วม'}
+                    </button>
+                  )}
+                  {owner && mayAct && (
                     <ConfirmButton
                       class="btn sm"
                       label="ให้เป็นเจ้าของ"
@@ -320,35 +385,61 @@ export function MembersModal(props: {
           <p class="fine pad">
             <Icon name="shield" /> คนที่ถูกเชิญออกจะถูกตัดการเชื่อมต่อทันทีและใช้ลิงก์ชวนเดิมกลับเข้ามาไม่ได้
             การเชิญออกจะลบบันทึกเวลาของสมาชิกทุกห้อง รวมทั้งเวลาที่อนุมัติแล้ว ทำให้ยอดต้นทุนเปลี่ยนไป
-            {owner && ' เมื่อโอนบ้าน เจ้าของใหม่จะเข้าถึงทุกโครงการ สิทธิ์ทีมและบันทึกเวลาของคุณทุกห้องจะถูกลบ'}
+            {owner && ' เมื่อโอนบ้าน เจ้าของร่วมทุกคนจะถูกถอดสิทธิ์ เจ้าของใหม่จะเข้าถึงทุกโครงการ สิทธิ์ทีมและบันทึกเวลาของคุณทุกห้องจะถูกลบ'}
           </p>
         </>
       )}
-      {shown === 'roles' && <RolesTab house={house} draft={draft} setDraft={setDraft} />}
+      {shown === 'roles' && <RolesTab house={house} ownerColor={OWNER_COLOR} draft={draft} setDraft={setDraft} />}
       {shown === 'settings' && (
         <div class="rl-settings">
-          <ThemePicker current={theme} houseId={props.houseId} online={house.status.value === 'open'} />
-          <p class="fine">
-            <Icon name="shield" /> โอนบ้านให้คนอื่นได้ที่ปุ่ม "ให้เป็นเจ้าของ" ในแท็บสมาชิก แล้วคุณจะเป็นผู้ช่วยดูแลและออกจากบ้านได้
-          </p>
-          <SecurityHistory key={props.houseId} houseId={props.houseId} members={props.members} roles={defs} />
-          <form class="danger" onSubmit={removeHouse}>
-            <h3>ลบบ้านนี้ถาวร</h3>
-            <p>ลบสมาชิก แชท ข้อความส่วนตัว บอร์ด นัด โต๊ะ ชิป และไฟล์ทั้งหมดของบ้าน กู้คืนไม่ได้ ทุกคนจะหลุดออกทันที</p>
-            <label>
-              พิมพ์ชื่อบ้าน <b>{props.houseName}</b> เพื่อยืนยัน
-              <input
-                value={confirmName}
-                autoComplete="off"
-                onInput={(e) => setConfirmName((e.target as HTMLInputElement).value)}
-              />
-            </label>
-            <button class="btn stop" type="submit" disabled={busy || confirmName.trim() !== props.houseName}>
-              ลบบ้านถาวร
-            </button>
-          </form>
+          <ThemePicker current={theme} houseId={props.houseId} online={connected} />
+          {owner && (
+            <>
+              <p class="fine">
+                <Icon name="shield" /> โอนบ้านให้คนอื่นได้ที่ปุ่ม "ให้เป็นเจ้าของ" ในแท็บสมาชิก แล้วคุณจะเป็นผู้ช่วยดูแลและออกจากบ้านได้
+              </p>
+              <SecurityHistory key={props.houseId} houseId={props.houseId} members={props.members} roles={defs} />
+              <form class="danger" onSubmit={removeHouse}>
+                <h3>ลบบ้านนี้ถาวร</h3>
+                <p>ลบสมาชิก แชท ข้อความส่วนตัว บอร์ด นัด โต๊ะ ชิป และไฟล์ทั้งหมดของบ้าน กู้คืนไม่ได้ ทุกคนจะหลุดออกทันที</p>
+                <label>
+                  พิมพ์ชื่อบ้าน <b>{props.houseName}</b> เพื่อยืนยัน
+                  <input
+                    value={confirmName}
+                    autoComplete="off"
+                    onInput={(e) => setConfirmName((e.target as HTMLInputElement).value)}
+                  />
+                </label>
+                <button class="btn stop" type="submit" disabled={busy || confirmName.trim() !== props.houseName}>
+                  ลบบ้านถาวร
+                </button>
+              </form>
+            </>
+          )}
         </div>
       )}
     </Modal>
+  );
+  return (
+    <>
+      {membersDialog}
+      {reviewing && review && (
+        <Modal
+          open
+          title={review.on ? 'ตั้งเจ้าของร่วม' : 'ถอดเจ้าของร่วม'}
+          icon="shield"
+          size="sm"
+          sheet
+          onClose={() => setReview(null)}
+        >
+          <CoOwner
+            key={review.uid}
+            house={house}
+            {...review}
+            close={() => setReview((current) => (current === review ? null : current))}
+          />
+        </Modal>
+      )}
+    </>
   );
 }

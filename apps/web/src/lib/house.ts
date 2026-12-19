@@ -5,6 +5,7 @@ import {
   type ActItem,
   type Channel,
   type ChatMsg,
+  CO_OWNER_ROLE_ID,
   type Decor,
   type Desk,
   type DeskNote,
@@ -292,6 +293,9 @@ export class HouseSession {
   permsOf(uid: string): ReadonlySet<Perm> {
     if (uid === this.house.value?.owner || (uid === this.uid && this.role.value === 'owner')) return ALL_PERMS;
     return permsOf(this.roleDefs.value, this.memberRoles.value[uid] ?? []);
+  }
+  isCoOwner(uid = this.uid): boolean {
+    return this.memberRoles.value[uid]?.includes(CO_OWNER_ROLE_ID) ?? false;
   }
   can(perm: Perm): boolean {
     return this.permsOf(this.uid).has(perm);
