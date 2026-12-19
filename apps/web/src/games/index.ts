@@ -6,6 +6,7 @@ import type { ClientGame } from './kit';
 import { makrukScreen } from './makruk';
 import { pokdengScreen } from './pokdeng';
 import { spyScreen } from './spy';
+import { stumpsScreen } from './stumps';
 import { xoScreen } from './xo';
 
 /**
@@ -20,6 +21,7 @@ export const SCREENS: readonly ClientGame[] = [
   chessScreen,
   makrukScreen,
   spyScreen,
+  stumpsScreen,
 ];
 
 export interface InstalledGame {

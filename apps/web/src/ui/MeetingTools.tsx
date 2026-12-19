@@ -1,5 +1,5 @@
 import '../styles/meeting-tools.css';
-import { CHAT_TEXT_MAX, type MeetChat } from '@tangwong/meeting';
+import { CHAT_TEXT_MAX, type MeetChat, type Summary } from '@tangwong/meeting';
 import { memo } from 'preact/compat';
 import { useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
@@ -23,6 +23,57 @@ export async function copyText(text: string, done: string) {
   } catch {
     toast('คัดลอกไม่ได้ เบราว์เซอร์ไม่อนุญาต');
   }
+}
+
+const row = (m: MeetChat, speech: boolean, onPick?: Props['onPick']) => (
+  <p key={`${speech}:${m.id}`}>
+    <small>
+      {speech ? 'เสียง' : 'แชท'} · {m.name} · {day(m.at)} {clock(m.at)} · #{m.id}
+    </small>
+    <br />
+    {m.text}{' '}
+    {speech && onPick && (
+      <button type="button" class="btn xs" onClick={() => onPick(m)}>
+        ใช้เป็นร่าง
+      </button>
+    )}
+  </p>
+);
+
+/** Restrict the Daily view to loaded clips by capture time. Keep speech out of the house-wide summary. */
+export function Transcript({ house, sum, onPick }: Pick<Props, 'house' | 'onPick'> & { sum?: Summary }) {
+  const [open, setOpen] = useState(false);
+  const all = house.transcript.value;
+  const lines = sum && open ? all.filter((m) => m.at >= sum.startedAt && m.at < sum.endedAt) : all;
+  return (
+    <details class="su-transcript" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>
+        {sum ? 'บทถอดเสียงรอบนี้' : 'บทถอดเสียงตามเวลา'}
+        {(!sum || open) && ` · โหลดแล้ว ${lines.length}`}
+      </summary>
+      {open && (
+        <>
+          {!lines.length && <p>ยังไม่พบบทถอดเสียงในช่วงเวลานี้จากส่วนที่โหลด</p>}
+          <div class="su-acts">
+            {house.moreTranscript.value && (
+              <button type="button" class="btn sm" onClick={() => house.loadTranscript()}>
+                ดูคำพูดก่อนหน้า
+              </button>
+            )}
+            <button
+              type="button"
+              class="btn sm"
+              disabled={!lines.length}
+              onClick={() => void copyText(transcriptText(lines), 'คัดลอกบทถอดเสียงแล้ว ตรวจสอบก่อนแชร์ต่อ')}
+            >
+              คัดลอกส่วนที่โหลดแล้ว
+            </button>
+          </div>
+          <div class="mt-transcript">{lines.map((m) => row(m, true, onPick))}</div>
+        </>
+      )}
+    </details>
+  );
 }
 
 function Flow({ lines }: { lines: string[] }) {
@@ -73,7 +124,6 @@ export const BoardDiagram = memo(function BoardDiagram({ house }: { house: House
 
 function CatchUp({ house, onPick }: Pick<Props, 'house' | 'onPick'>) {
   const [mins, setMins] = useState(15);
-  const [expanded, expand] = useState(false);
   useVisibleTick(30000);
   const lines = house.transcript.value;
   const recent = lines.slice(-40);
@@ -81,20 +131,6 @@ function CatchUp({ house, onPick }: Pick<Props, 'house' | 'onPick'>) {
   const groups = recap(messages, house.serverNow() - mins * 60000);
   const room = house.viewOf(house.meetAt.value);
   const open = [...(room?.agenda ?? []), ...(room?.todo ?? [])].filter((item) => !item.done);
-  const row = (m: MeetChat, speech: boolean) => (
-    <p key={`${speech}:${m.id}`}>
-      <small>
-        {speech ? 'เสียง' : 'แชท'} · {m.name} · {day(m.at)} {clock(m.at)} · #{m.id}
-      </small>
-      <br />
-      {m.text}{' '}
-      {speech && (
-        <button type="button" class="btn xs" disabled={!onPick} onClick={() => onPick?.(m)}>
-          ใช้เป็นร่าง
-        </button>
-      )}
-    </p>
-  );
   return (
     <>
       {house.speechEnabled.value && (
@@ -115,31 +151,7 @@ function CatchUp({ house, onPick }: Pick<Props, 'house' | 'onPick'>) {
           </small>
         </>
       )}
-      {(lines.length > 0 || house.moreTranscript.value) && (
-        <details onToggle={(e) => expand(e.currentTarget.open)}>
-          <summary>บทถอดเสียงตามเวลา · {lines.length}</summary>
-          {expanded && (
-            <>
-              <div class="su-acts">
-                {house.moreTranscript.value && (
-                  <button type="button" class="btn sm" onClick={() => house.loadTranscript()}>
-                    ดูคำพูดก่อนหน้า
-                  </button>
-                )}
-                <button
-                  type="button"
-                  class="btn sm"
-                  disabled={!lines.length}
-                  onClick={() => void copyText(transcriptText(lines), 'คัดลอกบทถอดเสียงแล้ว ตรวจสอบก่อนแชร์ต่อ')}
-                >
-                  คัดลอกส่วนที่โหลดแล้ว
-                </button>
-              </div>
-              <div class="mt-transcript">{lines.map((m) => row(m, true))}</div>
-            </>
-          )}
-        </details>
-      )}
+      {(lines.length > 0 || house.moreTranscript.value) && <Transcript house={house} onPick={onPick} />}
       <label>
         ย้อนดูแชทห้องนี้{lines.length > 0 && 'และบทถอดเสียง'}
         <select value={mins} onChange={(e) => setMins(Number(e.currentTarget.value))}>
@@ -154,7 +166,7 @@ function CatchUp({ house, onPick }: Pick<Props, 'house' | 'onPick'>) {
           <summary>
             {label} · {messages.length}
           </summary>
-          {messages.map((m) => row(m, recent.includes(m)))}
+          {messages.map((m) => row(m, recent.includes(m), onPick))}
         </details>
       ))}
       {open.length > 0 && (
@@ -200,14 +212,7 @@ function RoomTools({ house, media, onPick }: Props) {
     write(prefix + (prefix ? (marking ? ' ' : '\n') : '') + part);
     return true;
   };
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(guide ? lines.map((s, i) => `${i + 1}. ${s}`).join('\n') : lines.join(' → '));
-      toast('คัดลอกแล้ว');
-    } catch {
-      toast('คัดลอกไม่ได้ เลือกข้อความในร่างแล้วคัดลอกเอง');
-    }
-  }
+  const copy = () => copyText(guide ? lines.map((s, i) => `${i + 1}. ${s}`).join('\n') : lines.join(' → '), 'คัดลอกแล้ว');
   const send = () => {
     if (!ready || !fits || !house.open || house.meetAt.peek() !== zone) return;
     remember({ message, after: house.meetChat.peek().at(-1)?.id ?? 0 });

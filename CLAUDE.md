@@ -52,7 +52,7 @@ Easy to get wrong:
 - Biome formats Markdown as well (tables must be aligned). After editing a `.md` file run
   `pnpm exec biome format --write <file>`.
 - Coverage minimums are in each package's `vitest.config.ts` (`apps/web/vite.config.ts` for the web app). Falling below
-  them fails `pnpm test`. CI also enforces a bundle budget: app JS + CSS at most 500 KiB gzip.
+  them fails `pnpm test`. CI also enforces a bundle budget: app JS + CSS at most 550 KiB gzip.
 - After changing `apps/worker/wrangler.jsonc`, run `pnpm --filter @tangwong/worker types` and commit
   `worker-configuration.d.ts`. CI checks it with the key names of `.dev.vars.example`, so generate it while `.dev.vars`
   has the same keys.

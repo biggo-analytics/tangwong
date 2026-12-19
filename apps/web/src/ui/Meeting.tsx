@@ -13,6 +13,7 @@ import {
   mmss,
   nextDaily,
   type Summary,
+  summaryPeriod,
   summaryText,
   TURN_CHOICES,
   thaiDay,
@@ -37,7 +38,7 @@ import { type Pen, PenTools, useSketch } from './Board';
 import { CallRoute, Video } from './Call';
 import { ConfirmButton, Icon, Portrait, useOutsideClose } from './common';
 import { DailyWork } from './DailyWork';
-import { BoardDiagram, copyText, MeetingTools, transcriptText } from './MeetingTools';
+import { BoardDiagram, copyText, MeetingTools, Transcript, transcriptText } from './MeetingTools';
 import { liveStage, Seminar } from './Seminar';
 import { ShareView } from './ShareLazy';
 import { StandupSpeech } from './StandupSpeech';
@@ -1142,13 +1143,13 @@ function StandupPanel(props: {
         </div>
         {editor}
         <UpdateList meet={meet} pid={pid} />
-        {last && <SummaryCard sum={last} />}
+        {last && <SummaryCard key={last.id} house={house} sum={last} />}
         {meet.history.length > 1 && (
           <>
             <button type="button" class="btn xs ghost" aria-expanded={history} onClick={() => setHistory(!history)}>
               {history ? 'ซ่อนย้อนหลัง' : `ดูย้อนหลัง ${meet.history.length - 1} ครั้ง`}
             </button>
-            {history && meet.history.slice(1).map((h) => <SummaryCard key={h.id} sum={h} compact />)}
+            {history && meet.history.slice(1).map((h) => <SummaryCard key={h.id} house={house} sum={h} compact />)}
           </>
         )}
       </div>
@@ -1457,23 +1458,19 @@ function UpdateList({ meet, pid }: { meet: MeetView; pid: PidOf }) {
   );
 }
 
-function SummaryCard({ sum, compact = false }: { sum: Summary; compact?: boolean }) {
-  const mins = Math.max(1, Math.round((sum.endedAt - sum.startedAt) / 60_000));
+function SummaryCard({ house, sum, compact = false }: { house: HouseSession; sum: Summary; compact?: boolean }) {
   return (
     <article class={`su-sum${compact ? ' compact' : ''}`}>
       <header>
-        <b>
-          Daily {thaiDay(sum.day)} · {mins} นาที · {sum.turns.filter((t) => t.secs !== null && !t.skipped).length} คนพูด
-        </b>
-        <button
-          type="button"
-          class="btn xs"
-          onClick={() => void copyText(summaryText(sum), 'คัดลอกสรุปแล้ว วางในแชทหรือ LINE ได้เลย')}
-        >
+        <b>Daily {summaryPeriod(sum)}</b>
+        <button type="button" class="btn xs" onClick={() => void copyText(summaryText(sum), 'คัดลอกสรุปแล้ว')}>
           <Icon name="copy" />
-          คัดลอก
+          คัดลอกสรุป
         </button>
       </header>
+      <small>
+        จับเวลา {sum.turns.filter((t) => t.secs !== null && !t.skipped).length} จาก {sum.turns.length} คิว
+      </small>
       {sum.slack && (
         <small role="status">
           {sum.slack === 'sent'
@@ -1483,13 +1480,14 @@ function SummaryCard({ sum, compact = false }: { sum: Summary; compact?: boolean
               : 'ยืนยันการส่งไม่ได้ ตรวจ Slack ก่อนส่งซ้ำ'}
         </small>
       )}
+      {house.speechEnabled.value && <Transcript house={house} sum={sum} />}
       {!compact && (
         <>
           <ul class="su-turns">
             {sum.turns.map((t, i) => (
               <li key={`${t.uid}-${i}`}>
                 {t.name}
-                <span>{t.skipped ? 'ข้าม' : t.secs === null ? 'ไม่ได้พูด' : mmss(t.secs)}</span>
+                <span>{t.skipped ? 'ข้าม' : t.secs === null ? 'ยังไม่ถึงคิว' : mmss(t.secs)}</span>
               </li>
             ))}
           </ul>
@@ -1502,7 +1500,7 @@ function SummaryCard({ sum, compact = false }: { sum: Summary; compact?: boolean
               ))}
             </ul>
           ) : (
-            <p class="muted">ไม่มีใครติดอะไร</p>
+            <p class="muted">ไม่มีปัญหาที่บันทึกไว้</p>
           )}
         </>
       )}

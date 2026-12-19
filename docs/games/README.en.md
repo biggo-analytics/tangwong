@@ -90,22 +90,23 @@ flowchart LR
 
 ## Installed games
 
-| id        | prefix | Name                    | Economy | Tables per house | `starter` | Package                                                                     |
-| --------- | ------ | ----------------------- | ------- | ---------------- | --------- | --------------------------------------------------------------------------- |
-| `pokdeng` | `pok`  | ป๊อกเด้ง (Pok Deng)       | chips   | 4                | yes       | [`packages/game-pokdeng`](../../packages/game-pokdeng)                      |
-| `dummy`   | `dum`  | ดัมมี่ (Dummy)             | points  | 2                | yes       | [`packages/game-dummy`](../../packages/game-dummy)                          |
-| `xo`      | `xo`   | โอเอ็กซ์ (XO)             | points  | 8                |           | [`packages/game-xo`](../../packages/game-xo) (the example game)             |
-| `hos`     | `hos`  | หมากฮอส (Thai checkers) | points  | 8                |           | [`packages/game-hos`](../../packages/game-hos)                              |
-| `chess`   | `chs`  | หมากรุกสากล (chess)      | points  | 8                |           | [`packages/game-chess`](../../packages/game-chess)                          |
-| `makruk`  | `mkr`  | หมากรุกไทย (Thai chess)  | points  | 8                |           | [`packages/game-makruk`](../../packages/game-makruk)                        |
-| `spy`     | `spy`  | หาสายลับ (find the spy)  | points  | 4                |           | [`packages/game-spy`](../../packages/game-spy) (party game for 3–8 players) |
+| id        | prefix | Name                              | Economy | Tables per house | `starter` | Package                                                                                                                                        |
+| --------- | ------ | --------------------------------- | ------- | ---------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pokdeng` | `pok`  | ป๊อกเด้ง (Pok Deng)                 | chips   | 4                | yes       | [`packages/game-pokdeng`](../../packages/game-pokdeng)                                                                                         |
+| `dummy`   | `dum`  | ดัมมี่ (Dummy)                       | points  | 2                | yes       | [`packages/game-dummy`](../../packages/game-dummy)                                                                                             |
+| `xo`      | `xo`   | โอเอ็กซ์ (XO)                       | points  | 8                |           | [`packages/game-xo`](../../packages/game-xo) (the example game)                                                                                |
+| `hos`     | `hos`  | หมากฮอส (Thai checkers)           | points  | 8                |           | [`packages/game-hos`](../../packages/game-hos)                                                                                                 |
+| `chess`   | `chs`  | หมากรุกสากล (chess)                | points  | 8                |           | [`packages/game-chess`](../../packages/game-chess)                                                                                             |
+| `makruk`  | `mkr`  | หมากรุกไทย (Thai chess)            | points  | 8                |           | [`packages/game-makruk`](../../packages/game-makruk)                                                                                           |
+| `spy`     | `spy`  | หาสายลับ (find the spy)            | points  | 4                |           | [`packages/game-spy`](../../packages/game-spy) (party game for 3–8 players)                                                                    |
+| `stumps`  | `stp`  | ตอไม้กลางป่า (stumps in the forest) | points  | 4                |           | [`packages/game-stumps`](../../packages/game-stumps) (3–6 players, simultaneous secret choices; no set on the map, opens from the games panel) |
 
 `starter` means that a new house opens its first table of this game (`STARTER_TABLES` in `packages/games/src/registry.ts`). The game sets that the starting map places in a new house also open a table of their game, for example `xo-1` (see `packages/protocol/src/legacy.ts`).
 
 Players reach a table in two ways:
 
 - **The table list in the side panel** works for every game.
-- **A game set on the map** is one piece of furniture with a table and seats. The house owner places it with the decorating tools, and the house then opens a table for that set. Every game has a set today: the Pok Deng mat, the Dummy cot, the XO easel, the board sets for XO, Thai checkers, chess and Thai chess (`apps/web/src/art/board-set.ts`), and the find the spy sofa set (`apps/web/src/art/spy-set.ts`). The pieces that open a table are listed in `BOARD_SET_GAMES` in `packages/protocol/src/index.ts`.
+- **A game set on the map** is one piece of furniture with a table and seats. The house owner places it with the decorating tools, and the house then opens a table for that set. Every game except stumps has a set today: the Pok Deng mat, the Dummy cot, the XO easel, the board sets for XO, Thai checkers, chess and Thai chess (`apps/web/src/art/board-set.ts`), and the find the spy sofa set (`apps/web/src/art/spy-set.ts`). The pieces that open a table are listed in `BOARD_SET_GAMES` in `packages/protocol/src/index.ts`.
 
 Related packages:
 

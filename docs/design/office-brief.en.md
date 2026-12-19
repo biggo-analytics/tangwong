@@ -63,6 +63,10 @@ The [separate interactive pilot](../../apps/web/office-brief-pilot.html) uses fi
 
 ## Closing a round and posting to Slack
 
+After a Daily ends, return to the same room, open **สแตนด์อัป** and scroll to the latest card. Use **ดูย้อนหลัง** for earlier rounds. The card shows Bangkok time and the number of timed turns. Skipping every turn gives a count of zero even when people spoke.
+
+Open **บทถอดเสียงรอบนี้** to read clips that started during that round. Use **ดูคำพูดก่อนหน้า** to load earlier entries and **คัดลอกส่วนที่โหลดแล้ว** to copy the loaded lines for that round. The separate **คัดลอกสรุป** button copies times, turns and recorded blockers. To include spoken content in the Slack report, review and save it as a written update or tracked work item before ending the round.
+
 After setting a due date, optionally set **เวลาส่ง (ไทย)**, for example 16:30. Actual closure uses the time the server accepted the completed result. **รอผลรอบเย็น** filters open work without a progress report since noon today. Help acceptance and carry-over do not count as progress reports.
 
 Start **เริ่ม Daily standup** and wait for everyone to save their updates. Ending the round explicitly or advancing past the final speaker triggers one report. The start time in Bangkok determines the label, morning before noon and evening from noon. Reminders, edits outside a round and replacing an abandoned round do not trigger a post.
