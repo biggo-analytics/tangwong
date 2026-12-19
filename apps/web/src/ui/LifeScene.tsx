@@ -2,11 +2,14 @@ import '../styles/life-scene.css';
 import type { Weather } from '@tangwong/protocol';
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
+import { lazyOf } from '../lib/lazy';
 import type { MusicPlayer } from '../lib/music';
 import { toast } from '../lib/store';
 import type { World } from '../world/engine';
 import { lifeControls } from '../world/life-scene';
 import { houseDisplay } from './ViewPicker';
+
+const FestivalLayer = lazyOf(() => import('./FestivalLayer').then((m) => m.FestivalLayer), null);
 
 /** Generated locally after an explicit opt-in. Only this tab hears it, never the outgoing voice track. */
 export function ambience(weather: Weather) {
@@ -62,7 +65,11 @@ export function LifeScene({
   world,
   music,
   openTab,
+  quiet,
+  covered,
 }: {
+  quiet?: boolean;
+  covered?: boolean;
   house: HouseSession;
   world: World | null;
   music: MusicPlayer;
@@ -80,22 +87,29 @@ export function LifeScene({
   const { weather } = house.life.value;
   const sounds = controls.ambience.value;
   useEffect(() => {
-    if (!sounds || weather === 'clear') return;
+    if (quiet || !sounds || weather === 'clear') return;
     try {
       return ambience(weather);
     } catch {
       controls.ambience.value = false;
       toast('อุปกรณ์นี้เปิดเสียงบรรยากาศไม่ได้');
     }
-  }, [weather, sounds, controls]);
+  }, [weather, sounds, controls, quiet]);
 
   if (!controls.effects.value || houseDisplay.value === 'simple') return null;
-  return <SceneEffects house={house} />;
+  const mode = house.house?.value?.festival?.mode;
+  return (
+    <>
+      <SceneEffects house={house} quiet={quiet} />
+      {!quiet && !covered && mode && mode !== 'off' && <FestivalLayer house={house} />}
+    </>
+  );
 }
 
 /** The same animated decoration in a compact preview and over the house map. */
-export function SceneEffects({ house }: { house: HouseSession }) {
-  const { weather, festival, party } = house.life.value;
+export function SceneEffects({ house, quiet }: { house: HouseSession; quiet?: boolean }) {
+  const { weather, party } = house.life.value;
+  const festival = quiet ? 'off' : house.life.value.festival;
   // A late arrival sees decorations but does not replay a past festival action.
   const [burst, setBurst] = useState(0);
   useEffect(() => {

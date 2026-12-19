@@ -80,6 +80,7 @@ import { chooseDisplay, houseDisplay, ViewPicker } from './ViewPicker';
 import { FxBadge, VoicePop } from './Voice';
 
 const Subscription = lazyOf(() => import('./Subscription').then((m) => m.Subscription));
+const FestivalPanel = lazyOf(() => import('./FestivalPanel').then((m) => m.FestivalPanel));
 const Activities = lazyOf(() => import('./Activities').then((m) => m.Activities));
 const SimpleView = lazyScreen(
   'มุมมองแบบง่าย',
@@ -1508,6 +1509,7 @@ function HouseShell({ view }: { view: HouseView }) {
   // so the map is never slowed down while anything of it shows.)
   const meetingOpen = inMeeting && meetMode.value === 'online';
   const callBig = callOpen.value;
+  const quiet = inMeeting || focus.value || callBig || inCall.value || status.value === 'meeting';
   useEffect(() => {
     world?.setCovered(
       (tableOpen || callBig || meetingOpen) && !!document.querySelector('.tview, .screen-loading, .world > .call'),
@@ -2357,7 +2359,14 @@ function HouseShell({ view }: { view: HouseView }) {
           room={meetZ}
           privateCall={!!(pair.value || myGrpId || inCall.value)}
         />
-        <LifeScene house={house} world={world} music={music} openTab={openActivity} />
+        <LifeScene
+          quiet={quiet}
+          covered={tableOpen || decorOpen || buildOpen || world?.deskEdit.value != null}
+          house={house}
+          world={world}
+          music={music}
+          openTab={openActivity}
+        />
         <SocialNotices house={house} openTab={openActivity} enterTable={enterTable} />
         <OfficeStatus house={house} media={media} zone={zone.id} open={() => openActivity('cowork')} />
         {!simple && launch('px small-activities')}
@@ -2971,6 +2980,15 @@ function HouseShell({ view }: { view: HouseView }) {
             >
               {A.SFX.on ? 'ปิดเสียงเอฟเฟกต์' : 'เปิดเสียงเอฟเฟกต์'} <span>ไพ่ ชิป ปาของ</span>
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                pop.value = null;
+                openActivity('seasons');
+              }}
+            >
+              เทศกาลของบ้าน <span>ปฏิทินและของที่ระลึก</span>
+            </button>
             {role === 'owner' && (
               <button
                 type="button"
@@ -3212,26 +3230,30 @@ function HouseShell({ view }: { view: HouseView }) {
         onPlay={openGame}
         onBoard={() => (modal.value = 'board')}
       />
-      {activityTab.value && (
-        <Activities
-          tab={activityTab.value}
-          openTab={openActivity}
-          close={() => {
-            activityTab.value = '';
-          }}
-          house={house}
-          zone={zone.id}
-          members={members.value}
-          talk={askTalk}
-          enterTable={enterTable}
-          travel={travel}
-          enter={(id) => enterMeeting('online', id)}
-          furnish={(id) => {
-            travel('ground');
-            goRoom(id);
-            setDecorOpen(true);
-          }}
-        />
+      {activityTab.value === 'seasons' ? (
+        <FestivalPanel house={house} quiet={quiet} close={() => (activityTab.value = '')} />
+      ) : (
+        activityTab.value && (
+          <Activities
+            tab={activityTab.value}
+            openTab={openActivity}
+            close={() => {
+              activityTab.value = '';
+            }}
+            house={house}
+            zone={zone.id}
+            members={members.value}
+            talk={askTalk}
+            enterTable={enterTable}
+            travel={travel}
+            enter={(id) => enterMeeting('online', id)}
+            furnish={(id) => {
+              travel('ground');
+              goRoom(id);
+              setDecorOpen(true);
+            }}
+          />
+        )
       )}
       <ScheduleModal open={modal.value === 'sched'} house={house} onClose={() => (modal.value = null)} />
       {buildOpen && world && (

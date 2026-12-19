@@ -1,0 +1,175 @@
+.world:has(> .festival-layer) > .life-scene .ls-garland {
+  display: none;
+}
+.festival-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  overflow: hidden;
+  background:
+    linear-gradient(color-mix(in srgb, var(--sky) 40%, transparent), transparent 22%),
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--shade) 25%, transparent),
+      transparent 12% 88%,
+      color-mix(in srgb, var(--trim) 18%, transparent)
+    );
+}
+.fest-lights {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 16px;
+  background:
+    radial-gradient(ellipse 4px 5px at 8px 5px, #fffbd7 28%, var(--light) 45% 80%, transparent 90%),
+    radial-gradient(ellipse 4px 5px at 38px 9px, #fffbd7 28%, var(--trim) 45% 80%, transparent 90%),
+    radial-gradient(ellipse 38px 10px at 38px -3px, transparent 74%, var(--shade) 78% 93%, transparent 96%);
+  background-size: 60px 16px;
+  filter: drop-shadow(0 0 4px var(--sun));
+}
+.fest-charm {
+  position: absolute;
+  left: calc(50% - 24px);
+  top: 0;
+  display: grid;
+  justify-items: center;
+  transform-origin: top;
+  filter: drop-shadow(0 2px 1px #26234170);
+}
+.fest-charm::before {
+  content: "";
+  width: 2px;
+  height: 14px;
+  background: var(--light);
+  border-inline: 1px solid var(--shade);
+}
+.fest-gems {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+.fest-gems i {
+  width: 6px;
+  height: 6px;
+  box-shadow: 0 0 0 2px var(--sky);
+  transform: rotate(45deg);
+  background: var(--shade);
+}
+.fest-gems .lit {
+  background: #fffcd9;
+  box-shadow:
+    0 0 0 2px var(--light),
+    0 0 8px 3px var(--sun);
+}
+.festival-layer:not([data-phase="during"]) .fest-charm {
+  transform: scale(0.75);
+}
+.fest-drift {
+  --spark: var(--light);
+  position: absolute;
+  inset: -104px auto 0 0;
+  width: min(14%, 110px);
+  background:
+    radial-gradient(circle at 18% 20%, var(--spark) 2px, transparent 3px),
+    radial-gradient(circle at 76% 66%, var(--spark) 1px, transparent 2px),
+    radial-gradient(circle at 45% 83%, var(--sun) 1px, transparent 2px);
+  background-size: 100% 104px;
+  mask-image: linear-gradient(90deg, black, transparent);
+}
+.fest-drift.far {
+  inset: -104px 0 0 auto;
+  scale: -1 1;
+  background-position-y: 36px;
+}
+[data-theme-id="xmas"] .fest-drift {
+  --spark: white;
+}
+[data-theme-id="songkran"] .fest-drift,
+[data-theme-id="rain"] .fest-drift {
+  --spark: #b6fdff;
+  background-image:
+    radial-gradient(ellipse 3px 5px at 18% 22%, white 25%, var(--spark) 78%, transparent 88%),
+    radial-gradient(ellipse 2px 4px at 46% 71%, var(--spark) 85%, transparent 90%);
+}
+[data-theme-id="lunar"] .fest-lights,
+[data-theme-id="loy"] .fest-lights {
+  height: 24px;
+  background-size: 58px 24px;
+  background-image:
+    radial-gradient(ellipse 6px 8px at 18px 10px, var(--light) 22%, var(--trim) 42% 85%, transparent 89%),
+    radial-gradient(ellipse 2px 13px at 18px 10px, var(--light) 84%, transparent 92%);
+  background-position: 0 0;
+  background-repeat: repeat;
+}
+:is([data-theme-id="garden"], [data-theme-id="love"], [data-theme-id="beach"]) .fest-drift {
+  background-image:
+    radial-gradient(ellipse 6px 3px at 18% 22%, var(--trim) 90%, transparent 93%),
+    radial-gradient(ellipse 4px 7px at 50% 77%, var(--light) 83%, transparent 87%);
+}
+:is([data-theme-id="newyear"], [data-theme-id="birthday"], [data-theme-id="games"]) .fest-drift {
+  background-image:
+    conic-gradient(from 30deg at 20% 25%, var(--light) 0deg 30deg, transparent 30deg 360deg),
+    conic-gradient(from 200deg at 52% 65%, var(--trim) 0deg 36deg, transparent 36deg 360deg);
+  mask-image:
+    radial-gradient(circle at 24% 19%, black 6px, transparent 7px),
+    radial-gradient(circle at 46% 71%, black 5px, transparent 6px);
+  mask-size: 100% 104px;
+}
+[data-theme-id="pride"] .fest-lights {
+  background: repeating-linear-gradient(
+    65deg,
+    #ff7979 0 16px,
+    #ffb349 16px 32px,
+    #ffea73 32px 48px,
+    #5fd093 48px 64px,
+    #73b3ff 64px 80px,
+    #c693ff 80px 96px
+  );
+  height: 8px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .festival-layer[data-display="full"][data-phase="during"] .fest-charm {
+    animation: fest-swing 4.6s ease-in-out infinite alternate;
+  }
+  .festival-layer[data-display="full"] .fest-drift {
+    animation: fest-drift 5s linear infinite;
+  }
+  .festival-layer[data-display="full"] .fest-drift.far {
+    animation-duration: 7s;
+  }
+  .festival-layer:is([data-theme-id="loy"], [data-theme-id="lunar"], [data-theme-id="newyear"]) .fest-drift {
+    animation-direction: reverse;
+  }
+  .festival-layer[data-complete="true"][data-display="full"] .fest-lights {
+    animation: fest-glow 2.4s ease-in-out infinite alternate;
+  }
+}
+@keyframes fest-glow {
+  to {
+    opacity: 0.55;
+  }
+}
+@keyframes fest-swing {
+  from {
+    transform: rotate(-5deg);
+  }
+  to {
+    transform: rotate(5deg);
+  }
+}
+@keyframes fest-drift {
+  to {
+    transform: translateY(104px);
+  }
+}
+@container stage (max-width: 760px) {
+  .fest-charm {
+    left: 4px;
+    top: 126px;
+    scale: 0.75;
+    transform-origin: top left;
+  }
+  .fest-charm::before {
+    display: none;
+  }
+}
