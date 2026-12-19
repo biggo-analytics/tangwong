@@ -102,6 +102,7 @@ function setup(mySid: number) {
     send: (m: OutMsg) => sent.push(m),
     onRtc: undefined as ((from: number, data: RtcSignal) => void) | undefined,
     onLeave: undefined as ((sid: number) => void) | undefined,
+    onReset: undefined as (() => void) | undefined,
   };
   const media = {
     micTrack: null as MediaStreamTrack | null,
@@ -869,5 +870,40 @@ describe('Mesh teardown', () => {
       mesh.closeAll();
       vi.useRealTimers();
     }
+  });
+
+  it('drops stale offerer links on reconnect with a higher sid so the peer offer is answered instead of deadlocking', async () => {
+    const { mesh, sent, signalFrom, house } = setup(1);
+    mesh.update(new Set([2]), new Set([2]));
+    const first = FakePC.all[0]!;
+    first.connectionState = 'connected';
+
+    // Our WebSocket reconnected and got sid 3 (> peer sid 2): peer 2 now offers to us.
+    house.sid.value = 3;
+    house.onReset!();
+    expect(first.closed).toBe(true);
+    expect(sent).toEqual([]);
+
+    await signalFrom(2, { kind: 'sdp', type: 'offer', sdp: 'v=0', gen: 99 });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(FakePC.all).toHaveLength(2);
+    expect(sent).toContainEqual({ t: 'rtc', to: 2, data: { kind: 'sdp', type: 'answer', sdp: 'v=0', gen: 99 } });
+    mesh.closeAll();
+  });
+
+  it('replaces a stale offerer link if an offer arrives after our sid grew past the peer sid', async () => {
+    const { mesh, sent, signalFrom, house } = setup(1);
+    mesh.update(new Set([2]), new Set([2]));
+    const first = FakePC.all[0]!;
+    first.connectionState = 'connected';
+
+    // Defense-in-depth: even if onReset did not fire, peer 2 is now the lower sid and its offer must be accepted.
+    house.sid.value = 3;
+    await signalFrom(2, { kind: 'sdp', type: 'offer', sdp: 'v=0', gen: 77 });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(first.closed).toBe(true);
+    expect(FakePC.all).toHaveLength(2);
+    expect(sent).toContainEqual({ t: 'rtc', to: 2, data: { kind: 'sdp', type: 'answer', sdp: 'v=0', gen: 77 } });
+    mesh.closeAll();
   });
 });
