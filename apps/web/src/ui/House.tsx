@@ -649,7 +649,7 @@ function HouseShell({ view }: { view: HouseView }) {
     const onVisible = () => {
       if (document.hidden) {
         hiddenAt = Date.now();
-        voiceLog(`vis hidden frozen=${dropsInBackground() ? 1 : 0}`);
+        voiceLog('vis', 'hide', dropsInBackground());
         // only phones and tablets freeze a hidden page and drop out: tell the house before that happens.
         // A computer stays connected in the background, so no tag there.
         if (dropsInBackground()) {
@@ -657,7 +657,7 @@ function HouseShell({ view }: { view: HouseView }) {
         }
       } else {
         const away = hiddenAt ? Date.now() - hiddenAt : 0;
-        voiceLog(`vis visible away=${away}ms frozen=${dropsInBackground() ? 1 : 0}`);
+        voiceLog('vis', 'show', away, dropsInBackground());
         back(away, dropsInBackground());
         w.pushState();
       }
@@ -672,7 +672,7 @@ function HouseShell({ view }: { view: HouseView }) {
     addEventListener('pageshow', onShow);
     // coming back to the window (not only the tab) is a moment to put audio right: another app may have had the speakers
     const onFocus = () => {
-      voiceLog('win focus');
+      voiceLog('focus');
       void media.refreshMic();
       mesh.resumeAudio();
     };

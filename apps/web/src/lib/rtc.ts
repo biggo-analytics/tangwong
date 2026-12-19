@@ -226,8 +226,8 @@ export class Mesh {
       const mic = l.sfu ? l.sfu.mic?.transceiver : l.pc.getTransceivers()[0];
       const { bytes, energy } = snapshot.audio(mic) ?? { bytes: 0, energy: 0 };
       const tr = l.sfu ? this.media.micTrack : l.pc.getTransceivers()[0]?.sender.track;
-      const rx = mic?.receiver.track;
-      const rxTrack = rx ? `${rx.readyState}${rx.enabled ? '' : ',off'}${rx.muted ? ',MUTED' : ''}` : 'none';
+      const trackState = (t?: MediaStreamTrack | null) =>
+        t ? `${t.readyState}${t.enabled ? '' : ',off'}${t.muted ? ',muted' : ''}` : 'none';
       out.push({
         sid: l.sid,
         offerer: l.sfu ? undefined : l.offerer,
@@ -239,8 +239,8 @@ export class Mesh {
         paused: l.audio.paused,
         muted: l.audio.muted,
         volume: l.audio.volume,
-        sending: tr ? `${tr.readyState}${tr.enabled ? '' : ',off'}${tr.muted ? ',muted' : ''}` : 'none',
-        rxTrack,
+        sending: trackState(tr),
+        rxTrack: trackState(mic?.receiver.track),
       });
     }
     return out;
@@ -287,28 +287,30 @@ export class Mesh {
     for (const l of this.allLinks()) l.audio.muted = this.muted && !this.talkers.has(l.sid);
   }
 
+  private playAudio(audio: HTMLAudioElement, sid: number, tag: string) {
+    void audio.play().catch((err: unknown) => voiceLog(tag, sid, err));
+  }
+
   /**
    * Autoplay may be blocked until the user interacts; call this from a click.
    * Pass `rebind = true` after returning from a frozen mobile/tablet background so iOS WebKit re-attaches
    * existing MediaStream `<audio>` elements to the active audio session.
    */
   resumeAudio(rebind = false) {
-    voiceLog(`resumeAudio rebind=${rebind ? 1 : 0} links=${this.links.size} sfu=${this.forwarded.size}`);
+    voiceLog('resume', rebind, this.links.size, this.forwarded.size);
     for (const l of this.allLinks()) {
       if (rebind && l.audio.srcObject) {
         const src = l.audio.srcObject;
         l.audio.srcObject = null;
         l.audio.srcObject = src;
       }
-      void l.audio.play().catch((err: unknown) => {
-        voiceLog(`play err #${l.sid} ${err instanceof Error ? err.name : String(err)}`);
-      });
+      this.playAudio(l.audio, l.sid, 'play-err');
     }
   }
 
   /** Drop stale P2P links after our WebSocket reconnected with a new sid (peers already dropped our old sid on leave). */
   reset() {
-    voiceLog(`mesh reset links=${this.links.size} mySid=${this.mySid}`);
+    voiceLog('reset', this.links.size, this.mySid);
     for (const sid of [...this.links.keys()]) this.drop(sid, false);
     this.attempts.clear();
     this.hiSent.clear();
@@ -513,11 +515,9 @@ export class Mesh {
     audio.autoplay = true;
     // nobody pauses a voice on purpose: a pause is the system taking the speakers (a call, another app), so start again
     audio.addEventListener('pause', () => {
-      voiceLog(`audio pause #${sid} hasSrc=${audio.srcObject ? 1 : 0}`);
+      voiceLog('pause', sid, !!audio.srcObject);
       if (audio.srcObject && (this.links.get(sid) ?? this.forwarded.get(sid))?.audio === audio)
-        void audio.play().catch((err: unknown) => {
-          voiceLog(`pause-replay err #${sid} ${err instanceof Error ? err.name : String(err)}`);
-        });
+        this.playAudio(audio, sid, 'pause-err');
     });
     audio.muted = this.muted && !this.talkers.has(sid);
     this.host.append(audio);
@@ -528,7 +528,7 @@ export class Mesh {
     const pc = new RTCPeerConnection({ iceServers: this.iceServers, bundlePolicy: 'max-bundle' });
     const audio = this.audioFor(sid);
     const link: Link = { sid, pc, offerer, pendingIce: [], audio, gen: offerer ? newGen() : gen };
-    voiceLog(`create #${sid} ${offerer ? 'offerer' : 'answerer'} gen=${link.gen ?? '-'} mySid=${this.mySid}`);
+    voiceLog('create', sid, offerer, link.gen, this.mySid);
     this.links.set(sid, link);
     const tries = (this.attempts.get(sid) ?? 0) + 1;
     this.attempts.set(sid, tries);
@@ -546,18 +546,16 @@ export class Mesh {
       const i = pc.getTransceivers().indexOf(e.transceiver);
       const stream = new MediaStream([e.track]);
       if (i === 0) {
-        voiceLog(`ontrack #${sid} audio ${e.track.readyState}${e.track.muted ? ',MUTED' : ''}`);
+        voiceLog('track', sid, e.track.readyState, e.track.muted);
         audio.srcObject = stream;
-        void audio.play().catch((err: unknown) => {
-          voiceLog(`ontrack-play err #${sid} ${err instanceof Error ? err.name : String(err)}`);
-        });
+        this.playAudio(audio, sid, 'track-err');
       } else if (i === 1) this.setRemote(sid, { cam: stream });
       else if (i === 2) this.setRemote(sid, { screen: stream });
     };
     pc.onconnectionstatechange = () => {
       if (this.links.get(sid) !== link) return;
       const st = pc.connectionState;
-      voiceLog(`pc #${sid} state=${st} ice=${pc.iceConnectionState}`);
+      voiceLog('pc', sid, st, pc.iceConnectionState);
       this.setRemote(sid, { connected: st === 'connected' });
       if (st === 'connected') {
         if (link.connectTimer) clearTimeout(link.connectTimer);
@@ -619,7 +617,7 @@ export class Mesh {
     const st = pc.connectionState;
     if (st === 'connected' || st === 'closed') return;
     const shouldOffer = this.mySid ? this.mySid < sid : link.offerer;
-    voiceLog(`recover #${sid} state=${st} offerer=${link.offerer ? 1 : 0} shouldOffer=${shouldOffer ? 1 : 0} mySid=${this.mySid}`);
+    voiceLog('recover', sid, st, link.offerer, shouldOffer, this.mySid);
     if (!shouldOffer) {
       if (link.offerer) this.drop(sid, false);
       this.house.send({ t: 'rtc', to: sid, data: { kind: 'hi' } });
@@ -647,50 +645,50 @@ export class Mesh {
     switch (data.kind) {
       case 'hi':
         if (!ok || this.mySid >= from) {
-          voiceLog(`IGNORE hi #${from} ok=${ok ? 1 : 0} mySid=${this.mySid}`);
+          voiceLog('ign-hi', from, ok, this.mySid);
           return;
         }
         // "Please call me" means the peer holds no link to us. If ours never connected, its offer was lost
         // (e.g. it arrived before they let us in, as when two people step into a private room together): start over.
         if (link) {
           if (!link.offerer || link.pc.connectionState === 'connected') {
-            voiceLog(`IGNORE hi #${from} offerer=${link.offerer ? 1 : 0} state=${link.pc.connectionState}`);
+            voiceLog('ign-hi', from, link.offerer, link.pc.connectionState);
             return;
           }
           // we just rebuilt this link (our own timer saw it drop too): the new offer is on its way, don't start a third
           if (Date.now() - (this.rebuiltAt.get(from) ?? 0) < REBUILD_GAP_MS) {
-            voiceLog(`IGNORE hi #${from} rebuildGap`);
+            voiceLog('ign-hi', from, 'gap');
             return;
           }
-          voiceLog(`rx hi #${from} -> rebuild`);
+          voiceLog('hi', from, 'rebuild');
           this.drop(from, false);
           this.rebuiltAt.set(from, Date.now());
         } else {
-          voiceLog(`rx hi #${from} -> create`);
+          voiceLog('hi', from, 'new');
         }
         this.create(from, true);
         return;
       case 'bye':
         // a "bye" from a connection we no longer hold must not close the new one
         if (link && stale(link, data.gen)) {
-          voiceLog(`IGNORE bye #${from} stale gen=${data.gen ?? '-'}`);
+          voiceLog('ign-bye', from, data.gen);
           return;
         }
-        voiceLog(`rx bye #${from}`);
+        voiceLog('bye', from);
         this.drop(from, false);
         return;
       case 'sdp':
         if (data.type === 'offer') {
           if (!ok) {
-            voiceLog(`IGNORE offer #${from} !allowed`);
+            voiceLog('ign-off', from, 'denied');
             return;
           }
           if (link?.offerer) {
             if (this.mySid && this.mySid < from) {
-              voiceLog(`IGNORE offer #${from} (link.offerer=1 mySid=${this.mySid})`);
+              voiceLog('ign-off', from, this.mySid);
               return; // the lower id offers; ignore a stray offer
             }
-            voiceLog(`replace stale offerer #${from} (mySid=${this.mySid})`);
+            voiceLog('re-off', from, this.mySid);
             this.drop(from, false);
             link = undefined;
           }
@@ -754,7 +752,7 @@ export class Mesh {
   private drop(sid: number, notify: boolean) {
     const l = this.links.get(sid);
     if (!l) return;
-    voiceLog(`drop #${sid} notify=${notify ? 1 : 0} state=${l.pc.connectionState} offerer=${l.offerer ? 1 : 0}`);
+    voiceLog('drop', sid, notify, l.pc.connectionState, l.offerer);
     this.links.delete(sid);
     this.loudAt.delete(sid);
     this.energy.delete(sid);

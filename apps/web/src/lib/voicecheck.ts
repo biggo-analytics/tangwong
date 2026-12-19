@@ -17,16 +17,13 @@ const SHOW_LOG = 14;
 const entries: string[] = [];
 let onLog: (() => void) | null = null;
 
-function stamp() {
-  const d = new Date();
-  const p = (n: number, w = 2) => String(n).padStart(w, '0');
-  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`;
-}
+const fmtPart = (v: unknown) =>
+  typeof v === 'boolean' ? (v ? '1' : '0') : v instanceof Error ? v.name : (v ?? '-');
 
 /** Record a timestamped voice diagnostic event (no-op unless `?voicecheck=1` is enabled). */
-export function voiceLog(event: string): void {
+export function voiceLog(...parts: unknown[]): void {
   if (!voiceCheckOn()) return;
-  const line = `${stamp()} ${event}`;
+  const line = `${new Date().toISOString().slice(11, 23)} ${parts.map(fmtPart).join(' ')}`;
   entries.push(line);
   if (entries.length > MAX_LOG) entries.splice(0, entries.length - MAX_LOG);
   console.info('[voice]', line);

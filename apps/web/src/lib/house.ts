@@ -511,7 +511,7 @@ export class HouseSession {
       this.onTraffic?.();
     },
     onRelease: () => {
-      voiceLog(`ws release sid=${this.sid.peek()}`);
+      voiceLog('ws-rel', this.sid.peek());
       this.onSfu?.({ v: 1, t: 'sfu.room', room: null });
       if (this.pinger !== null) clearInterval(this.pinger);
       this.pinger = null;
@@ -585,7 +585,7 @@ export class HouseSession {
   wake(awayMs: number, frozen = true) {
     if (this.stopped || this.status.value === 'kicked' || this.status.value === 'deleted') return;
     const skip = (this.link.connecting || this.open) && (awayMs < 20_000 || !frozen);
-    voiceLog(`ws wake away=${Number.isFinite(awayMs) ? Math.round(awayMs) : 'inf'}ms frozen=${frozen ? 1 : 0} open=${this.open ? 1 : 0} -> ${skip ? 'keep' : 'reconnect'}`);
+    voiceLog('ws-wake', Number.isFinite(awayMs) ? Math.round(awayMs) : 'inf', frozen, this.open, skip);
     if (skip) return;
     this.connect();
   }
@@ -966,7 +966,7 @@ export class HouseSession {
           for (const p of m.peers) this.addEnt(p);
           this.speechEnabled.value = !!m.speech;
           this.sid.value = m.sid;
-          voiceLog(`ws welcome sid=${m.sid}${prevSid ? ` (was ${prevSid})` : ''}`);
+          voiceLog('ws-ok', m.sid, prevSid);
           this.house.value = m.house;
           this.role.value = m.role;
           this.chat.value = m.chat;
