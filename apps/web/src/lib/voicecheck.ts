@@ -17,8 +17,7 @@ const SHOW_LOG = 14;
 const entries: string[] = [];
 let onLog: (() => void) | null = null;
 
-const fmtPart = (v: unknown) =>
-  typeof v === 'boolean' ? (v ? '1' : '0') : v instanceof Error ? v.name : (v ?? '-');
+const fmtPart = (v: unknown) => (typeof v === 'boolean' ? (v ? '1' : '0') : v instanceof Error ? v.name : (v ?? '-'));
 
 /** Record a timestamped voice diagnostic event (no-op unless `?voicecheck=1` is enabled). */
 export function voiceLog(...parts: unknown[]): void {
