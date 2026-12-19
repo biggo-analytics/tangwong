@@ -250,10 +250,18 @@ jobs:
         run: node scripts/updates.mjs publish
       # Anyone can check that a file served by production came from this workflow at this commit:
       #   gh attestation verify <file from /assets/> --repo biggo-analytics/tangwong   (SECURITY.md)
+      # Each attestation accepts at most 1,024 files. The character sprites alone account for over 850.
+      # Use complementary globs so future files anywhere in dist are still covered exactly once.
+      - name: Attest the character sprites
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: apps/web/dist/chars/**
       - name: Attest the build provenance of the web app
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: apps/web/dist/**
+          subject-path: |
+            apps/web/dist/**
+            !apps/web/dist/chars/**
       - name: No Cloudflare secrets, so nothing is deployed
         if: env.HAS_CLOUDFLARE_TOKEN != 'true'
         run: echo "::warning::CLOUDFLARE_API_TOKEN is not set for the production environment. Skipping the deploy (see docs/MAINTAINING.md)."
