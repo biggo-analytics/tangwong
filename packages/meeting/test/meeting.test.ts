@@ -144,7 +144,7 @@ describe('standup', () => {
     let s = run(meetInitial(), { t: 'start', by: A, present: [A, B, C], shuffle: false, secs: 90 });
     s = run(s, { t: 'end', by: B }, room(T0 + 42_000));
     expect(s.history[0]?.turns.map((t) => t.secs)).toEqual([42, null, null]);
-    expect(summaryText(s.history[0]!)).toContain('แพรว: ไม่ได้พูด');
+    expect(summaryText(s.history[0]!)).toContain('แพรว: ยังไม่ถึงคิว');
   });
 
   it('only runs from inside the room and refuses odd requests', () => {
@@ -392,7 +392,13 @@ describe('formatting', () => {
       { t: 'skip', by: A },
       room(T0 + 600_000),
     ).history[0]!;
-    expect(summaryText(sum)).toBe('Daily standup 23 พ.ย. 09:00–09:10 (10 นาที)\n• ต้น: ข้าม\nไม่มีใครติดอะไร');
+    expect(summaryText(sum)).toBe('Daily standup 23 พ.ย. 09:00–09:10 (10 นาที)\n• ต้น: ข้าม\nไม่มีปัญหาที่บันทึกไว้');
+    const overnight = {
+      ...sum,
+      startedAt: Date.parse('2026-11-23T23:57:00+07:00'),
+      endedAt: Date.parse('2026-11-24T00:07:00+07:00'),
+    };
+    expect(summaryText(overnight)).toContain('23 พ.ย. 23:57–24 พ.ย. 00:07');
     expect(daysText([5, 4, 3, 2, 1])).toBe('จ–ศ');
     expect(daysText([0, 1, 2, 3, 4, 5, 6])).toBe('ทุกวัน');
     expect(daysText([1, 3, 5])).toBe('จ พ ศ');
@@ -420,7 +426,7 @@ describe('formatting', () => {
         '',
         'Daily standup 23 พ.ย. 09:00–09:00 (1 นาที)',
         '• ต้น: 0:30',
-        'ไม่มีใครติดอะไร',
+        'ไม่มีปัญหาที่บันทึกไว้',
       ].join('\n'),
     );
   });

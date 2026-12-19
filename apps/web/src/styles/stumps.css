@@ -1,0 +1,367 @@
+/* ตอไม้กลางป่า: the scene is a canvas of 180 art pixels scaled by whole numbers; the rest is plain text and buttons. */
+.stp-c {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.stp-c.zero {
+  opacity: 0.45;
+}
+.stp-log ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+/* the round cards and the flying fruit sit over the scene */
+.stp-fly {
+  position: absolute;
+  pointer-events: none;
+}
+.stp-strip {
+  position: absolute;
+  width: 76px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.2;
+  pointer-events: none;
+}
+
+.stp-strip small {
+  max-width: 76px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: #fff3d6;
+  background: #3b2412;
+  padding: 0 4px;
+}
+.stp-strip[data-mine="1"] small {
+  background: #8a6a00;
+}
+
+.stp-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px 6px;
+  padding: 2px 4px;
+  background: #4a2f1b;
+  border: 2px solid #3b2412;
+  box-shadow: 2px 2px 0 #3b2412;
+  color: #fff3d6;
+  font-size: 12px;
+  font-weight: 700;
+}
+@media (min-width: 900px) {
+  .stp-hist {
+    font-size: 14px;
+  }
+  .stp-hist b {
+    font-size: 15px;
+  }
+  .stp-grid,
+  .stp-strip small,
+  .stp-cnt {
+    font-size: 13.5px;
+  }
+}
+.stp-grid .bk-sprite {
+  width: 14px !important;
+  height: 14px !important;
+}
+.stp-result-acts {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+/* the panel: header, the scene (all the room there is), and a row under it for the result log and the buttons */
+.tview.stp-view {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.stp-stage {
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.stp-board {
+  position: relative;
+  line-height: 0;
+}
+.stp-scene {
+  display: block;
+  image-rendering: pixelated;
+}
+.stp-banner {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.2;
+  text-align: center;
+}
+.stp-banner b {
+  font-size: 15px;
+}
+.stp-banner small {
+  font-size: 11.5px;
+  opacity: 0.8;
+}
+.stp-over {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+.stp-under {
+  min-width: 0;
+}
+.stp-cnt {
+  position: absolute;
+  min-width: 20px;
+  padding: 0 4px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 18px;
+  color: #3b2412;
+  background: #fff3d6;
+  border: 2px solid #3b2412;
+  box-shadow: 2px 2px 0 #3b2412;
+}
+.stp-target {
+  position: absolute;
+  padding: 0;
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  pointer-events: auto;
+  animation: stp-pulse 1.4s ease-in-out infinite;
+}
+.stp-target.on {
+  animation: none;
+  border-color: #ffd23f;
+  box-shadow: 0 0 0 1px #2e1c10;
+}
+.stp-target:focus-visible {
+  outline: 2px solid #fff;
+}
+@keyframes stp-pulse {
+  0%,
+  100% {
+    border-color: rgba(255, 224, 138, 0.15);
+  }
+  50% {
+    border-color: rgba(255, 224, 138, 0.85);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stp-target {
+    animation: none;
+    border-color: rgba(255, 224, 138, 0.5);
+  }
+}
+.stp-stash small {
+  background: #8a6a00;
+}
+
+.stp-stage {
+  position: relative;
+}
+/* the result popup: wood frame, cream ground, hard pixel shadow, like the forest scene */
+.d-result.stp-result {
+  background: #fff3d6;
+  color: #3b2412;
+  border: 3px solid #3b2412;
+  border-radius: 0;
+  box-shadow: 4px 4px 0 #3b2412;
+}
+.stp-result h3 {
+  font: 600 28px / 1.1 var(--f-display);
+  color: #ffe08a;
+  -webkit-text-stroke: 1px #4a2e08;
+  text-shadow: 0 3px 0 #8a5a10;
+}
+.stp-result th,
+.stp-result td {
+  border-bottom-color: #d9c49a;
+}
+.stp-result tr.win td {
+  color: #b07a00;
+  font-weight: 800;
+}
+
+.stp-bubble {
+  position: absolute;
+  max-width: 96px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 3px 6px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #3b2412;
+  background: #fff3d6;
+  border: 2px solid #3b2412;
+  box-shadow: 2px 2px 0 #3b2412;
+  pointer-events: none;
+}
+.stp-log summary {
+  cursor: pointer;
+}
+
+.stp-ring {
+  position: absolute;
+  pointer-events: none;
+  overflow: visible;
+}
+.stp-ring circle {
+  fill: none;
+  stroke-width: 5;
+}
+.stp-ring-track {
+  stroke: rgba(255, 210, 63, 0.35);
+}
+.stp-ring-arc {
+  stroke: #ffd23f;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 0;
+}
+.stp-card {
+  position: absolute;
+  box-sizing: border-box;
+  perspective: 240px;
+  pointer-events: none;
+  line-height: 1.15;
+}
+.stp-card-in {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 300ms ease-out;
+}
+.stp-card[data-face="up"] .stp-card-in {
+  transform: rotateY(180deg);
+}
+.stp-card[data-still="1"] .stp-card-in {
+  transition: none;
+}
+.stp-card.ghost {
+  opacity: 0.55;
+}
+.stp-card-back,
+.stp-card-face {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  backface-visibility: hidden;
+  border: 2px solid #3b2412;
+  box-shadow: 2px 2px 0 #3b2412;
+}
+.stp-card-back {
+  background:
+    radial-gradient(circle at 50% 50%, #8fd06a 0 4px, transparent 5px),
+    repeating-linear-gradient(45deg, #3f843f 0 3px, #4f9a3f 3px 6px);
+}
+.stp-card-face {
+  transform: rotateY(180deg);
+  background: #fff3d6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 1px;
+  color: #3b2412;
+}
+.stp-card.steal .stp-card-face {
+  background: #f4a6b8;
+}
+.stp-card.store .stp-card-face {
+  background: #cfe8b0;
+}
+.stp-card-head {
+  position: relative;
+  display: flex;
+  line-height: 0;
+}
+.stp-mask {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 10px;
+  height: 7px;
+  background: #111;
+}
+.stp-card-face b {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  padding: 0 1px;
+}
+.stp-hist {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow: hidden;
+  padding: 6px 8px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #3b2412;
+  background: #fff3d6;
+  border: 2px solid #3b2412;
+  box-shadow: 2px 2px 0 #3b2412;
+  pointer-events: none;
+}
+.stp-hist b {
+  font-size: 14px;
+  font-weight: 800;
+}
+.stp-pill {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  color: #3b2412;
+  background: #fff3d6;
+  border: 2px solid #3b2412;
+  box-shadow: 2px 2px 0 #3b2412;
+  pointer-events: none;
+  animation: stp-pill-in 160ms ease-out;
+}
+.stp-pill i {
+  font-style: normal;
+  font-size: 12px;
+  color: #2f9e3f;
+}
+@keyframes stp-pill-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stp-pill {
+    animation: none;
+  }
+}
