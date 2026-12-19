@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { finding } from './check-secrets.mjs';
 import { releaseId, rollback, stagingConfig, verifyEvidence, webOnly } from './delivery.mjs';
@@ -46,9 +47,9 @@ test('the release command binds each target to its own Wrangler output and refus
   const dir = mkdtempSync(join(tmpdir(), 'tangwong-release-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const output = join(dir, 'output');
-  const cli = new URL('./delivery.mjs', import.meta.url);
+  const cli = fileURLToPath(new URL('./delivery.mjs', import.meta.url));
   const run = (target, command = 'release') =>
-    promisify(execFile)(process.execPath, [cli.pathname, command, target], {
+    promisify(execFile)(process.execPath, [cli, command, target], {
       env: { RUNNER_TEMP: dir, GITHUB_OUTPUT: output, GITHUB_REF: 'refs/heads/main', GITHUB_SHA: sha },
     });
   const production = JSON.stringify({ type: 'deploy', worker_name: 'tangwong', version_id: restored });
@@ -154,7 +155,7 @@ test('detect tracked secrets without rejecting example keys and test variables',
 test('only a confirmed release with faulty content produces actionable web evidence', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'tangwong-smoke-'));
   const report = join(dir, 'report.json');
-  const smoke = new URL('./smoke.mjs', import.meta.url);
+  const smoke = fileURLToPath(new URL('./smoke.mjs', import.meta.url));
   const html = '<div id="root"></div><script src="/assets/app.js"></script>';
   writeFileSync(join(dir, 'index.html'), html);
   mkdirSync(join(dir, 'assets'));
@@ -183,7 +184,7 @@ test('only a confirmed release with faulty content produces actionable web evide
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const run = async (version, exit) => {
     const invocation = promisify(execFile)(process.execPath, [
-      smoke.pathname,
+      smoke,
       `http://127.0.0.1:${server.address().port}`,
       '--wait',
       '0',
@@ -231,7 +232,7 @@ test('only a confirmed release with faulty content produces actionable web evide
 test('a file not served yet is asked again, and a bot challenge on the public address still counts as reachable', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'tangwong-smoke-'));
   const report = join(dir, 'report.json');
-  const smoke = new URL('./smoke.mjs', import.meta.url);
+  const smoke = fileURLToPath(new URL('./smoke.mjs', import.meta.url));
   const html = '<div id="root"></div><script src="/assets/app.js"></script>';
   writeFileSync(join(dir, 'index.html'), html);
   mkdirSync(join(dir, 'assets'));
@@ -261,7 +262,7 @@ test('a file not served yet is asked again, and a bot challenge on the public ad
   for (const server of [worker, domain]) await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const run = async (wait, exit) => {
     const invocation = promisify(execFile)(process.execPath, [
-      smoke.pathname,
+      smoke,
       `http://127.0.0.1:${worker.address().port}`,
       ...['--wait', String(wait), '--expect-tag', sha, '--report', report, '--dist', dir],
       ...['--edge', `http://127.0.0.1:${domain.address().port}`],

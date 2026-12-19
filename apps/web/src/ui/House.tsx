@@ -34,7 +34,7 @@ import { pressSideTab, readSideFold, saveSideFold } from '../lib/side-fold';
 import { staleBusy } from '../lib/stale-build';
 import { forgetHouse, me, mode, navigate, rememberHouse, setMode, toast } from '../lib/store';
 import { fmt, storeGet, storeSet } from '../lib/util';
-import { mountVoiceCheck } from '../lib/voicecheck';
+import { mountVoiceCheck, voiceLog } from '../lib/voicecheck';
 import { clearDecorUndo, decorResultToast } from '../world/decor-tools';
 import { type Activity, EMOJI, HAMMOCK, ITEMS, type MeetMarks, STATUS_HEX, STATUS_TEXT, World } from '../world/engine';
 import { FLOOR_NAMES, isLevel } from '../world/levels';
@@ -643,19 +643,22 @@ function HouseShell({ view }: { view: HouseView }) {
     const back = (awayMs: number, frozen = true) => {
       house.wake(awayMs, frozen);
       void media.refreshMic();
-      mesh.resumeAudio();
+      mesh.resumeAudio(frozen);
       void loadIce();
     };
     const onVisible = () => {
       if (document.hidden) {
         hiddenAt = Date.now();
+        voiceLog('vis', 'hide', dropsInBackground());
         // only phones and tablets freeze a hidden page and drop out: tell the house before that happens.
         // A computer stays connected in the background, so no tag there.
         if (dropsInBackground()) {
           w.pushState();
         }
       } else {
-        back(hiddenAt ? Date.now() - hiddenAt : 0, dropsInBackground());
+        const away = hiddenAt ? Date.now() - hiddenAt : 0;
+        voiceLog('vis', 'show', away, dropsInBackground());
+        back(away, dropsInBackground());
         w.pushState();
       }
     };
@@ -669,6 +672,7 @@ function HouseShell({ view }: { view: HouseView }) {
     addEventListener('pageshow', onShow);
     // coming back to the window (not only the tab) is a moment to put audio right: another app may have had the speakers
     const onFocus = () => {
+      voiceLog('focus');
       void media.refreshMic();
       mesh.resumeAudio();
     };
