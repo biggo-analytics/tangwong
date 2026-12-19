@@ -34,6 +34,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2 # The PR merge commit and its base for the public update check.
       - name: Check tracked files for credentials before loading build secrets
         run: node scripts/check-secrets.mjs
       # This repository is public and its images come from the private tangwong-art (LimeZu art may not be
@@ -55,6 +56,10 @@ jobs:
           ssh-key: ${{ secrets.ART_DEPLOY_KEY }}
           placeholders: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
       - uses: ./.github/actions/setup
+      - name: Check the public update for a feature
+        env:
+          UPDATES_BASE: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/updates.mjs check
       - run: pnpm audit --prod --audit-level=high
       - run: node scripts/architecture.mjs
       - run: pnpm lint
@@ -240,6 +245,9 @@ jobs:
           ssh-key: ${{ secrets.ART_DEPLOY_KEY }}
       - uses: ./.github/actions/setup
       - run: pnpm run build:release
+      - name: Date new public updates and preserve earlier release dates
+        if: env.HAS_CLOUDFLARE_TOKEN == 'true'
+        run: node scripts/updates.mjs publish
       # Anyone can check that a file served by production came from this workflow at this commit:
       #   gh attestation verify <file from /assets/> --repo biggo-analytics/tangwong   (SECURITY.md)
       - name: Attest the build provenance of the web app
@@ -295,6 +303,9 @@ jobs:
         run: |
           sleep 30
           node scripts/smoke.mjs "$WORKER_URL" --edge "$PRODUCTION_URL" --expect-tag "$GITHUB_SHA" --expect-id "${VERSION_ID:?Missing production version}" --dist apps/web/dist --wait 20 --report "$RUNNER_TEMP/second.json"
+      - name: Verify the published update history
+        if: env.HAS_CLOUDFLARE_TOKEN == 'true' && (steps.first.outcome == 'success' || steps.second.outcome == 'success')
+        run: node scripts/updates.mjs verify
       - name: Restore the previous version only for a verified web regression
         id: rollback
         if: failure() && !cancelled() && steps.second.outcome == 'failure' && steps.baseline.outcome == 'success'

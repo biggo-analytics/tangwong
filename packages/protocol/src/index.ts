@@ -71,6 +71,7 @@ export * from './prefab';
 export * from './push';
 export * from './roles';
 export * from './sfu';
+export type * from './team';
 export * from './under-house';
 export * from './wire';
 
@@ -1277,6 +1278,7 @@ export interface HouseInfo {
 
 export type SpaceServerMsg =
   | { v: 1; t: 'work'; req: number; items?: WorkItem[]; events?: WorkEvent[]; error?: string }
+  | { v: 1; t: 'team.changed'; zone: string; revision?: number }
   | { v: 1; t: 'work.changed'; id?: string }
   | { v: 1; t: 'activity.error'; message: string }
   | { v: 1; t: 'social.view'; view: SocialView }

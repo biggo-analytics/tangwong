@@ -40,8 +40,8 @@ export function Head(props: { id?: string; title: string; note?: ComponentChildr
 export type Reading = { revision: number; denied: () => void };
 
 /** Load one panel's data, drop obsolete responses, and clear the entire screen on a lost Access session. */
-export function useReading<T>(path: string, { revision, denied }: Reading) {
-  const [reading, set] = useState<{ path: string; value: T | null }>();
+export function useReading<T>(path: string, { revision, denied }: Reading, fresh = false) {
+  const [reading, set] = useState<{ path: string; revision: number; value: T | null }>();
   useEffect(() => {
     if (!path) return;
     const controller = new AbortController();
@@ -53,10 +53,10 @@ export function useReading<T>(path: string, { revision, denied }: Reading) {
         if ([0, 401, 403].includes(r.status) || (r.ok && !r.headers.get('content-type')?.includes('application/json')))
           return denied();
         const value = r.ok ? ((await r.json()) as T) : null;
-        if (active) set({ path, value });
+        if (active) set({ path, revision, value });
       })
       .catch(() => {
-        if (active) set({ path, value: null });
+        if (active) set({ path, revision, value: null });
       })
       .finally(() => clearTimeout(timer));
     return () => {
@@ -66,7 +66,7 @@ export function useReading<T>(path: string, { revision, denied }: Reading) {
     };
   }, [path, revision, denied]);
   // Keep showing the previous range while a refresh of the same path is on its way.
-  return reading?.path === path ? reading.value : undefined;
+  return reading?.path === path && (!fresh || reading.revision === revision) ? reading.value : undefined;
 }
 
 export function Pending({ failed }: { failed: boolean }) {

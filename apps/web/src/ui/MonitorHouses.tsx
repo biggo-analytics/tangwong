@@ -3,6 +3,7 @@ import { useState } from 'preact/hooks';
 import { ago, bytes, capacity, num } from '../lib/monitor-status';
 import { HouseDetail } from './MonitorAnalytics';
 import { Badge, day, Head, stamp } from './MonitorKit';
+import { MonitorPlan } from './MonitorPlan';
 
 type Order = 'online' | 'onlineUsers' | 'members' | 'daily' | 'storageBytes' | 'active';
 const orders: [Order, string][] = [
@@ -201,6 +202,7 @@ export function Houses({ data, busy, now, page, searched, search, previous, next
                     <span>กิจกรรมล่าสุดโดยประมาณ {stamp.format(h.active)} น.</span>
                     <span>ระงับสมาชิก {h.banned} บัญชี</span>
                   </div>
+                  {selected === h.id && data.operator && <MonitorPlan key={h.id} id={h.id} denied={denied} />}
                   {selected === h.id && (
                     <HouseDetail
                       id={h.id}

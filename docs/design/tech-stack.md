@@ -87,7 +87,7 @@ scripts/               art.mjs, smoke.mjs, vapid.mjs, strip-traces.mjs, github-s
 
 ตัวเลขเหล่านี้อาจเปลี่ยน ให้ถือค่าในไฟล์ที่อ้างถึงเป็นหลัก
 
-- **ขนาดของ web app**: JS และ CSS ใน `apps/web/dist/assets` รวมกันหลัง gzip ต้องไม่เกิน 550 KiB และไฟล์ที่หน้าแรกโหลดต้องไม่เกิน 180 KiB (`apps/web/scripts/pwa.test.mjs` ซึ่งขั้น web test ใน `.github/workflows/ci.yml` รัน) ไฟล์ `Monitor-*` ของหน้า `/admin` ไม่นับรวม เพราะผู้เล่นไม่ได้โหลดและ service worker ไม่ precache ไฟล์นี้มีงบแยก 24 KiB
+- **ขนาดเว็บ** [เทสต์ PWA](../../apps/web/scripts/pwa.test.mjs) ตรวจ JS และ CSS หลัง gzip หน้าแรกไม่เกิน 180 KiB และส่วนผู้เล่นทั้งหมดรวมกันไม่เกิน 550 KiB แยกงบพื้นที่ทีม 48 KiB และหน้าผู้ดูแลระบบ 32 KiB โหลดเมื่อเปิดเท่านั้น ไม่เก็บสองส่วนนี้ล่วงหน้า โดยนับพื้นที่ทีมส่วนหลักรวมในงบผู้เล่นด้วย เฉพาะส่วนจัดการ 4 ชุดที่โหลดเมื่อเปิดเมนูมีงบเพิ่มรวมไม่เกิน 18 KiB
 - **Coverage ขั้นต่ำ**: กำหนดใน `vitest.config.ts` ของแต่ละแพ็กเกจ (`apps/web/vite.config.ts` สำหรับ web client)
   - แพ็กเกจเกม, `packages/games`, `packages/meeting` และ `packages/protocol`: lines 90, functions 90, statements 90, branches 85
   - `apps/worker`: lines 95, functions 95, statements 90, branches 83

@@ -79,6 +79,7 @@ import { Joystick } from './Touch';
 import { chooseDisplay, houseDisplay, ViewPicker } from './ViewPicker';
 import { FxBadge, VoicePop } from './Voice';
 
+const Subscription = lazyOf(() => import('./Subscription').then((m) => m.Subscription));
 const Activities = lazyOf(() => import('./Activities').then((m) => m.Activities));
 const SimpleView = lazyScreen(
   'มุมมองแบบง่าย',
@@ -126,6 +127,7 @@ const loadLabel = (): string => {
   return saved && saved.until > Date.now() ? saved.text : '';
 };
 type ModalName =
+  | 'subscription'
   | 'games'
   | 'sched'
   | 'league'
@@ -2969,6 +2971,35 @@ function HouseShell({ view }: { view: HouseView }) {
             >
               {A.SFX.on ? 'ปิดเสียงเอฟเฟกต์' : 'เปิดเสียงเอฟเฟกต์'} <span>ไพ่ ชิป ปาของ</span>
             </button>
+            {role === 'owner' && (
+              <button
+                type="button"
+                onClick={() => {
+                  pop.value = null;
+                  modal.value = 'subscription';
+                }}
+              >
+                แพ็กเกจและการใช้งาน <span>สำหรับเจ้าของบ้าน</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                pop.value = null;
+                window.open('/pricing', '_blank', 'noopener,noreferrer');
+              }}
+            >
+              แพ็กเกจและราคา <span>เปิดในแท็บใหม่</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                pop.value = null;
+                window.open('/updates', '_blank', 'noopener,noreferrer');
+              }}
+            >
+              มีอะไรใหม่ <span>เปิดในแท็บใหม่</span>
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -3300,6 +3331,9 @@ function HouseShell({ view }: { view: HouseView }) {
             toast('พักสายตาได้เลย สถานะเปลี่ยนเป็น "ไม่อยู่" แล้ว', 4000);
           }}
         />
+      )}
+      {modal.value === 'subscription' && role === 'owner' && (
+        <Subscription house={view.id} close={() => (modal.value = null)} />
       )}
       {modal.value === 'help' && <HelpModal onClose={() => (modal.value = null)} />}
       {!simple && <MusicPanel music={music} houseId={view.id} />}

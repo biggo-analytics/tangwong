@@ -187,7 +187,13 @@ const FlowSchema = v.object({
   next: v.string(),
   sid: v.optional(v.string()),
   apple: v.optional(v.string()),
-  calendar: v.optional(v.object({ house: v.string(), booking: v.number() })),
+  calendar: v.optional(
+    v.object({
+      house: v.string(),
+      booking: v.number(),
+      availability: v.optional(v.object({ zone: v.string(), revision: v.number() })),
+    }),
+  ),
   exp: v.number(),
 });
 type Flow = v.InferOutput<typeof FlowSchema>;
@@ -222,7 +228,12 @@ export async function begin(
     state: flow.s,
   });
   if (calendar) {
-    q.set('scope', 'https://www.googleapis.com/auth/calendar.events.owned');
+    q.set(
+      'scope',
+      calendar.availability
+        ? 'https://www.googleapis.com/auth/calendar.freebusy'
+        : 'https://www.googleapis.com/auth/calendar.events.owned',
+    );
     q.set('prompt', 'select_account consent');
   } else if (conf.scope) q.set('scope', conf.scope);
   for (const [k, val] of Object.entries(conf.params ?? {})) q.set(k, val);

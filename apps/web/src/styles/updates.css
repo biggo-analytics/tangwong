@@ -1,0 +1,286 @@
+/* Keep the welcome palette and pixel garden on the public history page. */
+.updates.lobby {
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px / 1.6 var(--f-body);
+  overflow-wrap: anywhere;
+}
+.updates .news-wrap {
+  width: min(92%, 970px);
+  margin: auto;
+}
+.updates :is(h1, h2, h3, p) {
+  margin: 0;
+}
+.updates .news-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.updates header .news-bar {
+  padding-block: 14px;
+}
+.updates a {
+  color: var(--purple);
+  font-weight: 600;
+  text-underline-offset: 4px;
+}
+.updates a.welcome-brand {
+  color: inherit;
+  text-decoration: none;
+}
+.updates .news-hero {
+  position: relative;
+  isolation: isolate;
+  min-height: clamp(184px, 22vw, 233px);
+  margin-block: 28px;
+  padding: 35px 4.5% 68px;
+  background: linear-gradient(to bottom, var(--sky-top), var(--sky-base));
+  border: 2px solid var(--edge);
+  border-radius: 20px;
+  box-shadow: 0 4px var(--edge);
+  overflow: hidden;
+}
+.updates .news-hero img {
+  position: absolute;
+  inset: auto 0 0 auto;
+  width: 88%;
+  height: auto;
+  z-index: -1;
+}
+.updates .news-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0 48% 0 0;
+  background: linear-gradient(90deg, var(--sky-base) 32%, transparent);
+  z-index: 0;
+}
+.updates .news-hero > div {
+  position: relative;
+  max-width: 50%;
+}
+.updates h1 {
+  font: 700 clamp(32px, 5.4vw, 50px) / 1.25 var(--f-display);
+  letter-spacing: -0.02em;
+}
+.updates .news-hero p {
+  margin-top: 6px;
+  font-weight: 600;
+}
+.updates .news-controls fieldset {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-inline-size: 0;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.updates .news-controls :is(button, label) {
+  background: var(--card);
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 15px;
+}
+.updates .news-controls button {
+  font-weight: 600;
+  color: var(--ink);
+}
+.updates .news-controls button:hover,
+.updates .news-controls label:focus-within {
+  border-color: var(--purple);
+}
+.updates .news-controls button[aria-pressed="true"] {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.updates .news-controls label {
+  color: var(--ink-2);
+  min-width: 0;
+}
+.updates .news-controls input {
+  min-height: 1em;
+  border: none;
+  min-width: 0;
+  padding: 0;
+  color: var(--ink);
+  font: inherit;
+  background: transparent;
+  width: 100%;
+}
+.updates .news-info {
+  font-size: 14px;
+  color: var(--ink-2);
+  padding: 14px 0;
+}
+.updates .news-info button {
+  color: var(--purple);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.updates .news-day {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 18px;
+  padding: 12px 0 16px;
+}
+.updates h2 {
+  font: 600 19px / 1.5 var(--f-display);
+  padding-top: 15px;
+}
+.updates h2 span {
+  display: table;
+  margin-top: 6px;
+  color: var(--purple);
+  background: var(--accent-soft);
+  padding: 2px 9px;
+  border-radius: 8px;
+  font: 600 13px / 1.5 var(--f-body);
+}
+.updates .news-day > div {
+  position: relative;
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: 18px;
+  box-shadow: var(--shadow-sm);
+  padding: 0 22px;
+}
+.updates .news-day > div::before {
+  content: "";
+  position: absolute;
+  left: -25px;
+  top: 24px;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+.updates article {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 15px;
+  align-items: start;
+  padding-block: 20px;
+}
+.updates article + article {
+  border-top: 1px solid var(--line);
+}
+.updates h3 {
+  font: 600 19px / 1.45 var(--f-display);
+}
+.updates article p {
+  margin-top: 4px;
+  color: color-mix(in srgb, var(--ink-2), var(--ink) 27%);
+}
+.updates .news-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 96px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  background: var(--accent-soft);
+  color: var(--purple);
+}
+.updates [data-kind="improved"] .news-tag {
+  background: var(--leaf-soft);
+  color: color-mix(in srgb, var(--leaf) 45%, var(--ink));
+}
+.updates [data-kind="fixed"] .news-tag {
+  background: var(--peach);
+  color: color-mix(in srgb, var(--chili) 50%, var(--ink));
+}
+.updates .pxi {
+  width: 16px;
+  height: 16px;
+}
+.updates .news-message,
+.updates footer {
+  padding: 28px;
+  text-align: center;
+}
+.updates .news-message button {
+  margin-top: 12px;
+}
+@media (max-width: 790px) {
+  .updates .news-hero {
+    margin-block: 18px;
+  }
+  .updates .news-controls label {
+    width: 100%;
+  }
+  .updates .news-day {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+    padding-block: 6px;
+  }
+  .updates h2 {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding: 7px 0 0 24px;
+    position: relative;
+  }
+  .updates h2 span {
+    margin: 0;
+  }
+  .updates .news-day > div::before {
+    top: -29px;
+    left: 5px;
+  }
+}
+@media (max-width: 590px) {
+  .updates header .news-bar {
+    justify-content: center;
+  }
+  .updates .news-hero {
+    padding: 18px 16px 28%;
+  }
+  .updates .news-hero > div {
+    max-width: none;
+  }
+  .updates .news-hero::before {
+    display: none;
+  }
+  .updates .news-hero img {
+    width: 105%;
+    right: 0;
+  }
+  .updates .news-controls fieldset {
+    width: 100%;
+    gap: 4px;
+  }
+  .updates .news-controls button {
+    padding-inline: 6px;
+    flex: auto;
+    justify-content: center;
+    font-size: 14px;
+  }
+  .updates .news-day > div {
+    padding-inline: 16px;
+  }
+  .updates article {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+    padding-block: 15px;
+  }
+  .updates .news-tag {
+    justify-self: start;
+    min-width: 0;
+  }
+}

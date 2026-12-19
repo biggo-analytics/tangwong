@@ -1,0 +1,199 @@
+.subscription {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 14px 20px 20px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+.subscription .btn {
+  white-space: normal;
+  min-height: 40px;
+}
+.subscription h3,
+.subscription strong {
+  font: 600 18px / 1.35 var(--f-display);
+}
+.subscription .sub-row,
+.subscription footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.subscription .sub-row > div {
+  flex: 1 1 230px;
+}
+.subscription :is(p, small, time) {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.subscription footer {
+  padding-inline: 4px;
+}
+.subscription a {
+  color: var(--accent);
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+.subscription .sub-card {
+  background: var(--card);
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  padding: 14px;
+}
+.subscription .sub-banner {
+  background: linear-gradient(110deg, var(--accent-soft), var(--card));
+  border-color: color-mix(in srgb, var(--accent) 27%, var(--card));
+  display: grid;
+  gap: 6px;
+}
+.subscription .sub-banner .btn {
+  justify-self: start;
+  margin-top: 6px;
+}
+.subscription .sub-banner :is(p, small, b) {
+  color: var(--ink);
+}
+.subscription .sub-banner :is(h3, strong) {
+  font-size: 22px;
+  color: var(--accent);
+}
+.subscription .sub-approved {
+  background: var(--leaf-soft);
+}
+.subscription .sub-usage,
+.subscription .sub-plans {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.subscription .sub-usage .sub-card {
+  padding: 11px;
+  font-size: 13px;
+}
+.subscription .sub-usage p {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 5px;
+}
+.subscription .sub-bar {
+  margin: 5px 0;
+  background: var(--card-2);
+  height: 7px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.subscription .sub-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.subscription [data-warn="true"] .sub-bar span {
+  background: var(--turmeric);
+}
+.subscription [data-warn="true"] b,
+.subscription .sub-banner .sub-alert,
+.subscription p.sub-alert {
+  color: color-mix(in srgb, var(--chili) 58%, var(--ink));
+  font-weight: 700;
+}
+.subscription summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.subscription .sub-event,
+.subscription .sub-addon {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.subscription .sub-event time {
+  font-size: 12px;
+}
+.subscription .sub-plans {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.subscription .sub-plans button {
+  display: grid;
+  text-align: start;
+}
+.subscription .sub-plans b {
+  font: 600 18px var(--f-display);
+}
+.subscription .sub-plans button:is(:hover, [aria-pressed="true"]) {
+  border-color: var(--accent);
+}
+.subscription .sub-plans button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.subscription .sub-row > .sub-cycle {
+  display: flex;
+  flex: 0 1 auto;
+  border-radius: var(--r);
+  background: var(--card);
+  padding: 4px;
+}
+.subscription .sub-cycle button {
+  border-radius: var(--r-sm);
+  padding: 8px 12px;
+  font-weight: 600;
+}
+.subscription .sub-cycle [aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.subscription .sub-addon {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  cursor: pointer;
+}
+.subscription .sub-addon input {
+  margin: 2px;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.subscription .sub-addon b:last-child {
+  color: var(--accent);
+}
+@media (max-width: 650px) {
+  .subscription {
+    padding: 12px;
+    gap: 10px;
+  }
+  .subscription .sub-usage {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .subscription .sub-plans {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .subscription .sub-plans button {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    padding: 8px 12px;
+  }
+  .subscription .sub-plans button small {
+    grid-column: 1 / -1;
+  }
+  .subscription .btn:not(.sm) {
+    width: 100%;
+    min-height: 44px;
+  }
+  .subscription .sub-row > .sub-cycle,
+  .subscription .sub-cycle button {
+    flex-grow: 1;
+  }
+  .subscription footer {
+    display: grid;
+  }
+  .subscription footer a {
+    padding-block: 5px;
+  }
+}

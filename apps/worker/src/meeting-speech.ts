@@ -55,6 +55,7 @@ export async function meetingSpeech(c: Context<App>) {
     throw fail(400, 'invalid');
   const status = await space(c, id).meetingSpeech(s.uid, parsed.output, payload);
   if (status === 403) throw fail(403, 'not_allowed');
+  if (status === 409) throw fail(409, 'speech_quota');
   if (status === 429) throw fail(429, 'speech_busy');
   if (status !== 200) throw fail(503, 'speech_unavailable');
   return c.json({ ok: true });

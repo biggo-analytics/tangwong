@@ -5,7 +5,9 @@
   "license": "MIT",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./plans": "./src/plans.ts",
+    "./team": "./src/team.ts"
   },
   "scripts": {
     "test": "vitest run --coverage",

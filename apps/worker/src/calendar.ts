@@ -1,8 +1,9 @@
 import type { Context } from 'hono';
 import * as v from 'valibot';
 import { member, space } from './access';
-import { type App, body, fail, limit, me } from './http';
+import { type App, body, fail, grantRevoked, limit, me } from './http';
 import { begin, enabled, exchange, flowCookie, type Provider } from './oauth';
+import { googleSlots } from './team-availability';
 import { providerStatus } from './upstream';
 
 const callback = (c: Context<App>) => new URL('/api/auth/google/callback', c.req.url).href;
@@ -31,7 +32,11 @@ export async function calendarStart(c: Context<App>) {
 /** Add exactly one event to the consenting person's primary calendar. Never request offline access or invite others. */
 export async function calendarFinish(c: Context<App>, p: Provider, flow: Flow) {
   const code = c.req.query('code');
-  const done = (result: string) => c.redirect(`${flow.next}?calendar=${result}`, 302);
+  const availability = flow.calendar?.availability;
+  const done = (result: string) =>
+    availability
+      ? c.redirect(`/api/team/availability/${result === 'shared' ? 'shared' : 'cancelled'}`)
+      : c.redirect(`${flow.next}?calendar=${result}`, 302);
   if (
     !flow.calendar ||
     p !== 'google' ||
@@ -43,6 +48,23 @@ export async function calendarFinish(c: Context<App>, p: Provider, flow: Flow) {
     return done('cancelled');
   await limit(c, 'auth-callback');
   const { house, booking } = flow.calendar;
+  if (availability) {
+    const { zone, revision } = availability;
+    const uid = me(c).uid;
+    const grant = c.get('grant');
+    if (!grant) return done('cancelled');
+    const stub = space(c, house);
+    if (!(await stub.availability(uid, zone, revision))) return done('missing');
+    try {
+      const tokens = await exchange(c.env, p, flow, code, callback(c));
+      if (!tokens?.access_token) return done('failed');
+      const slots = await googleSlots(tokens.access_token, Date.now());
+      if (!slots || (await grantRevoked(c.env, uid, grant))) return done('cancelled');
+      return done((await stub.availability(uid, zone, revision, slots)) ? 'shared' : 'failed');
+    } catch {
+      return done('failed');
+    }
+  }
   const pending = await space(c, house).calendarBooking(me(c).uid, booking);
   if (!pending) return done('missing');
   try {
@@ -73,4 +95,22 @@ export async function calendarFinish(c: Context<App>, p: Provider, flow: Flow) {
   } catch {
     return done('failed');
   }
+}
+
+export async function availabilityStart(c: Context<App>) {
+  const { s, id } = await member(c);
+  await limit(c, 'auth');
+  const grant = c.get('grant');
+  if (!grant || !enabled(c.env, 'google')) throw fail(404, 'no_provider');
+  const zone = c.req.param('zone') ?? '';
+  const { revision } = await body(c, v.strictObject({ revision: v.pipe(v.number(), v.safeInteger(), v.minValue(0)) }));
+  if (!/^(meet|rm[1-9]\d{0,15})$/.test(zone) || !(await space(c, id).availability(s.uid, zone, revision)))
+    throw fail(403, 'not_allowed');
+  const flow = await begin(c.env, 'google', callback(c), `/h/${id}`, Date.now(), grant.sid, undefined, {
+    house: id,
+    booking: 0,
+    availability: { zone, revision },
+  });
+  c.header('Set-Cookie', flowCookie(flow.cookie, new URL(c.req.url).protocol === 'https:'));
+  return c.json({ url: flow.url });
 }

@@ -1,0 +1,355 @@
+[
+  {
+    "id": "house-plans",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "หาแพ็กเกจที่เหมาะกับทีม",
+      "บ้านเดิมใช้เครื่องมือได้ครบตามสิทธิ์เดิมทุกห้อง ดูราคาได้จากหน้าแรก ลองใส่จำนวนสมาชิกและเลือกเครื่องมือที่ต้องใช้เพื่อเทียบค่าใช้จ่าย เจ้าของบ้านที่เข้าร่วมดูการใช้งานและทดลอง Lite ฟรี 14 วันได้ที่เมนู “แพ็กเกจและการใช้งาน”"
+    ],
+    "en": [
+      "Find a plan for your team",
+      "Existing houses keep full access in every room. Open Pricing from the home page. Enter your team size and choose tools to compare costs. Participating house owners can check usage and try Lite free for 14 days under Plan and usage."
+    ]
+  },
+  {
+    "id": "daily-updates",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ดูของใหม่ในตั้งวงได้ทุกวัน",
+      "เปิด “มีอะไรใหม่” จากหน้าแรกเพื่อดูว่ามีอะไรเพิ่มหรือแก้ไขบ้าง เลือกดูตามประเภทหรือค้นหาด้วยคำสั้น ๆ ได้เลย โดยไม่ต้องเข้าสู่ระบบ"
+    ],
+    "en": [
+      "Catch up on what’s new",
+      "Open What’s new from the home page. Browse by day, choose a category or search for a word. No sign-in needed."
+    ]
+  },
+  {
+    "id": "team-rooms",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "เลือกเครื่องมือให้แต่ละทีม",
+      "เจ้าของบ้านและผู้ดูแลห้องเลือกเปิดเครื่องมือได้ใน “พื้นที่ทีม” เช่น บอร์ดงาน ปฏิทิน และคู่มือ แต่ละห้องเริ่มต้นโดยปิดทุกเครื่องมือไว้"
+    ],
+    "en": [
+      "Choose tools for each team",
+      "House owners and room admins can choose task boards, calendars, guides and more in the team workspace. Every tool starts off in each room."
+    ]
+  },
+  {
+    "id": "team-assistants",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ดูงานที่ต้องตามต่อและค้นวิธีแก้ปัญหา",
+      "เมื่อผู้ดูแลเปิดใช้ ผู้ช่วยโครงการจะชี้งานที่เสี่ยงส่งช้า ทีมยังค้นหาคำตอบจากงาน เอกสาร และบันทึกประชุมที่มีสิทธิ์อ่านได้"
+    ],
+    "en": [
+      "Spot work that needs attention and find past solutions",
+      "When enabled, the project assistant highlights work at risk of delay. Search tasks, documents and meeting notes that you have permission to read."
+    ]
+  },
+  {
+    "id": "team-planning",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "วางแผนงานให้พอดีกับเวลาของทีม",
+      "เมื่อเปิดใช้ ทีมดูได้ว่าใครยังรับงานเพิ่มได้และลงเวลาทำงานได้ ผู้ดูแลดูต้นทุนเทียบงบและติดตามหลายโครงการได้ในหน้าเดียว"
+    ],
+    "en": [
+      "Plan around your team’s time",
+      "When enabled, see who has time for more work and log your hours. Admins can compare costs with the budget and follow several projects together."
+    ]
+  },
+  {
+    "id": "team-automation",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "เตรียมแจ้งทีมเมื่องานเปลี่ยน",
+      "ห้องที่เชื่อม Trello หรือ GitHub แล้วตั้งกฎเก็บร่างแจ้งเตือนได้ ถ้าต้องการส่งเข้า Slack อัตโนมัติ ผู้ดูแลต้องยืนยันช่องแยกทีละกฎ"
+    ],
+    "en": [
+      "Prepare updates when work changes",
+      "Rooms connected to Trello or GitHub can save draft notifications. Automatic Slack delivery needs an admin to confirm the channel for each rule."
+    ]
+  },
+  {
+    "id": "forest-stumps",
+    "day": "2026-12-19",
+    "kind": "new",
+    "th": [
+      "ชวนเพื่อนมาเล่นตอไม้กลางป่า",
+      "เล่นได้ 3–6 คน เติมบอทได้ถ้าเพื่อนยังไม่ครบ แต่ละรอบให้แอบเลือกว่าจะหยิบผลไม้จากตอไม้ ขโมยจากตะกร้าเพื่อน หรือเก็บของเข้าโพรง แล้วลุ้นผลพร้อมกัน"
+    ],
+    "en": [
+      "Gather around the forest stumps",
+      "Play with 3–6 players and fill empty seats with bots. Secretly choose a stump, raid a friend’s basket or stash your haul in your burrow. Everyone’s choices play out together."
+    ]
+  },
+  {
+    "id": "daily-slack-reports",
+    "day": "2026-12-18",
+    "kind": "fixed",
+    "th": [
+      "สรุป Daily ส่งเข้า Slack ได้อีกครั้ง",
+      "ห้องที่เชื่อม Slack ไว้จะส่งสรุปเมื่อจบ Daily ดูสถานะการส่งได้จากประวัติรอบนั้น หากยังยืนยันไม่ได้ ลองตรวจในช่องของทีมก่อนส่งซ้ำ"
+    ],
+    "en": [
+      "Daily summaries reach Slack again",
+      "Rooms linked to Slack send a summary when the standup ends. Check the delivery status in the round history and look in your team’s channel before resending."
+    ]
+  },
+  {
+    "id": "meeting-transcript-history",
+    "day": "2026-12-18",
+    "kind": "improved",
+    "th": [
+      "ย้อนอ่านบทถอดเสียงแยกตามรอบประชุม",
+      "เปิดประวัติ Daily แล้วเลือกรอบที่อยากทบทวน คนในห้องอ่านบทถอดเสียงย้อนหลังได้ 90 วัน รวมถึงคนที่เข้าห้องทีหลัง"
+    ],
+    "en": [
+      "Revisit the transcript for a single standup",
+      "Open the standup history and choose a round to review. Everyone in the room, including late arrivals, can read transcripts from the past 90 days."
+    ]
+  },
+  {
+    "id": "meeting-mute-after-calls",
+    "day": "2026-12-18",
+    "kind": "fixed",
+    "th": ["วางสายแล้วไมค์กลับสู่สถานะเดิม", "ถ้าปิดไมค์ในห้องประชุมไว้ก่อนรับสาย เมื่อวางสายแล้วไมค์ในห้องจะยังปิดอยู่"],
+    "en": [
+      "Your meeting stays muted after a call",
+      "If you mute your microphone in a meeting before taking a call, it stays muted when you hang up."
+    ]
+  },
+  {
+    "id": "house-picker",
+    "day": "2026-12-18",
+    "kind": "improved",
+    "th": [
+      "เลือกบ้านง่ายขึ้นหลังเข้าสู่ระบบ",
+      "เห็นรายชื่อบ้านทันทีหลังเข้าสู่ระบบ เลือกบ้านที่อยากเข้าได้ทั้งบนมือถือและคอมพิวเตอร์ พร้อมหน้าจอที่เข้ากับธีมกลางวันและกลางคืน"
+    ],
+    "en": [
+      "Choose a house as soon as you sign in",
+      "Choose a house from the list shown after sign-in. The layout adapts to phones and larger screens in both day and night themes."
+    ]
+  },
+  {
+    "id": "meeting-speech",
+    "day": "2026-12-18",
+    "kind": "new",
+    "th": [
+      "เปลี่ยนเสียงประชุมเป็นร่างงานภาษาไทย",
+      "ในห้องที่เปิดถอดเสียง AI จะถอดคำพูดจากไมค์ที่เปิดอยู่ เลือกข้อความมาร่างงาน ตรวจคำแล้วแก้ไขก่อนบันทึกได้"
+    ],
+    "en": [
+      "Turn spoken Thai into a task draft",
+      "In rooms with transcription enabled, AI transcribes speech from active microphones. Use a passage to draft a task, then review and edit it before saving."
+    ]
+  },
+  {
+    "id": "house-tour",
+    "day": "2026-12-18",
+    "kind": "new",
+    "th": ["พาชมบ้านก่อนเข้าเล่น", "หน้าแรกพาไปรู้จักบ้านพิกเซลและกิจกรรมที่ทำกับเพื่อนได้ ลองดูตัวอย่างการเปลี่ยนคำพูดเป็นงานก่อนเข้าห้องประชุม"],
+    "en": [
+      "Take a look around before joining",
+      "The home page introduces the pixel house and things you can do together. See how a spoken update becomes an editable task before you join a meeting."
+    ]
+  },
+  {
+    "id": "camera-window",
+    "day": "2026-12-18",
+    "kind": "improved",
+    "th": [
+      "รวมกล้องที่เปิดอยู่ไว้ในหน้าต่างเดียว",
+      "ดูภาพตัวเองและเพื่อนใกล้ ๆ ที่เปิดกล้องได้ในหน้าต่างลอย ภาพกล้องไม่บังตัวละครบนแผนที่ และยังเช็กภาพตัวเองได้ตอนอยู่คนเดียว"
+    ],
+    "en": [
+      "See active cameras in one floating window",
+      "See yourself and nearby friends with cameras on without covering their avatars on the map. You can also check your own video when you’re alone."
+    ]
+  },
+  {
+    "id": "daily-work",
+    "day": "2026-12-18",
+    "kind": "new",
+    "th": [
+      "ตามงานตั้งแต่แผนเช้าถึงสรุปเย็น",
+      "เปิดห้องประชุมแล้วเลือกสแตนด์อัป → ติดตามงาน เพิ่มแผนเช้า แจ้งสิ่งที่ติดขัด ขอคนช่วย และบันทึกผลตอนเย็นได้ในที่เดียว"
+    ],
+    "en": [
+      "Track work from morning plans to evening updates",
+      "Open the work tracker in a meeting’s standup tab to plan your day, flag blockers, ask for help and record the outcome in the evening."
+    ]
+  },
+  {
+    "id": "whiteboard-shortcuts",
+    "day": "2026-12-18",
+    "kind": "improved",
+    "th": [
+      "เปิดบอร์ดบ้านจากกระดานในห้อง",
+      "แตะไวท์บอร์ดหรือกระดานติดผนังที่วางไว้ในห้องเพื่อเปิดบอร์ดเดียวกันของบ้าน เพื่อนที่อยู่คนละห้องก็เขียนต่อกันได้"
+    ],
+    "en": [
+      "Open the house board from any whiteboard",
+      "Tap a whiteboard or wall board in any room to open the shared house board. Friends in different rooms can pick up where you left off."
+    ]
+  },
+  {
+    "id": "foldable-sidebar",
+    "day": "2026-12-18",
+    "kind": "improved",
+    "th": [
+      "พับแถบด้านข้างให้เห็นแผนที่มากขึ้น",
+      "ย่อแผงด้านข้างให้เหลือเฉพาะไอคอนเมื่อต้องการพื้นที่เดินดูบ้าน แล้วเปิดแผงกลับมาได้เมื่อต้องการใช้งาน"
+    ],
+    "en": [
+      "Fold the sidebar away for a wider map",
+      "Collapse the side panel to a strip of icons when you want more space to explore. Open it again when you need the full panel."
+    ]
+  },
+  {
+    "id": "desk-notes",
+    "day": "2026-12-18",
+    "kind": "new",
+    "th": ["ฝากโน้ตไว้บนโต๊ะของเพื่อน", "เลือกโต๊ะที่มีเจ้าของแล้วเขียนโน้ตให้ทุกคนในบ้านเห็น หรือจดเตือนตัวเองแบบส่วนตัวที่มีแค่คุณอ่านได้"],
+    "en": [
+      "Leave a note on a friend’s desk",
+      "Choose a claimed desk and leave a note everyone in the house can read, or write a private reminder only you can see."
+    ]
+  },
+  {
+    "id": "shared-activities",
+    "day": "2026-12-17",
+    "kind": "new",
+    "th": [
+      "นัดเพื่อนและจับเวลาโฟกัสด้วยกัน",
+      "เปิดเมนูกิจกรรมเพื่อโหวตเวลาว่างแล้วสร้างนัดจากช่วงที่เพื่อนสะดวก เมื่อพร้อมทำงานให้เริ่มจับเวลาทำงานและพักพร้อมกัน"
+    ],
+    "en": [
+      "Plan a get-together or focus together",
+      "Open Activities to vote on a time and turn a popular slot into a gathering. When it’s time to work, start a shared focus session and take breaks together."
+    ]
+  },
+  {
+    "id": "house-floors",
+    "day": "2026-12-17",
+    "kind": "new",
+    "th": ["ขึ้นลิฟต์ไปสำรวจมุมใหม่ในบ้าน", "แวะขึ้นชั้นสอง ไปนั่งเล่นบนดาดฟ้า หรือเดินดูสวนหลังบ้าน เลือกมุมที่ชอบแล้วชวนเพื่อนมาเจอกัน"],
+    "en": [
+      "Explore new corners of the house",
+      "Take the lift upstairs, visit the rooftop or head to the back garden. Pick a favourite spot and invite friends to meet you there."
+    ]
+  },
+  {
+    "id": "desk-nameplates",
+    "day": "2026-12-17",
+    "kind": "improved",
+    "th": ["รู้ว่าโต๊ะไหนเป็นของใคร", "โต๊ะที่มีเจ้าของแล้วมีป้ายชื่อไม้ติดที่ขอบโต๊ะ มองหาที่นั่งของเพื่อนได้จากแผนที่"],
+    "en": [
+      "Find your friends’ desks by name",
+      "A wooden nameplate on the edge of each claimed desk helps you find where your friends sit on the map."
+    ]
+  },
+  {
+    "id": "office-view",
+    "day": "2026-12-17",
+    "kind": "new",
+    "th": ["ลองเดินชมออฟฟิศแบบสามมิติ", "สลับมุมมองเป็นออฟฟิศสามมิติแล้วคลิกพื้นเพื่อเดินไปหาเพื่อน หรือใช้ปุ่ม W A S D เพื่อควบคุมทิศทาง"],
+    "en": [
+      "Walk through the office in 3D",
+      "Switch to the 3D office view and click the floor to walk over to a friend. You can also move with the W, A, S and D keys."
+    ]
+  },
+  {
+    "id": "spy-last-guess",
+    "day": "2026-12-17",
+    "kind": "improved",
+    "th": ["สายลับยังมีโอกาสพลิกเกม", "ถ้าเพื่อนโหวตจับสายลับได้ สายลับยังมีโอกาสทายสถานที่ก่อนเฉลย ทายถูกก็ชนะได้แม้ถูกจับแล้ว"],
+    "en": [
+      "One last guess for the spy",
+      "If the group catches the spy in a vote, the spy gets a chance to guess the location before it’s revealed. A correct guess still wins the round."
+    ]
+  },
+  {
+    "id": "room-playlists",
+    "day": "2026-12-17",
+    "kind": "improved",
+    "th": [
+      "เพิ่มเพลงจากเพลย์ลิสต์เข้าคิวพร้อมกัน",
+      "วางลิงก์เพลย์ลิสต์ YouTube ในเครื่องเล่นเพลงเพื่อเพิ่มเพลงเข้าคิว เวลาบันทึกลุคใหม่ของตัวละคร เพลงที่กำลังฟังก็เล่นต่อได้"
+    ],
+    "en": [
+      "Queue music from a playlist",
+      "Paste a YouTube playlist link into the music player to add songs to the queue. The current track keeps playing when you save a new look for your avatar."
+    ]
+  },
+  {
+    "id": "playing-status",
+    "day": "2026-12-17",
+    "kind": "fixed",
+    "th": ["ปิดโต๊ะแล้วป้ายกำลังเล่นหายทันที", "เมื่อปิดหน้าต่างเกม ป้ายกำลังเล่นจะหายไปแม้ตัวละครยังนั่งอยู่ที่โต๊ะ เพื่อนจึงเห็นสถานะล่าสุดของคุณ"],
+    "en": [
+      "Your playing status clears when you close a game",
+      "Close the game window and the playing label disappears, even if your avatar is still seated at the table."
+    ]
+  },
+  {
+    "id": "service-quality-history",
+    "day": "2026-12-16",
+    "kind": "improved",
+    "th": [
+      "ดูแนวโน้มคุณภาพการใช้งานย้อนหลัง",
+      "ผู้ดูแลระบบเลือกดูกราฟย้อนหลังของคุณภาพบริการ กิจกรรม และเกมได้ ช่วยให้เห็นว่าปัญหาเริ่มเมื่อไรและสถานการณ์ดีขึ้นหรือยัง"
+    ],
+    "en": [
+      "Review service quality over time",
+      "Site operators can view historical charts for service quality, activities and games to see when a problem started and whether it’s improving."
+    ]
+  },
+  {
+    "id": "checkers-challenge",
+    "day": "2026-12-15",
+    "kind": "new",
+    "th": [
+      "หมากฮอสมีบอทให้ท้าทายอีกสองระดับ",
+      "เลือกคู่ซ้อมได้ที่โต๊ะหมากฮอส ลองฝีมือกับบอทระดับใจถึง หรือขยับไปเจอระดับเซียนที่คิดล่วงหน้าหลายตา"
+    ],
+    "en": [
+      "Try two tougher Thai checkers opponents",
+      "Choose one of two new bot levels at the Thai checkers table. Start with a bolder opponent or try the expert that plans several moves ahead."
+    ]
+  },
+  {
+    "id": "lighter-mobile-play",
+    "day": "2026-12-14",
+    "kind": "improved",
+    "th": [
+      "เปิดบ้านบนมือถือได้ไวขึ้น",
+      "โต๊ะเกม เครื่องเล่นเพลง และเครื่องมือตกแต่งจะโหลดเมื่อเปิดใช้ คุณจึงเริ่มเดินดูบ้านได้โดยไม่ต้องรอให้ทุกอย่างโหลดครบ"
+    ],
+    "en": [
+      "A lighter start on mobile",
+      "Game tables, the music player and decorating tools now load when you open them, so you can explore the house without waiting for everything to load."
+    ]
+  },
+  {
+    "id": "house-journal",
+    "day": "2026-12-14",
+    "kind": "new",
+    "th": [
+      "เก็บความทรงจำไว้ในสมุดประจำบ้าน",
+      "ดูความคืบหน้าของตัวเองแบบส่วนตัว ส่งคำขอบคุณให้เพื่อน และเลือกเข็มกลัดที่ได้มาแสดงข้างชื่อได้หนึ่งอัน"
+    ],
+    "en": [
+      "Keep a private house journal",
+      "Follow your own progress privately, send a friend a thank-you and choose one of your earned badges to display beside your name."
+    ]
+  }
+]

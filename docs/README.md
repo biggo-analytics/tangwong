@@ -9,6 +9,15 @@
 - [ติดตั้งเว็บแอปบน Mac และ iPhone และทดสอบต้นแบบใน Xcode](../apps/apple/README.md) (ไทย)
 - **ภาพรวมของตั้งวง (Overview)**: [English](../README.md) · [ไทย](../README.th.md) ตั้งวงคืออะไร มีฟีเจอร์อะไร และเริ่มใช้งานอย่างไร
 - **คู่มือสแตนด์อัปและติดตามงาน (Standup and work tracking guide)** [ไทย](design/office-brief.md) · [English](design/office-brief.en.md) ถอดเสียง สรุปงาน ขอคนช่วย และส่งต่องาน · [ต้นแบบแยกที่ใช้ข้อมูลสมมติ](../apps/web/office-brief-pilot.html)
+- **แพ็กเกจและการใช้งาน (Plans and usage)** [ไทย](subscriptions.md) · [English](subscriptions.en.md)
+- **มีอะไรใหม่ (What’s new)** [ไทย](updates.md) · [English](updates.en.md)
+- **พื้นที่ทีมและผู้ดูแลห้อง (Team workspace and room administration)** [ไทย](team-hub.md) · [English](team-hub.en.md)
+- **เครื่องมือองค์กรและตรวจรุ่น (Team modules and releases)** [ไทย](team-modules.md) · [English](team-modules.en.md)
+- **เชื่อม Trello, GitHub, Slack และ LINE (Team integrations)** [ไทย](team-integrations.md) · [English](team-integrations.en.md)
+- **ภาพรวมผู้บริหาร (Executive dashboard)** [ไทย](team-executive.md) · [English](team-executive.en.md)
+- **กฎอัตโนมัติ (Workflow automation)** [ไทย](team-automation.md) · [English](team-automation.en.md)
+- **ภาระงาน เวลา และต้นทุน (Workload and costs)** [ไทย](team-resources.md) · [English](team-resources.en.md)
+- **ผู้ช่วยโครงการและการค้นหา (Local AI)** [ไทย](team-intelligence.md) · [English](team-intelligence.en.md)
 - **นโยบายความเป็นส่วนตัว (Privacy notice)**: หน้า `/privacy` ในแอป (โค้ดอยู่ที่ `apps/web/src/ui/Privacy.tsx`) ข้อมูลที่เก็บ ระยะเวลาเก็บ และวิธีลบข้อมูลของตัวเอง
 - **การขอความช่วยเหลือ (Support)**: [`SUPPORT.md`](../SUPPORT.md) (ไทยและอังกฤษในไฟล์เดียว) ช่องทางถามคำถามและแจ้งปัญหา
 - **กติกาเกมที่ใช้ในตั้งวง (Game rules)**: [ป๊อกเด้ง](design/games/pokdeng.md), [ดัมมี่](design/games/dummy.md) และ [หมากรุกไทย](design/games/makruk.md) (ไทย) กติกาที่ค้นคว้าและเลือกใช้ พร้อมแหล่งอ้างอิง

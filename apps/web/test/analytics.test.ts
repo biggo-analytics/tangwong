@@ -112,6 +112,11 @@ it('keeps the referrer to another site only, as its origin', () => {
   vi.spyOn(document, 'referrer', 'get').mockReturnValue(`${location.origin}/h/abcd123456`);
   startAnalytics({ id: 'G-TEST1234' }, () => {});
   expect(calls()[1]?.[1]).toMatchObject({ page_referrer: '' });
+  expect(pageOf({ name: 'pricing' })).toEqual({
+    page_location: `${location.origin}/pricing`,
+    page_title: 'แพ็กเกจและราคา',
+  });
+  expect(pageOf({ name: 'updates' })).toEqual({ page_location: `${location.origin}/updates`, page_title: 'มีอะไรใหม่' });
   expect(pageOf({ name: 'privacy' }).page_title).toBe('นโยบายความเป็นส่วนตัว');
 });
 

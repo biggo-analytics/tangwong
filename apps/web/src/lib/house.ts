@@ -418,6 +418,7 @@ export class HouseSession {
         body: local ? JSON.stringify({ text: payload }) : payload,
       });
       if (response.ok) return;
+      if (response.status === 409 && !local) throw new Error('speech_quota');
       if (attempt >= 2 || ![429, 503].includes(response.status)) throw new Error('speech_failed');
       await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
     }
@@ -640,6 +641,7 @@ export class HouseSession {
 
   private readonly asks = new Map<number, (m: unknown) => void>();
   /** A closed daily work panel pays no fetch or state cost for invalidations. */
+  readonly teamChanges = signal<{ zone: string; revision?: number } | null>(null);
   readonly workChanges = new Set<(id?: string) => void>();
   private askId = 0;
   /** Ask the server something that has a numbered answer. */
@@ -1147,6 +1149,9 @@ export class HouseSession {
         return;
       case 'hist':
         return this.gotHist(m);
+      case 'team.changed':
+        this.teamChanges.value = { zone: m.zone, revision: m.revision };
+        return;
       case 'work.changed':
         for (const listener of this.workChanges) listener(m.id);
         return;

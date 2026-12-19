@@ -1,0 +1,158 @@
+/** Keep reviewed, public copy in source control. Stamp new entries only in the build that ships. */
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { setTimeout as wait } from 'node:timers/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const root = new URL('../', import.meta.url);
+const source = 'apps/web/public/updates.json';
+const feed = new URL('apps/web/dist/updates.json', root);
+const build = new URL('apps/web/dist/build.json', root);
+const production = 'https://tangwong.biggo-analytics-tech.workers.dev';
+const digest = (text) => createHash('sha256').update(text).digest('hex');
+const dateOk = (s) =>
+  typeof s === 'string' &&
+  /^\d{4}-\d{2}-\d{2}$/.test(s) &&
+  Number.isFinite(Date.parse(s)) &&
+  new Date(s).toISOString().slice(0, 10) === s;
+const textOk = (text, max) =>
+  typeof text === 'string' &&
+  text.length > 0 &&
+  text.length <= max &&
+  text.trim() === text &&
+  !/[<>\p{Cc}]|https?:\/\//iu.test(text);
+
+export function validate(notes) {
+  assert.ok(Array.isArray(notes) && notes.length, 'Expected a public list of updates');
+  const ids = new Set();
+  for (const n of notes) {
+    assert.deepEqual(Object.keys(n).sort(), ['day', 'en', 'id', 'kind', 'th'], 'Only public fields are allowed');
+    assert.ok(
+      typeof n.id === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(n.id) && n.id.length <= 80 && !ids.has(n.id),
+      'Expected unique, stable update IDs',
+    );
+    ids.add(n.id);
+    assert.ok(n.day === null || dateOk(n.day), `Invalid day for ${n.id}`);
+    assert.ok(['new', 'improved', 'fixed'].includes(n.kind), `Invalid kind for ${n.id}`);
+    for (const locale of ['th', 'en']) {
+      const pair = n[locale];
+      assert.ok(
+        Array.isArray(pair) && pair.length === 2 && textOk(pair[0], 80) && textOk(pair[1], 300),
+        `Use a short plain title and description for ${n.id} (${locale})`,
+      );
+      assert.ok(
+        pair.every((s) => (locale === 'th' ? /[ก-ฮ]/.test(s) : /[a-z]/i.test(s))),
+        `Missing translation for ${n.id} (${locale})`,
+      );
+    }
+  }
+  return notes;
+}
+
+export function checkChange(notes, base, feature) {
+  validate(notes);
+  const ids = new Map(notes.map((n) => [n.id, n.day]));
+  const existing = new Set();
+  for (const prev of base) {
+    existing.add(prev.id);
+    assert.equal(ids.get(prev.id), prev.day, `Keep the original id and day for ${prev.id}`);
+  }
+  const added = notes.filter((n) => !existing.has(n.id));
+  if (base.length)
+    assert.ok(
+      added.every((n) => n.day === null),
+      'New updates must use day: null',
+    );
+  if (feature)
+    assert.ok(
+      added.some((n) => n.day === null),
+      'Feature PRs must add a public note to apps/web/public/updates.json (see docs/updates.md)',
+    );
+}
+
+/** Preserve the first public day across a second deploy, a retry and unrelated changes. Never reuse network copy. */
+export function materialize(notes, previous, now, preview = false) {
+  validate(notes);
+  const days = new Map();
+  for (const n of previous) {
+    assert.ok(dateOk(n.day) && !days.has(n.id), 'Invalid production dates');
+    days.set(n.id, n.day);
+  }
+  const today = new Date(now + 7 * 3600000).toISOString().slice(0, 10);
+  const result = notes.map((n) => ({ ...n, day: days.get(n.id) ?? n.day ?? (preview ? null : today) }));
+  return result.sort((a, b) => (b.day ?? '9999-99-99').localeCompare(a.day ?? '9999-99-99'));
+}
+
+async function readLive(path, request) {
+  const response = await request(production + path, {
+    redirect: 'error',
+    cache: 'no-store',
+    credentials: 'omit',
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) throw Error(`Unable to load ${path} (HTTP ${response.status})`);
+  return response.text();
+}
+
+export async function published(request = fetch) {
+  // A pre-feed version of TangWong has a build number but no updates digest.
+  const marker = JSON.parse(await readLive('/build.json', request));
+  assert.ok(Number.isSafeInteger(marker.build), 'Invalid live build');
+  if (!Object.hasOwn(marker, 'updates')) return [];
+  const content = await readLive('/updates.json', request);
+  assert.equal(digest(content), marker.updates, 'Updates came from a different build');
+  const notes = JSON.parse(content);
+  assert.ok(Array.isArray(notes) && notes.length, 'Live feed is missing');
+  return notes;
+}
+
+// The two files can briefly come from different releases during propagation.
+async function readHistory() {
+  for (const delay of [1000, 3000]) {
+    try {
+      return await published();
+    } catch {
+      await wait(delay);
+    }
+  }
+  return published();
+}
+
+function baseNotes(sha) {
+  if (!sha) return [];
+  assert.match(sha, /^[a-f0-9]{40}$/);
+  const git = (...args) => execFileSync('git', args, { cwd: fileURLToPath(root), encoding: 'utf8' });
+  if (!git('ls-tree', '--name-only', sha, '--', source).trim()) return [];
+  return JSON.parse(git('show', `${sha}:${source}`));
+}
+
+async function main(command) {
+  const notes = JSON.parse(readFileSync(new URL(source, root), 'utf8'));
+  if (command === 'check') {
+    const ref = process.env.GITHUB_HEAD_REF ?? '';
+    if (ref) assert.ok(process.env.UPDATES_BASE, 'Missing PR base commit');
+    checkChange(notes, baseNotes(process.env.UPDATES_BASE), ref.startsWith('feat/'));
+    return;
+  }
+  if (command === 'verify') {
+    const actual = await readHistory();
+    assert.ok(actual.length && actual.every((item) => dateOk(item.day)), 'Unpublished updates on Production');
+    assert.ok(
+      JSON.stringify(actual) === JSON.stringify(JSON.parse(readFileSync(feed, 'utf8'))),
+      'Production updates differ from the release',
+    );
+    return;
+  }
+  assert.ok(command === 'publish' || command === 'preview', 'Expected check, preview, publish or verify');
+  const previous = await readHistory();
+  const output = materialize(notes, previous, Date.now(), command === 'preview');
+  const content = JSON.stringify(output);
+  const marker = JSON.parse(readFileSync(build, 'utf8'));
+  writeFileSync(feed, content);
+  writeFileSync(build, JSON.stringify({ ...marker, updates: digest(content) }));
+  console.log(`${output.length} public updates prepared for ${command}`);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main(process.argv[2]);

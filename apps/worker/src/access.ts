@@ -21,7 +21,7 @@ export async function member(c: Context<App>, options?: HouseAccess) {
   const id = houseId(c);
   const r = await space(c, id).access(s.uid, options);
   if (!r.ok) throw fail(r.code === 'no_house' ? 404 : 403, r.code);
-  return { s, id, role: r.role, rooms: r.rooms, staff: r.staff };
+  return { s, id, role: r.role, rooms: r.rooms, staff: r.staff, quota: r.quota };
 }
 
 /** What only the owner does and no permission covers (the LINE group link). */

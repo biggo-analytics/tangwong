@@ -15,13 +15,21 @@ function pack(rows) {
   );
 }
 
-function unpack(columns) {
+// In uniform palettes only the style and colour vary. Rebuild the two derived strings instead
+// of transferring hundreds of copies. Fall back to the full columns if any row differs.
+function palette({ g, c }, prefix, label) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return { id: `${prefix}_${pad(g)}_${pad(c)}`, label: `${label} ${g} · สี ${c}` };
+}
+
+function unpack(columns, names) {
   let rows;
   for (const [key, column] of Object.entries(columns)) {
     const values = typeof column === 'string' ? column.split('|') : column;
     rows ??= Array.from({ length: values.length }, () => ({}));
     for (let i = 0; i < rows.length; i++) if (values[i] !== null) rows[i][key] = values[i];
   }
+  if (names) for (const row of rows) Object.assign(row, palette(row, ...names));
   return rows;
 }
 
@@ -44,10 +52,24 @@ export function catalogModule(catalog, emitItems) {
       const url = emitItems(JSON.stringify(pack(value)));
       return `items:[],async loadItems(){this.items=unpack(await (await fetch(${url})).json())}`;
     }
+    const names = key === 'outfit' ? ['Outfit', 'ชุด'] : key === 'hair' ? ['Hairstyle', 'ทรง'] : null;
+    if (
+      table &&
+      names &&
+      value.every((row) => {
+        const { id, label } = palette(row, ...names);
+        return row.id === id && row.label === label;
+      })
+    ) {
+      const columns = pack(value);
+      delete columns.id;
+      delete columns.label;
+      return `${JSON.stringify(key)}:unpack(${JSON.stringify(columns)},${JSON.stringify(names)})`;
+    }
     const data = table ? `unpack(${JSON.stringify(pack(value))})` : JSON.stringify(value);
     return `${JSON.stringify(key)}:${data}`;
   });
-  return `const unpack=${unpack.toString()};export default {${fields.join(',')}}`;
+  return `const palette=${palette.toString()};const unpack=${unpack.toString()};export default {${fields.join(',')}}`;
 }
 
 /** Keep source JSON, imports, types, search and catalog order identical in development and production. */

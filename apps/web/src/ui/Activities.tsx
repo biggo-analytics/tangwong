@@ -5,6 +5,7 @@ import { lazyOf } from '../lib/lazy';
 import { FLOOR_NAMES } from '../world/levels';
 import { Modal } from './common';
 import { OfficeActivities } from './OfficeActivities';
+import { TeamDialog } from './team/OpenTeam';
 import '../styles/activities.css';
 
 const LifeActivities = lazyOf(() => import('./LifeActivities').then((m) => m.LifeActivities));
@@ -25,6 +26,7 @@ const groups = [
   ],
   [
     'ออฟฟิศ',
+    ['team', 'พื้นที่ทีม'],
     ['dashboard', 'งานของฉัน'],
     ['cowork', 'ทำงานด้วยกัน'],
     ['help', 'ขอความช่วยเหลือ'],
@@ -111,6 +113,23 @@ function MyRoom({ house, furnish }: Props) {
 
 export function Activities(props: Props) {
   const { tab, close, openTab, house, travel, zone } = props;
+  if (tab === 'team')
+    return (
+      <TeamDialog
+        house={house}
+        members={props.members}
+        zone={zone}
+        close={close}
+        talk={(sid) => {
+          close();
+          props.talk(sid);
+        }}
+        enter={(id) => {
+          close();
+          props.enter(id);
+        }}
+      />
+    );
   const category = groups.findIndex(([, ...items]) => items.some(([id]) => id === tab));
   return (
     <Modal open onClose={close} title="กิจกรรมในบ้าน" icon="house">

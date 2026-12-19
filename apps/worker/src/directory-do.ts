@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { MonitorChange } from '@tangwong/protocol';
+import { INTRO_HOUSES } from '@tangwong/protocol/plans';
 import {
   addCounters,
   analytics,
@@ -69,6 +70,19 @@ export class DirectoryDO extends DurableObject<Env> {
     this.sql.exec('CREATE INDEX IF NOT EXISTS reports_age ON reports(created)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS report_erasure(sender TEXT PRIMARY KEY, expires INTEGER NOT NULL)');
     this.sql.exec('CREATE INDEX IF NOT EXISTS erasure_age ON report_erasure(expires)');
+  }
+
+  /** Only new, enrolled houses participate. Retain a bounded count, never a customer list. */
+  async takeIntroSlot(): Promise<boolean> {
+    this.sql.exec('CREATE TABLE IF NOT EXISTS plan_intro (id INTEGER PRIMARY KEY, n INTEGER NOT NULL)');
+    return (
+      this.sql
+        .exec(
+          'INSERT INTO plan_intro(id,n) VALUES(1,1) ON CONFLICT(id) DO UPDATE SET n=n+1 WHERE n<? RETURNING n',
+          INTRO_HOUSES,
+        )
+        .toArray().length === 1
+    );
   }
 
   async enabled(feature: Feature): Promise<boolean> {

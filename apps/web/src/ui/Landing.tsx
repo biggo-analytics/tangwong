@@ -5,6 +5,7 @@ import { Icon } from './common';
 import { DisplayOptions, LanguagePicker } from './DisplayOptions';
 import { PrivacyLink } from './Privacy';
 import { ProfileForm } from './Profile';
+import { PublicLinks } from './PublicLinks';
 import { SignInButtons, useSignInAvailable } from './SignIn';
 import '../styles/landing.css';
 
@@ -172,6 +173,7 @@ function Welcome() {
             <a href="#features">{t('ฟีเจอร์', 'Features')}</a>
             <a href="#steps">{t('วิธีเริ่มต้น', 'How to start')}</a>
             <a href="#faq">{t('คำถามที่พบบ่อย', 'FAQ')}</a>
+            <PublicLinks />
           </nav>
           <div class="welcome-tools">
             <div class="welcome-language">

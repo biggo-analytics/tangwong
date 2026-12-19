@@ -7,6 +7,7 @@ import { directory } from '../src/house-wipe';
 import app from '../src/index';
 import { addCounters, WINDOW } from '../src/metrics';
 import type { SpaceDO } from '../src/space-do';
+import { enrollHouse } from '../src/subscriptions';
 import { api, connect, json, LOOK, newHouse, ORIGIN, signup } from './helpers';
 
 const path = '/api/monitor/overview';
@@ -488,4 +489,33 @@ it('lists what each person did by name across the houses used in the range, with
   });
   expect(JSON.stringify(result)).not.toContain(uid);
   expect(JSON.stringify(result)).not.toContain('บ้านเก่า');
+});
+
+it('limits plan reads to operators and requires the exact monitor origin for a decision', async () => {
+  const { cookie } = await signup('ทดสอบ');
+  const { id } = await newHouse(cookie);
+  const route = `/api/monitor/houses/${id}/subscription`;
+  const { request } = await fixture('operator');
+  expect((await request('', { sub: 'reader' }, 'GET', route)).status).toBe(403);
+  expect((await request('', {}, 'GET', route)).status).toBe(200);
+  const enroll = { action: 'enroll', revision: 0 };
+  expect((await request('', {}, 'POST', route, enroll)).status).toBe(403);
+  expect((await request('', { sub: 'reader' }, 'POST', route, enroll, ORIGIN)).status).toBe(403);
+  expect((await request('', {}, 'POST', route, enroll, ORIGIN)).status).toBe(400);
+  expect(await (await request('', {}, 'GET', route)).json()).toMatchObject({ managed: false, revision: 0 });
+  const managed = await newHouse(cookie);
+  const stub = env.SPACE.get(env.SPACE.idFromName(managed.id));
+  await runInDurableObject(stub, (_, state) => enrollHouse(state.storage.sql));
+  const managedRoute = `/api/monitor/houses/${managed.id}/subscription`;
+  const pending = await api(`/api/houses/${managed.id}/subscription`, {
+    cookie,
+    body: { action: 'request', revision: 1, offer: { plan: 'team', cycle: 'month', addons: [] } },
+  });
+  const order = (await pending.json()) as { pending: { id: string }; revision: number };
+  const decision = { action: 'decline', revision: order.revision, id: order.pending.id };
+  expect((await request('', {}, 'POST', managedRoute, decision)).status).toBe(403);
+  expect((await request('', { sub: 'reader' }, 'POST', managedRoute, decision, ORIGIN)).status).toBe(403);
+  expect((await request('', {}, 'POST', managedRoute, decision, ORIGIN)).status).toBe(200);
+  const detail = await request('', {}, 'GET', `/api/monitor/houses/${managed.id}`);
+  expect(await detail.json()).toMatchObject({ files: { quota: 100000000 } });
 });

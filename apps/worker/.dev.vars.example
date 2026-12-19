@@ -5,6 +5,8 @@ SESSION_SECRET=replace-with-at-least-32-random-characters
 ALLOWED_ORIGINS=http://localhost:5173
 # Optional JSON secret for one standup room. See docs/design/office-brief.en.md. Use a test channel locally.
 # SLACK_STANDUP=
+# Optional room integrations, see docs/team-integrations.en.md
+# TEAM_INTEGRATIONS=
 # Optional: Cloudflare Realtime TURN for strict networks
 # TURN_KEY_ID=
 # TURN_KEY_API_TOKEN=
@@ -41,3 +43,6 @@ ALLOWED_ORIGINS=http://localhost:5173
 # VAPID_PRIVATE_KEY=
 # Optional: Google Analytics 4 Measurement ID (G-...; ADR 0029). Unset = no analytics script
 # GA_MEASUREMENT_ID=
+
+# Optional pilot for newly created houses only, off by default.
+# PLAN_ENROLLMENT=new

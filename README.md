@@ -671,6 +671,7 @@ Status on 2026-12-10. Details are in [`docs/plan/ROADMAP.md`](docs/plan/ROADMAP.
 - [x] Optional Google and LINE sign-in, LINE group reminders
 - [x] Table settings and game modules on one shared table host
 - [x] Meeting room with daily standup, agenda and action items, and a lock
+- [x] [Team workspaces](docs/team-hub.en.md) with separate room roles, 28 optional tools, and [Trello, GitHub, Slack and LINE](docs/team-integrations.en.md)
 - [x] Building the house: land, rooms, corridors, ready-made rooms, room owners, desks and decor
 - [x] More games: Thai checkers, chess, Thai chess and find the spy
 - [x] Chat in the style of Slack, shared house music from YouTube, a pop-out call window

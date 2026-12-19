@@ -14,6 +14,8 @@ export type App = { Bindings: Env; Variables: { receivedAt: number; session: Ses
 export const fail = (status: 400 | 401 | 403 | 404 | 409 | 429 | 500 | 503, code: string) =>
   new HTTPException(status, { message: code });
 
+export const TEAM_SHORTCUT = '/api/team/slack/shortcut';
+const teamHook = (path: string) => path.startsWith('/api/team/hooks/') || path === TEAM_SHORTCUT;
 export const LINE_HOOK = '/api/line/webhook';
 const UPLOAD_PATH = /^\/api\/houses\/[a-z0-9]{10}\/files$/;
 const SPEECH_PATH = /^\/api\/houses\/[a-z0-9]{10}\/meeting-speech$/;
@@ -72,7 +74,12 @@ export async function grantRevoked(env: Env, uid: string, grant: Grant) {
 const publicPaths = new Set(['/api/health', '/api/about', '/api/auth/providers', LINE_HOOK]);
 
 async function authenticate(c: Context<App>) {
-  if (publicPaths.has(c.req.path) || c.req.path.startsWith('/api/admin/') || c.req.path.startsWith('/api/monitor/'))
+  if (
+    teamHook(c.req.path) ||
+    publicPaths.has(c.req.path) ||
+    c.req.path.startsWith('/api/admin/') ||
+    c.req.path.startsWith('/api/monitor/')
+  )
     return null;
   const credentials = await readSession(c.env.SESSION_SECRET, getCookie(c, SESSION_COOKIE));
   if (!credentials) return null;
@@ -144,7 +151,9 @@ export function installHttp(app: Hono<App>) {
       if (
         upload
           ? type !== 'application/octet-stream'
-          : type !== 'application/json' && !(speech && type === 'application/octet-stream')
+          : c.req.path === TEAM_SHORTCUT
+            ? type !== 'application/x-www-form-urlencoded'
+            : type !== 'application/json' && !(speech && type === 'application/octet-stream')
       )
         throw fail(400, upload ? 'binary_required' : 'json_required');
     }
@@ -163,7 +172,7 @@ export function installHttp(app: Hono<App>) {
         ? speechBody
         : upload
           ? fileBody
-          : c.req.path === LINE_HOOK
+          : c.req.path === LINE_HOOK || teamHook(c.req.path)
             ? hookBody
             : smallBody;
     return checkSize(c, next);

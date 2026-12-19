@@ -20,6 +20,7 @@ import type {
   TableSummary,
 } from '@tangwong/protocol';
 import { LOAN_MAX_OPEN, LOAN_MAX_PAIR, ProfileSchema } from '@tangwong/protocol';
+import type { SubscriptionRequest, SubscriptionView } from '@tangwong/protocol/plans';
 import { is } from 'valibot';
 import { startAnalytics } from './analytics';
 import { type KnownHouse, validHouse } from './house-summary';
@@ -37,6 +38,7 @@ const MESSAGES: Record<string, string> = {
   feature_paused: 'ผู้ดูแลปิดฟีเจอร์นี้ชั่วคราว กรุณาลองใหม่ภายหลัง',
   report_limit: 'ส่งรายงานครบจำนวนที่กำหนดแล้ว กรุณาลองใหม่ภายหลัง',
   no_session: 'ต้องตั้งชื่อก่อนเข้าบ้าน',
+  plan_members_full: 'สมาชิกบ้านครบตามแพ็กเกจแล้ว กรุณาติดต่อเจ้าของบ้าน',
   not_member: 'ยังไม่ได้เป็นสมาชิกบ้านนี้ ต้องมีลิงก์ชวนจากคนในบ้าน',
   bad_invite: 'ลิงก์ชวนนี้ใช้ไม่ได้หรือหมดอายุแล้ว ขอลิงก์ใหม่จากคนในบ้าน',
   banned: 'คุณถูกเชิญออกจากบ้านนี้แล้ว',
@@ -259,6 +261,13 @@ export const api = {
   /** Leave and erase my chat, notes, events, replies, files and league rows in this house. */
   forgetMe: (id: string) => req<{ ok: true; files: number }>('POST', `${h(id)}/forget-me`),
   renameHouse: (id: string, name: string) => req<{ house: HouseInfo }>('PATCH', `${h(id)}`, { name }),
+  subscription: (id: string, signal: AbortSignal, input?: SubscriptionRequest) =>
+    request<SubscriptionView>(`${h(id)}/subscription`, {
+      method: input ? 'POST' : 'GET',
+      headers: input ? { 'Content-Type': 'application/json' } : undefined,
+      body: input ? JSON.stringify(input) : undefined,
+      signal,
+    }).then(({ data }) => data),
   securityLog: (id: string, signal: AbortSignal) =>
     request<{ entries: AuditEntry[] }>(`${h(id)}/security-log`, { method: 'GET', signal }).then(
       ({ data }) => data.entries,
@@ -320,7 +329,7 @@ export const api = {
   musicSearch: (id: string, q: string) =>
     req<{ on: boolean; results: MusicVideo[] }>('GET', `${h(id)}/music/search?q=${encodeURIComponent(q)}`),
   upload: uploadFile,
-  files: (id: string) => req<{ files: SharedFile[]; used: number }>('GET', `${h(id)}/files`),
+  files: (id: string) => req<{ files: SharedFile[]; used: number; quota?: number }>('GET', `${h(id)}/files`),
   deleteFile: (id: string, fid: string) => req('POST', `${h(id)}/files/${fid}/delete`),
   // Use a fresh URL so older, week-long immutable caches cannot bypass the new permission check.
   fileUrl: (id: string, fid: string, download = false) => `${h(id)}/files/${fid}?v=2${download ? '&dl=1' : ''}`,

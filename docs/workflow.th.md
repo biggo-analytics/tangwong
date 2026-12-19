@@ -59,6 +59,8 @@ git switch -c feat/meeting-lock        # feat/ fix/ docs/ chore/ ตามด้
 
 กติกาพื้นฐาน: TypeScript แบบ strict ห้ามใช้ `any` · ทุก message มี Valibot schema จำกัดขนาด และจำกัดอัตรา · Durable Object ใช้ alarm ห้ามใช้ `setInterval` · ห้ามเชื่อ id ที่อยู่ใน message · ไม่มีเงินจริงและไม่มีเกมการพนัน · ห้าม commit ไฟล์ภาพ
 
+ทุกสาขา `feat/` ต้องเพิ่มคำอธิบายสั้น ๆ ภาษาไทยและอังกฤษใน [หน้ามีอะไรใหม่](updates.md) พร้อมฟีเจอร์ CI จะตรวจรายการเทียบกับสาขาหลักและใส่วันเผยแพร่ให้เมื่อเตรียม Production
+
 ## 5. ตรวจในเครื่อง
 
 ```bash
