@@ -19,11 +19,13 @@ const request = vi.fn<typeof fetch>();
 const info = { id: 'a/b', name: 'บ้าน', owner: 'owner', created: Date.UTC(2025, 3, 4) };
 const state = signal<HouseInfo>(info);
 const status = signal('open');
+const appointed = signal(false);
 const house = {
   id: info.id,
   house: state,
   status,
   role: signal('member'),
+  isCoOwner: () => appointed.value,
   serverNow: () => Date.UTC(2026, 11, 19),
 };
 const close = vi.fn();
@@ -32,6 +34,7 @@ beforeEach(() => {
   document.body.append(host);
   status.value = 'open';
   house.role.value = 'member';
+  appointed.value = false;
   vi.stubGlobal(
     'fetch',
     request.mockReset().mockImplementation(async () => Response.json({ ok: true })),
@@ -78,6 +81,24 @@ it('keeps the calendar interactive for members without publishing trials or crea
   await click('สมุดบ้าน');
   expect(host.querySelectorAll('li')).toHaveLength(0);
   expect(request).not.toHaveBeenCalled();
+});
+
+it('updates the calendar controls when the owner appoints and removes a co-owner', async () => {
+  mount();
+  act(() => {
+    appointed.value = true;
+  });
+  await click('เปิดตามปฏิทิน');
+  expect(request).toHaveBeenCalledWith(
+    '/api/houses/a%2Fb/festival',
+    expect.objectContaining({ method: 'PATCH', body: '{"mode":"auto"}' }),
+  );
+  await click('ปฏิทิน');
+  act(() => {
+    appointed.value = false;
+  });
+  expect(host.textContent).not.toContain('ใช้ธีมนี้ทั้งบ้าน');
+  expect(host.textContent).not.toContain('ปิดเทศกาลทั้งบ้าน');
 });
 
 it('saves the owner’s selection only on an explicit house action and can resume automatic dates or switch off', async () => {

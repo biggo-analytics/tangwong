@@ -56,7 +56,7 @@ import { LifeScene } from './LifeScene';
 import { MapCard } from './MapCard';
 import { MeetBoardPanel, MeetCard, MeetingHud, MeetingRoom, type MeetMode, type MeetTab } from './Meeting';
 import { MeetingCapture } from './MeetingCapture';
-import { InviteModal, MembersModal } from './Members';
+import { InviteModal, MembersModal, mayManageMember, roleName } from './Members';
 import { OfficeStatus } from './OfficeActivities';
 import { autoPip, closePip, PIP_SUPPORTED, pipOpen, togglePip } from './PipPopup';
 import { PoseRow } from './PoseMenu';
@@ -428,6 +428,13 @@ function HouseShell({ view }: { view: HouseView }) {
   };
   useEffect(() => {
     const url = new URL(location.href);
+    // This link only opens the member list. All appointments still require explicit owner confirmation.
+    if (url.searchParams.get('manage') === 'members') {
+      url.searchParams.delete('manage');
+      history.replaceState(history.state, '', url);
+      modal.value = 'members';
+      return;
+    }
     const result = url.searchParams.get('calendar');
     if (!result) return;
     url.searchParams.delete('calendar');
@@ -2318,7 +2325,13 @@ function HouseShell({ view }: { view: HouseView }) {
                             <Portrait pid={ensurePerson(m.uid, m.name, m.look)} />
                             <div class="pinfo">
                               <b>{m.name}</b>
-                              <span>{m.role === 'owner' ? 'เจ้าของบ้าน' : 'สมาชิก'}</span>
+                              <span>
+                                {house.house.value?.owner === m.uid
+                                  ? 'เจ้าของบ้าน'
+                                  : house.isCoOwner(m.uid)
+                                    ? 'เจ้าของร่วม'
+                                    : 'สมาชิก'}
+                              </span>
                             </div>
                           </li>
                         ))}
@@ -3444,8 +3457,9 @@ function PersonMenu(props: {
   const h = props.house;
   const id = h.id;
   const asOwner = props.role === 'owner';
-  const mayAssign = e.role !== 'owner' && (asOwner || h.can('assign'));
-  const mayKick = h.can('kick') && e.role !== 'owner' && (asOwner || !h.permsOf(e.uid).has('kick'));
+  const mayAct = e.role !== 'owner' && e.uid !== h.uid && (asOwner || mayManageMember(h, e.uid));
+  const mayAssign = mayAct && h.can('assign');
+  const mayKick = mayAct && h.can('kick');
   const owed = owedLine(id, props.house.uid, e.uid);
   return (
     <MapCard at={props.at} beside class="ppop px" role="dialog" aria-label={`เมนูของ ${e.name}`}>
@@ -3547,6 +3561,8 @@ function PersonMenu(props: {
 /** What a person is in this house, for a small tag: the owner, else the name of their first role ('' for an ordinary member). */
 function roleLabel(house: HouseSession, uid: string, ownerText: string): string {
   if (uid === house.house.value?.owner) return ownerText;
+  if (house.isCoOwner(uid)) return 'เจ้าของร่วม';
   const held = house.memberRoles.value[uid] ?? [];
-  return house.roleDefs.value.find((r) => held.includes(r.id))?.name ?? '';
+  const role = house.roleDefs.value.find((r) => held.includes(r.id));
+  return role ? roleName(role) : '';
 }

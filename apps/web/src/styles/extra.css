@@ -7108,8 +7108,12 @@ body.pen-page .dock {
   flex-direction: column;
 }
 @media (max-width: 640px) {
+  /* WebKit can retain the old grid offset when members or a confirmation load into a short sheet. */
   .modal-wrap.sheet {
-    place-items: end center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
     padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
   }
   .modal.sheet {

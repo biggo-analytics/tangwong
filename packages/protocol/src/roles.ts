@@ -76,6 +76,12 @@ const CONTROL = /\p{Cc}/u;
 export const HELPER_ROLE_ID = 'helper';
 export const DECORATOR_ROLE_ID = 'decorator';
 
+/** Reserved membership marker. Its hyphen excludes it from ordinary role assignment and role creation. */
+export const CO_OWNER_ROLE_ID = 'co-owner';
+export const CoOwnerSchema = v.strictObject({ on: v.boolean() });
+const DELEGABLE: readonly Perm[] = ['decor', 'build', 'tables', 'desk'];
+const CO_OWNER_PERMS: readonly Perm[] = [...DELEGABLE, 'kick', 'assign'];
+
 export interface RoleDef {
   id: string;
   name: string;
@@ -120,13 +126,17 @@ export const RoleIdSchema = v.pipe(v.string(), v.regex(ROLE_ID));
 
 /** Does this set of roles allow `perm`? The owner (who holds no roles) is checked by the caller: `owner` is always true. */
 export function permsOf(roles: readonly RoleDef[], ids: readonly string[]): Set<Perm> {
-  const out = new Set<Perm>();
-  for (const r of roles) if (ids.includes(r.id)) for (const p of r.perms) out.add(p);
+  const out = new Set<Perm>(ids.includes(CO_OWNER_ROLE_ID) ? CO_OWNER_PERMS : []);
+  for (const r of roles) if (r.id !== CO_OWNER_ROLE_ID && ids.includes(r.id)) for (const p of r.perms) out.add(p);
   return out;
 }
 
 /** May someone holding `own` hand out (or take away) a role with these permissions? Only when it is nothing beyond their own. */
 export const canGrant = (own: ReadonlySet<Perm>, role: Pick<RoleDef, 'perms'>) => role.perms.every((p) => own.has(p));
+
+// Limit delegation to routine tasks, even if a separate role grants access to private channels.
+export const canDelegateRole = (own: ReadonlySet<Perm>, role: Pick<RoleDef, 'perms'>, coOwner: boolean) =>
+  canGrant(own, role) && (!coOwner || role.perms.every((p) => DELEGABLE.includes(p)));
 
 /** A role id that is not taken (the two defaults keep their fixed ids). */
 export function newRoleId(taken: readonly string[], random: () => number = Math.random): string {

@@ -1,5 +1,6 @@
 import { GAMES, gameOfTable, isTableId } from '@tangwong/games';
 import {
+  CoOwnerSchema,
   HOUSE_THEMES,
   HouseNameSchema,
   type HouseView,
@@ -355,7 +356,7 @@ app.patch('/api/houses/:id', async (c) => {
 });
 
 app.patch('/api/houses/:id/theme', async (c) => {
-  const { s, id } = await ownerOnly(c);
+  const { s, id } = await member(c, { appearance: true });
   await limit(c, 'house');
   const { theme } = await body(c, v.strictObject({ theme: v.picklist(HOUSE_THEMES) }));
   const result = await space(c, id).setTheme(s.uid, theme);
@@ -364,7 +365,7 @@ app.patch('/api/houses/:id/theme', async (c) => {
 });
 
 app.patch('/api/houses/:id/festival', async (c) => {
-  const { s, id } = await ownerOnly(c);
+  const { s, id } = await member(c, { appearance: true });
   await limit(c, 'house');
   const { mode } = await body(c, v.strictObject({ mode: v.picklist(['off', 'auto', ...FESTIVAL_IDS] as const) }));
   const result = await space(c, id).setFestival(s.uid, mode);
@@ -501,6 +502,18 @@ function roleId(c: Context<App>): string {
   if (!ROLE_ID.test(rid)) throw fail(404, 'no_role');
   return rid;
 }
+
+/** Appointments are separate from assignable roles, even for someone with every permission. */
+app.post('/api/houses/:id/members/:uid/co-owner', async (c) => {
+  const { s, id } = await ownerOnly(c);
+  const target = c.req.param('uid');
+  if (!UID_RE.test(target)) throw fail(404, 'no_member');
+  await limit(c, 'house');
+  const { on } = await body(c, CoOwnerSchema);
+  const r = await space(c, id).setCoOwner(s.uid, target, on);
+  if (!r.ok) throw roleFail(r.code);
+  return c.json({ ok: true });
+});
 
 /** Give a role to a member or take it off: the owner, or a holder of `assign` for roles within their own permissions. */
 app.post('/api/houses/:id/members/:uid/roles', async (c) => {

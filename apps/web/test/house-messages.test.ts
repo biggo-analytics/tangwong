@@ -456,6 +456,24 @@ describe('HouseSession: furniture and desks', () => {
     expect(results).toEqual([[1]]);
   });
 
+  it('tracks co-ownership at join, on grant and on revocation without becoming the primary owner', () => {
+    const { h, ws } = open({
+      house: { id: 'abcdefghij', name: 'บ้าน', owner: 'other', created: 0 },
+      role: 'member',
+      memberRoles: { me: ['co-owner'] },
+    });
+    expect(h.isCoOwner()).toBe(true);
+    expect(h.role.value).toBe('member');
+    expect(h.can('build')).toBe(true);
+    expect(h.can('seeall')).toBe(false);
+    ws.receive({ v: 1, t: 'mroles', uid: 'me', roles: [] });
+    expect(h.isCoOwner()).toBe(false);
+    expect(h.can('build')).toBe(false);
+    ws.receive({ v: 1, t: 'mroles', uid: 'other-member', roles: ['co-owner'] });
+    expect(h.isCoOwner('other-member')).toBe(true);
+    expect(h.isCoOwner()).toBe(false);
+  });
+
   it('lets a member decorate once a role with the decor permission is given to them', () => {
     const { h, ws } = open({ house: { id: 'abcdefghij', name: 'บ้านทดสอบ', owner: 'someone', created: 0 } });
     expect(h.can('decor')).toBe(false);

@@ -277,6 +277,8 @@ export const api = {
   addFestivalItem: (id: string, key: string, item: 0 | 1 | 2) =>
     req<{ ok: true }>('POST', `${h(id)}/festival`, { key, item }),
   setHouseTheme: (id: string, theme: HouseTheme) => req<{ ok: true }>('PATCH', `${h(id)}/theme`, { theme }),
+  setCoOwner: (id: string, uid: string, on: boolean) =>
+    req<{ ok: true }>('POST', `${h(id)}/members/${encodeURIComponent(uid)}/co-owner`, { on }),
   transferHouse: (id: string, to: string) => req('POST', `${h(id)}/transfer`, { to }),
   deleteHouse: (id: string, name: string) => req('POST', `${h(id)}/delete`, { name }),
   kick: (id: string, uid: string) => req('POST', `${h(id)}/members/${uid}/kick`),

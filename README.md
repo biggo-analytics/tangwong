@@ -202,6 +202,12 @@ anywhere in the house, and the people at one table hear each other wherever they
   all of their permissions. Every house starts with two roles: ผู้ช่วยดูแล (everything but giving roles) and
   ช่างตกแต่ง (decorate). Only the owner edits roles, renames the house, links a LINE group, hands the house over or
   deletes it. A removed member is disconnected at once and cannot rejoin with an old link.
+- **Co-owners** ([ADR 0032](docs/adr/0032-house-co-owners.en.md)). In **Members**, only the owner can appoint or
+  revoke a co-owner. Check the member's name and ID before confirming. Co-owners can change the theme and
+  [festivals](docs/festivals.en.md), decorate, build rooms, manage game tables and desks, and remove eligible
+  members. They can give or withdraw roles limited to decorating, building, tables and desks, even when they hold
+  other permissions. Appointment grants no extra access to private chats, team projects or plans. Revocation takes
+  effect immediately and preserves separate roles. Transferring the house ends all co-owner appointments.
 - **Privacy.** A privacy notice at `/privacy` written for Thailand's PDPA. Members can leave a house and erase what
   they wrote there, erase all their data at once, and delete their linked sign-ins
   ([ADR 0012](docs/adr/0012-privacy-notice-and-erasure.md)).
@@ -679,7 +685,8 @@ Status on 2026-12-10. Details are in [`docs/plan/ROADMAP.md`](docs/plan/ROADMAP.
 - [x] Voice per room, talk groups, a voice changer, playing a table game from anywhere
 - [x] Sign-in with Facebook, Discord, Microsoft and GitHub
 - [x] Optional [Cloudflare Realtime SFU](docs/adr/0024-realtime-sfu.md) in house calls and meetings from 9 participants
-- [x] Four shared house themes. The owner can preview and apply a theme under Members → House settings. Each member keeps their own day or night setting and custom rooms keep their finishes.
+- [x] The owner and co-owners can preview and apply four shared themes under Members → House settings. Each member keeps their own day or night setting and custom rooms keep their finishes.
+- [x] [Sixteen house festivals](docs/festivals.en.md) with a Bangkok calendar, shared activities and a souvenir album
 - [x] [Local load tests](docs/load-test.en.md) and [mobile and network simulations](docs/mobile-qa.en.md)
 - [ ] Validate with a live Realtime SFU application, physical phones and independent networks
 

@@ -100,7 +100,7 @@ export function FestivalPanel({ house, close, quiet }: { house: HouseSession; cl
   const info = house.house.value;
   const created = info?.created ?? now;
   const days = useMemo(() => calendar(today, created), [today, created]);
-  const owner = house.role.value === 'owner';
+  const canManage = house.role.value === 'owner' || house.isCoOwner();
   const online = !!info && house.status.value === 'open';
   const mode = info?.festival?.mode ?? 'off';
   const progress = info?.festival?.progress ?? {};
@@ -143,7 +143,7 @@ export function FestivalPanel({ house, close, quiet }: { house: HouseSession; cl
     busy.value = true;
     setError('');
     try {
-      if (typeof change === 'string' && owner) {
+      if (typeof change === 'string' && canManage) {
         await api.setFestival(house.id, change);
         visit('ห้องวันนี้');
       } else if (typeof change === 'number' && active?.phase === 'during') {
@@ -281,7 +281,7 @@ export function FestivalPanel({ house, close, quiet }: { house: HouseSession; cl
           )}
           {preview && (
             <>
-              {owner && (
+              {canManage && (
                 <section class="fp-owner" aria-label="ตั้งค่าสำหรับทั้งบ้าน">
                   <small>เลือกธีมเองเพื่อเปิดทันทีจนกว่าจะเปลี่ยน หรือให้บ้านเปลี่ยนตามปฏิทินเวลาไทย</small>
                   <button
