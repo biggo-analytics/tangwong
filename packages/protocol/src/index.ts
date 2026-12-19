@@ -25,6 +25,7 @@ import {
   type WorkItem,
 } from '@tangwong/meeting';
 import * as v from 'valibot';
+import type { FestivalState } from './festival';
 import { HOUSE_BADGES, type HouseBadge, type HouseJournal } from './journal';
 import { type Layout, PLATE_MAX, ROOM_NAME_MAX, STYLE_MAX } from './layout';
 import type { LoanNotice } from './loan';
@@ -1274,6 +1275,8 @@ export interface HouseInfo {
   created: number;
   /** Shared by the whole house. Older houses have no value, and keep their original appearance. */
   theme?: HouseTheme;
+  /** Independent of the permanent house finish. Absence keeps celebrations disabled. */
+  festival?: FestivalState;
 }
 
 export type SpaceServerMsg =
@@ -1540,7 +1543,7 @@ export type SpaceServerMsg =
   /** The house refused my way into the locked meeting room: step back out. */
   | { v: 1; t: 'mt.denied'; zone?: string }
   | { v: 1; t: 'role'; uid: string; role: Role }
-  /** The owner changed the name or the shared theme. */
+  /** The name, shared finish or festival changed. */
   | { v: 1; t: 'house'; house: HouseInfo }
   /** The house's role definitions changed (made, edited, deleted): the whole list. */
   | { v: 1; t: 'roledefs'; roles: RoleDef[] }

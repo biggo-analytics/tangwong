@@ -250,6 +250,7 @@ import {
   type WallSeg,
   wallsOfRoom,
 } from '@tangwong/protocol';
+import { activeFestival, type FestivalMode, type FestivalState } from '@tangwong/protocol/festival';
 import type { PlanDecision, SubscriptionRequest } from '@tangwong/protocol/plans';
 import * as v from 'valibot';
 import {
@@ -1184,6 +1185,40 @@ export class SpaceDO extends DurableObject<Env> {
       this.broadcast({ v: 1, t: 'house', house: next });
     }
     return { ok: true };
+  }
+
+  private saveFestival(house: HouseInfo, festival: FestivalState) {
+    const next = { ...house, festival };
+    this.setKv('house', JSON.stringify(next));
+    this.broadcast({ v: 1, t: 'house', house: next });
+  }
+
+  /** Turning the scene off leaves the house's choices and completed souvenirs intact. */
+  async setFestival(by: string, mode: FestivalMode) {
+    const house = this.house();
+    const actor = this.memberRow(by);
+    if (!house || house.owner !== by || actor?.role !== 'owner' || actor.banned) return { ok: false };
+    if ((house.festival?.mode ?? 'off') !== mode) this.saveFestival(house, { ...house.festival, mode });
+    return { ok: true };
+  }
+
+  /** No await between the membership check, read and write. Replays and simultaneous choices cannot stack. */
+  async addFestivalItem(by: string, key: string, item: 0 | 1 | 2) {
+    const house = this.house();
+    const member = this.memberRow(by);
+    if (!house || !member || member.banned) return { ok: false, code: 'not_member' } as const;
+    const state = house.festival;
+    const event = state && activeFestival(state.mode, Date.now(), house.created);
+    if (!state || event?.phase !== 'during' || event.key !== key)
+      return { ok: false, code: 'festival_inactive' } as const;
+    const before = state.progress?.[key] ?? 0;
+    const mask = before | (1 << item);
+    if (before !== mask) {
+      // Keep the last 32 occurrences in first-contribution order, with no contributor identity or timestamps.
+      const progress = { ...state.progress, [key]: mask };
+      this.saveFestival(house, { mode: state.mode, progress: Object.fromEntries(Object.entries(progress).slice(-32)) });
+    }
+    return { ok: true } as const;
   }
 
   /** Owner only: disconnect everyone and erase the house. The Worker then wipes its tables, bank and files. */

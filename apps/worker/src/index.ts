@@ -18,6 +18,7 @@ import {
   TableNameSchema,
   VIDEO_ID,
 } from '@tangwong/protocol';
+import { FESTIVAL_IDS } from '@tangwong/protocol/festival';
 import { type Context, Hono } from 'hono';
 import { getCookie } from 'hono/cookie';
 import { HTTPException } from 'hono/http-exception';
@@ -359,6 +360,30 @@ app.patch('/api/houses/:id/theme', async (c) => {
   const { theme } = await body(c, v.strictObject({ theme: v.picklist(HOUSE_THEMES) }));
   const result = await space(c, id).setTheme(s.uid, theme);
   if (!result.ok) throw fail(403, 'owner_only');
+  return c.json(result);
+});
+
+app.patch('/api/houses/:id/festival', async (c) => {
+  const { s, id } = await ownerOnly(c);
+  await limit(c, 'house');
+  const { mode } = await body(c, v.strictObject({ mode: v.picklist(['off', 'auto', ...FESTIVAL_IDS] as const) }));
+  const result = await space(c, id).setFestival(s.uid, mode);
+  if (!result.ok) throw fail(403, 'owner_only');
+  return c.json(result);
+});
+
+app.post('/api/houses/:id/festival', async (c) => {
+  const { s, id } = await member(c);
+  await limit(c, 'festival');
+  const { key, item } = await body(
+    c,
+    v.strictObject({
+      key: v.pipe(v.string(), v.regex(/^\d{4}-[a-z]{1,12}$/)),
+      item: v.picklist([0, 1, 2] as const),
+    }),
+  );
+  const result = await space(c, id).addFestivalItem(s.uid, key, item);
+  if (!result.ok) throw fail(result.code === 'festival_inactive' ? 409 : 403, result.code);
   return c.json(result);
 });
 

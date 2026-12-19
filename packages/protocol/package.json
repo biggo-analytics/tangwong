@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./festival": "./src/festival.ts",
     "./plans": "./src/plans.ts",
     "./team": "./src/team.ts"
   },

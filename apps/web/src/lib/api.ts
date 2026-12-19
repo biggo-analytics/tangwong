@@ -20,6 +20,7 @@ import type {
   TableSummary,
 } from '@tangwong/protocol';
 import { LOAN_MAX_OPEN, LOAN_MAX_PAIR, ProfileSchema } from '@tangwong/protocol';
+import type { FestivalMode } from '@tangwong/protocol/festival';
 import type { SubscriptionRequest, SubscriptionView } from '@tangwong/protocol/plans';
 import { is } from 'valibot';
 import { startAnalytics } from './analytics';
@@ -272,6 +273,9 @@ export const api = {
     request<{ entries: AuditEntry[] }>(`${h(id)}/security-log`, { method: 'GET', signal }).then(
       ({ data }) => data.entries,
     ),
+  setFestival: (id: string, mode: FestivalMode) => req<{ ok: true }>('PATCH', `${h(id)}/festival`, { mode }),
+  addFestivalItem: (id: string, key: string, item: 0 | 1 | 2) =>
+    req<{ ok: true }>('POST', `${h(id)}/festival`, { key, item }),
   setHouseTheme: (id: string, theme: HouseTheme) => req<{ ok: true }>('PATCH', `${h(id)}/theme`, { theme }),
   transferHouse: (id: string, to: string) => req('POST', `${h(id)}/transfer`, { to }),
   deleteHouse: (id: string, name: string) => req('POST', `${h(id)}/delete`, { name }),

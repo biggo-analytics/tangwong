@@ -73,6 +73,15 @@ time. It handles the types it knows and ignores the rest.
   observations (ADR 0028). Clients that never saw the field send nothing.
 - The optional house theme defaults to `classic`. The owner sets one of `HOUSE_THEMES` through
   `PATCH /api/houses/:id/theme`. A missing theme on an older house must remain readable.
+- The optional `HouseInfo.festival` defaults to off. The owner sends `{mode}` to `PATCH /api/houses/:id/festival`
+  to select `off`, `auto` or a festival ID. The permanent house theme and furniture stay unchanged. Manual mode
+  stays open. The automatic calendar in `@tangwong/protocol/festival` uses Bangkok days, hints up to three days
+  ahead and leaves a souvenir the following day. Active events take priority over hints, and hints over souvenirs.
+  Members can `POST` a single `{key, item}` to the same URL during the event. The server derives the current key,
+  e.g. `2027-newyear` on both sides of New Year's Eve, and rejects stale or inactive requests with HTTP 409.
+  Each item (0, 1 or 2) sets one bit in `progress[key]`. A mask of 7 completes a souvenir. Only the latest 32
+  occurrences by first contribution are retained. Switching modes, including off, preserves them. The existing
+  `house` and `welcome` messages carry the aggregate without member IDs or submission times.
 
 ## Adding a message without breaking old clients
 

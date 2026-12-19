@@ -1,5 +1,18 @@
 [
   {
+    "id": "house-festivals",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ชวนกันแต่งบ้านรับ 16 เทศกาล",
+      "เปิด “อื่น ๆ” แล้วเลือก “เทศกาลของบ้าน” ลองดูหิมะวันคริสต์มาส ลอยดอกไม้วันสงกรานต์ หรือช่วยกันเติมของ 3 อย่างเพื่อเก็บที่ระลึกในสมุดบ้าน เจ้าของบ้านเลือกธีมเองหรือให้เปลี่ยนตามปฏิทินได้ ระหว่างประชุมระบบจะพักเอฟเฟกต์ให้"
+    ],
+    "en": [
+      "Celebrate 16 festivals together",
+      "Open More and choose House festivals. Preview a snowy Christmas or float flowers for Songkran. Add three items together to collect a souvenir in your house album. Owners can choose a theme or follow the calendar. Effects pause during meetings."
+    ]
+  },
+  {
     "id": "house-plans",
     "day": null,
     "kind": "new",

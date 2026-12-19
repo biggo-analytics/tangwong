@@ -40,6 +40,7 @@ const groups = [
     ['pet', 'สัตว์เลี้ยง'],
     ['garden', 'สวน'],
     ['weather', 'อากาศ'],
+    ['seasons', 'ปฏิทินเทศกาล'],
     ['festival', 'เทศกาล'],
     ['furniture', 'ของใช้'],
     ['wardrobe', 'ตู้เสื้อผ้า'],

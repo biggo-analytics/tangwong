@@ -300,7 +300,10 @@ function Celebrations({ house }: Panel) {
   useVisibleTick(wait ? 500 : null);
   return (
     <>
-      <h3>ของตกแต่งทั้งบ้าน · {PARTY[festival]}</h3>
+      <button type="button" class="btn primary" onClick={() => lifeControls(house).open?.('seasons')}>
+        เทศกาลของบ้าน · ดูปฏิทินและเล่นด้วยกัน
+      </button>
+      <h3>กิจกรรมด่วน · {PARTY[festival]}</h3>
       <Preview house={house} />
       {house.can('decor') ? (
         <>
