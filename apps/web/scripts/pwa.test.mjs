@@ -36,12 +36,15 @@ test('packed catalogs restore every original label, optional field, coordinate a
   }
 });
 
-test('the first page, the player client and the admin monitor stay within their compressed transfer budgets', () => {
+test('the first page, player client, optional team workspace, plans and admin monitor stay within their compressed transfer budgets', () => {
   const html = read('index.html').toString();
   const sw = read('sw.js').toString();
   let total = 0;
   let entry = 0;
   let monitor = 0;
+  let workspace = 0;
+  let optional = 0;
+  let plans = 0;
   for (const name of fs.readdirSync(path.join(dist, 'assets'))) {
     if (!/\.(js|css)$/.test(name)) continue;
     const bytes = gzipSync(read(`assets/${name}`)).length;
@@ -52,11 +55,30 @@ test('the first page, the player client and the admin monitor stay within their 
       monitor += bytes;
       continue;
     }
+    // Public pricing and owner billing are independent screens. Opening a house must never fetch them.
+    if (/^(?:Pricing|Subscription|plan-copy)-[\w-]+\.(?:js|css)$/.test(name)) {
+      assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
+      plans += bytes;
+      continue;
+    }
+    // The team workspace has a separate protocol entry and loads only on explicit open.
+    if (/^(?:TeamHub|Resources|Executive|Intelligence|Automation)-[\w-]+\.(?:js|css)$/.test(name)) {
+      assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
+      workspace += bytes;
+      // Keep the entire base workspace inside the main player budget.
+      if (!name.startsWith('TeamHub-')) {
+        optional += bytes;
+        continue;
+      }
+    }
     total += bytes;
     if (html.includes(`/assets/${name}`)) entry += bytes;
   }
   assert.ok(entry > 0 && entry <= 180 * 1024, `entry JS + CSS gzip: ${entry} bytes`);
   assert.ok(total <= 550 * 1024, `player JS + CSS gzip: ${total} bytes`);
+  assert.ok(workspace > 0 && workspace <= 48 * 1024, `team workspace JS + CSS gzip: ${workspace} bytes`);
+  assert.ok(optional > 0 && optional <= 18 * 1024, `on-demand management tools gzip: ${optional} bytes`);
+  assert.ok(plans > 0 && plans <= 16 * 1024, `on-demand pricing and subscription gzip: ${plans} bytes`);
   assert.ok(monitor > 0 && monitor <= 32 * 1024, `admin monitor JS + CSS gzip: ${monitor} bytes`);
 });
 
@@ -214,4 +236,16 @@ test('the build holds no pilot images (LimeZu sheets as bought), and the deploy 
   assert.equal(fs.existsSync(path.join(dist, '_pilot')), false, 'dist/_pilot must not exist (vite.config.ts)');
   const ignore = read('.assetsignore').toString().split('\n');
   assert.ok(ignore.includes('_pilot'), '.assetsignore must list _pilot');
+});
+
+test('public updates load on demand and use fresh same-origin data outside the PWA shell', () => {
+  const html = read('index.html').toString();
+  const sw = read('sw.js').toString();
+  const chunks = fs.readdirSync(path.join(dist, 'assets')).filter((f) => /^Updates-[\w-]+\.(?:js|css)$/.test(f));
+  assert.ok(chunks.some((f) => f.endsWith('.js')));
+  for (const name of [...chunks, '/updates.json']) {
+    assert.ok(!html.includes(name) && !sw.includes(name), `no eager load for ${name}`);
+  }
+  assert.match(read('_headers').toString(), /\/updates\.json\s+Cache-Control: no-store/);
+  assert.deepEqual(JSON.parse(read('updates.json').toString()), JSON.parse(read('../public/updates.json').toString()));
 });

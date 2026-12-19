@@ -101,5 +101,6 @@ ADR เป็นบันทึกทางประวัติศาสตร�
 | [0028](0028-usage-by-person.md)                             | การใช้งานรายคนและ traffic เสียง วิดีโอ และจอ                                       | เสนอ                                                          | 2026-12-16 |
 | [0029](0029-google-analytics.md)                            | Google Analytics 4 ผ่าน gtag.js                                                 | เสนอ                                                          | 2026-12-16 |
 | [0030](0030-meeting-speech.md)                              | ถอดเสียงห้องประชุมด้วย Paxa บน Cloudflare Containers                               | เสนอ                                                          | 2026-12-18 |
+| [0031](0031-team-hub.md)                                    | สิทธิ์พื้นที่ทีมรายห้อง การเชื่อมเครื่องมือ และการโหลดเมื่อเปิด                                 | เสนอ                                                          | 2026-12-19 |
 
 การออกแบบที่ยังไม่ได้เป็น ADR อยู่ใน [`docs/design/`](../design/architecture.md) และ [`docs/ROOM_BUILDER_PLAN.md`](../ROOM_BUILDER_PLAN.md) ส่วนสถานะงานที่วางแผนไว้อยู่ใน [`docs/plan/ROADMAP.md`](../plan/ROADMAP.md)

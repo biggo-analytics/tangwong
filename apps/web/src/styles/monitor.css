@@ -1403,3 +1403,15 @@ h3 + .mon-metric {
     width: 100%;
   }
 }
+
+.mon-plan {
+  margin: 0 16px 14px;
+  border-inline-start: 4px solid var(--mon-accent);
+}
+.mon-plan p {
+  margin-block: 0.65em;
+  overflow-wrap: anywhere;
+}
+.mon-plan .mon-input {
+  max-width: 9em;
+}

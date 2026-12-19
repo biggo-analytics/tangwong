@@ -176,3 +176,24 @@ it('shows failures, retries only in the chosen mode, and cancels stale callbacks
   });
   expect(start).toHaveBeenCalledTimes(3);
 });
+
+it('stops retrying cloud audio after a quota response and allows local recognition', async () => {
+  show();
+  vi.mocked(house.submitSpeech).mockRejectedValueOnce(new Error('speech_quota'));
+  const submit = start.mock.calls[0]![2];
+  await act(async () => {
+    await expect(submit(new ArrayBuffer(3200), new AbortController().signal, 1000)).rejects.toThrow('speech_quota');
+  });
+  fail();
+  act(() => {
+    vi.advanceTimersByTime(15000);
+  });
+  expect(badge()?.textContent).toContain('ไม่มีนาทีคงเหลือ');
+  expect(badge()?.getAttribute('data-live')).toBe('false');
+  expect(start).toHaveBeenCalledOnce();
+  act(() => {
+    house.speechMode.value = 'local';
+  });
+  expect(badge()?.textContent).toContain('ในเครื่อง');
+  expect(start).toHaveBeenCalledTimes(2);
+});

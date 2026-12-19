@@ -110,7 +110,7 @@ export function sendStaged(
 export function FilesPane({ house }: { house: HouseSession }) {
   const self = me.value!;
   const staff = house.can('board');
-  const [data, setData] = useState<{ files: SharedFile[]; used: number } | null>(null);
+  const [data, setData] = useState<{ files: SharedFile[]; used: number; quota?: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const chatFiles = house.chat.value.filter((m) => m.file).length;
   const load = () =>
@@ -149,7 +149,8 @@ export function FilesPane({ house }: { house: HouseSession }) {
       </label>
       {data && (
         <p class="muted fquota">
-          ใช้ไป {bytes(data.used)} จาก {HOUSE_FILE_QUOTA_LABEL} · ถ้าเต็ม จะส่งไฟล์ใหม่ไม่ได้จนกว่าจะลบไฟล์เก่า
+          ใช้ไป {data.quota ? `${(data.used / 1_000_000).toFixed(1)} MB` : bytes(data.used)} จาก{' '}
+          {data.quota ? `${data.quota / 1_000_000} MB` : HOUSE_FILE_QUOTA_LABEL} · ถ้าเต็ม จะส่งไฟล์ใหม่ไม่ได้จนกว่าจะลบไฟล์เก่า
         </p>
       )}
       <ul class="flist">

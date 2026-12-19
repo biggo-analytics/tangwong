@@ -23,6 +23,16 @@ export function LanguagePicker() {
   );
 }
 
+export function ThemeSelect() {
+  return (
+    <select aria-label={t('ธีม', 'Theme')} value={theme.value} onChange={(e) => setMode(e.currentTarget.value as Theme)}>
+      <option value="system">{t('ตามระบบ', 'System theme')}</option>
+      <option value="day">{t('กลางวัน', 'Light')}</option>
+      <option value="night">{t('กลางคืน', 'Dark')}</option>
+    </select>
+  );
+}
+
 export function DisplayOptions({ hideLanguage = false }: { hideLanguage?: boolean }) {
   const [help, setHelp] = useState(false);
   const install = async () => {
@@ -32,15 +42,7 @@ export function DisplayOptions({ hideLanguage = false }: { hideLanguage?: boolea
   return (
     <div class="display-options">
       {!hideLanguage && <LanguagePicker />}
-      <select
-        aria-label={t('ธีม', 'Theme')}
-        value={theme.value}
-        onChange={(e) => setMode(e.currentTarget.value as Theme)}
-      >
-        <option value="system">{t('ตามระบบ', 'System theme')}</option>
-        <option value="day">{t('กลางวัน', 'Light')}</option>
-        <option value="night">{t('กลางคืน', 'Dark')}</option>
-      </select>
+      <ThemeSelect />
       <ViewPicker />
       {!installed.value && (
         <button type="button" class="btn sm" onClick={install}>

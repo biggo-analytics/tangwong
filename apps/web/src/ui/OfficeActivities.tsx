@@ -28,6 +28,7 @@ type Props = {
   talk: (sid: number) => void;
   zone: string;
   enter: (zone: string) => void;
+  openTab?: (tab: string) => void;
 };
 type Action = Extract<OfficeAction, { kind: 'start' }>;
 type Room = { zone: string; name: string };
@@ -401,6 +402,11 @@ function Dashboard(props: Props) {
   });
   return (
     <>
+      {props.openTab && (
+        <button type="button" class="btn sm" onClick={() => props.openTab?.('team')}>
+          เปิดพื้นที่ทีม
+        </button>
+      )}
       <DailyWork house={house} members={props.members} />
       <h3>งานที่ได้รับมอบหมาย · {tasks.length}</h3>
       {!tasks.length && <p>ไม่มีงานค้างที่มอบหมายให้คุณ</p>}

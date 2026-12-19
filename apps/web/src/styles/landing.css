@@ -1,6 +1,8 @@
 /* The fixed app shell leaves scrolling to the page. Invitations keep the compact .onboard layout. */
 .onboard.welcome,
-.home.lobby {
+.home.lobby,
+.updates.lobby,
+.pricing.lobby {
   --paper: #fffaf0;
   --edge: #282641;
   --purple: #6042de;
@@ -61,7 +63,7 @@
   font: 700 32px var(--f-display);
 }
 .welcome nav {
-  gap: clamp(24px, 3vw, 48px);
+  gap: clamp(16px, 2vw, 34px);
   font-weight: 600;
 }
 .welcome nav a:hover {
@@ -415,9 +417,6 @@
   }
 }
 @media (max-width: 900px) {
-  .welcome nav {
-    display: none;
-  }
   .welcome-features > div {
     grid-template-columns: repeat(2, 1fr);
   }
@@ -834,5 +833,46 @@
   }
   .lobby-body h2 {
     font-size: 20px;
+  }
+}
+
+.welcome header .public-link,
+.lobby .home-head .public-link {
+  color: var(--purple);
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.welcome header .public-link:hover,
+.lobby .home-head .public-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (max-width: 1160px) {
+  .lobby .home-head {
+    flex-wrap: wrap;
+  }
+  .welcome nav a:not(.public-link) {
+    display: none;
+  }
+}
+@media (max-width: 620px) {
+  .welcome header .welcome-width {
+    flex-wrap: wrap;
+    padding-block: 9px;
+    row-gap: 7px;
+  }
+  .welcome nav {
+    order: 1;
+    width: 100%;
+    justify-content: center;
+  }
+  .public-link {
+    font-size: 14px;
+  }
+  .lobby .home-head .public-link {
+    order: 2;
+    flex: 1 1 40%;
+    text-align: center;
   }
 }

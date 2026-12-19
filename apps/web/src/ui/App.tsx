@@ -16,6 +16,8 @@ import { useLoginResult } from './SignIn';
 import { StaleBar } from './StaleBar';
 
 // Keep the canvas, WebRTC and game screens off the sign-in and home routes.
+const Pricing = lazyScreen('หน้าแพ็กเกจและราคา', async () => (await import('./Pricing')).Pricing);
+const Updates = lazyScreen('หน้ามีอะไรใหม่', async () => (await import('./Updates')).Updates);
 const HouseApp = lazyScreen('บ้าน', async () => {
   await loadFurniture();
   return (await import('./House')).HouseApp;
@@ -52,6 +54,8 @@ export function App() {
   }, [lang]);
   let page = null;
   if (r.name === 'privacy') page = <Privacy />;
+  else if (r.name === 'pricing') page = <Pricing />;
+  else if (r.name === 'updates') page = <Updates />;
   else if (me.value === undefined)
     page = (
       <main class="center-page">

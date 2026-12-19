@@ -21,7 +21,7 @@ function destination(c: Context<App>, key: 'ch' | 'parent'): number | undefined 
 // ---------- shared files (แชร์ไฟล์) ----------
 fileRoutes.post('/', async (c) => {
   if (!isUpload(c)) throw fail(400, 'binary_required');
-  const { s, id } = await member(c);
+  const { s, id, quota } = await member(c, { files: true });
   const name = v.safeParse(FileNameSchema, c.req.query('name') ?? '');
   if (!name.success || /^\.{1,2}$|\p{Bidi_Control}/u.test(name.output)) throw fail(400, 'bad_name');
   const type = v.safeParse(FileTypeSchema, c.req.query('type') || 'application/octet-stream');
@@ -33,14 +33,17 @@ fileRoutes.post('/', async (c) => {
   if ((ch || parent) && !(await house.canShareFile(s.uid, where))) throw fail(403, 'not_allowed');
   const data = await c.req.arrayBuffer();
   const store = files(c, id);
-  const r = await store.put({
-    uid: s.uid,
-    by: s.name,
-    name: name.output,
-    type: type.success ? type.output : 'application/octet-stream',
-    data,
-    ch,
-  });
+  const r = await store.put(
+    {
+      uid: s.uid,
+      by: s.name,
+      name: name.output,
+      type: type.success ? type.output : 'application/octet-stream',
+      data,
+      ch,
+    },
+    { quota },
+  );
   if ('error' in r) {
     if (r.error === 'quota_full') throw fail(409, 'quota_full');
     throw r.error === 'too_large' ? new HTTPException(413, { message: 'file_too_large' }) : fail(400, 'empty_file');
@@ -55,8 +58,8 @@ fileRoutes.post('/', async (c) => {
 });
 
 fileRoutes.get('/', async (c) => {
-  const { id, rooms } = await member(c, { files: true });
-  return c.json(await files(c, id).list(100, rooms));
+  const { id, rooms, quota } = await member(c, { files: true });
+  return c.json({ ...(await files(c, id).list(100, rooms)), quota });
 });
 
 function fileId(c: Context<App>): string {

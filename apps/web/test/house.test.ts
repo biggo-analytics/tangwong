@@ -141,6 +141,8 @@ describe('HouseSession', () => {
     h.setSpeechMode('local');
     await h.submitSpeech('meet', 1, 'งาน', controller.signal, Date.now());
     expect(send.mock.calls[2]![1].body).toBe(JSON.stringify({ text: 'งาน' }));
+    send.mockResolvedValueOnce({ ok: false, status: 409 });
+    await expect(h.submitSpeech('meet', 1, bytes, controller.signal, Date.now())).rejects.toThrow('speech_quota');
     send.mockResolvedValueOnce({ ok: false, status: 403 });
     await expect(h.submitSpeech('meet', 1, 'งาน', controller.signal, Date.now())).rejects.toThrow('speech_failed');
     h.clearMeetingContent();

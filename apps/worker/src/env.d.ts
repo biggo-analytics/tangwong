@@ -1,5 +1,9 @@
 // Optional secrets (not in wrangler.jsonc, so `wrangler types` does not know them).
 interface Env {
+  /** 'new' enrolls new houses only. Existing memberships stay unchanged. */
+  PLAN_ENROLLMENT?: string;
+  /** Optional provider credentials. Never exposed to house clients. */
+  TEAM_INTEGRATIONS?: string;
   /** Optional JSON secret scoped to one house, one room and the daily Slack channel. */
   SLACK_STANDUP?: string;
   /**

@@ -230,6 +230,7 @@ import {
   type TableReport,
   type TableSummary,
   type TalkGroup,
+  type TeamRequest,
   type ThreadItem,
   type ThreadSummary,
   type ThrowItem,
@@ -249,6 +250,7 @@ import {
   type WallSeg,
   wallsOfRoom,
 } from '@tangwong/protocol';
+import type { PlanDecision, SubscriptionRequest } from '@tangwong/protocol/plans';
 import * as v from 'valibot';
 import {
   auditDeadline,
@@ -302,6 +304,28 @@ import {
 } from './space-schema';
 import { standupReport } from './standup-report';
 import { postStandup, slackRoute } from './standup-slack';
+import {
+  cancelOwnerRequest,
+  enrollHouse,
+  expireSubscription,
+  houseLimits,
+  memberCount,
+  SpeechMeter,
+  subscription,
+  subscriptionDeadline,
+} from './subscriptions';
+import { teamStamps } from './team-integrations';
+import { executiveOverview, projectOverview } from './team-overview';
+import {
+  invalidateTeam,
+  refreshSource,
+  shareSlots,
+  stageShortcut,
+  type TeamHost,
+  type TeamReply,
+  teamRequest,
+} from './team-service';
+import { forgetProjects, pendingSources, readProject, teamWake } from './team-store';
 import {
   addSpan,
   addUsage,
@@ -847,10 +871,14 @@ export class SpaceDO extends DurableObject<Env> {
     map?: MapVersion;
   }): Promise<HouseView | null> {
     if (this.house()) return null;
+    const managed = this.env.PLAN_ENROLLMENT === 'new';
+    const introductory = managed && (await directory(this.env).takeIntroSlot());
+    if (this.house()) return null;
     if (p.map === 'v1' && this.mapVer() !== 'v1') this.makeV1();
     const house: HouseInfo = { id: p.id, name: p.name, owner: p.owner.uid, created: Date.now() };
     this.ctx.storage.transactionSync(() => {
       this.sql.exec("INSERT INTO kv(k, v) VALUES ('house', ?)", JSON.stringify(house));
+      if (managed) enrollHouse(this.sql, house.created, introductory);
       this.sql.exec(
         "INSERT INTO members(uid, name, look, role, joined) VALUES (?, ?, ?, 'owner', ?)",
         p.owner.uid,
@@ -873,6 +901,8 @@ export class SpaceDO extends DurableObject<Env> {
     if (!house) return { ok: false, code: 'no_house' } as const;
     let row = this.memberRow(uid);
     if (!row && invite) {
+      const limits = houseLimits(this.sql);
+      if (limits && memberCount(this.sql) >= limits.members) return { ok: false, code: 'plan_members_full' } as const;
       row = this.sql
         .exec<MemberRow>(
           "INSERT INTO members(uid, name, look, role, joined) VALUES (?, ?, ?, 'member', ?) RETURNING *",
@@ -904,7 +934,14 @@ export class SpaceDO extends DurableObject<Env> {
         : this.channels()
             .filter((c) => c.members.includes(uid))
             .map((c) => c.id);
-    return { ok: true as const, role: r.row.role, rooms, staff: perms?.has('board') ?? false };
+    const storageMB = files ? houseLimits(this.sql)?.storageMB : undefined;
+    return {
+      ok: true as const,
+      role: r.row.role,
+      rooms,
+      ...(storageMB && { quota: storageMB * 1_000_000 }),
+      staff: perms?.has('board') ?? false,
+    };
   }
 
   /** A home screen lookup must not update last activity or enumerate the other members. */
@@ -966,6 +1003,7 @@ export class SpaceDO extends DurableObject<Env> {
         this.sql.exec("UPDATE members SET banned = 1, role = 'member', decor = 0, roles = '[]' WHERE uid = ?", target);
       });
     } else this.sql.exec('DELETE FROM members WHERE uid = ?', target);
+    this.revokeTeamAccess(target, false);
     this.clearJournal(target);
     this.eraseActivities(target);
     if (this.ctx.storage.transactionSync(() => releaseWork(this.sql, target)))
@@ -1001,6 +1039,7 @@ export class SpaceDO extends DurableObject<Env> {
   /** Chat, notes, events and replies to other events written by `uid`. */
   private eraseContent(uid: string) {
     this.memberLimiter.forget(uid);
+    this.revokeTeamAccess(uid, true);
     this.dropDeskNotes('uid = ?', uid);
     this.ctx.storage.transactionSync(() => {
       eraseHouseHistory(this.sql, uid);
@@ -1091,10 +1130,15 @@ export class SpaceDO extends DurableObject<Env> {
     const helper = this.roleDefs().some((r) => r.id === HELPER_ROLE_ID) ? [HELPER_ROLE_ID] : [];
     const before = this.visibleNow([by, target]);
     this.audited({ action: 'house.transfer', actor: by, target }, () => {
+      cancelOwnerRequest(this.sql);
       this.sql.exec("UPDATE members SET role = 'member', roles = ? WHERE uid = ?", JSON.stringify(helper), by);
       this.sql.exec("UPDATE members SET role = 'owner', roles = '[]' WHERE uid = ?", target);
       this.sql.exec("UPDATE kv SET v = ? WHERE k = 'house'", JSON.stringify({ ...house, owner: target }));
     });
+    // Ownership grants implicit team access. Never retain it through a stale room role.
+    this.revokeTeamAccess(by, false);
+    for (const { zone } of this.sql.exec<{ zone: string }>('SELECT zone FROM team_projects'))
+      this.teamChanged(zone, [by, target]);
     this.broadcast({ v: 1, t: 'mroles', uid: by, roles: helper });
     this.broadcast({ v: 1, t: 'mroles', uid: target, roles: [] });
     for (const [uid, role] of [
@@ -1818,7 +1862,14 @@ export class SpaceDO extends DurableObject<Env> {
         HISTORY_DAYS,
       )
       .toArray();
-    return { cohorts, zones, joins, meetingSizes: [...sizes.values()].sort((a, b) => b - a) };
+    const storage = houseLimits(this.sql)?.storageMB;
+    return {
+      ...(storage && { quota: storage * 1_000_000 }),
+      cohorts,
+      zones,
+      joins,
+      meetingSizes: [...sizes.values()].sort((a, b) => b - a),
+    };
   }
 
   /** Only the Worker uses these ephemeral IDs to deduplicate a live reading. */
@@ -4356,6 +4407,10 @@ export class SpaceDO extends DurableObject<Env> {
     if (socialWake) times.push(Math.max(now + 1, Number(socialWake)));
     const speechAt = speechDeadline(this.sql);
     if (speechAt !== null) times.push(Math.max(now + 1, speechAt));
+    if (this.planDeadline === undefined) this.planDeadline = subscriptionDeadline(this.sql) ?? null;
+    if (this.planDeadline !== null) times.push(Math.max(now + 1, this.planDeadline));
+    const teamAt = this.nextTeamWake();
+    if (teamAt !== null) times.push(Math.max(now + 1, teamAt));
     const expiry = auditDeadline(this.sql);
     if (expiry !== null) times.push(expiry);
     const work = this.nextWorkWake();
@@ -4731,6 +4786,20 @@ export class SpaceDO extends DurableObject<Env> {
     const now = Date.now();
     expireSpeech(this.sql, now);
     expireAudit(this.sql, now);
+    if (this.planDeadline === undefined || (this.planDeadline !== null && this.planDeadline <= now)) {
+      this.planDeadline = undefined;
+      if (expireSubscription(this.sql, now)) this.planChanged();
+    }
+    const teamAt = this.nextTeamWake();
+    if (teamAt !== null && teamAt <= now) {
+      this.teamDeadline = undefined;
+      const pending = pendingSources(this.sql, now, (zone) => {
+        const owner = this.house()?.owner;
+        if (owner) this.teamChanged(zone, [owner, ...readProject(this.sql, zone).access.map((a) => a.uid)]);
+      });
+      if (pending.length)
+        this.ctx.waitUntil(this.teamHost().then((host) => Promise.all(pending.map((row) => refreshSource(host, row)))));
+    }
     this.expireWorkDue(now);
     const wake = this.kv('activities:next');
     if (wake && Number(wake) <= now) this.saveActivity('social', tickSocial(this.activityState('social'), now), now);
@@ -4888,6 +4957,115 @@ export class SpaceDO extends DurableObject<Env> {
       this.workWake = undefined;
       this.scheduleAlarm();
     }
+  }
+
+  // ---------- project rooms (authenticated Worker RPC only) ----------
+  private roomStamps?: Promise<ReadonlyMap<string, string>>;
+  /** Null is reserved for the authenticated operator endpoints. Never trust a uid in a body. */
+  async managePlan(uid: string | null, bytes: number, command?: SubscriptionRequest | PlanDecision) {
+    const house = this.house();
+    if (!house) return { error: 'no_house' } as const;
+    if (uid !== null) {
+      const member = this.memberRow(uid);
+      if (house.owner !== uid || member?.role !== 'owner' || member.banned) return { error: 'owner_only' } as const;
+    }
+    if (command && (uid === null) !== ['approve', 'decline'].includes(command.action))
+      return { error: 'owner_only' } as const;
+    const now = Date.now();
+    // A request may arrive just before the expiry alarm. Notify open rooms before handling the new revision.
+    if (expireSubscription(this.sql, now)) {
+      this.planChanged();
+      this.scheduleAlarm();
+    }
+    const result = this.ctx.storage.transactionSync(() => subscription(this.sql, bytes, command, now));
+    if (command && 'view' in result && ['approve', 'trial'].includes(command.action)) {
+      this.planChanged();
+      this.scheduleAlarm();
+    }
+    return result;
+  }
+
+  private planChanged(exclude?: string) {
+    this.planDeadline = undefined;
+    const owner = this.house()?.owner;
+    if (!owner) return;
+    for (const zone of this.meetZones()) {
+      if (zone === exclude) continue;
+      this.teamChanged(zone, [owner, ...readProject(this.sql, zone).access.map((a) => a.uid)]);
+    }
+    this.teamDeadline = undefined;
+  }
+
+  // Many unrelated house events reschedule this alarm. Only re-read the team indexes
+  // after a new deadline, expiration or hibernation. Deletions can only wake us early.
+  private planDeadline?: number | null;
+  private teamDeadline?: number | null;
+  private nextTeamWake() {
+    if (this.teamDeadline === undefined) this.teamDeadline = teamWake(this.sql);
+    return this.teamDeadline;
+  }
+
+  private teamChanged(zone: string, people: string[], revision?: number) {
+    const allowed = new Set(people);
+    for (const { ws, p } of this.peers())
+      if (allowed.has(p.uid)) this.send(ws, { v: 1, t: 'team.changed', zone, revision });
+  }
+
+  private revokeTeamAccess(uid: string, erase: boolean) {
+    const zones = this.ctx.storage.transactionSync(() => forgetProjects(this.sql, uid, erase));
+    const owner = this.house()?.owner;
+    if (owner)
+      for (const zone of zones)
+        this.teamChanged(zone, [owner, uid, ...readProject(this.sql, zone).access.map((a) => a.uid)]);
+  }
+
+  private async teamHost(): Promise<TeamHost> {
+    const secret = this.env.TEAM_INTEGRATIONS;
+    this.roomStamps ??= teamStamps(secret, this.house()?.id ?? '');
+    const stamps = await this.roomStamps;
+    return {
+      sql: this.sql,
+      transaction: (run) => this.ctx.storage.transactionSync(run),
+      scope: (zone) => {
+        const house = this.house();
+        if (!house || (zone === MEET_ZONE ? this.mapVer() !== 'v1' : !this.isMeetZone(zone))) return;
+        return { house: house.id, owner: house.owner, secret, route: stamps.get(zone) ?? 'off' };
+      },
+      todos: (zone) => this.meet(zone).todo,
+      changed: (zone, people, revision) => this.teamChanged(zone, people, revision),
+      capacityChanged: (zone: string) => this.planChanged(zone),
+      schedule: () => {
+        this.teamDeadline = undefined;
+        this.scheduleAlarm();
+      },
+    };
+  }
+
+  async team(uid: string, zone: string, request?: TeamRequest): Promise<TeamReply> {
+    return teamRequest(await this.teamHost(), zone, uid, request);
+  }
+
+  async availability(uid: string, zone: string, revision: number, slots?: number[]) {
+    return shareSlots(await this.teamHost(), zone, uid, revision, slots);
+  }
+
+  async teamExecutive(uid: string) {
+    const house = this.house();
+    return house ? executiveOverview(this.sql, uid, house.owner, this.mapVer() === 'v1', Date.now()) : [];
+  }
+
+  async teamOverview(uid: string) {
+    const house = this.house();
+    if (!house) return [];
+    return projectOverview(this.sql, uid, house.owner, this.mapVer() === 'v1', Date.now());
+  }
+
+  async teamShortcut(zone: string, id: string, url: string) {
+    return stageShortcut(await this.teamHost(), zone, id, url);
+  }
+
+  async teamEvent(zone: string, provider: 'trello' | 'github', event: string) {
+    invalidateTeam(await this.teamHost(), zone, provider, event);
   }
 
   // ---------- meeting room ----------
@@ -5167,6 +5345,7 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   /** Speech is never part of a house-wide view. Validate the live tab before inference and again before storing. */
+  private readonly speechMeter = new SpeechMeter();
   private readonly speechBusy = new Set<string>();
   private readonly speechBudget = new WeakMap<WebSocket, { since: number; clips: number; bytes: number }>();
   async meetingSpeech(uid: string, header: ClipHeader, payload: ArrayBuffer | string): Promise<number> {
@@ -5187,6 +5366,9 @@ export class SpaceDO extends DurableObject<Env> {
     budget.bytes += typeof payload === 'string' ? 0 : payload.byteLength;
     if (++budget.clips > 120 || budget.bytes > 32000 * 80 || this.speechBusy.has(uid)) return 429;
     if (this.sql.exec('SELECT 1 FROM meeting_speech WHERE uid=? AND clip=?', uid, clip).toArray().length) return 200;
+    const finish = this.speechMeter.reserve(this.sql, now, typeof payload === 'string' ? 0 : payload.byteLength);
+    if (finish === false) return 409;
+    let success = false;
     this.speechBusy.add(uid);
     try {
       const words = typeof payload === 'string' ? payload : await transcribeClip(this.env.SPEECH, payload);
@@ -5206,11 +5388,13 @@ export class SpaceDO extends DurableObject<Env> {
           clip,
         )
         .one();
+      success = true;
       this.toRoom({ v: 1, t: 'mt.speech', msg }, undefined, room);
       this.scheduleAlarm();
       return 200;
     } finally {
       this.speechBusy.delete(uid);
+      finish?.(success, Date.now());
     }
   }
 

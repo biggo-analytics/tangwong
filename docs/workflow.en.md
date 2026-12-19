@@ -73,6 +73,8 @@ Ground rules: TypeScript in strict mode, no `any` · every message has a Valibot
 Durable Objects use alarms, never `setInterval` · never trust an id inside a message · no real money and no gambling
 games · never commit image files.
 
+Every `feat/` branch must include a plain-language Thai and English [public update](updates.en.md) with the feature. CI checks the new entry against the base and assigns its date during production preparation.
+
 ## 5. Check locally
 
 ```bash

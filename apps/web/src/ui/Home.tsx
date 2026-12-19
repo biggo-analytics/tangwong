@@ -12,6 +12,7 @@ import { Icon, Modal, Portrait } from './common';
 import { DisplayOptions } from './DisplayOptions';
 import { PrivacyLink } from './Privacy';
 import { ProfileForm } from './Profile';
+import { PublicLinks } from './PublicLinks';
 import { AccountCard } from './SignIn';
 import '../styles/landing.css';
 
@@ -73,6 +74,7 @@ export function Home() {
             <img src="/icons/welcome-house.png" alt="" width={44} height={44} />
             {t('ตั้งวง', 'TangWong')}
           </div>
+          <PublicLinks />
           <DisplayOptions />
           <button type="button" class="btn" onClick={() => void logout()}>
             {t('ออกจากระบบ', 'Sign out')}

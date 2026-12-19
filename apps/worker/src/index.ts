@@ -75,6 +75,8 @@ import {
 } from './oauth';
 import { forgetReports, operations } from './operations';
 import { vapid } from './push';
+import { subscriptionRoutes } from './subscription-routes';
+import { teamRoutes } from './team-routes';
 import { DOWN, lookupVideo, playlistVideos, searchEnabled, searchVideos } from './youtube';
 
 export { HOUSE_ID } from './access';
@@ -89,6 +91,7 @@ export { TableDO } from './table-do';
 export const isTable = (table: string) => isTableId(table);
 const app = new Hono<App>();
 installHttp(app);
+teamRoutes(app);
 
 const secureCookie = (c: Context<App>) => new URL(c.req.url).protocol === 'https:';
 // ---------- routes ----------
@@ -853,6 +856,7 @@ app.get('/api/e2e/push/:box', (c) => {
 });
 
 operations(app, admin);
+subscriptionRoutes(app, admin);
 monitor(app);
 
 // ---------- operator tools (only when the ADMIN_TOKEN secret is set) ----------

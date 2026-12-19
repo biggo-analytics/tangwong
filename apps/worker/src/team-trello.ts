@@ -1,0 +1,141 @@
+import type { ProviderAction, ProviderData } from '@tangwong/protocol/team';
+import * as v from 'valibot';
+import type { TeamRoute } from './team-integrations';
+import { providerJson } from './upstream';
+
+type Config = NonNullable<TeamRoute['trello']>;
+type Board = NonNullable<ProviderData['trello']>;
+type Action = Extract<ProviderAction, { op: `trello${string}` }>;
+const id = v.pipe(v.string(), v.regex(/^[a-f0-9]{24}$/));
+const shortLink = v.pipe(v.string(), v.regex(/^[a-zA-Z0-9]{8}$/));
+const label = v.pipe(
+  v.string(),
+  v.transform((s) =>
+    s
+      .replace(/\s+/gu, ' ')
+      .trim()
+      .slice(0, 140)
+      .replace(/[\uD800-\uDBFF]$/u, ''),
+  ),
+);
+const check = v.object({ id, state: v.picklist(['complete', 'incomplete']) });
+const card = v.object({ id, shortLink, idList: id, idBoard: id });
+const snapshot = v.object({
+  id,
+  shortLink,
+  name: label,
+  closed: v.literal(false),
+  lists: v.array(v.object({ id, name: label, idBoard: id })),
+  cards: v.array(
+    v.object({
+      ...card.entries,
+      name: label,
+      due: v.nullable(v.pipe(v.string(), v.isoTimestamp())),
+      idMembers: v.array(id),
+    }),
+  ),
+  members: v.array(v.object({ id, username: v.nullish(v.string()) })),
+  checklists: v.array(
+    v.object({ idBoard: id, idCard: id, checkItems: v.array(v.object({ ...check.entries, name: label })) }),
+  ),
+});
+
+async function request({ key, token }: Config, path: string, method: 'GET' | 'PUT' | 'POST' = 'GET', body?: object) {
+  const res = await providerJson(`https://api.trello.com/1/${path}`, {
+    method,
+    headers: {
+      Authorization: `OAuth oauth_consumer_key="${key}", oauth_token="${token}"`,
+      'Content-Type': 'application/json',
+    },
+    body: body && JSON.stringify(body),
+  });
+  return res.data;
+}
+const fields =
+  'fields=name,shortLink,closed&lists=open&list_fields=name,idBoard&cards=visible&card_fields=name,shortLink,idBoard,idList,due,idMembers&members=all&member_fields=username&checklists=all&checklist_fields=idBoard,idCard,checkItems';
+const cardUrl = (key: string) => `https://trello.com/c/${key}`;
+const utf8 = new TextEncoder();
+function project(board: v.InferOutput<typeof snapshot>): Board {
+  const members = new Map(board.members.map((m) => [m.id, m.username]));
+  const checks = new Map<string, Board['cards'][number]['checks']>();
+  for (const list of board.checklists) {
+    const rows = checks.get(list.idCard) ?? [];
+    for (const c of list.checkItems) rows.push({ id: c.id, title: c.name, done: c.state === 'complete' });
+    checks.set(list.idCard, rows);
+  }
+  const lists = board.lists.slice(0, 50).map(({ id, name }) => ({ id, name }));
+  const visible = new Set(lists.map((l) => l.id));
+  const data: Board = {
+    name: board.name,
+    url: `https://trello.com/b/${board.shortLink}`,
+    lists,
+    cards: [],
+    cardsLimited: false,
+    limited: lists.length < board.lists.length,
+  };
+  let bytes = utf8.encode(JSON.stringify(data)).length;
+  for (const c of board.cards) {
+    if (!visible.has(c.idList)) continue;
+    const items = checks.get(c.id) ?? [];
+    const usernames = c.idMembers.flatMap((id) => members.get(id) || []);
+    if (items.length > 20 || c.idMembers.length > 10 || usernames.length < c.idMembers.length) data.limited = true;
+    const row = {
+      id: c.id,
+      list: c.idList,
+      title: c.name,
+      url: cardUrl(c.shortLink),
+      ...(c.due ? { due: c.due } : {}),
+      members: usernames.slice(0, 10),
+      checks: items.slice(0, 20),
+    };
+    bytes += 1 + utf8.encode(JSON.stringify(row)).length;
+    if (bytes > 98 * 1024 || data.cards.length >= 100) break;
+    data.cards.push(row);
+  }
+  data.cardsLimited = data.cards.length < board.cards.length;
+  if (data.cardsLimited) data.limited = true;
+  return data;
+}
+
+/** Always check the latest board membership of the requested resources before changing anything. */
+export async function runTrello(config: Config, action: Action, canPublish: () => boolean) {
+  const board = v.parse(snapshot, await request(config, `boards/${config.board}?${fields}`));
+  if (
+    board.id !== config.board ||
+    [...board.lists, ...board.cards, ...board.checklists].some((x) => x.idBoard !== config.board)
+  )
+    return 'ข้อมูลบอร์ดไม่ตรงกับการตั้งค่า';
+  if (action.op === 'trelloSync') return { data: { trello: project(board) } };
+  if (canPublish() !== true) return 'ไม่มีสิทธิ์ส่งข้อมูลจากห้องนี้';
+  if ('list' in action && !board.lists.some((l) => l.id === action.list)) return 'ไม่พบรายการปลายทางในบอร์ดนี้';
+  if ('card' in action && !board.cards.some((c) => c.id === action.card)) return 'ไม่พบการ์ดในบอร์ดนี้';
+  if (action.op === 'trelloCheck') {
+    if (
+      !board.checklists.some((list) => list.idCard === action.card && list.checkItems.some((c) => c.id === action.item))
+    )
+      return 'ไม่พบข้อที่เลือกบนการ์ดนี้';
+    const state = action.done ? 'complete' : 'incomplete';
+    const updated = v.parse(
+      check,
+      await request(config, `cards/${action.card}/checkItem/${action.item}`, 'PUT', { state }),
+    );
+    if (updated.id !== action.item || updated.state !== state) throw new Error('unexpected checklist receipt');
+    return {};
+  }
+  const data =
+    action.op === 'trelloCreate'
+      ? await request(config, 'cards', 'POST', {
+          idList: action.list,
+          name: action.title,
+          ...(action.due ? { due: `${action.due}T17:00:00+07:00` } : {}),
+        })
+      : await request(config, `cards/${action.card}`, 'PUT', { idList: action.list });
+  const receipt = v.parse(card, data);
+  if (
+    receipt.idBoard !== config.board ||
+    receipt.idList !== action.list ||
+    (action.op === 'trelloMove' && receipt.id !== action.card)
+  )
+    throw new Error('unexpected card receipt');
+  return { url: cardUrl(receipt.shortLink) };
+}

@@ -59,7 +59,11 @@ export function pageOf(r: Route) {
       ? ['/h/:house', 'บ้าน']
       : r.name === 'privacy'
         ? ['/privacy', 'นโยบายความเป็นส่วนตัว']
-        : ['/', 'หน้าแรก'];
+        : r.name === 'updates'
+          ? ['/updates', 'มีอะไรใหม่']
+          : r.name === 'pricing'
+            ? ['/pricing', 'แพ็กเกจและราคา']
+            : ['/', 'หน้าแรก'];
   return { page_location: `${location.origin}${path}`, page_title: title };
 }
 

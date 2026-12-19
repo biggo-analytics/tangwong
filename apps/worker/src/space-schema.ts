@@ -16,6 +16,7 @@ import {
   type UnderPlan,
   type UnderRow,
 } from '@tangwong/protocol';
+import { TEAM_SCHEMA } from './team-store';
 import { USAGE_SCHEMA } from './usage';
 import { WORK_SCHEMA } from './work-store';
 
@@ -435,6 +436,7 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NUL
         name TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, clip TEXT NOT NULL, UNIQUE(uid,clip));
       CREATE INDEX IF NOT EXISTS speech_room ON meeting_speech(room,id);
       CREATE INDEX IF NOT EXISTS speech_at ON meeting_speech(at);
+      ${TEAM_SCHEMA}
       ${WORK_SCHEMA}`;
 
 export function migrateHouse(storage: DurableObjectStorage) {

@@ -49,6 +49,9 @@ jobs:
           ssh-key: ${{ secrets.ART_DEPLOY_KEY }}
       - uses: ./.github/actions/setup
       - run: pnpm run build:release
+      - name: Separate upcoming updates from published days
+        if: env.HAS_CLOUDFLARE_TOKEN == 'true'
+        run: node scripts/updates.mjs preview
       - name: No Cloudflare secrets, so no preview
         if: env.HAS_CLOUDFLARE_TOKEN != 'true'
         run: echo "::notice::CLOUDFLARE_API_TOKEN is not set for the preview environment. Skipping the preview."

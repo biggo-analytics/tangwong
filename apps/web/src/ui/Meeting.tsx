@@ -42,6 +42,7 @@ import { BoardDiagram, copyText, MeetingTools, Transcript, transcriptText } from
 import { liveStage, Seminar } from './Seminar';
 import { ShareView } from './ShareLazy';
 import { StandupSpeech } from './StandupSpeech';
+import { OpenTeam } from './team/OpenTeam';
 
 function CopyMinutes({ house, meet, compact }: { house: HouseSession; meet: MeetView | null; compact?: boolean }) {
   const lines = house.transcript.value;
@@ -1349,6 +1350,7 @@ function UpdateForm({
           ติดตามงาน
         </button>
         <MeetingTools house={house} media={media} onPick={clip ? undefined : setClip} />
+        <OpenTeam house={house} members={members} zone={house.meetAt.value} />
       </div>
       {clip && (
         <MeetingDraft house={house} members={members} source={{ line: clip, append, close: () => setClip(null) }} />

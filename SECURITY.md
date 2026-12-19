@@ -133,6 +133,43 @@ The main code is in `apps/worker/src/` (the Worker and its Durable Objects) and 
 - **Room access.** SpaceDO stores each line with the member ID, display name, time, room and a clip ID for duplicate detection. Only people currently in that room can receive the live text or request transcript text from the previous 90 days, including later arrivals. Expired rows are excluded from history and an alarm deletes them. Personal erasure removes the speaker’s lines. Permanent room deletion removes the room’s lines. Meeting minutes copied to the clipboard include the loaded transcript. Text saved as an update, agenda item or task becomes visible across the house and follows that item’s retention rules.
 - **Local dictation.** Optional form dictation keeps the unsaved draft on the device. It does not pause automatic meeting transcription. A desk note uses a separate temporary mic while the house mic is off. For local recognition the browser downloads and caches Paxa PoopeyASR weights. The download host may see an IP address. Paxa Labs receives neither audio nor drafts. The CSP allows the model folder and CPU fallback via WebAssembly. Audio processors load from this origin.
 - **Work and incidents**. Confirmed plans, progress, requests, handovers and event snapshots are house-wide even if the originating room is locked. SpaceDO checks membership, ownership, room on creation, target and revision. It retains the first and latest 30 events, expires closed work after 90 days and removes work when its room is permanently deleted. Forgetting a member removes work they ever owned, their authored events and structured references in other items. Free text written by other people may still mention them. Office Memory searches confirmed work only. Diagrams and guides follow room chat visibility. Desk notes, including a copy of a linked title, follow private message retention and erasure independently of the task.
+- **House plans** ([guide](docs/subscriptions.en.md)). Only the owner can request a plan. An authorized operator
+  confirms the matching order, revision and amount. Existing houses retain full access and cannot be enrolled through the API. The server computes prices and enforces quotas. Plan records
+  contain no personal identifiers, card details or receipts. The most recent 36 events and aggregate monthly cloud
+  transcription use belong to the house and are erased with it. Transferring ownership cancels pending orders.
+- **Team workspaces** ([guide](docs/team-hub.en.md)). All tools start off. The house owner and the separate
+  per-room access list control reads and writes. Meeting locks, presence and house building permissions grant no
+  access. Room admins can add members, enable sensitive tools and publish. Only the owner grants admin roles.
+  Personal check-ins, leave and overtime are restricted to the author and admins. CRM and recruiting are admin only.
+  The optional office distance check runs on the device and cannot prove attendance. The server stores the shared
+  office point, never a worker's GPS reading. Author erasure follows reassigned tasks, removes authored records,
+  clears cached integrations and invalidates affected release evidence. Removing membership clears personal requests,
+  identity mappings, slots and access. A feature switch hides durable records until re-enabled.
+- **Project assistance and search** run on the device using visible tasks, selected meeting records,
+  knowledge, support, links and review data from enabled tools. Neither tool sends
+  queries or project data to an external AI service. Treat suggestions as drafts. Saving or sharing an excerpt
+  subjects it to the destination's access and retention rules.
+- **[Workload and time](docs/team-resources.en.md)**. Project members see weekly capacity and task estimates.
+  The server returns detailed time and notes only to the author and admins. Only admins receive budgets, rates
+  and approved costs. A different admin must approve an entry. The rate is fixed at approval. Removing a member
+  or erasing their data removes their capacity, rates and time, including approved amounts from project totals.
+  Their reviewer identity is removed from other entries while decisions remain. Deleting a task drops the estimate
+  and preserves time history. Check retention requirements before deleting entries or removing members.
+- **[Executive overview](docs/team-executive.en.md)**. Each room must enable the board and executive overview.
+  The server checks admin access per room and returns room IDs, project names, reporting dates and aggregate
+  counts and durations. Small teams can reveal individual activity through totals. Start, completion and blocked
+  time records follow task retention.
+- **[Team automation](docs/team-automation.en.md)**. Only admins manage rules and see the latest 30 results.
+  Rules start in draft mode. Automatic Slack posts require explicit approval for the rule, source and channel.
+  Posts include the event, count and reference IDs. Review channel membership first. Disabling Slack or automation
+  revokes approvals. Disabling a source removes its rules and history. Removing or demoting an admin removes
+  their rules and revokes their authorizations. Delivered messages remain at the destination.
+- **External data** ([configuration](docs/team-integrations.en.md)). A Worker secret restricts routes to a house,
+  meeting zone and destination. Imports are shared with the whole project regardless of upstream account access.
+  Signed webhooks trigger bounded refreshes or stage Slack links. Provider snapshots, pending links, delivery
+  receipts and Google free slots expire after 24 hours. FreeBusy uses one consent flow with no persisted tokens.
+  Imported tasks and manually copied links persist separately. A confirmed write may finish after access changes.
+  Remote copies and other people's free text cannot be recalled. Check the destination before retrying a timeout.
 - **Optional Slack export**. A single operator secret scopes completed daily standups to one house, room and channel. Saved updates, participant names and that room's outstanding or just-closed work (including blockers, helpers and handover notes) can reach a wider audience. The export excludes audio, raw transcripts, chat, private messages and unsaved drafts. Text a member saves in an update or daily work item can appear in the report. The Worker sends plain-text blocks to a fixed Slack API endpoint with no redirects or link previews. It stores only the delivery state with the existing summary. Removing data here does not recall Slack copies. See [setup and limits](docs/design/office-brief.en.md).
 
 **Shared files**
@@ -385,6 +422,30 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 - **สิทธิ์อ่านบทถอดเสียง** SpaceDO เก็บข้อความ รหัสสมาชิก ชื่อที่แสดง เวลา ห้องและรหัสช่วงเสียงเพื่อป้องกันข้อมูลซ้ำ เฉพาะคนที่อยู่ในห้องนั้น รวมถึงคนที่มาทีหลัง จึงจะรับข้อความสดหรือขอดูบทถอดเสียงย้อนหลัง 90 วันได้ ระบบตัดข้อความหมดอายุออกจากประวัติและลบด้วย alarm การขอลบข้อมูลส่วนตัวลบข้อความของผู้พูด การลบห้องถาวรลบข้อความของห้องนั้น บันทึกประชุมที่คัดลอกจะมีบทถอดเสียงส่วนที่โหลดแล้ว ข้อความที่นำไปบันทึกในอัปเดต วาระหรืองานจะเห็นได้ทั้งบ้านและใช้ระยะเวลาเก็บของรายการนั้น
 - **การพูดเพื่อร่างข้อความ** ผู้ใช้เลือกใช้ในแบบฟอร์มได้ ร่างที่ยังไม่ส่งอยู่ในเครื่อง การร่างไม่หยุดการถอดเสียงประชุมอัตโนมัติ การฝากข้อความที่โต๊ะใช้ไมค์แยกชั่วคราวเมื่อปิดไมค์ในบ้าน เมื่อถอดเสียงในเครื่อง เบราว์เซอร์จะดาวน์โหลดและแคชโมเดล Paxa PoopeyASR ผู้ให้บริการดาวน์โหลดอาจเห็น IP ระบบไม่ส่งเสียงหรือร่างให้ Paxa Labs CSP อนุญาตให้ดาวน์โหลดจากโฟลเดอร์โมเดลและใช้ WebAssembly บน CPU ตัวประมวลผลเสียงโหลดจากเว็บตั้งวง
 - **งานและเหตุขัดข้อง** สมาชิกทั้งบ้านเห็นแผน ผลงาน คำขอช่วย การส่งต่อและประวัติที่ยืนยันแล้ว แม้สร้างในห้องที่ล็อก SpaceDO ตรวจสมาชิก เจ้าของ ห้องตอนสร้าง ผู้รับและรุ่นของงาน เก็บแผนแรกและประวัติล่าสุด 30 รายการ ลบหลังปิดงาน 90 วันหรือเมื่อลบห้องถาวร เมื่อขอลบข้อมูล ระบบจะลบงานที่เคยเป็นเจ้าของ เหตุการณ์ที่ทำ และช่องอ้างถึงสมาชิกในงานอื่น ข้อความที่คนอื่นพิมพ์ถึงอาจยังอยู่ ความจำออฟฟิศค้นเฉพาะงานที่ยืนยัน แผนผังและคู่มือใช้สิทธิ์แชทห้อง ข้อความฝากที่โต๊ะและชื่องานที่แนบจะเก็บและลบตามกติกาข้อความส่วนตัวแยกจากตัวงาน
+- **แพ็กเกจบ้าน** ([คู่มือ](docs/subscriptions.md)) เจ้าของบ้านส่งคำขอ ผู้ดูแลระบบที่ได้รับสิทธิ์ยืนยันเลขคำขอ รุ่นข้อมูล และยอดตรงกัน
+  บ้านเดิมคงสิทธิ์เต็มและไม่มีคำสั่งย้ายเข้าแพ็กเกจผ่าน API เซิร์ฟเวอร์คำนวณราคาและตรวจโควตา เก็บ 36 เหตุการณ์ล่าสุดกับยอดถอดเสียงบนคลาวด์รายเดือนของบ้าน ไม่เก็บตัวระบุบุคคล ข้อมูลบัตร หรือสลิป
+  เมื่อลบบ้านข้อมูลนี้จะถูกลบ และเมื่อเปลี่ยนเจ้าของจะยกเลิกคำขอที่ยังรอตรวจ
+- **พื้นที่ทีม** ([คู่มือ](docs/team-hub.md)) เริ่มต้นปิดทุกฟีเจอร์ ตรวจสิทธิ์จากเจ้าของบ้านและรายชื่อเฉพาะห้องทุกครั้ง
+  การเข้าห้อง ล็อกห้อง หรือสร้างห้องไม่ได้ให้สิทธิ์โครงการ เจ้าของบ้านเท่านั้นที่แต่งตั้งผู้ดูแล ผู้ดูแลเพิ่มสมาชิก เปิดเครื่องมือและส่งข้อมูลออกได้
+  การลงเวลา ลา และล่วงเวลาเห็นได้เฉพาะเจ้าตัวกับผู้ดูแล ดีลและการรับสมัครจำกัดเฉพาะผู้ดูแล การตรวจระยะทำในเครื่องและใช้ยืนยันการมาทำงานไม่ได้
+  เซิร์ฟเวอร์เก็บจุดออฟฟิศที่ตั้งไว้ ไม่มีพิกัดพนักงาน ถอนสิทธิ์แล้วล้างคำขอส่วนตัว การลงเวลา บัญชีที่ระบุและเวลาว่าง
+  เมื่อลบข้อมูลส่วนบุคคลจะตามลบงานที่เคยส่งต่อ รายการที่สร้าง แคชภายนอก และยกเลิกหลักฐานตรวจรุ่นที่เกี่ยวข้อง ปิดเครื่องมือแล้วข้อมูลหลักยังอยู่
+- **ผู้ช่วยโครงการ AI และค้นหาความรู้ AI** ทำงานในอุปกรณ์จากข้อมูลงาน บันทึกประชุมบางส่วน คลังความรู้ การรับเรื่อง ลิงก์ และผลตรวจงานที่มีสิทธิ์เห็นจากเครื่องมือที่เปิดใช้
+  ไม่มีการส่งคำค้นหรือข้อมูลโครงการไปยังบริการ AI ภายนอก ตรวจข้อเสนอแนะก่อนใช้ ข้อมูลที่นำไปบันทึกหรือเผยแพร่จะใช้สิทธิ์และระยะเวลาเก็บของปลายทาง
+- **[ภาระงาน เวลา และต้นทุน](docs/team-resources.md)** ทีมเห็นเวลาแบ่งให้โครงการรายสัปดาห์และประมาณการงาน
+  เซิร์ฟเวอร์ส่งรายละเอียดเวลาและหมายเหตุให้เจ้าตัวกับผู้ดูแลเท่านั้น เฉพาะผู้ดูแลเห็นอัตรา งบและต้นทุน ต้องให้ผู้ดูแลคนอื่นอนุมัติเวลาและใช้อัตรา ณ ตอนอนุมัติ
+  การถอนสมาชิกหรือลบข้อมูลส่วนตัวล้างเวลาที่จัดสรร อัตรา และรายการเวลาของคนนั้นรวมทั้งยอดจากต้นทุนสะสม
+  ระบบล้างชื่อผู้ตรวจออกจากรายการของผู้อื่นและคงผลตรวจไว้ การลบงานล้างประมาณการและเก็บประวัติเวลาไว้ ตรวจข้อกำหนดการเก็บข้อมูลก่อนลบรายการหรือถอนสมาชิก
+- **[ภาพรวมผู้บริหาร](docs/team-executive.md)** แต่ละห้องต้องเปิดทั้งบอร์ดงานและภาพรวมผู้บริหาร เซิร์ฟเวอร์ตรวจสิทธิ์ผู้ดูแลทีละห้อง
+  ส่งรหัสห้อง ชื่อโครงการ วันที่รายงาน จำนวนและระยะเวลารวม ทีมเล็กอาจคาดเดาผลงานรายคนได้ ข้อมูลเริ่มงาน ปิดงาน และระยะเวลาติดปัญหาเก็บตามอายุงาน
+- **[กฎอัตโนมัติ](docs/team-automation.md)** เฉพาะผู้ดูแลจัดการกฎและดูผลล่าสุด 30 รายการ กฎเริ่มต้นแบบเก็บร่าง
+  การส่งเข้า Slack อัตโนมัติต้องยืนยันรายกฎ ต้นทางและช่อง ข้อความระบุเหตุการณ์ จำนวนและรหัสอ้างอิง ตรวจสมาชิกช่องก่อนเปิด
+  ปิด Slack หรือกฎอัตโนมัติแล้วต้องยืนยันใหม่ การปิดบริการต้นทางลบกฎและประวัติที่เกี่ยวข้อง การถอนหรือลดสิทธิ์ผู้ดูแลลบกฎที่คนนั้นสร้างและยกเลิกการอนุญาตส่งของคนนั้น
+  ข้อความที่ส่งแล้วจะยังอยู่ที่ปลายทาง
+- **ข้อมูลภายนอก** ([วิธีตั้งค่า](docs/team-integrations.md)) ผู้ให้บริการกำหนดบ้าน ห้อง และปลายทางผ่าน Worker secret
+  สมาชิกโครงการทุกคนเห็นรายการนำเข้าแม้ไม่มีบัญชีต้นทาง ตรวจลายเซ็น Webhook ก่อนนัดดึงข้อมูลหรือพักลิงก์ Slack
+  สำเนาชั่วคราว ลิงก์รอตรวจ รหัสกันซ้ำและเวลาว่างหมดอายุใน 24 ชั่วโมง อ่าน Google FreeBusy ต่อครั้ง ไม่เก็บโทเคน
+  งานและลิงก์ที่สร้างแยกยังคงอยู่ การส่งที่ยืนยันแล้วอาจสำเร็จหลังถอนสิทธิ์ ตรวจปลายทางก่อนส่งซ้ำ การลบในระบบไม่ลบสำเนาภายนอกหรือข้อความที่คนอื่นคัดลอก
 - **การส่งสรุปไป Slack** ผู้ดูแลระบบตั้งค่า secret เพื่อระบุบ้าน ห้องประชุมและช่องเดียว เมื่อจบ Daily ระบบส่งชื่อผู้เข้าร่วม อัปเดตที่บันทึก งานค้างและงานที่ปิดวันนั้น รวมถึงปัญหา ผู้ช่วยและรายละเอียดส่งต่อ ผู้รับอาจอยู่นอกบ้าน ระบบไม่ส่งเสียง บทถอดเสียงต้นฉบับ แชท ข้อความส่วนตัวหรือร่างที่ยังไม่บันทึก แต่ข้อความที่สมาชิกนำไปบันทึกในอัปเดตหรืองานรายวันอาจอยู่ในสรุป Worker ส่งข้อความธรรมดาไปยังปลายทาง Slack ที่กำหนดไว้ในโค้ด ปิดการเปลี่ยนเส้นทางและการแสดงตัวอย่างลิงก์ เพิ่มเฉพาะสถานะการส่งในสรุปเดิม การลบข้อมูลที่นี่ไม่ลบสำเนาบน Slack ดู[การตั้งค่าและข้อจำกัด](docs/design/office-brief.md)
 
 **ไฟล์ที่แชร์**

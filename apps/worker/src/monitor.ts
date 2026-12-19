@@ -17,6 +17,7 @@ import { type App, body, fail, limit, me } from './http';
 import { monitoring } from './metrics';
 import { mergePeople, PEOPLE_HOUSES } from './people';
 import { MAX_PEERS } from './space-do';
+import { operatorRoutes } from './subscription-routes';
 import { providerJson } from './upstream';
 import { thaiMidnight } from './usage';
 
@@ -65,6 +66,10 @@ const change = v.variant('kind', [
 
 /** One bounded page, or one directory match. Only explicitly listed fields may cross this boundary. */
 export function monitor(app: Hono<App>) {
+  operatorRoutes(app, '/api/monitor/houses/:id/subscription', async (c) => {
+    if (!(await viewer(c)) || (c.req.method === 'POST' && c.req.header('Origin') !== new URL(c.req.url).origin))
+      throw fail(403, 'action_denied');
+  });
   app.get('/api/monitor/live', live);
   app.post('/api/monitor/actions', async (c) => {
     if (!(await viewer(c)) || c.req.header('Origin') !== new URL(c.req.url).origin) throw fail(403, 'action_denied');
@@ -120,7 +125,9 @@ export function monitor(app: Hono<App>) {
     if (!HOUSE_ID.test(id) || !(await directory(c.env).registeredHouses([id])).length) throw fail(404, 'not_found');
     const detail = await space(c, id).monitorDetail();
     if (!detail) throw fail(404, 'not_found');
-    return c.json({ ...detail, files: await files(c, id).monitorUsage() } satisfies MonitorDetail);
+    const { quota, ...summary } = detail;
+    const usage = await files(c, id).monitorUsage();
+    return c.json({ ...summary, files: { ...usage, quota: quota ?? usage.quota } } satisfies MonitorDetail);
   });
   app.post('/api/quality', async (c) => {
     if (!monitoring(c.env)) throw fail(404, 'not_found');
