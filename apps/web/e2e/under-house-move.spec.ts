@@ -89,6 +89,27 @@ test('an existing v2 house: after the migration the house pieces stand at the ne
   expect(errors).toEqual([]);
 });
 
+test('the compact office has a misty blue backdrop by day and indigo after night lighting', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a } = await twoInHouse(browser, errors, 'บ้านสีฟ้า', undefined, 'v2');
+  const cv = a.locator('#wc');
+  await viaSocket(a, { t: 'room.plan', plan: 'compact-c' }, 'none');
+  await expect(cv).toHaveAttribute('data-rooms', '12');
+  // At minimum zoom the left edge is outside the building and away from all light sources.
+  for (let i = 0; i < 5; i++) await a.getByRole('button', { name: 'ซูมออก' }).click();
+  const pixel = () =>
+    cv.evaluate((c: HTMLCanvasElement) => Array.from(c.getContext('2d')!.getImageData(4, c.height >> 1, 1, 1).data));
+  const toggle = a.getByRole('button', { name: 'สลับกลางวันกลางคืน' });
+  if ((await a.locator('html').getAttribute('data-mode')) !== 'day') await toggle.click();
+  await expect.poll(pixel).toEqual([158, 187, 207, 255]); // #9EBBCF
+  await toggle.click();
+  // Compositing a translucent canvas may round a channel by one across browsers.
+  await expect.poll(async () => (await pixel()).every((v, i) => Math.abs(v - [43, 48, 80, 255][i]!) <= 1)).toBe(true); // #2B3050
+  await toggle.click();
+  await expect.poll(pixel).toEqual([158, 187, 207, 255]);
+  expect(errors).toEqual([]);
+});
+
 test('placing the compact-c plan fuses the house: what stood on the yard, the stairs and the lawn moves onto the floor, and a person left outside is put back inside', async ({
   browser,
 }) => {

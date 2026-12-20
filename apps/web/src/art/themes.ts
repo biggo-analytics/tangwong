@@ -6,6 +6,7 @@ interface Finish {
   floor: (typeof catalog.floors)[number];
   wall: (typeof catalog.walls)[number];
   outside: string;
+  fusedOutside?: { day: string; night: string };
   grass: { base: string; dark: string; blade: string; edge: string; light: string; spark: string; spark2: string };
 }
 
@@ -18,6 +19,8 @@ export const FINISHES: Record<HouseTheme, Finish> = {
     floor: floor('cream'),
     wall: wall('wood'),
     outside: '#1F3F36',
+    // The compact office has no lawn. The 58% night pass over #535A81 gives the preview's #2B3050.
+    fusedOutside: { day: '#9EBBCF', night: '#535A81' },
     grass: {
       base: '#3D8C4F',
       dark: '#2F7947',

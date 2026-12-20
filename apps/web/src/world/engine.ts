@@ -5244,14 +5244,16 @@ export class World {
     const oy = Math.round(this.camY * S);
     this.ox = ox;
     this.oy = oy;
-    const night = mode.value === 'night';
+    const lighting = mode.value;
+    const night = lighting === 'night';
     const house = this.c.house;
     const myPid = ensurePerson(this.c.me.uid, this.c.me.name, this.c.me.look);
 
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.imageSmoothingEnabled = false;
-    // beyond the map's edge: the lawn colour (art.js grass); once land is added, a dark ground so the estate's edge shows
-    g.fillStyle = this.plots.length ? A.finish.outside : A.finish.grass.base;
+    // A fused office sits directly on its backdrop. Other maps keep the lawn or the edge of the estate.
+    const backdrop = A.MAP.fused ? A.finish.fusedOutside?.[lighting] : undefined;
+    g.fillStyle = backdrop ?? (this.plots.length ? A.finish.outside : A.finish.grass.base);
     g.fillRect(0, 0, cw, ch);
     g.setTransform(S, 0, 0, S, -ox, -oy);
     if (this.level) drawLevel(g, this.level, house.life.value, night);
