@@ -1,5 +1,18 @@
 [
   {
+    "id": "stumps-how-to-play",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ตอไม้กลางป่าเล่นง่ายขึ้นด้วยคู่มือวิธีเล่น",
+      "เปิดโต๊ะตอไม้กลางป่าแล้วจะเห็นวิธีเล่นทีละขั้น เปิดอ่านซ้ำได้จากปุ่มวิธีเล่นบนโต๊ะ และแตะโพรงของแต่ละคนเพื่อดูว่าเก็บของไปถึงระดับไหนแล้ว"
+    ],
+    "en": [
+      "Learn forest stumps with a how-to-play guide",
+      "Open a forest stumps table to see a step-by-step guide. Reopen it from the How to play button, and tap any player's burrow to see how far their stash has grown."
+    ]
+  },
+  {
     "id": "house-co-owners",
     "day": null,
     "kind": "new",
