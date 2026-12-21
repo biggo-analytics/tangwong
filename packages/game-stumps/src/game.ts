@@ -10,118 +10,181 @@ import {
 import { STUMPS_DEFAULTS, type StumpsRules, safeStumpsRules } from './rules';
 
 /**
- * ตอไม้กลางป่า (stumps). 3–6 players round `players − 1` stumps. Every round all choose in secret and at once: take
- * a stump, steal another player's basket, or store the basket in the burrow (โพรง, safe). A player who stored must
- * rest the next round. Everything resolves together from a snapshot of the baskets at the start of the round.
+ * เกมตอไม้กลางป่า (Stumps)
  *
- *  - A stump picked by exactly one player: that player takes everything on it. Two or more: nobody, it stays.
- *  - A player picked as the target by exactly one thief: the thief takes the target's basket as it was at the start of
- *    the round (what the target gained this round stays theirs). Two or more thieves: nobody. A target that stored
- *    this round has nothing to take.
- *  - Storing moves the start-of-round basket into the burrow.
- *  - Refill: an empty stump gets 2 items from the bag, a stump with items 1. When the bag runs short, which stumps get
- *    the last ones is random. When the last item leaves the bag, one more round is played, then the game ends.
- *  - Score (basket + burrow): each set of แอปเปิ้ล + โอ๊ก + พลัม is worth 5, leftover singles 1 each, ลูกสนทอง 2 each.
- *    A tie goes to more ลูกสนทอง; still tied, the win is shared.
+ * เล่น 3–6 คน กับตอไม้จำนวน `จำนวนผู้เล่น − 1` ตอ ทุกรอบทุกคนเลือกพร้อมกันแบบลับ:
+ * หยิบของจากตอไม้, ขโมยตะกร้าคนอื่น, หรือเก็บตะกร้าเข้าโพรง (ปลอดภัยจากขโมย)
+ * คนที่เก็บเข้าโพรงจะถูกบังคับพักในรอบถัดไป ทุกอย่างคิดผลพร้อมกันจากสภาพตะกร้า ณ ต้นรอบ:
  *
- * Like every module this is a pure reducer: randomness and time come only from `ctx`. The bag order, every player's
- * choice before the reveal and every burrow's contents are secrets that `view` keeps from the others.
+ * - **ตอไม้:** มีคนเลือกคนเดียวได้ของหมดตอ ถ้าชนกัน 2 คนขึ้นไป ไม่มีใครได้ ของอยู่เหมือนเดิม
+ * - **ขโมย:** มีโจรคนเดียวถึงจะได้ตะกร้าต้นรอบของเป้าหมาย (ของที่เป้าหมายเพิ่งเก็บได้รอบนี้ยังเป็นของเขา)
+ *   ถ้าโจรชนกัน 2 คนขึ้นไปไม่มีใครได้ และถ้าเป้าหมายเก็บเข้าโพรงรอบนี้ก็ไม่มีของให้ขโมย
+ * - **เก็บเข้าโพรง:** ย้ายตะกร้าต้นรอบเข้าโพรง
+ * - **เติมของ:** ตอว่างเติม 2 ชิ้น ตอที่ยังมีของเติม 1 ชิ้น ถ้าของในถุงไม่พอจะสุ่มแบ่ง เมื่อของชิ้นสุดท้ายออกจากถุง
+ *   จะเล่นอีก 1 รอบแล้วจบเกม
+ * - **นับแต้ม (ตะกร้า + โพรง):** ครบชุด แอปเปิ้ล + โอ๊ก + พลัม ชุดละ 5 แต้ม, เศษที่เหลือชิ้นละ 1, ลูกสนทองลูกละ 2
+ *   เสมอตัดสินด้วยจำนวนลูกสนทอง ถ้ายังเท่ากันชนะร่วม
+ *
+ * Reducer นี้เป็น pure function: ความสุ่มและเวลาต้องมาจาก `ctx` เท่านั้น
+ * ลำดับในถุง ตัวเลือกก่อนเฉลย และจำนวนผลไม้ในโพรงของคนอื่นเป็นความลับที่ `viewStumps` กันไม่ให้หลุด
  */
+
+// ---------------------------------------------------------------------------
+// ค่าคงที่ของเกม
+// ---------------------------------------------------------------------------
+
+/** จำนวนที่นั่งสูงสุดของโต๊ะ */
 export const STUMPS_SEATS = 6;
+/** จำนวนผู้เล่นขั้นต่ำในการเริ่มเกม */
 export const STUMPS_MIN_PLAYERS = 3;
-/** The kinds of fruit, in the order every count array uses: แอปเปิ้ล, โอ๊ก, พลัม, ลูกสนทอง. */
+/** จำนวนชนิดผลไม้ ตามลำดับอาร์เรย์: แอปเปิ้ล, โอ๊ก, พลัม, ลูกสนทอง */
 export const STUMPS_KINDS = 4;
+/** จำนวนผลไม้เริ่มต้นในถุง: [แอปเปิ้ล, โอ๊ก, พลัม, ลูกสนทอง] */
 export const STUMPS_BAG: StumpsCounts = [18, 18, 18, 6];
-/** Items on every stump at the start. */
+/** จำนวนผลไม้ที่วางบนตอไม้ทุกตอตอนเริ่มเกม */
 export const STUMPS_START_PER_STUMP = 2;
-/** Extra milliseconds on the first deadline after a reveal, so the screen can show the flip. */
+/** เวลาเผื่อหลังเฉลยผล (มิลลิวินาที) ให้หน้าจอมีจังหวะแสดงอนิเมชันเปิดไพ่ก่อนเริ่มนับถอยหลังรอบถัดไป */
 export const STUMPS_REVEAL_MS = 3000;
-/** Burrow pile stages other players see: 0 empty, 1 = 1–4, 2 = 5–15, 3 = 16–25, 4 = 26 or more. */
+
+const GOLDEN_CONE_INDEX = 3;
+const SET_POINTS = 5;
+const SINGLE_POINTS = 1;
+const GOLDEN_CONE_POINTS = 2;
+const REFILL_EMPTY = 2;
+const REFILL_OCCUPIED = 1;
+const MAX_PLAYER_NAME_LENGTH = 40;
+
+/**
+ * แปลงจำนวนผลไม้รวมในโพรงเป็นระดับกอง (0–4) ที่ผู้เล่นอื่นมองเห็น
+ *
+ * `0` = ว่าง, `1` = 1–4, `2` = 5–15, `3` = 16–25, `4` = 26 ขึ้นไป
+ */
 export const burrowStage = (n: number): number => (n <= 0 ? 0 : n <= 4 ? 1 : n <= 15 ? 2 : n <= 25 ? 3 : 4);
 
-/** StumpsCounts per kind: [แอปเปิ้ล, โอ๊ก, พลัม, ลูกสนทอง]. */
+// ---------------------------------------------------------------------------
+// ชนิดข้อมูลและการคำนวณจำนวนผลไม้
+// ---------------------------------------------------------------------------
+
+/** จำนวนผลไม้แยกชนิดตามลำดับ `[แอปเปิ้ล, โอ๊ก, พลัม, ลูกสนทอง]` */
 export type StumpsCounts = [number, number, number, number];
+
+/** สร้างชุดจำนวนผลไม้ที่เป็นศูนย์ทั้งหมด */
 export const zeroCounts = (): StumpsCounts => [0, 0, 0, 0];
+
+/** ผลรวมจำนวนผลไม้ทุกชนิด */
 export const countTotal = (c: readonly number[]): number => c.reduce((a, b) => a + b, 0);
+
+const cloneCounts = (c: StumpsCounts): StumpsCounts => [...c] as StumpsCounts;
 const add = (a: StumpsCounts, b: StumpsCounts): StumpsCounts => [a[0] + b[0], a[1] + b[1], a[2] + b[2], a[3] + b[3]];
 const sub = (a: StumpsCounts, b: StumpsCounts): StumpsCounts => [a[0] - b[0], a[1] - b[1], a[2] - b[2], a[3] - b[3]];
+const blanks = <T>(make: () => T): T[] => Array.from({ length: STUMPS_SEATS }, make);
 
+/** ตัวเลือกของผู้เล่นในหนึ่งรอบ */
 export type StumpsChoice = { k: 'stump'; n: number } | { k: 'steal'; n: number } | { k: 'store' };
+
+/** สถานะหลักของโต๊ะ */
 export type StumpsPhase = 'waiting' | 'choose' | 'over';
 
+/** เหตุผลที่การขโมยสำเร็จหรือไม่ได้ของ */
+export type StumpsStealReason = 'ok' | 'clash' | 'stored' | 'empty';
+
+/** ข้อมูลผู้เล่นที่นั่งอยู่ */
 export interface StumpsSeat {
   id: string;
   name: string;
   bot: BotStyle | null;
 }
 
-/** What one round did, public after the reveal. */
+/** ผลการแย่งตอไม้หนึ่งตอ */
+export interface StumpsStumpOutcome {
+  /** ที่นั่งทั้งหมดที่เลือกตอนี้ */
+  by: number[];
+  /** ผลไม้ที่คนเลือกเดียวได้ไป (`null` หากชนกันหรือไม่มีคนเลือก) */
+  took: StumpsCounts | null;
+}
+
+/** ผลการขโมยหนึ่งครั้ง */
+export interface StumpsStealOutcome {
+  thief: number;
+  target: number;
+  got: StumpsCounts;
+  why: StumpsStealReason;
+}
+
+/** สรุปผลของรอบที่เพิ่งเฉลย (เปิดเผยให้ทุกคนเห็นหลังเฉลย) */
 export interface StumpsReveal {
-  /** In-game round number (1, 2 …). */
+  /** เลขรอบในเกม (1, 2, …) */
   turn: number;
-  /** Everyone's choice as revealed (null: rested or not playing). Indexed by seat. */
+  /** ตัวเลือกของทุกที่นั่งหลังเฉลย (`null` หากพักหรือไม่เล่นรอบนี้) */
   choices: (StumpsChoice | null)[];
-  /** Per stump: who picked it and what the sole picker took (null: nobody took it). */
-  stumps: { by: number[]; took: StumpsCounts | null }[];
-  /** Per steal attempt: the thief, the target, what moved, and why nothing moved if so. */
-  steals: { thief: number; target: number; got: StumpsCounts; why: 'ok' | 'clash' | 'stored' | 'empty' }[];
-  /** Seats whose basket went into the burrow. */
+  /** ผลของแต่ละตอไม้ */
+  stumps: StumpsStumpOutcome[];
+  /** ผลการขโมยทั้งหมดที่เกิดขึ้นในรอบ */
+  steals: StumpsStealOutcome[];
+  /** ที่นั่งที่เก็บตะกร้าเข้าโพรง */
   stored: number[];
-  /** Seats that rested. */
+  /** ที่นั่งที่ต้องพักในรอบนี้ */
   rested: number[];
-  /** What each stump got from the bag afterwards. */
+  /** ผลไม้ที่เติมลงแต่ละตอหลังคิดผลรอบ */
   added: StumpsCounts[];
 }
 
+/** คะแนนสรุปของผู้เล่นหนึ่งคน */
 export interface StumpsScore {
-  /** Basket + burrow per kind. */
+  /** จำนวนผลไม้รวมจากตะกร้าและโพรงแยกตามชนิด */
   totals: StumpsCounts;
+  /** จำนวนชุดครบ (แอปเปิ้ล + โอ๊ก + พลัม) */
   sets: number;
   points: number;
 }
 
+/** สถานะทั้งหมดของโต๊ะเกมตอไม้กลางป่า (เก็บฝั่ง server) */
 export interface StumpsState {
   v: 1;
   rules: StumpsRules;
-  /** Rules set during a game; they take over when it ends. */
+  /** กติกาที่ถูกแก้ระหว่างเกม จะมีผลเมื่อเกมปัจจุบันจบ */
   next: StumpsRules | null;
   phase: StumpsPhase;
-  /** Games started so far. */
+  /** จำนวนเกมที่เริ่มเล่นไปแล้วบนโต๊ะนี้ */
   round: number;
-  /** In-game round (1 …), 0 before a game. */
+  /** เลขรอบภายในเกมปัจจุบัน (เริ่มที่ 1, เป็น 0 ก่อนเริ่มเกม) */
   turn: number;
   seats: (StumpsSeat | null)[];
-  /** Seats playing this game, in seat order. */
+  /** ลำดับที่นั่งที่กำลังเล่นในเกมนี้ */
   players: number[];
   deadline: number | null;
-  /** Public: the items on each stump. */
+  /** เปิดเผย: ผลไม้บนแต่ละตอ */
   stumps: StumpsCounts[];
-  /** Public: each seat's basket (indexed by seat). */
+  /** เปิดเผย: ตะกร้าของแต่ละที่นั่ง */
   baskets: StumpsCounts[];
-  /** SECRET (others see a stage only): each seat's burrow. */
+  /** ความลับ (คนอื่นเห็นแค่ระดับ 0–4): โพรงของแต่ละที่นั่ง */
   burrows: StumpsCounts[];
-  /** Seats that stored last round and must rest this round. */
+  /** ที่นั่งที่เก็บของรอบก่อนและต้องพักรอบนี้ */
   rest: boolean[];
-  /** SECRET until the reveal: each seat's choice this round. */
+  /** ความลับจนกว่าจะเฉลย: ตัวเลือกของแต่ละที่นั่งในรอบนี้ */
   choices: (StumpsChoice | null)[];
-  /** SECRET: the bag, next item first (kind numbers 0–3). */
+  /** ความลับ: ถุงผลไม้เรียงจากชิ้นถัดไปที่อยู่หน้าสุด (รหัสชนิด 0–3) */
   bag: number[];
-  /** The bag has run empty: this is the one last round. */
+  /** ของในถุงหมดแล้ว รอบนี้คือรอบสุดท้ายของเกม */
   lastTurn: boolean;
   last: StumpsReveal | null;
-  /** Filled when the game ends. */
+  /** ผลคะแนนเมื่อเกมจบ */
   scores: (StumpsScore | null)[] | null;
   winners: number[];
 }
 
+/** คำสั่งทั้งหมดที่ reducer รับได้ */
 export type StumpsAction =
   | CoreAction<StumpsRules>
-  // Only TableDO can send this after checking the absent player's connections and grace period.
+  // Host (TableDO) เป็นคนเดียวที่ส่งคำสั่งนี้ได้ หลังตรวจว่าผู้เล่นขาดการเชื่อมต่อเกินเวลาผ่อนผันแล้ว
   | { t: 'resign'; id: string }
   | { t: 'pick'; id: string; k: StumpsChoice['k']; n?: number };
 
-const blanks = <T>(f: () => T): T[] => Array.from({ length: STUMPS_SEATS }, f);
+// ---------------------------------------------------------------------------
+// การสร้าง, กู้คืน และ query สถานะโต๊ะ
+// ---------------------------------------------------------------------------
 
+/** สร้างสถานะโต๊ะว่างที่พร้อมรอผู้เล่นมานั่ง */
 export function createStumps(rules: StumpsRules): StumpsState {
   return {
     v: 1,
@@ -146,41 +209,48 @@ export function createStumps(rules: StumpsRules): StumpsState {
   };
 }
 
-/** Tables saved by an older version: nothing to fill in yet, but keep the hook for later fields. */
+/** กู้คืนโต๊ะจากข้อมูลที่บันทึกไว้ (เผื่อรองรับฟิลด์ใหม่ในอนาคต) */
 export const restoreStumps = (saved: StumpsState): StumpsState => ({ ...saved, next: saved.next ?? null });
 
+/** หาหมายเลขที่นั่งจากรหัสผู้เล่น คืน `-1` ถ้าไม่ได้นั่งอยู่ */
 export const stumpsSeat = (s: StumpsState, id: string): number => s.seats.findIndex((x) => x?.id === id);
+
 const seated = (s: StumpsState): number[] => s.seats.flatMap((x, i) => (x ? [i] : []));
-const isLive = (s: StumpsState) => s.phase === 'choose';
+const isLive = (s: StumpsState): boolean => s.phase === 'choose';
 const limit = (s: StumpsState, now: number, extra = 0): number | null =>
   s.rules.seconds ? now + s.rules.seconds * 1000 + extra : null;
 
 function shuffled<T>(items: T[], rng: Rng): T[] {
-  const a = [...items];
-  for (let i = a.length - 1; i > 0; i--) {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
     const j = rng.int(i + 1);
-    [a[i], a[j]] = [a[j]!, a[i]!];
+    [copy[i], copy[j]] = [copy[j]!, copy[i]!];
   }
-  return a;
+  return copy;
 }
 
-/** Points for one seat: sets of three kinds are worth 5, leftover singles 1 each, golden cones 2 each. */
+/** คำนวณคะแนนจากผลไม้รวม (ตะกร้า + โพรง): ครบชุดได้ 5, เศษชิ้นละ 1, ลูกสนทองลูกละ 2 */
 export function stumpsScoreOf(totals: StumpsCounts): StumpsScore {
   const sets = Math.min(totals[0], totals[1], totals[2]);
   const singles = totals[0] - sets + (totals[1] - sets) + (totals[2] - sets);
-  return { totals, sets, points: sets * 5 + singles + totals[3] * 2 };
+  const points = sets * SET_POINTS + singles * SINGLE_POINTS + totals[GOLDEN_CONE_INDEX] * GOLDEN_CONE_POINTS;
+  return { totals, sets, points };
 }
 
-/** Seats that choose this round: the players who are not resting. */
+/** รายชื่อที่นั่งที่มีสิทธิ์เลือกในรอบนี้ (ผู้เล่นที่ไม่ได้พัก) */
 export const stumpsChoosers = (s: StumpsState): number[] => s.players.filter((p) => !s.rest[p]);
 
-/** Every valid choice a seat has this round. */
+/** ตัวเลือกทั้งหมดที่ถูกกติกาสำหรับที่นั่ง `seat` ในรอบนี้ */
 export function stumpsOptions(s: StumpsState, seat: number): StumpsChoice[] {
   const out: StumpsChoice[] = s.stumps.map((_, n) => ({ k: 'stump', n }));
   for (const p of s.players) if (p !== seat) out.push({ k: 'steal', n: p });
   out.push({ k: 'store' });
   return out;
 }
+
+// ---------------------------------------------------------------------------
+// การดำเนินเกมและคิดผลรอบ
+// ---------------------------------------------------------------------------
 
 function deal(s: StumpsState, ctx: GameCtx): StumpsState {
   const players = seated(s);
@@ -189,7 +259,9 @@ function deal(s: StumpsState, ctx: GameCtx): StumpsState {
     ctx.rng,
   );
   const stumps: StumpsCounts[] = players.slice(1).map(() => zeroCounts());
-  for (const st of stumps) for (let i = 0; i < STUMPS_START_PER_STUMP; i++) st[bag.shift()!]!++;
+  for (const st of stumps) {
+    for (let i = 0; i < STUMPS_START_PER_STUMP; i++) st[bag.shift()!]!++;
+  }
   return {
     ...s,
     phase: 'choose',
@@ -210,81 +282,125 @@ function deal(s: StumpsState, ctx: GameCtx): StumpsState {
   };
 }
 
-/** Resolve the round from the snapshot, refill the stumps, then start the next round or end the game. */
-function resolve(s: StumpsState, ctx: GameCtx): StumpsState {
-  const start = s.baskets.map((b) => [...b] as StumpsCounts);
-  const byPlayer = (p: number): StumpsChoice | null => (s.rest[p] ? null : s.choices[p]!);
-  const baskets = s.baskets.map((b) => [...b] as StumpsCounts);
-  const burrows = s.burrows.map((b) => [...b] as StumpsCounts);
-  const stumps = s.stumps.map((c) => [...c] as StumpsCounts);
-  const reveal: StumpsReveal = {
-    turn: s.turn,
-    choices: blanks(() => null),
-    stumps: [],
-    steals: [],
-    stored: [],
-    rested: s.players.filter((p) => s.rest[p]),
-    added: [],
-  };
-  for (const p of s.players) reveal.choices[p] = byPlayer(p);
-
-  // stumps: taken only when exactly one player picked them
-  stumps.forEach((items, n) => {
-    const by = s.players.filter((p) => {
-      const c = byPlayer(p);
+/** คิดผลตอไม้: มีคนเลือกคนเดียวได้ของทั้งหมดบนตอ ถ้าชนกันของอยู่เหมือนเดิม */
+function resolveStumps(
+  players: readonly number[],
+  choiceOf: (p: number) => StumpsChoice | null,
+  stumps: StumpsCounts[],
+  baskets: StumpsCounts[],
+): StumpsStumpOutcome[] {
+  return stumps.map((items, n) => {
+    const by = players.filter((p) => {
+      const c = choiceOf(p);
       return c?.k === 'stump' && c.n === n;
     });
-    let took: StumpsCounts | null = null;
-    if (by.length === 1) {
-      took = items;
-      baskets[by[0]!] = add(baskets[by[0]!]!, items);
-      stumps[n] = zeroCounts();
-    }
-    reveal.stumps.push({ by, took });
+    if (by.length !== 1) return { by, took: null };
+    const winner = by[0]!;
+    baskets[winner] = add(baskets[winner]!, items);
+    stumps[n] = zeroCounts();
+    return { by, took: items };
   });
-  // steals from the snapshot: exactly one thief, and the target did not store
-  for (const target of s.players) {
-    const thieves = s.players.filter((p) => {
-      const c = byPlayer(p);
+}
+
+/** คิดผลการขโมยจาก snapshot ต้นรอบ: โจรต้องไม่ชนกันและเป้าหมายต้องไม่เก็บเข้าโพรงในรอบนี้ */
+function resolveSteals(
+  players: readonly number[],
+  choiceOf: (p: number) => StumpsChoice | null,
+  startBaskets: readonly StumpsCounts[],
+  baskets: StumpsCounts[],
+): StumpsStealOutcome[] {
+  const outcomes: StumpsStealOutcome[] = [];
+  for (const target of players) {
+    const thieves = players.filter((p) => {
+      const c = choiceOf(p);
       return c?.k === 'steal' && c.n === target;
     });
-    const storing = byPlayer(target)?.k === 'store';
+    const storing = choiceOf(target)?.k === 'store';
     for (const thief of thieves) {
-      let why: StumpsReveal['steals'][number]['why'] = 'ok';
+      let why: StumpsStealReason = 'ok';
       if (thieves.length > 1) why = 'clash';
       else if (storing) why = 'stored';
-      else if (countTotal(start[target]!) === 0) why = 'empty';
-      const got = why === 'ok' ? start[target]! : zeroCounts();
+      else if (countTotal(startBaskets[target]!) === 0) why = 'empty';
+
+      const got = why === 'ok' ? startBaskets[target]! : zeroCounts();
       if (why === 'ok') {
         baskets[thief] = add(baskets[thief]!, got);
         baskets[target] = sub(baskets[target]!, got);
       }
-      reveal.steals.push({ thief, target, got, why });
+      outcomes.push({ thief, target, got, why });
     }
   }
-  // storing: the start-of-round basket goes into the burrow
-  for (const p of s.players) {
-    if (byPlayer(p)?.k !== 'store') continue;
-    burrows[p] = add(burrows[p]!, start[p]!);
-    baskets[p] = sub(baskets[p]!, start[p]!);
-    reveal.stored.push(p);
-  }
-  const rest = blanks(() => false);
-  for (const p of reveal.stored) rest[p] = true;
+  return outcomes;
+}
 
-  // the game was already on its last round: it ends here
-  const bag = [...s.bag];
-  if (s.lastTurn)
-    return finish({ ...s, baskets, burrows, stumps, rest, last: { ...reveal, added: stumps.map(zeroCounts) } });
-  // refill: 2 for an empty stump, 1 for one with items; a short bag is shared out at random
-  const want = stumps.flatMap((items, n) => Array.from({ length: countTotal(items) === 0 ? 2 : 1 }, () => n));
-  const slots = want.length > bag.length ? shuffled(want, ctx.rng).slice(0, bag.length) : want;
-  const added: StumpsCounts[] = stumps.map(zeroCounts);
+/** ย้ายตะกร้าต้นรอบเข้าโพรงสำหรับคนที่เลือกเก็บ และคืนรายชื่อคนที่ต้องพักรอบถัดไป */
+function resolveStores(
+  players: readonly number[],
+  choiceOf: (p: number) => StumpsChoice | null,
+  startBaskets: readonly StumpsCounts[],
+  baskets: StumpsCounts[],
+  burrows: StumpsCounts[],
+): number[] {
+  const stored: number[] = [];
+  for (const p of players) {
+    if (choiceOf(p)?.k !== 'store') continue;
+    burrows[p] = add(burrows[p]!, startBaskets[p]!);
+    baskets[p] = sub(baskets[p]!, startBaskets[p]!);
+    stored.push(p);
+  }
+  return stored;
+}
+
+/** เติมผลไม้จากถุงลงตอไม้ (ตอว่าง +2, ตอมีของ +1; ถ้าของไม่พอสุ่มแบ่งช่องที่ได้) */
+function refillStumps(stumps: StumpsCounts[], bag: number[], rng: Rng): StumpsCounts[] {
+  const want = stumps.flatMap((items, n) =>
+    Array.from({ length: countTotal(items) === 0 ? REFILL_EMPTY : REFILL_OCCUPIED }, () => n),
+  );
+  const slots = want.length > bag.length ? shuffled(want, rng).slice(0, bag.length) : want;
+  const added = stumps.map(zeroCounts);
   for (const n of slots) {
     const kind = bag.shift()!;
     stumps[n]![kind]!++;
     added[n]![kind]!++;
   }
+  return added;
+}
+
+/** คิดผลรอบปัจจุบันจาก snapshot ต้นรอบ เติมตอไม้ แล้วขึ้นรอบถัดไปหรือจบเกม */
+function resolve(s: StumpsState, ctx: GameCtx): StumpsState {
+  const startBaskets = s.baskets.map(cloneCounts);
+  const baskets = s.baskets.map(cloneCounts);
+  const burrows = s.burrows.map(cloneCounts);
+  const stumps = s.stumps.map(cloneCounts);
+  const choiceOf = (p: number): StumpsChoice | null => (s.rest[p] ? null : s.choices[p]!);
+
+  const revealedChoices = blanks<StumpsChoice | null>(() => null);
+  for (const p of s.players) revealedChoices[p] = choiceOf(p);
+
+  const stumpOutcomes = resolveStumps(s.players, choiceOf, stumps, baskets);
+  const stealOutcomes = resolveSteals(s.players, choiceOf, startBaskets, baskets);
+  const stored = resolveStores(s.players, choiceOf, startBaskets, baskets, burrows);
+  const rested = s.players.filter((p) => s.rest[p]);
+
+  const rest = blanks(() => false);
+  for (const p of stored) rest[p] = true;
+
+  const reveal: StumpsReveal = {
+    turn: s.turn,
+    choices: revealedChoices,
+    stumps: stumpOutcomes,
+    steals: stealOutcomes,
+    stored,
+    rested,
+    added: [],
+  };
+
+  if (s.lastTurn) {
+    return finish({ ...s, baskets, burrows, stumps, rest, last: { ...reveal, added: stumps.map(zeroCounts) } });
+  }
+
+  const bag = [...s.bag];
+  const added = refillStumps(stumps, bag, ctx.rng);
   const next: StumpsState = {
     ...s,
     baskets,
@@ -298,17 +414,20 @@ function resolve(s: StumpsState, ctx: GameCtx): StumpsState {
     last: { ...reveal, added },
     deadline: limit(s, ctx.now, STUMPS_REVEAL_MS),
   };
-  // if nobody can choose (all of them are resting) that round passes at once
+
+  // ถ้ารอบถัดไปทุกคนต้องพักหมด ให้ผ่านรอบนั้นทันทีโดยไม่ต้องรอ
   return stumpsChoosers(next).length === 0 ? resolve(next, ctx) : next;
 }
 
 function finish(s: StumpsState): StumpsState {
   const scores: (StumpsScore | null)[] = blanks(() => null);
   for (const p of s.players) scores[p] = stumpsScoreOf(add(s.baskets[p]!, s.burrows[p]!));
-  const top = Math.max(...s.players.map((p) => scores[p]!.points));
-  const tied = s.players.filter((p) => scores[p]!.points === top);
-  const cones = Math.max(...tied.map((p) => scores[p]!.totals[3]));
-  const winners = tied.filter((p) => scores[p]!.totals[3] === cones);
+
+  const topPoints = Math.max(...s.players.map((p) => scores[p]!.points));
+  const tied = s.players.filter((p) => scores[p]!.points === topPoints);
+  const topCones = Math.max(...tied.map((p) => scores[p]!.totals[GOLDEN_CONE_INDEX]));
+  const winners = tied.filter((p) => scores[p]!.totals[GOLDEN_CONE_INDEX] === topCones);
+
   const over: StumpsState = {
     ...s,
     phase: 'over',
@@ -321,7 +440,7 @@ function finish(s: StumpsState): StumpsState {
   return over.next ? { ...over, rules: over.next, next: null } : over;
 }
 
-/** A random valid choice for every chooser who has not chosen (the timer ran out). */
+/** สุ่มตัวเลือกที่ถูกกติกาให้คนที่ยังไม่ได้เลือก (ใช้ตอนหมดเวลา) */
 function fillRandom(s: StumpsState, ctx: GameCtx): StumpsState {
   const choices = [...s.choices];
   for (const p of stumpsChoosers(s)) {
@@ -332,7 +451,7 @@ function fillRandom(s: StumpsState, ctx: GameCtx): StumpsState {
   return { ...s, choices };
 }
 
-function validate(s: StumpsState, me: number, k: string, n: number | undefined): StumpsChoice | null {
+function validateChoice(s: StumpsState, me: number, k: string, n: number | undefined): StumpsChoice | null {
   if (k === 'store') return { k: 'store' };
   if (n === undefined || !Number.isInteger(n)) return null;
   if (k === 'stump') return n >= 0 && n < s.stumps.length ? { k: 'stump', n } : null;
@@ -340,6 +459,7 @@ function validate(s: StumpsState, me: number, k: string, n: number | undefined):
   return null;
 }
 
+/** Reducer หลักของเกมตอไม้กลางป่า */
 export function applyStumps(s: StumpsState, a: StumpsAction, ctx: GameCtx): Result<StumpsState> {
   switch (a.t) {
     case 'sit': {
@@ -348,7 +468,7 @@ export function applyStumps(s: StumpsState, a: StumpsAction, ctx: GameCtx): Resu
       if (s.seats[a.seat]) return reject('seat_taken', 'มีคนนั่งที่นี่แล้ว');
       if (stumpsSeat(s, a.id) >= 0) return reject('already_seated', 'คุณนั่งอยู่แล้ว');
       const seats = [...s.seats];
-      seats[a.seat] = { id: a.id, name: a.name.slice(0, 40), bot: a.bot };
+      seats[a.seat] = { id: a.id, name: a.name.slice(0, MAX_PLAYER_NAME_LENGTH), bot: a.bot };
       return accept({ ...s, seats });
     }
     case 'leave': {
@@ -371,8 +491,8 @@ export function applyStumps(s: StumpsState, a: StumpsAction, ctx: GameCtx): Resu
       return accept({ ...s, next: JSON.stringify(rules) === JSON.stringify(s.rules) ? null : rules });
     }
     case 'resign': {
-      // A multiplayer table has no single opponent to award a win to. Keep all picks and resume with
-      // the normal clock for this game only, including later turns if the absent player never returns.
+      // โต๊ะหลายคนไม่มีคู่แข่งเดี่ยวให้ปรับชนะ จึงเปิดนาฬิกามาตรฐานเฉพาะเกมนี้แทน
+      // โดยเก็บตัวเลือกที่เลือกไว้แล้ว และจำกติกาเดิมไว้ใน `next` เพื่อให้เกมถัดไปกลับไปใช้ค่าเดิม
       const seat = stumpsSeat(s, a.id);
       if (!isLive(s) || s.deadline !== null || !s.players.includes(seat) || s.seats[seat]?.bot)
         return reject('cannot_claim', 'เริ่มจับเวลาแทนผู้เล่นที่ไม่อยู่ไม่ได้');
@@ -389,12 +509,12 @@ export function applyStumps(s: StumpsState, a: StumpsAction, ctx: GameCtx): Resu
       if (!isLive(s)) return reject('not_playing', 'ยังไม่เริ่มเกม');
       if (!s.players.includes(me)) return reject('not_playing', 'คุณไม่ได้เล่นเกมนี้');
       if (s.rest[me]) return reject('resting', 'รอบนี้คุณต้องพัก (เพิ่งเก็บเข้าโพรง)');
-      const choice = validate(s, me, a.k, a.n);
+      const choice = validateChoice(s, me, a.k, a.n);
       if (!choice) return reject('bad_choice', 'เลือกแบบนี้ไม่ได้');
       const choices = [...s.choices];
       choices[me] = choice;
       const placed = { ...s, choices };
-      // the round opens as soon as everyone who may choose has chosen
+      // เปิดเฉลยทันทีที่ทุกคนที่มีสิทธิ์เลือกกดครบ
       return accept(stumpsChoosers(placed).every((p) => choices[p]) ? resolve(placed, ctx) : placed);
     }
     default:
@@ -402,31 +522,36 @@ export function applyStumps(s: StumpsState, a: StumpsAction, ctx: GameCtx): Resu
   }
 }
 
+// ---------------------------------------------------------------------------
+// มุมมองสำหรับฝั่ง client (กันข้อมูลลับ)
+// ---------------------------------------------------------------------------
+
+/** ข้อมูลโต๊ะที่ส่งให้ผู้ชมหรือผู้เล่นหนึ่งคน */
 export interface StumpsView {
   phase: StumpsPhase;
   round: number;
   turn: number;
   rules: StumpsRules;
   next: StumpsRules | null;
-  /** Your seat, or null for a spectator. */
+  /** ที่นั่งของตัวเอง (`null` สำหรับคนดู) */
   you: number | null;
   seats: (StumpsSeat | null)[];
   players: number[];
   deadline: number | null;
   stumps: StumpsCounts[];
   baskets: StumpsCounts[];
-  /** Your own burrow per kind (null for a spectator). */
+  /** โพรงของตัวเองแยกตามชนิด (`null` สำหรับคนดู) */
   mine: StumpsCounts | null;
-  /** The pile stage 0–4 of every seat's burrow. */
+  /** ระดับกองในโพรง 0–4 ของทุกที่นั่ง */
   stages: number[];
-  /** Every burrow per kind: only once the game is over. */
+  /** โพรงของทุกที่นั่งแยกตามชนิด เปิดเผยเมื่อจบเกมเท่านั้น */
   burrows: StumpsCounts[] | null;
   rest: boolean[];
-  /** Who has chosen this round (not what). */
+  /** ใครเลือกแล้วในรอบนี้ (ไม่บอกว่าเลือกอะไร) */
   chosen: boolean[];
-  /** Your own choice so far. */
+  /** ตัวเลือกของตัวเองในรอบนี้ */
   choice: StumpsChoice | null;
-  /** Items left in the bag (not their kinds). */
+  /** จำนวนผลไม้ที่เหลือในถุง (ไม่บอกชนิด) */
   bagLeft: number;
   lastTurn: boolean;
   last: StumpsReveal | null;
@@ -434,7 +559,7 @@ export interface StumpsView {
   winners: number[];
 }
 
-/** One viewer's table: public stumps and baskets, a burrow stage per seat, and only your own burrow and choice in full. */
+/** สร้างมุมมองเฉพาะผู้ชม `viewer`: เห็นตอไม้และตะกร้าทุกคน แต่เห็นโพรงและตัวเลือกแบบเต็มเฉพาะของตัวเอง */
 export function viewStumps(s: StumpsState, viewer: string | null): StumpsView {
   const you = viewer === null ? -1 : stumpsSeat(s, viewer);
   const over = s.phase === 'over';
