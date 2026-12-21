@@ -77,6 +77,7 @@ import { ChatDrafts } from './pending';
 import { sendQuality } from './quality';
 import { toast } from './store';
 import { randomKey, storeGet, storeSet } from './util';
+import { voiceLog } from './voicecheck';
 
 type WithoutV<T> = T extends unknown ? Omit<T, 'v'> : never;
 export type OutMsg = WithoutV<SpaceClientInput>;
@@ -465,6 +466,8 @@ export class HouseSession {
   /** One-to-one talk messages from someone (ask, yes, no, end). */
   onTalk?: (from: number, op: 'ask' | 'yes' | 'no' | 'end') => void;
   onLeave?: (sid: number) => void;
+  /** Called when a reconnected socket receives a new session id (stale P2P links from the old sid must be dropped). */
+  onReset?: () => void;
   /** Talk groups running in the house: group id to the sids of the people who joined. */
   readonly groups = signal<ReadonlyMap<number, number[]>>(new Map());
   /** Someone invited me to a talk group. */
@@ -513,6 +516,7 @@ export class HouseSession {
       this.onTraffic?.();
     },
     onRelease: () => {
+      voiceLog('ws-rel', this.sid.peek());
       this.onSfu?.({ v: 1, t: 'sfu.room', room: null });
       if (this.pinger !== null) clearInterval(this.pinger);
       this.pinger = null;
@@ -585,7 +589,9 @@ export class HouseSession {
    */
   wake(awayMs: number, frozen = true) {
     if (this.stopped || this.status.value === 'kicked' || this.status.value === 'deleted') return;
-    if ((this.link.connecting || this.open) && (awayMs < 20_000 || !frozen)) return;
+    const skip = (this.link.connecting || this.open) && (awayMs < 20_000 || !frozen);
+    voiceLog('ws-wake', Number.isFinite(awayMs) ? Math.round(awayMs) : 'inf', frozen, this.open, skip);
+    if (skip) return;
     this.connect();
   }
 
@@ -947,7 +953,7 @@ export class HouseSession {
       case 'activity.error':
         toast(m.message);
         return;
-      case 'welcome':
+      case 'welcome': {
         this.link.ready();
         trackEvent('house_enter');
         this.quality = !!m.quality;
@@ -960,11 +966,13 @@ export class HouseSession {
           });
         this.joined = true;
         this.binPen = m.bin === true;
+        const prevSid = this.sid.peek();
         batch(() => {
           this.ents.clear();
           for (const p of m.peers) this.addEnt(p);
           this.speechEnabled.value = !!m.speech;
           this.sid.value = m.sid;
+          voiceLog('ws-ok', m.sid, prevSid);
           this.house.value = m.house;
           this.role.value = m.role;
           this.chat.value = m.chat;
@@ -1016,10 +1024,12 @@ export class HouseSession {
           this.syncRoster();
           this.status.value = 'open';
         });
+        if (prevSid && prevSid !== m.sid) this.onReset?.();
         this.onStroke?.(null);
         this.onDgStroke?.(null);
         this.onWelcome?.();
         return;
+      }
       case 'join':
         this.addEnt(m.peer);
         this.syncRoster();

@@ -134,7 +134,7 @@ test('the public client ships no source maps or source map references', () => {
   for (const file of files.filter((f) => /\.(?:js|css)$/.test(f))) {
     assert.doesNotMatch(read(file).toString(), /[#@]\s*sourceMappingURL=/, file);
   }
-  assert.ok(read('.assetsignore').toString().split('\n').includes('**/*.map'));
+  assert.ok(read('.assetsignore').toString().split(/\r?\n/).includes('**/*.map'));
 });
 
 test('the viewport keeps safe area support and leaves keyboard resizing to the visual viewport', () => {
@@ -250,7 +250,7 @@ test('service worker is versioned, caches the shell and never caches the API', (
 
 test('the build holds no pilot images (LimeZu sheets as bought), and the deploy would skip them anyway', () => {
   assert.equal(fs.existsSync(path.join(dist, '_pilot')), false, 'dist/_pilot must not exist (vite.config.ts)');
-  const ignore = read('.assetsignore').toString().split('\n');
+  const ignore = read('.assetsignore').toString().split(/\r?\n/);
   assert.ok(ignore.includes('_pilot'), '.assetsignore must list _pilot');
 });
 

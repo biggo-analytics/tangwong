@@ -12,6 +12,23 @@ export function voiceCheckOn(): boolean {
   }
 }
 
+const MAX_LOG = 80;
+const SHOW_LOG = 14;
+const entries: string[] = [];
+let onLog: (() => void) | null = null;
+
+const fmtPart = (v: unknown) => (typeof v === 'boolean' ? (v ? '1' : '0') : v instanceof Error ? v.name : (v ?? '-'));
+
+/** Record a timestamped voice diagnostic event (no-op unless `?voicecheck=1` is enabled). */
+export function voiceLog(...parts: unknown[]): void {
+  if (!voiceCheckOn()) return;
+  const line = `${new Date().toISOString().slice(11, 23)} ${parts.map(fmtPart).join(' ')}`;
+  entries.push(line);
+  if (entries.length > MAX_LOG) entries.splice(0, entries.length - MAX_LOG);
+  console.info('[voice]', line);
+  onLog?.();
+}
+
 /**
  * A small readout for finding out why someone cannot hear someone: for each link, its state, the bytes and sound that
  * arrived (they should keep growing while the other talks), whether the speaker element plays, and what my own mic
@@ -23,27 +40,40 @@ export function mountVoiceCheck(mesh: Mesh, media: LocalMedia): () => void {
   box.className = 'voice-check';
   box.setAttribute('aria-hidden', 'true');
   box.style.cssText =
-    'position:fixed;left:4px;bottom:4px;z-index:99999;margin:0;padding:6px 8px;max-width:96vw;overflow:auto;' +
-    'font:11px/1.35 ui-monospace,monospace;color:#9f9;background:rgba(0,0,0,.78);border-radius:6px;pointer-events:none;white-space:pre-wrap;overflow-wrap:anywhere';
+    'position:fixed;left:4px;bottom:4px;z-index:99999;margin:0;padding:6px 8px;max-width:96vw;max-height:55vh;overflow:auto;' +
+    'font:11px/1.35 ui-monospace,monospace;color:#9f9;background:rgba(0,0,0,.82);border-radius:6px;pointer-events:none;white-space:pre-wrap;overflow-wrap:anywhere';
   document.body.append(box);
   const last = new Map<number, number>();
-  const tick = async () => {
+  let lastRows: string[] = [];
+  const render = () => {
     const t = media.rawTrack;
     const mic = t ? `${t.readyState}${t.enabled ? '' : ',off'}${t.muted ? ',MUTED' : ''}` : 'none';
+    const sid = typeof mesh.mySid === 'number' ? `  sid=${mesh.mySid}` : '';
+    const tail = entries.length ? ['--- events ---', ...entries.slice(-SHOW_LOG)] : [];
+    box.textContent = [`voice check${sid}  mic=${mic}  wantMic=${media.mic.value}`, ...lastRows, ...tail].join('\n');
+  };
+  const tick = async () => {
     const rows = await mesh.check();
-    const lines = rows.map((r) => {
+    lastRows = rows.map((r) => {
       const grew = r.bytes > (last.get(r.sid) ?? 0);
       last.set(r.sid, r.bytes);
-      return `#${r.sid} ${r.state}/${r.ice} rx=${r.bytes}${grew ? '+' : '='} e=${r.energy} ${r.paused ? 'PAUSED ' : ''}${r.muted ? 'mute ' : ''}vol=${r.volume.toFixed(2)} tx=${r.sending} ${r.path}`;
+      const role = r.offerer === undefined ? '' : r.offerer ? ' off' : ' ans';
+      const rxTrk = r.rxTrack ? ` trk=${r.rxTrack}` : '';
+      return `#${r.sid}${role} ${r.state}/${r.ice} rx=${r.bytes}${grew ? '+' : '='} e=${r.energy} ${r.paused ? 'PAUSED ' : ''}${r.muted ? 'mute ' : ''}vol=${r.volume.toFixed(2)} tx=${r.sending}${rxTrk} ${r.path}`;
     });
-    box.textContent = [`voice check  mic=${mic}  wantMic=${media.mic.value}`, ...lines].join('\n');
+    render();
   };
+  onLog = render;
   const timer = setInterval(() => void tick(), 2000);
   void tick();
-  (window as unknown as { __voiceCheck?: () => Promise<unknown> }).__voiceCheck = () => mesh.check();
+  const win = window as unknown as { __voiceCheck?: () => Promise<unknown>; __voiceLog?: () => string[] };
+  win.__voiceCheck = () => mesh.check();
+  win.__voiceLog = () => [...entries];
   return () => {
+    onLog = null;
     clearInterval(timer);
     box.remove();
-    delete (window as unknown as { __voiceCheck?: () => Promise<unknown> }).__voiceCheck;
+    delete win.__voiceCheck;
+    delete win.__voiceLog;
   };
 }
