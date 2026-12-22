@@ -1,35 +1,57 @@
 import { useState } from 'preact/hooks';
 import { language, setLanguage, t } from '../lib/i18n';
 import { installApp, installed, setMode, type Theme, theme } from '../lib/store';
-import { Modal } from './common';
+import { Icon, Modal } from './common';
 import { ViewPicker } from './ViewPicker';
 import '../styles/preferences.css';
 
 /** Entry and home controls. Native selects keep large touch targets and system keyboard behavior. */
 export function LanguagePicker() {
   return (
-    <select
-      aria-label="ภาษา / Language"
-      value={language.value}
-      onChange={(e) => setLanguage(e.currentTarget.value === 'en' ? 'en' : 'th')}
-    >
-      <option lang="th" value="th">
-        ไทย
-      </option>
-      <option lang="en" value="en">
-        English
-      </option>
-    </select>
+    <span class="display-choice">
+      <svg
+        aria-hidden="true"
+        width="20"
+        height="20"
+        viewBox="0 0 20 20"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.6"
+      >
+        <circle cx="10" cy="10" r="8.5" />
+        <ellipse cx="10" cy="10" rx="3.6" ry="8.5" />
+        <path d="M2 10h16" />
+      </svg>
+      <select
+        aria-label="ภาษา / Language"
+        value={language.value}
+        onChange={(e) => setLanguage(e.currentTarget.value === 'en' ? 'en' : 'th')}
+      >
+        <option lang="th" value="th">
+          ไทย
+        </option>
+        <option lang="en" value="en">
+          English
+        </option>
+      </select>
+    </span>
   );
 }
 
 export function ThemeSelect() {
   return (
-    <select aria-label={t('ธีม', 'Theme')} value={theme.value} onChange={(e) => setMode(e.currentTarget.value as Theme)}>
-      <option value="system">{t('ตามระบบ', 'System theme')}</option>
-      <option value="day">{t('กลางวัน', 'Light')}</option>
-      <option value="night">{t('กลางคืน', 'Dark')}</option>
-    </select>
+    <span class="display-choice">
+      <Icon name={theme.value === 'night' ? 'moon' : theme.value === 'day' ? 'sun' : 'gear'} />
+      <select
+        aria-label={t('ธีม', 'Theme')}
+        value={theme.value}
+        onChange={(e) => setMode(e.currentTarget.value as Theme)}
+      >
+        <option value="system">{t('ตามระบบ', 'System theme')}</option>
+        <option value="day">{t('กลางวัน', 'Light')}</option>
+        <option value="night">{t('กลางคืน', 'Dark')}</option>
+      </select>
+    </span>
   );
 }
 
@@ -43,7 +65,10 @@ export function DisplayOptions({ hideLanguage = false }: { hideLanguage?: boolea
     <div class="display-options">
       {!hideLanguage && <LanguagePicker />}
       <ThemeSelect />
-      <ViewPicker />
+      <span class="display-choice">
+        <Icon name="compass" />
+        <ViewPicker />
+      </span>
       {!installed.value && (
         <button type="button" class="btn sm" onClick={install}>
           {title}

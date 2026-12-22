@@ -1002,6 +1002,7 @@ export function PokTable(props: GameTableProps) {
               key={k}
               class="tbtn"
               aria-pressed={aim === k}
+              aria-label={`ปา${ITEMS[k].name} แล้วเลือกคน`}
               title={`ปา${ITEMS[k].name} แล้วเลือกคน`}
               disabled={mine === null}
               onClick={() => setAim(aim === k ? null : k)}

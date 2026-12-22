@@ -1,5 +1,18 @@
 [
   {
+    "id": "themed-choice-menus",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เมนูเลือกเข้ากับธีมของบ้าน",
+      "เมนูภาษา ธีม มุมมองบ้าน และการตั้งค่าในห้องใช้รูปแบบเดียวกัน เบราว์เซอร์ที่รองรับจะแสดงรายการตามธีมพร้อมเครื่องหมายถูก ปรับสีข้อความ ปุ่ม และกรอบโฟกัสในห้องประชุม หน้าทีม แชท และเกมให้อ่านง่ายขึ้น"
+    ],
+    "en": [
+      "Selection menus match your theme",
+      "Language, appearance, house view and room settings share a consistent look. Supported browsers show themed menus with a check beside your choice. Text, buttons and keyboard focus are clearer in meetings, team panels, chat and games."
+    ]
+  },
+  {
     "id": "house-picker-recent",
     "day": null,
     "kind": "improved",

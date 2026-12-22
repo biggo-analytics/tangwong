@@ -216,7 +216,7 @@ export async function twoInHouse(
   // The second context can still be loading and opening its first socket on a busy CI runner.
   await expect(b.getByText('เชื่อมต่อแล้ว')).toBeVisible({ timeout: 30000 });
   if (map === 'v2' && !keepWing) await removeWing(a, b);
-  return { a, b };
+  return { a, b, invite };
 }
 
 /**

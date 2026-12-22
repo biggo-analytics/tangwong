@@ -23,6 +23,7 @@ import {
   stackDays,
   verdicts,
 } from '../lib/monitor-status';
+import { watchTheme } from '../lib/store';
 import { Analytics, Growth, ranges } from './MonitorAnalytics';
 import { Chart } from './MonitorChart';
 import { Houses } from './MonitorHouses';
@@ -278,6 +279,7 @@ function System({
 }
 
 export function Monitor() {
+  useEffect(watchTheme, []);
   const [query, setQuery] = useState<Query>({ id: '', path: [''], revision: 0 });
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [error, setError] = useState<Status>();

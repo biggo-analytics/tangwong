@@ -3661,6 +3661,7 @@ function PersonMenu(props: {
           <button
             type="button"
             key={k}
+            aria-label={`ปา${ITEMS[k].name}`}
             title={`ปา${ITEMS[k].name}`}
             onClick={() => {
               props.onThrow(k, e.sid);

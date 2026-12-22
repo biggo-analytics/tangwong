@@ -5,15 +5,30 @@
   gap: 8px;
   max-width: 100%;
 }
-.display-options select {
+
+.display-choice {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  position: relative;
+}
+.display-choice select {
   font: inherit;
-  min-height: 44px;
-  max-width: 100%;
-  padding: 6px 10px;
-  border: 1px solid var(--ink-2);
-  border-radius: var(--r-sm);
-  background: var(--card);
-  color: var(--ink);
+  width: 100%;
+}
+.display-choice svg {
+  position: absolute;
+  z-index: 1;
+  inset-inline-start: 11px;
+  pointer-events: none;
+  color: var(--accent);
+  width: 18px;
+  height: 18px;
+}
+@media (max-width: 480px) {
+  .display-choice svg {
+    display: none;
+  }
 }
 .install-guide {
   display: grid;
@@ -82,17 +97,6 @@
 }
 .app .view-picker {
   font: 600 13px var(--f-body);
-  color: var(--accent);
-  appearance: none;
-  background:
-    linear-gradient(45deg, transparent 50%, currentColor 50%) right 14px center / 5px 5px no-repeat,
-    linear-gradient(-45deg, transparent 50%, currentColor 50%) right 9px center / 5px 5px no-repeat,
-    var(--accent-soft);
-  border: 0;
-  border-radius: 9px;
-  min-height: 40px;
-  padding-inline: 10px 27px;
-  cursor: pointer;
 }
 .loc.px:has(.view-picker) {
   padding: 2px 12px 2px 2px;
@@ -129,12 +133,5 @@
   .world .loc b {
     flex-shrink: 1;
     max-width: none;
-  }
-}
-
-@media (forced-colors: active) {
-  .app .view-picker {
-    appearance: auto;
-    padding-inline: 6px;
   }
 }

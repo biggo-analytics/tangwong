@@ -246,7 +246,7 @@
 .bk-status em {
   font-style: normal;
   font-weight: 700;
-  color: #c8372d;
+  color: var(--danger-ink);
 }
 .bk-status .bk-left {
   margin-left: 8px;
@@ -303,7 +303,7 @@
 }
 .spotpick .btn small {
   font-weight: 400;
-  color: var(--ink-3);
+  color: var(--ink-2);
 }
 
 /* ---------- หมากรุกสากล (and หมากรุกไทย, which shares these): the middle row holds the stage and (on a wide screen) the move list ---------- */
@@ -411,7 +411,7 @@
   margin: 0;
   padding: 8px 12px 6px;
   font: 500 14px var(--f-display);
-  border-bottom: 1px solid var(--line, #ece7dc);
+  border-bottom: 1px solid var(--line);
 }
 .ch-moves ol,
 .ch-sheet ol {
@@ -433,12 +433,12 @@
 }
 .ch-moves li:nth-child(odd),
 .ch-sheet li:nth-child(odd) {
-  background: rgba(0, 0, 0, 0.04);
+  background: var(--card-2);
 }
 .ch-moves li span:first-child,
 .ch-sheet li span:first-child {
   font-weight: 500;
-  color: var(--ink-3);
+  color: var(--ink-2);
 }
 .ch-moves li i,
 .ch-sheet li i {
@@ -450,19 +450,20 @@
 }
 .ch-moves li i.cur,
 .ch-sheet li i.cur {
-  background: #ffe08a;
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 .ch-moves .empty,
 .ch-sheet .empty {
   padding: 14px 12px;
   font-size: 12.5px;
   font-weight: 400;
-  color: var(--ink-3);
+  color: var(--ink-2);
 }
 .ch-moves .key,
 .ch-sheet .key {
   padding: 8px 12px;
-  border-top: 1px solid var(--line, #ece7dc);
+  border-top: 1px solid var(--line);
   font-size: 11.5px;
   line-height: 1.55;
   color: var(--ink-2);
@@ -482,7 +483,7 @@
 }
 .h-help .h-credit {
   font-size: 12px;
-  color: var(--ink-3);
+  color: var(--ink-2);
 }
 
 /* ---------- หมากรุกไทย: captured pieces are canvases, and the count runs in the bottom bar ---------- */

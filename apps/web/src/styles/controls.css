@@ -1,0 +1,236 @@
+/* Native controls keep labels, form validation, keyboard navigation and the mobile OS picker as fallback.
+   Use the local surface palette (house theme, dock, meeting, or monitor), including in the top layer. */
+:root {
+  --success-ink: #116637;
+  --danger-fill: #b32b3f;
+  --success-fill: #147847;
+  --danger-ink: #ac293c;
+}
+:root[data-mode="night"] {
+  --success-ink: #7ae2a3;
+  --danger-ink: #ff9ca6;
+}
+input,
+select,
+textarea {
+  font-family: var(--f-body);
+  accent-color: var(--accent);
+}
+#root select {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 40px;
+  border: 1px solid color-mix(in srgb, var(--ink-2) 75%, var(--line));
+  border-radius: var(--r-sm);
+  padding: 7px 11px;
+  resize: none;
+  font-family: var(--f-body);
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.4;
+  background-color: var(--card);
+  color: var(--ink);
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--ink) 10%, transparent);
+  cursor: pointer;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#root select:enabled:hover {
+  border-color: var(--accent);
+}
+#root select:disabled {
+  background-color: var(--card-2);
+  color: var(--ink-2);
+  border-color: var(--line);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+#root select:focus-visible {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+#root .display-choice select,
+#root :is(.oa, .social-pane, .news-controls) select,
+#root .simple-head select,
+#root .support-form select {
+  min-height: 44px;
+}
+#root .display-choice select {
+  padding-inline-start: 36px;
+  font-size: 15px;
+  font-weight: 600;
+}
+#root .app .view-picker {
+  font-size: 13px;
+  color: var(--accent);
+  background-color: var(--accent-soft);
+  border-color: transparent;
+  flex: none;
+  box-shadow: none;
+}
+#root .app .simple-head .view-picker {
+  font-size: 15px;
+}
+#root :is(.fchips, .wbtools, .dgctl) select {
+  min-height: 34px;
+  padding: 4px 8px;
+}
+@media (pointer: coarse), (max-width: 640px) {
+  #root select,
+  #root .display-choice select,
+  #root .app .view-picker,
+  #root .app .simple-head .view-picker,
+  #root :is(.fchips, .wbtools, .dgctl) select {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}
+@media (max-width: 480px) {
+  #root .display-choice select {
+    padding-inline: 10px;
+  }
+}
+/* Some system pickers allow option colours but keep their own arrow and highlight. */
+@supports not (appearance: base-select) {
+  #root select option,
+  #root select optgroup {
+    background: var(--card);
+    color: var(--ink);
+  }
+  #root select option:disabled {
+    color: var(--ink-2);
+  }
+}
+/* Do not partially opt in. If either half is unavailable, the user agent renders the arrow and list. */
+@supports (appearance: base-select) and selector(select::picker(select)) {
+  @media (forced-colors: none) {
+    #root select,
+    #root select::picker(select) {
+      appearance: base-select;
+    }
+    #root select {
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      overflow: hidden;
+    }
+    #root select::picker-icon {
+      content: "";
+      flex: none;
+      width: 7px;
+      height: 7px;
+      border: solid currentColor;
+      border-width: 0 2px 2px 0;
+      color: var(--accent);
+      transform: translateY(-2px) rotate(45deg);
+      margin-inline: 1px 3px;
+    }
+    #root select:disabled::picker-icon {
+      color: inherit;
+    }
+    #root select:open::picker-icon {
+      transform: translateY(2px) rotate(225deg);
+    }
+    #root select:open {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+      background-color: var(--card);
+    }
+    #root select::picker(select) {
+      width: max-content;
+      min-width: min(94vw, max(anchor-size(width), 152px));
+      max-width: min(30rem, 94vw);
+      max-height: min(45dvh, 22rem);
+      margin-block: 6px;
+      padding: 5px;
+      border-radius: var(--r);
+      border: 2px solid color-mix(in srgb, var(--ink) 72%, var(--card));
+      background: var(--card);
+      color: var(--ink);
+      box-shadow:
+        0 3px color-mix(in srgb, var(--ink) 18%, transparent),
+        var(--shadow);
+      font: 500 15px / 1.45 var(--f-body);
+      text-align: start;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+      scrollbar-color: var(--ink-2) transparent;
+    }
+    #root select optgroup {
+      color: var(--ink-2);
+      font: 600 13px / 1.45 var(--f-body);
+    }
+    #root select option {
+      min-height: 42px;
+      padding: 8px 11px;
+      gap: 14px;
+      align-items: center;
+      border-radius: 8px;
+      color: var(--ink);
+      font: 500 15px / 1.45 var(--f-body);
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    #root select option:checked {
+      background: var(--accent-soft);
+      font-weight: 700;
+    }
+    #root select option::checkmark {
+      content: "";
+      order: 1;
+      margin-inline: auto 2px;
+      width: 7px;
+      height: 13px;
+      flex: none;
+      border: solid var(--accent);
+      border-width: 0 2px 2px 0;
+      transform: translateY(-1px) rotate(45deg);
+    }
+    #root select option:enabled:hover {
+      background: color-mix(in srgb, var(--accent) 16%, var(--card));
+    }
+    #root select option:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+    #root select option:disabled {
+      color: var(--ink-2);
+      cursor: not-allowed;
+    }
+    @media (pointer: coarse), (max-width: 640px) {
+      #root select option {
+        min-height: 46px;
+        font-size: 16px;
+      }
+    }
+  }
+}
+
+/* Inputs with a surrounding search/composer frame keep that frame's focus treatment. */
+:where(.field, .sched-form, .transfer, .room-menu, .rl-settings) :is(input, textarea) {
+  min-width: 0;
+  max-width: 100%;
+}
+#root
+  :is(.field, .sched-form, .transfer, .room-menu, .rl-settings)
+  :is(input:not([type="radio"], [type="checkbox"], [type="range"], [type="color"]), textarea) {
+  border-color: color-mix(in srgb, var(--ink-2) 75%, var(--line));
+  border-radius: var(--r-sm);
+}
+#root :is(.field, .sched-form, .transfer, .room-menu, .rl-settings) :is(input, textarea):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+@media (forced-colors: active) {
+  #root select {
+    appearance: auto;
+    border-color: ButtonText;
+    box-shadow: none;
+  }
+  #root select:focus-visible {
+    outline-color: Highlight;
+  }
+}

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { closePeople, twoInHouse } from './helpers';
+import { closePeople, onboard, person, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -89,5 +89,43 @@ test('a toast while the chat is open stays beside the panel and never covers its
   const search = (await a.locator('.chat').getByLabel('ค้นหาแชท').boundingBox())!;
   expect(toast.x + toast.width).toBeLessThanOrEqual(panel.x + 2);
   expect(toast.x + toast.width).toBeLessThanOrEqual(search.x);
+  expect(errors).toEqual([]);
+});
+
+test('mention arrows keep the selected person visible until Enter or Escape', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a, invite } = await twoInHouse(browser, errors);
+  const other = await person(await browser.newContext(), errors);
+  await other.goto(invite);
+  await onboard(other, 'ผู้ทดสอบ');
+  await expect(other.getByText('เชื่อมต่อแล้ว')).toBeVisible();
+  await openChat(a);
+  const box = a.locator('.chat').getByLabel('ข้อความ', { exact: true });
+  const list = a.getByRole('listbox', { name: 'เลือกคนที่จะกล่าวถึง' });
+  await box.fill('@');
+  const names = list.getByRole('option');
+  await expect(names).toHaveCount(2);
+  // Limit the visible area to one row as on a phone with its keyboard open.
+  await list.evaluate((el) => {
+    el.style.maxHeight = '62px';
+  });
+  const last = names.last();
+  await box.press('ArrowUp');
+  await expect(last).toHaveAttribute('aria-selected', 'true');
+  await expect(last).toBeInViewport({ ratio: 0.99 });
+  await expect(box).toHaveAttribute('aria-activedescendant', (await last.getAttribute('id')) ?? '');
+  await box.press('ArrowDown');
+  await expect(names.first()).toHaveAttribute('aria-selected', 'true');
+  await box.press('Escape');
+  await expect(list).toBeHidden();
+  await expect(box).toBeFocused();
+  await box.fill('');
+  await box.pressSequentially('@');
+  await box.press('ArrowDown');
+  await expect(last).toHaveAttribute('aria-selected', 'true');
+  const name = await last.evaluate((el) => el.childNodes[1]?.textContent);
+  await box.press('Enter');
+  await expect(box).toHaveValue(`@${name} `);
+  await expect(list).toBeHidden();
   expect(errors).toEqual([]);
 });

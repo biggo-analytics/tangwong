@@ -176,23 +176,7 @@ function Welcome() {
             <PublicLinks />
           </nav>
           <div class="welcome-tools">
-            <div class="welcome-language">
-              <svg
-                aria-hidden="true"
-                width="20"
-                height="20"
-                viewBox="0 0 20 20"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-              >
-                <circle cx="10" cy="10" r="8.5" />
-                <ellipse cx="10" cy="10" rx="3.6" ry="8.5" />
-                <path d="M2 10h16" />
-              </svg>
-              <LanguagePicker />
-              <Icon name="down" />
-            </div>
+            <LanguagePicker />
             <button type="button" class="welcome-button" onClick={() => start(canSignIn)}>
               {canSignIn ? t('เข้าสู่ระบบ', 'Sign in') : t('เริ่มต้น', 'Get started')}
             </button>

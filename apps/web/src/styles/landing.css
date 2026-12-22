@@ -42,7 +42,6 @@
 .welcome nav,
 .welcome-brand,
 .welcome-tools,
-.welcome-language,
 .welcome-button,
 .welcome-actions {
   display: flex;
@@ -73,30 +72,6 @@
 }
 .welcome-tools {
   gap: 24px;
-}
-.welcome-language {
-  position: relative;
-  gap: 6px;
-}
-.welcome-language select {
-  appearance: none;
-  font: 600 15px var(--f-body);
-  color: inherit;
-  background: transparent;
-  border: none;
-  padding: 0 22px 0 28px;
-  height: 44px;
-  cursor: pointer;
-}
-.welcome-language select:lang(th) {
-  width: 80px;
-}
-.welcome-language svg {
-  position: absolute;
-  pointer-events: none;
-}
-.welcome-language .pxi {
-  right: 0;
 }
 .welcome-button {
   min-height: 44px;
@@ -533,15 +508,6 @@
   .welcome-example button {
     margin-inline: auto;
   }
-  .welcome-language > svg {
-    display: none;
-  }
-  .welcome-language select {
-    padding-left: 0;
-  }
-  .welcome-language select:lang(th) {
-    width: 52px;
-  }
 }
 @media (max-width: 370px) {
   .welcome-width {
@@ -885,7 +851,7 @@
     flex-wrap: nowrap;
     gap: 4px;
   }
-  .lobby .display-options > *:is(select, .btn) {
+  .lobby .display-options > :is(.display-choice, .btn) {
     min-width: 0;
     flex: 1 auto;
     font-size: 14px;

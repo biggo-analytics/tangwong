@@ -403,6 +403,7 @@ function Notes({ house }: { house: HouseSession }) {
     <section class="bpane">
       <form class="noteform" onSubmit={add}>
         <textarea
+          aria-label="ข้อความบนบอร์ด"
           value={text}
           maxLength={200}
           rows={2}

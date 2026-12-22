@@ -6,7 +6,7 @@
   --card-2: #f5f4f0;
   --ink: #252a47;
   --ink-2: #646a85;
-  --ink-3: #9a9eb2;
+  --ink-3: #686d84;
   --line: #e7e5df;
   --shadow: 0 1px 2px rgba(25, 28, 52, 0.06), 0 10px 30px rgba(25, 28, 52, 0.1);
   --shadow-sm: 0 1px 2px rgba(25, 28, 52, 0.08), 0 4px 12px rgba(25, 28, 52, 0.07);
@@ -45,7 +45,7 @@
   --card-2: #25283b;
   --ink: #ecedf6;
   --ink-2: #a2a6be;
-  --ink-3: #6e7390;
+  --ink-3: #a2a7c1;
   --line: #2d3046;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.45);
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 12px rgba(0, 0, 0, 0.35);
@@ -223,10 +223,10 @@ kbd {
   color: var(--ink-2);
 }
 .pos {
-  color: var(--leaf);
+  color: var(--success-ink);
 }
 .neg {
-  color: var(--chili);
+  color: var(--danger-ink);
 }
 
 /* ---------- app shell ---------- */
@@ -268,7 +268,7 @@ kbd {
   border-radius: 9px;
   display: grid;
   place-items: center;
-  background: var(--leaf);
+  background: var(--success-fill);
   color: #fff;
   font: 700 10.5px var(--f-body);
   font-style: normal;
@@ -435,7 +435,7 @@ kbd {
 }
 .pill.live {
   background: var(--leaf-soft);
-  color: var(--leaf);
+  color: var(--success-ink);
 }
 .pill.wait {
   background: color-mix(in srgb, var(--turmeric) 20%, transparent);
@@ -518,7 +518,7 @@ kbd {
   height: 16px;
 }
 .pstat.off {
-  color: var(--chili);
+  color: var(--danger-ink);
 }
 /* talking: a green ring round the face, "กำลังพูด" in green and moving bars where the mic was */
 .person.talking .por {
@@ -527,7 +527,7 @@ kbd {
     0 0 0 4px var(--leaf);
 }
 .person.talking .pinfo span {
-  color: var(--leaf);
+  color: var(--success-ink);
   font-weight: 600;
 }
 .talk-bars {
@@ -653,7 +653,7 @@ kbd {
   background: var(--line);
 }
 .loc .pxi {
-  color: var(--chili);
+  color: var(--danger-ink);
   width: 16px;
   height: 16px;
 }
@@ -880,7 +880,7 @@ kbd {
   border-radius: 8px;
   display: grid;
   place-items: center;
-  background: var(--chili);
+  background: var(--danger-fill);
   color: #fff;
   font: 700 10px var(--f-body);
   font-style: normal;
@@ -1076,7 +1076,6 @@ kbd {
 .modal {
   --inset: clamp(12px, 3vw, 20px);
   --edge: #282641;
-  --danger-ink: #ac293c;
   --sky-top: #a6e2ff;
   --sky-base: #effaff;
   min-width: 0;
@@ -1097,7 +1096,6 @@ kbd {
 }
 :root[data-mode="night"] .modal {
   --edge: #101124;
-  --danger-ink: #ff9ca6;
   --sky-top: #242959;
   --sky-base: #414989;
   border-color: color-mix(in srgb, var(--accent) 45%, var(--edge));
@@ -1276,11 +1274,11 @@ kbd {
   margin-top: 6px;
 }
 .verify .ok {
-  color: var(--leaf);
+  color: var(--success-ink);
   font-weight: 700;
 }
 .verify .bad {
-  color: var(--chili);
+  color: var(--danger-ink);
   font-weight: 700;
 }
 
@@ -1379,11 +1377,11 @@ kbd {
   touch-action: manipulation;
 }
 .t-mic[aria-pressed="true"] {
-  color: var(--leaf);
-  border-color: var(--leaf);
+  color: var(--success-ink);
+  border-color: currentColor;
 }
 .t-mic[aria-pressed="false"] {
-  color: var(--chili);
+  color: var(--danger-ink);
 }
 @media (max-width: 520px) {
   .t-mic-l {
@@ -1405,11 +1403,11 @@ kbd {
 .lockchip .pxi {
   width: 15px;
   height: 15px;
-  color: var(--leaf);
+  color: var(--success-ink);
 }
 .lockchip.open {
   background: var(--leaf-soft);
-  color: var(--leaf);
+  color: var(--success-ink);
 }
 .log-btn {
   display: none;
@@ -1547,7 +1545,7 @@ kbd {
   line-height: 1.4;
   padding: 0 5px;
   border-radius: 5px;
-  background: #e5484d;
+  background: var(--danger-fill);
   color: #fff;
   z-index: 2;
 }
@@ -1566,7 +1564,7 @@ kbd {
   z-index: 2;
 }
 .bubble .mic.off {
-  background: #e5484d;
+  background: var(--danger-fill);
   color: #fff;
 }
 .bubble .mic .pxi {
@@ -2813,15 +2811,6 @@ kbd {
   font-size: 12.5px;
   color: var(--ink-2);
 }
-.vpop select {
-  padding: 7px 9px;
-  border-radius: 9px;
-  border: 1px solid var(--line);
-  background: var(--card-2);
-  color: var(--ink);
-  font: inherit;
-  font-size: 13px;
-}
 .vpop .sw {
   flex-direction: row;
   align-items: center;
@@ -2930,7 +2919,7 @@ kbd {
   background: rgba(255, 255, 255, 0.22);
 }
 .lpill .btn.stop {
-  background: #e5484d;
+  background: var(--danger-fill);
   color: #fff;
 }
 .pip {
@@ -3266,12 +3255,12 @@ kbd {
   color: #74e6a2;
 }
 .cb.leave {
-  background: #e5484d;
+  background: var(--danger-fill);
   color: #fff;
   min-width: 96px;
 }
 .cb.leave:hover {
-  background: #f05a5f;
+  background: #9b1e31;
 }
 
 /* Fit a lone caller to the available height, then wrap and scroll larger groups. */
@@ -3611,7 +3600,7 @@ kbd {
   height: 12px;
 }
 .kick:hover {
-  background: #e5484d;
+  background: var(--danger-fill);
   color: #fff;
 }
 .seat-acts {
@@ -3901,10 +3890,10 @@ kbd {
   font: 600 21px var(--f-display);
 }
 .coach .verdict.go {
-  color: var(--leaf);
+  color: var(--success-ink);
 }
 .coach .verdict.stop {
-  color: var(--chili);
+  color: var(--danger-ink);
 }
 .coach .verdict.mid {
   color: #c99520;
@@ -4127,7 +4116,7 @@ kbd {
 }
 .netb.live {
   background: var(--leaf-soft);
-  color: var(--leaf);
+  color: var(--success-ink);
 }
 .ownb {
   background: color-mix(in srgb, var(--turmeric) 20%, transparent);
@@ -4186,7 +4175,7 @@ kbd {
   font-style: normal;
   font-size: 10.5px;
   font-weight: 700;
-  color: var(--leaf);
+  color: var(--success-ink);
   margin-left: 6px;
 }
 .ppop {
@@ -4217,7 +4206,7 @@ kbd {
   background: var(--card-2);
 }
 .ppop button.danger {
-  color: var(--chili);
+  color: var(--danger-ink);
 }
 .ppop .pxi {
   width: 16px;
@@ -4294,10 +4283,6 @@ kbd {
   background: var(--card-2);
   color: var(--ink-2);
 }
-.rsvp button[aria-pressed="true"] {
-  background: var(--leaf-soft);
-  color: var(--leaf);
-}
 .rsvp .faces {
   margin-left: 6px;
 }
@@ -4338,8 +4323,7 @@ kbd {
   font-size: 12.5px;
   color: var(--ink-2);
 }
-.sched-form input:not([type="checkbox"]),
-.sched-form select {
+.sched-form input:not([type="checkbox"]) {
   padding: 8px 10px;
   border-radius: 9px;
   border: 1px solid var(--line);
@@ -4726,7 +4710,7 @@ kbd {
   font-size: 13px;
 }
 #dgLog li.ok {
-  color: var(--leaf);
+  color: var(--success-ink);
   font-weight: 600;
 }
 #dgLog li b {

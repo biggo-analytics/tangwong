@@ -1,9 +1,8 @@
 .dw {
   --dw-bg: var(--card);
-  --dw-edge: var(--line);
-  --dw-dim: var(--ink-2);
-  --dw-alert: var(--chili);
-  --dw-highlight: var(--accent-soft);
+  --dw-alert: var(--danger-ink);
+  color: var(--ink);
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   gap: 10px;
   width: 100%;
@@ -12,13 +11,8 @@
   overflow-wrap: anywhere;
 }
 .meet .dw {
-  color: #f2f3fa;
-  --dw-bg: var(--m-panel-2);
-  --dw-edge: #414662;
-  --dw-dim: #c4c8e1;
-  --dw-alert: #ffaf99;
-  --dw-highlight: #393e69;
-  color-scheme: dark;
+  --dw-bg: var(--card-2);
+  --dw-alert: color-mix(in srgb, var(--chili) 62%, var(--ink));
 }
 .dw .dw-line {
   display: flex;
@@ -38,23 +32,23 @@
   gap: 8px;
   padding: 12px;
   background: var(--dw-bg);
-  border: 1px solid var(--dw-edge);
-  border-radius: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
 }
 .dw .dw-card {
-  border-inline-start: 3px solid #9087ee;
+  border-inline-start: 3px solid var(--accent);
 }
 .dw .dw-card[data-status="blocked"] {
-  border-inline-start-color: #eb8a4d;
+  border-inline-start-color: var(--turmeric);
 }
 .dw .dw-card[data-status="done"] {
-  border-inline-start-color: #29b690;
+  border-inline-start-color: var(--leaf);
 }
 .dw .dw-badge,
 .dw-request {
   padding: 4px 8px;
-  border-radius: 8px;
-  background: var(--dw-highlight);
+  border-radius: var(--r-sm);
+  background: var(--accent-soft);
   font-size: 13px;
 }
 .dw p {
@@ -68,21 +62,29 @@
 }
 .dw-history p {
   padding: 3px 0 4px 10px;
-  border-left: 2px solid var(--dw-edge);
+  border-left: 2px solid var(--line);
 }
 .dw small {
   font-size: 12px;
-  color: var(--dw-dim);
+  color: var(--ink-2);
 }
 .dw .dw-late,
 .dw [role="alert"] {
   color: var(--dw-alert);
 }
-.dw :is(input, textarea, select) {
-  background: var(--dw-bg);
-  color: inherit;
-  border: 1px solid var(--dw-edge);
-  border-radius: 8px;
+.dw label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  font-weight: 600;
+}
+.dw :is(input, textarea) {
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid color-mix(in srgb, var(--ink-2) 70%, var(--line));
+  min-height: 40px;
+  border-radius: var(--r-sm);
   min-width: 0;
   max-width: 100%;
   padding: 7px 8px;
@@ -93,6 +95,12 @@
 }
 .dw .btn {
   justify-self: start;
+  white-space: normal;
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .dw :is(input, textarea, select, .btn) {
+    min-height: 44px;
+  }
 }
 .dw .btn[disabled] {
   opacity: 0.55;

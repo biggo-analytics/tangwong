@@ -20,7 +20,7 @@
   background: var(--card);
   border-radius: 12px;
   color: var(--ink-2);
-  border: 1px solid color-mix(in srgb, var(--ink-2) 52%, var(--line));
+  border: 1px solid color-mix(in srgb, var(--ink-2) 70%, var(--line));
 }
 .member-tools label:focus-within {
   outline: 2px solid var(--accent);
@@ -214,15 +214,12 @@ button.rchip:hover,
   }
   .member-actions .btn,
   .member-manage .btn,
+  .mroles button.rchip,
+  .mroles .rchip .rx,
   .rpick .rchip,
   .rl-chips .rchip {
     min-height: 44px;
     min-width: 44px;
-  }
-  .mroles button.rchip,
-  .mroles .rchip .rx {
-    min-height: 36px;
-    min-width: 36px;
   }
   .member-manage .btn {
     flex: 1 0 auto;
