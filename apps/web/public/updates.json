@@ -1,5 +1,15 @@
 [
   {
+    "id": "spy-accuse-again",
+    "day": null,
+    "kind": "fixed",
+    "th": ["สายลับ: กล่าวหาคนเดิมซ้ำได้", "ในเกมสายลับ คนที่เคยถูกกล่าวหาแล้วไม่ผ่านเสียงข้างมาก ถูกกล่าวหาอีกครั้งในรอบเดียวกันได้"],
+    "en": [
+      "Spy: accuse the same person again",
+      "In Spy, a player whose accusation did not get a majority can be accused again in the same round."
+    ]
+  },
+  {
     "id": "decor-on-tables-layers",
     "day": null,
     "kind": "fixed",

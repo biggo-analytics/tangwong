@@ -523,7 +523,7 @@ export function SpyTable(props: GameTableProps) {
             <span class="spy-hint">เลือกคนที่จะกล่าวหา (ต้องมีเสียงเห็นด้วยเกินครึ่ง)</span>
             <div class="spy-vb wrap">
               {players
-                .filter((i) => i !== you && !view.tried.includes(i))
+                .filter((i) => i !== you)
                 .map((i) => (
                   <button
                     type="button"

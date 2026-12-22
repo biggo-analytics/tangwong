@@ -95,7 +95,7 @@ export interface SpyState {
   spy: number | null;
   roles: (number | null)[];
   vote: SpyVote | null;
-  /** Seats that were accused and cleared this round (a player is put to the vote at most once a round). */
+  /** Seats that were accused and cleared this round (kept for the record; a seat may be accused again). */
   tried: number[];
   /** The seat of the spy once an accusation caught them and the last guess is open (the round stays in `play`). */
   caught: number | null;
@@ -355,7 +355,6 @@ export function applySpy(s: SpyState, a: SpyAction, ctx: GameCtx): Result<SpySta
       if (!Number.isInteger(a.target) || !s.seats[a.target]) return reject('bad_target', 'ไม่มีคนนั่งที่นั่งนี้');
       if (a.target === me) return reject('self', 'กล่าวหาตัวเองไม่ได้');
       if (s.caught !== null) return reject('caught', 'จับสายลับได้แล้ว รอสายลับเดาสถานที่');
-      if (s.tried.includes(a.target)) return reject('already_tried', 'คนนี้ถูกลงคะแนนไปแล้วในรอบนี้');
       const ballots = blanks<number | null>(null);
       ballots[me] = 1;
       const opened: SpyState = {
