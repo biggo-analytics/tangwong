@@ -26,10 +26,12 @@ fileRoutes.post('/', async (c) => {
   if (!name.success || /^\.{1,2}$|\p{Bidi_Control}/u.test(name.output)) throw fail(400, 'bad_name');
   const type = v.safeParse(FileTypeSchema, c.req.query('type') || 'application/octet-stream');
   const house = space(c, id);
-  const ch = destination(c, 'ch') ?? 0;
-  const parent = destination(c, 'parent');
+  // quiet=1: a picture for a vote option. Stored like any house file but not announced in a chat.
+  const quiet = c.req.query('quiet') === '1';
+  const ch = quiet ? 0 : (destination(c, 'ch') ?? 0);
+  const parent = quiet ? undefined : destination(c, 'parent');
   // A file for a private chat is kept for its two people only and announced to them alone.
-  const peers = c.req.queries('dm');
+  const peers = quiet ? undefined : c.req.queries('dm');
   const peer = peers?.[0] ?? '';
   if (peers && (peers.length !== 1 || peer.length < 1 || peer.length > 64 || ch)) throw fail(400, 'bad_destination');
   const dm: [string, string] | undefined = peers ? ([s.uid, peer].sort() as [string, string]) : undefined;
@@ -56,7 +58,7 @@ fileRoutes.post('/', async (c) => {
     if (r.error === 'quota_full') throw fail(409, 'quota_full');
     throw r.error === 'too_large' ? new HTTPException(413, { message: 'file_too_large' }) : fail(400, 'empty_file');
   }
-  const shared = peers ? await house.shareDmFile(r.file, peer, parent) : await house.shareFile(r.file, where);
+  const shared = quiet || (peers ? await house.shareDmFile(r.file, peer, parent) : await house.shareFile(r.file, where));
   if (!shared) {
     // the room went away (or let the sender go) while the file was on its way: it is not kept anywhere else
     await store.remove(r.file.id, s.uid, true, null);

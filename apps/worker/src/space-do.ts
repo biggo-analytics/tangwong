@@ -1075,6 +1075,7 @@ export class SpaceDO extends DurableObject<Env> {
       for (const t of ['reactions', 'saved', 'marks']) this.sql.exec(`DELETE FROM ${t} WHERE uid = ?`, uid);
       this.sql.exec('DELETE FROM marks WHERE conv = ?', `d:${uid}`);
       this.sql.exec('DELETE FROM chat WHERE uid = ?', uid);
+      this.sql.exec('DELETE FROM vote_cards WHERE chat NOT IN (SELECT id FROM chat)');
       this.sql.exec('DELETE FROM chat WHERE parent IS NOT NULL AND parent NOT IN (SELECT id FROM chat)');
       for (const t of ['follows', 'thread_read', 'activity']) this.sql.exec(`DELETE FROM ${t} WHERE uid = ?`, uid);
       this.sql.exec('DELETE FROM activity WHERE actor = ?', uid);
@@ -2245,6 +2246,34 @@ export class SpaceDO extends DurableObject<Env> {
     if (new TextEncoder().encode(JSON.stringify(next)).length > 512 * 1024)
       return this.send(ws, { v: 1, t: 'activity.error', message: 'พื้นที่กิจกรรมเต็มแล้ว กรุณาลบรายการเก่าก่อน' });
     this.saveActivity(area, next, now);
+    if (
+      m.t === 'social' &&
+      (m.action.kind === 'choice.new' || m.action.kind === 'signup.new' || m.action.kind === 'ask.new')
+    )
+      if (m.action.share)
+        this.voteCard(me, m.action.ch, (next as SocialState).serial, m.action.kind, m.action.title, now);
+  }
+
+  /** The chat card of a new vote: a message whose `vote` id the client draws live from the social view. */
+  private voteCard(me: Peer, ch: number, vote: number, kind: string, title: string, at: number) {
+    const target = this.fileTarget(me.uid, { ch });
+    if (!target) return;
+    const mark = kind === 'choice.new' ? '📊' : kind === 'signup.new' ? '✋' : '❓';
+    const text = `${mark} ${title}`;
+    const row = this.sql
+      .exec<{ id: number }>(
+        "INSERT INTO chat(uid, name, text, scope, at, ch) VALUES (?, ?, ?, 'all', ?, ?) RETURNING id",
+        me.uid,
+        me.name,
+        text,
+        at,
+        target.ch,
+      )
+      .one();
+    this.sql.exec('INSERT INTO vote_cards(chat, vote) VALUES (?, ?)', row.id, vote);
+    const msg: ChatMsg = { id: row.id, uid: me.uid, name: me.name, text, scope: 'all', at, vote };
+    if (target.room) msg.ch = target.room.id;
+    this.tellChannel(target.room, { v: 1, t: 'chat', msg });
   }
 
   private addEvent(me: Peer, m: Extract<SpaceClientMsg, { t: 'event.add' }>, now: number): string | null {
@@ -6082,8 +6111,10 @@ export class SpaceDO extends DurableObject<Env> {
 
   private chatMsgOf(r: ChatRow): ChatMsg {
     const { file, parent, also, ...m } = r;
+    const card = this.sql.exec<{ vote: number }>('SELECT vote FROM vote_cards WHERE chat = ?', r.id).toArray()[0];
     return {
       ...m,
+      ...(card ? { vote: card.vote } : {}),
       ...(file ? { file: JSON.parse(file) as SharedFile } : {}),
       ...(parent ? { parent, ...(also ? { also: true } : {}) } : {}),
     };

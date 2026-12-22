@@ -205,3 +205,17 @@ it('old saved state without votes still works', () => {
   expect(viewSocial(old as SocialState, 'one', now).votes).toEqual([]);
   expect(votes(run(old as SocialState, choice()))).toHaveLength(1);
 });
+
+it('lets the creator delete a closed item, and counts closed items toward the person cap', () => {
+  let s = run(initialSocial(), choice());
+  const id = votes(s)[0]!.id;
+  const later = now + DAY + 1;
+  expect(votes(run(s, { kind: 'vote.del', id }, 'one', later), 'one', later)).toEqual([]);
+  expect(refused(s, { kind: 'vote.del', id }, 'two', later)).toBe(true);
+  s = initialSocial();
+  for (let i = 0; i < 8; i++) {
+    s = run(s, choice(), 'one');
+    s = run(s, { kind: 'vote.close', id: votes(s)[0]!.id }, 'one');
+  }
+  expect(refused(s, choice(), 'one')).toBe(true);
+});

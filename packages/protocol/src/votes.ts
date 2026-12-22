@@ -27,6 +27,7 @@ export const VOTE_HORIZON_MS = 30 * DAY;
 export const VOTE_KEEP_MS = 14 * DAY;
 const VOTE_HOUSE_MAX = 20;
 const VOTE_PERSON_OPEN_MAX = 4;
+const VOTE_PERSON_MAX = 8;
 const VOTE_PEOPLE_MAX = 128;
 const VOTE_QUESTIONS_MAX = 60;
 const VOTE_QUESTIONS_PERSON_MAX = 5;
@@ -226,7 +227,8 @@ export function applyVote(list: Vote[], a: VoteAction, who: Who, serial: number)
     if (a.closeAt <= now || a.closeAt > now + VOTE_HORIZON_MS) return 'เลือกเวลาปิดในอนาคตภายใน 30 วัน';
     if (
       list.length >= VOTE_HOUSE_MAX ||
-      list.filter((x) => x.uid === uid && !isClosed(x)).length >= VOTE_PERSON_OPEN_MAX
+      list.filter((x) => x.uid === uid && !isClosed(x)).length >= VOTE_PERSON_OPEN_MAX ||
+      list.filter((x) => x.uid === uid).length >= VOTE_PERSON_MAX
     )
       return full;
     const base = { ...by, title: a.title, closeAt: a.closeAt };
@@ -238,15 +240,20 @@ export function applyVote(list: Vote[], a: VoteAction, who: Who, serial: number)
     return [{ ...base, type: 'choice', options, multi: a.multi, named: a.named, ballots: [] }, ...list];
   }
   const x = list.find((item) => item.id === a.id);
-  if (!x || isClosed(x)) return unavailable;
+  if (!x) return unavailable;
+  // taking something down works at any time; everything else only while it is open
+  if (a.kind === 'vote.del') return x.uid === uid || staff ? list.filter((item) => item !== x) : unavailable;
+  if (a.kind === 'ask.del' && x.type === 'ask') {
+    const q = x.questions.find((e) => e.id === a.q);
+    if (!q || (q.uid !== uid && x.uid !== uid && !staff)) return unavailable;
+    return list.map((item) => (item === x ? { ...x, questions: x.questions.filter((e) => e !== q) } : item));
+  }
+  if (isClosed(x)) return unavailable;
   const put = (next: Vote) => list.map((item) => (item === x ? next : item));
   switch (a.kind) {
     case 'vote.close':
       if (x.uid !== uid && !staff) return unavailable;
       return put({ ...x, closedAt: now });
-    case 'vote.del':
-      if (x.uid !== uid && !staff) return unavailable;
-      return list.filter((item) => item !== x);
     case 'choice.pick': {
       if (x.type !== 'choice' || !x.options.some((o) => o.id === a.opt)) return unavailable;
       const mine = x.ballots.find((b) => b.uid === uid);
@@ -282,11 +289,8 @@ export function applyVote(list: Vote[], a: VoteAction, who: Who, serial: number)
       if (a.on) likes.push(uid);
       return put({ ...x, questions: x.questions.map((e) => (e === q ? { ...e, likes } : e)) });
     }
-    case 'ask.del': {
-      const q = x.type === 'ask' ? x.questions.find((e) => e.id === a.q) : undefined;
-      if (x.type !== 'ask' || !q || (q.uid !== uid && x.uid !== uid && !staff)) return unavailable;
-      return put({ ...x, questions: x.questions.filter((e) => e !== q) });
-    }
+    default:
+      return unavailable;
   }
 }
 

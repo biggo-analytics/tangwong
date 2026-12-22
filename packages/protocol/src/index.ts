@@ -1046,6 +1046,8 @@ export interface ChatMsg {
   ch?: number;
   /** Set when the message announces a shared file. */
   file?: SharedFile;
+  /** Set when the message is the card of a vote (id of the item in the social view). */
+  vote?: number;
   /** Reactions: emoji to the uids who gave it (left out when there are none). */
   rx?: Reactions;
   /** This message is a reply in the thread of message `parent` (shown in the room too when `also`). */
