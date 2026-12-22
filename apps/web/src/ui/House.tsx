@@ -943,6 +943,12 @@ function HouseShell({ view }: { view: HouseView }) {
     }
     if (!w.walkToPeer(sid)) toast(`เดินไปหา ${nameOf(sid)} ไม่ได้ตอนนี้`);
   };
+  // The gallery covers the map's incoming call cards. Reveal the card without accepting the request.
+  const showIncomingCall = () => {
+    if (modal.peek() !== 'gallery') return;
+    sideOpen.value = false;
+    modal.value = null;
+  };
   const answerPoke = (walk: boolean) => {
     const from = poke.value;
     clearTimeout(pokeTimer.current);
@@ -957,6 +963,7 @@ function HouseShell({ view }: { view: HouseView }) {
       A.SFX.ring(POKE_RING_MS);
       document.body.dataset.lastSfx = 'chime';
       document.body.dataset.sfxCount = String(Number(document.body.dataset.sfxCount ?? 0) + 1);
+      showIncomingCall();
       poke.value = from;
       house.notify(`${nameOf(from)} เรียกคุณ`, 'knock');
       clearTimeout(pokeTimer.current);
@@ -996,6 +1003,7 @@ function HouseShell({ view }: { view: HouseView }) {
           house.send({ t: 'talk', to: from, op: 'no' });
           return;
         }
+        showIncomingCall();
         incoming.value = from;
         A.SFX.knock();
         house.notify(`${nameOf(from)} ชวนคุยส่วนตัว`, 'info');
@@ -1060,6 +1068,7 @@ function HouseShell({ view }: { view: HouseView }) {
   // Joining a group ends a private call. Simple keeps the microphone opt-in for both kinds of call.
   useEffect(() => {
     house.onGroupInvite = (m) => {
+      showIncomingCall();
       grpInvite.value = m;
       A.SFX.knock();
       house.notify(`${nameOf(m.from)} ชวนคุยกลุ่ม`, 'info');
