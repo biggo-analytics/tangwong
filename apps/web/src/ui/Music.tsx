@@ -38,6 +38,8 @@ const ICONS: Record<string, string> = {
   grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
   up: 'M6 15l6-6 6 6',
   down: 'M6 9l6 6 6-6',
+  top: 'M6 5h12M6 15l6-6 6 6',
+  bottom: 'M6 19h12M6 9l6 6 6-6',
   queueAdd: 'M4 7h10M4 12h10M4 17h6M18 14v6M15 17h6',
 };
 /** Set by the card's "add a song" button: the add box takes the focus once the panel shows it. */
@@ -412,7 +414,17 @@ function Queue({ music, upcoming }: { music: MusicPlayer; upcoming: MusicTrack[]
           >
             <MIcon name="grip" />
           </button>
-          <Thumb vid={t.vid} />
+          {/* the picture is a second, bigger handle for a finger; it is hidden from screen readers like the picture */}
+          <span
+            class="mu-handle"
+            aria-hidden="true"
+            onPointerDown={(e) => onDown(e, t.id)}
+            onPointerMove={onMove}
+            onPointerUp={onUp}
+            onPointerCancel={() => setDrag(null)}
+          >
+            <Thumb vid={t.vid} />
+          </span>
           <span class="mu-tx">
             <b title={t.title}>{t.title}</b>
             <span>
@@ -421,6 +433,26 @@ function Queue({ music, upcoming }: { music: MusicPlayer; upcoming: MusicTrack[]
               {t.dur ? musicClock(t.dur) : ''}
             </span>
           </span>
+          <button
+            type="button"
+            class="mu-end"
+            aria-label={`ให้ ${t.title} เป็นเพลงถัดไป`}
+            title="ขึ้นบนสุด (เป็นเพลงถัดไป)"
+            disabled={ids[0] === t.id}
+            onClick={() => move(t.id, 0)}
+          >
+            <MIcon name="top" size={16} />
+          </button>
+          <button
+            type="button"
+            class="mu-end"
+            aria-label={`ย้าย ${t.title} ไปท้ายคิว`}
+            title="ไปท้ายสุด"
+            disabled={ids[ids.length - 1] === t.id}
+            onClick={() => move(t.id, ids.length - 1)}
+          >
+            <MIcon name="bottom" size={16} />
+          </button>
           <button
             type="button"
             class="mu-x"

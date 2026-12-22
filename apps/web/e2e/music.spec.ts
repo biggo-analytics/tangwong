@@ -88,6 +88,16 @@ test('a house shares one music queue: add, reorder, remove, listen, next, ended 
     .getByRole('button', { name: new RegExp(`ย้ายเพลง ${title(VIDS[3]!)}`) })
     .press('ArrowUp');
   await expect(upcoming(a)).toHaveText([title(VIDS[1]!), title(VIDS[3]!), title(VIDS[2]!)]);
+  // the buttons send a song to the end of the queue and back to the top
+  await panel(b)
+    .getByRole('button', { name: `ย้าย ${title(VIDS[1]!)} ไปท้ายคิว` })
+    .click();
+  await expect(upcoming(a)).toHaveText([title(VIDS[3]!), title(VIDS[2]!), title(VIDS[1]!)]);
+  await expect(panel(b).getByRole('button', { name: `ย้าย ${title(VIDS[1]!)} ไปท้ายคิว` })).toBeDisabled();
+  await panel(b)
+    .getByRole('button', { name: `ให้ ${title(VIDS[1]!)} เป็นเพลงถัดไป` })
+    .click();
+  await expect(upcoming(a)).toHaveText([title(VIDS[1]!), title(VIDS[3]!), title(VIDS[2]!)]);
   await panel(b)
     .getByRole('button', { name: `เอา ${title(VIDS[1]!)} ออกจากคิว` })
     .click();
