@@ -1,5 +1,15 @@
 [
   {
+    "id": "fix-night-rooms-light",
+    "day": null,
+    "kind": "fixed",
+    "th": ["กลางคืนทุกห้องสว่างเท่ากับใต้ถุน", "ห้องที่สร้างเองและทางเดินไม่มืดกว่าชั้นใต้ถุนตอนกลางคืนอีกแล้ว มีแค่ลานนอกบ้านที่ยังมืด"],
+    "en": [
+      "Every room is as bright as the space under the house at night",
+      "Rooms you build and their corridors are no longer darker than the space under the house after dark. Only the yard outside stays dark."
+    ]
+  },
+  {
     "id": "fix-name-plates",
     "day": null,
     "kind": "fixed",

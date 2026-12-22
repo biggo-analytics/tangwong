@@ -102,7 +102,7 @@ import { DESK_PUSH_MS, walksIntoChair } from './desk-walk';
 import { DOOR_SHEET, DoorArt, type SideInfo } from './door-art';
 import { FrameBudget } from './frame-budget';
 import { capWanted, hearsByPlace, nearestVoice, throwIsMine, voiceGain } from './hearing';
-import { loadRooms, type PlotArt, paintOpening, paintPlots } from './layout';
+import { litAreas, loadRooms, type PlotArt, paintOpening, paintPlots } from './layout';
 import { canWalk, drawLevel, isLevel, type Level, levelAction, levelBounds, levelZone } from './levels';
 import { dogAt, drawHouseDog, openAppliance } from './life-scene';
 import { ensurePerson, pidOf } from './people';
@@ -6047,10 +6047,17 @@ export class World {
       for (const key of [...this.videos.keys()]) if (!people.some((p) => p.key === key)) this.videoFor(key, null);
   }
 
-  /** The indoor spaces lit evenly at night (map px): the space under the house and the meeting room. */
+  /**
+   * The indoor spaces lit evenly at night (map px), all as bright as the space under the house: that space, the meeting
+   * room, and every built room and corridor (their floors, wall to wall).
+   */
   private litRooms(): A.Rect[] {
     const meet = A.ZONES.find((z) => z.id === 'meet')?.r;
-    return [[A.FX0, A.FY0, A.FX1 - A.FX0, A.FY1 - A.FY0], ...(meet ? [meet] : [])];
+    return litAreas(
+      [[A.FX0, A.FY0, A.FX1 - A.FX0, A.FY1 - A.FY0], ...(meet ? [meet] : [])],
+      this.geo.rooms,
+      this.layout.corridors,
+    );
   }
 
   private nightPass(g: CanvasRenderingContext2D, now: number) {

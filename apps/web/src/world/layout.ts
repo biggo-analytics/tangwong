@@ -238,3 +238,19 @@ function flatWall(
   if (side || w.end === 'L' || w.end === 'S') R(x, y, 1, TILE, st.outline);
   if (side || w.end === 'R' || w.end === 'S') R(x + TILE - 1, y, 1, TILE, st.outline);
 }
+
+/**
+ * The areas lit evenly at night (map px rects): the ones the map already has (the space under the house, the meeting
+ * room) plus every built room's floor and every corridor, so every indoor space is as bright as the space under the house.
+ */
+export function litAreas(
+  base: [number, number, number, number][],
+  rooms: readonly { inner: TileRect }[],
+  corridors: readonly TileRect[],
+): [number, number, number, number][] {
+  const tiles = [...rooms.map((r) => r.inner), ...corridors];
+  return [
+    ...base,
+    ...tiles.map((t): [number, number, number, number] => [t.x * TILE, t.y * TILE, t.w * TILE, t.h * TILE]),
+  ];
+}
