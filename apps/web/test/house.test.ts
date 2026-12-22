@@ -12,7 +12,7 @@ import {
   type SpaceServerMsg,
 } from '@tangwong/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HouseSession } from '../src/lib/house';
+import { deviceId, HouseSession, takeOverNext } from '../src/lib/house';
 import { GameConnection } from '../src/lib/table';
 import { FakeWebSocket } from './fake-ws';
 
@@ -410,7 +410,7 @@ describe('HouseSession', () => {
     const h = new HouseSession('abcdefghij', 'me');
     h.connect();
     const ws = FakeWebSocket.instances[0]!;
-    expect(ws.url).toMatch(/\/api\/houses\/abcdefghij\/ws\?tab=[A-Za-z0-9_-]+&bin=1&batch=1$/);
+    expect(ws.url).toMatch(/\/api\/houses\/abcdefghij\/ws\?tab=[A-Za-z0-9_-]+&dev=[A-Za-z0-9_-]+&bin=1&batch=1$/);
     ws.open();
     ws.receive(welcome);
     expect(h.status.value).toBe('open');
@@ -461,6 +461,62 @@ describe('HouseSession', () => {
     vi.advanceTimersByTime(30_000);
     expect(h.status.value).toBe('kicked');
     expect(FakeWebSocket.instances).toHaveLength(2);
+  });
+});
+
+describe('HouseSession one device per account', () => {
+  const query = (ws: FakeWebSocket) => new URL(ws.url, 'http://x').searchParams;
+
+  it('keeps a random device id in localStorage and sends it, tabs and reconnects alike', () => {
+    localStorage.removeItem('tw-device');
+    const id = deviceId();
+    expect(id).toMatch(/^[A-Za-z0-9_-]{8,40}$/);
+    expect(deviceId()).toBe(id);
+    const h = new HouseSession('abcdefghij', 'me');
+    h.connect();
+    expect(query(FakeWebSocket.instances[0]!).get('dev')).toBe(id);
+    expect(query(FakeWebSocket.instances[0]!).get('take')).toBeNull();
+    FakeWebSocket.instances[0]!.open();
+    FakeWebSocket.instances[0]!.close(1006);
+    vi.advanceTimersByTime(2000);
+    expect(query(FakeWebSocket.instances[1]!).get('dev')).toBe(id);
+  });
+
+  it('asks to take over once, after the person chose to', () => {
+    takeOverNext('abcdefghij');
+    const h = new HouseSession('abcdefghij', 'me');
+    h.connect();
+    expect(query(FakeWebSocket.instances[0]!).get('take')).toBe('1');
+    FakeWebSocket.instances[0]!.open();
+    FakeWebSocket.instances[0]!.close(1006);
+    vi.advanceTimersByTime(2000);
+    expect(query(FakeWebSocket.instances[1]!).get('take')).toBeNull();
+  });
+
+  it('stops for good when refused (busy) or let go (displaced), and wake does not reconnect', () => {
+    for (const [t, code] of [
+      ['busy', 4009],
+      ['displaced', 4010],
+    ] as const) {
+      FakeWebSocket.instances.length = 0;
+      const h = new HouseSession('abcdefghij', 'me');
+      h.connect();
+      FakeWebSocket.instances[0]!.open();
+      FakeWebSocket.instances[0]!.receive({ v: 1, t });
+      FakeWebSocket.instances[0]!.close(code);
+      vi.advanceTimersByTime(60_000);
+      h.wake(60_000);
+      expect(h.status.value).toBe(t);
+      expect(FakeWebSocket.instances).toHaveLength(1);
+    }
+  });
+
+  it('a close code alone is enough', () => {
+    const h = new HouseSession('abcdefghij', 'me');
+    h.connect();
+    FakeWebSocket.instances[0]!.open();
+    FakeWebSocket.instances[0]!.close(4010);
+    expect(h.status.value).toBe('displaced');
   });
 });
 

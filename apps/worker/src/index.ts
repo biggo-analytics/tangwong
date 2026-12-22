@@ -1,6 +1,7 @@
 import { GAMES, gameOfTable, isTableId } from '@tangwong/games';
 import {
   CoOwnerSchema,
+  DEVICE_ID_RE,
   HOUSE_THEMES,
   HouseNameSchema,
   type HouseView,
@@ -591,6 +592,9 @@ app.get('/api/houses/:id/ws', async (c) => {
       'x-tw-look': JSON.stringify(who.look),
       'x-tw-origin': new URL(c.req.url).origin,
       ...(TAB_ID_RE.test(tab) ? { 'x-tw-tab': tab } : {}),
+      // the device id and "use this device instead" are optional too (an old client sends neither)
+      ...(DEVICE_ID_RE.test(c.req.query('dev') ?? '') ? { 'x-tw-dev': c.req.query('dev') as string } : {}),
+      ...(c.req.query('take') === '1' ? { 'x-tw-take': '1' } : {}),
       // the client understands binary pen frames (an old client sends nothing, an old server ignores the query)
       ...(c.req.query('bin') === '1' ? { 'x-tw-bin': '1' } : {}),
       ...(c.req.query('batch') === '1' ? { 'x-tw-batch': '1' } : {}),

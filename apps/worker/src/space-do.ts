@@ -45,6 +45,8 @@ import {
   boardSetGame,
   type Channel,
   type ChatMsg,
+  CLOSE_BUSY,
+  CLOSE_DISPLACED,
   CO_OWNER_ROLE_ID,
   type Corridor,
   canDelegateRole,
@@ -68,6 +70,7 @@ import {
   DESK_NOTES_PUBLIC,
   DESK_OFFLINE_MS,
   DESK_TOP,
+  DEVICE_ID_RE,
   type Decor,
   type Desk,
   type DeskNote,
@@ -347,6 +350,8 @@ import { dailyItems, eraseWork, expireWork, releaseWork, runWork, workDeadline }
 import { DOWN, searchEnabled, searchVideos } from './youtube';
 
 interface Peer extends PeerInfo, SocketCounters {
+  /** The device this socket came from (a random id kept in the browser's localStorage); an old client has none. */
+  dev?: string;
   speechMutedAt?: number;
   sfu?: SfuState;
   moveBatch?: boolean;
@@ -5741,6 +5746,29 @@ export class SpaceDO extends DurableObject<Env> {
     const tab = TAB_ID_RE.test(tabHeader) ? tabHeader : undefined;
     if (tab)
       for (const ws of this.sockets(uid)) if ((ws.deserializeAttachment() as Peer).tab === tab) this.drop(ws, 1000);
+    // One account, one device: another device of the same person already inside either keeps its place (this one is
+    // told and leaves) or, when this one asked to take over, is let go first. Tabs of one device never count, and a
+    // client without a device id is never counted or refused (an old page left open keeps working).
+    const devHeader = req.headers.get('x-tw-dev') ?? '';
+    const dev = DEVICE_ID_RE.test(devHeader) ? devHeader : undefined;
+    if (dev) {
+      const elsewhere = this.sockets(uid).filter((ws) => {
+        const d = (ws.deserializeAttachment() as Peer).dev;
+        return d !== undefined && d !== dev;
+      });
+      if (elsewhere.length && req.headers.get('x-tw-take') !== '1') {
+        const refused = new WebSocketPair();
+        const [theirs, ours] = [refused[0], refused[1]];
+        ours.accept();
+        ours.send(JSON.stringify({ v: 1, t: 'busy' }));
+        ours.close(CLOSE_BUSY, 'busy');
+        return new Response(null, { status: 101, webSocket: theirs });
+      }
+      for (const ws of elsewhere) {
+        this.send(ws, { v: 1, t: 'displaced' });
+        this.drop(ws, CLOSE_DISPLACED, 'displaced');
+      }
+    }
     // Keep the join synchronous so the capacity check and welcome describe the same set of peers.
     const connected = this.peers();
     if (connected.length >= MAX_PEERS) {
@@ -5787,6 +5815,7 @@ export class SpaceDO extends DurableObject<Env> {
       lastMove: 0,
       seen: Date.now(),
       ...(tab ? { tab } : {}),
+      ...(dev ? { dev } : {}),
       ...(req.headers.get('x-tw-bin') === '1' ? { bin: true } : {}),
       ...(req.headers.get('x-tw-batch') === '1' ? { moveBatch: true } : {}),
       ...(this.tracking() ? { ua: joinedAt } : {}),

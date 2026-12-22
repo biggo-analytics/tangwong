@@ -5,6 +5,8 @@ import {
   type ActItem,
   type Channel,
   type ChatMsg,
+  CLOSE_BUSY,
+  CLOSE_DISPLACED,
   CO_OWNER_ROLE_ID,
   type Decor,
   type Desk,
@@ -106,7 +108,49 @@ export interface Notice {
   kind: 'join' | 'knock' | 'event' | 'info';
 }
 
-export type ConnStatus = 'connecting' | 'open' | 'retrying' | 'kicked' | 'deleted' | 'closed';
+export type ConnStatus =
+  | 'connecting'
+  | 'open'
+  | 'retrying'
+  | 'kicked'
+  | 'deleted'
+  | 'closed'
+  /** The account is inside from another device and this one has not been let in (it is asked whether to take over). */
+  | 'busy'
+  /** The account moved to another device: this one was let go. */
+  | 'displaced';
+
+/**
+ * This device's id: random, made once and kept in localStorage (never a fingerprint). The house uses it to tell two
+ * devices of one account apart; tabs of the same browser share it.
+ */
+export function deviceId(): string {
+  let id = storeGet('tw-device', '');
+  if (!/^[A-Za-z0-9_-]{8,40}$/.test(id)) {
+    id = randomKey(20);
+    storeSet('tw-device', id);
+  }
+  return id;
+}
+
+const TAKE_KEY = 'tw-take';
+/** The person chose "use this device": the page reloads and its first connection asks to take the account over. */
+export function takeOverNext(houseId: string) {
+  try {
+    sessionStorage.setItem(TAKE_KEY, houseId);
+  } catch {
+    // storage disabled: the reload will ask again
+  }
+}
+function takeOverNow(houseId: string): boolean {
+  try {
+    const on = sessionStorage.getItem(TAKE_KEY) === houseId;
+    if (on) sessionStorage.removeItem(TAKE_KEY);
+    return on;
+  } catch {
+    return false;
+  }
+}
 
 /** Most messages of one conversation kept in memory (older pages loaded by scrolling up count too). */
 const MAX_LOADED = 3000;
@@ -530,6 +574,10 @@ export class HouseSession {
         this.status.value = code === 4003 ? 'kicked' : 'deleted';
         return false;
       }
+      if (code === CLOSE_BUSY || code === CLOSE_DISPLACED) {
+        this.status.value = code === CLOSE_BUSY ? 'busy' : 'displaced';
+        return false;
+      }
       this.status.value = 'retrying';
       return true;
     },
@@ -577,7 +625,11 @@ export class HouseSession {
       return;
     }
     this.status.value = 'connecting';
-    this.link.connect(`/api/houses/${this.id}/ws?tab=${tabKey()}&bin=1&batch=1`);
+    // "use this device" counts for the first attempt only: a later reconnect must not take the account back
+    this.link.connect(
+      () =>
+        `/api/houses/${this.id}/ws?tab=${tabKey()}&dev=${deviceId()}${takeOverNow(this.id) ? '&take=1' : ''}&bin=1&batch=1`,
+    );
   }
 
   /**
@@ -588,7 +640,14 @@ export class HouseSession {
    * moment (the music stops and reloads, calls start over).
    */
   wake(awayMs: number, frozen = true) {
-    if (this.stopped || this.status.value === 'kicked' || this.status.value === 'deleted') return;
+    if (
+      this.stopped ||
+      this.status.value === 'kicked' ||
+      this.status.value === 'deleted' ||
+      this.status.value === 'busy' ||
+      this.status.value === 'displaced'
+    )
+      return;
     const skip = (this.link.connecting || this.open) && (awayMs < 20_000 || !frozen);
     voiceLog('ws-wake', Number.isFinite(awayMs) ? Math.round(awayMs) : 'inf', frozen, this.open, skip);
     if (skip) return;
@@ -1480,6 +1539,12 @@ export class HouseSession {
       case 'mt.denied':
         this.setMeetPass(m.zone ?? MEET_ZONE, 0);
         this.onMeetDenied?.(m.zone ?? MEET_ZONE);
+        return;
+      case 'busy':
+      case 'displaced':
+        // the close code that follows says the same; setting it here too means the screen does not wait for it
+        this.link.close();
+        this.status.value = m.t;
         return;
       case 'kicked':
       case 'deleted':
