@@ -2,13 +2,13 @@ import type { Context, Hono } from 'hono';
 import * as v from 'valibot';
 import { HOUSE_ID, space } from './access';
 import { randomId, sign } from './auth';
-import { FEATURES } from './directory-do';
+import { FEATURES, REPORT_IMAGE_BYTES } from './directory-do';
 import { directory } from './house-wipe';
 import { type App, body, fail, limit, me } from './http';
 import { rememberHouses } from './my-houses';
 
 const report = v.strictObject({
-  category: v.picklist(['bug', 'abuse', 'privacy']),
+  category: v.picklist(['bug', 'abuse', 'privacy', 'idea']),
   message: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(600)),
 });
 const flag = v.strictObject({ name: v.picklist(FEATURES), enabled: v.boolean() });
@@ -35,6 +35,43 @@ export function operations(app: Hono<App>, admin: (c: Context<App>) => Promise<v
     if (result === 'paused') throw fail(503, 'feature_paused');
     if (result === 'full') throw fail(429, 'report_limit');
     return c.json({ id }, 201);
+  });
+
+  // One shrunk JPEG at a time, for a report of the same person (the page sends at most three).
+  app.put('/api/reports/:report/images', async (c) => {
+    const user = me(c);
+    const id = c.req.param('report');
+    if (!/^[a-z0-9]{16}$/.test(id)) throw fail(404, 'no_report');
+    if (Number(c.req.header('Content-Length') ?? 0) > REPORT_IMAGE_BYTES) throw fail(400, 'image_too_large');
+    const bytes = await c.req.arrayBuffer();
+    if (!bytes.byteLength || bytes.byteLength > REPORT_IMAGE_BYTES) throw fail(400, 'image_too_large');
+    const head = new Uint8Array(bytes, 0, 3);
+    if (head[0] !== 0xff || head[1] !== 0xd8 || head[2] !== 0xff) throw fail(400, 'image_not_jpeg');
+    const result = await directory(c.env).addReportImage(id, await sender(c.env, user.uid), bytes, c.get('receivedAt'));
+    if (result === 'erased') throw fail(401, 'no_session');
+    if (result === 'paused') throw fail(503, 'feature_paused');
+    if (result === 'no_report') throw fail(404, 'no_report');
+    if (result === 'full') throw fail(429, 'report_limit');
+    return c.json({ ok: true }, 201);
+  });
+
+  // The operator reads a picture: never inline in a page of the site, and never cached.
+  app.get('/api/admin/reports/:report/images/:n', async (c) => {
+    await admin(c);
+    const id = c.req.param('report');
+    const n = Number(c.req.param('n'));
+    if (!/^[a-z0-9]{16}$/.test(id) || !Number.isInteger(n) || n < 0 || n > 2) throw fail(404, 'no_image');
+    const bytes = await directory(c.env).reportImage(id, n);
+    if (!bytes) throw fail(404, 'no_image');
+    return new Response(bytes, {
+      headers: {
+        'Content-Type': 'image/jpeg',
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "sandbox; default-src 'none'",
+        'Content-Disposition': `attachment; filename="report-${id}-${n + 1}.jpg"`,
+      },
+    });
   });
 
   app.get('/api/admin/overview', async (c) => {

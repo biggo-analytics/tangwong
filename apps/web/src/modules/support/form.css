@@ -13,3 +13,27 @@
 .support-form button {
   min-height: 44px;
 }
+.support-shots {
+  display: flex;
+  gap: 8px;
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+}
+.support-shots li {
+  position: relative;
+}
+.support-shots img {
+  display: block;
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+.support-shots button {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-height: 28px;
+  padding: 0 8px;
+}

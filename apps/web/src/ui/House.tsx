@@ -36,6 +36,7 @@ import { staleBusy } from '../lib/stale-build';
 import { forgetHouse, me, mode, navigate, rememberHouse, setMode, toast } from '../lib/store';
 import { fmt, storeGet, storeSet } from '../lib/util';
 import { mountVoiceCheck, voiceLog } from '../lib/voicecheck';
+import { SupportDialog } from '../modules/support';
 import { clearDecorUndo, decorResultToast } from '../world/decor-tools';
 import { type Activity, EMOJI, HAMMOCK, ITEMS, type MeetMarks, STATUS_HEX, STATUS_TEXT, World } from '../world/engine';
 import { FLOOR_NAMES, isLevel } from '../world/levels';
@@ -140,6 +141,7 @@ type ModalName =
   | 'journal'
   | 'tables'
   | 'break'
+  | 'report'
   | 'help'
   | null;
 
@@ -3165,6 +3167,15 @@ function HouseShell({ view }: { view: HouseView }) {
             >
               นโยบายความเป็นส่วนตัว <span>ข้อมูลที่เก็บ สิทธิ์ของคุณ</span>
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                pop.value = null;
+                modal.value = 'report';
+              }}
+            >
+              แจ้งปัญหาหรือขอปรับปรุง <span>แนบรูปได้ 3 รูป</span>
+            </button>
             {role !== 'owner' && (
               <ConfirmButton
                 class="leave-house"
@@ -3509,6 +3520,7 @@ function HouseShell({ view }: { view: HouseView }) {
           }}
         />
       )}
+      <SupportDialog open={modal.value === 'report'} onClose={() => (modal.value = null)} />
       {modal.value === 'subscription' && role === 'owner' && (
         <Subscription house={view.id} close={() => (modal.value = null)} />
       )}
