@@ -15,7 +15,8 @@ const CONNECT_MS = 25_000;
 
 export class LiveSocket {
   private current: WebSocket | null = null;
-  private path = '';
+  /** The socket's address, asked again for every attempt (empty while closed). */
+  private path: string | (() => string) = '';
   private timer?: ReturnType<typeof setTimeout>;
   private delay = 0;
 
@@ -34,7 +35,7 @@ export class LiveSocket {
     if (this.current === ws) this.dropped();
   }
 
-  connect(path: string) {
+  connect(path: string | (() => string)) {
     this.close();
     this.path = path;
     this.attempt();
@@ -91,7 +92,9 @@ export class LiveSocket {
     let ws: WebSocket;
     try {
       this.options.onAttempt?.();
-      ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${this.path}`);
+      ws = new WebSocket(
+        `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${typeof this.path === 'function' ? this.path() : this.path}`,
+      );
     } catch {
       this.dropped();
       return;

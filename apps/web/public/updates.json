@@ -1,5 +1,18 @@
 [
   {
+    "id": "one-device-per-account",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "บัญชีเดียวใช้ในบ้านได้ทีละเครื่อง",
+      "เข้าบ้านจากอีกเครื่องแล้ว ระบบจะถามก่อนว่าใช้เครื่องนี้แทนไหม ถ้าใช้ เครื่องเดิมจะปล่อยไมค์ กล้อง และแชร์จอ แล้วขึ้นหน้า “ใช้งานอยู่ที่เครื่องอื่น” ที่กดย้ายกลับได้ การรีเฟรชหรือเปิดหลายแท็บบนเครื่องเดียวกันไม่นับเป็นเครื่องอื่น"
+    ],
+    "en": [
+      "One account, one device at a time",
+      "Open a house on another device and you are asked whether to use it instead. If you do, the first device releases its mic, camera and screen share and shows an In use on another device page with a button to move back. More tabs on one device do not count."
+    ]
+  },
+  {
     "id": "meeting-voice-continuity",
     "day": null,
     "kind": "fixed",

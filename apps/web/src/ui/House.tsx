@@ -22,7 +22,7 @@ import { ApiError, api, errorText } from '../lib/api';
 import { parseMsgParam } from '../lib/chat-links';
 import { type ChatSoundKind, chatSound } from '../lib/chat-sound';
 import { freshMembers } from '../lib/fresh-members';
-import { HouseSession } from '../lib/house';
+import { HouseSession, takeOverNext } from '../lib/house';
 import { lazyOf } from '../lib/lazy';
 import { lazyScreen } from '../lib/lazy-screen';
 import { loadLoans, loanText, myLoans, offersFor, owedLine } from '../lib/loans';
@@ -1252,6 +1252,14 @@ function HouseShell({ view }: { view: HouseView }) {
   const role = house.role.value;
   const renaming = useSignal(false);
   const conn = house.status.value;
+  const elsewhere = conn === 'busy' || conn === 'displaced';
+  // this account is in from another device: let go of the mic, camera, screen share, calls and the music here
+  useEffect(() => {
+    if (!elsewhere) return;
+    mesh.closeAll();
+    media.stopAll();
+    music.dispose();
+  }, [elsewhere]);
   const nearNames = near.map((sid) => house.ents.get(sid)?.name).filter(Boolean) as string[];
   const whisperLocker = ents.find((e) => e.zone === 'whisper' && e.lock);
   // rooms in the side panel: who is where, and the empty ones to jump to
@@ -2628,7 +2636,38 @@ function HouseShell({ view }: { view: HouseView }) {
             </div>
           </>
         )}
-        {conn !== 'open' && (
+        {elsewhere && (
+          <Modal
+            open
+            icon="phone"
+            title={conn === 'busy' ? 'บัญชีนี้ใช้อยู่ที่อีกเครื่อง' : 'ใช้งานอยู่ที่เครื่องอื่น'}
+            sub={
+              conn === 'busy'
+                ? 'ใช้เครื่องนี้แทนไหม เครื่องเดิมจะหลุดออกจากบ้าน'
+                : 'บัญชีนี้เข้าบ้านจากเครื่องอื่นแล้ว เครื่องนี้ปล่อยไมค์ กล้อง และแชร์จอให้แล้ว'
+            }
+            size="sm"
+            onClose={() => navigate('/')}
+          >
+            <div class="row" style="gap:8px;justify-content:flex-end">
+              <button type="button" class="btn" onClick={() => navigate('/')}>
+                {conn === 'busy' ? 'ไม่ใช้' : 'กลับหน้าแรก'}
+              </button>
+              <button
+                type="button"
+                class="btn primary"
+                data-initial-focus
+                onClick={() => {
+                  takeOverNext(house.id);
+                  location.reload();
+                }}
+              >
+                ใช้เครื่องนี้แทน
+              </button>
+            </div>
+          </Modal>
+        )}
+        {conn !== 'open' && !elsewhere && (
           <div class="connbar px" role="status">
             {conn === 'kicked' ? (
               <>

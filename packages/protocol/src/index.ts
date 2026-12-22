@@ -94,6 +94,11 @@ export const STALE_MS = 90_000;
 export const MEETING_SPEECH_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 /** The id a browser tab puts on the house socket URL (`?tab=`), so a reconnect of the same tab replaces its ghost. */
 export const TAB_ID_RE = /^[A-Za-z0-9_-]{8,40}$/;
+/** The id a browser keeps in localStorage for this device (`?dev=`): one account is let into a house from one device. */
+export const DEVICE_ID_RE = TAB_ID_RE;
+/** Close codes of the house socket for one-device-per-account: refused (another device is in) and replaced by another. */
+export const CLOSE_BUSY = 4009;
+export const CLOSE_DISPLACED = 4010;
 
 /** Most characters of a note on a desk. */
 export const DESK_NOTE_MAX = 200;
@@ -1556,6 +1561,10 @@ export type SpaceServerMsg =
   /** A member left and erased their messages, notes, events and replies. */
   | { v: 1; t: 'purge'; uid: string }
   | { v: 1; t: 'kicked' }
+  /** This device was refused: the account is inside from another device (the socket closes with CLOSE_BUSY). */
+  | { v: 1; t: 'busy' }
+  /** The account moved to another device: this one is let go (the socket closes with CLOSE_DISPLACED). */
+  | { v: 1; t: 'displaced' }
   | { v: 1; t: 'deleted' }
   | { v: 1; t: 'error'; code: string; reason?: string };
 
