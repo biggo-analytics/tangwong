@@ -49,6 +49,44 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+it('promotes the most recent local visit per profile without changing the membership cache', async () => {
+  const studio = row('Studio', 3);
+  const garden = row('Garden', 2);
+  const office = row('Office', 1);
+  const houses = [studio, garden, office];
+  vi.mocked(api.myHouses)
+    .mockResolvedValueOnce(page(houses))
+    .mockResolvedValueOnce(page(houses, null, bob.uid));
+  localStorage.setItem(`tw-visit-alice-${garden.id}`, '100');
+  localStorage.setItem(`tw-visit-alice-${office.id}`, '200');
+  localStorage.setItem(`tw-visit-bob-${studio.id}`, '300');
+  await mount();
+  expect(names()).toEqual(['Office', 'Garden', 'Studio']);
+  expect(host.querySelectorAll('.recent-house')).toHaveLength(1);
+  expect(host.querySelector('.house-list button')?.textContent).toMatch(/Office.*Last visited/);
+  expect(knownHouses.value).toEqual(houses);
+  await act(() => {
+    me.value = bob;
+  });
+  await act(() => Promise.resolve());
+  expect(names()).toEqual(['Studio', 'Garden', 'Office']);
+  expect(host.querySelector('.house-list button')?.textContent).toMatch(/Studio.*Last visited/);
+});
+
+it('preserves server order and omits the visit badge for missing, malformed or future device history', async () => {
+  const houses = [row('First'), row('Second', 2), row('Third', 3), row('Fourth', 4), row('Fifth', 5)];
+  vi.mocked(api.myHouses).mockResolvedValue(page(houses));
+  localStorage.setItem(`tw-visit-alice-${houses[1]!.id}`, 'invalid');
+  localStorage.setItem(`tw-visit-alice-${houses[2]!.id}`, '"123"');
+  localStorage.setItem(`tw-visit-alice-${houses[3]!.id}`, '-1');
+  localStorage.setItem(`tw-visit-alice-${houses[4]!.id}`, String(Date.now() + 86_400_000));
+  localStorage.setItem('tw-visit-alice-9999999999', '456');
+  await mount();
+  expect(names()).toEqual(['First', 'Second', 'Third', 'Fourth', 'Fifth']);
+  expect(host.textContent).not.toContain('Last visited');
+  expect(host.querySelector('.lobby-account')).toBeNull();
+});
+
 it('migrates distinct ids once and only displays the server-confirmed membership and role', async () => {
   rememberHouse(row('recent'));
   const legacy = [row('duplicate'), null, { id: 'bogus' }, { ...row('someone else', 2), role: 'owner' }];

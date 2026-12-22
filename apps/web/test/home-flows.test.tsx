@@ -110,20 +110,82 @@ it('lets returning members choose a house by name and role before account settin
   });
   setMode('day');
   await mount(<Home />);
-  expect(host.querySelector('h1')?.textContent).toContain(profile.name);
+  expect(host.querySelector('h1')?.textContent).toContain('My houses');
+  expect(button('Pat · Edit profile')).toBeDefined();
   expect(host.querySelector('.lobby-sky')?.textContent).not.toContain(account.email);
-  expect(host.querySelector('.lobby-sky img')?.getAttribute('src')).toBe('/icons/welcome-garden.png');
   const choices = host.querySelectorAll<HTMLButtonElement>('.house-list button');
   expect(choices).toHaveLength(2);
-  expect(choices[0]?.textContent).toMatch(/Studio.*Owner/);
+  expect(choices[0]?.textContent).toMatch(/Studio.*Owner.*Enter house/);
+  expect(host.textContent).not.toContain('Last visited');
   expect(choices[1]?.textContent).toMatch(/Garden.*Member/);
-  expect(choices[0]?.querySelector('img')?.src).toMatch(/lobby-owner\.png$/);
+  expect(choices[0]?.querySelector('img')?.getAttribute('src')).toBe('/icons/welcome-garden.png');
   expect(choices[1]?.querySelector('img')?.src).toMatch(/lobby-member\.png$/);
+  const settings = host.querySelector<HTMLDetailsElement>('details.lobby-account');
+  expect(settings?.open).toBe(false);
+  expect(settings?.querySelector('summary')?.textContent).toContain('Manage account');
+  expect(settings?.textContent).toContain(account.email);
   expect(host.textContent?.indexOf('Studio')).toBeLessThan(host.textContent!.indexOf(account.email));
+  await change('[aria-label="Theme"]', 'night');
+  expect(choices[0]?.querySelector('img')?.getAttribute('src')).toBe('/icons/welcome-night.png');
   await change('[aria-label="ภาษา / Language"]', 'th');
   expect(choices[1]?.textContent).toContain('สมาชิก');
   await act(() => choices[1]!.click());
   expect(route.value).toMatchObject({ name: 'house', id: 'klmnopqrst' });
+});
+
+it('cancels a pending unlink when account settings are folded away', async () => {
+  vi.mocked(api.links).mockResolvedValue([account]);
+  vi.mocked(api.myHouses).mockResolvedValue({
+    uid: profile.uid,
+    houses: [{ id: 'abcdefghij', name: 'Studio', role: 'member', at: 1 }],
+    next: null,
+  });
+  await mount(<Home />);
+  const settings = host.querySelector<HTMLDetailsElement>('details.lobby-account')!;
+  const toggle = () =>
+    act(() => {
+      settings.open = !settings.open;
+      settings.dispatchEvent(new Event('toggle'));
+    });
+  await toggle();
+  await click('Unlink');
+  expect(button('Confirm (this device only)')).toBeDefined();
+  await toggle();
+  await toggle();
+  expect(button('Confirm (this device only)')).toBeUndefined();
+  expect(button('Unlink')).toBeDefined();
+});
+
+it('keeps separate create and invite drafts when a returning member closes and reopens each dialog', async () => {
+  vi.mocked(api.myHouses).mockResolvedValue({
+    uid: profile.uid,
+    houses: [{ id: 'abcdefghij', name: 'Studio', role: 'member', at: 1 }],
+    next: null,
+  });
+  const create = vi.spyOn(api, 'createHouse').mockRejectedValue(offline);
+  await mount(<Home />);
+  expect(host.querySelector('.lobby-actions form')).toBeNull();
+  const field = '[role="dialog"] input';
+  const invitation = '/h/klmnopqrst?invite=abc%2B123';
+  await click('Create a house');
+  expect(host.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('Create a house');
+  await change(field, 'New team');
+  await click('Close');
+  expect(host.querySelector('[role="dialog"]')).toBeNull();
+  await click('Join with a link');
+  expect(host.querySelector<HTMLInputElement>(field)?.value).toBe('');
+  await change(field, invitation);
+  await click('Close');
+  await click('Create a house');
+  expect(host.querySelector<HTMLInputElement>(field)?.value).toBe('New team');
+  await click('Create house');
+  expect(create).toHaveBeenCalledExactlyOnceWith('New team');
+  expect(host.querySelector<HTMLInputElement>(field)?.value).toBe('New team');
+  await click('Close');
+  await click('Join with a link');
+  expect(host.querySelector<HTMLInputElement>(field)?.value).toBe(invitation);
+  await click('Join house');
+  expect(route.value).toEqual({ name: 'house', id: 'klmnopqrst', invite: 'abc+123' });
 });
 
 it('validates and trims the house name, preserving the draft and remembering only successful creations', async () => {

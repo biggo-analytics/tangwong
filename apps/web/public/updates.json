@@ -1,5 +1,18 @@
 [
   {
+    "id": "house-picker-recent",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "กลับเข้าบ้านเดิมได้เร็วขึ้น",
+      "หน้า “บ้านของฉัน” แสดงบ้านที่เข้าล่าสุดบนเครื่องนี้ไว้ด้านบน แตะภาพบ้านหรือปุ่ม “เข้าบ้าน” ได้เลย บ้านอื่น ๆ อยู่ถัดลงมา พร้อมทางลัดสำหรับสร้างบ้านใหม่และเข้าด้วยลิงก์ชวน"
+    ],
+    "en": [
+      "Return to your house in one tap",
+      "My houses puts the house you last visited on this device at the top. Tap the picture or Enter house. Other houses are listed below, followed by shortcuts to create a house or join with an invitation link."
+    ]
+  },
+  {
     "id": "house-votes",
     "day": null,
     "kind": "new",

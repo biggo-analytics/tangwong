@@ -571,6 +571,9 @@
   display: block;
   padding-bottom: 26px;
 }
+.lobby .lobby-toggle {
+  display: none;
+}
 .lobby .display-options {
   margin-left: auto;
 }
@@ -579,141 +582,246 @@
   min-height: 44px;
   white-space: normal;
 }
+
 .lobby-body {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
   margin-block: 28px;
 }
-.lobby-body > :not(form) {
-  grid-column: 1 / -1;
+.lobby-title,
+.lobby-title h1,
+.lobby-profile,
+.lobby-profile > span:last-child,
+.lobby-account summary,
+.lobby-shortcut,
+.lobby-links,
+.house-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lobby-title {
+  justify-content: space-between;
+}
+.lobby-title h1 {
+  font: 600 clamp(21px, 3vw, 32px) / 1.4 var(--f-display);
+}
+.lobby-title h1 .pxi {
+  width: 1em;
+  height: 1em;
+}
+.lobby-title .ico,
+.lobby-profile > span:last-child,
+.lobby-shortcut .ico,
+.house-choice .ico {
+  color: var(--purple);
+}
+.lobby-profile {
+  min-height: 44px;
+  font-weight: 600;
+}
+.lobby-profile .por {
+  width: 40px;
+  height: 40px;
+}
+.lobby-profile bdi {
+  max-width: 16vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lobby-profile > span:last-child {
+  gap: 5px;
+  font-size: 14px;
+}
+.lobby-profile:hover > span:last-child {
+  text-decoration: underline;
+}
+.lobby-houses {
+  display: grid;
+  gap: 16px;
   min-width: 0;
 }
+.lobby-houses > .btn {
+  justify-self: center;
+}
+.house-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.house-list li {
+  min-width: 0;
+  flex: 1 1 310px;
+}
+.house-list li:first-child {
+  flex-basis: 100%;
+}
+.house-list button {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
 .lobby-sky,
-.lobby form.home-card,
-.lobby .house-list button {
+.lobby-actions > form {
   border: 2px solid var(--edge);
   border-radius: 18px;
   box-shadow: 0 4px var(--edge);
 }
 .lobby-sky {
   display: flex;
-  gap: 20px;
-  align-items: center;
+  flex-direction: column;
+  gap: 16px;
+  align-items: flex-start;
+  justify-content: center;
   position: relative;
   isolation: isolate;
   overflow: hidden;
   background: linear-gradient(to bottom, var(--sky-top), var(--sky-base));
-  min-height: clamp(174px, 18vw, 234px);
-  padding: 24px 46% 24px 4%;
+  min-height: clamp(216px, 19vw, 254px);
+  padding: 26px 46% 30px 4%;
 }
-.lobby-sky img {
+.lobby-scene {
   position: absolute;
   z-index: -1;
   right: -6%;
   bottom: 0;
   height: 100%;
+  max-height: 252px;
   width: auto;
   mask-image: linear-gradient(to right, transparent 20%, black 46%);
 }
-.lobby-sky .por {
-  width: clamp(68px, 7vw, 96px);
-  height: auto;
-  aspect-ratio: 1;
-  border: 3px solid var(--edge);
-  box-shadow: 0 0 0 5px var(--paper);
+.house-label {
+  min-width: 0;
 }
-.lobby-sky h1 {
-  font: 600 clamp(25px, 3.2vw, 44px) / 1.2 var(--f-display);
-  overflow-wrap: anywhere;
-  margin-bottom: 12px;
+.house-label b {
+  display: block;
+  font: 600 19px / 1.35 var(--f-display);
 }
-.lobby-sky bdi,
-.lobby-houses .pxi {
-  color: var(--purple);
+.lobby-sky b {
+  font-size: clamp(30px, 3.5vw, 46px);
 }
-.lobby-sky button {
+.house-meta {
+  font-size: 14px;
+  color: var(--ink-2);
+  flex-wrap: wrap;
+}
+.lobby-sky .house-meta {
+  color: inherit;
+  font-size: 16px;
+  margin-top: 4px;
+}
+.recent-house {
   background: var(--paper);
-  border-color: var(--edge);
+  color: var(--purple);
+  border-radius: 8px;
+  padding: 2px 10px;
+  font: 600 14px / 1.6 var(--f-body);
+}
+.lobby-sky .welcome-button {
+  min-width: 166px;
+  min-height: 50px;
+  font-size: 18px;
+}
+.lobby-sky:is(:hover, :focus-visible) .welcome-button {
+  transform: translateY(-2px);
+  filter: brightness(1.06);
+}
+.house-choice,
+.lobby-shortcut {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  gap: 14px;
+  align-items: center;
+  background: var(--card);
+  padding: 16px 20px;
+  box-shadow: var(--shadow-sm);
+}
+.house-choice .ico,
+.lobby-shortcut .ico,
+.lobby-account summary .ico:last-child {
+  display: block;
+  margin-left: auto;
+}
+.house-choice:is(:hover, :focus-visible),
+.lobby-shortcut:is(:hover, :focus-visible) {
+  border-color: var(--purple);
+}
+.lobby-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.lobby-shortcut {
+  text-align: left;
+  font: 600 18px var(--f-display);
+}
+.lobby-shortcut,
+.lobby-actions > form {
+  background: var(--lav);
+}
+.lobby-shortcut + .lobby-shortcut,
+.lobby-actions > form + form {
+  background: var(--sky);
+}
+.lobby-account {
+  border-block: 1px solid var(--line);
+}
+.lobby-account summary {
+  cursor: pointer;
+  min-height: 58px;
+  padding-inline: 8px;
+  font-weight: 600;
+  list-style: none;
+}
+.lobby-account summary::-webkit-details-marker {
+  display: none;
+}
+.lobby-account[open] summary .ico:last-child {
+  transform: rotate(180deg);
+}
+.lobby-account[open] {
+  padding-bottom: 16px;
+}
+.lobby-links {
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  justify-content: center;
+  padding-inline: 16px;
+}
+.lobby-links .public-link {
+  padding-block: 10px;
 }
 .lobby-body h2 {
   font: 600 23px / 1.4 var(--f-display);
 }
-.lobby-houses h2 {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-.lobby-empty {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  color: var(--ink-2);
-}
-.lobby > .centered {
-  text-align: center;
-}
-.lobby-houses .pxi {
-  width: 24px;
-  height: 24px;
-}
-.lobby .house-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
-  gap: 16px;
-}
-.lobby .house-list:has(> :nth-child(7)) {
-  max-height: 340px;
-  overflow: auto;
-  padding: 6px;
-}
-.lobby .house-list button {
-  background: var(--card);
-  gap: 16px;
-  height: 100%;
-  padding: 14px 20px;
-}
-.lobby .house-list button:is(:hover, :focus-visible) {
-  background: var(--lav);
-  transform: translateY(-2px);
-}
-.lobby .house-label {
-  flex: 1;
-  min-width: 0;
-  color: var(--ink);
-}
-.lobby .house-list b {
-  display: block;
-  font-size: 18px;
-}
-.lobby .house-list span {
-  font-size: 14px;
-}
-.lobby-body .home-card {
+.lobby-actions > form,
+.lobby .account {
   padding: 24px;
   gap: 6px;
 }
-.lobby form.home-card {
+.lobby-actions > form {
   position: relative;
-  background: var(--lav);
-}
-.lobby form.home-card + form {
-  background: var(--sky);
 }
 .lobby form + form .welcome-button {
   background: #ffcf49;
   color: #252a47;
 }
-.lobby form.home-card > img {
+.lobby-actions > form > img {
   position: absolute;
   right: 20px;
   top: 18px;
 }
-.lobby form.home-card :is(h2, p) {
+.lobby-actions > form :is(h2, p) {
   margin-right: 88px;
 }
-.lobby form.home-card p {
+.lobby-actions > form p {
   padding-bottom: 12px;
   font-size: 15px;
 }
@@ -762,6 +870,14 @@
     flex-wrap: wrap;
     gap: 8px;
     padding-block: 10px;
+    min-height: 64px;
+  }
+  .lobby .lobby-toggle {
+    display: inline-flex;
+    margin-left: auto;
+  }
+  .lobby-toggle[aria-expanded="false"] + .display-options {
+    display: none;
   }
   .lobby .display-options {
     order: 1;
@@ -775,28 +891,41 @@
     font-size: 14px;
     padding-inline: 4px;
   }
-  .lobby-sky img {
+  .lobby-scene {
     right: -15%;
     mask-image: linear-gradient(to right, transparent 38%, black 54%);
   }
   .lobby-body {
     gap: 16px;
   }
-  .lobby-body .home-card {
+  .lobby-actions > form,
+  .lobby .account {
     padding: 18px;
   }
 }
 @media (max-width: 680px) {
   .lobby-body {
-    grid-template-columns: minmax(0, 1fr);
     margin-block: 16px 24px;
   }
-  .lobby-sky {
-    gap: 14px;
-    padding: 18px 16px min(33vw, 164px);
+  .lobby-profile > span:last-child {
+    font-size: 0;
+    gap: 0;
+  }
+  .lobby-profile .por {
+    width: 34px;
+    height: 34px;
+  }
+  .lobby-sky,
+  .house-list .lobby-sky {
+    gap: 12px;
+    padding: 18px 16px calc(min(33vw, 164px) + 10px);
+    text-align: center;
+    align-items: center;
+  }
+  .lobby-sky .house-meta {
     justify-content: center;
   }
-  .lobby-sky img {
+  .lobby-scene {
     height: min(33vw, 164px);
     right: 0;
     width: 100%;
@@ -804,12 +933,19 @@
     object-position: right bottom;
     mask-image: none;
   }
-  .lobby-sky .por {
-    width: 58px;
+  .lobby-actions {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
   }
-  .lobby .house-list button {
-    gap: 10px;
-    padding: 10px;
+  .lobby-shortcut,
+  .house-choice {
+    padding: 10px 16px;
+    font-size: 16px;
+  }
+  .lobby-shortcut img,
+  .house-choice img {
+    width: 48px;
+    height: 40px;
   }
   .lobby .account > .btn {
     align-self: stretch;
@@ -819,16 +955,19 @@
   }
 }
 @media (max-width: 480px) {
+  .lobby .home-head > .btn {
+    padding-inline: 8px;
+  }
   .lobby .display-options {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .lobby form.home-card > img {
+  .lobby-actions > form > img {
     width: 60px;
     height: 50px;
     right: 12px;
   }
-  .lobby form.home-card :is(h2, p) {
+  .lobby-actions > form :is(h2, p) {
     margin-right: 56px;
   }
   .lobby-body h2 {
@@ -837,14 +976,14 @@
 }
 
 .welcome header .public-link,
-.lobby .home-head .public-link {
+.lobby-links .public-link {
   color: var(--purple);
   font-weight: 700;
   text-decoration: none;
   white-space: nowrap;
 }
 .welcome header .public-link:hover,
-.lobby .home-head .public-link:hover {
+.lobby-links .public-link:hover {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
@@ -869,10 +1008,5 @@
   }
   .public-link {
     font-size: 14px;
-  }
-  .lobby .home-head .public-link {
-    order: 2;
-    flex: 1 1 40%;
-    text-align: center;
   }
 }
