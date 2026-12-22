@@ -1,6 +1,7 @@
 import { SocialActionSchema, type SocialView } from './social';
 
 export * from './social';
+export * from './votes';
 
 import { LifeActionSchema, type LifeView } from './life';
 

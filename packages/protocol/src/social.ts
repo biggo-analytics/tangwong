@@ -2,6 +2,16 @@ import * as v from 'valibot';
 import type { ActivityContext } from './activity';
 import type { TableSummary } from './index';
 import type { Look } from './look';
+import {
+  applyVote,
+  eraseVotes,
+  nextVoteAlarm,
+  tickVotes,
+  type Vote,
+  VoteActionSchemas,
+  type VoteView,
+  viewVotes,
+} from './votes';
 
 const DAY = 86_400_000;
 const count = (min: number, max: number) => v.pipe(v.number(), v.integer(), v.minValue(min), v.maxValue(max));
@@ -32,6 +42,7 @@ export const SocialActionSchema = v.variant('kind', [
   v.strictObject({ kind: v.literal('pose'), id, pose: v.nullable(v.picklist(poses)) }),
   v.strictObject({ kind: v.literal('snap'), id }),
   v.strictObject({ kind: v.literal('capsule'), to: v.nullable(to), note: text(1, 400), at: id }),
+  ...VoteActionSchemas,
   v.strictObject({
     kind: v.literal('remove'),
     section: v.picklist(['invites', 'polls', 'gifts', 'album', 'capsules', 'camera']),
@@ -56,6 +67,8 @@ export interface SocialState {
   serial: number;
   invites: Invite[];
   polls: Poll[];
+  /** Choice, sign-up and anonymous-question items. Left out of state saved before they existed. */
+  votes?: Vote[];
   gifts: Gift[];
   camera: Camera | null;
   album: HousePhoto[];
@@ -66,12 +79,15 @@ export type SocialView = Pick<SocialState, 'invites' | 'gifts' | 'album' | 'came
   polls: (Omit<Poll, 'slots'> & { slots: { time: number; count: number; voted: boolean }[] })[];
   capsules: (Omit<Capsule, 'note'> & { note?: string })[];
   rewards: Record<Mission, { progress: number; goal: number }>;
+  /** Left out by servers that predate votes. */
+  votes?: VoteView[];
 };
 
 export const initialSocial = (): SocialState => ({
   serial: 0,
   invites: [],
   polls: [],
+  votes: [],
   gifts: [],
   camera: null,
   album: [],
@@ -96,6 +112,7 @@ export function nextSocialAlarm(s: SocialState, now: number): number | null {
     ...s.capsules.map((c) => (c.opened ? c.opens + 30 * DAY : c.opens)),
     ...s.invites.map((i) => i.until),
     ...s.polls.map((p) => Math.max(...p.slots.map((slot) => slot.time))),
+    ...nextVoteAlarm(s.votes ?? []),
     ...(s.camera ? [s.camera.snapAt || s.camera.at + 5 * 60_000] : []),
   ];
   return times.length ? Math.max(now, Math.min(...times)) : null;
@@ -107,6 +124,7 @@ export function tickSocial(s: SocialState, now: number): SocialState {
     ...s,
     invites: s.invites.filter((i) => i.until > now),
     polls: s.polls.filter((p) => p.slots.some((slot) => slot.time > now)),
+    votes: tickVotes(s.votes ?? [], now),
     capsules: s.capsules
       .filter((c) => c.opens + 30 * DAY > now)
       .map((c) => (!c.opened && c.opens <= now ? { ...c, opened: true } : c)),
@@ -134,6 +152,7 @@ export function viewSocial(state: SocialState, uid: string, now: number): Social
       ...p,
       slots: slots.map((t) => ({ time: t.time, count: t.voters.length, voted: t.voters.includes(uid) })),
     })),
+    votes: viewVotes(s.votes ?? [], uid),
     camera: s.camera,
     album: s.album,
     gifts: s.gifts.filter((g) => g.uid === uid || g.to === uid),
@@ -169,6 +188,20 @@ export function applySocial(state: SocialState, a: SocialAction, ctx: ActivityCo
         return 'เลือกเวลาที่ไม่ซ้ำกันภายใน 60 วันข้างหน้า';
       const slots = [...a.times].sort((x, y) => x - y).map((time) => ({ time, voters: [] as string[] }));
       return { ...s, serial, polls: [{ ...by, title: a.title, slots }, ...s.polls] };
+    }
+    case 'choice.new':
+    case 'signup.new':
+    case 'ask.new':
+    case 'choice.pick':
+    case 'signup.join':
+    case 'signup.leave':
+    case 'ask.post':
+    case 'ask.like':
+    case 'ask.del':
+    case 'vote.close':
+    case 'vote.del': {
+      const votes = applyVote(s.votes ?? [], a, ctx, serial);
+      return typeof votes === 'string' ? votes : { ...s, serial, votes };
     }
     case 'vote':
     case 'schedule': {
@@ -262,6 +295,7 @@ export function eraseSocial(s: SocialState, uid: string): SocialState {
     polls: s.polls
       .filter(keep)
       .map((p) => ({ ...p, slots: p.slots.map((t) => ({ ...t, voters: t.voters.filter(other) })) })),
+    votes: eraseVotes(s.votes ?? [], uid),
     gifts: s.gifts.filter((g) => keep(g) && other(g.to)),
     capsules: s.capsules.filter((c) => keep(c) && c.to !== uid),
     camera: s.camera && keep(s.camera) ? { ...s.camera, people: s.camera.people.filter(keep) } : null,
