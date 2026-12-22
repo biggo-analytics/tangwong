@@ -1,5 +1,44 @@
 [
   {
+    "id": "meeting-voice-continuity",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "คุยกันได้ครบขึ้นในห้องใหญ่",
+      "แก้กรณีผู้พูดอยู่คนละฝั่งของห้องแล้วไม่ได้ยินกันเอง แม้คนอื่นจะได้ยินทั้งคู่ หากยังรับเสียงบางคนไม่ได้ ระบบจะแจ้งจำนวนคนที่ขาดเสียงให้ทราบ"
+    ],
+    "en": [
+      "Hear other speakers across a crowded room",
+      "Fixed a case where two people at opposite ends of a meeting or shared room could hear everyone except each other. If some voices stay disconnected, a message tells you how many."
+    ]
+  },
+  {
+    "id": "voice-circle-consistency",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "วงสองคนเลือกคู่ตรงกันเมื่อยืนซ้อนกัน",
+      "แก้กรณีเสียงจากวงสองคนไปถึงคนที่สามเมื่อยืนตำแหน่งเดียวกัน และใช้ตำแหน่งล่าสุดของเพื่อนที่เดินกลับเข้าระยะขณะหน้าต่างอยู่เบื้องหลัง"
+    ],
+    "en": [
+      "More reliable two-person and nearby conversations",
+      "Fixed a case where a third person could hear someone using a two-person circle at the same spot. Nearby voices can return when friends walk back into range while the window is in the background."
+    ]
+  },
+  {
+    "id": "meeting-mic-recovery-controls",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "กลับมาคุยต่อเมื่อไมค์ว่างและดูสถานะการพูดได้ชัดขึ้น",
+      "หากไมค์ที่เปิดอยู่ถูกแอปอื่นใช้งานชั่วคราว ระบบจะลองเชื่อมต่อใหม่ การประชุมออนไลน์แสดงสถานะกดค้างเพื่อพูดและพักโหมดโฟกัสให้ฟังเพื่อนได้ ถ้าปิดลำโพงเองจะยังคงปิดอยู่"
+    ],
+    "en": [
+      "Reconnect a busy mic and see when you are speaking",
+      "If another app temporarily takes over an active microphone, we retry the connection. Online meetings show push-to-talk status and pause Focus so you can listen. Speakers you explicitly muted stay muted."
+    ]
+  },
+  {
     "id": "music-queue-moves",
     "day": null,
     "kind": "improved",
