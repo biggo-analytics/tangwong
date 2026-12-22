@@ -6648,16 +6648,19 @@ export class SpaceDO extends DurableObject<Env> {
     const mentioned = new Set<string>();
     /** "@ทุกคน" (`<@all>`): everyone who can read this room, told like a mention but not made a follower. */
     const everyone = new Set<string>();
+    let expanded = false;
     if (p.text.includes('<@'))
       for (const m of p.text.matchAll(MENTION)) {
         const uid = m[1]!;
         if (uid === 'all') {
-          if (kind === 'c' && everyone.size === 0)
+          if (kind === 'c' && !expanded) {
+            expanded = true;
             for (const r of this.sql.exec<{ uid: string }>(
               'SELECT uid FROM members WHERE banned = 0 AND uid != ?',
               p.uid,
             ))
               if (this.mayView(r.uid, p)) everyone.add(r.uid);
+          }
           continue;
         }
         const row = this.memberRow(uid);
