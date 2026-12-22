@@ -105,17 +105,23 @@ describe('device controls', () => {
     expect(mediaDuration(Date.now() - start)).toBe('00:05');
     expect(mediaDuration(3_661_500)).toBe('1:01:01');
     expect(mediaDuration(-1)).toBe('00:00');
+    // the mic is only muted (the capture stays open, so turning it on again does not cut other voices)
     guard.off('mic');
-    expect(tracks.map((t) => t.readyState)).toEqual(['ended', 'live', 'live']);
+    expect(media.mic.value).toBe(false);
+    expect(guard.active()).toEqual(['cam', 'share']);
+    expect(tracks.map((t) => t.readyState)).toEqual(['live', 'live', 'live']);
     guard.off('cam');
     expect(guard.active()).toEqual(['share']);
     guard.roomChanged();
     expect(reminder()?.reason).toBe('room');
     guard.off('share');
-    expect(tracks.every((t) => t.readyState === 'ended')).toBe(true);
+    expect(tracks.slice(1).every((t) => t.readyState === 'ended')).toBe(true);
     expect(media.startedAt('share')).toBe(0);
     expect(reminder()).toBeNull();
     expect(guard.count.value).toBeNull();
+    // the muted mic still holds its own level meter; once it is let go nothing is left running
+    media.releaseMic();
+    expect(tracks[0]!.readyState).toBe('ended');
     expect(vi.getTimerCount()).toBe(0);
   });
 

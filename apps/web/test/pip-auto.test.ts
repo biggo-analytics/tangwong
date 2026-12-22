@@ -151,7 +151,8 @@ it('shows duration by device and can stop one or all without opening another dev
   expect(mediaKinds.map((kind) => media[kind].value)).toEqual([true, false, false]);
   await act(() => button('ปิดไมค์').click());
   expect(media.mic.value).toBe(false);
-  expect(releaseMic).toHaveBeenCalledOnce();
+  // muted only: letting the capture go would cut other voices when it opens again
+  expect(releaseMic).not.toHaveBeenCalled();
   expect(pip.clearInterval).toHaveBeenCalledOnce();
   await act(() => {
     for (const kind of mediaKinds) media[kind].value = true;
