@@ -214,7 +214,7 @@ test('chess set: the owner places it, A sits in the left chair and plays the bot
   await a.mouse.click(at.x, at.y - 6);
   const bar = a.locator('.decor-bar');
   await expect(bar).toBeVisible();
-  await expect(bar.getByRole('button')).toHaveText(['ย้าย', 'ทำสำเนา', 'ลบ']);
+  await expect(bar.getByRole('button')).toHaveText(['ไว้หน้า', 'ไว้หลัง', 'ย้าย', 'ทำสำเนา', 'ลบ']);
   await bar.getByRole('button', { name: 'ลบ', exact: true }).click();
   await expect(a.getByText('มีคนกำลังเล่นอยู่ที่โต๊ะนี้ ลบไม่ได้')).toBeVisible();
   await expect(cv).toHaveAttribute('data-decor', '1');
