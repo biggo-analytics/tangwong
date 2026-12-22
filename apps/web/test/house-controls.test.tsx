@@ -4,6 +4,7 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiError, api } from '../src/lib/api';
+import * as shrink from '../src/lib/shrink-image';
 import { knownHouses, me, toasts } from '../src/lib/store';
 import { Support } from '../src/modules/support';
 import { GAME_ENTRIES } from '../src/ui/Games';
@@ -70,6 +71,61 @@ it('keeps an unsent draft, rejects duplicate submits, then displays a receipt wi
   await click('.m-head button');
   await click('button');
   expect(host.querySelector('textarea')?.value).toBe('');
+});
+
+it('attaches up to three shrunk pictures, lets one go, and says when one could not be sent', async () => {
+  const urls: string[] = [];
+  vi.stubGlobal(
+    'URL',
+    Object.assign(URL, { createObjectURL: () => `blob:x${urls.push('u')}`, revokeObjectURL: vi.fn() }),
+  );
+  const shrunk = vi
+    .spyOn(shrink, 'shrinkImage')
+    .mockImplementation(async () => new Blob(['j'], { type: 'image/jpeg' }));
+  vi.spyOn(api, 'report').mockResolvedValue({ id: 'r1' });
+  const images = vi
+    .spyOn(api, 'reportImage')
+    .mockResolvedValueOnce({ data: {}, status: 201 } as never)
+    .mockRejectedValueOnce(new ApiError(429, 'report_limit'));
+  await act(() => render(<Support />, host));
+  await click('button');
+  const choose = async (n: number) => {
+    const input = host.querySelector<HTMLInputElement>('input[type=file]')!;
+    const files = Array.from({ length: n }, (_, i) => new File(['x'], `${i}.png`, { type: 'image/png' }));
+    Object.defineProperty(input, 'files', { value: files, configurable: true });
+    await act(async () => {
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      await new Promise((r) => setTimeout(r));
+    });
+  };
+  await act(() => {
+    const category = host.querySelector('select')!;
+    category.value = 'idea';
+    category.dispatchEvent(new Event('change', { bubbles: true }));
+    const details = host.querySelector('textarea')!;
+    details.value = 'ขอปุ่มใหม่';
+    details.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await choose(5);
+  // five picked, three taken; the picker goes away when it is full
+  expect(shrunk).toHaveBeenCalledTimes(3);
+  expect(host.querySelectorAll('.support-shots li')).toHaveLength(3);
+  expect(host.querySelector('input[type=file]')).toBeNull();
+  await click('.support-shots li button');
+  expect(host.querySelectorAll('.support-shots li')).toHaveLength(2);
+  expect(host.querySelector('input[type=file]')).not.toBeNull();
+  // a file the browser cannot read is refused with a message and adds nothing
+  shrunk.mockRejectedValueOnce(new Error('bad'));
+  await choose(1);
+  expect(host.querySelector('[role=alert]')).not.toBeNull();
+  expect(host.querySelectorAll('.support-shots li')).toHaveLength(2);
+  await act(async () => {
+    host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await new Promise((r) => setTimeout(r));
+  });
+  expect(images).toHaveBeenCalledTimes(2);
+  expect(host.querySelector('[role=status]')?.textContent).toContain('r1');
+  expect(host.querySelector('[role=status]')?.textContent).toContain('1');
 });
 
 it('shows the installed games, restores the last valid help tab, and ignores an obsolete selection', async () => {

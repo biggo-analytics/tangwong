@@ -38,6 +38,8 @@ export class ApiError extends Error {
 const MESSAGES: Record<string, string> = {
   feature_paused: 'ผู้ดูแลปิดฟีเจอร์นี้ชั่วคราว กรุณาลองใหม่ภายหลัง',
   report_limit: 'ส่งรายงานครบจำนวนที่กำหนดแล้ว กรุณาลองใหม่ภายหลัง',
+  image_too_large: 'รูปใหญ่เกินไป',
+  image_not_jpeg: 'ใช้รูปนี้ไม่ได้',
   no_session: 'ต้องตั้งชื่อก่อนเข้าบ้าน',
   plan_members_full: 'สมาชิกบ้านครบตามแพ็กเกจแล้ว กรุณาติดต่อเจ้าของบ้าน',
   not_member: 'ยังไม่ได้เป็นสมาชิกบ้านนี้ ต้องมีลิงก์ชวนจากคนในบ้าน',
@@ -200,6 +202,17 @@ async function uploadFile(
 
 export const api = {
   report: (category: string, message: string) => req<{ id: string }>('POST', '/api/reports', { category, message }),
+  /** One shrunk JPEG for a report this person just sent (see `shrinkImage`). */
+  reportImage: (id: string, image: Blob) =>
+    request(
+      `/api/reports/${encodeURIComponent(id)}/images`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'image/jpeg' },
+        body: image,
+      },
+      UPLOAD_TIMEOUT_MS,
+    ),
   me: async (signal?: AbortSignal): Promise<Me | null> => {
     const { data, status } = await request<{ me: Me | null; analytics?: AnalyticsConfig }>('/api/me', {
       method: 'GET',

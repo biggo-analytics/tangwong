@@ -381,6 +381,25 @@ describe('api calls', () => {
   });
 });
 
+describe('api report pictures', () => {
+  it('sends the report, then each picture as raw JPEG bytes for that report', async () => {
+    f.answer(json({ id: 'abcdefghij012345' }, 201), json({ ok: true }, 201));
+    expect(await api.report('idea', 'อยากได้ปุ่ม')).toEqual({ id: 'abcdefghij012345' });
+    expect(f.calls[0]!.body).toEqual({ category: 'idea', message: 'อยากได้ปุ่ม' });
+    const shot = new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: 'image/jpeg' });
+    await api.reportImage('abcdefghij012345', shot);
+    const c = f.calls[1]!;
+    expect(c.method).toBe('PUT');
+    expect(c.url).toBe('/api/reports/abcdefghij012345/images');
+    expect(c.body).toBe(shot);
+    expect(c.init.headers).toEqual({ 'Content-Type': 'image/jpeg' });
+  });
+
+  it('words the picture errors', () => {
+    expect(errorText(new ApiError(400, 'image_too_large'))).toBe('รูปใหญ่เกินไป');
+  });
+});
+
 describe('api uploads', () => {
   it('sends the file as raw bytes with its name, type and place in the query', async () => {
     const file = new File(['hello'], 'รูป 1.png', { type: 'image/png' });
