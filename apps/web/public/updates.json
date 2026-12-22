@@ -1,5 +1,51 @@
 [
   {
+    "id": "decor-on-tables-layers",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "วางของเล็กบนโต๊ะได้ และเลือกไว้หน้า/ไว้หลังได้",
+      "ของตั้งโต๊ะ เช่น แจกันหรือโคมไฟ วางบนโต๊ะได้แล้ว และมีปุ่ม “ไว้หน้า” “ไว้หลัง” ตอนวางหรือเลือกของ เพื่อเลือกว่าของชิ้นไหนทับชิ้นไหน"
+    ],
+    "en": [
+      "Put small things on tables, and set front or back",
+      "Table-top pieces such as vases and lamps can stand on a table, and new “ไว้หน้า” and “ไว้หลัง” buttons set which piece is drawn over which when you place or select it."
+    ]
+  },
+  {
+    "id": "fix-walk-under-tables",
+    "day": null,
+    "kind": "fixed",
+    "th": ["โต๊ะกันทางเดินทั้งตัวแล้ว", "ตัวละครเดินทะลุหรือลอดใต้โต๊ะและโต๊ะทำงานไม่ได้อีก ต้องเดินอ้อมเหมือนเฟอร์นิเจอร์ชิ้นอื่น"],
+    "en": [
+      "Tables now block the whole table top",
+      "You can no longer walk through or under a table or desk: go around it like any other furniture."
+    ]
+  },
+  {
+    "id": "fix-night-rooms-light",
+    "day": null,
+    "kind": "fixed",
+    "th": ["กลางคืนทุกห้องสว่างเท่ากับใต้ถุน", "ห้องที่สร้างเองและทางเดินไม่มืดกว่าชั้นใต้ถุนตอนกลางคืนอีกแล้ว มีแค่ลานนอกบ้านที่ยังมืด"],
+    "en": [
+      "Every room is as bright as the space under the house at night",
+      "Rooms you build and their corridors are no longer darker than the space under the house after dark. Only the yard outside stays dark."
+    ]
+  },
+  {
+    "id": "fix-name-plates",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ป้ายห้องและป้ายโต๊ะตามชื่อใหม่แล้ว",
+      "เมื่อเปลี่ยนชื่อ ป้าย “ห้องของ…” และป้ายชื่อที่โต๊ะประจำจะเปลี่ยนตามทันที ไม่ต้องรีเฟรช ส่วนห้องที่เจ้าของตั้งชื่อป้ายเองยังใช้ชื่อเดิม"
+    ],
+    "en": [
+      "Room and desk plates follow your new name",
+      "When you change your name, the “Room of …” plate and your desk name plate update right away without a refresh. A room whose owner wrote their own plate keeps it."
+    ]
+  },
+  {
     "id": "pip-mic-white",
     "day": null,
     "kind": "fixed",

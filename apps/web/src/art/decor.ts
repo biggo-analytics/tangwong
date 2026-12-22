@@ -1,7 +1,7 @@
 // Furniture and decoration from the LimeZu atlas (built by scripts/decor.mjs). Items are found by Thai or
 // English name, drawn at whole-pixel scales, and say how they sit in a room (see DecorKind).
 import type { ChessPair } from '@tangwong/games';
-import { deskTopWidth, STRETCH_MAX, STRETCH_MIN } from '@tangwong/protocol';
+import { deskTopWidth, STRETCH_MAX, STRETCH_MIN, tableBody } from '@tangwong/protocol';
 import { BOARD_SETS, SET, SET_FEET, type SetGame, setCanvas } from './board-set';
 import catalog from './furniture';
 import type { GameSetDef } from './game-set';
@@ -113,6 +113,16 @@ export interface DecorItem {
 }
 /** Things that stand on a table are sorted this many px lower than their own base so they draw over it. */
 export const TOP_BIAS = 16;
+/** How far a piece set "in front" or "behind" moves in the draw order (px of base line): over or under what stands near it. */
+export const LAYER_BIAS = 40;
+/** The draw order key of a piece: its base line, moved by what stands on a desk top and by its layer. */
+export function drawOrder(
+  d: Pick<DecorItem, 'top'>,
+  p: { y: number; desk?: number; layer?: 'front' | 'back' },
+): number {
+  const o = d.top ? p.y + TOP_BIAS + (p.desk !== undefined ? 12 : 0) : p.y;
+  return p.layer === 'front' ? o + LAYER_BIAS : p.layer === 'back' ? o - LAYER_BIAS : o;
+}
 export type GrowKind = 'round' | 'pine';
 /** One picture in the atlas (art pixels). */
 export interface DecorPic {
@@ -869,7 +879,8 @@ export function decorSolid(
   if (d.grow) return [x + (p.w >> 1) - 6, base - 4, 12, 4];
   // a tall thin thing (pole, Christmas tree): only its foot in the middle
   if (d.foot && d.foot < p.w) return [x + ((p.w - d.foot) >> 1), base - 4, d.foot, Math.min(4, p.h)];
-  const foot = Math.min(6, p.h);
+  // a desk or table blocks over its whole top, not only the 6 px at its foot (the same rule as the house's itemSolids)
+  const foot = Math.min(tableBody(d.id, p.h) ?? 6, p.h);
   return [x, base - foot, p.w, foot];
 }
 

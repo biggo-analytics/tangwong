@@ -39,6 +39,8 @@ export type DecorRow = {
   h: number | null;
   desk: number | null;
   tbl: string | null;
+  /** 0 by base line, 1 in front of its neighbours, -1 behind them. */
+  layer: number;
   by: string;
   at: number;
 };
@@ -423,6 +425,14 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
   },
   // a chat message that is a live card of a vote (social votes live in kv, this only says which message shows which)
   'CREATE TABLE IF NOT EXISTS vote_cards(chat INTEGER PRIMARY KEY, vote INTEGER NOT NULL);',
+  // which side of its neighbours a piece is drawn on: 0 by its base line, 1 in front of them, -1 behind them
+  (sql) => {
+    const has = sql
+      .exec<{ name: string }>("SELECT name FROM pragma_table_info('decor')")
+      .toArray()
+      .some((c) => c.name === 'layer');
+    if (!has) sql.exec('ALTER TABLE decor ADD COLUMN layer INTEGER NOT NULL DEFAULT 0;');
+  },
 ];
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);

@@ -2,6 +2,7 @@
 // (apps/web/src/art/decor.ts). Kept in sync by apps/web/test/item-sizes.test.ts: it fails when a catalog item is added or
 // changed and this table is not. To refresh it: run that test, it names the differences; the lines below are the catalog's own
 // numbers (id, picture size, kind, and only where the catalog has them: the other views' sizes, `stretch`, `feet`, `foot`, `grow`).
+import { tableSize } from './desk';
 import type { Box } from './under-house';
 
 /** A catalog item's footprint numbers. k: 's' stands on the floor, 'f' is flat on it (a rug), 'w' is hung on a wall. */
@@ -1720,6 +1721,16 @@ export function itemPicture(item: string, x: number, y: number, turn = 0, w?: nu
   return { x0: x, y0: y - s.h, x1: x + s.w, y1: y };
 }
 
+/** The rows at the top of a table's picture that stay walkable (the far edge of the top), so a back wall can be walked along. */
+export const TABLE_BACK_ROWS = 6;
+/**
+ * How deep a desk or table blocks walking, from its base line up: its whole top, not just the 6 px at the foot (people
+ * walked "under" the table through its top). Null for anything that is not a desk or table, and for ones that list their own feet.
+ */
+export function tableBody(item: string, pictureH: number): number | null {
+  return tableSize(item) ? Math.max(6, pictureH - TABLE_BACK_ROWS) : null;
+}
+
 /** The parts of a piece that block walking, as boxes (the same rule as the client's decorSolids). */
 export function itemSolids(item: string, x: number, y: number, turn = 0, w?: number, h?: number): Box[] {
   const d = ITEM_SIZES[item] ?? UNKNOWN;
@@ -1729,6 +1740,6 @@ export function itemSolids(item: string, x: number, y: number, turn = 0, w?: num
   const p = itemSize(item, turn, w, h);
   if (d.grow) return [box(x + (p.w >> 1) - 6, y - 4, 12, 4)];
   if (d.foot && d.foot < p.w) return [box(x + ((p.w - d.foot) >> 1), y - 4, d.foot, Math.min(4, p.h))];
-  const foot = Math.min(6, p.h);
+  const foot = Math.min(tableBody(item, p.h) ?? 6, p.h);
   return [box(x, y - foot, p.w, foot)];
 }

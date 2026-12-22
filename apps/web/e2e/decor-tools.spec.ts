@@ -87,20 +87,26 @@ test('piece toolbar: order, copy, delete at once with an undo bar, the Del key',
   await expect(a.locator('.decor-keys')).toContainText('Del ลบที่เลือก');
   await panTo(a, cv, X0 + 40, BASE - 10);
 
-  // a chair turns: หมุน / กลับด้าน / ทำสำเนา / ลบ in that order, ลบ is red
+  // a chair turns: หมุน / กลับด้าน / ไว้หน้า / ไว้หลัง / ย้าย / ทำสำเนา / ลบ in that order, ลบ is red
   const chair = await mp(cv, X0 + 8, BASE - 10);
   await a.mouse.click(chair.x, chair.y);
   const bar = a.locator('.decor-bar');
   await expect(bar).toBeVisible();
-  await expect(bar.getByRole('button')).toHaveText(['หมุน', 'กลับด้าน', 'ย้าย', 'ทำสำเนา', 'ลบ']);
+  await expect(bar.getByRole('button')).toHaveText(['หมุน', 'กลับด้าน', 'ไว้หน้า', 'ไว้หลัง', 'ย้าย', 'ทำสำเนา', 'ลบ']);
   await expect(bar.getByRole('button', { name: 'ลบ', exact: true })).toHaveClass(/danger/);
+  // front / back: pressing one lights it, pressing it again goes back to the base-line order
+  const front = bar.getByRole('button', { name: 'ไว้หน้า' });
+  await front.click();
+  await expect(front).toHaveAttribute('aria-pressed', 'true');
+  await front.click();
+  await expect(front).toHaveAttribute('aria-pressed', 'false');
   await a.mouse.move(chair.x + 140, chair.y + 90);
   await a.waitForTimeout(300);
 
   // a plant does not turn: no หมุน
   const plant = await mp(cv, X0 + 70 + 7, BASE - 9);
   await a.mouse.click(plant.x, plant.y);
-  await expect(bar.getByRole('button')).toHaveText(['กลับด้าน', 'ย้าย', 'ทำสำเนา', 'ลบ']);
+  await expect(bar.getByRole('button')).toHaveText(['กลับด้าน', 'ไว้หน้า', 'ไว้หลัง', 'ย้าย', 'ทำสำเนา', 'ลบ']);
 
   // copy: the first free valid spot, and the copy is selected
   await a.mouse.click(chair.x, chair.y);

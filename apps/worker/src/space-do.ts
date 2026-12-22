@@ -508,6 +508,8 @@ type PushSubRow = {
   at: number;
 };
 /** Only non-default fields go on the wire, so old clients and small messages stay as they were. */
+/** The stored number of a layer: 1 in front, -1 behind, 0 by the base line. */
+const layerNum = (l: 'front' | 'back' | 'auto'): number => (l === 'front' ? 1 : l === 'back' ? -1 : 0);
 const toDecor = (r: DecorRow): Decor => ({
   id: r.id,
   item: r.item,
@@ -520,6 +522,7 @@ const toDecor = (r: DecorRow): Decor => ({
   ...(r.h ? { h: r.h } : {}),
   ...(r.desk ? { desk: r.desk } : {}),
   ...(r.tbl ? { table: r.tbl } : {}),
+  ...(r.layer ? { layer: r.layer > 0 ? ('front' as const) : ('back' as const) } : {}),
   by: r.by,
   at: r.at,
 });
@@ -981,6 +984,7 @@ export class SpaceDO extends DurableObject<Env> {
     const look = JSON.stringify(profile.look);
     if (profile.name !== r.row.name || look !== r.row.look)
       this.sql.exec('UPDATE members SET name = ?, look = ? WHERE uid = ?', profile.name, look, profile.uid);
+    if (profile.name !== r.row.name) this.nameChanged(profile.uid);
     const house: HouseView = { ...r.house, role: r.row.role, members: await this.members(), map: this.mapVer() };
     return { ok: true as const, house };
   }
@@ -2764,7 +2768,7 @@ export class SpaceDO extends DurableObject<Env> {
   private decor(): Decor[] {
     return this.sql
       .exec<DecorRow>(
-        'SELECT id, item, x, y, turn, flip, on_, w, h, desk, tbl, by, at FROM decor WHERE gone_with IS NULL ORDER BY id',
+        'SELECT id, item, x, y, turn, flip, on_, w, h, desk, tbl, layer, by, at FROM decor WHERE gone_with IS NULL ORDER BY id',
       )
       .toArray()
       .map(toDecor);
@@ -3066,6 +3070,18 @@ export class SpaceDO extends DurableObject<Env> {
       }
     }
     return [...list.values()].sort((a, b) => a.chair - b.chair);
+  }
+
+  /**
+   * A member's name changed: the door plates ("ห้องของ…") and desk plates read it from the member row when the layout and
+   * desks are sent, so send them again to the people already here. A room with a plate its owner wrote keeps that text.
+   */
+  private nameChanged(uid: string) {
+    const room = this.sql
+      .exec<{ id: number }>('SELECT id FROM rooms WHERE owner = ? AND deleted_at IS NULL ORDER BY id LIMIT 1', uid)
+      .toArray()[0];
+    if (room) this.ownersChanged(undefined, room.id);
+    else this.broadcastDesks();
   }
 
   private broadcastDesks() {
@@ -5965,6 +5981,11 @@ export class SpaceDO extends DurableObject<Env> {
     this.sql.exec('DELETE FROM push_batch WHERE uid = ?', uid);
     this.ctx.waitUntil(this.touch(Date.now(), house));
     const name = safeDecode(req.headers.get('x-tw-name')) || row.name;
+    // a person who renamed themselves: the plates read the stored name, so store it now and tell the others
+    if (name !== row.name) {
+      this.sql.exec('UPDATE members SET name = ? WHERE uid = ?', name, uid);
+      this.nameChanged(uid);
+    }
     const look = parseLook(req.headers.get('x-tw-look') ?? row.look);
     const others = connected.map(({ p }) => info(p));
     const sid = this.nextSid(others);
@@ -7716,7 +7737,7 @@ export class SpaceDO extends DurableObject<Env> {
         }
         const row = this.sql
           .exec<DecorRow>(
-            'INSERT INTO decor(item, x, y, turn, flip, w, h, tbl, by, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *',
+            'INSERT INTO decor(item, x, y, turn, flip, w, h, tbl, layer, by, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *',
             m.item,
             m.x,
             m.y,
@@ -7725,6 +7746,7 @@ export class SpaceDO extends DurableObject<Env> {
             m.w ?? null,
             m.h ?? null,
             tbl,
+            layerNum(m.layer ?? 'auto'),
             me.uid,
             now,
           )
@@ -7773,7 +7795,13 @@ export class SpaceDO extends DurableObject<Env> {
         if (!before) return this.send(ws, { v: 1, t: 'error', code: 'no_decor' });
         // the server does not know the catalog, so lighting is open to every member (a lamp is a shared switch);
         // turning and mirroring change the room and stay with decorators (on a desk owner's desk: with the owner)
-        if (m.turn !== undefined || m.flip !== undefined || m.w !== undefined || m.h !== undefined) {
+        if (
+          m.turn !== undefined ||
+          m.flip !== undefined ||
+          m.layer !== undefined ||
+          m.w !== undefined ||
+          m.h !== undefined
+        ) {
           const dk = this.deskOfPiece(m.id, this.deskRows());
           if (dk?.owner) {
             if (dk.owner !== me.uid) return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
@@ -7783,12 +7811,13 @@ export class SpaceDO extends DurableObject<Env> {
           }
         }
         this.sql.exec(
-          'UPDATE decor SET turn = ?, flip = ?, on_ = ?, w = ?, h = ? WHERE id = ?',
+          'UPDATE decor SET turn = ?, flip = ?, on_ = ?, w = ?, h = ?, layer = ? WHERE id = ?',
           m.turn ?? before.turn ?? 0,
           (m.flip ?? before.flip) ? 1 : 0,
           (m.on ?? before.on) ? 1 : 0,
           m.w ?? before.w ?? null,
           m.h ?? before.h ?? null,
+          layerNum(m.layer ?? before.layer ?? 'auto'),
           m.id,
         );
         return this.broadcast({ v: 1, t: 'decor', decor: this.decorById(m.id) ?? before });
@@ -7849,7 +7878,7 @@ export class SpaceDO extends DurableObject<Env> {
         if (last === null) return this.send(ws, { v: 1, t: 'error', code: 'nothing_to_undo' });
         const rows = this.sql
           .exec<DecorRow>(
-            'SELECT id, item, x, y, turn, flip, on_, w, h, desk, tbl, by, at FROM decor WHERE gone_with = 0 AND gone_by = ? AND gone_batch = ? ORDER BY desk IS NOT NULL, id',
+            'SELECT id, item, x, y, turn, flip, on_, w, h, desk, tbl, layer, by, at FROM decor WHERE gone_with = 0 AND gone_by = ? AND gone_batch = ? ORDER BY desk IS NOT NULL, id',
             me.uid,
             last,
           )
