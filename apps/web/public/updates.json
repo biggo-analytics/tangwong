@@ -1,5 +1,18 @@
 [
   {
+    "id": "game-table-gallery",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เลือกวงเกมจากภาพปกได้เลย",
+      "เปิด “วงเกม” เพื่อดูภาพ คำโปรย และจำนวนที่นั่งของแต่ละวง กรองวงที่มีคนเล่นหรือวงว่าง แล้วกดเข้าวงได้ทั้งบนมือถือและจอใหญ่"
+    ],
+    "en": [
+      "Find a game by its cover",
+      "Open the games menu to browse illustrated cards with player counts. Filter by occupied or empty tables and join from your phone or desktop."
+    ]
+  },
+  {
     "id": "poke-call-only",
     "day": null,
     "kind": "improved",

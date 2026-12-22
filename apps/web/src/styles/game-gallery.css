@@ -1,0 +1,271 @@
+/* Keep navigation in reach while the tables scroll, even with a long list on a phone. */
+.modal:has(> .game-gallery) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  width: min(1190px, 100%);
+  height: min(1120px, 100%);
+}
+.modal:has(> .game-gallery) .m-head {
+  margin-bottom: 0;
+}
+.game-gallery {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.gallery-tools,
+.gallery-title,
+.gallery-actions,
+.gallery-spot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+.gallery-tools {
+  flex: none;
+  padding: 12px var(--inset);
+}
+.gallery-filters {
+  display: flex;
+  gap: 3px;
+  margin: 0;
+  padding: 3px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: var(--card-2);
+  border-radius: 13px;
+}
+.gallery-filters button {
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-2);
+  border-radius: 10px;
+  padding: 6px 16px;
+  min-height: 36px;
+}
+.gallery-filters button:hover {
+  color: var(--ink);
+  background: var(--line);
+}
+.gallery-filters button[aria-pressed="true"] {
+  background: var(--card);
+  color: var(--accent);
+  box-shadow: 0 1px 4px #17173e29;
+}
+.game-gallery .btn.sm {
+  min-height: 38px;
+  padding: 6px 14px;
+  font-size: 14px;
+  border-radius: 10px;
+}
+.gallery-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-2) transparent;
+  padding: 3px var(--inset) var(--inset);
+  scroll-padding-block: 10px;
+}
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 238px), 1fr));
+  gap: 18px 16px;
+}
+.gallery-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--card);
+  border: 2px solid var(--edge);
+  box-shadow: 0 3px var(--edge);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.gallery-card:focus-within,
+.gallery-card:hover {
+  border-color: var(--accent);
+  box-shadow: 0 3px var(--accent);
+}
+.gallery-cover {
+  position: relative;
+  aspect-ratio: 106 / 40;
+  border-bottom: 2px solid var(--edge);
+}
+.gallery-cover svg {
+  position: absolute;
+  inset: 0;
+}
+.gallery-live {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: #24233f;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 8px;
+  padding: 3px 8px;
+}
+.gallery-live::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #65ee97;
+}
+.gallery-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px 14px;
+}
+.gallery-title h3 {
+  overflow-wrap: anywhere;
+  font: 600 20px / 1.35 var(--f-display);
+}
+.gallery-title span {
+  flex: none;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+.gallery-tagline {
+  font-size: 14px;
+  text-wrap: pretty;
+}
+.gallery-detail,
+.gallery-place {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.gallery-place,
+.gallery-actions .seats {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+.gallery-place span:not(.ico) {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.gallery-place .ico {
+  width: 14px;
+  height: 14px;
+}
+.gallery-actions {
+  margin-top: auto;
+  padding-top: 9px;
+  flex-wrap: wrap;
+}
+.gallery-actions .seats {
+  font-weight: 600;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.gallery-actions .ico,
+.gallery-tools .ico {
+  width: 17px;
+  height: 17px;
+}
+/* Stretch the join target to the cover, keeping the creation button explicit. */
+.gallery-actions .btn.primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+/* A filter or transform on the button would shrink its pseudo-element on hover or press. */
+.gallery-actions .btn.primary {
+  filter: none;
+  transform: none;
+}
+.gallery-actions .btn.primary:hover {
+  background: color-mix(in srgb, var(--accent) 90%, var(--ink));
+}
+.gallery-rules {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.gallery-actions .gallery-open {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  box-shadow: 0 2px var(--line);
+}
+.gallery-actions .gallery-open:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.gallery-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+  padding: 28px;
+  color: var(--ink-2);
+}
+.gallery-empty .ico {
+  width: 40px;
+  height: 40px;
+}
+.gallery-spot {
+  justify-content: center;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+}
+@media (max-width: 540px) {
+  .gallery-tools {
+    flex-wrap: wrap;
+    padding-block: 9px;
+  }
+  .gallery-filters {
+    flex: 1;
+  }
+  .gallery-filters button {
+    flex: 1;
+    font-size: 13px;
+    padding-inline: 6px;
+  }
+  .gallery-tools .btn.sm {
+    padding-inline: 9px;
+    font-size: 13px;
+  }
+  .gallery-actions .btn.sm {
+    min-height: 42px;
+  }
+}
+@media (max-width: 370px) {
+  .gallery-tools .btn.sm .ico {
+    display: none;
+  }
+  .gallery-tools .btn.sm,
+  .gallery-filters button {
+    padding-inline: 4px;
+  }
+}
+@media (max-height: 520px) {
+  .modal:has(> .game-gallery) .m-head {
+    min-height: 52px;
+    padding-block: 4px;
+  }
+  .modal:has(> .game-gallery) .m-head p {
+    display: none;
+  }
+  .gallery-tools {
+    padding-block: 5px;
+  }
+}

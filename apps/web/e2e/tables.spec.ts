@@ -32,10 +32,12 @@ test('the owner opens a second table with its own stakes, changes it while a fri
   await a.keyboard.press('Escape');
 
   // the friend sees the new table at once, and picks it at the mat
-  await gamesTab(b);
-  const card = b.locator('article.wong', { hasText: 'วงเซียน' });
+  const gallery = await gamesTab(b);
+  const card = gallery.locator('article.wong', { hasText: 'วงเซียน' });
   await expect(card).toContainText('ลง 5–100 · นั่ง 500 ชิป');
   await expect(card).toContainText('0/7');
+  await b.keyboard.press('Escape');
+  await expect(gallery).toBeHidden();
   await b.getByRole('button', { name: 'ตั้งวง', exact: true }).click();
   await b
     .getByRole('dialog', { name: 'เกม' })
@@ -72,7 +74,7 @@ test('the owner opens a second table with its own stakes, changes it while a fri
   await expect(table).toHaveCount(0);
   await expect(b.locator('.chip-pill')).toContainText('1,000');
   await gamesTab(b);
-  await expect(b.locator('article.wong', { hasText: 'วงเซียน' })).toHaveCount(0);
+  await expect(card).toHaveCount(0);
   expect(errors.filter((e) => !/404|Failed to load resource/.test(e))).toEqual([]);
 });
 

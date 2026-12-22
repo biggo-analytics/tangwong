@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { closePeople, onboard, openRoomMenu, person, pickRoomItem, twoInHouse } from './helpers';
+import { closePeople, gamesTab, onboard, openRoomMenu, person, pickRoomItem, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -105,6 +105,10 @@ test('a meeting room placed from the ready-made room works like the built-in one
   // the room's whiteboard: A draws, B sees it
   await hudA.getByRole('button', { name: 'ไวท์บอร์ด' }).click();
   const boardA = a.getByRole('region', { name: 'ไวท์บอร์ดห้องประชุม' });
+  const gallery = await gamesTab(a);
+  await a.keyboard.press('Escape');
+  await expect(gallery).toBeHidden();
+  await expect(boardA).toBeVisible();
   const box = (await boardA.locator('canvas').boundingBox())!;
   await a.mouse.move(box.x + 40, box.y + 40);
   await a.mouse.down();

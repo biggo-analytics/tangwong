@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { closePeople, gamesTab, roomsTab, twoInHouse } from './helpers';
+import { closePeople, gamesTab, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
-test('the side panel has two tabs in the rail: rooms first, game tables with their room and a count, remembered per device', async ({
+test('the games dialog shows live table details without replacing rooms or reopening on reload', async ({
   browser,
 }) => {
   const errors: string[] = [];
@@ -12,45 +12,55 @@ test('the side panel has two tabs in the rail: rooms first, game tables with the
   const roomsBtn = rail.getByRole('button', { name: 'ห้อง', exact: true });
   const gamesBtn = rail.getByRole('button', { name: /^วงเกม/ });
 
-  // the first visit opens the rooms tab: rooms and people, no game tables
   await expect(roomsBtn).toHaveAttribute('aria-pressed', 'true');
-  await expect(gamesBtn).toHaveAttribute('aria-pressed', 'false');
+  await expect(gamesBtn).toHaveAttribute('aria-haspopup', 'dialog');
+  await expect(gamesBtn).toHaveAttribute('aria-expanded', 'false');
+  await expect(a.locator('.side-scroll').getByRole('heading', { name: 'ห้อง', exact: true })).toBeVisible();
   await expect(a.locator('.side-scroll article.wong')).toHaveCount(0);
   await expect(a.getByRole('button', { name: 'เข้าวง', exact: true })).toHaveCount(0);
 
-  // the games tab lists the house's tables, each with the room it is in, and the way to open a new one
-  await gamesBtn.click();
-  await expect(gamesBtn).toHaveAttribute('aria-pressed', 'true');
-  const pok = a.locator('.side-scroll article.wong', { hasText: 'ป๊อกเด้ง' });
+  const gallery = await gamesTab(a);
+  await expect(gamesBtn).toHaveAttribute('aria-expanded', 'true');
+  const pok = gallery.locator('[data-room="pok"] article.wong, article.wong[data-room="pok"]');
   await expect(pok).toContainText('วงป๊อกเด้ง');
-  await expect(pok).toContainText(' · ');
-  await expect(a.locator('.side-scroll').getByRole('button', { name: 'ตั้งวงใหม่' })).toBeVisible();
+  await expect(pok.locator('.seats')).toContainText('0/6');
+  const create = gallery.getByRole('button', { name: 'ตั้งวงใหม่' });
+  await expect(create).toBeVisible();
   // nobody sits yet: no count on the button
   await expect(gamesBtn).toHaveAccessibleName('วงเกม');
 
   // a friend sits at the table: the count shows 1 and the table lists who sits
-  await gamesTab(b);
-  await b.locator('article.wong', { hasText: 'ป๊อกเด้ง' }).getByRole('button', { name: 'เข้าวง' }).click();
+  const other = await gamesTab(b);
+  await expect(other.getByRole('button', { name: 'ตั้งวงใหม่' })).toHaveCount(0);
+  const spy = other.locator('article[data-game="spy"]');
+  await expect(spy.getByRole('button', { name: /เปิดวง/ })).toHaveCount(0);
+  await spy.getByRole('button', { name: 'วิธีเล่น' }).click();
+  await expect(spy.locator('.gallery-rules')).toContainText('สายลับ');
+  await other.locator('article[data-game="pokdeng"]').click({ position: { x: 42, y: 36 } });
+  await expect(other).toBeHidden();
   await b.getByRole('button', { name: /นั่งลงเล่น/ }).click();
   await expect(gamesBtn).toHaveAccessibleName('วงเกม 1 วงมีคนเล่น');
   await expect(gamesBtn.locator('.nbadge')).toHaveText('1');
   await expect(pok).toContainText('แพรว');
+  await expect(pok.locator('.seats')).toContainText('1/6');
+  await gallery.getByRole('button', { name: 'มีคนเล่น', exact: true }).click();
+  await expect(gallery.locator('.gallery-card')).toHaveCount(1);
+  await expect(pok.locator('.gallery-live')).toBeVisible();
 
   // the new-table button opens the same window as the dock's ตั้งวง
-  await a.locator('.side-scroll').getByRole('button', { name: 'ตั้งวงใหม่' }).click();
-  await expect(a.getByRole('dialog', { name: 'เกม' })).toBeVisible();
+  await create.click();
+  await expect(gallery).toBeHidden();
+  await expect(a.getByRole('dialog', { name: 'เกม', exact: true })).toBeVisible();
   await a.keyboard.press('Escape');
 
-  // the choice is kept: a reload opens the games tab again; back to rooms is kept too
+  // A saved preference from the former tab layout cannot reopen a dialog on reload.
+  await gamesTab(a);
+  await a.evaluate(() => localStorage.setItem('tw-sidetab', JSON.stringify('วงเกม')));
   await a.reload();
   await expect(a.getByText('เชื่อมต่อแล้ว')).toBeVisible();
-  await expect(gamesBtn).toHaveAttribute('aria-pressed', 'true');
-  await expect(a.locator('.side-scroll article.wong', { hasText: 'ป๊อกเด้ง' })).toBeVisible();
-  await roomsBtn.click();
-  await a.reload();
-  await expect(a.getByText('เชื่อมต่อแล้ว')).toBeVisible();
+  await expect(gallery).toBeHidden();
+  await expect(gamesBtn).toHaveAttribute('aria-expanded', 'false');
   await expect(roomsBtn).toHaveAttribute('aria-pressed', 'true');
-  await roomsTab(a);
   await expect(a.locator('.side-scroll article.wong')).toHaveCount(0);
   expect(errors).toEqual([]);
 });

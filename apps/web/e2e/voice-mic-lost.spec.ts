@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { closePeople, twoInHouse } from './helpers';
+import { closePeople, gamesTab, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -52,6 +52,47 @@ async function micOn(p: Page) {
     await expect(btn).toHaveAttribute('aria-pressed', 'true', { timeout: 5_000 });
   }).toPass({ timeout: 30_000 });
 }
+
+test('browsing the game gallery keeps two-way voice on the same microphone tracks', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านเลือกเกม', RECORD_MICS);
+  await Promise.all([micOn(a), micOn(b)]);
+  const bothHear = () => Promise.all([hearsMore(a), hearsMore(b)]);
+  await bothHear();
+  const captures = () => Promise.all([mics(a), mics(b)]);
+  const before = await captures();
+  const gallery = await gamesTab(a);
+  await gallery.getByRole('button', { name: 'วงว่าง', exact: true }).click();
+  await bothHear();
+  await a.keyboard.press('Escape');
+  await expect(gallery).toBeHidden();
+  await bothHear();
+  expect(await captures()).toEqual(before);
+  expect(errors.filter((e) => !/404|Failed to load resource/.test(e))).toEqual([]);
+});
+
+test('activating games with Space never keys the microphone, including after closing the dialog', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const { a } = await twoInHouse(browser, errors, 'บ้านกดพูด', `${RECORD_MICS}localStorage.setItem('tw-ptt', 'true');`);
+  await micOn(a);
+  const enabled = () => a.evaluate(() => (window as unknown as W).__mics.at(-1)?.enabled);
+  await expect.poll(enabled).toBe(false);
+  const launcher = a.getByRole('button', { name: 'วงเกม', exact: true });
+  const gallery = a.getByRole('dialog', { name: 'วงเกม', exact: true });
+  await launcher.focus();
+  for (let i = 0; i < 2; i++) {
+    await a.keyboard.down('Space');
+    expect(await enabled()).toBe(false);
+    await a.keyboard.up('Space');
+    await expect(gallery).toBeVisible();
+    await a.keyboard.press('Escape');
+    await expect(launcher).toBeFocused();
+  }
+  expect(errors).toEqual([]);
+});
 
 /** What another app does when it takes the device: the capture ends and the page is told. */
 const takeMicAway = (p: Page) =>

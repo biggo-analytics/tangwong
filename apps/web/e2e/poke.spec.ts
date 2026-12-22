@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { closePeople, me, onboard, person, roomsTab, twoInHouse } from './helpers';
+import { closePeople, gamesTab, me, onboard, person, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -39,10 +39,13 @@ test('focus mode: accepting a one-to-one talk lets A hear only B, and hanging up
   await a.getByRole('button', { name: /โฟกัส/ }).first().click();
   await expect(hearA).toHaveAttribute('data-hearing', '');
 
-  // B asks A to talk, A accepts: A hears B only
+  // B's request is visible while A is browsing the games. Only accepting lets A hear B.
+  const gallery = await gamesTab(a);
   await b.locator('.person-btn', { hasText: 'ต้น' }).click();
   await b.getByRole('button', { name: 'คุยกับคนนี้' }).click();
   await expect(a.getByText('แพรว ชวนคุยส่วนตัว').first()).toBeVisible();
+  await expect(gallery).toBeHidden();
+  await expect(hearA).toHaveAttribute('data-hearing', '');
   await a.getByRole('button', { name: 'รับ', exact: true }).click();
   await expect(hearA).toHaveAttribute('data-hearing', /^\d+$/);
   const hearing = await hearA.getAttribute('data-hearing');
@@ -118,9 +121,11 @@ test('poke: B hears the chime and sees the card even in focus mode, taps เด�
 test('poke: "รับทราบ" tells the poker, and the notice is kept', async ({ browser }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านเรียกรอ');
+  const gallery = await gamesTab(b);
   await a.locator('.person-btn', { hasText: 'แพรว' }).click();
   await a.getByRole('button', { name: 'เรียก', exact: true }).click();
   await expect(b.locator('.pokebar')).toContainText('ต้น เรียกคุณ');
+  await expect(gallery).toBeHidden();
   await b.locator('.pokebar').getByRole('button', { name: 'รับทราบ' }).click();
   await expect(b.locator('.pokebar')).toHaveCount(0);
   await expect(a.getByText('แพรว รับทราบแล้ว').first()).toBeVisible();
@@ -134,8 +139,7 @@ test('poke: "เดินไปหา" from another room takes the room shortcut
   const cvB = b.locator('#wc');
   const zoneB = await cvB.getAttribute('data-zone');
   // A goes to another room first (a click on that room's card in the list)
-  await roomsTab(a);
-  const other = a.locator(`[data-room]:not([data-room="${zoneB}"])`).first();
+  const other = a.locator(`.side-scroll [data-room]:not([data-room="${zoneB}"])`).first();
   const target = await other.getAttribute('data-room');
   await other.locator('h3, b, .rname, header').first().click();
   await expect(cvA).toHaveAttribute('data-zone', target!);

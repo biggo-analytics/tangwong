@@ -231,10 +231,12 @@ test('spy sofa set: place, sit by double click, start a round, tag, card, specta
   const dsc = (await viewOf(dcv)).sc;
   await zoomTo(d, false, (sc) => sc < 1.35);
   await zoomTo(d, true, (sc) => sc >= dsc * 0.97);
-  // pick the tab first: a click outside would close the card that opens when D stops at the front
-  await gamesTab(d);
+  // Check the live table before approaching the set so the dialog cannot cover its card.
+  const gallery = await gamesTab(d);
+  await expect(gallery.locator('article.wong', { hasText: 'วงหาสายลับ' })).toBeVisible();
+  await d.keyboard.press('Escape');
+  await expect(gallery).toBeHidden();
   await goNear(d);
-  await expect(d.locator('article.wong', { hasText: 'วงหาสายลับ' })).toBeVisible();
 
   // D stopped at the front: the card says it is running; D watches
   const dcard = d.locator('[data-board-card]');
@@ -286,8 +288,10 @@ test('spy sofa set: delete an idle set and undo; the fifth set gives the friendl
   const cv = a.locator('#wc');
   await buildRoom(a);
   await placeSet(a, 0, 0, 1);
-  await gamesTab(a);
-  await expect(a.locator('.wong', { hasText: 'วงหาสายลับ' })).toHaveCount(0);
+  const gallery = await gamesTab(a);
+  await expect(gallery.locator('article.wong', { hasText: 'วงหาสายลับ' })).toHaveCount(0);
+  await a.keyboard.press('Escape');
+  await expect(gallery).toBeHidden();
 
   // delete (idle) closes its table; undo brings the piece back with a table
   await houseTool(a, 'แต่งบ้าน');

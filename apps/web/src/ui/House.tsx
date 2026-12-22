@@ -32,7 +32,7 @@ import { bindSfx } from '../lib/mixer';
 import { MusicPlayer } from '../lib/music';
 import { pollWhileVisible } from '../lib/poll';
 import { Mesh } from '../lib/rtc';
-import { pressSideTab, readSideFold, saveSideFold } from '../lib/side-fold';
+import { readSideFold, saveSideFold } from '../lib/side-fold';
 import { staleBusy } from '../lib/stale-build';
 import { forgetHouse, me, mode, navigate, rememberHouse, setMode, toast } from '../lib/store';
 import { fmt, storeGet, storeSet } from '../lib/util';
@@ -78,7 +78,7 @@ import {
 import { NextEvent, ScheduleModal } from './Schedule';
 import { SocialNotices } from './SocialNotices';
 import { SpotPicker } from './SpotPicker';
-import { TableCard, TablePicker, TableRulesModal, TablesModal } from './Tables';
+import { TablePicker, TableRulesModal, TablesModal } from './Tables';
 import { Joystick } from './Touch';
 import { chooseDisplay, houseDisplay, ViewPicker } from './ViewPicker';
 import { FxBadge, VoicePop } from './Voice';
@@ -87,6 +87,12 @@ import { VolumeMixer } from './VolumeMixer';
 const Subscription = lazyOf(() => import('./Subscription').then((m) => m.Subscription));
 const FestivalPanel = lazyOf(() => import('./FestivalPanel').then((m) => m.FestivalPanel));
 const Activities = lazyOf(() => import('./Activities').then((m) => m.Activities));
+const GameGallery = lazyScreen(
+  'วงเกม',
+  () => import('./GameGallery').then((m) => m.GameGallery),
+  (p) => p.onClose(),
+  'panel',
+);
 const SimpleView = lazyScreen(
   'มุมมองแบบง่าย',
   () => import('./SimpleView').then((m) => m.SimpleView),
@@ -133,6 +139,8 @@ const loadLabel = (): string => {
 type ModalName =
   | 'subscription'
   | 'games'
+  | 'gallery'
+  | 'drawguess'
   | 'sched'
   | 'league'
   | 'board'
@@ -249,8 +257,6 @@ const roomName = (zone: string) =>
         : ([...A.ZONES, ...A.GAME_AREAS].find((z) => z.id === zone)?.name ??
           (isRoomZone(zone) ? builtRooms.find((r) => roomZone(r.id) === zone)?.name || `ห้อง ${zone.slice(2)}` : null) ??
           A.UNDER.name);
-
-type SideTab = 'ห้อง' | 'วงเกม';
 
 /** The small picture in front of the game name on the tag over a player's head. */
 const GAME_ICON: Record<string, string> = {
@@ -491,12 +497,6 @@ function HouseShell({ view }: { view: HouseView }) {
   }, []);
   /** Side drawer on narrow screens (the rail and side panel are hidden there). */
   const sideOpen = useSignal(false);
-  // which list the side panel shows: the rooms and people, or the game tables; remembered per device
-  const sideTab = useSignal<SideTab>(storeGet<string>('tw-sidetab', 'ห้อง') === 'วงเกม' ? 'วงเกม' : 'ห้อง');
-  const pickSideTab = (t: SideTab) => {
-    sideTab.value = t;
-    storeSet('tw-sidetab', t);
-  };
   // the side panel folded away on wide screens (only the rail stays); remembered per device, open by default
   const sideFold = useSignal(readSideFold());
   const miniMusic = useSignal(false);
@@ -504,12 +504,6 @@ function HouseShell({ view }: { view: HouseView }) {
     sideFold.value = v;
     miniMusic.value = false;
     saveSideFold(v);
-  };
-  /** A press on a side tab icon: the open tab's icon folds the panel, another tab (also while folded) opens it on that tab. */
-  const railTab = (t: SideTab) => {
-    const next = pressSideTab(sideTab.value, t, sideFold.value);
-    if (next.tab !== sideTab.value) pickSideTab(next.tab);
-    if (next.folded !== sideFold.value) setFold(next.folded);
   };
   const worldRef = useRef<World | null>(null);
   /** Sit at a game piece's chair (set below, where the tables are known): the world's double click on a chair calls it. */
@@ -949,6 +943,12 @@ function HouseShell({ view }: { view: HouseView }) {
     }
     if (!w.walkToPeer(sid)) toast(`เดินไปหา ${nameOf(sid)} ไม่ได้ตอนนี้`);
   };
+  // The gallery covers the map's incoming call cards. Reveal the card without accepting the request.
+  const showIncomingCall = () => {
+    if (modal.peek() !== 'gallery') return;
+    sideOpen.value = false;
+    modal.value = null;
+  };
   const answerPoke = (walk: boolean) => {
     const from = poke.value;
     clearTimeout(pokeTimer.current);
@@ -963,6 +963,7 @@ function HouseShell({ view }: { view: HouseView }) {
       A.SFX.ring(POKE_RING_MS);
       document.body.dataset.lastSfx = 'chime';
       document.body.dataset.sfxCount = String(Number(document.body.dataset.sfxCount ?? 0) + 1);
+      showIncomingCall();
       poke.value = from;
       house.notify(`${nameOf(from)} เรียกคุณ`, 'knock');
       clearTimeout(pokeTimer.current);
@@ -1002,6 +1003,7 @@ function HouseShell({ view }: { view: HouseView }) {
           house.send({ t: 'talk', to: from, op: 'no' });
           return;
         }
+        showIncomingCall();
         incoming.value = from;
         A.SFX.knock();
         house.notify(`${nameOf(from)} ชวนคุยส่วนตัว`, 'info');
@@ -1066,6 +1068,7 @@ function HouseShell({ view }: { view: HouseView }) {
   // Joining a group ends a private call. Simple keeps the microphone opt-in for both kinds of call.
   useEffect(() => {
     house.onGroupInvite = (m) => {
+      showIncomingCall();
       grpInvite.value = m;
       A.SFX.knock();
       house.notify(`${nameOf(m.from)} ชวนคุยกลุ่ม`, 'info');
@@ -1292,7 +1295,7 @@ function HouseShell({ view }: { view: HouseView }) {
     ...built,
     ...[...byRoom.keys()].filter((z) => !ROOMS.includes(z) && !built.includes(z)),
   ];
-  // the games tab keeps every game spot of the map (each has its own table list), the room list shows them as one place
+  // the games dialog keeps every game spot of the map (each has its own table list), the room list shows them as one place
   const gameRooms = [...roomsOfMap(), ...built];
 
   // who plays what: the tag over their heads (a person seated at a table, wherever they stand on the map)
@@ -1872,7 +1875,7 @@ function HouseShell({ view }: { view: HouseView }) {
           {list}
         </div>
       ) : null;
-    // the game tables of a room are listed in the วงเกม tab; here the room is only its name and who is in it (ใต้ถุน, ห้องกระซิบ)
+    // the game tables of a room are listed in the วงเกม dialog; here the room is only its name and who is in it (ใต้ถุน, ห้องกระซิบ)
     const { area, act, game, here } = gameAt(zid);
     const n = (people?.length ?? 0) + (roomOf(zone.id) === zid ? 1 : 0);
     return (
@@ -2088,7 +2091,7 @@ function HouseShell({ view }: { view: HouseView }) {
         : prompt?.[1];
   const tablesLive = house.tables.value;
   /**
-   * Tables of games with no place on the map (หาสายลับ): the side panel lists them on their own. The table of a placed set
+   * Tables of games with no place on the map (หาสายลับ): the gallery lists them on their own. The table of a placed set
    * (the spy sofa set) is listed only while a round is running, so the others can join or watch from the list.
    */
   const partyTables = tablesLive.filter((t) => !spotActOf(t.game) && (!setTableIds.has(t.table) || t.live));
@@ -2103,9 +2106,33 @@ function HouseShell({ view }: { view: HouseView }) {
       : [];
     return { area, act, game, here, tables };
   };
-  /** Every table the วงเกม tab lists (the green badge counts those with someone sitting). */
-  const listedTables = [...gameRooms.flatMap((zid) => gameAt(zid).tables), ...partyTables];
-  const playing = listedTables.filter((t) => t.players.length > 0).length;
+  const spots = gameRooms.flatMap((id) => {
+    const { game, here, act, tables } = gameAt(id);
+    if (!game || !act) return [];
+    return [{ id, room: roomName(here.length > 1 ? id : roomOf(id)), tables, act, shared: here.length > 1 }];
+  });
+  const drawers = (house.dg.value?.players ?? []).filter((p) => p.here).map((p) => p.name);
+  const playing =
+    [...spots.flatMap((s) => s.tables), ...partyTables].filter((t) => t.players.length > 0).length +
+    (drawers.length ? 1 : 0);
+  const galleryButton = (cls: string) => (
+    <button
+      type="button"
+      class={`${cls}${modal.value === 'gallery' ? ' on' : ''}`}
+      aria-haspopup="dialog"
+      aria-expanded={modal.value === 'gallery'}
+      aria-label={playing > 0 ? `วงเกม ${playing} วงมีคนเล่น` : 'วงเกม'}
+      onKeyDown={(e) => {
+        // Activate this button without also starting push-to-talk or opening the map chat.
+        if (e.code === 'Space' || e.code === 'Enter') e.stopPropagation();
+      }}
+      onClick={() => (modal.value = 'gallery')}
+    >
+      <Icon name="cards" />
+      <small>วงเกม</small>
+      {playing > 0 && <i class="nbadge ok">{playing}</i>}
+    </button>
+  );
   const offline = members.value.filter((m) => m.uid !== self.uid && !ents.some((e) => e.uid === m.uid));
   const myPid = ensurePerson(self.uid, self.name, self.look);
   const journalMember = house.journal.value && members.value.find((member) => member.uid === self.uid);
@@ -2142,27 +2169,16 @@ function HouseShell({ view }: { view: HouseView }) {
               <span>{view.name.slice(0, 2)}</span>
               <i class="online">{online}</i>
             </button>
-            {/* the first two are tabs of the side panel (what it lists); the others open their own window */}
             <button
               type="button"
-              class={`rail-btn${sideTab.value === 'ห้อง' ? ' on' : ''}`}
-              aria-pressed={sideTab.value === 'ห้อง'}
-              onClick={() => railTab('ห้อง')}
+              class={`rail-btn${sideFold.value ? '' : ' on'}`}
+              aria-pressed={!sideFold.value}
+              onClick={() => setFold(!sideFold.value)}
             >
               <Icon name="house" />
               <small>ห้อง</small>
             </button>
-            <button
-              type="button"
-              class={`rail-btn${sideTab.value === 'วงเกม' ? ' on' : ''}`}
-              aria-pressed={sideTab.value === 'วงเกม'}
-              aria-label={playing > 0 ? `วงเกม ${playing} วงมีคนเล่น` : 'วงเกม'}
-              onClick={() => railTab('วงเกม')}
-            >
-              <Icon name="cards" />
-              <small>วงเกม</small>
-              {playing > 0 && <i class="nbadge ok">{playing}</i>}
-            </button>
+            {galleryButton('rail-btn')}
             {launch('rail-btn')}
             <button type="button" class="rail-btn" onClick={() => (modal.value = 'sched')}>
               <Icon name="calendar" />
@@ -2265,27 +2281,11 @@ function HouseShell({ view }: { view: HouseView }) {
               )}
             </header>
             <nav class="side-nav" aria-label="เมนูบ้าน (มือถือ)">
-              {/* the rail is hidden on a phone: its two tabs live here, and the drawer stays open so the list shows at once */}
-              <button
-                type="button"
-                class={sideTab.value === 'ห้อง' ? 'on' : ''}
-                aria-pressed={sideTab.value === 'ห้อง'}
-                onClick={() => pickSideTab('ห้อง')}
-              >
+              <button type="button" class="on" aria-label="ห้อง" onClick={() => sideRef.current?.scrollTo({ top: 0 })}>
                 <Icon name="house" />
                 <small>ห้อง</small>
               </button>
-              <button
-                type="button"
-                class={sideTab.value === 'วงเกม' ? 'on' : ''}
-                aria-pressed={sideTab.value === 'วงเกม'}
-                aria-label={playing > 0 ? `วงเกม ${playing} วงมีคนเล่น` : 'วงเกม'}
-                onClick={() => pickSideTab('วงเกม')}
-              >
-                <Icon name="cards" />
-                <small>วงเกม</small>
-                {playing > 0 && <i class="nbadge ok">{playing}</i>}
-              </button>
+              {galleryButton('')}
               {(
                 [
                   ['sched', 'calendar', 'นัดวง'],
@@ -2309,135 +2309,71 @@ function HouseShell({ view }: { view: HouseView }) {
               ))}
             </nav>
             <div class="side-scroll" ref={sideRef}>
-              {sideTab.value === 'วงเกม' ? (
+              <NextEvent house={house} onOpen={() => (modal.value = 'sched')} />
+              <div class="side-h">
+                <h2>ห้อง</h2>
+                <ManageMenu
+                  acts={[
+                    canFurnish && {
+                      icon: 'star',
+                      label: 'แต่งบ้าน',
+                      hint: 'วางของ ย้ายของ',
+                      run: () => {
+                        // on phones the side drawer covers the map: close it so there is floor to place on
+                        sideOpen.value = false;
+                        world?.visitLevel(null);
+                        chooseDisplay('map');
+                        setBuildOpen(false);
+                        setDecorOpen(true);
+                      },
+                    },
+                    canBuild && {
+                      icon: 'door',
+                      label: 'สร้างห้อง',
+                      hint: 'ตั้งห้องใหม่ ปรับขนาดห้อง',
+                      run: () => {
+                        sideOpen.value = false;
+                        world?.visitLevel(null);
+                        chooseDisplay('map');
+                        setDecorOpen(false);
+                        setBuildOpen(true);
+                      },
+                    },
+                    house.can('tables') && {
+                      icon: 'cards',
+                      label: 'จัดวง',
+                      hint: 'เพิ่ม ลบ ตั้งกติกาวงเกม',
+                      run: () => (modal.value = 'tables'),
+                    },
+                  ]}
+                />
+              </div>
+              {sections.map((sec) => (
+                <Fragment key={sec.key}>
+                  {sec.title && <h3 class="room-grp">{sec.title}</h3>}
+                  {sec.zones.map(renderRoom)}
+                </Fragment>
+              ))}
+              {offline.length > 0 && (
                 <>
-                  <div class="side-h">
-                    <h2>วงเกม</h2>
-                  </div>
-                  {listedTables.length === 0 && <p class="side-empty">ยังไม่มีวงที่เปิดอยู่</p>}
-                  {gameRooms.map((zid) => {
-                    const { act, game, here, tables } = gameAt(zid);
-                    if (!game) return null;
-                    const room = roomName(zid);
-                    // a spot that offers several games (the OX lawn) keeps its way to the other games and to a new table
-                    const join = (
-                      <span class="room-acts">
-                        <button
-                          type="button"
-                          class="btn xs primary"
-                          onClick={() => (here.length > 1 && act ? openSpot(act) : openGame(game.module.id))}
-                        >
-                          เข้าวง
-                        </button>
-                      </span>
-                    );
-                    if (tables.length)
-                      return (
-                        <div class="room-block" key={zid} data-room={zid}>
-                          {tables.map((t) => (
-                            <TableCard key={t.table} t={t} room={room} onEnter={() => enter(t)} />
-                          ))}
-                          {here.length > 1 && act && join}
+                  <h2>ไม่ได้ออนไลน์</h2>
+                  <ul class="people dim">
+                    {offline.map((m) => (
+                      <li class="person" key={m.uid}>
+                        <Portrait pid={ensurePerson(m.uid, m.name, m.look)} />
+                        <div class="pinfo">
+                          <b>{m.name}</b>
+                          <span>
+                            {house.house.value?.owner === m.uid
+                              ? 'เจ้าของบ้าน'
+                              : house.isCoOwner(m.uid)
+                                ? 'เจ้าของร่วม'
+                                : 'สมาชิก'}
+                          </span>
                         </div>
-                      );
-                    return (
-                      <div class="room-empty" key={zid} data-room={zid}>
-                        <span class="room-go">
-                          <b>{game.module.name}</b>
-                          <small> · {room} · ว่าง</small>
-                        </span>
-                        {join}
-                      </div>
-                    );
-                  })}
-                  {partyTables.length > 0 && (
-                    <div class="room-block" data-room="party">
-                      {partyTables.map((t) => (
-                        <TableCard key={t.table} t={t} onEnter={() => enter(t)} />
-                      ))}
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    class="btn block"
-                    onClick={() => {
-                      sideOpen.value = false;
-                      modal.value = 'games';
-                    }}
-                  >
-                    <Icon name="plus" />
-                    ตั้งวงใหม่
-                  </button>
-                </>
-              ) : (
-                <>
-                  <NextEvent house={house} onOpen={() => (modal.value = 'sched')} />
-                  <div class="side-h">
-                    <h2>ห้อง</h2>
-                    <ManageMenu
-                      acts={[
-                        canFurnish && {
-                          icon: 'star',
-                          label: 'แต่งบ้าน',
-                          hint: 'วางของ ย้ายของ',
-                          run: () => {
-                            // on phones the side drawer covers the map: close it so there is floor to place on
-                            sideOpen.value = false;
-                            world?.visitLevel(null);
-                            chooseDisplay('map');
-                            setBuildOpen(false);
-                            setDecorOpen(true);
-                          },
-                        },
-                        canBuild && {
-                          icon: 'door',
-                          label: 'สร้างห้อง',
-                          hint: 'ตั้งห้องใหม่ ปรับขนาดห้อง',
-                          run: () => {
-                            sideOpen.value = false;
-                            world?.visitLevel(null);
-                            chooseDisplay('map');
-                            setDecorOpen(false);
-                            setBuildOpen(true);
-                          },
-                        },
-                        house.can('tables') && {
-                          icon: 'cards',
-                          label: 'จัดวง',
-                          hint: 'เพิ่ม ลบ ตั้งกติกาวงเกม',
-                          run: () => (modal.value = 'tables'),
-                        },
-                      ]}
-                    />
-                  </div>
-                  {sections.map((sec) => (
-                    <Fragment key={sec.key}>
-                      {sec.title && <h3 class="room-grp">{sec.title}</h3>}
-                      {sec.zones.map(renderRoom)}
-                    </Fragment>
-                  ))}
-                  {offline.length > 0 && (
-                    <>
-                      <h2>ไม่ได้ออนไลน์</h2>
-                      <ul class="people dim">
-                        {offline.map((m) => (
-                          <li class="person" key={m.uid}>
-                            <Portrait pid={ensurePerson(m.uid, m.name, m.look)} />
-                            <div class="pinfo">
-                              <b>{m.name}</b>
-                              <span>
-                                {house.house.value?.owner === m.uid
-                                  ? 'เจ้าของบ้าน'
-                                  : house.isCoOwner(m.uid)
-                                    ? 'เจ้าของร่วม'
-                                    : 'สมาชิก'}
-                              </span>
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    </>
-                  )}
+                      </li>
+                    ))}
+                  </ul>
                 </>
               )}
             </div>
@@ -3410,12 +3346,43 @@ function HouseShell({ view }: { view: HouseView }) {
         table={tablesLive.find((t) => t.table === table.value) ?? null}
         canEdit={house.can('tables')}
       />
+      {modal.value === 'gallery' && (
+        <GameGallery
+          spots={spots}
+          party={partyTables}
+          canCreate={house.can('tables')}
+          drawers={drawers}
+          onClose={() => (modal.value = null)}
+          onNew={() => {
+            sideOpen.value = false;
+            modal.value = 'games';
+          }}
+          onEnter={(t) => {
+            modal.value = null;
+            enter(t);
+          }}
+          onPlay={(id) => {
+            sideOpen.value = false;
+            modal.value = null;
+            openGame(id);
+          }}
+          onSpot={(act) => {
+            sideOpen.value = false;
+            modal.value = null;
+            openSpot(act);
+          }}
+          onBoard={() => {
+            sideOpen.value = false;
+            modal.value = 'drawguess';
+          }}
+        />
+      )}
       <GamesModal
         open={modal.value === 'games'}
         onClose={() => (modal.value = null)}
         tables={tablesLive}
         decor={decorList}
-        drawers={(house.dg.value?.players ?? []).map((p) => p.name)}
+        drawers={drawers}
         onPlay={openGame}
         onBoard={() => (modal.value = 'board')}
       />
@@ -3502,7 +3469,12 @@ function HouseShell({ view }: { view: HouseView }) {
         onChips={refreshChips}
       />
       <TableContext.Provider value={{ house, voice: tableVoice }}>
-        <BoardModal open={modal.value === 'board'} house={house} onClose={() => (modal.value = null)} />
+        <BoardModal
+          open={modal.value === 'board' || modal.value === 'drawguess'}
+          initial={modal.value === 'drawguess' ? 'dg' : 'notes'}
+          house={house}
+          onClose={() => (modal.value = null)}
+        />
       </TableContext.Provider>
       <InviteModal
         open={modal.value === 'invite'}
