@@ -941,10 +941,11 @@ function HouseShell({ view }: { view: HouseView }) {
     if (!w || !e) return toast(`${nameOf(sid)} ไม่ได้อยู่ในบ้านตอนนี้`);
     const room = roomOf(e.zone);
     if (roomOf(w.placeId()) !== room) {
+      // a meeting room seats me at its table in "room" mode, which never turns the microphone on (a call from someone
+      // else must not open my mic the way the saved online mode would); nothing to walk to after that
+      if (w.isMeetZone(room)) return enterMeeting('room', room);
       goRoomRef.current(room);
       if (roomOf(w.placeId()) !== room) return toast('ห้องนี้ล็อกอยู่');
-      // a meeting room seats me at its table: nothing to walk to
-      if (w.isMeetZone(room)) return;
     }
     if (!w.walkToPeer(sid)) toast(`เดินไปหา ${nameOf(sid)} ไม่ได้ตอนนี้`);
   };
