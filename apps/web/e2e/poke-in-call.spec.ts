@@ -33,7 +33,7 @@ test('a poke reaches B on top of the full-screen house call', async ({ browser }
 
   await a.locator('.person-btn', { hasText: 'แพรว' }).click();
   await a.getByRole('button', { name: 'เรียก', exact: true }).click();
-  await expect(b.locator('.pokebar')).toContainText('ต้น อยากคุยด้วย');
+  await expect(b.locator('.pokebar')).toContainText('ต้น เรียกคุณ');
   await expect.poll(() => onTop(b, '.pokebar .lpill')).toBe(true);
   expect(await bigInMiddle(b, '.pokebar .lpill')).toBe(true);
   expect(errors).toEqual([]);

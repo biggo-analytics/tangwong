@@ -124,8 +124,6 @@ const dropsInBackground = () =>
 
 /** How long a poke rings (it stops sooner when the person answers or touches the page). */
 const POKE_RING_MS = 12_000;
-/** How long after my poke their "ask to talk" counts as the answer and is accepted at once. */
-const POKE_ANSWER_MS = 120_000;
 /** A label above the name clears itself after this long. */
 const LABEL_TTL = 8 * 3600_000;
 const loadLabel = (): string => {
@@ -917,7 +915,7 @@ function HouseShell({ view }: { view: HouseView }) {
       startTalk(from);
     }
   };
-  // poke ("เรียก"): a chime that rings even in focus mode, a card with "คุยเลย" / "เดี๋ยวก่อน", and one poke per 30 s per person
+  // poke ("เรียก"): only a call: a chime that rings even in focus mode and a card with "เดินไปหา" / "รับทราบ" (talking has its own buttons), one poke per 30 s per person
   const poke = useSignal(0);
   const pokedTo = useRef(new Map<number, number>());
   const pokeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -933,14 +931,32 @@ function HouseShell({ view }: { view: HouseView }) {
     house.send({ t: 'poke', to: sid });
     toast(`เรียก ${nameOf(sid)} แล้ว เขาจะได้ยินเสียงเรียก`);
   };
-  const answerPoke = (talk: boolean) => {
+  /**
+   * "เดินไปหา": in the same room walk over; from another room (or floor) take the same shortcut as picking that room in the
+   * list (it keeps its rules: a meeting room, a locked room's knock card), then walk up to them.
+   */
+  const walkToCaller = (sid: number) => {
+    const w = worldRef.current;
+    const e = house.ents.get(sid);
+    if (!w || !e) return toast(`${nameOf(sid)} ไม่ได้อยู่ในบ้านตอนนี้`);
+    const room = roomOf(e.zone);
+    if (roomOf(w.placeId()) !== room) {
+      // a meeting room seats me at its table in "room" mode, which never turns the microphone on (a call from someone
+      // else must not open my mic the way the saved online mode would); nothing to walk to after that
+      if (w.isMeetZone(room)) return enterMeeting('room', room);
+      goRoomRef.current(room);
+      if (roomOf(w.placeId()) !== room) return toast('ห้องนี้ล็อกอยู่');
+    }
+    if (!w.walkToPeer(sid)) toast(`เดินไปหา ${nameOf(sid)} ไม่ได้ตอนนี้`);
+  };
+  const answerPoke = (walk: boolean) => {
     const from = poke.value;
     clearTimeout(pokeTimer.current);
     A.SFX.stopRing();
     poke.value = 0;
     if (!from) return;
-    if (talk) askTalk(from);
-    else house.send({ t: 'poke.reply', to: from });
+    if (walk) walkToCaller(from);
+    else house.send({ t: 'poke.reply', to: from, ack: true });
   };
   useEffect(() => {
     house.onPoke = (from) => {
@@ -948,17 +964,18 @@ function HouseShell({ view }: { view: HouseView }) {
       document.body.dataset.lastSfx = 'chime';
       document.body.dataset.sfxCount = String(Number(document.body.dataset.sfxCount ?? 0) + 1);
       poke.value = from;
-      house.notify(`${nameOf(from)} อยากคุยด้วย`, 'knock');
+      house.notify(`${nameOf(from)} เรียกคุณ`, 'knock');
       clearTimeout(pokeTimer.current);
       pokeTimer.current = setTimeout(() => {
         if (poke.value === from) poke.value = 0;
         A.SFX.stopRing();
       }, 30_000);
     };
-    house.onPokeReply = (from) => {
+    house.onPokeReply = (from, ack) => {
       pokedTo.current.delete(from);
-      toast(`${nameOf(from)} ตอบว่า เดี๋ยวก่อน`, 3500);
-      house.notify(`${nameOf(from)} ตอบว่า เดี๋ยวก่อน`, 'info');
+      const text = ack ? `${nameOf(from)} รับทราบแล้ว` : `${nameOf(from)} ตอบว่า เดี๋ยวก่อน`;
+      toast(text, 3500);
+      house.notify(text, 'info');
     };
     house.onPokeError = (code, reason) => {
       if (code === 'poke_wait') toast(`เรียกได้อีกครั้งใน ${Number(reason) || 30} วินาที`);
@@ -983,15 +1000,6 @@ function HouseShell({ view }: { view: HouseView }) {
         if (pair.value === from) return;
         if (house.myGroup()) {
           house.send({ t: 'talk', to: from, op: 'no' });
-          return;
-        }
-        // I poked them a moment ago and now they ask to talk: that is the answer I wanted, so accept right away
-        const pokedAt = pokedTo.current.get(from);
-        pokedTo.current.delete(from);
-        if (pokedAt && Date.now() - pokedAt < POKE_ANSWER_MS && !house.myGroup() && house.ents.has(from)) {
-          house.send({ t: 'talk', to: from, op: 'yes' });
-          if (pair.value && pair.value !== from) endTalk();
-          startTalk(from);
           return;
         }
         incoming.value = from;
@@ -2813,12 +2821,12 @@ function HouseShell({ view }: { view: HouseView }) {
           <div class="livebar talkbar callcard pokebar" data-poke={poke.value}>
             <div class="lpill">
               <i class="gd" />
-              <span>{nameOf(poke.value)} อยากคุยด้วย</span>
+              <span>{nameOf(poke.value)} เรียกคุณ</span>
               <button type="button" class="btn sm primary" onClick={() => answerPoke(true)}>
-                คุยเลย
+                เดินไปหา
               </button>
               <button type="button" class="btn sm" onClick={() => answerPoke(false)}>
-                เดี๋ยวก่อน
+                รับทราบ
               </button>
             </div>
           </div>
@@ -3675,7 +3683,7 @@ function PersonMenu(props: {
       <button
         type="button"
         class="btn sm pp-talk pp-poke"
-        title="ส่งเสียงเรียกให้เขาได้ยินว่าอยากคุยด้วย"
+        title="ส่งเสียงเรียกให้เขารู้ว่าคุณมองหาเขาอยู่"
         onClick={() => {
           props.onPoke(e.sid);
           props.onClose();

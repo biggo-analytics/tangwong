@@ -503,7 +503,7 @@ export class HouseSession {
   /** Someone pokes me ("เรียก"): they want to talk. */
   onPoke?: (from: number) => void;
   /** Someone I poked answered "เดี๋ยวก่อน". */
-  onPokeReply?: (from: number) => void;
+  onPokeReply?: (from: number, ack?: boolean) => void;
   /** My poke was refused: `poke_wait` (seconds left in `reason`) or `no_target` (not here any more). */
   onPokeError?: (code: 'poke_wait' | 'no_target', reason?: string) => void;
   /** Something happened to one of my chip loans (it is in the notices already). */
@@ -1377,7 +1377,7 @@ export class HouseSession {
         this.onPoke?.(m.from);
         return;
       case 'poke.reply':
-        this.onPokeReply?.(m.from);
+        this.onPokeReply?.(m.from, m.ack);
         return;
       case 'grp.invite':
         this.onGroupInvite?.({ id: m.id, from: m.from, members: m.members });
