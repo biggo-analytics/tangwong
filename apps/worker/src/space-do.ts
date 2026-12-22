@@ -981,6 +981,7 @@ export class SpaceDO extends DurableObject<Env> {
     const look = JSON.stringify(profile.look);
     if (profile.name !== r.row.name || look !== r.row.look)
       this.sql.exec('UPDATE members SET name = ?, look = ? WHERE uid = ?', profile.name, look, profile.uid);
+    if (profile.name !== r.row.name) this.nameChanged(profile.uid);
     const house: HouseView = { ...r.house, role: r.row.role, members: await this.members(), map: this.mapVer() };
     return { ok: true as const, house };
   }
@@ -3066,6 +3067,18 @@ export class SpaceDO extends DurableObject<Env> {
       }
     }
     return [...list.values()].sort((a, b) => a.chair - b.chair);
+  }
+
+  /**
+   * A member's name changed: the door plates ("ห้องของ…") and desk plates read it from the member row when the layout and
+   * desks are sent, so send them again to the people already here. A room with a plate its owner wrote keeps that text.
+   */
+  private nameChanged(uid: string) {
+    const room = this.sql
+      .exec<{ id: number }>('SELECT id FROM rooms WHERE owner = ? AND deleted_at IS NULL ORDER BY id LIMIT 1', uid)
+      .toArray()[0];
+    if (room) this.ownersChanged(undefined, room.id);
+    else this.broadcastDesks();
   }
 
   private broadcastDesks() {
@@ -5965,6 +5978,11 @@ export class SpaceDO extends DurableObject<Env> {
     this.sql.exec('DELETE FROM push_batch WHERE uid = ?', uid);
     this.ctx.waitUntil(this.touch(Date.now(), house));
     const name = safeDecode(req.headers.get('x-tw-name')) || row.name;
+    // a person who renamed themselves: the plates read the stored name, so store it now and tell the others
+    if (name !== row.name) {
+      this.sql.exec('UPDATE members SET name = ? WHERE uid = ?', name, uid);
+      this.nameChanged(uid);
+    }
     const look = parseLook(req.headers.get('x-tw-look') ?? row.look);
     const others = connected.map(({ p }) => info(p));
     const sid = this.nextSid(others);

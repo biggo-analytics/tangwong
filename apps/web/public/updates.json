@@ -1,5 +1,18 @@
 [
   {
+    "id": "fix-name-plates",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ป้ายห้องและป้ายโต๊ะตามชื่อใหม่แล้ว",
+      "เมื่อเปลี่ยนชื่อ ป้าย “ห้องของ…” และป้ายชื่อที่โต๊ะประจำจะเปลี่ยนตามทันที ไม่ต้องรีเฟรช ส่วนห้องที่เจ้าของตั้งชื่อป้ายเองยังใช้ชื่อเดิม"
+    ],
+    "en": [
+      "Room and desk plates follow your new name",
+      "When you change your name, the “Room of …” plate and your desk name plate update right away without a refresh. A room whose owner wrote their own plate keeps it."
+    ]
+  },
+  {
     "id": "pip-mic-white",
     "day": null,
     "kind": "fixed",
