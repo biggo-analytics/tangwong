@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { closePeople, me, onboard, person, roomsTab, twoInHouse } from './helpers';
+import { closePeople, me, onboard, person, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -134,8 +134,7 @@ test('poke: "เดินไปหา" from another room takes the room shortcut
   const cvB = b.locator('#wc');
   const zoneB = await cvB.getAttribute('data-zone');
   // A goes to another room first (a click on that room's card in the list)
-  await roomsTab(a);
-  const other = a.locator(`[data-room]:not([data-room="${zoneB}"])`).first();
+  const other = a.locator(`.side-scroll [data-room]:not([data-room="${zoneB}"])`).first();
   const target = await other.getAttribute('data-room');
   await other.locator('h3, b, .rname, header').first().click();
   await expect(cvA).toHaveAttribute('data-zone', target!);
