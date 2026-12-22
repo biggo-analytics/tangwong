@@ -4278,6 +4278,8 @@ fieldset.ringset legend {
   z-index: 1001;
 }
 .shv-tools {
+  /* The active pen matches the first ink swatch in ShareView, in either theme. */
+  --pen-active: #e5484d;
   position: absolute;
   left: 10px;
   bottom: 10px;
@@ -4289,8 +4291,8 @@ fieldset.ringset legend {
   max-width: calc(100% - 20px);
 }
 .shv-tools .btn[aria-pressed="true"] {
-  background: var(--danger-fill);
-  color: #fff;
+  background: var(--pen-active);
+  color: #080a17;
 }
 /* the small floating picture: tools in a dark strip under the picture, always in view */
 .shv-tools.strip {
@@ -4307,8 +4309,8 @@ fieldset.ringset legend {
 .shv-tools .btn.shv-pen[aria-pressed="true"],
 .shv-tools .btn.shv-pen[aria-pressed="true"]:hover,
 .shv-tools .btn[aria-pressed="true"]:hover {
-  background: var(--danger-fill);
-  color: #fff;
+  background: var(--pen-active);
+  color: #080a17;
 }
 .shv-cols {
   display: inline-flex;
