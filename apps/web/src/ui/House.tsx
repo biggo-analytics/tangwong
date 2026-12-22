@@ -28,6 +28,7 @@ import { lazyScreen } from '../lib/lazy-screen';
 import { loadLoans, loanText, myLoans, offersFor, owedLine } from '../lib/loans';
 import { CAN_SHARE_SCREEN, LocalMedia } from '../lib/media';
 import { MediaPrivacy } from '../lib/media-privacy';
+import { bindSfx } from '../lib/mixer';
 import { MusicPlayer } from '../lib/music';
 import { pollWhileVisible } from '../lib/poll';
 import { Mesh } from '../lib/rtc';
@@ -81,6 +82,7 @@ import { TableCard, TablePicker, TableRulesModal, TablesModal } from './Tables';
 import { Joystick } from './Touch';
 import { chooseDisplay, houseDisplay, ViewPicker } from './ViewPicker';
 import { FxBadge, VoicePop } from './Voice';
+import { VolumeMixer } from './VolumeMixer';
 
 const Subscription = lazyOf(() => import('./Subscription').then((m) => m.Subscription));
 const FestivalPanel = lazyOf(() => import('./FestivalPanel').then((m) => m.FestivalPanel));
@@ -143,6 +145,7 @@ type ModalName =
   | 'break'
   | 'report'
   | 'help'
+  | 'volume'
   | null;
 
 /** Fetch the relay passwords again this often (the house hands out ones that last 12 hours). */
@@ -716,7 +719,10 @@ function HouseShell({ view }: { view: HouseView }) {
       mesh.resumeAudio();
     };
     addEventListener('focus', onFocus);
+    // the saved levels of the game, effect and alert sounds
+    const stopMixer = bindSfx(A.SFX);
     return () => {
+      stopMixer();
       stopChips();
       clearInterval(iceTimer);
       stopCheck();
@@ -3124,6 +3130,15 @@ function HouseShell({ view }: { view: HouseView }) {
               type="button"
               onClick={() => {
                 pop.value = null;
+                modal.value = 'volume';
+              }}
+            >
+              ปรับความดังเสียง <span>เพื่อน เพลง เกม แจ้งเตือน</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                pop.value = null;
                 openActivity('seasons');
               }}
             >
@@ -3525,6 +3540,7 @@ function HouseShell({ view }: { view: HouseView }) {
         <Subscription house={view.id} close={() => (modal.value = null)} />
       )}
       {modal.value === 'help' && <HelpModal onClose={() => (modal.value = null)} />}
+      {modal.value === 'volume' && <VolumeMixer music={music} onClose={() => (modal.value = null)} />}
       <MediaProtection
         privacy={privacy}
         leaving={leaving.value}

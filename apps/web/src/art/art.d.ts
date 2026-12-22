@@ -34,6 +34,10 @@ export interface Light {
 }
 export interface Sfx {
   on: boolean;
+  /** Master level, 0 to 1, of the game and effect sounds. */
+  volume: number;
+  /** Master level, 0 to 1, of the alert sounds: chat, poke and ring. */
+  alertVolume: number;
   /** a card sliding across felt and landing */
   card(delay?: number): void;
   /** a card snapped over */
