@@ -396,6 +396,13 @@ describe('api uploads', () => {
     expect(Object.fromEntries(u.searchParams)).toEqual({ name: 'รูป 1.png', type: 'image/png', ch: '3', parent: '7' });
   });
 
+  it('names the other person when the file is for a private chat', async () => {
+    f.answer(json({ file: { id: 'f3' } }));
+    await api.upload('h', new File(['x'], 'a.png', { type: 'image/png' }), { dm: 'u1', parent: 2 });
+    const u = new URL(f.calls[0]!.url, 'http://x');
+    expect(Object.fromEntries(u.searchParams)).toEqual({ name: 'a.png', type: 'image/png', dm: 'u1', parent: '2' });
+  });
+
   it('names a nameless, typeless file and leaves out a missing place', async () => {
     f.answer(json({ file: { id: 'f2' } }));
     await api.upload('h', new File([new Uint8Array(3)], ''));

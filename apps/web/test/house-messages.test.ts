@@ -365,6 +365,16 @@ describe('HouseSession: private messages', () => {
     expect(h.dmChat.value.ux!.map((m) => m.id)).toEqual([1, 2, 3]);
   });
 
+  it('a deleted file takes the private message that announced it, in that conversation only', () => {
+    const { h, ws } = open();
+    const file = { id: 'fx', uid: 'ux', by: 'x', name: 'a.png', type: 'image/png', size: 4, at: 1 };
+    ws.receive({ v: 1, t: 'dm.chats', with: 'ux', msgs: [dm(1, 'ux', 'me'), { ...dm(2, 'ux', 'me'), file }] });
+    ws.receive({ v: 1, t: 'dm.chats', with: 'uy', msgs: [dm(3, 'uy', 'me')] });
+    ws.receive({ v: 1, t: 'file.del', ids: ['fx'] });
+    expect(h.dmChat.value.ux!.map((m) => m.id)).toEqual([1]);
+    expect(h.dmChat.value.uy!.map((m) => m.id)).toEqual([3]);
+  });
+
   it('opening a conversation clears its unread count and tells the house', () => {
     const { h, ws, sent } = open();
     ws.receive({ v: 1, t: 'dm', msg: dm(2, 'ux', 'me') });

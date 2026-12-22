@@ -138,7 +138,7 @@ export function ThreadPanel(props: {
   label: string;
   people: Member[];
   attach: boolean;
-  where: { ch?: number; parent: number };
+  where: { ch?: number; dm?: string; parent: number };
   following: boolean;
   /** Draws one message (the same as in the room). */
   renderMsg: (m: Line, all: Line[]) => ComponentChildren;

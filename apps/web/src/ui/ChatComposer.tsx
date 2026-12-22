@@ -65,10 +65,10 @@ export function Composer(props: {
   label: string;
   placeholder: string;
   people: Member[];
-  /** Files can be attached (not in private chats). */
+  /** Files can be attached. */
   attach: boolean;
-  /** Where attached files are announced: a room and/or a thread. */
-  where?: { ch?: number; parent?: number };
+  /** Where attached files are announced: a room, or a private chat (`dm`: the other person), and/or a thread. */
+  where?: { ch?: number; dm?: string; parent?: number };
   autoFocus?: boolean;
   extra?: ComponentChildren;
   apiRef?: { current: ComposerApi | null };

@@ -193,9 +193,9 @@ describe('shared files', () => {
     if ('error' in added || 'error' in kept) throw new Error('put failed');
     expect(await stub.remove(kept.file.id, 'u1', false, [7])).toEqual({ ok: false, code: 'not_allowed' });
     expect((await stub.list()).used).toBe(3 * PNG.length);
-    expect((await stub.removeBy('u1')).sort()).toEqual(['legacy', added.file.id].sort());
+    expect((await stub.removeBy('u1')).ids.sort()).toEqual(['legacy', added.file.id].sort());
     expect(await stub.list(100, null)).toEqual({ files: [kept.file], used: PNG.length });
-    expect(await stub.removeBy('u1')).toEqual([]);
+    expect(await stub.removeBy('u1')).toEqual({ ids: [], private: [] });
     expect(await stub.remove(kept.file.id, 'u2', false, [7])).toEqual({ ok: true });
     expect((await stub.list()).used).toBe(0);
     await runInDurableObject(stub, (_o: FileDO, state) => {

@@ -413,6 +413,14 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
   // gone, so a house that already has the plan (its kv 'fuse') moves what stood there onto the floor. A house without it is left alone
   // (placing the plan does the same move at that moment).
   moveFused,
+
+  // a file sent in a private chat: its announcement carries the file (JSON) and its id, like a chat message
+  (sql) => {
+    const cols = sql.exec<{ name: string }>('PRAGMA table_info(dm)').toArray();
+    for (const c of ['file', 'fid'])
+      if (!cols.some((x) => x.name === c)) sql.exec(`ALTER TABLE dm ADD COLUMN ${c} TEXT`);
+    sql.exec('CREATE INDEX IF NOT EXISTS dm_fid ON dm(fid) WHERE fid IS NOT NULL');
+  },
 ];
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);

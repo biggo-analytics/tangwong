@@ -1435,6 +1435,13 @@ export class HouseSession {
       case 'file.del': {
         const gone = new Set(m.ids);
         this.chat.value = this.chat.value.filter((c) => !c.file || !gone.has(c.file.id));
+        // private chats: the message that announced a deleted file goes too
+        const dmChat: Record<string, DmMsg[]> = {};
+        for (const [peer, list] of Object.entries(this.dmChat.value))
+          dmChat[peer] = list.some((d) => d.file && gone.has(d.file.id))
+            ? list.filter((d) => !d.file || !gone.has(d.file.id))
+            : list;
+        this.dmChat.value = dmChat;
         return;
       }
       case 'dg.watch':

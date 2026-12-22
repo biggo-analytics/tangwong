@@ -182,6 +182,11 @@ The main code is in `apps/worker/src/` (the Worker and its Durable Objects) and 
   The client uses versioned URLs to avoid the old seven-day cache. Every revalidation checks room access before
   returning 304. This cannot revoke files that were already downloaded or older clients' cached copies.
 - Only members can list or open files, and a file posted in a room only reaches people who can see that room.
+- A file or picture sent in a private chat (`POST /files?dm=<uid>`) is stored with its two people (`da`, `db` in the
+  file row) and checked on every read, `HEAD`, conditional request and delete: anyone else, including the owner and
+  staff, gets 404. It is never listed in the house library, only announced to the two people, and counts toward the
+  house quota like other files. Deleting the file or the message removes the bytes. Forgetting a member removes every
+  private-chat file they sent or received.
 - Only raster images (PNG, JPEG, GIF, WebP, AVIF) are shown in the page. Every other type, including SVG and HTML, is
   served as a download, with a `sandbox` Content Security Policy, `nosniff` and `Cross-Origin-Resource-Policy: same-origin`.
 
@@ -259,7 +264,8 @@ According to the code:
   private messages are not deleted by age: they stay until the author erases their data, the room is deleted, or the
   house is deleted.
 - **Chips**: the ledger, loans, round results (latest 200 per table) and daily summaries (60 days).
-- **Files**: until a member deletes them or the house is deleted.
+- **Files**: until a member deletes them or the house is deleted. A file in a private chat is also deleted with its
+  message, or when either person erases their data.
 - **Sign-in** (if used): the HMAC of the provider's user id, the provider's display name, the Google email address,
   and the saved profile.
 - **LINE**: the id of a linked group. **Web Push**: each subscription (endpoint and the keys the browser created) and
@@ -455,6 +461,7 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 - การอัปโหลดต้องเป็น `application/octet-stream` และมาจากตั้งวงเอง ไฟล์ละไม่เกิน 10 MB บ้านละประมาณ 10 GB (`HOUSE_FILE_QUOTA` ใน `packages/protocol`) ไฟล์ไม่มีวันหมดอายุ เมื่อพื้นที่ของบ้านเต็ม ระบบจะปฏิเสธการอัปโหลดใหม่จนกว่าสมาชิกจะลบไฟล์
 - ระบบปฏิเสธห้องหรือเธรดที่ระบุไม่ถูกต้อง ตรวจสิทธิ์และปลายทางอีกครั้งก่อนประกาศไฟล์ และตรวจสิทธิ์ก่อนตอบ 304 ทุกครั้ง เว็บใช้ URL รุ่นใหม่เพื่อเลี่ยงแคชเดิมที่มีอายุเจ็ดวัน ผู้ใช้อาจยังมีสำเนาที่ดาวน์โหลดไว้แล้วหรือเก็บในแคชของเว็บรุ่นเก่า
 - เฉพาะสมาชิกที่ดูรายการและเปิดไฟล์ได้ และไฟล์ที่ส่งในห้องหนึ่งจะถึงเฉพาะผู้ที่เห็นห้องนั้น
+- ไฟล์หรือรูปที่ส่งในข้อความส่วนตัว (`POST /files?dm=<uid>`) เก็บคู่กับสองคนนั้น (`da`, `db` ในแถวของไฟล์) และตรวจทุกครั้งที่อ่าน `HEAD` ถามซ้ำแบบมีเงื่อนไข และลบ คนอื่น รวมถึงเจ้าของบ้านและผู้ช่วยดูแล ได้ 404 ไฟล์นี้ไม่ขึ้นในรายการไฟล์ของบ้าน แจ้งเฉพาะสองคน และนับรวมในพื้นที่ของบ้านเหมือนไฟล์อื่น การลบไฟล์หรือข้อความจะลบข้อมูลไฟล์ด้วย เมื่อลบข้อมูลของสมาชิก ระบบลบทุกไฟล์ในข้อความส่วนตัวที่คนนั้นส่งหรือได้รับ
 - แสดงในหน้าเว็บได้เฉพาะภาพแบบ raster (PNG, JPEG, GIF, WebP, AVIF) ไฟล์ชนิดอื่นทั้งหมด รวมถึง SVG และ HTML ส่งเป็นการดาวน์โหลด พร้อม Content Security Policy แบบ `sandbox`, `nosniff` และ `Cross-Origin-Resource-Policy: same-origin`
 
 **การเข้าสู่ระบบด้วย LINE, Google, Facebook, Discord, Microsoft หรือ GitHub (ไม่บังคับ)** (ADR 0011, ADR 0021, `apps/worker/src/oauth.ts`)
@@ -499,7 +506,7 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 - **สมุดประจำบ้าน** SpaceDO เก็บจำนวนวันและวันล่าสุดตามเวลาไทยที่สมาชิกแต่ละคนร่วมกิจกรรม ฝากโน้ต เพิ่มเพลง เล่นกับเพื่อน และได้รับคำขอบคุณ รวมถึงวันล่าสุดที่ส่งคำขอบคุณ วันที่ได้เข็มกลัด และเข็มกลัดที่เลือกติดได้หนึ่งอัน ใช้วันที่เข้าบ้านเดิมคำนวณวันครบรอบ เพื่อนเห็นเฉพาะเข็มกลัดที่เลือกติด สมุดไม่บันทึกเนื้อหา เวลาออนไลน์ หรือคู่ผู้ส่งและผู้รับคำขอบคุณ ลบสมุดและเข็มกลัดเมื่อออกจากบ้าน ถูกเชิญออก หรือลบบ้าน จำนวนวันที่เพื่อนเคยได้รับคำขอบคุณยังอยู่กับผู้รับ
 - **เนื้อหาในบ้าน**: แชทของบ้าน ห้อง และเธรด, ข้อความส่วนตัวระหว่างสมาชิกสองคน, reaction, การปักหมุด, ข้อความที่บันทึกไว้ และตำแหน่งที่อ่านถึง, ลิงก์ที่พบในข้อความ, โน้ต (60 รายการล่าสุด), เส้นบนไวท์บอร์ด (800 เส้นล่าสุด), ข้อมูลห้องประชุม (อัปเดต stand-up สรุป วาระ งาน แชท บทถอดเสียงย้อนหลัง 90 วัน และไวท์บอร์ดของห้องประชุม), นัดและการตอบนัด (ลบหลังเวลานัด 7 วัน), คิวเพลงพร้อมชื่อผู้เพิ่ม, โน้ตแปะโต๊ะ (ไม่เกิน 200 ตัวอักษร เก็บชื่อผู้เขียนและเวลา โน้ตสาธารณะให้ทั้งบ้านเห็น โน้ตส่วนตัวส่งให้เฉพาะผู้เขียน ลบเมื่อโต๊ะถูกลบหรือปล่อย หรือผู้เขียนลบเอง), ผังบ้านและของแต่งบ้าน แชทและข้อความส่วนตัวไม่ถูกลบตามอายุ แต่จะคงอยู่จนกว่าผู้เขียนจะลบข้อมูลของตน ห้องถูกลบ หรือบ้านถูกลบ
 - **ชิป**: บัญชีชิป รายการยืม ผลแต่ละตา (200 ตาล่าสุดต่อโต๊ะ) และสรุปรายวัน (60 วัน)
-- **ไฟล์**: จนกว่าสมาชิกจะลบ หรือบ้านถูกลบ
+- **ไฟล์**: จนกว่าสมาชิกจะลบ หรือบ้านถูกลบ ไฟล์ในข้อความส่วนตัวถูกลบพร้อมข้อความ หรือเมื่อคนใดคนหนึ่งลบข้อมูลของตน
 - **การเข้าสู่ระบบ** (หากใช้): HMAC ของรหัสผู้ใช้จากผู้ให้บริการ ชื่อที่ผู้ให้บริการแสดง อีเมลของบัญชี Google และโปรไฟล์ที่บันทึกไว้
 - **LINE**: รหัสของกลุ่มที่ผูกไว้ **Web Push**: subscription แต่ละรายการ (endpoint และกุญแจที่เบราว์เซอร์สร้าง) และข้อความตัวอย่างไม่เกิน 80 ตัวอักษรที่รอรวมส่ง (ไม่เกิน 3 นาที)
 - **สำหรับผู้ดูแลระบบ**: รายชื่อบ้าน (รหัส ชื่อ เวลาสร้าง และเวลาที่ใช้งานล่าสุด)
@@ -531,7 +538,7 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 **PDPA (พระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล)**
 
 - หน้า `/privacy` แจ้งรายละเอียดตามมาตรา 23 ช่องทางติดต่อเรื่องข้อมูลส่วนบุคคลตั้งด้วย secret `PRIVACY_CONTACT`
-- สมาชิกเลือก "ออกและลบข้อมูลของฉัน" ได้เอง (`POST /api/houses/:id/forget-me`) ซึ่งลบแชท ข้อความส่วนตัว (ทั้งสองฝ่าย) reaction รายการที่บันทึกไว้ โน้ต นัดและการตอบนัด แชทห้องประชุม บทถอดเสียงของสมาชิกคนนั้น โน้ตแปะโต๊ะ ไฟล์ สมุดประจำบ้าน เข็มกลัดที่ติดไว้ สถิติในลีก ข้อมูลที่โต๊ะเกม push subscription และการแจ้งเตือนที่รอส่ง ของแต่งบ้านและเพลงที่บุคคลนั้นเพิ่มยังคงอยู่ แต่ไม่ระบุชื่อแล้ว เจ้าของบ้านต้องโอนบ้านหรือลบบ้านก่อน
+- สมาชิกเลือก "ออกและลบข้อมูลของฉัน" ได้เอง (`POST /api/houses/:id/forget-me`) ซึ่งลบแชท ข้อความส่วนตัว (ทั้งสองฝ่าย) พร้อมไฟล์และรูปในข้อความส่วนตัวนั้น reaction รายการที่บันทึกไว้ โน้ต นัดและการตอบนัด แชทห้องประชุม บทถอดเสียงของสมาชิกคนนั้น โน้ตแปะโต๊ะ ไฟล์ สมุดประจำบ้าน เข็มกลัดที่ติดไว้ สถิติในลีก ข้อมูลที่โต๊ะเกม push subscription และการแจ้งเตือนที่รอส่ง ของแต่งบ้านและเพลงที่บุคคลนั้นเพิ่มยังคงอยู่ แต่ไม่ระบุชื่อแล้ว เจ้าของบ้านต้องโอนบ้านหรือลบบ้านก่อน
 - ผู้ใช้ลบบัญชีของตนได้เอง (`POST /api/me/delete`) ซึ่งลบการเข้าสู่ระบบที่ผูกไว้ทั้งหมดและโปรไฟล์ที่บันทึก แล้วออกจากระบบ
 - ผู้ดูแลระบบลบข้อมูลให้ผู้ที่เข้าบ้านไม่ได้แล้วได้ เช่น ผู้ที่ถูกเชิญออก (PDPA มาตรา 33) รายละเอียดอยู่ใน ADR 0012
 
