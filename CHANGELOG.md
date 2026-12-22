@@ -8,7 +8,7 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 
 ### Added
 
-- Local mic, camera and screen sharing reminders with elapsed times, a stop-all button, three protection levels and optional system notifications. The default General level reminds after 15 minutes of inactivity and asks before sharing can continue outside a meeting.
+- Local mic, camera and screen sharing reminders with elapsed times, a stop-all button, three protection levels and optional system notifications.
 - Optional Google Analytics 4 through gtag.js ([ADR 0029](docs/adr/0029-google-analytics.md)): set the Worker secret `GA_MEASUREMENT_ID` to turn it on. Page views carry cleaned addresses (no house id or invite token), the user id is a keyed hash of the member id, Google signals and ad personalisation are off, and the house, games, media and feature use send a few rate-limited events. The CSP allows only Google's GA4 hosts without ads features, and erasing your data removes the GA cookies.
 - Four house themes with owner previews, live updates and a separate day/night preference for each visitor.
 - Optional Cloudflare Realtime SFU for large house calls and meetings, with direct audio fallback ([ADR 0024](docs/adr/0024-realtime-sfu.md)).
@@ -24,6 +24,7 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 
 ### Changed
 
+- General is now the default for mic, camera and screen sharing reminders in browsers without a saved preference. It reminds after 15 minutes of inactivity and leaves the devices on. Continuing a screen share outside a meeting requires confirmation. Saved choices are preserved.
 - House dialogs now follow the day and night themes. Search members by name or role, filter by who is online, and open Manage beside a member to review actions and their consequences.
 - The admin monitor shows what each person did, by name, over 7, 30 or 90 days ([ADR 0028](docs/adr/0028-usage-by-person.md)): time in the house and in each kind of area, visits and the hours they start, phone or computer, time with the mic, camera or screen share on and in calls, how often each feature is used, game rounds and play time, and the audio, video and screen traffic browsers report by path (direct, TURN, SFU). A searchable, sortable list opens each person's breakdown. Houses keep these as daily totals for 90 days; erasing your data removes them. The system section can also show Cloudflare's own TURN and SFU traffic for the month when the Worker has an analytics token, and the trend chart gains mic, camera and screen-share time and traffic by path.
 - Every value the admin monitor keeps a history for can be looked at back in time. Any quality value, activity or game opens in the trend chart, which marks the watch threshold and the range total; quality rows carry a sparkline for the chosen range; a chart under the release table shows each release's share of API samples per slot during a rollout. Incidents switch between the last 24 hours and seven days with a stacked chart by state, and the action history lists all seven days. The system section adds daily and cumulative charts of new houses and new accounts (by sign-in provider) over 30 or 90 days and open reports by day and category, and an opened house shows members by join day. Values with no stored history (online totals, the music quota of earlier days, database sizes) say so. All history is counts only, read from data that was already kept ([ADR 0027](docs/adr/0027-admin-monitor.md)).
@@ -49,6 +50,7 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 
 ### Fixed
 
+- Layered character portraits show the face instead of cropping it at the eyes. Member lists stay usable on small screens when the keyboard opens, and keyboard users can move between dialog tabs with the arrow keys.
 - The production deploy check and the hourly production monitor no longer fail on Cloudflare's Bot Fight Mode, which answers GitHub's runners with a challenge (HTTP 403). They check the same Worker at its workers.dev address and only ask `tangwong.biggo-analytics.dev` to answer, so the automatic rollback works again. Files that a new build adds are asked again for up to a minute while the deploy reaches every location.
 - Voice comes back by itself, without reloading the page:
   - A mic taken away by another app, a headset or an unplugged device is opened again, and the new track goes to everyone you are linked to. If the chosen mic is gone, the computer's default mic is used. An audio context the system suspended (the mic's level meter and effect run in it) is resumed.
