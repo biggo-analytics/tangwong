@@ -1132,6 +1132,8 @@ export interface DmMsg {
   to: string;
   text: string;
   at: number;
+  /** Set when the message announces a file kept for these two people only (`text` is then its name). */
+  file?: SharedFile;
   rx?: Reactions;
   parent?: number;
   also?: boolean;

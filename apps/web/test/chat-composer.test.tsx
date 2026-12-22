@@ -131,3 +131,29 @@ it('limits draft count and total staged bytes and drops a revoked room with its 
   expect(drafts.get('room:10')?.text).toBe('draft');
   expect(drafts.save('room:3', { files: [attachment] })).toBe(true);
 });
+
+it('sends a staged picture of a private chat to that person only', async () => {
+  const house = new HouseSession('one', 'alice');
+  const ok = { name: 'f', id: 'f', by: 'alice', uid: 'alice', at: 1, size: 1, type: 'image/png' };
+  const upload = vi.spyOn(api, 'upload').mockResolvedValue(ok);
+  act(() => {
+    render(
+      <Composer
+        house={house}
+        draftKey="dm:bob"
+        label="ข้อความ"
+        placeholder=""
+        people={[]}
+        attach
+        where={{ dm: 'bob' }}
+        onSend={send}
+        apiRef={ref}
+      />,
+      host,
+    );
+  });
+  expect(host.querySelector('input[type=file]')).not.toBeNull();
+  act(() => ref.current!.stage([new File(['png'], 'pic.png', { type: 'image/png' })]));
+  await submit();
+  expect(upload).toHaveBeenCalledExactlyOnceWith('one', expect.any(File), { dm: 'bob' });
+});

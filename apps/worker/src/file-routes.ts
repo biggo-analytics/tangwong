@@ -28,9 +28,16 @@ fileRoutes.post('/', async (c) => {
   const house = space(c, id);
   const ch = destination(c, 'ch') ?? 0;
   const parent = destination(c, 'parent');
+  // A file for a private chat is kept for its two people only and announced to them alone.
+  const peers = c.req.queries('dm');
+  const peer = peers?.[0] ?? '';
+  if (peers && (peers.length !== 1 || peer.length < 1 || peer.length > 64 || ch)) throw fail(400, 'bad_destination');
+  const dm: [string, string] | undefined = peers ? ([s.uid, peer].sort() as [string, string]) : undefined;
   // Check restricted targets before writing anything, then recheck when announcing after the upload.
   const where = { ch, parent };
-  if ((ch || parent) && !(await house.canShareFile(s.uid, where))) throw fail(403, 'not_allowed');
+  if (peers) {
+    if (!(await house.canShareDmFile(s.uid, peer, parent))) throw fail(403, 'not_allowed');
+  } else if ((ch || parent) && !(await house.canShareFile(s.uid, where))) throw fail(403, 'not_allowed');
   const data = await c.req.arrayBuffer();
   const store = files(c, id);
   const r = await store.put(
@@ -41,6 +48,7 @@ fileRoutes.post('/', async (c) => {
       type: type.success ? type.output : 'application/octet-stream',
       data,
       ch,
+      dm,
     },
     { quota },
   );
@@ -48,7 +56,7 @@ fileRoutes.post('/', async (c) => {
     if (r.error === 'quota_full') throw fail(409, 'quota_full');
     throw r.error === 'too_large' ? new HTTPException(413, { message: 'file_too_large' }) : fail(400, 'empty_file');
   }
-  const shared = await house.shareFile(r.file, where);
+  const shared = peers ? await house.shareDmFile(r.file, peer, parent) : await house.shareFile(r.file, where);
   if (!shared) {
     // the room went away (or let the sender go) while the file was on its way: it is not kept anywhere else
     await store.remove(r.file.id, s.uid, true, null);
@@ -69,7 +77,7 @@ function fileId(c: Context<App>): string {
 }
 
 fileRoutes.get('/:fid', async (c) => {
-  const { id, rooms } = await member(c, { files: true });
+  const { s, id, rooms } = await member(c, { files: true });
   const fid = fileId(c);
   // Each id names immutable bytes, but access can change. Even HEAD and 304 require a fresh room check.
   const tag = `"${fid}"`;
@@ -80,7 +88,7 @@ fileRoutes.get('/:fid', async (c) => {
       const value = entry.trim();
       return value === '*' || value === tag || value === `W/${tag}`;
     });
-  const r = await files(c, id).get(fid, rooms, matches || c.req.method === 'HEAD');
+  const r = await files(c, id).get(fid, rooms, matches || c.req.method === 'HEAD', s.uid);
   if (!r) throw fail(404, 'no_file');
   const cache = { 'Cache-Control': 'private, no-cache, must-revalidate', ETag: tag, Vary: 'Cookie' };
   if (matches) return new Response(null, { status: 304, headers: cache });

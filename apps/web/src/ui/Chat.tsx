@@ -1308,8 +1308,8 @@ export function ChatPanel({
                       : 'ข้อความถึง # ห้องรวม'
               }
               people={everyone.filter((p) => p.uid !== self.uid && (isDm ? p.uid === sel.uid : mentionable(p)))}
-              attach={!isDm}
-              where={sel.k === 'room' && sel.id ? { ch: sel.id } : undefined}
+              attach
+              where={isDm ? { dm: sel.uid } : sel.k === 'room' && sel.id ? { ch: sel.id } : undefined}
               autoFocus
               apiRef={composerApi}
               onSend={sendText}
@@ -1322,8 +1322,11 @@ export function ChatPanel({
             storeKey={`${thread.key}:${thread.parent}`}
             label={convLabel(sel.k === 'dm' ? { with: sel.uid } : { ch: sel.k === 'room' ? sel.id : 0 })}
             people={everyone.filter((p) => p.uid !== self.uid && (isDm ? p.uid === sel.uid : mentionable(p)))}
-            attach={!isDm}
-            where={{ ...(sel.k === 'room' && sel.id ? { ch: sel.id } : {}), parent: thread.parent }}
+            attach
+            where={{
+              ...(isDm ? { dm: sel.uid } : sel.k === 'room' && sel.id ? { ch: sel.id } : {}),
+              parent: thread.parent,
+            }}
             following={house.followed.value.some(
               (t) =>
                 t.parent.id === thread.parent &&

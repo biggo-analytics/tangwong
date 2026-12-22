@@ -93,7 +93,7 @@ export function sendStaged(
   house: HouseSession,
   files: File[],
   current: () => boolean,
-  where: { ch?: number; parent?: number } = {},
+  where: { ch?: number; dm?: string; parent?: number } = {},
 ): Promise<File[]> {
   return uploadStaged(files, async (f) => {
     if (!current()) return;

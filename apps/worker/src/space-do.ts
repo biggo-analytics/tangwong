@@ -538,6 +538,7 @@ type DmRow = {
   at: number;
   parent?: number | null;
   also?: number;
+  file?: string | null;
 };
 const toDm = (r: DmRow): DmMsg => ({
   id: r.id,
@@ -545,6 +546,7 @@ const toDm = (r: DmRow): DmMsg => ({
   to: r.uid === r.a ? r.b : r.a,
   text: r.text,
   at: r.at,
+  ...(r.file ? { file: JSON.parse(r.file) as SharedFile } : {}),
   ...(r.parent ? { parent: r.parent, ...(r.also ? { also: true } : {}) } : {}),
 });
 /** A message belongs in the main list unless it is a reply that was not also sent to the room. */
@@ -4413,11 +4415,75 @@ export class SpaceDO extends DurableObject<Env> {
     return to.length;
   }
 
-  /** Files were deleted or expired: drop their chat announcements everywhere. */
+  private dmTarget(uid: string, peer: string, parent?: number) {
+    const sender = this.memberRow(uid);
+    const to = this.memberRow(peer);
+    if (!sender || sender.banned || peer === uid || !to || to.banned) return null;
+    const [a, b] = pairOf(uid, peer);
+    if (parent !== undefined) {
+      const par = this.loadMsg('d', parent);
+      if (!par || par.a !== a || par.b !== b || par.parent) return null;
+    }
+    return { a, b };
+  }
+
+  async canShareDmFile(uid: string, peer: string, parent?: number): Promise<boolean> {
+    return !!this.dmTarget(uid, peer, parent);
+  }
+
+  /** Announce a file kept for a private chat: only the two people get the message, on every device they have open. */
+  async shareDmFile(file: SharedFile, peer: string, parent?: number): Promise<boolean> {
+    const target = this.dmTarget(file.uid, peer, parent);
+    if (!target) return false;
+    const { a, b } = target;
+    const now = Date.now();
+    this.feature(file.uid, 'file', now);
+    const row = this.sql
+      .exec<{ id: number }>(
+        'INSERT INTO dm(a, b, uid, text, at, parent, also, file, fid) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?) RETURNING id',
+        a,
+        b,
+        file.uid,
+        file.name,
+        now,
+        parent ?? null,
+        JSON.stringify(file),
+        file.id,
+      )
+      .one();
+    this.count({ upload: 1 });
+    const msg: DmMsg = { id: row.id, uid: file.uid, to: peer, text: file.name, at: now, file };
+    if (parent) msg.parent = parent;
+    this.afterPost('d', { id: row.id, uid: file.uid, ch: -1, a, b, parent, text: file.name, at: now });
+    this.pushChat(peer, `d:${file.uid}`, file.uid, `${file.by} ส่งไฟล์ส่วนตัว`);
+    this.flushPush();
+    const text = JSON.stringify({ v: 1, t: 'dm', msg } satisfies SpaceServerMsg);
+    for (const uid of [file.uid, peer]) for (const ws of this.sockets(uid)) this.sendRaw(ws, text);
+    return true;
+  }
+
+  /** Files were deleted or expired: drop their chat announcements (a private chat's only for its two people). */
   async filesRemoved(ids: string[]): Promise<void> {
     if (ids.length === 0) return;
-    for (const id of ids) this.sql.exec('DELETE FROM chat WHERE fid = ?', id);
-    this.broadcast({ v: 1, t: 'file.del', ids });
+    const open: string[] = [];
+    for (const id of ids) {
+      const gone = this.sql
+        .exec<{ id: number; a: string; b: string }>('SELECT id, a, b FROM dm WHERE fid = ?', id)
+        .toArray();
+      if (gone.length) {
+        this.dropMeta(
+          'd',
+          gone.map((g) => g.id),
+        );
+        this.sql.exec('DELETE FROM dm WHERE fid = ?', id);
+        for (const g of gone) {
+          const text = JSON.stringify({ v: 1, t: 'file.del', ids: [id] } satisfies SpaceServerMsg);
+          for (const uid of [g.a, g.b]) for (const ws of this.sockets(uid)) this.sendRaw(ws, text);
+        }
+      } else open.push(id);
+      this.sql.exec('DELETE FROM chat WHERE fid = ?', id);
+    }
+    if (open.length) this.broadcast({ v: 1, t: 'file.del', ids: open });
   }
 
   // ---------- LINE group ----------
@@ -5898,7 +5964,7 @@ export class SpaceDO extends DurableObject<Env> {
   private dmSummaries(uid: string): DmSummary[] {
     const rows = this.sql
       .exec<DmRow>(
-        `SELECT id, a, b, uid, text, at, parent, also FROM dm
+        `SELECT id, a, b, uid, text, at, parent, also, file FROM dm
          WHERE id IN (SELECT MAX(id) FROM dm WHERE (a = ?1 OR b = ?1) AND ${MAIN} GROUP BY a, b) ORDER BY id DESC`,
         uid,
       )
@@ -5925,7 +5991,7 @@ export class SpaceDO extends DurableObject<Env> {
     const [a, b] = pairOf(uid, peer);
     return this.sql
       .exec<DmRow>(
-        `SELECT id, a, b, uid, text, at, parent, also FROM dm WHERE a = ? AND b = ? AND ${MAIN} ORDER BY id DESC LIMIT 60`,
+        `SELECT id, a, b, uid, text, at, parent, also, file FROM dm WHERE a = ? AND b = ? AND ${MAIN} ORDER BY id DESC LIMIT 60`,
         a,
         b,
       )
@@ -6005,7 +6071,7 @@ export class SpaceDO extends DurableObject<Env> {
     const isDm = m.dm !== undefined;
     const base = isDm
       ? {
-          sel: 'SELECT id, a, b, uid, text, at, parent, also FROM dm',
+          sel: 'SELECT id, a, b, uid, text, at, parent, also, file FROM dm',
           where: `a = ? AND b = ? AND ${MAIN}`,
           args: pairOf(uid, m.dm!) as (string | number)[],
         }
@@ -6274,7 +6340,7 @@ export class SpaceDO extends DurableObject<Env> {
       };
     }
     const r = this.sql
-      .exec<DmRow>('SELECT id, a, b, uid, text, at, parent, also FROM dm WHERE id = ?', id)
+      .exec<DmRow>('SELECT id, a, b, uid, text, at, parent, also, file FROM dm WHERE id = ?', id)
       .toArray()[0];
     if (!r) return null;
     return {
@@ -6796,7 +6862,7 @@ export class SpaceDO extends DurableObject<Env> {
             .map((r) => this.chatMsgOf(r))
         : this.sql
             .exec<DmRow>(
-              'SELECT id, a, b, uid, text, at, parent, also FROM dm WHERE parent = ? ORDER BY id LIMIT 500',
+              'SELECT id, a, b, uid, text, at, parent, also, file FROM dm WHERE parent = ? ORDER BY id LIMIT 500',
               rootId,
             )
             .toArray()
@@ -6824,7 +6890,7 @@ export class SpaceDO extends DurableObject<Env> {
       return r ? this.chatMsgOf(r) : null;
     }
     const r = this.sql
-      .exec<DmRow>('SELECT id, a, b, uid, text, at, parent, also FROM dm WHERE id = ?', id)
+      .exec<DmRow>('SELECT id, a, b, uid, text, at, parent, also, file FROM dm WHERE id = ?', id)
       .toArray()[0];
     return r ? toDm(r) : null;
   }
@@ -6938,6 +7004,16 @@ export class SpaceDO extends DurableObject<Env> {
           .map((r) => r.uid);
         const pinned = this.pinsOf(f.kind, f.ch, f.a, f.b).some((p) => p.msg.id === f.msg.id);
         const tbl = f.kind === 'c' ? 'chat' : 'dm';
+        const dmFiles =
+          f.kind === 'd'
+            ? this.sql
+                .exec<{ fid: string }>(
+                  'SELECT fid FROM dm WHERE (id = ?1 OR parent = ?1) AND fid IS NOT NULL',
+                  f.msg.id,
+                )
+                .toArray()
+                .map((r) => r.fid)
+            : [];
         this.ctx.storage.transactionSync(() => {
           // a deleted message takes its thread with it
           const kids = this.sql
@@ -6964,6 +7040,14 @@ export class SpaceDO extends DurableObject<Env> {
             : { v: 1, t: 'msg.gone', ch: f.ch, id: f.msg.id },
         );
         if (pinned) this.sendPins(f);
+        // the files of a private message (and of its thread) go with it
+        const hid = this.house()?.id;
+        if (hid && dmFiles.length)
+          this.ctx.waitUntil(
+            this.env.FILES.get(this.env.FILES.idFromName(hid))
+              .purgeDm(dmFiles)
+              .catch((e) => console.error('purgeDm', e)),
+          );
         for (const u of savers) this.tellUser(u, () => ({ v: 1, t: 'saved', items: this.savedOf(u) }));
         return;
       }

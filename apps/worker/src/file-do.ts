@@ -36,6 +36,7 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, uid TEXT N
 const INDEXES_AND_USAGE = `CREATE INDEX IF NOT EXISTS files_recent ON files(at DESC, id);
       CREATE INDEX IF NOT EXISTS files_channel_recent ON files(ch, at DESC, id);
       CREATE INDEX IF NOT EXISTS files_uploader ON files(uid);
+      CREATE INDEX IF NOT EXISTS files_dm ON files(da, db);
       CREATE TABLE IF NOT EXISTS file_usage(singleton INTEGER PRIMARY KEY CHECK(singleton = 1), used INTEGER NOT NULL CHECK(used >= 0));
       INSERT INTO file_usage(singleton, used)
         SELECT 1, (SELECT COALESCE(SUM(size), 0) FROM files) WHERE NOT EXISTS (SELECT 1 FROM file_usage);
@@ -45,6 +46,9 @@ const INDEXES_AND_USAGE = `CREATE INDEX IF NOT EXISTS files_recent ON files(at D
       CREATE TRIGGER IF NOT EXISTS file_removed AFTER DELETE ON files BEGIN
         UPDATE file_usage SET used = used - OLD.size;
       END;`;
+
+/** The two people of a private chat (sorted uids): a file kept for them is invisible to everyone else, staff included. */
+export type DmPair = readonly [string, string];
 
 /** The rooms a person sees, or null for house staff, who see every room (and files of rooms that are gone). */
 export type SeenRooms = readonly number[] | null;
@@ -70,6 +74,9 @@ export class FileDO extends DurableObject<Env> {
     // Files from before rooms had chat belong to the whole house (ch 0).
     const cols = this.sql.exec<{ name: string }>('PRAGMA table_info(files)').toArray();
     if (!cols.some((c) => c.name === 'ch')) this.sql.exec('ALTER TABLE files ADD COLUMN ch INTEGER NOT NULL DEFAULT 0');
+    // A file of a private chat names its two people (da < db); NULL for house and room files.
+    if (!cols.some((c) => c.name === 'da')) this.sql.exec('ALTER TABLE files ADD COLUMN da TEXT');
+    if (!cols.some((c) => c.name === 'db')) this.sql.exec('ALTER TABLE files ADD COLUMN db TEXT');
     this.sql.exec(INDEXES_AND_USAGE);
   }
 
@@ -97,7 +104,7 @@ export class FileDO extends DurableObject<Env> {
    * of Durable Object SQLite.
    */
   async put(
-    p: { uid: string; by: string; name: string; type: string; data: ArrayBuffer; ch?: number },
+    p: { uid: string; by: string; name: string; type: string; data: ArrayBuffer; ch?: number; dm?: DmPair },
     opts: { quota?: number; now?: number } = {},
   ): Promise<{ file: SharedFile } | { error: 'empty' | 'too_large' | 'quota_full' }> {
     const size = p.data.byteLength;
@@ -117,7 +124,7 @@ export class FileDO extends DurableObject<Env> {
     const stored = this.ctx.storage.transactionSync(() => {
       if (this.used() + size > quota) return false;
       this.sql.exec(
-        'INSERT INTO files(id, uid, by, name, type, size, at, ch) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO files(id, uid, by, name, type, size, at, ch, da, db) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         file.id,
         file.uid,
         file.by,
@@ -125,7 +132,9 @@ export class FileDO extends DurableObject<Env> {
         file.type,
         file.size,
         file.at,
-        p.ch ?? 0,
+        p.dm ? 0 : (p.ch ?? 0),
+        p.dm?.[0] ?? null,
+        p.dm?.[1] ?? null,
       );
       for (let n = 0, off = 0; off < size; n++, off += CHUNK) {
         const data = size <= CHUNK ? p.data : p.data.slice(off, off + CHUNK);
@@ -136,13 +145,19 @@ export class FileDO extends DurableObject<Env> {
     return stored ? { file } : { error: 'quota_full' };
   }
 
-  private meta(id: string): (SharedFile & { ch: number }) | undefined {
+  private meta(id: string): (SharedFile & { ch: number; da: string | null; db: string | null }) | undefined {
     return this.sql
-      .exec<Plain<SharedFile & { ch: number }>>(
-        'SELECT id, uid, by, name, type, size, at, ch FROM files WHERE id = ?',
+      .exec<Plain<SharedFile & { ch: number; da: string | null; db: string | null }>>(
+        'SELECT id, uid, by, name, type, size, at, ch, da, db FROM files WHERE id = ?',
         id,
       )
       .toArray()[0];
+  }
+
+  /** Whether `uid` may see a file: a private-chat file only for its two people, any other by room. */
+  private visible(row: { ch: number; da: string | null; db: string | null }, rooms: SeenRooms, uid?: string) {
+    if (row.da !== null || row.db !== null) return uid !== undefined && (uid === row.da || uid === row.db);
+    return sees(rooms, row.ch);
   }
 
   /** HEAD and cache revalidation need the same room check as a download, without assembling the file. */
@@ -150,10 +165,11 @@ export class FileDO extends DurableObject<Env> {
     id: string,
     rooms: SeenRooms = [],
     metadataOnly = false,
+    uid?: string,
   ): Promise<{ file: SharedFile; data: ArrayBuffer | null } | null> {
     const row = this.meta(id);
-    if (!row || !sees(rooms, row.ch)) return null;
-    const { ch: _ch, ...file } = row;
+    if (!row || !this.visible(row, rooms, uid)) return null;
+    const { ch: _ch, da: _da, db: _db, ...file } = row;
     if (metadataOnly) {
       // Files uploaded before signature checks may still have an untrusted image type.
       if (INLINE_IMAGE_TYPES.includes(file.type)) {
@@ -186,7 +202,9 @@ export class FileDO extends DurableObject<Env> {
   async list(limit = 100, rooms: SeenRooms = []): Promise<{ files: SharedFile[]; used: number }> {
     // Only staff can omit the filter. An ordinary member with no rooms still sees channel zero.
     const channels = rooms === null ? [] : [0, ...rooms];
-    const where = rooms === null ? '' : `WHERE ch IN (${channels.map(() => '?').join(',')})`;
+    // Files of private chats never appear in the library, whoever asks.
+    const where =
+      rooms === null ? 'WHERE da IS NULL' : `WHERE da IS NULL AND ch IN (${channels.map(() => '?').join(',')})`;
     const files = this.sql
       .exec<Plain<SharedFile>>(
         `SELECT id, uid, by, name, type, size, at FROM files ${where} ORDER BY at DESC, id LIMIT ?`,
@@ -197,22 +215,37 @@ export class FileDO extends DurableObject<Env> {
     return { files, used: this.used() };
   }
 
-  /** A member erased their data: delete every file they uploaded. Returns the removed ids. */
+  /**
+   * A member erased their data: delete every file they uploaded, and every file of a private chat they were part of
+   * (the other person's half only makes sense beside theirs, as with the messages). Returns the removed ids.
+   */
   async removeBy(uid: string): Promise<string[]> {
+    const mine = 'uid = ?1 OR da = ?1 OR db = ?1';
     return this.ctx.storage.transactionSync(() => {
-      this.sql.exec('DELETE FROM chunks WHERE id IN (SELECT id FROM files WHERE uid = ?)', uid);
+      this.sql.exec(`DELETE FROM chunks WHERE id IN (SELECT id FROM files WHERE ${mine})`, uid);
       return this.sql
-        .exec<{ id: string }>('DELETE FROM files WHERE uid = ? RETURNING id', uid)
+        .exec<{ id: string }>(`DELETE FROM files WHERE ${mine} RETURNING id`, uid)
         .toArray()
         .map((r) => r.id);
+    });
+  }
+
+  /** Messages of a private chat were deleted: drop the files they held (only files of private chats). */
+  async purgeDm(ids: string[]): Promise<void> {
+    this.ctx.storage.transactionSync(() => {
+      for (const id of ids) {
+        this.sql.exec('DELETE FROM chunks WHERE id IN (SELECT id FROM files WHERE id = ? AND da IS NOT NULL)', id);
+        this.sql.exec('DELETE FROM files WHERE id = ? AND da IS NOT NULL', id);
+      }
     });
   }
 
   /** The uploader or house staff may delete a file (one in a room they cannot see does not exist for them). */
   async remove(id: string, uid: string, staff: boolean, rooms: SeenRooms = []): Promise<RemoveResult> {
     const file = this.meta(id);
-    if (!file || !sees(rooms, file.ch)) return { ok: false, code: 'no_file' };
-    if (file.uid !== uid && !staff) return { ok: false, code: 'not_allowed' };
+    if (!file || !this.visible(file, rooms, uid)) return { ok: false, code: 'no_file' };
+    // staff have no say over a private chat: only the sender deletes its file
+    if (file.uid !== uid && (!staff || file.da !== null)) return { ok: false, code: 'not_allowed' };
     this.ctx.storage.transactionSync(() => {
       this.sql.exec('DELETE FROM chunks WHERE id = ?', id);
       this.sql.exec('DELETE FROM files WHERE id = ?', id);
