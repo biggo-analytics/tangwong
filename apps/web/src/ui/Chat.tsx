@@ -1318,6 +1318,7 @@ export function ChatPanel({
                       : 'ข้อความถึง # ห้องรวม'
               }
               people={everyone.filter((p) => p.uid !== self.uid && (isDm ? p.uid === sel.uid : mentionable(p)))}
+              all={!isDm}
               attach
               where={isDm ? { dm: sel.uid } : sel.k === 'room' && sel.id ? { ch: sel.id } : undefined}
               autoFocus

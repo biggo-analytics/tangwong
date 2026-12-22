@@ -6646,9 +6646,23 @@ export class SpaceDO extends DurableObject<Env> {
     room?: Channel,
   ) {
     const mentioned = new Set<string>();
+    /** "@ทุกคน" (`<@all>`): everyone who can read this room, told like a mention but not made a follower. */
+    const everyone = new Set<string>();
+    let expanded = false;
     if (p.text.includes('<@'))
       for (const m of p.text.matchAll(MENTION)) {
         const uid = m[1]!;
+        if (uid === 'all') {
+          if (kind === 'c' && !expanded) {
+            expanded = true;
+            for (const r of this.sql.exec<{ uid: string }>(
+              'SELECT uid FROM members WHERE banned = 0 AND uid != ?',
+              p.uid,
+            ))
+              if (this.mayView(r.uid, p)) everyone.add(r.uid);
+          }
+          continue;
+        }
         const row = this.memberRow(uid);
         if (uid !== p.uid && row && !row.banned && this.mayView(uid, p)) mentioned.add(uid);
         if (mentioned.size >= 10) break;
@@ -6662,7 +6676,9 @@ export class SpaceDO extends DurableObject<Env> {
       if (!told.has(uid)) told.set(uid, type);
     };
     for (const uid of mentioned) add(uid, 'mention');
+    for (const uid of everyone) if (!mentioned.has(uid)) add(uid, 'mention');
     const touched = new Set<string>(mentioned);
+    const flagged = new Set<string>([...mentioned, ...everyone]);
     if (p.parent) {
       const root = this.loadMsg(kind, p.parent);
       // answering or being mentioned follows (also again after an unfollow); the author of the parent follows unless they opted out
@@ -6687,7 +6703,7 @@ export class SpaceDO extends DurableObject<Env> {
         .map((r) => r.uid);
       for (const uid of followers) {
         touched.add(uid);
-        if (!mentioned.has(uid) && this.mayView(uid, p)) add(uid, 'reply');
+        if (!flagged.has(uid) && this.mayView(uid, p)) add(uid, 'reply');
       }
       touched.add(p.uid);
       const th = this.threadSums(kind, [p.parent]).get(p.parent);
@@ -6705,7 +6721,12 @@ export class SpaceDO extends DurableObject<Env> {
       // one batch per thread for replies; a mention outside a thread batches per room and writer
       const key = p.parent ? `t:${p.parent}` : `m:${p.ch}:${p.uid}`;
       for (const [uid, type] of told)
-        this.pushChat(uid, key, p.uid, `${name} ${type === 'mention' ? 'กล่าวถึงคุณ' : 'ตอบในเธรดที่คุณติดตาม'}: ${text}`);
+        this.pushChat(
+          uid,
+          key,
+          p.uid,
+          `${name} ${type === 'mention' ? (mentioned.has(uid) ? 'กล่าวถึงคุณ' : 'กล่าวถึงทุกคน') : 'ตอบในเธรดที่คุณติดตาม'}: ${text}`,
+        );
       this.flushPush();
     }
   }

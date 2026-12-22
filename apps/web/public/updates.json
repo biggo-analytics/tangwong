@@ -1,5 +1,18 @@
 [
   {
+    "id": "chat-mention-everyone",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "พิมพ์ @ทุกคน เพื่อเรียกทุกคนในห้องแชท",
+      "พิมพ์ @ แล้วเลือก “ทุกคน” ทุกคนที่อยู่ในห้องนั้นจะได้แจ้งเตือนเหมือนถูกแท็กชื่อ ทั้งในแอปและ push ห้องที่จำกัดสมาชิกจะแจ้งเฉพาะสมาชิกห้อง ตอนนี้กดลูกศรขึ้นลงเลื่อนรายชื่อได้ กด Enter หรือ Tab เพื่อเลือก และ Esc เพื่อปิด"
+    ],
+    "en": [
+      "Type @everyone to call the whole chat room",
+      "Type @ and choose Everyone. Everyone in that room is notified as if tagged by name, in the app and by push. Rooms with a member list notify only their members. The arrow keys now move through the list, Enter or Tab picks and Esc closes it."
+    ]
+  },
+  {
     "id": "game-table-gallery",
     "day": null,
     "kind": "improved",

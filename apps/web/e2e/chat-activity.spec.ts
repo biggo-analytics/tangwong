@@ -104,7 +104,7 @@ test('mention arrows keep the selected person visible until Enter or Escape', as
   const list = a.getByRole('listbox', { name: 'เลือกคนที่จะกล่าวถึง' });
   await box.fill('@');
   const names = list.getByRole('option');
-  await expect(names).toHaveCount(2);
+  await expect(names).toHaveCount(3);
   // Limit the visible area to one row as on a phone with its keyboard open.
   await list.evaluate((el) => {
     el.style.maxHeight = '62px';
@@ -122,10 +122,36 @@ test('mention arrows keep the selected person visible until Enter or Escape', as
   await box.fill('');
   await box.pressSequentially('@');
   await box.press('ArrowDown');
-  await expect(last).toHaveAttribute('aria-selected', 'true');
-  const name = await last.evaluate((el) => el.childNodes[1]?.textContent);
+  const second = names.nth(1);
+  await expect(second).toHaveAttribute('aria-selected', 'true');
+  const name = await second.evaluate((el) => el.childNodes[1]?.textContent);
   await box.press('Enter');
   await expect(box).toHaveValue(`@${name} `);
   await expect(list).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('@ทุกคน is the first choice, arrows move the list, and everyone in the room is told', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านทุกคน');
+  await openChat(b);
+  const box = b.locator('.chat').getByLabel('ข้อความ');
+  await box.click();
+  await box.pressSequentially('ประกาศ @');
+  const pick = b.getByRole('listbox', { name: 'เลือกคนที่จะกล่าวถึง' });
+  await expect(pick.getByRole('option').first()).toContainText('ทุกคน');
+  await expect(pick.getByRole('option').first()).toHaveAttribute('aria-selected', 'true');
+  await box.press('ArrowDown');
+  await expect(pick.getByRole('option').nth(1)).toHaveAttribute('aria-selected', 'true');
+  await box.press('ArrowUp');
+  await expect(pick.getByRole('option').first()).toHaveAttribute('aria-selected', 'true');
+  await box.press('Enter');
+  await expect(box).toHaveValue('ประกาศ @ทุกคน ');
+  await box.pressSequentially('มาประชุม');
+  await box.press('Enter');
+  // A had the chat closed: the toast tells them, like a mention
+  await expect(a.locator('#toasts')).toContainText('กล่าวถึงทุกคน');
+  await a.getByRole('button', { name: /^แชท/ }).click();
+  await expect(msg(a, 'มาประชุม').locator('.mention')).toHaveText('@ทุกคน');
   expect(errors).toEqual([]);
 });
