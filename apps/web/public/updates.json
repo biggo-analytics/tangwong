@@ -5,11 +5,11 @@
     "kind": "improved",
     "th": [
       "เมนูเลือกเข้ากับธีมของบ้าน",
-      "เมนูภาษา ธีม มุมมองบ้าน และการตั้งค่าในห้องใช้รูปแบบเดียวกัน เบราว์เซอร์ที่รองรับจะแสดงรายการตามธีมพร้อมเครื่องหมายถูก ปรับสีข้อความ ปุ่ม และกรอบโฟกัสในห้องประชุม หน้าทีม แชท และเกมให้อ่านง่ายขึ้น"
+      "เมนูภาษา ธีม มุมมองบ้าน และการตั้งค่าในห้องใช้รูปแบบเดียวกัน เบราว์เซอร์ที่รองรับจะแสดงรายการตามธีมพร้อมเครื่องหมายถูก ปรับสีข้อความ ปุ่ม และกรอบโฟกัสในห้องประชุม หน้าทีม แชท และเกมให้อ่านง่ายขึ้น ใช้คีย์บอร์ดเลือกคนในแชทและแนบรูปในแบบโหวตได้"
     ],
     "en": [
       "Selection menus match your theme",
-      "Language, appearance, house view and room settings share a consistent look. Supported browsers show themed menus with a check beside your choice. Text, buttons and keyboard focus are clearer in meetings, team panels, chat and games."
+      "Supported browsers show themed menus with a check beside your choice. Text and keyboard focus are clearer in meetings, team panels, chat and games. Use the keyboard to pick a chat mention or attach a picture to a vote."
     ]
   },
   {
