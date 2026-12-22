@@ -2250,9 +2250,18 @@ export class SpaceDO extends DurableObject<Env> {
       .catch(() => false)
       .then((ok) =>
         ok
-          ? this.runActivity(ws, me, m, Date.now())
+          ? this.afterPictureCheck(ws, m)
           : this.send(ws, { v: 1, t: 'activity.error', message: 'รูปของตัวเลือกใช้ไม่ได้ ลองอัปโหลดใหม่' }),
       );
+  }
+
+  /** The socket may have left, or the member been removed or banned, while the pictures were checked. */
+  private afterPictureCheck(ws: WebSocket, m: Extract<SpaceClientMsg, { t: ActivityKey }>) {
+    if (this.gone.has(ws)) return;
+    const me = ws.deserializeAttachment() as Peer;
+    const row = this.memberRow(me.uid);
+    if (!row || row.banned) return;
+    this.runActivity(ws, me, m, Date.now());
   }
 
   private runActivity(ws: WebSocket, me: Peer, m: Extract<SpaceClientMsg, { t: ActivityKey }>, now: number) {
