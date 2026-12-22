@@ -155,3 +155,35 @@ test('@ทุกคน is the first choice, arrows move the list, and everyone i
   await expect(msg(a, 'มาประชุม').locator('.mention')).toHaveText('@ทุกคน');
   expect(errors).toEqual([]);
 });
+
+test('a muted room stays quiet for a mention, and the setting is kept by the server across a reload', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านเสียงห้อง');
+  await openChat(b);
+  const chatB = b.locator('.chat');
+  await chatB.getByRole('button', { name: 'การแจ้งเตือนของห้องนี้' }).click();
+  await b.getByRole('menuitemradio', { name: 'ปิดเสียง 1 ชั่วโมง' }).click();
+  await expect(chatB.getByRole('button', { name: 'การแจ้งเตือนของห้องนี้' })).toHaveAttribute('title', /ปิดเสียงถึง/);
+
+  // A mentions B in the muted room: no toast on B's screen (A's own message is still delivered)
+  await openChat(a);
+  const box = a.locator('.chat').getByLabel('ข้อความ');
+  await box.click();
+  await box.pressSequentially('ว่าไง @แ');
+  await a.getByRole('listbox', { name: 'เลือกคนที่จะกล่าวถึง' }).getByRole('option').first().click();
+  await box.pressSequentially('ห้องเงียบ');
+  await box.press('Enter');
+  await expect(msg(b, 'ห้องเงียบ')).toBeVisible();
+  await expect(b.locator('#toasts')).not.toContainText('กล่าวถึงคุณ');
+
+  // the choice survives a reload: it is on the server
+  await b.reload();
+  await openChat(b);
+  await expect(b.locator('.chat').getByRole('button', { name: 'การแจ้งเตือนของห้องนี้' })).toHaveAttribute(
+    'title',
+    /ปิดเสียงถึง/,
+  );
+  expect(errors).toEqual([]);
+});

@@ -274,6 +274,19 @@
     ]
   },
   {
+    "id": "chat-room-notify",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ตั้งเสียงแจ้งเตือนรายห้องแชทได้แล้ว",
+      "กดรูประฆังที่หัวห้องแชทเพื่อเลือก “ทุกข้อความ”, “เฉพาะเมื่อถูกแท็ก” (รวม @ทุกคน) หรือ “ปิดเสียง” ปิดชั่วคราวได้ 1 ชั่วโมงหรือถึงพรุ่งนี้เช้า ค่าที่ตั้งเก็บไว้ที่เซิร์ฟเวอร์ ใช้กับเสียงและแจ้งเตือนในแอป รวมถึงการแจ้งเตือนแบบ push ด้วย"
+    ],
+    "en": [
+      "Set notification sound for each chat room",
+      "Select the bell in a chat room header to choose Every message, Only when tagged (including @everyone) or Mute. You can mute for 1 hour or until tomorrow morning. The choice is saved on the server and applies to in-app sounds, notices and push notifications."
+    ]
+  },
+  {
     "id": "updates-month-filter",
     "day": null,
     "kind": "new",

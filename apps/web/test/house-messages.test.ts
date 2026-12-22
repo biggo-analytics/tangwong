@@ -313,6 +313,31 @@ describe('HouseSession: sound for a chat message', () => {
     ]);
   });
 
+  it('follows my setting for each room: tagged only, muted, an ended one, and the sent request', () => {
+    const { h, ws } = open();
+    const got: [number, boolean][] = [];
+    h.onRoomChat = ({ ch, mention }) => got.push([ch, mention]);
+    ws.receive({
+      v: 1,
+      t: 'chat.notify',
+      items: [
+        { ch: 4, mode: 'mentions' },
+        { ch: 5, mode: 'mute' },
+        { ch: 6, mode: 'mute', until: 1 },
+      ],
+    });
+    ws.receive(say(1, 'ux', 'plain', 4));
+    ws.receive(say(2, 'ux', `hey <@${h.uid}>`, 4));
+    ws.receive(say(4, 'ux', `hey <@${h.uid}>`, 5));
+    ws.receive(say(5, 'ux', 'ended', 6));
+    expect(got).toEqual([
+      [4, true],
+      [6, false],
+    ]);
+    h.setRoomNotify(4, 'mute', 99);
+    expect(JSON.parse(ws.sent.at(-1) as string)).toMatchObject({ t: 'chat.notify', ch: 4, mode: 'mute', until: 99 });
+  });
+
   it('stays quiet for my own messages and for a room that is open on a tab being looked at', () => {
     const { h, ws } = open();
     const got: number[] = [];

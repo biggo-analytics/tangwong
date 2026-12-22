@@ -167,9 +167,13 @@ import {
   musicShuffle,
   musicWantsMore,
   type NetReport,
+  NOTIFY_MAX_MS,
+  NOTIFY_MAX_ROOMS,
   type Note,
+  type NotifyMode,
   newRoleId,
   nextSocialAlarm,
+  notifyNow,
   type OfficeState,
   OP_EMOTE,
   OP_PEN,
@@ -212,6 +216,7 @@ import {
   type RoleDef,
   type RoleInput,
   type Room,
+  type RoomNotify,
   type Rsvp,
   recordJournal,
   ridersOf,
@@ -1082,6 +1087,7 @@ export class SpaceDO extends DurableObject<Env> {
       this.sql.exec('DELETE FROM vote_cards WHERE chat NOT IN (SELECT id FROM chat)');
       this.sql.exec('DELETE FROM chat WHERE parent IS NOT NULL AND parent NOT IN (SELECT id FROM chat)');
       for (const t of ['follows', 'thread_read', 'activity']) this.sql.exec(`DELETE FROM ${t} WHERE uid = ?`, uid);
+      this.setKv(`cn:${uid}`, null);
       this.sql.exec('DELETE FROM activity WHERE actor = ?', uid);
       this.sql.exec('DELETE FROM meet_chat WHERE uid = ?', uid);
       this.sql.exec('DELETE FROM meeting_speech WHERE uid = ?', uid);
@@ -4623,6 +4629,66 @@ export class SpaceDO extends DurableObject<Env> {
     return this.sql.exec<{ v: string }>('SELECT v FROM kv WHERE k = ?', k).toArray()[0]?.v ?? null;
   }
 
+  /** How loud each chat room is for one person (rooms that ended or are gone left out). */
+  private notifyOf(uid: string, now = Date.now()): RoomNotify[] {
+    const raw = this.kv(`cn:${uid}`);
+    if (!raw) return [];
+    let all: Record<string, { mode?: string; until?: number }> = {};
+    try {
+      all = JSON.parse(raw);
+    } catch {
+      return [];
+    }
+    const out: RoomNotify[] = [];
+    for (const [k, e] of Object.entries(all)) {
+      const ch = Number(k);
+      const mode = e.mode === 'all' || e.mode === 'mentions' || e.mode === 'mute' ? e.mode : undefined;
+      if (!mode || !Number.isInteger(ch) || notifyNow({ mode, until: e.until }, now) === undefined) continue;
+      if (ch > 0 && !this.channel(ch)) continue;
+      out.push({ ch, mode, ...(e.until !== undefined ? { until: e.until } : {}) });
+    }
+    return out;
+  }
+
+  /** Who set something for this room that is still in force (everyone's settings are read once per message). */
+  private roomLoudness(ch: number, now: number): Map<string, NotifyMode> {
+    const out = new Map<string, NotifyMode>();
+    for (const r of this.sql.exec<{ k: string; v: string }>("SELECT k, v FROM kv WHERE k GLOB 'cn:*'")) {
+      try {
+        const e = (JSON.parse(r.v) as Record<string, { mode?: NotifyMode; until?: number }>)[ch];
+        const mode = notifyNow(e?.mode ? { mode: e.mode, until: e.until } : undefined, now);
+        if (mode) out.set(r.k.slice(3), mode);
+      } catch {}
+    }
+    return out;
+  }
+
+  private setNotify(ws: WebSocket, me: Peer, m: Extract<SpaceClientMsg, { t: 'chat.notify' }>, now: number) {
+    const room = m.ch === 0 ? undefined : this.channel(m.ch);
+    if (m.ch !== 0 && (!room || !this.canSee(room, me.uid)))
+      return this.send(ws, { v: 1, t: 'error', code: 'no_channel' });
+    const until = m.until !== undefined ? Math.min(m.until, now + NOTIFY_MAX_MS) : undefined;
+    // only "tagged only" and "muted" may end by themselves; "all" and "default" are the person's choice
+    if (until !== undefined && (m.mode === 'all' || m.mode === 'default'))
+      return this.send(ws, { v: 1, t: 'error', code: 'bad_request' });
+    const rest = this.notifyOf(me.uid, now).filter((e) => e.ch !== m.ch);
+    if (m.mode !== 'default') {
+      if (rest.length >= NOTIFY_MAX_ROOMS) return this.send(ws, { v: 1, t: 'error', code: 'too_many' });
+      rest.push({ ch: m.ch, mode: m.mode, ...(until !== undefined ? { until } : {}) });
+    }
+    this.saveNotify(me.uid, rest);
+    this.tellUser(me.uid, () => ({ v: 1, t: 'chat.notify', items: this.notifyOf(me.uid) }));
+  }
+
+  private saveNotify(uid: string, items: RoomNotify[]) {
+    this.setKv(
+      `cn:${uid}`,
+      items.length
+        ? JSON.stringify(Object.fromEntries(items.map((e) => [e.ch, { mode: e.mode, until: e.until }])))
+        : null,
+    );
+  }
+
   private setKv(k: string, value: string | null) {
     if (value === null) this.sql.exec('DELETE FROM kv WHERE k = ?', k);
     else this.sql.exec('INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)', k, value);
@@ -6059,6 +6125,7 @@ export class SpaceDO extends DurableObject<Env> {
       pins: this.pinsOf('c', 0),
       threads: this.threadsOf(uid),
       act: this.activityOf(uid),
+      ...(this.kv(`cn:${uid}`) ? { notify: this.notifyOf(uid) } : {}),
       saved: this.savedOf(uid),
       marks: this.marksOf(uid),
       decor: this.decor(),
@@ -6736,18 +6803,31 @@ export class SpaceDO extends DurableObject<Env> {
       for (const uid of touched) this.pushThreads(uid);
     }
     for (const [uid, ids] of fresh) this.pushActivity(uid, ids);
-    if (kind === 'c' && told.size) {
+    if (kind === 'c') {
       const name = this.memberRow(p.uid)?.name ?? '';
       const text = this.pushPreview(p.text);
+      const loud = this.roomLoudness(p.ch, p.at);
       // one batch per thread for replies; a mention outside a thread batches per room and writer
       const key = p.parent ? `t:${p.parent}` : `m:${p.ch}:${p.uid}`;
-      for (const [uid, type] of told)
+      // people who chose "every message" for this room hear the rest of it too (when they are away)
+      for (const [uid, mode] of loud)
+        if (
+          mode === 'all' &&
+          uid !== p.uid &&
+          !told.has(uid) &&
+          this.mayView(uid, p) &&
+          this.memberRow(uid)?.banned === 0
+        )
+          this.pushChat(uid, `m:${p.ch}:${p.uid}`, p.uid, `${name}: ${text}`);
+      for (const [uid, type] of told) {
+        if (loud.get(uid) === 'mute') continue;
         this.pushChat(
           uid,
           key,
           p.uid,
           `${name} ${type === 'mention' ? (mentioned.has(uid) ? 'กล่าวถึงคุณ' : 'กล่าวถึงทุกคน') : 'ตอบในเธรดที่คุณติดตาม'}: ${text}`,
         );
+      }
       this.flushPush();
     }
   }
@@ -8020,6 +8100,8 @@ export class SpaceDO extends DurableObject<Env> {
       case 'thr.read':
       case 'act.read':
         return this.threadAction(ws, me, m);
+      case 'chat.notify':
+        return this.setNotify(ws, me, m, now);
       case 'msg.rx':
       case 'msg.pin':
       case 'msg.save':
