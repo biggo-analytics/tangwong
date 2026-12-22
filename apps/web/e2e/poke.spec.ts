@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { closePeople, onboard, person, twoInHouse } from './helpers';
+import { closePeople, me, onboard, person, roomsTab, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -124,5 +124,34 @@ test('poke: "รับทราบ" tells the poker, and the notice is kept', as
   await b.locator('.pokebar').getByRole('button', { name: 'รับทราบ' }).click();
   await expect(b.locator('.pokebar')).toHaveCount(0);
   await expect(a.getByText('แพรว รับทราบแล้ว').first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('poke: "เดินไปหา" from another room takes the room shortcut, then walks up to the caller', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านเดินไปหา');
+  const cvA = a.locator('#wc');
+  const cvB = b.locator('#wc');
+  const zoneB = await cvB.getAttribute('data-zone');
+  // A goes to another room first (a click on that room's card in the list)
+  await roomsTab(a);
+  const other = a.locator(`[data-room]:not([data-room="${zoneB}"])`).first();
+  const target = await other.getAttribute('data-room');
+  await other.locator('h3, b, .rname, header').first().click();
+  await expect(cvA).toHaveAttribute('data-zone', target!);
+  expect(target).not.toBe(zoneB);
+
+  // B calls A from B's own room; A walks over
+  await b.locator('.person-btn', { hasText: 'ต้น' }).click();
+  await b.getByRole('button', { name: 'เรียก', exact: true }).click();
+  await a.locator('.pokebar').getByRole('button', { name: 'เดินไปหา' }).click();
+  await expect(cvA).toHaveAttribute('data-zone', zoneB!);
+  await expect
+    .poll(async () => {
+      const [ax, ay] = await me(cvA);
+      const [bx, by] = await me(cvB);
+      return Math.hypot(ax - bx, ay - by);
+    })
+    .toBeLessThan(40);
   expect(errors).toEqual([]);
 });

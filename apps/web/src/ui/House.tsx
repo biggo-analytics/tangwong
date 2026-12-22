@@ -931,15 +931,31 @@ function HouseShell({ view }: { view: HouseView }) {
     house.send({ t: 'poke', to: sid });
     toast(`เรียก ${nameOf(sid)} แล้ว เขาจะได้ยินเสียงเรียก`);
   };
+  /**
+   * "เดินไปหา": in the same room walk over; from another room (or floor) take the same shortcut as picking that room in the
+   * list (it keeps its rules: a meeting room, a locked room's knock card), then walk up to them.
+   */
+  const walkToCaller = (sid: number) => {
+    const w = worldRef.current;
+    const e = house.ents.get(sid);
+    if (!w || !e) return toast(`${nameOf(sid)} ไม่ได้อยู่ในบ้านตอนนี้`);
+    const room = roomOf(e.zone);
+    if (roomOf(w.placeId()) !== room) {
+      goRoomRef.current(room);
+      if (roomOf(w.placeId()) !== room) return toast('ห้องนี้ล็อกอยู่');
+      // a meeting room seats me at its table: nothing to walk to
+      if (w.isMeetZone(room)) return;
+    }
+    if (!w.walkToPeer(sid)) toast(`เดินไปหา ${nameOf(sid)} ไม่ได้ตอนนี้`);
+  };
   const answerPoke = (walk: boolean) => {
     const from = poke.value;
     clearTimeout(pokeTimer.current);
     A.SFX.stopRing();
     poke.value = 0;
     if (!from) return;
-    if (walk) {
-      if (!world?.walkToPeer(from)) toast(`${nameOf(from)} ไม่ได้อยู่ในบ้านตอนนี้`);
-    } else house.send({ t: 'poke.reply', to: from, ack: true });
+    if (walk) walkToCaller(from);
+    else house.send({ t: 'poke.reply', to: from, ack: true });
   };
   useEffect(() => {
     house.onPoke = (from) => {
