@@ -1,5 +1,15 @@
 [
   {
+    "id": "fix-walk-under-tables",
+    "day": null,
+    "kind": "fixed",
+    "th": ["โต๊ะกันทางเดินทั้งตัวแล้ว", "ตัวละครเดินทะลุหรือลอดใต้โต๊ะและโต๊ะทำงานไม่ได้อีก ต้องเดินอ้อมเหมือนเฟอร์นิเจอร์ชิ้นอื่น"],
+    "en": [
+      "Tables now block the whole table top",
+      "You can no longer walk through or under a table or desk: go around it like any other furniture."
+    ]
+  },
+  {
     "id": "fix-night-rooms-light",
     "day": null,
     "kind": "fixed",

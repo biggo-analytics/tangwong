@@ -1,4 +1,4 @@
-import { ITEM_SIZES, itemSize, itemSolids, UNDER_SOLIDS } from '@tangwong/protocol';
+import { ITEM_SIZES, itemSize, itemSolids, TABLE_BACK_ROWS, UNDER_SOLIDS } from '@tangwong/protocol';
 import { describe, expect, it } from 'vitest';
 import * as A from '../src/art/art.js';
 import { DECOR, decorPic, decorSolids, decorTurns } from '../src/art/decor';
@@ -44,5 +44,27 @@ describe('the shared item sizes are the catalog', () => {
     } finally {
       A.useMap('v1');
     }
+  });
+});
+
+describe('desks and tables block over their whole top', () => {
+  it('a table blocks its picture but the back rows, a lamp or a chair keeps its 6 px foot', () => {
+    // 'desk-plain' is 32 x 21 and 'table-wood' 46 x 39: both are walked around, not through
+    const [desk] = itemSolids('desk-plain', 100, 200);
+    expect(desk).toEqual({ x0: 100, y0: 200 - 15, x1: 132, y1: 200 });
+    const [wood] = itemSolids('table-wood', 0, 100);
+    expect(wood!.y1 - wood!.y0).toBe(39 - TABLE_BACK_ROWS);
+    // a stretched table's own size counts
+    const [wide] = itemSolids('table-wood', 0, 100, 0, 80, 50);
+    expect(wide).toEqual({ x0: 0, y0: 100 - (50 - TABLE_BACK_ROWS), x1: 80, y1: 100 });
+    // not tables: the old foot
+    const [lamp] = itemSolids('amp', 0, 50);
+    expect(lamp!.y1 - lamp!.y0).toBe(6);
+  });
+
+  it('the client catalog blocks the same box as the house', () => {
+    const d = DECOR.find((x) => x.id === 'desk-plain')!;
+    const [foot] = decorSolids(d, 100, 200);
+    expect(foot).toEqual([100, 200 - 15, 32, 15]);
   });
 });

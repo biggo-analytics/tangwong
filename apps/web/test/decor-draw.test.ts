@@ -264,8 +264,8 @@ describe('what blocks walking', () => {
     expect(decorSolids(item({ kind: 'floor' }), 100, 200)).toEqual([]);
   });
 
-  it('a stretched table blocks its own width', () => {
-    expect(decorSolid(DECOR_BY_ID.get('table-wood')!, 0, 100, 0, 80, 30)).toEqual([0, 94, 80, 6]);
+  it('a stretched table blocks its own width and all but its back rows', () => {
+    expect(decorSolid(DECOR_BY_ID.get('table-wood')!, 0, 100, 0, 80, 30)).toEqual([0, 76, 80, 24]);
   });
 });
 

@@ -1,7 +1,7 @@
 // Furniture and decoration from the LimeZu atlas (built by scripts/decor.mjs). Items are found by Thai or
 // English name, drawn at whole-pixel scales, and say how they sit in a room (see DecorKind).
 import type { ChessPair } from '@tangwong/games';
-import { deskTopWidth, STRETCH_MAX, STRETCH_MIN } from '@tangwong/protocol';
+import { deskTopWidth, STRETCH_MAX, STRETCH_MIN, tableBody } from '@tangwong/protocol';
 import { BOARD_SETS, SET, SET_FEET, type SetGame, setCanvas } from './board-set';
 import catalog from './furniture';
 import type { GameSetDef } from './game-set';
@@ -869,7 +869,8 @@ export function decorSolid(
   if (d.grow) return [x + (p.w >> 1) - 6, base - 4, 12, 4];
   // a tall thin thing (pole, Christmas tree): only its foot in the middle
   if (d.foot && d.foot < p.w) return [x + ((p.w - d.foot) >> 1), base - 4, d.foot, Math.min(4, p.h)];
-  const foot = Math.min(6, p.h);
+  // a desk or table blocks over its whole top, not only the 6 px at its foot (the same rule as the house's itemSolids)
+  const foot = Math.min(tableBody(d.id, p.h) ?? 6, p.h);
   return [x, base - foot, p.w, foot];
 }
 
