@@ -8108,7 +8108,7 @@ export class SpaceDO extends DurableObject<Env> {
         const key = `${m.to}>${me.sid}`;
         if (!this.pokes.has(key) || this.pokeAnswered.has(key)) return;
         this.pokeAnswered.add(key);
-        this.send(target, { v: 1, t: 'poke.reply', from: me.sid });
+        this.send(target, { v: 1, t: 'poke.reply', from: me.sid, ...(m.ack ? { ack: true as const } : {}) });
         return;
       }
       case 'talk': {

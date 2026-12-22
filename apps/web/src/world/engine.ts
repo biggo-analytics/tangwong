@@ -1860,6 +1860,18 @@ export class World {
 
   private lastClick: { t: number; x: number; y: number } | null = null;
 
+  /** Walk up to where a person stands now (like tapping the floor beside them); false when they are not here. */
+  walkToPeer(sid: number): boolean {
+    const e = this.c.house.ents.get(sid);
+    if (!e || this.level || this.c.blocked?.()) return false;
+    const me = this.self;
+    const dx = e.x - me.x;
+    const dy = e.y - me.y;
+    const d = Math.hypot(dx, dy);
+    if (d > 24) this.target = { x: me.x + (dx / d) * (d - 24), y: me.y + (dy / d) * (d - 24) };
+    return true;
+  }
+
   /** Both cameras pick on the same floor, so locks, desk actions and collision checks agree. */
   activateAt(wx: number, wy: number, e: PointerEvent, picked?: number | null) {
     if (this.c.blocked?.()) return;

@@ -755,8 +755,8 @@ export const SpaceClientSchema = v.variant('t', [
   }),
   /** "เรียก": ask someone, with a chime that rings even in focus mode, to come and talk. One per sender and target per POKE_GAP_MS. */
   v.object({ v: V, t: v.literal('poke'), to: sid }),
-  /** The quiet answer to a poke: "เดี๋ยวก่อน" (not now). Only passed on if that person poked me lately. */
-  v.object({ v: V, t: v.literal('poke.reply'), to: sid }),
+  /** The quiet answer to a poke: `ack` means "got it" (รับทราบ); without it "เดี๋ยวก่อน" (not now, older screens). Only passed on if that person poked me lately. */
+  v.object({ v: V, t: v.literal('poke.reply'), to: sid, ack: v.optional(v.boolean()) }),
   /** One-to-one talk: ask someone, answer yes or no, or hang up. The house only passes it on. */
   v.object({ v: V, t: v.literal('talk'), to: sid, op: v.picklist(['ask', 'yes', 'no', 'end']) }),
   /**
@@ -1393,7 +1393,7 @@ export type SpaceServerMsg =
   | { v: 1; t: 'pen.cfg'; sid: number; open: boolean; full?: boolean }
   | { v: 1; t: 'knock'; from: number }
   | { v: 1; t: 'poke'; from: number }
-  | { v: 1; t: 'poke.reply'; from: number }
+  | { v: 1; t: 'poke.reply'; from: number; ack?: boolean }
   | { v: 1; t: 'talk'; from: number; op: 'ask' | 'yes' | 'no' | 'end' }
   /** You were invited to a talk group: its id, who asked, and who is in it so far (session ids). */
   | { v: 1; t: 'grp.invite'; id: number; from: number; members: number[] }

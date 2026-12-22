@@ -72,7 +72,7 @@ test('focus mode: starting a talk (A asks, B accepts) lets A hear B', async ({ b
   expect(errors).toEqual([]);
 });
 
-test('poke: B hears the chime and sees the card even in focus mode, taps คุยเลย and the talk starts; a second poke is refused', async ({
+test('poke: B hears the chime and sees the card even in focus mode, taps เดินไปหา and no private talk opens; a second poke is refused', async ({
   browser,
 }) => {
   const errors: string[] = [];
@@ -87,7 +87,7 @@ test('poke: B hears the chime and sees the card even in focus mode, taps คุ�
   await expect(a.getByText('เรียก แพรว แล้ว')).toBeVisible();
 
   const card = b.locator('.pokebar');
-  await expect(card).toContainText('ต้น อยากคุยด้วย');
+  await expect(card).toContainText('ต้น เรียกคุณ');
   await expect(b.locator('body')).toHaveAttribute('data-last-sfx', 'chime');
   // the call keeps ringing (a repeating ringtone) until B answers
   await expect(b.locator('body')).toHaveAttribute('data-ringing', '1');
@@ -102,24 +102,27 @@ test('poke: B hears the chime and sees the card even in focus mode, taps คุ�
   await expect(a.getByText(/เรียกได้อีกครั้งใน \d+ วินาที/).first()).toBeVisible();
   await expect(b.locator('body')).toHaveAttribute('data-sfx-count', '1');
 
-  // one tap: the talk starts (A auto-accepts because A called)
-  await card.getByRole('button', { name: 'คุยเลย' }).click();
+  // there is no talk in the card: it only offers walking over and "got it"
+  await expect(card.getByRole('button', { name: 'คุยเลย' })).toHaveCount(0);
+  await card.getByRole('button', { name: 'เดินไปหา' }).click();
   await expect(card).toHaveCount(0);
   await expect(b.locator('body')).not.toHaveAttribute('data-ringing', '1');
-  await expect(a.locator('.talkbar', { hasText: 'คุยส่วนตัวกับ แพรว' })).toBeVisible();
-  await expect(b.locator('.talkbar', { hasText: 'คุยส่วนตัวกับ ต้น' })).toBeVisible();
-  await expect(b.locator('#wc')).toHaveAttribute('data-hearing', /^\d+$/);
+  // and nothing opened a private talk, for either of them
+  await a.waitForTimeout(800);
+  await expect(a.locator('.talkbar')).toHaveCount(0);
+  await expect(b.locator('.talkbar')).toHaveCount(0);
+  await expect(b.locator('#wc')).toHaveAttribute('data-hearing', '');
   expect(errors).toEqual([]);
 });
 
-test('poke: "เดี๋ยวก่อน" tells the poker, and the notice is kept', async ({ browser }) => {
+test('poke: "รับทราบ" tells the poker, and the notice is kept', async ({ browser }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านเรียกรอ');
   await a.locator('.person-btn', { hasText: 'แพรว' }).click();
   await a.getByRole('button', { name: 'เรียก', exact: true }).click();
-  await expect(b.locator('.pokebar')).toContainText('ต้น อยากคุยด้วย');
-  await b.locator('.pokebar').getByRole('button', { name: 'เดี๋ยวก่อน' }).click();
+  await expect(b.locator('.pokebar')).toContainText('ต้น เรียกคุณ');
+  await b.locator('.pokebar').getByRole('button', { name: 'รับทราบ' }).click();
   await expect(b.locator('.pokebar')).toHaveCount(0);
-  await expect(a.getByText('แพรว ตอบว่า เดี๋ยวก่อน').first()).toBeVisible();
+  await expect(a.getByText('แพรว รับทราบแล้ว').first()).toBeVisible();
   expect(errors).toEqual([]);
 });

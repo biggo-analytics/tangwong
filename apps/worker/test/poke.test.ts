@@ -74,3 +74,16 @@ it('passes "not now" back only as an answer to a poke, once', async () => {
   await sleep(80);
   expect(a!.c.msgs.filter((m) => m.t === 'poke.reply')).toHaveLength(0);
 });
+
+it('passes "got it" (ack) back with the answer, and older screens\' plain answer stays as it was', async () => {
+  const [a, b] = await crowd(2);
+  a!.c.send({ t: 'poke', to: b!.sid });
+  await b!.c.next('poke');
+  b!.c.send({ t: 'poke.reply', to: a!.sid, ack: true });
+  expect(await a!.c.next('poke.reply')).toEqual({ v: 1, t: 'poke.reply', from: b!.sid, ack: true });
+  // the next poke (after the gap is not waited for: the other direction is separate) answered the old way
+  b!.c.send({ t: 'poke', to: a!.sid });
+  await a!.c.next('poke');
+  a!.c.send({ t: 'poke.reply', to: b!.sid });
+  expect(await b!.c.next('poke.reply')).toEqual({ v: 1, t: 'poke.reply', from: a!.sid });
+});
