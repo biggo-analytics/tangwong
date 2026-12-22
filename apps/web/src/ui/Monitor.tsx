@@ -32,7 +32,12 @@ import { Operations } from './MonitorOperations';
 import { Cloud, People } from './MonitorPeople';
 import '../styles/monitor.css';
 
-const categories: Record<string, string> = { bug: 'ปัญหาการใช้งาน', abuse: 'พฤติกรรมไม่เหมาะสม', privacy: 'ความเป็นส่วนตัว' };
+const categories: Record<string, string> = {
+  bug: 'ปัญหาการใช้งาน',
+  abuse: 'พฤติกรรมไม่เหมาะสม',
+  privacy: 'ความเป็นส่วนตัว',
+  idea: 'ขอปรับปรุง',
+};
 const providers: Record<string, string> = {
   google: 'Google',
   github: 'GitHub',

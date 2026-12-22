@@ -32,6 +32,10 @@ export const FEATURES = ['newHouses', 'musicSearch', 'reports'] as const;
 export type Feature = (typeof FEATURES)[number];
 const DAY = 86_400_000;
 const RETENTION = 30 * DAY;
+/** Most pictures on one report, the largest one (bytes, after the browser shrank it), and all of them together. */
+export const REPORT_IMAGES = 3;
+export const REPORT_IMAGE_BYTES = 600_000;
+const REPORT_IMAGES_TOTAL = 200_000_000;
 
 export interface DirectoryEntry {
   id: string;
@@ -66,6 +70,11 @@ export class DirectoryDO extends DurableObject<Env> {
     this.sql.exec(
       'CREATE TABLE IF NOT EXISTS reports(id TEXT PRIMARY KEY, sender TEXT NOT NULL, category TEXT NOT NULL, message TEXT NOT NULL, created INTEGER NOT NULL)',
     );
+    // up to REPORT_IMAGES small JPEGs per report, kept and erased with it (see addReportImage)
+    this.sql.exec(
+      'CREATE TABLE IF NOT EXISTS report_images(report_id TEXT NOT NULL, n INTEGER NOT NULL, bytes BLOB NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(report_id, n))',
+    );
+    this.sql.exec('CREATE INDEX IF NOT EXISTS report_images_age ON report_images(created)');
     this.sql.exec('CREATE INDEX IF NOT EXISTS reports_sender ON reports(sender, created)');
     this.sql.exec('CREATE INDEX IF NOT EXISTS reports_age ON reports(created)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS report_erasure(sender TEXT PRIMARY KEY, expires INTEGER NOT NULL)');
@@ -124,8 +133,35 @@ export class DirectoryDO extends DurableObject<Env> {
     return 'created';
   }
 
+  /**
+   * Attach one picture (a JPEG the browser shrank) to a report of the same sender. Refused when the report is gone or is
+   * somebody else's, already has its pictures, or the site's picture space is used up. Pictures leave with the report.
+   */
+  async addReportImage(id: string, sender: string, bytes: ArrayBuffer, receivedAt: number) {
+    const now = Date.now();
+    await this.scheduleCleanup(now + RETENTION);
+    if (!(receivedAt > Date.now() - DAY)) return 'erased';
+    const own = this.sql
+      .exec<{ n: number }>('SELECT COUNT(*) n FROM reports WHERE id = ? AND sender = ?', id, sender)
+      .one();
+    if (!own.n) return 'no_report';
+    const kept = this.sql.exec<{ n: number }>('SELECT COUNT(*) n FROM report_images WHERE report_id = ?', id).one().n;
+    const total = this.sql.exec<{ n: number | null }>('SELECT SUM(length(bytes)) n FROM report_images').one().n ?? 0;
+    if (kept >= REPORT_IMAGES || total + bytes.byteLength > REPORT_IMAGES_TOTAL) return 'full';
+    this.sql.exec('INSERT INTO report_images VALUES (?, ?, ?, ?)', id, kept, bytes, now);
+    return 'created';
+  }
+
+  async reportImage(id: string, n: number) {
+    const row = this.sql
+      .exec<{ bytes: ArrayBuffer }>('SELECT bytes FROM report_images WHERE report_id = ? AND n = ?', id, n)
+      .toArray()[0];
+    return row?.bytes ?? null;
+  }
+
   override async alarm() {
     const now = Date.now();
+    this.sql.exec('DELETE FROM report_images WHERE created <= ?', now - RETENTION);
     this.sql.exec('DELETE FROM monitor_actions WHERE at <= ?', now - RETAIN);
     this.sql.exec('DELETE FROM monitor_versions WHERE at <= ?', now - RETAIN);
     this.sql.exec('DELETE FROM monitor_bins WHERE at <= ?', now - RETAIN);
@@ -216,11 +252,13 @@ export class DirectoryDO extends DurableObject<Env> {
     await this.scheduleCleanup(expires);
     this.ctx.storage.transactionSync(() => {
       this.sql.exec('INSERT OR REPLACE INTO report_erasure VALUES (?,?)', sender, expires);
+      this.sql.exec('DELETE FROM report_images WHERE report_id IN (SELECT id FROM reports WHERE sender = ?)', sender);
       this.sql.exec('DELETE FROM reports WHERE sender = ?', sender);
     });
   }
 
   async closeReport(id: string) {
+    this.sql.exec('DELETE FROM report_images WHERE report_id = ?', id);
     return this.sql.exec('DELETE FROM reports WHERE id = ?', id).rowsWritten > 0;
   }
 
@@ -277,8 +315,8 @@ export class DirectoryDO extends DurableObject<Env> {
   async overview(after: string) {
     const now = Date.now();
     const reports = this.sql
-      .exec<{ id: string; category: string; message: string; created: number }>(
-        'SELECT id, category, message, created FROM reports WHERE created > ? ORDER BY created, id LIMIT 25',
+      .exec<{ id: string; category: string; message: string; created: number; images: number }>(
+        'SELECT id, category, message, created, (SELECT COUNT(*) FROM report_images WHERE report_id = reports.id) AS images FROM reports WHERE created > ? ORDER BY created, id LIMIT 25',
         now - RETENTION,
       )
       .toArray();

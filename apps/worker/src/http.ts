@@ -20,6 +20,9 @@ export const LINE_HOOK = '/api/line/webhook';
 const UPLOAD_PATH = /^\/api\/houses\/[a-z0-9]{10}\/files$/;
 const SPEECH_PATH = /^\/api\/houses\/[a-z0-9]{10}\/meeting-speech$/;
 const speechBody = bodyLimit({ maxSize: 320000, onError: (c) => c.json({ error: 'body_too_large' }, 413) });
+/** One shrunk picture for a report (PUT, image/jpeg): the only binary body besides files and speech. */
+const REPORT_IMAGE_PATH = /^\/api\/reports\/[a-z0-9]{16}\/images$/;
+const imageBody = bodyLimit({ maxSize: 600_000, onError: (c) => c.json({ error: 'image_too_large' }, 413) });
 const FAKE_PUSH_PATH = /^\/api\/e2e\/push\/[A-Za-z0-9_-]{1,64}$/;
 export const isUpload = (c: Context<App>) => c.req.method === 'POST' && UPLOAD_PATH.test(c.req.path);
 export const isFakePush = (c: Context<App>) => c.env.E2E_FAKE_PUSH === '1' && FAKE_PUSH_PATH.test(c.req.path);
@@ -146,6 +149,7 @@ export function installHttp(app: Hono<App>) {
     }
     const upload = isUpload(c);
     const speech = c.req.method === 'POST' && SPEECH_PATH.test(c.req.path);
+    const image = c.req.method === 'PUT' && REPORT_IMAGE_PATH.test(c.req.path);
     if (write && !isFakePush(c)) {
       const type = c.req.header('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase();
       if (
@@ -153,9 +157,11 @@ export function installHttp(app: Hono<App>) {
           ? type !== 'application/octet-stream'
           : c.req.path === TEAM_SHORTCUT
             ? type !== 'application/x-www-form-urlencoded'
-            : type !== 'application/json' && !(speech && type === 'application/octet-stream')
+            : image
+              ? type !== 'image/jpeg'
+              : type !== 'application/json' && !(speech && type === 'application/octet-stream')
       )
-        throw fail(400, upload ? 'binary_required' : 'json_required');
+        throw fail(400, upload || image ? 'binary_required' : 'json_required');
     }
     c.set('receivedAt', Date.now());
     const credentials = await authenticate(c);
@@ -170,11 +176,13 @@ export function installHttp(app: Hono<App>) {
     const checkSize =
       speech && c.req.header('Content-Type') === 'application/octet-stream'
         ? speechBody
-        : upload
-          ? fileBody
-          : c.req.path === LINE_HOOK || teamHook(c.req.path)
-            ? hookBody
-            : smallBody;
+        : image
+          ? imageBody
+          : upload
+            ? fileBody
+            : c.req.path === LINE_HOOK || teamHook(c.req.path)
+              ? hookBody
+              : smallBody;
     return checkSize(c, next);
   });
 }

@@ -1,5 +1,18 @@
 [
   {
+    "id": "feedback-suggestions-images",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ขอปรับปรุงและแนบรูปได้จากในบ้าน",
+      "เปิด “อื่น ๆ” → “แจ้งปัญหาหรือขอปรับปรุง” เลือกหมวด “ขอปรับปรุง” และแนบรูปได้ไม่เกิน 3 รูป รูปจะถูกย่อในเครื่องก่อนส่งและผู้ดูแลเก็บไว้ไม่เกิน 30 วัน"
+    ],
+    "en": [
+      "Suggest improvements and attach pictures from inside the house",
+      "Open More → Report an issue or suggest, choose Suggest an improvement and attach up to 3 pictures. They are shrunk on your device before sending and kept for up to 30 days."
+    ]
+  },
+  {
     "id": "house-votes",
     "day": null,
     "kind": "new",
