@@ -219,14 +219,14 @@ export class FileDO extends DurableObject<Env> {
    * A member erased their data: delete every file they uploaded, and every file of a private chat they were part of
    * (the other person's half only makes sense beside theirs, as with the messages). Returns the removed ids.
    */
-  async removeBy(uid: string): Promise<string[]> {
+  async removeBy(uid: string): Promise<{ ids: string[]; private: string[] }> {
     const mine = 'uid = ?1 OR da = ?1 OR db = ?1';
     return this.ctx.storage.transactionSync(() => {
       this.sql.exec(`DELETE FROM chunks WHERE id IN (SELECT id FROM files WHERE ${mine})`, uid);
-      return this.sql
-        .exec<{ id: string }>(`DELETE FROM files WHERE ${mine} RETURNING id`, uid)
-        .toArray()
-        .map((r) => r.id);
+      const rows = this.sql
+        .exec<{ id: string; da: string | null }>(`DELETE FROM files WHERE ${mine} RETURNING id, da`, uid)
+        .toArray();
+      return { ids: rows.map((r) => r.id), private: rows.filter((r) => r.da !== null).map((r) => r.id) };
     });
   }
 

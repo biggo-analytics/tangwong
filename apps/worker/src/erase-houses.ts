@@ -8,11 +8,15 @@ import { forgetHouses, indexedHouses, rememberHouses } from './my-houses';
 /** Finish all stores before removing the reference. A failed step may be retried after membership is gone. */
 export async function eraseHouseData(c: Context<App>, id: string, uid: string) {
   const removed = await files(c, id).removeBy(uid);
-  await Promise.all([space(c, id).filesRemoved(removed), bank(c, id).forget(uid), forgetAtTables(c.env, id, uid)]);
+  await Promise.all([
+    space(c, id).filesRemoved(removed.ids, removed.private),
+    bank(c, id).forget(uid),
+    forgetAtTables(c.env, id, uid),
+  ]);
   await forgetHouses(c.env, uid, [id]);
   // A concurrent rejoin might already have re-indexed this id while files were being removed.
   if (await space(c, id).houseSummary(uid)) await rememberHouses(c.env, uid, [id]);
-  return removed.length;
+  return removed.ids.length;
 }
 
 /** An erased house can still have a private reference. Drop it for both self-service and operator requests. */

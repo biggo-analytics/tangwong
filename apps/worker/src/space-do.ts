@@ -4415,6 +4415,27 @@ export class SpaceDO extends DurableObject<Env> {
     return to.length;
   }
 
+  /** Ids of private-chat files whose messages are gone but whose bytes are not yet deleted from FileDO. */
+  private pendingPurge(): string[] {
+    const raw = this.kv('dmpurge');
+    return raw ? (JSON.parse(raw) as string[]) : [];
+  }
+
+  /** Delete the pending private-chat files; what fails stays queued and is retried by the alarm. */
+  private async drainPurge(): Promise<void> {
+    const hid = this.house()?.id;
+    const ids = this.pendingPurge();
+    if (!hid || ids.length === 0) return;
+    try {
+      await this.env.FILES.get(this.env.FILES.idFromName(hid)).purgeDm(ids);
+      const rest = this.pendingPurge().filter((id) => !ids.includes(id));
+      this.setKv('dmpurge', rest.length ? JSON.stringify(rest) : null);
+    } catch (e) {
+      console.error('purgeDm', e);
+    }
+    this.scheduleAlarm();
+  }
+
   private dmTarget(uid: string, peer: string, parent?: number) {
     const sender = this.memberRow(uid);
     const to = this.memberRow(peer);
@@ -4463,10 +4484,15 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   /** Files were deleted or expired: drop their chat announcements (a private chat's only for its two people). */
-  async filesRemoved(ids: string[]): Promise<void> {
+  async filesRemoved(ids: string[], priv: string[] = []): Promise<void> {
     if (ids.length === 0) return;
     const open: string[] = [];
     for (const id of ids) {
+      // a private-chat file is never announced to the house, even when its messages are already gone
+      if (priv.includes(id)) {
+        this.sql.exec('DELETE FROM dm WHERE fid = ?', id);
+        continue;
+      }
       const gone = this.sql
         .exec<{ id: number; a: string; b: string }>('SELECT id, a, b FROM dm WHERE fid = ?', id)
         .toArray();
@@ -4569,6 +4595,7 @@ export class SpaceDO extends DurableObject<Env> {
     if (teamAt !== null) times.push(Math.max(now + 1, teamAt));
     const expiry = auditDeadline(this.sql);
     if (expiry !== null) times.push(expiry);
+    if (this.kv('dmpurge')) times.push(now + 30_000);
     const work = this.nextWorkWake();
     if (work !== null) times.push(work);
     const dg = dgDeadline(this.dg());
@@ -4957,6 +4984,7 @@ export class SpaceDO extends DurableObject<Env> {
         this.ctx.waitUntil(this.teamHost().then((host) => Promise.all(pending.map((row) => refreshSource(host, row)))));
     }
     this.expireWorkDue(now);
+    await this.drainPurge();
     const wake = this.kv('activities:next');
     if (wake && Number(wake) <= now) this.saveActivity('social', tickSocial(this.activityState('social'), now), now);
     this.musicCheckpoint(now);
@@ -7024,6 +7052,8 @@ export class SpaceDO extends DurableObject<Env> {
           this.sql.exec(`DELETE FROM ${tbl} WHERE parent = ?`, f.msg.id);
           this.sql.exec(`DELETE FROM ${tbl} WHERE id = ?`, f.msg.id);
           this.sql.exec('DELETE FROM follows WHERE kind = ? AND id = ?', f.kind, f.msg.id);
+          // written in the same step as the rows, so the files cannot be forgotten if the purge below fails
+          if (dmFiles.length) this.setKv('dmpurge', JSON.stringify([...this.pendingPurge(), ...dmFiles]));
         });
         if (f.msg.parent) {
           const th = this.threadSums(f.kind, [f.msg.parent]).get(f.msg.parent);
@@ -7041,13 +7071,7 @@ export class SpaceDO extends DurableObject<Env> {
         );
         if (pinned) this.sendPins(f);
         // the files of a private message (and of its thread) go with it
-        const hid = this.house()?.id;
-        if (hid && dmFiles.length)
-          this.ctx.waitUntil(
-            this.env.FILES.get(this.env.FILES.idFromName(hid))
-              .purgeDm(dmFiles)
-              .catch((e) => console.error('purgeDm', e)),
-          );
+        if (dmFiles.length) this.ctx.waitUntil(this.drainPurge());
         for (const u of savers) this.tellUser(u, () => ({ v: 1, t: 'saved', items: this.savedOf(u) }));
         return;
       }

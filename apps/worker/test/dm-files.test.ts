@@ -1,4 +1,4 @@
-import { SELF } from 'cloudflare:test';
+import { env, runInDurableObject, SELF } from 'cloudflare:test';
 import type { SharedFile, SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import { api, connect, grant, inviteAndJoin, json, newHouse, ORIGIN, signup, sleep } from './helpers';
@@ -140,4 +140,24 @@ it('erases every private-chat file of a person who is forgotten, both directions
   expect((await get(house.id, b.cookie, back.id)).status).toBe(404);
   // a chat with someone else is untouched
   expect((await get(house.id, b.cookie, other.id)).status).toBe(200);
+});
+
+it('tells no one outside the chat that a private file was erased', async () => {
+  const { a, b, staff, house, co } = await setup();
+  const priv = ((await (await upload(house.id, a.cookie, { dm: b.uid })).json()) as { file: SharedFile }).file;
+  expect((await api(`/api/houses/${house.id}/forget-me`, { body: {}, cookie: a.cookie })).status).toBe(200);
+  await sleep(150);
+  expect(co.msgs.some((m) => m.t === 'file.del' && m.ids.includes(priv.id))).toBe(false);
+  expect(staff.uid).not.toBe(a.uid);
+});
+
+it('keeps a deleted private message’s file queued until the purge succeeds', async () => {
+  const { a, b, house, ca, cb } = await setup();
+  const one = ((await (await upload(house.id, a.cookie, { dm: b.uid })).json()) as { file: SharedFile }).file;
+  const msg = await cb.next('dm', (m) => m.msg.file?.id === one.id);
+  ca.send({ t: 'msg.del', dm: b.uid, id: msg.msg.id });
+  await expect.poll(async () => (await get(house.id, a.cookie, one.id)).status).toBe(404);
+  await runInDurableObject(env.SPACE.get(env.SPACE.idFromName(house.id)), (_i, state) => {
+    expect(state.storage.sql.exec("SELECT v FROM kv WHERE k = 'dmpurge'").toArray()).toEqual([]);
+  });
 });
