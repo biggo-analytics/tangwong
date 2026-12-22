@@ -37,6 +37,8 @@ export interface Toast {
   text: string;
 }
 export const toasts = signal<Toast[]>([]);
+/** The chat room open in the chat panel (0 = the whole house), for features that post a card "here". */
+export const chatRoom = signal(0);
 let toastId = 0;
 export function toast(text: string, ms = 2800) {
   const id = ++toastId;

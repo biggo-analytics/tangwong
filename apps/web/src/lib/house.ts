@@ -70,6 +70,7 @@ import {
   viewLife,
   viewOffice,
   viewSocial,
+  voteClosedText,
 } from '@tangwong/protocol';
 import { trackEvent, trackMessage } from './analytics';
 import { LiveSocket, readMessage } from './live-socket';
@@ -1006,9 +1007,14 @@ export class HouseSession {
       case 'life.view':
         this.life.value = m.view;
         return;
-      case 'social.view':
+      case 'social.view': {
+        // an item that was open and is now closed: tell the bell (once per screen, for people who were here)
+        const was = new Map((this.social.value.votes ?? []).map((x) => [x.id, x.closedAt]));
         this.social.value = m.view;
+        for (const x of m.view.votes ?? [])
+          if (was.has(x.id) && was.get(x.id) === undefined && x.closedAt !== undefined) this.notify(voteClosedText(x));
         return;
+      }
       case 'activity.error':
         toast(m.message);
         return;

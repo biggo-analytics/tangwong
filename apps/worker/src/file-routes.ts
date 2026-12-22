@@ -58,7 +58,11 @@ fileRoutes.post('/', async (c) => {
     if (r.error === 'quota_full') throw fail(409, 'quota_full');
     throw r.error === 'too_large' ? new HTTPException(413, { message: 'file_too_large' }) : fail(400, 'empty_file');
   }
-  const shared = quiet || (peers ? await house.shareDmFile(r.file, peer, parent) : await house.shareFile(r.file, where));
+  const shared = quiet
+    ? await house.canShareFile(s.uid, { ch: 0 })
+    : peers
+      ? await house.shareDmFile(r.file, peer, parent)
+      : await house.shareFile(r.file, where);
   if (!shared) {
     // the room went away (or let the sender go) while the file was on its way: it is not kept anywhere else
     await store.remove(r.file.id, s.uid, true, null);

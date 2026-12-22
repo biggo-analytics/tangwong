@@ -195,6 +195,8 @@ it('shows the camera only to willing participants, respects scene unlocks and ca
 it('supports multi-select ballots and requires deliberate confirmation to create an event', async () => {
   const { house, panel, state, send } = setup();
   await panel('poll');
+  await click('สร้างใหม่');
+  await click('เวลานัด');
   await click('เพิ่มเวลา');
   expect(root.querySelectorAll('input[type=datetime-local]')).toHaveLength(3);
   await click('ลบ');

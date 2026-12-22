@@ -17,6 +17,7 @@ import '../styles/social.css';
 import { ConfirmButton } from './common';
 import { GroupPhoto, photoScenes } from './GroupPhoto';
 import { lastVisit } from './SocialNotices';
+import { VotesPane } from './Votes';
 
 interface Props {
   house: HouseSession;
@@ -148,7 +149,7 @@ function Quick({ house, close, enterTable }: Props) {
   );
 }
 
-function Polls({ house }: Props) {
+function TimePolls({ house }: Props) {
   const { polls } = house.social.value;
   const [title, setTitle] = useState('');
   const [times, setTimes] = useState(() => [1, 2].map((n) => localTime(house.serverNow() + n * 86_400_000)));
@@ -574,10 +575,14 @@ function Photos({ house, openTab }: Props) {
   );
 }
 
+function Polls(props: Props) {
+  return <VotesPane house={props.house} timePoll={() => <TimePolls {...props} />} />;
+}
+
 function Catchup({ house, openTab, members }: Props) {
   const since = lastVisit(house);
   const now = house.serverNow();
-  const { gifts, album, capsules, polls } = house.social.value;
+  const { gifts, album, capsules, polls, votes = [] } = house.social.value;
   const important = [
     ...house.act.value.items
       .filter((a) => !a.read)
@@ -616,7 +621,11 @@ function Catchup({ house, openTab, members }: Props) {
     .slice(0, 5);
   const news = [
     { tab: 'gifts', title: 'ของฝากรอเปิด', count: gifts.filter((g) => g.to === house.uid && !g.read).length },
-    { tab: 'poll', title: 'โหวตใหม่', count: polls.filter((p) => p.at > since).length },
+    {
+      tab: 'poll',
+      title: 'โหวตใหม่',
+      count: polls.filter((p) => p.at > since).length + votes.filter((x) => x.at > since).length,
+    },
     { tab: 'photos', title: 'รูปหมู่ใหม่', count: album.filter((p) => p.at > since).length },
     { tab: 'capsules', title: 'แคปซูลที่เปิดแล้ว', count: capsules.filter((c) => c.opened && c.opens > since).length },
   ].filter((n) => n.count > 0);

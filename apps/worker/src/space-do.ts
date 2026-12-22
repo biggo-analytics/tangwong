@@ -2236,6 +2236,13 @@ export class SpaceDO extends DurableObject<Env> {
       schedule: (at, note) =>
         at >= now && note.length <= 120 && !this.addEvent(me, { t: 'event.add', v: 1, at, note, game: 'hangout' }, now),
     };
+    if (
+      m.t === 'social' &&
+      (m.action.kind === 'choice.new' || m.action.kind === 'signup.new' || m.action.kind === 'ask.new') &&
+      m.action.share &&
+      !this.fileTarget(me.uid, { ch: m.action.ch })
+    )
+      return this.send(ws, { v: 1, t: 'activity.error', message: 'แชร์การ์ดเข้าห้องแชทนี้ไม่ได้ ลองปิดตัวเลือกแชร์การ์ด' });
     const next =
       m.t === 'social'
         ? applySocial(this.activityState('social'), m.action, ctx)
