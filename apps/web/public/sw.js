@@ -110,9 +110,43 @@ self.addEventListener('push', (event) => {
   );
 });
 
-// Tapping it brings the house forward when it is open in a tab, otherwise opens it. Other tabs (maybe in a call) stay put.
+// Device-only media reminders for browsers without the window Notification constructor.
+// The browser supplies the client id. The message never needs a house path or account id.
+const openingMedia = new Map();
+self.addEventListener('message', (event) => {
+  const { type, id, body } = event.data ?? {};
+  const mediaClient = event.source?.id;
+  if (type !== 'tw:media' || !mediaClient || !Number.isSafeInteger(id) || typeof body !== 'string') return;
+  const tag = `tw:media:${mediaClient}:${id}`;
+  event.waitUntil((async () => {
+    if (body) {
+      const shown = self.registration.showNotification('ตั้งวง', {
+        body: body.slice(0, 300), tag, lang: 'th', icon: '/icons/icon-192.png', data: { mediaClient },
+      });
+      openingMedia.set(tag, shown);
+      try {
+        await shown;
+      } finally {
+        openingMedia.delete(tag);
+      }
+    } else {
+      // Turning a device off may happen while showNotification is still pending.
+      await openingMedia.get(tag);
+      const notices = await self.registration.getNotifications({ tag });
+      for (const n of notices) if (n.tag === tag) n.close();
+    }
+  })().catch(() => undefined));
+});
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const mediaClient = event.notification.data?.mediaClient;
+  if (mediaClient) {
+    // A stale reminder must never reopen a house or switch to a different tab.
+    event.waitUntil(self.clients.get(mediaClient).then((win) => win?.focus()).catch(() => undefined));
+    return;
+  }
+  // A house push brings the matching tab forward or opens the house.
   const url = new URL(notificationPath(event.notification.data?.url), self.location.origin);
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {

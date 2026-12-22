@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LocalMedia } from '../src/lib/media';
+import { LocalMedia, mediaDuration, mediaKinds } from '../src/lib/media';
 import { toasts } from '../src/lib/store';
 
 /*
@@ -340,6 +340,93 @@ describe('LocalMedia: camera and screen', () => {
     expect(d.opened.map((t) => t.readyState)).toEqual(['ended', 'ended', 'ended']);
     expect([m.mic.value, m.cam.value, m.share.value]).toEqual([false, false, false]);
     expect(FakeCtx.all[0]!.closed).toBe(true);
+  });
+});
+
+describe('LocalMedia: privacy controls', () => {
+  it('shows elapsed whole seconds with minutes, then hours, even after the clock moves backwards', () => {
+    expect(mediaDuration(-1000)).toBe('00:00');
+    expect(mediaDuration(61_999)).toBe('01:01');
+    expect(mediaDuration(3_599_999)).toBe('59:59');
+    expect(mediaDuration(3_600_000)).toBe('1:00:00');
+    expect(mediaDuration(25 * 3_600_000 + 122_000)).toBe('25:02:02');
+  });
+
+  it('times each live source from permission, through device changes, until muted or stopped', async () => {
+    devices();
+    const m = new LocalMedia();
+    const since = () => mediaKinds.map((kind) => m.startedAt(kind));
+    const opening = m.setMic(true);
+    expect(since()).toEqual([0, 0, 0]);
+    vi.advanceTimersByTime(500);
+    await opening;
+    const start = Date.now();
+    vi.advanceTimersByTime(500);
+    await m.setCam(true);
+    vi.advanceTimersByTime(500);
+    await m.setShare(true);
+    vi.advanceTimersByTime(500);
+    await m.chooseMic('mic-2');
+    await m.chooseCam('cam-2');
+    expect(since()).toEqual([start, start + 500, start + 1000]);
+    await m.setMic(false);
+    expect(m.startedAt('mic')).toBe(0);
+    vi.advanceTimersByTime(500);
+    await m.setMic(true);
+    m.screenTrack!.dispatchEvent(new Event('ended'));
+    expect(since()).toEqual([start + 2000, start + 500, 0]);
+    m.stopBroadcast();
+    expect(since()).toEqual([0, 0, 0]);
+  });
+
+  it('cancels pending permissions on a room change and preserves already active devices', async () => {
+    const d = devices();
+    const m = new LocalMedia();
+    await m.setCam(true);
+    const pending = Promise.all([m.setMic(true), m.setShare(true)]);
+    m.cancelInactive();
+    await pending;
+    expect(d.opened.map((t) => t.readyState)).toEqual(['live', 'ended', 'ended']);
+    expect(m.camTrack).toBe(d.opened[0]);
+    await m.setCam(false);
+    await Promise.all([m.setMic(true), m.setShare(true)]);
+    const camera = m.setCam(true);
+    m.cancelInactive();
+    await camera;
+    expect(d.opened.slice(3).map((t) => t.readyState)).toEqual(['live', 'live', 'ended']);
+    expect([m.mic.value, m.cam.value, m.share.value]).toEqual([true, false, true]);
+    await m.setMic(false);
+    m.cancelInactive();
+    expect(d.opened[3]!.readyState).toBe('ended');
+    expect(m.rawTrack).toBeNull();
+    m.stopAll();
+  });
+
+  it('stop all revokes pending and live tracks without disabling the next call or leaving push-to-talk held', async () => {
+    const d = devices();
+    const m = new LocalMedia();
+    const open = () => Promise.all([m.setMic(true), m.setCam(true), m.setShare(true)]);
+    const pending = open();
+    m.stopBroadcast();
+    await pending;
+    expect(d.opened.map((t) => t.readyState)).toEqual(['ended', 'ended', 'ended']);
+    expect([m.rawTrack, m.camTrack, m.screenTrack]).toEqual([null, null, null]);
+    await open();
+    m.setPushToTalk(true);
+    m.talk(true);
+    expect(m.rawTrack?.enabled).toBe(true);
+    m.stopBroadcast();
+    expect(d.opened.slice(3).map((t) => t.readyState)).toEqual(['ended', 'ended', 'ended']);
+    expect([m.mic.value, m.cam.value, m.share.value]).toEqual([false, false, false]);
+    expect([m.micInput.value, m.camStream.value, m.screenStream.value]).toEqual([null, null, null]);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(FakeCtx.all[0]!.closed).toBe(false);
+    await open();
+    expect([m.mic.value, m.cam.value, m.share.value]).toEqual([true, true, true]);
+    expect(m.rawTrack?.enabled).toBe(false);
+    m.talk(true);
+    expect(m.rawTrack?.enabled).toBe(true);
+    m.stopAll();
   });
 });
 

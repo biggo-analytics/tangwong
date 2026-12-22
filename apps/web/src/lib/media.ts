@@ -1,8 +1,17 @@
-import { computed, signal } from '@preact/signals';
+import { batch, computed, signal } from '@preact/signals';
 import { trackEvent } from './analytics';
 import { toast } from './store';
 import { storeGet, storeSet } from './util';
 import { asFx, buildFx, type FxGraph, type VoiceFx } from './voicefx';
+
+export const mediaKinds = ['mic', 'cam', 'share'] as const;
+export type MediaKind = (typeof mediaKinds)[number];
+
+export function mediaDuration(ms: number): string {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${seconds >= 3600 ? `${Math.floor(seconds / 3600)}:` : ''}${pad(Math.floor(seconds / 60) % 60)}:${pad(seconds % 60)}`;
+}
 
 /** Only offer screen capture when the current browser and context support it. */
 export const CAN_SHARE_SCREEN = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
@@ -19,8 +28,8 @@ function explain(e: unknown, what: string): string {
  * Local microphone, camera and screen. Camera and screen tracks are stopped when switched off. The mic is
  * only muted (track disabled, silence goes out) while in the house: starting and stopping a capture with
  * echo cancellation makes the system switch audio modes (and Bluetooth headsets switch profiles), which
- * cuts everyone else's voice for a second or two. The mic is let go for real when leaving (`stopAll`),
- * or when its device or settings change while it is off. Peers receive tracks through Mesh via `onTracks`.
+ * cuts everyone else's voice for a second or two. Privacy controls and leaving the house fully release
+ * the mic, as do device or settings changes while it is off. Peers receive tracks through Mesh via `onTracks`.
  *
  * `micTrack` is the track that goes out: the raw capture (`rawTrack`) as it is, or, while a voice effect is on, the
  * output of a WebAudio graph fed by the raw capture. The level meter and the on/off gate (mute, push-to-talk) work
@@ -63,6 +72,18 @@ export class LocalMedia {
   readonly mic = signal(false);
   readonly cam = signal(false);
   readonly share = signal(false);
+  private readonly since = { mic: 0, cam: 0, share: 0 };
+
+  /** Count from successful capture. Changing devices or recovering an open mic keeps its original start. */
+  private setLive(kind: MediaKind, on: boolean) {
+    if (on && !this[kind].peek()) this.since[kind] = Date.now();
+    this[kind].value = on;
+  }
+
+  startedAt(kind: MediaKind) {
+    return this[kind].value ? this.since[kind] : 0;
+  }
+
   readonly camStream = signal<MediaStream | null>(null);
   readonly screenStream = signal<MediaStream | null>(null);
   readonly level = signal(0);
@@ -143,11 +164,7 @@ export class LocalMedia {
   setAudience(on: boolean) {
     if (this.audience === on) return;
     this.audience = on;
-    if (on) {
-      this.releaseMic();
-      void this.setCam(false);
-      void this.setShare(false);
-    }
+    if (on) this.stopBroadcast();
   }
 
   /** Mic on or off. Off only mutes; `fresh` forces a new capture (another device or new settings). */
@@ -158,7 +175,7 @@ export class LocalMedia {
     if (!on) {
       // Mute the old device immediately, even while its replacement awaits permission.
       this.gate(false);
-      this.mic.value = false;
+      this.setLive('mic', false);
       this.level.value = 0;
       this.onTracks?.();
       return;
@@ -166,7 +183,7 @@ export class LocalMedia {
     if (this.opening) return this.opening;
     if (!fresh && this.rawTrack?.readyState === 'live') {
       this.gate(!this.pushToTalk.value || this.pttDown);
-      this.mic.value = true;
+      this.setLive('mic', true);
       this.onTracks?.();
       return;
     }
@@ -218,7 +235,7 @@ export class LocalMedia {
       this.rawTrack?.stop();
       this.rawTrack = stream.getAudioTracks()[0] ?? null;
       const on = this.wantMic;
-      this.mic.value = on && !!this.rawTrack;
+      this.setLive('mic', on && !!this.rawTrack);
       this.startMeter(stream);
       this.applyFx(on && (!this.pushToTalk.value || this.pttDown));
       this.watchMic();
@@ -227,7 +244,7 @@ export class LocalMedia {
       if (lease !== this.micLease) return false;
       if (!quiet) this.wantMic = false;
       this.gate(false);
-      this.mic.value = false;
+      this.setLive('mic', false);
       if (!quiet || (e instanceof DOMException && e.name === 'NotAllowedError')) toast(explain(e, 'ไมค์'));
       return false;
     }
@@ -324,7 +341,7 @@ export class LocalMedia {
     if (!on) {
       this.camTrack?.stop();
       this.camTrack = null;
-      this.cam.value = false;
+      this.setLive('cam', false);
       this.camStream.value = null;
       this.onTracks?.();
       return;
@@ -349,7 +366,7 @@ export class LocalMedia {
       track?.addEventListener('ended', () => {
         if (this.camTrack === track) void this.setCam(false);
       });
-      this.cam.value = !!this.camTrack;
+      this.setLive('cam', !!this.camTrack);
       this.camStream.value = stream;
       this.onTracks?.();
     } catch (e) {
@@ -363,7 +380,7 @@ export class LocalMedia {
     if (!on) {
       this.screenTrack?.stop();
       this.screenTrack = null;
-      this.share.value = false;
+      this.setLive('share', false);
       this.screenStream.value = null;
       this.onTracks?.();
       return;
@@ -390,7 +407,7 @@ export class LocalMedia {
           if (this.screenTrack === track) void this.setShare(false);
         });
       }
-      this.share.value = !!this.screenTrack;
+      this.setLive('share', !!this.screenTrack);
       this.screenStream.value = stream;
       this.onTracks?.();
     } catch (e) {
@@ -423,7 +440,7 @@ export class LocalMedia {
     this.micTrack = null;
     this.dropFx();
     this.monitor.value = false;
-    this.mic.value = false;
+    this.setLive('mic', false);
     this.stopMeter();
     this.onTracks?.();
   }
@@ -566,13 +583,28 @@ export class LocalMedia {
     }
   }
 
+  /** Never let a delayed permission grant open a new device for a different room. */
+  cancelInactive() {
+    if (!this.mic.peek()) this.releaseMic();
+    if (!this.cam.peek()) void this.setCam(false);
+    if (!this.share.peek()) void this.setShare(false);
+  }
+
+  /** Revoke pending requests and release every capture without disposing the house session. */
+  stopBroadcast() {
+    batch(() => {
+      this.pttDown = false;
+      this.releaseMic();
+      void this.setCam(false);
+      void this.setShare(false);
+    });
+  }
+
   stopAll() {
     this.connection?.removeEventListener?.('change', this.updateNetwork);
-    this.releaseMic();
+    this.stopBroadcast();
     void this.meterCtx?.close().catch(() => undefined);
     this.meterCtx = null;
-    void this.setCam(false);
-    void this.setShare(false);
   }
 
   private startMeter(stream: MediaStream) {

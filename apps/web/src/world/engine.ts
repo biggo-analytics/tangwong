@@ -643,6 +643,8 @@ export class World {
 
   readonly zone = signal<A.Zone>(A.UNDER);
   readonly nearby = signal<number[]>([]);
+  /** Everyone in range, including the whole-house call, before connection limits. */
+  audience: number[] = [];
   /** The clickable spot (A.SPOTS) we stand right next to, if any: lets E open it too. */
   readonly nearSpot = signal<string | null>(null);
   /** People left out of the mesh because of {@link MAX_MEDIA_LINKS}. */
@@ -1450,10 +1452,14 @@ export class World {
 
   /** Step out of a meeting room through its door. */
   leaveMeeting(zone = 'meet') {
-    if (zone !== 'meet') return this.stepOutOf(zone);
-    const [x, y] = A.MEET_EXIT;
-    Object.assign(this.self, { x, y, dir: 'left', sit: false, moving: false });
-    this.target = null;
+    if (zone !== 'meet') this.stepOutOf(zone);
+    else {
+      const [x, y] = A.MEET_EXIT;
+      Object.assign(this.self, { x, y, dir: 'left', sit: false, moving: false });
+      this.target = null;
+    }
+    // Apply any media decision synchronously, before the next voice pass or movement.
+    this.updateZone();
   }
 
   /** Stand just outside a built room's door (the first door that leads out; else the nearest free spot outside it). */
@@ -1490,7 +1496,6 @@ export class World {
   /** The house sent me back out of a locked meeting room: stand outside its door and offer to knock. */
   pushOutOfMeeting(zone = 'meet') {
     this.leaveMeeting(zone);
-    this.zone.value = this.zoneAt(this.self.x, this.self.y);
     this.sync(performance.now(), true);
     this.offerMeetKnock(zone);
   }
@@ -1999,7 +2004,11 @@ export class World {
       if (k) this.keys.delete(k);
       if (e.code === 'Space') this.c.media.talk(false);
     };
-    const blur = () => this.keys.clear();
+    const blur = () => {
+      this.keys.clear();
+      // A keyup in another tab will not reach us.
+      this.c.media.talk(false);
+    };
     const click = (e: PointerEvent) => {
       const r = this.cv.getBoundingClientRect();
       const wx = ((e.clientX - r.left) * this.dpr + this.ox) / this.S;
@@ -4942,6 +4951,30 @@ export class World {
       if (stepped) this.hook('doorf', this.doors.map((d) => `${d.room}${d.side}:${Math.floor(d.f)}`).join(';'));
     }
 
+    this.updateZone();
+    if (this.bump.value !== null && Math.hypot(me.x - this.bumpAt.x, me.y - this.bumpAt.y) > 48) this.bump.value = null;
+    if (this.meetBump.value && Math.hypot(me.x - this.bumpAt.x, me.y - this.bumpAt.y) > 48) this.meetBump.value = null;
+    const beside = ({ r: [x, y, w, h] }: { r: A.Rect }) =>
+      me.x > x - 6 && me.x < x + w + 6 && me.y > y && me.y < y + h + 34;
+    const spot = this.level ? undefined : (A.SPOTS.find(beside) ?? this.meetSpots.find(beside));
+    if ((spot?.id ?? null) !== this.nearSpot.value) this.nearSpot.value = spot?.id ?? null;
+    if (!this.level) this.checkNearSet(me);
+    this.sync(now, false);
+    if (now - this.lastVoice > 400) {
+      this.lastVoice = now;
+      this.voice();
+      if (this.isMeetZone(this.zone.value.id)) this.keepOwnChair(this.zone.value.id);
+    }
+    if (this.flying.length)
+      this.flying = this.flying.filter((f) => {
+        if (now - f.t0 < f.dur) return true;
+        this.impact(f);
+        return false;
+      });
+  }
+
+  private updateZone() {
+    const me = this.self;
     const z = this.zoneAt(me.x, me.y);
     if (z !== this.zone.value && z.id === this.zone.value.id)
       this.zone.value = z; // yard <-> corridor: only the chip's name differs
@@ -4962,25 +4995,6 @@ export class World {
         this.meetBump.value = null;
       }
     }
-    if (this.bump.value !== null && Math.hypot(me.x - this.bumpAt.x, me.y - this.bumpAt.y) > 48) this.bump.value = null;
-    if (this.meetBump.value && Math.hypot(me.x - this.bumpAt.x, me.y - this.bumpAt.y) > 48) this.meetBump.value = null;
-    const beside = ({ r: [x, y, w, h] }: { r: A.Rect }) =>
-      me.x > x - 6 && me.x < x + w + 6 && me.y > y && me.y < y + h + 34;
-    const spot = this.level ? undefined : (A.SPOTS.find(beside) ?? this.meetSpots.find(beside));
-    if ((spot?.id ?? null) !== this.nearSpot.value) this.nearSpot.value = spot?.id ?? null;
-    if (!this.level) this.checkNearSet(me);
-    this.sync(now, false);
-    if (now - this.lastVoice > 400) {
-      this.lastVoice = now;
-      this.voice();
-      if (this.isMeetZone(this.zone.value.id)) this.keepOwnChair(this.zone.value.id);
-    }
-    if (this.flying.length)
-      this.flying = this.flying.filter((f) => {
-        if (now - f.t0 < f.dur) return true;
-        this.impact(f);
-        return false;
-      });
   }
 
   /** Position at most 8 times a second, state only when it changes. */
@@ -5036,6 +5050,7 @@ export class World {
     const wanted = new Set<number>();
     const allowed = new Set<number>();
     const near: number[] = [];
+    const audience: number[] = [];
     // talk partners (pair / group): audible even in focus mode
     const talkers = new Set<number>();
     // "สองคน": someone with the two-person circle talks only with the one person nearest to them.
@@ -5079,6 +5094,7 @@ export class World {
         const same = !!myGroup?.includes(e.sid);
         if (same) {
           near.push(e.sid);
+          audience.push(e.sid);
           talkers.add(e.sid);
           if (myMedia || e.mic || e.cam || e.share) wanted.add(e.sid);
           allowed.add(e.sid);
@@ -5104,12 +5120,14 @@ export class World {
         (!busy && hearsByPlace({ myZone, theirZone: e.zone, inCircle: d <= ring && duoOk, nearRoom: myNear }));
       const call = !busy && inCall && e.call;
       if (hear) near.push(e.sid);
+      if (hear || call) audience.push(e.sid);
       if (paired) talkers.add(e.sid);
       const media = myMedia || e.mic || e.cam || e.share;
       if ((hear || call) && media) wanted.add(e.sid);
       if (!busy && (paired || mate || call || (priv ? myZone === e.zone : d <= ring * 1.5 + 40))) allowed.add(e.sid);
       this.c.mesh.setVolume(e.sid, voiceGain({ hear, call }));
     }
+    this.audience = audience;
     this.c.mesh.sfu.route(wanted, allowed);
     // A P2P mesh gets heavy past ~8 links: keep screen sharers first, then the nearest people.
     if (wanted.size > MAX_MEDIA_LINKS) {

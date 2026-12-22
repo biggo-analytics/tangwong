@@ -4,7 +4,7 @@ import { useCoversMusic } from '../lib/cover';
 import type { HouseSession } from '../lib/house';
 import { CAN_SHARE_SCREEN, type LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
-import { me } from '../lib/store';
+import { me, toast } from '../lib/store';
 import { useVisibleTick } from '../lib/visible-tick';
 import { ensurePerson } from '../world/people';
 import { Icon, Portrait, Video } from './common';
@@ -325,7 +325,7 @@ export function CamStage({
       <header>
         <i class="rd live" />
         <span>{title}</span>
-        {solo && <small class="solo-note">มีแต่คุณเห็น</small>}
+        {solo && <small class="solo-note">เปิดอยู่</small>}
         {fs.full ? (
           <button type="button" class="btn xs pipsize" onClick={fs.exit}>
             ออกจากเต็มจอ
@@ -341,9 +341,12 @@ export function CamStage({
             <button
               type="button"
               class="icon-btn"
-              aria-label="ปิดกล้อง"
+              aria-label="ซ่อนกล่องกล้อง"
               title="ซ่อนกล่องกล้อง"
-              onClick={() => setHidden(true)}
+              onClick={() => {
+                setHidden(true);
+                if (mine) toast('ซ่อนภาพแล้ว กล้องของคุณยังเปิดอยู่');
+              }}
             >
               <Icon name="close" />
             </button>

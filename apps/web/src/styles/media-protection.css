@@ -1,0 +1,220 @@
+/* Reserve the row so the controls never cover the meeting, chat, game or map. */
+.app:has(> .guard-bar) {
+  padding-top: 42px;
+}
+.guard-bar,
+.guard-row,
+.guard-title,
+.guard-actions,
+.guard-device,
+.guard-options {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.guard-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 42px;
+  z-index: 12;
+  padding: 3px 6px;
+  justify-content: center;
+  color: var(--on-dark);
+  background: var(--dark);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.guard-device,
+.guard-stop,
+.guard-options {
+  justify-content: center;
+  min-height: 36px;
+  border-radius: 10px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  touch-action: manipulation;
+}
+.guard-device {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.guard-device:hover,
+.guard-options:hover {
+  background: color-mix(in srgb, currentColor 20%, transparent);
+}
+.guard-device time {
+  font:
+    600 12px ui-monospace,
+    monospace;
+}
+.guard-bar .pxi,
+.guard-row .pxi {
+  width: 16px;
+  height: 16px;
+}
+.guard-bar .guard-device .ico {
+  color: #ffab99;
+}
+.guard-stop {
+  color: white;
+  background: #bb3041;
+}
+.guard-stop:hover {
+  background: #9b1e31;
+}
+.guard-count {
+  padding-left: 6px;
+}
+.guard-notice {
+  position: absolute;
+  z-index: 55;
+  top: 50px;
+  right: 10px;
+  width: min(410px, 100% - 20px);
+  max-height: calc(100% - 64px);
+  overflow-y: auto;
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  background: var(--card);
+  color: var(--ink);
+  padding: 12px 14px;
+  font-size: 14px;
+  border: 1px solid var(--line);
+}
+.guard-title .ico {
+  color: var(--accent);
+}
+.guard-title b {
+  flex: 1;
+}
+.guard-notice.urgent {
+  /* A pending automatic shutdown must remain visible over an open settings dialog. */
+  z-index: 65;
+  border-color: var(--chili);
+}
+.guard-notice.urgent .guard-title .ico {
+  color: var(--chili);
+}
+.guard-row {
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.guard-row .guard-device {
+  padding: 0 7px;
+}
+.guard-row .guard-device span:not(.ico) {
+  display: none;
+}
+.guard-notice p {
+  margin: 8px 0;
+}
+.guard-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.guard-actions .btn {
+  min-height: 40px;
+}
+.guard-settings,
+.guard-exit {
+  padding: 16px 20px 22px;
+  display: grid;
+  gap: 12px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.guard-settings fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.guard-settings legend {
+  font-weight: 600;
+}
+.guard-settings fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: var(--r);
+  padding: 10px 12px;
+  cursor: pointer;
+  margin-top: 6px;
+}
+.guard-settings input[type="radio"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.guard-settings label.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.guard-settings small,
+.guard-details p,
+.guard-details ul {
+  display: block;
+  font-size: 13px;
+  color: var(--ink-2);
+  margin: 0;
+}
+.guard-details {
+  background: var(--card);
+  padding: 12px 14px;
+  border-radius: var(--r);
+}
+.guard-details ul {
+  padding-left: 20px;
+}
+.guard-details .sw {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 600;
+}
+.guard-details p {
+  margin-top: 4px;
+}
+.guard-exit p {
+  margin: 0;
+}
+@media (max-width: 710px) {
+  .guard-count,
+  .guard-bar .guard-device span:not(.ico),
+  .guard-options span:not(.ico) {
+    display: none;
+  }
+  .guard-bar {
+    gap: 4px;
+    overflow-x: auto;
+    justify-content: safe center;
+  }
+  .guard-bar .guard-stop {
+    position: sticky;
+    right: 0;
+  }
+  .guard-bar button {
+    padding: 0 7px;
+    gap: 3px;
+  }
+}
+@media (max-width: 399px) {
+  .guard-bar button {
+    padding: 0 4px;
+    font-size: 12px;
+  }
+  .guard-bar .guard-device time {
+    font-size: 11px;
+  }
+  .guard-options {
+    min-width: 28px;
+  }
+  .guard-settings,
+  .guard-exit {
+    padding: 12px;
+  }
+}

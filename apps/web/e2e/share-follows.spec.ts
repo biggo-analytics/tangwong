@@ -25,25 +25,62 @@ const capture = (p: Page) =>
     return { gdm: w.__gdm, tracks: w.__tr.map((t) => t.readyState) };
   });
 
-test('a screen share follows the sharer out of the meeting room and into another room', async ({ browser }) => {
+/** Sit down before switching to the online view so that only screen sharing is active on exit. */
+async function enterMuted(page: Page) {
+  await pickRoomItem(page.locator('.meetcard'), 'นั่งในห้อง');
+  const hud = page.getByRole('region', { name: 'ห้องประชุม (ในห้อง)' });
+  await hud.getByRole('button', { name: 'ออนไลน์', exact: true }).click();
+  const room = page.getByRole('region', { name: 'ห้องประชุม', exact: true });
+  await expect(room.getByRole('button', { name: 'ไมค์', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  return room;
+}
+
+test('leaving the meeting stops the real display track by default', async ({ browser }) => {
+  skipScreenShareOnLinuxWebkit();
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านหยุดแชร์');
+  await a.evaluate(WATCH);
+  const room = await enterMuted(a);
+  const roomB = await enterMuted(b);
+  await room.getByRole('button', { name: 'แชร์จอ' }).click();
+  await expect.poll(() => capture(a)).toEqual({ gdm: 1, tracks: ['live'] });
+  await expect(roomB.locator('.stag', { hasText: 'จอของ ต้น' })).toBeVisible();
+  await room.getByRole('button', { name: 'ออกจากห้อง' }).click();
+  await expect(room).toHaveCount(0);
+  await expect.poll(() => capture(a)).toEqual({ gdm: 1, tracks: ['ended'] });
+  await expect(a.getByRole('button', { name: 'แชร์จอ', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await expect(a.getByRole('region', { name: 'จอของคุณ (กำลังแชร์)' })).toHaveCount(0);
+  await roomB.getByRole('button', { name: 'ออกจากห้อง' }).click();
+  await expect(roomB).toHaveCount(0);
+  await expect(b.locator('.locnear')).toContainText('ได้ยินกัน: ต้น');
+  await expect(b.getByRole('region', { name: 'จอของ ต้น' })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('a share follows the sharer out only after explicit consent in general mode', async ({ browser }) => {
   skipScreenShareOnLinuxWebkit();
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านแชร์ตาม');
   await a.evaluate(WATCH);
 
-  // A enters the online meeting and shares there
-  await a.getByRole('button', { name: 'ประชุม', exact: true }).click();
-  const room = a.getByRole('region', { name: 'ห้องประชุม', exact: true });
-  await expect(room).toBeVisible();
-  await pickRoomItem(b.locator('.meetcard'), 'ประชุมออนไลน์');
-  const roomB = b.getByRole('region', { name: 'ห้องประชุม', exact: true });
-  await expect(roomB).toBeVisible();
+  await a.getByRole('button', { name: 'อื่น ๆ', exact: true }).click();
+  await a.getByRole('button', { name: 'ป้องกันลืมปิด ไมค์ กล้อง แชร์จอ', exact: true }).click();
+  const settings = a.getByRole('dialog', { name: 'ป้องกันลืมปิดไมค์และกล้อง' });
+  await settings.getByRole('radio', { name: 'ทั่วไป' }).click();
+  await settings.getByRole('button', { name: 'ปิด', exact: true }).click();
+  const room = await enterMuted(a);
+  const roomB = await enterMuted(b);
   await room.getByRole('button', { name: 'แชร์จอ' }).click();
   await expect(roomB.locator('.stag', { hasText: 'จอของ ต้น' })).toBeVisible();
   await expect.poll(async () => (await capture(a)).tracks).toEqual(['live']);
 
-  // A leaves the meeting room: the share keeps going and A has the floating preview of it
+  // The choice is made while A is still in the meeting, before the audience changes.
   await room.getByRole('button', { name: /ออกจากห้อง/ }).click();
+  const proceed = a.getByRole('dialog').getByRole('button', { name: 'ใช้งานต่อ', exact: true });
+  await expect(proceed).toBeVisible();
+  await expect(room).toBeVisible();
+  await expect(roomB).toContainText('2 คนในห้อง');
+  await proceed.click();
   await expect(room).toHaveCount(0);
   const pipA = a.getByRole('region', { name: 'จอของคุณ (กำลังแชร์)' });
   await expect(pipA).toBeVisible();
@@ -60,7 +97,7 @@ test('a screen share follows the sharer out of the meeting room and into another
 
   // A picks another room in the side list: still the same live capture
   await a.getByRole('button', { name: 'ห้องกระซิบ' }).click();
-  await a.waitForTimeout(1500);
+  await expect(a.locator('.loc b')).toHaveText('ห้องกระซิบ');
   await expect(pipA).toBeVisible();
   expect(await capture(a)).toEqual({ gdm: 1, tracks: ['live'] });
 
