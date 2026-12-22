@@ -506,7 +506,9 @@ export const SpaceClientSchema = v.variant('t', [
   v.object({
     v: V,
     t: v.literal('chat.notify'),
-    ch: intIn(0, Number.MAX_SAFE_INTEGER),
+    /** A chat room, or `dm` (the other person) for a private chat: exactly one of the two. */
+    ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
+    dm: v.optional(DmUid),
     mode: v.picklist(['all', 'mentions', 'mute', 'default']),
     until: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
   }),

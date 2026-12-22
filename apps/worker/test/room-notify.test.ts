@@ -114,4 +114,60 @@ describe('chat room sound settings', () => {
     await runInDurableObject(stub(house.id), (o: SpaceDO) => o.forget(b.uid));
     expect(await rows(house.id, 'SELECT k FROM kv WHERE k = ?', `cn:${b.uid}`)).toHaveLength(0);
   });
+
+  it('a muted private chat sends no push for that person only, and ends by itself; only a member can be set; forgetting the sender clears it', async () => {
+    const { a, b, house, calls, subB, wa, wb } = await awayB();
+    const c = await signup('ใบเตย');
+    await inviteAndJoin(a.cookie, c.cookie, house.id);
+    wb.send({ t: 'chat.notify', dm: a.uid, mode: 'mentions' });
+    expect((await wb.next('error')).code).toBe('bad_request');
+    wb.send({ t: 'chat.notify', dm: 'nobody', mode: 'mute' });
+    expect((await wb.next('error')).code).toBe('no_member');
+    wb.send({ t: 'chat.notify', dm: b.uid, mode: 'mute' });
+    expect((await wb.next('error')).code).toBe('no_member');
+    wb.send({ t: 'chat.notify', ch: 0, dm: a.uid, mode: 'mute' });
+    expect((await wb.next('error')).code).toBe('bad_request');
+    wb.send({ t: 'chat.notify', mode: 'mute' });
+    expect((await wb.next('error')).code).toBe('bad_request');
+
+    wb.send({ t: 'chat.notify', dm: a.uid, mode: 'mute', until: Date.now() + 3600_000 });
+    expect((await wb.next('chat.notify')).items).toMatchObject([{ ch: -1, dm: a.uid, mode: 'mute' }]);
+    // rooms and private chats live side by side
+    wb.send({ t: 'chat.notify', ch: 0, mode: 'all' });
+    expect((await wb.next('chat.notify', (m) => m.items.length === 2)).items).toHaveLength(2);
+    await bAway(house.id, wb);
+
+    wa.send({ t: 'dm', to: b.uid, text: 'เงียบไว้' });
+    await wa.next('dm');
+    const wc = await owner(house.id, c.cookie);
+    wc.send({ t: 'dm', to: b.uid, text: 'คนอื่นเรียก' });
+    await wc.next('dm');
+    await waitFor(() => forSub(calls, subB)[0]);
+    await sleep(100);
+    expect(forSub(calls, subB)).toHaveLength(1);
+    expect(JSON.stringify(await readPush(forSub(calls, subB)[0]!, subB))).toContain('ใบเตย');
+
+    // the end time passes: pushed again
+    await runInDurableObject(stub(house.id), (_o: SpaceDO, state) => {
+      state.storage.sql.exec(
+        'UPDATE kv SET v = ? WHERE k = ?',
+        JSON.stringify({ [`d:${a.uid}`]: { mode: 'mute', until: Date.now() - 1 } }),
+        `cn:${b.uid}`,
+      );
+    });
+    wa.send({ t: 'dm', to: b.uid, text: 'ตอนนี้ล่ะ' });
+    await waitFor(() => forSub(calls, subB)[1]);
+
+    // forgetting the sender takes the setting out of the other person's record
+    await runInDurableObject(stub(house.id), (_o: SpaceDO, state) => {
+      state.storage.sql.exec(
+        'UPDATE kv SET v = ? WHERE k = ?',
+        JSON.stringify({ [`d:${c.uid}`]: { mode: 'mute' }, 0: { mode: 'all' } }),
+        `cn:${b.uid}`,
+      );
+    });
+    await runInDurableObject(stub(house.id), (o: SpaceDO) => o.forget(c.uid));
+    const [r] = await rows<{ v: string }>(house.id, 'SELECT v FROM kv WHERE k = ?', `cn:${b.uid}`);
+    expect(JSON.parse(r!.v)).toEqual({ 0: { mode: 'all' } });
+  });
 });

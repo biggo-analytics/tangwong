@@ -1088,6 +1088,15 @@ export class SpaceDO extends DurableObject<Env> {
       this.sql.exec('DELETE FROM chat WHERE parent IS NOT NULL AND parent NOT IN (SELECT id FROM chat)');
       for (const t of ['follows', 'thread_read', 'activity']) this.sql.exec(`DELETE FROM ${t} WHERE uid = ?`, uid);
       this.setKv(`cn:${uid}`, null);
+      // what other people set for private chats with this person
+      for (const r of this.sql.exec<{ k: string; v: string }>("SELECT k, v FROM kv WHERE k GLOB 'cn:*'").toArray()) {
+        try {
+          const all = JSON.parse(r.v) as Record<string, unknown>;
+          if (!(`d:${uid}` in all)) continue;
+          delete all[`d:${uid}`];
+          this.setKv(r.k, Object.keys(all).length ? JSON.stringify(all) : null);
+        } catch {}
+      }
       this.sql.exec('DELETE FROM activity WHERE actor = ?', uid);
       this.sql.exec('DELETE FROM meet_chat WHERE uid = ?', uid);
       this.sql.exec('DELETE FROM meeting_speech WHERE uid = ?', uid);
@@ -4588,7 +4597,7 @@ export class SpaceDO extends DurableObject<Env> {
     const msg: DmMsg = { id: row.id, uid: file.uid, to: peer, text: file.name, at: now, file };
     if (parent) msg.parent = parent;
     this.afterPost('d', { id: row.id, uid: file.uid, ch: -1, a, b, parent, text: file.name, at: now });
-    this.pushChat(peer, `d:${file.uid}`, file.uid, `${file.by} ส่งไฟล์ส่วนตัว`);
+    if (!this.dmMuted(peer, file.uid, now)) this.pushChat(peer, `d:${file.uid}`, file.uid, `${file.by} ส่งไฟล์ส่วนตัว`);
     this.flushPush();
     const text = JSON.stringify({ v: 1, t: 'dm', msg } satisfies SpaceServerMsg);
     for (const uid of [file.uid, peer]) for (const ws of this.sockets(uid)) this.sendRaw(ws, text);
@@ -4641,8 +4650,21 @@ export class SpaceDO extends DurableObject<Env> {
     }
     const out: RoomNotify[] = [];
     for (const [k, e] of Object.entries(all)) {
-      const ch = Number(k);
       const mode = e.mode === 'all' || e.mode === 'mentions' || e.mode === 'mute' ? e.mode : undefined;
+      if (k.startsWith('d:')) {
+        // a private chat, kept under the other person's id; only "all" and "mute" mean something there
+        const peer = k.slice(2);
+        if (
+          !mode ||
+          mode === 'mentions' ||
+          !this.memberRow(peer) ||
+          notifyNow({ mode, until: e.until }, now) === undefined
+        )
+          continue;
+        out.push({ ch: -1, dm: peer, mode, ...(e.until !== undefined ? { until: e.until } : {}) });
+        continue;
+      }
+      const ch = Number(k);
       if (!mode || !Number.isInteger(ch) || notifyNow({ mode, until: e.until }, now) === undefined) continue;
       if (ch > 0 && !this.channel(ch)) continue;
       out.push({ ch, mode, ...(e.until !== undefined ? { until: e.until } : {}) });
@@ -4663,18 +4685,44 @@ export class SpaceDO extends DurableObject<Env> {
     return out;
   }
 
+  /** Has this person muted private messages from that person (still in force)? */
+  private dmMuted(uid: string, from: string, now = Date.now()): boolean {
+    const raw = this.kv(`cn:${uid}`);
+    if (!raw) return false;
+    try {
+      const e = (JSON.parse(raw) as Record<string, { mode?: NotifyMode; until?: number }>)[`d:${from}`];
+      return notifyNow(e?.mode ? { mode: e.mode, until: e.until } : undefined, now) === 'mute';
+    } catch {
+      return false;
+    }
+  }
+
   private setNotify(ws: WebSocket, me: Peer, m: Extract<SpaceClientMsg, { t: 'chat.notify' }>, now: number) {
-    const room = m.ch === 0 ? undefined : this.channel(m.ch);
-    if (m.ch !== 0 && (!room || !this.canSee(room, me.uid)))
+    // exactly one of a room and a private chat
+    if ((m.ch === undefined) === (m.dm === undefined)) return this.send(ws, { v: 1, t: 'error', code: 'bad_request' });
+    if (m.dm !== undefined) {
+      const peer = this.memberRow(m.dm);
+      if (m.dm === me.uid || !peer) return this.send(ws, { v: 1, t: 'error', code: 'no_member' });
+      if (m.mode === 'mentions') return this.send(ws, { v: 1, t: 'error', code: 'bad_request' });
+    }
+    const room = m.ch === undefined || m.ch === 0 ? undefined : this.channel(m.ch);
+    if (m.ch !== undefined && m.ch !== 0 && (!room || !this.canSee(room, me.uid)))
       return this.send(ws, { v: 1, t: 'error', code: 'no_channel' });
+    const slot = (e: { ch: number; dm?: string }) =>
+      m.dm !== undefined ? e.dm === m.dm : e.dm === undefined && e.ch === m.ch;
     const until = m.until !== undefined ? Math.min(m.until, now + NOTIFY_MAX_MS) : undefined;
     // only "tagged only" and "muted" may end by themselves; "all" and "default" are the person's choice
     if (until !== undefined && (m.mode === 'all' || m.mode === 'default'))
       return this.send(ws, { v: 1, t: 'error', code: 'bad_request' });
-    const rest = this.notifyOf(me.uid, now).filter((e) => e.ch !== m.ch);
+    const rest = this.notifyOf(me.uid, now).filter((e) => !slot(e));
     if (m.mode !== 'default') {
       if (rest.length >= NOTIFY_MAX_ROOMS) return this.send(ws, { v: 1, t: 'error', code: 'too_many' });
-      rest.push({ ch: m.ch, mode: m.mode, ...(until !== undefined ? { until } : {}) });
+      rest.push({
+        ch: m.ch ?? -1,
+        ...(m.dm !== undefined ? { dm: m.dm } : {}),
+        mode: m.mode,
+        ...(until !== undefined ? { until } : {}),
+      });
     }
     this.saveNotify(me.uid, rest);
     this.tellUser(me.uid, () => ({ v: 1, t: 'chat.notify', items: this.notifyOf(me.uid) }));
@@ -4684,7 +4732,11 @@ export class SpaceDO extends DurableObject<Env> {
     this.setKv(
       `cn:${uid}`,
       items.length
-        ? JSON.stringify(Object.fromEntries(items.map((e) => [e.ch, { mode: e.mode, until: e.until }])))
+        ? JSON.stringify(
+            Object.fromEntries(
+              items.map((e) => [e.dm !== undefined ? `d:${e.dm}` : e.ch, { mode: e.mode, until: e.until }]),
+            ),
+          )
         : null,
     );
   }
@@ -8057,7 +8109,8 @@ export class SpaceDO extends DurableObject<Env> {
         const msg: DmMsg = { id: row.id, uid: me.uid, to: m.to, text: m.text, at: now };
         if (m.parent) Object.assign(msg, { parent: m.parent, ...(m.also ? { also: true } : {}) });
         this.afterPost('d', { id: row.id, uid: me.uid, ch: -1, a, b, parent: m.parent, text: m.text, at: now });
-        this.pushChat(m.to, `d:${me.uid}`, me.uid, `${me.name} ส่งข้อความส่วนตัว: ${this.pushPreview(m.text)}`);
+        if (!this.dmMuted(m.to, me.uid, now))
+          this.pushChat(m.to, `d:${me.uid}`, me.uid, `${me.name} ส่งข้อความส่วนตัว: ${this.pushPreview(m.text)}`);
         this.flushPush();
         // only the two people, on every device they have open
         const out: SpaceServerMsg = { v: 1, t: 'dm', msg };

@@ -258,9 +258,9 @@ According to the code:
   No journal entry contains message text, time online or a sender-recipient pair. Leaving, removal and house deletion
   clear the journal and displayed badge. The recipient's aggregate count stays with them.
 - **House content**: house, room and thread chat; private messages between two members; reactions, pins, saved
-  messages and read markers; each person's own per-room notification setting (every message, only when tagged, or
+  messages and read markers; each person's own per-room and per-private-chat notification setting (every message, only when tagged, or
   muted, with an optional end time of at most 36 hours; read only by the server when it decides whom to push, never
-  shown to anyone else, erased with the member's data); links found in messages; notes (latest 60); whiteboard strokes (latest 800); meeting room
+  shown to anyone else, erased with the member's data, and a private-chat setting is also removed when the other person is erased); links found in messages; notes (latest 60); whiteboard strokes (latest 800); meeting room
   data (stand-up updates, summaries, agenda, tasks, meeting chat, 90-day transcripts and the meeting whiteboard); events and replies
   (deleted 7 days after the event); the music queue with who added each song; notes stuck on desks (up to 200 characters each, with the writer's name and time; public ones are shown to the house, private ones only to their writer and never sent to anyone else; deleted with the desk, when the desk is released, or by the writer); the house layout and decor. Chat and
   private messages are not deleted by age: they stay until the author erases their data, the room is deleted, or the

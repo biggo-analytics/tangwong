@@ -6,8 +6,10 @@
 export type NotifyMode = 'all' | 'mentions' | 'mute';
 
 export interface RoomNotify {
-  /** Chat room (0 is the whole-house room). */
+  /** Chat room (0 is the whole-house room); -1 for a private chat, where `dm` is the other person. */
   ch: number;
+  /** Set for a private chat: the other person. Only `all` and `mute` apply (a private message always tags you). */
+  dm?: string;
   mode: NotifyMode;
   /** When the setting ends and the room goes back to its default (leave out for no end). */
   until?: number;

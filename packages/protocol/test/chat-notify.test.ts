@@ -29,3 +29,11 @@ it('chat.notify is a new message with checked fields', () => {
   expect(ok({ ch: 3, mode: 'loud' })).toBe(false);
   expect(ok({ ch: 3, mode: 'mute', until: 0 })).toBe(false);
 });
+
+it('chat.notify for a private chat names the other person instead of a room', () => {
+  const ok = (m: object) => v.safeParse(SpaceClientSchema, { v: 1, t: 'chat.notify', ...m }).success;
+  expect(ok({ dm: 'u_friend', mode: 'mute', until: 1_800_000_000_000 })).toBe(true);
+  expect(ok({ dm: 'u_friend', mode: 'default' })).toBe(true);
+  expect(ok({ dm: '', mode: 'mute' })).toBe(false);
+  expect(ok({ mode: 'mute' })).toBe(true); // the server answers bad_request: one of ch and dm is required
+});
