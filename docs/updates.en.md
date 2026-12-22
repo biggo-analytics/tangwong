@@ -6,11 +6,11 @@
 
 Choose **What’s new** from the landing page or house picker, or visit `/updates` without signing in. In a house, **อื่น ๆ → มีอะไรใหม่** opens another tab so the call can continue.
 
-Updates are grouped by day in Bangkok time, newest first. Filter by **New**, **Improved** or **Fixed** and search titles and descriptions in the selected language. **Clear filters** restores the full list. Language and theme controls are at the top. Queries stay in memory and are excluded from URLs and requests.
+Updates are grouped by day in Bangkok time, newest first. Choose a month to browse the archive, or keep **All months** to see the full history. Filter by **New**, **Improved** or **Fixed** and search titles and descriptions in the selected language. **Clear filters** restores the full list. Language and theme controls are at the top. Queries stay in memory and are excluded from URLs and requests.
 
-## Include a note with each feature
+## Include a note with each feature and fix
 
-Every `feat/` PR adds a public entry to [updates.json](../apps/web/public/updates.json). Add notes for visible improvements and fixes too. Describe the benefit, the first action and any required permissions. Leave out secrets, personal information, real room IDs and internal links.
+Add a new Thai and English entry to [updates.json](../apps/web/public/updates.json) for every feature, improvement or fix. CI requires a new ID for each `feat/` and `fix/` PR. Editing a previous entry alone does not meet this check. Describe the benefit, the first action and any required permissions. Leave out secrets, personal information, real room IDs and internal links.
 
 ```json
 {
@@ -27,7 +27,7 @@ This example is fictional. Choose `new`, `improved` or `fixed`. Use a stable uni
 ## How publication works
 
 - The seed lists selected public changes from 14–19 December 2026. Dates come from successful post-deploy smoke checks in Bangkok time.
-- CI checks the PR against its base. Duplicate IDs, missing history, rewritten days and feature PRs without a new entry fail. Review both languages with the feature. Raw commit messages never appear in the feed.
+- CI checks the PR against its base. Duplicate IDs, missing history, rewritten days and feature or fix PRs without a new entry fail. Review both languages with the feature. Raw commit messages never appear in the feed.
 - Preview preserves previously published days and marks upcoming entries **In preview**. Local Vite renders all null source dates in the preview group.
 - Production preparation reads the previous build marker and verifies the digest of its public feed. Only dates for matching IDs carry forward. New entries receive the Bangkok day at release preparation. Only the output in `dist` changes before attestation. Retries preserve existing dates. Missing or inconsistent history stops upload after retries. A pre-feed build with a valid build number bootstraps from the seed.
 - After Production smoke tests, CI compares the served updates with the deployed file. Rolling back the website restores the matching feed. Check the Deploy, Smoke test and Verify the published update history steps.

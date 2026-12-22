@@ -59,6 +59,13 @@ async function mount() {
 
 const articles = () => [...host.querySelectorAll('article')].map((node) => node.textContent);
 const days = () => [...host.querySelectorAll('time[datetime]')].map((node) => node.getAttribute('datetime'));
+const month = () => host.querySelector<HTMLSelectElement>('.news-controls select')!;
+function chooseMonth(value: string) {
+  act(() => {
+    month().value = value;
+    month().dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
 function search(value: string) {
   act(() => {
     const input = host.querySelector<HTMLInputElement>('input[type=search]')!;
@@ -110,6 +117,62 @@ it('combines category with title and body searches and resets even after no matc
   expect(request).toHaveBeenCalledTimes(1);
 });
 
+it('keeps every month available across years, languages, filters and previews', async () => {
+  request.mockResolvedValueOnce(
+    Response.json([
+      ...notes,
+      { ...notes[0], id: 'earlier-day', day: '2026-02-01' },
+      { ...notes[1], id: 'last-year', day: '2025-02-28' },
+    ]),
+  );
+  await mount();
+  expect(month().getAttribute('aria-label')).toBe('เดือนที่อัปเดต');
+  expect([...month().options].map((opt) => opt.textContent)).toEqual([
+    'ทุกเดือน',
+    'ตัวอย่างก่อนเปิดใช้',
+    'กุมภาพันธ์ 2569',
+    'มกราคม 2569',
+    'กุมภาพันธ์ 2568',
+  ]);
+  chooseMonth('2026-02');
+  expect(days()).toEqual(['2026-02-02', '2026-02-01']);
+  expect(articles()).toHaveLength(3);
+  act(() => {
+    language.value = 'en';
+  });
+  expect(month().getAttribute('aria-label')).toBe('Update month');
+  expect(month().value).toBe('2026-02');
+  expect([...month().options].map((opt) => opt.textContent)).toEqual([
+    'All months',
+    'In preview',
+    'February 2026',
+    'January 2026',
+    'February 2025',
+  ]);
+  chooseMonth('preview');
+  expect(articles()).toHaveLength(1);
+  expect(articles()[0]).toContain('Pin notes');
+  expect(host.querySelector('[role=status]')?.textContent).toBe('1 result');
+  await click('New');
+  search('sidebar');
+  expect(articles()).toEqual([]);
+  chooseMonth('2025-02');
+  expect(days()).toEqual(['2025-02-28']);
+  await click('Clear filters');
+  expect(month().value).toBe('');
+  expect(articles()).toHaveLength(6);
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it('shows the first published month even before a second month is available', async () => {
+  request.mockResolvedValueOnce(Response.json(notes.slice(1, 3)));
+  await mount();
+  expect([...month().options].map((opt) => opt.value)).toEqual(['', '2026-02']);
+  expect(month().value).toBe('');
+  chooseMonth('2026-02');
+  expect(articles()).toHaveLength(2);
+});
+
 it('changes language and searches case-insensitively without downloading the list again', async () => {
   await mount();
   act(() => {
@@ -144,6 +207,7 @@ it('rejects malformed records and distinguishes an empty feed after retry', asyn
   await click('ลองอีกครั้ง');
   expect(host.querySelector('[role=alert]')).toBeNull();
   expect(host.textContent).toContain('ยังไม่มีรายการอัปเดต');
+  expect(month()).toBeNull();
 });
 
 it('cancels an unfinished request when visitors leave and restores the previous page title', async () => {

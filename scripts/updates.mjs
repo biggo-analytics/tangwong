@@ -51,7 +51,7 @@ export function validate(notes) {
   return notes;
 }
 
-export function checkChange(notes, base, feature) {
+export function checkChange(notes, base, branch) {
   validate(notes);
   const ids = new Map(notes.map((n) => [n.id, n.day]));
   const existing = new Set();
@@ -65,10 +65,10 @@ export function checkChange(notes, base, feature) {
       added.every((n) => n.day === null),
       'New updates must use day: null',
     );
-  if (feature)
+  if (branch.startsWith('feat/') || branch.startsWith('fix/'))
     assert.ok(
       added.some((n) => n.day === null),
-      'Feature PRs must add a public note to apps/web/public/updates.json (see docs/updates.md)',
+      'Feature and fix PRs must add a public note to apps/web/public/updates.json (see docs/updates.md)',
     );
 }
 
@@ -133,7 +133,7 @@ async function main(command) {
   if (command === 'check') {
     const ref = process.env.GITHUB_HEAD_REF ?? '';
     if (ref) assert.ok(process.env.UPDATES_BASE, 'Missing PR base commit');
-    checkChange(notes, baseNotes(process.env.UPDATES_BASE), ref.startsWith('feat/'));
+    checkChange(notes, baseNotes(process.env.UPDATES_BASE), ref);
     return;
   }
   if (command === 'verify') {

@@ -1,5 +1,18 @@
 [
   {
+    "id": "updates-month-filter",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "เลือกเดือนเพื่อดูอัปเดตย้อนหลัง",
+      "เปิด “มีอะไรใหม่” แล้วเลือกเดือนที่ต้องการ จะค้นหาคำหรือกรองประเภทพร้อมกันก็ได้ กด “ล้างตัวกรอง” เพื่อกลับมาดูประวัติทั้งหมด"
+    ],
+    "en": [
+      "Browse past updates by month",
+      "Open What’s new and choose a month. Combine it with a category or search term to narrow the list. Select Clear filters to see the full history again."
+    ]
+  },
+  {
     "id": "house-dialogs-member-search",
     "day": null,
     "kind": "improved",

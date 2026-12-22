@@ -178,6 +178,8 @@ reference game to copy.
 ## Documentation and language
 
 - Code, file names and commit messages are in English. The UI is in Thai.
+- Add a Thai and English entry in `apps/web/public/updates.json` for every feature and fix. Use a new ID and
+  `day: null`, preserve older IDs and dates, and run `node scripts/updates.mjs check` (see `docs/updates.en.md`).
 - `README.md` is English with the Thai twin `README.th.md`. Other bilingual documents are `name.md` (Thai) with
   `name.en.md`; change both together.
 - A design decision is a new ADR in `docs/adr` with the next number (index and template in `docs/adr/README.md`).
