@@ -240,6 +240,28 @@ export class FileDO extends DurableObject<Env> {
     });
   }
 
+  /** Every id is a file of this house, uploaded by `uid`, and a picture (for the option pictures of a vote). */
+  async allPicturesOf(ids: string[], uid: string): Promise<boolean> {
+    return ids.every((id) => {
+      const f = this.meta(id);
+      return !!f && f.uid === uid && f.type.startsWith('image/');
+    });
+  }
+
+  /** Delete files that `uid` uploaded (a vote's pictures, once the vote is gone). Returns the ids really removed. */
+  async removeOwned(items: { id: string; uid: string }[]): Promise<string[]> {
+    return this.ctx.storage.transactionSync(() => {
+      const gone: string[] = [];
+      for (const { id, uid } of items) {
+        if (this.meta(id)?.uid !== uid) continue;
+        this.sql.exec('DELETE FROM chunks WHERE id = ?', id);
+        this.sql.exec('DELETE FROM files WHERE id = ?', id);
+        gone.push(id);
+      }
+      return gone;
+    });
+  }
+
   /** The uploader or house staff may delete a file (one in a room they cannot see does not exist for them). */
   async remove(id: string, uid: string, staff: boolean, rooms: SeenRooms = []): Promise<RemoveResult> {
     const file = this.meta(id);

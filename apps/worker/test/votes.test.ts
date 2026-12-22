@@ -118,3 +118,81 @@ it('refuses a second creator and a bad link, and a quiet upload makes no chat me
   const created = await ca.next('social.view', (m) => !!m.view.votes?.length);
   expect(created.view.votes?.[0]).toMatchObject({ type: 'choice', options: [{ pic: file.id }, {}] });
 });
+
+const upload = async (id: string, cookie: string, name: string, type: string, extra = '') => {
+  const res = await SELF.fetch(
+    `${ORIGIN}/api/houses/${id}/files?name=${name}&type=${encodeURIComponent(type)}${extra}`,
+    {
+      method: 'POST',
+      headers: { Cookie: cookie, Origin: ORIGIN, 'Content-Type': 'application/octet-stream' },
+      body: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3]),
+    },
+  );
+  expect(res.status).toBe(201);
+  return ((await res.json()) as { file: { id: string } }).file.id;
+};
+const fileStatus = async (id: string, cookie: string, fid: string) =>
+  (await SELF.fetch(`${ORIGIN}/api/houses/${id}/files/${fid}`, { headers: { Cookie: cookie, Origin: ORIGIN } })).status;
+const choiceWith = (pic: string | undefined, title = 'มีรูป'): SocialAction => ({
+  kind: 'choice.new',
+  title,
+  closeAt: Date.now() + DAY,
+  share: false,
+  ch: 0,
+  multi: false,
+  named: true,
+  options: [{ name: 'a', ...(pic ? { pic } : {}) }, { name: 'b' }],
+});
+
+it("accepts only the creator's own picture files for options", async () => {
+  const a = await signup('คนตั้งวง');
+  const b = await signup('คนมาร่วม');
+  const { id } = await newHouse(a.cookie);
+  await inviteAndJoin(a.cookie, b.cookie, id);
+  const ca = await open(id, a.cookie);
+  await ca.next('welcome');
+  const text = await upload(id, a.cookie, 't.txt', 'text/plain', '&quiet=1');
+  const others = await upload(id, b.cookie, 'o.png', 'image/png', '&quiet=1');
+  const mine = await upload(id, a.cookie, 'm.png', 'image/png', '&quiet=1');
+  for (const bad of ['fAAAAAAAAAAAAAAA', text, others]) {
+    send(ca, choiceWith(bad));
+    expect((await ca.next('activity.error')).message).toContain('รูป');
+  }
+  send(ca, choiceWith(mine));
+  expect((await ca.next('social.view', (m) => !!m.view.votes?.length)).view.votes).toHaveLength(1);
+});
+
+it('deletes the pictures a vote uploaded when it is deleted or expires, but never one used elsewhere', async () => {
+  const a = await signup('คนตั้งวง');
+  const { id } = await newHouse(a.cookie);
+  const ca = await open(id, a.cookie);
+  await ca.next('welcome');
+  const quiet = await upload(id, a.cookie, 'q.png', 'image/png', '&quiet=1');
+  const announced = await upload(id, a.cookie, 'c.png', 'image/png'); // a normal chat upload
+  const second = await upload(id, a.cookie, 's.png', 'image/png', '&quiet=1');
+  send(ca, {
+    ...(choiceWith(quiet) as Extract<SocialAction, { kind: 'choice.new' }>),
+    options: [
+      { name: 'a', pic: quiet },
+      { name: 'b', pic: announced },
+    ],
+  });
+  const first = (await ca.next('social.view', (m) => !!m.view.votes?.length)).view.votes![0]!;
+  send(ca, choiceWith(second, 'อีกอัน'));
+  await ca.next('social.view', (m) => m.view.votes?.length === 2);
+  send(ca, { kind: 'vote.del', id: first.id });
+  await ca.next('social.view', (m) => m.view.votes?.length === 1);
+  await expect.poll(() => fileStatus(id, a.cookie, quiet)).toBe(404);
+  expect(await fileStatus(id, a.cookie, announced)).toBe(200);
+  expect(await fileStatus(id, a.cookie, second)).toBe(200);
+  // expiry: the vote closed more than 14 days ago is dropped on the next change, with its picture
+  await runInDurableObject(stub(id), (_, state) => {
+    const s = read(state.storage.sql);
+    const old = Date.now() - 15 * DAY;
+    s.votes = s.votes!.map((x) => ({ ...x, closeAt: old, closedAt: old }));
+    state.storage.sql.exec("UPDATE kv SET v = ? WHERE k = 'activities:social'", JSON.stringify(s));
+  });
+  send(ca, choiceWith(undefined, 'ใหม่'));
+  await ca.next('social.view', (m) => m.view.votes?.length === 1 && m.view.votes[0]!.title === 'ใหม่');
+  await expect.poll(() => fileStatus(id, a.cookie, second)).toBe(404);
+});

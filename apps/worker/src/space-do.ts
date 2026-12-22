@@ -2165,8 +2165,36 @@ export class SpaceDO extends DurableObject<Env> {
     return create[key]();
   }
 
+  /** Pictures of vote options (file id → who uploaded it) in a social state. */
+  private votePics(state: SocialState): Map<string, string> {
+    const out = new Map<string, string>();
+    for (const x of state.votes ?? [])
+      if (x.type === 'choice') for (const o of x.options) if (o.pic) out.set(o.pic, x.uid);
+    return out;
+  }
+
+  /** A vote went away (deleted, expired, its creator forgotten): delete the pictures it uploaded, unless used elsewhere. */
+  private async dropVotePics(gone: { id: string; uid: string }[], keep: Set<string>) {
+    const house = this.house();
+    if (!house) return;
+    const free = gone.filter(
+      (f) =>
+        !keep.has(f.id) &&
+        this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM chat WHERE fid = ?', f.id).one().n === 0,
+    );
+    if (!free.length) return;
+    const removed = await this.env.FILES.get(this.env.FILES.idFromName(house.id)).removeOwned(free);
+    if (removed.length) await this.filesRemoved(removed);
+  }
+
   private saveActivity<K extends ActivityKey>(key: K, state: ActivityStates[K], now: number) {
+    const before = key === 'social' ? this.votePics(this.activityState('social')) : null;
     this.setKv(`activities:${key}`, JSON.stringify(state));
+    if (before) {
+      const after = this.votePics(state as SocialState);
+      const gone = [...before].filter(([id]) => !after.has(id)).map(([id, uid]) => ({ id, uid }));
+      if (gone.length) this.ctx.waitUntil(this.dropVotePics(gone, new Set(after.keys())));
+    }
     if (key === 'social') {
       const next = nextSocialAlarm(state as SocialState, now);
       this.setKv('activities:next', next === null ? null : String(next));
@@ -2211,6 +2239,23 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   private handleActivity(ws: WebSocket, me: Peer, m: Extract<SpaceClientMsg, { t: ActivityKey }>, now: number) {
+    // option pictures must be this person's own picture files of this house: checked first, then the action runs
+    const pics =
+      m.t === 'social' && m.action.kind === 'choice.new' ? m.action.options.flatMap((o) => (o.pic ? [o.pic] : [])) : [];
+    const house = pics.length ? this.house() : null;
+    if (!pics.length || !house) return this.runActivity(ws, me, m, now);
+    const files = this.env.FILES.get(this.env.FILES.idFromName(house.id));
+    return void files
+      .allPicturesOf(pics, me.uid)
+      .catch(() => false)
+      .then((ok) =>
+        ok
+          ? this.runActivity(ws, me, m, Date.now())
+          : this.send(ws, { v: 1, t: 'activity.error', message: 'รูปของตัวเลือกใช้ไม่ได้ ลองอัปโหลดใหม่' }),
+      );
+  }
+
+  private runActivity(ws: WebSocket, me: Peer, m: Extract<SpaceClientMsg, { t: ActivityKey }>, now: number) {
     const area = m.t;
     const staff = this.can(me.uid, area === 'office' ? 'build' : area === 'social' ? 'board' : 'decor');
     const peers = this.peers();
