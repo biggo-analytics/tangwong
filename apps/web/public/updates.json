@@ -1,5 +1,18 @@
 [
   {
+    "id": "mic-chip-mute",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ปิดไมค์จากแถบเตือนแล้วเสียงเพื่อนไม่สะดุด",
+      "ปุ่มไมค์บนแถบ “เปิดอยู่” และในหน้าต่างลอยปิดเสียงไมค์แบบเดียวกับปุ่มไมค์หลัก เปิดใหม่แล้วเสียงเพื่อนไม่หายไปชั่วครู่ ส่วน “ปิดทั้งหมด” ยังปล่อยไมค์เหมือนเดิม"
+    ],
+    "en": [
+      "Turning the mic off from the reminder bar no longer cuts your friends' voices",
+      "The mic button on the active-devices bar and in the pop-out window mutes the mic like the main mic button, so turning it back on no longer cuts other voices for a moment. Stop all still releases the mic."
+    ]
+  },
+  {
     "id": "updates-month-filter",
     "day": null,
     "kind": "new",

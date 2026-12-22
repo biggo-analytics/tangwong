@@ -66,8 +66,13 @@ export class MediaPrivacy {
     if (!on) this.closeNotice?.();
   }
 
+  /**
+   * One device off. The mic is only muted, like the mic button: letting the capture go and opening it again makes the
+   * system switch audio modes, which cuts everyone else's voice for a moment. "ปิดทั้งหมด" and the automatic stops
+   * still release it.
+   */
   off(kind: MediaKind) {
-    if (kind === 'mic') this.media.releaseMic();
+    if (kind === 'mic') void this.media.setMic(false);
     else if (kind === 'cam') void this.media.setCam(false);
     else void this.media.setShare(false);
   }
