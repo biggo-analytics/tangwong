@@ -244,7 +244,7 @@ function settleAccusation(s: SpyState, now: number, timedOut: boolean): SpyState
       deadline: now + GUESS_SECONDS * 1000,
       left: null,
       vote: null,
-      tried: [...s.tried, target],
+      tried: s.tried.includes(target) ? s.tried : [...s.tried, target],
       caught: target,
     };
   if (yes * 2 > voters.length)
@@ -263,7 +263,7 @@ function settleAccusation(s: SpyState, now: number, timedOut: boolean): SpyState
     deadline: now + Math.max(1000, s.left ?? 0),
     left: null,
     vote: null,
-    tried: [...s.tried, target],
+    tried: s.tried.includes(target) ? s.tried : [...s.tried, target],
   };
 }
 
