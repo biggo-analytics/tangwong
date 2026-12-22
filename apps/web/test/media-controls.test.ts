@@ -164,7 +164,7 @@ it('filters camera feeds by proximity, follows map picks and exits the fullscree
   expect(named('ดูกล้องของ ฟ้า').getAttribute('aria-pressed')).toBe('true');
   await click(named('ขยาย'));
   expect(named('ย่อ')).toBeTruthy();
-  await click(named('ปิดกล้อง'));
+  await click(named('ซ่อนกล่องกล้อง'));
   expect(root.querySelector('video')).toBeNull();
   await act(() => {
     camPick.value = { sid: 2, n: 1 };
@@ -177,6 +177,21 @@ it('filters camera feeds by proximity, follows map picks and exits the fullscree
   await show([3]);
   expect(root.querySelectorAll('video')).toHaveLength(1);
   expect(named('ขยาย')).toBeTruthy();
+});
+
+it('distinguishes hiding the preview from turning off our camera', async () => {
+  const own = stream();
+  getUserMedia.mockResolvedValueOnce(own);
+  await media.setCam(true);
+  await act(() => render(h(CamStage, { house, mesh, near: [], media }), root));
+  expect(root.textContent).toContain('เปิดอยู่');
+  expect(root.textContent).not.toContain('มีแต่คุณเห็น');
+  expect(named('ปิดกล้อง')).toBeNull();
+  await click(named('ซ่อนกล่องกล้อง'));
+  expect(root.querySelector('video')).toBeNull();
+  expect(toasts.value.at(-1)?.text).toContain('กล้องของคุณยังเปิดอยู่');
+  expect(media.cam.value).toBe(true);
+  expect(own.getVideoTracks()[0]!.stop).not.toHaveBeenCalled();
 });
 
 it('shows our own camera as a tile like the others in the grid and as a thumbnail in the row', async () => {

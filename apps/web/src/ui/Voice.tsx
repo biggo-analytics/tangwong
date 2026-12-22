@@ -18,11 +18,13 @@ export function VoicePop({
   media,
   world,
   anchor,
+  openPrivacy,
   onClose,
 }: {
   media: LocalMedia;
   world: World | null;
   anchor: string | null;
+  openPrivacy?: () => void;
   onClose: () => void;
 }) {
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
@@ -80,6 +82,11 @@ export function VoicePop({
         </span>
         <small>{media.mic.value ? 'ลองพูดดู แถบควรขยับ' : 'เปิดไมค์ก่อนถึงจะเห็นระดับเสียง'}</small>
       </div>
+      {openPrivacy && (
+        <button type="button" class="btn sm" onClick={openPrivacy}>
+          ป้องกันลืมปิดไมค์และกล้อง
+        </button>
+      )}
       <Toggle
         label="ตัดเสียงรบกวน"
         checked={media.noiseSuppression.value}

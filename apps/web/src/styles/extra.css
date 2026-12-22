@@ -6918,33 +6918,75 @@ body.pen-page .dock {
   }
 }
 
-/* ---------- pop-out mini window (Document Picture-in-Picture): one low bar ---------- */
+/* ---------- pop-out mini window (Document Picture-in-Picture) ---------- */
 .pip-body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
   font-family: var(--f-body);
-  overflow: hidden;
+  overflow: auto;
 }
 .pipb {
+  display: grid;
+  align-content: center;
+  gap: 10px;
+  min-height: 100vh;
+  padding: 10px;
+}
+.pipb-top {
   display: flex;
   align-items: center;
   gap: 12px;
-  height: 100vh;
-  padding: 12px 14px;
-  box-sizing: border-box;
+}
+.pipb small {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.pipb-stop {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pipb-stop button {
+  flex: 1 0 82px;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0 4px;
+  place-content: center;
+  align-items: center;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  min-height: 48px;
+  background: var(--card);
+  font: 600 13px var(--f-display);
+}
+.pipb-stop .ico svg {
+  width: 16px;
+  height: 16px;
+}
+.pipb-stop small {
+  grid-column: 1 / -1;
+  color: var(--ink-2);
+}
+.pipb-stop .pipb-stop-all {
+  background: #bb3041;
+  border: 0;
+  color: white;
+}
+.pipb button:hover {
+  box-shadow: inset 0 0 0 2px var(--ink);
 }
 .pipb-mic {
   flex: none;
   width: 84px;
-  height: min(84px, calc(100vh - 24px));
+  height: 84px;
   border: 0;
   border-radius: 20px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 2px;
   font: 600 13px var(--f-display);
   cursor: pointer;
 }
@@ -6954,11 +6996,11 @@ body.pen-page .dock {
 }
 .pipb-mic.on {
   background: var(--leaf);
-  color: #fff;
+  color: #0a2e1c;
 }
 .pipb-mic.off {
-  background: color-mix(in srgb, var(--chili) 12%, var(--card));
-  color: var(--chili);
+  background: var(--card);
+  color: var(--ink-2);
 }
 .pipb-mid {
   flex: 1;
@@ -6979,6 +7021,36 @@ body.pen-page .dock {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.pipb-mid > .pipb-message {
+  white-space: normal;
+  line-height: 1.28;
+  font-size: 13px;
+}
+.pipb-message + .pipb-sub {
+  margin-bottom: 5px;
+}
+.pipb-count {
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--chili) 70%, var(--ink));
+}
+.pipb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.pipb-actions button {
+  flex: auto;
+  min-height: 34px;
+  padding: 2px 5px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font: 500 12px var(--f-display);
+}
+.pipb-actions button:first-child {
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 .pipb-faces {
   display: flex;
@@ -7035,7 +7107,7 @@ body.pen-page .dock {
 .pipb-back {
   flex: none;
   width: 44px;
-  height: min(84px, calc(100vh - 24px));
+  height: 84px;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--card);
@@ -7051,6 +7123,24 @@ body.pen-page .dock {
 .pipb-back .ico svg {
   width: 16px;
   height: 16px;
+}
+@media (max-height: 162px), (max-width: 345px) {
+  .pipb {
+    gap: 6px;
+    padding: 6px;
+  }
+  .pipb-faces,
+  .pipb-mic .ico {
+    display: none;
+  }
+  .pipb-sub {
+    margin-bottom: 0;
+  }
+  .pipb-mic,
+  .pipb-back {
+    height: 48px;
+    border-radius: 12px;
+  }
 }
 
 /* opened from the dark dock it is dark like the dock's other popovers; from the side panel it stays light */
@@ -7608,7 +7698,7 @@ body.pen-page .dock {
     font-size: 12px;
   }
 }
-/* only my own camera while nobody is near: the same box, with a note that only I see it */
+/* Only my camera is displayed. Others can see me even without sharing their own camera. */
 .pip.camstage .solo-note {
   margin-left: 6px;
   padding: 1px 7px;

@@ -11,7 +11,7 @@ const SRC = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../publi
 const ORIGIN = 'https://tangwong.example';
 
 type Handler = (e: object) => void;
-function worker(tabs: string[] = []) {
+function worker(tabs: string[] = [], opening?: Promise<void>) {
   const saved = new Map<string, Response>();
   const key = (req: Request | string) => (typeof req === 'string' ? req : new URL(req.url).pathname);
   const cache = {
@@ -28,6 +28,7 @@ function worker(tabs: string[] = []) {
   };
   const on: Record<string, Handler> = {};
   const shown: { title: string; options: NotificationOptions }[] = [];
+  const closedTags: string[] = [];
   const focused: string[] = [];
   const opened: string[] = [];
   const self = {
@@ -37,11 +38,17 @@ function worker(tabs: string[] = []) {
     },
     registration: {
       showNotification: async (title: string, options: NotificationOptions) => {
+        await opening;
         shown.push({ title, options });
       },
+      getNotifications: async () => shown.map(({ options: { tag } }) => ({ tag, close: () => closedTags.push(tag!) })),
     },
     clients: {
       matchAll: async () => tabs.map((url) => ({ url, focus: async () => focused.push(url) })),
+      get: async (id: string) => {
+        const url = tabs[Number(id)];
+        return url && { focus: async () => focused.push(url) };
+      },
       openWindow: async (url: string) => opened.push(url),
     },
   };
@@ -66,6 +73,9 @@ function worker(tabs: string[] = []) {
     shown,
     focused,
     opened,
+    closedTags,
+    message: (client: string, data: object) => fire('message', { source: { id: client }, data }),
+    tap: (data: unknown) => fire('notificationclick', { notification: { data, close: vi.fn() } }),
     push: (raw: string | null) => fire('push', { data: raw === null ? null : { json: () => JSON.parse(raw) } }),
     click: (url: string) => {
       let closed = false;
@@ -75,6 +85,46 @@ function worker(tabs: string[] = []) {
     },
   };
 }
+
+describe('local media reminders', () => {
+  const show = { type: 'tw:media', id: 1, body: 'ไมค์ยังเปิดอยู่' };
+
+  it('only focuses the originating tab, including when another tab has the same house open', async () => {
+    const path = `${ORIGIN}/h/abcdefghij`;
+    const w = worker([path, `${path}?view=day`]);
+    await w.message('1', show);
+    const notice = w.shown[0]!;
+    expect(notice.options.data).toEqual({ mediaClient: '1' });
+    expect(notice.options.body).toBe(show.body);
+    expect(JSON.stringify(notice)).not.toContain(path);
+    await w.tap(notice.options.data);
+    await w.tap({ mediaClient: 'closed' });
+    expect(w.focused).toEqual([`${path}?view=day`]);
+    expect(w.opened).toEqual([]);
+  });
+
+  it('waits for pending display and closes just the requested reminder for that client', async () => {
+    let finish!: () => void;
+    const w = worker(
+      [],
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    await w.message('0', { type: 'another' });
+    const pending = [
+      w.message('0', show),
+      w.message('1', show),
+      w.message('0', { ...show, id: 2 }),
+      w.message('0', { ...show, body: '' }),
+    ];
+    await Promise.resolve();
+    finish();
+    await Promise.all(pending);
+    expect(w.shown).toHaveLength(3);
+    expect(w.closedTags).toEqual([w.shown[0]!.options.tag]);
+  });
+});
 
 it('only navigates unresponsive legacy app windows on the first upgrade, never first installs or API pages', async () => {
   vi.useFakeTimers();

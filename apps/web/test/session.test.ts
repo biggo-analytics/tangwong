@@ -91,6 +91,7 @@ it('retries in place and restores the active account without showing onboarding'
 });
 
 it('keeps privacy accessible even if the session check fails', async () => {
+  vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
   vi.spyOn(api, 'me').mockRejectedValue(new Error('offline'));
   await start();
   await act(() => root.querySelector<HTMLAnchorElement>('a[href="/privacy"]')!.click());

@@ -96,6 +96,11 @@ Switching views keeps you in the same room and call.
 - **Call controls.** A house-wide call mode, push-to-talk (hold Space), noise suppression, device selection,
   per-person volume, deafen, a voice changer with a visible badge, an indicator of who is talking, and a pop-out call
   window in browsers that support Document Picture-in-Picture.
+- **Media reminders.** The top bar shows how long the mic, camera and screen share have been active. Stop one
+  or all three there. Choose a protection level under **อื่น ๆ → ป้องกันลืมปิด** or the shield in simple view.
+  The default warns after five minutes of inactivity or one minute alone, then allows 60 seconds to respond.
+  During meetings, calls and screen sharing with other people, inactivity only triggers a reminder.
+  Leaving a meeting stops screen sharing by default. System notifications require permission and are off initially.
 - **Chat in the style of Slack.** House-wide chat, chat with people nearby, chat rooms (channels, optionally private),
   private messages, threads, reactions, pins, saved messages, unread markers, search, Markdown, and a list of the files
   and links shared in each conversation.

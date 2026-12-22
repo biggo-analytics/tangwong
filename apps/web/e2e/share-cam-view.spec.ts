@@ -42,8 +42,14 @@ test('a friend with the camera on gets a floating camera box that goes full scre
   await expect
     .poll(async () => video.evaluate((v: HTMLVideoElement) => v.videoWidth), { timeout: 25_000 })
     .toBeGreaterThan(0);
-  // A's own camera is in A's box too (the only one shown, so it says that only A sees it)
-  await expect(a.getByRole('region', { name: 'กล้องของคุณ' })).toContainText('มีแต่คุณเห็น');
+  // B sees A despite having no camera on. Hiding the self-preview does not stop capture.
+  const own = a.getByRole('region', { name: 'กล้องของคุณ' });
+  await expect(own).toContainText('เปิดอยู่');
+  await expect(own).not.toContainText('มีแต่คุณเห็น');
+  await own.getByRole('button', { name: 'ซ่อนกล่องกล้อง' }).click();
+  await expect(own).toHaveCount(0);
+  await expect(camera).toHaveAttribute('aria-pressed', 'true');
+  await expect(video).toBeVisible();
 
   // full screen and back
   await box.getByRole('button', { name: 'เต็มจอ', exact: true }).click();
@@ -54,7 +60,7 @@ test('a friend with the camera on gets a floating camera box that goes full scre
   await expect(box).toBeVisible();
 
   // closing hides the box; turning the camera off and on again brings it back
-  await box.getByRole('button', { name: 'ปิดกล้อง' }).click();
+  await box.getByRole('button', { name: 'ซ่อนกล่องกล้อง' }).click();
   await expect(box).toHaveCount(0);
   await camera.click();
   await expect(camera).toHaveAttribute('aria-pressed', 'false');

@@ -101,6 +101,11 @@ function pwa(): Plugin {
         '/icons/icon-192.png',
         '/icons/icon-512.png',
         ...new Set(assets),
+        // The public notice must still be readable offline, without parsing the table on every visit.
+        ...fs
+          .readdirSync(path.join(outDir, 'assets'))
+          .filter((name) => /^privacy-rows-[\w-]+\.json$/.test(name))
+          .map((name) => `/assets/${name}`),
       ];
       // One release ID for the page, its uncached update check and the service worker.
       fs.writeFileSync(path.join(outDir, 'build.json'), JSON.stringify({ build: version }));

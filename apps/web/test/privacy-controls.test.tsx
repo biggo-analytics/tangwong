@@ -6,6 +6,7 @@ import { ApiError, api } from '../src/lib/api';
 import * as push from '../src/lib/push';
 import { knownHouses, me, navigate, route, toasts } from '../src/lib/store';
 import { Privacy, PrivacyLink } from '../src/ui/Privacy';
+import rows from '../src/ui/privacy-rows.json';
 
 const host = document.createElement('div');
 const user = { uid: 'private-id', name: 'private-name', look: DEFAULT_LOOK };
@@ -30,6 +31,7 @@ const confirm = async () => {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify(rows)));
   document.body.append(host);
   navigate('/privacy?invite=private-invite', true);
   me.value = user;
@@ -51,6 +53,17 @@ afterEach(async () => {
   localStorage.clear();
   vi.restoreAllMocks();
   vi.useRealTimers();
+});
+
+it('keeps erasure available and retries the full policy table after an invalid response', async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(new Response('[["invalid"]]'));
+  await mount();
+  expect(host.querySelector('.erase-all button')).toBeTruthy();
+  expect(host.querySelector('tbody button')?.textContent).toContain('ลองอีกครั้ง');
+  await click('tbody button');
+  await advance();
+  const cells = Array.from(host.querySelectorAll('tbody td'), (cell) => cell.textContent);
+  expect(cells).toEqual(rows.flat());
 });
 
 it('navigates within the app and falls back to public guidance without exposing local data or API errors', async () => {
@@ -137,6 +150,8 @@ it('erases houses in order before deleting the account, ending push and clearing
   vi.mocked(api.eraseNextHouse).mockResolvedValueOnce(true);
   localStorage.setItem('tw-push', JSON.stringify([member.id]));
   localStorage.setItem('tw-label', 'private-label');
+  localStorage.setItem('tw-media-protection', JSON.stringify('high'));
+  localStorage.setItem('tw-media-notices', 'true');
   localStorage.setItem('unrelated', 'keep');
   await mount();
   await confirm();

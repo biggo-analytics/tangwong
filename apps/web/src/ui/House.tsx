@@ -27,6 +27,7 @@ import { lazyOf } from '../lib/lazy';
 import { lazyScreen } from '../lib/lazy-screen';
 import { loadLoans, loanText, myLoans, offersFor, owedLine } from '../lib/loans';
 import { CAN_SHARE_SCREEN, LocalMedia } from '../lib/media';
+import { MediaPrivacy } from '../lib/media-privacy';
 import { MusicPlayer } from '../lib/music';
 import { pollWhileVisible } from '../lib/poll';
 import { Mesh } from '../lib/rtc';
@@ -54,6 +55,7 @@ import { JournalModal } from './Journal';
 import { LeagueModal } from './League';
 import { LifeScene } from './LifeScene';
 import { MapCard } from './MapCard';
+import { MediaProtection } from './MediaProtection';
 import { MeetBoardPanel, MeetCard, MeetingHud, MeetingRoom, type MeetMode, type MeetTab } from './Meeting';
 import { MeetingCapture } from './MeetingCapture';
 import { InviteModal, MembersModal, mayManageMember, roleName } from './Members';
@@ -339,17 +341,15 @@ function HouseShell({ view }: { view: HouseView }) {
     // the house music goes quieter for me while my mic is on and someone (me included) is talking
     const talking = computed(() => media.mic.value && (media.loud.value || mesh.speaking.value.size > 0));
     const music = new MusicPlayer(house, talking);
-    return { house, media, mesh, music, callOpenedMic: false };
+    return { house, media, mesh, music, privacy: new MediaPrivacy(media), callOpenedMic: false };
   }, [view.id]);
-  const { house, media, mesh, music } = rt;
+  const { house, media, mesh, music, privacy } = rt;
   const display = houseDisplay.value;
   const simple = display === 'simple';
   // Ending a private conversation must not put the same live tracks back into the open room.
   const stopSimpleMedia = (force = false) => {
     if (!force && houseDisplay.peek() !== 'simple') return;
-    void media.setMic(false);
-    void media.setCam(false);
-    void media.setShare(false);
+    media.stopBroadcast();
   };
   // the house's map version picks the art and geometry everything below reads (A.ZONES, A.PROMPTS …); a no-op when it is current
   A.useMap(house.map.value, house.layout.value.fuse);
@@ -405,6 +405,8 @@ function HouseShell({ view }: { view: HouseView }) {
   const pendingMode = useRef<MeetMode | null>(null);
   /** The way in to the meeting switched the mic on (switched off again if the locked room sends me back). */
   const meetMicOn = useRef(false);
+  const leaving = useSignal(false);
+  const approvedExit = useRef<string | null>(null);
   const locked = useSignal(false);
   const deaf = useSignal(false);
   const table = useSignal<string | null>(null);
@@ -620,11 +622,31 @@ function HouseShell({ view }: { view: HouseView }) {
       session = sid;
     });
     // Also cover involuntary moves (for example a room being removed) before publishing state.
+    const stopProtection = privacy.watch(() => ({
+      audience: house.status.peek() === 'open' ? w.audience : null,
+      meeting: w.isMeetZone(w.zone.peek().id),
+      call: !!(pair.peek() || house.myGroup() || inCall.peek()),
+    }));
+    const stopEntryMic = media.mic.subscribe((on) => {
+      if (!on) meetMicOn.current = false;
+    });
     let previous = roomOf(w.zone.peek().id);
+    let wasMeeting = w.isMeetZone(previous);
     const stopZone = w.zone.subscribe((z) => {
       const next = roomOf(z.id);
-      if (previous !== next && !pair.peek() && !house.myGroup() && !inCall.peek()) stopSimpleMedia();
+      if (previous === next) return;
+      leaving.value = false;
+      const approved = approvedExit.current === previous;
+      approvedExit.current = null;
+      // Walking through a door or being moved cannot show a confirmation before the audience changes.
+      // A minimized house call can still send the same tracks to people outside a meeting.
+      if (wasMeeting && !approved) privacy.stop('ออกจากห้องประชุมแล้ว ปิดอุปกรณ์ทั้งหมดให้แล้ว');
+      else if (!approved && !pair.peek() && !house.myGroup() && !inCall.peek()) {
+        if (houseDisplay.peek() === 'simple') stopSimpleMedia();
+        else privacy.roomChanged();
+      }
       previous = next;
+      wasMeeting = w.isMeetZone(next);
     });
     // Restore mute before MeetingCapture resumes, even if permission is still pending.
     // A direct switch between calls keeps the mic until the last call ends.
@@ -698,6 +720,8 @@ function HouseShell({ view }: { view: HouseView }) {
       removeEventListener('pageshow', onShow);
       stopSession();
       stopZone();
+      stopEntryMic();
+      stopProtection();
       stopCallMic();
       w.stop();
       music.dispose();
@@ -800,6 +824,7 @@ function HouseShell({ view }: { view: HouseView }) {
       const next = ACTIVITY_STATUS[a];
       beforeActivity.current = { was: prev?.was ?? status.peek(), now: next };
       status.value = next;
+      privacy.away();
       toast(ACTIVITY_TEXT[a]);
     } else if (prev) {
       beforeActivity.current = null;
@@ -832,6 +857,7 @@ function HouseShell({ view }: { view: HouseView }) {
     if (s === 'focus') return setFocus(true);
     // ติดประชุม keeps focus as it is (it can be turned on or off under it); other statuses end it
     if (focus.value && s !== 'meeting') setFocus(false);
+    if (s === 'away' || s === 'lunch') privacy.away();
     status.value = s;
   };
 
@@ -1528,6 +1554,7 @@ function HouseShell({ view }: { view: HouseView }) {
   }, [world, tableOpen, callBig, meetingOpen]);
   /** What the pop-out mini window shows: my mic, who is here, the house name. */
   const pipProps = () => ({
+    privacy,
     house,
     media,
     mesh,
@@ -1544,16 +1571,13 @@ function HouseShell({ view }: { view: HouseView }) {
   useEffect(() => {
     mesh.watchLevels(inMeeting || tableOpen || pipShown || musicDuck || linked);
   }, [inMeeting, tableOpen, pipShown, musicDuck, linked]);
-  // the mini window pops out by itself when I switch to another tab with my mic on, and closes when I come back
+  // on supported browsers the mini window follows active devices when I switch tabs, and closes when I come back
   const waitingInSimple = simple && !!asking.value;
   const pipPropsRef = useRef(pipProps);
   pipPropsRef.current = pipProps;
   useEffect(() => {
     if (waitingInSimple) return;
-    const stop = autoPip(
-      () => pipPropsRef.current(),
-      () => media.mic.value,
-    );
+    const stop = autoPip(() => pipPropsRef.current());
     return () => {
       stop();
       closePip();
@@ -1633,7 +1657,7 @@ function HouseShell({ view }: { view: HouseView }) {
     if (!w) return;
     if (w.isMeetZone(id)) return enterMeeting(display === 'office' ? 'room' : meetMode.value, id);
     if (roomOf(w.zone.value.id) === id) return toast(`อยู่ที่${roomName(id)}แล้ว`);
-    // The simple view closes media on a change of audience. The map keeps sharing as I move.
+    // The zone subscription also covers walking, shortcuts and rooms removed by another user.
     if (w.isMeetZone(w.zone.value.id)) boardOpen.value = false;
     if (w.goToZone(id)) return;
     // a locked private room of someone else: offer to knock instead of just refusing
@@ -1864,10 +1888,35 @@ function HouseShell({ view }: { view: HouseView }) {
     return () => el.removeEventListener('click', onClick);
   }, [simple]);
 
-  const leaveMeeting = () => {
-    boardOpen.value = false;
+  const exitMeeting = (keep: boolean) => {
+    leaving.value = false;
     const w = worldRef.current;
-    w?.leaveMeeting(w.isMeetZone(w.zone.value.id) ? w.zone.value.id : MEET_ZONE);
+    if (!w?.isMeetZone(w.zone.peek().id)) return;
+    const here = w.zone.peek().id;
+    if (keep) {
+      media.cancelInactive();
+      if (privacy.level.peek() !== 'general') void media.setShare(false);
+    } else privacy.stop('ออกจากห้องประชุมแล้ว ปิดอุปกรณ์ทั้งหมดให้แล้ว');
+    boardOpen.value = false;
+    approvedExit.current = here;
+    try {
+      w.leaveMeeting(here);
+    } finally {
+      // A blocked door must not grant permission for a future exit.
+      approvedExit.current = null;
+    }
+  };
+  const leaveMeeting = () => {
+    // Never move a manual capture to a new audience without agreement. A mic opened
+    // solely for automatic meeting entry and recommended-mode shares end at the door.
+    if (
+      !simple &&
+      (media.cam.peek() ||
+        (media.mic.peek() && !meetMicOn.current) ||
+        (media.share.peek() && privacy.level.peek() === 'general'))
+    )
+      leaving.value = true;
+    else exitMeeting(false);
   };
 
   // the table we sit at was closed by the owner (the table socket says so too; whichever comes first)
@@ -2423,6 +2472,13 @@ function HouseShell({ view }: { view: HouseView }) {
             title={house.house.value?.name ?? view.name}
             switcher={
               <>
+                <button
+                  type="button"
+                  aria-label="ป้องกันลืมปิด ไมค์ กล้อง แชร์จอ"
+                  onClick={() => (privacy.settings.value = true)}
+                >
+                  <Icon name="shield" />
+                </button>
                 {launch('simple-activities')}
                 <ViewPicker />
               </>
@@ -2955,6 +3011,16 @@ function HouseShell({ view }: { view: HouseView }) {
             >
               ชวนเพื่อนเข้าบ้าน <span>ส่งลิงก์</span>
             </button>
+            <button
+              type="button"
+              aria-label="ป้องกันลืมปิด ไมค์ กล้อง แชร์จอ"
+              onClick={() => {
+                pop.value = null;
+                privacy.settings.value = true;
+              }}
+            >
+              ป้องกันลืมปิด <span>ไมค์ กล้อง แชร์จอ</span>
+            </button>
             {PIP_SUPPORTED && (
               <button
                 type="button"
@@ -2963,7 +3029,7 @@ function HouseShell({ view }: { view: HouseView }) {
                   void togglePip(pipProps()).catch((e) => toast(errorText(e)));
                 }}
               >
-                เปิดหน้าต่างลอย <span>ไมค์ คนในบ้าน</span>
+                เปิดหน้าต่างลอย <span>ไมค์ กล้อง แชร์จอ</span>
               </button>
             )}
             <button
@@ -3080,7 +3146,16 @@ function HouseShell({ view }: { view: HouseView }) {
           </div>
         )}
         {pop.value === 'voice' && (
-          <VoicePop media={media} world={world} anchor={popX.value} onClose={() => (pop.value = null)} />
+          <VoicePop
+            openPrivacy={() => {
+              pop.value = null;
+              privacy.settings.value = true;
+            }}
+            media={media}
+            world={world}
+            anchor={popX.value}
+            onClose={() => (pop.value = null)}
+          />
         )}
         {pop.value === 'bell' && (
           <div class="bellpop px">
@@ -3364,8 +3439,8 @@ function HouseShell({ view }: { view: HouseView }) {
         <BreakModal
           onClose={() => (modal.value = null)}
           onBreak={() => {
-            pickStatus('away');
             void media.setMic(false);
+            pickStatus('away');
             modal.value = null;
             toast('พักสายตาได้เลย สถานะเปลี่ยนเป็น "ไม่อยู่" แล้ว', 4000);
           }}
@@ -3375,6 +3450,12 @@ function HouseShell({ view }: { view: HouseView }) {
         <Subscription house={view.id} close={() => (modal.value = null)} />
       )}
       {modal.value === 'help' && <HelpModal onClose={() => (modal.value = null)} />}
+      <MediaProtection
+        privacy={privacy}
+        leaving={leaving.value}
+        onCancel={() => (leaving.value = false)}
+        exit={exitMeeting}
+      />
       {!simple && <MusicPanel music={music} houseId={view.id} />}
       <MusicHost music={music} />
     </div>
