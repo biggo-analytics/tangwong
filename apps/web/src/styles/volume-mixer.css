@@ -1,0 +1,33 @@
+.vmix {
+  display: grid;
+  gap: 14px;
+}
+.vmix label {
+  display: grid;
+  grid-template-columns: 1fr minmax(110px, 160px) 42px;
+  align-items: center;
+  gap: 10px;
+}
+.vmix small {
+  display: block;
+  color: var(--ink-2);
+}
+.vmix input {
+  accent-color: var(--ink-2);
+}
+.vmix output {
+  text-align: right;
+}
+.vmix div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+@media (max-width: 480px) {
+  .vmix label {
+    grid-template-columns: 1fr 42px;
+  }
+  .vmix label span {
+    grid-column: 1 / -1;
+  }
+}

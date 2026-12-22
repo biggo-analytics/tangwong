@@ -794,6 +794,33 @@ describe('Mesh: what each link carries', () => {
     expect(sent).toEqual([]);
   });
 
+  it('scales every voice by the friends master volume, for links made before and after it moves', async () => {
+    const { friendsVolume } = await import('../src/lib/mixer');
+    try {
+      const { mesh } = setup(1);
+      mesh.update(new Set([2, 3]), new Set([2, 3]));
+      mesh.setVolume(2, 0.8);
+      mesh.setVolume(3, 0.5);
+      friendsVolume.value = 0.5;
+      expect([...audios()].map((a) => a.volume)).toEqual([0.4, 0.25]);
+      // a nearer friend (the world sets a new nearness) keeps the master on top
+      mesh.setVolume(2, 1);
+      expect([...audios()][0]!.volume).toBe(0.5);
+      // a link made now starts at the master level
+      mesh.update(new Set([2, 3, 4]), new Set([2, 3, 4]));
+      expect([...audios()][2]!.volume).toBe(0.5);
+      friendsVolume.value = 1;
+      expect([...audios()].map((a) => a.volume)).toEqual([1, 0.5, 1]);
+      const all = [...audios()];
+      mesh.closeAll();
+      friendsVolume.value = 0;
+      // a closed mesh no longer follows the slider
+      expect(all.map((a) => a.volume)).toEqual([1, 0.5, 1]);
+    } finally {
+      friendsVolume.value = 1;
+    }
+  });
+
   it('sets each voice volume within 0..1, and deafens everyone but my talk partners', () => {
     const { mesh } = setup(1);
     mesh.update(new Set([2, 3]), new Set([2, 3]));

@@ -1,7 +1,8 @@
-import { signal } from '@preact/signals';
+import { effect, signal } from '@preact/signals';
 import type { RtcSignal } from '@tangwong/protocol';
 import type { HouseSession } from './house';
 import type { LocalMedia } from './media';
+import { friendsVolume } from './mixer';
 import { sampleVoice, sendVoiceCoverage } from './quality';
 import { SfuClient, type SfuMedia } from './sfu';
 import { meshKinds, trafficSince } from './traffic';
@@ -51,6 +52,8 @@ interface Link {
   offerer: boolean;
   pendingIce: RTCIceCandidateInit[];
   audio: HTMLAudioElement;
+  /** How loud they should be before the friends' master volume (0 to 1: nearness, a call, a talk). Missing: 1. */
+  gain?: number;
   /** Generation of this connection, chosen by the offerer and carried on every signal (undefined: an old peer). */
   gen?: number;
   /** Fires when the link is still not connected a while after it was created (see {@link CONNECT_MS}). */
@@ -129,6 +132,8 @@ export class Mesh {
   private signals: Promise<void> = Promise.resolve();
   private host: HTMLElement;
   private healTimer: ReturnType<typeof setInterval> | null = null;
+  /** Follows the friends' master volume: every voice is moved when the person drags the slider. */
+  private stopMaster: (() => void) | null = null;
   private muted = false;
   private talkers = new Set<number>();
   /** Replaced with TURN-capable servers from the API when the house has them. */
@@ -177,6 +182,10 @@ export class Mesh {
     document.body.append(this.host);
     // a quiet look every few seconds (also in a hidden tab, where it is merely slower): see heal()
     this.healTimer = setInterval(() => this.heal(), HEAL_MS);
+    this.stopMaster = effect(() => {
+      const master = friendsVolume.value;
+      for (const l of this.allLinks()) l.audio.volume = (l.gain ?? 1) * master;
+    });
   }
 
   /** The people I hold a link to (wanted or not), so the cap can keep the links that already work. */
@@ -361,7 +370,9 @@ export class Mesh {
 
   setVolume(sid: number, v: number) {
     const l = this.links.get(sid) ?? this.forwarded.get(sid);
-    if (l) l.audio.volume = Math.max(0, Math.min(1, v));
+    if (!l) return;
+    l.gain = Math.max(0, Math.min(1, v));
+    l.audio.volume = l.gain * friendsVolume.peek();
   }
 
   /** Deafen: mute every incoming voice, except the people I am in a talk with (see {@link setTalkers}). */
@@ -428,6 +439,8 @@ export class Mesh {
     this.media.onTracks = undefined;
     this.house.onSfu = undefined;
     this.sfu.stop();
+    this.stopMaster?.();
+    this.stopMaster = null;
     this.watchLevels(false);
     if (this.healTimer) clearInterval(this.healTimer);
     this.healTimer = null;
@@ -623,6 +636,7 @@ export class Mesh {
         this.playAudio(audio, sid, 'pause-err');
     });
     audio.muted = this.muted && !this.talkers.has(sid);
+    audio.volume = friendsVolume.peek();
     this.host.append(audio);
     return audio;
   }

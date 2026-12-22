@@ -1,5 +1,18 @@
 [
   {
+    "id": "volume-mixer",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ปรับความดังแยกตามประเภทเสียง",
+      "เปิด “อื่น ๆ” → “ปรับความดังเสียง” แล้วเลื่อนแยกกันได้ ทั้งเสียงเพื่อน เพลงในบ้าน เสียงเกมและเอฟเฟกต์ และเสียงแจ้งเตือน ค่าจะถูกบันทึกไว้ในเบราว์เซอร์นี้เท่านั้น"
+    ],
+    "en": [
+      "Adjust the volume of each kind of sound",
+      "Open More → Volume to set friends, house music, game and effect sounds, and alerts separately. Your levels are saved in this browser only."
+    ]
+  },
+  {
     "id": "feedback-suggestions-images",
     "day": null,
     "kind": "new",
