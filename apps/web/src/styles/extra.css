@@ -7190,7 +7190,7 @@ body.pen-page .dock {
   color: var(--ink-2);
 }
 .modal .btn:not(.sm) {
-  min-height: 42px;
+  min-height: 44px;
 }
 .modal .btn.primary {
   border-color: var(--edge);

@@ -51,6 +51,7 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 
 ### Fixed
 
+- The report category and send button keep a touch target of at least 44 pixels after rotating a phone.
 - Layered character portraits show the face instead of cropping it at the eyes. Member lists stay usable on small screens when the keyboard opens, and keyboard users can move between dialog tabs with the arrow keys.
 - The production deploy check and the hourly production monitor no longer fail on Cloudflare's Bot Fight Mode, which answers GitHub's runners with a challenge (HTTP 403). They check the same Worker at its workers.dev address and only ask `tangwong.biggo-analytics.dev` to answer, so the automatic rollback works again. Files that a new build adds are asked again for up to a minute while the deploy reaches every location.
 - Voice comes back by itself, without reloading the page:
