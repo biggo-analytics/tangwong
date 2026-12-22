@@ -1,5 +1,18 @@
 [
   {
+    "id": "dm-pictures",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ส่งรูปและไฟล์ในแชทส่วนตัวได้",
+      "ในแชทส่วนตัว กด 📎 วางรูป หรือลากไฟล์มาวาง ไฟล์ที่ส่งจะเปิดได้เฉพาะคุณกับคนที่คุยด้วย ไม่ขึ้นในคลังไฟล์ของบ้าน"
+    ],
+    "en": [
+      "Send pictures and files in private chats",
+      "In a private chat, select 📎, paste or drop a file. Only you and the person you are chatting with can open it, and it stays out of the house file library."
+    ]
+  },
+  {
     "id": "one-device-per-account",
     "day": null,
     "kind": "new",
