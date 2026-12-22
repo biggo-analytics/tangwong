@@ -421,6 +421,8 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
       if (!cols.some((x) => x.name === c)) sql.exec(`ALTER TABLE dm ADD COLUMN ${c} TEXT`);
     sql.exec('CREATE INDEX IF NOT EXISTS dm_fid ON dm(fid) WHERE fid IS NOT NULL');
   },
+  // a chat message that is a live card of a vote (social votes live in kv, this only says which message shows which)
+  'CREATE TABLE IF NOT EXISTS vote_cards(chat INTEGER PRIMARY KEY, vote INTEGER NOT NULL);',
 ];
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);

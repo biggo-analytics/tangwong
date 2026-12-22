@@ -1075,6 +1075,7 @@ export class SpaceDO extends DurableObject<Env> {
       for (const t of ['reactions', 'saved', 'marks']) this.sql.exec(`DELETE FROM ${t} WHERE uid = ?`, uid);
       this.sql.exec('DELETE FROM marks WHERE conv = ?', `d:${uid}`);
       this.sql.exec('DELETE FROM chat WHERE uid = ?', uid);
+      this.sql.exec('DELETE FROM vote_cards WHERE chat NOT IN (SELECT id FROM chat)');
       this.sql.exec('DELETE FROM chat WHERE parent IS NOT NULL AND parent NOT IN (SELECT id FROM chat)');
       for (const t of ['follows', 'thread_read', 'activity']) this.sql.exec(`DELETE FROM ${t} WHERE uid = ?`, uid);
       this.sql.exec('DELETE FROM activity WHERE actor = ?', uid);
@@ -2164,8 +2165,36 @@ export class SpaceDO extends DurableObject<Env> {
     return create[key]();
   }
 
+  /** Pictures of vote options (file id → who uploaded it) in a social state. */
+  private votePics(state: SocialState): Map<string, string> {
+    const out = new Map<string, string>();
+    for (const x of state.votes ?? [])
+      if (x.type === 'choice') for (const o of x.options) if (o.pic) out.set(o.pic, x.uid);
+    return out;
+  }
+
+  /** A vote went away (deleted, expired, its creator forgotten): delete the pictures it uploaded, unless used elsewhere. */
+  private async dropVotePics(gone: { id: string; uid: string }[], keep: Set<string>) {
+    const house = this.house();
+    if (!house) return;
+    const free = gone.filter(
+      (f) =>
+        !keep.has(f.id) &&
+        this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM chat WHERE fid = ?', f.id).one().n === 0,
+    );
+    if (!free.length) return;
+    const removed = await this.env.FILES.get(this.env.FILES.idFromName(house.id)).removeOwned(free);
+    if (removed.length) await this.filesRemoved(removed);
+  }
+
   private saveActivity<K extends ActivityKey>(key: K, state: ActivityStates[K], now: number) {
+    const before = key === 'social' ? this.votePics(this.activityState('social')) : null;
     this.setKv(`activities:${key}`, JSON.stringify(state));
+    if (before) {
+      const after = this.votePics(state as SocialState);
+      const gone = [...before].filter(([id]) => !after.has(id)).map(([id, uid]) => ({ id, uid }));
+      if (gone.length) this.ctx.waitUntil(this.dropVotePics(gone, new Set(after.keys())));
+    }
     if (key === 'social') {
       const next = nextSocialAlarm(state as SocialState, now);
       this.setKv('activities:next', next === null ? null : String(next));
@@ -2210,6 +2239,32 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   private handleActivity(ws: WebSocket, me: Peer, m: Extract<SpaceClientMsg, { t: ActivityKey }>, now: number) {
+    // option pictures must be this person's own picture files of this house: checked first, then the action runs
+    const pics =
+      m.t === 'social' && m.action.kind === 'choice.new' ? m.action.options.flatMap((o) => (o.pic ? [o.pic] : [])) : [];
+    const house = pics.length ? this.house() : null;
+    if (!pics.length || !house) return this.runActivity(ws, me, m, now);
+    const files = this.env.FILES.get(this.env.FILES.idFromName(house.id));
+    return void files
+      .allPicturesOf(pics, me.uid)
+      .catch(() => false)
+      .then((ok) =>
+        ok
+          ? this.afterPictureCheck(ws, m)
+          : this.send(ws, { v: 1, t: 'activity.error', message: 'รูปของตัวเลือกใช้ไม่ได้ ลองอัปโหลดใหม่' }),
+      );
+  }
+
+  /** The socket may have left, or the member been removed or banned, while the pictures were checked. */
+  private afterPictureCheck(ws: WebSocket, m: Extract<SpaceClientMsg, { t: ActivityKey }>) {
+    if (this.gone.has(ws)) return;
+    const me = ws.deserializeAttachment() as Peer;
+    const row = this.memberRow(me.uid);
+    if (!row || row.banned) return;
+    this.runActivity(ws, me, m, Date.now());
+  }
+
+  private runActivity(ws: WebSocket, me: Peer, m: Extract<SpaceClientMsg, { t: ActivityKey }>, now: number) {
     const area = m.t;
     const staff = this.can(me.uid, area === 'office' ? 'build' : area === 'social' ? 'board' : 'decor');
     const peers = this.peers();
@@ -2235,6 +2290,13 @@ export class SpaceDO extends DurableObject<Env> {
       schedule: (at, note) =>
         at >= now && note.length <= 120 && !this.addEvent(me, { t: 'event.add', v: 1, at, note, game: 'hangout' }, now),
     };
+    if (
+      m.t === 'social' &&
+      (m.action.kind === 'choice.new' || m.action.kind === 'signup.new' || m.action.kind === 'ask.new') &&
+      m.action.share &&
+      !this.fileTarget(me.uid, { ch: m.action.ch })
+    )
+      return this.send(ws, { v: 1, t: 'activity.error', message: 'แชร์การ์ดเข้าห้องแชทนี้ไม่ได้ ลองปิดตัวเลือกแชร์การ์ด' });
     const next =
       m.t === 'social'
         ? applySocial(this.activityState('social'), m.action, ctx)
@@ -2245,6 +2307,34 @@ export class SpaceDO extends DurableObject<Env> {
     if (new TextEncoder().encode(JSON.stringify(next)).length > 512 * 1024)
       return this.send(ws, { v: 1, t: 'activity.error', message: 'พื้นที่กิจกรรมเต็มแล้ว กรุณาลบรายการเก่าก่อน' });
     this.saveActivity(area, next, now);
+    if (
+      m.t === 'social' &&
+      (m.action.kind === 'choice.new' || m.action.kind === 'signup.new' || m.action.kind === 'ask.new')
+    )
+      if (m.action.share)
+        this.voteCard(me, m.action.ch, (next as SocialState).serial, m.action.kind, m.action.title, now);
+  }
+
+  /** The chat card of a new vote: a message whose `vote` id the client draws live from the social view. */
+  private voteCard(me: Peer, ch: number, vote: number, kind: string, title: string, at: number) {
+    const target = this.fileTarget(me.uid, { ch });
+    if (!target) return;
+    const mark = kind === 'choice.new' ? '📊' : kind === 'signup.new' ? '✋' : '❓';
+    const text = `${mark} ${title}`;
+    const row = this.sql
+      .exec<{ id: number }>(
+        "INSERT INTO chat(uid, name, text, scope, at, ch) VALUES (?, ?, ?, 'all', ?, ?) RETURNING id",
+        me.uid,
+        me.name,
+        text,
+        at,
+        target.ch,
+      )
+      .one();
+    this.sql.exec('INSERT INTO vote_cards(chat, vote) VALUES (?, ?)', row.id, vote);
+    const msg: ChatMsg = { id: row.id, uid: me.uid, name: me.name, text, scope: 'all', at, vote };
+    if (target.room) msg.ch = target.room.id;
+    this.tellChannel(target.room, { v: 1, t: 'chat', msg });
   }
 
   private addEvent(me: Peer, m: Extract<SpaceClientMsg, { t: 'event.add' }>, now: number): string | null {
@@ -6082,8 +6172,10 @@ export class SpaceDO extends DurableObject<Env> {
 
   private chatMsgOf(r: ChatRow): ChatMsg {
     const { file, parent, also, ...m } = r;
+    const card = this.sql.exec<{ vote: number }>('SELECT vote FROM vote_cards WHERE chat = ?', r.id).toArray()[0];
     return {
       ...m,
+      ...(card ? { vote: card.vote } : {}),
       ...(file ? { file: JSON.parse(file) as SharedFile } : {}),
       ...(parent ? { parent, ...(also ? { also: true } : {}) } : {}),
     };

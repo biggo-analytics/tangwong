@@ -1,0 +1,146 @@
+.vote-card {
+  display: grid;
+  gap: 8px;
+  max-width: 420px;
+  margin-top: 4px;
+  padding: 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.vote-card h4,
+.vote-item h4 {
+  margin: 0;
+}
+.vote-card small {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.vote-body {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.vote-body p {
+  margin: 0;
+}
+.vote-opt {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.vote-opt.win .vote-pick {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.vote-pick {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  align-items: center;
+  text-align: left;
+  color: var(--ink);
+  background: var(--card-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  padding: 9px 11px;
+  min-height: 40px;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.vote-pick:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.vote-pick[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+}
+.vote-name {
+  overflow-wrap: anywhere;
+}
+.vote-bar {
+  grid-column: 1 / -1;
+  height: 5px;
+  background: var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.vote-bar i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.vote-pic img {
+  display: block;
+  max-width: 100%;
+  max-height: 160px;
+  border-radius: var(--r-sm);
+  object-fit: cover;
+}
+.vote-link {
+  font-size: 13px;
+  color: var(--accent);
+}
+.vote-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.vote-row input {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.vote-q {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.vote-q span {
+  flex: 1 1 160px;
+  overflow-wrap: anywhere;
+}
+.vote-me {
+  color: var(--accent);
+}
+.vote-draft {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border: 1px dashed var(--line);
+  border-radius: var(--r-sm);
+}
+.vote-file {
+  font-weight: 500;
+  cursor: pointer;
+}
+.vote-file input {
+  display: none;
+}
+.vote-check {
+  display: flex !important;
+  grid-template-columns: none !important;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.vote-check input {
+  min-height: 0;
+  width: auto;
+}
+.vote-head {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}

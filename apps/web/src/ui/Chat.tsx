@@ -3,8 +3,10 @@ import { type ComponentChildren, Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { forwardText, msgLink, parseMsgParam } from '../lib/chat-links';
 import type { HouseSession } from '../lib/house';
+import { lazyOf } from '../lib/lazy';
 import { plain, setMentionNames } from '../lib/markdown';
-import { me, toast } from '../lib/store';
+import { chatRoom, me, toast } from '../lib/store';
+import '../styles/votes.css';
 import { clock, storeGet, storeSet } from '../lib/util';
 import { imagesOf } from '../lib/viewer';
 import { STATUS_HEX, STATUS_TEXT } from '../world/engine';
@@ -17,6 +19,8 @@ import { followLatestOnResize, Md, ThreadPanel, ThreadSum } from './ChatThread';
 import { Icon, Modal, Portrait } from './common';
 import { DeskWork, deskBody } from './DeskNote';
 import { FileCard, FilesPane } from './Files';
+
+const VoteCard = lazyOf(() => import('./Votes').then((m) => m.VoteCard));
 
 /** Make or change a chat room: its name and who may see it (staff always can). */
 function RoomEditor(props: {
@@ -114,6 +118,7 @@ type Line = Pick<DmMsg, 'id' | 'uid' | 'text' | 'at'> & {
   name?: string;
   scope?: string;
   file?: ChatMsg['file'];
+  vote?: number;
   rx?: Reactions;
   parent?: number;
   also?: boolean;
@@ -225,6 +230,9 @@ export function ChatPanel({
   const findBox = useRef<HTMLInputElement>(null);
   const rooms = house.channels.value;
   const roomId = sel?.k === 'room' ? sel.id : -1;
+  useEffect(() => {
+    chatRoom.value = Math.max(0, roomId);
+  }, [roomId]);
   const current = rooms.find((c) => c.id === roomId);
   const peerUid = sel?.k === 'dm' ? sel.uid : '';
   const self = me.value!;
@@ -855,7 +863,9 @@ export function ChatPanel({
               <Ico n="pin" />
             </span>
           )}
-          {m.file ? (
+          {m.vote ? (
+            <VoteCard house={house} id={m.vote} title={m.text} />
+          ) : m.file ? (
             <FileCard
               house={house.id}
               file={m.file}

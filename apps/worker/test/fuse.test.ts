@@ -190,7 +190,7 @@ it("the migration moves a fused house's stray pieces; a house without the flag i
   const yard = await put(house, 'plant-office', 300, 380);
   const rerun = () =>
     inHouse(house, (sql, o) => {
-      sql.exec("UPDATE kv SET v = CAST(v AS INTEGER) - 2 WHERE k = 'schema'");
+      sql.exec("UPDATE kv SET v = CAST(v AS INTEGER) - 3 WHERE k = 'schema'");
       (o as unknown as { migrate(): void }).migrate();
     });
   // not fused: nothing moves
@@ -210,7 +210,7 @@ it("the migration moves a fused house's stray pieces; a house without the flag i
   const old = await put(v1, 'plant-office', 300, 380);
   await inHouse(v1, (sql) => sql.exec("INSERT OR REPLACE INTO kv(k, v) VALUES ('fuse', '1')"));
   await inHouse(v1, (sql, o) => {
-    sql.exec("UPDATE kv SET v = CAST(v AS INTEGER) - 2 WHERE k = 'schema'");
+    sql.exec("UPDATE kv SET v = CAST(v AS INTEGER) - 3 WHERE k = 'schema'");
     (o as unknown as { migrate(): void }).migrate();
   });
   expect((await rows(v1)).find((q) => q.id === old)).toMatchObject({ x: 300, y: 380 });

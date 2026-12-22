@@ -181,9 +181,10 @@ const h = (id: string) => `/api/houses/${encodeURIComponent(id)}`;
 async function uploadFile(
   id: string,
   file: File,
-  where: { ch?: number; dm?: string; parent?: number } = {},
+  where: { ch?: number; dm?: string; parent?: number; quiet?: boolean } = {},
 ): Promise<SharedFile> {
   const q = new URLSearchParams({ name: file.name || 'file', type: file.type || 'application/octet-stream' });
+  if (where.quiet) q.set('quiet', '1');
   if (where.ch) q.set('ch', String(where.ch));
   if (where.dm) q.set('dm', where.dm);
   if (where.parent) q.set('parent', String(where.parent));
