@@ -141,6 +141,7 @@ export class DirectoryDO extends DurableObject<Env> {
     const now = Date.now();
     await this.scheduleCleanup(now + RETENTION);
     if (!(receivedAt > Date.now() - DAY)) return 'erased';
+    if (this.sql.exec('SELECT 1 FROM disabled WHERE name = ?', 'reports').toArray().length) return 'paused';
     const own = this.sql
       .exec<{ n: number }>('SELECT COUNT(*) n FROM reports WHERE id = ? AND sender = ?', id, sender)
       .one();
@@ -166,10 +167,13 @@ export class DirectoryDO extends DurableObject<Env> {
     this.sql.exec('DELETE FROM monitor_versions WHERE at <= ?', now - RETAIN);
     this.sql.exec('DELETE FROM monitor_bins WHERE at <= ?', now - RETAIN);
     this.sql.exec('DELETE FROM reports WHERE created <= ?', now - RETENTION);
+    // a picture is newer than its report: none may outlive it
+    this.sql.exec('DELETE FROM report_images WHERE report_id NOT IN (SELECT id FROM reports)');
     this.sql.exec('DELETE FROM report_erasure WHERE expires <= ?', now);
     const next = this.sql
       .exec<{ at: number | null }>(
-        'SELECT MIN(at) at FROM (SELECT MIN(created) + ? at FROM reports UNION ALL SELECT MIN(expires) at FROM report_erasure UNION ALL SELECT MIN(at)+? at FROM monitor_bins UNION ALL SELECT MIN(at)+? at FROM monitor_actions)',
+        'SELECT MIN(at) at FROM (SELECT MIN(created) + ? at FROM reports UNION ALL SELECT MIN(created) + ? at FROM report_images UNION ALL SELECT MIN(expires) at FROM report_erasure UNION ALL SELECT MIN(at)+? at FROM monitor_bins UNION ALL SELECT MIN(at)+? at FROM monitor_actions)',
+        RETENTION,
         RETENTION,
         RETAIN,
         RETAIN,

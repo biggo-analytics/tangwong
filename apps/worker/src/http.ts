@@ -173,6 +173,10 @@ export function installHttp(app: Hono<App>) {
       await limit(c, 'file');
     }
     if (speech && !credentials) throw fail(401, 'no_session');
+    if (image) {
+      if (!credentials) throw fail(401, 'no_session');
+      await limit(c, 'support-image');
+    }
     const checkSize =
       speech && c.req.header('Content-Type') === 'application/octet-stream'
         ? speechBody

@@ -69,6 +69,21 @@ describe('pictures on a report', () => {
     expect((await api(`/api/admin/reports/${id}/images/0`)).status).toBe(401);
   });
 
+  it('stops taking pictures while reports are paused, and sweeps a picture left without its report', async () => {
+    const { cookie } = await signup('ผู้แจ้ง');
+    const id = await newReport(cookie);
+    await api('/api/admin/features', { headers: admin, body: { name: 'reports', enabled: false } });
+    expect((await put(cookie, id, jpeg())).status).toBe(503);
+    await api('/api/admin/features', { headers: admin, body: { name: 'reports', enabled: true } });
+    expect((await put(cookie, id, jpeg())).status).toBe(201);
+    await runInDurableObject(directory(), (_o: DirectoryDO, state) => {
+      state.storage.sql.exec('DELETE FROM reports');
+      state.storage.sql.exec('UPDATE report_images SET created = 1');
+    });
+    expect(await runDurableObjectAlarm(directory())).toBe(true);
+    expect(await countImages()).toBe(0);
+  });
+
   it('removes the pictures with the report: closed, erased with the account, or after 30 days', async () => {
     const a = await signup('ปิดเรื่อง');
     const closed = await newReport(a.cookie);

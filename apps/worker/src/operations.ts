@@ -40,7 +40,6 @@ export function operations(app: Hono<App>, admin: (c: Context<App>) => Promise<v
   // One shrunk JPEG at a time, for a report of the same person (the page sends at most three).
   app.put('/api/reports/:report/images', async (c) => {
     const user = me(c);
-    await limit(c, 'support-image');
     const id = c.req.param('report');
     if (!/^[a-z0-9]{16}$/.test(id)) throw fail(404, 'no_report');
     if (Number(c.req.header('Content-Length') ?? 0) > REPORT_IMAGE_BYTES) throw fail(400, 'image_too_large');
@@ -50,6 +49,7 @@ export function operations(app: Hono<App>, admin: (c: Context<App>) => Promise<v
     if (head[0] !== 0xff || head[1] !== 0xd8 || head[2] !== 0xff) throw fail(400, 'image_not_jpeg');
     const result = await directory(c.env).addReportImage(id, await sender(c.env, user.uid), bytes, c.get('receivedAt'));
     if (result === 'erased') throw fail(401, 'no_session');
+    if (result === 'paused') throw fail(503, 'feature_paused');
     if (result === 'no_report') throw fail(404, 'no_report');
     if (result === 'full') throw fail(429, 'report_limit');
     return c.json({ ok: true }, 201);
