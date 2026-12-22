@@ -1,5 +1,18 @@
 [
   {
+    "id": "house-votes",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "โหวต ลงชื่อ และถามแบบไม่บอกชื่อ",
+      "เปิด กิจกรรม → เพื่อน → โหวต แล้วกด “สร้างใหม่” เลือกโหวตตัวเลือกที่ใส่ชื่อ ลิงก์ และรูปได้ ลงชื่อ ถามแบบไม่บอกชื่อ หรือโหวตเวลานัด กำหนดได้ว่าเปิดกี่วัน และแชร์การ์ดเข้าแชทห้องให้ทุกคนกดได้ทันที"
+    ],
+    "en": [
+      "Votes, sign-ups and anonymous questions",
+      "Open Activities → Friends → Votes and select New. Pick a choice vote with names, links and pictures, a sign-up list, anonymous questions or a meeting time, set how many days it stays open, and share it as a card in room chat."
+    ]
+  },
+  {
     "id": "dm-pictures",
     "day": null,
     "kind": "new",
