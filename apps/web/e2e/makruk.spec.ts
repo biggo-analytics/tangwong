@@ -81,7 +81,7 @@ test('the owner opens a หมากรุกไทย table, plays the bot, and
 
   // the friend opens the same table from the house: the live board, read-only (both seats are taken)
   await gamesTab(friend);
-  await friend.getByRole('button', { name: 'เข้าวงหมากรุกไทย' }).click();
+  await friend.getByRole('button', { name: 'เข้าชมวงหมากรุกไทย', exact: true }).click();
   const watch = friend.getByRole('region', { name: 'วงหมากรุกไทย' });
   await expect(watch).toBeVisible();
   await expect(watch.getByRole('group', { name: 'กระดานหมากรุกไทย' }).locator('.mk-sq[data-n="e4"]')).toHaveAttribute(

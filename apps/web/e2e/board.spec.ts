@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { closePeople, twoInHouse } from './helpers';
+import { closePeople, gamesTab, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -103,6 +103,22 @@ test('play a round of draw & guess', async ({ browser }) => {
   // the button to be stable across animation frames) can land after that, so confirm with a direct click event.
   await a.getByRole('dialog').getByRole('button', { name: 'จบเลย?' }).dispatchEvent('click');
   await expect(b.locator('.dg-top')).toContainText('จบเกมแล้ว');
+
+  // Leaving mid-game keeps the score on the board. Only people still here count in the gallery.
+  await a.getByRole('dialog').getByRole('button', { name: 'เริ่มเกม' }).click();
+  await expect(b.locator('.dg-top')).toContainText('ต้น กำลังวาด');
+  const answer = (await a.locator('.dgword').textContent())!.trim();
+  await b.getByLabel('คำที่ทาย').fill(answer);
+  await b.getByRole('button', { name: 'ทาย', exact: true }).click();
+  await expect(b.locator('.dg-top')).toContainText('คำของคุณ', { timeout: 15_000 });
+  await b.getByRole('dialog').getByRole('button', { name: 'ออกจากวง' }).click();
+  await expect(a.locator('.dgscore .muted', { hasText: 'แพรว' })).toBeVisible();
+  await a.keyboard.press('Escape');
+  const gallery = await gamesTab(a);
+  const draw = gallery.locator('article[data-game="drawguess"]');
+  await expect(draw).toContainText('ต้น');
+  await expect(draw).not.toContainText('แพรว');
+  await expect(draw.locator('.seats')).toContainText('1 คน');
 
   expect(errors).toEqual([]);
 });

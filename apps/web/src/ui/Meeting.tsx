@@ -899,7 +899,7 @@ export function MeetingHud(props: {
 export function MeetBoardPanel({ house, onClose }: { house: HouseSession; onClose: () => void }) {
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.modal-wrap:not([hidden])')) onClose();
     };
     addEventListener('keydown', esc);
     return () => removeEventListener('keydown', esc);

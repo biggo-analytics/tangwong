@@ -273,8 +273,10 @@ export async function settledView(cv: Locator): Promise<string> {
  * someone allowed only one sees that tool as the button itself.
  */
 export async function houseTool(p: Page, name: 'แต่งบ้าน' | 'สร้างห้อง' | 'จัดวง') {
-  // the tools sit beside the rooms list: leave the game tables tab first (a phone has the drawer open and the tab on top)
-  const rooms = p.locator('nav[aria-label^="เมนูบ้าน"]').getByRole('button', { name: 'ห้อง', exact: true });
+  // On desktop, the owner tools live in the room panel even when it is folded away.
+  const rooms = p
+    .getByRole('navigation', { name: 'เมนูบ้าน', exact: true })
+    .getByRole('button', { name: 'ห้อง', exact: true });
   if ((await rooms.isVisible()) && (await rooms.getAttribute('aria-pressed')) === 'false') await rooms.click();
   const menu = p.getByRole('button', { name: 'จัดการ ▾' });
   const direct = p.getByRole('button', { name, exact: true });
@@ -285,20 +287,16 @@ export async function houseTool(p: Page, name: 'แต่งบ้าน' | 'ส
   } else await direct.click();
 }
 
-/**
- * Pick a tab of the side panel ("ห้อง" lists rooms and people, "วงเกม" the game tables). On a computer the tabs sit in the
- * left rail; on a phone they are at the top of the drawer, which the test opens first. The choice is kept per device.
- */
-export async function sideTab(page: Page, tab: 'ห้อง' | 'วงเกม') {
-  const nav = page.locator('nav[aria-label^="เมนูบ้าน"]');
-  const btn = nav.getByRole('button', { name: tab === 'ห้อง' ? 'ห้อง' : /^วงเกม/, exact: tab === 'ห้อง' });
-  // on a computer, pressing the open tab's icon folds the panel: leave a tab that is already open alone
-  const folded = (await page.locator('#app').getAttribute('data-side')) === 'fold';
-  if (!folded && (await btn.getAttribute('aria-pressed')) === 'true') return;
-  await btn.click();
+/** Open the game tables from the desktop rail or the phone's open house drawer. */
+export async function gamesTab(page: Page) {
+  const gallery = page.getByRole('dialog', { name: 'วงเกม', exact: true });
+  await page
+    .getByRole('navigation', { name: /^เมนูบ้าน/ })
+    .getByRole('button', { name: /^วงเกม/ })
+    .click();
+  await expect(gallery).toBeVisible();
+  return gallery;
 }
-export const gamesTab = (page: Page) => sideTab(page, 'วงเกม');
-export const roomsTab = (page: Page) => sideTab(page, 'ห้อง');
 
 /** Open the ⋯ menu of a room card in the side panel (the meeting room's "นั่งในห้อง" / "ประชุมออนไลน์" live there). */
 export async function openRoomMenu(card: Locator): Promise<void> {

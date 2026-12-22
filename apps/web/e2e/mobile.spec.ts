@@ -116,6 +116,10 @@ test('card tables fit a phone: Pok Deng hands never overlap, Dummy hand stays on
   const p = await phoneHouse(browser, errors);
 
   await p.getByRole('button', { name: /เมนูบ้าน/ }).click();
+  const gallery = await gamesTab(p);
+  await gallery.getByRole('button', { name: 'ปิด', exact: true }).tap();
+  await expect(gallery).toBeHidden();
+  await expect(p.getByRole('navigation', { name: 'เมนูบ้าน (มือถือ)' })).toBeVisible();
   await gamesTab(p);
   await p.locator('article.wong', { hasText: 'ป๊อกเด้ง' }).getByRole('button', { name: 'เข้าวง' }).click();
   await p.getByRole('button', { name: /นั่งลงเล่น/ }).click();

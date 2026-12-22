@@ -27,10 +27,8 @@ const tableRuleLines = (r: RulesShape): [string, string][] => [
   ['เติมบอท', botsAllowed(r) ? 'ได้' : 'ไม่ได้ · เล่นกับคนเท่านั้น'],
 ];
 
-// ---------- the house list ----------
-/** One table in the house list (side panel and the table picker). */
-/** One table. `room` (the side list) says where it is, after who sits there. */
-export function TableCard({ t, room, onEnter }: { t: TableSummary; room?: string; onEnter: () => void }) {
+/** A compact table in the picker for one game. */
+function TableCard({ t, onEnter }: { t: TableSummary; onEnter: () => void }) {
   const game = installed(t.game);
   const label = game?.module.name ?? t.game;
   return (
@@ -44,10 +42,7 @@ export function TableCard({ t, room, onEnter }: { t: TableSummary; room?: string
         {tableLine(t)}
         {t.next && <em> · กติกาใหม่ตาหน้า</em>}
       </p>
-      <p>
-        {t.players.length ? t.players.map((p) => p.name).join(', ') : game?.screen.emptyText}
-        {room && ` · ${room}`}
-      </p>
+      <p>{t.players.length ? t.players.map((p) => p.name).join(', ') : game?.screen.emptyText}</p>
       <div class="wong-foot">
         <span class="seats">
           {t.players.length}/{t.seats}

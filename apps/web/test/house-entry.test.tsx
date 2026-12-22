@@ -104,9 +104,20 @@ it('keeps phone and desktop navigation consistent and returns home without forge
   await open();
   const games = host.querySelectorAll<HTMLButtonElement>('nav button[aria-label="วงเกม"]');
   expect(games).toHaveLength(2);
-  await act(() => games[1]!.click());
-  for (const tab of games) expect(tab.getAttribute('aria-pressed')).toBe('true');
-  expect(localStorage.getItem('tw-sidetab')).toBe(JSON.stringify('วงเกม'));
+  const stopMedia = vi.spyOn(LocalMedia.prototype, 'stopAll');
+  const dialog = () => host.querySelector('[role="dialog"][aria-label="วงเกม"]');
+  for (const trigger of games) {
+    expect(trigger.getAttribute('aria-haspopup')).toBe('dialog');
+    await act(() => trigger.click());
+    await vi.waitFor(() => expect(dialog()).not.toBeNull());
+    for (const button of games) expect(button.getAttribute('aria-expanded')).toBe('true');
+    await act(() => dialog()!.querySelector<HTMLButtonElement>('button[aria-label="ปิด"]')!.click());
+    expect(dialog()).toBeNull();
+    for (const button of games) expect(button.getAttribute('aria-expanded')).toBe('false');
+  }
+  expect(localStorage.getItem('tw-sidetab')).toBeNull();
+  expect(HouseSession.prototype.connect).toHaveBeenCalledOnce();
+  expect(stopMedia).not.toHaveBeenCalled();
   await act(() => host.querySelector<HTMLButtonElement>('[aria-label="กลับหน้าแรก"]')!.click());
   expect(route.value.name).toBe('home');
   expect(knownHouses.value[0]?.id).toBe(id);

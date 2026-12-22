@@ -67,10 +67,10 @@ test('three people: setup, deal, hide and peek the card, cross out places, the s
   await expect(tableOf(a).getByRole('heading', { name: 'วงหาสายลับ' })).toBeVisible();
   // the others find the table in the list and the popup
   for (const p of pages.slice(1)) {
-    await gamesTab(p);
-    await expect(p.locator('article.wong', { hasText: 'วงหาสายลับ' })).toContainText(
-      '3 ถึง 8'.replace('3 ถึง 8', 'หาสายลับ'),
-    );
+    const gallery = await gamesTab(p);
+    await expect(gallery.locator('article.wong', { hasText: 'วงหาสายลับ' })).toBeVisible();
+    await p.keyboard.press('Escape');
+    await expect(gallery).toBeHidden();
     await p.getByRole('button', { name: 'ตั้งวง', exact: true }).click();
     await p
       .getByRole('dialog', { name: 'เกม' })

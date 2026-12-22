@@ -1,0 +1,123 @@
+import { type BrowserContext, expect, test } from '@playwright/test';
+import { closePeople, gamesTab, onboard, person } from './helpers';
+
+test.use({ viewport: { width: 1280, height: 800 } });
+test.afterEach(closePeople);
+
+async function newOwner(context: BrowserContext, errors: string[]) {
+  const page = await person(context, errors);
+  await page.goto('/');
+  await onboard(page, 'ต้น');
+  await page.getByLabel('ชื่อบ้าน').fill('บ้านรวมเกม');
+  await page.getByRole('button', { name: 'สร้างบ้าน' }).click();
+  await expect(page.getByText('เชื่อมต่อแล้ว')).toBeVisible();
+  return page;
+}
+
+test('the illustrated game gallery filters by players, restores keyboard focus and opens a new table', async ({
+  context,
+}) => {
+  const errors: string[] = [];
+  const page = await newOwner(context, errors);
+  const launcher = page.getByRole('button', { name: 'วงเกม', exact: true });
+  await launcher.press('Enter');
+  const gallery = page.getByRole('dialog', { name: 'วงเกม', exact: true });
+  const cards = gallery.locator('article.gallery-card');
+  await expect(cards).toHaveCount(9);
+  await expect(cards.filter({ has: page.locator('.gallery-cover svg') })).toHaveCount(9);
+  await expect(cards.filter({ has: page.locator('.gallery-tagline', { hasText: /\S/ }) })).toHaveCount(9);
+  await expect(cards.filter({ has: page.getByRole('button') })).toHaveCount(9);
+  await expect(cards.first().getByRole('heading')).toHaveText('วงป๊อกเด้ง');
+  await expect(cards.nth(1).getByRole('heading')).toHaveText('วงดัมมี่');
+
+  await gallery.getByRole('button', { name: 'มีคนเล่น', exact: true }).click();
+  await expect(cards).toHaveCount(0);
+  await expect(gallery.getByRole('status')).toContainText('ยังไม่มีใครนั่งเล่นในวง');
+  await gallery.getByRole('button', { name: 'วงว่าง', exact: true }).click();
+  await expect(gallery.locator('article.wong[data-game="pokdeng"]')).toBeVisible();
+  await expect(gallery.locator('article.wong[data-game="dummy"]')).toBeVisible();
+  await expect(gallery.locator('article.gallery-card:not(.wong)')).toHaveCount(0);
+  await gallery.getByRole('button', { name: 'ทั้งหมด', exact: true }).click();
+  await expect(cards).toHaveCount(9);
+  await page.keyboard.press('Escape');
+  await expect(gallery).toBeHidden();
+  await expect(launcher).toBeFocused();
+  await expect(page.locator('.chat')).toBeHidden();
+
+  await gamesTab(page);
+  await gallery.getByRole('button', { name: 'เปิดวงตอไม้กลางป่า', exact: true }).click();
+  await expect(gallery).toBeHidden();
+  await expect(page.getByRole('region', { name: 'ตอไม้กลางป่า' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('game cards reflow without horizontal scrolling and launch draw & guess on a short screen', async ({
+  context,
+}) => {
+  const errors: string[] = [];
+  const page = await newOwner(context, errors);
+  const gallery = await gamesTab(page);
+  await expect(gallery.locator('article.gallery-card')).toHaveCount(9);
+  for (const [width, height, columns] of [
+    [1280, 800, 4],
+    [900, 800, 3],
+    [600, 800, 2],
+    [390, 844, 1],
+    [320, 568, 1],
+    [568, 320, 2],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await expect
+      .poll(
+        () =>
+          gallery.evaluate((dialog) => {
+            const cards = Array.from(dialog.querySelectorAll('article.gallery-card'));
+            const bounds = dialog.getBoundingClientRect();
+            const scroller = dialog.querySelector('.gallery-scroll')!;
+            const rects = cards.map((card) => card.getBoundingClientRect());
+            return {
+              columns: new Set(rects.map((r) => Math.round(r.left))).size,
+              fits:
+                bounds.left >= -1 &&
+                bounds.right <= innerWidth + 1 &&
+                dialog.scrollWidth <= dialog.clientWidth + 1 &&
+                scroller.scrollWidth <= scroller.clientWidth + 1 &&
+                rects.every((r) => r.left >= bounds.left - 1 && r.right <= bounds.right + 1) &&
+                cards.every((card) => card.scrollWidth <= card.clientWidth + 1),
+            };
+          }),
+        { message: `Game cards at ${width}×${height}` },
+      )
+      .toEqual({ columns, fits: true });
+  }
+  await expect(gallery.getByRole('button', { name: 'ปิด', exact: true })).toBeInViewport();
+  await gallery.locator('article[data-game="drawguess"]').getByRole('button', { name: 'เล่นวาดทายคำ' }).click();
+  await expect(gallery).toBeHidden();
+  const board = page.getByRole('dialog', { name: 'บอร์ดใต้ถุน' });
+  await expect(board.getByRole('tab', { name: 'วาดทายคำ' })).toHaveAttribute('aria-selected', 'true');
+  await expect(board.getByRole('button', { name: 'เข้าวง' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('identically named tables keep distinct join buttons as the house list updates', async ({ context }) => {
+  const errors: string[] = [];
+  const page = await newOwner(context, errors);
+  const gallery = await gamesTab(page);
+  for (let i = 0; i < 2; i++) {
+    const status = await page.evaluate(async () => {
+      const id = location.pathname.split('/')[2];
+      const response = await fetch(`/api/houses/${id}/tables`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ game: 'hos', name: 'วงหมากฮอส' }),
+      });
+      return response.status;
+    });
+    expect(status).toBe(201);
+  }
+  await expect(gallery.getByRole('button', { name: 'เข้าวงหมากฮอส · วงที่ 1', exact: true })).toHaveCount(1);
+  await gallery.getByRole('button', { name: 'เข้าวงหมากฮอส · วงที่ 2', exact: true }).click();
+  await expect(gallery).toBeHidden();
+  await expect(page.getByRole('region', { name: 'วงหมากฮอส' })).toBeVisible();
+  expect(errors).toEqual([]);
+});

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { closePeople, twoInHouse } from './helpers';
+import { closePeople, gamesTab, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -30,13 +30,21 @@ test('side panel: folds to the rail, remembers it, and the rail music button ope
     await expect(a.locator('[data-mini-music]')).toHaveCount(0, { timeout: 1000 });
   }).toPass();
 
-  // the icon of the open tab unfolds it; pressing it again folds; another tab while folded opens on that tab
-  await a.locator('.rail-btn.on').first().click();
-  await expect(a.locator('#app')).toHaveAttribute('data-side', 'open');
-  await a.locator('.rail-btn.on').first().click();
-  await expect(a.locator('#app')).toHaveAttribute('data-side', 'fold');
-  await a.locator('.rail-btn', { hasText: 'วงเกม' }).click();
-  await expect(a.locator('#app')).toHaveAttribute('data-side', 'open');
-  await expect(a.locator('.rail-btn.on')).toContainText('วงเกม');
+  // The rooms button toggles the panel. Opening games leaves its folded state alone.
+  const rooms = a
+    .getByRole('navigation', { name: 'เมนูบ้าน', exact: true })
+    .getByRole('button', { name: 'ห้อง', exact: true });
+  await expect(rooms).toHaveAttribute('aria-pressed', 'false');
+  await rooms.click();
+  await expect(app).toHaveAttribute('data-side', 'open');
+  await expect(rooms).toHaveAttribute('aria-pressed', 'true');
+  await rooms.click();
+  await expect(app).toHaveAttribute('data-side', 'fold');
+  const gallery = await gamesTab(a);
+  await expect(app).toHaveAttribute('data-side', 'fold');
+  await a.keyboard.press('Escape');
+  await expect(gallery).toBeHidden();
+  await expect(app).toHaveAttribute('data-side', 'fold');
+  await expect(rooms).toHaveAttribute('aria-pressed', 'false');
   expect(errors).toEqual([]);
 });

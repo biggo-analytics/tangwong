@@ -17,7 +17,7 @@ test('เข้าวง from the spawn point opens the game without moving; a f
   await expect(cv).toHaveAttribute('data-me', /,/);
   const before = await cv.getAttribute('data-me');
 
-  await gamesTab(a); // the tables are listed in the วงเกม tab of the side panel (#39)
+  await gamesTab(a);
   await a.locator('article.wong', { hasText: 'ป๊อกเด้ง' }).first().getByRole('button', { name: /^เข้า/ }).click();
   const table = a.getByRole('region', { name: 'วงป๊อกเด้ง' });
   await expect(table).toBeVisible();

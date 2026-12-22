@@ -120,8 +120,10 @@ test('two friends meet in a house: invite, presence, chat, board, schedule, voic
   await expect(b.getByText('✓ ลำดับไพ่ตรงกับค่าล็อก')).toBeVisible();
   await b.keyboard.press('Escape');
   // A sees the table summary in the house
-  await gamesTab(a);
-  await expect(a.locator('.wong').first()).toContainText('แพรว');
+  const gallery = await gamesTab(a);
+  await expect(gallery.locator('article.wong', { hasText: 'วงป๊อกเด้ง' })).toContainText('แพรว');
+  await a.keyboard.press('Escape');
+  await expect(gallery).toBeHidden();
   await b.getByRole('button', { name: 'ลุกจากวง' }).click();
 
   // league and the daily salary
