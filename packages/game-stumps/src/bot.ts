@@ -1,39 +1,62 @@
-import type { GameCtx } from '@tangwong/game-sdk';
-import { countTotal, type StumpsAction, type StumpsChoice, type StumpsState, stumpsChoosers } from './game';
+import type { GameCtx, Rng } from '@tangwong/game-sdk';
+import {
+  countTotal,
+  type StumpsAction,
+  type StumpsChoice,
+  type StumpsCounts,
+  type StumpsState,
+  stumpsChoosers,
+} from './game';
+
+const BOT_STORE_MIN_ITEMS = 5;
+const BOT_STORE_CHANCE = 35;
+const BOT_STEAL_CHANCE = 55;
+const BOT_STEAL_TARGET_MIN_ITEMS = 4;
+
+/** หาคู่แข่งที่มีของในตะกร้ามากที่สุด (หากเสมอกันเลือกคนแรกที่เจอตามลำดับที่นั่ง) */
+function findRichestOpponent(s: StumpsState, seat: number): number {
+  const others = s.players.filter((p) => p !== seat);
+  return others.reduce((best, p) => (countTotal(s.baskets[p]!) > countTotal(s.baskets[best]!) ? p : best), others[0]!);
+}
+
+/** สุ่มเลือกตอไม้โดยให้น้ำหนักตามจำนวนผลไม้บนตอ (+1 เพื่อไม่ให้ตอว่างโอกาสเป็นศูนย์) */
+function pickWeightedStump(stumps: readonly StumpsCounts[], rng: Rng): number {
+  const weights = stumps.map((st) => countTotal(st) + 1);
+  const totalWeight = weights.reduce((a, b) => a + b, 0);
+  let r = rng.int(totalWeight);
+  for (let n = 0; n < weights.length - 1; n++) {
+    if (r < weights[n]!) return n;
+    r -= weights[n]!;
+  }
+  return weights.length - 1;
+}
+
+/** ตัดสินใจเลือก action ให้บอท: เก็บเข้าโพรงเมื่อของเยอะ, ขโมยคนตะกร้าหนา, ที่เหลือเน้นตอไม้ */
+function decideBotChoice(s: StumpsState, seat: number, rng: Rng): StumpsChoice {
+  const myItems = countTotal(s.baskets[seat]!);
+  const roll = rng.int(100);
+  if (myItems >= BOT_STORE_MIN_ITEMS && roll < BOT_STORE_CHANCE) return { k: 'store' };
+
+  const richest = findRichestOpponent(s, seat);
+  if (roll < BOT_STEAL_CHANCE && countTotal(s.baskets[richest]!) >= BOT_STEAL_TARGET_MIN_ITEMS) {
+    return { k: 'steal', n: richest };
+  }
+  return { k: 'stump', n: pickWeightedStump(s.stumps, rng) };
+}
 
 /**
- * One simple bot: it mostly goes for a stump with plenty on it, sometimes steals from the fullest basket, and stores
- * when its own basket is worth keeping. Whether a bot is due depends on the state alone (the host asks with a fixed
- * seed just to know if an alarm is needed); only the choice itself uses the random numbers.
+ * ให้บอทที่ยังไม่เลือกตัดสินใจหนึ่งตา
+ *
+ * หมายเหตุสำคัญ: การตรวจว่ามีบอทต้องเล่นหรือไม่ขึ้นกับ state ล้วน ๆ (host อาจเรียกด้วย seed คงที่เพื่อเช็กว่าจะตั้ง alarm หรือไม่)
+ * ตัวเลขสุ่มจาก `ctx.rng` จะถูกใช้เฉพาะตอนตัดสินใจเลือกเท่านั้น
  */
 export function stumpsBotStep(s: StumpsState, ctx: GameCtx): StumpsAction | null {
   if (s.phase !== 'choose') return null;
   const seat = stumpsChoosers(s).find((p) => s.seats[p]?.bot && s.choices[p] === null);
   if (seat === undefined) return null;
+
   const bot = s.seats[seat]!;
-  const mine = countTotal(s.baskets[seat]!);
-  const roll = ctx.rng.int(100);
-  let choice: StumpsChoice;
-  if (mine >= 5 && roll < 35) choice = { k: 'store' };
-  else {
-    const others = s.players.filter((p) => p !== seat);
-    const richest = others.reduce(
-      (a, b) => (countTotal(s.baskets[b]!) > countTotal(s.baskets[a]!) ? b : a),
-      others[0]!,
-    );
-    if (roll < 55 && countTotal(s.baskets[richest]!) >= 4) choice = { k: 'steal', n: richest };
-    else {
-      // a stump in proportion to what is on it (an empty one still gets a little chance)
-      const weights = s.stumps.map((st) => countTotal(st) + 1);
-      let r = ctx.rng.int(weights.reduce((a, b) => a + b, 0));
-      let n = 0;
-      for (; n < weights.length - 1; n++) {
-        if (r < weights[n]!) break;
-        r -= weights[n]!;
-      }
-      choice = { k: 'stump', n };
-    }
-  }
+  const choice = decideBotChoice(s, seat, ctx.rng);
   return choice.k === 'store'
     ? { t: 'pick', id: bot.id, k: 'store' }
     : { t: 'pick', id: bot.id, k: choice.k, n: choice.n };

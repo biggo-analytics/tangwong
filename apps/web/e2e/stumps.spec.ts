@@ -18,7 +18,12 @@ test('one person plays a few rounds against two bots', async ({ browser }) => {
   const popup = a.getByRole('dialog', { name: 'เกม' });
   await popup.getByRole('button', { name: /^เล่นตอไม้กลางป่า/ }).click();
   const table = a.getByRole('region', { name: 'ตอไม้กลางป่า' });
-  await expect(table.getByRole('heading', { name: 'ตอไม้กลางป่า' })).toBeVisible();
+  await expect(table.getByRole('heading', { name: 'วงตอไม้กลางป่า', exact: true })).toBeVisible();
+
+  const howto = a.getByRole('dialog', { name: 'วิธีเล่นตอไม้กลางป่า' });
+  await expect(howto).toBeVisible();
+  await howto.getByRole('button', { name: 'เข้าใจแล้ว' }).click();
+  await expect(howto).toBeHidden();
 
   await table.getByRole('button', { name: 'นั่งเล่น' }).click();
   await table

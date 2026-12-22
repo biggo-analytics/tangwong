@@ -14,8 +14,12 @@ import {
 import { STUMPS_DEFAULTS, type StumpsRules, StumpsRulesSchema } from './rules';
 
 /**
- * ตอไม้กลางป่า's own client message: a secret choice for this round (it can be changed until everyone has chosen).
- * `stump`: take stump `n`; `steal`: take the basket of seat `n`; `store`: put your basket in the burrow.
+ * ข้อความเฉพาะของเกมตอไม้กลางป่าที่ฝั่ง client ส่งเข้ามาได้
+ *
+ * เป็นการเลือกแบบลับในรอบนั้น (แก้ได้เรื่อย ๆ จนกว่าทุกคนจะเลือกครบ):
+ * - `stump`: เลือกตอไม้หมายเลข `n`
+ * - `steal`: ขโมยตะกร้าของที่นั่งหมายเลข `n`
+ * - `store`: เก็บตะกร้าเข้าโพรง
  */
 export const STUMPS_MESSAGES = [
   v.object({
@@ -24,20 +28,22 @@ export const STUMPS_MESSAGES = [
     n: v.optional(intIn(0, STUMPS_SEATS - 1)),
   }),
 ] as const;
+
 export type StumpsMessage = MessageOf<typeof STUMPS_MESSAGES>;
 
+/** ข้อมูลพื้นฐานของโมดูลเกมตอไม้กลางป่า */
 export const stumpsInfo = {
   id: 'stumps',
   prefix: 'stp',
   name: 'ตอไม้กลางป่า',
   maxTables: 4,
   economy: 'points',
-  // the table's buttons take the first free seat as each person saw it
+  // ปุ่มบนโต๊ะให้ผู้เล่นนั่งช่องว่างแรกตามมุมมองของตัวเองได้ทันที
   anySeat: true,
   rules: { defaults: STUMPS_DEFAULTS },
 } as const;
 
-/** ตอไม้กลางป่า as a game module. */
+/** โมดูลเกมตอไม้กลางป่าสำหรับลงทะเบียนกับ host */
 export const stumps = /* @__PURE__ */ defineGame<StumpsState, StumpsAction, StumpsView, StumpsRules>({
   ...stumpsInfo,
   rules: { ...stumpsInfo.rules, schema: StumpsRulesSchema },

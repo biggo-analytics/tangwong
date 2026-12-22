@@ -195,7 +195,7 @@
   border-bottom-color: #d9c49a;
 }
 .stp-result tr.win td {
-  color: #845900;
+  color: #b07a00;
   font-weight: 800;
 }
 
@@ -352,7 +352,7 @@
 .stp-pill i {
   font-style: normal;
   font-size: 12px;
-  color: #216c30;
+  color: #2f9e3f;
 }
 @keyframes stp-pill-in {
   from {
@@ -364,4 +364,435 @@
   .stp-pill {
     animation: none;
   }
+}
+
+/* how-to-play modal: wood frame, cream ground, pixel shadows matching the forest table and reveal cards */
+.modal.px:has(.stp-howto) {
+  display: flex;
+  flex-direction: column;
+  max-height: min(88vh, 720px);
+  background: #fff3d6;
+  color: #3b2412;
+  border: 3px solid #3b2412;
+  border-radius: 0;
+  box-shadow: 6px 6px 0 #26160a;
+  padding: 0;
+  overflow: hidden;
+  max-width: 540px;
+}
+.modal.px:has(.stp-howto) .m-head {
+  flex-shrink: 0;
+  background: #4a2f1b;
+  color: #fff3d6;
+  border-bottom: 3px solid #3b2412;
+  padding: 12px 14px;
+  margin: 0;
+}
+.modal.px:has(.stp-howto) .m-head h2 {
+  font: 600 22px / 1.15 var(--f-display);
+  color: #ffe08a;
+  -webkit-text-stroke: 0.7px #4a2e08;
+  text-shadow: 0 2px 0 #2e1c10;
+}
+.modal.px:has(.stp-howto) .m-head p {
+  color: #f3dfb6;
+  font-size: 12.5px;
+}
+.modal.px:has(.stp-howto) .m-ico {
+  background: #8a6a00;
+  color: #fff3d6;
+  border: 2px solid #2e1c10;
+  border-radius: 0;
+  box-shadow: 2px 2px 0 #2e1c10;
+}
+.modal.px:has(.stp-howto) .m-head .icon-btn {
+  color: #fff3d6;
+  background: #6b4528;
+  border: 2px solid #2e1c10;
+  border-radius: 0;
+  box-shadow: 2px 2px 0 #2e1c10;
+}
+.modal.px:has(.stp-howto) .m-head .icon-btn:hover {
+  background: #825533;
+}
+
+.stp-howto {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #3b2412;
+}
+.stp-howto-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+  padding: 14px;
+  overflow-y: auto;
+}
+.stp-howto p {
+  margin: 0;
+}
+.stp-howto h4 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #3b2412;
+}
+.stp-howto .bk-sprite {
+  width: 16px !important;
+  height: 16px !important;
+  flex-shrink: 0;
+}
+
+.stp-howto-hero {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+}
+.stp-howto-cv {
+  display: block;
+  image-rendering: pixelated;
+  border: 2px solid #3b2412;
+  box-shadow: 2px 2px 0 #3b2412;
+}
+.stp-howto-hero-cv {
+  width: 148px;
+  height: auto;
+}
+.stp-howto-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+@media (max-width: 460px) {
+  .stp-howto-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stp-howto-hero-cv {
+    width: 100%;
+    max-width: 220px;
+  }
+}
+.stp-howto-tag {
+  background: #4a2f1b;
+  color: #fff3d6;
+  border: 2px solid #3b2412;
+  box-shadow: 2px 2px 0 #3b2412;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.stp-howto-bag {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  background: #f4e4bc;
+  border: 2px solid #3b2412;
+  box-shadow: 2px 2px 0 #3b2412;
+}
+.stp-howto-bag-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: #6b4528;
+}
+.stp-howto-fruits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.stp-howto-fruit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  background: #fff9e8;
+  border: 2px solid #3b2412;
+  font-size: 12.5px;
+}
+.stp-howto-fruit b {
+  color: #8a5a10;
+}
+
+.stp-howto-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.stp-howto-cards {
+  display: grid;
+  gap: 8px;
+}
+.stp-howto-card {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  padding: 8px 10px;
+  border: 2px solid #3b2412;
+  box-shadow: 2px 2px 0 #3b2412;
+  color: #3b2412;
+}
+.stp-howto-pic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.stp-howto-pic .stp-howto-cv {
+  width: 76px;
+  height: auto;
+}
+.stp-howto-pic-steal {
+  position: relative;
+  flex-direction: column;
+  gap: 4px;
+}
+.stp-howto-mini-basket {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+.stp-howto-mini-basket small {
+  font-size: 9.5px;
+  line-height: 1.25;
+  color: #fff3d6;
+  background: #3b2412;
+  padding: 0 4px;
+}
+.stp-howto-mini-basket .stp-grid {
+  font-size: 11px;
+  gap: 1px 4px;
+  padding: 2px 4px;
+}
+.stp-howto-mini-basket .bk-sprite {
+  width: 12px !important;
+  height: 12px !important;
+}
+.stp-howto-mini-mask {
+  background: #111;
+  color: #fff3d6;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 2px 6px;
+  border: 1px solid #3b2412;
+}
+.stp-howto-card-body {
+  min-width: 0;
+}
+@media (max-width: 420px) {
+  .stp-howto-card {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .stp-howto-pic {
+    justify-content: flex-start;
+  }
+  .stp-howto-pic-steal {
+    flex-direction: row;
+    width: fit-content;
+  }
+}
+.stp-howto-card b {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 800;
+  margin-bottom: 2px;
+}
+.stp-howto-card p {
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.stp-howto-card.stump {
+  background: #fff9e8;
+}
+.stp-howto-card.steal {
+  background: #f4a6b8;
+}
+.stp-howto-card.store {
+  background: #cfe8b0;
+}
+
+.stp-howto-box {
+  padding: 8px 10px;
+  background: #f4e4bc;
+  border: 2px solid #3b2412;
+  box-shadow: 2px 2px 0 #3b2412;
+  gap: 4px;
+}
+.stp-howto-box h4 {
+  margin-bottom: 2px;
+}
+.stp-howto-box p {
+  font-size: 12.5px;
+}
+
+.stp-howto-stages {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+.stp-howto-stage {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.stp-howto-stage .stp-howto-cv {
+  width: 100%;
+  max-width: 76px;
+  height: auto;
+}
+.stp-howto-stage figcaption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.25;
+  font-size: 11px;
+  text-align: center;
+}
+.stp-howto-stage figcaption b {
+  font-size: 11.5px;
+  color: #3b2412;
+}
+.stp-howto-stage figcaption span {
+  color: #6b4528;
+}
+@media (max-width: 460px) {
+  .stp-howto-stages {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.stp-howto-scores {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.stp-howto-score {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: #fff9e8;
+  border: 2px solid #3b2412;
+  box-shadow: 2px 2px 0 #3b2412;
+  font-size: 12.5px;
+}
+.stp-howto-score.gold {
+  background: #ffe89e;
+}
+.stp-howto-score b {
+  color: #6b4528;
+  white-space: nowrap;
+}
+.stp-howto-combo {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 52px;
+}
+.stp-howto-tie {
+  font-size: 12px;
+  color: #6b4528;
+  margin-top: 2px;
+}
+
+.stp-howto-acts {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: flex-end;
+  padding: 10px 14px;
+  background: #f4e4bc;
+  border-top: 3px solid #3b2412;
+}
+.btn.stp-howto-btn {
+  background: #4f9a3f;
+  color: #fff9e8;
+  border: 2px solid #3b2412;
+  border-radius: 0;
+  box-shadow: 3px 3px 0 #3b2412;
+  font-weight: 800;
+  padding: 8px 20px;
+}
+.btn.stp-howto-btn:hover {
+  background: #3f843f;
+}
+.btn.stp-howto-btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: 2px 2px 0 #3b2412;
+}
+
+.stp-lobby {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.stp-bots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.btn.sm.stp-bot-rm {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+}
+.btn.sm.stp-bot-rm svg {
+  width: 12px;
+  height: 12px;
+}
+
+.stp-burrow-peek {
+  position: absolute;
+  padding: 0;
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.stp-burrow-peek:hover,
+.stp-burrow-peek.on {
+  border-color: #ffd23f;
+  background: rgba(255, 210, 63, 0.14);
+}
+.stp-burrow-peek:focus-visible {
+  outline: 2px solid #fff;
+}
+.stp-burrow-tip {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 4px 8px;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1.25;
+  color: #3b2412;
+  background: #fff3d6;
+  border: 2px solid #3b2412;
+  box-shadow: 2px 2px 0 #3b2412;
+  pointer-events: none;
+  z-index: 4;
+}
+.stp-burrow-tip b {
+  font-size: 12px;
+  font-weight: 800;
 }
