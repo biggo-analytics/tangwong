@@ -8,14 +8,16 @@ test.use({ isMobile: true, hasTouch: true, locale: 'th-TH', serviceWorkers: 'blo
 async function fitsPhone(panel: Locator) {
   await expect(panel).toBeVisible();
   expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-  const small = await panel.locator('button, input, a.btn').evaluateAll((items) =>
-    items
-      .filter((item) => {
-        const { width, height } = item.getBoundingClientRect();
-        return width < 40 || height < 40;
-      })
-      .map((item) => item.getAttribute('aria-label') ?? item.textContent),
-  );
+  const small = await panel
+    .locator('button:visible, input:visible, a.btn:visible, summary:visible')
+    .evaluateAll((items) =>
+      items
+        .filter((item) => {
+          const { width, height } = item.getBoundingClientRect();
+          return width < 40 || height < 40;
+        })
+        .map((item) => item.getAttribute('aria-label') ?? item.textContent),
+    );
   expect(small).toEqual([]);
 }
 
@@ -71,11 +73,24 @@ for (const viewport of [
     await expect(await page.request.post(`/api/houses/${id}/join`, { data: { invite } })).toBeOK();
     await page.reload();
     await expect(main.getByText(house)).toBeVisible();
+    await expect(main.getByRole('button', { name: /W.*เข้าบ้าน/ })).toBeVisible();
+    const settings = page.getByRole('button', { name: 'ตั้งค่า', exact: true });
+    await expect(page.getByRole('combobox', { name: 'ธีม' })).toBeHidden();
+    await settings.tap();
+    await page.getByRole('combobox', { name: 'ธีม' }).selectOption('night');
+    await expect(page.locator('html')).toHaveAttribute('data-mode', 'night');
+    await fitsPhone(main);
+    await settings.tap();
+    const dialog = page.getByRole('dialog');
+    await page.getByRole('button', { name: 'เข้าด้วยลิงก์ชวน' }).tap();
+    await expect(dialog.getByLabel('ลิงก์ชวน')).toBeFocused();
+    await fitsPhone(dialog);
+    await dialog.getByRole('button', { name: 'ปิด' }).tap();
+    await page.getByText('จัดการบัญชี', { exact: true }).tap();
     await page.getByRole('button', { name: 'ยกเลิกผูก' }).tap();
     await expect(page.getByRole('button', { name: /ยืนยัน/ })).toBeVisible();
     await fitsPhone(main);
     await page.getByRole('button', { name: /แก้โปรไฟล์/ }).tap();
-    const dialog = page.getByRole('dialog');
     await fitsPhone(dialog);
     await nickname.fill('ต้น');
     await dialog.getByRole('button', { name: 'บันทึก' }).tap();
@@ -88,6 +103,8 @@ for (const viewport of [
     const back = page.getByRole('button', { name: 'กลับหน้าแรก' });
     await expect(back).toBeInViewport();
     await back.tap();
-    await expect(page.getByLabel('ชื่อบ้าน')).toBeVisible();
+    await page.getByRole('button', { name: 'สร้างบ้านใหม่', exact: true }).tap();
+    await expect(dialog.getByLabel('ชื่อบ้าน')).toBeFocused();
+    await fitsPhone(dialog);
   });
 }

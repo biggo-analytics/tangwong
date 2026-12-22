@@ -85,9 +85,9 @@ function Flow({ lines }: { lines: string[] }) {
     x += width + 24;
     return (
       <g transform={`translate(${left} 0)`}>
-        {i > 0 && <path d="M-21 20h17m-6 -6 6 6-6 6" fill="none" stroke="#a6aafe" stroke-width="2" />}
-        <rect width={width} height="40" rx="9" fill="#e3e5ff" />
-        <text x={width / 2} y="25" text-anchor="middle" fill="#252748" font-size="13">
+        {i > 0 && <path d="M-21 20h17m-6 -6 6 6-6 6" fill="none" stroke="var(--accent)" stroke-width="2" />}
+        <rect width={width} height="40" rx="9" fill="var(--accent-soft)" />
+        <text x={width / 2} y="25" text-anchor="middle" fill="var(--ink)" font-size="13">
           {line}
         </text>
       </g>

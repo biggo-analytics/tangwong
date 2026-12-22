@@ -1,6 +1,4 @@
 .team-hub {
-  --th-danger: color-mix(in srgb, var(--chili) 70%, var(--ink));
-  --th-good: color-mix(in srgb, var(--leaf) 60%, var(--ink));
   color: var(--ink);
   display: grid;
   grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
@@ -33,10 +31,10 @@
 }
 .team-hub .th-danger,
 .team-hub [role="alert"] {
-  color: var(--th-danger);
+  color: var(--danger-ink);
 }
 .team-hub .th-good {
-  color: var(--th-good);
+  color: var(--success-ink);
 }
 .team-hub .th-panel {
   min-height: 0;
@@ -53,7 +51,8 @@
 .team-hub .th-rail {
   display: flex;
   flex-direction: column;
-  padding: 3px;
+  scroll-padding-block-end: 48px;
+  padding: 4px;
   gap: 3px;
 }
 .team-hub .th-rail button {
@@ -63,6 +62,7 @@
   text-align: left;
   border-radius: var(--r-sm);
   padding: 9px 10px;
+  min-height: 40px;
   font-weight: 600;
 }
 .team-hub .th-rail .ico,
@@ -176,7 +176,7 @@
   flex: 1 1 160px;
 }
 .team-hub .th-card {
-  border-radius: 12px;
+  border-radius: var(--r);
   padding: 13px;
   gap: 10px;
   border: 1px solid var(--line);
@@ -200,11 +200,11 @@
 }
 .team-hub .th-badge[data-state="done"] {
   background: var(--leaf-soft);
-  color: var(--th-good);
+  color: var(--success-ink);
 }
 .team-hub .th-badge[data-state="blocked"] {
   background: var(--peach);
-  color: var(--th-danger);
+  color: var(--danger-ink);
 }
 .team-hub .th-metrics {
   display: grid;
@@ -224,11 +224,11 @@
 .team-hub .th-metrics button:hover {
   outline: solid 1px var(--accent);
 }
-.team-hub :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+.team-hub :is(input:not([type="checkbox"], [type="radio"]), textarea) {
   background: var(--card);
   color: var(--ink);
-  border: 1px solid color-mix(in srgb, var(--ink-2) 28%, var(--card));
-  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--ink-2) 70%, var(--line));
+  border-radius: var(--r-sm);
   min-height: 40px;
   min-width: 0;
   max-width: 100%;
@@ -259,9 +259,13 @@
   color: var(--accent);
 }
 .team-hub .th-btn {
-  background: var(--card);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--card-2);
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: var(--r-sm);
   padding: 7px 11px;
   font-size: 13px;
   font-weight: 600;
@@ -269,7 +273,7 @@
   text-align: center;
   text-decoration: none;
 }
-.team-hub .th-btn:hover:not(:disabled),
+.team-hub .th-btn:hover:not(:disabled, .th-danger, .th-primary),
 .team-hub .th-btn[aria-pressed="true"] {
   background: var(--accent-soft);
   color: var(--accent);
@@ -280,10 +284,14 @@
   color: var(--accent-ink);
   border-color: var(--accent);
 }
+.team-hub .th-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+.team-hub .th-btn.th-danger:hover:not(:disabled),
 .team-hub .th-btn.armed {
   background: var(--peach);
-  color: var(--th-danger);
-  border-color: var(--th-danger);
+  color: var(--danger-ink);
+  border-color: var(--danger-ink);
 }
 @media (max-height: 520px) {
   .team-hub {
@@ -339,7 +347,7 @@
     height: calc(var(--app-height) - 118px);
   }
   .team-hub .th-mobile {
-    display: block;
+    display: revert;
     width: 100%;
   }
   .team-hub .th-panel {
@@ -358,10 +366,14 @@
   .team-hub .th-bar {
     gap: 6px;
   }
-  .team-hub .th-btn {
-    min-height: 40px;
-  }
   .team-hub :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
     font-size: 16px;
+  }
+}
+
+@media (pointer: coarse), (max-width: 720px) {
+  .team-hub
+    :is(.th-btn, .th-rail button, .th-switches label, input:not([type="checkbox"], [type="radio"]), select, textarea) {
+    min-height: 44px;
   }
 }

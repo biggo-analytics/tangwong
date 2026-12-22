@@ -30,9 +30,9 @@
 .su-transcript,
 .mt-diagram,
 .mt-tools details {
-  background: #17192e;
+  background: var(--bg);
   font-size: 13px;
-  border-radius: 9px;
+  border-radius: var(--r-sm);
   padding: 6px 10px;
   overflow-wrap: anywhere;
 }
@@ -44,7 +44,7 @@
 .mt-diagram summary,
 .mt-tools summary {
   cursor: pointer;
-  color: #c9cbff;
+  color: var(--accent);
 }
 .mt-flow {
   overflow-x: auto;

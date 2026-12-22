@@ -23,7 +23,7 @@
   background: var(--accent);
 }
 .team-hub .th-exec-week:last-child .th-exec-track > span {
-  background: var(--th-good);
+  background: var(--success-ink);
 }
 @media (max-width: 600px) {
   .team-hub .th-exec-week {

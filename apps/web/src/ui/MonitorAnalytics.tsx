@@ -346,7 +346,12 @@ export function HouseDetail(props: Reading & { id: string; space: number; member
         <h4>ความหนาแน่นขณะนี้</h4>
         <div class="mon-heat">
           {(Object.keys(areas) as Array<keyof typeof areas>).map((k) => (
-            <div key={k} style={{ backgroundColor: `rgba(11, 122, 107, ${0.06 + (0.4 * zones[k]) / peak})` }}>
+            <div
+              key={k}
+              style={{
+                backgroundColor: `color-mix(in srgb, var(--accent) ${6 + (24 * zones[k]) / peak}%, var(--card))`,
+              }}
+            >
               <span>{areas[k]}</span>
               <b>{num(zones[k])}</b>
             </div>
@@ -357,7 +362,7 @@ export function HouseDetail(props: Reading & { id: string; space: number; member
             ห้องประชุมที่ใช้อยู่ {data.meetingSizes.length} ห้อง · จำนวนการเชื่อมต่อแต่ละห้อง {data.meetingSizes.join(' / ')}
           </p>
         )}
-        <p class="mon-note">สีเข้มตามจำนวนการเชื่อมต่อเทียบกับพื้นที่ที่มีคนมากที่สุดในบ้าน รวมทุกห้องประเภทเดียวกัน</p>
+        <p class="mon-note">สีเด่นขึ้นตามจำนวนการเชื่อมต่อเทียบกับพื้นที่ที่มีคนมากที่สุดในบ้าน รวมทุกห้องประเภทเดียวกัน</p>
       </div>
       {data.joins && (
         <div class="mon-detail-wide">

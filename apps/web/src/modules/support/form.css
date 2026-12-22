@@ -2,6 +2,8 @@
   width: 100%;
   min-height: 44px;
   font-size: 16px;
+}
+.support-form textarea {
   resize: vertical;
 }
 /* Native WebKit menus can ignore min-height. */

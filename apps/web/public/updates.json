@@ -13,6 +13,32 @@
     ]
   },
   {
+    "id": "themed-choice-menus",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เมนูเลือกเข้ากับธีมของบ้าน",
+      "เมนูภาษา ธีม มุมมองบ้าน และการตั้งค่าในห้องใช้รูปแบบเดียวกัน เบราว์เซอร์ที่รองรับจะแสดงรายการตามธีมพร้อมเครื่องหมายถูก ปรับสีข้อความ ปุ่ม และกรอบโฟกัสในห้องประชุม หน้าทีม แชท และเกมให้อ่านง่ายขึ้น ใช้คีย์บอร์ดเลือกคนในแชทและแนบรูปในแบบโหวตได้"
+    ],
+    "en": [
+      "Selection menus match your theme",
+      "Supported browsers show themed menus with a check beside your choice. Text and keyboard focus are clearer in meetings, team panels, chat and games. Use the keyboard to pick a chat mention or attach a picture to a vote."
+    ]
+  },
+  {
+    "id": "house-picker-recent",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "กลับเข้าบ้านเดิมได้เร็วขึ้น",
+      "หน้า “บ้านของฉัน” แสดงบ้านที่เข้าล่าสุดบนเครื่องนี้ไว้ด้านบน แตะภาพบ้านหรือปุ่ม “เข้าบ้าน” ได้เลย บ้านอื่น ๆ อยู่ถัดลงมา พร้อมทางลัดสำหรับสร้างบ้านใหม่และเข้าด้วยลิงก์ชวน"
+    ],
+    "en": [
+      "Return to your house in one tap",
+      "My houses puts the house you last visited on this device at the top. Tap the picture or Enter house. Other houses are listed below, followed by shortcuts to create a house or join with an invitation link."
+    ]
+  },
+  {
     "id": "house-votes",
     "day": null,
     "kind": "new",

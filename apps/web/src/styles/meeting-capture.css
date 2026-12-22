@@ -6,9 +6,9 @@
   transform: translateX(-50%);
   pointer-events: none;
   padding: 0 10px;
-  border-radius: 0 0 10px 10px;
-  background: #252a47;
-  color: #fff;
+  border-radius: 0 0 var(--r-sm) var(--r-sm);
+  background: var(--dark);
+  color: var(--on-dark);
   white-space: nowrap;
   font: 600 12px / 20px var(--f-body);
 }

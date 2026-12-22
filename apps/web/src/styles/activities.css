@@ -27,8 +27,9 @@
   color: var(--ink);
   font-size: 14px;
   padding: 7px 10px;
-  border-radius: 9px;
+  border-radius: var(--r-sm);
   font-weight: 500;
+  min-height: 36px;
 }
 .activity-grid nav button:hover {
   background: var(--card);
@@ -37,10 +38,15 @@
   background: var(--accent);
   color: var(--accent-ink);
   font-weight: 700;
+  box-shadow: inset 0 -3px #0002;
+}
+.activity-grid nav button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
 }
 .activity-pane {
   background: var(--card);
-  border-radius: 16px;
+  border-radius: var(--r);
   padding: 18px;
   overflow-wrap: anywhere;
 }
@@ -78,7 +84,7 @@
     display: flex;
     gap: 5px;
     padding: 0 0 5px;
-    max-height: 142px;
+    max-height: min(147px, 32dvh);
     flex-wrap: wrap;
   }
   .activity-grid nav section {
@@ -90,7 +96,7 @@
   .activity-grid nav button {
     width: auto;
     font-size: 13px;
-    padding: 7px 10px;
+    min-height: 44px;
     background: var(--card);
   }
   .activity-pane {

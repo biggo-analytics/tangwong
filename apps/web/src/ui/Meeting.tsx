@@ -660,7 +660,7 @@ function MeetPanel(props: {
   const unread = house.meetUnread.value;
   return (
     <aside class={props.class} aria-label="สแตนด์อัป แชท และบันทึกประชุม">
-      <div class="tabs meet-tabs" role="tablist">
+      <div class="tabs meet-tabs" role="tablist" aria-label="เครื่องมือในห้องประชุม">
         {(
           [
             ['standup', 'สแตนด์อัป', meet?.standup ? '●' : ''],
@@ -1275,7 +1275,7 @@ function DailySettings({ house, meet, onDone }: { house: HouseSession; meet: Mee
         ))}
       </fieldset>
       <label>
-        เวลาต่อคน
+        เวลาต่อคนตามตาราง Daily
         <select value={String(turnSecs)} onChange={(e) => setTurnSecs(Number((e.target as HTMLSelectElement).value))}>
           {TURN_CHOICES.map((n) => (
             <option key={n} value={String(n)}>

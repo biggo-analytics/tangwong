@@ -5,6 +5,7 @@
   --cream2: #f2e6c8;
   --gold: #ffe08a;
   --spyink: #2c2842;
+  --spy-muted: #62583f;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
 }
@@ -163,7 +164,6 @@
   color: #fff;
 }
 .spy-chip .spy-x {
-  all: unset;
   display: grid;
   place-items: center;
   width: 20px;
@@ -216,7 +216,7 @@
 .spy-setup .spy-sl {
   margin: 0;
   font-size: 12px;
-  color: #7a6f58;
+  color: var(--spy-muted);
 }
 .spy-seg {
   display: flex;
@@ -272,12 +272,11 @@
   color: #f3e9d2;
 }
 .spy-mycard .spy-fold {
-  all: unset;
-  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 10px;
   width: 100%;
+  text-align: left;
   padding: 8px 12px;
   cursor: pointer;
 }
@@ -287,7 +286,7 @@
 }
 .spy-mycard .spy-ft {
   font-size: 12px;
-  color: #7a6f58;
+  color: var(--spy-muted);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -355,7 +354,7 @@
 .gc-nm small {
   display: block;
   font-size: 11.5px;
-  color: #7a6f58;
+  color: var(--spy-muted);
   letter-spacing: 0.02em;
 }
 .spy-gcard.spy .gc-nm small {
@@ -564,7 +563,7 @@
 }
 .spy-notes .spy-loc.crossed {
   background: #e6e0d2;
-  color: #8d8676;
+  color: var(--spy-muted);
   text-decoration: line-through;
   text-decoration-thickness: 2px;
   border-style: dashed;
@@ -704,7 +703,7 @@
 }
 .spy-result .spy-rp-text small {
   font-size: 11.5px;
-  color: #7a6f58;
+  color: var(--spy-muted);
 }
 .spy-result .spy-rp-text b {
   font: 600 19px / 1.2 var(--f-display);
@@ -740,7 +739,7 @@
   font-weight: 600;
 }
 .spy-rtab .spy-role {
-  color: #7a6f58;
+  color: var(--spy-muted);
 }
 .spy-rtab .spy-pt {
   font-variant-numeric: tabular-nums;
@@ -748,7 +747,7 @@
 .spy-rtab em {
   font-style: normal;
   font-size: 11.5px;
-  color: #7a6f58;
+  color: var(--spy-muted);
   min-width: 50px;
   text-align: right;
 }
@@ -821,7 +820,7 @@
 .spy-chip.talking .spy-vo {
   display: grid;
   background: var(--leaf);
-  color: #fff;
+  color: var(--o);
   border: 2px solid var(--o);
   animation: spy-pop 0.7s ease-in-out infinite alternate;
 }
@@ -905,9 +904,9 @@
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
-  border-bottom: 2px solid var(--o);
-  background: var(--cream);
-  color: var(--o);
+  border-bottom: 1px solid var(--line);
+  background: var(--accent-soft);
+  color: var(--ink);
 }
 .spy-chat .spy-ch b {
   font: 600 14px var(--f-display);
@@ -917,23 +916,23 @@
   font-weight: 600;
   padding: 1px 7px;
   border-radius: 5px;
-  background: rgba(52, 50, 70, 0.1);
+  background: var(--card);
   white-space: nowrap;
 }
 .spy-chat .spy-ch .spy-fold-btn {
-  all: unset;
   margin-left: auto;
   cursor: pointer;
   font-size: 12px;
   font-weight: 600;
   padding: 3px 8px;
-  border-radius: 6px;
-  border: 2px solid var(--o);
-  background: #fff;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--accent);
 }
 .spy-chat .spy-ch .spy-new {
-  background: var(--chili);
-  color: #fff;
+  background: var(--danger-ink);
+  color: var(--card);
   font-style: normal;
   font-size: 11px;
   font-weight: 700;
@@ -954,9 +953,9 @@
 .spy-chat .spy-msg {
   max-width: 88%;
   align-self: flex-start;
-  background: var(--cream);
-  color: var(--o);
-  border: 2px solid var(--o);
+  background: var(--card-2);
+  color: var(--ink);
+  overflow-wrap: anywhere;
   border-radius: 10px 10px 10px 3px;
   padding: 4px 9px;
   font-size: 13.5px;
@@ -966,11 +965,11 @@
   display: block;
   font-size: 11px;
   font-weight: 700;
-  color: #7a6f58;
+  color: var(--ink-2);
 }
 .spy-chat .spy-msg.me {
   align-self: flex-end;
-  background: var(--gold);
+  background: var(--accent-soft);
   border-radius: 10px 10px 3px 10px;
 }
 .spy-chat .spy-msg.me small {
@@ -985,21 +984,23 @@
   display: flex;
   gap: 6px;
   padding: 8px 10px;
-  border-top: 2px solid var(--o);
-  background: var(--cream2);
+  border-top: 1px solid var(--line);
 }
 .spy-chat .spy-in input {
   flex: 1;
   min-width: 0;
   font: 500 14px var(--f-body);
-  color: var(--o);
-  background: #fff;
-  border: 2px solid var(--o);
-  border-radius: 8px;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid color-mix(in srgb, var(--ink-2) 70%, var(--line));
+  border-radius: var(--r-sm);
   padding: 6px 10px;
 }
-.spy-chat .spy-in input::placeholder {
-  color: #9b9078;
+.spy-chat .spy-in .spy-btn {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: transparent;
+  box-shadow: inset 0 -3px #0002;
 }
 .spy-chat[data-open="false"] .spy-log,
 .spy-chat[data-open="false"] .spy-in {

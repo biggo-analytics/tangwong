@@ -170,23 +170,17 @@
 }
 .field input,
 .field textarea,
-.field select,
 .sched-form input,
-.sched-form select,
-.transfer input,
-.transfer select,
-.vpop select {
+.transfer input {
   padding: 9px 11px;
   border-radius: 10px;
   border: 1px solid var(--line);
   background: var(--card-2);
   color: var(--ink);
   font-size: 14px;
-  outline: 0;
 }
 .field input:focus,
-.field textarea:focus,
-.field select:focus {
+.field textarea:focus {
   box-shadow: 0 0 0 2px var(--accent);
 }
 .swatches,
@@ -394,7 +388,7 @@
   padding: 12px 20px 20px;
 }
 .btn.armed {
-  background: var(--chili) !important;
+  background: var(--danger-fill) !important;
   color: #fff !important;
 }
 
@@ -455,35 +449,6 @@
 .home-card h2 {
   font: 600 17px var(--f-display);
 }
-.house-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.house-list button {
-  width: 100%;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  overflow-wrap: anywhere;
-  padding: 12px;
-  border-radius: 12px;
-  background: var(--card-2);
-  text-align: left;
-}
-.house-list button:hover {
-  background: var(--accent-soft);
-}
-.house-list span {
-  flex: none;
-  font-size: 12px;
-  color: var(--ink-2);
-}
-
 @media (max-width: 640px), (max-height: 480px) {
   .home,
   .onboard {
@@ -678,14 +643,14 @@
 }
 .btn.stop {
   background: color-mix(in srgb, var(--chili) 14%, transparent);
-  color: var(--chili);
+  color: var(--danger-ink);
   border-color: transparent;
 }
 .pop.list .leave-house {
   display: block;
   text-align: left;
   font-size: 13.5px;
-  color: var(--chili);
+  color: var(--danger-ink);
   padding: 9px 10px;
   border-radius: 10px;
 }
@@ -1287,7 +1252,7 @@ video.mirror {
   margin-left: 6px;
   padding: 0 6px;
   border-radius: 6px;
-  background: var(--chili);
+  background: var(--danger-fill);
   color: #fff;
   font-style: normal;
   font-weight: 600;
@@ -1342,13 +1307,6 @@ video.mirror {
   color: #252a47;
   white-space: pre-wrap;
   word-break: break-word;
-}
-.wbtools select {
-  padding: 5px 8px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: var(--card-2);
-  color: var(--ink);
 }
 .wbwrap canvas {
   touch-action: none;
@@ -1781,7 +1739,7 @@ button.squeeze {
   cursor: default;
 }
 .dgword {
-  color: var(--chili);
+  color: var(--danger-ink);
 }
 .dghint {
   letter-spacing: 0.15em;
@@ -1791,15 +1749,6 @@ button.squeeze {
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
-}
-.dgctl select {
-  font: inherit;
-  font-size: 12.5px;
-  padding: 4px 6px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: var(--card);
-  color: var(--ink);
 }
 @media (max-width: 640px) {
   .flist li {
@@ -2171,7 +2120,7 @@ button.squeeze {
 }
 .d-result tr.win td {
   font-weight: 600;
-  color: var(--leaf);
+  color: var(--success-ink);
 }
 .d-reveal {
   display: flex;
@@ -2312,7 +2261,7 @@ form.danger {
 }
 form.danger h3 {
   font: 600 14px var(--f-body);
-  color: var(--chili);
+  color: var(--danger-ink);
 }
 form.danger label {
   display: flex;
@@ -2530,7 +2479,7 @@ form.danger .btn {
   color: var(--ink);
 }
 .btn.danger {
-  background: var(--chili);
+  background: var(--danger-fill);
   border-color: transparent;
   color: #fff;
 }
@@ -2734,7 +2683,7 @@ form.danger .btn {
 }
 .rerr {
   background: color-mix(in srgb, var(--chili) 12%, transparent);
-  color: var(--chili);
+  color: var(--danger-ink);
   font-weight: 600;
 }
 .rwarn {
@@ -2844,7 +2793,7 @@ form.danger .btn {
 }
 .rgrid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(84px, 30%)), 1fr));
   gap: 8px;
 }
 .rgrid select {
@@ -3329,18 +3278,20 @@ form.danger .btn {
   border: 1.5px solid currentColor;
   background: var(--card-2);
 }
-.ringopts button.on {
-  border-color: #2f9d57;
-  background: rgba(47, 157, 87, 0.1);
-  color: #1f7a42;
+.ringopts button.on,
+.fxopts button.on,
+.fxtest .btn.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink);
   font-weight: 700;
 }
 .ringopts button.on i {
-  background: rgba(47, 157, 87, 0.35);
+  background: var(--accent);
 }
 .ringset small {
-  font-size: 11.5px;
-  color: var(--ink-3);
+  font-size: 12px;
+  color: var(--ink-2);
 }
 /* Voice changer: six choices in a 3 x 2 grid, the listen-back button, and the tag next to a name. */
 .fxopts {
@@ -3364,29 +3315,19 @@ form.danger .btn {
   font-size: 20px;
   line-height: 1.2;
 }
-.fxopts button.on {
-  border-color: #2f9d57;
-  background: rgba(47, 157, 87, 0.1);
-  color: #1f7a42;
-  font-weight: 700;
-}
 .fxtest {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
-.fxtest .btn.on {
-  border-color: #2f9d57;
-  color: #1f7a42;
-}
 .fxbadge {
   display: inline-block;
   margin-left: 6px;
   padding: 0 6px;
   border-radius: 8px;
-  background: rgba(74, 79, 224, 0.12);
-  color: #4a4fe0;
+  background: var(--accent-soft);
+  color: var(--accent);
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
@@ -4323,7 +4264,7 @@ fieldset.ringset legend {
   z-index: 3;
   padding: 6px 14px;
   border-radius: 999px;
-  background: #e5484d;
+  background: var(--danger-fill);
   color: #fff;
   font-size: 13px;
   font-weight: 700;
@@ -4337,6 +4278,8 @@ fieldset.ringset legend {
   z-index: 1001;
 }
 .shv-tools {
+  /* The active pen matches the first ink swatch in ShareView, in either theme. */
+  --pen-active: #e5484d;
   position: absolute;
   left: 10px;
   bottom: 10px;
@@ -4348,8 +4291,8 @@ fieldset.ringset legend {
   max-width: calc(100% - 20px);
 }
 .shv-tools .btn[aria-pressed="true"] {
-  background: #e5484d;
-  color: #fff;
+  background: var(--pen-active);
+  color: #080a17;
 }
 /* the small floating picture: tools in a dark strip under the picture, always in view */
 .shv-tools.strip {
@@ -4360,14 +4303,14 @@ fieldset.ringset legend {
 }
 .shv-tools .btn.shv-pen {
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-ink);
   font-weight: 700;
 }
 .shv-tools .btn.shv-pen[aria-pressed="true"],
 .shv-tools .btn.shv-pen[aria-pressed="true"]:hover,
 .shv-tools .btn[aria-pressed="true"]:hover {
-  background: #e5484d;
-  color: #fff;
+  background: var(--pen-active);
+  color: #080a17;
 }
 .shv-cols {
   display: inline-flex;
@@ -4413,7 +4356,7 @@ fieldset.ringset legend {
 }
 .shv-mode .btn[aria-pressed="true"] {
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-ink);
 }
 .shv-mode {
   margin: 0;
@@ -4581,7 +4524,7 @@ fieldset.ringset legend {
   min-width: 18px;
   padding: 0 6px;
   border-radius: 999px;
-  background: #e5484d;
+  background: var(--danger-fill);
   color: #fff;
   font-size: 11px;
   font-weight: 700;
@@ -4856,11 +4799,11 @@ fieldset.prefab-list {
 }
 .chip.ok {
   background: var(--leaf-soft);
-  color: #1d6b3e;
+  color: var(--success-ink);
 }
 .chip.amb {
   background: #fbefd2;
-  color: #9a6a12;
+  color: #80530b;
 }
 .chip.acc {
   background: var(--accent-soft);
@@ -4868,10 +4811,7 @@ fieldset.prefab-list {
 }
 .chip.bad {
   background: #fbe5e3;
-  color: var(--chili);
-}
-:root[data-mode="night"] .chip.ok {
-  color: var(--leaf);
+  color: var(--danger-ink);
 }
 :root[data-mode="night"] .chip.amb {
   background: #3a2f14;
@@ -4879,7 +4819,6 @@ fieldset.prefab-list {
 }
 :root[data-mode="night"] .chip.bad {
   background: #3a1d1f;
-  color: #ff6b6f;
 }
 .prow {
   margin: 6px 0;
@@ -4941,7 +4880,7 @@ fieldset.prefab-list {
   text-decoration: underline;
 }
 .lnk.armed {
-  color: var(--chili);
+  color: var(--danger-ink);
 }
 .lnk.dots {
   padding: 4px 4px;
@@ -5062,7 +5001,7 @@ fieldset.prefab-list {
 }
 .pm-it.warn,
 .pm-it.warn.armed {
-  color: var(--chili);
+  color: var(--danger-ink);
 }
 .pm-it .pxi,
 .pm-row .pxi {
@@ -5229,7 +5168,7 @@ fieldset.prefab-list {
 .rc-lock .pxi {
   width: 18px;
   height: 18px;
-  color: var(--chili);
+  color: var(--danger-ink);
 }
 .rcard.slim .rc-lock .pxi {
   width: 20px;
@@ -5336,7 +5275,7 @@ fieldset.prefab-list {
 }
 .dn-tab.on {
   background: var(--ink);
-  color: #fff;
+  color: var(--card);
   border-color: var(--ink);
 }
 .dn-list {
@@ -5354,12 +5293,12 @@ fieldset.prefab-list {
   line-height: 1.35;
 }
 .dn-note.pub {
-  background: #fff3b8;
-  border-color: #e8d46a;
+  background: color-mix(in srgb, var(--turmeric) 19%, var(--card));
+  border-color: color-mix(in srgb, var(--turmeric) 60%, var(--line));
 }
 .dn-note.pri {
-  background: #d9ecff;
-  border-color: #8fbbe6;
+  background: var(--sky);
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
 }
 .dn-t {
   overflow-wrap: anywhere;
@@ -5373,13 +5312,19 @@ fieldset.prefab-list {
   margin-top: 3px;
 }
 .dn-del {
-  color: #d64541;
+  color: var(--danger-ink);
   font-size: 11px;
 }
 .dn-add {
   border: 1.5px dashed var(--line);
   border-radius: 12px;
   padding: 6px;
+}
+.dn-add:focus-within,
+.csearch:focus-within,
+.epicker .eq:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 .dn-add textarea {
   width: 100%;
@@ -5473,7 +5418,7 @@ fieldset.prefab-list {
   height: 12px;
 }
 .cchip .x:hover {
-  background: var(--chili);
+  background: var(--danger-fill);
   color: #fff;
 }
 .csec .fold {
@@ -5526,7 +5471,8 @@ fieldset.prefab-list {
   .chat-grip:focus-visible {
     background: linear-gradient(90deg, var(--accent), transparent);
     opacity: 0.45;
-    outline: 0;
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
   }
 }
 
@@ -5569,7 +5515,7 @@ fieldset.prefab-list {
   gap: 8px;
   padding: 0;
   margin: 2px 0;
-  color: var(--chili);
+  color: var(--danger-ink);
   font-size: 11.5px;
   font-weight: 700;
   background: none;
@@ -5704,10 +5650,11 @@ fieldset.prefab-list {
 .cmenu .mi:hover,
 .cmenu .mi:focus-visible {
   background: var(--accent-soft);
-  outline: 0;
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 .cmenu .mi.danger {
-  color: var(--chili);
+  color: var(--danger-ink);
 }
 .cmenu hr {
   border: 0;
@@ -5797,7 +5744,8 @@ fieldset.prefab-list {
 .eb:hover,
 .eb:focus-visible {
   background: var(--card-2);
-  outline: 0;
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 .pinbar {
   border-bottom: 1px solid var(--line);
@@ -5805,7 +5753,7 @@ fieldset.prefab-list {
   color: var(--ink);
   font-size: 12.5px;
 }
-:root[data-theme="dark"] .pinbar {
+:root[data-mode="night"] .pinbar {
   background: #3a3220;
 }
 .pinrow {
@@ -6040,7 +5988,8 @@ fieldset.prefab-list {
 .shit:hover,
 .shit:focus-visible {
   background: var(--card-2);
-  outline: 0;
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 .shit small {
   display: block;
@@ -6086,13 +6035,6 @@ fieldset.prefab-list {
 }
 .fchips select {
   margin-left: auto;
-  padding: 4px 8px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: var(--card);
-  color: var(--ink);
-  font: inherit;
-  font-size: 12.5px;
 }
 .fbody {
   padding: 0 12px 10px;
@@ -6328,7 +6270,8 @@ fieldset.prefab-list {
 .ctool .tb:focus-visible {
   background: var(--card-2);
   color: var(--ink);
-  outline: 0;
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 .ctool .tb-i b {
   font-style: italic;
@@ -6362,13 +6305,15 @@ fieldset.prefab-list {
   right: 10px;
   bottom: 100%;
   max-height: 40cqh;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   overflow-y: auto;
   z-index: 5;
   margin-bottom: 4px;
-  padding: 4px;
-  border-radius: 12px;
+  padding: 5px;
+  border-radius: var(--r);
   background: var(--card);
-  border: 1px solid var(--line);
+  border: 2px solid color-mix(in srgb, var(--ink) 72%, var(--card));
   box-shadow: var(--shadow);
 }
 .mpick button {
@@ -6376,7 +6321,9 @@ fieldset.prefab-list {
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 7px 8px;
+  min-height: 42px;
+  overflow-wrap: anywhere;
+  padding: 8px 11px;
   text-align: left;
   border-radius: 8px;
   color: var(--ink);
@@ -6384,13 +6331,26 @@ fieldset.prefab-list {
   border: 0;
   cursor: pointer;
 }
-.mpick button[aria-selected="true"],
-.mpick button:hover {
+.mpick button[aria-selected="true"] {
   background: var(--accent-soft);
+  font-weight: 700;
+}
+.mpick button:hover {
+  background: color-mix(in srgb, var(--accent) 16%, var(--card));
+}
+.mpick button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .mpick button {
+    min-height: 46px;
+    font-size: 16px;
+  }
 }
 .mpick small {
   margin-left: auto;
-  color: var(--ink-3);
+  color: var(--ink-2);
 }
 .mav {
   width: 24px;
@@ -6399,7 +6359,7 @@ fieldset.prefab-list {
   place-items: center;
   border-radius: 50%;
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-ink);
   font-size: 12px;
   font-weight: 700;
 }
@@ -6437,7 +6397,7 @@ fieldset.prefab-list {
   background: var(--card-2);
   border: 1px solid var(--line);
   font-size: 12.5px;
-  color: #c2415d;
+  color: var(--danger-ink);
 }
 .md .mdl {
   padding-left: 22px;
@@ -6615,7 +6575,8 @@ fieldset.prefab-list {
 .orow:hover,
 .orow:focus-visible {
   background: var(--card-2);
-  outline: 0;
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 .orow.isnew {
   background: var(--accent-soft);
@@ -6729,7 +6690,7 @@ fieldset.prefab-list {
   box-shadow: inset 0 0 0 2px var(--accent);
 }
 .rcard .btn.wipe.armed {
-  background: var(--chili);
+  background: var(--danger-fill);
   color: #fff;
   border-color: transparent;
 }
@@ -6740,7 +6701,7 @@ fieldset.prefab-list {
   white-space: nowrap;
 }
 .decor-bar .btn.danger {
-  background: var(--chili);
+  background: var(--danger-fill);
   color: #fff;
   border-color: transparent;
 }
@@ -6810,7 +6771,7 @@ fieldset.prefab-list {
   height: 15px;
 }
 .room-menu > button.del {
-  color: var(--chili);
+  color: var(--danger-ink);
 }
 .room-menu hr {
   margin: 4px 6px;
@@ -7064,10 +7025,10 @@ body.pen-page .dock {
   height: 10px;
 }
 .pipb-badge.on {
-  color: var(--leaf);
+  color: var(--success-ink);
 }
 .pipb-badge.off {
-  color: var(--chili);
+  color: var(--danger-ink);
 }
 .pipb-more {
   width: 32px;
@@ -7120,6 +7081,12 @@ body.pen-page .dock {
 
 /* opened from the dark dock it is dark like the dock's other popovers; from the side panel it stays light */
 .vpop.at-dock {
+  color-scheme: dark;
+  --accent: #b8bbff;
+  --accent-ink: #11132a;
+  --accent-soft: #383c64;
+  --danger-ink: #ff9ca6;
+  --success-ink: #7ae2a3;
   --card: var(--dark);
   --card-2: rgba(255, 255, 255, 0.08);
   --ink: var(--on-dark);
@@ -7130,12 +7097,6 @@ body.pen-page .dock {
   color: var(--on-dark);
   box-shadow: 0 12px 30px rgba(10, 12, 30, 0.32);
 }
-/* the open list of a select is drawn by the system on a light sheet */
-.vpop.at-dock select option {
-  background: #fff;
-  color: #252a47;
-}
-
 /* the side panel's tabs live in the rail: the picked one is outlined; the green count is tables with someone sitting */
 .rail-btn.on {
   color: var(--ink);
@@ -7147,7 +7108,7 @@ body.pen-page .dock {
     var(--shadow-sm);
 }
 .nbadge.ok {
-  background: var(--leaf);
+  background: var(--success-fill);
 }
 .rail-btn .nbadge {
   top: 0;
@@ -7201,9 +7162,6 @@ body.pen-page .dock {
 .modal .btn.stop,
 .modal form.danger h3 {
   color: var(--danger-ink);
-}
-.modal .btn.armed {
-  background: #ac293c !important;
 }
 .modal :is(.field, .sched-form, .transfer) :is(input, select, textarea),
 .modal form.danger input,
@@ -7333,7 +7291,7 @@ body.pen-page .dock {
   cursor: pointer;
 }
 .rchip .rx:hover {
-  color: var(--chili);
+  color: var(--danger-ink);
 }
 .rl-chips,
 .rpick {
@@ -7741,8 +7699,8 @@ body.pen-page .dock {
   padding: 6px 14px;
   font: inherit;
   font-weight: 700;
-  background: #5b5bd6;
-  color: #fff;
+  background: var(--accent);
+  color: var(--accent-ink);
   cursor: pointer;
 }
 .stale-bar button.dim {

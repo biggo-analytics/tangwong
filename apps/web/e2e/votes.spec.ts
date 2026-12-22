@@ -21,7 +21,13 @@ test('a choice vote with a picture is created, shows as a chat card and is voted
   await pane.getByLabel('หัวข้อ', { exact: true }).fill('กินข้าวเย็นที่ไหนดี');
   await pane.getByLabel('ชื่อตัวเลือกที่ 1').fill('ส้มตำป้าแดง');
   await pane.getByLabel('ลิงก์ตัวเลือกที่ 1').fill('https://example.com/somtam');
-  await pane.getByLabel('รูปตัวเลือกที่ 1').setInputFiles({ name: 'ร้าน.png', mimeType: 'image/png', buffer: PNG });
+  const picture = pane.getByLabel('รูปตัวเลือกที่ 1');
+  // Safari can skip file inputs when full keyboard access is disabled.
+  if (browser.browserType().name() === 'webkit') await picture.focus();
+  else await a.keyboard.press('Tab');
+  await expect(picture).toBeFocused();
+  await expect(pane.locator('.vote-file').first()).toHaveCSS('outline-style', 'solid');
+  await picture.setInputFiles({ name: 'ร้าน.png', mimeType: 'image/png', buffer: PNG });
   await pane.getByLabel('ชื่อตัวเลือกที่ 2').fill('ชาบู');
   await pane.getByRole('button', { name: 'สร้างโหวต' }).click();
   await expect(pane.getByText('กินข้าวเย็นที่ไหนดี')).toBeVisible();

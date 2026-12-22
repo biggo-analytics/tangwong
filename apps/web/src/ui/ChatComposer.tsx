@@ -1,6 +1,6 @@
 import { MAX_MSG_CHARS, type Member } from '@tangwong/protocol';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import { MAX_DRAFT_BYTES, stageFiles } from '../lib/pending';
 import { toast } from '../lib/store';
@@ -75,6 +75,8 @@ export function Composer(props: {
   onSend: (text: string) => void;
 }) {
   const ta = useRef<HTMLTextAreaElement>(null);
+  const mentionList = useRef<HTMLDivElement>(null);
+  const mentionId = useId();
   const picker = useRef<HTMLInputElement>(null);
   const drafts = props.house.drafts;
   const [text, setText] = useState(() => drafts.get(props.draftKey)?.text ?? '');
@@ -180,6 +182,7 @@ export function Composer(props: {
       }
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         return setMention(null);
       }
     }
@@ -252,6 +255,10 @@ export function Composer(props: {
   };
 
   const cands = candidates();
+  const active = mention ? Math.min(mention.idx, cands.length - 1) : -1;
+  useLayoutEffect(() => {
+    mentionList.current?.children[active]?.scrollIntoView({ block: 'nearest' });
+  }, [active, mention?.q]);
   return (
     <div class="composer">
       <div class="composer-tools">
@@ -267,13 +274,14 @@ export function Composer(props: {
           </div>
         )}
         {mention && cands.length > 0 && (
-          <div class="mpick" role="listbox" aria-label="เลือกคนที่จะกล่าวถึง">
+          <div ref={mentionList} id={mentionId} class="mpick" role="listbox" aria-label="เลือกคนที่จะกล่าวถึง">
             {cands.map((p, i) => (
               <button
                 type="button"
                 key={p.uid}
                 role="option"
-                aria-selected={i === Math.min(mention.idx, cands.length - 1)}
+                id={`${mentionId}-${i}`}
+                aria-selected={i === active}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => pick(p)}
               >
@@ -344,8 +352,14 @@ export function Composer(props: {
           placeholder={props.placeholder}
           aria-label={props.label}
           autoComplete="off"
+          aria-controls={active >= 0 ? mentionId : undefined}
+          aria-activedescendant={active >= 0 ? `${mentionId}-${active}` : undefined}
           onKeyDown={onKeyDown}
-          onKeyUp={(e) => (e.key.startsWith('Arrow') || e.key === 'Backspace') && checkMention()}
+          onKeyUp={(e) => {
+            // The vertical arrows moved the highlight, not the caret. Re-parsing would reset it.
+            if (mention && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) return;
+            if (e.key.startsWith('Arrow') || e.key === 'Backspace') checkMention();
+          }}
           onInput={(e) => {
             set((e.target as HTMLTextAreaElement).value);
             checkMention();

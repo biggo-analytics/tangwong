@@ -5,7 +5,7 @@ import { api, errorText } from '../lib/api';
 import { t } from '../lib/i18n';
 import { finishSignOut } from '../lib/sign-out';
 import { me, toast } from '../lib/store';
-import { ConfirmButton } from './common';
+import { ConfirmButton, Icon } from './common';
 
 type Providers = Partial<Record<SignInProvider, boolean>>;
 const providers = signal<Providers | null>(null);
@@ -77,7 +77,7 @@ export function SignInButtons({ next, label = t('เข้าด้วย', 'Con
 }
 
 /** Home card: link this device's profile to a sign-in so it works on every device; see and undo links. */
-export function AccountCard() {
+export function AccountCard({ compact = false }: { compact?: boolean }) {
   const p = useProviders();
   const cur = me.value;
   const [links, setLinks] = useState<Awaited<ReturnType<typeof api.links>> | null>(null);
@@ -122,7 +122,7 @@ export function AccountCard() {
       toast(errorText(e));
     }
   };
-  return (
+  const account = (
     <div class="px home-card account">
       <h2>{t('บัญชี', 'Account')}</h2>
       {failed ? (
@@ -199,6 +199,22 @@ export function AccountCard() {
         )}
       </p>
     </div>
+  );
+  if (!compact) return account;
+  return (
+    <details
+      class="lobby-account"
+      onToggle={(e) => {
+        if (!e.currentTarget.open) setSure(null);
+      }}
+    >
+      <summary>
+        <Icon name="gear" />
+        {t('จัดการบัญชี', 'Manage account')}
+        <Icon name="down" />
+      </summary>
+      {account}
+    </details>
   );
 }
 

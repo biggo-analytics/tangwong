@@ -1,11 +1,12 @@
 import { HouseNameSchema } from '@tangwong/protocol';
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import * as v from 'valibot';
 import { ApiError, api, errorText } from '../lib/api';
 import { t } from '../lib/i18n';
 import { syncLegacyHouses } from '../lib/my-houses';
 import { finishSignOut } from '../lib/sign-out';
 import { cacheHouses, type KnownHouse, knownHouses, me, mode, navigate, rememberHouse, toast } from '../lib/store';
+import { storeGet } from '../lib/util';
 import { Support } from '../modules/support';
 import { ensurePerson } from '../world/people';
 import { Icon, Modal, Portrait } from './common';
@@ -18,42 +19,8 @@ import '../styles/landing.css';
 
 /** Landing page after sign-in: your houses, create a house, open an invite link. */
 export function Home() {
-  const [name, setName] = useState('');
-  const [link, setLink] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [settings, setSettings] = useState(false);
   const [editing, setEditing] = useState(false);
-
-  const create = async (e: Event) => {
-    e.preventDefault();
-    const parsed = v.safeParse(HouseNameSchema, name);
-    if (!parsed.success)
-      return toast(t(parsed.issues[0]?.message ?? 'ชื่อบ้านใช้ไม่ได้', 'Enter a house name of up to 40 characters.'));
-    setBusy(true);
-    try {
-      const user = me.peek();
-      const h = await api.createHouse(parsed.output);
-      if (me.peek()?.uid !== user?.uid) return;
-      rememberHouse({ id: h.id, name: h.name, role: h.role, at: Date.now() });
-      navigate(`/h/${h.id}`);
-    } catch (err) {
-      toast(errorText(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const open = (e: Event) => {
-    e.preventDefault();
-    try {
-      const u = new URL(link.trim(), location.origin);
-      const m = /^\/h\/([a-z0-9]{10})\/?$/.exec(u.pathname);
-      if (!m) throw new Error();
-      navigate(`${u.pathname}${u.search}`);
-    } catch {
-      toast(t('ลิงก์ชวนไม่ถูกต้อง ลองคัดลอกมาใหม่ทั้งลิงก์', 'Paste the full invitation link and try again.'));
-    }
-  };
-
   const logout = async () => {
     try {
       await api.logout();
@@ -74,7 +41,14 @@ export function Home() {
             <img src="/icons/welcome-house.png" alt="" width={44} height={44} />
             {t('ตั้งวง', 'TangWong')}
           </div>
-          <PublicLinks />
+          <button
+            type="button"
+            class="btn lobby-toggle"
+            aria-expanded={settings}
+            onClick={() => setSettings(!settings)}
+          >
+            <Icon name="gear" /> {t('ตั้งค่า', 'Settings')}
+          </button>
           <DisplayOptions />
           <button type="button" class="btn" onClick={() => void logout()}>
             {t('ออกจากระบบ', 'Sign out')}
@@ -84,70 +58,31 @@ export function Home() {
       <div class="welcome-width lobby-body">
         {user && (
           <>
-            <div class="lobby-sky">
-              <img
-                width={800}
-                height={220}
-                alt=""
-                src={mode.value === 'night' ? '/icons/welcome-night.png' : '/icons/welcome-garden.png'}
-              />
-              <Portrait pid={ensurePerson(user.uid, user.name, user.look)} />
-              <div>
-                <h1>
-                  {t('สวัสดี', 'Hello,')} <bdi>{user.name}</bdi>
-                </h1>
-                <button
-                  type="button"
-                  class="btn"
-                  aria-label={`${user.name} · ${t('แก้โปรไฟล์', 'Edit profile')}`}
-                  onClick={() => setEditing(true)}
-                >
-                  <Icon name="gear" /> {t('แก้โปรไฟล์', 'Edit profile')}
-                </button>
-              </div>
+            <div class="lobby-title">
+              <h1>
+                <Icon name="house" /> {t('บ้านของฉัน', 'My houses')}
+              </h1>
+              <button
+                type="button"
+                class="lobby-profile"
+                aria-label={`${user.name} · ${t('แก้โปรไฟล์', 'Edit profile')}`}
+                onClick={() => setEditing(true)}
+              >
+                <Portrait pid={ensurePerson(user.uid, user.name, user.look)} />
+                <bdi>{user.name}</bdi>
+                <span>
+                  <Icon name="pencil" /> {t('แก้โปรไฟล์', 'Edit profile')}
+                </span>
+              </button>
             </div>
             <MyHouses key={user.uid} uid={user.uid} />
           </>
         )}
-        <form class="home-card" onSubmit={create}>
-          <img width={84} height={70} src="/icons/lobby-owner.png" alt="" />
-          <h2>{t('สร้างบ้านใหม่', 'Create a house')}</h2>
-          <p class="muted">{t('ตั้งชื่อบ้าน แล้วชวนเพื่อนมาด้วยลิงก์', 'Name your house and invite friends by link.')}</p>
-          <label class="field">
-            {t('ชื่อบ้าน', 'House name')}
-            <input
-              value={name}
-              maxLength={40}
-              placeholder={t('เช่น บ้านก๊วนปากซอย', 'For example, Our clubhouse')}
-              onInput={(e) => setName((e.target as HTMLInputElement).value)}
-            />
-          </label>
-          <button class="welcome-button" type="submit" disabled={busy}>
-            {busy ? t('กำลังสร้างบ้าน…', 'Creating…') : t('สร้างบ้าน', 'Create house')}
-          </button>
-        </form>
-        <form class="home-card" onSubmit={open}>
-          <img width={84} height={70} src="/icons/lobby-invite.png" alt="" />
-          <h2>{t('มีลิงก์ชวน?', 'Have an invitation?')}</h2>
-          <p class="muted">{t('วางลิงก์ที่เพื่อนส่งมา', 'Paste the link your friend sent you.')}</p>
-          <label class="field">
-            {t('ลิงก์ชวน', 'Invitation link')}
-            <input
-              value={link}
-              inputMode="url"
-              autoCapitalize="none"
-              spellcheck={false}
-              placeholder="https://…/h/…?invite=…"
-              onInput={(e) => setLink((e.target as HTMLInputElement).value)}
-            />
-          </label>
-          <button class="welcome-button" type="submit">
-            {t('เข้าบ้าน', 'Join house')}
-          </button>
-        </form>
-        <AccountCard />
       </div>
-      <Support />
+      <nav class="lobby-links">
+        <PublicLinks />
+        <Support />
+      </nav>
       <p class="fine centered">
         {t(
           'ชิปทุกเม็ดใช้ในเกมเท่านั้น ไม่มีมูลค่าเป็นเงิน เติมด้วยเงินจริงหรือแลกเป็นเงินไม่ได้',
@@ -172,7 +107,7 @@ export function Home() {
 function MyHouses({ uid }: { uid: string }) {
   const [more, setMore] = useState<KnownHouse[]>([]);
   const [next, setNext] = useState<string | null>(null);
-  const [state, setState] = useState<'loading' | 'retry' | 'ready'>('loading');
+  const [state, setState] = useState<'initial' | 'loading' | 'retry' | 'ready'>('initial');
   const request = useRef<AbortController | null>(null);
   const load = useCallback(
     async (cursor?: string) => {
@@ -180,7 +115,7 @@ function MyHouses({ uid }: { uid: string }) {
       const controller = new AbortController();
       request.current = controller;
       const active = () => !controller.signal.aborted && me.peek()?.uid === uid;
-      setState('loading');
+      setState((current) => (current === 'initial' ? current : 'loading'));
       try {
         if (!cursor) await syncLegacyHouses(uid, controller.signal);
         if (!active()) return;
@@ -229,48 +164,208 @@ function MyHouses({ uid }: { uid: string }) {
   }, [load]);
 
   // A house can move between pages while a second device joins, leaves or revisits it.
-  const rows = [...new Map([...knownHouses.value, ...more].map((h) => [h.id, h])).values()];
+  const known = knownHouses.value;
+  const rows = useMemo(() => {
+    const houses = new Map([...known, ...more].map((h) => [h.id, h]));
+    // The membership date is not a visit. Sort only accessible houses by this profile's existing local history.
+    const now = Date.now();
+    return [...houses.values()]
+      .map((h) => {
+        const visit = storeGet<number>(`tw-visit-${uid}-${h.id}`, 0);
+        return { ...h, visit: Number.isFinite(visit) && visit > 0 && visit <= now ? visit : 0 };
+      })
+      .sort((a, b) => b.visit - a.visit);
+  }, [known, more, uid]);
+  const scene = mode.value === 'night' ? '/icons/welcome-night.png' : '/icons/welcome-garden.png';
+  const hasHouses = rows.length > 0;
   return (
-    <section class="lobby-houses">
-      <h2>
-        <Icon name="house" /> {t('บ้านของฉัน', 'My houses')}
-      </h2>
-      {rows.length > 0 ? (
-        <ul class="house-list">
-          {rows.map((h) => (
-            <li key={h.id}>
-              <button type="button" onClick={() => navigate(`/h/${h.id}`)}>
-                <img
-                  width={72}
-                  height={60}
-                  src={h.role === 'owner' ? '/icons/lobby-owner.png' : '/icons/lobby-member.png'}
-                  alt=""
-                />
-                <span class="house-label">
-                  <b dir="auto">{h.name}</b>
-                  <span>{h.role === 'owner' ? t('เจ้าของบ้าน', 'Owner') : t('สมาชิก', 'Member')}</span>
-                </span>
-                <Icon name="play" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : !next && state === 'ready' ? (
-        <p class="lobby-empty">
-          <img src="/icons/welcome-decor.png" alt="" width={112} height={56} />
-          {t(
-            'ยังไม่มีบ้าน สร้างบ้านให้ก๊วน หรือเปิดลิงก์ชวนจากเพื่อน',
-            'Create your first house or open an invitation from a friend.',
-          )}
-        </p>
-      ) : null}
-      {state === 'loading' && <p role="status">{t('กำลังโหลดบ้าน…', 'Loading houses…')}</p>}
-      {state === 'retry' && <p role="alert">{t('โหลดบ้านไม่สำเร็จ', 'Could not load houses.')}</p>}
-      {(next || state === 'retry') && (
-        <button type="button" class="btn" disabled={state === 'loading'} onClick={() => void load(next ?? undefined)}>
-          {state === 'retry' ? t('ลองอีกครั้ง', 'Try again') : t('ดูบ้านเพิ่มเติม', 'Load more houses')}
-        </button>
+    <>
+      <section class="lobby-houses" aria-label={t('บ้านของฉัน', 'My houses')}>
+        {hasHouses ? (
+          <ul class="house-list">
+            {rows.map((h, i) => (
+              <li key={h.id}>
+                <button
+                  type="button"
+                  class={i === 0 ? 'lobby-sky' : 'house-choice'}
+                  onClick={() => navigate(`/h/${h.id}`)}
+                >
+                  {i === 0 ? (
+                    <img class="lobby-scene" width={800} height={220} alt="" src={scene} />
+                  ) : (
+                    <img
+                      width={64}
+                      height={54}
+                      src={h.role === 'owner' ? '/icons/lobby-owner.png' : '/icons/lobby-member.png'}
+                      alt=""
+                    />
+                  )}
+                  <span class="house-label">
+                    <b dir="auto">{h.name}</b>
+                    <span class="house-meta">
+                      {i === 0 && h.visit > 0 && <span class="recent-house">{t('เข้าล่าสุด', 'Last visited')}</span>}
+                      {h.role === 'owner' ? t('เจ้าของบ้าน', 'Owner') : t('สมาชิก', 'Member')}
+                    </span>
+                  </span>
+                  {i === 0 ? (
+                    <span class="welcome-button">
+                      {t('เข้าบ้าน', 'Enter house')} <Icon name="play" />
+                    </span>
+                  ) : (
+                    <Icon name="play" />
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : !next && state === 'ready' ? (
+          <div class="lobby-sky lobby-empty">
+            <img class="lobby-scene" width={800} height={220} alt="" src={scene} />
+            <h2>{t('ยังไม่มีบ้าน', 'No houses yet')}</h2>
+            <p>
+              {t('สร้างบ้านหลังแรก หรือใช้ลิงก์ชวนจากเพื่อน', 'Create your first house or open an invitation from a friend.')}
+            </p>
+          </div>
+        ) : null}
+        {(state === 'initial' || state === 'loading') && <p role="status">{t('กำลังโหลดบ้าน…', 'Loading houses…')}</p>}
+        {state === 'retry' && <p role="alert">{t('โหลดบ้านไม่สำเร็จ', 'Could not load houses.')}</p>}
+        {(next || state === 'retry') && (
+          <button type="button" class="btn" disabled={state === 'loading'} onClick={() => void load(next ?? undefined)}>
+            {state === 'retry' ? t('ลองอีกครั้ง', 'Try again') : t('ดูบ้านเพิ่มเติม', 'Load more houses')}
+          </button>
+        )}
+      </section>
+      {(hasHouses || state !== 'initial') && (
+        <>
+          <HouseActions compact={hasHouses} />
+          <AccountCard compact={hasHouses} />
+        </>
       )}
-    </section>
+    </>
+  );
+}
+
+/** A returning member can go straight home. First-time members can fill either form without another step. */
+function HouseActions({ compact }: { compact: boolean }) {
+  const [name, setName] = useState('');
+  const [link, setLink] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [action, setAction] = useState<'create' | 'invite' | null>(null);
+
+  const create = async (e: Event) => {
+    e.preventDefault();
+    const parsed = v.safeParse(HouseNameSchema, name);
+    if (!parsed.success)
+      return toast(t(parsed.issues[0]?.message ?? 'ชื่อบ้านใช้ไม่ได้', 'Enter a house name of up to 40 characters.'));
+    setBusy(true);
+    try {
+      const user = me.peek();
+      const h = await api.createHouse(parsed.output);
+      if (me.peek()?.uid !== user?.uid) return;
+      rememberHouse({ id: h.id, name: h.name, role: h.role, at: Date.now() });
+      navigate(`/h/${h.id}`);
+    } catch (err) {
+      toast(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const open = (e: Event) => {
+    e.preventDefault();
+    try {
+      const u = new URL(link.trim(), location.origin);
+      const m = /^\/h\/([a-z0-9]{10})\/?$/.exec(u.pathname);
+      if (!m) throw new Error();
+      navigate(`${u.pathname}${u.search}`);
+    } catch {
+      toast(t('ลิงก์ชวนไม่ถูกต้อง ลองคัดลอกมาใหม่ทั้งลิงก์', 'Paste the full invitation link and try again.'));
+    }
+  };
+
+  const createTitle = t('สร้างบ้านใหม่', 'Create a house');
+  const inviteTitle = t('เข้าด้วยลิงก์ชวน', 'Join with a link');
+  const createHint = t('ตั้งชื่อบ้าน แล้วชวนเพื่อนมาด้วยลิงก์', 'Name your house and invite friends by link.');
+  const inviteHint = t('วางลิงก์ที่เพื่อนส่งมา', 'Paste the link your friend sent you.');
+  const createForm = (
+    <form class="home-card" onSubmit={create}>
+      {!compact && (
+        <>
+          <img width={84} height={70} src="/icons/lobby-owner.png" alt="" />
+          <h2>{createTitle}</h2>
+          <p class="muted">{createHint}</p>
+        </>
+      )}
+      <label class="field">
+        {t('ชื่อบ้าน', 'House name')}
+        <input
+          data-initial-focus
+          value={name}
+          maxLength={40}
+          placeholder={t('เช่น บ้านก๊วนปากซอย', 'For example, Our clubhouse')}
+          onInput={(e) => setName((e.target as HTMLInputElement).value)}
+        />
+      </label>
+      <button class="welcome-button" type="submit" disabled={busy}>
+        {busy ? t('กำลังสร้างบ้าน…', 'Creating…') : t('สร้างบ้าน', 'Create house')}
+      </button>
+    </form>
+  );
+  const inviteForm = (
+    <form class="home-card" onSubmit={open}>
+      {!compact && (
+        <>
+          <img width={84} height={70} src="/icons/lobby-invite.png" alt="" />
+          <h2>{inviteTitle}</h2>
+          <p class="muted">{inviteHint}</p>
+        </>
+      )}
+      <label class="field">
+        {t('ลิงก์ชวน', 'Invitation link')}
+        <input
+          data-initial-focus
+          value={link}
+          inputMode="url"
+          autoCapitalize="none"
+          spellcheck={false}
+          placeholder="https://…/h/…?invite=…"
+          onInput={(e) => setLink((e.target as HTMLInputElement).value)}
+        />
+      </label>
+      <button class="welcome-button" type="submit">
+        {t('เข้าบ้าน', 'Join house')}
+      </button>
+    </form>
+  );
+  if (!compact)
+    return (
+      <div class="lobby-actions">
+        {createForm}
+        {inviteForm}
+      </div>
+    );
+  return (
+    <div class="lobby-actions">
+      <button type="button" class="lobby-shortcut" aria-haspopup="dialog" onClick={() => setAction('create')}>
+        <img width={64} height={54} src="/icons/lobby-owner.png" alt="" />
+        <span>{createTitle}</span>
+        <Icon name="plus" />
+      </button>
+      <button type="button" class="lobby-shortcut" aria-haspopup="dialog" onClick={() => setAction('invite')}>
+        <img width={64} height={54} src="/icons/lobby-invite.png" alt="" />
+        <span>{inviteTitle}</span>
+        <Icon name="invite" />
+      </button>
+      <Modal
+        open={!!action}
+        onClose={() => setAction(null)}
+        icon={action === 'create' ? 'plus' : 'invite'}
+        title={action === 'create' ? createTitle : inviteTitle}
+        sub={action === 'create' ? createHint : inviteHint}
+        size="sm"
+      >
+        {action === 'create' ? createForm : inviteForm}
+      </Modal>
+    </div>
   );
 }

@@ -110,6 +110,7 @@ function DeskNotes(props: { house: HouseSession; chair: number; myUid: string; i
       </div>
       <div class="dn-add">
         <textarea
+          aria-label={priv ? 'โน้ตส่วนตัวที่โต๊ะนี้' : 'โน้ตที่ทุกคนเห็นบนโต๊ะนี้'}
           maxLength={DESK_NOTE_MAX}
           value={text}
           placeholder={priv ? 'เขียนโน้ตส่วนตัวไว้ที่โต๊ะนี้…' : 'เขียนโน้ตแปะโต๊ะนี้…'}

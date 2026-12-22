@@ -24,12 +24,16 @@
   font-size: 13px;
   white-space: nowrap;
 }
+.guard-bar button:focus-visible {
+  outline-color: var(--on-dark);
+  outline-offset: -2px;
+}
 .guard-device,
 .guard-stop,
 .guard-options {
   justify-content: center;
   min-height: 36px;
-  border-radius: 10px;
+  border-radius: var(--r-sm);
   padding: 0 10px;
   font-size: 13px;
   font-weight: 600;

@@ -24,17 +24,16 @@
   padding: 14px;
 }
 .social-pane input,
-.social-pane select,
 .social-option {
   color: var(--ink);
-  background: var(--card-2);
-  border: 1px solid var(--line);
+  background: var(--card);
+  border: 1px solid color-mix(in srgb, var(--ink-2) 70%, var(--line));
   border-radius: var(--r-sm);
   min-width: 0;
   padding: 9px 11px;
   font: inherit;
   font-weight: 500;
-  min-height: 40px;
+  min-height: 44px;
   max-width: 100%;
 }
 .social-pane progress {
@@ -53,6 +52,9 @@
 .social-line input,
 .social-option {
   flex: 1 1 auto;
+}
+.social-option:hover {
+  border-color: var(--accent);
 }
 .social-option[aria-pressed="true"] {
   background: var(--accent-soft);
