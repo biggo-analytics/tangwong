@@ -1,5 +1,15 @@
 [
   {
+    "id": "pip-mic-white",
+    "day": null,
+    "kind": "fixed",
+    "th": ["ปุ่มไมค์ในหน้าต่างลอยอ่านง่ายขึ้น", "เมื่อเปิดไมค์ ไอคอน คำว่า “ปิดไมค์” และเวลาบนปุ่มสีเขียวในหน้าต่างลอยเป็นสีขาว"],
+    "en": [
+      "The mic button in the pop-out window is easier to read",
+      "While the mic is on, the icon, the word “ปิดไมค์” and the time on the green button in the pop-out window are white."
+    ]
+  },
+  {
     "id": "stumps-how-to-play",
     "day": null,
     "kind": "improved",

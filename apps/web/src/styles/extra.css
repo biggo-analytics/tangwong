@@ -6895,7 +6895,7 @@ body.pen-page .dock {
 }
 .pipb-mic.on {
   background: var(--leaf);
-  color: #0a2e1c;
+  color: white;
 }
 .pipb-mic.off {
   background: var(--card);
