@@ -1,5 +1,18 @@
 [
   {
+    "id": "media-privacy-reminders",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "เตือนเมื่อเปิดไมค์ กล้อง หรือแชร์จอค้างไว้",
+      "ดูเวลาเปิดใช้งานที่แถบด้านบน กดปิดทีละอย่างหรือปิดทั้งหมดได้ เลือก “อื่น ๆ” แล้วกด “ป้องกันลืมปิด” เพื่อตั้งระดับการเตือน หากต้องการรับแจ้งเตือนขณะใช้แอปอื่น ให้เปิดตัวเลือกแจ้งเตือนบนเครื่องและอนุญาตในเบราว์เซอร์"
+    ],
+    "en": [
+      "Get reminders when your mic, camera or screen share stays on",
+      "Check the timers in the top bar and stop one device or all three. Open More and choose media protection to set your reminder level. To get alerts while using another app, turn on device notifications and allow them in your browser."
+    ]
+  },
+  {
     "id": "house-co-owners",
     "day": null,
     "kind": "new",
