@@ -119,6 +119,7 @@ export function DecorPanel({
               {touchScreen() ? 'แตะเพื่อวาง · กด "เลิกวาง" เพื่อหยุด' : 'คลิกเพื่อวาง · คลิกขวาเพื่อหมุน · Esc เลิกวาง'}
               {!touchScreen() && ' · R หมุน · F กลับด้าน'}
             </span>
+            <LayerButtons current={world.placeLayer.value} onPick={(l) => (world.placeLayer.value = l)} />
             <button type="button" class="btn xs" onClick={() => startPlacing(null)}>
               เลิกวาง
             </button>
@@ -241,8 +242,44 @@ export function DecorToolbar({ house, world }: { house: HouseSession; world: Wor
           กลับด้าน
         </button>
       )}
+      <LayerButtons
+        current={placed.layer ?? null}
+        onPick={(l) => house.send({ t: 'decor.set', id: placed.id, layer: l ?? 'auto' })}
+      />
       <DupDelButtons house={house} world={world} id={placed.id} onGone={() => (world.selected.value = null)} />
     </div>
+  );
+}
+
+/** "ไว้หน้า" / "ไว้หลัง": draw the piece in front of or behind what stands near it; pressing the lit one goes back to the base-line order. */
+function LayerButtons({
+  current,
+  onPick,
+}: {
+  current: 'front' | 'back' | null;
+  onPick: (layer: 'front' | 'back' | null) => void;
+}) {
+  return (
+    <>
+      <button
+        type="button"
+        class="btn xs"
+        aria-pressed={current === 'front'}
+        title="วาดทับของที่อยู่ใกล้ ๆ"
+        onClick={() => onPick(current === 'front' ? null : 'front')}
+      >
+        ไว้หน้า
+      </button>
+      <button
+        type="button"
+        class="btn xs"
+        aria-pressed={current === 'back'}
+        title="วาดอยู่ใต้ของที่อยู่ใกล้ ๆ"
+        onClick={() => onPick(current === 'back' ? null : 'back')}
+      >
+        ไว้หลัง
+      </button>
+    </>
   );
 }
 

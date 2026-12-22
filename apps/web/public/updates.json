@@ -1,5 +1,18 @@
 [
   {
+    "id": "decor-on-tables-layers",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "วางของเล็กบนโต๊ะได้ และเลือกไว้หน้า/ไว้หลังได้",
+      "ของตั้งโต๊ะ เช่น แจกันหรือโคมไฟ วางบนโต๊ะได้แล้ว และมีปุ่ม “ไว้หน้า” “ไว้หลัง” ตอนวางหรือเลือกของ เพื่อเลือกว่าของชิ้นไหนทับชิ้นไหน"
+    ],
+    "en": [
+      "Put small things on tables, and set front or back",
+      "Table-top pieces such as vases and lamps can stand on a table, and new “ไว้หน้า” and “ไว้หลัง” buttons set which piece is drawn over which when you place or select it."
+    ]
+  },
+  {
     "id": "fix-walk-under-tables",
     "day": null,
     "kind": "fixed",

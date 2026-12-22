@@ -78,12 +78,12 @@ import {
   decorSolids,
   decorUse,
   drawDecor,
+  drawOrder,
   growsUntil,
   loadDecor,
   type SetLive,
   STRETCH_MAX,
   STRETCH_MIN,
-  TOP_BIAS,
 } from '../art/decor';
 import { gameHit, gameNear, gameSeats, type PieceSeat } from '../art/game-set';
 import { BOX, carryMode, POSE_DEFS } from '../art/poses';
@@ -111,6 +111,7 @@ import { drawPosed } from './pose-draw';
 import { type PoseNow, PoseTracker } from './pose-track';
 import { planRoomArt, prefabArt } from './prefab-art';
 import { seatDepth, seatPose, showsLegs } from './seat';
+import { footBlocked } from './table-top';
 import { fitTag } from './tag-fit';
 
 export const EMOJI: Record<Emote, string> = {
@@ -379,6 +380,8 @@ export interface PlacedDecor {
   desk?: number;
   /** A board-game set: its table's id. */
   table?: string;
+  /** Drawn in front of or behind the pieces near it (left out = by its base line). */
+  layer?: 'front' | 'back';
   /** Who placed it (LEGACY_BY: the first house's own furniture, which every house starts with). */
   by?: string;
 }
@@ -833,6 +836,8 @@ export class World {
   private panCy = 0;
   /** The selected placed piece, and where the floating toolbar goes (client px: top centre of the piece). */
   readonly selected = signal<number | null>(null);
+  /** The layer a piece is placed on from the catalog: in front of or behind its neighbours (null = by its base line). */
+  readonly placeLayer = signal<'front' | 'back' | null>(null);
   readonly selBox = signal<{ x: number; y: number } | null>(null);
   /** Box selection (Shift + drag, or a long press then drag): the pieces taken, how many were left out, and the bar's spot. */
   readonly multi = signal<number[]>([]);
@@ -2466,7 +2471,7 @@ export class World {
       // (a set with a table shows that table's board, which changes: its entry is made on each frame)
       if (d.kind !== 'floor' && !(d.boardSet && p.table)) {
         // things put on a desk top draw over everything that lies on it (a PC set included), but under the chair
-        const o = d.top ? p.y + TOP_BIAS + (p.desk !== undefined ? 12 : 0) : p.y;
+        const o = drawOrder(d, p);
         q.item = { y: p.y, o, dec: { d, x: p.x, turn: p.turn, flip: p.flip, w: p.w, h: p.h } };
       }
       // the spy set's rear sofa stands over the people who sit behind it (they are drawn just after the rest of the set)
@@ -4122,6 +4127,7 @@ export class World {
     if (gh) this.cv.dataset.placeTry = `${gh.x},${gh.y}:${this.validAt(gh.d, gh.turn, gh.x, gh.y) ? 'ok' : 'no'}`;
     if (gh && this.validAt(gh.d, gh.turn, gh.x, gh.y)) {
       const { turn, flip } = gh;
+      const layer = this.placeLayer.value;
       this.c.house.send({
         t: 'decor.add',
         item: gh.d.id,
@@ -4129,6 +4135,7 @@ export class World {
         y: gh.y,
         ...(turn ? { turn } : {}),
         ...(flip ? { flip } : {}),
+        ...(layer ? { layer } : {}),
       });
     }
   }
@@ -4241,6 +4248,7 @@ export class World {
         y,
         ...(p.turn ? { turn: p.turn } : {}),
         ...(p.flip ? { flip: true } : {}),
+        ...(p.layer ? { layer: p.layer } : {}),
         ...(p.w !== undefined ? { w: p.w } : {}),
         ...(p.h !== undefined ? { h: p.h } : {}),
         ...(desk !== undefined ? { desk } : {}),
@@ -4357,7 +4365,25 @@ export class World {
     return (
       !A.SOLIDS.some((s) => overlap(foot, s)) &&
       !this.geo.solids.some((s) => overlap(foot, s)) &&
-      !this.decorFeet(skip).some((f) => overlap(foot, f))
+      !this.decorBlocks(skip, foot, d)
+    );
+  }
+
+  /** Does the foot of a piece at this spot run into another piece's feet? (A small table-top piece may stand on a table.) */
+  private decorBlocks(skip: number | undefined, foot: A.Rect, d: DecorItem): boolean {
+    return footBlocked(
+      foot,
+      !!d.top,
+      this.index().pieces.map((q) => ({
+        id: q.p.id,
+        item: q.p.item,
+        x: q.p.x,
+        y: q.p.y,
+        w: q.w,
+        h: q.h,
+        solids: q.solids,
+      })),
+      skip,
     );
   }
 
@@ -5370,7 +5396,7 @@ export class World {
         else if (d.kind !== 'floor')
           list.push({
             y: p.y,
-            o: d.top ? p.y + TOP_BIAS + (p.desk !== undefined ? 12 : 0) : p.y,
+            o: drawOrder(d, p),
             dec: { d, x: p.x, turn: p.turn, flip: p.flip, w: p.w, h: p.h, live: this.liveOf(p, d) },
           });
         if (q.front) list.push(q.front);

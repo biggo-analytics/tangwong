@@ -264,6 +264,7 @@ const DecorItemId = v.pipe(v.string(), v.minLength(1), v.maxLength(40), v.regex(
 /** Negative too: land can grow to the left of and above the first house (see layout.ts). */
 const decorPos = intIn(-1100, 4100);
 /** Which way a piece faces (index into its views) and whether it is mirrored; both default to 0/false. */
+const DecorLayer = v.picklist(['front', 'back']);
 const decorTurn = v.optional(intIn(0, 7));
 /** A tile coordinate of the room builder (signed). */
 const tilePos = intIn(-300, 300);
@@ -519,6 +520,8 @@ export const SpaceClientSchema = v.variant('t', [
     h: decorH,
     /** A small piece for the top of the desk whose office chair is placed furniture `desk`: only that desk's owner may. */
     desk: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
+    /** Which side of its neighbours it is drawn on: in front of them or behind them (left out = by its base line). */
+    layer: v.optional(DecorLayer),
   }),
   v.object({
     v: V,
@@ -540,6 +543,8 @@ export const SpaceClientSchema = v.variant('t', [
     turn: decorTurn,
     flip: v.optional(v.boolean()),
     on: v.optional(v.boolean()),
+    /** Draw in front of or behind its neighbours; `auto` goes back to the base-line order (decorators only). */
+    layer: v.optional(v.picklist(['front', 'back', 'auto'])),
     /** Resize a stretchable table (decorators only). */
     w: decorW,
     h: decorH,
@@ -1176,6 +1181,8 @@ export interface Decor {
   desk?: number;
   /** A board-game set: the id of the table (xo-1, chs-2 …) that belongs to this piece (left out = ordinary furniture). */
   table?: string;
+  /** Drawn in front of or behind the pieces around it (left out = by its base line, as always). */
+  layer?: 'front' | 'back';
   by: string;
   at: number;
 }

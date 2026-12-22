@@ -113,6 +113,16 @@ export interface DecorItem {
 }
 /** Things that stand on a table are sorted this many px lower than their own base so they draw over it. */
 export const TOP_BIAS = 16;
+/** How far a piece set "in front" or "behind" moves in the draw order (px of base line): over or under what stands near it. */
+export const LAYER_BIAS = 40;
+/** The draw order key of a piece: its base line, moved by what stands on a desk top and by its layer. */
+export function drawOrder(
+  d: Pick<DecorItem, 'top'>,
+  p: { y: number; desk?: number; layer?: 'front' | 'back' },
+): number {
+  const o = d.top ? p.y + TOP_BIAS + (p.desk !== undefined ? 12 : 0) : p.y;
+  return p.layer === 'front' ? o + LAYER_BIAS : p.layer === 'back' ? o - LAYER_BIAS : o;
+}
 export type GrowKind = 'round' | 'pine';
 /** One picture in the atlas (art pixels). */
 export interface DecorPic {
