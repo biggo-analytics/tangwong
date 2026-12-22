@@ -98,9 +98,13 @@ Switching views keeps you in the same room and call.
   window in browsers that support Document Picture-in-Picture.
 - **Media reminders.** The top bar shows how long the mic, camera and screen share have been active. Stop one
   or all three there. Choose a protection level under **อื่น ๆ → ป้องกันลืมปิด** or the shield in simple view.
-  The default warns after five minutes of inactivity or one minute alone, then allows 60 seconds to respond.
-  During meetings, calls and screen sharing with other people, inactivity only triggers a reminder.
-  Leaving a meeting stops screen sharing by default. System notifications require permission and are off initially.
+  **General** is the default. After 15 minutes of inactivity, it reminds you and leaves your devices on.
+  To enable automatic shutoff, choose **Recommended** (5 minutes idle, 60 seconds to respond) or **High privacy**
+  (2 minutes idle, 30 seconds to respond). Both also start the countdown after one minute alone. In a meeting,
+  call or screen share with others, inactivity only triggers a reminder.
+  In map and 3D views, General asks whether to keep sharing your screen when you use the leave meeting button.
+  Both optional levels stop screen sharing on exit. Leaving without confirmation stops all devices at every level.
+  System notifications are off initially and require browser permission.
 - **Chat in the style of Slack.** House-wide chat, chat with people nearby, chat rooms (channels, optionally private),
   private messages, threads, reactions, pins, saved messages, unread markers, search, Markdown, and a list of the files
   and links shared in each conversation.

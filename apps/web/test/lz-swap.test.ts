@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as A from '../src/art/art.js';
+import { ctxOf, usePixelCanvas } from './pixel-canvas';
 
 // A person who changes their layered look keeps the picture they had until the new parts are loaded. Dropping it at once
 // showed the plain chibi (the old style of character) for as long as the new parts took to arrive.
@@ -55,6 +56,30 @@ describe('changing a layered look', () => {
     await untilTrue(() => A.lzKey('sw2') === '/chars/body/3.png');
     expect(A.lzKey('sw2')).toBe('/chars/body/3.png');
     A.setPersonLz('sw2', null);
+  });
+
+  it('frames hair, eyes and shoulders in a layered portrait and restores the chibi crop', async () => {
+    const canvas = usePixelCanvas();
+    try {
+      const chibi = A.portrait('me');
+      A.setPersonLz('me', ['/chars/body/1.png']);
+      await untilTrue(() => A.lzReady('me'));
+      // Mark the rows of the front-facing layered sheet without depending on private assets.
+      const frame = ctxOf(A.sprite('me', 'down', 0, false));
+      frame.fillStyle = '#123456';
+      frame.fillRect(9, 10, 1, 1);
+      frame.fillRect(6, 20, 1, 2);
+      frame.fillRect(9, 25, 1, 1);
+      const face = ctxOf(A.portrait('me'));
+      expect(face.pixel(9, 0)).toBe('#123456');
+      expect(face.pixel(6, 10)).toBe('#123456');
+      expect(face.pixel(9, 15)).toBe('#123456');
+      A.setPersonLz('me', null);
+      expect(A.portrait('me').height).toBe(chibi.height);
+    } finally {
+      A.setPersonLz('me', null);
+      canvas.mockRestore();
+    }
   });
 
   it('goes back to the chibi at once when the person drops the layered look', async () => {

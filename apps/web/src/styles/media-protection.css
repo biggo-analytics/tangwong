@@ -117,7 +117,7 @@
 }
 .guard-settings,
 .guard-exit {
-  padding: 16px 20px 22px;
+  padding: 2px var(--inset) 20px;
   display: grid;
   gap: 12px;
   font-size: 15px;
@@ -151,6 +151,7 @@
 }
 .guard-settings label.selected {
   border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
   background: var(--accent-soft);
 }
 .guard-settings small,

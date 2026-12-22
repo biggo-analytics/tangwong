@@ -135,6 +135,8 @@ test('two friends meet in a house: invite, presence, chat, board, schedule, voic
   // moderation: the owner removes B, who is disconnected right away
   await a.getByRole('button', { name: 'สมาชิก', exact: true }).click();
   const row = a.locator('.members li', { hasText: 'แพรว' });
+  await row.getByRole('button', { name: 'จัดการสมาชิก แพรว' }).click();
+  await expect(row.getByText(/รวมถึงเวลาที่อนุมัติแล้ว/)).toBeVisible();
   await row.getByRole('button', { name: 'เชิญออก' }).click();
   await row.getByRole('button', { name: 'ยืนยัน' }).click();
   await expect(b.getByText('คุณถูกเชิญออกจากบ้านนี้แล้ว')).toBeVisible();

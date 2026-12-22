@@ -238,9 +238,7 @@ export function RolesTab(props: {
         )}
       </div>
       <div class="rl-foot">
-        {!cur ? (
-          <span />
-        ) : isNew ? (
+        {!cur ? null : isNew ? (
           <button
             type="button"
             class="btn sm"

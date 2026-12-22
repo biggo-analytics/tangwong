@@ -102,6 +102,7 @@ test('react, pin, save, forward, mark unread and delete with two people', async 
   await a.getByRole('button', { name: 'ส่งต่อข้อความ' }).click();
   const dlg = a.getByRole('dialog', { name: 'ส่งต่อข้อความ' });
   await expect(dlg).toBeVisible();
+  await expect(dlg.getByRole('textbox', { name: 'ค้นหาห้องหรือชื่อ' })).toBeFocused();
   await dlg.getByRole('button', { name: /ทีมส่งต่อ/ }).click();
   await chatB.getByRole('button', { name: /ทีมส่งต่อ/ }).click();
   const fwd = msg(b, 'ส่งต่อจาก ต้น');

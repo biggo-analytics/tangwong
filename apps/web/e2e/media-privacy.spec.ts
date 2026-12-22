@@ -9,17 +9,17 @@ async function settings(page: Page) {
   return page.getByRole('dialog', { name: 'ป้องกันลืมปิดไมค์และกล้อง' });
 }
 
-test('the recommended level is the default and changes persist on this device only', async ({ browser }) => {
+test('general is the default and changes persist on this device only', async ({ browser }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านความเป็นส่วนตัว');
   const options = await settings(a);
-  await expect(options.getByRole('radio', { name: 'แนะนำ' })).toBeChecked();
+  await expect(options.getByRole('radio', { name: 'ทั่วไป' })).toBeChecked();
   await options.getByRole('radio', { name: 'ความเป็นส่วนตัวสูง' }).click();
   await options.getByRole('button', { name: 'ปิด', exact: true }).click();
   await a.reload();
   await expect(a.getByText('เชื่อมต่อแล้ว')).toBeVisible();
   await expect((await settings(a)).getByRole('radio', { name: 'ความเป็นส่วนตัวสูง' })).toBeChecked();
-  await expect((await settings(b)).getByRole('radio', { name: 'แนะนำ' })).toBeChecked();
+  await expect((await settings(b)).getByRole('radio', { name: 'ทั่วไป' })).toBeChecked();
   expect(errors).toEqual([]);
 });
 
@@ -107,9 +107,33 @@ test('the meeting waits for a choice before moving a manually enabled mic and ca
   expect(errors).toEqual([]);
 });
 
-test('alone warning can be snoozed, then unanswered countdown ends the actual microphone', async ({ browser }) => {
+test('the default leaves an idle microphone live until the user stops it', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a } = await twoInHouse(browser, errors, 'บ้านเตือนอย่างเดียว');
+  await a.evaluate(watchCaptures);
+  await a.getByRole('button', { name: 'ไมค์', exact: true }).click();
+  await expect.poll(() => live(a)).toEqual(['audio']);
+  const start = await a.evaluate(() => Date.now());
+  const notice = a.getByRole('complementary', { name: 'เตือนอุปกรณ์ที่เปิดอยู่' });
+  await a.clock.setFixedTime(new Date(start + 901_000));
+  await expect(notice).toContainText('15 นาที');
+  await expect(notice).not.toContainText('หากไม่ตอบ');
+  await a.clock.setFixedTime(new Date(start + 1_200_000));
+  await expect(notice.locator('time')).toHaveText(/20:0[0-9]/);
+  await expect.poll(() => live(a)).toEqual(['audio']);
+  await notice.getByRole('button', { name: 'ปิดทั้งหมด' }).click();
+  await expect.poll(() => live(a)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('in recommended mode an alone warning can be snoozed, then unanswered countdown ends the actual microphone', async ({
+  browser,
+}) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านเตือนลืมปิด');
+  const options = await settings(a);
+  await options.getByRole('radio', { name: 'แนะนำ' }).check();
+  await options.getByRole('button', { name: 'ปิด', exact: true }).click();
   await a.evaluate(watchCaptures);
   const bar = a.getByRole('region', { name: 'อุปกรณ์ที่เปิดอยู่' });
   await a.getByRole('button', { name: 'ไมค์', exact: true }).click();
@@ -146,6 +170,7 @@ test('dismissing the system permission prompt leaves reminders off and a lunch b
     });
   });
   const dialog = await settings(a);
+  await dialog.getByRole('radio', { name: 'แนะนำ' }).check();
   const toggle = dialog.getByRole('checkbox', { name: 'แจ้งเตือนบนเครื่องเมื่อไปใช้แอปอื่น' });
   await toggle.click();
   await expect(toggle).not.toBeChecked();

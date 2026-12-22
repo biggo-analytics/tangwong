@@ -5859,7 +5859,9 @@ export class World {
         } else {
           g.fillStyle = A.PEOPLE[p.pid]?.bg ?? '#3B5BB5';
           g.fillRect(x, head, ts, ts);
-          g.drawImage(A.porSrc(p.pid), 1.5, 0, 15, 15, x, head + ts * 0.1, ts, ts);
+          const face = A.porSrc(p.pid);
+          const side = Math.min(face.width, face.height);
+          g.drawImage(face, (face.width - side) / 2, 0, side, side, x, head, ts, ts);
         }
         g.font = `600 ${Math.round(9.5 * d)}px Anuphan, "Noto Sans Thai", sans-serif`;
         const gx = p.grp ? 12 * d : 0;

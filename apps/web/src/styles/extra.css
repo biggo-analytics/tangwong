@@ -955,7 +955,7 @@ video.mirror {
   background: var(--card-2);
 }
 .invite {
-  padding: 4px 20px 20px;
+  padding: 4px var(--inset) 20px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -3499,6 +3499,7 @@ fieldset.ringset legend {
 
 /* Games popup ("ตั้งวง"): every game as a card of the same size; the picture says who plays there now. */
 .gm-grid {
+  padding: 4px var(--inset) 20px;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
   gap: 14px;
@@ -5899,40 +5900,14 @@ fieldset.prefab-list {
   overflow: hidden;
   font-size: 13.5px;
 }
-.fwd-scrim {
-  position: fixed;
-  inset: var(--app-top) 0 auto;
-  height: var(--app-height);
-  z-index: 70;
-  display: grid;
-  place-items: center;
-  background: var(--scrim);
-  padding: max(12px, var(--safe-top)) max(12px, var(--safe-right)) max(12px, var(--safe-bottom))
-    max(12px, var(--safe-left));
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-}
 .fwd {
-  width: min(420px, 100%);
-  max-height: min(560px, 100%);
-  overflow-y: auto;
+  max-height: min(490px, 60vh);
+  overflow: auto;
   overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 14px;
-  background: var(--card);
-  color: var(--ink);
-  border-radius: var(--r-lg);
-  box-shadow: var(--shadow);
-}
-.fwd header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.fwd h3 {
-  margin: 0;
-  font: 500 16px var(--f-display);
+  padding: 6px var(--inset) 18px;
 }
 .fwd blockquote {
   margin: 0;
@@ -5947,8 +5922,8 @@ fieldset.prefab-list {
 }
 .fwd .hint {
   margin: 0;
-  font-size: 12px;
-  color: var(--chili);
+  font-size: 13px;
+  color: var(--danger-ink);
 }
 .fwd > input {
   padding: 9px 12px;
@@ -7192,7 +7167,76 @@ body.pen-page .dock {
   justify-content: center;
 }
 
-/* ---------- roles: chips, the members modal tabs, the role editor ---------- */
+/* Anchored panels keep their original dimensions for placement near the triggering control. */
+.app :is(.map-card.px, .cfloat, .mu-mini, .mu-panel, .vpop, .bellpop, .pop.px, .guard-notice) {
+  --frame: #282641;
+  box-shadow:
+    0 0 0 2px var(--frame),
+    0 5px var(--frame),
+    var(--shadow);
+}
+:root[data-mode="night"] .app :is(.map-card.px, .cfloat, .mu-mini, .mu-panel, .vpop, .bellpop, .pop.px, .guard-notice) {
+  --frame: #111224;
+}
+:is(.ppop, .bellpop) header,
+.vpop.at-side h4 {
+  background: var(--accent-soft);
+  border-radius: 11px;
+  padding: 8px;
+}
+
+/* ---------- dialog controls & sheets ---------- */
+.modal .fine {
+  color: var(--ink-2);
+}
+.modal .btn:not(.sm) {
+  min-height: 42px;
+}
+.modal .btn.primary {
+  border-color: var(--edge);
+  box-shadow:
+    0 2px var(--edge),
+    inset 0 -3px #0002;
+}
+.modal .btn.stop,
+.modal form.danger h3 {
+  color: var(--danger-ink);
+}
+.modal .btn.armed {
+  background: #ac293c !important;
+}
+.modal :is(.field, .sched-form, .transfer) :is(input, select, textarea),
+.modal form.danger input,
+.modal .fwd > input {
+  background: var(--card);
+  min-width: 0;
+  border: 1px solid color-mix(in srgb, var(--ink-2) 60%, var(--line));
+}
+.modal :is(input, textarea, select):focus-visible:not([type="search"]) {
+  outline: 2px solid var(--accent);
+}
+.modal :is(.tabs, .rl-seg, .journal-choice) {
+  padding: 4px;
+  background: color-mix(in srgb, var(--accent-soft) 52%, var(--line));
+  border-radius: 13px;
+}
+.modal :is(.tabs, .rl-seg, .journal-choice) button {
+  min-height: 36px;
+  color: var(--ink);
+  border-radius: 9px;
+}
+.modal :is(.tabs, .rl-seg, .journal-choice) button:hover {
+  background: var(--card);
+}
+.modal :is(.tabs, .rl-seg) button[aria-selected="true"],
+.modal .journal-choice button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: inset 0 -3px #0002;
+}
+.modal .tabs button[aria-selected="true"] span {
+  color: inherit;
+}
 .modal-wrap.sheet .modal {
   display: flex;
   flex-direction: column;
@@ -7206,25 +7250,42 @@ body.pen-page .dock {
     justify-content: flex-end;
     padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
   }
+  .modal :is(input, select, textarea) {
+    font-size: 16px;
+  }
+  .modal :is(.tabs, .rl-seg, .journal-choice, .invite) button {
+    min-height: 44px;
+  }
   .modal.sheet {
     width: 100%;
     max-height: 92%;
-    border-radius: 24px 24px 0 0;
+    border-radius: 20px 20px 0 0;
+    border-bottom: 0;
   }
 }
+/* ---------- members and roles ---------- */
 .tabs.rl-tabs {
   display: flex;
   gap: 3px;
-  margin: 8px 20px 0;
-  padding: 3px;
-  border-radius: 10px;
-  background: var(--card-2);
+  margin: 0 var(--inset);
 }
 .tabs.rl-tabs button {
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding-inline: 2px;
   flex: 1;
+}
+.tabs.rl-tabs .ico {
+  margin: 0;
+  color: inherit;
 }
 .rchip {
   --rc: var(--ink-3);
+  max-width: 100%;
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -7263,24 +7324,17 @@ body.pen-page .dock {
 .rchip .rx {
   border: 0;
   background: none;
-  color: var(--ink-3);
-  font-size: 14px;
+  color: var(--ink-2);
+  font-size: 17px;
   line-height: 1;
-  padding: 0 0 0 2px;
+  min-width: 26px;
+  min-height: 26px;
+  margin: -3px -7px -3px -3px;
   cursor: pointer;
 }
 .rchip .rx:hover {
   color: var(--chili);
 }
-.mrow {
-  position: relative;
-  flex-wrap: wrap;
-}
-.mrow .pinfo {
-  flex: 1;
-  min-width: 140px;
-}
-.mroles,
 .rl-chips,
 .rpick {
   display: flex;
@@ -7288,11 +7342,10 @@ body.pen-page .dock {
   gap: 5px;
   margin-top: 5px;
 }
-.rpick {
-  padding: 6px;
-  border-radius: 10px;
-  background: var(--card);
-  box-shadow: var(--shadow-sm);
+.rl-chips {
+  max-height: 106px;
+  overflow: auto;
+  padding: 3px;
 }
 .rolesui {
   --t-g: var(--leaf);
@@ -7312,7 +7365,7 @@ body.pen-page .dock {
   --t-rbg: #3a1f22;
 }
 .rl-top {
-  padding: 12px 20px 8px;
+  padding: 12px var(--inset);
   border-bottom: 1px solid var(--line);
 }
 .rl-seg {
@@ -7335,12 +7388,17 @@ body.pen-page .dock {
   box-shadow: var(--shadow-sm);
 }
 .rl-body {
+  min-height: 110px;
   overflow: auto;
-  padding: 12px 20px;
+  padding: 12px var(--inset);
   max-height: min(56vh, 520px);
+}
+.rl-foot:empty {
+  display: none;
 }
 .rl-foot {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
@@ -7535,6 +7593,8 @@ body.pen-page .dock {
   box-shadow: var(--shadow-sm);
 }
 .rl-lock {
+  display: flex;
+  gap: 8px;
   padding: 12px;
   border-radius: 11px;
   background: var(--card);
@@ -7609,7 +7669,8 @@ body.pen-page .dock {
   font-size: 12px;
 }
 .rl-settings {
-  padding: 12px 20px 20px;
+  overflow-wrap: anywhere;
+  padding: 12px var(--inset) 20px;
   display: flex;
   flex-direction: column;
   gap: 12px;

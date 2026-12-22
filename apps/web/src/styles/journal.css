@@ -138,20 +138,10 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 4px;
-  padding: 4px;
-  border-radius: 12px;
-  background: var(--line);
 }
 .journal-choice button {
   padding: 8px 0;
-  color: var(--ink-2);
-  border-radius: 9px;
   font-weight: 600;
-}
-.journal-choice [aria-pressed="true"] {
-  background: var(--card);
-  color: var(--accent);
-  box-shadow: var(--shadow-sm);
 }
 .journal-shared {
   color: var(--ink-2);
@@ -161,8 +151,7 @@
   font-size: 13px;
   padding-block: 8px;
 }
-.journal-worn,
-.pinfo .journal-worn {
+.journal-worn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -276,14 +265,26 @@
 }
 .journal-members {
   flex-wrap: wrap;
-  margin-inline: 20px;
+  flex: none;
+  padding: 12px var(--inset);
+  margin-top: 0;
+  border-top: 1px solid var(--line);
+  background: var(--card);
   gap: 6px;
 }
 .journal-members .btn,
 .journal-thank.btn {
   background: var(--accent-soft);
-  color: var(--accent);
-  box-shadow: none;
+  color: color-mix(in srgb, var(--accent) 78%, var(--ink));
+  border-color: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.journal-members .btn:hover,
+.journal-thank.btn:hover {
+  border-color: var(--accent);
+}
+.journal-members .pxi {
+  fill: var(--turmeric);
+  stroke: var(--ink);
 }
 @media (max-width: 660px) {
   .journal {
