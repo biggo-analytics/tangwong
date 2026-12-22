@@ -59,8 +59,8 @@ export function Md(props: {
           );
         case 'mention':
           return (
-            <span key={key} class={`mention${n.uid === props.self ? ' me' : ''}`}>
-              @{props.names(n.uid)}
+            <span key={key} class={`mention${n.uid === props.self || n.uid === 'all' ? ' me' : ''}`}>
+              @{n.uid === 'all' ? 'ทุกคน' : props.names(n.uid)}
             </span>
           );
         case 'a':
@@ -210,6 +210,7 @@ export function ThreadPanel(props: {
         label="ตอบในเธรด"
         placeholder="ตอบในเธรด…"
         people={props.people}
+        all={props.attach}
         attach={props.attach}
         where={props.where}
         autoFocus

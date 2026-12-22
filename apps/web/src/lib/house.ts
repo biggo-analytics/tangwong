@@ -700,7 +700,7 @@ export class HouseSession {
   private roomHeard(room: number, msg: { uid: string; text: string }) {
     if (msg.uid === this.uid) return;
     if (this.chatOpen && this.viewing === `room:${room}` && this.tabFocused()) return;
-    this.onRoomChat?.({ ch: room, mention: msg.text.includes(`<@${this.uid}>`) });
+    this.onRoomChat?.({ ch: room, mention: msg.text.includes(`<@${this.uid}>`) || msg.text.includes('<@all>') });
   }
 
   /** A chat message from someone else arrived: it is unread unless that room is on screen. */
@@ -880,7 +880,9 @@ export class HouseSession {
     const who = name || 'มีคน';
     const text =
       it.type === 'mention'
-        ? `${who} กล่าวถึงคุณ`
+        ? it.msg.text.includes('<@all>') && !it.msg.text.includes(`<@${this.uid}>`)
+          ? `${who} กล่าวถึงทุกคน`
+          : `${who} กล่าวถึงคุณ`
         : it.type === 'reply'
           ? `${who} ตอบในเธรดที่คุณติดตาม`
           : `${who} ${it.emoji ?? ''} ข้อความของคุณ`;
@@ -889,7 +891,7 @@ export class HouseSession {
     const named = it.msg.text.replace(
       /<@([A-Za-z0-9_]{1,64})>/g,
       (_m, uid: string) =>
-        `@${uid === this.uid ? 'คุณ' : ([...this.ents.values()].find((e) => e.uid === uid)?.name ?? 'สมาชิก')}`,
+        `@${uid === 'all' ? 'ทุกคน' : uid === this.uid ? 'คุณ' : ([...this.ents.values()].find((e) => e.uid === uid)?.name ?? 'สมาชิก')}`,
     );
     if (it.type !== 'rx' && !(this.chatOpen && this.viewing === key))
       toast(`${text}: ${plain(named).slice(0, 60)}`, 3500);

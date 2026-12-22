@@ -126,7 +126,7 @@ export function setMentionNames(fn: (uid: string) => string) {
 /** The text of a message without the markup: one line, for lists, previews and notifications. */
 export function plain(src: string): string {
   return src
-    .replace(/<@([A-Za-z0-9_]{1,64})>/g, (_m, uid: string) => `@${names(uid)}`)
+    .replace(/<@([A-Za-z0-9_]{1,64})>/g, (_m, uid: string) => `@${uid === 'all' ? 'ทุกคน' : names(uid)}`)
     .replace(/```[^\n]*\n?/g, '')
     .replace(/\[([^\]\n]+)\]\(https?:\/\/[^\s)]+\)/g, '$1')
     .replace(/^\s*>\s?/gm, '')

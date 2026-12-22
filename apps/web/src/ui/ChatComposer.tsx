@@ -58,6 +58,9 @@ const TOOLS: { k: Fmt; icon: string; label: string; key: string }[] = [
   { k: 'pre', icon: 'codeblock', label: 'บล็อกโค้ด', key: '' },
 ];
 
+/** The first choice after @: everyone in the room (the token is `<@all>`). */
+const EVERYONE = { uid: 'all', name: 'ทุกคน' } as Member;
+
 /** The message box: Markdown toolbar and shortcuts, several lines, @mentions and files that wait until Send. */
 export function Composer(props: {
   house: HouseSession;
@@ -65,6 +68,8 @@ export function Composer(props: {
   label: string;
   placeholder: string;
   people: Member[];
+  /** "@ทุกคน" is offered first (rooms, not private chats). */
+  all?: boolean;
   /** Files can be attached. */
   attach: boolean;
   /** Where attached files are announced: a room, or a private chat (`dm`: the other person), and/or a thread. */
@@ -207,7 +212,9 @@ export function Composer(props: {
   const candidates = () => {
     if (!mention) return [];
     const q = mention.q.toLowerCase();
-    return props.people.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 6);
+    const list = props.people.filter((p) => p.name.toLowerCase().includes(q));
+    const everyone = props.all && ('ทุกคน'.includes(q) || 'all'.startsWith(q) || 'everyone'.startsWith(q));
+    return (everyone ? [EVERYONE, ...list.slice(0, 5)] : list.slice(0, 6)) as Member[];
   };
   const pick = (p: Member) => {
     const el = ta.current;
@@ -222,7 +229,8 @@ export function Composer(props: {
     if (!el) return;
     const before = el.value.slice(0, el.selectionStart);
     const m = /(?:^|\s)@([^\s@]{0,24})$/.exec(before);
-    if (m && props.people.length) setMention({ from: before.length - m[1]!.length - 1, q: m[1]!, idx: 0 });
+    if (m && (props.people.length || props.all))
+      setMention({ from: before.length - m[1]!.length - 1, q: m[1]!, idx: 0 });
     else setMention(null);
   };
 
@@ -287,7 +295,7 @@ export function Composer(props: {
               >
                 <span class="mav">{p.name.slice(0, 1)}</span>
                 {p.name}
-                {props.house.isStaff(p.uid) && <small>ผู้ดูแล</small>}
+                {p === EVERYONE ? <small>ทุกคนในห้องนี้</small> : props.house.isStaff(p.uid) && <small>ผู้ดูแล</small>}
               </button>
             ))}
           </div>
