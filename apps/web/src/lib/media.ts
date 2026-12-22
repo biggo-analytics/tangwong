@@ -116,7 +116,12 @@ export class LocalMedia {
     src: MediaStreamAudioSourceNode;
     dest: MediaStreamAudioDestinationNode | null;
   } | null = null;
-  private pttDown = false;
+  private readonly pttDown = signal(false);
+  /** Keep the user's on/off choice while retrying, but do not advertise an audible mic. */
+  readonly recovering = signal(false);
+  readonly transmitting = computed(
+    () => this.mic.value && !this.recovering.value && (!this.pushToTalk.value || this.pttDown.value),
+  );
   /** A capture being opened, and whether the mic should be on once it is (clicks can come faster). */
   private opening: Promise<unknown> | null = null;
   private wantMic = false;
@@ -176,18 +181,23 @@ export class LocalMedia {
       // Mute the old device immediately, even while its replacement awaits permission.
       this.gate(false);
       this.setLive('mic', false);
+      this.pttDown.value = false;
+      this.recovering.value = false;
       this.level.value = 0;
       this.onTracks?.();
       return;
     }
     if (this.opening) return this.opening;
     if (!fresh && this.rawTrack?.readyState === 'live') {
-      this.gate(!this.pushToTalk.value || this.pttDown);
+      this.gate(!this.pushToTalk.value || this.pttDown.value);
       this.setLive('mic', true);
       this.onTracks?.();
       return;
     }
-    if (!this.supported) return toast('เบราว์เซอร์นี้ใช้ไมค์ไม่ได้ (ต้องเปิดผ่าน https)');
+    if (!this.supported) {
+      this.wantMic = false;
+      return toast('เบราว์เซอร์นี้ใช้ไมค์ไม่ได้ (ต้องเปิดผ่าน https)');
+    }
     await this.openMic();
   }
 
@@ -232,20 +242,31 @@ export class LocalMedia {
         for (const track of stream.getAudioTracks()) track.stop();
         return false;
       }
+      const track = stream.getAudioTracks()[0];
+      if (!track || track.readyState === 'ended') throw new DOMException('No live mic', 'NotReadableError');
       this.rawTrack?.stop();
-      this.rawTrack = stream.getAudioTracks()[0] ?? null;
+      this.rawTrack = track;
       const on = this.wantMic;
-      this.setLive('mic', on && !!this.rawTrack);
+      this.setLive('mic', on);
       this.startMeter(stream);
-      this.applyFx(on && (!this.pushToTalk.value || this.pttDown));
+      this.applyFx(on && (!this.pushToTalk.value || this.pttDown.value));
       this.watchMic();
-      return !!this.rawTrack;
+      this.recovering.value = false;
+      this.micTries = 0;
+      return true;
     } catch (e) {
       if (lease !== this.micLease) return false;
-      if (!quiet) this.wantMic = false;
-      this.gate(false);
-      this.setLive('mic', false);
-      if (!quiet || (e instanceof DOMException && e.name === 'NotAllowedError')) toast(explain(e, 'ไมค์'));
+      // A revoked permission is final. Only a previously opened, still requested mic retries a transient failure.
+      const denied = e instanceof DOMException && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+      if (!quiet || denied) {
+        this.wantMic = false;
+        this.gate(false);
+        this.setLive('mic', false);
+        this.recovering.value = false;
+        this.pttDown.value = false;
+        if (!this.rawTrack) this.unwatchMic();
+        toast(explain(e, 'ไมค์'));
+      }
       return false;
     }
   }
@@ -273,6 +294,7 @@ export class LocalMedia {
     this.micWatch = null;
     this.mutedLooks = 0;
     this.micTries = 0;
+    this.micNextAt = 0;
     navigator.mediaDevices?.removeEventListener?.('devicechange', this.onDevices);
   }
 
@@ -299,24 +321,35 @@ export class LocalMedia {
       this.micTries = 0;
       return;
     }
+    await this.recoverMic();
+  }
+
+  private async recoverMic() {
     if (Date.now() < this.micNextAt) return;
+    this.recovering.value = true;
     const wait = MIC_RETRY_MS[Math.min(this.micTries, MIC_RETRY_MS.length - 1)]!;
     this.micNextAt = Date.now() + wait;
     this.micTries++;
     this.mutedLooks = 0;
     this.rawTrack?.stop();
     this.rawTrack = null;
+    this.micTrack?.stop();
     this.micTrack = null;
+    this.stopMeter();
+    this.dropFx();
     const lease = this.micLease;
     const ok = await this.openMic(true);
     if (lease !== this.micLease) return;
     if (ok) {
-      this.micTries = 0;
       this.micNextAt = Date.now() + 1000; // a mic that keeps being taken away is not grabbed back in a tight loop
       return;
     }
-    // told once, after a few tries, so a mic that is busy for a moment does not nag
-    if (this.micTries === 3) toast('ไมค์หลุดและเปิดใหม่ไม่ได้ ปิดแอปอื่นที่ใช้ไมค์อยู่ แล้วกดปุ่มไมค์ใหม่');
+    if (this.wantMic && this.micTries > MIC_RETRY_MS.length) {
+      this.releaseMic();
+      toast('ต่อไมค์ไม่ได้ ปิดแอปอื่นที่ใช้ไมค์อยู่ แล้วกดเปิดไมค์อีกครั้ง');
+      return;
+    }
+    if (this.wantMic && this.micTries === 3) toast('ไมค์หลุด กำลังลองต่อใหม่');
     this.onTracks?.();
   }
 
@@ -421,11 +454,8 @@ export class LocalMedia {
     if (!this.wantMic || this.opening) return;
     this.resumeAudioContext();
     if (this.rawTrack?.readyState === 'live' && !this.rawTrack.muted) return;
-    this.micNextAt = 0;
-    this.rawTrack?.stop();
-    this.rawTrack = null;
-    this.micTrack = null;
-    await this.setMic(true, true);
+    // Focus and visibility events often arrive together. Share the same retry budget as the device watcher.
+    await this.recoverMic();
   }
 
   /** Let go of the microphone for real: the capture stops and the browser's recording indicator goes away. */
@@ -441,20 +471,23 @@ export class LocalMedia {
     this.dropFx();
     this.monitor.value = false;
     this.setLive('mic', false);
+    this.recovering.value = false;
+    this.pttDown.value = false;
     this.stopMeter();
     this.onTracks?.();
   }
 
   /** Push-to-talk: hold Space. */
   talk(down: boolean) {
-    this.pttDown = down;
-    if (this.rawTrack && this.pushToTalk.value && this.mic.value) this.gate(down);
+    this.pttDown.value = down && this.pushToTalk.value && this.wantMic;
+    if (this.pushToTalk.value) this.gate(this.transmitting.peek());
   }
 
   setPushToTalk(on: boolean) {
     this.pushToTalk.value = on;
     storeSet('tw-ptt', on);
-    this.gate(this.mic.value && (!on || this.pttDown));
+    this.pttDown.value = false;
+    this.gate(this.transmitting.peek());
   }
 
   async setNoiseSuppression(on: boolean) {
@@ -593,7 +626,6 @@ export class LocalMedia {
   /** Revoke pending requests and release every capture without disposing the house session. */
   stopBroadcast() {
     batch(() => {
-      this.pttDown = false;
       this.releaseMic();
       void this.setCam(false);
       void this.setShare(false);

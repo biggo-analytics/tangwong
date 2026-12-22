@@ -1,7 +1,7 @@
 import { decodeMoveBatch, decodeRelay, encodeMove, OP_MOVE_BATCH, type SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
-import { admitMove } from '../src/space-do';
-import { connect, newHouse, signup, waitFor } from './helpers';
+import { admitMove, INTEREST_RADIUS } from '../src/space-do';
+import { type Client, connect, newHouse, signup, waitFor } from './helpers';
 
 it('updates the movement cache when people join late, walk out of range, and disconnect', async () => {
   const owner = await signup('ต้น');
@@ -31,6 +31,56 @@ it('updates the movement cache when people join late, walk out of range, and dis
   d.ws.send(encodeMove({ x: 301, y: 380, dir: 'up' }));
   await waitFor(() => a.bins.length === 2);
   for (const client of [a, b, d]) client.ws.close();
+});
+
+it.each([2, 12])('refreshes a stationary peer once on entry at the radius, in order with %i clients', async (n) => {
+  const { cookie } = await signup('ต้น');
+  const { id } = await newHouse(cookie);
+  const clients: (Client<SpaceServerMsg> & { sid: number })[] = [];
+  try {
+    for (let i = 0; i < n; i++) {
+      const client = await connect<SpaceServerMsg>(
+        `/api/houses/${id}/ws${i === 0 && n === 12 ? '?batch=1' : ''}`,
+        cookie,
+      );
+      const { sid } = await client.next('welcome');
+      clients.push({ ...client, sid });
+    }
+    const a = clients[0]!;
+    const b = clients[1]!;
+    const frames = () =>
+      a.bins.flatMap((bin) =>
+        bin[0] === OP_MOVE_BATCH ? (decodeMoveBatch(Uint8Array.from(bin).buffer) ?? []) : [decodeRelay(bin)!],
+      );
+    const first = { x: 350, y: 380, dir: 'left' } as const;
+    const far = { x: 2800, y: 2800, dir: 'up' } as const;
+    b.ws.send(encodeMove(first));
+    b.ws.send(encodeMove(far));
+    b.send({ t: 'say', text: 'หยุด' });
+    await a.next('say');
+    if (n === 2) expect(frames()).toEqual([{ sid: b.sid, ...first }]);
+
+    // B's last movement was outside A's interest. A approaches alone and crosses the inclusive boundary.
+    const edge = far.x - INTEREST_RADIUS;
+    for (const x of [edge - 1, edge]) a.ws.send(encodeMove({ x, y: far.y, dir: 'right' }));
+    await waitFor(() => frames().some((frame) => frame.x === far.x));
+
+    // A stays in range. B's next move follows the snapshot without another copy of it.
+    a.ws.send(encodeMove({ x: edge + 1, y: far.y, dir: 'right' }));
+    a.send({ t: 'say', text: 'ถึงแล้ว' });
+    await b.next('say', (m) => m.text === 'ถึงแล้ว');
+    expect(b.bins.map((bin) => decodeRelay(bin)?.x)).toEqual([edge, edge + 1]);
+    const next = { ...far, x: far.x - 1 };
+    b.ws.send(encodeMove(next));
+    await waitFor(() => frames().some((frame) => frame.x === next.x));
+    expect(frames()).toEqual([
+      { sid: b.sid, ...first },
+      { sid: b.sid, ...far },
+      { sid: b.sid, ...next },
+    ]);
+  } finally {
+    for (const c of clients) c.ws.close();
+  }
 });
 
 it('delivers each nearby movement once to both batch-capable and old browsers in a busy house', async () => {

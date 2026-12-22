@@ -6,6 +6,7 @@ type Publish = { location: 'local'; trackName: string; mid: string };
 type Pull = { location: 'remote'; sessionId: string; trackName: string };
 type Call =
   | { op: 'stats' }
+  | { op: 'inventory' }
   | { op: 'new' }
   | {
       op: 'tracks/new';
@@ -28,6 +29,7 @@ function provider() {
   type Link = { track: MediaStreamTrack; source?: MediaStreamTrack; sink?: HTMLAudioElement };
   type Session = { pc: RTCPeerConnection; publications: Map<string, string>; links: Map<string, Link> };
   const sessions = new Map<string, Session>();
+  let audioAllocations = 0;
 
   async function local(pc: RTCPeerConnection) {
     await pc.setLocalDescription();
@@ -48,6 +50,19 @@ function provider() {
   }
 
   return async (call: Call) => {
+    if (call.op === 'inventory') {
+      // Count allocations as well as live tracks. A mic teardown followed by a fast recovery must still fail the test.
+      let audio = 0;
+      let video = 0;
+      for (const { links } of sessions.values()) {
+        for (const { track } of links.values()) {
+          if (track.readyState !== 'live') continue;
+          if (track.kind === 'audio') audio++;
+          else video++;
+        }
+      }
+      return { audio, video, audioAllocations };
+    }
     if (call.op === 'stats') {
       const result = { sessions: sessions.size, tracks: 0, receiving: 0, audible: 0, sending: 0 };
       for (const { pc, links } of sessions.values()) {
@@ -73,6 +88,9 @@ function provider() {
         const link = session?.links.get(mid);
         if (!session || !link) return { mid, errorCode: 'close_track_error' };
         session.links.delete(mid);
+        for (const [name, published] of session.publications) {
+          if (published === mid) session.publications.delete(name);
+        }
         if (link.sink) link.sink.srcObject = null;
         link.track.stop();
         // A publication can feed several subscribers. Stop their copies as soon as it goes away.
@@ -109,6 +127,7 @@ function provider() {
         publications.set(trackName, mid);
         const received = tr.receiver.track;
         if (received.kind === 'audio') {
+          audioAllocations++;
           const sink = new Audio();
           sink.volume = 0.00001;
           sink.srcObject = new MediaStream([received]);
@@ -130,7 +149,11 @@ function provider() {
       const tr = pc.addTransceiver(track, {
         direction: 'sendonly',
         ...(track.kind === 'video'
-          ? { sendEncodings: [{ scaleResolutionDownBy: 3, maxFramerate: 5, maxBitrate: 250000 }] }
+          ? {
+              sendEncodings: [
+                { scaleResolutionDownBy: trackName === 'screen' ? 8 : 2, maxFramerate: 3, maxBitrate: 120000 },
+              ],
+            }
           : {}),
       });
       return { sessionId, trackName, source, track, tr };
@@ -138,6 +161,7 @@ function provider() {
     const offer = await local(pc);
     const results = pending.map(({ sessionId, trackName, source, track, tr }) => {
       const mid = tr.mid!;
+      if (track.kind === 'audio') audioAllocations++;
       links.set(mid, { source, track });
       return { sessionId, trackName, mid };
     });
@@ -193,7 +217,17 @@ export async function fakeSfu(browser: Browser, port: number, token: string) {
       server.closeAllConnections();
       await Promise.all([stopped, context.close()]);
     };
-    return { close, errors, stats: () => handle.evaluate((run) => run({ op: 'stats' })) };
+    return {
+      close,
+      errors,
+      stats: () => handle.evaluate((run) => run({ op: 'stats' })),
+      inventory: () =>
+        handle.evaluate(async (run) => {
+          const result = await run({ op: 'inventory' });
+          if (!('audioAllocations' in result)) throw new Error('Unexpected local SFU inventory');
+          return result;
+        }),
+    };
   } catch (error) {
     await context.close();
     throw error;

@@ -134,6 +134,14 @@ export function monitor(app: Hono<App>) {
     me(c);
     await limit(c, 'quality');
     const s = await body(c, sample);
+    if (s.kind === 'coverage') {
+      await directory(c.env).count({
+        voiceExpected: s.expected,
+        voiceMissing: s.missing,
+        ...(s.missingMs === undefined ? {} : { voiceMissingTimed: s.missing, voiceMissingMs: s.missingMs }),
+      });
+      return c.body(null, 204);
+    }
     const counters =
       s.kind === 'ready'
         ? { ready: 1, readyMs: s.ms, reconnect: Number(s.reconnect) }
@@ -189,14 +197,23 @@ export function monitor(app: Hono<App>) {
   });
 }
 
-const ms = (max: number) => v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(max));
+const bounded = (max: number, min = 0) => v.pipe(v.number(), v.integer(), v.minValue(min), v.maxValue(max));
 const sample = v.variant('kind', [
-  v.strictObject({ kind: v.literal('ready'), ms: ms(60000), reconnect: v.boolean() }),
+  v.strictObject({ kind: v.literal('ready'), ms: bounded(60000), reconnect: v.boolean() }),
+  v.pipe(
+    v.strictObject({
+      kind: v.literal('coverage'),
+      expected: bounded(MAX_PEERS - 1, 1),
+      missing: bounded(MAX_PEERS - 1),
+      missingMs: v.optional(bounded((MAX_PEERS - 1) * 86_400_000)),
+    }),
+    v.check((s) => s.missing <= s.expected && (s.missingMs ?? 0) <= s.missing * 86_400_000),
+  ),
   v.strictObject({
     kind: v.literal('voice'),
-    jitter: ms(5000),
-    rtt: v.optional(ms(60000)),
-    lossBps: v.optional(ms(10000)),
+    jitter: bounded(5000),
+    rtt: v.optional(bounded(60000)),
+    lossBps: v.optional(bounded(10000)),
     sfu: v.boolean(),
   }),
 ]);

@@ -16,7 +16,9 @@ export interface SfuState {
   epoch: number;
   rev: number;
   ready?: boolean;
+  /** Kept in the same order as tx.mids. Legacy attachments have no per-track revisions. */
   kinds?: SfuKind[];
+  trackRevs?: SfuMember['trackRevs'];
   tx?: Session;
   rx?: Session;
   answering?: boolean;
@@ -158,11 +160,11 @@ export class SfuRooms {
     const all = this.sockets().filter(({ p }) => p.sfu?.scope === scope);
     for (const { p } of all) {
       const s = p.sfu!;
-      if (s.ready) members.push({ sid: p.sid, rev: s.rev, kinds: s.kinds ?? [] });
+      if (s.ready) members.push({ sid: p.sid, rev: s.rev, kinds: s.kinds ?? [], trackRevs: s.trackRevs });
       else joining.push(p.sid);
     }
     for (const { ws, p } of all)
-      this.send(ws, { v: 1, t: 'sfu.room', room: { scope, epoch: p.sfu!.epoch, members, joining } });
+      this.send(ws, { v: 1, t: 'sfu.room', room: { scope, epoch: p.sfu!.epoch, members, joining, incremental: true } });
   }
 
   async handle(ws: WebSocket, msg: SfuRequest) {
@@ -179,7 +181,11 @@ export class SfuRooms {
         ws.serializeAttachment(peer);
         this.announce(s.scope);
       }
-      const changed = await this.perform(s, peer.sid, msg.action, reply);
+      const changed = await this.perform(s, peer.sid, msg.action, reply, () => {
+        // Stop new pulls before closing a track. Keep all mids available to cleanup until the provider replies.
+        ws.serializeAttachment(peer);
+        this.announce(s.scope);
+      });
       // A change of room, kick or reconnect can interleave with fetch. Never resurrect a stale attachment.
       const latest = current();
       check(latest && latest.sfu?.epoch === s.epoch);
@@ -227,7 +233,7 @@ export class SfuRooms {
         t.sid === sid ||
         !pub?.ready ||
         pub.scope !== s.scope ||
-        pub.rev !== t.rev ||
+        (pub.rev !== t.rev && pub.trackRevs?.[t.kind] !== t.rev) ||
         !pub.tx ||
         !pub.kinds?.includes(t.kind)
       )
@@ -237,38 +243,79 @@ export class SfuRooms {
     return tracks;
   }
 
-  private async perform(s: SfuState, sid: number, a: SfuRequest['action'], reply: SfuReply): Promise<boolean> {
+  private async perform(
+    s: SfuState,
+    sid: number,
+    a: SfuRequest['action'],
+    reply: SfuReply,
+    withdrawing: () => void,
+  ): Promise<boolean> {
     if (a.op === 'reset') {
       this.drop(s);
       const changed = !!s.ready;
       s.tx = s.rx = undefined;
       s.kinds = undefined;
+      s.trackRevs = undefined;
       s.ready = s.answering = false;
       s.rev = nonce();
       return changed;
     }
     check(!!s.answering === (a.op === 'answer'));
+    if (a.op === 'publish' || a.op === 'extend' || a.op === 'withdraw') {
+      check(!s.lastPublish || Date.now() - s.lastPublish >= 500);
+      s.lastPublish = Date.now();
+    }
     switch (a.op) {
-      case 'publish': {
-        check(!s.lastPublish || Date.now() - s.lastPublish >= 500);
-        s.lastPublish = Date.now();
-        check(unique(a.tracks.map((t) => t.kind)) && unique(a.tracks.map((t) => t.mid)));
-        this.retire(s.tx);
-        s.tx = undefined;
+      case 'withdraw': {
+        check(s.ready && s.tx && s.kinds && s.kinds.length === s.tx.mids.length);
+        const kinds = s.kinds;
+        check(unique(a.kinds) && a.kinds.length < kinds.length && a.kinds.every((k) => kinds.includes(k)));
+        const mids = s.tx.mids.filter((_, i) => a.kinds.includes(kinds[i]!));
+        s.kinds = kinds.filter((k) => !a.kinds.includes(k));
+        s.trackRevs = Object.fromEntries(s.kinds.map((k) => [k, s.trackRevs?.[k] ?? s.rev]));
         s.rev = nonce();
-        s.kinds = a.tracks.map((t) => t.kind);
-        if (a.tracks.length) {
+        withdrawing();
+        const r = await this.api(`${s.tx.id}/tracks/close`, {
+          force: false,
+          tracks: mids.map((mid) => ({ mid })),
+          sessionDescription: { type: 'offer', sdp: a.sdp },
+        });
+        check(midsOf(r, mids.length, true).every((mid) => mids.includes(mid)));
+        s.tx.mids = s.tx.mids.filter((mid) => !mids.includes(mid));
+        reply.sdp = description(r, 'answer');
+        return false;
+      }
+      case 'extend':
+      case 'publish': {
+        const mids = a.tracks.map((t) => t.mid);
+        const kinds = a.tracks.map((t) => t.kind);
+        check(unique(kinds) && unique(mids));
+        if (a.op === 'extend') {
+          check(s.ready && s.tx && s.kinds && s.kinds.length === s.tx.mids.length);
+          check(unique([...s.kinds, ...kinds]) && unique([...s.tx.mids, ...mids]));
+          // Preserve existing subscriptions. A track removed and later republished gets a fresh identity.
+          s.trackRevs = Object.fromEntries(s.kinds.map((k) => [k, s.trackRevs?.[k] ?? s.rev]));
+          s.kinds = [...s.kinds, ...kinds];
+        } else {
+          this.retire(s.tx);
+          s.tx = undefined;
+          s.trackRevs = undefined;
+          s.kinds = kinds;
+        }
+        s.rev = nonce();
+        if (!a.tracks.length) return false;
+        if (!s.tx) {
           s.tx = await this.create();
           check(this.sockets().some(({ p }) => p.sid === sid && p.sfu?.epoch === s.epoch));
-          s.tx.mids = a.tracks.map((t) => t.mid);
-          const r = await this.api(`${s.tx.id}/tracks/new`, {
-            sessionDescription: { type: 'offer', sdp: a.sdp },
-            tracks: a.tracks.map(({ mid, kind }) => ({ location: 'local', mid, trackName: kind })),
-          });
-          check(midsOf(r, a.tracks.length).every((mid) => s.tx!.mids.includes(mid)));
-          reply.sdp = description(r, 'answer');
         }
-        return false;
+        s.tx.mids.push(...mids);
+        const r = await this.api(`${s.tx.id}/tracks/new`, {
+          sessionDescription: { type: 'offer', sdp: a.sdp },
+          tracks: a.tracks.map(({ mid, kind }) => ({ location: 'local', mid, trackName: kind })),
+        });
+        check(midsOf(r, mids.length).every((mid) => mids.includes(mid)));
+        reply.sdp = description(r, 'answer');
+        return a.op === 'extend';
       }
       case 'ready': {
         if (s.ready) return false;

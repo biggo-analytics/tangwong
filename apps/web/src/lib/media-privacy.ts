@@ -20,6 +20,8 @@ type Context = {
   audience: number[] | null;
   meeting: boolean;
   call: boolean;
+  /** Existing speaking indicator for an audible peer in this room. No audio samples are passed to the guard. */
+  hearingSpeech?: boolean;
 };
 type Reason = 'alone' | 'idle' | 'background' | 'cam' | 'share' | 'away' | 'return' | 'room' | 'joined' | 'last';
 type Reminder = { reason: Reason; text: string; deadline: number; until: number };
@@ -41,6 +43,8 @@ export class MediaPrivacy {
   private peers: number[] | null = null;
   private aloneSince = 0;
   private lastActivity = 0;
+  private lastLocalVoice = 0;
+  private lastPeerVoice = 0;
   private awaySince = 0;
   private backgroundSent = false;
   private snoozeUntil = 0;
@@ -172,6 +176,7 @@ export class MediaPrivacy {
         this.awaySince = document.hidden || !document.hasFocus() ? now : 0;
         this.backgroundSent = false;
         this.peers = null;
+        this.lastLocalVoice = this.lastPeerVoice = 0;
         this.aloneSince = 0;
         for (const kind of ['cam', 'share'] as const) {
           const start = this.media.startedAt(kind);
@@ -198,7 +203,7 @@ export class MediaPrivacy {
     });
   }
 
-  private tick({ audience, meeting, call }: Context) {
+  private tick({ audience, meeting, call, hearingSpeech }: Context) {
     const now = Date.now();
     const previousTick = this.now.peek();
     this.now.value = now;
@@ -211,6 +216,28 @@ export class MediaPrivacy {
     const protectedSession = meeting || call || this.media.share.peek();
     if (alone) this.aloneSince ||= now;
     else this.aloneSince = 0;
+
+    // While the room is in front, count a two-way exchange as activity before the idle warning.
+    // Neither unattended background noise nor a remote speaker alone should keep an open mic alive.
+    if (
+      level.countdown &&
+      !protectedSession &&
+      !alert?.deadline &&
+      !this.awaySince &&
+      audience?.length &&
+      this.media.transmitting.peek()
+    ) {
+      if (this.media.loud.peek()) this.lastLocalVoice = now;
+      if (hearingSpeech) this.lastPeerVoice = now;
+      if (
+        this.lastLocalVoice &&
+        this.lastPeerVoice &&
+        now - Math.min(this.lastLocalVoice, this.lastPeerVoice) <= 30_000
+      ) {
+        this.lastActivity = now;
+        this.lastLocalVoice = this.lastPeerVoice = 0;
+      }
+    } else this.lastLocalVoice = this.lastPeerVoice = 0;
 
     // Re-check eligibility before closing anything. A peer may have joined during a countdown.
     if (

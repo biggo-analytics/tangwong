@@ -205,15 +205,36 @@ it('strictly bounds client samples, groups only counters and removes expired bin
     { ...voice, rtt: -1 },
     { ...voice, jitter: 1.1 },
     { ...voice, jitter: 5001 },
+    { kind: 'coverage', expected: 0, missing: 0 },
+    { kind: 'coverage', expected: 50, missing: 2 },
+    { kind: 'coverage', expected: 2.5, missing: 1 },
+    { kind: 'coverage', expected: 2, missing: -1 },
+    { kind: 'coverage', expected: 2, missing: 1.5 },
+    { kind: 'coverage', expected: 2, missing: 3 },
+    { kind: 'coverage', expected: 2, missing: 1, sid: 4 },
+    { kind: 'coverage', expected: 2, missing: 0, missingMs: 1 },
+    { kind: 'coverage', expected: 2, missing: 1, missingMs: -1 },
+    { kind: 'coverage', expected: 2, missing: 1, missingMs: 0.5 },
+    { kind: 'coverage', expected: 2, missing: 1, missingMs: 86_400_001 },
   ])
     expect((await submit(sample)).status).toBe(400);
-  expect((await submit(voice)).status).toBe(204);
+  // The visible tab sends network stats and coverage in the same sampling interval.
+  const pair = await Promise.all([
+    submit(voice),
+    submit({ kind: 'coverage', expected: 49, missing: 49, missingMs: 49 * 86_400_000 }),
+  ]);
+  expect(pair.map((r) => r.status)).toEqual([204, 204]);
+  expect((await submit({ kind: 'coverage', expected: 3, missing: 2, missingMs: 0 })).status).toBe(204);
+  expect((await submit({ kind: 'coverage', expected: 3, missing: 3 })).status).toBe(204);
   expect((await submit({ kind: 'ready', reconnect: true, ms: 200 })).status).toBe(204);
   const until = (await dir().live()).until;
   await runInDurableObject(dir(), (_o: DirectoryDO, state) =>
     state.storage.sql.exec('UPDATE monitor_bins SET at=?', until - 300000).toArray(),
   );
+  const coverage = { voiceExpected: 55, voiceMissing: 54, voiceMissingTimed: 51, voiceMissingMs: 49 * 86_400_000 };
+  expect((await dir().analytics(1)).counts).toMatchObject(coverage);
   expect((await dir().live()).counts).toMatchObject({
+    ...coverage,
     ready: 1,
     readyMs: 200,
     reconnect: 1,

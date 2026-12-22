@@ -55,12 +55,14 @@ describe('phone voice diagnostics', () => {
     const stats = await snapshot({
       first: { type: 'inbound-rtp', kind: 'audio', trackIdentifier: 'one', bytesReceived: 1, totalAudioEnergy: 0.5 },
       second: { type: 'inbound-rtp', mediaType: 'audio', mid: '2', bytesReceived: 15 },
+      unknown: { type: 'inbound-rtp', kind: 'audio', mid: '4', totalAudioEnergy: 1 },
       camera: { type: 'inbound-rtp', kind: 'video', mid: '3', bytesReceived: 100 },
       tx: { type: 'outbound-rtp', kind: 'audio', mid: '2' },
     });
     expect(stats.audio(mic('1', 'one'))).toEqual({ bytes: 1, energy: 0.5 });
     expect(stats.audio(mic('2', 'two'))).toEqual({ bytes: 15, energy: 0 });
     expect(stats.audio(mic('3', 'camera'))).toBeUndefined();
+    expect(stats.audio(mic('4', 'unknown'))?.bytes).toBeUndefined();
     expect(stats.audio()).toBeUndefined();
   });
 });

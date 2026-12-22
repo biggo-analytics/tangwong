@@ -459,6 +459,7 @@ function emptyReport(c: TableConf): TableReport | null {
 const OLD_IDLE_PHASES = ['waiting', 'settled', 'handover', 'matchover'];
 
 type Position = Pick<PeerInfo, 'x' | 'y'>;
+const movementOf = ({ sid, x, y, dir, moveBatch }: Peer) => ({ sid, x, y, dir, batch: moveBatch });
 function within(a: Position, b: Position, radius: number): boolean {
   const dx = a.x - b.x;
   const dy = a.y - b.y;
@@ -5666,7 +5667,7 @@ export class SpaceDO extends DurableObject<Env> {
 
   // Never deserialize the entire house (names, avatars, SFU state, etc.) for each movement.
   // Rebuild just the positions on the first move after hibernation. The socket attachment remains authoritative.
-  private positions?: Map<WebSocket, { x: number; y: number; batch?: boolean }>;
+  private positions?: Map<WebSocket, ReturnType<typeof movementOf>>;
   private outbox = new Map<WebSocket, Uint8Array[]>();
   private flushing = false;
 
@@ -5679,26 +5680,30 @@ export class SpaceDO extends DurableObject<Env> {
     this.outbox.clear();
   }
 
-  private relayMove(ws: WebSocket, me: Peer, move: Parameters<typeof encodeRelay>[1]) {
+  private sendMove(ws: WebSocket, frame: Uint8Array, batch: boolean) {
+    // Drain an existing queue in order even if people just left and the room is now small.
+    const queue = this.outbox.get(ws);
+    if (queue) {
+      queue.push(frame);
+      if (queue.length === MAX_MOVE_BATCH) {
+        this.sendRaw(ws, encodeMoveBatch(queue));
+        this.outbox.delete(ws);
+      }
+    } else if (batch) this.outbox.set(ws, [frame]);
+    else this.sendRaw(ws, frame);
+  }
+
+  private relayMove(ws: WebSocket, me: Peer, previous: Position) {
     let frame: Uint8Array | undefined;
-    this.positions ??= new Map(this.peers().map(({ ws, p }) => [ws, { x: p.x, y: p.y, batch: p.moveBatch }]));
-    this.positions.set(ws, { x: me.x, y: me.y, batch: me.moveBatch });
+    this.positions ??= new Map(this.peers().map(({ ws, p }) => [ws, movementOf(p)]));
+    this.positions.set(ws, movementOf(me));
+    const busy = this.positions.size >= 12;
     for (const [other, p] of this.positions) {
-      if (other === ws) continue;
-      const dx = p.x - me.x;
-      const dy = p.y - me.y;
-      if (dx * dx + dy * dy > INTEREST_RADIUS * INTEREST_RADIUS) continue;
-      frame ??= encodeRelay(me.sid, move);
-      // Drain an existing queue in order even if people just left and the room is now small.
-      const queue = this.outbox.get(other);
-      if (queue) {
-        queue.push(frame);
-        if (queue.length === MAX_MOVE_BATCH) {
-          this.sendRaw(other, encodeMoveBatch(queue));
-          this.outbox.delete(other);
-        }
-      } else if (p.batch && this.positions.size >= 12) this.outbox.set(other, [frame]);
-      else this.sendRaw(other, frame);
+      if (other === ws || !within(me, p, INTEREST_RADIUS)) continue;
+      frame ??= encodeRelay(me.sid, me);
+      this.sendMove(other, frame, busy && !!p.batch);
+      // I missed their moves while we were apart. Refresh both ends on entry, even if they now stand still.
+      if (!within(previous, p, INTEREST_RADIUS)) this.sendMove(ws, encodeRelay(p.sid, p), busy && !!me.moveBatch);
     }
     if (this.outbox.size && !this.flushing) this.ctx.waitUntil(this.flushMoves());
   }
@@ -5803,7 +5808,7 @@ export class SpaceDO extends DurableObject<Env> {
       if (firstTab)
         personIn(this.sql, uid, joinedAt, /Mobi|Android|iPhone|iPad/i.test(req.headers.get('user-agent') ?? ''));
     }
-    this.positions?.set(server, { x: peer.x, y: peer.y, batch: peer.moveBatch });
+    this.positions?.set(server, movementOf(peer));
     this.send(server, {
       v: 1,
       t: 'welcome',
@@ -7297,10 +7302,12 @@ export class SpaceDO extends DurableObject<Env> {
       }
       const move = decodeMove(message);
       if (!move || !admitMove(me, now)) return;
+      // The cache may be cold after hibernation. Keep the old point before replacing the attachment.
+      const previous = { x: me.x, y: me.y };
       Object.assign(me, move, { seen: now });
       ws.serializeAttachment(me);
       this.rememberRoute(ws, me);
-      return this.relayMove(ws, me, move);
+      return this.relayMove(ws, me, previous);
     }
     // WebRTC signalling and pen batches (~30 a second while someone draws) have a limit of their own, so they never eat
     // into what chat, state and layout messages may send

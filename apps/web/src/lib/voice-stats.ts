@@ -1,4 +1,4 @@
-type AudioCounters = { bytes: number; energy: number };
+type AudioCounters = { bytes?: number; energy: number };
 
 /** The diagnostics panel needs only candidate types, never addresses, server URLs or the raw stats. */
 function pathLabel(report: RTCStatsReport, pairId: string) {
@@ -37,7 +37,7 @@ export async function voiceStats(pc: RTCPeerConnection) {
     report.forEach((s) => {
       if (s.type === 'transport' && s.selectedCandidatePairId) selected.add(s.selectedCandidatePairId);
       if (s.type !== 'inbound-rtp' || (s.kind ?? s.mediaType) !== 'audio') return;
-      const counters = { bytes: s.bytesReceived ?? 0, energy: s.totalAudioEnergy ?? 0 };
+      const counters = { bytes: s.bytesReceived, energy: s.totalAudioEnergy ?? 0 };
       if (s.mid != null) byMid.set(s.mid, counters);
       if (s.trackIdentifier) byTrack.set(s.trackIdentifier, counters);
     });

@@ -188,3 +188,75 @@ describe('a mic that is taken away', () => {
     m.releaseMic();
   });
 });
+
+describe('foreground microphone recovery', () => {
+  it('retries a transient focus failure on the existing watcher and respects the push-to-talk gate', async () => {
+    const { m, swaps } = mediaOn();
+    m.setPushToTalk(true);
+    await m.setMic(true);
+    const start = m.startedAt('mic');
+    tracks[0]!.stop();
+    gum.mockRejectedValueOnce(new DOMException('busy', 'NotReadableError'));
+    await Promise.all([m.refreshMic(), m.refreshMic()]);
+    expect(gum).toHaveBeenCalledTimes(2);
+    expect(m.micInput.value).toBeNull();
+    expect(m.recovering.value).toBe(true);
+    expect(m.transmitting.value).toBe(false);
+    await m.refreshMic();
+    expect(gum).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(MIC_WATCH_MS);
+    expect(m.startedAt('mic')).toBe(start);
+    expect(m.recovering.value).toBe(false);
+    expect(m.transmitting.value).toBe(false);
+    expect(swaps.at(-1)).toBe(tracks[1]);
+    expect(tracks[1]!.enabled).toBe(false);
+    m.talk(true);
+    expect(m.transmitting.value).toBe(true);
+    expect(tracks[1]!.enabled).toBe(true);
+    m.setPushToTalk(false);
+    m.releaseMic();
+  });
+
+  it.each(['NotAllowedError', 'SecurityError'])('does not retry when permission fails with %s', async (name) => {
+    const { m } = mediaOn();
+    await m.setMic(true);
+    tracks[0]!.stop();
+    gum.mockRejectedValueOnce(new DOMException('denied', name));
+    await m.refreshMic();
+    await vi.advanceTimersByTimeAsync(60_000);
+    await m.refreshMic();
+    expect(gum).toHaveBeenCalledTimes(2);
+    expect([m.mic.value, m.transmitting.value, m.recovering.value]).toEqual([false, false, false]);
+    m.releaseMic();
+  });
+
+  it('keeps deliberate mute in effect after a failed attempt', async () => {
+    const { m } = mediaOn();
+    await m.setMic(true);
+    tracks[0]!.stop();
+    gum.mockRejectedValueOnce(new DOMException('busy', 'NotReadableError'));
+    await m.refreshMic();
+    await m.setMic(false);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await m.refreshMic();
+    expect(gum).toHaveBeenCalledTimes(2);
+    expect([m.mic.value, m.transmitting.value, m.recovering.value]).toEqual([false, false, false]);
+    m.releaseMic();
+  });
+
+  it('ends an unsuccessful recovery and waits for the next explicit mic request', async () => {
+    const { m } = mediaOn();
+    await m.setMic(true);
+    tracks[0]!.stop();
+    gum.mockResolvedValue({ getAudioTracks: () => [] });
+    await m.refreshMic();
+    await vi.advanceTimersByTimeAsync(70_000);
+    await m.refreshMic();
+    expect(gum).toHaveBeenCalledTimes(2 + MIC_RETRY_MS.length);
+    expect(m.mic.value).toBe(false);
+    expect(m.recovering.value).toBe(false);
+    expect(m.transmitting.value).toBe(false);
+    expect(said.at(-1)).toContain('ต่อไมค์ไม่ได้');
+    m.releaseMic();
+  });
+});

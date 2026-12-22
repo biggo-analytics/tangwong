@@ -115,6 +115,35 @@ describe('quality', () => {
     expect(metric({}, 'หลุดผิดปกติ').detail).toBe('ไม่มีการออก');
   });
 
+  it('separates missing voice paths from packet loss and counts only sampled paths', () => {
+    const label = 'สายเสียงที่รับไม่ได้';
+    const counts = { voiceExpected: 20, voiceMissing: 1 };
+    expect(metric({ voice: 8, loss: 8 }, label)).toMatchObject({ value: '—', level: 'none' });
+    expect(metric({ voiceExpected: 10 }, label)).toMatchObject({ value: '0.0%', level: 'ok' });
+    expect(metric({ voiceExpected: 4, voiceMissing: 4 }, label)).toMatchObject({ value: '100%', level: 'info' });
+    expect(metric(counts, label)).toMatchObject({ value: '5.0%', detail: '1 จาก 20 ตัวอย่าง', level: 'warn' });
+    expect(metric(counts, 'แพ็กเก็ตหายสะสม').level).toBe('none');
+    const coverage = measure('voiceMissingRate');
+    expect(coverage.of({ voice: 9 })).toBeUndefined();
+    expect(coverage.of({ voiceExpected: 9 })).toBe(0);
+    expect(coverage.of(counts)).toBe(0.05);
+    expect(findings({ data: overview(), live: live(counts), health: 'abc' }, NOW)).toEqual([
+      { section: 'quality', level: 'warn', text: 'เสียงและวิดีโอ · สายเสียงที่รับไม่ได้ 5.0%' },
+    ]);
+  });
+
+  it('weights elapsed interruptions by the number of timed missing voices only', () => {
+    const label = 'เวลาที่ขาดเสียงเฉลี่ย';
+    const counts = { voiceExpected: 15, voiceMissing: 6, voiceMissingTimed: 3, voiceMissingMs: 4800 };
+    const elapsed = measure('voiceMissingMs');
+    expect(metric(counts, label)).toMatchObject({ value: '1.6 วินาที', level: 'info', detail: '3 ตัวอย่าง' });
+    expect(elapsed.of(counts)).toBe(1600);
+    expect(elapsed.of({ voiceMissingTimed: 1 })).toBe(0);
+    expect(show(elapsed, 86_400_000)).toBe('24 ชม.');
+    expect(metric({ voiceMissing: 2 }, label)).toMatchObject({ value: '—', level: 'none' });
+    expect(elapsed.of({ voiceMissing: 2 })).toBeUndefined();
+  });
+
   it('uses the incident thresholds of the Worker for 5xx, jitter and disconnects', () => {
     expect(metric({ http: 100, http5xx: 1 }, 'ตอบผิดพลาด (5xx)').level).toBe('ok');
     expect(metric({ http: 100, http5xx: 2 }, 'ตอบผิดพลาด (5xx)')).toMatchObject({

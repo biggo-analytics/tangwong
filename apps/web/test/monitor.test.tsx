@@ -68,7 +68,17 @@ const live: MonitorLive = {
   cameras: 1,
   shares: 1,
   games: 1,
-  counts: { voice: 2, jitterMs: 20, http: 40, httpMs: 4000, full: 1 },
+  counts: {
+    voice: 2,
+    jitterMs: 20,
+    voiceExpected: 4,
+    voiceMissing: 1,
+    voiceMissingMs: 1500,
+    voiceMissingTimed: 1,
+    http: 40,
+    httpMs: 4000,
+    full: 1,
+  },
 };
 function analytics(hours: number): MonitorAnalytics {
   const step = hours === 1 ? W : hours === 24 ? 3_600_000 : 21_600_000;
@@ -459,6 +469,15 @@ it('opens the history of any quality value and of the live counts in the trends 
   const main = host.querySelector('#trends .mon-plot-card')!;
   expect(main.querySelector('h3')?.textContent).toBe('เวลาตอบเฉลี่ย');
   expect(main.querySelector('.mon-guide')?.textContent).toBe('เกณฑ์เฝ้าระวัง 500 ms');
+  const missing = Array.from(quality.querySelectorAll<HTMLButtonElement>('button.mon-metric')).find((b) =>
+    b.textContent?.startsWith('สายเสียงที่รับไม่ได้'),
+  )!;
+  expect(missing.textContent).toContain('1 จาก 4 ตัวอย่าง');
+  expect(missing.textContent).toContain('25%');
+  expect(quality.textContent).toContain('เวลาที่ขาดเสียงเฉลี่ย');
+  expect(quality.textContent).toContain('1.5 วินาที');
+  await click(missing);
+  expect(main.querySelector('h3')?.textContent).toBe('สายเสียงที่รับไม่ได้');
   await click(button('ดูจำนวนการเข้าบ้านย้อนหลัง'));
   expect(main.querySelector('h3')?.textContent).toBe('เข้าบ้านสำเร็จ');
   await click(button('1 ชม.', host.querySelector('#trends')!));

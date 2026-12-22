@@ -306,6 +306,16 @@ export function Monitor() {
   const once = { revision: asked, denied };
   const people = useReading<MonitorPeople>(snapshot && lookedAtPeople ? `people?days=${days}` : '', once);
   const cloud = useReading<MonitorCloud>(snapshot ? 'cloud' : '', once);
+  // A deep link or early navigation can land before the charts above it have their final height.
+  // Align it once after initial loading, never on refresh or when changing the chart range.
+  const aligned = useRef(false);
+  useEffect(() => {
+    if (aligned.current || analytics === undefined || history === undefined) return;
+    aligned.current = true;
+    const anchor = window.location.hash.slice(1);
+    if (sections.some(([id]) => id === anchor))
+      document.getElementById(anchor)?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+  }, [analytics, history]);
   const pick = (key: string) => {
     setMetric(key);
     document.getElementById('trends')?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });

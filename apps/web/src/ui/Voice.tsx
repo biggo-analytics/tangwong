@@ -138,7 +138,10 @@ export function VoicePop({
               onClick={() => {
                 setRadius(r.px);
                 storeSet('tw-ring', r.px);
-                if (world) world.radius = r.px;
+                if (world) {
+                  world.radius = r.px;
+                  world.pushState();
+                }
               }}
             >
               <i style={{ width: `${r.dot * 2}px`, height: `${r.dot * 2}px` }} />

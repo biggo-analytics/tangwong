@@ -56,6 +56,8 @@ export default defineConfig({
         permissions: ['microphone', 'camera'],
         launchOptions: {
           args: [
+            // Keep the test browser silent, including headed runs. Receivers still expose RTP counters.
+            '--mute-audio',
             '--use-fake-ui-for-media-stream',
             '--use-fake-device-for-media-stream',
             '--autoplay-policy=no-user-gesture-required',

@@ -59,7 +59,14 @@ test('monitor uses scoped totals, preserves incomplete pages, supports search an
         cameras: 1,
         shares: 1,
         games: 0,
-        counts: { voice: 2, jitterMs: 20 },
+        counts: {
+          voice: 2,
+          jitterMs: 20,
+          voiceExpected: 18,
+          voiceMissing: 2,
+          voiceMissingTimed: 2,
+          voiceMissingMs: 30000,
+        },
       },
     }),
   );
@@ -90,6 +97,8 @@ test('monitor uses scoped totals, preserves incomplete pages, supports search an
   await expect(page.locator('#incidents')).toContainText('ไม่พบเหตุผิดปกติ');
   await expect(page.getByRole('button', { name: 'พักสร้างบ้านใหม่' })).toHaveCount(0);
   await expect(page.locator('#quality .mon-metric', { hasText: 'Jitter เฉลี่ย' })).toContainText('10 ms');
+  await expect(page.locator('#quality .mon-metric', { hasText: 'สายเสียงที่รับไม่ได้' })).toContainText('11%');
+  await expect(page.locator('#quality .mon-metric', { hasText: 'เวลาที่ขาดเสียงเฉลี่ย' })).toContainText('15.0 วินาที');
   await page.getByRole('link', { name: 'บ้าน', exact: true }).click();
   await expect(page.locator('#houses')).toBeInViewport();
   await page.locator('.mon-houses summary').click();

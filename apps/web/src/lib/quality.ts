@@ -1,5 +1,6 @@
 type Quality =
   | { kind: 'voice'; sfu: boolean; jitter: number; rtt?: number; lossBps?: number }
+  | { kind: 'coverage'; expected: number; missing: number; missingMs?: number }
   | { kind: 'ready'; ms: number; reconnect: boolean };
 
 /** Opted-in deployments only. No addresses, peer IDs, paths, tracks, media or raw reports. */
@@ -11,6 +12,16 @@ export function sendQuality(value: Quality) {
     redirect: 'error',
     referrerPolicy: 'no-referrer',
   }).catch(() => undefined);
+}
+
+/** One listener's counts only. A full house has 49 other connections at most. */
+export function sendVoiceCoverage(expected: number, missing: number, missingMs?: number): void {
+  if (!Number.isInteger(expected) || expected < 1 || expected > 49) return;
+  if (!Number.isInteger(missing) || missing < 0 || missing > expected) return;
+  // Each current interruption contributes at most 24 hours, measured up to the sample.
+  if (missingMs !== undefined && (!Number.isInteger(missingMs) || missingMs < 0 || missingMs > missing * 86_400_000))
+    return;
+  sendQuality({ kind: 'coverage', expected, missing, missingMs });
 }
 
 export async function sampleVoice(pc: RTCPeerConnection, sfu: boolean) {

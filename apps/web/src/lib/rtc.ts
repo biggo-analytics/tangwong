@@ -2,7 +2,7 @@ import { signal } from '@preact/signals';
 import type { RtcSignal } from '@tangwong/protocol';
 import type { HouseSession } from './house';
 import type { LocalMedia } from './media';
-import { sampleVoice } from './quality';
+import { sampleVoice, sendVoiceCoverage } from './quality';
 import { SfuClient, type SfuMedia } from './sfu';
 import { meshKinds, trafficSince } from './traffic';
 import { voiceStats } from './voice-stats';
@@ -23,6 +23,15 @@ export const CONNECT_MS = [4000, 8000, 15000] as const;
 
 /** How often {@link Mesh.heal} looks for a paused voice or a sender that lost its track. */
 const HEAL_MS = 5000;
+const VOICE_GRACE_MS = 5000;
+const STALL_MS = 10000;
+
+interface ExpectedVoice {
+  since: number;
+  lastHealthy?: number;
+  missingSince?: number;
+  progress?: { track: MediaStreamTrack; bytes: number; at: number };
+}
 /** How often the media bytes since the last report go to the house (it keeps one a minute per tab). */
 export const NET_MS = 60_000;
 
@@ -90,6 +99,9 @@ export class Mesh {
   /** Peers whose voice is audible right now (only measured while {@link watchLevels} is on). */
   readonly speaking = signal<ReadonlySet<number>>(new Set());
   private levelTimer: ReturnType<typeof setInterval> | null = null;
+  private expected = new Map<number, ExpectedVoice>();
+  private coverageAt = 0;
+  private checkingCoverage = false;
   private sampleAt = 0;
   private sampleIndex = 0;
   private netAt = 0;
@@ -133,6 +145,10 @@ export class Mesh {
       media,
       () => this.iceServers,
       (sid, streams) => this.receive(sid, streams),
+      (sid) => {
+        const l = this.links.get(sid);
+        return l?.pc.connectionState === 'connected' && !!l.audio.srcObject && !l.audio.paused;
+      },
     );
     house.onRtc = (from, data) => {
       this.signals = this.signals.then(() => this.onSignal(from, data)).catch((e) => console.warn('rtc signal', e));
@@ -145,6 +161,7 @@ export class Mesh {
       }
       this.drop(sid, false);
       this.receive(sid, null);
+      this.expected.delete(sid);
       this.attempts.delete(sid);
       this.hiSent.delete(sid);
       this.rebuiltAt.delete(sid);
@@ -167,12 +184,92 @@ export class Mesh {
     return new Set(this.links.keys());
   }
 
+  /** Track the audience independently of open links, including peers never reached by either transport. */
+  expectVoices(voices: ReadonlySet<number>): number {
+    // A hidden or frozen page cannot verify how long an interruption lasted.
+    if (document.hidden) {
+      this.expected.clear();
+      return 0;
+    }
+    const now = Date.now();
+    for (const sid of this.expected.keys()) {
+      if (!voices.has(sid) || (this.muted && !this.talkers.has(sid))) this.expected.delete(sid);
+    }
+    let missing = 0;
+    for (const sid of voices) {
+      if (this.muted && !this.talkers.has(sid)) continue;
+      const entry = this.expected.get(sid);
+      if (!entry) this.expected.set(sid, { since: now });
+      else if (entry.missingSince !== undefined) missing++;
+    }
+    return missing;
+  }
+
+  /** Silence is legitimate. Only flag unavailable playback or a sustained stop in known RTP byte counters. */
+  private async checkCoverage() {
+    if (this.checkingCoverage || !this.expected.size || document.hidden) return;
+    this.checkingCoverage = true;
+    try {
+      const now = Date.now();
+      const stats = new Map<RTCPeerConnection, ReturnType<typeof voiceStats>>();
+      let expected = 0,
+        missing = 0,
+        missingMs = 0;
+      await Promise.all(
+        [...this.expected].map(async ([sid, entry]) => {
+          const link = this.forwarded.get(sid) ?? this.links.get(sid);
+          const mic = link?.sfu ? link.sfu.mic?.transceiver : link?.pc.getTransceivers()[0];
+          const track = mic?.receiver.track;
+          let gap: number | undefined;
+          if (
+            link?.pc.connectionState !== 'connected' ||
+            !track ||
+            track.readyState !== 'live' ||
+            !track.enabled ||
+            track.muted ||
+            !link.audio.srcObject ||
+            link.audio.paused ||
+            link.audio.muted ||
+            !link.audio.volume
+          ) {
+            gap = entry.missingSince ?? (entry.lastHealthy === undefined ? entry.since : now);
+            entry.progress = undefined;
+          } else {
+            const snapshot = stats.get(link.pc) ?? voiceStats(link.pc);
+            stats.set(link.pc, snapshot);
+            const bytes = (await snapshot).audio(mic)?.bytes;
+            if (link !== (this.forwarded.get(sid) ?? this.links.get(sid))) return;
+            const last = entry.progress;
+            if (bytes === undefined) entry.progress = undefined;
+            else if (!last || last.track !== track || last.bytes !== bytes) entry.progress = { track, bytes, at: now };
+            else if (now - last.at >= STALL_MS) gap = last.at;
+          }
+          if (this.expected.get(sid) !== entry || now - entry.since < VOICE_GRACE_MS) return;
+          if (gap === undefined) entry.lastHealthy = now;
+          entry.missingSince = gap;
+          expected++;
+          if (gap !== undefined) {
+            missing++;
+            missingMs += Math.min(86_400_000, Math.max(0, now - gap));
+          }
+        }),
+      );
+      if (this.house.quality && !document.hidden && expected && now >= this.coverageAt) {
+        this.coverageAt = now + 60000;
+        sendVoiceCoverage(expected, missing, missingMs);
+      }
+    } finally {
+      this.checkingCoverage = false;
+    }
+  }
+
   /**
    * Things that go wrong without any event telling us: the system paused an <audio> (a call, another app took the
    * speakers, a phone locked), or a replaceTrack failed once and the sender still holds an old track.
    * Both are put right here, quietly.
    */
   heal() {
+    void this.checkCoverage();
     if (this.house.quality && !document.hidden && Date.now() >= this.sampleAt) {
       this.sampleAt = Date.now() + 60000;
       const links = [...this.allLinks()].filter(
@@ -234,7 +331,7 @@ export class Mesh {
         state: (l.sfu ? 'SFU ' : '') + l.pc.connectionState,
         ice: l.pc.iceConnectionState ?? '',
         path: snapshot.path,
-        bytes,
+        bytes: bytes ?? 0,
         energy: Math.round(energy * 1000) / 1000,
         paused: l.audio.paused,
         muted: l.audio.muted,
@@ -253,12 +350,13 @@ export class Mesh {
   /** Called by the world a few times per second with who should be connected and who may connect. */
   update(wanted: Set<number>, allowed: Set<number>) {
     this.allowed = allowed;
-    for (const sid of wanted) if (!this.links.has(sid)) this.open(sid);
     for (const sid of [...this.links.keys()])
       if (!allowed.has(sid)) {
         this.drop(sid, true);
         this.attempts.delete(sid);
+        this.hiSent.delete(sid);
       }
+    for (const sid of wanted) if (allowed.has(sid) && !this.links.has(sid)) this.open(sid);
   }
 
   setVolume(sid: number, v: number) {
@@ -284,6 +382,7 @@ export class Mesh {
   }
 
   private applyMute() {
+    if (this.muted) for (const sid of this.expected.keys()) if (!this.talkers.has(sid)) this.expected.delete(sid);
     for (const l of this.allLinks()) l.audio.muted = this.muted && !this.talkers.has(l.sid);
   }
 
@@ -311,6 +410,9 @@ export class Mesh {
   /** Drop stale P2P links after our WebSocket reconnected with a new sid (peers already dropped our old sid on leave). */
   reset() {
     voiceLog('reset', this.links.size, this.mySid);
+    this.allowed = new Set();
+    this.expected.clear();
+    this.sfu.stop();
     for (const sid of [...this.links.keys()]) this.drop(sid, false);
     this.attempts.clear();
     this.hiSent.clear();
@@ -318,6 +420,7 @@ export class Mesh {
   }
 
   closeAll() {
+    this.expected.clear();
     this.allowed = new Set();
     this.house.onRtc = undefined;
     this.house.onLeave = undefined;

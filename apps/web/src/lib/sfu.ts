@@ -21,12 +21,12 @@ export function subscriptions(room: SfuRoom, self: number, pinned?: number): Sfu
   const sources: SfuSource[] = [];
   const priority = (sid: number) => (sid === pinned ? -1 : sid);
   const members = [...room.members].sort((a, b) => priority(a.sid) - priority(b.sid));
-  for (const { sid, rev, kinds } of members) {
+  for (const { sid, rev, kinds, trackRevs } of members) {
     if (sid === self) continue;
     for (const kind of kinds) {
       if (kind === 'cam' && cams-- <= 0) continue;
       if (kind === 'screen' && screens-- <= 0) continue;
-      sources.push({ sid, rev, kind });
+      sources.push({ sid, rev: trackRevs?.[kind] ?? rev, kind });
     }
   }
   return sources;
@@ -88,6 +88,7 @@ export class SfuClient {
   private rx?: RTCPeerConnection;
   private senders = new Map<SfuKind, RTCRtpSender>();
   private incoming = new Map<string, Incoming>();
+  private waitingForMic = new Map<number, { track: MediaStreamTrack; cancel: () => void }>();
   private routed = new Set<number>();
   private run = 0;
   private req = 0;
@@ -126,6 +127,7 @@ export class SfuClient {
     private media: LocalMedia,
     private ice: () => RTCIceServer[],
     private sink: Sink,
+    private directAudio: (sid: number) => boolean = () => true,
   ) {
     house.onSfu = (m) => this.message(m);
   }
@@ -166,6 +168,10 @@ export class SfuClient {
     this.offered = room;
     if (!room || room.scope !== this.scope) return;
     this.room = room;
+    for (const sid of this.waitingForMic.keys()) {
+      const member = room.members.find((p) => p.sid === sid);
+      if (!member?.kinds.includes('mic')) this.cancelMicWait(sid);
+    }
     if (room.joining) {
       const joining = new Set(room.joining);
       const present = new Set([...joining, ...room.members.map((p) => p.sid)]);
@@ -178,6 +184,40 @@ export class SfuClient {
     // Remove departed publishers immediately, even if another SDP exchange is in progress.
     for (const sid of this.routed) if (!room.members.some((p) => p.sid === sid)) this.remove(sid);
     this.refresh();
+  }
+
+  private cancelMicWait(sid: number) {
+    this.waitingForMic.get(sid)?.cancel();
+    this.waitingForMic.delete(sid);
+  }
+
+  /** ICE can connect before a remote microphone delivers its first packet. Leave the direct link alone until then. */
+  private micReady(sid: number, mic: Incoming | undefined) {
+    const track = mic?.transceiver.receiver.track;
+    if (track?.readyState === 'ended') throw new Error('SFU microphone ended');
+    // With no working direct audio to protect, attach the stream immediately. Chrome can wait
+    // for a player before it starts consuming an incoming track.
+    if (!track?.muted || !this.directAudio(sid)) {
+      this.cancelMicWait(sid);
+      return true;
+    }
+    if (this.waitingForMic.get(sid)?.track !== track) {
+      this.cancelMicWait(sid);
+      const retry = () => {
+        this.cancelMicWait(sid);
+        this.refresh();
+      };
+      track.addEventListener('unmute', retry);
+      track.addEventListener('ended', retry);
+      this.waitingForMic.set(sid, {
+        track,
+        cancel: () => {
+          track.removeEventListener('unmute', retry);
+          track.removeEventListener('ended', retry);
+        },
+      });
+    }
+    return false;
   }
 
   private remove(sid: number) {
@@ -195,6 +235,7 @@ export class SfuClient {
     this.tx = this.rx = undefined;
     this.senders.clear();
     this.incoming.clear();
+    for (const sid of this.waitingForMic.keys()) this.cancelMicWait(sid);
     this.deferMesh.clear();
     this.nextPublish = 0;
     for (const sid of this.routed) this.remove(sid);
@@ -217,6 +258,7 @@ export class SfuClient {
       this.rx?.close();
       this.rx = undefined;
       this.incoming.clear();
+      for (const sid of this.waitingForMic.keys()) this.cancelMicWait(sid);
       for (const sid of this.routed) this.remove(sid);
       this.working = false;
       this.refresh();
@@ -297,12 +339,17 @@ export class SfuClient {
     if (media.camTrack) tracks.set('cam', media.camTrack);
     if (media.screenTrack) tracks.set('screen', media.screenTrack);
     const changed = tracks.size !== this.senders.size || [...tracks.keys()].some((k) => !this.senders.has(k));
-    if (!changed) {
-      for (const [kind, track] of tracks) {
+    const retained = [...tracks.keys()].filter((kind) => this.senders.has(kind));
+    const incremental = this.room?.incremental && this.ready && this.tx && retained.length > 0;
+    if (!changed || incremental) {
+      for (const kind of retained) {
         const sender = this.senders.get(kind)!;
+        const track = tracks.get(kind)!;
         if (sender.track !== track) await sender.replaceTrack(track);
+        if (run !== this.run) return;
       }
-    } else {
+    }
+    if (changed) {
       // Camera and screen controls can change faster than the provider's publish window. Re-read
       // the current tracks after the wait, so rapidly cancelled captures are never advertised.
       const wait = this.nextPublish - Date.now();
@@ -311,29 +358,49 @@ export class SfuClient {
         if (run === this.run) await this.publish(run);
         return;
       }
-      this.ready = false;
-      this.tx?.close();
-      this.tx = undefined;
-      this.senders.clear();
-      if (!tracks.size) {
-        await this.request(run, { op: 'publish', tracks: [], sdp: 'off' });
-      } else {
-        const pc = this.connection(run);
-        this.tx = pc;
-        const outgoing = [...tracks].map(([kind, track]) => {
-          const maxBitrate = kind === 'mic' ? 64000 : kind === 'cam' ? 500000 : 1500000;
-          const tr = pc.addTransceiver(track, { direction: 'sendonly', sendEncodings: [{ maxBitrate }] });
-          this.senders.set(kind, tr.sender);
-          return { kind, tr };
-        });
+      const removed = [...this.senders.keys()].filter((kind) => !tracks.has(kind));
+      if (incremental && this.tx && removed.length) {
+        // Stop only the removed transceivers. Renegotiate additions separately after the publish cooldown.
+        const pc = this.tx;
+        const txs = pc.getTransceivers();
+        for (const kind of removed) {
+          const tr = txs.find((t) => t.sender === this.senders.get(kind));
+          if (!tr) throw new Error('Unknown publisher track');
+          tr.stop();
+          this.senders.delete(kind);
+        }
         const sdp = await localSdp(pc);
-        const r = await this.request(run, {
-          op: 'publish',
-          sdp,
-          tracks: outgoing.map(({ kind, tr }) => ({ kind, mid: tr.mid! })),
-        });
+        const r = await this.request(run, { op: 'withdraw', kinds: removed, sdp });
         await pc.setRemoteDescription({ type: 'answer', sdp: r.sdp });
-        await connected(pc);
+        if (run === this.run && tracks.size > this.senders.size) this.dirty = true;
+      } else {
+        if (!incremental) {
+          this.ready = false;
+          this.tx?.close();
+          this.tx = undefined;
+          this.senders.clear();
+        }
+        if (!tracks.size) {
+          await this.request(run, { op: 'publish', tracks: [], sdp: 'off' });
+        } else {
+          this.tx ??= this.connection(run);
+          const pc = this.tx;
+          const added = [...tracks].filter(([kind]) => !this.senders.has(kind));
+          const outgoing = added.map(([kind, track]) => {
+            const maxBitrate = kind === 'mic' ? 64000 : kind === 'cam' ? 500000 : 1500000;
+            const tr = pc.addTransceiver(track, { direction: 'sendonly', sendEncodings: [{ maxBitrate }] });
+            this.senders.set(kind, tr.sender);
+            return { kind, tr };
+          });
+          const sdp = await localSdp(pc);
+          const r = await this.request(run, {
+            op: incremental ? 'extend' : 'publish',
+            sdp,
+            tracks: outgoing.map(({ kind, tr }) => ({ kind, mid: tr.mid! })),
+          });
+          await pc.setRemoteDescription({ type: 'answer', sdp: r.sdp });
+          await connected(pc);
+        }
       }
       if (run !== this.run) return;
       this.nextPublish = Date.now() + 550;
@@ -390,7 +457,8 @@ export class SfuClient {
     const peers = new Map<number, SfuMedia>();
     for (const t of this.incoming.values()) {
       const { sid, kind, rev } = t.source;
-      if (!this.room.members.some((p) => p.sid === sid && p.rev === rev)) continue;
+      const member = this.room.members.find((p) => p.sid === sid);
+      if (!member?.kinds.includes(kind) || (member.trackRevs?.[kind] ?? member.rev) !== rev) continue;
       const remote = peers.get(sid) ?? { pc: this.rx! };
       remote[kind] = t;
       peers.set(sid, remote);
@@ -398,9 +466,11 @@ export class SfuClient {
     for (const p of snapshot.members) {
       if (p.sid === this.house.sid.peek()) continue;
       if (!this.room.members.some((t) => t.sid === p.sid && t.rev === p.rev)) continue;
+      const remote = peers.get(p.sid);
+      if (p.kinds.includes('mic') && (!remote?.mic || !this.micReady(p.sid, remote.mic))) continue;
       this.deferMesh.delete(p.sid);
       this.routed.add(p.sid);
-      this.sink(p.sid, peers.get(p.sid) ?? null);
+      this.sink(p.sid, remote ?? null);
     }
     this.recoveringReceiver = false;
     this.failures = 0;

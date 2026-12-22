@@ -626,9 +626,14 @@ function HouseShell({ view }: { view: HouseView }) {
       audience: house.status.peek() === 'open' ? w.audience : null,
       meeting: w.isMeetZone(w.zone.peek().id),
       call: !!(pair.peek() || house.myGroup() || inCall.peek()),
+      hearingSpeech: !mesh.deafened && w.audience.some((sid) => mesh.speaking.peek().has(sid)),
     }));
     const stopEntryMic = media.mic.subscribe((on) => {
       if (!on) meetMicOn.current = false;
+    });
+    // A background page cannot rely on the next animation frame to announce a closed or recovered mic.
+    const stopVoiceState = media.transmitting.subscribe(() => {
+      if (document.hidden && house.open) w.pushState();
     });
     let previous = roomOf(w.zone.peek().id);
     let wasMeeting = w.isMeetZone(previous);
@@ -721,6 +726,7 @@ function HouseShell({ view }: { view: HouseView }) {
       stopSession();
       stopZone();
       stopEntryMic();
+      stopVoiceState();
       stopProtection();
       stopCallMic();
       w.stop();
@@ -784,8 +790,6 @@ function HouseShell({ view }: { view: HouseView }) {
   const setFocus = (on: boolean) => {
     if (on === focus.value) return;
     focus.value = on;
-    deaf.value = on;
-    mesh.setDeafened(on);
     // in a meeting somewhere else, the status stays "ติดประชุม"; otherwise focus shows as its own status
     const meeting = status.value === 'meeting';
     if (on && !meeting) {
@@ -797,7 +801,9 @@ function HouseShell({ view }: { view: HouseView }) {
         ? meeting
           ? 'ติดประชุมแบบโฟกัส: ไม่ได้ยินเสียงคนรอบตัวแล้ว'
           : 'โหมดโฟกัส: ไม่ได้ยินเสียงคนรอบตัวแล้ว สถานะเป็น "โฟกัส อย่าเพิ่งกวน"'
-        : 'ออกจากโหมดโฟกัส ได้ยินเสียงคนรอบตัวแล้ว',
+        : deaf.value
+          ? 'ออกจากโหมดโฟกัส ยังปิดเสียงคนอื่นอยู่'
+          : 'ออกจากโหมดโฟกัส ได้ยินเสียงคนรอบตัวแล้ว',
     );
   };
   // eating at the fruit basket or sleeping on a futon shows as your status while it lasts;
@@ -1067,7 +1073,7 @@ function HouseShell({ view }: { view: HouseView }) {
   const lastGrp = useRef(0);
   useEffect(() => {
     if (myGrpId) {
-      mesh.sfu.stop();
+      mesh.sfu.audience('');
       mesh.update(new Set(), new Set(myGrp?.members));
       if (incoming.value) answerTalk(false);
       if (pair.value || asking.value) endTalk();
@@ -1115,12 +1121,16 @@ function HouseShell({ view }: { view: HouseView }) {
     return () => clearTimeout(t);
   }, [modal.value === 'break']);
 
-  // large calls: tell people why some friends are not heard
+  // Give new links time to connect before reporting a gap. Read the current count when the warning fires.
   const capped = world?.capped.value ?? 0;
   useEffect(() => {
-    if (capped > 0 && mesh.sfu.status.peek() !== 'joining')
-      toast(`คนในคอลเยอะ: ต่อเสียงกับ 8 คนที่ใกล้ที่สุดก่อน (อีก ${capped} คนเดินเข้าไปใกล้ ๆ เพื่อคุย)`, 4200);
-  }, [capped > 0]);
+    if (!world || !capped) return;
+    const timer = setTimeout(() => {
+      const missing = world.capped.peek();
+      if (missing) toast(`ยังเชื่อมต่อเสียงกับอีก ${missing} คนไม่สำเร็จ`, 4200);
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [world, capped > 0]);
 
   // the owner deleted the house while we were inside
   useEffect(() => {
@@ -1545,6 +1555,16 @@ function HouseShell({ view }: { view: HouseView }) {
   // keeps walking, hearing and the doors going and paints only now and then. (Asked of the page itself, after it changed,
   // so the map is never slowed down while anything of it shows.)
   const meetingOpen = inMeeting && meetMode.value === 'online';
+  // Joining online temporarily lets meeting voices through Focus. Explicit speaker mute is independent.
+  const muted = deaf.value || (focus.value && !meetingOpen);
+  useLayoutEffect(() => {
+    mesh.setDeafened(muted);
+  }, [mesh, muted]);
+  const hearOthers = () => {
+    deaf.value = false;
+    if (focus.peek() && !meetingOpen) setFocus(false);
+    mesh.resumeAudio();
+  };
   const callBig = callOpen.value;
   const quiet = inMeeting || focus.value || callBig || inCall.value || status.value === 'meeting';
   useEffect(() => {
@@ -1627,14 +1647,17 @@ function HouseShell({ view }: { view: HouseView }) {
     if (inside) return;
     if (
       mode === 'online' &&
-      // Keep the user's mute state on entering a room with automatic transcription.
+      // Joining to listen must not turn a muted, protected or previously used microphone back on.
+      !focus.peek() &&
+      !deaf.peek() &&
+      !media.rawTrack &&
       !house.speechEnabled.value &&
       !media.mic.value &&
       !house.office.value.stages.some((s) => s.zone === zoneId && s.uid !== self.uid && s.until > house.serverNow())
     ) {
       void media.setMic(true);
       meetMicOn.current = true;
-      toast('เข้าห้องประชุมแล้ว เปิดไมค์ให้แล้ว คนนอกห้องไม่ได้ยิน', 3500);
+      toast(media.pushToTalk.peek() ? 'เข้าห้องประชุมแล้ว กดค้างเพื่อพูด' : 'เข้าห้องประชุมแล้ว กำลังเปิดไมค์', 3500);
     } else if (mode === 'room' && houseDisplay.peek() !== 'simple')
       toast('นั่งในห้องประชุมแล้ว คนในห้องได้ยินกันเมื่อเปิดไมค์ คนนอกห้องไม่ได้ยิน', 3500);
   };
@@ -2528,14 +2551,8 @@ function HouseShell({ view }: { view: HouseView }) {
             }}
             inGroup={!!myGrp}
             inCall={inCall.value}
-            muted={deaf.value}
-            unmute={() => {
-              if (focus.value) setFocus(false);
-              else {
-                deaf.value = false;
-                mesh.setDeafened(false);
-              }
-            }}
+            muted={muted}
+            unmute={hearOthers}
           />
         )}
         {display === 'office' && world && (
@@ -2655,6 +2672,7 @@ function HouseShell({ view }: { view: HouseView }) {
             />
             {inMeeting && meetMode.value === 'online' && (
               <MeetingRoom
+                unmute={muted ? hearOthers : undefined}
                 house={house}
                 media={media}
                 mesh={mesh}
@@ -2686,6 +2704,7 @@ function HouseShell({ view }: { view: HouseView }) {
         )}
         {callOpen.value && (
           <CallOverlay
+            unmute={muted ? hearOthers : undefined}
             house={house}
             media={media}
             mesh={mesh}
@@ -3044,15 +3063,12 @@ function HouseShell({ view }: { view: HouseView }) {
             <button
               type="button"
               onClick={() => {
-                if (focus.value) setFocus(false);
-                else {
-                  deaf.value = !deaf.value;
-                  mesh.setDeafened(deaf.value);
-                }
+                if (muted) hearOthers();
+                else deaf.value = true;
                 pop.value = null;
               }}
             >
-              {deaf.value ? 'เปิดเสียงคนอื่น' : 'ปิดเสียงคนอื่นทั้งหมด'} <span>หูทวนลม</span>
+              {muted ? 'เปิดเสียงคนอื่น' : 'ปิดเสียงคนอื่นทั้งหมด'} <span>หูทวนลม</span>
             </button>
             <button
               type="button"
@@ -3219,8 +3235,16 @@ function HouseShell({ view }: { view: HouseView }) {
               aria-pressed={media.mic.value}
               onClick={() => void media.setMic(!media.mic.value)}
             >
-              <Icon name={media.mic.value ? 'mic' : 'micOff'} />
-              <small>{media.mic.value ? (media.pushToTalk.value ? 'กดค้าง Space' : 'ไมค์') : 'ปิดไมค์'}</small>
+              <Icon name={media.transmitting.value ? 'mic' : 'micOff'} />
+              <small>
+                {media.recovering.value
+                  ? 'กำลังต่อไมค์'
+                  : media.mic.value
+                    ? media.pushToTalk.value
+                      ? 'กดค้าง Space'
+                      : 'ไมค์'
+                    : 'ปิดไมค์'}
+              </small>
             </button>
             <button type="button" class="dk-caret" aria-label="ตั้งค่าเสียง" onClick={(e) => openPop('voice', e)}>
               <Icon name="down" />

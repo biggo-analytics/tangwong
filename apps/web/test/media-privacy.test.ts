@@ -35,7 +35,7 @@ let cleanup: () => void;
 function visit(audience: number[] | null = [4242]) {
   const media = new LocalMedia();
   const guard = new MediaPrivacy(media);
-  const room = { audience, call: false, meeting: false };
+  const room = { audience, call: false, meeting: false, hearingSpeech: false };
   const stop = guard.watch(() => room);
   cleanup = () => {
     stop();
@@ -187,6 +187,48 @@ describe('inactivity and protection levels', () => {
       expect(tracks[0]?.readyState).toBe('ended');
     },
   );
+
+  it.each(['high', 'recommended'] as const)(
+    'counts two-way conversation before the %s idle deadline',
+    async (level) => {
+      const { media, guard, room, reminder } = visit();
+      guard.choose(level);
+      await media.setMic(true);
+      for (let i = 0; i < 8; i++) {
+        media.level.value = 0.5;
+        tick(10);
+        media.level.value = 0;
+        tick(15);
+        room.hearingSpeech = true;
+        tick(5);
+        room.hearingSpeech = false;
+        tick(20);
+      }
+      expect(reminder()).toBeNull();
+      expect(media.mic.value).toBe(true);
+      // An unattended remote speaker cannot keep the input alive. Once shown, the warning needs an explicit answer.
+      room.hearingSpeech = true;
+      tick((level === 'high' ? 2 : 5) * minute);
+      expect(reminder()?.reason).toBe('idle');
+      media.level.value = 0.5;
+      tick(minute);
+      expect(media.mic.value).toBe(false);
+    },
+  );
+
+  it('does not extend the timer for background audio or for noise on one side', async () => {
+    const { media, guard, room, reminder } = visit();
+    guard.choose('high');
+    await media.setMic(true);
+    media.level.value = 0.5;
+    tick(minute);
+    visibility(true);
+    room.hearingSpeech = true;
+    tick(minute);
+    expect(reminder()?.reason).toBe('idle');
+    tick(30);
+    expect(media.mic.value).toBe(false);
+  });
 
   it('does not cut a call or meeting off, even if it starts just as an idle deadline expires', async () => {
     const { media, guard, room, reminder } = visit();

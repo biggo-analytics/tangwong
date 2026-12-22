@@ -97,6 +97,7 @@ function setup(mySid: number) {
   const peers = new Map<number, { mic: boolean }>();
   const house = {
     net: false,
+    quality: false,
     sid: signal(mySid),
     peer: (sid: number) => peers.get(sid),
     send: (m: OutMsg) => sent.push(m),
@@ -666,6 +667,107 @@ describe('Mesh: what each link carries', () => {
   const audios = () => [...document.querySelectorAll('.rtc-audio')].at(-1)!.querySelectorAll('audio');
   const ice = { candidate: 'candidate:1 1 udp 1 1.2.3.4 5 typ host' };
 
+  it('samples expected voices even without a link, excluding new, muted and departed peers', async () => {
+    const { mesh, house } = setup(1);
+    const send = vi.fn(async () => new Response());
+    vi.stubGlobal('fetch', send);
+    house.quality = true;
+    const voices = new Set([2, 3, 4]);
+    mesh.setDeafened(true);
+    mesh.setTalkers(new Set([2, 3]));
+    expect(mesh.expectVoices(voices)).toBe(0);
+    await vi.advanceTimersByTimeAsync(1000);
+    mesh.heal();
+    house.onLeave!(3);
+    voices.delete(3);
+    await vi.advanceTimersByTimeAsync(3999);
+    expect(send).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(mesh.expectVoices(voices)).toBe(1);
+    expect(send).toHaveBeenCalledWith(
+      '/api/quality',
+      expect.objectContaining({
+        body: JSON.stringify({ kind: 'coverage', expected: 1, missing: 1, missingMs: 5000 }),
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(59999);
+    expect(send).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(send).toHaveBeenLastCalledWith(
+      '/api/quality',
+      expect.objectContaining({
+        body: JSON.stringify({ kind: 'coverage', expected: 1, missing: 1, missingMs: 65000 }),
+      }),
+    );
+    mesh.setDeafened(false);
+    house.onReset!();
+    expect(mesh.expectVoices(voices)).toBe(0);
+    mesh.expectVoices(new Set());
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(send).toHaveBeenCalledTimes(2);
+    mesh.closeAll();
+  });
+
+  it('starts a fresh grace period after a hidden tab resumes and does not sample a disabled deployment', async () => {
+    const { mesh } = setup(1);
+    const send = vi.fn(async () => new Response());
+    vi.stubGlobal('fetch', send);
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const voices = new Set([2]);
+    try {
+      mesh.expectVoices(voices);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(mesh.expectVoices(voices)).toBe(1);
+      hidden.mockReturnValue(true);
+      expect(mesh.expectVoices(voices)).toBe(0);
+      await vi.advanceTimersByTimeAsync(65000);
+      hidden.mockReturnValue(false);
+      expect(mesh.expectVoices(voices)).toBe(0);
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      hidden.mockRestore();
+      mesh.closeAll();
+    }
+  });
+
+  it('measures playback and stopped RTP without treating a quiet mic or missing counters as lost audio', async () => {
+    const { mesh } = setup(1);
+    const speakers = new Set([2]);
+    mesh.update(speakers, speakers);
+    const pc = FakePC.all[0]!;
+    pc.connectionState = 'connected';
+    const tx = pc.getTransceivers()[0] as RTCRtpTransceiver;
+    Object.assign(tx.receiver, { track: { id: 'mic', readyState: 'live', enabled: true, muted: false } });
+    const audio = audios()[0]!;
+    audio.srcObject = new MediaStream([]);
+    Object.defineProperty(audio, 'paused', { value: false });
+    const counter = {
+      type: 'inbound-rtp',
+      kind: 'audio',
+      trackIdentifier: 'mic',
+      bytesReceived: 100,
+      totalAudioEnergy: 0,
+    };
+    pc.stats.set('in', counter);
+    mesh.expectVoices(speakers);
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(mesh.expectVoices(speakers)).toBe(0);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(mesh.expectVoices(speakers)).toBe(1);
+    counter.bytesReceived++;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(mesh.expectVoices(speakers)).toBe(0);
+    pc.stats.clear();
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(mesh.expectVoices(speakers)).toBe(0);
+    audio.volume = 0;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(mesh.expectVoices(speakers)).toBe(1);
+    mesh.setDeafened(true);
+    expect(mesh.expectVoices(speakers)).toBe(0);
+    mesh.closeAll();
+  });
+
   it('says bye to someone who may no longer be heard, and drops the link of someone who left without one', () => {
     const { mesh, sent, house } = setup(1);
     mesh.update(new Set([2]), new Set([2]));
@@ -883,7 +985,10 @@ describe('Mesh teardown', () => {
     house.onReset!();
     expect(first.closed).toBe(true);
     expect(sent).toEqual([]);
-
+    // Re-authorize from the fresh welcome roster before accepting an offer for the new session.
+    await signalFrom(2, { kind: 'sdp', type: 'offer', sdp: 'v=0', gen: 98 });
+    expect(FakePC.all).toHaveLength(1);
+    mesh.update(new Set(), new Set([2]));
     await signalFrom(2, { kind: 'sdp', type: 'offer', sdp: 'v=0', gen: 99 });
     await new Promise((r) => setTimeout(r, 10));
     expect(FakePC.all).toHaveLength(2);

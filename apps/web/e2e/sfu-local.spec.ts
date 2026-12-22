@@ -3,16 +3,28 @@ import { fakeSfu } from './fake-sfu';
 import { closePeople, onboard, person } from './helpers';
 
 const call = (p: Page) => p.getByRole('region', { name: 'คอลทั้งบ้าน' });
-const sounds = (p: Page) =>
+type Counters = { sid: number; bytes: number; energy: number };
+type Row = Counters & { state: string; paused: boolean; muted: boolean; volume: number };
+const sample = (p: Page) =>
   p.evaluate(async () => {
-    type Row = { state: string; bytes: number; energy: number; paused: boolean };
+    const rows = await (window as unknown as { __voiceCheck(): Promise<Row[]> }).__voiceCheck();
+    return rows.map(({ sid, bytes, energy }) => ({ sid, bytes, energy }));
+  });
+
+const sounds = (p: Page, baseline: Counters[] = []) =>
+  p.evaluate(async (before) => {
     const { __voiceCheck, __pcs } = window as unknown as {
       __voiceCheck(): Promise<Row[]>;
       __pcs: RTCPeerConnection[];
     };
     const rows = await __voiceCheck();
     const open = __pcs.filter((pc) => pc.connectionState !== 'closed');
-    const playing = rows.filter((r) => r.bytes > 0 && r.energy > 0 && !r.paused);
+    const playing = rows.filter((r) => {
+      const previous = before.find((b) => b.sid === r.sid);
+      return (
+        r.bytes > (previous?.bytes ?? 0) && r.energy > (previous?.energy ?? 0) && !r.paused && !r.muted && r.volume > 0
+      );
+    });
     return {
       receiving: rows.filter((r) => r.bytes > 0).length,
       audible: rows.filter((r) => r.energy > 0).length,
@@ -22,7 +34,7 @@ const sounds = (p: Page) =>
       pcs: open.length,
       mics: open.flatMap((pc) => pc.getSenders()).filter((s) => s.track?.kind === 'audio').length,
     };
-  });
+  }, baseline);
 
 // The trace would store nine simultaneous screenshots and raw session descriptions from the service.
 test.use({ trace: 'off' });
@@ -99,14 +111,23 @@ if (process.env.TW_LOCAL_SFU === '1')
       for (const name of ['แพรว', 'มิ้น', 'ใบเตย', 'ดาว', 'อิง', 'ก้อง', 'แก้ว', 'ฟ้า'])
         pages.push(await join(name, invitation));
       await Promise.all(pages.map((p) => p.getByRole('button', { name: 'คอลรวมทั้งบ้าน' }).click()));
-      const full = async () => {
+      const full = async (baseline: Counters[][] = []) => {
         await expect
-          .poll(async () => Promise.all(pages.map(sounds)), { timeout: 45000 })
+          .poll(async () => Promise.all(pages.map((page, i) => sounds(page, baseline[i]))), { timeout: 45000 })
           .toEqual(
             pages.map(() => ({ receiving: 8, audible: 8, playing: 8, forwarded: 8, direct: 0, pcs: 2, mics: 1 })),
           );
       };
       await full();
+      const { audioAllocations } = await service.inventory();
+      const continuity = async (video: boolean) => {
+        // One publication and eight subscriptions per live source. Wait for all clients, not just the first tile.
+        await expect
+          .poll(service.inventory, { timeout: 30000 })
+          .toEqual({ audio: 81, video: video ? 9 : 0, audioAllocations });
+        // Cumulative energy can still be positive long after the last audible packet.
+        await full(await Promise.all(pages.map(sample)));
+      };
       const other = pages[1]!;
       const camera = call(owner).getByRole('button', { name: 'กล้อง' });
       await camera.click();
@@ -119,10 +140,10 @@ if (process.env.TW_LOCAL_SFU === '1')
           { timeout: 30000 },
         )
         .toBe(true);
-      await full();
+      await continuity(true);
       await camera.click();
       await expect(call(other).locator('.vgrid video')).toHaveCount(0);
-      await full();
+      await continuity(false);
       const share = call(owner).getByRole('button', { name: 'แชร์จอ', exact: true });
       await expect(share).toHaveAttribute('aria-pressed', 'false');
       await share.click();
@@ -135,19 +156,26 @@ if (process.env.TW_LOCAL_SFU === '1')
           { timeout: 30000 },
         )
         .toBe(true);
-      await full();
+      await continuity(true);
       await expect(share).toHaveAttribute('aria-pressed', 'true');
       await expect(share).toContainText('หยุดแชร์');
       await share.click();
       await expect(share).toHaveAttribute('aria-pressed', 'false');
       await expect(call(other).locator('.stage video')).toHaveCount(0);
-      await full();
+      await continuity(false);
       expect(service.errors).toEqual([]);
       await pages.pop()!.context().close();
       await expect(call(owner).getByText(/คอลกลุ่มใหญ่ \(SFU\)/)).toHaveCount(0);
       await expect
-        .poll(() => sounds(owner), { timeout: 30000 })
-        .toEqual({ receiving: 7, audible: 7, playing: 7, forwarded: 0, direct: 7, pcs: 7, mics: 7 });
+        .poll(() => Promise.all(pages.map((p) => sounds(p))), { timeout: 30000 })
+        .toEqual(pages.map(() => ({ receiving: 7, audible: 7, playing: 7, forwarded: 0, direct: 7, pcs: 7, mics: 7 })));
+      // Cross the threshold again with working direct links. A cold start alone cannot exercise this handoff.
+      const returning = await join('ลม', invitation);
+      pages.push(returning);
+      await returning.getByRole('button', { name: 'คอลรวมทั้งบ้าน' }).click();
+      await full();
+      await full(await Promise.all(pages.map(sample)));
+      expect(service.errors).toEqual([]);
       expect(errors).toEqual([]);
     } catch (err) {
       console.log('Local SFU counters', await service.stats(), service.errors);
