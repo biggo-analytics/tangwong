@@ -7,7 +7,7 @@ import {
   type Role,
   type RoleDef,
 } from '@tangwong/protocol';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, errorText } from '../lib/api';
 import type { HouseSession } from '../lib/house';
 import { lazyScreen } from '../lib/lazy-screen';
@@ -18,6 +18,7 @@ import { ConfirmButton, Icon, Modal, Portrait, useOutsideClose } from './common'
 import { useHouseDay, WornBadge } from './Journal';
 import type { RolesDraft } from './RolesPanel';
 import { ThemePicker } from './ThemePicker';
+import '../styles/members.css';
 
 export function InviteModal({
   open,
@@ -162,6 +163,14 @@ export function MembersModal(props: {
   const today = useHouseDay(house, !!journal);
   const thanked = (journal?.lastThanks ?? -1) >= today;
   const [tab, setTab] = useState<Tab>('members');
+  const [search, setSearch] = useState('');
+  const [onlineOnly, setOnlineOnly] = useState(false);
+  const [manage, setManage] = useState<string | null>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    actions.current?.parentElement?.scrollIntoView?.({ block: 'nearest' });
+  }, [manage]);
   const [pickFor, setPickFor] = useState<string | null>(null);
   useOutsideClose(pickFor !== null, () => setPickFor(null), '.rpick, .rchip.new');
   const [confirmName, setConfirmName] = useState('');
@@ -193,6 +202,16 @@ export function MembersModal(props: {
   useEffect(() => {
     if (review && !reviewing) setReview(null);
   }, [review, reviewing]);
+  useEffect(() => {
+    if (!props.open || shown !== 'members') {
+      setManage(null);
+      setPickFor(null);
+    }
+    if (!props.open) {
+      setSearch('');
+      setOnlineOnly(false);
+    }
+  }, [props.open, shown]);
   const seen = new Set<string>();
   const repeated = new Set<string>();
   for (const m of members) {
@@ -216,23 +235,40 @@ export function MembersModal(props: {
       setBusy(false);
     }
   };
-  const tabs: [Tab, string][] = [['members', 'สมาชิก']];
-  if (owner) tabs.push(['roles', 'บทบาท']);
-  if (owner || coOwner) tabs.push(['settings', 'ตั้งค่าบ้าน']);
+  const tabs: [Tab, string, string][] = [['members', 'สมาชิก', 'friends']];
+  if (owner) tabs.push(['roles', 'บทบาท', 'shield']);
+  if (owner || coOwner) tabs.push(['settings', 'ตั้งค่าบ้าน', 'gear']);
+  const online = (m: Member) => m.uid === self.uid || props.online.has(m.uid);
+  const query = search.trim().toLowerCase();
+  const rows = members.filter((m) => {
+    if (onlineOnly && !online(m)) return false;
+    if (!query || m.name.toLowerCase().includes(query)) return true;
+    if (primary(m) && 'เจ้าของบ้าน'.includes(query)) return true;
+    if (house.isCoOwner(m.uid) && 'เจ้าของร่วม'.includes(query)) return true;
+    return defs.some((r) => house.memberRoles.value[m.uid]?.includes(r.id) && r.name.toLowerCase().includes(query));
+  });
   const membersDialog = (
     <Modal
       open={props.open}
       onClose={props.onClose}
       icon="friends"
       title="สมาชิกในบ้าน"
-      sub={owner ? 'ตั้งเจ้าของร่วมเพื่อช่วยดูแลบ้าน โดยคุณยังเป็นเจ้าของบ้าน' : 'ป้ายรูปโล่แสดงเจ้าของร่วมที่เจ้าของบ้านแต่งตั้ง'}
+      sub={`ทั้งหมด ${members.length} คน · ออนไลน์ ${members.filter(online).length} คน`}
       size="md"
       sheet
     >
       {tabs.length > 1 && (
         <div class="tabs rl-tabs" role="tablist" aria-label="หมวดของสมาชิกในบ้าน">
-          {tabs.map(([k, label]) => (
-            <button key={k} type="button" role="tab" aria-selected={shown === k} onClick={() => setTab(k)}>
+          {tabs.map(([k, label, icon]) => (
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              tabIndex={shown === k ? 0 : -1}
+              aria-selected={shown === k}
+              onClick={() => setTab(k)}
+            >
+              <Icon name={icon} />
               {label}
             </button>
           ))}
@@ -240,17 +276,51 @@ export function MembersModal(props: {
       )}
       {shown === 'members' && (
         <>
-          {journal && (
-            <div class="journal-members">
-              <button type="button" class="btn sm" onClick={props.onJournal}>
-                <Icon name="star" />
-                สมุดประจำบ้านของฉัน
-              </button>
-              <span aria-live="polite">{thanked ? 'ส่งคำขอบคุณแล้ววันนี้' : 'ขอบคุณเพื่อนได้วันละ 1 คน ผู้รับจะไม่เห็นชื่อคุณ'}</span>
-            </div>
-          )}
-          <ul class="members">
-            {members.map((m) => {
+          <div class="member-tools">
+            <label>
+              <Icon name="search" />
+              <input
+                ref={field}
+                type="search"
+                placeholder="ค้นหาชื่อหรือบทบาท"
+                aria-label="ค้นหาชื่อหรือบทบาท"
+                value={search}
+                onInput={(e) => setSearch(e.currentTarget.value)}
+              />
+            </label>
+            <button
+              type="button"
+              class="btn sm"
+              aria-pressed={onlineOnly}
+              aria-label="เฉพาะคนออนไลน์"
+              onClick={() => setOnlineOnly(!onlineOnly)}
+            >
+              <i />
+              ออนไลน์
+            </button>
+          </div>
+          {/* biome-ignore lint/a11y/noNoninteractiveTabindex: Members without actions can still scroll the list with a keyboard. */}
+          <ul class={`members roster${members.length >= 7 ? ' long' : ''}`} aria-label="รายชื่อสมาชิก" tabIndex={0}>
+            {rows.length === 0 && (
+              <li class="member-empty">
+                <span role="status">{members.length ? 'ไม่พบสมาชิกที่ตรงกัน' : 'กำลังโหลดสมาชิก…'}</span>
+                {members.length > 0 && (
+                  <button
+                    type="button"
+                    class="btn sm"
+                    onClick={() => {
+                      setSearch('');
+                      setOnlineOnly(false);
+                      field.current?.focus();
+                    }}
+                  >
+                    แสดงทั้งหมด
+                  </button>
+                )}
+              </li>
+            )}
+            {rows.map((m) => {
+              const identity = repeated.has(m.name) ? `${m.name} รหัสสมาชิก ${m.uid}` : m.name;
               const isOwner = primary(m);
               const appointed = !isOwner && house.isCoOwner(m.uid);
               const mayAct = !isOwner && m.uid !== self.uid && (owner || mayManageMember(house, m.uid));
@@ -259,134 +329,168 @@ export function MembersModal(props: {
               const held = defs.filter((r) => (house.memberRoles.value[m.uid] ?? []).includes(r.id));
               const addable = mayAssign ? defs.filter((r) => !held.some((h) => h.id === r.id) && grantable(r)) : [];
               const owed = m.uid === self.uid ? '' : owedLine(props.houseId, self.uid, m.uid);
+              const canManage = canKick || (owner && mayAct);
               return (
-                <li key={m.uid} class="mrow">
+                <li key={m.uid} class="mrow" data-online={online(m)}>
                   <Portrait pid={ensurePerson(m.uid, m.name, m.look)} />
-                  <div class="pinfo">
-                    <b>
-                      {m.name}
-                      {m.uid === self.uid && <em>คุณ</em>}
-                    </b>
-                    <span>
-                      {props.online.has(m.uid) || m.uid === self.uid ? 'ออนไลน์' : 'ออฟไลน์'}
-                      {owed && ` · ${owed}`}
-                    </span>
+                  <div class="member-id">
+                    <bdi>{m.name}</bdi>
+                    {m.uid === self.uid && <em>คุณ</em>}
+                    <span>{online(m) ? 'ออนไลน์' : 'ออฟไลน์'}</span>
+                    {owed && <small>{owed}</small>}
                     {repeated.has(m.name) && (
-                      <small style={{ overflowWrap: 'anywhere' }}>
+                      <small>
                         รหัสสมาชิก <bdi>{m.uid}</bdi>
                       </small>
                     )}
                     {journal && <WornBadge badge={house.memberBadges.value[m.uid]} />}
-                    <div class="mroles">
-                      {isOwner && <RoleChip color={OWNER_COLOR} name="เจ้าของบ้าน" />}
-                      {appointed && (
-                        <span class="rchip static">
-                          <Icon name="shield" />
-                          เจ้าของร่วม
-                        </span>
-                      )}
-                      {held.map((r) => (
-                        <RoleChip
-                          key={r.id}
-                          color={r.color}
-                          name={roleName(r)}
-                          onRemove={mayAssign && grantable(r) ? () => setHeld(m.uid, r.id, false) : undefined}
-                        />
-                      ))}
-                      {mayAssign && addable.length > 0 && (
-                        <button
-                          type="button"
-                          class="rchip new"
-                          aria-expanded={pickFor === m.uid}
-                          aria-label={`เพิ่มบทบาทให้ ${m.name}`}
-                          onClick={() => setPickFor(pickFor === m.uid ? null : m.uid)}
-                        >
-                          + บทบาท
-                        </button>
-                      )}
-                    </div>
-                    {pickFor === m.uid && addable.length > 0 && (
-                      <div class="rpick" role="menu" aria-label={`บทบาทที่ติดให้ ${m.name} ได้`}>
-                        {addable.map((r) => (
-                          <button
-                            type="button"
-                            role="menuitem"
-                            key={r.id}
-                            class="rchip"
-                            style={{ '--rc': r.color }}
-                            onClick={() => {
-                              setPickFor(null);
-                              setHeld(m.uid, r.id, true);
-                            }}
-                          >
-                            <i />
-                            {roleName(r)}
-                          </button>
-                        ))}
-                      </div>
+                  </div>
+                  <div class="mroles">
+                    {isOwner && <RoleChip color={OWNER_COLOR} name="เจ้าของบ้าน" />}
+                    {appointed && (
+                      <span class="rchip static co-owner">
+                        <Icon name="shield" />
+                        เจ้าของร่วม
+                      </span>
+                    )}
+                    {held.map((r) => (
+                      <RoleChip
+                        key={r.id}
+                        color={r.color}
+                        name={roleName(r)}
+                        onRemove={mayAssign && grantable(r) ? () => setHeld(m.uid, r.id, false) : undefined}
+                      />
+                    ))}
+                    {mayAssign && addable.length > 0 && (
+                      <button
+                        type="button"
+                        class="rchip new"
+                        aria-expanded={pickFor === m.uid}
+                        aria-label={`เพิ่มบทบาทให้ ${identity}`}
+                        onClick={() => setPickFor(pickFor === m.uid ? null : m.uid)}
+                      >
+                        + บทบาท
+                      </button>
                     )}
                   </div>
-                  {journal && m.uid !== self.uid && !thanked && house.status.value === 'open' && (
-                    <ConfirmButton
-                      class="btn sm journal-thank"
-                      label="ขอบคุณ"
-                      aria={`ขอบคุณ ${m.name}`}
-                      confirm="ยืนยันส่งคำขอบคุณ"
-                      onConfirm={() => house.send({ t: 'journal.thank', to: m.uid })}
-                    />
+                  <div class="member-actions">
+                    {journal && m.uid !== self.uid && !thanked && connected && (
+                      <ConfirmButton
+                        class="btn sm journal-thank"
+                        icon="heart"
+                        label="ขอบคุณ"
+                        aria={`ขอบคุณ ${identity}`}
+                        confirm="ยืนยันส่งคำขอบคุณ"
+                        onConfirm={() => house.send({ t: 'journal.thank', to: m.uid })}
+                      />
+                    )}
+                    {canManage && (
+                      <button
+                        type="button"
+                        class="btn sm manage-member"
+                        aria-expanded={manage === m.uid}
+                        aria-label={`จัดการสมาชิก ${identity}`}
+                        onClick={() => setManage(manage === m.uid ? null : m.uid)}
+                      >
+                        <span>จัดการ</span>
+                        <Icon name="more" />
+                      </button>
+                    )}
+                  </div>
+                  {pickFor === m.uid && addable.length > 0 && (
+                    <div class="rpick" role="menu" aria-label={`บทบาทที่ติดให้ ${identity} ได้`}>
+                      {addable.map((r) => (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          key={r.id}
+                          class="rchip"
+                          style={{ '--rc': r.color }}
+                          onClick={() => {
+                            setPickFor(null);
+                            setHeld(m.uid, r.id, true);
+                          }}
+                        >
+                          <i />
+                          {roleName(r)}
+                        </button>
+                      ))}
+                    </div>
                   )}
-                  {owner && mayAct && (
-                    <button
-                      type="button"
-                      class="btn sm"
-                      disabled={!connected}
-                      aria-haspopup="dialog"
-                      onClick={() => setReview({ uid: m.uid, name: m.name, on: !appointed })}
-                    >
-                      {appointed ? 'ถอดเจ้าของร่วม' : 'ตั้งเจ้าของร่วม'}
-                    </button>
-                  )}
-                  {owner && mayAct && (
-                    <ConfirmButton
-                      class="btn sm"
-                      label="ให้เป็นเจ้าของ"
-                      confirm={`ยืนยันให้ ${m.name}`}
-                      onConfirm={() =>
-                        void api
-                          .transferHouse(props.houseId, m.uid)
-                          .then(() => {
-                            toast(`${m.name} เป็นเจ้าของบ้านแล้ว คุณเป็นผู้ช่วยดูแล`);
-                            props.onChanged();
-                          })
-                          .catch((e) => toast(errorText(e)))
-                      }
-                    />
-                  )}
-                  {canKick && (
-                    <ConfirmButton
-                      class="btn sm stop"
-                      label="เชิญออก"
-                      confirm="ยืนยัน"
-                      onConfirm={() =>
-                        void api
-                          .kick(props.houseId, m.uid)
-                          .then(() => {
-                            toast(`เชิญ ${m.name} ออกแล้ว`);
-                            props.onChanged();
-                          })
-                          .catch((e) => toast(errorText(e)))
-                      }
-                    />
+                  {manage === m.uid && canManage && (
+                    <div ref={actions} class="member-manage">
+                      {owner && mayAct && (
+                        <div>
+                          <p>เจ้าของร่วมช่วยดูแลบ้านได้ โดยคุณยังเป็นเจ้าของบ้าน</p>
+                          <button
+                            type="button"
+                            class="btn sm"
+                            disabled={!connected}
+                            aria-haspopup="dialog"
+                            onClick={() => setReview({ uid: m.uid, name: m.name, on: !appointed })}
+                          >
+                            {appointed ? 'ถอดเจ้าของร่วม' : 'ตั้งเจ้าของร่วม'}
+                          </button>
+                        </div>
+                      )}
+                      {owner && mayAct && (
+                        <div>
+                          <p>
+                            เมื่อโอนบ้าน เจ้าของร่วมทุกคนจะถูกถอดสิทธิ์ เจ้าของใหม่จะเข้าถึงทุกโครงการ สิทธิ์ทีมและบันทึกเวลาของคุณทุกห้องจะถูกลบ
+                          </p>
+                          <ConfirmButton
+                            class="btn sm"
+                            label="ให้เป็นเจ้าของ"
+                            confirm={`ยืนยันให้ ${m.name}`}
+                            onConfirm={() =>
+                              void api
+                                .transferHouse(props.houseId, m.uid)
+                                .then(() => {
+                                  toast(`${m.name} เป็นเจ้าของบ้านแล้ว คุณเป็นผู้ช่วยดูแล`);
+                                  props.onChanged();
+                                })
+                                .catch((e) => toast(errorText(e)))
+                            }
+                          />
+                        </div>
+                      )}
+                      {canKick && (
+                        <div>
+                          <p>
+                            ผู้ที่ถูกเชิญออกจะหลุดทันทีและใช้ลิงก์เดิมกลับเข้ามาไม่ได้ บันทึกเวลาทุกห้องของสมาชิกคนนี้จะถูกลบ รวมถึงเวลาที่อนุมัติแล้ว
+                            ทำให้ยอดต้นทุนเปลี่ยนไป
+                          </p>
+                          <ConfirmButton
+                            class="btn sm stop"
+                            label="เชิญออก"
+                            confirm="ยืนยัน"
+                            onConfirm={() =>
+                              void api
+                                .kick(props.houseId, m.uid)
+                                .then(() => {
+                                  toast(`เชิญ ${m.name} ออกแล้ว`);
+                                  props.onChanged();
+                                })
+                                .catch((e) => toast(errorText(e)))
+                            }
+                          />
+                        </div>
+                      )}
+                    </div>
                   )}
                 </li>
               );
             })}
           </ul>
-          <p class="fine pad">
-            <Icon name="shield" /> คนที่ถูกเชิญออกจะถูกตัดการเชื่อมต่อทันทีและใช้ลิงก์ชวนเดิมกลับเข้ามาไม่ได้
-            การเชิญออกจะลบบันทึกเวลาของสมาชิกทุกห้อง รวมทั้งเวลาที่อนุมัติแล้ว ทำให้ยอดต้นทุนเปลี่ยนไป
-            {owner && ' เมื่อโอนบ้าน เจ้าของร่วมทุกคนจะถูกถอดสิทธิ์ เจ้าของใหม่จะเข้าถึงทุกโครงการ สิทธิ์ทีมและบันทึกเวลาของคุณทุกห้องจะถูกลบ'}
-          </p>
+          {journal && (
+            <div class="journal-members">
+              <button type="button" class="btn sm" onClick={props.onJournal}>
+                <Icon name="star" />
+                สมุดประจำบ้านของฉัน
+              </button>
+              <span aria-live="polite">{thanked ? 'ส่งคำขอบคุณแล้ววันนี้' : 'ขอบคุณได้วันละ 1 คน ผู้รับจะไม่เห็นชื่อคุณ'}</span>
+            </div>
+          )}
         </>
       )}
       {shown === 'roles' && <RolesTab house={house} ownerColor={OWNER_COLOR} draft={draft} setDraft={setDraft} />}
@@ -396,14 +500,16 @@ export function MembersModal(props: {
           {owner && (
             <>
               <p class="fine">
-                <Icon name="shield" /> โอนบ้านให้คนอื่นได้ที่ปุ่ม "ให้เป็นเจ้าของ" ในแท็บสมาชิก แล้วคุณจะเป็นผู้ช่วยดูแลและออกจากบ้านได้
+                โอนบ้านได้ที่แท็บสมาชิก เลือก “จัดการ” (••• บนมือถือ) แล้วกด “ให้เป็นเจ้าของ” คุณจะเป็นผู้ช่วยดูแลและออกจากบ้านได้
               </p>
               <SecurityHistory key={props.houseId} houseId={props.houseId} members={props.members} roles={defs} />
               <form class="danger" onSubmit={removeHouse}>
                 <h3>ลบบ้านนี้ถาวร</h3>
                 <p>ลบสมาชิก แชท ข้อความส่วนตัว บอร์ด นัด โต๊ะ ชิป และไฟล์ทั้งหมดของบ้าน กู้คืนไม่ได้ ทุกคนจะหลุดออกทันที</p>
                 <label>
-                  พิมพ์ชื่อบ้าน <b>{props.houseName}</b> เพื่อยืนยัน
+                  <span>
+                    พิมพ์ชื่อบ้าน <b>{props.houseName}</b> เพื่อยืนยัน
+                  </span>
                   <input
                     value={confirmName}
                     autoComplete="off"

@@ -1,0 +1,267 @@
+/* Keep search and the journal reachable while a long roster scrolls. */
+.member-tools,
+.member-tools label,
+.member-id,
+.mroles,
+.member-actions,
+.member-manage > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.member-tools {
+  flex: none;
+  padding: 12px var(--inset);
+}
+.member-tools label {
+  flex: 1;
+  min-width: 0;
+  padding: 0 12px;
+  background: var(--card);
+  border-radius: 12px;
+  color: var(--ink-2);
+  border: 1px solid color-mix(in srgb, var(--ink-2) 52%, var(--line));
+}
+.member-tools label:focus-within {
+  outline: 2px solid var(--accent);
+}
+.member-tools input {
+  color: var(--ink);
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  border: 0;
+  background: transparent;
+  outline: none;
+}
+.member-tools input::placeholder {
+  color: var(--ink-2);
+}
+.member-tools .btn {
+  min-height: 42px;
+  padding-inline: 16px;
+  border-radius: 12px;
+  background: var(--card);
+}
+.member-tools .btn[aria-pressed="true"],
+.manage-member[aria-expanded="true"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: currentColor;
+}
+.members.roster {
+  min-height: 120px;
+  margin-inline: var(--inset);
+  margin-bottom: 14px;
+  padding: 1px 14px;
+  gap: 0;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  scrollbar-width: thin;
+  max-height: min(62vh, 620px);
+}
+.roster.long {
+  height: min(62vh, 620px);
+}
+.roster .mrow {
+  display: grid;
+  grid-template-columns: 48px 26% minmax(0, 1fr) auto;
+  gap: 10px 14px;
+  padding: 13px 0;
+  border-radius: 0;
+  overflow-wrap: anywhere;
+}
+.roster .mrow + .mrow {
+  border-top: 1px solid var(--line);
+}
+.roster .mrow:hover {
+  background: transparent;
+}
+.mrow .por {
+  height: 48px;
+  width: 48px;
+  border: 2px solid var(--edge);
+  border-radius: 14px;
+  box-shadow: 0 2px var(--edge);
+}
+.member-id {
+  flex-wrap: wrap;
+  gap: 1px 6px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.member-id > bdi {
+  font: 500 17px / 1.35 var(--f-display);
+  color: var(--ink);
+}
+.member-id em {
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-style: normal;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.member-id > :is(span, small) {
+  width: 100%;
+  font-size: 12px;
+}
+.member-id > span:first-of-type::before,
+.member-tools i {
+  display: inline-block;
+  content: "";
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--ink-3);
+}
+.mrow[data-online="true"] .member-id > span:first-of-type::before,
+.member-tools i {
+  background: var(--leaf);
+  box-shadow: 0 0 0 3px var(--leaf-soft);
+}
+.mroles,
+.member-actions {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mroles .rchip {
+  min-height: 28px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--rc) 10%, var(--card));
+  border-color: color-mix(in srgb, var(--rc) 30%, var(--card));
+}
+.mroles .co-owner {
+  --rc: var(--accent);
+}
+.mroles .co-owner .pxi {
+  color: var(--accent);
+  width: 15px;
+}
+.mroles .new {
+  background: none;
+  border-color: var(--ink-3);
+}
+button.rchip:hover,
+.mroles .new[aria-expanded="true"] {
+  color: var(--accent);
+  border-color: currentColor;
+}
+.member-actions {
+  justify-content: flex-end;
+  max-width: 218px;
+}
+.member-actions .btn {
+  min-height: 36px;
+  white-space: normal;
+  border-radius: 10px;
+}
+.member-manage,
+.rpick {
+  grid-column: 1 / -1;
+  background: var(--card-2);
+  border-radius: 12px;
+  padding: 6px 12px;
+}
+.member-manage > div {
+  justify-content: space-between;
+  padding-block: 8px;
+  flex-wrap: wrap;
+}
+.member-manage > div + div {
+  border-top: 1px solid var(--line);
+}
+.member-manage p {
+  flex: 1 1 270px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.member-manage .btn {
+  min-width: 132px;
+  min-height: 36px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-color: var(--ink-3);
+}
+.roster .member-empty {
+  justify-content: center;
+  padding-block: 32px;
+  flex-wrap: wrap;
+}
+@media (max-width: 700px) {
+  .roster .mrow {
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    gap: 6px 10px;
+  }
+  .mrow .por {
+    width: 44px;
+    height: 44px;
+  }
+  .mroles {
+    grid-column: 2 / -1;
+  }
+  .mroles:empty,
+  .manage-member span:not(.ico) {
+    display: none;
+  }
+  .member-actions {
+    grid-column: 3;
+    grid-row: 1;
+    max-width: 138px;
+  }
+  .member-actions .btn,
+  .member-manage .btn,
+  .rpick .rchip,
+  .rl-chips .rchip {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .mroles button.rchip,
+  .mroles .rchip .rx {
+    min-height: 36px;
+    min-width: 36px;
+  }
+  .member-manage .btn {
+    flex: 1 0 auto;
+  }
+  .journal-members {
+    justify-content: center;
+  }
+  .journal-members .btn {
+    min-height: 44px;
+  }
+  .member-tools input {
+    font-size: 16px;
+    min-height: 42px;
+  }
+  .member-tools .btn {
+    min-height: 44px;
+  }
+  .members.roster {
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 380px) {
+  .tabs.rl-tabs .pxi {
+    display: none;
+  }
+  .member-tools .btn {
+    padding-inline: 8px;
+  }
+  .member-actions .journal-thank .pxi {
+    display: none;
+  }
+  .member-actions {
+    max-width: 118px;
+  }
+}
+@media (max-height: 530px) {
+  .members.roster {
+    flex-shrink: 0;
+    max-height: none;
+    height: auto;
+  }
+}

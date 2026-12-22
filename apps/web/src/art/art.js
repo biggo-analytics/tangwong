@@ -296,7 +296,15 @@ function spriteAnim(pid,dir,moving,walk,sit,now,full){
 }
 const DOGFACE=sprite2(16,13,R=>{R(1,0,3,6,'#7A5230');R(12,0,3,6,'#7A5230');R(3,1,10,9,'#F4EEE2');R(4,3,4,4,'#9A6A40');R(5,4,1,2,INK);R(10,4,1,2,INK);R(7,7,2,2,INK);R(8,9,1,1,'#E77D8A');R(4,10,8,3,'#F4EEE2')},INK);
 const porCache={};
-function porSrc(pid){if(porCache[pid])return porCache[pid];let c;if(pid==='dang'){c=DOGFACE}else{const sp=sprite(pid,'down',0,false);c=mk(18,15);c.getContext('2d').drawImage(sp,0,sp.height-25,18,15,0,0,18,15)}porCache[pid]=c;return c}
+function porSrc(pid){
+  if(pid==='dang')return DOGFACE;
+  if(porCache[pid])return porCache[pid];
+  // The layered face starts on row 10, with eyes on 20–21. Leave room below for shoulders in a round portrait.
+  const sp=sprite(pid,'down',0,false),layered=lzReady(pid);
+  const c=mk(18,layered?18:15);
+  c.getContext('2d').drawImage(sp,0,layered?-10:0);
+  porCache[pid]=c;return c;
+}
 function portrait(pid){const s=porSrc(pid),c=mk(s.width,s.height);c.getContext('2d').drawImage(s,0,0);c.style.setProperty('--pbg',PEOPLE[pid].bg);c.setAttribute('aria-hidden','true');return c}
 /* ---------- props ---------- */
 const DOG=[0,1].map(f=>sprite2(22,12,R=>{const b='#F4EEE2',p='#7A5230';R(0,5,3,2,b);R(3,3-f,13,7+f,b);R(6,3-f,4,3,p);R(11,6,3,3,p);R(15,3,6,7,b);R(17,2,3,3,p);R(18,6,2,1,INK);R(20,7,1,1,INK);R(5,9,3,2,b);R(12,9,3,2,b)},INK));

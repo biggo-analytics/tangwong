@@ -1,5 +1,57 @@
 [
   {
+    "id": "updates-month-filter",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "เลือกเดือนเพื่อดูอัปเดตย้อนหลัง",
+      "เปิด “มีอะไรใหม่” แล้วเลือกเดือนที่ต้องการ จะค้นหาคำหรือกรองประเภทพร้อมกันก็ได้ กด “ล้างตัวกรอง” เพื่อกลับมาดูประวัติทั้งหมด"
+    ],
+    "en": [
+      "Browse past updates by month",
+      "Open What’s new and choose a month. Combine it with a category or search term to narrow the list. Select Clear filters to see the full history again."
+    ]
+  },
+  {
+    "id": "house-dialogs-member-search",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ค้นหาสมาชิกตามชื่อหรือบทบาทได้แล้ว",
+      "เปิด “สมาชิก” แล้วพิมพ์ชื่อหรือบทบาท หรือกด “ออนไลน์” เพื่อดูว่าใครอยู่ในบ้าน ผู้ที่มีสิทธิ์ดูแลสมาชิกกด “จัดการ” (••• บนมือถือ) ข้างชื่อเพื่อดูคำสั่งและผลก่อนยืนยัน หน้าต่างในบ้านปรับสีตามธีมกลางวันและกลางคืน เลือกหมวดหมู่และกดส่งรายงานได้สะดวกแม้หมุนจอมือถือ"
+    ],
+    "en": [
+      "Find house members by name or role",
+      "In Members, search by name or role, or select Online. If you manage members, select Manage (••• on mobile) beside a name to review actions before confirming. Dialogs follow your day or night theme. Report controls stay easy to tap when you rotate your phone."
+    ]
+  },
+  {
+    "id": "general-media-reminders",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ไมค์ กล้อง และแชร์จอใช้ระดับ “ทั่วไป” เป็นค่าเริ่มต้น",
+      "หากยังไม่ได้เลือกระดับ ระบบจะเตือนเมื่อไม่ได้ใช้งาน 15 นาที โดยไม่ปิดอุปกรณ์เพราะไม่มีการใช้งาน หากต้องการให้ปิดเมื่อไม่ตอบ ไปที่ “อื่น ๆ” → “ป้องกันลืมปิด” แล้วเลือก “แนะนำ” หรือ “ความเป็นส่วนตัวสูง” ระดับที่เลือกไว้ในเบราว์เซอร์นี้ยังคงเดิม"
+    ],
+    "en": [
+      "General is the new default for mic, camera and screen sharing reminders",
+      "If you haven’t chosen a level, you’ll get a reminder after 15 minutes of inactivity. Your devices stay on. For automatic shutoff after an unanswered reminder, open More → Media protection and select Recommended or High privacy. Your existing browser setting is preserved."
+    ]
+  },
+  {
+    "id": "member-portrait-crop",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "รูปโปรไฟล์แสดงใบหน้าตัวละครครบขึ้น",
+      "เปิด “สมาชิก” เพื่อดูรูปโปรไฟล์ที่ปรับตำแหน่งใบหน้าแล้ว ตัวละครที่แต่งทรงผมหรือใส่เครื่องประดับจะเห็นใบหน้าชัดขึ้นทั้งบนมือถือและคอมพิวเตอร์"
+    ],
+    "en": [
+      "Character portraits now show the whole face",
+      "Open Members to see the corrected portraits. Faces are easier to recognise on phones and computers, including characters with custom hair and accessories."
+    ]
+  },
+  {
     "id": "media-privacy-reminders",
     "day": null,
     "kind": "new",
@@ -18,11 +70,11 @@
     "kind": "new",
     "th": [
       "ตั้งเจ้าของร่วมมาช่วยดูแลบ้าน",
-      "เจ้าของบ้านเปิด “สมาชิก” แล้วเลือก “ตั้งเจ้าของร่วม” เพื่อให้เพื่อนช่วยจัดห้อง ดูแลสมาชิก เปลี่ยนธีม และเปิดเทศกาลได้ ถอดสิทธิ์ได้จากหน้าเดิม เจ้าของบ้านคนเดียวเท่านั้นที่แต่งตั้งเจ้าของร่วม โอนบ้าน หรือลบบ้านได้"
+      "เจ้าของบ้านเปิด “สมาชิก” แล้วกด “จัดการ” (••• บนมือถือ) ข้างชื่อเพื่อน เลือก “ตั้งเจ้าของร่วม” เพื่อให้เพื่อนช่วยจัดห้อง ดูแลสมาชิก เปลี่ยนธีม และเปิดเทศกาลได้ ถอดสิทธิ์ได้จากหน้าเดิม เจ้าของบ้านคนเดียวเท่านั้นที่แต่งตั้งเจ้าของร่วม โอนบ้าน หรือลบบ้านได้"
     ],
     "en": [
       "Share the work of running your house",
-      "Open Members to appoint a co-owner who can manage rooms and members, choose a theme and turn on festivals. You can revoke the appointment there at any time. Only the primary owner can appoint co-owners, transfer ownership or delete the house."
+      "Open Members and select Manage (••• on mobile) to appoint a co-owner who can manage rooms and members, choose a theme and turn on festivals. You can revoke the appointment there at any time. Only the primary owner can appoint co-owners, transfer ownership or delete the house."
     ]
   },
   {

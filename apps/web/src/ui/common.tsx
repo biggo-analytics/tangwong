@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import * as A from '../art/art.js';
 import { cardURL } from '../art/cards.js';
 import { language, t } from '../lib/i18n';
+import { mode } from '../lib/store';
 
 /** Pixel/stroke icon from the art module (static, trusted SVG markup). */
 export function Icon({ name }: { name: string }) {
@@ -90,10 +91,22 @@ export function Modal(props: {
     if (!props.open || !el) return;
     const back = document.activeElement as HTMLElement | null;
     openDialogs.push(el);
-    el.focus({ preventScroll: true });
+    (el.querySelector<HTMLElement>('[data-initial-focus]') ?? el).focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || openDialogs.at(-1) !== el) return;
       if (e.key === 'Tab') trapTab(el, e);
+      const active = document.activeElement;
+      if (!e.altKey && !e.ctrlKey && !e.metaKey && active?.matches('[role="tab"]') && el.contains(active)) {
+        const tabs = Array.from(active.parentElement!.querySelectorAll<HTMLElement>(':scope > [role="tab"]:enabled'));
+        const i = tabs.indexOf(active as HTMLElement);
+        const next = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: tabs.length - 1 }[e.key];
+        if (i >= 0 && next !== undefined) {
+          e.preventDefault();
+          const tab = tabs[(next + tabs.length) % tabs.length]!;
+          tab.focus();
+          tab.click();
+        }
+      }
       if (e.key === 'Escape') {
         e.preventDefault();
         close.current();
@@ -121,12 +134,19 @@ export function Modal(props: {
       <div
         ref={dialog}
         tabIndex={-1}
-        class={`modal px ${props.size ?? ''} ${props.sheet ? 'sheet' : ''}`}
+        class={`modal px ${props.size ? `modal-${props.size}` : ''} ${props.sheet ? 'sheet' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={props.label ?? props.title}
       >
         <header class="m-head">
+          <img
+            class="m-scene"
+            src={mode.value === 'night' ? '/icons/welcome-night.png' : '/icons/welcome-garden.png'}
+            width={800}
+            height={220}
+            alt=""
+          />
           <span class="m-ico">
             <Icon name={props.icon} />
           </span>
@@ -210,6 +230,7 @@ export function ConfirmButton(props: {
   class?: string;
   /** Spoken name while the visible label is short (the confirm text names itself once armed). */
   aria?: string;
+  icon?: string;
   onConfirm: () => void;
 }) {
   const [armed, setArmed] = useState(false);
@@ -231,6 +252,7 @@ export function ConfirmButton(props: {
         } else setArmed(true);
       }}
     >
+      {!armed && props.icon && <Icon name={props.icon} />}
       {armed ? props.confirm : props.label}
     </button>
   );

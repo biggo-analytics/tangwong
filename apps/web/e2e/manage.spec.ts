@@ -10,10 +10,12 @@ test('hand the house to a friend, who then deletes it for everyone', async ({ br
   // A (owner) makes B the owner
   await a.getByRole('button', { name: 'สมาชิก' }).click();
   const rowB = a.locator('.members li', { hasText: 'แพรว' });
+  await rowB.getByRole('button', { name: 'จัดการสมาชิก แพรว' }).click();
+  await expect(rowB.getByText(/เจ้าของใหม่จะเข้าถึงทุกโครงการ/)).toBeVisible();
   await rowB.getByRole('button', { name: 'ให้เป็นเจ้าของ' }).click();
   await rowB.getByRole('button', { name: 'ยืนยันให้ แพรว' }).click();
   await expect(rowB).toContainText('เจ้าของบ้าน');
-  await expect(a.locator('.members li', { hasText: 'ต้น' })).toContainText('ผู้ช่วยดูแล');
+  await expect(a.locator('.members li', { has: a.getByText('ต้น', { exact: true }) })).toContainText('ผู้ช่วยดูแล');
   await expect(a.getByRole('button', { name: 'ลบบ้านถาวร' })).toHaveCount(0);
   await a.keyboard.press('Escape');
 

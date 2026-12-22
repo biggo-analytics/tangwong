@@ -64,15 +64,19 @@ const row = (i: number) => root.querySelectorAll('.mrow')[i]!;
 const review = () => root.querySelectorAll('[role="dialog"]')[1];
 const check = () => review()!.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
 async function appoint() {
+  if (!button('ตั้งเจ้าของร่วม', row(2))) await click('จัดการ', row(2));
   await click('ตั้งเจ้าของร่วม', row(2));
   await vi.waitFor(() => expect(button('ยืนยันแต่งตั้ง')).toBeDefined());
 }
 
 it('distinguishes same-name members and requires a checked, single-use confirmation for the correct uid', async () => {
   mount();
+  expect(button('จัดการ', row(0))).toBeUndefined();
   expect(button('ตั้งเจ้าของร่วม', row(0))).toBeUndefined();
   expect(row(1).textContent).toContain('second');
   expect(row(2).textContent).toContain('third');
+  expect(button('จัดการ', row(1))?.getAttribute('aria-label')).toContain('รหัสสมาชิก second');
+  expect(button('จัดการ', row(2))?.getAttribute('aria-label')).toContain('รหัสสมาชิก third');
   await appoint();
   expect(review()?.textContent).toContain('third');
   expect(review()?.textContent).toContain('ปลดล็อกห้องประชุมจากนอกห้อง');
@@ -145,6 +149,8 @@ it('keeps a failed appointment unconfirmed and editable', async () => {
 it('shows co-owners only theme settings and drops the tab immediately when rights are revoked', async () => {
   mount('second');
   expect(button('บทบาท')).toBeUndefined();
+  await click('จัดการ', row(2));
+  expect(button('เชิญออก', row(2))).toBeDefined();
   expect(button('ตั้งเจ้าของร่วม')).toBeUndefined();
   expect(button('ให้เป็นเจ้าของ')).toBeUndefined();
   await click('ตั้งค่าบ้าน');
@@ -192,4 +198,33 @@ it('keeps the owner role editor draft when switching tabs after a lazy load', as
   await click('สมาชิก');
   await click('บทบาท');
   expect(root.querySelector<HTMLInputElement>('.rolesui input:not([type=checkbox])')?.value).toBe('บทบาทใหม่');
+});
+
+it('filters locally by role or name, retains duplicate IDs and intersects with live presence', async () => {
+  mount();
+  act(() => {
+    house.memberRoles.value = { second: [CO_OWNER_ROLE_ID], third: ['decorator'] };
+  });
+  const field = root.querySelector<HTMLInputElement>('input[type="search"]')!;
+  const search = (name: string) =>
+    act(() => {
+      field.value = name;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  const rows = () => root.querySelectorAll('.mrow');
+  expect(root.textContent).toContain('ทั้งหมด 3 คน · ออนไลน์ 1 คน');
+  await search(' เพื่อน ');
+  expect(rows()).toHaveLength(2);
+  await search('เจ้าของร่วม');
+  expect(rows()).toHaveLength(1);
+  expect(row(0).textContent).toContain('second');
+  await search('ช่างตกแต่ง');
+  expect(row(0).textContent).toContain('third');
+  await click('ออนไลน์');
+  expect(rows()).toHaveLength(0);
+  expect(root.textContent).toContain('ไม่พบสมาชิกที่ตรงกัน');
+  await click('แสดงทั้งหมด');
+  expect(rows()).toHaveLength(3);
+  expect(document.activeElement).toBe(field);
+  expect(request).not.toHaveBeenCalled();
 });

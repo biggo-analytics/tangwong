@@ -14,7 +14,7 @@ import { Composer, type ComposerApi } from './ChatComposer';
 import { FilesLinks, SearchPane, SearchResults, useSearch } from './ChatFind';
 import { ActivityPane, ThreadsPane } from './ChatOverview';
 import { followLatestOnResize, Md, ThreadPanel, ThreadSum } from './ChatThread';
-import { Icon, Portrait } from './common';
+import { Icon, Modal, Portrait } from './common';
 import { DeskWork, deskBody } from './DeskNote';
 import { FileCard, FilesPane } from './Files';
 
@@ -139,25 +139,13 @@ function ForwardDialog(props: {
   const needle = q.trim().toLowerCase();
   const rooms = [{ id: 0, name: 'ห้องรวม' }, ...props.rooms].filter((r) => r.name.toLowerCase().includes(needle));
   const people = props.people.filter((p) => p.name.toLowerCase().includes(needle));
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && props.onClose();
-    document.addEventListener('keydown', key);
-    return () => document.removeEventListener('keydown', key);
-  }, []);
   return (
-    <div class="fwd-scrim" onPointerDown={(e) => e.target === e.currentTarget && props.onClose()}>
-      <div class="fwd px" role="dialog" aria-label="ส่งต่อข้อความ">
-        <header>
-          <h3>ส่งต่อข้อความ</h3>
-          <button type="button" class="icon-btn" aria-label="ปิด" onClick={props.onClose}>
-            <Ico n="close" />
-          </button>
-        </header>
+    <Modal open onClose={props.onClose} title="ส่งต่อข้อความ" icon="send" size="sm">
+      <div class="fwd">
         <blockquote>{props.line.file ? `แนบไฟล์ ${props.line.text}` : props.line.text}</blockquote>
         {props.fromDm && <p class="hint">นี่คือข้อความส่วนตัว คนที่ได้รับข้อความส่งต่อจะอ่านข้อความนี้ได้</p>}
         <input
-          // biome-ignore lint/a11y/noAutofocus: the dialog opens for this
-          autoFocus
+          data-initial-focus
           aria-label="ค้นหาห้องหรือชื่อ"
           placeholder="ค้นหาห้องหรือชื่อ"
           value={q}
@@ -186,7 +174,7 @@ function ForwardDialog(props: {
           ))}
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }
 

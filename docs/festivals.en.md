@@ -14,13 +14,13 @@ The house remembers the last 32 events in first-contribution order without recor
 
 ## Let a friend help manage the house
 
-As the owner, open **Members** and choose **ตั้งเจ้าของร่วม** beside a friend's name. Check their name, member ID and permissions, tick the review box and choose **ยืนยันแต่งตั้ง**. You remain the owner. The separate **ให้เป็นเจ้าของ** button transfers the house.
+As the owner, open **Members**, select **จัดการ** (••• on mobile) beside a friend's name and choose **ตั้งเจ้าของร่วม**. Check their name, member ID and permissions, tick the review box and choose **ยืนยันแต่งตั้ง**. You remain the owner. The separate **ให้เป็นเจ้าของ** button transfers the house.
 
 Any member can contribute to a festival without an appointment. Co-owners can also change the permanent theme under **Members → House settings**, manage rooms, desks and game tables, and assign certain roles within [these limits](adr/0032-house-co-owners.en.md).
 
 **Co-owners can remove eligible members.** Removal deletes that member's [time records](team-hub.en.md) in every room, including approved entries.
 
-To revoke the appointment, choose **ถอดเจ้าของร่วม → ยืนยันถอดสิทธิ์** in the member list. This takes effect immediately. The member stays in the house and keeps their separate roles. Transferring the house ends all co-owner appointments.
+To revoke the appointment, choose **จัดการ → ถอดเจ้าของร่วม → ยืนยันถอดสิทธิ์** in the member list. This takes effect immediately. The member stays in the house and keeps their separate roles. Transferring the house ends all co-owner appointments.
 
 ## Calendar in Bangkok time
 

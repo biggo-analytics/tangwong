@@ -35,11 +35,16 @@ async function enterMuted(page: Page) {
   return room;
 }
 
-test('leaving the meeting stops the real display track by default', async ({ browser }) => {
+test('leaving the meeting stops the real display track in recommended mode', async ({ browser }) => {
   skipScreenShareOnLinuxWebkit();
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านหยุดแชร์');
   await a.evaluate(WATCH);
+  await a.getByRole('button', { name: 'อื่น ๆ', exact: true }).click();
+  await a.getByRole('button', { name: 'ป้องกันลืมปิด ไมค์ กล้อง แชร์จอ', exact: true }).click();
+  const settings = a.getByRole('dialog', { name: 'ป้องกันลืมปิดไมค์และกล้อง' });
+  await settings.getByRole('radio', { name: 'แนะนำ' }).check();
+  await settings.getByRole('button', { name: 'ปิด', exact: true }).click();
   const room = await enterMuted(a);
   const roomB = await enterMuted(b);
   await room.getByRole('button', { name: 'แชร์จอ' }).click();
@@ -57,17 +62,12 @@ test('leaving the meeting stops the real display track by default', async ({ bro
   expect(errors).toEqual([]);
 });
 
-test('a share follows the sharer out only after explicit consent in general mode', async ({ browser }) => {
+test('by default a share follows the sharer out only after explicit consent', async ({ browser }) => {
   skipScreenShareOnLinuxWebkit();
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านแชร์ตาม');
   await a.evaluate(WATCH);
 
-  await a.getByRole('button', { name: 'อื่น ๆ', exact: true }).click();
-  await a.getByRole('button', { name: 'ป้องกันลืมปิด ไมค์ กล้อง แชร์จอ', exact: true }).click();
-  const settings = a.getByRole('dialog', { name: 'ป้องกันลืมปิดไมค์และกล้อง' });
-  await settings.getByRole('radio', { name: 'ทั่วไป' }).click();
-  await settings.getByRole('button', { name: 'ปิด', exact: true }).click();
   const room = await enterMuted(a);
   const roomB = await enterMuted(b);
   await room.getByRole('button', { name: 'แชร์จอ' }).click();

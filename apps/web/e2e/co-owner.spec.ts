@@ -19,6 +19,10 @@ test('only the primary owner can appoint and revoke a co-owner while both are in
   await a.goto(new URL('?manage=members', a.url()).href);
   await expect(owner).toBeVisible();
   await expect(a).not.toHaveURL(/manage=/);
+  const manage = row.getByRole('button', { name: 'จัดการสมาชิก แพรว' });
+  await expect(manage).toHaveAttribute('aria-expanded', 'false');
+  await expect(manage.locator('svg')).toBeVisible();
+  await manage.click();
   await expect(row.getByRole('button', { name: 'ตั้งเจ้าของร่วม' })).toBeEnabled();
   // Both sheets grow after opening when the live list or the confirmation chunk arrives.
   const fits = (el: Element) => el.getBoundingClientRect().bottom <= window.innerHeight + 1;
@@ -33,7 +37,7 @@ test('only the primary owner can appoint and revoke a co-owner while both are in
   await confirm.click();
   await expect(appointment).toHaveCount(0);
   await expect(badge).toBeVisible();
-  await expect(owner.locator('.members li', { hasText: 'ต้น' })).toContainText('เจ้าของบ้าน');
+  await expect(owner.locator('.members li', { has: a.getByText('ต้น', { exact: true }) })).toContainText('เจ้าของบ้าน');
   await b.bringToFront();
   await expect(member.getByRole('tab', { name: 'ตั้งค่าบ้าน' })).toBeVisible();
   await expect(member.getByRole('button', { name: /ให้เป็นเจ้าของ|ตั้งเจ้าของร่วม|ถอดเจ้าของร่วม/ })).toHaveCount(0);
@@ -65,5 +69,62 @@ test('only the primary owner can appoint and revoke a co-owner while both are in
   await b.getByRole('button', { name: 'สมาชิก' }).click();
   await expect(member).toBeVisible();
   await expect(member.getByRole('tab')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('the roster follows appearance and presence and is usable with a keyboard on a narrow screen', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors);
+  await a.bringToFront();
+  await a.emulateMedia({ colorScheme: 'dark' });
+  await a.getByRole('button', { name: 'สมาชิก', exact: true }).click();
+  const panel = a.getByRole('dialog', { name: 'สมาชิกในบ้าน' });
+  await expect(panel.locator('.m-scene')).toHaveAttribute('src', '/icons/welcome-night.png');
+  await a.emulateMedia({ colorScheme: 'light' });
+  await expect(panel.locator('.m-scene')).toHaveAttribute('src', '/icons/welcome-garden.png');
+  const members = panel.getByRole('tab', { name: 'สมาชิก', exact: true });
+  await members.press('End');
+  await expect(panel.getByRole('tab', { name: 'ตั้งค่าบ้าน' })).toBeFocused();
+  await a.keyboard.press('ArrowRight');
+  await expect(members).toHaveAttribute('aria-selected', 'true');
+  await a.setViewportSize({ width: 320, height: 568 });
+  const field = panel.getByRole('searchbox');
+  await field.fill('แพรว');
+  // Leave room for results even when the software keyboard covers half the screen.
+  await a.evaluate(() => {
+    const view = window.visualViewport!;
+    Object.defineProperty(view, 'height', { configurable: true, value: 260 });
+    view.dispatchEvent(new Event('resize'));
+  });
+  await expect.poll(() => panel.evaluate((el) => el.clientHeight)).toBeLessThan(260);
+  await expect.poll(() => panel.locator('.roster').evaluate((el) => el.clientHeight)).toBeGreaterThan(100);
+  await a.evaluate(() => {
+    const view = window.visualViewport!;
+    Reflect.deleteProperty(view, 'height');
+    view.dispatchEvent(new Event('resize'));
+  });
+  await expect(panel.locator('.mrow')).toHaveCount(1);
+  await panel.getByRole('button', { name: 'เฉพาะคนออนไลน์' }).click();
+  await expect(panel.locator('.mrow')).toContainText('แพรว');
+  await b.close();
+  await expect(panel.getByText('ไม่พบสมาชิกที่ตรงกัน')).toBeVisible();
+  await panel.getByRole('button', { name: 'แสดงทั้งหมด' }).click();
+  await expect(field).toBeFocused();
+  await expect(panel.locator('.mrow')).toHaveCount(2);
+  await panel.getByRole('button', { name: 'จัดการสมาชิก แพรว' }).click();
+  await expect(panel.getByRole('button', { name: 'เชิญออก' })).toBeVisible();
+  for (const size of [
+    { width: 320, height: 568 },
+    { width: 568, height: 320 },
+  ]) {
+    await a.setViewportSize(size);
+    for (const box of [panel, panel.locator('.roster')]) {
+      await expect.poll(() => box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    }
+  }
+  await a.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
   expect(errors).toEqual([]);
 });

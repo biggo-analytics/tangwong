@@ -67,8 +67,10 @@ export function Updates() {
   const { notes, failed, retry } = useUpdates();
   const [query, search] = useState('');
   const [kind, select] = useState<Filter>('all');
+  const [month, setMonth] = useState('');
   const lang = language.value;
   const title = t('มีอะไรใหม่', 'What’s new');
+  const preview = t('ตัวอย่างก่อนเปิดใช้', 'In preview');
   useEffect(() => {
     const before = document.title;
     document.title = `${title} · ${t('ตั้งวง', 'TangWong')}`;
@@ -76,10 +78,14 @@ export function Updates() {
       document.title = before;
     };
   }, [title]);
-  const date = useMemo(
-    () => new Intl.DateTimeFormat(lang === 'th' ? 'th-TH' : 'en-GB', { dateStyle: 'long', timeZone: 'Asia/Bangkok' }),
-    [lang],
-  );
+  const [date, monthName] = useMemo(() => {
+    const locale = lang === 'th' ? 'th-TH' : 'en-GB';
+    const timeZone = 'Asia/Bangkok';
+    return [
+      new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone }),
+      new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone }),
+    ] as const;
+  }, [lang]);
   const categories = {
     all: t('ทั้งหมด', 'All'),
     new: t('ของใหม่', 'New'),
@@ -87,9 +93,13 @@ export function Updates() {
     fixed: t('แก้ปัญหา', 'Fixed'),
   };
   const term = query.trim().normalize().toLowerCase();
+  const months = new Set<string>();
   const groups = new Map<string | null, Note[]>();
   let count = 0;
   for (const note of notes ?? []) {
+    const period = note.day?.slice(0, 7) ?? 'preview';
+    months.add(period);
+    if (month && period !== month) continue;
     if (kind !== 'all' && kind !== note.kind) continue;
     if (term && !note[lang].join(' ').normalize().toLowerCase().includes(term)) continue;
     const group = groups.get(note.day) ?? [];
@@ -97,7 +107,7 @@ export function Updates() {
     groups.set(note.day, group);
     count++;
   }
-  const active = !!term || kind !== 'all';
+  const active = !!term || kind !== 'all' || !!month;
   const latest = notes?.find((n) => n.day)?.day;
   return (
     <main class="updates lobby">
@@ -147,6 +157,20 @@ export function Updates() {
                   </button>
                 ))}
               </fieldset>
+              {months.size > 0 && (
+                <select
+                  aria-label={t('เดือนที่อัปเดต', 'Update month')}
+                  value={month}
+                  onChange={(e) => setMonth(e.currentTarget.value)}
+                >
+                  <option value="">{t('ทุกเดือน', 'All months')}</option>
+                  {[...months].map((period) => (
+                    <option key={period} value={period}>
+                      {period === 'preview' ? preview : monthName.format(new Date(`${period}-01`))}
+                    </option>
+                  ))}
+                </select>
+              )}
               <label>
                 <Icon name="search" />
                 <input
@@ -163,7 +187,7 @@ export function Updates() {
               <span role="status">
                 {active
                   ? count
-                    ? t(`พบ ${count} รายการ`, `${count} results`)
+                    ? t(`พบ ${count} รายการ`, count === 1 ? '1 result' : `${count} results`)
                     : t('ไม่พบอัปเดตที่ตรงกัน', 'No matching updates')
                   : t('เรียงจากล่าสุด · เวลาไทย', 'Newest first · Bangkok time')}
               </span>
@@ -172,6 +196,7 @@ export function Updates() {
                   type="button"
                   onClick={() => {
                     select('all');
+                    setMonth('');
                     search('');
                   }}
                 >
@@ -183,11 +208,7 @@ export function Updates() {
             {[...groups].map(([day, items]) => (
               <section class="news-day" key={day ?? 'preview'}>
                 <h2>
-                  {day ? (
-                    <time dateTime={day}>{date.format(new Date(`${day}T00:00:00+07:00`))}</time>
-                  ) : (
-                    t('ตัวอย่างก่อนเปิดใช้', 'In preview')
-                  )}
+                  {day ? <time dateTime={day}>{date.format(new Date(`${day}T00:00:00+07:00`))}</time> : preview}
                   {day === latest && <span>{t('ล่าสุด', 'Latest')}</span>}
                 </h2>
                 <div>

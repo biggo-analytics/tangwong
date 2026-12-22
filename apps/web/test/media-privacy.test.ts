@@ -71,18 +71,20 @@ describe('device controls', () => {
     localStorage.setItem('tw-media-protection', '"unexpected"');
     localStorage.setItem('tw-media-notices', '"true"');
     const { guard, media, reminder } = visit();
-    expect(guard.level.value).toBe('recommended');
+    expect(guard.level.value).toBe('general');
     expect(guard.notices.value).toBe(false);
     expect(guard.count.value).toBeNull();
     guard.roomChanged();
     guard.away();
-    guard.choose('general');
+    guard.choose('recommended');
     guard.away();
     expect(reminder()).toBeNull();
     expect(toasts.value).toHaveLength(0);
     expect(vi.getTimerCount()).toBe(0);
     guard.setNotices(true);
     expect(new MediaPrivacy(media).notices.value).toBe(true);
+    expect(new MediaPrivacy(media).level.value).toBe('recommended');
+    guard.choose('general');
     expect(new MediaPrivacy(media).level.value).toBe('general');
     guard.choose('high');
     expect(new MediaPrivacy(media).level.value).toBe('high');
@@ -91,6 +93,7 @@ describe('device controls', () => {
 
   it('stops selected tracks, clears the last alert and keeps no timer after closing the last device', async () => {
     const { media, guard, reminder } = visit();
+    guard.choose('recommended');
     await media.setMic(true);
     const start = Date.now();
     tick(5);
@@ -118,6 +121,7 @@ describe('device controls', () => {
 
   it('cancels pending device prompts at a boundary and releases everything on a break', async () => {
     const { media, guard } = visit();
+    guard.choose('recommended');
     await media.setCam(true);
     const pending = [media.setMic(true), media.setShare(true)];
     media.cancelInactive();
@@ -134,9 +138,9 @@ describe('device controls', () => {
 });
 
 describe('inactivity and protection levels', () => {
-  it('general waits 15 minutes even alone, only suggests closing, and asks on a break', async () => {
+  it('defaults to general, waits 15 minutes even alone, only suggests closing, and asks on a break', async () => {
     const { media, guard, reminder } = visit([]);
-    guard.choose('general');
+    expect(guard.level.value).toBe('general');
     await media.setMic(true);
     guard.roomChanged();
     tick(15 * minute - 1);
@@ -179,7 +183,8 @@ describe('inactivity and protection levels', () => {
   );
 
   it('does not cut a call or meeting off, even if it starts just as an idle deadline expires', async () => {
-    const { media, room, reminder } = visit();
+    const { media, guard, room, reminder } = visit();
+    guard.choose('recommended');
     await media.setMic(true);
     tick(6 * minute - 1);
     room.call = true;
@@ -197,6 +202,7 @@ describe('inactivity and protection levels', () => {
 
   it('keeps presentations running while idle and offers a five-minute snooze', async () => {
     const { media, guard, reminder } = visit();
+    guard.choose('recommended');
     await media.setShare(true);
     tick(6 * minute);
     expect(reminder()).toMatchObject({ reason: 'idle', deadline: 0 });
@@ -214,6 +220,7 @@ describe('inactivity and protection levels', () => {
 describe('who can hear or see me', () => {
   it('ignores reconnects, distinguishes the last attendee from a new listener and expires brief warnings', async () => {
     const { media, room, guard, reminder } = visit(null);
+    guard.choose('recommended');
     room.meeting = true;
     await media.setMic(true);
     tick(90);
@@ -244,6 +251,7 @@ describe('who can hear or see me', () => {
 
   it('cancels an alone countdown on disconnect and starts over on acknowledgement', async () => {
     const { guard, media, room, reminder } = visit([]);
+    guard.choose('recommended');
     await media.setCam(true);
     tick(minute);
     expect(reminder()?.reason).toBe('alone');
@@ -266,6 +274,7 @@ describe('who can hear or see me', () => {
 
   it('ends a presentation left alone for a minute and the full answer period, even in a meeting', async () => {
     const { guard, media, room, reminder } = visit([]);
+    guard.choose('recommended');
     room.meeting = true;
     await media.setMic(true);
     await media.setCam(true);
@@ -313,6 +322,7 @@ describe('leaving the tab', () => {
 
   it('only notifies when opted in, includes the deadline and closes notices when disabled or unmounted', async () => {
     const { media, guard, stop, reminder } = visit();
+    guard.choose('recommended');
     hidden = true;
     await media.setCam(true);
     tick(3 * minute);

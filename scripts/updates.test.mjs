@@ -30,13 +30,21 @@ test('every public entry is unique, short, bilingual and contains only display f
     assert.throws(() => validate([{ ...fresh, ...patch }]));
 });
 
-test('feature branches must introduce a new undated entry and existing days cannot be rewritten', () => {
-  checkChange([fresh, prior], [prior], true);
-  checkChange([prior], [prior], false);
-  assert.throws(() => checkChange([prior], [prior], true));
-  assert.throws(() => checkChange([fresh], [prior], true));
-  assert.throws(() => checkChange([{ ...prior, day: '2026-02-10' }], [prior], false));
-  assert.throws(() => checkChange([{ ...fresh, day: '2026-02-10' }, prior], [prior], true));
+test('features and fixes must add a new note even when they also edit older entries', () => {
+  const edited = { ...prior, en: ['Corrected title', 'Corrected description'] };
+  for (const branch of ['feat/room-search', 'fix/portrait-crop']) {
+    checkChange([fresh, edited], [prior], branch);
+    assert.throws(() => checkChange([edited], [prior], branch), /must add a public note/);
+    assert.throws(() => checkChange([{ ...fresh, day: '2026-02-10' }, prior], [prior], branch), /day: null/);
+  }
+});
+
+test('all branches keep existing IDs and days, even when no new note is required', () => {
+  for (const branch of ['', 'docs/typo', 'chore/tools']) {
+    checkChange([prior], [prior], branch);
+    assert.throws(() => checkChange([fresh], [prior], branch), /Keep the original/);
+    assert.throws(() => checkChange([{ ...prior, day: '2026-02-10' }], [prior], branch), /Keep the original/);
+  }
 });
 
 test('previews keep new work pending and production uses midnight in Bangkok', () => {

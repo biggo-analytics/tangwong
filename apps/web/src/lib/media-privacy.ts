@@ -26,7 +26,7 @@ type Reminder = { reason: Reason; text: string; deadline: number; until: number 
 
 function readLevel(): GuardLevel {
   const level = storeGet<unknown>(levelKey, null);
-  return level === 'general' || level === 'high' ? level : 'recommended';
+  return level === 'recommended' || level === 'high' ? level : 'general';
 }
 
 /** One guard per house visit. Only preferences survive leaving. Times are wall-clock times

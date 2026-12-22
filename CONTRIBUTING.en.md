@@ -208,6 +208,7 @@ pnpm e2e --project=chrome                     # when you change the UI, WebRTC o
 
 - You may open it as a Draft from the start if you want early feedback, and press "Ready for review" when it is
   ready.
+- Add a [What’s new entry](docs/updates.en.md) in Thai and English for every feature and fix. CI checks `feat/` and `fix/` PRs for a new ID and keeps previous entries and dates intact.
 - Fill in the PR template completely. Add `Closes #<issue number>` if there is a related issue.
 - If you change the UI, attach screenshots or short clips for both desktop and mobile in the PR description (never in a
   commit).

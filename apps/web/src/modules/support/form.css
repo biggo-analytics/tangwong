@@ -4,6 +4,10 @@
   font-size: 16px;
   resize: vertical;
 }
+/* Native WebKit menus can ignore min-height. */
+.support-form select {
+  height: 44px;
+}
 .support-form button {
   min-height: 44px;
 }

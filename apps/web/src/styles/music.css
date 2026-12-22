@@ -191,6 +191,7 @@
   flex: none;
 }
 .mu-ph {
+  background: var(--accent-soft);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -221,8 +222,10 @@
 .mu-close {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  flex: none;
+  background: var(--card);
+  width: 40px;
+  height: 40px;
   border-radius: 10px;
   color: var(--ink-2);
 }
