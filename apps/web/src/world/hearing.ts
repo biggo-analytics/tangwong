@@ -11,25 +11,46 @@ export function hearsByPlace(o: { myZone: string; theirZone: string; inCircle: b
   return !o.nearRoom || o.inCircle;
 }
 
+type VoicePosition = { sid: number; x: number; y: number };
+
+/** Compare the same wire coordinates on both sides, including our own real session ID in every tie. */
+export function nearestVoice(p: VoicePosition, candidates: readonly VoicePosition[]): number | null {
+  let best: number | null = null;
+  let distance = Infinity;
+  for (const q of candidates) {
+    if (q.sid === p.sid) continue;
+    const d = (q.x - p.x) ** 2 + (q.y - p.y) ** 2;
+    if (d < distance || (d === distance && (best === null || q.sid < best))) {
+      distance = d;
+      best = q.sid;
+    }
+  }
+  return best;
+}
+
 /**
- * Keep at most `max` of the wanted links. Screen sharers first, then people I already hold a link to (so the cut does
- * not flap as people shuffle around: a link that works is not swapped for one that is a step nearer), then the nearest.
- * A link also comes up when the OTHER side wants it (the other side's offer or "hi" is accepted whenever the peer is
- * allowed), so the two sides do not have to agree on the cut for a pair to hear each other.
+ * Every listener initiates a link to every audible microphone. The budget only limits extra starts for video
+ * and silent peers. Existing allowed links stay up and the other side can also initiate a connection.
  */
 export function capWanted(
   wanted: ReadonlySet<number>,
   info: (sid: number) => { sharing: boolean; dist: number },
   linked: ReadonlySet<number>,
   max: number,
+  voices: ReadonlySet<number> = new Set(),
 ): Set<number> {
   if (wanted.size <= max) return new Set(wanted);
   const rank = (sid: number) => {
     const i = info(sid);
     return (i.sharing ? 0 : 2e6) + (linked.has(sid) ? 0 : 1e6) + i.dist;
   };
-  const sorted = [...wanted].sort((a, b) => rank(a) - rank(b) || a - b);
-  return new Set(sorted.slice(0, max));
+  const keep = new Set([...wanted].filter((sid) => voices.has(sid)));
+  const rest = [...wanted].filter((sid) => !keep.has(sid)).sort((a, b) => rank(a) - rank(b) || a - b);
+  for (const sid of rest) {
+    if (keep.size >= max) break;
+    keep.add(sid);
+  }
+  return keep;
 }
 
 /**

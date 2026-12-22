@@ -1,7 +1,30 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { sampleVoice, sendQuality } from '../src/lib/quality';
+import { sampleVoice, sendQuality, sendVoiceCoverage } from '../src/lib/quality';
 
 afterEach(() => vi.unstubAllGlobals());
+it('reports only bounded totals for incoming voices, even if none connected', () => {
+  const request = vi.fn().mockResolvedValue(new Response());
+  vi.stubGlobal('fetch', request);
+  sendVoiceCoverage(0, 0);
+  sendVoiceCoverage(50, 0);
+  sendVoiceCoverage(2.5, 1);
+  sendVoiceCoverage(2, -1);
+  sendVoiceCoverage(2, 0.5);
+  sendVoiceCoverage(2, 3);
+  sendVoiceCoverage(3, 0, 1);
+  sendVoiceCoverage(3, 2, -1);
+  sendVoiceCoverage(3, 2, 0.5);
+  sendVoiceCoverage(3, 2, 2 * 86_400_000 + 1);
+  sendVoiceCoverage(49, 49, 49 * 86_400_000);
+  sendVoiceCoverage(49, 0, 0);
+  sendVoiceCoverage(3, 3);
+  expect(request.mock.calls.map(([path, options]) => [path, JSON.parse(options.body)])).toEqual([
+    ['/api/quality', { kind: 'coverage', expected: 49, missing: 49, missingMs: 49 * 86_400_000 }],
+    ['/api/quality', { kind: 'coverage', expected: 49, missing: 0, missingMs: 0 }],
+    ['/api/quality', { kind: 'coverage', expected: 3, missing: 3 }],
+  ]);
+});
+
 it('sends only bounded voice counters for a connected receiver', async () => {
   const request = vi.fn().mockResolvedValue(new Response());
   vi.stubGlobal('fetch', request);

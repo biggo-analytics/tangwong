@@ -59,7 +59,7 @@ const integer = new Intl.NumberFormat('en-US');
 export const num = (n: number) => integer.format(Math.round(n));
 export const percent = (r: number) => `${(r * 100).toFixed(r < 0.1 ? 1 : 0)}%`;
 export const duration = (ms: number) =>
-  ms < 1000 ? `${num(ms)} ms` : `${(Math.round(ms / 100) / 10).toFixed(1)} วินาที`;
+  ms >= 60_000 ? hm(ms / 1000) : ms < 1000 ? `${num(ms)} ms` : `${(Math.round(ms / 100) / 10).toFixed(1)} วินาที`;
 export const bytes = (n: number) =>
   n < 1048576 ? `${num(Math.ceil(n / 1024))} KiB` : `${(n / 1048576).toFixed(n < 104857600 ? 2 : 0)} MiB`;
 
@@ -110,14 +110,14 @@ function rate(
   return { key, label, value: percent(r), level, detail: `${num(n)} จาก ${num(total)} ${unit}` };
 }
 
-function timing(key: string, label: string, sum = 0, samples = 0, warn: number, bad: number): Metric {
+function timing(key: string, label: string, sum = 0, samples = 0, warn?: number, bad = Infinity): Metric {
   if (!samples) return { key, label, value: '—', level: 'none', detail: 'ไม่มีตัวอย่าง' };
   const mean = sum / samples;
   return {
     key,
     label,
     value: duration(mean),
-    level: mean >= bad ? 'bad' : mean >= warn ? 'warn' : 'ok',
+    level: warn === undefined ? 'info' : mean >= bad ? 'bad' : mean >= warn ? 'warn' : 'ok',
     detail: `${num(samples)} ตัวอย่าง`,
   };
 }
@@ -154,6 +154,8 @@ export function quality(c: Counts): Group[] {
       info('http', 'คำขอโดยประมาณ', `≈ ${num((c.http ?? 0) * 10)}`, 'สุ่มเก็บ 10% ของคำขอที่มีเซสชัน'),
     ]),
     group('เสียงและวิดีโอ', [
+      rate('voiceMissingRate', 'สายเสียงที่รับไม่ได้', c.voiceMissing, c.voiceExpected, 10, 0),
+      timing('voiceMissingMs', 'เวลาที่ขาดเสียงเฉลี่ย', c.voiceMissingMs, c.voiceMissingTimed),
       timing('jitterMs', 'Jitter เฉลี่ย', c.jitterMs, c.voice, 30, 60),
       rate('jitterRate', 'Jitter เกิน 30 ms', c.jitterHigh, c.voice, 10, 0.2),
       timing('rttMs', 'RTT เฉลี่ย', c.rttMs, c.rtt, 300, 600),
@@ -253,7 +255,7 @@ const tally = (key: string, label: string, group: string, note?: string): Measur
   of: (c) => read(c, key),
   note,
 });
-const mean = (key: string, label: string, group: string, n: string, warn: number): Measure => ({
+const mean = (key: string, label: string, group: string, n: string, warn?: number): Measure => ({
   key,
   label,
   group,
@@ -287,6 +289,14 @@ export const MEASURES: Measure[] = [
   tally('http5xx', 'API ตอบ 5xx (ครั้ง)', 'API'),
   ratio('slowRate', 'ช้ากว่า 1 วินาที', 'API', 'httpSlow', 'http', 0.05),
   tally('voice', 'ตัวอย่างเสียง', VOICE),
+  {
+    ...ratio('voiceMissingRate', 'สายเสียงที่รับไม่ได้', VOICE, 'voiceMissing', 'voiceExpected'),
+    note: 'จำนวนครั้งที่รับเสียงไม่ได้ หารด้วยจำนวนครั้งที่ตรวจไมค์ที่ผู้ฟังควรได้ยินในช่วงนั้น',
+  },
+  {
+    ...mean('voiceMissingMs', 'เวลาที่ขาดเสียงเฉลี่ย', VOICE, 'voiceMissingTimed'),
+    note: 'เฉลี่ยเวลาที่ขาดเสียงต่อเนื่องจนถึงจุดตรวจเฉพาะสายที่ยังรับไม่ได้ นับสูงสุด 24 ชั่วโมงต่อสายต่อครั้ง',
+  },
   mean('jitterMs', 'Jitter เฉลี่ย', VOICE, 'voice', 30),
   ratio('jitterRate', 'Jitter เกิน 30 ms', VOICE, 'jitterHigh', 'voice', 0.2),
   mean('rttMs', 'RTT เฉลี่ย', VOICE, 'rtt', 300),

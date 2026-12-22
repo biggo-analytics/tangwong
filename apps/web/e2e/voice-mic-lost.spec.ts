@@ -113,3 +113,73 @@ test("the same while the friend's tab is hidden, and the voice check readout sho
   await hearsMore(b);
   expect(errors.filter((e) => !/404|Failed to load resource/.test(e))).toEqual([]);
 });
+
+test('a busy mic on foreground return resumes sending meeting audio without another click', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านไมค์กลับมา', RECORD_MICS);
+  await Promise.all([a, b].map((p) => p.getByRole('button', { name: 'ประชุม', exact: true }).click()));
+  await hearsMore(b);
+  const before = await mics(a);
+  await a.evaluate(() => {
+    const proto = MediaDevices.prototype;
+    const original = proto.getUserMedia;
+    proto.getUserMedia = async function (constraints) {
+      if (!constraints?.audio) return original.call(this, constraints);
+      proto.getUserMedia = original;
+      throw new DOMException('Device temporarily busy', 'NotReadableError');
+    };
+    (window as unknown as W).__mics.at(-1)!.stop();
+    window.dispatchEvent(new Event('focus'));
+  });
+  await expect.poll(() => mics(a), { timeout: 30_000 }).toBeGreaterThan(before);
+  await hearsMore(b);
+  expect(errors).toEqual([]);
+});
+
+test('online meeting restores listening for Focus, keeps explicit speaker mute, and transmits only while held', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านฟังประชุม', RECORD_MICS);
+  await a.getByRole('button', { name: /^สถานะ:/ }).click();
+  await a.getByRole('button', { name: /โฟกัส/ }).first().click();
+  await b.getByRole('button', { name: 'อื่น ๆ', exact: true }).click();
+  await b.getByRole('button', { name: /ปิดเสียงคนอื่นทั้งหมด/ }).click();
+  await b.getByRole('button', { name: 'ตั้งค่าเสียง', exact: true }).last().click();
+  await b.getByRole('checkbox', { name: 'กด Space ค้างเพื่อพูด' }).check();
+  await b.getByRole('dialog', { name: 'ตั้งค่าเสียงและกล้อง' }).getByRole('button', { name: 'ปิด', exact: true }).click();
+  const room = (p: Page) => p.getByRole('region', { name: 'ห้องประชุม', exact: true });
+  const mic = (p: Page) => room(p).getByRole('button', { name: 'ไมค์', exact: true });
+  await Promise.all([a, b].map((p) => p.getByRole('button', { name: 'ประชุม', exact: true }).click()));
+  await expect(mic(a)).toHaveAttribute('aria-pressed', 'false');
+  await expect(mic(b)).toHaveAttribute('aria-pressed', 'false');
+  await mic(a).click();
+  const muted = (p: Page) => p.locator('.rtc-audio audio').first();
+  await expect(muted(a)).toHaveJSProperty('muted', false, { timeout: 30_000 });
+  await expect(muted(b)).toHaveJSProperty('muted', true, { timeout: 30_000 });
+  await room(b).getByRole('button', { name: 'เปิดเสียงคนอื่น' }).click();
+  await expect(muted(b)).toHaveJSProperty('muted', false);
+  await mic(b).click();
+  const hold = room(b).getByRole('button', { name: 'กดค้างเพื่อพูด', exact: true });
+  const enabled = () => b.evaluate(() => (window as unknown as W).__mics.at(-1)?.enabled);
+  await expect(hold).toBeVisible({ timeout: 30_000 });
+  expect(await enabled()).toBe(false);
+  await hold.hover();
+  await b.mouse.down();
+  await expect(hold).toHaveAttribute('aria-pressed', 'true');
+  await hearsMore(a);
+  await b.mouse.up();
+  await expect(hold).toHaveAttribute('aria-pressed', 'false');
+  expect(await enabled()).toBe(false);
+  await b.keyboard.down('Space');
+  await expect(hold).toHaveAttribute('aria-pressed', 'true');
+  await hearsMore(a);
+  await b.keyboard.up('Space');
+  await expect(hold).toHaveAttribute('aria-pressed', 'false');
+  expect(await enabled()).toBe(false);
+  await room(a).getByRole('button', { name: 'ในห้อง', exact: true }).click();
+  await expect(muted(a)).toHaveJSProperty('muted', true);
+  expect(errors).toEqual([]);
+});

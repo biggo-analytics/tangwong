@@ -51,7 +51,9 @@ function Trends({ data, health, metric, pick }: TrendProps) {
     .map(([k, n]) => [k, gameNames.get(k.slice(5)) ?? k.slice(5), n ?? 0] as const)
     .sort((a, b) => b[2] - a[2]);
   const q = quality(c).flatMap((g) => g.metrics);
-  const overall = ['httpMs', 'errorRate', 'abnormalRate', 'jitterRate'].map((key) => q.find((x) => x.key === key)!);
+  const overall = ['httpMs', 'errorRate', 'abnormalRate', 'jitterRate', 'voiceMissingRate', 'voiceMissingMs'].map(
+    (key) => q.find((x) => x.key === key)!,
+  );
   const releases = data.releases ?? [];
   const names = data.versions.map((v) => v.version.slice(0, 7));
   const rollout = series(data, MEASURES[0]!).map(({ at }) => {

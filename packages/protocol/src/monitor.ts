@@ -59,6 +59,12 @@ export interface MonitorLive {
       | 'httpSlow'
       | 'httpMs'
       | 'voice'
+      /** One sample per expected incoming microphone per listener. Missing includes connections that never formed. */
+      | 'voiceExpected'
+      | 'voiceMissing'
+      /** Elapsed time at sampling, and its own denominator to exclude older clients without timing data. */
+      | 'voiceMissingMs'
+      | 'voiceMissingTimed'
       | 'jitterMs'
       | 'jitterHigh'
       | 'rtt'

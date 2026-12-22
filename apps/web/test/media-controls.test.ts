@@ -69,7 +69,12 @@ it('labels devices before permission and saves voice, camera, data and map choic
     { kind: 'videoinput', deviceId: 'cam', label: 'Front' },
     { kind: 'audiooutput', deviceId: 'out', label: 'speaker' },
   ]);
-  const world = { powerSave: signal(false), setPowerSave: vi.fn(), radius: 112 } as unknown as World;
+  const world = {
+    powerSave: signal(false),
+    setPowerSave: vi.fn(),
+    pushState: vi.fn(),
+    radius: 112,
+  } as unknown as World;
   const onClose = vi.fn();
   await act(() => render(h(VoicePop, { media, world, anchor: '50%', onClose }), root));
   await act(() => Promise.resolve());
@@ -97,6 +102,7 @@ it('labels devices before permission and saves voice, camera, data and map choic
   expect(button('สองคน').getAttribute('aria-pressed')).toBe('true');
   expect(button('กลาง').getAttribute('aria-pressed')).toBe('false');
   expect(world.radius).toBe(40);
+  expect(world.pushState).toHaveBeenCalledOnce();
   expect(localStorage.getItem('tw-ring')).toBe('40');
   await click(button('ปิด'));
   expect(onClose).toHaveBeenCalledOnce();

@@ -60,6 +60,37 @@
   /* Size against the space left by the house rail, safe areas and keyboard. */
   container: meeting / size;
 }
+.call-voice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 2px 6px;
+  color: #ffd59c;
+  font-size: 13px;
+}
+.call-voice button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 132px;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: #393e69;
+  color: #fff;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.call-voice .call-unmute {
+  color: #ffd59c;
+}
+.call-voice button[aria-pressed="true"] {
+  background: #196747;
+}
 .meet-mode {
   display: inline-flex;
   flex: none;

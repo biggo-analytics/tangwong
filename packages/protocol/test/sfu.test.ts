@@ -20,3 +20,16 @@ it('bounds allocation requests and rejects unknown operations, sources and media
   expect(parses({ op: 'publish', sdp: 'v=0', tracks: [{ mid: '0', kind: 'mic' }] })).toBe(true);
   expect(parses({ op: 'proxy' })).toBe(false);
 });
+
+it('bounds incremental publication changes on the existing connection', () => {
+  const tracks = [
+    { kind: 'cam', mid: '1' },
+    { kind: 'screen', mid: '2' },
+  ];
+  expect(parses({ op: 'extend', sdp: 'offer', tracks })).toBe(true);
+  expect(parses({ op: 'extend', sdp: 'offer', tracks: [] })).toBe(false);
+  expect(parses({ op: 'extend', sdp: 'offer', tracks: [...tracks, { kind: 'mic', mid: '3' }] })).toBe(false);
+  expect(parses({ op: 'withdraw', sdp: 'offer', kinds: ['cam'] })).toBe(true);
+  expect(parses({ op: 'withdraw', sdp: 'offer', kinds: ['unknown'] })).toBe(false);
+  expect(parses({ op: 'withdraw', sdp: 'offer', kinds: [] })).toBe(false);
+});

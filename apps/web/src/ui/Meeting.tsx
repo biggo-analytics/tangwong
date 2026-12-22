@@ -35,7 +35,7 @@ import { useVisibleTick } from '../lib/visible-tick';
 import { EMOJI } from '../world/engine';
 import { ensurePerson } from '../world/people';
 import { type Pen, PenTools, useSketch } from './Board';
-import { CallRoute, Video } from './Call';
+import { CallRoute, CallVoice, Video } from './Call';
 import { ConfirmButton, Icon, Portrait, useOutsideClose } from './common';
 import { DailyWork } from './DailyWork';
 import { BoardDiagram, copyText, MeetingTools, Transcript, transcriptText } from './MeetingTools';
@@ -260,6 +260,7 @@ export function MeetingRoom(props: {
   house: HouseSession;
   media: LocalMedia;
   mesh: Mesh;
+  unmute?: () => void;
   members: Member[];
   tab: MeetTab;
   onTab: (t: MeetTab) => void;
@@ -344,8 +345,8 @@ export function MeetingRoom(props: {
     const name = p ? p.name : 'คุณ';
     const pid = p ? ensurePerson(p.uid, p.name, p.look) : ensurePerson(self.uid, self.name, self.look);
     const cam = p ? (p.cam ? (remote.get(p.sid)?.cam ?? null) : null) : media.cam.value ? media.camStream.value : null;
-    const mic = p ? p.mic : media.mic.value;
-    const talking = p ? speaking.has(p.sid) : media.mic.value && media.loud.value;
+    const mic = p ? p.mic : media.transmitting.value;
+    const talking = mic && (p ? speaking.has(p.sid) : media.loud.value);
     const hand = hands.findIndex((h) => h.uid === uid);
     const onTurn = turn?.uid === uid;
     const r = p ? remote.get(p.sid) : null;
@@ -509,6 +510,7 @@ export function MeetingRoom(props: {
         />
       </div>
 
+      <CallVoice media={media} unmute={props.unmute} />
       <footer class="call-bar">
         <button
           type="button"
@@ -519,8 +521,8 @@ export function MeetingRoom(props: {
           aria-pressed={media.mic.value}
           onClick={() => void media.setMic(!media.mic.value)}
         >
-          <Icon name={media.mic.value ? 'mic' : 'micOff'} />
-          <small>ไมค์</small>
+          <Icon name={media.transmitting.value ? 'mic' : 'micOff'} />
+          <small>{media.mic.value && media.pushToTalk.value ? 'กดค้าง Space' : 'ไมค์'}</small>
         </button>
         <button
           type="button"

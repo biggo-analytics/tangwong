@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { capWanted, hearsByPlace, throwIsMine, voiceGain, whoHearsMe } from '../src/world/hearing';
+import { capWanted, hearsByPlace, nearestVoice, throwIsMine, voiceGain, whoHearsMe } from '../src/world/hearing';
 
 const rule = (myZone: string, theirZone: string, inCircle: boolean, nearRoom: boolean) =>
   hearsByPlace({ myZone, theirZone, inCircle, nearRoom });
@@ -27,6 +27,23 @@ describe('who hears whom by place', () => {
   });
 });
 
+it('uses the same real session ID to break ties, independent of local identity and insertion order', () => {
+  const a = { sid: 7, x: 0, y: 0 };
+  const b = { ...a, sid: 2 };
+  const c = { ...a, sid: 5 };
+  expect(nearestVoice(a, [a])).toBeNull();
+  for (const all of [
+    [a, b, c],
+    [c, a, b],
+    [b, c, a],
+  ]) {
+    expect(nearestVoice(a, all)).toBe(b.sid);
+    expect(nearestVoice(b, all)).toBe(c.sid);
+    expect(nearestVoice(c, all)).toBe(b.sid);
+  }
+  expect(nearestVoice(a, [a, { ...b, x: 1 }, c])).toBe(c.sid);
+});
+
 describe('the cap on voice links', () => {
   const people = (n: number) => new Set(Array.from({ length: n }, (_, i) => i + 1));
   const near = (sid: number) => ({ sharing: false, dist: sid * 10 });
@@ -44,6 +61,23 @@ describe('the cap on voice links', () => {
     expect(keep.has(9) && keep.has(10)).toBe(true); // already linked, although far
     expect([1, 2, 3, 4, 5].every((s) => keep.has(s))).toBe(true);
     expect(keep.has(6)).toBe(false);
+  });
+
+  it('connects distant speakers even with eight warm links or a closer share', () => {
+    const wanted = people(9);
+    const keep = capWanted(wanted, (sid) => ({ sharing: sid === 1, dist: sid }), people(8), 8, new Set([9, 10]));
+    expect(keep.size).toBe(8);
+    expect(keep.has(9)).toBe(true);
+    expect(keep.has(1)).toBe(true);
+    expect(keep.has(10)).toBe(false); // SFU-routed or outside this audience
+  });
+
+  it('covers all 90 incoming directions in a ten-person conversation', () => {
+    for (const me of people(10)) {
+      const others = people(10);
+      others.delete(me);
+      expect(capWanted(others, near, new Set(), 8, others)).toEqual(others);
+    }
   });
 
   it('does not flap: a person who becomes a little nearer does not take the place of a working link', () => {

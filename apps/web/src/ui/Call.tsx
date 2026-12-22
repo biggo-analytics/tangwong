@@ -30,11 +30,57 @@ const shareLift = signal(0);
 /** A click on someone's face on the map asks the camera box to show that person (`n` makes a repeat click count). */
 export const camPick = signal<{ sid: number; n: number } | null>(null);
 
+/** A separate hold control leaves the on/off switch available, even without a physical keyboard. */
+export function CallVoice({ media, unmute }: { media: LocalMedia; unmute?: () => void }) {
+  const held = useRef<number | null>(null);
+  const push = media.mic.value && media.pushToTalk.value && !media.recovering.value;
+  const release = () => {
+    if (held.current === null) return;
+    held.current = null;
+    media.talk(false);
+  };
+  useEffect(() => release, [media, push]);
+  if (!unmute && !push && !media.recovering.value) return null;
+  return (
+    <div class="call-voice">
+      {unmute && (
+        <button type="button" class="call-unmute" onClick={unmute}>
+          <Icon name="speakerOff" />
+          เปิดเสียงคนอื่น
+        </button>
+      )}
+      {media.recovering.value && <span role="status">ไมค์หลุด กำลังต่อใหม่…</span>}
+      {push && (
+        <button
+          type="button"
+          aria-label="กดค้างเพื่อพูด"
+          title="กดปุ่มนี้หรือ Space ค้างไว้เพื่อพูด"
+          aria-pressed={media.transmitting.value}
+          onPointerDown={(e) => {
+            if (!e.isPrimary || e.button !== 0 || held.current !== null) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            held.current = e.pointerId;
+            media.talk(true);
+          }}
+          onPointerUp={release}
+          onPointerCancel={release}
+          onLostPointerCapture={release}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <Icon name={media.transmitting.value ? 'mic' : 'micOff'} />
+          {media.transmitting.value ? 'กำลังส่งเสียง' : 'กดค้างเพื่อพูด'}
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** The house call: everyone who pressed "คอลรวม" hears and sees each other, wherever they stand. */
 export function CallOverlay(props: {
   house: HouseSession;
   media: LocalMedia;
   mesh: Mesh;
+  unmute?: () => void;
   onMin: () => void;
   onLeave: () => void;
 }) {
@@ -92,7 +138,7 @@ export function CallOverlay(props: {
             ) : (
               <Portrait pid={ensurePerson(self.uid, self.name, self.look)} />
             )}
-            <span class="vnm">{!media.mic.value && <Icon name="micOff" />}คุณ</span>
+            <span class="vnm">{!media.transmitting.value && <Icon name="micOff" />}คุณ</span>
           </div>
           {inCall.map((p) => {
             const r = remote.get(p.sid);
@@ -109,6 +155,7 @@ export function CallOverlay(props: {
           })}
         </div>
       </div>
+      <CallVoice media={media} unmute={props.unmute} />
       <footer class="call-bar">
         <button
           type="button"
@@ -117,8 +164,8 @@ export function CallOverlay(props: {
           class={`cb ${media.mic.value ? '' : 'off'}`}
           onClick={() => void media.setMic(!media.mic.value)}
         >
-          <Icon name={media.mic.value ? 'mic' : 'micOff'} />
-          <small>ไมค์</small>
+          <Icon name={media.transmitting.value ? 'mic' : 'micOff'} />
+          <small>{media.mic.value && media.pushToTalk.value ? 'กดค้าง Space' : 'ไมค์'}</small>
         </button>
         <button
           type="button"

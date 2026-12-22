@@ -191,7 +191,31 @@ export default defineConfig({
     jsx: { runtime: 'classic', pragma: 'twH', pragmaFrag: 'twFragment' },
     jsxInject: 'import { h as twH, Fragment as twFragment } from "preact"',
   },
-  build: { target: 'es2022', sourcemap: false, assetsInlineLimit: 0, chunkSizeWarningLimit: 400 },
+  build: {
+    target: 'es2022',
+    sourcemap: false,
+    assetsInlineLimit: 0,
+    chunkSizeWarningLimit: 400,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            // Keep the shell and each lazy screen's existing dependencies together before grouping games.
+            { name: 'main', tags: ['$initial'] },
+            { name: 'House', test: /\/src\/ui\/House\.tsx$/ },
+            { name: 'TeamHub', test: /\/src\/ui\/team\/TeamHub\.tsx$/ },
+            // The four boards at the checkers spot compress better together. Leave shared helpers
+            // outside this lazy chunk so other games can use them without fetching these boards.
+            {
+              name: 'Table',
+              test: /\/src\/games\/(?:chess|makruk|hos|xo)\/(?:Table|[A-Za-z]+Board)\.tsx$/,
+              includeDependenciesRecursively: false,
+            },
+          ],
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     proxy: { '/api': { target: 'http://127.0.0.1:8787', ws: true } },

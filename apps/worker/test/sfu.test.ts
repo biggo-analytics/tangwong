@@ -338,3 +338,68 @@ it('withdraws an offer when the source leaves while its subscription is being al
   await Promise.all(tasks);
   expect(api.mock.calls.at(-1)![0]).toContain('/subscriber/tracks/close');
 });
+
+it('changes only the requested publication on a live SFU session and authorizes legacy and per-track revisions', async () => {
+  const api = stub();
+  const { a, b, sockets, send, manager } = setup();
+  const other = sockets[2]!;
+  await send(a, pub);
+  for (const p of [a, b, other]) await send(p, ready);
+  const original = a.p.sfu!;
+  expect(b.msgs.at(-1)).toMatchObject({ room: { incremental: true } });
+  const edit = async (action: SfuRequest['action']) => {
+    // Advance only the test socket's cooldown. Exercise the attachment as a fresh DO instance would.
+    a.p.sfu!.lastPublish = Date.now() - 1000;
+    expect(await send(a, action, a.p.sfu!.epoch, manager())).toMatchObject({ ok: true, sdp: 'from-sfu' });
+    expect(a.p.sfu?.tx?.id).toBe(original.tx!.id);
+    expect(a.p.sfu?.ready).toBe(true);
+    expect(a.p.sfu?.trackRevs?.mic).toBe(original.rev);
+  };
+  await edit({ op: 'extend', tracks: [{ kind: 'screen', mid: '2' }], sdp: 'offer' });
+  expect(api.mock.calls.at(-1)![0]).toContain('/private-1/tracks/new');
+  expect(JSON.parse(String(api.mock.calls.at(-1)![1]!.body)).tracks).toEqual([
+    { location: 'local', trackName: 'screen', mid: '2' },
+  ]);
+  const screenRev = a.p.sfu!.rev;
+  await edit({ op: 'withdraw', kinds: ['cam'], sdp: 'offer' });
+  expect(api.mock.calls.at(-1)![0]).toContain('/private-1/tracks/close');
+  expect(JSON.parse(String(api.mock.calls.at(-1)![1]!.body))).toMatchObject({ force: false, tracks: [{ mid: '1' }] });
+  expect(a.p.sfu!.tx?.mids).toEqual(['0', '2']);
+  expect(b.msgs.at(-1)).toMatchObject({
+    room: {
+      members: expect.arrayContaining([
+        expect.objectContaining({
+          sid: 1,
+          kinds: ['mic', 'screen'],
+          trackRevs: { mic: original.rev, screen: screenRev },
+        }),
+      ]),
+    },
+  });
+  await edit({ op: 'extend', tracks: [{ kind: 'cam', mid: '3' }], sdp: 'offer' });
+  const oldCam = { kind: 'cam', sid: 1, rev: original.rev } as const;
+  expect(await send(b, { op: 'pull', tracks: [oldCam] })).toMatchObject({ stale: true });
+  expect(await send(b, pull(original.rev))).toMatchObject({ ok: true });
+  expect(await send(other, pull(a.p.sfu!.rev))).toMatchObject({ ok: true });
+  expect(JSON.stringify(b.msgs)).not.toContain('private-');
+});
+
+it('rejects a duplicate publication kind or mid and an attempt to withdraw an absent track', async () => {
+  const api = stub();
+  const { sockets, send, tasks } = setup();
+  const invalid: SfuRequest['action'][] = [
+    { op: 'extend', tracks: [{ kind: 'cam', mid: '3' }], sdp: 'offer' },
+    { op: 'extend', tracks: [{ kind: 'screen', mid: '1' }], sdp: 'offer' },
+    { op: 'withdraw', kinds: ['screen'], sdp: 'offer' },
+    { op: 'withdraw', kinds: ['mic', 'cam'], sdp: 'offer' },
+  ];
+  for (const [i, action] of invalid.entries()) {
+    const p = sockets[i]!;
+    await send(p, pub);
+    await send(p, ready);
+    p.p.sfu!.lastPublish = Date.now() - 1000;
+    expect(await send(p, action)).toMatchObject({ ok: false });
+  }
+  await Promise.all(tasks);
+  expect(api.mock.calls.filter(([url]) => String(url).endsWith('/tracks/new'))).toHaveLength(invalid.length);
+});

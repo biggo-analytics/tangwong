@@ -101,7 +101,7 @@ import { deskNoteMarks } from './desk-notes';
 import { DESK_PUSH_MS, walksIntoChair } from './desk-walk';
 import { DOOR_SHEET, DoorArt, type SideInfo } from './door-art';
 import { FrameBudget } from './frame-budget';
-import { capWanted, hearsByPlace, throwIsMine, voiceGain } from './hearing';
+import { capWanted, hearsByPlace, nearestVoice, throwIsMine, voiceGain } from './hearing';
 import { loadRooms, type PlotArt, paintOpening, paintPlots } from './layout';
 import { canWalk, drawLevel, isLevel, type Level, levelAction, levelBounds, levelZone } from './levels';
 import { dogAt, drawHouseDog, openAppliance } from './life-scene';
@@ -154,7 +154,7 @@ export const STATUS_TEXT: Record<Status, string> = {
 /** The yard as the location chip names it when the person stands on a corridor; same id, so nothing else changes. */
 const CORRIDOR_ZONE: A.Zone = { ...A.YARD, name: 'ทางเดิน' };
 export const PRIVATE_ZONES = new Set(['whisper', 'meet']);
-/** Maximum simultaneous direct links. Peers already on the SFU do not consume a mesh slot. */
+/** Budget for starting direct links. Incoming voices always have a slot. */
 export const MAX_MEDIA_LINKS = 8;
 /** After a pause with nobody moving, check for visual changes less frequently. */
 const IDLE_AFTER_MS = 2500;
@@ -647,7 +647,7 @@ export class World {
   audience: number[] = [];
   /** The clickable spot (A.SPOTS) we stand right next to, if any: lets E open it too. */
   readonly nearSpot = signal<string | null>(null);
-  /** People left out of the mesh because of {@link MAX_MEDIA_LINKS}. */
+  /** Expected microphones with a persistent connection or playback problem. */
   readonly capped = signal(0);
   readonly zoomLevel = signal(2.5);
   /** Where the zoom is gliding to; zoomLevel follows it a little every frame. */
@@ -943,7 +943,7 @@ export class World {
       }
       this.lastSig = '';
       this.lastState = '';
-      this.sync(performance.now(), true);
+      this.pushState();
     };
     c.house.onThrow = (from, to, item) => this.launch(item, from, to === c.house.sid.value ? 0 : to);
     // anything the house says may change the picture (someone walks, sits, talks): an idle loop looks at once
@@ -954,7 +954,10 @@ export class World {
     // A hidden tab gets no animation frames, so the voice pass would freeze with the list of people allowed to call
     // in: a friend whose link drops (or who reconnects) could not call back until I return. Keep it going on a timer.
     this.hiddenVoice = window.setInterval(() => {
-      if (document.hidden) this.voice();
+      if (document.hidden) {
+        this.sync(performance.now(), false);
+        this.voice();
+      }
     }, 1000);
     // The live tiles are drawn from hidden <video> elements; a hidden tab draws nothing, so let them rest (their decode and
     // compositing cost real CPU) and start again when the tab comes back. Voice uses its own audio elements.
@@ -1272,6 +1275,7 @@ export class World {
   /** Send my state right now (the frame loop does not run while the tab is hidden). */
   pushState() {
     this.sync(performance.now(), true);
+    this.voice();
   }
 
   stop() {
@@ -5015,7 +5019,7 @@ export class World {
       label: this.c.label(),
       ring: this.radius,
       pair: this.c.pair(),
-      mic: m.mic.value,
+      mic: m.transmitting.value,
       cam: m.cam.value,
       share: m.share.value,
       sit: me.sit,
@@ -5037,11 +5041,14 @@ export class World {
     const zone = this.zone.value.id;
     const meeting =
       this.isMeetZone(zone) && roomVoice(this.layout.rooms.find((r) => roomZone(r.id) === zone)) !== 'near';
-    this.c.mesh.sfu.audience(this.c.pair() ? '' : meeting ? zone : this.c.inCall() ? 'call' : '');
+    this.c.mesh.sfu.audience(
+      this.c.pair() || this.c.house.myGroup() ? '' : meeting ? zone : this.c.inCall() ? 'call' : '',
+    );
   }
 
   /** Who can hear whom: private zones only hear themselves, otherwise distance; the house call joins everyone in it. */
   private voice() {
+    this.syncAudience();
     const me = this.self;
     const myZone = this.zone.value.id;
     const m = this.c.media;
@@ -5053,27 +5060,6 @@ export class World {
     const audience: number[] = [];
     // talk partners (pair / group): audible even in focus mode
     const talkers = new Set<number>();
-    // "สองคน": someone with the two-person circle talks only with the one person nearest to them.
-    // Every browser works it out from the same positions, so both sides agree who the pair is.
-    const all = [
-      { sid: 0, x: me.x, y: me.y },
-      ...[...this.c.house.ents.values()]
-        .filter((e) => this.visiblePeer(e.zone))
-        .map((e) => ({ sid: e.sid, x: e.x, y: e.y })),
-    ];
-    const nearestTo = (p: { sid: number; x: number; y: number }) => {
-      let best: number | null = null;
-      let bd = Number.POSITIVE_INFINITY;
-      for (const q of all) {
-        if (q.sid === p.sid) continue;
-        const dq = Math.hypot(q.x - p.x, q.y - p.y);
-        if (dq < bd) {
-          bd = dq;
-          best = q.sid;
-        }
-      }
-      return best;
-    };
     // group talk: people in a group hear exactly each other (any distance) and nobody else; outsiders hear none of them
     const grps = this.c.house.groups.value;
     const mySid = this.c.house.sid.value;
@@ -5084,30 +5070,40 @@ export class World {
     const myGroup = groupOf(mySid);
     const myPair = this.c.pair();
     const iAmDuo = this.radius === DUO_RING;
-    const myNearest = iAmDuo ? nearestTo(all[0]!) : null;
+    // Compute "สองคน" from session IDs and the last network positions. Rendered positions lag behind
+    // and stop interpolating altogether when the tab is hidden. Never choose across a room wall.
+    const self = { sid: mySid, x: Math.round(me.x), y: Math.round(me.y) };
+    const candidates = [self];
+    for (const e of this.c.house.ents.values()) {
+      if (e.pair || groupOf(e.sid) || !this.visiblePeer(e.zone)) continue;
+      if (e.zone !== myZone && (isPrivateZone(e.zone) || isPrivateZone(myZone))) continue;
+      candidates.push({ sid: e.sid, x: e.tx, y: e.ty });
+    }
+    const myNearest = iAmDuo ? nearestVoice(self, candidates) : null;
+    const voices = new Set<number>();
     const myTable = this.playing.get(this.c.house.uid)?.table;
     // in a built room set to "near", the room's walls and my circle both count
     const myNear = roomVoice(this.layout.rooms.find((r) => roomZone(r.id) === myZone)) === 'near';
     for (const e of this.c.house.ents.values()) {
-      const d = Math.hypot(e.x - me.x, e.y - me.y);
+      const d = Math.hypot(e.tx - self.x, e.ty - self.y);
       if (myGroup || groupOf(e.sid)) {
         const same = !!myGroup?.includes(e.sid);
         if (same) {
           near.push(e.sid);
           audience.push(e.sid);
           talkers.add(e.sid);
+          if (e.mic) voices.add(e.sid);
           if (myMedia || e.mic || e.cam || e.share) wanted.add(e.sid);
           allowed.add(e.sid);
         }
         this.c.mesh.setVolume(e.sid, same ? 1 : 0);
         continue;
       }
-      const priv = isPrivateZone(myZone) || isPrivateZone(e.zone);
       // two people share the smaller of their two voice circles
       const ring = Math.min(this.radius, e.ring ?? 112);
       const duoOk =
         (!iAmDuo || myNearest === e.sid) &&
-        ((e.ring ?? 112) !== DUO_RING || nearestTo({ sid: e.sid, x: e.x, y: e.y }) === 0);
+        ((e.ring ?? 112) !== DUO_RING || nearestVoice({ sid: e.sid, x: e.tx, y: e.ty }, candidates) === mySid);
       // one-to-one talk: both name each other, they hear each other anywhere in the house and nobody else
       const paired = myPair !== 0 && myPair === e.sid && e.pair === this.c.house.sid.value;
       const busy = (myPair !== 0 && !paired) || ((e.pair ?? 0) !== 0 && !paired);
@@ -5120,32 +5116,35 @@ export class World {
         (!busy && hearsByPlace({ myZone, theirZone: e.zone, inCircle: d <= ring && duoOk, nearRoom: myNear }));
       const call = !busy && inCall && e.call;
       if (hear) near.push(e.sid);
-      if (hear || call) audience.push(e.sid);
+      if (hear || call) {
+        audience.push(e.sid);
+        // Enforce both directions: a muted player alone still lets the other browser receive my mic.
+        allowed.add(e.sid);
+        if (e.mic) voices.add(e.sid);
+      }
       if (paired) talkers.add(e.sid);
       const media = myMedia || e.mic || e.cam || e.share;
       if ((hear || call) && media) wanted.add(e.sid);
-      if (!busy && (paired || mate || call || (priv ? myZone === e.zone : d <= ring * 1.5 + 40))) allowed.add(e.sid);
       this.c.mesh.setVolume(e.sid, voiceGain({ hear, call }));
     }
     this.audience = audience;
     this.c.mesh.sfu.route(wanted, allowed);
-    // A P2P mesh gets heavy past ~8 links: keep screen sharers first, then the nearest people.
-    if (wanted.size > MAX_MEDIA_LINKS) {
-      const keep = capWanted(
-        wanted,
-        (sid) => {
-          const e = this.c.house.ents.get(sid)!;
-          return { sharing: !!e.share, dist: Math.hypot(e.x - me.x, e.y - me.y) };
-        },
-        this.c.mesh.linked(),
-        MAX_MEDIA_LINKS,
-      );
-      if (this.capped.value !== wanted.size - keep.size) this.capped.value = wanted.size - keep.size;
-      wanted.clear();
-      for (const sid of keep) wanted.add(sid);
-    } else if (this.capped.value !== 0) this.capped.value = 0;
-    this.c.mesh.update(wanted, allowed);
+    const starts =
+      wanted.size <= MAX_MEDIA_LINKS
+        ? wanted
+        : capWanted(
+            wanted,
+            (sid) => {
+              const e = this.c.house.ents.get(sid)!;
+              return { sharing: !!e.share, dist: Math.hypot(e.tx - self.x, e.ty - self.y) };
+            },
+            this.c.mesh.linked(),
+            MAX_MEDIA_LINKS,
+            voices,
+          );
+    this.c.mesh.update(starts, allowed);
     this.c.mesh.setTalkers(talkers);
+    this.capped.value = this.c.mesh.expectVoices(voices);
     const prev = this.nearby.value;
     if (prev.length !== near.length || prev.some((s, i) => s !== near[i])) this.nearby.value = near;
     // test hook: the sids I hear (and am connected to) right now

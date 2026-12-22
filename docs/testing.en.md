@@ -181,16 +181,18 @@ Run these checks from the root with the browsers and art installed. Run each bro
 ```bash
 pnpm e2e e2e/house-theme.spec.ts e2e/mobile-network.spec.ts
 pnpm e2e e2e/sfu.spec.ts --project=chrome
+TW_LARGE_VOICE=1 pnpm e2e e2e/voice-large.spec.ts --project=chrome
 pnpm e2e:sfu
 pnpm load:test
 ```
 
+- The ten-person mesh test checks both distant speakers and all eight listeners in a shared room and a meeting. With four microphones it checks 36 paths, then 32 after a listener leaves, then 16 after two speakers mute. The SFU test also requires all 81 audio tracks to stay allocated and bytes and energy to rise on all 72 incoming paths after each camera or screen toggle.
 - The theme tests cover owner permissions, immediate updates for other members, reloads and phone layout.
 - The single-browser SFU test exchanges real WebRTC media with two loopback peers and replaces the signalling service.
   `pnpm e2e:sfu` exercises the full Worker and nine independent Chrome profiles with fake microphones. It reserves
   `E2E_PORT` and the following port (8788 and 8789 by default). A test-only entry point redirects the provider
   requests to a local Chrome peer. The test checks eight incoming voices per browser, one outgoing microphone,
-  camera and screen sharing changes, and the transition back to direct audio at eight users. No Realtime account is needed.
+  camera and screen sharing changes, direct audio at eight users, and the return to SFU at nine. No Realtime account is needed.
   The fixture re-encodes video for each viewer, so its outgoing test copies are downscaled to limit local CPU use.
   This checks that recipients decode video and receive audio on all 72 paths. It does not measure picture quality
   or the throughput of the Cloudflare service.

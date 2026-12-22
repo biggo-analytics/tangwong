@@ -79,11 +79,16 @@ function setup(retryReceiver = false) {
         req: m.req,
         ok: !fail,
         sdp: tracks.length ? tracks.map((t) => (t.kind === 'mic' ? 'audio' : 'video')).join(',') : 'answer',
-        mids: tracks.map((_, i) => String(i)),
+        mids: tracks.map((_, i) => String((PC.all.at(-1)?.txs.length ?? 0) + i)),
       });
     },
   };
-  const media = { mic: signal(true), micTrack: { kind: 'audio' }, camTrack: null as { kind: string } | null };
+  const media = {
+    mic: signal(true),
+    micTrack: { kind: 'audio' },
+    camTrack: null as { kind: string } | null,
+    screenTrack: null as { kind: string } | null,
+  };
   const sfu = new SfuClient(house as unknown as HouseSession, media as unknown as LocalMedia, () => [], sink);
   const join = (r: SfuRoom | null = room) => house.onSfu!({ v: 1, t: 'sfu.room', room: r });
   return {
@@ -317,4 +322,113 @@ it('names what each SFU transceiver carries, for the traffic report', async () =
       ['2', 'audio'],
     ]),
   });
+});
+
+it('keeps the same live microphone sender across camera and screen changes without idle video publications', async () => {
+  const { sfu, join, media, sent } = setup();
+  sfu.audience('meet');
+  join({ ...room, incremental: true, members: [] });
+  await vi.advanceTimersByTimeAsync(200);
+  const mic = PC.all[0]!.txs[0]!;
+  const update = async () => {
+    sfu.refresh();
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(PC.all).toHaveLength(1);
+    expect(PC.all[0]?.connectionState).toBe('connected');
+    expect(mic.stop).not.toHaveBeenCalled();
+    expect(mic.sender.track).toBe(media.micTrack);
+  };
+  media.camTrack = { kind: 'video' };
+  await update();
+  expect(sent.at(-1)).toMatchObject({ op: 'extend', tracks: [{ kind: 'cam', mid: '1' }] });
+  media.camTrack = null;
+  media.screenTrack = { kind: 'video' };
+  await update();
+  expect(sent.at(-2)).toMatchObject({ op: 'withdraw', kinds: ['cam'] });
+  expect(sent.at(-1)).toMatchObject({ op: 'extend', tracks: [{ kind: 'screen', mid: '2' }] });
+  media.screenTrack = null;
+  await update();
+  expect(sent.at(-1)).toMatchObject({ op: 'withdraw', kinds: ['screen'] });
+  expect(sent.map((a) => a.op)).toEqual(['publish', 'ready', 'extend', 'withdraw', 'extend', 'withdraw']);
+  expect(sfu.trafficParts()[0]?.kinds).toEqual(new Map([['0', 'audio']]));
+  sfu.stop();
+});
+
+it('retains a subscribed microphone through a video change and replaces a withdrawn camera even after a quick re-add', async () => {
+  const { sfu, join, sink, sent } = setup();
+  sfu.audience('meet');
+  const mic = { sid: 2, rev: 13, kind: 'mic' };
+  join({ ...room, members: [{ sid: 2, rev: 13, kinds: ['mic'] }] });
+  await vi.advanceTimersByTimeAsync(200);
+  const initial = sink.mock.lastCall![1].mic;
+  const camera = (rev: number) =>
+    join({ ...room, members: [{ sid: 2, rev, kinds: ['mic', 'cam'], trackRevs: { mic: 13 } }] });
+  camera(14);
+  await vi.advanceTimersByTimeAsync(200);
+  expect(sent.at(-2)).toMatchObject({ op: 'pull', tracks: [{ sid: 2, rev: 14, kind: 'cam' }] });
+  expect(sink.mock.lastCall![1].mic).toBe(initial);
+  const oldCam = sink.mock.lastCall![1].cam;
+  join({ ...room, members: [{ sid: 2, rev: 15, kinds: ['mic'], trackRevs: { mic: 13 } }] });
+  camera(16);
+  await vi.advanceTimersByTimeAsync(200);
+  expect(sent.at(-3)).toMatchObject({ op: 'trim', mids: ['1'] });
+  expect(sent.at(-2)).toMatchObject({ op: 'pull', tracks: [{ sid: 2, rev: 16, kind: 'cam' }] });
+  expect(sink.mock.lastCall![1].mic).toBe(initial);
+  expect(initial.source).toEqual(mic);
+  expect(initial.transceiver.stop).not.toHaveBeenCalled();
+  expect(oldCam.transceiver.stop).toHaveBeenCalledOnce();
+  expect(sink.mock.lastCall![1].cam).not.toBe(oldCam);
+  sfu.stop();
+});
+
+it('keeps the direct peer eligible until forwarded audio is unmuted and ignores late tracks on exit', async () => {
+  const delayed = Object.assign(new EventTarget(), { kind: 'audio', muted: true, readyState: 'live' });
+  vi.stubGlobal(
+    'RTCPeerConnection',
+    class extends PC {
+      override async setRemoteDescription(d: { type: string; sdp: string }) {
+        await super.setRemoteDescription(d);
+        if (d.type === 'offer') this.txs[0]!.receiver.track = delayed;
+      }
+    },
+  );
+  const { sfu, join, sink } = setup();
+  sfu.audience('meet');
+  join({ ...room, members: [{ sid: 2, rev: 13, kinds: ['mic'] }] });
+  await vi.advanceTimersByTimeAsync(200);
+  const allowed = new Set([2]);
+  sfu.route(new Set([2]), allowed);
+  expect(allowed.has(2)).toBe(true);
+  expect(sink).not.toHaveBeenCalled();
+  delayed.muted = false;
+  delayed.dispatchEvent(new Event('unmute'));
+  await vi.advanceTimersByTimeAsync(200);
+  sfu.route(new Set([2]), allowed);
+  expect(allowed.has(2)).toBe(false);
+  expect(sink).toHaveBeenCalledWith(2, expect.objectContaining({ mic: expect.anything() }));
+  sfu.stop();
+  delayed.dispatchEvent(new Event('unmute'));
+  await vi.advanceTimersByTimeAsync(200);
+  expect(sink.mock.lastCall).toEqual([2, null]);
+});
+
+it('stops forwarding during private talk and waits for that talk to end before accepting an early room offer', async () => {
+  const { sfu, join, sent } = setup();
+  sfu.audience('meet');
+  join({ ...room, incremental: true });
+  await vi.advanceTimersByTimeAsync(200);
+  expect(sfu.status.peek()).toBe('active');
+  sfu.audience('');
+  expect(PC.all.every((pc) => pc.connectionState === 'closed')).toBe(true);
+  const before = sent.length;
+  join({ ...room, epoch: 99, incremental: true });
+  sfu.refresh();
+  await vi.advanceTimersByTimeAsync(300);
+  expect(sent).toHaveLength(before);
+  expect(sfu.status.peek()).toBe('off');
+  sfu.audience('meet');
+  await vi.advanceTimersByTimeAsync(200);
+  expect(sent[before]?.op).toBe('publish');
+  expect(sfu.status.peek()).toBe('active');
+  sfu.stop();
 });
