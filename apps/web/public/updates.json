@@ -13,6 +13,32 @@
     ]
   },
   {
+    "id": "poke-call-only",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ปุ่ม “เรียก” แค่เรียก ไม่เปิดคุยส่วนตัวให้เอง",
+      "คนที่ถูกเรียกจะเห็นการ์ด “เรียกคุณ” พร้อมปุ่ม “เดินไปหา” และ “รับทราบ” กดรับทราบแล้วคนเรียกจะรู้ ถ้าอยากคุยกันให้ใช้ปุ่ม “คุยกับคนนี้” แยกต่างหาก"
+    ],
+    "en": [
+      "Call now only calls, and no longer opens a private talk",
+      "The person you call sees a Calling you card with Walk over and Got it. Choosing Got it lets the caller know. To talk, use the separate Talk to this person button."
+    ]
+  },
+  {
+    "id": "volume-mixer",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ปรับความดังแยกตามประเภทเสียง",
+      "เปิด “อื่น ๆ” → “ปรับความดังเสียง” แล้วเลื่อนแยกกันได้ ทั้งเสียงเพื่อน เพลงในบ้าน เสียงเกมและเอฟเฟกต์ และเสียงแจ้งเตือน ค่าจะถูกบันทึกไว้ในเบราว์เซอร์นี้เท่านั้น"
+    ],
+    "en": [
+      "Adjust the volume of each kind of sound",
+      "Open More → Volume to set friends, house music, game and effect sounds, and alerts separately. Your levels are saved in this browser only."
+    ]
+  },
+  {
     "id": "feedback-suggestions-images",
     "day": null,
     "kind": "new",

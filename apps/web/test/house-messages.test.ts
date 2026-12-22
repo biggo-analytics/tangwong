@@ -652,7 +652,7 @@ describe('HouseSession: pens, whiteboard and talk', () => {
     h.onThrow = (from, to, item) => log.push(['throw', from, to, item]);
     h.onTalk = (from, op) => log.push(['talk', from, op]);
     h.onPoke = (from) => log.push(['poke', from]);
-    h.onPokeReply = (from) => log.push(['poke.reply', from]);
+    h.onPokeReply = (from, ack) => log.push(['poke.reply', from, ack]);
     h.onKnock = (from) => log.push(['knock', from]);
     h.onRtc = (from, data) => log.push(['rtc', from, data.kind]);
     h.onGroupInvite = (m) => log.push(['invite', m]);
@@ -660,6 +660,7 @@ describe('HouseSession: pens, whiteboard and talk', () => {
     ws.receive({ v: 1, t: 'talk', from: 2, op: 'ask' });
     ws.receive({ v: 1, t: 'poke', from: 3 });
     ws.receive({ v: 1, t: 'poke.reply', from: 3 });
+    ws.receive({ v: 1, t: 'poke.reply', from: 3, ack: true });
     ws.receive({ v: 1, t: 'knock', from: 2 });
     ws.receive({ v: 1, t: 'knock', from: 9 });
     ws.receive({ v: 1, t: 'rtc', from: 2, data: { kind: 'hi' } });
@@ -668,7 +669,8 @@ describe('HouseSession: pens, whiteboard and talk', () => {
       ['throw', 2, 3, 'flower'],
       ['talk', 2, 'ask'],
       ['poke', 3],
-      ['poke.reply', 3],
+      ['poke.reply', 3, undefined],
+      ['poke.reply', 3, true],
       ['knock', 2],
       ['knock', 9],
       ['rtc', 2, 'hi'],

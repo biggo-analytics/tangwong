@@ -1860,6 +1860,26 @@ export class World {
 
   private lastClick: { t: number; x: number; y: number } | null = null;
 
+  /** Walk up to where a person stands now (like tapping the floor beside them); false when they are not here. */
+  walkToPeer(sid: number): boolean {
+    const e = this.c.house.ents.get(sid);
+    if (!e || this.c.blocked?.() || !this.visiblePeer(e.zone)) return false;
+    const me = this.self;
+    const dx = e.x - me.x;
+    const dy = e.y - me.y;
+    const d = Math.hypot(dx, dy);
+    if (d <= 24) return true;
+    const to = { x: me.x + (dx / d) * (d - 24), y: me.y + (dy / d) * (d - 24) };
+    if (this.level && !canWalk(this.level, to.x, to.y)) return false;
+    this.target = to;
+    return true;
+  }
+
+  /** The zone (or floor) I stand in right now, without waiting for the next frame to update `zone`. */
+  placeId(): string {
+    return this.level ? this.zone.peek().id : this.zoneAt(this.self.x, this.self.y).id;
+  }
+
   /** Both cameras pick on the same floor, so locks, desk actions and collision checks agree. */
   activateAt(wx: number, wy: number, e: PointerEvent, picked?: number | null) {
     if (this.c.blocked?.()) return;
