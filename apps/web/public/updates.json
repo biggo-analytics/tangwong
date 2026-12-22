@@ -1,5 +1,18 @@
 [
   {
+    "id": "music-queue-moves",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ย้ายเพลงในคิวง่ายขึ้น",
+      "ในคิวเพลงกดปุ่มให้เพลงเป็นเพลงถัดไปหรือไปท้ายคิวได้ทันที และลากเพลงด้วยรูปปกได้ด้วย ที่จับใหญ่ขึ้นใช้นิ้วบนมือถือได้ง่ายขึ้น"
+    ],
+    "en": [
+      "Easier to reorder the music queue",
+      "Each song in the queue has buttons to play it next or send it to the end, and you can drag a song by its picture. The handle is bigger, so it is easier to use with a finger."
+    ]
+  },
+  {
     "id": "mic-chip-mute",
     "day": null,
     "kind": "fixed",

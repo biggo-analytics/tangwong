@@ -456,6 +456,28 @@
 }
 .mu-note,
 .mu-hint,
+.mu-handle {
+  display: flex;
+  flex: none;
+  cursor: grab;
+  touch-action: none;
+}
+.mu-end {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 8px;
+  color: var(--ink-3);
+}
+.mu-end:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--card-2);
+}
+.mu-end:disabled {
+  opacity: 0.3;
+}
 .mu-none {
   margin: 0 16px 10px;
   font-size: 12.5px;
@@ -535,15 +557,19 @@
   background: var(--card);
 }
 .mu-q li.drag {
-  box-shadow: var(--shadow-sm);
+  position: relative;
+  z-index: 1;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 18%);
   background: var(--card);
-  transform: rotate(-1deg);
+  transform: scale(1.02) rotate(-1deg);
 }
 .mu-grip {
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 32px;
+  /* 44px: big enough for a finger */
+  width: 32px;
+  height: 44px;
+  margin: 0 -4px;
   flex: none;
   color: var(--ink-3);
   cursor: grab;
