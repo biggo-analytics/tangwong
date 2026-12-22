@@ -1,20 +1,29 @@
 import * as v from 'valibot';
 
-/** Seconds a round's choice may take: 0 = no limit. The table host picks one when opening the table. */
+/** ตัวเลือกเวลาตัดสินใจต่อรอบ (วินาที): `0` หมายถึงไม่จำกัดเวลา */
 export const SECONDS_CHOICES = [0, 10, 15, 30] as const;
 
 /**
- * House rules. Every field has a default, so `parseStumpsRules({})` is a playable table and tables saved by an older
- * version pick up new fields on load.
+ * กติกาโต๊ะของเกมตอไม้กลางป่า
+ *
+ * ทุกฟิลด์มีค่าเริ่มต้นครบ เพื่อให้ `parseStumpsRules({})` สร้างโต๊ะที่เล่นได้ทันที
+ * และโต๊ะเก่าที่บันทึกไว้ยังโหลดพร้อมฟิลด์ใหม่ได้โดยไม่พัง
  */
 export const StumpsRulesSchema = v.object({
-  /** Seconds to choose each round (0 = no limit). When it runs out the table chooses at random for whoever is late. */
+  /** เวลาตัดสินใจต่อรอบเป็นวินาที (`0` = ไม่จำกัดเวลา) เมื่อหมดเวลาโต๊ะจะสุ่มเลือกให้คนที่ยังไม่เลือก */
   seconds: v.optional(v.picklist(SECONDS_CHOICES), 15),
 });
+
 export type StumpsRules = v.InferOutput<typeof StumpsRulesSchema>;
+
+/** แปลงค่ากติกาโดยเติมค่าเริ่มต้นให้ฟิลด์ที่ขาด (throw หากข้อมูลไม่ตรง schema) */
 export const parseStumpsRules = (input: unknown): StumpsRules => v.parse(StumpsRulesSchema, input ?? {});
+
+/** แปลงค่ากติกาแบบปลอดภัย คืน `null` เมื่อข้อมูลไม่ถูกต้อง */
 export function safeStumpsRules(input: unknown): StumpsRules | null {
   const r = v.safeParse(StumpsRulesSchema, input);
   return r.success ? r.output : null;
 }
+
+/** กติกาเริ่มต้นของโต๊ะ */
 export const STUMPS_DEFAULTS: StumpsRules = parseStumpsRules({});

@@ -72,12 +72,82 @@ describe('setup', () => {
     expect(no({ t: 'pick', id: id(0), k: 'steal', n: 0 })).toMatchObject({ ok: false, code: 'bad_choice' });
     expect(no({ t: 'pick', id: id(0), k: 'steal', n: 5 })).toMatchObject({ ok: false, code: 'bad_choice' });
     expect(no({ t: 'pick', id: id(0), k: 'fly' })).toMatchObject({ ok: false, code: 'bad_choice' });
+    expect(no({ t: 'pick', id: id(0), k: 'fly', n: 0 })).toMatchObject({ ok: false, code: 'bad_choice' });
+    expect(no({ t: 'pick', id: id(0), k: 'stump', n: 0.5 })).toMatchObject({ ok: false, code: 'bad_choice' });
     expect(no({ t: 'leave', id: id(0) })).toMatchObject({ ok: false, code: 'in_round' });
     expect(no({ t: 'start', id: id(0) })).toMatchObject({ ok: false, code: 'in_round' });
     expect(no({ t: 'sit', seat: 5, id: 'x', name: 'x', chips: 0, bot: null })).toMatchObject({ ok: false });
+    expect(no({ t: 'unknown' })).toMatchObject({ ok: false, code: 'unknown_action' });
     const waiting = createStumps(parseStumpsRules({}));
     expect(applyStumps(waiting, { t: 'pick', id: id(0), k: 'store' }, ctx())).toMatchObject({ ok: false });
+    expect(applyStumps(waiting, { t: 'start', id: id(0) }, ctx())).toMatchObject({ ok: false, code: 'not_seated' });
+    expect(applyStumps(waiting, { t: 'leave', id: id(0) }, ctx())).toMatchObject({ ok: false, code: 'not_seated' });
     expect(no({ t: 'timeout' })).toMatchObject({ ok: false, code: 'not_due' });
+  });
+
+  it('validates sitting, leaving, name length, and restarting a finished table', () => {
+    let s = createStumps(parseStumpsRules(undefined));
+    expect(s.rules).toEqual({ seconds: 15 });
+    expect(parseStumpsRules(null)).toEqual({ seconds: 15 });
+
+    expect(applyStumps(s, { t: 'sit', seat: -1, id: id(0), name: 'ก', chips: 0, bot: null }, ctx())).toMatchObject({
+      ok: false,
+      code: 'bad_seat',
+    });
+    expect(applyStumps(s, { t: 'sit', seat: 6, id: id(0), name: 'ก', chips: 0, bot: null }, ctx())).toMatchObject({
+      ok: false,
+      code: 'bad_seat',
+    });
+    expect(applyStumps(s, { t: 'sit', seat: 1.5, id: id(0), name: 'ก', chips: 0, bot: null }, ctx())).toMatchObject({
+      ok: false,
+      code: 'bad_seat',
+    });
+
+    const longName = 'ก'.repeat(60);
+    s = act(s, { t: 'sit', seat: 0, id: id(0), name: longName, chips: 0, bot: null });
+    expect(s.seats[0]?.name).toHaveLength(40);
+    expect(applyStumps(s, { t: 'sit', seat: 0, id: id(1), name: 'ข', chips: 0, bot: null }, ctx())).toMatchObject({
+      ok: false,
+      code: 'seat_taken',
+    });
+    expect(applyStumps(s, { t: 'sit', seat: 1, id: id(0), name: 'ก', chips: 0, bot: null }, ctx())).toMatchObject({
+      ok: false,
+      code: 'already_seated',
+    });
+
+    s = act(s, { t: 'leave', id: id(0) });
+    expect(s.seats[0]).toBeNull();
+
+    // จบเกมแล้วเริ่มใหม่ต้องรีเซ็ตตะกร้า โพรง เทิร์น และนับ round เพิ่ม
+    let finished = set(started(3), {
+      stumps: [c(), c()],
+      baskets: [c(2), c(1), c(0, 1), c(), c(), c()],
+      burrows: [c(1), c(), c(), c(), c(), c()],
+      bag: [],
+      lastTurn: true,
+    });
+    finished = pick(pick(pick(finished, 0, 'store'), 1, 'store'), 2, 'store');
+    expect(finished.phase).toBe('over');
+    const restarted = act(finished, { t: 'start', id: id(0) }, 9);
+    expect(restarted).toMatchObject({ phase: 'choose', round: 2, turn: 1, lastTurn: false, last: null, scores: null });
+    expect(restarted.winners).toEqual([]);
+    expect(restarted.baskets.every((b) => b.every((x) => x === 0))).toBe(true);
+    expect(restarted.burrows.every((b) => b.every((x) => x === 0))).toBe(true);
+  });
+
+  it('rejects picks from spectators who are not in the current game', () => {
+    const s = started(3);
+    expect(applyStumps(s, { t: 'pick', id: 'spectator', k: 'store' }, ctx())).toMatchObject({
+      ok: false,
+      code: 'not_seated',
+    });
+    const withExtraSeat = set(s, {
+      seats: [...s.seats.slice(0, 3), { id: id(3), name: 'ผู้มาทีหลัง', bot: null }, null, null],
+    });
+    expect(applyStumps(withExtraSeat, { t: 'pick', id: id(3), k: 'store' }, ctx())).toMatchObject({
+      ok: false,
+      code: 'not_playing',
+    });
   });
 });
 
@@ -208,6 +278,28 @@ describe('resolving a round', () => {
     expect(s.choices.every((x) => x === null)).toBe(true);
   });
 
+  it('a thief gets nothing from a target whose start-of-round basket was empty, even if the target took a stump', () => {
+    const s0 = set(base(), { baskets: [c(), c(), c(), c(), c(), c()] });
+    const s = play(s0, [['steal', 1], ['stump', 0], ['store']]);
+    expect(s.baskets[0]).toEqual(c());
+    expect(s.baskets[1]).toEqual(c(2));
+    expect(s.last?.steals).toEqual([{ thief: 0, target: 1, got: c(), why: 'empty' }]);
+  });
+
+  it('storing an empty basket still forces a rest next round', () => {
+    const s = play(base(), [['store'], ['stump', 0], ['stump', 1]]);
+    expect(s.burrows[0]).toEqual(c());
+    expect(s.rest[0]).toBe(true);
+    expect(s.last?.stored).toEqual([0]);
+  });
+
+  it('does not mutate the previous state when applying actions', () => {
+    const s0 = set(base(), { baskets: [c(1), c(2), c(3), c(), c(), c()] });
+    const snapshot = JSON.stringify(s0);
+    play(s0, [['steal', 1], ['store'], ['stump', 0]]);
+    expect(JSON.stringify(s0)).toBe(snapshot);
+  });
+
   it('a choice can be changed until the round opens', () => {
     let s = pick(base(), 0, 'stump', 0);
     s = pick(s, 0, 'stump', 1);
@@ -246,6 +338,35 @@ describe('refill, the last round and scoring', () => {
     expect(s.phase).toBe('over');
     expect(s.scores?.[0]).toMatchObject({ sets: 1 });
     expect(s.winners.length).toBeGreaterThan(0);
+  });
+
+  it('marks lastTurn cleanly when the bag runs out with the exact number of refill slots', () => {
+    const s0 = set(started(3), {
+      stumps: [c(1), c(1)],
+      baskets: [c(), c(), c(), c(), c(), c()],
+      bag: [0, 1, 2],
+    });
+    // ตอ 0 ว่าง (+2), ตอ 1 มีของ (+1) รวมต้องการ 3 ชิ้นพอดีกับถุง
+    const s = pick(pick(pick(s0, 0, 'stump', 0), 1, 'store'), 2, 'store');
+    expect(s.bag).toHaveLength(0);
+    expect(s.lastTurn).toBe(true);
+    expect(s.last?.added.map((a) => a.reduce((x, y) => x + y, 0))).toEqual([2, 1]);
+  });
+
+  it('ends immediately on lastTurn when every player is resting', () => {
+    const s0 = set(started(3), {
+      stumps: [c(), c()],
+      baskets: [c(1), c(1), c(1), c(), c(), c()],
+      burrows: [c(), c(), c(), c(), c(), c()],
+      bag: [],
+      lastTurn: false,
+    });
+    // ทุกคนเก็บเข้าโพรงในรอบที่ถุงว่างพอดี -> รอบถัดไปกลายเป็น lastTurn ที่ทุกคนพักหมด จึงจบเกมทันที
+    const s = pick(pick(pick(s0, 0, 'store'), 1, 'store'), 2, 'store');
+    expect(s.phase).toBe('over');
+    expect(s.lastTurn).toBe(true);
+    expect(s.scores?.slice(0, 3).map((x) => x?.points)).toEqual([1, 1, 1]);
+    expect(s.winners).toEqual([0, 1, 2]);
   });
 
   it('scores sets of three kinds 5, leftover singles 1 and golden cones 2', () => {
@@ -393,12 +514,68 @@ describe('the timer, bots and saving', () => {
     expect(s.turn).toBe(1);
   });
 
-  it('survives save and load, and rules set mid-game wait until it ends', () => {
+  it('on timeout leaves resting players as null and only fills late active choosers', () => {
+    let s = set(started(3, 10), { rest: [true, false, false, false, false, false] });
+    s = pick(s, 1, 'store');
+    const out = must(applyStumps(s, { t: 'timeout' }, { rng: seededRng(2), now: s.deadline! }));
+    expect(out.last?.choices[0]).toBeNull();
+    expect(out.last?.choices[1]).toEqual({ k: 'store' });
+    expect(out.last?.choices[2]).not.toBeNull();
+    expect(out.last?.rested).toEqual([0]);
+  });
+
+  it('rejects resign when timed, on a bot seat, or while not live', () => {
+    const waiting = createStumps(parseStumpsRules({ seconds: 0 }));
+    expect(applyStumps(waiting, { t: 'resign', id: id(0) }, ctx())).toMatchObject({ ok: false, code: 'cannot_claim' });
+
+    const timed = started(3, 15);
+    expect(applyStumps(timed, { t: 'resign', id: id(0) }, ctx())).toMatchObject({ ok: false, code: 'cannot_claim' });
+
+    let withBot = createStumps(parseStumpsRules({ seconds: 0 }));
+    withBot = act(withBot, { t: 'sit', seat: 0, id: id(0), name: 'ก', chips: 0, bot: null });
+    withBot = act(withBot, { t: 'sit', seat: 1, id: 'bot:easy-1', name: 'บอท', chips: 0, bot: 'easy' });
+    withBot = act(withBot, { t: 'sit', seat: 2, id: id(2), name: 'ค', chips: 0, bot: null });
+    withBot = act(withBot, { t: 'start', id: id(0) });
+    expect(applyStumps(withBot, { t: 'resign', id: 'bot:easy-1' }, ctx())).toMatchObject({
+      ok: false,
+      code: 'cannot_claim',
+    });
+  });
+
+  it('covers bot store, steal, and stump decisions across seeds', () => {
+    let base = createStumps(parseStumpsRules({ seconds: 15 }));
+    base = act(base, { t: 'sit', seat: 0, id: 'bot:easy-0', name: 'บอท', chips: 0, bot: 'easy' });
+    base = act(base, { t: 'sit', seat: 1, id: id(1), name: 'ข', chips: 0, bot: null });
+    base = act(base, { t: 'sit', seat: 2, id: id(2), name: 'ค', chips: 0, bot: null });
+    base = act(base, { t: 'start', id: id(1) });
+    const rich = set(base, {
+      baskets: [c(5), c(4), c(1), c(), c(), c()],
+      stumps: [c(3), c()],
+    });
+    const kinds = new Set<string>();
+    for (let seed = 1; seed <= 60; seed++) {
+      const a = stumpsBotStep(rich, ctx(seed));
+      if (a && a.t === 'pick') kinds.add(a.k);
+    }
+    expect(kinds).toEqual(new Set(['store', 'steal', 'stump']));
+  });
+
+  it('survives save and load including older snapshots without next, and clears next when reset to current rules', () => {
     const s = started(3);
     expect(restoreStumps(JSON.parse(JSON.stringify(s)))).toEqual(s);
+    const legacy = { ...s } as Partial<StumpsState>;
+    delete legacy.next;
+    expect(restoreStumps(legacy as StumpsState).next).toBeNull();
+
+    const lobby = act(createStumps(parseStumpsRules({ seconds: 15 })), { t: 'rules', rules: { seconds: 30 } });
+    expect(lobby.rules).toEqual({ seconds: 30 });
+    expect(lobby.next).toBeNull();
+
     const waiting = act(s, { t: 'rules', rules: parseStumpsRules({ seconds: 30 }) });
     expect(waiting.next).toEqual({ seconds: 30 });
     expect(waiting.rules.seconds).toBe(15);
+    const cleared = act(waiting, { t: 'rules', rules: parseStumpsRules({ seconds: 15 }) });
+    expect(cleared.next).toBeNull();
     expect(applyStumps(s, { t: 'rules', rules: { seconds: 7 } as never }, ctx())).toMatchObject({ code: 'bad_rules' });
   });
 });

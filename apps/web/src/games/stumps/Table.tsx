@@ -38,6 +38,7 @@ import {
   reducedMotion,
   settleReveal,
 } from './Cards';
+import { HowToPlay } from './HowToPlay';
 import {
   burrowRect,
   chipRect,
@@ -56,14 +57,15 @@ import '../../styles/stumps.css';
 type Out = CoreMessage | StumpsMessage;
 const KIND_NAMES = ['แอปเปิ้ล', 'โอ๊ก', 'พลัม', 'ลูกสนทอง'];
 const BOTS: [BotStyle, string][] = [
-  ['easy', 'มือใหม่'],
-  ['bold', 'ใจถึง'],
-  ['hard', 'เซียน'],
+  ['easy', 'สายชิล'],
+  ['bold', 'สายลุย'],
+  ['hard', 'สายเทพ'],
 ];
 /** What a burrow is drawn with when only its stage is known (others never learn the real count). */
 /** The banner row above the scene, in screen pixels. */
 const BANNER_H = 40;
 const STAGE_SAMPLE = [0, 2, 8, 20, 30];
+const STAGE_LABELS = ['ว่าง', '1–4 ชิ้น', '5–15 ชิ้น', '16–25 ชิ้น', '26+ ชิ้น'];
 const sum = (c: StumpsCounts | undefined | null) => (c ? c.reduce((a, b) => a + b, 0) : 0);
 
 export function StumpsTable(props: GameTableProps) {
@@ -99,6 +101,11 @@ export function StumpsTable(props: GameTableProps) {
   const [closed, setClosed] = useState(false);
   // the end of the game: the win banner first, and when it fades the result popup opens
   const [popup, setPopup] = useState(false);
+  const [howTo, setHowTo] = useState(true);
+  const [peekBurrow, setPeekBurrow] = useState<number | null>(null);
+  useEffect(() => {
+    if (view?.phase === 'waiting' || view?.phase === 'over') setPeekBurrow(null);
+  }, [view?.phase]);
   useEffect(() => {
     setClosed(false);
     setPopup(false);
@@ -246,6 +253,43 @@ export function StumpsTable(props: GameTableProps) {
     r.h,
   ];
   const targets: ComponentChildren[] = [];
+  if (view && view.phase !== 'waiting') {
+    order.forEach((seat, k) => {
+      if (seat === you) return;
+      const sl = layout.slots[k];
+      if (!sl) return;
+      const br = burrowRect(sl, scale);
+      const st = view.stages[seat] ?? 0;
+      const active = peekBurrow === seat;
+      targets.push(
+        <button
+          type="button"
+          key={`bp${seat}`}
+          class={`stp-burrow-peek${active ? ' on' : ''}`}
+          aria-label={`ดูระดับโพรงของ${name(seat)}`}
+          aria-pressed={active}
+          title={`โพรงของ${name(seat)} · ระดับ ${st} (${STAGE_LABELS[st] ?? 'ว่าง'})`}
+          onClick={() => setPeekBurrow((cur) => (cur === seat ? null : seat))}
+          style={{ left: `${br.x}px`, top: `${br.y}px`, width: `${br.w}px`, height: `${br.h}px` }}
+        />,
+      );
+      if (active) {
+        targets.push(
+          <div
+            key={`bt${seat}`}
+            class="stp-burrow-tip"
+            role="status"
+            style={{ left: `${br.x + br.w / 2}px`, top: `${br.y - 6}px` }}
+          >
+            <b>โพรงของ{name(seat)}</b>
+            <span>
+              ระดับ {st} ({STAGE_LABELS[st] ?? 'ว่าง'})
+            </span>
+          </div>,
+        );
+      }
+    });
+  }
   if (canPick && view) {
     view.stumps.forEach((st, i) => {
       const at0 = layout.stumps[i];
@@ -450,6 +494,7 @@ export function StumpsTable(props: GameTableProps) {
     setTimeout(props.onClose, 150);
   };
   const freeSeat = view?.seats.findIndex((s) => !s) ?? -1;
+  const botSeats = view ? view.seats.flatMap((s, i) => (s?.bot ? [i] : [])) : [];
 
   // the win banner: who won, with the points and full sets of the first winner
   const w0 = view?.winners[0];
@@ -476,6 +521,14 @@ export function StumpsTable(props: GameTableProps) {
           : 'รอเพื่อนเลือก';
     } else {
       head = n >= STUMPS_MIN_PLAYERS ? 'พร้อมแล้ว กดเริ่มได้เลย' : `ต้องมีอย่างน้อย ${STUMPS_MIN_PLAYERS} คน`;
+      hint =
+        n >= STUMPS_MIN_PLAYERS
+          ? ''
+          : you === null
+            ? 'กด "นั่งเล่น" แล้วเติมบอทให้ครบ 3 คนเพื่อเริ่มเล่น'
+            : bots
+              ? `กด "เติมบอท" อีก ${STUMPS_MIN_PLAYERS - n} ตัว หรือชวนเพื่อนมานั่ง`
+              : `วงนี้ปิดบอทไว้ · รอเพื่อนมานั่งเพิ่มอีก ${STUMPS_MIN_PLAYERS - n} คน`;
     }
   }
 
@@ -491,7 +544,11 @@ export function StumpsTable(props: GameTableProps) {
         backLabel={you !== null && !playing ? 'ลุกจากวง' : 'กลับเข้าบ้าน'}
         onBack={close}
         openRules={props.openRules}
-      />
+      >
+        <button type="button" class="icon-btn" title="วิธีเล่น" aria-label="วิธีเล่น" onClick={() => setHowTo(true)}>
+          <Icon name="help" />
+        </button>
+      </TableHeader>
       <div class="stp-stage" ref={wrap}>
         {over && view?.scores && !popup && (
           <div class="banner show" key="win">
@@ -574,45 +631,68 @@ export function StumpsTable(props: GameTableProps) {
             />
           )}
           {view && !playing && !props.spectate && (
-            <div class="bk-acts2">
-              {you === null ? (
-                <button
-                  type="button"
-                  class="btn primary"
-                  disabled={freeSeat < 0}
-                  onClick={() => send({ t: 'sit', seat: freeSeat })}
-                >
-                  นั่งเล่น
-                </button>
-              ) : (
-                <>
-                  {freeSeat >= 0 &&
-                    bots &&
-                    BOTS.map(([style, label]) => (
+            <div class="stp-lobby">
+              {you !== null && botSeats.length > 0 && (
+                <div class="stp-bots">
+                  {botSeats.map((i) => {
+                    const b = view.seats[i]!;
+                    return (
                       <button
                         type="button"
-                        class="btn sm"
-                        key={style}
-                        onClick={() => send({ t: 'addBot', seat: freeSeat, style })}
+                        key={i}
+                        class="btn sm stp-bot-rm"
+                        aria-label={`เอา${b.name}ออก`}
+                        title={`เอา${b.name}ออก`}
+                        onClick={() => send({ t: 'kickBot', seat: i })}
                       >
-                        เติมบอท{label}
+                        <span>{b.name}</span>
+                        <Icon name="close" />
                       </button>
-                    ))}
+                    );
+                  })}
+                </div>
+              )}
+              <div class="bk-acts2">
+                {you === null ? (
                   <button
                     type="button"
                     class="btn primary"
-                    disabled={n < STUMPS_MIN_PLAYERS}
-                    onClick={() => send({ t: 'start' })}
+                    disabled={freeSeat < 0}
+                    onClick={() => send({ t: 'sit', seat: freeSeat })}
                   >
-                    <Icon name="play" />
-                    {over ? 'เล่นอีกรอบ' : 'เริ่มเล่น'}
+                    นั่งเล่น
                   </button>
-                </>
-              )}
+                ) : (
+                  <>
+                    {freeSeat >= 0 &&
+                      bots &&
+                      BOTS.map(([style, label]) => (
+                        <button
+                          type="button"
+                          class="btn sm"
+                          key={style}
+                          onClick={() => send({ t: 'addBot', seat: freeSeat, style })}
+                        >
+                          เติมบอท · {label}
+                        </button>
+                      ))}
+                    <button
+                      type="button"
+                      class="btn primary"
+                      disabled={n < STUMPS_MIN_PLAYERS}
+                      onClick={() => send({ t: 'start' })}
+                    >
+                      <Icon name="play" />
+                      {over ? 'เล่นอีกรอบ' : 'เริ่มเล่น'}
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
           )}
         </footer>
       </div>
+      <HowToPlay open={howTo} onClose={() => setHowTo(false)} />
     </section>
   );
 }
