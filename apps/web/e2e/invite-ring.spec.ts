@@ -69,13 +69,11 @@ for (const suspended of [false, true]) {
     await b.getByRole('button', { name: 'ไม่สะดวก' }).click();
     await expect(b.locator('body')).not.toHaveAttribute('data-ringing', '1');
 
-    // a group invite
-    await a.locator('.person-btn', { hasText: 'แพรว' }).click();
-    await a.getByRole('button', { name: 'ชวนคุยกลุ่ม' }).click();
-    const dlg = a.getByRole('dialog', { name: 'คุยกลุ่ม' });
-    await dlg.getByRole('checkbox', { name: 'มะลิ' }).check();
-    await dlg.getByRole('button', { name: 'ชวน', exact: true }).click();
-    await expect(b.getByText('ต้น ชวนคุยกลุ่ม')).toBeVisible();
+    // a group invite, from another person (one sender rings once per poke gap)
+    await c.locator('.person-btn', { hasText: 'แพรว' }).click();
+    await c.getByRole('button', { name: 'ชวนคุยกลุ่ม' }).click();
+    await c.getByRole('dialog', { name: 'คุยกลุ่ม' }).getByRole('button', { name: 'ชวน', exact: true }).click();
+    await expect(b.getByText('มะลิ ชวนคุยกลุ่ม')).toBeVisible();
     before = await rings(b, suspended, before);
     await expect(b.locator('body')).toHaveAttribute('data-ringing', '1');
     await b.getByRole('button', { name: 'ไม่ใช่ตอนนี้' }).click();
