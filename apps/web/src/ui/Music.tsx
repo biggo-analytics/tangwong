@@ -358,16 +358,76 @@ function useQueueMoves(music: MusicPlayer, upcoming: MusicTrack[]) {
   };
 }
 
+/** The nearest ancestor that scrolls (the queue box, or the whole panel on a short window). */
+function scrollParent(el: HTMLElement | null): HTMLElement | null {
+  for (let n = el?.parentElement; n; n = n.parentElement) {
+    const y = getComputedStyle(n).overflowY;
+    if ((y === 'auto' || y === 'scroll') && n.scrollHeight > n.clientHeight) return n;
+  }
+  return null;
+}
+/** How close to the top or bottom edge of the list (px) a drag starts scrolling it, and the fastest it goes (px a frame). */
+const EDGE = 56;
+const EDGE_SPEED = 18;
+
 function Queue({ music, upcoming }: { music: MusicPlayer; upcoming: MusicTrack[] }) {
   const move = useQueueMoves(music, upcoming);
   const ref = useRef<HTMLUListElement>(null);
+  /** Each row's top and bottom, measured from the top of the scrolling content, so they stay true while it scrolls. */
   const rects = useRef<{ top: number; bottom: number }[]>([]);
+  const scroller = useRef<HTMLElement | null>(null);
+  const lastY = useRef(0);
+  const frame = useRef(0);
   /** A song being dragged and the order of the list while it is. */
   const [drag, setDrag] = useState<{ id: number; order: number[] } | null>(null);
+  const dragNow = useRef(drag);
+  dragNow.current = drag;
+  const idsNow = useRef<number[]>([]);
   const rows = drag
     ? drag.order.map((id) => upcoming.find((t) => t.id === id)).filter((t): t is MusicTrack => Boolean(t))
     : upcoming;
   const ids = upcoming.map((t) => t.id);
+  idsNow.current = ids;
+
+  const stopScroll = () => {
+    cancelAnimationFrame(frame.current);
+    frame.current = 0;
+  };
+  useEffect(() => stopScroll, []);
+
+  /** Where the dragged song goes for a pointer at this height: the row under it, also after the list has scrolled. */
+  const place = (clientY: number) => {
+    const d = dragNow.current;
+    const r = rects.current;
+    if (!d || !r.length) return;
+    const s = scroller.current;
+    const y = s ? clientY - s.getBoundingClientRect().top + s.scrollTop : clientY;
+    let at = r.findIndex((b) => y < b.bottom);
+    if (at < 0) at = r.length - 1;
+    at = Math.max(0, at);
+    const order = idsNow.current.filter((i) => i !== d.id);
+    order.splice(at, 0, d.id);
+    if (order.some((v, i) => v !== d.order[i])) setDrag({ id: d.id, order });
+  };
+  /** One frame of edge scrolling: the closer the pointer is to an edge, the faster; the drop place follows. */
+  const tick = () => {
+    frame.current = 0;
+    const s = scroller.current;
+    if (!s || !dragNow.current) return;
+    const box = s.getBoundingClientRect();
+    const zone = Math.min(EDGE, box.height / 3);
+    const near = (d: number) => Math.min(1, Math.max(0, (zone - d) / zone));
+    const speed = near(lastY.current - box.top) * -1 + near(box.bottom - lastY.current);
+    if (speed) {
+      s.scrollTop += Math.round(speed * EDGE_SPEED) || Math.sign(speed);
+      place(lastY.current);
+    }
+    frame.current = requestAnimationFrame(tick);
+  };
+  const endDrag = () => {
+    stopScroll();
+    setDrag(null);
+  };
 
   const onKey = (e: KeyboardEvent, id: number) => {
     const step = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
@@ -377,24 +437,30 @@ function Queue({ music, upcoming }: { music: MusicPlayer; upcoming: MusicTrack[]
   };
   const onDown = (e: PointerEvent, id: number) => {
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    rects.current = [...(ref.current?.children ?? [])].map((li) => li.getBoundingClientRect());
+    const s = scrollParent(ref.current);
+    scroller.current = s;
+    const base = s ? s.getBoundingClientRect().top - s.scrollTop : 0;
+    rects.current = [...(ref.current?.children ?? [])].map((li) => {
+      const r = li.getBoundingClientRect();
+      return { top: r.top - base, bottom: r.bottom - base };
+    });
+    lastY.current = e.clientY;
+    dragNow.current = { id, order: ids };
     setDrag({ id, order: ids });
+    stopScroll();
+    if (s) frame.current = requestAnimationFrame(tick);
   };
   const onMove = (e: PointerEvent) => {
-    if (!drag) return;
-    const r = rects.current;
-    let place = r.findIndex((b) => e.clientY < b.bottom);
-    if (place < 0) place = r.length - 1;
-    place = Math.max(0, place);
-    const order = ids.filter((i) => i !== drag.id);
-    order.splice(place, 0, drag.id);
-    if (order.some((v, i) => v !== drag.order[i])) setDrag({ id: drag.id, order });
+    if (!dragNow.current) return;
+    lastY.current = e.clientY;
+    place(e.clientY);
   };
   const onUp = () => {
-    if (!drag) return;
-    const place = drag.order.indexOf(drag.id);
-    setDrag(null);
-    if (place !== ids.indexOf(drag.id)) move(drag.id, place);
+    const d = dragNow.current;
+    if (!d) return;
+    const at = d.order.indexOf(d.id);
+    endDrag();
+    if (at !== ids.indexOf(d.id)) move(d.id, at);
   };
 
   if (rows.length === 0) return <p class="mu-none">ยังไม่มีเพลงต่อไป เพิ่มเพลงได้ด้านบน</p>;
@@ -409,7 +475,7 @@ function Queue({ music, upcoming }: { music: MusicPlayer; upcoming: MusicTrack[]
             onPointerDown={(e) => onDown(e, t.id)}
             onPointerMove={onMove}
             onPointerUp={onUp}
-            onPointerCancel={() => setDrag(null)}
+            onPointerCancel={endDrag}
             onKeyDown={(e) => onKey(e, t.id)}
           >
             <MIcon name="grip" />
@@ -421,7 +487,7 @@ function Queue({ music, upcoming }: { music: MusicPlayer; upcoming: MusicTrack[]
             onPointerDown={(e) => onDown(e, t.id)}
             onPointerMove={onMove}
             onPointerUp={onUp}
-            onPointerCancel={() => setDrag(null)}
+            onPointerCancel={endDrag}
           >
             <Thumb vid={t.vid} />
           </span>

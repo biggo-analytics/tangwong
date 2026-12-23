@@ -1,5 +1,18 @@
 [
   {
+    "id": "music-queue-drag-scroll",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ลากเพลงในคิวไปไกลๆ ได้",
+      "ลากเพลงไปชิดขอบบนหรือขอบล่างของรายการ รายการจะเลื่อนตามเอง ยิ่งใกล้ขอบยิ่งเร็ว จึงย้ายเพลงข้ามหลายลำดับได้ในครั้งเดียว"
+    ],
+    "en": [
+      "Drag a song far along the queue",
+      "Drag a song to the top or bottom edge of the list and the list scrolls by itself, faster the closer you are to the edge, so a song can cross many places in one drag."
+    ]
+  },
+  {
     "id": "pip-with-music",
     "day": null,
     "kind": "fixed",
