@@ -29,7 +29,7 @@ test('the owner makes a role, gives it to a friend who can then decorate live, a
   await expect(dialogA.getByRole('button', { name: 'เจ้ามือ', exact: true })).toBeVisible();
 
   // the table view shows the same data, and a column heading goes to that role
-  await dialogA.getByRole('tab', { name: '▦ ตารางรวม' }).click();
+  await dialogA.getByRole('tab', { name: 'ตารางรวม' }).click();
   await expect(dialogA.getByRole('checkbox', { name: 'เจ้ามือ: แต่งบ้าน' })).toBeChecked();
   await expect(dialogA.getByRole('checkbox', { name: 'เจ้ามือ: จัดวงเกม' })).not.toBeChecked();
   await dialogA.getByRole('button', { name: 'เจ้ามือ', exact: true }).click();
@@ -94,7 +94,7 @@ test('the roles tab fits a phone: a sheet from the bottom, the editor scrolls an
   expect(sb.x + sb.width).toBeLessThanOrEqual(vp.width + 1);
   await dialog.getByRole('checkbox', { name: 'เห็นห้องแชทลับทุกห้อง' }).scrollIntoViewIfNeeded();
   await expect(save).toBeVisible();
-  await dialog.getByRole('tab', { name: '▦ ตารางรวม' }).click();
+  await dialog.getByRole('tab', { name: 'ตารางรวม' }).click();
   expect(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   expect(errors.filter((e) => !/404|Failed to load resource/.test(e))).toEqual([]);
 });

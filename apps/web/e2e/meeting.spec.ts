@@ -165,7 +165,7 @@ test('sit in the meeting room on the map: panel, standup marks, chat, whiteboard
 
   // the standup and a raised hand from the panel
   await hudB.getByRole('button', { name: 'ยกมือ' }).click();
-  await expect(hudA).toContainText('✋ 1');
+  await expect(hudA.locator('.hud-hands')).toHaveText('1');
   await hudA.getByLabel('สุ่มลำดับ').uncheck();
   await hudA.getByRole('button', { name: /เริ่ม Daily standup \(2 คน\)/ }).click();
   await expect(hudB.locator('.su-now')).toContainText('ต้น');

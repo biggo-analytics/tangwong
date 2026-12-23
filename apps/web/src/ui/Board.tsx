@@ -319,7 +319,13 @@ function DrawGuess({ house }: { house: HouseSession }) {
               <span key={p.uid} class={p.here ? '' : 'muted'}>
                 {p.guessed ? '✓ ' : ''}
                 {p.uid === self.uid ? 'คุณ' : p.name}
-                {game?.drawer?.uid === p.uid && drawing ? ' ✏️' : ''} · {p.score} แต้ม
+                {game?.drawer?.uid === p.uid && drawing && (
+                  <>
+                    {' '}
+                    <Icon name="pencil" />
+                  </>
+                )}{' '}
+                · {p.score} แต้ม
               </span>
             ))}
           </div>

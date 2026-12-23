@@ -154,7 +154,7 @@ export function RolesTab(props: {
         <Icon name="menu" /> ทีละบทบาท
       </button>
       <button type="button" role="tab" aria-selected={draft.view === 'table'} onClick={() => set({ view: 'table' })}>
-        ▦ ตารางรวม
+        <Icon name="grid" /> ตารางรวม
       </button>
     </div>
   );
