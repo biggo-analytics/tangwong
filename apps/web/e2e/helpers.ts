@@ -287,6 +287,27 @@ export async function houseTool(p: Page, name: 'แต่งบ้าน' | 'ส
   } else await direct.click();
 }
 
+/** The bottom position is also .me while empty. Wait for the seated player in the server view. */
+export async function expectPokSeat(root: Page | Locator) {
+  await expect(root.locator('.seat.me:not(.empty)')).toBeVisible();
+}
+
+/** The dealer decides once unless the dealt cards settle the round immediately. */
+export async function playPokRound(page: Page) {
+  const table = page.getByRole('region', { name: 'วงป๊อกเด้ง' });
+  await table.getByRole('button', { name: /นั่งลงเล่น/ }).click();
+  await expectPokSeat(table);
+  await table.getByRole('button', { name: 'เติมบอท' }).first().click();
+  await table.getByRole('button', { name: 'เซียน', exact: true }).click();
+  await expect(table.locator('.seat .role.bot')).toBeVisible();
+  await table.getByRole('button', { name: 'เริ่มแจกไพ่' }).click();
+  const stand = table.getByRole('button', { name: 'ไม่จั่ว' });
+  const next = table.getByRole('button', { name: 'แจกตาต่อไป' });
+  await expect(stand.or(next)).toBeVisible({ timeout: 25_000 });
+  if (await stand.isVisible()) await stand.click();
+  await expect(next).toBeVisible();
+}
+
 /** Open the game tables from the desktop rail or the phone's open house drawer. */
 export async function gamesTab(page: Page) {
   const gallery = page.getByRole('dialog', { name: 'วงเกม', exact: true });

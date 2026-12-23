@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { closePeople, gamesTab, onboard, person } from './helpers';
+import { closePeople, gamesTab, onboard, person, playPokRound } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -100,20 +100,7 @@ test('two friends meet in a house: invite, presence, chat, board, schedule, voic
     .getByRole('dialog', { name: 'เกม' })
     .getByRole('button', { name: /^เล่นป๊อกเด้ง/ })
     .click();
-  await b.getByRole('button', { name: /นั่งลงเล่น/ }).click();
-  // Until the server confirms the seat, the same add-bot button only explains how to sit down.
-  await expect(b.locator('.seat.me')).toBeVisible();
-  await b.getByRole('button', { name: 'เติมบอท' }).first().click();
-  await b.getByRole('button', { name: 'เซียน' }).click();
-  await expect(b.locator('.seat .role.bot')).toBeVisible();
-  await b.getByRole('button', { name: 'เริ่มแจกไพ่' }).click();
-  const next = b.getByRole('button', { name: 'แจกตาต่อไป' });
-  for (let i = 0; i < 40 && !(await next.isVisible()); i++) {
-    const stand = b.getByRole('button', { name: 'ไม่จั่ว' });
-    if (await stand.isVisible()) await stand.click();
-    await b.waitForTimeout(500);
-  }
-  await expect(next).toBeVisible();
+  await playPokRound(b);
   await expect(b.locator('#tlog li').first()).toBeVisible();
   // the deck proof verifies in the browser
   await b.getByRole('button', { name: 'ตรวจความยุติธรรมของสำรับ' }).click();
