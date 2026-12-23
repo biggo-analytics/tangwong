@@ -13,6 +13,19 @@
     ]
   },
   {
+    "id": "invite-ring",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "คำชวนคุยมีเสียงเรียกแล้ว",
+      "การ์ดชวนคุยส่วนตัวและชวนคุยกลุ่มส่งเสียงเรียกจนกว่าจะตอบ เหมือนการเรียกหา และถ้าเบราว์เซอร์ยังไม่ให้เสียงเล่น เสียงเรียกจะเล่นจากไฟล์เสียงแทนจนกว่าจะแตะหน้าจอ"
+    ],
+    "en": [
+      "Talk invites now ring",
+      "The private and group talk invite cards ring until you answer, like a poke. If the browser has not allowed sound yet, the ring plays from a sound file until you touch the page."
+    ]
+  },
+  {
     "id": "person-over-desk-items",
     "day": null,
     "kind": "fixed",
