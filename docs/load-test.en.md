@@ -2,7 +2,9 @@
 
 [ภาษาไทย](load-test.md)
 
-Run from the repository root with Node 22+ and the installed workspace dependencies. The harness uses Wrangler's test server, an ephemeral loopback port, temporary SQLite storage and a random session key. It reads the Worker entry point, runtime settings, Durable Objects, migrations and rate limits from `apps/worker/wrangler.jsonc`. It takes no target URL. No artwork, account, deployment or running development server is required.
+Run from the repository root with Node 22+, rustup and the installed workspace dependencies. The root scripts build the Worker’s Wasm module automatically. The harness uses Wrangler's test server, an ephemeral loopback port, temporary SQLite storage and a random session key. It reads the Worker entry point, runtime settings, Durable Objects, migrations and rate limits from `apps/worker/wrangler.jsonc`. It takes no target URL. No artwork, account, deployment or running development server is required.
+
+The first post of the day also updates the sender’s private journal. The harness verifies the recipient and daily counter separately from chat and movement delivery.
 
 ```sh
 pnpm load:test

@@ -149,10 +149,11 @@ that is not listed in `.github/allowed-images.txt`. More detail: [`docs/art.en.m
 You can work without installing anything locally.
 
 1. On the repository page (or your fork), choose Code → Codespaces → Create codespace.
-2. [`.devcontainer`](.devcontainer/devcontainer.json) installs Node 22 and pnpm, runs `pnpm install` and tries
+2. [`.devcontainer`](.devcontainer/devcontainer.json) provides Node 22, pnpm and rustup. It runs `pnpm install` and
+   `pnpm run wasm:build`, then tries
    `pnpm art`. Without read access to tangwong-art it draws placeholders instead. It then creates `apps/worker/.dev.vars` with a new
    `SESSION_SECRET` and adds the Codespace addresses to `ALLOWED_ORIGINS`.
-3. Ensure `rustup` is available in the Codespace, then run `pnpm dev` and open port 5173 from the Ports tab.
+3. Run `pnpm dev` and open port 5173 from the Ports tab.
 
 - To let others try it, right-click the port → Port Visibility → Public. Set it back when you finish.
 - e2e needs browsers first: `pnpm --filter @tangwong/web exec playwright install --with-deps chrome webkit`.

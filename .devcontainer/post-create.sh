@@ -8,6 +8,7 @@ export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 sudo corepack enable
 pnpm --version
 pnpm install --frozen-lockfile
+pnpm run wasm:build
 # The pixel art is in the private repo tangwong-art (needs read access there). Without access, draw placeholder images
 # of the same sizes so the app still builds and its tests run (docs/art.md); `pnpm art` replaces them later.
 if ! pnpm art; then

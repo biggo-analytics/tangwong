@@ -42,5 +42,7 @@ Use a test room with an admin and two members. Try the 90-minute example and ver
 ```bash
 pnpm --filter @tangwong/protocol exec vitest run test/team-resources.test.ts
 pnpm --filter @tangwong/web exec vitest run test/team-resources.test.tsx
+pnpm run wasm:build
+mkdir -p apps/web/dist
 pnpm --filter @tangwong/worker exec vitest run test/team-resources.test.ts
 ```

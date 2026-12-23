@@ -123,8 +123,8 @@ CI ของ PR ที่มาจาก fork ทำแบบเดียวก�
 ใช้ได้โดยไม่ต้องติดตั้งเครื่องมือในเครื่อง
 
 1. ที่หน้า repository (หรือ fork ของคุณ) เลือก Code → Codespaces → Create codespace
-2. [`.devcontainer`](.devcontainer/devcontainer.json) ติดตั้ง Node 22 และ pnpm รัน `pnpm install` และพยายามรัน `pnpm art` (หากไม่มีสิทธิ์อ่าน tangwong-art จะวาดภาพตัวแทนแทน) จากนั้นสร้าง `apps/worker/.dev.vars` พร้อม `SESSION_SECRET` ใหม่ และเพิ่มที่อยู่ของ Codespace ใน `ALLOWED_ORIGINS`
-3. ตรวจว่ามี `rustup` ใน Codespace แล้วรัน `pnpm dev` และเปิดพอร์ต 5173 จากแท็บ Ports
+2. [`.devcontainer`](.devcontainer/devcontainer.json) ติดตั้ง Node 22, pnpm และ rustup รัน `pnpm install` และ `pnpm run wasm:build` แล้วพยายามรัน `pnpm art` (หากไม่มีสิทธิ์อ่าน tangwong-art จะวาดภาพตัวแทนแทน) จากนั้นสร้าง `apps/worker/.dev.vars` พร้อม `SESSION_SECRET` ใหม่ และเพิ่มที่อยู่ของ Codespace ใน `ALLOWED_ORIGINS`
+3. รัน `pnpm dev` และเปิดพอร์ต 5173 จากแท็บ Ports
 
 - หากต้องการให้ผู้อื่นทดลองด้วย ให้คลิกขวาที่พอร์ต → Port Visibility → Public และเปลี่ยนกลับเมื่อเลิกใช้
 - e2e ต้องติดตั้งเบราว์เซอร์ก่อน: `pnpm --filter @tangwong/web exec playwright install --with-deps chrome webkit`

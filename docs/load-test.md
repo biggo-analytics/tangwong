@@ -2,7 +2,9 @@
 
 [English](load-test.en.md)
 
-รันที่รากของ repository ด้วย Node 22 ขึ้นไปหลังติดตั้ง dependencies ของ workspace แล้ว เครื่องมือใช้เซิร์ฟเวอร์ทดสอบของ Wrangler บนพอร์ตชั่วคราวที่เข้าถึงได้จากเครื่องเดียวกัน ใช้ SQLite แยกสำหรับแต่ละรอบและสุ่มคีย์ session ใหม่ อ่านเฉพาะจุดเริ่มต้นของ Worker การตั้งค่า runtime, Durable Objects, migrations และ rate limit จาก `apps/worker/wrangler.jsonc` ไม่รับ URL ปลายทาง ใช้ได้โดยไม่ต้องมีภาพ บัญชี หรือเซิร์ฟเวอร์ที่เปิดไว้ก่อน และไม่ต้อง deploy
+รันที่รากของ repository ด้วย Node 22 ขึ้นไปและ rustup หลังติดตั้ง dependencies ของ workspace แล้ว สคริปต์จะสร้างโมดูล Wasm ของ Worker ให้อัตโนมัติ เครื่องมือใช้เซิร์ฟเวอร์ทดสอบของ Wrangler บนพอร์ตชั่วคราวที่เข้าถึงได้จากเครื่องเดียวกัน ใช้ SQLite แยกสำหรับแต่ละรอบและสุ่มคีย์ session ใหม่ อ่านเฉพาะจุดเริ่มต้นของ Worker การตั้งค่า runtime, Durable Objects, migrations และ rate limit จาก `apps/worker/wrangler.jsonc` ไม่รับ URL ปลายทาง ใช้ได้โดยไม่ต้องมีภาพ บัญชี หรือเซิร์ฟเวอร์ที่เปิดไว้ก่อน และไม่ต้อง deploy
+
+โพสต์แรกของวันจะอัปเดตสมุดบันทึกส่วนตัวของผู้ส่งด้วย ชุดทดสอบตรวจผู้รับและจำนวนวันที่บันทึก แยกจากยอดส่งแชตและตำแหน่ง
 
 ```sh
 pnpm load:test

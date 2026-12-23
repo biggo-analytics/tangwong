@@ -62,6 +62,8 @@ The server rechecks membership, order, plan compatibility and usage. A stale rev
 ```sh
 pnpm --filter @tangwong/protocol exec vitest run test/plans.test.ts
 pnpm --filter @tangwong/web exec vitest run test/pricing.test.tsx test/subscription.test.tsx test/monitor-plan.test.tsx
+pnpm run wasm:build
+mkdir -p apps/web/dist
 pnpm --filter @tangwong/worker exec vitest run test/subscriptions.test.ts test/subscription-api.test.ts test/monitor.test.ts
 pnpm e2e e2e/pricing.spec.ts e2e/subscription.spec.ts --project=chrome
 ```

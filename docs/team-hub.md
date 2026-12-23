@@ -65,6 +65,8 @@ pnpm architecture
 pnpm typecheck
 pnpm --filter @tangwong/protocol test
 pnpm --filter @tangwong/web test
+pnpm run wasm:build
+mkdir -p apps/web/dist
 pnpm --filter @tangwong/worker exec vitest run test/team-
 pnpm e2e e2e/team-
 ```

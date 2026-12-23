@@ -1,6 +1,6 @@
 # การส่งขึ้นระบบและรับมือเมื่อพบปัญหา
 
-เมื่อ push เข้า `main` หรือสั่ง **CI → Run workflow** บน `main` ระบบจะรอให้ `check` และ E2E ทั้ง 8 ส่วนผ่านก่อน ถ้าเปิด staging อยู่ ต้องผ่าน smoke test บน staging ด้วย จึงจะสร้างและรับรองไฟล์ production จาก commit เดียวกัน การ deploy ไป production ใช้ GitHub environment ชื่อ `production` และรันทีละงาน
+เมื่อ push เข้า `main` หรือสั่ง **CI → Run workflow** บน `main` ระบบจะรอให้ `check` และ `kernels` ผ่านก่อนแล้วจึงรัน E2E ให้ผ่านทั้ง 8 ส่วน ถ้าเปิด staging อยู่ ต้องผ่าน smoke test บน staging ด้วย จึงจะสร้างและรับรองไฟล์ production จาก commit เดียวกัน การ deploy ไป production ใช้ GitHub environment ชื่อ `production` และรันทีละงาน
 
 ## เปิด staging ครั้งแรก
 
@@ -8,6 +8,7 @@
 2. จากราก repository ใช้บัญชี **staging** สร้าง config และใส่ค่า `SESSION_SECRET` แบบสุ่มใหม่ผ่าน prompt ของ Wrangler ตรวจสอบชื่อ Worker ว่าเป็น `tangwong-staging` ก่อนยืนยัน ถ้า Wrangler ถามให้สร้าง Worker นี้ได้ ห้ามคัดลอก secret หรือข้อมูลจาก production
 
    ```sh
+   pnpm run wasm:build
    node scripts/delivery.mjs staging
    cd apps/worker
    pnpm exec wrangler secret put SESSION_SECRET --config .wrangler/staging.json

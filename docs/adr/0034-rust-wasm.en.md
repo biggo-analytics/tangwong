@@ -12,13 +12,13 @@ Bot search evaluates many boards. Movement in a busy house requires deciding whi
 
 The [Worker](../../apps/worker/src/index.ts) calls [Rust](../../apps/worker/rust/src/lib.rs) compiled to WebAssembly within the same isolate. No network request connects the two languages.
 
-| Area                    | Rust                                                                                                           | TypeScript                                                                                   |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| House                   | Distance, room geometry, share visibility, movement windows and recipient selection                            | Protocol zone classification, socket ownership, queue order and delivery                     |
-| Binary frames           | Decode movement, pen, emote, throw and table frames and write outgoing relays                                  | Bound inputs before copying, validate schemas and permissions, negotiate client capabilities |
-| Games                   | Bot strategy for all eight games, legal moves for Thai checkers, Makruk and chess, and Dummy timeout decisions | Game state, per-viewer redaction, injected RNG and alarms                                    |
-| Meetings and team tools | SFU routing decisions and track capacity, free slots, task timers and automation predicates                    | Permission checks around external calls, WebRTC sessions, TURN and speech orchestration      |
-| Data                    | Quotas, calendar periods, ledger totals, rate limits, monitoring thresholds and image signatures               | Identity, grandfathered entitlements, transactions and idempotency                           |
+| Area                    | Rust                                                                                                                    | TypeScript                                                                                   |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| House                   | Distance, room geometry, share visibility, movement windows and recipient selection                                     | Protocol zone classification, socket ownership, queue order and delivery                     |
+| Binary frames           | Decode movement, pen, emote, throw and table frames and write outgoing relays                                           | Bound inputs before copying, validate schemas and permissions, negotiate client capabilities |
+| Games                   | Bot strategy for all eight games, legal moves for Thai checkers, Makruk and chess, and Dummy timeout decisions          | Game state, per-viewer redaction, injected RNG and alarms                                    |
+| Meetings and team tools | SFU routing and capacity, speech limits, clip timing, retention, standups, free slots, task timers and automation rules | Permission checks around external calls, WebRTC sessions, TURN and speech orchestration      |
+| Data                    | Quotas, calendar periods, ledger totals, rate limits, monitoring thresholds and image signatures                        | Identity, grandfathered entitlements, transactions and idempotency                           |
 
 Shared TypeScript reducers and contracts keep the browser and Worker in agreement. A full rewrite would duplicate rules and require changing RPC and SQLite transactions. Speech inference stays in its existing container.
 
@@ -35,4 +35,18 @@ GitHub Actions runs native Rust tests, compares compiled Wasm with TypeScript in
 
 The Node timing comparison includes the Wasm adapter and reports medians after warmup. Timings depend on the runner and cannot establish real audio quality or Cloudflare billing.
 
-Restore the preceding Worker through the [delivery procedure](../delivery.md). No new Durable Object, data migration, protocol version or secret is required.
+### Manual Worker rollback
+
+This change keeps existing Durable Objects, data formats, protocol and secrets. [Automatic rollback covers web-only changes](../delivery.md). A maintainer handles this Worker release.
+
+1. Compare `/api/health` with the `tangwong` deployment history and the last successful smoke report. Check for an intervening deployment or split traffic. Set `PREVIOUS_ID` and `PREVIOUS_SHA` to the previous healthy **Worker version ID** and its commit tag. Fix forward if migrations or secrets are incompatible.
+2. Run from the repository root. Verify the account and Worker name before confirming, then check the restored ID and tag.
+
+   ```sh
+   pnpm --filter @tangwong/worker exec wrangler deployments list
+   pnpm --filter @tangwong/worker exec wrangler rollback "${PREVIOUS_ID:?}" --message "Restore previous healthy Worker"
+   node scripts/smoke.mjs https://tangwong.biggo-analytics-tech.workers.dev \
+     --edge https://tangwong.biggo-analytics.dev --expect-id "${PREVIOUS_ID:?}" --expect-tag "${PREVIOUS_SHA:?}"
+   ```
+
+3. Rolling back code preserves current Durable Object data. Verify house reconnection, meeting audio and a bot turn with test accounts. Fix or revert through a PR before releasing again.

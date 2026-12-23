@@ -36,5 +36,7 @@
 
 ```sh
 pnpm --filter @tangwong/web exec vitest run test/security-log.test.ts
+pnpm run wasm:build
+mkdir -p apps/web/dist
 pnpm --filter @tangwong/worker exec vitest run test/house-audit.test.ts test/space-rate.test.ts test/roles.test.ts test/space-routing.test.ts
 ```

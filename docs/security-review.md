@@ -26,5 +26,7 @@ This is a code review with local workerd regression tests. Live service configur
 Run from `apps/worker` with local test bindings.
 
 ```sh
+pnpm -w run wasm:build
+mkdir -p ../web/dist
 pnpm exec vitest run test/{auth,http,sessions,oauth,oauth-providers,privacy,files,file-access,admin,line,line-api}.test.ts
 ```
