@@ -13,7 +13,7 @@ const set = (name: string, enabled: boolean) => api(flags, { headers, body: { na
 describe('private operator controls', () => {
   beforeEach(async () => {
     await runInDurableObject(directory(), async (_o: DirectoryDO, state) => {
-      for (const table of ['reports', 'houses', 'disabled', 'report_erasure'])
+      for (const table of ['reports', 'report_images', 'report_outcomes', 'houses', 'disabled', 'report_erasure'])
         state.storage.sql.exec(`DELETE FROM ${table}`);
       await state.storage.deleteAlarm();
     });
@@ -129,4 +129,86 @@ describe('private operator controls', () => {
       next: 'abcdef0029',
     });
   });
+
+  it('closing keeps only the result for the reporter and mine shows each person only their own', async () => {
+    const one = await signup('คนหนึ่ง');
+    const two = await signup('คนสอง');
+    const made = async (cookie: string, message: string) =>
+      (await json<{ id: string }>(api(path, { cookie, body: { ...report, message } }))).id;
+    const mine = async (cookie: string) => api('/api/reports/mine', { cookie });
+    const a = await made(one.cookie, 'ข้อความลับของคนหนึ่ง');
+    const b = await made(one.cookie, 'อีกเรื่อง');
+    const c = await made(two.cookie, 'ของอีกคน');
+    expect((await api('/api/reports/mine', {})).status).toBe(401);
+    // a picture, to be deleted with the message
+    await directory().addReportImage(a, await senderOf(a), new Uint8Array([0xff, 0xd8, 0xff, 1]).buffer, Date.now());
+    const waiting = await mine(one.cookie);
+    expect(waiting.headers.get('cache-control')).toContain('no-store');
+    const first = await json<{ reports: { id: string; status: string }[] }>(waiting);
+    expect(first.reports.map((r) => [r.id, r.status]).sort()).toEqual(
+      [
+        [a, 'open'],
+        [b, 'open'],
+      ].sort(),
+    );
+    expect(JSON.stringify(first)).not.toContain('ข้อความลับ');
+
+    expect(
+      (await api(`/api/admin/reports/${a}/close`, { headers, body: { status: 'wontfix', reply: '  ยังไม่อยู่ในแผน  ' } }))
+        .status,
+    ).toBe(200);
+    // no body at all behaves as "fixed", the way `pnpm admin close-report` calls it
+    expect((await api(`/api/admin/reports/${b}/close`, { headers, body: {} })).status).toBe(200);
+    expect((await api(`/api/admin/reports/${c}/close`, { headers, body: { status: 'nope' } })).status).toBe(400);
+    expect((await api(`/api/admin/reports/${c}/close`, { headers, body: { reply: 'x'.repeat(301) } })).status).toBe(
+      400,
+    );
+    const after = await json<{ reports: { id: string; status: string; reply: string; closed: number }[] }>(
+      await mine(one.cookie),
+    );
+    expect(after.reports).toHaveLength(2);
+    expect(after.reports.find((r) => r.id === a)).toMatchObject({ status: 'wontfix', reply: 'ยังไม่อยู่ในแผน' });
+    expect(after.reports.find((r) => r.id === b)).toMatchObject({ status: 'fixed', reply: '' });
+    expect(JSON.stringify(after)).not.toContain('ข้อความลับ');
+    const other = await json<{ reports: { id: string }[] }>(await mine(two.cookie));
+    expect(other.reports.map((r) => r.id)).toEqual([c]);
+    await runInDurableObject(directory(), (_o: DirectoryDO, state) => {
+      expect(state.storage.sql.exec('SELECT COUNT(*) n FROM report_images').one().n).toBe(0);
+      expect(state.storage.sql.exec('SELECT COUNT(*) n FROM reports WHERE id = ?', a).one().n).toBe(0);
+    });
+    expect((await directory().overview('')).pending).toBe(1);
+  });
+  it('purges outcomes 30 days after the report was made, and the account erasure removes them', async () => {
+    const dir = directory();
+    const { cookie } = await signup('ผู้แจ้ง');
+    const id = (await json<{ id: string }>(api(path, { cookie, body: report }))).id;
+    expect(await dir.closeReport(id, 'fixed', 'เสร็จแล้ว')).toBe(true);
+    expect(await dir.closeReport(id)).toBe(false);
+    await runInDurableObject(dir, async (_o: DirectoryDO, state) => {
+      expect(await state.storage.getAlarm()).not.toBeNull();
+      state.storage.sql.exec('UPDATE report_outcomes SET created = 1');
+    });
+    expect(await runDurableObjectAlarm(dir)).toBe(true);
+    await runInDurableObject(dir, (_o: DirectoryDO, state) => {
+      expect(state.storage.sql.exec('SELECT COUNT(*) n FROM report_outcomes').one().n).toBe(0);
+    });
+    const again = await signup('ผู้แจ้งสอง');
+    const id2 = (await json<{ id: string }>(api(path, { cookie: again.cookie, body: report }))).id;
+    await dir.closeReport(id2, 'wontfix', 'ขออภัย');
+    expect(
+      (await json<{ reports: unknown[] }>(api('/api/reports/mine', { cookie: again.cookie }))).reports,
+    ).toHaveLength(1);
+    expect((await api('/api/me/delete', { cookie: again.cookie, body: {} })).status).toBe(200);
+    await runInDurableObject(dir, (_o: DirectoryDO, state) => {
+      expect(state.storage.sql.exec('SELECT COUNT(*) n FROM report_outcomes').one().n).toBe(0);
+    });
+  });
 });
+
+async function senderOf(id: string) {
+  return runInDurableObject(
+    directory(),
+    (_o: DirectoryDO, state) =>
+      state.storage.sql.exec<{ sender: string }>('SELECT sender FROM reports WHERE id = ?', id).one().sender,
+  );
+}

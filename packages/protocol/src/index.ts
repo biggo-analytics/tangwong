@@ -64,9 +64,13 @@ export type {
   MonitorOverview,
   MonitorPeople,
   MonitorPerson,
+  MonitorReport,
+  MonitorReportPage,
+  MyReport,
   ReplanReport,
   ReplanRestoreResult,
   ReplanResult,
+  ReportStatus,
 } from './monitor';
 export * from './move';
 export * from './music';

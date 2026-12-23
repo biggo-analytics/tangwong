@@ -10,6 +10,7 @@ import type {
   Look,
   Me,
   MusicVideo,
+  MyReport,
   PushInfo,
   PushSubscriptionJson,
   RoleDef,
@@ -207,6 +208,8 @@ export const api = {
     req<StandupPreview>('POST', `${h(id)}/standup-review`, round),
   sendStandup: (id: string, review: Extract<StandupReviewRequest, { action: 'send' }>) =>
     req<{ ok: true }>('POST', `${h(id)}/standup-review`, review),
+  /** This person's own reports: what is waiting (no text) and what was closed, with the team's reply. */
+  myReports: () => req<{ reports: MyReport[] }>('GET', '/api/reports/mine'),
   report: (category: string, message: string) => req<{ id: string }>('POST', '/api/reports', { category, message }),
   /** One shrunk JPEG for a report this person just sent (see `shrinkImage`). */
   reportImage: (id: string, image: Blob) =>

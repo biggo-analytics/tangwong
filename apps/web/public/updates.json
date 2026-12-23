@@ -13,6 +13,19 @@
     ]
   },
   {
+    "id": "report-outcomes",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ดูผลเรื่องที่แจ้งได้แล้ว",
+      "ในฟอร์มแจ้งปัญหามีแท็บ เรื่องที่ฉันแจ้ง ดูสถานะ รอดำเนินการ แก้แล้ว หรือไม่ดำเนินการ พร้อมข้อความจากทีมงาน มีจุดแดงเมื่อมีความคืบหน้าใหม่ ข้อความและรูปที่คุณส่งจะถูกลบเมื่อทีมงานปิดเรื่อง"
+    ],
+    "en": [
+      "See what happened to your report",
+      "The report form has a new My reports tab with each report's status (waiting, fixed or will not do) and a note from the team. A red dot shows when something changed. Your message and pictures are deleted when the team closes the report."
+    ]
+  },
+  {
     "id": "invite-ring",
     "day": null,
     "kind": "fixed",

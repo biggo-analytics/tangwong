@@ -6,6 +6,7 @@ import { FEATURES, REPORT_IMAGE_BYTES } from './directory-do';
 import { directory } from './house-wipe';
 import { type App, body, fail, limit, me } from './http';
 import { rememberHouses } from './my-houses';
+import { closeReport, reportImage } from './report-admin';
 
 const report = v.strictObject({
   category: v.picklist(['bug', 'abuse', 'privacy', 'idea']),
@@ -58,20 +59,7 @@ export function operations(app: Hono<App>, admin: (c: Context<App>) => Promise<v
   // The operator reads a picture: never inline in a page of the site, and never cached.
   app.get('/api/admin/reports/:report/images/:n', async (c) => {
     await admin(c);
-    const id = c.req.param('report');
-    const n = Number(c.req.param('n'));
-    if (!/^[a-z0-9]{16}$/.test(id) || !Number.isInteger(n) || n < 0 || n > 2) throw fail(404, 'no_image');
-    const bytes = await directory(c.env).reportImage(id, n);
-    if (!bytes) throw fail(404, 'no_image');
-    return new Response(bytes, {
-      headers: {
-        'Content-Type': 'image/jpeg',
-        'Cache-Control': 'private, no-store',
-        'X-Content-Type-Options': 'nosniff',
-        'Content-Security-Policy': "sandbox; default-src 'none'",
-        'Content-Disposition': `attachment; filename="report-${id}-${n + 1}.jpg"`,
-      },
-    });
+    return reportImage(c, false);
   });
 
   app.get('/api/admin/overview', async (c) => {
@@ -120,11 +108,17 @@ export function operations(app: Hono<App>, admin: (c: Context<App>) => Promise<v
     console.log(JSON.stringify({ msg: 'feature_changed', name, enabled }));
     return c.json({ ok: true });
   });
+  // No body means "fixed" with no note, so `pnpm admin close-report` keeps working.
   app.post('/api/admin/reports/:report/close', async (c) => {
     await admin(c);
-    const id = c.req.param('report');
-    if (!/^[a-z0-9]{16}$/.test(id) || !(await directory(c.env).closeReport(id))) throw fail(404, 'no_report');
-    console.log(JSON.stringify({ msg: 'report_closed', id }));
-    return c.json({ ok: true });
+    return closeReport(c);
+  });
+
+  // The reporter's own list: what is waiting (no text) and what was closed, with the operator's note.
+  app.get('/api/reports/mine', async (c) => {
+    const user = me(c);
+    await limit(c, 'support-mine');
+    const reports = await directory(c.env).myReports(await sender(c.env, user.uid));
+    return c.json({ reports }, 200, { 'Cache-Control': 'private, no-store' });
   });
 }

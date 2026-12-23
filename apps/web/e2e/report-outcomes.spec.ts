@@ -1,0 +1,179 @@
+import { expect, test } from '@playwright/test';
+import type { MonitorOverview, MyReport } from '@tangwong/protocol';
+import { onboard } from './helpers';
+
+const overview: MonitorOverview = {
+  at: Date.now(),
+  total: 0,
+  linkedAccounts: 0,
+  operator: true,
+  operations: { incidents: [], changes: [] },
+  capacity: 50,
+  directoryBytes: 1024,
+  musicUnits: 0,
+  musicLimit: 9000,
+  flags: { reports: true, newHouses: true, musicSearch: true },
+  queue: [],
+  houses: [],
+  unavailable: [],
+  next: null,
+};
+const svg = (text: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240"><rect width="320" height="240" fill="#59c"/><text x="20" y="120">${text}</text></svg>`;
+const report = (id: string, images: number) => ({
+  id,
+  category: 'privacy',
+  message: `ข้อความตัวอย่าง ${id}`,
+  created: Date.now() - 3600_000,
+  images,
+});
+
+test('an operator reads the waiting reports, opens a picture, pages on and closes one with a result and a reply', async ({
+  page,
+}) => {
+  const closed: { id: string; body: unknown; origin: string | undefined }[] = [];
+  const asked: string[] = [];
+  let waiting = [report('aaaaaaaaaaaaaaa1', 2), report('aaaaaaaaaaaaaaa2', 0)];
+  await page.route('**/api/monitor/overview?*', (route) => route.fulfill({ json: overview }));
+  await page.route('**/api/monitor/reports?*', (route) => route.fulfill({ status: 404, json: {} }));
+  await page.route(/\/api\/monitor\/reports(\?.*)?$/, (route) => {
+    const after = new URL(route.request().url()).searchParams.get('after') ?? '';
+    asked.push(after);
+    if (after) return route.fulfill({ json: { reports: [report('aaaaaaaaaaaaaaa3', 1)], next: null, pending: 3 } });
+    return route.fulfill({
+      json: { reports: waiting, next: waiting.length ? '1.aaaaaaaaaaaaaaa2' : null, pending: 3 },
+    });
+  });
+  await page.route('**/api/monitor/reports/*/images/*', (route) =>
+    route.fulfill({ contentType: 'image/svg+xml', body: svg(route.request().url().slice(-1)) }),
+  );
+  await page.route('**/api/monitor/reports/*/close', async (route) => {
+    const id = route.request().url().split('/').at(-2) ?? '';
+    closed.push({
+      id,
+      body: route.request().postDataJSON(),
+      origin: (await route.request().headerValue('origin')) ?? undefined,
+    });
+    waiting = waiting.filter((r) => r.id !== id);
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.goto('/admin');
+  const section = page.locator('#reports');
+  await expect(section.getByRole('heading', { name: 'รายงานจากผู้ใช้' })).toBeVisible();
+  const first = section.getByRole('article', { name: 'รายงาน aaaaaaaaaaaaaaa1' });
+  await expect(first).toContainText('ความเป็นส่วนตัว');
+  await expect(first).toContainText('ข้อความตัวอย่าง aaaaaaaaaaaaaaa1');
+  await expect(first.locator('.mon-shot')).toHaveCount(2);
+  await expect(section.getByRole('article', { name: 'รายงาน aaaaaaaaaaaaaaa2' }).locator('.mon-shot')).toHaveCount(0);
+
+  await first.getByRole('button', { name: /เปิดรูปที่ 1/ }).click();
+  const viewer = page.getByRole('dialog', { name: /จาก 2/ });
+  await expect(viewer.getByRole('img')).toHaveAttribute('src', '/api/monitor/reports/aaaaaaaaaaaaaaa1/images/0');
+  await viewer.getByRole('button', { name: 'ถัดไป' }).click();
+  await expect(viewer.getByRole('img')).toHaveAttribute('src', '/api/monitor/reports/aaaaaaaaaaaaaaa1/images/1');
+  await viewer.getByRole('button', { name: 'ปิด' }).click();
+  await expect(viewer).toBeHidden();
+
+  await section.getByRole('button', { name: 'หน้าถัดไป' }).click();
+  await expect(section.getByRole('article', { name: 'รายงาน aaaaaaaaaaaaaaa3' })).toBeVisible();
+  expect(asked.at(-1)).toBe('1.aaaaaaaaaaaaaaa2');
+  await section.getByRole('button', { name: 'ก่อนหน้า' }).click();
+
+  await first.getByRole('button', { name: 'แก้แล้ว / ปิดเรื่อง' }).click();
+  const confirm = page.getByRole('dialog', { name: /ปิดเรื่อง aaaaaaaaaaaaaaa1/ });
+  await confirm.getByLabel('ไม่ดำเนินการ').check();
+  await confirm.getByRole('textbox', { name: /ข้อความถึงผู้แจ้ง/ }).fill('ขออภัย ตอนนี้ยังไม่อยู่ในแผน');
+  expect(closed).toEqual([]); // nothing is sent before the one confirmation
+  await confirm.getByRole('button', { name: 'ปิดเรื่องและลบข้อความ' }).click();
+  await expect(section.getByRole('status')).toContainText('ปิดเรื่อง aaaaaaaaaaaaaaa1 แล้ว');
+  await expect(first).toHaveCount(0);
+  expect(closed).toHaveLength(1);
+  expect(closed[0]).toMatchObject({
+    id: 'aaaaaaaaaaaaaaa1',
+    body: { status: 'wontfix', reply: 'ขออภัย ตอนนี้ยังไม่อยู่ในแผน' },
+    origin: new URL(page.url()).origin,
+  });
+});
+
+test.describe('the reporter side', () => {
+  test.use({ serviceWorkers: 'block' });
+  const mine = (...reports: Partial<MyReport>[]) =>
+    reports.map((r, i) => ({
+      id: `bbbbbbbbbbbbbbb${i}`,
+      category: 'bug',
+      status: 'open',
+      reply: '',
+      created: Date.now() - 7200_000,
+      closed: null,
+      ...r,
+    })) as MyReport[];
+
+  test('the list shows only in its own tab, the team reply is plain text and the dot clears once it was seen', async ({
+    page,
+  }) => {
+    let reports: MyReport[] = [];
+    let asked = 0;
+    await page.route('**/api/reports/mine', (route) => {
+      asked++;
+      return route.fulfill({ json: { reports } });
+    });
+    await page.goto('/');
+    await onboard(page, 'ผู้แจ้ง');
+    const open = page.getByRole('button', { name: /^แจ้งปัญหาหรือร้องเรียน/ });
+    const dialog = page.getByRole('dialog', { name: 'แจ้งปัญหาหรือร้องเรียน' });
+    const tabNew = dialog.getByRole('tab', { name: 'แจ้งเรื่องใหม่' });
+    const tabMine = dialog.getByRole('tab', { name: /^เรื่องที่ฉันแจ้ง/ });
+
+    // never reported: the form shows no list, and the other tab says so
+    await open.click();
+    await expect(dialog.getByRole('textbox', { name: 'รายละเอียด' })).toBeVisible();
+    await expect(dialog.locator('.support-mine, .support-empty')).toHaveCount(0);
+    await tabMine.click();
+    await expect(dialog.getByText('ยังไม่เคยแจ้งเรื่อง')).toBeVisible();
+    await expect(dialog.getByRole('textbox', { name: 'รายละเอียด' })).toHaveCount(0);
+    await tabNew.click();
+    await expect(dialog.getByText('ยังไม่เคยแจ้งเรื่อง')).toHaveCount(0);
+
+    // a report closed by the team: a dot on the button after a reload, one fetch for the page load
+    reports = mine(
+      { status: 'fixed', reply: 'แก้แล้ว <b>ลองใหม่</b>\nบรรทัดสอง', closed: Date.now() - 600_000 },
+      { id: 'bbbbbbbbbbbbbbb9' },
+    );
+    await page.reload();
+    await expect(open.locator('.support-dot')).toHaveText('1');
+    const loads = asked;
+    await open.click();
+    await expect(dialog.getByRole('tab', { name: /^เรื่องที่ฉันแจ้ง/ }).locator('.support-dot')).toHaveText('1');
+    await expect(dialog.locator('.support-mine')).toHaveCount(0); // the form tab never shows the list
+    await dialog.getByRole('tab', { name: /^เรื่องที่ฉันแจ้ง/ }).click();
+    const items = dialog.locator('.support-item');
+    await expect(items).toHaveCount(2);
+    await expect(items.first()).toContainText('แก้แล้ว');
+    await expect(items.first().locator('.support-reply')).toContainText('<b>ลองใหม่</b>');
+    await expect(items.first().locator('.support-reply b')).toHaveCount(0);
+    await expect(items.last()).toContainText('รอดำเนินการ');
+    await expect(dialog.getByRole('textbox', { name: 'รายละเอียด' })).toHaveCount(0);
+    await expect(dialog.locator('.support-dot')).toHaveCount(0);
+    expect(asked - loads).toBe(1); // opening the tab fetches the list once, and nothing polls
+
+    // seen: after a reload the same result is no news
+    await page.reload();
+    await expect(open).toBeVisible();
+    await expect(open.locator('.support-dot')).toHaveCount(0);
+  });
+
+  test('a report sent from the form is listed as waiting, without its text', async ({ page }) => {
+    await page.goto('/');
+    await onboard(page, 'ผู้แจ้งจริง');
+    await page.getByRole('button', { name: /^แจ้งปัญหาหรือร้องเรียน/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'แจ้งปัญหาหรือร้องเรียน' });
+    await dialog.getByRole('textbox', { name: 'รายละเอียด' }).fill('ข้อความที่ไม่ควรกลับมาแสดง');
+    await dialog.getByRole('button', { name: 'ส่งรายงาน' }).click();
+    await expect(dialog.getByRole('status')).toContainText('รับเรื่องแล้ว');
+    await dialog.getByRole('tab', { name: /^เรื่องที่ฉันแจ้ง/ }).click();
+    const item = dialog.locator('.support-item');
+    await expect(item).toHaveCount(1);
+    await expect(item).toContainText('รอดำเนินการ');
+    await expect(item).not.toContainText('ข้อความที่ไม่ควรกลับมาแสดง');
+  });
+});

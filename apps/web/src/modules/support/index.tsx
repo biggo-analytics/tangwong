@@ -1,7 +1,16 @@
 import './form.css';
+import type { MyReport } from '@tangwong/protocol';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, errorText } from '../../lib/api';
 import { t } from '../../lib/i18n';
+import {
+  cachedReports,
+  loadReportNews,
+  markReportsSeen,
+  myReports,
+  reportNews,
+  reportsChanged,
+} from '../../lib/report-news';
 import { REPORT_IMAGES, shrinkImage } from '../../lib/shrink-image';
 import { Modal } from '../../ui/common';
 
@@ -22,6 +31,7 @@ export function SupportDialog({ open, onClose }: { open: boolean; onClose: () =>
   const [lost, setLost] = useState(0);
   const [error, setError] = useState('');
   const [shots, setShots] = useState<Shot[]>([]);
+  const [tab, setTab] = useState<'new' | 'mine'>('new');
   const sending = useRef(false);
   const kept = useRef<Shot[]>([]);
   kept.current = shots;
@@ -57,122 +67,248 @@ export function SupportDialog({ open, onClose }: { open: boolean; onClose: () =>
       size="sm"
       icon="help"
     >
-      {receipt ? (
-        <div class="home-card" role="status">
-          <p>
-            {t('รับเรื่องแล้ว เลขที่', 'Report received')} {receipt}
-          </p>
-          {lost > 0 && <p>{t(`แนบรูปไม่สำเร็จ ${lost} รูป`, `${lost} picture(s) could not be attached.`)}</p>}
-        </div>
-      ) : (
-        <form
-          class="home-card support-form"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (sending.current || !message.trim()) return;
-            sending.current = true;
-            setBusy(true);
-            setError('');
-            try {
-              const { id } = await api.report(category, message.trim());
-              let failed = 0;
-              for (const s of shots) await api.reportImage(id, s.blob).catch(() => failed++);
-              setLost(failed);
-              setReceipt(id);
-              setMessage('');
-              setCategory('bug');
-              setShots([]);
-            } catch (e) {
-              setError(errorText(e));
-            } finally {
-              sending.current = false;
-              setBusy(false);
-            }
-          }}
+      <div class="support-tabs" role="tablist" aria-label={t('แจ้งปัญหา', 'Reports')}>
+        <button
+          type="button"
+          role="tab"
+          id="support-tab-new"
+          aria-selected={tab === 'new'}
+          aria-controls="support-panel"
+          class="btn"
+          onClick={() => setTab('new')}
         >
-          <label class="field">
-            {t('หมวดหมู่', 'Category')}
-            <select
-              name="category"
-              value={category}
-              onChange={(e) => setCategory(e.currentTarget.value)}
-              disabled={busy}
-            >
-              <option value="bug">{t('การใช้งาน', 'Technical issue')}</option>
-              <option value="idea">{t('ขอปรับปรุง', 'Suggest an improvement')}</option>
-              <option value="abuse">{t('พฤติกรรมไม่เหมาะสม', 'Abuse')}</option>
-              <option value="privacy">{t('ความเป็นส่วนตัว', 'Privacy')}</option>
-            </select>
-          </label>
-          <label class="field">
-            {t('รายละเอียด', 'Details')}
-            <textarea
-              required
-              rows={4}
-              disabled={busy}
-              maxLength={600}
-              value={message}
-              onInput={(e) => setMessage(e.currentTarget.value)}
-            />
-          </label>
-          <div class="field">
-            <span>{t(`แนบรูป (ไม่เกิน ${REPORT_IMAGES} รูป)`, `Pictures (up to ${REPORT_IMAGES})`)}</span>
-            <ul class="support-shots">
-              {shots.map((s, i) => (
-                <li key={s.url}>
-                  <img src={s.url} alt={t(`รูปที่ ${i + 1}`, `Picture ${i + 1}`)} />
-                  <button
-                    type="button"
-                    class="btn sm"
-                    disabled={busy}
-                    aria-label={t(`เอารูปที่ ${i + 1} ออก`, `Remove picture ${i + 1}`)}
-                    onClick={() => {
-                      URL.revokeObjectURL(s.url);
-                      setShots(shots.filter((x) => x !== s));
-                    }}
-                  >
-                    ✕
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {shots.length < REPORT_IMAGES && (
-              <input
-                type="file"
-                accept="image/*"
-                multiple
-                disabled={busy}
-                aria-label={t('เลือกรูปที่จะแนบ', 'Choose pictures to attach')}
-                onChange={(e) => {
-                  void pick(e.currentTarget.files);
-                  e.currentTarget.value = '';
-                }}
-              />
-            )}
+          {t('แจ้งเรื่องใหม่', 'New report')}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="support-tab-mine"
+          aria-selected={tab === 'mine'}
+          aria-controls="support-panel"
+          class="btn"
+          onClick={() => setTab('mine')}
+        >
+          {t('เรื่องที่ฉันแจ้ง', 'My reports')}
+          <NewDot />
+        </button>
+      </div>
+      <div id="support-panel" role="tabpanel" aria-labelledby={`support-tab-${tab}`}>
+        {tab === 'mine' ? (
+          <Mine open={open} />
+        ) : receipt ? (
+          <div class="home-card" role="status">
+            <p>
+              {t('รับเรื่องแล้ว เลขที่', 'Report received')} {receipt}
+            </p>
+            {lost > 0 && <p>{t(`แนบรูปไม่สำเร็จ ${lost} รูป`, `${lost} picture(s) could not be attached.`)}</p>}
           </div>
-          <p class="fine">
-            {t(
-              'ผู้ดูแลจะอ่านรายงานและดูรูปที่แนบ และเก็บไว้ไม่เกิน 30 วัน รูปจะถูกย่อในเครื่องคุณก่อนส่งและไม่มีข้อมูลตำแหน่ง โปรดอย่าส่งรหัสผ่าน ลิงก์เชิญ หรือข้อมูลส่วนตัว',
-              'Operators can read reports and see attached pictures for up to 30 days. Pictures are shrunk on your device before sending and carry no location data. Omit passwords, invite links and personal data.',
-            )}
-          </p>
-          {error && <p role="alert">{error}</p>}
-          <button type="submit" class="btn primary" disabled={busy || !message.trim()}>
-            {t('ส่งรายงาน', 'Send report')}
-          </button>
-        </form>
-      )}
+        ) : (
+          <form
+            class="home-card support-form"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (sending.current || !message.trim()) return;
+              sending.current = true;
+              setBusy(true);
+              setError('');
+              try {
+                const { id } = await api.report(category, message.trim());
+                let failed = 0;
+                for (const s of shots) await api.reportImage(id, s.blob).catch(() => failed++);
+                setLost(failed);
+                setReceipt(id);
+                reportsChanged();
+                setMessage('');
+                setCategory('bug');
+                setShots([]);
+              } catch (e) {
+                setError(errorText(e));
+              } finally {
+                sending.current = false;
+                setBusy(false);
+              }
+            }}
+          >
+            <label class="field">
+              {t('หมวดหมู่', 'Category')}
+              <select
+                name="category"
+                value={category}
+                onChange={(e) => setCategory(e.currentTarget.value)}
+                disabled={busy}
+              >
+                <option value="bug">{t('การใช้งาน', 'Technical issue')}</option>
+                <option value="idea">{t('ขอปรับปรุง', 'Suggest an improvement')}</option>
+                <option value="abuse">{t('พฤติกรรมไม่เหมาะสม', 'Abuse')}</option>
+                <option value="privacy">{t('ความเป็นส่วนตัว', 'Privacy')}</option>
+              </select>
+            </label>
+            <label class="field">
+              {t('รายละเอียด', 'Details')}
+              <textarea
+                required
+                rows={4}
+                disabled={busy}
+                maxLength={600}
+                value={message}
+                onInput={(e) => setMessage(e.currentTarget.value)}
+              />
+            </label>
+            <div class="field">
+              <span>{t(`แนบรูป (ไม่เกิน ${REPORT_IMAGES} รูป)`, `Pictures (up to ${REPORT_IMAGES})`)}</span>
+              <ul class="support-shots">
+                {shots.map((s, i) => (
+                  <li key={s.url}>
+                    <img src={s.url} alt={t(`รูปที่ ${i + 1}`, `Picture ${i + 1}`)} />
+                    <button
+                      type="button"
+                      class="btn sm"
+                      disabled={busy}
+                      aria-label={t(`เอารูปที่ ${i + 1} ออก`, `Remove picture ${i + 1}`)}
+                      onClick={() => {
+                        URL.revokeObjectURL(s.url);
+                        setShots(shots.filter((x) => x !== s));
+                      }}
+                    >
+                      ✕
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {shots.length < REPORT_IMAGES && (
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  disabled={busy}
+                  aria-label={t('เลือกรูปที่จะแนบ', 'Choose pictures to attach')}
+                  onChange={(e) => {
+                    void pick(e.currentTarget.files);
+                    e.currentTarget.value = '';
+                  }}
+                />
+              )}
+            </div>
+            <p class="fine">
+              {t(
+                'ผู้ดูแลจะอ่านรายงานและดูรูปที่แนบ และเก็บไว้ไม่เกิน 30 วัน รูปจะถูกย่อในเครื่องคุณก่อนส่งและไม่มีข้อมูลตำแหน่ง โปรดอย่าส่งรหัสผ่าน ลิงก์เชิญ หรือข้อมูลส่วนตัว',
+                'Operators can read reports and see attached pictures for up to 30 days. Pictures are shrunk on your device before sending and carry no location data. Omit passwords, invite links and personal data.',
+              )}
+            </p>
+            {error && <p role="alert">{error}</p>}
+            <button type="submit" class="btn primary" disabled={busy || !message.trim()}>
+              {t('ส่งรายงาน', 'Send report')}
+            </button>
+          </form>
+        )}
+      </div>
     </Modal>
+  );
+}
+
+const CATEGORY = {
+  bug: ['การใช้งาน', 'Technical issue'],
+  idea: ['ขอปรับปรุง', 'Improvement'],
+  abuse: ['พฤติกรรมไม่เหมาะสม', 'Abuse'],
+  privacy: ['ความเป็นส่วนตัว', 'Privacy'],
+} as Record<string, [string, string]>;
+const STATUS = {
+  open: ['รอดำเนินการ', 'Waiting'],
+  fixed: ['แก้แล้ว', 'Fixed'],
+  wontfix: ['ไม่ดำเนินการ', 'Will not do'],
+} as Record<string, [string, string]>;
+const when = (at: number) =>
+  new Date(at).toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+/** A small red count for reports the team closed since this device last showed them. */
+export function NewDot() {
+  const n = reportNews.value;
+  return n > 0 ? (
+    <span class="support-dot" role="status" aria-label={t(`มีความคืบหน้าใหม่ ${n} เรื่อง`, `${n} report(s) updated`)}>
+      {n}
+    </span>
+  ) : null;
+}
+
+/** The person's own reports with their result. The team's reply is plain text, never markup. */
+function Mine({ open }: { open: boolean }) {
+  const [list, setList] = useState<MyReport[] | null | undefined>(cachedReports() ?? undefined);
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    api
+      .myReports()
+      .then(({ reports }) => {
+        if (!alive) return;
+        myReports.value = reports;
+        setList(reports);
+        markReportsSeen(reports);
+      })
+      .catch(() => alive && setList(null));
+    return () => {
+      alive = false;
+    };
+  }, [open]);
+  if (list === undefined) return <p class="home-card">{t('กำลังโหลด…', 'Loading…')}</p>;
+  if (list === null)
+    return (
+      <p class="home-card" role="alert">
+        {t('อ่านรายการไม่ได้ ลองใหม่อีกครั้ง', 'Could not load the list. Try again.')}
+      </p>
+    );
+  if (!list.length)
+    return (
+      <div class="home-card support-empty">
+        <b>{t('ยังไม่เคยแจ้งเรื่อง', 'No reports yet')}</b>
+        <p>{t('เมื่อคุณส่งเรื่อง เลขรับเรื่องและสถานะจะขึ้นที่นี่', 'After you send one, its number and status show here.')}</p>
+      </div>
+    );
+  return (
+    <div class="home-card support-mine">
+      <ul>
+        {list.map((r) => (
+          <li key={r.id} class={`support-item is-${r.status}`}>
+            <div class="support-item-top">
+              <code>{r.id}</code>
+              <span class="support-status">{t(...(STATUS[r.status] ?? STATUS.open!))}</span>
+            </div>
+            <div class="fine">
+              {t(...(CATEGORY[r.category] ?? [r.category, r.category]))} · {t('แจ้งเมื่อ', 'Sent')} {when(r.created)}
+              {r.closed ? ` · ${t('ปิดเมื่อ', 'Closed')} ${when(r.closed)}` : ''}
+            </div>
+            {r.status === 'open' && (
+              <p class="fine">{t('ทีมงานรับเรื่องไว้แล้ว เมื่อมีความคืบหน้าจะแจ้งที่นี่', 'We have it. Updates will show here.')}</p>
+            )}
+            {r.reply && (
+              <p class="support-reply">
+                <small>{t('ข้อความจากทีมงาน', 'From the team')}</small>
+                {r.reply}
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p class="fine">
+        {t(
+          'รายการอยู่ถึงครบ 30 วันนับจากวันที่แจ้ง แล้วถูกลบเอง ข้อความและรูปที่คุณส่งถูกลบเมื่อทีมงานปิดเรื่อง',
+          'Entries stay until the report is 30 days old, then are deleted. Your message and pictures are deleted when the team closes the report.',
+        )}
+      </p>
+    </div>
   );
 }
 
 /** The home page's button, which opens the form. */
 export function Support() {
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    void loadReportNews();
+  }, []);
   return (
     <div class="centered">
       <button type="button" class="btn" onClick={() => setOpen(true)}>
         {t('แจ้งปัญหาหรือร้องเรียน', 'Report an issue')}
+        <NewDot />
       </button>
       <SupportDialog open={open} onClose={() => setOpen(false)} />
     </div>

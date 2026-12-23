@@ -15,7 +15,7 @@ import type {
  */
 export type Level = 'ok' | 'warn' | 'bad' | 'info' | 'none';
 export type Counts = MonitorLive['counts'];
-export type Section = 'overview' | 'quality' | 'incidents' | 'trends' | 'people' | 'houses' | 'system';
+export type Section = 'overview' | 'quality' | 'incidents' | 'trends' | 'people' | 'houses' | 'system' | 'reports';
 
 export interface Metric {
   label: string;

@@ -16,6 +16,7 @@ import { directory } from './house-wipe';
 import { type App, body, fail, limit, me } from './http';
 import { monitoring } from './metrics';
 import { mergePeople, PEOPLE_HOUSES } from './people';
+import { closeReport, reportImage, reportList } from './report-admin';
 import { MAX_PEERS } from './space-do';
 import { operatorRoutes } from './subscription-routes';
 import { providerJson } from './upstream';
@@ -71,6 +72,23 @@ export function monitor(app: Hono<App>) {
       throw fail(403, 'action_denied');
   });
   app.get('/api/monitor/live', live);
+  // Waiting reports, their pictures and closing them: for an operator only (a read-only viewer never reads a report).
+  const operator = async (c: Context<App>, write = false) => {
+    if (!(await viewer(c, 'monitor-reports')) || (write && c.req.header('Origin') !== new URL(c.req.url).origin))
+      throw fail(403, 'action_denied');
+  };
+  app.get('/api/monitor/reports', async (c) => {
+    await operator(c);
+    return reportList(c);
+  });
+  app.get('/api/monitor/reports/:report/images/:n', async (c) => {
+    await operator(c);
+    return reportImage(c, true);
+  });
+  app.post('/api/monitor/reports/:report/close', async (c) => {
+    await operator(c, true);
+    return closeReport(c);
+  });
   app.post('/api/monitor/actions', async (c) => {
     if (!(await viewer(c)) || c.req.header('Origin') !== new URL(c.req.url).origin) throw fail(403, 'action_denied');
     await limit(c, 'monitor-change');
