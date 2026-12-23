@@ -36,6 +36,10 @@
 .chat li.dayline.today b {
   background: #e9e6ff;
 }
+/* the pale lilac is for the light theme only: the night ink is light too, so on it the text vanished */
+:root[data-mode="night"] .chat li.dayline.today b {
+  background: var(--accent-soft);
+}
 /* the separator a screen reader finds (the pill and the two rules are drawn around it) */
 .chat li.dayline hr {
   position: absolute;

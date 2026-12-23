@@ -223,3 +223,36 @@ test('each day of messages starts with a date line; it says today, then yesterda
   await expect(lineA).toHaveCount(1);
   expect(errors).toEqual([]);
 });
+
+test('the date pill keeps readable text against its background in the day and the night theme', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a } = await twoInHouse(browser, errors, 'บ้านป้ายอ่านออก');
+  await openChat(a);
+  const box = a.locator('.chat').getByLabel('ข้อความ', { exact: true });
+  await box.fill('ข้อความสำหรับป้าย');
+  await box.press('Enter');
+  const pill = a.locator('.chat li.dayline.today b');
+  await expect(pill).toHaveText('วันนี้');
+  const contrast = () =>
+    pill.evaluate((el) => {
+      const lum = (css: string) => {
+        const c = document.createElement('canvas').getContext('2d') as CanvasRenderingContext2D;
+        c.fillStyle = '#000';
+        c.fillStyle = css;
+        c.fillRect(0, 0, 1, 1);
+        const [r, g, b] = Array.from(c.getImageData(0, 0, 1, 1).data).map((v) => {
+          const x = v / 255;
+          return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * (r as number) + 0.7152 * (g as number) + 0.0722 * (b as number);
+      };
+      const st = getComputedStyle(el);
+      const [hi, lo] = [lum(st.color), lum(st.backgroundColor)].sort((x, y) => y - x);
+      return ((hi as number) + 0.05) / ((lo as number) + 0.05);
+    });
+  for (const mode of ['day', 'night']) {
+    await a.evaluate((m) => document.documentElement.setAttribute('data-mode', m), mode);
+    expect(await contrast(), `contrast of the pill in the ${mode} theme`).toBeGreaterThan(4.5);
+  }
+  expect(errors).toEqual([]);
+});
