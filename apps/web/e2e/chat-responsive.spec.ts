@@ -69,6 +69,8 @@ test('phone chat keeps the room, menus and thread usable through rotation and ke
   await picker.getByLabel('ค้นหาอีโมจิ').fill('มะม่วง');
   await picker.getByRole('button', { name: '🥭' }).click();
   await expect(messages.locator('.rx', { hasText: '🥭' })).toBeVisible();
+  // the newest line grew by the reaction and the list stays at its end
+  await expect(line).toBeInViewport({ ratio: 1 });
   await longPress(line);
   await menu.getByRole('button', { name: 'ตอบในเธรด' }).click();
 

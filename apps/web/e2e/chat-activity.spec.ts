@@ -187,3 +187,39 @@ test('a muted room stays quiet for a mention, and the setting is kept by the ser
   );
   expect(errors).toEqual([]);
 });
+
+test('each day of messages starts with a date line; it says today, then yesterday after midnight, and is not read as a message', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านแยกวัน');
+  await openChat(a);
+  await openChat(b);
+  const box = b.locator('.chat').getByLabel('ข้อความ', { exact: true });
+  await box.fill('ข้อความแรกของเรา');
+  await box.press('Enter');
+  await expect(msg(a, 'ข้อความแรกของเรา')).toBeVisible();
+
+  const lineA = a.locator('.chat ol').getByRole('separator');
+  await expect(lineA).toHaveCount(1);
+  await expect(lineA).toHaveAccessibleName('วันนี้');
+  await expect(a.locator('.chat li.dayline.today b')).toHaveText('วันนี้');
+  // the divider is not a message, so a message-only count stays the same
+  await expect(a.locator('.chat ol > li[data-mid]')).toHaveCount(1);
+
+  // a second message the same day makes no second line
+  await box.fill('อีกข้อความ');
+  await box.press('Enter');
+  await expect(msg(a, 'อีกข้อความ')).toBeVisible();
+  await expect(lineA).toHaveCount(1);
+
+  // A's clock moves past midnight without a reload: today's line becomes "yesterday"
+  await a.clock.install({ time: new Date() });
+  await a.clock.fastForward('25:00:00');
+  // the tab wakes up (the timer set before the fake clock was a real one)
+  await a.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(lineA).toHaveAccessibleName('เมื่อวาน');
+  await expect(a.locator('.chat li.dayline.today')).toHaveCount(0);
+  await expect(lineA).toHaveCount(1);
+  expect(errors).toEqual([]);
+});

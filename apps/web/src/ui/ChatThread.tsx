@@ -1,32 +1,73 @@
 import type { ChatMsg, DmMsg, Member, ThreadSummary } from '@tangwong/protocol';
 import { type ComponentChildren, Fragment } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { dayKey } from '../lib/day-label';
 import type { HouseSession } from '../lib/house';
 import { type Block, type Inline, parseMarkdown } from '../lib/markdown';
 import { clock, day } from '../lib/util';
 import { Ico } from './ChatActions';
 import { Composer } from './ChatComposer';
 import { Portrait } from './common';
+import { DayLine, useDayTick } from './DayLine';
 
 type Line = ChatMsg | DmMsg;
 
-/** Keep the newest line in view through rotation or keyboard resize only when the reader was already at the end. */
+/**
+ * Keep the newest line in view through rotation, keyboard resize or the last message growing (a reaction, a picture
+ * that loads) only when the reader was already at the end.
+ *
+ * "At the end" is judged on the layout from before the change: a browser may clamp the scroll position when the list
+ * grows and deliver that scroll event late, after the next resize, so a scroll event seen on a different layout is
+ * not taken as the reader moving.
+ */
 export function followLatestOnResize(list: HTMLElement | null) {
   if (!list) return;
-  const atEnd = () => list.scrollHeight - list.clientHeight - list.scrollTop < 2;
-  let following = atEnd();
-  const remember = () => {
-    following = atEnd();
+  const read = () => ({ top: list.scrollTop, sh: list.scrollHeight, ch: list.clientHeight });
+  // a few pixels of slack for rounding; a list that fits has nothing to scroll, so it is at its end
+  const atEnd = (r: { top: number; sh: number; ch: number }) => {
+    const max = Math.max(0, r.sh - r.ch);
+    return Math.min(r.top, max) >= max - 8;
   };
-  const observer = new ResizeObserver(() => {
-    if (following) list.scrollTop = list.scrollHeight;
-    else remember();
+  let seen = read();
+  // the list itself resizing always counts; a line counts only when a line it already had changed height
+  // (the first report of a line just added, for example older pages above, is not growth)
+  const heights = new Map<Element, number>();
+  const watched = new Set<Element>();
+  const observer = new ResizeObserver((entries) => {
+    let moved = false;
+    for (const e of entries) {
+      if (e.target === list) {
+        moved = true;
+        continue;
+      }
+      const before = heights.get(e.target);
+      heights.set(e.target, e.contentRect.height);
+      if (before !== undefined && before !== e.contentRect.height) moved = true;
+    }
+    if (moved && atEnd(seen)) list.scrollTop = list.scrollHeight;
+    seen = read();
   });
   observer.observe(list);
-  list.addEventListener('scroll', remember);
+  const watch = () => {
+    for (const c of Array.from(list.children)) {
+      if (watched.has(c)) continue;
+      watched.add(c);
+      observer.observe(c);
+    }
+  };
+  watch();
+  const added = new MutationObserver(watch);
+  added.observe(list, { childList: true });
+  const onScroll = () => {
+    const now = read();
+    if (now.sh === seen.sh && now.ch === seen.ch) seen = now;
+  };
+  list.addEventListener('scroll', onScroll);
   return () => {
     observer.disconnect();
-    list.removeEventListener('scroll', remember);
+    added.disconnect();
+    heights.clear();
+    list.removeEventListener('scroll', onScroll);
   };
 }
 
@@ -147,6 +188,7 @@ export function ThreadPanel(props: {
   onSend: (text: string, also: boolean) => void;
   onClose: () => void;
 }) {
+  useDayTick();
   const data = props.house.threadStore.value[props.storeKey];
   const [also, setAlso] = useState(false);
   const list = useRef<HTMLUListElement>(null);
@@ -193,14 +235,22 @@ export function ThreadPanel(props: {
       <ul class="tlist" ref={list} aria-live="polite">
         {!data && <li class="sys">กำลังโหลด…</li>}
         {data && !data.root && <li class="sys">ข้อความต้นเรื่องถูกลบไปแล้ว</li>}
-        {data?.root && <Fragment key="root">{props.renderMsg(data.root, all)}</Fragment>}
+        {data?.root && (
+          <Fragment key="root">
+            <DayLine at={data.root.at} />
+            {props.renderMsg(data.root, all)}
+          </Fragment>
+        )}
         {data && (
           <li class="thdiv">
             <span>{n ? `${n} ตอบกลับ` : 'ยังไม่มีคำตอบ'}</span>
           </li>
         )}
-        {data?.msgs.map((m) => (
-          <Fragment key={m.id}>{props.renderMsg(m, all)}</Fragment>
+        {data?.msgs.map((m, i) => (
+          <Fragment key={m.id}>
+            {dayKey((i ? data.msgs[i - 1] : data.root)?.at ?? 0) !== dayKey(m.at) && <DayLine at={m.at} />}
+            {props.renderMsg(m, all)}
+          </Fragment>
         ))}
       </ul>
       <Composer

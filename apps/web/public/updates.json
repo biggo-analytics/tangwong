@@ -1,5 +1,18 @@
 [
   {
+    "id": "chat-day-dividers",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "แชทแบ่งเป็นรายวัน",
+      "ก่อนข้อความแรกของแต่ละวันจะมีเส้นและป้ายวันที่ เช่น วันนี้ เมื่อวาน หรือ อังคาร 22 ธ.ค. เลื่อนอ่านข้อความเก่า ป้ายจะค้างอยู่ด้านบนให้รู้ว่ากำลังอ่านวันไหน ใช้ได้ทั้งห้องแชท แชทส่วนตัว และเธรด"
+    ],
+    "en": [
+      "Chat is split by day",
+      "A line with a date pill, such as Today, Yesterday or Tue 22 Dec, now comes before the first message of each day. The pill stays at the top while you scroll, so you know which day you are reading. It works in rooms, private chats and threads."
+    ]
+  },
+  {
     "id": "volume-mixer-v2",
     "day": null,
     "kind": "improved",
