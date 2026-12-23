@@ -5214,10 +5214,26 @@ fieldset.prefab-list {
 .rcard .btn.block {
   width: 100%;
 }
-.dc-notes {
+/* the note button keeps its sticky-note yellow in both themes: the plain .btn:hover would turn it dark under dark text */
+.btn.dc-notes {
   background: #fff3b8;
   border-color: #e8d46a;
   color: #4a3a1c;
+}
+.btn.dc-notes:hover {
+  background: #ffe97a;
+  border-color: #d4bb44;
+}
+.btn.dc-notes:focus-visible {
+  background: #ffe97a;
+  border-color: #d4bb44;
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.btn.dc-notes:disabled {
+  background: #ece6c4;
+  color: #5f5232;
+  opacity: 1;
 }
 .dn {
   display: flex;
