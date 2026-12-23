@@ -20,7 +20,7 @@ test('play Dummy against a bot: deal, draw, discard, bot turn', async ({ browser
   await t.getByRole('button', { name: 'เติมบอท' }).first().click();
   await t.getByRole('button', { name: 'บอทเซียน' }).click();
   await expect(t.locator('.d-plate', { hasText: 'ป้าแจ่ม' })).toBeVisible();
-  await t.getByRole('button', { name: 'เริ่มเกม' }).click();
+  await t.getByRole('button', { name: 'เริ่มเกม', exact: true }).click();
 
   // two players → 11 cards each, a head card on the discard pile
   const hand = t.getByRole('group', { name: 'ไพ่ในมือ' }).getByRole('button');

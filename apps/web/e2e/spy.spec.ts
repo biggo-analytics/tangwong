@@ -83,14 +83,14 @@ test('three people: setup, deal, hide and peek the card, cross out places, the s
 
   // setup: not enough people is explained; 20 places chosen by anybody shows for everybody
   const [b, c] = [pages[1]!, pages[2]!];
-  await expect(tableOf(a).getByRole('button', { name: 'เริ่มเกม' })).toBeEnabled();
+  await expect(tableOf(a).getByRole('button', { name: 'เริ่มเกม', exact: true })).toBeEnabled();
   await tableOf(b).getByRole('button', { name: '20', exact: true }).click();
   for (const p of pages) await expect(tableOf(p).locator('.spy-setup .spy-chosen b').first()).toHaveText('20');
   await expect(tableOf(a).getByRole('button', { name: '20', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await a.waitForTimeout(500);
 
   // deal
-  await tableOf(c).getByRole('button', { name: 'เริ่มเกม' }).click();
+  await tableOf(c).getByRole('button', { name: 'เริ่มเกม', exact: true }).click();
   const { spy, crew } = await whoIsSpy(pages);
   for (const p of pages) await drawn(p);
   for (const p of pages) await expect(tableOf(p).locator('.spy-notes .spy-loc')).toHaveCount(20);
@@ -222,13 +222,13 @@ test('one person with two bots: the bots vote when an accusation opens; the tabl
   await p.getByRole('button', { name: 'เข้าวงหาสายลับ' }).click();
   const t = tableOf(p);
   await t.getByRole('button', { name: 'นั่งเล่น' }).click();
-  await expect(t.getByRole('button', { name: 'เริ่มเกม' })).toBeDisabled();
+  await expect(t.getByRole('button', { name: 'เริ่มเกม', exact: true })).toBeDisabled();
   await expect(t.locator('.spy-setup')).toContainText('ต้องมีอย่างน้อย 3 คน');
   await t.getByRole('button', { name: 'ใจถึง' }).click();
   await t.getByRole('button', { name: 'เซียน' }).click();
   await expect(t.locator('.spy-chip')).toHaveCount(3);
-  await expect(t.getByRole('button', { name: 'เริ่มเกม' })).toBeEnabled();
-  await t.getByRole('button', { name: 'เริ่มเกม' }).click();
+  await expect(t.getByRole('button', { name: 'เริ่มเกม', exact: true })).toBeEnabled();
+  await t.getByRole('button', { name: 'เริ่มเกม', exact: true }).click();
   await expect(t.getByRole('timer')).toContainText('5:00');
   await expect(t.locator('.spy-notes .spy-loc')).toHaveCount(40);
   // no sideways scrolling on a phone
@@ -330,7 +330,7 @@ test('table: the mic button toggles the real mic, muted people show on the chips
   await b.setViewportSize({ width: 390, height: 780 });
   await b.waitForTimeout(300);
   await tableOf(c).getByRole('button', { name: 'นั่งเล่น' }).click();
-  await tableOf(b).getByRole('button', { name: 'เริ่มเกม' }).click();
+  await tableOf(b).getByRole('button', { name: 'เริ่มเกม', exact: true }).click();
   await expect(tableOf(b).getByRole('timer')).toBeVisible();
   const chatBp = tableOf(b).getByRole('complementary', { name: 'แชทในวง' });
   if ((await chatBp.getAttribute('data-open')) === 'true') await chatBp.getByRole('button', { name: /^ย่อ/ }).click();
