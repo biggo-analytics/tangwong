@@ -45,6 +45,8 @@ export const CORE_MESSAGES = [
    * CLAIM_AFTER_MS while a round with no time limit is on. The host checks it and plays the game's `resign` for them.
    */
   v.object({ t: v.literal('claimWin') }),
+  /** Start the game over: board and win counts back to 0, everybody keeps their seat. Any seated player may ask. */
+  v.object({ t: v.literal('reset') }),
 ] as const;
 export const CORE_TYPES: readonly string[] = CORE_MESSAGES.map((m) => m.entries.t.literal);
 export type CoreMessage = v.InferOutput<(typeof CORE_MESSAGES)[number]>;

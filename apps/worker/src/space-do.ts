@@ -102,6 +102,7 @@ import {
   type HouseTheme,
   type HouseView,
   houseDay,
+  INVITE_GAP_MS,
   initialLife,
   initialOffice,
   initialSocial,
@@ -2833,6 +2834,8 @@ export class SpaceDO extends DurableObject<Env> {
   /** `from>to` session ids -> when the last poke was sent (in memory; a woken house starts clean). */
   private pokes = new Map<string, number>();
   private pokeAnswered = new Set<string>();
+  /** `from>to` session ids -> when the last game invitation was sent (in memory, like pokes). */
+  private invites = new Map<string, number>();
   private layoutRate = new Map<string, { at: number; n: number }>();
   private layoutAllowed(uid: string, now: number): boolean {
     const r = this.layoutRate.get(uid);
@@ -8333,6 +8336,24 @@ export class SpaceDO extends DurableObject<Env> {
         const target = this.socketFor(m.to);
         if (!target || m.to === me.sid) return this.send(ws, { v: 1, t: 'error', code: 'no_target' });
         this.send(target, { v: 1, t: 'talk', from: me.sid, op: m.op });
+        return;
+      }
+      case 'game.invite': {
+        const target = this.socketFor(m.to);
+        if (!target || m.to === me.sid) return this.send(ws, { v: 1, t: 'error', code: 'no_target' });
+        if (m.op === 'ask') {
+          if (!this.tableList().some((t) => t.table === m.table))
+            return this.send(ws, { v: 1, t: 'error', code: 'no_table' });
+          const key = `${me.sid}>${m.to}`;
+          const now = Date.now();
+          const wait = (this.invites.get(key) ?? 0) + INVITE_GAP_MS - now;
+          if (wait > 0)
+            return this.send(ws, { v: 1, t: 'error', code: 'invite_wait', reason: String(Math.ceil(wait / 1000)) });
+          if (this.invites.size > 500)
+            for (const [k, at] of this.invites) if (now - at > INVITE_GAP_MS) this.invites.delete(k);
+          this.invites.set(key, now);
+        }
+        this.send(target, { v: 1, t: 'game.invite', from: me.sid, table: m.table, op: m.op });
         return;
       }
       case 'grp.invite':

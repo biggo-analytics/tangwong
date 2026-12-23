@@ -808,6 +808,17 @@ export const SpaceClientSchema = v.variant('t', [
   /** One-to-one talk: ask someone, answer yes or no, or hang up. The house only passes it on. */
   v.object({ v: V, t: v.literal('talk'), to: sid, op: v.picklist(['ask', 'yes', 'no', 'end']) }),
   /**
+   * Invite someone to a game table: ask, they answer yes or no, or the inviter withdraws (end). The house checks the
+   * table exists (on ask) and passes it on with `from`. One ask per sender and target per INVITE_GAP_MS.
+   */
+  v.object({
+    v: V,
+    t: v.literal('game.invite'),
+    to: sid,
+    table: v.pipe(v.string(), v.regex(/^[a-z]{2,8}-\d{1,4}$/)),
+    op: v.picklist(['ask', 'yes', 'no', 'end']),
+  }),
+  /**
    * Group talk (คุยกลุ่ม): invite people (by uid) into my talk group, or start one. Members hear only each other.
    * The group lives in the house's memory; at most MAX_GROUP people count, pending invites included.
    */
@@ -968,6 +979,11 @@ export type SpaceClientInput = v.InferInput<typeof SpaceClientSchema>;
 
 /** Least time between two pokes from one person to the same target (the server enforces it). */
 export const POKE_GAP_MS = 30_000;
+
+/** Least time between two game invitations from one person to the same target (the server enforces it). */
+export const INVITE_GAP_MS = 5_000;
+/** How long a game invitation waits for an answer before it withdraws itself. */
+export const INVITE_TTL_MS = 30_000;
 
 /** Most people in one talk group, pending invites included. */
 export const MAX_GROUP = 8;
@@ -1447,6 +1463,8 @@ export type SpaceServerMsg =
   | { v: 1; t: 'poke'; from: number }
   | { v: 1; t: 'poke.reply'; from: number; ack?: boolean }
   | { v: 1; t: 'talk'; from: number; op: 'ask' | 'yes' | 'no' | 'end' }
+  /** Someone invites me to a table (ask), answered my invite (yes, no) or withdrew theirs (end). */
+  | { v: 1; t: 'game.invite'; from: number; table: string; op: 'ask' | 'yes' | 'no' | 'end' }
   /** You were invited to a talk group: its id, who asked, and who is in it so far (session ids). */
   | { v: 1; t: 'grp.invite'; id: number; from: number; members: number[] }
   /** A talk group has these members now (sent to the whole house, so everyone can mark them). */
@@ -1648,6 +1666,8 @@ export type TableServerMsg<V = unknown> =
   /** The table chat so far, oldest first, sent to whoever connects. */
   | { v: 1; t: 'chats'; msgs: TableChat[] }
   | { v: 1; t: 'throw'; from: number; seat: number; item: ThrowItem }
+  /** A seated person started the game over (board and win counts cleared, everyone kept their seat). */
+  | { v: 1; t: 'restarted'; name: string }
   | { v: 1; t: 'error'; code: string; message: string };
 
 // ---- HTTP API shapes ----

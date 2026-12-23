@@ -7,6 +7,7 @@ import {
   type GameCtx,
   gameOfTable,
   type Result,
+  restartState,
   seededRng,
   splitRules,
   type TableMessage,
@@ -330,6 +331,10 @@ export class TableDO extends DurableObject<Env> {
         this.act({ t: 'resign', id: gone.id }, ws);
         return;
       }
+      case 'reset': {
+        if (me < 0) return this.fail(ws, 'not_seated', 'ต้องนั่งที่วงก่อน');
+        return this.restart(conn.name);
+      }
       case 'addBot': {
         if (!this.tableRules().bots) return this.fail(ws, 'bots_off', 'วงนี้เล่นกับคนเท่านั้น เติมบอทไม่ได้');
         if (me < 0) return this.fail(ws, 'not_seated', 'ต้องนั่งที่วงก่อนถึงจะเติมบอทได้');
@@ -364,6 +369,19 @@ export class TableDO extends DurableObject<Env> {
         // the game's own messages: the player is always the connection's identity
         this.act({ ...m, id: conn.pid }, ws);
     }
+  }
+
+  /**
+   * "เริ่มใหม่": a fresh game under the rules that apply next, with everybody back in the seat they had (bots too).
+   * Chips games keep each seat's escrow as it is: chips only move when a round settles, so the stakes of the round
+   * that was cut short stay with their owners. Nothing is recorded as a finished round.
+   */
+  private restart(by: string) {
+    const next = restartState(this.game!, this.s, this.gameCtx()) as State;
+    // the fresh state is also "before" for `finished`, so cutting a round short never settles or records anything
+    this.s = next;
+    this.commit(next);
+    this.broadcast({ v: 1, t: 'restarted', name: by });
   }
 
   /** The last lines of the table chat, oldest first. */
