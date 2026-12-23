@@ -961,11 +961,22 @@ function HouseShell({ view }: { view: HouseView }) {
     if (walk) walkToCaller(from);
     else house.send({ t: 'poke.reply', to: from, ack: true });
   };
+  /** Every card that asks for an answer (a poke, a private talk, a group) rings until it is answered or gives up. */
+  const ringForCard = () => {
+    A.SFX.ring(POKE_RING_MS);
+    document.body.dataset.lastSfx = 'chime';
+    document.body.dataset.sfxCount = String(Number(document.body.dataset.sfxCount ?? 0) + 1);
+  };
+  useEffect(
+    () =>
+      effect(() => {
+        if (!poke.value && !incoming.value && !grpInvite.value) A.SFX.stopRing();
+      }),
+    [],
+  );
   useEffect(() => {
     house.onPoke = (from) => {
-      A.SFX.ring(POKE_RING_MS);
-      document.body.dataset.lastSfx = 'chime';
-      document.body.dataset.sfxCount = String(Number(document.body.dataset.sfxCount ?? 0) + 1);
+      ringForCard();
       showIncomingCall();
       poke.value = from;
       house.notify(`${nameOf(from)} เรียกคุณ`, 'knock');
@@ -1008,7 +1019,7 @@ function HouseShell({ view }: { view: HouseView }) {
         }
         showIncomingCall();
         incoming.value = from;
-        A.SFX.knock();
+        ringForCard();
         house.notify(`${nameOf(from)} ชวนคุยส่วนตัว`, 'info');
       } else if (op === 'yes' && asking.value === from) startTalk(from);
       else if (op === 'no' && asking.value === from) {
@@ -1073,7 +1084,7 @@ function HouseShell({ view }: { view: HouseView }) {
     house.onGroupInvite = (m) => {
       showIncomingCall();
       grpInvite.value = m;
-      A.SFX.knock();
+      ringForCard();
       house.notify(`${nameOf(m.from)} ชวนคุยกลุ่ม`, 'info');
     };
     return () => {

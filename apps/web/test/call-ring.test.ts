@@ -80,3 +80,41 @@ it('turning off the game and effect sounds does not silence a call or the chat s
   SFX.alertVolume = 0;
   SFX.stopRing();
 });
+
+it('rings from a file while the context cannot run, then from notes once it can, and stops both', async () => {
+  // a fresh sound module, whose context is not made yet (the others ran theirs already)
+  vi.resetModules();
+  const { SFX } = await import('../src/art/art.js');
+  vi.useFakeTimers();
+  const played: string[] = [];
+  class FakeAudio {
+    loop = false;
+    volume = 1;
+    currentTime = 0;
+    constructor(public src: string) {}
+    play() {
+      played.push('play');
+      return Promise.resolve();
+    }
+    pause() {
+      played.push('pause');
+    }
+  }
+  vi.stubGlobal('Audio', FakeAudio);
+  vi.stubGlobal('URL', { ...URL, createObjectURL: () => 'blob:ring' });
+  try {
+    // no touch yet: the context stays suspended, so the notes are not queued on a stopped clock
+    SFX.ring(10_000);
+    expect(started).toBe(0);
+    expect(played).toEqual(['play']);
+    // the person touches the page: the next burst plays the notes and the file is let go
+    gesture = true;
+    vi.advanceTimersByTime(1800);
+    expect(started).toBe(4);
+    expect(played.at(-1)).toBe('pause');
+    SFX.stopRing();
+    expect(SFX.ringing).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});
