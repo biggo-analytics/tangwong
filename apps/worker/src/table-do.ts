@@ -7,6 +7,7 @@ import {
   type GameCtx,
   gameOfTable,
   type Result,
+  restartState,
   seededRng,
   splitRules,
   type TableMessage,
@@ -18,6 +19,9 @@ import {
   MAX_TABLE_WATCHERS,
   parseMessage,
   parseValue,
+  RESET_TTL_MS,
+  type ResetEnd,
+  type ResetRequest,
   type RoundRecord,
   type TableChat,
   type TableReport,
@@ -269,6 +273,8 @@ export class TableDO extends DurableObject<Env> {
     this.send(pair[1], { v: 1, t: 'welcome', you: pid, ...(bin ? { bin: true as const } : {}) });
     this.send(pair[1], { v: 1, t: 'state', view: this.game.view(this.s, pid) });
     this.send(pair[1], { v: 1, t: 'chats', msgs: this.chatHistory() });
+    const open = this.resetReq();
+    if (open) this.send(pair[1], { v: 1, t: 'resetreq', req: open });
     this.report();
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
@@ -330,6 +336,11 @@ export class TableDO extends DurableObject<Env> {
         this.act({ t: 'resign', id: gone.id }, ws);
         return;
       }
+      case 'reset': {
+        // spectators have no say: only people seated here ask or answer
+        if (me < 0) return this.fail(ws, 'not_seated', 'ต้องนั่งที่วงก่อน');
+        return this.resetVote(conn, (m.op as 'ask' | 'yes' | 'no' | 'end' | undefined) ?? 'ask');
+      }
       case 'addBot': {
         if (!this.tableRules().bots) return this.fail(ws, 'bots_off', 'วงนี้เล่นกับคนเท่านั้น เติมบอทไม่ได้');
         if (me < 0) return this.fail(ws, 'not_seated', 'ต้องนั่งที่วงก่อนถึงจะเติมบอทได้');
@@ -364,6 +375,82 @@ export class TableDO extends DurableObject<Env> {
         // the game's own messages: the player is always the connection's identity
         this.act({ ...m, id: conn.pid }, ws);
     }
+  }
+
+  /**
+   * "เริ่มใหม่": a fresh game under the rules that apply next, with everybody back in the seat they had (bots too).
+   * Chips games keep each seat's escrow as it is: chips only move when a round settles, so the stakes of the round
+   * that was cut short stay with their owners. Nothing is recorded as a finished round.
+   */
+  private restart(by: string) {
+    const offset = Number(this.kv('round-offset') ?? 0) + this.status().round;
+    this.sql.exec('INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)', 'round-offset', String(offset));
+    const next = restartState(this.game!, this.s, this.gameCtx()) as State;
+    if (this.resetReq()) this.setResetReq(null);
+    // the fresh state is also "before" for `finished`, so cutting a round short never settles or records anything
+    this.s = next;
+    this.commit(next);
+    this.broadcast({ v: 1, t: 'restarted', name: by });
+  }
+
+  /** The open "start over" request (kept in `kv`, so it survives the object sleeping between messages). */
+  private resetReq(): ResetRequest | null {
+    const raw = this.kv('reset-req');
+    return raw ? (JSON.parse(raw) as ResetRequest) : null;
+  }
+
+  private setResetReq(req: ResetRequest | null, ended?: { reason: ResetEnd; name: string }) {
+    if (req) this.sql.exec('INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)', 'reset-req', JSON.stringify(req));
+    else this.sql.exec('DELETE FROM kv WHERE k = ?', 'reset-req');
+    this.broadcast({ v: 1, t: 'resetreq', req, ...(ended ? { ended } : {}) });
+    this.schedule();
+  }
+
+  /** The people (not bots) seated now: bots agree on their own. */
+  private seatedHumans() {
+    return this.seats()
+      .filter((x) => x && !x.bot)
+      .map((x) => ({ uid: x!.id, name: x!.name }));
+  }
+
+  /**
+   * "เริ่มใหม่" needs every seated person to agree (bots agree by themselves). One request is open per table: asking
+   * again while it is open counts as a yes. Any no, the asker withdrawing, the time running out or a change of who is
+   * seated drops it (see `checkReset`).
+   */
+  private resetVote(conn: Conn, op: 'ask' | 'yes' | 'no' | 'end') {
+    const open = this.resetReq();
+    if (op === 'end') {
+      if (open && open.by === conn.pid) this.setResetReq(null, { reason: 'cancel', name: conn.name });
+      return;
+    }
+    if (op === 'no') {
+      if (open?.voters.some((x) => x.uid === conn.pid)) this.setResetReq(null, { reason: 'no', name: conn.name });
+      return;
+    }
+    if (!open) {
+      const voters = this.seatedHumans().map((x) => ({ ...x, yes: x.uid === conn.pid }));
+      if (voters.every((x) => x.yes)) return this.restart(conn.name);
+      return this.setResetReq({ by: conn.pid, voters, until: Date.now() + RESET_TTL_MS });
+    }
+    // 'yes' (or a second 'ask'): the vote of a person who is on the list
+    const mine = open.voters.find((x) => x.uid === conn.pid);
+    if (!mine) return;
+    mine.yes = true;
+    if (open.voters.every((x) => x.yes))
+      return this.restart(open.voters.find((x) => x.uid === open.by)?.name ?? conn.name);
+    this.setResetReq(open);
+  }
+
+  /** Drops the open request when the seated people are no longer the ones asked, or when its time is up. */
+  private checkReset() {
+    const open = this.resetReq();
+    if (!open) return;
+    const asker = open.voters.find((x) => x.uid === open.by)?.name ?? '';
+    const now = new Set(this.seatedHumans().map((x) => x.uid));
+    const same = now.size === open.voters.length && open.voters.every((x) => now.has(x.uid));
+    if (!same) return this.setResetReq(null, { reason: 'left', name: asker });
+    if (Date.now() >= open.until) this.setResetReq(null, { reason: 'timeout', name: asker });
   }
 
   /** The last lines of the table chat, oldest first. */
@@ -509,6 +596,7 @@ export class TableDO extends DurableObject<Env> {
   /** Bots act and turn timers expire here. */
   override async alarm(): Promise<void> {
     if (!this.game) return;
+    this.checkReset();
     const ctx = this.gameCtx();
     const bot = this.game.bot?.step(this.s, ctx);
     if (bot && this.act(bot, null)) return;
@@ -549,13 +637,15 @@ export class TableDO extends DurableObject<Env> {
     this.sql.exec('INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)', 'state', JSON.stringify(next));
     const done = g.finished?.(prev, next, this.table) ?? null;
     if (done) {
+      // a restart starts the game's own count again; the stored number goes on, so no earlier replay is overwritten
+      const n = done.round + Number(this.kv('round-offset') ?? 0);
       this.sql.exec(
         'INSERT OR REPLACE INTO rounds(round, at, data) VALUES (?, ?, ?)',
-        done.round,
+        n,
         Date.now(),
         JSON.stringify(done.record),
       );
-      this.sql.exec('DELETE FROM rounds WHERE round <= ?', done.round - KEEP_ROUNDS);
+      this.sql.exec('DELETE FROM rounds WHERE round <= ?', n - KEEP_ROUNDS);
       if (this.chips && done.results.length && this.space !== 'default')
         this.ctx.waitUntil(
           this.bank
@@ -568,6 +658,7 @@ export class TableDO extends DurableObject<Env> {
       const conn = ws.deserializeAttachment() as Conn;
       this.send(ws, { v: 1, t: 'state', view: g.view(next, conn.pid) });
     }
+    this.checkReset();
     this.schedule();
   }
 
@@ -652,6 +743,8 @@ export class TableDO extends DurableObject<Env> {
     let at: number | null = due ? now + BOT_DELAY_MS : null;
     const deadline = this.status().deadline;
     if (deadline !== null) at = at === null ? deadline : Math.min(at, deadline);
+    const ask = this.resetReq()?.until;
+    if (ask !== undefined) at = at === null ? ask : Math.min(at, ask);
     if (at === null) void this.ctx.storage.deleteAlarm();
     else void this.ctx.storage.setAlarm(at);
   }

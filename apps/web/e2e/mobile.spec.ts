@@ -138,7 +138,7 @@ test('card tables fit a phone: Pok Deng hands never overlap, Dummy hand stays on
   await t.getByRole('button', { name: 'นั่งที่นี่' }).first().click();
   await t.getByRole('button', { name: 'เติมบอท' }).first().click();
   await t.getByRole('button', { name: 'บอทเซียน' }).click();
-  await t.getByRole('button', { name: 'เริ่มเกม' }).click();
+  await t.getByRole('button', { name: 'เริ่มเกม', exact: true }).click();
   const cards = t.getByRole('group', { name: 'ไพ่ในมือ' }).getByRole('button');
   await expect(cards).toHaveCount(11);
   for (const c of await cards.all()) await expect(c).toBeInViewport();

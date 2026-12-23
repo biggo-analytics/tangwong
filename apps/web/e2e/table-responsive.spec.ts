@@ -51,7 +51,7 @@ test('the Dummy draw pile and hand remain usable in both phone orientations', as
   await table.getByRole('button', { name: 'นั่งที่นี่' }).first().tap();
   await table.getByRole('button', { name: 'เติมบอท' }).first().tap();
   await table.getByRole('button', { name: 'บอทเซียน' }).tap();
-  await table.getByRole('button', { name: 'เริ่มเกม' }).tap();
+  await table.getByRole('button', { name: 'เริ่มเกม', exact: true }).tap();
   const draw = table.getByRole('button', { name: 'จั่ว', exact: true });
   const cards = table.getByRole('group', { name: 'ไพ่ในมือ' }).getByRole('button');
   await expect(cards).toHaveCount(11);
