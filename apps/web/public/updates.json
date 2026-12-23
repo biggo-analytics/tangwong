@@ -1,5 +1,15 @@
 [
   {
+    "id": "pip-with-music",
+    "day": null,
+    "kind": "fixed",
+    "th": ["หน้าต่างลอยขึ้นได้แม้เปิดเพลงอยู่", "เปิดไมค์หรือกล้องไว้แล้วสลับไปแท็บอื่น หน้าต่างลอยจะขึ้นมาให้เหมือนเดิม แม้กำลังฟังเพลงในบ้านอยู่"],
+    "en": [
+      "The mini window opens while music plays",
+      "With your mic or camera on, switching to another tab opens the mini window again, even while the house music is playing."
+    ]
+  },
+  {
     "id": "chat-day-dividers",
     "day": null,
     "kind": "new",
