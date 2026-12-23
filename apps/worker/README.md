@@ -14,6 +14,9 @@ How the parts fit together is described in [`docs/design/architecture.en.md`](..
 
 | File                                       | What it holds                                                                                                                 |
 | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `rust/src/`                                | Rust functions for binary frames, house geometry, bot decisions, team scheduling and numeric rules                            |
+| `src/wasm.ts`                              | Loads the Wasm module and exposes its scratch buffer                                                                          |
+| `scripts/build-wasm.mjs`                   | Builds the module and generates TypeScript declarations from the compiled exports                                             |
 | `src/index.ts`                             | Hono app, route registration, operator tools and Durable Object exports                                                       |
 | `src/http.ts`, `src/access.ts`             | HTTP policy, request validation, error handling, session and house permissions                                                |
 | `src/bank-routes.ts`, `src/file-routes.ts` | House subrouters for wallets, loans, league and files                                                                         |
@@ -203,6 +206,25 @@ operator token, privacy contact) are typed in [`src/env.d.ts`](src/env.d.ts) and
 
 The full list of variables, secrets and bindings, with what each one does, is in
 [`docs/configuration.en.md`](../../docs/configuration.en.md).
+
+## Rust and WebAssembly
+
+Install [rustup](https://rustup.rs/). [`rust/rust-toolchain.toml`](rust/rust-toolchain.toml) pins the toolchain,
+`wasm32-unknown-unknown` target, rustfmt and Clippy. Run these commands from the repository root.
+
+```bash
+pnpm run wasm:build
+pnpm run wasm:test
+```
+
+The build produces `src/generated/kernels.wasm` and `src/generated/kernels.d.ts`. Both are generated locally and in CI.
+The Worker’s `dev`, `typecheck` and `test` scripts build them automatically. When using Vitest or Wrangler directly,
+run `pnpm run wasm:build` first and repeat after Rust edits. `pnpm run wasm:test` runs rustfmt checks, native tests
+and Clippy. The Worker tests compare the compiled module with the TypeScript reference inside `workerd`.
+
+The module runs synchronously in the Worker. Copy results out of the shared scratch buffer before the next call
+or any `await`. TypeScript retains authentication, WebSockets, alarms, SQLite writes and external requests.
+See [ADR 0034](../../docs/adr/0034-rust-wasm.md).
 
 ## Local development
 

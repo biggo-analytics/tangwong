@@ -222,7 +222,8 @@
 
 | ชั้น                             | เทคโนโลยี                                                                                              | เหตุผล                                                                    |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| ภาษา                           | TypeScript 7.0 (`strict`, `noUncheckedIndexedAccess`)                                                 | ใช้ภาษาเดียวทั้ง server, client และกติกาเกม                                   |
+| ภาษา                           | TypeScript 7.0 (`strict`, `noUncheckedIndexedAccess`)                                                 | แชร์กติกาและชนิดข้อมูลระหว่างเว็บกับ Worker                                      |
+| การคำนวณใน Worker              | Rust ที่คอมไพล์เป็น WebAssembly ตาม [ADR 0034](docs/adr/0034-rust-wasm.md)                                | คำนวณระยะในบ้าน ประมวลผลเฟรมไบนารี และเลือกตาเดินของบอต                      |
 | Monorepo                       | pnpm 10.17 workspaces และ Turborepo 2.11                                                              | server และ client ใช้กติกาเกมและ protocol ชุดเดียวกัน                         |
 | Lint และ format                | Biome 2.6                                                                                             | เครื่องมือเดียวที่เร็ว ครอบคลุม lint, format และกฎด้านการเข้าถึง                    |
 | Runtime                        | Cloudflare Workers (Wrangler 4)                                                                       | ทำงานใกล้ผู้ใช้และมี free tier เพียงพอ                                         |
@@ -310,6 +311,8 @@ apps/
     test/                 Unit tests (happy-dom)
     *-pilot.html          Design pilot pages, served by the dev server only
   worker/                 Cloudflare Worker
+    rust/src/             Rust computations compiled to WebAssembly for the Worker
+    src/wasm.ts           Loads the module and exposes its shared scratch buffer
     src/index.ts          Hono routes and security middleware
     src/auth.ts           Session cookies, invite tokens, HMAC helpers
     src/space-do.ts       House Durable Object
@@ -361,6 +364,8 @@ art.lock                  The tangwong-art commit this commit builds with
 
 - **Node.js 22** ขึ้นไป
 - **pnpm 10** สั่ง `corepack enable` เพื่อใช้เวอร์ชันที่ระบุไว้ใน `package.json` (`packageManager`)
+- **[rustup](https://rustup.rs/)** สำหรับ Worker โดย [ไฟล์กำหนดรุ่น](apps/worker/rust/rust-toolchain.toml) ระบุรุ่น Rust และ target `wasm32-unknown-unknown`
+  คำสั่ง `pnpm dev`, `pnpm start`, `pnpm e2e` และ `pnpm run build:release` สร้าง Wasm ให้อัตโนมัติ
 - **สิทธิ์อ่าน repository ส่วนตัว `biggo-analytics/tangwong-art`** และ credential ของ git ที่ดึง repository นั้นได้
   (เช่น `gh auth login`) เฉพาะสมาชิกในทีมเท่านั้นที่มีสิทธิ์นี้ ผู้ที่ไม่มีสิทธิ์ดูหัวข้อ
   [การ build โดยไม่มีภาพ](#การ-build-โดยไม่มีภาพ)
@@ -437,12 +442,14 @@ pull request จาก fork ไม่ได้รับ secret เช่นก�
 | `pnpm dev`             | รัน Vite dev server และ `wrangler dev` พร้อมกัน (Turborepo)                                                                                      |
 | `pnpm start`           | build web client แล้วให้ Worker ในเครื่องเสิร์ฟที่พอร์ต 8787                                                                                           |
 | `pnpm build`           | build ทุกแพ็กเกจที่มีขั้น build (คือ web client)                                                                                                      |
+| `pnpm run wasm:build`  | คอมไพล์ Rust เป็น Wasm และสร้างไฟล์ประกาศชนิดข้อมูล TypeScript สำหรับ Worker                                                                          |
+| `pnpm run wasm:test`   | ตรวจรูปแบบด้วย rustfmt รันเทสต์ Rust แบบ native และตรวจด้วย Clippy                                                                                 |
 | `pnpm test`            | unit test และ integration test พร้อมวัด coverage ในทุกแพ็กเกจ (แพ็กเกจ web จะ build และรัน PWA test ด้วย)                                            |
 | `pnpm e2e`             | end-to-end test ด้วย Playwright บน Chrome และ WebKit โดยเปิด Worker ของตัวเองที่พอร์ต 8788 หรือตาม `E2E_PORT`                                        |
 | `pnpm typecheck`       | `tsc --noEmit` ในทุกแพ็กเกจ                                                                                                                     |
 | `pnpm lint`            | `biome check .`: lint ตรวจ format และลำดับ import                                                                                              |
 | `pnpm format`          | จัด format ด้วย Biome                                                                                                                           |
-| `pnpm check`           | รัน `lint`, `typecheck`, `test` และ `e2e` ตามลำดับ                                                                                              |
+| `pnpm check`           | รัน `architecture`, `lint`, `typecheck`, `test`, `recovery:drill` และ `e2e` ตามลำดับ                                                            |
 | `pnpm run deploy`      | build web client แล้วสั่ง `wrangler deploy` ด้วยมือ ต้องใช้ `pnpm run deploy` เพราะ `pnpm deploy` เป็นคำสั่งอื่นของ pnpm ตามปกติ CI จะ deploy `main` ให้เอง |
 | `pnpm smoke <url>`     | smoke test แบบอ่านอย่างเดียวกับเว็บที่ deploy แล้ว (`scripts/smoke.mjs`)                                                                              |
 | `pnpm admin <command>` | เครื่องมือผู้ดูแลระบบ: `houses`, `house <id>`, `delete <id> --yes`, `forget <house> <uid> --yes`, `forget-account <uid> --yes`                      |
@@ -491,6 +498,7 @@ binding ใน `wrangler.jsonc` ได้แก่ Durable Objects `SPACE`, `TAB
 ## การทดสอบ
 
 ```bash
+pnpm run wasm:test
 pnpm lint && pnpm typecheck && pnpm test
 pnpm --filter @tangwong/web exec playwright install webkit   # ครั้งแรกครั้งเดียว สำหรับโปรเจกต์ WebKit
 pnpm e2e                                                      # หรือ pnpm e2e --project=chrome
@@ -525,13 +533,13 @@ pnpm e2e                                                      # หรือ pnp
 เว็บของโปรเจกต์ deploy โดยอัตโนมัติ ทุกครั้งที่ merge เข้า `main` ระบบจะรัน CI ครบชุด และเมื่อผ่านจะ deploy ขึ้น production
 แล้วรัน smoke test
 
-| Workflow                                           | เมื่อใด                                                                  | หน้าที่                                                                                                                                                                                                                                                                   |
-| -------------------------------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`apple.yml`](.github/workflows/apple.yml)         | เมื่อโครงการ Apple สคริปต์ตรวจหรือ workflow เปลี่ยนใน PR หรือ main และเมื่อสั่งเอง | ตรวจโครงการ Xcode รันเทส macOS และ build สำหรับ iPhone Simulator                                                                                                                                                                                                         |
-| [`ci.yml`](.github/workflows/ci.yml)               | pull request, merge queue และการ push เข้า `main`                       | `check` (ตรวจรายชื่อภาพที่อนุญาต, ดึงภาพ, lint, type ของ Worker, typecheck, test, งบขนาด bundle) แล้ว `e2e` 8 shard เมื่อเป็น `main` จะรับรองที่มาของ build (attestation) deploy ขึ้น environment `production` โดยใช้ commit เป็น tag ของเวอร์ชัน และรัน `scripts/smoke.mjs` กับ production |
-| [`preview.yml`](.github/workflows/preview.yml)     | pull request จาก branch ใน repository นี้                                | อัปโหลด preview ชื่อ `pr-<n>` ด้วย `wrangler preview` รัน smoke test ใส่ลิงก์ในความเห็นของ PR และลบเมื่อปิด PR แต่ละ preview มี Durable Objects ว่างของตัวเอง                                                                                                                          |
-| [`label.yml`](.github/workflows/label.yml)         | pull request                                                           | ติดป้ายให้ pull request สำหรับ release notes                                                                                                                                                                                                                               |
-| [`scorecard.yml`](.github/workflows/scorecard.yml) | การ push เข้า `main` และทุกสัปดาห์                                         | OpenSSF Scorecard                                                                                                                                                                                                                                                      |
+| Workflow                                           | เมื่อใด                                                                  | หน้าที่                                                                                                                                          |
+| -------------------------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`apple.yml`](.github/workflows/apple.yml)         | เมื่อโครงการ Apple สคริปต์ตรวจหรือ workflow เปลี่ยนใน PR หรือ main และเมื่อสั่งเอง | ตรวจโครงการ Xcode รันเทส macOS และ build สำหรับ iPhone Simulator                                                                                |
+| [`ci.yml`](.github/workflows/ci.yml)               | pull request, merge queue, push เข้า `main` หรือสั่งเอง                    | รัน `check` และ `kernels` พร้อมกัน เมื่อผ่านทั้งสองงานจึงรัน `e2e` 8 shard บน `main` จะรับรองที่มาของ build จากนั้น deploy และรัน smoke test                  |
+| [`preview.yml`](.github/workflows/preview.yml)     | pull request จาก branch ใน repository นี้                                | อัปโหลด preview ชื่อ `pr-<n>` ด้วย `wrangler preview` รัน smoke test ใส่ลิงก์ในความเห็นของ PR และลบเมื่อปิด PR แต่ละ preview มี Durable Objects ว่างของตัวเอง |
+| [`label.yml`](.github/workflows/label.yml)         | pull request                                                           | ติดป้ายให้ pull request สำหรับ release notes                                                                                                      |
+| [`scorecard.yml`](.github/workflows/scorecard.yml) | การ push เข้า `main` และทุกสัปดาห์                                         | OpenSSF Scorecard                                                                                                                             |
 
 การ deploy ฉบับของตนเอง (ต้องมีภาพ ดู [การ build โดยไม่มีภาพ](#การ-build-โดยไม่มีภาพ))
 

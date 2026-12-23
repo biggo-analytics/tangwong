@@ -19,7 +19,8 @@ How the parts connect is described in [`architecture.en.md`](architecture.en.md)
 
 | Layer                           | Technology                                                                                                                                                                                   | Version                                                                    | Why                                                                                                                     |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Language                        | TypeScript (`strict`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`, from `tsconfig.base.json`)                                                                                         | 7.0.2                                                                      | One language for the server, the client and the game rules                                                              |
+| Language                        | TypeScript (`strict`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`, from `tsconfig.base.json`)                                                                                         | 7.0.2                                                                      | The Worker and web client share types, validation and game rules                                                        |
+| Worker computations             | Rust → WebAssembly (`wasm32-unknown-unknown`)                                                                                                                                                | [Pinned toolchain](../../apps/worker/rust/rust-toolchain.toml)             | House proximity, binary frames and bot decisions                                                                        |
 | Monorepo                        | pnpm workspaces + Turborepo                                                                                                                                                                  | pnpm 10.17.1 (`packageManager`) · turbo 2.11.14                            | The server and the client share the game rules and the protocol                                                         |
 | Lint and format                 | Biome                                                                                                                                                                                        | 2.6.10                                                                     | One tool for lint and format; uses the recommended rule set and forbids `any`                                           |
 | Runtime                         | Cloudflare Workers (`compatibility_date` 2026-08-01, flag `nodejs_compat`)                                                                                                                   | —                                                                          | Runs at the edge close to users in Thailand, with a free tier                                                           |
@@ -46,6 +47,9 @@ How the parts connect is described in [`architecture.en.md`](architecture.en.md)
 | Supply chain                    | Dependabot, dependency-review, OpenSSF Scorecard, build provenance attestation                                                                                                               | —                                                                          | Checks new dependencies and proves where the deployed web app came from                                                 |
 | Observability                   | Workers Logs (`observability.enabled`), JSON logs, uploaded source maps, `version_metadata`                                                                                                  | —                                                                          | Errors show in the dashboard, and `/api/health` reports which version is answering                                      |
 
+The Worker calls Rust functions synchronously through Wasm. TypeScript handles permissions, WebSockets and
+Durable Object storage. See [ADR 0034](../adr/0034-rust-wasm.md) and the [testing guide](../testing.en.md).
+
 `pnpm-workspace.yaml` forces `ws` 8.23.0 or later (an override) because miniflare pins an older version with a known vulnerability. Only development tools use `ws`; the deployed Worker does not.
 
 ## Code layout
@@ -60,6 +64,8 @@ apps/web               web client: Vite + Preact (see apps/web/README.md)
   test/                unit tests (Vitest)
   e2e/                 Playwright
 apps/worker            Cloudflare Worker (see apps/worker/README.md)
+  rust/src/            Rust functions compiled to Wasm
+  src/wasm.ts          module loading and scratch memory
   src/index.ts         Hono routes, security middleware, operator tools
   src/auth.ts          session cookie, invite links, HMAC
   src/oauth.ts         sign-in with six providers (OIDC or OAuth 2.0)
@@ -90,5 +96,5 @@ These numbers can change. The files named below are the source of truth.
 - **Web app size**. The [PWA tests](../../apps/web/scripts/pwa.test.mjs) enforce gzip limits on JS and CSS. The first page fits in 180 KiB and all player chunks together in 550 KiB. Additional limits are 48 KiB for the team workspace and 32 KiB for the operator monitor. Neither is precached. The base team workspace also counts toward the player budget. Only the four management chunks loaded on demand have an additional allowance of 18 KiB combined.
 - **Minimum coverage**: set in each package's `vitest.config.ts` (`apps/web/vite.config.ts` for the web client).
   - Game packages, `packages/games`, `packages/meeting` and `packages/protocol`: lines 90, functions 90, statements 90, branches 85.
-  - `apps/worker`: lines 95, functions 95, statements 90, branches 83.
+  - `apps/worker`: lines 96, functions 95, statements 92, branches 85.
   - `apps/web`: lines 23, statements 24, branches 16, functions 18 (the screens and the canvas engine are tested by e2e instead).

@@ -19,7 +19,8 @@ runtime dependency (แพ็กเกจที่ส่งไปทำงาน
 
 | ชั้น                          | เทคโนโลยี                                                                                                                                                                          | เวอร์ชัน                                                                     | เหตุผล                                                                                              |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| ภาษา                        | TypeScript (`strict`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax` ตาม `tsconfig.base.json`)                                                                                | 7.0.2                                                                      | ใช้ภาษาเดียวทั้ง server, client และกติกาเกม                                                             |
+| ภาษา                        | TypeScript (`strict`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax` ตาม `tsconfig.base.json`)                                                                                | 7.0.2                                                                      | Worker กับเว็บใช้ชนิดข้อมูล การตรวจสอบ และกติกาเกมร่วมกัน                                                   |
+| การคำนวณใน Worker           | Rust → WebAssembly (`wasm32-unknown-unknown`)                                                                                                                                     | [รุ่นที่กำหนด](../../apps/worker/rust/rust-toolchain.toml)                     | คำนวณระยะในบ้าน ประมวลผลเฟรมไบนารี และเลือกตาเดินของบอต                                                |
 | Monorepo                    | pnpm workspaces + Turborepo                                                                                                                                                       | pnpm 10.17.1 (`packageManager`) · turbo 2.11.14                            | แชร์กติกาเกมและ protocol ระหว่าง server กับ client                                                     |
 | Lint และ format             | Biome                                                                                                                                                                             | 2.6.10                                                                     | เครื่องมือเดียวทำทั้ง lint และ format ใช้กฎชุด recommended และห้ามใช้ `any`                                  |
 | Runtime                     | Cloudflare Workers (`compatibility_date` 2026-08-01, flag `nodejs_compat`)                                                                                                        | —                                                                          | ทำงานที่ edge ใกล้ผู้ใช้ในไทย และมี free tier                                                             |
@@ -46,6 +47,8 @@ runtime dependency (แพ็กเกจที่ส่งไปทำงาน
 | Supply chain                | Dependabot, dependency-review, OpenSSF Scorecard, build provenance attestation                                                                                                    | —                                                                          | ตรวจ dependency ใหม่ และพิสูจน์ที่มาของ web app ที่ deploy                                                 |
 | Observability               | Workers Logs (`observability.enabled`), log เป็น JSON, upload source map, `version_metadata`                                                                                       | —                                                                          | ดู error ได้ใน dashboard และรู้ว่าเวอร์ชันใดกำลังตอบ (`/api/health`)                                       |
 
+Worker เรียกฟังก์ชัน Rust ที่คอมไพล์เป็น Wasm แบบ synchronous โดย TypeScript ยังคงตรวจสิทธิ์ จัดการ WebSocket และบันทึกข้อมูลใน Durable Objects ดู [ADR 0034](../adr/0034-rust-wasm.md) และ [วิธีทดสอบ](../testing.md)
+
 `pnpm-workspace.yaml` บังคับใช้ `ws` เวอร์ชัน 8.23.0 ขึ้นไป (override) เพราะ miniflare ล็อกเวอร์ชันเก่าที่มีช่องโหว่ `ws` ใช้เฉพาะในเครื่องมือพัฒนา ไม่อยู่ใน Worker ที่ deploy
 
 ## โครงสร้างโค้ด
@@ -60,6 +63,8 @@ apps/web               web client: Vite + Preact (ดู apps/web/README.md)
   test/                unit test (Vitest)
   e2e/                 Playwright
 apps/worker            Cloudflare Worker (ดู apps/worker/README.md)
+  rust/src/            ฟังก์ชัน Rust ที่คอมไพล์เป็น Wasm
+  src/wasm.ts          โหลดโมดูลและจัดการหน่วยความจำชั่วคราว
   src/index.ts         Hono routes, middleware ความปลอดภัย, เครื่องมือผู้ดูแลระบบ
   src/auth.ts          คุกกี้ session, ลิงก์ชวน, HMAC
   src/oauth.ts         เข้าสู่ระบบด้วยผู้ให้บริการหกราย (OIDC หรือ OAuth 2.0)
@@ -90,5 +95,5 @@ scripts/               art.mjs, smoke.mjs, vapid.mjs, strip-traces.mjs, github-s
 - **ขนาดเว็บ** [เทสต์ PWA](../../apps/web/scripts/pwa.test.mjs) ตรวจ JS และ CSS หลัง gzip หน้าแรกไม่เกิน 180 KiB และส่วนผู้เล่นทั้งหมดรวมกันไม่เกิน 550 KiB แยกงบพื้นที่ทีม 48 KiB และหน้าผู้ดูแลระบบ 32 KiB โหลดเมื่อเปิดเท่านั้น ไม่เก็บสองส่วนนี้ล่วงหน้า โดยนับพื้นที่ทีมส่วนหลักรวมในงบผู้เล่นด้วย เฉพาะส่วนจัดการ 4 ชุดที่โหลดเมื่อเปิดเมนูมีงบเพิ่มรวมไม่เกิน 18 KiB
 - **Coverage ขั้นต่ำ**: กำหนดใน `vitest.config.ts` ของแต่ละแพ็กเกจ (`apps/web/vite.config.ts` สำหรับ web client)
   - แพ็กเกจเกม, `packages/games`, `packages/meeting` และ `packages/protocol`: lines 90, functions 90, statements 90, branches 85
-  - `apps/worker`: lines 95, functions 95, statements 90, branches 83
+  - `apps/worker`: lines 96, functions 95, statements 92, branches 85
   - `apps/web`: lines 23, statements 24, branches 16, functions 18 (หน้าจอและ canvas engine ทดสอบด้วย e2e แทน)

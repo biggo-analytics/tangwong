@@ -16,11 +16,28 @@
 | Unit และ integration test | `pnpm test`        | สคริปต์ `test` ของทุกแพ็กเกจผ่าน turbo รวม coverage และ PWA test | ใช่ (เฉพาะ `apps/web`)¹ |
 | End-to-end                | `pnpm e2e`         | Playwright บน Chrome และ WebKit กับ Worker จริง               | ใช่¹                    |
 | Smoke test                | `pnpm smoke <url>` | ตรวจเว็บที่ deploy แล้วแบบอ่านอย่างเดียว                           | ไม่                     |
+| ตรวจทั้งระบบ                | `pnpm check`       | ตรวจสถาปัตยกรรม โค้ด ชนิดข้อมูล เทสต์ การกู้คืน และ e2e              | ใช่¹                    |
 
 ¹ ใช้ภาพตัวแทนได้: `pnpm art --placeholders` ([การทดสอบที่ต้องใช้ภาพ](#การทดสอบที่ต้องใช้ภาพ))
-| ทั้งหมดก่อน push | `pnpm check` | `pnpm lint && pnpm typecheck && pnpm test && pnpm e2e` | ใช่ |
 
 turbo อาจใช้ผลจาก cache เมื่อไม่มีไฟล์เปลี่ยน ถ้าต้องการรันใหม่ทั้งหมด ให้เติม `--force` เช่น `pnpm test --force`
+
+## การทดสอบ Rust และ WebAssembly
+
+ติดตั้ง [rustup](https://rustup.rs/) โดยใช้ [ไฟล์กำหนดรุ่นของ Worker](../apps/worker/rust/rust-toolchain.toml) เพื่อเลือก Rust, `rustfmt`, Clippy และ target `wasm32-unknown-unknown` การรันครั้งแรกอาจต้องดาวน์โหลดเครื่องมือ
+
+- `pnpm run wasm:test` ตรวจรูปแบบโค้ด รันเทสต์ Rust แบบ native แล้วตรวจด้วย Clippy แยกจาก `pnpm test`
+- หลังสร้าง Wasm ใช้ `pnpm --filter @tangwong/worker exec vitest run --config scripts/benchmark.config.ts` เพื่อเทียบค่ามัธยฐานเวลาเดินหมากฮอสและแปลงตำแหน่งใน Node รวมค่าแปลงข้อมูล CI ตรวจผลลัพธ์ให้ตรงกันและรายงานเวลาโดยไม่กำหนดเกณฑ์ความเร็วข้ามเครื่อง
+- `pnpm run wasm:build` สร้างโมดูล Wasm และไฟล์ประกาศชนิดข้อมูล TypeScript ใน `apps/worker/src/generated/` สำหรับเทสต์ใน `workerd`
+- สคริปต์ `dev`, `test` และ `typecheck` ของ Worker สร้าง Wasm ให้อัตโนมัติ เช่นเดียวกับ `pnpm e2e`, `pnpm load`, `pnpm run recovery:drill` และ `pnpm run build:release` ที่รากโครงการ
+
+หากเรียก Vitest โดยตรง ให้สร้าง Wasm ก่อนเพื่อให้ใช้โค้ดที่แก้ล่าสุด ตัวอย่างนี้เปรียบเทียบผลกับ TypeScript โดยไม่ต้องมีภาพ ดูขอบเขตงานใน [ADR 0034](adr/0034-rust-wasm.md)
+
+```bash
+pnpm run wasm:build
+mkdir -p apps/web/dist
+pnpm --filter @tangwong/worker exec vitest run test/hos.test.ts test/wire-rust.test.ts
+```
 
 ## Lint และการตรวจ type
 
@@ -210,13 +227,14 @@ exit code 0 หมายถึงผ่านทุกข้อ exit code 1 ห�
 
 workflow หลักคือ [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) ทำงานเมื่อมี pull request, เมื่อ pull request เข้า merge queue, เมื่อ push เข้า `main` และเมื่อสั่งด้วยมือ (Run workflow) check ที่ต้องผ่านก่อน merge คือ `check`, `e2e` และ `dependency-review`
 
-| Job                      | ทำงานเมื่อ                                       | ขั้นตอน                                                                                                                                                                                         |
-| ------------------------ | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `check`                  | ทุกครั้ง                                          | ตรวจว่าไม่มีไฟล์ภาพใน commit → ดึงภาพ → `pnpm install --frozen-lockfile` → `pnpm lint` → `wrangler types --check` (ใช้ชื่อคีย์จาก `.dev.vars.example`) → `pnpm typecheck` → `pnpm test` → งบขนาด bundle |
-| `dependency-review`      | pull request เท่านั้น (ขณะ repository เป็นสาธารณะ) | ปฏิเสธ dependency ใหม่ที่มีช่องโหว่ระดับ moderate ขึ้นไป หรือมีสัญญาอนุญาต GPL หรือ AGPL                                                                                                                     |
-| `e2e shard 1/8` ถึง `8/8` | หลัง `check` ผ่าน                                | ดึงภาพ → ติดตั้ง WebKit → `pnpm e2e --shard=<n>/8` → เมื่อล้ม: ลบภาพออกจาก trace แล้วอัปโหลด                                                                                                           |
-| `e2e`                    | หลังทุก shard จบ                                 | ผ่านเมื่อทุก shard ผ่าน (ชื่อนี้คือ required check)                                                                                                                                                     |
-| `deploy`                 | push เข้า `main` เท่านั้น                          | build → ลงลายเซ็น provenance → `wrangler deploy` → smoke test กับ production ([`DEPLOY.md`](DEPLOY.md))                                                                                         |
+| Job                      | ทำงานเมื่อ                                                 | ขั้นตอน                                                                                                                                     |
+| ------------------------ | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `kernels`                | ทุกครั้ง                                                    | สร้าง Wasm รัน `pnpm run wasm:test` เทียบผลใน `workerd` และทดสอบโหลด 20 คน ทั้งแบบกระจายเวลาส่งและแบบไคลเอนต์เก่า                                 |
+| `check`                  | ทุกครั้ง                                                    | ตรวจไฟล์และโค้ด → `pnpm run wasm:build` → ทดสอบระบบถอดเสียง → ตรวจ type ของ Worker และทุกแพ็กเกจ → `pnpm test` → ตรวจขนาดและการรวมไฟล์ → ซ้อมกู้คืน |
+| `dependency-review`      | pull request เท่านั้น (ขณะ repository เป็นสาธารณะ)           | ปฏิเสธ dependency ใหม่ที่มีช่องโหว่ระดับ moderate ขึ้นไป หรือมีสัญญาอนุญาต GPL หรือ AGPL                                                                 |
+| `e2e shard 1/8` ถึง `8/8` | หลัง `check` และ `kernels` ผ่าน                            | ติดตั้ง WebKit แล้วรัน `pnpm e2e --shard=<n>/8` โดย shard แรกรัน `pnpm e2e:sfu` เพื่อทดสอบเสียง 9 คนและการสลับจาก SFU ไป mesh ด้วย                   |
+| `e2e`                    | หลังทุก shard จบ                                           | ผ่านเมื่อทุก shard ผ่าน (ชื่อนี้คือ required check)                                                                                                 |
+| `deploy`                 | push หรือสั่งเองบน `main` หลังผ่านการตรวจและ staging หากเปิดใช้ | build → รับรองที่มา → `wrangler deploy` → smoke test บน production ([`DEPLOY.md`](DEPLOY.md))                                                |
 
 เทสต์เว็บ build PWA หนึ่งครั้งและตรวจขนาด JS กับ CSS หลัง gzip โดยจำกัดหน้าแรกที่ 180 KiB ไฟล์ของผู้เล่นทั้งหมดรวมกันที่ 550 KiB พื้นที่ทีมที่โหลดเมื่อเปิดที่ 48 KiB และหน้า `/admin` (ไฟล์ `Monitor-*` ที่ผู้เล่นไม่ได้โหลด) ที่ 32 KiB ขั้น `check` ใช้ผล build เดิมกับ `wrangler deploy --dry-run --outdir dist` เทสต์ประตูข้างและการย้ายเฟอร์นิเจอร์สร้างบ้าน v2 โดยตรง จึงรันได้ในชุดทดสอบปกติ โดยนับพื้นที่ทีมส่วนหลักรวมในงบผู้เล่นด้วย เฉพาะส่วนจัดการ 4 ชุดที่โหลดเมื่อเปิดเมนูมีงบเพิ่มรวมไม่เกิน 18 KiB ส่วนหน้าราคา การจัดการแพ็กเกจ และข้อมูลราคาที่ใช้ร่วมกันจำกัดรวม 16 KiB เมื่อเปิดเท่านั้น ห้ามรวมใน HTML เริ่มต้นและรายการที่ Service Worker โหลดไว้ล่วงหน้า
 

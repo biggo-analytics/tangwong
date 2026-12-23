@@ -60,6 +60,7 @@
 | ------------------------------------------------ | -------------------------------------- | --------------------------------------------- |
 | Node.js                                          | 22 ขึ้นไป (`engines` ใน `package.json`)  |                                               |
 | pnpm                                             | ตาม `packageManager` ใน `package.json` | เปิดใช้ด้วย `corepack enable`                    |
+| [rustup](https://rustup.rs/)                     | ตาม `rust-toolchain.toml` ของ Worker   | เลือกชุดเครื่องมือ Rust สำหรับ Worker               |
 | Google Chrome                                    | รุ่นปัจจุบัน                                | ใช้เฉพาะ e2e โปรเจกต์ `chrome`                  |
 | สิทธิ์อ่าน repository `biggo-analytics/tangwong-art` | —                                      | จำเป็นสำหรับการรันหน้าเว็บ (ดูหัวข้อ "ภาพ pixel art") |
 
@@ -79,6 +80,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 pnpm dev                                                     # http://localhost:5173 (hot reload)
 ```
 
+- `pnpm dev` สร้าง Wasm ตอนเริ่มทำงานโดยใช้ [รุ่น Rust และ target ที่กำหนดไว้](apps/worker/rust/rust-toolchain.toml) หากแก้ไฟล์ Rust ระหว่างรัน ให้สั่ง `pnpm run wasm:build` อีกครั้ง ดู [ADR 0034](docs/adr/0034-rust-wasm.md)
 - `pnpm dev` เปิด Vite ที่พอร์ต 5173 และ Worker ที่พอร์ต 8787 โดย Vite ส่งต่อคำขอ `/api` ไปยัง Worker
 - `apps/worker/.dev.vars` เก็บ secret สำหรับเครื่องของคุณเท่านั้น ห้าม commit (`.gitignore` กันไว้แล้ว) ค่าที่ไม่บังคับ เช่น TURN, การเข้าสู่ระบบด้วยบัญชีของผู้ให้บริการ (LINE, Google, Facebook, Discord, Microsoft, GitHub) และ Web Push อธิบายไว้ใน `.dev.vars.example` และ [`docs/configuration.md`](docs/configuration.md)
 - หากต้องการทดลองเป็นผู้ใช้สองคนในเครื่องเดียว ให้รัน `pnpm start` แล้วเปิด `http://127.0.0.1:8787` และ `http://localhost:8787` คู่กัน เบราว์เซอร์เก็บคุกกี้ของสองที่อยู่นี้แยกกัน
@@ -122,7 +124,7 @@ CI ของ PR ที่มาจาก fork ทำแบบเดียวก�
 
 1. ที่หน้า repository (หรือ fork ของคุณ) เลือก Code → Codespaces → Create codespace
 2. [`.devcontainer`](.devcontainer/devcontainer.json) ติดตั้ง Node 22 และ pnpm รัน `pnpm install` และพยายามรัน `pnpm art` (หากไม่มีสิทธิ์อ่าน tangwong-art จะวาดภาพตัวแทนแทน) จากนั้นสร้าง `apps/worker/.dev.vars` พร้อม `SESSION_SECRET` ใหม่ และเพิ่มที่อยู่ของ Codespace ใน `ALLOWED_ORIGINS`
-3. รัน `pnpm dev` แล้วเปิดพอร์ต 5173 จากแท็บ Ports
+3. ตรวจว่ามี `rustup` ใน Codespace แล้วรัน `pnpm dev` และเปิดพอร์ต 5173 จากแท็บ Ports
 
 - หากต้องการให้ผู้อื่นทดลองด้วย ให้คลิกขวาที่พอร์ต → Port Visibility → Public และเปลี่ยนกลับเมื่อเลิกใช้
 - e2e ต้องติดตั้งเบราว์เซอร์ก่อน: `pnpm --filter @tangwong/web exec playwright install --with-deps chrome webkit`
@@ -155,6 +157,7 @@ CI ของ PR ที่มาจาก fork ทำแบบเดียวก�
 
 ```bash
 pnpm format                                   # จัดรูปแบบโค้ดด้วย Biome
+pnpm run wasm:test                            # เมื่อแก้ Rust ตรวจรูปแบบ รันเทสต์ native และตรวจด้วย Clippy
 pnpm lint && pnpm typecheck && pnpm test      # รันทุกครั้ง
 pnpm e2e --project=chrome                     # เมื่อแก้ UI, WebRTC หรือ message ระหว่าง client กับ server
 ```
@@ -164,7 +167,7 @@ pnpm e2e --project=chrome                     # เมื่อแก้ UI, Web
 - `pnpm e2e` build หน้าเว็บ แล้วเปิด Worker ด้วย `wrangler dev` ที่พอร์ต 8788 (เปลี่ยนได้ด้วยตัวแปร `E2E_PORT`) จากนั้นทดสอบด้วยเบราว์เซอร์สองชุดแทนผู้ใช้สองคน
 - ให้รัน e2e แยกจาก unit test เพราะหากรันพร้อมกัน WebKit จะช้าจนหมดเวลา
 - ก่อนรันโปรเจกต์ WebKit ครั้งแรก ให้ติดตั้งด้วย `pnpm --filter @tangwong/web exec playwright install webkit`
-- `pnpm check` รัน lint, typecheck, test และ e2e ตามลำดับในคำสั่งเดียว
+- `pnpm check` รัน `architecture`, `lint`, `typecheck`, `test`, `recovery:drill` และ `e2e` ส่วน `wasm:test` รันแยก
 
 ## 5. เปิด pull request
 

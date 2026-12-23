@@ -237,7 +237,8 @@ Versions are the ones pinned in the `package.json` files on 2026-12-10.
 
 | Layer                      | Technology                                                                                                | Why                                                                             |
 | -------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Language                   | TypeScript 7.0 (`strict`, `noUncheckedIndexedAccess`)                                                     | One language for server, client and game rules                                  |
+| Language                   | TypeScript 7.0 (`strict`, `noUncheckedIndexedAccess`)                                                     | Shared types and rules for the web client and Worker                            |
+| Worker computations        | Rust compiled to WebAssembly ([ADR 0034](docs/adr/0034-rust-wasm.md))                                     | House proximity, binary frames and bot decisions                                |
 | Monorepo                   | pnpm 10.17 workspaces and Turborepo 2.11                                                                  | Game rules and protocol are shared by server and client                         |
 | Lint and format            | Biome 2.6                                                                                                 | One fast tool for lint, format and accessibility rules                          |
 | Runtime                    | Cloudflare Workers (Wrangler 4)                                                                           | Runs close to users, with a generous free tier                                  |
@@ -326,6 +327,8 @@ apps/
     test/                 Unit tests (happy-dom)
     *-pilot.html          Design pilot pages, served by the dev server only
   worker/                 Cloudflare Worker
+    rust/src/             Rust computations compiled to WebAssembly for the Worker
+    src/wasm.ts           Loads the module and exposes its shared scratch buffer
     src/index.ts          Hono routes and security middleware
     src/auth.ts           Session cookies, invite tokens, HMAC helpers
     src/space-do.ts       House Durable Object
@@ -375,6 +378,8 @@ art.lock                  The tangwong-art commit this commit builds with
 
 - **Node.js 22** or newer.
 - **pnpm 10.** Run `corepack enable` to use the version pinned in `package.json` (`packageManager`).
+- **[rustup](https://rustup.rs/)** for the Worker. The [toolchain file](apps/worker/rust/rust-toolchain.toml) pins Rust
+  and selects `wasm32-unknown-unknown`. `pnpm dev`, `pnpm start`, `pnpm e2e` and `pnpm run build:release` build Wasm automatically.
 - **Read access to the private repository `biggo-analytics/tangwong-art`**, with git credentials that can fetch it
   (for example `gh auth login`). Only team members have this. Without it, see
   [Building without the art](#building-without-the-art).
@@ -454,12 +459,14 @@ Run these from the repository root. They match `package.json`.
 | `pnpm dev`             | Vite dev server and `wrangler dev` together (Turborepo)                                                                                                        |
 | `pnpm start`           | Build the web client and serve it from the local Worker on port 8787                                                                                           |
 | `pnpm build`           | Build every package that has a build step (the web client)                                                                                                     |
+| `pnpm run wasm:build`  | Compile the Worker’s Rust code to Wasm and generate its TypeScript declarations                                                                                |
+| `pnpm run wasm:test`   | Check formatting with rustfmt, run native Rust tests and run Clippy                                                                                            |
 | `pnpm test`            | Unit and integration tests with coverage in every package (the web package also builds and runs the PWA test)                                                  |
 | `pnpm e2e`             | Playwright end-to-end tests in Chrome and WebKit. Starts its own Worker on port 8788, or `E2E_PORT`                                                            |
 | `pnpm typecheck`       | `tsc --noEmit` in every package                                                                                                                                |
 | `pnpm lint`            | `biome check .`: lint, format check and import order                                                                                                           |
 | `pnpm format`          | Apply Biome formatting                                                                                                                                         |
-| `pnpm check`           | `lint`, `typecheck`, `test` and `e2e` in order                                                                                                                 |
+| `pnpm check`           | Run `architecture`, `lint`, `typecheck`, `test`, `recovery:drill` and `e2e` in order                                                                           |
 | `pnpm run deploy`      | Build the web client and run `wrangler deploy` by hand. Use `pnpm run deploy`, because `pnpm deploy` is a different pnpm command. CI deploys `main` on its own |
 | `pnpm smoke <url>`     | Read-only smoke test of a deployed copy (`scripts/smoke.mjs`)                                                                                                  |
 | `pnpm admin <command>` | Operator tool for a deployment: `houses`, `house <id>`, `delete <id> --yes`, `forget <house> <uid> --yes`, `forget-account <uid> --yes`                        |
@@ -510,6 +517,7 @@ environment variables of the scripts, is in [`docs/configuration.en.md`](docs/co
 ## Testing
 
 ```bash
+pnpm run wasm:test
 pnpm lint && pnpm typecheck && pnpm test
 pnpm --filter @tangwong/web exec playwright install webkit   # once, for the WebKit project
 pnpm e2e                                                      # or: pnpm e2e --project=chrome
@@ -544,13 +552,13 @@ The full testing guide is in [`docs/testing.en.md`](docs/testing.en.md). Writing
 The project's instance deploys automatically: every merge to `main` runs the full CI and, when it passes, deploys to
 production and runs the smoke test.
 
-| Workflow                                           | When                                                                                 | What it does                                                                                                                                                                                                                                                                                          |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`apple.yml`](.github/workflows/apple.yml)         | Changes to the Apple project, its check or workflow on PRs and main, or a manual run | Check the shared Xcode scheme, run macOS tests and build for iPhone Simulator                                                                                                                                                                                                                         |
-| [`ci.yml`](.github/workflows/ci.yml)               | Pull requests, the merge queue, pushes to `main`                                     | `check` (image allowlist, fetch the art, lint, Worker types, typecheck, tests, bundle budget), then `e2e` using 8 shards. On `main` it then attests the build provenance, deploys to the `production` environment with the commit as the version tag, and runs `scripts/smoke.mjs` against production |
-| [`preview.yml`](.github/workflows/preview.yml)     | Pull requests from branches of this repository                                       | Uploads a preview named `pr-<n>` with `wrangler preview`, runs the smoke test, links it in a PR comment, and deletes it when the PR closes. Each preview has its own empty Durable Objects                                                                                                            |
-| [`label.yml`](.github/workflows/label.yml)         | Pull requests                                                                        | Labels pull requests for the release notes                                                                                                                                                                                                                                                            |
-| [`scorecard.yml`](.github/workflows/scorecard.yml) | Pushes to `main` and weekly                                                          | OpenSSF Scorecard                                                                                                                                                                                                                                                                                     |
+| Workflow                                           | When                                                                                 | What it does                                                                                                                                                                               |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [`apple.yml`](.github/workflows/apple.yml)         | Changes to the Apple project, its check or workflow on PRs and main, or a manual run | Check the shared Xcode scheme, run macOS tests and build for iPhone Simulator                                                                                                              |
+| [`ci.yml`](.github/workflows/ci.yml)               | Pull requests, merge queue, pushes to `main` or manual runs                          | `check` and `kernels` run in parallel. Both must pass before the eight `e2e` shards start. On `main`, CI attests build provenance, deploys and runs the smoke test.                        |
+| [`preview.yml`](.github/workflows/preview.yml)     | Pull requests from branches of this repository                                       | Uploads a preview named `pr-<n>` with `wrangler preview`, runs the smoke test, links it in a PR comment, and deletes it when the PR closes. Each preview has its own empty Durable Objects |
+| [`label.yml`](.github/workflows/label.yml)         | Pull requests                                                                        | Labels pull requests for the release notes                                                                                                                                                 |
+| [`scorecard.yml`](.github/workflows/scorecard.yml) | Pushes to `main` and weekly                                                          | OpenSSF Scorecard                                                                                                                                                                          |
 
 To deploy your own copy (you need the art, see [Building without the art](#building-without-the-art)):
 
