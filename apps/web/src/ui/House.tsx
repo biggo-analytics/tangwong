@@ -22,6 +22,7 @@ import { ApiError, api, errorText } from '../lib/api';
 import { armAudioUnlock } from '../lib/audio-unlock';
 import { parseMsgParam } from '../lib/chat-links';
 import { type ChatSoundKind, chatSound } from '../lib/chat-sound';
+import { covered } from '../lib/covered';
 import { freshMembers } from '../lib/fresh-members';
 import { HouseSession, takeOverNext } from '../lib/house';
 import { lazyOf } from '../lib/lazy';
@@ -1620,10 +1621,17 @@ function HouseShell({ view }: { view: HouseView }) {
   const callBig = callOpen.value;
   const quiet = inMeeting || focus.value || callBig || inCall.value || status.value === 'meeting';
   useEffect(() => {
-    world?.setCovered(
-      (tableOpen || callBig || meetingOpen) && !!document.querySelector('.tview, .screen-loading, .world > .call'),
-    );
+    const over =
+      (tableOpen || callBig || meetingOpen) && !!document.querySelector('.tview, .screen-loading, .world > .call');
+    world?.setCovered(over);
+    covered.value = over;
   }, [world, tableOpen, callBig, meetingOpen]);
+  useEffect(
+    () => () => {
+      covered.value = false;
+    },
+    [],
+  );
   /** What the pop-out mini window shows: my mic, who is here, the house name. */
   const pipProps = () => ({
     privacy,
