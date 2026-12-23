@@ -16,6 +16,7 @@ import {
   ROLE_ID,
   RoleIdSchema,
   RoleInputSchema,
+  StandupReviewSchema,
   TAB_ID_RE,
   TableNameSchema,
   VIDEO_ID,
@@ -578,6 +579,15 @@ async function socketMember(c: Context<App>, bucket: 'house-ws' | 'table-ws') {
 }
 
 app.post('/api/houses/:id/meeting-speech', meetingSpeech);
+
+app.post('/api/houses/:id/standup-review', async (c) => {
+  const { s, id } = await member(c);
+  const request = await body(c, StandupReviewSchema);
+  const result = await space(c, id).reviewStandup(s.uid, request);
+  if (result === 'not_allowed') throw fail(403, result);
+  if (result === 'standup_changed') throw fail(409, result);
+  return c.json(result);
+});
 
 app.get('/api/houses/:id/ws', async (c) => {
   const { s, id } = await socketMember(c, 'house-ws');

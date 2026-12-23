@@ -65,13 +65,22 @@ The [separate interactive pilot](../../apps/web/office-brief-pilot.html) uses fi
 
 After a Daily ends, return to the same room, open **สแตนด์อัป** and scroll to the latest card. Use **ดูย้อนหลัง** for earlier rounds. The card shows Bangkok time and the number of timed turns. Skipping every turn gives a count of zero even when people spoke.
 
-Open **บทถอดเสียงรอบนี้** to read clips that started during that round. Use **ดูคำพูดก่อนหน้า** to load earlier entries and **คัดลอกส่วนที่โหลดแล้ว** to copy the loaded lines for that round. The separate **คัดลอกสรุป** button copies times, turns and recorded blockers. To include spoken content in the Slack report, review and save it as a written update or tracked work item before ending the round.
+Open **บทถอดเสียงรอบนี้** to read clips that started during that round. Use **ดูคำพูดก่อนหน้า** to load earlier entries and **คัดลอกส่วนที่โหลดแล้ว** to copy the loaded lines for that round. The separate **คัดลอกสรุป** button copies times, turns and recorded blockers.
 
 After setting a due date, optionally set **เวลาส่ง (ไทย)**, for example 16:30. Actual closure uses the time the server accepted the completed result. **รอผลรอบเย็น** filters open work without a progress report since noon today. Help acceptance and carry-over do not count as progress reports.
 
-Start **เริ่ม Daily standup** and wait for everyone to save their updates. Ending the round explicitly or advancing past the final speaker triggers one report. The start time in Bangkok determines the label, morning before noon and evening from noon. Reminders, edits outside a round and replacing an abandoned round do not trigger a post.
+### Review the room summary before sending
 
-The report groups participants, saved updates from that day (including absent authors), all outstanding work and work closed that day in the configured room by owner. It includes plans, deadlines, results, actual closure times, blockers, next steps, helpers and handover notes. The Slack audience may extend beyond house members. Review before saving. The report excludes audio, raw transcripts, unsaved drafts, chat, desk messages, meeting agenda and action lists. An excerpt saved in a standup update or tracked daily work item can appear in the report.
+In a Slack-linked room, only the person who selected **เริ่ม Daily standup** can review and send that round’s summary. When anyone ends the round or skips the final turn, the summary waits for review. Nothing goes to Slack yet. Rounds starting before noon in Bangkok are labeled morning, and those starting at noon or later are labeled evening.
+
+1. In the same room, open a round awaiting review and select **ตรวจสรุปก่อนส่ง Slack**. Only you can see this draft.
+2. Check names and wording against **บทถอดเสียงรอบนี้**. The draft uses keywords to select up to three transcript excerpts per speaker from that round. Context may be missing and a microphone may pick up another speaker. If a transcript arrives late or the source changes, choose **โหลดร่างใหม่** and review again.
+3. Correct the text, remove private details or write a summary if the draft is empty. People outside the house may see the Slack channel. You can close without sending. Edits are not saved for later.
+4. Choose **ส่งไป Slack → ยืนยันส่งไป Slack**. The configured channel receives the round header with its date and times and the text you confirmed. Check delivery on the round card.
+
+The draft groups available information by person. It includes saved updates for the day the round began, even from absent authors, and this room’s outstanding work and work closed that day. Items edited after the round ended may be missing from the draft. Check deadlines, results, closure times, blockers, next steps, helpers and handover notes before confirming.
+
+The app does not attach audio, the full transcript, chat, desk messages, private drafts, meeting agenda or action lists. Previously sent messages stay unchanged.
 
 ### Operator setup
 

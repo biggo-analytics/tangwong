@@ -1,3 +1,4 @@
+import { safeParse } from 'valibot';
 import { describe, expect, it } from 'vitest';
 import {
   isMeetRoomZone,
@@ -8,7 +9,34 @@ import {
   prefabById,
   roomZone,
   SpaceClientSchema,
+  STANDUP_REVIEW_MAX,
+  StandupReviewSchema,
 } from '../src';
+
+it('accepts only a scoped preview or a non-empty edited Slack review with its revision', () => {
+  const request = { sid: 12, room: 'rm9', id: 2, startedAt: 123456 };
+  const preview = { ...request, action: 'preview' };
+  const send = { ...request, action: 'send', revision: 'a'.repeat(43), text: '  แก้ไข\nแล้ว  ' };
+  const check = (v: object) => safeParse(StandupReviewSchema, v);
+  expect(check(preview).success).toBe(true);
+  expect(check({ ...preview, room: 'meet' }).success).toBe(true);
+  expect(check(send).output).toMatchObject({ text: 'แก้ไข\nแล้ว' });
+  for (const extra of [
+    { uid: 'other' },
+    { channel: 'other' },
+    { room: 'rm0' },
+    { room: 'yard' },
+    { id: -1 },
+    { sid: 0 },
+    { startedAt: 0 },
+    { text: ' ' },
+    { text: 'a\0b' },
+    { revision: '' },
+    { text: 'ก'.repeat(STANDUP_REVIEW_MAX + 1) },
+  ])
+    expect(check({ ...send, ...extra }).success).toBe(false);
+  expect(check({ ...preview, text: 'ส่ง' }).success).toBe(false);
+});
 
 const parse = (o: object) => parseMessage(SpaceClientSchema, JSON.stringify({ v: 1, ...o }), 4000);
 const room = (id: number, meet?: boolean) => ({ id, name: 'ห้อง', x: 0, y: 0, w: 14, h: 14, floor: 0, wall: 0, meet });

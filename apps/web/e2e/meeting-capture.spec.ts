@@ -1,12 +1,13 @@
 import { type Browser, expect, test } from '@playwright/test';
+import type { StandupPreview, StandupReviewRequest } from '@tangwong/protocol';
 import { closePeople, onboard, person, pickRoomItem } from './helpers';
 
 test.afterEach(closePeople);
 
-async function speechHouse(browser: Browser) {
+async function speechHouse(browser: Browser, review = false) {
   const errors: string[] = [];
   const page = await person(await browser.newContext({ serviceWorkers: 'block' }), errors, 'v1');
-  // Emulate only the speech capability and inference result. The mic, worklet, room and WebSocket remain real.
+  // Emulate the speech capability, inference result and optional Slack link. The room and WebSocket remain real.
   let sid = 0;
   let emit: () => void;
   await page.routeWebSocket(/\/api\/houses\/[^/]+\/ws\?/, (client) => {
@@ -14,6 +15,12 @@ async function speechHouse(browser: Browser) {
     server.onMessage((data) => {
       if (typeof data === 'string' && data.startsWith('{')) {
         const m = JSON.parse(data);
+        if (review && (m.t === 'welcome' || m.t === 'mt')) {
+          m.meet.slackDaily = true;
+          m.meet.slackReview = true;
+          if (m.meet.history[0]) m.meet.history[0].slackReview = true;
+          if (m.t === 'mt') return client.send(JSON.stringify(m));
+        }
         if (m.t === 'welcome') {
           sid = m.sid;
           return client.send(JSON.stringify({ ...m, speech: true }));
@@ -50,6 +57,54 @@ async function speechHouse(browser: Browser) {
   await expect(page.getByText('เชื่อมต่อแล้ว')).toBeVisible();
   return { page, clips, errors, sid };
 }
+
+test('the Daily starter reviews the room summary and confirms only the edited text for Slack', async ({ browser }) => {
+  const { page, errors, sid } = await speechHouse(browser, true);
+  const draft: StandupPreview = {
+    header: 'สรุปสแตนด์อัปรอบเย็น · 2 ม.ค. 2027 · 16:29–16:47 น. (เวลาไทย)',
+    text: 'ทีมหนึ่ง\nจากเสียง 16:30 น. · แก้หน้าจอแล้ว\n\nทีมสอง\nจากเสียง 16:35 น. · รอตรวจข้อมูลภายใน',
+    revision: 'a'.repeat(43),
+    speakers: 2,
+    clips: 2,
+    partial: false,
+  };
+  const calls: StandupReviewRequest[] = [];
+  await page.route('**/standup-review', async (route) => {
+    const body = route.request().postDataJSON() as StandupReviewRequest;
+    calls.push(body);
+    await route.fulfill({ json: body.action === 'preview' ? draft : { ok: true } });
+  });
+  await page.getByRole('button', { name: 'ประชุม', exact: true }).click();
+  const room = page.getByRole('region', { name: 'ห้องประชุม', exact: true });
+  await room.getByRole('button', { name: /เริ่ม Daily standup/ }).click();
+  await room.getByRole('button', { name: 'จบสแตนด์อัป' }).click();
+  const review = room.locator('.su-sum').first().getByRole('button', { name: 'ตรวจสรุปก่อนส่ง Slack' });
+  await expect(review).toBeVisible();
+  expect(calls).toEqual([]);
+  await review.click();
+  const dialog = page.getByRole('dialog', { name: 'ตรวจสรุปก่อนส่ง Slack' });
+  const editor = dialog.getByLabel('ข้อความที่จะส่งไป Slack');
+  await expect(dialog).toContainText(draft.header);
+  await expect(editor).toHaveValue(draft.text);
+  expect(calls).toEqual([
+    { action: 'preview', sid, room: 'meet', id: expect.any(Number), startedAt: expect.any(Number) },
+  ]);
+  const text = 'ทีมหนึ่งแก้หน้าจอแล้ว\nทีมสองจะทดสอบพรุ่งนี้';
+  await editor.fill(text);
+  const send = dialog.getByRole('button', { name: 'ส่งไป Slack', exact: true });
+  await expect(send).toBeInViewport();
+  await send.click();
+  const confirm = dialog.getByRole('button', { name: 'ยืนยันส่งไป Slack', exact: true });
+  await expect(confirm).toBeVisible();
+  await expect(dialog.locator('pre')).toHaveText(text);
+  await expect(dialog).not.toContainText('รอตรวจข้อมูลภายใน');
+  expect(calls).toHaveLength(1);
+  const response = page.waitForResponse('**/standup-review');
+  await confirm.click();
+  await response;
+  expect(calls).toEqual([calls[0], { ...calls[0], action: 'send', revision: draft.revision, text }]);
+  expect(errors).toEqual([]);
+});
 
 test('automatic cloud capture preserves mute and feeds the meeting tools from Chrome audio', async ({
   browser,

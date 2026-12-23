@@ -231,6 +231,8 @@ import {
   SpaceClientSchema,
   type SpaceServerMsg,
   STALE_MS,
+  type StandupPreview,
+  type StandupReviewRequest,
   type Stroke,
   sharedRects,
   sharedWall,
@@ -263,6 +265,7 @@ import {
 import { activeFestival, type FestivalMode, type FestivalState } from '@tangwong/protocol/festival';
 import type { PlanDecision, SubscriptionRequest } from '@tangwong/protocol/plans';
 import * as v from 'valibot';
+import { sign } from './auth';
 import {
   auditDeadline,
   dailyVisitors,
@@ -313,7 +316,7 @@ import {
   seedGameSpots,
   seedHouseFurniture,
 } from './space-schema';
-import { standupReport } from './standup-report';
+import { standupDraft } from './standup-report';
 import { postStandup, slackRoute } from './standup-slack';
 import {
   cancelOwnerRequest,
@@ -5558,13 +5561,79 @@ export class SpaceDO extends DurableObject<Env> {
 
   private roomView(zone: string, state: MeetState, now: number) {
     const view = meetView(state, now);
-    if (this.dailySlack?.room === zone) view.slackDaily = true;
+    if (this.dailySlack?.room === zone) {
+      view.slackDaily = true;
+      view.slackReview = true;
+    }
     return view;
   }
 
   private publishMeet(zone: string, state: MeetState) {
     const meet = this.roomView(zone, state, Date.now());
     this.broadcast(zone === MEET_ZONE ? { v: 1, t: 'mt', meet } : { v: 1, t: 'mt.room', zone, meet });
+  }
+
+  /** Build a private preview on demand. Never put the draft or speech into the house-wide meeting view. */
+  private reviewSource(uid: string, { room, sid, id, startedAt }: StandupReviewRequest) {
+    const route = this.dailySlack;
+    if (!route || route.room !== room || !this.isMeetZone(room)) return;
+    if (!this.peers().some(({ p }) => p.sid === sid && p.uid === uid && p.zone === room)) return;
+    const state = this.meet(room);
+    const round = state.history.find((h) => h.id === id && h.startedAt === startedAt);
+    if (!round || round.by.uid !== uid || !round.slackReview || round.slack) return;
+
+    // Capture time, not recognition time. A late clip can arrive after the meeting closes.
+    const rows = this.sql
+      .exec<Plain<MeetChat>>(
+        `SELECT id,uid,name,text,at FROM meeting_speech
+         WHERE room=? AND at>=? AND at<? AND at>? ORDER BY at,id LIMIT 3001`,
+        room,
+        startedAt,
+        round.endedAt,
+        Date.now() - SPEECH_TTL,
+      )
+      .toArray();
+    const partial = rows.length > 3000;
+    if (partial) rows.pop();
+    const items = dailyItems(this.sql, room, round.day).filter((item) => item.updatedAt <= round.endedAt);
+    const draft = standupDraft(round, state.updates, items, rows);
+    // Bind the preview to this session, channel and round, including late clips that did not make the shortlist.
+    const source = JSON.stringify([
+      route.house,
+      room,
+      route.channel,
+      uid,
+      sid,
+      id,
+      startedAt,
+      round.endedAt,
+      draft,
+      partial,
+      rows.map((m) => m.id),
+    ]);
+    return { state, round, draft, partial, source };
+  }
+
+  async reviewStandup(
+    uid: string,
+    request: StandupReviewRequest,
+  ): Promise<StandupPreview | { ok: true } | 'not_allowed' | 'standup_changed'> {
+    const preview = this.reviewSource(uid, request);
+    if (!preview) return 'not_allowed';
+    const revision = await sign(this.env.SESSION_SECRET, `standup-review|${preview.source}`);
+    if (request.action === 'preview') return { ...preview.draft, partial: preview.partial, revision };
+    if (request.revision !== revision) return 'standup_changed';
+
+    // Signing yielded. Recheck presence and claim the round synchronously before any Slack request.
+    const current = this.reviewSource(uid, request);
+    if (!current || current.source !== preview.source) return 'standup_changed';
+    const { state, round, draft } = current;
+    delete round.slackReview;
+    round.slack = 'sending';
+    this.setKv(this.meetKey('meet', request.room), JSON.stringify(state));
+    this.publishMeet(request.room, state);
+    this.ctx.waitUntil(this.deliverDaily(request.room, round.id, `${draft.header}\n\n${request.text}`));
+    return { ok: true };
   }
 
   private async deliverDaily(zone: string, id: number, report: string) {
@@ -5594,14 +5663,10 @@ export class SpaceDO extends DurableObject<Env> {
       // Starting a new round over an abandoned one must not publish the stale round.
       const round =
         publish && this.dailySlack?.room === zone && s.standup && !r.state.standup ? r.state.history[0] : undefined;
-      if (round) round.slack = 'sending';
+      if (round) round.slackReview = true;
       this.setKv(this.meetKey('meet', zone), JSON.stringify(r.state));
       if (!publish) return null;
       this.publishMeet(zone, r.state);
-      if (round) {
-        const report = standupReport(round, r.state.updates, dailyItems(this.sql, zone, round.day));
-        this.ctx.waitUntil(this.deliverDaily(zone, round.id, report));
-      }
       // a new daily standup time moves the push alarm
       if (action.t === 'config') this.scheduleAlarm();
     }

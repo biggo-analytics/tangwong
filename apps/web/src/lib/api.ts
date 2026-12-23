@@ -17,6 +17,8 @@ import type {
   RoundRecord,
   SharedFile,
   SignInProvider,
+  StandupPreview,
+  StandupReviewRequest,
   TableSummary,
 } from '@tangwong/protocol';
 import { LOAN_MAX_OPEN, LOAN_MAX_PAIR, ProfileSchema } from '@tangwong/protocol';
@@ -201,6 +203,10 @@ async function uploadFile(
 }
 
 export const api = {
+  previewStandup: (id: string, round: Extract<StandupReviewRequest, { action: 'preview' }>) =>
+    req<StandupPreview>('POST', `${h(id)}/standup-review`, round),
+  sendStandup: (id: string, review: Extract<StandupReviewRequest, { action: 'send' }>) =>
+    req<{ ok: true }>('POST', `${h(id)}/standup-review`, review),
   report: (category: string, message: string) => req<{ id: string }>('POST', '/api/reports', { category, message }),
   /** One shrunk JPEG for a report this person just sent (see `shrinkImage`). */
   reportImage: (id: string, image: Blob) =>

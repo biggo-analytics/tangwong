@@ -1,5 +1,18 @@
 [
   {
+    "id": "daily-slack-review",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ตรวจสรุป Daily ทั้งห้องก่อนส่งไป Slack",
+      "เมื่อจบ Daily ระบบจะรอให้ผู้เริ่มรอบเปิดการ์ดในห้องเดิมแล้วกด “ตรวจสรุปก่อนส่ง Slack” แก้ไขข้อความที่คัดจากบทถอดเสียง อัปเดตและงานได้ก่อนยืนยันส่ง หรือปิดโดยไม่ส่ง"
+    ],
+    "en": [
+      "Review the room’s Daily summary before posting to Slack",
+      "Closing a Daily now leaves the summary pending. In the same room, the person who started the round can open its card, review and edit transcript excerpts, updates and tasks, then confirm the Slack post or close without sending."
+    ]
+  },
+  {
     "id": "music-drag-scroll-steady",
     "day": null,
     "kind": "fixed",

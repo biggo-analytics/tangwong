@@ -1,13 +1,16 @@
 import { env, runInDurableObject } from 'cloudflare:test';
-import { roomZone, type SpaceServerMsg } from '@tangwong/protocol';
+import { STALE_STANDUP_MS, type Summary } from '@tangwong/meeting';
+import { roomZone, type SpaceServerMsg, STANDUP_REVIEW_MAX, type StandupPreview } from '@tangwong/protocol';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { SpaceDO } from '../src/space-do';
 import { postStandup, slackRoute } from '../src/standup-slack';
-import { connect, newHouse, signup } from './helpers';
+import { api, type Client, connect, inviteAndJoin, newHouse, signup } from './helpers';
 
 const route = { house: 'fakehouse1', room: 'rm2', channel: 'C0000000000', token: `xoxb-${crypto.randomUUID()}` };
 const receipt = () => Response.json({ ok: true, ts: '100.123', channel: route.channel });
+const clients: Client<SpaceServerMsg>[] = [];
 afterEach(() => {
+  for (const c of clients.splice(0)) c.ws.close();
   vi.restoreAllMocks();
 });
 
@@ -98,56 +101,190 @@ it('retries only a short explicit rate limit and checks Slack acknowledgements',
   }
 });
 
-it('posts once on an actual finish, never on edits, rejected duplicate ends or unrelated rooms', async () => {
+const state = {
+  t: 'state',
+  zone: 'meet',
+  status: 'free',
+  mic: false,
+  cam: false,
+  share: false,
+  sit: true,
+  lock: false,
+  call: false,
+};
+
+async function setup() {
   const owner = await signup('ต้น');
-  const house = await newHouse(owner.cookie);
-  const stub = env.SPACE.get(env.SPACE.idFromName(house.id));
+  const { id } = await newHouse(owner.cookie);
+  const stub = env.SPACE.get(env.SPACE.idFromName(id));
   const request = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => receipt());
-  const socket = await connect<SpaceServerMsg>(`/api/houses/${house.id}/ws`, owner.cookie);
-  expect((await socket.next('welcome')).meet.slackDaily).toBeUndefined();
+  const socket = await connect<SpaceServerMsg>(`/api/houses/${id}/ws`, owner.cookie);
+  clients.push(socket);
+  const { sid, meet } = await socket.next('welcome');
+  expect(meet.slackDaily).toBeUndefined();
   const configure = (room: string) =>
     runInDurableObject(stub, (obj: SpaceDO) => {
-      Object.assign(obj, { dailySlack: { ...route, house: house.id, room } });
+      Object.assign(obj, { dailySlack: { ...route, house: id, room } });
     });
-  await configure('rm2');
-  socket.send({
-    t: 'state',
-    zone: 'meet',
-    status: 'free',
-    mic: false,
-    cam: false,
-    share: false,
-    sit: true,
-    lock: false,
-    call: false,
-  });
+  await configure('meet');
+  socket.send(state);
+  await socket.next('state', (m) => m.sid === sid);
   const start = async () => {
     socket.send({ t: 'mt.start', shuffle: false, secs: 90 });
     return (await socket.next('mt', (m) => !!m.meet.standup)).meet;
   };
+  const close = async (t = 'mt.end') => {
+    socket.send({ t });
+    return (await socket.next('mt', (m) => !m.meet.standup && !!m.meet.history[0])).meet.history[0]!;
+  };
+  return { owner, id, stub, socket, request, configure, sid, start, close };
+}
+
+function reviewRound(house: string, cookie: string, sid: number, { id, startedAt }: Summary, room = 'meet') {
+  const path = `/api/houses/${house}/standup-review`;
+  const post = (fields: Record<string, unknown>) =>
+    api(path, { cookie, body: { sid, room, id, startedAt, ...fields } });
+  const preview = async () => {
+    const res = await post({ action: 'preview' });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    return res.json<StandupPreview>();
+  };
+  const send = (revision: string, text = '  ตรวจแล้ว  ') => post({ action: 'send', revision, text });
+  return { post, preview, send };
+}
+
+it('marks actual finishes in the configured room for review without sending, even on final next or skip', async () => {
+  const { id, owner, socket, stub, request, configure, sid, start, close } = await setup();
+  await configure('rm2');
   expect((await start()).slackDaily).toBeUndefined();
-  socket.send({ t: 'mt.end' });
-  await socket.next('mt', (m) => !m.meet.standup);
+  const other = await close();
+  expect(other.slackReview).toBeUndefined();
+  expect(other.slack).toBeUndefined();
   await configure('meet');
-  expect((await start()).slackDaily).toBe(true);
-  socket.send({ t: 'mt.chat', text: 'เฉพาะในห้อง' });
+  expect((await reviewRound(id, owner.cookie, sid, other).post({ action: 'preview' })).status).toBe(403);
+  expect(await start()).toMatchObject({ slackDaily: true, slackReview: true });
+  await runInDurableObject(stub, (_obj, ctx) => {
+    ctx.storage.sql.exec(
+      "UPDATE kv SET v=json_set(v,'$.standup.startedAt',?) WHERE k='meet'",
+      Date.now() - STALE_STANDUP_MS - 1,
+    );
+  });
+  const abandoned = (await start()).history[0]!;
+  expect(abandoned.slackReview).toBeUndefined();
+  expect(abandoned.slack).toBeUndefined();
+  for (const action of ['mt.next', 'mt.skip', 'mt.end']) {
+    if (action !== 'mt.next') await start();
+    const round = await close(action);
+    expect(round.slackReview).toBe(true);
+    expect(round.slack).toBeUndefined();
+  }
+  socket.send({ t: 'mt.end' });
+  await socket.next('error', (m) => m.code === 'mt_no_standup');
+  expect(request).not.toHaveBeenCalled();
+});
+
+it('previews only this round, invalidates late speech and posts exactly the approved edits once', async () => {
+  const { owner, id, stub, socket, request, sid, start, close } = await setup();
+  await start();
+  socket.send({ t: 'mt.chat', text: 'เฉพาะในแชท' });
   socket.send({ t: 'mt.update', yesterday: '', today: 'ตรวจมือถือ', blockers: 'รอสิทธิ์' });
   await socket.next('mt', (m) => m.meet.updates.length === 1);
+  const round = await close('mt.next');
+  const { startedAt, endedAt } = round;
+  const speech = (text: string, at: number, room = 'meet') =>
+    runInDurableObject(stub, (_obj, ctx) => {
+      ctx.storage.sql.exec(
+        'INSERT INTO meeting_speech(room,uid,name,text,at,clip) VALUES(?,?,?,?,?,?)',
+        room,
+        owner.uid,
+        'ต้น',
+        text,
+        at,
+        crypto.randomUUID(),
+      );
+    });
+  await speech('ก่อนเริ่ม', startedAt - 1);
+  await speech('วันนี้ทดสอบการประชุมแล้ว', startedAt);
+  await speech('อีกห้อง', startedAt, 'rm2');
+  await speech('หลังปิด', endedAt);
+  const { preview, send } = reviewRound(id, owner.cookie, sid, round);
+  const draft = await preview();
+  expect(draft).toMatchObject({ clips: 1, speakers: 1, partial: false });
+  expect(draft.header).toContain('สรุปสแตนด์อัป');
+  expect(draft.text).toContain('ทดสอบการประชุม');
+  expect(draft.text).toContain('ตรวจมือถือ');
+  expect(draft.revision).toBeTruthy();
+  expect(JSON.stringify(draft)).not.toMatch(/ก่อนเริ่ม|หลังปิด|อีกห้อง|เฉพาะในแชท/);
+  expect(JSON.stringify(draft)).not.toContain(route.token);
+  await speech('พรุ่งนี้จะตรวจการเชื่อมต่อ', endedAt - 1);
+  expect((await send(draft.revision)).status).toBe(409);
+  const updated = await preview();
+  expect(updated).toMatchObject({ clips: 2, speakers: 1 });
+  expect(updated.revision).not.toBe(draft.revision);
   expect(request).not.toHaveBeenCalled();
-  socket.send({ t: 'mt.next' });
-  const done = await socket.next('mt', (m) => m.meet.history[0]?.slack === 'sent');
-  expect(JSON.stringify(done)).not.toContain(route.token);
-  socket.send({ t: 'mt.end' });
-  await socket.next('error');
+  const res = await send(updated.revision);
+  expect(await res.json()).toEqual({ ok: true });
+  const sent = await socket.next('mt', (m) => m.meet.history[0]?.slack === 'sent');
+  expect(sent.meet.history[0]?.slackReview).toBeUndefined();
+  expect(JSON.stringify(sent)).not.toMatch(/ทดสอบการประชุม|ตรวจการเชื่อมต่อ|ตรวจแล้ว/);
+  expect(JSON.stringify(sent)).not.toContain(route.token);
+  expect((await send(updated.revision)).status).toBe(403);
   expect(request).toHaveBeenCalledTimes(1);
-  expect(request.mock.calls[0]?.[1]?.body).toContain('ตรวจมือถือ');
-  expect(request.mock.calls[0]?.[1]?.body).not.toContain('เฉพาะในห้อง');
-  request.mockImplementationOnce(async () => Response.json({ ok: false }));
+  expect(request.mock.calls[0]?.[0]).toBe('https://slack.com/api/chat.postMessage');
+  const body = JSON.parse(String(request.mock.calls[0]?.[1]?.body));
+  expect(body.channel).toBe(route.channel);
+  expect(body.blocks).toHaveLength(1);
+  expect(body.blocks[0].text.text).toBe(`${updated.header}\n\nตรวจแล้ว`);
+});
+
+it('requires the live starter in the configured room and valid reviewed text for that exact round', async () => {
+  const { owner, id, socket, request, sid, start, close, configure } = await setup();
+  const guest = await signup('แพรว');
+  await inviteAndJoin(owner.cookie, guest.cookie, id);
+  const member = await connect<SpaceServerMsg>(`/api/houses/${id}/ws`, guest.cookie);
+  clients.push(member);
+  const peer = (await member.next('welcome')).sid;
+  member.send(state);
+  await member.next('state', (m) => m.sid === peer);
   await start();
-  socket.send({ t: 'mt.end' });
+  const round = await close();
+  const { preview, send, post } = reviewRound(id, owner.cookie, sid, round);
+  const { revision, clips, text } = await preview();
+  expect(clips).toBe(0);
+  expect(text).toBe('');
+  const other = reviewRound(id, guest.cookie, peer, round);
+  expect((await other.post({ action: 'preview' })).status).toBe(403);
+  expect((await other.send(revision)).status).toBe(403);
+  expect((await post({ action: 'preview', sid: peer })).status).toBe(403);
+  expect((await post({ action: 'preview', room: 'rm2' })).status).toBe(403);
+  expect((await post({ action: 'preview', startedAt: round.startedAt + 1 })).status).toBe(403);
+  expect((await post({ action: 'send', text: 'ยังไม่ตรวจ' })).status).toBe(400);
+  expect((await send(revision, '   ')).status).toBe(400);
+  expect((await send('x'.repeat(43))).status).toBe(409);
+  expect((await send(revision, 'ก'.repeat(STANDUP_REVIEW_MAX + 1))).status).toBe(400);
+  expect((await post({ action: 'send', revision, text: 'ผ่าน', channel: 'C0000000001' })).status).toBe(400);
+  expect((await api(`/api/houses/${id}/standup-review`, { body: {} })).status).toBe(401);
+  await configure('rm2');
+  expect((await send(revision)).status).toBe(403);
+  await configure('meet');
+  socket.send({ ...state, zone: 'yard', sit: false });
+  await socket.next('state', (m) => m.sid === sid && m.zone === 'yard');
+  expect((await post({ action: 'preview' })).status).toBe(403);
+  expect((await send(revision)).status).toBe(403);
+  expect(request).not.toHaveBeenCalled();
+});
+
+it('records a failed delivery without retrying a potentially public approval', async () => {
+  const { owner, id, socket, request, sid, start, close } = await setup();
+  await start();
+  const review = reviewRound(id, owner.cookie, sid, await close());
+  const { revision } = await review.preview();
+  request.mockImplementationOnce(async () => Response.json({ ok: false }));
+  await review.send(revision);
   await socket.next('mt', (m) => m.meet.history[0]?.slack === 'failed');
-  expect(request).toHaveBeenCalledTimes(2);
-  socket.ws.close();
+  expect((await review.send(revision)).status).toBe(403);
+  expect(request).toHaveBeenCalledTimes(1);
 });
 
 it('keeps a delayed Slack receipt for undo without broadcasting the deleted room', async () => {
@@ -155,7 +292,8 @@ it('keeps a delayed Slack receipt for undo without broadcasting the deleted room
   const house = await newHouse(owner.cookie);
   const stub = env.SPACE.get(env.SPACE.idFromName(house.id));
   const socket = await connect<SpaceServerMsg>(`/api/houses/${house.id}/ws`, owner.cookie);
-  await socket.next('welcome');
+  clients.push(socket);
+  const { sid } = await socket.next('welcome');
   socket.send({ t: 'land.add', x: 59, y: 0, w: 32, h: 32 });
   await socket.next('layout', (m) => m.did === 'land');
   socket.send({ t: 'room.prefab', prefab: 'meeting', x: 61, y: 2 });
@@ -172,24 +310,20 @@ it('keeps a delayed Slack receipt for undo without broadcasting the deleted room
     await pending;
     return receipt();
   });
-  const state = {
-    t: 'state',
-    status: 'free',
-    mic: false,
-    cam: false,
-    share: false,
-    sit: false,
-    lock: false,
-    call: false,
-  };
-  socket.send({ ...state, zone: room });
+  socket.send({ ...state, zone: room, sit: false });
   socket.send({ t: 'mt.start', room, shuffle: false, secs: 90 });
   socket.send({ t: 'mt.end', room });
+  const closed = await socket.next('mt.room', (m) => m.zone === room && !!m.meet.history[0]?.slackReview);
+  const review = reviewRound(house.id, owner.cookie, sid, closed.meet.history[0]!, room);
+  const { revision } = await review.preview();
+  const result = review.send(revision);
   await socket.next('mt.room', (m) => m.zone === room && m.meet.history[0]?.slack === 'sending');
-  socket.send({ ...state, zone: 'yard' });
+  expect((await review.send(revision)).status).toBe(403);
+  socket.send({ ...state, zone: 'yard', sit: false });
   socket.send({ t: 'room.del', id });
   await socket.next('layout', (m) => m.did === 'room.del');
   reply();
+  expect((await result).ok).toBe(true);
   await vi.waitFor(async () => {
     const status = await runInDurableObject(
       stub,
@@ -212,5 +346,4 @@ it('keeps a delayed Slack receipt for undo without broadcasting the deleted room
   socket.send({ t: 'room.undo', id });
   await socket.next('layout', (m) => m.did === 'room.undo');
   await socket.next('mt.room', (m) => m.zone === room && m.meet.history[0]?.slack === 'sent');
-  socket.ws.close();
 });
