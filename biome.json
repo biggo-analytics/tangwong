@@ -14,7 +14,9 @@
       "!**/src/art/art.js",
       "!**/src/art/stumps.js",
       "!**/playwright-report",
-      "!**/test-results"
+      "!**/test-results",
+      "!apps/worker/rust/target",
+      "!apps/worker/src/generated"
     ]
   },
   "formatter": {

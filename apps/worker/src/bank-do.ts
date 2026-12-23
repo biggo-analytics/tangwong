@@ -14,6 +14,7 @@ import {
   type LoanView,
   START_CHIPS,
 } from '@tangwong/protocol';
+import { bytes, wasm } from './wasm';
 import { wipeStorage } from './wipe';
 
 /** Chips given to a member the first time their account opens. Chips have no cash value. */
@@ -60,7 +61,20 @@ export function kindOf(id: string): AccountKind {
   return 'user';
 }
 
-const isAmount = (n: number) => Number.isSafeInteger(n) && n > 0;
+const isAmount = (n: number, max = Number.MAX_SAFE_INTEGER) => typeof n === 'number' && !!wasm.amount_ok(n, max);
+
+/** Sum only numeric deltas, preserving JS addition order even across buffer pages. */
+function balanced(legs: Leg[]) {
+  const b = bytes();
+  const values = new Float64Array(b.buffer, b.byteOffset, b.byteLength / 8);
+  let sum = 0;
+  for (let start = 0; start < legs.length; start += values.length) {
+    const n = Math.min(legs.length - start, values.length);
+    for (let i = 0; i < n; i++) values[i] = legs[start + i]!.amount;
+    sum = wasm.ledger_sum(n, sum);
+  }
+  return sum === 0;
+}
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, kind TEXT NOT NULL, balance INTEGER NOT NULL, created INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS entries(id INTEGER PRIMARY KEY AUTOINCREMENT, tx TEXT NOT NULL, account TEXT NOT NULL, amount INTEGER NOT NULL, at INTEGER NOT NULL);
@@ -173,7 +187,7 @@ export class BankDO extends DurableObject<Env> {
       legs.some((l) => !ACCOUNT_RE.test(l.account) || !Number.isSafeInteger(l.amount) || l.amount === 0)
     )
       return { ok: false, code: 'bad_legs' };
-    if (legs.reduce((a, l) => a + l.amount, 0) !== 0) return { ok: false, code: 'unbalanced' };
+    if (!balanced(legs)) return { ok: false, code: 'unbalanced' };
     const seen = this.sql.exec<{ result: string }>('SELECT result FROM txs WHERE key = ?', key).toArray()[0];
     if (seen) return JSON.parse(seen.result) as PostResult;
     const now = Date.now();
@@ -324,8 +338,8 @@ export class BankDO extends DurableObject<Env> {
       kindOf(p.borrower) !== 'user'
     )
       return no('bad_accounts');
-    if (!isAmount(p.amount) || p.amount > LOAN_MAX) return no('bad_amount');
-    if (!Number.isSafeInteger(p.days) || p.days < 1 || p.days > LOAN_MAX_DAYS) return no('bad_days');
+    if (!isAmount(p.amount, LOAN_MAX)) return no('bad_amount');
+    if (!isAmount(p.days, LOAN_MAX_DAYS)) return no('bad_days');
     return this.ctx.storage.transactionSync(() => {
       const old = this.loanRow(p.key);
       // the same offer sent again (a retry) is answered with the loan it made; another one with this id is refused
@@ -420,7 +434,7 @@ export class BankDO extends DurableObject<Env> {
         return this.loanOk(r.id, now, false, first.ok ? first.balances : undefined);
       }
       if (r.state !== 'active') return no('loan_closed');
-      if (!isAmount(p.amount) || p.amount > r.amount - r.repaid) return no('bad_amount');
+      if (!isAmount(p.amount, r.amount - r.repaid)) return no('bad_amount');
       const moved = this.postIn(
         key,
         'repay',

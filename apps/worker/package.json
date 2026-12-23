@@ -8,9 +8,9 @@
     "dev": "wrangler dev --infer-origin-from-routes=false",
     "deploy": "pnpm -w run build:release && node ../../scripts/updates.mjs publish && wrangler deploy",
     "types": "wrangler types",
-    "test": "vitest run --coverage",
-    "typecheck": "tsc --noEmit -p .",
-    "predev": "node -e \"require('fs').mkdirSync('../web/dist',{recursive:true})\""
+    "test": "node scripts/build-wasm.mjs && vitest run --coverage",
+    "typecheck": "node scripts/build-wasm.mjs && tsc --noEmit -p .",
+    "predev": "node scripts/build-wasm.mjs && node -e \"require('fs').mkdirSync('../web/dist',{recursive:true})\""
   },
   "dependencies": {
     "@tangwong/games": "workspace:*",

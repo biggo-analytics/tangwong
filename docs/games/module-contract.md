@@ -20,7 +20,7 @@ defineGame<State, Action, View, Rules>({ id, prefix, name, maxTables, economy, s
 6. **id ของผู้เล่นมาจาก host**: action ทุกตัวมี `id` ที่ host ใส่จากการเชื่อมต่อที่ยืนยันตัวแล้ว schema ของข้อความไม่มีช่อง `id` และห้ามเชื่อ id ที่มากับข้อความ
 7. **ชิปไม่เกิดและไม่หาย** (เกมชิป): ระหว่างที่ผู้เล่นนั่งอยู่ ผลรวมชิปของทุกที่นั่งต้องคงที่ ชิปย้ายระหว่างที่นั่งได้เท่านั้น
 8. **ห้ามเปลี่ยน `id` และ `prefix`** หลังขึ้น production เพราะ `id` ถูกเก็บในรายชื่อวงของบ้าน และ Durable Object ของวงตั้งชื่อตาม `<house>:<prefix>-<n>`
-9. **บอทถึงตาหรือไม่ต้องขึ้นกับ state เท่านั้น**: host เรียก `bot.step(state, { rng: seededRng(0), now })` เพื่อตัดสินว่าจะตั้ง alarm หรือไม่ แล้วเรียกอีกครั้งด้วย RNG จริงเมื่อ alarm ทำงาน ผลว่า `step` คืน null หรือไม่จึงต้องเหมือนกันทั้งสองครั้ง
+9. **บอทถึงตาหรือไม่ต้องขึ้นกับ state เท่านั้น** เมื่อโมดูลมี `bot.due(state)` ทาง host จะใช้ผลลัพธ์เพื่อตั้ง alarm หากไม่มีจะตรวจด้วย `bot.step(state, { rng: seededRng(0), now })` ทั้งสองวิธีต้องให้คำตอบตรงกับว่า `step` จะคืน action หรือไม่เมื่อ alarm ทำงานด้วย RNG จริง
 
 ## ช่องข้อมูลของโมดูล
 
@@ -62,6 +62,7 @@ defineGame<State, Action, View, Rules>({ id, prefix, name, maxTables, economy, s
 | `status(state)`               | `{ phase, round, live, deadline, rules, next }` โดย `live` หมายถึงกำลังเล่นตา (ลุกไม่ได้และปิดวงไม่ได้) และ `deadline` คือเวลาที่ host จะส่ง `timeout`                                                          |
 | `position(state)`             | ไม่บังคับ สำหรับเกมกระดาน คืนตำแหน่งหมากเป็น string สั้น หนึ่งตัวอักษรต่อหนึ่งช่อง host ใส่ไว้ใน `TableReport.board` เพื่อให้ทั้งบ้านวาดกระดานย่อได้ ต้องเป็นข้อมูลสาธารณะเท่านั้น                                                   |
 | `buyIn(rules)`                | ชิปที่ใช้นั่ง (เกมชิปเท่านั้น)                                                                                                                                                                               |
+| `bot.due(state)`              | ไม่บังคับ ใช้ตรวจว่าถึงตาบอทหรือยังโดยไม่ต้องคำนวณว่าจะเดินอย่างไร                                                                                                                                              |
 | `bot.step(state, ctx)`        | action ถัดไปของบอทที่ถึงตา หรือ null host รอ 0.8 วินาที (`BOT_DELAY_MS`) แล้ว apply และถามใหม่ ดูกฎข้อ 9                                                                                                      |
 | `bot.beforeStart(state, ctx)` | action ของบอทก่อนเริ่มตา (ป๊อกเด้ง: บอทลงเดิมพัน) host ข้าม action ที่ถูกปฏิเสธ และทิ้งทั้งหมดถ้า `start` ไม่ผ่าน                                                                                                     |
 | `finished(prev, next, table)` | ตาที่เพิ่งจบ `{ key, round, record, results }` หรือ null host เก็บ `record` ไว้ดูย้อนหลัง และในเกมชิปจะส่ง `results` เข้าลีก โมดูลต้องตัดบอทออกจาก `results` เอง (ป๊อกเด้งทำใน `packages/game-pokdeng/src/module.ts`) |

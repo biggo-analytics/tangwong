@@ -8,6 +8,7 @@ import {
   type SfuRequest,
   type SfuSource,
 } from '@tangwong/protocol';
+import { wasm } from './wasm';
 
 type Session = { id: string; mids: string[] };
 /** Private to a single authenticated house socket. Stored with that socket across DO hibernation. */
@@ -132,7 +133,10 @@ export class SfuRooms {
   reconcile(meetings: ReadonlySet<string>) {
     if (!this.enabled) return;
     const all = this.sockets();
-    const scopes = all.map(({ p }) => (p.grp || p.pair ? '' : meetings.has(p.zone) ? p.zone : p.call ? 'call' : ''));
+    const scopes = all.map(({ p }) => {
+      const route = wasm.sfu_route(Number(!!(p.grp || p.pair)), Number(meetings.has(p.zone)), Number(p.call));
+      return route === 1 ? p.zone : route === 2 ? 'call' : '';
+    });
     const counts = new Map<string, number>();
     for (const scope of scopes) counts.set(scope, (counts.get(scope) ?? 0) + 1);
     const changed = new Set<string>();
@@ -323,7 +327,7 @@ export class SfuRooms {
         return true;
       }
       case 'pull': {
-        check(s.ready && (s.rx?.mids.length ?? 0) + a.tracks.length <= SFU_BATCH);
+        check(wasm.sfu_capacity(Number(!!s.ready), s.rx?.mids.length ?? 0, a.tracks.length, SFU_BATCH));
         check(unique(a.tracks.map((t) => `${t.sid}/${t.kind}`)));
         const tracks = this.sources(s, sid, a.tracks);
         if (!tracks) {

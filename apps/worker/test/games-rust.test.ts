@@ -1,0 +1,201 @@
+import {
+  type AnyGameModule,
+  type BotStyle,
+  chess,
+  chessFromFen,
+  type DummyState,
+  dummy,
+  GAMES,
+  makruk,
+  makrukFromFen,
+  pokdeng,
+  seededRng,
+  spy,
+  stumps,
+  xo,
+} from '@tangwong/games';
+import { expect, it } from 'vitest';
+import { rustGame } from '../src/games-rust';
+import { bytes, wasm } from '../src/wasm';
+
+function traced(seed: number) {
+  const draws: number[] = [];
+  const rng = seededRng(seed);
+  const ctx = {
+    now: 0,
+    rng: {
+      int(bound: number) {
+        draws.push(bound);
+        return rng.int(bound);
+      },
+    },
+  };
+  return { ctx, draws };
+}
+
+// Exercise the same Worker adapter that TableDO uses and compare all actions,
+// including the exact number and bounds of the host draws, to the shared SDK.
+function compare(g: AnyGameModule, state: unknown, seed: number) {
+  const reference = traced(seed);
+  const actual = traced(seed);
+  const bot = rustGame(g).bot!;
+  const expected = g.bot!.step(state, reference.ctx);
+  const action = bot.step(state, actual.ctx);
+  expect(action).toEqual(expected);
+  expect(actual.draws).toEqual(reference.draws);
+  if (bot.due) expect(bot.due(state)).toBe(expected !== null);
+  return action;
+}
+
+const styles: BotStyle[] = ['easy', 'bold', 'hard'];
+function seated(g: AnyGameModule, n = 2, seed = 0) {
+  const ctx = { now: 0, rng: seededRng(seed) };
+  let s = g.setup(g.rules.defaults);
+  for (let i = 0; i < n; i++) {
+    const result = g.apply(
+      s,
+      { t: 'sit', seat: i, id: `p${i}`, name: 'Bot', chips: 1000, bot: styles[(i + seed) % 3] },
+      ctx,
+    );
+    if (!result.ok) throw Error(result.code);
+    s = result.state;
+  }
+  return s;
+}
+
+it('installs each server bot without mutating the shared registry and leaves future modules alone', () => {
+  for (const g of GAMES) {
+    expect(rustGame(g).bot!.step).not.toBe(g.bot!.step);
+    compare(g, g.setup(g.rules.defaults), 1);
+  }
+  const future = { ...xo, id: 'future' };
+  expect(rustGame(future)).toBe(future);
+});
+
+for (const [g, n, rounds, steps] of [
+  [xo, 2, 4, 10],
+  [chess, 2, 1, 8],
+  [makruk, 2, 1, 8],
+  [stumps, 5, 2, 100],
+  [pokdeng, 5, 12, 14],
+  [dummy, 4, 2, 56],
+] as const) {
+  it(`matches live moves and RNG for ${g.id}`, () => {
+    const game: AnyGameModule = g;
+    for (let seed = 0; seed < rounds; seed++) {
+      const ctx = { now: 0, rng: seededRng(seed + 21) };
+      let s = seated(game, n, seed);
+      const apply = (a: unknown) => {
+        const r = game.apply(s, a, ctx);
+        if (!r.ok) throw Error(r.code);
+        s = r.state;
+      };
+      if (game.bot?.beforeStart) {
+        const old = traced(seed);
+        const current = traced(seed);
+        const actions = rustGame(game).bot!.beforeStart!(s, current.ctx);
+        expect(actions).toEqual(game.bot.beforeStart(s, old.ctx));
+        expect(current.draws).toEqual(old.draws);
+        for (const a of actions) apply(a);
+      }
+      apply({ t: 'start', id: 'p0' });
+      for (let i = 0; i < steps; i++) {
+        const action = compare(game, s, seed * 37 + i);
+        if (!action) break;
+        apply(action);
+      }
+    }
+  }, 20000);
+}
+
+it('handles castling, en passant, promotions, draw answers and Makruk counts', () => {
+  for (const fen of [
+    'r3k2r/8/8/8/8/8/8/R3K2R w KQkq -',
+    '4k3/8/8/3pP3/8/8/8/4K3 w - d6',
+    '4k3/P7/8/8/8/8/7p/4K3 b - -',
+    '4k3/8/8/8/8/8/8/3QK3 w - -',
+  ]) {
+    const pos = chessFromFen(fen);
+    const s = { ...seated(chess), pos, phase: 'play', turn: pos.side };
+    compare(chess, s, 10);
+    compare(chess, { ...s, offer: 0 }, 11);
+    compare(chess, { ...s, offer: 1 }, 11);
+  }
+  for (const fen of [
+    '4k3/8/8/3P4/8/8/8/4K3 w',
+    '4k2r/8/8/8/8/8/8/3KM3 w',
+    '4k2m/8/8/8/8/8/8/3KR3 w',
+    '4k3/8/8/8/8/8/8/R2K4 w',
+    'k7/8/1K6/8/8/8/8/7R w',
+  ]) {
+    const pos = makrukFromFen(fen);
+    const s = { ...seated(makruk), pos, phase: 'play', turn: pos.side, keys: Array(81).fill('') };
+    compare(makruk, s, 21);
+    compare(makruk, { ...s, count: { kind: 'board', by: 0 } }, 22);
+    compare(makruk, { ...s, count: { kind: 'piece', by: 1 } }, 23);
+    compare(makruk, { ...s, offer: 0 }, 24);
+    compare(makruk, { ...s, offer: 1, keys: Array(161).fill('') }, 25);
+  }
+});
+
+it('uses the same Dummy knock plans, layoffs, pickups and discard costs, without exposing another hand', () => {
+  const s: DummyState = seated(dummy);
+  s.phase = 'play';
+  s.turn = 0;
+  const actor = s.seats[0]!;
+  s.seats[1]!.hand = ['hidden'];
+  actor.born = true;
+  for (const [step, hand, pile, melds] of [
+    ['play', '2H 3H 4H QS', '', ''],
+    ['play', '2H 3H 4H QS 5S 8D', '', ''],
+    ['play', '2H 3H 4H QS 5S 8D', '', '5H 6H 7H'],
+    ['play', '2H 3H 4H QS', '', '5H 6H 7H'],
+    ['take', 'AH KH 9D', 'QH', ''],
+    ['take', '7S 7C 9D 5C', '7H 8C', ''],
+    ['last', 'AS KD 9C', '4H', ''],
+    ['play', '2C QS 6S 9H 8D', '5S 4S', '9S 9D 9C'],
+  ] as const) {
+    actor.hand = hand.split(' ');
+    s.step = step;
+    s.pile = pile ? pile.split(' ').map((c) => ({ c, by: -1, mi: false, open: true })) : [];
+    s.melds = melds ? [{ owner: 1, by: [1, 1, 1], cards: melds.split(' ') }] : [];
+    for (const bot of styles) {
+      actor.bot = bot;
+      compare(dummy, s, 4);
+    }
+  }
+  bytes().set([2, 11, 11, 0, 0]);
+  expect(wasm.game_dummy(0, 1, 1, 0)).toBe(0);
+});
+
+it('respects public ballots, final votes and caught-spy guesses', () => {
+  const s = { ...seated(spy, 4), set: ['park', 'market', 'home'], location: 'home' };
+  for (let seed = 0; seed < 36; seed++) {
+    const target = seed % 4;
+    const hidden = (seed >> 2) % 4;
+    compare(spy, { ...s, phase: 'play', spy: hidden, caught: hidden }, seed);
+    for (const kind of ['accuse', 'final']) {
+      const ballots = Array.from({ length: 8 }, (_, i) => (i < seed % 4 ? 1 : null));
+      compare(
+        spy,
+        { ...s, phase: 'vote', spy: hidden, vote: { kind, target: kind === 'final' ? null : target, ballots } },
+        seed,
+      );
+    }
+  }
+});
+
+it('matches special Stumps decisions with a store, a tied richest opponent and weighted empty stumps', () => {
+  const s = seated(stumps, 6);
+  const active = {
+    ...s,
+    phase: 'choose',
+    players: [0, 3, 5],
+    baskets: [[5, 0, 0, 0], [], [], [4, 0, 0, 0], [], [4, 0, 0, 0]],
+    stumps: [
+      [0, 0, 0, 0],
+      [1, 2, 0, 0],
+    ],
+  };
+  for (let seed = 0; seed < 32; seed++) compare(stumps, active, seed);
+});

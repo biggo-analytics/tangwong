@@ -1,28 +1,24 @@
 import { DurableObject } from 'cloudflare:workers';
 import { HOUSE_FILE_QUOTA, INLINE_IMAGE_TYPES, MAX_FILE_BYTES, type SharedFile } from '@tangwong/protocol';
 import { randomId } from './auth';
+import { bytes, wasm } from './wasm';
 import { wipeStorage } from './wipe';
 
 /** SQLite values in Durable Objects are limited to 2 MB, so files are stored in 1 MB chunks. */
 const CHUNK = 1_000_000;
 const BASE62 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 
-/** Never trust a supplied image type on its own. Inspect a bounded prefix only, without decoding the image. */
+const IMAGE_KINDS = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif'];
+
+/** Pass only the bounded signature prefix, never the rest of the file. */
 function checkedType(type: string, data: ArrayBuffer): string {
   if (!INLINE_IMAGE_TYPES.includes(type)) return type;
-  const head = String.fromCharCode(...new Uint8Array(data, 0, Math.min(64, data.byteLength)));
-  if (type === 'image/png' && head.startsWith('\x89PNG\r\n\x1a\n')) return type;
-  if (type === 'image/jpeg' && head.startsWith('\xff\xd8\xff')) return type;
-  if (type === 'image/gif' && /^GIF8[79]a/.test(head)) return type;
-  if (type === 'image/webp' && head.startsWith('RIFF') && head.startsWith('WEBP', 8)) return type;
-  if (type === 'image/avif' && head.startsWith('ftyp', 4)) {
-    const end = Math.min(head.length, new DataView(data).getUint32(0));
-    // ISO BMFF major brand and compatible brands, skipping the minor version.
-    for (let pos = 8; pos + 4 <= end; pos += 4) {
-      if (pos !== 12 && /^avi[fs]$/.test(head.slice(pos, pos + 4))) return type;
-    }
-  }
-  return 'application/octet-stream';
+  const head = new Uint8Array(data, 0, Math.min(64, data.byteLength));
+  const buf = bytes();
+  buf.set(head);
+  const valid = wasm.image_matches(IMAGE_KINDS.indexOf(type), head.length);
+  buf.fill(0, 0, head.length);
+  return valid ? type : 'application/octet-stream';
 }
 
 type Plain<T> = { [K in keyof T]: T[K] };

@@ -26,3 +26,7 @@ test-results/
 
 # Encrypted local state snapshots
 *.twbackup
+
+# Rebuilt from locked Rust sources for each Worker build.
+apps/worker/rust/target/
+apps/worker/src/generated/

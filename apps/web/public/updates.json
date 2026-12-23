@@ -1,5 +1,18 @@
 [
   {
+    "id": "house-game-computations",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ปรับการประมวลผลในบ้านและเกม",
+      "เซิร์ฟเวอร์ใช้ Rust ช่วยคำนวณการเคลื่อนไหว การวาดบนจอแชร์ และการเดินของบอต โดยยังใช้บ้านและโต๊ะเดิมได้"
+    ],
+    "en": [
+      "Update house and game calculations",
+      "The server now uses Rust for movement, drawing on shared screens and bot decisions. Existing houses and game tables keep their data."
+    ]
+  },
+  {
     "id": "person-over-desk-items",
     "day": null,
     "kind": "fixed",

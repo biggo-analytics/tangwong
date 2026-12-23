@@ -1,0 +1,86 @@
+import { THROW_ITEMS, type ThrowItem } from '@tangwong/games';
+import {
+  DIRS,
+  EMOTE_LIST,
+  type Emote,
+  MAX_MOVE_BATCH,
+  type Move,
+  PEN_MAX_COORDS,
+  type PenFrame,
+} from '@tangwong/protocol';
+import { bytes, wasm } from './wasm';
+
+function input(frame: ArrayBuffer, max: number) {
+  if (frame.byteLength > max) return 0;
+  bytes().set(new Uint8Array(frame));
+  return frame.byteLength;
+}
+
+// All returned data is owned by JS. Even a single relay may be queued for multiple sockets.
+const output = (size: number) => bytes().slice(0, size);
+
+export function decodeMove(frame: ArrayBuffer): Move | null {
+  const v = wasm.wire_move(input(frame, 6));
+  return v < 0 ? null : { x: (v & 8191) - 1024, y: ((v >>> 13) & 8191) - 1024, dir: DIRS[v >>> 26]! };
+}
+
+export function encodeRelay(sid: number, m: Move) {
+  return output(wasm.wire_relay(sid, m.x, m.y, DIRS.indexOf(m.dir)));
+}
+
+export function encodeMoveBatch(frames: readonly Uint8Array[]) {
+  if (!frames.length || frames.length > MAX_MOVE_BATCH) throw new RangeError('Invalid movement batch');
+  if (frames.length === 1) return frames[0]!;
+  const b = bytes();
+  for (let i = 0; i < frames.length; i++) b.set(frames[i]!, 8 * i);
+  return output(wasm.wire_batch(frames.length));
+}
+
+export function decodeThrow(frame: ArrayBuffer) {
+  const value = wasm.wire_throw(input(frame, 4), THROW_ITEMS.length);
+  return value < 0 ? null : { item: THROW_ITEMS[value >>> 16]!, to: value & 65535 };
+}
+
+export function encodeThrowRelay(m: { from: number; to: number; item: ThrowItem }) {
+  return output(wasm.wire_throw_relay(m.from, m.to, THROW_ITEMS.indexOf(m.item)));
+}
+
+export function decodeEmote(frame: ArrayBuffer) {
+  return EMOTE_LIST[wasm.wire_emote(input(frame, 2), EMOTE_LIST.length)] ?? null;
+}
+
+export function encodeEmoteRelay(sid: number, e: Emote) {
+  return output(wasm.wire_emote_relay(sid, EMOTE_LIST.indexOf(e)));
+}
+
+export function decodePen(frame: ArrayBuffer): PenFrame | null {
+  const flags = wasm.wire_pen(input(frame, 7 + PEN_MAX_COORDS * 2)) - 1;
+  if (flags < 0) return null;
+  const b = bytes();
+  const data = new DataView(b.buffer, b.byteOffset);
+  const c: number[] = [];
+  for (let i = 0; i < b[6]! * 2; i++) c.push(data.getUint16(8 + i * 2, true));
+  return {
+    at: data.getUint16(1),
+    id: data.getUint16(3),
+    c,
+    ...(flags & 1 ? { keep: true } : {}),
+    ...(flags & 2 ? { end: true } : {}),
+    ...(flags & 4 ? { col: flags >> 3 } : {}),
+  };
+}
+
+export function encodePenRelay(sid: number, m: PenFrame) {
+  const b = bytes();
+  const data = new DataView(b.buffer, b.byteOffset);
+  const n = Math.min(m.c.length, PEN_MAX_COORDS);
+  for (let i = 0; i < n; i++) data.setFloat64(16 + 8 * i, m.c[i]!, true);
+  return output(wasm.wire_pen_relay(sid, m.at, m.id, Number(!!m.keep), Number(!!m.end), m.col ?? Number.NaN, n));
+}
+
+const decoder = new TextDecoder('utf-8', { fatal: true });
+export function decodeTable(frame: ArrayBuffer): Record<string, unknown> | null {
+  const size = wasm.wire_table(input(frame, bytes().length));
+  if (!size) return null;
+  return JSON.parse(decoder.decode(bytes().subarray(0, size))) as Record<string, unknown>;
+}

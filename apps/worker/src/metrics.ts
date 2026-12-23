@@ -1,3 +1,4 @@
+import { wasm } from './wasm';
 /** Anonymous, fixed-cardinality counters. Never accept a metric name, a timestamp or a route from a client. */
 export const WINDOW = 300_000;
 export const RETAIN = 7 * 86400_000;
@@ -30,7 +31,7 @@ export function prepareMetrics(sql: SqlStorage) {
 }
 
 export function addCounters(sql: SqlStorage, values: Counters, now: number, version?: string) {
-  const at = Math.floor(now / WINDOW) * WINDOW;
+  const at = wasm.window_start(now, WINDOW);
   if (version && values.http) {
     sql.exec(
       `INSERT INTO monitor_versions VALUES (?,?,?,?,?) ON CONFLICT(at,version) DO UPDATE SET
@@ -67,9 +68,9 @@ export function readCounters(sql: SqlStorage, from: number, until: number) {
 
 /** Fixed ranges ending at the last complete five-minute window. Missing buckets stay missing. */
 export function analytics(sql: SqlStorage, hours: number, now: number): import('@tangwong/protocol').MonitorAnalytics {
-  const until = Math.floor(now / WINDOW) * WINDOW;
+  const until = wasm.window_start(now, WINDOW);
   const from = until - hours * 3600000;
-  const step = hours === 1 ? WINDOW : hours === 24 ? 3600000 : 21600000;
+  const step = wasm.bin_width(hours, WINDOW);
   const groups = new Map<number, Counters>();
   for (const { bucket: at, kind, total } of sql.exec<{ bucket: number; kind: Metric; total: number }>(
     `SELECT at-((at-?)%?) AS bucket,kind,SUM(value) AS total FROM monitor_bins WHERE at>=? AND at<? GROUP BY bucket,kind ORDER BY bucket`,

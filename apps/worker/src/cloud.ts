@@ -1,4 +1,5 @@
 import type { MonitorCloud } from '@tangwong/protocol';
+import { wasm } from './wasm';
 
 /**
  * Cloudflare's own account usage of Realtime TURN and SFU through the GraphQL Analytics API (ADR 0028). Needs the
@@ -25,7 +26,7 @@ const query = (dataset: string) => `query($account: String!, $month: Date!, $fro
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 async function read(env: Env, dataset: string, now: number): Promise<Part | null> {
-  const today = Math.floor(now / DAY) * DAY;
+  const today = wasm.window_start(now, DAY);
   const start = new Date(today);
   start.setUTCDate(1);
   try {
@@ -55,7 +56,7 @@ async function read(env: Env, dataset: string, now: number): Promise<Part | null
     for (const row of account.hours ?? []) {
       const at = Date.parse(row.dimensions?.datetimeHour ?? '');
       if (!Number.isFinite(at)) continue;
-      const day = Math.floor(at / DAY) * DAY;
+      const day = wasm.window_start(at, DAY);
       const d = days.get(day) ?? { egress: 0, ingress: 0 };
       d.egress += row.sum?.egressBytes ?? 0;
       d.ingress += row.sum?.ingressBytes ?? 0;
