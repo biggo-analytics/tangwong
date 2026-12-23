@@ -823,17 +823,26 @@ describe('Mesh: what each link carries', () => {
 
   it('carries a voice louder than an element can go through a Web Audio gain, and falls back without one', async () => {
     const { friendsVolume } = await import('../src/lib/mixer');
-    const wired = new Map<unknown, { gain: { value: number } }>();
+    const gains: { gain: { value: number } }[] = [];
+    const taps: { stream: unknown; to?: unknown; off: boolean }[] = [];
     class FakeCtx {
       destination = {};
       createGain() {
-        return { gain: { value: 1 }, connect: (n: unknown) => n };
+        const g = { gain: { value: 1 }, connect: (n: unknown) => n, disconnect() {} };
+        gains.push(g);
+        return g;
       }
-      createMediaElementSource(el: unknown) {
+      // a remote stream is tapped as a stream: createMediaElementSource would be silent for it in Chrome
+      createMediaStreamSource(stream: unknown) {
+        const t = { stream, to: undefined as unknown, off: false };
+        taps.push(t);
         return {
-          connect: (n: { gain: { value: number } }) => {
-            wired.set(el, n);
+          connect: (n: unknown) => {
+            t.to = n;
             return n;
+          },
+          disconnect: () => {
+            t.off = true;
           },
         };
       }
@@ -849,18 +858,39 @@ describe('Mesh: what each link carries', () => {
       const { mesh } = setup(1);
       mesh.update(new Set([2, 3]), new Set([2, 3]));
       mesh.setVolume(3, 0.5);
-      friendsVolume.value = 1.6;
       const [near, far] = [...audios()];
-      // the near friend is boosted (1 x 1.6) and the element stays at full; the far one (0.8) needs no boost
-      expect(wired.get(near!)?.gain.value).toBe(1.6);
-      expect([near!.volume, far!.volume]).toEqual([1, 0.8]);
-      expect(wired.has(far!)).toBe(false);
+      const stream = { getAudioTracks: () => [{}] };
+      Object.defineProperty(near, 'srcObject', { value: stream, configurable: true, writable: true });
+      Object.defineProperty(far, 'srcObject', {
+        value: { getAudioTracks: () => [{}] },
+        configurable: true,
+        writable: true,
+      });
+      friendsVolume.value = 1.6;
+      // the near friend (1 x 1.6) is boosted from its stream; the element plays at 0 only to keep the stream flowing.
+      // The far one (0.8) needs no boost.
+      expect(taps.map((t) => t.stream)).toEqual([stream]);
+      expect(taps[0]!.to).toBe(gains.at(-1));
+      expect(gains.at(-1)!.gain.value).toBe(1.6);
+      expect([near!.volume, far!.volume]).toEqual([0, 0.8]);
+      // deafen silences the boosted path too, and hearing again restores it
+      mesh.setDeafened(true);
+      expect(gains.at(-1)!.gain.value).toBe(0);
+      mesh.setDeafened(false);
+      expect(gains.at(-1)!.gain.value).toBe(1.6);
       friendsVolume.value = 0;
-      expect(wired.get(near!)?.gain.value).toBe(0);
-      expect([near!.volume, far!.volume]).toEqual([0, 0]);
+      expect(gains.at(-1)!.gain.value).toBe(0);
       friendsVolume.value = 0.5;
-      expect(wired.get(near!)?.gain.value).toBe(0.5);
+      expect(gains.at(-1)!.gain.value).toBe(0.5);
       expect(far!.volume).toBe(0.25);
+      // a new stream on the same link is tapped again, and the old tap let go
+      const next = { getAudioTracks: () => [{}] };
+      Object.defineProperty(near, 'srcObject', { value: next, configurable: true, writable: true });
+      friendsVolume.value = 0.6;
+      expect(taps.map((t) => [t.stream === next, t.off])).toEqual([
+        [false, true],
+        [true, false],
+      ]);
       mesh.closeAll();
     } finally {
       friendsVolume.value = 1;
