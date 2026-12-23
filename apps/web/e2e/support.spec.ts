@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { onboard } from './helpers';
+import { onboardAtHome } from './helpers';
 
 test.use({ hasTouch: true, isMobile: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
 test('reporting survives rotation and a failed send on a small phone', async ({ page }) => {
   const portrait = { width: 320, height: 568 };
   await page.setViewportSize(portrait);
   await page.goto('/');
-  await onboard(page, 'ผู้ใช้มือถือ');
+  await onboardAtHome(page, 'ผู้ใช้มือถือ');
   const open = page.getByRole('button', { name: 'แจ้งปัญหาหรือร้องเรียน' });
   // The browser's transient tap tint can cover the new dialog in the first screenshot.
   await open.evaluate((button) => button.style.setProperty('-webkit-tap-highlight-color', 'transparent'));

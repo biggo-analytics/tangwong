@@ -197,6 +197,12 @@ export async function onboard(page: Page, name: string) {
   expect(created.status(), 'POST /api/me during guest setup').toBe(200);
 }
 
+/** A new profile's house list expands above the footer after its first fetch. */
+export async function onboardAtHome(page: Page, name: string) {
+  await onboard(page, name);
+  await expect(page.getByRole('heading', { name: 'ยังไม่มีบ้าน' })).toBeVisible();
+}
+
 /** Two people in one fresh house: A owns it, B joined through an invite link. */
 export async function twoInHouse(
   browser: Browser,
