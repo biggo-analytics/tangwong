@@ -1,0 +1,49 @@
+/* The date divider of a chat list (own design: a line with a pill in the middle, sticky while its day is read). */
+.chat li.dayline,
+.chat .tlist li.dayline {
+  position: sticky;
+  top: 6px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  padding: 0;
+  margin: 4px 0;
+  border: 0;
+  box-shadow: none;
+  background: none;
+  pointer-events: none;
+}
+.chat li.dayline::before,
+.chat li.dayline::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.chat li.dayline b {
+  margin: 0 8px;
+  padding: 4px 12px;
+  border: 1.5px solid var(--ink, #222);
+  border-radius: 999px;
+  background: var(--card, #fffdf5);
+  box-shadow: 0 2px 0 var(--ink, #222);
+  color: var(--ink, #222);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.chat li.dayline.today b {
+  background: #e9e6ff;
+}
+/* the separator a screen reader finds (the pill and the two rules are drawn around it) */
+.chat li.dayline hr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

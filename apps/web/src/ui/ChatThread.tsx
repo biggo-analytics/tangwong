@@ -1,12 +1,14 @@
 import type { ChatMsg, DmMsg, Member, ThreadSummary } from '@tangwong/protocol';
 import { type ComponentChildren, Fragment } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { dayKey } from '../lib/day-label';
 import type { HouseSession } from '../lib/house';
 import { type Block, type Inline, parseMarkdown } from '../lib/markdown';
 import { clock, day } from '../lib/util';
 import { Ico } from './ChatActions';
 import { Composer } from './ChatComposer';
 import { Portrait } from './common';
+import { DayLine, useDayTick } from './DayLine';
 
 type Line = ChatMsg | DmMsg;
 
@@ -147,6 +149,7 @@ export function ThreadPanel(props: {
   onSend: (text: string, also: boolean) => void;
   onClose: () => void;
 }) {
+  useDayTick();
   const data = props.house.threadStore.value[props.storeKey];
   const [also, setAlso] = useState(false);
   const list = useRef<HTMLUListElement>(null);
@@ -193,14 +196,22 @@ export function ThreadPanel(props: {
       <ul class="tlist" ref={list} aria-live="polite">
         {!data && <li class="sys">กำลังโหลด…</li>}
         {data && !data.root && <li class="sys">ข้อความต้นเรื่องถูกลบไปแล้ว</li>}
-        {data?.root && <Fragment key="root">{props.renderMsg(data.root, all)}</Fragment>}
+        {data?.root && (
+          <Fragment key="root">
+            <DayLine at={data.root.at} />
+            {props.renderMsg(data.root, all)}
+          </Fragment>
+        )}
         {data && (
           <li class="thdiv">
             <span>{n ? `${n} ตอบกลับ` : 'ยังไม่มีคำตอบ'}</span>
           </li>
         )}
-        {data?.msgs.map((m) => (
-          <Fragment key={m.id}>{props.renderMsg(m, all)}</Fragment>
+        {data?.msgs.map((m, i) => (
+          <Fragment key={m.id}>
+            {dayKey((i ? data.msgs[i - 1] : data.root)?.at ?? 0) !== dayKey(m.at) && <DayLine at={m.at} />}
+            {props.renderMsg(m, all)}
+          </Fragment>
         ))}
       </ul>
       <Composer

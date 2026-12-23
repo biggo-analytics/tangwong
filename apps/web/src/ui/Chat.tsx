@@ -7,6 +7,7 @@ import { lazyOf } from '../lib/lazy';
 import { plain, setMentionNames } from '../lib/markdown';
 import { chatRoom, me, toast } from '../lib/store';
 import '../styles/votes.css';
+import { dayKey } from '../lib/day-label';
 import { clock, storeGet, storeSet } from '../lib/util';
 import { imagesOf } from '../lib/viewer';
 import { STATUS_HEX, STATUS_TEXT } from '../world/engine';
@@ -17,6 +18,7 @@ import { FilesLinks, SearchPane, SearchResults, useSearch } from './ChatFind';
 import { ActivityPane, ThreadsPane } from './ChatOverview';
 import { followLatestOnResize, Md, ThreadPanel, ThreadSum } from './ChatThread';
 import { Icon, Modal, Portrait } from './common';
+import { DayLine, useDayTick } from './DayLine';
 import { DeskWork, deskBody } from './DeskNote';
 import { FileCard, FilesPane } from './Files';
 import { DmNotifyMenu, RoomNotifyMenu } from './RoomNotify';
@@ -316,6 +318,7 @@ export function ChatPanel({
     if (sel?.k === 'pick') findBox.current?.focus();
   }, [key]);
 
+  useDayTick();
   const lines: Line[] =
     sel?.k === 'dm'
       ? (house.dmChat.value[sel.uid] ?? [])
@@ -1289,6 +1292,7 @@ export function ChatPanel({
                   dividerId > 0 && m.id >= dividerId && (idx === 0 || (lines[idx - 1]?.id ?? 0) < dividerId);
                 return (
                   <Fragment key={m.id}>
+                    {(idx === 0 || dayKey(lines[idx - 1]?.at ?? 0) !== dayKey(m.at)) && <DayLine at={m.at} />}
                     {divider && (
                       <li class="newline">
                         <span>ยังไม่ได้อ่าน</span>
