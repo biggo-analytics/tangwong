@@ -85,12 +85,33 @@ test('poke: B hears the chime and sees the card even in focus mode, taps เด�
   await b.getByRole('button', { name: /โฟกัส/ }).first().click();
   await expect(b.locator('#wc')).toHaveAttribute('data-hearing', '');
 
+  // watch the real audio: every note of the ring is an oscillator, and the context must be running when it starts
+  await b.evaluate(() => {
+    const w = window as unknown as { __notes: string[] };
+    w.__notes = [];
+    const make = AudioContext.prototype.createOscillator;
+    AudioContext.prototype.createOscillator = function (this: AudioContext) {
+      w.__notes.push(this.state);
+      return make.call(this);
+    };
+  });
+
   await a.locator('.person-btn', { hasText: 'แพรว' }).click();
   await a.getByRole('button', { name: 'เรียก', exact: true }).click();
   await expect(a.getByText('เรียก แพรว แล้ว')).toBeVisible();
 
   const card = b.locator('.pokebar');
   await expect(card).toContainText('ต้น เรียกคุณ');
+  // the ring is really played: its four notes (then the next burst) start on a running audio context
+  await expect
+    .poll(() => b.evaluate(() => (window as unknown as { __notes: string[] }).__notes.length))
+    .toBeGreaterThanOrEqual(4);
+  expect(await b.evaluate(() => (window as unknown as { __notes: string[] }).__notes.slice(0, 4))).toEqual([
+    'running',
+    'running',
+    'running',
+    'running',
+  ]);
   await expect(b.locator('body')).toHaveAttribute('data-last-sfx', 'chime');
   // the call keeps ringing (a repeating ringtone) until B answers
   await expect(b.locator('body')).toHaveAttribute('data-ringing', '1');

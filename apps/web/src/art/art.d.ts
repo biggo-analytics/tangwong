@@ -33,7 +33,10 @@ export interface Light {
   f?: number;
 }
 export interface Sfx {
+  /** The switch for the game and effect sounds. The alerts (chat, poke, ring) are not affected by it. */
   on: boolean;
+  /** The audio context, made and resumed when asked; call it from a user gesture so the browser lets it run. */
+  ctx(): { state: string; resume(): Promise<void> } | null;
   /** Master level, 0 to 1, of the game and effect sounds. */
   volume: number;
   /** Master level, 0 to 1, of the alert sounds: chat, poke and ring. */

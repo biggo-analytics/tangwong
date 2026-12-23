@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   markStale,
-  reloadIn,
   staleBuild,
   staleBusy,
   staleHidden,
@@ -32,58 +31,51 @@ describe('stale build notice', () => {
   });
 });
 
-describe('mandatory release updates', () => {
+describe('release updates only show the notice', () => {
   const build = 1_797_580_000_000;
   const next = build + 1;
   const response = (build: unknown) => Response.json({ build });
   let stop = () => {};
   beforeEach(() => {
     vi.useFakeTimers();
-    history.replaceState({ route: 1 }, '');
+    staleBuild.value = false;
+    staleHidden.value = false;
   });
   afterEach(() => {
     stop();
-    history.replaceState(null, '');
-    staleBusy.value = staleHidden.value = false;
+    staleBusy.value = staleHidden.value = staleBuild.value = false;
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });
 
-  it('warns even in a call, confirms a release twice, and prevents loops in the same tab', async () => {
+  it('raises the bar on a new build, even if the chunk hint was hidden, and never reloads the page', async () => {
     const reload = vi.fn();
+    vi.stubGlobal('location', { ...location, reload });
     const request = vi
       .fn()
       .mockResolvedValueOnce(response(build))
       .mockImplementation(async () => response(next));
     vi.stubGlobal('fetch', request);
-    staleBusy.value = staleHidden.value = true;
-    stop = watchReleases(build, reload);
-    await vi.advanceTimersByTimeAsync(59_999);
-    expect(request).toHaveBeenCalledExactlyOnceWith(
+    staleHidden.value = true;
+    stop = watchReleases(build);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(request).toHaveBeenCalledWith(
       '/build.json',
       expect.objectContaining({ cache: 'no-store', redirect: 'error' }),
     );
-    expect(reloadIn.value).toBe(0);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(reloadIn.value).toBe(15);
-    dispatchEvent(new Event('online'));
-    await vi.advanceTimersByTimeAsync(14_999);
-    expect(reloadIn.value).toBe(1);
+    expect(staleBuild.value).toBe(false);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(staleBuild.value).toBe(true);
+    expect(staleHidden.value).toBe(false);
+    // the person hides it: later checks of the same build leave it hidden
+    staleHidden.value = true;
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(staleHidden.value).toBe(true);
     expect(reload).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    expect(request).toHaveBeenCalledTimes(3);
-    expect(reload).toHaveBeenCalledOnce();
-    expect(history.state).toMatchObject({ route: 1, twReload: Date.now() });
-    stop();
-    stop = watchReleases(build, reload);
-    await vi.advanceTimersByTimeAsync(61_000);
-    expect(reload).toHaveBeenCalledOnce();
-    expect(reloadIn.value).toBe(0);
   });
 
-  it('rejects failures and invalid build markers and cancels the update if the release rolls back', async () => {
-    const reload = vi.fn();
+  it('rejects failures and invalid build markers, and drops the notice if the release rolls back', async () => {
     const request = vi
       .fn()
       .mockRejectedValueOnce(new Error('offline'))
@@ -94,17 +86,28 @@ describe('mandatory release updates', () => {
       .mockResolvedValueOnce(response(next))
       .mockResolvedValueOnce(response(build));
     vi.stubGlobal('fetch', request);
-    stop = watchReleases(build, reload);
+    stop = watchReleases(build);
     for (const name of ['pageshow', 'online', 'vite:preloadError', 'visibilitychange', 'online']) {
       await vi.advanceTimersByTimeAsync(0);
-      expect(reloadIn.value).toBe(0);
+      expect(staleBuild.value).toBe(false);
       dispatchEvent(new Event(name));
     }
     await vi.advanceTimersByTimeAsync(0);
-    expect(reloadIn.value).toBe(15);
-    await vi.advanceTimersByTimeAsync(15_000);
-    expect(reload).not.toHaveBeenCalled();
-    expect(reloadIn.value).toBe(0);
+    expect(staleBuild.value).toBe(true);
+    dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(staleBuild.value).toBe(false);
+  });
+
+  it('keeps a chunk-failure notice when the build is unchanged', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async () => response(build)),
+    );
+    markStale();
+    stop = watchReleases(build);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(staleBuild.value).toBe(true);
   });
 
   it('skips the departing document and checks again when the tab becomes visible', async () => {
@@ -120,34 +123,33 @@ describe('mandatory release updates', () => {
     dispatchEvent(new Event('visibilitychange'));
     await vi.advanceTimersByTimeAsync(0);
     expect(request).toHaveBeenCalledTimes(2);
-    expect(reloadIn.value).toBe(15);
+    expect(staleBuild.value).toBe(true);
   });
 
-  it('checks on controller changes without reloading on install and handles the legacy worker ping', async () => {
+  it('checks on controller changes, asks the worker to update once, and answers the legacy worker ping', async () => {
+    const update = vi.fn().mockRejectedValue(new Error('blocked'));
     const worker = Object.assign(new EventTarget(), {
-      getRegistration: vi.fn().mockResolvedValue({ update: vi.fn().mockRejectedValue(new Error('blocked')) }),
+      getRegistration: vi.fn().mockResolvedValue({ update }),
     });
     vi.stubGlobal('navigator', { serviceWorker: worker, onLine: true });
-    const request = vi.fn().mockResolvedValueOnce(response(build)).mockResolvedValueOnce(response(next));
+    const request = vi.fn().mockImplementation(async () => response(next));
     vi.stubGlobal('fetch', request);
-    const reload = vi.fn();
-    stop = watchReleases(build, reload);
+    stop = watchReleases(build);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(staleBuild.value).toBe(true);
+    expect(worker.getRegistration).toHaveBeenCalledOnce();
     worker.dispatchEvent(new Event('controllerchange'));
     await vi.advanceTimersByTimeAsync(0);
-    expect(reloadIn.value).toBe(0);
+    expect(worker.getRegistration).toHaveBeenCalledOnce();
     const postMessage = vi.fn();
     worker.dispatchEvent(
       new MessageEvent('message', { data: 'tw:watching', ports: [{ postMessage } as unknown as MessagePort] }),
     );
     expect(postMessage).toHaveBeenCalledWith(true);
-    worker.dispatchEvent(new Event('controllerchange'));
-    await vi.advanceTimersByTimeAsync(0);
-    expect(reloadIn.value).toBe(15);
-    expect(worker.getRegistration).toHaveBeenCalledOnce();
+    const calls = request.mock.calls.length;
     stop();
     worker.dispatchEvent(new Event('controllerchange'));
     await vi.advanceTimersByTimeAsync(65_000);
-    expect(request).toHaveBeenCalledTimes(2);
-    expect(reload).not.toHaveBeenCalled();
+    expect(request).toHaveBeenCalledTimes(calls);
   });
 });
