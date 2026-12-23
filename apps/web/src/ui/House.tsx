@@ -962,7 +962,14 @@ function HouseShell({ view }: { view: HouseView }) {
     else house.send({ t: 'poke.reply', to: from, ack: true });
   };
   /** Every card that asks for an answer (a poke, a private talk, a group) rings until it is answered or gives up. */
-  const ringForCard = () => {
+  const lastRang = useRef(new Map<number, number>());
+  /** A talk or group invite has no server cooldown like a poke, so one sender cannot make it ring again and again. */
+  const ringForCard = (from?: number) => {
+    if (from) {
+      const now = Date.now();
+      if (now - (lastRang.current.get(from) ?? 0) < POKE_GAP_MS) return;
+      lastRang.current.set(from, now);
+    }
     A.SFX.ring(POKE_RING_MS);
     document.body.dataset.lastSfx = 'chime';
     document.body.dataset.sfxCount = String(Number(document.body.dataset.sfxCount ?? 0) + 1);
@@ -1019,7 +1026,7 @@ function HouseShell({ view }: { view: HouseView }) {
         }
         showIncomingCall();
         incoming.value = from;
-        ringForCard();
+        ringForCard(from);
         house.notify(`${nameOf(from)} ชวนคุยส่วนตัว`, 'info');
       } else if (op === 'yes' && asking.value === from) startTalk(from);
       else if (op === 'no' && asking.value === from) {
@@ -1084,7 +1091,7 @@ function HouseShell({ view }: { view: HouseView }) {
     house.onGroupInvite = (m) => {
       showIncomingCall();
       grpInvite.value = m;
-      ringForCard();
+      ringForCard(m.from);
       house.notify(`${nameOf(m.from)} ชวนคุยกลุ่ม`, 'info');
     };
     return () => {
