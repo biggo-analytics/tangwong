@@ -16,7 +16,7 @@
     "@tangwong/games": "workspace:*",
     "@tangwong/meeting": "workspace:*",
     "@tangwong/protocol": "workspace:*",
-    "hono": "4.13.23",
+    "hono": "4.13.26",
     "valibot": "1.6.0"
   },
   "devDependencies": {
