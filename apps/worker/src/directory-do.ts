@@ -79,6 +79,13 @@ export class DirectoryDO extends DurableObject<Env> {
     this.sql.exec('CREATE INDEX IF NOT EXISTS reports_age ON reports(created)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS report_erasure(sender TEXT PRIMARY KEY, expires INTEGER NOT NULL)');
     this.sql.exec('CREATE INDEX IF NOT EXISTS erasure_age ON report_erasure(expires)');
+    // what stays of a closed report: no message and no pictures, only the result the reporter can read. It keeps the
+    // report's own time, so it leaves with the same 30 days (see alarm) and with the reporter's erasure.
+    this.sql.exec(
+      'CREATE TABLE IF NOT EXISTS report_outcomes(id TEXT PRIMARY KEY, sender TEXT NOT NULL, category TEXT NOT NULL, status TEXT NOT NULL, reply TEXT NOT NULL, created INTEGER NOT NULL, closed INTEGER NOT NULL)',
+    );
+    this.sql.exec('CREATE INDEX IF NOT EXISTS outcomes_sender ON report_outcomes(sender, created)');
+    this.sql.exec('CREATE INDEX IF NOT EXISTS outcomes_age ON report_outcomes(created)');
   }
 
   /** Only new, enrolled houses participate. Retain a bounded count, never a customer list. */
@@ -169,10 +176,12 @@ export class DirectoryDO extends DurableObject<Env> {
     this.sql.exec('DELETE FROM reports WHERE created <= ?', now - RETENTION);
     // a picture is newer than its report: none may outlive it
     this.sql.exec('DELETE FROM report_images WHERE report_id NOT IN (SELECT id FROM reports)');
+    this.sql.exec('DELETE FROM report_outcomes WHERE created <= ?', now - RETENTION);
     this.sql.exec('DELETE FROM report_erasure WHERE expires <= ?', now);
+    // (a picture is never older than its report, so the report's time covers it too: SQLite takes five terms here)
     const next = this.sql
       .exec<{ at: number | null }>(
-        'SELECT MIN(at) at FROM (SELECT MIN(created) + ? at FROM reports UNION ALL SELECT MIN(created) + ? at FROM report_images UNION ALL SELECT MIN(expires) at FROM report_erasure UNION ALL SELECT MIN(at)+? at FROM monitor_bins UNION ALL SELECT MIN(at)+? at FROM monitor_actions)',
+        'SELECT MIN(at) at FROM (SELECT MIN(created) + ? at FROM reports UNION ALL SELECT MIN(created) + ? at FROM report_outcomes UNION ALL SELECT MIN(expires) at FROM report_erasure UNION ALL SELECT MIN(at)+? at FROM monitor_bins UNION ALL SELECT MIN(at)+? at FROM monitor_actions)',
         RETENTION,
         RETENTION,
         RETAIN,
@@ -258,12 +267,83 @@ export class DirectoryDO extends DurableObject<Env> {
       this.sql.exec('INSERT OR REPLACE INTO report_erasure VALUES (?,?)', sender, expires);
       this.sql.exec('DELETE FROM report_images WHERE report_id IN (SELECT id FROM reports WHERE sender = ?)', sender);
       this.sql.exec('DELETE FROM reports WHERE sender = ?', sender);
+      this.sql.exec('DELETE FROM report_outcomes WHERE sender = ?', sender);
     });
   }
 
-  async closeReport(id: string) {
-    this.sql.exec('DELETE FROM report_images WHERE report_id = ?', id);
-    return this.sql.exec('DELETE FROM reports WHERE id = ?', id).rowsWritten > 0;
+  /**
+   * Close a report: its message and pictures go now, and only the result (status and the operator's short reply) stays
+   * for the reporter, until the report is 30 days old. False when there is no such report.
+   */
+  async closeReport(id: string, status: 'fixed' | 'wontfix' = 'fixed', reply = '') {
+    const now = Date.now();
+    const row = this.sql
+      .exec<{ sender: string; category: string; created: number }>(
+        'SELECT sender, category, created FROM reports WHERE id = ?',
+        id,
+      )
+      .toArray()[0];
+    if (!row) return false;
+    await this.scheduleCleanup(row.created + RETENTION);
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec(
+        'INSERT OR REPLACE INTO report_outcomes VALUES (?, ?, ?, ?, ?, ?, ?)',
+        id,
+        row.sender,
+        row.category,
+        status,
+        reply,
+        row.created,
+        now,
+      );
+      this.sql.exec('DELETE FROM report_images WHERE report_id = ?', id);
+      this.sql.exec('DELETE FROM reports WHERE id = ?', id);
+    });
+    return true;
+  }
+
+  /** The reports of one reporter, newest first: waiting ones (no text) and closed ones with their result. */
+  async myReports(sender: string, max = 20) {
+    const since = Date.now() - RETENTION;
+    return this.sql
+      .exec<{
+        id: string;
+        category: string;
+        status: string;
+        reply: string;
+        created: number;
+        closed: number | null;
+      }>(
+        "SELECT id, category, 'open' AS status, '' AS reply, created, NULL AS closed FROM reports WHERE sender = ? AND created > ? UNION ALL SELECT id, category, status, reply, created, closed FROM report_outcomes WHERE sender = ? AND created > ? ORDER BY created DESC, id LIMIT ?",
+        sender,
+        since,
+        sender,
+        since,
+        max,
+      )
+      .toArray();
+  }
+
+  /** A page of waiting reports for the operator, oldest first. The cursor is `<created>.<id>` of the last one seen. */
+  async reportPage(after: string) {
+    const since = Date.now() - RETENTION;
+    const [at, last] = after ? [Number(after.split('.')[0]), after.split('.')[1] ?? ''] : [0, ''];
+    const rows = this.sql
+      .exec<{ id: string; category: string; message: string; created: number; images: number }>(
+        'SELECT id, category, message, created, (SELECT COUNT(*) FROM report_images WHERE report_id = reports.id) AS images FROM reports WHERE created > ? AND (created > ? OR (created = ? AND id > ?)) ORDER BY created, id LIMIT 26',
+        since,
+        at,
+        at,
+        last,
+      )
+      .toArray();
+    const reports = rows.slice(0, 25);
+    const tail = reports[reports.length - 1];
+    return {
+      reports,
+      next: rows.length > 25 && tail ? `${tail.created}.${tail.id}` : null,
+      pending: this.sql.exec<{ n: number }>('SELECT COUNT(*) n FROM reports WHERE created > ?', since).one().n,
+    };
   }
 
   /** Legacy local storage is untrusted. Never wake or create arbitrary SpaceDOs from imported IDs. */
