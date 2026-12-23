@@ -821,6 +821,97 @@ describe('Mesh: what each link carries', () => {
     }
   });
 
+  it('carries a voice louder than an element can go through a Web Audio gain, and falls back without one', async () => {
+    const { friendsVolume } = await import('../src/lib/mixer');
+    const gains: { gain: { value: number } }[] = [];
+    const taps: { stream: unknown; to?: unknown; off: boolean }[] = [];
+    class FakeCtx {
+      destination = {};
+      createGain() {
+        const g = { gain: { value: 1 }, connect: (n: unknown) => n, disconnect() {} };
+        gains.push(g);
+        return g;
+      }
+      // a remote stream is tapped as a stream: createMediaElementSource would be silent for it in Chrome
+      createMediaStreamSource(stream: unknown) {
+        const t = { stream, to: undefined as unknown, off: false };
+        taps.push(t);
+        return {
+          connect: (n: unknown) => {
+            t.to = n;
+            return n;
+          },
+          disconnect: () => {
+            t.off = true;
+          },
+        };
+      }
+      resume() {
+        return Promise.resolve();
+      }
+      close() {
+        return Promise.resolve();
+      }
+    }
+    vi.stubGlobal('AudioContext', FakeCtx);
+    try {
+      const { mesh } = setup(1);
+      mesh.update(new Set([2, 3]), new Set([2, 3]));
+      mesh.setVolume(3, 0.5);
+      const [near, far] = [...audios()];
+      const stream = { getAudioTracks: () => [{}] };
+      Object.defineProperty(near, 'srcObject', { value: stream, configurable: true, writable: true });
+      Object.defineProperty(far, 'srcObject', {
+        value: { getAudioTracks: () => [{}] },
+        configurable: true,
+        writable: true,
+      });
+      friendsVolume.value = 1.6;
+      // the near friend (1 x 1.6) is boosted from its stream; the element plays at 0 only to keep the stream flowing.
+      // The far one (0.8) needs no boost.
+      expect(taps.map((t) => t.stream)).toEqual([stream]);
+      expect(taps[0]!.to).toBe(gains.at(-1));
+      expect(gains.at(-1)!.gain.value).toBe(1.6);
+      expect([near!.volume, far!.volume]).toEqual([0, 0.8]);
+      // deafen silences the boosted path too, and hearing again restores it
+      mesh.setDeafened(true);
+      expect(gains.at(-1)!.gain.value).toBe(0);
+      mesh.setDeafened(false);
+      expect(gains.at(-1)!.gain.value).toBe(1.6);
+      friendsVolume.value = 0;
+      expect(gains.at(-1)!.gain.value).toBe(0);
+      friendsVolume.value = 0.5;
+      expect(gains.at(-1)!.gain.value).toBe(0.5);
+      expect(far!.volume).toBe(0.25);
+      // a new stream on the same link is tapped again, and the old tap let go
+      const next = { getAudioTracks: () => [{}] };
+      Object.defineProperty(near, 'srcObject', { value: next, configurable: true, writable: true });
+      friendsVolume.value = 0.6;
+      expect(taps.map((t) => [t.stream === next, t.off])).toEqual([
+        [false, true],
+        [true, false],
+      ]);
+      mesh.closeAll();
+    } finally {
+      friendsVolume.value = 1;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps an element volume at 1 when there is no Web Audio to boost with', async () => {
+    const { friendsVolume } = await import('../src/lib/mixer');
+    vi.stubGlobal('AudioContext', undefined);
+    try {
+      const { mesh } = setup(1);
+      mesh.update(new Set([2]), new Set([2]));
+      friendsVolume.value = 2;
+      expect([...audios()].map((a) => a.volume)).toEqual([1]);
+    } finally {
+      friendsVolume.value = 1;
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('sets each voice volume within 0..1, and deafens everyone but my talk partners', () => {
     const { mesh } = setup(1);
     mesh.update(new Set([2, 3]), new Set([2, 3]));

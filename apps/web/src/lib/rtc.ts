@@ -54,6 +54,11 @@ interface Link {
   audio: HTMLAudioElement;
   /** How loud they should be before the friends' master volume (0 to 1: nearness, a call, a talk). Missing: 1. */
   gain?: number;
+  /** Set once a voice is louder than an audio element can go (volume tops out at 1): the Web Audio gain that carries it. */
+  boost?: GainNode;
+  boostSrc?: MediaStreamAudioSourceNode;
+  /** The stream `boostSrc` was made from. */
+  boostFor?: MediaStream | null;
   /** Generation of this connection, chosen by the offerer and carried on every signal (undefined: an old peer). */
   gen?: number;
   /** Fires when the link is still not connected a while after it was created (see {@link CONNECT_MS}). */
@@ -184,7 +189,7 @@ export class Mesh {
     this.healTimer = setInterval(() => this.heal(), HEAL_MS);
     this.stopMaster = effect(() => {
       const master = friendsVolume.value;
-      for (const l of this.allLinks()) l.audio.volume = (l.gain ?? 1) * master;
+      for (const l of this.allLinks()) this.applyVolume(l, master);
     });
   }
 
@@ -239,7 +244,7 @@ export class Mesh {
             !link.audio.srcObject ||
             link.audio.paused ||
             link.audio.muted ||
-            !link.audio.volume
+            (!link.audio.volume && !link.boost)
           ) {
             gap = entry.missingSince ?? (entry.lastHealthy === undefined ? entry.since : now);
             entry.progress = undefined;
@@ -282,7 +287,7 @@ export class Mesh {
     if (this.house.quality && !document.hidden && Date.now() >= this.sampleAt) {
       this.sampleAt = Date.now() + 60000;
       const links = [...this.allLinks()].filter(
-        (l) => l.pc.connectionState === 'connected' && !l.audio.muted && l.audio.volume > 0,
+        (l) => l.pc.connectionState === 'connected' && !l.audio.muted && (l.audio.volume > 0 || !!l.boost),
       );
       const chosen = links.length ? links[this.sampleIndex++ % links.length] : undefined;
       if (chosen) void sampleVoice(chosen.pc, !!chosen.sfu);
@@ -372,7 +377,66 @@ export class Mesh {
     const l = this.links.get(sid) ?? this.forwarded.get(sid);
     if (!l) return;
     l.gain = Math.max(0, Math.min(1, v));
-    l.audio.volume = l.gain * friendsVolume.peek();
+    this.applyVolume(l, friendsVolume.peek());
+  }
+
+  private boostCtx: AudioContext | null = null;
+
+  /**
+   * One friend's loudness: how near they are (0 to 1) times the friends master (0 to 2). An audio element stops at 1,
+   * so beyond that the voice goes through a Web Audio gain (made only when first needed; from then on it carries the
+   * whole level). The remote stream is tapped with createMediaStreamSource, not createMediaElementSource (which gives
+   * silence for a WebRTC stream in Chrome). The element keeps playing the stream at volume 0, because Chrome only lets
+   * a remote stream flow while it is attached to a playing element. Deafen (`audio.muted`) silences the gain too.
+   */
+  private applyVolume(l: Link, master: number) {
+    const total = (l.gain ?? 1) * master;
+    if (!l.boost && total <= 1) {
+      l.audio.volume = total;
+      return;
+    }
+    if (!l.boost) {
+      const AC = globalThis.AudioContext;
+      if (!AC) {
+        l.audio.volume = Math.min(1, total);
+        return;
+      }
+      try {
+        this.boostCtx ??= new AC();
+        l.boost = this.boostCtx.createGain();
+        l.boost.connect(this.boostCtx.destination);
+        void this.boostCtx.resume?.();
+      } catch {
+        l.boost = undefined;
+        l.audio.volume = Math.min(1, total);
+        return;
+      }
+    }
+    // the stream may have been replaced (a rebuilt link, a new SFU track) since the last look
+    const stream = (l.audio.srcObject as MediaStream | null) ?? null;
+    if (l.boostFor !== stream && this.boostCtx) {
+      l.boostSrc?.disconnect();
+      l.boostSrc = undefined;
+      l.boostFor = stream;
+      if (stream?.getAudioTracks().length) {
+        try {
+          l.boostSrc = this.boostCtx.createMediaStreamSource(stream);
+          l.boostSrc.connect(l.boost);
+        } catch {
+          l.boostSrc = undefined;
+        }
+      }
+    }
+    l.boost.gain.value = l.audio.muted ? 0 : total;
+    l.audio.volume = 0;
+  }
+
+  private unboost(l: Link) {
+    l.boostSrc?.disconnect();
+    l.boost?.disconnect();
+    l.boostSrc = undefined;
+    l.boost = undefined;
+    l.boostFor = undefined;
   }
 
   /** Deafen: mute every incoming voice, except the people I am in a talk with (see {@link setTalkers}). */
@@ -394,7 +458,10 @@ export class Mesh {
 
   private applyMute() {
     if (this.muted) for (const sid of this.expected.keys()) if (!this.talkers.has(sid)) this.expected.delete(sid);
-    for (const l of this.allLinks()) l.audio.muted = this.muted && !this.talkers.has(l.sid);
+    for (const l of this.allLinks()) {
+      l.audio.muted = this.muted && !this.talkers.has(l.sid);
+      if (l.boost) this.applyVolume(l, friendsVolume.peek());
+    }
   }
 
   private playAudio(audio: HTMLAudioElement, sid: number, tag: string) {
@@ -441,6 +508,8 @@ export class Mesh {
     this.sfu.stop();
     this.stopMaster?.();
     this.stopMaster = null;
+    void this.boostCtx?.close?.().catch(() => {});
+    this.boostCtx = null;
     this.watchLevels(false);
     if (this.healTimer) clearInterval(this.healTimer);
     this.healTimer = null;
@@ -601,6 +670,7 @@ export class Mesh {
       if (!l) return;
       this.forwarded.delete(sid);
       l.audio.srcObject = null;
+      this.unboost(l);
       l.audio.remove();
       this.loudAt.delete(sid);
       this.energy.delete(sid);
@@ -618,6 +688,7 @@ export class Mesh {
     if (l.sfu?.mic !== media.mic) {
       l.audio.srcObject = media.mic?.stream ?? null;
       if (media.mic) void l.audio.play().catch(() => undefined);
+      if (l.boost) this.applyVolume(l, friendsVolume.peek());
     }
     l.sfu = media;
     const prev = this.remote.peek().get(sid);
@@ -636,7 +707,7 @@ export class Mesh {
         this.playAudio(audio, sid, 'pause-err');
     });
     audio.muted = this.muted && !this.talkers.has(sid);
-    audio.volume = friendsVolume.peek();
+    audio.volume = Math.min(1, friendsVolume.peek());
     this.host.append(audio);
     return audio;
   }
@@ -666,6 +737,7 @@ export class Mesh {
         voiceLog('track', sid, e.track.readyState, e.track.muted);
         audio.srcObject = stream;
         this.playAudio(audio, sid, 'track-err');
+        if (link.boost) this.applyVolume(link, friendsVolume.peek());
       } else if (i === 1) this.setRemote(sid, { cam: stream });
       else if (i === 2) this.setRemote(sid, { screen: stream });
     };
@@ -882,6 +954,7 @@ export class Mesh {
     l.pc.onnegotiationneeded = null;
     l.pc.close();
     l.audio.srcObject = null;
+    this.unboost(l);
     l.audio.remove();
     const next = new Map(this.remote.value);
     next.delete(sid);

@@ -42,6 +42,7 @@ beforeEach(() => {
 afterEach(() => {
   SFX.volume = 1;
   SFX.alertVolume = 1;
+  SFX.ringVolume = 1;
   SFX.stopRing();
   vi.unstubAllGlobals();
 });
@@ -65,12 +66,42 @@ it('keeps the effect and the alert sounds on their own master levels', () => {
   expect(lastBus()).toBeCloseTo(0.275);
 });
 
-it('applies a level set before the first sound, clamps it, and the ring follows the alert level', () => {
+it('applies a gain set before the first sound, clamps it to 0..2, and doubles at 2', () => {
   SFX.volume = 7;
-  expect(SFX.volume).toBe(1);
+  expect(SFX.volume).toBe(2);
   SFX.volume = -1;
-  SFX.alertVolume = 0.4;
+  expect(SFX.volume).toBe(0);
+  SFX.alertVolume = 2;
+  SFX.chatPop();
+  expect(lastBus()).toBeCloseTo(1.1);
+});
+
+it('puts the ring and the chat alerts on their own buses', () => {
+  SFX.alertVolume = 0.2;
+  SFX.ringVolume = 1.6;
   SFX.ring(3000);
-  expect(lastBus()).toBeCloseTo(0.22);
+  expect(lastBus()).toBeCloseTo(0.88);
   SFX.stopRing();
+  SFX.chatChime();
+  expect(lastBus()).toBeCloseTo(0.11);
+  SFX.ringVolume = 0;
+  SFX.ring(3000);
+  expect(lastBus()).toBe(0);
+  SFX.stopRing();
+});
+
+it('rings even with the effects switch off, and the switch still silences the effects', () => {
+  SFX.on = false;
+  try {
+    SFX.ringVolume = 1;
+    SFX.ring(3000);
+    expect(lastBus()).toBeCloseTo(0.55);
+    expect(SFX.ringing).toBe(true);
+    SFX.stopRing();
+    notes.length = 0;
+    SFX.pop();
+    expect(notes).toHaveLength(0);
+  } finally {
+    SFX.on = true;
+  }
 });

@@ -37,10 +37,12 @@ export interface Sfx {
   on: boolean;
   /** The audio context, made and resumed when asked; call it from a user gesture so the browser lets it run. */
   ctx(): { state: string; resume(): Promise<void> } | null;
-  /** Master level, 0 to 1, of the game and effect sounds. */
+  /** Master gain, 0 to 2 (1 is the usual level), of the game and effect sounds. */
   volume: number;
-  /** Master level, 0 to 1, of the alert sounds: chat, poke and ring. */
+  /** Master gain, 0 to 2, of the chat alert sounds (a new message, a mention). */
   alertVolume: number;
+  /** Master gain, 0 to 2, of the ring: a call, a poke, the bell. */
+  ringVolume: number;
   /** a card sliding across felt and landing */
   card(delay?: number): void;
   /** a card snapped over */
