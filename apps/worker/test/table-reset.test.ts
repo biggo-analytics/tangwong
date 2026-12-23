@@ -1,8 +1,8 @@
-import { env } from 'cloudflare:test';
+import { env, runDurableObjectAlarm } from 'cloudflare:test';
 import type { PokState, PokView, XoState, XoView } from '@tangwong/games';
-import type { TableServerMsg } from '@tangwong/protocol';
+import type { RoundRecord, TableServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
-import { type Client, connect, inviteAndJoin, newHouse, signup, waitFor } from './helpers';
+import { api, type Client, connect, inviteAndJoin, json, newHouse, signup, waitFor } from './helpers';
 
 const viewOf = <V>(c: Client<TableServerMsg<V>>): V | undefined => {
   for (let i = c.msgs.length - 1; i >= 0; i--) {
@@ -91,4 +91,45 @@ it('เริ่มใหม่ in Pok Deng keeps every seat and its chips in es
   expect(await bank().balance('escrow:pok-1')).toBe(escrow);
   expect(await bank().balance(a.uid)).toBe(mine);
   expect(await bank().audit()).toMatchObject({ sum: 0, negatives: 0 });
+});
+
+it('rounds played after a restart do not overwrite the replays of the rounds before it', async () => {
+  const a = await signup('แพรว');
+  const house = await newHouse(a.cookie);
+  const path = `/api/houses/${house.id}/tables/pok-1/ws`;
+  const stub = () => env.TABLE.get(env.TABLE.idFromName(`${house.id}:pok-1`));
+  const wa = await connect<TableServerMsg<PokView>>(path, a.cookie);
+  await wa.next('welcome');
+  wa.send({ t: 'sit', seat: 0 });
+  await viewWhere(wa, (v) => v.seats[0]?.id === a.uid);
+  wa.send({ t: 'addBot', seat: 1, style: 'easy' });
+  await viewWhere(wa, (v) => v.seats[1]?.bot === 'easy');
+  const play = async () => {
+    wa.send({ t: 'bet', amount: 100 });
+    wa.send({ t: 'start' });
+    for (let step = 0; step < 40; step++) {
+      const s = (await stub().debugState()) as PokState;
+      if (s.phase === 'settled') return;
+      if (s.phase === 'waiting') {
+        await new Promise((r) => setTimeout(r, 20));
+        continue;
+      }
+      const actor = s.seats[s.phase === 'cut' ? s.cutter! : s.turn!]!;
+      if (actor.bot) await runDurableObjectAlarm(stub());
+      else wa.send(s.phase === 'cut' ? { t: 'cut', at: 9 } : { t: 'stand' });
+      await waitFor(async () => {
+        const t = (await stub().debugState()) as PokState;
+        return t.phase !== s.phase || t.turn !== s.turn || t.cut !== s.cut ? true : undefined;
+      });
+    }
+    throw new Error('the round did not settle');
+  };
+  await play();
+  wa.send({ t: 'reset' });
+  await viewWhere(wa, (v) => v.round === 0);
+  await play();
+  const { rounds } = await json<{ rounds: RoundRecord[] }>(
+    api(`/api/houses/${house.id}/tables/pok-1/rounds`, { cookie: a.cookie }),
+  );
+  expect(rounds.map((r) => r.round)).toEqual([2, 1]);
 });

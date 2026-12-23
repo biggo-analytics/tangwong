@@ -103,6 +103,7 @@ import {
   type HouseView,
   houseDay,
   INVITE_GAP_MS,
+  INVITE_TTL_MS,
   initialLife,
   initialOffice,
   initialSocial,
@@ -2835,7 +2836,7 @@ export class SpaceDO extends DurableObject<Env> {
   private pokes = new Map<string, number>();
   private pokeAnswered = new Set<string>();
   /** `from>to` session ids -> when the last game invitation was sent (in memory, like pokes). */
-  private invites = new Map<string, number>();
+  private invites = new Map<string, { at: number; table: string; open: boolean }>();
   private layoutRate = new Map<string, { at: number; n: number }>();
   private layoutAllowed(uid: string, now: number): boolean {
     const r = this.layoutRate.get(uid);
@@ -8341,17 +8342,24 @@ export class SpaceDO extends DurableObject<Env> {
       case 'game.invite': {
         const target = this.socketFor(m.to);
         if (!target || m.to === me.sid) return this.send(ws, { v: 1, t: 'error', code: 'no_target' });
+        const now = Date.now();
         if (m.op === 'ask') {
           if (!this.tableList().some((t) => t.table === m.table))
             return this.send(ws, { v: 1, t: 'error', code: 'no_table' });
           const key = `${me.sid}>${m.to}`;
-          const now = Date.now();
-          const wait = (this.invites.get(key) ?? 0) + INVITE_GAP_MS - now;
+          const wait = (this.invites.get(key)?.at ?? 0) + INVITE_GAP_MS - now;
           if (wait > 0)
             return this.send(ws, { v: 1, t: 'error', code: 'invite_wait', reason: String(Math.ceil(wait / 1000)) });
           if (this.invites.size > 500)
-            for (const [k, at] of this.invites) if (now - at > INVITE_GAP_MS) this.invites.delete(k);
-          this.invites.set(key, now);
+            for (const [k, i] of this.invites) if (now - i.at > INVITE_TTL_MS) this.invites.delete(k);
+          this.invites.set(key, { at: now, table: m.table, open: true });
+        } else {
+          // an answer only goes to someone who asked me lately (once), and a withdrawal only to someone I asked
+          const key = m.op === 'end' ? `${me.sid}>${m.to}` : `${m.to}>${me.sid}`;
+          const i = this.invites.get(key);
+          if (!i?.open || i.table !== m.table || now - i.at > INVITE_TTL_MS) return;
+          // closing keeps the entry (and its time), so the gap between two asks still holds
+          this.invites.set(key, { ...i, open: false });
         }
         this.send(target, { v: 1, t: 'game.invite', from: me.sid, table: m.table, op: m.op });
         return;

@@ -17,16 +17,38 @@ async function crowd(n: number) {
   return people;
 }
 
-it('passes a game invitation, the answer and the withdrawal on to the one person, with the sender id', async () => {
+it('passes an invitation and its answer on to the one person, with the sender id', async () => {
   const [a, b, c] = await crowd(3);
   a!.c.send({ t: 'game.invite', to: b!.sid, table: 'xo-1', op: 'ask' });
   expect(await b!.c.next('game.invite')).toEqual({ v: 1, t: 'game.invite', from: a!.sid, table: 'xo-1', op: 'ask' });
   b!.c.send({ t: 'game.invite', to: a!.sid, table: 'xo-1', op: 'no' });
   expect(await a!.c.next('game.invite')).toMatchObject({ from: b!.sid, op: 'no' });
+  // the invitation is closed now: a second answer and a withdrawal go nowhere
+  b!.c.send({ t: 'game.invite', to: a!.sid, table: 'xo-1', op: 'yes' });
+  a!.c.send({ t: 'game.invite', to: b!.sid, table: 'xo-1', op: 'end' });
+  await sleep(100);
+  // (`next` took the first of each out of the list, so nothing else may be waiting)
+  expect(a!.c.msgs.some((m) => m.t === 'game.invite')).toBe(false);
+  expect(b!.c.msgs.some((m) => m.t === 'game.invite')).toBe(false);
+  expect(c!.c.msgs.some((m) => m.t === 'game.invite')).toBe(false);
+});
+
+it('passes a withdrawal on, and drops answers and withdrawals nobody asked for', async () => {
+  const [a, b, c] = await crowd(3);
+  // nothing was asked yet
+  b!.c.send({ t: 'game.invite', to: a!.sid, table: 'xo-1', op: 'yes' });
+  a!.c.send({ t: 'game.invite', to: b!.sid, table: 'xo-1', op: 'end' });
+  c!.c.send({ t: 'game.invite', to: a!.sid, table: 'xo-1', op: 'no' });
+  a!.c.send({ t: 'game.invite', to: b!.sid, table: 'xo-1', op: 'ask' });
+  expect(await b!.c.next('game.invite')).toMatchObject({ op: 'ask' });
+  // an answer for another table, and one from somebody who was not asked, are dropped
+  b!.c.send({ t: 'game.invite', to: a!.sid, table: 'pok-1', op: 'yes' });
+  c!.c.send({ t: 'game.invite', to: a!.sid, table: 'xo-1', op: 'yes' });
   a!.c.send({ t: 'game.invite', to: b!.sid, table: 'xo-1', op: 'end' });
   expect(await b!.c.next('game.invite', (m) => m.op === 'end')).toMatchObject({ from: a!.sid });
-  await sleep(80);
-  expect(c!.c.msgs.some((m) => m.t === 'game.invite')).toBe(false);
+  await sleep(100);
+  expect(a!.c.msgs.some((m) => m.t === 'game.invite')).toBe(false);
+  expect(b!.c.msgs.some((m) => m.t === 'game.invite')).toBe(false);
 });
 
 it('refuses an invitation to a table the house does not have, to nobody, and to oneself', async () => {

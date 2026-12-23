@@ -377,6 +377,8 @@ export class TableDO extends DurableObject<Env> {
    * that was cut short stay with their owners. Nothing is recorded as a finished round.
    */
   private restart(by: string) {
+    const offset = Number(this.kv('round-offset') ?? 0) + this.status().round;
+    this.sql.exec('INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)', 'round-offset', String(offset));
     const next = restartState(this.game!, this.s, this.gameCtx()) as State;
     // the fresh state is also "before" for `finished`, so cutting a round short never settles or records anything
     this.s = next;
@@ -567,13 +569,15 @@ export class TableDO extends DurableObject<Env> {
     this.sql.exec('INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)', 'state', JSON.stringify(next));
     const done = g.finished?.(prev, next, this.table) ?? null;
     if (done) {
+      // a restart starts the game's own count again; the stored number goes on, so no earlier replay is overwritten
+      const n = done.round + Number(this.kv('round-offset') ?? 0);
       this.sql.exec(
         'INSERT OR REPLACE INTO rounds(round, at, data) VALUES (?, ?, ?)',
-        done.round,
+        n,
         Date.now(),
         JSON.stringify(done.record),
       );
-      this.sql.exec('DELETE FROM rounds WHERE round <= ?', done.round - KEEP_ROUNDS);
+      this.sql.exec('DELETE FROM rounds WHERE round <= ?', n - KEEP_ROUNDS);
       if (this.chips && done.results.length && this.space !== 'default')
         this.ctx.waitUntil(
           this.bank
