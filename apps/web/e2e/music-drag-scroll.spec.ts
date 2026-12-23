@@ -34,11 +34,14 @@ test('dragging a song to the bottom or top edge of a long queue scrolls it, so t
   await a.mouse.move(g.x + g.width / 2, box.y + box.height - 6, { steps: 8 });
   await expect.poll(async () => (await max()) - (await top()), { timeout: 20_000 }).toBeLessThanOrEqual(1);
   await a.mouse.up();
+  await expect(panel(a).locator('.mu-q li.drag')).toHaveCount(0);
   // it landed at the end of the queue, for both people
   await expect(upcoming(a).last()).toHaveText(first);
   await expect(panel(a).locator('.mu-qh')).toContainText('ต่อไป · 99 เพลง');
   await b.locator('.side-foot .mu-card .mu-open').click();
   await expect(upcoming(b).last()).toHaveText(first);
+  // and it stays there for A: the order is the house's, not a picture left over from the drag
+  await expect(upcoming(a).last()).toHaveText(first);
 
   // and back up the same way: grab the last song, hold at the top edge, drop it at the head
   await expect.poll(top).toBeGreaterThan(1000);
@@ -49,6 +52,7 @@ test('dragging a song to the bottom or top edge of a long queue scrolls it, so t
   await a.mouse.move(g2.x + g2.width / 2, box.y + 6, { steps: 8 });
   await expect.poll(top, { timeout: 20_000 }).toBeLessThanOrEqual(1);
   await a.mouse.up();
+  await expect(panel(a).locator('.mu-q li.drag')).toHaveCount(0);
   await expect(upcoming(a).first()).toHaveText(first);
   await expect(panel(a).locator('.mu-qh')).toContainText('ต่อไป · 99 เพลง');
   expect(errors).toEqual([]);

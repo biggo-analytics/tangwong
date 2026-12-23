@@ -397,7 +397,13 @@ function Queue({ music, upcoming }: { music: MusicPlayer; upcoming: MusicTrack[]
     frame.current = 0;
     lastT.current = 0;
   };
-  useEffect(() => stopScroll, []);
+  useEffect(
+    () => () => {
+      stopScroll();
+      watching.current?.();
+    },
+    [],
+  );
 
   /** Where the dragged song goes for a pointer at this height: the row under it, also after the list has scrolled. */
   const place = (clientY: number) => {
@@ -430,8 +436,14 @@ function Queue({ music, upcoming }: { music: MusicPlayer; upcoming: MusicTrack[]
     }
     frame.current = requestAnimationFrame(tick);
   };
+  /** The pointer is followed on the window as well: a row that moves in the list can lose the pointer capture (WebKit does), and then the release would never reach the row. */
+  const watching = useRef<(() => void) | null>(null);
+  const latest = useRef({ onUp: () => {}, onMove: (_: PointerEvent) => {} });
   const endDrag = () => {
     stopScroll();
+    watching.current?.();
+    watching.current = null;
+    dragNow.current = null;
     setDrag(null);
   };
 
@@ -455,6 +467,18 @@ function Queue({ music, upcoming }: { music: MusicPlayer; upcoming: MusicTrack[]
     setDrag({ id, order: ids });
     stopScroll();
     if (s) frame.current = requestAnimationFrame(tick);
+    watching.current?.();
+    const up = () => latest.current.onUp();
+    const cancel = () => endDrag();
+    const mv = (ev: globalThis.PointerEvent) => latest.current.onMove(ev as unknown as PointerEvent);
+    window.addEventListener('pointermove', mv);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
+    watching.current = () => {
+      window.removeEventListener('pointermove', mv);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+    };
   };
   const onMove = (e: PointerEvent) => {
     if (!dragNow.current) return;
@@ -468,6 +492,7 @@ function Queue({ music, upcoming }: { music: MusicPlayer; upcoming: MusicTrack[]
     endDrag();
     if (at !== ids.indexOf(d.id)) move(d.id, at);
   };
+  latest.current = { onUp, onMove };
 
   if (rows.length === 0) return <p class="mu-none">ยังไม่มีเพลงต่อไป เพิ่มเพลงได้ด้านบน</p>;
   return (
