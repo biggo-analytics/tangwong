@@ -45,7 +45,8 @@ test('scrolling up loads older messages, keeps the place, and a link opens an ol
   await b.getByRole('button', { name: /^แชท/ }).click();
   const chat = b.locator('.chat');
   const list = chat.locator('ol');
-  await expect(list.getByText('ข้อความที่ 130', { exact: true })).toBeVisible();
+  // Wait for the initial scroll to the latest message before asking for the previous page.
+  await expect(list.getByText('ข้อความที่ 130', { exact: true })).toBeInViewport();
   // only the latest page is loaded
   await expect(list.getByText('ข้อความที่ 70', { exact: true })).toHaveCount(0);
   const firstId = await list.locator('li[data-mid]').first().getAttribute('data-mid');
@@ -56,10 +57,12 @@ test('scrolling up loads older messages, keeps the place, and a link opens an ol
   await expect(list.getByText('ข้อความที่ 40', { exact: true })).toHaveCount(1, { timeout: 8000 });
   // the message that was at the top is still at the top of the view (not thrown to the end of the new page)
   const same = list.locator(`li[data-mid="${firstId}"]`);
-  const after = await same.evaluate(
-    (el) => el.getBoundingClientRect().top - el.closest('ol')!.getBoundingClientRect().top,
-  );
-  expect(Math.abs(after)).toBeLessThan(130);
+  // WebKit may expose the inserted rows before it applies the restored scroll offset.
+  await expect
+    .poll(() =>
+      same.evaluate((el) => Math.abs(el.getBoundingClientRect().top - el.closest('ol')!.getBoundingClientRect().top)),
+    )
+    .toBeLessThan(130);
   // keep going to the very first message
   for (let i = 0; i < 4; i++) {
     await list.evaluate((el) => {
