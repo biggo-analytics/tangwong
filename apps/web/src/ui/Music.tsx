@@ -13,6 +13,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { api, errorText } from '../lib/api';
 import { covering } from '../lib/cover';
+import { covered } from '../lib/covered';
 import type { OutMsg } from '../lib/house';
 import type { Corner, MusicPlayer } from '../lib/music';
 import { me, toast } from '../lib/store';
@@ -965,7 +966,7 @@ function HostBox({ music }: { music: MusicPlayer }) {
       s.clipPath = clip;
     };
     place();
-    const stop = visibleInterval(place, 150);
+    const stop = visibleInterval(place, 150, covered);
     addEventListener('resize', place);
     return () => {
       stop();
