@@ -12,22 +12,55 @@ import { DayLine, useDayTick } from './DayLine';
 
 type Line = ChatMsg | DmMsg;
 
-/** Keep the newest line in view through rotation or keyboard resize only when the reader was already at the end. */
+/**
+ * Keep the newest line in view through rotation, keyboard resize or the last message growing (a reaction, a picture
+ * that loads) only when the reader was already at the end.
+ */
 export function followLatestOnResize(list: HTMLElement | null) {
   if (!list) return;
-  const atEnd = () => list.scrollHeight - list.clientHeight - list.scrollTop < 2;
+  // a few pixels of slack: browsers round scroll positions and a sticky date line adds fractions
+  const atEnd = () => list.scrollHeight - list.clientHeight - list.scrollTop < 8;
   let following = atEnd();
   const remember = () => {
     following = atEnd();
   };
-  const observer = new ResizeObserver(() => {
+  const follow = () => {
     if (following) list.scrollTop = list.scrollHeight;
     else remember();
+  };
+  // the list itself resizing always counts; a line counts only when a line it already had changed height
+  // (the first report of a line just added, for example older pages above, is not growth)
+  const heights = new Map<Element, number>();
+  const watched = new Set<Element>();
+  const observer = new ResizeObserver((entries) => {
+    let moved = false;
+    for (const e of entries) {
+      if (e.target === list) {
+        moved = true;
+        continue;
+      }
+      const before = heights.get(e.target);
+      heights.set(e.target, e.contentRect.height);
+      if (before !== undefined && before !== e.contentRect.height) moved = true;
+    }
+    if (moved) follow();
   });
   observer.observe(list);
+  const watch = () => {
+    for (const c of Array.from(list.children)) {
+      if (watched.has(c)) continue;
+      watched.add(c);
+      observer.observe(c);
+    }
+  };
+  watch();
+  const added = new MutationObserver(watch);
+  added.observe(list, { childList: true });
   list.addEventListener('scroll', remember);
   return () => {
     observer.disconnect();
+    added.disconnect();
+    heights.clear();
     list.removeEventListener('scroll', remember);
   };
 }
