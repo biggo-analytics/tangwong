@@ -1,5 +1,18 @@
 [
   {
+    "id": "music-drag-scroll-steady",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ลากเพลงในคิวเลื่อนได้เร็วเท่ากันทุกเครื่อง",
+      "ลากเพลงไปใกล้ขอบคิว รายการจะเลื่อนด้วยความเร็วเท่ากัน แม้เครื่องจะช้าหรือเบราว์เซอร์วาดภาพได้ไม่กี่เฟรม"
+    ],
+    "en": [
+      "The music queue scrolls at a steady speed while dragging",
+      "Dragging a song near the edge of the queue now scrolls it at the same speed on every device, even a slow one."
+    ]
+  },
+  {
     "id": "music-queue-drag-scroll",
     "day": null,
     "kind": "fixed",
