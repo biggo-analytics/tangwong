@@ -5,11 +5,11 @@
     "kind": "improved",
     "th": [
       "เครื่องเย็นลงตอนเล่นเกม",
-      "ตอนเปิดโต๊ะเกมเต็มจอ ตัวเล่นเพลงไม่คอยคำนวณตำแหน่งตัวเองทุกเสี้ยววินาทีอีกต่อไป เครื่องจึงทำงานเบาลงและร้อนน้อยลง หน้าตาเหมือนเดิม"
+      "ตอนเปิดโต๊ะเกมเต็มจอ ตัวเล่นเพลงไม่คอยคำนวณตำแหน่งตัวเองทุกเสี้ยววินาที และภาพฝนหรือลมที่ซ่อนอยู่หลังโต๊ะหยุดขยับ เครื่องจึงทำงานเบาลงและร้อนน้อยลง หน้าตาเหมือนเดิม"
     ],
     "en": [
       "Your device runs cooler during games",
-      "While a game table fills the screen, the music player no longer re-checks its own position many times a second, so the device works less and warms up less. Nothing looks different."
+      "While a game table fills the screen, the music player no longer re-checks its own position many times a second, and the rain or wind drawn behind the table stops moving. The device works less and warms up less. Nothing looks different."
     ]
   },
   {

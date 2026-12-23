@@ -1625,10 +1625,13 @@ function HouseShell({ view }: { view: HouseView }) {
       (tableOpen || callBig || meetingOpen) && !!document.querySelector('.tview, .screen-loading, .world > .call');
     world?.setCovered(over);
     covered.value = over;
+    // the table's opaque cover hides the weather layer behind it: its animation rests (see life-scene.css)
+    document.documentElement.toggleAttribute('data-tview', tableOpen && over);
   }, [world, tableOpen, callBig, meetingOpen]);
   useEffect(
     () => () => {
       covered.value = false;
+      document.documentElement.removeAttribute('data-tview');
     },
     [],
   );
