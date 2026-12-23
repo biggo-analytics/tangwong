@@ -14,7 +14,10 @@ How the parts fit together is described in [`docs/design/architecture.en.md`](..
 
 | File                                       | What it holds                                                                                                                 |
 | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| `rust/src/`                                | Rust functions for binary frames, house geometry, bot decisions, team scheduling and numeric rules                            |
+| `rust/src/`                                | Rust calculations for binary frames, geometry, games, speech timing, team tools and numeric rules                             |
+| `src/wire.ts`, `src/spatial.ts`            | Frame validation and conversion, proximity, room geometry and movement recipients                                             |
+| `src/games-rust.ts`, `src/hos.ts`          | Worker bots, board engines and Dummy timeout discards                                                                         |
+| `src/bangkok.ts`, `src/meeting-speech.ts`  | Calendar calculations, clip admission, retention and calls to the speech service                                              |
 | `src/wasm.ts`                              | Loads the Wasm module and exposes its scratch buffer                                                                          |
 | `scripts/build-wasm.mjs`                   | Builds the module and generates TypeScript declarations from the compiled exports                                             |
 | `src/index.ts`                             | Hono app, route registration, operator tools and Durable Object exports                                                       |
@@ -42,6 +45,8 @@ How the parts fit together is described in [`docs/design/architecture.en.md`](..
 
 ## Routes
 
+The tables below cover selected routes. See [`src/index.ts`](src/index.ts) for the full registration list.
+
 Mount new house features as `Hono<App>` subrouters in [`src/index.ts`](src/index.ts). Use `member` (with an optional permission) or
 `ownerOnly` from [`src/access.ts`](src/access.ts) for house permissions and `limit` for sensitive routes.
 All `/api/*` requests pass through [`src/http.ts`](src/http.ts).
@@ -50,9 +55,8 @@ All `/api/*` requests pass through [`src/http.ts`](src/http.ts).
    hosts and use a random signing key as described in [configuration](../../docs/configuration.en.md).
 2. WebSocket upgrades require an exact same-site origin or an exact origin listed in `ALLOWED_ORIGINS`. Writes
    check any supplied origin. Signed webhooks and CLI requests can omit it. Cross-site writes without one fail.
-3. A request that changes state must send `Content-Type: application/json` (`application/octet-stream` for a file
-   upload).
-4. The body may be at most 8 KB (10 MB for a file upload, 64 KB for the LINE webhook).
+3. Most writes use `application/json`. Files and PCM clips use `application/octet-stream`, report images use `image/jpeg`, and the team shortcut accepts form data.
+4. The default body limit is 8 KiB. [HTTP middleware](src/http.ts) allows 64 KiB for LINE and team webhooks, 320,000 bytes for PCM clips and standup reviews, 600,000 bytes for report images and `MAX_FILE_BYTES` for file uploads.
 5. Missing `LIMITER` blocks protected routes. A bucket limit returns 429 with `Retry-After: 60`. Temporary
    Durable Object errors and full sockets return 503 with `Retry-After: 5`. Confirm the outcome of a write
    before retrying. A failed connection does not prove the operation was rolled back.
@@ -109,6 +113,7 @@ which roles someone may give, or who may delete a file.
 | POST   | `/api/houses/:id/delete`             | Owner                                               | Delete the house for good (the name must match)                           |
 | GET    | `/api/houses/:id/ice`                | Member                                              | STUN and TURN servers for WebRTC                                          |
 | GET    | `/api/houses/:id/ws`                 | Member                                              | The house WebSocket, forwarded to `SpaceDO`                               |
+| POST   | `/api/houses/:id/meeting-speech`     | Member in the meeting                               | Submit a PCM clip or locally transcribed text for the current room        |
 | GET    | `/api/houses/:id/music/lookup`       | Member                                              | Title of a pasted YouTube link                                            |
 | GET    | `/api/houses/:id/music/search`       | Member                                              | Search YouTube by words (needs `YOUTUBE_API_KEY`; has a daily quota)      |
 
@@ -170,7 +175,7 @@ access. SQLite triggers maintain the total across insertions, deletions and roll
 | POST      | `/api/admin/accounts/:uid/forget`           | Operator                         | Erase an account's linked sign-ins and saved profile |
 | POST, GET | `/api/e2e/push/:box`                        | Only when `E2E_FAKE_PUSH` is set | A fake push service for the e2e tests                |
 
-Any other `/api/*` path answers `404 {"error":"not_found"}`.
+An unregistered `/api/*` path answers `404 {"error":"not_found"}`.
 
 ## Durable Objects
 
@@ -190,15 +195,14 @@ remove an old one.
 
 ## Bindings and settings
 
-[`wrangler.jsonc`](wrangler.jsonc) declares:
+The [Wrangler configuration](wrangler.jsonc) includes the following bindings and settings.
 
-- the 7 Durable Object bindings above;
-- `LIMITER`: a Workers Rate Limiting binding, 30 requests per 60 seconds per key;
-- `CF_VERSION_METADATA`: the version id and tag that `/api/health` reports;
-- `vars`: `APP_NAME` and `ALLOWED_ORIGINS`;
-- static assets, the production custom domain, `workers_dev`, `preview_urls` and a `previews` block with the same
-  bindings for pull request previews;
-- `observability` and `upload_source_maps`.
+- the seven Durable Object bindings above and the production `SPEECH` service binding for private transcription
+- `LIMITER` for Workers Rate Limiting, 30 requests per 60 seconds per key
+- `CF_VERSION_METADATA` for the version ID and tag reported by `/api/health`
+- `vars` including `APP_NAME` and `ALLOWED_ORIGINS`
+- static assets, the production custom domain, `workers_dev` and `preview_urls`
+- `observability` and `upload_source_maps`
 
 `SESSION_SECRET` is the only required secret. The optional secrets (sign-in, LINE bot, TURN, YouTube, Web Push,
 operator token, privacy contact) are typed in [`src/env.d.ts`](src/env.d.ts) and listed in
@@ -222,9 +226,11 @@ The Worker’s `dev`, `typecheck` and `test` scripts build them automatically. W
 run `pnpm run wasm:build` first and repeat after Rust edits. `pnpm run wasm:test` runs rustfmt checks, native tests
 and Clippy. The Worker tests compare the compiled module with the TypeScript reference inside `workerd`.
 
-The module runs synchronously in the Worker. Copy results out of the shared scratch buffer before the next call
-or any `await`. TypeScript retains authentication, WebSockets, alarms, SQLite writes and external requests.
-See [ADR 0034](../../docs/adr/0034-rust-wasm.md).
+Wrangler bundles the module with the Worker. Each isolate instantiates it once with no host imports. Calls are synchronous. Copy results from the 64 KiB scratch buffer before another call or any `await`. Reacquire views after memory growth. Keep generated files out of Git. A missing module stops the build.
+
+TypeScript owns authentication, permissions, WebSockets, alarms, SQLite and external requests. [`TableDO`](src/table-do.ts) restores the shared game state and binds [`rustGame`](src/games-rust.ts). The host retains the original RNG and validates bot actions through the reducer. The [game contract](../../docs/games/module-contract.en.md) explains how turn deadlines interact with the 800 ms bot delay.
+
+For speech, Wasm receives numbers such as byte counts and timestamps. PCM clips and transcript text stay out of its scratch buffer. SpaceDO checks room membership before transcription and before saving a result. See the [backend guide](../../docs/rust-wasm.en.md) and [ADR 0034](../../docs/adr/0034-rust-wasm.en.md).
 
 ## Local development
 
@@ -285,7 +291,7 @@ pnpm --filter @tangwong/worker test
   in the `coverage.thresholds` of `vitest.config.ts`. Raise them when coverage goes up.
 - Miniflare serves [a small test shell](test/assets/index.html) so Worker tests can run independently of the web build and art.
 
-How to choose and write tests is described in [`docs/testing.en.md`](../../docs/testing.en.md).
+[GitHub Actions](../../.github/workflows/ci.yml) runs the full Worker suite in `check`. The parallel `kernels` job builds the release module, runs native tests, checks selected Worker cases against TypeScript and exercises batched and legacy movement in isolated houses. The [Node benchmark](scripts/benchmark.test.ts) measures a hard checkers turn and the movement codec including the adapter. It excludes network and storage. See [testing](../../docs/testing.en.md) for coverage and browser checks.
 
 ## Operator tools
 

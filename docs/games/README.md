@@ -2,9 +2,9 @@
 
 > ภาษาไทย · [English](README.en.md)
 
-ปรับปรุงล่าสุด 2026-12-10 ตามโค้ดปัจจุบัน ใช้กับเกมบนโต๊ะทุกเกม การตัดสินใจเบื้องหลังอยู่ใน [ADR 0015](../adr/0015-game-modules.md) และกติกาของวงที่ host ดูแลอยู่ใน [ADR 0014](../adr/0014-table-settings.md)
+ปรับปรุง 2026-12-24 ดูแนวทางแบ่งโมดูลใน [ADR 0015](../adr/0015-game-modules.md) กติกาที่ host ดูแลใน [ADR 0014](../adr/0014-table-settings.md) และการใช้ Rust ใน Worker ใน [ADR 0034](../adr/0034-rust-wasm.md)
 
-ตั้งวงแยกแต่ละเกมออกเป็นโมดูล ผู้ที่ต้องการเพิ่มเกมไพ่หรือเกมกระดานเขียนเพียงสองส่วนของเกมนั้น แล้วลงทะเบียนในสี่จุด ไม่ต้องแก้เซิร์ฟเวอร์ ระบบบ้าน การจัดวง หรือ WebSocket
+แต่ละเกมมีส่วนกติกา TypeScript ที่ใช้ร่วมกันและหน้าจอ Preact ฝั่ง Worker ใช้ Rust/Wasm ช่วยคำนวณบางส่วน ทุกเกมใช้ host, WebSocket และรูปแบบการเก็บข้อมูลของวงร่วมกัน
 
 | เอกสาร                                   | อ่านเมื่อ                                                      |
 | ---------------------------------------- | ----------------------------------------------------------- |
@@ -41,7 +41,7 @@ apps/web/src/games/<id>/     ส่วนหน้าจอ (screen half): Preac
 
 1. `packages/games/package.json`: เพิ่ม dependency `"@tangwong/game-<id>": "workspace:*"`
 2. `packages/games/src/index.ts`: เพิ่ม `export * from '@tangwong/game-<id>'`
-3. `packages/games/src/registry.ts`: เพิ่มโมดูลใน `GAMES` (ส่วนกติกา ใช้ทั้งเซิร์ฟเวอร์และหน้าเว็บ)
+3. ใน `packages/games/src/registry.ts` เพิ่มโมดูลเต็มใน `GAMES` และข้อมูลเกมใน `GAME_CATALOG` ตามลำดับเดียวกัน หน้าเว็บใช้ข้อมูลจาก `GAME_CATALOG`
 4. `apps/web/src/games/index.ts`: เพิ่มหน้าจอใน `SCREENS` (ส่วนหน้าจอ)
 
 เกมจะปรากฏในบ้านเมื่อมีครบทั้งสองส่วน (`INSTALLED` ใน `apps/web/src/games/index.ts`) ขั้นตอนเต็มอยู่ใน [creating-a-game.md](creating-a-game.md)
@@ -59,19 +59,23 @@ flowchart LR
     R[routes<br/>/tables/:table/ws]
     T[TableDO<br/>table host ตัวเดียวทุกเกม]
     SP[SpaceDO<br/>รายชื่อวง ชื่อวง]
+    A[ตัวเชื่อม rustGame]
+    W[Rust / Wasm<br/>การตัดสินใจของบอทและหาตาเดิน]
     B[BankDO<br/>ชิป escrow ลีก]
   end
   M[โมดูลเกม<br/>packages/game-id]
   S --> K
   H -- เลือกหน้าจอจาก SCREENS --> S
-  S -- WebSocket JSON --> R --> T
-  T -- apply / view / bot --> M
+  S -- WebSocket v1 --> R --> T
+  T -- apply / view --> M
+  T --> A --> W
   T -- รายงานวง --> SP
   T -- buy-in / cash-out / ผลตา --> B
   S -. ใช้ type และ helper .-> M
 ```
 
-- **โมดูลเกม** รู้เฉพาะกติกา รับ state กับ action แล้วคืน state ใหม่หรือคำปฏิเสธ คืน view ที่แต่ละคนมีสิทธิ์เห็น และบอกว่าบอทจะเล่นอะไร
+- **โมดูลกติกา** ตรวจ action สร้าง state ถัดไป และกรอง view ตามสิทธิ์ของผู้ดู ใช้บอท TypeScript เป็นตัวอ้างอิงในการทดสอบ
+- **ตัวเชื่อมฝั่ง Worker** [`rustGame`](../../apps/worker/src/games-rust.ts) เลือกบอทฝั่งเซิร์ฟเวอร์ให้ทั้งแปดเกม Wasm ยังหาตาเดินที่ถูกกติกาของหมากรุกสากล หมากรุกไทย และหมากฮอส เดินหมากฮอส และเลือกไพ่ทิ้งเมื่อดัมมี่หมดเวลา TypeScript ส่งค่าสุ่มและตรวจ action ที่ได้ เว็บไม่โหลดโมดูล Wasm นี้
 - **Table host** (`TableDO` ใน `apps/worker/src/table-do.ts`) เป็น Durable Object หนึ่งตัวต่อหนึ่งวง และทำงานที่มีผลข้างเคียงทั้งหมดให้ทุกเกม ได้แก่
   - ระบุตัวผู้เล่นจาก session และตรวจข้อความด้วย schema ของเกม
   - จำกัดอัตราข้อความ ตั้ง alarm สำหรับเวลาและบอท และส่ง view ให้แต่ละคน
@@ -81,9 +85,9 @@ flowchart LR
 
 ## เส้นทางของข้อความหนึ่งข้อความ
 
-1. ผู้เล่นกดช่องหนึ่งในโอเอ็กซ์ หน้าจอส่ง `{ v: 1, t: 'mark', cell: 4 }`
-2. Worker (`GET /api/houses/:id/tables/:table/ws` ใน `apps/worker/src/index.ts`) ตรวจ session และการเป็นสมาชิกบ้าน แล้วส่ง WebSocket ต่อไปยัง TableDO ชื่อ `<house>:xo-1`
-3. TableDO ตรวจขนาดและ JSON ด้วย `parseMessage` แล้วตรวจรูปแบบด้วย `tableMessageSchema(xo.messages)` ซึ่งรวมข้อความกลางกับข้อความของเกม
+1. Worker ตรวจ session และสมาชิกบ้านเมื่อเปิด `GET /api/houses/:id/tables/:table/ws` แล้วเชื่อมผู้เล่นกับ TableDO ชื่อ `<house>:xo-1`
+2. ผู้เล่นกดช่อง 4 ในโอเอ็กซ์ เว็บส่ง `mark` เป็นเฟรมไบนารีของโต๊ะเมื่อ `welcome.bin` เป็นจริง กรณีอื่นส่ง `{ v: 1, t: 'mark', cell: 4 }`
+3. TableDO ถอดเฟรมไบนารีด้วย [`decodeTable`](../../apps/worker/src/wire.ts) แล้วเติม `v: 1` ก่อนเรียก `parseValue` ข้อความ JSON ผ่าน `parseMessage` ทั้งสองแบบใช้ `tableMessageSchema(xo.messages)` และนับอัตราข้อความรวมกัน
 4. TableDO เรียก `xo.apply(state, { t: 'mark', cell: 4, id: <uid จาก session> }, { rng, now })`
 5. ถ้า action ถูกต้อง TableDO เก็บ state ส่ง `xo.view(state, uid)` ให้แต่ละการเชื่อมต่อ รายงานวงให้บ้าน และตั้ง alarm ให้บอทหรือเวลาหมด
 6. ถ้า action ไม่ถูกต้อง TableDO ส่ง `{ v: 1, t: 'error', code, message }` กลับไปยังผู้ส่งคนเดียว

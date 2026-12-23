@@ -17,7 +17,7 @@ Outside the room, open **กิจกรรมในบ้าน → งาน�
 
 ## Meeting transcripts
 
-On deployments with transcription enabled, **an open meeting microphone starts transcription automatically**. There is no extra prompt and you do not need to start a timed standup. The status indicator shows the current mode. Only the mic you share in the meeting room is processed. Mute to stop new input. One-to-one, group and house-wide calls are excluded.
+On deployments with transcription enabled, **an open meeting microphone starts transcription automatically**. There is no extra prompt and you do not need to start a timed standup. The status indicator shows the current mode. Only the mic you share in the meeting room is processed. Mute to stop new input. A final segment captured before muting may appear a little later. One-to-one, group and house-wide calls are excluded.
 
 Under **สแตนด์อัป → เครื่องมือประชุม → ตามให้ทัน → ถอดเสียงไมค์ของฉัน**, choose where to run Paxa PoopeyASR.
 

@@ -19,6 +19,10 @@
 | `src/sha256.ts`      | `sha256Hex`: SHA-256 แบบ synchronous ใช้ได้ทั้งบนเซิร์ฟเวอร์และในเบราว์เซอร์                                                                                                                                                                   |
 | `src/testing.ts`     | `checkGameModule`, `CheckOptions`, `CheckReport` และ `stableJson` (import จาก `@tangwong/game-sdk/testing`)                                                                                                                           |
 
+## บอทฝั่ง Worker
+
+`bot.step(state, ctx)` คืน action อ้างอิง ส่วน `bot.due(state)` เป็นฟังก์ชันเสริมเพื่อให้ host ตรวจว่าถึงตาบอทก่อนเริ่มค้นหา สำหรับสถานะที่เล่นได้ ผลต้องตรงกับ `step(state, ctx) !== null` ทุก seed [ตัวเชื่อม Worker](../../apps/worker/src/games-rust.ts) เรียก Wasm แยกจากแพ็กเกจนี้ `checkGameModule` ตรวจโมดูลกลาง ส่วน[เทส Worker](../../docs/games/testing.md) เทียบ action การสุ่ม และการตั้งเวลา
+
 ## เทส
 
 ```bash

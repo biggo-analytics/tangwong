@@ -6,18 +6,17 @@
 
 ## ภาพรวม
 
-- ตั้งวงทำงานเป็น Cloudflare Worker ตัวเดียว ชื่อตาม `name` ใน [`apps/worker/wrangler.jsonc`](../apps/worker/wrangler.jsonc) (ค่าปัจจุบันคือ `tangwong`)
-- Worker ตอบ API ใต้ `/api/*` และเสิร์ฟ web client จาก `apps/web/dist` ในรูป static assets
-- ข้อมูลทั้งหมดเก็บใน Durable Objects แบบ SQLite ไม่ต้องใช้ฐานข้อมูลหรือ storage อื่น
-- โครงการออกแบบให้ใช้แผนฟรีของ Cloudflare Workers ได้ ควรตรวจขีดจำกัดล่าสุดในเอกสารราคาของ Cloudflare ก่อนเปิดให้คนจำนวนมากใช้
+- [Worker สาธารณะ `tangwong`](../apps/worker/wrangler.jsonc) ให้บริการ `/api/*` และไฟล์เว็บจาก `apps/web/dist` โดย Wrangler ส่งโค้ด TypeScript และ Rust ที่คอมไพล์เป็น WebAssembly ขึ้นระบบใน Worker รุ่นเดียวกัน
+- ข้อมูลแอปอยู่ใน Durable Objects แบบ SQLite ส่วน [Worker ส่วนตัว `tangwong-speech`](../apps/speech/wrangler.jsonc) ถอดเสียงใน container การเปิดใช้ต้องมี binding `SPEECH` และ tag ของรุ่นแอปใน production ส่วน preview และ staging ไม่ผูกบริการนี้ ดู [ADR 0030](adr/0030-meeting-speech.md)
 
 ## ก่อนเริ่ม
 
-- บัญชี Cloudflare
+- บัญชี Cloudflare ที่เปิดใช้ Containers สำหรับบริการถอดเสียงตามการตั้งค่า production
+- [rustup](https://rustup.rs/) โดย [`apps/worker/rust/rust-toolchain.toml`](../apps/worker/rust/rust-toolchain.toml) กำหนดรุ่น Rust และ target `wasm32-unknown-unknown`
 - Node.js 22 ขึ้นไป และ pnpm ตามเวอร์ชันที่ระบุใน `packageManager` ของ [`package.json`](../package.json) (เปิดด้วย `corepack enable`)
 - ภาพ pixel art ของเกม
 
-> **สำคัญ:** web client ต้องใช้ภาพจาก repository ส่วนตัว `biggo-analytics/tangwong-art` ตอน build ผู้ที่ไม่มีสิทธิ์อ่าน repository นั้นต้องมีภาพของตนเองที่พาธเดียวกัน มิฉะนั้นจะ build web client ไม่ได้ และ deploy ไม่ได้ รายละเอียดและทางเลือกอยู่ใน [`art.md`](art.md)
+> **สำคัญ:** web client ต้องใช้ภาพจาก repository ส่วนตัว `biggo-analytics/tangwong-art` ตอน build หากไม่มีสิทธิ์อ่าน ให้ใช้ `pnpm art --placeholders` เพื่อพัฒนาในเครื่อง การเผยแพร่ต้องใช้ภาพจริงตาม [`art.md`](art.md)
 
 ## Deploy ครั้งแรก
 
@@ -39,13 +38,18 @@
    npx wrangler login
    ```
 
+   ก่อน deploy แอปที่ผูก `SPEECH` ให้เตรียม `tangwong-speech` ในบัญชีเดียวกันตาม[ขั้นตอนส่งบริการส่วนตัวขึ้นระบบและทดสอบ](adr/0030-meeting-speech.md) ใน workflow สำหรับ release
+
 4. build และ deploy (รันที่โฟลเดอร์รากของ repository)
 
    ```bash
-   pnpm run deploy
+   pnpm run build:release
+   pnpm --filter @tangwong/worker exec wrangler deploy
    ```
 
-   คำสั่งนี้ใช้ `pnpm run build:release` ร่วมกับ CI และ preview เพื่อตรวจต้นฉบับภาพตาม `art.lock` และไฟล์ที่ติดตั้ง จากนั้น build และทดสอบ PWA กับไฟล์ชุดที่จะเผยแพร่จริง รันคำสั่ง build นี้แยกได้โดยไม่เผยแพร่ ระบบจะหยุดหากขาด repository ภาพ มีการแก้ไขใน `app/` ไฟล์ไม่ตรง หรือมีภาพจำลอง ใช้ `pnpm art` จากต้นฉบับที่ถูกต้องเพื่อติดตั้งภาพอีกครั้ง ตัวเว็บไม่เผยแพร่ source map ส่วน Worker เก็บ source map ไว้วิเคราะห์ปัญหาเป็นการภายใน
+   ใช้สองคำสั่งนี้เมื่อตั้งเว็บใหม่ที่ยังไม่มี `/build.json` สำหรับการเผยแพร่ครั้งถัดไป ให้ตั้ง [`scripts/updates.mjs`](../scripts/updates.mjs) ให้ชี้ไปที่ workers.dev ของตนเองแล้วใช้ `pnpm run deploy` คำสั่งนี้เตรียมข่าวอัปเดตก่อน deploy โดยไม่ใส่ tag ของ commit หรือส่งบริการถอดเสียงขึ้นระบบ ให้ใช้ CI ที่ระบุ tag ตามขั้นตอนด้านล่างเพื่อเปิดการถอดเสียง
+
+   คำสั่งนี้ใช้ `pnpm run build:release` ร่วมกับ CI และ preview เพื่อรัน `pnpm run wasm:build` แล้วตรวจต้นฉบับภาพตาม `art.lock` และไฟล์ที่ติดตั้ง จากนั้น build และทดสอบ PWA กับไฟล์ชุดที่จะเผยแพร่จริง รันคำสั่ง build นี้แยกได้โดยไม่เผยแพร่ ระบบจะหยุดหากขาด repository ภาพ มีการแก้ไขใน `app/` ไฟล์ไม่ตรง หรือมีภาพจำลอง ใช้ `pnpm art` จากต้นฉบับที่ถูกต้องเพื่อติดตั้งภาพอีกครั้ง ตัวเว็บไม่เผยแพร่ source map ส่วน Worker เก็บ source map ไว้วิเคราะห์ปัญหาเป็นการภายใน
 
    เมื่อผ่านแล้ว `pnpm run deploy` จึงรัน `wrangler deploy` ต้องพิมพ์ `run` ด้วยเพราะ `pnpm deploy` เป็นคำสั่งอื่นของ pnpm ผลลัพธ์คือ URL ในรูป `https://tangwong.<subdomain>.workers.dev`
 
@@ -310,19 +314,20 @@ TANGWONG_URL=https://<host> pnpm admin forget-account <uid> --yes  # ลบก�
 
 | เหตุการณ์                                 | ลำดับงาน                                                               | ไฟล์                                               |
 | --------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------- |
-| เปิดหรือ push เข้า pull request            | `check` → `e2e` และ `dependency-review`                               | [`ci.yml`](../.github/workflows/ci.yml)           |
-| pull request เข้า merge queue            | `check` → `e2e` บน `main` ล่าสุด                                        | [`ci.yml`](../.github/workflows/ci.yml)           |
-| push เข้า `main`                         | `check` → `e2e` → `deploy` → smoke test                               | [`ci.yml`](../.github/workflows/ci.yml)           |
+| เปิดหรือ push เข้า pull request            | `check` + `kernels` → `e2e` และ `dependency-review`                   | [`ci.yml`](../.github/workflows/ci.yml)           |
+| pull request เข้า merge queue            | `check` + `kernels` → `e2e` บน `main` ล่าสุด                            | [`ci.yml`](../.github/workflows/ci.yml)           |
+| push หรือสั่ง CI เองบน `main`              | `check` + `kernels` → `e2e` → staging ถ้าเปิดไว้ → `deploy` และ smoke    | [`ci.yml`](../.github/workflows/ci.yml)           |
 | pull request จาก branch ใน repository นี้ | build → `wrangler preview --name pr-<เลข>` → smoke test → comment ลิงก์ | [`preview.yml`](../.github/workflows/preview.yml) |
 | ปิด pull request                         | ลบ preview และข้อมูลของ preview                                         | [`preview.yml`](../.github/workflows/preview.yml) |
 
-job `deploy` ทำงานดังนี้
+งาน `kernels` รัน `pnpm run wasm:test` เทียบผลใน workerd วัดเวลาใน Node และทดสอบการส่งตำแหน่งเมื่อมีโหลด ทั้ง 8 shard ของ e2e รอให้ `check` และ `kernels` ผ่านก่อน ดู[คู่มือทดสอบ](testing.md)
 
-1. ทำงานเฉพาะ `main` และใช้ environment `production` ซึ่งรับ deploy จาก `main` เท่านั้น
-2. ดึงภาพ รัน `pnpm run build:release` และลงลายเซ็น build provenance ของไฟล์ใน `apps/web/dist`
-3. รัน `wrangler deploy --tag <commit> --message <ชื่อ commit>`
-4. รัน `scripts/smoke.mjs <url workers.dev> --edge <url> --expect-tag <commit> --dist apps/web/dist` ซึ่งรอจน `/api/health` รายงาน tag เป็น commit นั้น และตรวจว่าหน้าเว็บใช้ assets ชุดเดียวกับที่ build โดยตรวจ Worker ที่ที่อยู่ workers.dev เพราะ Bot Fight Mode ของโซนตอบเครื่องของ GitHub ด้วย challenge ส่วนที่อยู่สาธารณะต้องตอบได้ (`--edge`)
-5. ถ้าไม่มี secret `CLOUDFLARE_API_TOKEN` job จะข้ามขั้น deploy และ smoke test พร้อมคำเตือน ส่วนอื่นของ CI ยังทำงานตามปกติ
+งาน production ทำงานบน `main` หลังผลตรวจผ่าน รวมถึง [staging](delivery.md) หากเปิดไว้
+
+1. รัน `pnpm run build:release` เตรียมข่าวอัปเดตและรับรองที่มาของไฟล์ใน `apps/web/dist` หากไม่มี `CLOUDFLARE_API_TOKEN` ระบบจะแจ้งเตือนและข้ามการเผยแพร่ข่าว การ deploy และ smoke
+2. ส่งบริการถอดเสียงส่วนตัวขึ้นระบบแล้วทดสอบผ่าน binding ด้วยเสียงสังเคราะห์ หากไม่ผ่านจะหยุดก่อน deploy แอป
+3. ตรวจรุ่นเดิมเพื่อใช้ย้อนกลับเมื่อเข้าเงื่อนไข แล้วรัน `wrangler deploy --tag <commit> --message <ชื่อ commit>`
+4. เทียบ ID รุ่นและ tag ของ commit กับ `/api/health` ตรวจไฟล์เว็บกับ `apps/web/dist` และตรวจข่าวอัปเดตที่เผยแพร่จริง smoke ตรวจผ่าน workers.dev และใช้ `--edge` ตรวจว่าโดเมนสาธารณะตอบได้แยกต่างหาก เพราะโซนอาจส่ง challenge ให้ runner
 
 preview ของแต่ละ pull request มี Durable Objects ของตนเองซึ่งเริ่มว่าง จึงไม่แตะข้อมูล production pull request จาก fork และของ Dependabot ไม่ได้รับ secret จึงไม่มี preview
 
@@ -334,7 +339,7 @@ deploy `main` ซ้ำได้ที่ Actions → CI → Run workflow
 | ---------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
 | `CLOUDFLARE_API_TOKEN`       | GitHub Actions secret                                                                            | ให้ wrangler deploy และสร้าง preview                                                          |
 | `CLOUDFLARE_ACCOUNT_ID`      | GitHub Actions secret                                                                            | บัญชี Cloudflare ที่ deploy (ดูได้จาก `npx wrangler whoami`)                                      |
-| `ART_DEPLOY_KEY`             | GitHub Actions secret และ Dependabot secret                                                      | อ่านภาพจาก `tangwong-art` ทุก job ที่ build ล้มถ้าไม่มี                                             |
+| `ART_DEPLOY_KEY`             | GitHub Actions secret และ Dependabot secret                                                      | อ่านภาพจาก `tangwong-art` จำเป็นสำหรับงานที่ใช้ภาพจริง                                             |
 | `SESSION_SECRET` ของ preview | Preview base config บน Cloudflare (`npx wrangler preview base-config secret put SESSION_SECRET`) | preview ไม่สืบทอด secret จาก production ต้องตั้งก่อนมี pull request แรก และใช้ค่าคนละค่ากับ production |
 
 [`scripts/github-setup.sh`](../scripts/github-setup.sh) ตั้งค่า repository, ruleset ของ `main`, environment `production` และ `preview` และพิมพ์รายชื่อ secret ที่ยังขาด สคริปต์ไม่แตะ secret วิธีสร้าง Cloudflare API token และขั้นตอนทั้งหมดอยู่ใน [`MAINTAINING.md`](MAINTAINING.md)
@@ -344,26 +349,22 @@ deploy `main` ซ้ำได้ที่ Actions → CI → Run workflow
 workflow ของโครงการนี้ผูกกับ production และ repository ภาพของโครงการ ผู้ที่ต้องการ deploy อัตโนมัติจาก repository ของตนเองต้องแก้สิ่งต่อไปนี้
 
 - `routes` ใน `apps/worker/wrangler.jsonc` (ดูหัวข้อ "Deploy ครั้งแรก")
-- `environment.url` และ `PRODUCTION_URL` ของ job `deploy` ใน `.github/workflows/ci.yml` ซึ่งชี้ไปที่ `https://tangwong.biggo-analytics.dev`
+- `environment.url`, `PRODUCTION_URL` และ `WORKER_URL` ของ job `deploy` ใน `.github/workflows/ci.yml` ตรวจปลายทางใน[งานติดตามระบบ](../.github/workflows/monitor.yml), `scripts/updates.mjs` และ `scripts/delivery.mjs` ก่อนเปิดใช้งานอัตโนมัติ
 - `.github/actions/art/action.yml` ซึ่ง checkout `biggo-analytics/tangwong-art` ต้องชี้ไปที่ repository ภาพส่วนตัวของตนเอง ใส่ commit ของ repository นั้นใน `art.lock` และตั้ง `ART_DEPLOY_KEY` เป็น deploy key ของ repository นั้น (ดู [`art.md`](art.md))
 - `scripts/github-setup.sh` รับชื่อ repository เป็นอาร์กิวเมนต์ (`scripts/github-setup.sh <owner>/<repo>`) แต่ตั้งคำอธิบาย เว็บไซต์ และ topics ของตั้งวงด้วย ควรอ่านสคริปต์ก่อนรัน
 
-ถ้าไม่มีภาพ ทุก job ที่ build จะล้มที่ขั้น "Fetch the art"
+PR จาก fork ทดสอบด้วยภาพตัวแทนได้ ส่วน release และ preview ต้องใช้ภาพจริง
 
 ## การตรวจหลัง deploy
 
 1. รัน `pnpm smoke https://<host>` ทุกข้อต้องผ่าน สคริปต์ส่งเฉพาะคำขอ GET และไม่สร้างข้อมูล รายการที่ตรวจอยู่ใน [`testing.md`](testing.md)
 2. เปิด `https://<host>/api/health` ค่า `version.tag` คือ commit ที่ deploy เมื่อ deploy จาก CI และเปิด `https://<host>/api/auth/providers` เพื่อดูว่าเปิดการเข้าสู่ระบบแบบใดบ้าง
-3. เปิดหน้าเว็บ ตั้งชื่อ สร้างบ้าน ส่งลิงก์เชิญไปอีกเครื่องหนึ่ง แล้วลองคุยด้วยเสียง
+3. เปิดหน้าเว็บ ตั้งชื่อ สร้างบ้าน ส่งลิงก์เชิญไปอีกเครื่องหนึ่ง แล้วใช้บัญชีทดสอบลองกลับเข้าบ้าน ตรวจว่าได้ยินเสียงประชุมทั้งสองฝั่ง และเล่นกับบอตหนึ่งตา
 4. ตรวจ Workers Logs ใน Cloudflare dashboard ว่าไม่มี error (`observability` เปิดอยู่ใน `wrangler.jsonc`)
 
 ## การย้อนเวอร์ชัน (rollback)
 
-```bash
-cd apps/worker
-npx wrangler versions list                                # หาเวอร์ชันที่ดี (tag คือ commit)
-npx wrangler rollback <version-id> --message "<เหตุผล>"   # ไม่ใส่ id = กลับไปเวอร์ชันก่อนหน้า
-```
+ตรวจ `/api/health` และประวัติ deployment ก่อน หากแก้ Worker หรือ Wasm ให้[ย้อนรุ่นด้วยตนเอง](MAINTAINING.md#rollback) ใช้ **ID ของ Worker รุ่นก่อนหน้าที่ทำงานปกติ** ในบัญชีของตน แล้วตรวจด้วย `pnpm smoke https://<host> --expect-id <version-id>` หากรุ่นนั้นมี tag ให้เพิ่ม `--expect-tag <commit>` การย้อนรุ่นแอปจะคืน Wasm ที่มากับรุ่นนั้นด้วย ส่วนบริการถอดเสียงส่วนตัวมีประวัติรุ่นแยกกัน
 
 - ข้อมูลใน Durable Objects ไม่ถูกลบหรือย้อนกลับ
 - ถ้าย้อนไปเวอร์ชันที่ยังไม่รู้จักผู้ให้บริการเข้าสู่ระบบบางราย ผู้ที่เข้าด้วยรายนั้นจะเหมือนออกจากระบบและต้องเข้าสู่ระบบใหม่ เพราะ Worker เวอร์ชันเก่าไม่รับคุกกี้ session ที่ระบุผู้ให้บริการรายนั้น การผูกบัญชีและข้อมูลยังอยู่ครบ ([ADR 0021](adr/0021-more-sign-in-providers.md))

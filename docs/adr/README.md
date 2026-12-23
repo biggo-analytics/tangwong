@@ -104,6 +104,6 @@ ADR เป็นบันทึกทางประวัติศาสตร�
 | [0031](0031-team-hub.md)                                    | สิทธิ์พื้นที่ทีมรายห้อง การเชื่อมเครื่องมือ และการโหลดเมื่อเปิด                                 | เสนอ                                                          | 2026-12-19 |
 | [0032](0032-house-co-owners.md)                             | การแต่งตั้งเจ้าของร่วมของบ้าน ([English](0032-house-co-owners.en.md))                | เสนอ                                                          | 2026-12-20 |
 | [0033](0033-voice-continuity.md)                            | รักษาเสียงของผู้พูดในห้องใหญ่และวัดสายที่รับไม่ได้                                          | เสนอ                                                          | 2026-12-22 |
-| [0034](0034-rust-wasm.md)                                   | ใช้ Rust และ WebAssembly ใน Worker ([English](0034-rust-wasm.en.md))            | เสนอ                                                          | 2026-12-23 |
+| [0034](0034-rust-wasm.md)                                   | ใช้ Rust และ WebAssembly ใน Worker ([English](0034-rust-wasm.en.md))            | ยอมรับ                                                         | 2026-12-24 |
 
 การออกแบบที่ยังไม่ได้เป็น ADR อยู่ใน [`docs/design/`](../design/architecture.md) และ [`docs/ROOM_BUILDER_PLAN.md`](../ROOM_BUILDER_PLAN.md) ส่วนสถานะงานที่วางแผนไว้อยู่ใน [`docs/plan/ROADMAP.md`](../plan/ROADMAP.md)

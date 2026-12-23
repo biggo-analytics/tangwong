@@ -8,23 +8,20 @@ Every setting (secrets, bindings and variables) is described in [`configuration.
 
 ## Overview
 
-- TangWong runs as a single Cloudflare Worker, named by `name` in
-  [`apps/worker/wrangler.jsonc`](../apps/worker/wrangler.jsonc) (currently `tangwong`).
-- The Worker answers the API under `/api/*` and serves the web client from `apps/web/dist` as static assets.
-- All data is stored in SQLite-backed Durable Objects. No other database or storage service is needed.
-- The project is designed to fit Cloudflare's free Workers plan. Check Cloudflare's pricing documentation for the
-  current limits before you open the site to many people.
+- The public [`tangwong` Worker](../apps/worker/wrangler.jsonc) serves `/api/*` and static files from `apps/web/dist`. Wrangler ships its TypeScript entry point and Rust WebAssembly together in one Worker version.
+- SQLite-backed Durable Objects hold application state. A private [`tangwong-speech` Worker](../apps/speech/wrangler.jsonc) runs transcription in a container. The `SPEECH` binding and a tagged app version enable it in production. Preview and staging omit this binding. See [ADR 0030](adr/0030-meeting-speech.md).
 
 ## Before you start
 
-- A Cloudflare account.
+- A Cloudflare account with Containers enabled for the production speech service as configured.
+- [rustup](https://rustup.rs/). [`apps/worker/rust/rust-toolchain.toml`](../apps/worker/rust/rust-toolchain.toml) pins Rust and the `wasm32-unknown-unknown` target.
 - Node.js 22 or later, and pnpm at the version in `packageManager` of [`package.json`](../package.json) (turn it on with
   `corepack enable`).
 - The game's pixel art.
 
 > **Important:** the web client needs the images from the private repository `biggo-analytics/tangwong-art` at build
-> time. Without read access to that repository you need your own images at the same paths; otherwise you cannot build
-> the web client, and you cannot deploy. Details and options are in [`art.en.md`](art.en.md).
+> time for releases. Use `pnpm art --placeholders` for local development without access. For deployment, provide
+> real art as described in [`art.en.md`](art.en.md).
 
 ## First deploy
 
@@ -47,13 +44,18 @@ Every setting (secrets, bindings and variables) is described in [`configuration.
    npx wrangler login
    ```
 
+   Before deploying with the `SPEECH` binding, provision `tangwong-speech` in the same account. The [release workflow](../.github/workflows/ci.yml) deploys `../speech/wrangler.jsonc` from `apps/worker` and checks the binding with `node probe-speech.mjs` using synthetic audio.
+
 4. Build and deploy (run this at the repository root).
 
    ```bash
-   pnpm run deploy
+   pnpm run build:release
+   pnpm --filter @tangwong/worker exec wrangler deploy
    ```
 
-   The manual command, CI and previews use `pnpm run build:release`. It verifies the local art checkout at
+   Use this bootstrap sequence for a new site without a live `/build.json`. For later releases, point [`scripts/updates.mjs`](../scripts/updates.mjs) at your own workers.dev address and use `pnpm run deploy`. This command prepares the public update history before deploying. It omits the commit tag and speech deployment. Use the tagged CI release below to enable transcription.
+
+   The manual command, CI and previews use `pnpm run build:release`. It runs `pnpm run wasm:build`, verifies the local art checkout at
    `art.lock` and the installed images, builds the web client and runs the PWA checks against that exact output.
    Run it alone to check a release without publishing. A missing checkout, local edits under `app/`, mismatched
    files or placeholders stop the release. Run `pnpm art` with the correct checkout to reinstall the images.
@@ -388,23 +390,20 @@ The design is in [ADR 0017](adr/0017-contribution-flow-and-continuous-deployment
 
 | Event                                           | Jobs                                                                               | File                                              |
 | ----------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------- |
-| A pull request is opened or pushed to           | `check` → `e2e`, and `dependency-review`                                           | [`ci.yml`](../.github/workflows/ci.yml)           |
-| A pull request enters the merge queue           | `check` → `e2e` on the latest `main`                                               | [`ci.yml`](../.github/workflows/ci.yml)           |
-| A push to `main`                                | `check` → `e2e` → `deploy` → smoke test                                            | [`ci.yml`](../.github/workflows/ci.yml)           |
+| A pull request is opened or pushed to           | `check` + `kernels` → `e2e`, and `dependency-review`                               | [`ci.yml`](../.github/workflows/ci.yml)           |
+| A pull request enters the merge queue           | `check` + `kernels` → `e2e` on the latest `main`                                   | [`ci.yml`](../.github/workflows/ci.yml)           |
+| Push or manual CI run on `main`                 | `check` + `kernels` → `e2e` → optional staging → `deploy` and smoke                | [`ci.yml`](../.github/workflows/ci.yml)           |
 | A pull request from a branch of this repository | build → `wrangler preview --name pr-<number>` → smoke test → comment with the link | [`preview.yml`](../.github/workflows/preview.yml) |
 | A pull request is closed                        | Delete the preview and its data                                                    | [`preview.yml`](../.github/workflows/preview.yml) |
 
-The `deploy` job:
+The `kernels` job runs `pnpm run wasm:test`, compares results in workerd, measures timings in Node and tests movement delivery. All eight e2e shards wait for `check` and `kernels`. See [testing](testing.en.md).
 
-1. Runs only for `main`, in the `production` environment, which accepts deploys from `main` only.
-2. Fetches the art, runs `pnpm run build:release`, and attests the build provenance of the files in `apps/web/dist`.
-3. Runs `wrangler deploy --tag <commit> --message <commit subject>`.
-4. Runs `scripts/smoke.mjs <workers.dev url> --edge <url> --expect-tag <commit> --dist apps/web/dist`, which waits
-   until `/api/health` reports that commit as its tag, and checks that the page uses the same assets as the build. It
-   checks the Worker at its workers.dev address because Bot Fight Mode on the zone challenges GitHub's runners; the
-   public address only has to answer (`--edge`).
-5. Skips the deploy and the smoke test with a warning when the secret `CLOUDFLARE_API_TOKEN` is not set. The rest of
-   CI still runs.
+The production job runs on `main` after those checks and any enabled [staging deployment](delivery.md).
+
+1. Run `pnpm run build:release`, prepare the public updates and attest the files in `apps/web/dist`. Without `CLOUDFLARE_API_TOKEN`, CI skips publishing, deployment and smoke with a warning.
+2. Deploy the private speech service and probe its binding with synthetic audio. A failure stops the application rollout.
+3. Check the live baseline for eligible rollback, then run `wrangler deploy --tag <commit> --message <commit subject>`.
+4. Match the deployed version ID and commit tag against `/api/health`, compare the assets with `apps/web/dist` and verify the public update history. Smoke checks workers.dev directly and checks the public domain separately with `--edge` because the zone can challenge runners.
 
 Each pull request preview has its own Durable Objects, which start empty, so production data is never touched. Pull
 requests from forks and from Dependabot receive no Cloudflare secrets, so they get no preview.
@@ -417,7 +416,7 @@ To deploy `main` again, use Actions → CI → Run workflow.
 | ------------------------ | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
 | `CLOUDFLARE_API_TOKEN`   | GitHub Actions secret                                                                            | Lets wrangler deploy and create previews                                                                                 |
 | `CLOUDFLARE_ACCOUNT_ID`  | GitHub Actions secret                                                                            | The Cloudflare account to deploy to (shown by `npx wrangler whoami`)                                                     |
-| `ART_DEPLOY_KEY`         | GitHub Actions secret and Dependabot secret                                                      | Reads the images from `tangwong-art`. Every job that builds fails without it                                             |
+| `ART_DEPLOY_KEY`         | GitHub Actions secret and Dependabot secret                                                      | Reads the images from `tangwong-art`. Required for builds using real images                                              |
 | Preview `SESSION_SECRET` | Preview base config on Cloudflare (`npx wrangler preview base-config secret put SESSION_SECRET`) | Previews do not inherit production secrets. Set it before the first pull request, with a value different from production |
 
 [`scripts/github-setup.sh`](../scripts/github-setup.sh) applies the repository settings, the `main` ruleset and the
@@ -430,15 +429,14 @@ The workflows are tied to this project's production site and art repository. To 
 repository, change the following:
 
 - `routes` in `apps/worker/wrangler.jsonc` (see "First deploy").
-- `environment.url` and `PRODUCTION_URL` of the `deploy` job in `.github/workflows/ci.yml`, which point at
-  `https://tangwong.biggo-analytics.dev`.
+- `environment.url`, `PRODUCTION_URL` and `WORKER_URL` of the `deploy` job in `.github/workflows/ci.yml`. Review matching targets in [monitoring](../.github/workflows/monitor.yml), `scripts/updates.mjs` and `scripts/delivery.mjs` before enabling automation.
 - `.github/actions/art/action.yml`, which checks out `biggo-analytics/tangwong-art`. Point it at your own private art
   repository, put a commit of that repository in `art.lock`, and set `ART_DEPLOY_KEY` to a deploy key of that
   repository (see [`art.en.md`](art.en.md)).
 - `scripts/github-setup.sh` takes the repository as an argument (`scripts/github-setup.sh <owner>/<repo>`), but it also
   sets TangWong's description, website and topics. Read the script before you run it.
 
-Without the art, every job that builds fails at the "Fetch the art" step.
+Fork PRs can test with placeholders. Releases and previews require real images.
 
 ## After a deploy
 
@@ -446,16 +444,15 @@ Without the art, every job that builds fails at the "Fetch the art" step.
    list of checks is in [`testing.en.md`](testing.en.md).
 2. Open `https://<host>/api/health`: `version.tag` is the deployed commit when CI deployed it. Open
    `https://<host>/api/auth/providers` to see which sign-in methods are on.
-3. Open the site, choose a name, create a house, send an invite link to another device, and try a voice call.
+3. Open the site, choose a name, create a house, send an invite link to another device, then test reconnection, two-way meeting audio and a bot turn with test accounts.
 4. Check Workers Logs in the Cloudflare dashboard for errors (`observability` is on in `wrangler.jsonc`).
 
 ## Rolling back
 
-```bash
-cd apps/worker
-npx wrangler versions list                                 # find a good version (its tag is the commit)
-npx wrangler rollback <version-id> --message "<reason>"    # without an id: the previous version
-```
+Check `/api/health` and deployment history first. Worker and Wasm changes need [manual rollback](MAINTAINING.en.md#rollback).
+Use the previous healthy **version ID** for your account, then run `pnpm smoke https://<host> --expect-id <version-id>`.
+For tagged releases also verify `--expect-tag <commit>`. Rolling back the app restores its bundled Wasm together with the code.
+The private speech service has a separate release history.
 
 - Data in Durable Objects is neither deleted nor rolled back.
 - If you roll back to a version that does not know some sign-in provider, people who signed in with that provider look

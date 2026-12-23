@@ -37,7 +37,8 @@ Install [rustup](https://rustup.rs/). The [Worker toolchain file](../apps/worker
   `pnpm run recovery:drill` and `pnpm run build:release` at the repository root.
 
 When calling Vitest directly, build first to pick up the latest Rust changes. This comparison against the TypeScript
-reference needs no art. See [ADR 0034](adr/0034-rust-wasm.md) for the division of work.
+reference needs no art. See the [backend guide](rust-wasm.en.md) and [ADR 0034](adr/0034-rust-wasm.en.md).
+Worker coverage measures TypeScript. Read native Rust test results in the separate `Rust, Wasm and real-time parity` job.
 
 ```bash
 pnpm run wasm:build
@@ -76,7 +77,7 @@ Notes per package:
 - **Web:** the `test` script of `apps/web` runs three steps in order: `vitest run --coverage`, `vite build`, and
   `node --test scripts/pwa.test.mjs`.
 
-The root command also runs `node --test scripts/art.test.mjs` with disposable local Git repositories.
+The root command also runs `node --test scripts/*.test.mjs`. The art tests use disposable Git repositories.
 The Worker capacity test uses five members with ten tabs each in local workerd. It verifies a full house, the
 response to one more connection, and recovery after a peer leaves. This measures correctness at the configured
 limit. Use a staging environment and representative traffic for throughput and latency measurements.
@@ -84,11 +85,11 @@ limit. Use a staging environment and representative traffic for throughput and l
 ### Coverage thresholds
 
 The minimums are in each package's config file. If coverage falls below them, `test` fails. The values below are those
-of 2026-12-12; the config files are the source of truth.
+of 2026-12-24; the config files are the source of truth.
 
 | Package                        | File                                                                       | lines | functions | statements | branches |
 | ------------------------------ | -------------------------------------------------------------------------- | ----- | --------- | ---------- | -------- |
-| `packages/*` (all 11 packages) | `packages/<name>/vitest.config.ts`                                         | 90    | 90        | 90         | 85       |
+| `packages/*` (all 12 packages) | `packages/<name>/vitest.config.ts`                                         | 90    | 90        | 90         | 85       |
 | `apps/worker`                  | [`apps/worker/vitest.config.ts`](../apps/worker/vitest.config.ts)          | 96    | 95        | 92         | 85       |
 | `apps/web`                     | [`apps/web/vite.config.ts`](../apps/web/vite.config.ts) (the `test` block) | 45    | 38        | 45         | 34       |
 
@@ -210,7 +211,7 @@ pnpm load:test
 - The theme tests cover owner permissions, immediate updates for other members, reloads and phone layout.
 - The single-browser SFU test exchanges real WebRTC media with two loopback peers and replaces the signalling service.
   `pnpm e2e:sfu` exercises the full Worker and nine independent Chrome profiles with fake microphones. It reserves
-  `E2E_PORT` and the following port (8788 and 8789 by default). A test-only entry point redirects the provider
+  ports 8792 and 8793 (`pnpm e2e:sfu` sets `E2E_PORT=8792`). A test-only entry point redirects the provider
   requests to a local Chrome peer. The test checks eight incoming voices per browser, one outgoing microphone,
   camera and screen sharing changes, direct audio at eight users, and the return to SFU at nine. No Realtime account is needed.
   The fixture re-encodes video for each viewer, so its outgoing test copies are downscaled to limit local CPU use.
@@ -294,7 +295,7 @@ requests in the merge queue, for pushes to `main`, and by hand (Run workflow). T
 | `e2e`                    | After every shard has finished                                 | Passes when every shard passed (this name is the required check)                                                                                                                     |
 | `deploy`                 | Push or manual run on `main` after checks and optional staging | Build → attest provenance → `wrangler deploy` → smoke test against production ([`DEPLOY.en.md`](DEPLOY.en.md))                                                                       |
 
-The web tests build the PWA once and enforce gzip budgets for JS and CSS: 180 KiB for the initial page, 550 KiB for all player chunks combined, 48 KiB for the optional team workspace loaded on demand, and 32 KiB for the `/admin` monitor (the `Monitor-*` files, which players never load). The `check` job reuses this build for `wrangler deploy --dry-run --outdir dist`. The side door and furniture migration specs explicitly create v2 houses so the default browser suite covers them too. The base team workspace also counts toward the player budget. Only the four management chunks loaded on demand have an additional allowance of 18 KiB combined. Pricing, subscription and their shared catalogue have a separate 16 KiB combined limit. They must stay out of the initial HTML and the service worker precache.
+The [PWA test](../apps/web/scripts/pwa.test.mjs) enforces gzip budgets for JS and CSS of 180 KiB for the initial page, 600 KiB for all player chunks combined, 48 KiB for the optional team workspace loaded on demand, and 32 KiB for the `/admin` monitor (the `Monitor-*` files, which players never load). The `check` job reuses this build for `wrangler deploy --dry-run --outdir dist`. The side door and furniture migration specs explicitly create v2 houses so the default browser suite covers them too. The base team workspace also counts toward the player budget. Only the four management chunks loaded on demand have an additional allowance of 18 KiB combined. Owner tools have a 5 KiB limit and house festivals have 22 KiB. Pricing, subscription and their shared catalogue have a separate 16 KiB combined limit. They must stay out of the initial HTML and the service worker precache.
 
 [`.github/workflows/preview.yml`](../.github/workflows/preview.yml) creates a preview for each pull request from a
 branch of this repository, then runs the smoke test against it with `--dist apps/web/dist`.

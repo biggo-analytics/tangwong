@@ -2,7 +2,7 @@
 
 [ภาษาไทย](0034-rust-wasm.md)
 
-Proposed · 2026-12-23
+Accepted · 2026-12-24
 
 ## Context
 
@@ -20,20 +20,20 @@ The [Worker](../../apps/worker/src/index.ts) calls [Rust](../../apps/worker/rust
 | Meetings and team tools | SFU routing and capacity, speech limits, clip timing, retention, standups, free slots, task timers and automation rules | Permission checks around external calls, WebRTC sessions, TURN and speech orchestration      |
 | Data                    | Quotas, calendar periods, ledger totals, rate limits, monitoring thresholds and image signatures                        | Identity, grandfathered entitlements, transactions and idempotency                           |
 
-Shared TypeScript reducers and contracts keep the browser and Worker in agreement. A full rewrite would duplicate rules and require changing RPC and SQLite transactions. Speech inference stays in its existing container.
+Shared TypeScript reducers and contracts keep the browser and Worker in agreement. A full rewrite would duplicate rules and require changing RPC and SQLite transactions. Speech inference stays in its existing container. The [backend guide](../rust-wasm.en.md) tracks the current implementation.
 
 ## Memory and interface
 
 - The [build script](../../apps/worker/scripts/build-wasm.mjs) uses the pinned toolchain and lockfile. It generates the module and numeric call signatures from the actual binary, and rejects host imports. Build outputs stay out of Git.
 - The [adapter](../../apps/worker/src/wasm.ts) provides 64 KiB of shared scratch memory per isolate. Initialize each input, validate lengths and copy outputs before the next call or any await. Use DataView for multi-byte values because the base address can be unaligned.
-- Scratch values are little-endian. The v1 network frames remain big-endian. Times use f64 and game adapters preserve the order of RNG draws. Clear the used region after table message conversion, even on malformed frames.
+- Numeric arrays exchanged with Rust use little-endian values. Preserve the v1 wire format when copying frame bytes, including big-endian fixed-width fields. Times use f64 and game adapters preserve the order of RNG draws. Clear the used region after table message conversion, even on malformed frames.
 - A missing or incompatible module fails the build. Production does not silently substitute another implementation.
 
 ## Verification and recovery
 
 GitHub Actions runs native Rust tests, compares compiled Wasm with TypeScript in workerd and exercises both batched and legacy delivery. A separate nine-browser fixture checks the SFU transition back to eight peers. See [testing](../testing.en.md).
 
-The Node timing comparison includes the Wasm adapter and reports medians after warmup. Timings depend on the runner and cannot establish real audio quality or Cloudflare billing.
+The [Node benchmark](../../apps/worker/scripts/benchmark.test.ts) times a seeded hard checkers turn and movement decoding plus relay encoding. It includes the TypeScript adapter and byte copies, alternates execution order, discards two warmup rounds and reports the median of seven rounds per operation. The synchronous clock in `workerd` cannot measure these loops. The benchmark excludes network, storage and alarm delays. It cannot establish audio quality or Cloudflare billing.
 
 ### Manual Worker rollback
 

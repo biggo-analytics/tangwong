@@ -2,6 +2,12 @@
 
 เมื่อ push เข้า `main` หรือสั่ง **CI → Run workflow** บน `main` ระบบจะรอให้ `check` และ `kernels` ผ่านก่อนแล้วจึงรัน E2E ให้ผ่านทั้ง 8 ส่วน ถ้าเปิด staging อยู่ ต้องผ่าน smoke test บน staging ด้วย จึงจะสร้างและรับรองไฟล์ production จาก commit เดียวกัน การ deploy ไป production ใช้ GitHub environment ชื่อ `production` และรันทีละงาน
 
+## สิ่งที่ตรวจและส่งขึ้นระบบ
+
+- งาน **Rust, Wasm and real-time parity** (`kernels`) ใช้ [Rust และ target ที่กำหนดไว้](../apps/worker/rust/rust-toolchain.toml) สร้าง Wasm รัน `pnpm run wasm:test` เทียบผลใน workerd วัดเวลาใน Node และตรวจการส่งตำแหน่งทั้งแบบรวมชุดและแบบเดิม งานนี้ไม่ต้องใช้ภาพ
+- `pnpm run build:release` สร้าง Wasm ใหม่ทั้งใน preview, staging และ production โดย Wrangler รวมโมดูลไว้กับ Worker ในรุ่นเดียวกัน หากรันคำสั่งเตรียม staging ด้านล่างเอง ให้ติดตั้ง rustup และ dependency ของโครงการก่อน
+- เฉพาะ production เท่านั้นที่ deploy [บริการถอดเสียงส่วนตัว](adr/0030-meeting-speech.md) แล้วตรวจด้วยเสียงสังเคราะห์ก่อน deploy แอป หากขั้นนี้ล้มเหลวให้ตรวจบริการแยกจากแอป หลัง smoke ผ่าน CI ยังตรวจ[ข่าวอัปเดตที่เผยแพร่](updates.md) กับไฟล์ของรุ่นนั้น
+
 ## เปิด staging ครั้งแรก
 
 1. เตรียมบัญชี Cloudflare แยกสำหรับทดสอบ เปิด workers.dev แล้วตั้ง GitHub environment ชื่อ `staging` ให้ deploy ได้เฉพาะ `main` ใส่ secrets `STAGING_CLOUDFLARE_API_TOKEN` และ `STAGING_CLOUDFLARE_ACCOUNT_ID` โดยจำกัดสิทธิ์แก้ไข Workers เฉพาะบัญชีทดสอบ ต้องมี `ART_DEPLOY_KEY` สำหรับ build ตาม [คู่มือภาพ](art.md) ด้วย
@@ -24,7 +30,7 @@ CI สร้าง `apps/worker/.wrangler/staging.json` จาก `wrangler.json
 - `node scripts/check-secrets.mjs` ตรวจไฟล์ที่ Git ติดตามก่อนดึงภาพส่วนตัว รายงานชนิดและชื่อไฟล์ที่น่าสงสัย ตรวจได้เฉพาะรูปแบบที่รู้จักในไฟล์ปัจจุบัน ควรเปิด GitHub secret scanning และ push protection เพิ่ม หากพบข้อมูลจริงให้เพิกถอนและออก secret ใหม่ทันที
 - `pnpm audit --prod --audit-level=high` ตรวจช่องโหว่ของ dependency ที่ใช้งานจริงทุกครั้งที่รัน CI และทุกวันเวลา 03:17 UTC หากไม่ผ่าน ให้ดูว่าพบช่องโหว่หรือเข้าถึง registry ไม่ได้ก่อนตัดสินใจอัปเดต
 - **Actions → Production monitoring** ตรวจ production ทุกชั่วโมงที่นาที 17 ผ่าน GET โดยไม่ใช้ token ตรวจหน้าเว็บ ไฟล์หลัก PWA นโยบายความปลอดภัยและ API สาธารณะ ที่ Worker บน workers.dev เพราะ Bot Fight Mode ของโซนตอบเครื่องของ GitHub ด้วย challenge ส่วนที่อยู่สาธารณะต้องตอบได้ (`--edge`) ถ้าล้มเหลวจะรอ 30 วินาทีแล้วตรวจอีกครั้ง หากยังผิดปกติ workflow จะแสดงข้อผิดพลาด งานตามเวลาไม่มีสิทธิ์ deploy และไม่สั่ง rollback
-- เปิดรับแจ้งเตือน GitHub Actions สำหรับ workflow ที่ล้มเหลวใน **Settings → Notifications → Actions** ของผู้ใช้ GitHub จะส่งการแจ้งเตือนงานตามเวลาให้ผู้ที่แก้ตารางล่าสุดตามการตั้งค่าแต่ละบัญชี ตารางของ GitHub อาจล่าช้าได้ ตรวจซ้ำได้ด้วย **Run workflow** บน main หรือ `pnpm smoke https://tangwong.biggo-analytics.dev`
+- เปิดรับแจ้งเตือน GitHub Actions สำหรับ workflow ที่ล้มเหลวใน **Settings → Notifications → Actions** ของผู้ใช้ GitHub จะส่งการแจ้งเตือนงานตามเวลาให้ผู้ที่แก้ตารางล่าสุดตามการตั้งค่าแต่ละบัญชี ตารางของ GitHub อาจล่าช้าได้ ตรวจซ้ำได้ด้วย **Run workflow** บน main หรือ `pnpm smoke https://tangwong.biggo-analytics-tech.workers.dev --edge https://tangwong.biggo-analytics.dev`
 
 ## เมื่อ production deploy ล้มเหลว
 
@@ -38,7 +44,7 @@ CI สร้าง `apps/worker/.wrangler/staging.json` จาก `wrangler.json
 
 เมื่อครบเงื่อนไข CI ส่งคำขอคืนรุ่นเดิมครั้งเดียวโดยไม่บังคับข้ามการตรวจของ Cloudflare แล้วตรวจ ID ที่กลับมา การ deploy ที่มีปัญหายังคงเป็นสีแดง ให้แก้ไขหรือ revert commit ผ่าน PR ก่อนปล่อยอีกครั้ง
 
-หากเครือข่ายขัดข้อง มี HTTP 5xx, API ผิดปกติ, ยืนยัน ID ไม่ได้ หรือมีการแก้ Worker, protocol หรือ migration ให้ผู้ดูแลพิจารณาตาม [คู่มือผู้ดูแล](MAINTAINING.md) การย้อน Worker ไม่คืนข้อมูล Durable Objects หาก migration ไม่เข้ากันให้แก้ไปข้างหน้า
+หากเครือข่ายขัดข้อง มี HTTP 5xx, API ผิดปกติ, ยืนยัน ID ไม่ได้ หรือมีการแก้ Worker, Wasm, protocol หรือ migration ให้ผู้ดูแลตรวจตาม[คู่มือย้อนรุ่น](MAINTAINING.md#rollback) และ[คำสั่งใน ADR 0034](adr/0034-rust-wasm.md#ย้อนรุ่น-worker-ด้วยตนเอง) การย้อน Worker จะคืน Wasm ของรุ่นนั้นด้วย โดยคงข้อมูลปัจจุบันใน Durable Objects ไว้ หาก migration ไม่เข้ากันให้แก้ไปข้างหน้า
 
 ตั้ง repository variable `DISABLE_AUTO_ROLLBACK=true` เพื่อปิดการย้อนรุ่นก่อนเริ่มงาน เช่น ขณะเปลี่ยน secret หลีกเลี่ยงการ deploy เองระหว่างที่ CI ทำงาน เพราะ GitHub concurrency คุมเฉพาะงานในกลุ่มเดียวกัน การตรวจสถานะและการคืนรุ่นผ่าน Cloudflare เป็นคนละคำขอ
 

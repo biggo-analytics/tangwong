@@ -23,3 +23,5 @@ order stays on the server. Everything is revealed when the game ends.
 
 Files: `rules.ts`, `game.ts` (the reducer and the view), `bot.ts` (one simple bot), `module.ts`. Test with
 `pnpm --filter @tangwong/game-stumps test`. The screen is in `apps/web/src/games/stumps`.
+
+The [Worker adapter](../../apps/worker/src/games-rust.ts) selects an eligible seat and supplies the random draws. [Rust](../../apps/worker/rust/src/games.rs) uses only the public baskets and stumps to decide whether to store, steal or pick a weighted stump. GitHub Actions compares tie order, empty stumps and the draw sequence in [workerd](../../apps/worker/test/games-rust.test.ts).

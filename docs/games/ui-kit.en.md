@@ -11,6 +11,8 @@ A game screen reaches the app only through `../kit`. Do not import other parts o
 - `../board` for two-player board games: `BoardStage` (the table's stage), `Seat` (a seat) and `pixel` (draws boards and pieces as pixel art in code)
 - the drawing helpers in `../../art/` that games already use, such as cards (`cards.js`), chips (`chips.js`) and the find the spy cards. Some of these helpers use licensed art that is not in the repository (see [`docs/art.en.md`](../art.en.md)).
 
+Read names and defaults from `GAME_CATALOG`. Render legal moves and deadlines from the server view. A `null` turn deadline hides the countdown while bots can still play. Keep the Worker’s [Wasm adapter](../../apps/worker/src/games-rust.ts) out of the web bundle. `GameConnection` handles binary negotiation and JSON compatibility.
+
 ## `ClientGame`
 
 ```ts

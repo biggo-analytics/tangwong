@@ -7,7 +7,7 @@ This page starts from a copy of **XO** ([`packages/game-xo`](../../packages/game
 ## 0. Before you start
 
 - **Open an issue first.** A new game is a large change. Open an issue with the "เสนอเกมใหม่" (propose a new game) form (`.github/ISSUE_TEMPLATE/game.yml`) to agree on the rules and the scope first ([`CONTRIBUTING.md`](../../CONTRIBUTING.md)). The project does not accept gambling games, such as Hi-Lo, Tua, Fish-Prawn-Crab, baccarat and slots, and does not use casino vocabulary on screen.
-- **Choose the `id` and the `prefix`.** Neither can change once the game is in production. The `id` is 2–16 lowercase letters or digits and starts with a letter. The `prefix` is 2–5 lowercase letters and must not clash with the prefixes in use: `pok`, `dum`, `xo`, `hos`, `chs`, `mkr` and `spy`.
+- **Choose the `id` and the `prefix`.** Neither can change once the game is in production. The `id` is 2–16 lowercase letters or digits and starts with a letter. The `prefix` is 2–5 lowercase letters and must not clash with the prefixes in use: `pok`, `dum`, `xo`, `hos`, `chs`, `mkr`, `spy` and `stp`.
 - **Chips or points.** A game where betting is part of the rules, such as Pok Deng, uses the house's chips, which have no money value. Skill games and board games use points.
 - **Hidden information.** If there are face-down cards or a deck, decide who sees what and when (see `viewPok` in `packages/game-pokdeng/src/game.ts` and `viewDummy` in `packages/game-dummy/src/game.ts`).
 - **Randomness.** If you shuffle cards, use `shuffle(freshDeck(), ctx.rng)`, and consider commit–reveal (`commitDeck`, `verifyDeal`) so that players can check fairness.
@@ -172,7 +172,7 @@ export * from '@tangwong/game-gomoku';
 // packages/games/src/registry.ts
 import { gomoku, gomokuInfo } from '@tangwong/game-gomoku';
 
-export const GAMES: readonly AnyGameModule[] = [pokdeng, dummy, xo, hos, chess, makruk, spy, gomoku];
+export const GAMES: readonly AnyGameModule[] = [pokdeng, dummy, xo, hos, chess, makruk, spy, stumps, gomoku];
 export const GAME_CATALOG: readonly GameInfo[] = [
   pokdengInfo,
   dummyInfo,
@@ -181,6 +181,7 @@ export const GAME_CATALOG: readonly GameInfo[] = [
   chessInfo,
   makrukInfo,
   spyInfo,
+  stumpsInfo,
   gomokuInfo,
 ];
 ```
@@ -191,7 +192,15 @@ Then run `pnpm install` again so that `@tangwong/games` links to the new package
 
 The registry test (`packages/games/test/registry.test.ts`) checks the list of every game's id and prefix. Add `['gomoku', 'gmk']` to that list too.
 
-That is all the server needs. It now accepts the tables `gmk-1` to `gmk-4`, and the API `POST /api/houses/:id/tables` accepts `game: 'gomoku'`. You do not add a Durable Object, a binding or a migration, because `TableDO` picks the game from the prefix of the table id, and tables of new games use the `TABLE` binding (see `tableStub` in `apps/worker/src/house-wipe.ts`).
+Registration makes `gmk-1` through `gmk-4` available to `POST /api/houses/:id/tables`. All use the existing `TABLE` binding. The prefix identifies the module, so adding this game needs no Durable Object migration.
+
+### Connect the Worker bot
+
+The registry supplies a pure TypeScript reference. [`rustGame`](../../apps/worker/src/games-rust.ts) returns an unknown module unchanged. The [Worker test](../../apps/worker/test/games-rust.test.ts) checks that every installed bot has a distinct server implementation. All current games have bots. For a human-only game, update this Worker test to check that both modules omit the bot. For a bot such as Gomoku, follow the XO path.
+
+1. Add the bounded search to [`apps/worker/rust/src/games.rs`](../../apps/worker/rust/src/games.rs) or a submodule, with native tests for ties, edges, invalid input and the work limit. Give it only the information available to the bot.
+2. Add a `gomoku` case to `rustGame`. Return a copy of the module with the bot replaced. Keep `ctx.rng` on the TypeScript side, preserving the number, bounds and order of draws. If computing a move is expensive, include a cheap `due` check. If the same calculation drives legal moves, pass it to both `apply` and `view` as chess does.
+3. Compare the server adapter with the reference on identical seeds, including restored states, then pass each action through `apply`. Follow the [Wasm interface](../rust-wasm.en.md) and [test guide](testing.en.md). CI generates the binary and declarations from source.
 
 ## 8. The screen half (`apps/web/src/games/gomoku/`)
 
@@ -214,6 +223,7 @@ export const SCREENS: readonly ClientGame[] = [
   chessScreen,
   makrukScreen,
   spyScreen,
+  stumpsScreen,
   gomokuScreen,
 ];
 ```
@@ -230,9 +240,9 @@ Players can always join from the table list in the side panel. Beyond that, ther
 
 A `spot` that is not null needs an `act` that matches a game area in `GAME_AREAS` in `apps/web/src/art/art.js`. Today there are only `sit-pok`, `sit-dummy` and `checkers`, which belong to existing games.
 
-## 10. Checklist before you open a pull request
+## 10. Pull request checklist
 
-- [ ] `pnpm lint` and `pnpm typecheck` pass.
+- [ ] GitHub Actions passes `check` and `Rust, Wasm and real-time parity`, including the new bot and its reference tests.
 - [ ] `pnpm --filter @tangwong/game-gomoku test` and `pnpm --filter @tangwong/games test` pass, including the coverage thresholds.
 - [ ] `checkGameModule` passes, with `secrets` if the game has hidden information, and with `otherRules`.
 - [ ] A worker test plays one round over the WebSocket (copy `apps/worker/test/xo.test.ts`), and `pnpm --filter @tangwong/worker test` passes.

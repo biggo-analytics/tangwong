@@ -32,16 +32,16 @@ Everyone who takes part must follow the project's [Code of Conduct](CODE_OF_COND
    ▼
  branch or fork ──► commit ──► pull request
                                   │
-                                  ├─ CI: check ─► e2e (Chrome and WebKit)        required
+                                  ├─ CI: check + kernels ─► e2e (Chrome and WebKit)        required
                                   ├─ dependency-review                           required
                                   ├─ preview (branches of this repository only)  optional
                                   └─ review: a code owner approves, all threads resolved
                                   │
                                   ▼
-          merge queue: check + e2e on the latest main ─► squash merge into main
+          merge queue: check + kernels + e2e on the latest main ─► squash merge into main
                                   │
                                   ▼
-          CI on main: check ─► e2e ─► deploy to production ─► smoke test
+          CI on main: check + kernels ─► e2e ─► deploy to production ─► smoke test
 ```
 
 ## 1. Choose a task
@@ -88,7 +88,7 @@ pnpm dev                                                     # http://localhost:
 ```
 
 - `pnpm dev` builds Wasm on startup using the [pinned toolchain and target](apps/worker/rust/rust-toolchain.toml).
-  After editing Rust while the server is running, use `pnpm run wasm:build`. See [ADR 0034](docs/adr/0034-rust-wasm.md).
+  After editing Rust while the server is running, use `pnpm run wasm:build`. See [ADR 0034](docs/adr/0034-rust-wasm.en.md).
 - `pnpm dev` starts Vite on port 5173 and the Worker on port 8787. Vite forwards `/api` requests to the Worker.
 - `apps/worker/.dev.vars` holds secrets for your machine only. Never commit it (`.gitignore` already excludes it).
   Optional values, such as TURN, sign-in providers (LINE, Google, Facebook, Discord, Microsoft, GitHub) and Web Push,

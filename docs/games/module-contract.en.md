@@ -48,7 +48,7 @@ defineGame<State, Action, View, Rules>({ id, prefix, name, maxTables, economy, s
 
 - The shared messages that the host handles for every game (`CORE_MESSAGES` in `packages/game-sdk/src/messages.ts`) are `sit`, `leave`, `start`, `addBot`, `kickBot`, `say`, `throw`, `chat` and `claimWin`. A game must not reuse these names.
 - A game's own messages can carry any field that Valibot can check. Keep number ranges as narrow as possible (e.g. `intIn(0, 8)`), and give every list a maximum length (e.g. `cardList(1, 9)` or `v.maxLength`).
-- The host always checks the size (at most 4 KB), the JSON, `v: 1`, the schema and the message rate (20 messages per second per connection) before a message reaches the module. The module must still check that the move follows the game's rules, for example whether it is the player's turn, or whether the card is really in their hand.
+- Both JSON and binary table messages use the same schema, version and limit of 20 messages per second per connection. `MAX_MESSAGE_BYTES` is 4096. `parseMessage` checks the length of the raw string, while `parseValue` checks the JSON length of the decoded object including `v: 1`. The module still checks turn order, card ownership and other game rules.
 
 ## Functions
 
@@ -63,9 +63,15 @@ defineGame<State, Action, View, Rules>({ id, prefix, name, maxTables, economy, s
 | `position(state)`             | Optional, for board games. Returns the position as a short string, one character per square. The host puts it in `TableReport.board` so that everyone in the house can draw a small live board. Public information only                                                      |
 | `buyIn(rules)`                | The chips needed to sit down (chip games only)                                                                                                                                                                                                                               |
 | `bot.due(state)`              | Optional. Return whether a bot action is due without searching for the move.                                                                                                                                                                                                 |
-| `bot.step(state, ctx)`        | The next action of the bot whose turn it is, or null. The host waits 0.8 seconds (`BOT_DELAY_MS`), applies it, then asks again. See hard rule 9                                                                                                                              |
+| `bot.step(state, ctx)`        | Returns one action or `null`. The host tries it when the alarm fires. See rule 9 and the timing below.                                                                                                                                                                       |
 | `bot.beforeStart(state, ctx)` | Bot actions before a round starts (Pok Deng: bots place their bets). The host skips actions that are rejected, and throws them all away if `start` fails                                                                                                                     |
 | `finished(prev, next, table)` | The round that just ended, `{ key, round, record, results }`, or null. The host keeps `record` for replay, and in chip games sends `results` to the league. The module must leave bots out of `results` itself (Pok Deng does this in `packages/game-pokdeng/src/module.ts`) |
+
+### Bot scheduling in the Worker
+
+[`TableDO`](../../apps/worker/src/table-do.ts) takes the earlier of the next bot move (`now + 800 ms`) and the turn deadline. A `null` deadline disables the turn timer. Bots still act on untimed tables. On an alarm the host tries the bot first. A successful action goes through the normal reducer and schedules from the new state.
+
+If `step` returns `null` on an unchanged position, the host keeps only a future deadline or tries `timeout` if it has expired. A rejected timeout clears the alarm. This avoids polling a restored board with no legal move. Keep `due` consistent with `step` for playable positions, including draw offers addressed to a bot outside its turn.
 
 ## Core actions every game must accept
 

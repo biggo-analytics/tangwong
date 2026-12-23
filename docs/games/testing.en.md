@@ -2,7 +2,7 @@
 
 > [ภาษาไทย](testing.md) · English
 
-A game is tested in four layers, from the fastest and most detailed to the slowest and widest. CI (`.github/workflows/ci.yml`) runs every layer for every pull request, every entry in the merge queue and every push to `main`. The project-wide view of testing (coverage, e2e, the smoke test and what CI runs) is in [`docs/testing.en.md`](../testing.en.md).
+[GitHub Actions](../../.github/workflows/ci.yml) runs the game checks on pull requests, in the merge queue and on `main`. The `check` and `Rust, Wasm and real-time parity` jobs must both pass before the eight Playwright shards start. See [project testing](../testing.en.md) for the release gates.
 
 | Layer               | Where                                                                              | What it tests                                                                                                           | Command                                   |
 | ------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
@@ -11,18 +11,15 @@ A game is tested in four layers, from the fastest and most detailed to the slowe
 | 3. Server           | `apps/worker/test/<id>.test.ts`                                                    | opens a table through the API, plays over the WebSocket in a real `workerd`, and checks alarms, chips and table reports | `pnpm --filter @tangwong/worker test`     |
 | 4. End to end (e2e) | `apps/web/e2e/<id>.spec.ts`                                                        | a real user in a browser: sets up a table, joins it and plays to the end, on Chrome and WebKit                          | `pnpm e2e` or `pnpm e2e --project=chrome` |
 
-Before you push, run:
+## Rust and Wasm checks
 
-```bash
-pnpm lint && pnpm typecheck && pnpm test
-pnpm e2e --project=chrome
-```
+The `kernels` job builds the release module with `pnpm run wasm:build`, then runs rustfmt, native tests and Clippy with `pnpm run wasm:test`. The Worker suite runs the compiled module inside `workerd`. The commands above help reproduce individual failures. The Worker test script and the root `pnpm e2e` command build Wasm automatically. Direct Vitest runs in the Worker need a fresh Wasm build.
 
-`pnpm check` runs all four commands (lint, typecheck, test and e2e) in order. The tests of `apps/web` and e2e need pixel art that is not in this repository. Without access to the art, you can run layers 1–3 with this command (see [`docs/art.en.md`](../art.en.md)):
+- [Game parity](../../apps/worker/test/games-rust.test.ts) compares actions and the exact sequence of random draw bounds against the shared module. Cover first and last moves, ties, timeouts, hidden information and restored states. Check that `apply` accepts the bot's action even when both implementations agree. Dummy's four-player regression distinguishes a permitted first meld from a prohibited early layoff.
+- [Thai checkers](../../apps/worker/test/hos.test.ts) also compares ordered capture paths, promotions, views and seeded games. [Makruk](../../apps/worker/test/makruk.test.ts) checks alarms on restored positions without legal moves in the full Worker suite.
+- [Timing](../../apps/worker/scripts/benchmark.test.ts) runs separately in Node. It measures a hard checkers turn and movement decoding plus relay encoding, including adapter work. Correctness comes from the parity tests. A runner's timing does not predict production latency.
 
-```bash
-pnpm exec turbo run test --filter='!@tangwong/web'
-```
+Worker and game tests do not require the licensed images. Fork pull requests use [placeholders](../art.en.md) for web and browser tests.
 
 ## 1. Unit tests of the rules
 
@@ -73,7 +70,7 @@ The check has its own tests, which build broken modules one fault at a time, in 
 
 ## 3. Worker tests (through the real table host)
 
-Copy [`apps/worker/test/xo.test.ts`](../../apps/worker/test/xo.test.ts) and change the game. The tests run in `workerd` through `@cloudflare/vitest-pool-workers`, so they get real Durable Objects, SQLite and alarms. The helpers are in `apps/worker/test/helpers.ts`.
+Copy [`apps/worker/test/xo.test.ts`](../../apps/worker/test/xo.test.ts) and change the game. The tests run in `workerd` through `@cloudflare/vitest-plugin`, so they get real Durable Objects, SQLite and alarms. The helpers are in `apps/worker/test/helpers.ts`.
 
 - Open a table with `POST /api/houses/:id/tables` and the body `{ game, name, rules }`, then connect with `connect<TableServerMsg<View>>('/api/houses/<id>/tables/<prefix>-1/ws', cookie)`.
 - A new house already has the starting map's game sets, which open some tables, such as `xo-1`. Use `clearLegacy(house)` and close that table first if the test needs to start from no table (see `xo.test.ts`).

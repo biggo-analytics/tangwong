@@ -28,16 +28,16 @@
    ▼
  branch หรือ fork ──► commit ──► pull request
                                    │
-                                   ├─ CI: check ─► e2e (Chrome และ WebKit)        ต้องผ่าน
+                                   ├─ CI: check + kernels ─► e2e (Chrome และ WebKit)        ต้องผ่าน
                                    ├─ dependency-review                           ต้องผ่าน
                                    ├─ preview (เฉพาะ branch ใน repository นี้)      ไม่บังคับ
                                    └─ review: code owner อนุมัติ และ resolve ความเห็นครบ
                                    │
                                    ▼
-          merge queue: check + e2e บน main ล่าสุด ─► squash merge เข้า main
+          merge queue: check + kernels + e2e บน main ล่าสุด ─► squash merge เข้า main
                                    │
                                    ▼
-          CI บน main: check ─► e2e ─► deploy production ─► smoke test
+          CI บน main: check + kernels ─► e2e ─► deploy production ─► smoke test
 ```
 
 ## 1. เลือกงาน

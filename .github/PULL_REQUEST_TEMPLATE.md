@@ -25,6 +25,7 @@ test ที่เพิ่มหรือแก้ไข และการท�
 
 - [ ] ทุกฟีเจอร์และการแก้ปัญหามีรายการใหม่ภาษาไทยและอังกฤษใน “มีอะไรใหม่” โดยเก็บประวัติเดิมครบ (Each feature and fix has a new Thai and English note in `apps/web/public/updates.json` with the existing history preserved.)
 - [ ] `pnpm lint && pnpm typecheck && pnpm test` ผ่านในเครื่อง หากเปลี่ยน UI หรือ WebRTC ให้รัน `pnpm e2e` ด้วย หรือรอผลจาก CI (`pnpm lint && pnpm typecheck && pnpm test` pass locally. Run `pnpm e2e` too for UI or WebRTC changes, or let CI run it.)
+- [ ] หากแก้ Rust หรือโค้ดที่เรียก Wasm ให้ตรวจผล native และเปรียบเทียบผลใน `workerd` ตาม `docs/rust-wasm.md` (For Rust or Wasm adapter changes, check native and workerd parity results in GitHub Actions.)
 - [ ] มี test ใหม่หรือแก้ test สำหรับสิ่งที่เปลี่ยน (Tests cover the change.)
 - [ ] ข้อความใหม่ระหว่าง client กับ server มี schema ใน `packages/protocol` (หรือในโมดูลเกม) และ client รุ่นเก่าที่ยังเปิดอยู่ไม่เสียหาย (New client-server messages have a schema in `packages/protocol` or the game module, and older clients that are still open keep working.)
 - [ ] ไม่มี secret อีเมล หรือข้อมูลส่วนบุคคลในโค้ด log หรือ test (No secrets, email addresses or personal data in code, logs or tests.)
