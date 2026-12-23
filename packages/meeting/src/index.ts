@@ -100,6 +100,8 @@ export interface Hand extends MeetPerson {
 
 /** A finished standup, kept for the history list and the copyable summary. */
 export interface Summary {
+  /** A real close in a configured room. Only the starter can request a private draft or publish it. */
+  slackReview?: true;
   /** Optional receipt for this round. No credentials, Slack message text or URL in the meeting. */
   slack?: 'sending' | 'sent' | 'failed';
   id: number;
@@ -144,8 +146,9 @@ export interface MeetState {
 
 /** What every member of the house sees. Nothing in a meeting is secret from the house. */
 export interface MeetView {
-  /** This room publishes completed daily rounds to Slack. */
+  /** This room is connected to Slack. Only newer servers offer a private approval step. */
   slackDaily?: boolean;
+  slackReview?: true;
   /** Today in Bangkok, so clients agree with the server on what "today's update" means. */
   day: string;
   settings: MeetSettings;

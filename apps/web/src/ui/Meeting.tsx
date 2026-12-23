@@ -41,6 +41,7 @@ import { DailyWork } from './DailyWork';
 import { BoardDiagram, copyText, MeetingTools, Transcript, transcriptText } from './MeetingTools';
 import { liveStage, Seminar } from './Seminar';
 import { ShareView } from './ShareLazy';
+import { StandupReview } from './StandupReview';
 import { StandupSpeech } from './StandupSpeech';
 import { OpenTeam } from './team/OpenTeam';
 
@@ -1060,6 +1061,14 @@ function StandupPanel(props: {
   const [order, setOrder] = useState<string[]>([]);
   const [setup, setSetup] = useState(false);
   const [history, setHistory] = useState(false);
+  const [reviewId, setReviewId] = useState<number | null>(null);
+  // A new Daily can start while the previous round is being edited. Keep the dialog outside the cards.
+  const reviewing =
+    meet.slackReview &&
+    meet.history.find((h) => h.id === reviewId && h.slackReview && !h.slack && h.by.uid === self.uid);
+  const reviewDialog = reviewing && (
+    <StandupReview key={`review-${reviewing.id}`} house={house} sum={reviewing} close={() => setReviewId(null)} />
+  );
   const chimed = useRef<string>('');
   const turn = currentTurn(meet);
   const here = new Set([self.uid, ...inRoom.map((p) => p.uid)]);
@@ -1083,8 +1092,20 @@ function StandupPanel(props: {
 
   if (!st) {
     const last = meet.history[0] ?? null;
+    const reviewFirst = meet.slackReview && (last?.slackReview || last?.slack);
+    const card = (sum: Summary, compact = false) => (
+      <SummaryCard
+        key={sum.id}
+        house={house}
+        sum={sum}
+        compact={compact}
+        onReview={meet.slackReview ? () => setReviewId(sum.id) : undefined}
+      />
+    );
     return (
       <div class="su">
+        {reviewDialog}
+        {last && reviewFirst && card(last)}
         <div class="su-daily">
           <Icon name="calendar" />
           <span>{dailyLine(meet) ?? 'ยังไม่ได้ตั้งเวลา Daily ประจำ'}</span>
@@ -1146,13 +1167,13 @@ function StandupPanel(props: {
         </div>
         {editor}
         <UpdateList meet={meet} pid={pid} />
-        {last && <SummaryCard key={last.id} house={house} sum={last} />}
+        {last && !reviewFirst && card(last)}
         {meet.history.length > 1 && (
           <>
             <button type="button" class="btn xs ghost" aria-expanded={history} onClick={() => setHistory(!history)}>
               {history ? 'ซ่อนย้อนหลัง' : `ดูย้อนหลัง ${meet.history.length - 1} ครั้ง`}
             </button>
-            {history && meet.history.slice(1).map((h) => <SummaryCard key={h.id} house={house} sum={h} compact />)}
+            {history && meet.history.slice(1).map((h) => card(h, true))}
           </>
         )}
       </div>
@@ -1167,6 +1188,7 @@ function StandupPanel(props: {
   const pct = Math.min(100, (spoken / st.turnSecs) * 100);
   return (
     <div class="su">
+      {reviewDialog}
       {turn && (
         <div class={`su-now${over ? ' over' : ''}`} role="status" aria-live="polite">
           <div class="su-who">
@@ -1186,7 +1208,12 @@ function StandupPanel(props: {
           <div class="su-bar">
             <i style={{ transform: `scaleX(${pct / 100})` }} />
           </div>
-          {words ? <UpdateBody u={words} /> : <p class="muted">ยังไม่ได้เขียนอัปเดตไว้ ให้เล่าสด ๆ ได้เลย</p>}
+          {words ? (
+            <UpdateBody u={words} />
+          ) : (
+            !meet.slackReview && <p class="muted">ยังไม่ได้เขียนอัปเดตไว้ ให้เล่าสด ๆ ได้เลย</p>
+          )}
+          {meet.slackReview && <small>หลังจบรอบ {st.by.name} จะตรวจสรุปก่อนส่งไป Slack</small>}
           <div class="su-acts">
             <button type="button" class="btn primary" onClick={() => house.send({ t: 'mt.next' })}>
               {last ? 'จบสแตนด์อัป' : 'คนถัดไป'}
@@ -1329,8 +1356,28 @@ function UpdateForm({
   const [b, setB] = useState(today?.blockers ?? '');
   const draft = useMemo(() => ({ title: t, blocker: b }), [t, b]);
   const st = meet.standup;
-  const turn =
-    st && currentTurn(meet)?.uid === self.uid && house.status.value === 'open' ? `${st.startedAt}/${st.at}` : null;
+  const connected = house.status.value === 'open';
+  const [pending, setPending] = useState<{ at: number; y: string; t: string; b: string } | null>(null);
+  // A sent frame is not a receipt. Wait for the server's copy of this member's update in this room.
+  useEffect(() => {
+    if (pending === null) return;
+    if (today && today.at > pending.at) {
+      setPending(null);
+      if (pending.y === y && pending.t === t && pending.b === b) {
+        setOpen(false);
+        toast('บันทึกอัปเดตแล้ว ทุกคนในบ้านเห็น');
+      } else toast('บันทึกฉบับก่อนหน้าแล้ว กดบันทึกอีกครั้งเพื่อใช้ข้อความล่าสุด');
+      return;
+    }
+    const unconfirmed = () => {
+      setPending(null);
+      toast('ยังยืนยันการบันทึกไม่ได้ ตรวจร่างแล้วลองอีกครั้ง');
+    };
+    if (!connected) return unconfirmed();
+    const timer = setTimeout(unconfirmed, 8000);
+    return () => clearTimeout(timer);
+  }, [pending, today?.at, connected]);
+  const turn = st && currentTurn(meet)?.uid === self.uid && connected ? `${st.startedAt}/${st.at}` : null;
   function append(field: number, text: string) {
     const entry = [
       [y, setY],
@@ -1346,7 +1393,13 @@ function UpdateForm({
   }
   return (
     <>
-      {meet.slackDaily && <small>เมื่อจบ Daily ระบบจะส่งอัปเดตและงานของห้องนี้ไปยัง Slack ของทีม รวมถึงปัญหาและข้อมูลส่งต่องาน</small>}
+      {meet.slackReview ? (
+        <small>
+          ผู้เริ่ม Daily สามารถตรวจ แก้ไข และส่งสรุปจากบทถอดเสียง อัปเดต และงานของห้องไปยัง Slack ได้ คนในช่องอาจอยู่นอกบ้าน
+        </small>
+      ) : (
+        meet.slackDaily && <small>เมื่อจบ Daily ระบบจะส่งอัปเดตและงานของห้องนี้ไปยัง Slack ของทีม รวมถึงปัญหาและข้อมูลส่งต่องาน</small>
+      )}
       <div class="su-acts">
         <button class="btn sm" type="button" aria-expanded={tracking} onClick={() => setTracking(!tracking)}>
           ติดตามงาน
@@ -1369,10 +1422,11 @@ function UpdateForm({
           class="su-form"
           onSubmit={(e) => {
             e.preventDefault();
+            if (pending !== null) return;
+            if (!connected) return toast('ยังไม่ได้บันทึก รอเชื่อมต่อแล้วลองอีกครั้ง');
             if (!y.trim() && !t.trim() && !b.trim()) return toast('เขียนอย่างน้อยหนึ่งช่อง');
+            setPending({ at: today?.at ?? 0, y, t, b });
             house.send({ t: 'mt.update', yesterday: y, today: t, blockers: b });
-            toast('บันทึกอัปเดตแล้ว ทุกคนในบ้านเห็น');
-            setOpen(false);
           }}
         >
           <b>อัปเดตของฉันวันนี้</b>
@@ -1405,8 +1459,8 @@ function UpdateForm({
             />
           </label>
           <div class="su-acts">
-            <button type="submit" class="btn primary sm">
-              บันทึกอัปเดต
+            <button type="submit" class="btn primary sm" disabled={pending !== null}>
+              {pending !== null ? 'กำลังบันทึก…' : 'บันทึกอัปเดต'}
             </button>
             <button type="button" class="btn sm ghost" onClick={() => setOpen(false)}>
               ปิด
@@ -1462,7 +1516,17 @@ function UpdateList({ meet, pid }: { meet: MeetView; pid: PidOf }) {
   );
 }
 
-function SummaryCard({ house, sum, compact = false }: { house: HouseSession; sum: Summary; compact?: boolean }) {
+function SummaryCard({
+  house,
+  sum,
+  compact,
+  onReview,
+}: {
+  house: HouseSession;
+  sum: Summary;
+  compact: boolean;
+  onReview?: () => void;
+}) {
   return (
     <article class={`su-sum${compact ? ' compact' : ''}`}>
       <header>
@@ -1475,13 +1539,29 @@ function SummaryCard({ house, sum, compact = false }: { house: HouseSession; sum
       <small>
         จับเวลา {sum.turns.filter((t) => t.secs !== null && !t.skipped).length} จาก {sum.turns.length} คิว
       </small>
+      {sum.slackReview &&
+        !sum.slack &&
+        onReview &&
+        (sum.by.uid === house.uid ? (
+          <button
+            type="button"
+            class="btn primary sm"
+            aria-haspopup="dialog"
+            disabled={house.status.value !== 'open'}
+            onClick={onReview}
+          >
+            ตรวจสรุปก่อนส่ง Slack
+          </button>
+        ) : (
+          <small role="status">ยังไม่ได้ส่งไป Slack · รอ {sum.by.name} ตรวจสรุป</small>
+        ))}
       {sum.slack && (
         <small role="status">
           {sum.slack === 'sent'
             ? 'ส่งสรุปไป Slack แล้ว'
             : sum.slack === 'sending'
               ? 'กำลังส่งสรุปไป Slack'
-              : 'ยืนยันการส่งไม่ได้ ตรวจ Slack ก่อนส่งซ้ำ'}
+              : 'ยืนยันการส่งไม่ได้ ตรวจใน Slack ก่อนส่งเอง'}
         </small>
       )}
       {house.speechEnabled.value && <Transcript house={house} sum={sum} />}

@@ -1,0 +1,48 @@
+/* WebKit can retain the short loading panel's grid offset when the editor arrives. */
+.modal-wrap:has(> .modal > .su-review) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.su-review {
+  display: grid;
+  gap: 12px;
+  padding: var(--inset);
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.su-review label {
+  display: grid;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.su-review textarea,
+.su-review pre {
+  margin: 0;
+  width: 100%;
+  min-width: 0;
+  max-height: 45dvh;
+  overflow: auto;
+  padding: 12px 14px;
+  white-space: pre-wrap;
+  color: var(--ink);
+  background: var(--card);
+  font: 400 16px / 1.6 var(--f-body);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+.su-review textarea {
+  resize: vertical;
+  min-height: 120px;
+}
+.su-review small {
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.su-review [role="alert"] {
+  color: var(--danger-ink);
+}
+.su-review .su-acts {
+  justify-content: flex-end;
+}

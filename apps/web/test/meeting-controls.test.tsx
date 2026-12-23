@@ -4,6 +4,7 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SFX } from '../src/art/art.js';
+import { ApiError, api } from '../src/lib/api';
 import { HouseSession } from '../src/lib/house';
 import { LocalMedia } from '../src/lib/media';
 import { Mesh } from '../src/lib/rtc';
@@ -236,6 +237,95 @@ it('shows only the selected Daily interval, including speech during skipped turn
   expect(house.send).not.toHaveBeenCalled();
 });
 
+it('lets only the starter in a pending round open the private draft, handles empty and stale previews and never auto-sends', async () => {
+  const now = Date.now();
+  const round = {
+    id: 7,
+    startedAt: now - 60000,
+    endedAt: now,
+    turnSecs: 90,
+    day: house.meet.value!.day,
+    turns: [],
+    blockers: [],
+    slackReview: true as const,
+    by: bob,
+  };
+  const meeting = { ...house.meet.value!, slackDaily: true, slackReview: true as const };
+  house.meet.value = { ...meeting, history: [round] };
+  house.status.value = 'open';
+  house.sid.value = 3;
+  const draft = { header: 'รอบทดสอบ', text: '', clips: 0, speakers: 0, partial: false, revision: 'a'.repeat(43) };
+  const preview = vi.spyOn(api, 'previewStandup').mockResolvedValue(draft);
+  const send = vi.spyOn(api, 'sendStandup').mockRejectedValueOnce(new ApiError(409, 'standup_changed'));
+  hud('standup');
+  expect(host.textContent).toContain('รอ บ็อบ ตรวจสรุป');
+  expect(button('ตรวจสรุปก่อนส่ง Slack')).toBeUndefined();
+  act(() => {
+    house.meet.value = { ...meeting, history: [round, { ...round, id: 6, by: alice }] };
+  });
+  click('ดูย้อนหลัง 1 ครั้ง');
+  expect(preview).not.toHaveBeenCalled();
+  click('ตรวจสรุปก่อนส่ง Slack');
+  await act(() => Promise.resolve());
+  expect(preview).toHaveBeenCalledExactlyOnceWith('home', {
+    action: 'preview',
+    sid: 3,
+    room: 'meet',
+    id: 6,
+    startedAt: round.startedAt,
+  });
+  const dialog = document.querySelector<HTMLElement>('.su-review')!;
+  const control = (name: string) => [...dialog.querySelectorAll('button')].find((b) => b.textContent === name)!;
+  const press = (name: string) => act(() => control(name).click());
+  const editor = () => dialog.querySelector('textarea')!;
+  expect(control('ส่งไป Slack').disabled).toBe(true);
+  act(() => {
+    editor().value = 'ตรวจครบแล้ว';
+    editor().dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  press('ส่งไป Slack');
+  expect(send).not.toHaveBeenCalled();
+  press('กลับไปแก้ไข');
+  expect(editor().value).toBe('ตรวจครบแล้ว');
+  // Someone else starting a new round must not silently discard the review or retarget the send.
+  act(() => {
+    house.meet.value = {
+      ...house.meet.value!,
+      standup: {
+        by: bob,
+        order: [{ ...bob, secs: null, skipped: false }],
+        at: 0,
+        turnAt: now,
+        startedAt: now,
+        turnSecs: 90,
+      },
+    };
+  });
+  expect(document.querySelector('.su-review')).toBe(dialog);
+  expect(editor().value).toBe('ตรวจครบแล้ว');
+  press('ส่งไป Slack');
+  press('ยืนยันส่งไป Slack');
+  await act(() => Promise.resolve());
+  expect(send).toHaveBeenCalledExactlyOnceWith('home', {
+    ...preview.mock.calls[0]![1],
+    action: 'send',
+    text: 'ตรวจครบแล้ว',
+    revision: draft.revision,
+  });
+  expect(dialog.textContent).toContain('ข้อมูลรอบนี้เปลี่ยนแล้ว');
+  expect(control('ส่งไป Slack').disabled).toBe(true);
+  preview.mockResolvedValueOnce({ ...draft, revision: 'b'.repeat(43), text: 'ข้อความที่มาช้า', speakers: 1, clips: 1 });
+  press('โหลดร่างใหม่');
+  expect(editor().value).toBe('ตรวจครบแล้ว');
+  press('แทนที่ร่างที่แก้ไข');
+  await act(() => Promise.resolve());
+  expect(editor().value).toBe('ข้อความที่มาช้า');
+  expect(control('ส่งไป Slack').disabled).toBe(false);
+  press('ปิดโดยไม่ส่ง');
+  expect(document.querySelector('.su-review')).toBeNull();
+  expect(send).toHaveBeenCalledOnce();
+});
+
 it('keeps speech excerpts editable and private until the usual task or agenda save', () => {
   house.status.value = 'open';
   house.speechEnabled.value = true;
@@ -266,6 +356,7 @@ it('keeps speech excerpts editable and private until the usual task or agenda sa
 });
 
 it('keeps an unsent standup draft through transcript edits and clears a selected excerpt when the room changes', () => {
+  house.status.value = 'open';
   house.speechEnabled.value = true;
   house.transcript.value = [{ ...bob, id: 4, at: Date.now(), text: 'มติตามงาน' }];
   hud('standup');
@@ -294,6 +385,30 @@ it('keeps an unsent standup draft through transcript edits and clears a selected
   });
   expect(host.querySelector('.ml-add')).toBeNull();
   expect(host.textContent).not.toContain('มติตามงาน');
+});
+
+it('keeps the draft if disconnected or if the server never confirms the update', () => {
+  hud('standup');
+  type('.su-form textarea', 'ตรวจใบงาน');
+  click('บันทึกอัปเดต');
+  expect(house.send).not.toHaveBeenCalled();
+  expect(toasts.value.at(-1)?.text).toContain('ยังไม่ได้บันทึก');
+  act(() => {
+    house.status.value = 'open';
+  });
+  click('บันทึกอัปเดต');
+  act(() => {
+    vi.advanceTimersByTime(8000);
+  });
+  expect(toasts.value.at(-1)?.text).toContain('ยังยืนยันการบันทึกไม่ได้');
+  expect(host.querySelector<HTMLTextAreaElement>('.su-form textarea')?.value).toBe('ตรวจใบงาน');
+  click('บันทึกอัปเดต');
+  act(() => {
+    house.status.value = 'closed';
+  });
+  expect(button('บันทึกอัปเดต')!.disabled).toBe(false);
+  expect(house.send).toHaveBeenCalledTimes(2);
+  expect(toasts.value.some((t) => t.text.includes('บันทึกอัปเดตแล้ว'))).toBe(false);
 });
 
 it('checks scheduling permissions and submits the selected daily time and speaking order', () => {

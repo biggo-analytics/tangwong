@@ -141,6 +141,33 @@ const msgBody = v.pipe(
 /** Several lines of text (may be empty): newlines and tabs allowed, other control characters not. */
 const longText = (max: number) => v.pipe(v.string(), v.trim(), v.maxLength(max), v.regex(/^(?:[^\p{Cc}]|[\n\t])*$/u));
 
+/** Private HTTP review. No client-supplied identity, destination or time label. */
+export const STANDUP_REVIEW_MAX = 60_000;
+const roundRef = {
+  room: v.pipe(v.string(), v.regex(/^(meet|rm[1-9]\d{0,14})$/)),
+  sid: intIn(1, 65535),
+  id: intIn(1, Number.MAX_SAFE_INTEGER),
+  startedAt: intIn(1, Number.MAX_SAFE_INTEGER),
+};
+export const StandupReviewSchema = v.variant('action', [
+  v.strictObject({ ...roundRef, action: v.literal('preview') }),
+  v.strictObject({
+    ...roundRef,
+    action: v.literal('send'),
+    revision: v.pipe(v.string(), v.regex(/^[\w-]{43}$/)),
+    text: v.pipe(longText(STANDUP_REVIEW_MAX), v.minLength(1)),
+  }),
+]);
+export type StandupReviewRequest = v.InferOutput<typeof StandupReviewSchema>;
+export interface StandupPreview {
+  header: string;
+  text: string;
+  speakers: number;
+  clips: number;
+  partial: boolean;
+  revision: string;
+}
+
 export { type BotStyle, BotStyleSchema, type RulesShape, type ThrowItem, ThrowItemSchema };
 export const EMOTES = ['wave', 'laugh', 'clap', 'heart', 'fire', 'cry', 'wow', 'pray'] as const;
 export type Emote = (typeof EMOTES)[number];

@@ -19,7 +19,8 @@ const teamHook = (path: string) => path.startsWith('/api/team/hooks/') || path =
 export const LINE_HOOK = '/api/line/webhook';
 const UPLOAD_PATH = /^\/api\/houses\/[a-z0-9]{10}\/files$/;
 const SPEECH_PATH = /^\/api\/houses\/[a-z0-9]{10}\/meeting-speech$/;
-const speechBody = bodyLimit({ maxSize: 320000, onError: (c) => c.json({ error: 'body_too_large' }, 413) });
+const REVIEW_PATH = /^\/api\/houses\/[a-z0-9]{10}\/standup-review$/;
+const meetingBody = bodyLimit({ maxSize: 320000, onError: (c) => c.json({ error: 'body_too_large' }, 413) });
 /** One shrunk picture for a report (PUT, image/jpeg): the only binary body besides files and speech. */
 const REPORT_IMAGE_PATH = /^\/api\/reports\/[a-z0-9]{16}\/images$/;
 const imageBody = bodyLimit({ maxSize: 600_000, onError: (c) => c.json({ error: 'image_too_large' }, 413) });
@@ -149,6 +150,7 @@ export function installHttp(app: Hono<App>) {
     }
     const upload = isUpload(c);
     const speech = c.req.method === 'POST' && SPEECH_PATH.test(c.req.path);
+    const review = c.req.method === 'POST' && REVIEW_PATH.test(c.req.path);
     const image = c.req.method === 'PUT' && REPORT_IMAGE_PATH.test(c.req.path);
     if (write && !isFakePush(c)) {
       const type = c.req.header('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase();
@@ -172,14 +174,15 @@ export function installHttp(app: Hono<App>) {
       if (!credentials) throw fail(401, 'no_session');
       await limit(c, 'file');
     }
-    if (speech && !credentials) throw fail(401, 'no_session');
+    if ((speech || review) && !credentials) throw fail(401, 'no_session');
+    if (review) await limit(c, 'standup-review');
     if (image) {
       if (!credentials) throw fail(401, 'no_session');
       await limit(c, 'support-image');
     }
     const checkSize =
-      speech && c.req.header('Content-Type') === 'application/octet-stream'
-        ? speechBody
+      review || (speech && c.req.header('Content-Type') === 'application/octet-stream')
+        ? meetingBody
         : image
           ? imageBody
           : upload
