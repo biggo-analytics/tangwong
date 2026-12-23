@@ -12,6 +12,16 @@ import { runProvider, teamCapabilities } from './team-integrations';
 import type { Project } from './team-project';
 import type { TeamHost } from './team-service';
 import { readProject, resolveSource, saveProject } from './team-store';
+import { wasm } from './wasm';
+
+const events = {
+  cardAdded: 1,
+  cardMoved: 2,
+  issueAdded: 3,
+  prApproved: 4,
+  prMerged: 5,
+  checksFailed: 6,
+} satisfies Record<AutomationRule['event'], number>;
 
 type Row = { zone: string; provider: 'github' | 'trello'; route: string; token: string };
 const failed = (status: string) => status === 'ไม่ผ่าน' || status === 'เกิดข้อผิดพลาด';
@@ -27,8 +37,9 @@ export function matchingRefs(rule: AutomationRule, before: ProviderData, after: 
     const previous = new Map(a.cards.map((c) => [c.id, c]));
     return b.cards.flatMap((card) => {
       const prior = previous.get(card.id);
-      if (rule.list && rule.list !== card.list) return [];
-      if (event === 'cardAdded' ? !!prior : !prior || prior.list === card.list) return [];
+      const selected = !rule.list || rule.list === card.list;
+      if (!wasm.team_match(events[event], Number(!!prior), 0, 0, Number(prior?.list === card.list), Number(selected)))
+        return [];
       return /^https:\/\/trello\.com\/c\/([a-zA-Z0-9]{8})$/.exec(card.url)?.[1] ?? [];
     });
   }
@@ -37,18 +48,23 @@ export function matchingRefs(rule: AutomationRule, before: ProviderData, after: 
   if (!a || !b || a.repo !== rule.source || b.repo !== a.repo) return [];
   if (event === 'issueAdded') {
     const previous = new Set(a.issues.map((i) => i.number));
-    return b.issues.filter((i) => !previous.has(i.number)).map((i) => String(i.number));
+    return b.issues
+      .filter((i) => wasm.team_match(events[event], Number(previous.has(i.number)), 0, 0, 0, 0))
+      .map((i) => String(i.number));
   }
   const previous = new Map(a.pulls.map((p) => [p.number, p]));
+  const active = (p: NonNullable<ProviderData['github']>['pulls'][number]) =>
+    event === 'prMerged' ? !!p.mergedAt : event === 'prApproved' ? p.review === 'อนุมัติแล้ว' : failed(p.checks);
   return b.pulls.flatMap((p) => {
     const prior = previous.get(p.number);
-    if (!prior) return [];
-    const changed =
-      event === 'prMerged'
-        ? !!p.mergedAt && !prior.mergedAt
-        : event === 'prApproved'
-          ? p.review === 'อนุมัติแล้ว' && prior.review !== p.review
-          : failed(p.checks) && (!failed(prior.checks) || prior.sha !== p.sha);
+    const changed = wasm.team_match(
+      events[event],
+      Number(!!prior),
+      Number(!!prior && active(prior)),
+      Number(active(p)),
+      Number(prior?.sha === p.sha),
+      0,
+    );
     return changed ? String(p.number) : [];
   });
 }

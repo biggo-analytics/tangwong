@@ -2,26 +2,27 @@
 
 # Tech stack ของตั้งวง
 
-> อัปเดต 2026-12-10 · เวอร์ชันตรวจกับ `package.json` ทุกแพ็กเกจและ `pnpm-lock.yaml`
+> อัปเดต 2026-12-24 · อ้างอิงรุ่นจากไฟล์ของแต่ละแพ็กเกจ `pnpm-lock.yaml` และ `rust-toolchain.toml`
 
 ตั้งวงเลือกเครื่องมือตามหลัก 4 ข้อ
 
-1. รันบน Cloudflare free tier ได้
+1. คุมต้นทุนบริการหลักบน Cloudflare และประเมินค่าใช้จ่ายส่วนสื่อและบริการถอดเสียงแยกกัน
 2. ใช้ dependency ให้น้อยที่สุด
 3. ใช้มาตรฐานของเว็บเมื่อมีให้ใช้ เช่น WebCrypto, WebRTC และ Web Push
 4. ทดสอบอัตโนมัติได้ทุกชั้น
 
-runtime dependency (แพ็กเกจที่ส่งไปทำงานจริง) มีเพียง 4 ตัว ได้แก่ `hono` และ `valibot` ใน Worker และ `preact`, `@preact/signals` และ `valibot` ใน web client
-แพ็กเกจที่เหลือทั้งหมดเป็นเครื่องมือสำหรับพัฒนาและทดสอบ (devDependencies)
+Worker หลักใช้ `hono` และ `valibot` เว็บใช้ `preact`, `@preact/signals`, `valibot` และ `@paxalabs/poopeyasr` สำหรับถอดเสียงในเครื่อง
+[แพ็กเกจ Rust](../../apps/worker/rust/Cargo.toml) ไม่ใช้ไลบรารีภายนอก ส่วนบริการถอดเสียงส่วนตัวบรรจุโมเดลไว้ใน [Container แยก](../../apps/speech/Dockerfile)
 ภาพรวมว่าส่วนต่าง ๆ ต่อกันอย่างไรอยู่ใน [`architecture.md`](architecture.md)
 
 ## ภาพรวม
 
 | ชั้น                          | เทคโนโลยี                                                                                                                                                                          | เวอร์ชัน                                                                     | เหตุผล                                                                                              |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| ภาษา                        | TypeScript (`strict`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax` ตาม `tsconfig.base.json`)                                                                                | 7.0.2                                                                      | ใช้ภาษาเดียวทั้ง server, client และกติกาเกม                                                             |
+| ภาษา                        | TypeScript (`strict`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax` ตาม `tsconfig.base.json`)                                                                                | 7.0.2                                                                      | Worker กับเว็บใช้ชนิดข้อมูล การตรวจสอบ และกติกาเกมร่วมกัน                                                   |
+| การคำนวณใน Worker           | Rust → WebAssembly (`wasm32-unknown-unknown`)                                                                                                                                     | [Rust 1.99.0](../../apps/worker/rust/rust-toolchain.toml)                  | ระยะและพื้นที่ เฟรมไบนารี การค้นหาตาเดิน SFU ขีดจำกัดการถอดเสียง งานทีม โควตาและสถิติ                           |
 | Monorepo                    | pnpm workspaces + Turborepo                                                                                                                                                       | pnpm 10.17.1 (`packageManager`) · turbo 2.11.14                            | แชร์กติกาเกมและ protocol ระหว่าง server กับ client                                                     |
-| Lint และ format             | Biome                                                                                                                                                                             | 2.6.10                                                                     | เครื่องมือเดียวทำทั้ง lint และ format ใช้กฎชุด recommended และห้ามใช้ `any`                                  |
+| Lint และ format             | Biome สำหรับ TypeScript และ Markdown ใช้ rustfmt และ Clippy สำหรับ Rust                                                                                                              | Biome 2.6.10                                                               | ตรวจ Rust ด้วยเครื่องมือรุ่นที่กำหนด                                                                       |
 | Runtime                     | Cloudflare Workers (`compatibility_date` 2026-08-01, flag `nodejs_compat`)                                                                                                        | —                                                                          | ทำงานที่ edge ใกล้ผู้ใช้ในไทย และมี free tier                                                             |
 | เครื่องมือ deploy และรันในเครื่อง | Wrangler                                                                                                                                                                          | 4.171.0                                                                    | `wrangler dev`, `wrangler deploy`, `wrangler preview` และ `wrangler types`                         |
 | HTTP API                    | Hono (ใช้ `bodyLimit`, `getCookie`, `HTTPException`)                                                                                                                               | 4.13.23                                                                    | เล็ก เร็ว และมี type ครบ                                                                              |
@@ -32,7 +33,8 @@ runtime dependency (แพ็กเกจที่ส่งไปทำงาน
 | ไฟล์ที่แชร์                     | SQLite ของ Durable Object (แถวละ 1 MB, ไฟล์ละไม่เกิน 10 MB)                                                                                                                          | —                                                                          | ไม่ต้องเปิด R2                                                                                        |
 | แจ้งเตือนกลุ่ม LINE             | LINE Messaging API (webhook + reply + push)                                                                                                                                       | —                                                                          | เปิดเมื่อตั้ง token ของบอท                                                                              |
 | แจ้งเตือนบนเครื่อง              | Web Push (RFC 8030, 8291, 8292) เขียนเองด้วย WebCrypto                                                                                                                              | —                                                                          | ไม่ต้องใช้ไลบรารีหรือบริการแจ้งเตือนภายนอก เปิดเมื่อตั้ง `VAPID_PRIVATE_KEY`                                    |
-| เสียง วิดีโอ แชร์จอ             | WebRTC แบบ P2P mesh, signalling ผ่าน `SpaceDO`, STUN ของ Cloudflare, TURN ของ Cloudflare Realtime (เมื่อตั้ง key)                                                                      | —                                                                          | ไม่ต้องมี media server สำหรับก๊วนเล็ก                                                                    |
+| เสียง วิดีโอ แชร์จอ             | WebRTC mesh, signalling ผ่าน `SpaceDO`, STUN ของ Cloudflare เลือกเปิด Realtime TURN และ SFU ได้                                                                                       | —                                                                          | SFU ใช้กับคอลทั้งบ้านและการประชุมแบบได้ยินทั้งห้องที่เข้าเกณฑ์ตั้งแต่ 9 คน                                           |
+| ถอดเสียงประชุม                | Paxa PoopeyASR บนอุปกรณ์หรือใน Cloudflare Container ส่วนตัว                                                                                                                            | 0.2.0                                                                      | [วิธีประมวลผลและเก็บข้อมูล](office-brief.md)                                                            |
 | เพลงในบ้าน                   | YouTube IFrame Player API (client), YouTube oEmbed และ YouTube Data API v3 (Worker)                                                                                               | —                                                                          | วางลิงก์ได้โดยไม่ต้องมี key ค้นด้วยคำเมื่อตั้ง `YOUTUBE_API_KEY`                                               |
 | Frontend                    | Vite + Preact + `@preact/signals`                                                                                                                                                 | vite 8.4.1 · preact 11.3.0 · signals 2.11.4                                | bundle เล็ก component แบบ React และ state แบบ signal                                                |
 | โลกพิกเซล                    | Canvas 2D: ไทล์ เฟอร์นิเจอร์ และตัวละครจากชุดภาพ LimeZu ที่ซื้อสิทธิ์ (เก็บใน repository ส่วนตัว) บางส่วนวาดด้วยโค้ด                                                                                 | —                                                                          | ภาพสวยและสม่ำเสมอ ดู [`docs/art.md`](../art.md) และ [`docs/ASSET_LICENSES.md`](../ASSET_LICENSES.md) |
@@ -46,7 +48,15 @@ runtime dependency (แพ็กเกจที่ส่งไปทำงาน
 | Supply chain                | Dependabot, dependency-review, OpenSSF Scorecard, build provenance attestation                                                                                                    | —                                                                          | ตรวจ dependency ใหม่ และพิสูจน์ที่มาของ web app ที่ deploy                                                 |
 | Observability               | Workers Logs (`observability.enabled`), log เป็น JSON, upload source map, `version_metadata`                                                                                       | —                                                                          | ดู error ได้ใน dashboard และรู้ว่าเวอร์ชันใดกำลังตอบ (`/api/health`)                                       |
 
+Worker เรียกฟังก์ชัน Rust ที่คอมไพล์เป็น Wasm แบบ synchronous โดย TypeScript ยังคงตรวจสิทธิ์ จัดการ WebSocket และบันทึกข้อมูลใน Durable Objects ดู [ADR 0034](../adr/0034-rust-wasm.md) และ [วิธีทดสอบ](../testing.md)
+
 `pnpm-workspace.yaml` บังคับใช้ `ws` เวอร์ชัน 8.23.0 ขึ้นไป (override) เพราะ miniflare ล็อกเวอร์ชันเก่าที่มีช่องโหว่ `ws` ใช้เฉพาะในเครื่องมือพัฒนา ไม่อยู่ใน Worker ที่ deploy
+
+## การสร้างและตรวจ Worker
+
+ติดตั้ง rustup พร้อมกับ Node และ pnpm [สคริปต์สร้างโมดูล](../../apps/worker/scripts/build-wasm.mjs) เรียก Cargo แบบ offline ในโหมด release ตาม lockfile ตรวจว่าไม่มีการนำเข้าฟังก์ชันของโฮสต์ แล้วสร้างไฟล์ Wasm และชนิดข้อมูล TypeScript พร้อมกัน ก่อนเรียก Vitest หรือ Wrangler ของ Worker โดยตรงให้รัน `pnpm run wasm:build` สคริปต์ E2E ทดสอบโหลดและสร้างรุ่นเผยแพร่ที่รากโครงการทำขั้นตอนนี้ให้อัตโนมัติ
+
+[GitHub Actions](../../.github/workflows/ci.yml) รัน `check` และ `kernels` ก่อน E2E ทั้ง 8 ชุด โดย `check` ตรวจการรวมไฟล์ Worker ด้วย dry run และทดสอบ Container ของ Paxa แบบปิดเครือข่าย ส่วน `kernels` รันชุดทดสอบ Rust โดยตรง ตรวจ rustfmt และ Clippy เทียบผลใน workerd จับเวลาใน Node และ[ตรวจการส่งข้อมูล WebSocket](../load-test.md) ใช้เวลาที่วัดได้เพื่อวิเคราะห์ ส่วนเกณฑ์ coverage ด้านล่างใช้กับ TypeScript
 
 ## โครงสร้างโค้ด
 
@@ -59,7 +69,14 @@ apps/web               web client: Vite + Preact (ดู apps/web/README.md)
   src/games            หน้าจอของแต่ละเกม และ kit กลาง
   test/                unit test (Vitest)
   e2e/                 Playwright
-apps/worker            Cloudflare Worker (ดู apps/worker/README.md)
+apps/speech            Worker ส่วนตัวและ Container สำหรับถอดเสียงด้วย Paxa
+apps/worker            Cloudflare Worker หลัก (ดู apps/worker/README.md)
+  rust/src/            ฟังก์ชัน Rust ที่คอมไพล์เป็น Wasm
+  src/wasm.ts          โหลดโมดูลและจัดการหน่วยความจำชั่วคราว
+  src/generated/       kernels.wasm และ kernels.d.ts สร้างพร้อมกัน ไม่เก็บใน Git
+  scripts/build-wasm.mjs  สร้างรุ่น release ตาม lockfile และตรวจฟังก์ชันที่ส่งออก
+  src/meeting-speech.ts   ตรวจคลิปและส่งคำขอถอดเสียง
+  src/sfu.ts           ดูแล session ของ Realtime
   src/index.ts         Hono routes, middleware ความปลอดภัย, เครื่องมือผู้ดูแลระบบ
   src/auth.ts          คุกกี้ session, ลิงก์ชวน, HMAC
   src/oauth.ts         เข้าสู่ระบบด้วยผู้ให้บริการหกราย (OIDC หรือ OAuth 2.0)
@@ -77,7 +94,7 @@ apps/worker            Cloudflare Worker (ดู apps/worker/README.md)
   scripts/admin.mjs    CLI ของผู้ดูแลระบบ (pnpm admin)
 packages/protocol      schema ของข้อความ (Valibot), binary movement, กติกาที่ใช้ร่วมกัน
 packages/game-sdk      สัญญาของโมดูลเกม, ข้อความกลางของโต๊ะ, ไพ่, RNG, SHA-256, commit–reveal, ชุดตรวจสัญญา
-packages/game-*        เกมละแพ็กเกจ: pokdeng, dummy, xo, hos, chess, makruk, spy (ดู docs/games)
+packages/game-*        เกมละแพ็กเกจ: pokdeng, dummy, xo, hos, chess, makruk, spy, stumps (ดู docs/games)
 packages/games         registry ของเกม และวาดทายคำ
 packages/meeting       ห้องประชุม (pure)
 scripts/               art.mjs, smoke.mjs, vapid.mjs, strip-traces.mjs, github-setup.sh
@@ -87,8 +104,8 @@ scripts/               art.mjs, smoke.mjs, vapid.mjs, strip-traces.mjs, github-s
 
 ตัวเลขเหล่านี้อาจเปลี่ยน ให้ถือค่าในไฟล์ที่อ้างถึงเป็นหลัก
 
-- **ขนาดเว็บ** [เทสต์ PWA](../../apps/web/scripts/pwa.test.mjs) ตรวจ JS และ CSS หลัง gzip หน้าแรกไม่เกิน 180 KiB และส่วนผู้เล่นทั้งหมดรวมกันไม่เกิน 550 KiB แยกงบพื้นที่ทีม 48 KiB และหน้าผู้ดูแลระบบ 32 KiB โหลดเมื่อเปิดเท่านั้น ไม่เก็บสองส่วนนี้ล่วงหน้า โดยนับพื้นที่ทีมส่วนหลักรวมในงบผู้เล่นด้วย เฉพาะส่วนจัดการ 4 ชุดที่โหลดเมื่อเปิดเมนูมีงบเพิ่มรวมไม่เกิน 18 KiB
+- **ขนาดเว็บ** [ชุดทดสอบ PWA](../../apps/web/scripts/pwa.test.mjs) จำกัด JS และ CSS หลัง gzip ที่ 180 KiB สำหรับหน้าแรกและ 600 KiB สำหรับส่วนผู้เล่น ตรวจแยกพื้นที่ทีม 48 KiB เครื่องมือจัดการ 18 KiB เครื่องมือเจ้าของบ้าน 5 KiB เทศกาล 22 KiB แพ็กเกจสมาชิก 16 KiB และหน้าติดตามระบบ 32 KiB ส่วน Wasm ฝั่งเซิร์ฟเวอร์อยู่ในชุดไฟล์ Worker
 - **Coverage ขั้นต่ำ**: กำหนดใน `vitest.config.ts` ของแต่ละแพ็กเกจ (`apps/web/vite.config.ts` สำหรับ web client)
   - แพ็กเกจเกม, `packages/games`, `packages/meeting` และ `packages/protocol`: lines 90, functions 90, statements 90, branches 85
-  - `apps/worker`: lines 95, functions 95, statements 90, branches 83
-  - `apps/web`: lines 23, statements 24, branches 16, functions 18 (หน้าจอและ canvas engine ทดสอบด้วย e2e แทน)
+  - `apps/worker`: lines 96, functions 95, statements 92, branches 85
+  - `apps/web` กำหนด lines 45%, statements 45%, branches 34%, functions 38% และกำหนด lines ใน `src/lib` ที่ 96% และ `src/modules` ที่ 80%

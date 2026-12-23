@@ -2,7 +2,7 @@
 
 # TangWong architecture
 
-> Updated 2026-12-10 · Checked against the code in `apps/worker/src`, `apps/worker/wrangler.jsonc`, `apps/web/src` and `packages/`
+> Updated 2026-12-24 · Checked against the code in `apps/worker/src`, `apps/worker/rust`, `apps/worker/wrangler.jsonc`, `apps/web/src` and `packages/`
 > For numbers that may change, such as sizes, times and limits, the source file referenced is the authority.
 
 This document explains which parts make up TangWong, how they talk to each other, and where data is stored.
@@ -12,6 +12,7 @@ Tools and versions are listed in [`tech-stack.en.md`](tech-stack.en.md). The rea
 ## Contents
 
 - [Overview](#overview)
+- [Rust in the Worker](#rust-in-the-worker)
 - [Durable Objects](#durable-objects)
 - [Worker and HTTP API](#worker-and-http-api)
 - [House and table WebSockets](#house-and-table-websockets)
@@ -22,10 +23,10 @@ Tools and versions are listed in [`tech-stack.en.md`](tech-stack.en.md). The rea
 
 ## Overview
 
-TangWong is a PWA (Progressive Web App: a website that can be installed as an app) that runs entirely on Cloudflare. The system has three parts.
+TangWong is a PWA (Progressive Web App: a website that can be installed as an app) that runs entirely on Cloudflare. The main app has three parts. Its private speech service runs separately.
 
 1. **Web client** (`apps/web`): written with Preact; it draws the pixel world on a Canvas 2D. Details are in [`apps/web/README.md`](../../apps/web/README.md).
-2. **Worker** (`apps/worker`): a Cloudflare Worker that uses Hono to serve every HTTP API route under `/api/*`, and that owns all 7 Durable Object classes. Details are in [`apps/worker/README.md`](../../apps/worker/README.md).
+2. **Worker** (`apps/worker`): a TypeScript Worker that serves `/api/*` with Hono, hosts seven Durable Object classes and calls the bundled Rust/Wasm module. Details are in [`apps/worker/README.md`](../../apps/worker/README.md).
 3. **Shared packages** (`packages/*`): the protocol, the game rules and the meeting room. Both sides use the same code.
 
 The page files (HTML, JS, CSS, images) are served directly by Workers Static Assets.
@@ -41,7 +42,9 @@ flowchart LR
   end
   subgraph CF["Cloudflare"]
     AS["Static Assets<br/>apps/web/dist + _headers"]
-    W["Worker (Hono)<br/>/api/*"]
+    W["Worker (TypeScript + Hono)<br/>/api/*"]
+    RS["Rust / Wasm<br/>In-process computation"]
+    ASR["tangwong-speech<br/>Paxa Container"]
     LIM["Rate limit binding<br/>LIMITER"]
     subgraph DOS["Durable Objects (SQLite)"]
       SP["SpaceDO<br/>one per house"]
@@ -64,6 +67,9 @@ flowchart LR
   UI -->|"HTTPS JSON + tw_session cookie"| W
   UI -->|"house WebSocket and table WebSocket"| W
   W --> LIM
+  W -.->|"local call"| RS
+  DOS -.->|"local call"| RS
+  SP -->|"SPEECH · PCM"| ASR
   W -->|"RPC + forwarded WebSocket"| SP
   W -->|"forwarded WebSocket + RPC"| TB
   W -->|"RPC"| BK
@@ -90,6 +96,19 @@ flowchart LR
   RTC -.->|"STUN / TURN"| TURN
 ```
 
+## Rust in the Worker
+
+[TypeScript](../../apps/worker/src/index.ts) handles requests, identity, permissions, WebSockets, Durable Object storage, alarms and calls to external services. It invokes [Rust](../../apps/worker/rust/src/lib.rs) synchronously through [WebAssembly](../../apps/worker/src/wasm.ts) in the same isolate. The module ships with the Worker. It has no host imports, network endpoint or storage of its own.
+
+- **House**. Rust computes movement limits, geometry, recipients and binary frame conversions. TypeScript classifies zones, selects the client’s protocol capabilities and queues the resulting frames.
+- **Tables**. [The game adapters](../../apps/worker/src/games-rust.ts) use Rust for bot decisions across the eight games, legal moves in Thai checkers, Makruk and chess, and Dummy timeouts. TypeScript retains the reducers, the random source, saved state and each player’s view.
+- **Meetings and teams**. Rust checks SFU routing and track limits, speech timing and quotas, Bangkok calendar periods, shared availability, task durations and automation conditions. TypeScript verifies room membership, owns sessions and delivers notifications.
+- **Storage and monitoring**. Rust computes quotas, ledger totals, time buckets and alert conditions. TypeScript keeps the transactions, idempotency checks and queries.
+
+The adapter copies results out of the 64 KiB scratch buffer before another call or an `await`. This internal buffer leaves the [v1 protocol](../../packages/protocol/README.md) and saved records unchanged. See [ADR 0034](../adr/0034-rust-wasm.en.md) and [verification in CI](../testing.en.md).
+
+[Monitoring](../../apps/worker/src/metrics.ts) groups anonymous counters into five-minute windows. [Incident detection](../../apps/worker/src/monitor-operations.ts) checks completed windows for HTTP errors and latency, high voice jitter and abnormal disconnects. It compares HTTP latency against the preceding hour. See the [operations guide](../operations.md) for how to interpret missing voice samples.
+
 ## Durable Objects
 
 A Durable Object (DO) is an object on Cloudflare with its own state and exactly one instance per name. TangWong uses SQLite-backed DOs for every class.
@@ -110,7 +129,7 @@ The `migrations` in `wrangler.jsonc` add classes in order: `v1` creates `SpaceDO
 A migration cannot be rolled back, so a new DO needs an ADR and must be called out in the pull request.
 
 Game tables go through `tableStub()` in `apps/worker/src/house-wipe.ts`, which picks the namespace: Dummy uses `DUMMY`, every other game uses `TABLE`.
-A table id is `<prefix>-<n>` from the registry in `packages/games/src/registry.ts`, for example `pok-1`, `dum-1`, `xo-2`, `hos-1`, `chs-1`, `mkr-1`, `spy-1`.
+A table id is `<prefix>-<n>` from the registry in `packages/games/src/registry.ts`, for example `pok-1`, `dum-1`, `xo-2`, `hos-1`, `chs-1`, `mkr-1`, `spy-1`, `stp-1`.
 
 ## Worker and HTTP API
 
@@ -118,9 +137,9 @@ A table id is `<prefix>-<n>` from the registry in `packages/games/src/registry.t
 
 1. Reject invalid signing secrets and public test configurations with `500 server_misconfigured`.
 2. Require an exact allowed origin for WebSocket upgrades. Check the origin of writes and reject cross-site writes without it.
-3. Require JSON for writes and binary data for file uploads.
+3. Use JSON for normal writes, binary bodies for files, report images and PCM, and form data for the Slack shortcut.
 4. Verify the signed `tw_session` cookie and reject unauthenticated uploads before reading their data.
-5. Cap JSON at 8 KB, LINE webhooks at 64 KB and files at `MAX_FILE_BYTES` (10 MB).
+5. Limit ordinary JSON to 8 KiB, LINE and team hooks to 64 KiB, PCM and standup reviews to 320,000 bytes, report images to 600,000 bytes and files to 10 MiB.
 6. Set `nosniff` and a referrer policy on HTTP responses. Default to `no-store`. File downloads require private revalidation.
 
 Most writes and WebSocket upgrades use `LIMITER` (30 requests per 60 seconds per user or IP and endpoint group).
@@ -133,6 +152,7 @@ The DO makes the finer checks with `can(uid, perm)`, for example that someone wh
 | Yourself   | `/api/me`, `/api/me/links`, `/api/me/delete`, `/api/logout`                                                                                                                                                                                        | create or edit a guest profile, list and unlink sign-ins, delete the account                                                 |
 | Sign-in    | `/api/auth/providers`, `/api/auth/:provider/start`, `/api/auth/:provider/callback`                                                                                                                                                                 | LINE, Google, Microsoft with OIDC · Facebook, Discord, GitHub with OAuth 2.0 · each on when the client id and secret are set |
 | House      | `/api/houses`, `/api/houses/:id` and `/theme`, `/join`, `/invite`, `/leave`, `/forget-me`, `/members/:uid/kick`, `/members/:uid/roles`, `/members/:uid/role`, `/roles`, `/roles/:rid`, `/roles/:rid/delete`, `/transfer`, `/delete`, `/ice`, `/ws` | `/roles` and its children are for the owner only; `/ice` gives the WebRTC ICE servers; `/ws` is the house WebSocket          |
+| Meeting    | `POST /api/houses/:id/meeting-speech`                                                                                                                                                                                                              | PCM or recognized text from the speaker’s current meeting tab                                                                |
 | Music      | `/api/houses/:id/music/lookup`, `/music/search`                                                                                                                                                                                                    | asks YouTube through the Worker; the queue itself lives in `SpaceDO`                                                         |
 | Tables     | `/api/houses/:id/tables`, `/tables/:table`, `/tables/:table/delete`, `/tables/:table/ws`, `/tables/:table/rounds`                                                                                                                                  | table settings need the `tables` permission; `/ws` is the table WebSocket                                                    |
 | Chips      | `/api/houses/:id/bank`, `/bank/salary`, `/bank/transfer`, `/league`, `/audit`                                                                                                                                                                      | `/audit` is for the house owner only                                                                                         |
@@ -154,7 +174,7 @@ The Worker always deletes any `x-tw-*` header that came from the browser first, 
 
 - Every JSON message has `v: 1` and a `t`, is checked with `SpaceClientSchema` from `packages/protocol`, and is at most 16 KiB. Authorized SFU negotiations allow up to 256 KiB.
 - Movement is a 6-byte binary frame (`encodeMove`), which `SpaceDO` relays as an 8-byte frame (`encodeRelay`) only to people within 640 px. With 12 or more connections it groups up to 49 relays per frame over a 24 ms window for clients that request `batch=1`.
-- `SpaceDO` allows 20 messages per second per socket (80 per second for WebRTC signalling) and at most 10 moves per second.
+- [Socket limits](../../apps/worker/src/space-rate.ts) allow 20 ordinary messages per second. Pen and `rtc` share a separate counter, checked against 80 for pen and 240 for `rtc`. Movement permits up to 10 moves per rolling second and three per rolling 200 ms.
 - The client sends the text `ping` every `PING_MS`, and the DO answers `pong` automatically without waking up (`setWebSocketAutoResponse`).
 - The client adds `?tab=<id>` so that a new socket from the same tab replaces its stale one. A house accepts at most 50 sockets.
 
@@ -185,9 +205,9 @@ Some parts are drawn in code, such as the interface icons, the lawn and some pic
 - Direct signalling (offer, answer, ICE candidates) travels as `rtc` messages over the house WebSocket.
 - The ICE servers come from `GET /api/houses/:id/ice`: Cloudflare STUN always, and Cloudflare Realtime TURN when `TURN_KEY_ID` and `TURN_KEY_API_TOKEN` are set.
 - Outside private zones, two people hear each other when they are inside each other's voice circle. In a private zone (the whisper room, a meeting room and built rooms) people hear only those in the same zone. The rule is in `apps/web/src/world/hearing.ts`.
-- The house call and talk groups (at most 8 people) connect people who are far apart.
+- House calls and talk groups connect people who are far apart. The eight-person limit applies to talk groups.
 - The client ignores offers from people it cannot hear, so nobody can listen in from across the house.
-- "Near" chat uses the server's rule (`canHear` in `space-do.ts`): at most 160 px apart, or inside the same private zone.
+- "Near" chat uses the server's rule (`canHear` in [`spatial.ts`](../../apps/worker/src/spatial.ts)): at most 160 px apart, or inside the same private zone.
 
 ## Shared packages
 
@@ -195,7 +215,7 @@ Some parts are drawn in code, such as the interface icons, the lawn and some pic
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `@tangwong/protocol` | the schema of every message (Valibot), binary movement, and the rules that server and client must share, such as built rooms, ready-made rooms, desks, the music queue and chip loans; see [`packages/protocol/README.md`](../../packages/protocol/README.md) |
 | `@tangwong/game-sdk` | the game module contract, core table messages, cards, RNG, SHA-256, commit–reveal and the conformance test kit                                                                                                                                                |
-| `@tangwong/game-*`   | one package per game: `pokdeng`, `dummy`, `xo`, `hos`, `chess`, `makruk`, `spy`; see [`docs/games`](../games/README.en.md)                                                                                                                                    |
+| `@tangwong/game-*`   | one package per game: `pokdeng`, `dummy`, `xo`, `hos`, `chess`, `makruk`, `spy`, `stumps`; see [`docs/games`](../games/README.en.md)                                                                                                                          |
 | `@tangwong/games`    | the registry of installed games, and draw & guess                                                                                                                                                                                                             |
 | `@tangwong/meeting`  | the meeting room: daily standup, updates, agenda, action items, raised hands, the lock (pure functions)                                                                                                                                                       |
 
@@ -255,8 +275,10 @@ sequenceDiagram
 ### Meeting room ([ADR 0016](../adr/0016-meeting-room.md))
 
 The meeting room is a private zone of the house; it has no DO of its own. The zone is either the original meeting room (`meet`, in houses on map `v1`) or a built room set as a meeting room (`rm<id>`).
-Voice, cameras and screens go directly between devices. What must be kept (standup, updates, agenda, action items, raised hands, the lock) is a pure reducer in `@tangwong/meeting` that `SpaceDO` stores and broadcasts.
+Voice, camera and screen tracks use mesh by default, or the configured SFU for eligible room-wide meetings with at least nine participants. What must be kept (standup, updates, agenda, action items, raised hands, the lock) is a pure reducer in `@tangwong/meeting` that `SpaceDO` stores and broadcasts.
 The meeting chat and the meeting whiteboard reach only the people in the room.
+
+The [transcript feature](office-brief.en.md) is separate from WebRTC. The Worker advertises it only with the `SPEECH` binding and a deployment tag. On an enabled site an open meeting mic starts transcription. Cloud mode sends short PCM clips to the private [Paxa service](../../apps/speech/worker.mjs). On-device mode sends recognized text. The [Rust speech functions](../../apps/worker/rust/src/speech.rs) receive numbers only. `SpaceDO` checks the live tab, speaker and room before processing and again before saving, then sends the text to that room only. Room participants can read up to 90 days of transcript history.
 
 ```mermaid
 sequenceDiagram
@@ -437,7 +459,7 @@ The Worker erases their data in `SpaceDO`, their files in `FileDO`, their league
 - **Games are pure modules** in `packages/game-<id>`: a reducer takes `(state, action, {rng, now})` and returns a new state or a rejection. One host (`TableDO`) runs every game. See [ADR 0015](../adr/0015-game-modules.md).
 - **A client sees only its own view**: the game's `view(state, playerId)` is the only thing a table sends out. Tests check that other players' cards, the deck order and the salt never leak.
 - **DOs are event-driven only**: WebSocket Hibernation and alarms, no `setInterval` and no tick loop, so a DO sleeps when it has nothing to do. `SpaceDO` uses one alarm for draw & guess, game-night reminders, Web Push, desks, saving the music position and dropping stale sockets.
-- **Every message is checked**: every message passes a Valibot schema, a size limit and a rate limit, both in the Worker and in the DO.
+- **Check inbound messages**. The host enforces size and rate limits. Valibot checks JSON and decoded table messages. The [binary codecs](../../apps/worker/src/wire.ts) enforce the house frame formats.
 - **Identity comes only from the Worker**: a DO uses the uid from the headers the Worker set, never an id inside a message.
 - **Every chip movement is a double-entry ledger entry** with an idempotency key, and chips have no monetary value. See [ADR 0004](../adr/0004-chip-escrow.md).
 - **The client keeps logic apart from UI**: `lib/` and `world/` are covered by unit tests (with a fake WebSocket), `ui/` by Playwright.

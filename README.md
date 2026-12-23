@@ -237,7 +237,8 @@ Versions are the ones pinned in the `package.json` files on 2026-12-10.
 
 | Layer                      | Technology                                                                                                | Why                                                                             |
 | -------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Language                   | TypeScript 7.0 (`strict`, `noUncheckedIndexedAccess`)                                                     | One language for server, client and game rules                                  |
+| Language                   | TypeScript 7.0 (`strict`, `noUncheckedIndexedAccess`)                                                     | Shared types and rules for the web client and Worker                            |
+| Worker computations        | Rust compiled to WebAssembly ([ADR 0034](docs/adr/0034-rust-wasm.en.md))                                  | House proximity, binary frames and bot decisions                                |
 | Monorepo                   | pnpm 10.17 workspaces and Turborepo 2.11                                                                  | Game rules and protocol are shared by server and client                         |
 | Lint and format            | Biome 2.6                                                                                                 | One fast tool for lint, format and accessibility rules                          |
 | Runtime                    | Cloudflare Workers (Wrangler 4)                                                                           | Runs close to users, with a generous free tier                                  |
@@ -252,14 +253,19 @@ Versions are the ones pinned in the `package.json` files on 2026-12-10.
 | PWA                        | Web App Manifest and a service worker                                                                     | Installable, fast start, offline page                                           |
 | Unit and integration tests | Vitest 5.1, fast-check 4.11, `@cloudflare/vitest-plugin` 1.10 (runs inside `workerd`), happy-dom 21       | Durable Objects, WebSockets and the ledger are tested in the production runtime |
 | End-to-end tests           | Playwright 1.65 on Google Chrome and WebKit, with a fake camera and microphone                            | Two real browser users, including a real WebRTC connection                      |
-| CI/CD                      | GitHub Actions                                                                                            | check, then e2e in eight shards, then deploy and smoke test                     |
+| CI/CD                      | GitHub Actions                                                                                            | check + kernels, eight e2e shards, deploy and smoke test                        |
 | Observability              | Workers Logs with structured JSON logs                                                                    | Errors are visible in the Cloudflare dashboard                                  |
 
-More detail is in [`docs/design/tech-stack.md`](docs/design/tech-stack.md) (Thai).
+See the [tech stack and code map](docs/design/tech-stack.en.md).
 
 ---
 
 ## Architecture
+
+The Worker runs TypeScript and a precompiled Rust WebAssembly module in the same Cloudflare isolate.
+TypeScript manages requests, identity, storage, the shared game state and WebRTC. Rust handles bounded calculations
+including movement, binary messages, bot decisions, speech limits and scheduling. The browser keeps protocol v1.
+See the [backend implementation guide](docs/rust-wasm.en.md) and [ADR 0034](docs/adr/0034-rust-wasm.en.md).
 
 ```mermaid
 flowchart LR
@@ -272,6 +278,7 @@ flowchart LR
   UI -- WebSocket: JSON + binary movement --> SP[SpaceDO<br/>one per house]
   UI -- WebSocket JSON --> TB[TableDO<br/>one per table]
   W --> SP & TB & BK & FD[FileDO] & AC[AccountDO] & DR[DirectoryDO]
+  W & SP & TB & BK & FD -.-> RS[Rust / Wasm in the Worker]
   TB -- RPC buyIn / cashOut / recordRound --> BK[BankDO<br/>chips for one house]
   TB -- RPC tableUpdate --> SP
   RTC <-. signalling via SpaceDO .-> SP
@@ -326,6 +333,8 @@ apps/
     test/                 Unit tests (happy-dom)
     *-pilot.html          Design pilot pages, served by the dev server only
   worker/                 Cloudflare Worker
+    rust/src/             Rust computations compiled to WebAssembly for the Worker
+    src/wasm.ts           Loads the module and exposes its shared scratch buffer
     src/index.ts          Hono routes and security middleware
     src/auth.ts           Session cookies, invite tokens, HMAC helpers
     src/space-do.ts       House Durable Object
@@ -375,6 +384,8 @@ art.lock                  The tangwong-art commit this commit builds with
 
 - **Node.js 22** or newer.
 - **pnpm 10.** Run `corepack enable` to use the version pinned in `package.json` (`packageManager`).
+- **[rustup](https://rustup.rs/)** for the Worker. The [toolchain file](apps/worker/rust/rust-toolchain.toml) pins Rust
+  and selects `wasm32-unknown-unknown`. `pnpm dev`, `pnpm start`, `pnpm e2e` and `pnpm run build:release` build Wasm automatically.
 - **Read access to the private repository `biggo-analytics/tangwong-art`**, with git credentials that can fetch it
   (for example `gh auth login`). Only team members have this. Without it, see
   [Building without the art](#building-without-the-art).
@@ -454,12 +465,16 @@ Run these from the repository root. They match `package.json`.
 | `pnpm dev`             | Vite dev server and `wrangler dev` together (Turborepo)                                                                                                        |
 | `pnpm start`           | Build the web client and serve it from the local Worker on port 8787                                                                                           |
 | `pnpm build`           | Build every package that has a build step (the web client)                                                                                                     |
+| `pnpm run wasm:build`  | Compile the Worker’s Rust code to Wasm and generate its TypeScript declarations                                                                                |
+| `pnpm run wasm:test`   | Check formatting with rustfmt, run native Rust tests and run Clippy                                                                                            |
 | `pnpm test`            | Unit and integration tests with coverage in every package (the web package also builds and runs the PWA test)                                                  |
 | `pnpm e2e`             | Playwright end-to-end tests in Chrome and WebKit. Starts its own Worker on port 8788, or `E2E_PORT`                                                            |
+| `pnpm e2e:sfu`         | Nine Chrome sessions with simulated media and an isolated SFU, followed by a transition back to mesh at eight                                                  |
+| `pnpm load:test`       | Verify isolated real-time delivery, including legacy clients                                                                                                   |
 | `pnpm typecheck`       | `tsc --noEmit` in every package                                                                                                                                |
 | `pnpm lint`            | `biome check .`: lint, format check and import order                                                                                                           |
 | `pnpm format`          | Apply Biome formatting                                                                                                                                         |
-| `pnpm check`           | `lint`, `typecheck`, `test` and `e2e` in order                                                                                                                 |
+| `pnpm check`           | Run `architecture`, `lint`, `typecheck`, `test`, `recovery:drill` and `e2e` in order                                                                           |
 | `pnpm run deploy`      | Build the web client and run `wrangler deploy` by hand. Use `pnpm run deploy`, because `pnpm deploy` is a different pnpm command. CI deploys `main` on its own |
 | `pnpm smoke <url>`     | Read-only smoke test of a deployed copy (`scripts/smoke.mjs`)                                                                                                  |
 | `pnpm admin <command>` | Operator tool for a deployment: `houses`, `house <id>`, `delete <id> --yes`, `forget <house> <uid> --yes`, `forget-account <uid> --yes`                        |
@@ -510,25 +525,27 @@ environment variables of the scripts, is in [`docs/configuration.en.md`](docs/co
 ## Testing
 
 ```bash
+pnpm run wasm:test
 pnpm lint && pnpm typecheck && pnpm test
 pnpm --filter @tangwong/web exec playwright install webkit   # once, for the WebKit project
 pnpm e2e                                                      # or: pnpm e2e --project=chrome
 ```
 
-| Suite      | Where                                         | What it covers                                                                                                                                                                                                                                                                                                                 |
-| ---------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Game rules | `packages/game-*/test`, `packages/games/test` | Every game module passes the conformance kit `@tangwong/game-sdk/testing` (bots play whole rounds, no secrets in views, state survives save and load, chips are conserved, rule changes wait for the round to end, same seed gives the same game). Rules, bots, scoring, deal verification, and property tests with fast-check |
-| Protocol   | `packages/protocol/test`                      | Message schemas, size limits, binary movement, the house layout, ready-made rooms and map versions                                                                                                                                                                                                                             |
-| Meeting    | `packages/meeting/test`                       | Standup order and timing, written updates, agenda and action items, raised hands, daily time, erasure                                                                                                                                                                                                                          |
-| Worker     | `apps/worker/test`, inside `workerd`          | Sessions, CSRF and origin checks, houses, invites and roles, the real-time house, chat, tables and bots, the chip ledger and loans, files, meeting rooms, room building, music, sign-in with a mocked provider, LINE, Web Push and the operator API                                                                            |
-| Web unit   | `apps/web/test`, happy-dom                    | API client, house and table connections against a fake WebSocket, media, world layout and tools, art helpers                                                                                                                                                                                                                   |
-| PWA        | `apps/web/scripts/pwa.test.mjs`               | Manifest, icons, no inline scripts, service-worker registration, precache list, CSP headers, no pilot images in the build                                                                                                                                                                                                      |
-| End-to-end | `apps/web/e2e`, Chrome and WebKit             | Two independent users in real browsers: houses and invites, chat, voice with a connected WebRTC peer, screen sharing, every game, meeting rooms, building and decorating, music, push, privacy and phone layouts                                                                                                               |
+| Suite       | Where                                         | What it covers                                                                                                                                                                                                                                                                                                                 |
+| ----------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Game rules  | `packages/game-*/test`, `packages/games/test` | Every game module passes the conformance kit `@tangwong/game-sdk/testing` (bots play whole rounds, no secrets in views, state survives save and load, chips are conserved, rule changes wait for the round to end, same seed gives the same game). Rules, bots, scoring, deal verification, and property tests with fast-check |
+| Protocol    | `packages/protocol/test`                      | Message schemas, size limits, binary movement, the house layout, ready-made rooms and map versions                                                                                                                                                                                                                             |
+| Meeting     | `packages/meeting/test`                       | Standup order and timing, written updates, agenda and action items, raised hands, daily time, erasure                                                                                                                                                                                                                          |
+| Rust / Wasm | `apps/worker/rust/src`, `apps/worker/test`    | Native tests and Clippy, parity against TypeScript in workerd, timings in Node and isolated load tests                                                                                                                                                                                                                         |
+| Worker      | `apps/worker/test`, inside `workerd`          | Sessions, CSRF and origin checks, houses, invites and roles, the real-time house, chat, tables and bots, the chip ledger and loans, files, meeting rooms, room building, music, sign-in with a mocked provider, LINE, Web Push and the operator API                                                                            |
+| Web unit    | `apps/web/test`, happy-dom                    | API client, house and table connections against a fake WebSocket, media, world layout and tools, art helpers                                                                                                                                                                                                                   |
+| PWA         | `apps/web/scripts/pwa.test.mjs`               | Manifest, icons, no inline scripts, service-worker registration, precache list, CSP headers, no pilot images in the build                                                                                                                                                                                                      |
+| End-to-end  | `apps/web/e2e`, Chrome and WebKit             | Two independent users in real browsers: houses and invites, chat, voice with a connected WebRTC peer, screen sharing, every game, meeting rooms, building and decorating, music, push, privacy and phone layouts                                                                                                               |
 
 **Coverage is measured and enforced.** `pnpm test` fails when coverage drops below the thresholds in each package's
 Vitest config. The game packages, `packages/meeting` and `packages/protocol` use V8 coverage. `apps/worker` uses
-Istanbul, because V8 coverage cannot be collected inside `workerd`. `apps/web` uses V8 for its logic modules; the
-screens and the canvas engine are covered by the end-to-end suite instead.
+Istanbul, because V8 coverage cannot be collected inside `workerd`. `apps/web` uses V8 for logic, component and canvas tests.
+Playwright checks the user journey. Native Rust tests run separately in GitHub Actions.
 
 The end-to-end suite uses fake media devices in both browsers, so it needs no camera or microphone. WebKit here is
 Playwright's build, not Safari itself, so a check on a real iPhone is still worthwhile. CI runs the suite in eight
@@ -544,13 +561,13 @@ The full testing guide is in [`docs/testing.en.md`](docs/testing.en.md). Writing
 The project's instance deploys automatically: every merge to `main` runs the full CI and, when it passes, deploys to
 production and runs the smoke test.
 
-| Workflow                                           | When                                                                                 | What it does                                                                                                                                                                                                                                                                                          |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`apple.yml`](.github/workflows/apple.yml)         | Changes to the Apple project, its check or workflow on PRs and main, or a manual run | Check the shared Xcode scheme, run macOS tests and build for iPhone Simulator                                                                                                                                                                                                                         |
-| [`ci.yml`](.github/workflows/ci.yml)               | Pull requests, the merge queue, pushes to `main`                                     | `check` (image allowlist, fetch the art, lint, Worker types, typecheck, tests, bundle budget), then `e2e` using 8 shards. On `main` it then attests the build provenance, deploys to the `production` environment with the commit as the version tag, and runs `scripts/smoke.mjs` against production |
-| [`preview.yml`](.github/workflows/preview.yml)     | Pull requests from branches of this repository                                       | Uploads a preview named `pr-<n>` with `wrangler preview`, runs the smoke test, links it in a PR comment, and deletes it when the PR closes. Each preview has its own empty Durable Objects                                                                                                            |
-| [`label.yml`](.github/workflows/label.yml)         | Pull requests                                                                        | Labels pull requests for the release notes                                                                                                                                                                                                                                                            |
-| [`scorecard.yml`](.github/workflows/scorecard.yml) | Pushes to `main` and weekly                                                          | OpenSSF Scorecard                                                                                                                                                                                                                                                                                     |
+| Workflow                                           | When                                                                                 | What it does                                                                                                                                                                               |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [`apple.yml`](.github/workflows/apple.yml)         | Changes to the Apple project, its check or workflow on PRs and main, or a manual run | Check the shared Xcode scheme, run macOS tests and build for iPhone Simulator                                                                                                              |
+| [`ci.yml`](.github/workflows/ci.yml)               | Pull requests, merge queue, pushes to `main` or manual runs                          | `check` and `kernels` run in parallel. Both must pass before the eight `e2e` shards start. On `main`, CI attests build provenance, deploys and runs the smoke test.                        |
+| [`preview.yml`](.github/workflows/preview.yml)     | Pull requests from branches of this repository                                       | Uploads a preview named `pr-<n>` with `wrangler preview`, runs the smoke test, links it in a PR comment, and deletes it when the PR closes. Each preview has its own empty Durable Objects |
+| [`label.yml`](.github/workflows/label.yml)         | Pull requests                                                                        | Labels pull requests for the release notes                                                                                                                                                 |
+| [`scorecard.yml`](.github/workflows/scorecard.yml) | Pushes to `main` and weekly                                                          | OpenSSF Scorecard                                                                                                                                                                          |
 
 To deploy your own copy (you need the art, see [Building without the art](#building-without-the-art)):
 
@@ -597,7 +614,7 @@ This is a summary. The full model and the reporting process are in [`SECURITY.md
   sources are the Cloudflare Web Analytics beacon, the YouTube player and thumbnails for house music, and Google Fonts.
   `frame-ancestors 'none'`, `nosniff`, `Referrer-Policy`, COOP and a `Permissions-Policy` complete the set
   ([`apps/web/public/_headers`](apps/web/public/_headers)). API responses are `no-store`.
-- **Media privacy.** Direct connections encrypt media between peers. SFU calls encrypt each leg between the browser and Cloudflare. The app does not record media. Muting disables the microphone track and turning off the camera stops capture.
+- **Media privacy.** Direct connections encrypt media between peers. SFU calls encrypt each leg between the browser and Cloudflare. TangWong keeps no audio or video recordings. When meeting transcription is enabled, it processes published microphones automatically. People in the room can read up to 90 days of [transcripts](SECURITY.md). Muting disables the microphone track and turning off the camera stops capture.
 - **Shared files.** Members only. Only raster images render inline; everything else, SVG and HTML included, is a
   download with a sandboxing CSP, `nosniff` and a same-origin resource policy.
 - **Optional sign-in.** OpenID Connect with PKCE, state and nonce. Identities are stored as HMACs, and redirects go only
@@ -719,8 +736,9 @@ The full index, sorted by audience, is in [`docs/README.md`](docs/README.md).
 | Getting help                                | [`SUPPORT.md`](SUPPORT.md) (both languages)                                                                                  |                                                                                                                          |
 | Governance and maintainers                  | [`GOVERNANCE.md`](GOVERNANCE.md) (both languages)                                                                            |                                                                                                                          |
 | Code of conduct                             |                                                                                                                              | [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)                                                                               |
-| Architecture and sequence diagrams          |                                                                                                                              | [`docs/design/architecture.md`](docs/design/architecture.md)                                                             |
-| Tech stack and code map                     |                                                                                                                              | [`docs/design/tech-stack.md`](docs/design/tech-stack.md)                                                                 |
+| Architecture and sequence diagrams          | [English](docs/design/architecture.en.md)                                                                                    | [ไทย](docs/design/architecture.md)                                                                                       |
+| Rust in the Worker                          | [English](docs/rust-wasm.en.md)                                                                                              | [ไทย](docs/rust-wasm.md)                                                                                                 |
+| Tech stack and code map                     | [English](docs/design/tech-stack.en.md)                                                                                      | [ไทย](docs/design/tech-stack.md)                                                                                         |
 | Architecture decision records               | [`docs/adr/README.md`](docs/adr/README.md)                                                                                   |                                                                                                                          |
 | Room builder design                         |                                                                                                                              | [`docs/ROOM_BUILDER_PLAN.md`](docs/ROOM_BUILDER_PLAN.md)                                                                 |
 | Game rules and sources                      |                                                                                                                              | [Pok Deng](docs/design/games/pokdeng.md), [Dummy](docs/design/games/dummy.md), [Thai chess](docs/design/games/makruk.md) |

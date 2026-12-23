@@ -1,3 +1,5 @@
+import { wasm } from './wasm';
+
 const FRAMES_PER_SECOND = 20;
 const MEDIA_PER_SECOND = 80;
 /** A member who joins a room of N people sends about 11 signals per link at once (an offer and its candidates), so the
@@ -16,15 +18,12 @@ export interface SocketCounters {
 
 /** Reject before parsing JSON. Signalling and drawing have their own burst allowance. */
 export function acceptFrame(p: SocketCounters, media: boolean, now: number, mediaLimit = MEDIA_PER_SECOND): boolean {
-  if (media) {
-    if (now - p.rwin >= 1000) Object.assign(p, { rwin: now, rcount: 0 });
-    if (p.rcount >= mediaLimit) return false;
-    p.rcount++;
-  } else {
-    if (now - p.win >= 1000) Object.assign(p, { win: now, count: 0 });
-    if (p.count >= FRAMES_PER_SECOND) return false;
-    p.count++;
-  }
+  const start = media ? 'rwin' : 'win';
+  const counter = media ? 'rcount' : 'count';
+  const next = wasm.frame_window(now - p[start], p[counter], media ? mediaLimit : FRAMES_PER_SECOND);
+  if (next < 0) return false;
+  if (next === 0) p[start] = now;
+  p[counter] = next || 1;
   return true;
 }
 
@@ -36,13 +35,13 @@ export class MemberLimiter {
 
   accept(uid: string, now: number): boolean {
     const last = this.recent.get(uid);
-    const available = last
-      ? Math.min(MEMBER_BURST, last.remaining + (Math.max(0, now - last.at) * FRAMES_PER_SECOND) / 1000)
-      : MEMBER_BURST;
-    if (available < 1) return false;
+    const remaining = last
+      ? wasm.token_balance(now - last.at, last.remaining, FRAMES_PER_SECOND, MEMBER_BURST)
+      : MEMBER_BURST - 1;
+    if (remaining < 0) return false;
     if (last) this.recent.delete(uid);
     else if (this.recent.size >= TRACKED_MEMBERS) this.recent.delete(this.recent.keys().next().value!);
-    this.recent.set(uid, { at: now, remaining: available - 1 });
+    this.recent.set(uid, { at: now, remaining });
     return true;
   }
 

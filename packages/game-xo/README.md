@@ -30,6 +30,10 @@
 
 หน้าจอ: [`apps/web/src/games/xo`](../../apps/web/src/games/xo)
 
+## ฝั่ง Worker
+
+[Rust](../../apps/worker/rust/src/games.rs) เลือกช่องด้วย `game_xo` ส่วน TypeScript ระบุผู้เล่นและสุ่มหนึ่งครั้งจากจำนวนช่องว่าง แม้บอทจะเลือกช่องกลางหรือปิดเกมได้แน่นอน วิธีนี้รักษาลำดับการสุ่มให้ตรงกับ `xoBotStep` ดู[ตัวเชื่อม TypeScript](../../apps/worker/src/games-rust.ts) และ[ชุดเทียบผลใน workerd](../../apps/worker/test/games-rust.test.ts) ที่ GitHub Actions รันควบคู่กับเทสแพ็กเกจ
+
 ## เทส
 
 ```bash

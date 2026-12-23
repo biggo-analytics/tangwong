@@ -3,6 +3,7 @@ import type { Context } from 'hono';
 import * as v from 'valibot';
 import { member, space } from './access';
 import { type App, body, fail } from './http';
+import { wasm } from './wasm';
 
 export const SPEECH_TTL = MEETING_SPEECH_TTL_MS;
 
@@ -16,12 +17,27 @@ export function speechDeadline(sql: SqlStorage): number | null {
        AND EXISTS (SELECT 1 FROM meeting_speech s WHERE s.room='rm'||r.id)`,
     )
     .one().at;
-  return Math.min(oldest + SPEECH_TTL, deleted === null ? Infinity : deleted + UNDO_MS + 1);
+  return wasm.retention_deadline(oldest, SPEECH_TTL, deleted ?? Infinity, UNDO_MS);
 }
 
 export function expireSpeech(sql: SqlStorage, now: number) {
   sql.exec('DELETE FROM meeting_speech WHERE at <= ?', now - SPEECH_TTL);
   sql.exec("DELETE FROM meeting_speech WHERE room IN (SELECT 'rm'||id FROM rooms WHERE deleted_at < ?)", now - UNDO_MS);
+}
+
+export type SpeechBudget = { since: number; clips: number; bytes: number };
+
+/** Charge even rejected clips, including text-only requests and retries while busy. */
+export function chargeSpeech(budget: SpeechBudget, now: number, size: number): boolean {
+  const flags = wasm.speech_budget(now - budget.since, budget.clips, budget.bytes, size);
+  if (flags & 1) {
+    budget.since = now;
+    budget.clips = 0;
+    budget.bytes = 0;
+  }
+  budget.clips++;
+  budget.bytes += size;
+  return !!(flags & 2);
 }
 
 const metadata = v.object({
@@ -48,11 +64,7 @@ export async function meetingSpeech(c: Context<App>) {
     c.req.header('Content-Type') === 'application/octet-stream'
       ? await c.req.arrayBuffer()
       : (await body(c, v.object({ text: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(500)) }))).text;
-  if (
-    typeof payload !== 'string' &&
-    (payload.byteLength < 3200 || payload.byteLength > 320000 || payload.byteLength % 2)
-  )
-    throw fail(400, 'invalid');
+  if (typeof payload !== 'string' && !wasm.speech_pcm(payload.byteLength)) throw fail(400, 'invalid');
   const status = await space(c, id).meetingSpeech(s.uid, parsed.output, payload);
   if (status === 403) throw fail(403, 'not_allowed');
   if (status === 409) throw fail(409, 'speech_quota');

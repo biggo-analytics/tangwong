@@ -39,8 +39,12 @@ For example, one 90-minute task against 60 minutes of capacity shows a 30-minute
 
 Use a test room with an admin and two members. Try the 90-minute example and verify reassignment requires confirmation. Submit and approve a member's time, then verify the other member cannot see details or amounts. Demote a reviewer and reload to check cost visibility. Disable the two tools individually and verify reads and writes.
 
+For a focused run, [install rustup](../README.md) and build the Worker module before invoking Vitest directly.
+
 ```bash
 pnpm --filter @tangwong/protocol exec vitest run test/team-resources.test.ts
 pnpm --filter @tangwong/web exec vitest run test/team-resources.test.tsx
+pnpm run wasm:build
+mkdir -p apps/web/dist
 pnpm --filter @tangwong/worker exec vitest run test/team-resources.test.ts
 ```

@@ -290,10 +290,15 @@ export const makrukBareKings = (board: readonly MakrukSq[]): boolean =>
 export const makrukKey = (p: MakrukPosition): string => `${p.board.map((v) => v || '.').join('')} ${p.side}`;
 
 /** Short algebraic notation of a legal move: Nc3, Sxd4, e6=F (a pawn turning over), Rd8+, Fe7#. */
-export function makrukSan(p: MakrukPosition, m: MakrukMove, legal: readonly MakrukMove[] = makrukMoves(p)): string {
+export function makrukSan(
+  p: MakrukPosition,
+  m: MakrukMove,
+  legal: readonly MakrukMove[] = makrukMoves(p),
+  replies?: readonly MakrukMove[],
+): string {
   const next = makrukMake(p, m);
   const check = makrukInCheck(next);
-  const mate = check && makrukMoves(next).length === 0;
+  const mate = check && (replies ?? makrukMoves(next)).length === 0;
   const suffix = mate ? '#' : check ? '+' : '';
   const k = makrukKindOf(m.piece);
   const to = makrukSquareName(m.to);

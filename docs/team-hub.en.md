@@ -46,6 +46,8 @@ Enable Calendar API for the Google project configured by `GOOGLE_CLIENT_ID` and 
 2. The service computes 30-minute primary calendar slots for seven days including today, weekdays 09:00–17:00 Bangkok time. It keeps free slots for up to 24 hours, without retaining event details or tokens. Members see a count and up to 12 common slots when at least two people share. Small groups can infer individual availability.
 3. Prefill a project calendar draft from a common time. Recheck attendance and availability before saving. Each share is a snapshot. No automatic Google booking is made. Choose **หยุดแชร์** and confirm to remove your own slots.
 
+The [Worker](../apps/worker/src/team-availability.ts) checks Google’s response and passes relative busy intervals to [Rust](../apps/worker/rust/src/team.rs) in batches of up to 512. The common-time calculation uses anonymous availability flags across all unexpired calendars before applying the 12-slot display limit. Account IDs and access tokens stay in TypeScript.
+
 ## Disable tools and recover
 
 - In **ตั้งค่าห้อง**, clear a checkbox or choose **ปิดทุกเครื่องมือ**. Review the warnings and save. Durable records are hidden until re-enabled. Turning off work also disables its eight dependent menus in the UI. Disabling availability clears shared slots. Disabling Slack or work clears pending links. Confirm these removals before saving. Disabling Trello or GitHub clears the corresponding snapshot. Refresh it after re-enabling.
@@ -65,8 +67,10 @@ pnpm architecture
 pnpm typecheck
 pnpm --filter @tangwong/protocol test
 pnpm --filter @tangwong/web test
+pnpm run wasm:build
+mkdir -p apps/web/dist
 pnpm --filter @tangwong/worker exec vitest run test/team-
 pnpm e2e e2e/team-
 ```
 
-Prepare art and local settings using the [README](../README.md). Workerd and Playwright require permission to bind local ports. Run E2E separately after other suites finish. Automated tests mock providers. Verify access with actual test accounts and isolated destinations before production.
+The Worker suite includes [parity checks](../apps/worker/test/team-rust.test.ts) for calendars, automation and task timing. Install rustup and prepare art and local settings using the [README](../README.md). Workerd and Playwright require permission to bind local ports. Run E2E separately after other suites finish. Automated tests mock providers. Verify access with actual test accounts and isolated destinations before production.

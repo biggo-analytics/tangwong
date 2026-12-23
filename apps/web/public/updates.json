@@ -26,6 +26,32 @@
     ]
   },
   {
+    "id": "house-game-computations",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ปรับการประมวลผลในบ้านและเกม",
+      "เซิร์ฟเวอร์ใช้ Rust ช่วยคำนวณการเคลื่อนไหว การวาดบนจอแชร์ และการเดินของบอต โดยยังใช้บ้านและโต๊ะเดิมได้"
+    ],
+    "en": [
+      "Update house and game calculations",
+      "The server now uses Rust for movement, drawing on shared screens and bot decisions. Existing houses and game tables keep their data."
+    ]
+  },
+  {
+    "id": "return-to-house-and-bot-turns",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "กลับบ้านล่าสุดและเล่นต่อกับบอต",
+      "แม้ออกทันทีหลังเชื่อมต่อ บ้านที่เพิ่งเข้าจะอยู่บนสุดของรายการ บอตดัมมี่รอเกิดก่อนฝากไพ่ และโต๊ะที่เปิดกลับมาไม่เรียกบอตซ้ำเมื่อไม่มีตาให้เดิน"
+    ],
+    "en": [
+      "Return to your latest house and resume games with bots",
+      "Your last house stays first even if you leave right after connecting. Dummy bots wait for their first meld before laying off cards. Reopened tables stop asking a bot to play when it has no legal move."
+    ]
+  },
+  {
     "id": "report-outcomes",
     "day": null,
     "kind": "new",

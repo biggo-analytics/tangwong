@@ -135,6 +135,10 @@
 
 สถานะเมื่อ 2026-12-10: ทำ `aceStraight` แล้ว การจับทำเป็น boolean `dealerCatch` แทน `catchMode` และ J-Q-K เป็นสามเหลืองเสมอแทน `jqkStraight` ส่วน `straight` และ `straightFlush` มีอยู่ใน `HouseRulesSchema` ตามตาราง ตัวเลือกอื่นในตารางยังไม่ได้ทำ (ดูหัวข้อถัดไป)
 
+## การทำงานของบอทบน Worker
+
+[TypeScript](../../../apps/worker/src/games-rust.ts) ใช้แหล่งสุ่มของเกมและเรียก [Rust](../../../apps/worker/rust/src/games.rs) ช่วยเลือกจำนวนชิป ตัดสำรับ และตัดสินใจจั่วไพ่ ดู[ชุดเทียบผล](../../../apps/worker/test/games-rust.test.ts) เมื่อแก้พฤติกรรมบอท
+
 ## เทียบกับโค้ดตอนนี้
 
 ตรวจเลขบรรทัดทุกจุดในหัวข้อนี้กับโค้ดเมื่อ 2026-12-10 โค้ดที่อ่านคือ `packages/game-pokdeng/src/rules.ts`, `game.ts`, `bot.ts` และ test ใน `packages/game-pokdeng/test/` (`rules.test.ts`, `game.test.ts`) เลขบรรทัดที่ไม่ระบุโฟลเดอร์หมายถึงไฟล์ในสองโฟลเดอร์นี้

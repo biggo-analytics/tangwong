@@ -19,7 +19,7 @@
 
 ## 1. เตรียมเครื่อง (ครั้งเดียว)
 
-ต้องมี Node.js 22 ขึ้นไป, pnpm (`corepack enable`) และ Google Chrome สำหรับ e2e ไม่ต้องมีบัญชี Cloudflare
+ต้องมี Node.js 22 ขึ้นไป, pnpm (`corepack enable`), [rustup](https://rustup.rs/) และ Google Chrome สำหรับ e2e ไม่ต้องมีบัญชี Cloudflare
 
 ```bash
 git clone https://github.com/biggo-analytics/tangwong.git   # ผู้ที่ไม่มีสิทธิ์ write ให้ fork ก่อน แล้ว clone fork ของตนเอง
@@ -29,9 +29,10 @@ cp apps/worker/.dev.vars.example apps/worker/.dev.vars          # ใส่ SESS
 pnpm dev                                                     # http://localhost:5173 (hot reload)
 ```
 
-- ภาพ pixel art ส่วนใหญ่ห้ามแจกจ่ายต่อ จึงไม่อยู่ใน repository นี้ ผู้ที่ไม่มีสิทธิ์อ่าน tangwong-art ยังรันหน้าเว็บไม่ได้ แต่รัน lint, typecheck และ test ของแพ็กเกจเกมกับ Worker ได้ (ดู [`CONTRIBUTING.md`](../CONTRIBUTING.md) หัวข้อ "ภาพ pixel art")
+- หากไม่มีสิทธิ์อ่าน repository ภาพ ให้ใช้ `pnpm art --placeholders` เพื่อพัฒนาและทดสอบ ส่วน[การ build เพื่อเผยแพร่](DEPLOY.md) ต้องใช้ภาพจริง
+- `pnpm dev` สร้าง Wasm ของ Worker ด้วย[ชุดเครื่องมือ Rust ที่กำหนดไว้](../apps/worker/rust/rust-toolchain.toml) หากแก้ Rust ระหว่างรันเซิร์ฟเวอร์ ให้สั่ง `pnpm run wasm:build` อีกครั้ง
 - ทดลองเป็นผู้ใช้สองคนในเครื่องเดียว: รัน `pnpm start` แล้วเปิด `http://127.0.0.1:8787` และ `http://localhost:8787` คู่กัน
-- **ไม่ต้องการติดตั้งเครื่องมือในเครื่อง**: ที่หน้า repository เลือก Code → Codespaces → Create codespace (ผู้ที่ไม่มีสิทธิ์ write ให้ fork ก่อน) Codespace จะรัน `pnpm install` และสร้าง `.dev.vars` ให้ แล้วรัน `pnpm dev` ได้ทันที Codespaces ใช้โควตาฟรีของบัญชี GitHub ของผู้สร้าง เมื่อใช้เสร็จให้กด Stop
+- **ไม่ต้องการติดตั้งเครื่องมือในเครื่อง**: ที่หน้า repository เลือก Code → Codespaces → Create codespace (ผู้ที่ไม่มีสิทธิ์ write ให้ fork ก่อน) Codespace จะติดตั้ง dependency สร้าง Wasm และสร้าง `.dev.vars` ให้ แล้วรัน `pnpm dev` ได้ทันที Codespaces ใช้โควตาฟรีของบัญชี GitHub ของผู้สร้าง เมื่อใช้เสร็จให้กด Stop
 
 ## 2. เลือกหรือเสนองาน
 
@@ -55,16 +56,18 @@ git switch -c feat/meeting-lock        # feat/ fix/ docs/ chore/ ตามด้
 | ฟีเจอร์ในบ้านหรือ message ใหม่ | schema ใน `packages/protocol`, logic ใน `apps/worker/src/space-do.ts`, UI ใน `apps/web/src/ui`                             | `packages/protocol/test`, `apps/worker/test`, e2e |
 | ห้องประชุม                  | `packages/meeting` (pure), SpaceDO และ `apps/web/src/ui/Meeting.tsx`                                                       | `packages/meeting/test`, Worker และ e2e           |
 | HTTP endpoint             | `apps/worker/src/index.ts`                                                                                                 | `apps/worker/test`                                |
+| การคำนวณใน Worker         | `apps/worker/rust/src` และโค้ดเชื่อมต่อใน `apps/worker/src` ([ADR 0034](adr/0034-rust-wasm.md))                                | ทดสอบใน Rust และเทียบผลใน `apps/worker/test`       |
 | หน้าจออย่างเดียว             | `apps/web/src/ui` และ `apps/web/src/styles`                                                                                | `apps/web/test` และ e2e                           |
 
 กติกาพื้นฐาน: TypeScript แบบ strict ห้ามใช้ `any` · ทุก message มี Valibot schema จำกัดขนาด และจำกัดอัตรา · Durable Object ใช้ alarm ห้ามใช้ `setInterval` · ห้ามเชื่อ id ที่อยู่ใน message · ไม่มีเงินจริงและไม่มีเกมการพนัน · ห้าม commit ไฟล์ภาพ
 
-ทุกสาขา `feat/` ต้องเพิ่มคำอธิบายสั้น ๆ ภาษาไทยและอังกฤษใน [หน้ามีอะไรใหม่](updates.md) พร้อมฟีเจอร์ CI จะตรวจรายการเทียบกับสาขาหลักและใส่วันเผยแพร่ให้เมื่อเตรียม Production
+ทุกสาขา `feat/` และ `fix/` ต้องเพิ่มคำอธิบายสั้น ๆ ภาษาไทยและอังกฤษที่อธิบายการเปลี่ยนแปลงใน[หน้ามีอะไรใหม่](updates.md) CI จะตรวจรายการเทียบกับสาขาหลักและใส่วันเผยแพร่ให้เมื่อเตรียม Production
 
 ## 5. ตรวจในเครื่อง
 
 ```bash
 pnpm format                                 # จัดรูปแบบด้วย Biome
+pnpm run wasm:test                          # เมื่อแก้ Rust ให้ตรวจรูปแบบ ทดสอบแบบ native และรัน Clippy
 pnpm lint && pnpm typecheck && pnpm test    # รันทุกครั้ง (test วัด coverage และต้องผ่านเกณฑ์)
 pnpm e2e --project=chrome                   # เมื่อแก้ UI, WebRTC หรือ message (รันแยกจาก unit test)
 ```
@@ -85,13 +88,14 @@ gh pr create                                       # หรือเปิดจ
 
 ## 7. CI, preview และ review
 
-| Check               | สิ่งที่ตรวจ                                                                                                 | บังคับ |
-| ------------------- | ------------------------------------------------------------------------------------------------------- | ---- |
-| `check`             | ไม่มีไฟล์ภาพ, ดึงภาพ, lint, worker types, typecheck, unit และ integration test พร้อม coverage, งบขนาด bundle | ใช่   |
-| `e2e`               | ผู้ใช้สองคนพร้อม WebRTC บน Chrome และ WebKit แบ่ง 8 shard                                                    | ใช่   |
-| `dependency-review` | dependency ที่เพิ่มต้องไม่มีช่องโหว่ระดับ moderate ขึ้นไป และไม่ใช้สัญญาอนุญาต GPL หรือ AGPL                             | ใช่   |
-| `preview`           | deploy branch นี้โดยแยกข้อมูล (เริ่มว่าง) แล้วแสดงลิงก์ใน PR                                                      | ไม่   |
-| CodeQL              | สแกนความปลอดภัยของโค้ด                                                                                    | ไม่   |
+| Check               | สิ่งที่ตรวจ                                                                                                                           | บังคับ      |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| `check`             | ตรวจ secret ภาพ ข่าวอัปเดต dependency, lint, type ของ Worker, typecheck, Wasm, การถอดเสียง การทดสอบ coverage ขนาด bundle และซ้อมกู้ข้อมูล | ใช่        |
+| `kernels`           | ตรวจ Rust เทียบผล Wasm ใน workerd วัดเวลาใน Node และทดสอบโหลดการเคลื่อนที่                                                              | ผ่าน `e2e` |
+| `e2e`               | Chrome และ WebKit แบ่ง 8 shard รวมการทดสอบเสียงและการประชุมโดยเฉพาะ                                                                  | ใช่        |
+| `dependency-review` | dependency ที่เพิ่มต้องไม่มีช่องโหว่ระดับ moderate ขึ้นไป และไม่ใช้สัญญาอนุญาต GPL หรือ AGPL                                                       | ใช่        |
+| `preview`           | deploy branch นี้โดยแยกข้อมูล (เริ่มว่าง) แล้วแสดงลิงก์ใน PR                                                                                | ไม่        |
+| CodeQL              | สแกนความปลอดภัยของโค้ด                                                                                                              | ไม่        |
 
 - PR จาก fork ไม่ได้รับ secret ของ CI จึง build และ test ด้วยภาพตัวแทน (`check` และ `e2e`) และไม่มี preview ผู้รีวิวจะตรวจหน้าตากับภาพจริงในเครื่อง
 - เมื่อ e2e ไม่ผ่าน ให้ดาวน์โหลด artifact `playwright-traces-<หมายเลข shard>` แล้วเปิดด้วย `pnpm --filter @tangwong/web exec playwright show-trace <ไฟล์ zip>`
@@ -100,7 +104,7 @@ gh pr create                                       # หรือเปิดจ
 
 ## 8. Merge
 
-maintainer กด **Merge when ready** แล้ว PR จะเข้า merge queue ซึ่งรัน `check` และ `e2e` อีกครั้งบน `main` ล่าสุด เมื่อผ่านจึง squash เข้า `main` ทีละ PR หาก PR หลุดจากคิวเพราะขัดกับ PR อื่น ให้แก้ไขแล้วนำเข้าคิวใหม่ branch ของ PR จะถูกลบอัตโนมัติ
+maintainer กด **Merge when ready** แล้ว PR จะเข้า merge queue ซึ่งรัน `check`, `kernels` และ `e2e` อีกครั้งบน `main` ล่าสุด เมื่อผ่านจึง squash เข้า `main` ทีละ PR หาก PR หลุดจากคิวเพราะขัดกับ PR อื่น ให้แก้ไขแล้วนำเข้าคิวใหม่ branch ของ PR จะถูกลบอัตโนมัติ
 
 ที่ `github.com/biggo-analytics/tangwong` บัญชี `chaiyaphum` สามารถสั่ง merge PR ของตนเองหรือผู้อื่นเข้า `main` ได้โดยไม่ต้องมีผู้รีวิวหรือผ่านคิว สิทธิ์นี้ไม่อนุญาตให้อนุมัติ PR ของตนเองและไม่เปิด auto-merge ต้องรอให้ CI ผ่านก่อน ดูข้อยกเว้นกรณีแก้ CI และกฎเดิมของ admin คนอื่นใน[คู่มือผู้ดูแล](MAINTAINING.md#การ-merge-pr-โดยข้ามกฎ)
 
@@ -109,13 +113,13 @@ release notes แบ่งหมวดตาม label ที่ได้จา�
 ## 9. Deploy (อัตโนมัติ)
 
 ```
-merge queue ─► merge ─► CI บน main (check ─► e2e) ─► wrangler deploy --tag <commit> ─► smoke test ─► ใช้งานจริง
+main ─► check + kernels ─► e2e ─► staging (ถ้าเปิดไว้) ─► deploy ─► smoke และตรวจข่าวอัปเดต
 ```
 
-- smoke test รอจน `https://tangwong.biggo-analytics.dev/api/health` รายงาน commit ของคุณใน `version.tag` แล้วตรวจหน้าเว็บ assets และ security header
+- CI สร้าง Wasm ของ Worker และไฟล์เว็บใหม่ ส่งบริการถอดเสียงส่วนตัวขึ้นระบบและทดสอบก่อน deploy แอป จากนั้นตรวจ ID รุ่นและ tag ของ commit ที่ `/api/health` บน workers.dev ตรวจไฟล์เว็บและ security header ตรวจการตอบสนองของโดเมนสาธารณะแยกต่างหาก และเทียบ[ข่าวอัปเดต](updates.md) ที่เผยแพร่จริง
 - เวลาตั้งแต่ merge จนขึ้น production ขึ้นกับความยาวของคิวและเวลาที่ e2e ใช้ ติดตามได้ที่ **Actions → CI** หรือ **Environments → production** บน GitHub
 - แท็บที่เปิดไว้และแอปที่ติดตั้งตรวจ `/build.json` ทุกนาทีและเมื่อกลับมาใช้งาน ถ้ารุ่นเปลี่ยน ระบบเตือน 15 วินาทีแล้วตรวจซ้ำก่อนโหลดใหม่อัตโนมัติ แม้กำลังคอลอยู่ ควรบันทึกงานก่อน เครื่องที่ออฟไลน์หรือพักอยู่จะตรวจอีกครั้งเมื่อเชื่อมต่อหรือตื่น แท็บรุ่นก่อนมีระบบตรวจนี้จะอัปเดตได้เมื่อเบราว์เซอร์เปิดใช้ service worker ใหม่หรือเมื่อโหลดหน้าเว็บครั้งถัดไป
-- **หากเกิดปัญหา** maintainer จะ rollback (`npx wrangler rollback`) และ revert PR บน GitHub เพื่อให้ `main` ตรงกับ production แล้วแก้ไขผ่าน PR ใหม่
+- **หากเกิดปัญหา** ตรวจรุ่นที่ให้บริการและสรุปผล CI ก่อน ระบบย้อนรุ่นอัตโนมัติเฉพาะปัญหาหน้าเว็บที่ยืนยันแล้วเท่านั้น หากแก้ Worker ให้ทำตาม[ขั้นตอนย้อนรุ่นด้วยตนเอง](MAINTAINING.md#rollback)
 
 ---
 

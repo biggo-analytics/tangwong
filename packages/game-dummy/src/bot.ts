@@ -41,14 +41,17 @@ export function dummyBotStep(s: DummyState, ctx: GameCtx): DummyAction | null {
   }
 
   // play step: lay down what we can while keeping at least two cards, then discard.
-  if (x.born || s.rules.meldBeforeBorn) {
-    const hand = cards(x.hand);
+  const hand = cards(x.hand);
+  // The variant permits a first meld from hand, but only born players can lay off.
+  if (x.born) {
     for (let i = 0; i < s.melds.length; i++) {
       for (const c of hand) {
         const group = layoffGroup(c, cards(s.melds[i]!.cards), hand);
         if (group && hand.length - group.length >= 2) return { t: 'layoff', id, meld: i, cards: codes(group) };
       }
     }
+  }
+  if (x.born || s.rules.meldBeforeBorn) {
     let bestMeld: string[] | null = null;
     let bestValue = 0;
     for (const c of hand)

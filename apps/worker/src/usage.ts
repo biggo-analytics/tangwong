@@ -1,5 +1,9 @@
 import type { NetReport } from '@tangwong/protocol';
 import { NET_KINDS, NET_PATHS } from '@tangwong/protocol';
+import { thaiHour, thaiMidnight } from './bangkok';
+import { wasm } from './wasm';
+
+export { thaiHour, thaiMidnight };
 
 /**
  * Per-person daily usage in one house, for the operator's monitor (ADR 0028). The house writes to its own SQLite only,
@@ -8,8 +12,6 @@ import { NET_KINDS, NET_PATHS } from '@tangwong/protocol';
  */
 export const USAGE_KEEP_DAYS = 90;
 const DAY = 86_400_000;
-/** Asia/Bangkok is UTC+7 all year. */
-const THAI = 25_200_000;
 /** A person who comes back this soon after their last tab closed continues the same visit (a reload, a network blip). */
 export const RESUME_MS = 2 * 60_000;
 /** Open spans are written out this often by the house alarm, so a restart loses at most this much time. */
@@ -18,9 +20,6 @@ export const USAGE_FLUSH_MS = 5 * 60_000;
 export const USAGE_SCHEMA = `CREATE TABLE IF NOT EXISTS usage_days(uid TEXT NOT NULL, day INTEGER NOT NULL, key TEXT NOT NULL, value INTEGER NOT NULL, PRIMARY KEY(uid,day,key)) WITHOUT ROWID;
       CREATE INDEX IF NOT EXISTS usage_days_day ON usage_days(day);
       CREATE TABLE IF NOT EXISTS usage_live(uid TEXT PRIMARY KEY, at INTEGER NOT NULL, open INTEGER NOT NULL);`;
-
-export const thaiMidnight = (ms: number) => Math.floor((ms + THAI) / DAY) * DAY - THAI;
-export const thaiHour = (ms: number) => Math.floor(((ms + THAI) % DAY) / 3_600_000);
 
 /** Message types that count as using a feature, and the feature they count for. High-rate messages are left out. */
 export const FEATURES: Record<string, string> = {
@@ -81,7 +80,7 @@ export function addSpan(sql: SqlStorage, uid: string, from: number, to: number, 
   let start = from;
   while (start < to) {
     const end = Math.min(to, thaiMidnight(start) + DAY);
-    const seconds = Math.round((end - start) / 1000);
+    const seconds = wasm.usage_seconds(start, end);
     if (seconds > 0) addUsage(sql, uid, start, Object.fromEntries(keys.map((k) => [k, seconds])));
     start = end;
   }

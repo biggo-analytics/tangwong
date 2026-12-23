@@ -32,16 +32,16 @@ Everyone who takes part must follow the project's [Code of Conduct](CODE_OF_COND
    ▼
  branch or fork ──► commit ──► pull request
                                   │
-                                  ├─ CI: check ─► e2e (Chrome and WebKit)        required
+                                  ├─ CI: check + kernels ─► e2e (Chrome and WebKit)        required
                                   ├─ dependency-review                           required
                                   ├─ preview (branches of this repository only)  optional
                                   └─ review: a code owner approves, all threads resolved
                                   │
                                   ▼
-          merge queue: check + e2e on the latest main ─► squash merge into main
+          merge queue: check + kernels + e2e on the latest main ─► squash merge into main
                                   │
                                   ▼
-          CI on main: check ─► e2e ─► deploy to production ─► smoke test
+          CI on main: check + kernels ─► e2e ─► deploy to production ─► smoke test
 ```
 
 ## 1. Choose a task
@@ -67,6 +67,7 @@ Everyone who takes part must follow the project's [Code of Conduct](CODE_OF_COND
 | --------------------------------------------- | ----------------------------------------- | ---------------------------------------------- |
 | Node.js                                       | 22 or later (`engines` in `package.json`) |                                                |
 | pnpm                                          | as in `packageManager` in `package.json`  | enable it with `corepack enable`               |
+| [rustup](https://rustup.rs/)                  | Worker `rust-toolchain.toml`              | Selects the Worker’s Rust toolchain            |
 | Google Chrome                                 | current                                   | only for the `chrome` e2e project              |
 | Read access to `biggo-analytics/tangwong-art` | —                                         | needed to run the web client (see "Pixel art") |
 
@@ -86,6 +87,8 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 pnpm dev                                                     # http://localhost:5173 (hot reload)
 ```
 
+- `pnpm dev` builds Wasm on startup using the [pinned toolchain and target](apps/worker/rust/rust-toolchain.toml).
+  After editing Rust while the server is running, use `pnpm run wasm:build`. See [ADR 0034](docs/adr/0034-rust-wasm.en.md).
 - `pnpm dev` starts Vite on port 5173 and the Worker on port 8787. Vite forwards `/api` requests to the Worker.
 - `apps/worker/.dev.vars` holds secrets for your machine only. Never commit it (`.gitignore` already excludes it).
   Optional values, such as TURN, sign-in providers (LINE, Google, Facebook, Discord, Microsoft, GitHub) and Web Push,
@@ -146,10 +149,11 @@ that is not listed in `.github/allowed-images.txt`. More detail: [`docs/art.en.m
 You can work without installing anything locally.
 
 1. On the repository page (or your fork), choose Code → Codespaces → Create codespace.
-2. [`.devcontainer`](.devcontainer/devcontainer.json) installs Node 22 and pnpm, runs `pnpm install` and tries
+2. [`.devcontainer`](.devcontainer/devcontainer.json) provides Node 22, pnpm and rustup. It runs `pnpm install` and
+   `pnpm run wasm:build`, then tries
    `pnpm art`. Without read access to tangwong-art it draws placeholders instead. It then creates `apps/worker/.dev.vars` with a new
    `SESSION_SECRET` and adds the Codespace addresses to `ALLOWED_ORIGINS`.
-3. Run `pnpm dev`, then open port 5173 from the Ports tab.
+3. Run `pnpm dev` and open port 5173 from the Ports tab.
 
 - To let others try it, right-click the port → Port Visibility → Public. Set it back when you finish.
 - e2e needs browsers first: `pnpm --filter @tangwong/web exec playwright install --with-deps chrome webkit`.
@@ -190,6 +194,7 @@ You can work without installing anything locally.
 
 ```bash
 pnpm format                                   # format the code with Biome
+pnpm run wasm:test                            # for Rust changes, check formatting, native tests and Clippy
 pnpm lint && pnpm typecheck && pnpm test      # every time
 pnpm e2e --project=chrome                     # when you change the UI, WebRTC or client/server messages
 ```
@@ -202,7 +207,7 @@ pnpm e2e --project=chrome                     # when you change the UI, WebRTC o
 - Run e2e separately from the unit tests. When both run at once, WebKit becomes so slow that tests time out.
 - Before you run the WebKit project for the first time, install it with
   `pnpm --filter @tangwong/web exec playwright install webkit`.
-- `pnpm check` runs lint, typecheck, test and e2e in order, in one command.
+- `pnpm check` runs `architecture`, `lint`, `typecheck`, `test`, `recovery:drill` and `e2e`. Run `wasm:test` separately.
 
 ## 5. Open a pull request
 

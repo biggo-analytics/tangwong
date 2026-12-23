@@ -15,7 +15,6 @@ import {
   tableMessageSchema,
 } from '@tangwong/games';
 import {
-  decodeTable,
   MAX_TABLE_WATCHERS,
   parseMessage,
   parseValue,
@@ -26,7 +25,9 @@ import {
 } from '@tangwong/protocol';
 import * as v from 'valibot';
 import { UID_RE } from './auth';
+import { rustGame } from './games-rust';
 import { wipeStorage } from './wipe';
+import { decodeTable } from './wire';
 
 interface Conn {
   pid: string;
@@ -107,7 +108,7 @@ export class TableDO extends DurableObject<Env> {
     const g = gameOfTable(table);
     if (!g) return false;
     if (this.game?.id !== g.id) {
-      this.game = g;
+      this.game = rustGame(g);
       this.schema = tableMessageSchema(g.messages);
       const saved = this.kv('state');
       this.s = saved ? g.restore(JSON.parse(saved)) : g.setup(g.rules.defaults);
@@ -513,10 +514,14 @@ export class TableDO extends DurableObject<Env> {
     if (bot && this.act(bot, null)) return;
     const deadline = this.status().deadline;
     if (deadline !== null && ctx.now >= deadline) {
-      this.act({ t: 'timeout' }, null);
+      // A rejected timeout cannot be retried at the same expired deadline.
+      if (!this.act({ t: 'timeout' }, null)) await this.ctx.storage.deleteAlarm();
       return;
     }
-    this.schedule();
+    // A restored board can have a bot to move but no legal action. Once step
+    // returns null, only the deadline can advance this unchanged state.
+    // A rejected action has already scheduled its retry in act().
+    if (!bot && deadline !== null) await this.ctx.storage.setAlarm(deadline);
   }
 
   private gameCtx(): GameCtx {
@@ -641,7 +646,10 @@ export class TableDO extends DurableObject<Env> {
   private schedule() {
     if (!this.game) return;
     const now = Date.now();
-    let at: number | null = this.game.bot?.step(this.s, { rng: seededRng(0), now }) ? now + BOT_DELAY_MS : null;
+    // A search bot only needs to solve its position when the alarm actually fires.
+    const bot = this.game.bot;
+    const due = bot?.due ? bot.due(this.s) : bot?.step(this.s, { rng: seededRng(0), now });
+    let at: number | null = due ? now + BOT_DELAY_MS : null;
     const deadline = this.status().deadline;
     if (deadline !== null) at = at === null ? deadline : Math.min(at, deadline);
     if (at === null) void this.ctx.storage.deleteAlarm();

@@ -222,7 +222,8 @@
 
 | ชั้น                             | เทคโนโลยี                                                                                              | เหตุผล                                                                    |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| ภาษา                           | TypeScript 7.0 (`strict`, `noUncheckedIndexedAccess`)                                                 | ใช้ภาษาเดียวทั้ง server, client และกติกาเกม                                   |
+| ภาษา                           | TypeScript 7.0 (`strict`, `noUncheckedIndexedAccess`)                                                 | แชร์กติกาและชนิดข้อมูลระหว่างเว็บกับ Worker                                      |
+| การคำนวณใน Worker              | Rust ที่คอมไพล์เป็น WebAssembly ตาม [ADR 0034](docs/adr/0034-rust-wasm.md)                                | คำนวณระยะในบ้าน ประมวลผลเฟรมไบนารี และเลือกตาเดินของบอต                      |
 | Monorepo                       | pnpm 10.17 workspaces และ Turborepo 2.11                                                              | server และ client ใช้กติกาเกมและ protocol ชุดเดียวกัน                         |
 | Lint และ format                | Biome 2.6                                                                                             | เครื่องมือเดียวที่เร็ว ครอบคลุม lint, format และกฎด้านการเข้าถึง                    |
 | Runtime                        | Cloudflare Workers (Wrangler 4)                                                                       | ทำงานใกล้ผู้ใช้และมี free tier เพียงพอ                                         |
@@ -237,7 +238,7 @@
 | PWA                            | Web App Manifest และ service worker                                                                   | ติดตั้งได้ เปิดเร็ว และมีหน้าออฟไลน์                                              |
 | Unit test และ integration test | Vitest 5.1, fast-check 4.11, `@cloudflare/vitest-plugin` 1.10 (รันใน `workerd`) และ happy-dom 21       | ทดสอบ Durable Objects, WebSocket และ ledger ใน runtime เดียวกับ production |
 | End-to-end test                | Playwright 1.65 บน Google Chrome และ WebKit พร้อมกล้องและไมโครโฟนจำลอง                                  | ผู้ใช้สองคนบนเบราว์เซอร์จริง รวมการเชื่อมต่อ WebRTC จริง                           |
-| CI/CD                          | GitHub Actions                                                                                        | check แล้ว e2e 8 shard แล้ว deploy และ smoke test                          |
+| CI/CD                          | GitHub Actions                                                                                        | check และ kernels ตามด้วย e2e 8 ชุด, deploy และ smoke test                 |
 | Observability                  | Workers Logs พร้อม log แบบ JSON                                                                        | ดูข้อผิดพลาดได้ใน dashboard ของ Cloudflare                                   |
 
 รายละเอียดเพิ่มเติมอยู่ใน [`docs/design/tech-stack.md`](docs/design/tech-stack.md)
@@ -245,6 +246,11 @@
 ---
 
 ## สถาปัตยกรรม
+
+Worker ใช้ TypeScript และ Rust ที่คอมไพล์เป็น WebAssembly ใน isolate เดียวกันบน Cloudflare
+TypeScript ดูแลคำขอ ตัวตน การจัดเก็บ สถานะเกมที่ใช้ร่วมกับเว็บ และ WebRTC ส่วน Rust คำนวณการเคลื่อนไหว
+แปลงเฟรมไบนารี เลือกการเดินของบอต ตรวจขีดจำกัดเสียง และคำนวณเวลานัด เว็บยังใช้โปรโตคอล v1
+ดู [คู่มือ backend](docs/rust-wasm.md) และ [ADR 0034](docs/adr/0034-rust-wasm.md)
 
 ```mermaid
 flowchart LR
@@ -257,6 +263,7 @@ flowchart LR
   UI -- WebSocket: JSON + binary movement --> SP[SpaceDO<br/>one per house]
   UI -- WebSocket JSON --> TB[TableDO<br/>one per table]
   W --> SP & TB & BK & FD[FileDO] & AC[AccountDO] & DR[DirectoryDO]
+  W & SP & TB & BK & FD -.-> RS[Rust / Wasm in the Worker]
   TB -- RPC buyIn / cashOut / recordRound --> BK[BankDO<br/>chips for one house]
   TB -- RPC tableUpdate --> SP
   RTC <-. signalling via SpaceDO .-> SP
@@ -310,6 +317,8 @@ apps/
     test/                 Unit tests (happy-dom)
     *-pilot.html          Design pilot pages, served by the dev server only
   worker/                 Cloudflare Worker
+    rust/src/             Rust computations compiled to WebAssembly for the Worker
+    src/wasm.ts           Loads the module and exposes its shared scratch buffer
     src/index.ts          Hono routes and security middleware
     src/auth.ts           Session cookies, invite tokens, HMAC helpers
     src/space-do.ts       House Durable Object
@@ -361,6 +370,8 @@ art.lock                  The tangwong-art commit this commit builds with
 
 - **Node.js 22** ขึ้นไป
 - **pnpm 10** สั่ง `corepack enable` เพื่อใช้เวอร์ชันที่ระบุไว้ใน `package.json` (`packageManager`)
+- **[rustup](https://rustup.rs/)** สำหรับ Worker โดย [ไฟล์กำหนดรุ่น](apps/worker/rust/rust-toolchain.toml) ระบุรุ่น Rust และ target `wasm32-unknown-unknown`
+  คำสั่ง `pnpm dev`, `pnpm start`, `pnpm e2e` และ `pnpm run build:release` สร้าง Wasm ให้อัตโนมัติ
 - **สิทธิ์อ่าน repository ส่วนตัว `biggo-analytics/tangwong-art`** และ credential ของ git ที่ดึง repository นั้นได้
   (เช่น `gh auth login`) เฉพาะสมาชิกในทีมเท่านั้นที่มีสิทธิ์นี้ ผู้ที่ไม่มีสิทธิ์ดูหัวข้อ
   [การ build โดยไม่มีภาพ](#การ-build-โดยไม่มีภาพ)
@@ -437,12 +448,16 @@ pull request จาก fork ไม่ได้รับ secret เช่นก�
 | `pnpm dev`             | รัน Vite dev server และ `wrangler dev` พร้อมกัน (Turborepo)                                                                                      |
 | `pnpm start`           | build web client แล้วให้ Worker ในเครื่องเสิร์ฟที่พอร์ต 8787                                                                                           |
 | `pnpm build`           | build ทุกแพ็กเกจที่มีขั้น build (คือ web client)                                                                                                      |
+| `pnpm run wasm:build`  | คอมไพล์ Rust เป็น Wasm และสร้างไฟล์ประกาศชนิดข้อมูล TypeScript สำหรับ Worker                                                                          |
+| `pnpm run wasm:test`   | ตรวจรูปแบบด้วย rustfmt รันเทสต์ Rust แบบ native และตรวจด้วย Clippy                                                                                 |
 | `pnpm test`            | unit test และ integration test พร้อมวัด coverage ในทุกแพ็กเกจ (แพ็กเกจ web จะ build และรัน PWA test ด้วย)                                            |
 | `pnpm e2e`             | end-to-end test ด้วย Playwright บน Chrome และ WebKit โดยเปิด Worker ของตัวเองที่พอร์ต 8788 หรือตาม `E2E_PORT`                                        |
+| `pnpm e2e:sfu`         | จำลองไมค์และ SFU ใน Chrome 9 คน แล้วลดเหลือ 8 คนเพื่อตรวจการกลับไปใช้ mesh                                                                           |
+| `pnpm load:test`       | ตรวจการส่งข้อมูลในบ้านทดสอบแยก รวมไคลเอนต์รุ่นเก่า                                                                                                    |
 | `pnpm typecheck`       | `tsc --noEmit` ในทุกแพ็กเกจ                                                                                                                     |
 | `pnpm lint`            | `biome check .`: lint ตรวจ format และลำดับ import                                                                                              |
 | `pnpm format`          | จัด format ด้วย Biome                                                                                                                           |
-| `pnpm check`           | รัน `lint`, `typecheck`, `test` และ `e2e` ตามลำดับ                                                                                              |
+| `pnpm check`           | รัน `architecture`, `lint`, `typecheck`, `test`, `recovery:drill` และ `e2e` ตามลำดับ                                                            |
 | `pnpm run deploy`      | build web client แล้วสั่ง `wrangler deploy` ด้วยมือ ต้องใช้ `pnpm run deploy` เพราะ `pnpm deploy` เป็นคำสั่งอื่นของ pnpm ตามปกติ CI จะ deploy `main` ให้เอง |
 | `pnpm smoke <url>`     | smoke test แบบอ่านอย่างเดียวกับเว็บที่ deploy แล้ว (`scripts/smoke.mjs`)                                                                              |
 | `pnpm admin <command>` | เครื่องมือผู้ดูแลระบบ: `houses`, `house <id>`, `delete <id> --yes`, `forget <house> <uid> --yes`, `forget-account <uid> --yes`                      |
@@ -491,25 +506,27 @@ binding ใน `wrangler.jsonc` ได้แก่ Durable Objects `SPACE`, `TAB
 ## การทดสอบ
 
 ```bash
+pnpm run wasm:test
 pnpm lint && pnpm typecheck && pnpm test
 pnpm --filter @tangwong/web exec playwright install webkit   # ครั้งแรกครั้งเดียว สำหรับโปรเจกต์ WebKit
 pnpm e2e                                                      # หรือ pnpm e2e --project=chrome
 ```
 
-| ชุดทดสอบ    | ตำแหน่ง                                        | ครอบคลุม                                                                                                                                                                                                                                         |
-| ---------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| กติกาเกม    | `packages/game-*/test`, `packages/games/test` | ทุกโมดูลเกมผ่านชุดตรวจสัญญา `@tangwong/game-sdk/testing` (บอทเล่นจนจบรอบ มุมมองไม่มีความลับ state บันทึกและโหลดกลับได้ ชิปไม่หายหรือเกิน การเปลี่ยนกติการอให้จบตา และ seed เดียวกันได้เกมเดียวกัน) รวมถึงกติกา บอท การคิดแต้ม การตรวจการแจกไพ่ และ property test ด้วย fast-check |
-| Protocol   | `packages/protocol/test`                      | schema ของข้อความ ขีดจำกัดขนาด การเดินแบบ binary ผังบ้าน ห้องสำเร็จรูป และรุ่นของแผนที่                                                                                                                                                                      |
-| ห้องประชุม   | `packages/meeting/test`                       | ลำดับและเวลาของ standup อัปเดตแบบเขียน วาระและงานที่ต้องทำ การยกมือ เวลา Daily และการลบข้อมูล                                                                                                                                                            |
-| Worker     | `apps/worker/test` รันใน `workerd`             | session การตรวจ CSRF และ origin บ้าน ลิงก์ชวนและบทบาท บ้านแบบ real time แชท โต๊ะและบอท ledger ชิปและการยืม ไฟล์ ห้องประชุม การสร้างห้อง เพลง การเข้าสู่ระบบกับผู้ให้บริการจำลอง LINE, Web Push และ API ของผู้ดูแลระบบ                                                  |
-| Web unit   | `apps/web/test` ใช้ happy-dom                  | API client การเชื่อมต่อบ้านและโต๊ะกับ WebSocket จำลอง สื่อ ผังโลกและเครื่องมือ และตัวช่วยด้านภาพ                                                                                                                                                               |
-| PWA        | `apps/web/scripts/pwa.test.mjs`               | manifest ไอคอน ไม่มี inline script การลงทะเบียน service worker รายการ precache header ของ CSP และไม่มีภาพ pilot ใน build                                                                                                                             |
-| End-to-end | `apps/web/e2e` บน Chrome และ WebKit           | ผู้ใช้สองคนบนเบราว์เซอร์จริง: บ้านและลิงก์ชวน แชท เสียงที่เชื่อมต่อ WebRTC จริง การแชร์หน้าจอ ทุกเกม ห้องประชุม การสร้างและแต่งบ้าน เพลง การแจ้งเตือน ความเป็นส่วนตัว และหน้าจอมือถือ                                                                                           |
+| ชุดทดสอบ     | ตำแหน่ง                                        | ครอบคลุม                                                                                                                                                                                                                                         |
+| ----------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| กติกาเกม     | `packages/game-*/test`, `packages/games/test` | ทุกโมดูลเกมผ่านชุดตรวจสัญญา `@tangwong/game-sdk/testing` (บอทเล่นจนจบรอบ มุมมองไม่มีความลับ state บันทึกและโหลดกลับได้ ชิปไม่หายหรือเกิน การเปลี่ยนกติการอให้จบตา และ seed เดียวกันได้เกมเดียวกัน) รวมถึงกติกา บอท การคิดแต้ม การตรวจการแจกไพ่ และ property test ด้วย fast-check |
+| Protocol    | `packages/protocol/test`                      | schema ของข้อความ ขีดจำกัดขนาด การเดินแบบ binary ผังบ้าน ห้องสำเร็จรูป และรุ่นของแผนที่                                                                                                                                                                      |
+| ห้องประชุม    | `packages/meeting/test`                       | ลำดับและเวลาของ standup อัปเดตแบบเขียน วาระและงานที่ต้องทำ การยกมือ เวลา Daily และการลบข้อมูล                                                                                                                                                            |
+| Rust / Wasm | `apps/worker/rust/src`, `apps/worker/test`    | ทดสอบ Rust โดยตรง ตรวจ Clippy เทียบผลกับ TypeScript ใน workerd จับเวลาใน Node และจำลองโหลดในบ้านแยก                                                                                                                                                 |
+| Worker      | `apps/worker/test` รันใน `workerd`             | session การตรวจ CSRF และ origin บ้าน ลิงก์ชวนและบทบาท บ้านแบบ real time แชท โต๊ะและบอท ledger ชิปและการยืม ไฟล์ ห้องประชุม การสร้างห้อง เพลง การเข้าสู่ระบบกับผู้ให้บริการจำลอง LINE, Web Push และ API ของผู้ดูแลระบบ                                                  |
+| Web unit    | `apps/web/test` ใช้ happy-dom                  | API client การเชื่อมต่อบ้านและโต๊ะกับ WebSocket จำลอง สื่อ ผังโลกและเครื่องมือ และตัวช่วยด้านภาพ                                                                                                                                                               |
+| PWA         | `apps/web/scripts/pwa.test.mjs`               | manifest ไอคอน ไม่มี inline script การลงทะเบียน service worker รายการ precache header ของ CSP และไม่มีภาพ pilot ใน build                                                                                                                             |
+| End-to-end  | `apps/web/e2e` บน Chrome และ WebKit           | ผู้ใช้สองคนบนเบราว์เซอร์จริง: บ้านและลิงก์ชวน แชท เสียงที่เชื่อมต่อ WebRTC จริง การแชร์หน้าจอ ทุกเกม ห้องประชุม การสร้างและแต่งบ้าน เพลง การแจ้งเตือน ความเป็นส่วนตัว และหน้าจอมือถือ                                                                                           |
 
 **มีการวัดและบังคับ coverage** คำสั่ง `pnpm test` จะล้มเมื่อ coverage ต่ำกว่าเกณฑ์ที่ตั้งไว้ในไฟล์ตั้งค่า Vitest ของแต่ละแพ็กเกจ
 แพ็กเกจเกม `packages/meeting` และ `packages/protocol` ใช้ coverage แบบ V8 ส่วน `apps/worker` ใช้ Istanbul
-เพราะเก็บ coverage แบบ V8 ภายใน `workerd` ไม่ได้ และ `apps/web` ใช้ V8 กับโมดูลตรรกะ ส่วนหน้าจอและ canvas engine
-ทดสอบด้วยชุด end-to-end แทน
+เพราะเก็บ coverage แบบ V8 ภายใน `workerd` ไม่ได้ และ `apps/web` ใช้ V8 กับตรรกะ คอมโพเนนต์ และ canvas
+Playwright ทดสอบการใช้งานผ่านหน้าจอ ส่วน GitHub Actions รันเทสต์ Rust แบบ native แยกต่างหาก
 
 ชุด end-to-end ใช้อุปกรณ์สื่อจำลองในทั้งสองเบราว์เซอร์ จึงไม่ต้องมีกล้องหรือไมโครโฟน WebKit ในที่นี้เป็นรุ่นของ Playwright
 ไม่ใช่ Safari โดยตรง การทดสอบบน iPhone จริงจึงยังมีประโยชน์ CI แบ่งชุดทดสอบเป็น 8 shard และหลัง deploy ทุกครั้ง
@@ -525,13 +542,13 @@ pnpm e2e                                                      # หรือ pnp
 เว็บของโปรเจกต์ deploy โดยอัตโนมัติ ทุกครั้งที่ merge เข้า `main` ระบบจะรัน CI ครบชุด และเมื่อผ่านจะ deploy ขึ้น production
 แล้วรัน smoke test
 
-| Workflow                                           | เมื่อใด                                                                  | หน้าที่                                                                                                                                                                                                                                                                   |
-| -------------------------------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`apple.yml`](.github/workflows/apple.yml)         | เมื่อโครงการ Apple สคริปต์ตรวจหรือ workflow เปลี่ยนใน PR หรือ main และเมื่อสั่งเอง | ตรวจโครงการ Xcode รันเทส macOS และ build สำหรับ iPhone Simulator                                                                                                                                                                                                         |
-| [`ci.yml`](.github/workflows/ci.yml)               | pull request, merge queue และการ push เข้า `main`                       | `check` (ตรวจรายชื่อภาพที่อนุญาต, ดึงภาพ, lint, type ของ Worker, typecheck, test, งบขนาด bundle) แล้ว `e2e` 8 shard เมื่อเป็น `main` จะรับรองที่มาของ build (attestation) deploy ขึ้น environment `production` โดยใช้ commit เป็น tag ของเวอร์ชัน และรัน `scripts/smoke.mjs` กับ production |
-| [`preview.yml`](.github/workflows/preview.yml)     | pull request จาก branch ใน repository นี้                                | อัปโหลด preview ชื่อ `pr-<n>` ด้วย `wrangler preview` รัน smoke test ใส่ลิงก์ในความเห็นของ PR และลบเมื่อปิด PR แต่ละ preview มี Durable Objects ว่างของตัวเอง                                                                                                                          |
-| [`label.yml`](.github/workflows/label.yml)         | pull request                                                           | ติดป้ายให้ pull request สำหรับ release notes                                                                                                                                                                                                                               |
-| [`scorecard.yml`](.github/workflows/scorecard.yml) | การ push เข้า `main` และทุกสัปดาห์                                         | OpenSSF Scorecard                                                                                                                                                                                                                                                      |
+| Workflow                                           | เมื่อใด                                                                  | หน้าที่                                                                                                                                          |
+| -------------------------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`apple.yml`](.github/workflows/apple.yml)         | เมื่อโครงการ Apple สคริปต์ตรวจหรือ workflow เปลี่ยนใน PR หรือ main และเมื่อสั่งเอง | ตรวจโครงการ Xcode รันเทส macOS และ build สำหรับ iPhone Simulator                                                                                |
+| [`ci.yml`](.github/workflows/ci.yml)               | pull request, merge queue, push เข้า `main` หรือสั่งเอง                    | รัน `check` และ `kernels` พร้อมกัน เมื่อผ่านทั้งสองงานจึงรัน `e2e` 8 shard บน `main` จะรับรองที่มาของ build จากนั้น deploy และรัน smoke test                  |
+| [`preview.yml`](.github/workflows/preview.yml)     | pull request จาก branch ใน repository นี้                                | อัปโหลด preview ชื่อ `pr-<n>` ด้วย `wrangler preview` รัน smoke test ใส่ลิงก์ในความเห็นของ PR และลบเมื่อปิด PR แต่ละ preview มี Durable Objects ว่างของตัวเอง |
+| [`label.yml`](.github/workflows/label.yml)         | pull request                                                           | ติดป้ายให้ pull request สำหรับ release notes                                                                                                      |
+| [`scorecard.yml`](.github/workflows/scorecard.yml) | การ push เข้า `main` และทุกสัปดาห์                                         | OpenSSF Scorecard                                                                                                                             |
 
 การ deploy ฉบับของตนเอง (ต้องมีภาพ ดู [การ build โดยไม่มีภาพ](#การ-build-โดยไม่มีภาพ))
 
@@ -577,7 +594,7 @@ pnpm run deploy        # ไม่ใช่ `pnpm deploy` ซึ่งเป็�
   ของ Cloudflare Web Analytics, player และภาพตัวอย่างของ YouTube สำหรับเพลงในบ้าน และ Google Fonts นอกจากนี้มี
   `frame-ancestors 'none'`, `nosniff`, `Referrer-Policy`, COOP และ `Permissions-Policy`
   ([`apps/web/public/_headers`](apps/web/public/_headers)) และคำตอบของ API เป็น `no-store`
-- **ความเป็นส่วนตัวของสื่อ** การต่อตรงเข้ารหัสระหว่างเครื่อง ส่วน SFU เข้ารหัสแต่ละขาระหว่างเบราว์เซอร์กับ Cloudflare แอปไม่บันทึกเสียงหรือภาพ ปิดไมค์จะส่งความเงียบ ปิดกล้องจะหยุดถ่ายภาพ
+- **ความเป็นส่วนตัวของสื่อ** การต่อตรงเข้ารหัสระหว่างเครื่อง ส่วน SFU เข้ารหัสแต่ละขาระหว่างเบราว์เซอร์กับ Cloudflare ตั้งวงไม่เก็บไฟล์เสียงหรือวิดีโอ เมื่อเปิดบริการถอดเสียงประชุม ระบบจะถอดเสียงไมค์ที่เปิดให้ห้องได้ยินโดยอัตโนมัติ คนที่อยู่ในห้องดู[ข้อความย้อนหลัง](SECURITY.md)ได้สูงสุด 90 วัน ปิดไมค์จะส่งความเงียบ ปิดกล้องจะหยุดถ่ายภาพ
 - **ไฟล์ที่แชร์** เข้าถึงได้เฉพาะสมาชิก แสดงในหน้าเว็บได้เฉพาะภาพแบบ raster ไฟล์อื่นทั้งหมดรวมถึง SVG และ HTML
   ส่งเป็นไฟล์ดาวน์โหลดพร้อม CSP แบบ sandbox, `nosniff` และนโยบาย resource แบบ same-origin
 - **การเข้าสู่ระบบ (ไม่บังคับ)** ใช้ OpenID Connect พร้อม PKCE, state และ nonce เก็บตัวตนเป็น HMAC และ redirect ไปได้เฉพาะ
@@ -700,8 +717,9 @@ client ได้รับเฉพาะไพ่ในมือของตน�
 | การขอความช่วยเหลือ                            | [`SUPPORT.md`](SUPPORT.md) (สองภาษา)                                                                                |                                                                                                                              |
 | การกำกับดูแลโปรเจกต์และ maintainer             | [`GOVERNANCE.md`](GOVERNANCE.md) (สองภาษา)                                                                          |                                                                                                                              |
 | แนวปฏิบัติของชุมชน                              | [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)                                                                          |                                                                                                                              |
-| สถาปัตยกรรมและแผนภาพลำดับการทำงาน             | [`docs/design/architecture.md`](docs/design/architecture.md)                                                        |                                                                                                                              |
-| เทคโนโลยีที่ใช้และแผนที่โค้ด                       | [`docs/design/tech-stack.md`](docs/design/tech-stack.md)                                                            |                                                                                                                              |
+| สถาปัตยกรรมและแผนภาพลำดับการทำงาน             | [ไทย](docs/design/architecture.md)                                                                                  | [English](docs/design/architecture.en.md)                                                                                    |
+| Rust ใน Worker                              | [ไทย](docs/rust-wasm.md)                                                                                            | [English](docs/rust-wasm.en.md)                                                                                              |
+| เทคโนโลยีที่ใช้และแผนที่โค้ด                       | [ไทย](docs/design/tech-stack.md)                                                                                    | [English](docs/design/tech-stack.en.md)                                                                                      |
 | บันทึกการตัดสินใจด้านสถาปัตยกรรม (ADR)            |                                                                                                                     | [`docs/adr/README.md`](docs/adr/README.md)                                                                                   |
 | การออกแบบระบบสร้างห้อง                        | [`docs/ROOM_BUILDER_PLAN.md`](docs/ROOM_BUILDER_PLAN.md)                                                            |                                                                                                                              |
 | กติกาเกมและแหล่งอ้างอิง                         | [ป๊อกเด้ง](docs/design/games/pokdeng.md), [ดัมมี่](docs/design/games/dummy.md), [หมากรุกไทย](docs/design/games/makruk.md) |                                                                                                                              |

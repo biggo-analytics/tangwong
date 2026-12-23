@@ -24,6 +24,8 @@ A QA lead can watch cards entering Ready for QA, review local drafts and choose 
 
 The Worker compares two snapshots read directly from the provider. Verified webhooks and writes from the room schedule a refresh. Bursts can collapse into one refresh and intermediate states can be missed. A manual import and the first read after the 24-hour cache expires establish a new baseline. Addition rules require a complete card list or open issue list in both snapshots. Partial checklists, member lists, PRs and deployments do not block these rules. Older snapshots with only a general partial flag skip additions conservatively. List moves and PR transitions can still match records present in both snapshots.
 
+[TypeScript](../apps/worker/src/team-automation.ts) pairs records from the same source and handles incomplete snapshots. It passes the event code and comparison flags to [Rust](../apps/worker/rust/src/team.rs). The Worker checks permissions, saves drafts and handles Slack delivery. Source titles, links and credentials stay outside the matcher.
+
 ## Limits and rollback
 
 - Each room supports 12 rules and retains the latest 30 results. Each result records the time, count, delivery status and up to five references. Titles and links are resolved against the current snapshot. Use **นำออกจากประวัติ** to dismiss a result.

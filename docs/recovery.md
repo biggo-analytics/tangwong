@@ -2,7 +2,9 @@
 
 ## Rehearse without live data
 
-Run `pnpm run recovery:drill` after installing dependencies. The CI check runs this against two disposable local Workers. The drill uses fresh keys and separate directories under the system temporary directory. It creates an owner, a house, a support ticket and a disabled feature, stops the first Worker and encrypts its closed state. A second Worker reads the restored copy, verifies the membership, flag and ticket, then closes the ticket and checks the write. The drill removes the temporary directory when it finishes. It never accepts a production URL, snapshot path or existing key.
+Install the workspace dependencies and [rustup](https://rustup.rs/), then run `pnpm run recovery:drill` from the repository root. This command builds the Worker’s Wasm with the [pinned Rust toolchain](../apps/worker/rust/rust-toolchain.toml). CI runs the same command in `check` against two disposable local Workers.
+
+The drill uses fresh keys and separate directories under the system temporary directory. It creates an owner, a house, a support ticket and a disabled feature, stops the first Worker and encrypts its closed state. A second Worker reads the restored copy, verifies the membership, flag and ticket, then closes the ticket and checks the write. The drill removes the temporary directory when it finishes. It never accepts a production URL, snapshot path or existing key.
 
 ## Local Wrangler snapshots
 
@@ -23,7 +25,7 @@ unset pass
 ```
 
 3. Check both exit codes. The default input is `apps/worker/.wrangler/state`. Pass a different state directory as the last argument to `create` for custom persistence locations. Exclude secrets, source trees and unrelated data. No symlinks, hard-linked files or special files are accepted. The source scan detects common concurrent changes but cannot guarantee a consistent snapshot of a running service.
-4. Keep the original directory intact. Test the restored copy in isolation with the matching Wrangler version and its `--persist-to` option. Disable live integrations and outbound notifications. Check SQLite integrity, memberships, account isolation, file access and balances. Remove the plaintext copy when the drill ends. Apply the same retention and erasure controls to backups as to live records.
+4. Keep the original directory intact. At the matching application commit, run `pnpm run wasm:build` before starting Wrangler directly if that commit uses Wasm. Test the restored copy in isolation with the matching Wrangler version and its `--persist-to` option. Disable live integrations and outbound notifications. Check SQLite integrity, memberships, account isolation, file access and balances. Remove the plaintext copy when the drill ends. Apply the same retention and erasure controls to backups as to live records.
 
 The v1 format uses scrypt (N 65,536, r 8, p 2, 16-byte random salt) and AES-256-GCM (12-byte random IV, 16-byte tag). Filenames and data are encrypted together. Restore verifies the entire archive before creating the destination and checks it again during extraction. The output archive and restored files are created exclusively with mode 0600. The destination directory must be new. A failed or interrupted run may leave an incomplete output. Discard it before retrying with a new path.
 
@@ -31,7 +33,7 @@ Allow space for a full uncompressed copy. The limits are 50,000 entries, an 8 Mi
 
 ## Cloudflare production recovery
 
-TangWong uses SQLite-backed Durable Objects. Cloudflare supplies per-object point-in-time recovery (PITR) within a rolling **30-day** window. Confirm current retention and availability for the affected object using the [Cloudflare storage API documentation](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/). Recovery is scoped to a single object's storage. A Worker version rollback changes code independently of stored data.
+TangWong uses SQLite-backed Durable Objects. Cloudflare supplies per-object point-in-time recovery (PITR) within a rolling **30-day** window. Confirm current retention and availability for the affected object using the [Cloudflare storage API documentation](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/). Recovery is scoped to a single object's storage. A [Worker version rollback](MAINTAINING.en.md#rollback) restores the code and its bundled Wasm together while preserving current data. Use it for a code regression without restoring storage.
 
 1. Record the incident time in UTC, affected bindings and object IDs, last known good state, expected data loss and recovery owner. Isolate affected writes, sockets, alarm effects and outbound integrations before changing data. House state can span SPACE, BANK, FILES, TABLE, DUMMY and DIRECTORY. ACCOUNTS also holds a shared identity directory and independent revocation shards. Avoid broad restores of these shared stores.
 2. Use a reviewed, temporary operator procedure inside each affected object. No network restore endpoint is provided. Record `ctx.storage.getCurrentBookmark()` and resolve the UTC target with `ctx.storage.getBookmarkForTime(date)`. Await both and keep the bookmarks outside the object. Verify object identity and time before proceeding. Cross-object restoration has no shared transaction.

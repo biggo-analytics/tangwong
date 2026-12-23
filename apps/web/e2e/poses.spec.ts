@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { POSES } from '@tangwong/protocol';
-import { closePeople, DEFAULT_MAP, houseTool, lineUp, me, settledView, twoInHouse } from './helpers';
+import { closePeople, DEFAULT_MAP, houseTool, lineUp, me, settledView, standUp, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -342,10 +342,7 @@ test('poses: sitting on every kind of seat (pictures)', async ({ browser }) => {
       await expect(cv).toHaveAttribute('data-pose', '');
       await a.waitForTimeout(500);
     }
-    await a.keyboard.down('ArrowDown');
-    await a.waitForTimeout(250);
-    await a.keyboard.up('ArrowDown');
-    await expect(cv).toHaveAttribute('data-sitting', '0');
+    await standUp(cv, 'ArrowDown');
   }
   expect(errors).toEqual([]);
 });

@@ -18,6 +18,8 @@ async function expectNotFull(p: Page, box: Locator) {
 test('a friend with the camera on gets a floating camera box that goes full screen and back', async ({ browser }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านกล้องใหญ่');
+  // Socket admission precedes the proximity update that lets both peers subscribe to video.
+  await Promise.all([a, b].map((p) => expect(p.locator('#wc')).toHaveAttribute('data-hearing', /^\d+$/)));
   const box = b.getByRole('region', { name: 'กล้องของ ต้น' });
   await expect(box).toHaveCount(0);
 

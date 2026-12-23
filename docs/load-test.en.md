@@ -2,7 +2,9 @@
 
 [ภาษาไทย](load-test.md)
 
-Run from the repository root with Node 22+ and the installed workspace dependencies. The harness uses Wrangler's test server, an ephemeral loopback port, temporary SQLite storage and a random session key. It reads the Worker entry point, runtime settings, Durable Objects, migrations and rate limits from `apps/worker/wrangler.jsonc`. It takes no target URL. No artwork, account, deployment or running development server is required.
+Run from the repository root with Node 22+, rustup and the installed workspace dependencies. The root scripts build the Worker’s Wasm module automatically. The harness uses Wrangler's test server, an ephemeral loopback port, temporary SQLite storage and a random session key. It reads the Worker entry point, runtime settings, Durable Objects, migrations and rate limits from `apps/worker/wrangler.jsonc`. It takes no target URL. No artwork, account, deployment or running development server is required.
+
+The first post of the day also updates the sender’s private journal. The harness verifies the recipient and daily counter separately from chat and movement delivery.
 
 ```sh
 pnpm load:test
@@ -20,6 +22,17 @@ pnpm load
 - The default stress test sends all movements in a burst every 250 ms. Add `--spread` to stagger movement across up to 20 groups per interval. Comparing four houses of 25 guests with two houses of 50 at the same frequency shows the extra work of sending each position to more people.
 - By default clients advertise support for movement batches. Use `--legacy` to compare clients that only understand single movements at the same load.
 
+## What CI checks
+
+The [`kernels` job](../.github/workflows/ci.yml) runs `pnpm run load:test`, then two isolated Worker scenarios.
+
+```sh
+pnpm load --houses 1 --peers 20 --seconds 5 --hz 4 --spread
+pnpm load --houses 1 --peers 20 --seconds 5 --hz 4 --legacy
+```
+
+Each scenario expects 7,600 movement deliveries and 100 chat copies. Both run the compiled Rust codecs and recipient selection inside the TypeScript Worker. `--legacy` keeps `bin=1` and omits `batch=1`. Both timing and batch support differ between these two CI scenarios. To isolate batching, keep `--spread` the same on both runs. [The 12-peer test](../apps/worker/scripts/load.test.mjs) checks that batches reach only clients that requested them.
+
 ## Workload
 
 Every guest creates a profile through the HTTP API. One guest creates each house and its invite. The others join with that invite. The harness opens WebSockets in groups of ten, checking each welcome before starting the timed phase.
@@ -34,7 +47,7 @@ The `host` field reports available CPUs and the range of one-minute system load 
 
 `overLimit` counts individual measurements above the relevant threshold directly from the elapsed time. The percentiles use a bounded histogram and can differ slightly at a bucket boundary. `dispatchLagMs` measures lateness at the load generator before it sends a group, with a separate count of delays over 100 ms. This helps diagnose host contention and does not affect the acceptance checks.
 
-`receivedFrames.movement` counts received WebSocket movement frames. `movementBatches` counts the subset containing multiple movements. The harness validates every movement within the batch and measures its latency from its own send time. Compare `receivedFrames.movement` with `latencyMs.move.count` to see how many frames batching saved. `receivedFrames.chat` excludes setup and presence updates.
+`receivedFrames.movement` counts received WebSocket movement frames. `movementBatches` counts the subset containing multiple movements. The harness validates every movement within the batch and measures its latency from its own send time. Compare `receivedFrames.movement` with `latencyMs.move.count` to see how many frames batching saved. `receivedFrames.chat` excludes setup and presence updates. `receivedFrames.journal` counts private journal updates separately. Those updates do not contribute to the reported delivery rate.
 
 | Local acceptance check                     | Threshold |
 | ------------------------------------------ | --------- |
@@ -48,6 +61,8 @@ The `host` field reports available CPUs and the range of one-minute system load 
 A setup error, timeout or failed check exits nonzero. Inspect `failures`, counts and tail latency first. To locate saturation, keep the duration fixed and vary guests per house, then vary houses at a fixed size. Watch CPU and memory on the host because the load generator shares it with the Worker.
 
 These thresholds are local regression checks. Capacity on Cloudflare, latency between networks, real-device performance and audio/video through WebRTC or the SFU need separate measurements.
+
+> The measurements below predate [the Rust migration](adr/0034-rust-wasm.en.md). They document batching and host contention. To measure the current Worker, record the commit, host, settings and a fresh JSON report for each run.
 
 ## Local results on 2026-12-12
 

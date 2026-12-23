@@ -6,6 +6,8 @@ Start in a test house with one meeting room, sample tasks and test destinations.
 
 ## Configure the Worker
 
+Provider credentials, webhook verification and outbound requests stay in [the TypeScript integration](../apps/worker/src/team-integrations.ts). [Automation](team-automation.en.md) passes only event codes and comparison flags to Rust. The Wasm module requires no provider keys or separate callback URL.
+
 Review pending Slack links before changing a room’s credentials. Changing its configuration invalidates the room’s cached snapshots and pending links. Other rooms with unchanged settings keep their own data.
 
 The optional Worker secret `TEAM_INTEGRATIONS` is a JSON array. Each entry selects a house and a meeting room. Use the 10-character house ID and the room ID (`meet` or `rm` followed by a positive number). Each pair must be unique. Omit unused providers entirely. Replace every placeholder below in a secure environment. A malformed entry disables parsing of the configuration.

@@ -17,6 +17,12 @@
 | GitHub Actions secret และ Dependabot secret                   | CI, deploy และ preview                                                      | `gh secret set <ชื่อ>` หรือ Settings → Secrets and variables                    |
 | ตัวแปรสภาพแวดล้อมของ shell                                      | สคริปต์ใน `scripts/`, `apps/worker/scripts/`, `apps/web/scripts/` และการทดสอบ | ตั้งก่อนคำสั่ง เช่น `TANGWONG_URL=https://<host> pnpm admin houses`                |
 
+## การสร้าง Rust และ WebAssembly
+
+ติดตั้ง [rustup](https://rustup.rs/) ไฟล์ [`apps/worker/rust/rust-toolchain.toml`](../apps/worker/rust/rust-toolchain.toml) กำหนดรุ่น Rust, rustfmt, Clippy และ target `wasm32-unknown-unknown` [สคริปต์ build](../apps/worker/scripts/build-wasm.mjs) รัน Cargo ในโฟลเดอร์นั้นและสร้าง `kernels.wasm` กับ `kernels.d.ts` ใน `apps/worker/src/generated/` ไม่ต้องเก็บไฟล์ที่สร้างขึ้นใน Git
+
+ก่อนเรียก Vitest หรือ Wrangler ของ Worker โดยตรง ให้รัน `pnpm run wasm:build` ที่รากโครงการ คำสั่ง dev, test และ typecheck ของ Worker รวมถึง e2e, load, การซ้อมกู้ข้อมูล และการ build เพื่อเผยแพร่จากรากโครงการจะสร้างให้เอง Wrangler รวม Wasm ไว้กับ Worker โดยไม่ต้องเพิ่ม secret, binding หรือ migration ดู [ADR 0034](adr/0034-rust-wasm.md)
+
 ## Worker: ตัวแปร (`vars`)
 
 ตั้งใน `vars` และ `previews.vars` ของ `wrangler.jsonc` ค่าในไฟล์นี้เป็นข้อมูลสาธารณะ ในเครื่องของนักพัฒนา ค่าใน `.dev.vars` จะทับค่าใน `wrangler.jsonc`
@@ -70,7 +76,7 @@ Worker ตรวจการตั้งค่าทุกคำขอ API ร�
 
 ## Binding
 
-binding คือการเชื่อม Worker กับทรัพยากรของ Cloudflare ผ่านตัวแปร `env` ทั้งหมดประกาศใน `wrangler.jsonc` และบล็อก `previews` ประกาศซ้ำทุกตัว เพราะ preview ไม่สืบทอดค่าจาก production
+binding คือการเชื่อม Worker กับทรัพยากรของ Cloudflare ผ่านตัวแปร `env` ทั้งหมดประกาศใน `wrangler.jsonc` บล็อก `previews` ระบุเฉพาะ binding ที่ใช้ใน preview โดยเว้นบริการถอดเสียงส่วนตัวไว้
 
 ### Durable Objects
 
@@ -88,11 +94,12 @@ Durable Object คือ object ที่มีสถานะและ storage 
 
 ### Binding อื่น
 
-| Binding                       | ชนิด                                           | หน้าที่                                                                                                                                                                                                                                        | ไฟล์ที่อ่าน                                             |
-| ----------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| `LIMITER`                     | Workers rate limiting (`namespace_id` `1001`) | จำกัดคำขอของเส้นทางที่เรียก `limit()` ซึ่งส่วนใหญ่เป็นคำขอที่เขียนข้อมูล ไว้ที่ 30 ครั้งต่อ 60 วินาที ต่อผู้ใช้ (หรือ IP) และต่อกลุ่มของเส้นทาง เกินแล้วตอบ 429 `rate_limited` การเปิด WebSocket บ้านและโต๊ะใช้คนละกลุ่ม ถ้าไม่มี binding เส้นทางที่ต้องใช้จะตอบ 500 `server_misconfigured` | [`http.ts`](../apps/worker/src/http.ts) (`limit()`) |
-| `CF_VERSION_METADATA`         | Version metadata                              | id และ tag ของเวอร์ชันที่กำลังเสิร์ฟ `GET /api/health` รายงานค่านี้ และ CI ใช้ตรวจว่า deploy commit ที่ถูกต้อง                                                                                                                                              | [`index.ts`](../apps/worker/src/index.ts)           |
-| static assets (ไม่มีชื่อ binding) | `assets`                                      | เสิร์ฟ `../web/dist` ทุกเส้นทางที่ไม่พบไฟล์ได้ `index.html` (single-page application) และ `/api/*` ส่งให้ Worker ก่อนเสมอ                                                                                                                               | ไม่มี (โค้ดไม่อ่าน asset โดยตรง)                         |
+| Binding                       | ชนิด                                           | หน้าที่                                                                                                                                                                                                                                        | ไฟล์ที่อ่าน                                                     |
+| ----------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `LIMITER`                     | Workers rate limiting (`namespace_id` `1001`) | จำกัดคำขอของเส้นทางที่เรียก `limit()` ซึ่งส่วนใหญ่เป็นคำขอที่เขียนข้อมูล ไว้ที่ 30 ครั้งต่อ 60 วินาที ต่อผู้ใช้ (หรือ IP) และต่อกลุ่มของเส้นทาง เกินแล้วตอบ 429 `rate_limited` การเปิด WebSocket บ้านและโต๊ะใช้คนละกลุ่ม ถ้าไม่มี binding เส้นทางที่ต้องใช้จะตอบ 500 `server_misconfigured` | [`http.ts`](../apps/worker/src/http.ts) (`limit()`)         |
+| `SPEECH`                      | Service binding                               | Worker ส่วนตัว `tangwong-speech` สำหรับถอดเสียง ต้องมี tag ของรุ่นแอป ไม่ผูกใน preview และ staging                                                                                                                                                    | [`meeting-speech.ts`](../apps/worker/src/meeting-speech.ts) |
+| `CF_VERSION_METADATA`         | Version metadata                              | id และ tag ของเวอร์ชันที่กำลังเสิร์ฟ `GET /api/health` รายงานค่านี้ และ CI ใช้ตรวจว่า deploy commit ที่ถูกต้อง                                                                                                                                              | [`index.ts`](../apps/worker/src/index.ts)                   |
+| static assets (ไม่มีชื่อ binding) | `assets`                                      | เสิร์ฟ `../web/dist` ทุกเส้นทางที่ไม่พบไฟล์ได้ `index.html` (single-page application) และ `/api/*` ส่งให้ Worker ก่อนเสมอ                                                                                                                               | ไม่มี (โค้ดไม่อ่าน asset โดยตรง)                                 |
 
 Worker ไม่ใช้ KV, R2, D1, Queues หรือ binding อื่นนอกจากที่ระบุข้างต้น
 
@@ -135,15 +142,16 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"  
 | ----------------------- | --------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
 | `CLOUDFLARE_API_TOKEN`  | Actions secret                                | สำหรับ deploy และ preview | job `deploy` ใน [`ci.yml`](../.github/workflows/ci.yml) และ job `preview` และ `delete preview` ใน [`preview.yml`](../.github/workflows/preview.yml) (wrangler อ่านจาก environment variable) | ข้าม deploy, preview และ smoke test พร้อมคำเตือน CI ส่วนอื่นยังทำงาน |
 | `CLOUDFLARE_ACCOUNT_ID` | Actions secret                                | สำหรับ deploy และ preview | job เดียวกับข้างบน                                                                                                                                                                            | wrangler ไม่รู้ว่าต้อง deploy เข้าบัญชีใด                             |
-| `ART_DEPLOY_KEY`        | Actions secret และ Dependabot secret ชื่อเดียวกัน | ใช่ สำหรับทุก job ที่ build   | [`.github/actions/art`](../.github/actions/art/action.yml) ซึ่ง job `check`, `e2e shard`, `deploy` และ `preview` เรียกใช้                                                                      | job ล้มด้วย error `No ART_DEPLOY_KEY`                           |
+| `ART_DEPLOY_KEY`        | Actions secret และ Dependabot secret ชื่อเดียวกัน | สำหรับ job ที่ใช้ภาพจริง      | [`.github/actions/art`](../.github/actions/art/action.yml) ซึ่ง job `check`, `e2e shard`, `staging`, `deploy` และ `preview` เรียกใช้                                                           | job ล้มด้วย error `No ART_DEPLOY_KEY`                           |
 
 workflow ยังใช้ token ที่ GitHub ออกให้อัตโนมัติ (`github.token`) เพื่อเขียน comment ลิงก์ preview ใน pull request ไม่ต้องตั้งค่าเอง
 
 ### ตัวแปร (variables) และ environment
 
-- workflow ไม่ใช้ GitHub Actions variables (`vars.*`)
+- `ENABLE_STAGING=true` ต้องมี environment `staging` พร้อม secret `STAGING_CLOUDFLARE_API_TOKEN` และ `STAGING_CLOUDFLARE_ACCOUNT_ID` แยกจาก production และตั้งตัวแปร `STAGING_URL` ของ repository ให้เปิดเมื่อพร้อมตาม[คู่มือส่งขึ้นระบบ](delivery.md)
+- `DISABLE_AUTO_ROLLBACK=true` ปิดการย้อนรุ่นอัตโนมัติสำหรับการเปลี่ยนหน้าเว็บที่เข้าเงื่อนไข การย้อนรุ่นที่แก้ Worker หรือ Wasm ต้องผ่าน[การตรวจของผู้ดูแล](MAINTAINING.md#rollback) เสมอ
 - environment `production` ใช้กับ job `deploy` และรับ deploy จาก `main` เท่านั้น ส่วน environment `preview` ใช้กับ job `preview` ทั้งสองสร้างโดย [`scripts/github-setup.sh`](../scripts/github-setup.sh)
-- ค่าที่เขียนตายตัวใน workflow: `PRODUCTION_URL` และ `environment.url` ของ job `deploy` ใน `ci.yml` และ `NAME` (`pr-<เลข>`) กับ `MARKER` ใน `preview.yml`
+- ค่าที่เขียนตายตัวใน workflow: `WORKER_URL`, `PRODUCTION_URL` และ `environment.url` ของ job `deploy` ใน `ci.yml` และ `NAME` (`pr-<เลข>`) กับ `MARKER` ใน `preview.yml`
 - GitHub ตั้ง `CI=true` ให้ทุก job ซึ่ง Playwright ใช้กำหนดจำนวนครั้งที่ลองซ้ำ (ดูตารางถัดไป)
 
 ## ตัวแปรสภาพแวดล้อมของสคริปต์และเครื่องมือ
@@ -154,6 +162,9 @@ workflow ยังใช้ token ที่ GitHub ออกให้อัต�
 | `TANGWONG_ART_REPO`                                          | `scripts/art.mjs`                                                                                                                                                                          | `https://github.com/biggo-analytics/tangwong-art.git`                         | URL ของ remote เช่น URL แบบ SSH                                                                             |
 | `TANGWONG_URL`                                               | [`apps/worker/scripts/admin.mjs`](../apps/worker/scripts/admin.mjs)                                                                                                                        | `https://tangwong.biggo-analytics.dev`                                        | ที่อยู่ของเว็บที่ `pnpm admin` เรียก                                                                               |
 | `TANGWONG_ADMIN_TOKEN`                                       | `apps/worker/scripts/admin.mjs`                                                                                                                                                            | ไม่ตั้ง: อ่านไฟล์ `~/.tangwong-admin-token`                                        | token ของผู้ดูแลระบบ                                                                                          |
+| `TW_LOCAL_SFU`                                               | `apps/web/playwright.config.ts`                                                                                                                                                            | ปิด                                                                            | `pnpm e2e:sfu` ตั้งค่า `1` เพื่อใช้ SFU จำลองบน loopback และโทเคนชั่วคราว                                          |
+| `TW_LARGE_VOICE`                                             | `apps/web/e2e/voice-large.spec.ts`                                                                                                                                                         | ปิด                                                                            | `1` เปิดทดสอบเสียง 10 คน                                                                                     |
+| `TW_LOCAL_MONITOR`                                           | `apps/web/playwright.config.ts`                                                                                                                                                            | ปิด                                                                            | `1` เลือก Access จำลองสำหรับทดสอบหน้าติดตามระบบ                                                                |
 | `E2E_PORT`                                                   | [`apps/web/playwright.config.ts`](../apps/web/playwright.config.ts)                                                                                                                        | `8788`                                                                        | port ของ Worker ที่ e2e เปิดเอง ตั้งค่าอื่นเพื่อรัน e2e หลายชุดพร้อมกัน                                                  |
 | `PW_CHANNEL`                                                 | `apps/web/playwright.config.ts`                                                                                                                                                            | `chrome`                                                                      | channel ของเบราว์เซอร์ใน project `chrome`                                                                    |
 | `CI`                                                         | `apps/web/playwright.config.ts`                                                                                                                                                            | ผู้ให้บริการ CI ตั้งให้                                                              | ถ้ามีค่า Playwright จะลองเทสที่ล้มซ้ำหนึ่งครั้ง                                                                       |

@@ -2,7 +2,7 @@
 
 > ภาษาไทย · [English](testing.en.md)
 
-เกมหนึ่งเกมทดสอบสี่ชั้น เริ่มจากชั้นที่เร็วและละเอียดที่สุด ไปจนถึงชั้นที่ช้าและครอบคลุมที่สุด CI (`.github/workflows/ci.yml`) รันทุกชั้นกับทุก pull request ทุกรายการใน merge queue และทุก push เข้า `main` ภาพรวมการทดสอบของทั้งโครงการ (coverage, e2e, smoke test และงานของ CI) อยู่ใน [`docs/testing.md`](../testing.md)
+[GitHub Actions](../../.github/workflows/ci.yml) ทดสอบเกมใน pull request คิว merge และ `main` งาน `check` และ `Rust, Wasm and real-time parity` ต้องผ่านทั้งคู่จึงเริ่ม Playwright ทั้งแปดชุด ดูขั้นตอนก่อนปล่อยรุ่นใน[คู่มือทดสอบโครงการ](../testing.md)
 
 | ชั้น              | อยู่ที่                                                            | ทดสอบอะไร                                                                | คำสั่ง                                       |
 | --------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------ |
@@ -11,18 +11,15 @@
 | 3. เซิร์ฟเวอร์     | `apps/worker/test/<id>.test.ts`                                | เปิดวงผ่าน API เล่นผ่าน WebSocket ใน `workerd` จริง ตรวจ alarm ชิป และรายงานวง | `pnpm --filter @tangwong/worker test`      |
 | 4. ทั้งระบบ (e2e) | `apps/web/e2e/<id>.spec.ts`                                    | ผู้ใช้จริงในเบราว์เซอร์: จัดวง เข้าวง และเล่นจนจบ บน Chrome และ WebKit            | `pnpm e2e` หรือ `pnpm e2e --project=chrome` |
 
-ก่อน push ให้รัน
+## การตรวจ Rust และ Wasm
 
-```bash
-pnpm lint && pnpm typecheck && pnpm test
-pnpm e2e --project=chrome
-```
+งาน `kernels` สร้างโมดูลรุ่น release ด้วย `pnpm run wasm:build` แล้วรัน rustfmt, เทส native และ Clippy ด้วย `pnpm run wasm:test` ชุดทดสอบ Worker เรียกโมดูลจริงใน `workerd` คำสั่งในตารางใช้เมื่อต้องการทำซ้ำเฉพาะส่วนที่ไม่ผ่าน สคริปต์ทดสอบ Worker และ `pnpm e2e` ที่รากโครงการสร้าง Wasm ให้อัตโนมัติ ถ้าเรียก Vitest ใน Worker โดยตรงต้องสร้าง Wasm ให้ตรงกับซอร์สก่อน
 
-`pnpm check` รันทั้งสี่คำสั่ง (lint, typecheck, test และ e2e) ตามลำดับ test ของ `apps/web` และ e2e ต้องใช้ภาพ pixel art ที่ไม่อยู่ใน repository นี้ ผู้ที่ไม่มีสิทธิ์เข้าถึงภาพรันชั้น 1–3 ได้ด้วยคำสั่งนี้ (ดู [`docs/art.md`](../art.md))
+- [การเทียบผลเกม](../../apps/worker/test/games-rust.test.ts) ตรวจทั้ง action และลำดับขอบเขตการสุ่มทุกครั้งเทียบกับโมดูลกลาง ให้ครอบคลุมตาแรกและตาสุดท้าย คะแนนเท่ากัน การหมดเวลา ข้อมูลลับ และสถานะที่โหลดกลับมา แม้ผลตรงกันก็ต้องตรวจว่า `apply` รับ action นั้นด้วย ตัวอย่างดัมมี่สี่คนแยกกรณีลงชุดแรกจากมือได้กับกรณีห้ามฝากก่อนเกิด
+- [หมากฮอส](../../apps/worker/test/hos.test.ts) เทียบลำดับเส้นทางกิน การเลื่อนขั้น view และเกมที่กำหนด seed ส่วน[หมากรุกไทย](../../apps/worker/test/makruk.test.ts) ตรวจ alarm เมื่อโหลดกระดานที่เดินต่อไม่ได้ในชุดทดสอบ Worker เต็ม
+- [การวัดเวลา](../../apps/worker/scripts/benchmark.test.ts) แยกไปรันใน Node วัดตาเดินหมากฮอสระดับเซียนและการถอดเฟรมเดินแล้วเข้ารหัสส่งต่อ รวมเวลาของตัวเชื่อม ใช้ชุดเทียบผลตรวจความถูกต้อง เวลาบนเครื่อง CI ใช้ทำนายเวลาตอบสนองใน production ไม่ได้
 
-```bash
-pnpm exec turbo run test --filter='!@tangwong/web'
-```
+เทส Worker และแพ็กเกจเกมไม่ต้องใช้ภาพลิขสิทธิ์ ส่วน pull request จาก fork ใช้[ภาพแทน](../art.md) กับเทสเว็บและเบราว์เซอร์
 
 ## 1. Unit test ของกติกา
 
@@ -73,7 +70,7 @@ it('waits for the round to end before new rules apply', () => {
 
 ## 3. Worker test (ผ่าน table host จริง)
 
-คัดลอก [`apps/worker/test/xo.test.ts`](../../apps/worker/test/xo.test.ts) แล้วเปลี่ยนเกม เทสรันใน `workerd` ผ่าน `@cloudflare/vitest-pool-workers` จึงได้ Durable Object, SQLite และ alarm จริง helper อยู่ใน `apps/worker/test/helpers.ts`
+คัดลอก [`apps/worker/test/xo.test.ts`](../../apps/worker/test/xo.test.ts) แล้วเปลี่ยนเกม เทสรันใน `workerd` ผ่าน `@cloudflare/vitest-plugin` จึงได้ Durable Object, SQLite และ alarm จริง helper อยู่ใน `apps/worker/test/helpers.ts`
 
 - เปิดวงด้วย `POST /api/houses/:id/tables` และ body `{ game, name, rules }` แล้วเชื่อมต่อด้วย `connect<TableServerMsg<View>>('/api/houses/<id>/tables/<prefix>-1/ws', cookie)`
 - บ้านใหม่มีชุดโต๊ะจากแผนที่เริ่มต้นซึ่งเปิดวงบางวงไว้แล้ว เช่น `xo-1` ใช้ `clearLegacy(house)` แล้วปิดวงนั้นก่อน ถ้าเทสต้องการเริ่มจากวงว่าง (ดูตัวอย่างใน `xo.test.ts`)

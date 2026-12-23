@@ -65,6 +65,18 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 - The preview workflow retries GitHub's API when it posts the preview link, and warns instead of failing when the API does not answer. The preview itself is already deployed and tested by then.
 - Internal infrastructure details and a private prototype link were removed from `DEVLOG.md`.
 
+## 2026-12-24
+
+### Changed
+
+- Run movement and binary message handling, bot strategies for eight games, scheduling, speech limits, quota checks and ledger calculations in Rust WebAssembly in the existing TypeScript Worker ([PR #102](https://github.com/biggo-analytics/tangwong/pull/102), [backend guide](docs/rust-wasm.en.md)). Existing house data, table snapshots, Cloudflare bindings and protocol v1 remain compatible.
+- Build the pinned module from source in GitHub Actions. Check native Rust, Clippy and parity in workerd, compare two hot paths, exercise legacy and batched movement, and run browser checks for large calls, monitoring and new house layouts.
+
+### Fixed
+
+- Dummy bots wait until their first meld to lay off cards. Restored tables with no legal bot action stop polling and still honor a pending turn deadline.
+- Save a connected member’s visit before immediate navigation so the most recently visited house stays first.
+
 ## 2026-12-14
 
 ### Added

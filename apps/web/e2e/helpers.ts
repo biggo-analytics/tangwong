@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { type Browser, type BrowserContext, expect, type Locator, type Page, test } from '@playwright/test';
 
 /** Record every connection so tests can check that voice and video really connected. */
@@ -51,6 +52,17 @@ export async function me(cv: Locator) {
 
 async function standAt(cv: Locator, axis: 'x' | 'y') {
   return (await me(cv))[axis === 'x' ? 0 : 1];
+}
+
+// WebKit may not paint a single movement frame during a short, fixed key press.
+export async function standUp(cv: Locator, key: 'ArrowLeft' | 'ArrowDown') {
+  const { keyboard } = cv.page();
+  await keyboard.down(key);
+  try {
+    await expect(cv).toHaveAttribute('data-sitting', '0');
+  } finally {
+    await keyboard.up(key);
+  }
 }
 
 /** Hold Shift and a direction until the target is reached or time runs out. Some tests deliberately walk against a wall. */
@@ -173,9 +185,33 @@ export async function person(ctx: BrowserContext, errors: string[], map: E2EMap 
   return page;
 }
 
+// One Playwright worker creates every guest in a shard from one loopback IP.
+// Leave room under the 30/minute limit for specs that post profiles directly.
+const signups: number[] = [];
+async function reserveSignup() {
+  const windowMs = 60_000;
+  while (signups.length >= 26) {
+    const wait = signups[0]! + windowMs - Date.now();
+    if (wait > 0) await delay(wait);
+    else signups.shift();
+  }
+  signups.push(Date.now());
+}
+
 export async function onboard(page: Page, name: string) {
   await page.getByLabel('ชื่อที่เพื่อนเรียก').fill(name);
-  await page.getByRole('button', { name: /^เข้าบ้าน$/ }).click();
+  await reserveSignup();
+  const [created] = await Promise.all([
+    page.waitForResponse((r) => r.url().endsWith('/api/me') && r.request().method() === 'POST'),
+    page.getByRole('button', { name: /^เข้าบ้าน$/ }).click(),
+  ]);
+  expect(created.status(), 'POST /api/me during guest setup').toBe(200);
+}
+
+/** A new profile's house list expands above the footer after its first fetch. */
+export async function onboardAtHome(page: Page, name: string) {
+  await onboard(page, name);
+  await expect(page.getByRole('heading', { name: 'ยังไม่มีบ้าน' })).toBeVisible();
 }
 
 /** Two people in one fresh house: A owns it, B joined through an invite link. */
@@ -285,6 +321,27 @@ export async function houseTool(p: Page, name: 'แต่งบ้าน' | 'ส
     await menu.click();
     await p.getByRole('menuitem', { name: new RegExp(`^${name}`) }).click();
   } else await direct.click();
+}
+
+/** The bottom position is also .me while empty. Wait for the seated player in the server view. */
+export async function expectPokSeat(root: Page | Locator) {
+  await expect(root.locator('.seat.me:not(.empty)')).toBeVisible();
+}
+
+/** The dealer decides once unless the dealt cards settle the round immediately. */
+export async function playPokRound(page: Page) {
+  const table = page.getByRole('region', { name: 'วงป๊อกเด้ง' });
+  await table.getByRole('button', { name: /นั่งลงเล่น/ }).click();
+  await expectPokSeat(table);
+  await table.getByRole('button', { name: 'เติมบอท' }).first().click();
+  await table.getByRole('button', { name: 'เซียน', exact: true }).click();
+  await expect(table.locator('.seat .role.bot')).toBeVisible();
+  await table.getByRole('button', { name: 'เริ่มแจกไพ่' }).click();
+  const stand = table.getByRole('button', { name: 'ไม่จั่ว' });
+  const next = table.getByRole('button', { name: 'แจกตาต่อไป' });
+  await expect(stand.or(next)).toBeVisible({ timeout: 25_000 });
+  if (await stand.isVisible()) await stand.click();
+  await expect(next).toBeVisible();
 }
 
 /** Open the game tables from the desktop rail or the phone's open house drawer. */

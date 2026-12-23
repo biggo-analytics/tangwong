@@ -37,16 +37,20 @@ host builds the full schema with `tableMessageSchema` from `@tangwong/game-sdk` 
 
 ## How messages are validated
 
-The server trusts nothing that a client sends. Every message is checked before it reaches any logic.
+The browser uses the TypeScript codecs in this package. The [Worker adapter](../../apps/worker/src/wire.ts) calls [Rust](../../apps/worker/rust/src/wire.rs) for binary frames and copies outgoing bytes before queueing them. The Worker still checks message schemas, limits, identity and permissions.
 
-| Where                                      | What checks it                                                                                       | On failure                                  |
-| ------------------------------------------ | ---------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| House WebSocket, text frames (`SpaceDO`)   | `parseMessage(SpaceClientSchema, raw, MAX_SPACE_MESSAGE_BYTES)`: size, JSON, then the schema         | `{ v: 1, t: 'error', code: 'bad_message' }` |
-| House WebSocket, binary frames (`SpaceDO`) | `decodeMove`: exact length and a known opcode                                                        | The frame is ignored                        |
-| Table WebSocket (`TableDO`)                | `parseMessage` with `tableMessageSchema(game.messages)`: the core table messages plus the game's own | An `error` message with code `bad_message`  |
-| HTTP API (`apps/worker/src/index.ts`)      | The `body()` helper parses the JSON and checks it with a Valibot schema                              | `400`, with the first issue's message       |
+| Where                                 | What checks it                                                                                      | On failure                                                             |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| House text (`SpaceDO`)                | `parseMessage` with `SpaceClientSchema` and the house size limit, with a separate allowance for SFU | `bad_message`                                                          |
+| House movement                        | Verify opcode, length, coordinates, direction and the movement window                               | Ignore the frame                                                       |
+| House pen, throw and emote            | Check the appropriate rate limit, then decode the binary frame                                      | `rate_limited` or `bad_message`                                        |
+| Table text (`TableDO`)                | `parseMessage` with `tableMessageSchema(game.messages)`                                             | `bad_message`                                                          |
+| Table binary (`TableDO`)              | `decodeTable`, restore `v: 1`, then `parseValue` with the same schema as text                       | `bad_frame` if decoding fails, `bad_message` on size or schema failure |
+| HTTP API (`apps/worker/src/index.ts`) | The `body()` helper parses the JSON and checks it with a Valibot schema                             | `400`, with the first issue's message                                  |
 
 Every JSON message carries `v: 1`. The schemas accept only `v` equal to `PROTOCOL_VERSION`.
+
+The table client requests `?bin=1` and waits for `welcome.bin` before sending binary frames. Both paths share the same message counter. `MAX_MESSAGE_BYTES` applies to the raw JSON string or the reconstructed JSON including `v: 1`. The Worker clears the used table scratch bytes after decoding, including on failure.
 
 Messages from the server to the client are TypeScript types only. The web client does not validate them at run
 time. It handles the types it knows and ignores the rest.
@@ -80,9 +84,7 @@ of other appointees. See [ADR 0032](../../docs/adr/0032-house-co-owners.en.md) f
   The server checks the parsed type, current room epoch and requested source revisions. Provider credentials
   and session IDs stay on the server. The optional `joining` list lets clients defer new mesh offers briefly.
   Only ready publications in `members` are available for subscription. Old browsers can ignore the invitation and continue using mesh.
-- With `?batch=1` on the house socket a server may send opcode 10 followed by 2–49 complete eight-byte movement
-  relays, in order. Single relays stay valid. A busy house collects nearby movements for up to one 24 ms timer
-  per burst. Browsers without this parameter always receive individual relays. Clients still send six-byte moves.
+- With `?batch=1` and at least 12 connected sockets, the house can group nearby movement relays. Opcode 10 carries 2–49 ordered eight-byte relays. The queue flushes when full or after a single 24 ms wait per burst. One relay keeps its original encoding. Clients without `batch=1` receive individual relays. All clients still send six-byte moves.
 - `welcome.net: true` means the house takes media traffic reports. Only then does a client send `net` at most once a
   minute per tab: bytes since its last report by path (`p2p`, `turn`, `sfu`) and kind (`audio`, `video`, `screen`),
   each an `[up, down]` pair. The server keeps one report per socket per 50 seconds and treats the numbers as
@@ -141,6 +143,7 @@ pnpm --filter @tangwong/protocol test
   [`vitest.config.ts`](vitest.config.ts). CI fails when coverage falls below them.
 - `testTimeout` is 30 seconds, because the property tests build many maps and layouts.
 - The tests do not need the art.
+- GitHub Actions compares encoded bytes and malformed inputs in [wire-rust.test.ts](../../apps/worker/test/wire-rust.test.ts), checks recipient selection in [spatial.test.ts](../../apps/worker/test/spatial.test.ts) and exercises JSON and binary forms over WebSockets in [binary.test.ts](../../apps/worker/test/binary.test.ts).
 
 ## More documentation
 

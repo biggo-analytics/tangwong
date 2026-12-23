@@ -23,6 +23,8 @@ Use the overview to find projects that need support, check how long work has bee
 | Longest current blockage | The longest ongoing blocked interval with a recorded start. Repeated blocked reports keep the original start.                                                                                                                                              |
 | Cumulative blocked time  | The sum of all recorded blocked intervals on retained tasks, including completed tasks and ongoing intervals, across all dates. Two tasks blocked concurrently for two hours each contribute four hours.                                                   |
 
+When a status changes, [the Worker](../apps/worker/src/team-project.ts) passes status flags and elapsed times to [Rust](../apps/worker/rust/src/team.rs) to calculate the tracked start, blocked duration and completion. [The overview](../apps/worker/src/team-overview.ts) uses Bangkok midnight for reporting periods. SQLite applies access filters and aggregates each room’s tasks.
+
 ## Scope and access
 
 - The data comes from team tasks. Trello cards, GitHub items and meeting actions appear when converted into team tasks. One task with several linked sources counts once.

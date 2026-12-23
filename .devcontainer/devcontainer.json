@@ -1,6 +1,6 @@
 {
   "name": "TangWong",
-  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm",
+  "build": { "dockerfile": "Dockerfile" },
   "postCreateCommand": "bash .devcontainer/post-create.sh",
   "forwardPorts": [5173, 8787],
   "portsAttributes": {

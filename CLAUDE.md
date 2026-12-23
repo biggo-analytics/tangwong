@@ -11,7 +11,10 @@ Turborepo monorepo that runs entirely on Cloudflare: one Worker with Durable Obj
 
 ## Commands
 
-Run everything from the repository root (Node 22+, pnpm through `corepack enable`).
+Run everything from the repository root with Node 22+, pnpm through `corepack enable` and rustup.
+`apps/worker/rust/rust-toolchain.toml` pins Rust and the Wasm target. The Worker’s dev, test and typecheck
+scripts and root e2e, load and release commands build Wasm automatically. Rebuild after editing Rust
+during development and before invoking Worker Vitest or Wrangler directly. See [ADR 0034](docs/adr/0034-rust-wasm.md).
 
 ```bash
 pnpm install
@@ -24,6 +27,7 @@ pnpm start                   # build the web client and serve it from the local 
 
 pnpm format                  # Biome, writes
 pnpm lint                    # Biome lint + format check (Markdown too)
+pnpm run wasm:test           # Rust formatting, native tests and Clippy
 pnpm typecheck
 pnpm test                    # every package through turbo, with coverage thresholds (--force skips the turbo cache)
 pnpm e2e --project=chrome    # Playwright; plain `pnpm e2e` also runs WebKit
@@ -35,6 +39,7 @@ One package, one file or one test:
 pnpm --filter @tangwong/protocol test                               # a whole package, with coverage
 pnpm --filter @tangwong/game-xo exec vitest run test/xo.test.ts     # one file (no coverage, so no threshold failure)
 pnpm --filter @tangwong/game-xo exec vitest run -t "<test name>"
+pnpm run wasm:build          # generate the Worker module and its TypeScript declarations
 mkdir -p apps/web/dist && pnpm --filter @tangwong/worker exec vitest run test/auth.test.ts   # worker: dist must exist
 pnpm e2e e2e/xo.spec.ts --project=chrome                            # one spec
 pnpm e2e -g "<test name>"
@@ -64,7 +69,7 @@ Easy to get wrong:
   queue. The PR title becomes the commit on `main`: English, imperative mood ("Add a lock to the meeting room", not
   "Added …" or "feat: …"). Branches are `feat/…`, `fix/…`, `docs/…` or `chore/…`; labels and release notes come from the
   prefix.
-- **Every merge to `main` deploys to production by itself** (https://tangwong.biggo-analytics.dev): check → e2e →
+- **Every merge to `main` deploys to production by itself** (https://tangwong.biggo-analytics.dev): check + kernels → e2e →
   `wrangler deploy` → `scripts/smoke.mjs`. Treat a merge as a production deploy.
 - Because a merge is a deploy:
   - Data already stored in a Durable Object must stay readable. `MIGRATIONS` in `space-do.ts` is append-only.

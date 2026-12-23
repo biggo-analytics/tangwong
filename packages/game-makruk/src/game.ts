@@ -190,10 +190,10 @@ function nextCount(count: MakrukCount | null, pos: MakrukPosition, mover: Makruk
   return c;
 }
 
-function play(s: MakrukState, m: MakrukMove, now: number): MakrukState {
-  const legal = makrukMoves(s.pos);
-  const san = makrukSan(s.pos, m, legal);
+function play(s: MakrukState, m: MakrukMove, now: number, legal: MakrukMove[], moves: typeof makrukMoves): MakrukState {
   const pos = makrukMake(s.pos, m);
+  const replies = moves(pos);
+  const san = makrukSan(s.pos, m, legal, replies);
   const mover = s.turn!;
   const moverColor = s.pos.side;
   const irreversible = !!m.cap || m.piece === 'P' || m.piece === 'p';
@@ -207,7 +207,7 @@ function play(s: MakrukState, m: MakrukMove, now: number): MakrukState {
     caps: m.cap ? [...s.caps, m.cap] : s.caps,
     offer: null, // a draw offer lapses when the other side moves
   };
-  if (makrukMoves(pos).length === 0) {
+  if (replies.length === 0) {
     if (!makrukInCheck(pos)) return endBoard(moved, null, 'stalemate');
     // the side that counts asked only for a draw: mating while the count runs is a draw too
     if (s.count?.kind === 'board' && s.count.by === moverColor) return endBoard(moved, null, 'countmate');
@@ -230,7 +230,7 @@ function player(s: MakrukState, id: string): 0 | 1 | Result<MakrukState> {
   return me as 0 | 1;
 }
 
-export function applyMakruk(s: MakrukState, a: MakrukAction, ctx: GameCtx): Result<MakrukState> {
+export function applyMakruk(s: MakrukState, a: MakrukAction, ctx: GameCtx, moves = makrukMoves): Result<MakrukState> {
   switch (a.t) {
     case 'sit': {
       if (live(s)) return reject('in_round', 'รอจบกระดานนี้ก่อนค่อยนั่ง');
@@ -287,16 +287,18 @@ export function applyMakruk(s: MakrukState, a: MakrukAction, ctx: GameCtx): Resu
       if (!live(s) || s.turn === null || s.deadline === null || ctx.now < s.deadline)
         return reject('not_due', 'ยังไม่หมดเวลา');
       // the table moves for a player who ran out of time: the first legal move
-      const first = makrukMoves(s.pos)[0];
-      return first ? accept(play(s, first, ctx.now)) : reject('bad_move', 'เดินไม่ได้');
+      const legal = moves(s.pos);
+      const first = legal[0];
+      return first ? accept(play(s, first, ctx.now, legal, moves)) : reject('bad_move', 'เดินไม่ได้');
     }
     case 'move': {
       const me = player(s, a.id);
       if (typeof me !== 'number') return me;
       if (s.turn !== me) return reject('not_your_turn', 'ยังไม่ถึงตาคุณ');
-      const m = makrukMoves(s.pos).find((x) => x.from === a.from && x.to === a.to);
+      const legal = moves(s.pos);
+      const m = legal.find((x) => x.from === a.from && x.to === a.to);
       if (!m) return reject('bad_move', 'เดินแบบนี้ไม่ได้');
-      return accept(play(s, m, ctx.now));
+      return accept(play(s, m, ctx.now, legal, moves));
     }
     case 'count': {
       const me = player(s, a.id);
@@ -387,11 +389,11 @@ export interface MakrukView {
 }
 
 /** Makruk has no secrets: everyone sees the board. The viewer also gets their own legal moves and count buttons. */
-export function viewMakruk(s: MakrukState, viewer: string | null): MakrukView {
+export function viewMakruk(s: MakrukState, viewer: string | null, moves = makrukMoves): MakrukView {
   const me = viewer === null ? -1 : makrukSeat(s, viewer);
   const you = me === 0 || me === 1 ? me : null;
   const myTurn = live(s) && you !== null && s.turn === you;
-  const legal: [number, number][] = myTurn ? makrukMoves(s.pos).map((m) => [m.from, m.to]) : [];
+  const legal: [number, number][] = myTurn ? moves(s.pos).map((m) => [m.from, m.to]) : [];
   const myColor = you === null ? null : makrukColorOfSeat(s, you);
   return {
     phase: s.phase,

@@ -158,19 +158,23 @@ test('poke: "เดินไปหา" from another room takes the room shortcut
   const { a, b } = await twoInHouse(browser, errors, 'บ้านเดินไปหา');
   const cvA = a.locator('#wc');
   const cvB = b.locator('#wc');
+  // A connected socket can precede the first world frame on WebKit.
+  await expect(cvB).toHaveAttribute('data-zone', /.+/);
   const zoneB = await cvB.getAttribute('data-zone');
+  if (!zoneB) throw new Error('The caller left the map before choosing the destination');
   // A goes to another room first (a click on that room's card in the list)
   const other = a.locator(`.side-scroll [data-room]:not([data-room="${zoneB}"])`).first();
   const target = await other.getAttribute('data-room');
+  if (!target) throw new Error('No alternate room on the map');
   await other.locator('h3, b, .rname, header').first().click();
-  await expect(cvA).toHaveAttribute('data-zone', target!);
+  await expect(cvA).toHaveAttribute('data-zone', target);
   expect(target).not.toBe(zoneB);
 
   // B calls A from B's own room; A walks over
   await b.locator('.person-btn', { hasText: 'ต้น' }).click();
   await b.getByRole('button', { name: 'เรียก', exact: true }).click();
   await a.locator('.pokebar').getByRole('button', { name: 'เดินไปหา' }).click();
-  await expect(cvA).toHaveAttribute('data-zone', zoneB!);
+  await expect(cvA).toHaveAttribute('data-zone', zoneB);
   await expect
     .poll(async () => {
       const [ax, ay] = await me(cvA);

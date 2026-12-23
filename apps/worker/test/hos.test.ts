@@ -1,7 +1,21 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
-import type { HosState, HosView } from '@tangwong/games';
+import {
+  type BotStyle,
+  type GameCtx,
+  HOS_DEFAULTS,
+  type HosState,
+  type HosView,
+  hos,
+  legalMoves,
+  type Piece,
+  playMove,
+  seededRng,
+  startBoard,
+} from '@tangwong/games';
 import type { SpaceServerMsg, TableServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
+import { rustGame } from '../src/games-rust';
+import { hosWasm } from '../src/hos';
 import { api, type Client, connect, inviteAndJoin, newHouse, signup, waitFor } from './helpers';
 
 type M = TableServerMsg<HosView>;
@@ -188,3 +202,114 @@ it('hos: claimWin is refused for someone who is not seated, and on a table with 
   timed.a.ws.close();
   timed.b.ws.close();
 });
+
+function position(board: Piece[], turn: 0 | 1, bot: BotStyle | null): HosState {
+  return {
+    ...hos.setup(HOS_DEFAULTS),
+    board,
+    turn,
+    phase: 'play',
+    round: 1,
+    deadline: 1000,
+    seats: [
+      { id: 'a', name: 'A', wins: 0, bot },
+      { id: 'b', name: 'B', wins: 0, bot },
+    ],
+  };
+}
+
+function boardOf(...pieces: [number, Piece][]) {
+  const board = Array<Piece>(64).fill(0);
+  for (const [square, piece] of pieces) board[square] = piece;
+  return board;
+}
+
+function traced(seed: number) {
+  const rng = seededRng(seed);
+  const bounds: number[] = [];
+  const ctx: GameCtx = {
+    now: 1000,
+    rng: {
+      int(n) {
+        bounds.push(n);
+        return rng.int(n);
+      },
+    },
+  };
+  return { ctx, bounds };
+}
+
+function compareBot(s: HosState, seed: number) {
+  const a = traced(seed);
+  const b = traced(seed);
+  const expected = hos.bot!.step(s, a.ctx);
+  expect(hosWasm.bot.due(s)).toBe(expected !== null);
+  const actual = hosWasm.bot.step(s, b.ctx);
+  expect(actual).toEqual(expected);
+  expect(b.bounds).toEqual(a.bounds);
+  if (actual && expected) expect(hosWasm.apply(s, actual, b.ctx)).toEqual(hos.apply(s, expected, a.ctx));
+}
+
+it('hos: the Worker installs the Wasm module and only schedules playable bot positions', () => {
+  expect(rustGame(hos)).toBe(hosWasm);
+  compareBot(hos.setup(HOS_DEFAULTS), 1);
+  compareBot(position(startBoard(), 1, null), 2);
+  compareBot(position(boardOf([1, 1], [44, 2]), 0, 'hard'), 3);
+  compareBot(position([], 0, 'easy'), 4);
+  compareBot({ ...position(startBoard(), 0, 'bold'), phase: 'matchover' }, 5);
+});
+
+it('hos: Wasm preserves forced captures, king chains, promotion, draw, timeout and rejection semantics', () => {
+  const ctx = { now: 1000, rng: seededRng(1) };
+  for (const board of [
+    startBoard(),
+    boardOf([49, 1], [42, 2], [28, 2], [14, 2]),
+    boardOf([56, 3], [35, 2], [46, 2]),
+    boardOf([35, 3], [26, 2], [44, 2]),
+    boardOf([19, 1], [10, 2], [12, 2], [30, 2]),
+    boardOf([1, 3], [62, 4]),
+    boardOf([58, 2], [35, 1]),
+  ]) {
+    for (const turn of [0, 1] as const) {
+      const s = { ...position(board, turn, 'bold'), quiet: 29 };
+      const id = s.seats[turn]!.id;
+      expect(hosWasm.view(s, id)).toEqual(hos.view(s, id));
+      expect(hosWasm.view(s, null)).toEqual(hos.view(s, null));
+      expect(hosWasm.apply(s, { t: 'timeout' }, ctx)).toEqual(hos.apply(s, { t: 'timeout' }, ctx));
+      for (const path of [[1, 1], [49, 35], ...hos.view(s, id).legal]) {
+        const move = { t: 'move' as const, id, path };
+        expect(hosWasm.apply(s, move, ctx)).toEqual(hos.apply(s, move, ctx));
+      }
+    }
+  }
+});
+
+it('hos: all three Wasm bots consume the same RNG sequence and choose the same paths', () => {
+  for (const style of ['easy', 'bold', 'hard'] as const) {
+    for (const board of [
+      startBoard(),
+      boardOf([56, 3], [35, 2], [46, 2]),
+      boardOf([19, 1], [10, 2], [12, 2], [30, 2]),
+      boardOf([35, 3], [26, 4], [44, 2], [53, 4], [49, 1]),
+    ]) {
+      for (const turn of [0, 1] as const) compareBot(position(board, turn, style), turn + 17);
+    }
+  }
+}, 30_000);
+
+it('hos: seeded legal playouts match the reference ordering and reducer across saved positions', () => {
+  const rng = seededRng(398);
+  for (let game = 0; game < 3; game++) {
+    let board = startBoard();
+    for (let ply = 0; ply < 48; ply++) {
+      const turn = (ply % 2) as 0 | 1;
+      const s = hosWasm.restore(JSON.parse(JSON.stringify(position(board, turn, ply % 8 ? 'easy' : 'bold'))));
+      const id = s.seats[turn]!.id;
+      const moves = legalMoves(board, turn);
+      expect(hosWasm.view(s, id).legal).toEqual(moves.map((m) => m.path));
+      compareBot(s, rng.int(1_000_000));
+      if (!moves.length) break;
+      board = playMove(board, moves[rng.int(moves.length)]!);
+    }
+  }
+}, 30_000);
