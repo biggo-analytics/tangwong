@@ -165,6 +165,15 @@ jobs:
       - name: Verify nine-way voice and the SFU to mesh transition
         if: matrix.shard == 1
         run: pnpm e2e:sfu
+      - name: Verify a ten-person voice mesh across movement and meetings
+        if: matrix.shard == 2
+        run: TW_LARGE_VOICE=1 E2E_PORT=8794 pnpm e2e e2e/voice-large.spec.ts --project=chrome
+      - name: Exercise local Access, operator controls and missing voice detection
+        if: matrix.shard == 3
+        run: TW_LOCAL_MONITOR=1 E2E_PORT=8796 pnpm e2e e2e/monitor.spec.ts e2e/voice-boundaries.spec.ts --project=chrome
+      - name: Exercise v2 office placement and the arrival point
+        if: matrix.shard == 4
+        run: E2E_MAP=v2 E2E_PORT=8798 pnpm e2e e2e/plan.spec.ts --grep 'office wing'
       - run: pnpm e2e --shard=${{ matrix.shard }}/8
       # This repository is public, so anyone can download its artifacts. A Playwright trace keeps every file the page
       # loaded, the LimeZu art included, and that art may not be redistributed (docs/ASSET_LICENSES.md). Drop the loaded

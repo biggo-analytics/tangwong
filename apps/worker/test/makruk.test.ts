@@ -1,5 +1,5 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
-import { makrukFromFen, makrukKey, type MakrukState, type MakrukView } from '@tangwong/games';
+import { type MakrukState, type MakrukView, makrukFromFen, makrukKey } from '@tangwong/games';
 import type { TableServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import { api, type Client, connect, inviteAndJoin, newHouse, signup, waitFor } from './helpers';

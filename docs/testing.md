@@ -232,7 +232,7 @@ workflow หลักคือ [`.github/workflows/ci.yml`](../.github/workflows
 | `kernels`                | ทุกครั้ง                                                    | สร้าง Wasm รัน `pnpm run wasm:test` เทียบผลใน `workerd` และทดสอบโหลด 20 คน ทั้งแบบกระจายเวลาส่งและแบบไคลเอนต์เก่า                                 |
 | `check`                  | ทุกครั้ง                                                    | ตรวจไฟล์และโค้ด → `pnpm run wasm:build` → ทดสอบระบบถอดเสียง → ตรวจ type ของ Worker และทุกแพ็กเกจ → `pnpm test` → ตรวจขนาดและการรวมไฟล์ → ซ้อมกู้คืน |
 | `dependency-review`      | pull request เท่านั้น (ขณะ repository เป็นสาธารณะ)           | ปฏิเสธ dependency ใหม่ที่มีช่องโหว่ระดับ moderate ขึ้นไป หรือมีสัญญาอนุญาต GPL หรือ AGPL                                                                 |
-| `e2e shard 1/8` ถึง `8/8` | หลัง `check` และ `kernels` ผ่าน                            | ติดตั้ง WebKit แล้วรัน `pnpm e2e --shard=<n>/8` โดย shard แรกรัน `pnpm e2e:sfu` เพื่อทดสอบเสียง 9 คนและการสลับจาก SFU ไป mesh ด้วย                   |
+| `e2e shard 1/8` ถึง `8/8` | หลัง `check` และ `kernels` ผ่าน                            | แบ่ง Chrome และ WebKit เป็น 8 ชุด โดยชุด 1–4 เพิ่มการสลับ SFU 9 คนกลับเป็น mesh, mesh 10 คน, Access จำลองและเสียงขาดหาย และตำแหน่งเข้าบ้าน v2 ตามลำดับ  |
 | `e2e`                    | หลังทุก shard จบ                                           | ผ่านเมื่อทุก shard ผ่าน (ชื่อนี้คือ required check)                                                                                                 |
 | `deploy`                 | push หรือสั่งเองบน `main` หลังผ่านการตรวจและ staging หากเปิดใช้ | build → รับรองที่มา → `wrangler deploy` → smoke test บน production ([`DEPLOY.md`](DEPLOY.md))                                                |
 
