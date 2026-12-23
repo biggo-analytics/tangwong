@@ -78,7 +78,7 @@ export function encodePenRelay(sid: number, m: PenFrame) {
   return output(wasm.wire_pen_relay(sid, m.at, m.id, Number(!!m.keep), Number(!!m.end), m.col ?? Number.NaN, n));
 }
 
-const decoder = new TextDecoder('utf-8', { fatal: true });
+const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 export function decodeTable(frame: ArrayBuffer): Record<string, unknown> | null {
   const size = wasm.wire_table(input(frame, bytes().length));
   if (!size) return null;

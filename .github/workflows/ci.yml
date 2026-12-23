@@ -35,14 +35,17 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+      - name: Compile the locked Wasm
+        id: build
+        run: pnpm run wasm:build
       - name: Check format, native tests and Clippy
         run: pnpm run wasm:test
-      - name: Compile the locked Wasm and check the TypeScript boundary
-        run: pnpm --filter @tangwong/worker typecheck
       - name: Compare Rust and reference results inside workerd
+        if: "!cancelled() && steps.build.outcome == 'success'"
+        working-directory: apps/worker
         run: |
-          mkdir -p apps/web/dist
-          pnpm --filter @tangwong/worker exec vitest run test/*-rust.test.ts test/spatial.test.ts test/hos.test.ts test/binary.test.ts
+          mkdir -p ../web/dist
+          pnpm exec vitest run test/*-rust.test.ts test/spatial.test.ts test/hos.test.ts test/binary.test.ts
       - name: Verify movement, delivery and latency against isolated houses
         run: |
           pnpm run load:test

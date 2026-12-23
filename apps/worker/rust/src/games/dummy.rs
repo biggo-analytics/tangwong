@@ -321,7 +321,9 @@ pub extern "C" fn game_dummy(step: u32, style: u32, born: u32, head: u32) -> u32
             }
             table.push(m);
         }
-        let out = if step == 0 {
+        let out = if step == 3 && !hand.is_empty() {
+            vec![4, discard(&hand, &pile, &table)]
+        } else if step == 0 {
             if hand.is_empty() {
                 return 0;
             }

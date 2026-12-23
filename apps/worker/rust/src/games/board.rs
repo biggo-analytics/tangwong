@@ -341,6 +341,36 @@ impl Position {
     }
 }
 
+// Ordered legal moves for reducer validation, timeouts and player views. The
+// fourth byte identifies the special move. Makruk promotion is automatic.
+#[no_mangle]
+pub extern "C" fn game_board_moves(thai: u32, black: u32, castle: u32, ep: i32) -> u32 {
+    with_buffer(|buf| {
+        let mut squares = [0; 64];
+        squares.copy_from_slice(&buf[..64]);
+        let pos = Position {
+            squares,
+            thai: thai != 0,
+            black: black != 0,
+            castle,
+            ep,
+        };
+        let moves = pos.moves();
+        for (row, m) in buf.chunks_exact_mut(4).zip(&moves) {
+            let kind = match squares[m.from].to_ascii_uppercase() {
+                _ if m.promotion != 0 => 5,
+                b'P' if m.from.abs_diff(m.to) == 16 => 1,
+                b'P' if m.to as i32 == ep && squares[m.to] == 0 => 2,
+                b'K' if m.to == m.from + 2 => 3,
+                b'K' if m.from == m.to + 2 => 4,
+                _ => 0,
+            };
+            row.copy_from_slice(&[m.from as u8, m.to as u8, m.promotion, kind]);
+        }
+        moves.len() as u32
+    })
+}
+
 // Input: 64 ASCII squares, empty = 0. Output: rows of [from,to,promo,noise,score:i32].
 // Negative result: answer draw (-1/-2), start/stop count (-3/-4), offer (-5), forced mate (-6).
 #[no_mangle]
@@ -476,7 +506,11 @@ mod tests {
         let m = p.moves().into_iter().find(|m| m.from == 24).unwrap();
         p = p.after(m);
         assert_eq!(p.squares[16], b'F');
-        assert!(p.countable());
+        // After White promotes, Black is on move and ahead by 100. Only White
+        // may start the honour count when it gets the turn back.
+        assert!(p.black);
+        assert!(!p.countable());
+        assert!(Position { black: false, ..p }.countable());
         assert_eq!(p.score(false, false), -100);
     }
 }

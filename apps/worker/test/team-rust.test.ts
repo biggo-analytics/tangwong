@@ -1,7 +1,8 @@
-import type { AutomationRule, ProviderData } from '@tangwong/protocol/team';
+import type { AutomationRule, ProviderData, TeamTask } from '@tangwong/protocol/team';
 import { expect, it } from 'vitest';
 import { matchingRefs } from '../src/team-automation';
 import { commonSlots, freeSlots } from '../src/team-availability';
+import { initialProject, localChange, type Project, type ProjectContext } from '../src/team-project';
 
 const halfHour = 30 * 60_000;
 const day = 86_400_000;
@@ -90,5 +91,64 @@ it('preserves approval, merge and CI transition rules for missing and repeated p
     expect(matchingRefs(rule('checksFailed'), before, after)).toEqual(
       flag(0) && flag(6) && (!flag(3) || flag(7)) ? ['6'] : [],
     );
+  }
+});
+
+it('matches task clocks after repeated reports, legacy completions, reopening and a clock change', () => {
+  const id = 'sample';
+  const ctx: ProjectContext = {
+    uid: id,
+    owner: id,
+    members: [id],
+    admin: true,
+    zone: 'meet',
+    enabled: ['work'],
+    names: new Map([[id, 'Test']]),
+    now: monday,
+    id: () => id,
+    todos: () => [],
+    data: {},
+  };
+  const created = localChange(initialProject(), { kind: 'create', title: 'Task', owner: id, due: '' }, ctx);
+  if (typeof created === 'string') throw new Error(created);
+  const cases: Partial<TeamTask>[] = [
+    {},
+    { status: 'done' },
+    { status: 'done', reportedAt: monday - 15 },
+    { status: 'done', reportedAt: monday - 10, completedAt: monday - 40 },
+    { status: 'blocked', blockedSince: monday - 5 },
+    { status: 'blocked', blockedSince: monday + 2, blockedMs: 0 },
+  ];
+  const reports = ['done', 'done', 'working', 'blocked', 'blocked', 'review', 'blocked', 'done', 'working'] as const;
+  const clocks = ({ startedAt, blockedSince, blockedMs, completedAt }: TeamTask) => ({
+    startedAt,
+    blockedSince,
+    blockedMs,
+    completedAt,
+  });
+  for (const patch of cases) {
+    const expected: Project['tasks'][number] = { ...created.tasks[0]!, ...patch };
+    let p: Project = { ...created, tasks: [{ ...expected }] };
+    for (const [i, status] of reports.entries()) {
+      const now = monday + i * 25;
+      const next = localChange(
+        p,
+        { kind: 'report', id, status, result: 'result', remaining: 'next', blocker: 'waiting' },
+        { ...ctx, now },
+      );
+      if (typeof next === 'string') throw new Error(next);
+      p = next;
+      if (expected.startedAt === undefined && status !== 'done') expected.startedAt = now;
+      if (status === 'blocked') expected.blockedSince ??= now;
+      else if (expected.blockedSince !== undefined) {
+        expected.blockedMs = (expected.blockedMs ?? 0) + Math.max(0, now - expected.blockedSince);
+        delete expected.blockedSince;
+      }
+      if (status === 'done') expected.completedAt ??= expected.status === 'done' ? (expected.reportedAt ?? now) : now;
+      else delete expected.completedAt;
+      expected.status = status;
+      expected.reportedAt = now;
+      expect(clocks(next.tasks[0]!)).toEqual(clocks(expected));
+    }
   }
 });

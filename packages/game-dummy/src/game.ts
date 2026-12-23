@@ -694,7 +694,12 @@ export function findKnock(s: DummyState, seat: number, depth = 8): KnockPlan | n
   return null;
 }
 
-export function applyDummy(s: DummyState, a: DummyAction, ctx: GameCtx): Result<DummyState> {
+export function applyDummy(
+  s: DummyState,
+  a: DummyAction,
+  ctx: GameCtx,
+  chooseDiscard = autoDiscard,
+): Result<DummyState> {
   switch (a.t) {
     case 'sit': {
       if (!Number.isInteger(a.seat) || a.seat < 0 || a.seat >= s.seats.length) return reject('bad_seat', 'ไม่มีที่นั่งนี้');
@@ -739,9 +744,9 @@ export function applyDummy(s: DummyState, a: DummyAction, ctx: GameCtx): Result<
       if (s.step === 'take') {
         const r = applyDummy(auto, { t: 'draw', id: x.id }, ctx);
         if (!r.ok) return r;
-        return applyDummy(r.state, { t: 'discard', id: x.id, card: autoDiscard(r.state, s.turn) }, ctx);
+        return applyDummy(r.state, { t: 'discard', id: x.id, card: chooseDiscard(r.state, s.turn) }, ctx);
       }
-      return applyDummy(auto, { t: 'discard', id: x.id, card: autoDiscard(s, s.turn) }, ctx);
+      return applyDummy(auto, { t: 'discard', id: x.id, card: chooseDiscard(s, s.turn) }, ctx);
     }
     default: {
       const t = myTurn(s, a.id);

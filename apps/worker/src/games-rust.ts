@@ -1,7 +1,12 @@
 import {
   type AnyGameModule,
+  applyChess,
+  applyDummy,
+  applyMakruk,
   type BotStyle,
   type ChessAction,
+  type ChessMove,
+  type ChessPosition,
   type ChessPromo,
   type ChessState,
   catchable,
@@ -9,6 +14,8 @@ import {
   type DummyState,
   type GameCtx,
   type MakrukAction,
+  type MakrukMove,
+  type MakrukPosition,
   type MakrukState,
   ord,
   type PokAction,
@@ -21,6 +28,8 @@ import {
   type StumpsState,
   SUIT_CODES,
   stumpsChoosers,
+  viewChess,
+  viewMakruk,
   type XoAction,
   type XoState,
 } from '@tangwong/games';
@@ -39,6 +48,43 @@ function xoStep(s: XoState, { rng }: GameCtx): XoAction | null {
   const roll = rng.int(s.board.filter((x) => x === 0).length);
   bytes().set(s.board);
   return { t: 'mark', id: seat.id, cell: wasm.game_xo(style[seat.bot!], s.turn! + 1, roll) };
+}
+
+function writePosition(pos: ChessPosition | MakrukPosition) {
+  const buf = bytes();
+  for (let i = 0; i < 64; i++) buf[i] = pos.board[i]!.charCodeAt(0) || 0;
+  return 'castle' in pos ? [...'KQkq'].reduce((mask, k, i) => (pos.castle.includes(k) ? mask | (1 << i) : mask), 0) : 0;
+}
+
+const kinds = ['move', 'double', 'ep', 'castleK', 'castleQ', 'promo'] as const;
+function chessMoves(pos: ChessPosition): ChessMove[] {
+  const count = wasm.game_board_moves(0, pos.side, writePosition(pos), pos.ep);
+  const result = bytes();
+  return Array.from({ length: count }, (_, i): ChessMove => {
+    const from = result[4 * i]!,
+      to = result[4 * i + 1]!,
+      promo = result[4 * i + 2]!;
+    const kind = kinds[result[4 * i + 3]!]!;
+    const cap = kind === 'ep' ? (pos.side === 0 ? 'p' : 'P') : pos.board[to]!;
+    return {
+      from,
+      to,
+      piece: pos.board[from]!,
+      cap,
+      kind,
+      ...(promo ? { promo: String.fromCharCode(promo) as ChessPromo } : {}),
+    };
+  });
+}
+
+function makrukMoves(pos: MakrukPosition): MakrukMove[] {
+  const count = wasm.game_board_moves(1, pos.side, writePosition(pos), -1);
+  const result = bytes();
+  return Array.from({ length: count }, (_, i) => {
+    const from = result[4 * i]!,
+      to = result[4 * i + 1]!;
+    return { from, to, piece: pos.board[from]!, cap: pos.board[to]!, promo: !!result[4 * i + 2] };
+  });
 }
 
 // A draw offer addressed to a bot takes priority, even during another player's turn.
@@ -63,10 +109,7 @@ function boardStep(s: ChessState | MakrukState, { rng }: GameCtx): ChessAction |
     if (s.offer === null && s.offered !== s.moves.length) flags |= 8;
   }
   const pos = s.pos;
-  const castle =
-    'castle' in pos ? [...'KQkq'].reduce((mask, k, i) => (pos.castle.includes(k) ? mask | (1 << i) : mask), 0) : 0;
-  const buf = bytes();
-  for (let i = 0; i < 64; i++) buf[i] = pos.board[i]!.charCodeAt(0) || 0;
+  const castle = writePosition(pos);
   const count = wasm.game_board_search(Number(thai), side, castle, 'ep' in pos ? pos.ep : -1, s.keys.length - 1, flags);
   if (!count) return null;
   const immediate = ['acceptDraw', 'declineDraw', 'count', 'stopCount', 'offerDraw'] as const;
@@ -92,10 +135,8 @@ function boardStep(s: ChessState | MakrukState, { rng }: GameCtx): ChessAction |
 }
 
 // Encode only visible cards. Ordinal 14 means ace, leaving the low two bits for suit.
-function dummyStep(s: DummyState, { rng }: GameCtx): DummyAction | null {
-  if (!due(s)) return null;
-  const seat = s.seats[s.turn!]!;
-  const id = seat.id;
+function dummyDecision(s: DummyState, index: number, timeout: boolean) {
+  const seat = s.seats[index]!;
   const buf = bytes();
   let p = 0;
   const send = (cards: string[]) => {
@@ -110,19 +151,31 @@ function dummyStep(s: DummyState, { rng }: GameCtx): DummyAction | null {
   for (const m of s.melds) send(m.cards);
   buf[p++] = 0;
   const size = wasm.game_dummy(
-    s.step === 'play' ? 0 : s.step === 'last' ? 2 : 1,
-    style[seat.bot!],
+    timeout ? 3 : s.step === 'play' ? 0 : s.step === 'last' ? 2 : 1,
+    seat.bot ? style[seat.bot] : 0,
     Number(seat.born || s.rules.meldBeforeBorn),
     s.pile[0]?.by === -1 ? s.rules.headBonus : 0,
   );
   const out = bytes().slice(0, size);
   bytes().fill(0, 0, Math.max(size, p));
+  return out;
+}
+
+function dummyCode(c: number) {
+  const rank = c >> 2;
+  return RANK_LABELS[rank === 14 ? 1 : rank]! + SUIT_CODES[c & 3]!;
+}
+function dummyTimeout(s: DummyState, index: number) {
+  return dummyCode(dummyDecision(s, index, true)[1]!);
+}
+
+function dummyStep(s: DummyState, { rng }: GameCtx): DummyAction | null {
+  if (!due(s)) return null;
+  const seat = s.seats[s.turn!]!;
+  const id = seat.id;
+  const out = dummyDecision(s, s.turn!, false);
   let i = 0;
-  const read = () => {
-    const c = out[i++]!;
-    const rank = c >> 2;
-    return RANK_LABELS[rank === 14 ? 1 : rank]! + SUIT_CODES[c & 3]!;
-  };
+  const read = () => dummyCode(out[i++]!);
   const list = () => Array.from({ length: out[i++]! }, read);
   switch (out[i++]) {
     case 1: {
@@ -239,10 +292,21 @@ export function rustGame(g: AnyGameModule): AnyGameModule {
     case 'xo':
       return { ...g, bot: { due, step: xoStep } };
     case 'chess':
+      return {
+        ...g,
+        apply: (s, a, ctx) => applyChess(s, a, ctx, chessMoves),
+        view: (s, viewer) => viewChess(s, viewer, chessMoves),
+        bot: { due: (s) => !!boardTurn(s), step: boardStep },
+      };
     case 'makruk':
-      return { ...g, bot: { due: (s) => !!boardTurn(s), step: boardStep } };
+      return {
+        ...g,
+        apply: (s, a, ctx) => applyMakruk(s, a, ctx, makrukMoves),
+        view: (s, viewer) => viewMakruk(s, viewer, makrukMoves),
+        bot: { due: (s) => !!boardTurn(s), step: boardStep },
+      };
     case 'dummy':
-      return { ...g, bot: { due, step: dummyStep } };
+      return { ...g, apply: (s, a, ctx) => applyDummy(s, a, ctx, dummyTimeout), bot: { due, step: dummyStep } };
     case 'spy':
       return { ...g, bot: { step: spyStep } };
     case 'stumps':

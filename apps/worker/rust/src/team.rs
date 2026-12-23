@@ -93,6 +93,53 @@ pub extern "C" fn team_match(
     u32::from(matched)
 }
 
+// Reports carry elapsed milliseconds only. A missing clock is NaN, so that
+// zero (started this very instant) remains distinct from an unknown start.
+#[no_mangle]
+pub extern "C" fn team_report(
+    next: u32,
+    was_done: u32,
+    mut started: f64,
+    mut blocked: f64,
+    mut total: f64,
+    mut completed: f64,
+    reported: f64,
+) -> u32 {
+    let done = next == 2;
+    if !done && started.is_nan() {
+        started = 0.0;
+    }
+    if next == 1 {
+        if blocked.is_nan() {
+            blocked = 0.0;
+        }
+    } else if !blocked.is_nan() {
+        if total.is_nan() {
+            total = 0.0;
+        }
+        total += blocked.max(0.0);
+        blocked = f64::NAN;
+    }
+    if !done {
+        completed = f64::NAN;
+    } else if completed.is_nan() {
+        completed = if was_done != 0 && !reported.is_nan() {
+            reported
+        } else {
+            0.0
+        };
+    }
+    with_buffer(|buf| {
+        for (cell, value) in buf
+            .chunks_exact_mut(8)
+            .zip([started, blocked, total, completed])
+        {
+            cell.copy_from_slice(&value.to_le_bytes());
+        }
+    });
+    4
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -146,5 +193,30 @@ mod tests {
         }
         assert_eq!(team_match(6, 1, 1, 1, 0, 0), 1);
         assert_eq!(team_match(7, 1, 0, 1, 0, 1), 0);
+    }
+
+    #[test]
+    fn task_clocks_accumulate_only_elapsed_blocked_intervals() {
+        let none = f64::NAN;
+        team_report(1, 0, none, 5., 8., none, 7.);
+        with_buffer(|b| {
+            assert_eq!(read(b), 0.);
+            assert_eq!(read(&b[8..]), 5.);
+            assert_eq!(read(&b[16..]), 8.);
+            assert!(read(&b[24..]).is_nan());
+        });
+        team_report(2, 0, 10., 5., 8., none, 7.);
+        with_buffer(|b| {
+            assert_eq!(read(b), 10.);
+            assert!(read(&b[8..]).is_nan());
+            assert_eq!(read(&b[16..]), 13.);
+            assert_eq!(read(&b[24..]), 0.);
+        });
+        team_report(2, 1, none, -5., none, none, 7.);
+        with_buffer(|b| {
+            assert!(read(b).is_nan());
+            assert_eq!(read(&b[16..]), 0.);
+            assert_eq!(read(&b[24..]), 7.);
+        });
     }
 }

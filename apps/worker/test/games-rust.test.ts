@@ -3,11 +3,13 @@ import {
   type BotStyle,
   chess,
   chessFromFen,
+  chessMoves,
   type DummyState,
   dummy,
   GAMES,
   makruk,
   makrukFromFen,
+  makrukMoves,
   pokdeng,
   seededRng,
   spy,
@@ -41,6 +43,10 @@ function compare(g: AnyGameModule, state: unknown, seed: number) {
   const bot = rustGame(g).bot!;
   const expected = g.bot!.step(state, reference.ctx);
   const action = bot.step(state, actual.ctx);
+  if (g.id === 'chess' || g.id === 'makruk') {
+    for (const viewer of [null, 'p0', 'p1']) expect(rustGame(g).view(state, viewer)).toEqual(g.view(state, viewer));
+    if (action) expect(rustGame(g).apply(state, action, actual.ctx)).toEqual(g.apply(state, action, reference.ctx));
+  }
   expect(action).toEqual(expected);
   expect(actual.draws).toEqual(reference.draws);
   if (bot.due) expect(bot.due(state)).toBe(expected !== null);
@@ -198,4 +204,47 @@ it('matches special Stumps decisions with a store, a tied richest opponent and w
     ],
   };
   for (let seed = 0; seed < 32; seed++) compare(stumps, active, seed);
+});
+
+it('preserves the reducer, SAN, captures, castling rights and clocks on every legal special move', () => {
+  for (const [g, pos] of [
+    [chess, chessFromFen('r3k2r/8/8/8/8/8/8/R3K2R w KQkq -')],
+    [chess, chessFromFen('4k3/8/8/3pP3/8/8/8/4K3 w - d6')],
+    [chess, chessFromFen('4k3/P7/8/8/8/8/7p/4K3 b - -')],
+    [makruk, makrukFromFen('4k3/8/2s5/3P4/8/8/8/4K3 w')],
+  ] as const) {
+    const base: AnyGameModule = g;
+    const actual = rustGame(base);
+    const state = { ...seated(base), phase: 'play', round: 1, pos, turn: pos.side, deadline: 0 };
+    const moves = 'castle' in pos ? chessMoves(pos) : makrukMoves(pos);
+    const ctx = { now: 123, rng: seededRng(7) };
+    const id = pos.side ? 'p1' : 'p0';
+    const options = [
+      ...moves.map(({ from, to, promo }) => ({
+        t: 'move',
+        from,
+        to,
+        id,
+        ...(typeof promo === 'string' ? { promo } : {}),
+      })),
+      { t: 'move', from: -1, to: 123, id },
+      { t: 'timeout' },
+    ];
+    for (const a of options) expect(actual.apply(state, a, ctx)).toEqual(base.apply(state, a, ctx));
+  }
+});
+
+it('keeps timeout discards deterministic before and after drawing', () => {
+  const ctx = { now: 5000, rng: seededRng(2) };
+  const s: DummyState = seated(dummy);
+  s.phase = 'play';
+  s.deadline = 0;
+  s.turn = 0;
+  s.stock = ['2C', '6D'];
+  s.seats[0]!.bot = null;
+  s.seats[0]!.hand = ['KH', 'AS', 'QS', '4D', '4S', '3S'];
+  for (const step of ['take', 'play'] as const) {
+    s.step = step;
+    expect(rustGame(dummy).apply(s, { t: 'timeout' }, ctx)).toEqual(dummy.apply(s, { t: 'timeout' }, ctx));
+  }
 });

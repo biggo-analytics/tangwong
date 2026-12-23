@@ -27,6 +27,7 @@ import {
   viewExtras,
   viewResources,
 } from '@tangwong/protocol/team';
+import { bytes as scratch, wasm } from './wasm';
 
 interface ProjectTask extends TeamTask {
   // Erasure must still find content after a reassignment. Never expose this list.
@@ -209,6 +210,28 @@ function linkSource(
   return { source, original, ...(url ? { url } : {}) };
 }
 
+/** Only elapsed durations cross the Wasm boundary. Keep absolute server times on the host. */
+function reportClocks(item: TeamTask, status: TeamTask['status'], now: number) {
+  const age = (at?: number) => (at === undefined ? Number.NaN : now - at);
+  wasm.team_report(
+    status === 'done' ? 2 : status === 'blocked' ? 1 : 0,
+    Number(item.status === 'done'),
+    age(item.startedAt),
+    age(item.blockedSince),
+    item.blockedMs ?? Number.NaN,
+    age(item.completedAt),
+    age(item.reportedAt),
+  );
+  const buf = scratch();
+  const view = new DataView(buf.buffer, buf.byteOffset, 32);
+  const keys = ['startedAt', 'blockedSince', 'blockedMs', 'completedAt'] as const;
+  for (const [index, key] of keys.entries()) {
+    const elapsed = view.getFloat64(index * 8, true);
+    if (Number.isNaN(elapsed)) delete item[key];
+    else item[key] = key === 'blockedMs' ? elapsed : now - elapsed;
+  }
+}
+
 type LocalAction = Exclude<TeamAction, { kind: 'provider' | 'inbox' }>;
 const bytes = (data: unknown) => new TextEncoder().encode(JSON.stringify(data)).byteLength;
 /** Work with the private project only. Never broadcast a project task to house-wide daily work. */
@@ -364,7 +387,7 @@ export function localChange(p: Project, a: LocalAction, ctx: ProjectContext): Pr
         clearHelp();
       } else if (!a.remaining || (a.status === 'blocked' && !a.blocker)) return 'กรุณาระบุงานที่เหลือและปัญหาหากมี';
       // Status intervals come from the server. A repeated blocked report must not reset the clock.
-      if (item.startedAt === undefined && a.status !== 'done') item.startedAt = now;
+      reportClocks(item, a.status, now);
       if (
         enabled.includes('search') &&
         item.status === 'blocked' &&
@@ -377,13 +400,6 @@ export function localChange(p: Project, a: LocalAction, ctx: ProjectContext): Pr
           3,
         );
       }
-      if (a.status === 'blocked') item.blockedSince ??= now;
-      else if (item.blockedSince !== undefined) {
-        item.blockedMs = (item.blockedMs ?? 0) + Math.max(0, now - item.blockedSince);
-        delete item.blockedSince;
-      }
-      if (a.status === 'done') item.completedAt ??= item.status === 'done' ? (item.reportedAt ?? now) : now;
-      else delete item.completedAt;
       item.status = a.status;
       item.reportedAt = now;
       item.result = a.result;
