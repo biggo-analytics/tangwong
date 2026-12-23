@@ -15,19 +15,20 @@ type Line = ChatMsg | DmMsg;
 /**
  * Keep the newest line in view through rotation, keyboard resize or the last message growing (a reaction, a picture
  * that loads) only when the reader was already at the end.
+ *
+ * "At the end" is judged on the layout from before the change: a browser may clamp the scroll position when the list
+ * grows and deliver that scroll event late, after the next resize, so a scroll event seen on a different layout is
+ * not taken as the reader moving.
  */
 export function followLatestOnResize(list: HTMLElement | null) {
   if (!list) return;
-  // a few pixels of slack: browsers round scroll positions and a sticky date line adds fractions
-  const atEnd = () => list.scrollHeight - list.clientHeight - list.scrollTop < 8;
-  let following = atEnd();
-  const remember = () => {
-    following = atEnd();
+  const read = () => ({ top: list.scrollTop, sh: list.scrollHeight, ch: list.clientHeight });
+  // a few pixels of slack for rounding; a list that fits has nothing to scroll, so it is at its end
+  const atEnd = (r: { top: number; sh: number; ch: number }) => {
+    const max = Math.max(0, r.sh - r.ch);
+    return Math.min(r.top, max) >= max - 8;
   };
-  const follow = () => {
-    if (following) list.scrollTop = list.scrollHeight;
-    else remember();
-  };
+  let seen = read();
   // the list itself resizing always counts; a line counts only when a line it already had changed height
   // (the first report of a line just added, for example older pages above, is not growth)
   const heights = new Map<Element, number>();
@@ -43,7 +44,8 @@ export function followLatestOnResize(list: HTMLElement | null) {
       heights.set(e.target, e.contentRect.height);
       if (before !== undefined && before !== e.contentRect.height) moved = true;
     }
-    if (moved) follow();
+    if (moved && atEnd(seen)) list.scrollTop = list.scrollHeight;
+    seen = read();
   });
   observer.observe(list);
   const watch = () => {
@@ -56,12 +58,16 @@ export function followLatestOnResize(list: HTMLElement | null) {
   watch();
   const added = new MutationObserver(watch);
   added.observe(list, { childList: true });
-  list.addEventListener('scroll', remember);
+  const onScroll = () => {
+    const now = read();
+    if (now.sh === seen.sh && now.ch === seen.ch) seen = now;
+  };
+  list.addEventListener('scroll', onScroll);
   return () => {
     observer.disconnect();
     added.disconnect();
     heights.clear();
-    list.removeEventListener('scroll', remember);
+    list.removeEventListener('scroll', onScroll);
   };
 }
 
