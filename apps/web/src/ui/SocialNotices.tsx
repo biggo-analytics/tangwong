@@ -1,5 +1,5 @@
 import { seatsNeeded } from '@tangwong/protocol';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import { knownHouses, me } from '../lib/store';
 import { storeGet, storeSet } from '../lib/util';
@@ -27,7 +27,9 @@ export function SocialNotices({ house, openTab, enterTable }: Props) {
   const view = house.social.value;
   const [seen, setSeen] = useState<number[]>([]);
   const online = house.status.value === 'open';
-  useEffect(() => {
+  // A member may leave as soon as the connected badge appears. Persist the visit
+  // and register pagehide in that same render, before the browser can navigate.
+  useLayoutEffect(() => {
     if (!online) return;
     const record = () => {
       if (me.peek()?.uid === uid && knownHouses.peek().some((h) => h.id === house.id)) {
