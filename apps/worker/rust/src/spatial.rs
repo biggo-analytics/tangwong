@@ -89,6 +89,33 @@ pub extern "C" fn spatial_relay(
     flags
 }
 
+// One boundary crossing for a busy house. Each 17-byte input row contains
+// two f64 coordinates and a batch flag. The compact output overwrites only
+// rows already read. The host retains Map order and all socket references.
+#[no_mangle]
+pub extern "C" fn spatial_relays(
+    x: f64,
+    y: f64,
+    old_x: f64,
+    old_y: f64,
+    count: u32,
+    batch: u32,
+) -> u32 {
+    with_buffer(|buf| {
+        if count as usize > buf.len() / 17 {
+            return 0;
+        }
+        for i in 0..count as usize {
+            let start = i * 17;
+            let px = f64::from_le_bytes(buf[start..start + 8].try_into().unwrap());
+            let py = f64::from_le_bytes(buf[start + 8..start + 16].try_into().unwrap());
+            let accepts = u32::from(buf[start + 16]);
+            buf[i] = spatial_relay(x, y, old_x, old_y, px, py, count, batch, accepts) as u8;
+        }
+        count
+    })
+}
+
 // Input is a sequence of little-endian f64 timestamps in arrival order.
 // Low bit: accepted. Remaining bits: expired prefix to remove, even on rejection.
 #[no_mangle]
@@ -163,7 +190,7 @@ pub extern "C" fn spatial_intersection(
         return 0;
     }
     with_buffer(|buf| {
-        for (out, value) in buf.chunks_exact_mut(8).zip([x, y, w, h]) {
+        for (out, value) in buf.as_chunks_mut::<8>().0.iter_mut().zip([x, y, w, h]) {
             out.copy_from_slice(&value.to_le_bytes());
         }
     });
@@ -206,7 +233,7 @@ mod tests {
         let base = 1_800_000_000_000.0;
         let times = [0., 100., 200., 300., 400., 500., 600., 900., 901., 902.];
         with_buffer(|buf| {
-            for (out, offset) in buf.chunks_exact_mut(8).zip(times) {
+            for (out, offset) in buf.as_chunks_mut::<8>().0.iter_mut().zip(times) {
                 out.copy_from_slice(&f64::to_le_bytes(base + offset));
             }
         });
@@ -228,8 +255,8 @@ mod tests {
         assert_eq!(spatial_intersection(0., 0., 2., 2., 2., 1., 2., 1.), 0);
         assert_eq!(spatial_intersection(0., 0., 3., 2., 2., 1., 2., 1.), 1);
         with_buffer(|buf| {
-            for (chunk, value) in buf.chunks_exact(8).zip([2., 1., 1., 1.]) {
-                assert_eq!(chunk, f64::to_le_bytes(value));
+            for (chunk, value) in buf.as_chunks::<8>().0.iter().zip([2., 1., 1., 1.]) {
+                assert_eq!(*chunk, f64::to_le_bytes(value));
             }
         });
     }

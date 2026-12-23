@@ -26,7 +26,7 @@ pub extern "C" fn thai_midnight(ms: f64) -> f64 {
 }
 #[no_mangle]
 pub extern "C" fn thai_hour(ms: f64) -> f64 {
-    (((ms + 25_200_000.) % 86_400_000.) / 3_600_000.).floor()
+    ((ms - thai_midnight(ms)) / 3_600_000.).floor()
 }
 #[no_mangle]
 pub extern "C" fn usage_seconds(from: f64, to: f64) -> f64 {
@@ -141,9 +141,10 @@ pub extern "C" fn ledger_sum(count: u32, initial: f64) -> f64 {
         let Some(data) = b.get(..(count as usize).saturating_mul(8)) else {
             return f64::NAN;
         };
-        data.chunks_exact(8).fold(initial, |sum, v| {
-            sum + f64::from_le_bytes(v.try_into().unwrap())
-        })
+        data.as_chunks::<8>()
+            .0
+            .iter()
+            .fold(initial, |sum, v| sum + f64::from_le_bytes(*v))
     })
 }
 

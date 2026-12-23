@@ -46,6 +46,10 @@ jobs:
         run: |
           mkdir -p ../web/dist
           pnpm exec vitest run test/*-rust.test.ts test/spatial.test.ts test/hos.test.ts test/binary.test.ts
+      - name: Compare bot and movement timings using the release module in Node
+        if: "!cancelled() && steps.build.outcome == 'success'"
+        working-directory: apps/worker
+        run: pnpm exec vitest run --config scripts/benchmark.config.ts
       - name: Verify movement, delivery and latency against isolated houses
         run: |
           pnpm run load:test

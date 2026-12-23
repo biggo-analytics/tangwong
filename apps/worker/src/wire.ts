@@ -8,7 +8,7 @@ import {
   PEN_MAX_COORDS,
   type PenFrame,
 } from '@tangwong/protocol';
-import { bytes, wasm } from './wasm';
+import { bytes, scratchView, wasm } from './wasm';
 
 function input(frame: ArrayBuffer, max: number) {
   if (frame.byteLength > max) return 0;
@@ -30,9 +30,12 @@ export function encodeRelay(sid: number, m: Move) {
 
 export function encodeMoveBatch(frames: readonly Uint8Array[]) {
   if (!frames.length || frames.length > MAX_MOVE_BATCH) throw new RangeError('Invalid movement batch');
-  if (frames.length === 1) return frames[0]!;
+  if (frames.length === 1 && frames[0]!.length === 8) return frames[0]!;
   const b = bytes();
-  for (let i = 0; i < frames.length; i++) b.set(frames[i]!, 8 * i);
+  for (let i = 0; i < frames.length; i++) {
+    if (frames[i]!.length !== 8) throw new RangeError('Invalid movement relay');
+    b.set(frames[i]!, 1 + 8 * i);
+  }
   return output(wasm.wire_batch(frames.length));
 }
 
@@ -57,7 +60,7 @@ export function decodePen(frame: ArrayBuffer): PenFrame | null {
   const flags = wasm.wire_pen(input(frame, 7 + PEN_MAX_COORDS * 2)) - 1;
   if (flags < 0) return null;
   const b = bytes();
-  const data = new DataView(b.buffer, b.byteOffset);
+  const data = scratchView();
   const c: number[] = [];
   for (let i = 0; i < b[6]! * 2; i++) c.push(data.getUint16(8 + i * 2, true));
   return {
@@ -71,8 +74,7 @@ export function decodePen(frame: ArrayBuffer): PenFrame | null {
 }
 
 export function encodePenRelay(sid: number, m: PenFrame) {
-  const b = bytes();
-  const data = new DataView(b.buffer, b.byteOffset);
+  const data = scratchView();
   const n = Math.min(m.c.length, PEN_MAX_COORDS);
   for (let i = 0; i < n; i++) data.setFloat64(16 + 8 * i, m.c[i]!, true);
   return output(wasm.wire_pen_relay(sid, m.at, m.id, Number(!!m.keep), Number(!!m.end), m.col ?? Number.NaN, n));
@@ -80,7 +82,14 @@ export function encodePenRelay(sid: number, m: PenFrame) {
 
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 export function decodeTable(frame: ArrayBuffer): Record<string, unknown> | null {
-  const size = wasm.wire_table(input(frame, bytes().length));
+  const size = input(frame, bytes().length);
   if (!size) return null;
-  return JSON.parse(decoder.decode(bytes().subarray(0, size))) as Record<string, unknown>;
+  let written = 0;
+  try {
+    written = wasm.wire_table(size);
+    return written ? (JSON.parse(decoder.decode(bytes().subarray(0, written))) as Record<string, unknown>) : null;
+  } finally {
+    // A chat payload can shrink or grow when converted to JSON.
+    bytes().fill(0, 0, Math.max(size, written));
+  }
 }

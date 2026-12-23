@@ -23,7 +23,9 @@ pub extern "C" fn team_free(weekday: u32, elapsed: f64, count: u32) -> u32 {
             return 0;
         }
         let ranges = pairs[..count * 16]
-            .chunks_exact(16)
+            .as_chunks::<16>()
+            .0
+            .iter()
             .map(|pair| (read(pair), read(&pair[8..])));
         if ranges
             .clone()
@@ -31,7 +33,7 @@ pub extern "C" fn team_free(weekday: u32, elapsed: f64, count: u32) -> u32 {
         {
             return 0;
         }
-        for (index, cell) in output.chunks_exact_mut(8).enumerate() {
+        for (index, cell) in output.as_chunks_mut::<8>().0.iter_mut().enumerate() {
             if read(cell) < 0.0 {
                 continue;
             }
@@ -131,7 +133,9 @@ pub extern "C" fn team_report(
     }
     with_buffer(|buf| {
         for (cell, value) in buf
-            .chunks_exact_mut(8)
+            .as_chunks_mut::<8>()
+            .0
+            .iter_mut()
             .zip([started, blocked, total, completed])
         {
             cell.copy_from_slice(&value.to_le_bytes());

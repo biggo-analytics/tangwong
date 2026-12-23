@@ -316,6 +316,7 @@ import {
   containsRect,
   containsTile,
   intersection,
+  planRelays,
   REFRESH,
   relayFlags,
   seesShare,
@@ -6014,6 +6015,7 @@ export class SpaceDO extends DurableObject<Env> {
   private positions?: Map<WebSocket, ReturnType<typeof movementOf>>;
   private outbox = new Map<WebSocket, Uint8Array[]>();
   private flushing = false;
+  private readonly relayPlan = new Uint8Array(MAX_PEERS);
 
   /** A single bounded wait per burst, only while there is mail. No periodic wake-ups or persisted movement queue. */
   private async flushMoves() {
@@ -6041,9 +6043,13 @@ export class SpaceDO extends DurableObject<Env> {
     let frame: Uint8Array | undefined;
     this.positions ??= new Map(this.peers().map(({ ws, p }) => [ws, movementOf(p)]));
     this.positions.set(ws, movementOf(me));
+    const plan =
+      this.positions.size >= 12 ? planRelays(me, previous, this.positions.values(), this.relayPlan) : undefined;
+    let index = 0;
     for (const [other, p] of this.positions) {
+      const row = index++;
       if (other === ws) continue;
-      const flags = relayFlags(me, previous, p, this.positions.size);
+      const flags = plan ? plan[row]! : relayFlags(me, previous, p, this.positions.size);
       if (!flags) continue;
       frame ??= encodeRelay(me.sid, me);
       this.sendMove(other, frame, !!(flags & BATCH_FORWARD));

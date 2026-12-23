@@ -11,6 +11,7 @@ import {
   INTEREST_RADIUS,
   intersection,
   NEAR_RADIUS,
+  planRelays,
   REFRESH,
   relayFlags,
   seesShare,
@@ -117,4 +118,15 @@ it('preserves full containment and positive-area land intersections across scrat
   expect(intersection(room, room)).toEqual(room);
   expect(admitMove({ lastMove: 42 }, 43)).toBe(true);
   expect(cut).toEqual(door);
+});
+
+it('plans a mixed house once while preserving individual decisions after scratch reuse', () => {
+  const previous = { x: -640, y: -100 };
+  for (const count of [2, 11, 12, 49, 50]) {
+    const peers = Array.from({ length: count }, (_, i) => ({ x: i * 43 - 640, y: 100 - i, batch: i % 2 === 0 }));
+    const me = { x: 1, y: 18, moveBatch: true };
+    const result = planRelays(me, previous, peers, new Uint8Array(count));
+    intersection({ x: 0, y: 0, w: 2, h: 2 }, { x: 1, y: 1, w: 1, h: 1 });
+    expect(Array.from(result)).toEqual(peers.map((p) => relayFlags(me, previous, p, count)));
+  }
 });

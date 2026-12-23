@@ -284,7 +284,10 @@ pub extern "C" fn hos_generate(seat: u32, level: u32) -> u32 {
             me: seat as u8,
             ..Search::default()
         };
-        for (&m, row) in moves.iter().zip(buf[4..].chunks_exact_mut(ROW)) {
+        for (&m, row) in moves
+            .iter()
+            .zip(buf[4..].as_chunks_mut::<ROW>().0.iter_mut())
+        {
             row[0] = m.len;
             row[1] = m.taken;
             row[2..11].copy_from_slice(&m.path);
@@ -304,7 +307,13 @@ pub extern "C" fn hos_pick(count: u32) -> u32 {
         let mut high = f64::NEG_INFINITY;
         let mut best = 0;
         let divisor = f64::from(buf[1].max(1));
-        for (i, row) in buf[4..].chunks_exact(ROW).take(count as usize).enumerate() {
+        for (i, row) in buf[4..]
+            .as_chunks::<ROW>()
+            .0
+            .iter()
+            .take(count as usize)
+            .enumerate()
+        {
             let base = i32::from_le_bytes([row[20], row[21], row[22], row[23]]);
             let score = f64::from(base) / 16.0 + f64::from(row[19]) / divisor;
             if score > high {

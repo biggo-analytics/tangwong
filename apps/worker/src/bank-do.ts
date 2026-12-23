@@ -14,7 +14,7 @@ import {
   type LoanView,
   START_CHIPS,
 } from '@tangwong/protocol';
-import { bytes, wasm } from './wasm';
+import { scratchView, wasm } from './wasm';
 import { wipeStorage } from './wipe';
 
 /** Chips given to a member the first time their account opens. Chips have no cash value. */
@@ -65,12 +65,12 @@ const isAmount = (n: number, max = Number.MAX_SAFE_INTEGER) => typeof n === 'num
 
 /** Sum only numeric deltas, preserving JS addition order even across buffer pages. */
 function balanced(legs: Leg[]) {
-  const b = bytes();
-  const values = new Float64Array(b.buffer, b.byteOffset, b.byteLength / 8);
+  const values = scratchView();
+  const capacity = values.byteLength / 8;
   let sum = 0;
-  for (let start = 0; start < legs.length; start += values.length) {
-    const n = Math.min(legs.length - start, values.length);
-    for (let i = 0; i < n; i++) values[i] = legs[start + i]!.amount;
+  for (let start = 0; start < legs.length; start += capacity) {
+    const n = Math.min(legs.length - start, capacity);
+    for (let i = 0; i < n; i++) values.setFloat64(i * 8, legs[start + i]!.amount, true);
     sum = wasm.ledger_sum(n, sum);
   }
   return sum === 0;

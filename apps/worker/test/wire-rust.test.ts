@@ -1,6 +1,7 @@
 import { THROW_ITEMS } from '@tangwong/games';
 import * as proto from '@tangwong/protocol';
 import { expect, it } from 'vitest';
+import { bytes } from '../src/wasm';
 import * as wire from '../src/wire';
 
 it('preserves v1 relay bytes, queued frames, coordinate rounding and negative land', () => {
@@ -18,6 +19,8 @@ it('preserves v1 relay bytes, queued frames, coordinate rounding and negative la
   expect(wire.encodeMoveBatch(frames)).toEqual(expected);
   expect(wire.encodeMoveBatch([frames[0]!])).toEqual(frames[0]);
   expect(() => wire.encodeMoveBatch([])).toThrow();
+  expect(() => wire.encodeMoveBatch([new Uint8Array(7)])).toThrow();
+  expect(() => wire.encodeMoveBatch([frames[0]!, new Uint8Array(7)])).toThrow();
   expect(() => wire.encodeMoveBatch([...frames, ...frames])).toThrow();
   for (const value of [0, 1, 65535]) {
     const m = { x: value, y: 123, dir: 'up' as const };
@@ -99,5 +102,13 @@ it('preserves tagged objects, varints, float64, Unicode, BOM, control characters
     [16, 7, 1, 9, ...new TextEncoder().encode('__proto__'), 0],
   ]) {
     expect(wire.decodeTable(new Uint8Array(f).buffer)).toBeNull();
+  }
+});
+
+it('clears the entire used scratch region after success or rejection', () => {
+  const frame = proto.encodeTable({ t: 'chat', text: 'Test only' });
+  for (const input of [frame, frame.slice(0, -1)]) {
+    wire.decodeTable(input.buffer);
+    expect(bytes().slice(0, input.length)).toEqual(new Uint8Array(input.length));
   }
 });

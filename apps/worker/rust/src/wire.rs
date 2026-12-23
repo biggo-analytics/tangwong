@@ -57,7 +57,7 @@ pub extern "C" fn wire_batch(count: u32) -> u32 {
             return 8;
         }
         let n = count as usize * 8;
-        b.copy_within(..n, 1);
+        // The host reserves byte zero when writing the eight-byte rows.
         b[0] = 10;
         (n + 1) as u32
     })

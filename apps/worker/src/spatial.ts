@@ -1,5 +1,5 @@
 import { isPrivateZone, type PeerInfo, TILE, type TileRect } from '@tangwong/protocol';
-import { bytes, wasm } from './wasm';
+import { bytes, scratchView, wasm } from './wasm';
 
 export const INTEREST_RADIUS = wasm.spatial_interest_radius();
 export const NEAR_RADIUS = wasm.spatial_near_radius();
@@ -57,15 +57,31 @@ export function relayFlags(
   );
 }
 
-function scratch() {
-  const buf = bytes();
-  return new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+/** Preserve Map order, including the mover. Copy before encoding any relay reuses scratch. */
+export function planRelays(
+  me: Position & { moveBatch?: boolean },
+  previous: Position,
+  peers: Iterable<Position & { batch?: boolean }>,
+  result: Uint8Array,
+) {
+  const data = scratchView();
+  let count = 0;
+  for (const p of peers) {
+    const offset = count++ * 17;
+    data.setFloat64(offset, p.x, true);
+    data.setFloat64(offset + 8, p.y, true);
+    data.setUint8(offset + 16, Number(!!p.batch));
+  }
+  const written = wasm.spatial_relays(me.x, me.y, previous.x, previous.y, count, Number(!!me.moveBatch));
+  if (written !== count) throw new RangeError('Invalid relay count');
+  result.set(bytes().subarray(0, count));
+  return result;
 }
 
 /** Keep the last ten accepted moves on the socket. Older attachments only have lastMove. */
 export function admitMove(p: { lastMove: number; moveTimes?: number[] }, now: number): boolean {
   const times = p.moveTimes ?? (p.lastMove ? [p.lastMove] : []);
-  const view = scratch();
+  const view = scratchView();
   if (times.length > view.byteLength / 8) return false;
   for (let i = 0; i < times.length; i++) view.setFloat64(i * 8, times[i]!, true);
   const result = wasm.spatial_admit_move(times.length, now);
@@ -92,7 +108,7 @@ export function containsRect(r: TileRect, child: TileRect): boolean {
 
 export function intersection(a: TileRect, b: TileRect): TileRect | null {
   if (!wasm.spatial_intersection(a.x, a.y, a.w, a.h, b.x, b.y, b.w, b.h)) return null;
-  const view = scratch();
+  const view = scratchView();
   return {
     x: view.getFloat64(0, true),
     y: view.getFloat64(8, true),

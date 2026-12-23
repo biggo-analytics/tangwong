@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { acceptFrame, MemberLimiter } from '../src/space-rate';
 import { periodEnd } from '../src/subscriptions';
 import { thaiHour, thaiMidnight } from '../src/usage';
-import { bytes, wasm } from '../src/wasm';
+import { bytes, scratchView, wasm } from '../src/wasm';
 
 it('honors Bangkok midnight, month-end clamping, leap centuries and annual renewals', () => {
   const offset = 7 * 3600000;
@@ -54,9 +54,10 @@ it('keeps permissions and exact boundaries on SFU transitions', () => {
 it('compares totals and quotas without truncating amounts to 32 bits', () => {
   for (const value of [-1, 0, 0.1, Number.NaN, Infinity, 2 ** 53])
     expect(wasm.amount_ok(value, Number.MAX_SAFE_INTEGER)).toBe(0);
-  const data = bytes();
-  const values = new Float64Array(data.buffer, data.byteOffset, 3);
-  values.set([2 ** 41, 1, -(2 ** 41)]);
+  const values = scratchView();
+  [2 ** 41, 1, -(2 ** 41)].forEach((v, i) => {
+    values.setFloat64(i * 8, v, true);
+  });
   expect(wasm.ledger_sum(3, -1)).toBe(0);
   expect(wasm.plan_fits(5, 2, 5e9, 5, 2, 5000)).toBe(1);
   expect(wasm.plan_fits(5, 2, 5e9 + 1, 5, 2, 5000)).toBe(0);

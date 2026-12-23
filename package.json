@@ -31,7 +31,7 @@
     "vapid": "node scripts/vapid.mjs",
     "art": "node scripts/art.mjs",
     "wasm:build": "node apps/worker/scripts/build-wasm.mjs",
-    "wasm:test": "cd apps/worker/rust && cargo fmt --all --check && cargo test --locked --offline && cargo clippy --locked --offline --all-targets"
+    "wasm:test": "cd apps/worker/rust && cargo fmt --all --check && cargo test --locked --offline && cargo clippy --locked --offline --all-targets -- -D warnings"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

@@ -356,7 +356,7 @@ pub extern "C" fn game_board_moves(thai: u32, black: u32, castle: u32, ep: i32) 
             ep,
         };
         let moves = pos.moves();
-        for (row, m) in buf.chunks_exact_mut(4).zip(&moves) {
+        for (row, m) in buf.as_chunks_mut::<4>().0.iter_mut().zip(&moves) {
             let kind = match squares[m.from].to_ascii_uppercase() {
                 _ if m.promotion != 0 => 5,
                 b'P' if m.from.abs_diff(m.to) == 16 => 1,
@@ -424,7 +424,7 @@ pub extern "C" fn game_board_search(
                 return -5;
             }
         }
-        for (row, &m) in buf.chunks_exact_mut(8).zip(moves.iter()) {
+        for (row, &m) in buf.as_chunks_mut::<8>().0.iter_mut().zip(moves.iter()) {
             let promo = if pos.thai { 0 } else { m.promotion };
             row[..4].copy_from_slice(&[m.from as u8, m.to as u8, promo, 0]);
             row[4..].copy_from_slice(&pos.reply_score(m).to_le_bytes());
@@ -438,7 +438,13 @@ pub extern "C" fn game_board_pick(count: u32) -> i32 {
     with_buffer(|buf| {
         let mut best = i32::MIN;
         let mut pick = 0;
-        for (index, row) in buf.chunks_exact(8).take(count as usize).enumerate() {
+        for (index, row) in buf
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .take(count as usize)
+            .enumerate()
+        {
             let score =
                 i32::from_le_bytes([row[4], row[5], row[6], row[7]]).saturating_add(row[3] as i32);
             if score > best {
