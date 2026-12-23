@@ -821,6 +821,67 @@ describe('Mesh: what each link carries', () => {
     }
   });
 
+  it('carries a voice louder than an element can go through a Web Audio gain, and falls back without one', async () => {
+    const { friendsVolume } = await import('../src/lib/mixer');
+    const wired = new Map<unknown, { gain: { value: number } }>();
+    class FakeCtx {
+      destination = {};
+      createGain() {
+        return { gain: { value: 1 }, connect: (n: unknown) => n };
+      }
+      createMediaElementSource(el: unknown) {
+        return {
+          connect: (n: { gain: { value: number } }) => {
+            wired.set(el, n);
+            return n;
+          },
+        };
+      }
+      resume() {
+        return Promise.resolve();
+      }
+      close() {
+        return Promise.resolve();
+      }
+    }
+    vi.stubGlobal('AudioContext', FakeCtx);
+    try {
+      const { mesh } = setup(1);
+      mesh.update(new Set([2, 3]), new Set([2, 3]));
+      mesh.setVolume(3, 0.5);
+      friendsVolume.value = 1.6;
+      const [near, far] = [...audios()];
+      // the near friend is boosted (1 x 1.6) and the element stays at full; the far one (0.8) needs no boost
+      expect(wired.get(near!)?.gain.value).toBe(1.6);
+      expect([near!.volume, far!.volume]).toEqual([1, 0.8]);
+      expect(wired.has(far!)).toBe(false);
+      friendsVolume.value = 0;
+      expect(wired.get(near!)?.gain.value).toBe(0);
+      expect([near!.volume, far!.volume]).toEqual([0, 0]);
+      friendsVolume.value = 0.5;
+      expect(wired.get(near!)?.gain.value).toBe(0.5);
+      expect(far!.volume).toBe(0.25);
+      mesh.closeAll();
+    } finally {
+      friendsVolume.value = 1;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps an element volume at 1 when there is no Web Audio to boost with', async () => {
+    const { friendsVolume } = await import('../src/lib/mixer');
+    vi.stubGlobal('AudioContext', undefined);
+    try {
+      const { mesh } = setup(1);
+      mesh.update(new Set([2]), new Set([2]));
+      friendsVolume.value = 2;
+      expect([...audios()].map((a) => a.volume)).toEqual([1]);
+    } finally {
+      friendsVolume.value = 1;
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('sets each voice volume within 0..1, and deafens everyone but my talk partners', () => {
     const { mesh } = setup(1);
     mesh.update(new Set([2, 3]), new Set([2, 3]));

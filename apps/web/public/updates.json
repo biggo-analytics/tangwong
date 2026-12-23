@@ -1,5 +1,18 @@
 [
   {
+    "id": "volume-mixer-v2",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ปรับเสียงได้ละเอียดขึ้น",
+      "แผงปรับความดังเสียงแยก แจ้งเตือนแชท กับ เสียงเรียกสาย ออกจากกัน และดันเสียงให้ดังกว่าเดิมได้สองเท่า ขีด ปกติ อยู่กลางแถบเลื่อน"
+    ],
+    "en": [
+      "Finer sound controls",
+      "The volume panel now keeps chat alerts and the ring apart, and can make sounds twice as loud as before. The normal mark sits in the middle of each slider."
+    ]
+  },
+  {
     "id": "update-no-auto-reload",
     "day": null,
     "kind": "fixed",

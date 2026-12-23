@@ -1,10 +1,11 @@
 .vmix {
   display: grid;
   gap: 14px;
+  padding: 0 20px;
 }
 .vmix label {
   display: grid;
-  grid-template-columns: 1fr minmax(110px, 160px) 42px;
+  grid-template-columns: minmax(0, 1fr) minmax(110px, 160px) 42px;
   align-items: center;
   gap: 10px;
 }
@@ -13,21 +14,58 @@
   color: var(--ink-2);
 }
 .vmix input {
+  width: 100%;
+  margin: 0;
   accent-color: var(--ink-2);
 }
 .vmix output {
   text-align: right;
+  font-variant-numeric: tabular-nums;
 }
-.vmix div {
+/* the "ปกติ" mark in the middle of a gain slider (50% is how loud it always was) */
+.vmix-track {
+  position: relative;
+  display: block;
+  padding-bottom: 14px;
+}
+.vmix-mid {
+  position: absolute;
+  left: 50%;
+  top: -4px;
+  width: 2px;
+  height: 8px;
+  background: var(--ink);
+  transform: translateX(-1px);
+  pointer-events: none;
+}
+.vmix-midl {
+  position: absolute;
+  left: 50%;
+  top: 18px;
+  transform: translateX(-50%);
+  font-size: 10px;
+  font-style: normal;
+  color: var(--ink-2);
+  pointer-events: none;
+}
+.vmix > div {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
 }
 @media (max-width: 480px) {
   .vmix label {
-    grid-template-columns: 1fr 42px;
+    grid-template-columns: minmax(0, 1fr) 42px;
   }
-  .vmix label span {
+  .vmix label > span:first-child {
     grid-column: 1 / -1;
+  }
+  .vmix-track {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .vmix output {
+    grid-column: 2;
+    grid-row: 2;
   }
 }

@@ -54,6 +54,8 @@ interface Link {
   audio: HTMLAudioElement;
   /** How loud they should be before the friends' master volume (0 to 1: nearness, a call, a talk). Missing: 1. */
   gain?: number;
+  /** Set once a voice is louder than an audio element can go (volume tops out at 1): the Web Audio gain that carries it. */
+  boost?: GainNode;
   /** Generation of this connection, chosen by the offerer and carried on every signal (undefined: an old peer). */
   gen?: number;
   /** Fires when the link is still not connected a while after it was created (see {@link CONNECT_MS}). */
@@ -184,7 +186,7 @@ export class Mesh {
     this.healTimer = setInterval(() => this.heal(), HEAL_MS);
     this.stopMaster = effect(() => {
       const master = friendsVolume.value;
-      for (const l of this.allLinks()) l.audio.volume = (l.gain ?? 1) * master;
+      for (const l of this.allLinks()) this.applyVolume(l, master);
     });
   }
 
@@ -372,7 +374,41 @@ export class Mesh {
     const l = this.links.get(sid) ?? this.forwarded.get(sid);
     if (!l) return;
     l.gain = Math.max(0, Math.min(1, v));
-    l.audio.volume = l.gain * friendsVolume.peek();
+    this.applyVolume(l, friendsVolume.peek());
+  }
+
+  private boostCtx: AudioContext | null = null;
+
+  /**
+   * One friend's loudness: how near they are (0 to 1) times the friends master (0 to 2). An audio element stops at 1,
+   * so beyond that the voice goes through a Web Audio gain (made only when first needed; from then on it carries the
+   * whole level and the element stays at full, or at 0 when silent).
+   */
+  private applyVolume(l: Link, master: number) {
+    const total = (l.gain ?? 1) * master;
+    if (!l.boost && total <= 1) {
+      l.audio.volume = total;
+      return;
+    }
+    if (!l.boost) {
+      const AC = globalThis.AudioContext;
+      if (!AC) {
+        l.audio.volume = Math.min(1, total);
+        return;
+      }
+      try {
+        this.boostCtx ??= new AC();
+        l.boost = this.boostCtx.createGain();
+        this.boostCtx.createMediaElementSource(l.audio).connect(l.boost).connect(this.boostCtx.destination);
+        void this.boostCtx.resume?.();
+      } catch {
+        l.boost = undefined;
+        l.audio.volume = Math.min(1, total);
+        return;
+      }
+    }
+    l.boost.gain.value = total;
+    l.audio.volume = total > 0 ? 1 : 0;
   }
 
   /** Deafen: mute every incoming voice, except the people I am in a talk with (see {@link setTalkers}). */
@@ -441,6 +477,8 @@ export class Mesh {
     this.sfu.stop();
     this.stopMaster?.();
     this.stopMaster = null;
+    void this.boostCtx?.close?.().catch(() => {});
+    this.boostCtx = null;
     this.watchLevels(false);
     if (this.healTimer) clearInterval(this.healTimer);
     this.healTimer = null;
@@ -636,7 +674,7 @@ export class Mesh {
         this.playAudio(audio, sid, 'pause-err');
     });
     audio.muted = this.muted && !this.talkers.has(sid);
-    audio.volume = friendsVolume.peek();
+    audio.volume = Math.min(1, friendsVolume.peek());
     this.host.append(audio);
     return audio;
   }
