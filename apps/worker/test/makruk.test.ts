@@ -1,5 +1,5 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
-import type { MakrukState, MakrukView } from '@tangwong/games';
+import { makrukFromFen, makrukKey, type MakrukState, type MakrukView } from '@tangwong/games';
 import type { TableServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import { api, type Client, connect, inviteAndJoin, newHouse, signup, waitFor } from './helpers';
@@ -118,4 +118,31 @@ it('makruk: a table with no time limit sets no timer, and the limit can be chang
   expect(waiting.rules.turnSeconds).toBe(0);
   a.ws.close();
   b.ws.close();
+});
+
+it('does not poll a restored bot position with no legal move and still honors a future deadline', async () => {
+  for (const turnSeconds of [0, 60]) {
+    const stub = env.TABLE.get(env.TABLE.newUniqueId());
+    await stub.configure('default', 'mkr-1', { turnSeconds });
+    const s = (await stub.debugState()) as MakrukState;
+    s.phase = 'play';
+    s.turn = 1;
+    s.seats = [
+      { id: 'p0', name: 'White', bot: null, wins: 0 },
+      { id: 'p1', name: 'Black', bot: 'easy', wins: 0 },
+    ];
+    // An old snapshot still says play even though black is already mated.
+    s.pos = makrukFromFen('k7/2K5/8/8/8/8/8/R7 b');
+    s.keys = [makrukKey(s.pos)];
+    s.deadline = turnSeconds ? Date.now() + turnSeconds * 1000 : null;
+    const alarm = () => runInDurableObject(stub, (_o, state) => state.storage.getAlarm());
+    await stub.debugSet(s);
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect(await alarm()).toBe(s.deadline);
+    if (s.deadline !== null) {
+      await stub.debugSet({ ...s, deadline: Date.now() - 1 });
+      expect(await runDurableObjectAlarm(stub)).toBe(true);
+      expect(await alarm()).toBeNull();
+    }
+  }
 });

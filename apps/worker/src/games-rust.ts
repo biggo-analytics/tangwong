@@ -153,7 +153,8 @@ function dummyDecision(s: DummyState, index: number, timeout: boolean) {
   const size = wasm.game_dummy(
     timeout ? 3 : s.step === 'play' ? 0 : s.step === 'last' ? 2 : 1,
     seat.bot ? style[seat.bot] : 0,
-    Number(seat.born || s.rules.meldBeforeBorn),
+    Number(seat.born),
+    Number(s.rules.meldBeforeBorn),
     s.pile[0]?.by === -1 ? s.rules.headBonus : 0,
   );
   const out = bytes().slice(0, size);

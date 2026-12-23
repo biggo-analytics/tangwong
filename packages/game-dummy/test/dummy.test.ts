@@ -413,6 +413,25 @@ describe('dummy end of stock and timeouts', () => {
 });
 
 describe('dummy bots and invariants', () => {
+  it('a bot can only lay off after its first meld under the meldBeforeBorn variant', () => {
+    const s = rig({
+      hands: [['4H', 'JS', 'JH', 'JD', '2S', '7D', '9C', 'AH'], ['3S'], ['KS'], ['AD']],
+      step: 'play',
+      pile: [{ c: '8C', by: -1 }],
+      melds: [{ owner: 1, cards: ['5H', '6H', '7H'] }],
+      born: [false, true, false, false],
+    });
+    s.rules = { ...s.rules, meldBeforeBorn: true };
+    s.seats[0]!.bot = 'hard';
+    const meld = dummyBotStep(s, ctx());
+    expect(meld).toEqual({ t: 'meld', id: 'p0', cards: ['JS', 'JH', 'JD'] });
+    const next = ok(applyDummy(s, meld!, ctx()));
+    expect(next.seats[0]!.born).toBe(true);
+    const layoff = dummyBotStep(next, ctx());
+    expect(layoff).toEqual({ t: 'layoff', id: 'p0', meld: 0, cards: ['4H'] });
+    expect(ok(applyDummy(next, layoff!, ctx())).melds[0]!.cards).toEqual(['4H', '5H', '6H', '7H']);
+  });
+
   it('bot-only matches always finish, conserve the 52 cards and keep scores consistent', () => {
     fc.assert(
       fc.property(fc.integer({ min: 2, max: 4 }), fc.integer({ min: 1, max: 1_000_000 }), (n, seed) => {

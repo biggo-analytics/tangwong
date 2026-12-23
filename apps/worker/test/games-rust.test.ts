@@ -171,7 +171,36 @@ it('uses the same Dummy knock plans, layoffs, pickups and discard costs, without
     }
   }
   bytes().set([2, 11, 11, 0, 0]);
-  expect(wasm.game_dummy(0, 1, 1, 0)).toBe(0);
+  expect(wasm.game_dummy(0, 1, 1, 0, 0)).toBe(0);
+});
+
+it('lets Dummy bots meld before birth but lay off only after birth', () => {
+  const game = rustGame(dummy);
+  const ctx = { now: 1, rng: seededRng(2) };
+  for (const style of styles) {
+    const s: DummyState = seated(dummy, 4);
+    s.phase = 'play';
+    s.step = 'play';
+    s.turn = 0;
+    s.rules = { ...s.rules, meldBeforeBorn: true };
+    s.melds = [{ owner: 1, cards: ['5H', '6H', '7H'], by: [1, 1, 1] }];
+    const actor = s.seats[0]!;
+    actor.bot = style;
+    actor.hand = ['4H', '2S', '7D', '9C', 'JS', '5D', '8S', 'AH'];
+    const discard = compare(dummy, s, 2);
+    expect(discard).toMatchObject({ t: 'discard' });
+    expect(game.apply(s, discard, ctx).ok).toBe(true);
+
+    actor.hand = ['4H', 'JS', 'JH', 'JD', '2S', '7D', '9C', 'AH'];
+    const meld = compare(dummy, s, 2);
+    expect(meld).toEqual({ t: 'meld', id: actor.id, cards: ['JS', 'JH', 'JD'] });
+    const result = game.apply(s, meld, ctx);
+    if (!result.ok) throw Error(result.code);
+    expect(result.state.seats[0].born).toBe(true);
+    const layoff = compare(dummy, result.state, 2);
+    expect(layoff).toEqual({ t: 'layoff', id: actor.id, meld: 0, cards: ['4H'] });
+    expect(game.apply(result.state, layoff, ctx).ok).toBe(true);
+  }
 });
 
 it('respects public ballots, final votes and caught-spy guesses', () => {

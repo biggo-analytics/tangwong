@@ -207,7 +207,14 @@ fn pack(plan: Plan, pick: Option<(usize, &[u8])>) -> Cards {
     out
 }
 
-fn play(hand: &[u8], pile: &[u8], table: &mut Table, style: u32, born: bool) -> Cards {
+fn play(
+    hand: &[u8],
+    pile: &[u8],
+    table: &mut Table,
+    style: u32,
+    born: bool,
+    meld_before_born: bool,
+) -> Cards {
     if let Some(p) = knock(hand, table, &mut 30_000) {
         return pack(p, None);
     }
@@ -223,6 +230,8 @@ fn play(hand: &[u8], pile: &[u8], table: &mut Table, style: u32, born: bool) -> 
                 }
             }
         }
+    }
+    if born || meld_before_born {
         let mut best = Vec::new();
         let mut maximum = 0;
         for &c in hand {
@@ -288,7 +297,13 @@ fn pickup(hand: &[u8], pile: &[u8], table: &mut Table, style: u32, last: bool, h
 }
 
 #[no_mangle]
-pub extern "C" fn game_dummy(step: u32, style: u32, born: u32, head: u32) -> u32 {
+pub extern "C" fn game_dummy(
+    step: u32,
+    style: u32,
+    born: u32,
+    meld_before_born: u32,
+    head: u32,
+) -> u32 {
     with_buffer(|buf| {
         let mut seen = 0u64;
         let mut pos = 0;
@@ -327,7 +342,14 @@ pub extern "C" fn game_dummy(step: u32, style: u32, born: u32, head: u32) -> u32
             if hand.is_empty() {
                 return 0;
             }
-            play(&hand, &pile, &mut table, style, born != 0)
+            play(
+                &hand,
+                &pile,
+                &mut table,
+                style,
+                born != 0,
+                meld_before_born != 0,
+            )
         } else {
             pickup(
                 &hand,
@@ -349,6 +371,18 @@ pub extern "C" fn game_dummy(step: u32, style: u32, born: u32, head: u32) -> u32
 mod tests {
     use super::*;
     #[test]
+    fn early_meld_does_not_allow_early_layoff() {
+        let mut table = vec![vec![21, 25, 29]]; // 5H, 6H, 7H
+        let hand = [17, 44, 45, 46, 8, 30, 39, 57]; // 4H and three jacks
+        assert_eq!(play(&hand, &[], &mut table, 2, false, false)[0], 4);
+        assert_eq!(
+            play(&hand, &[], &mut table, 2, false, true),
+            [3, 3, 44, 45, 46]
+        );
+        assert_eq!(play(&hand, &[], &mut table, 2, true, true), [2, 0, 1, 17]);
+    }
+
+    #[test]
     fn dummy_plan_and_bridge() {
         assert_eq!(extend(12, &[20, 24, 28], &[16]), Some(vec![12, 16]));
         assert_eq!(extend(12, &[20, 24, 28], &[]), None);
@@ -357,7 +391,7 @@ mod tests {
             None
         );
         assert_eq!(
-            play(&[12, 16, 20, 28], &[], &mut vec![], 1, false),
+            play(&[12, 16, 20, 28], &[], &mut vec![], 1, false, false),
             [1, 28, 255, 1, 3, 12, 16, 20, 0]
         );
         assert_eq!(

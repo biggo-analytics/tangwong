@@ -514,10 +514,14 @@ export class TableDO extends DurableObject<Env> {
     if (bot && this.act(bot, null)) return;
     const deadline = this.status().deadline;
     if (deadline !== null && ctx.now >= deadline) {
-      this.act({ t: 'timeout' }, null);
+      // A rejected timeout cannot be retried at the same expired deadline.
+      if (!this.act({ t: 'timeout' }, null)) await this.ctx.storage.deleteAlarm();
       return;
     }
-    this.schedule();
+    // A restored board can have a bot to move but no legal action. Once step
+    // returns null, only the deadline can advance this unchanged state.
+    // A rejected action has already scheduled its retry in act().
+    if (!bot && deadline !== null) await this.ctx.storage.setAlarm(deadline);
   }
 
   private gameCtx(): GameCtx {
