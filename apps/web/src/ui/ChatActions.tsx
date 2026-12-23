@@ -7,6 +7,8 @@ import { EMOJI_CATS, pushRecent, QUICK, searchEmoji } from './emoji-data';
 
 /** Small stroke icons for the message menu. */
 const PATHS: Record<string, string> = {
+  'bell-off':
+    '<path d="M13.7 21a2 2 0 0 1-3.4 0M18.6 14.6C18 13.2 18 10.5 18 8a6 6 0 0 0-9.3-5M6.3 6.3A6 6 0 0 0 6 8c0 7-3 9-3 9h13M2 2l20 20"/>',
   smile: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14a4 4 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/>',
   forward: '<path d="M14 5l6 6-6 6M20 11H9a5 5 0 0 0-5 5v2"/>',
   unread: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/>',

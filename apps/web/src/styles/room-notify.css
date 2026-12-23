@@ -1,0 +1,44 @@
+.rnotify {
+  position: relative;
+  display: inline-flex;
+}
+.rnotify .rn-off {
+  color: var(--ink-2);
+  opacity: 0.7;
+}
+.rn-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  min-width: 15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.25);
+}
+.rn-menu small {
+  padding: 4px 8px 6px;
+  color: var(--ink-2);
+}
+.rn-menu button {
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.rn-menu button:hover,
+.rn-menu button:focus-visible {
+  background: var(--line);
+}
+.rn-menu button[aria-checked="true"]::before {
+  content: "✓ ";
+}

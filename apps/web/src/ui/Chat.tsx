@@ -19,6 +19,7 @@ import { followLatestOnResize, Md, ThreadPanel, ThreadSum } from './ChatThread';
 import { Icon, Modal, Portrait } from './common';
 import { DeskWork, deskBody } from './DeskNote';
 import { FileCard, FilesPane } from './Files';
+import { DmNotifyMenu, RoomNotifyMenu } from './RoomNotify';
 
 const VoteCard = lazyOf(() => import('./Votes').then((m) => m.VoteCard));
 
@@ -1191,6 +1192,8 @@ export function ChatPanel({
             >
               <Ico n="search" />
             </button>
+            {sel.k === 'room' && <RoomNotifyMenu house={house} ch={sel.id} />}
+            {sel.k === 'dm' && <DmNotifyMenu house={house} peer={sel.uid} />}
             {staff && current && (
               <button type="button" class="icon-btn" aria-label="ตั้งค่าห้องนี้" onClick={() => setEditing(current.id)}>
                 <Icon name="gear" />

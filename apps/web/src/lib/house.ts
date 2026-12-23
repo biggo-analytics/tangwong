@@ -42,6 +42,8 @@ import {
   type MusicView,
   mapOf,
   type Note,
+  type NotifyMode,
+  notifyNow,
   OP_EMOTE_RELAY,
   OP_MOVE_BATCH,
   OP_PEN_RELAY,
@@ -55,7 +57,9 @@ import {
   type Reactions,
   type Role,
   type RoleDef,
+  type RoomNotify,
   type RtcSignal,
+  roomHears,
   type SavedItem,
   type SfuMessage,
   type SpaceClientInput,
@@ -366,6 +370,8 @@ export class HouseSession {
   /** The threads this person follows, and their activity feed. */
   readonly followed = signal<ThreadItem[]>([]);
   readonly act = signal<{ items: ActItem[]; unread: number }>({ items: [], unread: 0 });
+  /** How loud each chat room is for me (only rooms I set), kept by the server. */
+  readonly roomNotify = signal<RoomNotify[]>([]);
   readonly saved = signal<SavedItem[]>([]);
   readonly marks = signal<UnreadMark[]>([]);
   /** A message to open in the chat (a link, a pin or a saved message): the chat panel scrolls to it and clears this. */
@@ -700,7 +706,33 @@ export class HouseSession {
   private roomHeard(room: number, msg: { uid: string; text: string }) {
     if (msg.uid === this.uid) return;
     if (this.chatOpen && this.viewing === `room:${room}` && this.tabFocused()) return;
-    this.onRoomChat?.({ ch: room, mention: msg.text.includes(`<@${this.uid}>`) || msg.text.includes('<@all>') });
+    const tagged = msg.text.includes(`<@${this.uid}>`) || msg.text.includes('<@all>');
+    if (!roomHears(this.roomMode(room), tagged ? 'tag' : 'plain')) return;
+    this.onRoomChat?.({ ch: room, mention: tagged });
+  }
+
+  /** What I chose for a room, if it is still in force. */
+  roomMode(ch: number): NotifyMode | undefined {
+    const e = this.roomNotify.peek().find((x) => x.dm === undefined && x.ch === ch);
+    return notifyNow(e, Date.now());
+  }
+
+  /** What I chose for private messages from one person ("all" or "mute"), if it is still in force. */
+  dmMode(peer: string): NotifyMode | undefined {
+    return notifyNow(
+      this.roomNotify.peek().find((x) => x.dm === peer),
+      Date.now(),
+    );
+  }
+
+  /** Set how loud a private chat is for me (`default` takes the setting away). */
+  setDmNotify(peer: string, mode: 'all' | 'mute' | 'default', until?: number) {
+    this.send({ t: 'chat.notify', dm: peer, mode, ...(until !== undefined ? { until } : {}) });
+  }
+
+  /** Set how loud a room is for me (`default` takes the setting away); the server keeps it and tells all my screens. */
+  setRoomNotify(ch: number, mode: NotifyMode | 'default', until?: number) {
+    this.send({ t: 'chat.notify', ch, mode, ...(until !== undefined ? { until } : {}) });
   }
 
   /** A chat message from someone else arrived: it is unread unless that room is on screen. */
@@ -875,6 +907,7 @@ export class HouseSession {
   /** Something new in the activity feed: the bell, and a toast unless that conversation is on screen. */
   private actAlert(it: ActItem) {
     const key = it.with !== undefined ? `dm:${it.with}` : `room:${it.ch ?? 0}`;
+    if (it.with === undefined ? !roomHears(this.roomMode(it.ch ?? 0), 'tag') : this.dmMode(it.with) === 'mute') return;
     const online = [...this.ents.values()].find((e) => e.uid === it.actor)?.name;
     const name = online ?? (it.msg.uid === it.actor ? it.msg.name : '') ?? '';
     const who = name || 'มีคน';
@@ -1075,6 +1108,7 @@ export class HouseSession {
           this.threadStore.value = {};
           this.followed.value = m.threads ?? [];
           this.act.value = m.act ?? { items: [], unread: 0 };
+          this.roomNotify.value = m.notify ?? [];
           this.marks.value = m.marks ?? [];
           this.notes.value = m.notes;
           this.setMusic(m.music ?? null);
@@ -1292,6 +1326,9 @@ export class HouseSession {
       case 'threads':
         this.followed.value = m.items;
         return;
+      case 'chat.notify':
+        this.roomNotify.value = m.items;
+        return;
       case 'act':
         this.act.value = { items: m.items, unread: m.unread };
         for (const it of m.fresh ?? []) this.actAlert(it);
@@ -1324,7 +1361,7 @@ export class HouseSession {
           ...this.dms.value.filter((d) => d.peer !== peer),
         ];
         if (seen && !mine) this.send({ t: 'dm.read', with: peer });
-        if (!mine && !(seen && this.chatOpen && this.tabFocused())) {
+        if (!mine && this.dmMode(peer) !== 'mute' && !(seen && this.chatOpen && this.tabFocused())) {
           const name = [...this.ents.values()].find((x) => x.uid === peer)?.name ?? 'มีคน';
           this.onDm?.(name, m.msg.text);
         }

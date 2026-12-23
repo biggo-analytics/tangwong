@@ -10,6 +10,7 @@ export * from './life';
 import { OfficeActionSchema, type OfficeView } from './office';
 
 export * from './activity';
+export * from './chat-notify';
 export * from './office';
 
 import { type BotStyle, BotStyleSchema, type RulesShape, type ThrowItem, ThrowItemSchema } from '@tangwong/game-sdk';
@@ -26,6 +27,7 @@ import {
   type WorkItem,
 } from '@tangwong/meeting';
 import * as v from 'valibot';
+import type { RoomNotify } from './chat-notify';
 import type { FestivalState } from './festival';
 import { HOUSE_BADGES, type HouseBadge, type HouseJournal } from './journal';
 import { type Layout, PLATE_MAX, ROOM_NAME_MAX, STYLE_MAX } from './layout';
@@ -500,6 +502,16 @@ export const SpaceClientSchema = v.variant('t', [
   }),
   /** Mark the whole activity feed read. */
   v.object({ v: V, t: v.literal('act.read') }),
+  /** How loud a chat room is for this person (`default` takes the setting away). Kept by the server, per person and room. */
+  v.object({
+    v: V,
+    t: v.literal('chat.notify'),
+    /** A chat room, or `dm` (the other person) for a private chat: exactly one of the two. */
+    ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
+    dm: v.optional(DmUid),
+    mode: v.picklist(['all', 'mentions', 'mute', 'default']),
+    until: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
+  }),
   /** Clear this person's "unread from here" marker of a conversation (it was opened). */
   v.object({
     v: V,
@@ -1332,6 +1344,8 @@ export type SpaceServerMsg =
       pins?: Pin[];
       threads?: ThreadItem[];
       act?: { items: ActItem[]; unread: number };
+      /** How loud each chat room is for this person (only rooms they set; older servers leave it out). */
+      notify?: RoomNotify[];
       saved?: SavedItem[];
       marks?: UnreadMark[];
       /** Sharers who turned off drawing on their share for others (older servers leave it out). */
@@ -1458,6 +1472,8 @@ export type SpaceServerMsg =
   | { v: 1; t: 'threads'; items: ThreadItem[] }
   /** The activity feed (latest first), how many are unread, and the items that are new in this push. */
   | { v: 1; t: 'act'; items: ActItem[]; unread: number; fresh?: ActItem[] }
+  /** This person's chat room sound settings (the whole list; only to their own screens). */
+  | { v: 1; t: 'chat.notify'; items: RoomNotify[] }
   /** Reactions of one message changed (whole set again). `dm` is the other person, from the receiver's side. */
   | { v: 1; t: 'msg.rx'; ch?: number; dm?: string; id: number; rx: Reactions }
   /** The pinned messages of one conversation (sent when it is opened and whenever a pin changes). */
