@@ -1,4 +1,5 @@
 import { endPush, pushHouses } from './push';
+import { clearReportNews } from './report-news';
 import { me, toasts } from './store';
 import { storeSet } from './util';
 
@@ -7,6 +8,7 @@ const key = 'tw-signout';
 function reset() {
   me.value = null;
   toasts.value = [];
+  clearReportNews();
 }
 
 /** Cookies are shared by tabs. Unmount live rooms, media and drafts in the others too. */

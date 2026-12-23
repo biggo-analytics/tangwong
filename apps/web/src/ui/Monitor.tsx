@@ -31,6 +31,7 @@ import { Badge, Bar, clock, date, Head, Pending, seconds, stamp, useReading } fr
 import { Quality } from './MonitorLive';
 import { Operations } from './MonitorOperations';
 import { Cloud, People } from './MonitorPeople';
+import { Reports } from './MonitorReports';
 import '../styles/monitor.css';
 
 const categories: Record<string, string> = {
@@ -56,6 +57,7 @@ const sections: [Section, string][] = [
   ['houses', 'บ้าน'],
   ['system', 'ระบบ'],
   ['people', 'ผู้ใช้'],
+  ['reports', 'รายงานจากผู้ใช้'],
 ];
 type Query = { path: string[]; id: string; revision: number };
 type Status = 'disabled' | 'denied' | 'busy' | 'error' | 'expired';
@@ -483,12 +485,14 @@ export function Monitor() {
         <div class="mon-bar">
           <div class="mon-wrap">
             <nav aria-label="ส่วนของหน้า">
-              {sections.map(([id, label]) => (
-                <a href={`#${id}`} key={id}>
-                  {label}
-                  {id === 'incidents' && open > 0 && <b title="เหตุรอตรวจ">{open}</b>}
-                </a>
-              ))}
+              {sections
+                .filter(([id]) => id !== 'reports' || data.operator)
+                .map(([id, label]) => (
+                  <a href={`#${id}`} key={id}>
+                    {label}
+                    {id === 'incidents' && open > 0 && <b title="เหตุรอตรวจ">{open}</b>}
+                  </a>
+                ))}
             </nav>
             <div class="mon-refresh">
               <span class={stale ? 'is-stale' : ''} title={`อัปเดต ${seconds.format(data.at)} น.`}>
@@ -564,9 +568,10 @@ export function Monitor() {
             />
             <System snapshot={snapshot} now={now} history={history} cloud={cloud} />
             <People data={people} days={days} range={setDays} now={now} seen={lookAtPeople} />
+            {data.operator && <Reports denied={denied} />}
             <footer class="mon-foot">
-              ส่วนผู้ใช้และพฤติกรรมแสดงชื่อสมาชิกพร้อมการใช้งานของแต่ละคน ส่วนอื่นเป็นตัวเลขรวม ไม่มีข้อความแชท ข้อความที่แจ้งเข้ามา หรือพิกัดในบ้าน
-              ข้อมูลจะถูกซ่อนเมื่อไม่ได้อัปเดตเกิน 5 นาที
+              ส่วนผู้ใช้และพฤติกรรมแสดงชื่อสมาชิกพร้อมการใช้งานของแต่ละคน ส่วนรายงานจากผู้ใช้ (เฉพาะผู้ดูแลระบบ) แสดงข้อความและรูปที่ผู้ใช้ส่งเอง
+              ส่วนอื่นเป็นตัวเลขรวม ไม่มีข้อความแชทหรือพิกัดในบ้าน ข้อมูลจะถูกซ่อนเมื่อไม่ได้อัปเดตเกิน 5 นาที
             </footer>
           </>
         )}

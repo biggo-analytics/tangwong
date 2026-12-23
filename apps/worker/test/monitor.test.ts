@@ -540,3 +540,47 @@ it('limits plan reads to operators and requires the exact monitor origin for a d
   const detail = await request('', {}, 'GET', `/api/monitor/houses/${managed.id}`);
   expect(await detail.json()).toMatchObject({ files: { quota: 100000000 } });
 });
+
+it('lets only an operator read and close reports, and only from the same origin', async () => {
+  const d = dir();
+  for (let i = 0; i < 27; i++)
+    await d.report(`r${String(i).padStart(2, '0')}aaaaaaaaaaaaa`, `s${i}`, 'bug', `ข้อความ ${i}`, Date.now());
+  const id = 'r00aaaaaaaaaaaaa';
+  const bytes = new Uint8Array([0xff, 0xd8, 0xff, 7]).buffer;
+  expect(await d.addReportImage(id, 's0', bytes, Date.now())).toBe('created');
+
+  const viewer = await fixture();
+  const watcher = (await viewer.request('', {}, 'GET', '/api/monitor/reports')).status;
+  expect(watcher).toBe(403); // a read-only viewer never reads a report
+
+  const { request } = await fixture('operator');
+  const first = await request('', {}, 'GET', '/api/monitor/reports');
+  expect(first.headers.get('cache-control')).toContain('no-store');
+  const page = await json<{ reports: { id: string; images: number }[]; next: string | null; pending: number }>(first);
+  expect(page.reports).toHaveLength(25);
+  expect(page.pending).toBe(27);
+  expect(page.reports[0]).toMatchObject({ id, images: 1 });
+  expect(page.next).not.toBeNull();
+  const second = await json<{ reports: unknown[]; next: string | null }>(
+    await request(`?after=${encodeURIComponent(page.next!)}`, {}, 'GET', '/api/monitor/reports'),
+  );
+  expect(second.reports).toHaveLength(2);
+  expect(second.next).toBeNull();
+  expect((await request('?after=nope', {}, 'GET', '/api/monitor/reports')).status).toBe(400);
+
+  const image = await request('', {}, 'GET', `/api/monitor/reports/${id}/images/0`);
+  expect(image.status).toBe(200);
+  expect(image.headers.get('content-disposition')).toMatch(/^inline/);
+  expect(image.headers.get('cache-control')).toContain('no-store');
+  expect(image.headers.get('content-security-policy')).toContain('sandbox');
+  expect(image.headers.get('x-content-type-options')).toBe('nosniff');
+  expect((await request('', {}, 'GET', `/api/monitor/reports/${id}/images/3`)).status).toBe(404);
+
+  const close = `/api/monitor/reports/${id}/close`;
+  expect((await request('', {}, 'POST', close, { status: 'fixed' })).status).toBe(403); // no Origin
+  expect((await request('', {}, 'POST', close, { status: 'fixed' }, 'https://evil.example')).status).toBe(403);
+  expect((await request('', {}, 'POST', close, { status: 'bogus' }, ORIGIN)).status).toBe(400);
+  expect((await request('', {}, 'POST', close, { status: 'wontfix', reply: 'ขออภัย' }, ORIGIN)).status).toBe(200);
+  expect((await request('', {}, 'POST', close, {}, ORIGIN)).status).toBe(404);
+  expect((await d.reportPage('')).pending).toBe(26);
+});

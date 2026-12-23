@@ -214,3 +214,28 @@ export interface ReplanReport {
 export type ReplanResult = { ok: true; report: ReplanReport; applied: boolean } | { ok: false; reason: string };
 
 export type ReplanRestoreResult = { ok: true } | { ok: false; reason: 'none' | 'expired' };
+
+/** One waiting report as an operator reads it in /admin (the text and how many pictures it has). */
+export interface MonitorReport {
+  id: string;
+  category: string;
+  message: string;
+  created: number;
+  images: number;
+}
+/** A page of waiting reports, oldest first; `next` is the cursor of the following page. */
+export interface MonitorReportPage {
+  reports: MonitorReport[];
+  next: string | null;
+  pending: number;
+}
+/** What the reporter may read about their own report: no text, only the status and the operator's reply. */
+export type ReportStatus = 'open' | 'fixed' | 'wontfix';
+export interface MyReport {
+  id: string;
+  category: string;
+  status: ReportStatus;
+  reply: string;
+  created: number;
+  closed: number | null;
+}

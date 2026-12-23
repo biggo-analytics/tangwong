@@ -32,13 +32,14 @@ import { MediaPrivacy } from '../lib/media-privacy';
 import { bindSfx } from '../lib/mixer';
 import { MusicPlayer } from '../lib/music';
 import { pollWhileVisible } from '../lib/poll';
+import { loadReportNews } from '../lib/report-news';
 import { Mesh } from '../lib/rtc';
 import { readSideFold, saveSideFold } from '../lib/side-fold';
 import { staleBusy } from '../lib/stale-build';
 import { forgetHouse, me, mode, navigate, rememberHouse, setMode, toast } from '../lib/store';
 import { fmt, storeGet, storeSet } from '../lib/util';
 import { mountVoiceCheck, voiceLog } from '../lib/voicecheck';
-import { SupportDialog } from '../modules/support';
+import { NewDot, SupportDialog } from '../modules/support';
 import { clearDecorUndo, decorResultToast } from '../world/decor-tools';
 import { type Activity, EMOJI, HAMMOCK, ITEMS, type MeetMarks, STATUS_HEX, STATUS_TEXT, World } from '../world/engine';
 import { FLOOR_NAMES, isLevel } from '../world/levels';
@@ -165,6 +166,9 @@ const emptyNearby = signal<number[]>([]);
 
 /** Loads the house (joining with an invite when needed), then shows the live house. */
 export function HouseApp({ id, invite }: { id: string; invite: string | null }) {
+  useEffect(() => {
+    void loadReportNews();
+  }, []);
   const [view, setView] = useState<HouseView | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -3154,7 +3158,7 @@ function HouseShell({ view }: { view: HouseView }) {
                 modal.value = 'report';
               }}
             >
-              แจ้งปัญหาหรือขอปรับปรุง <span>แนบรูปได้ 3 รูป</span>
+              แจ้งปัญหาหรือขอปรับปรุง <NewDot /> <span>แนบรูปได้ 3 รูป</span>
             </button>
             {role !== 'owner' && (
               <ConfirmButton
