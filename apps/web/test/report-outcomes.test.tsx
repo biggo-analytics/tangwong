@@ -9,7 +9,15 @@ vi.mock('../src/lib/api', async (original) => {
   return { ...real, api: { ...real.api, myReports: () => myReportsApi() } };
 });
 
-import { loadReportNews, markReportsSeen, myReports, reportNews, reportsChanged } from '../src/lib/report-news';
+import {
+  clearReportNews,
+  loadReportNews,
+  markReportsSeen,
+  myReports,
+  reportNews,
+  reportsChanged,
+} from '../src/lib/report-news';
+import { me } from '../src/lib/store';
 import { SupportDialog } from '../src/modules/support';
 
 const item = (over: Partial<MyReport>): MyReport => ({
@@ -25,6 +33,7 @@ const flush = () => act(async () => void (await new Promise((r) => setTimeout(r,
 
 beforeEach(() => {
   localStorage.clear();
+  me.value = { uid: 'u1', name: 'ก' } as never;
   myReportsApi.mockReset();
   reportsChanged();
   reportNews.value = 0;
@@ -98,4 +107,26 @@ it('says so when nothing was reported and when the list cannot be loaded', async
   await act(() => tab(/เรื่องที่ฉันแจ้ง/).click());
   await flush();
   expect(root.querySelector('[role=alert]')?.textContent).toContain('อ่านรายการไม่ได้');
+});
+
+it('never shows the list or seen-state of one person to the next account on the same browser', async () => {
+  myReportsApi.mockResolvedValue({ reports: [item({ id: 'a1', status: 'fixed' })] });
+  await loadReportNews();
+  expect(reportNews.value).toBe(1);
+  markReportsSeen(myReports.value ?? []);
+  me.value = { uid: 'u2', name: 'ข' } as never;
+  await loadReportNews();
+  expect(myReportsApi).toHaveBeenCalledTimes(2);
+  expect(reportNews.value).toBe(1); // u2 has not seen it, u1's seen-state is not u2's
+  clearReportNews();
+  expect(myReports.value).toBeNull();
+  // a response that arrives after a switch is dropped
+  let late: (v: { reports: MyReport[] }) => void = () => {};
+  myReportsApi.mockReturnValueOnce(new Promise((r) => (late = r)));
+  const pending = loadReportNews();
+  me.value = null;
+  late({ reports: [item({ status: 'fixed' })] });
+  await pending;
+  expect(myReports.value).toBeNull();
+  expect(reportNews.value).toBe(0);
 });

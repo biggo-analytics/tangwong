@@ -3,7 +3,14 @@ import type { MyReport } from '@tangwong/protocol';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, errorText } from '../../lib/api';
 import { t } from '../../lib/i18n';
-import { loadReportNews, markReportsSeen, myReports, reportNews, reportsChanged } from '../../lib/report-news';
+import {
+  cachedReports,
+  loadReportNews,
+  markReportsSeen,
+  myReports,
+  reportNews,
+  reportsChanged,
+} from '../../lib/report-news';
 import { REPORT_IMAGES, shrinkImage } from '../../lib/shrink-image';
 import { Modal } from '../../ui/common';
 
@@ -225,7 +232,7 @@ export function NewDot() {
 
 /** The person's own reports with their result. The team's reply is plain text, never markup. */
 function Mine({ open }: { open: boolean }) {
-  const [list, setList] = useState<MyReport[] | null | undefined>(myReports.value ?? undefined);
+  const [list, setList] = useState<MyReport[] | null | undefined>(cachedReports() ?? undefined);
   useEffect(() => {
     if (!open) return;
     let alive = true;
