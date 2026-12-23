@@ -89,3 +89,19 @@ it('puts the ring and the chat alerts on their own buses', () => {
   expect(lastBus()).toBe(0);
   SFX.stopRing();
 });
+
+it('rings even with the effects switch off, and the switch still silences the effects', () => {
+  SFX.on = false;
+  try {
+    SFX.ringVolume = 1;
+    SFX.ring(3000);
+    expect(lastBus()).toBeCloseTo(0.55);
+    expect(SFX.ringing).toBe(true);
+    SFX.stopRing();
+    notes.length = 0;
+    SFX.pop();
+    expect(notes).toHaveLength(0);
+  } finally {
+    SFX.on = true;
+  }
+});
