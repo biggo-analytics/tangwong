@@ -53,6 +53,7 @@ import type { DecorHooks } from './Decorate';
 import { DecorUndoBar, MoveBar } from './DecorBars';
 import { DeskInbox, DeskNote } from './DeskNote';
 import { DeskCard, DeskEditPanel, DeskToolbar } from './Desks';
+import { GameInviteLayer } from './GameInvite';
 import { GamesModal } from './Games';
 import { BreakModal, HelpModal } from './HouseHelp';
 import { HouseTitle, ManageMenu } from './HouseTools';
@@ -1367,6 +1368,16 @@ function HouseShell({ view }: { view: HouseView }) {
     table.value = t.table;
   };
   sitSetRef.current = sitSet;
+  /** Go to the table a friend invited me to: take a free seat, or only watch when it is full. */
+  const enterInvited = (id: string) => {
+    const t = house.tables.value.find((x) => x.table === id);
+    if (!t) return toast('ไม่พบโต๊ะนี้แล้ว');
+    sideOpen.value = false;
+    setCard.value = null;
+    tableSat.current = false;
+    tableOpts.value = t.players.length >= t.seats ? { spectate: true } : { autoSit: 0 };
+    table.value = id;
+  };
   /** Open the set's game screen to watch only. */
   const watchSet = (id: number) => {
     const piece = house.decor.value.find((d) => d.id === id);
@@ -2859,6 +2870,11 @@ function HouseShell({ view }: { view: HouseView }) {
             </div>
           </div>
         )}
+        <GameInviteLayer
+          house={house}
+          talkBusy={incoming.value > 0 || poke.value > 0 || !!grpInvite.value}
+          onGo={enterInvited}
+        />
         {!simple && myGrp && (
           <div class="livebar grpbar" data-grp={myGrp.id}>
             <div class="lpill">

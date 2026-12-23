@@ -90,7 +90,7 @@ describe('restart after games have been won', () => {
       const act =
         st.phase === 'play'
           ? st.turn === 0
-            ? { t: 'mark', id: 'u0', cell: st.board.findIndex((x) => x === 0) }
+            ? { t: 'mark', id: 'u0', cell: st.board.indexOf(0) }
             : xo.bot?.step(s, c)
           : { t: 'start', id: 'u0' };
       const r = act ? xo.apply(s, act, c) : null;

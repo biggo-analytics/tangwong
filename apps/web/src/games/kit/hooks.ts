@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from 'preact/hooks';
 import { toast } from '../../lib/store';
 import { GameConnection } from '../../lib/table';
 import { changeText } from '../../lib/tables';
+import { activeTable } from './active';
 import type { GameTableProps } from './types';
 
 /**
@@ -16,6 +17,8 @@ export function useTableConnection<V, Out extends { t: string }>(
   const conn = useMemo(() => new GameConnection<V, Out>(props.houseId, props.table), [props.houseId, props.table]);
   useEffect(() => {
     conn.onError = (t) => toast(t);
+    conn.onRestarted = (name) => toast(`${name} เริ่มเกมใหม่`);
+    activeTable.value = { table: props.table, send: (m) => conn.send(m as unknown as Out) };
     conn.onClosed = () => {
       const chips = gameInfoOfTable(props.table)?.economy === 'chips';
       toast(chips ? 'วงนี้ถูกปิดแล้ว ชิปที่นั่งอยู่คืนเข้ากระเป๋าแล้ว' : 'วงนี้ถูกปิดแล้ว');
@@ -37,6 +40,7 @@ export function useTableConnection<V, Out extends { t: string }>(
     conn.connect();
     return () => {
       unsub();
+      if (activeTable.peek()?.table === props.table) activeTable.value = null;
       conn.close();
     };
   }, [conn]);

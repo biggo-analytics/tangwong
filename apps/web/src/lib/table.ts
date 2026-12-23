@@ -12,6 +12,7 @@ type ServerMsg<V> =
   | { v: 1; t: 'chat'; msg: TableChat }
   | { v: 1; t: 'chats'; msgs: TableChat[] }
   | { v: 1; t: 'throw'; from: number; seat: number; item: ThrowItem }
+  | { v: 1; t: 'restarted'; name: string }
   | { v: 1; t: 'error'; code: string; message: string };
 
 const ERRORS: Record<string, string> = {
@@ -36,6 +37,8 @@ export class GameConnection<V, Out extends { t: string }> {
   onSay?: (seat: number, text: string) => void;
   onThrow?: (from: number, seat: number, item: ThrowItem) => void;
   onError?: (text: string) => void;
+  /** Someone seated started the game over (their name). */
+  onRestarted?: (name: string) => void;
   /** The house removed this table (or the whole house). No reconnecting after this. */
   onClosed?: () => void;
   /** The table server understands table frames (its welcome says so); an older one gets JSON. */
@@ -104,6 +107,9 @@ export class GameConnection<V, Out extends { t: string }> {
         return;
       case 'throw':
         this.onThrow?.(m.from, m.seat, m.item);
+        return;
+      case 'restarted':
+        this.onRestarted?.(m.name);
         return;
       case 'error':
         this.onError?.(ERRORS[m.code] ?? m.message);

@@ -1,5 +1,31 @@
 [
   {
+    "id": "game-invite",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ชวนเพื่อนมาเล่นเกมได้จากหัวโต๊ะ",
+      "กดชวนเพื่อนบนหัวโต๊ะของเกมไหนก็ได้ เลือกคนในบ้าน เพื่อนจะเห็นหน้าต่างชวนเล่นพร้อมเสียงเรียก กดไปเล่นแล้วนั่งที่ว่างให้เลย หรือกดไม่สะดวกก็ได้"
+    ],
+    "en": [
+      "Invite a friend to a game from the table header",
+      "Press Invite on any game table and pick someone in the house. They get a call-style window with a ring; Play seats them at a free chair, or they can say not now."
+    ]
+  },
+  {
+    "id": "game-reset",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ปุ่มเริ่มใหม่ในทุกเกม",
+      "คนที่นั่งอยู่ที่โต๊ะกดเริ่มใหม่ได้ กระดานและคะแนนชนะกลับเป็น 0 ทุกคนยังนั่งที่เดิม เกมที่ใช้ชิปไม่เสียชิปที่ลงในตานั้น และทุกคนที่โต๊ะเห็นว่าใครกด"
+    ],
+    "en": [
+      "A Start over button in every game",
+      "Anyone seated can press Start over. The board and win counts go back to 0 and everybody keeps their seat. Chip games lose no chips from the round cut short, and everyone at the table sees who pressed it."
+    ]
+  },
+  {
     "id": "cooler-games",
     "day": null,
     "kind": "improved",

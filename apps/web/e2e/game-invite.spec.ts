@@ -1,0 +1,101 @@
+import { expect, test } from '@playwright/test';
+import { closePeople, gamesTab, twoInHouse } from './helpers';
+
+test.afterEach(closePeople);
+
+/** Open the XO table (the house starts with xo-1) from the games gallery and sit down. */
+async function sitAtXo(p: import('@playwright/test').Page) {
+  await gamesTab(p);
+  await p
+    .getByRole('button', { name: /^เข้าวงโอเอ็กซ์/ })
+    .first()
+    .click();
+  const table = p.getByRole('region', { name: 'วงโอเอ็กซ์' });
+  await expect(table.getByRole('heading', { name: 'วงโอเอ็กซ์' })).toBeVisible();
+  await table.getByRole('button', { name: 'นั่งตรงนี้' }).first().click();
+  return table;
+}
+
+test('a friend is invited to a table, sees a call-style window, accepts and is seated', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors);
+  const table = await sitAtXo(a);
+
+  await table.getByRole('button', { name: 'ชวนเพื่อน' }).click();
+  const picker = a.getByRole('dialog', { name: 'ชวนเพื่อนมาเล่น' });
+  await expect(picker).toBeVisible();
+  await picker.locator('li', { hasText: 'แพรว' }).getByRole('button', { name: 'ชวน', exact: true }).click();
+  await expect(a.getByRole('dialog', { name: 'กำลังชวนเพื่อน' })).toContainText('กำลังชวน แพรว');
+
+  const call = b.getByRole('dialog', { name: 'ต้น ชวนเล่นเกม' });
+  await expect(call).toBeVisible();
+  await expect(call).toContainText('วงโอเอ็กซ์');
+  await call.getByRole('button', { name: 'ไปเล่น' }).click();
+
+  // the friend is at the table in the free seat; the inviter's window is gone
+  const mine = b.getByRole('region', { name: 'วงโอเอ็กซ์' });
+  await expect(mine.getByRole('heading', { name: 'วงโอเอ็กซ์' })).toBeVisible();
+  await expect(mine.locator('.x-seat').filter({ hasText: 'แพรว' })).toBeVisible();
+  await expect(a.getByRole('dialog', { name: 'กำลังชวนเพื่อน' })).toHaveCount(0);
+  expect(errors.filter((e) => !/404|Failed to load resource/.test(e))).toEqual([]);
+});
+
+test('cancelling an invitation closes the window of the person asked; "ไม่สะดวก" tells the inviter', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors);
+  const table = await sitAtXo(a);
+
+  await table.getByRole('button', { name: 'ชวนเพื่อน' }).click();
+  await a
+    .getByRole('dialog', { name: 'ชวนเพื่อนมาเล่น' })
+    .locator('li', { hasText: 'แพรว' })
+    .getByRole('button', { name: 'ชวน', exact: true })
+    .click();
+  const call = b.getByRole('dialog', { name: 'ต้น ชวนเล่นเกม' });
+  await expect(call).toBeVisible();
+  await a.getByRole('button', { name: 'ยกเลิกการชวน' }).click();
+  await expect(call).toHaveCount(0);
+
+  // the gap between two asks to the same person is a few seconds; then asking again works and "ไม่สะดวก" is answered
+  await expect(async () => {
+    await table.getByRole('button', { name: 'ชวนเพื่อน' }).click();
+    await a
+      .getByRole('dialog', { name: 'ชวนเพื่อนมาเล่น' })
+      .locator('li', { hasText: 'แพรว' })
+      .getByRole('button', { name: 'ชวน', exact: true })
+      .click();
+    await expect(call).toBeVisible({ timeout: 1500 });
+  }).toPass({ timeout: 15000 });
+  await call.getByRole('button', { name: 'ไม่สะดวก' }).click();
+  await expect(a.getByText('แพรว ยังไม่สะดวกเล่นตอนนี้')).toBeVisible();
+  await expect(a.getByRole('dialog', { name: 'กำลังชวนเพื่อน' })).toHaveCount(0);
+  expect(errors.filter((e) => !/404|Failed to load resource/.test(e))).toEqual([]);
+});
+
+test('"เริ่มใหม่" asks first, clears the board and win counts, keeps the seats and tells the table who did it', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors);
+  const table = await sitAtXo(a);
+  const other = await sitAtXo(b);
+  await table.getByRole('button', { name: 'เริ่มเล่น' }).click();
+  await expect(table.locator('.x-status')).toContainText('ตาคุณ (X)');
+  await table.getByRole('group', { name: 'กระดานโอเอ็กซ์' }).locator('.x-cell:not([disabled])').first().click();
+  await expect(table.getByRole('button', { name: /^ช่อง \d \S/ })).toHaveCount(1);
+
+  await table.getByRole('button', { name: 'เริ่มใหม่' }).click();
+  const ask = a.getByRole('dialog', { name: 'เริ่มเกมใหม่ทั้งหมด?' });
+  await ask.getByRole('button', { name: 'ไม่ใช่ตอนนี้' }).click();
+  await expect(table.getByRole('button', { name: /^ช่อง \d \S/ })).toHaveCount(1);
+
+  await table.getByRole('button', { name: 'เริ่มใหม่' }).click();
+  await a.getByRole('dialog', { name: 'เริ่มเกมใหม่ทั้งหมด?' }).getByRole('button', { name: 'เริ่มใหม่' }).click();
+  await expect(table.getByRole('button', { name: /^ช่อง \d \S/ })).toHaveCount(0);
+  await expect(table.locator('.x-seat').filter({ hasText: 'แพรว' })).toBeVisible();
+  await expect(other.locator('.x-seat').filter({ hasText: 'ต้น' })).toBeVisible();
+  await expect(b.getByText('ต้น เริ่มเกมใหม่')).toBeVisible();
+  expect(errors.filter((e) => !/404|Failed to load resource/.test(e))).toEqual([]);
+});

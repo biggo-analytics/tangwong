@@ -516,6 +516,10 @@ export class HouseSession {
   onLoan?: (n: LoanNotice) => void;
   /** One-to-one talk messages from someone (ask, yes, no, end). */
   onTalk?: (from: number, op: 'ask' | 'yes' | 'no' | 'end') => void;
+  /** Someone invites me to a game table (ask), answered my invitation (yes, no) or withdrew theirs (end). */
+  onGameInvite?: (from: number, table: string, op: 'ask' | 'yes' | 'no' | 'end') => void;
+  /** My game invitation was refused: `invite_wait` (seconds left in `reason`), `no_target` or `no_table`. */
+  onInviteError?: (code: string, reason?: string) => void;
   onLeave?: (sid: number) => void;
   /** Called when a reconnected socket receives a new session id (stale P2P links from the old sid must be dropped). */
   onReset?: () => void;
@@ -1412,6 +1416,9 @@ export class HouseSession {
       case 'talk':
         this.onTalk?.(m.from, m.op);
         return;
+      case 'game.invite':
+        this.onGameInvite?.(m.from, m.table, m.op);
+        return;
       case 'poke':
         this.onPoke?.(m.from);
         return;
@@ -1653,6 +1660,8 @@ export class HouseSession {
       case 'error':
         this.lastError.value = m.code;
         if (m.code === 'poke_wait' || m.code === 'no_target') this.onPokeError?.(m.code, m.reason);
+        if (m.code === 'invite_wait' || m.code === 'no_target' || m.code === 'no_table')
+          this.onInviteError?.(m.code, m.reason);
         if (m.code === 'layout_invalid') this.onLayoutError?.(m.reason ?? '');
         if (m.code === 'mt_knock_wait' || m.code === 'mt_not_locked') this.meetKnocked.value = null;
         if (OWN_ERRORS.has(m.code)) this.onOwnError?.(m.code, m.reason);
