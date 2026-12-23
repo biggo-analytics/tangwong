@@ -1,4 +1,5 @@
 import { batch, computed, effect, signal, untracked, useComputed, useSignal } from '@preact/signals';
+import { gameInfoOfTable } from '@tangwong/games';
 import { currentTurn, MEET_ZONE, type MeetView, nextDaily } from '@tangwong/meeting';
 import type { HouseView, Member, Status, TableSummary, ThrowItem } from '@tangwong/protocol';
 import {
@@ -1375,7 +1376,9 @@ function HouseShell({ view }: { view: HouseView }) {
     sideOpen.value = false;
     setCard.value = null;
     tableSat.current = false;
-    tableOpts.value = t.players.length >= t.seats ? { spectate: true } : { autoSit: 0 };
+    // a chips table asks for a buy-in: the person sits down with its own button, never as a side effect of accepting
+    const chips = gameInfoOfTable(id)?.economy === 'chips';
+    tableOpts.value = t.players.length >= t.seats ? { spectate: true } : chips ? {} : { autoSit: 0 };
     table.value = id;
   };
   /** Open the set's game screen to watch only. */

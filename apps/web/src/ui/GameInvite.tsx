@@ -24,7 +24,8 @@ function Dlg(p: { label: string; onClose?: () => void; children: ComponentChildr
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = box.current;
-    el?.querySelector<HTMLElement>('[data-initial-focus]')?.focus({ preventScroll: true });
+    // an invitation focuses the window itself, so a stray Enter or Space cannot accept it
+    (el?.querySelector<HTMLElement>('[data-initial-focus]') ?? el)?.focus({ preventScroll: true });
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && p.onClose) {
         e.preventDefault();
@@ -43,7 +44,7 @@ function Dlg(p: { label: string; onClose?: () => void; children: ComponentChildr
         if (e.target === e.currentTarget) p.onClose?.();
       }}
     >
-      <div ref={box} class="gi-card" role="dialog" aria-modal="true" aria-label={p.label}>
+      <div ref={box} tabIndex={-1} class="gi-card" role="dialog" aria-modal="true" aria-label={p.label}>
         {p.children}
       </div>
     </div>
@@ -264,7 +265,7 @@ export function GameInviteLayer(p: { house: HouseSession; talkBusy: boolean; onG
       )}
       {o && (
         <Dlg label={t('กำลังชวนเพื่อน', 'Inviting a friend')}>
-          <div class="gi-av ring">{oe && <Portrait pid={ensurePerson(oe.uid, oe.name, oe.look)} />}</div>
+          <div class="gi-av gi-ring">{oe && <Portrait pid={ensurePerson(oe.uid, oe.name, oe.look)} />}</div>
           <h4>{t(`กำลังชวน ${nameOf(o.to)}…`, `Inviting ${nameOf(o.to)}…`)}</h4>
           <GameChip text={tableLabel(o.table, summaryOf(o.table))} />
           <p>
@@ -287,14 +288,14 @@ export function GameInviteLayer(p: { house: HouseSession; talkBusy: boolean; onG
       )}
       {shown && (
         <Dlg label={t(`${nameOf(shown.from)} ชวนเล่นเกม`, `${nameOf(shown.from)} invites you to a game`)}>
-          <div class="gi-av ring">{he && <Portrait pid={ensurePerson(he.uid, he.name, he.look)} />}</div>
+          <div class="gi-av gi-ring">{he && <Portrait pid={ensurePerson(he.uid, he.name, he.look)} />}</div>
           <h4>{t(`${nameOf(shown.from)} ชวนเล่นเกม`, `${nameOf(shown.from)} invites you to play`)}</h4>
           <GameChip text={tableLabel(shown.table, summaryOf(shown.table))} />
           <div class="gi-row">
             <button type="button" class="gi-btn" onClick={() => answer(false)}>
               {t('ไม่สะดวก', 'Not now')}
             </button>
-            <button type="button" class="gi-btn yes" data-initial-focus onClick={() => answer(true)}>
+            <button type="button" class="gi-btn yes" onClick={() => answer(true)}>
               {t('ไปเล่น', 'Play')}
             </button>
           </div>

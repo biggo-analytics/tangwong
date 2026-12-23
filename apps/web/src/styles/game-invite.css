@@ -51,11 +51,13 @@
   height: 34px;
 }
 .gi-av .por {
+  position: relative;
+  z-index: 1;
   width: 64px;
   height: 64px;
 }
-.gi-av.ring::before,
-.gi-av.ring::after {
+.gi-av.gi-ring::before,
+.gi-av.gi-ring::after {
   content: "";
   position: absolute;
   inset: -6px;
@@ -63,8 +65,9 @@
   border: 3px solid var(--accent);
   animation: gi-pulse 1.6s ease-out infinite;
   pointer-events: none;
+  z-index: 0;
 }
-.gi-av.ring::after {
+.gi-av.gi-ring::after {
   animation-delay: 0.8s;
 }
 @keyframes gi-pulse {
@@ -78,8 +81,8 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .gi-av.ring::before,
-  .gi-av.ring::after {
+  .gi-av.gi-ring::before,
+  .gi-av.gi-ring::after {
     animation: none;
     opacity: 0.5;
   }
