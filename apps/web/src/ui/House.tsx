@@ -1627,12 +1627,12 @@ function HouseShell({ view }: { view: HouseView }) {
   pipPropsRef.current = pipProps;
   useEffect(() => {
     if (waitingInSimple) return;
-    const stop = autoPip(() => pipPropsRef.current());
+    const stop = autoPip(() => pipPropsRef.current(), music.listening);
     return () => {
       stop();
       closePip();
     };
-  }, [media, waitingInSimple]);
+  }, [media, music, waitingInSimple]);
 
   /** Voice for game table screens: who is talking or muted (by uid) and my own mic. */
   const tableVoice = useMemo<TableVoice>(

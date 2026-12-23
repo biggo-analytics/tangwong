@@ -3,6 +3,7 @@ import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import { type LocalMedia, type MediaKind, mediaDuration } from '../lib/media';
+import { MediaAnchor } from '../lib/media-anchor';
 import type { MediaPrivacy } from '../lib/media-privacy';
 import type { Mesh } from '../lib/rtc';
 import { whoHearsMe } from '../world/hearing';
@@ -228,7 +229,7 @@ export async function togglePip(props: OpenProps): Promise<boolean> {
 }
 
 /** The browser decides when a tab switch qualifies for automatic PiP. Do not claim an inactive device. */
-export function autoPip(props: () => OpenProps): () => void {
+export function autoPip(props: () => OpenProps, music?: ReadonlySignal<boolean>): () => void {
   const session = typeof navigator !== 'undefined' ? navigator.mediaSession : undefined;
   const api = pipApi();
   if (!api || !session) return () => {};
@@ -264,6 +265,14 @@ export function autoPip(props: () => OpenProps): () => void {
     }
   };
   const stopMic = effect(() => report('setMicrophoneActive', props().media.mic.value));
+  // with the house music on, keep this page the one Chrome sends the mini-window action to (see media-anchor.ts)
+  const anchor = new MediaAnchor();
+  const stopAnchor = effect(() => {
+    const { media } = props();
+    const live = media.mic.value || media.cam.value || media.share.value;
+    if (live && music?.value) anchor.start();
+    else anchor.stop();
+  });
   const stopCam = effect(() => report('setCameraActive', props().media.cam.value));
   document.addEventListener('visibilitychange', back);
   try {
@@ -278,6 +287,8 @@ export function autoPip(props: () => OpenProps): () => void {
   return () => {
     stopMic();
     stopCam();
+    stopAnchor();
+    anchor.stop();
     report('setMicrophoneActive', false);
     report('setCameraActive', false);
     document.removeEventListener('visibilitychange', back);
