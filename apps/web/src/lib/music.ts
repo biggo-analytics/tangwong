@@ -151,6 +151,28 @@ export class MusicPlayer {
         this.talking.value;
         this.setVolume();
       }),
+      // the browser's own media controls (and media keys): next and previous move the house queue, as in the panel
+      effect(() => {
+        const session = typeof navigator !== 'undefined' ? navigator.mediaSession : undefined;
+        if (!session || !this.listening.value) return;
+        const step = (t: 'music.next' | 'music.prev') => () => {
+          const cur = house.music.peek()?.st.cur;
+          house.send({ t, ...(cur == null ? {} : { id: cur }) });
+        };
+        const set = (a: MediaSessionAction, fn: MediaSessionActionHandler | null) => {
+          try {
+            session.setActionHandler(a, fn);
+          } catch {
+            // an action this browser does not know
+          }
+        };
+        set('nexttrack', step('music.next'));
+        set('previoustrack', step('music.prev'));
+        return () => {
+          set('nexttrack', null);
+          set('previoustrack', null);
+        };
+      }),
     );
   }
 

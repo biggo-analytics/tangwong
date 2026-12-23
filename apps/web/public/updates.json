@@ -1,5 +1,18 @@
 [
   {
+    "id": "music-media-keys",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ข้ามเพลงจากปุ่มสื่อของเบราว์เซอร์",
+      "ปุ่มถัดไปและก่อนหน้าในแผงควบคุมสื่อของเบราว์เซอร์หรือปุ่มบนคีย์บอร์ด เลื่อนเพลงในคิวของบ้านเหมือนกดในแผงเพลง"
+    ],
+    "en": [
+      "Skip songs from the browser's media controls",
+      "Next and previous in the browser's media controls or on the keyboard move the house queue, like the music panel."
+    ]
+  },
+  {
     "id": "spy-accuse-again",
     "day": null,
     "kind": "fixed",

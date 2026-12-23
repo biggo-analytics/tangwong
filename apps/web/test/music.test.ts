@@ -486,3 +486,28 @@ describe('loading the YouTube API', () => {
     expect(t.player.failed.value).toBe(false);
   });
 });
+
+describe('the browser media controls', () => {
+  it('next and previous move the house queue while I listen, and are released when I stop', () => {
+    const handlers = new Map<string, MediaSessionActionHandler | null>();
+    Object.defineProperty(navigator, 'mediaSession', {
+      configurable: true,
+      value: { setActionHandler: (a: string, fn: MediaSessionActionHandler | null) => handlers.set(a, fn) },
+    });
+    const s = setup();
+    s.house.music.value = view({});
+    expect(handlers.get('nexttrack')).toBeUndefined();
+    s.player.listen(true);
+    handlers.get('nexttrack')!({ action: 'nexttrack' });
+    handlers.get('previoustrack')!({ action: 'previoustrack' });
+    expect(s.sent.filter((m) => m.t === 'music.next' || m.t === 'music.prev')).toEqual([
+      { t: 'music.next', id: 1 },
+      { t: 'music.prev', id: 1 },
+    ]);
+    s.player.listen(false);
+    expect(handlers.get('nexttrack')).toBeNull();
+    expect(handlers.get('previoustrack')).toBeNull();
+    s.player.dispose();
+    Reflect.deleteProperty(navigator, 'mediaSession');
+  });
+});
