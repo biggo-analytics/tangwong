@@ -5,27 +5,28 @@ test.afterEach(closePeople);
 
 test.describe('release update', () => {
   test.use({ serviceWorkers: 'block' });
-  test('a confirmed release reloads the current address even after hiding the failed-import hint', async ({ page }) => {
+  test('a new release only shows the bar: the page is not reloaded until the button is pressed', async ({ page }) => {
     const path = '/?view=team#features';
     await page.goto(path);
     await expect(page.getByRole('button', { name: 'เริ่มใช้งานฟรี' })).toBeVisible();
     const bar = page.locator('[data-stale-build]');
-    await page.evaluate(() => dispatchEvent(new Event('vite:preloadError')));
-    await bar.getByRole('button', { name: 'ซ่อน' }).click();
     await expect(bar).toHaveCount(0);
-    // Only the version document changes. Keep the old shell after reload to exercise the loop guard.
+    let loads = 0;
+    page.on('load', () => loads++);
     await page.route('**/build.json', (route) => route.fulfill({ json: { build: 1_800_000_000_001 } }));
     await expect(async () => {
       await page.evaluate(() => dispatchEvent(new Event('online')));
-      await expect(page.locator('[data-update-required]')).toBeVisible({ timeout: 1500 });
+      await expect(bar).toBeVisible({ timeout: 1500 });
     }).toPass({ timeout: 10000 });
-    const warning = page.locator('[data-update-required]');
-    await expect(warning).toContainText('บันทึกงานก่อน');
-    await expect(warning.getByRole('button', { name: 'ซ่อน' })).toHaveCount(0);
-    await page.waitForEvent('load', { timeout: 35000 });
+    await expect(bar).toContainText('มีเวอร์ชันใหม่');
+    await expect(page.locator('[data-update-required]')).toHaveCount(0);
+    // no countdown and no reload of its own
+    await page.waitForTimeout(3000);
+    expect(loads).toBe(0);
+    await expect(bar).toBeVisible();
     await expect(page).toHaveURL(new URL(path, page.url()).href);
-    await expect(page.getByRole('button', { name: 'เริ่มใช้งานฟรี' })).toBeVisible();
-    await expect(warning).toHaveCount(0);
+    await bar.getByRole('button', { name: 'ซ่อน' }).click();
+    await expect(bar).toHaveCount(0);
   });
 });
 

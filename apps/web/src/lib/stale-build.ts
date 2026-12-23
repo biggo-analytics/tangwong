@@ -6,7 +6,6 @@ export const staleBuild = signal(false);
 export const staleHidden = signal(false);
 /** A house call is on. Only the manual recovery hint changes during a call. */
 export const staleBusy = signal(false);
-export const reloadIn = signal(0);
 
 export const markStale = () => {
   staleBuild.value = true;
@@ -24,14 +23,18 @@ export function watchPreloadErrors(): () => void {
   return () => removeEventListener('vite:preloadError', on);
 }
 
-/** A missing lazy chunk alone is not proof of a deploy. Confirm the release again before interrupting a call. */
-export function watchReleases(build: number, reload = () => location.reload()) {
+/**
+ * A missing lazy chunk alone is not proof of a deploy, so ask the server which build it serves. A different build only
+ * shows the "new version" bar: the page never reloads by itself, the person presses the button when it suits them.
+ */
+export function watchReleases(build: number) {
   let stopped = false;
   let checking = false;
-  let timer: ReturnType<typeof setInterval> | undefined;
+  let seen = build;
+  let released = false;
   const worker = navigator.serviceWorker;
-  const check = async (confirm?: number) => {
-    if (checking || stopped || timer || navigator.onLine === false) return;
+  const check = async () => {
+    if (checking || stopped || navigator.onLine === false) return;
     checking = true;
     try {
       const response = await fetch('/build.json', {
@@ -40,27 +43,22 @@ export function watchReleases(build: number, reload = () => location.reload()) {
         signal: AbortSignal.timeout(8000),
       });
       const next = response.ok && (await response.json()).build;
-      if (stopped || !Number.isSafeInteger(next) || next < 1e12 || next === build) return;
-      // Per history entry, so all tabs reload independently even if storage is disabled.
-      if (Date.now() - history.state?.twReload < 120_000) return;
-      if (confirm === next) {
-        history.replaceState({ ...history.state, twReload: Date.now() }, '');
-        reload();
+      if (stopped || !Number.isSafeInteger(next) || next < 1e12) return;
+      if (next === build) {
+        // The release was rolled back: drop only the notice this check raised.
+        if (released) staleBuild.value = released = false;
+        seen = build;
         return;
       }
+      if (next === seen && released) return;
+      seen = next;
+      if (!released) staleHidden.value = false;
+      released = true;
+      markStale();
       void worker
         ?.getRegistration()
         .then((r) => r?.update())
         .catch(() => undefined);
-      const end = Date.now() + 15_000;
-      reloadIn.value = 15;
-      timer = setInterval(() => {
-        reloadIn.value = Math.max(0, Math.ceil((end - Date.now()) / 1000));
-        if (reloadIn.peek()) return;
-        clearInterval(timer);
-        timer = undefined;
-        void check(next);
-      }, 1000);
     } catch {
       // Offline, timed out, or a non-JSON edge response. Keep the working page and try again.
     } finally {
@@ -83,9 +81,7 @@ export function watchReleases(build: number, reload = () => location.reload()) {
   refresh();
   return () => {
     stopped = true;
-    clearInterval(timer);
     clearInterval(poll);
-    reloadIn.value = 0;
     worker?.removeEventListener('controllerchange', refresh);
     worker?.removeEventListener('message', reply);
     for (const event of events) removeEventListener(event, refresh);

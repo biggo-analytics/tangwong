@@ -1,5 +1,31 @@
 [
   {
+    "id": "update-no-auto-reload",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "เวอร์ชันใหม่ไม่โหลดหน้าให้เอง",
+      "เมื่อมีเวอร์ชันใหม่ ตั้งวงแค่แจ้งที่แถบ \"มีเวอร์ชันใหม่\" ไม่นับถอยหลังและไม่โหลดหน้าเอง กด \"โหลดใหม่\" เมื่อพร้อม"
+    ],
+    "en": [
+      "A new version no longer reloads the page by itself",
+      "When a new version is out, TangWong only shows the \"new version\" bar. There is no countdown and no automatic reload; press Reload when you are ready."
+    ]
+  },
+  {
+    "id": "call-ring-heard",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "เสียงเรียกดังแน่นอน แม้เพิ่งเปิดหน้า",
+      "คนที่ถูกเรียกอาจไม่ได้ยินเสียงเลยถ้ายังไม่ได้แตะหน้าจอ หรือปิดเสียงเอฟเฟกต์ไว้ ตอนนี้เสียงเรียกและเสียงแชทไม่ขึ้นกับสองอย่างนี้แล้ว"
+    ],
+    "en": [
+      "The call ring is always heard, even right after opening the page",
+      "A person who was called could hear nothing if they had not touched the page yet, or had turned the effect sounds off. The call ring and chat sounds no longer depend on either."
+    ]
+  },
+  {
     "id": "spy-accuse-again",
     "day": null,
     "kind": "fixed",

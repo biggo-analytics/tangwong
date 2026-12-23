@@ -19,6 +19,7 @@ import { gamesAtSpot, installed, installedAtSpot, installedForTable, spotActOf }
 import type { TableVoice } from '../games/kit';
 import { TableContext } from '../games/kit/Watchers';
 import { ApiError, api, errorText } from '../lib/api';
+import { armAudioUnlock } from '../lib/audio-unlock';
 import { parseMsgParam } from '../lib/chat-links';
 import { type ChatSoundKind, chatSound } from '../lib/chat-sound';
 import { freshMembers } from '../lib/fresh-members';
@@ -713,8 +714,10 @@ function HouseShell({ view }: { view: HouseView }) {
     addEventListener('focus', onFocus);
     // the saved levels of the game, effect and alert sounds
     const stopMixer = bindSfx(A.SFX);
+    const stopUnlock = armAudioUnlock(A.SFX);
     return () => {
       stopMixer();
+      stopUnlock();
       stopChips();
       clearInterval(iceTimer);
       stopCheck();
