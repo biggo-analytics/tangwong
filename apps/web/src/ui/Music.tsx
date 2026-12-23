@@ -366,9 +366,11 @@ function scrollParent(el: HTMLElement | null): HTMLElement | null {
   }
   return null;
 }
-/** How close to the top or bottom edge of the list (px) a drag starts scrolling it, and the fastest it goes (px a frame). */
+/** How close to the top or bottom edge of the list (px) a drag starts scrolling it, and the fastest it goes (px a millisecond, so a slow or late frame scrolls as far as its time says). */
 const EDGE = 56;
-const EDGE_SPEED = 18;
+const EDGE_SPEED = 1.1;
+/** The longest time one frame counts for (ms), so a stalled frame cannot throw the list a long way. */
+const MAX_FRAME = 100;
 
 function Queue({ music, upcoming }: { music: MusicPlayer; upcoming: MusicTrack[] }) {
   const move = useQueueMoves(music, upcoming);
@@ -378,6 +380,7 @@ function Queue({ music, upcoming }: { music: MusicPlayer; upcoming: MusicTrack[]
   const scroller = useRef<HTMLElement | null>(null);
   const lastY = useRef(0);
   const frame = useRef(0);
+  const lastT = useRef(0);
   /** A song being dragged and the order of the list while it is. */
   const [drag, setDrag] = useState<{ id: number; order: number[] } | null>(null);
   const dragNow = useRef(drag);
@@ -392,6 +395,7 @@ function Queue({ music, upcoming }: { music: MusicPlayer; upcoming: MusicTrack[]
   const stopScroll = () => {
     cancelAnimationFrame(frame.current);
     frame.current = 0;
+    lastT.current = 0;
   };
   useEffect(() => stopScroll, []);
 
@@ -410,7 +414,9 @@ function Queue({ music, upcoming }: { music: MusicPlayer; upcoming: MusicTrack[]
     if (order.some((v, i) => v !== d.order[i])) setDrag({ id: d.id, order });
   };
   /** One frame of edge scrolling: the closer the pointer is to an edge, the faster; the drop place follows. */
-  const tick = () => {
+  const tick = (now: number) => {
+    const dt = lastT.current ? Math.min(MAX_FRAME, Math.max(0, now - lastT.current)) : 16;
+    lastT.current = now;
     frame.current = 0;
     const s = scroller.current;
     if (!s || !dragNow.current) return;
@@ -419,7 +425,7 @@ function Queue({ music, upcoming }: { music: MusicPlayer; upcoming: MusicTrack[]
     const near = (d: number) => Math.min(1, Math.max(0, (zone - d) / zone));
     const speed = near(lastY.current - box.top) * -1 + near(box.bottom - lastY.current);
     if (speed) {
-      s.scrollTop += Math.round(speed * EDGE_SPEED) || Math.sign(speed);
+      s.scrollTop += Math.round(speed * EDGE_SPEED * dt) || Math.sign(speed);
       place(lastY.current);
     }
     frame.current = requestAnimationFrame(tick);
