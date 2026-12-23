@@ -16,7 +16,7 @@ test('a house invitation opens a game, a group poll creates one event and catchu
   const { a, b } = await twoInHouse(browser, errors);
   const poll = await select(a, 'โหวต');
   await poll.getByRole('button', { name: '＋ สร้างใหม่' }).click();
-  await poll.getByRole('button', { name: '🗓️ เวลานัด' }).click();
+  await poll.getByRole('button', { name: 'เวลานัด' }).click();
   await poll.getByLabel('หัวข้อนัด').fill('ทริปของบ้าน');
   await poll.getByRole('button', { name: 'สร้างโหวต' }).click();
   const ballot = await select(b, 'โหวต');

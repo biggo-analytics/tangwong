@@ -151,10 +151,10 @@ export function RolesTab(props: {
   const switcher = (
     <div class="rl-seg" role="tablist" aria-label="มุมมอง">
       <button type="button" role="tab" aria-selected={draft.view === 'list'} onClick={() => set({ view: 'list' })}>
-        ☰ ทีละบทบาท
+        <Icon name="menu" /> ทีละบทบาท
       </button>
       <button type="button" role="tab" aria-selected={draft.view === 'table'} onClick={() => set({ view: 'table' })}>
-        ▦ ตารางรวม
+        <Icon name="grid" /> ตารางรวม
       </button>
     </div>
   );

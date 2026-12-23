@@ -15,7 +15,7 @@ import type { HouseSession } from '../lib/house';
 import { chatRoom, toast } from '../lib/store';
 import { useVisibleTick } from '../lib/visible-tick';
 import '../styles/votes.css';
-import { ConfirmButton } from './common';
+import { ConfirmButton, Icon } from './common';
 
 const DAY = 86_400_000;
 const localTime = (at: number) => new Date(at + 7 * 3_600_000).toISOString().slice(0, 16);
@@ -24,7 +24,7 @@ const send = (house: HouseSession, action: SocialAction) => {
   if (house.status.peek() !== 'open') return toast('รอเชื่อมต่อบ้านอีกครั้ง');
   house.send({ t: 'social', action });
 };
-const MARK = { choice: '📊', signup: '✋', ask: '❓' } as const;
+const MARK = { choice: 'poll', signup: 'hand', ask: 'help' } as const;
 const KIND = { choice: 'ตัวเลือก', signup: 'ลงชื่อ', ask: 'ถามแบบไม่บอกชื่อ' } as const;
 
 /** Only a plain https link is drawn as a link; the server checks it too. */
@@ -79,7 +79,11 @@ function Choice({ house, x, open }: { house: HouseSession; x: Extract<VoteView, 
             >
               <span class="vote-name">
                 {o.voted ? '✓ ' : ''}
-                {win ? '🏆 ' : ''}
+                {win && (
+                  <>
+                    <Icon name="prize" />{' '}
+                  </>
+                )}
                 {o.name}
               </span>
               <b>{o.count}</b>
@@ -172,7 +176,7 @@ function Ask({ house, x, open }: { house: HouseSession; x: Extract<VoteView, { t
             disabled={!open}
             onClick={() => send(house, { kind: 'ask.like', id: x.id, q: q.id, on: !q.liked })}
           >
-            👍 {q.likes}
+            <Icon name="like" /> {q.likes}
           </button>
           {(q.mine || staff) && (
             <ConfirmButton
@@ -219,7 +223,7 @@ function Item({ house, x, head }: { house: HouseSession; x: VoteView; head?: Com
   return (
     <>
       <h4>
-        {MARK[x.type]} {x.title}
+        <Icon name={MARK[x.type]} /> {x.title}
       </h4>
       <small>
         โดย {x.by} · {voteSummary(x, now)}
@@ -316,7 +320,7 @@ function Create({ house, type, done }: { house: HouseSession; type: 'choice' | '
   return (
     <form onSubmit={submit}>
       <h4>
-        {MARK[type]} {KIND[type]}
+        <Icon name={MARK[type]} /> {KIND[type]}
       </h4>
       <label>
         หัวข้อ
@@ -344,7 +348,7 @@ function Create({ house, type, done }: { house: HouseSession; type: 'choice' | '
                 onInput={(e) => setOpt(i, { link: e.currentTarget.value })}
               />
               <label class="vote-file">
-                📷 {o.pic ? o.pic.name : 'รูป'}
+                <Icon name="photo" /> {o.pic ? o.pic.name : 'รูป'}
                 <input
                   type="file"
                   accept={INLINE_IMAGE_TYPES.join(',')}
@@ -485,11 +489,11 @@ export function VotesPane({ house, timePoll }: { house: HouseSession; timePoll: 
           <div class="social-line">
             {(['choice', 'signup', 'ask'] as const).map((k) => (
               <button key={k} type="button" class="btn" onClick={() => setMode(k)}>
-                {MARK[k]} {KIND[k]}
+                <Icon name={MARK[k]} /> {KIND[k]}
               </button>
             ))}
             <button type="button" class="btn" onClick={() => setMode('time')}>
-              🗓️ เวลานัด
+              <Icon name="calendar" /> เวลานัด
             </button>
           </div>
         </article>
@@ -497,7 +501,9 @@ export function VotesPane({ house, timePoll }: { house: HouseSession; timePoll: 
       {filter !== 'closed' &&
         polls.map((p) => (
           <article key={`t${p.id}`}>
-            <h4>🗓️ {p.title}</h4>
+            <h4>
+              <Icon name="calendar" /> {p.title}
+            </h4>
             <small>เวลานัด (แบบเดิม) · โดย {p.name}</small>
             <button type="button" class="btn sm" onClick={() => setMode('time')}>
               เปิด
@@ -516,7 +522,7 @@ export function VotesPane({ house, timePoll }: { house: HouseSession; timePoll: 
           ) : (
             <button type="button" class="vote-head" onClick={() => setOpenId(x.id)}>
               <b>
-                {MARK[x.type]} {x.title}
+                <Icon name={MARK[x.type]} /> {x.title}
               </b>
               <small>{voteSummary(x, now)}</small>
             </button>
