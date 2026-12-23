@@ -1,5 +1,18 @@
 [
   {
+    "id": "cooler-app",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เครื่องร้อนน้อยลงตอนพิมพ์แชทหรือเลื่อนแชท",
+      "เมื่อพิมพ์ข้อความ เลื่อนแชท หรือใช้แผงข้าง แผนที่ที่ไม่ได้ขยับไม่ต้องวาดใหม่เต็มความเร็วอีกต่อไป เครื่องจึงทำงานเบาลงและร้อนน้อยลง หน้าตาเหมือนเดิม"
+    ],
+    "en": [
+      "Your device runs cooler while you type or scroll in chat",
+      "When you type, scroll the chat or use a side panel, a map that is not moving no longer repaints at full speed. The device works less and warms up less. Nothing looks different."
+    ]
+  },
+  {
     "id": "report-outcomes",
     "day": null,
     "kind": "new",
