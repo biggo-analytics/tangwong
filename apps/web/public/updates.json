@@ -1,5 +1,18 @@
 [
   {
+    "id": "day-pill-night-readable",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ป้ายวันที่ในแชทอ่านออกในธีมกลางคืน",
+      "ป้าย วันนี้ ที่ค้างอยู่ด้านบนของแชทเคยเป็นสีอ่อนจนตัวหนังสือสีขาวหายไปในธีมกลางคืน ตอนนี้ใช้สีเข้มที่อ่านง่ายแล้ว"
+    ],
+    "en": [
+      "The chat date pill is readable at night",
+      "The Today pill at the top of the chat was pale, so its white text vanished in the night theme. It now uses a dark colour that reads clearly."
+    ]
+  },
+  {
     "id": "music-drag-scroll-steady",
     "day": null,
     "kind": "fixed",
