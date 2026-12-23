@@ -1,5 +1,18 @@
 [
   {
+    "id": "person-over-desk-items",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "คนนั่งอยู่หน้าโต๊ะไม่ถูกของบนโต๊ะบังแล้ว",
+      "คนที่นั่งหรือยืนอยู่หน้าโต๊ะ เช่น ในออฟฟิศ เดิมถูกต้นไม้หรือกล่องบนโต๊ะวาดทับหัว ตอนนี้ตัวคนอยู่ด้านหน้าของที่วางบนโต๊ะ ส่วนของที่เลือกไว้หน้ายังบังคนเหมือนเดิม"
+    ],
+    "en": [
+      "Someone sitting at a desk is no longer hidden by the things on it",
+      "A person sitting or standing in front of a desk, such as in the office, had their head drawn over by a plant or box on the desk. They are now drawn in front of what is on the desk, and pieces set to the front still cover people."
+    ]
+  },
+  {
     "id": "desk-note-button-readable",
     "day": null,
     "kind": "fixed",

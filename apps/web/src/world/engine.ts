@@ -113,6 +113,7 @@ import { planRoomArt, prefabArt } from './prefab-art';
 import { seatDepth, seatPose, showsLegs } from './seat';
 import { footBlocked } from './table-top';
 import { fitTag } from './tag-fit';
+import { overTops, type TopPiece } from './top-order';
 
 export const EMOJI: Record<Emote, string> = {
   wave: '👋',
@@ -432,6 +433,8 @@ interface DecorIndex {
   sets: Piece[];
   /** Where a sitter sits on each seat: the depth they are drawn at, and whether their legs show. */
   sits: { x: number; y: number; depth: number; legs: boolean }[];
+  /** The small pieces on desk and table tops that people in front of them are drawn over. */
+  tops: TopPiece[];
   /** Test hooks that only change with the list, worked out when first asked for. */
   deskTop?: string;
 }
@@ -2448,7 +2451,9 @@ export class World {
       tabled: [],
       sets: [],
       sits: [],
+      tops: [],
     };
+    const seats: { q: Piece; sit: DecorIndex['sits'][number]; order: 'behind' | 'over'; cx: number }[] = [];
     for (const p of this.decor) {
       const base = DECOR_BY_ID.get(p.item);
       if (!base) continue;
@@ -2473,6 +2478,7 @@ export class World {
         // things put on a desk top draw over everything that lies on it (a PC set included), but under the chair
         const o = drawOrder(d, p);
         q.item = { y: p.y, o, dec: { d, x: p.x, turn: p.turn, flip: p.flip, w: p.w, h: p.h } };
+        if (d.top && p.layer !== 'front') ix.tops.push({ x0: p.x, x1: p.x + pic.w, y: p.y, o });
       }
       // the spy set's rear sofa stands over the people who sit behind it (they are drawn just after the rest of the set)
       if (d.boardSet === 'spy') q.front = { y: p.y, o: p.y + 0.55, dec: { d, x: p.x, live: { layer: 'front' } } };
@@ -2486,8 +2492,18 @@ export class World {
       }
       if (decorUse(d) === 'sit') {
         const pose = seatPose(p, decorPic(d, p.turn), decorFacing(d, p.turn ?? 0, !!p.flip));
-        ix.sits.push({ x: pose.x, y: pose.y, depth: seatDepth(p.y, pose.order), legs: showsLegs(pose.dir) });
+        const sit = { x: pose.x, y: pose.y, depth: seatDepth(p.y, pose.order), legs: showsLegs(pose.dir) };
+        ix.sits.push(sit);
+        seats.push({ q, sit, order: pose.order, cx: pose.x });
       }
+    }
+    // a seat in front of a desk is drawn over the small pieces on that desk (and its sitter between the two), so the
+    // pieces do not hide the sitter's head
+    for (const { q, sit, order, cx } of seats) {
+      const o = overTops(q.p.y, cx, ix.tops);
+      if (o === q.p.y) continue;
+      if (q.item) q.item.o = o;
+      sit.depth = seatDepth(o, order);
     }
     this.idx = ix;
     return ix;
@@ -5403,10 +5419,12 @@ export class World {
       }
     }
     // (the test hook below counts everyone, drawn or not)
-    const who: DrawItem[] = [{ y: me.y, o: this.seatKey(me) ?? me.y, pid: myPid, e: me }];
+    const tops = this.index().tops;
+    // a sitter's key already follows the seat; someone standing in front of a desk draws over the pieces on it
+    const keyOf = (e: { x: number; y: number; sit: boolean }) => this.seatKey(e) ?? overTops(e.y, e.x, tops);
+    const who: DrawItem[] = [{ y: me.y, o: keyOf(me), pid: myPid, e: me }];
     for (const e of house.ents.values())
-      if (this.visiblePeer(e.zone))
-        who.push({ y: e.y, o: this.seatKey(e) ?? e.y, pid: ensurePerson(e.uid, e.name, e.look), e });
+      if (this.visiblePeer(e.zone)) who.push({ y: e.y, o: keyOf(e), pid: ensurePerson(e.uid, e.name, e.look), e });
     this.markLz(who);
     for (const it of who) {
       const e = it.e!;
