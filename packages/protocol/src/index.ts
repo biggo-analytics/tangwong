@@ -984,6 +984,16 @@ export const POKE_GAP_MS = 30_000;
 export const INVITE_GAP_MS = 5_000;
 /** How long a game invitation waits for an answer before it withdraws itself. */
 export const INVITE_TTL_MS = 30_000;
+/** How long a "start over" request waits for the people seated at the table. */
+export const RESET_TTL_MS = 30_000;
+/** Why a "start over" request was dropped: someone said no, the asker withdrew, time ran out, or the seats changed. */
+export type ResetEnd = 'no' | 'cancel' | 'timeout' | 'left';
+/** A "start over" request: who asked, the people seated (each with their answer) and when it runs out (ms). */
+export type ResetRequest = {
+  by: string;
+  voters: { uid: string; name: string; yes: boolean }[];
+  until: number;
+};
 
 /** Most people in one talk group, pending invites included. */
 export const MAX_GROUP = 8;
@@ -1668,6 +1678,11 @@ export type TableServerMsg<V = unknown> =
   | { v: 1; t: 'throw'; from: number; seat: number; item: ThrowItem }
   /** A seated person started the game over (board and win counts cleared, everyone kept their seat). */
   | { v: 1; t: 'restarted'; name: string }
+  /**
+   * The open "start over" request of this table, or `null` once there is none. `ended` says why a request was
+   * dropped (the people involved show it as a toast); a request that went through is followed by `restarted`.
+   */
+  | { v: 1; t: 'resetreq'; req: ResetRequest | null; ended?: { reason: ResetEnd; name: string } }
   | { v: 1; t: 'error'; code: string; message: string };
 
 // ---- HTTP API shapes ----

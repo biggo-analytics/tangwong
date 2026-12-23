@@ -1,11 +1,11 @@
 import { useSignal } from '@preact/signals';
 import { gameInfoOfTable } from '@tangwong/games';
-import { INVITE_TTL_MS, type TableSummary } from '@tangwong/protocol';
+import { INVITE_TTL_MS, RESET_TTL_MS, type TableSummary } from '@tangwong/protocol';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import * as A from '../art/art.js';
 import { activeTable } from '../games/kit/active';
-import { invitePicker } from '../lib/game-invite';
+import { invitePicker, resetReq } from '../lib/game-invite';
 import type { HouseSession } from '../lib/house';
 import { t } from '../lib/i18n';
 import { me, toast } from '../lib/store';
@@ -67,6 +67,9 @@ export function ResetConfirm(p: { table: string; onClose: () => void }) {
         <Icon name="restart" />
       </div>
       <h4>{t('เริ่มเกมใหม่ทั้งหมด?', 'Start the game over?')}</h4>
+      <p class="gi-lead">
+        <b>{t('ทุกคนที่นั่งอยู่ต้องตกลงก่อน', 'Everyone seated has to agree first')}</b>
+      </p>
       <p>
         {t(
           'กระดานและคะแนนชนะของทุกคนที่โต๊ะนี้จะล้างเป็น 0 คนที่นั่งอยู่ยังนั่งที่เดิม',
@@ -86,7 +89,7 @@ export function ResetConfirm(p: { table: string; onClose: () => void }) {
           type="button"
           class="gi-btn danger"
           onClick={() => {
-            activeTable.peek()?.send({ t: 'reset' });
+            activeTable.peek()?.send({ t: 'reset', op: 'ask' });
             p.onClose();
           }}
         >
@@ -305,5 +308,77 @@ export function GameInviteLayer(p: { house: HouseSession; talkBusy: boolean; onG
         </Dlg>
       )}
     </>
+  );
+}
+
+/**
+ * The two windows of a "start over" request, shown to the people seated at the table: the vote of everybody else
+ * ("<name> ขอเริ่มเกมใหม่", ไม่ตกลง / ตกลง) and, for the asker (or a person who already agreed), the waiting window with
+ * the answers so far. The server drops the request after RESET_TTL_MS; the bar only shows how long is left.
+ */
+export function ResetVote() {
+  const req = resetReq.value;
+  const mine = me.value?.uid;
+  const you = req?.voters.find((x) => x.uid === mine);
+  if (!req || !you) return null;
+  const send = (op: 'yes' | 'no' | 'end') => activeTable.peek()?.send({ t: 'reset', op });
+  const asker = req.voters.find((x) => x.uid === req.by)?.name ?? '';
+  const yes = req.voters.filter((x) => x.yes).length;
+  const count = t(`ตกลงแล้ว ${yes} จาก ${req.voters.length} คน`, `${yes} of ${req.voters.length} agreed`);
+  // the bar starts where the server's clock is, not at full, for a person whose window opens late
+  const left = Math.max(0, Math.min(RESET_TTL_MS, req.until - Date.now()));
+  const bar = (
+    <div class="gi-bar">
+      <b style={{ animationDuration: `${left}ms` }} />
+    </div>
+  );
+  if (!you.yes)
+    return (
+      <Dlg label={t(`${asker} ขอเริ่มเกมใหม่`, `${asker} asks to start over`)}>
+        <div class="gi-av gi-ring">
+          <Icon name="restart" />
+        </div>
+        <h4>{t(`${asker} ขอเริ่มเกมใหม่`, `${asker} wants to start over`)}</h4>
+        <p>
+          {t(
+            'ถ้าทุกคนที่นั่งอยู่ตกลง กระดานและคะแนนชนะจะล้างเป็น 0',
+            'If everyone seated agrees, the board and win counts go back to 0.',
+          )}
+        </p>
+        <div class="gi-game">{count}</div>
+        <div class="gi-row">
+          <button type="button" class="gi-btn" onClick={() => send('no')}>
+            {t('ไม่ตกลง', 'No')}
+          </button>
+          <button type="button" class="gi-btn yes" onClick={() => send('yes')}>
+            {t('ตกลง', 'Agree')}
+          </button>
+        </div>
+        <div class="gi-timer">{t('ถ้าไม่ครบใน 30 วินาทีจะยกเลิกเอง', 'Cancels itself after 30 seconds')}</div>
+        {bar}
+      </Dlg>
+    );
+  const waiting = req.voters.filter((x) => !x.yes);
+  return (
+    <Dlg label={t('รอทุกคนตกลง', 'Waiting for everyone')}>
+      <div class="gi-av">
+        <Icon name="restart" />
+      </div>
+      <h4>{t('รอทุกคนตกลง…', 'Waiting for everyone…')}</h4>
+      <div class="gi-game">{count}</div>
+      <div class="gi-wait">
+        {waiting.map((x) => (
+          <div key={x.uid}>{t(`${x.name} · รอตอบ`, `${x.name} · waiting`)}</div>
+        ))}
+      </div>
+      {req.by === mine && (
+        <div class="gi-row">
+          <button type="button" class="gi-btn danger" data-initial-focus onClick={() => send('end')}>
+            {t('ยกเลิกคำขอ', 'Cancel request')}
+          </button>
+        </div>
+      )}
+      {bar}
+    </Dlg>
   );
 }

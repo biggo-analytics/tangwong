@@ -1,5 +1,6 @@
 import { gameInfoOfTable, type RulesShape } from '@tangwong/games';
 import { useEffect, useMemo, useRef } from 'preact/hooks';
+import { onResetReq, resetReq } from '../../lib/game-invite';
 import { toast } from '../../lib/store';
 import { GameConnection } from '../../lib/table';
 import { changeText } from '../../lib/tables';
@@ -18,6 +19,7 @@ export function useTableConnection<V, Out extends { t: string }>(
   useEffect(() => {
     conn.onError = (t) => toast(t);
     conn.onRestarted = (name) => toast(`${name} เริ่มเกมใหม่`);
+    conn.onResetReq = onResetReq;
     activeTable.value = { table: props.table, send: (m) => conn.send(m as unknown as Out) };
     conn.onClosed = () => {
       const chips = gameInfoOfTable(props.table)?.economy === 'chips';
@@ -41,6 +43,7 @@ export function useTableConnection<V, Out extends { t: string }>(
     return () => {
       unsub();
       if (activeTable.peek()?.table === props.table) activeTable.value = null;
+      resetReq.value = null;
       conn.close();
     };
   }, [conn]);

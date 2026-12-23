@@ -91,9 +91,36 @@ test('"เริ่มใหม่" asks first, clears the board and win counts,
   await ask.getByRole('button', { name: 'ไม่ใช่ตอนนี้' }).click();
   await expect(table.getByRole('button', { name: /^ช่อง \d \S/ })).toHaveCount(1);
 
-  await table.getByRole('button', { name: 'เริ่มใหม่' }).click();
-  await a.getByRole('dialog', { name: 'เริ่มเกมใหม่ทั้งหมด?' }).getByRole('button', { name: 'เริ่มใหม่' }).click();
-  await expect(table.getByRole('button', { name: /^ช่อง \d \S/ })).toHaveCount(0);
+  const board = table.getByRole('button', { name: /^ช่อง \d \S/ });
+  const askAgain = async () => {
+    await table.getByRole('button', { name: 'เริ่มใหม่' }).click();
+    const confirm = a.getByRole('dialog', { name: 'เริ่มเกมใหม่ทั้งหมด?' });
+    await expect(confirm).toContainText('ทุกคนที่นั่งอยู่ต้องตกลงก่อน');
+    await confirm.getByRole('button', { name: 'เริ่มใหม่' }).click();
+    await expect(a.getByRole('dialog', { name: 'รอทุกคนตกลง' })).toContainText('รอตอบ');
+  };
+
+  // the other person says no: nothing changes and the asker is told
+  await askAgain();
+  const vote = b.getByRole('dialog', { name: 'ต้น ขอเริ่มเกมใหม่' });
+  await expect(vote).toContainText('ตกลงแล้ว 1 จาก 2 คน');
+  await vote.getByRole('button', { name: 'ไม่ตกลง', exact: true }).click();
+  await expect(a.getByRole('dialog')).toHaveCount(0);
+  await expect(b.getByRole('dialog')).toHaveCount(0);
+  await expect(a.getByText('ไม่ตกลง ยกเลิกคำขอเริ่มใหม่')).toBeVisible();
+  await expect(board).toHaveCount(1);
+
+  // the asker withdraws: the vote window of the other person closes
+  await askAgain();
+  await expect(vote).toBeVisible();
+  await a.getByRole('dialog', { name: 'รอทุกคนตกลง' }).getByRole('button', { name: 'ยกเลิกคำขอ' }).click();
+  await expect(b.getByRole('dialog')).toHaveCount(0);
+  await expect(board).toHaveCount(1);
+
+  // everybody agrees: the board and win counts are cleared, the seats stay
+  await askAgain();
+  await vote.getByRole('button', { name: 'ตกลง', exact: true }).click();
+  await expect(board).toHaveCount(0);
   await expect(table.locator('.x-seat').filter({ hasText: 'แพรว' })).toBeVisible();
   await expect(other.locator('.x-seat').filter({ hasText: 'ต้น' })).toBeVisible();
   await expect(b.getByText('ต้น เริ่มเกมใหม่')).toBeVisible();

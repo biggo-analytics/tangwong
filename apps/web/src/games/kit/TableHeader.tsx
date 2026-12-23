@@ -6,7 +6,7 @@ import { invitePicker } from '../../lib/game-invite';
 import { t } from '../../lib/i18n';
 import { me } from '../../lib/store';
 import { Icon } from '../../ui/common';
-import { ResetConfirm } from '../../ui/GameInvite';
+import { ResetConfirm, ResetVote } from '../../ui/GameInvite';
 import type { TableVoice } from './types';
 import { Watchers } from './Watchers';
 
@@ -103,6 +103,7 @@ export function TableHeader(p: {
           </button>
         </div>
       </header>
+      <ResetVote />
       {resetting && p.summary && <ResetConfirm table={p.summary.table} onClose={() => setResetting(false)} />}
     </>
   );

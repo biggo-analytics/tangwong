@@ -83,6 +83,7 @@ it('เริ่มใหม่ in Pok Deng keeps every seat and its chips in es
   expect(escrow).toBeGreaterThan(0);
 
   wa.send({ t: 'reset' });
+  wb.send({ t: 'reset', op: 'yes' });
   expect((await wb.next('restarted')).name).toBe('แพรว');
   const v = await viewWhere(wa, (x) => x.round === 0);
   expect(v.phase).not.toBe('settled');
