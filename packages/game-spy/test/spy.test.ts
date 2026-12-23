@@ -386,13 +386,14 @@ describe('an accusation', () => {
     expect(applySpy(open, { t: 'ballot', id: idOf(s, a), yes: false }, ctx())).toMatchObject({ code: 'voted' });
     expect(applySpy(open, { t: 'ballot', id: 'stranger', yes: false }, ctx())).toMatchObject({ code: 'not_seated' });
     expect(applySpy(open, { t: 'suspect', id: idOf(s, c), target: a }, ctx())).toMatchObject({ code: 'no_vote' });
-    // 4 players: voters besides b are a, c, the spy; c says no, the spy no: refused, then b cannot be asked again
+    // 4 players: voters besides b are a, c, the spy; c says no, the spy no: refused, and b can be accused again
     const back = run(open, [
       { t: 'ballot', id: idOf(s, c), yes: false },
       { t: 'ballot', id: idOf(s, s.spy!), yes: false },
     ]);
     expect(back.phase).toBe('play');
-    expect(applySpy(back, { t: 'accuse', id: idOf(s, c), target: b }, ctx())).toMatchObject({ code: 'already_tried' });
+    const again = applySpy(back, { t: 'accuse', id: idOf(s, c), target: b }, ctx());
+    expect(again.ok && again.state.vote).toMatchObject({ kind: 'accuse', target: b });
     expect(applySpy(back, { t: 'ballot', id: idOf(s, c), yes: true }, ctx())).toMatchObject({ code: 'no_vote' });
   });
 
