@@ -1,9 +1,9 @@
 # Checks every pull request, and ships main to production once the same checks pass on it.
 #
-#   pull request ─► check ─► e2e  + dependency-review   (all three are required to merge; see docs/MAINTAINING.md)
+#   pull request ─► check + kernels ─► e2e  + dependency-review   (see docs/MAINTAINING.md)
 #                                     dependency-review runs while the repository is public (see the job)
-#   merge queue  ─► check ─► e2e                        (the pull request on top of the latest main, before it merges)
-#   push to main ─► check ─► e2e ─► staging (optional) ─► deploy ─► smoke      (attest the build, Cloudflare, then scripts/smoke.mjs)
+#   merge queue  ─► check + kernels ─► e2e                        (the pull request on top of the latest main, before it merges)
+#   push to main ─► check + kernels ─► e2e ─► staging (optional) ─► deploy ─► smoke      (attest the build, Cloudflare, then scripts/smoke.mjs)
 #
 # Previews for pull requests live in preview.yml. Third-party actions are pinned to a commit; Dependabot bumps them.
 name: CI

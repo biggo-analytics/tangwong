@@ -28,6 +28,24 @@ pub extern "C" fn thai_midnight(ms: f64) -> f64 {
 pub extern "C" fn thai_hour(ms: f64) -> f64 {
     ((ms - thai_midnight(ms)) / 3_600_000.).floor()
 }
+// Unix day zero was Thursday. Check today through the same weekday next week,
+// keeping the meeting contract's inclusive one-minute grace period.
+#[no_mangle]
+pub extern "C" fn next_daily(now: f64, minute: u32, weekdays: u32) -> f64 {
+    if minute >= 1440 || weekdays & 127 == 0 || !now.is_finite() {
+        return f64::NAN;
+    }
+    let midnight = thai_midnight(now);
+    let weekday = ((midnight + 25_200_000.) / 86_400_000. + 4.).rem_euclid(7.) as u32;
+    for offset in 0..=7 {
+        let at = midnight + f64::from(offset) * 86_400_000. + f64::from(minute) * 60_000.;
+        if weekdays & (1 << ((weekday + offset) % 7)) != 0 && at >= now - 60_000. {
+            return at;
+        }
+    }
+    f64::NAN
+}
+
 #[no_mangle]
 pub extern "C" fn usage_seconds(from: f64, to: f64) -> f64 {
     ((to - from) / 1000.).round()
@@ -200,6 +218,15 @@ mod tests {
         assert_eq!(token_balance(50., 0., 20., 30.), 0.);
         assert_eq!(incident_flags(100., 1., 50000., 10., 2., 10., 2.), 2);
         assert_eq!(incident_flags(100., 2., 49999., 10., 3., 10., 3.), 13);
+    }
+    #[test]
+    fn standup_grace_and_weekly_rollover() {
+        let thu = 1 << 4;
+        let at = 2. * 3_600_000.;
+        assert_eq!(next_daily(at + 60_000., 540, thu), at);
+        assert_eq!(next_daily(at + 60_001., 540, thu), at + 7. * 86_400_000.);
+        assert!(next_daily(at, 540, 0).is_nan());
+        assert!(next_daily(at, 1440, thu).is_nan());
     }
     #[test]
     fn calendar_and_reservations() {

@@ -6,6 +6,7 @@ mod games;
 mod hos;
 mod numeric;
 mod spatial;
+mod speech;
 mod team;
 mod wire;
 

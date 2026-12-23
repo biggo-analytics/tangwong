@@ -1,4 +1,6 @@
+import { nextDaily as referenceDaily } from '@tangwong/meeting';
 import { expect, it } from 'vitest';
+import { nextDaily } from '../src/bangkok';
 import { acceptFrame, MemberLimiter } from '../src/space-rate';
 import { periodEnd } from '../src/subscriptions';
 import { thaiHour, thaiMidnight } from '../src/usage';
@@ -79,4 +81,16 @@ it('does not reuse a complete image signature after a short read', () => {
     for (let n = 0; n < s.length; n++) expect(wasm.image_matches(i, n)).toBe(0);
     expect(wasm.image_matches((i + 1) % samples.length, s.length)).toBe(0);
   }
+});
+
+it('matches shared standup scheduling through midnight, the grace minute and weekly rollover', () => {
+  for (const daily of ['', '24:01', '00:00', '09:00', '23:59'])
+    for (const days of [[], [0], [5, 6], [1, 2, 3, 4, 5], [9, -1, 1.1]])
+      for (const start of [Date.UTC(1969, 11, 31, 17), Date.UTC(2026, 11, 31, 17)])
+        for (const minute of [0, 540, 1439])
+          for (const offset of [-1, 0, 60_000, 60_001]) {
+            const now = start + minute * 60_000 + offset;
+            const settings = { daily, days, turnSecs: 60 };
+            expect(nextDaily(settings, now)).toBe(referenceDaily(settings, now));
+          }
 });

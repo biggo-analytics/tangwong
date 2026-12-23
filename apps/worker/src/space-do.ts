@@ -31,7 +31,6 @@ import {
   meetApply,
   meetRestore,
   meetView,
-  nextDaily,
 } from '@tangwong/meeting';
 import {
   type ActItem,
@@ -257,6 +256,7 @@ import { activeFestival, type FestivalMode, type FestivalState } from '@tangwong
 import type { PlanDecision, SubscriptionRequest } from '@tangwong/protocol/plans';
 import * as v from 'valibot';
 import { sign } from './auth';
+import { nextDaily } from './bangkok';
 import {
   auditDeadline,
   dailyVisitors,
@@ -270,8 +270,10 @@ import { directory, tableStub, wipeHouseParts } from './house-wipe';
 import { lineBotEnabled, linePush, whenText } from './line';
 import {
   type ClipHeader,
+  chargeSpeech,
   expireSpeech,
   SPEECH_TTL,
+  type SpeechBudget,
   speechAvailable,
   speechDeadline,
   transcribeClip,
@@ -358,6 +360,7 @@ import {
   thaiMidnight,
   USAGE_FLUSH_MS,
 } from './usage';
+import { wasm } from './wasm';
 import { wipeStorage } from './wipe';
 import {
   decodeEmote,
@@ -5777,7 +5780,7 @@ export class SpaceDO extends DurableObject<Env> {
   /** Speech is never part of a house-wide view. Validate the live tab before inference and again before storing. */
   private readonly speechMeter = new SpeechMeter();
   private readonly speechBusy = new Set<string>();
-  private readonly speechBudget = new WeakMap<WebSocket, { since: number; clips: number; bytes: number }>();
+  private readonly speechBudget = new WeakMap<WebSocket, SpeechBudget>();
   async meetingSpeech(uid: string, header: ClipHeader, payload: ArrayBuffer | string): Promise<number> {
     if (!speechAvailable(this.env)) return 503;
     const { sid, room, clip, age } = header;
@@ -5789,14 +5792,16 @@ export class SpaceDO extends DurableObject<Env> {
     if (!tab || !this.isMeetZone(room)) return 403;
     const { p, ws } = tab;
     // Permit a final, already captured utterance to flush on mute.
-    if (!p.mic && (!p.speechMutedAt || now - p.speechMutedAt > 10000 || at > p.speechMutedAt + 500)) return 403;
-    const bucket = this.speechBudget.get(ws);
-    const budget = bucket && now - bucket.since < 60000 ? bucket : { since: now, clips: 0, bytes: 0 };
-    this.speechBudget.set(ws, budget);
-    budget.bytes += typeof payload === 'string' ? 0 : payload.byteLength;
-    if (++budget.clips > 120 || budget.bytes > 32000 * 80 || this.speechBusy.has(uid)) return 429;
+    if (!p.mic && !wasm.speech_after_mute(now, at, p.speechMutedAt ?? 0)) return 403;
+    let budget = this.speechBudget.get(ws);
+    if (!budget) {
+      budget = { since: now, clips: 0, bytes: 0 };
+      this.speechBudget.set(ws, budget);
+    }
+    const size = typeof payload === 'string' ? 0 : payload.byteLength;
+    if (!chargeSpeech(budget, now, size) || this.speechBusy.has(uid)) return 429;
     if (this.sql.exec('SELECT 1 FROM meeting_speech WHERE uid=? AND clip=?', uid, clip).toArray().length) return 200;
-    const finish = this.speechMeter.reserve(this.sql, now, typeof payload === 'string' ? 0 : payload.byteLength);
+    const finish = this.speechMeter.reserve(this.sql, now, size);
     if (finish === false) return 409;
     let success = false;
     this.speechBusy.add(uid);

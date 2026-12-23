@@ -10,13 +10,15 @@ import {
   type SubscriptionView,
   TRIAL_DAYS,
 } from '@tangwong/protocol/plans';
+import { BANGKOK, periodEnd } from './bangkok';
 import { activeProjectZones } from './team-store';
 import { wasm } from './wasm';
+
+export { periodEnd };
 
 const FREE = quote({ plan: 'free', addons: [], cycle: 'month' })!;
 const LITE = quote({ plan: 'lite', addons: [], cycle: 'month' })!;
 const DAY = 86_400_000;
-const BANGKOK = 7 * 3600_000;
 const PCM_PER_SECOND = 32_000;
 
 interface Term {
@@ -54,18 +56,6 @@ export function enrollHouse(sql: SqlStorage, now = Date.now(), introductory = fa
     sql,
     { revision: 0, history: [], introLeft: introductory ? INTRO_MONTHS : 0 },
     { at: now, kind: 'enroll', offer: FREE },
-  );
-}
-
-/** Calendar periods in Bangkok, clamped at month end. Keep the original time of day. */
-export function periodEnd(from: number, cycle: Offer['cycle']) {
-  const d = new Date(from + BANGKOK);
-  return wasm.period_end(
-    d.getTime() - BANGKOK,
-    d.getUTCFullYear(),
-    d.getUTCMonth() + 1,
-    d.getUTCDate(),
-    Number(cycle === 'year'),
   );
 }
 

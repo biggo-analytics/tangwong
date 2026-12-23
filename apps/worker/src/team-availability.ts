@@ -1,7 +1,7 @@
-import { dayKey } from '@tangwong/meeting';
 import * as v from 'valibot';
+import { thaiMidnight } from './bangkok';
 import { providerJson } from './upstream';
-import { bytes, wasm } from './wasm';
+import { bytes, scratchView, wasm } from './wasm';
 
 const span = v.object({ start: v.string(), end: v.string() });
 const result = v.object({
@@ -16,7 +16,7 @@ const BUSY_CHUNK = 512;
 
 export function freeSlots(start: number, now: number, busy: readonly { start: string; end: string }[]) {
   const buf = bytes();
-  const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  const view = scratchView();
   const weekday = new Date(start).getUTCDay();
   buf.fill(0, 0, RESULT_BYTES);
   try {
@@ -71,7 +71,7 @@ export function commonSlots(sets: Set<number>[], now: number) {
 
 /** One-shot consent to find 30-minute weekday slots. Never persist busy event boundaries or credentials. */
 export async function googleSlots(token: string, now: number) {
-  const start = Date.parse(`${dayKey(now)}T09:00:00+07:00`);
+  const start = thaiMidnight(now) + 9 * 3_600_000;
   const end = start + 7 * 86400000;
   const res = await providerJson('https://www.googleapis.com/calendar/v3/freeBusy', {
     method: 'POST',

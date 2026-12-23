@@ -1,6 +1,9 @@
 import type { NetReport } from '@tangwong/protocol';
 import { NET_KINDS, NET_PATHS } from '@tangwong/protocol';
+import { thaiHour, thaiMidnight } from './bangkok';
 import { wasm } from './wasm';
+
+export { thaiHour, thaiMidnight };
 
 /**
  * Per-person daily usage in one house, for the operator's monitor (ADR 0028). The house writes to its own SQLite only,
@@ -17,9 +20,6 @@ export const USAGE_FLUSH_MS = 5 * 60_000;
 export const USAGE_SCHEMA = `CREATE TABLE IF NOT EXISTS usage_days(uid TEXT NOT NULL, day INTEGER NOT NULL, key TEXT NOT NULL, value INTEGER NOT NULL, PRIMARY KEY(uid,day,key)) WITHOUT ROWID;
       CREATE INDEX IF NOT EXISTS usage_days_day ON usage_days(day);
       CREATE TABLE IF NOT EXISTS usage_live(uid TEXT PRIMARY KEY, at INTEGER NOT NULL, open INTEGER NOT NULL);`;
-
-export const thaiMidnight = (ms: number) => wasm.thai_midnight(ms);
-export const thaiHour = (ms: number) => wasm.thai_hour(ms);
 
 /** Message types that count as using a feature, and the feature they count for. High-rate messages are left out. */
 export const FEATURES: Record<string, string> = {

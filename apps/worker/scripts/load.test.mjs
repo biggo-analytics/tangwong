@@ -104,7 +104,7 @@ test('two isolated houses deliver every expected chat and every move only to oth
   assert.equal(report.latencyMs.move.count, 192);
   assert.equal(report.targetPerSecond, 104);
   assert.equal(report.dispatchLagMs.count, 8);
-  assert.deepEqual(report.receivedFrames, { chat: 16, movement: 192, movementBatches: 0 });
+  assert.deepEqual(report.receivedFrames, { chat: 16, journal: 4, movement: 192, movementBatches: 0 });
 });
 
 test('large houses reduce movement frames only when clients opt in', { timeout: 90_000 }, async () => {
@@ -112,6 +112,7 @@ test('large houses reduce movement frames only when clients opt in', { timeout: 
     const report = await run({ houses: 1, peers: 12, seconds: 2, legacy });
     assert.deepEqual(report.failures, []);
     assert.equal(report.latencyMs.move.count, 1056);
+    assert.equal(report.receivedFrames.journal, 2);
     assert.equal(report.receivedFrames.movementBatches > 0, !legacy);
     assert.equal(report.receivedFrames.movement < 1056, !legacy);
   }
