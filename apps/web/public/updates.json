@@ -1,5 +1,18 @@
 [
   {
+    "id": "desk-note-button-readable",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ปุ่มโน้ตบนโต๊ะอ่านออกตอนเอาเมาส์ชี้",
+      "ปุ่ม \"โน้ตบนโต๊ะ\" ในการ์ดโต๊ะ เดิมตอนชี้หรือเลือกด้วยแป้นพิมพ์จะกลายเป็นตัวอักษรเข้มบนพื้นเข้ม อ่านไม่ออกในโหมดกลางคืน ตอนนี้คงสีเหลืองและตัวอักษรชัดทั้งสองโหมด"
+    ],
+    "en": [
+      "The desk note button stays readable on hover",
+      "The \"Desk notes\" button on the desk card turned dark text on a dark fill when hovered or focused, unreadable in night mode. It now keeps its yellow and clear text in both themes."
+    ]
+  },
+  {
     "id": "daily-slack-review",
     "day": null,
     "kind": "improved",
