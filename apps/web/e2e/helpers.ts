@@ -54,6 +54,17 @@ async function standAt(cv: Locator, axis: 'x' | 'y') {
   return (await me(cv))[axis === 'x' ? 0 : 1];
 }
 
+// WebKit may not paint a single movement frame during a short, fixed key press.
+export async function standUp(cv: Locator, key: 'ArrowLeft' | 'ArrowDown') {
+  const { keyboard } = cv.page();
+  await keyboard.down(key);
+  try {
+    await expect(cv).toHaveAttribute('data-sitting', '0');
+  } finally {
+    await keyboard.up(key);
+  }
+}
+
 /** Hold Shift and a direction until the target is reached or time runs out. Some tests deliberately walk against a wall. */
 export async function walk(
   page: Page,
