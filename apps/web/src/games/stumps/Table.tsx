@@ -585,7 +585,9 @@ export function StumpsTable(props: GameTableProps) {
       <div class="stp-under">
         {over && view?.scores && popup && !closed && (
           <div class="d-result stp-result" role="status" aria-label="ผลเกม">
-            <h3>🏆 จบเกม</h3>
+            <h3>
+              <Icon name="prize" /> จบเกม
+            </h3>
             <table>
               <thead>
                 <tr>

@@ -1,5 +1,18 @@
 [
   {
+    "id": "stroke-icons",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ไอคอนเส้นแทนอีโมจิในปุ่มและหัวข้อ",
+      "โหวต แชทอีโมจิล่าสุด แถบเวอร์ชันใหม่ แผงบทบาท ลีก งานของทีม และหน้าจบเกมสตัมป์ ใช้ไอคอนเส้นแบบเดียวกับปุ่มอื่นในแอป หน้าตาเท่ากันทุกเครื่อง"
+    ],
+    "en": [
+      "Stroke icons replace emoji on buttons and headings",
+      "Votes, recent emoji in chat, the new-version bar, the roles panel, the league, team tasks and the stumps end screen now use the same stroke icons as the rest of the app, so they look the same on every device."
+    ]
+  },
+  {
     "id": "report-outcomes",
     "day": null,
     "kind": "new",

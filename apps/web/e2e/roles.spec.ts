@@ -57,7 +57,7 @@ test('the owner makes a role, gives it to a friend who can then decorate live, a
 
   // deleting a role from the roles tab
   await dialogA.getByRole('tab', { name: 'บทบาท' }).click();
-  await dialogA.getByRole('tab', { name: '☰ ทีละบทบาท' }).click();
+  await dialogA.getByRole('tab', { name: 'ทีละบทบาท' }).click();
   await dialogA.getByRole('button', { name: 'เจ้ามือ', exact: true }).click();
   await dialogA.getByRole('button', { name: 'ลบบทบาทนี้' }).click();
   await dialogA.getByRole('button', { name: 'ยืนยันลบ' }).click();

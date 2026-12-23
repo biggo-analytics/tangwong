@@ -7695,3 +7695,23 @@ body.pen-page .dock {
   font-size: 10px;
   white-space: nowrap;
 }
+
+/* Stroke icons that sit inside a line of text (they replace emoji): inline, centred on the text. */
+:is(.social-pane, .vote-name, .vote-file, .stale-bar span, .rl-seg button, .th-stack span, .vote-head b) .pxi,
+.social-pane :is(h4, .btn) .pxi {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  vertical-align: -3px;
+}
+.rank .pxi {
+  width: 15px;
+  height: 15px;
+}
+.stp-result h3 .pxi {
+  display: inline-block;
+  width: 26px;
+  height: 26px;
+  vertical-align: -3px;
+  color: #ffe08a;
+}

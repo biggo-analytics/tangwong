@@ -17,7 +17,7 @@ test('a choice vote with a picture is created, shows as a chat card and is voted
   await modal.getByRole('button', { name: 'โหวต', exact: true }).click();
   const pane = modal.locator('.social-pane');
   await pane.getByRole('button', { name: '＋ สร้างใหม่' }).click();
-  await pane.getByRole('button', { name: '📊 ตัวเลือก' }).click();
+  await pane.getByRole('button', { name: 'ตัวเลือก' }).click();
   await pane.getByLabel('หัวข้อ', { exact: true }).fill('กินข้าวเย็นที่ไหนดี');
   await pane.getByLabel('ชื่อตัวเลือกที่ 1').fill('ส้มตำป้าแดง');
   await pane.getByLabel('ลิงก์ตัวเลือกที่ 1').fill('https://example.com/somtam');

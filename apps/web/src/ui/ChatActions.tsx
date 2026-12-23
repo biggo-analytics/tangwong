@@ -3,6 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { plain } from '../lib/markdown';
 import { storeGet, storeSet } from '../lib/util';
+import { Icon } from './common';
 import { EMOJI_CATS, pushRecent, QUICK, searchEmoji } from './emoji-data';
 
 /** Small stroke icons for the message menu. */
@@ -161,7 +162,7 @@ export function EmojiPicker(props: {
                 aria-label="ใช้ล่าสุด"
                 onClick={() => setCat('recent')}
               >
-                🕘
+                <Icon name="clock" />
               </button>
             )}
             {EMOJI_CATS.map((c) => (
