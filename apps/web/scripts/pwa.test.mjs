@@ -133,6 +133,24 @@ test('the speech worker fetches the original CPU kernel as a separate lazy asset
   assert.ok(read('licenses/poopeyasr/NOTICE.txt').includes('TangWong modified the CPU loader'));
 });
 
+test('RNNoise ships on demand with both local WebAssembly variants, its worklet and notices', () => {
+  const assets = fs.readdirSync(path.join(dist, 'assets'));
+  const wasm = assets.filter((file) => /^rnnoise(?:_simd)?-[\w-]+\.wasm$/.test(file));
+  assert.equal(wasm.length, 2);
+  const worklet = assets.find(
+    (file) =>
+      file.endsWith('.js') &&
+      read(`assets/${file}`).includes('@sapphi-red/web-noise-suppressor/rnnoise') &&
+      read(`assets/${file}`).includes('registerProcessor'),
+  );
+  assert.ok(worklet);
+  for (const file of [...wasm, worklet]) {
+    assert.ok(!read('index.html').includes(file) && !read('sw.js').includes(file));
+  }
+  assert.ok(read('licenses/rnnoise/NOTICE.txt').includes('BSD 3-Clause'));
+  assert.ok(read('licenses/rnnoise/MIT.txt').includes('MIT License'));
+});
+
 test('the public client ships no source maps or source map references', () => {
   const files = fs.readdirSync(dist, { recursive: true });
   assert.deepEqual(

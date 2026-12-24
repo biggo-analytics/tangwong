@@ -11,6 +11,7 @@ class Track extends EventTarget {
   contentHint = '';
   muted = false;
   readonly kind = 'audio';
+  applyConstraints = vi.fn(async () => {});
   stop() {
     this.readyState = 'ended';
   }
@@ -21,7 +22,7 @@ class Stream {
     return [this.t];
   }
 }
-const node = () => ({ connect() {}, disconnect: vi.fn(), destroy: vi.fn() });
+const node = () => Object.assign(new EventTarget(), { connect() {}, disconnect: vi.fn(), destroy: vi.fn() });
 class Ctx {
   static made: { sampleRate?: number; closed: boolean }[] = [];
   state = 'running';
@@ -99,6 +100,7 @@ it('goes back to ปกติ with a toast when the model cannot load, and the m
   expect(localStorage.getItem('tw-ns-level')).toBe('"normal"');
   expect(toasts.value.at(-1)?.text).toContain('ตัดเสียงแรงไม่ได้');
   expect(m.micTrack).toBe(m.rawTrack);
+  expect(m.rawTrack?.applyConstraints).toHaveBeenCalledWith(expect.objectContaining({ noiseSuppression: true }));
   expect(Ctx.made.find((c) => c.sampleRate === 48000)?.closed).toBe(true);
   m.stopAll();
 });
@@ -115,5 +117,65 @@ it('a mute pressed while the model is still loading leaves the mic closed', asyn
   await Promise.all([opening, muting]);
   expect(m.rawTrack?.enabled ?? false).toBe(false);
   expect(m.micTrack?.enabled ?? false).toBe(false);
+  m.stopAll();
+});
+
+it('discards the pending model when the user leaves or changes the level before it is ready', async () => {
+  for (const leave of [false, true]) {
+    create.mockReset();
+    let ready!: (n: ReturnType<typeof node>) => void;
+    create.mockReturnValue(new Promise((r) => (ready = r)));
+    const m = new LocalMedia();
+    await m.setNoiseLevel('strong');
+    const opening = m.setMic(true);
+    await vi.waitFor(() => expect(create).toHaveBeenCalledOnce());
+    m.setFx('');
+    expect(m.micTrack).toBeNull();
+    if (leave) m.stopAll();
+    else await m.setNoiseLevel('off');
+    const stale = node();
+    ready(stale);
+    await opening;
+    expect(stale.destroy).toHaveBeenCalledOnce();
+    expect(Ctx.made.filter((c) => c.sampleRate === 48000).every((c) => c.closed)).toBe(true);
+    if (leave) expect(m.micTrack).toBeNull();
+    else {
+      expect(m.noiseLevel.value).toBe('off');
+      expect(m.micTrack).toBe(m.rawTrack);
+      expect(m.micTrack?.enabled).toBe(true);
+    }
+    m.stopAll();
+  }
+});
+
+it('does not change a newer setting if a superseded model download fails', async () => {
+  let fail!: (reason: Error) => void;
+  create.mockReturnValue(new Promise((_, reject) => (fail = reject)));
+  const m = new LocalMedia();
+  await m.setNoiseLevel('strong');
+  const opening = m.setMic(true);
+  await vi.waitFor(() => expect(create).toHaveBeenCalledOnce());
+  await m.setNoiseLevel('off');
+  fail(new Error('offline'));
+  await opening;
+  expect(m.noiseLevel.value).toBe('off');
+  expect(toasts.value).toHaveLength(0);
+  m.stopAll();
+});
+
+it('keeps push-to-talk closed if the processor fails after activation', async () => {
+  const active = node();
+  create.mockResolvedValue(active);
+  const m = new LocalMedia();
+  await m.setNoiseLevel('strong');
+  await m.setMic(true);
+  m.setPushToTalk(true);
+  active.dispatchEvent(new Event('processorerror'));
+  expect(m.noiseLevel.value).toBe('normal');
+  expect(m.micTrack).toBe(m.rawTrack);
+  expect(m.micTrack?.enabled).toBe(false);
+  expect(active.destroy).toHaveBeenCalledOnce();
+  m.talk(true);
+  expect(m.micTrack?.enabled).toBe(true);
   m.stopAll();
 });

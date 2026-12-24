@@ -33,7 +33,7 @@ importers:
         specifier: 2.11.4
         version: 2.11.4(preact@11.3.0)
       '@sapphi-red/web-noise-suppressor':
-        specifier: ^0.4.2
+        specifier: 0.4.2
         version: 0.4.2
       '@tangwong/games':
         specifier: workspace:*

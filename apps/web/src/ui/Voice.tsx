@@ -6,13 +6,13 @@ import { fxIcon, fxName, VOICE_FX_OPTIONS, type VoiceFx } from '../lib/voicefx';
 import { VOICE_RINGS, type World } from '../world/engine';
 import { Toggle } from './common';
 
-/** The small tag next to a name while that person speaks with a voice effect. */
 const NOISE_OPTIONS: [NoiseLevel, string][] = [
   ['off', 'ปิด'],
   ['normal', 'ปกติ'],
   ['strong', 'แรง (ตัดเสียงพัดลม)'],
 ];
 
+/** The small tag next to a name while that person speaks with a voice effect. */
 export function FxBadge({ fx }: { fx: VoiceFx }) {
   return (
     <span class="fxbadge" title="กำลังใช้เสียงเปลี่ยน">
@@ -101,6 +101,7 @@ export function VoicePop({
             <button
               type="button"
               key={id}
+              aria-label={id === 'off' ? 'ปิดการตัดเสียงรบกวน' : undefined}
               class={media.noiseLevel.value === id ? 'on' : ''}
               aria-pressed={media.noiseLevel.value === id}
               onClick={() => void media.setNoiseLevel(id)}
@@ -111,7 +112,7 @@ export function VoicePop({
         </div>
         <small>
           {media.noiseLevel.value === 'strong'
-            ? 'แรง ตัดเสียงพัดลมและเสียงฮัม ทำงานในเครื่องคุณเท่านั้น เสียงไม่ถูกส่งไปที่อื่น ใช้ซีพียูเพิ่มเล็กน้อย'
+            ? 'แรง ช่วยลดเสียงพัดลมและเสียงฮัมบนเครื่องของคุณ ใช้ซีพียูเพิ่มขึ้น'
             : media.noiseLevel.value === 'normal'
               ? 'ปกติ ใช้ตัวตัดเสียงของเบราว์เซอร์ ถ้ายังได้ยินเสียงพัดลมลองเลือก แรง'
               : 'ปิด ส่งเสียงไมค์ตามจริง'}

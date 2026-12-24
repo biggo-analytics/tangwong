@@ -181,17 +181,24 @@ function speechNotices(): Plugin {
   };
 }
 
-/** The RNNoise worklet is vendored with a `//# sourceMappingURL` to a map that is not shipped: drop that line from every emitted script. */
-function noDanglingSourceMaps(): Plugin {
+/** Include the wrapper licence and remove only the vendored worklet's unshipped source map link. */
+function noiseAssets(): Plugin {
+  const dist = path.dirname(createRequire(import.meta.url).resolve('@sapphi-red/web-noise-suppressor'));
   return {
-    name: 'no-dangling-source-maps',
+    name: 'tangwong-noise-assets',
     apply: 'build',
-    generateBundle(_o, bundle) {
-      const strip = (code: string) => code.replace(/\n?\/\/[#@]\s*sourceMappingURL=\S+\s*$/, '\n');
-      for (const f of Object.values(bundle)) {
-        if (f.type === 'chunk') f.code = strip(f.code);
-        else if (f.fileName.endsWith('.js'))
-          f.source = strip(typeof f.source === 'string' ? f.source : new TextDecoder().decode(f.source as Uint8Array));
+    generateBundle(_options, bundle) {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'licenses/rnnoise/MIT.txt',
+        source: fs.readFileSync(path.join(dist, '..', 'LICENSE')),
+      });
+      for (const file of Object.values(bundle)) {
+        if (file.type !== 'asset' || !file.fileName.endsWith('.js')) continue;
+        const code = typeof file.source === 'string' ? file.source : new TextDecoder().decode(file.source);
+        if (code.includes('@sapphi-red/web-noise-suppressor/rnnoise')) {
+          file.source = code.replace(/\n?\/\/# sourceMappingURL=workletProcessor\.js\.map\s*$/, '\n');
+        }
       }
     },
   };
@@ -237,7 +244,7 @@ export default defineConfig({
     proxy: { '/api': { target: 'http://127.0.0.1:8787', ws: true } },
   },
   plugins: [
-    noDanglingSourceMaps(),
+    noiseAssets(),
     speechNotices(),
     compactCatalogs(),
     noPilotFilesInBuild(),

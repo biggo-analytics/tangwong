@@ -29,6 +29,13 @@ The JavaScript dependencies keep their own licences, as listed in each package u
 (`pnpm licenses list`). The code shipped to browsers and to the Worker uses Preact, @preact/signals, Hono and Valibot,
 all under the MIT License.
 
+## Optional microphone noise suppression
+
+The Strong setting loads [web-noise-suppressor](https://github.com/sapphi-red/web-noise-suppressor) (MIT),
+[rnnoise-wasm](https://github.com/shiguredo/rnnoise-wasm) (Apache 2.0), and
+[RNNoise](https://github.com/shiguredo/rnnoise/tree/2022.1.0) (BSD 3-Clause). The client ships the
+[notices](apps/web/public/licenses/rnnoise/NOTICE.txt) and licences with the same-origin assets.
+
 ## Optional standup transcription
 
 [Paxa PoopeyASR by Paxa Labs](https://paxalabs.com/models/paxa-poopeyasr), © 2026 Paxa Labs.
