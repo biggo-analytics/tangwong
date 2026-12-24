@@ -39,7 +39,7 @@ import { loadReportNews } from '../lib/report-news';
 import { Mesh } from '../lib/rtc';
 import { readSideFold, saveSideFold } from '../lib/side-fold';
 import { staleBusy } from '../lib/stale-build';
-import { forgetHouse, me, mode, navigate, rememberHouse, setMode, toast } from '../lib/store';
+import { chatRoom, forgetHouse, me, mode, navigate, rememberHouse, setMode, toast } from '../lib/store';
 import { fmt, storeGet, storeSet } from '../lib/util';
 import { mountVoiceCheck, voiceLog } from '../lib/voicecheck';
 import { NewDot, SupportDialog } from '../modules/support';
@@ -502,7 +502,18 @@ function HouseShell({ view }: { view: HouseView }) {
   usePushRefresh(view.id);
   // a link to a chat message (?m=...) opens the chat there
   useEffect(() => {
-    const ref = parseMsgParam(new URLSearchParams(location.search).get('m'), self.uid);
+    const params = new URLSearchParams(location.search);
+    // a push about a room (?ch=) opens that room's chat
+    const room = /^\d{1,9}$/.test(params.get('ch') ?? '') ? Number(params.get('ch')) : null;
+    if (room !== null) {
+      const u = new URL(location.href);
+      u.searchParams.delete('ch');
+      history.replaceState(null, '', u);
+      chatRoom.value = room;
+      chatOpen.value = true;
+      house.chatOpen = true;
+    }
+    const ref = parseMsgParam(params.get('m'), self.uid);
     if (!ref) return;
     const u = new URL(location.href);
     u.searchParams.delete('m');

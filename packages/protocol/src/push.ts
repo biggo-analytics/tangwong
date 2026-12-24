@@ -12,8 +12,8 @@ export const PUSH_MAX_PER_PERSON = 4;
 export const PUSH_MAX_PER_HOUSE = 200;
 
 /** Per house and browser. Zero preserves legacy notifications. Bits are persisted, keep them stable. */
-export const PUSH_MUTE = { direct: 1, activity: 2, events: 4, daily: 8, loans: 16, preview: 32 } as const;
-export const PUSH_MASK_MAX = 63;
+export const PUSH_MUTE = { direct: 1, activity: 2, events: 4, daily: 8, loans: 16, preview: 32, rooms: 64 } as const;
+export const PUSH_MASK_MAX = 127;
 
 /** Base64url (no padding) of an uncompressed P-256 point (65 bytes, first byte 0x04): 87 characters starting "B". */
 export const P256DH = /^B[A-Za-z0-9_-]{86}$/;

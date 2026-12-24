@@ -4889,12 +4889,14 @@ export class SpaceDO extends DurableObject<Env> {
 
   private pushPayload(key: string, body: string): PushPayload {
     const house = this.house();
+    const room = /^r:(\d{1,9})$/.exec(key);
     return {
       v: 1,
       title: house?.name ?? 'ตั้งวง',
       body,
       tag: `${house?.id ?? ''}:${key}`,
-      url: house ? `/h/${house.id}` : '/',
+      // a room message opens the app on that room's chat (?ch=), anything else on the house
+      url: house ? `/h/${house.id}${room ? `?ch=${room[1]}` : ''}` : '/',
     };
   }
 
@@ -6877,6 +6879,18 @@ export class SpaceDO extends DurableObject<Env> {
           this.memberRow(uid)?.banned === 0
         )
           this.pushChat(uid, `m:${p.ch}:${p.uid}`, p.uid, `${name}: ${text}`);
+      // a room with no setting of its own is pushed to the people who asked for room messages (the "rooms" kind of push,
+      // on unless they turned it off): one notification per room and person per PUSH_GAP_MS, the rest counted
+      if (!p.parent && this.pushWanted()) {
+        const room = p.ch === 0 ? 'ทั้งบ้าน' : (this.channels().find((c) => c.id === p.ch)?.name ?? 'แชท');
+        const line = `ห้อง ${room} · ${name}: ${text}`;
+        for (const r of this.sql.exec<{ uid: string }>('SELECT DISTINCT uid FROM push_subs WHERE uid != ?', p.uid)) {
+          const uid = r.uid;
+          if (told.has(uid) || loud.has(uid) || this.online(uid)) continue;
+          if (this.memberRow(uid)?.banned !== 0 || !this.mayView(uid, p)) continue;
+          this.pushChat(uid, `r:${p.ch}`, p.uid, line);
+        }
+      }
       for (const [uid, type] of told) {
         if (loud.get(uid) === 'mute') continue;
         this.pushChat(
