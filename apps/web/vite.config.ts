@@ -9,7 +9,7 @@ import { defineConfig, normalizePath, type Plugin } from 'vite';
 import { compactCatalogs } from './scripts/catalogs.mjs';
 // @ts-expect-error plain ESM helper without types
 import { makeIcons } from './scripts/icons.mjs';
-import { spyAtlas } from './scripts/spy-atlas';
+import { spyAtlas } from './scripts/spy-atlas.ts';
 // @ts-expect-error plain ESM helper without types
 import { makeWelcomeArt } from './scripts/welcome-art.mjs';
 

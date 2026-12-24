@@ -1,5 +1,5 @@
 import type { Plugin } from 'vite';
-import { DRAWN_IDS, drawnPixels } from '../src/art/spy-drawn';
+import { DRAWN_IDS, drawnPixels } from '../src/art/spy-drawn.ts';
 // @ts-expect-error plain ESM helper without types
 import { encodePng } from './icons.mjs';
 

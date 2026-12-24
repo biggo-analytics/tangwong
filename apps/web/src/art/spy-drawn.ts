@@ -47,10 +47,11 @@ class Pix {
   d: string[];
   cw: number;
   ch: number;
-  constructor(
-    public w: number,
-    public h: number,
-  ) {
+  readonly w: number;
+  readonly h: number;
+  constructor(w: number, h: number) {
+    this.w = w;
+    this.h = h;
     this.cw = w + 2;
     this.ch = h + 2;
     this.d = new Array<string>(this.cw * this.ch).fill('');
