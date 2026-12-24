@@ -4622,6 +4622,25 @@ p.dn-t.folded {
   background: var(--card);
   transition: box-shadow 0.15s;
 }
+.bc-form .ntext {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.bc-form textarea {
+  width: 100%;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+  resize: vertical;
+}
+.bc-form textarea[aria-invalid="true"] {
+  border-color: var(--danger-ink, #b3262c);
+}
 .bcards .bc-form.drag {
   box-shadow: 0 0 0 3px var(--accent);
 }
