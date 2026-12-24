@@ -32,7 +32,12 @@ beforeEach(async () => {
   });
 });
 
+// Workerd's limiter survives across fixtures. A short random prefix can
+// reuse another fixture's budget, so give each simulated client its own IP.
+let clientNumber = 0;
+
 async function fixture(operators?: string) {
+  const clientIp = `2001:db8:1::${(++clientNumber).toString(16)}`;
   const bindings = { ...options(), MONITOR_OPERATOR_SUBS: operators };
   const iss = `https://${bindings.MONITOR_ACCESS_TEAM}.cloudflareaccess.com`;
   const pair = (await crypto.subtle.generateKey(
@@ -63,8 +68,7 @@ async function fixture(operators?: string) {
         body: JSON.stringify(payload),
         headers: {
           ...(origin ? { Origin: origin } : {}),
-          // Isolate the rate limit for each simulated issuer. Keep the actual limiter in use.
-          'CF-Connecting-IP': `2001:db8::${bindings.MONITOR_ACCESS_TEAM.slice(0, 4)}`,
+          'CF-Connecting-IP': clientIp,
           'Cf-Access-Jwt-Assertion': token,
           'Content-Type': 'application/json',
         },
@@ -465,6 +469,9 @@ it('keeps the slow-changing history on its own rate limit, apart from each refre
   for (let i = 0; i < 30; i++) expect((await request('', { type: 'service' })).status).toBe(403);
   expect((await request()).status).toBe(429);
   expect((await request('', {}, 'GET', '/api/monitor/history')).status).toBe(200);
+  // A different client still has its own overview budget.
+  const other = await fixture();
+  expect((await other.request()).status).toBe(200);
 });
 
 it('lists what each person did by name across the houses used in the range, without ids', async () => {
