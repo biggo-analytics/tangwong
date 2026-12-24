@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { closePeople, houseTool, settledView, twoInHouse } from './helpers';
+import { closePeople, houseTool, placeDecorOnce, settledView, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -35,21 +35,7 @@ test('decorating: place, drag, flip, light a lamp, let a friend decorate, delete
   // turned back, so the piece goes down unturned
   await a.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.5, { button: 'right' });
 
-  // Visit distinct spots rather than cycling through the same ten. A slow paint can lag
-  // both the pointer and the camera. Click once the preview is valid, then wait for the acknowledgement.
-  let at: [number, number] | null = null;
-  for (let i = 0; i < 60 && !at; i++) {
-    const x = box.x + box.width * (0.25 + (0.5 * ((i * 7) % 10)) / 10);
-    const y = box.y + box.height * (0.3 + (0.4 * ((i * 3 + Math.floor(i / 10)) % 10)) / 10);
-    if (!(await cv.evaluate((el, point) => document.elementFromPoint(point.x, point.y) === el, { x, y }))) continue;
-    await a.mouse.move(x, y);
-    await settledView(cv);
-    if ((await cv.getAttribute('data-decor-ghost')) !== 'ok') continue;
-    await a.mouse.click(x, y);
-    await expect(cv).toHaveAttribute('data-decor', '1');
-    at = [x, y];
-  }
-  expect(at).not.toBeNull();
+  const at = await placeDecorOnce(a);
   await expect(cvB).toHaveAttribute('data-decor', '1');
   // Esc stops placing
   await a.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
@@ -59,7 +45,7 @@ test('decorating: place, drag, flip, light a lamp, let a friend decorate, delete
   // drag it to another spot: same count, the friend sees it move
   const first = (await cv.getAttribute('data-decor-first'))!;
   let moved = first;
-  let home: [number, number] = at!;
+  let home: [number, number] = at;
   for (const [dx, dy] of [
     [70, 0],
     [-70, 0],
@@ -68,14 +54,14 @@ test('decorating: place, drag, flip, light a lamp, let a friend decorate, delete
     [110, 40],
   ] as const) {
     if (moved !== first) break;
-    await a.mouse.move(at![0], at![1]);
+    await a.mouse.move(at[0], at[1]);
     await a.mouse.down();
-    await a.mouse.move(at![0] + dx / 2, at![1] + dy / 2, { steps: 4 });
-    await a.mouse.move(at![0] + dx, at![1] + dy, { steps: 4 });
+    await a.mouse.move(at[0] + dx / 2, at[1] + dy / 2, { steps: 4 });
+    await a.mouse.move(at[0] + dx, at[1] + dy, { steps: 4 });
     await a.mouse.up();
     await a.waitForTimeout(250);
     moved = (await cv.getAttribute('data-decor-first'))!;
-    home = [at![0] + dx, at![1] + dy];
+    home = [at[0] + dx, at[1] + dy];
   }
   expect(moved).not.toBe(first);
   await expect(cvB).toHaveAttribute('data-decor-first', moved);
@@ -169,24 +155,10 @@ test('new catalog pieces: search by synonym, sit on a new chair, sleep on a new 
   await expect(a.locator('.decor-tile').first()).toBeVisible();
   await a.locator('.decor-cats').getByRole('button', { name: 'ทั้งหมด' }).click();
 
-  const box = (await cv.boundingBox())!;
-  /** Pick a piece by its id (search matches ids too) and try floor spots until one is accepted. */
   const place = async (id: string, before: number) => {
     await search.fill(id);
     await a.locator('.decor-tile').first().click();
-    await expect(cv).toHaveAttribute('data-placing', '1');
-    for (let i = 0; i < 80 && (await cv.getAttribute('data-decor')) !== String(before + 1); i++) {
-      const x = box.x + box.width * (0.2 + (0.6 * ((i * 7) % 10)) / 10);
-      const y = box.y + box.height * (0.25 + (0.5 * ((i * 3 + Math.floor(i / 10)) % 10)) / 10);
-      // keep clear of the house's own furniture and other pieces: a taller one in front would take the later double click
-      const others = `${(await cv.getAttribute('data-legacy-screen')) ?? ''};${(await cv.getAttribute('data-decor-screen')) ?? ''}`;
-      const near = [...others.matchAll(/:(-?\d+),(-?\d+)/g)].some((m) => Math.hypot(+m[1]! - x, +m[2]! - y) < 90);
-      if (near) continue;
-      await a.mouse.move(x, y);
-      await a.mouse.click(x, y);
-      await a.waitForTimeout(120);
-    }
-    await expect(cv).toHaveAttribute('data-decor', String(before + 1));
+    await placeDecorOnce(a, { before, top: 0.25, clearance: 90 });
     await a.keyboard.press('Escape');
     await expect(cv).toHaveAttribute('data-placing', '0');
   };

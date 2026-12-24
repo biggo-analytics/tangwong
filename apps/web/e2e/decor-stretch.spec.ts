@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { closePeople, houseTool, twoInHouse } from './helpers';
+import { closePeople, houseTool, placeDecorOnce, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -18,16 +18,9 @@ test('stretch table: place, drag the corner handle wider, friend sees it, surviv
 
   const cv = a.locator('#wc');
   const cvB = b.locator('#wc');
-  const box = (await cv.boundingBox())!;
-  for (let i = 0; i < 60 && (await cv.getAttribute('data-decor')) !== '1'; i++) {
-    const x = box.x + box.width * (0.25 + (0.5 * ((i * 7) % 10)) / 10);
-    const y = box.y + box.height * (0.3 + (0.4 * ((i * 3) % 10)) / 10);
-    await a.mouse.move(x, y);
-    await a.mouse.click(x, y);
-    await a.waitForTimeout(150);
-  }
-  await expect(cv).toHaveAttribute('data-decor', '1');
+  await placeDecorOnce(a);
   await a.keyboard.press('Escape');
+  await expect(cv).toHaveAttribute('data-placing', '0');
   await expect(cv).toHaveAttribute('data-decor-sizes', 'table-wood:46x39');
 
   // select it: the corner handle shows

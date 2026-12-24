@@ -316,6 +316,36 @@ export async function settledView(cv: Locator): Promise<string> {
   );
 }
 
+/** Wait for a valid painted preview and send exactly one placement, even if the server reply is slow. */
+export async function placeDecorOnce(
+  page: Page,
+  { before = 0, top = 0.3, clearance = 0 }: { before?: number; top?: number; clearance?: number } = {},
+): Promise<[number, number]> {
+  const cv = page.locator('#wc');
+  await expect(cv).toHaveAttribute('data-placing', '1');
+  await expect(cv).toHaveAttribute('data-decor', String(before));
+  await settledView(cv);
+  const box = (await cv.boundingBox())!;
+  // A tall piece in front can intercept a later double click on a chair or bed.
+  const others = clearance
+    ? `${(await cv.getAttribute('data-legacy-screen')) ?? ''};${(await cv.getAttribute('data-decor-screen')) ?? ''}`
+    : '';
+  const centers = [...others.matchAll(/:(-?\d+),(-?\d+)/g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]) }));
+  for (let i = 0; i < 80; i++) {
+    const x = box.x + box.width * (0.25 + (0.5 * ((i * 7) % 10)) / 10);
+    const y = box.y + box.height * (top + (0.4 * ((i * 3 + Math.floor(i / 10)) % 10)) / 10);
+    if (centers.some((p) => Math.hypot(p.x - x, p.y - y) < clearance)) continue;
+    if (!(await cv.evaluate((el, point) => document.elementFromPoint(point.x, point.y) === el, { x, y }))) continue;
+    await page.mouse.move(x, y);
+    await settledView(cv);
+    if ((await cv.getAttribute('data-decor-ghost')) !== 'ok') continue;
+    await page.mouse.click(x, y);
+    await expect(cv).toHaveAttribute('data-decor', String(before + 1));
+    return [x, y];
+  }
+  throw new Error('No unobstructed spot with a valid decor preview');
+}
+
 /**
  * Opens one of the owner's tools beside the "ห้อง" heading. Someone allowed more than one sees a "จัดการ ▾" menu;
  * someone allowed only one sees that tool as the button itself.
