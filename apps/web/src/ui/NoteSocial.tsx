@@ -1,7 +1,12 @@
 import { type Member, NOTE_COMMENT_MAX, type Note, type NoteComment } from '@tangwong/protocol';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { api, errorText } from '../lib/api';
 import type { HouseSession } from '../lib/house';
+import { dragHasFiles, imagesFrom } from '../lib/paste-images';
+import { shrinkImage } from '../lib/shrink-image';
+import { toast } from '../lib/store';
 import { clock, day } from '../lib/util';
+import { openViewer, type ViewImage } from '../lib/viewer';
 import { NoteBody } from './BoardCards';
 import { Icon } from './common';
 
@@ -88,9 +93,12 @@ function Thread({ house, note, self, staff }: { house: HouseSession; note: Note;
           <time>
             {day(c.at)} {clock(c.at)}
           </time>
-          <p class="bs-text">
-            <NoteBody text={c.text} />
-          </p>
+          {c.text && (
+            <p class="bs-text">
+              <NoteBody text={c.text} />
+            </p>
+          )}
+          {c.pic && <CommentPic house={house} c={c} pic={c.pic} />}
           <span class="bs-acts">
             <button type="button" onClick={() => setReplyTo(c.replyTo ?? c.id)}>
               ตอบกลับ
@@ -118,6 +126,26 @@ function Thread({ house, note, self, staff }: { house: HouseSession; note: Note;
   );
 }
 
+/** The small picture under a comment; a tap opens it in the viewer. */
+function CommentPic({ house, c, pic }: { house: HouseSession; c: NoteComment; pic: string }) {
+  const image: ViewImage = {
+    house: house.id,
+    file: { id: pic, name: 'รูปในความคิดเห็น', type: 'image/jpeg', size: 0, uid: c.uid, by: c.name, at: c.at },
+    who: c.name,
+    at: c.at,
+  };
+  return (
+    <button
+      type="button"
+      class="bs-pic"
+      aria-label="ดูรูปในความคิดเห็น"
+      onClick={(e) => openViewer([image], pic, image, e.currentTarget)}
+    >
+      <img src={api.fileUrl(house.id, pic)} alt="" loading="lazy" decoding="async" />
+    </button>
+  );
+}
+
 function Composer({
   house,
   note,
@@ -130,31 +158,107 @@ function Composer({
   onDone?: () => void;
 }) {
   const [text, setText] = useState('');
-  const send = () => {
+  const [pic, setPic] = useState<{ blob: Blob; url: string; name: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+  // the object URL is released when the picture goes
+  useEffect(() => () => (pic ? URL.revokeObjectURL(pic.url) : undefined), [pic]);
+  const take = (data: Pick<DataTransfer, 'files' | 'items'> | null | undefined) => {
+    const got = imagesFrom(data, 1)[0];
+    if (got) setPic({ blob: got, url: URL.createObjectURL(got), name: got.name || 'รูป' });
+    return !!got;
+  };
+  const send = async () => {
     const t = text.trim();
-    if (!t) return;
-    house.send({ t: 'note.comment.add', id: note, text: t, ...(replyTo ? { replyTo } : {}) });
-    setText('');
-    onDone?.();
+    if ((!t && !pic) || busy) return;
+    const reply = replyTo ? { replyTo } : {};
+    if (!pic) {
+      house.send({ t: 'note.comment.add', id: note, text: t, ...reply });
+      setText('');
+      return onDone?.();
+    }
+    if (house.status.peek() !== 'open') return toast('ยังไม่ได้เชื่อมต่อ ความคิดเห็นและรูปของคุณยังอยู่ ลองกดส่งอีกครั้ง');
+    setBusy(true);
+    let id = '';
+    let sent = false;
+    try {
+      // drawn again before it is sent, so the camera's place, time and device are gone
+      const blob = await shrinkImage(pic.blob);
+      const file = new File([blob], `${pic.name.replace(/\.[^.]*$/, '') || 'รูป'}.jpg`, { type: blob.type });
+      id = (await api.upload(house.id, file, { quiet: true })).id;
+      house.send({ t: 'note.comment.add', id: note, text: t, pic: id, ...reply });
+      sent = true;
+      setText('');
+      setPic(null);
+      onDone?.();
+    } catch (err) {
+      toast(`อัปโหลดรูปไม่สำเร็จ ${errorText(err)} ความคิดเห็นและรูปของคุณยังอยู่ ลองกดส่งอีกครั้ง`);
+    } finally {
+      // an uploaded picture is visible to the whole house: take it back when the comment was not sent
+      if (!sent && id) await api.deleteFile(house.id, id).catch(() => toast('ลบรูปที่อัปโหลดไม่ครบ ตรวจรายการไฟล์ของบ้าน'));
+      setBusy(false);
+    }
   };
   return (
     <form
       class="bs-form"
       onSubmit={(e) => {
         e.preventDefault();
-        send();
+        void send();
+      }}
+      onDragOver={(e) => {
+        if (dragHasFiles(e.dataTransfer)) e.preventDefault();
+      }}
+      onDrop={(e) => {
+        if (dragHasFiles(e.dataTransfer)) {
+          e.preventDefault();
+          take(e.dataTransfer);
+        }
       }}
     >
-      <textarea
-        rows={2}
-        maxLength={NOTE_COMMENT_MAX}
-        value={text}
-        placeholder={replyTo ? 'ตอบกลับ…' : 'เขียนความคิดเห็น…'}
-        aria-label={replyTo ? 'ตอบกลับ' : 'ความคิดเห็น'}
-        onInput={(e) => setText(e.currentTarget.value)}
+      <div class="bs-in">
+        {pic && (
+          <span class="bs-thumb">
+            <img src={pic.url} alt="" />
+            <button type="button" aria-label="เอารูปออก" onClick={() => setPic(null)}>
+              ×
+            </button>
+          </span>
+        )}
+        <textarea
+          rows={2}
+          maxLength={NOTE_COMMENT_MAX}
+          value={text}
+          placeholder={replyTo ? 'ตอบกลับ…' : pic ? 'เขียนความคิดเห็น (ไม่ใส่ก็ได้ถ้ามีรูป)' : 'เขียนความคิดเห็น…'}
+          aria-label={replyTo ? 'ตอบกลับ' : 'ความคิดเห็น'}
+          onInput={(e) => setText(e.currentTarget.value)}
+          onPaste={(e) => {
+            if (take(e.clipboardData)) e.preventDefault();
+          }}
+        />
+      </div>
+      <button
+        type="button"
+        class="btn sm ghost"
+        aria-label="แนบรูป"
+        title="แนบรูป"
+        onClick={() => picker.current?.click()}
+      >
+        <Icon name="image" />
+      </button>
+      <input
+        ref={picker}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const input = e.currentTarget;
+          take({ files: input.files as FileList, items: [] as unknown as DataTransferItemList });
+          input.value = '';
+        }}
       />
-      <button type="submit" class="btn sm" disabled={!text.trim()}>
-        ส่ง
+      <button type="submit" class="btn sm" disabled={busy || (!text.trim() && !pic)}>
+        {busy ? '…' : 'ส่ง'}
       </button>
     </form>
   );

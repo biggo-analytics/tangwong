@@ -191,3 +191,47 @@ it('keeps a sketch through caption edits and clears only the images in a confirm
   expect(drafts()).toEqual(['blob:next']);
   expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:sent');
 });
+
+it('posts a note that is a picture alone, and still refuses an empty one', async () => {
+  const file = new File(['x'], 'a.png', { type: 'image/png' });
+  const input = host.querySelector<HTMLInputElement>('input[type=file]')!;
+  const form = () => host.querySelector('form')!;
+  // nothing at all: refused with a toast, nothing sent
+  await act(async () => {
+    form().dispatchEvent(new Event('submit', { cancelable: true }));
+  });
+  expect(sent()).toHaveLength(0);
+  expect(toasts.value.at(-1)?.text).toContain('แนบรูป');
+  // a picture and no words
+  globalThis.URL.createObjectURL = vi.fn(() => 'blob:x');
+  globalThis.URL.revokeObjectURL = vi.fn();
+  vi.spyOn(pictures, 'shrinkImage').mockResolvedValue(file);
+  vi.spyOn(api, 'upload').mockResolvedValue({
+    name: 'a.png',
+    id: 'fabcdefghijklmno',
+    by: 'ฉัน',
+    uid: 'u1',
+    at: 1,
+    size: 1,
+    type: 'image/png',
+  });
+  act(() => {
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(host.querySelector('textarea')!.getAttribute('placeholder')).toContain('ไม่ใส่ก็ได้ถ้ามีรูป');
+  await act(async () => {
+    form().dispatchEvent(new Event('submit', { cancelable: true }));
+    await expect.poll(() => sent().length).toBe(1);
+  });
+  expect(sent()[0]).toMatchObject({ t: 'note.add', text: '', pics: ['fabcdefghijklmno'] });
+});
+
+it('shows a note with no words as a picture card without a text block', () => {
+  set([note(1, { text: '', pics: ['fabcdefghijklmno'] }), note(2)]);
+  const cards = [...host.querySelectorAll('.bc')];
+  expect(cards[0]!.classList.contains('photo')).toBe(false);
+  const photo = cards.find((c) => c.classList.contains('photo'))!;
+  expect(photo.querySelector('.bc-text')).toBeNull();
+  expect(photo.querySelectorAll('.bc-pics img')).toHaveLength(1);
+});

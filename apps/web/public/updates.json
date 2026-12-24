@@ -1,5 +1,18 @@
 [
   {
+    "id": "photo-notes",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "แปะโน้ตเป็นรูปล้วนได้ และแนบรูปในความคิดเห็นได้",
+      "โน้ตบนบอร์ดไม่ต้องพิมพ์ก็ได้ถ้าแนบรูปแล้ว รูปจะแสดงใหญ่เต็มการ์ด ความคิดเห็นแนบรูปได้ 1 รูป วางหรือลากรูปมาวางได้ รูปถูกลบพร้อมความคิดเห็นหรือโน้ต"
+    ],
+    "en": [
+      "Pin a note that is only pictures, and add a picture to a comment",
+      "A board note no longer needs words once a picture is attached, and the pictures fill the card. A comment can carry one picture: paste, drag or pick it. Pictures are deleted with the comment or the note."
+    ]
+  },
+  {
     "id": "game-invite-many",
     "day": null,
     "kind": "improved",

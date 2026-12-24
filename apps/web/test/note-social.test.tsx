@@ -1,7 +1,9 @@
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { api } from '../src/lib/api';
 import { HouseSession } from '../src/lib/house';
+import * as pictures from '../src/lib/shrink-image';
 import { me, toasts } from '../src/lib/store';
 import { Notes } from '../src/ui/Board';
 
@@ -134,4 +136,43 @@ it('opens the thread of the note named by a bell notice', async () => {
   expect(house.openNote.value).toBeNull();
   expect(host.textContent).toContain('กำลังโหลด');
   expect(btn('ความคิดเห็น').getAttribute('aria-expanded')).toBe('true');
+});
+
+it('shows a comment picture as a thumbnail with no words, and sends a comment with a picture alone', async () => {
+  set([note({ comments: 1 })]);
+  act(() => btn('ความคิดเห็น 1').click());
+  act(() => {
+    house.threads.value = { 7: [{ id: 1, note: 7, uid: 'u2', name: 'บอย', text: '', at: 1, pic: 'fabcdefghijklmno' }] };
+  });
+  expect(host.querySelectorAll('.bs-c .bs-pic img')).toHaveLength(1);
+  expect(host.querySelector('.bs-c .bs-text')).toBeNull();
+  // send: only a picture, no words
+  const file = new File(['x'], 'a.png', { type: 'image/png' });
+  globalThis.URL.createObjectURL = vi.fn(() => 'blob:x');
+  globalThis.URL.revokeObjectURL = vi.fn();
+  vi.spyOn(pictures, 'shrinkImage').mockResolvedValue(file);
+  vi.spyOn(api, 'upload').mockResolvedValue({
+    name: 'a.jpg',
+    id: 'fzyxwvutsrqponml',
+    by: 'ฉัน',
+    uid: 'u1',
+    at: 1,
+    size: 1,
+    type: 'image/jpeg',
+  });
+  const submit = () => host.querySelector<HTMLButtonElement>('.bs-thread form [type=submit]')!;
+  expect(submit().disabled).toBe(true);
+  const input = host.querySelector<HTMLInputElement>('.bs-thread input[type=file]')!;
+  act(() => {
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(host.querySelectorAll('.bs-thumb img')).toHaveLength(1);
+  expect(submit().disabled).toBe(false);
+  await act(async () => {
+    host.querySelector('.bs-thread form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await expect.poll(() => sent().some((m) => (m as { t: string }).t === 'note.comment.add')).toBe(true);
+  });
+  expect(sent().at(-1)).toEqual({ t: 'note.comment.add', id: 7, text: '', pic: 'fzyxwvutsrqponml' });
+  expect(host.querySelector('.bs-thumb')).toBeNull();
 });
