@@ -3,7 +3,6 @@ import { HouseSession } from '../src/lib/house';
 import {
   addDmMessage,
   addRoomMessage,
-  clearNotices,
   loadNotices,
   NOTICE_MAX,
   type Notice,
@@ -128,13 +127,12 @@ it('names the day and the age from the clock it is given', () => {
   expect(noticeAgo(noon - 2 * h, noon)).toBe('2 ชม.');
 });
 
-it('keeps one list per account, and drops them on sign-out', () => {
+it('keeps one list per account, and keeps it after sign-out', () => {
   saveNotices('a', 'u1', [n(1)]);
   saveNotices('a', 'u2', [n(2), n(3)]);
   expect(loadNotices('a', 'u1').map((x) => x.id)).toEqual([1]);
   expect(loadNotices('a', 'u2').map((x) => x.id)).toEqual([2, 3]);
-  clearNotices('u1');
-  expect(loadNotices('a', 'u1')).toEqual([]);
+  expect(loadNotices('a', 'u1').map((x) => x.id)).toEqual([1]);
   expect(loadNotices('a', 'u2')).toHaveLength(2);
 });
 

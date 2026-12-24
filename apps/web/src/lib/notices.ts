@@ -102,15 +102,6 @@ export function saveNotices(house: string, uid: string, list: readonly Notice[])
   storeSet(noticesKey(house, uid), list.slice(0, NOTICE_MAX));
 }
 
-/** Every notice list this device kept for the account (signing out takes them away). */
-export function clearNotices(uid: string) {
-  try {
-    for (const k of Object.keys(localStorage)) if (k.startsWith(`tw-notices-${uid}-`)) localStorage.removeItem(k);
-  } catch {
-    // Storage may be disabled.
-  }
-}
-
 /** The notices without those about a person who left and erased their data. */
 export const withoutPerson = (list: readonly Notice[], gone: string): Notice[] =>
   list.filter((n) => n.uid !== gone && !(n.target?.k === 'conv' && n.target.dm === gone));
