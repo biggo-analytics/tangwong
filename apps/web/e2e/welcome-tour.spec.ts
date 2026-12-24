@@ -15,7 +15,12 @@ test('a first visit shows the five-step tour once, and the menu replays it', asy
   const errors: string[] = [];
   const page = await person(context, errors);
   // this person has not seen it yet (the helper marks everyone as having seen it)
-  await page.addInitScript(() => localStorage.removeItem('tw-tour-seen'));
+  // (only on the first load of the page: a reload must find the key the tour wrote)
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('tour-test')) return;
+    sessionStorage.setItem('tour-test', '1');
+    localStorage.removeItem('tw-tour-seen');
+  });
   await firstHouse(page, 'บ้านทดสอบทัวร์');
   const tour = page.getByRole('dialog', { name: 'ทัวร์แนะนำบ้าน' });
   await expect(tour).toBeVisible();

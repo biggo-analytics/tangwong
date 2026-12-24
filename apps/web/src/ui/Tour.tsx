@@ -22,6 +22,10 @@ const union = (list: (Box | null)[]): Box | null => {
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 };
 
+/** A full-screen cover with a rectangular hole for each lit box. */
+const hole = (boxes: Box[]) =>
+  `path(evenodd, 'M0 0H${innerWidth}V${innerHeight}H0Z ${boxes.map((b) => `M${b.x} ${b.y}h${b.w}v${b.h}h${-b.w}Z`).join(' ')}')`;
+
 const dock = (label: string) =>
   document.querySelector(`[role="toolbar"] [aria-label^="${label}"], .dock [aria-label^="${label}"]`);
 
@@ -137,6 +141,7 @@ export function Tour({ world, blocked }: { world: World | null; blocked: boolean
   const left = Math.max(12, Math.min(innerWidth - tw - 12, main.x));
   return (
     <div class="tour" role="dialog" aria-label="ทัวร์แนะนำบ้าน">
+      <div class="tour-dim" style={{ clipPath: hole([main, ...extra]) }} />
       <div
         class="tour-spot"
         style={{ left: `${main.x}px`, top: `${main.y}px`, width: `${main.w}px`, height: `${main.h}px` }}

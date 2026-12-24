@@ -8143,10 +8143,15 @@ body.pen-page .dock {
   inset: 0;
   z-index: 80;
 }
+.tour-dim {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 22, 40, 0.6);
+  pointer-events: none;
+}
 .tour-spot {
   position: fixed;
   border-radius: 14px;
-  box-shadow: 0 0 0 9999px rgba(20, 22, 40, 0.6);
   outline: 3px solid #fff;
   transition: 0.25s;
   pointer-events: none;
