@@ -132,6 +132,17 @@ const multilineText = (max: number) =>
     v.regex(/^(?:[^\p{Cc}]|\n)*$/u),
   );
 export const boardNoteText = () => multilineText(BOARD_NOTE_MAX);
+/** Like {@link multilineText} but empty is allowed: a note or comment may be a picture alone (the server then wants the picture). */
+const optionalMultilineText = (max: number) =>
+  v.optional(
+    v.pipe(
+      v.string(),
+      v.transform((s) => s.replace(/\r\n?/g, '\n')),
+      v.trim(),
+      v.maxLength(max),
+      v.regex(/^(?:[^\p{Cc}]|\n)*$/u),
+    ),
+  );
 /** A comment under a board note, and how many comments one note keeps. */
 export const NOTE_COMMENT_MAX = 300;
 export const NOTE_COMMENTS_MAX = 200;
@@ -859,7 +870,8 @@ export const SpaceClientSchema = v.variant('t', [
   v.object({
     v: V,
     t: v.literal('note.add'),
-    text: boardNoteText(),
+    /** Left out or empty when the note is pictures alone. Old clients always send text. */
+    text: optionalMultilineText(BOARD_NOTE_MAX),
     color: intIn(0, 4),
     /** Own picture files of this house (see `FILE_ID`), at most {@link NOTE_PICS}. Old clients leave it out. */
     pics: v.optional(v.pipe(v.array(v.pipe(v.string(), v.regex(FILE_ID))), v.maxLength(NOTE_PICS))),
@@ -876,7 +888,10 @@ export const SpaceClientSchema = v.variant('t', [
     v: V,
     t: v.literal('note.comment.add'),
     id: intIn(1, Number.MAX_SAFE_INTEGER),
-    text: noteCommentText(),
+    /** Left out or empty when the comment is one picture alone. */
+    text: optionalMultilineText(NOTE_COMMENT_MAX),
+    /** One own picture file of this house (see `FILE_ID`). Old clients leave it out. */
+    pic: v.optional(v.pipe(v.string(), v.regex(FILE_ID))),
     replyTo: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
   }),
   /** Delete a comment: its writer, the writer of the note or house staff with the board permission. */
@@ -1326,6 +1341,8 @@ export interface NoteComment {
   at: number;
   replyTo?: number;
   gone?: boolean;
+  /** A picture file id (left out when none; text may then be empty). */
+  pic?: string;
 }
 export interface HouseEvent {
   id: number;

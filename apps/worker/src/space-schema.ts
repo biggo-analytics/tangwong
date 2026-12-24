@@ -455,6 +455,14 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
     sql.exec('CREATE INDEX IF NOT EXISTS note_comments_note ON note_comments(note)');
     sql.exec('CREATE INDEX IF NOT EXISTS note_hearts_uid ON note_hearts(uid)');
   },
+  // a picture file id on a comment (empty when none)
+  (sql) => {
+    const has = sql
+      .exec<{ name: string }>("SELECT name FROM pragma_table_info('note_comments')")
+      .toArray()
+      .some((c) => c.name === 'pic');
+    if (!has) sql.exec("ALTER TABLE note_comments ADD COLUMN pic TEXT NOT NULL DEFAULT ''");
+  },
 ];
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);
