@@ -65,10 +65,14 @@ Easy to get wrong:
 
 ## How changes ship
 
-- `main` only changes through pull requests (no direct pushes, maintainers included), squash-merged through a merge
-  queue. The PR title becomes the commit on `main`: English, imperative mood ("Add a lock to the meeting room", not
-  "Added …" or "feat: …"). Branches are `feat/…`, `fix/…`, `docs/…` or `chore/…`; labels and release notes come from the
-  prefix.
+- `main` only changes through pull requests. Never push directly. Normally a Code Owner approves and the merge queue
+  squash-merges. Write the PR title in English in the imperative mood, e.g. "Add a lock to the meeting room".
+  Branches are `feat/…`, `fix/…`, `docs/…` or `chore/…`. Labels and release notes come from the prefix.
+- When `chaiyaphum` explicitly requests a merge of their own PR in `github.com/biggo-analytics/tangwong`, use
+  `node scripts/merge-own-pr.mjs <PR> <full-tested-head-SHA> --merge` from a trusted checkout. It bypasses review and
+  the queue only after all required checks pass. Omit `--merge` for read-only verification. Never self-approve.
+  For other authors, review, approve when appropriate and use the normal queue. See
+  [maintainer instructions](docs/MAINTAINING.en.md#merging-a-pr-with-bypass).
 - **Every merge to `main` deploys to production by itself** (https://tangwong.biggo-analytics.dev): check + kernels → e2e →
   `wrangler deploy` → `scripts/smoke.mjs`. Treat a merge as a production deploy.
 - Because a merge is a deploy:

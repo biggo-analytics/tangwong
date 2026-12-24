@@ -106,7 +106,7 @@ gh pr create                                       # หรือเปิดจ
 
 maintainer กด **Merge when ready** แล้ว PR จะเข้า merge queue ซึ่งรัน `check`, `kernels` และ `e2e` อีกครั้งบน `main` ล่าสุด เมื่อผ่านจึง squash เข้า `main` ทีละ PR หาก PR หลุดจากคิวเพราะขัดกับ PR อื่น ให้แก้ไขแล้วนำเข้าคิวใหม่ branch ของ PR จะถูกลบอัตโนมัติ
 
-ที่ `github.com/biggo-analytics/tangwong` บัญชี `chaiyaphum` สามารถสั่ง merge PR ของตนเองหรือผู้อื่นเข้า `main` ได้โดยไม่ต้องมีผู้รีวิวหรือผ่านคิว สิทธิ์นี้ไม่อนุญาตให้อนุมัติ PR ของตนเองและไม่เปิด auto-merge ต้องรอให้ CI ผ่านก่อน ดูข้อยกเว้นกรณีแก้ CI และกฎเดิมของ admin คนอื่นใน[คู่มือผู้ดูแล](MAINTAINING.md#การ-merge-pr-โดยข้ามกฎ)
+เมื่อ `chaiyaphum` สั่ง merge อย่างชัดเจน ให้ข้ามการรีวิวและคิวได้เฉพาะ PR ที่บัญชีนี้เปิดเองใน `github.com/biggo-analytics/tangwong` ใช้[คำสั่ง squash ที่ตรวจเงื่อนไข](MAINTAINING.md#การ-merge-pr-โดยข้ามกฎ) หลังผลตรวจบังคับทั้งหมดผ่านบน head SHA ที่ระบุ สำหรับ PR ของผู้อื่น ให้รีวิว อนุมัติเมื่อพร้อม แล้วใช้คิวตามปกติ ห้ามอนุมัติ PR ของตัวเอง
 
 release notes แบ่งหมวดตาม label ที่ได้จากชื่อ branch (`feat/`, `fix/`, `docs/`) จึงควรตั้งชื่อ branch ตามรูปแบบ ส่วน pull request จาก fork นั้น maintainer จะติด label ให้
 

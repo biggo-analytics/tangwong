@@ -128,9 +128,10 @@ A maintainer presses **Merge when ready**. The PR joins the merge queue, which r
 latest `main` and squash-merges one PR at a time once they pass. If the PR drops out of the queue because it conflicts
 with another PR, fix it and add it to the queue again. The PR branch is deleted automatically.
 
-On `github.com/biggo-analytics/tangwong`, `chaiyaphum` may manually merge any PR into `main`, including their own,
-without a reviewer or the queue. This grants no self-approval and does not schedule an automatic merge. Wait for CI to pass.
-See the [maintainer guide](MAINTAINING.en.md#merging-a-pr-with-bypass) for the CI repair exception and the existing rules for other admins.
+On an explicit merge instruction, `chaiyaphum` may skip review and the queue only for their own PR in
+`github.com/biggo-analytics/tangwong`. Use the [guarded squash command](MAINTAINING.en.md#merging-a-pr-with-bypass)
+after all required checks succeed on the exact head SHA. For other authors, review, approve when appropriate and
+use the normal queue. Never self-approve.
 
 Release notes are grouped by the labels that come from the branch name (`feat/`, `fix/`, `docs/`), so name your branch
 that way. On a pull request from a fork, a maintainer adds the label.
