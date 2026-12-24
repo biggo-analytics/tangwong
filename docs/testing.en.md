@@ -85,6 +85,11 @@ Timings exclude model startup. There is no speed threshold. Synthetic inputs can
 
 Use the same GitHub Actions jobs above. Compare binary and mixed-client strokes, SFU scope membership, standup capture boundaries, inactive tabs, duplicate sessions and Thai midnight. Compare multi-room layouts and multi-house reports with their reference results. Check game actions, visible state for each seat, rejected actions and bot scheduling. Exercise multiple provider rules on one refresh. Compare release timings with packing and output copying included. Check the result before interpreting any timing.
 
+Phase 5 adds parity cases for reordered and stale SFU tracks, speech attribution after a room change, standup cutoffs,
+midnight rounding, lock recovery, 64-plot removal, private poll selections and stable chat pages. Test real SQLite room and DM visibility, search literals, sort ties and the binding limit on both sides of the deep-page cutoff.
+In GitHub Actions, the shared benchmark helper reports the median across seven rounds and the p95 of block means in
+milliseconds per operation. These are local CPU timings on the runner. Keep SQL and network latency separate.
+
 ## Lint and type checks
 
 - `pnpm lint` runs Biome with the settings in [`biome.json`](../biome.json). Apply the automatic fixes with
