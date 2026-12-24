@@ -181,25 +181,18 @@ function speechNotices(): Plugin {
   };
 }
 
-/** Include the wrapper licence and remove only the vendored worklet's unshipped source map link. */
+/** Include the licence for the on-demand RNNoise loader and model assets. */
 function noiseAssets(): Plugin {
   const dist = path.dirname(createRequire(import.meta.url).resolve('@sapphi-red/web-noise-suppressor'));
   return {
     name: 'tangwong-noise-assets',
     apply: 'build',
-    generateBundle(_options, bundle) {
+    generateBundle() {
       this.emitFile({
         type: 'asset',
         fileName: 'licenses/rnnoise/MIT.txt',
         source: fs.readFileSync(path.join(dist, '..', 'LICENSE')),
       });
-      for (const file of Object.values(bundle)) {
-        if (file.type !== 'asset' || !file.fileName.endsWith('.js')) continue;
-        const code = typeof file.source === 'string' ? file.source : new TextDecoder().decode(file.source);
-        if (code.includes('@sapphi-red/web-noise-suppressor/rnnoise')) {
-          file.source = code.replace(/\n?\/\/# sourceMappingURL=workletProcessor\.js\.map\s*$/, '\n');
-        }
-      }
     },
   };
 }

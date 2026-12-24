@@ -1,40 +1,61 @@
-import { loadRnnoise, RnnoiseWorkletNode } from '@sapphi-red/web-noise-suppressor';
+import { loadRnnoise } from '@sapphi-red/web-noise-suppressor';
 import rnnoiseWasm from '@sapphi-red/web-noise-suppressor/rnnoise.wasm?url';
 import rnnoiseSimdWasm from '@sapphi-red/web-noise-suppressor/rnnoise_simd.wasm?url';
-import rnnoiseWorklet from '@sapphi-red/web-noise-suppressor/rnnoiseWorklet.js?url';
+import rnnoiseWorklet from './noise-processor.mjs?worker&url';
 
-/**
- * RNNoise via @sapphi-red/web-noise-suppressor, run in an AudioWorklet. This file is only loaded when someone
- * chooses แรง, and its worklet and wasm are build assets of this site (nothing comes from another host).
- * RNNoise works at 48 kHz, so it lives in its own 48 kHz AudioContext; the browser resamples the mic into it.
- */
+/** Same-origin assets, loaded only for แรง. The browser resamples the microphone into this context. */
 export const RNNOISE_RATE = 48000;
-
-let binary: Promise<ArrayBuffer> | null = null;
+let compiled: Promise<WebAssembly.Module> | null = null;
 const registered = new WeakSet<BaseAudioContext>();
 
-/** A mic-in, cleaned-out node on `ctx` (a 48 kHz context). Rejects when the worklet or the wasm cannot load. */
+/** Load the SDK's scalar or SIMD model once, off the audio thread. A failed fetch or compile is retryable. */
+async function loadModel() {
+  const bytes = await loadRnnoise(
+    { url: rnnoiseWasm, simdUrl: rnnoiseSimdWasm },
+    { signal: AbortSignal.timeout(12000) },
+  );
+  // The SDK returns bytes even for HTTP errors or an HTML fallback.
+  if (!WebAssembly.validate(bytes)) throw new Error('Invalid RNNoise module');
+  return WebAssembly.compile(bytes);
+}
+
+/** Resolve only after the worklet has initialized its Wasm state. LocalMedia handles subsequent processor errors. */
 export async function createRnnoise(ctx: AudioContext): Promise<AudioWorkletNode & { destroy(): void }> {
-  if (ctx.sampleRate !== RNNOISE_RATE) throw new Error('rnnoise needs 48 kHz');
-  // The package reads even an HTTP error as bytes. Reject a missing asset or an SPA fallback
-  // before it reaches the asynchronous processor, where invalid Wasm could silently mute a call.
-  binary ??= loadRnnoise({ url: rnnoiseWasm, simdUrl: rnnoiseSimdWasm }, { signal: AbortSignal.timeout(12000) })
-    .then((bytes) => {
-      if (!WebAssembly.validate(bytes)) throw new Error('Invalid RNNoise module');
-      return bytes;
-    })
-    .catch((e) => {
-      binary = null;
-      throw e;
-    });
-  const wasmBinary = await binary;
+  if (ctx.sampleRate !== RNNOISE_RATE) throw new Error('RNNoise requires 48 kHz');
+  compiled ??= loadModel().catch((error) => {
+    compiled = null;
+    throw error;
+  });
+  const module = await compiled;
   if (!registered.has(ctx)) {
     await ctx.audioWorklet.addModule(rnnoiseWorklet);
     registered.add(ctx);
   }
-  // Downmix stereo devices before the single-channel processor.
-  const node = new RnnoiseWorkletNode(ctx, { maxChannels: 1, wasmBinary });
-  node.channelCount = 1;
-  node.channelCountMode = 'explicit';
-  return node;
+  const node = new AudioWorkletNode(ctx, 'tw-rnnoise', {
+    channelCount: 1,
+    channelCountMode: 'explicit',
+    outputChannelCount: [1],
+    processorOptions: { module },
+  });
+  const destroy = () => {
+    node.port.postMessage('destroy');
+    node.port.close();
+    node.disconnect();
+  };
+  await new Promise<void>((resolve, reject) => {
+    const finish = (ready: boolean) => {
+      clearTimeout(timeout);
+      node.port.onmessage = null;
+      node.onprocessorerror = null;
+      if (ready) resolve();
+      else {
+        destroy();
+        reject(new Error('RNNoise processor failed to start'));
+      }
+    };
+    const timeout = setTimeout(() => finish(false), 5000);
+    node.onprocessorerror = () => finish(false);
+    node.port.onmessage = ({ data }) => finish(data === 'ready');
+  });
+  return Object.assign(node, { destroy });
 }

@@ -2,7 +2,7 @@ TangWong optional microphone noise suppression
 
 @sapphi-red/web-noise-suppressor 0.4.2 (MIT)
 https://github.com/sapphi-red/web-noise-suppressor
-Distributed with the source map reference removed from the worklet.
+TangWong uses the SDK loader and both original Wasm variants with its own mono AudioWorklet.
 See MIT.txt in this directory.
 
 @shiguredo/rnnoise-wasm 2022.2.0 (Apache License, Version 2.0)

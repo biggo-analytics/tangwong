@@ -643,6 +643,7 @@ export class LocalMedia {
     if (this.strong) return;
     try {
       const ctx = this.watchCtx(new AudioContext({ sampleRate: 48000 }));
+      void ctx.resume().catch(() => undefined);
       try {
         const { createRnnoise } = await import('./noise-strong');
         const node = await createRnnoise(ctx);
