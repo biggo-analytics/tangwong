@@ -12,7 +12,7 @@ import {
 } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import type { SpaceDO } from '../src/space-do';
-import { connect, newHouse, signup } from './helpers';
+import { connect, newHouse, setSchemaBefore, signup } from './helpers';
 
 type M = SpaceServerMsg;
 type Row = {
@@ -38,7 +38,7 @@ const rows = (house: { id: string }) =>
   ) as Promise<Row[]>;
 const rerun = (house: { id: string }) =>
   inHouse(house, (sql, o) => {
-    sql.exec("UPDATE kv SET v = CAST(v AS INTEGER) - 5 WHERE k = 'schema'");
+    setSchemaBefore(sql, 'moveUnderHouse');
     (o as unknown as { migrate(): void }).migrate();
   });
 const report = (house: { id: string }) =>

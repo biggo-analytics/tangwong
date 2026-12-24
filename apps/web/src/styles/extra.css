@@ -1291,23 +1291,6 @@ video.mirror {
 .side-nav button {
   position: relative;
 }
-.notes .note {
-  position: relative;
-  background: var(--c);
-}
-.note footer {
-  display: flex;
-  justify-content: space-between;
-  gap: 6px;
-  font-size: 11.5px;
-  color: #4a4a5a;
-  margin-top: 8px;
-}
-.note p {
-  color: #252a47;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
 .wbwrap canvas {
   touch-action: none;
   cursor: crosshair;

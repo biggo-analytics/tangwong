@@ -292,6 +292,9 @@ const HOUSE_ERRORS: Record<string, string> = {
   group_full: 'กลุ่มคุยเต็มแล้ว (สูงสุด 8 คน รวมคนที่ชวนไว้)',
   not_invited: 'ไม่ได้รับเชิญเข้ากลุ่มนี้ หรือกลุ่มจบไปแล้ว',
   not_allowed: 'คุณไม่มีสิทธิ์ทำรายการนี้',
+  bad_pics: 'แนบได้เฉพาะรูปที่คุณอัปโหลดให้คนทั้งบ้านเห็น ลองเลือกรูปใหม่',
+  no_note: 'โน้ตนี้ถูกลบแล้ว',
+  note_pins_full: 'ปักหมุดครบแล้ว ถอนหมุดเดิมก่อนปักเพิ่ม',
   bad_time: 'เวลานัดต้องอยู่ภายใน 60 วันข้างหน้า',
   too_many_events: 'นัดเต็มแล้ว ลบนัดเก่าก่อน',
   dg_need_players: 'วาดทายคำต้องมีอย่างน้อย 2 คนในวง',
@@ -3550,6 +3553,7 @@ function HouseShell({ view }: { view: HouseView }) {
           open={modal.value === 'board' || modal.value === 'drawguess'}
           initial={modal.value === 'drawguess' ? 'dg' : 'notes'}
           house={house}
+          members={members.value}
           onClose={() => (modal.value = null)}
         />
       </TableContext.Provider>

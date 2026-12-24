@@ -2,7 +2,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { DEFAULT_ROLES, MAX_ROLES, PERMS, type Perm, type SpaceServerMsg } from '@tangwong/protocol';
 import { describe, expect, it } from 'vitest';
 import type { SpaceDO } from '../src/space-do';
-import { api, connect, inviteAndJoin, json, newHouse, signup } from './helpers';
+import { api, connect, inviteAndJoin, json, newHouse, setSchemaBefore, signup } from './helpers';
 
 type M = SpaceServerMsg;
 type Role = { id: string; name: string; color: string; perms: Perm[] };
@@ -57,10 +57,10 @@ describe('roles', () => {
       sql.exec("UPDATE members SET roles = '[]'");
       sql.exec("UPDATE members SET role = 'mod' WHERE uid = ?", b.uid);
       sql.exec('UPDATE members SET decor = 1 WHERE uid = ?', c.uid);
-      sql.exec("UPDATE kv SET v = CAST(v AS INTEGER) - 7 WHERE k = 'schema'");
+      setSchemaBefore(sql, 'memberRoles');
       (o as unknown as { migrate(): void }).migrate();
       // running it again changes nothing
-      sql.exec("UPDATE kv SET v = CAST(v AS INTEGER) - 7 WHERE k = 'schema'");
+      setSchemaBefore(sql, 'memberRoles');
       (o as unknown as { migrate(): void }).migrate();
     });
     const rows = await sqlOf<{ uid: string; role: string; roles: string }>(

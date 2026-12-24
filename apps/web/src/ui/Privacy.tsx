@@ -11,7 +11,7 @@ import { ConfirmButton, Icon } from './common';
 import rowsUrl from './privacy-rows.json?url';
 
 /** Date of the latest change to this notice. Update it whenever the text below changes. */
-const UPDATED = '2026-12-22';
+const UPDATED = '2026-12-25';
 const SOURCE = 'https://github.com/biggo-analytics/tangwong';
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

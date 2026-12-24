@@ -57,7 +57,7 @@ test('two friends meet in a house: invite, presence, chat, board, schedule, voic
   await a.getByRole('button', { name: 'แปะโน้ต' }).click();
   await a.keyboard.press('Escape');
   await b.getByRole('button', { name: 'บอร์ด' }).click();
-  await expect(b.locator('.note').getByText('ใครยืมพัดลมไป')).toBeVisible();
+  await expect(b.locator('.bc').getByText('ใครยืมพัดลมไป')).toBeVisible();
   await b.keyboard.press('Escape');
 
   // schedule: A creates, B sees it in the sidebar and RSVPs

@@ -1,5 +1,18 @@
 [
   {
+    "id": "board-cards",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "บอร์ดโน้ตแบบการ์ด: แนบรูป สเก็ตช์ ปักหมุด และกรองได้",
+      "โน้ตเป็นการ์ดเรียงหลายคอลัมน์ มีรูปและชื่อคนเขียน แนบรูปได้ 3 รูป (วาง ลาก หรือเลือกไฟล์) วาดสเก็ตช์เล็ก ๆ ใส่ในโน้ต ทำรายการขึ้นต้นด้วยจุด ปักหมุดโน้ตไว้ด้านบน และกรองดูเฉพาะที่ปักหมุด มีรูป มีลิงก์ หรือของฉัน"
+    ],
+    "en": [
+      "Board notes as cards: pictures, sketches, pins and filters",
+      "Notes are cards in columns with the writer's portrait. Attach up to 3 pictures (paste, drop or pick), draw a small sketch, write bullet lists, pin notes to the top, and filter by pinned, with pictures, with links or mine."
+    ]
+  },
+  {
     "id": "more-menu-groups",
     "day": null,
     "kind": "improved",

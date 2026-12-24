@@ -236,20 +236,21 @@ export class FileDO extends DurableObject<Env> {
     });
   }
 
-  /** Every id is a file of this house, uploaded by `uid`, and a picture (for the option pictures of a vote). */
+  /** Notes and votes are visible house-wide. Never attach a private or room-scoped picture. */
   async allPicturesOf(ids: string[], uid: string): Promise<boolean> {
     return ids.every((id) => {
       const f = this.meta(id);
-      return !!f && f.uid === uid && f.type.startsWith('image/');
+      return !!f && f.uid === uid && this.visible(f, []) && INLINE_IMAGE_TYPES.includes(f.type);
     });
   }
 
-  /** Delete files that `uid` uploaded (a vote's pictures, once the vote is gone). Returns the ids really removed. */
+  /** Delete house-wide uploads once their notes or votes are gone. Returns the ids really removed. */
   async removeOwned(items: { id: string; uid: string }[]): Promise<string[]> {
     return this.ctx.storage.transactionSync(() => {
       const gone: string[] = [];
       for (const { id, uid } of items) {
-        if (this.meta(id)?.uid !== uid) continue;
+        const file = this.meta(id);
+        if (!file || file.uid !== uid || !this.visible(file, [])) continue;
         this.sql.exec('DELETE FROM chunks WHERE id = ?', id);
         this.sql.exec('DELETE FROM files WHERE id = ?', id);
         gone.push(id);
