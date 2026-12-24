@@ -2622,6 +2622,12 @@ function HouseShell({ view }: { view: HouseView }) {
               <Icon name="menu" />
             </button>
             <Joystick world={world} />
+            {display === 'map' && world?.looking.value && !decorOpen && !buildOpen && world.deskEdit.value == null && (
+              <button type="button" class="lookback px" onClick={() => world.endLook()}>
+                <Icon name="pin" />
+                กลับมาที่ฉัน
+              </button>
+            )}
             <div class="loc px">
               {!decorOpen && !buildOpen && world?.deskEdit.value == null && <ViewPicker />}
               <Icon name="pin" />

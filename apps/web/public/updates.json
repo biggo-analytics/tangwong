@@ -1,5 +1,18 @@
 [
   {
+    "id": "map-look-around",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ลากแผนที่เพื่อมองห้องอื่นได้แล้ว",
+      "ลากพื้นด้วยนิ้วเดียวหรือเมาส์เพื่อเลื่อนมุมมองไปดูห้องอื่น หรือใช้สองนิ้วเลื่อนขณะซูม แตะสั้น ๆ ยังเดินเหมือนเดิม กดปุ่ม กลับมาที่ฉัน หรือเริ่มเดินเพื่อให้กล้องกลับมาตามตัวคุณ"
+    ],
+    "en": [
+      "Drag the map to look at other rooms",
+      "Drag the floor with one finger or the mouse to move the view to another room, or pan with two fingers while zooming. A short tap still walks as before. Press กลับมาที่ฉัน (back to me) or start walking and the camera follows you again."
+    ]
+  },
+  {
     "id": "game-invite-many",
     "day": null,
     "kind": "improved",

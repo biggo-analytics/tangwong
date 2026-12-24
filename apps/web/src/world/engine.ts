@@ -476,6 +476,8 @@ const GOLD = '#F2B92E';
 const PAN_SPEED = 480;
 /** A press that moves less than this (screen px) is a click, not a drag. */
 const DRAG_SLOP = 4;
+/** How far (client px) a finger or mouse must move on the floor before it pans the camera instead of being a tap. */
+const LOOK_SLOP = 8;
 /** A press this long (ms) counts as a long press: box selection in decorate mode, the room menu in build mode. */
 const LONG_PRESS_MS = 450;
 /** Resize handles: drawn size and finger-friendly hit radius (screen px). */
@@ -836,6 +838,21 @@ export class World {
     moved: boolean;
   } | null = null;
   /** Camera centre while decorating (the camera is free there; it follows us otherwise). */
+  /** Free look: the camera stays where a drag left it (panCx/panCy) instead of following me, until กลับมาที่ฉัน or I walk. */
+  private look = false;
+  readonly looking = signal(false);
+  /** A press on the floor that is a tap unless it moves past LOOK_SLOP (a tap walks or acts on release). */
+  private lookPress: {
+    pid: number;
+    sx: number;
+    sy: number;
+    lx: number;
+    ly: number;
+    panning: boolean;
+    e: PointerEvent;
+    wx: number;
+    wy: number;
+  } | null = null;
   private panHeld = 0;
   private panCx = 0;
   private panCy = 0;
@@ -1323,6 +1340,7 @@ export class World {
 
   recenter() {
     if (this.office) return this.office.recenter();
+    this.endLook();
     this.first = true;
   }
 
@@ -2031,6 +2049,7 @@ export class World {
       if (this.c.blocked?.()) return;
       const k = KEYMAP[e.code];
       if (k) {
+        if (k !== 'shift') this.endLook();
         this.keys.add(k);
         if (k !== 'shift') e.preventDefault();
       }
@@ -2097,7 +2116,22 @@ export class World {
           return;
         }
       }
-      this.activateAt(wx, wy, e);
+      // a press on the floor waits for its release: a drag past LOOK_SLOP pans the camera, a tap walks or acts as before
+      if (e.pointerType === 'mouse' && e.button !== 0) return this.activateAt(wx, wy, e);
+      this.lookPress = {
+        pid: e.pointerId,
+        sx: e.clientX,
+        sy: e.clientY,
+        lx: e.clientX,
+        ly: e.clientY,
+        panning: false,
+        e,
+        wx,
+        wy,
+      };
+      try {
+        this.cv.setPointerCapture(e.pointerId);
+      } catch {}
     };
     // the mouse wheel and a trackpad pinch (a wheel event with ctrlKey) zoom; a burst of events counts once
     const wheel = (e: WheelEvent) => {
@@ -2131,6 +2165,7 @@ export class World {
         this.drag = null;
         this.buildGesture = null; // nor a room being drawn
         pinchMid = mid();
+        this.lookPress = null;
       }
     };
     const touchMove = (e: PointerEvent) => {
@@ -2139,8 +2174,10 @@ export class World {
       if (touches.size !== 2 || !pinchFrom) return;
       this.zoomGlide(pinchZoom * (spread() / pinchFrom));
       // while building, two fingers also pan (one finger draws)
-      if (this.buildMode) {
-        const m = mid();
+      // outside it, two fingers moving past LOOK_SLOP look around (the pinch keeps zooming meanwhile)
+      const m = mid();
+      if (this.buildMode || this.look || Math.hypot(m.x - pinchMid.x, m.y - pinchMid.y) >= LOOK_SLOP) {
+        if (!this.buildMode) this.beginLook();
         this.panCx -= ((m.x - pinchMid.x) * this.dpr) / this.S;
         this.panCy -= ((m.y - pinchMid.y) * this.dpr) / this.S;
         pinchMid = m;
@@ -2151,18 +2188,21 @@ export class World {
       if (touches.size < 2) pinchFrom = 0;
     };
     const decorMove = (e: PointerEvent) => {
+      this.lookMove(e);
       this.moveMoved(e);
       this.deskMove(e);
       this.decorMove(e);
       this.buildMove(e);
     };
     const decorUp = (e: PointerEvent) => {
+      this.lookUp(e);
       this.moveUp(e);
       this.deskUp(e);
       this.decorUp(e);
       this.buildUp(e);
     };
     const decorCancel = () => {
+      this.lookPress = null;
       this.moveTap = null;
       clearTimeout(this.pressTimer);
       this.boxDrag = null;
@@ -2918,6 +2958,7 @@ export class World {
   }
 
   setBuildMode(on: boolean) {
+    this.endLook();
     this.buildMode = on;
     this.buildGesture = null;
     this.setGhost(null);
@@ -3573,6 +3614,7 @@ export class World {
 
   /** Start (a chair id) or stop (null) dressing a desk: the camera comes to the desk and stays there. */
   setDeskEdit(chair: number | null) {
+    this.endLook();
     this.cancelMove();
     this.deskPick.value = null;
     this.deskSel.value = null;
@@ -3764,6 +3806,7 @@ export class World {
   }
 
   setDecorMode(on: boolean) {
+    this.endLook();
     this.decorMode = on;
     // test hook: the keys decorate (E picks up, R turns, F flips) once the panel's effect has switched this on
     this.hook('decorMode', on ? '1' : '0');
@@ -3870,6 +3913,58 @@ export class World {
     const { d, turn, flip } = this.placing;
     const p = decorPic(d, turn);
     return { d, turn, flip, x: snap(w.x - p.w / 2), y: snap(w.y + p.h / 2), w: p.w, h: p.h };
+  }
+
+  /** Start looking around: the camera keeps the centre it has now. */
+  private beginLook() {
+    if (this.look) return;
+    this.look = true;
+    this.looking.value = true;
+    this.hook('look', '1');
+    this.panCx = this.camX + this.cv.width / this.S / 2;
+    this.panCy = this.camY + this.cv.height / this.S / 2;
+  }
+
+  /** Follow me again (กลับมาที่ฉัน, or I started walking): the camera glides back. */
+  endLook() {
+    if (!this.look) return;
+    this.look = false;
+    this.looking.value = false;
+    this.hook('look', '0');
+    this.wake();
+  }
+
+  /** Whether the camera is free (looking around), for tests. */
+  isLooking(): boolean {
+    return this.look;
+  }
+
+  private lookMove(e: PointerEvent) {
+    const l = this.lookPress;
+    if (!l || l.pid !== e.pointerId) return;
+    if (!l.panning) {
+      if (Math.hypot(e.clientX - l.sx, e.clientY - l.sy) < LOOK_SLOP) return;
+      l.panning = true;
+      this.beginLook();
+    }
+    this.panCx -= ((e.clientX - l.lx) * this.dpr) / this.S;
+    this.panCy -= ((e.clientY - l.ly) * this.dpr) / this.S;
+    l.lx = e.clientX;
+    l.ly = e.clientY;
+  }
+
+  private lookUp(e: PointerEvent) {
+    const l = this.lookPress;
+    if (!l || l.pid !== e.pointerId) return;
+    this.lookPress = null;
+    try {
+      this.cv.releasePointerCapture(e.pointerId);
+    } catch {}
+    if (l.panning) return;
+    const walking = this.target;
+    this.activateAt(l.wx, l.wy, l.e);
+    // a tap that sends me walking takes the camera back
+    if (this.target && this.target !== walking) this.endLook();
   }
 
   /** While a piece is being moved, a press only aims the ghost; the drop happens on release (see moveUp). */
@@ -4875,6 +4970,8 @@ export class World {
   /** Touch joystick input; (0, 0) releases it. */
   setStick(x: number, y: number) {
     this.stick = { x: clamp(x, -1, 1), y: clamp(y, -1, 1) };
+    // walking with the joystick takes the camera back
+    if (Math.hypot(this.stick.x, this.stick.y) > 0.2) this.endLook();
   }
 
   /** The people the doors look at, and each door's frame after the last step (see update). */
@@ -5301,7 +5398,7 @@ export class World {
     const vh = ch / S;
     // free camera while decorating (kept inside the map); otherwise it follows us
     // the map is the first house plus every land plot; while building, the camera may go a plot's width beyond it
-    const free = this.decorMode || this.buildMode || this.deskEdit.value !== null;
+    const free = this.decorMode || this.buildMode || this.deskEdit.value !== null || this.look;
     const m = this.buildMode ? 18 * TILE : 0;
     const bd = {
       x0: this.geo.bounds.x0 - m,
