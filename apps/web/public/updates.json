@@ -1,5 +1,18 @@
 [
   {
+    "id": "chat-full-page",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ขยายแชทเต็มหน้า และเลือกขนาดตัวอักษรได้",
+      "ที่หัวแชทมีปุ่ม \"ขยายเต็มหน้า\" ซ้ายเป็นรายชื่อแชท กลางเป็นข้อความกว้าง ๆ ขวาเปิดเธรดได้ กด Esc หรือปุ่มย่อเพื่อกลับ เสียงคุยยังต่ออยู่ เลือกขนาดตัวอักษรได้ 4 ขนาด จำไว้ในเครื่อง ใช้ได้ทั้งแชทปกติและบนมือถือ"
+    ],
+    "en": [
+      "Chat opens full page, with a message size you choose",
+      "The chat header has an expand button. The chat list is on the left, wide messages in the middle and a thread on the right. Esc or the minimise button goes back, and voice keeps running. Pick one of four message sizes, kept on this device, in the normal chat and on a phone too."
+    ]
+  },
+  {
     "id": "game-invite-many",
     "day": null,
     "kind": "improved",

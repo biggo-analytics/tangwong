@@ -114,6 +114,11 @@ type Sel =
 /** Width of the chat panel on a computer: the old fixed 640px is the least, 70% of the window the most. */
 const CHAT_MIN_W = 640;
 const CHAT_W_KEY = 'tw.chat.w';
+/** The four message sizes (px) the font picker offers; the first is how the chat always looked. Kept on this device. */
+export const CHAT_FONT_SIZES = [13, 15, 17, 19] as const;
+const CHAT_FS_KEY = 'tw.chat.fs';
+/** Below this window width the full page chat shows the middle column only, as the phone chat does. */
+const FULL_MIN_W = 700;
 const chatMaxW = () => Math.max(CHAT_MIN_W, Math.round(window.innerWidth * 0.7));
 const clampW = (w: number) => Math.round(Math.min(chatMaxW(), Math.max(CHAT_MIN_W, w)));
 
@@ -133,6 +138,44 @@ const isNarrow = (panelWidth: number) => window.innerWidth <= 860 || panelWidth 
 
 const preview = (m: { uid: string; text: string; file?: unknown } | undefined, self: string) =>
   m ? `${m.uid === self ? 'คุณ: ' : ''}${m.file ? `แนบไฟล์ ${m.text}` : plain(m.text)}` : '';
+
+/** Four message sizes, in a small menu: the conversation header has no room for them in a row. */
+function FontSizePicker(props: { index: number; onPick: (i: number) => void }) {
+  const [open, setOpen] = useState(false);
+  const sizes = (
+    <fieldset class="fsz" aria-label="ขนาดตัวอักษร">
+      {CHAT_FONT_SIZES.map((px, i) => (
+        <button
+          type="button"
+          key={px}
+          aria-pressed={props.index === i}
+          aria-label={`ตัวอักษรขนาด ${i + 1} จาก ${CHAT_FONT_SIZES.length}`}
+          style={{ fontSize: `${11 + i * 2}px` }}
+          onClick={() => {
+            props.onPick(i);
+            setOpen(false);
+          }}
+        >
+          ก
+        </button>
+      ))}
+    </fieldset>
+  );
+  return (
+    <span class="fszwrap">
+      <button
+        type="button"
+        class="icon-btn"
+        aria-label="ขนาดตัวอักษร"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <span aria-hidden="true">Aa</span>
+      </button>
+      {open && sizes}
+    </span>
+  );
+}
 
 /** Pick where to send a quoted copy of a message: a room or a person. */
 function ForwardDialog(props: {
@@ -202,6 +245,13 @@ export function ChatPanel({
   onSent: (t: string) => void;
 }) {
   const root = useRef<HTMLElement>(null);
+  const [full, setFull] = useState(false);
+  const fullRef = useRef(false);
+  fullRef.current = full;
+  const [fs, setFs] = useState(() => {
+    const i = Number(storeGet<unknown>(CHAT_FS_KEY, 0));
+    return Number.isInteger(i) && i >= 0 && i < CHAT_FONT_SIZES.length ? i : 0;
+  });
   const [narrow, setNarrow] = useState(() => isNarrow(window.innerWidth - 28));
   // two columns open on the whole-house chat; one pane starts on the list
   const [sel, setSel] = useState<Sel>(() => (isNarrow(window.innerWidth - 28) ? null : { k: 'room', id: 0 }));
@@ -263,7 +313,8 @@ export function ChatPanel({
     if (!el) return;
     const docEl = document.documentElement;
     const check = () => {
-      const narrow = isNarrow(el.clientWidth);
+      // the full page chat is one column only on a small window, and the panel's own width does not count
+      const narrow = fullRef.current ? window.innerWidth < FULL_MIN_W : isNarrow(el.clientWidth);
       setNarrow(narrow);
       // on a computer the toasts move to the left of the panel, so they never cover its search box
       if (narrow) docEl.classList.remove('chat-docked');
@@ -281,6 +332,22 @@ export function ChatPanel({
       docEl.classList.remove('chat-docked');
     };
   }, []);
+  // going in or out of the full page changes how many columns fit
+  useEffect(() => {
+    const el = root.current;
+    setNarrow(full ? window.innerWidth < FULL_MIN_W : isNarrow(el?.clientWidth ?? window.innerWidth - 28));
+  }, [full]);
+  // Esc goes back from the full page to the panel over the map (a menu or dialog that is open takes the key first)
+  useEffect(() => {
+    if (!full) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (menu || picking || forwardOf || document.querySelector('[role=dialog], .imgv')) return;
+      setFull(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [full, menu, picking, forwardOf]);
   // widening the panel with nothing open shows the whole-house chat
   useEffect(() => {
     if (!narrow && !sel) setSel({ k: 'room', id: 0 });
@@ -1166,7 +1233,7 @@ export function ChatPanel({
     const peerName = isDm ? nameOf(sel.uid) : '';
     const roomName = sel.k === 'room' ? (sel.id ? (current?.name ?? '') : 'ห้องรวม') : '';
     conv = (
-      <div class="chat-conv">
+      <div class={`chat-conv${thread && thread.key === key ? ' hasthread' : ''}`}>
         <div class="chat-options">
           <header>
             {backBtn}
@@ -1206,6 +1273,25 @@ export function ChatPanel({
             {staff && current && (
               <button type="button" class="icon-btn" aria-label="ตั้งค่าห้องนี้" onClick={() => setEditing(current.id)}>
                 <Icon name="gear" />
+              </button>
+            )}
+            <FontSizePicker
+              index={fs}
+              onPick={(i) => {
+                setFs(i);
+                storeSet(CHAT_FS_KEY, i);
+              }}
+            />
+            {(full || window.innerWidth >= FULL_MIN_W) && (
+              <button
+                type="button"
+                class="icon-btn"
+                aria-label={full ? 'ย่อแชทกลับ' : 'ขยายเต็มหน้า'}
+                title={full ? 'ย่อกลับ (Esc)' : 'ขยายเต็มหน้า'}
+                aria-pressed={full}
+                onClick={() => setFull(!full)}
+              >
+                <Icon name={full ? 'minimize' : 'maximize'} />
               </button>
             )}
             {closeBtn}
@@ -1446,9 +1532,9 @@ export function ChatPanel({
     <>
       <section
         ref={root}
-        class={`chat px${narrow ? ' narrow' : ''}${over ? ' dropping' : ''}`}
+        class={`chat px${narrow ? ' narrow' : ''}${full ? ' full' : ''}${over ? ' dropping' : ''}`}
         aria-label="แชทในบ้าน"
-        style={{ '--chat-w': `${wide}px` }}
+        style={{ '--chat-w': `${wide}px`, '--chat-fs': `${CHAT_FONT_SIZES[fs]}px` }}
         onDragOver={(e) => {
           if (sel?.k === 'dm' || !e.dataTransfer?.types.includes('Files')) return;
           e.preventDefault();
