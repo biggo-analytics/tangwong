@@ -1,14 +1,6 @@
 // Every character is the layered one. People who never picked it (a classic look saved before) get a character
 // drawn from their uid, the same on every device and every reload, so all friends see the same new face for them.
-import {
-  ACC_COUNT,
-  BODY_COUNT,
-  EYES_COUNT,
-  HAIR_COUNT,
-  type LayeredLook,
-  type Look,
-  OUTFIT_COUNT,
-} from '@tangwong/protocol';
+import { ACC_COUNT, EYES_COUNT, HAIR_COUNT, type LayeredLook, type Look, OUTFIT_COUNT } from '@tangwong/protocol';
 
 /** FNV-1a: a 32-bit hash of the text. */
 function hash(text: string): number {
@@ -37,11 +29,14 @@ function seeded(seed: number): () => number {
   };
 }
 
+/** Random and seeded characters have a natural skin tone: the first 7 bodies (the pack's last two are pink and lilac). Editing by hand can pick any. */
+export const NATURAL_BODIES = 7;
+
 /** A layered character from a generator: any call order gives a valid look. */
 export function lzFrom(next: () => number): LayeredLook {
   const r = (n: number) => Math.floor(next() * n);
   return {
-    body: r(BODY_COUNT),
+    body: r(NATURAL_BODIES),
     eyes: r(EYES_COUNT),
     outfit: r(OUTFIT_COUNT),
     hair: r(HAIR_COUNT),

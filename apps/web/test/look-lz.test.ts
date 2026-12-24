@@ -3,7 +3,7 @@ import { parse } from 'valibot';
 import { describe, expect, it } from 'vitest';
 import * as A from '../src/art/art.js';
 import { classicOf, hairStyleOf, lzTraits, nearest } from '../src/art/lz-traits';
-import { lzOf, seededLz } from '../src/lib/look-lz';
+import { lzOf, randomLz, seededLz } from '../src/lib/look-lz';
 import { ensurePerson, pidOf } from '../src/world/people';
 
 const classic = { skin: 2, hair: 1, style: 'short', shirt: 0, pattern: 'none' } as const;
@@ -32,6 +32,18 @@ describe('the character a person without a layered look gets', () => {
     const pid = ensurePerson('u-classic', 'ก', classic);
     expect(pid).toBe(pidOf('u-classic'));
     expect(typeof A.lzReady).toBe('function');
+  });
+});
+
+describe('skin of random characters', () => {
+  it('is always one of the natural tones (bodies 0 to 6), seeded, rerolled or random', () => {
+    for (let i = 0; i < 400; i++) {
+      expect(seededLz(`user-${i}`).body).toBeLessThan(7);
+      expect(seededLz(`user-${i}`, 1 + (i % 5)).body).toBeLessThan(7);
+      expect(randomLz().body).toBeLessThan(7);
+    }
+    const seen = new Set(Array.from({ length: 400 }, (_, i) => seededLz(`user-${i}`).body));
+    expect(seen.size).toBe(7);
   });
 });
 
