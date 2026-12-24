@@ -1,6 +1,7 @@
 import { plateText, roomZone, TILE } from '@tangwong/protocol';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import * as A from '../art/art.js';
+import { traitsVersion } from '../art/lz-traits';
 import type { HouseSession } from '../lib/house';
 import type { LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
@@ -131,9 +132,11 @@ export function OfficeView(props: OfficeProps) {
         actorState(world.self),
         self.name,
         self.look,
+        self.uid,
+        traitsVersion(),
         media.loud.peek(),
         media.mic.peek(),
-        ...people.map((p) => [p.sid, p.name, p.look, p.lock, speaking.has(p.sid), actorState(p)]),
+        ...people.map((p) => [p.sid, p.uid, p.name, p.look, p.lock, speaking.has(p.sid), actorState(p)]),
         world.officeDoors.map((d) => d.f),
         house.meet.peek()?.locked,
         ...Object.values(house.meets.peek()).map((m) => m.locked),
@@ -190,7 +193,7 @@ export function OfficeView(props: OfficeProps) {
         if (!pos) return;
         const hit = frame!.project(figure.x, figure.y, 14);
         if (sid && hit) hits.push({ ...hit, sid });
-        drawAvatar(actors, figure, user.look, !sid, talking);
+        drawAvatar(actors, figure, user.look, user.uid, !sid, talking);
         const line = actor.say && actor.say.until > now ? actor.say.text : user.name;
         show(
           sid ? String(sid) : 'self',

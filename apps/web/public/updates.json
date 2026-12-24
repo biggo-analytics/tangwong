@@ -1,5 +1,18 @@
 [
   {
+    "id": "layered-only",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ทุกคนใช้ตัวละครแบบใหม่แล้ว",
+      "ตัวละครแบบเดิมเลิกใช้ ใครที่ยังไม่เคยเลือกจะได้ตัวละครแบบใหม่ที่สุ่มให้ และเห็นหน้าต่างให้ใช้ตัวนี้ สุ่มใหม่ หรือแต่งเอง ห้อง 3 มิติก็ใช้ตัวละครแบบใหม่เหมือนกัน"
+    ],
+    "en": [
+      "Everyone has the new character now",
+      "The classic figure is retired. Anyone who never picked a new one gets a random new character and a prompt to keep it, try another or customize. The 3D office uses it too."
+    ]
+  },
+  {
     "id": "mixer-polish",
     "day": null,
     "kind": "fixed",

@@ -47,7 +47,12 @@ export function hairStyleOf(top: number, bottom: number): HairStyle {
   return 'short';
 }
 
+let measured = 0;
+/** Changes whenever a picture has been read, so a drawing that caches by look knows to redraw. */
+export const traitsVersion = () => measured;
 const colors = new Map<string, string>();
+/** Parts whose picture was asked for already (a missing one is not asked again on every frame). */
+const asked = new Map<string, Promise<void>>();
 const shapes = new Map<string, HairStyle>();
 const key = (layer: CharLayer, i: number) => `${layer}/${CHARS[layer][i]?.id}`;
 
@@ -123,18 +128,25 @@ export function lzTraits(lz: LayeredLook): LzTraits {
 /** Read the part pictures of a look once (a few small files, cached by part), then give its traits. */
 export async function warmLzTraits(lz: LayeredLook): Promise<LzTraits> {
   const jobs: Promise<void>[] = [];
+  let fresh = false;
   for (const layer of ['body', 'hair', 'outfit'] as const) {
     const i = layerOf(layer, lz);
-    if (!CHARS[layer][i] || colors.has(key(layer, i))) continue;
-    jobs.push(
-      frame(urlOf(layer, i)).then((data) => {
+    const k = key(layer, i);
+    if (!CHARS[layer][i]) continue;
+    let job = asked.get(k);
+    if (!job) {
+      fresh = true;
+      job = frame(urlOf(layer, i)).then((data) => {
         const c = data && dominant(data);
-        if (c) colors.set(key(layer, i), c);
+        if (c) colors.set(k, c);
         if (layer === 'hair' && data) shapes.set(`g${CHARS.hair[i]?.g ?? 0}`, hairStyleOf(...rows(data)));
-      }),
-    );
+      });
+      asked.set(k, job);
+    }
+    jobs.push(job);
   }
   await Promise.all(jobs);
+  if (fresh) measured++;
   return lzTraits(lz);
 }
 
