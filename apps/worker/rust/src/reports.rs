@@ -142,6 +142,87 @@ fn number(b: &[u8]) -> f64 {
     f64::from_le_bytes(b[..8].try_into().unwrap())
 }
 
+#[derive(Clone, Copy, Default)]
+struct Owner {
+    first: u16,
+    latest: u16,
+    at: Option<f64>,
+    tasks: u16,
+    closed: u16,
+}
+
+// Same-day notes (local owner slot, original index, timestamp), followed
+// by tasks (slot or MAX, closing instant or NaN). A late note cannot set
+// the owner's position or displayed name. Equal times keep the first note.
+#[no_mangle]
+pub extern "C" fn standup_round(
+    notes: usize,
+    tasks: usize,
+    slots: usize,
+    midnight: f64,
+    end: f64,
+) -> i32 {
+    if notes > 4096
+        || tasks > 4096
+        || notes + tasks > 4096
+        || slots > notes
+        || !midnight.is_finite()
+        || !end.is_finite()
+    {
+        return -1;
+    }
+    with_buffer(|buf| {
+        let (updates, work) = buf.split_at_mut(12 * notes);
+        let mut people = vec![Owner::default(); slots];
+        let mut order = Vec::with_capacity(slots);
+        for row in updates.as_chunks::<12>().0 {
+            let slot = usize::from(u16::from_le_bytes([row[0], row[1]]));
+            let Some(person) = people.get_mut(slot) else {
+                return -1;
+            };
+            let at = number(&row[4..]);
+            if !at.is_finite() {
+                return -1;
+            }
+            if at > end {
+                continue;
+            }
+            let index = u16::from_le_bytes([row[2], row[3]]);
+            if person.at.is_none() {
+                order.push(slot);
+                person.first = index;
+            }
+            if person.at.is_none_or(|prev| at > prev) {
+                person.latest = index;
+                person.at = Some(at);
+            }
+        }
+        for i in 0..tasks {
+            let row = &work[i * 10..];
+            let slot = u16::from_le_bytes([row[0], row[1]]);
+            let at = number(&row[2..]);
+            let closed = at >= midnight && at < midnight + 86_400_000. && at <= end;
+            if slot != u16::MAX {
+                let Some(person) = people.get_mut(usize::from(slot)) else {
+                    return -1;
+                };
+                person.tasks += 1;
+                person.closed += u16::from(closed);
+            }
+            work[i] = u8::from(closed);
+        }
+        for (out, &slot) in updates.as_chunks_mut::<5>().0.iter_mut().zip(&order) {
+            let owner = &people[slot];
+            out[..2].copy_from_slice(&owner.first.to_le_bytes());
+            out[2..4].copy_from_slice(&owner.latest.to_le_bytes());
+            let morning = crate::numeric::thai_hour(owner.at.unwrap()) < 12.;
+            let complete = owner.tasks != 0 && owner.closed == owner.tasks;
+            out[4] = u8::from(morning) | (u8::from(complete) << 1);
+        }
+        order.len() as i32
+    })
+}
+
 // Up to seven days plus an hour at 5 minute resolution. Rows are newest first.
 // Read (at, requests, totalMs) and replace the first field with the baseline
 // only for slow requests. Earlier rows are never inputs to later calculations.
@@ -231,6 +312,45 @@ mod tests {
         assert_eq!(standup_closed(6, 4., 6.), 3);
         with_buffer(|b| assert_eq!(b[..6], [0, 1, 1, 1, 0, 0]));
         assert_eq!(standup_closed(8193, 0., 1.), -1);
+    }
+
+    #[test]
+    fn round_keeps_first_visible_order_last_update_and_inclusive_closure() {
+        let noon = 18_000_000_f64; // UTC 05:00
+        with_buffer(|b| {
+            for (i, (slot, at)) in [
+                (0_u16, noon + 1.),
+                (1, noon - 1.),
+                (0, noon - 2.),
+                (0, noon),
+                (0, noon),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let row = &mut b[12 * i..];
+                row[..2].copy_from_slice(&slot.to_le_bytes());
+                row[2..4].copy_from_slice(&(i as u16).to_le_bytes());
+                row[4..12].copy_from_slice(&at.to_le_bytes());
+            }
+            for (i, (slot, at)) in [(1_u16, noon), (0, noon + 1.), (u16::MAX, noon)]
+                .into_iter()
+                .enumerate()
+            {
+                let row = &mut b[60 + 10 * i..];
+                row[..2].copy_from_slice(&slot.to_le_bytes());
+                row[2..10].copy_from_slice(&at.to_le_bytes());
+            }
+        });
+        assert_eq!(standup_round(5, 3, 2, -25_200_000., noon), 2);
+        with_buffer(|b| {
+            assert_eq!(b[..10], [1, 0, 1, 0, 3, 2, 0, 3, 0, 0]);
+            assert_eq!(b[60..63], [1, 0, 1]);
+        });
+        assert_eq!(standup_round(4096, 1, 0, 0., noon), -1);
+        assert_eq!(standup_round(1, 0, 1, 0., noon), -1);
+        assert_eq!(standup_round(0, 0, 0, 0., f64::NAN), -1);
+        assert_eq!(standup_round(0, 0, 0, 0., noon), 0);
     }
 
     #[test]

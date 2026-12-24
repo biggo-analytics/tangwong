@@ -124,6 +124,19 @@
     ]
   },
   {
+    "id": "meeting-tracks-and-activity-batches",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ปรับการตรวจสายกลุ่มและการสรุปประชุม",
+      "ระบบจับคู่เสียงและภาพกับผู้ส่งเมื่อข้อมูลมาถึงสลับลำดับ ตรวจผู้พูดอีกครั้งก่อนเก็บคำถอดเสียง และเลือกอัปเดตถึงเวลาจบประชุม ปรับการตรวจห้องว่าง การนับเวลาใช้สื่อ การคืนพื้นที่หลังรื้อผัง การโหวตเวลานัด และหน้าไฟล์กับลิงก์แชทด้วย"
+    ],
+    "en": [
+      "Group calls and meeting summaries",
+      "The house matches out-of-order audio and video tracks to their senders, rechecks the speaker before saving a transcript and selects updates at meeting close. This release also updates room locks, media time, land reclamation, scheduling polls and chat attachment pages."
+    ]
+  },
+  {
     "id": "game-reset",
     "day": null,
     "kind": "new",

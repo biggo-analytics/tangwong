@@ -339,6 +339,47 @@ it('withdraws an offer when the source leaves while its subscription is being al
   expect(api.mock.calls.at(-1)![0]).toContain('/subscriber/tracks/close');
 });
 
+it.each(['duplicate', 'mute', 'camera', 'room'])(
+  'retires a multi-track offer after %s without returning stale media',
+  async (change) => {
+    const { a, b, sync, send, tasks } = setup(10);
+    const api = stub();
+    await send(a, pub);
+    await send(a, ready);
+    await send(b, ready);
+    const { rev, tx } = a.p.sfu!;
+    const tracks = [
+      { sid: 1, kind: 'mic', rev },
+      { sid: 1, kind: 'cam', rev },
+    ] as const;
+    api.mockResolvedValueOnce(Response.json({ sessionId: 'subscriber' })).mockImplementationOnce(async () => {
+      if (change === 'mute') a.p.sfu!.kinds = ['cam'];
+      if (change === 'camera') {
+        a.p.sfu!.rev = rev === 1 ? 2 : 1;
+        a.p.sfu!.trackRevs = { mic: rev };
+      }
+      if (change === 'room') {
+        a.p.zone = 'rm1';
+        sync();
+      }
+      return Response.json({
+        tracks: [
+          { sessionId: tx!.id, trackName: 'cam', mid: '3' },
+          { sessionId: tx!.id, trackName: change === 'duplicate' ? 'cam' : 'mic', mid: '2' },
+        ],
+        sessionDescription: { type: 'offer', sdp: 'obsolete' },
+      });
+    });
+    const reply = await send(b, { op: 'pull', tracks: [...tracks] });
+    expect(reply).toMatchObject({ ok: false, retryReceiver: true });
+    expect(reply.sdp).toBeUndefined();
+    expect(reply.mids).toBeUndefined();
+    await Promise.all(tasks);
+    const cleanup = api.mock.calls.find(([url]) => String(url).endsWith('/subscriber/tracks/close'));
+    expect(JSON.parse(String(cleanup?.[1]?.body))).toEqual({ force: true, tracks: [{ mid: '3' }, { mid: '2' }] });
+  },
+);
+
 it('changes only the requested publication on a live SFU session and authorizes legacy and per-track revisions', async () => {
   const api = stub();
   const { a, b, sockets, send, manager } = setup();

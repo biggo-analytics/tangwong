@@ -14,6 +14,7 @@ import {
   deskSurface,
   deskTopWidth,
   FACE_ROWS,
+  houseRect,
   isOfficeChair,
   LAND_TOUCH_MIN,
   type Layout,
@@ -100,6 +101,66 @@ export function checkPrefab(layout: Layout, decor: readonly Anchor[], op: Prefab
 
 export function checkLandDel(layout: Layout, id: number, decor: readonly Anchor[]) {
   return validateLandDel(layout, id, decor, connectedPlots);
+}
+
+/** Scalar rule for legacy layouts outside the compact geometry format. Like the batch path, this
+ * uses a single post-demolition snapshot and never mutates the input or retries a skipped plot. */
+export function reclaimPlotsTS(layout: Layout, areas: readonly TileRect[], decor: readonly Anchor[]) {
+  const remaining = { ...layout, land: layout.land.slice() };
+  const remove: number[] = [];
+  for (let i = remaining.land.length - 1; i >= 0; i--) {
+    const p = remaining.land[i]!;
+    if (!areas.some((a) => p.x >= a.x && p.y >= a.y && p.x + p.w <= a.x + a.w && p.y + p.h <= a.y + a.h)) continue;
+    if (!validateLandDel(remaining, p.id, decor).ok) continue;
+    remaining.land.splice(i, 1);
+    remove.push(p.id);
+  }
+  return remove;
+}
+
+/** Return eligible plot IDs newest first. Only row positions cross the Wasm boundary. */
+export function reclaimPlots(layout: Layout, areas: readonly TileRect[], decor: readonly Anchor[]) {
+  const { land, rooms, corridors } = layout;
+  if (!land.length || !areas.length) return [];
+  const view = scratchView();
+  const rows = 1 + land.length + areas.length + rooms.length + corridors.length + decor.length;
+  if (land.length > 64 || rows * 8 > view.byteLength) return reclaimPlotsTS(layout, areas, decor);
+
+  try {
+    put(view, 0, houseRect(layout));
+    let row = 1;
+    for (const group of [land, areas, rooms, corridors]) for (const r of group) put(view, row++, r);
+    // Same bottom-left pixel convention as anchorIn, including negative and fractional positions.
+    for (const p of decor) {
+      const at = row++ * 8;
+      view.setInt16(at, tile(Math.floor(p.x / TILE)), true);
+      view.setInt16(at + 2, tile(Math.floor((p.y - 1) / TILE)), true);
+      view.setUint32(at + 4, 0, true);
+    }
+  } catch (err) {
+    if (err instanceof RangeError) return reclaimPlotsTS(layout, areas, decor);
+    throw err;
+  }
+  const n = wasm.layout_reclaim(
+    land.length,
+    areas.length,
+    rooms.length,
+    corridors.length,
+    decor.length,
+    LAND_TOUCH_MIN,
+    FACE_ROWS,
+  );
+  if (n < 0 || n > land.length) throw new RangeError('Invalid plot removal count');
+  const out = bytes();
+  const remove: number[] = [];
+  let previous = land.length;
+  for (let i = 0; i < n; i++) {
+    const index = out[i]!;
+    if (index >= previous) throw new RangeError('Invalid plot removal order');
+    remove.push(land[index]!.id);
+    previous = index;
+  }
+  return remove;
 }
 
 export function planLand(layout: Layout, plan: Plan) {

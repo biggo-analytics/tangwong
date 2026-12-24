@@ -69,6 +69,77 @@ function midsOf(r: Result, count: number, closing = false) {
   return mids;
 }
 
+const kindCode = (kind: SfuKind) => (kind === 'mic' ? 0 : kind === 'cam' ? 1 : 2);
+
+/** The protocol validated the sid and kind. One requested track is unique by construction. */
+export function distinctSources(wanted: readonly SfuSource[]) {
+  if (wanted.length === 1) return true;
+  if (wanted.length > SFU_BATCH) return false;
+  const view = scratchView();
+  for (let i = 0; i < wanted.length; i++) {
+    const source = wanted[i]!;
+    view.setUint32(4 * i, source.sid * 4 + kindCode(source.kind), true);
+  }
+  return !!wasm.sfu_distinct(wanted.length);
+}
+
+type RequestedTrack = { sessionId: string; trackName: SfuKind };
+type ReturnedTrack = { sessionId?: string; trackName?: string };
+
+/** Match already validated mids to the exact source. A single-track answer may omit its source. */
+export function subscriptionOrder(wanted: readonly RequestedTrack[], actual: readonly ReturnedTrack[], mids: string[]) {
+  const n = wanted.length;
+  check(n && n <= SFU_BATCH && actual.length === n && mids.length === n);
+  if (n === 1) {
+    const t = actual[0]!;
+    check(!t.sessionId || t.sessionId === wanted[0]!.sessionId);
+    check(!t.trackName || t.trackName === wanted[0]!.trackName);
+    return mids;
+  }
+  const slots = new Map<string, number>();
+  const data = bytes();
+  for (let i = 0; i < n; i++) {
+    const { sessionId, trackName } = wanted[i]!;
+    let slot = slots.get(sessionId);
+    if (slot === undefined) {
+      slot = slots.size;
+      slots.set(sessionId, slot);
+    }
+    data[i] = 3 * slot + kindCode(trackName);
+  }
+  for (let i = 0; i < n; i++) {
+    const { sessionId, trackName } = actual[i]!;
+    const slot = sessionId && slots.get(sessionId);
+    check(typeof slot === 'number' && (trackName === 'mic' || trackName === 'cam' || trackName === 'screen'));
+    data[n + i] = 3 * slot + kindCode(trackName);
+  }
+  check(wasm.sfu_order(n) === n);
+  const order = bytes();
+  const result = new Array<string>(n);
+  for (let i = 0; i < n; i++) result[i] = mids[order[i]!]!;
+  return result;
+}
+
+/** Return owned values before awaiting the provider. Apply them only after a confirmed close. */
+export function remainingMids(open: readonly string[], remove: readonly string[]) {
+  check(open.length <= SFU_BATCH && remove.length <= open.length);
+  if (remove.length === 1) {
+    const mid = remove[0]!;
+    check(open.includes(mid));
+    return open.filter((value) => value !== mid);
+  }
+  const slots = new Map<string, number>();
+  for (let i = 0; i < open.length; i++) slots.set(open[i]!, i);
+  const data = bytes();
+  for (let i = 0; i < remove.length; i++) data[i] = slots.get(remove[i]!) ?? 255;
+  const n = wasm.sfu_trim(open.length, remove.length);
+  check(n >= 0);
+  const indices = bytes();
+  const result = new Array<string>(n);
+  for (let i = 0; i < n; i++) result[i] = open[indices[i]!]!;
+  return result;
+}
+
 /**
  * Only the current roster participates. Assign compact keys by exact room
  * name for this invocation, reserving 0 for no scope and 1 for the house call.
@@ -419,7 +490,7 @@ export class SfuRooms {
       }
       case 'pull': {
         check(wasm.sfu_capacity(Number(!!s.ready), s.rx?.mids.length ?? 0, a.tracks.length, SFU_BATCH));
-        check(unique(a.tracks.map((t) => `${t.sid}/${t.kind}`)));
+        check(distinctSources(a.tracks));
         const tracks = this.sources(s, sid, a.tracks);
         if (!tracks) {
           reply.stale = true;
@@ -438,24 +509,7 @@ export class SfuRooms {
         check(unique(s.rx.mids) && this.sources(s, sid, a.tracks));
         const mids = midsOf(r, tracks.length);
         // A multi-track result can arrive in a different order. Never attach another person's audio to a tile.
-        const bySource = new Map<string, string>();
-        for (const [i, t] of r.tracks!.entries()) {
-          if (tracks.length === 1) {
-            check(!t.sessionId || t.sessionId === tracks[0]!.sessionId);
-            check(!t.trackName || t.trackName === tracks[0]!.trackName);
-          } else {
-            check(t.sessionId && t.trackName);
-            bySource.set(`${t.sessionId}/${t.trackName}`, mids[i]!);
-          }
-        }
-        reply.mids =
-          tracks.length === 1
-            ? mids
-            : tracks.map((t) => {
-                const mid = bySource.get(`${t.sessionId}/${t.trackName}`);
-                check(mid);
-                return mid;
-              });
+        reply.mids = subscriptionOrder(tracks, r.tracks!, mids);
         reply.sdp = description(r, 'offer');
         s.answering = true;
         return false;
@@ -466,14 +520,15 @@ export class SfuRooms {
         s.answering = false;
         return false;
       case 'trim': {
-        check(s.rx && unique(a.mids) && a.mids.every((mid) => s.rx!.mids.includes(mid)));
+        check(s.rx);
+        const retained = remainingMids(s.rx.mids, a.mids);
         const r = await this.api(`${s.rx.id}/tracks/close`, {
           force: false,
           tracks: a.mids.map((mid) => ({ mid })),
           sessionDescription: { type: 'offer', sdp: a.sdp },
         });
         check(midsOf(r, a.mids.length, true).every((mid) => a.mids.includes(mid)));
-        s.rx.mids = s.rx.mids.filter((mid) => !a.mids.includes(mid));
+        s.rx.mids = retained;
         reply.sdp = description(r, 'answer');
         return false;
       }

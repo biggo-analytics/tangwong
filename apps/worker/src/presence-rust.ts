@@ -55,3 +55,19 @@ export function staleTabs<T>(
   for (let i = 0; i < count; i++) expired.push(tabs[view.getUint8(i)]!.ws);
   return expired;
 }
+
+/** Only the locked rooms need checks. Each entry in the snapshot is an active connection. */
+export function emptyMeetings(peers: readonly { p: { zone: string } }[], locked: string[]): string[] {
+  if (!locked.length || !peers.length) return locked;
+  if (locked.length > 255 || peers.length > 127) {
+    const occupied = new Set(peers.map(({ p }) => p.zone));
+    return locked.filter((zone) => !occupied.has(zone));
+  }
+  const slots = new Map<string, number>();
+  for (let i = 0; i < locked.length; i++) slots.set(locked[i]!, i);
+  const data = bytes();
+  for (let i = 0; i < peers.length; i++) data[i] = slots.get(peers[i]!.p.zone) ?? 255;
+  const n = wasm.empty_meetings(peers.length, locked.length);
+  if (n < 0) throw new RangeError('Invalid lock snapshot');
+  return Array.from(data.subarray(0, n), (i) => locked[i]!);
+}

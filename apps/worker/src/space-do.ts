@@ -269,6 +269,7 @@ import {
   looseDeskChair,
   orphanDoors,
   planLand,
+  reclaimPlots,
   tilesNotCovered,
   toggleDoor,
 } from './layout-rust';
@@ -286,7 +287,8 @@ import {
 } from './meeting-speech';
 import { type Counters, HISTORY_DAYS, monitoring, thaiDay } from './metrics';
 import { workerBooking } from './office-rust';
-import { presenceCounts, staleTabs } from './presence-rust';
+import { emptyMeetings, presenceCounts, staleTabs } from './presence-rust';
+import { ITEM_PAGE, itemPage, pollIndex } from './projections-rust';
 import {
   type BatchRow,
   batchDue,
@@ -358,6 +360,7 @@ import {
 import { forgetProjects, pendingSources, readProject, teamWake } from './team-store';
 import {
   addSpan,
+  addSpans,
   addUsage,
   eraseUsage,
   FEATURES,
@@ -368,6 +371,7 @@ import {
   readUsage,
   thaiMidnight,
   USAGE_FLUSH_MS,
+  type UsageSpan,
 } from './usage';
 import { wasm } from './wasm';
 import { wipeStorage } from './wipe';
@@ -2034,18 +2038,21 @@ export class SpaceDO extends DurableObject<Env> {
     if (!this.tracking()) return;
     if (!force && now - Number(this.kv('usageFlush') ?? 0) < USAGE_FLUSH_MS) return;
     this.setKv('usageFlush', String(now));
-    const media = { micSec: 0, camSec: 0, shareSec: 0 };
+    const tabs = this.peers();
+    const spans: UsageSpan[] = [];
     const people = new Set<string>();
     const meetings = new Set(this.meetZones());
-    for (const { ws, p } of this.peers()) {
+    for (const { p } of tabs) {
       people.add(p.uid);
+      if (p.ua === undefined || now <= p.ua || !this.memberRow(p.uid)) continue;
+      const flags = Number(p.mic) | (Number(p.cam) << 1) | (Number(p.share) << 2);
+      spans.push({ uid: p.uid, from: p.ua, keys: this.usageKeys(p, meetings), flags });
+    }
+    const media = addSpans(this.sql, spans, now);
+    for (const { ws, p } of tabs) {
       if (p.ua === undefined) continue;
-      const m = this.usageSpan(p, now, now, meetings);
+      p.ua = now;
       ws.serializeAttachment(p);
-      if (!m) continue;
-      media.micSec += m.micSec;
-      media.camSec += m.camSec;
-      media.shareSec += m.shareSec;
     }
     for (const uid of people) personTime(this.sql, uid, now, false);
     this.countMedia(media);
@@ -2205,8 +2212,10 @@ export class SpaceDO extends DurableObject<Env> {
       this.setKv('activities:next', next === null ? null : String(next));
       this.scheduleAlarm();
     }
-    const social = key === 'social' ? prepareSocialViews(state as SocialState, now, voteCounts) : null;
-    for (const { ws, p } of this.peers()) {
+    const peers = this.peers();
+    const social =
+      key === 'social' ? prepareSocialViews(state as SocialState, now, voteCounts, pollIndex(peers)) : null;
+    for (const { ws, p } of peers) {
       if (social) this.send(ws, { v: 1, t: 'social.view', view: social(p.uid) });
       else if (key === 'life') this.send(ws, { v: 1, t: 'life.view', view: viewLife(state as LifeState, p.uid, now) });
       else this.send(ws, { v: 1, t: 'office.view', view: viewOffice(state as OfficeState, p.uid, now, p.zone) });
@@ -3991,19 +4000,12 @@ export class SpaceDO extends DurableObject<Env> {
           }
           for (const r of plan.corridors)
             this.sql.exec('DELETE FROM corridors WHERE x = ? AND y = ? AND w = ? AND h = ?', r.x, r.y, r.w, r.h);
-          // the land last, newest plot first, and only where nothing else stands (a plot inside the plan's own plots,
-          // whole or one of the pieces added to fill a gap)
-          const inPlan = (q: TileRect) => plan.land.some((r) => containsRect(r, q));
-          for (const id of [...this.layout().land]
-            .filter(inPlan)
-            .map((q) => q.id)
-            .reverse()) {
-            const lay = this.layout();
-            if (lay.land.some((q) => q.id === id) && checkLandDel(lay, id, this.anchors()).ok)
-              this.sql.exec('DELETE FROM land WHERE id = ?', id);
-          }
-          // the building is the whole first house's map again once no plot is left on the old map's rows
-          if (plan.fuse && this.kv('fuse') === '1' && !this.layout().land.some((q) => overlaps(q, HOUSE_RECT.v2)))
+          // Read the surviving geometry once. A removed plot cannot support the next deletion.
+          const after = this.layout();
+          const removed = reclaimPlots(after, plan.land, this.anchors());
+          for (const id of removed) this.sql.exec('DELETE FROM land WHERE id = ?', id);
+          // The original v2 map returns once no surviving plot overlaps its rows.
+          if (plan.fuse && after.fuse && !after.land.some((q) => overlaps(q, HOUSE_RECT.v2) && !removed.includes(q.id)))
             this.setKv('fuse', null);
         });
         done('room.del', mine[0]!.id);
@@ -5662,14 +5664,19 @@ export class SpaceDO extends DurableObject<Env> {
     const lock = this.meet(zone).lock;
     if (!lock) return null;
     if (this.peers().some(({ ws, p }) => ws !== except && p.zone === zone)) return lock;
-    this.meetAct({ t: 'empty' }, { inRoom: false, staff: false }, zone);
-    this.meetOpened(zone);
+    this.unlockEmptyMeeting(zone);
     return null;
   }
 
-  /** Every meeting room's lock, looked at once: a lock left with nobody inside opens. */
-  private meetLocksCheck() {
-    for (const z of this.meetZones()) this.meetLock(z);
+  private unlockEmptyMeeting(zone: string) {
+    this.meetAct({ t: 'empty' }, { inRoom: false, staff: false }, zone);
+    this.meetOpened(zone);
+  }
+
+  /** Reuse the synchronous pre-join snapshot. Unlocking may overwrite Wasm scratch space. */
+  private meetLocksCheck(connected: { p: Peer }[]) {
+    const locked = this.meetZones().filter((zone) => this.meet(zone).lock);
+    for (const zone of emptyMeetings(connected, locked)) this.unlockEmptyMeeting(zone);
   }
 
   /** The room is open again: nobody needs a pass, and the knocks still waiting are moot. */
@@ -5783,8 +5790,13 @@ export class SpaceDO extends DurableObject<Env> {
     const { sid, room, clip, age } = header;
     const now = Date.now();
     const at = now - age;
-    const speaker = () =>
-      this.peers().find(({ p }) => p.sid === sid && p.uid === uid && p.zone === room && !p.pair && !p.grp && !p.call);
+    // Use the session tag for lookup, then read the live attachment again after transcription.
+    const speaker = () => {
+      const ws = this.socketFor(sid);
+      if (!ws) return;
+      const p = ws.deserializeAttachment() as Peer;
+      if (p.sid === sid && p.uid === uid && p.zone === room && !p.pair && !p.grp && !p.call) return { p, ws };
+    };
     const tab = speaker();
     if (!tab || !this.isMeetZone(room)) return 403;
     const { p, ws } = tab;
@@ -6184,7 +6196,7 @@ export class SpaceDO extends DurableObject<Env> {
     if (!connected.some(({ p }) => p.uid === uid && p.desk)) this.sql.exec('DELETE FROM desk_sit WHERE uid = ?', uid);
     this.purgeDesks(Date.now());
     // a lock left over with nobody inside (the house restarted under a meeting) opens before anyone sees it
-    this.meetLocksCheck();
+    this.meetLocksCheck(connected);
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     this.ctx.acceptWebSocket(server, [`uid:${uid}`, `sid:${sid}`]);
@@ -6461,8 +6473,6 @@ export class SpaceDO extends DurableObject<Env> {
   ): Extract<SpaceServerMsg, { t: 'items' }> | null {
     const sc = this.scopeFor(uid, m);
     if (!sc) return null;
-    const LIMIT = 60;
-    const want = m.offset + LIMIT + 1;
     const q = m.q ? `%${m.q.replace(/[\\%_]/g, '\\$&')}%` : null;
     const rooms = sc.rooms.length ? `ch IN (${sc.rooms.map(() => '?').join(',')})` : '0';
     const order = m.sort === 'new' ? 'DESC' : 'ASC';
@@ -6476,75 +6486,81 @@ export class SpaceDO extends DurableObject<Env> {
       ch: number;
       parent?: number | null;
     };
-    const out: (FileItem & { _at: number; _id: number })[] = [];
+    type LRow = Row & {
+      url: string;
+      domain: string;
+      label: string;
+      ltype: string;
+      lch: number;
+      la: string;
+      lb: string;
+    };
     const MEDIA = "(json_extract(file, '$.type') LIKE 'image/%' OR json_extract(file, '$.type') LIKE 'video/%')";
-    if (m.kind !== 'link' && sc.rooms.length) {
-      const media = m.kind === 'media' ? ` AND ${MEDIA}` : m.kind === 'file' ? ` AND NOT ${MEDIA}` : '';
-      const like = q ? " AND json_extract(file, '$.name') LIKE ? ESCAPE '\\'" : '';
-      for (const r of this.sql
-        .exec<Row>(
-          `SELECT id, uid, name, text, at, file, ch FROM chat WHERE file IS NOT NULL AND scope = 'all' AND ${rooms}${media}${like} ORDER BY at ${order}, id ${order} LIMIT ${want}`,
-          ...sc.rooms,
-          ...(q ? [q] : []),
-        )
-        .toArray()) {
-        const msg = this.quoted(r);
-        const t = msg.file?.type ?? '';
-        out.push({ kind: /^(image|video)\//.test(t) ? 'media' : 'file', ch: r.ch, msg, _at: r.at, _id: r.id });
-      }
-    }
-    if (m.kind === 'all' || m.kind === 'link') {
-      const like = q ? " AND (l.url LIKE ? ESCAPE '\\' OR l.label LIKE ? ESCAPE '\\')" : '';
-      const qa = q ? [q, q] : [];
-      type LRow = Row & {
-        url: string;
-        domain: string;
-        label: string;
-        ltype: string;
-        lch: number;
-        la: string;
-        lb: string;
-      };
-      const cols = 'l.url, l.domain, l.label, l.ltype, l.ch AS lch, l.a AS la, l.b AS lb';
-      const push = (r: LRow) =>
-        out.push({
-          kind: 'link',
-          ...(r.lch >= 0 ? { ch: r.lch } : { with: r.la === uid ? r.lb : r.la }),
-          msg: this.quoted(r),
-          link: { url: r.url, domain: r.domain, label: r.label, type: r.ltype as LinkType },
-          _at: r.at,
-          _id: r.id,
-        });
-      if (sc.rooms.length)
-        for (const r of this.sql
-          .exec<LRow>(
-            `SELECT c.id, c.uid, c.name, c.text, c.at, NULL AS file, c.ch, ${cols} FROM links l JOIN chat c ON c.id = l.id
-             WHERE l.kind = 'c' AND c.scope = 'all' AND ${rooms.replace('ch', 'l.ch')}${like} ORDER BY c.at ${order}, c.id ${order} LIMIT ${want}`,
+
+    const includeFiles = m.kind !== 'link' && sc.rooms.length > 0;
+    const includeLinks = m.kind === 'all' || m.kind === 'link';
+    const dm = includeLinks ? this.dmWhere(sc, uid, 'l.') : null;
+    const single = Number(includeFiles) + Number(includeLinks && sc.rooms.length > 0) + Number(!!dm) <= 1;
+    // SQLite can skip the prefix itself when no cross-source ordering is needed.
+    const want = single ? `${ITEM_PAGE + 1} OFFSET ${m.offset}` : m.offset + ITEM_PAGE + 1;
+    const sources: SqlStorageCursor<Row | LRow>[] = [];
+    let page: (Row | LRow)[];
+    try {
+      if (includeFiles) {
+        const media = m.kind === 'media' ? ` AND ${MEDIA}` : m.kind === 'file' ? ` AND NOT ${MEDIA}` : '';
+        const like = q ? " AND json_extract(file, '$.name') LIKE ? ESCAPE '\\'" : '';
+        sources.push(
+          this.sql.exec<Row>(
+            `SELECT id, uid, name, text, at, file, ch FROM chat WHERE file IS NOT NULL AND scope = 'all' AND ${rooms}${media}${like} ORDER BY at ${order}, id ${order} LIMIT ${want}`,
             ...sc.rooms,
-            ...qa,
-          )
-          .toArray())
-          push(r);
-      const dw = this.dmWhere(sc, uid, 'l.');
-      if (dw)
-        for (const r of this.sql
-          .exec<LRow>(
-            `SELECT d.id, d.uid, '' AS name, d.text, d.at, NULL AS file, -1 AS ch, ${cols} FROM links l JOIN dm d ON d.id = l.id
-             WHERE l.kind = 'd' AND ${dw.sql}${like} ORDER BY d.at ${order}, d.id ${order} LIMIT ${want}`,
-            ...dw.args,
-            ...qa,
-          )
-          .toArray())
-          push(r);
+            ...(q ? [q] : []),
+          ),
+        );
+      }
+      if (includeLinks) {
+        const like = q ? " AND (l.url LIKE ? ESCAPE '\\' OR l.label LIKE ? ESCAPE '\\')" : '';
+        const qa = q ? [q, q] : [];
+        const cols = 'l.url, l.domain, l.label, l.ltype, l.ch AS lch, l.a AS la, l.b AS lb';
+        if (sc.rooms.length)
+          sources.push(
+            this.sql.exec<LRow>(
+              `SELECT c.id, c.uid, c.name, c.text, c.at, NULL AS file, c.ch, ${cols} FROM links l JOIN chat c ON c.id = l.id
+             WHERE l.kind = 'c' AND c.scope = 'all' AND ${rooms.replace('ch', 'l.ch')}${like} ORDER BY c.at ${order}, c.id ${order} LIMIT ${want}`,
+              ...sc.rooms,
+              ...qa,
+            ),
+          );
+        if (dm)
+          sources.push(
+            this.sql.exec<LRow>(
+              `SELECT d.id, d.uid, '' AS name, d.text, d.at, NULL AS file, -1 AS ch, ${cols} FROM links l JOIN dm d ON d.id = l.id
+             WHERE l.kind = 'd' AND ${dm.sql}${like} ORDER BY d.at ${order}, d.id ${order} LIMIT ${want}`,
+              ...dm.args,
+              ...qa,
+            ),
+          );
+      }
+      page = itemPage<Row | LRow>(sources, single ? 0 : m.offset, m.sort === 'new');
+    } finally {
+      for (const source of sources) source.close();
     }
-    out.sort((x, y) => (m.sort === 'new' ? y._at - x._at || y._id - x._id : x._at - y._at || x._id - y._id));
-    const page = out.slice(m.offset, m.offset + LIMIT).map(({ _at, _id, ...i }) => i);
+    const items = page.slice(0, ITEM_PAGE).map((r): FileItem => {
+      const msg = this.quoted(r);
+      if (!('ltype' in r))
+        return { kind: /^(image|video)\//.test(msg.file?.type ?? '') ? 'media' : 'file', ch: r.ch, msg };
+      return {
+        kind: 'link',
+        ...(r.lch >= 0 ? { ch: r.lch } : { with: r.la === uid ? r.lb : r.la }),
+        msg,
+        link: { url: r.url, domain: r.domain, label: r.label, type: r.ltype as LinkType },
+      };
+    });
     const reply: Extract<SpaceServerMsg, { t: 'items' }> = {
       v: 1,
       t: 'items',
       req: m.req,
-      items: page,
-      more: out.length > m.offset + LIMIT,
+      items,
+      more: page.length > ITEM_PAGE,
     };
     if (m.offset === 0) {
       const one = (sql: string, ...a: (string | number)[]) => this.sql.exec<{ n: number }>(sql, ...a).one().n;

@@ -270,6 +270,8 @@ chess, Makruk, Dummy, Pok Deng, meeting attendance and summaries, bookings and d
 The Worker shares poll counts within one broadcast and keeps each member’s selections separate.
 Rust also groups SFU members, forwards binary pen strokes, checks inactive tabs, splits usage by Thai day
 and compares project changes. It reuses room layouts, game results and attendance data within each operation.
+Phase 5 covers track matching, end-of-round updates, locked rooms, media time, plot reclamation,
+scheduling polls and pages of chat attachments. The Worker still checks the live speaker before saving a transcript.
 [ADR 0035](docs/adr/0035-private-pcm.en.md) describes the separate PCM converter in the private speech container.
 See the [backend guide](docs/rust-wasm.en.md) and [ADR 0034](docs/adr/0034-rust-wasm.en.md).
 
