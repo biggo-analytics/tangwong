@@ -34,7 +34,7 @@ export function voteCounts(x: Choice): Uint8Array | undefined {
 
 /** Return original track references in order. Preserve the SDK's draw count and bounds. */
 export function remainingTracks(queue: MusicTrack[], done: number[]) {
-  if (queue.length < 32 || done.length < 16 || queue.length > MUSIC_MAX_QUEUE || done.length > MUSIC_MAX_QUEUE + 1)
+  if (queue.length < 64 || done.length < 32 || queue.length > MUSIC_MAX_QUEUE || done.length > MUSIC_MAX_QUEUE + 1)
     return;
   const view = scratchView();
   for (let i = 0; i < done.length; i++) view.setFloat64(i * 8, done[i]!, true);

@@ -24,6 +24,7 @@ for (const [n, m] of [
 }
 for (const [n, p] of [
   [32, 15],
+  [64, 31],
   [100, 75],
 ] as const) {
   it(`measures the shuffle transition at ${n} tracks`, () => {

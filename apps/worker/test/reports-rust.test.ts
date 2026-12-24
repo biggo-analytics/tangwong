@@ -29,7 +29,7 @@ it('preserves topic priority, capture order, UTF-16 lengths and stable ties for 
 
 it('matches the exact previous hour for dense and sparse counters through the retention boundary', () => {
   for (const n of [0, 1, 12, 13, 300, 2028])
-    for (const gap of [1, 2, 7, 10000]) {
+    for (const gap of [1, 2, 7, 15, 16, 17, 20, 10000]) {
       const bins = historyBins(n, gap);
       expect(adaptiveBaselines(bins)).toEqual(originalBaselines(bins));
       expect(slowBaselines(bins)).toEqual(originalBaselines(bins));

@@ -36,6 +36,9 @@ it('retains queue identity, order, repeat behavior and the exact random draw at 
     [31, 19],
     [32, 14],
     [32, 15],
+    [63, 31],
+    [64, 30],
+    [64, 31],
     [100, 63],
     [100, 99],
   ] as const) {
@@ -62,6 +65,10 @@ it('retains queue identity, order, repeat behavior and the exact random draw at 
         expect(run(remainingTracks)).toEqual(run());
       }
   }
+  const threshold = shuffled(64, 32);
+  expect(remainingTracks(threshold.queue.slice(0, 63), threshold.done)).toBeUndefined();
+  expect(remainingTracks(threshold.queue, threshold.done.slice(1))).toBeUndefined();
+  expect(remainingTracks(threshold.queue, threshold.done)).toEqual(threshold.queue.slice(32));
   const s = shuffled(100, 50);
   expect(remainingTracks(s.queue, s.done)?.[0]).toBe(s.queue[50]);
   expect(wasm.music_remaining(101, 101)).toBe(-1);
@@ -76,6 +83,12 @@ it('checks legs before posting, rejects unsafe amounts, and carries exact totals
   }
   expect(ledgerStatus([{ account: '', amount: 1 }])).toBe('bad_legs');
   expect(ledgerStatus([leg(1), leg(-2)])).toBe('unbalanced');
+  for (const n of [31, 32, 33, 512]) {
+    const credits = Array.from({ length: n - 1 }, () => leg(1));
+    expect(ledgerStatus([...credits, leg(1 - n)])).toBeUndefined();
+    expect(ledgerStatus([...credits, leg(-n)])).toBe('unbalanced');
+    expect(ledgerStatus([...credits, { account: '', amount: 1 - n }])).toBe('bad_legs');
+  }
   const many = Array.from({ length: 8192 }, () => leg(1));
   expect(ledgerStatus(many)).toBe('unbalanced');
   expect(ledgerStatus([...many, leg(-8192)])).toBeUndefined();

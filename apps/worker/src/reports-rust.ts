@@ -47,9 +47,12 @@ export function slowBaselines(bins: Map<number, Counters>) {
  * counters for one slow window. Amortize a full pass when candidates recur. */
 export function baselineLookup(bins: Map<number, Counters>) {
   let all: Map<number, number> | undefined;
+  // A baseline scans at most 12 windows. Stay on the scalar path through
+  // one candidate per 16 bins before paying for the full history copy.
+  const scalarLimit = Math.floor(bins.size / 16);
   let lookups = 0;
   return (at: number, mean: number) => {
-    if (++lookups * 128 > bins.size) {
+    if (++lookups > scalarLimit) {
       all ??= slowBaselines(bins);
       return all.get(at);
     }
