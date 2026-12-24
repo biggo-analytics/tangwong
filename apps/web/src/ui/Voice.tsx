@@ -9,7 +9,7 @@ import { Toggle } from './common';
 const NOISE_OPTIONS: [NoiseLevel, string][] = [
   ['off', 'ปิด'],
   ['normal', 'ปกติ'],
-  ['strong', 'แรง (ตัดเสียงพัดลม)'],
+  ['strong', 'แรง'],
 ];
 
 /** The small tag next to a name while that person speaks with a voice effect. */
@@ -112,9 +112,9 @@ export function VoicePop({
         </div>
         <small>
           {media.noiseLevel.value === 'strong'
-            ? 'แรง ช่วยลดเสียงพัดลมและเสียงฮัมบนเครื่องของคุณ ใช้ซีพียูเพิ่มขึ้น'
+            ? 'แรง ช่วยลดเสียงรบกวนรอบตัว เช่น เสียงพัดลม แอร์ คีย์บอร์ด และเสียงรถ โดยประมวลผลบนเครื่องของคุณ ใช้ซีพียูเพิ่มขึ้น'
             : media.noiseLevel.value === 'normal'
-              ? 'ปกติ ใช้ตัวตัดเสียงของเบราว์เซอร์ ถ้ายังได้ยินเสียงพัดลมลองเลือก แรง'
+              ? 'ปกติ ใช้ตัวตัดเสียงของเบราว์เซอร์ ถ้ายังได้ยินเสียงรบกวนลองเลือก แรง'
               : 'ปิด ส่งเสียงไมค์ตามจริง'}
         </small>
       </fieldset>

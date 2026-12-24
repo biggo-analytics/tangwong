@@ -82,7 +82,7 @@ test('strong noise suppression swaps the microphone track and keeps the call con
   await a.locator('.side-links').getByRole('button', { name: 'ตั้งค่าเสียง' }).click();
   const pop = a.getByRole('dialog', { name: 'ตั้งค่าเสียงและกล้อง' });
   const noise = pop.getByRole('group', { name: 'ตัดเสียงรบกวน' });
-  const strong = noise.getByRole('button', { name: /แรง/ });
+  const strong = noise.getByRole('button', { name: 'แรง', exact: true });
   await expect(noise.getByRole('button', { name: 'ปกติ' })).toHaveAttribute('aria-pressed', 'true');
   await strong.click();
   await expect
@@ -92,6 +92,7 @@ test('strong noise suppression swaps the microphone track and keeps the call con
     })
     .toBe(true);
   await expect(strong).toHaveAttribute('aria-pressed', 'true');
+  await expect(noise).toContainText('พัดลม แอร์ คีย์บอร์ด และเสียงรถ');
   await hearsAudio(b);
   const filtered = await sentAudio(a);
   const off = noise.getByRole('button', { name: 'ปิดการตัดเสียงรบกวน' });

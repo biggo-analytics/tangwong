@@ -179,3 +179,20 @@ it('keeps push-to-talk closed if the processor fails after activation', async ()
   expect(m.micTrack?.enabled).toBe(true);
   m.stopAll();
 });
+
+it('mute then unmute while the model loads ends with the shown state and the track both on', async () => {
+  let ready!: (n: ReturnType<typeof node>) => void;
+  create.mockReturnValue(new Promise((r) => (ready = r)));
+  const m = new LocalMedia();
+  await m.setNoiseLevel('strong');
+  const opening = m.setMic(true);
+  await vi.waitFor(() => expect(create).toHaveBeenCalled());
+  await m.setMic(false);
+  const again = m.setMic(true);
+  ready(node());
+  await Promise.all([opening, again]);
+  expect(m.mic.value).toBe(true);
+  expect(m.rawTrack?.enabled).toBe(true);
+  expect(m.micTrack?.enabled).toBe(true);
+  m.stopAll();
+});
