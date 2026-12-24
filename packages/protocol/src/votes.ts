@@ -88,6 +88,8 @@ export const VoteActionSchemas = [
   v.strictObject({ kind: v.literal('ask.del'), id, q: id }),
   v.strictObject({ kind: v.literal('vote.close'), id }),
   v.strictObject({ kind: v.literal('vote.del'), id }),
+  /** Show a choice vote as a card on everybody's map (`on`), or take it off. One at a time, see applySocial. */
+  v.strictObject({ kind: v.literal('vote.map'), id, on: v.boolean() }),
 ] as const;
 export type VoteAction = v.InferOutput<(typeof VoteActionSchemas)[number]>;
 

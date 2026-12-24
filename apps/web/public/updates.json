@@ -1,5 +1,18 @@
 [
   {
+    "id": "poll-on-map",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "แสดงโหวตบนแผนที่ให้ทุกคนโหวตได้ทันที",
+      "คนสร้างโหวตหรือผู้มีสิทธิ์จัดการเปิดสวิตช์ \"แสดงบนแผนที่\" ในหน้าโหวต แล้วการ์ดโหวตจะลอยที่มุมแผนที่ของทุกคน ย่อเป็นแถบเล็กได้ เลือกมุมซ้ายหรือขวาเองได้ และอยู่ต่ออีก 1 นาทีหลังปิดโหวต"
+    ],
+    "en": [
+      "Show a vote on the map so everyone can vote at once",
+      "The maker of a vote, or anyone who can manage, can switch on \"Show on the map\" in the vote list. A vote card then floats in a corner of everyone's map, folds into a small pill, can sit left or right as you choose, and stays for 1 more minute after the vote closes."
+    ]
+  },
+  {
     "id": "mixer-polish",
     "day": null,
     "kind": "fixed",

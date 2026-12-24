@@ -1,0 +1,171 @@
+/* The vote card on the map. It sits under the top row, below every popover, dialog and the dock (z-index 3), and
+   steps aside (see pollCardHidden) whenever something is open over the map. */
+.pmap {
+  position: absolute;
+  top: 64px;
+  z-index: 2;
+  width: min(290px, calc(100% - 28px));
+  padding: 12px;
+  color: var(--ink);
+  max-height: calc(100% - 150px);
+  overflow: auto;
+}
+.pmap.l {
+  left: 14px;
+}
+.pmap.r {
+  right: 14px;
+}
+.pmap.mini {
+  width: auto;
+  max-width: min(260px, calc(100% - 28px));
+  padding: 0;
+  overflow: visible;
+}
+.pmap-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.pmap-h .pxi {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.pmap-h b {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pmap-h button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  color: var(--ink);
+}
+.pmap-meta {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.pmap-meta em {
+  font-style: normal;
+  font-weight: 700;
+  color: var(--ink);
+}
+.pmap-opt {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 600;
+  text-align: left;
+  overflow: hidden;
+}
+.pmap-opt:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.pmap-opt i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent-soft);
+}
+.pmap-opt span {
+  position: relative;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pmap-opt .n {
+  margin-left: auto;
+  flex: none;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.pmap-opt[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.pmap-opt:focus-visible,
+.pmap-h button:focus-visible,
+.pmap-pill:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.pmap-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: inherit;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.pmap-pill span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pmap-pill .pxi {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.pmap-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #c4262b;
+}
+/* the left corner is shared with the activity button and the floor buttons on a narrow map and in the levels */
+.world:has(.floor-controls) .pmap.l {
+  top: 124px;
+}
+@media (max-width: 900px), (max-height: 520px) {
+  .pmap.l {
+    top: 112px;
+  }
+  .world:has(.floor-controls) .pmap.l {
+    top: 154px;
+  }
+}
+/* the call card is centred under the top row: on a map too narrow for both, the pill alone stays */
+@container stage (max-width: 899px) {
+  .world:has(.livebar) .pmap:not(.mini) {
+    display: none;
+  }
+}
+/* a small map: the top row wraps (see .topr), so the card moves down and, on a phone, opens as a sheet */
+@container stage (max-width: 499px) {
+  .pmap.r {
+    top: 112px;
+  }
+}
+@media (max-width: 560px) {
+  .pmap:not(.mini) {
+    left: 14px;
+    right: 14px;
+    width: auto;
+    top: 112px;
+    max-height: min(50%, 360px);
+    border-radius: 16px 16px 12px 12px;
+  }
+}

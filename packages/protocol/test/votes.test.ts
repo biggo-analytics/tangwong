@@ -219,3 +219,50 @@ it('lets the creator delete a closed item, and counts closed items toward the pe
   }
   expect(refused(s, choice(), 'one')).toBe(true);
 });
+
+it('shows one open choice vote on the map: its maker or staff turn it on and off, one at a time', () => {
+  let s = run(initialSocial(), choice(), 'one');
+  s = run(s, choice({ title: 'ที่สอง' }), 'two');
+  const [second, first] = votes(s).map((x) => x.id) as [number, number];
+  expect(viewSocial(s, 'three', now).mapVote).toBeUndefined();
+  // somebody who did not make it, and is not staff, cannot
+  expect(refused(s, { kind: 'vote.map', id: first, on: true }, 'three')).toBe(true);
+  s = run(s, { kind: 'vote.map', id: first, on: true }, 'one');
+  expect(viewSocial(s, 'three', now).mapVote).toBe(first);
+  // turning another on replaces it
+  s = run(s, { kind: 'vote.map', id: second, on: true }, 'three', now, true);
+  expect(viewSocial(s, 'one', now).mapVote).toBe(second);
+  // turning off a vote that is not the one shown changes nothing; the right one, by its maker, clears it
+  expect(run(s, { kind: 'vote.map', id: first, on: false }, 'one').mapVote).toBe(second);
+  expect(refused(s, { kind: 'vote.map', id: second, on: false }, 'one')).toBe(true);
+  expect(viewSocial(run(s, { kind: 'vote.map', id: second, on: false }, 'two'), 'one', now)).not.toHaveProperty(
+    'mapVote',
+  );
+});
+
+it('only a choice vote that is still open can be put on the map', () => {
+  let s = run(initialSocial(), choice(), 'one');
+  s = run(s, { kind: 'signup.new', title: 'ชา', closeAt: now + DAY, share: false, ch: 0 }, 'one');
+  const [signup, pick] = votes(s).map((x) => x.id) as [number, number];
+  expect(refused(s, { kind: 'vote.map', id: signup, on: true }, 'one')).toBe(true);
+  expect(refused(s, { kind: 'vote.map', id: 999, on: true }, 'one')).toBe(true);
+  s = run(s, { kind: 'vote.map', id: pick, on: true }, 'one');
+  // closing keeps the card (it shows the result for a while); it is gone once the vote is deleted or forgotten
+  const closed = run(s, { kind: 'vote.close', id: pick }, 'one');
+  expect(closed.mapVote).toBe(pick);
+  expect(refused(closed, { kind: 'vote.map', id: pick, on: true }, 'one')).toBe(true);
+  expect(run(s, { kind: 'vote.del', id: pick }, 'one').mapVote).toBeUndefined();
+  expect(eraseSocial(s, 'one').mapVote).toBeUndefined();
+  expect(tickSocial(s, now + 15 * DAY + DAY).mapVote).toBeUndefined();
+});
+
+it('reads state saved before the map card existed, and the schema takes only the new message shape', () => {
+  const old = initialSocial();
+  expect(old.mapVote).toBeUndefined();
+  expect(viewSocial(old, 'one', now)).not.toHaveProperty('mapVote');
+  const ok = (a: unknown) => v.safeParse(SpaceClientSchema, { v: 1, t: 'social', action: a }).success;
+  expect(ok({ kind: 'vote.map', id: 3, on: true })).toBe(true);
+  expect(ok({ kind: 'vote.map', id: 3 })).toBe(false);
+  expect(ok({ kind: 'vote.map', id: 0, on: true })).toBe(false);
+  expect(ok({ kind: 'vote.map', id: 3, on: true, extra: 1 })).toBe(false);
+});
