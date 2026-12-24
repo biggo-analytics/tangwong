@@ -16,6 +16,19 @@
   --accent-soft: #ececfd;
   --dark: #1e2136;
   --on-dark: #f2f3fa;
+  /* The dock and its popovers sit on the map but follow the day/night theme: white cards by day, dark by night. */
+  --hud-bg: var(--card);
+  --hud-ink: var(--ink);
+  --hud-ink-2: var(--ink-2);
+  --hud-line: var(--line);
+  --hud-hover: var(--card-2);
+  --hud-shadow: 0 0 0 1px var(--line), 0 12px 30px rgba(25, 28, 52, 0.18);
+  --hud-off-bg: #fde8e9;
+  --hud-off-ink: #b3262c;
+  --hud-on-bg: #def5e7;
+  --hud-on-ink: #17703b;
+  --hud-focus-bg: #fdeed9;
+  --hud-focus-ink: #94500a;
   --turmeric: #f2b92e;
   --chili: #e5484d;
   --leaf: #2db563;
@@ -55,6 +68,18 @@
   --accent-soft: #2a2d55;
   --dark: #2a2e46;
   --on-dark: #ecedf6;
+  --hud-bg: var(--dark);
+  --hud-ink: var(--on-dark);
+  --hud-ink-2: #c3c6dd;
+  --hud-line: rgba(255, 255, 255, 0.14);
+  --hud-hover: rgba(255, 255, 255, 0.09);
+  --hud-shadow: 0 12px 30px rgba(10, 12, 30, 0.32);
+  --hud-off-bg: rgba(229, 72, 77, 0.18);
+  --hud-off-ink: #ff9497;
+  --hud-on-bg: rgba(45, 181, 99, 0.2);
+  --hud-on-ink: #74e6a2;
+  --hud-focus-bg: rgba(240, 138, 36, 0.22);
+  --hud-focus-ink: #ffb36b;
   --leaf: #4cd483;
   --leaf-soft: #173726;
   --chili: #ff6b6f;
@@ -775,9 +800,9 @@ kbd {
   gap: 3px;
   padding: 6px;
   border-radius: 16px;
-  background: var(--dark);
-  color: var(--on-dark);
-  box-shadow: 0 12px 30px rgba(10, 12, 30, 0.32);
+  background: var(--hud-bg);
+  color: var(--hud-ink);
+  box-shadow: var(--hud-shadow);
 }
 .dk {
   position: relative;
@@ -790,11 +815,11 @@ kbd {
   height: 52px;
   padding: 4px 6px;
   border-radius: 12px;
-  color: #c3c6dd;
+  color: var(--hud-ink-2);
 }
 .dk:hover {
-  background: rgba(255, 255, 255, 0.09);
-  color: #fff;
+  background: var(--hud-hover);
+  color: var(--hud-ink);
 }
 .dk small {
   font-size: 11px;
@@ -806,12 +831,12 @@ kbd {
   height: 20px;
 }
 .dk.off {
-  background: rgba(229, 72, 77, 0.18);
-  color: #ff9497;
+  background: var(--hud-off-bg);
+  color: var(--hud-off-ink);
 }
 .dk.on {
-  background: rgba(45, 181, 99, 0.2);
-  color: #74e6a2;
+  background: var(--hud-on-bg);
+  color: var(--hud-on-ink);
 }
 .dk.accent {
   background: var(--accent);
@@ -823,7 +848,7 @@ kbd {
 .dsep {
   width: 1px;
   height: 30px;
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--hud-line);
   margin: 0 4px;
 }
 .status {
@@ -855,7 +880,7 @@ kbd {
 }
 .status b {
   font-size: 13px;
-  color: #fff;
+  color: var(--hud-ink);
 }
 .status small {
   font-size: 11px;
@@ -2778,13 +2803,13 @@ kbd {
   height: 52px;
   margin-left: -5px;
   border-radius: 0 12px 12px 0;
-  color: #9da1be;
+  color: var(--hud-ink-2);
   display: grid;
   place-items: center;
 }
 .dk-caret:hover {
-  background: rgba(255, 255, 255, 0.09);
-  color: #fff;
+  background: var(--hud-hover);
+  color: var(--hud-ink);
 }
 .dk-caret .pxi {
   width: 14px;
@@ -3530,7 +3555,7 @@ kbd {
     display: flex;
     gap: 4px;
     padding-bottom: 6px;
-    border-bottom: 1px solid rgb(255 255 255 / 0.18);
+    border-bottom: 1px solid var(--hud-line);
   }
   .world > .pop.list .pop-extra button {
     flex: 1;

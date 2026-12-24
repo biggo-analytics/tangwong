@@ -2995,8 +2995,8 @@ form.danger .btn {
 }
 /* Focus mode in the dock: amber, so it reads as "do not disturb", not as a live mic. */
 .dk.on.focus {
-  background: rgba(240, 138, 36, 0.22);
-  color: #ffb36b;
+  background: var(--hud-focus-bg);
+  color: var(--hud-focus-ink);
 }
 
 /* Side panel rooms: rooms with people as cards (click the name to go there), then the empty rooms. */
@@ -3125,19 +3125,19 @@ form.danger .btn {
 
 /* Dock popovers (feelings, throw, status, more) match the dark dock they open from. */
 .world > .pop.px {
-  background: var(--dark);
-  color: var(--on-dark);
-  box-shadow: 0 12px 30px rgba(10, 12, 30, 0.32);
+  background: var(--hud-bg);
+  color: var(--hud-ink);
+  box-shadow: var(--hud-shadow);
 }
 .world > .pop button {
-  color: var(--on-dark);
+  color: var(--hud-ink);
 }
 .world > .pop button:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--on-dark);
+  background: var(--hud-hover);
+  color: var(--hud-ink);
 }
 .world > .pop .em {
-  color: var(--on-dark);
+  color: var(--hud-ink);
 }
 /* Use relative anchors so panels stay reachable when the map resizes with a panel open. */
 .world > .pop,
@@ -3171,32 +3171,32 @@ form.danger .btn {
   text-align: right;
   font-size: 12px;
   font-weight: 500;
-  color: #c9ccdf;
+  color: var(--hud-ink-2);
 }
 .world > .pop.list .leave-house {
-  color: #ff8f8f;
+  color: var(--hud-off-ink);
   white-space: normal;
 }
 .world > .statuspop h3,
 .world > .statuspop .labelform small {
-  color: rgba(242, 243, 250, 0.7);
+  color: var(--hud-ink-2);
 }
 .world > .pop.list.statuspop > button.cur {
-  color: #b4b7ff;
+  color: var(--accent);
 }
 .world > .statuspop .labelform {
-  border-top-color: rgba(255, 255, 255, 0.1);
+  border-top-color: var(--hud-line);
 }
 .world > .statuspop .labelrow input {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.14);
-  color: var(--on-dark);
+  background: var(--hud-hover);
+  border-color: var(--hud-line);
+  color: var(--hud-ink);
 }
 .world > .statuspop .labelrow input::placeholder {
-  color: rgba(242, 243, 250, 0.45);
+  color: var(--ink-3);
 }
 .world > .statuspop .labelrow .icon-btn {
-  color: rgba(242, 243, 250, 0.7);
+  color: var(--hud-ink-2);
 }
 /* the "ตั้ง" button: the popover's button colour must not wash out its text */
 .world > .pop.list .labelrow .btn.primary,
@@ -3205,11 +3205,11 @@ form.danger .btn {
   color: var(--accent-ink);
 }
 .world > .statuspop .meetfocus {
-  background: rgba(255, 255, 255, 0.07);
-  color: var(--on-dark);
+  background: var(--hud-hover);
+  color: var(--hud-ink);
 }
 .world > .statuspop .meetfocus small {
-  color: rgba(242, 243, 250, 0.55);
+  color: var(--ink-3);
 }
 
 /* Voice settings: the size of my voice circle, as four choices. */
@@ -4162,12 +4162,12 @@ fieldset.ringset legend {
 .world > .pop.list.statuspop > .editlook,
 .world > .pop.list.statuspop > .editlook:hover {
   justify-content: center;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  color: var(--on-dark);
+  background: var(--hud-hover);
+  border: 1px solid var(--hud-line);
+  color: var(--hud-ink);
 }
 .world > .pop.list.statuspop > .editlook:hover {
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--hud-line);
 }
 
 /* Pen over a shared screen: the wrapper fills the stage; the canvas sits exactly on the video's picture */
@@ -7059,7 +7059,7 @@ body.pen-page .dock {
 }
 
 /* opened from the dark dock it is dark like the dock's other popovers; from the side panel it stays light */
-.vpop.at-dock {
+:root[data-mode="night"] .vpop.at-dock {
   color-scheme: dark;
   --accent: #b8bbff;
   --accent-ink: #11132a;
@@ -7721,4 +7721,141 @@ body.pen-page .dock {
   width: 14px;
   height: 14px;
   vertical-align: -2px;
+}
+
+/* “อื่น ๆ” menu: grouped rows with an icon tile, on/off switches, and four small links at the bottom. */
+.world > .pop.more-menu {
+  --panel-width: 370px;
+  gap: 2px;
+  padding: 8px;
+}
+.world > .pop.more-menu .mm-h {
+  margin: 8px 10px 2px;
+  font: 600 12px var(--f-body);
+  letter-spacing: 0.02em;
+  color: var(--hud-ink-2);
+}
+.world > .pop.more-menu .pop-extra + .mm-h {
+  margin-top: 4px;
+}
+.world > .pop.more-menu .mm-row {
+  gap: 12px;
+  justify-content: flex-start;
+  align-items: center;
+  width: 100%;
+  padding: 5px 10px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+}
+.world > .pop.more-menu .mm-row > span {
+  font-size: inherit;
+  font-weight: inherit;
+  color: inherit;
+  text-align: left;
+  white-space: normal;
+  flex-shrink: 1;
+}
+.world > .pop.more-menu .mm-ic {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--hud-hover);
+}
+.world > .pop.more-menu .mm-ic .ico {
+  display: grid;
+}
+.world > .pop.more-menu .mm-ic .pxi {
+  width: 18px;
+  height: 18px;
+}
+.world > .pop.more-menu .mm-t {
+  flex: 1;
+  min-width: 0;
+}
+.world > .pop.more-menu .mm-t small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--hud-ink-2);
+}
+.world > .pop.more-menu .mm-chev {
+  flex: none;
+  display: grid;
+  color: var(--hud-ink-2);
+}
+.world > .pop.more-menu .mm-chev .pxi {
+  width: 16px;
+  height: 16px;
+}
+.world > .pop.more-menu .mm-sw {
+  flex: none;
+  position: relative;
+  width: 38px;
+  height: 22px;
+  border-radius: 99px;
+  background: var(--ink-3);
+  transition: background 0.15s;
+}
+.world > .pop.more-menu .mm-sw::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: left 0.15s;
+}
+.world > .pop.more-menu .mm-row[aria-checked="true"] .mm-sw {
+  background: #1b8f4c;
+}
+:root[data-mode="night"] .world > .pop.more-menu .mm-sw {
+  background: #4a4f73;
+}
+:root[data-mode="night"] .world > .pop.more-menu .mm-row[aria-checked="true"] .mm-sw {
+  background: var(--leaf);
+}
+.world > .pop.more-menu .mm-row[aria-checked="true"] .mm-sw::after {
+  left: 19px;
+}
+.world > .pop.more-menu .mm-sep {
+  height: 1px;
+  margin: 6px 8px;
+  background: var(--hud-line);
+}
+.world > .pop.more-menu .mm-foot {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 2px 0 4px;
+}
+.world > .pop.more-menu .mm-foot button {
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 4px;
+  padding: 8px 2px;
+  font-size: 11.5px;
+  line-height: 1.25;
+  text-align: center;
+  color: var(--hud-ink-2);
+}
+.world > .pop.more-menu .mm-foot button:hover {
+  color: var(--hud-ink);
+}
+.world > .pop.more-menu .mm-foot button span {
+  font-size: inherit;
+  font-weight: 500;
+  color: inherit;
+  text-align: center;
+  white-space: normal;
+}
+.world > .pop.more-menu .mm-foot .pxi {
+  width: 20px;
+  height: 20px;
 }

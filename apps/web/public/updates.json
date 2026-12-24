@@ -1,5 +1,18 @@
 [
   {
+    "id": "more-menu-groups",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เมนู \"อื่น ๆ\" แบ่งเป็นหมวด และแถบปุ่มด้านล่างเป็นสีขาวตอนกลางวัน",
+      "จัดเมนูเป็นคนในบ้าน เสียงและกล้อง บ้านนี้ มีสวิตช์ปิดเสียงที่เห็นสถานะ และลิงก์ที่ใช้น้อยอยู่แถวไอคอนล่างสุด แถบปุ่มและป๊อปอัปจากแถบปุ่มเปลี่ยนตามธีมกลางวัน กลางคืน"
+    ],
+    "en": [
+      "Grouped \"More\" menu, and a white toolbar by day",
+      "The menu is split into House, Sound and camera, and This house, with real on/off switches, and the rarely used links in an icon row at the bottom. The toolbar and its popovers now follow the day and night theme."
+    ]
+  },
+  {
     "id": "mixer-polish",
     "day": null,
     "kind": "fixed",

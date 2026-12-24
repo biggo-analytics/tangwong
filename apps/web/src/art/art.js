@@ -102,6 +102,12 @@ const SUIT_V=['<path d="M12 2.5C9 6 4 9.2 4 13.6a4 4 0 0 0 6.6 3L9.6 21.5h4.8l-1
 const SV=SUIT_V.map(p=>`<svg class="sv" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">${p}</svg>`);
 const SUIT_SVG=SUITBM.map((rows,i)=>svgRows(rows,{X:(i===1||i===2)?'#C8372D':'#1C2130'}));
 Object.assign(STROKE,{
+ chev:'<path d="M9 6l6 6-6 6"/>',
+ sliders:'<path d="M5 4v16M12 4v16M19 4v16"/><circle cx="5" cy="14" r="2.2" fill="currentColor"/><circle cx="12" cy="8" r="2.2" fill="currentColor"/><circle cx="19" cy="15" r="2.2" fill="currentColor"/>',
+ pip:'<rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1"/>',
+ pack:'<path d="M3.5 7.5L12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5L12 12l8.5-4.5M12 12v9"/>',
+ tag:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>',
+ party:'<path d="M4 20L9 7l8 8z"/><path d="M14 4c1 1 1 2 0 3M19 9c1 0 2 0 3-1M17 3l.5 1.5M20.5 5.5L22 6"/>',
  grid:'<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
  poll:'<path d="M4 20h16"/><rect x="5.5" y="11" width="3" height="6" rx="1"/><rect x="10.5" y="6" width="3" height="11" rx="1"/><rect x="15.5" y="9" width="3" height="8" rx="1"/>',
  like:'<path d="M7 10.5v10H4.5a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1zM7 10.5l4-7.5a2.3 2.3 0 0 1 2.6 2.8L13 9.5h5.5a2 2 0 0 1 2 2.4l-1.4 7a2 2 0 0 1-2 1.6H7"/>',
