@@ -59,7 +59,7 @@ Install rustup alongside Node and pnpm. The [build script](../../apps/worker/scr
 
 The [private speech build](../../apps/speech/build-pcm.mjs) uses the same pinned Rust compiler to create a separate Wasm module with SIMD128 for Node 22. Run `node apps/speech/build-pcm.mjs` from the repository root before building the container. The [speech checks](../testing.en.md#private-speech-container) compare PCM conversion and offline model results with the original JavaScript decoder.
 
-[GitHub Actions](../../.github/workflows/ci.yml) runs `check` and `kernels` before the eight E2E shards. `check` includes a Worker bundle dry run and an offline smoke test of the Paxa container. `kernels` runs native tests, rustfmt, Clippy, parity in workerd, Node timings and [WebSocket delivery checks](../load-test.en.md). Timings are diagnostic. The coverage thresholds below apply to TypeScript.
+[GitHub Actions](../../.github/workflows/ci.yml) runs `check` and `kernels` alongside the eight E2E shards. `check` includes a Worker bundle dry run and an offline smoke test of the Paxa container. `kernels` runs native tests, rustfmt, Clippy, parity in workerd, Node timings and [WebSocket delivery checks](../load-test.en.md). Timings are diagnostic. The coverage thresholds below apply to TypeScript.
 
 ## Code layout
 

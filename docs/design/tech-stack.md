@@ -58,7 +58,7 @@ Worker เรียกฟังก์ชัน Rust ที่คอมไพล�
 
 [สคริปต์ของบริการถอดเสียงส่วนตัว](../../apps/speech/build-pcm.mjs) ใช้ Rust รุ่นเดียวกันสร้างโมดูล Wasm แยกที่ใช้ SIMD128 บน Node 22 ให้รัน `node apps/speech/build-pcm.mjs` จากรากโครงการก่อนสร้างคอนเทนเนอร์ [ชุดตรวจบริการถอดเสียง](../testing.md#คอนเทนเนอร์ถอดเสียงส่วนตัว) เทียบการแปลง PCM และผลจากโมเดลแบบออฟไลน์กับตัวแปลง JavaScript เดิม
 
-[GitHub Actions](../../.github/workflows/ci.yml) รัน `check` และ `kernels` ก่อน E2E ทั้ง 8 ชุด โดย `check` ตรวจการรวมไฟล์ Worker ด้วย dry run และทดสอบ Container ของ Paxa แบบปิดเครือข่าย ส่วน `kernels` รันชุดทดสอบ Rust โดยตรง ตรวจ rustfmt และ Clippy เทียบผลใน workerd จับเวลาใน Node และ[ตรวจการส่งข้อมูล WebSocket](../load-test.md) ใช้เวลาที่วัดได้เพื่อวิเคราะห์ ส่วนเกณฑ์ coverage ด้านล่างใช้กับ TypeScript
+[GitHub Actions](../../.github/workflows/ci.yml) รัน `check` และ `kernels` พร้อมกับ E2E ทั้ง 8 ชุด โดย `check` ตรวจการรวมไฟล์ Worker ด้วย dry run และทดสอบ Container ของ Paxa แบบปิดเครือข่าย ส่วน `kernels` รันชุดทดสอบ Rust โดยตรง ตรวจ rustfmt และ Clippy เทียบผลใน workerd จับเวลาใน Node และ[ตรวจการส่งข้อมูล WebSocket](../load-test.md) ใช้เวลาที่วัดได้เพื่อวิเคราะห์ ส่วนเกณฑ์ coverage ด้านล่างใช้กับ TypeScript
 
 ## โครงสร้างโค้ด
 

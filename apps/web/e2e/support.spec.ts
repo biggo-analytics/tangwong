@@ -30,7 +30,25 @@ test('reporting survives rotation and a failed send on a small phone', async ({ 
       caret: 'hide',
       clip: { x: x + 8, y: y + 8, width: width - 16, height: height - 16 },
     });
-  const before = await shot();
+  // Bounds can settle before Chrome finishes painting the tap or viewport change.
+  // Require two identical frames independently on each side of the rotation.
+  const settledShot = async () => {
+    let previous = await shot();
+    await expect
+      .poll(
+        async () => {
+          await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+          const current = await shot();
+          const stable = current.equals(previous);
+          previous = current;
+          return stable;
+        },
+        { message: 'the report form must finish painting' },
+      )
+      .toBe(true);
+    return previous;
+  };
+  const before = await settledShot();
   for (const size of [{ width: 568, height: 320 }, { width: 768, height: 1024 }, portrait]) {
     await page.setViewportSize(size);
     await page.waitForFunction(({ width, height }) => innerWidth === width && innerHeight === height, size);
@@ -43,7 +61,7 @@ test('reporting survives rotation and a failed send on a small phone', async ({ 
     }
   }
   await expect.poll(() => dialog.boundingBox()).toEqual(originalBounds);
-  const after = await shot();
+  const after = await settledShot();
   if (!after.equals(before)) {
     // Chrome can round the antialiased corners of the close button by one level after rotation.
     // Keep the rest of the dialog pixel-exact, including the entire form.
