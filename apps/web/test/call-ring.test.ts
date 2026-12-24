@@ -13,7 +13,14 @@ beforeEach(() => {
   made = 0;
   resumes.length = 0;
   const node = () => ({
-    gain: { value: 1, setValueAtTime() {}, exponentialRampToValueAtTime() {} },
+    gain: { value: 1, setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} },
+    threshold: { value: 0 },
+    knee: { value: 0 },
+    ratio: { value: 0 },
+    attack: { value: 0 },
+    release: { value: 0 },
+    type: '',
+    frequency: { value: 0 },
     connect: (n: unknown) => n,
   });
   class FakeCtx {
@@ -32,6 +39,8 @@ beforeEach(() => {
       return Promise.resolve();
     }
     createGain = node;
+    createBiquadFilter = node;
+    createDynamicsCompressor = node;
     createOscillator() {
       return {
         type: '',

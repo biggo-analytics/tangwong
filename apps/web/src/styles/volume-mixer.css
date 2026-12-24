@@ -48,7 +48,7 @@
   color: var(--ink-2);
   pointer-events: none;
 }
-.vmix > div {
+.vmix > div:last-child {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
@@ -68,4 +68,109 @@
     grid-column: 2;
     grid-row: 2;
   }
+}
+.vmix-row {
+  display: grid;
+  gap: 6px;
+}
+/* the sound picker: a button that opens a list of the sound library */
+.snd-pk {
+  position: relative;
+  justify-self: start;
+  max-width: 100%;
+}
+.snd-dd {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  max-width: 100%;
+  padding: 0 8px 0 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+.snd-dd:hover,
+.snd-dd[aria-expanded="true"] {
+  border-color: var(--accent);
+}
+.snd-dd .ico {
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+}
+.snd-menu {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: min(260px, 80vw);
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  box-shadow: 0 10px 30px rgba(20, 22, 40, 0.22);
+}
+.snd-menu:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.snd-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 30px;
+  align-items: center;
+  gap: 6px;
+  border-radius: 8px;
+  padding-inline-start: 8px;
+}
+.snd-row[data-active] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.snd-opt {
+  padding: 7px 0;
+  font-size: 14px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.snd-opt::before {
+  content: "";
+  display: inline-block;
+  width: 16px;
+}
+.snd-opt[aria-selected="true"] {
+  font-weight: 700;
+  color: var(--accent);
+}
+.snd-opt[aria-selected="true"]::before {
+  content: "✓";
+}
+.snd-pl {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.snd-pl:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.snd-pl .ico {
+  display: inline-flex;
+  width: 12px;
+  height: 12px;
 }

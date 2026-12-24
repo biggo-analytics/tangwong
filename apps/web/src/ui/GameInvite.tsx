@@ -14,8 +14,12 @@ import { ensurePerson } from '../world/people';
 import '../styles/game-invite.css';
 import { Icon, Portrait } from './common';
 
-/** The sound of a game invitation. One place, so it can move to the private-talk "card" ring when that lands. */
-const ringInvite = () => A.SFX.knock();
+/**
+ * The sound of a game invitation: the sound chosen in the mixer's "ชวนเล่นเกม" row, on that row's level, ringing again
+ * every 1.8 s while the window is open. `stopInvite` ends it (accepting, declining, cancelling or running out of time).
+ */
+const ringInvite = () => A.SFX.ring(INVITE_TTL_MS, 'invite');
+const stopInvite = () => A.SFX.stopRing('invite');
 
 const tableLabel = (table: string, summary?: TableSummary) => summary?.name ?? gameInfoOfTable(table)?.name ?? table;
 
@@ -201,6 +205,7 @@ export function GameInviteLayer(p: { house: HouseSession; talkBusy: boolean; onG
       ringInvite();
       house.notify(t(`${nameOf(shown.from)} ชวนเล่นเกม`, `${nameOf(shown.from)} invited you to a game`), 'info');
     }
+    return stopInvite;
   }, [shown?.from, shown?.at]);
   useEffect(() => {
     if (!head) return;

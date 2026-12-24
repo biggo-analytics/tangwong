@@ -984,7 +984,7 @@ function HouseShell({ view }: { view: HouseView }) {
   useEffect(
     () =>
       effect(() => {
-        if (!poke.value && !incoming.value && !grpInvite.value) A.SFX.stopRing();
+        if (!poke.value && !incoming.value && !grpInvite.value) A.SFX.stopRing('ring');
       }),
     [],
   );
