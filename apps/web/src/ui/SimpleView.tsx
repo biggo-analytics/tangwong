@@ -17,6 +17,9 @@ type Room = { id: string; name: string; locked: boolean; meeting: boolean; voice
 
 interface SimpleProps {
   title: string;
+  /** The 2D / simple / 3D picker, kept next to the title like the chip at the top left of the map. */
+  picker: ComponentChildren;
+  /** Buttons on the right of the header. */
   switcher: ComponentChildren;
   house: HouseSession;
   media: LocalMedia;
@@ -305,7 +308,8 @@ export function SimpleView(p: SimpleProps) {
           <Icon name="back" />
         </button>
         <h1>{p.title}</h1>
-        {p.switcher}
+        {p.picker}
+        <span class="simple-head-end">{p.switcher}</span>
       </header>
       <div class="simple-body">
         <Cameras audience={audience} media={media} mesh={p.mesh} />

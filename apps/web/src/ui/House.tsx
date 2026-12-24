@@ -2503,6 +2503,7 @@ function HouseShell({ view }: { view: HouseView }) {
         {simple && (
           <SimpleView
             title={house.house.value?.name ?? view.name}
+            picker={<ViewPicker />}
             switcher={
               <>
                 <button
@@ -2513,7 +2514,6 @@ function HouseShell({ view }: { view: HouseView }) {
                   <Icon name="shield" />
                 </button>
                 {launch('simple-activities')}
-                <ViewPicker />
               </>
             }
             house={house}

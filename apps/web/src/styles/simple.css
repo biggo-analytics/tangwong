@@ -32,12 +32,20 @@
   background: var(--card-2);
 }
 .simple-head h1 {
-  flex: 1;
+  flex: 0 1 auto;
+  min-width: 0;
   font: 600 clamp(18px, 4vw, 22px) var(--f-display);
 }
 .simple-head .view-picker {
+  flex: none;
   min-height: 44px;
   font-size: 15px;
+}
+.simple-head-end {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  margin-inline-start: auto;
 }
 .simple-body {
   display: flex;
