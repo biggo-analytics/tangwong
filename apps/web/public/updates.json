@@ -1,18 +1,5 @@
 [
   {
-    "id": "board-note-text",
-    "day": null,
-    "kind": "fixed",
-    "th": [
-      "โน้ตบนบอร์ดไม่หายแล้ว ขึ้นบรรทัดใหม่และเขียนยาวได้",
-      "เขียนโน้ตหลายบรรทัดได้ ยาวถึง 500 ตัวอักษร มีตัวนับเมื่อใกล้เต็ม ข้อความจะไม่ถูกล้างจนกว่าโน้ตจะขึ้นบอร์ดจริง ลิงก์ https กดได้ และโน้ตที่ยาวพับไว้ให้กดอ่านต่อ โน้ตแปะโต๊ะก็ขึ้นบรรทัดใหม่ได้และข้อความไม่หายเช่นกัน"
-    ],
-    "en": [
-      "Board notes no longer vanish; line breaks and longer notes work",
-      "Notes can have several lines and up to 500 characters, with a counter near the limit. Your text stays until the note is really on the board. https links are clickable and long notes fold behind a Read more button. Desk notes take line breaks too and no longer lose your text."
-    ]
-  },
-  {
     "id": "mixer-polish",
     "day": null,
     "kind": "fixed",
@@ -36,6 +23,19 @@
     "en": [
       "Much louder alert sounds, and you pick them",
       "Game, chat, ring and game-invite sounds can go many times louder than before. The volume mixer has a slider for private chat, house chat, the ring and game invites, and each picks a sound from one shared list. Everyone starts at 50%."
+    ]
+  },
+  {
+    "id": "board-note-text",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "โน้ตบนบอร์ดไม่หายแล้ว ขึ้นบรรทัดใหม่และเขียนยาวได้",
+      "เขียนโน้ตหลายบรรทัดได้ ยาวถึง 500 ตัวอักษร มีตัวนับเมื่อใกล้เต็ม ข้อความจะไม่ถูกล้างจนกว่าโน้ตจะขึ้นบอร์ดจริง ลิงก์ https กดได้ และโน้ตที่ยาวพับไว้ให้กดอ่านต่อ โน้ตแปะโต๊ะก็ขึ้นบรรทัดใหม่ได้และข้อความไม่หายเช่นกัน"
+    ],
+    "en": [
+      "Board notes no longer vanish; line breaks and longer notes work",
+      "Notes can have several lines and up to 500 characters, with a counter near the limit. Your text stays until the note is really on the board. https links are clickable and long notes fold behind a Read more button. Desk notes take line breaks too and no longer lose your text."
     ]
   },
   {

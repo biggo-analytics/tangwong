@@ -124,7 +124,8 @@ it('relays presence, movement, chat, signalling, board, schedule and whiteboard 
   const wl = await late.next('welcome');
   expect(wl.strokes).toHaveLength(1);
   expect(wl.chat.map((c) => c.text)).toEqual(['ตั้งวงกัน']);
-  expect(wl.notes).toHaveLength(0);
+  // Only the multiline note remains. The first note was deleted before this socket joined.
+  expect(wl.notes).toEqual([multi]);
 
   // the whisper never reached the member outside the private zone
   expect(cb.msgs.some((m) => m.t === 'chat' && m.msg.text === 'กระซิบ')).toBe(false);

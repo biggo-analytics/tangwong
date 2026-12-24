@@ -65,3 +65,52 @@ it('shows line breaks and links only https as anchors', () => {
   expect(links.map((a) => a.getAttribute('href'))).toEqual(['https://example.com/d']);
   expect(links[0]!.getAttribute('rel')).toBe('noopener noreferrer');
 });
+
+it('isolates private and public drafts, including when a private note is still in flight', () => {
+  const tab = (index: number) => act(() => host.querySelectorAll<HTMLButtonElement>('.dn-tab')[index]!.click());
+  const button = () => host.querySelector<HTMLButtonElement>('.dn-bar button')!;
+  tab(1);
+  type('เห็นคนเดียว');
+  post();
+  post();
+  expect(sent()).toHaveLength(1);
+  expect(sent()[0]![0]).toMatchObject({ text: 'เห็นคนเดียว', priv: true });
+  expect(button().disabled).toBe(true);
+  tab(0);
+  expect(box().value).toBe('');
+  expect(button().disabled).toBe(true);
+  type('ให้ทุกคนอ่าน');
+  tab(1);
+  expect(box().value).toBe('เห็นคนเดียว');
+  expect(button().disabled).toBe(true);
+  tab(0);
+  act(() => {
+    house.deskNotes.value = [{ ...note(1, 'เห็นคนเดียว'), priv: true }];
+  });
+  expect(box().value).toBe('ให้ทุกคนอ่าน');
+  expect(button().disabled).toBe(false);
+  post();
+  expect(sent()).toHaveLength(2);
+  expect(sent()[1]![0]).toEqual({ t: 'desknote.add', chair: 4, text: 'ให้ทุกคนอ่าน' });
+  tab(1);
+  expect(box().value).toBe('');
+});
+
+it('ignores echoes for a different desk or visibility and lets a rejected note be sent again', () => {
+  type('ข้อความ');
+  post();
+  act(() => {
+    house.deskNotes.value = [
+      { ...note(1, 'ข้อความ'), chair: 5 },
+      { ...note(2, 'ข้อความ'), priv: true },
+    ];
+  });
+  post();
+  expect(sent()).toHaveLength(1);
+  act(() => {
+    house.lastError.value = 'desknote_full';
+  });
+  expect(box().value).toBe('ข้อความ');
+  post();
+  expect(sent()).toHaveLength(2);
+});

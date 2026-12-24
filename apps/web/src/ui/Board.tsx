@@ -10,6 +10,7 @@ import { clock, day } from '../lib/util';
 import { ConfirmButton, Icon, Modal } from './common';
 import { FilesPane } from './Files';
 import { NoteText, noteText } from './NoteText';
+import { useNoteDraft } from './note-draft';
 
 const NOTE_COLORS = ['#FFE58A', '#FFC2CF', '#BFE3FF', '#C9F2C7', '#E3D4FF'];
 const NOTE_NAMES = ['เหลือง', 'ชมพู', 'ฟ้า', 'เขียว', 'ม่วง'];
@@ -399,19 +400,11 @@ const NOTE_COUNT_FROM = 400;
 
 export function Notes({ house }: { house: HouseSession }) {
   const self = me.value!;
-  const [text, setText] = useState('');
+  const { text, setText, begin, pending } = useNoteDraft(house, self.uid, house.notes.value, 'board');
   const [color, setColor] = useState(0);
-  // The text stays in the box until the server shows the note back to everyone, including me.
-  const sent = useRef<{ text: string; after: number } | null>(null);
   const staff = house.can('board');
   const len = noteText(text).length;
   const over = len > BOARD_NOTE_MAX;
-  useEffect(() => {
-    const s = sent.current;
-    if (!s || !house.notes.value.some((n) => n.uid === self.uid && n.id > s.after && n.text === s.text)) return;
-    sent.current = null;
-    setText((cur) => (noteText(cur) === s.text ? '' : cur));
-  }, [house.notes.value, self.uid, house]);
   const add = (e: Event) => {
     e.preventDefault();
     const t = noteText(text);
@@ -420,8 +413,7 @@ export function Notes({ house }: { house: HouseSession }) {
       return toast(
         `โน้ตยาวไป ${t.length} ตัวอักษร แปะได้ไม่เกิน ${BOARD_NOTE_MAX} ตัว ตัดออกอีก ${t.length - BOARD_NOTE_MAX} ตัว`,
       );
-    if (house.status.value !== 'open') return toast('ยังไม่ได้เชื่อมต่อ ข้อความของคุณยังอยู่ ลองกดแปะอีกครั้ง');
-    sent.current = { text: t, after: Math.max(0, ...house.notes.value.map((n) => n.id)) };
+    if (!begin(t)) return;
     house.send({ t: 'note.add', text: t, color });
   };
   return (
@@ -455,7 +447,7 @@ export function Notes({ house }: { house: HouseSession }) {
             />
           ))}
         </div>
-        <button class="btn primary" type="submit">
+        <button class="btn primary" type="submit" disabled={pending}>
           แปะโน้ต
         </button>
       </form>

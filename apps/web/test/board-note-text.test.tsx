@@ -95,3 +95,63 @@ it('renders line breaks, links only https as anchors, and folds a long note behi
   });
   expect(host.querySelector('.nmore')).toBeNull();
 });
+
+it('guards two submissions in the same turn and keeps any edits made while waiting for the echo', () => {
+  act(() => {
+    house.notes.value = [note(3, 'ข้อความ')];
+  });
+  type('ข้อความ');
+  const form = host.querySelector('form')!;
+  const button = form.querySelector('button[type=submit]') as HTMLButtonElement;
+  act(() => {
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+  });
+  expect(sentNotes()).toHaveLength(1);
+  expect(button.disabled).toBe(true);
+  type('ข้อความใหม่');
+  act(() => {
+    house.notes.value = [note(4, 'ข้อความ'), ...house.notes.value];
+  });
+  expect(box().value).toBe('ข้อความใหม่');
+  expect(button.disabled).toBe(false);
+  submit();
+  expect(sentNotes()).toHaveLength(2);
+});
+
+it('allows a retry after a server error or disconnect and keeps the draft', () => {
+  type('เก็บข้อความไว้');
+  submit();
+  act(() => {
+    house.lastError.value = 'rate_limited';
+  });
+  submit();
+  expect(sentNotes()).toHaveLength(2);
+  act(() => {
+    house.status.value = 'retrying';
+  });
+  act(() => {
+    house.status.value = 'open';
+  });
+  expect(box().value).toBe('เก็บข้อความไว้');
+  submit();
+  expect(sentNotes()).toHaveLength(3);
+});
+
+it('keeps the draft after an echo timeout and never resends automatically', () => {
+  vi.useFakeTimers();
+  try {
+    type('รอยืนยัน');
+    submit();
+    act(() => {
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(sentNotes()).toHaveLength(1);
+    expect(box().value).toBe('รอยืนยัน');
+    expect(toasts.value.some((t) => t.text.includes('ยืนยันการแปะโน้ต'))).toBe(true);
+    submit();
+    expect(sentNotes()).toHaveLength(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
