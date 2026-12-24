@@ -239,6 +239,24 @@ function flatWall(
   if (side || w.end === 'R' || w.end === 'S') R(x + TILE - 1, y, 1, TILE, st.outline);
 }
 
+/** A shared side wall is drawn thin (see paintPlot): its 6 px strip sits in the middle of the tile, so each room's floor shows up to 5 px past its own floor tiles. */
+export const SHARED_WALL_REACH = 5;
+
+/**
+ * The dashed outline of a room's zone (map px): the floor as it is drawn. Where a neighbour shares the wall on a side,
+ * the floor runs on to the thin wall, so the line moves out by that much; the zone itself (who is inside) is unchanged.
+ */
+export function outlineOf(
+  geo: Pick<Derived, 'sharedCols'>,
+  zone: [number, number, number, number],
+): [number, number, number, number] {
+  const [x, y, w, h] = zone;
+  const rows = (tx: number) => geo.sharedCols.some((c) => tx === c.x && c.y < (y + h) / TILE && c.y + c.h > y / TILE);
+  const right = rows((x + w) / TILE) ? SHARED_WALL_REACH : 0;
+  const left = rows(x / TILE - 1) ? SHARED_WALL_REACH : 0;
+  return [x - left, y, w + left + right, h];
+}
+
 /**
  * The areas lit evenly at night (map px rects): the ones the map already has (the space under the house, the meeting
  * room) plus every built room's floor and every corridor, so every indoor space is as bright as the space under the house.

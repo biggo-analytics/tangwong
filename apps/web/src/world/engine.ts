@@ -103,7 +103,7 @@ import { DOOR_SHEET, DoorArt, type SideInfo } from './door-art';
 import { FrameBudget } from './frame-budget';
 import { capWanted, hearsByPlace, nearestVoice, throwIsMine, voiceGain } from './hearing';
 import { aimedAwayFromMap } from './input-target';
-import { litAreas, loadRooms, type PlotArt, paintOpening, paintPlots } from './layout';
+import { litAreas, loadRooms, outlineOf, type PlotArt, paintOpening, paintPlots } from './layout';
 import { canWalk, drawLevel, isLevel, type Level, levelAction, levelBounds, levelZone } from './levels';
 import { dogAt, drawHouseDog, openAppliance } from './life-scene';
 import { ensurePerson, pidOf } from './people';
@@ -5382,7 +5382,8 @@ export class World {
     this.hook('meetlocks', lockedRooms);
     const zone = this.zone.value;
     if (zone.act) {
-      const r = zone.r;
+      // a built room's outline follows its drawn floor, which runs on to a thin shared wall
+      const r = isRoomZone(zone.id) ? outlineOf(this.geo, zone.r) : zone.r;
       g.strokeStyle = 'rgba(255,236,170,.75)';
       g.lineWidth = 1;
       // dashed but still: a dash that ran along the line kept the picture moving all the time

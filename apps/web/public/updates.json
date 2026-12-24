@@ -1,5 +1,18 @@
 [
   {
+    "id": "room-edges-builder",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "เส้นประของห้องที่ใช้ผนังร่วมกันตรงกับพื้นห้องแล้ว",
+      "ห้องที่อยู่ติดกันและใช้ผนังร่วมกัน เส้นประสีเหลืองเคยอยู่ล้ำเข้ามาในพื้นห้องครึ่งช่อง ตอนนี้เส้นไปชิดผนังพอดี"
+    ],
+    "en": [
+      "Dashed outline of rooms with a shared wall matches the floor",
+      "For rooms that share a wall, the yellow dashed outline used to sit half a tile inside the floor. It now runs right up to the wall."
+    ]
+  },
+  {
     "id": "mixer-polish",
     "day": null,
     "kind": "fixed",
