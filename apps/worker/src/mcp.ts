@@ -271,6 +271,7 @@ export function mcpRoutes(app: Hono<App>) {
       houses: b.houses,
       challenge: b.code_challenge,
       redirect: b.redirect_uri,
+      issued: c.get('grant')?.issued ?? 0,
     });
     if (!code) throw fail(404, 'no_client');
     const to = new URL(b.redirect_uri);

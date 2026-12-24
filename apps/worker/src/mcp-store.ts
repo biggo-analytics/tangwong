@@ -15,7 +15,8 @@ export const MCP = {
 
 export const MCP_SCHEMA = `
   CREATE TABLE IF NOT EXISTS mcp_clients(id TEXT PRIMARY KEY, name TEXT NOT NULL, redirects TEXT NOT NULL, at INTEGER NOT NULL, used INTEGER NOT NULL);
-  CREATE TABLE IF NOT EXISTS mcp_codes(hash TEXT PRIMARY KEY, client TEXT NOT NULL, uid TEXT NOT NULL, houses TEXT NOT NULL, challenge TEXT NOT NULL, redirect TEXT NOT NULL, exp INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS mcp_codes(hash TEXT PRIMARY KEY, client TEXT NOT NULL, uid TEXT NOT NULL, houses TEXT NOT NULL, challenge TEXT NOT NULL, redirect TEXT NOT NULL, exp INTEGER NOT NULL, issued INTEGER NOT NULL DEFAULT 0);
+  CREATE TABLE IF NOT EXISTS mcp_cutoff(uid TEXT PRIMARY KEY, at INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS mcp_grants(id TEXT PRIMARY KEY, uid TEXT NOT NULL, client TEXT NOT NULL, houses TEXT NOT NULL, at INTEGER NOT NULL, last INTEGER NOT NULL DEFAULT 0);
   CREATE INDEX IF NOT EXISTS mcp_grants_uid ON mcp_grants(uid);
   CREATE TABLE IF NOT EXISTS mcp_tokens(hash TEXT PRIMARY KEY, grant_id TEXT NOT NULL, kind TEXT NOT NULL, exp INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0);
@@ -46,6 +47,8 @@ export function mcpPurge(sql: SqlStorage, now: number) {
   sql.exec('DELETE FROM mcp_codes WHERE exp <= ?', now);
   sql.exec('DELETE FROM mcp_tokens WHERE exp <= ?', now);
   sql.exec('DELETE FROM mcp_audit WHERE at < ?', now - MCP.auditKeepMs);
+  // Sessions last a year, so a cutoff older than that can no longer match any session.
+  sql.exec('DELETE FROM mcp_cutoff WHERE at < ?', now - 366 * 86_400_000);
   // An app that never asked anyone for consent goes after an hour; one that did, after 30 idle days.
   sql.exec(
     'DELETE FROM mcp_clients WHERE ((used = 0 AND at < ?) OR (used > 0 AND used < ?)) AND id NOT IN (SELECT client FROM mcp_grants)',
@@ -109,23 +112,33 @@ export function mcpClient(sql: SqlStorage, id: string) {
   return r ? { id: r.id, name: r.name, redirects: JSON.parse(r.redirects) as string[] } : null;
 }
 
+/** Was this person's sign-in issued at or before the moment they signed out everywhere? */
+function signedOutSince(sql: SqlStorage, uid: string, issued: number): boolean {
+  const c = sql.exec<{ at: number }>('SELECT at FROM mcp_cutoff WHERE uid = ?', uid).toArray()[0];
+  return !!c && issued <= c.at;
+}
+
 export async function mcpCode(
   sql: SqlStorage,
-  a: { uid: string; client: string; houses: string[]; challenge: string; redirect: string },
+  a: { uid: string; client: string; houses: string[]; challenge: string; redirect: string; issued: number },
   now: number,
 ): Promise<string | null> {
   const c = mcpClient(sql, a.client);
   if (!c?.redirects.includes(a.redirect) || !a.houses.length || a.houses.length > MCP.maxHouses) return null;
   const code = `twc_${secret()}`;
+  const hash = await sha256(code);
+  // No await from here to the insert: a sign-out everywhere cannot slip in between.
+  if (signedOutSince(sql, a.uid, a.issued)) return null;
   sql.exec(
-    'INSERT INTO mcp_codes VALUES (?, ?, ?, ?, ?, ?, ?)',
-    await sha256(code),
+    'INSERT INTO mcp_codes VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    hash,
     a.client,
     a.uid,
     JSON.stringify([...new Set(a.houses)]),
     a.challenge,
     a.redirect,
     now + MCP.codeMs,
+    a.issued,
   );
   sql.exec('UPDATE mcp_clients SET used = ? WHERE id = ?', now, a.client);
   return code;
@@ -138,13 +151,22 @@ export async function mcpExchange(
 ) {
   mcpPurge(sql, now);
   const row = sql
-    .exec<{ client: string; uid: string; houses: string; challenge: string; redirect: string; exp: number }>(
-      'DELETE FROM mcp_codes WHERE hash = ? RETURNING client, uid, houses, challenge, redirect, exp',
+    .exec<{
+      client: string;
+      uid: string;
+      houses: string;
+      challenge: string;
+      redirect: string;
+      exp: number;
+      issued: number;
+    }>(
+      'DELETE FROM mcp_codes WHERE hash = ? RETURNING client, uid, houses, challenge, redirect, exp, issued',
       await sha256(a.code),
     )
     .toArray()[0];
   if (!row || row.exp <= now || row.client !== a.client || row.redirect !== a.redirect) return null;
   if ((await sha256(a.verifier)) !== row.challenge) return null;
+  if (signedOutSince(sql, row.uid, row.issued)) return null;
   // One grant per person and app: connecting again replaces the earlier choice.
   const old = sql
     .exec<{ id: string }>('SELECT id FROM mcp_grants WHERE uid = ? AND client = ?', row.uid, row.client)
@@ -229,10 +251,19 @@ export function mcpApps(sql: SqlStorage, uid: string) {
     .map((r) => ({ id: r.id, name: r.name, houses: JSON.parse(r.houses) as string[], at: r.at, last: r.last }));
 }
 
-export function mcpForget(sql: SqlStorage, uid: string) {
+/** Cut every connection of a person (sign out everywhere). The audit rows stay: the house owner still sees them. */
+export function mcpRevokeUser(sql: SqlStorage, uid: string, now?: number) {
+  // Remember the moment, so that a request already under way with the old sign-in cannot create a new grant.
+  if (now !== undefined) sql.exec('INSERT OR REPLACE INTO mcp_cutoff(uid, at) VALUES (?, ?)', uid, now);
   for (const g of sql.exec<{ id: string }>('SELECT id FROM mcp_grants WHERE uid = ?', uid).toArray())
     mcpRevoke(sql, g.id);
   sql.exec('DELETE FROM mcp_codes WHERE uid = ?', uid);
+}
+
+/** Erasing the account removes the audit rows as well. */
+export function mcpForget(sql: SqlStorage, uid: string) {
+  mcpRevokeUser(sql, uid);
+  sql.exec('DELETE FROM mcp_cutoff WHERE uid = ?', uid);
   sql.exec('DELETE FROM mcp_audit WHERE uid = ?', uid);
 }
 

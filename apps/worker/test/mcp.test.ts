@@ -387,8 +387,14 @@ describe('read-only MCP server', () => {
     const { a, house } = await setup();
     await enable(a.cookie, house.id);
     const { tokens } = await connectApp(a.cookie, [house.id]);
+    expect((await tool(tokens.access_token, 'read_chat', { house: house.id })).status).toBe(200);
     expect((await api('/api/logout/all', { cookie: a.cookie, body: {} })).status).toBe(200);
     expect((await tool(tokens.access_token, 'list_houses')).status).toBe(401);
+    // the audit stays for the owner, even though the person signed out everywhere
+    await runInDurableObject(accountsDO(), (_o: AccountDO, state) => {
+      const n = state.storage.sql.exec<{ n: number }>('SELECT COUNT(*) n FROM mcp_audit WHERE uid = ?', a.uid).one().n;
+      expect(n).toBeGreaterThan(0);
+    });
   });
 
   it('drops apps nobody authorized after an hour and makes room when full', async () => {
@@ -404,5 +410,48 @@ describe('read-only MCP server', () => {
         state.storage.sql.exec("INSERT INTO mcp_clients VALUES (?, 'f', '[]', ?, 0)", `fill${i}`, now - 10_000 + i);
     });
     expect(await registerClient('after full')).toMatch(/^mc_/);
+  });
+
+  it('refuses a code asked for with a sign-in that was ended by signing out everywhere', async () => {
+    const a = await signup('ออกทุกเครื่อง');
+    const client = await registerClient();
+    const { challenge } = await pkce();
+    const ask = (issued: number) =>
+      accountsDO().mcpCode({ uid: a.uid, client, houses: ['abcdefghij'], challenge, redirect: REDIRECT, issued });
+    const before = Date.now() - 1000;
+    expect(await ask(before)).toMatch(/^twc_/);
+    await accountsDO().mcpRevokeAll(a.uid);
+    // a request that started with the old sign-in cannot make a new grant, a fresh sign-in can
+    expect(await ask(before)).toBeNull();
+    expect(await ask(Date.now() + 1)).toMatch(/^twc_/);
+    // erasing the account clears the mark with everything else
+    await accountsDO().forget(a.uid);
+    expect(await ask(before)).toMatch(/^twc_/);
+  });
+
+  it('refuses to exchange a code that was issued before the cutoff', async () => {
+    const a = await signup('แลกโค้ด');
+    const client = await registerClient();
+    const { verifier, challenge } = await pkce();
+    const code = await accountsDO().mcpCode({
+      uid: a.uid,
+      client,
+      houses: ['abcdefghij'],
+      challenge,
+      redirect: REDIRECT,
+      issued: Date.now() - 1000,
+    });
+    // the cutoff arrives while the code is still alive (put back by hand, as sign-out also deletes codes)
+    await runInDurableObject(accountsDO(), (_o: AccountDO, state) => {
+      state.storage.sql.exec('INSERT OR REPLACE INTO mcp_cutoff(uid, at) VALUES (?, ?)', a.uid, Date.now());
+    });
+    const res = await post('/oauth/token', {
+      grant_type: 'authorization_code',
+      code: code!,
+      client_id: client,
+      redirect_uri: REDIRECT,
+      code_verifier: verifier,
+    });
+    expect(res.status).toBe(400);
   });
 });

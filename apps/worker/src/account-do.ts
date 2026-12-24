@@ -189,7 +189,7 @@ export class AccountDO extends DurableObject<Env> {
   }
   /** Signing out everywhere also cuts every AI connection of the person. */
   async mcpRevokeAll(uid: string) {
-    mcp.mcpForget(this.sql, uid);
+    mcp.mcpRevokeUser(this.sql, uid, Date.now());
   }
   async mcpLeave(uid: string, house: string) {
     mcp.mcpLeave(this.sql, uid, house);
