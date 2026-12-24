@@ -330,24 +330,27 @@ The main workflow is [`.github/workflows/ci.yml`](../.github/workflows/ci.yml). 
 requests in the merge queue, for pushes to `main`, and by hand (Run workflow). The checks required before a merge are
 `check`, `e2e` and `dependency-review`.
 
-| Job                      | When                                                           | Steps                                                                                                                                                                                |
-| ------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `kernels`                | Always                                                         | Build Wasm, run native checks and `workerd` parity tests, time Node benchmarks, then run `load:test` and the [five load scenarios](load-test.en.md)                                  |
-| `check`                  | Always                                                         | Check tracked files and code → `pnpm run wasm:build` → test speech → check Worker bindings and package types → `pnpm test` → verify bundles and budgets → rehearse recovery          |
-| `dependency-review`      | Pull requests only (while the repository is public)            | Rejects new dependencies with a known vulnerability of moderate severity or higher, or a GPL or AGPL licence                                                                         |
-| `e2e shard 1/8` to `8/8` | Alongside `check`, `kernels` and any `dependency-review`       | Run the Chrome and WebKit suite in eight shards. Shards 1–4 also cover nine-way SFU to mesh, a ten-person mesh, local Access and missing audio, and v2 office arrivals respectively. |
-| `e2e`                    | After the checks and all eight shards finish                   | Requires success from `check`, `kernels` and every shard. `dependency-review` must pass for public pull requests and be skipped otherwise.                                           |
-| `deploy`                 | Push or manual run on `main` after checks and optional staging | Build → attest provenance → `wrangler deploy` → smoke test against production ([`DEPLOY.en.md`](DEPLOY.en.md))                                                                       |
+| Job                         | When                                                           | Steps                                                                                                                                                                       |
+| --------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kernels`                   | Always                                                         | Build Wasm, run native checks and `workerd` parity tests, time Node benchmarks, then run `load:test` and the [five load scenarios](load-test.en.md)                         |
+| `check`                     | Always                                                         | Check tracked files and code → `pnpm run wasm:build` → test speech → check Worker bindings and package types → `pnpm test` → verify bundles and budgets → rehearse recovery |
+| `dependency-review`         | Pull requests only (while the repository is public)            | Rejects new dependencies with a known vulnerability of moderate severity or higher, or a GPL or AGPL licence                                                                |
+| `e2e shard 1/16` to `16/16` | Alongside `check`, `kernels` and any `dependency-review`       | Shards 1–3 also test nine-way SFU to mesh, a ten-person mesh, and local Access with missing audio respectively. Shard 7 tests v2 office arrivals in both browsers.          |
+| `e2e`                       | After the checks and all 16 shards finish                      | Requires success from `check`, `kernels` and every shard. `dependency-review` must pass for public pull requests and be skipped otherwise.                                  |
+| `deploy`                    | Push or manual run on `main` after checks and optional staging | Build → attest provenance → `wrangler deploy` → smoke test against production ([`DEPLOY.en.md`](DEPLOY.en.md))                                                              |
 
 Each browser runner checks tracked files for credentials and unapproved images before fetching art. Forks use placeholders.
 Playwright reserves up to 26 guest signups per rolling minute from the same loopback address, even across worker replacements. Only timestamps are stored in the run output directory. The Worker limit and HTTP assertions stay in place.
 The runner builds Wasm and the web client once. Playwright honors `TW_E2E_PREBUILT=1` only on GitHub Actions.
 Extra runs reuse that build with separate Worker ports and storage. Browser jobs never share private art or builds.
 
-`node scripts/e2e-shards.mjs <index>` runs one standard shard (1–8). The [scheduler](../scripts/e2e-shards.mjs)
+`node scripts/e2e-shards.mjs <index>` runs one standard shard (1–16). The [scheduler](../scripts/e2e-shards.mjs)
 assigns each file once per browser using [past durations](../scripts/e2e-durations.json) and reserves time for the extra
-checks. It uses the browser median for new files. Shards 1–3 run Chrome only. Shards 4–8 install and run WebKit. On hosted runners with the Azure mirror list, APT tries the Ubuntu archive first and keeps the original mirrors as fallbacks.
-Shard 4 also runs the v2 office test in both browsers. Local `pnpm e2e` still builds and runs both browsers by default.
+checks. It uses the browser median for new files. Shards 1–6 run Chrome only. Shards 7–16 install and run WebKit. On hosted runners with the Azure mirror list, APT tries the Ubuntu archive first and keeps the original mirrors as fallbacks.
+Local `pnpm e2e` still builds and runs both browsers by default.
+
+Running all 16 shards at once requires 16 available runners in addition to the other CI jobs. Each shard repeats setup
+and build work, which can increase total runner minutes. If capacity is limited, some shards wait in the queue.
 
 The [PWA test](../apps/web/scripts/pwa.test.mjs) enforces gzip budgets for JS and CSS of 180 KiB for the initial page, 600 KiB for all player chunks combined, 48 KiB for the optional team workspace loaded on demand, and 32 KiB for the `/admin` monitor (the `Monitor-*` files, which players never load). The `check` job reuses this build for `wrangler deploy --dry-run --outdir dist`. The side door and furniture migration specs explicitly create v2 houses so the default browser suite covers them too. The base team workspace also counts toward the player budget. Only the four management chunks loaded on demand have an additional allowance of 18 KiB combined. Owner tools have a 5 KiB limit and house festivals have 22 KiB. Pricing, subscription and their shared catalogue have a separate 16 KiB combined limit. They must stay out of the initial HTML and the service worker precache.
 

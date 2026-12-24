@@ -52,11 +52,28 @@ test('the matrix builds locally after preflight and retains the four additional 
   const shards = job('e2e-shard');
   assert.doesNotMatch(shards, /\n {4}needs:/);
   assert.match(shards, /fail-fast: false/);
-  assert.match(shards, /shard: \[1, 2, 3, 4, 5, 6, 7, 8\]/);
-  assert.match(shards, /matrix.shard >= 4\s+run: .*install --with-deps webkit/);
+  const plan = planShards();
+  const matrix = JSON.parse(shards.match(/shard: (\[[\d, ]+\])/)?.[1] ?? '[]');
+  assert.deepEqual(
+    matrix,
+    plan.map((_, i) => i + 1),
+  );
+  assert.ok(shards.includes(`matrix.shard }}/${plan.length}`));
+  const firstWebKit = plan.findIndex((lane) => lane.project === 'webkit') + 1;
+  assert.ok(
+    shards.includes(
+      `matrix.shard >= ${firstWebKit}\n        run: pnpm --filter @tangwong/web exec playwright install --with-deps webkit`,
+    ),
+  );
+  assert.ok(shards.includes(`matrix.shard < ${firstWebKit}\n`));
   assert.match(shards, /pnpm run wasm:build\s+pnpm --filter @tangwong\/web run build/);
-  for (const [index, mode] of ['TW_LOCAL_SFU=1', 'TW_LARGE_VOICE=1', 'TW_LOCAL_MONITOR=1', 'E2E_MAP=v2'].entries()) {
-    assert.ok(shards.includes(`matrix.shard == ${index + 1}\n        run: ${mode}`));
+  for (const [index, mode] of [
+    [1, 'TW_LOCAL_SFU=1'],
+    [2, 'TW_LARGE_VOICE=1'],
+    [3, 'TW_LOCAL_MONITOR=1'],
+    [firstWebKit, 'E2E_MAP=v2'],
+  ]) {
+    assert.ok(shards.includes(`matrix.shard == ${index}\n        run: ${mode}`));
   }
   assert.match(shards, /E2E_MAP=v2 .*plan.spec.ts --grep 'office wing'\n/);
   assert.match(shards, /run: node scripts\/e2e-shards.mjs/);

@@ -9,12 +9,12 @@ import { fileFilter, planShards, shardArgs, specFiles } from './e2e-shards.mjs';
 test('each project schedules every discovered spec once with one worker, including conditional and new files', () => {
   const files = [...specFiles(), 'new/regression.spec.ts'].sort();
   const plan = planShards(files);
-  assert.equal(plan.length, 8);
+  assert.equal(plan.length, 16);
   assert.deepEqual(planShards([...files].reverse()), plan);
   const root = fileURLToPath(new URL('../apps/web/e2e/', import.meta.url));
   for (const [project, lanes] of [
-    ['chrome', plan.slice(0, 3)],
-    ['webkit', plan.slice(3)],
+    ['chrome', plan.slice(0, 6)],
+    ['webkit', plan.slice(6)],
   ]) {
     assert.deepEqual(lanes.flatMap((l) => l.files).sort(), files);
     for (const lane of lanes) {
@@ -67,18 +67,23 @@ test('extra checks are reserved before longest files are assigned per project', 
   const plan = planShards(files, { 'a.spec.ts': [100000, 90000], 'b.spec.ts': [70000, 150000] });
   assert.deepEqual(
     plan.map((l) => l.ms),
-    [150000, 144000, 89200, 204000, 150000, 90000, 13000, 0],
+    [50000, 74000, 83000, 100000, 70000, 6250, 204000, 150000, 90000, 12350, 0, 0, 0, 0, 0, 0],
   );
-  assert.deepEqual(plan[0].files, ['a.spec.ts']);
-  assert.deepEqual(plan[4].files, ['b.spec.ts']);
-  assert.deepEqual(plan[3].files, []);
-  assert.throws(() => shardArgs(['4'], plan), /Empty/);
+  assert.deepEqual(plan[3].files, ['a.spec.ts']);
+  assert.deepEqual(plan[7].files, ['b.spec.ts']);
+  assert.deepEqual(plan[6].files, []);
+  assert.throws(() => shardArgs(['7'], plan), /Empty/);
 });
 
 test('rejects ambiguous paths and invalid job selectors before invoking pnpm', () => {
   assert.throws(() => planShards([]), /distinct/);
   assert.throws(() => planShards(['a.spec.ts', 'a.spec.ts']), /distinct/);
   assert.throws(() => planShards(['a.spec.ts', 'A.spec.ts']), /distinct/);
-  for (const args of [[], ['0'], ['9'], ['01'], ['1', '2'], ['1x'], ['--project=chrome']])
-    assert.throws(() => shardArgs(args, []), /Usage/);
+  const plan = planShards();
+  for (const index of [1, 6, 7, 9, 10, 16]) {
+    const cli = shardArgs([String(index)], plan);
+    assert.equal(cli[5], index <= 6 ? '--project=chrome' : '--project=webkit');
+  }
+  for (const args of [[], ['0'], ['17'], ['01'], ['1', '2'], ['1x'], [' 1'], ['1.0'], ['1.5'], ['--project=chrome']])
+    assert.throws(() => shardArgs(args, plan), /Usage/);
 });

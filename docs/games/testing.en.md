@@ -2,7 +2,7 @@
 
 > [ภาษาไทย](testing.md) · English
 
-[GitHub Actions](../../.github/workflows/ci.yml) runs the game checks on pull requests, in the merge queue and on `main`. The eight Playwright shards run alongside `check` and `Rust, Wasm and real-time parity`. All must pass for `e2e` to succeed. See [project testing](../testing.en.md) for the release gates.
+[GitHub Actions](../../.github/workflows/ci.yml) runs the game checks on pull requests, in the merge queue and on `main`. The 16 Playwright shards run alongside `check` and `Rust, Wasm and real-time parity`. All must pass for `e2e` to succeed. See [project testing](../testing.en.md) for the release gates.
 
 | Layer               | Where                                                                              | What it tests                                                                                                           | Command                                   |
 | ------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
