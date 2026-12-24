@@ -26,7 +26,11 @@ test('hearts, comments, a reply and deleting on a board note', async ({ browser 
   await cardB.getByRole('textbox', { name: 'ความคิดเห็น' }).fill('ว่างครับ');
   await cardB.getByRole('button', { name: 'ส่ง' }).click();
   await expect(cardA.getByRole('button', { name: /ความคิดเห็น 1/ })).toBeVisible();
-  await cardA.getByRole('button', { name: /ความคิดเห็น 1/ }).click();
+  // A closes the board and taps the bell notice: the board opens on that note with its thread open
+  await a.keyboard.press('Escape');
+  await a.getByRole('button', { name: 'แจ้งเตือน' }).click();
+  await a.getByRole('button', { name: /ความคิดเห็นในโน้ตของคุณ/ }).click();
+  await expect(cardA.getByRole('button', { name: /ความคิดเห็น 1/ })).toHaveAttribute('aria-expanded', 'true');
   await expect(cardA.locator('.bs-c', { hasText: 'ว่างครับ' })).toBeVisible();
   await cardA.getByRole('button', { name: 'ตอบกลับ' }).click();
   await cardA.getByRole('textbox', { name: 'ตอบกลับ' }).fill('งั้นสองทุ่ม');
