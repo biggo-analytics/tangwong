@@ -2,6 +2,9 @@
 //! Signed tile coordinates fit in i16. Use i32 for edges and intermediate arithmetic.
 use crate::with_buffer;
 
+mod checks;
+mod doors;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Rect {
     x: i32,
@@ -82,7 +85,7 @@ fn mask(width: i32) -> u64 {
 
 // One word per row of the target plot. Mark clipped horizontal intervals once,
 // then walk the free runs left to right, preserving the browser's insertion order.
-fn uncovered(r: Rect, covered: &[Rect]) -> Option<Vec<Rect>> {
+fn free_rows(r: Rect, covered: &[Rect]) -> Option<[u64; 64]> {
     if !(1..=64).contains(&r.w) || !(1..=64).contains(&r.h) {
         return None;
     }
@@ -98,6 +101,11 @@ fn uncovered(r: Rect, covered: &[Rect]) -> Option<Vec<Rect>> {
             free[(y - r.y) as usize] &= keep;
         }
     }
+    Some(free)
+}
+
+fn uncovered(r: Rect, covered: &[Rect]) -> Option<Vec<Rect>> {
+    let free = free_rows(r, covered)?;
     let mut out: Vec<Rect> = Vec::new();
     let mut last: [Option<usize>; 64] = [None; 64];
     for (dy, &row) in free[..r.h as usize].iter().enumerate() {

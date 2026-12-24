@@ -134,8 +134,9 @@ function play(
   legal: ChessMove[],
   moves: typeof chessMoves,
   inspect: typeof chessFacts,
+  make: typeof chessMake,
 ): ChessState {
-  const pos = chessMake(s.pos, m);
+  const pos = make(s.pos, m);
   const replies = moves(pos);
   const facts = inspect(pos);
   const san = chessSan(s.pos, m, legal, replies, facts.check >= 0);
@@ -168,6 +169,7 @@ function move(
   now: number,
   moves: typeof chessMoves,
   inspect: typeof chessFacts,
+  make: typeof chessMake,
 ): Result<ChessState> {
   const legal = moves(s.pos);
   const found = legal.filter((m) => m.from === from && m.to === to);
@@ -176,7 +178,7 @@ function move(
   if (first.kind === 'promo' && !promo) return reject('need_promo', 'เลือกตัวที่จะเลื่อนขั้นก่อน');
   const m = found.find((x) => x.promo === promo);
   if (!m) return reject('bad_move', 'เดินแบบนี้ไม่ได้');
-  return accept(play(s, m, now, legal, moves, inspect));
+  return accept(play(s, m, now, legal, moves, inspect, make));
 }
 
 export function applyChess(
@@ -185,6 +187,7 @@ export function applyChess(
   ctx: GameCtx,
   moves = chessMoves,
   inspect = chessFacts,
+  make = chessMake,
 ): Result<ChessState> {
   switch (a.t) {
     case 'sit': {
@@ -242,14 +245,14 @@ export function applyChess(
       // the table moves for a player who ran out of time: the first legal move
       const legal = moves(s.pos);
       const first = legal[0];
-      return first ? accept(play(s, first, ctx.now, legal, moves, inspect)) : reject('bad_move', 'เดินไม่ได้');
+      return first ? accept(play(s, first, ctx.now, legal, moves, inspect, make)) : reject('bad_move', 'เดินไม่ได้');
     }
     case 'move': {
       const me = chessSeat(s, a.id);
       if (me < 0) return reject('not_seated', 'ต้องนั่งก่อน');
       if (!live(s)) return reject('not_playing', 'ยังไม่เริ่มกระดาน');
       if (s.turn !== me) return reject('not_your_turn', 'ยังไม่ถึงตาคุณ');
-      return move(s, a.from, a.to, a.promo, ctx.now, moves, inspect);
+      return move(s, a.from, a.to, a.promo, ctx.now, moves, inspect, make);
     }
     case 'resign': {
       const me = chessSeat(s, a.id);

@@ -3,8 +3,8 @@ import {
   applyChess,
   applyDummy,
   applyMakruk,
+  applyPok,
   type BotStyle,
-  type Card,
   type ChessAction,
   type ChessMove,
   type ChessPosition,
@@ -18,23 +18,23 @@ import {
   type MakrukMove,
   type MakrukPosition,
   type MakrukState,
-  ord,
   type PokAction,
   type PokState,
-  RANK_LABELS,
   type SpyAction,
   type SpyState,
   type StumpsAction,
   type StumpsState,
-  SUIT_CODES,
   stumpsChoosers,
   viewChess,
   viewMakruk,
+  viewPok,
   type XoAction,
   type XoState,
 } from '@tangwong/games';
+import { dummyCalculations, dummyCode, dummyDiscardFlags, writeDummy } from './dummy-rust';
 import { hosWasm } from './hos';
-import { bytes, wasm } from './wasm';
+import { pokCalculations } from './pok-rust';
+import { bytes, scratchView, wasm } from './wasm';
 
 const style = { easy: 0, bold: 1, hard: 2 } satisfies Record<BotStyle, number>;
 
@@ -59,7 +59,7 @@ function writePosition(pos: ChessPosition | MakrukPosition) {
 // Reducers replace the whole position on every move. Reuse the analysis from
 // apply() in every viewer's projection, without persisting it or retaining old
 // boards. Only position facts and legal moves are shared, never player views.
-function boardAnalysis<P extends ChessPosition | MakrukPosition, M>(
+function boardAnalysis<P extends ChessPosition | MakrukPosition, M extends ChessMove | MakrukMove>(
   decode: (pos: P, count: number, result: Uint8Array) => M[],
 ) {
   function read(pos: P, legal: boolean) {
@@ -71,6 +71,9 @@ function boardAnalysis<P extends ChessPosition | MakrukPosition, M>(
       'ep' in pos ? pos.ep : -1,
       Number(legal),
     );
+    return save(pos, count, legal);
+  }
+  function save(pos: P, count: number, legal: boolean) {
     const result = bytes();
     const p = 4 * count;
     const lone = result[p + 3]!;
@@ -86,8 +89,45 @@ function boardAnalysis<P extends ChessPosition | MakrukPosition, M>(
     cache.set(pos, entry);
     return entry;
   }
-  const cache = new WeakMap<P, ReturnType<typeof read>>();
+  const cache = new WeakMap<P, ReturnType<typeof save>>();
+  function make(pos: P, move: M): P {
+    const chess = 'castle' in pos ? pos : null;
+    const promo = typeof move.promo === 'string' ? move.promo.charCodeAt(0) : move.promo ? 70 : 0; // F in Makruk
+    const count = wasm.game_board_after(
+      Number(!chess),
+      pos.side,
+      writePosition(pos),
+      chess?.ep ?? -1,
+      move.from | (move.to << 8) | (promo << 16),
+      chess?.half ?? 0,
+      chess?.full ?? 0,
+    );
+    if (count < 0) throw Error('Invalid legal move');
+    // The tail follows all legal replies and six position facts. Copy out
+    // changes before another call can use the shared scratch buffer.
+    const result = bytes();
+    const offset = count * 4 + 6;
+    const next = { ...pos };
+    next.board = pos.board.slice();
+    next.side = result[offset + 16] ? 1 : 0;
+    if ('castle' in next) {
+      const data = scratchView();
+      next.half = data.getFloat64(offset, true);
+      next.full = data.getFloat64(offset + 8, true);
+      const rights = result[offset + 17]!;
+      next.castle = [...next.castle].filter((k) => rights & (1 << 'KQkq'.indexOf(k))).join('');
+      next.ep = result[offset + 18]! - 1;
+    }
+    for (let i = 0; i < result[offset + 19]!; i++) {
+      const at = offset + 20 + 2 * i;
+      const piece = result[at + 1]!;
+      next.board[result[at]!] = (piece ? String.fromCharCode(piece) : '') as P['board'][number];
+    }
+    save(next, count, true);
+    return next;
+  }
   return {
+    make,
     moves: (pos: P) => cache.get(pos)?.moves ?? read(pos, true).moves!,
     inspect: (pos: P) => (cache.get(pos) ?? read(pos, false)).facts,
   };
@@ -167,39 +207,6 @@ function boardStep(s: ChessState | MakrukState, { rng }: GameCtx): ChessAction |
   };
 }
 
-// The shared reducer already validated the card codes. Encode the public
-// pile and melds in one pass, without constructing temporary card objects.
-const dummyCards = new Map<string, number>();
-for (let i = 8; i < 60; i++) dummyCards.set(dummyCode(i), i);
-
-function writeDummy(s: DummyState, cards: string[] | Card) {
-  const buf = bytes();
-  let p = 0;
-  if (Array.isArray(cards)) {
-    buf[p++] = cards.length;
-    for (const c of cards) buf[p++] = dummyCards.get(c)!;
-  } else {
-    buf[p++] = 1;
-    buf[p++] = 4 * ord(cards) + cards.s;
-  }
-  buf[p++] = s.pile.length;
-  for (const item of s.pile) buf[p++] = dummyCards.get(item.c)!;
-  for (const m of s.melds) {
-    buf[p++] = m.cards.length;
-    for (const c of m.cards) buf[p++] = dummyCards.get(c)!;
-  }
-  buf[p++] = 0;
-  return p;
-}
-
-function dummyDiscardFlags(s: DummyState, card: Card) {
-  writeDummy(s, card);
-  // This operation sends only the public discard and table. The kernel
-  // clears its input before returning the two flags as a scalar.
-  const flags = wasm.game_dummy(4, 0, 0, 0, 0);
-  return { full: !!(flags & 1), mi: !!(flags & 2) };
-}
-
 function dummyDecision(s: DummyState, index: number, timeout: boolean) {
   const seat = s.seats[index]!;
   const p = writeDummy(s, seat.hand);
@@ -215,10 +222,6 @@ function dummyDecision(s: DummyState, index: number, timeout: boolean) {
   return out;
 }
 
-function dummyCode(c: number) {
-  const rank = c >> 2;
-  return RANK_LABELS[rank === 14 ? 1 : rank]! + SUIT_CODES[c & 3]!;
-}
 function dummyTimeout(s: DummyState, index: number) {
   return dummyCode(dummyDecision(s, index, true)[1]!);
 }
@@ -331,7 +334,7 @@ function pokStep(s: PokState, { rng }: GameCtx): PokAction | null {
     a.r * 4 + a.s,
     b.r * 4 + b.s,
     s.rules.dengTwo,
-    dealer ? catchable(s, 3).length : 0,
+    dealer ? catchable(s, 3, pokCalculations).length : 0,
   );
   if (chance === -1) return { t: 'catch', id, group: 3 };
   const draw = chance === 100 || (chance > 0 && (dealer ? rng.int(2) === 0 : rng.int(100) < chance));
@@ -348,21 +351,21 @@ export function rustGame(g: AnyGameModule): AnyGameModule {
     case 'chess':
       return {
         ...g,
-        apply: (s, a, ctx) => applyChess(s, a, ctx, chessRules.moves, chessRules.inspect),
+        apply: (s, a, ctx) => applyChess(s, a, ctx, chessRules.moves, chessRules.inspect, chessRules.make),
         view: (s, viewer) => viewChess(s, viewer, chessRules.moves, chessRules.inspect),
         bot: { due: (s) => !!boardTurn(s), step: boardStep },
       };
     case 'makruk':
       return {
         ...g,
-        apply: (s, a, ctx) => applyMakruk(s, a, ctx, makrukRules.moves, makrukRules.inspect),
+        apply: (s, a, ctx) => applyMakruk(s, a, ctx, makrukRules.moves, makrukRules.inspect, makrukRules.make),
         view: (s, viewer) => viewMakruk(s, viewer, makrukRules.moves, makrukRules.inspect),
         bot: { due: (s) => !!boardTurn(s), step: boardStep },
       };
     case 'dummy':
       return {
         ...g,
-        apply: (s, a, ctx) => applyDummy(s, a, ctx, dummyTimeout, dummyDiscardFlags),
+        apply: (s, a, ctx) => applyDummy(s, a, ctx, dummyTimeout, dummyDiscardFlags, dummyCalculations),
         bot: { due, step: dummyStep },
       };
     case 'spy':
@@ -370,7 +373,12 @@ export function rustGame(g: AnyGameModule): AnyGameModule {
     case 'stumps':
       return { ...g, bot: { step: stumpsStep } };
     case 'pokdeng':
-      return { ...g, bot: { step: pokStep, beforeStart: pokBeforeStart } };
+      return {
+        ...g,
+        apply: (s, a, ctx) => applyPok(s, a, ctx, pokCalculations),
+        view: (s, viewer) => viewPok(s, viewer, pokCalculations),
+        bot: { step: pokStep, beforeStart: pokBeforeStart },
+      };
     default:
       return g;
   }

@@ -13,7 +13,22 @@ import {
   reject,
   shuffle,
 } from '@tangwong/game-sdk';
-import { DEFAULT_RULES, evaluate, type HouseRules, parseRules, payout, rulesProblem, safeRules } from './rules';
+import {
+  DEFAULT_RULES,
+  evaluate,
+  type HandEval,
+  type HouseRules,
+  parseRules,
+  payout,
+  rulesProblem,
+  safeRules,
+} from './rules';
+
+export interface PokCalculations {
+  evaluate(cards: readonly Card[], rules: HouseRules): HandEval;
+  payout: typeof payout;
+}
+const shared: PokCalculations = { evaluate, payout };
 
 export interface Seat {
   id: string;
@@ -192,7 +207,7 @@ function drawCode(s: PokState): string {
   return c;
 }
 
-function doCut(s: PokState, n: number, ctx: GameCtx) {
+function doCut(s: PokState, n: number, ctx: GameCtx, calc: PokCalculations) {
   s.deck = cutDeck(s.preDeck.split(','), n);
   s.ptr = 0;
   s.cut = n;
@@ -207,14 +222,14 @@ function doCut(s: PokState, n: number, ctx: GameCtx) {
     }
   }
   const dealer = s.seats[s.dealer]!;
-  if (evaluate(dealer.hand, s.rules).pok) {
+  if (calc.evaluate(dealer.hand, s.rules).pok) {
     log(s, { k: 'pok', seat: s.dealer });
-    settle(s);
+    settle(s, calc);
     return;
   }
   for (const j of players) {
     const seat = s.seats[j]!;
-    if (evaluate(seat.hand, s.rules).pok) {
+    if (calc.evaluate(seat.hand, s.rules).pok) {
       seat.revealed = true;
       seat.done = true;
       log(s, { k: 'pok', seat: j });
@@ -234,10 +249,10 @@ function startDealerTurn(s: PokState, ctx: GameCtx) {
   s.deadline = ctx.now + s.rules.turnSeconds * 1000;
 }
 
-function endTurn(s: PokState, i: number, ctx: GameCtx) {
+function endTurn(s: PokState, i: number, ctx: GameCtx, calc: PokCalculations) {
   s.seats[i]!.done = true;
   if (s.phase === 'dealer') {
-    settle(s);
+    settle(s, calc);
     return;
   }
   const next = s.order.find((j) => !s.seats[j]!.done);
@@ -249,23 +264,23 @@ function endTurn(s: PokState, i: number, ctx: GameCtx) {
 }
 
 const unsettled = (s: PokState) => participants(s).filter((j) => !s.results.some((r) => r.seat === j));
-const isPok = (s: PokState, j: number) => evaluate(s.seats[j]!.hand, s.rules).pok;
+const isPok = (s: PokState, j: number, calc: PokCalculations) => calc.evaluate(s.seats[j]!.hand, s.rules).pok;
 
 /** Players still waiting for the dealer who hold `group` cards. A ป๊อก is already face up and beats the dealer anyway. */
-export function catchable(s: PokState, group: 2 | 3): number[] {
-  return unsettled(s).filter((j) => s.seats[j]!.hand.length === group && !isPok(s, j));
+export function catchable(s: PokState, group: 2 | 3, calc = shared): number[] {
+  return unsettled(s).filter((j) => s.seats[j]!.hand.length === group && !isPok(s, j, calc));
 }
 
 /** Pay out `seats` against the dealer's hand as it is now. Chips move one way or the other, never created. */
-function settleSeats(s: PokState, seats: number[]) {
+function settleSeats(s: PokState, seats: number[], calc: PokCalculations) {
   const dealer = s.seats[s.dealer]!;
-  const dEval = evaluate(dealer.hand, s.rules);
+  const dEval = calc.evaluate(dealer.hand, s.rules);
   dealer.revealed = true;
   for (const j of seats) {
     const p = s.seats[j]!;
     p.revealed = true;
-    const ev = evaluate(p.hand, s.rules);
-    let d = payout(ev, dEval, p.bet);
+    const ev = calc.evaluate(p.hand, s.rules);
+    let d = calc.payout(ev, dEval, p.bet);
     if (d < 0) d = -Math.min(-d, p.chips);
     else if (d > 0) d = Math.min(d, dealer.chips);
     p.chips += d;
@@ -276,10 +291,10 @@ function settleSeats(s: PokState, seats: number[]) {
 }
 
 /** Settle everyone the dealer has not caught yet, then close the round. */
-function settle(s: PokState) {
+function settle(s: PokState, calc: PokCalculations) {
   const dealer = s.seats[s.dealer]!;
-  settleSeats(s, unsettled(s));
-  const dEval = evaluate(dealer.hand, s.rules);
+  settleSeats(s, unsettled(s), calc);
+  const dEval = calc.evaluate(dealer.hand, s.rules);
   const delta = -s.results.reduce((a, r) => a + r.delta, 0);
   s.results.push({ seat: s.dealer, id: dealer.id, label: dEval.label, delta });
   log(s, { k: 'settle', seat: s.dealer, delta, label: dEval.label });
@@ -341,7 +356,7 @@ function useRules(s: PokState, rules: HouseRules) {
 
 const ok = (state: PokState): Result<PokState> => ({ ok: true, state });
 
-export function applyPok(state: PokState, action: PokAction, ctx: GameCtx): Result<PokState> {
+export function applyPok(state: PokState, action: PokAction, ctx: GameCtx, calc = shared): Result<PokState> {
   const s = structuredClone(state);
   switch (action.t) {
     case 'sit': {
@@ -421,7 +436,7 @@ export function applyPok(state: PokState, action: PokAction, ctx: GameCtx): Resu
         s.deadline = ctx.now + s.rules.cutSeconds * 1000;
       } else {
         s.cutter = null;
-        doCut(s, 0, ctx);
+        doCut(s, 0, ctx, calc);
       }
       return ok(s);
     }
@@ -439,7 +454,7 @@ export function applyPok(state: PokState, action: PokAction, ctx: GameCtx): Resu
       const i = seatIndex(s, action.id);
       if (s.phase !== 'cut' || i !== s.cutter) return reject('not_cutter', 'ตานี้คุณไม่ได้เป็นคนตัดไพ่');
       if (!Number.isInteger(action.at) || action.at < 0 || action.at > 51) return reject('bad_cut', 'ตัดได้ที่ใบ 0–51');
-      doCut(s, action.at, ctx);
+      doCut(s, action.at, ctx, calc);
       return ok(s);
     }
     case 'draw':
@@ -455,7 +470,7 @@ export function applyPok(state: PokState, action: PokAction, ctx: GameCtx): Resu
         seat.hand.push(parseCode(c));
         log(s, { k: 'draw', seat: i, c });
       } else log(s, { k: 'stand', seat: i });
-      endTurn(s, i, ctx);
+      endTurn(s, i, ctx, calc);
       return ok(s);
     }
     case 'catch': {
@@ -464,14 +479,14 @@ export function applyPok(state: PokState, action: PokAction, ctx: GameCtx): Resu
       if (!s.rules.dealerCatch) return reject('no_catch', 'วงนี้ไม่ได้เปิดให้เจ้ามือจับ');
       if (s.seats[i]!.hand.length !== 2) return reject('cannot_catch', 'จับได้ก่อนจั่วใบที่สามเท่านั้น');
       if (action.group !== 2 && action.group !== 3) return reject('bad_group', 'จับได้แค่คนที่ถือสองใบหรือสามใบ');
-      const group = catchable(s, action.group);
+      const group = catchable(s, action.group, calc);
       if (!group.length) return reject('nobody_to_catch', `ไม่มีคนถือ${action.group === 3 ? 'สาม' : 'สอง'}ใบให้จับ`);
       log(s, { k: 'catch', seat: i, n: action.group });
-      settleSeats(s, group);
+      settleSeats(s, group, calc);
       // only ป๊อก hands left: the dealer's third card cannot change their result
-      if (unsettled(s).every((j) => isPok(s, j))) {
+      if (unsettled(s).every((j) => isPok(s, j, calc))) {
         s.seats[i]!.done = true;
-        settle(s);
+        settle(s, calc);
       } else s.deadline = ctx.now + s.rules.turnSeconds * 1000;
       return ok(s);
     }
@@ -489,12 +504,12 @@ export function applyPok(state: PokState, action: PokAction, ctx: GameCtx): Resu
     case 'timeout': {
       if (s.deadline === null || ctx.now < s.deadline) return reject('not_due', 'ยังไม่หมดเวลา');
       if (s.phase === 'cut') {
-        doCut(s, 0, ctx);
+        doCut(s, 0, ctx, calc);
         return ok(s);
       }
       if ((s.phase === 'deciding' || s.phase === 'dealer') && s.turn !== null) {
         log(s, { k: 'auto', seat: s.turn });
-        endTurn(s, s.turn, ctx);
+        endTurn(s, s.turn, ctx, calc);
         return ok(s);
       }
       return reject('nothing_due', 'ไม่มีอะไรต้องหมดเวลา');
@@ -544,7 +559,7 @@ export interface PokView {
 }
 
 /** What one viewer may see. `viewerId = null` is a spectator. Never includes the deck, salt or hidden hands. */
-export function viewPok(s: PokState, viewerId: string | null): PokView {
+export function viewPok(s: PokState, viewerId: string | null, calc = shared): PokView {
   const you = viewerId === null ? -1 : seatIndex(s, viewerId);
   const visible = (i: number) => {
     const x = s.seats[i];
@@ -561,7 +576,7 @@ export function viewPok(s: PokState, viewerId: string | null): PokView {
       chips: x.chips,
       bet: x.bet,
       cards: x.hand.map((c) => (show ? code(c) : null)),
-      label: show && x.hand.length >= 2 ? evaluate(x.hand, s.rules).label : null,
+      label: show && x.hand.length >= 2 ? calc.evaluate(x.hand, s.rules).label : null,
       inRound: x.inRound,
       done: x.done,
       peek: x.peek,
@@ -592,7 +607,7 @@ export function viewPok(s: PokState, viewerId: string | null): PokView {
     next: s.next,
     catchable:
       s.phase === 'dealer' && s.rules.dealerCatch && s.seats[s.dealer]?.hand.length === 2
-        ? { 2: catchable(s, 2).length, 3: catchable(s, 3).length }
+        ? { 2: catchable(s, 2, calc).length, 3: catchable(s, 3, calc).length }
         : { 2: 0, 3: 0 },
     log,
   };

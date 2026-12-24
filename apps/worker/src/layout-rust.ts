@@ -1,21 +1,44 @@
 import {
   type Anchor,
+  type Check,
   chairSize,
+  checkCorridorBounds,
+  checkLandBounds,
+  checkRoomBounds,
+  checkWallBounds,
+  checkWallDelBounds,
+  doorsGoingWith as collectDoors,
   planLand as collectLand,
+  DESK_FOOT,
   DESK_REACH,
+  DESK_SLACK,
   type DeskPiece,
+  type DeskPlace,
+  type DeskSurface,
+  type DeskThing,
+  doorwayProbe as deriveProbe,
+  FACE_ROWS,
+  houseRect,
   isOfficeChair,
   LAND_TOUCH_MIN,
   type Layout,
   type LayoutOp,
+  type LayoutReason,
+  MAX_WALLS,
   officeChairFace,
   type Plan,
   type PlanOp,
+  type PrefabOp,
+  type Room,
+  toggleDoor as resolveDoor,
   type SeatFace,
+  SHARE_MIN,
+  TILE,
   type TileRect,
   tableSize,
   checkLandDel as validateLandDel,
   checkPlan as validatePlan,
+  checkPrefab as validatePrefab,
   WALL_MIN,
   type WallPlan,
 } from '@tangwong/protocol';
@@ -70,7 +93,12 @@ export function tilesNotCovered(target: TileRect, covered: readonly TileRect[]) 
   return read(0, wasm.layout_uncovered(1 + covered.length));
 }
 
-const geometry = { connected: connectedPlots, subtract: tilesNotCovered };
+const rules = { checkRoom, checkLand, checkCorridor, checkWall, doorwayProbe, orphanDoors };
+const geometry = { connected: connectedPlots, subtract: tilesNotCovered, rules };
+
+export function checkPrefab(layout: Layout, decor: readonly Anchor[], op: PrefabOp, maxDecor: number) {
+  return validatePrefab(layout, decor, op, maxDecor, rules);
+}
 
 export function checkLandDel(layout: Layout, id: number, decor: readonly Anchor[]) {
   return validateLandDel(layout, id, decor, connectedPlots);
@@ -149,4 +177,161 @@ export function deskTables<T extends DeskPiece>(pieces: readonly T[]): Map<T, T>
     if (table) result.set(seats[i]!, tables[table - 1]!);
   }
   return result;
+}
+
+// Shared protocol guards own sizes and quotas. Each geometry check packs only
+// the groups it needs, with the target and previous footprint in rows 0 and 1.
+const ops = { land: 0, room: 1, edit: 2, move: 3, corridor: 4, wall: 5, erase: 6 };
+const refusals = [
+  'overlap',
+  'no_land',
+  'not_connected',
+  'has_decor',
+  'no_face',
+  'has_wall',
+  'not_inside',
+  'missing',
+] as const satisfies readonly LayoutReason[];
+function inspect(
+  op: keyof typeof ops,
+  layout: Layout,
+  r: TileRect,
+  decor: readonly Anchor[],
+  previous?: Room,
+  ignore = previous?.id,
+): Check {
+  const view = scratchView();
+  const footprint = op === 'room' || op === 'edit' || op === 'move';
+  const plots = footprint || op === 'corridor' || op === 'land' ? layout.land : [];
+  const walls = op === 'edit' || op === 'wall' || op === 'erase' ? (layout.walls ?? []) : [];
+  put(view, 0, r);
+  put(view, 1, previous ?? houseRect(layout));
+  let row = 2;
+  for (const p of plots) put(view, row++, p);
+  let rooms = 0;
+  if (footprint || op === 'wall') {
+    for (const q of layout.rooms)
+      if (q.id !== ignore) {
+        put(view, row++, q);
+        rooms++;
+      }
+  }
+  for (const w of walls) put(view, row++, w);
+  // Same anchor convention as anchorIn: the first pixel above the baseline.
+  for (const d of decor) {
+    const start = row++ * 8;
+    view.setInt16(start, tile(Math.floor(d.x / TILE)), true);
+    view.setInt16(start + 2, tile(Math.floor((d.y - 1) / TILE)), true);
+    view.setUint32(start + 4, 0, true);
+  }
+  const edge = op === 'land' ? LAND_TOUCH_MIN : layout.map === 'v2' ? SHARE_MIN : 0;
+  const code = wasm.layout_check(ops[op], plots.length, rooms, walls.length, decor.length, edge, FACE_ROWS);
+  if (code === 0) return { ok: true };
+  const reason = refusals[code - 1];
+  if (!reason) throw new RangeError('Invalid geometry result');
+  return { ok: false, reason };
+}
+
+export function checkLand(layout: Layout, r: TileRect): Check {
+  const bounds = checkLandBounds(layout, r);
+  return bounds.ok ? inspect('land', layout, r, []) : bounds;
+}
+
+export function checkRoom(layout: Layout, r: TileRect, decor: readonly Anchor[], ignore?: number): Check {
+  const bounds = checkRoomBounds(layout, r, ignore);
+  return bounds.ok ? inspect('room', layout, r, decor, undefined, ignore) : bounds;
+}
+
+export function checkRoomEdit(layout: Layout, id: number, r: TileRect, decor: readonly Anchor[]): Check {
+  const old = layout.rooms.find((q) => q.id === id);
+  if (!old) return { ok: false, reason: 'missing' };
+  const bounds = checkRoomBounds(layout, r, id);
+  return bounds.ok ? inspect('edit', layout, r, decor, old) : bounds;
+}
+
+export function checkRoomMove(layout: Layout, id: number, x: number, y: number, decor: readonly Anchor[]): Check {
+  const old = layout.rooms.find((q) => q.id === id);
+  if (!old) return { ok: false, reason: 'missing' };
+  const r = { x, y, w: old.w, h: old.h };
+  const bounds = checkRoomBounds(layout, r, id);
+  return bounds.ok ? inspect('move', layout, r, decor, old) : bounds;
+}
+
+export function checkCorridor(layout: Layout, r: TileRect, decor: readonly Anchor[], wide = false): Check {
+  const bounds = checkCorridorBounds(layout, r, wide);
+  return bounds.ok ? inspect('corridor', layout, r, decor) : bounds;
+}
+
+export function checkWall(layout: Layout, r: TileRect, decor: readonly Anchor[]): Check {
+  const bounds = checkWallBounds(r);
+  if (!bounds.ok) return bounds;
+  const verdict = inspect('wall', layout, r, decor);
+  return verdict.ok && (layout.walls ?? []).length >= MAX_WALLS ? { ok: false, reason: 'limit' } : verdict;
+}
+
+export function checkWallDel(layout: Layout, r: TileRect): Check {
+  const bounds = checkWallDelBounds(r);
+  return bounds.ok ? inspect('erase', layout, r, []) : bounds;
+}
+
+function doorQuery(layout: Layout, tx: number, ty: number, orphans: boolean) {
+  const view = scratchView();
+  put(view, 0, { x: tx, y: ty, w: 1, h: 1 });
+  const rooms = layout.rooms;
+  const walls = layout.walls ?? [];
+  const doors = layout.doors ?? [];
+  const corridors = orphans ? [] : layout.corridors;
+  let row = 1;
+  for (const group of [rooms, walls, doors, corridors]) for (const r of group) put(view, row++, r);
+  const result = wasm.layout_doors(rooms.length, walls.length, doors.length, corridors.length, Number(orphans));
+  if (result < 0) throw new RangeError('Invalid door layout');
+  return result;
+}
+
+export function orphanDoors(layout: Layout) {
+  const doors = layout.doors ?? [];
+  if (!doors.length) return [];
+  const count = doorQuery(layout, 0, 0, true);
+  if (count !== doors.length) throw new RangeError('Invalid door count');
+  const flags = bytes();
+  return doors.filter((_, i) => !!flags[i]);
+}
+
+export function doorsGoingWith(layout: Layout, room: Room, also: readonly number[] = []) {
+  return collectDoors(layout, room, also, orphanDoors);
+}
+
+// Manual doors use a nonpositive marker. Positive corridor IDs always win
+// where a door and corridor coincide. The mask is a value, never a Wasm view.
+function doorwayProbe(layout: Layout, tx: number, ty: number) {
+  if (layout.corridors.some((c) => c.id <= 0) || layout.rooms.some((r) => r.id < 0)) return deriveProbe(layout, tx, ty);
+  const mask = doorQuery(layout, tx, ty, false);
+  return (x: number, y: number) => {
+    const code = (mask >> (2 * (3 * (y - ty + 1) + (x - tx + 1)))) & 3;
+    return code === 2 ? 1 : code === 1 ? -1 : undefined;
+  };
+}
+
+export function toggleDoor(layout: Layout, tx: number, ty: number) {
+  return resolveDoor(layout, tx, ty, doorwayProbe);
+}
+
+export function deskPlace(surface: DeskSurface, piece: DeskThing, others: readonly DeskThing[]): DeskPlace {
+  const view = scratchView();
+  view.setFloat64(0, surface.x0, true);
+  view.setFloat64(8, surface.x1, true);
+  view.setFloat64(16, surface.baseMin, true);
+  view.setFloat64(24, surface.baseMax, true);
+  let at = 32;
+  const add = (p: DeskThing) => {
+    view.setFloat64(at, p.x, true);
+    view.setFloat64(at + 8, p.base, true);
+    view.setFloat64(at + 16, p.w, true);
+    at += 24;
+  };
+  add(piece);
+  for (const other of others) add(other);
+  const value = wasm.layout_desk_place(others.length, DESK_SLACK, DESK_FOOT);
+  if (value < 0) throw new RangeError('Invalid desk placement');
+  return value === 0 ? 'ok' : value === 1 ? 'off_desk' : 'desk_overlap';
 }

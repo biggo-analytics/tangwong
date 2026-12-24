@@ -266,6 +266,7 @@ The Worker runs TypeScript and a precompiled Rust WebAssembly module in the same
 TypeScript manages requests, identity, storage, the shared game state and WebRTC. Rust handles bounded calculations
 including movement, binary messages, bot decisions, speech limits and scheduling. The browser keeps protocol v1.
 The Worker also batches recipient checks for nearby chat, screen annotations and SFU routing. Room editing, chess, Makruk, Dummy, standup excerpts and anonymous polls share the same Wasm module.
+The Worker also processes speaker order, office bookings, room edits, game rules and dashboard counters. Vote counts are shared only within a broadcast. A separate Rust module converts PCM samples inside the private transcription container.
 See the [backend implementation guide](docs/rust-wasm.en.md) and [ADR 0034](docs/adr/0034-rust-wasm.en.md).
 
 ```mermaid

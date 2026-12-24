@@ -1,4 +1,4 @@
-import { wasm } from './wasm';
+import { scratchView, wasm } from './wasm';
 /** Anonymous, fixed-cardinality counters. Never accept a metric name, a timestamp or a route from a client. */
 export const WINDOW = 300_000;
 export const RETAIN = 7 * 86400_000;
@@ -66,23 +66,53 @@ export function readCounters(sql: SqlStorage, from: number, until: number) {
   return result;
 }
 
+type Bucket = { bucket: number; kind: Metric; total: number };
+
+/** Collect totals from the same cursor as the chart. Keep SQL as a fallback for
+ * larger future ranges or values that would lose integer precision in JS. */
+export function groupMetrics(rows: Iterable<Bucket>, fallback: () => Counters) {
+  const groups = new Map<number, Counters>();
+  const slots = new Map<Metric, number>();
+  const view = scratchView();
+  let size = 0;
+  let overflow = false;
+  for (const { bucket: at, kind, total } of rows) {
+    const counts = groups.get(at) ?? {};
+    counts[kind] = total;
+    groups.set(at, counts);
+    if (overflow) continue;
+    const slot = slots.get(kind) ?? slots.size;
+    if (slot >= 256 || size + 10 > view.byteLength) {
+      overflow = true;
+      continue;
+    }
+    if (slot === slots.size) slots.set(kind, slot);
+    view.setUint16(size, slot, true);
+    view.setFloat64(size + 2, total, true);
+    size += 10;
+  }
+  const bins = Array.from(groups, ([at, counts]) => ({ at, counts }));
+  if (overflow || wasm.metric_totals(size / 10, slots.size) !== slots.size) return { bins, counts: fallback() };
+  const counts: Counters = {};
+  for (const [kind, slot] of slots) counts[kind] = view.getFloat64(slot * 8, true);
+  return { bins, counts };
+}
+
 /** Fixed ranges ending at the last complete five-minute window. Missing buckets stay missing. */
 export function analytics(sql: SqlStorage, hours: number, now: number): import('@tangwong/protocol').MonitorAnalytics {
   const until = wasm.window_start(now, WINDOW);
   const from = until - hours * 3600000;
   const step = wasm.bin_width(hours, WINDOW);
-  const groups = new Map<number, Counters>();
-  for (const { bucket: at, kind, total } of sql.exec<{ bucket: number; kind: Metric; total: number }>(
-    `SELECT at-((at-?)%?) AS bucket,kind,SUM(value) AS total FROM monitor_bins WHERE at>=? AND at<? GROUP BY bucket,kind ORDER BY bucket`,
-    from,
-    step,
-    from,
-    until,
-  )) {
-    const counts = groups.get(at) ?? {};
-    counts[kind] = total;
-    groups.set(at, counts);
-  }
+  const { bins, counts } = groupMetrics(
+    sql.exec<Bucket>(
+      `SELECT at-((at-?)%?) AS bucket,kind,SUM(value) AS total FROM monitor_bins WHERE at>=? AND at<? GROUP BY bucket,kind ORDER BY bucket`,
+      from,
+      step,
+      from,
+      until,
+    ),
+    () => readCounters(sql, from, until),
+  );
   const versions = sql
     .exec<{ version: string; latest: number; requests: number; ms: number; errors: number }>(
       `SELECT version,MAX(at) latest,SUM(requests) requests,SUM(ms) ms,SUM(errors) errors
@@ -108,8 +138,8 @@ export function analytics(sql: SqlStorage, hours: number, now: number): import('
     from,
     until,
     step,
-    counts: readCounters(sql, from, until),
-    bins: Array.from(groups, ([at, counts]) => ({ at, counts })),
+    counts,
+    bins,
     versions,
     releases,
   };

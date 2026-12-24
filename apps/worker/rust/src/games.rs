@@ -2,6 +2,7 @@
 //! Random draws are supplied by the host; no hidden RNG state is kept here.
 mod board;
 mod dummy;
+mod pok;
 use crate::with_buffer;
 
 const LINES: [[usize; 3]; 8] = [

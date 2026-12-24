@@ -50,14 +50,6 @@ import {
   type Corridor,
   canDelegateRole,
   canGrant,
-  checkCorridor,
-  checkLand,
-  checkPrefab,
-  checkRoom,
-  checkRoomEdit,
-  checkRoomMove,
-  checkWall,
-  checkWallDel,
   DECOR_UNDO_MS,
   DEFAULT_LOOK,
   DESK_MAX_ITEMS,
@@ -74,12 +66,10 @@ import {
   type DeskPiece,
   type DmMsg,
   type DmSummary,
-  deskPlace,
   deskSurface,
   deskTable,
   deskTableInFront,
   deskTopWidth,
-  doorsGoingWith,
   type Emote,
   emptyMusic,
   eraseLife,
@@ -170,7 +160,6 @@ import {
   OP_THROW,
   officeChairFace,
   onDeskTop,
-  orphanDoors,
   overlaps,
   PASS_MS,
   PERMS,
@@ -195,6 +184,7 @@ import {
   prefabPieces,
   prefabRect,
   prefabWalls,
+  prepareSocialViews,
   type QuotedMsg,
   type Reactions,
   type ReplanReport,
@@ -238,7 +228,6 @@ import {
   type TileRect,
   tableSize,
   tickSocial,
-  toggleDoor,
   turnOffset,
   UNDO_MS,
   type UnreadMark,
@@ -264,8 +253,28 @@ import {
   recordVisit,
 } from './house-audit';
 import { directory, tableStub, wipeHouseParts } from './house-wipe';
-import { checkLandDel, checkPlan, deskTables, planLand, planWalls, tilesNotCovered } from './layout-rust';
+import {
+  checkCorridor,
+  checkLand,
+  checkLandDel,
+  checkPlan,
+  checkPrefab,
+  checkRoom,
+  checkRoomEdit,
+  checkRoomMove,
+  checkWall,
+  checkWallDel,
+  deskPlace,
+  deskTables,
+  doorsGoingWith,
+  orphanDoors,
+  planLand,
+  planWalls,
+  tilesNotCovered,
+  toggleDoor,
+} from './layout-rust';
 import { lineBotEnabled, linePush, whenText } from './line';
+import { workerMeeting } from './meeting-rust';
 import {
   type ClipHeader,
   chargeSpeech,
@@ -277,6 +286,7 @@ import {
   transcribeClip,
 } from './meeting-speech';
 import { type Counters, HISTORY_DAYS, monitoring, thaiDay } from './metrics';
+import { workerBooking } from './office-rust';
 import {
   type BatchRow,
   batchDue,
@@ -2198,9 +2208,9 @@ export class SpaceDO extends DurableObject<Env> {
       this.setKv('activities:next', next === null ? null : String(next));
       this.scheduleAlarm();
     }
+    const social = key === 'social' ? prepareSocialViews(state as SocialState, now, voteCounts) : null;
     for (const { ws, p } of this.peers()) {
-      if (key === 'social')
-        this.send(ws, { v: 1, t: 'social.view', view: viewSocial(state as SocialState, p.uid, now, voteCounts) });
+      if (social) this.send(ws, { v: 1, t: 'social.view', view: social(p.uid) });
       else if (key === 'life') this.send(ws, { v: 1, t: 'life.view', view: viewLife(state as LifeState, p.uid, now) });
       else this.send(ws, { v: 1, t: 'office.view', view: viewOffice(state as OfficeState, p.uid, now, p.zone) });
     }
@@ -2299,7 +2309,7 @@ export class SpaceDO extends DurableObject<Env> {
       m.t === 'social'
         ? applySocial(this.activityState('social'), m.action, ctx)
         : m.t === 'office'
-          ? applyOffice(this.activityState('office'), m.action, ctx)
+          ? applyOffice(this.activityState('office'), m.action, ctx, workerBooking)
           : applyLife(this.activityState('life'), m.action, ctx);
     if (typeof next === 'string') return this.send(ws, { v: 1, t: 'activity.error', message: next });
     if (new TextEncoder().encode(JSON.stringify(next)).length > 512 * 1024)
@@ -5524,7 +5534,7 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   private roomView(zone: string, state: MeetState, now: number) {
-    const view = meetView(state, now);
+    const view = meetView(state, now, workerMeeting);
     if (this.dailySlack?.room === zone) {
       view.slackDaily = true;
       view.slackReview = true;
@@ -5620,7 +5630,7 @@ export class SpaceDO extends DurableObject<Env> {
     publish = true,
   ): string | null {
     const s = this.meet(zone);
-    const r = meetApply(s, action, { now: Date.now(), rng: cryptoRng(), ...who });
+    const r = meetApply(s, action, { now: Date.now(), rng: cryptoRng(), ...who }, workerMeeting);
     if (!r.ok) return r.code;
     if (r.state !== s) {
       // Only a real transition out of a running standup, including the last next/skip.

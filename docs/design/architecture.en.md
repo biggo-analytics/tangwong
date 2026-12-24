@@ -44,7 +44,7 @@ flowchart LR
     AS["Static Assets<br/>apps/web/dist + _headers"]
     W["Worker (TypeScript + Hono)<br/>/api/*"]
     RS["Rust / Wasm<br/>In-process computation"]
-    ASR["tangwong-speech<br/>Paxa Container"]
+    ASR["tangwong-speech Container<br/>Rust/Wasm PCM → Paxa"]
     LIM["Rate limit binding<br/>LIMITER"]
     subgraph DOS["Durable Objects (SQLite)"]
       SP["SpaceDO<br/>one per house"]
@@ -278,7 +278,9 @@ The meeting room is a private zone of the house; it has no DO of its own. The zo
 Voice, camera and screen tracks use mesh by default, or the configured SFU for eligible room-wide meetings with at least nine participants. What must be kept (standup, updates, agenda, action items, raised hands, the lock) is a pure reducer in `@tangwong/meeting` that `SpaceDO` stores and broadcasts.
 The meeting chat and the meeting whiteboard reach only the people in the room.
 
-The [transcript feature](office-brief.en.md) is separate from WebRTC. The Worker advertises it only with the `SPEECH` binding and a deployment tag. On an enabled site an open meeting mic starts transcription. Cloud mode sends short PCM clips to the private [Paxa service](../../apps/speech/worker.mjs). On-device mode sends recognized text. The [Rust speech functions](../../apps/worker/rust/src/speech.rs) receive numbers only. `SpaceDO` checks the live tab, speaker and room before processing and again before saving, then sends the text to that room only. Room participants can read up to 90 days of transcript history.
+The [transcript feature](office-brief.en.md) is separate from WebRTC. The Worker advertises it only with the `SPEECH` binding and a deployment tag. On an enabled site an open meeting mic starts transcription. Cloud mode sends short PCM clips to the private [Paxa service](../../apps/speech/worker.mjs). On-device mode sends recognized text. The [public Worker’s Rust functions](../../apps/worker/rust/src/speech.rs) receive only numeric values for size, timing and quota checks. `SpaceDO` checks the live tab, speaker and room before processing and again before saving, then sends the text to that room only. Room participants can read up to 90 days of transcript history.
+
+For cloud transcription, the private container loads a [separate Rust/Wasm converter](../../apps/speech/pcm.rs) with no host imports. It converts 16 kHz mono PCM16LE clips of 100 ms to 10 s to Float32. The [Node adapter](../../apps/speech/pcm.mjs) copies the result into a new array for Paxa and clears the used input and output buffers before inference. The container runs without Internet access.
 
 ```mermaid
 sequenceDiagram

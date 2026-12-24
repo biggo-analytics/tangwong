@@ -230,7 +230,7 @@ Wrangler bundles the module with the Worker. Each isolate instantiates it once w
 
 TypeScript owns authentication, permissions, WebSockets, alarms, SQLite and external requests. [`TableDO`](src/table-do.ts) restores the shared game state and binds [`rustGame`](src/games-rust.ts). The host retains the original RNG and validates bot actions through the reducer. The [game contract](../../docs/games/module-contract.en.md) explains how turn deadlines interact with the 800 ms bot delay.
 
-For speech, Wasm receives numbers such as byte counts and timestamps. PCM clips and transcript text stay out of its scratch buffer. SpaceDO checks room membership before transcription and before saving a result. See the [backend guide](../../docs/rust-wasm.en.md) and [ADR 0034](../../docs/adr/0034-rust-wasm.en.md).
+For speech, the Worker module receives numbers such as byte counts and timestamps. PCM clips and transcript text stay out of its scratch buffer. A separate module converts PCM inside the isolated speech container. See the [speech build steps](../../docs/DEPLOY.en.md). SpaceDO checks room membership before transcription and before saving a result. See the [backend guide](../../docs/rust-wasm.en.md) and [ADR 0034](../../docs/adr/0034-rust-wasm.en.md).
 
 The audience and SFU adapters pass numeric positions, local room indexes and flags. They never pass media or session IDs. Layout calculations share the TypeScript catalog with the browser. Board calculations use an immutable position and reports rank numeric topic and length pairs. See [the comparison scripts](scripts/benchmark.config.ts) for inputs and the [load tests](../../docs/load-test.en.md) for what the timing numbers cover.
 

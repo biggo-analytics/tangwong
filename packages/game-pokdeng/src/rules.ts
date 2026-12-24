@@ -89,6 +89,24 @@ export const points = (cards: readonly Card[]): number => cards.reduce((a, c) =>
 const ptsLabel = (p: number) => (p === 0 ? 'บอด' : `${p} แต้ม`);
 const POK_WORDS: Record<number, string> = { 8: 'แปด', 9: 'เก้า' };
 
+/** Keep Thai descriptions independent of the multiplier configured by the house. */
+export function pokLabel(cat: Category, pts: number, deng: number): string {
+  switch (cat) {
+    case 6:
+      return `ป๊อก${POK_WORDS[pts]}${deng ? ' สองเด้ง' : ''}`;
+    case 5:
+      return 'ตอง';
+    case 4:
+      return 'สเตรทฟลัช';
+    case 3:
+      return 'เรียง';
+    case 2:
+      return 'สามเหลือง';
+    case 1:
+      return ptsLabel(pts) + (deng === 2 ? ' · สองเด้ง' : deng === 3 ? ' · สามเด้ง' : '');
+  }
+}
+
 export function evaluate(cards: readonly Card[], rules: HouseRules = DEFAULT_RULES): HandEval {
   if (cards.length < 2 || cards.length > 3) throw new RangeError('a pok deng hand has 2 or 3 cards');
   const pts = points(cards);
@@ -97,27 +115,27 @@ export function evaluate(cards: readonly Card[], rules: HouseRules = DEFAULT_RUL
   if (cards.length === 2) {
     const deng = sameSuit || first.r === cards[1]!.r;
     const mult = deng ? rules.dengTwo : 1;
-    if (pts >= 8) return { cat: 6, pts, mult, pok: true, label: `ป๊อก${POK_WORDS[pts]}${deng ? ' สองเด้ง' : ''}` };
-    return { cat: 1, pts, mult, pok: false, label: ptsLabel(pts) + (deng ? ' · สองเด้ง' : '') };
+    const cat = pts >= 8 ? 6 : 1;
+    return { cat, pts, mult, pok: cat === 6, label: pokLabel(cat, pts, deng ? 2 : 0) };
   }
   const rs = cards.map((c) => c.r).sort((a, b) => a - b);
   const [a, b, c] = rs as [number, number, number];
-  if (a === c) return { cat: 5, pts: a, mult: rules.tong, pok: false, label: 'ตอง' };
+  if (a === c) return { cat: 5, pts: a, mult: rules.tong, pok: false, label: pokLabel(5, 0, 0) };
   // J-Q-K is three picture cards (สามเหลือง), not a straight; A-2-3 and Q-K-A depend on the house
   const run = b === a + 1 && c === b + 1 && a !== 11 && !(a === 1 && rules.aceStraight === 'high');
   const qka = rules.aceStraight !== 'low' && a === 1 && b === 12 && c === 13;
   if (run || qka) {
     const top = qka ? 14 : c;
-    if (sameSuit) return { cat: 4, pts: top, mult: rules.straightFlush, pok: false, label: 'สเตรทฟลัช' };
-    return { cat: 3, pts: top, mult: rules.straight, pok: false, label: 'เรียง' };
+    if (sameSuit) return { cat: 4, pts: top, mult: rules.straightFlush, pok: false, label: pokLabel(4, 0, 0) };
+    return { cat: 3, pts: top, mult: rules.straight, pok: false, label: pokLabel(3, 0, 0) };
   }
-  if (a >= 11) return { cat: 2, pts: 0, mult: rules.sian, pok: false, label: 'สามเหลือง' };
+  if (a >= 11) return { cat: 2, pts: 0, mult: rules.sian, pok: false, label: pokLabel(2, 0, 0) };
   return {
     cat: 1,
     pts,
     mult: sameSuit ? rules.dengThree : 1,
     pok: false,
-    label: ptsLabel(pts) + (sameSuit ? ' · สามเด้ง' : ''),
+    label: pokLabel(1, pts, sameSuit ? 3 : 0),
   };
 }
 

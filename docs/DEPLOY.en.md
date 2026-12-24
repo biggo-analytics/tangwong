@@ -14,6 +14,7 @@ Every setting (secrets, bindings and variables) is described in [`configuration.
 ## Before you start
 
 - A Cloudflare account with Containers enabled for the production speech service as configured.
+- A running Docker engine to build and test the private speech image.
 - [rustup](https://rustup.rs/). [`apps/worker/rust/rust-toolchain.toml`](../apps/worker/rust/rust-toolchain.toml) pins Rust and the `wasm32-unknown-unknown` target.
 - Node.js 22 or later, and pnpm at the version in `packageManager` of [`package.json`](../package.json) (turn it on with
   `corepack enable`).
@@ -44,7 +45,14 @@ Every setting (secrets, bindings and variables) is described in [`configuration.
    npx wrangler login
    ```
 
-   Before deploying with the `SPEECH` binding, provision `tangwong-speech` in the same account. The [release workflow](../.github/workflows/ci.yml) deploys `../speech/wrangler.jsonc` from `apps/worker` and checks the binding with `node probe-speech.mjs` using synthetic audio.
+   Before deploying with `SPEECH`, provision `tangwong-speech` in the same account. For a manual first deployment, run the [private speech checks](testing.en.md#private-speech-container) from the repository root. Then run the following from `apps/worker` with the release commit checked out and no local edits.
+
+   ```bash
+   node ../speech/build-pcm.mjs
+   pnpm exec wrangler deploy --config ../speech/wrangler.jsonc --tag "$(git rev-parse HEAD)"
+   ```
+
+   [The PCM build](../apps/speech/build-pcm.mjs) generates `apps/speech/dist/pcm.wasm` for Docker. Run it before each private speech build or deployment. The app’s `pnpm run wasm:build` and `pnpm run build:release` build only the public Worker’s Wasm. Keep the speech service private, with no public routes or preview URLs.
 
 4. Build and deploy (run this at the repository root).
 
@@ -401,7 +409,14 @@ The `kernels` job runs `pnpm run wasm:test`, compares results in workerd, measur
 The production job runs on `main` after those checks and any enabled [staging deployment](delivery.md).
 
 1. Run `pnpm run build:release`, prepare the public updates and attest the files in `apps/web/dist`. Without `CLOUDFLARE_API_TOKEN`, CI skips publishing, deployment and smoke with a warning.
-2. Deploy the private speech service and probe its binding with synthetic audio. A failure stops the application rollout.
+2. Rebuild the private PCM module and deploy the speech service from `apps/worker`. A temporary remote binding sends synthetic PCM to the deployed service. The probe requires a successful response with a string `text` field. Failure stops the application rollout.
+
+   ```bash
+   node ../speech/build-pcm.mjs
+   pnpm exec wrangler deploy --config ../speech/wrangler.jsonc --tag "$GITHUB_SHA"
+   node probe-speech.mjs
+   ```
+
 3. Check the live baseline for eligible rollback, then run `wrangler deploy --tag <commit> --message <commit subject>`.
 4. Match the deployed version ID and commit tag against `/api/health`, compare the assets with `apps/web/dist` and verify the public update history. Smoke checks workers.dev directly and checks the public domain separately with `--edge` because the zone can challenge runners.
 

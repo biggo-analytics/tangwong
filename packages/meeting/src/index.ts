@@ -260,20 +260,32 @@ export function nextDaily(settings: MeetSettings, now: number): number | null {
   return null;
 }
 
-/** The view every member gets. */
-export function meetView(s: MeetState, now: number): MeetView {
-  const since = dayKey(now - (VIEW_UPDATE_DAYS - 1) * DAY_MS);
+/** Pure operations. A Worker can replace these while views and reducers keep their wire format. */
+export interface MeetingCalculations {
+  speakers(start: Extract<MeetAction, { t: 'start' }>, rng: Rng): MeetPerson[];
+  elapsed(ms: number): number;
+  latest(updates: Update[], since: string): Update[];
+  blockers(updates: Update[], day: string): Update[];
+}
+
+function latestUpdates(updates: Update[], since: string) {
   const latest = new Map<string, Update>();
-  for (const u of s.updates) {
+  for (const u of updates) {
     if (u.day < since) continue;
     const prev = latest.get(u.uid);
     if (!prev || u.day > prev.day || (u.day === prev.day && u.at > prev.at)) latest.set(u.uid, u);
   }
+  return [...latest.values()].sort((a, b) => b.at - a.at);
+}
+
+/** The view every member gets. */
+export function meetView(s: MeetState, now: number, calc: MeetingCalculations = meetingCalculations): MeetView {
+  const since = dayKey(now - (VIEW_UPDATE_DAYS - 1) * DAY_MS);
   return {
     day: dayKey(now),
     settings: s.settings,
     standup: s.standup,
-    updates: [...latest.values()].sort((a, b) => b.at - a.at),
+    updates: calc.latest(s.updates, since),
     agenda: s.agenda,
     todo: s.todo,
     hands: s.hands,
@@ -297,18 +309,32 @@ function shuffled<T>(list: readonly T[], rng: Rng): T[] {
   return out;
 }
 
-const spoke = (st: Standup, now: number) => Math.max(0, Math.round((now - st.turnAt) / 1000));
+export const meetingCalculations: MeetingCalculations = {
+  speakers(a, rng) {
+    const seen = new Set<string>();
+    const people = [...a.present, a.by].filter((p) => !seen.has(p.uid) && seen.add(p.uid));
+    const rest = a.shuffle ? shuffled(people, rng) : people;
+    const chosen = new Set<string>();
+    const picked = (a.first ?? []).flatMap((uid) => {
+      const p = people.find((q) => q.uid === uid);
+      return p && !chosen.has(uid) && chosen.add(uid) ? [p] : [];
+    });
+    return [...picked, ...rest.filter((p) => !chosen.has(p.uid))];
+  },
+  elapsed: (ms) => Math.max(0, Math.round(ms / 1000)),
+  latest: latestUpdates,
+  blockers: (updates, day) => updates.filter((u) => u.day === day && u.blockers).sort((a, b) => a.at - b.at),
+};
 
 /** End the standup now: the current speaker's time is recorded and a summary goes into the history. */
-function finish(s: MeetState, now: number): MeetState {
+function finish(s: MeetState, now: number, calc: MeetingCalculations): MeetState {
   const st = s.standup;
   if (!st) return s;
-  const order = st.order.map((t, i) => (i === st.at && t.secs === null ? { ...t, secs: spoke(st, now) } : t));
+  const order = st.order.map((t, i) =>
+    i === st.at && t.secs === null ? { ...t, secs: calc.elapsed(now - st.turnAt) } : t,
+  );
   const day = dayKey(st.startedAt);
-  const blockers = s.updates
-    .filter((u) => u.day === day && u.blockers)
-    .sort((a, b) => a.at - b.at)
-    .map((u) => ({ uid: u.uid, name: u.name, text: u.blockers }));
+  const blockers = calc.blockers(s.updates, day).map((u) => ({ uid: u.uid, name: u.name, text: u.blockers }));
   const summary: Summary = {
     id: s.seq + 1,
     day,
@@ -328,11 +354,13 @@ function finish(s: MeetState, now: number): MeetState {
 }
 
 /** Close the current turn (spoken or skipped) and move on; past the last turn the standup ends. */
-function advance(s: MeetState, now: number, skipped: boolean): MeetState {
+function advance(s: MeetState, now: number, skipped: boolean, calc: MeetingCalculations): MeetState {
   const st = s.standup!;
-  const order = st.order.map((t, i) => (i === st.at ? { ...t, secs: skipped ? 0 : spoke(st, now), skipped } : t));
+  const order = st.order.map((t, i) =>
+    i === st.at ? { ...t, secs: skipped ? 0 : calc.elapsed(now - st.turnAt), skipped } : t,
+  );
   const next = { ...st, order, at: st.at + 1, turnAt: now };
-  if (next.at >= order.length) return finish({ ...s, standup: { ...next, at: order.length } }, now);
+  if (next.at >= order.length) return finish({ ...s, standup: { ...next, at: order.length } }, now, calc);
   return { ...s, standup: next };
 }
 
@@ -354,7 +382,12 @@ const cleanLines = (text: string, max: number) =>
 const listOf = (s: MeetState, id: number): ListName | null =>
   s.agenda.some((i) => i.id === id) ? 'agenda' : s.todo.some((i) => i.id === id) ? 'todo' : null;
 
-export function meetApply(s: MeetState, a: MeetAction, ctx: MeetCtx): MeetResult {
+export function meetApply(
+  s: MeetState,
+  a: MeetAction,
+  ctx: MeetCtx,
+  calc: MeetingCalculations = meetingCalculations,
+): MeetResult {
   const { now } = ctx;
   const needRoom = () => reject('not_in_room', 'เข้าห้องประชุมก่อน');
   switch (a.t) {
@@ -362,16 +395,8 @@ export function meetApply(s: MeetState, a: MeetAction, ctx: MeetCtx): MeetResult
       if (!ctx.inRoom) return needRoom();
       if (s.standup && now - s.standup.startedAt < STALE_STANDUP_MS) return reject('standup_running', 'กำลังสแตนด์อัปอยู่');
       if (!(TURN_CHOICES as readonly number[]).includes(a.secs)) return reject('bad_secs', 'เวลาต่อคนไม่ถูกต้อง');
-      const base = s.standup ? finish(s, now) : s;
-      const seen = new Set<string>();
-      const people = [...a.present, a.by].filter((p) => !seen.has(p.uid) && seen.add(p.uid));
-      const rest = a.shuffle ? shuffled(people, ctx.rng) : people;
-      const chosen = new Set<string>();
-      const picked = (a.first ?? []).flatMap((uid) => {
-        const p = people.find((q) => q.uid === uid);
-        return p && !chosen.has(uid) && chosen.add(uid) ? [p] : [];
-      });
-      const order = [...picked, ...rest.filter((p) => !chosen.has(p.uid))].map((p) => ({
+      const base = s.standup ? finish(s, now, calc) : s;
+      const order = calc.speakers(a, ctx.rng).map((p) => ({
         uid: p.uid,
         name: p.name,
         secs: null,
@@ -387,8 +412,8 @@ export function meetApply(s: MeetState, a: MeetAction, ctx: MeetCtx): MeetResult
     case 'end': {
       if (!s.standup) return reject('no_standup', 'ยังไม่ได้เริ่มสแตนด์อัป');
       if (!ctx.inRoom) return needRoom();
-      if (a.t === 'end') return ok(finish(s, now));
-      return ok(advance(s, now, a.t === 'skip'));
+      if (a.t === 'end') return ok(finish(s, now, calc));
+      return ok(advance(s, now, a.t === 'skip', calc));
     }
     case 'join': {
       const st = s.standup;

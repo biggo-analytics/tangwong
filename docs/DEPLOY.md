@@ -12,6 +12,7 @@
 ## ก่อนเริ่ม
 
 - บัญชี Cloudflare ที่เปิดใช้ Containers สำหรับบริการถอดเสียงตามการตั้งค่า production
+- เปิด Docker ให้พร้อมสำหรับสร้างและทดสอบอิมเมจของบริการถอดเสียงส่วนตัว
 - [rustup](https://rustup.rs/) โดย [`apps/worker/rust/rust-toolchain.toml`](../apps/worker/rust/rust-toolchain.toml) กำหนดรุ่น Rust และ target `wasm32-unknown-unknown`
 - Node.js 22 ขึ้นไป และ pnpm ตามเวอร์ชันที่ระบุใน `packageManager` ของ [`package.json`](../package.json) (เปิดด้วย `corepack enable`)
 - ภาพ pixel art ของเกม
@@ -38,7 +39,14 @@
    npx wrangler login
    ```
 
-   ก่อน deploy แอปที่ผูก `SPEECH` ให้เตรียม `tangwong-speech` ในบัญชีเดียวกันตาม[ขั้นตอนส่งบริการส่วนตัวขึ้นระบบและทดสอบ](adr/0030-meeting-speech.md) ใน workflow สำหรับ release
+   ก่อน deploy แอปที่ผูก `SPEECH` ให้เตรียม `tangwong-speech` ในบัญชีเดียวกัน หากส่งบริการขึ้นระบบครั้งแรกด้วยตนเอง ให้ใช้โค้ดจาก commit ที่จะเผยแพร่โดยไม่มีการแก้ไขค้างอยู่ รัน[ชุดตรวจบริการถอดเสียง](testing.md#คอนเทนเนอร์ถอดเสียงส่วนตัว) ก่อน แล้วใช้คำสั่งต่อไปนี้จาก `apps/worker`
+
+   ```bash
+   node ../speech/build-pcm.mjs
+   pnpm exec wrangler deploy --config ../speech/wrangler.jsonc --tag "$(git rev-parse HEAD)"
+   ```
+
+   [สคริปต์สร้างโมดูล PCM](../apps/speech/build-pcm.mjs) สร้าง `apps/speech/dist/pcm.wasm` สำหรับ Docker ให้รันก่อนสร้างอิมเมจหรือ deploy บริการถอดเสียงทุกครั้ง ส่วน `pnpm run wasm:build` และ `pnpm run build:release` สร้าง Wasm เฉพาะของ Worker หลัก ให้คงบริการถอดเสียงไว้เป็นบริการส่วนตัว ปิดเส้นทางสาธารณะและ URL สำหรับ preview
 
 4. build และ deploy (รันที่โฟลเดอร์รากของ repository)
 
@@ -325,7 +333,14 @@ TANGWONG_URL=https://<host> pnpm admin forget-account <uid> --yes  # ลบก�
 งาน production ทำงานบน `main` หลังผลตรวจผ่าน รวมถึง [staging](delivery.md) หากเปิดไว้
 
 1. รัน `pnpm run build:release` เตรียมข่าวอัปเดตและรับรองที่มาของไฟล์ใน `apps/web/dist` หากไม่มี `CLOUDFLARE_API_TOKEN` ระบบจะแจ้งเตือนและข้ามการเผยแพร่ข่าว การ deploy และ smoke
-2. ส่งบริการถอดเสียงส่วนตัวขึ้นระบบแล้วทดสอบผ่าน binding ด้วยเสียงสังเคราะห์ หากไม่ผ่านจะหยุดก่อน deploy แอป
+2. สร้างโมดูล PCM ส่วนตัวใหม่แล้ว deploy บริการถอดเสียงจาก `apps/worker` จากนั้นทดสอบผ่าน binding ชั่วคราวที่ส่ง PCM สังเคราะห์ไปยังบริการจริง ต้องได้รับผลสำเร็จและฟิลด์ `text` ชนิดสตริง หากไม่ผ่านจะหยุดก่อน deploy แอป
+
+   ```bash
+   node ../speech/build-pcm.mjs
+   pnpm exec wrangler deploy --config ../speech/wrangler.jsonc --tag "$GITHUB_SHA"
+   node probe-speech.mjs
+   ```
+
 3. ตรวจรุ่นเดิมเพื่อใช้ย้อนกลับเมื่อเข้าเงื่อนไข แล้วรัน `wrangler deploy --tag <commit> --message <ชื่อ commit>`
 4. เทียบ ID รุ่นและ tag ของ commit กับ `/api/health` ตรวจไฟล์เว็บกับ `apps/web/dist` และตรวจข่าวอัปเดตที่เผยแพร่จริง smoke ตรวจผ่าน workers.dev และใช้ `--edge` ตรวจว่าโดเมนสาธารณะตอบได้แยกต่างหาก เพราะโซนอาจส่ง challenge ให้ runner
 

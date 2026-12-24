@@ -1,14 +1,8 @@
 import { createServer } from 'node:http';
 import { failure, handler, reply } from './http.mjs';
+import { samples } from './pcm.mjs';
 
-function samples(bytes) {
-  const pcm = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const audio = new Float32Array(bytes.byteLength / 2);
-  for (let i = 0; i < audio.length; i++) audio[i] = pcm.getInt16(i * 2, true) / 32768;
-  return audio;
-}
-
-export function recognizer(engine) {
+export function recognizer(engine, decode = samples) {
   // Serialize inference on the single CPU backend. A failed job does not poison the tail.
   let tail = Promise.resolve();
   return handler(async (bytes) => {
@@ -16,7 +10,7 @@ export function recognizer(engine) {
     const until = Date.now() + 8000;
     const result = tail.then(async () => {
       if (Date.now() >= until) return failure(429);
-      const { text } = await engine.transcribe(samples(bytes));
+      const { text } = await engine.transcribe(decode(bytes));
       return typeof text === 'string' ? reply({ text }) : failure(503);
     });
     tail = result.then(
@@ -27,8 +21,8 @@ export function recognizer(engine) {
   });
 }
 
-export function server(engine) {
-  const handle = recognizer(engine);
+export function server(engine, decode) {
+  const handle = recognizer(engine, decode);
   const http = createServer(
     { requestTimeout: 10000, headersTimeout: 5000, keepAliveTimeout: 2000 },
     async (req, res) => {

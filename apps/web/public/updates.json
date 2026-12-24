@@ -39,6 +39,19 @@
     ]
   },
   {
+    "id": "meeting-and-house-calculations",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ปรับการประชุม การจองห้อง และการนับโหวต",
+      "ปรับวิธีจัดคิวผู้พูดและสรุปสแตนด์อัป ตรวจเวลาจองห้อง และนับคะแนนโหวตครั้งเดียวก่อนส่งผลให้ทุกคน พร้อมปรับการตรวจผังห้องและกติกาเกม"
+    ],
+    "en": [
+      "Meeting, booking and voting improvements",
+      "Updated speaker order, standup summaries, booking checks and room layout and game calculations. Poll totals are counted once per broadcast while each person sees their own choices."
+    ]
+  },
+  {
     "id": "game-reset",
     "day": null,
     "kind": "new",

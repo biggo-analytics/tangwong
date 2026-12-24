@@ -56,6 +56,8 @@ Worker เรียกฟังก์ชัน Rust ที่คอมไพล�
 
 ติดตั้ง rustup พร้อมกับ Node และ pnpm [สคริปต์สร้างโมดูล](../../apps/worker/scripts/build-wasm.mjs) เรียก Cargo แบบ offline ในโหมด release ตาม lockfile ตรวจว่าไม่มีการนำเข้าฟังก์ชันของโฮสต์ แล้วสร้างไฟล์ Wasm และชนิดข้อมูล TypeScript พร้อมกัน ก่อนเรียก Vitest หรือ Wrangler ของ Worker โดยตรงให้รัน `pnpm run wasm:build` สคริปต์ E2E ทดสอบโหลดและสร้างรุ่นเผยแพร่ที่รากโครงการทำขั้นตอนนี้ให้อัตโนมัติ
 
+[สคริปต์ของบริการถอดเสียงส่วนตัว](../../apps/speech/build-pcm.mjs) ใช้ Rust รุ่นเดียวกันสร้างโมดูล Wasm แยกที่ใช้ SIMD128 บน Node 22 ให้รัน `node apps/speech/build-pcm.mjs` จากรากโครงการก่อนสร้างคอนเทนเนอร์ [ชุดตรวจบริการถอดเสียง](../testing.md#คอนเทนเนอร์ถอดเสียงส่วนตัว) เทียบการแปลง PCM และผลจากโมเดลแบบออฟไลน์กับตัวแปลง JavaScript เดิม
+
 [GitHub Actions](../../.github/workflows/ci.yml) รัน `check` และ `kernels` ก่อน E2E ทั้ง 8 ชุด โดย `check` ตรวจการรวมไฟล์ Worker ด้วย dry run และทดสอบ Container ของ Paxa แบบปิดเครือข่าย ส่วน `kernels` รันชุดทดสอบ Rust โดยตรง ตรวจ rustfmt และ Clippy เทียบผลใน workerd จับเวลาใน Node และ[ตรวจการส่งข้อมูล WebSocket](../load-test.md) ใช้เวลาที่วัดได้เพื่อวิเคราะห์ ส่วนเกณฑ์ coverage ด้านล่างใช้กับ TypeScript
 
 ## โครงสร้างโค้ด
@@ -70,6 +72,8 @@ apps/web               web client: Vite + Preact (ดู apps/web/README.md)
   test/                unit test (Vitest)
   e2e/                 Playwright
 apps/speech            Worker ส่วนตัวและ Container สำหรับถอดเสียงด้วย Paxa
+  pcm.rs               Rust แปลง PCM16LE เป็น Float32 ในคอนเทนเนอร์
+  build-pcm.mjs        สร้าง dist/pcm.wasm ซึ่ง Git ไม่ติดตาม
 apps/worker            Cloudflare Worker หลัก (ดู apps/worker/README.md)
   rust/src/            ฟังก์ชัน Rust ที่คอมไพล์เป็น Wasm
   src/wasm.ts          โหลดโมดูลและจัดการหน่วยความจำชั่วคราว

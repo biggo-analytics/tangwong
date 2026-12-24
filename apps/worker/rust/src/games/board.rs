@@ -401,43 +401,99 @@ impl Position {
     }
 }
 
-// Ordered legal moves for reducer validation, timeouts and player views. The
-// fourth byte identifies the special move. Makruk promotion is automatic.
+// Ordered legal moves followed by the facts for this board. Both looking at
+// a board and making a move use the same representation and move order.
+fn write_analysis(buf: &mut [u8], pos: &Position, legal: bool) -> u32 {
+    // Spectators of a restored board only need facts, never a move list.
+    let moves = if legal { pos.moves() } else { Vec::new() };
+    for (row, m) in buf.as_chunks_mut::<4>().0.iter_mut().zip(&moves) {
+        let kind = match pos.squares[m.from].to_ascii_uppercase() {
+            _ if m.promotion != 0 => 5,
+            b'P' if m.from.abs_diff(m.to) == 16 => 1,
+            b'P' if m.to as i32 == pos.ep && pos.squares[m.to] == 0 => 2,
+            b'K' if m.to == m.from + 2 => 3,
+            b'K' if m.from == m.to + 2 => 4,
+            _ => 0,
+        };
+        row.copy_from_slice(&[m.from as u8, m.to as u8, m.promotion, kind]);
+    }
+    // Append six bytes to the rows. Zero means the king is not checked.
+    let end = moves.len() * 4;
+    buf[end] = pos.checked_square(pos.black).map_or(0, |sq| sq as u8 + 1);
+    let material = if pos.thai {
+        pos.honour()
+    } else {
+        [u8::from(pos.insufficient()), 0, 0, 0, 0]
+    };
+    buf[end + 1..end + 6].copy_from_slice(&material);
+    moves.len() as u32
+}
+
+fn position(buf: &[u8], thai: u32, black: u32, castle: u32, ep: i32) -> Position {
+    Position {
+        squares: buf[..64].try_into().unwrap(),
+        thai: thai != 0,
+        black: black != 0,
+        castle,
+        ep,
+    }
+}
+
 #[no_mangle]
 pub extern "C" fn game_board_moves(thai: u32, black: u32, castle: u32, ep: i32, legal: u32) -> u32 {
     with_buffer(|buf| {
-        let mut squares = [0; 64];
-        squares.copy_from_slice(&buf[..64]);
-        let pos = Position {
-            squares,
-            thai: thai != 0,
-            black: black != 0,
-            castle,
-            ep,
-        };
-        // Spectators of a restored board only need facts, never a move list.
-        let moves = if legal != 0 { pos.moves() } else { Vec::new() };
-        for (row, m) in buf.as_chunks_mut::<4>().0.iter_mut().zip(&moves) {
-            let kind = match squares[m.from].to_ascii_uppercase() {
-                _ if m.promotion != 0 => 5,
-                b'P' if m.from.abs_diff(m.to) == 16 => 1,
-                b'P' if m.to as i32 == ep && squares[m.to] == 0 => 2,
-                b'K' if m.to == m.from + 2 => 3,
-                b'K' if m.from == m.to + 2 => 4,
-                _ => 0,
-            };
-            row.copy_from_slice(&[m.from as u8, m.to as u8, m.promotion, kind]);
+        let pos = position(buf, thai, black, castle, ep);
+        write_analysis(buf, &pos, legal != 0)
+    })
+}
+
+// The reducer already matched the move against the ordered legal list.
+// Return the replies and a sparse update (two to four changed squares) in
+// one call, with the move clocks as f64 to preserve the host's number range.
+#[no_mangle]
+pub extern "C" fn game_board_after(
+    thai: u32,
+    black: u32,
+    castle: u32,
+    ep: i32,
+    action: u32,
+    half: f64,
+    full: f64,
+) -> i32 {
+    with_buffer(|buf| {
+        let p = position(buf, thai, black, castle, ep);
+        let [from, to, promotion, _] = action.to_le_bytes();
+        let (from, to) = (from as usize, to as usize);
+        if from >= 64 || to >= 64 || from == to || p.squares[from] == 0 {
+            return -1;
         }
-        // Append six bytes to the rows. Zero means the king is not checked.
-        let end = moves.len() * 4;
-        buf[end] = pos.checked_square(pos.black).map_or(0, |sq| sq as u8 + 1);
-        let material = if pos.thai {
-            pos.honour()
-        } else {
-            [u8::from(pos.insufficient()), 0, 0, 0, 0]
-        };
-        buf[end + 1..end + 6].copy_from_slice(&material);
-        moves.len() as u32
+        let kind = p.squares[from].to_ascii_uppercase();
+        if !p.thai && kind == b'K' && from.abs_diff(to) == 2 && !p.can_castle(from, to > from) {
+            return -1;
+        }
+        let next = p.after(Move {
+            from,
+            to,
+            promotion,
+        });
+        let count = write_analysis(buf, &next, true);
+        let tail = &mut buf[count as usize * 4 + 6..];
+        let restart = kind == b'P' || p.squares[to] != 0;
+        tail[..8].copy_from_slice(&(if restart { 0. } else { half + 1. }).to_le_bytes());
+        tail[8..16].copy_from_slice(&(full + f64::from(u8::from(p.black))).to_le_bytes());
+        tail[16] = u8::from(next.black);
+        tail[17] = next.castle as u8;
+        tail[18] = (next.ep + 1) as u8;
+        let mut n = 0;
+        for (i, &value) in next.squares.iter().enumerate() {
+            if value != p.squares[i] {
+                tail[20 + n * 2] = i as u8;
+                tail[21 + n * 2] = value;
+                n += 1;
+            }
+        }
+        tail[19] = n as u8;
+        count as i32
     })
 }
 
@@ -453,15 +509,7 @@ pub extern "C" fn game_board_search(
     flags: u32,
 ) -> i32 {
     with_buffer(|buf| {
-        let mut squares = [0; 64];
-        squares.copy_from_slice(&buf[..64]);
-        let pos = Position {
-            squares,
-            thai: thai != 0,
-            black: black != 0,
-            castle,
-            ep,
-        };
+        let pos = position(buf, thai, black, castle, ep);
         if flags & 1 != 0 {
             let score = pos.score(pos.black, true);
             let accept =
@@ -537,6 +585,36 @@ mod tests {
             .iter()
             .map(|&m| perft(pos.after(m), depth - 1))
             .sum()
+    }
+
+    #[test]
+    fn board_after_returns_patch_clocks_and_reply_facts() {
+        let play = |action: [u8; 4]| {
+            with_buffer(|b| {
+                b[..64].fill(0);
+                b[4] = b'k';
+                b[7] = b'r';
+                b[60] = b'K';
+                b[12] = b'p';
+            });
+            game_board_after(0, 1, 4, -1, u32::from_le_bytes(action), 9., 101.)
+        };
+        assert_eq!(play([64, 3, 0, 0]), -1);
+        let n = play([4, 6, 0, 0]);
+        assert!(n > 0);
+        with_buffer(|b| {
+            let t = &b[n as usize * 4 + 6..];
+            assert_eq!(&t[..8], &10f64.to_le_bytes());
+            assert_eq!(&t[8..16], &102f64.to_le_bytes());
+            assert_eq!(&t[16..28], &[0, 0, 0, 4, 4, 0, 5, b'r', 6, b'k', 7, 0]);
+        });
+        let n = play([12, 28, 0, 0]);
+        assert!(n > 0);
+        with_buffer(|b| {
+            let t = &b[n as usize * 4 + 6..];
+            assert_eq!(&t[..8], &0f64.to_le_bytes());
+            assert_eq!(&t[16..24], &[0, 4, 21, 2, 12, 0, 28, b'p']);
+        });
     }
 
     #[test]

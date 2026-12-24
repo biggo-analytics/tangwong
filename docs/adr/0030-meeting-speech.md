@@ -16,7 +16,7 @@
 
 ## การเปิดใช้และย้อนกลับ
 
-1. ใช้ Workers Paid ที่เปิด Containers ได้ ทดสอบด้วย `node --test apps/speech/*.test.mjs` และ `docker build -t tangwong-speech-ci apps/speech` แล้วทดสอบโมเดลด้วยสัญญาณสังเคราะห์ใน Docker ที่ปิดเครือข่าย
+1. ใช้ Workers Paid ที่เปิด Containers ได้ สร้างตัวแปลงเสียงด้วย `node apps/speech/build-pcm.mjs --check` ตาม[คู่มือการนำขึ้นระบบ](../DEPLOY.md) แล้วทดสอบด้วย `node --test apps/speech/*.test.mjs` และ `docker build -t tangwong-speech-ci apps/speech` แล้วทดสอบโมเดลด้วยสัญญาณสังเคราะห์ใน Docker ที่ปิดเครือข่าย
 2. เตรียมบริการส่วนตัวก่อนเชื่อมแอป จาก `apps/worker` ใช้ `pnpm exec wrangler deploy --config ../speech/wrangler.jsonc --tag "$GITHUB_SHA"` และ `node probe-speech.mjs` เพื่อตรวจด้วย remote binding ชั่วคราว ห้ามใช้ไมค์จริงใน CI
 3. เมื่อทดสอบผ่าน ระบบ deploy แอปพร้อม binding `SPEECH` และ tag ของรุ่นนั้น Preview และ staging ไม่ผูกกับบริการนี้ ส่วนเครื่องพัฒนาไม่มี tag ไคลเอนต์เก่ายังใช้ประชุมได้ แต่ต้องโหลดหน้าใหม่จึงส่งเสียงมาถอดได้
 4. ถ้าต้องย้อนกลับ ให้คืนรุ่นแอปก่อนเปิดใช้ฟีเจอร์และคง Worker ส่วนตัวไว้จนไม่มี binding ใช้งาน รุ่นก่อนหน้าอ่านข้อมูลเดิมได้ หากย้อนกลับนานต้องคงกลไกลบข้อความที่ครบ 90 วันไว้ด้วย ห้ามลบ namespace เก่าเพื่อย้อนรุ่น

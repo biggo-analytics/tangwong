@@ -163,6 +163,25 @@ export function voteClosedText(x: VoteView): string {
 
 export type AnonymousTally = (choice: Extract<Vote, { type: 'choice' }>) => Uint8Array | undefined;
 
+/** Reuse choice totals only within one synchronous broadcast. Build private flags per recipient. */
+export function prepareVotes(list: Vote[], tally?: AnonymousTally) {
+  const projections = list.map((x) => {
+    if (x.type !== 'choice') return (uid: string) => viewVotes([x], uid, tally)[0]!;
+    const summary = viewVotes([x], x.uid, tally)[0]!;
+    if (summary.type !== 'choice') throw new Error('Invalid choice projection');
+    const byMember = new Map(x.ballots.map((b) => [b.uid, b.picks]));
+    return (uid: string): VoteView => {
+      const mine = byMember.get(uid);
+      return {
+        ...summary,
+        own: x.uid === uid,
+        options: summary.options.map((option) => ({ ...option, voted: mine?.includes(option.id) ?? false })),
+      };
+    };
+  });
+  return (uid: string) => projections.map((project) => project(uid));
+}
+
 /** What one viewer may see. No uid of anyone else; the author of a question is not in any view. */
 export function viewVotes(list: Vote[], uid: string, tally?: AnonymousTally): VoteView[] {
   return list.map((x): VoteView => {

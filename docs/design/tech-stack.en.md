@@ -57,6 +57,8 @@ Durable Object storage. See [ADR 0034](../adr/0034-rust-wasm.en.md) and the [tes
 
 Install rustup alongside Node and pnpm. The [build script](../../apps/worker/scripts/build-wasm.mjs) runs Cargo with the lockfile in offline release mode, rejects host imports and generates the Wasm binary and TypeScript declarations together. Run `pnpm run wasm:build` before direct Worker Vitest or Wrangler commands. The root E2E, load and release scripts already build the module.
 
+The [private speech build](../../apps/speech/build-pcm.mjs) uses the same pinned Rust compiler to create a separate Wasm module with SIMD128 for Node 22. Run `node apps/speech/build-pcm.mjs` from the repository root before building the container. The [speech checks](../testing.en.md#private-speech-container) compare PCM conversion and offline model results with the original JavaScript decoder.
+
 [GitHub Actions](../../.github/workflows/ci.yml) runs `check` and `kernels` before the eight E2E shards. `check` includes a Worker bundle dry run and an offline smoke test of the Paxa container. `kernels` runs native tests, rustfmt, Clippy, parity in workerd, Node timings and [WebSocket delivery checks](../load-test.en.md). Timings are diagnostic. The coverage thresholds below apply to TypeScript.
 
 ## Code layout
@@ -71,6 +73,8 @@ apps/web               web client: Vite + Preact (see apps/web/README.md)
   test/                unit tests (Vitest)
   e2e/                 Playwright
 apps/speech            private transcription Worker and Paxa Container
+  pcm.rs               Rust PCM16LE to Float32 converter for the container
+  build-pcm.mjs        builds dist/pcm.wasm, ignored by Git
 apps/worker            main Cloudflare Worker (see apps/worker/README.md)
   rust/src/            Rust functions compiled to Wasm
   src/wasm.ts          module loading and scratch memory
