@@ -119,10 +119,26 @@ function endBoard(s: ChessState, winner: 0 | 1 | null, reason: ChessReason): Che
   return ended.next ? { ...ended, rules: ended.next, next: null } : ended;
 }
 
-function play(s: ChessState, m: ChessMove, now: number, legal: ChessMove[], moves: typeof chessMoves): ChessState {
+function chessViewFacts(pos: ChessPosition) {
+  return { check: chessInCheck(pos) ? chessKingSquare(pos.board, pos.side) : -1 };
+}
+
+function chessFacts(pos: ChessPosition) {
+  return { ...chessViewFacts(pos), insufficient: chessInsufficient(pos.board) };
+}
+
+function play(
+  s: ChessState,
+  m: ChessMove,
+  now: number,
+  legal: ChessMove[],
+  moves: typeof chessMoves,
+  inspect: typeof chessFacts,
+): ChessState {
   const pos = chessMake(s.pos, m);
   const replies = moves(pos);
-  const san = chessSan(s.pos, m, legal, replies);
+  const facts = inspect(pos);
+  const san = chessSan(s.pos, m, legal, replies, facts.check >= 0);
   const mover = s.turn!;
   const other = mover === 0 ? 1 : 0;
   const irreversible = pos.half === 0;
@@ -137,8 +153,8 @@ function play(s: ChessState, m: ChessMove, now: number, legal: ChessMove[], move
     offer: null, // a draw offer lapses when the other side moves
   };
   const hasMoves = replies.length > 0;
-  if (!hasMoves) return chessInCheck(pos) ? endBoard(moved, mover, 'mate') : endBoard(moved, null, 'stalemate');
-  if (chessInsufficient(pos.board)) return endBoard(moved, null, 'material');
+  if (!hasMoves) return facts.check >= 0 ? endBoard(moved, mover, 'mate') : endBoard(moved, null, 'stalemate');
+  if (facts.insufficient) return endBoard(moved, null, 'material');
   if (keys.filter((k) => k === keys[keys.length - 1]).length >= 3) return endBoard(moved, null, 'repeat');
   if (pos.half >= CHESS_FIFTY_PLIES) return endBoard(moved, null, 'fifty');
   return { ...moved, turn: other, deadline: now + s.rules.turnSeconds * 1000 };
@@ -151,6 +167,7 @@ function move(
   promo: ChessPromo | undefined,
   now: number,
   moves: typeof chessMoves,
+  inspect: typeof chessFacts,
 ): Result<ChessState> {
   const legal = moves(s.pos);
   const found = legal.filter((m) => m.from === from && m.to === to);
@@ -159,10 +176,16 @@ function move(
   if (first.kind === 'promo' && !promo) return reject('need_promo', 'เลือกตัวที่จะเลื่อนขั้นก่อน');
   const m = found.find((x) => x.promo === promo);
   if (!m) return reject('bad_move', 'เดินแบบนี้ไม่ได้');
-  return accept(play(s, m, now, legal, moves));
+  return accept(play(s, m, now, legal, moves, inspect));
 }
 
-export function applyChess(s: ChessState, a: ChessAction, ctx: GameCtx, moves = chessMoves): Result<ChessState> {
+export function applyChess(
+  s: ChessState,
+  a: ChessAction,
+  ctx: GameCtx,
+  moves = chessMoves,
+  inspect = chessFacts,
+): Result<ChessState> {
   switch (a.t) {
     case 'sit': {
       if (live(s)) return reject('in_round', 'รอจบกระดานนี้ก่อนค่อยนั่ง');
@@ -219,14 +242,14 @@ export function applyChess(s: ChessState, a: ChessAction, ctx: GameCtx, moves = 
       // the table moves for a player who ran out of time: the first legal move
       const legal = moves(s.pos);
       const first = legal[0];
-      return first ? accept(play(s, first, ctx.now, legal, moves)) : reject('bad_move', 'เดินไม่ได้');
+      return first ? accept(play(s, first, ctx.now, legal, moves, inspect)) : reject('bad_move', 'เดินไม่ได้');
     }
     case 'move': {
       const me = chessSeat(s, a.id);
       if (me < 0) return reject('not_seated', 'ต้องนั่งก่อน');
       if (!live(s)) return reject('not_playing', 'ยังไม่เริ่มกระดาน');
       if (s.turn !== me) return reject('not_your_turn', 'ยังไม่ถึงตาคุณ');
-      return move(s, a.from, a.to, a.promo, ctx.now, moves);
+      return move(s, a.from, a.to, a.promo, ctx.now, moves, inspect);
     }
     case 'resign': {
       const me = chessSeat(s, a.id);
@@ -289,7 +312,12 @@ export interface ChessView {
 }
 
 /** Chess has no secrets: everyone sees the board. The viewer also gets their own legal moves. */
-export function viewChess(s: ChessState, viewer: string | null, moves = chessMoves): ChessView {
+export function viewChess(
+  s: ChessState,
+  viewer: string | null,
+  moves = chessMoves,
+  inspect = chessViewFacts,
+): ChessView {
   const me = viewer === null ? -1 : chessSeat(s, viewer);
   const you = me === 0 || me === 1 ? me : null;
   const playing = live(s);
@@ -311,7 +339,7 @@ export function viewChess(s: ChessState, viewer: string | null, moves = chessMov
     winner: s.winner,
     reason: s.reason,
     last: s.last,
-    check: s.round > 0 && chessInCheck(s.pos) ? chessKingSquare(s.pos.board, s.pos.side) : -1,
+    check: s.round > 0 ? inspect(s.pos).check : -1,
     legal,
     moves: s.moves,
     caps: s.caps,

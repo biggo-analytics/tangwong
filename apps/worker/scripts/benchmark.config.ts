@@ -17,5 +17,10 @@ export default defineConfig({
       },
     },
   ],
-  test: { include: ['scripts/benchmark.test.ts'], environment: 'node', testTimeout: 60_000 },
+  test: {
+    include: ['scripts/benchmark.test.ts', 'scripts/*.benchmark.test.ts'],
+    fileParallelism: false,
+    environment: 'node',
+    testTimeout: 60_000,
+  },
 });

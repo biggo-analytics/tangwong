@@ -46,15 +46,21 @@ jobs:
         run: |
           mkdir -p ../web/dist
           pnpm exec vitest run test/*-rust.test.ts test/spatial.test.ts test/hos.test.ts test/binary.test.ts
-      - name: Compare bot and movement timings using the release module in Node
+      - name: Measure TypeScript and release Wasm including adapter costs in Node
         if: "!cancelled() && steps.build.outcome == 'success'"
         working-directory: apps/worker
         run: pnpm exec vitest run --config scripts/benchmark.config.ts
       - name: Verify movement, delivery and latency against isolated houses
         run: |
           pnpm run load:test
-          pnpm load --houses 1 --peers 20 --seconds 5 --hz 4 --spread
-          pnpm load --houses 1 --peers 20 --seconds 5 --hz 4 --legacy
+          # Measure the isolated harness and its child processes, including setup.
+          # Keep the scenarios sequential so they do not compete for CPU.
+          for peers in 10 20 30 50; do
+            /usr/bin/time -f "spread $peers peers user=%U s system=%S s peakRSS=%M KiB" \
+              node apps/worker/scripts/load.mjs --houses 1 --peers "$peers" --seconds 5 --hz 4 --spread
+          done
+          /usr/bin/time -f 'legacy 20 peers user=%U s system=%S s peakRSS=%M KiB' \
+            node apps/worker/scripts/load.mjs --houses 1 --peers 20 --seconds 5 --hz 4 --legacy
 
   check:
     name: check

@@ -13,6 +13,7 @@ import {
   checkLand,
   checkRoom,
   checkWall,
+  type connectedPlots,
   derive,
   type Layout,
   type LayoutReason,
@@ -1008,11 +1009,11 @@ export const tilesNotCovered = uncovered;
  * plot that is already there adds nothing; one that is half there adds the rest. Land that overlaps is fine: only
  * rooms, corridors and furniture can be in the way.
  */
-export function planLand(layout: Layout, plan: Plan): TileRect[] {
+export function planLand(layout: Layout, plan: Plan, subtract = tilesNotCovered): TileRect[] {
   const covered: TileRect[] = [...layout.land];
   const out: TileRect[] = [];
   for (const r of plan.land) {
-    const add = uncovered(r, covered);
+    const add = subtract(r, covered);
     out.push(...add);
     covered.push(...add);
   }
@@ -1025,16 +1026,22 @@ export interface PlanOp {
 }
 
 /** Can the whole plan go here? Land, corridors and rooms with their walls and doors, all or nothing. */
-export function checkPlan(layout: Layout, decor: readonly Anchor[], op: PlanOp, maxDecor: number): Check {
+export function checkPlan(
+  layout: Layout,
+  decor: readonly Anchor[],
+  op: PlanOp,
+  maxDecor: number,
+  geometry?: { connected: typeof connectedPlots; subtract: typeof tilesNotCovered },
+): Check {
   const plan = planById(op.plan, mapOf(layout.map));
   if (!plan) return { ok: false, reason: 'bad_prefab' };
   const seq = { n: 0 };
   layout = withoutOrphanDoors(layout);
   // a fused plan is placed on the house as it is once fused: only the under-house building is the first house's map
-  const joined = plan.fuse ? plotsJoined(layout) : null;
+  const joined = plan.fuse ? plotsJoined(layout, geometry?.connected) : null;
   if (plan.fuse) layout = { ...layout, fuse: true };
   let next = layout;
-  for (const r of planLand(layout, plan)) {
+  for (const r of planLand(layout, plan, geometry?.subtract)) {
     const c = checkLand(next, r);
     if (!c.ok) return c;
     next = { ...next, land: [...next.land, { id: PENDING + ++seq.n, ...r }] };
@@ -1042,7 +1049,7 @@ export function checkPlan(layout: Layout, decor: readonly Anchor[], op: PlanOp, 
   // the land someone bought is never taken away or cut off: a plot that touched the old map's lawn side (not the building) would hang in the
   // air, so the plan is refused instead
   if (joined) {
-    const after = plotsJoined(next);
+    const after = plotsJoined(next, geometry?.connected);
     if ([...joined].some((id) => !after.has(id))) return { ok: false, reason: 'land_cut' };
   }
   for (const r of plan.corridors) {

@@ -1,5 +1,6 @@
 import type { MonitorChange, MonitorIncident, MonitorOperations } from '@tangwong/protocol';
 import { type Counters, RETAIN, WINDOW } from './metrics';
+import { baselineLookup } from './reports-rust';
 import { wasm } from './wasm';
 
 const HOUR = 12 * WINDOW;
@@ -13,21 +14,13 @@ export function prepareActions(sql: SqlStorage) {
 }
 
 /** Distinct five-minute windows. A new window cannot be silenced by closing an older one. */
-function detect(at: number, c: Counters, previous: Map<number, Counters>): MonitorIncident | undefined {
+function detect(at: number, c: Counters, lookup: ReturnType<typeof baselineLookup>): MonitorIncident | undefined {
   const item: MonitorIncident = { at, state: 'open' };
   const { http = 0, http5xx = 0, httpMs = 0, voice = 0, jitterHigh = 0, leave = 0, abnormal = 0 } = c;
   const flags = wasm.incident_flags(http, http5xx, httpMs, voice, jitterHigh, leave, abnormal);
   if (flags & 1) item.failures = { n: http5xx, total: http };
-  if (flags & 2) {
-    const mean = httpMs / http;
-    let n = 0,
-      ms = 0;
-    for (let t = at - HOUR; t < at; t += WINDOW) {
-      n += previous.get(t)?.http ?? 0;
-      ms += previous.get(t)?.httpMs ?? 0;
-    }
-    if (wasm.is_slow(mean, ms, n)) item.slow = { ms: Math.round(mean), baseline: Math.round(ms / n) };
-  }
+  const baseline = flags & 2 ? lookup(at, httpMs / http) : undefined;
+  if (baseline !== undefined) item.slow = { ms: Math.round(httpMs / http), baseline: Math.round(baseline) };
   if (flags & 4) item.jitter = { n: jitterHigh, total: voice };
   if (flags & 8) item.disconnect = { n: abnormal, total: leave };
   if (c.full) item.full = c.full;
@@ -49,6 +42,7 @@ function incidents(sql: SqlStorage, now: number, hours = 24) {
     c[r.kind] = r.value;
     bins.set(r.at, c);
   }
+  const baselines = baselineLookup(bins);
   const states = new Map<number, MonitorIncident['state']>();
   for (const row of sql.exec<{ target: number; data: string }>(
     'SELECT target,data FROM monitor_actions WHERE n IN (SELECT MAX(n) FROM monitor_actions WHERE target>=? GROUP BY target)',
@@ -61,7 +55,7 @@ function incidents(sql: SqlStorage, now: number, hours = 24) {
   // newest first: the counters were read in descending order
   for (const [at, c] of bins) {
     if (at < start) continue;
-    const item = detect(at, c, bins);
+    const item = detect(at, c, baselines);
     if (item) result.push({ ...item, state: states.get(at) ?? 'open' });
   }
   return result;

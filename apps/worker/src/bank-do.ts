@@ -14,7 +14,8 @@ import {
   type LoanView,
   START_CHIPS,
 } from '@tangwong/protocol';
-import { scratchView, wasm } from './wasm';
+import { ACCOUNT_RE, type Leg, ledgerStatus } from './ledger-rust';
+import { wasm } from './wasm';
 import { wipeStorage } from './wipe';
 
 /** Chips given to a member the first time their account opens. Chips have no cash value. */
@@ -22,10 +23,7 @@ export const START_GRANT = START_CHIPS;
 export const DAILY_SALARY = DAILY_CHIPS;
 
 export type AccountKind = 'user' | 'system' | 'escrow';
-export interface Leg {
-  account: string;
-  amount: number;
-}
+export type { Leg } from './ledger-rust';
 export type PostResult = { ok: true; key: string; balances: Record<string, number> } | { ok: false; code: string };
 /**
  * A loan step: the loan as it is now, whether this call changed it (false for a repeat of a step already done), and
@@ -52,7 +50,6 @@ const DAY_MS = 86_400_000;
 const OPEN = "state IN ('offer', 'active')";
 const no = (code: string): LoanResult => ({ ok: false, code });
 
-const ACCOUNT_RE = /^(sys:|bot:|escrow:)?[A-Za-z0-9_.:@-]{1,80}$/;
 const KEY_RE = /^[A-Za-z0-9_.:@-]{1,120}$/;
 
 export function kindOf(id: string): AccountKind {
@@ -62,19 +59,6 @@ export function kindOf(id: string): AccountKind {
 }
 
 const isAmount = (n: number, max = Number.MAX_SAFE_INTEGER) => typeof n === 'number' && !!wasm.amount_ok(n, max);
-
-/** Sum only numeric deltas, preserving JS addition order even across buffer pages. */
-function balanced(legs: Leg[]) {
-  const values = scratchView();
-  const capacity = values.byteLength / 8;
-  let sum = 0;
-  for (let start = 0; start < legs.length; start += capacity) {
-    const n = Math.min(legs.length - start, capacity);
-    for (let i = 0; i < n; i++) values.setFloat64(i * 8, legs[start + i]!.amount, true);
-    sum = wasm.ledger_sum(n, sum);
-  }
-  return sum === 0;
-}
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, kind TEXT NOT NULL, balance INTEGER NOT NULL, created INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS entries(id INTEGER PRIMARY KEY AUTOINCREMENT, tx TEXT NOT NULL, account TEXT NOT NULL, amount INTEGER NOT NULL, at INTEGER NOT NULL);
@@ -182,12 +166,8 @@ export class BankDO extends DurableObject<Env> {
   /** `post` for a caller that already runs a transaction (a loan step that also updates its loan row). */
   private postIn(key: string, kind: string, legs: Leg[], memo: string | null = null): PostResult {
     if (!KEY_RE.test(key)) return { ok: false, code: 'bad_key' };
-    if (
-      !legs.length ||
-      legs.some((l) => !ACCOUNT_RE.test(l.account) || !Number.isSafeInteger(l.amount) || l.amount === 0)
-    )
-      return { ok: false, code: 'bad_legs' };
-    if (!balanced(legs)) return { ok: false, code: 'unbalanced' };
+    const error = ledgerStatus(legs);
+    if (error) return { ok: false, code: error };
     const seen = this.sql.exec<{ result: string }>('SELECT result FROM txs WHERE key = ?', key).toArray()[0];
     if (seen) return JSON.parse(seen.result) as PostResult;
     const now = Date.now();

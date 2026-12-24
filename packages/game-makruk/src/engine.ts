@@ -295,10 +295,9 @@ export function makrukSan(
   m: MakrukMove,
   legal: readonly MakrukMove[] = makrukMoves(p),
   replies?: readonly MakrukMove[],
+  check = makrukInCheck(makrukMake(p, m)),
 ): string {
-  const next = makrukMake(p, m);
-  const check = makrukInCheck(next);
-  const mate = check && (replies ?? makrukMoves(next)).length === 0;
+  const mate = check && (replies ?? makrukMoves(makrukMake(p, m))).length === 0;
   const suffix = mate ? '#' : check ? '+' : '';
   const k = makrukKindOf(m.piece);
   const to = makrukSquareName(m.to);

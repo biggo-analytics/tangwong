@@ -84,6 +84,8 @@ export interface MusicCtx {
   listening: boolean;
   /** A uniform integer in [0, n): the game-sdk Rng fits. */
   rng: { int(n: number): number };
+  /** Optional server implementation for large shuffled queues. done includes the current track. */
+  remaining?: (queue: MusicTrack[], done: number[]) => MusicTrack[] | undefined;
 }
 
 /** Where the current song is, in ms. */
@@ -133,7 +135,7 @@ function advance(st: MusicState, ctx: MusicCtx): MusicState {
   if (i < 0 || st.cur === null) return st;
   if (st.shuffle) {
     let done = [...st.done, st.cur];
-    let left = st.queue.filter((t) => t.id !== st.cur && !done.includes(t.id));
+    let left = ctx.remaining?.(st.queue, done) ?? st.queue.filter((t) => t.id !== st.cur && !done.includes(t.id));
     if (left.length === 0 && st.repeat) {
       // a new round: everything but the song that just played is fair game again
       done = [];

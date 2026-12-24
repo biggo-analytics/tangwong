@@ -461,9 +461,9 @@ export function checkRoomMove(layout: Layout, id: number, x: number, y: number, 
   return OK;
 }
 
-/** The plots of the layout that hang together with the first house (edge to edge, LAND_TOUCH_MIN tiles), by id. */
-export function plotsJoined(layout: Layout): Set<number> {
-  const rest: TileRect[] = [houseRect(layout), ...layout.land];
+/** Return reachable row indices, starting at row zero (the house). Storage IDs stay outside the geometry. */
+export function connectedPlots(rest: readonly TileRect[]): Set<number> {
+  if (!rest.length) return new Set<number>();
   const seen = new Set([0]);
   const todo = [0];
   while (todo.length) {
@@ -475,11 +475,18 @@ export function plotsJoined(layout: Layout): Set<number> {
       }
     });
   }
+  return seen;
+}
+
+/** The plots of the layout that hang together with the first house (edge to edge, LAND_TOUCH_MIN tiles), by id. */
+export function plotsJoined(layout: Layout, connected = connectedPlots): Set<number> {
+  const rest: TileRect[] = [houseRect(layout), ...layout.land];
+  const seen = connected(rest);
   return new Set(layout.land.filter((_, i) => seen.has(i + 1)).map((p) => p.id));
 }
 
 /** Can this plot go? Nothing may stand on it, and the land that is left must still hang together with the first house. */
-export function checkLandDel(layout: Layout, id: number, decor: readonly Anchor[]): Check {
+export function checkLandDel(layout: Layout, id: number, decor: readonly Anchor[], connected = connectedPlots): Check {
   const plot = layout.land.find((p) => p.id === id);
   if (!plot) return no('missing');
   if (
@@ -489,17 +496,7 @@ export function checkLandDel(layout: Layout, id: number, decor: readonly Anchor[
   )
     return no('plot_busy');
   const rest = [houseRect(layout), ...layout.land.filter((p) => p.id !== id)];
-  const seen = new Set([0]);
-  const todo = [0];
-  while (todo.length) {
-    const a = rest[todo.pop()!]!;
-    rest.forEach((b, i) => {
-      if (!seen.has(i) && sharedEdge(a, b) >= LAND_TOUCH_MIN) {
-        seen.add(i);
-        todo.push(i);
-      }
-    });
-  }
+  const seen = connected(rest);
   return seen.size === rest.length ? OK : no('would_split');
 }
 

@@ -96,11 +96,15 @@ impl Position {
         false
     }
 
-    fn checked(&self, black: bool) -> bool {
+    fn checked_square(&self, black: bool) -> Option<usize> {
         self.squares
             .iter()
             .position(|&p| p == piece(b'K', black))
-            .is_some_and(|sq| self.attacked(sq, !black))
+            .filter(|&sq| self.attacked(sq, !black))
+    }
+
+    fn checked(&self, black: bool) -> bool {
+        self.checked_square(black).is_some()
     }
 
     fn after(&self, m: Move) -> Self {
@@ -302,21 +306,77 @@ impl Position {
         total
     }
 
+    fn insufficient(&self) -> bool {
+        let mut minors = 0;
+        let mut bishops = 0;
+        let mut shade = None;
+        for (sq, &p) in self.squares.iter().enumerate() {
+            match p.to_ascii_uppercase() {
+                0 | b'K' => continue,
+                b'N' => (),
+                b'B' => {
+                    let colour = (sq / 8 + sq % 8) % 2;
+                    if shade.is_some_and(|s| s != colour) {
+                        return false;
+                    }
+                    shade = Some(colour);
+                    bishops |= if p == b'B' { 1 } else { 2 };
+                }
+                _ => return false,
+            }
+            minors += 1;
+        }
+        // The shared rule requires same-shade bishops belonging to BOTH sides.
+        minors <= 1 || (bishops == 3 && !self.squares.iter().any(|p| p.eq_ignore_ascii_case(&b'N')))
+    }
+
+    // Bare kings, board count eligibility mask (white=1, black=2), lone side
+    // plus one, pieces and limit for starting a new pieces' honour count.
+    fn honour(&self) -> [u8; 5] {
+        let mut seats = [0u8; 2];
+        let (mut rooks, mut khons, mut knights) = (0, 0, 0);
+        let mut bare = true;
+        for &p in &self.squares {
+            match p.to_ascii_uppercase() {
+                0 => continue,
+                b'P' => return [0; 5],
+                b'R' => rooks += 1,
+                b'S' => khons += 1,
+                b'N' => knights += 1,
+                _ => (),
+            }
+            bare &= p.eq_ignore_ascii_case(&b'K');
+            seats[usize::from(p.is_ascii_lowercase())] += 1;
+        }
+        let [white, black] = seats;
+        let pieces = white + black;
+        if white >= 2 && black >= 2 {
+            let mask = match self.score(false, false).cmp(&0) {
+                std::cmp::Ordering::Less => 1,
+                std::cmp::Ordering::Greater => 2,
+                std::cmp::Ordering::Equal => 3,
+            };
+            return [u8::from(bare), mask, 0, 0, 0];
+        }
+        let lone = match (white, black) {
+            (1, 2..) => 1,
+            (2.., 1) => 2,
+            _ => return [u8::from(bare), 0, 0, 0, 0],
+        };
+        // A single khon outranks even two knights in this ruleset.
+        let limit = match (rooks, khons, knights) {
+            (2.., _, _) => 8,
+            (1, _, _) => 16,
+            (_, 2.., _) => 22,
+            (_, 1, _) => 44,
+            (_, _, 2..) => 32,
+            _ => 64,
+        };
+        [0, 0, lone, pieces, limit]
+    }
+
     fn countable(&self) -> bool {
-        !self.squares.iter().any(|p| p.eq_ignore_ascii_case(&b'P'))
-            && self
-                .squares
-                .iter()
-                .filter(|p| p.is_ascii_lowercase())
-                .count()
-                >= 2
-            && self
-                .squares
-                .iter()
-                .filter(|p| p.is_ascii_uppercase())
-                .count()
-                >= 2
-            && self.score(self.black, false) <= 0
+        self.honour()[1] & (1 << u8::from(self.black)) != 0
     }
 
     fn reply_score(&self, m: Move) -> i32 {
@@ -344,7 +404,7 @@ impl Position {
 // Ordered legal moves for reducer validation, timeouts and player views. The
 // fourth byte identifies the special move. Makruk promotion is automatic.
 #[no_mangle]
-pub extern "C" fn game_board_moves(thai: u32, black: u32, castle: u32, ep: i32) -> u32 {
+pub extern "C" fn game_board_moves(thai: u32, black: u32, castle: u32, ep: i32, legal: u32) -> u32 {
     with_buffer(|buf| {
         let mut squares = [0; 64];
         squares.copy_from_slice(&buf[..64]);
@@ -355,7 +415,8 @@ pub extern "C" fn game_board_moves(thai: u32, black: u32, castle: u32, ep: i32) 
             castle,
             ep,
         };
-        let moves = pos.moves();
+        // Spectators of a restored board only need facts, never a move list.
+        let moves = if legal != 0 { pos.moves() } else { Vec::new() };
         for (row, m) in buf.as_chunks_mut::<4>().0.iter_mut().zip(&moves) {
             let kind = match squares[m.from].to_ascii_uppercase() {
                 _ if m.promotion != 0 => 5,
@@ -367,6 +428,15 @@ pub extern "C" fn game_board_moves(thai: u32, black: u32, castle: u32, ep: i32) 
             };
             row.copy_from_slice(&[m.from as u8, m.to as u8, m.promotion, kind]);
         }
+        // Append six bytes to the rows. Zero means the king is not checked.
+        let end = moves.len() * 4;
+        buf[end] = pos.checked_square(pos.black).map_or(0, |sq| sq as u8 + 1);
+        let material = if pos.thai {
+            pos.honour()
+        } else {
+            [u8::from(pos.insufficient()), 0, 0, 0, 0]
+        };
+        buf[end + 1..end + 6].copy_from_slice(&material);
         moves.len() as u32
     })
 }
@@ -493,6 +563,79 @@ mod tests {
         assert!(!p.can_castle(60, true));
         p.squares[8] = b'P';
         assert_eq!(p.moves().iter().filter(|m| m.promotion != 0).count(), 4);
+    }
+
+    #[test]
+    fn facts_follow_moves_and_are_available_without_moves() {
+        for legal in [0, 1] {
+            with_buffer(|buf| {
+                buf[..64].fill(0);
+                buf[0] = b'k';
+                buf[8] = b'R';
+                buf[63] = b'K';
+            });
+            let count = game_board_moves(1, 1, 0, -1, legal);
+            assert_eq!(count > 0, legal != 0);
+            let end = count as usize * 4;
+            with_buffer(|buf| assert_eq!(&buf[end..end + 6], &[1, 0, 0, 2, 3, 16]));
+        }
+    }
+
+    #[test]
+    fn chess_bishop_colours_and_sides() {
+        let mut p = Position {
+            squares: [0; 64],
+            black: false,
+            thai: false,
+            castle: 0,
+            ep: -1,
+        };
+        p.squares[60] = b'K';
+        p.squares[4] = b'k';
+        assert!(p.insufficient());
+        p.squares[2] = b'B';
+        assert!(p.insufficient());
+        p.squares[11] = b'B';
+        assert!(!p.insufficient());
+        p.squares[11] = b'b';
+        assert!(p.insufficient());
+        p.squares[12] = b'N';
+        assert!(!p.insufficient());
+        p.squares[12] = b'b';
+        assert!(!p.insufficient());
+    }
+
+    #[test]
+    fn makruk_honour_limits_and_eligibility() {
+        let mut p = Position {
+            squares: [0; 64],
+            black: false,
+            thai: true,
+            castle: 0,
+            ep: -1,
+        };
+        p.squares[60] = b'K';
+        p.squares[4] = b'k';
+        assert_eq!(p.honour(), [1, 0, 0, 0, 0]);
+        for (i, (piece, limit)) in [
+            (b'M', 64),
+            (b'N', 64),
+            (b'N', 32),
+            (b'S', 44),
+            (b'S', 22),
+            (b'R', 16),
+            (b'R', 8),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            p.squares[i + 8] = piece;
+            assert_eq!(p.honour(), [0, 0, 2, i as u8 + 3, limit]);
+        }
+        p.squares[32] = b'r';
+        assert_eq!(p.honour()[1], 2);
+        p.squares[31] = b'p';
+        assert_eq!(p.honour(), [0; 5]);
     }
 
     #[test]

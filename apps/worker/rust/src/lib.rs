@@ -2,9 +2,13 @@
 //! The Worker owns identity, authorization, validation, storage and external effects.
 #![deny(unsafe_op_in_unsafe_fn)]
 
+mod audience;
 mod games;
 mod hos;
+mod layout;
 mod numeric;
+mod reports;
+mod selection;
 mod spatial;
 mod speech;
 mod team;
