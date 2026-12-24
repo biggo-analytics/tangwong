@@ -5,12 +5,16 @@ import type { LocalMedia } from '../src/lib/media';
 import { gainToPercent, percentToGain } from '../src/lib/mixer';
 import { clearPersonVolumes, personGain, personPercent, personRev, setPersonPercent } from '../src/lib/person-volume';
 import { Mesh } from '../src/lib/rtc';
+import type { SfuMedia } from '../src/lib/sfu';
+import { me } from '../src/lib/store';
 
 beforeEach(() => {
   localStorage.clear();
   clearPersonVolumes();
 });
 afterEach(() => {
+  me.value = undefined;
+  vi.restoreAllMocks();
   localStorage.clear();
   clearPersonVolumes();
   vi.unstubAllGlobals();
@@ -51,6 +55,20 @@ describe('a person level', () => {
     expect(localStorage.getItem('tw-vol-friends')).toBe('1.5');
   });
 
+  it('separates listeners on a shared device and drops the cached gain on sign-out', () => {
+    me.value = { uid: 'first' } as never;
+    setPersonPercent('amy', 75);
+    me.value = { uid: 'second' } as never;
+    expect(personPercent('amy')).toBe(50);
+    setPersonPercent('amy', 20);
+    me.value = { uid: 'first' } as never;
+    expect(personPercent('amy')).toBe(75);
+    localStorage.clear();
+    me.value = null;
+    me.value = { uid: 'first' } as never;
+    expect(personPercent('amy')).toBe(50);
+  });
+
   it('tells followers when it changes', () => {
     const before = personRev.value;
     setPersonPercent('amy', 70);
@@ -88,6 +106,31 @@ describe('Mesh with a person level', () => {
   }
   const audios = (mesh: Mesh) =>
     [...(mesh as unknown as { allLinks(): Iterable<{ audio: HTMLAudioElement }> }).allLinks()].map((l) => l.audio);
+
+  it('applies a saved mute to the first SFU playback and preserves it through a return to mesh', () => {
+    vi.stubGlobal('RTCPeerConnection', FakePC);
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    const house = { sid: signal(1), peer: () => ({ uid: 'amy' }), send() {} };
+    const mesh = new Mesh(house as unknown as HouseSession, {} as LocalMedia);
+    const sfu = mesh.sfu as unknown as { sink(sid: number, media: SfuMedia | null): void };
+    try {
+      setPersonPercent('amy', 0);
+      sfu.sink(2, { pc: new FakePC(), mic: { stream: new MediaStream() } } as unknown as SfuMedia);
+      expect(play).toHaveBeenCalledOnce();
+      const [voice] = audios(mesh);
+      expect(voice!.volume).toBe(0);
+      mesh.setVolume(2, 0.8);
+      setPersonPercent('amy', 25);
+      expect(voice!.volume).toBe(0.4);
+      setPersonPercent('amy', 0);
+      sfu.sink(2, null);
+      mesh.update(new Set([2]), new Set([2]));
+      expect(audios(mesh)).toHaveLength(1);
+      expect(audios(mesh)[0]!.volume).toBe(0);
+    } finally {
+      mesh.closeAll();
+    }
+  });
 
   it('multiplies nearness, the friends master and the person level, and follows the slider at once', async () => {
     vi.stubGlobal('RTCPeerConnection', FakePC);

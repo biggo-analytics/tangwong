@@ -1,5 +1,6 @@
-import { signal } from '@preact/signals';
+import { effect, signal } from '@preact/signals';
 import { gainToPercent, MAX_GAIN, percentToGain } from './mixer';
+import { me } from './store';
 import { storeGet, storeSet } from './util';
 
 /**
@@ -13,12 +14,24 @@ const cache = new Map<string, number>();
 /** Bumped on every change, so a screen or the voice mesh can follow it. */
 export const personRev = signal(0);
 
+// A sign-out (including account erasure in another tab) drops the old in-memory
+// levels. A different account using the same browser gets its own settings.
+let account: string | undefined;
+effect(() => {
+  const uid = me.value?.uid;
+  if (account === uid) return;
+  account = uid;
+  cache.clear();
+  personRev.value = personRev.peek() + 1;
+});
+const personKey = (uid: string) => PERSON_KEY + (account ? `${account}:` : '') + uid;
+
 const clamp = (g: number) => (Number.isFinite(g) ? Math.max(0, Math.min(MAX_GAIN, g)) : 1);
 
 export function personGain(uid: string): number {
   let g = cache.get(uid);
   if (g === undefined) {
-    g = clamp(storeGet<number>(PERSON_KEY + uid, 1));
+    g = clamp(storeGet<number>(personKey(uid), 1));
     cache.set(uid, g);
   }
   return g;
@@ -30,8 +43,8 @@ export function setPersonPercent(uid: string, percent: number) {
   const g = percentToGain(percent);
   cache.set(uid, g);
   try {
-    if (g === 1) localStorage.removeItem(PERSON_KEY + uid);
-    else storeSet(PERSON_KEY + uid, g);
+    if (g === 1) localStorage.removeItem(personKey(uid));
+    else storeSet(personKey(uid), g);
   } catch {
     // storage disabled: the level only lasts until the page closes
   }

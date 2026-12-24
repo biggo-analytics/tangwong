@@ -140,7 +140,6 @@ export class Mesh {
   private healTimer: ReturnType<typeof setInterval> | null = null;
   /** Follows the friends' master volume: every voice is moved when the person drags the slider. */
   private stopMaster: (() => void) | null = null;
-  private stopPersonal: (() => void) | null = null;
   private muted = false;
   private talkers = new Set<number>();
   /** Replaced with TURN-capable servers from the API when the house has them. */
@@ -191,12 +190,8 @@ export class Mesh {
     this.healTimer = setInterval(() => this.heal(), HEAL_MS);
     this.stopMaster = effect(() => {
       const master = friendsVolume.value;
-      for (const l of this.allLinks()) this.applyVolume(l, master);
-    });
-    // a person's own level, moved while they talk, takes hold at once
-    this.stopPersonal = effect(() => {
       personRev.value;
-      for (const l of this.allLinks()) this.applyVolume(l, friendsVolume.peek());
+      for (const l of this.allLinks()) this.applyVolume(l, master);
     });
   }
 
@@ -389,15 +384,15 @@ export class Mesh {
 
   /** The level I chose for this person (see person-volume.ts): 1 when none, or when they are not in the roster. */
   private personal(sid: number) {
-    const uid = this.house.peer(sid)?.uid;
+    const uid = this.house.peer?.(sid)?.uid;
     return uid ? personGain(uid) : 1;
   }
 
   private boostCtx: AudioContext | null = null;
 
   /**
-   * One friend's loudness: how near they are (0 to 1) times the friends master (0 to 2). An audio element stops at 1,
-   * so beyond that the voice goes through a Web Audio gain (made only when first needed; from then on it carries the
+   * One friend's loudness: how near they are (0 to 1) times the master and personal gains (0 to 2 each).
+   * An audio element stops at 1, so beyond that the voice goes through a Web Audio gain (created on demand for the
    * whole level). The remote stream is tapped with createMediaStreamSource, not createMediaElementSource (which gives
    * silence for a WebRTC stream in Chrome). The element keeps playing the stream at volume 0, because Chrome only lets
    * a remote stream flow while it is attached to a playing element. Deafen (`audio.muted`) silences the gain too.
@@ -521,8 +516,6 @@ export class Mesh {
     this.sfu.stop();
     this.stopMaster?.();
     this.stopMaster = null;
-    this.stopPersonal?.();
-    this.stopPersonal = null;
     void this.boostCtx?.close?.().catch(() => {});
     this.boostCtx = null;
     this.watchLevels(false);
@@ -702,8 +695,9 @@ export class Mesh {
     }
     if (l.sfu?.mic !== media.mic) {
       l.audio.srcObject = media.mic?.stream ?? null;
+      // Respect a saved mute from the first forwarded frame, including mesh handoff.
+      this.applyVolume(l, friendsVolume.peek());
       if (media.mic) void l.audio.play().catch(() => undefined);
-      if (l.boost) this.applyVolume(l, friendsVolume.peek());
     }
     l.sfu = media;
     const prev = this.remote.peek().get(sid);
@@ -722,7 +716,7 @@ export class Mesh {
         this.playAudio(audio, sid, 'pause-err');
     });
     audio.muted = this.muted && !this.talkers.has(sid);
-    audio.volume = Math.min(1, friendsVolume.peek());
+    audio.volume = Math.min(1, friendsVolume.peek() * this.personal(sid));
     this.host.append(audio);
     return audio;
   }
@@ -751,8 +745,8 @@ export class Mesh {
       if (i === 0) {
         voiceLog('track', sid, e.track.readyState, e.track.muted);
         audio.srcObject = stream;
+        this.applyVolume(link, friendsVolume.peek());
         this.playAudio(audio, sid, 'track-err');
-        if (link.boost) this.applyVolume(link, friendsVolume.peek());
       } else if (i === 1) this.setRemote(sid, { cam: stream });
       else if (i === 2) this.setRemote(sid, { screen: stream });
     };

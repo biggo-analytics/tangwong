@@ -60,18 +60,13 @@ test('cancelling an invitation closes the window of the person asked; "ไม่
   await a.getByRole('button', { name: 'ยกเลิกที่ยังไม่ตอบ' }).click();
   await expect(call).toHaveCount(0);
 
-  // the gap between two asks to the same person is a few seconds; then asking again works and "ไม่สะดวก" is answered
-  // Each round is short on purpose: while the gap lasts the person's box is disabled, and a plain check() would
-  // wait for the whole budget. A refused ask leaves the waiting window up, so a round withdraws it first.
-  await expect(async () => {
-    const waiting = a.getByRole('dialog', { name: 'กำลังชวนเพื่อน' });
-    if (await waiting.isVisible()) await a.getByRole('button', { name: 'ยกเลิกที่ยังไม่ตอบ' }).click({ timeout: 1000 });
-    const again = a.getByRole('dialog', { name: 'ชวนเพื่อนมาเล่น' });
-    if (!(await again.isVisible())) await table.getByRole('button', { name: 'ชวนเพื่อน' }).click({ timeout: 1000 });
-    await again.getByRole('checkbox', { name: 'แพรว' }).check({ timeout: 1000 });
-    await again.getByRole('button', { name: 'ชวน 1 คน' }).click({ timeout: 1000 });
-    await expect(call).toBeVisible({ timeout: 1500 });
-  }).toPass({ timeout: 30_000 });
+  // Keep this picker open while the per-person cooldown expires.
+  await table.getByRole('button', { name: 'ชวนเพื่อน' }).click();
+  const friend = first.getByRole('checkbox', { name: 'แพรว' });
+  await expect(friend).toBeEnabled();
+  await friend.check();
+  await first.getByRole('button', { name: 'ชวน 1 คน' }).click();
+  await expect(call).toBeVisible();
   await call.getByRole('button', { name: 'ไม่สะดวก' }).click();
   await expect(a.getByText('แพรว ยังไม่สะดวกเล่นตอนนี้')).toBeVisible();
   await expect(a.getByRole('dialog', { name: 'กำลังชวนเพื่อน' })).toHaveCount(0);

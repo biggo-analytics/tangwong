@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals';
-import { DEFAULT_LOOK, INVITE_TTL_MS, type PeerInfo, type TableSummary } from '@tangwong/protocol';
+import { DEFAULT_LOOK, INVITE_GAP_MS, INVITE_TTL_MS, type PeerInfo, type TableSummary } from '@tangwong/protocol';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -27,12 +27,8 @@ let house: HouseSession & {
 };
 const onGo = vi.fn();
 
-/** The picker remembers when each person was asked, so every test starts a minute later than the one before. */
-let clock = Date.now();
 beforeEach(() => {
   vi.useFakeTimers();
-  clock += 60_000;
-  vi.setSystemTime(clock);
   root = document.createElement('div');
   document.body.append(root);
   me.value = { uid: 'me', name: 'ฉัน' } as never;
@@ -166,22 +162,70 @@ it('withdraws every unanswered invitation after INVITE_TTL_MS', () => {
   expect(send.mock.calls.map((c) => c[0])).toEqual([{ t: 'game.invite', to: 2, table: 'xo-1', op: 'end' }]);
 });
 
-it('does not offer someone just invited until the house would take another ask', () => {
+it('unlocks a person at the exact cooldown boundary with the picker still open', () => {
   click(box('แพรว'));
   click(btn('ชวน 1 คน'));
   act(() => house.onGameInvite?.(2, 'xo-1', 'no'));
-  invitePicker.value = 'xo-1';
-  show();
-  expect(box('แพรว').disabled).toBe(true);
-  act(() => {
-    vi.advanceTimersByTime(6000);
-  });
-  // the picker is read again when it opens
-  act(() => {
-    invitePicker.value = null;
-  });
   act(() => {
     invitePicker.value = 'xo-1';
   });
+  const friend = box('แพรว');
+  expect(friend.disabled).toBe(true);
+  expect(box('ต้น').disabled).toBe(false);
+  act(() => {
+    vi.advanceTimersByTime(INVITE_GAP_MS - 1);
+  });
+  expect(friend.disabled).toBe(true);
+  act(() => {
+    vi.advanceTimersByTime(1);
+  });
+  expect(box('แพรว')).toBe(friend);
+  expect(friend.disabled).toBe(false);
+  click(friend);
+  click(btn('ชวน 1 คน'));
+  expect(asks()).toHaveLength(2);
+});
+
+it('keeps separate cooldowns for invitations sent at different times', () => {
+  click(box('แพรว'));
+  click(btn('ชวน 1 คน'));
+  act(() => house.onGameInvite?.(2, 'xo-1', 'no'));
+  act(() => {
+    vi.advanceTimersByTime(1000);
+    invitePicker.value = 'xo-1';
+  });
+  click(box('ต้น'));
+  click(btn('ชวน 1 คน'));
+  act(() => house.onGameInvite?.(3, 'xo-1', 'no'));
+  act(() => {
+    invitePicker.value = 'xo-1';
+    vi.advanceTimersByTime(INVITE_GAP_MS - 1000);
+  });
   expect(box('แพรว').disabled).toBe(false);
+  expect(box('ต้น').disabled).toBe(true);
+  act(() => {
+    vi.advanceTimersByTime(1000);
+  });
+  expect(box('ต้น').disabled).toBe(false);
+});
+
+it('clears a dismissed selection and recomputes seats when someone joins the table', () => {
+  click(box('แพรว'));
+  click(btn('ปิด'));
+  act(() => {
+    invitePicker.value = 'xo-1';
+  });
+  expect(box('แพรว').checked).toBe(false);
+  click(box('แพรว'));
+  click(box('ต้น'));
+  const updated = table(3);
+  updated.players[1] = { ...updated.players[1]!, uid: 'u2' };
+  act(() => {
+    house.tables.value = [updated];
+  });
+  expect(box('แพรว').disabled).toBe(true);
+  expect(box('แพรว').checked).toBe(false);
+  expect(box('ต้น').checked).toBe(true);
+  click(btn('ชวน 1 คน'));
+  expect(asks()).toEqual([{ t: 'game.invite', to: 3, table: 'xo-1', op: 'ask' }]);
 });
