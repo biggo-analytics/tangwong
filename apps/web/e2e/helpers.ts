@@ -341,6 +341,13 @@ export async function placeDecorOnce(
     if ((await cv.getAttribute('data-decor-ghost')) !== 'ok') continue;
     await page.mouse.click(x, y);
     await expect(cv).toHaveAttribute('data-decor', String(before + 1));
+    // The acknowledgement updates the count before the next paint publishes clickable coordinates.
+    await expect
+      .poll(async () => {
+        const positions = (await cv.getAttribute('data-decor-screen')) ?? '';
+        return positions.split(';').filter((entry) => /:-?\d+,-?\d+$/.test(entry)).length;
+      })
+      .toBe(before + 1);
     return [x, y];
   }
   throw new Error('No unobstructed spot with a valid decor preview');
