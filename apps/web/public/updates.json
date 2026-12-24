@@ -1,5 +1,18 @@
 [
   {
+    "id": "mixer-polish",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "หน้าปรับความดังเสียงจัดวางเรียบร้อยขึ้น",
+      "ปุ่มคืนค่าเดิมและเสร็จแล้วไม่ชิดขอบล่างแล้ว และไอคอนเล่นเสียงกับลูกศรในรายการเสียงอยู่ตรงกลางปุ่มพอดี"
+    ],
+    "en": [
+      "Tidier volume mixer",
+      "The Reset and Done buttons no longer touch the bottom edge, and the play and arrow icons in the sound list sit centred in their buttons."
+    ]
+  },
+  {
     "id": "sound-picker",
     "day": null,
     "kind": "improved",
