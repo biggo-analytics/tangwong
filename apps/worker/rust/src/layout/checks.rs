@@ -12,7 +12,7 @@ const WALL: i32 = 5;
 const OUTSIDE: i32 = 6;
 
 impl Rect {
-    fn overlaps(self, b: Self) -> bool {
+    pub(super) fn overlaps(self, b: Self) -> bool {
         self.x < b.right() && b.x < self.right() && self.y < b.bottom() && b.y < self.bottom()
     }
 
@@ -24,7 +24,7 @@ impl Rect {
         free_rows(self, land).is_some_and(|rows| rows[..self.h as usize].iter().all(|&r| r == 0))
     }
 
-    fn face(self, rows: i32) -> Self {
+    pub(super) fn face(self, rows: i32) -> Self {
         Self {
             y: self.bottom(),
             h: rows,

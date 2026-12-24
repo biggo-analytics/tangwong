@@ -398,13 +398,13 @@ The design is in [ADR 0017](adr/0017-contribution-flow-and-continuous-deployment
 
 | Event                                           | Jobs                                                                               | File                                              |
 | ----------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------- |
-| A pull request is opened or pushed to           | `check` + `kernels` → `e2e`, and `dependency-review`                               | [`ci.yml`](../.github/workflows/ci.yml)           |
-| A pull request enters the merge queue           | `check` + `kernels` → `e2e` on the latest `main`                                   | [`ci.yml`](../.github/workflows/ci.yml)           |
-| Push or manual CI run on `main`                 | `check` + `kernels` → `e2e` → optional staging → `deploy` and smoke                | [`ci.yml`](../.github/workflows/ci.yml)           |
+| A pull request is opened or pushed to           | `check` + `kernels` + 16 shards + `dependency-review` → `e2e`                      | [`ci.yml`](../.github/workflows/ci.yml)           |
+| A pull request enters the merge queue           | `check` + `kernels` + 16 shards → `e2e` on the latest `main`                       | [`ci.yml`](../.github/workflows/ci.yml)           |
+| Push or manual CI run on `main`                 | `check` + `kernels` + 16 shards → `e2e` → optional staging → `deploy` and smoke    | [`ci.yml`](../.github/workflows/ci.yml)           |
 | A pull request from a branch of this repository | build → `wrangler preview --name pr-<number>` → smoke test → comment with the link | [`preview.yml`](../.github/workflows/preview.yml) |
 | A pull request is closed                        | Delete the preview and its data                                                    | [`preview.yml`](../.github/workflows/preview.yml) |
 
-The `kernels` job runs `pnpm run wasm:test`, compares results in workerd, measures timings in Node and tests movement delivery. All eight e2e shards wait for `check` and `kernels`. See [testing](testing.en.md).
+The `kernels` job runs `pnpm run wasm:test`, compares results in workerd, measures timings in Node and tests movement delivery. The 16 browser shards run alongside `check` and `kernels`. The required `e2e` check verifies all their results and `dependency-review` when applicable. See [testing](testing.en.md).
 
 The production job runs on `main` after those checks and any enabled [staging deployment](delivery.md).
 

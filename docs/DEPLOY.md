@@ -322,13 +322,13 @@ TANGWONG_URL=https://<host> pnpm admin forget-account <uid> --yes  # ลบก�
 
 | เหตุการณ์                                 | ลำดับงาน                                                               | ไฟล์                                               |
 | --------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------- |
-| เปิดหรือ push เข้า pull request            | `check` + `kernels` → `e2e` และ `dependency-review`                   | [`ci.yml`](../.github/workflows/ci.yml)           |
-| pull request เข้า merge queue            | `check` + `kernels` → `e2e` บน `main` ล่าสุด                            | [`ci.yml`](../.github/workflows/ci.yml)           |
-| push หรือสั่ง CI เองบน `main`              | `check` + `kernels` → `e2e` → staging ถ้าเปิดไว้ → `deploy` และ smoke    | [`ci.yml`](../.github/workflows/ci.yml)           |
+| เปิดหรือ push เข้า pull request            | `check` + `kernels` + 16 shard + `dependency-review` → `e2e`          | [`ci.yml`](../.github/workflows/ci.yml)           |
+| pull request เข้า merge queue            | `check` + `kernels` + 16 shard → `e2e` บน `main` ล่าสุด                 | [`ci.yml`](../.github/workflows/ci.yml)           |
+| push หรือสั่ง CI เองบน `main`              | `check` + `kernels` + 16 shard → `e2e` → staging ถ้ามี → deploy + smoke | [`ci.yml`](../.github/workflows/ci.yml)           |
 | pull request จาก branch ใน repository นี้ | build → `wrangler preview --name pr-<เลข>` → smoke test → comment ลิงก์ | [`preview.yml`](../.github/workflows/preview.yml) |
 | ปิด pull request                         | ลบ preview และข้อมูลของ preview                                         | [`preview.yml`](../.github/workflows/preview.yml) |
 
-งาน `kernels` รัน `pnpm run wasm:test` เทียบผลใน workerd วัดเวลาใน Node และทดสอบการส่งตำแหน่งเมื่อมีโหลด ทั้ง 8 shard ของ e2e รอให้ `check` และ `kernels` ผ่านก่อน ดู[คู่มือทดสอบ](testing.md)
+งาน `kernels` รัน `pnpm run wasm:test` เทียบผลใน workerd วัดเวลาใน Node และทดสอบการส่งตำแหน่งเมื่อมีโหลด ทั้ง 16 shard รันพร้อมกับ `check` และ `kernels` งานบังคับ `e2e` ตรวจว่าทั้งหมดผ่าน รวมถึง `dependency-review` เมื่อมีการตรวจนี้ ดู[คู่มือทดสอบ](testing.md)
 
 งาน production ทำงานบน `main` หลังผลตรวจผ่าน รวมถึง [staging](delivery.md) หากเปิดไว้
 

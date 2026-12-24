@@ -27,7 +27,7 @@ This example is fictional. Choose `new`, `improved` or `fixed`. Use a stable uni
 ## How publication works
 
 - The seed lists selected public changes from 14–19 December 2026. Dates come from successful post-deploy smoke checks in Bangkok time.
-- CI checks the PR against its base. Duplicate IDs, missing history, rewritten days and feature or fix PRs without a new entry fail. Review both languages with the feature. Raw commit messages never appear in the feed.
+- CI verifies the exact PR revision and compares the checkout with the first parent of the tested merge commit, even if the base changed while waiting for a runner. Duplicate IDs, missing history, rewritten days and feature or fix PRs without a new entry fail. Review both languages with the feature. Raw commit messages never appear in the feed.
 - Preview preserves previously published days and marks upcoming entries **In preview**. Local Vite renders all null source dates in the preview group.
 - Production preparation reads the previous build marker and verifies the digest of its public feed. Only dates for matching IDs carry forward. New entries receive the Bangkok day at release preparation. Only the output in `dist` changes before attestation. Retries preserve existing dates. Missing or inconsistent history stops upload after retries. A pre-feed build with a valid build number bootstraps from the seed.
 - After Production smoke tests, CI compares the served updates with the deployed file. Rolling back the website restores the matching feed. Check the Deploy, Smoke test and Verify the published update history steps.

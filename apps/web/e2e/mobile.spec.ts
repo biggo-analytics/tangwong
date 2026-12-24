@@ -58,8 +58,7 @@ test('first visit asks only for a name, and the page scrolls on a short screen',
   await expect.poll(() => page.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
   await expect(p.getByRole('button', { name: /^เข้าบ้าน$/ })).toBeInViewport();
   await noSideScroll(p);
-  await p.getByLabel('ชื่อที่เพื่อนเรียก').fill('ต้น');
-  await p.getByRole('button', { name: /^เข้าบ้าน$/ }).click();
+  await onboard(p, 'ต้น');
   await expect(p.getByRole('heading', { name: 'สร้างบ้านใหม่' })).toBeVisible();
   expect(errors).toEqual([]);
 });
