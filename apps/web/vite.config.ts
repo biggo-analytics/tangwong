@@ -9,6 +9,7 @@ import { defineConfig, normalizePath, type Plugin } from 'vite';
 import { compactCatalogs } from './scripts/catalogs.mjs';
 // @ts-expect-error plain ESM helper without types
 import { makeIcons } from './scripts/icons.mjs';
+import { spyAtlas } from './scripts/spy-atlas';
 // @ts-expect-error plain ESM helper without types
 import { makeWelcomeArt } from './scripts/welcome-art.mjs';
 
@@ -220,7 +221,7 @@ export default defineConfig({
     port: 5173,
     proxy: { '/api': { target: 'http://127.0.0.1:8787', ws: true } },
   },
-  plugins: [speechNotices(), compactCatalogs(), noPilotFilesInBuild(), pwa(), devIcons(), devPilotFiles()],
+  plugins: [speechNotices(), compactCatalogs(), noPilotFilesInBuild(), pwa(), spyAtlas(), devIcons(), devPilotFiles()],
   test: {
     environment: 'happy-dom',
     include: ['test/**/*.test.{ts,tsx}'],

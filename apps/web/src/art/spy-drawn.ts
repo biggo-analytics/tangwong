@@ -128,19 +128,14 @@ class Pix {
       }
     this.d = out;
   }
-  canvas() {
-    const c = document.createElement('canvas');
-    c.width = this.cw;
-    c.height = this.ch;
-    const g = c.getContext('2d')!;
-    const im = g.createImageData(this.cw, this.ch);
+  rgba() {
+    const data = new Uint8Array(this.cw * this.ch * 4);
     this.d.forEach((col, i) => {
       if (!col) return;
-      const [r, gg, b] = hex(col);
-      im.data.set([r!, gg!, b!, 255], i * 4);
+      const [r, g, b] = hex(col);
+      data.set([r!, g!, b!, 255], i * 4);
     });
-    g.putImageData(im, 0, 0);
-    return c;
+    return data;
   }
 }
 
@@ -1511,36 +1506,26 @@ export function weddingLayer(kind: 'bride' | 'groom', layer: 'under' | 'over'): 
   return c;
 }
 
-const cache = new Map<string, HTMLCanvasElement>();
-/** The piece as a ready canvas (outline included, the canvas is 1 px larger than the inner box on every side). */
+export const DRAWN_IDS = /* @__PURE__ */ Object.keys(DRAWN);
+
+/** Render the same pixels for the build-time atlas and the design pilot. Includes the one-pixel outline margin. */
+export function drawnPixels(id: string) {
+  const d = DRAWN[id];
+  if (!d) throw new Error(`missing drawn piece ${id}`);
+  const p = new Pix(d.w, d.h);
+  d.draw(p);
+  if (!d.flat) p.outline();
+  return { width: p.cw, height: p.ch, data: p.rgba() };
+}
+
 export function drawnCanvas(id: string): HTMLCanvasElement {
-  let c = cache.get(id);
-  if (!c) {
-    const d = DRAWN[id];
-    if (!d) throw new Error(`missing drawn piece ${id}`);
-    const p = new Pix(d.w, d.h);
-    d.draw(p);
-    if (!d.flat) p.outline();
-    c = p.canvas();
-    cache.set(id, c);
-  }
+  const { width, height, data } = drawnPixels(id);
+  const c = document.createElement('canvas');
+  c.width = width;
+  c.height = height;
+  const g = c.getContext('2d')!;
+  const im = g.createImageData(width, height);
+  im.data.set(data);
+  g.putImageData(im, 0, 0);
   return c;
 }
-
-/** Draws a piece with its inner bottom-left at (x, base). */
-export function drawDrawn(g: CanvasRenderingContext2D, id: string, x: number, base: number, flip = false) {
-  const c = drawnCanvas(id);
-  const d = DRAWN[id]!;
-  const dx = x - 1;
-  const dy = base - d.h - 1;
-  if (!flip) g.drawImage(c, dx, dy);
-  else {
-    g.save();
-    g.translate(dx + c.width, dy);
-    g.scale(-1, 1);
-    g.drawImage(c, 0, 0);
-    g.restore();
-  }
-}
-
-export const DRAWN_IDS = Object.keys(DRAWN);

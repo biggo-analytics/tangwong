@@ -273,3 +273,13 @@ test('public updates load on demand and use fresh same-origin data outside the P
   assert.match(read('_headers').toString(), /\/updates\.json\s+Cache-Control: no-store/);
   assert.deepEqual(JSON.parse(read('updates.json').toString()), JSON.parse(read('../public/updates.json').toString()));
 });
+
+test('Spy props use a versioned, size-limited sheet outside the startup shell', () => {
+  const files = fs.readdirSync(path.join(dist, 'assets')).filter((f) => /^spy-pieces-[\w-]+\.png$/.test(f));
+  assert.equal(files.length, 1);
+  const [file] = files;
+  const png = read(`assets/${file}`);
+  assert.equal(pngSize(png)[0], 256);
+  assert.ok(png.length <= 16 * 1024, `Spy props use ${png.length} bytes`);
+  assert.ok(!read('index.html').includes(file) && !read('sw.js').includes(file));
+});
