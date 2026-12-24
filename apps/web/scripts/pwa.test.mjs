@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { catalogModule } from './catalogs.mjs';
 import { decodePng } from './icons.mjs';
+import { verifyNoise } from './noise-parity.mjs';
 
 const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist');
 const read = (f) => fs.readFileSync(path.join(dist, f));
@@ -131,6 +132,32 @@ test('the speech worker fetches the original CPU kernel as a separate lazy asset
   const worker = assets.find((name) => /^worker-[\w-]+\.js$/.test(name) && read(`assets/${name}`).includes(wasm));
   assert.ok(worker && !read(`assets/${worker}`).includes(KERNELS));
   assert.ok(read('licenses/poopeyasr/NOTICE.txt').includes('TangWong modified the CPU loader'));
+});
+
+test('RNNoise ships on demand with both local WebAssembly variants, its worklet and notices', async () => {
+  const assets = fs.readdirSync(path.join(dist, 'assets'));
+  const wasm = assets.filter((file) => /^rnnoise(?:_simd)?-[\w-]+\.wasm$/.test(file));
+  assert.equal(wasm.length, 2);
+  const worklet = assets.find(
+    (file) =>
+      file.endsWith('.js') &&
+      read(`assets/${file}`).includes('tw-rnnoise') &&
+      read(`assets/${file}`).includes('registerProcessor'),
+  );
+  assert.ok(worklet);
+  for (const file of [...wasm, worklet]) {
+    assert.ok(!read('index.html').includes(file) && !read('sw.js').includes(file));
+  }
+  assert.ok(read('licenses/rnnoise/NOTICE.txt').includes('BSD 3-Clause'));
+  assert.ok(read('licenses/rnnoise/MIT.txt').includes('MIT License'));
+  const entry = createRequire(import.meta.url);
+  for (const variant of ['rnnoise', 'rnnoise_simd']) {
+    const file = wasm.find((name) => name.startsWith(`${variant}-`));
+    assert.ok(file);
+    const binary = read(`assets/${file}`);
+    assert.deepEqual(binary, fs.readFileSync(entry.resolve(`@sapphi-red/web-noise-suppressor/${variant}.wasm`)));
+    await verifyNoise(read(`assets/${worklet}`).toString(), Uint8Array.from(binary).buffer);
+  }
 });
 
 test('the public client ships no source maps or source map references', () => {

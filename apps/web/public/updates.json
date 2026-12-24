@@ -231,6 +231,19 @@
     ]
   },
   {
+    "id": "noise-strong",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ตัดเสียงรบกวน 3 ระดับ มีโหมดแรงสำหรับเสียงรบกวนรอบตัว",
+      "ในตั้งค่าไมค์เลือกได้ ปิด / ปกติ / แรง โหมดแรงใช้ RNNoise ช่วยลดเสียงรบกวนรอบตัว เช่น เสียงพัดลม แอร์ และคีย์บอร์ด โดยประมวลผลบนเครื่องของคุณ การตั้งค่าเดิมยังอยู่ ถ้าเปิดโหมดแรงไม่ได้จะกลับไปใช้โหมดปกติ"
+    ],
+    "en": [
+      "Noise reduction in 3 levels, with a strong mode for background noise",
+      "In the mic settings choose Off, Normal or Strong. Strong uses RNNoise on your device to reduce background noise such as fans, air conditioners and keyboards. Your previous setting is preserved. If Strong cannot start, the app switches back to Normal."
+    ]
+  },
+  {
     "id": "game-invite",
     "day": null,
     "kind": "new",

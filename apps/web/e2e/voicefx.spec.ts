@@ -30,6 +30,36 @@ const hearsAudio = (p: Page) =>
     { timeout: 20_000 },
   );
 
+// A receiver track can remain live even when RTP has stopped. Silence is a valid result of noise suppression,
+// so require incoming bytes to advance, not audio energy. Older engines may lack receiver stats altogether.
+const receivedAudio = (p: Page) =>
+  p.evaluate(async () => {
+    let total = 0;
+    const pcs = (window as unknown as { __pcs: RTCPeerConnection[] }).__pcs;
+    for (const pc of pcs.filter((x) => x.connectionState !== 'closed')) {
+      for (const r of pc.getReceivers()) {
+        if (r.track.kind !== 'audio' || r.track.readyState !== 'live') continue;
+        if (!r.getStats) return null;
+        const stats = await r.getStats();
+        for (const s of stats.values()) {
+          if (s.type !== 'inbound-rtp') continue;
+          const count = s.bytesReceived ?? s.totalSamplesReceived;
+          if (typeof count !== 'number') return null;
+          total += count;
+        }
+      }
+    }
+    return total;
+  });
+
+async function hearsMore(p: Page) {
+  await hearsAudio(p);
+  const before = await receivedAudio(p);
+  if (before !== null) {
+    await expect.poll(() => receivedAudio(p), { timeout: 20_000 }).toBeGreaterThan(before);
+  }
+}
+
 test('voice changer: the effect goes out on my mic, friends see its badge, and the choice survives a reload', async ({
   browser,
 }) => {
@@ -43,7 +73,8 @@ test('voice changer: the effect goes out on my mic, friends see its badge, and t
 
   await a.locator('.side-links').getByRole('button', { name: 'ตั้งค่าเสียง' }).click();
   const pop = a.getByRole('dialog', { name: 'ตั้งค่าเสียงและกล้อง' });
-  await expect(pop.getByRole('button', { name: /ปกติ/ })).toHaveAttribute('aria-pressed', 'true');
+  const effects = pop.getByRole('group', { name: 'เปลี่ยนเสียง' });
+  await expect(effects.getByRole('button', { name: 'ปกติ', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await pop.getByRole('button', { name: /หุ่นยนต์/ }).click();
   await expect(pop.getByRole('button', { name: /หุ่นยนต์/ })).toHaveAttribute('aria-pressed', 'true');
   // the friend sees the badge next to my name, and still receives my audio
@@ -54,7 +85,7 @@ test('voice changer: the effect goes out on my mic, friends see its badge, and t
   await expect.poll(() => sentAudio(a)).not.toBe(plain);
 
   // back to normal: the badge goes and the raw mic goes out again
-  await pop.getByRole('button', { name: /ปกติ/ }).click();
+  await effects.getByRole('button', { name: 'ปกติ', exact: true }).click();
   await expect(mine.locator('.fxbadge')).toHaveCount(0);
   await expect.poll(() => sentAudio(a)).toBe(plain);
 
@@ -68,5 +99,47 @@ test('voice changer: the effect goes out on my mic, friends see its badge, and t
     'aria-pressed',
     'true',
   );
+  expect(errors).toEqual([]);
+});
+
+test('strong noise suppression swaps the microphone track and keeps the call connected', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านลดเสียง');
+  await a.getByRole('button', { name: 'ไมค์', exact: true }).click();
+  await hearsMore(b);
+  await expect.poll(() => sentAudio(a)).not.toBe('');
+  const plain = await sentAudio(a);
+  await a.locator('.side-links').getByRole('button', { name: 'ตั้งค่าเสียง' }).click();
+  const pop = a.getByRole('dialog', { name: 'ตั้งค่าเสียงและกล้อง' });
+  const noise = pop.getByRole('group', { name: 'ตัดเสียงรบกวน' });
+  const strong = noise.getByRole('button', { name: 'แรง', exact: true });
+  await expect(noise.getByRole('button', { name: 'ปกติ' })).toHaveAttribute('aria-pressed', 'true');
+  await strong.click();
+  await expect
+    .poll(
+      async () => {
+        const track = await sentAudio(a);
+        return !!track && track !== plain;
+      },
+      { timeout: 20_000 },
+    )
+    .toBe(true);
+  await expect(strong).toHaveAttribute('aria-pressed', 'true');
+  await expect(noise).toContainText('พัดลม แอร์ คีย์บอร์ด และเสียงรถ');
+  await hearsMore(b);
+  const filtered = await sentAudio(a);
+  const off = noise.getByRole('button', { name: 'ปิดการตัดเสียงรบกวน' });
+  await off.click();
+  await expect
+    .poll(async () => {
+      const track = await sentAudio(a);
+      return !!track && track !== filtered;
+    })
+    .toBe(true);
+  await expect(off).toHaveAttribute('aria-pressed', 'true');
+  await hearsMore(b);
+  await pop.getByRole('button', { name: 'ปิด', exact: true }).click();
+  await expect(pop).toHaveCount(0);
   expect(errors).toEqual([]);
 });

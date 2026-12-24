@@ -1,9 +1,16 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { LocalMedia } from '../lib/media';
+import type { NoiseLevel } from '../lib/noise-level';
 import { storeSet } from '../lib/util';
 import { fxIcon, fxName, VOICE_FX_OPTIONS, type VoiceFx } from '../lib/voicefx';
 import { VOICE_RINGS, type World } from '../world/engine';
 import { Toggle } from './common';
+
+const NOISE_OPTIONS: [NoiseLevel, string][] = [
+  ['off', 'ปิด'],
+  ['normal', 'ปกติ'],
+  ['strong', 'แรง'],
+];
 
 /** The small tag next to a name while that person speaks with a voice effect. */
 export function FxBadge({ fx }: { fx: VoiceFx }) {
@@ -87,11 +94,30 @@ export function VoicePop({
           ป้องกันลืมปิดไมค์และกล้อง
         </button>
       )}
-      <Toggle
-        label="ตัดเสียงรบกวน"
-        checked={media.noiseSuppression.value}
-        onChange={(v) => void media.setNoiseSuppression(v)}
-      />
+      <fieldset class="ringset fxset nsset">
+        <legend class="rowlbl">ตัดเสียงรบกวน</legend>
+        <div class="fxopts">
+          {NOISE_OPTIONS.map(([id, name]) => (
+            <button
+              type="button"
+              key={id}
+              aria-label={id === 'off' ? 'ปิดการตัดเสียงรบกวน' : undefined}
+              class={media.noiseLevel.value === id ? 'on' : ''}
+              aria-pressed={media.noiseLevel.value === id}
+              onClick={() => void media.setNoiseLevel(id)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        <small>
+          {media.noiseLevel.value === 'strong'
+            ? 'แรง ช่วยลดเสียงรบกวนรอบตัว เช่น เสียงพัดลม แอร์ คีย์บอร์ด และเสียงรถ โดยประมวลผลบนเครื่องของคุณ ใช้ซีพียูเพิ่มขึ้น'
+            : media.noiseLevel.value === 'normal'
+              ? 'ปกติ ใช้ตัวตัดเสียงของเบราว์เซอร์ ถ้ายังได้ยินเสียงรบกวนลองเลือก แรง'
+              : 'ปิด ส่งเสียงไมค์ตามจริง'}
+        </small>
+      </fieldset>
       <Toggle label="กด Space ค้างเพื่อพูด" checked={media.pushToTalk.value} onChange={(v) => media.setPushToTalk(v)} />
       {world && (
         <Toggle label="ประหยัดแบตเตอรี่แผนที่" checked={world.powerSave.value} onChange={(v) => world.setPowerSave(v)} />

@@ -94,9 +94,9 @@ it('labels devices before permission and saves voice, camera, data and map choic
     });
   }
   expect([media.micDevice.value, media.camDevice.value]).toEqual(['mic', 'cam']);
-  for (const s of ['ตัดเสียงรบกวน', 'กด Space ค้างเพื่อพูด', 'ประหยัดเน็ตกล้องและแชร์จอ', 'ประหยัดแบตเตอรี่แผนที่'])
-    await click(toggle(s)!);
-  expect([media.noiseSuppression.value, media.pushToTalk.value, media.saveData.value]).toEqual([false, true, true]);
+  await click([...root.querySelectorAll('.nsset button')].find((b) => b.textContent === 'ปิด') as HTMLElement);
+  for (const s of ['กด Space ค้างเพื่อพูด', 'ประหยัดเน็ตกล้องและแชร์จอ', 'ประหยัดแบตเตอรี่แผนที่']) await click(toggle(s)!);
+  expect([media.noiseLevel.value, media.pushToTalk.value, media.saveData.value]).toEqual(['off', true, true]);
   expect(world.setPowerSave).toHaveBeenCalledWith(true);
   await click(button('สองคน'));
   expect(button('สองคน').getAttribute('aria-pressed')).toBe('true');
@@ -120,7 +120,11 @@ it('keeps settings usable when device enumeration fails and requires a mic befor
   expect(toasts.value.at(-1)?.text).toContain('เปิดไมค์ก่อน');
   await click(button('หุ่นยนต์'));
   expect(button('หุ่นยนต์').getAttribute('aria-pressed')).toBe('true');
-  expect(button('ปกติ').getAttribute('aria-pressed')).toBe('false');
+  expect(
+    [...root.querySelectorAll('.fxset:not(.nsset) button')]
+      .find((b) => b.textContent?.includes('ปกติ'))
+      ?.getAttribute('aria-pressed'),
+  ).toBe('false');
   await act(() => render(h(FxBadge, { fx: media.fx.value }), root));
   expect(root.textContent).toContain('หุ่นยนต์');
 });

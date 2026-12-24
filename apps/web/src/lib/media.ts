@@ -1,5 +1,6 @@
 import { batch, computed, signal } from '@preact/signals';
 import { trackEvent } from './analytics';
+import { loadNoiseLevel, type NoiseLevel, saveNoiseLevel, strongConstraints } from './noise-level';
 import { toast } from './store';
 import { storeGet, storeSet } from './util';
 import { asFx, buildFx, type FxGraph, type VoiceFx } from './voicefx';
@@ -94,7 +95,8 @@ export class LocalMedia {
   readonly loud = computed(() => this.level.value > 0.08);
   readonly micDevice = signal<string>(storeGet('tw-mic', ''));
   readonly camDevice = signal<string>(storeGet('tw-cam', ''));
-  readonly noiseSuppression = signal<boolean>(storeGet('tw-ns', true));
+  /** ปิด / ปกติ / แรง (see noise-level.ts). */
+  readonly noiseLevel = signal<NoiseLevel>(loadNoiseLevel());
   readonly pushToTalk = signal<boolean>(storeGet('tw-ptt', false));
   /** The voice effect ('' for none), kept per device. */
   readonly fx = signal<VoiceFx>(asFx(storeGet('tw-voicefx', '')));
@@ -116,6 +118,10 @@ export class LocalMedia {
     src: MediaStreamAudioSourceNode;
     dest: MediaStreamAudioDestinationNode | null;
   } | null = null;
+  /** แรง: a 48 kHz context and the RNNoise node in it, ready before the graph is built (see prepareStrong). */
+  private strong: { ctx: AudioContext; node: AudioWorkletNode & { destroy(): void } } | null = null;
+  /** Reads the cleaned signal for the level meter while แรง is on. */
+  private tap: AnalyserNode | null = null;
   private readonly pttDown = signal(false);
   /** Keep the user's on/off choice while retrying, but do not advertise an audible mic. */
   readonly recovering = signal(false);
@@ -124,6 +130,8 @@ export class LocalMedia {
   );
   /** A capture being opened, and whether the mic should be on once it is (clicks can come faster). */
   private opening: Promise<unknown> | null = null;
+  /** A disabled replacement awaiting its processor. The previous capture stays live until the handover. */
+  private pendingMic: MediaStreamTrack | null = null;
   private wantMic = false;
   /** Looks the mic over while it should be on (see {@link watchMic}). */
   private micWatch: ReturnType<typeof setInterval> | null = null;
@@ -218,7 +226,9 @@ export class LocalMedia {
         audio: {
           deviceId: deviceId ? { exact: deviceId } : undefined,
           echoCancellation: true,
-          noiseSuppression: this.noiseSuppression.value,
+          // แรง does its own cleaning (RNNoise), so the browser's is left off to keep the two from fighting
+          noiseSuppression: this.noiseLevel.value === 'normal',
+          ...(this.noiseLevel.value === 'strong' ? strongConstraints() : {}),
           autoGainControl: true,
         },
       });
@@ -244,12 +254,24 @@ export class LocalMedia {
       }
       const track = stream.getAudioTracks()[0];
       if (!track || track.readyState === 'ended') throw new DOMException('No live mic', 'NotReadableError');
-      this.rawTrack?.stop();
+      if (this.noiseLevel.value === 'strong') {
+        track.enabled = false;
+        this.pendingMic = track;
+        this.setLive('mic', this.wantMic);
+        await this.prepareStrong(lease, track);
+        if (lease !== this.micLease) return false; // cancelOpening already stopped this capture
+        this.pendingMic = null;
+      } else {
+        this.dropStrong();
+      }
+      const previous = this.rawTrack;
       this.rawTrack = track;
-      const on = this.wantMic;
-      this.setLive('mic', on);
+      // Mute, unmute and push-to-talk can all change during the download.
+      this.setLive('mic', this.wantMic);
+      track.enabled = this.wantMic && (!this.pushToTalk.value || this.pttDown.value);
       this.startMeter(stream);
-      this.applyFx(on && (!this.pushToTalk.value || this.pttDown.value));
+      this.applyFx(track.enabled);
+      if (previous && previous !== track && previous.readyState !== 'ended') previous.stop();
       this.watchMic();
       this.recovering.value = false;
       this.micTries = 0;
@@ -300,8 +322,9 @@ export class LocalMedia {
 
   /** The system suspends an AudioContext too (iOS interruptions, autoplay): the effect and the meter go quiet with it. */
   resumeAudioContext() {
-    const ctx = this.meterCtx;
-    if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') void ctx.resume().catch(() => undefined);
+    for (const ctx of [this.meterCtx, this.strong?.ctx]) {
+      if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') void ctx.resume().catch(() => undefined);
+    }
   }
 
   /** One look at the mic: open it again if it is lost. `ended` is the track whose 'ended' event fired, if any. */
@@ -458,10 +481,16 @@ export class LocalMedia {
     await this.recoverMic();
   }
 
-  /** Let go of the microphone for real: the capture stops and the browser's recording indicator goes away. */
-  releaseMic() {
+  private cancelOpening() {
     this.micLease++;
     this.opening = null;
+    this.pendingMic?.stop();
+    this.pendingMic = null;
+  }
+
+  /** Let go of the microphone for real: the capture stops and the browser's recording indicator goes away. */
+  releaseMic() {
+    this.cancelOpening();
     this.wantMic = false;
     this.unwatchMic();
     this.rawTrack?.stop();
@@ -490,17 +519,23 @@ export class LocalMedia {
     this.gate(this.transmitting.peek());
   }
 
-  async setNoiseSuppression(on: boolean) {
-    this.noiseSuppression.value = on;
-    storeSet('tw-ns', on);
-    if (this.mic.value) await this.setMic(true, true);
-    else if (this.rawTrack) this.releaseMic();
+  async setNoiseLevel(level: NoiseLevel) {
+    if (level === this.noiseLevel.value) return;
+    this.noiseLevel.value = level;
+    saveNoiseLevel(level);
+    await this.refreshMicSettings();
   }
 
   async chooseMic(id: string) {
     this.micDevice.value = id;
     storeSet('tw-mic', id);
-    if (this.mic.value) await this.setMic(true, true);
+    await this.refreshMicSettings();
+  }
+
+  private async refreshMicSettings() {
+    // A previous permission request or model load must never replace a newer choice.
+    if (this.opening) this.cancelOpening();
+    if (this.wantMic) await this.setMic(true, true);
     else if (this.rawTrack) this.releaseMic();
   }
 
@@ -554,20 +589,33 @@ export class LocalMedia {
    * before the old graph is torn down. If the graph cannot be built, the plain voice goes out and a toast says so.
    */
   private applyFx(open: boolean) {
+    // A change to monitoring or effects must not send the unfiltered capture while the model loads.
+    if (this.noiseLevel.value === 'strong' && !this.strong) return;
     const raw = this.rawTrack;
     const old = this.fxGraph;
     const oldSent = this.micTrack;
     this.fxGraph = null;
     let sent = raw;
-    if (raw && (this.fx.value || this.monitor.value)) {
+    const strong = this.noiseLevel.value === 'strong' ? this.strong : null;
+    this.tap = null;
+    if (raw && (this.fx.value || this.monitor.value || strong)) {
       try {
-        const ctx = this.audioCtx();
+        const ctx = strong?.ctx ?? this.audioCtx();
         if (!ctx?.createMediaStreamDestination) throw new Error('no audio graph');
         void ctx.resume().catch(() => undefined);
         const src = ctx.createMediaStreamSource(new MediaStream([raw]));
-        const graph = buildFx(ctx, src, this.fx.value);
+        if (strong) {
+          strong.node.disconnect();
+          src.connect(strong.node);
+        }
+        const graph = buildFx(ctx, strong ? strong.node : src, this.fx.value);
+        if (strong) {
+          this.tap = ctx.createAnalyser();
+          this.tap.fftSize = 512;
+          graph.output.connect(this.tap);
+        }
         let dest: MediaStreamAudioDestinationNode | null = null;
-        if (this.fx.value) {
+        if (this.fx.value || strong) {
           dest = ctx.createMediaStreamDestination();
           graph.output.connect(dest);
           sent = dest.stream.getAudioTracks()[0] ?? raw;
@@ -575,10 +623,12 @@ export class LocalMedia {
         if (this.monitor.value) graph.output.connect(ctx.destination);
         this.fxGraph = { graph, src, dest };
       } catch {
+        if (strong) this.fallbackNoise();
         this.fx.value = '';
         this.monitor.value = false;
+        this.tap = null;
         storeSet('tw-voicefx', '');
-        toast('เปลี่ยนเสียงไม่ได้บนเครื่องนี้ ใช้เสียงปกติแทน');
+        if (!strong) toast('เปลี่ยนเสียงไม่ได้บนเครื่องนี้ ใช้เสียงปกติแทน');
         sent = raw;
       }
     }
@@ -588,6 +638,71 @@ export class LocalMedia {
     this.onTracks?.();
     if (old) this.stopGraph(old);
     if (oldSent && oldSent !== raw && oldSent !== sent) oldSent.stop();
+  }
+
+  /**
+   * แรง needs its worklet and wasm loaded (only now, the first time) and a 48 kHz context. If that fails the level
+   * goes back to ปกติ with a short toast, and the mic that is already open keeps working as it is.
+   */
+  private async prepareStrong(lease: number, track: MediaStreamTrack) {
+    if (this.strong) return;
+    try {
+      const ctx = this.watchCtx(new AudioContext({ sampleRate: 48000 }));
+      void ctx.resume().catch(() => undefined);
+      // Bound the whole startup, including the dynamic import and addModule (neither accepts an AbortSignal).
+      const pending = import('./noise-strong').then(({ createRnnoise }) => createRnnoise(ctx));
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const timeout = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('RNNoise startup timed out')), 12000);
+        });
+        const node = await Promise.race([pending, timeout]);
+        if (lease !== this.micLease) {
+          node.destroy();
+          void ctx.close().catch(() => undefined);
+          return;
+        }
+        this.strong = { ctx, node };
+        node.addEventListener?.('processorerror', () => {
+          if (this.strong?.node !== node) return;
+          this.fallbackNoise();
+          this.applyFx(this.transmitting.peek());
+        });
+      } catch (e) {
+        // A delayed processor may still finish after the deadline. Never connect or leak it.
+        void pending.then((node) => node.destroy()).catch(() => undefined);
+        void ctx.close().catch(() => undefined);
+        throw e;
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch {
+      if (lease === this.micLease) this.fallbackNoise(track);
+    }
+  }
+
+  private fallbackNoise(track = this.rawTrack) {
+    this.dropStrong();
+    this.noiseLevel.value = 'normal';
+    saveNoiseLevel('normal');
+    // The original capture explicitly disabled browser suppression. Restore it without
+    // reopening a muted mic or triggering a second browser permission prompt.
+    void track
+      ?.applyConstraints?.({
+        echoCancellation: true,
+        autoGainControl: true,
+        noiseSuppression: true,
+      })
+      .catch(() => undefined);
+    toast('เปิดโหมดตัดเสียงแรงไม่ได้บนเครื่องนี้ ใช้แบบปกติแทน');
+  }
+
+  private dropStrong() {
+    const s = this.strong;
+    this.strong = null;
+    if (!s) return;
+    s.node.destroy();
+    void s.ctx.close().catch(() => undefined);
   }
 
   private stopGraph(g: NonNullable<LocalMedia['fxGraph']>) {
@@ -600,6 +715,8 @@ export class LocalMedia {
   private dropFx() {
     if (this.fxGraph) this.stopGraph(this.fxGraph);
     this.fxGraph = null;
+    this.tap = null;
+    this.dropStrong();
   }
 
   async chooseCam(id: string) {
@@ -650,7 +767,7 @@ export class LocalMedia {
       src.connect(an);
       const buf = new Uint8Array(an.fftSize);
       const timer = setInterval(() => {
-        an.getByteTimeDomainData(buf);
+        (this.tap ?? an).getByteTimeDomainData(buf);
         let peak = 0;
         for (const b of buf) peak = Math.max(peak, Math.abs(b - 128));
         this.level.value = this.rawTrack?.enabled ? Math.min(1, peak / 64) : 0;

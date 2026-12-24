@@ -163,6 +163,12 @@ function speechNotices(): Plugin {
     name: 'tangwong-speech-notices',
     apply: 'build',
     generateBundle() {
+      const dist = path.dirname(createRequire(import.meta.url).resolve('@sapphi-red/web-noise-suppressor'));
+      this.emitFile({
+        type: 'asset',
+        fileName: 'licenses/rnnoise/MIT.txt',
+        source: fs.readFileSync(path.join(dist, '..', 'LICENSE')),
+      });
       for (const file of ['LICENSE', 'NOTICE']) {
         this.emitFile({
           type: 'asset',
