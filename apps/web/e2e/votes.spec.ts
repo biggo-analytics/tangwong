@@ -78,6 +78,14 @@ test('a vote switched on for the map shows as a card to everybody, who vote from
   await b.getByRole('button', { name: 'แจ้งเตือน', exact: true }).click();
   await expect(b.locator('[data-pmap="mini"]')).toBeVisible();
 
+  // A map overlay must leave the room and audio controls accessible in simple view.
+  const view = b.getByRole('combobox', { name: 'มุมมองบ้าน' });
+  await view.selectOption('simple');
+  await expect(b.locator('.simple-view')).toBeVisible();
+  await expect(b.locator('[data-pmap]')).toHaveCount(0);
+  await view.selectOption('map');
+  await expect(b.locator('[data-pmap="mini"]')).toBeVisible();
+
   // switching it off takes the card off everybody's map
   const again = await openActivity(a, 'โหวต');
   await again.getByRole('button', { name: /ไปทะเลไหม/ }).click();

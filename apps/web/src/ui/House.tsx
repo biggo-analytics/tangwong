@@ -2469,22 +2469,24 @@ function HouseShell({ view }: { view: HouseView }) {
           openTab={openActivity}
         />
         <SocialNotices house={house} openTab={openActivity} enterTable={enterTable} />
-        <PollMapCard
-          house={house}
-          hidden={pollCardHidden({
-            modal: modal.value !== null,
-            activity: activityTab.value !== '',
-            popover: pop.value !== null,
-            board: boardOpen.value,
-            chat: chatOpen.value,
-            profile: profileOpen.value,
-            side: sideOpen.value,
-            rules: rulesOpen.value,
-            tool: tableOpen || decorOpen || buildOpen || world?.deskEdit.value != null || callOpen.value,
-            personMenu: person.value !== null || setCard.value !== null,
-            call: incoming.value > 0 || poke.value > 0 || !!grpInvite.value || asking.value > 0,
-          })}
-        />
+        {!simple && (
+          <PollMapCard
+            house={house}
+            hidden={pollCardHidden({
+              modal: modal.value !== null,
+              activity: activityTab.value !== '',
+              popover: pop.value !== null,
+              board: boardOpen.value,
+              chat: chatOpen.value,
+              profile: profileOpen.value,
+              side: sideOpen.value,
+              rules: rulesOpen.value,
+              tool: tableOpen || decorOpen || buildOpen || world?.deskEdit.value != null || callOpen.value,
+              personMenu: person.value !== null || setCard.value !== null,
+              call: incoming.value > 0 || poke.value > 0 || !!grpInvite.value || asking.value > 0,
+            })}
+          />
+        )}
         <OfficeStatus house={house} media={media} zone={zone.id} open={() => openActivity('cowork')} />
         {!simple && launch('px small-activities')}
         {isLevel(zone.id) && (
