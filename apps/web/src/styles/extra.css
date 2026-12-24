@@ -484,7 +484,7 @@
   }
   .lze-stage-cv {
     width: 64px;
-    height: 128px;
+    height: 104px;
   }
   .lze-turn {
     justify-content: center;
@@ -7734,7 +7734,7 @@ body.pen-page .dock {
 .newlook-face {
   image-rendering: pixelated;
   width: 64px;
-  height: 128px;
+  height: 104px;
 }
 .newlook-acts {
   display: flex;

@@ -17,6 +17,12 @@ function hash(text: string): number {
     h ^= text.charCodeAt(i);
     h = Math.imul(h, 0x01000193);
   }
+  // finalizer: ids that differ in their last character must not give look-alike characters
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 16;
   return h >>> 0;
 }
 
@@ -44,7 +50,11 @@ export function lzFrom(next: () => number): LayeredLook {
 }
 
 /** The character drawn from a person's id (`salt` > 0 asks for another one: "สุ่มใหม่" on the first-visit dialog). */
-export const seededLz = (uid: string, salt = 0): LayeredLook => lzFrom(seeded(hash(salt ? `${uid}#${salt}` : uid)));
+export const seededLz = (uid: string, salt = 0): LayeredLook => {
+  const next = seeded(hash(salt ? `${uid}#${salt}` : uid));
+  for (let i = 0; i < 4; i++) next();
+  return lzFrom(next);
+};
 
 /** A random character (a new person's first look, the editor's dice). */
 export const randomLz = (): LayeredLook => lzFrom(Math.random);

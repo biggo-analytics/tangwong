@@ -81,12 +81,18 @@ function frame(url: string): Promise<ImageData | null> {
   });
 }
 
-/** The most common opaque colour that is not the dark outline. */
+/** The two outline colours every part of the pack is drawn with (#3a3a50 and #46465e). */
+const OUTLINES = [
+  [58, 58, 80],
+  [70, 70, 94],
+] as const;
+
+/** The most common opaque colour that is not the outline. */
 function dominant(data: ImageData): string | null {
   const count = new Map<number, number>();
   for (let i = 0; i < data.data.length; i += 4) {
     const [r, g, b, a] = [data.data[i]!, data.data[i + 1]!, data.data[i + 2]!, data.data[i + 3]!];
-    if (a < 200 || r + g + b < 150) continue;
+    if (a < 200 || OUTLINES.some(([or, og, ob]) => (r - or) ** 2 + (g - og) ** 2 + (b - ob) ** 2 < 300)) continue;
     const k = (r << 16) | (g << 8) | b;
     count.set(k, (count.get(k) ?? 0) + 1);
   }

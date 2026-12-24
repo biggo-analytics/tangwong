@@ -8,6 +8,7 @@ import { t } from '../lib/i18n';
 import { seededLz } from '../lib/look-lz';
 import { me, toast } from '../lib/store';
 import { ProfileForm } from './Profile';
+import '../styles/game-invite.css';
 
 const SEEN = 'tw-lz-seen';
 const seen = () => {
@@ -37,11 +38,12 @@ function Face({ lz }: { lz: LayeredLook }) {
     void lzImages(lz).then((ims) => {
       const g = ref.current?.getContext('2d');
       if (!on || !g) return;
-      g.clearRect(0, 0, 64, 128);
+      g.clearRect(0, 0, 64, 104);
       g.imageSmoothingEnabled = false;
       g.save();
       g.scale(4, 4);
-      drawFrame(g, ims, 3, 0);
+      // the frame is 32 rows tall but the figure only fills rows 7 to 31
+      drawFrame(g, ims, 3, 0, 0, -6);
       g.restore();
     });
     return () => {
@@ -53,7 +55,7 @@ function Face({ lz }: { lz: LayeredLook }) {
       ref={ref}
       class="newlook-face"
       width={64}
-      height={128}
+      height={104}
       role="img"
       aria-label={t('ตัวละครใหม่', 'New character')}
     />
