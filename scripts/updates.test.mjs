@@ -2,7 +2,25 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { checkChange, materialize, published, validate } from './updates.mjs';
+import { checkChange, materialize, published, testedBase, validate } from './updates.mjs';
+
+test('validate against the tested merge parent and require the exact PR head', () => {
+  const current = 'a'.repeat(40);
+  const head = 'b'.repeat(40);
+  const pair = [current, head].join(' ');
+  assert.equal(testedBase(pair, head), current);
+  for (const bad of [
+    '',
+    head,
+    current,
+    [head, current].join(' '),
+    [pair, current].join(' '),
+    ['invalid', head].join(' '),
+  ]) {
+    assert.throws(() => testedBase(bad, head));
+  }
+  assert.throws(() => testedBase(pair, undefined));
+});
 
 const archive = JSON.parse(readFileSync(new URL('../apps/web/public/updates.json', import.meta.url), 'utf8'));
 const prior = {
