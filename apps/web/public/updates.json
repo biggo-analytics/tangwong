@@ -26,6 +26,19 @@
     ]
   },
   {
+    "id": "cooler-app",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ลดการวาดแผนที่ซ้ำขณะใช้แชท",
+      "เมื่อพิมพ์ข้อความ เลื่อนแชท หรือใช้แผงข้าง แผนที่ที่ไม่ได้ขยับไม่ต้องวาดใหม่เต็มความเร็วอีกต่อไป จึงลดงานที่เครื่องต้องทำโดยที่หน้าตายังเหมือนเดิม"
+    ],
+    "en": [
+      "Fewer map redraws while you type or scroll in chat",
+      "When you type, scroll the chat or use a side panel, a map that is not moving no longer repaints at full speed. This reduces work on the device while keeping the same appearance."
+    ]
+  },
+  {
     "id": "report-paste",
     "day": null,
     "kind": "improved",

@@ -102,6 +102,7 @@ import { DESK_PUSH_MS, walksIntoChair } from './desk-walk';
 import { DOOR_SHEET, DoorArt, type SideInfo } from './door-art';
 import { FrameBudget } from './frame-budget';
 import { capWanted, hearsByPlace, nearestVoice, throwIsMine, voiceGain } from './hearing';
+import { aimedAwayFromMap } from './input-target';
 import { litAreas, loadRooms, type PlotArt, paintOpening, paintPlots } from './layout';
 import { canWalk, drawLevel, isLevel, type Level, levelAction, levelBounds, levelZone } from './levels';
 import { dogAt, drawHouseDog, openAppliance } from './life-scene';
@@ -980,7 +981,9 @@ export class World {
     };
     document.addEventListener('visibilitychange', rest);
     this.cleanup.push(() => document.removeEventListener('visibilitychange', rest));
-    const touched = () => {
+    const touched = (e: Event) => {
+      // a key, wheel or touch meant for a text box or a panel (typing, scrolling the chat) leaves the idle map as it is
+      if (aimedAwayFromMap(e.target)) return;
       this.lastInput = performance.now();
       // (under a full-screen view the input is for that view: the map's loop keeps its slow pace)
       if (!this.covered) this.wake();
