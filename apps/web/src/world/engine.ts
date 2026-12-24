@@ -3927,6 +3927,8 @@ export class World {
 
   /** Follow me again (กลับมาที่ฉัน, or I started walking): the camera glides back. */
   endLook() {
+    // a press that was still open can no longer pan or tap: the camera is going back
+    this.lookPress = null;
     if (!this.look) return;
     this.look = false;
     this.looking.value = false;

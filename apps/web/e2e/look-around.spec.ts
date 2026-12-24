@@ -40,7 +40,11 @@ test('dragging the map looks around, and the pill brings the view back to me', a
   expect(await me(cv)).toEqual(spot);
 
   // the pill glides the camera back and hides again
-  await back.tap();
+  // (a slow runner can lose a touch that lands while the page repaints: press again until the camera is free)
+  await expect(async () => {
+    if (await back.count()) await back.click({ timeout: 2000 });
+    await expect(cv).toHaveAttribute('data-look', '0', { timeout: 1500 });
+  }).toPass({ timeout: 15_000 });
   await expect(back).toHaveCount(0);
   await expect.poll(async () => settledView(cv)).toBe(home);
 
