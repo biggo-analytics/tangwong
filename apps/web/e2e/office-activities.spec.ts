@@ -1,13 +1,10 @@
 import { expect, type Page, test } from '@playwright/test';
-import { closePeople, twoInHouse } from './helpers';
+import { closePeople, openActivity, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 const modal = (page: Page) => page.getByRole('dialog', { name: 'กิจกรรมในบ้าน' });
 const pane = (page: Page) => modal(page).locator('.activity-pane');
-async function open(page: Page, label: string) {
-  await page.getByRole('button', { name: 'กิจกรรมในบ้าน', exact: true }).click();
-  await modal(page).getByRole('button', { name: label, exact: true }).click();
-}
+const open = async (page: Page, label: string) => void (await openActivity(page, label));
 
 test('office booking, attendance, help signs and a shared Pomodoro work across browser contexts', async ({
   browser,
@@ -22,24 +19,24 @@ test('office booking, attendance, help signs and a shared Pomodoro work across b
   await open(b, 'จองห้อง');
   await pane(b).getByRole('button', { name: 'ลงชื่อเข้าร่วม' }).click();
   await expect(pane(a)).toContainText('เข้าร่วม 2 คน');
-  await modal(b).getByRole('button', { name: 'งานของฉัน' }).click();
+  await open(b, 'งานของฉัน');
   await expect(pane(b)).toContainText('ซ้อมนำเสนอ');
   await pane(b).getByText('เพิ่มลง Google Calendar').click();
   await expect(pane(b).getByRole('link', { name: 'เปิดแบบฟอร์ม Google Calendar' })).toHaveAttribute(
     'href',
     /^https:\/\/calendar\.google\.com\/calendar\/render\?action=TEMPLATE/,
   );
-  await modal(a).getByRole('button', { name: 'ขอความช่วยเหลือ' }).click();
+  await open(a, 'ขอความช่วยเหลือ');
   await pane(a).getByLabel('ข้อความบนป้าย').fill('ช่วยดูงานนำเสนอ');
   await pane(a).getByRole('button', { name: 'ติดป้าย' }).click();
-  await modal(b).getByRole('button', { name: 'ขอความช่วยเหลือ' }).click();
+  await open(b, 'ขอความช่วยเหลือ');
   await expect(pane(b)).toContainText('ช่วยดูงานนำเสนอ');
   await expect(pane(b).getByRole('button', { name: 'เข้าไปช่วย' })).toBeEnabled();
   await pane(a).getByRole('button', { name: 'เก็บป้าย' }).click();
   await expect(pane(b)).not.toContainText('ช่วยดูงานนำเสนอ');
-  await modal(a).getByRole('button', { name: 'ทำงานด้วยกัน' }).click();
+  await open(a, 'ทำงานด้วยกัน');
   await pane(a).getByRole('button', { name: 'เริ่มจับเวลา' }).click();
-  await modal(b).getByRole('button', { name: 'ทำงานด้วยกัน' }).click();
+  await open(b, 'ทำงานด้วยกัน');
   await pane(b).getByRole('button', { name: 'เข้าร่วมรอบ' }).click();
   await expect(pane(a)).toContainText('ร่วมรอบ 2 คน');
   await expect(pane(b)).toContainText('ช่วงทำงาน');

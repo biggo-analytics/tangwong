@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { MonitorOverview } from '@tangwong/protocol';
+import { reserveSignup } from './helpers';
 
 const local = process.env.TW_LOCAL_MONITOR === '1';
 const endpoint = '**/api/monitor/overview?*';
@@ -131,6 +132,7 @@ test('the local Access issuer signs the real Worker request and only aggregate r
   const api = page.context().request;
   // The e2e storage outlives runs and browsers: a name of this run picks this person out of everyone kept for 7 days.
   const name = `ทดสอบ${Date.now() % 100000}`;
+  await reserveSignup();
   const profile = await api.post('/api/me', {
     headers,
     data: { name, look: { skin: 1, hair: 2, style: 'bob', shirt: 3, pattern: 'stripe' } },

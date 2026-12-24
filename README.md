@@ -253,7 +253,7 @@ Versions are the ones pinned in the `package.json` files on 2026-12-10.
 | PWA                        | Web App Manifest and a service worker                                                                     | Installable, fast start, offline page                                           |
 | Unit and integration tests | Vitest 5.1, fast-check 4.11, `@cloudflare/vitest-plugin` 1.10 (runs inside `workerd`), happy-dom 21       | Durable Objects, WebSockets and the ledger are tested in the production runtime |
 | End-to-end tests           | Playwright 1.65 on Google Chrome and WebKit, with a fake camera and microphone                            | Two real browser users, including a real WebRTC connection                      |
-| CI/CD                      | GitHub Actions                                                                                            | check + kernels, eight e2e shards, deploy and smoke test                        |
+| CI/CD                      | GitHub Actions                                                                                            | check + kernels + 8 shards, e2e, deploy and smoke test                          |
 | Observability              | Workers Logs with structured JSON logs                                                                    | Errors are visible in the Cloudflare dashboard                                  |
 
 See the [tech stack and code map](docs/design/tech-stack.en.md).
@@ -270,6 +270,8 @@ chess, Makruk, Dummy, Pok Deng, meeting attendance and summaries, bookings and d
 The Worker shares poll counts within one broadcast and keeps each member’s selections separate.
 Rust also groups SFU members, forwards binary pen strokes, checks inactive tabs, splits usage by Thai day
 and compares project changes. It reuses room layouts, game results and attendance data within each operation.
+Phase 5 covers track matching, end-of-round updates, locked rooms, media time, plot reclamation,
+scheduling polls and pages of chat attachments. The Worker still checks the live speaker before saving a transcript.
 [ADR 0035](docs/adr/0035-private-pcm.en.md) describes the separate PCM converter in the private speech container.
 See the [backend guide](docs/rust-wasm.en.md) and [ADR 0034](docs/adr/0034-rust-wasm.en.md).
 
@@ -554,8 +556,8 @@ Istanbul, because V8 coverage cannot be collected inside `workerd`. `apps/web` u
 Playwright checks the user journey. Native Rust tests run separately in GitHub Actions.
 
 The end-to-end suite uses fake media devices in both browsers, so it needs no camera or microphone. WebKit here is
-Playwright's build, not Safari itself, so a check on a real iPhone is still worthwhile. CI runs the suite in eight
-shards. After each deploy, `pnpm smoke` checks the live site.
+Playwright's build, not Safari itself, so a check on a real iPhone is still worthwhile. CI balances eight shards by
+file duration. After each deploy, `pnpm smoke` checks the live site.
 
 The full testing guide is in [`docs/testing.en.md`](docs/testing.en.md). Writing tests for a game is covered in
 [`docs/games/testing.en.md`](docs/games/testing.en.md).
@@ -570,7 +572,7 @@ production and runs the smoke test.
 | Workflow                                           | When                                                                                 | What it does                                                                                                                                                                               |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | [`apple.yml`](.github/workflows/apple.yml)         | Changes to the Apple project, its check or workflow on PRs and main, or a manual run | Check the shared Xcode scheme, run macOS tests and build for iPhone Simulator                                                                                                              |
-| [`ci.yml`](.github/workflows/ci.yml)               | Pull requests, merge queue, pushes to `main` or manual runs                          | `check` and `kernels` run in parallel. Both must pass before the eight `e2e` shards start. On `main`, CI attests build provenance, deploys and runs the smoke test.                        |
+| [`ci.yml`](.github/workflows/ci.yml)               | Pull requests, merge queue, pushes to `main` or manual runs                          | Eight shards run alongside `check` and `kernels`. `e2e` verifies all applicable results. On `main`, CI attests build provenance, deploys and runs the smoke test.                          |
 | [`preview.yml`](.github/workflows/preview.yml)     | Pull requests from branches of this repository                                       | Uploads a preview named `pr-<n>` with `wrangler preview`, runs the smoke test, links it in a PR comment, and deletes it when the PR closes. Each preview has its own empty Durable Objects |
 | [`label.yml`](.github/workflows/label.yml)         | Pull requests                                                                        | Labels pull requests for the release notes                                                                                                                                                 |
 | [`scorecard.yml`](.github/workflows/scorecard.yml) | Pushes to `main` and weekly                                                          | OpenSSF Scorecard                                                                                                                                                                          |

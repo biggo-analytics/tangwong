@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { dayKey } from '@tangwong/meeting';
-import { closePeople, pickRoomItem, twoInHouse } from './helpers';
+import { closePeople, openActivity, pickRoomItem, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -66,9 +66,7 @@ test('a morning plan keeps its evening report and helper across carry-over, relo
 
   await a.reload();
   await expect(a.getByText('เชื่อมต่อแล้ว')).toBeVisible();
-  await a.getByRole('button', { name: 'กิจกรรมในบ้าน', exact: true }).click();
-  const activities = a.getByRole('dialog', { name: 'กิจกรรมในบ้าน' });
-  await activities.getByRole('button', { name: 'งานของฉัน', exact: true }).click();
+  const activities = await openActivity(a, 'งานของฉัน');
   const saved = task(tracker(activities));
   await expect(saved).toHaveCount(1);
   await expect(saved.getByText(/^แพรว\s*รับช่วย$/)).toBeVisible();

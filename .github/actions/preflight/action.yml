@@ -1,0 +1,21 @@
+name: Check tracked files
+description: Reject credentials and unlicensed images before checking out private art.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      name: Check tracked files for credentials before loading build secrets
+      run: node scripts/check-secrets.mjs
+    # This repository is public and its images come from the private tangwong-art (LimeZu art may not be
+    # redistributed), so no image may be committed here. .gitignore keeps them out by accident; this catches `git add -f`.
+    # An image made for this repository goes on purpose into .github/allowed-images.txt.
+    - shell: bash
+      name: No images are committed
+      run: |
+        allowed="$(grep -v '^#' .github/allowed-images.txt | sed '/^$/d' || true)"
+        found="$(git ls-files | grep -iE '\.(png|webp|jpe?g|gif|ico|avif|bmp|tiff?)$' | grep -vxF -e "${allowed:-//none//}" || true)"
+        if [ -n "$found" ]; then
+          echo "::error title=Image committed::Images belong in biggo-analytics/tangwong-art (docs/ASSET_LICENSES.md):"
+          echo "$found"
+          exit 1
+        fi

@@ -14,6 +14,7 @@ import { toast } from '../lib/store';
 import { clock, day } from '../lib/util';
 import { useVisibleTick } from '../lib/visible-tick';
 import '../styles/social.css';
+import { socialNews } from './activity-news';
 import { ConfirmButton } from './common';
 import { GroupPhoto, photoScenes } from './GroupPhoto';
 import { lastVisit } from './SocialNotices';
@@ -582,7 +583,7 @@ function Polls(props: Props) {
 function Catchup({ house, openTab, members }: Props) {
   const since = lastVisit(house);
   const now = house.serverNow();
-  const { gifts, album, capsules, polls, votes = [] } = house.social.value;
+  const { gifts } = house.social.value;
   const important = [
     ...house.act.value.items
       .filter((a) => !a.read)
@@ -619,16 +620,7 @@ function Catchup({ house, openTab, members }: Props) {
   ]
     .sort((a, b) => a.at - b.at)
     .slice(0, 5);
-  const news = [
-    { tab: 'gifts', title: 'ของฝากรอเปิด', count: gifts.filter((g) => g.to === house.uid && !g.read).length },
-    {
-      tab: 'poll',
-      title: 'โหวตใหม่',
-      count: polls.filter((p) => p.at > since).length + votes.filter((x) => x.at > since).length,
-    },
-    { tab: 'photos', title: 'รูปหมู่ใหม่', count: album.filter((p) => p.at > since).length },
-    { tab: 'capsules', title: 'แคปซูลที่เปิดแล้ว', count: capsules.filter((c) => c.opened && c.opens > since).length },
-  ].filter((n) => n.count > 0);
+  const news = socialNews(house).filter((n) => n.count > 0);
   return (
     <>
       <p class="muted">

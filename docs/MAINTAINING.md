@@ -130,7 +130,7 @@ preview ไม่ต้องตั้ง TURN การเข้าสู่ร
 
 ### การตรวจ Rust และ Wasm
 
-งาน `kernels` ทำงานขนานกับ `check` ต้องผ่านทั้งคู่จึงจะเริ่มการทดสอบ 8 ส่วนของ `e2e` ที่บังคับไว้ งาน `kernels` ไม่ต้องใช้ภาพ โดยเทียบผลของโมดูลรุ่น release กับ TypeScript ใน workerd และตรวจการส่งตำแหน่งทั้งแบบรวมชุดและแบบเดิม ส่วนเวลาที่วัดใน Node ใช้ประกอบการวิเคราะห์
+การทดสอบเบราว์เซอร์ทั้ง 8 ชุดรันพร้อมกับ `check` และ `kernels` งานบังคับ `e2e` ตรวจว่าทั้งหมดผ่าน รวมถึง `dependency-review` เมื่อมีการตรวจนี้ งาน `kernels` ไม่ต้องใช้ภาพ โดยเทียบผลของโมดูลรุ่น release กับ TypeScript ใน workerd และตรวจการส่งตำแหน่งทั้งแบบรวมชุดและแบบเดิม ส่วนเวลาที่วัดใน Node ใช้ประกอบการวิเคราะห์
 
 หากรีวิวในเครื่อง ให้ติดตั้ง [rustup](https://rustup.rs/) โดย [`apps/worker/rust/rust-toolchain.toml`](../apps/worker/rust/rust-toolchain.toml) กำหนดรุ่นและ target รัน `pnpm run wasm:build` เพื่อสร้างโมดูลและไฟล์ประกาศชนิด แล้วใช้ `pnpm run wasm:test` เพื่อตรวจรูปแบบ ทดสอบแบบ native และรัน Clippy หากพฤติกรรมเปลี่ยน ให้ตรวจ[ผลเทียบใน workerd](testing.md) และ[วิธีเรียกใช้จาก Worker](adr/0034-rust-wasm.md) ไม่ต้องใส่ไฟล์ที่สร้างขึ้นใน PR
 
@@ -203,7 +203,7 @@ gh pr create --fill --head <ประเภท>/<เรื่อง>       # ร
 ## Merge
 
 ```
-อนุมัติ + CI ผ่าน ─► Merge when ready ─► merge queue: check + kernels → e2e บน main ล่าสุด ─► squash เข้า main ─► deploy
+อนุมัติ + CI ผ่าน ─► Merge when ready ─► merge queue: check + kernels + 8 shard → e2e บน main ล่าสุด ─► squash เข้า main ─► deploy
 ```
 
 - กด **Merge when ready** (หรือ `gh pr merge <หมายเลข> --squash`) PR จะเข้าคิว GitHub วาง PR บน `main` ล่าสุด (รวม PR ที่อยู่ก่อนหน้าในคิว) แล้วรัน `check`, `kernels` และ `e2e` อีกครั้ง เมื่อผ่านจึง merge กดได้ตั้งแต่ CI ของ PR ยังไม่จบ PR จะเข้าคิวเองเมื่อพร้อม
@@ -235,7 +235,7 @@ node scripts/merge-own-pr.mjs "${PR:?}" "${TESTED_SHA:?}" --merge
 ## Deploy
 
 ```
-push เข้า main ─► check + kernels ─► e2e ─► staging ถ้าเปิดไว้ ─► production ─► smoke และตรวจข่าวอัปเดต
+push เข้า main ─► check + kernels + 8 shard ─► e2e ─► staging ถ้าเปิดไว้ ─► production ─► smoke และตรวจข่าวอัปเดต
 ```
 
 - `pnpm run build:release` สร้าง Wasm และหน้าเว็บใหม่ CI เตรียมข่าวอัปเดตและรับรองที่มาของไฟล์ใน `apps/web/dist` แล้ว deploy และตรวจ[บริการถอดเสียงส่วนตัว](adr/0030-meeting-speech.md) ก่อนรัน `wrangler deploy --tag <commit> --message <ชื่อ commit>` สำหรับแอป
@@ -261,9 +261,9 @@ push เข้า main ─► check + kernels ─► e2e ─► staging ถ้�
 
 **ตรวจ e2e ที่ไม่ผ่าน**
 
-1. เปิด run ใน Actions แล้วดู log ของ `e2e shard <n>/8` ที่ไม่ผ่าน
+1. เปิด run ใน Actions เพื่อหางานที่ไม่ผ่าน หากเป็นการทดสอบเบราว์เซอร์ ให้ดู log ของ `e2e shard <n>/8`
 2. ดาวน์โหลด artifact `playwright-traces-<n>` แล้วเปิดด้วย `pnpm --filter @tangwong/web exec playwright show-trace <ไฟล์ zip>` (ภาพถูกลบออกจาก trace แล้ว หากลบไม่สำเร็จจะไม่มี artifact)
-3. ทดลองซ้ำในเครื่อง เช่น `pnpm e2e --project=webkit` หรือ `pnpm e2e --shard=<n>/8` (ใช้ `E2E_PORT` หากรันหลายชุดพร้อมกัน)
+3. ทดสอบไฟล์ที่มีปัญหาซ้ำในเครื่อง เช่น `pnpm e2e e2e/xo.spec.ts --project=webkit` หากต้องการรันชุดปกติของ shard นั้น ให้รัน `pnpm run wasm:build` แล้วตามด้วย `node scripts/e2e-shards.mjs <n>` ที่รากโครงการ
 
 - หาก shard ค้างจนหมดเวลา (45 นาที) โดยไม่มี test ใดไม่ผ่าน เช่น ค้างระหว่างติดตั้ง WebKit ให้ run ซ้ำเฉพาะ job ที่ไม่ผ่าน: ปุ่ม "Re-run failed jobs" หรือ `gh run rerun <run-id> --failed`
 - test ที่ผ่านเฉพาะในรอบลองซ้ำ (flaky) ให้เปิด issue เพื่อแก้ ไม่ควรพึ่งการลองซ้ำ
