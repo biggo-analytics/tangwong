@@ -188,7 +188,7 @@ export function LzEditor({
             aria-label={`${label} ${parts[same]?.name ?? g}`}
             onClick={() => set(tab, same)}
           >
-            <Pic lz={{ ...lz, [tab]: same }} crop={CROP_OF[tab]} />
+            <Pic lz={{ ...lz, [tab]: same, ...(tab === 'hair' ? { acc: -1 } : {}) }} crop={CROP_OF[tab]} />
           </button>
         );
       }),
