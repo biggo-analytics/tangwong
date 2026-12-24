@@ -268,26 +268,31 @@ export async function runGithub(config: Config, action: Action, canPublish: () =
     github.commits = history.map((c) => ({
       sha: c.oid,
       title: c.messageHeadline,
-      author: c.author?.user?.login ?? (c.author?.name ?? '').slice(0, 40),
+      author:
+        c.author?.user?.login ?? ((c.author?.name ?? '').includes('@') ? '' : (c.author?.name ?? '').slice(0, 40)),
       at: c.committedDate,
       ...(c.associatedPullRequests?.nodes[0] ? { pr: c.associatedPullRequests.nodes[0].number } : {}),
     }));
   }
   if (action.op === 'githubCommit') {
-    // Only a commit that the list shows can be opened: the list comes from the repository, the sha from the viewer.
-    if (!github.commits?.some((c) => c.sha === action.sha)) return 'ไม่พบ commit นี้ในรายการล่าสุด';
-    const detail = await get(`repos/${repo}/commits/${action.sha}`, token);
-    const parsed = v.safeParse(commitDetail, detail.data);
-    if (!detail.ok || !parsed.success || parsed.output.sha !== action.sha)
-      return 'โหลดรายการไฟล์ของ commit ไม่สำเร็จ หรือใหญ่เกินไป เปิดดูใน GitHub';
-    const files = parsed.output.files ?? [];
-    github.commitFiles = {
-      sha: action.sha,
-      additions: parsed.output.stats?.additions ?? files.reduce((n, f) => n + f.additions, 0),
-      deletions: parsed.output.stats?.deletions ?? files.reduce((n, f) => n + f.deletions, 0),
-      total: files.length,
-      files: files.slice(0, 30).map((f) => ({ name: f.filename.slice(0, 200), add: f.additions, del: f.deletions })),
-    };
+    // Only a commit that the list shows can be opened. A commit that cannot be opened never discards the snapshot:
+    // the list is returned as it is, without commitFiles, so the shared cache stays fresh.
+    if (github.commits?.some((c) => c.sha === action.sha)) {
+      const detail = await get(`repos/${repo}/commits/${action.sha}`, token).catch(() => null);
+      const parsed = detail?.ok ? v.safeParse(commitDetail, detail.data) : null;
+      if (parsed?.success && parsed.output.sha === action.sha) {
+        const files = parsed.output.files ?? [];
+        github.commitFiles = {
+          sha: action.sha,
+          additions: parsed.output.stats?.additions ?? files.reduce((n, f) => n + f.additions, 0),
+          deletions: parsed.output.stats?.deletions ?? files.reduce((n, f) => n + f.deletions, 0),
+          total: files.length,
+          files: files
+            .slice(0, 30)
+            .map((f) => ({ name: f.filename.slice(0, 200), add: f.additions, del: f.deletions })),
+        };
+      }
+    }
   }
   if (utf8.encode(JSON.stringify(github)).length > 98 * 1024) return 'ข้อมูลโครงการมีขนาดเกินกำหนด';
   return { data: { github } };

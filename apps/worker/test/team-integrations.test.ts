@@ -637,8 +637,31 @@ it('lists the default branch commits without e-mail addresses and loads the file
   const other = mock()
     .mockResolvedValueOnce(Response.json(grant))
     .mockResolvedValueOnce(Response.json({ data: { repository: withHistory } }));
-  expect(await run({ op: 'githubCommit', sha: 'c'.repeat(40) }, config)).toContain('ไม่พบ commit');
+  const unlisted = await run({ op: 'githubCommit', sha: 'c'.repeat(40) }, config);
+  expect(unlisted).toMatchObject({ data: { github: { branch: 'main' } } });
+  expect(JSON.stringify(unlisted)).not.toContain('commitFiles');
   expect(other).toHaveBeenCalledTimes(2);
+  // an e-mail address in the git author name is never kept
+  vi.restoreAllMocks();
+  mock()
+    .mockResolvedValueOnce(Response.json(grant))
+    .mockResolvedValueOnce(
+      Response.json({
+        data: {
+          repository: {
+            ...withHistory,
+            defaultBranchRef: {
+              name: 'main',
+              target: {
+                history: page([{ oid: sha, messageHeadline: 't', committedDate: at, author: { name: 'a@b.invalid' } }]),
+              },
+            },
+          },
+        },
+      }),
+    );
+  const mail = await run({ op: 'githubSync' }, config);
+  expect(JSON.stringify(mail)).not.toContain('b.invalid');
 });
 
 it('edits and archives a Trello card on the bound board only, and never deletes', async () => {

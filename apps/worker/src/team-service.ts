@@ -118,7 +118,11 @@ export async function teamRequest(
 ): Promise<TeamReply> {
   const a = request?.action;
   // Two identical publishes within the same minute need explicit review even on different devices.
-  const key = a?.kind === 'provider' ? await digestId(JSON.stringify(a.action)) : '';
+  // Every GitHub read shares one cooldown key, so a member cannot dodge it by asking for different commits.
+  const key =
+    a?.kind === 'provider'
+      ? await digestId(JSON.stringify(a.action.op === 'githubCommit' ? { op: 'githubSync' } : a.action))
+      : '';
   const entry = load(host, zone, uid, a?.kind === 'access' ? a.uid : undefined);
   if (!entry) return forbidden;
   if (!request || !a) return { view: entry.view() };
