@@ -12,7 +12,7 @@ export function PersonVolume({ uid, name }: { uid: string; name: string }) {
       <label>
         <span class="pvol-head">
           <Icon name="speaker" />
-          {label}
+          <span class="sr-only">{label}</span>
         </span>
         <span class="pvol-row">
           <span class="pvol-track">
@@ -29,7 +29,7 @@ export function PersonVolume({ uid, name }: { uid: string; name: string }) {
           <output>{pct}%</output>
         </span>
       </label>
-      <small>เฉพาะเครื่องนี้ คนอื่นไม่เห็น</small>
+      <small class="pvol-note">เฉพาะเครื่องนี้ คนอื่นไม่เห็น</small>
       {pct !== 50 && (
         <button type="button" class="btn sm" onClick={() => setPersonPercent(uid, 50)}>
           คืนค่า 50%
