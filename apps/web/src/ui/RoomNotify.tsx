@@ -1,5 +1,6 @@
 import type { NotifyMode } from '@tangwong/protocol';
-import { useRef, useState } from 'preact/hooks';
+import { createPortal } from 'preact/compat';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import '../styles/room-notify.css';
 import { Ico } from './ChatActions';
@@ -25,19 +26,83 @@ export function notifyText(mode: NotifyMode | undefined, until?: number): string
   return 'ตามค่าเริ่มต้น';
 }
 
+type Choice = { label: string; on: boolean; run: () => void };
+
+/**
+ * The menu of a notification bell. It is drawn into the app root (not inside the chat header, whose panel clips what
+ * overflows it), fixed to the viewport under its button, and flips above or scrolls when there is no room below.
+ */
+function NotifyMenu(props: {
+  anchor: HTMLElement | null;
+  label: string;
+  now: string;
+  items: Choice[];
+  onClose: () => void;
+}) {
+  const { anchor, label, now, items, onClose } = props;
+  const menu = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; maxH: number } | null>(null);
+  const place = () => {
+    const m = menu.current;
+    if (!anchor || !m) return;
+    const a = anchor.getBoundingClientRect();
+    const vw = document.documentElement.clientWidth;
+    const vh = window.innerHeight;
+    const w = m.offsetWidth;
+    const h = m.scrollHeight;
+    const below = vh - a.bottom - 12;
+    const above = a.top - 12;
+    const up = h > below && above > below;
+    const maxH = Math.max(120, up ? above : below);
+    const top = up ? Math.max(8, a.top - 4 - Math.min(h, maxH)) : a.bottom + 4;
+    setPos({ left: Math.max(8, Math.min(a.right - w, vw - w - 8)), top, maxH });
+  };
+  useLayoutEffect(place, [anchor, items.length]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('resize', place);
+    window.addEventListener('keydown', key);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('keydown', key);
+    };
+  }, [anchor]);
+  const root = anchor?.closest('.app') ?? document.body;
+  return createPortal(
+    <div
+      class="rn-menu"
+      role="menu"
+      aria-label={label}
+      ref={menu}
+      style={
+        pos ? { left: `${pos.left}px`, top: `${pos.top}px`, maxHeight: `${pos.maxH}px` } : { visibility: 'hidden' }
+      }
+    >
+      <small>ตอนนี้: {now}</small>
+      {items.map((i) => (
+        <button type="button" role="menuitemradio" aria-checked={i.on} key={i.label} onClick={i.run}>
+          {i.label}
+        </button>
+      ))}
+    </div>,
+    root,
+  );
+}
+
 /** The bell of a private chat: every message, or muted (a private message always counts as tagging you). */
 export function DmNotifyMenu(props: { house: HouseSession; peer: string }) {
   const { house, peer } = props;
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  useOutsideClose(open, () => setOpen(false), box);
+  const btn = useRef<HTMLButtonElement>(null);
+  useOutsideClose(open, () => setOpen(false), '.rnotify, .rn-menu');
   const entry = house.roomNotify.value.find((e) => e.dm === peer);
   const mode = house.dmMode(peer);
   const set = (m: 'all' | 'mute' | 'default', until?: number) => {
     house.setDmNotify(peer, m, until);
     setOpen(false);
   };
-  const items: { label: string; on: boolean; run: () => void }[] = [
+  const items: Choice[] = [
     { label: 'แจ้งทุกข้อความ', on: mode === 'all', run: () => set('all') },
     { label: 'ปิดเสียง', on: mode === 'mute' && entry?.until === undefined, run: () => set('mute') },
     { label: 'ปิดเสียง 1 ชั่วโมง', on: false, run: () => set('mute', Date.now() + HOUR) },
@@ -47,6 +112,7 @@ export function DmNotifyMenu(props: { house: HouseSession; peer: string }) {
   return (
     <div class="rnotify" ref={box}>
       <button
+        ref={btn}
         type="button"
         class={`icon-btn${mode === 'mute' ? ' rn-off' : ''}`}
         aria-label="การแจ้งเตือนของแชทนี้"
@@ -58,14 +124,13 @@ export function DmNotifyMenu(props: { house: HouseSession; peer: string }) {
         <Ico n={mode === 'mute' ? 'bell-off' : 'bell'} />
       </button>
       {open && (
-        <div class="rn-menu" role="menu" aria-label="การแจ้งเตือนของแชทนี้">
-          <small>ตอนนี้: {notifyText(mode, entry?.until)}</small>
-          {items.map((i) => (
-            <button type="button" role="menuitemradio" aria-checked={i.on} key={i.label} onClick={i.run}>
-              {i.label}
-            </button>
-          ))}
-        </div>
+        <NotifyMenu
+          anchor={btn.current}
+          label="การแจ้งเตือนของแชทนี้"
+          now={notifyText(mode, entry?.until)}
+          items={items}
+          onClose={() => setOpen(false)}
+        />
       )}
     </div>
   );
@@ -76,14 +141,15 @@ export function RoomNotifyMenu(props: { house: HouseSession; ch: number }) {
   const { house, ch } = props;
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  useOutsideClose(open, () => setOpen(false), box);
+  const btn = useRef<HTMLButtonElement>(null);
+  useOutsideClose(open, () => setOpen(false), '.rnotify, .rn-menu');
   const entry = house.roomNotify.value.find((e) => e.dm === undefined && e.ch === ch);
   const mode = house.roomMode(ch);
   const set = (m: NotifyMode | 'default', until?: number) => {
     house.setRoomNotify(ch, m, until);
     setOpen(false);
   };
-  const items: { label: string; on: boolean; run: () => void }[] = [
+  const items: Choice[] = [
     { label: 'ทุกข้อความ', on: mode === 'all', run: () => set('all') },
     {
       label: 'เฉพาะเมื่อถูกแท็ก (รวม @ทุกคน)',
@@ -98,6 +164,7 @@ export function RoomNotifyMenu(props: { house: HouseSession; ch: number }) {
   return (
     <div class="rnotify" ref={box}>
       <button
+        ref={btn}
         type="button"
         class={`icon-btn${mode === 'mute' ? ' rn-off' : ''}`}
         aria-label="การแจ้งเตือนของห้องนี้"
@@ -109,14 +176,13 @@ export function RoomNotifyMenu(props: { house: HouseSession; ch: number }) {
         <Ico n={mode === 'mute' ? 'bell-off' : 'bell'} />
       </button>
       {open && (
-        <div class="rn-menu" role="menu" aria-label="การแจ้งเตือนของห้องนี้">
-          <small>ตอนนี้: {notifyText(mode, entry?.until)}</small>
-          {items.map((i) => (
-            <button type="button" role="menuitemradio" aria-checked={i.on} key={i.label} onClick={i.run}>
-              {i.label}
-            </button>
-          ))}
-        </div>
+        <NotifyMenu
+          anchor={btn.current}
+          label="การแจ้งเตือนของห้องนี้"
+          now={notifyText(mode, entry?.until)}
+          items={items}
+          onClose={() => setOpen(false)}
+        />
       )}
     </div>
   );

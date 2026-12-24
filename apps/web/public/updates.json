@@ -1,5 +1,18 @@
 [
   {
+    "id": "chat-mute-menu",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "เมนูแจ้งเตือนของห้องแชทอ่านง่ายและไม่ถูกตัด",
+      "เมนูกระดิ่งในหัวแชทเป็นการ์ดทึบตามธีมกลางวันกลางคืน ไม่โดนแผงตัดหรือโปร่งทับแผนที่ เลื่อนหรือพลิกขึ้นเมื่อที่ไม่พอ และมีเครื่องหมายถูกที่ตัวเลือกปัจจุบัน"
+    ],
+    "en": [
+      "The chat room notification menu is easy to read and no longer clipped",
+      "The bell menu in the chat header is now a solid card that follows the day and night theme. It is no longer cut off by the panel or see-through over the map, it scrolls or flips up when space is short, and the current choice has a check mark."
+    ]
+  },
+  {
     "id": "lock-banner",
     "day": null,
     "kind": "fixed",
