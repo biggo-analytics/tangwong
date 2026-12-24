@@ -1,5 +1,18 @@
 [
   {
+    "id": "share-fit-web",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "จอแชร์และกล้องประชุมขยายพอดีเว็บได้",
+      "เพิ่มปุ่ม \"พอดีเว็บ\" ที่กล่องจอแชร์และกล้อง ภาพขยายเต็มพื้นที่ของเว็บ เว้นแถบปุ่มล่างไว้ให้กดไมค์ แชร์ วางสายได้ ภาพไม่ถูกตัด และวาดบนจอได้เหมือนเดิม ส่วนเต็มจอยังเหมือนเดิม"
+    ],
+    "en": [
+      "Screen share and cameras can fit the web area",
+      "A new \"พอดีเว็บ\" button on the share and camera boxes fills the web area and leaves the bottom dock clear for mic, share and hang up. The picture is never cropped and drawing still works. Full screen is unchanged."
+    ]
+  },
+  {
     "id": "game-invite-many",
     "day": null,
     "kind": "improved",

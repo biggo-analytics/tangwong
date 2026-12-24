@@ -697,6 +697,42 @@
   top: auto;
   max-height: calc(100% - 100px);
 }
+.pip.fit,
+.pip.camstage.fit {
+  left: 14px;
+  right: 14px;
+  top: 14px;
+  bottom: 86px;
+  width: auto;
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  z-index: 7;
+}
+.pip.fit .shv,
+.pip.fit .cammain {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+  display: flex;
+  flex-direction: column;
+}
+.pip.fit .shv video,
+.pip.fit .cammain video {
+  flex: 1;
+  min-height: 0;
+  aspect-ratio: auto;
+  object-fit: contain;
+}
+.pip.fit .camgrid {
+  flex: 1;
+}
+@media (max-width: 640px) {
+  .pip.fit,
+  .pip.camstage.fit {
+    bottom: 72px;
+  }
+}
 .pip .pipsize {
   padding: 2px 10px;
   background: rgba(255, 255, 255, 0.14);
