@@ -10,8 +10,8 @@ import {
   STALE_STANDUP_MS,
 } from '@tangwong/meeting';
 import { expect, it } from 'vitest';
-import { meeting, member, now, roster } from '../scripts/meeting-fixtures';
-import { workerMeeting } from '../src/meeting-rust';
+import { meeting, member, now, referenceMembers, roomPeers, roster } from '../scripts/meeting-fixtures';
+import { meetingMembers, workerMeeting } from '../src/meeting-rust';
 import { wasm } from '../src/wasm';
 
 function step(s: MeetState, a: MeetAction, at = now) {
@@ -89,4 +89,19 @@ it('falls back for oversized or noncanonical retained updates and keeps stable o
   for (const updates of [many, [...many, many[0]!]]) {
     expect(workerMeeting.latest(updates, dayKey(now))).toEqual(meetingCalculations.latest(updates, dayKey(now)));
   }
+});
+
+it('keeps only the earliest active tab per member in the requested room', () => {
+  for (const n of [0, 1, 8, 50, 255, 330]) {
+    const peers = roomPeers(n);
+    expect(meetingMembers(peers, 'meet')).toEqual(referenceMembers(peers));
+    expect(meetingMembers(peers, 'missing')).toEqual([]);
+  }
+  const tabs = roomPeers(4);
+  tabs[1]!.p.sid = 65535;
+  tabs.push({ p: { ...tabs[1]!.p, name: 'duplicate' } });
+  expect(meetingMembers(tabs, 'meet')).toEqual(referenceMembers(tabs));
+  tabs[1]!.p.sid++;
+  expect(meetingMembers(tabs, 'meet')).toEqual(referenceMembers(tabs));
+  expect(wasm.meeting_members(256)).toBe(-1);
 });

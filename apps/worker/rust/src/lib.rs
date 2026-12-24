@@ -14,6 +14,7 @@ mod reports;
 mod selection;
 mod spatial;
 mod speech;
+mod task_order;
 mod team;
 mod wire;
 

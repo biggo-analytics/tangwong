@@ -6,12 +6,10 @@ use super::{free_rows, rects, with_buffer, Rect};
 const OK: i32 = 0;
 const OVERLAP: i32 = 1;
 const LAND: i32 = 2;
-const DISCONNECTED: i32 = 3;
-const DECOR: i32 = 4;
-const FACE: i32 = 5;
-const WALL: i32 = 6;
-const OUTSIDE: i32 = 7;
-const MISSING: i32 = 8;
+const DECOR: i32 = 3;
+const FACE: i32 = 4;
+const WALL: i32 = 5;
+const OUTSIDE: i32 = 6;
 
 impl Rect {
     fn overlaps(self, b: Self) -> bool {
@@ -146,7 +144,7 @@ impl Site<'_> {
     }
 }
 
-// Two leading rectangles (target, then house or previous room), then the four
+// Two leading rectangles (target, then previous room if any), then the four
 // slices. The host omits irrelevant groups and the edited room by storage ID.
 #[no_mangle]
 pub extern "C" fn layout_check(
@@ -181,15 +179,6 @@ pub extern "C" fn layout_check(
             feet,
         };
         match op {
-            0 => {
-                if r.overlaps(old) || land.iter().any(|&p| r.overlaps(p)) {
-                    OVERLAP
-                } else if r.joined(old, edge) || land.iter().any(|&p| r.joined(p, edge)) {
-                    OK
-                } else {
-                    DISCONNECTED
-                }
-            }
             1..=3 => site.room(r, (op != 1).then_some((old, op == 2)), edge, face),
             4 => {
                 if !r.on_land(land) {
@@ -201,39 +190,8 @@ pub extern "C" fn layout_check(
                 }
             }
             5 => site.wall(r),
-            6 => {
-                if walls.iter().any(|&w| w.erased_by(r)) {
-                    OK
-                } else {
-                    MISSING
-                }
-            }
             _ => -1,
         }
-    })
-}
-
-// Desk bounds, followed by the candidate and existing items (x, base, width).
-// Use f64 for exact parity with the web, including stretched or fractional surfaces.
-#[no_mangle]
-pub extern "C" fn layout_desk_place(count: u32, slack: f64, depth: f64) -> i32 {
-    with_buffer(|buf| {
-        let num = |i: usize| f64::from_le_bytes(buf[i * 8..i * 8 + 8].try_into().unwrap());
-        if count as usize > (buf.len() / 8 - 7) / 3 {
-            return -1;
-        }
-        let (x, y, w) = (num(4), num(5), num(6));
-        if x < num(0) - slack || x + w > num(1) + slack || y < num(2) || y > num(3) {
-            return 1;
-        }
-        for i in 0..count as usize {
-            let at = 7 + 3 * i;
-            let (left, base, width) = (num(at), num(at + 1), num(at + 2));
-            if x < left + width && left < x + w && y - depth < base && base - depth < y {
-                return 2;
-            }
-        }
-        0
     })
 }
 
@@ -280,7 +238,7 @@ mod tests {
         assert_eq!(layout_check(2, 1, 0, 0, 1, 4, 2), DECOR);
     }
     #[test]
-    fn checks_land_and_parallel_wall_coverage() {
+    fn checks_parallel_wall_coverage() {
         load(&[
             r(2, 3, 6, 1),
             r(8, 2, 3, 4),
@@ -288,26 +246,7 @@ mod tests {
             r(2, 3, 2, 1),
             r(4, 3, 4, 1),
         ]);
-        assert_eq!(layout_check(0, 0, 0, 0, 0, 2, 2), DISCONNECTED);
         assert_eq!(layout_check(5, 0, 1, 2, 0, 0, 2), OVERLAP);
         assert_eq!(layout_check(5, 0, 1, 1, 0, 0, 2), OK);
-        assert_eq!(layout_check(6, 0, 1, 2, 0, 0, 2), OK);
-    }
-    #[test]
-    fn desk_edges_and_feet_touching_are_allowed() {
-        with_buffer(|buf| {
-            for (b, x) in buf
-                .as_chunks_mut::<8>()
-                .0
-                .iter_mut()
-                .zip([0.0_f64, 40., 0., 10., -3., 4., 9., 0., 8., 12.])
-            {
-                *b = x.to_le_bytes();
-            }
-        });
-        assert_eq!(layout_desk_place(1, 3., 4.), 0);
-        assert_eq!(layout_desk_place(1, 2., 4.), 1);
-        assert_eq!(layout_desk_place(1, 3., 4.1), 2);
-        assert_eq!(layout_desk_place(u32::MAX, 3., 4.), -1);
     }
 }

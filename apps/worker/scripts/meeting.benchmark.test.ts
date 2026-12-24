@@ -8,16 +8,23 @@ import {
   viewSocial,
 } from '@tangwong/protocol';
 import { it } from 'vitest';
-import { workerMeeting } from '../src/meeting-rust';
+import { meetingMembers, workerMeeting } from '../src/meeting-rust';
 import { workerBooking } from '../src/office-rust';
 import { voteCounts } from '../src/selection-rust';
 import { compare, type Probe } from './compare';
-import { booking, house, meeting, member, now, roster } from './meeting-fixtures';
+import { booking, house, meeting, member, now, referenceMembers, roomPeers, roster } from './meeting-fixtures';
 import { ballots } from './phase2-fixtures';
 
 for (const n of [8, 50]) {
   it(`compares meeting start, view and final summary at ${n} people`, () => {
     const ctx = { now, staff: false, inRoom: true, rng: { int: (bound: number) => Math.floor(bound / 2) } };
+    const peers = roomPeers(n);
+    compare(
+      `meeting members ${n}`,
+      1800,
+      () => referenceMembers(peers).length,
+      () => meetingMembers(peers, 'meet').length,
+    );
     const action = roster(n);
     const state = meeting(n);
     const started = meetApply(state, action, ctx);

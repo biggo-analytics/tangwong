@@ -7,6 +7,42 @@ pub extern "C" fn meeting_seconds(ms: f64) -> f64 {
     (ms / 1000.).round().max(0.)
 }
 
+// One four-byte row per socket in the requested room. The first tab in
+// ascending session order supplies the displayed name for each member.
+#[no_mangle]
+pub extern "C" fn meeting_members(count: usize) -> i32 {
+    if count > 255 {
+        return -1;
+    }
+    with_buffer(|b| {
+        let rows = &b.as_chunks::<4>().0[..count];
+        let mut order = [0u8; 255];
+        for (i, row) in rows.iter().enumerate() {
+            if row[2] as usize >= count || row[3] != 0 {
+                return -1;
+            }
+            order[i] = i as u8;
+        }
+        order[..count].sort_unstable_by_key(|&index| {
+            let row = rows[index as usize];
+            (u16::from_le_bytes([row[0], row[1]]), index)
+        });
+        let mut seen = [false; 255];
+        let mut n = 0;
+        for i in 0..count {
+            let index = order[i];
+            let slot = rows[index as usize][2] as usize;
+            if !seen[slot] {
+                seen[slot] = true;
+                order[n] = index;
+                n += 1;
+            }
+        }
+        b[..n].copy_from_slice(&order[..n]);
+        n as i32
+    })
+}
+
 // The first n bytes hold the Fisher-Yates swaps, indexed by the descending
 // upper bound minus one. The remaining bytes are preferred speakers, in order.
 #[no_mangle]
@@ -105,6 +141,16 @@ pub extern "C" fn meeting_updates(count: usize, slots: usize, blockers: u32) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn roster_uses_the_earliest_session_and_preserves_ties() {
+        with_buffer(|b| b[..12].copy_from_slice(&[2, 1, 0, 0, 2, 0, 1, 0, 2, 0, 0, 0]));
+        assert_eq!(meeting_members(3), 2);
+        with_buffer(|b| assert_eq!(&b[..2], &[1, 2]));
+        assert_eq!(meeting_members(256), -1);
+        with_buffer(|b| b[2] = 1);
+        assert_eq!(meeting_members(1), -1);
+    }
+
     #[test]
     fn skip_missing_and_repeated_preferences() {
         with_buffer(|b| b[..8].copy_from_slice(&[0, 0, 2, 1, 2, 255, 2, 0]));

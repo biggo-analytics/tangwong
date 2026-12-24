@@ -54,3 +54,23 @@ export function booking(i: number, zone = 'meet'): OfficeBooking {
   const who = member((i % 9) + 1);
   return { ...who, start, end: start + 30 * minute, id: i + 1, zone, title: 'session', attendees: [who.uid] };
 }
+
+export function roomPeers(n: number) {
+  return Array.from({ length: n }, (_, i) => ({
+    p: {
+      ...member(i % Math.max(1, Math.floor(n * 0.8))),
+      sid: ((i * 37) % n) + 1,
+      name: `tab${i}`,
+      zone: i % 7 === 0 ? 'yard' : 'meet',
+    },
+  }));
+}
+
+export function referenceMembers(peers: ReturnType<typeof roomPeers>) {
+  const seen = new Set<string>();
+  return peers
+    .map(({ p }) => p)
+    .sort((x, y) => x.sid - y.sid)
+    .filter((p) => p.zone === 'meet' && !seen.has(p.uid) && seen.add(p.uid))
+    .map(({ uid, name }) => ({ uid, name }));
+}

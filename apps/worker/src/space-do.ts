@@ -50,6 +50,7 @@ import {
   type Corridor,
   canDelegateRole,
   canGrant,
+  checkLand,
   DECOR_UNDO_MS,
   DEFAULT_LOOK,
   DESK_MAX_ITEMS,
@@ -66,6 +67,7 @@ import {
   type DeskPiece,
   type DmMsg,
   type DmSummary,
+  deskPlace,
   deskSurface,
   deskTable,
   deskTableInFront,
@@ -255,26 +257,23 @@ import {
 import { directory, tableStub, wipeHouseParts } from './house-wipe';
 import {
   checkCorridor,
-  checkLand,
+  checkedWalls,
   checkLandDel,
   checkPlan,
   checkPrefab,
   checkRoom,
   checkRoomEdit,
   checkRoomMove,
-  checkWall,
-  checkWallDel,
-  deskPlace,
   deskTables,
   doorsGoingWith,
+  looseDeskChair,
   orphanDoors,
   planLand,
-  planWalls,
   tilesNotCovered,
   toggleDoor,
 } from './layout-rust';
 import { lineBotEnabled, linePush, whenText } from './line';
-import { workerMeeting } from './meeting-rust';
+import { meetingMembers, workerMeeting } from './meeting-rust';
 import {
   type ClipHeader,
   chargeSpeech,
@@ -2992,12 +2991,8 @@ export class SpaceDO extends DurableObject<Env> {
       const chair = rows.find((r) => r.id === p.desk);
       return chair && { chair, owner: this.deskOwner(chair).uid };
     }
-    if (deskTopWidth(p.item) === undefined) return undefined;
-    for (const chair of rows) {
-      if (isDeskItem(chair.item) && onDeskTop(chair, rows).includes(p))
-        return { chair, owner: this.deskOwner(chair).uid };
-    }
-    return undefined;
+    const chair = looseDeskChair(p, rows);
+    return chair && { chair, owner: this.deskOwner(chair).uid };
   }
 
   /** Delete these pieces and tell everyone. */
@@ -3287,18 +3282,14 @@ export class SpaceDO extends DurableObject<Env> {
   private deskAdd(ws: WebSocket, me: Peer, m: Extract<SpaceClientMsg, { t: 'decor.add' }>, now: number) {
     const fail = (code: string) => this.send(ws, { v: 1, t: 'error', code });
     const rows = this.deskRows();
-    const chair = this.deskChair(m.desk!, rows);
-    if (!chair) return fail('no_desk');
+    const chair = rows.find((r) => r.id === m.desk);
+    const table = chair && deskTable(chair, rows);
+    if (!chair || !table) return fail('no_desk');
     const member = this.memberRow(me.uid);
     if (!member || member.banned || this.deskOwner(chair).uid !== me.uid) return fail('not_allowed');
     const w = DESK_TOP.find(([id]) => id === m.item)?.[2];
-    const table = deskTable(
-      chair,
-      rows.filter((r) => r.id !== chair.id),
-    );
     if (w === undefined) return fail('bad_item');
-    if (!table) return fail('no_desk');
-    const mine = onDeskTop(chair, rows);
+    const mine = onDeskTop(chair, rows, table);
     if (mine.length >= DESK_MAX_ITEMS) return fail('desk_full');
     const others = mine.map((p) => ({ x: p.x, base: p.y, w: deskTopWidth(p.item) ?? 0 }));
     const verdict = deskPlace(deskSurface(table), { x: m.x, base: m.y, w }, others);
@@ -3331,13 +3322,10 @@ export class SpaceDO extends DurableObject<Env> {
     const fail = (code: string) => this.send(ws, { v: 1, t: 'error', code });
     if (owner !== me.uid) return fail('not_allowed');
     const piece = rows.find((r) => r.id === m.id);
-    const table = deskTable(
-      chair,
-      rows.filter((r) => r.id !== chair.id),
-    );
+    const table = deskTable(chair, rows);
     const w = piece && deskTopWidth(piece.item);
     if (!piece || w === undefined || !table) return fail('no_desk');
-    const others = onDeskTop(chair, rows)
+    const others = onDeskTop(chair, rows, table)
       .filter((p) => p.id !== m.id)
       .map((p) => ({ x: p.x, base: p.y, w: deskTopWidth(p.item) ?? 0 }));
     const verdict = deskPlace(deskSurface(table), { x: m.x, base: m.y, w }, others);
@@ -4191,10 +4179,9 @@ export class SpaceDO extends DurableObject<Env> {
       }
       case 'wall.add':
       case 'wall.del': {
-        const r = { x: m.x, y: m.y, w: m.w, h: m.h };
-        const c = m.t === 'wall.add' ? checkWall(layout, r, this.anchors()) : checkWallDel(layout, r);
+        const c = checkedWalls(layout, m, m.t === 'wall.add' ? this.anchors() : []);
         if (!c.ok) return this.layoutError(ws, c.reason);
-        const plan = planWalls(layout, m);
+        const { plan } = c;
         this.ctx.storage.transactionSync(() => {
           for (const id of plan.remove) this.sql.exec('DELETE FROM walls WHERE id = ?', id);
           for (const t of plan.insert)
@@ -5647,16 +5634,6 @@ export class SpaceDO extends DurableObject<Env> {
     return null;
   }
 
-  /** People standing in a meeting room in the order they came in, once each (one may have two tabs open). */
-  private inMeeting(zone: string = MEET_ZONE): MeetPerson[] {
-    const seen = new Set<string>();
-    return this.peers()
-      .map(({ p }) => p)
-      .sort((x, y) => x.sid - y.sid)
-      .filter((p) => p.zone === zone && !seen.has(p.uid) && seen.add(p.uid))
-      .map((p) => ({ uid: p.uid, name: p.name }));
-  }
-
   /** `uid` is no longer in the meeting room on any connection: lower their hand; the last one out opens the lock. */
   private leftMeeting(zone: string, uid: string, except: WebSocket | null) {
     if (this.peers().some(({ ws, p }) => ws !== except && p.uid === uid && p.zone === zone)) return;
@@ -5933,7 +5910,14 @@ export class SpaceDO extends DurableObject<Env> {
         this.sql.exec('DELETE FROM meet_strokes WHERE room = ?', zone);
         return this.toRoom({ v: 1, t: 'mt.wb.clear' }, undefined, zone);
       case 'mt.start':
-        action = { t: 'start', by, present: this.inMeeting(zone), shuffle: m.shuffle, secs: m.secs, first: m.first };
+        action = {
+          t: 'start',
+          by,
+          present: meetingMembers(this.peers(), zone),
+          shuffle: m.shuffle,
+          secs: m.secs,
+          first: m.first,
+        };
         break;
       case 'mt.next':
         action = { t: 'next', by };
@@ -8087,17 +8071,16 @@ export class SpaceDO extends DurableObject<Env> {
           let ok = count < MAX_DECOR && !skipHint.has(r.id) && (!boardSetGame(r.item) || reopened.has(r.id));
           if (ok && r.desk != null) {
             // a desk-top piece: its chair is still there, the owner is the one asking, and the spot is free
-            const chair = this.deskChair(r.desk, live);
-            const table =
-              chair &&
-              deskTable(
-                chair,
-                live.filter((q) => q.id !== chair.id),
-              );
+            const chair = live.find((q) => q.id === r.desk);
+            const table = chair && deskTable(chair, live);
             const w = deskTopWidth(r.item);
             ok = !!chair && !!table && w !== undefined && this.deskOwner(chair).uid === me.uid;
             if (ok) {
-              const others = onDeskTop(chair!, live).map((p) => ({ x: p.x, base: p.y, w: deskTopWidth(p.item) ?? 0 }));
+              const others = onDeskTop(chair!, live, table).map((p) => ({
+                x: p.x,
+                base: p.y,
+                w: deskTopWidth(p.item) ?? 0,
+              }));
               ok = deskPlace(deskSurface(table!), { x: r.x, base: r.y, w: w! }, others) === 'ok';
             }
           } else if (ok) {

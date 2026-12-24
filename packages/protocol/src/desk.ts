@@ -225,8 +225,7 @@ export function onDeskSurface(p: DeskPiece, s: DeskSurface): boolean {
  * The pieces on this chair's desk top: those put there for it (`desk` = its id) and the loose pieces of the ready-made
  * rooms (a PC set, a monitor...) that lie on the surface. Empty when no table stands in front of the chair.
  */
-export function onDeskTop<T extends DeskPiece>(chair: T, pieces: readonly T[]): T[] {
-  const table = deskTable(chair, pieces);
+export function onDeskTop<T extends DeskPiece>(chair: T, pieces: readonly T[], table = deskTable(chair, pieces)): T[] {
   const s = table && deskSurface(table);
   return pieces.filter((p) => {
     if (p === chair || p === table) return false;

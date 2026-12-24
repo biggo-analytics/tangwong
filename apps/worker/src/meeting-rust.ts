@@ -1,6 +1,39 @@
 import { type MeetingCalculations, type MeetPerson, meetingCalculations, type Update } from '@tangwong/meeting';
 import { bytes, scratchView, wasm } from './wasm';
 
+type Session = MeetPerson & { sid: number; zone: string };
+
+/** Filter by verified room first. Only relative member slots and session numbers reach Wasm. */
+export function meetingMembers(peers: readonly { p: Session }[], zone: string): MeetPerson[] {
+  const tabs: Session[] = [];
+  for (const { p } of peers) if (p.zone === zone) tabs.push(p);
+  const slots = new Map<string, number>();
+  const view = scratchView();
+  for (let i = 0; i < tabs.length; i++) {
+    const { uid, sid } = tabs[i]!;
+    if (tabs.length > 255 || !Number.isInteger(sid) || sid < 0 || sid > 65535) {
+      const seen = new Set<string>();
+      return tabs
+        .sort((a, b) => a.sid - b.sid)
+        .filter(({ uid }) => !seen.has(uid) && seen.add(uid))
+        .map(({ uid, name }) => ({ uid, name }));
+    }
+    const slot = slots.get(uid) ?? slots.size;
+    if (slot === slots.size) slots.set(uid, slot);
+    view.setUint16(i * 4, sid, true);
+    view.setUint16(i * 4 + 2, slot, true);
+  }
+  const n = wasm.meeting_members(tabs.length);
+  if (n !== slots.size) throw new RangeError('Invalid meeting roster');
+  const indices = bytes();
+  const result: MeetPerson[] = [];
+  for (let i = 0; i < n; i++) {
+    const { uid, name } = tabs[indices[i]!]!;
+    result.push({ uid, name });
+  }
+  return result;
+}
+
 /** Keep the first live tab for each member. Unknown preferences are encoded as 255. */
 const speakers: MeetingCalculations['speakers'] = (action, rng) => {
   const first = action.first ?? [];
@@ -34,20 +67,24 @@ function select(updates: Update[], day: string, blockers: boolean) {
   const slots = new Map<string, number>();
   const view = scratchView();
   let offset = 0;
-  let lastDay = '';
+  let lastDay: string | undefined;
+  let eligible = false;
   let date = 0;
   for (let i = 0; i < updates.length; i++) {
     const u = updates[i]!;
-    if (blockers ? u.day !== day || !u.blockers : u.day < day) continue;
+    if (u.day !== lastDay) {
+      lastDay = u.day;
+      eligible = blockers ? u.day === day : u.day >= day;
+      if (eligible && !blockers) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(u.day)) return fallback(updates, day);
+        date = calendarNumber(u.day);
+      }
+    }
+    if (!eligible || (blockers && !u.blockers)) continue;
     let slot = 0;
     if (!blockers) {
       slot = slots.get(u.uid) ?? slots.size;
       if (slot === slots.size) slots.set(u.uid, slot);
-      if (u.day !== lastDay) {
-        lastDay = u.day;
-        date = calendarNumber(u.day);
-        if (u.day.length !== 10 || !Number.isInteger(date)) return fallback(updates, day);
-      }
     }
     view.setUint16(offset, i, true);
     view.setUint16(offset + 2, slot, true);

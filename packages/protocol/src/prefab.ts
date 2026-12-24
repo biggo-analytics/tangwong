@@ -542,7 +542,7 @@ function doorwayOpenBy(layout: Layout, d: TileRect, probe: typeof doorwayProbe):
 }
 
 // The placement sequence, IDs, limits and refusal order are shared by preview and Worker.
-const placement = { checkRoom, checkLand, checkWall, checkCorridor, doorwayProbe, orphanDoors };
+const placement = { checkRoom, checkWall, checkCorridor, doorwayProbe, orphanDoors };
 
 const same = (a: TileRect, b: TileRect) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 
@@ -1054,7 +1054,7 @@ export function checkPlan(
   if (plan.fuse) layout = { ...layout, fuse: true };
   let next = layout;
   for (const r of planLand(layout, plan, geometry?.subtract)) {
-    const c = rules.checkLand(next, r);
+    const c = checkLand(next, r);
     if (!c.ok) return c;
     next = { ...next, land: [...next.land, { id: PENDING + ++seq.n, ...r }] };
   }

@@ -52,7 +52,7 @@ it('tallies a choice once across 50 recipients and preserves named picks, ties, 
     named,
     { ...small, id: 3 },
     { ...base, type: 'signup', entries: [{ uid: 'u1', name: 'one', note: '', at: 1 }] },
-    { ...base, type: 'ask', id: 9, next: 2, questions: [{ id: 1, uid: 'u2', text: 'question', likes: ['u3'] }] },
+    { ...base, type: 'ask', id: 9, next: 2, questions: [{ id: 1, uid: 'u2', text: 'question', at: 1, likes: ['u3'] }] },
   ];
   const tally = vi.fn(voteCounts);
   const project = prepareSocialViews(s, 3, tally);

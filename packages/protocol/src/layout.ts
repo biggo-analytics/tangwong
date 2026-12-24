@@ -281,20 +281,14 @@ export function landArea(layout: Layout): number {
   return layout.land.reduce((n, p) => n + p.w * p.h, 0);
 }
 
-export function checkLandBounds(layout: Layout, r: TileRect): Check {
+/** A new plot. Any size from 2 × 2, edge to edge with land that is there (the first house or another plot). */
+export function checkLand(layout: Layout, r: TileRect): Check {
   if (![r.x, r.y, r.w, r.h].every(isInt)) return no('bad_size');
   if (r.w < LAND_MIN || r.h < LAND_MIN) return no('too_small');
   if (r.w > LAND_SIDE_MAX || r.h > LAND_SIDE_MAX) return no('too_big');
   if (layout.land.length >= MAX_LAND_PLOTS || landArea(layout) + r.w * r.h > MAX_LAND_TILES) return no('limit');
   if (r.x < LAND_LIMIT.min || r.y < LAND_LIMIT.min || r.x + r.w > LAND_LIMIT.max || r.y + r.h > LAND_LIMIT.max)
     return no('too_far');
-  return OK;
-}
-
-/** A new plot. Any size from 2 × 2, edge to edge with land that is there (the first house or another plot). */
-export function checkLand(layout: Layout, r: TileRect): Check {
-  const bounds = checkLandBounds(layout, r);
-  if (!bounds.ok) return bounds;
   if (overlaps(r, houseRect(layout)) || layout.land.some((p) => overlaps(r, p))) return no('overlap');
   // one shared edge of LAND_TOUCH_MIN tiles with a single piece of land: the same rule checkLandDel keeps, so a plot
   // held on by two 1-tile corners cannot make every later deletion fail as would_split

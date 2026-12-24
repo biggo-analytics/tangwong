@@ -3,22 +3,17 @@ import {
   type Check,
   chairSize,
   checkCorridorBounds,
-  checkLandBounds,
   checkRoomBounds,
   checkWallBounds,
   checkWallDelBounds,
   doorsGoingWith as collectDoors,
   planLand as collectLand,
-  DESK_FOOT,
   DESK_REACH,
-  DESK_SLACK,
   type DeskPiece,
-  type DeskPlace,
-  type DeskSurface,
-  type DeskThing,
   doorwayProbe as deriveProbe,
+  deskSurface,
+  deskTopWidth,
   FACE_ROWS,
-  houseRect,
   isOfficeChair,
   LAND_TOUCH_MIN,
   type Layout,
@@ -26,6 +21,8 @@ import {
   type LayoutReason,
   MAX_WALLS,
   officeChairFace,
+  onDeskSurface,
+  overlaps,
   type Plan,
   type PlanOp,
   type PrefabOp,
@@ -93,7 +90,7 @@ export function tilesNotCovered(target: TileRect, covered: readonly TileRect[]) 
   return read(0, wasm.layout_uncovered(1 + covered.length));
 }
 
-const rules = { checkRoom, checkLand, checkCorridor, checkWall, doorwayProbe, orphanDoors };
+const rules = { checkRoom, checkCorridor, checkWall, doorwayProbe, orphanDoors };
 const geometry = { connected: connectedPlots, subtract: tilesNotCovered, rules };
 
 export function checkPrefab(layout: Layout, decor: readonly Anchor[], op: PrefabOp, maxDecor: number) {
@@ -181,16 +178,14 @@ export function deskTables<T extends DeskPiece>(pieces: readonly T[]): Map<T, T>
 
 // Shared protocol guards own sizes and quotas. Each geometry check packs only
 // the groups it needs, with the target and previous footprint in rows 0 and 1.
-const ops = { land: 0, room: 1, edit: 2, move: 3, corridor: 4, wall: 5, erase: 6 };
+const ops = { room: 1, edit: 2, move: 3, corridor: 4, wall: 5 };
 const refusals = [
   'overlap',
   'no_land',
-  'not_connected',
   'has_decor',
   'no_face',
   'has_wall',
   'not_inside',
-  'missing',
 ] as const satisfies readonly LayoutReason[];
 function inspect(
   op: keyof typeof ops,
@@ -202,12 +197,16 @@ function inspect(
 ): Check {
   const view = scratchView();
   const footprint = op === 'room' || op === 'edit' || op === 'move';
-  const plots = footprint || op === 'corridor' || op === 'land' ? layout.land : [];
-  const walls = op === 'edit' || op === 'wall' || op === 'erase' ? (layout.walls ?? []) : [];
+  const walls = op === 'edit' || op === 'wall' ? (layout.walls ?? []) : [];
   put(view, 0, r);
-  put(view, 1, previous ?? houseRect(layout));
+  put(view, 1, previous ?? r);
   let row = 2;
-  for (const p of plots) put(view, row++, p);
+  // Plot coverage only depends on tiles inside the footprint and its south face.
+  const area = footprint ? { x: r.x, y: r.y, w: r.w, h: r.h + FACE_ROWS } : r;
+  if (op !== 'wall') {
+    for (const p of layout.land) if (overlaps(area, p)) put(view, row++, p);
+  }
+  const plots = row - 2;
   let rooms = 0;
   if (footprint || op === 'wall') {
     for (const q of layout.rooms)
@@ -217,24 +216,29 @@ function inspect(
       }
   }
   for (const w of walls) put(view, row++, w);
-  // Same anchor convention as anchorIn: the first pixel above the baseline.
-  for (const d of decor) {
+  // Reject unrelated anchors before packing. Resizing must also retain
+  // pieces left behind in the original room. Keep the original row order.
+  const old = op === 'edit' ? previous! : area;
+  const x0 = Math.min(old.x, area.x) * TILE,
+    x1 = Math.max(old.x + old.w, area.x + area.w) * TILE;
+  const y0 = Math.min(old.y, area.y) * TILE,
+    y1 = Math.max(old.y + old.h, area.y + area.h) * TILE;
+  const firstFoot = row;
+  for (let i = 0; i < decor.length; i++) {
+    const d = decor[i]!;
+    const y = d.y - 1;
+    if (y < y0 || y >= y1 || d.x < x0 || d.x >= x1) continue;
     const start = row++ * 8;
     view.setInt16(start, tile(Math.floor(d.x / TILE)), true);
-    view.setInt16(start + 2, tile(Math.floor((d.y - 1) / TILE)), true);
+    view.setInt16(start + 2, tile(Math.floor(y / TILE)), true);
     view.setUint32(start + 4, 0, true);
   }
-  const edge = op === 'land' ? LAND_TOUCH_MIN : layout.map === 'v2' ? SHARE_MIN : 0;
-  const code = wasm.layout_check(ops[op], plots.length, rooms, walls.length, decor.length, edge, FACE_ROWS);
+  const edge = layout.map === 'v2' ? SHARE_MIN : 0;
+  const code = wasm.layout_check(ops[op], plots, rooms, walls.length, row - firstFoot, edge, FACE_ROWS);
   if (code === 0) return { ok: true };
   const reason = refusals[code - 1];
   if (!reason) throw new RangeError('Invalid geometry result');
   return { ok: false, reason };
-}
-
-export function checkLand(layout: Layout, r: TileRect): Check {
-  const bounds = checkLandBounds(layout, r);
-  return bounds.ok ? inspect('land', layout, r, []) : bounds;
 }
 
 export function checkRoom(layout: Layout, r: TileRect, decor: readonly Anchor[], ignore?: number): Check {
@@ -269,9 +273,17 @@ export function checkWall(layout: Layout, r: TileRect, decor: readonly Anchor[])
   return verdict.ok && (layout.walls ?? []).length >= MAX_WALLS ? { ok: false, reason: 'limit' } : verdict;
 }
 
-export function checkWallDel(layout: Layout, r: TileRect): Check {
-  const bounds = checkWallDelBounds(r);
-  return bounds.ok ? inspect('erase', layout, r, []) : bounds;
+/** Use the cut itself as the hit test, so validation never repacks the same walls. */
+export function checkedWalls(
+  layout: Layout,
+  op: Extract<LayoutOp, { t: 'wall.del' | 'wall.add' }>,
+  decor: readonly Anchor[],
+) {
+  const check = op.t === 'wall.add' ? checkWall(layout, op, decor) : checkWallDelBounds(op);
+  if (!check.ok) return check;
+  const plan = planWalls(layout, op);
+  if (op.t === 'wall.del' && !plan.remove.length) return { ok: false, reason: 'missing' } as const;
+  return { ok: true, plan } as const;
 }
 
 function doorQuery(layout: Layout, tx: number, ty: number, orphans: boolean) {
@@ -316,22 +328,12 @@ export function toggleDoor(layout: Layout, tx: number, ty: number) {
   return resolveDoor(layout, tx, ty, doorwayProbe);
 }
 
-export function deskPlace(surface: DeskSurface, piece: DeskThing, others: readonly DeskThing[]): DeskPlace {
-  const view = scratchView();
-  view.setFloat64(0, surface.x0, true);
-  view.setFloat64(8, surface.x1, true);
-  view.setFloat64(16, surface.baseMin, true);
-  view.setFloat64(24, surface.baseMax, true);
-  let at = 32;
-  const add = (p: DeskThing) => {
-    view.setFloat64(at, p.x, true);
-    view.setFloat64(at + 8, p.base, true);
-    view.setFloat64(at + 16, p.w, true);
-    at += 24;
-  };
-  add(piece);
-  for (const other of others) add(other);
-  const value = wasm.layout_desk_place(others.length, DESK_SLACK, DESK_FOOT);
-  if (value < 0) throw new RangeError('Invalid desk placement');
-  return value === 0 ? 'ok' : value === 1 ? 'off_desk' : 'desk_overlap';
+/** An unassigned piece can belong to several overlapping desks. Pick the
+ * first chair in the original order, without rescanning every desk's contents. */
+export function looseDeskChair<T extends DeskPiece>(piece: T, rows: readonly T[]): T | undefined {
+  if (piece.desk !== undefined || deskTopWidth(piece.item) === undefined) return undefined;
+  for (const [chair, table] of deskTables(rows)) {
+    if (piece !== chair && piece !== table && onDeskSurface(piece, deskSurface(table))) return chair;
+  }
+  return undefined;
 }

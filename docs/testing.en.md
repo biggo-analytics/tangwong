@@ -54,7 +54,9 @@ The [`kernels` job](../.github/workflows/ci.yml) runs the two Vitest commands in
 
 ### Reading the Node benchmarks
 
-[The Node configuration](../apps/worker/scripts/benchmark.config.ts) runs `scripts/benchmark.test.ts` and `scripts/*.benchmark.test.ts` one file at a time. The timings include the Worker adapters and data copies for the release Wasm module. The cases cover the checkers bot, movement codecs, game rules and views, layout checks, report calculations, vote counts, music queue shuffling and ledger validation.
+[The Node configuration](../apps/worker/scripts/benchmark.config.ts) runs `scripts/benchmark.test.ts`, `scripts/*.benchmark.test.ts` and `scripts/*.benchmark.test.mjs` one file at a time. The timings include the Worker adapters and data copies for the release Wasm module. The cases cover the checkers bot, movement codecs, game rules and views, layout checks, report calculations, vote counts, music queue shuffling and ledger validation.
+
+[Meetings](../apps/worker/scripts/meeting.benchmark.test.ts) compare the same room sessions, updates, bookings and per-member ballot views. [Task order](../apps/worker/scripts/task-order.benchmark.test.mjs) and [dashboard counters](../apps/worker/scripts/analytics.benchmark.test.mjs) include in-memory SQLite queries on Node. The baseline runs the previous SQL. Results include changes to query and batching strategies. Use workerd for Durable Object compatibility and Node for timings.
 
 [Audience benchmarks](../apps/worker/scripts/audience.benchmark.test.ts) use synthetic groups of 10, 20, 30 and 50 people for near chat, pen strokes and SFU routing. Here the `TS` baseline is the TypeScript loop calling Wasm for each peer. The second path batches decisions. Both exclude socket I/O and media. The [separate load scenarios](load-test.en.md) send movement and whole-house chat over WebSockets.
 

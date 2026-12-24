@@ -50,10 +50,14 @@ function xoStep(s: XoState, { rng }: GameCtx): XoAction | null {
   return { t: 'mark', id: seat.id, cell: wasm.game_xo(style[seat.bot!], s.turn! + 1, roll) };
 }
 
+function isChess(pos: ChessPosition | MakrukPosition): pos is ChessPosition {
+  return 'castle' in pos;
+}
+
 function writePosition(pos: ChessPosition | MakrukPosition) {
   const buf = bytes();
   for (let i = 0; i < 64; i++) buf[i] = pos.board[i]!.charCodeAt(0) || 0;
-  return 'castle' in pos ? [...'KQkq'].reduce((mask, k, i) => (pos.castle.includes(k) ? mask | (1 << i) : mask), 0) : 0;
+  return isChess(pos) ? [...'KQkq'].reduce((mask, k, i) => (pos.castle.includes(k) ? mask | (1 << i) : mask), 0) : 0;
 }
 
 // Reducers replace the whole position on every move. Reuse the analysis from
@@ -63,7 +67,7 @@ function boardAnalysis<P extends ChessPosition | MakrukPosition, M extends Chess
   decode: (pos: P, count: number, result: Uint8Array) => M[],
 ) {
   function read(pos: P, legal: boolean) {
-    const thai = !('castle' in pos);
+    const thai = !isChess(pos);
     const count = wasm.game_board_moves(
       Number(thai),
       pos.side,
@@ -91,7 +95,7 @@ function boardAnalysis<P extends ChessPosition | MakrukPosition, M extends Chess
   }
   const cache = new WeakMap<P, ReturnType<typeof save>>();
   function make(pos: P, move: M): P {
-    const chess = 'castle' in pos ? pos : null;
+    const chess = isChess(pos) ? pos : null;
     const promo = typeof move.promo === 'string' ? move.promo.charCodeAt(0) : move.promo ? 70 : 0; // F in Makruk
     const count = wasm.game_board_after(
       Number(!chess),
@@ -110,7 +114,7 @@ function boardAnalysis<P extends ChessPosition | MakrukPosition, M extends Chess
     const next = { ...pos };
     next.board = pos.board.slice();
     next.side = result[offset + 16] ? 1 : 0;
-    if ('castle' in next) {
+    if (isChess(next)) {
       const data = scratchView();
       next.half = data.getFloat64(offset, true);
       next.full = data.getFloat64(offset + 8, true);

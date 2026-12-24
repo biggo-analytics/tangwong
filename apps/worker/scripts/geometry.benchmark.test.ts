@@ -21,15 +21,13 @@ const furniture = Array.from({ length: MAX_DECOR }, (_, i) => ({
 it('measures placement and occupied-room changes on land split into 48 plots', () => {
   const target = { ...room, x: 24 };
   const corridor = { x: 4, y: -46, w: 32, h: 2 };
-  const plot = { x: 48, y: -8, w: 8, h: 8 };
   const checks = (
-    api: Pick<typeof worker, 'checkRoom' | 'checkRoomEdit' | 'checkRoomMove' | 'checkLand' | 'checkCorridor'>,
+    api: Pick<typeof worker, 'checkRoom' | 'checkRoomEdit' | 'checkRoomMove' | 'checkCorridor'>,
   ): Record<string, Probe> => ({
     'room add': () => +api.checkRoom(layout, target, furniture).ok,
     'room move': (i) => +api.checkRoomMove(layout, 1, 24, -48 + (i % 8), furniture).ok,
     'room edit': (i) => +api.checkRoomEdit(layout, 1, { ...room, w: 24 - (i % 8) }, furniture).ok,
     'corridor clearance': () => +api.checkCorridor(layout, corridor, furniture).ok,
-    'land join': () => +api.checkLand(layout, plot).ok,
   });
   const a = checks(web),
     b = checks(worker);
@@ -59,16 +57,28 @@ it('includes the full door, orphan and wall adapters on a divided floor', () => 
     (check: typeof worker.checkWall): Probe =>
     () =>
       +check(plan, candidate, furniture).ok;
+  const cuts = walls.map((w) => ({ ...w, t: 'wall.del' as const, w: 1, x: w.x + 4 }));
+  // The Worker checks for a hit as part of the actual cut. Include the full
+  // validated plan on both sides rather than timing two independent scans.
   const del =
-    (check: typeof worker.checkWallDel): Probe =>
-    (i) =>
-      +check(plan, walls[i % walls.length]!).ok;
+    (compiled: boolean): Probe =>
+    (i) => {
+      const op = cuts[i % cuts.length]!;
+      const result = compiled
+        ? worker.checkedWalls(plan, op, [])
+        : web.checkWallDel(plan, op).ok
+          ? ({ ok: true, plan: web.planWalls(plan, op) } as const)
+          : ({ ok: false } as const);
+      if (!result.ok) throw Error('Expected a wall to remove');
+      const p = result.plan;
+      return p.remove.length + p.insert.length + (p.dropDoors[0] ?? 0);
+    };
   const tap =
     (check: typeof worker.toggleDoor): Probe =>
     (i) =>
       +check(plan, 1 + (i % 22), -46).ok;
   compare('wall addition with decor', 500, wall(web.checkWall), wall(worker.checkWall));
-  compare('wall erasure hit', 2000, del(web.checkWallDel), del(worker.checkWallDel));
+  compare('wall erasure validation + cut + door support', 500, del(false), del(true));
   compare('door toggle', 60, tap(web.toggleDoor), tap(worker.toggleDoor));
   compare(
     'orphan sweep',
@@ -94,16 +104,34 @@ it('includes the complete client and server prefab and plan checks', () => {
   compare('complete v2 office plan', 12, whole(web.checkPlan), whole(worker.checkPlan));
 });
 
-it('includes packing and scanning a full stretched desk top', () => {
-  const surface = web.deskSurface({ item: 'desk-plain', x: 0, y: 160, w: 240, h: 160 });
-  const others = Array.from({ length: web.DESK_MAX_ITEMS }, (_, i) => ({
-    x: 2 + 10 * (i % 20),
-    base: 120 + Math.floor(i / 20) * 7,
-    w: 9,
-  }));
-  const place =
-    (check: typeof worker.deskPlace): Probe =>
-    (i) =>
-      +(check(surface, { x: 3 + (i % 220), base: 120 + (i % 10), w: 12 }, others) === 'ok');
-  compare('desk item placement', 5000, place(web.deskPlace), place(worker.deskPlace));
+it('compares locating a loose item, finding the supporting desk and checking the move', () => {
+  const wing = web.planById('office-wing', 'v2')!;
+  const rows = wing.rooms.flatMap((q) => web.planRoom(q)!.pieces).map((p, i) => ({ ...p, id: i + 1 }));
+  const reference = (piece: (typeof rows)[number]) =>
+    rows.find((c) => web.isDeskItem(c.item) && web.onDeskTop(c, rows).includes(piece));
+  const pieces = rows.filter((p) => web.deskTopWidth(p.item) !== undefined && reference(p));
+  if (!pieces.length) throw Error('Expected furnished desks');
+  // The old Worker scanned every desk's loose contents, then found the table
+  // again. The new one batches chair matching and reuses the selected table.
+  // Both finish with the shared TS overlap rule for at most 40 desk items.
+  const move =
+    (compiled: boolean): Probe =>
+    (i) => {
+      const piece = pieces[i % pieces.length]!;
+      const chair = compiled ? worker.looseDeskChair(piece, rows) : reference(piece);
+      if (!chair) throw Error('No desk for piece');
+      const table = web.deskTable(chair, compiled ? rows : rows.filter((r) => r.id !== chair.id));
+      if (!table) throw Error('No table for chair');
+      const others = web
+        .onDeskTop(chair, rows, compiled ? table : undefined)
+        .filter((p) => p.id !== piece.id)
+        .map((p) => ({ x: p.x, base: p.y, w: web.deskTopWidth(p.item) ?? 0 }));
+      const check = web.deskPlace(
+        web.deskSurface(table),
+        { x: piece.x + (i % 6), base: piece.y, w: web.deskTopWidth(piece.item)! },
+        others,
+      );
+      return chair.id * 3 + (check === 'ok' ? 1 : check === 'off_desk' ? 2 : 0);
+    };
+  compare('loose office item lookup + placement (batched matching, shared overlap)', 500, move(false), move(true));
 });

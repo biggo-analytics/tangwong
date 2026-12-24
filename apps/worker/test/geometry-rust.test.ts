@@ -14,7 +14,7 @@ const base: Layout = {
 };
 const foot = (x: number, y: number): Anchor => ({ x: x * TILE, y: y * TILE + 1 });
 
-it('preserves land quotas, overlap, edge connectivity and split plot coverage', () => {
+it('preserves corridor limits and split plot coverage', () => {
   const limits: Layout = { ...base, land: rows([r(-64, -64, 64, 64), r(0, -64, 64, 64)]) };
   for (const layout of [base, limits, EMPTY_LAYOUT, { ...EMPTY_LAYOUT, map: 'v2', fuse: true } as Layout]) {
     for (const q of [
@@ -30,7 +30,6 @@ it('preserves land quotas, overlap, edge connectivity and split plot coverage', 
       r(254, 1, 2, 2),
       r(-20, -36, 32, 2),
     ]) {
-      expect(worker.checkLand(layout, q)).toEqual(web.checkLand(layout, q));
       for (const wide of [true, false])
         expect(worker.checkCorridor(layout, q, [], wide)).toEqual(web.checkCorridor(layout, q, [], wide));
     }
@@ -122,7 +121,12 @@ it('checks wall direction, partial coverage, single-tile erasure and limits in o
     ]) {
       for (const decor of [[], [foot(-1, -18)]])
         expect(worker.checkWall(layout, q, decor)).toEqual(web.checkWall(layout, q, decor));
-      expect(worker.checkWallDel(layout, q)).toEqual(web.checkWallDel(layout, q));
+      for (const t of ['wall.add', 'wall.del'] as const) {
+        const op = { t, ...q };
+        const validation = t === 'wall.add' ? web.checkWall(layout, q, []) : web.checkWallDel(layout, q);
+        const expected = validation.ok ? { ok: true, plan: web.planWalls(layout, op) } : validation;
+        expect(worker.checkedWalls(layout, op, [])).toEqual(expected);
+      }
     }
   }
 });
@@ -186,13 +190,38 @@ it('checks every single template and a reused plan with old corridors and orphan
   }
 }, 20000);
 
-it('keeps stretched desk edges, overhang, depth and exact overlap precedence', () => {
-  const surface = web.deskSurface({ item: 'desk-plain', x: -21.25, y: 12, w: 240, h: 160 });
-  const others = Array.from({ length: web.DESK_MAX_ITEMS }, (_, i) => ({ x: 5 * i, base: -50, w: 6 }));
-  for (const x of [surface.x0 - 3.01, surface.x0 - 3, 0, 10, 188, 210, 255]) {
-    for (const base of [surface.baseMin - 1, surface.baseMin, -54, -53.99, -50, surface.baseMax, surface.baseMax + 1]) {
-      const piece = { x, base, w: 15 };
-      expect(worker.deskPlace(surface, piece, others)).toBe(web.deskPlace(surface, piece, others));
+it('resolves loose pieces to the first matching desk, even on overlapping or stretched tables', () => {
+  const first = { id, item: 'office-chair', x: 0, y: -21 };
+  const second = { ...first, id: id + 1, x: 50 };
+  const left = { id: id + 2, item: 'desk-plain', x: -1.25, y: 0, w: 120, h: 120 };
+  const right = { ...left, id: id + 3, x: 50 };
+  const surface = web.deskSurface(left);
+  for (const x of [surface.x0 - 3.01, surface.x0 - 3, 0, 10, 50, 66, 110, 160, 300]) {
+    for (const y of [
+      surface.baseMin - 2.01,
+      surface.baseMin - 2,
+      -50,
+      -20,
+      surface.baseMax,
+      surface.baseMax + 2,
+      surface.baseMax + 2.01,
+    ]) {
+      const piece = { id: id + 4, item: 'monitor-white', x, y };
+      const items = [first, second, left, right, piece];
+      const ref = items.find((c) => web.isDeskItem(c.item) && web.onDeskTop(c, items).includes(piece));
+      expect(worker.looseDeskChair(piece, items)).toBe(ref);
+      if (ref) {
+        const table = web.deskTable(ref, items);
+        expect(web.onDeskTop(ref, items, table)).toEqual(web.onDeskTop(ref, items));
+      }
     }
+  }
+  const assigned = { id: id + 5, item: 'monitor-white', x: 20, y: -16, desk: id + 1 };
+  expect(worker.looseDeskChair<web.DeskPiece>(assigned, [first, second, left, right, assigned])).toBeUndefined();
+  const wing = web.planById('office-wing', 'v2')!;
+  const items = wing.rooms.flatMap((q) => web.planRoom(q)!.pieces).map((p, i) => ({ ...p, id: id + i }));
+  for (const piece of items) {
+    const ref = items.find((c) => web.isDeskItem(c.item) && web.onDeskTop(c, items).includes(piece));
+    expect(worker.looseDeskChair(piece, items)).toBe(ref);
   }
 });
