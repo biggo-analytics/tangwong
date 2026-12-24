@@ -137,7 +137,7 @@ export function Activities(props: Props) {
     0,
     groups.findIndex((g) => g.items.some(([id]) => id === tab)),
   );
-  const showGrid = grid !== null && grid.tab === tab;
+  const showGrid = tab === 'catalog' || grid?.tab === tab;
   const wasGrid = useRef(showGrid);
   useLayoutEffect(() => {
     if (wasGrid.current === showGrid) return;
@@ -162,7 +162,7 @@ export function Activities(props: Props) {
         }}
       />
     );
-  const cat = showGrid ? grid.cat : category;
+  const cat = grid?.tab === tab ? grid.cat : category;
   const news = new Map(socialNews(house).map((n) => [n.tab, n.count]));
   const active = groups[category]!.items.find(([id]) => id === tab);
   return (

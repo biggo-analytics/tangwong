@@ -53,6 +53,20 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+it('opens the launcher on the catalog and keeps direct links on their activity', () => {
+  const { show } = setup('catalog');
+  expect(cards()).toHaveLength(7);
+  expect(q('.act-back')).toBeNull();
+  click(tabs()[2]);
+  click(q('[data-act="room"]'));
+  expect(openTab).toHaveBeenCalledWith('room');
+  show('room');
+  expect(q('.activity-pane')).not.toBeNull();
+  expect(cards()).toHaveLength(0);
+  click(q('.act-back'));
+  expect(document.activeElement).toBe(q('[data-act="room"]'));
+});
+
 it('opening on an activity shows its pane, and back lists the cards of the same category', () => {
   setup('room');
   expect(q('.act-crumb h3')?.textContent).toBe('แต่งห้องของฉัน');

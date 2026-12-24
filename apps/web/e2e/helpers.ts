@@ -154,7 +154,6 @@ export async function upThroughEntrance(page: Page, cv: Locator) {
   await lineUp(page, cv, -10, -2, 'y');
 }
 
-/** Close every person's browser after a test, so idle pages (WebRTC, the map's render loop) never pile up. */
 const ACTIVITY_GROUPS = {
   เพื่อน: ['ชวนตั้งวง', 'โหวต', 'ของฝาก', 'ภารกิจ', 'ถ่ายรูปหมู่', 'เรื่องที่พลาด', 'แคปซูลเวลา'],
   ออฟฟิศ: ['พื้นที่ทีม', 'งานของฉัน', 'ทำงานด้วยกัน', 'ขอความช่วยเหลือ', 'จองห้อง', 'เวทีสัมมนา'],
@@ -168,6 +167,7 @@ const ACTIVITY_GROUPS = {
 export async function openActivity(page: Page, label: string): Promise<Locator> {
   const modal = page.getByRole('dialog', { name: 'กิจกรรมในบ้าน' });
   if (!(await modal.isVisible())) await page.getByRole('button', { name: 'กิจกรรมในบ้าน', exact: true }).first().click();
+  await expect(modal).toBeVisible();
   const back = modal.getByRole('button', { name: 'กลับ', exact: true });
   if (await back.isVisible()) await back.click();
   const group = Object.entries(ACTIVITY_GROUPS).find(([, items]) => items.includes(label))?.[0];
@@ -177,6 +177,7 @@ export async function openActivity(page: Page, label: string): Promise<Locator> 
   return modal;
 }
 
+/** Close every person's browser after a test, so idle pages (WebRTC, the map's render loop) never pile up. */
 export async function closePeople() {
   await Promise.all([...open].map((c) => c.close().catch(() => {})));
   open.clear();

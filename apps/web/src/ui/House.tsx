@@ -2189,7 +2189,7 @@ function HouseShell({ view }: { view: HouseView }) {
   const loanOffers = myLoans.value?.house === view.id ? offersFor(self.uid, myLoans.value.list).length : 0;
 
   const launch = (className: string) => (
-    <button type="button" class={className} aria-label="กิจกรรมในบ้าน" onClick={() => openActivity('catchup')}>
+    <button type="button" class={className} aria-label="กิจกรรมในบ้าน" onClick={() => openActivity('catalog')}>
       <Icon name="star" />
       <small>กิจกรรม</small>
     </button>
