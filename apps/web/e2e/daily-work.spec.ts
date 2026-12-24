@@ -52,10 +52,13 @@ test('a morning plan keeps its evening report and helper across carry-over, relo
   await expect(peer).toContainText('ตรวจผลบน iOS');
   await expect(peer).toContainText('สิทธิ์ทดสอบหมดอายุ');
 
+  // Each client refreshes the revision independently. Opening the form snapshots the owner's revision.
+  await expect(owner).toHaveAttribute('data-status', 'blocked');
   await owner.getByRole('button', { name: 'ขอคนช่วย', exact: true }).click();
   await owner.getByLabel('เรื่องที่ต้องการให้ช่วย').fill('ต่อสิทธิ์ให้เครื่องทดสอบ');
   await owner.getByLabel('อยากให้ใครช่วย').selectOption({ label: 'แพรว' });
   await owner.getByRole('button', { name: 'ส่งคำขอช่วย' }).click();
+  await expect(owner.getByText('รอ แพรว รับช่วย', { exact: true })).toBeVisible();
   await expect(peer).toContainText('ต่อสิทธิ์ให้เครื่องทดสอบ');
   await peer.getByRole('button', { name: 'รับช่วย', exact: true }).click();
   await expect(owner.getByText(/^แพรว\s*รับช่วย$/)).toBeVisible();
