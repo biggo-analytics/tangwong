@@ -34,6 +34,7 @@ import { MediaPrivacy } from '../lib/media-privacy';
 import { bindSfx } from '../lib/mixer';
 import { MusicPlayer } from '../lib/music';
 import { pollWhileVisible } from '../lib/poll';
+import { pollCardHidden } from '../lib/poll-map';
 import { loadReportNews } from '../lib/report-news';
 import { Mesh } from '../lib/rtc';
 import { readSideFold, saveSideFold } from '../lib/side-fold';
@@ -69,6 +70,7 @@ import { MeetingCapture } from './MeetingCapture';
 import { InviteModal, MembersModal, mayManageMember, roleName } from './Members';
 import { OfficeStatus } from './OfficeActivities';
 import { autoPip, closePip, PIP_SUPPORTED, pipOpen, togglePip } from './PipPopup';
+import { PollMapCard } from './PollMapCard';
 import { PoseRow } from './PoseMenu';
 import { ProfileForm } from './Profile';
 import { PushSwitch, usePushRefresh } from './Push';
@@ -2474,6 +2476,24 @@ function HouseShell({ view }: { view: HouseView }) {
           openTab={openActivity}
         />
         <SocialNotices house={house} openTab={openActivity} enterTable={enterTable} />
+        {!simple && (
+          <PollMapCard
+            house={house}
+            hidden={pollCardHidden({
+              modal: modal.value !== null,
+              activity: activityTab.value !== '',
+              popover: pop.value !== null,
+              board: boardOpen.value,
+              chat: chatOpen.value,
+              profile: profileOpen.value,
+              side: sideOpen.value,
+              rules: rulesOpen.value,
+              tool: tableOpen || decorOpen || buildOpen || world?.deskEdit.value != null || callOpen.value,
+              personMenu: person.value !== null || setCard.value !== null,
+              call: incoming.value > 0 || poke.value > 0 || !!grpInvite.value || asking.value > 0,
+            })}
+          />
+        )}
         <OfficeStatus house={house} media={media} zone={zone.id} open={() => openActivity('cowork')} />
         {!simple && launch('px small-activities')}
         {isLevel(zone.id) && (

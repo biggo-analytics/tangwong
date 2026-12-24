@@ -43,3 +43,53 @@ test('a choice vote with a picture is created, shows as a chat card and is voted
   await expect(a.locator('.chat .vote-card').getByText('1 คนโหวตแล้ว')).toBeVisible();
   expect(errors.filter((e) => !/404|Failed to load resource/.test(e))).toEqual([]);
 });
+
+test('a vote switched on for the map shows as a card to everybody, who vote from it; it is folded and leaves when switched off', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านโหวตบนแผนที่');
+  const modal = await openActivity(a, 'โหวต');
+  const pane = modal.locator('.social-pane');
+  await pane.getByRole('button', { name: '＋ สร้างใหม่' }).click();
+  await pane.getByRole('button', { name: 'ตัวเลือก' }).click();
+  await pane.getByLabel('หัวข้อ', { exact: true }).fill('ไปทะเลไหม');
+  await pane.getByLabel('ชื่อตัวเลือกที่ 1').fill('ไป');
+  await pane.getByLabel('ชื่อตัวเลือกที่ 2').fill('ไม่ไป');
+  await pane.getByRole('button', { name: 'สร้างโหวต' }).click();
+  await pane.getByRole('button', { name: /ไปทะเลไหม/ }).click();
+  await pane.getByRole('switch', { name: 'แสดงบนแผนที่' }).check();
+  await modal.getByRole('button', { name: 'ปิด', exact: true }).click();
+
+  // the other person sees the card on the map without opening anything, and votes from it
+  const card = b.locator('[data-pmap="card"]');
+  await expect(card).toContainText('ไปทะเลไหม');
+  await expect(card).toContainText('คุณยังไม่โหวต');
+  await card.getByRole('button', { name: /^ไป\s*0$/ }).click();
+  await expect(card.getByRole('button', { name: /^✓\s*ไป\s*1$/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(card).not.toContainText('คุณยังไม่โหวต');
+  await expect(a.locator('[data-pmap="card"]')).toContainText('1 คนโหวต');
+
+  // folded, it is a pill; opening a popover takes it away so it cannot catch a click, closing brings it back
+  await b.getByRole('button', { name: 'ย่อการ์ดโหวต' }).click();
+  await expect(b.locator('[data-pmap="mini"]')).toBeVisible();
+  await b.getByRole('button', { name: 'แจ้งเตือน', exact: true }).click();
+  await expect(b.locator('[data-pmap]')).toHaveCount(0);
+  await b.getByRole('button', { name: 'แจ้งเตือน', exact: true }).click();
+  await expect(b.locator('[data-pmap="mini"]')).toBeVisible();
+
+  // A map overlay must leave the room and audio controls accessible in simple view.
+  const view = b.getByRole('combobox', { name: 'มุมมองบ้าน' });
+  await view.selectOption('simple');
+  await expect(b.locator('.simple-view')).toBeVisible();
+  await expect(b.locator('[data-pmap]')).toHaveCount(0);
+  await view.selectOption('map');
+  await expect(b.locator('[data-pmap="mini"]')).toBeVisible();
+
+  // switching it off takes the card off everybody's map
+  const again = await openActivity(a, 'โหวต');
+  await again.getByRole('button', { name: /ไปทะเลไหม/ }).click();
+  await again.getByRole('switch', { name: 'แสดงบนแผนที่' }).uncheck();
+  await expect(b.locator('[data-pmap]')).toHaveCount(0);
+  expect(errors.filter((e) => !/404|Failed to load resource/.test(e))).toEqual([]);
+});

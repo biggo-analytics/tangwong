@@ -12,6 +12,7 @@ import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { api, errorText } from '../lib/api';
 import type { HouseSession } from '../lib/house';
+import { pollSide, setPollSide } from '../lib/poll-map';
 import { chatRoom, toast } from '../lib/store';
 import { useVisibleTick } from '../lib/visible-tick';
 import '../styles/votes.css';
@@ -216,6 +217,56 @@ function Ask({ house, x, open }: { house: HouseSession; x: Extract<VoteView, { t
 }
 
 /** One item, live from the social view. Used in the list and as the card in chat. */
+/** The switch that shows this vote as a card on everybody's map (one at a time: another vote replaces it). */
+function OnMap({ house, id }: { house: HouseSession; id: number }) {
+  const on = house.social.value.mapVote === id;
+  return (
+    <div class="vote-onmap">
+      <span>
+        แสดงบนแผนที่
+        <small>ทุกคนในบ้านเห็นการ์ดนี้ที่มุมแผนที่ และโหวตได้ทันที</small>
+      </span>
+      <label class="vote-sw">
+        <input
+          type="checkbox"
+          role="switch"
+          checked={on}
+          aria-checked={on}
+          aria-label="แสดงบนแผนที่"
+          onChange={() => send(house, { kind: 'vote.map', id, on: !on })}
+        />
+        <i aria-hidden="true" />
+      </label>
+    </div>
+  );
+}
+
+/** Which corner this device shows the map card in. */
+function MapSide() {
+  const side = pollSide.value;
+  return (
+    <div class="vote-onmap">
+      <span>
+        มุมที่แสดงการ์ดบนแผนที่
+        <small>เฉพาะเครื่องนี้ แต่ละคนเลือกเองได้</small>
+      </span>
+      <fieldset class="vote-seg">
+        <legend class="sr-only">มุมที่แสดงการ์ดบนแผนที่</legend>
+        {(
+          [
+            ['l', 'ซ้าย'],
+            ['r', 'ขวา'],
+          ] as const
+        ).map(([k, label]) => (
+          <button type="button" key={k} aria-pressed={side === k} onClick={() => setPollSide(k)}>
+            {label}
+          </button>
+        ))}
+      </fieldset>
+    </div>
+  );
+}
+
 function Item({ house, x, head }: { house: HouseSession; x: VoteView; head?: ComponentChildren }) {
   useVisibleTick(30_000);
   const now = house.serverNow();
@@ -236,6 +287,7 @@ function Item({ house, x, head }: { house: HouseSession; x: VoteView; head?: Com
       ) : (
         <Ask house={house} x={x} open={open} />
       )}
+      {x.type === 'choice' && open && (x.own || house.can('board')) && <OnMap house={house} id={x.id} />}
       {(x.own || house.can('board')) && (
         <div class="social-line">
           {open && (
@@ -461,6 +513,7 @@ export function VotesPane({ house, timePoll }: { house: HouseSession; timePoll: 
   const shown = votes.filter((x) => filter === 'all' || isOpen(x, now) === (filter === 'open'));
   return (
     <>
+      <MapSide />
       <div class="social-line">
         {(
           [

@@ -71,6 +71,8 @@ export interface SocialState {
   polls: Poll[];
   /** Choice, sign-up and anonymous-question items. Left out of state saved before they existed. */
   votes?: Vote[];
+  /** The id of the choice vote shown as a card on everybody's map, if any. Left out of state saved before it existed. */
+  mapVote?: number;
   gifts: Gift[];
   camera: Camera | null;
   album: HousePhoto[];
@@ -83,6 +85,8 @@ export type SocialView = Pick<SocialState, 'invites' | 'gifts' | 'album' | 'came
   rewards: Record<Mission, { progress: number; goal: number }>;
   /** Left out by servers that predate votes. */
   votes?: VoteView[];
+  /** The choice vote shown on the map (left out: none, and by older servers). */
+  mapVote?: number;
 };
 
 export const initialSocial = (): SocialState => ({
@@ -122,7 +126,7 @@ export function nextSocialAlarm(s: SocialState, now: number): number | null {
 
 export function tickSocial(s: SocialState, now: number): SocialState {
   if (nextSocialAlarm(s, now) !== now) return s;
-  const next = {
+  const next: SocialState = withMapVote({
     ...s,
     invites: s.invites.filter((i) => i.until > now),
     polls: s.polls.filter((p) => p.slots.some((slot) => slot.time > now)),
@@ -130,7 +134,7 @@ export function tickSocial(s: SocialState, now: number): SocialState {
     capsules: s.capsules
       .filter((c) => c.opens + 30 * DAY > now)
       .map((c) => (!c.opened && c.opens <= now ? { ...c, opened: true } : c)),
-  };
+  });
   const camera = s.camera;
   if (!camera) return next;
   if (camera.snapAt && camera.snapAt <= now) {
@@ -174,6 +178,7 @@ function socialFor(s: SocialState, uid: string, now: number, votes: VoteView[], 
       })),
     })),
     votes,
+    ...(s.mapVote === undefined ? {} : { mapVote: s.mapVote }),
     camera: s.camera,
     album: s.album,
     gifts: s.gifts.filter((g) => g.uid === uid || g.to === uid),
@@ -182,6 +187,13 @@ function socialFor(s: SocialState, uid: string, now: number, votes: VoteView[], 
       .map(({ note, ...c }) => (c.opened && c.opens <= now ? { ...c, note } : c)),
     rewards: { sea: reward('sea'), night: reward('night'), bloom: reward('bloom') },
   };
+}
+
+/** The map card follows a vote that is gone (deleted, expired, or its owner forgotten). */
+function withMapVote(s: SocialState): SocialState {
+  if (s.mapVote === undefined) return s;
+  const { mapVote, ...rest } = s;
+  return (s.votes ?? []).some((x) => x.id === mapVote) ? s : rest;
 }
 
 const unavailable = 'รายการนี้หมดเวลาแล้ว หรือคุณไม่มีสิทธิ์จัดการ';
@@ -222,7 +234,17 @@ export function applySocial(state: SocialState, a: SocialAction, ctx: ActivityCo
     case 'vote.close':
     case 'vote.del': {
       const votes = applyVote(s.votes ?? [], a, ctx, serial);
-      return typeof votes === 'string' ? votes : { ...s, serial, votes };
+      return typeof votes === 'string' ? votes : withMapVote({ ...s, serial, votes });
+    }
+    case 'vote.map': {
+      const x = (s.votes ?? []).find((item) => item.id === a.id);
+      // only an open choice vote can be put on the map, by whoever made it or the house's staff
+      if (!a.on) {
+        if (x && x.uid !== uid && !ctx.staff) return unavailable;
+        return s.mapVote === a.id ? withMapVote({ ...s, serial, mapVote: undefined }) : s;
+      }
+      if (x?.type !== 'choice' || x.closedAt !== undefined || (x.uid !== uid && !ctx.staff)) return unavailable;
+      return { ...s, serial, mapVote: x.id };
     }
     case 'vote':
     case 'schedule': {
@@ -310,7 +332,7 @@ export function eraseSocial(s: SocialState, uid: string): SocialState {
   const other = (u: string) => u !== uid;
   const keep = (p: { uid: string }) => other(p.uid);
   const filterPhoto = (p: HousePhoto) => keep(p) && !p.people.some((person) => person.uid === uid);
-  return {
+  return withMapVote({
     ...s,
     invites: s.invites.filter(keep),
     polls: s.polls
@@ -326,5 +348,5 @@ export function eraseSocial(s: SocialState, uid: string): SocialState {
       night: s.contributions.night.filter(other),
       bloom: s.contributions.bloom.filter(other),
     },
-  };
+  });
 }

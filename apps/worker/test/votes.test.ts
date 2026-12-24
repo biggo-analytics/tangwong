@@ -196,3 +196,58 @@ it('deletes the pictures a vote uploaded when it is deleted or expires, but neve
   await ca.next('social.view', (m) => m.view.votes?.length === 1 && m.view.votes[0]!.title === 'ใหม่');
   await expect.poll(() => fileStatus(id, a.cookie, second)).toBe(404);
 });
+
+it('puts one choice vote on every member’s map: its maker or staff switch it, the view says which, old rows still read', async () => {
+  const a = await signup('คนตั้งวง');
+  const b = await signup('คนมาร่วม');
+  const { id } = await newHouse(a.cookie);
+  await inviteAndJoin(a.cookie, b.cookie, id);
+  const ca = await open(id, a.cookie);
+  await ca.next('welcome');
+  const cb = await open(id, b.cookie);
+  await cb.next('welcome');
+  const make = (title: string) =>
+    send(cb, {
+      kind: 'choice.new',
+      title,
+      closeAt: Date.now() + DAY,
+      share: false,
+      ch: 0,
+      options: [{ name: 'ก' }, { name: 'ข' }],
+      multi: false,
+      named: true,
+    });
+  make('ข้อแรก');
+  const first = (await ca.next('social.view', (m) => m.view.votes?.length === 1)).view.votes![0]!.id;
+  // a state saved before the map card existed has no mapVote: it reads as "none"
+  expect((await runInDurableObject(stub(id), (_i, state) => read(state.storage.sql))).mapVote).toBeUndefined();
+
+  // the maker (not staff) turns it on, and everybody's view names it
+  send(cb, { kind: 'vote.map', id: first, on: true });
+  expect((await ca.next('social.view', (m) => m.view.mapVote === first)).view.mapVote).toBe(first);
+  make('ข้อสอง');
+  const second = (await ca.next('social.view', (m) => m.view.votes?.length === 2)).view.votes!.find(
+    (x) => x.id !== first,
+  )!.id;
+  // the owner (staff) puts another on; it replaces the first, and the stored state keeps the one id
+  send(ca, { kind: 'vote.map', id: second, on: true });
+  await cb.next('social.view', (m) => m.view.mapVote === second);
+  const stored = await runInDurableObject(stub(id), (_i, state) => read(state.storage.sql));
+  expect(stored.mapVote).toBe(second);
+  // a member who made neither is refused, and taking the vote off clears it for everybody
+  const c = await signup('คนนอก');
+  await inviteAndJoin(a.cookie, c.cookie, id);
+  const cc = await open(id, c.cookie);
+  await cc.next('welcome');
+  send(cc, { kind: 'vote.map', id: first, on: true });
+  await cc.next('activity.error');
+  send(ca, { kind: 'vote.map', id: second, on: false });
+  expect((await cb.next('social.view', (m) => m.view.mapVote === undefined)).view.mapVote).toBeUndefined();
+  // deleting the vote that is shown takes it off as well
+  send(cb, { kind: 'vote.map', id: first, on: true });
+  await ca.next('social.view', (m) => m.view.mapVote === first);
+  send(cb, { kind: 'vote.del', id: first });
+  expect(
+    (await ca.next('social.view', (m) => m.view.mapVote === undefined && m.view.votes?.length === 1)).view.mapVote,
+  ).toBeUndefined();
+});
