@@ -1,4 +1,5 @@
 import type { Context, Hono, Next } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import * as v from 'valibot';
 import { accounts, HOUSE_ID, houseId, member, space } from './access';
 import { type App, body, fail, limit, me } from './http';
@@ -120,6 +121,10 @@ export function mcpRoutes(app: Hono<App>) {
   app.use('/.well-known/*', open);
   app.use('/oauth/*', open);
   app.use('/mcp', open);
+  // Refuse oversized bodies while they stream, before any handler buffers them.
+  const tooBig = (maxSize: number) => bodyLimit({ maxSize, onError: (c) => c.json({ error: 'body_too_large' }, 413) });
+  app.use('/oauth/*', tooBig(8 * 1024));
+  app.use('/mcp', tooBig(64 * 1024));
   const resource = (c: Context<App>) =>
     c.json({
       resource: `${origin(c)}/mcp`,
@@ -375,12 +380,11 @@ export function mcpRoutes(app: Hono<App>) {
     const house = tool.house ? a.output.house! : '*';
     // Counts against the limits and is logged: who, which app, which tool, when. Never the content.
     const used = await accounts(c).mcpAuth(bearer!, { house, tool: tool.name });
-    if (!used.ok)
-      return c.json(
-        rpcError(id, -32001, used.code),
-        used.code === 'rate_limited' ? 429 : 401,
-        used.code === 'rate_limited' ? { 'Retry-After': '60' } : undefined,
-      );
+    if (!used.ok) {
+      if (used.code === 'house_not_connected') return c.json(rpcError(id, -32002, used.code), 403);
+      if (used.code === 'rate_limited') return c.json(rpcError(id, -32001, used.code), 429, { 'Retry-After': '60' });
+      return c.json(rpcError(id, -32001, used.code), 401);
+    }
     const grant = used.grant;
     const answer = (data: unknown) =>
       c.json(rpc(id, { content: [{ type: 'text', text: JSON.stringify({ notice: NOTICE, ...(data as object) }) }] }));

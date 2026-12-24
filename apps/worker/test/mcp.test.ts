@@ -355,4 +355,54 @@ describe('read-only MCP server', () => {
       expect([n('mcp_grants'), n('mcp_audit'), n('mcp_codes')]).toEqual([0, 0, 0]);
     });
   });
+
+  it('never logs a call under a house outside the grant', async () => {
+    const { a, house } = await setup();
+    await enable(a.cookie, house.id);
+    const { tokens } = await connectApp(a.cookie, [house.id]);
+    const victim = await newHouse((await signup('อีกคน')).cookie, 'บ้านคนอื่น', 'v2');
+    expect((await tool(tokens.access_token, 'read_chat', { house: victim.id })).status).toBe(403);
+    await runInDurableObject(accountsDO(), (_o: AccountDO, state) => {
+      expect(
+        state.storage.sql.exec<{ n: number }>('SELECT COUNT(*) n FROM mcp_audit WHERE house = ?', victim.id).one().n,
+      ).toBe(0);
+      expect(
+        state.storage.sql
+          .exec<{ n: number }>("SELECT COUNT(*) n FROM mcp_audit WHERE house = '*' AND uid = ?", a.uid)
+          .one().n,
+      ).toBeGreaterThan(0);
+    });
+  });
+
+  it('refuses oversized bodies', async () => {
+    const big = 'x'.repeat(70_000);
+    const res = await fetchRaw('/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: big });
+    expect(res.status).toBe(413);
+    expect(
+      (await post('/oauth/token', { grant_type: 'refresh_token', refresh_token: big, client_id: 'x' })).status,
+    ).toBe(413);
+  });
+
+  it('signing out everywhere cuts the connections', async () => {
+    const { a, house } = await setup();
+    await enable(a.cookie, house.id);
+    const { tokens } = await connectApp(a.cookie, [house.id]);
+    expect((await api('/api/logout/all', { cookie: a.cookie, body: {} })).status).toBe(200);
+    expect((await tool(tokens.access_token, 'list_houses')).status).toBe(401);
+  });
+
+  it('drops apps nobody authorized after an hour and makes room when full', async () => {
+    const stale = await registerClient('never used');
+    await runInDurableObject(accountsDO(), (_o: AccountDO, state) => {
+      state.storage.sql.exec('UPDATE mcp_clients SET at = ? WHERE id = ?', Date.now() - 2 * 3_600_000, stale);
+    });
+    await registerClient('trigger purge');
+    expect(await accountsDO().mcpClient(stale)).toBeNull();
+    await runInDurableObject(accountsDO(), (_o: AccountDO, state) => {
+      const now = Date.now();
+      for (let i = 0; i < 5000; i++)
+        state.storage.sql.exec("INSERT INTO mcp_clients VALUES (?, 'f', '[]', ?, 0)", `fill${i}`, now - 10_000 + i);
+    });
+    expect(await registerClient('after full')).toMatch(/^mc_/);
+  });
 });

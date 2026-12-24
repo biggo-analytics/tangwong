@@ -292,6 +292,7 @@ app.post('/api/logout/all', async (c) => {
   const { uid } = me(c);
   await limit(c, 'me');
   await revokeSessions(c.env, uid);
+  await accounts(c).mcpRevokeAll(uid);
   return signedOut(c);
 });
 

@@ -46,8 +46,10 @@ export function mcpPurge(sql: SqlStorage, now: number) {
   sql.exec('DELETE FROM mcp_codes WHERE exp <= ?', now);
   sql.exec('DELETE FROM mcp_tokens WHERE exp <= ?', now);
   sql.exec('DELETE FROM mcp_audit WHERE at < ?', now - MCP.auditKeepMs);
+  // An app that never asked anyone for consent goes after an hour; one that did, after 30 idle days.
   sql.exec(
-    'DELETE FROM mcp_clients WHERE used < ? AND id NOT IN (SELECT client FROM mcp_grants)',
+    'DELETE FROM mcp_clients WHERE ((used = 0 AND at < ?) OR (used > 0 AND used < ?)) AND id NOT IN (SELECT client FROM mcp_grants)',
+    now - 3_600_000,
     now - MCP.clientIdleMs,
   );
 }
@@ -87,9 +89,13 @@ async function issue(sql: SqlStorage, grantId: string, now: number) {
 
 export function mcpRegister(sql: SqlStorage, name: string, redirects: string[], now: number): string | null {
   mcpPurge(sql, now);
-  if (sql.exec<{ n: number }>('SELECT COUNT(*) n FROM mcp_clients').one().n >= MCP.maxClients) return null;
+  const count = () => sql.exec<{ n: number }>('SELECT COUNT(*) n FROM mcp_clients').one().n;
+  // When full, make room by dropping the oldest apps nobody ever authorized.
+  if (count() >= MCP.maxClients)
+    sql.exec('DELETE FROM mcp_clients WHERE id IN (SELECT id FROM mcp_clients WHERE used = 0 ORDER BY at LIMIT 500)');
+  if (count() >= MCP.maxClients) return null;
   const id = `mc_${randomId(24)}`;
-  sql.exec('INSERT INTO mcp_clients VALUES (?, ?, ?, ?, ?)', id, name, JSON.stringify(redirects), now, now);
+  sql.exec('INSERT INTO mcp_clients VALUES (?, ?, ?, ?, 0)', id, name, JSON.stringify(redirects), now);
   return id;
 }
 
@@ -187,6 +193,9 @@ export async function mcpAuth(sql: SqlStorage, access: string, now: number, use?
   if (!r || r.exp <= now) return { ok: false, code: 'invalid_token' } as const;
   const grant = toGrant(r);
   if (use) {
+    // A house outside the grant is logged under '*', never under the house it named.
+    const granted = use.house === '*' || grant.houses.includes(use.house);
+    const house = granted ? use.house : '*';
     const n = (since: number) =>
       sql.exec<{ n: number }>('SELECT COUNT(*) n FROM mcp_audit WHERE grant_id = ? AND at > ?', grant.id, since).one()
         .n;
@@ -199,12 +208,13 @@ export async function mcpAuth(sql: SqlStorage, access: string, now: number, use?
         grant.uid,
         grant.id,
         grant.client,
-        use.house,
+        house,
         use.tool,
       )
       .one().id;
     sql.exec('UPDATE mcp_grants SET last = ? WHERE id = ?', now, grant.id);
     if (id % 100 === 0) mcpPurge(sql, now);
+    if (!granted) return { ok: false, code: 'house_not_connected' } as const;
   }
   return { ok: true, grant } as const;
 }
