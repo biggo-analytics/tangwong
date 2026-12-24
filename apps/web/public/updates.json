@@ -1,5 +1,18 @@
 [
   {
+    "id": "sound-picker",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เสียงแจ้งเตือนดังขึ้นมาก และเลือกเสียงได้",
+      "เสียงเกม แชท เสียงเรียกสายและเสียงชวนเล่นเกมดังได้มากกว่าเดิมหลายเท่า ในหน้าปรับความดังเสียงมีแถบเลื่อนแยกให้แชทส่วนตัว แชทบ้าน เสียงเรียกสายและชวนเล่นเกม แต่ละอันเลือกเสียงจากรายการเดียวกันได้ ทุกคนเริ่มที่ 50%"
+    ],
+    "en": [
+      "Much louder alert sounds, and you pick them",
+      "Game, chat, ring and game-invite sounds can go many times louder than before. The volume mixer has a slider for private chat, house chat, the ring and game invites, and each picks a sound from one shared list. Everyone starts at 50%."
+    ]
+  },
+  {
     "id": "report-paste",
     "day": null,
     "kind": "improved",

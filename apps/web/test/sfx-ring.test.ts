@@ -20,6 +20,19 @@ beforeEach(() => {
       };
       return { gain, connect: (n: unknown) => n };
     }
+    createBiquadFilter() {
+      return { type: '', frequency: { value: 0 }, connect: (n: unknown) => n };
+    }
+    createDynamicsCompressor() {
+      return {
+        threshold: { value: 0 },
+        knee: { value: 0 },
+        ratio: { value: 0 },
+        attack: { value: 0 },
+        release: { value: 0 },
+        connect: (n: unknown) => n,
+      };
+    }
     createOscillator() {
       const o = {
         type: '',
@@ -34,12 +47,15 @@ beforeEach(() => {
   vi.stubGlobal('AudioContext', FakeCtx);
 });
 afterEach(() => {
+  SFX.setPick('ring', 'ring_trill');
+  SFX.setPick('alert', 'chime_strong');
   SFX.stopRing();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
 it('rings each note at gain .3 (the other effects keep their own level)', () => {
+  SFX.setPick('ring', 'ring_soft'); // the sine notes as they always were (the new default is the louder warble)
   SFX.ring(12000);
   expect(notes).toEqual([0.3, 0.3, 0.3, 0.3]);
   notes.length = 0;
@@ -48,6 +64,7 @@ it('rings each note at gain .3 (the other effects keep their own level)', () => 
 });
 
 it('keeps repeating until stopRing or the time runs out', () => {
+  SFX.setPick('ring', 'ring_soft');
   SFX.ring(5000);
   expect(SFX.ringing).toBe(true);
   vi.advanceTimersByTime(3700);
@@ -57,8 +74,11 @@ it('keeps repeating until stopRing or the time runs out', () => {
 });
 
 it('has chat sounds at gain .2 and leaves pop and chime as they were', () => {
+  SFX.setPick('house', 'pop');
+  SFX.setPick('alert', 'chime_soft'); // the sine chime as it always was (the new default is the stronger one)
   SFX.chatPop();
-  expect(notes).toEqual([0.2]);
+  expect(notes).toHaveLength(1);
+  expect(notes[0]).toBeCloseTo(0.09); // the pop of the library is the "strong" one: a square wave at .45 of the gain
   notes.length = 0;
   SFX.chatChime();
   expect(notes).toEqual([0.2, 0.2, 0.2]);
