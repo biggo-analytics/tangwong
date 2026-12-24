@@ -35,6 +35,7 @@ test('incident reports retain both owners’ findings after a handover and the s
   await initial.getByLabel('ขั้นตอนถัดไป').fill('ขอสิทธิ์ทดสอบใหม่');
   await initial.getByRole('button', { name: 'บันทึกผล' }).click();
   await expect(successor).toContainText('ตรวจพบสิทธิ์หมดอายุ');
+  await expect(initial).toContainText('ตรวจพบสิทธิ์หมดอายุ');
 
   await initial.getByRole('button', { name: 'ส่งต่องานก่อนลา' }).click();
   await initial.getByLabel('ผู้รับช่วงต่อ').selectOption({ label: 'แพรว' });
