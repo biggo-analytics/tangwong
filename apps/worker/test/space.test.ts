@@ -98,6 +98,13 @@ it('relays presence, movement, chat, signalling, board, schedule and whiteboard 
   ca.send({ t: 'note.del', id: note.id });
   expect((await cb.next('note.del')).id).toBe(note.id);
 
+  // a note may have line breaks and up to 500 characters; it is stored and broadcast as written (\r\n becomes \n)
+  const long = `${'ก'.repeat(300)}\r\nบรรทัดสอง https://example.com/x\n\nบรรทัดสี่`;
+  cb.send({ t: 'note.add', text: `${long}\n  `, color: 0 });
+  const multi = (await ca.next('note', (m) => m.note.text.includes('บรรทัดสอง'))).note;
+  expect(multi.text).toBe(long.replace('\r\n', '\n'));
+  expect(multi.text.length).toBeLessThanOrEqual(500);
+
   // schedule with RSVPs
   const at = Date.now() + 86_400_000;
   ca.send({ t: 'event.add', game: 'pokdeng', at, note: 'คืนวันศุกร์' });

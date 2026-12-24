@@ -4522,9 +4522,27 @@ kbd {
   flex-wrap: wrap;
   margin-bottom: 14px;
 }
-.noteform textarea {
+.noteform .ntext {
   flex: 1;
   min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ncount {
+  align-self: flex-end;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.ncount.over {
+  color: var(--danger-ink, #b3262c);
+  font-weight: 600;
+}
+.noteform textarea[aria-invalid="true"] {
+  border-color: var(--danger-ink, #b3262c);
+}
+.noteform textarea {
+  width: 100%;
   padding: 10px;
   border-radius: 12px;
   border: 1px solid var(--line);
@@ -4591,6 +4609,26 @@ kbd {
   line-height: 1.45;
   flex: 1;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.note p.folded {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 8;
+  line-clamp: 8;
+  overflow: hidden;
+}
+.note p a {
+  color: inherit;
+  text-decoration: underline;
+}
+.note .nmore {
+  align-self: flex-start;
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: inherit;
+  text-decoration: underline;
 }
 .note footer {
   font-size: 11px;

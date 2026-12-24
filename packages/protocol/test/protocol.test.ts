@@ -3,6 +3,7 @@ import fc from 'fast-check';
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import {
+  BOARD_NOTE_MAX,
   classifyLink,
   DIRS,
   decodeMove,
@@ -269,5 +270,30 @@ describe('desknote.pin', () => {
     expect(ok({ v: 1, t: 'desknote.pin', id: 3 })).toBe(false);
     expect(ok({ v: 1, t: 'desknote.pin', id: 0, on: true })).toBe(false);
     expect(ok({ v: 1, t: 'desknote.pin', id: 3, on: 'yes' })).toBe(false);
+  });
+});
+
+describe('board note text', () => {
+  const note = (text: string) =>
+    parseMessage(SpaceClientSchema, JSON.stringify({ v: 1, t: 'note.add', text, color: 1 }));
+  const stored = (text: string) => {
+    const r = note(text);
+    return r.ok && r.msg.t === 'note.add' ? r.msg.text : null;
+  };
+
+  it('keeps line breaks, turns \\r\\n into \\n and trims the ends', () => {
+    expect(stored('  หนึ่ง\r\nสอง\n\nสาม\r  ')).toBe('หนึ่ง\nสอง\n\nสาม');
+  });
+
+  it('accepts exactly 500 characters and rejects 501', () => {
+    expect(stored('ก'.repeat(BOARD_NOTE_MAX))).toHaveLength(BOARD_NOTE_MAX);
+    expect(note('ก'.repeat(BOARD_NOTE_MAX + 1)).ok).toBe(false);
+    // the limit counts the text after trimming and \r\n -> \n, so a wrapped 500 still fits
+    expect(note(` ${'ก\r\n'.repeat(249)}ก `).ok).toBe(true);
+  });
+
+  it('rejects empty text and any control character except the line break', () => {
+    expect(note('   \n  ').ok).toBe(false);
+    for (const c of ['\t', '\u0000', '\u0007', '\u001b', '\u007f', '\u0085']) expect(note(`a${c}b`).ok).toBe(false);
   });
 });

@@ -1,8 +1,9 @@
-import type { Stroke } from '@tangwong/protocol';
+import { BOARD_NOTE_MAX, type Stroke } from '@tangwong/protocol';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { secondsLeft } from '../games/kit/hooks';
 import { WatcherFaces } from '../games/kit/Watchers';
+import { linkify } from '../lib/chat-links';
 import { useCountdown } from '../lib/countdown';
 import type { HouseSession } from '../lib/house';
 import { me, toast } from '../lib/store';
@@ -393,29 +394,94 @@ function DrawGuess({ house }: { house: HouseSession }) {
   );
 }
 
-function Notes({ house }: { house: HouseSession }) {
+/** What the server will store for this text: line breaks as \n, trimmed. */
+const noteText = (raw: string) => raw.replace(/\r\n?/g, '\n').trim();
+/** Show "n/500" from this length on. */
+const NOTE_COUNT_FROM = 400;
+/** A note with more lines or characters than this folds behind "อ่านต่อ" (the card measures too when it can). */
+const NOTE_FOLD_LINES = 8;
+const NOTE_FOLD_CHARS = 160;
+
+/** A note's text: line breaks kept, https links clickable (built as elements, never HTML), long notes folded. */
+export function NoteText({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const [long, setLong] = useState(() => text.split('\n').length > NOTE_FOLD_LINES || text.length > NOTE_FOLD_CHARS);
+  const el = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    const p = el.current;
+    // a folded card that really overflows is long; one that fits is not (no layout, as in tests, keeps the guess)
+    if (p && !open && p.clientHeight > 0) setLong(p.scrollHeight > p.clientHeight + 1);
+  }, [text, open]);
+  return (
+    <>
+      <p ref={el} class={long && !open ? 'folded' : undefined}>
+        {linkify(text).map((part) =>
+          typeof part === 'string' ? (
+            part
+          ) : part.url.startsWith('https://') ? (
+            <a href={part.url} target="_blank" rel="noopener noreferrer">
+              {part.url}
+            </a>
+          ) : (
+            part.url
+          ),
+        )}
+      </p>
+      {(long || open) && (
+        <button type="button" class="nmore" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? 'ย่อ' : 'อ่านต่อ'}
+        </button>
+      )}
+    </>
+  );
+}
+
+export function Notes({ house }: { house: HouseSession }) {
   const self = me.value!;
   const [text, setText] = useState('');
   const [color, setColor] = useState(0);
+  // The text stays in the box until the server shows the note back to everyone, including me.
+  const sent = useRef<{ text: string; after: number } | null>(null);
   const staff = house.can('board');
+  const len = noteText(text).length;
+  const over = len > BOARD_NOTE_MAX;
+  useEffect(() => {
+    const s = sent.current;
+    if (!s || !house.notes.value.some((n) => n.uid === self.uid && n.id > s.after && n.text === s.text)) return;
+    sent.current = null;
+    setText((cur) => (noteText(cur) === s.text ? '' : cur));
+  }, [house.notes.value, self.uid, house]);
   const add = (e: Event) => {
     e.preventDefault();
-    const t = text.trim();
+    const t = noteText(text);
     if (!t) return toast('เขียนอะไรสักหน่อยก่อนแปะ');
+    if (t.length > BOARD_NOTE_MAX)
+      return toast(
+        `โน้ตยาวไป ${t.length} ตัวอักษร แปะได้ไม่เกิน ${BOARD_NOTE_MAX} ตัว ตัดออกอีก ${t.length - BOARD_NOTE_MAX} ตัว`,
+      );
+    if (house.status.value !== 'open') return toast('ยังไม่ได้เชื่อมต่อ ข้อความของคุณยังอยู่ ลองกดแปะอีกครั้ง');
+    sent.current = { text: t, after: Math.max(0, ...house.notes.value.map((n) => n.id)) };
     house.send({ t: 'note.add', text: t, color });
-    setText('');
   };
   return (
     <section class="bpane">
       <form class="noteform" onSubmit={add}>
-        <textarea
-          aria-label="ข้อความบนบอร์ด"
-          value={text}
-          maxLength={200}
-          rows={2}
-          placeholder="เขียนโน้ตแปะบอร์ด เช่น พรุ่งนี้ใครว่างตั้งวงบ้าง"
-          onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
-        />
+        <div class="ntext">
+          <textarea
+            aria-label="ข้อความบนบอร์ด"
+            value={text}
+            rows={3}
+            aria-invalid={over}
+            placeholder="เขียนโน้ตแปะบอร์ด เช่น พรุ่งนี้ใครว่างตั้งวงบ้าง (ขึ้นบรรทัดใหม่ได้)"
+            onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
+          />
+          {len >= NOTE_COUNT_FROM && (
+            <small class={over ? 'ncount over' : 'ncount'} role="status">
+              {len}/{BOARD_NOTE_MAX}
+              {over && ` ยาวเกิน ${len - BOARD_NOTE_MAX} ตัว ตัดออกก่อนแปะ`}
+            </small>
+          )}
+        </div>
         <div class="ncolors">
           {NOTE_COLORS.map((c, i) => (
             <button
@@ -436,7 +502,7 @@ function Notes({ house }: { house: HouseSession }) {
         {house.notes.value.length === 0 && <p class="muted">บอร์ดยังว่าง แปะโน้ตแรกเลย</p>}
         {house.notes.value.map((n) => (
           <article class="note" key={n.id} style={{ '--c': NOTE_COLORS[n.color] ?? NOTE_COLORS[0] }}>
-            <p>{n.text}</p>
+            <NoteText text={n.text} />
             <footer>
               <b>{n.uid === self.uid ? 'คุณ' : n.name}</b>
               <time>
