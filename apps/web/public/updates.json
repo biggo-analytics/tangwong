@@ -52,6 +52,16 @@
     ]
   },
   {
+    "id": "viewer-first-key",
+    "day": null,
+    "kind": "fixed",
+    "th": ["กดลูกศรเปลี่ยนรูปได้ทันที", "เมื่อเปิดรูปจากแชท ปุ่มลูกศรและ Esc ทำงานตั้งแต่หน้าต่างดูรูปเปิดขึ้น จึงไม่ต้องกดซ้ำ"],
+    "en": [
+      "Navigate chat pictures immediately",
+      "The picture viewer now responds to the arrow keys and Escape as soon as it opens."
+    ]
+  },
+  {
     "id": "game-invite",
     "day": null,
     "kind": "new",

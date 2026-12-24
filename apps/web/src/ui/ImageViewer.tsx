@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { api } from '../lib/api';
 import { clock, day } from '../lib/util';
 import { viewer } from '../lib/viewer';
@@ -22,9 +22,6 @@ export function ImageViewer() {
     if (i >= 0 && i < s.images.length) viewer.value = { ...s, index: i };
   };
   useLayoutEffect(() => {
-    if (open) box.current?.focus({ preventScroll: true });
-  }, [open]);
-  useEffect(() => {
     if (!open) return;
     // capture phase: while the viewer is open its keys are not seen by the thread or modal handlers underneath
     const key = (e: KeyboardEvent) => {
@@ -39,7 +36,9 @@ export function ImageViewer() {
       if (e.key === 'Escape') close();
       else go(e.key === 'ArrowLeft' ? -1 : 1);
     };
+    // Accept the first key as soon as the dialog takes focus, before the first paint.
     addEventListener('keydown', key, true);
+    box.current?.focus({ preventScroll: true });
     return () => removeEventListener('keydown', key, true);
   }, [open]);
   if (!v) return null;
