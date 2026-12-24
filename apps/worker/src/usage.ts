@@ -96,6 +96,50 @@ export function addSpan(sql: SqlStorage, uid: string, from: number, to: number, 
   }
 }
 
+export type UsageSpan = { uid: string; from: number; keys: string[]; flags: number };
+
+/** Split a synchronous flush once for the entire house. The keys come from usageKeys and are unique. */
+export function addSpans(sql: SqlStorage, spans: UsageSpan[], now: number) {
+  const n = spans.length;
+  if (!n) return { micSec: 0, camSec: 0, shareSec: 0 };
+  const view = scratchView();
+  if (n <= 127) {
+    for (let i = 0; i < n; i++) {
+      const span = spans[i]!;
+      view.setFloat64(i * 9, span.from, true);
+      view.setUint8(i * 9 + 8, span.flags);
+    }
+    if (wasm.usage_batch(n, now) === 0) {
+      const tail = n * 8;
+      const day = view.getFloat64(tail, true);
+      // Only synchronous SQL inside this loop. No Wasm calls until all results have been consumed.
+      for (let i = 0; i < n; i++) {
+        const { uid, keys } = spans[i]!;
+        const previous = view.getUint32(i * 8, true);
+        const today = view.getUint32(i * 8 + 4, true);
+        if (previous) for (const key of keys) increment(sql, uid, day - DAY, key, previous);
+        if (today) for (const key of keys) increment(sql, uid, day, key, today);
+      }
+      return {
+        micSec: view.getUint32(tail + 8, true),
+        camSec: view.getUint32(tail + 12, true),
+        shareSec: view.getUint32(tail + 16, true),
+      };
+    }
+  }
+  // A restored house may have been asleep for more than two Thai days.
+  const media = { micSec: 0, camSec: 0, shareSec: 0 };
+  for (const { uid, from, keys, flags } of spans) {
+    if (!Number.isFinite(from) || !Number.isFinite(now) || from >= now) continue;
+    addSpan(sql, uid, from, now, keys);
+    const seconds = Math.round((now - from) / 1000);
+    if (flags & 1) media.micSec += seconds;
+    if (flags & 2) media.camSec += seconds;
+    if (flags & 4) media.shareSec += seconds;
+  }
+  return media;
+}
+
 /** Per-person keys for a traffic report, and the totals by path for the house-wide counters. */
 export function netValues(report: NetReport) {
   const values: Record<string, number> = {};

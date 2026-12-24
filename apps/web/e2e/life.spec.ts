@@ -1,14 +1,12 @@
 import { expect, type Page, test } from '@playwright/test';
-import { closePeople, twoInHouse } from './helpers';
+import { closePeople, openActivity, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
 const pane = (p: Page) => p.locator('.activity-pane');
 const button = (p: Page, name: string) => pane(p).getByRole('button', { name, exact: true });
 async function show(page: Page, name: string) {
-  const nav = page.getByRole('navigation', { name: 'เลือกกิจกรรม' });
-  if (!(await nav.isVisible())) await page.getByRole('button', { name: 'กิจกรรมในบ้าน', exact: true }).first().click();
-  await nav.getByRole('button', { name, exact: true }).click();
+  await openActivity(page, name);
   await expect(pane(page).locator('.life-pane')).toBeVisible();
 }
 

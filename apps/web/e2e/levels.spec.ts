@@ -1,12 +1,9 @@
 import { expect, type Page, test } from '@playwright/test';
-import { closePeople, twoInHouse } from './helpers';
+import { closePeople, openActivity, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true });
-async function open(p: Page, label: string) {
-  await button(p, 'กิจกรรมในบ้าน').click();
-  await p.getByRole('navigation', { name: 'เลือกกิจกรรม' }).getByRole('button', { name: label, exact: true }).click();
-}
+const open = async (p: Page, label: string) => void (await openActivity(p, label));
 test('both friends visit separate levels, use the lift, stairs and backyard garden, then return home', async ({
   browser,
 }) => {

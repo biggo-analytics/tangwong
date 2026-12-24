@@ -145,7 +145,7 @@ configured are hidden or switched off: for example, sign-in buttons do not appea
 
 ### Rust and Wasm checks
 
-The `kernels` job runs in parallel with `check`. Both must pass for the eight shards behind the required `e2e` check to run. The kernel tests use no artwork. They compare the release module with TypeScript in workerd and exercise both batched and legacy movement. Node timings are diagnostic.
+The 16 browser shards run alongside `check` and `kernels`. The required `e2e` check verifies all of them and `dependency-review` when applicable. The kernel tests use no artwork. They compare the release module with TypeScript in workerd and exercise both batched and legacy movement. Node timings are diagnostic.
 
 For a local review, install [rustup](https://rustup.rs/). [`apps/worker/rust/rust-toolchain.toml`](../apps/worker/rust/rust-toolchain.toml) pins the compiler and target. Run `pnpm run wasm:build` for the module and declarations, then `pnpm run wasm:test` for formatting, native tests and Clippy. For behavior changes, review the [workerd comparisons](testing.en.md) and [Worker interface](adr/0034-rust-wasm.en.md). Keep generated files out of the PR.
 
@@ -160,7 +160,7 @@ image files. Full details are in [`art.en.md`](art.en.md) and [`ASSET_LICENSES.m
 | `art.lock`                               | The tangwong-art commit that this commit builds with. Change it with `pnpm art --update` in a PR.                                                                                               |
 | `scripts/art.mjs` (`pnpm art`)           | Copies only image files from `app/` to the same paths. Nothing else is copied, so people who can write to tangwong-art cannot change the code that CI builds.                                   |
 | `.github/actions/art`                    | In CI: reads `art.lock`, checks out tangwong-art at that commit with `ART_DEPLOY_KEY` (only `app/`, credentials not kept), then runs `node scripts/art.mjs` and `node scripts/art.mjs --check`. |
-| Jobs that use it                         | `check`, `e2e shard 1/8` to `8/8`, optional `staging` and `deploy` in `ci.yml`, and `preview` in `preview.yml`.                                                                                 |
+| Jobs that use it                         | `check`, `e2e shard 1/16` to `16/16`, optional `staging` and `deploy` in `ci.yml`, and `preview` in `preview.yml`.                                                                              |
 
 Safeguards that keep the images from becoming public:
 
@@ -235,7 +235,7 @@ gh pr create --fill --head <type>/<topic>     # write "Closes #<original PR numb
 ## Merging
 
 ```
-approved + CI passes ─► Merge when ready ─► merge queue: check + kernels → e2e on the latest main ─► squash into main ─► deploy
+approved + CI passes ─► Merge when ready ─► merge queue: check + kernels + 16 shards → e2e on the latest main ─► squash into main ─► deploy
 ```
 
 - Press **Merge when ready** (or `gh pr merge <number> --squash`). The PR joins the queue. GitHub places it on the
@@ -281,7 +281,7 @@ else can review it. They must wait for CI unless repairing the pipeline itself a
 ## Deploying
 
 ```
-push to main ─► check + kernels ─► e2e ─► optional staging ─► production ─► smoke and update checks
+push to main ─► check + kernels + 16 shards ─► e2e ─► optional staging ─► production ─► smoke and update checks
 ```
 
 - `pnpm run build:release` rebuilds Wasm and the web client. CI prepares the public update history and attests `apps/web/dist`.
@@ -314,12 +314,12 @@ Check the current version and the CI summary first. Automatic rollback is limite
 
 **Investigating a failed e2e run**
 
-1. Open the run in Actions and read the log of the failed `e2e shard <n>/8`.
+1. Open the run in Actions and identify the failed job. For a browser failure, read the log of `e2e shard <n>/16`.
 2. Download the artifact `playwright-traces-<n>` and open it with
    `pnpm --filter @tangwong/web exec playwright show-trace <zip file>` (the images have been removed from the trace;
    if that failed, there is no artifact).
-3. Reproduce it locally, for example with `pnpm e2e --project=webkit` or `pnpm e2e --shard=<n>/8` (use `E2E_PORT` if
-   you run several at once).
+3. Run the affected file locally, for example `pnpm e2e e2e/xo.spec.ts --project=webkit`. To repeat the standard
+   tests for a shard, run `pnpm run wasm:build` and then `node scripts/e2e-shards.mjs <n>` from the repository root.
 
 - If a shard hangs until its time limit (45 minutes) with no failed test, for example while installing WebKit, re-run
   only the failed jobs: the "Re-run failed jobs" button or `gh run rerun <run-id> --failed`.

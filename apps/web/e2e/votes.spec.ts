@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { closePeople, twoInHouse } from './helpers';
+import { closePeople, openActivity, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 const PNG = Buffer.from(
@@ -12,9 +12,7 @@ test('a choice vote with a picture is created, shows as a chat card and is voted
 }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านโหวต');
-  await a.getByRole('button', { name: 'กิจกรรมในบ้าน', exact: true }).first().click();
-  const modal = a.getByRole('dialog', { name: 'กิจกรรมในบ้าน' });
-  await modal.getByRole('button', { name: 'โหวต', exact: true }).click();
+  const modal = await openActivity(a, 'โหวต');
   const pane = modal.locator('.social-pane');
   await pane.getByRole('button', { name: '＋ สร้างใหม่' }).click();
   await pane.getByRole('button', { name: 'ตัวเลือก' }).click();

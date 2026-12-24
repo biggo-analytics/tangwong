@@ -41,18 +41,30 @@ test('a friend with the camera on gets a floating camera box that goes full scre
   await expect(camera).toHaveAttribute('aria-pressed', 'true');
   const own = a.getByRole('region', { name: 'กล้องของคุณ' });
   await expectCameraFrame(own.locator('video').first());
-  await b.bringToFront();
-  // The presence update can show the camera box before WebRTC finishes negotiating on a slow runner.
+  // The local preview and a connected audio link can both predate the first outbound video packet.
+  // Keep the sender in front through negotiation, then observe actual frames on the receiving page.
   await Promise.all(
     [a, b].map((p) =>
       p.waitForFunction(
-        () =>
-          (window as unknown as { __pcs: RTCPeerConnection[] }).__pcs.some((pc) => pc.connectionState === 'connected'),
-        null,
-        { timeout: 25_000 },
+        async (sender) => {
+          const { __pcs } = window as unknown as { __pcs: RTCPeerConnection[] };
+          for (const pc of __pcs) {
+            if (pc.connectionState !== 'connected') continue;
+            if (!sender) return true;
+            let sending = false;
+            (await pc.getStats()).forEach((r) => {
+              if (r.type === 'outbound-rtp' && (r.kind ?? r.mediaType) === 'video' && r.bytesSent > 0) sending = true;
+            });
+            if (sending) return true;
+          }
+          return false;
+        },
+        p === a,
+        { timeout: 25_000, polling: 100 },
       ),
     ),
   );
+  await b.bringToFront();
   await expect(box).toBeVisible({ timeout: 25_000 });
   const video = box.locator('video').first();
   await expect(video).toHaveJSProperty('muted', true);

@@ -113,6 +113,19 @@ export const DESK_NOTE_MAX = 200;
 export const DESK_NOTES_PUBLIC = 10;
 export const DESK_NOTES_PRIVATE = 10;
 export const DESK_NOTES_PER_PERSON = 30;
+/** A note on the house board: up to this many characters, line breaks allowed. */
+export const BOARD_NOTE_MAX = 500;
+/** Note text with line breaks: \r\n becomes \n, then trimmed; \n is the only control character allowed. */
+const multilineText = (max: number) =>
+  v.pipe(
+    v.string(),
+    v.transform((s) => s.replace(/\r\n?/g, '\n')),
+    v.trim(),
+    v.minLength(1),
+    v.maxLength(max),
+    v.regex(/^(?:[^\p{Cc}]|\n)*$/u),
+  );
+export const boardNoteText = () => multilineText(BOARD_NOTE_MAX);
 const V = v.literal(PROTOCOL_VERSION);
 const intIn = (min: number, max: number) => v.pipe(v.number(), v.integer(), v.minValue(min), v.maxValue(max));
 const shortText = (max: number) =>
@@ -695,7 +708,7 @@ export const SpaceClientSchema = v.variant('t', [
     v: V,
     t: v.literal('desknote.add'),
     chair: intIn(1, Number.MAX_SAFE_INTEGER),
-    text: shortText(DESK_NOTE_MAX),
+    text: multilineText(DESK_NOTE_MAX),
     priv: v.optional(v.boolean()),
   }),
   /** Take a note down: its writer, or (a public one) the owner of the desk. */
@@ -833,7 +846,7 @@ export const SpaceClientSchema = v.variant('t', [
   v.object({ v: V, t: v.literal('rtc'), to: sid, data: RtcSignalSchema }),
   v.strictObject({ v: V, t: v.literal('journal.pin'), badge: v.nullable(v.picklist(HOUSE_BADGES)) }),
   v.strictObject({ v: V, t: v.literal('journal.thank'), to: DmUid }),
-  v.object({ v: V, t: v.literal('note.add'), text: shortText(200), color: intIn(0, 4) }),
+  v.object({ v: V, t: v.literal('note.add'), text: boardNoteText(), color: intIn(0, 4) }),
   v.object({ v: V, t: v.literal('note.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
   v.object({
     v: V,

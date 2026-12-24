@@ -150,20 +150,28 @@ export function viewSocial(state: SocialState, uid: string, now: number, tally?:
   return socialFor(s, uid, now, viewVotes(s.votes ?? [], uid, tally));
 }
 
+/** One bit per time slot, in the order of the live polls. An unindexed viewer uses the original lists. */
+export type PollIndex = (polls: SocialState['polls']) => ((uid: string) => Uint8Array | undefined) | undefined;
+
 /** Compute expiry and poll totals once. Each projection still filters private gifts and capsules. */
-export function prepareSocialViews(state: SocialState, now: number, tally?: AnonymousTally) {
+export function prepareSocialViews(state: SocialState, now: number, tally?: AnonymousTally, index?: PollIndex) {
   const s = tickSocial(state, now);
   const votes = prepareVotes(s.votes ?? [], tally);
-  return (uid: string) => socialFor(s, uid, now, votes(uid));
+  const masks = index?.(s.polls);
+  return (uid: string) => socialFor(s, uid, now, votes(uid), masks?.(uid));
 }
 
-function socialFor(s: SocialState, uid: string, now: number, votes: VoteView[]): SocialView {
+function socialFor(s: SocialState, uid: string, now: number, votes: VoteView[], masks?: Uint8Array): SocialView {
   const reward = (mission: Mission) => ({ progress: s.contributions[mission].length, goal: REWARD_GOAL });
   return {
     invites: s.invites,
-    polls: s.polls.map(({ slots, ...p }) => ({
+    polls: s.polls.map(({ slots, ...p }, i) => ({
       ...p,
-      slots: slots.map((t) => ({ time: t.time, count: t.voters.length, voted: t.voters.includes(uid) })),
+      slots: slots.map((t, j) => ({
+        time: t.time,
+        count: t.voters.length,
+        voted: masks ? (masks[i]! & (1 << j)) !== 0 : t.voters.includes(uid),
+      })),
     })),
     votes,
     camera: s.camera,
