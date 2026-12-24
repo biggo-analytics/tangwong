@@ -2,6 +2,9 @@
 //! Metric labels stay on the host. A slot is local to this query.
 use crate::with_buffer;
 
+mod incidents;
+mod people;
+
 const LIMIT: usize = 256;
 
 #[no_mangle]

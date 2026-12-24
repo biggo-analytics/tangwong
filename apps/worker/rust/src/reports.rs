@@ -7,54 +7,128 @@ use crate::{
 // One (topic, capped UTF-16 length) pair per distinct clip in capture order.
 // The first four codes are topics in product priority order, 4 means no topic.
 // Keep ties stable, including clips which reach the length cap.
-#[no_mangle]
-pub extern "C" fn standup_picks(count: usize) -> i32 {
-    if count > 3000 {
-        return -1;
-    }
-    with_buffer(|buf| {
-        let mut best = [None; 5];
-        let rows = &buf[..count * 2];
-        for (i, row) in rows.as_chunks::<2>().0.iter().enumerate() {
-            let Some(slot) = best.get_mut(row[0] as usize) else {
-                return -1;
-            };
-            if slot.is_none_or(|j: usize| row[1] > rows[2 * j + 1]) {
-                *slot = Some(i);
-            }
+fn pick(rows: &[u8]) -> Option<([usize; 3], usize)> {
+    let mut best = [None; 5];
+    for (i, row) in rows.as_chunks::<2>().0.iter().enumerate() {
+        let slot = best.get_mut(row[0] as usize)?;
+        if slot.is_none_or(|j: usize| row[1] > rows[2 * j + 1]) {
+            *slot = Some(i);
         }
-        let mut out = [0; 3];
-        let mut used = 0;
-        for &index in best[..4].iter().flatten().take(3) {
+    }
+    let mut out = [0; 3];
+    let mut used = 0;
+    for &index in best[..4].iter().flatten().take(3) {
+        out[used] = index;
+        used += 1;
+    }
+    if used == 0 {
+        if let Some(index) = best[4] {
+            out[0] = index;
+            used = 1;
+        }
+    } else {
+        // Fill any remaining slots with the longest unused topical clips.
+        while used < 3 {
+            let mut extra = None;
+            for (i, row) in rows.as_chunks::<2>().0.iter().enumerate() {
+                if row[0] < 4
+                    && !out[..used].contains(&i)
+                    && extra.is_none_or(|j: usize| row[1] > rows[2 * j + 1])
+                {
+                    extra = Some(i);
+                }
+            }
+            let Some(index) = extra else { break };
             out[used] = index;
             used += 1;
         }
-        if used == 0 {
-            if let Some(index) = best[4] {
-                out[0] = index;
-                used = 1;
+    }
+    Some((out, used))
+}
+
+// The speaker groups are contiguous. Each starts with its u16 clip count
+// followed by pairs of (topic, length). Reuse each group for its selected
+// count and local u16 indices: the output never exceeds that group's input.
+#[no_mangle]
+pub extern "C" fn standup_groups(groups: usize, count: usize) -> i32 {
+    if count > 3000 || groups > count {
+        return -1;
+    }
+    with_buffer(|buf| {
+        let mut start = 0;
+        let mut remaining = count;
+        for _ in 0..groups {
+            let n = u16::from_le_bytes([buf[start], buf[start + 1]]) as usize;
+            if n == 0 || n > remaining {
+                return -1;
             }
+            let end = start + 2 + 2 * n;
+            let Some((out, used)) = pick(&buf[start + 2..end]) else {
+                return -1;
+            };
+            buf[start..start + 2].copy_from_slice(&(used as u16).to_le_bytes());
+            for (dest, &index) in buf[start + 2..end]
+                .as_chunks_mut::<2>()
+                .0
+                .iter_mut()
+                .zip(&out[..used])
+            {
+                dest.copy_from_slice(&(index as u16).to_le_bytes());
+            }
+            start = end;
+            remaining -= n;
+        }
+        if remaining == 0 {
+            groups as i32
         } else {
-            // Fill any remaining slots with the longest unused topical clips.
-            while used < 3 {
-                let mut extra = None;
-                for (i, row) in rows.as_chunks::<2>().0.iter().enumerate() {
-                    if row[0] < 4
-                        && !out[..used].contains(&i)
-                        && extra.is_none_or(|j: usize| row[1] > rows[2 * j + 1])
-                    {
-                        extra = Some(i);
-                    }
+            -1
+        }
+    })
+}
+
+// Inputs are timestamps and numeric row IDs only. Explicitly preserve the
+// source order on ties and reject malformed legacy keys before sorting.
+#[no_mangle]
+pub extern "C" fn standup_order(count: usize, start: f64, end: f64) -> i32 {
+    if count > 3000 || !start.is_finite() || !end.is_finite() {
+        return -1;
+    }
+    with_buffer(|buf| {
+        let mut order = Vec::with_capacity(count);
+        for (i, row) in buf.as_chunks::<16>().0[..count].iter().enumerate() {
+            let at = number(row);
+            if at >= start && at < end {
+                let id = number(&row[8..]);
+                if !id.is_finite() {
+                    return -1;
                 }
-                let Some(index) = extra else { break };
-                out[used] = index;
-                used += 1;
+                order.push((at, id, i as u16));
             }
         }
-        for (dest, &index) in buf.as_chunks_mut::<2>().0.iter_mut().zip(&out[..used]) {
-            dest.copy_from_slice(&(index as u16).to_le_bytes());
+        order.sort_unstable_by(|a, b| a.partial_cmp(b).unwrap());
+        for (dest, (_, _, index)) in buf.as_chunks_mut::<2>().0.iter_mut().zip(&order) {
+            *dest = index.to_le_bytes();
         }
-        used as i32
+        order.len() as i32
+    })
+}
+
+// A non-completed item uses NaN. The last instant of the standup is
+// inclusive for task closure, unlike the half-open speech window.
+#[no_mangle]
+pub extern "C" fn standup_closed(count: usize, midnight: f64, end: f64) -> i32 {
+    if count > 8192 || !midnight.is_finite() || !end.is_finite() {
+        return -1;
+    }
+    with_buffer(|buf| {
+        let mut total = 0;
+        for i in 0..count {
+            let at = number(&buf[8 * i..]);
+            let closed = at >= midnight && at < midnight + 86_400_000. && at <= end;
+            buf[i] = u8::from(closed);
+            total += i32::from(closed);
+        }
+        total
     })
 }
 
@@ -103,13 +177,54 @@ mod tests {
 
     #[test]
     fn stable_ties_and_topic_order() {
-        with_buffer(|b| b[..10].copy_from_slice(&[4, 80, 2, 21, 0, 8, 2, 21, 2, 20]));
-        assert_eq!(standup_picks(5), 3);
-        with_buffer(|b| assert_eq!(b[..6], [2, 0, 1, 0, 3, 0]));
-        assert_eq!(standup_picks(0), 0);
-        assert_eq!(standup_picks(3001), -1);
-        with_buffer(|b| b[0] = 5);
-        assert_eq!(standup_picks(1), -1);
+        with_buffer(|b| {
+            b[..16].copy_from_slice(&[5, 0, 4, 80, 2, 21, 0, 8, 2, 21, 2, 20, 1, 0, 4, 60])
+        });
+        assert_eq!(standup_groups(2, 6), 2);
+        with_buffer(|b| {
+            assert_eq!(b[..8], [3, 0, 2, 0, 1, 0, 3, 0]);
+            assert_eq!(b[12..16], [1, 0, 0, 0]);
+        });
+        assert_eq!(standup_groups(0, 0), 0);
+        assert_eq!(standup_groups(1, 3001), -1);
+        assert_eq!(standup_groups(2, 1), -1);
+        for header in [[0, 0, 0, 0], [2, 0, 0, 0], [1, 0, 5, 0]] {
+            with_buffer(|b| b[..4].copy_from_slice(&header));
+            assert_eq!(standup_groups(1, 1), -1);
+        }
+    }
+
+    #[test]
+    fn capture_window_and_closing_instant_are_distinct() {
+        with_buffer(|buf| {
+            for (row, (at, id)) in buf.as_chunks_mut::<16>().0.iter_mut().zip([
+                (5., 4.),
+                (4., 3.),
+                (5., 2.),
+                (5., 2.),
+                (6., 1.),
+                (3., 0.),
+            ]) {
+                row[..8].copy_from_slice(&f64::to_le_bytes(at));
+                row[8..].copy_from_slice(&f64::to_le_bytes(id));
+            }
+        });
+        assert_eq!(standup_order(6, 4., 6.), 4);
+        with_buffer(|b| assert_eq!(b[..8], [1, 0, 2, 0, 3, 0, 0, 0]));
+        assert_eq!(standup_order(3001, 0., 1.), -1);
+        with_buffer(|buf| {
+            for (word, t) in
+                buf.as_chunks_mut::<8>()
+                    .0
+                    .iter_mut()
+                    .zip([3., 4., 5., 6., 7., f64::NAN])
+            {
+                *word = t.to_le_bytes();
+            }
+        });
+        assert_eq!(standup_closed(6, 4., 6.), 3);
+        with_buffer(|b| assert_eq!(b[..6], [0, 1, 1, 1, 0, 0]));
+        assert_eq!(standup_closed(8193, 0., 1.), -1);
     }
 
     #[test]

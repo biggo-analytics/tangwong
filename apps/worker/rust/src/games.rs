@@ -3,6 +3,7 @@
 mod board;
 mod dummy;
 mod pok;
+mod stumps;
 use crate::with_buffer;
 
 const LINES: [[usize; 3]; 8] = [

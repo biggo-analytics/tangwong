@@ -366,20 +366,35 @@ function refillStumps(stumps: StumpsCounts[], bag: number[], rng: Rng): StumpsCo
   return added;
 }
 
-/** คิดผลรอบปัจจุบันจาก snapshot ต้นรอบ เติมตอไม้ แล้วขึ้นรอบถัดไปหรือจบเกม */
-function resolve(s: StumpsState, ctx: GameCtx): StumpsState {
-  const startBaskets = s.baskets.map(cloneCounts);
+export interface StumpsResolution {
+  baskets: StumpsCounts[];
+  burrows: StumpsCounts[];
+  stumps: StumpsCounts[];
+  stumpOutcomes: StumpsStumpOutcome[];
+  stealOutcomes: StumpsStealOutcome[];
+  stored: number[];
+  final?: { scores: (StumpsScore | null)[]; winners: number[] };
+}
+
+type StumpsResolver = (s: StumpsState, choices: (StumpsChoice | null)[]) => StumpsResolution | null;
+
+function resolveChoices(s: StumpsState, choices: (StumpsChoice | null)[]): StumpsResolution {
   const baskets = s.baskets.map(cloneCounts);
   const burrows = s.burrows.map(cloneCounts);
   const stumps = s.stumps.map(cloneCounts);
-  const choiceOf = (p: number): StumpsChoice | null => (s.rest[p] ? null : s.choices[p]!);
-
-  const revealedChoices = blanks<StumpsChoice | null>(() => null);
-  for (const p of s.players) revealedChoices[p] = choiceOf(p);
-
+  const choiceOf = (p: number) => choices[p]!;
   const stumpOutcomes = resolveStumps(s.players, choiceOf, stumps, baskets);
-  const stealOutcomes = resolveSteals(s.players, choiceOf, startBaskets, baskets);
-  const stored = resolveStores(s.players, choiceOf, startBaskets, baskets, burrows);
+  const stealOutcomes = resolveSteals(s.players, choiceOf, s.baskets, baskets);
+  const stored = resolveStores(s.players, choiceOf, s.baskets, baskets, burrows);
+  return { baskets, burrows, stumps, stumpOutcomes, stealOutcomes, stored };
+}
+
+/** คิดผลรอบปัจจุบันจาก snapshot ต้นรอบ เติมตอไม้ แล้วขึ้นรอบถัดไปหรือจบเกม */
+function resolve(s: StumpsState, ctx: GameCtx, calculate: StumpsResolver): StumpsState {
+  const revealedChoices = blanks<StumpsChoice | null>(() => null);
+  for (const p of s.players) if (!s.rest[p]) revealedChoices[p] = s.choices[p]!;
+  const { baskets, burrows, stumps, stumpOutcomes, stealOutcomes, stored, final } =
+    calculate(s, revealedChoices) ?? resolveChoices(s, revealedChoices);
   const rested = s.players.filter((p) => s.rest[p]);
 
   const rest = blanks(() => false);
@@ -396,7 +411,7 @@ function resolve(s: StumpsState, ctx: GameCtx): StumpsState {
   };
 
   if (s.lastTurn) {
-    return finish({ ...s, baskets, burrows, stumps, rest, last: { ...reveal, added: stumps.map(zeroCounts) } });
+    return finish({ ...s, baskets, burrows, stumps, rest, last: { ...reveal, added: stumps.map(zeroCounts) } }, final);
   }
 
   const bag = [...s.bag];
@@ -416,10 +431,10 @@ function resolve(s: StumpsState, ctx: GameCtx): StumpsState {
   };
 
   // ถ้ารอบถัดไปทุกคนต้องพักหมด ให้ผ่านรอบนั้นทันทีโดยไม่ต้องรอ
-  return stumpsChoosers(next).length === 0 ? resolve(next, ctx) : next;
+  return stumpsChoosers(next).length === 0 ? resolve(next, ctx, calculate) : next;
 }
 
-function finish(s: StumpsState): StumpsState {
+function finalScores(s: StumpsState) {
   const scores: (StumpsScore | null)[] = blanks(() => null);
   for (const p of s.players) scores[p] = stumpsScoreOf(add(s.baskets[p]!, s.burrows[p]!));
 
@@ -428,6 +443,10 @@ function finish(s: StumpsState): StumpsState {
   const topCones = Math.max(...tied.map((p) => scores[p]!.totals[GOLDEN_CONE_INDEX]));
   const winners = tied.filter((p) => scores[p]!.totals[GOLDEN_CONE_INDEX] === topCones);
 
+  return { scores, winners };
+}
+
+function finish(s: StumpsState, { scores, winners } = finalScores(s)): StumpsState {
   const over: StumpsState = {
     ...s,
     phase: 'over',
@@ -460,7 +479,12 @@ function validateChoice(s: StumpsState, me: number, k: string, n: number | undef
 }
 
 /** Reducer หลักของเกมตอไม้กลางป่า */
-export function applyStumps(s: StumpsState, a: StumpsAction, ctx: GameCtx): Result<StumpsState> {
+export function applyStumps(
+  s: StumpsState,
+  a: StumpsAction,
+  ctx: GameCtx,
+  calculate: StumpsResolver = resolveChoices,
+): Result<StumpsState> {
   switch (a.t) {
     case 'sit': {
       if (isLive(s)) return reject('in_round', 'รอจบเกมนี้ก่อนค่อยนั่ง');
@@ -501,7 +525,7 @@ export function applyStumps(s: StumpsState, a: StumpsAction, ctx: GameCtx): Resu
     }
     case 'timeout': {
       if (!isLive(s) || s.deadline === null || ctx.now < s.deadline) return reject('not_due', 'ยังไม่หมดเวลา');
-      return accept(resolve(fillRandom(s, ctx), ctx));
+      return accept(resolve(fillRandom(s, ctx), ctx, calculate));
     }
     case 'pick': {
       const me = stumpsSeat(s, a.id);
@@ -515,7 +539,7 @@ export function applyStumps(s: StumpsState, a: StumpsAction, ctx: GameCtx): Resu
       choices[me] = choice;
       const placed = { ...s, choices };
       // เปิดเฉลยทันทีที่ทุกคนที่มีสิทธิ์เลือกกดครบ
-      return accept(stumpsChoosers(placed).every((p) => choices[p]) ? resolve(placed, ctx) : placed);
+      return accept(stumpsChoosers(placed).every((p) => choices[p]) ? resolve(placed, ctx, calculate) : placed);
     }
     default:
       return reject('unknown_action', 'ไม่รู้จักคำสั่งนี้');

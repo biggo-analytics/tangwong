@@ -105,28 +105,32 @@ pub extern "C" fn wire_emote_relay(sid: u32, e: i32) -> u32 {
     })
 }
 
+// Leave two bytes before the incoming frame for the authenticated drawer.
+// Client and relay share the same big-endian payload from the target onward.
 #[no_mangle]
-pub extern "C" fn wire_pen(len: u32) -> u32 {
+pub extern "C" fn wire_pen_forward(len: usize, sid: u32) -> u32 {
+    if !(11..=167).contains(&len) || !(1..=65535).contains(&sid) {
+        return 0;
+    }
     with_buffer(|b| {
-        if len < 11 || b[0] != 4 || word(b, 1) == 0 {
-            return 0;
-        }
-        let (flags, n) = (b[5], usize::from(b[6]));
-        if !(1..=40).contains(&n)
-            || len as usize != 7 + 4 * n
+        let frame = &b[2..2 + len];
+        let (flags, n) = (frame[5], usize::from(frame[6]));
+        if frame[0] != 4
+            || word(frame, 1) == 0
+            || len != 7 + 4 * n
             || flags & 0xc0 != 0
             || (flags & 4 == 0 && flags >> 3 != 0)
+            || frame[7..]
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .any(|v| u16::from_be_bytes(*v) > 10000)
         {
             return 0;
         }
-        for i in (0..n * 2).rev() {
-            let v = word(b, 7 + i * 2);
-            if v > 10000 {
-                return 0;
-            }
-            b[8 + i * 2..10 + i * 2].copy_from_slice(&v.to_le_bytes());
-        }
-        u32::from(flags) + 1
+        b[0] = 5;
+        b[1..3].copy_from_slice(&(sid as u16).to_be_bytes());
+        (len + 2) as u32
     })
 }
 
@@ -279,6 +283,23 @@ pub extern "C" fn wire_table(len: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pen_forward_preserves_network_order_and_rejects_bad_frames() {
+        let write =
+            || with_buffer(|b| b[2..13].copy_from_slice(&[4, 1, 2, 3, 4, 63, 1, 39, 16, 0, 0]));
+        write();
+        assert_eq!(wire_pen_forward(11, 0), 0);
+        assert_eq!(wire_pen_forward(11, 65536), 0);
+        assert_eq!(wire_pen_forward(usize::MAX, 42), 0);
+        assert_eq!(wire_pen_forward(11, 513), 13);
+        with_buffer(|b| assert_eq!(&b[..13], &[5, 2, 1, 1, 2, 3, 4, 63, 1, 39, 16, 0, 0]));
+        for (pos, value) in [(0, 5), (5, 64), (5, 8), (6, 2), (8, 17)] {
+            write();
+            with_buffer(|b| b[pos + 2] = value);
+            assert_eq!(wire_pen_forward(11, 42), 0);
+        }
+    }
+
     #[test]
     fn rejects_malformed_values() {
         for s in [

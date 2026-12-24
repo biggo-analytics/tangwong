@@ -44,6 +44,14 @@ The Worker keeps the short path in TypeScript when copying data costs more than 
 
 Use [CI comparisons](testing.en.md) to distinguish algorithm changes, fewer queries and fewer cross-language calls from the time spent in Rust. Worker and private speech releases have separate rollback targets.
 
+## Phase 4 boundaries
+
+- **Shared screens and calls.** [Binary pen relays](../apps/worker/src/wire.ts) preserve coordinate bytes and insert the sender’s server-issued ID. Only legacy recipients need JSON. [SFU announcements](../apps/worker/src/sfu.ts) group ready and joining connections across changed rooms in the current synchronous snapshot. Single groups and small calls use the direct path. The host checks the sender and scope before publishing.
+- **Meetings and presence.** [Report calculations](../apps/worker/src/reports-rust.ts) select speech by capture time, group highlight choices by speaker and check task closures. Text and Slack review remain private. [Presence](../apps/worker/rust/src/presence.rs) counts active media and rooms and finds stale tabs from elapsed times and temporary member numbers. A newer tab shortens the timeout only for a strictly older one. Tabs that never ping survive. Usage spans split at Thai midnight and round each day separately.
+- **Layouts and reporting.** [Furniture grouping](../apps/worker/rust/src/layout/groups.rs) reuses a single live snapshot for a pass over multiple rooms. Rebuild after a write or asynchronous table close. [People](../apps/worker/src/people.ts) combines active days across houses and [monitoring](../apps/worker/src/monitor-operations.ts) checks incident windows. Keep names, Thai ordering, incident acknowledgements and database writes in TypeScript.
+- **Games.** Thai checkers combines the selected path, the next board and replies. Dummy checks grouped melds and layoffs. Pok Deng computes hand facts for the current broadcast. Stumps resolves simultaneous choices. The host still controls randomness, chip transfers, visible cards and messages. Reuse public replies only for the identical board and turn.
+- **Team automation.** [Provider comparisons](../apps/worker/src/team-automation.ts) pack one byte per item and reuse the result only during the refresh. A failed check can trigger again on a different head. Incomplete pages cannot establish additions. Access, destination checks, cooldowns and delivery stay with the host.
+
 ## Build and maintain
 
 Use Node 22+, the repository’s pnpm and [rustup](https://rustup.rs/). The [toolchain file](../apps/worker/rust/rust-toolchain.toml) selects Rust 1.99.0 and `wasm32-unknown-unknown`. The first setup may download the toolchain. The [build](../apps/worker/scripts/build-wasm.mjs) uses Cargo with the lockfile and offline dependency resolution.

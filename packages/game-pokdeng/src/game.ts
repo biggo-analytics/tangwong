@@ -559,7 +559,12 @@ export interface PokView {
 }
 
 /** What one viewer may see. `viewerId = null` is a spectator. Never includes the deck, salt or hidden hands. */
-export function viewPok(s: PokState, viewerId: string | null, calc = shared): PokView {
+export function viewPok(
+  s: PokState,
+  viewerId: string | null,
+  calc = shared,
+  facts?: { labels: (string | null)[]; catchable: PokView['catchable'] },
+): PokView {
   const you = viewerId === null ? -1 : seatIndex(s, viewerId);
   const visible = (i: number) => {
     const x = s.seats[i];
@@ -576,7 +581,7 @@ export function viewPok(s: PokState, viewerId: string | null, calc = shared): Po
       chips: x.chips,
       bet: x.bet,
       cards: x.hand.map((c) => (show ? code(c) : null)),
-      label: show && x.hand.length >= 2 ? calc.evaluate(x.hand, s.rules).label : null,
+      label: show && x.hand.length >= 2 ? (facts?.labels[i] ?? calc.evaluate(x.hand, s.rules).label) : null,
       inRound: x.inRound,
       done: x.done,
       peek: x.peek,
@@ -607,7 +612,7 @@ export function viewPok(s: PokState, viewerId: string | null, calc = shared): Po
     next: s.next,
     catchable:
       s.phase === 'dealer' && s.rules.dealerCatch && s.seats[s.dealer]?.hand.length === 2
-        ? { 2: catchable(s, 2, calc).length, 3: catchable(s, 3, calc).length }
+        ? (facts?.catchable ?? { 2: catchable(s, 2, calc).length, 3: catchable(s, 3, calc).length })
         : { 2: 0, 3: 0 },
     log,
   };

@@ -1,7 +1,7 @@
 import type { NetReport } from '@tangwong/protocol';
 import { NET_KINDS, NET_PATHS } from '@tangwong/protocol';
 import { thaiHour, thaiMidnight } from './bangkok';
-import { wasm } from './wasm';
+import { scratchView, wasm } from './wasm';
 
 export { thaiHour, thaiMidnight };
 
@@ -59,30 +59,40 @@ export const FEATURES: Record<string, string> = {
   'dg.join': 'drawguess',
 };
 
+function increment(sql: SqlStorage, uid: string, day: number, key: string, value: number) {
+  sql.exec(
+    'INSERT INTO usage_days VALUES (?,?,?,?) ON CONFLICT(uid,day,key) DO UPDATE SET value=value+excluded.value',
+    uid,
+    day,
+    key,
+    value,
+  );
+}
+
 /** Add to this person's values for the day of `at`. Values that are not positive whole numbers are skipped. */
 export function addUsage(sql: SqlStorage, uid: string, at: number, values: Record<string, number>) {
   const day = thaiMidnight(at);
   for (const [key, value] of Object.entries(values)) {
-    if (!Number.isSafeInteger(value) || value <= 0) continue;
-    sql.exec(
-      'INSERT INTO usage_days VALUES (?,?,?,?) ON CONFLICT(uid,day,key) DO UPDATE SET value=value+excluded.value',
-      uid,
-      day,
-      key,
-      value,
-    );
+    if (Number.isSafeInteger(value) && value > 0) increment(sql, uid, day, key, value);
   }
 }
 
-/** Add the seconds of [from, to) to each key, split at Thai midnight so every day gets its own part. */
+/** Split into Thai days once per span. The synchronous SQLite upserts never re-enter Wasm. */
 export function addSpan(sql: SqlStorage, uid: string, from: number, to: number, keys: string[]) {
   if (!keys.length) return;
+  const unique = keys.length > 1 ? new Set(keys) : keys;
   let start = from;
   while (start < to) {
-    const end = Math.min(to, thaiMidnight(start) + DAY);
-    const seconds = wasm.usage_seconds(start, end);
-    if (seconds > 0) addUsage(sql, uid, start, Object.fromEntries(keys.map((k) => [k, seconds])));
-    start = end;
+    const n = wasm.usage_days(start, to);
+    if (!n) return;
+    const buf = scratchView();
+    let day = buf.getFloat64(0, true);
+    for (let i = 0; i < n; i++, day += DAY) {
+      const seconds = buf.getUint32(8 + i * 4, true);
+      if (seconds) for (const key of unique) increment(sql, uid, day, key, seconds);
+    }
+    if (day <= start) return;
+    start = day;
   }
 }
 

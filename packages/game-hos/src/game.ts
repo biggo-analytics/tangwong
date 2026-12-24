@@ -163,9 +163,32 @@ export function playMove(board: readonly Piece[], m: Move): Piece[] {
   return next;
 }
 
-// The web and package tests use this reference engine. The Worker injects the
-// same two operations in Wasm without changing the match reducer or save format.
-const engine = { legalMoves, playMove };
+// A timeout selects the first legal path. The Worker combines validation,
+// transition and reply generation without changing the saved board.
+export interface HosEngine {
+  legalMoves: typeof legalMoves;
+  advance(
+    board: readonly Piece[],
+    seat: 0 | 1,
+    path: number[] | null,
+  ): 'forced' | 'illegal' | { board: Piece[]; move: Move; wiped: boolean; blocked: boolean };
+}
+
+const engine: HosEngine = {
+  legalMoves,
+  advance(board, seat, path) {
+    const legal = legalMoves(board, seat);
+    const move =
+      path === null
+        ? legal[0]
+        : legal.find((x) => x.path.length === path.length && x.path.every((q, i) => q === path[i]));
+    if (!move) return legal.some((x) => x.caps.length > 0) ? 'forced' : 'illegal';
+    const next = playMove(board, move);
+    const other = seat === 0 ? 1 : 0;
+    const wiped = !next.some((p) => owner(p) === other);
+    return { board: next, move, wiped, blocked: !wiped && legalMoves(next, other).length === 0 };
+  },
+};
 
 export function createHos(rules: HosRules): HosState {
   return {
@@ -208,26 +231,17 @@ function endBoard(s: HosState, winner: 0 | 1 | null, reason: HosReason): HosStat
   return ended.next ? { ...ended, rules: ended.next, next: null } : ended;
 }
 
-function move(
-  s: HosState,
-  seat: 0 | 1,
-  path: number[],
-  now: number,
-  boardEngine: typeof engine,
-  legal = boardEngine.legalMoves(s.board, seat),
-): Result<HosState> {
-  const m = legal.find((x) => x.path.length === path.length && x.path.every((q, i) => q === path[i]));
-  if (!m) {
-    const forced = legal.some((x) => x.caps.length > 0);
-    return forced ? reject('must_capture', 'ต้องกิน') : reject('bad_move', 'เดินแบบนี้ไม่ได้');
-  }
-  const wasMan = !isKing(s.board[path[0]!]!);
-  const board = boardEngine.playMove(s.board, m);
+function move(s: HosState, seat: 0 | 1, path: number[] | null, now: number, boardEngine: HosEngine): Result<HosState> {
+  const result = boardEngine.advance(s.board, seat, path);
+  if (result === 'forced') return reject('must_capture', 'ต้องกิน');
+  if (result === 'illegal') return reject('bad_move', path === null ? 'เดินไม่ได้' : 'เดินแบบนี้ไม่ได้');
+  const { board, move: m, wiped, blocked } = result;
+  const wasMan = !isKing(s.board[m.path[0]!]!);
   const other = seat === 0 ? 1 : 0;
   const quiet = m.caps.length > 0 || wasMan ? 0 : s.quiet + 1;
   const moved: HosState = { ...s, board, quiet, last: m.path, lastCaps: m.caps };
-  if (!board.some((p) => owner(p) === other)) return accept(endBoard(moved, seat, 'wiped'));
-  if (boardEngine.legalMoves(board, other).length === 0) return accept(endBoard(moved, seat, 'blocked'));
+  if (wiped) return accept(endBoard(moved, seat, 'wiped'));
+  if (blocked) return accept(endBoard(moved, seat, 'blocked'));
   if (quiet >= DRAW_PLIES) return accept(endBoard(moved, null, 'draw'));
   return accept({ ...moved, turn: other, deadline: hosTurnDeadline(s.rules, now) });
 }
@@ -281,9 +295,7 @@ export function applyHos(s: HosState, a: HosAction, ctx: GameCtx, boardEngine = 
       if (!live(s) || s.turn === null || s.deadline === null || ctx.now < s.deadline)
         return reject('not_due', 'ยังไม่หมดเวลา');
       // the table moves for a player who ran out of time: the first legal move
-      const legal = boardEngine.legalMoves(s.board, s.turn);
-      const first = legal[0];
-      return first ? move(s, s.turn, first.path, ctx.now, boardEngine, legal) : reject('bad_move', 'เดินไม่ได้');
+      return move(s, s.turn, null, ctx.now, boardEngine);
     }
     case 'resign': {
       // also what the table plays for a person who walked away from a board with no time limit ("claim the win")

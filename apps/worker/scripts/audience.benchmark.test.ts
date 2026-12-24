@@ -1,6 +1,6 @@
-import { SFU_MIN } from '@tangwong/protocol';
+import { SFU_MIN, type SfuMember } from '@tangwong/protocol';
 import { it } from 'vitest';
-import { planSfuScopes } from '../src/sfu';
+import { planSfuScopes, sfuAnnouncements } from '../src/sfu';
 import { canHear, planAudience, seesShare } from '../src/spatial';
 import { wasm } from '../src/wasm';
 import { compare, type Probe } from './compare';
@@ -79,3 +79,49 @@ it('compares scalar and batched Wasm decisions through the Worker adapters', () 
     compare(`SFU scalar vs batch, ${count} peers`, rounds, scalar, batch);
   }
 });
+
+// Compare grouping alone. Both sides already have the same one-time roster
+// snapshot. This excludes savings from avoiding extra attachment reads.
+for (const size of [20, 30, 50]) {
+  it(`compares ready/joining announcements at ${size} participants`, () => {
+    const scopes = Array.from({ length: size / 10 }, (_, i) => `rm${i}`);
+    const changed = new Set(scopes);
+    const rows = Array.from({ length: size }, (_, i) => ({
+      p: {
+        sid: i + 1,
+        sfu: {
+          scope: scopes[i % scopes.length]!,
+          ready: i % 7 !== 1,
+          epoch: i + 1,
+          rev: i + 2,
+          kinds: ['mic' as const],
+          trackRevs: { mic: i + 2 },
+        },
+      },
+    }));
+    const reference = () =>
+      scopes.map((scope) => {
+        const recipients = rows.filter(({ p }) => p.sfu.scope === scope);
+        const members: SfuMember[] = [],
+          joining: number[] = [];
+        for (const { p } of recipients) {
+          const s = p.sfu;
+          if (s.ready) members.push({ sid: p.sid, rev: s.rev, kinds: s.kinds, trackRevs: s.trackRevs });
+          else joining.push(p.sid);
+        }
+        return { scope, recipients, members, joining };
+      });
+    const total = (groups: ReturnType<typeof reference>) =>
+      groups.reduce(
+        (sum, g, i) =>
+          sum + (i + 1) * (g.recipients[0]!.p.sid + g.members.length + g.joining.length + (g.members[0]?.rev ?? 0)),
+        0,
+      );
+    compare(
+      `SFU announcements ${size}, ${scopes.length} scopes`,
+      Math.floor(100000 / size),
+      () => total(reference()),
+      () => total(sfuAnnouncements(rows, changed)),
+    );
+  });
+}

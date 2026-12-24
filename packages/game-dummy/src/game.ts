@@ -358,6 +358,11 @@ function placement(hand: string[], list: string[], fixed: string[], above: strin
 
 export interface DummyCalculations {
   placement: typeof placement;
+  batch?: (
+    hand: string[],
+    table: DummyState['melds'],
+    action: Extract<DummyAction, { t: 'knock' }>,
+  ) => { rest: string[]; sorted: string[] }[] | null;
   score: typeof scoreHand;
 }
 
@@ -430,10 +435,11 @@ function doMeld(
   list: string[],
   forKnock: boolean,
   calc: DummyCalculations,
+  prepared?: { rest: string[]; sorted: string[] },
 ): Result<DummyState> {
   const x = s.seats[me]!;
   if (!x.born && !forKnock && !s.rules.meldBeforeBorn) return reject('not_born', 'ต้องเกิดก่อน (เก็บไพ่จากกองกลางมาเกิด)');
-  const placed = calc.placement(x.hand, list, [], []);
+  const placed = prepared ?? calc.placement(x.hand, list, [], []);
   const sorted = placed?.sorted;
   if (!placed || !sorted) return reject('bad_meld', 'ไพ่ชุดนี้เกิดไม่ได้');
   const rest = placed.rest;
@@ -456,12 +462,13 @@ function doLayoff(
   list: string[],
   forKnock: boolean,
   calc: DummyCalculations,
+  prepared?: { rest: string[]; sorted: string[] },
 ): Result<DummyState> {
   const x = s.seats[me]!;
   if (!x.born && !forKnock) return reject('not_born', 'ต้องเกิดก่อนถึงจะฝากได้');
   const meld = s.melds[idx];
   if (!meld) return reject('no_meld', 'ไม่มีชุดนี้บนโต๊ะ');
-  const placed = calc.placement(x.hand, list, meld.cards, []);
+  const placed = prepared ?? calc.placement(x.hand, list, meld.cards, []);
   if (!placed || list.length === 0) return reject('bad_layoff', 'เลือกไพ่ที่จะฝาก');
   const { rest, sorted } = placed;
   if (!rest) return reject('not_in_hand', 'ไพ่ไม่อยู่ในมือ');
@@ -644,13 +651,17 @@ function knock(t: Turn, a: Extract<DummyAction, { t: 'knock' }>, calc: DummyCalc
     if (!r.ok) return r;
     s = r.state;
   } else if (s.step !== 'play') return reject('take_first', 'ต้องจั่วหรือเก็บก่อน');
+  // Prepared rows contain only card placement facts. The reducer still
+  // attributes each layoff, penalty and log entry in action order.
+  const rows = calc.batch?.(s.seats[me]!.hand, s.melds, a);
+  let step = 0;
   for (const m of a.melds) {
-    const r = doMeld(s, me, m, true, calc);
+    const r = doMeld(s, me, m, true, calc, rows?.[step++]);
     if (!r.ok) return r;
     s = r.state;
   }
   for (const l of a.layoffs) {
-    const r = doLayoff(s, me, l.meld, l.cards, true, calc);
+    const r = doLayoff(s, me, l.meld, l.cards, true, calc, rows?.[step++]);
     if (!r.ok) return r;
     s = r.state;
   }

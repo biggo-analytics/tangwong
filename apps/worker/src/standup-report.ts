@@ -8,28 +8,18 @@ import {
   type Update,
   type WorkItem,
 } from '@tangwong/meeting';
-import { type Highlight, selectHighlights } from './reports-rust';
+import { clipsInRound, type Highlight, highlightGroups, reportClosures } from './reports-rust';
 
 const date = (day: string) => `${thaiDay(day)} ${day.slice(0, 4)}`;
 const morning = (at: number) => bangkokClock(at) < '12:00';
 // Keep user-entered text on its own line, including pasted multi-line standup drafts.
 const plain = (value: string) => value.replace(/\s+/gu, ' ').trim();
 
-function closed(item: WorkItem, summary: Summary): item is WorkItem & { closedAt: number } {
-  return (
-    item.status === 'done' &&
-    item.closedAt !== undefined &&
-    Number.isFinite(item.closedAt) &&
-    item.closedAt <= summary.endedAt &&
-    dayKey(item.closedAt) === summary.day
-  );
-}
-
-function taskLines(item: WorkItem, summary: Summary, evening: boolean) {
+function taskLines(item: WorkItem, summary: Summary, evening: boolean, closed: boolean) {
   const time = item.dueTime ? ` ${item.dueTime} น.` : '';
   const due = item.due ? `กำหนดส่ง ${date(item.due)}${time}` : 'ยังไม่ระบุกำหนดส่ง';
   const title = `• ${item.incident ? 'เหตุขัดข้อง · ' : ''}${plain(item.title)} · ${due}`;
-  if (closed(item, summary)) {
+  if (closed && item.closedAt !== undefined) {
     const seconds = new Date(item.closedAt).toISOString().slice(17, 19);
     const result = item.result ? ` · ผลงาน ${plain(item.result)}` : '';
     return [title, `  ปิดงานแล้ว ${bangkokClock(item.closedAt)}:${seconds} น.${result}`];
@@ -97,8 +87,9 @@ function excerpt(text: string, focus: number) {
   return `${from ? '…' : ''}${text.slice(from, to).trim()}${to < text.length ? '…' : ''}`;
 }
 
-/** Pick up to three distinct utterances for one speaker, then restore capture order for review. */
-function highlights(speech: MeetChat[]) {
+/** Filter and deduplicate text independently for each speaker before numeric ranking. */
+function candidates(speech: MeetChat[]) {
+  if (!speech.length) return [];
   const seen = new Set<string>();
   const choices: Highlight[] = [];
   for (const clip of speech) {
@@ -114,7 +105,11 @@ function highlights(speech: MeetChat[]) {
     const topic = topics.findIndex((pattern) => pattern.test(text));
     choices.push({ at: clip.at, text, topic });
   }
-  return selectHighlights(choices).map(
+  return choices;
+}
+
+function highlights(picked: Highlight[]) {
+  return picked.map(
     ({ at, text, topic }) =>
       `จากเสียง ${bangkokClock(at)} น. · ${excerpt(text, topic < 0 ? 0 : text.search(topics[topic]!))}`,
   );
@@ -128,8 +123,8 @@ export function standupDraft(summary: Summary, updates: Update[], items: WorkIte
   const end = `${endDate === day ? '' : `${date(endDate)} `}${bangkokClock(endedAt)}`;
   const header = `สรุปสแตนด์อัปรอบ${evening ? 'เย็น' : 'เช้า'} · ${date(day)} · ${bangkokClock(startedAt)}–${end} น. (เวลาไทย)`;
   const lines: string[] = [];
+  const { confirmed, count } = reportClosures(items, day, endedAt);
   if (items.length) {
-    const count = items.filter((item) => closed(item, summary)).length;
     lines.push(`ปิดแล้ว ${count} งาน · ยังไม่ปิด ${items.length - count} งาน`);
   }
 
@@ -144,9 +139,7 @@ export function standupDraft(summary: Summary, updates: Update[], items: WorkIte
     return report;
   }
   for (const turn of summary.turns) person(turn);
-  const inRound = speech.filter((clip) => clip.at >= startedAt && clip.at < endedAt);
-  inRound.sort((a, b) => a.at - b.at || a.id - b.id);
-  for (const clip of inRound) person(clip).speech.push(clip);
+  for (const clip of clipsInRound(speech, startedAt, endedAt)) person(clip).speech.push(clip);
   for (const update of updates) {
     if (update.day !== day || update.at > endedAt) continue;
     const row = person(update);
@@ -157,9 +150,11 @@ export function standupDraft(summary: Summary, updates: Update[], items: WorkIte
 
   let speakers = 0;
   let clips = 0;
+  const selected = highlightGroups(Array.from(people.values(), (row) => candidates(row.speech)));
+  let index = 0;
   for (const row of people.values()) {
     const u = row.update;
-    const quotes = highlights(row.speech);
+    const quotes = highlights(selected[index++]!);
     if (!u && !row.blocker && !row.items.length && !quotes.length) continue;
     if (lines.length) lines.push('');
     lines.push(plain(row.name));
@@ -171,7 +166,7 @@ export function standupDraft(summary: Summary, updates: Update[], items: WorkIte
     if (u) {
       const stale = evening && morning(u.at);
       if (stale) {
-        const allClosed = row.items.length && row.items.every((item) => closed(item, summary));
+        const allClosed = row.items.length && row.items.every((item) => confirmed.has(item));
         const label = allClosed ? 'ดูผลปิดงานด้านล่าง' : 'ยังไม่มีอัปเดตรอบเย็นในแบบฟอร์มสแตนด์อัป';
         lines.push(`อัปเดตช่วงเช้า ${bangkokClock(u.at)} น. · ${label}`);
       } else lines.push(`อัปเดต ${bangkokClock(u.at)} น.`);
@@ -179,7 +174,7 @@ export function standupDraft(summary: Summary, updates: Update[], items: WorkIte
       if (u.today) lines.push(`  แผนวันนี้ · ${plain(u.today)}`);
       if (u.blockers) lines.push(`  ${stale ? 'ปัญหาที่แจ้งช่วงเช้า' : 'ติดอยู่'} · ${plain(u.blockers)}`);
     } else if (row.blocker) lines.push(`ปัญหาที่แจ้งไว้ · ${plain(row.blocker)}`);
-    for (const item of row.items) lines.push(...taskLines(item, summary, evening));
+    for (const item of row.items) lines.push(...taskLines(item, summary, evening, confirmed.has(item)));
   }
   return { header, text: lines.join('\n'), speakers, clips };
 }

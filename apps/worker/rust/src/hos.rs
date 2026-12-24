@@ -260,6 +260,13 @@ impl Search {
 // per move (two lengths, 9 path bytes, 8 capture bytes, RNG draw, signed score).
 const ROW: usize = 24;
 
+fn write_move(row: &mut [u8], m: Move) {
+    row[0] = m.len;
+    row[1] = m.taken;
+    row[2..11].copy_from_slice(&m.path);
+    row[11..19].copy_from_slice(&m.caps);
+}
+
 #[no_mangle]
 pub extern "C" fn hos_generate(seat: u32, level: u32) -> u32 {
     with_buffer(|buf| {
@@ -288,10 +295,7 @@ pub extern "C" fn hos_generate(seat: u32, level: u32) -> u32 {
             .iter()
             .zip(buf[4..].as_chunks_mut::<ROW>().0.iter_mut())
         {
-            row[0] = m.len;
-            row[1] = m.taken;
-            row[2..11].copy_from_slice(&m.path);
-            row[11..19].copy_from_slice(&m.caps);
+            write_move(row, m);
             row[19] = 0;
             row[20..24].copy_from_slice(&search.score(&board, m, moves.len(), level).to_le_bytes());
         }
@@ -325,25 +329,53 @@ pub extern "C" fn hos_pick(count: u32) -> u32 {
     })
 }
 
-// Called only with a move selected by matching a complete legal path. The
-// captured squares come from hos_generate, never from a client message.
+// Validate the full path before mutating the board. A timeout (-1) takes
+// the first legal move in the same order used by search. Return -1 if a
+// capture is compulsory, -2 for any other illegal path, or the reply count.
+// Output: board[64], wiped flag, played move and one compact row per reply.
+const PATH_ROW: usize = 19;
 #[no_mangle]
-pub extern "C" fn hos_play(from: u32, to: u32, count: u32) -> u32 {
+pub extern "C" fn hos_advance(seat: u32, path_len: i32) -> i32 {
     with_buffer(|buf| {
-        if from >= 64 || to >= 64 || count > 8 || !(1..=4).contains(&buf[from as usize]) {
-            return 0;
-        }
         let mut board = [0; 64];
         board.copy_from_slice(&buf[..64]);
-        let mut m = Move::start(from as u8).land(to as u8);
-        let caps = &buf[64..64 + count as usize];
-        if caps.iter().any(|&i| i >= 64) {
-            return 0;
+        if seat > 1 || !valid(&board) {
+            return -2;
         }
-        m.taken = count as u8;
-        m.caps[..caps.len()].copy_from_slice(caps);
-        buf[..64].copy_from_slice(&play(&board, m));
-        1
+        let seat = seat as u8;
+        let mut moves = Vec::new();
+        legal(&board, seat, &mut moves);
+        let selected = if path_len == -1 {
+            moves.first()
+        } else {
+            moves.iter().find(|m| {
+                i32::from(m.len) == path_len
+                    && m.path[..m.len as usize] == buf[64..64 + m.len as usize]
+            })
+        };
+        let Some(&m) = selected else {
+            return if moves.first().is_some_and(|m| m.taken != 0) {
+                -1
+            } else {
+                -2
+            };
+        };
+        let after = play(&board, m);
+        legal(&after, 1 - seat, &mut moves);
+        let first = 65 + PATH_ROW;
+        if moves.len() > (buf.len() - first) / PATH_ROW {
+            return -2;
+        }
+        buf[..64].copy_from_slice(&after);
+        buf[64] = u8::from(moves.is_empty() && !after.iter().any(|&p| p != 0 && side(p) != seat));
+        write_move(&mut buf[65..first], m);
+        for (&reply, row) in moves
+            .iter()
+            .zip(buf[first..].as_chunks_mut::<PATH_ROW>().0.iter_mut())
+        {
+            write_move(row, reply);
+        }
+        moves.len() as i32
     })
 }
 
@@ -412,12 +444,29 @@ mod tests {
             assert_eq!(generate(&two, 0, level), 2);
             with_buffer(|buf| assert_eq!(buf[0], bound));
         }
+        with_buffer(|buf| buf[..64].copy_from_slice(&forced));
+        assert_eq!(hos_advance(0, -1), 0);
         with_buffer(|buf| {
-            buf[..64].copy_from_slice(&forced);
-            buf[64..66].copy_from_slice(&[35, 46]);
+            assert_eq!(&buf[..64], &board(&[(55, 3)]));
+            assert_eq!(buf[64], 1);
         });
-        assert_eq!(hos_play(56, 55, 2), 1);
-        with_buffer(|buf| assert_eq!(&buf[..64], &board(&[(55, 3)])));
+    }
+
+    #[test]
+    fn advance_matches_the_whole_chain_before_writing_replies() {
+        let b = board(&[(49, 1), (42, 2), (28, 2), (14, 2), (8, 2)]);
+        with_buffer(|buf| {
+            buf[..64].copy_from_slice(&b);
+            buf[64..68].copy_from_slice(&[49, 35, 21, 7]);
+        });
+        assert_eq!(hos_advance(0, 2), -1);
+        assert_eq!(hos_advance(0, 99), -1);
+        assert_eq!(hos_advance(0, 4), 1);
+        with_buffer(|buf| {
+            assert_eq!(&buf[..64], &board(&[(7, 3), (8, 2)]));
+            assert_eq!(&buf[64..67], &[0, 4, 3]);
+            assert_eq!(&buf[84..88], &[2, 0, 8, 17]);
+        });
     }
 
     #[test]
@@ -457,9 +506,8 @@ mod tests {
         assert_eq!(generate(&board(&[(63, 5)]), 0, 1), 0);
         assert_eq!(generate(&board(&[(35, 1)]), 2, 0), 0);
         assert_eq!(generate(&board(&[(35, 1)]), 0, 4), 0);
-        assert_eq!(hos_play(64, 1, 0), 0);
-        assert_eq!(hos_play(35, 1, 9), 0);
-        with_buffer(|buf| buf[64] = 64);
-        assert_eq!(hos_play(35, 1, 1), 0);
+        assert_eq!(hos_advance(2, -1), -2);
+        assert_eq!(hos_advance(0, 0), -2);
+        assert_eq!(hos_advance(0, i32::MAX), -2);
     }
 }

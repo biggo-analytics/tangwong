@@ -470,6 +470,114 @@ pub extern "C" fn game_dummy_place(hand: u32, above: u32, add: u32, fixed: u32) 
     })
 }
 
+// Validate the entire post-pickup sequence on a private copy. A layoff can
+// target a meld created earlier in this same knock. Each length-prefixed row
+// contains a target (255 for a new meld) and the cards the player contributes.
+// A rejected sequence has no effects. The reducer then uses its single-step
+// path to report exactly the original action-specific error.
+fn knock_rows(
+    input: &[u8],
+    output: &mut [u8],
+    existing: usize,
+    steps: usize,
+    last: u8,
+) -> Option<usize> {
+    let mut cursor = input;
+    let mut take = |len: usize| {
+        let (head, tail) = cursor.split_at_checked(len)?;
+        cursor = tail;
+        Some(head)
+    };
+    let mut hand = [0u8; 52];
+    let mut left = take(1)?[0] as usize;
+    let cards = |row: &[u8]| row.iter().all(|c| (8..60).contains(c));
+    hand.get_mut(..left)?.copy_from_slice(take(left)?);
+    if !cards(&hand[..left]) {
+        return None;
+    }
+    let mut groups = [[0u8; 13]; 17];
+    let mut sizes = [0usize; 17];
+    let mut count = existing;
+    for i in 0..existing {
+        let n = take(1)?[0] as usize;
+        groups[i].get_mut(..n)?.copy_from_slice(take(n)?);
+        if !cards(&groups[i][..n]) {
+            return None;
+        }
+        sizes[i] = n;
+    }
+    let mut out = 0;
+    for _ in 0..steps {
+        let row = take(2)?;
+        let target = if row[0] == 255 {
+            if count == groups.len() {
+                return None;
+            }
+            count += 1;
+            count - 1
+        } else if (row[0] as usize) < count {
+            row[0] as usize
+        } else {
+            return None;
+        };
+        let n = row[1] as usize;
+        if n == 0 || n >= left {
+            return None;
+        }
+        let addition = take(n)?;
+        if !cards(addition) {
+            return None;
+        }
+        let base = sizes[target];
+        let len = base + n;
+        groups[target].get_mut(base..len)?.copy_from_slice(addition);
+        let sorted = &mut groups[target][..len];
+        sorted.sort_unstable();
+        if !valid_group(sorted) {
+            return None;
+        }
+        sizes[target] = len;
+        for c in addition {
+            let index = hand[..left].iter().position(|x| x == c)?;
+            hand.copy_within(index + 1..left, index);
+            left -= 1;
+        }
+        output[out] = left as u8;
+        output[out + 1] = len as u8;
+        out += 2;
+        output[out..out + left].copy_from_slice(&hand[..left]);
+        out += left;
+        output[out..out + len].copy_from_slice(sorted);
+        out += len;
+    }
+    (cursor.is_empty() && left == 1 && hand[0] == last).then_some(out)
+}
+
+#[no_mangle]
+pub extern "C" fn game_dummy_knock(bytes: u32, existing: u32, steps: u32, last: u32) -> u32 {
+    // At most 30 rows of 2 lengths + 51 remaining cards + 13 sorted cards.
+    with_buffer(|buf| {
+        let (input, output) = buf.split_at_mut(1024);
+        if bytes > 1024 || existing > 17 || !(2..=30).contains(&steps) || !(8..60).contains(&last) {
+            input[..(bytes as usize).min(1024)].fill(0);
+            return 0;
+        }
+        let input = &mut input[..bytes as usize];
+        let written = knock_rows(
+            input,
+            &mut output[..2048],
+            existing as usize,
+            steps as usize,
+            last as u8,
+        );
+        input.fill(0);
+        if written.is_none() {
+            output[..2048].fill(0);
+        }
+        written.unwrap_or(0) as u32
+    })
+}
+
 // Four 9-byte rows (status flags, penalty count as f64), followed by pairs
 // of seat tag (bit 2 means unplayed) and encoded card. Retain per-card
 // attribution, including points for laying off on another player's group.
@@ -547,6 +655,33 @@ pub extern "C" fn game_dummy_score(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn knock_batch_extends_a_new_meld_and_rejects_reuse_or_truncation() {
+        let input = [6, 8, 12, 16, 20, 24, 29, 255, 3, 16, 8, 12, 0, 2, 20, 24];
+        with_buffer(|buf| buf[..input.len()].copy_from_slice(&input));
+        assert_eq!(game_dummy_knock(input.len() as u32, 0, 2, 29), 16);
+        with_buffer(|buf| {
+            assert_eq!(
+                &buf[1024..1040],
+                &[3, 3, 20, 24, 29, 8, 12, 16, 1, 5, 29, 8, 12, 16, 20, 24]
+            );
+            assert!(buf[..input.len()].iter().all(|&x| x == 0));
+        });
+        for n in 0..input.len() {
+            with_buffer(|buf| buf[..n].copy_from_slice(&input[..n]));
+            assert_eq!(game_dummy_knock(n as u32, 0, 2, 29), 0);
+        }
+        with_buffer(|buf| {
+            buf[..input.len()].copy_from_slice(&input);
+            buf[15] = 12;
+        });
+        assert_eq!(game_dummy_knock(16, 0, 2, 29), 0);
+        with_buffer(|buf| {
+            assert!(buf[..input.len()].iter().all(|&x| x == 0));
+            assert!(buf[1024..3072].iter().all(|&x| x == 0));
+        });
+    }
+
     #[test]
     fn sorted_placement_and_exact_hand_removal() {
         with_buffer(|b| b[..6].copy_from_slice(&[40, 12, 8, 8, 12, 16]));

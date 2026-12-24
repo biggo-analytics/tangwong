@@ -7,7 +7,7 @@ import {
   originalHighlights,
 } from '../scripts/phase2-fixtures';
 import { type Counters, WINDOW } from '../src/metrics';
-import { selectHighlights, slowBaselines } from '../src/reports-rust';
+import { clipsInRound, highlightGroups, selectHighlights, slowBaselines } from '../src/reports-rust';
 import { bytes, wasm } from '../src/wasm';
 
 it('preserves topic priority, capture order, UTF-16 lengths and stable ties for each speaker', () => {
@@ -57,4 +57,45 @@ it('counts the exact threshold once, excludes the current window and leaves spar
         expect(adaptiveBaselines(bins)).toEqual(originalBaselines(bins));
         expect(slowBaselines(bins)).toEqual(originalBaselines(bins));
       }
+});
+
+it('batches separate speaker shortlists and preserves empty groups, ties and the total review boundary', () => {
+  for (const speakers of [1, 8, 50, 3000]) {
+    const sets = Array.from({ length: speakers }, (_, i) =>
+      excerpts(Math.floor(3000 / speakers)).map((c, j) => ({
+        ...c,
+        topic: i % 7 ? c.topic : -1,
+        text: `${'x'.repeat(80)}${i}-${j}`,
+      })),
+    );
+    const groups = [[], ...sets, [], []];
+    const picked = highlightGroups(groups);
+    bytes().fill(255);
+    expect(picked).toEqual(groups.map(originalHighlights));
+  }
+  expect(() => highlightGroups([excerpts(3000), excerpts(1)])).toThrow(RangeError);
+  expect(() => highlightGroups([excerpts(2), [{ at: 1, topic: 5, text: 'a' }]])).toThrow(RangeError);
+  expect(wasm.standup_groups(3001, 3000)).toBe(-1);
+  expect(wasm.standup_groups(0, 1)).toBe(-1);
+});
+
+it('reuses ordered SQL clips and keeps the same half-open interval and stable IDs on unordered rows', () => {
+  const clips = Array.from({ length: 3001 }, (_, i) => ({
+    at: Math.floor(i / 4) + 10,
+    id: 2 ** 34 + Math.floor(i / 2),
+    uid: 'speaker',
+    name: 'A',
+    text: String(i),
+  }));
+  expect(clipsInRound(clips, 10, 1000)).toBe(clips);
+  for (const size of [1, 10, 2999, 3000, 3001]) {
+    const input = clips.slice(0, size).reverse();
+    const expected = input.filter((c) => c.at >= 11 && c.at < 750).sort((a, b) => a.at - b.at || a.id - b.id);
+    const actual = clipsInRound(input, 11, 750);
+    bytes().fill(255);
+    expect(actual).toEqual(expected);
+    expect(input[0]).toBe(clips[size - 1]);
+  }
+  expect(clipsInRound(clips.slice(0, 12), 11, 11)).toEqual([]);
+  expect(wasm.standup_order(3001, 0, 1)).toBe(-1);
 });

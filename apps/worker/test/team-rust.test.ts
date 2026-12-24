@@ -1,6 +1,6 @@
 import type { AutomationRule, ProviderData, TeamTask } from '@tangwong/protocol/team';
 import { expect, it } from 'vitest';
-import { matchingRefs } from '../src/team-automation';
+import { matchingRefs, sourceChanges } from '../src/team-automation';
 import { commonSlots, freeSlots } from '../src/team-availability';
 import { initialProject, localChange, type Project, type ProjectContext } from '../src/team-project';
 
@@ -151,4 +151,44 @@ it('matches task clocks after repeated reports, legacy completions, reopening an
       expect(clocks(next.tasks[0]!)).toEqual(clocks(expected));
     }
   }
+});
+
+it('shares transitions across rule types without sharing mutable results or crossing provider boundaries', () => {
+  const repo = 'sample/project';
+  const pull = { number: 1, title: '', author: '', state: '', url: '', sha: 'a', checks: 'ไม่ผ่าน', review: 'รอรีวิว' };
+  const before: ProviderData = { github: { repo, limited: false, issues: [], deployments: [], pulls: [pull] } };
+  const changed = { ...pull, sha: 'b', mergedAt: '2026-12-24', review: 'อนุมัติแล้ว' };
+  const after: ProviderData = {
+    github: {
+      repo,
+      limited: false,
+      issues: [{ number: 7, url: '', title: '', state: '', assignees: [] }],
+      deployments: [],
+      pulls: [changed, { ...changed, number: 2 }],
+    },
+  };
+  const match = sourceChanges(before, after);
+  const rule = (event: AutomationRule['event']): AutomationRule => ({ id: 1, by: 'u', source: repo, event });
+  match(rule('prApproved')).pop();
+  expect(match(rule('issueAdded'))).toEqual(['7']);
+  for (const kind of ['prApproved', 'prMerged', 'checksFailed'] as const) expect(match(rule(kind))).toEqual(['1']);
+  expect(match({ ...rule('prMerged'), source: 'other/project' })).toEqual([]);
+  expect(sourceChanges(after, after)(rule('checksFailed'))).toEqual([]);
+});
+
+it('keeps additions in provider order on both sides of a full scratch buffer', () => {
+  const repo = 'sample/project';
+  const github = { repo, limited: false, issues: [], deployments: [], pulls: [] };
+  const issue = { number: 1, title: '', state: '', url: '', assignees: [] };
+  const issues = Array(65535)
+    .fill(issue)
+    .concat([
+      { ...issue, number: 2 },
+      { ...issue, number: 3 },
+    ]);
+  const rule: AutomationRule = { event: 'issueAdded', source: repo, id: 1, by: 'u' };
+  expect(matchingRefs(rule, { github: { ...github, issues: [issue] } }, { github: { ...github, issues } })).toEqual([
+    '2',
+    '3',
+  ]);
 });

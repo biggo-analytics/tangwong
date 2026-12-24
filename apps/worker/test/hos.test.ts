@@ -276,9 +276,17 @@ it('hos: Wasm preserves forced captures, king chains, promotion, draw, timeout a
       expect(hosWasm.view(s, id)).toEqual(hos.view(s, id));
       expect(hosWasm.view(s, null)).toEqual(hos.view(s, null));
       expect(hosWasm.apply(s, { t: 'timeout' }, ctx)).toEqual(hos.apply(s, { t: 'timeout' }, ctx));
-      for (const path of [[1, 1], [49, 35], ...hos.view(s, id).legal]) {
+      for (const path of [[], [1, 1], [49, 35], [305, 42], [49, 42.5], Array(10).fill(1), ...hos.view(s, id).legal]) {
         const move = { t: 'move' as const, id, path };
-        expect(hosWasm.apply(s, move, ctx)).toEqual(hos.apply(s, move, ctx));
+        const result = hosWasm.apply(s, move, ctx);
+        expect(result).toEqual(hos.apply(s, move, ctx));
+        if (result.ok) {
+          hosWasm.view(s, id);
+          for (const viewer of ['a', 'b', null])
+            expect(hosWasm.view(result.state, viewer)).toEqual(hos.view(result.state, viewer));
+          // Both seats are bots, and a blocked position must have ended.
+          expect(hosWasm.bot.due(result.state)).toBe(result.state.phase === 'play');
+        }
       }
     }
   }

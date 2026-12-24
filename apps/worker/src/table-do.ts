@@ -1,6 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
-  type AnyGameModule,
   type BotStyle,
   CLAIM_AFTER_MS,
   cryptoRng,
@@ -29,7 +28,7 @@ import {
 } from '@tangwong/protocol';
 import * as v from 'valibot';
 import { UID_RE } from './auth';
-import { rustGame } from './games-rust';
+import { rustGame, type ServerGame } from './games-rust';
 import { wipeStorage } from './wipe';
 import { decodeTable } from './wire';
 
@@ -80,7 +79,7 @@ type Fail = { ok: false; code: string };
  */
 export class TableDO extends DurableObject<Env> {
   private sql: SqlStorage;
-  private game: AnyGameModule | null = null;
+  private game: ServerGame | null = null;
   private schema: v.GenericSchema<unknown, TableMessage> | null = null;
   private s: State = null;
   private space = 'default';
@@ -654,9 +653,11 @@ export class TableDO extends DurableObject<Env> {
         );
     }
     this.report(prev);
-    for (const ws of this.ctx.getWebSockets()) {
+    const sockets = this.ctx.getWebSockets();
+    const project = sockets.length > 1 ? g.prepareViews?.(next) : undefined;
+    for (const ws of sockets) {
       const conn = ws.deserializeAttachment() as Conn;
-      this.send(ws, { v: 1, t: 'state', view: g.view(next, conn.pid) });
+      this.send(ws, { v: 1, t: 'state', view: project ? project(conn.pid) : g.view(next, conn.pid) });
     }
     this.checkReset();
     this.schedule();

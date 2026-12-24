@@ -234,6 +234,8 @@ For speech, the Worker module receives numbers such as byte counts and timestamp
 
 The audience and SFU adapters pass numeric positions, local room indexes and flags. They never pass media or session IDs. The [meeting roster](src/meeting-rust.ts) uses numeric socket sequence numbers and local participant slots to choose the earliest tab. The [task adapter](src/task-order.ts) maps owner names and IDs to sort ranks on the host. Layout calculations share the TypeScript catalog with the browser. Board calculations use an immutable position and reports rank numeric topic and length pairs. See [the comparison scripts](scripts/benchmark.config.ts) for inputs and the [load tests](../../docs/load-test.en.md) for what the timing numbers cover.
 
+For a connected house, [presence](src/presence-rust.ts) counts sockets by zone and media state. A sweep reads each tab's activity once. GitHub and Trello rules in [team automation](src/team-automation.ts) share a numeric comparison per collection and refresh. The host validates each rule and destination independently. [Usage](src/usage.ts) writes daily slices synchronously. Keep the same Thai midnight, stale socket and legacy client cases in [the parity tests](test/presence-rust.test.ts).
+
 ## Local development
 
 1. Copy the example settings and set a random `SESSION_SECRET` of at least 32 characters:

@@ -3,6 +3,7 @@ import {
   type BotStyle,
   type GameCtx,
   type HosAction,
+  type HosEngine,
   type HosState,
   hos,
   type Move,
@@ -22,8 +23,7 @@ function generate(board: readonly Piece[], seat: 0 | 1, level = 0) {
   return wasm.hos_generate(seat, level);
 }
 
-function readMove(buf: Uint8Array, i: number): Move {
-  const offset = 4 + i * ROW;
+function readMove(buf: Uint8Array, offset: number): Move {
   const path = offset + 2;
   const caps = offset + 11;
   return {
@@ -32,24 +32,42 @@ function readMove(buf: Uint8Array, i: number): Move {
   };
 }
 
-const engine = {
-  legalMoves(board: readonly Piece[], seat: 0 | 1) {
+// A reducer always replaces its board. Cache public replies by board identity
+// and side, never a player view. Only the active player's view needs decoding.
+const replies = new WeakMap<readonly Piece[], { seat: number; count: number; rows: Uint8Array }>();
+const PATH_ROW = 19;
+
+const engine: HosEngine = {
+  legalMoves(board, seat) {
+    const saved = replies.get(board);
+    if (saved?.seat === seat) return Array.from({ length: saved.count }, (_, i) => readMove(saved.rows, i * PATH_ROW));
     const count = generate(board, seat);
     const buf = bytes();
-    return Array.from({ length: count }, (_, i) => readMove(buf, i));
+    return Array.from({ length: count }, (_, i) => readMove(buf, 4 + i * ROW));
   },
-  playMove(board: readonly Piece[], m: Move) {
+  advance(board, seat, path) {
+    if (board.length !== 64) return 'illegal';
     const buf = bytes();
     buf.set(board);
-    buf.set(m.caps, 64);
-    // Only called on paths matched against the legal list in applyHos.
-    wasm.hos_play(m.path[0]!, m.path[m.path.length - 1]!, m.caps.length);
-    return Array.from(bytes().subarray(0, 64)) as Piece[];
+    // Do not let truncation to u8 turn an invalid move into a legal one.
+    let length = -1;
+    if (path !== null) {
+      length = path.length <= 9 && path.every((q) => Number.isInteger(q) && q >= 0 && q < 64) ? path.length : 0;
+      if (length) buf.set(path, 64);
+    }
+    const count = wasm.hos_advance(seat, length);
+    if (count < 0) return count === -1 ? 'forced' : 'illegal';
+    const out = bytes();
+    const next = Array.from(out.subarray(0, 64)) as Piece[];
+    const start = 65 + PATH_ROW;
+    if (count) replies.set(next, { seat: 1 - seat, count, rows: out.slice(start, start + count * PATH_ROW) });
+    return { board: next, move: readMove(out, 65), wiped: !!out[64], blocked: count === 0 };
   },
 };
 
 function due(s: HosState) {
-  return s.phase === 'play' && s.turn !== null && !!s.seats[s.turn]?.bot && generate(s.board, s.turn) > 0;
+  if (s.phase !== 'play' || s.turn === null || !s.seats[s.turn]?.bot) return false;
+  return replies.get(s.board)?.seat === s.turn || generate(s.board, s.turn) > 0;
 }
 
 function step(s: HosState, ctx: GameCtx): HosAction | null {
@@ -67,7 +85,7 @@ function step(s: HosState, ctx: GameCtx): HosAction | null {
     bytes().set(buf);
   }
   const best = wasm.hos_pick(count);
-  return { t: 'move', id: seat.id, path: readMove(buf, best).path };
+  return { t: 'move', id: seat.id, path: readMove(buf, 4 + best * ROW).path };
 }
 
 export const hosWasm = {

@@ -4,6 +4,7 @@ use crate::with_buffer;
 
 mod checks;
 mod doors;
+mod groups;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Rect {

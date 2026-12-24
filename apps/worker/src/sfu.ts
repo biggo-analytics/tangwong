@@ -8,7 +8,7 @@ import {
   type SfuRequest,
   type SfuSource,
 } from '@tangwong/protocol';
-import { bytes, wasm } from './wasm';
+import { bytes, scratchView, wasm } from './wasm';
 
 type Session = { id: string; mids: string[] };
 /** Private to a single authenticated house socket. Stored with that socket across DO hibernation. */
@@ -101,6 +101,48 @@ export function planSfuScopes(
   return scopes;
 }
 
+// Each socket has at most one previous and one new scope. A changed scope
+// may be empty. Partition on local indices, never on provider credentials.
+export function sfuAnnouncements<T extends { p: Pick<Peer, 'sid' | 'sfu'> }>(
+  all: readonly T[],
+  changed: ReadonlySet<string>,
+) {
+  if (all.length > 254 || changed.size > 2 * all.length) throw new RangeError('Invalid SFU changes');
+  const slots = new Map<string, number>();
+  for (const scope of changed) slots.set(scope, slots.size + 1);
+  const view = scratchView();
+  for (let i = 0; i < all.length; i++) {
+    const s = all[i]!.p.sfu;
+    const slot = s && slots.get(s.scope);
+    view.setUint16(2 * i, slot ? 2 * slot + Number(!!s.ready) : 0, true);
+  }
+  if (wasm.sfu_announcements(all.length, changed.size) < 0) throw new RangeError('Invalid SFU groups');
+  const data = bytes();
+  const base = all.length * 2;
+  let pos = base + 2 * slots.size;
+  const next = () => all[data[pos++]!]!;
+  const groups = [];
+  let header = base;
+  for (const scope of changed) {
+    const pending = data[header++]!,
+      ready = data[header++]!;
+    if (!ready && !pending) continue;
+    const members = new Array<SfuMember>(ready);
+    const joining = new Array<number>(pending);
+    const recipients = new Array<T>(ready + pending);
+    for (let i = 0; i < ready; i++) members[i] = member(next());
+    for (let i = 0; i < pending; i++) joining[i] = next().p.sid;
+    for (let i = 0; i < recipients.length; i++) recipients[i] = next();
+    groups.push({ scope, members, joining, recipients });
+  }
+  return groups;
+}
+
+function member({ p }: { p: Pick<Peer, 'sid' | 'sfu'> }): SfuMember {
+  const s = p.sfu!;
+  return { sid: p.sid, rev: s.rev, kinds: s.kinds ?? [], trackRevs: s.trackRevs };
+}
+
 /** Cloudflare IDs and credentials stay here. There is no general purpose proxy or client supplied session ID. */
 export class SfuRooms {
   private pending = new Set<WebSocket>();
@@ -181,18 +223,33 @@ export class SfuRooms {
       } else this.send(ws, { v: 1, t: 'sfu.room', room: null });
       ws.serializeAttachment(p);
     }
-    for (const scope of changed) this.announce(scope);
+    // No await has intervened. The current snapshot includes all changes
+    // above. Never reuse it across a provider request or hibernation.
+    if (changed.size < 2 || all.length < 2 * SFU_MIN) {
+      for (const scope of changed) this.announceFrom(scope, all);
+      return;
+    }
+    for (const group of sfuAnnouncements(all, changed)) {
+      this.broadcast(group.scope, group.recipients, group.members, group.joining);
+    }
   }
 
   announce(scope: string) {
+    this.announceFrom(scope, this.sockets());
+  }
+
+  private announceFrom(scope: string, snapshot: Socket[]) {
     const members: SfuMember[] = [];
     const joining: number[] = [];
-    const all = this.sockets().filter(({ p }) => p.sfu?.scope === scope);
-    for (const { p } of all) {
-      const s = p.sfu!;
-      if (s.ready) members.push({ sid: p.sid, rev: s.rev, kinds: s.kinds ?? [], trackRevs: s.trackRevs });
-      else joining.push(p.sid);
+    const all = snapshot.filter(({ p }) => p.sfu?.scope === scope);
+    for (const socket of all) {
+      if (socket.p.sfu!.ready) members.push(member(socket));
+      else joining.push(socket.p.sid);
     }
+    this.broadcast(scope, all, members, joining);
+  }
+
+  private broadcast(scope: string, all: Socket[], members: SfuMember[], joining: number[]) {
     for (const { ws, p } of all)
       this.send(ws, { v: 1, t: 'sfu.room', room: { scope, epoch: p.sfu!.epoch, members, joining, incremental: true } });
   }
