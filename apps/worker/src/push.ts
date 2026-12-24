@@ -23,6 +23,8 @@ export function pushCategory(key: string): number {
       return PUSH_MUTE.activity;
     case 'r':
       return PUSH_MUTE.rooms;
+    case 'n':
+      return PUSH_MUTE.notes;
     case 'ev':
       return PUSH_MUTE.events;
     case 'daily':

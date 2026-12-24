@@ -332,7 +332,7 @@ describe('notification preferences', () => {
     await expect(setPushMuted(h, 9)).rejects.toThrow('offline');
     expect(pushMuted(h)).toBe(0);
     localStorage.setItem('tw-push', 'false');
-    localStorage.setItem(`tw-push-muted-${h}`, '190');
+    localStorage.setItem(`tw-push-muted-${h}`, '300');
     expect(pushMuted(h)).toBe(0);
     expect(pushAsked(h)).toBe(false);
   });
@@ -349,7 +349,7 @@ it('offers individual choices only after opt-in and rolls the checkbox back if s
     await vi.waitFor(() => expect(inputs()).toHaveLength(1));
     act(() => inputs()[0]!.click());
     await vi.waitFor(() => expect(inputs()[1]?.disabled).toBe(false));
-    expect(inputs()).toHaveLength(8);
+    expect(inputs()).toHaveLength(9);
     act(() => inputs()[1]!.click());
     await vi.waitFor(() => expect(pushMuted(house)).toBe(1));
     expect(inputs()[1]!.checked).toBe(false);
@@ -368,7 +368,7 @@ it('offers individual choices only after opt-in and rolls the checkbox back if s
     await vi.waitFor(() => expect(pushMuted(house)).toBe(1 | PUSH_MUTE.rooms));
     expect(inputs()[3]!.checked).toBe(false);
     expect(root.textContent).toContain('แสดงข้อความในแจ้งเตือน');
-    act(() => inputs()[7]!.click());
+    act(() => inputs()[8]!.click());
     await vi.waitFor(() => expect(pushMuted(house)).toBe(1 | PUSH_MUTE.rooms | PUSH_MUTE.preview));
     act(() => inputs()[0]!.click());
     await vi.waitFor(() => expect(pushAsked(house)).toBe(false));

@@ -46,3 +46,26 @@ test('hearts, comments, a reply and deleting on a board note', async ({ browser 
   await expect(cardB.getByText('ว่างครับ')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('a link from a comment notification (?note=) opens the board with that note and its thread', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านลิงก์โน้ต');
+  await a.getByRole('button', { name: 'บอร์ด' }).click();
+  await a.getByPlaceholder('เขียนโน้ตแปะบอร์ด').fill('นัดกินข้าวปีใหม่');
+  await a.getByRole('button', { name: 'แปะโน้ต' }).click();
+  await a.keyboard.press('Escape');
+  await b.getByRole('button', { name: 'บอร์ด' }).click();
+  const cardB = b.locator('.bc', { hasText: 'นัดกินข้าวปีใหม่' });
+  await cardB.getByRole('button', { name: /ความคิดเห็น 0/ }).click();
+  await cardB.getByRole('textbox', { name: 'ความคิดเห็น' }).fill('ว่างค่ะ');
+  await cardB.getByRole('button', { name: 'ส่ง' }).click();
+  // A opens the house from the notification link: the first note of a new house is number 1
+  await a.goto(`${new URL(a.url()).pathname}?note=1`);
+  const cardA = a.locator('.bc', { hasText: 'นัดกินข้าวปีใหม่' });
+  await expect(cardA.getByRole('button', { name: /ความคิดเห็น 1/ })).toHaveAttribute('aria-expanded', 'true');
+  await expect(cardA.locator('.bs-c', { hasText: 'ว่างค่ะ' })).toBeVisible();
+  await expect(a).not.toHaveURL(/note=/);
+  expect(errors).toEqual([]);
+});

@@ -513,6 +513,15 @@ function HouseShell({ view }: { view: HouseView }) {
       chatOpen.value = true;
       house.chatOpen = true;
     }
+    // a push about a comment on a note (?note=) opens the board at that note
+    const noteId = /^\d{1,12}$/.test(params.get('note') ?? '') ? Number(params.get('note')) : null;
+    if (noteId !== null) {
+      const u = new URL(location.href);
+      u.searchParams.delete('note');
+      history.replaceState(null, '', u);
+      house.openNote.value = noteId;
+      modal.value = 'board';
+    }
     const ref = parseMsgParam(params.get('m'), self.uid);
     if (!ref) return;
     const u = new URL(location.href);

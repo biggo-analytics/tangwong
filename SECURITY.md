@@ -240,6 +240,10 @@ The main code is in `apps/worker/src/` (the Worker and its Durable Objects) and 
 - Chat-room messages are pushed the same way (one notification per room and person per 3 minutes, never to the sender or
   to a person who muted that room). Whether a browser wants them is one more bit in its notification choices; no new
   data is stored, and the text of a message is kept only while it waits for that window to end.
+- A comment on a note, or a reply to a comment, is pushed to the writer of the note or of that comment when they are away
+  (one notification per note and person per 3 minutes, counted into "new comments N"). It has its own bit in the notification
+  choices. The access is checked again when a counted notification is sent: it is dropped when the note is gone or the
+  person was removed.
 
 **House music (YouTube)**
 
@@ -507,6 +511,7 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 - เนื้อหาเข้ารหัสตาม RFC 8291 (aes128gcm) ให้เปิดได้เฉพาะเบราว์เซอร์นั้น และลงลายเซ็นคำขอด้วย VAPID (RFC 8292, ES256) ผ่าน WebCrypto โดยไม่ใช้ library เพิ่ม มี test ตรวจการเข้ารหัสเทียบกับตัวอย่างใน RFC 8291 บริการแจ้งเตือนเห็นเพียง endpoint เวลา และขนาด
 - ส่งเฉพาะสมาชิกที่ไม่ได้เชื่อมต่อกับบ้านอยู่ในขณะนั้น เมื่อบริการแจ้งเตือนตอบ 404 หรือ 410 ระบบลบ subscription ทันที เมื่อเปลี่ยนกุญแจ subscription ที่สมัครด้วยกุญแจเดิมจะถูกลบเมื่อบ้านพยายามส่งครั้งถัดไป
 - ข้อความในห้องแชทส่งแบบเดียวกัน (หนึ่งแจ้งเตือนต่อห้องต่อคนทุก 3 นาที ไม่ส่งถึงผู้ส่งหรือคนที่ปิดเสียงห้องนั้น) ว่าเบราว์เซอร์ไหนรับหรือไม่เป็นอีกหนึ่งบิตในตัวเลือกการแจ้งเตือน ไม่มีข้อมูลใหม่ถูกเก็บ และข้อความถูกเก็บเฉพาะระหว่างรอจบช่วง 3 นาที
+- ความคิดเห็นในโน้ตหรือการตอบกลับความคิดเห็น ส่งถึงเจ้าของโน้ตหรือเจ้าของความคิดเห็นตอนไม่ได้อยู่ในบ้าน (หนึ่งแจ้งเตือนต่อโน้ตต่อคนทุก 3 นาที รวมเป็น "มีความคิดเห็นใหม่ N") มีบิตของตัวเองในตัวเลือกการแจ้งเตือน และตรวจสิทธิ์อีกครั้งตอนส่งที่รวมไว้ ทิ้งถ้าโน้ตหายหรือถูกนำออกจากบ้าน
 
 **เพลงในบ้าน (YouTube)**
 
