@@ -40,10 +40,10 @@ test('first visit asks only for a name, and the page scrolls on a short screen',
   const p = await person(ctx, errors);
   await p.goto('/');
   await expect(p.getByLabel('ชื่อที่เพื่อนเรียก')).toBeVisible();
-  // the look is random; the detailed options wait behind "แต่งเอง"
+  // the look is random, and the layered editor is the only one: no choice of style, no classic colours
+  await expect(p.getByRole('tab', { name: 'ชุด' })).toBeVisible();
+  await expect(p.getByRole('button', { name: 'แบบเดิม' })).toHaveCount(0);
   await expect(p.getByRole('group', { name: 'สีผิว' })).toHaveCount(0);
-  await p.getByRole('button', { name: 'แต่งเอง' }).click();
-  await expect(p.getByRole('group', { name: 'สีผิว' })).toBeVisible();
   // the page itself scrolls (html and body never do), by wheel and by touch-style scrolling
   const page = p.locator('.onboard');
   expect(await page.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);

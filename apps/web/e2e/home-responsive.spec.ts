@@ -59,13 +59,8 @@ for (const viewport of [
     await nickname.fill('W'.repeat(24));
     await expect(page.getByRole('link', { name: /Microsoft/ })).toBeVisible();
     await fitsPhone(main);
-    await page.getByRole('button', { name: 'ตัวละครแบบใหม่' }).tap();
     await page.getByRole('button', { name: 'หมุนขวา' }).tap();
     await page.getByRole('tab', { name: 'ชุด' }).tap();
-    await fitsPhone(main);
-    await page.getByRole('button', { name: 'แบบเดิม', exact: true }).tap();
-    await page.getByRole('button', { name: 'แต่งเอง' }).tap();
-    await page.getByRole('button', { name: 'สีผิว 2' }).tap();
     await fitsPhone(main);
     await page.getByRole('button', { name: 'เข้าบ้าน' }).tap();
 

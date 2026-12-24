@@ -1,21 +1,11 @@
-import { ACC_COUNT, BODY_COUNT, EYES_COUNT, HAIR_COUNT, type LayeredLook, OUTFIT_COUNT } from '@tangwong/protocol';
+import type { LayeredLook } from '@tangwong/protocol';
 import type { JSX } from 'preact';
 import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
 import { CHARS, type CharLayer, type CharPart } from '../art/chars';
 import { CROPS, type Crop, drawFrame, lzImages } from '../art/lzdraw';
 import { t } from '../lib/i18n';
+import { randomLz } from '../lib/look-lz';
 import { visibleInterval } from '../lib/visible-tick';
-
-const rnd = (n: number) => Math.floor(Math.random() * n);
-export function randomLz(): LayeredLook {
-  return {
-    body: rnd(BODY_COUNT),
-    eyes: rnd(EYES_COUNT),
-    outfit: rnd(OUTFIT_COUNT),
-    hair: rnd(HAIR_COUNT),
-    acc: Math.random() < 0.6 ? -1 : rnd(ACC_COUNT),
-  };
-}
 
 const TABS: [CharLayer, string, string][] = [
   ['body', 'ผิว', 'Skin'],
