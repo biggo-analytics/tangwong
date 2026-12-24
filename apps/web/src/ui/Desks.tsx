@@ -15,10 +15,12 @@ import {
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { DECOR_BY_ID, decorPic, loadDecor } from '../art/decor';
 import type { HouseSession } from '../lib/house';
+import { toast } from '../lib/store';
 import type { World } from '../world/engine';
 import { ConfirmButton, Icon, useOutsideClose } from './common';
 import { DupDelButtons } from './DecorBars';
 import { MapCard } from './MapCard';
+import { NoteText, noteText } from './NoteText';
 import { chooseDisplay } from './ViewPicker';
 
 /** "โต๊ะที่ N": the place of this chair among the office chairs of its room (all of them when it is in no room). */
@@ -39,7 +41,7 @@ export function deskNumber(house: HouseSession, chair: number): number {
 }
 
 /** The notes stuck on one desk: a list (public, or my private ones), a box to add, delete for the writer or the owner. */
-function DeskNotes(props: { house: HouseSession; chair: number; myUid: string; isOwner: boolean }) {
+export function DeskNotes(props: { house: HouseSession; chair: number; myUid: string; isOwner: boolean }) {
   const { house, chair, myUid, isOwner } = props;
   const [priv, setPriv] = useState(false);
   const [text, setText] = useState('');
@@ -49,11 +51,24 @@ function DeskNotes(props: { house: HouseSession; chair: number; myUid: string; i
   const limit = priv ? DESK_NOTES_PRIVATE : DESK_NOTES_PUBLIC;
   const full = priv ? mineHere >= limit : shown.length >= limit;
   const total = house.deskNotes.value.filter((n) => n.uid === myUid).length;
+  // The text stays in the box until the server shows the note back, so a rejected or lost note is not lost.
+  const sent = useRef<{ text: string; after: number; priv: boolean } | null>(null);
+  useEffect(() => {
+    const s = sent.current;
+    const list = house.deskNotes.value;
+    const back = list.some(
+      (n) => n.uid === myUid && n.chair === chair && !!n.priv === s?.priv && n.id > s.after && n.text === s.text,
+    );
+    if (!s || !back) return;
+    sent.current = null;
+    setText((cur) => (noteText(cur) === s.text ? '' : cur));
+  }, [house.deskNotes.value, myUid, chair]);
   const add = () => {
-    const t = text.trim();
+    const t = noteText(text);
     if (!t || full) return;
+    if (house.status.value !== 'open') return toast('ยังไม่ได้เชื่อมต่อ ข้อความของคุณยังอยู่ ลองกดแปะอีกครั้ง');
+    sent.current = { text: t, after: Math.max(0, ...house.deskNotes.value.map((n) => n.id)), priv };
     house.send({ t: 'desknote.add', chair, text: t, ...(priv ? { priv: true } : {}) } as never);
-    setText('');
   };
   const err = house.lastError.value;
   const msg =
@@ -77,7 +92,7 @@ function DeskNotes(props: { house: HouseSession; chair: number; myUid: string; i
       <div class="dn-list">
         {shown.map((n) => (
           <div key={n.id} class={`dn-note ${n.priv ? 'pri' : 'pub'}`} data-note={n.id}>
-            <div class="dn-t">{n.text}</div>
+            <NoteText class="dn-t" text={n.text} />
             {!n.priv && (n.uid === myUid || isOwner) && (
               <label class="dn-pin">
                 <input

@@ -4611,7 +4611,8 @@ kbd {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
-.note p.folded {
+.note p.folded,
+p.dn-t.folded {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 8;
@@ -4622,7 +4623,7 @@ kbd {
   color: inherit;
   text-decoration: underline;
 }
-.note .nmore {
+.nmore {
   align-self: flex-start;
   padding: 0;
   font-size: 12.5px;

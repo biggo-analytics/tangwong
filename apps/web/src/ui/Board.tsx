@@ -1,15 +1,15 @@
 import { BOARD_NOTE_MAX, type Stroke } from '@tangwong/protocol';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { secondsLeft } from '../games/kit/hooks';
 import { WatcherFaces } from '../games/kit/Watchers';
-import { linkify } from '../lib/chat-links';
 import { useCountdown } from '../lib/countdown';
 import type { HouseSession } from '../lib/house';
 import { me, toast } from '../lib/store';
 import { clock, day } from '../lib/util';
 import { ConfirmButton, Icon, Modal } from './common';
 import { FilesPane } from './Files';
+import { NoteText, noteText } from './NoteText';
 
 const NOTE_COLORS = ['#FFE58A', '#FFC2CF', '#BFE3FF', '#C9F2C7', '#E3D4FF'];
 const NOTE_NAMES = ['เหลือง', 'ชมพู', 'ฟ้า', 'เขียว', 'ม่วง'];
@@ -394,47 +394,8 @@ function DrawGuess({ house }: { house: HouseSession }) {
   );
 }
 
-/** What the server will store for this text: line breaks as \n, trimmed. */
-const noteText = (raw: string) => raw.replace(/\r\n?/g, '\n').trim();
 /** Show "n/500" from this length on. */
 const NOTE_COUNT_FROM = 400;
-/** A note with more lines or characters than this folds behind "อ่านต่อ" (the card measures too when it can). */
-const NOTE_FOLD_LINES = 8;
-const NOTE_FOLD_CHARS = 160;
-
-/** A note's text: line breaks kept, https links clickable (built as elements, never HTML), long notes folded. */
-export function NoteText({ text }: { text: string }) {
-  const [open, setOpen] = useState(false);
-  const [long, setLong] = useState(() => text.split('\n').length > NOTE_FOLD_LINES || text.length > NOTE_FOLD_CHARS);
-  const el = useRef<HTMLParagraphElement>(null);
-  useLayoutEffect(() => {
-    const p = el.current;
-    // a folded card that really overflows is long; one that fits is not (no layout, as in tests, keeps the guess)
-    if (p && !open && p.clientHeight > 0) setLong(p.scrollHeight > p.clientHeight + 1);
-  }, [text, open]);
-  return (
-    <>
-      <p ref={el} class={long && !open ? 'folded' : undefined}>
-        {linkify(text).map((part) =>
-          typeof part === 'string' ? (
-            part
-          ) : part.url.startsWith('https://') ? (
-            <a href={part.url} target="_blank" rel="noopener noreferrer">
-              {part.url}
-            </a>
-          ) : (
-            part.url
-          ),
-        )}
-      </p>
-      {(long || open) && (
-        <button type="button" class="nmore" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open ? 'ย่อ' : 'อ่านต่อ'}
-        </button>
-      )}
-    </>
-  );
-}
 
 export function Notes({ house }: { house: HouseSession }) {
   const self = me.value!;
