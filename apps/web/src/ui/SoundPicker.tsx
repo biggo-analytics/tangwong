@@ -79,7 +79,10 @@ export function SoundPicker(p: {
         aria-label={`${p.label}: ${soundName(p.value)}`}
         onClick={() => (open ? setOpen(false) : show())}
         onKeyDown={(e) => {
-          if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+          if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+          // closed: open the list; open (the focus has not moved into it yet): the arrows already work
+          if (open) onListKey(e);
+          else {
             e.preventDefault();
             show();
           }
