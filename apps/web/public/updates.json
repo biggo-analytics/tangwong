@@ -52,6 +52,16 @@
     ]
   },
   {
+    "id": "chat-older-scroll",
+    "day": null,
+    "kind": "fixed",
+    "th": ["อ่านแชทย้อนหลังได้ต่อเนื่อง", "เมื่อเลื่อนขึ้นเพื่ออ่านข้อความเก่า แชทจะรักษาตำแหน่งที่กำลังอ่านไว้แม้หน้าต่างเปลี่ยนขนาดระหว่างโหลด"],
+    "en": [
+      "Keep your place in chat history",
+      "When you scroll up to read older messages, the chat keeps your place even if the window changes size while the messages load."
+    ]
+  },
+  {
     "id": "game-reset",
     "day": null,
     "kind": "new",
