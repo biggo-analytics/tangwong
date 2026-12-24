@@ -107,6 +107,7 @@ beforeEach(() => {
   vi.stubGlobal('WebSocket', FakeWebSocket);
   vi.useFakeTimers();
   toasts.value = [];
+  localStorage.clear();
 });
 afterEach(() => {
   vi.useRealTimers();

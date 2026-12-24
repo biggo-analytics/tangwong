@@ -1,3 +1,4 @@
+import { clearNotices } from './notices';
 import { endPush, pushHouses } from './push';
 import { clearReportNews } from './report-news';
 import { me, toasts } from './store';
@@ -14,7 +15,10 @@ function reset() {
 /** Cookies are shared by tabs. Unmount live rooms, media and drafts in the others too. */
 export function watchSignOut() {
   const onStorage = (event: StorageEvent) => {
-    if (event.key === key && event.newValue && (me.peek() === undefined || event.newValue === me.peek()?.uid)) reset();
+    if (event.key === key && event.newValue && (me.peek() === undefined || event.newValue === me.peek()?.uid)) {
+      reset();
+      clearNotices(event.newValue);
+    }
   };
   addEventListener('storage', onStorage);
   return () => removeEventListener('storage', onStorage);
@@ -24,6 +28,7 @@ export function watchSignOut() {
 export function finishSignOut(erased = false) {
   const uid = me.peek()?.uid;
   reset();
+  if (uid) clearNotices(uid);
   if (!erased) {
     if (pushHouses().length) {
       storeSet('tw-push', []);

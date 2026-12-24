@@ -80,6 +80,20 @@ import { trackEvent, trackMessage } from './analytics';
 import { LiveSocket, readMessage } from './live-socket';
 import { loanText } from './loans';
 import { plain } from './markdown';
+import {
+  addDmMessage,
+  addRoomMessage,
+  loadNotices,
+  NOTICE_MAX,
+  NOTICE_MAX_AGE,
+  type Notice,
+  type NoticeAbout,
+  noticeIsAbout,
+  readRoomNotices,
+  saveNotices,
+  unreadCount,
+  withoutPerson,
+} from './notices';
 import { ChatDrafts } from './pending';
 import { sendQuality } from './quality';
 import { toast } from './store';
@@ -106,12 +120,7 @@ export interface Ent extends PeerInfo {
   emote?: { e: Emote; until: number };
 }
 
-export interface Notice {
-  id: number;
-  text: string;
-  at: number;
-  kind: 'join' | 'knock' | 'event' | 'info';
-}
+export type { Notice };
 
 export type ConnStatus =
   | 'connecting'
@@ -375,7 +384,8 @@ export class HouseSession {
   readonly saved = signal<SavedItem[]>([]);
   readonly marks = signal<UnreadMark[]>([]);
   /** A message to open in the chat (a link, a pin or a saved message): the chat panel scrolls to it and clears this. */
-  readonly jump = signal<{ ch?: number; dm?: string; id: number } | null>(null);
+  /** Open a conversation, and scroll to a message in it when `id` is given. */
+  readonly jump = signal<{ ch?: number; dm?: string; id?: number } | null>(null);
   readonly dmChat = signal<Record<string, DmMsg[]>>({});
   /** All unread chat: the rooms and the private conversations (the badge on the dock). */
   readonly unread = computed(
@@ -402,7 +412,10 @@ export class HouseSession {
   readonly events = signal<HouseEvent[]>([]);
   readonly tables = signal<TableSummary[]>([]);
   readonly notices = signal<Notice[]>([]);
-  readonly unseen = signal(0);
+  /** How many notices in the bell I have not read (it is what the badge shows). */
+  readonly unseen = computed(() => unreadCount(this.notices.value));
+  /** Rooms left on their default put their messages in the bell too (a choice in the bell's settings). */
+  readonly roomNotices = signal(readRoomNotices());
   readonly strokeRev = signal(0);
   strokes: Stroke[] = [];
   /** Draw & guess: the game as this member may see it, its guesses, and the current drawing. */
@@ -605,6 +618,8 @@ export class HouseSession {
     map?: MapVersion,
   ) {
     this.map.value = mapOf(map);
+    this.notices.value = loadNotices(id, uid);
+    this.noticeId = this.notices.value.reduce((m, n) => Math.max(m, n.id), 0);
     // Drop room-only data before the new room's chat and drawing history arrive.
     // The room signal lives for this session and forMyMeeting ignores late frames.
     this.meetAt.subscribe(() => this.clearMeetingContent());
@@ -711,7 +726,13 @@ export class HouseSession {
     if (msg.uid === this.uid) return;
     if (this.chatOpen && this.viewing === `room:${room}` && this.tabFocused()) return;
     const tagged = msg.text.includes(`<@${this.uid}>`) || msg.text.includes('<@all>');
-    if (!roomHears(this.roomMode(room), tagged ? 'tag' : 'plain')) return;
+    const mode = this.roomMode(room);
+    if (!roomHears(mode, tagged ? 'tag' : 'plain')) return;
+    // a tag already reaches the bell as a mention; a plain message only when the room (or the default) says so
+    if (!tagged && (mode === 'all' || (mode === undefined && this.roomNotices.peek()))) {
+      const name = room ? (this.channels.peek().find((c) => c.id === room)?.name ?? `ห้อง ${room}`) : 'ห้องรวม';
+      this.setNotices(addRoomMessage(this.notices.peek(), { ch: room, name }, Date.now(), () => ++this.noticeId));
+    }
     this.onRoomChat?.({ ch: room, mention: tagged });
   }
 
@@ -923,7 +944,11 @@ export class HouseSession {
         : it.type === 'reply'
           ? `${who} ตอบในเธรดที่คุณติดตาม`
           : `${who} ${it.emoji ?? ''} ข้อความของคุณ`;
-    this.notify(text, 'info');
+    this.notify(text, it.type === 'mention' ? 'mention' : it.type === 'reply' ? 'reply' : 'info', {
+      ...(name ? { who: name } : {}),
+      uid: it.actor,
+      target: { k: 'conv', ...(it.with !== undefined ? { dm: it.with } : { ch: it.ch ?? 0 }), id: it.msg.id },
+    });
     // mentions inside the text show as names of the people here
     const named = it.msg.text.replace(
       /<@([A-Za-z0-9_]{1,64})>/g,
@@ -937,6 +962,7 @@ export class HouseSession {
   /** The person opened a conversation: its unread count clears (and the server remembers for private ones). */
   markRead(key: string) {
     const isRoom = key.startsWith('room:');
+    this.readNotices(isRoom ? { ch: Number(key.slice(5)) } : { dm: key.slice(3) });
     const mk = this.marks.value.find((x) =>
       isRoom ? x.with === undefined && (x.ch ?? 0) === Number(key.slice(5)) : x.with === key.slice(3),
     );
@@ -956,9 +982,36 @@ export class HouseSession {
     }
   }
 
-  notify(text: string, kind: Notice['kind'] = 'info') {
-    this.notices.value = [{ id: ++this.noticeId, text, at: Date.now(), kind }, ...this.notices.value].slice(0, 30);
-    this.unseen.value += 1;
+  /** Add to the bell (kept on this device); returns the notice's id so it can be changed later. */
+  notify(text: string, kind: Notice['kind'] = 'info', extra: NoticeAbout & Pick<Notice, 'target'> = {}): number {
+    const id = ++this.noticeId;
+    this.setNotices([{ id, text, at: Date.now(), kind, ...extra }, ...this.notices.value]);
+    return id;
+  }
+
+  private setNotices(list: Notice[]) {
+    const fresh = Date.now() - NOTICE_MAX_AGE;
+    this.notices.value = list.filter((n) => n.at > fresh).slice(0, NOTICE_MAX);
+    if (!this.stopped)
+      saveNotices(
+        this.id,
+        this.uid,
+        this.notices.value.filter((n) => !n.temp),
+      );
+  }
+
+  /** Change a notice (a ring nobody answered becomes a missed call). */
+  patchNotice(id: number, patch: Partial<Notice>) {
+    if (this.notices.peek().some((n) => n.id === id))
+      this.setNotices(this.notices.peek().map((n) => (n.id === id ? { ...n, ...patch } : n)));
+  }
+
+  /** Mark one notice, all of them, or those about a conversation as read. */
+  readNotices(which: number | 'all' | { ch?: number; dm?: string }) {
+    const hit = (n: Notice) =>
+      which === 'all' || (typeof which === 'number' ? n.id === which : noticeIsAbout(n, which));
+    if (this.notices.peek().some((n) => !n.read && hit(n)))
+      this.setNotices(this.notices.peek().map((n) => (!n.read && hit(n) ? { ...n, read: true } : n)));
   }
 
   private setMusic(view: MusicView | null) {
@@ -1035,7 +1088,7 @@ export class HouseSession {
     }
     const st = view.standup;
     if (st && !prev?.standup && st.by.uid !== this.uid)
-      this.notify(`${st.by.name} เริ่ม Daily standup ในห้องประชุม`, 'event');
+      this.notify(`${st.by.name} เริ่ม Daily standup ในห้องประชุม`, 'event', { who: st.by.name, uid: st.by.uid });
   }
 
   private handle(m: SpaceServerMsg) {
@@ -1138,7 +1191,7 @@ export class HouseSession {
       case 'join':
         this.addEnt(m.peer);
         this.syncRoster();
-        this.notify(`${m.peer.name} เข้าบ้านแล้ว`, 'join');
+        this.notify(`${m.peer.name} เข้าบ้านแล้ว`, 'join', { who: m.peer.name, uid: m.peer.uid });
         return;
       case 'leave':
         this.ents.delete(m.sid);
@@ -1230,14 +1283,14 @@ export class HouseSession {
       case 'desk.given':
         if (m.offer)
           this.deskOffers.value = [...this.deskOffers.value.filter((o) => o.id !== m.id), { id: m.id, by: m.by }];
-        else this.notify(`${m.by} ยกโต๊ะประจำให้คุณ`, 'info');
+        else this.notify(`${m.by} ยกโต๊ะประจำให้คุณ`, 'info', { temp: true });
         return;
       case 'room.knock':
         this.knocks.value = [
           ...this.knocks.value.filter((k) => !(k.id === m.id && k.from === m.from)),
           { id: m.id, from: m.from, name: m.name, at: Date.now() },
         ];
-        this.notify(`${m.name} เคาะประตูห้องคุณ`, 'knock');
+        this.notify(`${m.name} เคาะประตูห้องคุณ`, 'knock', { who: m.name, uid: this.ents.get(m.from)?.uid });
         this.onRoomKnock?.();
         return;
       case 'room.knock.end':
@@ -1260,7 +1313,7 @@ export class HouseSession {
         return;
       case 'room.given':
         if (m.offer) this.offers.value = [...this.offers.value.filter((o) => o.id !== m.id), { id: m.id, by: m.by }];
-        else this.notify(`${m.by} มอบห้องให้คุณ`, 'info');
+        else this.notify(`${m.by} มอบห้องให้คุณ`, 'info', { temp: true });
         return;
       case 'ch.chats':
         this.roomChat.value = { ...this.roomChat.value, [m.id]: m.msgs };
@@ -1367,6 +1420,7 @@ export class HouseSession {
         if (seen && !mine) this.send({ t: 'dm.read', with: peer });
         if (!mine && this.dmMode(peer) !== 'mute' && !(seen && this.chatOpen && this.tabFocused())) {
           const name = [...this.ents.values()].find((x) => x.uid === peer)?.name ?? 'มีคน';
+          this.setNotices(addDmMessage(this.notices.peek(), { uid: peer, name }, Date.now(), () => ++this.noticeId));
           this.onDm?.(name, m.msg.text);
         }
         return;
@@ -1438,7 +1492,10 @@ export class HouseSession {
         return;
       }
       case 'knock':
-        this.notify(`${this.ents.get(m.from)?.name ?? 'มีคน'} เคาะประตูห้องกระซิบ`, 'knock');
+        this.notify(`${this.ents.get(m.from)?.name ?? 'มีคน'} เคาะประตูห้องกระซิบ`, 'knock', {
+          who: this.ents.get(m.from)?.name ?? 'มีคน',
+          uid: this.ents.get(m.from)?.uid,
+        });
         this.onKnock?.(m.from);
         return;
       case 'sfu.room':
@@ -1466,7 +1523,12 @@ export class HouseSession {
         this.events.value = [...this.events.value.filter((e) => e.id !== m.event.id), m.event].sort(
           (a, b) => a.at - b.at,
         );
-        if (!known && m.event.uid !== this.uid) this.notify(`${m.event.name} นัดวงใหม่`, 'event');
+        if (!known && m.event.uid !== this.uid)
+          this.notify(`${m.event.name} นัดวงใหม่`, 'event', {
+            who: m.event.name,
+            uid: m.event.uid,
+            target: { k: 'events' },
+          });
         return;
       }
       case 'event.del':
@@ -1577,7 +1639,7 @@ export class HouseSession {
           ...this.meetKnocks.value.filter((k) => !(k.from === m.from && k.zone === zone)),
           { from: m.from, name: m.name, at: Date.now(), zone },
         ];
-        this.notify(`${m.name} เคาะประตูห้องประชุม`, 'knock');
+        this.notify(`${m.name} เคาะประตูห้องประชุม`, 'knock', { who: m.name, uid: this.ents.get(m.from)?.uid });
         this.onRoomKnock?.();
         return;
       }
@@ -1627,6 +1689,7 @@ export class HouseSession {
         this.transcript.value = this.transcript.value.filter((c) => c.uid !== gone);
         this.meetChat.value = this.meetChat.value.filter((c) => c.uid !== gone);
         this.notes.value = this.notes.value.filter((n) => n.uid !== gone);
+        this.setNotices(withoutPerson(this.notices.peek(), gone));
         this.events.value = this.events.value
           .filter((e) => e.uid !== gone)
           .map((e) => {
@@ -1653,7 +1716,7 @@ export class HouseSession {
       }
       case 'loan': {
         const { v: _v, t: _t, ...n } = m;
-        this.notify(loanText(n), 'info');
+        this.notify(loanText(n), 'info', { temp: true });
         this.onLoan?.(n);
         return;
       }

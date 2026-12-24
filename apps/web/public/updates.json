@@ -1,5 +1,18 @@
 [
   {
+    "id": "notifications-panel",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "กระดิ่งแจ้งเตือนใหม่: รายการตามวัน กรองได้ และกดแล้วไปที่เรื่องนั้น",
+      "กระดิ่งมีเลขบอกจำนวนที่ยังไม่อ่าน มีรายการจัดตามวัน ตัวกรอง ข้อความ @ถึงฉัน เรียกและชวน และสายที่ไม่ได้รับ เก็บ 30 รายการล่าสุดไว้ในเครื่อง รีเฟรชไม่หาย การตั้งค่าอยู่หลังปุ่มเฟือง และเลือกให้ข้อความในห้องมาขึ้นที่นี่ได้"
+    ],
+    "en": [
+      "A new notification bell: a list by day, filters, and a click takes you there",
+      "The bell shows an unread count and a list by day with filters for messages, mentions, and calls and invites, including missed calls. The last 30 are kept on your device so a reload keeps them. Settings are behind the cog, and you can choose to see room messages here too."
+    ]
+  },
+  {
     "id": "chat-mute-menu",
     "day": null,
     "kind": "fixed",

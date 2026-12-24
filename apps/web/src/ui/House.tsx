@@ -46,6 +46,7 @@ import { clearDecorUndo, decorResultToast } from '../world/decor-tools';
 import { type Activity, EMOJI, HAMMOCK, ITEMS, type MeetMarks, STATUS_HEX, STATUS_TEXT, World } from '../world/engine';
 import { FLOOR_NAMES, isLevel } from '../world/levels';
 import { ensurePerson, pidOf } from '../world/people';
+import { BellPanel } from './BellPanel';
 import { BoardModal } from './Board';
 import { BoardSetCard } from './BoardSetCard';
 import { CallOverlay, CamStage, camPick, ScreenStage } from './Call';
@@ -70,7 +71,7 @@ import { OfficeStatus } from './OfficeActivities';
 import { autoPip, closePip, PIP_SUPPORTED, pipOpen, togglePip } from './PipPopup';
 import { PoseRow } from './PoseMenu';
 import { ProfileForm } from './Profile';
-import { PushSwitch, usePushRefresh } from './Push';
+import { usePushRefresh } from './Push';
 import {
   KnockVisitor,
   knockMeeting,
@@ -923,6 +924,7 @@ function HouseShell({ view }: { view: HouseView }) {
   const poke = useSignal(0);
   const pokedTo = useRef(new Map<number, number>());
   const pokeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const talkRing = useRef(0);
   const pokeLast = useRef(0);
   /** When a chat pop last played (one per few seconds for the whole house). */
   const lastChatPop = useRef(0);
@@ -993,9 +995,14 @@ function HouseShell({ view }: { view: HouseView }) {
       ringForCard();
       showIncomingCall();
       poke.value = from;
-      house.notify(`${nameOf(from)} เรียกคุณ`, 'knock');
+      const ringId = house.notify(`${nameOf(from)} เรียกคุณ`, 'knock', {
+        who: nameOf(from),
+        uid: house.ents.get(from)?.uid,
+      });
       clearTimeout(pokeTimer.current);
       pokeTimer.current = setTimeout(() => {
+        // a ring nobody answered is a missed call
+        if (poke.value === from) house.patchNotice(ringId, { kind: 'missed', text: `${nameOf(from)} เรียกคุณ (ไม่ได้รับ)` });
         if (poke.value === from) poke.value = 0;
         A.SFX.stopRing();
       }, 30_000);
@@ -1004,7 +1011,7 @@ function HouseShell({ view }: { view: HouseView }) {
       pokedTo.current.delete(from);
       const text = ack ? `${nameOf(from)} รับทราบแล้ว` : `${nameOf(from)} ตอบว่า เดี๋ยวก่อน`;
       toast(text, 3500);
-      house.notify(text, 'info');
+      house.notify(text, 'info', { who: nameOf(from), uid: house.ents.get(from)?.uid });
     };
     house.onPokeError = (code, reason) => {
       if (code === 'poke_wait') toast(`เรียกได้อีกครั้งใน ${Number(reason) || 30} วินาที`);
@@ -1034,12 +1041,18 @@ function HouseShell({ view }: { view: HouseView }) {
         showIncomingCall();
         incoming.value = from;
         ringForCard(from);
-        house.notify(`${nameOf(from)} ชวนคุยส่วนตัว`, 'info');
+        talkRing.current = house.notify(`${nameOf(from)} ชวนคุยส่วนตัว`, 'knock', {
+          who: nameOf(from),
+          uid: house.ents.get(from)?.uid,
+        });
       } else if (op === 'yes' && asking.value === from) startTalk(from);
       else if (op === 'no' && asking.value === from) {
         asking.value = 0;
         toast(`${nameOf(from)} ยังไม่สะดวกคุยตอนนี้`);
       } else if (op === 'end') {
+        // the caller hung up before I answered: a missed call
+        if (incoming.value === from)
+          house.patchNotice(talkRing.current, { kind: 'missed', text: `${nameOf(from)} ชวนคุยส่วนตัว (ไม่ได้รับ)` });
         if (incoming.value === from) incoming.value = 0;
         if (pair.value === from) {
           resetTalk();
@@ -1085,7 +1098,6 @@ function HouseShell({ view }: { view: HouseView }) {
     house.onDm = (name, text) => {
       hear('dm');
       toast(`${name}: ${text.slice(0, 60)}`, 3500);
-      house.notify(`${name} ส่งข้อความส่วนตัวถึงคุณ`, 'info');
     };
     house.onRoomChat = ({ mention }) => hear(mention ? 'mention' : 'room');
     return () => {
@@ -1099,7 +1111,7 @@ function HouseShell({ view }: { view: HouseView }) {
       showIncomingCall();
       grpInvite.value = m;
       ringForCard(m.from);
-      house.notify(`${nameOf(m.from)} ชวนคุยกลุ่ม`, 'info');
+      house.notify(`${nameOf(m.from)} ชวนคุยกลุ่ม`, 'invite', { who: nameOf(m.from), uid: house.ents.get(m.from)?.uid });
     };
     return () => {
       house.onGroupInvite = undefined;
@@ -1485,7 +1497,7 @@ function HouseShell({ view }: { view: HouseView }) {
         w?.stand();
         if (out) {
           toast(`${out}กลับมานั่งโต๊ะประจำแล้ว คุณลุกออกจากโต๊ะนี้`, 5000);
-          house.notify(`${out}กลับมานั่งโต๊ะประจำของเขา คุณลุกออกจากโต๊ะนี้`, 'info');
+          house.notify(`${out}กลับมานั่งโต๊ะประจำของเขา คุณลุกออกจากโต๊ะนี้`, 'info', { temp: true });
         }
       }
     };
@@ -2604,7 +2616,6 @@ function HouseShell({ view }: { view: HouseView }) {
                   aria-label="แจ้งเตือน"
                   onClick={() => {
                     pop.value = pop.value === 'bell' ? null : 'bell';
-                    house.unseen.value = 0;
                   }}
                 >
                   <Icon name="bell" />
@@ -3238,24 +3249,22 @@ function HouseShell({ view }: { view: HouseView }) {
           />
         )}
         {pop.value === 'bell' && (
-          <div class="bellpop px">
-            <header>
-              <b>แจ้งเตือน</b>
-              <PushSwitch house={view.id} />
-            </header>
-            <ul>
-              {house.notices.value.length ? (
-                house.notices.value.map((n) => (
-                  <li key={n.id}>
-                    {n.text}
-                    <time>{new Date(n.at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}</time>
-                  </li>
-                ))
-              ) : (
-                <li class="muted">ยังไม่มีแจ้งเตือน</li>
-              )}
-            </ul>
-          </div>
+          <BellPanel
+            house={house}
+            onClose={() => (pop.value = null)}
+            onGo={(t) => {
+              if (t.k === 'events') {
+                modal.value = 'sched';
+                return;
+              }
+              house.jump.value = {
+                ...(t.dm !== undefined ? { dm: t.dm } : { ch: t.ch ?? 0 }),
+                ...(t.id !== undefined ? { id: t.id } : {}),
+              };
+              chatOpen.value = true;
+              house.chatOpen = true;
+            }}
+          />
         )}
         {person.value && (
           <PersonMenu
