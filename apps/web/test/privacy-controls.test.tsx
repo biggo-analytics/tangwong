@@ -3,7 +3,7 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiError, api } from '../src/lib/api';
-import { personPercent, setPersonPercent } from '../src/lib/person-volume';
+import { personGain, setPersonPercent } from '../src/lib/person-volume';
 import * as push from '../src/lib/push';
 import { knownHouses, me, navigate, route, toasts } from '../src/lib/store';
 import { Privacy, PrivacyLink } from '../src/ui/Privacy';
@@ -152,7 +152,7 @@ it('erases houses in order before deleting the account, ending push and clearing
   localStorage.setItem('tw-push', JSON.stringify([member.id]));
   localStorage.setItem('tw-label', 'private-label');
   setPersonPercent('friend', 0);
-  expect(personPercent('friend')).toBe(0);
+  expect(personGain('friend')).toBe(0);
   localStorage.setItem('tw-media-protection', JSON.stringify('high'));
   localStorage.setItem('tw-media-notices', 'true');
   localStorage.setItem('unrelated', 'keep');
@@ -166,7 +166,7 @@ it('erases houses in order before deleting the account, ending push and clearing
   expect(me.value).toBeNull();
   expect(knownHouses.value).toEqual([]);
   expect(Object.keys(localStorage)).toEqual(['unrelated']);
-  expect(personPercent('friend')).toBe(50);
+  expect(personGain('friend')).toBe(1);
   expect(toasts.value.at(-1)?.text).toContain('ลบข้อมูลของคุณแล้ว');
   expect(route.value.name).toBe('home');
 });
