@@ -309,3 +309,20 @@ it('handles unavailable and malformed inference, ignores silence, and caps uploa
   expect(await a.pcm(320000, {}, 3)).toBe(429);
   expect((await a.page()).msgs).toEqual([]);
 });
+
+it('reads the tagged speaker again and drops an in-flight transcription after leaving the room', async () => {
+  const { a, stub } = await setup();
+  await a.state();
+  await runInDurableObject(stub, async (o: SpaceDO, state) => {
+    const ws = state.getWebSockets(`sid:${a.sid}`)[0]!;
+    const attachment = ws.deserializeAttachment();
+    const pending = o.meetingSpeech(
+      a.uid,
+      { sid: a.sid, room: 'meet', age: 0, clip: crypto.randomUUID() },
+      new ArrayBuffer(3200),
+    );
+    ws.serializeAttachment({ ...attachment, zone: 'yard' });
+    expect(await pending).toBe(403);
+    expect(state.storage.sql.exec('SELECT COUNT(*) AS n FROM meeting_speech').one().n).toBe(0);
+  });
+});

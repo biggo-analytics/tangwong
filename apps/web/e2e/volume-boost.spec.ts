@@ -45,7 +45,7 @@ const peak = (p: Page, ms = 2500) =>
 
 async function menu(page: Page, name: RegExp | string) {
   await page.getByRole('button', { name: 'อื่น ๆ', exact: true }).click();
-  await page.getByRole('button', { name }).click();
+  await page.getByRole('button', { name }).or(page.getByRole('switch', { name })).click();
 }
 
 test('a friend pushed past the usual level is still heard (and deafen silences it)', async ({ browser }) => {

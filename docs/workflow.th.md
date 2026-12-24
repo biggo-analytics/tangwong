@@ -92,13 +92,13 @@ gh pr create                                       # หรือเปิดจ
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------- | --------- |
 | `check`             | ตรวจ secret ภาพ ข่าวอัปเดต dependency, lint, type ของ Worker, typecheck, Wasm, การถอดเสียง การทดสอบ coverage ขนาด bundle และซ้อมกู้ข้อมูล | ใช่        |
 | `kernels`           | ตรวจ Rust เทียบผล Wasm ใน workerd วัดเวลาใน Node และทดสอบโหลดการเคลื่อนที่                                                              | ผ่าน `e2e` |
-| `e2e`               | Chrome และ WebKit แบ่ง 8 shard รวมการทดสอบเสียงและการประชุมโดยเฉพาะ                                                                  | ใช่        |
+| `e2e`               | ตรวจผล `check`, `kernels`, `dependency-review` ถ้ามี และเบราว์เซอร์ทั้ง 16 ชุดรวมเสียงและการประชุม                                         | ใช่        |
 | `dependency-review` | dependency ที่เพิ่มต้องไม่มีช่องโหว่ระดับ moderate ขึ้นไป และไม่ใช้สัญญาอนุญาต GPL หรือ AGPL                                                       | ใช่        |
 | `preview`           | deploy branch นี้โดยแยกข้อมูล (เริ่มว่าง) แล้วแสดงลิงก์ใน PR                                                                                | ไม่        |
 | CodeQL              | สแกนความปลอดภัยของโค้ด                                                                                                              | ไม่        |
 
 - PR จาก fork ไม่ได้รับ secret ของ CI จึง build และ test ด้วยภาพตัวแทน (`check` และ `e2e`) และไม่มี preview ผู้รีวิวจะตรวจหน้าตากับภาพจริงในเครื่อง
-- เมื่อ e2e ไม่ผ่าน ให้ดาวน์โหลด artifact `playwright-traces-<หมายเลข shard>` แล้วเปิดด้วย `pnpm --filter @tangwong/web exec playwright show-trace <ไฟล์ zip>`
+- เมื่อการทดสอบเบราว์เซอร์ไม่ผ่าน ให้ดาวน์โหลด artifact `playwright-traces-<หมายเลข shard>` แล้วเปิดด้วย `pnpm --filter @tangwong/web exec playwright show-trace <ไฟล์ zip>`
 - code owner เป็นผู้รีวิว ให้ตอบทุกความเห็น push การแก้ไขเป็น commit ใหม่ แล้วขอรีวิวอีกครั้ง (push ใหม่ยกเลิกการอนุมัติเดิม) ความเห็นที่ขึ้นต้นด้วย `nit:` ไม่บังคับแก้
 - หาก `main` มี commit ใหม่ ให้กด **Update branch** ใน PR
 
@@ -113,7 +113,7 @@ release notes แบ่งหมวดตาม label ที่ได้จา�
 ## 9. Deploy (อัตโนมัติ)
 
 ```
-main ─► check + kernels ─► e2e ─► staging (ถ้าเปิดไว้) ─► deploy ─► smoke และตรวจข่าวอัปเดต
+main ─► check + kernels + 16 shard ─► e2e ─► staging (ถ้าเปิดไว้) ─► deploy ─► smoke และตรวจข่าวอัปเดต
 ```
 
 - CI สร้าง Wasm ของ Worker และไฟล์เว็บใหม่ ส่งบริการถอดเสียงส่วนตัวขึ้นระบบและทดสอบก่อน deploy แอป จากนั้นตรวจ ID รุ่นและ tag ของ commit ที่ `/api/health` บน workers.dev ตรวจไฟล์เว็บและ security header ตรวจการตอบสนองของโดเมนสาธารณะแยกต่างหาก และเทียบ[ข่าวอัปเดต](updates.md) ที่เผยแพร่จริง
