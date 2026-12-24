@@ -264,6 +264,8 @@ export class LocalMedia {
         track.stop();
         return false;
       }
+      // the person may have muted or unmuted while the model loaded: the shown state and the gate follow the latest
+      this.setLive('mic', this.wantMic);
       this.applyFx(gate());
       this.watchMic();
       this.recovering.value = false;
