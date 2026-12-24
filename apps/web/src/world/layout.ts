@@ -125,9 +125,9 @@ function paintPlot(plot: Plot, layout: Layout, geo: Derived, img: HTMLImageEleme
   }
 
   const wallOf = new Map(geo.rooms.map((r) => [r.id, r.wall]));
-  const draw = (w: WallTile) => {
+  const draw = (w: WallTile, owner = w.room) => {
     if (!inPlot(w.tx, w.ty)) return;
-    const st = wallStyle(wallOf.get(w.room) ?? 0);
+    const st = wallStyle(wallOf.get(owner) ?? 0);
     const dx = w.tx * TILE;
     const dy = w.ty * TILE;
     if (!img) return flatWall(R, st, w, dx, dy);
@@ -194,7 +194,28 @@ function paintPlot(plot: Plot, layout: Layout, geo: Derived, img: HTMLImageEleme
     if (w.part === 'side' && thin.has(`${w.tx},${w.ty}`)) continue;
     if (w.part === 'side' || w.part === 'bot' || w.part === 'ih' || w.part === 'iv') draw(w);
   }
-  for (const w of geo.walls) if (w.part === 'n0' || w.part === 'n1') draw(w);
+  // where the north walls of two rooms meet over a shared column the tile belongs to both: each room's wall style fills
+  // its own half, so the wall of one room does not run a whole tile on into the other's (the thin wall below is centred)
+  const north = (w: WallTile) => {
+    const meets = (r: (typeof geo.rooms)[number]) => w.ty >= r.footprint.y && w.ty < r.footprint.y + 2;
+    const left = inShared(w.tx, w.ty)
+      ? geo.rooms.find((r) => r.footprint.x + r.footprint.w - 1 === w.tx && meets(r))
+      : undefined;
+    const right = left ? geo.rooms.find((r) => r.footprint.x === w.tx && meets(r)) : undefined;
+    if (!left || !right || (wallOf.get(left.id) ?? 0) === (wallOf.get(right.id) ?? 0)) return draw(w);
+    for (const [r, half] of [
+      [left, 0],
+      [right, 1],
+    ] as const) {
+      g.save();
+      g.beginPath();
+      g.rect(w.tx * TILE + half * 8, w.ty * TILE, 8, TILE);
+      g.clip();
+      draw(w, r.id);
+      g.restore();
+    }
+  };
+  for (const w of geo.walls) if (w.part === 'n0' || w.part === 'n1') north(w);
   // the tall outside face under each room's south wall: the room's own north-wall pieces, 2 rows, cap on top
   if (faces)
     for (const f of geo.faces) {
@@ -237,6 +258,24 @@ function flatWall(
   const side = w.part === 'side' || w.part === 'iv';
   if (side || w.end === 'L' || w.end === 'S') R(x, y, 1, TILE, st.outline);
   if (side || w.end === 'R' || w.end === 'S') R(x + TILE - 1, y, 1, TILE, st.outline);
+}
+
+/** A shared side wall is drawn thin (see paintPlot): its 6 px strip sits in the middle of the tile, so each room's floor shows up to 5 px past its own floor tiles. */
+export const SHARED_WALL_REACH = 5;
+
+/**
+ * The dashed outline of a room's zone (map px): the floor as it is drawn. Where a neighbour shares the wall on a side,
+ * the floor runs on to the thin wall, so the line moves out by that much; the zone itself (who is inside) is unchanged.
+ */
+export function outlineOf(
+  geo: Pick<Derived, 'sharedCols'>,
+  zone: [number, number, number, number],
+): [number, number, number, number] {
+  const [x, y, w, h] = zone;
+  const rows = (tx: number) => geo.sharedCols.some((c) => tx === c.x && c.y < (y + h) / TILE && c.y + c.h > y / TILE);
+  const right = rows((x + w) / TILE) ? SHARED_WALL_REACH : 0;
+  const left = rows(x / TILE - 1) ? SHARED_WALL_REACH : 0;
+  return [x - left, y, w + left + right, h];
 }
 
 /**

@@ -91,6 +91,45 @@
     ]
   },
   {
+    "id": "room-refused-reason",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ตอนวางห้อง กรอบสีแดงบอกเหตุผลใต้กรอบเลย",
+      "เมื่อวางห้องตรงนั้นไม่ได้ จะมีป้ายสั้น ๆ ใต้กรอบสีแดงบอกว่าทำไม เช่น ต้องเว้นที่ใต้ห้อง 2 ช่อง หรือซ้อนกับห้องอื่น"
+    ],
+    "en": [
+      "A refused room preview now says why",
+      "When a room cannot go where the preview is, a short label under the red box tells you the reason, such as the 2 free tiles needed under a room or an overlap with another room."
+    ]
+  },
+  {
+    "id": "room-wall-halves",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ผนังด้านบนของห้องที่อยู่ติดกันไม่ยื่นเข้าไปในห้องข้างๆ แล้ว",
+      "ห้องที่ใช้ผนังร่วมกันและมีสีผนังต่างกัน ผนังด้านบนเคยเป็นสีของห้องเดียวเต็มช่องตรงรอยต่อ ตอนนี้แบ่งครึ่งช่องตามสีของแต่ละห้อง"
+    ],
+    "en": [
+      "Top walls of neighbouring rooms no longer run into the next room",
+      "For rooms that share a wall but have different wall colours, the top wall used to take one room's colour for the whole tile at the seam. It now splits the tile by each room's colour."
+    ]
+  },
+  {
+    "id": "room-edges-builder",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "เส้นประของห้องที่ใช้ผนังร่วมกันตรงกับพื้นห้องแล้ว",
+      "ห้องที่อยู่ติดกันและใช้ผนังร่วมกัน เส้นประสีเหลืองเคยอยู่ล้ำเข้ามาในพื้นห้องครึ่งช่อง ตอนนี้เส้นไปชิดผนังพอดี"
+    ],
+    "en": [
+      "Dashed outline of rooms with a shared wall matches the floor",
+      "For rooms that share a wall, the yellow dashed outline used to sit half a tile inside the floor. It now runs right up to the wall."
+    ]
+  },
+  {
     "id": "board-note-text",
     "day": null,
     "kind": "fixed",

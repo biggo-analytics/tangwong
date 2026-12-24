@@ -33,6 +33,7 @@ import {
   isPrivateZone,
   isRoomZone,
   LAND_TAP,
+  LAYOUT_REASON_TH,
   type Layout,
   type LayoutReason,
   LEGACY_BY,
@@ -103,7 +104,7 @@ import { DOOR_SHEET, DoorArt, type SideInfo } from './door-art';
 import { FrameBudget } from './frame-budget';
 import { capWanted, hearsByPlace, nearestVoice, throwIsMine, voiceGain } from './hearing';
 import { aimedAwayFromMap } from './input-target';
-import { litAreas, loadRooms, type PlotArt, paintOpening, paintPlots } from './layout';
+import { litAreas, loadRooms, outlineOf, type PlotArt, paintOpening, paintPlots } from './layout';
 import { canWalk, drawLevel, isLevel, type Level, levelAction, levelBounds, levelZone } from './levels';
 import { dogAt, drawHouseDog, openAppliance } from './life-scene';
 import { ensurePerson, pidOf } from './people';
@@ -3509,6 +3510,8 @@ export class World {
     if (gh && !planned) {
       const col = gh.ok ? (gh.action === 'remove' ? '242,185,46' : '61,220,132') : '229,72,77';
       rect(gh.rect, `rgba(${col},.32)`, `rgba(${col},${gh.pinned ? 1 : 0.7})`);
+      // red: say why, right under the preview (the build panel shows the same words)
+      if (!gh.ok && gh.reason) this.drawReason(g, gh.rect, LAYOUT_REASON_TH[gh.reason] ?? 'ทำไม่ได้ตรงนี้');
       if (gh.tool === 'room') {
         // the floor inside the walls
         const f = roomFloor(gh.rect);
@@ -3686,6 +3689,24 @@ export class World {
     const sp = this.deskSpotFor(p.item, w.x, w.y, p.id);
     if (sp?.geometry && (sp.x !== p.x || sp.base !== p.y))
       this.c.house.send({ t: 'decor.move', id: p.id, x: sp.x, y: sp.base });
+  }
+
+  /** A short red label under a refused preview: the reason in Thai. */
+  private drawReason(g: CanvasRenderingContext2D, r: TileRect, text: string) {
+    const u = this.dpr / this.S;
+    g.save();
+    g.font = `${12 * u}px sans-serif`;
+    g.textBaseline = 'top';
+    const padX = 5 * u;
+    const w = g.measureText(text).width + padX * 2;
+    const h = 18 * u;
+    const x = r.x * TILE;
+    const y = (r.y + r.h) * TILE + 3 * u;
+    g.fillStyle = 'rgba(160,30,36,.92)';
+    g.fillRect(x, y, w, h);
+    g.fillStyle = '#fff';
+    g.fillText(text, x + padX, y + 3 * u);
+    g.restore();
   }
 
   /** The allowed area (green, dashed), the rest of the map dimmed, the selection and the ghost of the piece in hand. */
@@ -5382,7 +5403,8 @@ export class World {
     this.hook('meetlocks', lockedRooms);
     const zone = this.zone.value;
     if (zone.act) {
-      const r = zone.r;
+      // a built room's outline follows its drawn floor, which runs on to a thin shared wall
+      const r = isRoomZone(zone.id) ? outlineOf(this.geo, zone.r) : zone.r;
       g.strokeStyle = 'rgba(255,236,170,.75)';
       g.lineWidth = 1;
       // dashed but still: a dash that ran along the line kept the picture moving all the time

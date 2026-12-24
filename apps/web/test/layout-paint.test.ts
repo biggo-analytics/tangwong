@@ -228,3 +228,26 @@ describe('the rooms atlas', () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe('the north wall over a shared column', () => {
+  // two rooms side by side with different walls: the tile they share is painted once for each room (each clipped to its half)
+  const rooms = [
+    { id: 1, name: 'a', x: -10, y: 0, w: 5, h: 8, floor: 0, wall: 0 },
+    { id: 2, name: 'b', x: -6, y: 0, w: 5, h: 8, floor: 0, wall: 1 },
+  ];
+  const shared: Layout = { ver: 1, map: 'v2', land: [plot], rooms, corridors: [] };
+  const flatAt = (l: Layout, tx: number, ty: number) => {
+    const art = paintPlots(l, derive(l), null)[0]!;
+    return ctxOf(art.cv)
+      .calls.filter((c) => c.op === 'fillRect' && c.args[0] === tx * TILE && c.args[1] === ty * TILE)
+      .map((c) => c.fill);
+  };
+  it('is drawn in both rooms wall styles at the shared tile, and in one style elsewhere', () => {
+    expect(flatAt(shared, -6, 0)).toEqual(expect.arrayContaining([wallStyle(0).flat, wallStyle(1).flat]));
+    expect(flatAt(shared, -8, 0)).not.toContain(wallStyle(1).flat);
+  });
+  it('is one style when both rooms have the same wall', () => {
+    const same: Layout = { ...shared, rooms: rooms.map((r) => ({ ...r, wall: 0 })) };
+    expect(flatAt(same, -6, 0)).not.toContain(wallStyle(1).flat);
+  });
+});
