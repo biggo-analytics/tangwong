@@ -26,7 +26,7 @@ for (const viewport of [
   { width: 320, height: 568 },
   { width: 568, height: 320 },
 ]) {
-  test(`sign-up, both avatar editors, account and privacy fit ${viewport.width}×${viewport.height}`, async ({
+  test(`sign-up, the compact and expanded avatar editor, account and privacy fit ${viewport.width}×${viewport.height}`, async ({
     page,
     request,
   }) => {
@@ -66,7 +66,14 @@ for (const viewport of [
     await expect(page.getByRole('link', { name: /Microsoft/ })).toBeVisible();
     await fitsPhone(main);
     await page.getByRole('button', { name: 'หมุนขวา' }).tap();
-    await page.getByRole('tab', { name: 'ชุด' }).tap();
+    const customize = page.getByRole('button', { name: 'แต่งเอง', exact: true });
+    await expect(customize).toHaveAttribute('aria-expanded', 'false');
+    await customize.tap();
+    await expect(customize).toHaveAttribute('aria-expanded', 'true');
+    await page.getByRole('tab', { name: 'ชุด', exact: true }).tap();
+    await fitsPhone(main);
+    await page.getByRole('tab', { name: 'ผิว', exact: true }).tap();
+    await page.getByRole('button', { name: 'ผิว 2', exact: true }).tap();
     await fitsPhone(main);
     await page.getByRole('button', { name: 'เข้าบ้าน' }).tap();
 

@@ -40,8 +40,13 @@ test('first visit asks only for a name, and the page scrolls on a short screen',
   const p = await person(ctx, errors);
   await p.goto('/');
   await expect(p.getByLabel('ชื่อที่เพื่อนเรียก')).toBeVisible();
-  // the look is random, and the layered editor is the only one: no choice of style, no classic colours
-  await expect(p.getByRole('tab', { name: 'ชุด' })).toBeVisible();
+  // Onboarding starts with the character preview and presets. Expand the options before checking the tabs.
+  const customize = p.getByRole('button', { name: 'แต่งเอง', exact: true });
+  await expect(customize).toHaveAttribute('aria-expanded', 'false');
+  await expect(p.getByRole('tablist', { name: 'ปรับตัวละคร' })).toHaveCount(0);
+  await customize.tap();
+  await expect(customize).toHaveAttribute('aria-expanded', 'true');
+  await expect(p.getByRole('tab', { name: 'ชุด', exact: true })).toBeVisible();
   await expect(p.getByRole('button', { name: 'แบบเดิม' })).toHaveCount(0);
   await expect(p.getByRole('group', { name: 'สีผิว' })).toHaveCount(0);
   // the page itself scrolls (html and body never do), by wheel and by touch-style scrolling
@@ -52,7 +57,8 @@ test('first visit asks only for a name, and the page scrolls on a short screen',
     // Playwright has no wheel or swipe on mobile WebKit; a scrollable box is what touch scrolling needs
     await page.evaluate((el) => el.scrollBy(0, 2000));
   } else {
-    await p.mouse.move(195, 300);
+    // Keep the pointer outside the nested scrolling character grid.
+    await p.mouse.move(6, 300);
     await p.mouse.wheel(0, 2000);
   }
   await expect.poll(() => page.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
