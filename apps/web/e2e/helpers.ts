@@ -194,6 +194,13 @@ export const DEFAULT_MAP: E2EMap = process.env.E2E_MAP === 'v2' ? 'v2' : 'v1';
 
 export async function person(ctx: BrowserContext, errors: string[], map: E2EMap = DEFAULT_MAP): Promise<Page> {
   open.add(ctx);
+  // the welcome tour (tw-tour-seen) would cover a first visit's map: every test starts as someone who has seen it.
+  // The tour's own spec removes the key again.
+  await ctx.addInitScript(() => {
+    try {
+      localStorage.setItem('tw-tour-seen', 'true');
+    } catch {}
+  });
   await ctx.addInitScript(
     trackPeers,
     process.platform === 'darwin' && ctx.browser()?.browserType().name() === 'webkit',

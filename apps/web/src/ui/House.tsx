@@ -40,6 +40,7 @@ import { Mesh } from '../lib/rtc';
 import { readSideFold, saveSideFold } from '../lib/side-fold';
 import { staleBusy } from '../lib/stale-build';
 import { forgetHouse, me, mode, navigate, rememberHouse, setMode, toast } from '../lib/store';
+import { replayTour } from '../lib/tour';
 import { fmt, storeGet, storeSet } from '../lib/util';
 import { mountVoiceCheck, voiceLog } from '../lib/voicecheck';
 import { NewDot, SupportDialog } from '../modules/support';
@@ -90,6 +91,7 @@ import { SocialNotices } from './SocialNotices';
 import { SpotPicker } from './SpotPicker';
 import { TablePicker, TableRulesModal, TablesModal } from './Tables';
 import { Joystick } from './Touch';
+import { Tour } from './Tour';
 import { chooseDisplay, houseDisplay, ViewPicker } from './ViewPicker';
 import { FxBadge, VoicePop } from './Voice';
 import { VolumeMixer } from './VolumeMixer';
@@ -2622,6 +2624,23 @@ function HouseShell({ view }: { view: HouseView }) {
               <Icon name="menu" />
             </button>
             <Joystick world={world} />
+            {display === 'map' && (
+              <Tour
+                world={world}
+                blocked={
+                  !!modal.value ||
+                  !!pop.value ||
+                  profileOpen.value ||
+                  sideOpen.value ||
+                  tableOpen ||
+                  decorOpen ||
+                  buildOpen ||
+                  world?.deskEdit.value != null ||
+                  callOpen.value ||
+                  !!document.querySelector('.modal-wrap:not([hidden])')
+                }
+              />
+            )}
             <div class="loc px">
               {!decorOpen && !buildOpen && world?.deskEdit.value == null && <ViewPicker />}
               <Icon name="pin" />
@@ -3199,6 +3218,15 @@ function HouseShell({ view }: { view: HouseView }) {
                 }}
               />
             )}
+            <MoreRow
+              icon="bulb"
+              title="ดูทัวร์แนะนำอีกครั้ง"
+              hint="รู้จักปุ่มต่าง ๆ ใน 5 ขั้น"
+              onClick={() => {
+                pop.value = null;
+                replayTour();
+              }}
+            />
             <div class="mm-sep" />
             <div class="mm-foot">
               <button

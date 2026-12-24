@@ -1321,6 +1321,16 @@ export class World {
     return clamp(Math.round(z / step) * step, ZOOM_MIN, ZOOM_MAX);
   }
 
+  /** Where my character is on the page (client px, the middle of the body), or null before the first paint. */
+  selfScreen(): { x: number; y: number } | null {
+    if (!this.dpr || !this.S) return null;
+    const r = this.cv.getBoundingClientRect();
+    return {
+      x: r.left + (this.self.x * this.S - this.ox) / this.dpr,
+      y: r.top + ((this.self.y - 10) * this.S - this.oy) / this.dpr,
+    };
+  }
+
   recenter() {
     if (this.office) return this.office.recenter();
     this.first = true;
