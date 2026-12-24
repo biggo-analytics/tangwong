@@ -192,10 +192,6 @@ export function Notes({ house, members = [] }: { house: HouseSession; members?: 
   const len = noteText(text).length;
   const over = len > BOARD_NOTE_MAX;
 
-  // the picture drafts go with the text once the note is back
-  useEffect(() => {
-    if (!text && !pending && !busy) setPics((cur) => (cur.length ? [] : cur));
-  }, [text, pending, busy]);
   // object URLs are released when a draft goes
   const urls = useRef<string[]>([]);
   useEffect(() => {
@@ -264,7 +260,10 @@ export function Notes({ house, members = [] }: { house: HouseSession; members?: 
         );
         ids.push((await api.upload(house.id, file, { quiet: true })).id);
       }
-      if (!begin(t)) return;
+      // Editing the caption or attaching another image while the request is in flight must preserve that draft.
+      const submitted = new Set(pics.map((p) => p.id));
+      const onConfirmed = () => setPics((cur) => cur.filter((p) => !submitted.has(p.id)));
+      if (!begin(t, { ids, onConfirmed })) return;
       house.send({ t: 'note.add', text: t, color, pics: ids });
       sent = true;
     } catch (err) {

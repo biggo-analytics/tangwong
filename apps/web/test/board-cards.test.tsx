@@ -6,6 +6,7 @@ import { HouseSession } from '../src/lib/house';
 import * as pictures from '../src/lib/shrink-image';
 import { me, toasts } from '../src/lib/store';
 import { Notes } from '../src/ui/Board';
+import * as sketch from '../src/ui/SketchPad';
 
 const host = document.createElement('div');
 let house: HouseSession;
@@ -136,4 +137,57 @@ it('removes partial uploads when a second picture fails and keeps the draft for 
   expect(sent()).toHaveLength(0);
   expect(host.querySelectorAll('.bc-drafts li')).toHaveLength(2);
   expect(host.querySelector('textarea')!.value).toBe('ยังไม่เสร็จ');
+});
+
+it('keeps a sketch through caption edits and clears only the images in a confirmed note', async () => {
+  const caption = host.querySelector('textarea')!;
+  const type = (value: string) =>
+    act(() => {
+      caption.value = value;
+      caption.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  const drafts = () => [...host.querySelectorAll('.bc-drafts img')].map((img) => img.getAttribute('src'));
+  globalThis.URL.createObjectURL = vi.fn().mockReturnValueOnce('blob:sent').mockReturnValueOnce('blob:next');
+  globalThis.URL.revokeObjectURL = vi.fn();
+  vi.spyOn(sketch, 'SketchPad').mockImplementation(({ onDone }) => (
+    <button type="button" class="save-sketch" onClick={() => onDone(new Blob(['x'], { type: 'image/png' }))}>
+      เสร็จ
+    </button>
+  ));
+  const draw = () => {
+    act(() =>
+      [...host.querySelectorAll<HTMLButtonElement>('.bc-tools button')]
+        .find((b) => b.textContent?.includes('สเก็ตช์'))!
+        .click(),
+    );
+    act(() => host.querySelector<HTMLButtonElement>('.save-sketch')!.click());
+  };
+  const fid = 'fabcdefghijklmno';
+  vi.spyOn(api, 'upload').mockResolvedValue({
+    name: 'sketch.png',
+    id: fid,
+    by: 'ฉัน',
+    uid: 'u1',
+    at: 1,
+    size: 1,
+    type: 'image/png',
+  });
+  type('เดิม');
+  draw();
+  type('');
+  expect(drafts()).toEqual(['blob:sent']);
+  type('เปลี่ยนข้อความ');
+  await act(async () => {
+    host.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await expect.poll(() => sent().length).toBe(1);
+  });
+  expect(sent()[0]).toMatchObject({ t: 'note.add', text: 'เปลี่ยนข้อความ', pics: [fid] });
+  draw();
+  set([note(1, { text: 'เปลี่ยนข้อความ', pics: ['fotherpicture123'] })]);
+  expect(caption.value).toBe('เปลี่ยนข้อความ');
+  expect(drafts()).toEqual(['blob:sent', 'blob:next']);
+  set([note(2, { text: 'เปลี่ยนข้อความ', pics: [fid] })]);
+  expect(caption.value).toBe('');
+  expect(drafts()).toEqual(['blob:next']);
+  expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:sent');
 });
