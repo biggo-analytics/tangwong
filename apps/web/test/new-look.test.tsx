@@ -81,7 +81,8 @@ it('closing it keeps the seeded character, saves nothing and does not come back'
   const save = vi.spyOn(api, 'saveMe');
   await mount();
   await act(() => {
-    host.querySelector('.modal-wrap')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(document.activeElement).toBe(host.querySelector('[role=dialog]'));
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   });
   expect(host.querySelector('[role=dialog]')).toBeNull();
   expect(save).not.toHaveBeenCalled();

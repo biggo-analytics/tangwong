@@ -73,6 +73,10 @@ export function NewLook() {
   const [salt, setSalt] = useState(0);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const dialog = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (open) dialog.current?.focus({ preventScroll: true });
+  }, [open, editing]);
   if (!open || !user || user.look.lz) return null;
   const lz = seededLz(user.uid, salt);
   const close = () => {
@@ -107,6 +111,8 @@ export function NewLook() {
       }}
     >
       <div
+        ref={dialog}
+        tabIndex={-1}
         class="gi-card newlook"
         role="dialog"
         aria-modal="true"

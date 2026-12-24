@@ -2035,6 +2035,7 @@ function HouseShell({ view }: { view: HouseView }) {
       if (houseDisplay.peek() === 'simple' || t.tagName === 'SELECT') return;
       const fullMeeting = !!worldRef.current?.isMeetZone(worldRef.current.zone.value.id) && meetMode.value === 'online';
       if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || table.value || modal.value || fullMeeting) return;
+      if (document.querySelector('.modal-wrap:not([hidden])')) return;
       // while decorating, E picks up and puts down pieces (the world handles it): it does not open the spot here
       if (e.code === 'KeyE' && !worldRef.current?.decorating) {
         const w = worldRef.current;
