@@ -72,6 +72,8 @@ import {
   deskTable,
   deskTableInFront,
   deskTopWidth,
+  dndActive,
+  dndClamp,
   type Emote,
   emptyMusic,
   eraseLife,
@@ -1078,6 +1080,7 @@ export class SpaceDO extends DurableObject<Env> {
       this.broadcast({ v: 1, t: 'work.changed' });
     // someone who left (or was removed) is no longer notified by this house
     this.forgetPush(target, false);
+    this.setKv(`dnd:${target}`, null);
     this.releaseRoomsOf(target);
     this.releaseDesksOf(target);
     for (const ws of this.sockets(target)) {
@@ -1148,6 +1151,7 @@ export class SpaceDO extends DurableObject<Env> {
       this.sql.exec('DELETE FROM meeting_speech WHERE uid = ?', uid);
       // their browsers, and notification previews of what they wrote that are still waiting
       this.forgetPush(uid, true);
+      this.setKv(`dnd:${uid}`, null);
       // private messages: both directions, since the other person's half only makes sense beside theirs
       this.sql.exec('DELETE FROM dm WHERE a = ? OR b = ?', uid, uid);
       this.sql.exec('DELETE FROM dm_read WHERE uid = ? OR peer = ?', uid, uid);
@@ -3143,6 +3147,32 @@ export class SpaceDO extends DurableObject<Env> {
     return this.sql.exec<{ chair: number }>('SELECT chair FROM desks WHERE owner = ?', uid).toArray()[0]?.chair;
   }
 
+  /** When this person's do-not-disturb ends (0 when it is off or over). Kept per person, compared with now. */
+  private dndOf(uid: string, now: number): number {
+    return dndActive(Number(this.kv(`dnd:${uid}`) ?? 0), now);
+  }
+
+  /** Turn do-not-disturb on or off for a person, on every tab they have open. */
+  private setDnd(uid: string, until: number, now: number) {
+    const end = dndClamp(until, now);
+    this.setKv(`dnd:${uid}`, end ? String(end) : null);
+    for (const ws of this.sockets(uid)) {
+      const p = ws.deserializeAttachment() as Peer;
+      if (end) p.dnd = end;
+      else delete p.dnd;
+      ws.serializeAttachment(p);
+      this.broadcastState(p);
+    }
+  }
+
+  /** Refuse a ring or an invitation for someone who asked not to be disturbed: the caller hears until when. */
+  private dndRefuses(ws: WebSocket, target: WebSocket, now: number): boolean {
+    const until = dndActive((target.deserializeAttachment() as Peer).dnd, now);
+    if (!until) return false;
+    this.send(ws, { v: 1, t: 'error', code: 'dnd', reason: String(until) });
+    return true;
+  }
+
   /**
    * What status shows while this person works at a desk: their own pick stays when it is focus or a meeting. A client
    * that sets "work" itself (`ownStatus`) always shows what it picked.
@@ -3173,6 +3203,7 @@ export class SpaceDO extends DurableObject<Env> {
       pose: p.pose ?? '',
       carry: p.carry ?? '',
       fx: p.fx ?? '',
+      ...(p.dnd ? { dnd: p.dnd } : { dnd: 0 }),
     });
   }
 
@@ -5016,13 +5047,16 @@ export class SpaceDO extends DurableObject<Env> {
       this.sql.exec(
         `INSERT INTO push_out(sub, uid, actor, msg, ttl, at)
          SELECT s.id, s.uid, ?, ?, ?, ? FROM push_subs s LEFT JOIN push_preferences p ON p.sub = s.id
-         WHERE s.uid IN (${q}) AND (COALESCE(p.muted, 0) & ?) = 0 ORDER BY s.uid, s.id`,
+         WHERE s.uid IN (${q}) AND (COALESCE(p.muted, 0) & ?) = 0
+           AND NOT EXISTS (SELECT 1 FROM kv d WHERE d.k = 'dnd:' || s.uid AND CAST(d.v AS INTEGER) > ?)
+         ORDER BY s.uid, s.id`,
         actor,
         msg,
         ttl,
         now,
         ...part,
         pushBit(payload),
+        now,
       );
       return [];
     });
@@ -5058,7 +5092,7 @@ export class SpaceDO extends DurableObject<Env> {
    * for all of them when the window ends. The caller flushes the queue.
    */
   private pushChat(uid: string, key: string, actor: string, line: string) {
-    if (!this.env.VAPID_PRIVATE_KEY || this.online(uid)) return;
+    if (!this.env.VAPID_PRIVATE_KEY || this.online(uid) || this.dndOf(uid, Date.now())) return;
     if (
       this.sql
         .exec(
@@ -6202,6 +6236,7 @@ export class SpaceDO extends DurableObject<Env> {
     const sid = this.nextSid(others);
     const firstTab = !connected.some(({ p }) => p.uid === uid);
     const joinedAt = Date.now();
+    const dndUntil = this.dndOf(uid, joinedAt);
     const layout = this.layout();
     const peer: Peer = {
       sid,
@@ -6224,6 +6259,7 @@ export class SpaceDO extends DurableObject<Env> {
       pair: 0,
       pose: '',
       carry: '',
+      ...(dndUntil ? { dnd: dndUntil } : {}),
       win: Date.now(),
       count: 0,
       rwin: Date.now(),
@@ -6260,6 +6296,7 @@ export class SpaceDO extends DurableObject<Env> {
       ...(speechAvailable(this.env) ? { speech: true as const } : {}),
       ...(monitoring(this.env) ? { quality: true as const, net: true as const } : {}),
       ...(peer.bin ? { bin: true as const } : {}),
+      ...(peer.dnd ? { dnd: peer.dnd } : {}),
       sid,
       house,
       role: row.role,
@@ -8454,11 +8491,14 @@ export class SpaceDO extends DurableObject<Env> {
         if (target) this.send(target, { v: 1, t: 'knock', from: me.sid });
         return;
       }
+      case 'dnd':
+        return this.setDnd(me.uid, m.until, Date.now());
       case 'poke': {
         const target = this.socketFor(m.to);
         if (!target || m.to === me.sid) return this.send(ws, { v: 1, t: 'error', code: 'no_target' });
         const key = `${me.sid}>${m.to}`;
         const now = Date.now();
+        if (this.dndRefuses(ws, target, now)) return;
         const wait = (this.pokes.get(key) ?? 0) + POKE_GAP_MS - now;
         if (wait > 0)
           return this.send(ws, { v: 1, t: 'error', code: 'poke_wait', reason: String(Math.ceil(wait / 1000)) });
@@ -8481,6 +8521,7 @@ export class SpaceDO extends DurableObject<Env> {
       case 'talk': {
         const target = this.socketFor(m.to);
         if (!target || m.to === me.sid) return this.send(ws, { v: 1, t: 'error', code: 'no_target' });
+        if (m.op === 'ask' && this.dndRefuses(ws, target, Date.now())) return;
         this.send(target, { v: 1, t: 'talk', from: me.sid, op: m.op });
         return;
       }
@@ -8489,6 +8530,7 @@ export class SpaceDO extends DurableObject<Env> {
         if (!target || m.to === me.sid) return this.send(ws, { v: 1, t: 'error', code: 'no_target' });
         const now = Date.now();
         if (m.op === 'ask') {
+          if (this.dndRefuses(ws, target, now)) return;
           if (!this.tableList().some((t) => t.table === m.table))
             return this.send(ws, { v: 1, t: 'error', code: 'no_table' });
           const key = `${me.sid}>${m.to}`;
@@ -8748,7 +8790,10 @@ export class SpaceDO extends DurableObject<Env> {
     const asked = new Set<number>();
     for (const uid of uids) {
       const target = all.find(({ p }) => p.uid === uid && p.sid !== me.sid);
-      if (target) asked.add(target.p.sid);
+      if (!target) continue;
+      // someone who asked not to be disturbed is not rung (the caller hears who and until when)
+      if (this.dndRefuses(ws, target.ws, Date.now())) continue;
+      asked.add(target.p.sid);
     }
     let g = me.grp ? this.groups().get(me.grp) : undefined;
     const fresh = [...asked].filter((s) => !g?.members.includes(s) && !g?.invited.includes(s));

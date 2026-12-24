@@ -23,6 +23,7 @@ import {
   deskTable,
   deskTableInFront,
   deskTopWidth,
+  dndActive,
   EMPTY_LAYOUT,
   type Emote,
   type HouseTheme,
@@ -89,6 +90,7 @@ import {
 import { gameHit, gameNear, gameSeats, type PieceSeat } from '../art/game-set';
 import { BOX, carryMode, POSE_DEFS } from '../art/poses';
 import { spySeats } from '../art/spy-set';
+import { dndOn } from '../lib/dnd';
 import type { HouseSession } from '../lib/house';
 import type { LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
@@ -1181,12 +1183,13 @@ export class World {
       me.y,
       me.dir,
       me.sit,
+      dndOn(),
       me.say,
       !!me.say && me.say.until > now,
     ];
     for (const d of this.doors) tr.push(Math.floor(d.f));
     for (const e of house.ents.values()) {
-      sig.push(e.sid, e.mic, e.cam, e.status, e.label, e.name);
+      sig.push(e.sid, e.mic, e.cam, e.status, e.label, e.name, dndActive(e.dnd, Date.now()) > 0);
       tr.push(
         e.x,
         e.y,
@@ -5863,6 +5866,8 @@ export class World {
       talk: boolean;
       status: Status;
       label: string;
+      /** Do not disturb: a small moon on the name tag. */
+      dnd: boolean;
       /** Talk group id (0 for none), shown as a speech bubble in the group's colour on the name tag. */
       grp: number;
     }[] = [];
@@ -5885,6 +5890,7 @@ export class World {
       talk: near.size > 0 && this.c.media.mic.value && this.c.media.loud.value,
       status: this.c.status(),
       label: this.c.label(),
+      dnd: dndOn(),
       grp: grpOf(house.sid.value),
     });
     for (const e of house.ents.values()) {
@@ -5902,6 +5908,7 @@ export class World {
         talk: talking.has(e.sid),
         status: e.status,
         label: e.label ?? '',
+        dnd: dndActive(e.dnd, Date.now()) > 0,
         grp: grpOf(e.sid),
       });
     }
@@ -6020,6 +6027,21 @@ export class World {
           g.moveTo(x + w - 5 * d, y - 1 * d);
           g.lineTo(x + w + 1 * d, y + 5 * d);
           g.stroke();
+        }
+        // do not disturb: a small moon on the tag's left corner
+        if (p.dnd) {
+          g.fillStyle = '#3A3F6E';
+          g.beginPath();
+          g.arc(x + 1 * d, y + 2 * d, 7 * d, 0, 7);
+          g.fill();
+          g.strokeStyle = '#fff';
+          g.lineWidth = 1.5 * d;
+          g.stroke();
+          g.fillStyle = '#FFD76A';
+          g.beginPath();
+          g.arc(x + 1 * d, y + 2 * d, 3.6 * d, 0.5 * Math.PI, 1.5 * Math.PI);
+          g.arc(x + 2.8 * d, y + 2 * d, 3.1 * d, 1.5 * Math.PI, 0.5 * Math.PI, true);
+          g.fill();
         }
         if (plays) this.gameTagBoxes.push({ table: plays.table, x, y, w, h });
         nameTags.push(

@@ -1,5 +1,18 @@
 [
   {
+    "id": "do-not-disturb",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "โหมดห้ามรบกวน",
+      "เลือก \"ห้ามรบกวน\" ในเมนูสถานะ แล้วเลือก 30 นาที 1 ชั่วโมง ถึงพรุ่งนี้เช้า หรือจนกว่าจะปิด ระหว่างนั้นไม่มีเสียงเรียก คำชวนเล่นเกม แจ้งเตือนเด้ง หรือแจ้งเตือนมือถือ เรื่องใหม่ยังอยู่ในกระดิ่ง เพื่อนเห็นพระจันทร์ที่ตัวคุณและเห็นว่าห้ามรบกวนอยู่ถึงกี่โมง"
+    ],
+    "en": [
+      "Do not disturb",
+      "Pick \"Do not disturb\" in the status menu and choose 30 minutes, 1 hour, until tomorrow morning or until you turn it off. Meanwhile there are no rings, game invitations, pop-up alerts or phone notifications, and new things still wait in the bell. Friends see a moon on you and until when you are away."
+    ]
+  },
+  {
     "id": "game-invite-many",
     "day": null,
     "kind": "improved",

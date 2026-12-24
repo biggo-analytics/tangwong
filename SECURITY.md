@@ -237,6 +237,10 @@ The main code is in `apps/worker/src/` (the Worker and its Durable Objects) and 
 - Notifications go only to members who are not connected to the house at that moment. A subscription is deleted at
   once when the push service answers 404 or 410. After a key change, subscriptions made with the old key are deleted
   when the house next tries to send to them.
+- Do not disturb: a person can set an end time (at most 48 hours, or until they turn it off). The house keeps that one
+  number per person (`dnd:<uid>` in `kv`), shows it to the house as part of presence, refuses rings, talk and game
+  invitations to that person and sends them no push until it ends. It is compared with the house's clock when needed,
+  so there is no timer, and it is deleted when the person leaves, is removed or erases their data.
 
 **House music (YouTube)**
 
@@ -503,6 +507,7 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 - สมัครได้เฉพาะสมาชิกบ้าน โดยผ่านการตรวจ `Origin` และการจำกัดอัตราเช่นเดียวกับคำขอเขียนอื่น subscription ตรวจด้วย Valibot และ endpoint ต้องเป็นที่อยู่ `https` ของบริการแจ้งเตือนที่รู้จัก (Google FCM, Mozilla, Apple, Microsoft) ไม่มี port และไม่มีชื่อผู้ใช้หรือรหัสผ่าน บ้านจึงถูกใช้ส่งคำขอไปยังที่อยู่อื่นไม่ได้ (ป้องกัน SSRF) ระบบไม่ตาม redirect แต่ละคนลงทะเบียนได้ไม่เกิน 4 เบราว์เซอร์ต่อบ้าน และแต่ละบ้านไม่เกิน 200 รายการ
 - เนื้อหาเข้ารหัสตาม RFC 8291 (aes128gcm) ให้เปิดได้เฉพาะเบราว์เซอร์นั้น และลงลายเซ็นคำขอด้วย VAPID (RFC 8292, ES256) ผ่าน WebCrypto โดยไม่ใช้ library เพิ่ม มี test ตรวจการเข้ารหัสเทียบกับตัวอย่างใน RFC 8291 บริการแจ้งเตือนเห็นเพียง endpoint เวลา และขนาด
 - ส่งเฉพาะสมาชิกที่ไม่ได้เชื่อมต่อกับบ้านอยู่ในขณะนั้น เมื่อบริการแจ้งเตือนตอบ 404 หรือ 410 ระบบลบ subscription ทันที เมื่อเปลี่ยนกุญแจ subscription ที่สมัครด้วยกุญแจเดิมจะถูกลบเมื่อบ้านพยายามส่งครั้งถัดไป
+- ห้ามรบกวน: แต่ละคนตั้งเวลาสิ้นสุดได้ (ไม่เกิน 48 ชั่วโมง หรือจนกว่าจะปิดเอง) บ้านเก็บตัวเลขเดียวต่อคน (`dnd:<uid>` ใน `kv`) แสดงให้คนในบ้านเห็นเป็นส่วนของสถานะ ปฏิเสธการเรียก ชวนคุย และชวนเล่นเกมถึงคนนั้น และไม่ส่ง push ให้จนกว่าจะหมดเวลา ใช้เทียบกับนาฬิกาของบ้านตอนตัดสินใจ จึงไม่ต้องมี timer และลบเมื่อออกจากบ้าน ถูกนำออก หรือลบข้อมูลของฉัน
 
 **เพลงในบ้าน (YouTube)**
 
