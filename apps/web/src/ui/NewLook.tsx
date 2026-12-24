@@ -86,10 +86,11 @@ export function NewLook() {
       if (me.peek() !== user) return;
       const look: Look = { ...DEFAULT_LOOK, ...classic, lz };
       const saved = await api.saveMe(user.name, look);
-      if (me.peek() === user) me.value = saved;
+      if (me.peek() !== user) return;
+      me.value = saved;
       close();
     } catch (err) {
-      toast(errorText(err));
+      if (me.peek() === user) toast(errorText(err));
     } finally {
       setBusy(false);
     }
@@ -113,6 +114,7 @@ export function NewLook() {
       >
         {editing ? (
           <ProfileForm
+            initialLook={lz}
             title={t('ชื่อและหน้าตา', 'Name and appearance')}
             onDone={() => {
               markSeen();
@@ -142,6 +144,9 @@ export function NewLook() {
             </div>
           </>
         )}
+        <button type="button" class="btn ghost" disabled={busy} onClick={close}>
+          {t('ปิด', 'Close')}
+        </button>
       </div>
     </div>
   );

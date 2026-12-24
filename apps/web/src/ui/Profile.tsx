@@ -11,10 +11,18 @@ import { LzEditor } from './LzEditor';
  * Create or edit the guest profile: a display name and the layered character. A new person starts from a random
  * character; someone who never picked one starts from the character everyone already sees for them.
  */
-export function ProfileForm({ onDone, title }: { onDone?: () => void; title: string }) {
+export function ProfileForm({
+  onDone,
+  title,
+  initialLook,
+}: {
+  onDone?: () => void;
+  title: string;
+  initialLook?: LayeredLook;
+}) {
   const cur = me.value;
   const [name, setName] = useState(cur?.name ?? '');
-  const [lz, setLz] = useState<LayeredLook>(() => (cur ? lzOf(cur.look, cur.uid) : randomLz()));
+  const [lz, setLz] = useState<LayeredLook>(() => initialLook ?? (cur ? lzOf(cur.look, cur.uid) : randomLz()));
   const [busy, setBusy] = useState(false);
 
   const submit = async (e: Event) => {

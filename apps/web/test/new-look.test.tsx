@@ -109,3 +109,20 @@ it('saves nothing when the account changes while the pictures are read', async (
   });
   expect(save).not.toHaveBeenCalled();
 });
+
+it('keeps the rerolled character when opening and saving the editor', async () => {
+  const save = vi.spyOn(api, 'saveMe').mockImplementation(async (name, look) => ({ ...classic, name, look }));
+  await mount();
+  await click('สุ่มใหม่');
+  await click('แต่งเอง');
+  await click('บันทึก');
+  expect(save).toHaveBeenCalledWith('Pat', expect.objectContaining({ lz: seededLz('old-timer', 1) }));
+});
+
+it('can dismiss the dialog on a touch screen without changing the saved character', async () => {
+  const save = vi.spyOn(api, 'saveMe');
+  await mount();
+  await click('ปิด');
+  expect(host.querySelector('[role=dialog]')).toBeNull();
+  expect(save).not.toHaveBeenCalled();
+});
