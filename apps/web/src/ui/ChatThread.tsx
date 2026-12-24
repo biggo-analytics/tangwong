@@ -8,7 +8,7 @@ import { clock, day } from '../lib/util';
 import { Ico } from './ChatActions';
 import { Composer } from './ChatComposer';
 import { Portrait } from './common';
-import { DayLine, useDayTick } from './DayLine';
+import { DayLine, useCurrentDay, useDayTick } from './DayLine';
 
 type Line = ChatMsg | DmMsg;
 
@@ -199,6 +199,7 @@ export function ThreadPanel(props: {
   const data = props.house.threadStore.value[props.storeKey];
   const [also, setAlso] = useState(false);
   const list = useRef<HTMLUListElement>(null);
+  useCurrentDay(list);
   const n = data?.msgs.length ?? 0;
   // root and replies: the picture viewer walks through the pictures of the thread
   const all: Line[] = [...(data?.root ? [data.root] : []), ...(data?.msgs ?? [])];

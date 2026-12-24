@@ -1,8 +1,8 @@
 /* The date divider of a chat list (own design: a line with a pill in the middle, sticky while its day is read). */
 .chat li.dayline,
 .chat .tlist li.dayline {
-  position: sticky;
-  top: 6px;
+  /* only the day being read sticks (data-current, set by useCurrentDay); the rest are plain dividers */
+  position: relative;
   z-index: 2;
   display: flex;
   align-items: center;
@@ -13,6 +13,11 @@
   box-shadow: none;
   background: none;
   pointer-events: none;
+}
+.chat li.dayline[data-current],
+.chat .tlist li.dayline[data-current] {
+  position: sticky;
+  top: 6px;
 }
 .chat li.dayline::before,
 .chat li.dayline::after {
