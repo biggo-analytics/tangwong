@@ -1,5 +1,18 @@
 [
   {
+    "id": "room-refused-reason",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ตอนวางห้อง กรอบสีแดงบอกเหตุผลใต้กรอบเลย",
+      "เมื่อวางห้องตรงนั้นไม่ได้ จะมีป้ายสั้น ๆ ใต้กรอบสีแดงบอกว่าทำไม เช่น ต้องเว้นที่ใต้ห้อง 2 ช่อง หรือซ้อนกับห้องอื่น"
+    ],
+    "en": [
+      "A refused room preview now says why",
+      "When a room cannot go where the preview is, a short label under the red box tells you the reason, such as the 2 free tiles needed under a room or an overlap with another room."
+    ]
+  },
+  {
     "id": "room-wall-halves",
     "day": null,
     "kind": "fixed",
