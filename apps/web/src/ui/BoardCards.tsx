@@ -114,7 +114,7 @@ function Card({
     <article class={`bc${note.pinned ? ' pinned' : ''}`} style={{ '--c': NOTE_COLORS[note.color] ?? NOTE_COLORS[0] }}>
       {note.pinned && (
         <span class="bc-pin">
-          <Icon name="pin" /> ปักหมุด
+          <Icon name="pushpin" /> ปักหมุด
         </span>
       )}
       <header class="bc-head">
@@ -132,7 +132,7 @@ function Card({
               title={note.pinned ? 'เอาหมุดออก' : 'ปักหมุด'}
               onClick={() => house.send({ t: 'note.pin', id: note.id, on: !note.pinned })}
             >
-              <Icon name="pin" />
+              <Icon name="pushpin" />
             </button>
             <button
               type="button"
