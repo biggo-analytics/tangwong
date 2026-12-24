@@ -22,6 +22,16 @@ const api = (path: string, token: string, body: object) =>
     body: JSON.stringify(body),
   });
 
+const get = (path: string, token: string) =>
+  providerJson(`https://api.github.com/${path}`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'TangWong',
+      'X-GitHub-Api-Version': '2026-03-10',
+    },
+  });
+
 const grant = v.object({
   token: v.pipe(v.string(), v.minLength(1)),
   repositories: v.pipe(v.array(v.object({ full_name: v.string() })), v.length(1)),
@@ -74,6 +84,20 @@ const query = `query TeamView($owner: String!, $name: String!) {
         commits(last:1) { nodes { commit { statusCheckRollup { state } } } }
       }
     }
+    defaultBranchRef {
+      name
+      target {
+        ... on Commit {
+          history(first:15) {
+            nodes {
+              oid messageHeadline committedDate
+              author { name user { login } }
+              associatedPullRequests(first:1) { nodes { number } }
+            }
+          }
+        }
+      }
+    }
     deployments(first:10,orderBy:{field:CREATED_AT,direction:DESC}) {
       pageInfo { hasNextPage }
       nodes { environment commitOid latestStatus { state } }
@@ -118,6 +142,29 @@ const pull = v.object({
   commits: v.object({ nodes: v.array(v.object({ commit: v.object({ statusCheckRollup: status }) })) }),
 });
 const deployment = v.object({ environment: v.nullable(label), commitOid: sha, latestStatus: status });
+const commitRow = v.object({
+  oid: sha,
+  messageHeadline: label,
+  committedDate: timestamp,
+  // The git author name is free text; only the GitHub login or a short name is kept, never an e-mail address.
+  author: v.nullable(v.object({ name: v.nullish(v.string()), user: v.nullish(v.object({ login })) })),
+  associatedPullRequests: v.nullish(v.object({ nodes: v.array(v.object({ number })) })),
+});
+const defaultBranch = v.nullish(
+  v.object({
+    name: v.pipe(v.string(), v.maxLength(255)),
+    target: v.nullish(
+      v.object({ history: v.optional(v.object({ nodes: v.pipe(v.array(commitRow), v.maxLength(15)) })) }),
+    ),
+  }),
+);
+const commitDetail = v.object({
+  sha,
+  stats: v.optional(v.object({ additions: v.number(), deletions: v.number() })),
+  files: v.optional(
+    v.pipe(v.array(v.object({ filename: v.string(), additions: v.number(), deletions: v.number() })), v.maxLength(300)),
+  ),
+});
 const snapshot = v.object({
   errors: v.optional(v.pipe(v.array(v.unknown()), v.length(0))),
   data: v.object({
@@ -125,6 +172,7 @@ const snapshot = v.object({
       nameWithOwner: v.string(),
       issues: page(issue, 25),
       pullRequests: page(pull, 25),
+      defaultBranchRef: defaultBranch,
       deployments: page(deployment, 10),
     }),
   }),
@@ -176,7 +224,8 @@ export async function runGithub(config: Config, action: Action, canPublish: () =
   }
   const [owner, name] = repo.split('/');
   const res = await api('graphql', token, { query, variables: { owner, name } });
-  const { nameWithOwner, issues, pullRequests, deployments } = v.parse(snapshot, res.data).data.repository;
+  const { nameWithOwner, issues, pullRequests, deployments, defaultBranchRef } = v.parse(snapshot, res.data).data
+    .repository;
   if (nameWithOwner.toLowerCase() !== repo.toLowerCase()) return 'ข้อมูลโครงการไม่ตรงกับการตั้งค่า';
   const github: Repo = {
     repo,
@@ -213,6 +262,33 @@ export async function runGithub(config: Config, action: Action, canPublish: () =
       state: display(d.latestStatus?.state),
     })),
   };
+  const history = defaultBranchRef?.target?.history?.nodes;
+  if (defaultBranchRef && history) {
+    github.branch = defaultBranchRef.name;
+    github.commits = history.map((c) => ({
+      sha: c.oid,
+      title: c.messageHeadline,
+      author: c.author?.user?.login ?? (c.author?.name ?? '').slice(0, 40),
+      at: c.committedDate,
+      ...(c.associatedPullRequests?.nodes[0] ? { pr: c.associatedPullRequests.nodes[0].number } : {}),
+    }));
+  }
+  if (action.op === 'githubCommit') {
+    // Only a commit that the list shows can be opened: the list comes from the repository, the sha from the viewer.
+    if (!github.commits?.some((c) => c.sha === action.sha)) return 'ไม่พบ commit นี้ในรายการล่าสุด';
+    const detail = await get(`repos/${repo}/commits/${action.sha}`, token);
+    const parsed = v.safeParse(commitDetail, detail.data);
+    if (!detail.ok || !parsed.success || parsed.output.sha !== action.sha)
+      return 'โหลดรายการไฟล์ของ commit ไม่สำเร็จ หรือใหญ่เกินไป เปิดดูใน GitHub';
+    const files = parsed.output.files ?? [];
+    github.commitFiles = {
+      sha: action.sha,
+      additions: parsed.output.stats?.additions ?? files.reduce((n, f) => n + f.additions, 0),
+      deletions: parsed.output.stats?.deletions ?? files.reduce((n, f) => n + f.deletions, 0),
+      total: files.length,
+      files: files.slice(0, 30).map((f) => ({ name: f.filename.slice(0, 200), add: f.additions, del: f.deletions })),
+    };
+  }
   if (utf8.encode(JSON.stringify(github)).length > 98 * 1024) return 'ข้อมูลโครงการมีขนาดเกินกำหนด';
   return { data: { github } };
 }

@@ -168,7 +168,7 @@ export async function teamRequest(
 
   const action = a.action;
   const provider = providerOf(action);
-  const read = action.op === 'githubSync' || action.op === 'trelloSync';
+  const read = action.op === 'githubSync' || action.op === 'githubCommit' || action.op === 'trelloSync';
   if (!ctx.enabled.includes(provider) || !providers.includes(provider)) return { status: 403, error: DISABLED };
   if (!read && (!ctx.admin || !writable.includes(provider))) return forbidden;
   const { secret, house, route } = scope;

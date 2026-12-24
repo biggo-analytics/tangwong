@@ -20,7 +20,24 @@ export const ProviderActionSchema = v.variant('op', [
   v.strictObject({ op: v.literal('trelloCreate'), list: trelloId, title, due: v.optional(date) }),
   v.strictObject({ op: v.literal('trelloMove'), card: trelloId, list: trelloId }),
   v.strictObject({ op: v.literal('trelloCheck'), card: trelloId, item: trelloId, done: v.boolean() }),
+  v.strictObject({
+    op: v.literal('trelloEdit'),
+    card: trelloId,
+    title: v.optional(title),
+    /** Write-only: descriptions are never read back into the view. */
+    desc: v.optional(v.pipe(v.string(), v.maxLength(2000))),
+    list: v.optional(trelloId),
+    /** null clears the due date */
+    due: v.optional(v.nullable(date)),
+  }),
+  /** Archive only (closed=true). Never a hard delete; it can be restored in Trello. */
+  v.strictObject({ op: v.literal('trelloArchive'), card: trelloId }),
   v.strictObject({ op: v.literal('githubSync') }),
+  /** Read-only: the files changed by one commit of the default branch. */
+  v.strictObject({
+    op: v.literal('githubCommit'),
+    sha: v.pipe(v.string(), v.regex(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/)),
+  }),
   v.strictObject({ op: v.literal('githubCreate'), title, body: v.pipe(v.string(), v.maxLength(2000)) }),
   v.strictObject({ op: v.literal('slackSend'), text: message }),
   v.strictObject({ op: v.literal('lineAlert'), text: message }),
@@ -30,7 +47,7 @@ export type ProviderAction = v.InferOutput<typeof ProviderActionSchema>;
 export function providerOf({ op }: ProviderAction): TeamProvider {
   if (op === 'lineAlert') return 'line';
   if (op === 'slackSend') return 'slack';
-  if (op === 'githubSync' || op === 'githubCreate') return 'github';
+  if (op === 'githubSync' || op === 'githubCommit' || op === 'githubCreate') return 'github';
   return 'trello';
 }
 
@@ -70,6 +87,17 @@ export interface ProviderData {
       sha: string;
     }[];
     deployments: { environment: string; sha: string; state: string }[];
+    /** Default branch name and its latest commits (newest first). Older cached data has neither. */
+    branch?: string;
+    commits?: { sha: string; title: string; author: string; at: string; pr?: number }[];
+    /** The files of the one commit the viewer opened last; it is replaced by every later sync. */
+    commitFiles?: {
+      sha: string;
+      additions: number;
+      deletions: number;
+      total: number;
+      files: { name: string; add: number; del: number }[];
+    };
     limited: boolean;
     /** Issue pagination is independent of deployments, PRs, assignees and reviewers. */
     issuesLimited?: boolean;

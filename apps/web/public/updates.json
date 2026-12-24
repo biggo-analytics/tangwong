@@ -1,5 +1,18 @@
 [
   {
+    "id": "team-commits-trello-edit",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ดู Commit ของ GitHub และแก้การ์ด Trello ได้ในพื้นที่ทีม",
+      "แท็บ Commit แสดง commit ล่าสุดของ branch หลัก ใครทำ เมื่อไร มาจาก PR ไหน กดดูไฟล์ที่แก้และจำนวนบรรทัดได้ ส่วนผู้ดูแลที่เปิดสิทธิ์เขียนแก้ชื่อ รายการ กำหนดส่ง และเก็บการ์ดถาวรได้จากเว็บ กู้คืนได้ใน Trello"
+    ],
+    "en": [
+      "See GitHub commits and edit Trello cards in the team space",
+      "A Commit tab lists the latest commits of the main branch with author, time and PR, and shows the changed files with line counts on request. Admins with write enabled can edit a card's title, list and due date, or archive it from the web; it can be restored in Trello."
+    ]
+  },
+  {
     "id": "game-invite-many",
     "day": null,
     "kind": "improved",

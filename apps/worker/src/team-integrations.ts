@@ -152,7 +152,7 @@ export async function runProvider(
   const provider = providerOf(action);
   const route = routeFor(secret, house, zone);
   if (!route?.[provider]) return 'ยังไม่ได้เชื่อมบริการนี้กับห้อง';
-  const read = action.op === 'trelloSync' || action.op === 'githubSync';
+  const read = action.op === 'trelloSync' || action.op === 'githubSync' || action.op === 'githubCommit';
   if (!read && !writable(route, provider)) return 'อนุญาตให้อ่านเท่านั้น';
   try {
     if (!read && canPublish() !== true) return 'ไม่มีสิทธิ์ส่งข้อมูลจากห้องนี้';
@@ -162,6 +162,7 @@ export async function runProvider(
       case 'lineAlert':
         return (await sendLine(route.line!, action.text)) ? {} : uncertain;
       case 'githubSync':
+      case 'githubCommit':
       case 'githubCreate':
         return await runGithub(route.github!, action, canPublish);
       default:
