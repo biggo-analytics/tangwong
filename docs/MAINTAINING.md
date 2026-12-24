@@ -213,21 +213,24 @@ gh pr create --fill --head <ประเภท>/<เรื่อง>       # ร
 
 ### การ merge PR โดยข้ามกฎ
 
-ที่ `github.com/biggo-analytics/tangwong` บัญชี `chaiyaphum` สามารถสั่ง merge PR ของตนเองหรือผู้อื่นเข้า `main` ได้โดยไม่ต้องมีผู้รีวิวหรือผ่าน merge queue สิทธิ์นี้ไม่อนุญาตให้อนุมัติ PR ของตนเองและไม่เปิด auto-merge ให้ PR นั้น ส่วน admin คนอื่นยังข้ามกฎได้เมื่อเป็น PR ของ maintainer เองที่ไม่มีผู้อื่นรีวิว ทุกคนที่เหลือใช้กฎเดิม
+ที่ `github.com/biggo-analytics/tangwong` เมื่อ `chaiyaphum` สั่ง merge อย่างชัดเจน ให้ squash **เฉพาะ PR ที่บัญชีนี้เปิดเอง** โดยข้ามการอนุมัติจาก Code Owner และคิวได้ สำหรับ PR ของผู้อื่น ให้รีวิว อนุมัติเมื่อพร้อม แล้วใช้ merge queue ตามปกติ ห้ามอนุมัติ PR ของตัวเองหรือสั่งข้ามกฎอัตโนมัติ
 
-**ต้องรอให้ CI ผ่านก่อน** ยกเว้นกรณีแก้ pipeline ที่เสียเอง ซึ่งต้องระบุเหตุผลใน PR กำหนด `PR` เป็นหมายเลข PR แล้วตรวจว่าปลายทางคือ `main` และผลตรวจเป็นของ commit ล่าสุดของ PR
-
-```bash
-repo=github.com/biggo-analytics/tangwong
-gh pr view "${PR:?}" --repo "$repo" --json baseRefName,headRefOid
-gh pr checks "$PR" --repo "$repo" --required
-```
-
-กำหนด `TESTED_SHA` เป็น SHA เต็มของ commit ที่ CI ทดสอบแล้ว หาก commit ล่าสุดของ PR เปลี่ยนไป คำสั่งจะหยุดโดยไม่ merge
+ใช้โค้ดจากแหล่งที่เชื่อถือได้และ GitHub CLI ที่เข้าสู่ระบบด้วยบัญชี `chaiyaphum` กำหนด `PR` เป็นหมายเลข PR และ `TESTED_SHA` เป็น SHA เต็ม 40 ตัวของ head จากรอบ CI ของ PR ที่ผ่านแล้ว
 
 ```bash
-gh pr merge "${PR:?}" --repo "${repo:?}" --squash --admin --match-head-commit "${TESTED_SHA:?}"
+# ตรวจอย่างเดียว
+node scripts/merge-own-pr.mjs "${PR:?}" "${TESTED_SHA:?}"
 ```
+
+เมื่อได้รับคำสั่ง merge แล้วเท่านั้น ใช้คำสั่งต่อไปนี้เพื่อตรวจซ้ำก่อน squash และเริ่ม deploy ขึ้น production
+
+```bash
+node scripts/merge-own-pr.mjs "${PR:?}" "${TESTED_SHA:?}" --merge
+```
+
+คำสั่งจะตรวจว่า PR เปิดอยู่ พร้อมรีวิว มาจาก repository นี้ และ merge เข้า `main` ได้ ต้องไม่มีรายการรอ merge คำขอแก้ไขค้างอยู่ หรือประเด็นรีวิวที่ยังไม่ปิด ทั้งรอบ `ci.yml` ของ PR และผลตรวจบังคับทุกงานสำหรับ SHA นี้ รวมถึง `check`, `e2e` และ `dependency-review` ต้องสำเร็จ ผลตรวจบังคับที่ถูกข้าม ผลจากคิว ผลที่หายไป หรือข้อมูลไม่ครบจะใช้ยืนยันไม่ได้ GitHub จะปฏิเสธการ merge หาก head เปลี่ยนไป หากตรวจไม่ผ่าน ให้แก้สาเหตุแล้วตรวจใหม่ หรือใช้การรีวิวและคิวตามปกติ จากนั้นติดตาม deploy และตรวจรุ่นที่ใช้งานจริงตามหัวข้อถัดไป
+
+คำสั่งใช้สิทธิ์ข้ามกฎผ่าน PR ที่มีอยู่เดิม โดย ruleset ของ GitHub ไม่ได้จำกัดสิทธิ์นี้ตามผู้เปิด PR หรือผล CI ไม่มีการเปลี่ยนสิทธิ์ ส่วน admin คนอื่นยังใช้ข้อยกเว้นเดิมสำหรับ PR ที่ตนเปิดในฐานะ maintainer เมื่อไม่มีผู้อื่นรีวิว ต้องรอ CI ผ่าน ยกเว้นกรณีซ่อม pipeline เองและบันทึกเหตุผลไว้ใน PR
 
 ## Deploy
 

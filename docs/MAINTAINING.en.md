@@ -250,24 +250,33 @@ approved + CI passes ─► Merge when ready ─► merge queue: check + kernels
 
 ### Merging a PR with bypass
 
-On `github.com/biggo-analytics/tangwong`, `chaiyaphum` can manually merge any PR into `main`, including their own,
-without a reviewer or the merge queue. This grants no self-approval and does not enable auto-merge for the PR.
-Other admins may bypass for a maintainer's own PR when nobody else can review it. The usual rules still apply to everyone else.
+For `github.com/biggo-analytics/tangwong`, an explicit merge instruction from `chaiyaphum` permits a squash of
+**their own PR only** without Code Owner approval or the queue. For any other author, review the changes, approve
+when appropriate and use the normal merge queue. Never self-approve or schedule an automatic bypass.
 
-**Wait for CI to pass first.** The only exception is repairing the broken pipeline itself. Document that reason in the PR.
-Set `PR` to the PR number. Check the target is `main` and verify the checks for the exact head commit.
-
-```bash
-repo=github.com/biggo-analytics/tangwong
-gh pr view "${PR:?}" --repo "$repo" --json baseRefName,headRefOid
-gh pr checks "$PR" --repo "$repo" --required
-```
-
-Set `TESTED_SHA` to the full SHA tested by CI. The merge stops if the PR head has changed.
+Use a trusted checkout and GitHub CLI signed in as `chaiyaphum`. Set `PR` to the number and `TESTED_SHA` to the
+full 40-character head SHA from the successful pull request CI run.
 
 ```bash
-gh pr merge "${PR:?}" --repo "${repo:?}" --squash --admin --match-head-commit "${TESTED_SHA:?}"
+# Read-only
+node scripts/merge-own-pr.mjs "${PR:?}" "${TESTED_SHA:?}"
 ```
+
+Only on an explicit merge instruction, recheck and squash-merge to trigger production deployment.
+
+```bash
+node scripts/merge-own-pr.mjs "${PR:?}" "${TESTED_SHA:?}" --merge
+```
+
+The command verifies an open, ready, mergeable PR from this repository into `main`, with no scheduled merge,
+outstanding change requests or unresolved threads. The PR run of `ci.yml` and every required check on that SHA
+(including `check`, `e2e` and `dependency-review`) must succeed. A skipped required check, queue run, missing result or
+incomplete response cannot qualify. GitHub rejects a changed head at merge time. If verification fails, resolve
+the issue and recheck or use normal review and the queue. Follow the deployment and verify the live version below.
+
+This command uses the existing PR-only bypass. GitHub's ruleset does not restrict that permission by author or CI
+result. No permissions change. Other admins retain the existing exception for their own maintainer PR when nobody
+else can review it. They must wait for CI unless repairing the pipeline itself and recording the reason in the PR.
 
 ## Deploying
 
