@@ -26,6 +26,19 @@
     ]
   },
   {
+    "id": "activities-cards",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "กิจกรรมในบ้านเปลี่ยนเป็นการ์ด แยกเป็นเพื่อน ออฟฟิศ และบ้าน",
+      "เลือกหมวดด้านบนแล้วกดการ์ดของกิจกรรมได้เลย แต่ละการ์ดมีคำอธิบายสั้นๆ และมีเลขแดงเมื่อมีของฝาก โหวต รูปหมู่ หรือแคปซูลใหม่ กดกลับเพื่อกลับมาที่การ์ด"
+    ],
+    "en": [
+      "House activities are now cards, grouped as friends, office and home",
+      "Pick a category on top, then tap an activity card. Each has a short description and a red count for new gifts, polls, group photos or capsules. Tap Back to return to the cards."
+    ]
+  },
+  {
     "id": "sound-picker",
     "day": null,
     "kind": "improved",
