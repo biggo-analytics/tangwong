@@ -1,5 +1,5 @@
 import { type Member, NOTE_COMMENT_MAX, type Note, type NoteComment } from '@tangwong/protocol';
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import { clock, day } from '../lib/util';
 import { NoteBody } from './BoardCards';
@@ -21,6 +21,16 @@ export function NoteSocial({
 }) {
   const [open, setOpen] = useState(false);
   const [who, setWho] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  // opened from a bell notice: show this note's comments and bring the card into view
+  const wanted = house.openNote.value === note.id;
+  useEffect(() => {
+    if (!wanted) return;
+    house.openNote.value = null;
+    setOpen(true);
+    if (!house.threads.peek()[note.id]) house.send({ t: 'note.comments', id: note.id });
+    box.current?.scrollIntoView?.({ block: 'center' });
+  }, [wanted, house, note.id]);
   const hearts = note.hearts ?? [];
   const liked = hearts.includes(self);
   const nameOf = (uid: string) => (uid === self ? 'คุณ' : (names.get(uid) ?? 'สมาชิก'));
@@ -29,7 +39,7 @@ export function NoteSocial({
     if (!open && !house.threads.value[note.id]) house.send({ t: 'note.comments', id: note.id });
   };
   return (
-    <div class="bs">
+    <div class="bs" ref={box}>
       <div class="bs-bar">
         <button
           type="button"

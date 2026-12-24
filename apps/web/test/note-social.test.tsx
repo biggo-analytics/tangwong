@@ -120,7 +120,18 @@ it('puts a comment or reply in the bell, tied to the person so it goes with thei
   handle({ t: 'note.notice', kind: 'reply', note: 7, name: 'แพรว', uid: 'u4' });
   const [reply, comment] = house.notices.value;
   expect(reply).toMatchObject({ kind: 'reply', who: 'แพรว', uid: 'u4', text: 'แพรว ตอบความคิดเห็นของคุณบนบอร์ด' });
-  expect(comment).toMatchObject({ kind: 'reply', who: 'บอย', uid: 'u3' });
+  expect(comment).toMatchObject({ kind: 'reply', who: 'บอย', uid: 'u3', target: { k: 'note', id: 7 } });
   handle({ t: 'purge', uid: 'u3' });
   expect(house.notices.value.map((n) => n.uid)).toEqual(['u4']);
+});
+
+it('opens the thread of the note named by a bell notice', async () => {
+  set([note()]);
+  await act(async () => {
+    house.openNote.value = 7;
+  });
+  expect(sent()).toContainEqual({ t: 'note.comments', id: 7 });
+  expect(house.openNote.value).toBeNull();
+  expect(host.textContent).toContain('กำลังโหลด');
+  expect(btn('ความคิดเห็น').getAttribute('aria-expanded')).toBe('true');
 });

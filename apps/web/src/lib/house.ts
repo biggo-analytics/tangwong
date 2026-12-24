@@ -386,6 +386,8 @@ export class HouseSession {
   readonly marks = signal<UnreadMark[]>([]);
   /** Open a conversation, and scroll to a message in it when `id` is given. */
   readonly jump = signal<{ ch?: number; dm?: string; id?: number } | null>(null);
+  /** A board note to scroll to with its comments open, when the board opens from a bell notice. */
+  readonly openNote = signal<number | null>(null);
   readonly dmChat = signal<Record<string, DmMsg[]>>({});
   /** All unread chat: the rooms and the private conversations (the badge on the dock). */
   readonly unread = computed(
@@ -1557,7 +1559,7 @@ export class HouseSession {
         this.notify(
           m.kind === 'reply' ? `${m.name} ตอบความคิดเห็นของคุณบนบอร์ด` : `${m.name} แสดงความคิดเห็นในโน้ตของคุณ`,
           'reply',
-          { who: m.name, uid: m.uid },
+          { who: m.name, uid: m.uid, target: { k: 'note', id: m.note } },
         );
         return;
       case 'event': {

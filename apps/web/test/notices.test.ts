@@ -170,3 +170,10 @@ it('keeps an unidentified caller in this visit only, but a DM with an erasable p
   saveNotices('tmp', 'u1', dm);
   expect(loadNotices('tmp', 'u1')).toEqual([dm[0]]);
 });
+
+it('keeps a board note target, and drops a damaged one', () => {
+  const good = n(1, { kind: 'reply', who: 'บอย', uid: 'u2', target: { k: 'note', id: 7 } });
+  const bad = n(2, { kind: 'reply', who: 'บอย', uid: 'u2', target: { k: 'note', id: 'x' } as never });
+  saveNotices('a', 'u1', [good, bad]);
+  expect(loadNotices('a', 'u1')).toEqual([good]);
+});
