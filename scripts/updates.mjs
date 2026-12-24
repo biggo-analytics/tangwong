@@ -120,6 +120,16 @@ async function readHistory() {
   return published();
 }
 
+// GitHub can rebuild the PR merge while a run is queued. Check the base in the
+// actual checkout and reject a checkout for any other PR revision.
+export function testedBase(parents, head) {
+  const ids = parents.trim().split(/\s+/);
+  assert.equal(ids.length, 2, 'Expected the GitHub PR merge commit');
+  for (const id of ids) assert.match(id, /^[a-f0-9]{40}$/);
+  assert.equal(ids[1], head, 'Unexpected PR revision');
+  return ids[0];
+}
+
 function baseNotes(sha) {
   if (!sha) return [];
   assert.match(sha, /^[a-f0-9]{40}$/);
@@ -132,8 +142,14 @@ async function main(command) {
   const notes = JSON.parse(readFileSync(new URL(source, root), 'utf8'));
   if (command === 'check') {
     const ref = process.env.GITHUB_HEAD_REF ?? '';
-    if (ref) assert.ok(process.env.UPDATES_BASE, 'Missing PR base commit');
-    checkChange(notes, baseNotes(process.env.UPDATES_BASE), ref);
+    let base = process.env.UPDATES_BASE;
+    if (process.env.GITHUB_EVENT_NAME === 'pull_request') {
+      assert.ok(ref, 'Missing PR branch');
+      const parents = execFileSync('git', ['log', '-1', '--format=%P', 'HEAD'], { cwd: root, encoding: 'utf8' });
+      base = testedBase(parents, process.env.UPDATES_HEAD);
+    }
+    if (ref) assert.ok(base, 'Missing PR base commit');
+    checkChange(notes, baseNotes(base), ref);
     return;
   }
   if (command === 'verify') {
