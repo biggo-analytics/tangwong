@@ -32,7 +32,7 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 
 - Batch house audience checks, room geometry, board rules, standup ranking and anonymous vote counts in the existing [Rust module](docs/rust-wasm.en.md). Keep v1 clients, stored houses and games compatible. CI compares adapters and exercises 10 to 50 participants.
 
-- Run all Chrome and WebKit tests alongside the other CI jobs. Balance eight runners using recorded file durations, build once per browser runner and verify the complete test inventory before release.
+- Run all Chrome and WebKit tests alongside the other CI jobs. Balance six Chrome and ten WebKit runners using recorded file durations from two full runs, build once per browser runner and verify the complete test inventory before release.
 
 - General is now the default for mic, camera and screen sharing reminders in browsers without a saved preference. It reminds after 15 minutes of inactivity and leaves the devices on. Continuing a screen share outside a meeting requires confirmation. Saved choices are preserved.
 - House dialogs now follow the day and night themes. Search members by name or role, filter by who is online, and open Manage beside a member to review actions and their consequences.
