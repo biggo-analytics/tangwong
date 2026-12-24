@@ -44,8 +44,15 @@ function noticeLines(n: Notice): [string, string] {
  * The bell: what happened while I was here (kept on this device), newest first by day, with filters; a gear opens
  * the settings (Web Push while away, which kinds, and whether room messages come here too).
  */
-export function BellPanel(props: { house: HouseSession; onGo: (t: NoticeTarget) => void; onClose: () => void }) {
-  const { house, onGo, onClose } = props;
+export function BellPanel(props: {
+  house: HouseSession;
+  onGo: (t: NoticeTarget) => void;
+  onClose: () => void;
+  /** The "ระหว่างที่คุณไม่อยู่" card of this visit, when there is one: a line at the top opens it again. */
+  away?: { count: number; since: string } | null;
+  onAway?: () => void;
+}) {
+  const { house, onGo, onClose, away, onAway } = props;
   const [settings, setSettings] = useState(false);
   const [filter, setFilter] = useState<NoticeFilter>('all');
   const all = house.visibleNotices.value;
@@ -101,6 +108,26 @@ export function BellPanel(props: { house: HouseSession; onGo: (t: NoticeTarget) 
           </button>
         ))}
       </div>
+      {away && onAway && (
+        <button
+          type="button"
+          class="bp-item bp-away"
+          onClick={() => {
+            onClose();
+            onAway();
+          }}
+        >
+          <span class="bp-ic t-mint">
+            <Icon name="clock" />
+          </span>
+          <span class="bp-t">
+            <b>ระหว่างที่คุณไม่อยู่</b>
+            <small>
+              {away.count} เรื่อง · ตั้งแต่ {away.since}
+            </small>
+          </span>
+        </button>
+      )}
       <ul class="bp-list">
         {list.map((n) => {
           const d = noticeDay(n.at, now);

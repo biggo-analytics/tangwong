@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals';
 import type { Me } from '@tangwong/protocol';
+import { snapKey } from './away';
 import { type KnownHouse, validHouse } from './house-summary';
 import { noticesKey } from './notices';
 import { isAppleApp, isStandalone } from './standalone';
@@ -116,6 +117,7 @@ export function forgetHouse(id: string) {
     try {
       localStorage.removeItem(`tw-visit-${uid}-${id}`);
       localStorage.removeItem(noticesKey(id, uid));
+      localStorage.removeItem(snapKey(uid, id));
     } catch {
       // Storage may be disabled.
     }
