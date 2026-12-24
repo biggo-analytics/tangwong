@@ -7371,7 +7371,7 @@ export class SpaceDO extends DurableObject<Env> {
   /** A note with its hearts and its number of comments. */
   private noteOut(r: NoteRow): Note {
     const hearts = this.sql
-      .exec<{ uid: string }>('SELECT uid FROM note_hearts WHERE note = ? ORDER BY rowid', r.id)
+      .exec<{ uid: string }>('SELECT uid FROM note_hearts WHERE note = ? ORDER BY uid', r.id)
       .toArray()
       .map((h) => h.uid);
     const comments = this.sql
@@ -7439,10 +7439,10 @@ export class SpaceDO extends DurableObject<Env> {
     }
     const count = this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM note_comments WHERE note = ?', m.id).one().n;
     if (count >= NOTE_COMMENTS_MAX) return this.send(ws, { v: 1, t: 'error', code: 'comments_full' });
-    const recent = this.sql
-      .exec<{ n: number }>('SELECT COUNT(*) AS n FROM note_comments WHERE uid = ? AND at > ?', me.uid, now - 60_000)
-      .one().n;
-    if (recent >= NOTE_COMMENTS_PER_MINUTE) return this.send(ws, { v: 1, t: 'error', code: 'rate_limited' });
+    // a sliding window kept in memory, so deleting comments does not win the quota back
+    const sent = (this.commentSends.get(me.uid) ?? []).filter((t) => t > now - 60_000);
+    if (sent.length >= NOTE_COMMENTS_PER_MINUTE) return this.send(ws, { v: 1, t: 'error', code: 'rate_limited' });
+    this.commentSends.set(me.uid, [...sent, now]);
     const row = this.sql
       .exec<CommentRow>(
         'INSERT INTO note_comments(note, uid, name, text, at, reply) VALUES (?, ?, ?, ?, ?, ?) RETURNING id, note, uid, name, text, at, reply, gone',
@@ -7843,6 +7843,7 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   private readonly memberLimiter = new MemberLimiter();
+  private readonly commentSends = new Map<string, number[]>();
 
   private acceptMessage(ws: WebSocket, me: Peer, media: boolean, now: number, signal = false) {
     if (!acceptFrame(me, media, now, signal ? SIGNAL_PER_SECOND : undefined)) return false;

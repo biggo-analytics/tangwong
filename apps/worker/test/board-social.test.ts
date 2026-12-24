@@ -29,7 +29,7 @@ it('hearts a note once per person and takes it back', async () => {
   ca.send({ t: 'note.heart', id: note.id, on: true });
   cc.send({ t: 'note.heart', id: note.id, on: true });
   const both = await ca.next('note', (m) => m.note.hearts?.length === 2);
-  expect(both.note.hearts).toEqual([a.uid, c.uid]);
+  expect([...(both.note.hearts ?? [])].sort()).toEqual([a.uid, c.uid].sort());
   ca.send({ t: 'note.heart', id: note.id, on: false });
   expect((await cc.next('note', (m) => m.note.hearts?.length === 1)).note.hearts).toEqual([c.uid]);
   ca.send({ t: 'note.heart', id: 999_999, on: true });

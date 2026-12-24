@@ -19,6 +19,7 @@ import { clock, day } from '../lib/util';
 import { openViewer, type ViewImage } from '../lib/viewer';
 import { ensurePerson } from '../world/people';
 import { Icon, Portrait } from './common';
+import { NoteSocial } from './NoteSocial';
 import { noteText } from './NoteText';
 import { useNoteDraft } from './note-draft';
 import { SketchPad } from './SketchPad';
@@ -93,12 +94,14 @@ function Card({
   self,
   staff,
   look,
+  names,
 }: {
   house: HouseSession;
   note: Note;
   self: string;
   staff: boolean;
   look: Member['look'] | undefined;
+  names: Map<string, string>;
 }) {
   const mine = note.uid === self;
   const links = noteLinks(note.text);
@@ -169,6 +172,7 @@ function Card({
           </span>
         </a>
       ))}
+      <NoteSocial house={house} note={note} self={self} staff={staff} names={names} />
     </article>
   );
 }
@@ -291,6 +295,10 @@ export function Notes({ house, members = [] }: { house: HouseSession; members?: 
   const looks = new Map(members.map((m) => [m.uid, m.look]));
   for (const p of house.roster.value) if (!looks.has(p.uid)) looks.set(p.uid, p.look);
   if (!looks.has(self.uid)) looks.set(self.uid, self.look);
+  const names = new Map<string, string>([
+    ...members.map((m) => [m.uid, m.name] as const),
+    ...house.roster.value.map((p) => [p.uid, p.name] as const),
+  ]);
   const all = sortNotes(house.notes.value);
   const shown = all.filter((n) => noteMatches(n, filter, self.uid));
   const pinned = shown.filter((n) => n.pinned);
@@ -416,7 +424,7 @@ export function Notes({ house, members = [] }: { house: HouseSession; members?: 
       {all.length > 0 && shown.length === 0 && <p class="muted">ไม่มีโน้ตที่ตรงกับตัวกรองนี้</p>}
       <div class="bc-grid">
         {[...pinned, ...rest].map((n) => (
-          <Card key={n.id} house={house} note={n} self={self.uid} staff={staff} look={looks.get(n.uid)} />
+          <Card key={n.id} house={house} note={n} self={self.uid} staff={staff} look={looks.get(n.uid)} names={names} />
         ))}
       </div>
     </section>
