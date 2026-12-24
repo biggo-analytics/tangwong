@@ -35,7 +35,10 @@ it('matches all pen flags, coordinate bounds, odd inputs, emotes and throws', ()
       for (const col of [undefined, 0, 1, 7, 9]) {
         const m = { at: 65535, id: 42, c: Array.from({ length: 81 }, (_, i) => i * 132.5), keep: flag, end, col };
         const frame = proto.encodePen(m);
-        expect(wire.decodePen(frame.buffer)).toEqual(proto.decodePen(frame));
+        const relay = wire.forwardPen(513, frame.buffer)!;
+        expect(relay).toEqual(proto.encodePenRelay(513, proto.decodePen(frame)!));
+        bytes().fill(255, 0, relay.length);
+        expect(JSON.parse(wire.penJSON(513, relay))).toEqual({ v: 1, t: 'pen', sid: 513, ...proto.decodePen(frame) });
         expect(wire.encodePenRelay(1, m)).toEqual(proto.encodePenRelay(1, m));
       }
   for (const item of THROW_ITEMS) {
@@ -50,9 +53,17 @@ it('matches all pen flags, coordinate bounds, odd inputs, emotes and throws', ()
 });
 
 it('rejects malformed and truncated input like the shared reference, even after valid frames', () => {
+  function readPen(buffer: ArrayBuffer) {
+    const b = wire.forwardPen(42, buffer);
+    return b && proto.decodePenRelay(b);
+  }
+  function referencePen(buffer: Uint8Array) {
+    const data = proto.decodePen(buffer);
+    return data && { sid: 42, ...data };
+  }
   const cases = [
     [proto.encodeMove({ x: -123, y: 2, dir: 'left' }), wire.decodeMove, proto.decodeMove],
-    [proto.encodePen({ at: 1, id: 2, c: [0, 10000, 100, 23] }), wire.decodePen, proto.decodePen],
+    [proto.encodePen({ at: 1, id: 2, c: [0, 10000, 100, 23] }), readPen, referencePen],
     [proto.encodeThrow({ item: 'egg', to: 1 }), wire.decodeThrow, proto.decodeThrow],
     [proto.encodeEmote('cry'), wire.decodeEmote, proto.decodeEmote],
     [proto.encodeTable({ t: 'chat', text: 'สวัสดี 🐱' }), wire.decodeTable, proto.decodeTable],
@@ -68,6 +79,25 @@ it('rejects malformed and truncated input like the shared reference, even after 
     }
     expect(actual(new ArrayBuffer(65537))).toBeNull();
   }
+});
+
+it('forwards only valid pen frames with the authenticated sid, preserving network words and every allowed flag', () => {
+  for (const count of [1, 2, 39, 40]) {
+    const frame = proto.encodePen({
+      at: 257,
+      id: 65535,
+      c: Array.from({ length: count * 2 }, (_, i) => (i % 2 ? 10000 : 0)),
+    });
+    for (let flag = 0; flag < 256; flag++) {
+      frame[5] = flag;
+      const read = proto.decodePen(frame);
+      expect(wire.forwardPen(65535, frame.buffer)).toEqual(read && proto.encodePenRelay(65535, read));
+    }
+  }
+  const frame = proto.encodePen({ at: 3, id: 9, c: [1, 2] });
+  expect(wire.forwardPen(0, frame.buffer)).toBeNull();
+  expect(wire.forwardPen(65536, frame.buffer)).toBeNull();
+  expect(wire.forwardPen(1, proto.encodePenRelay(2, proto.decodePen(frame)!).buffer)).toBeNull();
 });
 
 it('preserves tagged objects, varints, float64, Unicode, BOM, control characters and size validation', () => {

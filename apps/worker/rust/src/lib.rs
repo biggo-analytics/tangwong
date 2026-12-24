@@ -10,6 +10,7 @@ mod layout;
 mod meeting;
 mod numeric;
 mod office;
+mod presence;
 mod reports;
 mod selection;
 mod spatial;

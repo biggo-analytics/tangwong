@@ -210,7 +210,6 @@ import {
   type SpaceClientMsg,
   SpaceClientSchema,
   type SpaceServerMsg,
-  STALE_MS,
   type StandupPreview,
   type StandupReviewRequest,
   type Stroke,
@@ -266,6 +265,7 @@ import {
   checkRoomMove,
   deskTables,
   doorsGoingWith,
+  groupDecor,
   looseDeskChair,
   orphanDoors,
   planLand,
@@ -286,6 +286,7 @@ import {
 } from './meeting-speech';
 import { type Counters, HISTORY_DAYS, monitoring, thaiDay } from './metrics';
 import { workerBooking } from './office-rust';
+import { presenceCounts, staleTabs } from './presence-rust';
 import {
   type BatchRow,
   batchDue,
@@ -373,13 +374,14 @@ import { wipeStorage } from './wipe';
 import {
   decodeEmote,
   decodeMove,
-  decodePen,
   decodeThrow,
   encodeEmoteRelay,
   encodeMoveBatch,
   encodePenRelay,
   encodeRelay,
   encodeThrowRelay,
+  forwardPen,
+  penJSON,
 } from './wire';
 import { dailyItems, eraseWork, expireWork, releaseWork, runWork, workDeadline } from './work-store';
 import { DOWN, searchEnabled, searchVideos } from './youtube';
@@ -1385,26 +1387,32 @@ export class SpaceDO extends DurableObject<Env> {
       spots: 0,
     };
     // the claimed desks whose chair stands in these rooms, with their pieces, before anything is hidden
-    const inRooms = new Set(layout.rooms.flatMap((r) => this.decorIn(r)));
+    const live = this.decor();
+    const byRoom = groupDecor(layout.rooms, live);
+    const inRooms = new Set(byRoom.flatMap((group) => group.map((d) => d.id)));
     report.tables = this.openSetTablesOf([...inRooms]).length;
     // what stands outside the rooms but where the plan's rooms and corridors will be: it goes too (a desk moves like the others)
     const footprint = [...plan.corridors, ...plan.rooms.map((r) => planRoom(r)!.rect)];
-    const inFootprint = new Set(footprint.flatMap((r) => this.decorIn(r)));
+    const inFootprint = new Set(groupDecor(footprint, live).flatMap((group) => group.map((d) => d.id)));
     for (const id of inRooms) inFootprint.delete(id);
     const roomOfChair = new Map<number, (typeof layout.rooms)[number]>();
     // a chair's place among the desk seats of its room, in reading order (the 1st desk, the 3rd ...)
     const seatNo = new Map<number, number>();
     {
-      const live = this.decor();
       const tables = deskTables(live);
-      for (const room of layout.rooms) {
-        const ids = new Set(this.decorIn(room));
-        const seats = live
-          .filter((d) => ids.has(d.id) && isOfficeChair(d.item) && tables.has(d))
-          .sort((a, b) => a.y - b.y || a.x - b.x);
+      for (const [index, room] of layout.rooms.entries()) {
+        const rows = byRoom[index]!;
+        const seats = rows.filter((d) => isOfficeChair(d.item) && tables.has(d)).sort((a, b) => a.y - b.y || a.x - b.x);
         for (const [i, d] of seats.entries()) seatNo.set(d.id, i);
-        for (const id of ids) roomOfChair.set(id, room);
+        for (const d of rows) roomOfChair.set(d.id, room);
       }
+    }
+    const deskItems = new Map<number, { id: number; x: number; y: number }[]>();
+    for (const { desk, id, x, y } of live) {
+      if (desk === undefined) continue;
+      const items = deskItems.get(desk) ?? [];
+      items.push({ id, x, y });
+      deskItems.set(desk, items);
     }
     const claimed = sql
       .exec<{ id: number; owner: string; item: string; x: number; y: number; turn: number; flip: number }>(
@@ -1414,24 +1422,22 @@ export class SpaceDO extends DurableObject<Env> {
       .filter((c) => inRooms.has(c.id) || inFootprint.has(c.id))
       .map((c) => ({
         ...c,
-        items: sql
-          .exec<{ id: number; x: number; y: number }>(
-            'SELECT id, x, y FROM decor WHERE desk = ? AND gone_with IS NULL',
-            c.id,
-          )
-          .toArray(),
+        items: deskItems.get(c.id) ?? [],
       }));
     const hiddenDecor = new Set<number>();
-    for (const room of layout.rooms) {
-      const keepRects = sharedRects(layout, room, going);
-      for (const id of this.decorIn(room, keepRects)) hiddenDecor.add(id);
+    // All old rooms go. A piece shared by two of them is hidden by the first
+    // room only, just as when re-reading the shrinking live set after each write.
+    for (const [index, room] of layout.rooms.entries()) {
       sql.exec('UPDATE rooms SET deleted_at = ? WHERE id = ?', now, room.id);
       for (const s of wallsOfRoom(layout, room)) {
         sql.exec('UPDATE walls SET gone_with = ? WHERE id = ?', room.id, s.id);
         report.walls++;
       }
-      for (const id of this.decorIn(room, keepRects))
+      for (const { id } of byRoom[index]!) {
+        if (hiddenDecor.has(id)) continue;
+        hiddenDecor.add(id);
         sql.exec('UPDATE decor SET gone_with = ? WHERE id = ?', room.id, id);
+      }
       const out = new Set(doorsGoingWith(layout, room, going).map((d) => d.id));
       for (const d of layout.doors ?? []) if (containsRect(room, d)) out.add(d.id);
       for (const id of out) sql.exec('UPDATE doors SET gone_with = ? WHERE id = ?', room.id, id);
@@ -1484,13 +1490,15 @@ export class SpaceDO extends DurableObject<Env> {
     // room to room: an old room with claimed desks pairs with a new room of the same kind that has desk spots (the same name
     // first, else in reading order of the rooms), and its desks in reading order take that room's spots in reading order
     const kind = (r: { priv?: boolean | number; meet?: boolean | number }) => (r.priv ? 'p' : r.meet ? 'm' : 'o');
-    const newRooms = sql
+    const builtRooms = sql
       .exec<{ id: number; name: string; x: number; y: number; w: number; h: number; priv: number; meet: number }>(
         'SELECT id, name, x, y, w, h, priv, meet FROM rooms WHERE id > ? AND deleted_at IS NULL ORDER BY id',
         before.rooms,
       )
-      .toArray()
-      .map((r) => ({ ...r, spots: spots.filter((d) => containsFoot(r, d.x, d.y)) }))
+      .toArray();
+    const spotsByRoom = groupDecor(builtRooms, spots);
+    const newRooms = builtRooms
+      .map((r, i) => ({ ...r, spots: spotsByRoom[i]! }))
       .filter((r) => r.spots.length)
       .sort(reading);
     const taken = new Set<number>();
@@ -1917,20 +1925,7 @@ export class SpaceDO extends DurableObject<Env> {
         day - 30,
       )
       .toArray();
-    const zones = { yard: 0, meeting: 0, private: 0, common: 0 };
-    const meetings = new Set(this.meetZones());
-    const sizes = new Map<string, number>();
-    for (const { p } of this.peers()) {
-      if (meetings.has(p.zone)) sizes.set(p.zone, (sizes.get(p.zone) ?? 0) + 1);
-      const zone = meetings.has(p.zone)
-        ? 'meeting'
-        : isPrivateZone(p.zone)
-          ? 'private'
-          : p.zone === 'yard'
-            ? 'yard'
-            : 'common';
-      zones[zone]++;
-    }
+    const { zones, meetingSizes } = presenceCounts(this.peers(), this.meetZones());
     const joins = this.sql
       .exec<{ day: number; count: number }>(
         `SELECT ${thaiDay('joined')} day,COUNT(*) count FROM members WHERE banned=0 GROUP BY 1 ORDER BY 1 DESC LIMIT ?`,
@@ -1943,23 +1938,22 @@ export class SpaceDO extends DurableObject<Env> {
       cohorts,
       zones,
       joins,
-      meetingSizes: [...sizes.values()].sort((a, b) => b - a),
+      meetingSizes,
     };
   }
 
   /** Only the Worker uses these ephemeral IDs to deduplicate a live reading. */
   async livePresence() {
-    const peers = this.peers().map(({ p }) => p);
-    const meetings = new Set(this.meetZones());
-    const occupied = peers.filter((p) => meetings.has(p.zone));
+    const peers = this.peers();
+    const { zones, meetingSizes, microphones, cameras, shares } = presenceCounts(peers, this.meetZones());
     return {
-      users: [...new Set(peers.map((p) => p.uid))],
+      users: [...new Set(peers.map(({ p }) => p.uid))],
       connections: peers.length,
-      rooms: new Set(occupied.map((p) => p.zone)).size,
-      meeting: occupied.length,
-      microphones: peers.filter((p) => p.mic).length,
-      cameras: peers.filter((p) => p.cam).length,
-      shares: peers.filter((p) => p.share).length,
+      rooms: meetingSizes.length,
+      meeting: zones.meeting,
+      microphones,
+      cameras,
+      shares,
       games: this.tableList().filter((t) => t.live).length,
     };
   }
@@ -1996,8 +1990,11 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   /** What a socket's time counts as right now. */
-  private usageKeys(p: Pick<Peer, 'zone' | 'mic' | 'cam' | 'share' | 'status' | 'call' | 'pair' | 'grp' | 'desk'>) {
-    const keys = [`z.${this.zoneKind(p.zone)}`];
+  private usageKeys(
+    p: Pick<Peer, 'zone' | 'mic' | 'cam' | 'share' | 'status' | 'call' | 'pair' | 'grp' | 'desk'>,
+    meetings?: Set<string>,
+  ) {
+    const keys = [`z.${this.zoneKind(p.zone, meetings)}`];
     if (p.mic) keys.push('mic');
     if (p.cam) keys.push('cam');
     if (p.share) keys.push('share');
@@ -2011,12 +2008,12 @@ export class SpaceDO extends DurableObject<Env> {
    * Write this socket's time since its last write under its current state (the caller saves the attachment). `end` is
    * earlier than `now` for a socket that went silent. Returns the media seconds for the house-wide counters.
    */
-  private usageSpan(p: Peer, now: number, end = now) {
+  private usageSpan(p: Peer, now: number, end = now, meetings?: Set<string>) {
     if (p.ua === undefined) return null;
     const from = p.ua;
     p.ua = now;
     if (end <= from || !this.memberRow(p.uid)) return null;
-    addSpan(this.sql, p.uid, from, end, this.usageKeys(p));
+    addSpan(this.sql, p.uid, from, end, this.usageKeys(p, meetings));
     const sec = Math.round((end - from) / 1000);
     return { micSec: p.mic ? sec : 0, camSec: p.cam ? sec : 0, shareSec: p.share ? sec : 0 };
   }
@@ -2039,10 +2036,11 @@ export class SpaceDO extends DurableObject<Env> {
     this.setKv('usageFlush', String(now));
     const media = { micSec: 0, camSec: 0, shareSec: 0 };
     const people = new Set<string>();
+    const meetings = new Set(this.meetZones());
     for (const { ws, p } of this.peers()) {
       people.add(p.uid);
       if (p.ua === undefined) continue;
-      const m = this.usageSpan(p, now);
+      const m = this.usageSpan(p, now, now, meetings);
       ws.serializeAttachment(p);
       if (!m) continue;
       media.micSec += m.micSec;
@@ -2823,15 +2821,18 @@ export class SpaceDO extends DurableObject<Env> {
       .map((d) => ({ x: d.x, y: d.y }));
   }
 
-  /**
-   * Furniture whose foot stands inside this room's footprint (tiles). `keep`: wall lines the room shares with a neighbour
-   * that stays: what stands on one belongs to the neighbour's wall too, so it stays with it.
-   */
-  private decorIn(r: TileRect, keep: readonly TileRect[] = []): number[] {
-    return this.sql
+  /** Classify one live snapshot per synchronous pass through the rooms. */
+  private decorGroups(rooms: readonly TileRect[]) {
+    const rows = this.sql
       .exec<{ id: number; x: number; y: number }>('SELECT id, x, y FROM decor WHERE gone_with IS NULL')
-      .toArray()
-      .filter((d) => containsFoot(r, d.x, d.y) && !keep.some((k) => containsFoot(k, d.x, d.y)))
+      .toArray();
+    return groupDecor(rooms, rows);
+  }
+
+  /** Pieces on a shared wall that stays with a neighbour must stay in place. */
+  private decorIn(r: TileRect, keep: readonly TileRect[] = []): number[] {
+    return this.decorGroups([r])[0]!
+      .filter((d) => !keep.some((k) => containsFoot(k, d.x, d.y)))
       .map((d) => d.id);
   }
 
@@ -3041,25 +3042,29 @@ export class SpaceDO extends DurableObject<Env> {
     );
     // the desks of an owned private room belong to its owner, with no claim
     const privs = this.sql
-      .exec<{ x: number; y: number; w: number; h: number; owner: string }>(
-        'SELECT x, y, w, h, owner FROM rooms WHERE deleted_at IS NULL AND priv = 1 AND owner IS NOT NULL',
+      .exec<{ x: number; y: number; w: number; h: number; owner: string; name: string | null }>(
+        'SELECT r.x, r.y, r.w, r.h, r.owner, m.name FROM rooms r LEFT JOIN members m ON m.uid = r.owner WHERE r.deleted_at IS NULL AND r.priv = 1 AND r.owner IS NOT NULL',
       )
       .toArray();
     if (privs.length) {
       const all = this.deskRows();
       const tables = deskTables(all);
-      for (const c of all) {
-        if (!isDeskItem(c.item)) continue;
-        const room = privs.find((r) => containsFoot(r, c.x, c.y));
-        if (!room || !tables.has(c)) continue;
-        const was = list.get(c.id);
-        list.set(c.id, {
-          chair: c.id,
-          owner: room.owner,
-          ownerName: this.memberRow(room.owner)?.name ?? '',
-          ...(was?.sit ? { sit: was.sit, sitName: was.sitName ?? '' } : {}),
-          room: true,
-        });
+      const seats = all.filter((c) => isDeskItem(c.item) && tables.has(c));
+      const groups = groupDecor(privs, seats);
+      const assigned = new Set<number>();
+      for (const [index, room] of privs.entries()) {
+        for (const c of groups[index]!) {
+          if (assigned.has(c.id)) continue;
+          assigned.add(c.id);
+          const was = list.get(c.id);
+          list.set(c.id, {
+            chair: c.id,
+            owner: room.owner,
+            ownerName: room.name ?? '',
+            ...(was?.sit ? { sit: was.sit, sitName: was.sitName ?? '' } : {}),
+            room: true,
+          });
+        }
       }
     }
     return [...list.values()].sort((a, b) => a.chair - b.chair);
@@ -3964,10 +3969,15 @@ export class SpaceDO extends DurableObject<Env> {
         const hidden: number[] = [];
         this.ctx.storage.transactionSync(() => {
           const going = mine.map((r) => r.id);
-          for (const room of mine) {
+          const groups = this.decorGroups(mine);
+          const seen = new Set<number>();
+          for (const [index, room] of mine.entries()) {
             // what stands on a wall line shared with a room that stays belongs to that room's wall too: it stays
             const keep = sharedRects(layout, room, going);
-            const here = this.decorIn(room, keep);
+            const here = groups[index]!.filter(
+              (d) => !seen.has(d.id) && !keep.some((k) => containsFoot(k, d.x, d.y)),
+            ).map((d) => d.id);
+            for (const id of here) seen.add(id);
             hidden.push(...here);
             this.sql.exec('UPDATE rooms SET deleted_at = ? WHERE id = ?', now, room.id);
             for (const s of wallsOfRoom(layout, room))
@@ -4394,7 +4404,8 @@ export class SpaceDO extends DurableObject<Env> {
   private async closeSetsInRooms(rooms: TileRect[]): Promise<boolean> {
     const closed: { item: string; tbl: string }[] = [];
     for (let pass = 0; pass < 5; pass++) {
-      const ids = [...new Set(rooms.flatMap((r) => this.decorIn(r)))];
+      // Always refresh after the asynchronous close. Furniture may have moved.
+      const ids = [...new Set(this.decorGroups(rooms).flatMap((group) => group.map((d) => d.id)))];
       const open = this.openSetTablesOf(ids);
       if (!open.length) return true;
       const ok = await this.ctx.blockConcurrencyWhile(async () => {
@@ -5197,15 +5208,10 @@ export class SpaceDO extends DurableObject<Env> {
    * A socket that never pinged is an old client and is left alone.
    */
   private sweepStale(now: number) {
-    const all = this.peers();
-    const last = (ws: WebSocket, p: Peer) =>
-      Math.max(this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0, p.seen ?? 0);
-    for (const { ws, p } of all) {
-      if (!this.ctx.getWebSocketAutoResponseTimestamp(ws)) continue;
-      const mine = last(ws, p);
-      const fresher = all.some((o) => o.ws !== ws && o.p.uid === p.uid && last(o.ws, o.p) > mine);
-      if (now - mine > (fresher ? STALE_MS : LONE_STALE_MS)) this.drop(ws, 1000);
-    }
+    const expired = staleTabs(this.peers(), now, LONE_STALE_MS, (ws) =>
+      this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime(),
+    );
+    for (const ws of expired) this.drop(ws, 1000);
   }
 
   private dgMessage(
@@ -7673,19 +7679,13 @@ export class SpaceDO extends DurableObject<Env> {
    * share. Strokes are not stored; viewers may draw only while the sharer allows it. Clients that said they understand
    * binary get a binary frame, the others JSON.
    */
-  private penStroke(me: Peer, m: PenFrame & { at: number }) {
+  private penStroke(me: Peer, m: PenFrame | Uint8Array) {
+    // The validated binary relay already contains the server's sid, then the share target.
+    const at = m instanceof Uint8Array ? (m[3]! << 8) | m[4]! : m.at;
     const everyone = this.peers();
-    const sharer = everyone.find(({ p }) => p.sid === m.at)?.p;
+    const sharer = everyone.find(({ p }) => p.sid === at)?.p;
     if (!sharer?.share) return;
     if (me.sid !== sharer.sid && (sharer.penOpen === false || !seesShare(me, sharer))) return;
-    const frame: PenFrame = {
-      at: m.at,
-      id: m.id,
-      c: m.c,
-      ...(m.end ? { end: true } : {}),
-      ...(m.keep ? { keep: true } : {}),
-      ...(m.col !== undefined ? { col: m.col } : {}),
-    };
     let text: string | undefined;
     let bin: Uint8Array | undefined;
     const audience = planAudience(sharer, everyone, this.audiencePlan, me.sid);
@@ -7693,10 +7693,11 @@ export class SpaceDO extends DurableObject<Env> {
       if (!audience[i]) continue;
       const { ws: other, p } = everyone[i]!;
       if (p.bin) {
-        bin ??= encodePenRelay(me.sid, frame);
+        bin ??= m instanceof Uint8Array ? m : encodePenRelay(me.sid, m);
         this.sendRaw(other, bin);
       } else {
-        text ??= JSON.stringify({ v: 1, t: 'pen', sid: me.sid, ...frame });
+        // Expand points only for an eligible legacy viewer.
+        text ??= penJSON(me.sid, m);
         this.sendRaw(other, text);
       }
     }
@@ -7720,7 +7721,7 @@ export class SpaceDO extends DurableObject<Env> {
       const op = new Uint8Array(message)[0];
       if (op === OP_PEN) {
         if (!this.acceptMessage(ws, me, true, now)) return this.send(ws, { v: 1, t: 'error', code: 'rate_limited' });
-        const pen = decodePen(message);
+        const pen = forwardPen(me.sid, message);
         if (!pen) return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
         return this.penStroke(me, pen);
       }
@@ -8226,8 +8227,9 @@ export class SpaceDO extends DurableObject<Env> {
           st.zone = me.zone;
         }
         // usage: the time so far counts under the old state, when what it counts as changes
-        if (me.ua !== undefined && this.usageKeys(me).join() !== this.usageKeys({ ...me, ...st }).join()) {
-          this.countMedia(this.usageSpan(me, now));
+        const meetings = me.ua === undefined ? undefined : new Set(this.meetZones());
+        if (meetings && this.usageKeys(me, meetings).join() !== this.usageKeys({ ...me, ...st }, meetings).join()) {
+          this.countMedia(this.usageSpan(me, now, now, meetings));
           if (this.isMeetZone(st.zone) && !this.isMeetZone(me.zone)) this.feature(me.uid, 'meetroom', now);
         }
         // Only someone inside a private zone can lock it.

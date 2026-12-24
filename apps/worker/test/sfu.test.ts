@@ -403,3 +403,39 @@ it('rejects a duplicate publication kind or mid and an attempt to withdraw an ab
   await Promise.all(tasks);
   expect(api.mock.calls.filter(([url]) => String(url).endsWith('/tracks/new'))).toHaveLength(invalid.length);
 });
+
+it('uses one synchronous roster and keeps ready members in their own scope on concurrent meeting changes', async () => {
+  const { sockets, send, sync } = setup(30);
+  for (const s of sockets.slice(0, 10)) s.p.zone = 'meet';
+  for (const s of sockets.slice(10, 20)) s.p.zone = 'rm1';
+  sync();
+  for (const i of [0, 3, 11, 15, 27]) await send(sockets[i]!, ready);
+  const unaffected = sockets[26]!.msgs.length;
+  sockets[0]!.p.zone = 'rm1';
+  sockets[11]!.p.zone = 'meet';
+  const snapshot = vi.fn(() => sockets);
+  const outbound = new Map<WebSocket, SfuMessage>();
+  const server = new SfuRooms(
+    { ...env, SFU_APP_ID: 'local', SFU_APP_SECRET: crypto.randomUUID() },
+    snapshot,
+    (ws, msg) => outbound.set(ws, msg),
+    () => {},
+  );
+  server.reconcile(new Set(['meet', 'rm1']));
+  expect(snapshot).toHaveBeenCalledTimes(1);
+  expect(outbound.size).toBe(20);
+  expect(outbound.has(sockets[26]!.ws)).toBe(false);
+  expect(sockets[26]!.msgs).toHaveLength(unaffected);
+  for (const s of sockets.slice(0, 20)) {
+    const room = s.p.zone;
+    expect(outbound.get(s.ws)).toMatchObject({
+      t: 'sfu.room',
+      room: {
+        scope: room,
+        epoch: s.p.sfu!.epoch,
+        members: [{ sid: room === 'meet' ? 4 : 16 }],
+        joining: room === 'meet' ? [2, 3, 5, 6, 7, 8, 9, 10, 12] : [1, 11, 13, 14, 15, 17, 18, 19, 20],
+      },
+    });
+  }
+});

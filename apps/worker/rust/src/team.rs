@@ -73,26 +73,32 @@ pub extern "C" fn team_common(width: u32, height: u32) -> u32 {
     })
 }
 
-// Event tags are fixed by the host adapter. "same" compares the list for
-// Trello or head revision for CI. "selected" applies the optional list filter.
+// One byte per item: exists, same list/head, then three old and three new
+// flags (approved, merged, checks failed). A single pass handles all rules.
+// Missing prior PRs do not count as transitions. Only CI can fire again for a new head.
+fn transition(flags: u8) -> u8 {
+    if flags & 1 == 0 {
+        return 1; // new issue or card
+    }
+    let changed = flags & 2 == 0;
+    let before = (flags >> 2) & 7;
+    let after = flags >> 5;
+    let retry = if changed { 4 } else { 0 };
+    let raised = after & (!before | retry);
+    (raised << 2) | (u8::from(changed) << 1)
+}
+
 #[no_mangle]
-pub extern "C" fn team_match(
-    event: u32,
-    existed: u32,
-    before: u32,
-    after: u32,
-    same: u32,
-    selected: u32,
-) -> u32 {
-    let matched = match event {
-        1 => selected != 0 && existed == 0,                 // card added
-        2 => selected != 0 && existed != 0 && same == 0,    // card moved
-        3 => existed == 0,                                  // issue added
-        4 | 5 => existed != 0 && before == 0 && after != 0, // approved or merged
-        6 => existed != 0 && after != 0 && (before == 0 || same == 0), // checks failed
-        _ => false,
-    };
-    u32::from(matched)
+pub extern "C" fn team_transitions(count: usize) -> usize {
+    with_buffer(|buf| {
+        let Some(rows) = buf.get_mut(..count) else {
+            return 0;
+        };
+        for row in rows {
+            *row = transition(*row);
+        }
+        count
+    })
 }
 
 // Reports carry elapsed milliseconds only. A missing clock is NaN, so that
@@ -186,17 +192,25 @@ mod tests {
 
     #[test]
     fn event_transitions_require_comparable_snapshots() {
-        assert_eq!(team_match(1, 0, 0, 0, 0, 1), 1);
-        assert_eq!(team_match(2, 1, 0, 0, 0, 0), 0);
-        assert_eq!(team_match(2, 1, 0, 0, 0, 1), 1);
-        assert_eq!(team_match(3, 1, 0, 0, 0, 0), 0);
-        for event in [4, 5, 6] {
-            assert_eq!(team_match(event, 0, 0, 1, 1, 0), 0);
-            assert_eq!(team_match(event, 1, 0, 1, 1, 0), 1);
-            assert_eq!(team_match(event, 1, 1, 1, 1, 0), 0);
+        for bits in 0..=u8::MAX {
+            let present = bits & 1 != 0;
+            let changed = bits & 2 == 0;
+            let actual = transition(bits);
+            assert_eq!(actual & 1 != 0, !present);
+            assert_eq!(actual & 2 != 0, present && changed);
+            for flag in [4, 8, 16] {
+                let old = bits & flag != 0;
+                let new = bits & (flag << 3) != 0;
+                assert_eq!(
+                    actual & flag != 0,
+                    present && new && (!old || flag == 16 && changed)
+                );
+            }
         }
-        assert_eq!(team_match(6, 1, 1, 1, 0, 0), 1);
-        assert_eq!(team_match(7, 1, 0, 1, 0, 1), 0);
+        with_buffer(|b| b[..4].copy_from_slice(&[0, 1, 3, 255]));
+        assert_eq!(team_transitions(4), 4);
+        with_buffer(|b| assert_eq!(b[..4], [1, 2, 0, 0]));
+        assert_eq!(team_transitions(65537), 0);
     }
 
     #[test]

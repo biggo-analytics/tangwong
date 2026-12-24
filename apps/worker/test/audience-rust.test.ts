@@ -1,6 +1,6 @@
 import { isPrivateZone, SFU_MIN } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
-import { planSfuScopes } from '../src/sfu';
+import { planSfuScopes, sfuAnnouncements } from '../src/sfu';
 import { planAudience } from '../src/spatial';
 import { bytes, wasm } from '../src/wasm';
 import { encodePenRelay } from '../src/wire';
@@ -108,4 +108,62 @@ it('bounds scratch and result sizes and does not truncate distinct meeting names
   expect(() => planAudience(source, Array<Socket>(4000).fill(all[0]!), new Uint8Array(4000))).toThrow(RangeError);
   expect(wasm.audience_plan(0, 0, 0, 0, 0, 0xffffffff)).toBe(0);
   expect(wasm.audience_sfu(255, SFU_MIN)).toBe(0);
+});
+
+it('groups changed SFU scopes by exact name, preserving per-socket order and private state', () => {
+  for (const [size, count] of [
+    [0, 0],
+    [1, 2],
+    [9, 6],
+    [17, 6],
+    [18, 6],
+    [50, 5],
+    [50, 6],
+    [254, 508],
+  ] as const) {
+    const all = Array.from({ length: size }, (_, i) => ({
+      p: {
+        sid: 65535 - i,
+        sfu:
+          i % 7 === 0
+            ? undefined
+            : {
+                scope: ['meet', 'rm1', 'rm01', 'call'][i % 4]!,
+                ready: i % 3 === 0,
+                epoch: i + 1,
+                rev: i + 2,
+                kinds: ['mic' as const],
+                trackRevs: { mic: i + 3 },
+                tx: { id: 'private', mids: ['0'] },
+              },
+      },
+    }));
+    // Cover both a low and a high slot. Leave 'call' unchanged.
+    const names = Array.from({ length: count }, (_, i) => String(i));
+    if (count >= 5) {
+      names[0] = 'rm01';
+      names[2] = 'rm1';
+      names[count - 1] = 'meet';
+    }
+    const changed = new Set(names);
+    const groups = sfuAnnouncements(all, changed);
+    bytes().fill(255);
+    const expected = Array.from(changed).flatMap((scope) => {
+      const recipients = all.filter(({ p }) => p.sfu?.scope === scope);
+      const members = recipients
+        .filter(({ p }) => p.sfu?.ready)
+        .map(({ p }) => ({
+          sid: p.sid,
+          rev: p.sfu!.rev,
+          kinds: ['mic'],
+          trackRevs: p.sfu!.trackRevs,
+        }));
+      const joining = recipients.filter(({ p }) => !p.sfu?.ready).map(({ p }) => p.sid);
+      return recipients.length ? [{ scope, members, joining, recipients }] : [];
+    });
+    expect(groups).toEqual(expected);
+    for (const row of groups) expect(JSON.stringify(row.members)).not.toContain('private');
+  }
+  expect(() => sfuAnnouncements([], new Set(['x']))).toThrow(RangeError);
+  expect(wasm.sfu_announcements(255, 0)).toBe(-1);
 });

@@ -1,6 +1,8 @@
 //! Two or three cards fit in one scalar. The six multipliers on a table
 //! are independent of each other, and of the Thai label shown to players.
 
+use crate::with_buffer;
+
 fn rank(card: u8) -> u8 {
     card >> 2
 }
@@ -66,6 +68,38 @@ pub extern "C" fn game_pok_evaluate(cards: u32, rules: u32) -> u32 {
     }
 }
 
+// One four-byte row per seat: three cards and eligibility for catching.
+// Replace each row with its evaluation. Empty slots and incomplete hands
+// produce no label. Only counts, not the eligibility of each seat, are public.
+#[no_mangle]
+pub extern "C" fn game_pok_table(seats: u32, rules: u32) -> i32 {
+    if !(2..=9).contains(&seats) {
+        return -1;
+    }
+    with_buffer(|buf| {
+        let rows = &mut buf[..seats as usize * 4];
+        let mut counts = 0;
+        for row in rows.as_chunks_mut::<4>().0 {
+            let [x, y, z, eligible] = *row;
+            let value = if x == 0 && y == 0 && z == 0 {
+                0
+            } else {
+                let value = game_pok_evaluate(u32::from_le_bytes(*row), rules);
+                if value == 0 {
+                    rows.fill(0);
+                    return -1;
+                }
+                if eligible == 1 && (value >> 8) & 15 != 6 {
+                    counts += if z == 0 { 1 } else { 256 };
+                }
+                value
+            };
+            *row = value.to_le_bytes();
+        }
+        counts
+    })
+}
+
 // Compare category then points. Only the winning hand sets the payout.
 // The reducer applies chip caps sequentially, in clockwise order.
 #[no_mangle]
@@ -81,6 +115,24 @@ pub extern "C" fn game_pok_payout(player: u32, dealer: u32, bet: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn counts_only_eligible_non_pok_hands_and_overwrites_private_cards() {
+        with_buffer(|buf| {
+            buf[..20].copy_from_slice(&[
+                8, 12, 0, 1, 8, 12, 16, 1, 16, 17, 0, 1, 12, 13, 0, 0, 0, 0, 0, 0,
+            ])
+        });
+        assert_eq!(game_pok_table(5, 0x353532), 257);
+        with_buffer(|buf| {
+            assert_eq!(&buf[..4], &0x2152u32.to_le_bytes());
+            assert_eq!(&buf[16..20], &[0; 4]);
+            buf[0] = 99;
+        });
+        assert_eq!(game_pok_table(5, 0), -1);
+        with_buffer(|buf| assert_eq!(&buf[..20], &[0; 20]));
+        assert_eq!(game_pok_table(10, 0), -1);
+    }
+
     #[test]
     fn ace_straights_pictures_and_multipliers() {
         let rules = 0x353532;

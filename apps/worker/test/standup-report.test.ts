@@ -1,5 +1,6 @@
 import type { MeetChat, MeetPerson, Summary, Update, WorkItem } from '@tangwong/meeting';
 import { expect, it } from 'vitest';
+import { reportClosures } from '../src/reports-rust';
 import { standupDraft } from '../src/standup-report';
 
 function standupReport(summary: Summary, updates: Update[], items: WorkItem[]) {
@@ -332,4 +333,61 @@ it('keeps one substantial excerpt when no keyword matches and leaves out filler-
   );
   expect(draft.text).toBe('ข้าว\nจากเสียง 08:49 น. · เปิดระบบใหม่วันจันทร์ช่วงบ่าย');
   expect(draft).toMatchObject({ speakers: 1, clips: 1 });
+});
+
+it('uses the standup day and inclusive closing instant for task results across scratch chunks', () => {
+  const start = at('00:00'),
+    next = start + 86400000;
+  const times = [
+    start - 1,
+    start,
+    summary.endedAt,
+    summary.endedAt + 1,
+    next - 1,
+    next,
+    undefined,
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+  ];
+  const items: WorkItem[] = Array.from({ length: 8195 }, (_, i) => ({
+    ...work,
+    id: String(i),
+    status: i % 5 === 0 ? 'working' : 'done',
+    closedAt: times[i % times.length],
+  }));
+  for (const end of [summary.endedAt, next + 60_000]) {
+    const closed = items.filter(
+      (item) =>
+        item.status === 'done' &&
+        item.closedAt !== undefined &&
+        item.closedAt >= start &&
+        item.closedAt < next &&
+        item.closedAt <= end,
+    );
+    const result = reportClosures(items, day, end);
+    expect(result.count).toBe(closed.length);
+    expect([...result.confirmed]).toEqual(closed);
+  }
+  expect(reportClosures(items, 'invalid', next).count).toBe(0);
+});
+
+it('keeps capture order, exact end boundaries and duplicate filtering per speaker in a grouped draft', () => {
+  const stamp = summary.startedAt;
+  const clips = [
+    { ...clip(peer, stamp, 'ตรวจงานแล้ว'), id: 7 },
+    { ...clip(owner, stamp, 'ตรวจงานแล้ว'), id: 1 },
+    { ...clip(owner, stamp, 'ตรวจงานแล้วครับ'), id: 2 },
+    { ...clip(peer, stamp, 'ติดปัญหา'), id: 3 },
+    clip(owner, summary.endedAt, 'hidden'),
+  ];
+  const result = standupDraft(summary, [], [], clips);
+  expect(result).toMatchObject({ speakers: 2, clips: 3 });
+  expect(result.text.split('\n')).toEqual([
+    owner.name,
+    'จากเสียง 08:45 น. · ตรวจงานแล้ว',
+    '',
+    peer.name,
+    'จากเสียง 08:45 น. · ติดปัญหา',
+    'จากเสียง 08:45 น. · ตรวจงานแล้ว',
+  ]);
 });

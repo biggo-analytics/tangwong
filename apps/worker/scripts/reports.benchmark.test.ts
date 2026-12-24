@@ -1,5 +1,6 @@
+import { dayKey, type WorkItem } from '@tangwong/meeting';
 import { it } from 'vitest';
-import { selectHighlights } from '../src/reports-rust';
+import { clipsInRound, highlightGroups, reportClosures, selectHighlights } from '../src/reports-rust';
 import { compare } from './compare';
 import { adaptiveBaselines, excerpts, historyBins, originalBaselines, originalHighlights } from './phase2-fixtures';
 
@@ -22,6 +23,72 @@ for (const [n, gap] of [
       180,
       () => originalBaselines(bins).size,
       () => adaptiveBaselines(bins).size,
+    );
+  });
+}
+
+for (const [people, clips] of [
+  [8, 3],
+  [50, 6],
+  [50, 60],
+] as const) {
+  it(`compares single-speaker and grouped selection for ${people} speakers with ${clips} clips`, () => {
+    const sets = Array.from({ length: people }, () => excerpts(clips));
+    const total = (rows: typeof sets) =>
+      rows.reduce((sum, xs, i) => sum + xs.reduce((n, x, j) => n + (i + 1) * (j + 1) * (x.at + 1), 0), 0);
+    compare(
+      `standup individual vs grouped ${people}x${clips}`,
+      Math.ceil(50000 / (people * clips)),
+      () => total(sets.map(selectHighlights)),
+      () => total(highlightGroups(sets)),
+    );
+  });
+}
+
+for (const size of [24, 3000]) {
+  it(`compares ordered SQL and out-of-order speech windows for ${size} clips`, () => {
+    const sorted = Array.from({ length: size }, (_, i) => ({
+      at: Math.floor(i / 3),
+      id: i,
+      text: '',
+      name: '',
+      uid: '',
+    }));
+    for (const mixed of [false, true]) {
+      const rows = mixed ? [...sorted.filter((x) => x.id % 2), ...sorted.filter((x) => x.id % 2 === 0)] : sorted;
+      const total = (clips: typeof rows) => clips.reduce((n, c, i) => n + (i + 1) * c.id, 0);
+      compare(
+        `standup window ${size} ${mixed ? 'late' : 'SQL ordered'}`,
+        Math.ceil(50000 / size),
+        () => total(rows.filter((c) => c.at >= 0 && c.at < size).sort((a, b) => a.at - b.at || a.id - b.id)),
+        () => total(clipsInRound(rows, 0, size)),
+      );
+    }
+  });
+}
+
+for (const size of [8, 150]) {
+  it(`measures task closure classification for ${size} tasks`, () => {
+    const end = Date.parse('2027-01-01T17:00:00+07:00');
+    const day = dayKey(end);
+    const items = Array.from({ length: size }, (_, i) => ({
+      status: i % 3 === 1 ? 'working' : 'done',
+      closedAt: end - (i % 24) * 3_600_000,
+    })) as WorkItem[];
+    const reference = () =>
+      items.filter(
+        (item) =>
+          item.status === 'done' &&
+          item.closedAt !== undefined &&
+          Number.isFinite(item.closedAt) &&
+          item.closedAt <= end &&
+          dayKey(item.closedAt) === day,
+      ).length;
+    compare(
+      `standup closure ${size}`,
+      Math.floor(50000 / size),
+      reference,
+      () => reportClosures(items, day, end).count,
     );
   });
 }

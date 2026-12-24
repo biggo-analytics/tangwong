@@ -81,6 +81,10 @@ The smoke test exercises the HTTP server and the real offline model. [The benchm
 
 Timings exclude model startup. There is no speed threshold. Synthetic inputs can yield empty text, so these comparisons establish output parity only for the fixtures. Thai recognition accuracy and live meeting latency need separate evaluation.
 
+### Phase 4 regression checks
+
+Use the same GitHub Actions jobs above. Compare binary and mixed-client strokes, SFU scope membership, standup capture boundaries, inactive tabs, duplicate sessions and Thai midnight. Compare multi-room layouts and multi-house reports with their reference results. Check game actions, visible state for each seat, rejected actions and bot scheduling. Exercise multiple provider rules on one refresh. Compare release timings with packing and output copying included. Check the result before interpreting any timing.
+
 ## Lint and type checks
 
 - `pnpm lint` runs Biome with the settings in [`biome.json`](../biome.json). Apply the automatic fixes with

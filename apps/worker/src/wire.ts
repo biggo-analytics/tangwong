@@ -1,6 +1,7 @@
 import { THROW_ITEMS, type ThrowItem } from '@tangwong/games';
 import {
   DIRS,
+  decodePenRelay,
   EMOTE_LIST,
   type Emote,
   MAX_MOVE_BATCH,
@@ -56,21 +57,28 @@ export function encodeEmoteRelay(sid: number, e: Emote) {
   return output(wasm.wire_emote_relay(sid, EMOTE_LIST.indexOf(e)));
 }
 
-export function decodePen(frame: ArrayBuffer): PenFrame | null {
-  const flags = wasm.wire_pen(input(frame, 7 + PEN_MAX_COORDS * 2)) - 1;
-  if (flags < 0) return null;
-  const b = bytes();
-  const data = scratchView();
-  const c: number[] = [];
-  for (let i = 0; i < b[6]! * 2; i++) c.push(data.getUint16(8 + i * 2, true));
-  return {
-    at: data.getUint16(1),
-    id: data.getUint16(3),
-    c,
-    ...(flags & 1 ? { keep: true } : {}),
-    ...(flags & 2 ? { end: true } : {}),
-    ...(flags & 4 ? { col: flags >> 3 } : {}),
-  };
+/** Keep the v1 payload intact. Copy the owned relay before audience planning reuses scratch. */
+export function forwardPen(sid: number, frame: ArrayBuffer) {
+  if (frame.byteLength > 7 + PEN_MAX_COORDS * 2) return null;
+  bytes().set(new Uint8Array(frame), 2);
+  const size = wasm.wire_pen_forward(frame.byteLength, sid);
+  return size ? output(size) : null;
+}
+
+/** Expand only when a legacy viewer needs JSON. Never relay extra client fields. */
+export function penJSON(sid: number, stroke: PenFrame | Uint8Array) {
+  const m = stroke instanceof Uint8Array ? decodePenRelay(stroke)! : stroke;
+  return JSON.stringify({
+    v: 1,
+    t: 'pen',
+    sid,
+    at: m.at,
+    id: m.id,
+    c: m.c,
+    ...(m.end ? { end: true } : {}),
+    ...(m.keep ? { keep: true } : {}),
+    ...(m.col !== undefined ? { col: m.col } : {}),
+  });
 }
 
 export function encodePenRelay(sid: number, m: PenFrame) {

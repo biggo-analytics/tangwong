@@ -4,15 +4,17 @@ import {
   chessFromFen,
   type DummyState,
   dummy,
+  hos,
   makruk,
   makrukFromFen,
   type PokState,
   parseCode,
   pokdeng,
   seededRng,
+  stumps,
 } from '@tangwong/games';
 import { it } from 'vitest';
-import { rustGame } from '../src/games-rust';
+import { rustGame, type ServerGame } from '../src/games-rust';
 import { compare, type Probe } from './compare';
 
 const ctx = { now: 100, rng: seededRng(8) };
@@ -89,7 +91,7 @@ it('measures Pok catchability, settlement and visible labels for the full table'
     Object.assign(s.seats[i]!, { hand: hand.split(' ').map(parseCode), inRound: true, peek: i === 2, bet: 10 });
   }
   const server = rustGame(pokdeng);
-  function probe(g: AnyGameModule, settle: boolean): Probe {
+  function probe(g: ServerGame, settle: boolean): Probe {
     return () => {
       let viewState = s;
       if (settle) {
@@ -98,8 +100,9 @@ it('measures Pok catchability, settlement and visible labels for the full table'
         viewState = r.state;
       }
       let sum = viewState.seats[0]!.chips;
+      const project = g.prepareViews?.(viewState);
       for (const viewer of [null, '0', '1', '2', '3', '4', '5']) {
-        const view = g.view(viewState, viewer);
+        const view = project ? (project(viewer) as ReturnType<typeof pokdeng.view>) : g.view(viewState, viewer);
         sum += view.catchable[3] + (view.seats[2].label?.length ?? 0);
       }
       return sum;
@@ -107,4 +110,43 @@ it('measures Pok catchability, settlement and visible labels for the full table'
   }
   compare('Pok before settlement + 7 private views', 1000, probe(pokdeng, false), probe(server, false));
   compare('Pok settlement + 7 reveal views', 1000, probe(pokdeng, true), probe(server, true));
+});
+
+it('measures checkers validation, board transition and reply projection', () => {
+  const start = hos.apply(seated(hos, 2), { t: 'start', id: '0' }, ctx);
+  if (!start.ok) throw Error(start.code);
+  const state = start.state;
+  const paths = hos.view(state, '0').legal;
+  function probe(g: AnyGameModule): Probe {
+    return (i) => {
+      const r = g.apply(state, { t: 'move', id: '0', path: paths[i % paths.length]! }, ctx);
+      if (!r.ok) throw Error(r.code);
+      return g.view(r.state, '1').legal.length + r.state.last[1];
+    };
+  }
+  compare('Checkers move + reply view', 1500, probe(hos), probe(rustGame(hos)));
+});
+
+it('measures a simultaneous six-seat Stumps reveal and final scores', () => {
+  const start = stumps.apply(seated(stumps, 6), { t: 'start', id: '0' }, ctx);
+  if (!start.ok) throw Error(start.code);
+  const state = start.state;
+  state.lastTurn = true;
+  state.baskets[0] = [1, 1, 1, 1];
+  state.choices = [
+    { k: 'stump', n: 0 },
+    { k: 'steal', n: 0 },
+    { k: 'store' },
+    { k: 'steal', n: 2 },
+    { k: 'stump', n: 1 },
+    null,
+  ];
+  function probe(g: AnyGameModule): Probe {
+    return (i) => {
+      const r = g.apply(state, { t: 'pick', id: '5', k: 'stump', n: i % 5 }, ctx);
+      if (!r.ok) throw Error(r.code);
+      return r.state.winners[0] + r.state.scores[0].points;
+    };
+  }
+  compare('Stumps six choices and scores', 3000, probe(stumps), probe(rustGame(stumps)));
 });

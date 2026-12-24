@@ -268,6 +268,8 @@ including movement, binary messages, bot decisions, speech limits and scheduling
 The same module batches nearby chat, drawing and SFU routing decisions. It handles room and furniture checks,
 chess, Makruk, Dummy, Pok Deng, meeting attendance and summaries, bookings and dashboard totals.
 The Worker shares poll counts within one broadcast and keeps each member’s selections separate.
+Rust also groups SFU members, forwards binary pen strokes, checks inactive tabs, splits usage by Thai day
+and compares project changes. It reuses room layouts, game results and attendance data within each operation.
 [ADR 0035](docs/adr/0035-private-pcm.en.md) describes the separate PCM converter in the private speech container.
 See the [backend guide](docs/rust-wasm.en.md) and [ADR 0034](docs/adr/0034-rust-wasm.en.md).
 

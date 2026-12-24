@@ -66,6 +66,57 @@ export const dummyCalculations: DummyCalculations = {
     buf.fill(0, 0, p);
     return { fromHand: !!(result & 65536), rest, sorted };
   },
+  batch(hand, table, action) {
+    const steps = action.melds.length + action.layoffs.length;
+    if (steps < 2 || steps > 30 || table.length > 17 || hand.length > 52) return null;
+    const buf = bytes();
+    // A single deck, at most 17 existing groups and 30 requests of 13 cards
+    // plus two header bytes each fit in the first KiB. No opponent hands.
+    let p = 0;
+    let end = 0;
+    function write(cards: string[], limit: number) {
+      if (cards.length > limit) return false;
+      buf[p++] = cards.length;
+      for (const c of cards) {
+        const card = dummyCards.get(c);
+        if (!card) return false;
+        buf[p++] = card;
+      }
+      return true;
+    }
+    try {
+      if (!write(hand, 52)) return null;
+      for (const m of table) if (!write(m.cards, 13)) return null;
+      for (const m of action.melds) {
+        buf[p++] = 255;
+        if (!write(m, 13)) return null;
+      }
+      for (const l of action.layoffs) {
+        if (!Number.isInteger(l.meld) || l.meld < 0 || l.meld >= 17) return null;
+        buf[p++] = l.meld;
+        if (!write(l.cards, 13)) return null;
+      }
+      const size = wasm.game_dummy_knock(p, table.length, steps, dummyCards.get(action.last) ?? 0);
+      if (!size) return null;
+      end = 1024 + size;
+      const rows = [];
+      let at = 1024;
+      const read = (n: number) => {
+        const cards = new Array<string>(n);
+        for (let i = 0; i < n; i++) cards[i] = dummyCode(buf[at++]!);
+        return cards;
+      };
+      while (at < end) {
+        const left = buf[at++]!;
+        const n = buf[at++]!;
+        rows.push({ rest: read(left), sorted: read(n) });
+      }
+      return rows;
+    } finally {
+      buf.fill(0, 0, p);
+      if (end) buf.fill(0, 1024, end);
+    }
+  },
   score(s, knocker, last) {
     const buf = bytes();
     const data = scratchView();

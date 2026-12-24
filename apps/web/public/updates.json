@@ -52,6 +52,19 @@
     ]
   },
   {
+    "id": "screen-sharing-and-rooms",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ปรับการวาดบนจอแชร์และการจัดห้องประชุม",
+      "ตั้งวงส่งเส้นวาดบนจอแชร์โดยตรงให้เครื่องที่รองรับ จัดกลุ่มผู้เข้าประชุมและสรุปงานเป็นรายคน พร้อมลดการคำนวณซ้ำเมื่อจัดของหลายห้องและเล่นเกม"
+    ],
+    "en": [
+      "Shared screen drawing and meeting improvements",
+      "Compatible devices receive pen strokes directly. TangWong groups meeting participants and highlights by speaker and reuses calculations when arranging several rooms or playing games."
+    ]
+  },
+  {
     "id": "chat-older-scroll",
     "day": null,
     "kind": "fixed",

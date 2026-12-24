@@ -17,7 +17,9 @@ import {
   parseRules,
   payout,
   pokdeng,
+  type StumpsState,
   seededRng,
+  stumps,
 } from '@tangwong/games';
 import { expect, it } from 'vitest';
 import { dummyCalculations } from '../src/dummy-rust';
@@ -46,8 +48,12 @@ function parity(g: AnyGameModule, state: unknown, action: unknown, seed = 7) {
   expect(result).toEqual(expected);
   expect(rust.rng.int(9999)).toBe(ts.rng.int(9999));
   if (result.ok && expected.ok) {
-    for (const viewer of [null, '0', '1', '2', '3'])
-      expect(server.view(result.state, viewer)).toEqual(g.view(expected.state, viewer));
+    const project = server.prepareViews?.(result.state);
+    for (const viewer of [null, '0', '1', '2', '3']) {
+      const reference = g.view(expected.state, viewer);
+      expect(server.view(result.state, viewer)).toEqual(reference);
+      if (project) expect(project(viewer)).toEqual(reference);
+    }
   }
   return result;
 }
@@ -258,7 +264,9 @@ it('respects hidden and peek hands, catch groups and order-dependent dealer chip
   }
   s.seats[0]!.chips = 15;
   const game = rustGame(pokdeng);
-  for (const id of [null, '0', '1', '2', '3']) expect(game.view(s, id)).toEqual(pokdeng.view(s, id));
+  const project = game.prepareViews!(s);
+  expect(bytes().slice(0, 4 * s.seats.length)).toEqual(new Uint8Array(4 * s.seats.length));
+  for (const id of [null, '0', '1', '2', '3']) expect(project(id)).toEqual(pokdeng.view(s, id));
   expect(game.view(s, '1').seats[2].label).toBeNull();
   expect(game.view(s, null).seats[2].label).not.toBeNull();
   const caught = parity(pokdeng, s, { t: 'catch', id: '0', group: 2 });
@@ -286,5 +294,124 @@ it('runs seeded Pok rounds through deal, draws, timeouts, rotation and restored 
       } else action = { t: step % 2 ? 'draw' : 'stand', id: String(s.turn) };
     }
     expect(s.phase).toBe('settled');
+  }
+}, 20000);
+
+it('applies a complete knock in order, including repeated extensions and a new group', () => {
+  const s = dummyTable('4H 3H 2H JH QH KH AH 2C');
+  s.melds = [{ owner: 1, cards: ['5H', '6H', '7H'], by: [1, 2, 1] }];
+  const a = {
+    t: 'knock' as const,
+    id: '0',
+    melds: [['KH', 'JH', 'QH']],
+    layoffs: [
+      { meld: 0, cards: ['4H'] },
+      { meld: 0, cards: ['3H', '2H'] },
+      { meld: 1, cards: ['AH'] },
+    ],
+    last: '2C',
+  };
+  const prepare = (action: typeof a) => dummyCalculations.batch!(s.seats[0]!.hand, s.melds, action);
+  bytes().fill(0, 0, 64);
+  bytes().fill(0, 1024, 1088);
+  const batch = prepare(a);
+  expect(batch?.length).toBe(4);
+  expect(batch?.at(-1)).toEqual({ rest: ['2C'], sorted: ['JH', 'QH', 'KH', 'AH'] });
+  expect(bytes().slice(1024, 1088)).toEqual(new Uint8Array(64));
+  expect(parity(dummy, s, a).ok).toBe(true);
+  for (const invalid of [
+    { ...a, last: '2H' },
+    { ...a, layoffs: [...a.layoffs, { meld: 0, cards: ['2H'] }] },
+    { ...a, layoffs: [{ meld: 8, cards: ['4H'] }] },
+    { ...a, layoffs: [{ meld: 0, cards: ['4H', 'invalid'] }] },
+    { ...a, melds: [['4H', '4H', '4H']] },
+  ]) {
+    expect(prepare(invalid)).toBeNull();
+    expect(bytes().slice(0, 64)).toEqual(new Uint8Array(64));
+    expect(bytes().slice(1024, 1088)).toEqual(new Uint8Array(64));
+    expect(parity(dummy, s, invalid).ok).toBe(false);
+  }
+});
+
+it('batches placements against the state after picking a pile card', () => {
+  const s = dummyTable('4H 3H JH QH KH 2C');
+  s.step = 'take';
+  s.pile = [
+    { c: '5H', by: -1, open: true, mi: false },
+    { c: '6H', by: 1, open: true, mi: false },
+  ];
+  expect(
+    parity(dummy, s, {
+      t: 'knock',
+      id: '0',
+      pick: { at: 0, with: ['3H', '4H'] },
+      melds: [['KH', 'JH', 'QH']],
+      layoffs: [{ meld: 0, cards: ['6H'] }],
+      last: '2C',
+    }).ok,
+  ).toBe(true);
+});
+
+it('projects multiple Pok tables independently and never caches private labels or choices across commits', () => {
+  const server = rustGame(pokdeng);
+  const s: PokState = seats(pokdeng, 4);
+  s.phase = 'dealer';
+  s.turn = 0;
+  for (const [i, hand] of ['4H 2S', '5H 4S', '7D 5C', '8H 9H 10H'].entries()) {
+    Object.assign(s.seats[i]!, { hand: hand.split(' ').map(parseCode), inRound: true, peek: i === 2 });
+  }
+  const other = structuredClone(s);
+  other.seats[2]!.peek = false;
+  other.seats[2]!.hand = ['7D', '2D'].map(parseCode);
+  const a = server.prepareViews!(s);
+  const b = server.prepareViews!(other);
+  for (const viewer of ['2', '1', '0', null, 'spectator']) {
+    expect(a(viewer)).toEqual(pokdeng.view(s, viewer));
+    expect(b(viewer)).toEqual(pokdeng.view(other, viewer));
+  }
+  expect(bytes().slice(0, 24)).toEqual(new Uint8Array(24));
+});
+
+it('resolves sparse Stumps seats, simultaneous theft, clashes, storage and automatic rest', () => {
+  const base: StumpsState = seats(stumps, 6);
+  base.seats[1] = base.seats[3] = null;
+  const start = parity(stumps, base, { t: 'start', id: '0' });
+  if (!start.ok) throw Error(start.code);
+  const s: StumpsState = start.state;
+  s.baskets[0] = [0, 0, 0, 1];
+  s.baskets[2] = [1, 1, 1, 0];
+  s.baskets[4] = [1, 0, 0, 0];
+  const store = { k: 'store' } as const;
+  const steal = (n: number) => ({ k: 'steal' as const, n });
+  const pick = (n: number) => ({ k: 'stump' as const, n });
+  for (const [first, second, third] of [
+    [steal(2), steal(0), pick(0)],
+    [store, steal(0), steal(0)],
+    [pick(1), pick(1), steal(5)],
+    [store, steal(0), pick(1)],
+    [store, store, store],
+  ] as const) {
+    for (const lastTurn of [false, true]) {
+      const state = { ...s, lastTurn, choices: [first, null, second, null, third, null] };
+      const r = parity(stumps, state, { t: 'pick', id: '5', k: 'store' });
+      expect(r.ok).toBe(true);
+      expect(bytes().slice(0, 127)).toEqual(new Uint8Array(127));
+    }
+  }
+});
+
+it('matches full Stumps games across random timeouts, refills, restores and final scoring', () => {
+  for (const n of [3, 4, 5, 6]) {
+    const start = parity(stumps, seats(stumps, n), { t: 'start', id: '0' }, n);
+    if (!start.ok) throw Error(start.code);
+    let state: StumpsState = start.state;
+    for (let turn = 0; turn < 60 && state.phase === 'choose'; turn++) {
+      const restored = stumps.restore(JSON.parse(JSON.stringify({ ...state, deadline: 9999 })));
+      const result = parity(stumps, restored, { t: 'timeout' }, 100 * n + turn);
+      if (!result.ok) throw Error(result.code);
+      state = result.state;
+    }
+    expect(state.phase).toBe('over');
+    expect(state.winners.length).toBeGreaterThan(0);
   }
 }, 20000);

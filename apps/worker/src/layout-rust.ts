@@ -39,6 +39,7 @@ import {
   WALL_MIN,
   type WallPlan,
 } from '@tangwong/protocol';
+import { containsFoot } from './spatial';
 import { bytes, scratchView, wasm } from './wasm';
 
 // Tile coordinates and dimensions have much smaller limits than i16. Never
@@ -336,4 +337,42 @@ export function looseDeskChair<T extends DeskPiece>(piece: T, rows: readonly T[]
     if (piece !== chair && piece !== table && onDeskSurface(piece, deskSurface(table))) return chair;
   }
   return undefined;
+}
+
+/** Classify a single furniture snapshot. Preserve placement order, including
+ * both copies of a piece on a shared wall. Ownership remains on the host. */
+export function groupDecor<T extends Anchor>(areas: readonly TileRect[], pieces: readonly T[]): T[][] {
+  const view = scratchView();
+  const start = areas.length * 8;
+  if (!areas.length || !pieces.length) return areas.map(() => []);
+  // Legacy out-of-range geometry and tiny lookups use the existing scalar rule.
+  if (
+    areas.length === 1 ||
+    areas.length > 64 ||
+    start + pieces.length * 16 > view.byteLength ||
+    areas.some((r) => ![r.x, r.y, r.w, r.h].every((n) => Number.isInteger(n) && n >= -32768 && n <= 32767))
+  ) {
+    return areas.map((r) => pieces.filter((p) => containsFoot(r, p.x, p.y)));
+  }
+  for (let i = 0; i < areas.length; i++) put(view, i, areas[i]!);
+  for (let i = 0; i < pieces.length; i++) {
+    const offset = start + i * 16;
+    view.setFloat64(offset, pieces[i]!.x, true);
+    view.setFloat64(offset + 8, pieces[i]!.y, true);
+  }
+  if (wasm.layout_groups(areas.length, pieces.length, TILE) !== pieces.length)
+    throw new RangeError('Invalid layout membership count');
+  const out = scratchView();
+  const groups = areas.map((): T[] => []);
+  for (let i = 0; i < pieces.length; i++) {
+    for (let base = 0; base < areas.length; base += 32) {
+      let bits = out.getUint32(start + i * 16 + base / 8, true);
+      while (bits) {
+        const index = 31 - Math.clz32(bits & -bits);
+        groups[base + index]!.push(pieces[i]!);
+        bits &= bits - 1;
+      }
+    }
+  }
+  return groups;
 }

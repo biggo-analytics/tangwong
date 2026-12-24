@@ -4,6 +4,7 @@ import {
   applyDummy,
   applyMakruk,
   applyPok,
+  applyStumps,
   type BotStyle,
   type ChessAction,
   type ChessMove,
@@ -33,7 +34,8 @@ import {
 } from '@tangwong/games';
 import { dummyCalculations, dummyCode, dummyDiscardFlags, writeDummy } from './dummy-rust';
 import { hosWasm } from './hos';
-import { pokCalculations } from './pok-rust';
+import { pokCalculations, pokViews } from './pok-rust';
+import { resolveStumps } from './stumps-rust';
 import { bytes, scratchView, wasm } from './wasm';
 
 const style = { easy: 0, bold: 1, hard: 2 } satisfies Record<BotStyle, number>;
@@ -266,15 +268,19 @@ function dummyStep(s: DummyState, { rng }: GameCtx): DummyAction | null {
   }
 }
 
-function spyStep(s: SpyState, { rng }: GameCtx): SpyAction | null {
-  const caught = s.phase === 'play' && s.caught !== null;
+function spyTurn(s: SpyState) {
+  if (s.phase === 'play' && s.caught !== null) return s.seats[s.caught]?.bot ? s.caught : -1;
   const vote = s.vote;
-  if (!caught && (s.phase !== 'vote' || !vote)) return null;
-  const seat = caught
-    ? s.caught!
-    : s.seats.findIndex((x, i) => x?.bot && vote!.ballots[i] === null && i !== vote!.target);
+  if (s.phase !== 'vote' || !vote) return -1;
+  return s.seats.findIndex((x, i) => x?.bot && vote.ballots[i] === null && i !== vote.target);
+}
+
+function spyStep(s: SpyState, { rng }: GameCtx): SpyAction | null {
+  const seat = spyTurn(s);
   const actor = s.seats[seat];
   if (!actor?.bot) return null;
+  const vote = s.vote;
+  const caught = s.phase === 'play';
   const { id, bot } = actor;
   const chance = (decision: number) => !!wasm.game_spy(style[bot], decision, rng.int(1000));
   const spy = seat === s.spy;
@@ -285,9 +291,12 @@ function spyStep(s: SpyState, { rng }: GameCtx): SpyAction | null {
   return { t: 'suspect', id, target: !spy && chance(0) ? s.spy! : others[rng.int(others.length)]! };
 }
 
+function stumpsTurn(s: StumpsState) {
+  return s.phase === 'choose' ? stumpsChoosers(s).find((p) => s.seats[p]?.bot && s.choices[p] === null) : undefined;
+}
+
 function stumpsStep(s: StumpsState, { rng }: GameCtx): StumpsAction | null {
-  if (s.phase !== 'choose') return null;
-  const seat = stumpsChoosers(s).find((p) => s.seats[p]?.bot && s.choices[p] === null);
+  const seat = stumpsTurn(s);
   if (seat === undefined) return null;
   const id = s.seats[seat]!.id;
   const roll = rng.int(100);
@@ -320,6 +329,13 @@ function pokBeforeStart(s: PokState, { rng }: GameCtx): PokAction[] {
   });
   return actions;
 }
+function pokDue(s: PokState) {
+  if (s.phase === 'cut') return s.cutter !== null && !!s.seats[s.cutter]?.bot;
+  if ((s.phase !== 'deciding' && s.phase !== 'dealer') || s.turn === null) return false;
+  const seat = s.seats[s.turn];
+  return !!seat?.bot && seat.hand.length >= 2;
+}
+
 function pokStep(s: PokState, { rng }: GameCtx): PokAction | null {
   if (s.phase === 'cut' && s.cutter !== null) {
     const seat = s.seats[s.cutter];
@@ -345,8 +361,10 @@ function pokStep(s: PokState, { rng }: GameCtx): PokAction | null {
   return { t: draw ? 'draw' : 'stand', id };
 }
 
-/** Only the Worker swaps bot implementations. The registry stays pure and usable in the browser. */
-export function rustGame(g: AnyGameModule): AnyGameModule {
+/** A projection may precompute facts for one synchronous broadcast. Only view results leave the host. */
+export type ServerGame = AnyGameModule & { prepareViews?: (state: unknown) => (viewer: string | null) => unknown };
+
+export function rustGame(g: AnyGameModule): ServerGame {
   switch (g.id) {
     case 'hos':
       return hosWasm;
@@ -373,15 +391,20 @@ export function rustGame(g: AnyGameModule): AnyGameModule {
         bot: { due, step: dummyStep },
       };
     case 'spy':
-      return { ...g, bot: { step: spyStep } };
+      return { ...g, bot: { due: (s) => spyTurn(s) >= 0, step: spyStep } };
     case 'stumps':
-      return { ...g, bot: { step: stumpsStep } };
+      return {
+        ...g,
+        apply: (s, a, ctx) => applyStumps(s, a, ctx, resolveStumps),
+        bot: { due: (s) => stumpsTurn(s) !== undefined, step: stumpsStep },
+      };
     case 'pokdeng':
       return {
         ...g,
         apply: (s, a, ctx) => applyPok(s, a, ctx, pokCalculations),
         view: (s, viewer) => viewPok(s, viewer, pokCalculations),
-        bot: { step: pokStep, beforeStart: pokBeforeStart },
+        prepareViews: (s) => pokViews(s as PokState),
+        bot: { due: pokDue, step: pokStep, beforeStart: pokBeforeStart },
       };
     default:
       return g;

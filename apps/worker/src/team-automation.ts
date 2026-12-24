@@ -12,61 +12,90 @@ import { runProvider, teamCapabilities } from './team-integrations';
 import type { Project } from './team-project';
 import type { TeamHost } from './team-service';
 import { readProject, resolveSource, saveProject } from './team-store';
-import { wasm } from './wasm';
+import { bytes, wasm } from './wasm';
 
+type Row = { zone: string; provider: 'github' | 'trello'; route: string; token: string };
+type Pull = NonNullable<ProviderData['github']>['pulls'][number];
 const events = {
   cardAdded: 1,
   cardMoved: 2,
-  issueAdded: 3,
+  issueAdded: 1,
   prApproved: 4,
-  prMerged: 5,
-  checksFailed: 6,
+  prMerged: 8,
+  checksFailed: 16,
 } satisfies Record<AutomationRule['event'], number>;
 
-type Row = { zone: string; provider: 'github' | 'trello'; route: string; token: string };
-const failed = (status: string) => status === 'ไม่ผ่าน' || status === 'เกิดข้อผิดพลาด';
+function pullFlags(p: Pull) {
+  return (
+    Number(p.review === 'อนุมัติแล้ว') |
+    (Number(!!p.mergedAt) << 1) |
+    (Number(p.checks === 'ไม่ผ่าน' || p.checks === 'เกิดข้อผิดพลาด') << 2)
+  );
+}
 
-/** Compare only the same resource. Absence from a truncated page cannot prove an addition. */
-export function matchingRefs(rule: AutomationRule, before: ProviderData, after: ProviderData): string[] {
-  const { event } = rule;
-  if (additionsLimited(event, before) || additionsLimited(event, after)) return [];
-  if (event === 'cardAdded' || event === 'cardMoved') {
-    const a = before.trello;
-    const b = after.trello;
-    if (!a || !b || a.url !== b.url) return [];
-    const previous = new Map(a.cards.map((c) => [c.id, c]));
-    return b.cards.flatMap((card) => {
-      const prior = previous.get(card.id);
-      const selected = !rule.list || rule.list === card.list;
-      if (!wasm.team_match(events[event], Number(!!prior), 0, 0, Number(prior?.list === card.list), Number(selected)))
-        return [];
-      return /^https:\/\/trello\.com\/c\/([a-zA-Z0-9]{8})$/.exec(card.url)?.[1] ?? [];
-    });
+// Send only numeric comparison flags. Keep each result independent of later Wasm calls.
+function changes<T>(rows: readonly T[], encode: (row: T) => number) {
+  const results = new Uint8Array(rows.length);
+  const buf = bytes();
+  for (let base = 0; base < rows.length; base += buf.length) {
+    const n = Math.min(rows.length - base, buf.length);
+    for (let i = 0; i < n; i++) buf[i] = encode(rows[base + i]!);
+    wasm.team_transitions(n);
+    results.set(buf.subarray(0, n), base);
   }
-  const a = before.github;
-  const b = after.github;
-  if (!a || !b || a.repo !== rule.source || b.repo !== a.repo) return [];
-  if (event === 'issueAdded') {
-    const previous = new Set(a.issues.map((i) => i.number));
-    return b.issues
-      .filter((i) => wasm.team_match(events[event], Number(previous.has(i.number)), 0, 0, 0, 0))
-      .map((i) => String(i.number));
-  }
-  const previous = new Map(a.pulls.map((p) => [p.number, p]));
-  const active = (p: NonNullable<ProviderData['github']>['pulls'][number]) =>
-    event === 'prMerged' ? !!p.mergedAt : event === 'prApproved' ? p.review === 'อนุมัติแล้ว' : failed(p.checks);
-  return b.pulls.flatMap((p) => {
-    const prior = previous.get(p.number);
-    const changed = wasm.team_match(
-      events[event],
-      Number(!!prior),
-      Number(!!prior && active(prior)),
-      Number(active(p)),
-      Number(prior?.sha === p.sha),
-      0,
-    );
-    return changed ? String(p.number) : [];
-  });
+  return results;
+}
+
+/** Each permitted refresh compares each collection at most once, even with several rules. */
+export function sourceChanges(before: ProviderData, after: ProviderData) {
+  let cards: Uint8Array | undefined;
+  let issues: Uint8Array | undefined;
+  let pulls: Uint8Array | undefined;
+  return (rule: AutomationRule): string[] => {
+    const { event } = rule;
+    if (additionsLimited(event, before) || additionsLimited(event, after)) return [];
+    const mask = events[event];
+    const refs: string[] = [];
+    if (event === 'cardAdded' || event === 'cardMoved') {
+      const a = before.trello;
+      const b = after.trello;
+      if (!a || !b || a.url !== b.url) return [];
+      if (!cards) {
+        const previous = new Map(a.cards.map((c) => [c.id, c.list]));
+        cards = changes(b.cards, (c) => Number(previous.has(c.id)) | (Number(previous.get(c.id) === c.list) << 1));
+      }
+      for (const [i, card] of b.cards.entries()) {
+        if (!(cards[i]! & mask) || (rule.list && rule.list !== card.list)) continue;
+        const key = /^https:\/\/trello\.com\/c\/([a-zA-Z0-9]{8})$/.exec(card.url)?.[1];
+        if (key) refs.push(key);
+      }
+      return refs;
+    }
+    const a = before.github;
+    const b = after.github;
+    if (!a || !b || a.repo !== rule.source || b.repo !== a.repo) return [];
+    if (event === 'issueAdded') {
+      if (!issues) {
+        const previous = new Set(a.issues.map((i) => i.number));
+        issues = changes(b.issues, (i) => Number(previous.has(i.number)));
+      }
+      for (const [i, issue] of b.issues.entries()) if (issues[i]! & mask) refs.push(String(issue.number));
+    } else {
+      if (!pulls) {
+        const previous = new Map(a.pulls.map((p) => [p.number, p]));
+        pulls = changes(b.pulls, (p) => {
+          const old = previous.get(p.number);
+          return old ? 1 | (Number(old.sha === p.sha) << 1) | (pullFlags(old) << 2) | (pullFlags(p) << 5) : 0;
+        });
+      }
+      for (const [i, pull] of b.pulls.entries()) if (pulls[i]! & mask) refs.push(String(pull.number));
+    }
+    return refs;
+  };
+}
+
+export function matchingRefs(rule: AutomationRule, before: ProviderData, after: ProviderData) {
+  return sourceChanges(before, after)(rule);
 }
 
 /** Load current house bans and project roles, including the author and the Slack approver. */
@@ -124,10 +153,11 @@ function stage(host: TeamHost, row: Row, data: ProviderData, revision: number) {
   const lines: string[] = [];
   // Keep the cooldown separate from dismissible history and the bounded webhook receipt queue.
   const recent = state.lastAttempt !== undefined && state.lastAttempt > now - 60_000;
+  const matches = sourceChanges(before, data);
   for (const rule of state.rules) {
     if (automationSource(rule.event) !== provider || rule.source !== destinations[provider] || !admins.has(rule.by))
       continue;
-    const refs = [...new Set(matchingRefs(rule, before, data))];
+    const refs = [...new Set(matches(rule))];
     if (!refs.length) continue;
     const run: AutomationRun = {
       id: next++,
