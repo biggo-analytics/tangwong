@@ -1,11 +1,10 @@
 import { expect, type Page, test } from '@playwright/test';
-import { closePeople, twoInHouse } from './helpers';
+import { closePeople, openActivity, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 const hub = (page: Page) => page.getByRole('dialog', { name: 'พื้นที่ทีม' });
 async function open(page: Page) {
-  await page.getByRole('button', { name: 'กิจกรรมในบ้าน', exact: true }).click();
-  await page.getByRole('dialog', { name: 'กิจกรรมในบ้าน' }).getByRole('button', { name: 'พื้นที่ทีม', exact: true }).click();
+  await openActivity(page, 'พื้นที่ทีม');
   return hub(page);
 }
 

@@ -1,14 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { TEAM_FEATURES, teamLabels } from '@tangwong/protocol/team';
-import { closePeople, twoInHouse } from './helpers';
+import { closePeople, openActivity, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
 test('management tools start disabled and share opted-in work without external accounts', async ({ browser }) => {
   const errors: string[] = [];
   const { a } = await twoInHouse(browser, errors, 'บ้านวางแผน', undefined, 'v1');
-  await a.getByRole('button', { name: 'กิจกรรมในบ้าน', exact: true }).click();
-  await a.getByRole('dialog', { name: 'กิจกรรมในบ้าน' }).getByRole('button', { name: 'พื้นที่ทีม', exact: true }).click();
+  await openActivity(a, 'พื้นที่ทีม');
   const hub = a.getByRole('dialog', { name: 'พื้นที่ทีม' });
   const tools = ['manager', 'search', 'workload', 'timesheet', 'executive', 'automation'] as const;
   const click = (name: string) => hub.getByRole('button', { name, exact: true }).click();

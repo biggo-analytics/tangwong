@@ -1,13 +1,10 @@
 import { expect, type Page, test } from '@playwright/test';
-import { closePeople, twoInHouse } from './helpers';
+import { closePeople, openActivity, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 const modal = (page: Page) => page.getByRole('dialog', { name: 'กิจกรรมในบ้าน' });
 const pane = (page: Page) => modal(page).locator('.activity-pane');
-async function open(page: Page, label: string) {
-  await page.getByRole('button', { name: 'กิจกรรมในบ้าน', exact: true }).click();
-  await modal(page).getByRole('button', { name: label, exact: true }).click();
-}
+const open = async (page: Page, label: string) => void (await openActivity(page, label));
 
 test('office booking, attendance, help signs and a shared Pomodoro work across browser contexts', async ({
   browser,

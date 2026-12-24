@@ -102,6 +102,10 @@ const SUIT_V=['<path d="M12 2.5C9 6 4 9.2 4 13.6a4 4 0 0 0 6.6 3L9.6 21.5h4.8l-1
 const SV=SUIT_V.map(p=>`<svg class="sv" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">${p}</svg>`);
 const SUIT_SVG=SUITBM.map((rows,i)=>svgRows(rows,{X:(i===1||i===2)?'#C8372D':'#1C2130'}));
 Object.assign(STROKE,{
+ gift:'<rect x="3.5" y="8.5" width="17" height="4" rx="1"/><path d="M5 12.5V20h14v-7.5M12 8.5V20M12 8.5C9 8.5 7.5 7 7.5 5.7S9 3.5 10.5 4.5 12 8.5 12 8.5zM12 8.5c3 0 4.5-1.5 4.5-2.8S15 3.5 13.5 4.5 12 8.5 12 8.5z"/>',
+ leaf:'<path d="M5 19c0-8 5-13 15-14 0 10-5 15-13 15M5 19c2-5 5-8 9-10"/>',
+ shirt:'<path d="M8.5 4L3.5 7l2 4 2.5-1V20h8V10l2.5 1 2-4-5-3a3.5 3.5 0 0 1-7 0z"/>',
+ paw:'<circle cx="7" cy="10" r="1.8"/><circle cx="11" cy="6.5" r="1.8"/><circle cx="16" cy="7" r="1.8"/><circle cx="19" cy="11.5" r="1.8"/><path d="M12 12c-3 0-5.5 3-5.5 5.5 0 1.6 1.3 2.5 3 2.2 1-.2 1.6-.5 2.5-.5s1.6.3 2.5.5c1.7.3 3-.6 3-2.2C17.5 15 15 12 12 12z"/>',
  grid:'<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
  poll:'<path d="M4 20h16"/><rect x="5.5" y="11" width="3" height="6" rx="1"/><rect x="10.5" y="6" width="3" height="11" rx="1"/><rect x="15.5" y="9" width="3" height="8" rx="1"/>',
  like:'<path d="M7 10.5v10H4.5a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1zM7 10.5l4-7.5a2.3 2.3 0 0 1 2.6 2.8L13 9.5h5.5a2 2 0 0 1 2 2.4l-1.4 7a2 2 0 0 1-2 1.6H7"/>',
