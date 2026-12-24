@@ -1,23 +1,26 @@
-import { type Dir, HAIRS, type Look, SHIRTS, SKINS } from '@tangwong/protocol';
+import type { Dir, Look } from '@tangwong/protocol';
+import { lzTraits, warmLzTraits } from '../art/lz-traits';
+import { lzOf } from '../lib/look-lz';
 import type { OfficeDraw } from './office-model';
 
 const yaw = { down: 0, left: Math.PI / 2, up: Math.PI, right: -Math.PI / 2 };
 const ink = '#242236';
 const denim = '#394963';
-const ivory = '#ffefcd';
 
-/** A small block figure in the same colours and proportions as the map character. */
+/** A small block figure in the colours of the map character's layered look. */
 export function drawAvatar(
   draw: OfficeDraw,
   actor: { x: number; y: number; dir: Dir; walk: number; moving: boolean; sit: boolean },
   look: Look,
+  uid: string,
   mine: boolean,
   speaking: boolean,
 ): void {
   const { x, y, dir, sit, moving, walk } = actor;
-  const skin = SKINS[look.skin] ?? SKINS[0];
-  const hair = HAIRS[look.hair] ?? HAIRS[0];
-  const shirt = SHIRTS[look.shirt] ?? SHIRTS[0];
+  // the same character as the map: the layered look (or the one their id gives), as plain colours and a hair shape
+  const lz = lzOf(look, uid);
+  void warmLzTraits(lz);
+  const { skin, hair, shirt, style } = lzTraits(lz);
   const angle = yaw[dir];
   const c = Math.cos(angle);
   const s = Math.sin(angle);
@@ -59,12 +62,6 @@ export function drawAvatar(
   }
   part(0, 0, 10.2 + rise, 7.5, 5, 6.5, shirt);
   part(0, 0, 16 + rise, 3.5, 3.5, 1.6, skin);
-  const trim = shirt === '#EEF1F4' ? denim : ivory;
-  if (look.pattern === 'stripe') part(0, 0, 13 + rise, 7.6, 5.25, 1.15, trim);
-  if (look.pattern === 'flower') {
-    part(1.6, 2.55, 13.8 + rise, 2.3, 0.3, 0.9, trim);
-    part(1.6, 2.55, 13.1 + rise, 0.9, 0.4, 2.3, trim);
-  }
 
   const head = 17 + rise;
   part(0, 0.1, head, 9.6, 8.5, 7.9, skin);
@@ -75,7 +72,6 @@ export function drawAvatar(
   }
   part(0, 4.4, head + 1.35, 1.65, 0.32, speaking ? 1.25 : 0.5, '#893f37');
 
-  const style = look.style;
   const long = style === 'long' || style === 'bob';
   const base = style === 'long' ? -4 : style === 'bob' ? -0.4 : 2;
   const top = style === 'bald' ? 5.1 : 7.4;

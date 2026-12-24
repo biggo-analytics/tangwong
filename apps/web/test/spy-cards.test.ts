@@ -1,9 +1,12 @@
 import type { Look } from '@tangwong/protocol';
+import { h, render } from 'preact';
+import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHARS } from '../src/art/chars';
 import { DECOR_BY_ID } from '../src/art/decor';
 import { drawPlaceIcon, LONG_HAIR_GROUPS, placeCard, ROLE_LOOK, spyCard } from '../src/art/spy-looks';
 import { buildScene, loadSpyArt, SCENES } from '../src/art/spy-scenes';
+import { GameCard } from '../src/games/spy/cards';
 import { ctxOf, usePixelCanvas } from './pixel-canvas';
 
 /*
@@ -83,22 +86,63 @@ describe('the place card', () => {
     expect(loadSpyArt).not.toHaveBeenCalled();
   });
 
-  it('fails when the art does not load, and keeps that answer', async () => {
-    vi.mocked(loadSpyArt).mockReturnValueOnce(Promise.reject(new Error('rooms atlas missing')));
+  it('shares a failed request, then retries the same place and caches its picture', async () => {
+    vi.mocked(loadSpyArt).mockRejectedValueOnce(new Error('rooms atlas missing'));
     const me = look({ body: 2, eyes: 2, outfit: 2, hair: SHORT, acc: -1 });
-    await expect(placeCard('bank', 1, me)).rejects.toThrow('rooms atlas missing');
-    await expect(placeCard('bank', 1, me)).rejects.toThrow('rooms atlas missing');
+    const failed = placeCard('bank', 1, me);
+    expect(placeCard('bank', 1, me)).toBe(failed);
+    await expect(failed).rejects.toThrow('rooms atlas missing');
     expect(buildScene).not.toHaveBeenCalled();
+    const retry = placeCard('bank', 1, me);
+    expect((await retry).dataset.scene).toBe('bank');
+    expect(placeCard('bank', 1, me)).toBe(retry);
+    expect(loadSpyArt).toHaveBeenCalledTimes(2);
+    expect(buildScene).toHaveBeenCalledOnce();
   });
 });
 
 describe('the spy card', () => {
-  it('builds the dim room once and hands out the same picture after', async () => {
+  it('retries missing art, builds the dim room once and hands out the same picture after', async () => {
+    vi.mocked(loadSpyArt).mockRejectedValueOnce(new Error('missing sheet'));
+    await expect(spyCard()).rejects.toThrow('missing sheet');
     const a = spyCard();
     expect(spyCard()).toBe(a);
     expect((await a).dataset.scene).toBe('spy');
     expect(buildScene).toHaveBeenCalledExactlyOnceWith('spy', SCENES.spy);
   });
+});
+
+it('keeps the written role during an outage, retries on reveal and clears the secret even if the back fails', async () => {
+  const host = document.createElement('div');
+  const place = { id: 'cafe', name: 'คาเฟ่', role: 'บาริสต้า', roleIndex: 0 };
+  const toggle = () =>
+    act(() => {
+      host.querySelector('.gc-btn')!.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', bubbles: true }));
+    });
+  usePixelCanvas();
+  const load = vi.mocked(loadSpyArt);
+  try {
+    load.mockRejectedValue(new Error('offline'));
+    await act(() => render(h(GameCard, { place, look: null }), host));
+    const scene = host.querySelector<HTMLCanvasElement>('.spy-scene')!;
+    expect(scene.dataset.ready).toBe('0');
+    expect(host.textContent).toContain(place.role);
+    await toggle();
+    expect(host.textContent).not.toContain(place.name);
+    load.mockResolvedValue(undefined);
+    await toggle();
+    await expect.poll(() => scene.dataset.ready).toBe('1');
+    expect(ctxOf(scene).calls.at(-1)?.op).toBe('drawImage');
+    load.mockRejectedValueOnce(new Error('offline again'));
+    await toggle();
+    expect(scene.dataset.ready).toBe('0');
+    expect(ctxOf(scene).calls.at(-1)?.op).toBe('clearRect');
+    expect(host.textContent).not.toContain(place.role);
+  } finally {
+    act(() => render(null, host));
+    load.mockResolvedValue(undefined);
+    vi.restoreAllMocks();
+  }
 });
 
 describe('the place icon', () => {

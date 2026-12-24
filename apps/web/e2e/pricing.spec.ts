@@ -48,7 +48,11 @@ test('signed-in users can prepare an enterprise request from home without creati
   page,
 }) => {
   await reserveSignup();
-  await expect(await page.request.post('/api/me', { data: { name: 'ผู้ทดสอบ', look: DEFAULT_LOOK } })).toBeOK();
+  await expect(
+    await page.request.post('/api/me', {
+      data: { name: 'ผู้ทดสอบ', look: { ...DEFAULT_LOOK, lz: { body: 1, eyes: 1, outfit: 1, hair: 1, acc: -1 } } },
+    }),
+  ).toBeOK();
   await page.goto('/');
   await expect(page.getByLabel('ชื่อบ้าน')).toBeVisible();
   const changes: string[] = [];

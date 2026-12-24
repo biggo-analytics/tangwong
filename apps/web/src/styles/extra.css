@@ -484,7 +484,7 @@
   }
   .lze-stage-cv {
     width: 64px;
-    height: 128px;
+    height: 104px;
   }
   .lze-turn {
     justify-content: center;
@@ -7855,6 +7855,31 @@ body.pen-page .dock {
   width: 14px;
   height: 14px;
   vertical-align: -2px;
+}
+
+/* the one-time dialog for people still on the classic figure */
+.newlook {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  text-align: center;
+  max-width: 340px;
+}
+.newlook-face {
+  image-rendering: pixelated;
+  width: 64px;
+  height: 104px;
+}
+.newlook-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+/* first visit: the editor shows the stage and presets, the options open behind one button */
+.lze-more {
+  align-self: flex-start;
 }
 
 /* “อื่น ๆ” menu: grouped rows with an icon tile, on/off switches, and four small links at the bottom. */

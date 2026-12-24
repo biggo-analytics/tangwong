@@ -3,15 +3,13 @@ import { closePeople, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
-test('layered character: pick parts, a housemate sees it drawn, switching back to the old style removes it', async ({
-  browser,
-}) => {
+test('layered character: pick parts and a housemate sees it drawn', async ({ browser }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านตัวละคร');
   const cvA = a.locator('#wc');
   const cvB = b.locator('#wc');
-  await expect(cvA).toHaveAttribute('data-lz', '0');
-  await expect(cvB).toHaveAttribute('data-lz', '0');
+  // everyone is drawn layered from the start (a person with no layered look gets one from their id)
+  await expect(cvA).toHaveAttribute('data-lz', '2', { timeout: 15000 });
 
   const openEditor = async () => {
     await a.getByRole('button', { name: /^สถานะ:/ }).click();
@@ -22,7 +20,8 @@ test('layered character: pick parts, a housemate sees it drawn, switching back t
   await openEditor();
   const dlg = a.getByRole('dialog');
   await expect(dlg.getByText('LimeZu (limezu.itch.io)')).toBeVisible();
-  await dlg.getByRole('button', { name: 'ตัวละครแบบใหม่' }).click();
+  // no choice of avatar style: the layered editor is all there is
+  await expect(dlg.getByRole('button', { name: 'แบบเดิม' })).toHaveCount(0);
   const tab = (n: string) => dlg.getByRole('tab', { name: n, exact: true }).click();
   await expect(dlg.getByRole('tab')).toHaveCount(5);
   // the stage turns through 4 directions and is a whole-number 6x of the 16x32 frame
@@ -56,19 +55,12 @@ test('layered character: pick parts, a housemate sees it drawn, switching back t
   expect(look.lz!.acc).toBeGreaterThanOrEqual(0);
 
   // both maps draw A (and A's own map draws A) with the layered sprite once its parts have loaded
-  await expect(cvB).toHaveAttribute('data-lz', '1', { timeout: 15000 });
-  await expect(cvB).toHaveAttribute('data-lz-names', 'ต้น');
-  await expect(cvA).toHaveAttribute('data-lz', '1', { timeout: 15000 });
+  await expect(cvB).toHaveAttribute('data-lz', '2', { timeout: 15000 });
+  await expect(cvB).toHaveAttribute('data-lz-names', /ต้น/);
 
   // the part files really came from the pack folder
   const res = await a.request.get('/chars/hair/Hairstyle_07_01.png');
   expect(res.ok()).toBe(true);
 
-  // back to the old style
-  await openEditor();
-  await a.getByRole('dialog').getByRole('button', { name: 'แบบเดิม' }).click();
-  await a.getByRole('dialog').getByRole('button', { name: 'บันทึก' }).click();
-  await expect(cvB).toHaveAttribute('data-lz', '0', { timeout: 15000 });
-  await expect(cvA).toHaveAttribute('data-lz', '0');
   expect(errors).toEqual([]);
 });

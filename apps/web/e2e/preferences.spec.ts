@@ -11,7 +11,7 @@ test('language and system theme change without losing the nickname or resetting 
   await page.getByRole('combobox', { name: /Language/ }).selectOption('en');
   await expect(page.getByLabel('Nickname')).toHaveValue('Som');
   await expect(root).toHaveAttribute('lang', 'en');
-  await page.getByRole('button', { name: 'Layered' }).click();
+  await page.getByRole('button', { name: 'Customize' }).click();
   await page.getByRole('tab', { name: 'Hair' }).press('ArrowRight');
   await expect(page.getByRole('tab', { name: 'Outfit' })).toBeFocused();
   await expect(page.getByRole('tabpanel', { name: 'Outfit' })).toBeVisible();

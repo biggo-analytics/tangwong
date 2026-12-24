@@ -11,6 +11,7 @@ import { DisplayOptions } from './DisplayOptions';
 import { Home } from './Home';
 import { ImageViewer } from './ImageViewer';
 import { Landing } from './Landing';
+import { NewLook } from './NewLook';
 import { Privacy, PrivacyLink } from './Privacy';
 import { useLoginResult } from './SignIn';
 import { StaleBar } from './StaleBar';
@@ -84,6 +85,7 @@ export function App() {
     <>
       {page}
       <ImageViewer />
+      {me.value && <NewLook key={me.value.uid} />}
       <StaleBar />
       <div id="toasts" role="status" aria-live="polite">
         {toasts.value.map((t) => (

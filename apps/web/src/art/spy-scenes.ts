@@ -2,10 +2,11 @@
 // (the game's decor atlas, Room Builder floor and wall tiles, the layered character parts) plus the hand-drawn signature
 // pieces of src/art/spy-drawn.ts. The figure in a scene is the player's own avatar, dressed in the role's outfit or hat when
 // the pack has a match (src/art/spy-looks.ts). Used by the game screen (games/spy) and, as a mock-up, by spy-pilot.html.
+import { pieces, url as piecesUrl } from 'virtual:spy-pieces';
 import { CHARS } from './chars';
 import { DECOR_BY_ID, drawDecor, loadDecor } from './decor';
 import roomsCatalog from './rooms.json';
-import { drawDrawn, weddingLayer } from './spy-drawn';
+import { weddingLayer } from './spy-drawn';
 
 export const TILE = 16;
 export const W = 112; // scene size in px: 7 tiles wide
@@ -858,18 +859,41 @@ export const loadImg = (src: string) =>
 
 let decorImg: HTMLImageElement;
 let roomsImg: HTMLImageElement;
-/** The two atlases the scenes are cut from (after loadSpyArt). */
+let piecesImg: HTMLImageElement;
+/** The two base atlases the scenes are cut from (after loadSpyArt). */
 export const atlases = () => ({ decor: decorImg, rooms: roomsImg });
 let loading: Promise<void> | null = null;
-/** Load the decor atlas and the room-builder atlas once. Rejects when one is missing. */
+/** Only the Spy game loads these sheets. A temporary network error can be retried. */
 export function loadSpyArt(): Promise<void> {
-  loading ??= Promise.all([loadDecor(), loadImg(roomsCatalog.atlas)]).then(([d, r]) => {
-    if (!r) throw new Error('rooms atlas missing');
-    decorImg = d;
-    roomsImg = r;
-  });
+  loading ??= Promise.all([loadDecor(), loadImg(roomsCatalog.atlas), loadImg(piecesUrl)])
+    .then(([d, r, sheet]) => {
+      if (!r || !sheet) throw new Error('Missing Spy scene atlas');
+      decorImg = d;
+      roomsImg = r;
+      piecesImg = sheet;
+    })
+    .catch((error) => {
+      loading = null;
+      throw error;
+    });
   return loading;
 }
+
+/** The inner bottom-left stays at (x, base), with a one-pixel margin around the piece. */
+function drawDrawn(g: CanvasRenderingContext2D, id: string, x: number, base: number, flip = false) {
+  const [sx, sy, w, h] = pieces[id]!;
+  const dx = x - 1;
+  const dy = base - h + 1;
+  if (!flip) g.drawImage(piecesImg, sx, sy, w, h, dx, dy, w, h);
+  else {
+    g.save();
+    g.translate(dx + w, dy);
+    g.scale(-1, 1);
+    g.drawImage(piecesImg, sx, sy, w, h, 0, 0, w, h);
+    g.restore();
+  }
+}
+
 const partCache = new Map<string, Promise<HTMLImageElement | null>>();
 export const part = (layer: 'body' | 'eyes' | 'outfit' | 'hair' | 'acc', i: number) => {
   const p = CHARS[layer][i];

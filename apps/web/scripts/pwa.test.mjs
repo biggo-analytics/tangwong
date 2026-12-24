@@ -37,6 +37,16 @@ test('packed catalogs restore every original label, optional field, coordinate a
   }
 });
 
+test('Spy props use a versioned, size-limited sheet outside the startup shell', () => {
+  const files = fs.readdirSync(path.join(dist, 'assets')).filter((f) => /^spy-pieces-[\w-]+\.png$/.test(f));
+  assert.equal(files.length, 1);
+  const [file] = files;
+  const png = read(`assets/${file}`);
+  assert.equal(pngSize(png)[0], 256);
+  assert.ok(png.length <= 16 * 1024, `Spy props use ${png.length} bytes`);
+  assert.ok(!read('index.html').includes(file) && !read('sw.js').includes(file));
+});
+
 test('the full privacy table is available offline as versioned, size-limited data', () => {
   const rows = fs.readdirSync(path.join(dist, 'assets')).find((name) => /^privacy-rows-[\w-]+\.json$/.test(name));
   assert.ok(rows && read('sw.js').includes(`/assets/${rows}`));

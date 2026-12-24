@@ -1,21 +1,11 @@
-import { ACC_COUNT, BODY_COUNT, EYES_COUNT, HAIR_COUNT, type LayeredLook, OUTFIT_COUNT } from '@tangwong/protocol';
+import type { LayeredLook } from '@tangwong/protocol';
 import type { JSX } from 'preact';
 import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
 import { CHARS, type CharLayer, type CharPart } from '../art/chars';
 import { CROPS, type Crop, drawFrame, lzImages } from '../art/lzdraw';
 import { t } from '../lib/i18n';
+import { randomLz } from '../lib/look-lz';
 import { visibleInterval } from '../lib/visible-tick';
-
-const rnd = (n: number) => Math.floor(Math.random() * n);
-export function randomLz(): LayeredLook {
-  return {
-    body: rnd(BODY_COUNT),
-    eyes: rnd(EYES_COUNT),
-    outfit: rnd(OUTFIT_COUNT),
-    hair: rnd(HAIR_COUNT),
-    acc: Math.random() < 0.6 ? -1 : rnd(ACC_COUNT),
-  };
-}
 
 const TABS: [CharLayer, string, string][] = [
   ['body', 'ผิว', 'Skin'],
@@ -135,11 +125,15 @@ export function LzEditor({
   lz,
   onChange,
   onRandom,
+  compact = false,
 }: {
   lz: LayeredLook;
   onChange: (p: Partial<LayeredLook>) => void;
   onRandom: (l: LayeredLook) => void;
+  /** First visit: only the stage and the ready-made sets show; the tabs and options open behind "แต่งเอง". */
+  compact?: boolean;
 }) {
+  const [more, setMore] = useState(false);
   const [tab, setTab] = useState<CharLayer>('hair');
   const [dir, setDir] = useState(3); // down
   const presets = useMemo(() => Array.from({ length: 8 }, randomLz), []);
@@ -198,7 +192,7 @@ export function LzEditor({
             aria-label={`${label} ${parts[same]?.name ?? g}`}
             onClick={() => set(tab, same)}
           >
-            <Pic lz={{ ...lz, [tab]: same }} crop={CROP_OF[tab]} />
+            <Pic lz={{ ...lz, [tab]: same, ...(tab === 'hair' ? { acc: -1 } : {}) }} crop={CROP_OF[tab]} />
           </button>
         );
       }),
@@ -243,63 +237,72 @@ export function LzEditor({
           </button>
         ))}
       </div>
-      <div class="lze-tabs" role="tablist" aria-label={t('ปรับตัวละคร', 'Customize avatar')}>
-        {TABS.map(([l, name, english], i) => (
-          <button
-            type="button"
-            role="tab"
-            key={l}
-            id={`${id}-${l}`}
-            aria-controls={id}
-            aria-selected={tab === l}
-            tabIndex={tab === l ? 0 : -1}
-            onKeyDown={(e) => {
-              const next =
-                e.key === 'ArrowRight'
-                  ? (i + 1) % TABS.length
-                  : e.key === 'ArrowLeft'
-                    ? (i + TABS.length - 1) % TABS.length
-                    : e.key === 'Home'
-                      ? 0
-                      : e.key === 'End'
-                        ? TABS.length - 1
-                        : -1;
-              if (next < 0) return;
-              e.preventDefault();
-              const layer = TABS[next]![0];
-              setTab(layer);
-              document.getElementById(`${id}-${layer}`)?.focus();
-            }}
-            onClick={() => setTab(l)}
-          >
-            {t(name, english)}
-          </button>
-        ))}
-      </div>
-      <div id={id} class="lze-grid" role="tabpanel" aria-labelledby={`${id}-${tab}`} data-tab={tab}>
-        {cards}
-      </div>
-      {colours.length > 0 && (
-        <div class="lze-colours">
-          <small>{t('สี', 'Color')}</small>
-          {colours.map((i) => (
-            <button
-              type="button"
-              class="lze-sw"
-              key={i}
-              aria-pressed={lz[tab] === i}
-              aria-label={`${t('สี', 'Color')} ${parts[i]?.c}`}
-              onClick={() => set(tab, i)}
-            >
-              {/* the colour shown on the part it colours: head for hair/accessory, chest for clothes */}
-              <Pic
-                lz={{ ...lz, [tab]: i }}
-                crop={tab === 'outfit' ? 'torso' : 'head'}
-                zoom={tab === 'outfit' ? 3 : 2}
-              />
-            </button>
-          ))}
-        </div>
+      {compact && (
+        <button type="button" class="btn sm ghost lze-more" aria-expanded={more} onClick={() => setMore(!more)}>
+          {t('แต่งเอง', 'Customize')}
+        </button>
+      )}
+      {(!compact || more) && (
+        <>
+          <div class="lze-tabs" role="tablist" aria-label={t('ปรับตัวละคร', 'Customize avatar')}>
+            {TABS.map(([l, name, english], i) => (
+              <button
+                type="button"
+                role="tab"
+                key={l}
+                id={`${id}-${l}`}
+                aria-controls={id}
+                aria-selected={tab === l}
+                tabIndex={tab === l ? 0 : -1}
+                onKeyDown={(e) => {
+                  const next =
+                    e.key === 'ArrowRight'
+                      ? (i + 1) % TABS.length
+                      : e.key === 'ArrowLeft'
+                        ? (i + TABS.length - 1) % TABS.length
+                        : e.key === 'Home'
+                          ? 0
+                          : e.key === 'End'
+                            ? TABS.length - 1
+                            : -1;
+                  if (next < 0) return;
+                  e.preventDefault();
+                  const layer = TABS[next]![0];
+                  setTab(layer);
+                  document.getElementById(`${id}-${layer}`)?.focus();
+                }}
+                onClick={() => setTab(l)}
+              >
+                {t(name, english)}
+              </button>
+            ))}
+          </div>
+          <div id={id} class="lze-grid" role="tabpanel" aria-labelledby={`${id}-${tab}`} data-tab={tab}>
+            {cards}
+          </div>
+          {colours.length > 0 && (
+            <div class="lze-colours">
+              <small>{t('สี', 'Color')}</small>
+              {colours.map((i) => (
+                <button
+                  type="button"
+                  class="lze-sw"
+                  key={i}
+                  aria-pressed={lz[tab] === i}
+                  aria-label={`${t('สี', 'Color')} ${parts[i]?.c}`}
+                  onClick={() => set(tab, i)}
+                >
+                  {/* the colour shown on the part it colours: head for hair/accessory, chest for clothes */}
+                  <Pic
+                    lz={{ ...lz, [tab]: i }}
+                    crop={tab === 'outfit' ? 'torso' : 'head'}
+                    zoom={tab === 'outfit' ? 3 : 2}
+                  />
+                </button>
+              ))}
+            </div>
+          )}
+        </>
       )}
     </div>
   );

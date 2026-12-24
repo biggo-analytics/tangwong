@@ -18,6 +18,8 @@ const mount = async (page: VNode) => {
   // Let the providers and linked-accounts effects settle before exercising their controls.
   await act(() => Promise.resolve());
 };
+// saving first reads the character's pictures (they fail at once here): let that finish
+const settle = () => act(() => new Promise<void>((ok) => setTimeout(ok, 0)));
 const button = (name: string) =>
   [...host.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === name);
 const click = (name: string) =>
@@ -34,7 +36,15 @@ const change = (selector: string, value: string) =>
   });
 const latest = () => toasts.value.at(-1)?.text;
 
+// the part pictures of a character never load here: fail at once instead of waiting
+class NoPicture {
+  onerror: (() => void) | null = null;
+  set src(_: string) {
+    queueMicrotask(() => this.onerror?.());
+  }
+}
 beforeEach(() => {
+  vi.stubGlobal('Image', NoPicture);
   document.body.append(host);
   me.value = profile;
   language.value = 'en';
@@ -46,6 +56,7 @@ afterEach(async () => {
   await act(() => render(null, host));
   host.remove();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   navigate('/', true);
   me.value = undefined;
   knownHouses.value = [];
@@ -306,7 +317,7 @@ it('switches language and theme while keeping the draft and restores focus after
   expect(button('ติดตั้งเป็นแอป')).toBeUndefined();
 });
 
-it('validates a guest nickname and preserves custom colors and style across a failed save', async () => {
+it('validates a guest nickname and keeps the layered choice across a failed save', async () => {
   me.value = null;
   const save = vi.spyOn(api, 'saveMe').mockRejectedValueOnce(offline).mockResolvedValue(profile);
   await mount(<App />);
@@ -315,35 +326,49 @@ it('validates a guest nickname and preserves custom colors and style across a fa
   expect(save).not.toHaveBeenCalled();
   expect(latest()).toBe('Enter a nickname.');
   await change('[autocomplete=nickname]', '  Pat  ');
+  // there is no choice between avatar styles: the layered editor is the only one
+  expect(button('Classic')).toBeUndefined();
+  expect(button('Layered')).toBeUndefined();
+  // on a first visit the tabs and options stay folded until "Customize"
+  expect(button('Skin')).toBeUndefined();
   await click('Customize');
-  await click('Skin tone 2');
-  await click('Short');
-  await click('Stripes');
+  await click('Skin');
+  await click('Skin 2');
   await click('Continue');
-  expect(save).toHaveBeenCalledWith('Pat', expect.objectContaining({ skin: 1, style: 'short', pattern: 'stripe' }));
-  expect(button('Skin tone 2')?.getAttribute('aria-pressed')).toBe('true');
+  await settle();
+  // the classic fields ride along (palette indexes), for clients that are still open
+  expect(save).toHaveBeenCalledWith(
+    'Pat',
+    expect.objectContaining({
+      skin: expect.any(Number),
+      style: expect.any(String),
+      pattern: 'none',
+      lz: expect.objectContaining({ body: 1 }),
+    }),
+  );
+  expect(button('Skin 2')?.getAttribute('aria-pressed')).toBe('true');
   expect(me.value).toBeNull();
   await click('Continue');
+  await settle();
   expect(button('Pat · Edit profile')).toBeDefined();
 });
 
-it('retains layered avatar edits across editor switches and closes the profile dialog after saving', async () => {
+it('retains layered avatar edits and closes the profile dialog after saving', async () => {
   const save = vi.spyOn(api, 'saveMe').mockResolvedValue({ ...profile, name: 'Som' });
   await mount(<Home />);
   await click('Pat · Edit profile');
   await change('[autocomplete=nickname]', 'Som');
-  await click('Layered');
   await act(() => {
     button('Hair')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
   });
   expect(document.activeElement).toBe(button('Skin'));
   expect(button('Skin')?.getAttribute('aria-controls')).toBe(host.querySelector('[role=tabpanel]')?.id);
   await click('Skin 2');
-  await click('Classic');
-  await click('Layered');
+  await click('Hair');
   await click('Skin');
   expect(button('Skin 2')?.getAttribute('aria-pressed')).toBe('true');
   await click('Save');
+  await settle();
   expect(save).toHaveBeenCalledWith('Som', expect.objectContaining({ lz: expect.objectContaining({ body: 1 }) }));
   expect(host.querySelector('[role=dialog]')).toBeNull();
   expect(button('Som · Edit profile')).toBeDefined();

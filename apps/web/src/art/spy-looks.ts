@@ -1,6 +1,7 @@
 // What a player looks like on a หาสายลับ card: their own avatar (the layered LimeZu character), dressed in the role's
 // outfit and accessory when the pack has one that fits. Pure data and small helpers; spy-scenes.ts draws the picture.
 import type { Look } from '@tangwong/protocol';
+import { seededLz } from '../lib/look-lz';
 import { CHARS } from './chars';
 import { DECOR_BY_ID, drawDecor } from './decor';
 import { atlases, buildScene, type Figure, loadSpyArt, OWN, SCENES } from './spy-scenes';
@@ -340,8 +341,8 @@ export const ROLE_LOOK: Readonly<Record<string, readonly (readonly [number, numb
 export const LONG_HAIR_GROUPS: ReadonlySet<number> = new Set([4, 9, 15, 26, 27, 28, 29]);
 
 /** The player's own parts as a figure; a player with an older, non-layered look gets the pilot's default avatar. */
-export function avatarOf(look: Look | undefined | null): Partial<Figure> {
-  const lz = look?.lz;
+export function avatarOf(look: Look | undefined | null, uid?: string): Partial<Figure> {
+  const lz = look?.lz ?? (uid ? seededLz(uid) : undefined);
   if (lz)
     return { body: lz.body, eyes: lz.eyes, outfit: lz.outfit, hair: lz.hair, acc: lz.acc >= 0 ? lz.acc : undefined };
   return { ...OWN, body: (look?.skin ?? 2) % CHARS.body.length };
@@ -352,8 +353,13 @@ export const wearsDress = (avatar: Partial<Figure>): boolean =>
   LONG_HAIR_GROUPS.has(CHARS.hair[avatar.hair ?? OWN.hair!]?.g ?? 0);
 
 /** The figure of a player in a place, as overrides for the scene's figure: own avatar plus the role's outfit and accessory. */
-export function roleFigure(location: string, role: number, look: Look | undefined | null): Partial<Figure> {
-  const own = avatarOf(look);
+export function roleFigure(
+  location: string,
+  role: number,
+  look: Look | undefined | null,
+  uid?: string,
+): Partial<Figure> {
+  const own = avatarOf(look, uid);
   const [outfit, acc] = ROLE_LOOK[location]?.[role] ?? [-1, -1];
   return { ...own, outfit: outfit >= 0 ? outfit : own.outfit, acc: acc >= 0 ? acc : own.acc };
 }
@@ -361,29 +367,33 @@ export function roleFigure(location: string, role: number, look: Look | undefine
 const cards = new Map<string, Promise<HTMLCanvasElement>>();
 const keyOf = (f: Partial<Figure>) => [f.body, f.eyes, f.outfit, f.hair, f.acc].join('.');
 
+/** Attach the rejection handler immediately, even if the panel closes before its first effect.
+ * Missing scenes stay missing. A failed image load or render can be retried the next time the card opens. */
+function picture(key: string, scene: string, figure?: Partial<Figure>): Promise<HTMLCanvasElement> {
+  const cached = cards.get(key);
+  if (cached) return cached;
+  const spec = SCENES[scene];
+  const pending = spec
+    ? loadSpyArt().then(() => (figure ? buildScene(scene, spec, figure) : buildScene(scene, spec)))
+    : Promise.reject<HTMLCanvasElement>(new Error(`no scene ${scene}`));
+  cards.set(key, pending);
+  void pending.catch(() => {
+    if (spec) cards.delete(key);
+  });
+  return pending;
+}
+
 /** The card picture (112x80) of a place for one player: their avatar in the role's clothes, in the place. */
 export function placeCard(location: string, role: number, look: Look | undefined | null): Promise<HTMLCanvasElement> {
   const fig = roleFigure(location, role, look);
   // the wedding has two cards: the bride's dress for long hair, the groom's suit for the rest
   const scene = location === 'wedding' && !wearsDress(fig) ? 'wedding-m' : location;
-  const key = `${scene}|${keyOf(fig)}`;
-  let hit = cards.get(key);
-  if (!hit) {
-    const spec = SCENES[scene];
-    hit = spec ? loadSpyArt().then(() => buildScene(scene, spec, fig)) : Promise.reject(new Error(`no scene ${scene}`));
-    cards.set(key, hit);
-  }
-  return hit;
+  return picture(`${scene}|${keyOf(fig)}`, scene, fig);
 }
 
 /** The spy's card picture: the dim room, as drawn in the pilot. */
 export function spyCard(): Promise<HTMLCanvasElement> {
-  let hit = cards.get('spy');
-  if (!hit) {
-    hit = loadSpyArt().then(() => buildScene('spy', SCENES.spy!));
-    cards.set('spy', hit);
-  }
-  return hit;
+  return picture('spy', 'spy');
 }
 
 /** A player's head (16x20) for the player chips, drawn from their layered look. */
