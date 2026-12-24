@@ -1,5 +1,8 @@
+import { h, render } from 'preact';
+import { act } from 'preact/test-utils';
 import { describe, expect, it } from 'vitest';
 import { imagesOf, isPlainClick, openViewer, viewer } from '../src/lib/viewer';
+import { ImageViewer } from '../src/ui/ImageViewer';
 
 const f = (id: string, type: string) => ({ id, name: id, type, size: 1, uid: 'u', by: 'u', at: 1 });
 const who = (m: { uid: string }) => `n-${m.uid}`;
@@ -23,6 +26,24 @@ describe('picture viewer', () => {
     const lone = { house: 'h', file: f('x', 'image/png'), who: 'z', at: 9 };
     openViewer(g, 'x', lone, null);
     expect(viewer.value).toMatchObject({ index: 0, images: [lone] });
+  });
+  it('handles the first arrow at dialog focus and releases the keyboard on unmount', () => {
+    const host = document.createElement('div');
+    const images = imagesOf('h', msgs, who);
+    const arrow = () => new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true });
+    document.body.append(host);
+    try {
+      openViewer(images, 'p1', images[0]!, null);
+      host.addEventListener('focusin', (event) => event.target?.dispatchEvent(arrow()), { once: true });
+      act(() => render(h(ImageViewer, {}), host));
+      expect(viewer.value?.index).toBe(1);
+      act(() => render(null, host));
+      expect(window.dispatchEvent(arrow())).toBe(true);
+    } finally {
+      act(() => render(null, host));
+      viewer.value = null;
+      host.remove();
+    }
   });
   it('only a plain left click opens the viewer', () => {
     const e = { button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false };
