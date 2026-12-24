@@ -173,7 +173,8 @@ function Card({
   );
 }
 
-type Draft = { id: number; blob: Blob; url: string; name: string };
+/** `sketch`: drawn here on a canvas (so it carries no metadata); every other picture is re-drawn before it is sent. */
+type Draft = { id: number; blob: Blob; url: string; name: string; sketch: boolean };
 let draftSeq = 0;
 
 export function Notes({ house, members = [] }: { house: HouseSession; members?: Member[] }) {
@@ -209,7 +210,7 @@ export function Notes({ house, members = [] }: { house: HouseSession; members?: 
     [],
   );
 
-  const addPics = (blobs: Blob[], names: string[] = []) => {
+  const addPics = (blobs: Blob[], names: string[] = [], sketch = false) => {
     const room = NOTE_PICS - pics.length;
     if (room <= 0) return toast(`แนบรูปได้ไม่เกิน ${NOTE_PICS} รูปต่อโน้ต`);
     if (blobs.length > room) toast(`แนบรูปได้ไม่เกิน ${NOTE_PICS} รูปต่อโน้ต ใส่ให้ ${room} รูปแรก`);
@@ -220,6 +221,7 @@ export function Notes({ house, members = [] }: { house: HouseSession; members?: 
         blob,
         url: URL.createObjectURL(blob),
         name: names[i] ?? 'รูป',
+        sketch,
       })),
     ]);
   };
@@ -251,7 +253,7 @@ export function Notes({ house, members = [] }: { house: HouseSession; members?: 
     try {
       const ids: string[] = [];
       for (const p of pics) {
-        const blob = p.blob.type === 'image/png' && p.blob.size <= SKETCH_BYTES ? p.blob : await shrinkImage(p.blob);
+        const blob = p.sketch && p.blob.size <= SKETCH_BYTES ? p.blob : await shrinkImage(p.blob);
         const file = new File(
           [blob],
           `${p.name.replace(/\.[^.]*$/, '') || 'รูป'}.${blob.type === 'image/png' ? 'png' : 'jpg'}`,
@@ -391,7 +393,7 @@ export function Notes({ house, members = [] }: { house: HouseSession; members?: 
         <SketchPad
           onDone={(blob) => {
             setSketch(false);
-            addPics([blob], ['สเก็ตช์']);
+            addPics([blob], ['สเก็ตช์'], true);
           }}
           onCancel={() => setSketch(false)}
         />
