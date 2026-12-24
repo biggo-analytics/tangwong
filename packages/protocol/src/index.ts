@@ -113,6 +113,12 @@ export const DESK_NOTE_MAX = 200;
 export const DESK_NOTES_PUBLIC = 10;
 export const DESK_NOTES_PRIVATE = 10;
 export const DESK_NOTES_PER_PERSON = 30;
+/** The id of a shared file (a picture of a note is one). */
+export const FILE_ID = /^f[A-Za-z0-9]{15}$/;
+/** A note carries at most this many pictures (uploaded first as quiet house files), and the house keeps this many notes pinned. */
+export const NOTE_PICS = 3;
+export const NOTE_PINS = 6;
+
 /** A note on the house board: up to this many characters, line breaks allowed. */
 export const BOARD_NOTE_MAX = 500;
 /** Note text with line breaks: \r\n becomes \n, then trimmed; \n is the only control character allowed. */
@@ -846,8 +852,17 @@ export const SpaceClientSchema = v.variant('t', [
   v.object({ v: V, t: v.literal('rtc'), to: sid, data: RtcSignalSchema }),
   v.strictObject({ v: V, t: v.literal('journal.pin'), badge: v.nullable(v.picklist(HOUSE_BADGES)) }),
   v.strictObject({ v: V, t: v.literal('journal.thank'), to: DmUid }),
-  v.object({ v: V, t: v.literal('note.add'), text: boardNoteText(), color: intIn(0, 4) }),
+  v.object({
+    v: V,
+    t: v.literal('note.add'),
+    text: boardNoteText(),
+    color: intIn(0, 4),
+    /** Own picture files of this house (see `FILE_ID`), at most {@link NOTE_PICS}. Old clients leave it out. */
+    pics: v.optional(v.pipe(v.array(v.pipe(v.string(), v.regex(FILE_ID))), v.maxLength(NOTE_PICS))),
+  }),
   v.object({ v: V, t: v.literal('note.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+  /** Pin a note to the top of the board, or take it down: its writer or house staff with the board permission. */
+  v.object({ v: V, t: v.literal('note.pin'), id: intIn(1, Number.MAX_SAFE_INTEGER), on: v.boolean() }),
   v.object({
     v: V,
     t: v.literal('event.add'),
@@ -1036,7 +1051,6 @@ export const INLINE_IMAGE_TYPES: readonly string[] = [
   'image/webp',
   'image/avif',
 ];
-export const FILE_ID = /^f[A-Za-z0-9]{15}$/;
 export const FileNameSchema = v.pipe(
   v.string(),
   v.trim(),
@@ -1275,6 +1289,10 @@ export interface Note {
   text: string;
   color: number;
   at: number;
+  /** Picture file ids (left out when there are none, and by older houses). */
+  pics?: string[];
+  /** Shown first on the board (left out when not pinned). */
+  pinned?: boolean;
 }
 export interface HouseEvent {
   id: number;

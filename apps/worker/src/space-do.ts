@@ -149,6 +149,7 @@ import {
   musicShuffle,
   musicWantsMore,
   type NetReport,
+  NOTE_PINS,
   NOTIFY_MAX_MS,
   NOTIFY_MAX_ROOMS,
   type Note,
@@ -465,6 +466,20 @@ export { admitMove, canHear, INTEREST_RADIUS, NEAR_RADIUS, seesShare } from './s
 export const PRIVATE_ZONES = new Set(['whisper', MEET_ZONE]);
 // built rooms (zone ids rm<id>) are private too: see isPrivateZone in the protocol
 const KEEP_NOTES = 60;
+const NOTE_COLUMNS = 'id, uid, name, text, color, at, pics, pinned';
+type NoteRow = Omit<Note, 'pics' | 'pinned'> & { pics: string; pinned: number };
+/** A stored note as the clients see it: the optional fields appear only when they have something to say. */
+function toNote(r: NoteRow): Note {
+  const { pics, pinned, ...note } = r;
+  let ids: string[] = [];
+  try {
+    const parsed: unknown = pics ? JSON.parse(pics) : [];
+    if (Array.isArray(parsed)) ids = parsed.filter((x): x is string => typeof x === 'string');
+  } catch {
+    // an unreadable list is shown as no pictures
+  }
+  return { ...note, ...(ids.length ? { pics: ids } : {}), ...(pinned ? { pinned: true } : {}) };
+}
 const KEEP_STROKES = 800;
 const MAX_EVENTS = 30;
 const EVENT_HORIZON_MS = 60 * 86_400_000;
@@ -7320,8 +7335,55 @@ export class SpaceDO extends DurableObject<Env> {
 
   private notes(): Note[] {
     return this.sql
-      .exec<Plain<Note>>('SELECT id, uid, name, text, color, at FROM notes ORDER BY id DESC LIMIT ?', KEEP_NOTES)
-      .toArray();
+      .exec<NoteRow>(`SELECT ${NOTE_COLUMNS} FROM notes ORDER BY pinned DESC, id DESC LIMIT ?`, KEEP_NOTES)
+      .toArray()
+      .map(toNote);
+  }
+
+  /** Delete the pictures of notes that are gone, unless a chat message, a vote or another note still shows them. */
+  private dropNotePics(gone: { pics: string[]; uid: string }[]) {
+    const kept = new Set(this.votePics(this.activityState('social')).keys());
+    const free = gone.flatMap(({ pics, uid }) =>
+      pics
+        .filter(
+          (id) =>
+            !kept.has(id) &&
+            this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM notes WHERE pics LIKE ?', `%"${id}"%`).one().n ===
+              0,
+        )
+        .map((id) => ({ id, uid })),
+    );
+    if (free.length) this.ctx.waitUntil(this.dropVotePics(free, new Set()));
+  }
+
+  /** A new board note. The pictures were already checked to be this person's own. */
+  private addNote(me: Peer, m: Extract<SpaceClientMsg, { t: 'note.add' }>, now: number) {
+    const pics = [...new Set(m.pics ?? [])];
+    const note = toNote(
+      this.sql
+        .exec<NoteRow>(
+          `INSERT INTO notes(uid, name, text, color, at, pics) VALUES (?, ?, ?, ?, ?, ?) RETURNING ${NOTE_COLUMNS}`,
+          me.uid,
+          me.name,
+          m.text,
+          m.color,
+          now,
+          pics.length ? JSON.stringify(pics) : '',
+        )
+        .one(),
+    );
+    // the oldest notes go; a pinned one stays until someone takes it down
+    const old = this.sql
+      .exec<NoteRow>(`SELECT ${NOTE_COLUMNS} FROM notes WHERE id <= ? AND pinned = 0`, note.id - KEEP_NOTES)
+      .toArray()
+      .map(toNote);
+    if (old.length) {
+      this.sql.exec('DELETE FROM notes WHERE id <= ? AND pinned = 0', note.id - KEEP_NOTES);
+      this.dropNotePics(old.map((n) => ({ pics: n.pics ?? [], uid: n.uid })));
+    }
+    this.count({ notes: 1 });
+    this.markDay(me.uid, 'notes', now);
+    this.broadcast({ v: 1, t: 'note', note });
   }
 
   private events(): HouseEvent[] {
@@ -8310,27 +8372,42 @@ export class SpaceDO extends DurableObject<Env> {
         return this.send(target, { v: 1, t: 'rtc', from: me.sid, data: m.data });
       }
       case 'note.add': {
-        const note = this.sql
-          .exec<Plain<Note>>(
-            'INSERT INTO notes(uid, name, text, color, at) VALUES (?, ?, ?, ?, ?) RETURNING id, uid, name, text, color, at',
-            me.uid,
-            me.name,
-            m.text,
-            m.color,
-            now,
-          )
-          .one();
-        this.sql.exec('DELETE FROM notes WHERE id <= ?', note.id - KEEP_NOTES);
-        this.count({ notes: 1 });
-        this.markDay(me.uid, 'notes', now);
-        return this.broadcast({ v: 1, t: 'note', note });
+        const pics = [...new Set(m.pics ?? [])];
+        const house = pics.length ? this.house() : null;
+        if (!pics.length) return this.addNote(me, m, now);
+        if (!house) return this.send(ws, { v: 1, t: 'error', code: 'bad_pics' });
+        // the pictures must be this person's own picture files of this house: checked first, then the note is posted
+        const files = this.env.FILES.get(this.env.FILES.idFromName(house.id));
+        return void files
+          .allPicturesOf(pics, me.uid)
+          .catch(() => false)
+          .then((ok) => {
+            if (this.gone.has(ws)) return;
+            const row = this.memberRow(me.uid);
+            if (!row || row.banned) return;
+            if (!ok) return this.send(ws, { v: 1, t: 'error', code: 'bad_pics' });
+            this.addNote(me, m, Date.now());
+          });
       }
       case 'note.del': {
-        const r = this.sql.exec<{ uid: string }>('SELECT uid FROM notes WHERE id = ?', m.id).toArray()[0];
+        const r = this.sql.exec<NoteRow>(`SELECT ${NOTE_COLUMNS} FROM notes WHERE id = ?`, m.id).toArray()[0];
         if (!r || (r.uid !== me.uid && !this.can(me.uid, 'board')))
           return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
         this.sql.exec('DELETE FROM notes WHERE id = ?', m.id);
+        this.dropNotePics([{ pics: toNote(r).pics ?? [], uid: r.uid }]);
         return this.broadcast({ v: 1, t: 'note.del', id: m.id });
+      }
+      case 'note.pin': {
+        const r = this.sql.exec<NoteRow>(`SELECT ${NOTE_COLUMNS} FROM notes WHERE id = ?`, m.id).toArray()[0];
+        if (!r) return this.send(ws, { v: 1, t: 'error', code: 'no_note' });
+        if (r.uid !== me.uid && !this.can(me.uid, 'board'))
+          return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
+        if (m.on && !r.pinned) {
+          const n = this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM notes WHERE pinned = 1').one().n;
+          if (n >= NOTE_PINS) return this.send(ws, { v: 1, t: 'error', code: 'note_pins_full' });
+        }
+        this.sql.exec('UPDATE notes SET pinned = ? WHERE id = ?', m.on ? 1 : 0, m.id);
+        return this.broadcast({ v: 1, t: 'note', note: toNote({ ...r, pinned: m.on ? 1 : 0 }) });
       }
       case 'event.add': {
         const code = this.addEvent(me, m, now);

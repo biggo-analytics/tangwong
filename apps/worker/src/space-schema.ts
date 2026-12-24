@@ -433,6 +433,17 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
       .some((c) => c.name === 'layer');
     if (!has) sql.exec('ALTER TABLE decor ADD COLUMN layer INTEGER NOT NULL DEFAULT 0;');
   },
+  // board notes: the picture file ids of a note (a JSON list, empty when none) and whether it is pinned to the top
+  (sql) => {
+    const have = new Set(
+      sql
+        .exec<{ name: string }>("SELECT name FROM pragma_table_info('notes')")
+        .toArray()
+        .map((c) => c.name),
+    );
+    if (!have.has('pics')) sql.exec("ALTER TABLE notes ADD COLUMN pics TEXT NOT NULL DEFAULT ''");
+    if (!have.has('pinned')) sql.exec('ALTER TABLE notes ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0');
+  },
 ];
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);

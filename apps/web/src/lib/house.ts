@@ -1456,7 +1456,7 @@ export class HouseSession {
         this.musicWho.value = m.uids;
         return;
       case 'note':
-        this.notes.value = [m.note, ...this.notes.value.filter((n) => n.id !== m.note.id)];
+        this.notes.value = [m.note, ...this.notes.value.filter((n) => n.id !== m.note.id)].sort((a, b) => b.id - a.id);
         return;
       case 'note.del':
         this.notes.value = this.notes.value.filter((n) => n.id !== m.id);

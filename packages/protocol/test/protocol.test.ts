@@ -318,3 +318,30 @@ describe('desk note text', () => {
     for (const c of ['\t', '\u0000', '\u001b', '\u0085']) expect(desk(`a${c}b`).ok).toBe(false);
   });
 });
+
+describe('board note pictures and pins', () => {
+  const ok = (m: object) => parseMessage(SpaceClientSchema, JSON.stringify({ v: 1, ...m })).ok;
+  const id = (n: number) => `f${String(n).padStart(15, 'a')}`;
+
+  it('takes up to three picture ids, and an old message without any', () => {
+    expect(ok({ t: 'note.add', text: 'a', color: 1 })).toBe(true);
+    expect(ok({ t: 'note.add', text: 'a', color: 1, pics: [] })).toBe(true);
+    expect(ok({ t: 'note.add', text: 'a', color: 1, pics: [id(1), id(2), id(3)] })).toBe(true);
+    expect(ok({ t: 'note.add', text: 'a', color: 1, pics: [id(1), id(2), id(3), id(4)] })).toBe(false);
+  });
+
+  it('rejects anything that is not a file id', () => {
+    expect(ok({ t: 'note.add', text: 'a', color: 1, pics: ['../x'] })).toBe(false);
+    expect(ok({ t: 'note.add', text: 'a', color: 1, pics: ['f123'] })).toBe(false);
+    expect(ok({ t: 'note.add', text: 'a', color: 1, pics: [5] })).toBe(false);
+    expect(ok({ t: 'note.add', text: 'a', color: 1, pics: 'f'.padEnd(16, 'a') })).toBe(false);
+  });
+
+  it('pins by id with a yes or no', () => {
+    expect(ok({ t: 'note.pin', id: 3, on: true })).toBe(true);
+    expect(ok({ t: 'note.pin', id: 3, on: false })).toBe(true);
+    expect(ok({ t: 'note.pin', id: 3 })).toBe(false);
+    expect(ok({ t: 'note.pin', id: 0, on: true })).toBe(false);
+    expect(ok({ t: 'note.pin', id: 3, on: 'yes' })).toBe(false);
+  });
+});
