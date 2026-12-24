@@ -184,12 +184,13 @@ describe('LocalMedia: the microphone', () => {
     expect(localStorage.getItem('tw-mic')).toBe('"mic-9"');
     expect(d.asked[1]).toMatchObject({ audio: { deviceId: { exact: 'mic-9' } } });
     expect(d.opened[0]!.readyState).toBe('ended');
-    await m.setNoiseSuppression(false);
+    await m.setNoiseLevel('off');
     expect(localStorage.getItem('tw-ns')).toBe('false');
+    expect(localStorage.getItem('tw-ns-level')).toBe('"off"');
     expect(d.asked[2]).toMatchObject({ audio: { noiseSuppression: false } });
 
     await m.setMic(false);
-    await m.setNoiseSuppression(true);
+    await m.setNoiseLevel('normal');
     expect(m.rawTrack).toBeNull();
     expect(d.opened[2]!.readyState).toBe('ended');
     // nothing open at all: only the setting changes

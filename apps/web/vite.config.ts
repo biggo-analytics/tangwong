@@ -181,6 +181,22 @@ function speechNotices(): Plugin {
   };
 }
 
+/** The RNNoise worklet is vendored with a `//# sourceMappingURL` to a map that is not shipped: drop that line from every emitted script. */
+function noDanglingSourceMaps(): Plugin {
+  return {
+    name: 'no-dangling-source-maps',
+    apply: 'build',
+    generateBundle(_o, bundle) {
+      const strip = (code: string) => code.replace(/\n?\/\/[#@]\s*sourceMappingURL=\S+\s*$/, '\n');
+      for (const f of Object.values(bundle)) {
+        if (f.type === 'chunk') f.code = strip(f.code);
+        else if (f.fileName.endsWith('.js'))
+          f.source = strip(typeof f.source === 'string' ? f.source : new TextDecoder().decode(f.source as Uint8Array));
+      }
+    },
+  };
+}
+
 export default defineConfig({
   worker: { plugins: () => [speechKernel()] },
   optimizeDeps: { exclude: ['@paxalabs/poopeyasr'] },
@@ -220,7 +236,15 @@ export default defineConfig({
     port: 5173,
     proxy: { '/api': { target: 'http://127.0.0.1:8787', ws: true } },
   },
-  plugins: [speechNotices(), compactCatalogs(), noPilotFilesInBuild(), pwa(), devIcons(), devPilotFiles()],
+  plugins: [
+    noDanglingSourceMaps(),
+    speechNotices(),
+    compactCatalogs(),
+    noPilotFilesInBuild(),
+    pwa(),
+    devIcons(),
+    devPilotFiles(),
+  ],
   test: {
     environment: 'happy-dom',
     include: ['test/**/*.test.{ts,tsx}'],

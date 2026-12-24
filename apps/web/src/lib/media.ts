@@ -1,5 +1,6 @@
 import { batch, computed, signal } from '@preact/signals';
 import { trackEvent } from './analytics';
+import { loadNoiseLevel, type NoiseLevel, saveNoiseLevel, strongConstraints } from './noise-level';
 import { toast } from './store';
 import { storeGet, storeSet } from './util';
 import { asFx, buildFx, type FxGraph, type VoiceFx } from './voicefx';
@@ -94,7 +95,8 @@ export class LocalMedia {
   readonly loud = computed(() => this.level.value > 0.08);
   readonly micDevice = signal<string>(storeGet('tw-mic', ''));
   readonly camDevice = signal<string>(storeGet('tw-cam', ''));
-  readonly noiseSuppression = signal<boolean>(storeGet('tw-ns', true));
+  /** ปิด / ปกติ / แรง (see noise-level.ts). */
+  readonly noiseLevel = signal<NoiseLevel>(loadNoiseLevel());
   readonly pushToTalk = signal<boolean>(storeGet('tw-ptt', false));
   /** The voice effect ('' for none), kept per device. */
   readonly fx = signal<VoiceFx>(asFx(storeGet('tw-voicefx', '')));
@@ -116,6 +118,10 @@ export class LocalMedia {
     src: MediaStreamAudioSourceNode;
     dest: MediaStreamAudioDestinationNode | null;
   } | null = null;
+  /** แรง: a 48 kHz context and the RNNoise node in it, ready before the graph is built (see prepareStrong). */
+  private strong: { ctx: AudioContext; node: AudioWorkletNode & { destroy(): void } } | null = null;
+  /** Reads the cleaned signal for the level meter while แรง is on. */
+  private tap: AnalyserNode | null = null;
   private readonly pttDown = signal(false);
   /** Keep the user's on/off choice while retrying, but do not advertise an audible mic. */
   readonly recovering = signal(false);
@@ -218,7 +224,9 @@ export class LocalMedia {
         audio: {
           deviceId: deviceId ? { exact: deviceId } : undefined,
           echoCancellation: true,
-          noiseSuppression: this.noiseSuppression.value,
+          // แรง does its own cleaning (RNNoise), so the browser's is left off to keep the two from fighting
+          noiseSuppression: this.noiseLevel.value === 'normal',
+          ...(this.noiseLevel.value === 'strong' ? strongConstraints() : {}),
           autoGainControl: true,
         },
       });
@@ -249,6 +257,11 @@ export class LocalMedia {
       const on = this.wantMic;
       this.setLive('mic', on);
       this.startMeter(stream);
+      await this.prepareStrong();
+      if (lease !== this.micLease) {
+        track.stop();
+        return false;
+      }
       this.applyFx(on && (!this.pushToTalk.value || this.pttDown.value));
       this.watchMic();
       this.recovering.value = false;
@@ -490,9 +503,9 @@ export class LocalMedia {
     this.gate(this.transmitting.peek());
   }
 
-  async setNoiseSuppression(on: boolean) {
-    this.noiseSuppression.value = on;
-    storeSet('tw-ns', on);
+  async setNoiseLevel(level: NoiseLevel) {
+    this.noiseLevel.value = level;
+    saveNoiseLevel(level);
     if (this.mic.value) await this.setMic(true, true);
     else if (this.rawTrack) this.releaseMic();
   }
@@ -559,15 +572,26 @@ export class LocalMedia {
     const oldSent = this.micTrack;
     this.fxGraph = null;
     let sent = raw;
-    if (raw && (this.fx.value || this.monitor.value)) {
+    const strong = this.noiseLevel.value === 'strong' ? this.strong : null;
+    this.tap = null;
+    if (raw && (this.fx.value || this.monitor.value || strong)) {
       try {
-        const ctx = this.audioCtx();
+        const ctx = strong?.ctx ?? this.audioCtx();
         if (!ctx?.createMediaStreamDestination) throw new Error('no audio graph');
         void ctx.resume().catch(() => undefined);
         const src = ctx.createMediaStreamSource(new MediaStream([raw]));
-        const graph = buildFx(ctx, src, this.fx.value);
+        if (strong) {
+          strong.node.disconnect();
+          src.connect(strong.node);
+        }
+        const graph = buildFx(ctx, strong ? strong.node : src, this.fx.value);
+        if (strong) {
+          this.tap = ctx.createAnalyser();
+          this.tap.fftSize = 512;
+          graph.output.connect(this.tap);
+        }
         let dest: MediaStreamAudioDestinationNode | null = null;
-        if (this.fx.value) {
+        if (this.fx.value || strong) {
           dest = ctx.createMediaStreamDestination();
           graph.output.connect(dest);
           sent = dest.stream.getAudioTracks()[0] ?? raw;
@@ -577,6 +601,7 @@ export class LocalMedia {
       } catch {
         this.fx.value = '';
         this.monitor.value = false;
+        this.tap = null;
         storeSet('tw-voicefx', '');
         toast('เปลี่ยนเสียงไม่ได้บนเครื่องนี้ ใช้เสียงปกติแทน');
         sent = raw;
@@ -590,6 +615,37 @@ export class LocalMedia {
     if (oldSent && oldSent !== raw && oldSent !== sent) oldSent.stop();
   }
 
+  /**
+   * แรง needs its worklet and wasm loaded (only now, the first time) and a 48 kHz context. If that fails the level
+   * goes back to ปกติ with a short toast, and the mic that is already open keeps working as it is.
+   */
+  private async prepareStrong() {
+    if (this.noiseLevel.value !== 'strong') return this.dropStrong();
+    if (this.strong) return;
+    try {
+      const ctx = this.watchCtx(new AudioContext({ sampleRate: 48000 }));
+      try {
+        const { createRnnoise } = await import('./noise-strong');
+        this.strong = { ctx, node: await createRnnoise(ctx) };
+      } catch (e) {
+        void ctx.close().catch(() => undefined);
+        throw e;
+      }
+    } catch {
+      this.noiseLevel.value = 'normal';
+      saveNoiseLevel('normal');
+      toast('เปิดโหมดตัดเสียงแรงไม่ได้บนเครื่องนี้ ใช้แบบปกติแทน');
+    }
+  }
+
+  private dropStrong() {
+    const s = this.strong;
+    this.strong = null;
+    if (!s) return;
+    s.node.destroy();
+    void s.ctx.close().catch(() => undefined);
+  }
+
   private stopGraph(g: NonNullable<LocalMedia['fxGraph']>) {
     g.graph.stop();
     g.src.disconnect();
@@ -600,6 +656,8 @@ export class LocalMedia {
   private dropFx() {
     if (this.fxGraph) this.stopGraph(this.fxGraph);
     this.fxGraph = null;
+    this.tap = null;
+    this.dropStrong();
   }
 
   async chooseCam(id: string) {
@@ -650,7 +708,7 @@ export class LocalMedia {
       src.connect(an);
       const buf = new Uint8Array(an.fftSize);
       const timer = setInterval(() => {
-        an.getByteTimeDomainData(buf);
+        (this.tap ?? an).getByteTimeDomainData(buf);
         let peak = 0;
         for (const b of buf) peak = Math.max(peak, Math.abs(b - 128));
         this.level.value = this.rawTrack?.enabled ? Math.min(1, peak / 64) : 0;

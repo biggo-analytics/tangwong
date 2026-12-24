@@ -16,6 +16,7 @@
   "dependencies": {
     "@paxalabs/poopeyasr": "0.2.0",
     "@preact/signals": "2.11.4",
+    "@sapphi-red/web-noise-suppressor": "^0.4.2",
     "@tangwong/games": "workspace:*",
     "@tangwong/meeting": "workspace:*",
     "@tangwong/protocol": "workspace:*",

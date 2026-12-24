@@ -1,5 +1,18 @@
 [
   {
+    "id": "noise-strong",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ตัดเสียงรบกวน 3 ระดับ มีโหมดแรงสำหรับเสียงพัดลม",
+      "ในตั้งค่าไมค์เลือกได้ ปิด / ปกติ / แรง โหมดแรงใช้ RNNoise ตัดเสียงพัดลมและเสียงฮัมในเครื่องคุณเอง เสียงไม่ถูกส่งไปที่อื่น ค่าเดิมของทุกคนยังเป็นปกติ ถ้าเปิดแรงไม่ได้จะกลับไปปกติให้เอง"
+    ],
+    "en": [
+      "Noise reduction in 3 levels, with a strong mode for fan hum",
+      "In the mic settings choose Off, Normal or Strong. Strong runs RNNoise on your own device to remove fan hum and drone; your audio is not sent anywhere else. Everyone keeps Normal by default, and if Strong cannot start it falls back to Normal by itself."
+    ]
+  },
+  {
     "id": "mixer-polish",
     "day": null,
     "kind": "fixed",
