@@ -69,6 +69,7 @@ import { MeetBoardPanel, MeetCard, MeetingHud, MeetingRoom, type MeetMode, type 
 import { MeetingCapture } from './MeetingCapture';
 import { InviteModal, MembersModal, mayManageMember, roleName } from './Members';
 import { OfficeStatus } from './OfficeActivities';
+import { PersonVolume } from './PersonVolume';
 import { autoPip, closePip, PIP_SUPPORTED, pipOpen, togglePip } from './PipPopup';
 import { PollMapCard } from './PollMapCard';
 import { PoseRow } from './PoseMenu';
@@ -3731,6 +3732,7 @@ function PersonMenu(props: {
           <Icon name="close" />
         </button>
       </header>
+      {e.uid !== h.uid && <PersonVolume uid={e.uid} name={e.name} />}
       <button
         type="button"
         class={`btn sm pp-talk ${props.talking ? 'stop' : 'primary'}`}

@@ -12,6 +12,7 @@ import { ensurePerson } from '../world/people';
 import { Icon, Portrait, Video } from './common';
 import { useFullscreen } from './fullscreen';
 import { LeaveConfirm } from './LeaveConfirm';
+import { PersonVolume, PersonVolumeTag } from './PersonVolume';
 import '../styles/simple.css';
 
 type Room = { id: string; name: string; locked: boolean; meeting: boolean; voice: string };
@@ -55,7 +56,10 @@ function Person({ peer, room, mesh }: { peer: PeerInfo; room?: string; mesh: Mes
     <>
       <Portrait pid={ensurePerson(peer.uid, peer.name, peer.look)} class={talking ? 'simple-speaking' : ''} />
       <span class="simple-detail">
-        <b>{peer.name}</b>
+        <b>
+          {peer.name}
+          <PersonVolumeTag uid={peer.uid} />
+        </b>
         <small>
           {talking ? 'กำลังพูด' : peer.pair ? 'กำลังคุยส่วนตัว' : peer.call ? 'อยู่ในคอล' : STATUS_TEXT[peer.status]}
           {room && ` · ${room}`}
@@ -68,6 +72,7 @@ function Person({ peer, room, mesh }: { peer: PeerInfo; room?: string; mesh: Mes
 /** Both lists stay open side by side when there is room. On a phone each has its own scroll position. */
 function Directory(p: SimpleProps) {
   const [people, setPeople] = useState(false);
+  const [volFor, setVolFor] = useState<string | null>(null);
   const roster = p.house.roster.value;
   const self = me.value;
   const inRoom = groupByRoom(
@@ -165,20 +170,35 @@ function Directory(p: SimpleProps) {
             </p>
           )}
           {roster.map((peer) => (
-            <button
-              type="button"
-              key={peer.sid}
-              class="simple-person"
-              aria-label={`ชวน ${peer.name} คุยส่วนตัว`}
-              disabled={busy}
-              onClick={() => p.talk(peer.sid)}
-            >
-              <Person peer={peer} room={p.rooms.find((r) => r.id === p.roomOf(peer.zone))?.name} mesh={p.mesh} />
-              <strong>
-                <Icon name="phone" />
-                {p.pair === peer.sid ? 'ในสาย' : p.asking === peer.sid ? 'รอตอบ' : 'ชวนคุย'}
-              </strong>
-            </button>
+            <div class="simple-person-row" key={peer.sid}>
+              <div class="simple-person-main">
+                <button
+                  type="button"
+                  class="simple-person"
+                  aria-label={`ชวน ${peer.name} คุยส่วนตัว`}
+                  disabled={busy}
+                  onClick={() => p.talk(peer.sid)}
+                >
+                  <Person peer={peer} room={p.rooms.find((r) => r.id === p.roomOf(peer.zone))?.name} mesh={p.mesh} />
+                  <strong>
+                    <Icon name="phone" />
+                    {p.pair === peer.sid ? 'ในสาย' : p.asking === peer.sid ? 'รอตอบ' : 'ชวนคุย'}
+                  </strong>
+                </button>
+                {peer.uid !== p.house.uid && (
+                  <button
+                    type="button"
+                    class="simple-vol"
+                    aria-label={`ความดังเสียงของ ${peer.name}`}
+                    aria-expanded={volFor === peer.uid}
+                    onClick={() => setVolFor(volFor === peer.uid ? null : peer.uid)}
+                  >
+                    <Icon name="speaker" />
+                  </button>
+                )}
+              </div>
+              {volFor === peer.uid && <PersonVolume uid={peer.uid} name={peer.name} />}
+            </div>
           ))}
         </section>
       </div>

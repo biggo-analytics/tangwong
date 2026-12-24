@@ -3,6 +3,7 @@ import type { RtcSignal } from '@tangwong/protocol';
 import type { HouseSession } from './house';
 import type { LocalMedia } from './media';
 import { friendsVolume } from './mixer';
+import { personGain, personRev } from './person-volume';
 import { sampleVoice, sendVoiceCoverage } from './quality';
 import { SfuClient, type SfuMedia } from './sfu';
 import { meshKinds, trafficSince } from './traffic';
@@ -139,6 +140,7 @@ export class Mesh {
   private healTimer: ReturnType<typeof setInterval> | null = null;
   /** Follows the friends' master volume: every voice is moved when the person drags the slider. */
   private stopMaster: (() => void) | null = null;
+  private stopPersonal: (() => void) | null = null;
   private muted = false;
   private talkers = new Set<number>();
   /** Replaced with TURN-capable servers from the API when the house has them. */
@@ -190,6 +192,11 @@ export class Mesh {
     this.stopMaster = effect(() => {
       const master = friendsVolume.value;
       for (const l of this.allLinks()) this.applyVolume(l, master);
+    });
+    // a person's own level, moved while they talk, takes hold at once
+    this.stopPersonal = effect(() => {
+      personRev.value;
+      for (const l of this.allLinks()) this.applyVolume(l, friendsVolume.peek());
     });
   }
 
@@ -380,6 +387,12 @@ export class Mesh {
     this.applyVolume(l, friendsVolume.peek());
   }
 
+  /** The level I chose for this person (see person-volume.ts): 1 when none, or when they are not in the roster. */
+  private personal(sid: number) {
+    const uid = this.house.peer(sid)?.uid;
+    return uid ? personGain(uid) : 1;
+  }
+
   private boostCtx: AudioContext | null = null;
 
   /**
@@ -390,7 +403,7 @@ export class Mesh {
    * a remote stream flow while it is attached to a playing element. Deafen (`audio.muted`) silences the gain too.
    */
   private applyVolume(l: Link, master: number) {
-    const total = (l.gain ?? 1) * master;
+    const total = (l.gain ?? 1) * master * this.personal(l.sid);
     if (!l.boost && total <= 1) {
       l.audio.volume = total;
       return;
@@ -508,6 +521,8 @@ export class Mesh {
     this.sfu.stop();
     this.stopMaster?.();
     this.stopMaster = null;
+    this.stopPersonal?.();
+    this.stopPersonal = null;
     void this.boostCtx?.close?.().catch(() => {});
     this.boostCtx = null;
     this.watchLevels(false);

@@ -1,5 +1,18 @@
 [
   {
+    "id": "person-volume",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ปรับความดังเสียงของเพื่อนแต่ละคนได้",
+      "กดที่ตัวเพื่อนบนแผนที่ หรือกดปุ่มลำโพงในมุมมองง่าย แล้วเลื่อนแถบ 0-100% ค่าเริ่มต้น 50% คือดังเท่าเดิม 100% ดังเป็นสองเท่า เห็นเฉพาะเครื่องนี้ เพื่อนไม่รู้"
+    ],
+    "en": [
+      "Set how loud each friend is",
+      "Tap a friend on the map, or the speaker button in the simple view, and drag the 0-100% slider. 50% is as loud as before and 100% is twice as loud. Only this device keeps it, and friends do not see it."
+    ]
+  },
+  {
     "id": "board-cards",
     "day": null,
     "kind": "improved",
