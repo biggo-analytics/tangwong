@@ -1104,7 +1104,8 @@ export class HouseSession {
         const was = new Map((this.social.value.votes ?? []).map((x) => [x.id, x.closedAt]));
         this.social.value = m.view;
         for (const x of m.view.votes ?? [])
-          if (was.has(x.id) && was.get(x.id) === undefined && x.closedAt !== undefined) this.notify(voteClosedText(x));
+          if (was.has(x.id) && was.get(x.id) === undefined && x.closedAt !== undefined)
+            this.notify(voteClosedText(x), 'info', { temp: true });
         return;
       }
       case 'activity.error':
