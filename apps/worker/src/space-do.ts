@@ -5093,13 +5093,23 @@ export class SpaceDO extends DurableObject<Env> {
 
   /**
    * Counted room messages wait a few minutes before they are sent, so check again at send time: a person who was
-   * banned, removed from the room, or has muted it since must not get the text. (Thread and private keys are kept.)
+   * banned, removed from the room, or has muted it since must not get the text. (A thread is checked against the room of its first message.)
    */
   private roomStillHears(uid: string, key: string, now: number): boolean {
-    const m = /^(?:r|m):(\d{1,9})(?::|$)/.exec(key);
-    if (!m) return true;
-    const ch = Number(m[1]);
-    if (this.memberRow(uid)?.banned !== 0 || !this.mayView(uid, { ch, a: '', b: '' })) return false;
+    if (this.memberRow(uid)?.banned !== 0) return false;
+    // a private chat has no room to check; any other kind of key that is not known is not sent
+    if (key.startsWith('d:')) return true;
+    let ch: number;
+    const room = /^(?:r|m):(\d{1,9})(?::|$)/.exec(key);
+    const thread = /^t:(\d{1,12})$/.exec(key);
+    if (room) ch = Number(room[1]);
+    else if (thread) {
+      // a thread belongs to the room of its first message (gone with it when that is deleted)
+      const root = this.loadMsg('c', Number(thread[1]));
+      if (!root) return false;
+      ch = root.ch;
+    } else return false;
+    if (!this.mayView(uid, { ch, a: '', b: '' })) return false;
     return this.roomLoudness(ch, now).get(uid) !== 'mute';
   }
 
