@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { forwardText, linkify, msgLink, parseMsgParam } from '../src/lib/chat-links';
-import { pushRecent, searchEmoji } from '../src/ui/emoji-data';
+import emojis from '../src/ui/emoji-catalog.json';
+import { parseEmojiCatalog, pushRecent, searchEmoji } from '../src/ui/emoji-data';
 
 describe('message deep links', () => {
   it('round-trips a room message and a private one (uids in either order)', () => {
@@ -37,11 +38,15 @@ describe('links in text', () => {
 
 describe('emoji search and recents', () => {
   it('finds by English and Thai words', () => {
-    expect(searchEmoji('mango')).toContain('🥭');
-    expect(searchEmoji('มะม่วง')).toContain('🥭');
-    expect(searchEmoji('ขอบคุณ')).toContain('🙏');
-    expect(searchEmoji('')).toEqual([]);
-    expect(searchEmoji('zzzzqq')).toEqual([]);
+    const catalog = parseEmojiCatalog(emojis);
+    expect(catalog.map((c) => c.items.length)).toEqual([30, 61, 31, 28, 46, 51, 47, 36]);
+    expect(searchEmoji(catalog, 'MANGO มะม่วง')).toEqual(['🥭']);
+    expect(searchEmoji(catalog, 'ขอบคุณ', 1)).toEqual(['🙏']);
+    expect(searchEmoji(catalog, 'mango')).toContain('🥭');
+    expect(searchEmoji(catalog, 'มะม่วง')).toContain('🥭');
+    expect(searchEmoji(catalog, 'ขอบคุณ')).toContain('🙏');
+    expect(searchEmoji(catalog, '')).toEqual([]);
+    expect(searchEmoji(catalog, 'zzzzqq')).toEqual([]);
   });
   it('keeps recents newest first without repeats', () => {
     expect(pushRecent(['a', 'b', 'c'], 'b')).toEqual(['b', 'a', 'c']);
