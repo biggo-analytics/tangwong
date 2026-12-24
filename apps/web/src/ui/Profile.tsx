@@ -53,7 +53,7 @@ export function ProfileForm({ onDone, title }: { onDone?: () => void; title: str
           required
         />
       </label>
-      <LzEditor lz={lz} onChange={(patch) => setLz({ ...lz, ...patch })} onRandom={setLz} />
+      <LzEditor lz={lz} onChange={(patch) => setLz({ ...lz, ...patch })} onRandom={setLz} compact={!cur} />
       <p class="fine lz-credit">{t('ภาพตัวละคร: LimeZu (limezu.itch.io)', 'Characters by LimeZu (limezu.itch.io)')}</p>
       <button class="btn primary lg" type="submit" disabled={busy}>
         {cur ? t('บันทึก', 'Save') : t('เข้าบ้าน', 'Continue')}

@@ -125,11 +125,15 @@ export function LzEditor({
   lz,
   onChange,
   onRandom,
+  compact = false,
 }: {
   lz: LayeredLook;
   onChange: (p: Partial<LayeredLook>) => void;
   onRandom: (l: LayeredLook) => void;
+  /** First visit: only the stage and the ready-made sets show; the tabs and options open behind "แต่งเอง". */
+  compact?: boolean;
 }) {
+  const [more, setMore] = useState(false);
   const [tab, setTab] = useState<CharLayer>('hair');
   const [dir, setDir] = useState(3); // down
   const presets = useMemo(() => Array.from({ length: 8 }, randomLz), []);
@@ -233,63 +237,72 @@ export function LzEditor({
           </button>
         ))}
       </div>
-      <div class="lze-tabs" role="tablist" aria-label={t('ปรับตัวละคร', 'Customize avatar')}>
-        {TABS.map(([l, name, english], i) => (
-          <button
-            type="button"
-            role="tab"
-            key={l}
-            id={`${id}-${l}`}
-            aria-controls={id}
-            aria-selected={tab === l}
-            tabIndex={tab === l ? 0 : -1}
-            onKeyDown={(e) => {
-              const next =
-                e.key === 'ArrowRight'
-                  ? (i + 1) % TABS.length
-                  : e.key === 'ArrowLeft'
-                    ? (i + TABS.length - 1) % TABS.length
-                    : e.key === 'Home'
-                      ? 0
-                      : e.key === 'End'
-                        ? TABS.length - 1
-                        : -1;
-              if (next < 0) return;
-              e.preventDefault();
-              const layer = TABS[next]![0];
-              setTab(layer);
-              document.getElementById(`${id}-${layer}`)?.focus();
-            }}
-            onClick={() => setTab(l)}
-          >
-            {t(name, english)}
-          </button>
-        ))}
-      </div>
-      <div id={id} class="lze-grid" role="tabpanel" aria-labelledby={`${id}-${tab}`} data-tab={tab}>
-        {cards}
-      </div>
-      {colours.length > 0 && (
-        <div class="lze-colours">
-          <small>{t('สี', 'Color')}</small>
-          {colours.map((i) => (
-            <button
-              type="button"
-              class="lze-sw"
-              key={i}
-              aria-pressed={lz[tab] === i}
-              aria-label={`${t('สี', 'Color')} ${parts[i]?.c}`}
-              onClick={() => set(tab, i)}
-            >
-              {/* the colour shown on the part it colours: head for hair/accessory, chest for clothes */}
-              <Pic
-                lz={{ ...lz, [tab]: i }}
-                crop={tab === 'outfit' ? 'torso' : 'head'}
-                zoom={tab === 'outfit' ? 3 : 2}
-              />
-            </button>
-          ))}
-        </div>
+      {compact && (
+        <button type="button" class="btn sm ghost lze-more" aria-expanded={more} onClick={() => setMore(!more)}>
+          {t('แต่งเอง', 'Customize')}
+        </button>
+      )}
+      {(!compact || more) && (
+        <>
+          <div class="lze-tabs" role="tablist" aria-label={t('ปรับตัวละคร', 'Customize avatar')}>
+            {TABS.map(([l, name, english], i) => (
+              <button
+                type="button"
+                role="tab"
+                key={l}
+                id={`${id}-${l}`}
+                aria-controls={id}
+                aria-selected={tab === l}
+                tabIndex={tab === l ? 0 : -1}
+                onKeyDown={(e) => {
+                  const next =
+                    e.key === 'ArrowRight'
+                      ? (i + 1) % TABS.length
+                      : e.key === 'ArrowLeft'
+                        ? (i + TABS.length - 1) % TABS.length
+                        : e.key === 'Home'
+                          ? 0
+                          : e.key === 'End'
+                            ? TABS.length - 1
+                            : -1;
+                  if (next < 0) return;
+                  e.preventDefault();
+                  const layer = TABS[next]![0];
+                  setTab(layer);
+                  document.getElementById(`${id}-${layer}`)?.focus();
+                }}
+                onClick={() => setTab(l)}
+              >
+                {t(name, english)}
+              </button>
+            ))}
+          </div>
+          <div id={id} class="lze-grid" role="tabpanel" aria-labelledby={`${id}-${tab}`} data-tab={tab}>
+            {cards}
+          </div>
+          {colours.length > 0 && (
+            <div class="lze-colours">
+              <small>{t('สี', 'Color')}</small>
+              {colours.map((i) => (
+                <button
+                  type="button"
+                  class="lze-sw"
+                  key={i}
+                  aria-pressed={lz[tab] === i}
+                  aria-label={`${t('สี', 'Color')} ${parts[i]?.c}`}
+                  onClick={() => set(tab, i)}
+                >
+                  {/* the colour shown on the part it colours: head for hair/accessory, chest for clothes */}
+                  <Pic
+                    lz={{ ...lz, [tab]: i }}
+                    crop={tab === 'outfit' ? 'torso' : 'head'}
+                    zoom={tab === 'outfit' ? 3 : 2}
+                  />
+                </button>
+              ))}
+            </div>
+          )}
+        </>
       )}
     </div>
   );

@@ -1,5 +1,18 @@
 [
   {
+    "id": "landing-compact-editor",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ตั้งชื่อครั้งแรกสั้นลง",
+      "ตอนเข้าครั้งแรกเห็นตัวอย่าง ปุ่มสุ่ม และแบบสำเร็จก่อน ปุ่มแต่งเองเปิดตัวเลือกทั้งหมด ภาพทรงผมในตัวเลือกไม่ถูกหมวกบังแล้ว"
+    ],
+    "en": [
+      "A shorter first-visit form",
+      "A first visit shows the preview, randomize and ready-made sets first; Customize opens every option. Hair options are no longer hidden under a hat."
+    ]
+  },
+  {
     "id": "layered-only",
     "day": null,
     "kind": "improved",

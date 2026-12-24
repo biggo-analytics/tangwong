@@ -7742,3 +7742,8 @@ body.pen-page .dock {
   gap: 8px;
   justify-content: center;
 }
+
+/* first visit: the editor shows the stage and presets, the options open behind one button */
+.lze-more {
+  align-self: flex-start;
+}

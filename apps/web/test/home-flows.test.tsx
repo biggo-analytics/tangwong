@@ -329,6 +329,9 @@ it('validates a guest nickname and keeps the layered choice across a failed save
   // there is no choice between avatar styles: the layered editor is the only one
   expect(button('Classic')).toBeUndefined();
   expect(button('Layered')).toBeUndefined();
+  // on a first visit the tabs and options stay folded until "Customize"
+  expect(button('Skin')).toBeUndefined();
+  await click('Customize');
   await click('Skin');
   await click('Skin 2');
   await click('Continue');
