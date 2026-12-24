@@ -23,7 +23,10 @@ export function ProfileForm({ onDone, title }: { onDone?: () => void; title: str
     setBusy(true);
     try {
       // older clients that are still open draw the classic figure: give them the nearest one to this character
-      const look: Look = { ...DEFAULT_LOOK, ...(await classicOf(lz)), lz };
+      const classic = await classicOf(lz);
+      // reading the pictures takes a moment: a sign-out or account switch meanwhile must not save under another account
+      if (me.peek() !== cur) return;
+      const look: Look = { ...DEFAULT_LOOK, ...classic, lz };
       const saved = await api.saveMe(name.trim(), look);
       // The editor can be dismissed while saving. A late response must not undo a sign-out or account switch.
       if (me.peek() !== cur) return;

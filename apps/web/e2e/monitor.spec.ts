@@ -133,7 +133,17 @@ test('the local Access issuer signs the real Worker request and only aggregate r
   const name = `ทดสอบ${Date.now() % 100000}`;
   const profile = await api.post('/api/me', {
     headers,
-    data: { name, look: { skin: 1, hair: 2, style: 'bob', shirt: 3, pattern: 'stripe' } },
+    data: {
+      name,
+      look: {
+        skin: 1,
+        hair: 2,
+        style: 'bob',
+        shirt: 3,
+        pattern: 'stripe',
+        lz: { body: 1, eyes: 1, outfit: 1, hair: 1, acc: -1 },
+      },
+    },
   });
   expect(profile.ok()).toBe(true);
   const created = await api.post('/api/houses', { headers, data: { name: 'บ้านทดสอบระบบ' } });

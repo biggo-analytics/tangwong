@@ -34,7 +34,11 @@ for (const viewport of [
     const house = 'W'.repeat(40);
     const contact = `https://example.com/${'privacy'.repeat(12)}`;
     // Give the phone a real non-owner membership. The request fixture has its own cookie jar.
-    await expect(await request.post('/api/me', { data: { name: 'เจ้าของ', look: DEFAULT_LOOK } })).toBeOK();
+    await expect(
+      await request.post('/api/me', {
+        data: { name: 'เจ้าของ', look: { ...DEFAULT_LOOK, lz: { body: 1, eyes: 1, outfit: 1, hair: 1, acc: -1 } } },
+      }),
+    ).toBeOK();
     const created = await request.post('/api/houses', { data: { name: house } });
     await expect(created).toBeOK();
     const { id } = (await created.json()).house;
