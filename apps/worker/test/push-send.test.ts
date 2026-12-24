@@ -160,7 +160,8 @@ describe('Web Push: what gets pushed', () => {
     const subA = await subscriberKeys();
     const subB = await subscriberKeys();
     await subscribe(house.id, a.cookie, subA);
-    await subscribe(house.id, b.cookie, subB);
+    // room messages are pushed too (see push-room-chat.test.ts); this test is about mentions and thread replies only
+    await subscribe(house.id, b.cookie, { ...subB.json, muted: PUSH_MUTE.rooms });
     // B writes a message (and so follows replies to it), then leaves
     const wb = await owner(house.id, b.cookie);
     wb.send({ t: 'chat', text: 'ใครไปตลาดบ้าง', scope: 'all' });
@@ -331,7 +332,7 @@ describe('Web Push: per-browser settings', () => {
   it('rejects invalid bits and removes old choices and queued messages after account changes', async () => {
     const { a, b, house } = await houseOfTwo();
     const sub = await subscriberKeys();
-    for (const muted of [-1, 64, 2.5, '3'])
+    for (const muted of [-1, 128, 2.5, '3'])
       expect((await subscribe(house.id, b.cookie, { ...sub.json, muted })).status).toBe(400);
     await subscribe(house.id, b.cookie, { ...sub.json, muted: PUSH_MUTE.direct });
     await rows(
