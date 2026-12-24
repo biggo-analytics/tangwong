@@ -7,6 +7,7 @@ import { watchSignOut } from '../lib/sign-out';
 import { watchPreloadErrors } from '../lib/stale-build';
 import { me, route, toasts, watchTheme } from '../lib/store';
 import { watchViewport } from '../lib/viewport';
+import { ConnectPage } from './AiAccess';
 import { DisplayOptions } from './DisplayOptions';
 import { Home } from './Home';
 import { ImageViewer } from './ImageViewer';
@@ -78,6 +79,7 @@ export function App() {
       </main>
     );
   else if (!me.value) page = <Landing invited={r.name === 'house'} />;
+  else if (r.name === 'connect') page = <ConnectPage />;
   else if (r.name === 'house') page = <HouseApp key={r.id} id={r.id} invite={r.invite} />;
   else page = <Home />;
 

@@ -14,6 +14,7 @@ import { lazyScreen } from '../lib/lazy-screen';
 import { owedLine } from '../lib/loans';
 import { forgetHouse, me, navigate, toast } from '../lib/store';
 import { ensurePerson } from '../world/people';
+import { AiReadSwitch } from './AiAccess';
 import { ConfirmButton, Icon, Modal, Portrait, useOutsideClose } from './common';
 import { useHouseDay, WornBadge } from './Journal';
 import type { RolesDraft } from './RolesPanel';
@@ -497,6 +498,7 @@ export function MembersModal(props: {
       {shown === 'settings' && (
         <div class="rl-settings">
           <ThemePicker current={theme} houseId={props.houseId} online={connected} />
+          <AiReadSwitch on={!!info?.aiRead} houseId={props.houseId} online={connected} />
           {owner && (
             <>
               <p class="fine">

@@ -9,6 +9,7 @@ import { cacheHouses, type KnownHouse, knownHouses, me, mode, navigate, remember
 import { storeGet } from '../lib/util';
 import { Support } from '../modules/support';
 import { ensurePerson } from '../world/people';
+import { ConnectedApps } from './AiAccess';
 import { Icon, Modal, Portrait } from './common';
 import { DisplayOptions } from './DisplayOptions';
 import { PrivacyLink } from './Privacy';
@@ -239,6 +240,7 @@ function MyHouses({ uid }: { uid: string }) {
         <>
           <HouseActions compact={hasHouses} />
           <AccountCard compact={hasHouses} />
+          <ConnectedApps />
         </>
       )}
     </>

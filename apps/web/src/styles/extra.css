@@ -8136,3 +8136,39 @@ body.pen-page .dock {
   background: var(--card);
   color: var(--ink);
 }
+.connect {
+  max-width: 460px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: left;
+}
+.connect-can {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.connect fieldset {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 12px;
+}
+.connect-house {
+  display: block;
+  padding: 4px 0;
+}
+.connect .row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ai-read {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+.ai-read h3 {
+  font: 600 15px var(--f-display);
+}

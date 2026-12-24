@@ -61,6 +61,7 @@ import {
 } from './http';
 import { iceServers } from './ice';
 import { allowLineLink, lineBotEnabled, lineLink, lineReply, verifyLineSignature } from './line';
+import { mcpRoutes } from './mcp';
 import { meetingSpeech } from './meeting-speech';
 import { monitor } from './monitor';
 import { clearHouses, myHouseRoutes, openMembership, rememberHouses } from './my-houses';
@@ -96,6 +97,7 @@ export const isTable = (table: string) => isTableId(table);
 const app = new Hono<App>();
 installHttp(app);
 teamRoutes(app);
+mcpRoutes(app);
 
 const secureCookie = (c: Context<App>) => new URL(c.req.url).protocol === 'https:';
 // ---------- routes ----------
@@ -432,6 +434,7 @@ app.post('/api/houses/:id/forget-me', async (c) => {
   await limit(c, 'house');
   const r = await space(c, id).forget(s.uid);
   if (!r.ok) throw fail(409, r.code);
+  await accounts(c).mcpLeave(s.uid, id);
   return c.json({ ok: true, files: await eraseHouseData(c, id, s.uid) });
 });
 

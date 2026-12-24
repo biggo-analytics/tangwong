@@ -13,6 +13,7 @@ export type Route =
   | { name: 'privacy' }
   | { name: 'updates' }
   | { name: 'pricing' }
+  | { name: 'connect' }
   | { name: 'house'; id: string; invite: string | null };
 function parseRoute(): Route {
   const m = /^\/h\/([a-z0-9]{10})\/?$/.exec(location.pathname);
@@ -20,6 +21,7 @@ function parseRoute(): Route {
   if (/^\/updates\/?$/.test(location.pathname)) return { name: 'updates' };
   if (/^\/privacy\/?$/.test(location.pathname)) return { name: 'privacy' };
   if (/^\/pricing\/?$/.test(location.pathname)) return { name: 'pricing' };
+  if (/^\/connect\/?$/.test(location.pathname)) return { name: 'connect' };
   return { name: 'home' };
 }
 export const route = signal<Route>(parseRoute());
