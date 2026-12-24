@@ -11,7 +11,7 @@ for (const count of [20, 150]) {
     const sql = {
       exec(query, ...args) {
         const rows = db.prepare(query).all(...args);
-        return { toArray: () => rows };
+        return { toArray: () => rows, [Symbol.iterator]: () => rows.values(), close() {} };
       },
     };
     try {

@@ -232,7 +232,7 @@ TypeScript owns authentication, permissions, WebSockets, alarms, SQLite and exte
 
 For speech, the Worker module receives numbers such as byte counts and timestamps. PCM clips and transcript text stay out of its scratch buffer. A separate module converts PCM inside the isolated speech container. See the [speech build steps](../../docs/DEPLOY.en.md). SpaceDO checks room membership before transcription and before saving a result. See the [backend guide](../../docs/rust-wasm.en.md) and [ADR 0034](../../docs/adr/0034-rust-wasm.en.md).
 
-The audience and SFU adapters pass numeric positions, local room indexes and flags. They never pass media or session IDs. Layout calculations share the TypeScript catalog with the browser. Board calculations use an immutable position and reports rank numeric topic and length pairs. See [the comparison scripts](scripts/benchmark.config.ts) for inputs and the [load tests](../../docs/load-test.en.md) for what the timing numbers cover.
+The audience and SFU adapters pass numeric positions, local room indexes and flags. They never pass media or session IDs. The [meeting roster](src/meeting-rust.ts) uses numeric socket sequence numbers and local participant slots to choose the earliest tab. The [task adapter](src/task-order.ts) maps owner names and IDs to sort ranks on the host. Layout calculations share the TypeScript catalog with the browser. Board calculations use an immutable position and reports rank numeric topic and length pairs. See [the comparison scripts](scripts/benchmark.config.ts) for inputs and the [load tests](../../docs/load-test.en.md) for what the timing numbers cover.
 
 ## Local development
 
@@ -293,7 +293,7 @@ pnpm --filter @tangwong/worker test
   in the `coverage.thresholds` of `vitest.config.ts`. Raise them when coverage goes up.
 - Miniflare serves [a small test shell](test/assets/index.html) so Worker tests can run independently of the web build and art.
 
-[GitHub Actions](../../.github/workflows/ci.yml) runs the full Worker suite in `check`. The parallel `kernels` job builds the release module, runs native tests, checks selected Worker cases against TypeScript and exercises batched and legacy movement in isolated houses. The [Node benchmark](scripts/benchmark.test.ts) measures a hard checkers turn and the movement codec including the adapter. It excludes network and storage. See [testing](../../docs/testing.en.md) for coverage and browser checks.
+[GitHub Actions](../../.github/workflows/ci.yml) runs the full Worker suite in `check`. The parallel `kernels` job builds the release module, runs native tests, checks selected Worker cases against TypeScript and exercises batched and legacy movement in isolated houses. The [Node benchmark](scripts/benchmark.test.ts) measures a hard checkers turn and the movement codec including the adapter. The [meeting](scripts/meeting.benchmark.test.ts) and [layout](scripts/geometry.benchmark.test.ts) cases also include packing and copying. Only the task and dashboard comparisons include in-memory SQLite. The private speech benchmark adds loopback HTTP and inference in a separate run. See [testing](../../docs/testing.en.md) for coverage and browser checks.
 
 ## Operator tools
 

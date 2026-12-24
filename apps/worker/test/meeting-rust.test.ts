@@ -52,6 +52,9 @@ it('retains the first tab, priorities and every shuffle draw, even with missing 
 it('matches the current view and chronological blocker summary including ties and a Bangkok day boundary', () => {
   for (const n of [1, 10, 30, 50, 300]) {
     const s = meeting(n);
+    // First exercise the regular newest-day-first Rust selection, then a
+    // restored snapshot with older days preceding the newest day.
+    expect(meetView(s, now, workerMeeting)).toEqual(meetView(s, now));
     s.updates.reverse();
     s.updates.push(
       { ...s.updates.at(-1)!, today: 'same time' },
@@ -81,10 +84,20 @@ it('rounds turn times at half seconds and retains skipped, rejoined, final and s
   expect(step(s, roster(3), now + STALE_STANDUP_MS).history).toHaveLength(1);
 });
 
-it('falls back for oversized or noncanonical retained updates and keeps stable ordering across days', () => {
+it('handles oversized and out-of-order retained updates and keeps stable ordering across days', () => {
   const copy = meeting(50, 1).updates;
   copy[2]!.day = 'x';
   expect(workerMeeting.latest(copy, '2026-01-01')).toEqual(meetingCalculations.latest(copy, '2026-01-01'));
+  const rows = meeting(4, 3).updates;
+  rows.push(
+    { ...rows[rows.length - 1]!, at: now + 5 },
+    { ...rows[0]!, today: 'last edit', at: now + 4 },
+    { ...rows[1]!, at: now + 4 },
+  );
+  for (const data of [rows, rows.slice(0, -2), rows.slice(-2)]) {
+    const since = dayKey(now - 2 * 86400000);
+    expect(workerMeeting.latest(data, since)).toEqual(meetingCalculations.latest(data, since));
+  }
   const many = meeting(4096, 1).updates;
   for (const updates of [many, [...many, many[0]!]]) {
     expect(workerMeeting.latest(updates, dayKey(now))).toEqual(meetingCalculations.latest(updates, dayKey(now)));

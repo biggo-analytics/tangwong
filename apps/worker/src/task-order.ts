@@ -5,7 +5,7 @@ import { scratchView, wasm } from './wasm';
 // to the Worker's 64 KiB scratch buffer. Do not split an owner across pages.
 export const TASK_BATCH = 4096;
 type TaskRow = { body: string; updated_at: number };
-type Owner = { name: string; uid: string; rank: number };
+type Owner = { name: string; uid: string; rank: number; otherNames?: Map<string, Owner> };
 
 // SQLite BINARY compares UTF-8 bytes, in Unicode scalar order. JS string
 // comparison instead puts supplementary characters before U+E000.
@@ -28,13 +28,15 @@ function sortable(value: unknown): value is string {
 /** Rows arrive in SQLite id order, the final tie-break. Only anonymous
  * owner ranks and SQL timestamps cross the boundary. Null requests the
  * original SQL order for the complete result, including any legacy data. */
-export function orderTasks(rows: readonly TaskRow[]): WorkItem[] | null {
-  const n = rows.length;
-  if (n > TASK_BATCH) return null;
+export function orderTasks(rows: Iterable<TaskRow>): WorkItem[] | null {
   const items: WorkItem[] = [];
   const slots: Owner[] = [];
   const owners = new Map<string, Owner>();
+  const sorted: Owner[] = [];
+  const input = scratchView();
+  let n = 0;
   for (const row of rows) {
+    if (n === TASK_BATCH || !Number.isSafeInteger(row.updated_at)) return null;
     let item: WorkItem;
     try {
       item = JSON.parse(row.body) as WorkItem;
@@ -42,25 +44,30 @@ export function orderTasks(rows: readonly TaskRow[]): WorkItem[] | null {
       return null;
     }
     const person = item?.owner;
-    if (!sortable(person?.name) || !sortable(person.uid) || !Number.isSafeInteger(row.updated_at)) return null;
-    // A member may have had different display names on different tasks.
-    const key = `${person.name}\0${person.uid}`;
-    let slot = owners.get(key);
+    if (!person) return null;
+    // Most owners have one name. Only allocate a second lookup when a
+    // rename left distinct display names on different tasks for this UID.
+    const { uid, name } = person;
+    const first = owners.get(uid);
+    let slot = first?.name === name ? first : first?.otherNames?.get(name);
     if (!slot) {
-      slot = { name: person.name, uid: person.uid, rank: 0 };
-      owners.set(key, slot);
+      if (!sortable(name) || !sortable(uid)) return null;
+      slot = { name, uid, rank: 0 };
+      if (first) {
+        first.otherNames ??= new Map();
+        first.otherNames.set(name, slot);
+      } else owners.set(uid, slot);
+      sorted.push(slot);
     }
     items.push(item);
     slots.push(slot);
+    input.setFloat64(16 * n + 8, row.updated_at, true);
+    n++;
   }
   if (n < 2) return items;
-  const sorted = [...owners.values()].sort((a, b) => binary(a.name, b.name) || binary(a.uid, b.uid));
+  sorted.sort((a, b) => binary(a.name, b.name) || binary(a.uid, b.uid));
   for (let i = 0; i < sorted.length; i++) sorted[i]!.rank = i;
-  const input = scratchView();
-  for (let i = 0; i < n; i++) {
-    input.setUint16(16 * i, slots[i]!.rank, true);
-    input.setFloat64(16 * i + 8, rows[i]!.updated_at, true);
-  }
+  for (let i = 0; i < n; i++) input.setUint16(16 * i, slots[i]!.rank, true);
   if (wasm.task_order(n, sorted.length) !== n) return null;
   const output = scratchView();
   const result = new Array<WorkItem>(n);

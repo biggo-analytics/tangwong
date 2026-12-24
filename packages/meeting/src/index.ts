@@ -330,9 +330,12 @@ export const meetingCalculations: MeetingCalculations = {
 function finish(s: MeetState, now: number, calc: MeetingCalculations): MeetState {
   const st = s.standup;
   if (!st) return s;
-  const order = st.order.map((t, i) =>
-    i === st.at && t.secs === null ? { ...t, secs: calc.elapsed(now - st.turnAt) } : t,
-  );
+  const turns = st.order.map(({ uid, name, secs, skipped }, i) => ({
+    uid,
+    name,
+    secs: i === st.at && secs === null ? calc.elapsed(now - st.turnAt) : secs,
+    skipped,
+  }));
   const day = dayKey(st.startedAt);
   const blockers = calc.blockers(s.updates, day).map((u) => ({ uid: u.uid, name: u.name, text: u.blockers }));
   const summary: Summary = {
@@ -342,7 +345,7 @@ function finish(s: MeetState, now: number, calc: MeetingCalculations): MeetState
     startedAt: st.startedAt,
     endedAt: now,
     turnSecs: st.turnSecs,
-    turns: order.map(({ uid, name, secs, skipped }) => ({ uid, name, secs, skipped })),
+    turns,
     blockers,
   };
   return {
