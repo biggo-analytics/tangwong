@@ -149,10 +149,12 @@ import {
   musicShuffle,
   musicWantsMore,
   type NetReport,
+  NOTE_COMMENTS_MAX,
   NOTE_PINS,
   NOTIFY_MAX_MS,
   NOTIFY_MAX_ROOMS,
   type Note,
+  type NoteComment,
   type NotifyMode,
   newRoleId,
   nextSocialAlarm,
@@ -467,7 +469,7 @@ export const PRIVATE_ZONES = new Set(['whisper', MEET_ZONE]);
 // built rooms (zone ids rm<id>) are private too: see isPrivateZone in the protocol
 const KEEP_NOTES = 60;
 const NOTE_COLUMNS = 'id, uid, name, text, color, at, pics, pinned';
-type NoteRow = Omit<Note, 'pics' | 'pinned'> & { pics: string; pinned: number };
+type NoteRow = Omit<Note, 'pics' | 'pinned' | 'hearts' | 'comments'> & { pics: string; pinned: number };
 /** A stored note as the clients see it: the optional fields appear only when they have something to say. */
 function toNote(r: NoteRow): Note {
   const { pics, pinned, ...note } = r;
@@ -479,6 +481,29 @@ function toNote(r: NoteRow): Note {
     // an unreadable list is shown as no pictures
   }
   return { ...note, ...(ids.length ? { pics: ids } : {}), ...(pinned ? { pinned: true } : {}) };
+}
+const NOTE_COMMENTS_PER_MINUTE = 8;
+type CommentRow = {
+  id: number;
+  note: number;
+  uid: string;
+  name: string;
+  text: string;
+  at: number;
+  reply: number;
+  gone: number;
+};
+function toComment(r: CommentRow): NoteComment {
+  return {
+    id: r.id,
+    note: r.note,
+    uid: r.gone ? '' : r.uid,
+    name: r.gone ? '' : r.name,
+    text: r.gone ? '' : r.text,
+    at: r.at,
+    ...(r.reply ? { replyTo: r.reply } : {}),
+    ...(r.gone ? { gone: true } : {}),
+  };
 }
 const KEEP_STROKES = 800;
 const MAX_EVENTS = 30;
@@ -1134,6 +1159,8 @@ export class SpaceDO extends DurableObject<Env> {
             c.id,
           );
       this.sql.exec('DELETE FROM notes WHERE uid = ?', uid);
+      this.tidyNoteSocial();
+      this.eraseNoteSocial(uid);
       // songs they queued stay (they are the house's queue) but no longer name them
       const st = this.music();
       if (st.queue.some((t) => t.uid === uid))
@@ -7338,10 +7365,142 @@ export class SpaceDO extends DurableObject<Env> {
     return this.sql
       .exec<NoteRow>(`SELECT ${NOTE_COLUMNS} FROM notes ORDER BY pinned DESC, id DESC LIMIT ?`, KEEP_NOTES + NOTE_PINS)
       .toArray()
-      .map(toNote);
+      .map((r) => this.noteOut(r));
+  }
+
+  /** A note with its hearts and its number of comments. */
+  private noteOut(r: NoteRow): Note {
+    const hearts = this.sql
+      .exec<{ uid: string }>('SELECT uid FROM note_hearts WHERE note = ? ORDER BY rowid', r.id)
+      .toArray()
+      .map((h) => h.uid);
+    const comments = this.sql
+      .exec<{ n: number }>('SELECT COUNT(*) AS n FROM note_comments WHERE note = ? AND gone = 0', r.id)
+      .one().n;
+    return { ...toNote(r), ...(hearts.length ? { hearts } : {}), ...(comments ? { comments } : {}) };
+  }
+
+  /** Hearts and comments of notes that no longer exist go too. */
+  private tidyNoteSocial() {
+    this.sql.exec('DELETE FROM note_hearts WHERE note NOT IN (SELECT id FROM notes)');
+    this.sql.exec('DELETE FROM note_comments WHERE note NOT IN (SELECT id FROM notes)');
+  }
+
+  /** A person forgets themselves: hearts go; comments with replies under them stay as "deleted", the rest go. */
+  private eraseNoteSocial(uid: string) {
+    this.sql.exec('DELETE FROM note_hearts WHERE uid = ?', uid);
+    this.sql.exec(
+      "UPDATE note_comments SET gone = 1, uid = '', name = '', text = '' WHERE uid = ? AND id IN (SELECT reply FROM note_comments WHERE reply <> 0)",
+      uid,
+    );
+    this.sql.exec('DELETE FROM note_comments WHERE uid = ?', uid);
+    this.sql.exec(
+      'DELETE FROM note_comments WHERE gone = 1 AND id NOT IN (SELECT reply FROM note_comments WHERE reply <> 0)',
+    );
+  }
+
+  private commentOf(id: number): CommentRow | undefined {
+    return this.sql
+      .exec<CommentRow>('SELECT id, note, uid, name, text, at, reply, gone FROM note_comments WHERE id = ?', id)
+      .toArray()[0];
+  }
+
+  private noteHeart(ws: WebSocket, me: Peer, m: Extract<SpaceClientMsg, { t: 'note.heart' }>) {
+    const r = this.sql.exec<NoteRow>(`SELECT ${NOTE_COLUMNS} FROM notes WHERE id = ?`, m.id).toArray()[0];
+    if (!r) return this.send(ws, { v: 1, t: 'error', code: 'no_note' });
+    if (m.on) this.sql.exec('INSERT OR IGNORE INTO note_hearts(note, uid) VALUES (?, ?)', m.id, me.uid);
+    else this.sql.exec('DELETE FROM note_hearts WHERE note = ? AND uid = ?', m.id, me.uid);
+    this.broadcast({ v: 1, t: 'note', note: this.noteOut(r) });
+  }
+
+  private noteComments(ws: WebSocket, id: number) {
+    const items = this.sql
+      .exec<CommentRow>(
+        'SELECT id, note, uid, name, text, at, reply, gone FROM note_comments WHERE note = ? ORDER BY id LIMIT ?',
+        id,
+        NOTE_COMMENTS_MAX,
+      )
+      .toArray()
+      .map(toComment);
+    this.send(ws, { v: 1, t: 'note.thread', id, items });
+  }
+
+  private addNoteComment(ws: WebSocket, me: Peer, m: Extract<SpaceClientMsg, { t: 'note.comment.add' }>, now: number) {
+    const note = this.sql.exec<NoteRow>(`SELECT ${NOTE_COLUMNS} FROM notes WHERE id = ?`, m.id).toArray()[0];
+    if (!note) return this.send(ws, { v: 1, t: 'error', code: 'no_note' });
+    // one level of replies: answering a reply answers the comment it hangs under
+    let reply = 0;
+    let parent: CommentRow | undefined;
+    if (m.replyTo) {
+      const target = this.commentOf(m.replyTo);
+      if (!target || target.note !== m.id) return this.send(ws, { v: 1, t: 'error', code: 'no_comment' });
+      reply = target.reply || target.id;
+      parent = target.reply ? this.commentOf(target.reply) : target;
+    }
+    const count = this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM note_comments WHERE note = ?', m.id).one().n;
+    if (count >= NOTE_COMMENTS_MAX) return this.send(ws, { v: 1, t: 'error', code: 'comments_full' });
+    const recent = this.sql
+      .exec<{ n: number }>('SELECT COUNT(*) AS n FROM note_comments WHERE uid = ? AND at > ?', me.uid, now - 60_000)
+      .one().n;
+    if (recent >= NOTE_COMMENTS_PER_MINUTE) return this.send(ws, { v: 1, t: 'error', code: 'rate_limited' });
+    const row = this.sql
+      .exec<CommentRow>(
+        'INSERT INTO note_comments(note, uid, name, text, at, reply) VALUES (?, ?, ?, ?, ?, ?) RETURNING id, note, uid, name, text, at, reply, gone',
+        m.id,
+        me.uid,
+        me.name,
+        m.text,
+        now,
+        reply,
+      )
+      .one();
+    this.markDay(me.uid, 'notes', now);
+    this.broadcast({ v: 1, t: 'note.comment', c: toComment(row) });
+    this.broadcast({ v: 1, t: 'note', note: this.noteOut(note) });
+    // the writer of the note hears about a comment; the writer of a comment hears about replies (once each)
+    const told = new Set<string>([me.uid]);
+    const tell = (uid: string | undefined, kind: 'comment' | 'reply') => {
+      if (!uid || told.has(uid)) return;
+      const member = this.memberRow(uid);
+      if (!member || member.banned) return;
+      told.add(uid);
+      this.tellUser(uid, () => ({ v: 1, t: 'note.notice', kind, note: m.id, name: me.name }));
+    };
+    if (parent && !parent.gone) tell(parent.uid, 'reply');
+    tell(note.uid, 'comment');
+  }
+
+  private delNoteComment(ws: WebSocket, me: Peer, id: number) {
+    const c = this.commentOf(id);
+    if (!c) return this.send(ws, { v: 1, t: 'error', code: 'no_comment' });
+    const note = this.sql.exec<{ uid: string }>('SELECT uid FROM notes WHERE id = ?', c.note).toArray()[0];
+    if (c.uid !== me.uid && note?.uid !== me.uid && !this.can(me.uid, 'board'))
+      return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
+    const replies = this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM note_comments WHERE reply = ?', id).one().n;
+    if (replies > 0) {
+      this.sql.exec("UPDATE note_comments SET gone = 1, uid = '', name = '', text = '' WHERE id = ?", id);
+      this.broadcast({ v: 1, t: 'note.comment.del', note: c.note, id, gone: true });
+    } else {
+      this.sql.exec('DELETE FROM note_comments WHERE id = ?', id);
+      this.broadcast({ v: 1, t: 'note.comment.del', note: c.note, id });
+      // a deleted comment kept only for its replies goes when the last one is gone
+      if (c.reply) {
+        const parent = this.commentOf(c.reply);
+        const left = this.sql
+          .exec<{ n: number }>('SELECT COUNT(*) AS n FROM note_comments WHERE reply = ?', c.reply)
+          .one().n;
+        if (parent?.gone && left === 0) {
+          this.sql.exec('DELETE FROM note_comments WHERE id = ?', c.reply);
+          this.broadcast({ v: 1, t: 'note.comment.del', note: c.note, id: c.reply });
+        }
+      }
+    }
+    const n = this.sql.exec<NoteRow>(`SELECT ${NOTE_COLUMNS} FROM notes WHERE id = ?`, c.note).toArray()[0];
+    if (n) this.broadcast({ v: 1, t: 'note', note: this.noteOut(n) });
   }
 
   private removedNotes(notes: NoteRow[]) {
+    this.tidyNoteSocial();
     const pictures = notes.flatMap((row) => (toNote(row).pics ?? []).map((id) => ({ id, uid: row.uid })));
     if (pictures.length)
       this.ctx.waitUntil(this.dropUnusedPictures(pictures, this.votePics(this.activityState('social'))));
@@ -8398,8 +8557,16 @@ export class SpaceDO extends DurableObject<Env> {
           if (n >= NOTE_PINS) return this.send(ws, { v: 1, t: 'error', code: 'note_pins_full' });
         }
         this.sql.exec('UPDATE notes SET pinned = ? WHERE id = ?', m.on ? 1 : 0, m.id);
-        return this.broadcast({ v: 1, t: 'note', note: toNote({ ...r, pinned: m.on ? 1 : 0 }) });
+        return this.broadcast({ v: 1, t: 'note', note: this.noteOut({ ...r, pinned: m.on ? 1 : 0 }) });
       }
+      case 'note.heart':
+        return this.noteHeart(ws, me, m);
+      case 'note.comments':
+        return this.noteComments(ws, m.id);
+      case 'note.comment.add':
+        return this.addNoteComment(ws, me, m, now);
+      case 'note.comment.del':
+        return this.delNoteComment(ws, me, m.id);
       case 'event.add': {
         const code = this.addEvent(me, m, now);
         if (code) this.send(ws, { v: 1, t: 'error', code });

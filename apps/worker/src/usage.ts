@@ -28,6 +28,7 @@ export const FEATURES: Record<string, string> = {
   'ch.add': 'channel',
   say: 'say',
   'note.add': 'note',
+  'note.comment.add': 'note',
   'event.add': 'event',
   'event.rsvp': 'rsvp',
   'journal.pin': 'board',
