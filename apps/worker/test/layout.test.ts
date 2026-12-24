@@ -2,7 +2,16 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { LEGACY_BY, type PeerInfo, type SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import { canHear, type SpaceDO } from '../src/space-do';
-import { connect, dropMeetRoomsSchema, dropThreadsSchema, grant, inviteAndJoin, newHouse, signup } from './helpers';
+import {
+  connect,
+  dropMeetRoomsSchema,
+  dropThreadsSchema,
+  grant,
+  inviteAndJoin,
+  newHouse,
+  setSchemaBefore,
+  signup,
+} from './helpers';
 
 type M = SpaceServerMsg;
 
@@ -395,7 +404,7 @@ it('a house from before interior walls gets the table by migration and keeps wha
     for (const col of ['gone_at', 'gone_by', 'gone_batch', 'tbl'])
       state.storage.sql.exec(`ALTER TABLE decor DROP COLUMN ${col}`);
     const before = state.storage.sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'schema'").one().v;
-    state.storage.sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(Number(before) - 24));
+    setSchemaBefore(state.storage.sql, 'interiorWalls');
     (o as unknown as { migrate(): void }).migrate();
     expect(state.storage.sql.exec("SELECT v FROM kv WHERE k = 'schema'").one().v).toBe(before);
     expect(state.storage.sql.exec('SELECT COUNT(*) AS n FROM walls').one().n).toBe(0);

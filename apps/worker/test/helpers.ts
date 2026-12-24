@@ -133,6 +133,28 @@ export async function connect<T extends { t: string }>(path: string, cookie: str
   };
 }
 
+// Actual stored versions immediately before each upgrade. Offsets from today's schema
+// silently skip the migration under test whenever a new step is appended.
+const schemaBefore = {
+  interiorWalls: 12,
+  chatLinkBackfill: 17,
+  houseFurniture: 21,
+  gameSpots: 24,
+  meetingRooms: 26,
+  roomVoice: 27,
+  mapVersion: 28,
+  memberRoles: 29,
+  removeFans: 30,
+  moveUnderHouse: 31,
+  moveFused: 32,
+  boardCards: 36,
+} as const;
+
+/** The fixture restores the earlier tables first. Rewind the marker so the real migrations run on them. */
+export function setSchemaBefore(sql: SqlStorage, step: keyof typeof schemaBefore) {
+  sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(schemaBefore[step]));
+}
+
 /** Undo the threads migration (columns, tables, indexes), so a test can run it again as an upgrade of an older house. */
 export function dropThreadsSchema(sql: SqlStorage) {
   for (const t of ['follows', 'thread_read', 'activity']) sql.exec(`DROP TABLE IF EXISTS ${t}`);
@@ -141,7 +163,7 @@ export function dropThreadsSchema(sql: SqlStorage) {
   for (const t of ['chat', 'dm']) for (const c of ['parent', 'also']) sql.exec(`ALTER TABLE ${t} DROP COLUMN ${c}`);
 }
 
-/** Take back the meeting rooms migration (the newest step): rooms.meet and the room column of the board and chat rows. */
+/** Take back the meeting rooms migration: rooms.meet and the room column of the board and chat rows. */
 export function dropMeetRoomsSchema(sql: SqlStorage) {
   sql.exec('DROP INDEX IF EXISTS meet_chat_room');
   sql.exec('DROP INDEX IF EXISTS meet_strokes_room');

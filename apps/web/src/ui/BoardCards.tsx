@@ -243,15 +243,16 @@ export function Notes({ house, members = [] }: { house: HouseSession; members?: 
       return toast(
         `โน้ตยาวไป ${t.length} ตัวอักษร แปะได้ไม่เกิน ${BOARD_NOTE_MAX} ตัว ตัดออกอีก ${t.length - BOARD_NOTE_MAX} ตัว`,
       );
-    if (busy) return;
+    if (busy || pending) return;
     if (!pics.length) {
       if (!begin(t)) return;
       return house.send({ t: 'note.add', text: t, color });
     }
     if (house.status.peek() !== 'open') return toast('ยังไม่ได้เชื่อมต่อ โน้ตและรูปของคุณยังอยู่ ลองกดแปะอีกครั้ง');
     setBusy(true);
+    const ids: string[] = [];
+    let sent = false;
     try {
-      const ids: string[] = [];
       for (const p of pics) {
         const blob = p.sketch && p.blob.size <= SKETCH_BYTES ? p.blob : await shrinkImage(p.blob);
         const file = new File(
@@ -263,10 +264,17 @@ export function Notes({ house, members = [] }: { house: HouseSession; members?: 
         );
         ids.push((await api.upload(house.id, file, { quiet: true })).id);
       }
-      if (begin(t)) house.send({ t: 'note.add', text: t, color, pics: ids });
+      if (!begin(t)) return;
+      house.send({ t: 'note.add', text: t, color, pics: ids });
+      sent = true;
     } catch (err) {
       toast(`อัปโหลดรูปไม่สำเร็จ ${errorText(err)} โน้ตและรูปของคุณยังอยู่ ลองกดแปะอีกครั้ง`);
     } finally {
+      // A quiet upload is already visible to the whole house. Clean up partial uploads only before sending.
+      if (!sent && ids.length) {
+        const cleanup = await Promise.allSettled(ids.map((id) => api.deleteFile(house.id, id)));
+        if (cleanup.some((r) => r.status === 'rejected')) toast('ลบรูปที่อัปโหลดไม่ครบ ตรวจรายการไฟล์ของบ้านเพื่อลบรูปที่เหลือ');
+      }
       setBusy(false);
     }
   };

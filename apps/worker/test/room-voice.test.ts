@@ -2,7 +2,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import type { Layout, SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import type { SpaceDO } from '../src/space-do';
-import { api, type Client, connect, inviteAndJoin, newHouse, signup, sleep } from './helpers';
+import { api, type Client, connect, inviteAndJoin, newHouse, setSchemaBefore, signup, sleep } from './helpers';
 
 type M = SpaceServerMsg;
 type Who = { uid: string; cookie: string; sid: number; c: Client<M> };
@@ -130,8 +130,7 @@ it('a house from before auto-mute: bathrooms get it on once, other rooms stay of
   const bath = (await owner.c.next('layout', (m) => m.did === 'prefab' && m.room !== room)).room!;
   const rewind = () =>
     runInDurableObject(stub(house), (o: SpaceDO, state) => {
-      const v = Number(state.storage.sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'schema'").one().v);
-      state.storage.sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(v - 9));
+      setSchemaBefore(state.storage.sql, 'roomVoice');
       (o as unknown as { migrate(): void }).migrate();
     });
   // turn the house into an old one: the columns are gone

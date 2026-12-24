@@ -1,7 +1,9 @@
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { api } from '../src/lib/api';
 import { HouseSession } from '../src/lib/house';
+import * as pictures from '../src/lib/shrink-image';
 import { me, toasts } from '../src/lib/store';
 import { Notes } from '../src/ui/Board';
 
@@ -30,6 +32,7 @@ afterEach(() => {
   act(() => render(null, host));
   house.close();
   host.remove();
+  vi.restoreAllMocks();
 });
 
 it('shows pinned notes first with a label, then the newest', () => {
@@ -95,4 +98,42 @@ it('keeps at most three pictures in the composer', () => {
   expect(toasts.value.map((t) => t.text).join()).toContain('ไม่เกิน 3 รูป');
   act(() => host.querySelector<HTMLButtonElement>('.bc-drafts button')!.click());
   expect(host.querySelectorAll('.bc-drafts li')).toHaveLength(2);
+});
+
+it('removes partial uploads when a second picture fails and keeps the draft for retry', async () => {
+  const file = new File(['x'], 'a.png', { type: 'image/png' });
+  const other = new File(['x'], 'b.png', { type: 'image/png' });
+  const input = host.querySelector<HTMLInputElement>('input[type=file]')!;
+  globalThis.URL.createObjectURL = vi.fn(() => 'blob:x');
+  globalThis.URL.revokeObjectURL = vi.fn();
+  vi.spyOn(pictures, 'shrinkImage').mockResolvedValue(file);
+  const upload = vi
+    .spyOn(api, 'upload')
+    .mockResolvedValueOnce({
+      name: 'a.png',
+      id: 'fabcdefghijklmno',
+      by: 'ฉัน',
+      uid: 'u1',
+      at: 1,
+      size: 1,
+      type: 'image/png',
+    })
+    .mockRejectedValueOnce(new Error('offline'));
+  const remove = vi.spyOn(api, 'deleteFile').mockResolvedValue({});
+  act(() => {
+    const text = host.querySelector('textarea')!;
+    text.value = 'ยังไม่เสร็จ';
+    text.dispatchEvent(new Event('input', { bubbles: true }));
+    Object.defineProperty(input, 'files', { value: [file, other], configurable: true });
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await act(async () => {
+    host.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await expect.poll(() => remove.mock.calls.length).toBe(1);
+  });
+  expect(upload).toHaveBeenCalledTimes(2);
+  expect(remove).toHaveBeenCalledExactlyOnceWith('home', 'fabcdefghijklmno');
+  expect(sent()).toHaveLength(0);
+  expect(host.querySelectorAll('.bc-drafts li')).toHaveLength(2);
+  expect(host.querySelector('textarea')!.value).toBe('ยังไม่เสร็จ');
 });

@@ -2201,14 +2201,15 @@ export class SpaceDO extends DurableObject<Env> {
     return out;
   }
 
-  /** A vote went away (deleted, expired, its creator forgotten): delete the pictures it uploaded, unless used elsewhere. */
-  private async dropVotePics(gone: { id: string; uid: string }[], keep: Set<string>) {
+  /** A picture can be shared by several notes, votes and chat messages. Keep it until the last reference goes. */
+  private async dropUnusedPictures(gone: { id: string; uid: string }[], votes: Map<string, string>) {
     const house = this.house();
     if (!house) return;
     const free = gone.filter(
       (f) =>
-        !keep.has(f.id) &&
-        this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM chat WHERE fid = ?', f.id).one().n === 0,
+        !votes.has(f.id) &&
+        !this.sql.exec('SELECT 1 FROM chat WHERE fid = ? LIMIT 1', f.id).toArray().length &&
+        !this.sql.exec('SELECT 1 FROM notes WHERE instr(pics, ?) > 0 LIMIT 1', `"${f.id}"`).toArray().length,
     );
     if (!free.length) return;
     const removed = await this.env.FILES.get(this.env.FILES.idFromName(house.id)).removeOwned(free);
@@ -2221,7 +2222,7 @@ export class SpaceDO extends DurableObject<Env> {
     if (before) {
       const after = this.votePics(state as SocialState);
       const gone = [...before].filter(([id]) => !after.has(id)).map(([id, uid]) => ({ id, uid }));
-      if (gone.length) this.ctx.waitUntil(this.dropVotePics(gone, new Set(after.keys())));
+      if (gone.length) this.ctx.waitUntil(this.dropUnusedPictures(gone, after));
     }
     if (key === 'social') {
       const next = nextSocialAlarm(state as SocialState, now);
@@ -7335,25 +7336,16 @@ export class SpaceDO extends DurableObject<Env> {
 
   private notes(): Note[] {
     return this.sql
-      .exec<NoteRow>(`SELECT ${NOTE_COLUMNS} FROM notes ORDER BY pinned DESC, id DESC LIMIT ?`, KEEP_NOTES)
+      .exec<NoteRow>(`SELECT ${NOTE_COLUMNS} FROM notes ORDER BY pinned DESC, id DESC LIMIT ?`, KEEP_NOTES + NOTE_PINS)
       .toArray()
       .map(toNote);
   }
 
-  /** Delete the pictures of notes that are gone, unless a chat message, a vote or another note still shows them. */
-  private dropNotePics(gone: { pics: string[]; uid: string }[]) {
-    const kept = new Set(this.votePics(this.activityState('social')).keys());
-    const free = gone.flatMap(({ pics, uid }) =>
-      pics
-        .filter(
-          (id) =>
-            !kept.has(id) &&
-            this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM notes WHERE pics LIKE ?', `%"${id}"%`).one().n ===
-              0,
-        )
-        .map((id) => ({ id, uid })),
-    );
-    if (free.length) this.ctx.waitUntil(this.dropVotePics(free, new Set()));
+  private removedNotes(notes: NoteRow[]) {
+    const pictures = notes.flatMap((row) => (toNote(row).pics ?? []).map((id) => ({ id, uid: row.uid })));
+    if (pictures.length)
+      this.ctx.waitUntil(this.dropUnusedPictures(pictures, this.votePics(this.activityState('social'))));
+    for (const { id } of notes) this.broadcast({ v: 1, t: 'note.del', id });
   }
 
   /** A new board note. The pictures were already checked to be this person's own. */
@@ -7372,15 +7364,15 @@ export class SpaceDO extends DurableObject<Env> {
         )
         .one(),
     );
-    // the oldest notes go; a pinned one stays until someone takes it down
+    // Keep the newest 60 extant notes plus older pins. Deleted notes leave gaps in the sequence.
     const old = this.sql
-      .exec<NoteRow>(`SELECT ${NOTE_COLUMNS} FROM notes WHERE id <= ? AND pinned = 0`, note.id - KEEP_NOTES)
-      .toArray()
-      .map(toNote);
-    if (old.length) {
-      this.sql.exec('DELETE FROM notes WHERE id <= ? AND pinned = 0', note.id - KEEP_NOTES);
-      this.dropNotePics(old.map((n) => ({ pics: n.pics ?? [], uid: n.uid })));
-    }
+      .exec<NoteRow>(
+        `DELETE FROM notes WHERE pinned = 0 AND id < (SELECT id FROM notes ORDER BY id DESC LIMIT 1 OFFSET ?)
+         RETURNING ${NOTE_COLUMNS}`,
+        KEEP_NOTES - 1,
+      )
+      .toArray();
+    if (old.length) this.removedNotes(old);
     this.count({ notes: 1 });
     this.markDay(me.uid, 'notes', now);
     this.broadcast({ v: 1, t: 'note', note });
@@ -8394,8 +8386,7 @@ export class SpaceDO extends DurableObject<Env> {
         if (!r || (r.uid !== me.uid && !this.can(me.uid, 'board')))
           return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
         this.sql.exec('DELETE FROM notes WHERE id = ?', m.id);
-        this.dropNotePics([{ pics: toNote(r).pics ?? [], uid: r.uid }]);
-        return this.broadcast({ v: 1, t: 'note.del', id: m.id });
+        return this.removedNotes([r]);
       }
       case 'note.pin': {
         const r = this.sql.exec<NoteRow>(`SELECT ${NOTE_COLUMNS} FROM notes WHERE id = ?`, m.id).toArray()[0];

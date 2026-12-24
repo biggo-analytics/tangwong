@@ -2,7 +2,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { LEGACY_ALL, LEGACY_BY, MAX_DECOR, type SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import type { SpaceDO } from '../src/space-do';
-import { api, connect, dropMeetRoomsSchema, inviteAndJoin, newHouse, signup } from './helpers';
+import { api, connect, dropMeetRoomsSchema, inviteAndJoin, newHouse, setSchemaBefore, signup } from './helpers';
 
 type M = SpaceServerMsg;
 const stub = (house: { id: string }) => env.SPACE.get(env.SPACE.idFromName(house.id));
@@ -49,12 +49,11 @@ it('a house made before this existed is given the pieces exactly once, and what 
   // turn the house back into an old one: no house furniture, one step behind in the schema
   await runInDurableObject(stub(house), (o: SpaceDO, state) => {
     state.storage.sql.exec("DELETE FROM decor WHERE by = 'house'");
-    const v = Number(state.storage.sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'schema'").one().v);
     // the steps after it (soft delete columns, table ids, the game spots, push tables) run again too
     for (const col of ['gone_at', 'gone_by', 'gone_batch', 'tbl'])
       state.storage.sql.exec(`ALTER TABLE decor DROP COLUMN ${col}`);
     dropMeetRoomsSchema(state.storage.sql);
-    state.storage.sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(v - 15));
+    setSchemaBefore(state.storage.sql, 'houseFurniture');
     (o as unknown as { migrate(): void }).migrate();
   });
   expect(await rows(house, `WHERE by = '${LEGACY_BY}'`)).toHaveLength(LEGACY_ALL.length);
@@ -120,8 +119,7 @@ const rewindV2 = (house: { id: string }, before?: (sql: SqlStorage) => void) =>
     sql.exec("DELETE FROM decor WHERE item LIKE 'legacy-%-set' OR item = 'legacy-fan'");
     before?.(sql);
     dropMeetRoomsSchema(sql);
-    const v = Number(sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'schema'").one().v);
-    sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(v - 12));
+    setSchemaBefore(sql, 'gameSpots');
     (o as unknown as { migrate(): void }).migrate();
   });
 
@@ -217,9 +215,8 @@ it('the standing fans of the house are taken away once; a fan a person placed st
         y,
         LEGACY_BY,
       );
-    const v = Number(sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'schema'").one().v);
     // back to before the fan step (the two after it, the under-house moves, run again and are idempotent)
-    sql.exec("UPDATE kv SET v = ? WHERE k = 'schema'", String(v - 6));
+    setSchemaBefore(sql, 'removeFans');
     (o as unknown as { migrate(): void }).migrate();
   });
   const fans = await rows(house, "WHERE item = 'legacy-fan'");

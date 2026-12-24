@@ -1,14 +1,17 @@
 import { env, runInDurableObject, SELF } from 'cloudflare:test';
 import { NOTE_PINS, type SharedFile, type SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
-import { api, connect, inviteAndJoin, newHouse, ORIGIN, signup } from './helpers';
+import { migrateHouse } from '../src/space-schema';
+import { api, connect, inviteAndJoin, newHouse, ORIGIN, setSchemaBefore, signup } from './helpers';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
 const open = (id: string, cookie: string) => connect<SpaceServerMsg>(`/api/houses/${id}/ws`, cookie);
 
 /** A picture for a note: stored like a vote option picture (a quiet house file). */
-async function picture(house: string, cookie: string): Promise<string> {
-  const q = new URLSearchParams({ name: 'p.png', type: 'image/png', quiet: '1' });
+async function picture(house: string, cookie: string, dm?: string): Promise<string> {
+  const q = new URLSearchParams({ name: 'p.png', type: 'image/png' });
+  if (dm) q.set('dm', dm);
+  else q.set('quiet', '1');
   const r = await SELF.fetch(`${ORIGIN}/api/houses/${house}/files?${q}`, {
     method: 'POST',
     headers: { Cookie: cookie, Origin: ORIGIN, 'Content-Type': 'application/octet-stream' },
@@ -120,9 +123,81 @@ it('erases a member’s note pictures with the rest of their data', async () => 
 it('still reads a note stored before pictures and pins existed', async () => {
   const { id, a } = await trio();
   await runInDurableObject(env.SPACE.get(env.SPACE.idFromName(id)), (_o, state) => {
-    state.storage.sql.exec("INSERT INTO notes(uid, name, text, color, at) VALUES ('old', 'เก่า', 'โน้ตเก่า', 2, 1)");
+    const sql = state.storage.sql;
+    sql.exec('ALTER TABLE notes DROP COLUMN pics');
+    sql.exec('ALTER TABLE notes DROP COLUMN pinned');
+    setSchemaBefore(sql, 'boardCards');
+    sql.exec("INSERT INTO notes(uid, name, text, color, at) VALUES ('old', 'เก่า', 'โน้ตเก่า', 2, 1)");
+    migrateHouse(state.storage);
+    migrateHouse(state.storage);
   });
   const w = await (await open(id, a.cookie)).next('welcome');
   const old = w.notes.find((n) => n.text === 'โน้ตเก่า');
   expect(old).toEqual({ id: expect.any(Number), uid: 'old', name: 'เก่า', text: 'โน้ตเก่า', color: 2, at: 1 });
+});
+
+it('keeps a private picture private, even when the uploader tries to attach it', async () => {
+  const { a, b, c, id, ca, cb } = await trio();
+  const dm = await picture(id, b.cookie, c.uid);
+  cb.send({ t: 'note.add', text: 'รูปส่วนตัว', color: 1, pics: [dm] });
+  expect((await cb.next('error')).code).toBe('bad_pics');
+  expect(ca.msgs.some((m) => m.t === 'note')).toBe(false);
+  expect(await fileStatus(id, c.cookie, dm)).toBe(200);
+  expect(await fileStatus(id, a.cookie, dm)).toBe(404);
+});
+
+it('retains 60 recent notes and older pins across gaps, and removes expired pictures from live sessions', async () => {
+  const { a, b, id, ca, cb } = await trio();
+  cb.send({ t: 'note.add', text: 'ปักหมุด', color: 0 });
+  const pin = (await ca.next('note')).note;
+  ca.send({ t: 'note.pin', id: pin.id, on: true });
+  await ca.next('note', (m) => m.note.pinned === true);
+  const img = await picture(id, b.cookie);
+  cb.send({ t: 'note.add', text: 'รูปเก่า', color: 0, pics: [img] });
+  const old = (await ca.next('note')).note;
+  await runInDurableObject(env.SPACE.get(env.SPACE.idFromName(id)), (_, state) => {
+    const sql = state.storage.sql;
+    for (let i = 0; i < 58; i++)
+      sql.exec("INSERT INTO notes(id, uid, name, text, color, at) VALUES (?, 'u', 'เก่า', 'ข้อความ', 0, 1)", i + 100);
+  });
+  cb.send({ t: 'note.add', text: 'ก่อนครบ', color: 0 });
+  await ca.next('note', (m) => m.note.text === 'ก่อนครบ');
+  const full = await (await open(id, a.cookie)).next('welcome');
+  expect(full.notes).toHaveLength(61);
+  expect(full.notes[0]).toMatchObject({ id: pin.id, pinned: true });
+  expect(full.notes.at(-1)).toEqual(old);
+  cb.send({ t: 'note.add', text: 'ครบ', color: 0 });
+  expect((await ca.next('note.del')).id).toBe(old.id);
+  await expect.poll(() => fileStatus(id, a.cookie, img)).toBe(404);
+  const again = await (await open(id, a.cookie)).next('welcome');
+  expect(again.notes).toHaveLength(61);
+  expect(again.notes[0]).toMatchObject({ id: pin.id, pinned: true });
+  expect(again.notes.some((n) => n.id === old.id)).toBe(false);
+});
+
+it('retains a picture until both its vote and its note are gone', async () => {
+  const { a, id, ca } = await trio();
+  const pic = await picture(id, a.cookie);
+  ca.send({ t: 'note.add', text: 'รูปในโหวต', color: 0, pics: [pic] });
+  const note = (await ca.next('note')).note;
+  ca.send({
+    t: 'social',
+    action: {
+      kind: 'choice.new',
+      title: 'เลือกแบบ',
+      closeAt: Date.now() + 86_400_000,
+      share: false,
+      ch: 0,
+      multi: false,
+      named: true,
+      options: [{ name: 'ก', pic }, { name: 'ข' }],
+    },
+  });
+  const first = (await ca.next('social.view', (m) => !!m.view.votes?.length)).view.votes![0]!;
+  ca.send({ t: 'social', action: { kind: 'vote.del', id: first.id } });
+  await ca.next('social.view', (m) => !m.view.votes?.length);
+  expect(await fileStatus(id, a.cookie, pic)).toBe(200);
+  ca.send({ t: 'note.del', id: note.id });
+  await ca.next('note.del');
+  await expect.poll(() => fileStatus(id, a.cookie, pic)).toBe(404);
 });
