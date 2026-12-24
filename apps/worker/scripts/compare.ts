@@ -23,6 +23,6 @@ export function compare(label: string, n: number, reference: Probe, compiled: Pr
   const ts = median(a),
     rust = median(b);
   console.log(
-    `median ms/op for ${label}, n=${n}, TS=${ts.toFixed(6)}, Wasm incl. adapter=${rust.toFixed(6)}, TS/Wasm=${(ts / rust).toFixed(2)}`,
+    `median ms/op for ${label}, n=${n}, TS=${ts.toFixed(6)}, Worker incl. adapter=${rust.toFixed(6)}, TS/Worker=${(ts / rust).toFixed(2)}`,
   );
 }

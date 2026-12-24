@@ -31,7 +31,6 @@ Install [rustup](https://rustup.rs/). The [Worker toolchain file](../apps/worker
 `rustfmt`, Clippy and the `wasm32-unknown-unknown` target. The first run may need to download these tools.
 
 - `pnpm run wasm:test` checks formatting, runs native Rust tests and runs Clippy separately from `pnpm test`.
-- After building, `pnpm --filter @tangwong/worker exec vitest run --config scripts/benchmark.config.ts` compares median times for checkers and movement in Node, including the Wasm boundary. CI checks equal results and reports timings without imposing a hardware-dependent speed threshold.
 - `pnpm run wasm:build` generates the Wasm module and TypeScript declarations in `apps/worker/src/generated/` for `workerd`.
 - The Worker’s `dev`, `test` and `typecheck` scripts build Wasm automatically. So do `pnpm e2e`, `pnpm load`,
   `pnpm run recovery:drill` and `pnpm run build:release` at the repository root.
@@ -42,9 +41,24 @@ Worker coverage measures TypeScript. Read native Rust test results in the separa
 
 ```bash
 pnpm run wasm:build
-mkdir -p apps/web/dist
-pnpm --filter @tangwong/worker exec vitest run test/hos.test.ts test/wire-rust.test.ts
+pnpm run wasm:test
+(
+  cd apps/worker
+  mkdir -p ../web/dist
+  pnpm exec vitest run test/*-rust.test.ts test/spatial.test.ts test/hos.test.ts test/binary.test.ts
+  pnpm exec vitest run --config scripts/benchmark.config.ts
+)
 ```
+
+The [`kernels` job](../.github/workflows/ci.yml) runs the two Vitest commands in separate steps after a successful Wasm build, even if native checks fail, unless the run is cancelled. The `workerd` tests compare behavior. For example, [audience tests](../apps/worker/test/audience-rust.test.ts) check recipient order, private conversations, near-chat echo, exclusion of the person drawing, and transitions into and out of SFU mode as room membership changes.
+
+### Reading the Node benchmarks
+
+[The Node configuration](../apps/worker/scripts/benchmark.config.ts) runs `scripts/benchmark.test.ts` and `scripts/*.benchmark.test.ts` one file at a time. The timings include the Worker adapters and data copies for the release Wasm module. The cases cover the checkers bot, movement codecs, game rules and views, layout checks, report calculations, vote counts, music queue shuffling and ledger validation.
+
+[Audience benchmarks](../apps/worker/scripts/audience.benchmark.test.ts) use synthetic groups of 10, 20, 30 and 50 people for near chat, pen strokes and SFU routing. Here the `TS` baseline is the TypeScript loop calling Wasm for each peer. The second path batches decisions. Both exclude socket I/O and media. The [separate load scenarios](load-test.en.md) send movement and whole-house chat over WebSockets.
+
+[The timing helper](../apps/worker/scripts/compare.ts) alternates execution order and checks the sum of the values returned by each pair of runs. It discards two warm-up pairs and reports the median time per operation across seven measured pairs. A `TS/Worker` ratio above 1 means the second path took less time for that input on that runner. CI has no speed threshold for these comparisons. Cloudflare CPU use and call quality require separate measurements.
 
 ## Lint and type checks
 
@@ -288,7 +302,7 @@ requests in the merge queue, for pushes to `main`, and by hand (Run workflow). T
 
 | Job                      | When                                                           | Steps                                                                                                                                                                                |
 | ------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `kernels`                | Always                                                         | Build Wasm, run `pnpm run wasm:test`, compare results in `workerd` and test load with 20 peers in staggered and legacy modes                                                         |
+| `kernels`                | Always                                                         | Build Wasm, run native checks and `workerd` parity tests, time Node benchmarks, then run `load:test` and the [five load scenarios](load-test.en.md)                                  |
 | `check`                  | Always                                                         | Check tracked files and code → `pnpm run wasm:build` → test speech → check Worker bindings and package types → `pnpm test` → verify bundles and budgets → rehearse recovery          |
 | `dependency-review`      | Pull requests only (while the repository is public)            | Rejects new dependencies with a known vulnerability of moderate severity or higher, or a GPL or AGPL licence                                                                         |
 | `e2e shard 1/8` to `8/8` | After `check` and `kernels` pass                               | Run the Chrome and WebKit suite in eight shards. Shards 1–4 also cover nine-way SFU to mesh, a ten-person mesh, local Access and missing audio, and v2 office arrivals respectively. |

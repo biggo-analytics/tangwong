@@ -21,7 +21,6 @@ import {
   ord,
   type PokAction,
   type PokState,
-  parseCode,
   RANK_LABELS,
   type SpyAction,
   type SpyState,
@@ -168,33 +167,36 @@ function boardStep(s: ChessState | MakrukState, { rng }: GameCtx): ChessAction |
   };
 }
 
-// Encode only visible cards. Ordinal 14 means ace, leaving the low two bits for suit.
+// The shared reducer already validated the card codes. Encode the public
+// pile and melds in one pass, without constructing temporary card objects.
+const dummyCards = new Map<string, number>();
+for (let i = 8; i < 60; i++) dummyCards.set(dummyCode(i), i);
+
 function writeDummy(s: DummyState, cards: string[] | Card) {
   const buf = bytes();
   let p = 0;
-  const send = (cards: string[]) => {
+  if (Array.isArray(cards)) {
     buf[p++] = cards.length;
-    for (const value of cards) {
-      const card = parseCode(value);
-      buf[p++] = 4 * ord(card) + card.s;
-    }
-  };
-  if (Array.isArray(cards)) send(cards);
-  else {
+    for (const c of cards) buf[p++] = dummyCards.get(c)!;
+  } else {
     buf[p++] = 1;
     buf[p++] = 4 * ord(cards) + cards.s;
   }
-  send(s.pile.map((x) => x.c));
-  for (const m of s.melds) send(m.cards);
+  buf[p++] = s.pile.length;
+  for (const item of s.pile) buf[p++] = dummyCards.get(item.c)!;
+  for (const m of s.melds) {
+    buf[p++] = m.cards.length;
+    for (const c of m.cards) buf[p++] = dummyCards.get(c)!;
+  }
   buf[p++] = 0;
   return p;
 }
 
 function dummyDiscardFlags(s: DummyState, card: Card) {
-  const length = writeDummy(s, card);
-  const size = wasm.game_dummy(4, 0, 0, 0, 0);
-  const flags = size === 1 ? bytes()[0]! : 0;
-  bytes().fill(0, 0, length);
+  writeDummy(s, card);
+  // This operation sends only the public discard and table. The kernel
+  // clears its input before returning the two flags as a scalar.
+  const flags = wasm.game_dummy(4, 0, 0, 0, 0);
   return { full: !!(flags & 1), mi: !!(flags & 2) };
 }
 

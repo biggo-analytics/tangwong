@@ -1,7 +1,7 @@
 import { it } from 'vitest';
-import { selectHighlights, slowBaselines } from '../src/reports-rust';
+import { selectHighlights } from '../src/reports-rust';
 import { compare } from './compare';
-import { excerpts, historyBins, originalBaselines, originalHighlights } from './phase2-fixtures';
+import { adaptiveBaselines, excerpts, historyBins, originalBaselines, originalHighlights } from './phase2-fixtures';
 
 for (const n of [24, 3000]) {
   it(`measures ranking for ${n} excerpts`, () => {
@@ -21,7 +21,7 @@ for (const [n, gap] of [
       `incident windows ${n} gap ${gap}`,
       180,
       () => originalBaselines(bins).size,
-      () => slowBaselines(bins).size,
+      () => adaptiveBaselines(bins).size,
     );
   });
 }

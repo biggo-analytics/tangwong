@@ -14,7 +14,7 @@ import {
   type LoanView,
   START_CHIPS,
 } from '@tangwong/protocol';
-import { ACCOUNT_RE, ledgerStatus } from './ledger-rust';
+import { ACCOUNT_RE, type Leg, ledgerStatus } from './ledger-rust';
 import { wasm } from './wasm';
 import { wipeStorage } from './wipe';
 
@@ -23,10 +23,7 @@ export const START_GRANT = START_CHIPS;
 export const DAILY_SALARY = DAILY_CHIPS;
 
 export type AccountKind = 'user' | 'system' | 'escrow';
-export interface Leg {
-  account: string;
-  amount: number;
-}
+export type { Leg } from './ledger-rust';
 export type PostResult = { ok: true; key: string; balances: Record<string, number> } | { ok: false; code: string };
 /**
  * A loan step: the loan as it is now, whether this call changed it (false for a repeat of a step already done), and

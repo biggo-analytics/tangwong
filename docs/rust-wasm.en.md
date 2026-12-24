@@ -32,6 +32,8 @@ The [TypeScript packages](../packages) remain the source of shared contracts, br
 - [Reports](../apps/worker/rust/src/reports.rs) select up to three standup excerpts per person using topic ranks and capped lengths. TypeScript handles Thai text, duplicate detection and timestamps. Monitor calculations use five-minute counters and the previous hour. Missing windows have no samples.
 - [Selection](../apps/worker/rust/src/selection.rs) counts anonymous choices from option masks and filters long shuffled queues using track IDs. Named ballots and small lists use the shared implementation. TypeScript owns the random draw, repeat behavior and visibility of each voter. BankDO keeps account checks and SQLite transactions on the host.
 
+The Worker keeps the short path in TypeScript when copying data costs more than calculating the result. It batches anonymous polls from 160 ballot–option pairs, shuffled queues from 32 tracks and 16 played IDs including the current track, and ledger entries from 32 legs. The monitor checks isolated slow windows directly and batches repeated candidates. These thresholds affect execution only.
+
 ## Build and maintain
 
 Use Node 22+, the repository’s pnpm and [rustup](https://rustup.rs/). The [toolchain file](../apps/worker/rust/rust-toolchain.toml) selects Rust 1.99.0 and `wasm32-unknown-unknown`. The first setup may download the toolchain. The [build](../apps/worker/scripts/build-wasm.mjs) uses Cargo with the lockfile and offline dependency resolution.

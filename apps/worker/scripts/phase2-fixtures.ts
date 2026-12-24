@@ -1,7 +1,7 @@
 // Deterministic inputs and independent reference implementations for workerd and Node.
 import { emptyMusic, type MusicState, type Vote } from '@tangwong/protocol';
 import { type Counters, WINDOW } from '../src/metrics';
-import type { Highlight } from '../src/reports-rust';
+import { baselineLookup, type Highlight } from '../src/reports-rust';
 
 export function excerpts(n: number) {
   return Array.from({ length: n }, (_, i) => ({
@@ -29,6 +29,17 @@ export function historyBins(n: number, every: number) {
     bins.set((n - i) * WINDOW, { http, httpMs: http * (i % every === 0 ? 1200 : 120) });
   }
   return bins;
+}
+
+export function adaptiveBaselines(bins: Map<number, Counters>) {
+  const lookup = baselineLookup(bins);
+  const results = new Map<number, number>();
+  for (const [at, { http = 0, httpMs = 0 }] of bins) {
+    if (http < 20 || httpMs / http < 500) continue;
+    const baseline = lookup(at, httpMs / http);
+    if (baseline !== undefined) results.set(at, baseline);
+  }
+  return results;
 }
 
 export function originalBaselines(bins: Map<number, Counters>) {

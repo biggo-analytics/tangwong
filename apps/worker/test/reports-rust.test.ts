@@ -1,5 +1,11 @@
 import { expect, it } from 'vitest';
-import { excerpts, historyBins, originalBaselines, originalHighlights } from '../scripts/phase2-fixtures';
+import {
+  adaptiveBaselines,
+  excerpts,
+  historyBins,
+  originalBaselines,
+  originalHighlights,
+} from '../scripts/phase2-fixtures';
 import { type Counters, WINDOW } from '../src/metrics';
 import { selectHighlights, slowBaselines } from '../src/reports-rust';
 import { bytes, wasm } from '../src/wasm';
@@ -25,6 +31,7 @@ it('matches the exact previous hour for dense and sparse counters through the re
   for (const n of [0, 1, 12, 13, 300, 2028])
     for (const gap of [1, 2, 7, 10000]) {
       const bins = historyBins(n, gap);
+      expect(adaptiveBaselines(bins)).toEqual(originalBaselines(bins));
       expect(slowBaselines(bins)).toEqual(originalBaselines(bins));
     }
   const full = new Map<number, Counters>(
@@ -47,6 +54,7 @@ it('counts the exact threshold once, excludes the current window and leaves spar
           [WINDOW, { http: total, httpMs: total * 250 }],
           [0, { http: 100, httpMs: 10 }],
         ]);
+        expect(adaptiveBaselines(bins)).toEqual(originalBaselines(bins));
         expect(slowBaselines(bins)).toEqual(originalBaselines(bins));
       }
 });

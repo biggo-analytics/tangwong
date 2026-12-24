@@ -58,7 +58,7 @@ it('measures a full Dummy discard with pile and table checks through each reduce
       hand: i === 0 ? ['4H', '9S', 'AC', 'JC', '2H', '8C'] : ['2D', '9H'],
     })),
   };
-  function probe(game: AnyGameModule): Probe {
+  function probe(game: AnyGameModule, state: DummyState): Probe {
     const hand = state.seats[0]!.hand;
     return (i) => {
       const r = game.apply(state, { t: 'discard', id: 'a', card: hand[i % hand.length]! }, context);
@@ -66,5 +66,21 @@ it('measures a full Dummy discard with pile and table checks through each reduce
       return r.state.seats[0].pen + Number(r.state.pile.at(-1).mi);
     };
   }
-  compare('Dummy discard', 4000, probe(dummy), probe(rustGame(dummy)));
+  const late: DummyState = {
+    ...state,
+    stock: '5S 6S 7S 8S 10H 8D JD 4C QC'.split(' '),
+    pile: [
+      ...state.pile,
+      ...'6D 5C 7D 9D 10D QD 10C JH 6C 7C 2S 8H'.split(' ').map((c) => ({ c, by: 0, open: false, mi: false })),
+    ],
+    melds: [
+      ...state.melds,
+      { owner: 0, cards: ['10S', 'JS', 'QS'], by: [0, 0, 0] },
+      { owner: 1, cards: ['3S', '3H', '3D'], by: [1, 1, 1] },
+      { owner: 0, cards: ['KH', 'KD', 'KC'], by: [0, 0, 1] },
+    ],
+  };
+  const server = rustGame(dummy);
+  compare('Dummy discard', 4000, probe(dummy, state), probe(server, state));
+  compare('Dummy discard (20 pile, 5 melds)', 4000, probe(dummy, late), probe(server, late));
 });

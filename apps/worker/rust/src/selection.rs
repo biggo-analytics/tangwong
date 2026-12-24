@@ -65,7 +65,7 @@ mod tests {
     fn ballots_are_masks_with_bounded_counts() {
         with_buffer(|b| b[..256].fill(0));
         with_buffer(|b| {
-            for pair in b[..256].chunks_exact_mut(2) {
+            for pair in b[..256].as_chunks_mut::<2>().0 {
                 pair.copy_from_slice(&513u16.to_le_bytes());
             }
         });
@@ -77,9 +77,11 @@ mod tests {
     #[test]
     fn queue_preserves_order_through_collisions() {
         with_buffer(|b| {
-            for (chunk, id) in b
-                .chunks_exact_mut(8)
-                .zip([1_f64, 257., 513., 1., 257., 4294967297.])
+            for (chunk, id) in
+                b.as_chunks_mut::<8>()
+                    .0
+                    .iter_mut()
+                    .zip([1_f64, 257., 513., 1., 257., 4294967297.])
             {
                 chunk.copy_from_slice(&id.to_le_bytes());
             }

@@ -22,7 +22,9 @@ impl Rect {
     }
     fn write(self, row: &mut [u8]) {
         for (chunk, value) in row
-            .chunks_exact_mut(2)
+            .as_chunks_mut::<2>()
+            .0
+            .iter_mut()
             .zip([self.x, self.y, self.w, self.h])
         {
             chunk.copy_from_slice(&(value as i16).to_le_bytes());
@@ -134,7 +136,7 @@ pub extern "C" fn layout_uncovered(count: u32) -> i32 {
         let Some(out) = uncovered(target, covered) else {
             return -1;
         };
-        for (r, row) in out.iter().zip(buf.chunks_exact_mut(8)) {
+        for (r, row) in out.iter().zip(buf.as_chunks_mut::<8>().0) {
             r.write(row);
         }
         out.len() as i32
@@ -261,7 +263,7 @@ pub extern "C" fn layout_walls(add: u32, walls: u32, doors: u32, rooms: u32, min
         if insert.len() > output.len() / 8 {
             return -1;
         }
-        for (r, row) in insert.iter().zip(output.chunks_exact_mut(8)) {
+        for (r, row) in insert.iter().zip(output.as_chunks_mut::<8>().0) {
             r.write(row);
         }
         insert.len() as i32
@@ -336,7 +338,7 @@ pub extern "C" fn layout_desks(chairs: u32, tables: u32, reach: f64) -> u32 {
                     .map_or(0, |i| (i + 1) as u16)
             })
             .collect();
-        for (out, table) in buf.chunks_exact_mut(2).zip(matches) {
+        for (out, table) in buf.as_chunks_mut::<2>().0.iter_mut().zip(matches) {
             out.copy_from_slice(&table.to_le_bytes());
         }
         chairs
@@ -353,7 +355,7 @@ mod tests {
 
     fn write(rows: &[Rect]) {
         with_buffer(|buf| {
-            for (&rect, row) in rows.iter().zip(buf.chunks_exact_mut(8)) {
+            for (&rect, row) in rows.iter().zip(buf.as_chunks_mut::<8>().0) {
                 rect.write(row);
             }
         });
@@ -464,10 +466,12 @@ mod tests {
             6.
         ));
         with_buffer(|buf| {
-            for (row, p) in
-                buf.chunks_exact_mut(21)
-                    .zip([seat, Piece { y: 29., ..table }, table, table])
-            {
+            for (row, p) in buf.as_chunks_mut::<21>().0.iter_mut().zip([
+                seat,
+                Piece { y: 29., ..table },
+                table,
+                table,
+            ]) {
                 row[..8].copy_from_slice(&p.x.to_le_bytes());
                 row[8..16].copy_from_slice(&p.y.to_le_bytes());
                 row[16..19].copy_from_slice(&[p.w as u8, p.h as u8, p.face]);

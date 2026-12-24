@@ -27,7 +27,6 @@ turbo อาจใช้ผลจาก cache เมื่อไม่มีไ�
 ติดตั้ง [rustup](https://rustup.rs/) โดยใช้ [ไฟล์กำหนดรุ่นของ Worker](../apps/worker/rust/rust-toolchain.toml) เพื่อเลือก Rust, `rustfmt`, Clippy และ target `wasm32-unknown-unknown` การรันครั้งแรกอาจต้องดาวน์โหลดเครื่องมือ
 
 - `pnpm run wasm:test` ตรวจรูปแบบโค้ด รันเทสต์ Rust แบบ native แล้วตรวจด้วย Clippy แยกจาก `pnpm test`
-- หลังสร้าง Wasm ใช้ `pnpm --filter @tangwong/worker exec vitest run --config scripts/benchmark.config.ts` เพื่อเทียบค่ามัธยฐานเวลาเดินหมากฮอสและแปลงตำแหน่งใน Node รวมค่าแปลงข้อมูล CI ตรวจผลลัพธ์ให้ตรงกันและรายงานเวลาโดยไม่กำหนดเกณฑ์ความเร็วข้ามเครื่อง
 - `pnpm run wasm:build` สร้างโมดูล Wasm และไฟล์ประกาศชนิดข้อมูล TypeScript ใน `apps/worker/src/generated/` สำหรับเทสต์ใน `workerd`
 - สคริปต์ `dev`, `test` และ `typecheck` ของ Worker สร้าง Wasm ให้อัตโนมัติ เช่นเดียวกับ `pnpm e2e`, `pnpm load`, `pnpm run recovery:drill` และ `pnpm run build:release` ที่รากโครงการ
 
@@ -37,9 +36,24 @@ turbo อาจใช้ผลจาก cache เมื่อไม่มีไ�
 
 ```bash
 pnpm run wasm:build
-mkdir -p apps/web/dist
-pnpm --filter @tangwong/worker exec vitest run test/hos.test.ts test/wire-rust.test.ts
+pnpm run wasm:test
+(
+  cd apps/worker
+  mkdir -p ../web/dist
+  pnpm exec vitest run test/*-rust.test.ts test/spatial.test.ts test/hos.test.ts test/binary.test.ts
+  pnpm exec vitest run --config scripts/benchmark.config.ts
+)
 ```
+
+เมื่อสร้าง Wasm สำเร็จ [งาน `kernels`](../.github/workflows/ci.yml) จะรันคำสั่ง Vitest ทั้งสองแยกขั้นกัน แม้ขั้นตรวจ Rust แบบ native ล้มเหลว เว้นแต่จะยกเลิกงาน ชุดทดสอบใน `workerd` เปรียบเทียบพฤติกรรม เช่น [ชุดทดสอบการเลือกผู้รับ](../apps/worker/test/audience-rust.test.ts) ตรวจลำดับผู้รับ การแยกวงสนทนาส่วนตัว การส่งแชทระยะใกล้กลับถึงผู้ส่ง การตัดผู้วาดออกจากผู้รับเส้นปากกา และการเข้าออกโหมด SFU ตามจำนวนคนในแต่ละห้อง
+
+### วิธีอ่านผลจับเวลาใน Node
+
+[การตั้งค่า Node](../apps/worker/scripts/benchmark.config.ts) ให้รัน `scripts/benchmark.test.ts` และ `scripts/*.benchmark.test.ts` ทีละไฟล์ เวลาที่วัดรวมการเรียกผ่านโค้ดเชื่อมต่อของ Worker และการคัดลอกข้อมูลสำหรับ Wasm รุ่น release ชุดทดสอบครอบคลุมบอตหมากฮอส การแปลงเฟรมตำแหน่ง กติกาและมุมมองเกม การตรวจผังบ้าน การคำนวณรายงาน การนับคะแนนโหวต การสุ่มคิวเพลง และการตรวจรายการบัญชี
+
+[ชุดจับเวลาการเลือกผู้รับ](../apps/worker/scripts/audience.benchmark.test.ts) ใช้ข้อมูลจำลอง 10, 20, 30 และ 50 คน เพื่อวัดการเลือกผู้รับแชทระยะใกล้ เส้นปากกา และการตัดสินใจใช้ SFU ในชุดนี้ค่า `TS` มาจากลูป TypeScript ที่เรียก Wasm ทีละคน เทียบกับการตัดสินใจหลายคนในครั้งเดียว ทั้งสองแบบไม่รวมการรับส่งผ่านซ็อกเก็ตหรือการส่งสื่อ ส่วน[ชุดทดสอบโหลด](load-test.md) ส่งตำแหน่งและแชททั้งบ้านผ่าน WebSocket แยกต่างหาก
+
+[ตัวช่วยจับเวลา](../apps/worker/scripts/compare.ts) สลับลำดับการรันและตรวจว่าผลรวมของค่าที่ได้ในแต่ละคู่ตรงกัน ตัดสองคู่แรกที่ใช้อุ่นเครื่องออก แล้วรายงานค่ามัธยฐานของเวลาต่อครั้งจากเจ็ดคู่ที่เหลือ หาก `TS/Worker` มากกว่า 1 แสดงว่าวิธีที่สองใช้เวลาน้อยกว่าสำหรับข้อมูลและเครื่องที่ใช้รอบนั้น CI ไม่กำหนดเกณฑ์ความเร็วสำหรับการเปรียบเทียบนี้ การใช้ CPU บน Cloudflare และคุณภาพการสนทนาต้องวัดแยกกัน
 
 ## Lint และการตรวจ type
 
@@ -231,7 +245,7 @@ workflow หลักคือ [`.github/workflows/ci.yml`](../.github/workflows
 
 | Job                      | ทำงานเมื่อ                                                 | ขั้นตอน                                                                                                                                     |
 | ------------------------ | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `kernels`                | ทุกครั้ง                                                    | สร้าง Wasm รัน `pnpm run wasm:test` เทียบผลใน `workerd` และทดสอบโหลด 20 คน ทั้งแบบกระจายเวลาส่งและแบบไคลเอนต์เก่า                                 |
+| `kernels`                | ทุกครั้ง                                                    | สร้าง Wasm ตรวจ Rust แบบ native เทียบผลใน `workerd` จับเวลาใน Node แล้วรัน `load:test` และ[ทดสอบโหลด 5 รอบ](load-test.md)                      |
 | `check`                  | ทุกครั้ง                                                    | ตรวจไฟล์และโค้ด → `pnpm run wasm:build` → ทดสอบระบบถอดเสียง → ตรวจ type ของ Worker และทุกแพ็กเกจ → `pnpm test` → ตรวจขนาดและการรวมไฟล์ → ซ้อมกู้คืน |
 | `dependency-review`      | pull request เท่านั้น (ขณะ repository เป็นสาธารณะ)           | ปฏิเสธ dependency ใหม่ที่มีช่องโหว่ระดับ moderate ขึ้นไป หรือมีสัญญาอนุญาต GPL หรือ AGPL                                                                 |
 | `e2e shard 1/8` ถึง `8/8` | หลัง `check` และ `kernels` ผ่าน                            | แบ่ง Chrome และ WebKit เป็น 8 ชุด โดยชุด 1–4 เพิ่มการสลับ SFU 9 คนกลับเป็น mesh, mesh 10 คน, Access จำลองและเสียงขาดหาย และตำแหน่งเข้าบ้าน v2 ตามลำดับ  |

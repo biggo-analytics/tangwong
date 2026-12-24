@@ -42,3 +42,24 @@ export function slowBaselines(bins: Map<number, Counters>) {
   }
   return results;
 }
+
+/** Called only for candidates flagged by incident_flags. Avoid copying a week of healthy
+ * counters for one slow window. Amortize a full pass when candidates recur. */
+export function baselineLookup(bins: Map<number, Counters>) {
+  let all: Map<number, number> | undefined;
+  let lookups = 0;
+  return (at: number, mean: number) => {
+    if (++lookups * 128 > bins.size) {
+      all ??= slowBaselines(bins);
+      return all.get(at);
+    }
+    let n = 0,
+      ms = 0;
+    for (let t = at - 12 * WINDOW; t < at; t += WINDOW) {
+      const prev = bins.get(t);
+      n += prev?.http ?? 0;
+      ms += prev?.httpMs ?? 0;
+    }
+    return wasm.is_slow(mean, ms, n) ? ms / n : undefined;
+  };
+}

@@ -15,7 +15,7 @@ pub extern "C" fn standup_picks(count: usize) -> i32 {
     with_buffer(|buf| {
         let mut best = [None; 5];
         let rows = &buf[..count * 2];
-        for (i, row) in rows.chunks_exact(2).enumerate() {
+        for (i, row) in rows.as_chunks::<2>().0.iter().enumerate() {
             let Some(slot) = best.get_mut(row[0] as usize) else {
                 return -1;
             };
@@ -38,7 +38,7 @@ pub extern "C" fn standup_picks(count: usize) -> i32 {
             // Fill any remaining slots with the longest unused topical clips.
             while used < 3 {
                 let mut extra = None;
-                for (i, row) in rows.chunks_exact(2).enumerate() {
+                for (i, row) in rows.as_chunks::<2>().0.iter().enumerate() {
                     if row[0] < 4
                         && !out[..used].contains(&i)
                         && extra.is_none_or(|j: usize| row[1] > rows[2 * j + 1])
@@ -51,7 +51,7 @@ pub extern "C" fn standup_picks(count: usize) -> i32 {
                 used += 1;
             }
         }
-        for (dest, &index) in buf.chunks_exact_mut(2).zip(&out[..used]) {
+        for (dest, &index) in buf.as_chunks_mut::<2>().0.iter_mut().zip(&out[..used]) {
             dest.copy_from_slice(&(index as u16).to_le_bytes());
         }
         used as i32
@@ -81,7 +81,7 @@ pub extern "C" fn slow_windows(count: usize, window: f64) -> i32 {
             if latency_candidate(total, duration) {
                 // Sum oldest to newest, exactly as in the original reference.
                 let (mut n, mut ms) = (0., 0.);
-                for prev in older.chunks_exact(24).take(12).rev() {
+                for prev in older.as_chunks::<24>().0.iter().take(12).rev() {
                     if number(prev) >= at - 12. * window {
                         n += number(&prev[8..]);
                         ms += number(&prev[16..]);
@@ -116,7 +116,9 @@ mod tests {
     fn sparse_history_includes_only_the_preceding_hour() {
         with_buffer(|b| {
             for (dest, v) in b
-                .chunks_exact_mut(8)
+                .as_chunks_mut::<8>()
+                .0
+                .iter_mut()
                 .zip([14_f64, 20., 12000., 2., 50., 5000., 1., 10., 100000.])
             {
                 dest.copy_from_slice(&v.to_le_bytes());

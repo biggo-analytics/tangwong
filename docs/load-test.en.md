@@ -24,14 +24,33 @@ pnpm load
 
 ## What CI checks
 
-The [`kernels` job](../.github/workflows/ci.yml) runs `pnpm run load:test`, then two isolated Worker scenarios.
+The [`kernels` job](../.github/workflows/ci.yml) runs `pnpm run load:test` and then five isolated scenarios in sequence. Each runs one house for five seconds at four moves per guest per second. The targets count deliveries to individual recipients. A single frame can contain several moves.
+
+| Mode       | Guests | Movement deliveries | Whole-house chat deliveries |
+| ---------- | ------ | ------------------: | --------------------------: |
+| `--spread` | 10     |               1,800 |                          50 |
+| `--spread` | 20     |               7,600 |                         100 |
+| `--spread` | 30     |              17,400 |                         150 |
+| `--spread` | 50     |              49,000 |                         250 |
+| `--legacy` | 20     |               7,600 |                         100 |
+
+To reproduce the CI measurements on Linux with GNU time, run the following from the repository root. `load:test` builds Wasm before the direct Node commands.
 
 ```sh
-pnpm load --houses 1 --peers 20 --seconds 5 --hz 4 --spread
-pnpm load --houses 1 --peers 20 --seconds 5 --hz 4 --legacy
+pnpm run load:test
+for peers in 10 20 30 50; do
+  /usr/bin/time -f "spread $peers peers user=%U s system=%S s peakRSS=%M KiB" \
+    node apps/worker/scripts/load.mjs --houses 1 --peers "$peers" --seconds 5 --hz 4 --spread
+done
+/usr/bin/time -f 'legacy 20 peers user=%U s system=%S s peakRSS=%M KiB' \
+  node apps/worker/scripts/load.mjs --houses 1 --peers 20 --seconds 5 --hz 4 --legacy
 ```
 
-Each scenario expects 7,600 movement deliveries and 100 chat copies. Both run the compiled Rust codecs and recipient selection inside the TypeScript Worker. `--legacy` keeps `bin=1` and omits `batch=1`. Both timing and batch support differ between these two CI scenarios. To isolate batching, keep `--spread` the same on both runs. [The 12-peer test](../apps/worker/scripts/load.test.mjs) checks that batches reach only clients that requested them.
+GNU time reports user and system CPU seconds and peak RSS in KiB for the harness and its child processes, including setup. The 50-guest case waits 61 seconds during setup before the five-second workload. These process measurements cannot isolate Worker CPU or predict Cloudflare charges.
+
+The spread runs request `bin=1&batch=1`. Ten guests are below the 12-connection threshold for movement batching. The legacy run requests only `bin=1` and sends in bursts. Both use the Rust codecs. To isolate batching at 20 guests, compare `--spread` with `--spread --legacy`. The [12-guest test](../apps/worker/scripts/load.test.mjs) checks that only clients that opted in receive batches.
+
+The load scenarios exercise movement and whole-house chat. The [Node benchmarks](testing.en.md#rust-and-webassembly-tests) measure near-chat and pen recipient selection and SFU routing decisions separately, without WebSocket or media traffic.
 
 ## Workload
 

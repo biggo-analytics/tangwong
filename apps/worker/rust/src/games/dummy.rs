@@ -153,12 +153,23 @@ fn knock(hand: &[u8], table: &mut Table, budget: &mut i32) -> Option<Plan> {
 
 // A discard either completes a set or belongs to a three-card window of
 // a run. Longer runs contain one of those windows too. Aces are high only.
-fn discard_flags(c: u8, pile: &[u8], table: &Table) -> (bool, bool) {
-    let full = pile.iter().filter(|&&k| k / 4 == c / 4).nth(1).is_some()
+fn completes_meld(c: u8, pile: &[u8]) -> bool {
+    pile.iter().filter(|&&k| k / 4 == c / 4).nth(1).is_some()
         || (pile.contains(&(c - 4)) && (pile.contains(&(c - 8)) || pile.contains(&(c + 4))))
-        || (pile.contains(&(c + 4)) && pile.contains(&(c + 8)));
-    let mi = table.iter().any(|m| extend(c, m, &[]).is_some());
-    (full, mi)
+        || (pile.contains(&(c + 4)) && pile.contains(&(c + 8)))
+}
+
+// A single discard cannot bridge a gap. Only the missing suit of a set
+// or a neighbour at the end of a run qualifies.
+fn immediate_layoff(c: u8, meld: &[u8]) -> bool {
+    if meld.len() < 3 {
+        return false;
+    }
+    if meld[0] / 4 == meld[1] / 4 {
+        return meld.len() == 3 && c / 4 == meld[0] / 4;
+    }
+    meld[0] % 4 == c % 4
+        && (meld.iter().min() == Some(&(c + 4)) || meld.iter().max() == Some(&(c - 4)))
 }
 
 fn discard(hand: &[u8], pile: &[u8], table: &Table) -> u8 {
@@ -170,11 +181,10 @@ fn discard(hand: &[u8], pile: &[u8], table: &Table) -> u8 {
         if value == 50 {
             value -= 200;
         }
-        let (full, mi) = discard_flags(c, pile, table);
-        if mi {
+        if table.iter().any(|m| immediate_layoff(c, m)) {
             value -= 60;
         }
-        if full {
+        if completes_meld(c, pile) {
             value -= 80;
         }
         value -= 12 * hand.iter().filter(|&&k| k != c && near(k)).count() as i32;
@@ -318,10 +328,11 @@ pub extern "C" fn game_dummy(
     with_buffer(|buf| {
         let mut seen = 0u64;
         let mut pos = 0;
-        let mut read = || -> Option<Cards> {
-            let len = buf[pos] as usize;
+        let input = &buf[..];
+        let mut read = || -> Option<&[u8]> {
+            let len = input[pos] as usize;
             pos += 1;
-            let cards = &buf[pos..pos + len];
+            let cards = &input[pos..pos + len];
             for &c in cards {
                 if !(8..60).contains(&c) || seen & (1u64 << c) != 0 {
                     return None;
@@ -329,7 +340,7 @@ pub extern "C" fn game_dummy(
                 seen |= 1u64 << c;
             }
             pos += len;
-            Some(cards.to_vec())
+            Some(cards)
         };
         let Some(hand) = read() else {
             return 0;
@@ -337,6 +348,28 @@ pub extern "C" fn game_dummy(
         let Some(pile) = read() else {
             return 0;
         };
+        // A real discard needs only borrowed slices. Avoid building the
+        // mutable search table and allocating a response for two flags.
+        if step == 4 {
+            let [card] = hand else {
+                return 0;
+            };
+            let full = completes_meld(*card, pile);
+            let mut mi = false;
+            loop {
+                let Some(m) = read() else {
+                    return 0;
+                };
+                if m.is_empty() {
+                    break;
+                }
+                if !mi {
+                    mi = immediate_layoff(*card, m);
+                }
+            }
+            buf[..pos].fill(0);
+            return u32::from(full) | (u32::from(mi) << 1);
+        }
         let mut table = Vec::new();
         loop {
             let Some(m) = read() else {
@@ -345,21 +378,17 @@ pub extern "C" fn game_dummy(
             if m.is_empty() {
                 break;
             }
-            table.push(m);
+            table.push(m.to_vec());
         }
-        let out = if step == 4 && hand.len() == 1 {
-            // Validate an actual discard. The host sends just the chosen card.
-            let (full, mi) = discard_flags(hand[0], &pile, &table);
-            vec![u8::from(full) | (u8::from(mi) << 1)]
-        } else if step == 3 && !hand.is_empty() {
-            vec![4, discard(&hand, &pile, &table)]
+        let out = if step == 3 && !hand.is_empty() {
+            vec![4, discard(hand, pile, &table)]
         } else if step == 0 {
             if hand.is_empty() {
                 return 0;
             }
             play(
-                &hand,
-                &pile,
+                hand,
+                pile,
                 &mut table,
                 style,
                 born != 0,
@@ -367,8 +396,8 @@ pub extern "C" fn game_dummy(
             )
         } else {
             pickup(
-                &hand,
-                &pile,
+                hand,
+                pile,
                 &mut table,
                 style,
                 step == 2,
@@ -391,15 +420,22 @@ mod tests {
             for a in 8..60 {
                 for b in a + 1..60 {
                     if a != c && b != c {
-                        let (full, _) = discard_flags(c, &[a, b], &vec![]);
+                        let full = completes_meld(c, &[a, b]);
                         assert_eq!(full, !melds(c, &[a, b]).is_empty());
                     }
                 }
             }
         }
-        let table = vec![vec![20, 24, 28]];
-        assert_eq!(discard_flags(16, &[17, 18], &table), (true, true));
-        assert_eq!(discard_flags(12, &[17, 18], &table), (false, false));
+        for m in [&[20, 24, 28], &[20, 21, 22]] {
+            for c in 8..60 {
+                if !m.contains(&c) {
+                    assert_eq!(immediate_layoff(c, m), extend(c, m, &[]).is_some());
+                }
+            }
+        }
+        with_buffer(|buf| buf[..10].copy_from_slice(&[1, 16, 2, 17, 18, 3, 20, 24, 28, 0]));
+        assert_eq!(game_dummy(4, 0, 0, 0, 0), 3);
+        with_buffer(|buf| assert_eq!(&buf[..10], &[0; 10]));
     }
 
     #[test]

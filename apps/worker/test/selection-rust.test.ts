@@ -3,10 +3,10 @@ import { expect, it } from 'vitest';
 import { ballots, shuffled } from '../scripts/phase2-fixtures';
 import { ledgerStatus } from '../src/ledger-rust';
 import { remainingTracks, voteCounts } from '../src/selection-rust';
-import { wasm } from '../src/wasm';
+import { bytes, wasm } from '../src/wasm';
 
 it('matches anonymous and named views with ties, multiple picks, non-voters and closed votes', () => {
-  for (const n of [0, 7, 8, 20, 128])
+  for (const n of [0, 8, 15, 16, 20, 32, 80, 128])
     for (const m of [2, 5, 10]) {
       const vote = ballots(n, m);
       for (const named of [true, false])
@@ -17,8 +17,15 @@ it('matches anonymous and named views with ties, multiple picks, non-voters and 
           if (!named) expect(JSON.stringify(result)).not.toContain('"who":');
         }
     }
-  const unusual = ballots(10);
-  unusual.ballots[0]!.picks = [11];
+  expect(voteCounts(ballots(8, 2))).toBeUndefined();
+  expect(voteCounts(ballots(32, 5))).toHaveLength(5);
+  expect(
+    bytes()
+      .subarray(0, 64)
+      .every((v) => v === 0),
+  ).toBe(true);
+  const unusual = ballots(32);
+  unusual.ballots[12]!.picks = [11];
   expect(voteCounts(unusual)).toBeUndefined();
   expect(wasm.vote_counts(129, 10)).toBe(-1);
 });
@@ -65,8 +72,10 @@ it('checks legs before posting, rejects unsafe amounts, and carries exact totals
   expect(ledgerStatus([])).toBe('bad_legs');
   for (const bad of [0, -0, 0.01, NaN, Infinity, 2 ** 53, '4' as unknown as number]) {
     expect(ledgerStatus([leg(bad), leg(-bad)])).toBe('bad_legs');
+    expect(ledgerStatus([...Array.from({ length: 31 }, () => leg(1)), leg(bad)])).toBe('bad_legs');
   }
   expect(ledgerStatus([{ account: '', amount: 1 }])).toBe('bad_legs');
+  expect(ledgerStatus([leg(1), leg(-2)])).toBe('unbalanced');
   const many = Array.from({ length: 8192 }, () => leg(1));
   expect(ledgerStatus(many)).toBe('unbalanced');
   expect(ledgerStatus([...many, leg(-8192)])).toBeUndefined();
