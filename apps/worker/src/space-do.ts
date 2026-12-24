@@ -242,6 +242,7 @@ import {
 import { activeFestival, type FestivalMode, type FestivalState } from '@tangwong/protocol/festival';
 import type { PlanDecision, SubscriptionRequest } from '@tangwong/protocol/plans';
 import * as v from 'valibot';
+import { attachmentPage } from './attachment-page';
 import { sign } from './auth';
 import { nextDaily } from './bangkok';
 import {
@@ -288,7 +289,7 @@ import {
 import { type Counters, HISTORY_DAYS, monitoring, thaiDay } from './metrics';
 import { workerBooking } from './office-rust';
 import { emptyMeetings, presenceCounts, staleTabs } from './presence-rust';
-import { ITEM_PAGE, itemPage, pollIndex } from './projections-rust';
+import { ITEM_PAGE, pollIndex } from './projections-rust';
 import {
   type BatchRow,
   batchDue,
@@ -6473,80 +6474,10 @@ export class SpaceDO extends DurableObject<Env> {
   ): Extract<SpaceServerMsg, { t: 'items' }> | null {
     const sc = this.scopeFor(uid, m);
     if (!sc) return null;
-    const q = m.q ? `%${m.q.replace(/[\\%_]/g, '\\$&')}%` : null;
-    const rooms = sc.rooms.length ? `ch IN (${sc.rooms.map(() => '?').join(',')})` : '0';
-    const order = m.sort === 'new' ? 'DESC' : 'ASC';
-    type Row = {
-      id: number;
-      uid: string;
-      name: string;
-      text: string;
-      at: number;
-      file: string | null;
-      ch: number;
-      parent?: number | null;
-    };
-    type LRow = Row & {
-      url: string;
-      domain: string;
-      label: string;
-      ltype: string;
-      lch: number;
-      la: string;
-      lb: string;
-    };
-    const MEDIA = "(json_extract(file, '$.type') LIKE 'image/%' OR json_extract(file, '$.type') LIKE 'video/%')";
-
-    const includeFiles = m.kind !== 'link' && sc.rooms.length > 0;
-    const includeLinks = m.kind === 'all' || m.kind === 'link';
-    const dm = includeLinks ? this.dmWhere(sc, uid, 'l.') : null;
-    const single = Number(includeFiles) + Number(includeLinks && sc.rooms.length > 0) + Number(!!dm) <= 1;
-    // SQLite can skip the prefix itself when no cross-source ordering is needed.
-    const want = single ? `${ITEM_PAGE + 1} OFFSET ${m.offset}` : m.offset + ITEM_PAGE + 1;
-    const sources: SqlStorageCursor<Row | LRow>[] = [];
-    let page: (Row | LRow)[];
-    try {
-      if (includeFiles) {
-        const media = m.kind === 'media' ? ` AND ${MEDIA}` : m.kind === 'file' ? ` AND NOT ${MEDIA}` : '';
-        const like = q ? " AND json_extract(file, '$.name') LIKE ? ESCAPE '\\'" : '';
-        sources.push(
-          this.sql.exec<Row>(
-            `SELECT id, uid, name, text, at, file, ch FROM chat WHERE file IS NOT NULL AND scope = 'all' AND ${rooms}${media}${like} ORDER BY at ${order}, id ${order} LIMIT ${want}`,
-            ...sc.rooms,
-            ...(q ? [q] : []),
-          ),
-        );
-      }
-      if (includeLinks) {
-        const like = q ? " AND (l.url LIKE ? ESCAPE '\\' OR l.label LIKE ? ESCAPE '\\')" : '';
-        const qa = q ? [q, q] : [];
-        const cols = 'l.url, l.domain, l.label, l.ltype, l.ch AS lch, l.a AS la, l.b AS lb';
-        if (sc.rooms.length)
-          sources.push(
-            this.sql.exec<LRow>(
-              `SELECT c.id, c.uid, c.name, c.text, c.at, NULL AS file, c.ch, ${cols} FROM links l JOIN chat c ON c.id = l.id
-             WHERE l.kind = 'c' AND c.scope = 'all' AND ${rooms.replace('ch', 'l.ch')}${like} ORDER BY c.at ${order}, c.id ${order} LIMIT ${want}`,
-              ...sc.rooms,
-              ...qa,
-            ),
-          );
-        if (dm)
-          sources.push(
-            this.sql.exec<LRow>(
-              `SELECT d.id, d.uid, '' AS name, d.text, d.at, NULL AS file, -1 AS ch, ${cols} FROM links l JOIN dm d ON d.id = l.id
-             WHERE l.kind = 'd' AND ${dm.sql}${like} ORDER BY d.at ${order}, d.id ${order} LIMIT ${want}`,
-              ...dm.args,
-              ...qa,
-            ),
-          );
-      }
-      page = itemPage<Row | LRow>(sources, single ? 0 : m.offset, m.sort === 'new');
-    } finally {
-      for (const source of sources) source.close();
-    }
+    const { page, counts } = attachmentPage(this.sql, sc.rooms, this.dmWhere(sc, uid, 'l.'), m);
     const items = page.slice(0, ITEM_PAGE).map((r): FileItem => {
       const msg = this.quoted(r);
-      if (!('ltype' in r))
+      if (r.file !== null)
         return { kind: /^(image|video)\//.test(msg.file?.type ?? '') ? 'media' : 'file', ch: r.ch, msg };
       return {
         kind: 'link',
@@ -6555,35 +6486,14 @@ export class SpaceDO extends DurableObject<Env> {
         link: { url: r.url, domain: r.domain, label: r.label, type: r.ltype as LinkType },
       };
     });
-    const reply: Extract<SpaceServerMsg, { t: 'items' }> = {
+    return {
       v: 1,
       t: 'items',
       req: m.req,
       items,
       more: page.length > ITEM_PAGE,
+      ...(counts ? { counts } : {}),
     };
-    if (m.offset === 0) {
-      const one = (sql: string, ...a: (string | number)[]) => this.sql.exec<{ n: number }>(sql, ...a).one().n;
-      const dw = this.dmWhere(sc, uid, 'l.');
-      const media = sc.rooms.length
-        ? one(
-            `SELECT COUNT(*) AS n FROM chat WHERE file IS NOT NULL AND scope = 'all' AND ${rooms} AND ${MEDIA}`,
-            ...sc.rooms,
-          )
-        : 0;
-      const files = sc.rooms.length
-        ? one(
-            `SELECT COUNT(*) AS n FROM chat WHERE file IS NOT NULL AND scope = 'all' AND ${rooms} AND NOT ${MEDIA}`,
-            ...sc.rooms,
-          )
-        : 0;
-      let links = sc.rooms.length
-        ? one(`SELECT COUNT(*) AS n FROM links l WHERE l.kind = 'c' AND ${rooms.replace('ch', 'l.ch')}`, ...sc.rooms)
-        : 0;
-      if (dw) links += one(`SELECT COUNT(*) AS n FROM links l WHERE l.kind = 'd' AND ${dw.sql}`, ...dw.args);
-      reply.counts = { file: files, media, link: links };
-    }
-    return reply;
   }
 
   /** Messages containing `q` anywhere in the history `uid` may see (trigram index; shorter queries scan). */

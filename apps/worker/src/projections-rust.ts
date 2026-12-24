@@ -15,7 +15,7 @@ export function pollIndex(peers: readonly Recipient[]): PollIndex {
         votes += slot.voters.length;
       }
     }
-    if (votes * peers.length < 512) return;
+    if (votes < 64 || votes * peers.length < 512) return;
     const people = new Map<string, number>();
     for (const { p } of peers) if (!people.has(p.uid)) people.set(p.uid, people.size);
     const buf = bytes();
@@ -45,6 +45,7 @@ export function pollIndex(peers: readonly Recipient[]): PollIndex {
 
 type Key = { at: number; id: number };
 export const ITEM_PAGE = 60;
+export const DEEP_PAGE = 128;
 const BLOCK = 1024;
 
 /** Stream short pages directly. A tie retains the earlier source and its cursor's original order. */
@@ -78,7 +79,7 @@ export function streamItems<T extends Key>(sources: Iterable<T>[], offset: numbe
  * at most one block per source so even a large offset has bounded memory.
  */
 export function itemPage<T extends Key>(sources: Iterable<T>[], offset: number, newest: boolean) {
-  if (sources.length < 2 || sources.length > 3 || offset < 128) return streamItems(sources, offset, newest);
+  if (sources.length < 2 || sources.length > 3 || offset < DEEP_PAGE) return streamItems(sources, offset, newest);
   const streams = sources.map((source) => ({ cursor: source[Symbol.iterator](), rows: [] as T[], done: false }));
   const page: T[] = [];
   while (page.length <= ITEM_PAGE) {

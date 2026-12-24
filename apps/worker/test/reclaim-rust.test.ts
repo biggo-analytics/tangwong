@@ -31,7 +31,7 @@ it('matches newest-first removal, including the 64th slot, bridges and the fused
   for (const home of [EMPTY_LAYOUT, { ...EMPTY_LAYOUT, map: 'v2' as const, fuse: true as const }]) {
     const root = houseRect(home);
     const x = root.x + root.w;
-    for (const count of [1, 8, 32, MAX_LAND_PLOTS]) {
+    for (const count of [1, 2, 8, 32, MAX_LAND_PLOTS]) {
       const land = Array.from({ length: count }, (_, i) => plot(rect(x + i * 2, root.y, 2, 8), i));
       const areas = [rect(x, root.y, count * 2, 8)];
       const layout = { ...home, land };

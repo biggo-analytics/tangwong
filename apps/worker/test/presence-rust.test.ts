@@ -95,7 +95,7 @@ it('keeps rounded half-open time slices across multiple 92-day batches', () => {
 });
 
 it('opens only empty locks on reconnect, including repeated tabs and a full set of rooms', () => {
-  for (const n of [0, 1, 10, 41, 256]) {
+  for (const n of [0, 1, 5, 6, 10, 41, 256]) {
     const rooms = Array.from({ length: n }, (_, i) => (i === 0 ? 'meet' : `rm${i}`));
     for (const count of [0, 1, 20, 50, 128]) {
       const tabs = Array.from({ length: count }, (_, i) => ({ p: { zone: i % 3 ? 'meet' : `rm${i}` } }));

@@ -55,6 +55,7 @@ it('indexes only live slots and keeps each member’s votes, gifts and capsules 
 it('avoids copying short lists, respects the crossover and falls back for oversized or legacy shapes', () => {
   const index = pollIndex(recipients(8));
   expect(index([])).toBeUndefined();
+  expect(pollIndex(recipients(50))(availability(2, 4, 4).polls)).toBeUndefined();
   expect(index(availability(1, 1, 63).polls)).toBeUndefined();
   for (const n of [64, 65]) expect(index(availability(1, 1, n).polls)?.('p0')?.[0]).toBe(1);
   expect(pollIndex(recipients(5))(availability(2, 6, 128).polls)).toBeUndefined();

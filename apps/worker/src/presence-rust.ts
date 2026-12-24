@@ -59,7 +59,8 @@ export function staleTabs<T>(
 /** Only the locked rooms need checks. Each entry in the snapshot is an active connection. */
 export function emptyMeetings(peers: readonly { p: { zone: string } }[], locked: string[]): string[] {
   if (!locked.length || !peers.length) return locked;
-  if (locked.length > 255 || peers.length > 127) {
+  // With many locks, indexing occupied zones once avoids packing a large map for Wasm.
+  if (locked.length > 5 || peers.length > 127) {
     const occupied = new Set(peers.map(({ p }) => p.zone));
     return locked.filter((zone) => !occupied.has(zone));
   }

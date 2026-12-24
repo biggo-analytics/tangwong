@@ -122,6 +122,8 @@ export function reclaimPlotsTS(layout: Layout, areas: readonly TileRect[], decor
 export function reclaimPlots(layout: Layout, areas: readonly TileRect[], decor: readonly Anchor[]) {
   const { land, rooms, corridors } = layout;
   if (!land.length || !areas.length) return [];
+  // A single plot cannot benefit from sharing connectivity checks across candidates.
+  if (land.length === 1) return reclaimPlotsTS(layout, areas, decor);
   const view = scratchView();
   const rows = 1 + land.length + areas.length + rooms.length + corridors.length + decor.length;
   if (land.length > 64 || rows * 8 > view.byteLength) return reclaimPlotsTS(layout, areas, decor);
