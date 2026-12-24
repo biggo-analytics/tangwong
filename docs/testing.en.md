@@ -282,6 +282,14 @@ Drop to eight and confirm two-way mesh audio resumes. Test a connection loss and
 Record the build, anonymized counts, durations, device types and pass/fail results. Never save credentials, SDP,
 network addresses or call recordings. Local runs cannot establish service latency or actual mobile audio quality.
 
+## Listening levels and table invitations
+
+- Check the listener's level at 0%, 50% and 100% in both the mesh and SFU. During a handoff a muted
+  participant must stay muted. Switch accounts in the same browser and verify that levels are independent.
+  Check erasure with `person-volume.test.ts`, `person-volume-ui.test.tsx` and `privacy-controls.test.tsx` in `apps/web/test`.
+- Run `game-invite-many.test.tsx` for the selection, cooldown and capacity rules. The two-browser flow in
+  `apps/web/e2e/game-invite.spec.ts` also exercises an actual invitation at the XO table.
+
 ## Smoke test
 
 [`scripts/smoke.mjs`](../scripts/smoke.mjs) checks a deployed site, production or a preview. It sends GET requests
