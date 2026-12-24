@@ -50,7 +50,10 @@ export const dummyCalculations: DummyCalculations = {
       for (const c of set) buf[p++] = dummyCards.get(c) ?? 0;
     }
     const result = wasm.game_dummy_place(hand.length, above.length, list.length, fixed.length);
-    if (!result) return null;
+    if (!result) {
+      buf.fill(0, 0, p);
+      return null;
+    }
     const remaining = result & 255;
     const length = (result >>> 8) & 255;
     const read = (start: number, n: number) => {

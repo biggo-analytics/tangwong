@@ -20,6 +20,7 @@ import {
   seededRng,
 } from '@tangwong/games';
 import { expect, it } from 'vitest';
+import { dummyCalculations } from '../src/dummy-rust';
 import { rustGame } from '../src/games-rust';
 import { pokCalculations } from '../src/pok-rust';
 import { bytes, wasm } from '../src/wasm';
@@ -144,6 +145,17 @@ it('preserves rejection precedence, hand order, bridge layoffs and each card own
   keep.melds = s.melds;
   expect(parity(dummy, keep, { t: 'layoff', id: '0', meld: 0, cards: ['3H'] })).toMatchObject({ code: 'keep_one' });
   expect(bytes().slice(0, 5)).toEqual(new Uint8Array(5));
+});
+
+it('clears the full private input after a rejected placement or invalid score payload', () => {
+  const s = dummyTable('2H 3H 4H 5H 6H AH');
+  const hand = s.seats[0]!.hand;
+  expect(dummyCalculations.placement(hand, ['2H', 'bad', '4H'], [], [])).toBeNull();
+  expect(bytes().slice(0, 9)).toEqual(new Uint8Array(9));
+  // Twelve cards occupy 60 bytes with the seat headers, beyond the 56-byte result.
+  hand[0] = 'bad';
+  expect(() => dummyCalculations.score(s, null, null)).toThrow('Invalid Dummy score input');
+  expect(bytes().slice(0, 60)).toEqual(new Uint8Array(60));
 });
 
 it('combines the pickup with cards above it and at least one owned card', () => {

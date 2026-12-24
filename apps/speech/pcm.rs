@@ -27,8 +27,8 @@ pub extern "C" fn capacity() -> usize {
 }
 
 fn convert(pcm: &[u8], audio: &mut [f32]) {
-    for (pair, sample) in pcm.chunks_exact(2).zip(audio) {
-        *sample = f32::from(i16::from_le_bytes([pair[0], pair[1]])) / 32768.0;
+    for (pair, sample) in pcm.as_chunks::<2>().0.iter().zip(audio) {
+        *sample = f32::from(i16::from_le_bytes(*pair)) / 32768.0;
     }
 }
 

@@ -496,8 +496,7 @@ pub extern "C" fn game_dummy_score(
         let mut dead = [0u16; 4];
         let mut suits = 0u8;
         let end = 36 + n as usize * 2;
-        for pair in buf[36..end].chunks_exact(2) {
-            let (tag, c) = (pair[0], pair[1]);
+        for &[tag, c] in buf[36..end].as_chunks::<2>().0 {
             if tag >= 8 || !(8..60).contains(&c) {
                 return 0;
             }
