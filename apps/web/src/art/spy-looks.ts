@@ -367,29 +367,33 @@ export function roleFigure(
 const cards = new Map<string, Promise<HTMLCanvasElement>>();
 const keyOf = (f: Partial<Figure>) => [f.body, f.eyes, f.outfit, f.hair, f.acc].join('.');
 
+/** Attach the rejection handler immediately, even if the panel closes before its first effect.
+ * Missing scenes stay missing. A failed image load or render can be retried the next time the card opens. */
+function picture(key: string, scene: string, figure?: Partial<Figure>): Promise<HTMLCanvasElement> {
+  const cached = cards.get(key);
+  if (cached) return cached;
+  const spec = SCENES[scene];
+  const pending = spec
+    ? loadSpyArt().then(() => (figure ? buildScene(scene, spec, figure) : buildScene(scene, spec)))
+    : Promise.reject<HTMLCanvasElement>(new Error(`no scene ${scene}`));
+  cards.set(key, pending);
+  void pending.catch(() => {
+    if (spec) cards.delete(key);
+  });
+  return pending;
+}
+
 /** The card picture (112x80) of a place for one player: their avatar in the role's clothes, in the place. */
 export function placeCard(location: string, role: number, look: Look | undefined | null): Promise<HTMLCanvasElement> {
   const fig = roleFigure(location, role, look);
   // the wedding has two cards: the bride's dress for long hair, the groom's suit for the rest
   const scene = location === 'wedding' && !wearsDress(fig) ? 'wedding-m' : location;
-  const key = `${scene}|${keyOf(fig)}`;
-  let hit = cards.get(key);
-  if (!hit) {
-    const spec = SCENES[scene];
-    hit = spec ? loadSpyArt().then(() => buildScene(scene, spec, fig)) : Promise.reject(new Error(`no scene ${scene}`));
-    cards.set(key, hit);
-  }
-  return hit;
+  return picture(`${scene}|${keyOf(fig)}`, scene, fig);
 }
 
 /** The spy's card picture: the dim room, as drawn in the pilot. */
 export function spyCard(): Promise<HTMLCanvasElement> {
-  let hit = cards.get('spy');
-  if (!hit) {
-    hit = loadSpyArt().then(() => buildScene('spy', SCENES.spy!));
-    cards.set('spy', hit);
-  }
-  return hit;
+  return picture('spy', 'spy');
 }
 
 /** A player's head (16x20) for the player chips, drawn from their layered look. */
