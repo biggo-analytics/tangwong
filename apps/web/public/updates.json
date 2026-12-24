@@ -1,5 +1,18 @@
 [
   {
+    "id": "report-paste",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "วางรูปลงในฟอร์มแจ้งปัญหาได้เลย",
+      "คัดลอกภาพหน้าจอแล้วกด Ctrl+V หรือ ⌘+V ในหน้าต่างแจ้งปัญหา หรือลากรูปมาวางที่กรอบแนบรูปได้ ยังแนบไม่เกิน 3 รูปเหมือนเดิม และมีปุ่มเลือกรูปจากเครื่อง"
+    ],
+    "en": [
+      "Paste pictures straight into the report form",
+      "Copy a screenshot and press Ctrl+V or ⌘+V in the report window, or drag pictures onto the picture box. Still up to 3 pictures, and a button picks them from your device."
+    ]
+  },
+  {
     "id": "game-invite",
     "day": null,
     "kind": "new",
