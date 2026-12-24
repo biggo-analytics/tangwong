@@ -24,8 +24,12 @@ test('a friend is invited to a table, sees a call-style window, accepts and is s
   await table.getByRole('button', { name: 'ชวนเพื่อน' }).click();
   const picker = a.getByRole('dialog', { name: 'ชวนเพื่อนมาเล่น' });
   await expect(picker).toBeVisible();
-  await picker.locator('li', { hasText: 'แพรว' }).getByRole('button', { name: 'ชวน', exact: true }).click();
-  await expect(a.getByRole('dialog', { name: 'กำลังชวนเพื่อน' })).toContainText('กำลังชวน แพรว');
+  await picker.getByRole('checkbox', { name: 'แพรว' }).check();
+  await expect(picker.getByText(/เลือกได้อีก/)).toBeVisible();
+  await picker.getByRole('button', { name: 'ชวน 1 คน' }).click();
+  const waiting = a.getByRole('dialog', { name: 'กำลังชวนเพื่อน' });
+  await expect(waiting).toContainText('กำลังชวน 1 คน');
+  await expect(waiting.locator('li', { hasText: 'แพรว' })).toContainText('กำลังเรียก');
 
   const call = b.getByRole('dialog', { name: 'ต้น ชวนเล่นเกม' });
   await expect(call).toBeVisible();
@@ -48,24 +52,20 @@ test('cancelling an invitation closes the window of the person asked; "ไม่
   const table = await sitAtXo(a);
 
   await table.getByRole('button', { name: 'ชวนเพื่อน' }).click();
-  await a
-    .getByRole('dialog', { name: 'ชวนเพื่อนมาเล่น' })
-    .locator('li', { hasText: 'แพรว' })
-    .getByRole('button', { name: 'ชวน', exact: true })
-    .click();
+  const first = a.getByRole('dialog', { name: 'ชวนเพื่อนมาเล่น' });
+  await first.getByRole('checkbox', { name: 'แพรว' }).check();
+  await first.getByRole('button', { name: 'ชวน 1 คน' }).click();
   const call = b.getByRole('dialog', { name: 'ต้น ชวนเล่นเกม' });
   await expect(call).toBeVisible();
-  await a.getByRole('button', { name: 'ยกเลิกการชวน' }).click();
+  await a.getByRole('button', { name: 'ยกเลิกที่ยังไม่ตอบ' }).click();
   await expect(call).toHaveCount(0);
 
   // the gap between two asks to the same person is a few seconds; then asking again works and "ไม่สะดวก" is answered
   await expect(async () => {
     await table.getByRole('button', { name: 'ชวนเพื่อน' }).click();
-    await a
-      .getByRole('dialog', { name: 'ชวนเพื่อนมาเล่น' })
-      .locator('li', { hasText: 'แพรว' })
-      .getByRole('button', { name: 'ชวน', exact: true })
-      .click();
+    const again = a.getByRole('dialog', { name: 'ชวนเพื่อนมาเล่น' });
+    await again.getByRole('checkbox', { name: 'แพรว' }).check();
+    await again.getByRole('button', { name: 'ชวน 1 คน' }).click();
     await expect(call).toBeVisible({ timeout: 1500 });
   }).toPass({ timeout: 15000 });
   await call.getByRole('button', { name: 'ไม่สะดวก' }).click();

@@ -1,5 +1,18 @@
 [
   {
+    "id": "game-invite-many",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ชวนเพื่อนหลายคนมาเล่นเกมพร้อมกัน",
+      "เลือกได้หลายคนเท่าที่โต๊ะยังว่าง กด \"ชวน\" ครั้งเดียว ดูได้ว่าใครตอบรับ ไม่สะดวก หรือยังไม่ตอบ ยกเลิกเฉพาะคนที่ยังไม่ตอบ หรือไปที่โต๊ะได้ทันทีเมื่อมีคนตอบรับ"
+    ],
+    "en": [
+      "Invite several friends to a game at once",
+      "Pick as many people as the table has free seats and send one invitation. See who accepted, who can't play and who hasn't answered, cancel only the unanswered, or go to the table as soon as someone accepts."
+    ]
+  },
+  {
     "id": "person-volume",
     "day": null,
     "kind": "new",
