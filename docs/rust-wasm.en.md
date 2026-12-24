@@ -64,3 +64,27 @@ pnpm run wasm:build
 The module adds a build step, code to maintain in two languages and data copies at the interface. A faster calculation alone cannot predict end-to-end latency, audio quality or Cloudflare costs. Browser tests use simulated media. See [physical device checks](mobile-qa.en.md) for live audio.
 
 [Release](DEPLOY.en.md) uses the existing Worker. No new binding, secret, Durable Object or database migration is required. For a backend regression follow [manual Worker recovery](adr/0034-rust-wasm.en.md#manual-worker-rollback), verify the restored version and reconnect to an existing house.
+
+## Phase 3 measurements on 24 December 2026
+
+Median reference time divided by the new time, including adapters. Both runs use the same backend. The commits differ only in a camera test. Ratios above 1 mean less time spent on that calculation. These are synthetic workloads. Gains include fewer queries and less repeated work. They do not predict live call quality, request time or Cloudflare cost.
+
+| Workload                                               | [d5ed837](https://github.com/biggo-analytics/tangwong/actions/runs/51543053692) | [45c972b](https://github.com/biggo-analytics/tangwong/actions/runs/51547367924) |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------: | ------------------------------------------------------------------------------: |
+| PCM conversion at 0.1, 1 and 10 seconds                |                                                             1.50×, 2.34×, 2.38× |                                                             1.69×, 2.18×, 1.47× |
+| Loopback HTTP and Paxa at 0.1, 1 and 10 seconds        |                                                             1.25×, 0.91×, 1.08× |                                                             1.33×, 0.97×, 1.07× |
+| Roster and speaker order, 8 and 50 people              |                                                                      1.33–1.69× |                                                                      1.45–1.77× |
+| Latest updates, 8 and 50 people                        |                                                                    1.00×, 1.08× |                                                                    1.09×, 1.08× |
+| Closing summary, 8 and 50 people                       |                                                                    1.40×, 1.28× |                                                                    1.19×, 1.31× |
+| Task order including SQLite, 20 and 150 tasks          |                                                                    1.20×, 1.19× |                                                                    1.18×, 1.18× |
+| Add, move and resize a room                            |                                                            14.38×, 9.05×, 7.01× |                                                           17.35×, 10.95×, 8.78× |
+| Find a loose item and check its placement              |                                                                           2.09× |                                                                           2.13× |
+| Corridor, wall addition, wall removal and door toggle  |                                                   2.67×, 25.55×, 2.16×, 101.54× |                                                   2.73×, 24.65×, 2.21×, 102.32× |
+| Chess and Makruk special move, replies and three views |                                                                    3.00×, 1.54× |                                                                    4.02×, 2.74× |
+| Dummy meld, layoff and knock                           |                                                             1.30×, 1.14×, 1.50× |                                                             1.39×, 1.22×, 1.63× |
+| Pok Deng with seven private or revealed views          |                                                                    1.38×, 1.14× |                                                                    1.50×, 1.20× |
+| Vote broadcast to 10–50 recipients                     |                                                                      2.77–5.69× |                                                                      2.38–4.69× |
+| Insert into 4, 32 or 59 bookings                       |                                                             1.05×, 0.99×, 1.00× |                                                             1.33×, 1.04×, 1.07× |
+| Dashboard including SQLite, 1, 24 and 168 hours        |                                                             1.34×, 1.55×, 1.63× |                                                             0.89×, 1.54×, 1.62× |
+
+Booking insertion was close to even on the larger lists. The one-hour dashboard varied and rose from 0.246 to 0.275 ms in the second run. The door toggle on a floor with 40 walls and 20 doors fell from 0.961 to 0.009 ms. Loopback HTTP and Paxa inference varied across three measured pairs per input. In the second run the 1-second clip increased from 100.7 to 104.0 ms while the 10-second clip decreased from 791.2 to 736.8 ms. Synthetic clip equality checks cannot establish real-world transcription accuracy.
