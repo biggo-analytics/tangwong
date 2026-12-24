@@ -177,6 +177,30 @@ it('retains a morning blocker as history when the owner has since closed every i
   expect(text).not.toMatch(/ติดอยู่|ยังไม่มีอัปเดตรอบเย็น/);
 });
 
+it('matches the full fallback draft across midnight with late, tied and absent writers', () => {
+  const meeting = { ...evening, turns: [], endedAt: at('00:00') + 86_400_000 + 60_000 };
+  const updates = [
+    { ...note, name: 'late', at: meeting.endedAt + 1 },
+    { ...note, ...peer, at: at('11:59') },
+    { ...note, at: at('12:00') },
+    { ...note, name: 'changed', at: meeting.endedAt, today: 'ล่าสุด' },
+    { ...note, at: meeting.endedAt, today: 'tie' },
+  ];
+  const items: WorkItem[] = [
+    { ...work, owner: peer, status: 'done', closedAt: at('23:59') },
+    { ...work, owner: { uid: 'third', name: 'ลม' }, status: 'done', closedAt: meeting.endedAt },
+  ];
+  const draft = standupDraft(meeting, updates, items, []);
+  const previousDay = { ...note, day: '2027-01-01' };
+  expect(draft).toEqual(standupDraft(meeting, [...updates, ...Array<Update>(4096).fill(previousDay)], items, []));
+  expect(draft.text).toContain('ปิดแล้ว 1 งาน · ยังไม่ปิด 1 งาน');
+  expect(draft.text.indexOf(peer.name)).toBeLessThan(draft.text.indexOf(owner.name));
+  expect(draft.text.indexOf(owner.name)).toBeLessThan(draft.text.indexOf('ลม'));
+  expect(draft.text).toContain('ดูผลปิดงานด้านล่าง');
+  expect(draft.text).toContain('แผนวันนี้ · ล่าสุด');
+  expect(draft.text).not.toMatch(/late|changed|tie/);
+});
+
 function clip(by: MeetPerson, at: number, text: string): MeetChat {
   return { ...by, at, id: at, text };
 }

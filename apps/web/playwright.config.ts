@@ -1,8 +1,16 @@
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
+import { statSync } from 'node:fs';
 import { defineConfig, devices } from '@playwright/test';
 
 /** The Worker's port. `E2E_PORT=8790 pnpm e2e` lets two worktrees run their e2e side by side. */
 const PORT = Number(process.env.E2E_PORT) || 8788;
+// The CI lane built these locally at its checkout. Each suite still starts its own Worker and storage.
+const prebuilt = process.env.GITHUB_ACTIONS === 'true' && process.env.TW_E2E_PREBUILT === '1';
+if (prebuilt) {
+  for (const file of ['dist/index.html', 'dist/build.json', '../worker/src/generated/kernels.wasm']) {
+    if (!statSync(file).size) throw new Error(`Empty CI build output: ${file}`);
+  }
+}
 // A different Worker entry point must not share guest limits or persisted rooms with the standard shards.
 const storage = PORT === 8788 ? 'e2e' : `e2e-${PORT}`;
 // Only the dedicated local SFU run uses the HTTP loopback fixture. A fresh token is shared with its test worker.
@@ -75,7 +83,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `pnpm build && pnpm --filter @tangwong/worker exec wrangler dev ${workerEntry} --infer-origin-from-routes=false --port ${PORT} --ip 127.0.0.1 --persist-to ../../.wrangler/${storage} --var SESSION_SECRET:e2e-only-secret-not-for-production-0123456789 --var E2E_FAKE_YOUTUBE:1 --var E2E_FAKE_PUSH:1 --var E2E_OLD_MAP:1 --var VAPID_PRIVATE_KEY:${VAPID}`,
+    command: `${prebuilt ? '' : 'pnpm build && '}pnpm --filter @tangwong/worker exec wrangler dev ${workerEntry} --infer-origin-from-routes=false --port ${PORT} --ip 127.0.0.1 --persist-to ../../.wrangler/${storage} --var SESSION_SECRET:e2e-only-secret-not-for-production-0123456789 --var E2E_FAKE_YOUTUBE:1 --var E2E_FAKE_PUSH:1 --var E2E_OLD_MAP:1 --var VAPID_PRIVATE_KEY:${VAPID}`,
     url: `http://127.0.0.1:${PORT}/api/health`,
     reuseExistingServer: false,
     timeout: 120_000,

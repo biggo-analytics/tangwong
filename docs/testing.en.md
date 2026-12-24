@@ -85,6 +85,11 @@ Timings exclude model startup. There is no speed threshold. Synthetic inputs can
 
 Use the same GitHub Actions jobs above. Compare binary and mixed-client strokes, SFU scope membership, standup capture boundaries, inactive tabs, duplicate sessions and Thai midnight. Compare multi-room layouts and multi-house reports with their reference results. Check game actions, visible state for each seat, rejected actions and bot scheduling. Exercise multiple provider rules on one refresh. Compare release timings with packing and output copying included. Check the result before interpreting any timing.
 
+Phase 5 adds parity cases for reordered and stale SFU tracks, speech attribution after a room change, standup cutoffs,
+midnight rounding, lock recovery, 64-plot removal, private poll selections and stable chat pages. Test real SQLite room and DM visibility, search literals, sort ties and the binding limit on both sides of the deep-page cutoff.
+In GitHub Actions, the shared benchmark helper reports the median across seven rounds and the p95 of block means in
+milliseconds per operation. These are local CPU timings on the runner. Keep SQL and network latency separate.
+
 ## Lint and type checks
 
 - `pnpm lint` runs Biome with the settings in [`biome.json`](../biome.json). Apply the automatic fixes with
@@ -184,7 +189,7 @@ If Google Chrome is already installed, you can install WebKit only:
 | `chrome` | The installed Google Chrome, with a fake camera and microphone, so WebRTC runs without permission prompts |
 | `webkit` | Playwright's WebKit (Safari's engine) at 1x scale. Phone tests switch to an iPhone profile                |
 
-- Before the tests start, Playwright builds the web client, then starts `wrangler dev` on `127.0.0.1` port 8788
+- Locally, Playwright builds the web client, then starts `wrangler dev` on `127.0.0.1` port 8788
   (change it with `E2E_PORT`) with the test variables (`E2E_FAKE_YOUTUBE`, `E2E_FAKE_PUSH`, `E2E_OLD_MAP`), keeping its
   data in `.wrangler/e2e` ([`configuration.en.md`](configuration.en.md)).
 - Playwright never reuses a server that is already running, so the port must be free.
@@ -199,7 +204,7 @@ pnpm e2e                                         # every spec, both projects
 pnpm e2e --project=chrome                        # one project
 pnpm e2e e2e/xo.spec.ts --project=chrome         # one spec
 pnpm e2e -g "<test name>"                        # only tests whose name matches
-pnpm e2e --shard=2/8                             # the second of eight parts, as in CI
+pnpm e2e --shard=2/8                             # Playwright's local split, independent of CI
 E2E_PORT=8790 pnpm e2e                           # another port, for example to run two suites at once
 E2E_MAP=v2 pnpm e2e                              # every house in this run uses the newest map
 ```
@@ -330,9 +335,19 @@ requests in the merge queue, for pushes to `main`, and by hand (Run workflow). T
 | `kernels`                | Always                                                         | Build Wasm, run native checks and `workerd` parity tests, time Node benchmarks, then run `load:test` and the [five load scenarios](load-test.en.md)                                  |
 | `check`                  | Always                                                         | Check tracked files and code → `pnpm run wasm:build` → test speech → check Worker bindings and package types → `pnpm test` → verify bundles and budgets → rehearse recovery          |
 | `dependency-review`      | Pull requests only (while the repository is public)            | Rejects new dependencies with a known vulnerability of moderate severity or higher, or a GPL or AGPL licence                                                                         |
-| `e2e shard 1/8` to `8/8` | After `check` and `kernels` pass                               | Run the Chrome and WebKit suite in eight shards. Shards 1–4 also cover nine-way SFU to mesh, a ten-person mesh, local Access and missing audio, and v2 office arrivals respectively. |
-| `e2e`                    | After every shard has finished                                 | Passes when every shard passed (this name is the required check)                                                                                                                     |
+| `e2e shard 1/8` to `8/8` | Alongside `check`, `kernels` and any `dependency-review`       | Run the Chrome and WebKit suite in eight shards. Shards 1–4 also cover nine-way SFU to mesh, a ten-person mesh, local Access and missing audio, and v2 office arrivals respectively. |
+| `e2e`                    | After the checks and all eight shards finish                   | Requires success from `check`, `kernels` and every shard. `dependency-review` must pass for public pull requests and be skipped otherwise.                                           |
 | `deploy`                 | Push or manual run on `main` after checks and optional staging | Build → attest provenance → `wrangler deploy` → smoke test against production ([`DEPLOY.en.md`](DEPLOY.en.md))                                                                       |
+
+Each browser runner checks tracked files for credentials and unapproved images before fetching art. Forks use placeholders.
+Playwright reserves up to 26 guest signups per rolling minute from the same loopback address, even across worker replacements. Only timestamps are stored in the run output directory. The Worker limit and HTTP assertions stay in place.
+The runner builds Wasm and the web client once. Playwright honors `TW_E2E_PREBUILT=1` only on GitHub Actions.
+Extra runs reuse that build with separate Worker ports and storage. Browser jobs never share private art or builds.
+
+`node scripts/e2e-shards.mjs <index>` runs one standard shard (1–8). The [scheduler](../scripts/e2e-shards.mjs)
+assigns each file once per browser using [past durations](../scripts/e2e-durations.json) and reserves time for the extra
+checks. It uses the browser median for new files. Shards 1–3 run Chrome only. Shards 4–8 install and run WebKit. On hosted runners with the Azure mirror list, APT tries the Ubuntu archive first and keeps the original mirrors as fallbacks.
+Shard 4 also runs the v2 office test in both browsers. Local `pnpm e2e` still builds and runs both browsers by default.
 
 The [PWA test](../apps/web/scripts/pwa.test.mjs) enforces gzip budgets for JS and CSS of 180 KiB for the initial page, 600 KiB for all player chunks combined, 48 KiB for the optional team workspace loaded on demand, and 32 KiB for the `/admin` monitor (the `Monitor-*` files, which players never load). The `check` job reuses this build for `wrangler deploy --dry-run --outdir dist`. The side door and furniture migration specs explicitly create v2 houses so the default browser suite covers them too. The base team workspace also counts toward the player budget. Only the four management chunks loaded on demand have an additional allowance of 18 KiB combined. Owner tools have a 5 KiB limit and house festivals have 22 KiB. Pricing, subscription and their shared catalogue have a separate 16 KiB combined limit. They must stay out of the initial HTML and the service worker precache.
 

@@ -1,4 +1,4 @@
-import type { Stroke } from '@tangwong/protocol';
+import { BOARD_NOTE_MAX, type Stroke } from '@tangwong/protocol';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { secondsLeft } from '../games/kit/hooks';
@@ -9,6 +9,8 @@ import { me, toast } from '../lib/store';
 import { clock, day } from '../lib/util';
 import { ConfirmButton, Icon, Modal } from './common';
 import { FilesPane } from './Files';
+import { NoteText, noteText } from './NoteText';
+import { useNoteDraft } from './note-draft';
 
 const NOTE_COLORS = ['#FFE58A', '#FFC2CF', '#BFE3FF', '#C9F2C7', '#E3D4FF'];
 const NOTE_NAMES = ['เหลือง', 'ชมพู', 'ฟ้า', 'เขียว', 'ม่วง'];
@@ -393,29 +395,46 @@ function DrawGuess({ house }: { house: HouseSession }) {
   );
 }
 
-function Notes({ house }: { house: HouseSession }) {
+/** Show "n/500" from this length on. */
+const NOTE_COUNT_FROM = 400;
+
+export function Notes({ house }: { house: HouseSession }) {
   const self = me.value!;
-  const [text, setText] = useState('');
+  const { text, setText, begin, pending } = useNoteDraft(house, self.uid, house.notes.value, 'board');
   const [color, setColor] = useState(0);
   const staff = house.can('board');
+  const len = noteText(text).length;
+  const over = len > BOARD_NOTE_MAX;
   const add = (e: Event) => {
     e.preventDefault();
-    const t = text.trim();
+    const t = noteText(text);
     if (!t) return toast('เขียนอะไรสักหน่อยก่อนแปะ');
+    if (t.length > BOARD_NOTE_MAX)
+      return toast(
+        `โน้ตยาวไป ${t.length} ตัวอักษร แปะได้ไม่เกิน ${BOARD_NOTE_MAX} ตัว ตัดออกอีก ${t.length - BOARD_NOTE_MAX} ตัว`,
+      );
+    if (!begin(t)) return;
     house.send({ t: 'note.add', text: t, color });
-    setText('');
   };
   return (
     <section class="bpane">
       <form class="noteform" onSubmit={add}>
-        <textarea
-          aria-label="ข้อความบนบอร์ด"
-          value={text}
-          maxLength={200}
-          rows={2}
-          placeholder="เขียนโน้ตแปะบอร์ด เช่น พรุ่งนี้ใครว่างตั้งวงบ้าง"
-          onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
-        />
+        <div class="ntext">
+          <textarea
+            aria-label="ข้อความบนบอร์ด"
+            value={text}
+            rows={3}
+            aria-invalid={over}
+            placeholder="เขียนโน้ตแปะบอร์ด เช่น พรุ่งนี้ใครว่างตั้งวงบ้าง (ขึ้นบรรทัดใหม่ได้)"
+            onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
+          />
+          {len >= NOTE_COUNT_FROM && (
+            <small class={over ? 'ncount over' : 'ncount'} role="status">
+              {len}/{BOARD_NOTE_MAX}
+              {over && ` ยาวเกิน ${len - BOARD_NOTE_MAX} ตัว ตัดออกก่อนแปะ`}
+            </small>
+          )}
+        </div>
         <div class="ncolors">
           {NOTE_COLORS.map((c, i) => (
             <button
@@ -428,7 +447,7 @@ function Notes({ house }: { house: HouseSession }) {
             />
           ))}
         </div>
-        <button class="btn primary" type="submit">
+        <button class="btn primary" type="submit" disabled={pending}>
           แปะโน้ต
         </button>
       </form>
@@ -436,7 +455,7 @@ function Notes({ house }: { house: HouseSession }) {
         {house.notes.value.length === 0 && <p class="muted">บอร์ดยังว่าง แปะโน้ตแรกเลย</p>}
         {house.notes.value.map((n) => (
           <article class="note" key={n.id} style={{ '--c': NOTE_COLORS[n.color] ?? NOTE_COLORS[0] }}>
-            <p>{n.text}</p>
+            <NoteText text={n.text} />
             <footer>
               <b>{n.uid === self.uid ? 'คุณ' : n.name}</b>
               <time>

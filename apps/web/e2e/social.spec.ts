@@ -1,12 +1,10 @@
 import { expect, type Page, test } from '@playwright/test';
-import { closePeople, twoInHouse } from './helpers';
+import { closePeople, openActivity, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 const panel = (page: Page) => page.getByRole('dialog', { name: 'กิจกรรมในบ้าน' });
 const select = async (page: Page, tab: string) => {
-  const modal = panel(page);
-  if (!(await modal.isVisible())) await page.getByRole('button', { name: 'กิจกรรมในบ้าน', exact: true }).first().click();
-  await modal.getByRole('button', { name: tab, exact: true }).click();
+  const modal = await openActivity(page, tab);
   await expect(modal.locator('.social-pane')).toBeVisible();
   return modal.locator('.social-pane');
 };

@@ -187,7 +187,7 @@ test('online meeting restores listening for Focus, keeps explicit speaker mute, 
   await a.getByRole('button', { name: /^สถานะ:/ }).click();
   await a.getByRole('button', { name: /โฟกัส/ }).first().click();
   await b.getByRole('button', { name: 'อื่น ๆ', exact: true }).click();
-  await b.getByRole('button', { name: /ปิดเสียงคนอื่นทั้งหมด/ }).click();
+  await b.getByRole('switch', { name: /ปิดเสียงคนอื่นทั้งหมด/ }).click();
   await b.getByRole('button', { name: 'ตั้งค่าเสียง', exact: true }).last().click();
   await b.getByRole('checkbox', { name: 'กด Space ค้างเพื่อพูด' }).check();
   await b.getByRole('dialog', { name: 'ตั้งค่าเสียงและกล้อง' }).getByRole('button', { name: 'ปิด', exact: true }).click();

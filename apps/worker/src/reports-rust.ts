@@ -1,4 +1,4 @@
-import type { MeetChat, WorkItem } from '@tangwong/meeting';
+import { bangkokClock, type MeetChat, type Update, type WorkItem } from '@tangwong/meeting';
 import { type Counters, WINDOW } from './metrics';
 import { bytes, scratchView, wasm } from './wasm';
 
@@ -98,6 +98,81 @@ export function reportClosures(items: WorkItem[], day: string, end: number) {
     for (let i = 0; i < size; i++) if (flags[i]) confirmed.add(items[offset + i]!);
   }
   return { confirmed, count };
+}
+
+export type RoundNote = { first: Update; latest: Update; morning: boolean; allClosed: boolean };
+
+/** Oversized or legacy rounds use the existing chunked closure path. */
+function longRound(updates: Update[], items: WorkItem[], day: string, end: number) {
+  const { confirmed, count } = reportClosures(items, day, end);
+  const owners = new Map<string, RoundNote>();
+  for (const note of updates) {
+    if (note.day !== day || note.at > end) continue;
+    const row = owners.get(note.uid);
+    if (!row) owners.set(note.uid, { first: note, latest: note, morning: false, allClosed: false });
+    else if (note.at > row.latest.at) row.latest = note;
+  }
+  const open = new Set<string>();
+  for (const item of items) {
+    const row = owners.get(item.owner.uid);
+    if (!row) continue;
+    if (!confirmed.has(item)) open.add(item.owner.uid);
+    row.allClosed = !open.has(item.owner.uid);
+  }
+  const notes = Array.from(owners.values());
+  for (const row of notes) row.morning = bangkokClock(row.latest.at) < '12:00';
+  return { notes, confirmed, count };
+}
+
+/** The report includes absent owners. Only local slots, indices and timestamps cross the Wasm boundary. */
+export function reportRound(updates: Update[], items: WorkItem[], day: string, end: number) {
+  if (!updates.length) return { notes: [], ...reportClosures(items, day, end) };
+  if (updates.length + items.length > 4096) return longRound(updates, items, day, end);
+  const owners = new Map<string, number>();
+  const view = scratchView();
+  let n = 0;
+  for (let i = 0; i < updates.length; i++) {
+    const u = updates[i]!;
+    if (u.day !== day) continue;
+    const slot = owners.get(u.uid) ?? owners.size;
+    if (slot === owners.size) owners.set(u.uid, slot);
+    view.setUint16(12 * n, slot, true);
+    view.setUint16(12 * n + 2, i, true);
+    view.setFloat64(12 * n + 4, u.at, true);
+    n++;
+  }
+  if (!n) return { notes: [], ...reportClosures(items, day, end) };
+  const base = 12 * n;
+  for (let i = 0; i < items.length; i++) {
+    const t = items[i]!;
+    view.setUint16(base + 10 * i, owners.get(t.owner.uid) ?? 65535, true);
+    view.setFloat64(
+      base + 10 * i + 2,
+      t.status === 'done' && typeof t.closedAt === 'number' ? t.closedAt : Number.NaN,
+      true,
+    );
+  }
+  const size = wasm.standup_round(n, items.length, owners.size, Date.parse(`${day}T00:00:00+07:00`), end);
+  if (size < 0) return longRound(updates, items, day, end);
+  const out = scratchView();
+  const notes = new Array<RoundNote>(size);
+  for (let i = 0; i < size; i++) {
+    const flags = out.getUint8(i * 5 + 4);
+    notes[i] = {
+      first: updates[out.getUint16(i * 5, true)]!,
+      latest: updates[out.getUint16(i * 5 + 2, true)]!,
+      morning: !!(flags & 1),
+      allClosed: !!(flags & 2),
+    };
+  }
+  const confirmed = new Set<WorkItem>();
+  let count = 0;
+  for (let i = 0; i < items.length; i++) {
+    if (!out.getUint8(base + i)) continue;
+    confirmed.add(items[i]!);
+    count++;
+  }
+  return { notes, confirmed, count };
 }
 
 /** One distinct row per occupied five-minute window, newest first, as read by incidents(). */

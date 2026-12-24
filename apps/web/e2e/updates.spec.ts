@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { DEFAULT_LOOK } from '@tangwong/protocol';
-import { closePeople } from './helpers';
+import { closePeople, reserveSignup } from './helpers';
 
 test.afterEach(closePeople);
 test.use({ locale: 'th-TH', serviceWorkers: 'block' });
@@ -45,6 +45,7 @@ test('a guest can open the real daily updates, switch language and read them on 
 });
 
 test('a signed-in visitor can narrow the history from home and clear an empty search', async ({ page }) => {
+  await reserveSignup();
   await expect(
     await page.request.post('/api/me', {
       data: { name: 'ผู้ทดสอบ', look: { ...DEFAULT_LOOK, lz: { body: 1, eyes: 1, outfit: 1, hair: 1, acc: -1 } } },

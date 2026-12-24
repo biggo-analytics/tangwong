@@ -59,13 +59,18 @@ test('two teammates hold a daily standup in the meeting room', async ({ browser 
   await order.getByRole('button', { name: 'ต้น', exact: true }).click();
   // ...then drags ต้น above แพรว (ต้น 1, แพรว 2) and back again (แพรว 1, ต้น 2): the usual order would be ต้น first
   const drag = async (name: string, onto: string) => {
-    const from = (await order.getByRole('button', { name }).boundingBox())!;
-    const to = (await order.getByRole('button', { name: onto }).boundingBox())!;
-    await a.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    // Keep both rows in view. Each hover waits for a stable, unobstructed button at its current position.
+    await order.locator('ul').scrollIntoViewIfNeeded();
+    await order.getByRole('button', { name, exact: true }).hover();
     await a.mouse.down();
-    await a.mouse.move(from.x + from.width / 2, from.y + from.height / 2 - 12, { steps: 4 });
-    await a.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
-    await a.mouse.up();
+    try {
+      await order.getByRole('button', { name: onto, exact: true }).hover();
+      await expect(order.locator('li.drag .no')).toHaveText('1');
+    } finally {
+      await a.mouse.up();
+    }
+    // OrderPicker clears its drag state after the click. Don't let that cleanup cancel the next drag.
+    await expect(order.locator('li.drag')).toHaveCount(0);
   };
   await drag('ต้น ลำดับที่ 2', 'แพรว ลำดับที่ 1');
   await expect(order.getByRole('button', { name: 'ต้น ลำดับที่ 1' })).toBeVisible();

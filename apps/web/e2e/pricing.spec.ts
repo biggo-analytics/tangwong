@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { DEFAULT_LOOK } from '@tangwong/protocol';
-import { closePeople } from './helpers';
+import { closePeople, reserveSignup } from './helpers';
 
 test.afterEach(closePeople);
 test.use({ locale: 'th-TH', serviceWorkers: 'block' });
@@ -47,6 +47,7 @@ test('guests can compare bundles and annual prices in either language on a narro
 test('signed-in users can prepare an enterprise request from home without creating a subscription', async ({
   page,
 }) => {
+  await reserveSignup();
   await expect(
     await page.request.post('/api/me', {
       data: { name: 'ผู้ทดสอบ', look: { ...DEFAULT_LOOK, lz: { body: 1, eyes: 1, outfit: 1, hair: 1, acc: -1 } } },

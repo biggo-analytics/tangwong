@@ -1,54 +1,183 @@
-.activity-grid {
-  display: grid;
-  grid-template-columns: 190px minmax(0, 1fr);
+.activity-body {
+  display: flex;
+  flex-direction: column;
   height: min(72dvh, 700px);
-  gap: 14px;
+  gap: 12px;
   padding: 14px 18px 18px;
+  min-height: 0;
 }
-.activity-grid nav,
 .activity-pane {
+  flex: 1;
+  min-height: 0;
   min-width: 0;
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-}
-.activity-grid nav {
-  padding: 0 8px 8px 0;
-}
-.activity-grid nav h3 {
-  color: var(--ink-2);
-  font-size: 13px;
-  padding: 8px 10px 4px;
-}
-.activity-grid nav button {
-  display: block;
-  width: 100%;
-  text-align: left;
-  color: var(--ink);
-  font-size: 14px;
-  padding: 7px 10px;
-  border-radius: var(--r-sm);
-  font-weight: 500;
-  min-height: 36px;
-}
-.activity-grid nav button:hover {
   background: var(--card);
+  border-radius: var(--r);
+  padding: 18px;
+  overflow-wrap: anywhere;
 }
-.activity-grid nav button[aria-pressed="true"] {
+.act-seg {
+  display: flex;
+  gap: 4px;
+  flex: none;
+  background: var(--card-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: 4px;
+}
+.act-seg button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px;
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+.act-seg button[aria-selected="true"] {
   background: var(--accent);
   color: var(--accent-ink);
   font-weight: 700;
   box-shadow: inset 0 -3px #0002;
 }
-.activity-grid nav button:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: -3px;
-}
-.activity-pane {
+.act-seg button:not([aria-selected="true"]):hover {
   background: var(--card);
+}
+.act-seg em {
+  font-style: normal;
+  font-size: 12px;
+  line-height: 18px;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: #0002;
+  color: inherit;
+}
+.act-seg button:focus-visible,
+.act-card:focus-visible,
+.act-back:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.act-seg button[aria-selected="true"]:focus-visible {
+  outline-color: var(--ink);
+}
+.act-cards {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  align-content: start;
+  gap: 10px;
+  padding: 2px;
+}
+.act-card {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  text-align: left;
+  min-height: 68px;
+  padding: 12px;
   border-radius: var(--r);
-  padding: 18px;
-  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+}
+.act-card:hover {
+  border-color: var(--accent);
+  box-shadow: 0 2px 0 var(--accent);
+}
+.act-ico {
+  --tint: #e8913a;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--tint) 30%, var(--card));
+}
+.act-ico .ico {
+  display: grid;
+}
+.act-ico svg {
+  width: 22px;
+  height: 22px;
+}
+.tint-sky {
+  --tint: #3b9be0;
+}
+.tint-mint {
+  --tint: #2db563;
+}
+.tint-peach {
+  --tint: #e8913a;
+}
+.act-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.act-text b {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.act-text small {
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+.act-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: #c4262b;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 22px;
+  text-align: center;
+}
+.act-crumb {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+}
+.act-crumb h3 {
+  font-size: 18px;
+  color: var(--ink);
+}
+.act-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  padding: 6px 12px 6px 8px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 600;
+}
+.act-back:hover {
+  border-color: var(--accent);
 }
 .my-room {
   display: flex;
@@ -73,33 +202,32 @@
   width: 144px;
 }
 @media (max-width: 680px) {
-  .activity-grid {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
+  .activity-body {
     padding: 10px;
     height: calc(100dvh - 110px);
-    gap: 6px;
-  }
-  .activity-grid nav {
-    display: flex;
-    gap: 5px;
-    padding: 0 0 5px;
-    max-height: min(147px, 32dvh);
-    flex-wrap: wrap;
-  }
-  .activity-grid nav section {
-    display: contents;
-  }
-  .activity-grid nav h3 {
-    display: none;
-  }
-  .activity-grid nav button {
-    width: auto;
-    font-size: 13px;
-    min-height: 44px;
-    background: var(--card);
+    gap: 8px;
   }
   .activity-pane {
     padding: 12px;
   }
+}
+@media (max-width: 560px) {
+  .act-cards {
+    grid-template-columns: 1fr 1fr;
+  }
+  .act-card {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    min-height: 0;
+  }
+  .act-text small {
+    display: none;
+  }
+  .act-seg button {
+    font-size: 14px;
+  }
+}
+.act-card:has(.act-badge) .act-text {
+  padding-right: 24px;
 }

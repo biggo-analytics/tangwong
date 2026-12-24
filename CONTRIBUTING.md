@@ -28,16 +28,16 @@
    ▼
  branch หรือ fork ──► commit ──► pull request
                                    │
-                                   ├─ CI: check + kernels ─► e2e (Chrome และ WebKit)        ต้องผ่าน
+                                   ├─ CI: check + kernels + 8 shard ─► e2e        ต้องผ่าน
                                    ├─ dependency-review                           ต้องผ่าน
                                    ├─ preview (เฉพาะ branch ใน repository นี้)      ไม่บังคับ
                                    └─ review: code owner อนุมัติ และ resolve ความเห็นครบ
                                    │
                                    ▼
-          merge queue: check + kernels + e2e บน main ล่าสุด ─► squash merge เข้า main
+          merge queue: check + kernels + 8 shard ─► e2e บน main ล่าสุด ─► squash merge เข้า main
                                    │
                                    ▼
-          CI บน main: check + kernels ─► e2e ─► deploy production ─► smoke test
+          CI บน main: check + kernels + 8 shard ─► e2e ─► deploy production ─► smoke test
 ```
 
 ## 1. เลือกงาน
@@ -183,7 +183,7 @@ pnpm e2e --project=chrome                     # เมื่อแก้ UI, Web
 | Check               | สิ่งที่ตรวจ                                                                                                                                                               | บังคับก่อน merge |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
 | `check`             | ไม่มีไฟล์ภาพใน repository, ดึงภาพจาก tangwong-art, Biome lint, worker types ตรงกับ `wrangler.jsonc`, typecheck, unit และ integration test พร้อมเกณฑ์ coverage, งบขนาด bundle | ใช่            |
-| `e2e`               | Playwright ทดสอบผู้ใช้สองคนพร้อม WebRTC บน Chrome และ WebKit แบ่งเป็น 8 ชุด (shard) ที่รันพร้อมกัน ใน CI ลองซ้ำ 1 ครั้งเมื่อไม่ผ่าน                                                      | ใช่            |
+| `e2e`               | ตรวจผล `check`, `kernels`, `dependency-review` ถ้ามี และ Chrome กับ WebKit ทั้ง 8 ชุดที่รันพร้อมกัน Playwright ลองซ้ำ 1 ครั้งเมื่อไม่ผ่าน                                               | ใช่            |
 | `dependency-review` | dependency ที่เพิ่มหรืออัปเดตต้องไม่มีช่องโหว่ระดับ moderate ขึ้นไป และต้องไม่ใช้สัญญาอนุญาต GPL หรือ AGPL (เหตุผลอยู่ใน summary ของ job)                                                    | ใช่            |
 | `label`             | ติด label จากชื่อ branch และไฟล์ที่แก้                                                                                                                                       | ไม่            |
 | `preview`           | deploy PR ขึ้น Cloudflare โดยแยกข้อมูลจาก production แล้วแสดงลิงก์ใน PR                                                                                                      | ไม่            |
