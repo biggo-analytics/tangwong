@@ -505,6 +505,8 @@ export function ChatPanel({
       setTab('msgs');
       setConvSearch(false);
     }
+    // a jump without a message (from the bell) only opens the conversation
+    if (jump.id === undefined) return done();
     if (!lines.some((l) => l.id === jump.id)) {
       // not in the loaded pages: fetch the page around it (once per jump)
       const tag = `${jumpKey}:${jump.id}`;

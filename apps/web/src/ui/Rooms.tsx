@@ -455,17 +455,22 @@ export function PrivateRoomCard(props: {
   );
 }
 
+/** My locked rooms the reminder is about: only the one I am standing in (its zone id is `zone`). */
+export function lockedHere(rooms: readonly Room[], myUid: string, zone: string): Room[] {
+  return rooms.filter((r) => r.owner === myUid && r.locked && roomZone(r.id) === zone);
+}
+
 /**
  * Top right under the bell: knocks to answer (on my room, or on the locked meeting room I am in), rooms offered to me,
- * and a reminder while my room is locked. Knocks on the meeting room show over the full-screen meeting too.
+ * and a reminder while I am inside my locked room (elsewhere the room list shows the lock). Knocks on the meeting room show over the full-screen meeting too.
  */
-export function RoomCards(props: { house: HouseSession; myUid: string }) {
-  const { house, myUid } = props;
+export function RoomCards(props: { house: HouseSession; myUid: string; zone: string }) {
+  const { house, myUid, zone } = props;
   const knocks = house.knocks.value;
   const meetKnocks = house.meetKnocks.value;
   const offers = house.offers.value;
   const rooms = house.layout.value.rooms;
-  const locked = rooms.filter((r) => r.owner === myUid && r.locked);
+  const locked = lockedHere(rooms, myUid, zone);
   const deskOffers = house.deskOffers.value;
   // a knock nobody answers goes stale with the house's own timer
   useEffect(() => {

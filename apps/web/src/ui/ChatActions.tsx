@@ -1,10 +1,10 @@
 import type { Pin, QuotedMsg, Reactions } from '@tangwong/protocol';
 import type { ComponentChildren } from 'preact';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { plain } from '../lib/markdown';
 import { storeGet, storeSet } from '../lib/util';
 import { Icon } from './common';
-import { EMOJI_CATS, pushRecent, QUICK, searchEmoji } from './emoji-data';
+import { emojiCatalog, loadEmoji, pushRecent, QUICK, searchEmoji } from './emoji-data';
 
 /** Small stroke icons for the message menu. */
 const PATHS: Record<string, string> = {
@@ -109,10 +109,15 @@ export function EmojiPicker(props: {
   onClose: () => void;
 }) {
   const [q, setQ] = useState('');
-  const [cat, setCat] = useState(EMOJI_CATS[0]!.id);
+  const [selected, setSelected] = useState<string>();
+  const cats = emojiCatalog.value;
+  useEffect(() => {
+    void loadEmoji();
+  }, []);
+  const cat = selected ?? cats?.[0]?.id;
+  const current = cats?.find((c) => c.id === cat);
   const [recent, setRecent] = useState<string[]>(() => storeGet<string[]>(recentKey(props.uid), []));
-  const found = q.trim() ? searchEmoji(q) : null;
-  const items = EMOJI_CATS.find((c) => c.id === cat)?.items.map(([e]) => e) ?? [];
+  const found = cats && q.trim() ? searchEmoji(cats, q) : null;
   const pick = (e: string) => {
     const next = pushRecent(recent, e);
     setRecent(next);
@@ -160,12 +165,12 @@ export function EmojiPicker(props: {
                 role="tab"
                 aria-selected={cat === 'recent'}
                 aria-label="ใช้ล่าสุด"
-                onClick={() => setCat('recent')}
+                onClick={() => setSelected('recent')}
               >
                 <Icon name="clock" />
               </button>
             )}
-            {EMOJI_CATS.map((c) => (
+            {cats?.map((c) => (
               <button
                 type="button"
                 role="tab"
@@ -173,15 +178,22 @@ export function EmojiPicker(props: {
                 aria-selected={cat === c.id}
                 aria-label={c.label}
                 title={c.label}
-                onClick={() => setCat(c.id)}
+                onClick={() => setSelected(c.id)}
               >
                 {c.icon}
               </button>
             ))}
           </div>
           <div class="escroll">
-            <p class="ecat">{cat === 'recent' ? 'ใช้ล่าสุด' : EMOJI_CATS.find((c) => c.id === cat)?.label}</p>
-            {grid(cat === 'recent' ? recent : items)}
+            {cats === null ? (
+              <button class="btn sm" type="button" onClick={() => void loadEmoji()}>
+                โหลดอีโมจิไม่สำเร็จ ลองอีกครั้ง
+              </button>
+            ) : (
+              !cats && <p role="status">กำลังโหลดอีโมจิ…</p>
+            )}
+            <p class="ecat">{cat === 'recent' ? 'ใช้ล่าสุด' : current?.label}</p>
+            {grid(cat === 'recent' ? recent : (current?.items.map(([e]) => e) ?? []))}
           </div>
         </>
       )}

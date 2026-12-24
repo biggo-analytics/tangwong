@@ -203,7 +203,10 @@ export function GameInviteLayer(p: { house: HouseSession; talkBusy: boolean; onG
     if (ringed.current !== key) {
       ringed.current = key;
       ringInvite();
-      house.notify(t(`${nameOf(shown.from)} ชวนเล่นเกม`, `${nameOf(shown.from)} invited you to a game`), 'info');
+      house.notify(t(`${nameOf(shown.from)} ชวนเล่นเกม`, `${nameOf(shown.from)} invited you to a game`), 'invite', {
+        who: nameOf(shown.from),
+        uid: house.ents.get(shown.from)?.uid,
+      });
     }
     return stopInvite;
   }, [shown?.from, shown?.at]);

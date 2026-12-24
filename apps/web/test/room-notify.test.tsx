@@ -28,7 +28,7 @@ it('the bell menu offers every choice and sends the pick for that room', () => {
   act(() => render(<RoomNotifyMenu house={h} ch={7} />, host));
   const bell = host.querySelector<HTMLButtonElement>('button[aria-haspopup=menu]')!;
   act(() => bell.click());
-  const items = [...host.querySelectorAll('[role=menuitemradio]')];
+  const items = [...document.querySelectorAll('[role=menuitemradio]')];
   expect(items.map((i) => i.textContent)).toEqual([
     'ทุกข้อความ',
     'เฉพาะเมื่อถูกแท็ก (รวม @ทุกคน)',
@@ -41,7 +41,7 @@ it('the bell menu offers every choice and sends the pick for that room', () => {
   const sent = send.mock.calls.at(-1)![0] as { until: number };
   expect(sent).toMatchObject({ t: 'chat.notify', ch: 7, mode: 'mute' });
   expect(sent.until).toBeGreaterThan(Date.now() + 3500_000);
-  expect(host.querySelector('[role=menu]')).toBeNull();
+  expect(document.querySelector('[role=menu]')).toBeNull();
 });
 
 it('the private chat bell offers every choice, sends the pick for that person and shows mute', () => {
@@ -54,7 +54,7 @@ it('the private chat bell offers every choice, sends the pick for that person an
   expect(h.dmMode('u3')).toBeUndefined();
   expect(h.roomMode(-1)).toBeUndefined();
   act(() => host.querySelector<HTMLButtonElement>('button[aria-haspopup=menu]')!.click());
-  const items = [...host.querySelectorAll('[role=menuitemradio]')];
+  const items = [...document.querySelectorAll('[role=menuitemradio]')];
   expect(items.map((i) => i.textContent)).toEqual([
     'แจ้งทุกข้อความ',
     'ปิดเสียง',

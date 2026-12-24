@@ -273,3 +273,17 @@ test('public updates load on demand and use fresh same-origin data outside the P
   assert.match(read('_headers').toString(), /\/updates\.json\s+Cache-Control: no-store/);
   assert.deepEqual(JSON.parse(read('updates.json').toString()), JSON.parse(read('../public/updates.json').toString()));
 });
+
+test('the full reaction catalog ships as a versioned, size-limited asset on demand', () => {
+  const assets = fs.readdirSync(path.join(dist, 'assets'));
+  const names = assets.filter((name) => /^emoji-catalog-[\w-]+\.json$/.test(name));
+  assert.equal(names.length, 1);
+  const url = `/assets/${names[0]}`;
+  const bytes = read(url);
+  assert.deepEqual(JSON.parse(bytes), JSON.parse(read('../src/ui/emoji-catalog.json')));
+  assert.ok(gzipSync(bytes).length <= 6 * 1024);
+  assert.ok(!read('index.html').includes(url) && !read('sw.js').includes(url));
+  const scripts = assets.filter((name) => name.endsWith('.js')).map((name) => read(`assets/${name}`));
+  assert.ok(scripts.some((script) => script.includes(url)));
+  assert.ok(!scripts.some((script) => script.includes('pray thanks please wai')));
+});

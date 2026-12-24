@@ -4063,16 +4063,6 @@ kbd {
   overflow: auto;
   padding: 12px;
 }
-.bellpop header {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--line);
-}
-.bellpop header b {
-  font: 500 15px var(--f-display);
-}
 .bellpop .sw {
   display: flex;
   align-items: center;

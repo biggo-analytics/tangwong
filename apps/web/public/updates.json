@@ -78,6 +78,45 @@
     ]
   },
   {
+    "id": "notifications-panel",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "กระดิ่งแจ้งเตือนใหม่: รายการตามวัน กรองได้ และกดแล้วไปที่เรื่องนั้น",
+      "กระดิ่งมีเลขบอกจำนวนที่ยังไม่อ่าน มีรายการจัดตามวัน ตัวกรอง ข้อความ @ถึงฉัน เรียกและชวน และสายที่ไม่ได้รับ เก็บ 30 รายการล่าสุดไว้ในเครื่อง รีเฟรชไม่หาย การตั้งค่าอยู่หลังปุ่มเฟือง และเลือกให้ข้อความในห้องมาขึ้นที่นี่ได้"
+    ],
+    "en": [
+      "A new notification bell: a list by day, filters, and a click takes you there",
+      "The bell shows an unread count and a list by day with filters for messages, mentions, and calls and invites, including missed calls. The last 30 are kept on your device so a reload keeps them. Settings are behind the cog, and you can choose to see room messages here too."
+    ]
+  },
+  {
+    "id": "chat-mute-menu",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "เมนูแจ้งเตือนของห้องแชทอ่านง่ายและไม่ถูกตัด",
+      "เมนูกระดิ่งในหัวแชทเป็นการ์ดทึบตามธีมกลางวันกลางคืน ไม่โดนแผงตัดหรือโปร่งทับแผนที่ เลื่อนหรือพลิกขึ้นเมื่อที่ไม่พอ และมีเครื่องหมายถูกที่ตัวเลือกปัจจุบัน"
+    ],
+    "en": [
+      "The chat room notification menu is easy to read and no longer clipped",
+      "The bell menu in the chat header is now a solid card that follows the day and night theme. It is no longer cut off by the panel or see-through over the map, it scrolls or flips up when space is short, and the current choice has a check mark."
+    ]
+  },
+  {
+    "id": "lock-banner",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ป้ายห้องล็อกอยู่ขึ้นเฉพาะตอนคุณอยู่ในห้อง",
+      "เมื่อคุณล็อกห้องของตัวเอง ป้ายมุมขวาบนจะขึ้นเฉพาะตอนคุณอยู่ในห้องนั้น ไม่ขึ้นค้างตอนอยู่ที่อื่นอีก ดูและปลดล็อกได้จากรายการห้องเหมือนเดิม"
+    ],
+    "en": [
+      "The locked-room reminder only shows while you are in the room",
+      "When you lock your own room, the card in the top right now shows only while you are inside it, not all the time. You can still see and unlock it from the room list."
+    ]
+  },
+  {
     "id": "sound-picker",
     "day": null,
     "kind": "improved",

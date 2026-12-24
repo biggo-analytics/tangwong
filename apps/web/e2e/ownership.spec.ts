@@ -105,7 +105,9 @@ test('room ownership: claim, name plate, lock, knock at the door, let in, stay, 
   await expect(cv).toHaveAttribute('data-plates', '1:locked:ห้องของต้น');
   await expect(cvB).toHaveAttribute('data-plates', '1:locked:ห้องของต้น');
   await expect(rowB).toContainText('ล็อก');
-  await expect(a.locator('[data-locked="1"]')).toContainText('ล็อกอยู่');
+  // the corner reminder shows only while the owner is inside the room; from out here the list is enough
+  await expect(a.locator('[data-locked="1"]')).toHaveCount(0);
+  await expect(rowA.getByRole('button', { name: 'ปลดล็อก', exact: true })).toBeVisible();
 
   // B walks over to the door and is stopped; the card offers to knock
   await expect(cvB).toHaveAttribute('data-zone', 'yard');
@@ -173,9 +175,9 @@ test('room ownership: claim, name plate, lock, knock at the door, let in, stay, 
   await expect(rowA.getByRole('menu')).not.toContainText('มอบห้องให้');
   await rowA.getByRole('menu').scrollIntoViewIfNeeded();
   await a.waitForTimeout(300);
-  // unlock from the corner card lets B walk in with no knock
+  // unlock from the room list lets B walk in with no knock
   await a.keyboard.press('Escape');
-  await a.locator('[data-locked="1"]').getByRole('button', { name: 'ปลดล็อก' }).click();
+  await rowA.getByRole('button', { name: 'ปลดล็อก', exact: true }).click();
   await expect(cvB).toHaveAttribute('data-plates', '1:open:ห้องของต้น');
   await walk(b, cvB, 'ArrowUp', () => false, 2500);
   await expect(cvB).toHaveAttribute('data-zone', 'rm1');

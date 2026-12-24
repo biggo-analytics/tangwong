@@ -38,7 +38,7 @@ export function usePushRefresh(house: string) {
  * The bell popover's switch: notify this browser about this house while I am not in it (Web Push, ADR 0019).
  * Hidden when the server has no push key. Says plainly when this browser cannot do it.
  */
-export function PushSwitch({ house }: { house: string }) {
+export function PushSwitch({ house, open }: { house: string; open?: boolean }) {
   const [on, setOn] = useState<boolean | null>(null);
   const [asked, setAsked] = useState(() => pushAsked(house));
   const [busy, setBusy] = useState(false);
@@ -81,7 +81,7 @@ export function PushSwitch({ house }: { house: string }) {
           <Toggle label="แจ้งเตือนตอนไม่ได้เปิดบ้าน" checked={asked} disabled={busy} onChange={toggle} />
           <p class="fine">นัดวง Daily standup ข้อความส่วนตัว คนที่ตอบหรือกล่าวถึงคุณ และเรื่องยืมชิป เฉพาะบ้านนี้ ในเครื่องนี้</p>
           {asked && (
-            <details style={{ width: '100%' }}>
+            <details style={{ width: '100%' }} open={open}>
               <summary>เลือกการแจ้งเตือน</summary>
               {choices.map(([bit, label]) => (
                 <Toggle
