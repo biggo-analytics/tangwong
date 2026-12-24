@@ -154,6 +154,19 @@ jobs:
           ssh-key: ${{ secrets.ART_DEPLOY_KEY }}
           placeholders: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
       - uses: ./.github/actions/setup
+      # One slow Azure mirror can block an entire matrix while downloading WebKit's system packages.
+      # Keep the hosted runner's mirrors as fallbacks. APT still validates the release and packages.
+      - name: Prefer the Ubuntu archive for browser dependencies
+        shell: bash
+        run: |
+          mirrors=/etc/apt/apt-mirrors.txt
+          if [[ -f "$mirrors" ]] && grep -q 'azure.archive.ubuntu.com' "$mirrors"; then
+            {
+              printf 'https://archive.ubuntu.com/ubuntu/\tpriority:1\n'
+              awk '/^https?:/ {print $1 "\tpriority:" (NR + 1)}' "$mirrors"
+            } > "$RUNNER_TEMP/apt-mirrors.txt"
+            sudo install -m 0644 "$RUNNER_TEMP/apt-mirrors.txt" "$mirrors"
+          fi
       - name: Install WebKit and its system dependencies
         if: matrix.shard >= 4
         run: pnpm --filter @tangwong/web exec playwright install --with-deps webkit

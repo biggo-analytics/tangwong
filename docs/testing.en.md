@@ -340,7 +340,7 @@ Extra runs reuse that build with separate Worker ports and storage. Browser jobs
 
 `node scripts/e2e-shards.mjs <index>` runs one standard shard (1–8). The [scheduler](../scripts/e2e-shards.mjs)
 assigns each file once per browser using [past durations](../scripts/e2e-durations.json) and reserves time for the extra
-checks. It uses the browser median for new files. Shards 1–3 run Chrome only. Shards 4–8 install and run WebKit.
+checks. It uses the browser median for new files. Shards 1–3 run Chrome only. Shards 4–8 install and run WebKit. On hosted runners with the Azure mirror list, APT tries the Ubuntu archive first and keeps the original mirrors as fallbacks.
 Shard 4 also runs the v2 office test in both browsers. Local `pnpm e2e` still builds and runs both browsers by default.
 
 The [PWA test](../apps/web/scripts/pwa.test.mjs) enforces gzip budgets for JS and CSS of 180 KiB for the initial page, 600 KiB for all player chunks combined, 48 KiB for the optional team workspace loaded on demand, and 32 KiB for the `/admin` monitor (the `Monitor-*` files, which players never load). The `check` job reuses this build for `wrangler deploy --dry-run --outdir dist`. The side door and furniture migration specs explicitly create v2 houses so the default browser suite covers them too. The base team workspace also counts toward the player budget. Only the four management chunks loaded on demand have an additional allowance of 18 KiB combined. Owner tools have a 5 KiB limit and house festivals have 22 KiB. Pricing, subscription and their shared catalogue have a separate 16 KiB combined limit. They must stay out of the initial HTML and the service worker precache.
