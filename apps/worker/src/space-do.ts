@@ -8546,7 +8546,7 @@ export class SpaceDO extends DurableObject<Env> {
       case 'note.add': {
         const pics = [...new Set(m.pics ?? [])];
         // a note is words, pictures or both, but not nothing
-        if (!m.text && !pics.length) return this.send(ws, { v: 1, t: 'error', code: 'empty_note' });
+        if (!m.text && !pics.length) return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
         const house = pics.length ? this.house() : null;
         if (!pics.length) return this.addNote(me, m, now);
         if (!house) return this.send(ws, { v: 1, t: 'error', code: 'bad_pics' });
@@ -8587,7 +8587,7 @@ export class SpaceDO extends DurableObject<Env> {
       case 'note.comments':
         return this.noteComments(ws, m.id);
       case 'note.comment.add': {
-        if (!m.text && !m.pic) return this.send(ws, { v: 1, t: 'error', code: 'empty_comment' });
+        if (!m.text && !m.pic) return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
         const house = m.pic ? this.house() : null;
         if (!m.pic) return this.addNoteComment(ws, me, m, now);
         if (!house) return this.send(ws, { v: 1, t: 'error', code: 'bad_pics' });

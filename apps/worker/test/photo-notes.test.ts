@@ -50,9 +50,9 @@ it('posts a note that is a picture alone, and refuses one with nothing in it', a
   expect((await ca.next('note', (m) => m.note.text === 'ข้อความเดิม')).note.pics).toBeUndefined();
   // blank text and no picture is nothing at all
   cb.send({ t: 'note.add', text: '   ', color: 0 });
-  expect((await cb.next('error')).code).toBe('empty_note');
+  expect((await cb.next('error')).code).toBe('bad_message');
   cb.send({ t: 'note.add', color: 0, pics: [] });
-  expect((await cb.next('error')).code).toBe('empty_note');
+  expect((await cb.next('error')).code).toBe('bad_message');
 });
 
 it('posts a comment that is a picture alone, in the thread and for a reply too', async () => {
@@ -73,7 +73,7 @@ it('posts a comment that is a picture alone, in the thread and for a reply too',
   expect(thread.items.map((x) => x.pic)).toEqual([p, q]);
   // nothing at all
   cc.send({ t: 'note.comment.add', id: note.id, text: ' ' });
-  expect((await cc.next('error')).code).toBe('empty_comment');
+  expect((await cc.next('error')).code).toBe('bad_message');
 });
 
 it("refuses a comment picture that is someone else's, private or not a picture", async () => {
