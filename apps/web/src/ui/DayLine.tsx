@@ -35,7 +35,8 @@ export function useDayTick() {
  * The others stay ordinary dividers (see day-line.css), so pills of days you scrolled past never pile up.
  */
 export function markCurrentDay(list: HTMLElement) {
-  const edge = list.getBoundingClientRect().top + 10;
+  // a stuck pill sits at `top: 6px` inside the list's padding (day-line.css); anything at or above that has been passed
+  const edge = list.getBoundingClientRect().top + (Number.parseFloat(getComputedStyle(list).paddingTop) || 0) + 20;
   let current: Element | null = null;
   const lines = list.querySelectorAll('li.dayline');
   for (const line of lines) {
