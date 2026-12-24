@@ -2,6 +2,7 @@ import type { HousePhoto, PhotoScene } from '@tangwong/protocol';
 import { useEffect, useRef } from 'preact/hooks';
 import { sprite } from '../art/art.js';
 import { drawFrame, lzImages } from '../art/lzdraw';
+import { lzOf } from '../lib/look-lz';
 import { ensurePerson } from '../world/people';
 
 export const photoScenes = { park: 'สวนหน้าบ้าน', sea: 'ริมทะเล', night: 'คืนดาวตก', bloom: 'สวนดอกไม้' } as const;
@@ -73,7 +74,7 @@ export function GroupPhoto({ photo }: { photo: Pick<HousePhoto, 'scene' | 'peopl
     backdrop(g, photo.scene);
     const draw = async () => {
       const people = await Promise.all(
-        photo.people.map(async (p) => ({ p, images: p.look.lz ? await lzImages(p.look.lz) : [] })),
+        photo.people.map(async (p) => ({ p, images: await lzImages(lzOf(p.look, p.uid)) })),
       );
       if (!active) return;
       people.forEach(({ p, images }, i) => {

@@ -1,6 +1,7 @@
 // What a player looks like on a หาสายลับ card: their own avatar (the layered LimeZu character), dressed in the role's
 // outfit and accessory when the pack has one that fits. Pure data and small helpers; spy-scenes.ts draws the picture.
 import type { Look } from '@tangwong/protocol';
+import { seededLz } from '../lib/look-lz';
 import { CHARS } from './chars';
 import { DECOR_BY_ID, drawDecor } from './decor';
 import { atlases, buildScene, type Figure, loadSpyArt, OWN, SCENES } from './spy-scenes';
@@ -340,8 +341,8 @@ export const ROLE_LOOK: Readonly<Record<string, readonly (readonly [number, numb
 export const LONG_HAIR_GROUPS: ReadonlySet<number> = new Set([4, 9, 15, 26, 27, 28, 29]);
 
 /** The player's own parts as a figure; a player with an older, non-layered look gets the pilot's default avatar. */
-export function avatarOf(look: Look | undefined | null): Partial<Figure> {
-  const lz = look?.lz;
+export function avatarOf(look: Look | undefined | null, uid?: string): Partial<Figure> {
+  const lz = look?.lz ?? (uid ? seededLz(uid) : undefined);
   if (lz)
     return { body: lz.body, eyes: lz.eyes, outfit: lz.outfit, hair: lz.hair, acc: lz.acc >= 0 ? lz.acc : undefined };
   return { ...OWN, body: (look?.skin ?? 2) % CHARS.body.length };
@@ -352,8 +353,13 @@ export const wearsDress = (avatar: Partial<Figure>): boolean =>
   LONG_HAIR_GROUPS.has(CHARS.hair[avatar.hair ?? OWN.hair!]?.g ?? 0);
 
 /** The figure of a player in a place, as overrides for the scene's figure: own avatar plus the role's outfit and accessory. */
-export function roleFigure(location: string, role: number, look: Look | undefined | null): Partial<Figure> {
-  const own = avatarOf(look);
+export function roleFigure(
+  location: string,
+  role: number,
+  look: Look | undefined | null,
+  uid?: string,
+): Partial<Figure> {
+  const own = avatarOf(look, uid);
   const [outfit, acc] = ROLE_LOOK[location]?.[role] ?? [-1, -1];
   return { ...own, outfit: outfit >= 0 ? outfit : own.outfit, acc: acc >= 0 ? acc : own.acc };
 }

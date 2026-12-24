@@ -12,6 +12,7 @@ import {
 } from '@tangwong/games';
 import type { Look } from '@tangwong/protocol';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { lzOf } from '../../lib/look-lz';
 import {
   type GameTableProps,
   Icon,
@@ -79,7 +80,9 @@ export function SpyTable(props: GameTableProps) {
   const lookOf = (i: number): Look | undefined => {
     const s = view?.seats[i];
     if (!s || s.bot) return undefined;
-    return props.house.roster.value.find((x) => x.uid === s.id)?.look ?? (i === you ? me.value?.look : undefined);
+    const look = props.house.roster.value.find((x) => x.uid === s.id)?.look ?? (i === you ? me.value?.look : undefined);
+    // everyone is drawn layered: someone without a layered look gets the one their id gives
+    return look && { ...look, lz: lzOf(look, s.id) };
   };
 
   // private notes: places crossed out; a new round starts clean
