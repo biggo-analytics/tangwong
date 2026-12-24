@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { closePeople, houseTool, twoInHouse } from './helpers';
+import { closePeople, houseTool, settledView, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -27,6 +27,7 @@ test('decorating: place, drag, flip, light a lamp, let a friend decorate, delete
   await expect(cv).toHaveAttribute('data-placing', '1');
 
   // right-click turns the piece being placed: still placing, nothing placed
+  await settledView(cv);
   const box = (await cv.boundingBox())!;
   await a.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.5, { button: 'right' });
   await expect(cv).toHaveAttribute('data-placing', '1');
@@ -34,15 +35,19 @@ test('decorating: place, drag, flip, light a lamp, let a friend decorate, delete
   // turned back, so the piece goes down unturned
   await a.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.5, { button: 'right' });
 
-  // try spots on the house floor until one is accepted (an invalid spot does nothing)
+  // Visit distinct spots rather than cycling through the same ten. A slow paint can lag
+  // both the pointer and the camera. Click once the preview is valid, then wait for the acknowledgement.
   let at: [number, number] | null = null;
   for (let i = 0; i < 60 && !at; i++) {
     const x = box.x + box.width * (0.25 + (0.5 * ((i * 7) % 10)) / 10);
-    const y = box.y + box.height * (0.3 + (0.4 * ((i * 3) % 10)) / 10);
+    const y = box.y + box.height * (0.3 + (0.4 * ((i * 3 + Math.floor(i / 10)) % 10)) / 10);
+    if (!(await cv.evaluate((el, point) => document.elementFromPoint(point.x, point.y) === el, { x, y }))) continue;
     await a.mouse.move(x, y);
+    await settledView(cv);
+    if ((await cv.getAttribute('data-decor-ghost')) !== 'ok') continue;
     await a.mouse.click(x, y);
-    await a.waitForTimeout(150);
-    if ((await cv.getAttribute('data-decor')) === '1') at = [x, y];
+    await expect(cv).toHaveAttribute('data-decor', '1');
+    at = [x, y];
   }
   expect(at).not.toBeNull();
   await expect(cvB).toHaveAttribute('data-decor', '1');
@@ -172,7 +177,7 @@ test('new catalog pieces: search by synonym, sit on a new chair, sleep on a new 
     await expect(cv).toHaveAttribute('data-placing', '1');
     for (let i = 0; i < 80 && (await cv.getAttribute('data-decor')) !== String(before + 1); i++) {
       const x = box.x + box.width * (0.2 + (0.6 * ((i * 7) % 10)) / 10);
-      const y = box.y + box.height * (0.25 + (0.5 * ((i * 3) % 10)) / 10);
+      const y = box.y + box.height * (0.25 + (0.5 * ((i * 3 + Math.floor(i / 10)) % 10)) / 10);
       // keep clear of the house's own furniture and other pieces: a taller one in front would take the later double click
       const others = `${(await cv.getAttribute('data-legacy-screen')) ?? ''};${(await cv.getAttribute('data-decor-screen')) ?? ''}`;
       const near = [...others.matchAll(/:(-?\d+),(-?\d+)/g)].some((m) => Math.hypot(+m[1]! - x, +m[2]! - y) < 90);
