@@ -365,10 +365,9 @@ export function chessSan(
   m: ChessMove,
   legal: readonly ChessMove[] = chessMoves(p),
   replies?: readonly ChessMove[],
+  check = chessInCheck(chessMake(p, m)),
 ): string {
-  const next = chessMake(p, m);
-  const check = chessInCheck(next);
-  const mate = check && (replies ?? chessMoves(next)).length === 0;
+  const mate = check && (replies ?? chessMoves(chessMake(p, m))).length === 0;
   const suffix = mate ? '#' : check ? '+' : '';
   if (m.kind === 'castleK') return `O-O${suffix}`;
   if (m.kind === 'castleQ') return `O-O-O${suffix}`;

@@ -3,6 +3,7 @@ import type { ActivityContext } from './activity';
 import type { TableSummary } from './index';
 import type { Look } from './look';
 import {
+  type AnonymousTally,
   applyVote,
   eraseVotes,
   nextVoteAlarm,
@@ -143,7 +144,7 @@ export function tickSocial(s: SocialState, now: number): SocialState {
   return next;
 }
 
-export function viewSocial(state: SocialState, uid: string, now: number): SocialView {
+export function viewSocial(state: SocialState, uid: string, now: number, tally?: AnonymousTally): SocialView {
   const s = tickSocial(state, now);
   const reward = (mission: Mission) => ({ progress: s.contributions[mission].length, goal: REWARD_GOAL });
   return {
@@ -152,7 +153,7 @@ export function viewSocial(state: SocialState, uid: string, now: number): Social
       ...p,
       slots: slots.map((t) => ({ time: t.time, count: t.voters.length, voted: t.voters.includes(uid) })),
     })),
-    votes: viewVotes(s.votes ?? [], uid),
+    votes: viewVotes(s.votes ?? [], uid, tally),
     camera: s.camera,
     album: s.album,
     gifts: s.gifts.filter((g) => g.uid === uid || g.to === uid),

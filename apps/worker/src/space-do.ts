@@ -52,8 +52,6 @@ import {
   canGrant,
   checkCorridor,
   checkLand,
-  checkLandDel,
-  checkPlan,
   checkPrefab,
   checkRoom,
   checkRoomEdit,
@@ -191,9 +189,7 @@ import {
   permsOf,
   planById,
   planFuse,
-  planLand,
   planRoom,
-  planWalls,
   prefabById,
   prefabDoors,
   prefabPieces,
@@ -242,7 +238,6 @@ import {
   type TileRect,
   tableSize,
   tickSocial,
-  tilesNotCovered,
   toggleDoor,
   turnOffset,
   UNDO_MS,
@@ -269,6 +264,7 @@ import {
   recordVisit,
 } from './house-audit';
 import { directory, tableStub, wipeHouseParts } from './house-wipe';
+import { checkLandDel, checkPlan, deskTables, planLand, planWalls, tilesNotCovered } from './layout-rust';
 import { lineBotEnabled, linePush, whenText } from './line';
 import {
   type ClipHeader,
@@ -298,6 +294,7 @@ import {
   sendPush,
   vapid,
 } from './push';
+import { remainingTracks, voteCounts } from './selection-rust';
 import { SfuRooms, type SfuState } from './sfu';
 import { acceptFrame, MemberLimiter, SIGNAL_PER_SECOND, type SocketCounters } from './space-rate';
 import {
@@ -315,11 +312,11 @@ import {
   admitMove,
   BATCH_FORWARD,
   BATCH_REFRESH,
-  canHear,
   containsFoot,
   containsRect,
   containsTile,
   intersection,
+  planAudience,
   planRelays,
   REFRESH,
   relayFlags,
@@ -1390,10 +1387,11 @@ export class SpaceDO extends DurableObject<Env> {
     const seatNo = new Map<number, number>();
     {
       const live = this.decor();
+      const tables = deskTables(live);
       for (const room of layout.rooms) {
         const ids = new Set(this.decorIn(room));
         const seats = live
-          .filter((d) => ids.has(d.id) && isOfficeChair(d.item) && deskTable(d, live))
+          .filter((d) => ids.has(d.id) && isOfficeChair(d.item) && tables.has(d))
           .sort((a, b) => a.y - b.y || a.x - b.x);
         for (const [i, d] of seats.entries()) seatNo.set(d.id, i);
         for (const id of ids) roomOfChair.set(id, room);
@@ -1464,8 +1462,9 @@ export class SpaceDO extends DurableObject<Env> {
     }
     // the free desk spots: a chair of the new plan with a desk in front of it, in reading order
     const fresh = this.decorByIds(placed);
+    const freshTables = deskTables(fresh);
     const spots = fresh
-      .filter((d) => isOfficeChair(d.item) && deskTable(d, fresh))
+      .filter((d) => isOfficeChair(d.item) && freshTables.has(d))
       .sort((a, b) => a.y - b.y || a.x - b.x);
     report.spots = spots.length;
     const face = (d: { item: string; turn?: number; flip?: boolean }) => officeChairFace(d.item, d.turn, d.flip);
@@ -2201,7 +2200,7 @@ export class SpaceDO extends DurableObject<Env> {
     }
     for (const { ws, p } of this.peers()) {
       if (key === 'social')
-        this.send(ws, { v: 1, t: 'social.view', view: viewSocial(state as SocialState, p.uid, now) });
+        this.send(ws, { v: 1, t: 'social.view', view: viewSocial(state as SocialState, p.uid, now, voteCounts) });
       else if (key === 'life') this.send(ws, { v: 1, t: 'life.view', view: viewLife(state as LifeState, p.uid, now) });
       else this.send(ws, { v: 1, t: 'office.view', view: viewOffice(state as OfficeState, p.uid, now, p.zone) });
     }
@@ -3043,10 +3042,11 @@ export class SpaceDO extends DurableObject<Env> {
       .toArray();
     if (privs.length) {
       const all = this.deskRows();
+      const tables = deskTables(all);
       for (const c of all) {
         if (!isDeskItem(c.item)) continue;
         const room = privs.find((r) => containsFoot(r, c.x, c.y));
-        if (!room || !deskTableInFront(c, all)) continue;
+        if (!room || !tables.has(c)) continue;
         const was = list.get(c.id);
         list.set(c.id, {
           chair: c.id,
@@ -6222,7 +6222,7 @@ export class SpaceDO extends DurableObject<Env> {
       memberRoles: this.memberRoles(),
       journal: this.journal(uid),
       life: viewLife(this.activityState('life'), uid, joinedAt),
-      social: viewSocial(this.activityState('social'), uid, joinedAt),
+      social: viewSocial(this.activityState('social'), uid, joinedAt, voteCounts),
       office: viewOffice(this.activityState('office'), uid, joinedAt, peer.zone),
       memberBadges: this.memberBadges(),
       layout,
@@ -7437,7 +7437,7 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   private musicCtx(now: number): MusicCtx {
-    return { now, listening: this.musicWho().length > 0, rng: cryptoRng() };
+    return { now, listening: this.musicWho().length > 0, rng: cryptoRng(), remaining: remainingTracks };
   }
 
   private musicCommit(before: MusicState, after: MusicState, now: number, skip?: number) {
@@ -7672,6 +7672,8 @@ export class SpaceDO extends DurableObject<Env> {
       .map((r) => JSON.parse(r.data) as Stroke);
   }
 
+  private readonly audiencePlan = new Uint8Array(MAX_PEERS);
+
   /**
    * Relay a pen batch (from the JSON or the binary form: both are validated before they get here) to the audience of the
    * share. Strokes are not stored; viewers may draw only while the sharer allows it. Clients that said they understand
@@ -7692,8 +7694,10 @@ export class SpaceDO extends DurableObject<Env> {
     };
     let text: string | undefined;
     let bin: Uint8Array | undefined;
-    for (const { ws: other, p } of everyone) {
-      if (p.sid === me.sid || !seesShare(p, sharer)) continue;
+    const audience = planAudience(sharer, everyone, this.audiencePlan, me.sid);
+    for (let i = 0; i < everyone.length; i++) {
+      if (!audience[i]) continue;
+      const { ws: other, p } = everyone[i]!;
       if (p.bin) {
         bin ??= encodePenRelay(me.sid, frame);
         this.sendRaw(other, bin);
@@ -7826,8 +7830,9 @@ export class SpaceDO extends DurableObject<Env> {
         const out: SpaceServerMsg = { v: 1, t: 'chat', msg };
         if (scope === 'near') {
           const text = JSON.stringify(out);
-          for (const { ws: other, p } of this.peers())
-            if (p.sid === me.sid || canHear(p, me)) this.sendRaw(other, text);
+          const everyone = this.peers();
+          const audience = planAudience(me, everyone, this.audiencePlan);
+          for (let i = 0; i < everyone.length; i++) if (audience[i]) this.sendRaw(everyone[i]!.ws, text);
           return;
         }
         this.tellChannel(room, out);
@@ -8283,8 +8288,8 @@ export class SpaceDO extends DurableObject<Env> {
         if (!sharer?.share) return;
         if (me.sid !== sharer.sid && (sharer.penOpen === false || !seesShare(me, sharer))) return;
         const text = JSON.stringify({ v: 1, t: 'pen.clear', sid: me.sid, at: m.at });
-        for (const { ws: other, p } of everyone)
-          if (p.sid !== me.sid && seesShare(p, sharer)) this.sendRaw(other, text);
+        const audience = planAudience(sharer, everyone, this.audiencePlan, me.sid);
+        for (let i = 0; i < everyone.length; i++) if (audience[i]) this.sendRaw(everyone[i]!.ws, text);
         return;
       }
       case 'pen.cfg': {

@@ -232,6 +232,8 @@ TypeScript owns authentication, permissions, WebSockets, alarms, SQLite and exte
 
 For speech, Wasm receives numbers such as byte counts and timestamps. PCM clips and transcript text stay out of its scratch buffer. SpaceDO checks room membership before transcription and before saving a result. See the [backend guide](../../docs/rust-wasm.en.md) and [ADR 0034](../../docs/adr/0034-rust-wasm.en.md).
 
+The audience and SFU adapters pass numeric positions, local room indexes and flags. They never pass media or session IDs. Layout calculations share the TypeScript catalog with the browser. Board calculations use an immutable position and reports rank numeric topic and length pairs. See [the comparison scripts](scripts/benchmark.config.ts) for inputs and the [load tests](../../docs/load-test.en.md) for what the timing numbers cover.
+
 ## Local development
 
 1. Copy the example settings and set a random `SESSION_SECRET` of at least 32 characters:

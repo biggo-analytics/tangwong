@@ -265,6 +265,7 @@ See the [tech stack and code map](docs/design/tech-stack.en.md).
 The Worker runs TypeScript and a precompiled Rust WebAssembly module in the same Cloudflare isolate.
 TypeScript manages requests, identity, storage, the shared game state and WebRTC. Rust handles bounded calculations
 including movement, binary messages, bot decisions, speech limits and scheduling. The browser keeps protocol v1.
+The Worker also batches recipient checks for nearby chat, screen annotations and SFU routing. Room editing, chess, Makruk, Dummy, standup excerpts and anonymous polls share the same Wasm module.
 See the [backend implementation guide](docs/rust-wasm.en.md) and [ADR 0034](docs/adr/0034-rust-wasm.en.md).
 
 ```mermaid

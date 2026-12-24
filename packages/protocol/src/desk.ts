@@ -51,7 +51,7 @@ export function tableSize(item: string): { w: number; h: number } | null {
 }
 
 /** How far (px) the table's edge may be from the chair's front and still count as "right in front". */
-const REACH = 6;
+export const DESK_REACH = 6;
 
 /** The desk or table that stands directly in front of this office chair, the way it faces (the first one in the list). */
 export function deskTable<T extends DeskPiece>(chair: DeskPiece, pieces: readonly T[]): T | undefined {
@@ -76,16 +76,16 @@ export function deskTable<T extends DeskPiece>(chair: DeskPiece, pieces: readonl
     switch (face) {
       // the table is above the chair: its bottom edge reaches down to (or into) the chair's top
       case 'up':
-        if (midX >= tl && midX <= tr && tb <= ct + REACH + 4 && tb >= ct - REACH - 10) return p;
+        if (midX >= tl && midX <= tr && tb <= ct + DESK_REACH + 4 && tb >= ct - DESK_REACH - 10) return p;
         break;
       case 'down':
-        if (midX >= tl && midX <= tr && tt >= cb - REACH - 4 && tt <= cb + REACH) return p;
+        if (midX >= tl && midX <= tr && tt >= cb - DESK_REACH - 4 && tt <= cb + DESK_REACH) return p;
         break;
       case 'left':
-        if (midY >= tt && midY <= tb && tr >= cl - REACH && tr <= cr + REACH) return p;
+        if (midY >= tt && midY <= tb && tr >= cl - DESK_REACH && tr <= cr + DESK_REACH) return p;
         break;
       case 'right':
-        if (midY >= tt && midY <= tb && tl >= cr - REACH && tl <= cl + c.w + REACH) return p;
+        if (midY >= tt && midY <= tb && tl >= cr - DESK_REACH && tl <= cl + c.w + DESK_REACH) return p;
         break;
     }
   }

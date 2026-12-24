@@ -24,6 +24,14 @@ A house still uses the same URL, signed session and v1 messages. The browser and
 
 The [TypeScript packages](../packages) remain the source of shared contracts, browser previews, validation schemas and state transitions. Keep Web Crypto, service bindings, socket lifetimes, permissions and SQLite transactions on the Worker side. A new pure rule needs a bounded input and an equivalence test before it replaces a shared implementation.
 
+## Phase 2 boundaries
+
+- [Audience](../apps/worker/rust/src/audience.rs) groups near-chat recipients, pen strokes, clearing a shared screen and SFU routing decisions. TypeScript checks the source, permissions and the active socket, translates room IDs to local numbers and sends the messages. Annotations exclude the drawer. Nearby chat includes the sender. Media stays on the existing WebRTC path.
+- [Layout](../apps/worker/rust/src/layout.rs) checks land connectivity, uncovered tiles, wall changes and which office chairs face a desk. The catalog, error messages, plan validation order and browser preview stay in the shared package. Each batch uses one layout snapshot.
+- [Boards](../apps/worker/rust/src/games/board.rs) share legal moves, check and material information for a position. Makruk also uses the count facts. [Dummy](../apps/worker/rust/src/games/dummy.rs) checks penalty and layoff rules for a discard. The reducer keeps the original state format, random draws, scoring and viewer permissions.
+- [Reports](../apps/worker/rust/src/reports.rs) select up to three standup excerpts per person using topic ranks and capped lengths. TypeScript handles Thai text, duplicate detection and timestamps. Monitor calculations use five-minute counters and the previous hour. Missing windows have no samples.
+- [Selection](../apps/worker/rust/src/selection.rs) counts anonymous choices from option masks and filters long shuffled queues using track IDs. Named ballots and small lists use the shared implementation. TypeScript owns the random draw, repeat behavior and visibility of each voter. BankDO keeps account checks and SQLite transactions on the host.
+
 ## Build and maintain
 
 Use Node 22+, the repository’s pnpm and [rustup](https://rustup.rs/). The [toolchain file](../apps/worker/rust/rust-toolchain.toml) selects Rust 1.99.0 and `wasm32-unknown-unknown`. The first setup may download the toolchain. The [build](../apps/worker/scripts/build-wasm.mjs) uses Cargo with the lockfile and offline dependency resolution.
@@ -39,7 +47,7 @@ pnpm run wasm:build
 
 ## How to read the results
 
-[GitHub Actions](../.github/workflows/ci.yml) runs native Rust tests, Clippy and compiled Wasm comparisons in workerd. The Worker coverage percentage measures instrumented TypeScript. Rust has separate tests. The [timing comparison](../apps/worker/scripts/benchmark.test.ts) measures a fixed checkers opening and the movement codec including adapter costs. It alternates execution order, discards warmup and reports medians. The [load harness](load-test.en.md) checks actual delivery and p95 latency independently.
+[GitHub Actions](../.github/workflows/ci.yml) runs native Rust tests, Clippy and compiled Wasm comparisons in workerd. The Worker coverage percentage measures instrumented TypeScript. Rust has separate tests. The [Node benchmarks](../apps/worker/scripts/benchmark.config.ts) measure complete adapters against a reference. They discard two warmups, alternate order, verify checksums and report the median of seven runs. The [load harness](load-test.en.md) reports delivery and latency at 10, 20, 30 and 50 peers plus 20 legacy peers. CPU and peak RSS include the runner processes and setup.
 
 The module adds a build step, code to maintain in two languages and data copies at the interface. A faster calculation alone cannot predict end-to-end latency, audio quality or Cloudflare costs. Browser tests use simulated media. See [physical device checks](mobile-qa.en.md) for live audio.
 

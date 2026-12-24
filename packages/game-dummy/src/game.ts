@@ -445,7 +445,14 @@ function doLayoff(s: DummyState, me: number, idx: number, list: string[], forKno
   return { ok: true, state: next };
 }
 
-function discard(t: Turn, card: string, now: number): Result<DummyState> {
+function discardFlags(s: DummyState, c: Card) {
+  const pileCards = s.pile.map((p) => parseCode(p.c));
+  const full = meldsWith(c, [c, ...pileCards]).length > 0;
+  const mi = s.melds.some((m) => layoffGroup(c, cards(m.cards), []) !== null);
+  return { full, mi };
+}
+
+function discard(t: Turn, card: string, now: number, inspect: typeof discardFlags): Result<DummyState> {
   let { s } = t;
   const { me, seat } = t;
   if (s.step !== 'play') return reject('take_first', 'ต้องจั่วหรือเก็บก่อนทิ้ง');
@@ -454,9 +461,8 @@ function discard(t: Turn, card: string, now: number): Result<DummyState> {
   if (!c || !rest) return reject('not_in_hand', 'ไพ่ไม่อยู่ในมือ');
   if (rest.length === 0) return knockOut(s, me, card, now);
   // ทิ้งเต็ม: the discard makes a meld with two or more cards already in the pile.
-  const pileCards = s.pile.map((p) => parseCode(p.c));
-  if (meldsWith(c, [c, ...pileCards]).length > 0) s = penalize(s, me, 'ทิ้งเต็ม');
-  const mi = s.melds.some((m) => layoffGroup(c, cards(m.cards), []) !== null);
+  const { full, mi } = inspect(s, c);
+  if (full) s = penalize(s, me, 'ทิ้งเต็ม');
   s = {
     ...setSeat(s, me, { hand: codes(rest) }),
     pile: [...s.pile, { c: card, by: me, open: true, mi }],
@@ -699,6 +705,7 @@ export function applyDummy(
   a: DummyAction,
   ctx: GameCtx,
   chooseDiscard = autoDiscard,
+  inspect = discardFlags,
 ): Result<DummyState> {
   switch (a.t) {
     case 'sit': {
@@ -740,13 +747,19 @@ export function applyDummy(
         return reject('not_due', 'ยังไม่หมดเวลา');
       const x = s.seats[s.turn]!;
       const auto = { ...s, log: log(s, { k: 'auto', seat: s.turn }) };
-      if (s.step === 'last') return applyDummy(auto, { t: 'end', id: x.id }, ctx);
+      if (s.step === 'last') return applyDummy(auto, { t: 'end', id: x.id }, ctx, chooseDiscard, inspect);
       if (s.step === 'take') {
-        const r = applyDummy(auto, { t: 'draw', id: x.id }, ctx);
+        const r = applyDummy(auto, { t: 'draw', id: x.id }, ctx, chooseDiscard, inspect);
         if (!r.ok) return r;
-        return applyDummy(r.state, { t: 'discard', id: x.id, card: chooseDiscard(r.state, s.turn) }, ctx);
+        return applyDummy(
+          r.state,
+          { t: 'discard', id: x.id, card: chooseDiscard(r.state, s.turn) },
+          ctx,
+          chooseDiscard,
+          inspect,
+        );
       }
-      return applyDummy(auto, { t: 'discard', id: x.id, card: chooseDiscard(s, s.turn) }, ctx);
+      return applyDummy(auto, { t: 'discard', id: x.id, card: chooseDiscard(s, s.turn) }, ctx, chooseDiscard, inspect);
     }
     default: {
       const t = myTurn(s, a.id);
@@ -775,7 +788,7 @@ export function applyDummy(
           if (s.step !== 'play') return reject('take_first', 'ต้องจั่วหรือเก็บก่อน');
           return doLayoff(s, t.me, a.meld, a.cards, false);
         case 'discard':
-          return discard(t, a.card, ctx.now);
+          return discard(t, a.card, ctx.now, inspect);
         case 'knock':
           return knock(t, a, ctx.now);
         case 'end':

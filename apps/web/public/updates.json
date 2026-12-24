@@ -26,6 +26,19 @@
     ]
   },
   {
+    "id": "rust-house-batches",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ปรับการทำงานเมื่ออยู่ในบ้านพร้อมกันหลายคน",
+      "ระบบตรวจผู้รับแชตใกล้ตัวและเส้นวาดบนจอแชร์เป็นกลุ่ม พร้อมปรับการตรวจผังห้องและกติกาเกม บ้านและเกมที่บันทึกไว้ยังใช้ต่อได้ตามเดิม"
+    ],
+    "en": [
+      "House updates for groups",
+      "The server checks nearby chat and shared-screen drawing recipients together. Room layout and game rule checks also use the updated engine. Existing houses and saved games still work."
+    ]
+  },
+  {
     "id": "cooler-games",
     "day": null,
     "kind": "improved",

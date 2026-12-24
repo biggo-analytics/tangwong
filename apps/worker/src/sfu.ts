@@ -8,7 +8,7 @@ import {
   type SfuRequest,
   type SfuSource,
 } from '@tangwong/protocol';
-import { wasm } from './wasm';
+import { bytes, wasm } from './wasm';
 
 type Session = { id: string; mids: string[] };
 /** Private to a single authenticated house socket. Stored with that socket across DO hibernation. */
@@ -67,6 +67,38 @@ function midsOf(r: Result, count: number, closing = false) {
   });
   check(unique(mids));
   return mids;
+}
+
+/**
+ * Only the current roster participates. Assign compact keys by exact room
+ * name for this invocation, reserving 0 for no scope and 1 for the house call.
+ * Return owned strings before any attachment changes or sends.
+ */
+export function planSfuScopes(
+  all: readonly { p: Pick<Peer, 'zone' | 'pair' | 'grp' | 'call'> }[],
+  meetings: ReadonlySet<string>,
+) {
+  if (all.length > 254) throw new RangeError('Too many SFU participants');
+  const buf = bytes();
+  const rooms = new Map<string, number>();
+  rooms.set('call', 1);
+  for (let i = 0; i < all.length; i++) {
+    const p = all[i]!.p;
+    let room = 0;
+    if (meetings.has(p.zone)) {
+      room = rooms.get(p.zone) ?? 0;
+      if (!room) {
+        room = rooms.size + 1;
+        rooms.set(p.zone, room);
+      }
+    }
+    buf[2 * i] = room;
+    buf[2 * i + 1] = (p.call ? 1 : 0) | (p.grp || p.pair ? 2 : 0);
+  }
+  if (wasm.audience_sfu(all.length, SFU_MIN) !== all.length) throw new RangeError('Invalid SFU plan');
+  const scopes = new Array<string>(all.length);
+  for (let i = 0; i < all.length; i++) scopes[i] = buf[i] === 1 ? 'call' : buf[i] ? all[i]!.p.zone : '';
+  return scopes;
 }
 
 /** Cloudflare IDs and credentials stay here. There is no general purpose proxy or client supplied session ID. */
@@ -133,16 +165,10 @@ export class SfuRooms {
   reconcile(meetings: ReadonlySet<string>) {
     if (!this.enabled) return;
     const all = this.sockets();
-    const scopes = all.map(({ p }) => {
-      const route = wasm.sfu_route(Number(!!(p.grp || p.pair)), Number(meetings.has(p.zone)), Number(p.call));
-      return route === 1 ? p.zone : route === 2 ? 'call' : '';
-    });
-    const counts = new Map<string, number>();
-    for (const scope of scopes) counts.set(scope, (counts.get(scope) ?? 0) + 1);
+    const scopes = planSfuScopes(all, meetings);
     const changed = new Set<string>();
     for (const [i, { p, ws }] of all.entries()) {
-      const scope = scopes[i]!;
-      const next = scope && counts.get(scope)! >= SFU_MIN ? scope : '';
+      const next = scopes[i]!;
       if ((p.sfu?.scope ?? '') === next) continue;
       if (p.sfu) {
         changed.add(p.sfu.scope);

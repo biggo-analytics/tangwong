@@ -33,6 +33,49 @@ export function seesShare(viewer: Participant, sharer: Participant): boolean {
   return (access(viewer, sharer) & SHARE) !== 0;
 }
 
+/**
+ * Use the sender as the source for near chat. For pen and clear, the source
+ * is the sharer and the optional drawer must not receive an echo. Results
+ * belong to the caller because encoding a pen relay reuses Wasm scratch.
+ */
+export function planAudience(
+  source: Participant,
+  peers: readonly { p: Participant }[],
+  result: Uint8Array,
+  drawer?: number,
+) {
+  const data = scratchView();
+  const count = peers.length;
+  if (count > result.length || count * 17 > data.byteLength) throw new RangeError('Invalid audience size');
+  const privateSource = isPrivateZone(source.zone);
+  for (let i = 0; i < count; i++) {
+    const p = peers[i]!.p;
+    const same = p.zone === source.zone;
+    const offset = i * 17;
+    data.setFloat64(offset, p.x, true);
+    data.setFloat64(offset + 8, p.y, true);
+    // With a private source, equality alone decides whether the zone matches.
+    const flags =
+      (!same && !privateSource && isPrivateZone(p.zone) ? 1 : 0) |
+      (same ? 2 : 0) |
+      (p.sid === source.sid ? 4 : 0) |
+      (p.call ? 8 : 0) |
+      (p.sid === drawer ? 16 : 0);
+    data.setUint8(offset + 16, flags);
+  }
+  const written = wasm.audience_plan(
+    source.x,
+    source.y,
+    Number(privateSource),
+    Number(source.call),
+    Number(drawer !== undefined),
+    count,
+  );
+  if (written !== count) throw new RangeError('Invalid audience plan');
+  result.set(bytes().subarray(0, count));
+  return result;
+}
+
 // A zero mask skips the recipient. The caller keeps ownership of the queue and WebSocket ordering.
 export const REFRESH = 2;
 export const BATCH_FORWARD = 4;

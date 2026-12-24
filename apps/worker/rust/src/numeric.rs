@@ -65,6 +65,10 @@ pub extern "C" fn bin_width(hours: f64, window: f64) -> f64 {
     }
 }
 
+pub(super) fn latency_candidate(http: f64, ms: f64) -> bool {
+    http >= 20. && ms / http >= 500.
+}
+
 #[no_mangle]
 pub extern "C" fn incident_flags(
     http: f64,
@@ -76,13 +80,11 @@ pub extern "C" fn incident_flags(
     abnormal: f64,
 ) -> u32 {
     let mut flags = 0;
-    if http >= 20. {
-        if errors / http > 0.01 {
-            flags |= 1
-        }
-        if ms / http >= 500. {
-            flags |= 2
-        }
+    if http >= 20. && errors / http > 0.01 {
+        flags |= 1
+    }
+    if latency_candidate(http, ms) {
+        flags |= 2
     }
     if voice >= 10. && jitter / voice > 0.2 {
         flags |= 4
@@ -153,6 +155,7 @@ pub extern "C" fn amount_ok(n: f64, max: f64) -> u32 {
     u32::from(n > 0. && n <= max && n <= 9_007_199_254_740_991. && n.trunc() == n)
 }
 
+// NaN distinguishes invalid input from a valid transaction which does not balance.
 #[no_mangle]
 pub extern "C" fn ledger_sum(count: u32, initial: f64) -> f64 {
     with_buffer(|b| {
@@ -162,7 +165,12 @@ pub extern "C" fn ledger_sum(count: u32, initial: f64) -> f64 {
         data.as_chunks::<8>()
             .0
             .iter()
-            .fold(initial, |sum, v| sum + f64::from_le_bytes(*v))
+            .try_fold(initial, |sum, v| {
+                let amount = f64::from_le_bytes(*v);
+                (amount != 0. && amount.abs() <= 9_007_199_254_740_991. && amount.trunc() == amount)
+                    .then_some(sum + amount)
+            })
+            .unwrap_or(f64::NAN)
     })
 }
 

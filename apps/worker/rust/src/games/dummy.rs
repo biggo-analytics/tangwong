@@ -151,6 +151,16 @@ fn knock(hand: &[u8], table: &mut Table, budget: &mut i32) -> Option<Plan> {
     best
 }
 
+// A discard either completes a set or belongs to a three-card window of
+// a run. Longer runs contain one of those windows too. Aces are high only.
+fn discard_flags(c: u8, pile: &[u8], table: &Table) -> (bool, bool) {
+    let full = pile.iter().filter(|&&k| k / 4 == c / 4).nth(1).is_some()
+        || (pile.contains(&(c - 4)) && (pile.contains(&(c - 8)) || pile.contains(&(c + 4))))
+        || (pile.contains(&(c + 4)) && pile.contains(&(c + 8)));
+    let mi = table.iter().any(|m| extend(c, m, &[]).is_some());
+    (full, mi)
+}
+
 fn discard(hand: &[u8], pile: &[u8], table: &Table) -> u8 {
     let mut best = hand[0];
     let mut maximum = i32::MIN;
@@ -160,10 +170,11 @@ fn discard(hand: &[u8], pile: &[u8], table: &Table) -> u8 {
         if value == 50 {
             value -= 200;
         }
-        if table.iter().any(|m| extend(c, m, &[]).is_some()) {
+        let (full, mi) = discard_flags(c, pile, table);
+        if mi {
             value -= 60;
         }
-        if !melds(c, pile).is_empty() {
+        if full {
             value -= 80;
         }
         value -= 12 * hand.iter().filter(|&&k| k != c && near(k)).count() as i32;
@@ -336,7 +347,11 @@ pub extern "C" fn game_dummy(
             }
             table.push(m);
         }
-        let out = if step == 3 && !hand.is_empty() {
+        let out = if step == 4 && hand.len() == 1 {
+            // Validate an actual discard. The host sends just the chosen card.
+            let (full, mi) = discard_flags(hand[0], &pile, &table);
+            vec![u8::from(full) | (u8::from(mi) << 1)]
+        } else if step == 3 && !hand.is_empty() {
             vec![4, discard(&hand, &pile, &table)]
         } else if step == 0 {
             if hand.is_empty() {
@@ -370,6 +385,23 @@ pub extern "C" fn game_dummy(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn discard_matches_all_melds() {
+        for c in 8..60 {
+            for a in 8..60 {
+                for b in a + 1..60 {
+                    if a != c && b != c {
+                        let (full, _) = discard_flags(c, &[a, b], &vec![]);
+                        assert_eq!(full, !melds(c, &[a, b]).is_empty());
+                    }
+                }
+            }
+        }
+        let table = vec![vec![20, 24, 28]];
+        assert_eq!(discard_flags(16, &[17, 18], &table), (true, true));
+        assert_eq!(discard_flags(12, &[17, 18], &table), (false, false));
+    }
+
     #[test]
     fn early_meld_does_not_allow_early_layoff() {
         let mut table = vec![vec![21, 25, 29]]; // 5H, 6H, 7H

@@ -161,8 +161,10 @@ export function voteClosedText(x: VoteView): string {
   return `ถามแบบไม่บอกชื่อ ${x.title} ปิดแล้ว · ${x.questions.length} คำถาม`;
 }
 
+export type AnonymousTally = (choice: Extract<Vote, { type: 'choice' }>) => Uint8Array | undefined;
+
 /** What one viewer may see. No uid of anyone else; the author of a question is not in any view. */
-export function viewVotes(list: Vote[], uid: string): VoteView[] {
+export function viewVotes(list: Vote[], uid: string, tally?: AnonymousTally): VoteView[] {
   return list.map((x): VoteView => {
     const base: ViewBase = {
       id: x.id,
@@ -174,7 +176,10 @@ export function viewVotes(list: Vote[], uid: string): VoteView[] {
       ...(x.closedAt === undefined ? {} : { closedAt: x.closedAt }),
     };
     if (x.type === 'choice') {
-      const options = x.options.map((o) => {
+      const counts = x.named ? undefined : tally?.(x);
+      const mine = counts && x.ballots.find((b) => b.uid === uid)?.picks;
+      const options = x.options.map((o, i) => {
+        if (counts) return { ...o, count: counts[i]!, voted: mine?.includes(o.id) ?? false };
         const who = x.ballots.filter((b) => b.picks.includes(o.id));
         return {
           ...o,
