@@ -1,6 +1,6 @@
 # การส่งขึ้นระบบและรับมือเมื่อพบปัญหา
 
-เมื่อ push เข้า `main` หรือสั่ง **CI → Run workflow** บน `main` ระบบจะรัน `check` และ `kernels` พร้อมกับการทดสอบในเบราว์เซอร์ทั้ง 8 ชุด งาน `e2e` ตรวจว่าทั้งหมดผ่านก่อนเริ่มขั้นถัดไป ถ้าเปิด staging อยู่ ต้องผ่าน smoke test บน staging ด้วย จึงจะสร้างและรับรองไฟล์ production จาก commit เดียวกัน การ deploy ไป production ใช้ GitHub environment ชื่อ `production` และรันทีละงาน
+เมื่อ push เข้า `main` หรือสั่ง **CI → Run workflow** บน `main` ระบบจะรัน `check` และ `kernels` พร้อมกับการทดสอบในเบราว์เซอร์ทั้ง 16 ชุด งาน `e2e` ตรวจว่าทั้งหมดผ่านก่อนเริ่มขั้นถัดไป ถ้าเปิด staging อยู่ ต้องผ่าน smoke test บน staging ด้วย จึงจะสร้างและรับรองไฟล์ production จาก commit เดียวกัน การ deploy ไป production ใช้ GitHub environment ชื่อ `production` และรันทีละงาน
 
 ## สิ่งที่ตรวจและส่งขึ้นระบบ
 

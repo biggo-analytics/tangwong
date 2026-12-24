@@ -6,14 +6,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const testDir = resolve(repo, 'apps/web/e2e');
 
-// GitHub Actions #51596823532, standard suite only. Entries sum test durations
-// in ms [Chrome, WebKit]. A zero is a conditional file and never excludes it.
+// Mean file durations from CI #51596823532 and #51636165259, standard suite only.
+// Entries are ms [Chrome, WebKit]. Zero denotes a conditional file and never excludes it.
 const durations = JSON.parse(readFileSync(new URL('e2e-durations.json', import.meta.url), 'utf8'));
-// Account for the separate SFU, voice, monitor and v2 office steps on jobs 1–4.
+// Account for the separate SFU, voice, monitor and v2 office steps on jobs 1–3 and 7.
 // Use each project's median file time for new and renamed tests.
 const projects = [
-  { name: 'chrome', reserve: [50000, 74000, 83000], median: 6200 },
-  { name: 'webkit', reserve: [204000, 0, 0, 0, 0], median: 13000 },
+  { name: 'chrome', reserve: [50000, 74000, 83000, 0, 0, 0], median: 6250 },
+  { name: 'webkit', reserve: [204000, 0, 0, 0, 0, 0, 0, 0, 0, 0], median: 12350 },
 ];
 
 // Match Playwright's default .spec/.test JS and TS files, including nested directories.
@@ -58,8 +58,10 @@ export function fileFilter(file, root = testDir) {
 }
 
 export function shardArgs(args, shards = planShards()) {
-  if (args.length !== 1 || !/^[1-8]$/.test(args[0])) throw new Error('Usage: node scripts/e2e-shards.mjs <1-8>');
-  const lane = shards[Number(args[0]) - 1];
+  const index = Number(args[0]);
+  if (args.length !== 1 || !Number.isInteger(index) || String(index) !== args[0] || index < 1 || index > shards.length)
+    throw new Error(`Usage: node scripts/e2e-shards.mjs <1-${shards.length}>`);
+  const lane = shards[index - 1];
   // No filters would run the entire project on a leftover lane.
   if (!lane?.files.length) throw new Error('Empty Playwright shard');
   return [
