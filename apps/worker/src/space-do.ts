@@ -5091,6 +5091,18 @@ export class SpaceDO extends DurableObject<Env> {
     else this.scheduleAlarm();
   }
 
+  /**
+   * Counted room messages wait a few minutes before they are sent, so check again at send time: a person who was
+   * banned, removed from the room, or has muted it since must not get the text. (Thread and private keys are kept.)
+   */
+  private roomStillHears(uid: string, key: string, now: number): boolean {
+    const m = /^(?:r|m):(\d{1,9})(?::|$)/.exec(key);
+    if (!m) return true;
+    const ch = Number(m[1]);
+    if (this.memberRow(uid)?.banned !== 0 || !this.mayView(uid, { ch, a: '', b: '' })) return false;
+    return this.roomLoudness(ch, now).get(uid) !== 'mute';
+  }
+
   /** Batch windows that ended with messages counted: one notification each (it replaces the earlier one, same tag). */
   private flushBatches(now: number) {
     const due = this.sql
@@ -5101,7 +5113,7 @@ export class SpaceDO extends DurableObject<Env> {
       .toArray();
     for (const b of due) {
       if (!batchDue(b, now)) continue;
-      if (this.online(b.uid)) {
+      if (this.online(b.uid) || !this.roomStillHears(b.uid, b.key, now)) {
         this.sql.exec('DELETE FROM push_batch WHERE uid = ? AND key = ?', b.uid, b.key);
         continue;
       }
