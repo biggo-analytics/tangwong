@@ -1,5 +1,18 @@
 [
   {
+    "id": "lock-banner",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ป้ายห้องล็อกอยู่ขึ้นเฉพาะตอนคุณอยู่ในห้อง",
+      "เมื่อคุณล็อกห้องของตัวเอง ป้ายมุมขวาบนจะขึ้นเฉพาะตอนคุณอยู่ในห้องนั้น ไม่ขึ้นค้างตอนอยู่ที่อื่นอีก ดูและปลดล็อกได้จากรายการห้องเหมือนเดิม"
+    ],
+    "en": [
+      "The locked-room reminder only shows while you are in the room",
+      "When you lock your own room, the card in the top right now shows only while you are inside it, not all the time. You can still see and unlock it from the room list."
+    ]
+  },
+  {
     "id": "mixer-polish",
     "day": null,
     "kind": "fixed",

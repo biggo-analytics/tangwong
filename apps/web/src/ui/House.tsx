@@ -2753,7 +2753,7 @@ function HouseShell({ view }: { view: HouseView }) {
             onLeave={toggleCall}
           />
         )}
-        <RoomCards house={house} myUid={self.uid} />
+        <RoomCards house={house} myUid={self.uid} zone={zone.id} />
         {plateCard.value && (
           <PlateCard
             house={house}
