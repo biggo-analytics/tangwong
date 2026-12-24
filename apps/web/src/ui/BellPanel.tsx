@@ -48,7 +48,7 @@ export function BellPanel(props: { house: HouseSession; onGo: (t: NoticeTarget) 
   const { house, onGo, onClose } = props;
   const [settings, setSettings] = useState(false);
   const [filter, setFilter] = useState<NoticeFilter>('all');
-  const all = house.notices.value;
+  const all = house.visibleNotices.value;
   const unread = house.unseen.value;
   const now = Date.now();
   const list = all.filter((n) => noticeInFilter(n, filter));

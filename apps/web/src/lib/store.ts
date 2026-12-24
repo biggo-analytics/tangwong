@@ -115,12 +115,6 @@ export function forgetHouse(id: string) {
   if (uid) {
     try {
       localStorage.removeItem(`tw-visit-${uid}-${id}`);
-    } catch {
-      // Storage may be disabled.
-    }
-  }
-  if (uid) {
-    try {
       localStorage.removeItem(noticesKey(id, uid));
     } catch {
       // Storage may be disabled.

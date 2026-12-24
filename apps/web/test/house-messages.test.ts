@@ -10,6 +10,7 @@ import {
 } from '@tangwong/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HouseSession, type PenEvent } from '../src/lib/house';
+import { loadNotices, saveNotices } from '../src/lib/notices';
 import { toasts } from '../src/lib/store';
 import { FakeWebSocket } from './fake-ws';
 
@@ -255,6 +256,31 @@ describe('HouseSession: chat rooms', () => {
     // a room that was never opened is left alone
     ws.receive({ v: 1, t: 'msg.gone', ch: 8, id: 1 });
     expect(h.roomChat.value[8]).toBeUndefined();
+  });
+
+  it('only displays cached room notices after membership is confirmed, and drops those no longer allowed', () => {
+    const id = 'abcdefghij';
+    const at = Date.now();
+    const room = (ch: number) => ({
+      id: ch,
+      text: 'notice',
+      at,
+      kind: 'room' as const,
+      target: { k: 'conv' as const, ch },
+    });
+    saveNotices(id, 'me', [room(4), room(5), room(0)]);
+    const pending = new HouseSession(id, 'me');
+    expect(pending.visibleNotices.value).toEqual([room(0)]);
+    expect(pending.unseen.value).toBe(1);
+    const { h, ws } = open({ channels: [ch(4, 'งาน')] });
+    expect(h.visibleNotices.value).toEqual([room(4), room(0)]);
+    expect(loadNotices(id, 'me')).toEqual(h.visibleNotices.value);
+    ws.receive({ v: 1, t: 'ch.gone', id: 4 });
+    expect(h.visibleNotices.value).toEqual([room(0)]);
+    expect(loadNotices(id, 'me')).toEqual([room(0)]);
+    ws.receive({ v: 1, t: 'kicked' });
+    expect(h.unseen.value).toBe(0);
+    expect(loadNotices(id, 'me')).toEqual([]);
   });
 
   it('a deleted room takes its messages and its unread count with it', () => {

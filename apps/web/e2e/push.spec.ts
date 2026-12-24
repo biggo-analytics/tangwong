@@ -109,6 +109,15 @@ function checkVapid(p: Pushed, serverKey: string, origin: string) {
   expect(p.headers['content-encoding']).toBe('aes128gcm');
 }
 
+async function openPushSettings(page: Page) {
+  await page.getByRole('button', { name: 'แจ้งเตือน', exact: true }).click();
+  const pop = page.locator('.bellpop');
+  await expect(pop.getByRole('button', { name: 'อ่านทั้งหมด' })).toBeVisible();
+  await pop.getByRole('button', { name: 'ตั้งค่าแจ้งเตือน', exact: true }).click();
+  await expect(pop.getByRole('button', { name: 'กลับไปรายการแจ้งเตือน' })).toBeVisible();
+  return pop;
+}
+
 test('turning on notifications: a test push, then a private message only while away, then off', async ({ browser }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านแจ้งเตือน', FAKE_PUSH);
@@ -120,8 +129,7 @@ test('turning on notifications: a test push, then a private message only while a
   expect(info.on).toBe(true);
 
   // B turns it on from the bell
-  await b.getByRole('button', { name: 'แจ้งเตือน', exact: true }).click();
-  const pop = b.locator('.bellpop');
+  const pop = await openPushSettings(b);
   await expect(pop.getByText('คนที่ตอบหรือกล่าวถึงคุณ และเรื่องยืมชิป', { exact: false })).toBeVisible();
   await pop.getByLabel('แจ้งเตือนตอนไม่ได้เปิดบ้าน').check();
   await expect(b.getByText('เปิดแจ้งเตือนในเครื่องนี้แล้ว')).toBeVisible();
@@ -174,7 +182,7 @@ test('turning on notifications: a test push, then a private message only while a
   // B comes back and turns it off; away again, nothing more arrives
   await b.goto(`/h/${house}`);
   await expect(b.getByText('เชื่อมต่อแล้ว')).toBeVisible();
-  await b.getByRole('button', { name: 'แจ้งเตือน', exact: true }).click();
+  await openPushSettings(b);
   await expect(pop.getByLabel('แจ้งเตือนตอนไม่ได้เปิดบ้าน')).toBeChecked();
   await pop.getByLabel('แจ้งเตือนตอนไม่ได้เปิดบ้าน').uncheck();
   await expect(b.getByText('ปิดแจ้งเตือนในเครื่องนี้แล้ว')).toBeVisible();
@@ -200,8 +208,7 @@ test('says in Thai why a browser cannot be notified', async ({ browser }) => {
     await p.getByLabel('ชื่อบ้าน').fill(houseName);
     await p.getByRole('button', { name: 'สร้างบ้าน' }).click();
     await expect(p.getByText('เชื่อมต่อแล้ว')).toBeVisible();
-    await p.getByRole('button', { name: 'แจ้งเตือน', exact: true }).click();
-    return p.locator('.bellpop');
+    return openPushSettings(p);
   };
   // an iPad in Safari (iPadOS says it is a Mac with a touch screen), not opened from the home screen
   const ipad = await open(

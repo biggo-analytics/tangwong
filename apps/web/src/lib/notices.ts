@@ -92,14 +92,22 @@ const valid = (n: unknown): n is Notice => {
   );
 };
 
+// An actor's name can only be kept if a purge message can identify it later.
+const persistable = (n: Notice) => !n.temp && (!n.who || !!n.uid || (n.target?.k === 'conv' && !!n.target.dm));
+
 /** What this device kept for the house (nothing when it is absent or damaged). */
 export function loadNotices(house: string, uid: string, now = Date.now()): Notice[] {
   const saved = storeGet<unknown>(noticesKey(house, uid), []);
-  return Array.isArray(saved) ? saved.filter((n) => valid(n) && now - n.at < NOTICE_MAX_AGE).slice(0, NOTICE_MAX) : [];
+  if (!Array.isArray(saved)) return [];
+  const fresh = saved
+    .filter((n) => valid(n) && persistable(n) && n.at <= now && now - n.at < NOTICE_MAX_AGE)
+    .slice(0, NOTICE_MAX);
+  if (fresh.length !== saved.length) saveNotices(house, uid, fresh);
+  return fresh;
 }
 
 export function saveNotices(house: string, uid: string, list: readonly Notice[]) {
-  storeSet(noticesKey(house, uid), list.slice(0, NOTICE_MAX));
+  storeSet(noticesKey(house, uid), list.filter(persistable).slice(0, NOTICE_MAX));
 }
 
 /** The notices without those about a person who left and erased their data. */

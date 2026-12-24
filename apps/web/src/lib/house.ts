@@ -383,7 +383,6 @@ export class HouseSession {
   readonly roomNotify = signal<RoomNotify[]>([]);
   readonly saved = signal<SavedItem[]>([]);
   readonly marks = signal<UnreadMark[]>([]);
-  /** A message to open in the chat (a link, a pin or a saved message): the chat panel scrolls to it and clears this. */
   /** Open a conversation, and scroll to a message in it when `id` is given. */
   readonly jump = signal<{ ch?: number; dm?: string; id?: number } | null>(null);
   readonly dmChat = signal<Record<string, DmMsg[]>>({});
@@ -412,8 +411,12 @@ export class HouseSession {
   readonly events = signal<HouseEvent[]>([]);
   readonly tables = signal<TableSummary[]>([]);
   readonly notices = signal<Notice[]>([]);
-  /** How many notices in the bell I have not read (it is what the badge shows). */
-  readonly unseen = computed(() => unreadCount(this.notices.value));
+  // Until the server lists my visible rooms, never expose cached room names or links.
+  readonly visibleNotices = computed(() => {
+    const allowed = new Set(this.channels.value.map((c) => c.id));
+    return this.notices.value.filter((n) => n.target?.k !== 'conv' || !n.target.ch || allowed.has(n.target.ch));
+  });
+  readonly unseen = computed(() => unreadCount(this.visibleNotices.value));
   /** Rooms left on their default put their messages in the bell too (a choice in the bell's settings). */
   readonly roomNotices = signal(readRoomNotices());
   readonly strokeRev = signal(0);
@@ -595,6 +598,7 @@ export class HouseSession {
     retry: (code) => {
       if (code === 4003 || code === 4004) {
         this.drafts.clear();
+        this.setNotices([]);
         this.status.value = code === 4003 ? 'kicked' : 'deleted';
         return false;
       }
@@ -992,12 +996,12 @@ export class HouseSession {
   private setNotices(list: Notice[]) {
     const fresh = Date.now() - NOTICE_MAX_AGE;
     this.notices.value = list.filter((n) => n.at > fresh).slice(0, NOTICE_MAX);
-    if (!this.stopped)
-      saveNotices(
-        this.id,
-        this.uid,
-        this.notices.value.filter((n) => !n.temp),
-      );
+    if (!this.stopped) saveNotices(this.id, this.uid, this.notices.value);
+  }
+
+  private pruneRoomNotices() {
+    const visible = this.visibleNotices.peek();
+    if (visible.length !== this.notices.peek().length) this.setNotices(visible);
   }
 
   /** Change a notice (a ring nobody answered becomes a missed call). */
@@ -1136,6 +1140,7 @@ export class HouseSession {
           this.chat.value = m.chat;
           this.histMeta.value = { 'room:0': { older: m.chat.length >= HIST_PAGE, newer: false, loading: false } };
           this.channels.value = m.channels ?? [];
+          this.pruneRoomNotices();
           this.penClosed.value = new Set(m.penClosed ?? []);
           this.penFull.value = new Set(m.penFull ?? []);
           this.decor.value = m.decor ?? [];
@@ -1215,6 +1220,7 @@ export class HouseSession {
       case 'ch.gone': {
         this.drafts.forgetRoom(m.id);
         this.channels.value = this.channels.value.filter((c) => c.id !== m.id);
+        this.pruneRoomNotices();
         const { [m.id]: _gone, ...rest } = this.roomChat.value;
         this.roomChat.value = rest;
         const { [m.id]: _read, ...unread } = this.roomUnread.value;
@@ -1671,6 +1677,7 @@ export class HouseSession {
       case 'kicked':
       case 'deleted':
         this.drafts.clear();
+        this.setNotices([]);
         this.link.close();
         this.status.value = m.t;
         return;
@@ -1690,7 +1697,7 @@ export class HouseSession {
         this.transcript.value = this.transcript.value.filter((c) => c.uid !== gone);
         this.meetChat.value = this.meetChat.value.filter((c) => c.uid !== gone);
         this.notes.value = this.notes.value.filter((n) => n.uid !== gone);
-        this.setNotices(withoutPerson(this.notices.peek(), gone));
+        this.setNotices(gone === this.uid ? [] : withoutPerson(this.notices.peek(), gone));
         this.events.value = this.events.value
           .filter((e) => e.uid !== gone)
           .map((e) => {

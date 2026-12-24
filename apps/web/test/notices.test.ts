@@ -150,6 +150,7 @@ it('drops notices older than a week when it loads them', () => {
   const now = 10 * 86_400_000;
   saveNotices('a', 'u1', [n(1, { at: now - 1000 }), n(2, { at: now - 8 * 86_400_000 })]);
   expect(loadNotices('a', 'u1', now).map((x) => x.id)).toEqual([1]);
+  expect(JSON.parse(localStorage.getItem(noticesKey('a', 'u1'))!)).toEqual([expect.objectContaining({ id: 1 })]);
 });
 
 it('never saves a notice marked for this visit only', () => {
@@ -158,4 +159,14 @@ it('never saves a notice marked for this visit only', () => {
   h.notify('Daily standup', 'event');
   expect(h.notices.value).toHaveLength(2);
   expect(loadNotices('tmp', 'u1').map((x) => x.text)).toEqual(['Daily standup']);
+});
+
+it('keeps an unidentified caller in this visit only, but a DM with an erasable peer can persist', () => {
+  const h = new HouseSession('tmp', 'u1');
+  h.notify('บอย เรียกคุณ', 'knock', { who: 'บอย', uid: undefined });
+  expect(h.notices.value).toHaveLength(1);
+  expect(loadNotices('tmp', 'u1')).toEqual([]);
+  const dm = addDmMessage(h.notices.value, { name: 'นก', uid: 'u2' }, Date.now(), ids());
+  saveNotices('tmp', 'u1', dm);
+  expect(loadNotices('tmp', 'u1')).toEqual([dm[0]]);
 });
