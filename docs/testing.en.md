@@ -335,6 +335,7 @@ requests in the merge queue, for pushes to `main`, and by hand (Run workflow). T
 | `deploy`                 | Push or manual run on `main` after checks and optional staging | Build → attest provenance → `wrangler deploy` → smoke test against production ([`DEPLOY.en.md`](DEPLOY.en.md))                                                                       |
 
 Each browser runner checks tracked files for credentials and unapproved images before fetching art. Forks use placeholders.
+Playwright reserves up to 26 guest signups per rolling minute from the same loopback address, even across worker replacements. Only timestamps are stored in the run output directory. The Worker limit and HTTP assertions stay in place.
 The runner builds Wasm and the web client once. Playwright honors `TW_E2E_PREBUILT=1` only on GitHub Actions.
 Extra runs reuse that build with separate Worker ports and storage. Browser jobs never share private art or builds.
 

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { reserveSignup } from './helpers';
 
 test('language and system theme change without losing the nickname or resetting after reload', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
@@ -38,6 +39,7 @@ accountTest(
     );
     await page.goto('/');
     await page.getByLabel('ชื่อที่เพื่อนเรียก').fill('Som');
+    await reserveSignup();
     await page.getByRole('button', { name: 'เข้าบ้าน' }).click();
     const signOut = page.getByRole('button', { name: 'ลงชื่อออกทุกอุปกรณ์', exact: true });
     await expect(signOut).toBeVisible();
@@ -84,6 +86,7 @@ test('signing out closes the other tab and a different profile does not inherit 
 }) => {
   await page.goto('/');
   await page.getByLabel('ชื่อที่เพื่อนเรียก').fill('แป้ง');
+  await reserveSignup();
   await page.getByRole('button', { name: 'เข้าบ้าน', exact: true }).click();
   await page.getByLabel('ชื่อบ้าน').fill('บ้านบัญชีแรก');
   await page.getByRole('button', { name: 'สร้างบ้าน', exact: true }).click();
@@ -96,6 +99,7 @@ test('signing out closes the other tab and a different profile does not inherit 
   await expect(page.locator('#wc')).toHaveCount(0);
   await expect(page.getByLabel('ชื่อที่เพื่อนเรียก')).toBeVisible();
   await other.getByLabel('ชื่อที่เพื่อนเรียก').fill('ใหม่');
+  await reserveSignup();
   await other.getByRole('button', { name: 'เข้าบ้าน', exact: true }).click();
   await expect(other.getByRole('heading', { name: 'สร้างบ้านใหม่' })).toBeVisible();
   await expect(other.getByText('บ้านบัญชีแรก')).toHaveCount(0);
