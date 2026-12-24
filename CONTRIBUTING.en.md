@@ -32,16 +32,16 @@ Everyone who takes part must follow the project's [Code of Conduct](CODE_OF_COND
    ▼
  branch or fork ──► commit ──► pull request
                                   │
-                                  ├─ CI: check + kernels ─► e2e (Chrome and WebKit)        required
+                                  ├─ CI: check + kernels + 16 shards ─► e2e      required
                                   ├─ dependency-review                           required
                                   ├─ preview (branches of this repository only)  optional
                                   └─ review: a code owner approves, all threads resolved
                                   │
                                   ▼
-          merge queue: check + kernels + e2e on the latest main ─► squash merge into main
+          merge queue: check + kernels + 16 shards ─► e2e on the latest main ─► squash merge into main
                                   │
                                   ▼
-          CI on main: check + kernels ─► e2e ─► deploy to production ─► smoke test
+          CI on main: check + kernels + 16 shards ─► e2e ─► deploy to production ─► smoke test
 ```
 
 ## 1. Choose a task
@@ -227,7 +227,7 @@ pnpm e2e --project=chrome                     # when you change the UI, WebRTC o
 | Check               | What it checks                                                                                                                                                                                               | Required to merge |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------- |
 | `check`             | No image files in the repository, fetching the images from tangwong-art, Biome lint, worker types match `wrangler.jsonc`, typecheck, unit and integration tests with coverage thresholds, bundle size budget | yes               |
-| `e2e`               | Playwright tests two users with WebRTC in Chrome and WebKit, in 8 shards that run in parallel. In CI a failed test is retried once.                                                                          | yes               |
+| `e2e`               | Verifies `check`, `kernels`, dependency review when applicable and all 16 parallel Chrome and WebKit shards. Playwright retries a failed test once.                                                          | yes               |
 | `dependency-review` | Added or updated dependencies must have no known vulnerability of moderate severity or higher, and must not use a GPL or AGPL licence (the reason is in the job summary)                                     | yes               |
 | `label`             | Labels the PR from its branch name and changed files                                                                                                                                                         | no                |
 | `preview`           | Deploys the PR to Cloudflare with data separate from production, and posts the link on the PR                                                                                                                | no                |

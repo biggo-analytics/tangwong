@@ -19,6 +19,8 @@ import type { World } from '../world/engine';
 import { ConfirmButton, Icon, useOutsideClose } from './common';
 import { DupDelButtons } from './DecorBars';
 import { MapCard } from './MapCard';
+import { NoteText, noteText } from './NoteText';
+import { useNoteDraft } from './note-draft';
 import { chooseDisplay } from './ViewPicker';
 
 /** "โต๊ะที่ N": the place of this chair among the office chairs of its room (all of them when it is in no room). */
@@ -39,21 +41,23 @@ export function deskNumber(house: HouseSession, chair: number): number {
 }
 
 /** The notes stuck on one desk: a list (public, or my private ones), a box to add, delete for the writer or the owner. */
-function DeskNotes(props: { house: HouseSession; chair: number; myUid: string; isOwner: boolean }) {
+export function DeskNotes(props: { house: HouseSession; chair: number; myUid: string; isOwner: boolean }) {
   const { house, chair, myUid, isOwner } = props;
   const [priv, setPriv] = useState(false);
-  const [text, setText] = useState('');
   const all = house.deskNotes.value.filter((n) => n.chair === chair);
-  const shown = all.filter((n) => !!n.priv === priv);
-  const mineHere = all.filter((n) => n.uid === myUid && !!n.priv === priv).length;
-  const limit = priv ? DESK_NOTES_PRIVATE : DESK_NOTES_PUBLIC;
-  const full = priv ? mineHere >= limit : shown.length >= limit;
+  const publicNotes = all.filter((n) => !n.priv);
+  const privateNotes = all.filter((n) => n.priv && n.uid === myUid);
+  const shown = priv ? privateNotes : publicNotes;
+  const full = shown.length >= (priv ? DESK_NOTES_PRIVATE : DESK_NOTES_PUBLIC);
   const total = house.deskNotes.value.filter((n) => n.uid === myUid).length;
+  // Keep the private text and its pending reply out of the public composer, even when switching tabs.
+  const publicDraft = useNoteDraft(house, myUid, publicNotes, 'desk');
+  const privateDraft = useNoteDraft(house, myUid, privateNotes, 'desk');
+  const { text, setText, begin, pending } = priv ? privateDraft : publicDraft;
   const add = () => {
-    const t = text.trim();
-    if (!t || full) return;
+    const t = noteText(text);
+    if (!t || full || !begin(t)) return;
     house.send({ t: 'desknote.add', chair, text: t, ...(priv ? { priv: true } : {}) } as never);
-    setText('');
   };
   const err = house.lastError.value;
   const msg =
@@ -67,17 +71,17 @@ function DeskNotes(props: { house: HouseSession; chair: number; myUid: string; i
     <div class="dn" data-desk-notes={chair}>
       <div class="dn-tabs">
         <button type="button" class={`dn-tab ${priv ? '' : 'on'}`} onClick={() => setPriv(false)}>
-          ทุกคนเห็น · {all.filter((n) => !n.priv).length}/{DESK_NOTES_PUBLIC}
+          ทุกคนเห็น · {publicNotes.length}/{DESK_NOTES_PUBLIC}
         </button>
         <button type="button" class={`dn-tab ${priv ? 'on' : ''}`} onClick={() => setPriv(true)}>
-          ส่วนตัว · {all.filter((n) => n.priv && n.uid === myUid).length}/{DESK_NOTES_PRIVATE}
+          ส่วนตัว · {privateNotes.length}/{DESK_NOTES_PRIVATE}
         </button>
       </div>
       {priv && <small class="rc-note">เห็นคนเดียว: ไม่มีใครเห็นโน้ตกลุ่มนี้นอกจากคุณ</small>}
       <div class="dn-list">
         {shown.map((n) => (
           <div key={n.id} class={`dn-note ${n.priv ? 'pri' : 'pub'}`} data-note={n.id}>
-            <div class="dn-t">{n.text}</div>
+            <NoteText class="dn-t" text={n.text} />
             {!n.priv && (n.uid === myUid || isOwner) && (
               <label class="dn-pin">
                 <input
@@ -110,6 +114,7 @@ function DeskNotes(props: { house: HouseSession; chair: number; myUid: string; i
       </div>
       <div class="dn-add">
         <textarea
+          key={priv ? 'private' : 'public'}
           aria-label={priv ? 'โน้ตส่วนตัวที่โต๊ะนี้' : 'โน้ตที่ทุกคนเห็นบนโต๊ะนี้'}
           maxLength={DESK_NOTE_MAX}
           value={text}
@@ -120,7 +125,7 @@ function DeskNotes(props: { house: HouseSession; chair: number; myUid: string; i
           <span>
             {text.length}/{DESK_NOTE_MAX}
           </span>
-          <button type="button" class="btn sm primary" disabled={!text.trim() || full} onClick={add}>
+          <button type="button" class="btn sm primary" disabled={!text.trim() || full || pending} onClick={add}>
             แปะโน้ต
           </button>
         </div>
@@ -243,7 +248,7 @@ export function DeskCard(props: {
           </div>
         </>
       )}
-      {notes && owner && <DeskNotes house={house} chair={chair} myUid={myUid} isOwner={mine} />}
+      {notes && owner && <DeskNotes key={chair} house={house} chair={chair} myUid={myUid} isOwner={mine} />}
       {!pick && !releasing && !notes && (
         <div class="dc-acts">
           {owner && (

@@ -1,9 +1,10 @@
 import { type Member, plateText, type Room, roomZone } from '@tangwong/protocol';
-import { useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import { lazyOf } from '../lib/lazy';
 import { FLOOR_NAMES } from '../world/levels';
-import { Modal } from './common';
+import { socialNews } from './activity-news';
+import { Icon, Modal } from './common';
 import { OfficeActivities } from './OfficeActivities';
 import { TeamDialog } from './team/OpenTeam';
 import '../styles/activities.css';
@@ -14,37 +15,49 @@ const Swatches = lazyOf(() => import('./BuildRooms').then((m) => m.Swatches));
 const RoomPreview = lazyOf(() => import('./BuildRooms').then((m) => m.RoomPreview));
 
 const groups = [
-  [
-    'เพื่อน',
-    ['quick', 'ชวนตั้งวง'],
-    ['poll', 'โหวต'],
-    ['gifts', 'ของฝาก'],
-    ['missions', 'ภารกิจ'],
-    ['photos', 'ถ่ายรูปหมู่'],
-    ['catchup', 'เรื่องที่พลาด'],
-    ['capsules', 'แคปซูลเวลา'],
-  ],
-  [
-    'ออฟฟิศ',
-    ['team', 'พื้นที่ทีม'],
-    ['dashboard', 'งานของฉัน'],
-    ['cowork', 'ทำงานด้วยกัน'],
-    ['help', 'ขอความช่วยเหลือ'],
-    ['booking', 'จองห้อง'],
-    ['stage', 'เวทีสัมมนา'],
-  ],
-  [
-    'บ้าน',
-    ['room', 'แต่งห้องของฉัน'],
-    ['levels', 'ลิฟต์และบันได'],
-    ['pet', 'สัตว์เลี้ยง'],
-    ['garden', 'สวน'],
-    ['weather', 'อากาศ'],
-    ['seasons', 'ปฏิทินเทศกาล'],
-    ['festival', 'เทศกาล'],
-    ['furniture', 'ของใช้'],
-    ['wardrobe', 'ตู้เสื้อผ้า'],
-  ],
+  {
+    title: 'เพื่อน',
+    icon: 'invite',
+    tint: 'peach',
+    items: [
+      ['quick', 'ชวนตั้งวง', 'friends', 'ชวนเพื่อนที่ออนไลน์เข้าวงเกม'],
+      ['poll', 'โหวต', 'poll', 'ตั้งโหวตและเลือกเวลาว่าง'],
+      ['gifts', 'ของฝาก', 'gift', 'ฝากของให้เพื่อนหรือทั้งบ้าน'],
+      ['missions', 'ภารกิจ', 'target', 'ทำภารกิจ ปลดล็อกฉากใหม่'],
+      ['photos', 'ถ่ายรูปหมู่', 'photo', 'ถ่ายรูปหมู่ลงอัลบั้มบ้าน'],
+      ['catchup', 'เรื่องที่พลาด', 'clock', 'ดูสิ่งที่พลาดตั้งแต่ครั้งก่อน'],
+      ['capsules', 'แคปซูลเวลา', 'timer', 'ฝากข้อความไว้เปิดตามเวลา'],
+    ],
+  },
+  {
+    title: 'ออฟฟิศ',
+    icon: 'desk',
+    tint: 'sky',
+    items: [
+      ['team', 'พื้นที่ทีม', 'meet', 'ห้องประชุมและงานของทีม'],
+      ['dashboard', 'งานของฉัน', 'check', 'งานที่มอบหมายและนัดประชุม'],
+      ['cowork', 'ทำงานด้วยกัน', 'timer', 'จับเวลาทำงานและพักด้วยกัน'],
+      ['help', 'ขอความช่วยเหลือ', 'help', 'ติดป้ายเหนือหัวให้เพื่อนช่วย'],
+      ['booking', 'จองห้อง', 'calendar', 'จองห้องประชุมตามเวลา'],
+      ['stage', 'เวทีสัมมนา', 'live', 'เปิดเวทีสัมมนาในห้องประชุม'],
+    ],
+  },
+  {
+    title: 'บ้าน',
+    icon: 'house',
+    tint: 'mint',
+    items: [
+      ['room', 'แต่งห้องของฉัน', 'brush', 'เลือกห้องส่วนตัว แต่งพื้นผนัง'],
+      ['levels', 'ลิฟต์และบันได', 'swap', 'ไปชั้นอื่นของบ้าน'],
+      ['pet', 'สัตว์เลี้ยง', 'paw', 'ให้อาหารและเล่นกับน้องด่าง'],
+      ['garden', 'สวน', 'leaf', 'ปลูก รดน้ำ เก็บผักเข้าตู้เย็น'],
+      ['weather', 'อากาศ', 'sun', 'เปลี่ยนอากาศทั้งบ้าน'],
+      ['seasons', 'ปฏิทินเทศกาล', 'calendar', 'ดูปฏิทินและเล่นเทศกาลด้วยกัน'],
+      ['festival', 'เทศกาล', 'star', 'กิจกรรมด่วนตามเทศกาล'],
+      ['furniture', 'ของใช้', 'coffee', 'ใช้ตู้เย็น กาแฟ และของในบ้าน'],
+      ['wardrobe', 'ตู้เสื้อผ้า', 'shirt', 'เก็บและสวมชุดได้ 5 ชุด'],
+    ],
+  },
 ] as const;
 
 type Props = {
@@ -114,6 +127,24 @@ function MyRoom({ house, furnish }: Props) {
 
 export function Activities(props: Props) {
   const { tab, close, openTab, house, travel, zone } = props;
+  // `grid` remembers which category's cards to show. It only applies to the activity it was made on,
+  // so any other way of opening an activity (a deep link, a button inside a pane) lands on the pane.
+  const [grid, setGrid] = useState<{ cat: number; tab: string } | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  const left = useRef<string | null>(null);
+  const category = Math.max(
+    0,
+    groups.findIndex((g) => g.items.some(([id]) => id === tab)),
+  );
+  const showGrid = tab === 'catalog' || grid?.tab === tab;
+  const wasGrid = useRef(showGrid);
+  useLayoutEffect(() => {
+    if (wasGrid.current === showGrid) return;
+    wasGrid.current = showGrid;
+    if (showGrid) root.current?.querySelector<HTMLElement>(`[data-act="${left.current}"]`)?.focus();
+    else back.current?.focus();
+  }, [showGrid]);
   if (tab === 'team')
     return (
       <TeamDialog
@@ -131,46 +162,106 @@ export function Activities(props: Props) {
         }}
       />
     );
-  const category = groups.findIndex(([, ...items]) => items.some(([id]) => id === tab));
+  const cat = grid?.tab === tab ? grid.cat : category;
+  const news = new Map(socialNews(house).map((n) => [n.tab, n.count]));
+  const active = groups[category]!.items.find(([id]) => id === tab);
   return (
     <Modal open onClose={close} title="กิจกรรมในบ้าน" icon="house">
-      <div class="activity-grid">
-        <nav aria-label="เลือกกิจกรรม">
-          {groups.map(([title, ...items]) => (
-            <section key={title}>
-              <h3>{title}</h3>
-              {items.map(([id, label]) => (
-                <button type="button" key={id} aria-pressed={tab === id} onClick={() => openTab(id)}>
-                  {label}
+      <div class="activity-body" ref={root}>
+        {showGrid ? (
+          <>
+            <div class="act-seg" role="tablist" aria-label="หมวดกิจกรรม">
+              {groups.map((g, i) => (
+                <button
+                  type="button"
+                  role="tab"
+                  key={g.title}
+                  aria-selected={i === cat}
+                  tabIndex={i === cat ? 0 : -1}
+                  onClick={() => setGrid({ cat: i, tab })}
+                >
+                  <Icon name={g.icon} />
+                  <span>{g.title}</span>
+                  <em>{g.items.length}</em>
                 </button>
               ))}
-            </section>
-          ))}
-        </nav>
-        <div class="activity-pane" key={tab}>
-          {tab === 'room' ? (
-            <MyRoom {...props} />
-          ) : tab === 'levels' ? (
-            <section class="my-room">
-              <h3>ลิฟต์ประจำบ้าน</h3>
-              <p>เลือกชั้นที่จะไปในแผนที่ 2D เสียงสนทนาแยกตามชั้น</p>
-              {Object.entries(FLOOR_NAMES).map(([id, name]) => (
-                <button type="button" class="btn" key={id} disabled={id === zone} onClick={() => travel(id)}>
-                  {name} · {house.roster.value.filter((p) => p.zone === id).length} คน
-                </button>
-              ))}
-              <button type="button" class="btn" onClick={() => travel('ground')}>
-                ชั้น 1 · บ้านหลัก
+            </div>
+            <div class="act-cards" role="tabpanel" aria-label={groups[cat]!.title}>
+              {groups[cat]!.items.map(([id, label, icon, text]) => {
+                const count = news.get(id) ?? 0;
+                return (
+                  <button
+                    type="button"
+                    class="act-card"
+                    key={id}
+                    data-act={id}
+                    aria-label={count ? `${label} ใหม่ ${count}` : label}
+                    aria-describedby={`act-d-${id}`}
+                    onClick={() => {
+                      setGrid(null);
+                      openTab(id);
+                    }}
+                  >
+                    <span class={`act-ico tint-${groups[cat]!.tint}`}>
+                      <Icon name={icon} />
+                    </span>
+                    <span class="act-text">
+                      <b>{label}</b>
+                      <small id={`act-d-${id}`}>{text}</small>
+                    </span>
+                    {count > 0 && (
+                      <span class="act-badge" aria-hidden="true">
+                        {count > 99 ? '99+' : count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        ) : (
+          <>
+            <div class="act-crumb">
+              <button
+                type="button"
+                class="act-back"
+                ref={back}
+                onClick={() => {
+                  left.current = tab;
+                  setGrid({ cat: category, tab });
+                }}
+              >
+                <Icon name="back" />
+                กลับ
               </button>
-            </section>
-          ) : category === 0 ? (
-            <SocialActivities {...props} />
-          ) : category === 1 ? (
-            <OfficeActivities {...props} />
-          ) : (
-            <LifeActivities {...props} />
-          )}
-        </div>
+              <h3>{active?.[1]}</h3>
+            </div>
+            <div class="activity-pane" key={tab}>
+              {tab === 'room' ? (
+                <MyRoom {...props} />
+              ) : tab === 'levels' ? (
+                <section class="my-room">
+                  <h3>ลิฟต์ประจำบ้าน</h3>
+                  <p>เลือกชั้นที่จะไปในแผนที่ 2D เสียงสนทนาแยกตามชั้น</p>
+                  {Object.entries(FLOOR_NAMES).map(([id, name]) => (
+                    <button type="button" class="btn" key={id} disabled={id === zone} onClick={() => travel(id)}>
+                      {name} · {house.roster.value.filter((p) => p.zone === id).length} คน
+                    </button>
+                  ))}
+                  <button type="button" class="btn" onClick={() => travel('ground')}>
+                    ชั้น 1 · บ้านหลัก
+                  </button>
+                </section>
+              ) : category === 0 ? (
+                <SocialActivities {...props} />
+              ) : category === 1 ? (
+                <OfficeActivities {...props} />
+              ) : (
+                <LifeActivities {...props} />
+              )}
+            </div>
+          </>
+        )}
       </div>
     </Modal>
   );

@@ -131,7 +131,7 @@ The [house socket](src/lib/house.ts) requests `bin=1&batch=1` and accepts indivi
   pnpm e2e --project=chrome
   ```
 
-- [GitHub Actions](../../.github/workflows/ci.yml) runs eight shards after the Worker and Rust checks pass. Additional Chrome scenarios cover the SFU transition from nine peers to eight, a ten-person mesh and missing audio. Before CI uploads traces from failed tests, `scripts/strip-traces.mjs` removes
+- [GitHub Actions](../../.github/workflows/ci.yml) runs 16 browser shards alongside `check` and `kernels`. Shards 1–6 run Chrome and 7–16 run WebKit. Shard 7 also tests the v2 office in both browsers. Additional Chrome scenarios cover the SFU transition from nine peers to eight, a ten-person mesh and missing audio. Before CI uploads traces from failed tests, `scripts/strip-traces.mjs` removes
   licensed images from the public artifacts.
 
 How to choose and write tests is described in [`docs/testing.en.md`](../../docs/testing.en.md).

@@ -1,7 +1,7 @@
 import { isPrivateZone, STALE_MS } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
-import { presenceCounts, staleTabs } from '../src/presence-rust';
-import { addSpan } from '../src/usage';
+import { emptyMeetings, presenceCounts, staleTabs } from '../src/presence-rust';
+import { addSpan, addSpans } from '../src/usage';
 import { bytes } from '../src/wasm';
 
 const meetings = ['meet', 'rm1', 'rm3'];
@@ -92,4 +92,49 @@ it('keeps rounded half-open time slices across multiple 92-day batches', () => {
   addSpan(sql, 'u', midnight, midnight + 1, []);
   addSpan(sql, 'u', midnight, Number.POSITIVE_INFINITY, ['mic']);
   expect(rows).toHaveLength(372);
+});
+
+it('opens only empty locks on reconnect, including repeated tabs and a full set of rooms', () => {
+  for (const n of [0, 1, 5, 6, 10, 41, 256]) {
+    const rooms = Array.from({ length: n }, (_, i) => (i === 0 ? 'meet' : `rm${i}`));
+    for (const count of [0, 1, 20, 50, 128]) {
+      const tabs = Array.from({ length: count }, (_, i) => ({ p: { zone: i % 3 ? 'meet' : `rm${i}` } }));
+      const actual = emptyMeetings(tabs, rooms);
+      bytes().fill(255, 0, 256);
+      expect(actual).toEqual(rooms.filter((zone) => !tabs.some(({ p }) => p.zone === zone)));
+    }
+  }
+});
+
+it('batches active media while keeping per-day rounding and restored sessions identical to single writes', () => {
+  const day = 86_400_000;
+  const midnight = Date.UTC(2026, 11, 23, 17);
+  const rows: unknown[][] = [];
+  const sql = {
+    exec(_query: string, ...args: unknown[]) {
+      rows.push(args);
+    },
+  } as unknown as SqlStorage;
+  for (const count of [0, 1, 8, 50, 128]) {
+    for (const age of [0, 1, 499, 500, 501, day, day + 1, day * 93]) {
+      const now = midnight + 500;
+      const spans = Array.from({ length: count }, (_, i) => ({
+        uid: String(i % 5),
+        from: midnight - age + (i % 3),
+        flags: i % 8,
+        keys: ['z.meeting', 'desk'],
+      }));
+      const expected = { micSec: 0, camSec: 0, shareSec: 0 };
+      for (const span of spans) {
+        addSpan(sql, span.uid, span.from, now, span.keys);
+        const sec = Math.round((now - span.from) / 1000);
+        if (span.flags & 1) expected.micSec += sec;
+        if (span.flags & 2) expected.camSec += sec;
+        if (span.flags & 4) expected.shareSec += sec;
+      }
+      const wanted = rows.splice(0);
+      expect(addSpans(sql, spans, now)).toEqual(expected);
+      expect(rows.splice(0)).toEqual(wanted);
+    }
+  }
 });

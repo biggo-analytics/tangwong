@@ -243,6 +243,8 @@ test('the office wing in a fresh house: every room has its tall face and an auto
   await sendOnce(a, { t: 'room.plan', plan: plan.id });
   await expect(cv).toHaveAttribute('data-rooms', String(plan.rooms.length));
   // one automatic door per room with a door (11 in v1, 10 in v2 and the pantry's and the bath's side doors), each one shut
+  // Room geometry arrives with the layout. The engine publishes door frames on the next simulation step.
+  await expect(cv).toHaveAttribute('data-doorf', /^\d+[nsew]:\d/);
   const frames = ((await cv.getAttribute('data-doorf')) ?? '').split(';');
   expect(frames).toHaveLength(plan.rooms.length);
   expect(frames.filter((f) => /\d[we]:/.test(f))).toHaveLength(V2 ? 2 : 0);

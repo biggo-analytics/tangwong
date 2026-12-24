@@ -8,7 +8,7 @@ import {
   type Update,
   type WorkItem,
 } from '@tangwong/meeting';
-import { clipsInRound, type Highlight, highlightGroups, reportClosures } from './reports-rust';
+import { clipsInRound, type Highlight, highlightGroups, type RoundNote, reportRound } from './reports-rust';
 
 const date = (day: string) => `${thaiDay(day)} ${day.slice(0, 4)}`;
 const morning = (at: number) => bangkokClock(at) < '12:00';
@@ -63,7 +63,7 @@ interface PersonReport {
   name: string;
   items: WorkItem[];
   speech: MeetChat[];
-  update?: Update;
+  note?: RoundNote;
   blocker?: string;
 }
 
@@ -123,7 +123,7 @@ export function standupDraft(summary: Summary, updates: Update[], items: WorkIte
   const end = `${endDate === day ? '' : `${date(endDate)} `}${bangkokClock(endedAt)}`;
   const header = `สรุปสแตนด์อัปรอบ${evening ? 'เย็น' : 'เช้า'} · ${date(day)} · ${bangkokClock(startedAt)}–${end} น. (เวลาไทย)`;
   const lines: string[] = [];
-  const { confirmed, count } = reportClosures(items, day, endedAt);
+  const { notes, confirmed, count } = reportRound(updates, items, day, endedAt);
   if (items.length) {
     lines.push(`ปิดแล้ว ${count} งาน · ยังไม่ปิด ${items.length - count} งาน`);
   }
@@ -140,11 +140,7 @@ export function standupDraft(summary: Summary, updates: Update[], items: WorkIte
   }
   for (const turn of summary.turns) person(turn);
   for (const clip of clipsInRound(speech, startedAt, endedAt)) person(clip).speech.push(clip);
-  for (const update of updates) {
-    if (update.day !== day || update.at > endedAt) continue;
-    const row = person(update);
-    if (!row.update || row.update.at < update.at) row.update = update;
-  }
+  for (const note of notes) person(note.first).note = note;
   for (const blocker of summary.blockers) person(blocker).blocker = blocker.text;
   for (const item of items) person(item.owner).items.push(item);
 
@@ -153,7 +149,7 @@ export function standupDraft(summary: Summary, updates: Update[], items: WorkIte
   const selected = highlightGroups(Array.from(people.values(), (row) => candidates(row.speech)));
   let index = 0;
   for (const row of people.values()) {
-    const u = row.update;
+    const u = row.note?.latest;
     const quotes = highlights(selected[index++]!);
     if (!u && !row.blocker && !row.items.length && !quotes.length) continue;
     if (lines.length) lines.push('');
@@ -164,10 +160,9 @@ export function standupDraft(summary: Summary, updates: Update[], items: WorkIte
       lines.push(...quotes);
     }
     if (u) {
-      const stale = evening && morning(u.at);
+      const stale = evening && row.note?.morning;
       if (stale) {
-        const allClosed = row.items.length && row.items.every((item) => confirmed.has(item));
-        const label = allClosed ? 'ดูผลปิดงานด้านล่าง' : 'ยังไม่มีอัปเดตรอบเย็นในแบบฟอร์มสแตนด์อัป';
+        const label = row.note?.allClosed ? 'ดูผลปิดงานด้านล่าง' : 'ยังไม่มีอัปเดตรอบเย็นในแบบฟอร์มสแตนด์อัป';
         lines.push(`อัปเดตช่วงเช้า ${bangkokClock(u.at)} น. · ${label}`);
       } else lines.push(`อัปเดต ${bangkokClock(u.at)} น.`);
       if (u.yesterday) lines.push(`  แจ้งว่าทำแล้ว · ${plain(u.yesterday)}`);

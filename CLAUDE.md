@@ -50,7 +50,7 @@ Easy to get wrong:
 
 - `pnpm dev`, `pnpm start`, `pnpm e2e` and the `apps/web` tests (they run `vite build`) need the art. Lint, typecheck,
   the `packages/*` tests and the worker tests do not.
-- Run e2e on its own. Alongside the unit tests WebKit gets slow enough to time out. Playwright builds the client and
+- Run e2e on its own locally. WebKit may time out alongside unit tests. Playwright builds the client and
   starts its own `wrangler dev`; it never reuses a running server, so the port must be free.
 - Two users on one machine: `pnpm start`, then open `http://127.0.0.1:8787` and `http://localhost:8787` (separate
   cookies).
@@ -73,7 +73,7 @@ Easy to get wrong:
   the queue only after all required checks pass. Omit `--merge` for read-only verification. Never self-approve.
   For other authors, review, approve when appropriate and use the normal queue. See
   [maintainer instructions](docs/MAINTAINING.en.md#merging-a-pr-with-bypass).
-- **Every merge to `main` deploys to production by itself** (https://tangwong.biggo-analytics.dev): check + kernels → e2e →
+- **Every merge to `main` deploys to production by itself** (https://tangwong.biggo-analytics.dev): check + kernels + 16 shards → e2e →
   `wrangler deploy` → `scripts/smoke.mjs`. Treat a merge as a production deploy.
 - Because a merge is a deploy:
   - Data already stored in a Durable Object must stay readable. `MIGRATIONS` in `space-do.ts` is append-only.

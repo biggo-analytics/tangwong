@@ -1,5 +1,6 @@
 import { expect, type Locator, test } from '@playwright/test';
 import { DEFAULT_LOOK } from '@tangwong/protocol';
+import { reserveSignup } from './helpers';
 
 // Keep the simulated external account and privacy contact under Playwright routing on reload.
 test.use({ isMobile: true, hasTouch: true, locale: 'th-TH', serviceWorkers: 'block' });
@@ -34,6 +35,7 @@ for (const viewport of [
     const house = 'W'.repeat(40);
     const contact = `https://example.com/${'privacy'.repeat(12)}`;
     // Give the phone a real non-owner membership. The request fixture has its own cookie jar.
+    await reserveSignup();
     await expect(await request.post('/api/me', { data: { name: 'เจ้าของ', look: DEFAULT_LOOK } })).toBeOK();
     const created = await request.post('/api/houses', { data: { name: house } });
     await expect(created).toBeOK();
