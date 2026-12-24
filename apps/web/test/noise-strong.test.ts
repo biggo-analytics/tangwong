@@ -50,12 +50,13 @@ class Ctx {
   }
 }
 const asked: MediaStreamConstraints[] = [];
+const captured: Track[] = [];
 
 beforeEach(() => {
   localStorage.clear();
   toasts.value = [];
   Ctx.made = [];
-  asked.length = 0;
+  asked.length = captured.length = 0;
   create.mockReset();
   vi.stubGlobal('AudioContext', Ctx);
   vi.stubGlobal('MediaStream', Stream);
@@ -64,7 +65,9 @@ beforeEach(() => {
     value: {
       getUserMedia: async (c: MediaStreamConstraints) => {
         asked.push(c);
-        return new Stream();
+        const stream = new Stream();
+        captured.push(stream.t);
+        return stream;
       },
       getSupportedConstraints: () => ({ voiceIsolation: true }),
       addEventListener() {},
@@ -105,6 +108,45 @@ it('goes back to ปกติ with a toast when the model cannot load, and the m
   m.stopAll();
 });
 
+it('keeps the previous mic live during blocked registration and cleans up a processor arriving after timeout', async () => {
+  vi.useFakeTimers();
+  const m = new LocalMedia();
+  try {
+    await m.setMic(true);
+    const original = m.micTrack;
+    let registered!: () => void;
+    const addModule = new Promise<void>((resolve) => (registered = resolve));
+    const late = node();
+    create.mockImplementation(async () => {
+      await addModule;
+      return late;
+    });
+    const switching = m.setNoiseLevel('strong');
+    await vi.waitFor(() => expect(create).toHaveBeenCalledOnce());
+    expect(m.micTrack).toBe(original);
+    expect(original).toMatchObject({ enabled: true, readyState: 'live' });
+    expect(captured.at(-1)).toMatchObject({ enabled: false, readyState: 'live' });
+
+    await vi.advanceTimersByTimeAsync(12000);
+    await switching;
+    expect(m.noiseLevel.value).toBe('normal');
+    const fallback = m.micTrack;
+    expect(fallback).toBe(m.rawTrack);
+    expect(fallback).toMatchObject({ enabled: true, readyState: 'live' });
+    expect(fallback?.applyConstraints).toHaveBeenCalledWith(expect.objectContaining({ noiseSuppression: true }));
+    expect(original?.readyState).toBe('ended');
+    expect(Ctx.made.find((c) => c.sampleRate === 48000)?.closed).toBe(true);
+
+    registered();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(late.destroy).toHaveBeenCalledOnce();
+    expect(m.micTrack).toBe(fallback);
+  } finally {
+    m.stopAll();
+    vi.useRealTimers();
+  }
+});
+
 it('a mute pressed while the model is still loading leaves the mic closed', async () => {
   let ready!: (n: ReturnType<typeof node>) => void;
   create.mockReturnValue(new Promise((r) => (ready = r)));
@@ -131,8 +173,10 @@ it('discards the pending model when the user leaves or changes the level before 
     await vi.waitFor(() => expect(create).toHaveBeenCalledOnce());
     m.setFx('');
     expect(m.micTrack).toBeNull();
+    const pending = captured.at(-1);
     if (leave) m.stopAll();
     else await m.setNoiseLevel('off');
+    expect(pending?.readyState).toBe('ended');
     const stale = node();
     ready(stale);
     await opening;

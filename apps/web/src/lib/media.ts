@@ -130,6 +130,8 @@ export class LocalMedia {
   );
   /** A capture being opened, and whether the mic should be on once it is (clicks can come faster). */
   private opening: Promise<unknown> | null = null;
+  /** A disabled replacement awaiting its processor. The previous capture stays live until the handover. */
+  private pendingMic: MediaStreamTrack | null = null;
   private wantMic = false;
   /** Looks the mic over while it should be on (see {@link watchMic}). */
   private micWatch: ReturnType<typeof setInterval> | null = null;
@@ -252,24 +254,24 @@ export class LocalMedia {
       }
       const track = stream.getAudioTracks()[0];
       if (!track || track.readyState === 'ended') throw new DOMException('No live mic', 'NotReadableError');
-      this.rawTrack?.stop();
-      this.rawTrack = track;
-      const gate = () => this.wantMic && (!this.pushToTalk.value || this.pttDown.value);
-      this.setLive('mic', this.wantMic);
-      track.enabled = gate();
-      this.startMeter(stream);
       if (this.noiseLevel.value === 'strong') {
-        await this.prepareStrong(lease);
-        if (lease !== this.micLease) {
-          track.stop();
-          return false;
-        }
-        // Mute, unmute and push-to-talk can all change during the download.
+        track.enabled = false;
+        this.pendingMic = track;
         this.setLive('mic', this.wantMic);
+        await this.prepareStrong(lease, track);
+        if (lease !== this.micLease) return false; // cancelOpening already stopped this capture
+        this.pendingMic = null;
       } else {
         this.dropStrong();
       }
-      this.applyFx(gate());
+      const previous = this.rawTrack;
+      this.rawTrack = track;
+      // Mute, unmute and push-to-talk can all change during the download.
+      this.setLive('mic', this.wantMic);
+      track.enabled = this.wantMic && (!this.pushToTalk.value || this.pttDown.value);
+      this.startMeter(stream);
+      this.applyFx(track.enabled);
+      if (previous && previous !== track && previous.readyState !== 'ended') previous.stop();
       this.watchMic();
       this.recovering.value = false;
       this.micTries = 0;
@@ -479,10 +481,16 @@ export class LocalMedia {
     await this.recoverMic();
   }
 
-  /** Let go of the microphone for real: the capture stops and the browser's recording indicator goes away. */
-  releaseMic() {
+  private cancelOpening() {
     this.micLease++;
     this.opening = null;
+    this.pendingMic?.stop();
+    this.pendingMic = null;
+  }
+
+  /** Let go of the microphone for real: the capture stops and the browser's recording indicator goes away. */
+  releaseMic() {
+    this.cancelOpening();
     this.wantMic = false;
     this.unwatchMic();
     this.rawTrack?.stop();
@@ -526,10 +534,7 @@ export class LocalMedia {
 
   private async refreshMicSettings() {
     // A previous permission request or model load must never replace a newer choice.
-    if (this.opening) {
-      this.micLease++;
-      this.opening = null;
-    }
+    if (this.opening) this.cancelOpening();
     if (this.wantMic) await this.setMic(true, true);
     else if (this.rawTrack) this.releaseMic();
   }
@@ -639,14 +644,19 @@ export class LocalMedia {
    * แรง needs its worklet and wasm loaded (only now, the first time) and a 48 kHz context. If that fails the level
    * goes back to ปกติ with a short toast, and the mic that is already open keeps working as it is.
    */
-  private async prepareStrong(lease: number) {
+  private async prepareStrong(lease: number, track: MediaStreamTrack) {
     if (this.strong) return;
     try {
       const ctx = this.watchCtx(new AudioContext({ sampleRate: 48000 }));
       void ctx.resume().catch(() => undefined);
+      // Bound the whole startup, including the dynamic import and addModule (neither accepts an AbortSignal).
+      const pending = import('./noise-strong').then(({ createRnnoise }) => createRnnoise(ctx));
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        const { createRnnoise } = await import('./noise-strong');
-        const node = await createRnnoise(ctx);
+        const timeout = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('RNNoise startup timed out')), 12000);
+        });
+        const node = await Promise.race([pending, timeout]);
         if (lease !== this.micLease) {
           node.destroy();
           void ctx.close().catch(() => undefined);
@@ -659,21 +669,25 @@ export class LocalMedia {
           this.applyFx(this.transmitting.peek());
         });
       } catch (e) {
+        // A delayed processor may still finish after the deadline. Never connect or leak it.
+        void pending.then((node) => node.destroy()).catch(() => undefined);
         void ctx.close().catch(() => undefined);
         throw e;
+      } finally {
+        clearTimeout(timer);
       }
     } catch {
-      if (lease === this.micLease) this.fallbackNoise();
+      if (lease === this.micLease) this.fallbackNoise(track);
     }
   }
 
-  private fallbackNoise() {
+  private fallbackNoise(track = this.rawTrack) {
     this.dropStrong();
     this.noiseLevel.value = 'normal';
     saveNoiseLevel('normal');
     // The original capture explicitly disabled browser suppression. Restore it without
     // reopening a muted mic or triggering a second browser permission prompt.
-    void this.rawTrack
+    void track
       ?.applyConstraints?.({
         echoCancellation: true,
         autoGainControl: true,

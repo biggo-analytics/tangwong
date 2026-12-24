@@ -163,6 +163,12 @@ function speechNotices(): Plugin {
     name: 'tangwong-speech-notices',
     apply: 'build',
     generateBundle() {
+      const dist = path.dirname(createRequire(import.meta.url).resolve('@sapphi-red/web-noise-suppressor'));
+      this.emitFile({
+        type: 'asset',
+        fileName: 'licenses/rnnoise/MIT.txt',
+        source: fs.readFileSync(path.join(dist, '..', 'LICENSE')),
+      });
       for (const file of ['LICENSE', 'NOTICE']) {
         this.emitFile({
           type: 'asset',
@@ -177,22 +183,6 @@ function speechNotices(): Plugin {
     },
     writeBundle(_, bundle) {
       if (!bundle[kernelFile]) this.error('Missing standalone PoopeyASR kernel.');
-    },
-  };
-}
-
-/** Include the licence for the on-demand RNNoise loader and model assets. */
-function noiseAssets(): Plugin {
-  const dist = path.dirname(createRequire(import.meta.url).resolve('@sapphi-red/web-noise-suppressor'));
-  return {
-    name: 'tangwong-noise-assets',
-    apply: 'build',
-    generateBundle() {
-      this.emitFile({
-        type: 'asset',
-        fileName: 'licenses/rnnoise/MIT.txt',
-        source: fs.readFileSync(path.join(dist, '..', 'LICENSE')),
-      });
     },
   };
 }
@@ -236,15 +226,7 @@ export default defineConfig({
     port: 5173,
     proxy: { '/api': { target: 'http://127.0.0.1:8787', ws: true } },
   },
-  plugins: [
-    noiseAssets(),
-    speechNotices(),
-    compactCatalogs(),
-    noPilotFilesInBuild(),
-    pwa(),
-    devIcons(),
-    devPilotFiles(),
-  ],
+  plugins: [speechNotices(), compactCatalogs(), noPilotFilesInBuild(), pwa(), devIcons(), devPilotFiles()],
   test: {
     environment: 'happy-dom',
     include: ['test/**/*.test.{ts,tsx}'],
