@@ -61,11 +61,14 @@ test('reporting survives rotation and a failed send on a small phone', async ({ 
     }
   }
   await expect.poll(() => dialog.boundingBox()).toEqual(originalBounds);
-  const after = await settledShot();
-  if (!after.equals(before)) {
+  // A pair of identical composited frames can still show the pre-rotation control paint.
+  // Wait for the original portrait pixels, preserving exactly the same comparison and corner tolerance.
+  const comparePortrait = async () => {
+    const after = await settledShot();
+    if (after.equals(before)) return null;
     // Chrome can round the antialiased corners of the close button by one level after rotation.
     // Keep the rest of the dialog pixel-exact, including the entire form.
-    const mismatch = await dialog.locator('.m-head .icon-btn').evaluate(
+    return dialog.locator('.m-head .icon-btn').evaluate(
       async (close, { shots, left, top }) => {
         const read = async (png: string) => {
           const image = new Image();
@@ -95,8 +98,8 @@ test('reporting survives rotation and a failed send on a small phone', async ({ 
       },
       { shots: [before.toString('base64'), after.toString('base64')] as const, left: x + 8, top: y + 8 },
     );
-    expect(mismatch, 'the report form must look the same after rotating back').toBeNull();
-  }
+  };
+  await expect.poll(comparePortrait, { message: 'the report form must look the same after rotating back' }).toBeNull();
   await dialog.getByRole('combobox').selectOption('privacy');
   await details.fill(' ขอสอบถามการเก็บข้อมูล ');
   await page.route('**/api/reports', (r) => r.fulfill({ status: 503, json: { error: 'feature_paused' } }), {

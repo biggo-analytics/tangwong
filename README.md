@@ -58,7 +58,7 @@ Choose **House view** on the home screen or next to the location inside a house.
 Switching views keeps you in the same room and call.
 
 - **2D map** is the default. Room building, decorating and desk editing use this view.
-- **Simple** shows rooms and people online. Tap a room to join or a person to request a private conversation.
+- **Simple** shows who is in each room and who is speaking. Tap a room to join or a person to request a private conversation.
   Use the bottom controls to turn on your mic, camera or screen sharing where supported. Entering another room
   or ending a private conversation in Simple turns off your outgoing media. Room locks and voice range still apply.
 - **3D office** uses WebGL to show the live floor plan and people. Walk with WASD or click the floor, drag to
@@ -96,6 +96,8 @@ Switching views keeps you in the same room and call.
 - **Call controls.** A house-wide call mode, push-to-talk (hold Space), noise suppression, device selection,
   per-person volume, deafen, a voice changer with a visible badge, an indicator of who is talking, and a pop-out call
   window in browsers that support Document Picture-in-Picture.
+  Your browser remembers each listener's settings separately. Set someone to 0% to mute just their voice,
+  50% for the usual level or 100% for twice the usual gain. Distance and the master volume still apply.
 - **Media reminders.** The top bar shows how long the mic, camera and screen share have been active. Stop one
   or all three there. Choose a protection level under **อื่น ๆ → ป้องกันลืมปิด** or the shield in simple view.
   **General** is the default. After 15 minutes of inactivity, it reminds you and leaves your devices on.
@@ -108,7 +110,7 @@ Switching views keeps you in the same room and call.
 - **Chat in the style of Slack.** House-wide chat, chat with people nearby, chat rooms (channels, optionally private),
   private messages, threads, reactions, pins, saved messages, unread markers, search, Markdown, and a list of the files
   and links shared in each conversation.
-- **Board.** Sticky notes, a shared real-time whiteboard, draw & guess (วาดทายคำ), and the house's shared files.
+- **Board.** Pin notes with pictures and sketches. The board also has a shared real-time whiteboard, draw & guess (วาดทายคำ), and the house's shared files.
 - **House journal (สมุดประจำบ้าน).** Open your portrait or the member list for a personal history in this house.
   Five levels count days you take part, with no streak to maintain. Eight badges mark shared activities, thanks
   and your 100th day. Choose one badge to show beside your name or keep all of them private. You can thank one
@@ -130,7 +132,7 @@ Switching views keeps you in the same room and call.
 
 Open **กิจกรรม** from the rail, the mobile map or the simple view header.
 
-- **Friends** — invite people straight to a table, vote on possible dates and turn a winning time into an event.
+- **Friends** — select several people in the house and invite them to a table together, vote on possible dates and turn a winning time into an event.
   Leave gifts for offline members. Complete shared missions to unlock scenes for timed, opt-in group portraits.
   The album holds the latest 12 portraits. Catch up since the last visit on this device and send a time capsule to a friend or the house.
 - **Office** — work and rest together on a shared timer, ask for help with a badge over your character and review assigned tasks, Daily updates and appointments.

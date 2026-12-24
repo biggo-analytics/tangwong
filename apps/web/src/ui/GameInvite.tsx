@@ -1,6 +1,6 @@
 import { useSignal } from '@preact/signals';
 import { gameInfoOfTable } from '@tangwong/games';
-import { INVITE_TTL_MS, RESET_TTL_MS, type TableSummary } from '@tangwong/protocol';
+import { INVITE_GAP_MS, INVITE_TTL_MS, RESET_TTL_MS, type TableSummary } from '@tangwong/protocol';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import * as A from '../art/art.js';
@@ -20,6 +20,15 @@ import { Icon, Portrait } from './common';
  */
 const ringInvite = () => A.SFX.ring(INVITE_TTL_MS, 'invite');
 const stopInvite = () => A.SFX.stopRing('invite');
+
+const CHIP: Record<InviteState, () => string> = {
+  ringing: () => t('กำลังเรียก…', 'Calling…'),
+  yes: () => t('ตอบรับ', 'Accepted'),
+  no: () => t('ไม่สะดวก', 'Can’t play'),
+  timeout: () => t('ไม่ตอบ', 'No answer'),
+  cancel: () => t('ยกเลิก', 'Cancelled'),
+  left: () => t('ออกจากบ้าน', 'Left'),
+};
 
 const tableLabel = (table: string, summary?: TableSummary) => summary?.name ?? gameInfoOfTable(table)?.name ?? table;
 
@@ -115,25 +124,108 @@ interface Pending {
  * who asked, and the call-style window of the person asked. `talkBusy` is true while a private-talk or poke card is on
  * screen: an invitation that arrives then waits its turn (still within its 30 s) instead of stacking dialogs.
  */
+/** How one invited person has answered. `cancel`, `timeout` and `left` end an invitation that got no answer. */
+export type InviteState = 'ringing' | 'yes' | 'no' | 'timeout' | 'cancel' | 'left';
+export interface Invited {
+  to: number;
+  state: InviteState;
+}
+/** An invitation that is out: one table, several people, each with an answer of their own. */
+export interface InviteOut {
+  table: string;
+  at: number;
+  list: Invited[];
+}
+
+/** How many more people can be invited: free seats of the table less the people already chosen. */
+export const seatsLeft = (summary: TableSummary | undefined, chosen: number) =>
+  summary ? Math.max(0, summary.seats - summary.players.length - chosen) : 0;
+
 export function GameInviteLayer(p: { house: HouseSession; talkBusy: boolean; onGo: (table: string) => void }) {
   const { house } = p;
   const queue = useSignal<Pending[]>([]);
-  const out = useSignal<{ to: number; table: string } | null>(null);
+  const out = useSignal<InviteOut | null>(null);
+  /** The people ticked in the picker. */
+  const chosen = useSignal<number[]>([]);
+  // Session ids are local to this house. Wake up only at the next expiry, even if
+  // the picker stays open and no other event causes it to render.
+  const cooldowns = useSignal(new Map<number, number>());
+  const deadlines = cooldowns.value;
+  useEffect(() => {
+    if (!deadlines.size) return;
+    const timer = setTimeout(
+      () => {
+        const now = Date.now();
+        cooldowns.value = new Map([...cooldowns.peek()].filter(([, until]) => until > now));
+      },
+      Math.max(0, Math.min(...deadlines.values()) - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [deadlines]);
+  const closePicker = () => {
+    invitePicker.value = null;
+    chosen.value = [];
+  };
   const nameOf = (sid: number) => house.ents.get(sid)?.name ?? t('เพื่อน', 'A friend');
   const summaryOf = (table: string) => house.tables.value.find((x) => x.table === table);
 
-  const cancelOut = (say?: string) => {
+  const mark = (to: number | 'ringing', state: InviteState) => {
     const o = out.peek();
     if (!o) return;
+    out.value = {
+      ...o,
+      list: o.list.map((x) =>
+        (to === 'ringing' ? x.state === 'ringing' : x.to === to && x.state === 'ringing') ? { ...x, state } : x,
+      ),
+    };
+  };
+  /** Withdraw every invitation nobody has answered yet. */
+  const endRinging = (state: InviteState) => {
+    const o = out.peek();
+    if (!o) return;
+    for (const x of o.list)
+      if (x.state === 'ringing' && house.ents.has(x.to))
+        house.send({ t: 'game.invite', to: x.to, table: o.table, op: 'end' });
+    mark('ringing', state);
+  };
+  const cancelOut = (say?: string) => {
+    endRinging('cancel');
     out.value = null;
-    if (house.ents.has(o.to)) house.send({ t: 'game.invite', to: o.to, table: o.table, op: 'end' });
     if (say) toast(say);
   };
-  const ask = (to: number, table: string) => {
-    cancelOut();
-    out.value = { to, table };
-    invitePicker.value = null;
-    house.send({ t: 'game.invite', to, table, op: 'ask' });
+  const ask = (sids: number[], table: string) => {
+    if (out.peek()) cancelOut();
+    const now = Date.now();
+    closePicker();
+    out.value = { table, at: now, list: sids.map((to) => ({ to, state: 'ringing' as const })) };
+    const next = new Map(cooldowns.peek());
+    for (const to of sids) next.set(to, now + INVITE_GAP_MS);
+    cooldowns.value = next;
+    for (const to of sids) house.send({ t: 'game.invite', to, table, op: 'ask' });
+  };
+  /** Once nobody is left to answer, the window closes and says how it went. */
+  const settle = () => {
+    const o = out.peek();
+    if (!o || o.list.some((x) => x.state === 'ringing')) return;
+    out.value = null;
+    const yes = o.list.filter((x) => x.state === 'yes');
+    if (yes.length)
+      toast(
+        yes.length === 1
+          ? t(
+              `${nameOf(yes[0]!.to)} กำลังมาที่${tableLabel(o.table, summaryOf(o.table))}`,
+              `${nameOf(yes[0]!.to)} is on the way`,
+            )
+          : t(`${yes.length} คนกำลังมาที่โต๊ะ`, `${yes.length} people are on the way`),
+      );
+    else if (o.list.every((x) => x.state === 'no'))
+      toast(
+        o.list.length === 1
+          ? t(`${nameOf(o.list[0]!.to)} ยังไม่สะดวกเล่นตอนนี้`, `${nameOf(o.list[0]!.to)} can’t play right now`)
+          : t('ทุกคนยังไม่สะดวกเล่นตอนนี้', 'Nobody can play right now'),
+      );
+    else if (o.list.some((x) => x.state === 'timeout'))
+      toast(t('ไม่มีคนตอบ ยกเลิกการชวนแล้ว', 'No answer, invitation cancelled'));
   };
 
   useEffect(() => {
@@ -148,22 +240,29 @@ export function GameInviteLayer(p: { house: HouseSession; talkBusy: boolean; onG
         queue.value = [...queue.peek().filter((x) => x.from !== from), { from, table, at: Date.now() }];
       } else if (op === 'end') {
         queue.value = queue.peek().filter((x) => x.from !== from);
-      } else if (out.peek()?.to === from) {
-        const o = out.peek()!;
-        out.value = null;
-        if (op === 'no') toast(t(`${nameOf(from)} ยังไม่สะดวกเล่นตอนนี้`, `${nameOf(from)} can’t play right now`));
-        else
-          toast(
-            t(`${nameOf(from)} กำลังมาที่${tableLabel(o.table, summaryOf(o.table))}`, `${nameOf(from)} is on the way`),
-          );
+      } else if (out.peek()?.table === table && out.peek()?.list.some((x) => x.to === from && x.state === 'ringing')) {
+        mark(from, op === 'no' ? 'no' : 'yes');
+        settle();
       }
     };
     house.onInviteError = (code, reason) => {
-      out.value = null;
       if (code === 'invite_wait')
         toast(t(`ชวนบ่อยไปหน่อย รออีก ${reason ?? ''} วินาที`, `Too soon, wait ${reason ?? ''} s`));
-      else if (code === 'no_table') toast(t('ไม่พบโต๊ะนี้แล้ว', 'That table is gone'));
-      else toast(t('เพื่อนคนนี้ออกจากบ้านไปแล้ว', 'That friend has left the house'));
+      else if (code === 'no_table') {
+        out.value = null;
+        toast(t('ไม่พบโต๊ะนี้แล้ว', 'That table is gone'));
+      } else {
+        // the house does not say which friend: whoever is no longer here has left
+        const o = out.peek();
+        if (o) {
+          out.value = {
+            ...o,
+            list: o.list.map((x) => (x.state === 'ringing' && !house.ents.has(x.to) ? { ...x, state: 'left' } : x)),
+          };
+          settle();
+        }
+        toast(t('เพื่อนคนนี้ออกจากบ้านไปแล้ว', 'That friend has left the house'));
+      }
     };
     return () => {
       house.onGameInvite = undefined;
@@ -171,27 +270,46 @@ export function GameInviteLayer(p: { house: HouseSession; talkBusy: boolean; onG
     };
   }, [house]);
 
-  // my own invitation withdraws itself after INVITE_TTL_MS
+  // my invitations withdraw themselves after INVITE_TTL_MS
+  const sentAt = out.value?.at;
   useEffect(() => {
-    const o = out.value;
-    if (!o) return;
+    if (sentAt === undefined) return;
     const id = setTimeout(
-      () => cancelOut(t('ไม่มีคนตอบ ยกเลิกการชวนแล้ว', 'No answer, invitation cancelled')),
-      INVITE_TTL_MS,
+      () => {
+        endRinging('timeout');
+        settle();
+      },
+      Math.max(0, sentAt + INVITE_TTL_MS - Date.now()),
     );
     return () => clearTimeout(id);
-  }, [out.value]);
+  }, [sentAt]);
 
   // somebody who left the house takes their invitation (or my invitation to them) with them
   useEffect(() => {
     const here = (sid: number) => house.roster.value.some((x) => x.sid === sid);
     if (queue.peek().some((x) => !here(x.from))) queue.value = queue.peek().filter((x) => here(x.from));
     const o = out.peek();
-    if (o && !here(o.to)) {
-      out.value = null;
+    if (o?.list.some((x) => x.state === 'ringing' && !here(x.to))) {
+      out.value = {
+        ...o,
+        list: o.list.map((x) => (x.state === 'ringing' && !here(x.to) ? { ...x, state: 'left' } : x)),
+      };
       toast(t('เพื่อนออกจากบ้านไปแล้ว ยกเลิกการชวน', 'They left the house, invitation cancelled'));
+      settle();
     }
   }, [house.roster.value]);
+
+  // the table filled up before everybody answered: the invitations that are left cannot be taken
+  useEffect(() => {
+    const o = out.peek();
+    if (!o?.list.some((x) => x.state === 'ringing')) return;
+    const summary = summaryOf(o.table);
+    if (summary && summary.players.length >= summary.seats) {
+      endRinging('cancel');
+      toast(t('โต๊ะเต็มแล้ว ยกเลิกคำชวนที่ยังไม่ตอบ', 'The table is full, the other invitations are cancelled'));
+      settle();
+    }
+  }, [house.tables.value]);
 
   const head = queue.value[0];
   const shown = head && !p.talkBusy ? head : undefined;
@@ -233,20 +351,36 @@ export function GameInviteLayer(p: { house: HouseSession; talkBusy: boolean; onG
   const target = table ? summaryOf(table) : undefined;
   const people = house.roster.value.filter((x) => x.uid !== me.value?.uid);
   const o = out.value;
-  const oe = o ? house.ents.get(o.to) : undefined;
   const he = shown ? house.ents.get(shown.from) : undefined;
+  // A player can leave or take a seat while the picker is open. Never send an
+  // invitation to an unavailable player or for a seat that no longer exists.
+  const seated = new Set(target?.players.map((player) => player.uid));
+  const selected = chosen.value
+    .filter((sid) => people.some((person) => person.sid === sid && !seated.has(person.uid)))
+    .slice(0, seatsLeft(target, 0));
+  useEffect(() => {
+    if (selected.length !== chosen.peek().length) chosen.value = selected;
+  }, [house.roster.value, target]);
+  const free = seatsLeft(target, selected.length);
+  const toggle = (sid: number) =>
+    (chosen.value = chosen.peek().includes(sid) ? chosen.peek().filter((x) => x !== sid) : [...chosen.peek(), sid]);
+  const ringing = o?.list.filter((x) => x.state === 'ringing').length ?? 0;
+  const accepted = o?.list.filter((x) => x.state === 'yes').length ?? 0;
   return (
     <>
       {table && !o && (
-        <Dlg label={t('ชวนเพื่อนมาเล่น', 'Invite a friend')} onClose={() => (invitePicker.value = null)}>
+        <Dlg label={t('ชวนเพื่อนมาเล่น', 'Invite a friend')} onClose={closePicker}>
           <h4>{t(`ชวนใครมาเล่น${tableLabel(table, target)}?`, `Invite someone to ${tableLabel(table, target)}`)}</h4>
-          <p>{t('คนที่อยู่ในบ้านตอนนี้', 'People in the house now')}</p>
+          <p>{t('เลือกได้หลายคน คนที่อยู่ในบ้านตอนนี้', 'Pick several people who are in the house now')}</p>
           {people.length === 0 && (
             <p class="gi-empty">{t('ตอนนี้ไม่มีใครอยู่ในบ้านนอกจากคุณ', 'Nobody else is here right now')}</p>
           )}
           <ul class="gi-list">
             {people.map((x) => {
-              const there = !!target?.players.some((y) => y.uid === x.uid);
+              const there = seated.has(x.uid);
+              const on = selected.includes(x.sid);
+              const recent = deadlines.has(x.sid);
+              const blocked = there || recent || (!on && free <= 0);
               const busy =
                 x.pair || x.call
                   ? t('กำลังคุยอยู่', 'In a conversation')
@@ -255,42 +389,95 @@ export function GameInviteLayer(p: { house: HouseSession; talkBusy: boolean; onG
                     : STATUS_TEXT[x.status];
               return (
                 <li key={x.sid}>
-                  <Portrait pid={ensurePerson(x.uid, x.name, x.look)} class="gi-por" />
-                  <span class="gi-nm">
-                    {x.name}
-                    <small>{there ? t('อยู่ที่โต๊ะนี้แล้ว', 'Already at this table') : busy}</small>
-                  </span>
-                  <button type="button" class="gi-mini" disabled={there} onClick={() => ask(x.sid, table)}>
-                    {there ? t('อยู่แล้ว', 'Here') : t('ชวน', 'Invite')}
-                  </button>
+                  <label class={`gi-pick${blocked ? ' off' : ''}`}>
+                    <input
+                      type="checkbox"
+                      checked={on}
+                      disabled={blocked}
+                      aria-label={x.name}
+                      onChange={() => toggle(x.sid)}
+                    />
+                    <Portrait pid={ensurePerson(x.uid, x.name, x.look)} class="gi-por" />
+                    <span class="gi-nm">
+                      {x.name}
+                      <small>
+                        {there
+                          ? t('อยู่ที่โต๊ะนี้แล้ว', 'Already at this table')
+                          : recent
+                            ? t('เพิ่งชวนไป รอสักครู่', 'Just invited, wait a moment')
+                            : busy}
+                      </small>
+                    </span>
+                  </label>
                 </li>
               );
             })}
           </ul>
+          <div class="gi-seats" aria-live="polite">
+            {target
+              ? t(`โต๊ะ ${target.seats} ที่ · เลือกได้อีก ${free} คน`, `${target.seats} seats · ${free} more can be picked`)
+              : t('ไม่พบโต๊ะนี้', 'Table not found')}
+          </div>
           <div class="gi-row">
-            <button type="button" class="gi-btn" data-initial-focus onClick={() => (invitePicker.value = null)}>
+            <button type="button" class="gi-btn" data-initial-focus onClick={closePicker}>
               {t('ปิด', 'Close')}
+            </button>
+            <button
+              type="button"
+              class="gi-btn yes"
+              disabled={selected.length === 0}
+              onClick={() => ask(selected, table)}
+            >
+              {t(`ชวน ${selected.length} คน`, `Invite ${selected.length}`)}
             </button>
           </div>
         </Dlg>
       )}
       {o && (
-        <Dlg label={t('กำลังชวนเพื่อน', 'Inviting a friend')}>
-          <div class="gi-av gi-ring">{oe && <Portrait pid={ensurePerson(oe.uid, oe.name, oe.look)} />}</div>
-          <h4>{t(`กำลังชวน ${nameOf(o.to)}…`, `Inviting ${nameOf(o.to)}…`)}</h4>
+        <Dlg label={t('กำลังชวนเพื่อน', 'Inviting friends')}>
+          <h4>{t(`กำลังชวน ${o.list.length} คน…`, `Inviting ${o.list.length} people…`)}</h4>
           <GameChip text={tableLabel(o.table, summaryOf(o.table))} />
+          <ul class="gi-list gi-status">
+            {o.list.map((x) => {
+              const e = house.ents.get(x.to);
+              return (
+                <li key={x.to}>
+                  {e && <Portrait pid={ensurePerson(e.uid, e.name, e.look)} class="gi-por" />}
+                  <span class="gi-nm">{nameOf(x.to)}</span>
+                  <span class={`gi-chip ${x.state}`}>{CHIP[x.state]()}</span>
+                </li>
+              );
+            })}
+          </ul>
           <p>
-            {t('รอเพื่อนตอบ ถ้าไม่ตอบใน 30 วินาทีจะยกเลิกเอง', 'Waiting for an answer. It cancels itself after 30 seconds.')}
+            {t('รอเพื่อนตอบ ถ้าไม่ตอบใน 30 วินาทีจะยกเลิกเอง', 'Waiting for answers. Each cancels itself after 30 seconds.')}
           </p>
           <div class="gi-row">
             <button
               type="button"
               class="gi-btn danger"
               data-initial-focus
-              onClick={() => cancelOut(t('ยกเลิกการชวนแล้ว', 'Invitation cancelled'))}
+              disabled={ringing === 0}
+              onClick={() => {
+                endRinging('cancel');
+                settle();
+              }}
             >
-              {t('ยกเลิกการชวน', 'Cancel invitation')}
+              {t('ยกเลิกที่ยังไม่ตอบ', 'Cancel the unanswered')}
             </button>
+            {accepted > 0 && (
+              <button
+                type="button"
+                class="gi-btn yes"
+                onClick={() => {
+                  endRinging('cancel');
+                  out.value = null;
+                  if (activeTable.peek()?.table !== o.table) p.onGo(o.table);
+                }}
+              >
+                {t('ไปที่โต๊ะ', 'Go to the table')}
+              </button>
+            )}
           </div>
           <div class="gi-bar">
             <b />

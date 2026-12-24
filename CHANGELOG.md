@@ -8,6 +8,9 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 
 ### Added
 
+- See who is in each room, confirm before leaving the house in Simple view and pin board notes with pictures or sketches.
+- Set listening levels per person and account on this device. Select multiple housemates for one round of table invitations.
+
 - Browse What’s new by month, with the full history still available. Both feature and fix pull requests now require a new Thai and English update.
 - Local mic, camera and screen sharing reminders with elapsed times, a stop-all button, three protection levels and optional system notifications.
 - Optional Google Analytics 4 through gtag.js ([ADR 0029](docs/adr/0029-google-analytics.md)): set the Worker secret `GA_MEASUREMENT_ID` to turn it on. Page views carry cleaned addresses (no house id or invite token), the user id is a keyed hash of the member id, Google signals and ad personalisation are off, and the house, games, media and feature use send a few rate-limited events. The CSP allows only Google's GA4 hosts without ads features, and erasing your data removes the GA cookies.

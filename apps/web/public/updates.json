@@ -1,5 +1,31 @@
 [
   {
+    "id": "game-invite-many",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ชวนเพื่อนหลายคนมาเล่นเกมพร้อมกัน",
+      "เลือกได้หลายคนเท่าที่โต๊ะยังว่าง กด \"ชวน\" ครั้งเดียว ดูได้ว่าใครตอบรับ ไม่สะดวก หรือยังไม่ตอบ ยกเลิกเฉพาะคนที่ยังไม่ตอบ หรือไปที่โต๊ะได้ทันทีเมื่อมีคนตอบรับ"
+    ],
+    "en": [
+      "Invite several friends to a game at once",
+      "Pick as many people as the table has free seats and send one invitation. See who accepted, who can't play and who hasn't answered, cancel only the unanswered, or go to the table as soon as someone accepts."
+    ]
+  },
+  {
+    "id": "person-volume",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ปรับความดังเสียงของเพื่อนแต่ละคนได้",
+      "กดที่ตัวเพื่อนบนแผนที่ หรือกดปุ่มลำโพงในมุมมองง่าย แล้วเลื่อนแถบ 0-100% ค่าเริ่มต้น 50% คือดังเท่าเดิม 100% ดังเป็นสองเท่า เห็นเฉพาะเครื่องนี้ เพื่อนไม่รู้"
+    ],
+    "en": [
+      "Set how loud each friend is",
+      "Tap a friend on the map, or the speaker button in the simple view, and drag the 0-100% slider. 50% is as loud as before and 100% is twice as loud. Only this device keeps it, and friends do not see it."
+    ]
+  },
+  {
     "id": "board-cards",
     "day": null,
     "kind": "improved",
