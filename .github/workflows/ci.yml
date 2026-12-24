@@ -133,15 +133,15 @@ jobs:
           deny-licenses: GPL-2.0-only, GPL-2.0-or-later, GPL-3.0-only, GPL-3.0-or-later, AGPL-3.0-only, AGPL-3.0-or-later
           show-patched-versions: true
 
-  # Shards 1–3 use installed Chrome. Shard 4 also exercises the office on both engines.
+  # Shards 1–6 use installed Chrome. Shard 7 also exercises the office on both engines.
   e2e-shard:
-    name: e2e shard ${{ matrix.shard }}/8
+    name: e2e shard ${{ matrix.shard }}/16
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     env:
       TW_E2E_PREBUILT: "1"
     steps:
@@ -168,10 +168,10 @@ jobs:
             sudo install -m 0644 "$RUNNER_TEMP/apt-mirrors.txt" "$mirrors"
           fi
       - name: Install WebKit and its system dependencies
-        if: matrix.shard >= 4
+        if: matrix.shard >= 7
         run: pnpm --filter @tangwong/web exec playwright install --with-deps webkit
       - name: Ensure Chrome can render Thai text
-        if: matrix.shard < 4
+        if: matrix.shard < 7
         run: |
           if [ -z "$(fc-list :lang=th)" ]; then
             sudo apt-get update
@@ -192,7 +192,7 @@ jobs:
         if: matrix.shard == 3
         run: TW_LOCAL_MONITOR=1 E2E_PORT=8796 pnpm --filter @tangwong/web e2e e2e/monitor.spec.ts e2e/voice-boundaries.spec.ts --project=chrome
       - name: Exercise v2 office placement and the arrival point
-        if: matrix.shard == 4
+        if: matrix.shard == 7
         run: E2E_MAP=v2 E2E_PORT=8798 pnpm --filter @tangwong/web e2e e2e/plan.spec.ts --grep 'office wing'
       - name: Run the assigned browser files
         run: node scripts/e2e-shards.mjs ${{ matrix.shard }}

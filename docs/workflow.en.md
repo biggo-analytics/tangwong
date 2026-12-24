@@ -109,7 +109,7 @@ gh pr create                                       # or open it on the GitHub we
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | --------- |
 | `check`             | Secrets, art, public updates, dependencies, lint, Worker types, typecheck, Wasm, speech, tests, coverage, bundles and recovery drill | yes       |
 | `kernels`           | Rust, Wasm and real-time parity in workerd, Node timings and movement load tests                                                     | via `e2e` |
-| `e2e`               | Verifies `check`, `kernels`, any `dependency-review` and eight browser shards including voice and meetings                           | yes       |
+| `e2e`               | Verifies `check`, `kernels`, any `dependency-review` and 16 browser shards including voice and meetings                              | yes       |
 | `dependency-review` | added dependencies have no vulnerability of moderate severity or higher, and no GPL or AGPL licence                                  | yes       |
 | `preview`           | deploys the branch with its own empty data and posts the link on the PR                                                              | no        |
 | CodeQL              | security scan of the code                                                                                                            | no        |
@@ -139,7 +139,7 @@ that way. On a pull request from a fork, a maintainer adds the label.
 ## 9. Deploy (automatic)
 
 ```
-main ─► check + kernels + 8 shards ─► e2e ─► staging (if enabled) ─► deploy ─► smoke and update checks
+main ─► check + kernels + 16 shards ─► e2e ─► staging (if enabled) ─► deploy ─► smoke and update checks
 ```
 
 - CI rebuilds the Worker’s Wasm and web assets, deploys and probes the private speech service, then deploys the app.
