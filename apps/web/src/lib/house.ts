@@ -1177,6 +1177,7 @@ export class HouseSession {
           this.roomNotify.value = m.notify ?? [];
           this.marks.value = m.marks ?? [];
           this.notes.value = m.notes;
+          this.threads.value = {};
           this.setMusic(m.music ?? null);
           this.musicWho.value = m.musicWho ?? [];
           this.events.value = m.events;
@@ -1728,7 +1729,26 @@ export class HouseSession {
         this.dmChat.value = dmRest;
         this.transcript.value = this.transcript.value.filter((c) => c.uid !== gone);
         this.meetChat.value = this.meetChat.value.filter((c) => c.uid !== gone);
-        this.notes.value = this.notes.value.filter((n) => n.uid !== gone);
+        const dropped = new Set(this.notes.value.filter((n) => n.uid === gone).map((n) => n.id));
+        this.notes.value = this.notes.value
+          .filter((n) => n.uid !== gone)
+          .map((n) => {
+            if (!n.hearts?.includes(gone)) return n;
+            const hearts = n.hearts.filter((u) => u !== gone);
+            const { hearts: _h, ...rest } = n;
+            return hearts.length ? { ...rest, hearts } : rest;
+          });
+        // their comments: one with replies under it stays as "deleted", the rest go; threads of their notes go
+        this.threads.value = Object.fromEntries(
+          Object.entries(this.threads.value)
+            .filter(([id]) => !dropped.has(Number(id)))
+            .map(([id, list]) => [
+              id,
+              list
+                .filter((c) => c.uid !== gone || list.some((r) => r.replyTo === c.id))
+                .map((c) => (c.uid === gone ? { ...c, gone: true, uid: '', name: '', text: '' } : c)),
+            ]),
+        );
         this.setNotices(gone === this.uid ? [] : withoutPerson(this.notices.peek(), gone));
         this.events.value = this.events.value
           .filter((e) => e.uid !== gone)

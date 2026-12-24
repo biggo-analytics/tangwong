@@ -7441,7 +7441,12 @@ export class SpaceDO extends DurableObject<Env> {
     if (count >= NOTE_COMMENTS_MAX) return this.send(ws, { v: 1, t: 'error', code: 'comments_full' });
     // a sliding window kept in memory, so deleting comments does not win the quota back
     const sent = (this.commentSends.get(me.uid) ?? []).filter((t) => t > now - 60_000);
-    if (sent.length >= NOTE_COMMENTS_PER_MINUTE) return this.send(ws, { v: 1, t: 'error', code: 'rate_limited' });
+    // after a restart the window is empty: the stored comments still count, so only deleting plus a restart gets quota back
+    const stored = this.sql
+      .exec<{ n: number }>('SELECT COUNT(*) AS n FROM note_comments WHERE uid = ? AND at > ?', me.uid, now - 60_000)
+      .one().n;
+    if (Math.max(sent.length, stored) >= NOTE_COMMENTS_PER_MINUTE)
+      return this.send(ws, { v: 1, t: 'error', code: 'rate_limited' });
     this.commentSends.set(me.uid, [...sent, now]);
     const row = this.sql
       .exec<CommentRow>(
