@@ -111,6 +111,17 @@ rm art_deploy_key art_deploy_key.pub
 - It must also be a Dependabot secret, because Dependabot PRs read Dependabot secrets, not Actions secrets.
 - When you rotate the key, delete the old deploy key under tangwong-art → Settings → Deploy keys.
 
+#### Slack CI alerts
+
+[Slack CI alerts](../.github/workflows/ci-slack.yml) runs separately when `CI`, `Production monitoring` or `Apple` completes (`workflow_run`). It adds no required check and cannot block deployment.
+
+1. Create a dedicated Slack Incoming Webhook for **#tangwong-ci-cd**. In the GitHub repository, open **Settings → Secrets and variables → Actions → New repository secret**. Save its URL as `TANGWONG_CI_SLACK_WEBHOOK`. Keep it separate from standup credentials. Never paste the URL into code, commands, logs or chat. If exposed, revoke it and replace the secret.
+2. Once the workflow is on `main`, open **Actions → Slack CI alerts → Run workflow**, select `main` and run it. Confirm the marked test message in **#tangwong-ci-cd**. This sends a message only. **CI → Run workflow** on `main` can deploy production.
+
+Automatic alerts cover deployment outcomes on `main` (including failures, rollbacks and skipped deployments), failed CI for same-repository PRs and the merge queue, failed Apple runs on `main`, and production monitoring failures and recoveries. Repeated scheduled failures, successful PRs and cancelled PR runs stay quiet.
+
+If a message is missing, check the source run against this policy, then inspect **Actions → Slack CI alerts**. A missing webhook produces a warning. Check the repository secret name and confirm the webhook is active and bound to the expected channel. Repeat the manual test after correcting it.
+
 ### 3. Preview secret
 
 Previews receive no secrets from production. Set a separate preview `SESSION_SECRET` (a new value, never the
