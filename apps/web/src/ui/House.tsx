@@ -60,6 +60,7 @@ import { BreakModal, HelpModal } from './HouseHelp';
 import { HouseTitle, ManageMenu } from './HouseTools';
 import { JournalModal } from './Journal';
 import { LeagueModal } from './League';
+import { LeaveConfirm } from './LeaveConfirm';
 import { LifeScene } from './LifeScene';
 import { MapCard } from './MapCard';
 import { MediaProtection } from './MediaProtection';
@@ -523,6 +524,7 @@ function HouseShell({ view }: { view: HouseView }) {
   const decorHooks = useRef<DecorHooks | null>(null);
   const [decorOpen, setDecorOpen] = useState(false);
   const [buildOpen, setBuildOpen] = useState(false);
+  const [leavingHouse, setLeavingHouse] = useState(false);
   const cvRef = useRef<HTMLCanvasElement>(null);
   const [world, setWorld] = useState<World | null>(null);
   const theme = houseTheme((house.house.value ?? view).theme);
@@ -2206,6 +2208,7 @@ function HouseShell({ view }: { view: HouseView }) {
       data-view={display}
       data-side={sideFold.value ? 'fold' : 'open'}
     >
+      {leavingHouse && !simple && <LeaveConfirm onClose={() => setLeavingHouse(false)} />}
       {!simple && (
         <>
           <nav class="rail" aria-label="เมนูบ้าน">
@@ -2214,7 +2217,8 @@ function HouseShell({ view }: { view: HouseView }) {
               class="home-btn"
               aria-label="กลับหน้าแรก"
               title="กลับหน้าแรก"
-              onClick={() => navigate('/')}
+              aria-haspopup="dialog"
+              onClick={() => setLeavingHouse(true)}
             >
               <span>{view.name.slice(0, 2)}</span>
               <i class="online">{online}</i>

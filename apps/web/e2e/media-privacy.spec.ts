@@ -145,6 +145,7 @@ test('in recommended mode an alone warning can be snoozed, then unanswered count
   await a.getByRole('button', { name: 'ไมค์', exact: true }).click();
   await expect(bar).toContainText('ในระยะ 1 คน');
   await b.getByRole('button', { name: 'กลับหน้าแรก', exact: true }).click();
+  await b.getByRole('dialog', { name: 'ออกจากบ้านนี้?' }).getByRole('button', { name: 'ออกจากบ้าน' }).click();
   await expect(bar).toContainText('ในระยะ 0 คน');
   const start = await a.evaluate(() => Date.now());
   const jump = (seconds: number) => a.clock.setFixedTime(new Date(start + seconds * 1000));

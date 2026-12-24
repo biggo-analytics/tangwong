@@ -5,12 +5,13 @@ import type { HouseSession } from '../lib/house';
 import { CAN_SHARE_SCREEN, type LocalMedia } from '../lib/media';
 import { groupByRoom, ROOM_FACES, ROOM_NAMES } from '../lib/room-people';
 import type { Mesh } from '../lib/rtc';
-import { me, navigate } from '../lib/store';
+import { me } from '../lib/store';
 import { STATUS_TEXT } from '../world/engine';
 import { whoHearsMe } from '../world/hearing';
 import { ensurePerson } from '../world/people';
 import { Icon, Portrait, Video } from './common';
 import { useFullscreen } from './fullscreen';
+import { LeaveConfirm } from './LeaveConfirm';
 import '../styles/simple.css';
 
 type Room = { id: string; name: string; locked: boolean; meeting: boolean; voice: string };
@@ -292,6 +293,7 @@ function conversation(p: SimpleProps) {
 
 export function SimpleView(p: SimpleProps) {
   const { media, house, pair, asking, inGroup, inCall } = p;
+  const [leaving, setLeaving] = useState(false);
   const { title, leave, icon, end } = conversation(p);
   // The world's next voice pass may still be pending when a person accepts a direct call.
   const audience = pair
@@ -304,8 +306,14 @@ export function SimpleView(p: SimpleProps) {
   return (
     <div class="simple-view">
       <header class="simple-head">
-        <button type="button" aria-label="กลับหน้าแรก" onClick={() => navigate('/')}>
-          <Icon name="back" />
+        <button
+          type="button"
+          aria-label="ออกจากบ้าน"
+          title="ออกจากบ้าน"
+          aria-haspopup="dialog"
+          onClick={() => setLeaving(true)}
+        >
+          <Icon name="door" />
         </button>
         <h1>{p.title}</h1>
         {p.picker}
@@ -348,6 +356,7 @@ export function SimpleView(p: SimpleProps) {
         </div>
         <Controls media={media} waiting={!!asking || house.status.value !== 'open'} />
       </footer>
+      {leaving && <LeaveConfirm onClose={() => setLeaving(false)} />}
     </div>
   );
 }

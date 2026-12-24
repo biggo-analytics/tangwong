@@ -119,6 +119,15 @@ it('keeps phone and desktop navigation consistent and returns home without forge
   expect(HouseSession.prototype.connect).toHaveBeenCalledOnce();
   expect(stopMedia).not.toHaveBeenCalled();
   await act(() => host.querySelector<HTMLButtonElement>('[aria-label="กลับหน้าแรก"]')!.click());
+  // leaving asks first; staying keeps the house, confirming goes home
+  const confirmLeave = () => host.querySelector<HTMLElement>('[role="dialog"][aria-label="ออกจากบ้านนี้?"]');
+  expect(confirmLeave()).not.toBeNull();
+  expect(route.value.name).not.toBe('home');
+  await act(() => confirmLeave()!.querySelector<HTMLButtonElement>('[data-initial-focus]')!.click());
+  expect(confirmLeave()).toBeNull();
+  expect(route.value.name).not.toBe('home');
+  await act(() => host.querySelector<HTMLButtonElement>('[aria-label="กลับหน้าแรก"]')!.click());
+  await act(() => confirmLeave()!.querySelector<HTMLButtonElement>('.danger')!.click());
   expect(route.value.name).toBe('home');
   expect(knownHouses.value[0]?.id).toBe(id);
 });
