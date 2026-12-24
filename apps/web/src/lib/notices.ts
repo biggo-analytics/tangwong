@@ -17,7 +17,10 @@ export type NoticeKind =
   | 'room';
 
 /** Where a click on the notice goes. */
-export type NoticeTarget = { k: 'conv'; ch?: number; dm?: string; id?: number } | { k: 'events' };
+export type NoticeTarget =
+  | { k: 'conv'; ch?: number; dm?: string; id?: number }
+  | { k: 'events' }
+  | { k: 'note'; id: number };
 
 export interface Notice {
   id: number;
@@ -66,6 +69,7 @@ const validTarget = (t: unknown): t is NoticeTarget => {
   if (!t || typeof t !== 'object') return false;
   const o = t as Record<string, unknown>;
   if (o.k === 'events') return true;
+  if (o.k === 'note') return Number.isInteger(o.id);
   return (
     o.k === 'conv' &&
     (o.ch === undefined || Number.isInteger(o.ch)) &&

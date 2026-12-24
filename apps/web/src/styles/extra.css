@@ -8018,3 +8018,121 @@ body.pen-page .dock {
   width: 20px;
   height: 20px;
 }
+
+/* hearts and comments under a board note */
+.bs {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed color-mix(in srgb, var(--ink) 25%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.bs-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.bs-bar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--card) 70%, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+.bs-heart .ico {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+.bs-heart[aria-pressed="true"] {
+  border-color: #e5455a;
+}
+.bs-heart[aria-pressed="true"] .ico {
+  filter: none;
+  opacity: 1;
+}
+.bs-toggle {
+  margin-left: auto;
+}
+.bs-who {
+  margin: 0;
+  padding: 6px 10px;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 13px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--card) 70%, transparent);
+}
+.bs-thread ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bs-c {
+  font-size: 13px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bs-c time {
+  opacity: 0.65;
+  font-size: 12px;
+}
+.bs-c .bs-text {
+  margin: 2px 0;
+}
+.bs-c ul {
+  margin: 6px 0 0 14px;
+  padding-left: 10px;
+  border-left: 2px solid color-mix(in srgb, var(--ink) 20%, transparent);
+}
+.bs-acts {
+  display: inline-flex;
+  gap: 12px;
+}
+.bs-acts button {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.bs-gone,
+.bs-empty {
+  opacity: 0.65;
+  font-size: 13px;
+  margin: 0;
+}
+.bs-form {
+  display: flex;
+  gap: 6px;
+  align-items: flex-end;
+  margin-top: 6px;
+}
+.bs-form textarea {
+  flex: 1;
+  min-width: 0;
+  resize: vertical;
+  font: inherit;
+  font-size: 14px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+}

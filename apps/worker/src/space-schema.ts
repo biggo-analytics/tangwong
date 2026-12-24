@@ -444,12 +444,27 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
     if (!have.has('pics')) sql.exec("ALTER TABLE notes ADD COLUMN pics TEXT NOT NULL DEFAULT ''");
     if (!have.has('pinned')) sql.exec('ALTER TABLE notes ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0');
   },
+  // hearts and comments on board notes (they go with the note, and with a person who forgets themselves)
+  (sql) => {
+    sql.exec(
+      'CREATE TABLE IF NOT EXISTS note_hearts(note INTEGER NOT NULL, uid TEXT NOT NULL, PRIMARY KEY(note, uid)) WITHOUT ROWID',
+    );
+    sql.exec(
+      'CREATE TABLE IF NOT EXISTS note_comments(id INTEGER PRIMARY KEY AUTOINCREMENT, note INTEGER NOT NULL, uid TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, reply INTEGER NOT NULL DEFAULT 0, gone INTEGER NOT NULL DEFAULT 0)',
+    );
+    sql.exec('CREATE INDEX IF NOT EXISTS note_comments_note ON note_comments(note)');
+    sql.exec('CREATE INDEX IF NOT EXISTS note_hearts_uid ON note_hearts(uid)');
+  },
 ];
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS members(uid TEXT PRIMARY KEY, name TEXT NOT NULL, look TEXT NOT NULL, role TEXT NOT NULL, joined INTEGER NOT NULL, banned INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS chat(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, scope TEXT NOT NULL, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, color INTEGER NOT NULL, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS note_hearts(note INTEGER NOT NULL, uid TEXT NOT NULL, PRIMARY KEY(note, uid)) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS note_comments(id INTEGER PRIMARY KEY AUTOINCREMENT, note INTEGER NOT NULL, uid TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, reply INTEGER NOT NULL DEFAULT 0, gone INTEGER NOT NULL DEFAULT 0);
+      CREATE INDEX IF NOT EXISTS note_comments_note ON note_comments(note);
+      CREATE INDEX IF NOT EXISTS note_hearts_uid ON note_hearts(uid);
       CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, name TEXT NOT NULL, game TEXT NOT NULL, at INTEGER NOT NULL, note TEXT NOT NULL, rsvp TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS desk_notes(id INTEGER PRIMARY KEY AUTOINCREMENT, chair INTEGER NOT NULL, uid TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, priv INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS desk_notes_chair ON desk_notes(chair);

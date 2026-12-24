@@ -3304,6 +3304,11 @@ function HouseShell({ view }: { view: HouseView }) {
                 modal.value = 'sched';
                 return;
               }
+              if (t.k === 'note') {
+                house.openNote.value = t.id;
+                modal.value = 'board';
+                return;
+              }
               house.jump.value = {
                 ...(t.dm !== undefined ? { dm: t.dm } : { ch: t.ch ?? 0 }),
                 ...(t.id !== undefined ? { id: t.id } : {}),

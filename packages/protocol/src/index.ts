@@ -132,6 +132,10 @@ const multilineText = (max: number) =>
     v.regex(/^(?:[^\p{Cc}]|\n)*$/u),
   );
 export const boardNoteText = () => multilineText(BOARD_NOTE_MAX);
+/** A comment under a board note, and how many comments one note keeps. */
+export const NOTE_COMMENT_MAX = 300;
+export const NOTE_COMMENTS_MAX = 200;
+export const noteCommentText = () => multilineText(NOTE_COMMENT_MAX);
 const V = v.literal(PROTOCOL_VERSION);
 const intIn = (min: number, max: number) => v.pipe(v.number(), v.integer(), v.minValue(min), v.maxValue(max));
 const shortText = (max: number) =>
@@ -863,6 +867,20 @@ export const SpaceClientSchema = v.variant('t', [
   v.object({ v: V, t: v.literal('note.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
   /** Pin a note to the top of the board, or take it down: its writer or house staff with the board permission. */
   v.object({ v: V, t: v.literal('note.pin'), id: intIn(1, Number.MAX_SAFE_INTEGER), on: v.boolean() }),
+  /** A heart on a note, or taking it back. One per person. */
+  v.object({ v: V, t: v.literal('note.heart'), id: intIn(1, Number.MAX_SAFE_INTEGER), on: v.boolean() }),
+  /** Ask for the comments of one note (answered with `note.thread`). */
+  v.object({ v: V, t: v.literal('note.comments'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+  /** Comment on a note, or reply to a comment (one level: a reply to a reply lands under the same comment). */
+  v.object({
+    v: V,
+    t: v.literal('note.comment.add'),
+    id: intIn(1, Number.MAX_SAFE_INTEGER),
+    text: noteCommentText(),
+    replyTo: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
+  }),
+  /** Delete a comment: its writer, the writer of the note or house staff with the board permission. */
+  v.object({ v: V, t: v.literal('note.comment.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
   v.object({
     v: V,
     t: v.literal('event.add'),
@@ -1293,6 +1311,21 @@ export interface Note {
   pics?: string[];
   /** Shown first on the board (left out when not pinned). */
   pinned?: boolean;
+  /** Who gave it a heart (left out when nobody did, and by older houses). */
+  hearts?: string[];
+  /** How many comments it has (left out when none). */
+  comments?: number;
+}
+/** A comment under a note. `gone`: deleted but kept as a place for the replies under it (its text is empty). */
+export interface NoteComment {
+  id: number;
+  note: number;
+  uid: string;
+  name: string;
+  text: string;
+  at: number;
+  replyTo?: number;
+  gone?: boolean;
 }
 export interface HouseEvent {
   id: number;
@@ -1514,6 +1547,11 @@ export type SpaceServerMsg =
   | { v: 1; t: 'rtc'; from: number; data: RtcSignal }
   | { v: 1; t: 'note'; note: Note }
   | { v: 1; t: 'note.del'; id: number }
+  | { v: 1; t: 'note.thread'; id: number; items: NoteComment[] }
+  | { v: 1; t: 'note.comment'; c: NoteComment }
+  | { v: 1; t: 'note.comment.del'; note: number; id: number; gone?: boolean }
+  /** Someone commented on your note or replied to your comment. */
+  | { v: 1; t: 'note.notice'; kind: 'comment' | 'reply'; note: number; name: string; uid?: string }
   /** A room was made, renamed or its members changed: sent to whoever can see it. */
   | { v: 1; t: 'ch'; channel: Channel }
   /** A room was deleted, or this person may no longer see it. */

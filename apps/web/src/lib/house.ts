@@ -42,6 +42,7 @@ import {
   type MusicView,
   mapOf,
   type Note,
+  type NoteComment,
   type NotifyMode,
   notifyNow,
   OP_EMOTE_RELAY,
@@ -385,6 +386,8 @@ export class HouseSession {
   readonly marks = signal<UnreadMark[]>([]);
   /** Open a conversation, and scroll to a message in it when `id` is given. */
   readonly jump = signal<{ ch?: number; dm?: string; id?: number } | null>(null);
+  /** A board note to scroll to with its comments open, when the board opens from a bell notice. */
+  readonly openNote = signal<number | null>(null);
   readonly dmChat = signal<Record<string, DmMsg[]>>({});
   /** All unread chat: the rooms and the private conversations (the badge on the dock). */
   readonly unread = computed(
@@ -401,6 +404,8 @@ export class HouseSession {
   /** A live message from someone else in the house chat (ch 0) or a room that nobody is looking at; `mention` when it names me. */
   onRoomChat?: (info: { ch: number; mention: boolean }) => void;
   readonly notes = signal<Note[]>([]);
+  /** The comments of the notes whose thread was opened (by note id). */
+  readonly threads = signal<Record<number, NoteComment[]>>({});
   /** The house's shared music queue (null until the house sends it) and who (uids) listens to it. */
   readonly music = signal<MusicView | null>(null);
   readonly musicWho = signal<string[]>([]);
@@ -1174,6 +1179,7 @@ export class HouseSession {
           this.roomNotify.value = m.notify ?? [];
           this.marks.value = m.marks ?? [];
           this.notes.value = m.notes;
+          this.threads.value = {};
           this.setMusic(m.music ?? null);
           this.musicWho.value = m.musicWho ?? [];
           this.events.value = m.events;
@@ -1522,8 +1528,39 @@ export class HouseSession {
       case 'note':
         this.notes.value = [m.note, ...this.notes.value.filter((n) => n.id !== m.note.id)].sort((a, b) => b.id - a.id);
         return;
-      case 'note.del':
+      case 'note.del': {
         this.notes.value = this.notes.value.filter((n) => n.id !== m.id);
+        const { [m.id]: _gone, ...rest } = this.threads.value;
+        this.threads.value = rest;
+        return;
+      }
+      case 'note.thread':
+        this.threads.value = { ...this.threads.value, [m.id]: m.items };
+        return;
+      case 'note.comment': {
+        const list = this.threads.value[m.c.note];
+        if (list && !list.some((c) => c.id === m.c.id))
+          this.threads.value = { ...this.threads.value, [m.c.note]: [...list, m.c] };
+        return;
+      }
+      case 'note.comment.del': {
+        const list = this.threads.value[m.note];
+        if (list)
+          this.threads.value = {
+            ...this.threads.value,
+            [m.note]: m.gone
+              ? list.map((c) => (c.id === m.id ? { ...c, gone: true, uid: '', name: '', text: '' } : c))
+              : list.filter((c) => c.id !== m.id),
+          };
+        return;
+      }
+      case 'note.notice':
+        // the bell keeps the name with the person's id, so it goes when they erase their data
+        this.notify(
+          m.kind === 'reply' ? `${m.name} ตอบความคิดเห็นของคุณบนบอร์ด` : `${m.name} แสดงความคิดเห็นในโน้ตของคุณ`,
+          'reply',
+          { who: m.name, uid: m.uid, target: { k: 'note', id: m.note } },
+        );
         return;
       case 'event': {
         const known = this.events.value.some((e) => e.id === m.event.id);
@@ -1696,7 +1733,26 @@ export class HouseSession {
         this.dmChat.value = dmRest;
         this.transcript.value = this.transcript.value.filter((c) => c.uid !== gone);
         this.meetChat.value = this.meetChat.value.filter((c) => c.uid !== gone);
-        this.notes.value = this.notes.value.filter((n) => n.uid !== gone);
+        const dropped = new Set(this.notes.value.filter((n) => n.uid === gone).map((n) => n.id));
+        this.notes.value = this.notes.value
+          .filter((n) => n.uid !== gone)
+          .map((n) => {
+            if (!n.hearts?.includes(gone)) return n;
+            const hearts = n.hearts.filter((u) => u !== gone);
+            const { hearts: _h, ...rest } = n;
+            return hearts.length ? { ...rest, hearts } : rest;
+          });
+        // their comments: one with replies under it stays as "deleted", the rest go; threads of their notes go
+        this.threads.value = Object.fromEntries(
+          Object.entries(this.threads.value)
+            .filter(([id]) => !dropped.has(Number(id)))
+            .map(([id, list]) => [
+              id,
+              list
+                .filter((c) => c.uid !== gone || list.some((r) => r.replyTo === c.id))
+                .map((c) => (c.uid === gone ? { ...c, gone: true, uid: '', name: '', text: '' } : c)),
+            ]),
+        );
         this.setNotices(gone === this.uid ? [] : withoutPerson(this.notices.peek(), gone));
         this.events.value = this.events.value
           .filter((e) => e.uid !== gone)

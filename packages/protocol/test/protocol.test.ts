@@ -345,3 +345,29 @@ describe('board note pictures and pins', () => {
     expect(ok({ t: 'note.pin', id: 3, on: 'yes' })).toBe(false);
   });
 });
+
+describe('board note hearts and comments', () => {
+  const ok = (m: unknown) => parseMessage(SpaceClientSchema, JSON.stringify({ v: 1, ...(m as object) })).ok;
+  it('takes a heart on a note id, on or off', () => {
+    expect(ok({ t: 'note.heart', id: 3, on: true })).toBe(true);
+    expect(ok({ t: 'note.heart', id: 3 })).toBe(false);
+    expect(ok({ t: 'note.heart', id: 0, on: true })).toBe(false);
+  });
+  it('asks for a thread and deletes a comment by id', () => {
+    expect(ok({ t: 'note.comments', id: 2 })).toBe(true);
+    expect(ok({ t: 'note.comment.del', id: 2 })).toBe(true);
+    expect(ok({ t: 'note.comment.del', id: 'x' })).toBe(false);
+  });
+  it('keeps multiline comments up to 300 characters and an optional replyTo', () => {
+    const add = (text: string, extra: object = {}) =>
+      parseMessage(SpaceClientSchema, JSON.stringify({ v: 1, t: 'note.comment.add', id: 1, text, ...extra }));
+    const r = add('  หนึ่ง\r\nสอง  ');
+    expect(r.ok && r.msg.t === 'note.comment.add' ? r.msg.text : null).toBe('หนึ่ง\nสอง');
+    expect(add('ก'.repeat(300)).ok).toBe(true);
+    expect(add('ก'.repeat(301)).ok).toBe(false);
+    expect(add('   ').ok).toBe(false);
+    expect(add('a\u0007b').ok).toBe(false);
+    expect(add('ตอบ', { replyTo: 4 }).ok).toBe(true);
+    expect(add('ตอบ', { replyTo: 0 }).ok).toBe(false);
+  });
+});

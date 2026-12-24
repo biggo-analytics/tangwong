@@ -26,6 +26,19 @@
     ]
   },
   {
+    "id": "board-social",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "กดหัวใจและคอมเมนต์โน้ตบนบอร์ดได้แล้ว",
+      "กดหัวใจให้โน้ต แตะตัวเลขเพื่อดูว่าใครกด เขียนความคิดเห็นใต้โน้ต ตอบกลับคอมเมนต์ได้หนึ่งชั้น เจ้าของโน้ตและคนที่ถูกตอบจะเห็นแจ้งเตือน"
+    ],
+    "en": [
+      "Hearts and comments on board notes",
+      "Heart a note and tap the count to see who did. Comment under a note and reply to a comment one level deep. The note's writer and the person replied to get a notice."
+    ]
+  },
+  {
     "id": "board-cards",
     "day": null,
     "kind": "improved",
