@@ -26,7 +26,8 @@ export function useNoteDraft(
 
   useEffect(() => {
     const deskError = kind === 'desk' && (error === 'no_desk' || error?.startsWith('desknote_'));
-    if (!connected || error === 'bad_message' || error === 'rate_limited' || deskError) sending.value = null;
+    if (!connected || error === 'bad_message' || error === 'bad_pics' || error === 'rate_limited' || deskError)
+      sending.value = null;
   }, [connected, error, kind, sending]);
 
   useEffect(() => {

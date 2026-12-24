@@ -78,7 +78,7 @@ it('renders line breaks, links only https as anchors, and folds a long note behi
   act(() => {
     house.notes.value = [note(1, text)];
   });
-  const p = host.querySelector('.note p') as HTMLElement;
+  const p = host.querySelector('.bc-text') as HTMLElement;
   expect(p.textContent).toContain('ประชุม\nhttps://example.com/a?b=1');
   const links = [...p.querySelectorAll('a')];
   expect(links.map((a) => a.getAttribute('href'))).toEqual(['https://example.com/a?b=1']);

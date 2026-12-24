@@ -1,19 +1,16 @@
-import { BOARD_NOTE_MAX, type Stroke } from '@tangwong/protocol';
+import type { Member, Stroke } from '@tangwong/protocol';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { secondsLeft } from '../games/kit/hooks';
 import { WatcherFaces } from '../games/kit/Watchers';
 import { useCountdown } from '../lib/countdown';
 import type { HouseSession } from '../lib/house';
-import { me, toast } from '../lib/store';
-import { clock, day } from '../lib/util';
+import { me } from '../lib/store';
+import { Notes } from './BoardCards';
 import { ConfirmButton, Icon, Modal } from './common';
 import { FilesPane } from './Files';
-import { NoteText, noteText } from './NoteText';
-import { useNoteDraft } from './note-draft';
 
-const NOTE_COLORS = ['#FFE58A', '#FFC2CF', '#BFE3FF', '#C9F2C7', '#E3D4FF'];
-const NOTE_NAMES = ['เหลือง', 'ชมพู', 'ฟ้า', 'เขียว', 'ม่วง'];
+export { Notes };
 export const PEN_COLORS = ['#252A47', '#E5484D', '#2D4BA0', '#2F9D57', '#E7B12F', '#7A55C0', '#F08A3C', '#FFFFFF'];
 
 function drawStroke(g: CanvasRenderingContext2D, s: Stroke) {
@@ -395,90 +392,6 @@ function DrawGuess({ house }: { house: HouseSession }) {
   );
 }
 
-/** Show "n/500" from this length on. */
-const NOTE_COUNT_FROM = 400;
-
-export function Notes({ house }: { house: HouseSession }) {
-  const self = me.value!;
-  const { text, setText, begin, pending } = useNoteDraft(house, self.uid, house.notes.value, 'board');
-  const [color, setColor] = useState(0);
-  const staff = house.can('board');
-  const len = noteText(text).length;
-  const over = len > BOARD_NOTE_MAX;
-  const add = (e: Event) => {
-    e.preventDefault();
-    const t = noteText(text);
-    if (!t) return toast('เขียนอะไรสักหน่อยก่อนแปะ');
-    if (t.length > BOARD_NOTE_MAX)
-      return toast(
-        `โน้ตยาวไป ${t.length} ตัวอักษร แปะได้ไม่เกิน ${BOARD_NOTE_MAX} ตัว ตัดออกอีก ${t.length - BOARD_NOTE_MAX} ตัว`,
-      );
-    if (!begin(t)) return;
-    house.send({ t: 'note.add', text: t, color });
-  };
-  return (
-    <section class="bpane">
-      <form class="noteform" onSubmit={add}>
-        <div class="ntext">
-          <textarea
-            aria-label="ข้อความบนบอร์ด"
-            value={text}
-            rows={3}
-            aria-invalid={over}
-            placeholder="เขียนโน้ตแปะบอร์ด เช่น พรุ่งนี้ใครว่างตั้งวงบ้าง (ขึ้นบรรทัดใหม่ได้)"
-            onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
-          />
-          {len >= NOTE_COUNT_FROM && (
-            <small class={over ? 'ncount over' : 'ncount'} role="status">
-              {len}/{BOARD_NOTE_MAX}
-              {over && ` ยาวเกิน ${len - BOARD_NOTE_MAX} ตัว ตัดออกก่อนแปะ`}
-            </small>
-          )}
-        </div>
-        <div class="ncolors">
-          {NOTE_COLORS.map((c, i) => (
-            <button
-              type="button"
-              key={c}
-              style={{ '--c': c }}
-              aria-pressed={color === i}
-              aria-label={`สี${NOTE_NAMES[i]}`}
-              onClick={() => setColor(i)}
-            />
-          ))}
-        </div>
-        <button class="btn primary" type="submit" disabled={pending}>
-          แปะโน้ต
-        </button>
-      </form>
-      <div class="notes">
-        {house.notes.value.length === 0 && <p class="muted">บอร์ดยังว่าง แปะโน้ตแรกเลย</p>}
-        {house.notes.value.map((n) => (
-          <article class="note" key={n.id} style={{ '--c': NOTE_COLORS[n.color] ?? NOTE_COLORS[0] }}>
-            <NoteText text={n.text} />
-            <footer>
-              <b>{n.uid === self.uid ? 'คุณ' : n.name}</b>
-              <time>
-                {day(n.at)} {clock(n.at)}
-              </time>
-            </footer>
-            {(n.uid === self.uid || staff) && (
-              <button
-                type="button"
-                class="ndel"
-                aria-label="ลบโน้ต"
-                onClick={() => house.send({ t: 'note.del', id: n.id })}
-              >
-                <Icon name="close" />
-              </button>
-            )}
-          </article>
-        ))}
-      </div>
-    </section>
-  );
-}
-
 export type BoardTab = 'notes' | 'wb' | 'dg' | 'files';
 const TABS: [BoardTab, string][] = [
   ['notes', 'โน้ตบนบอร์ด'],
@@ -490,11 +403,13 @@ const TABS: [BoardTab, string][] = [
 export function BoardModal({
   open,
   house,
+  members,
   onClose,
   initial = 'notes',
 }: {
   open: boolean;
   house: HouseSession;
+  members?: Member[];
   onClose: () => void;
   initial?: BoardTab;
 }) {
@@ -517,7 +432,7 @@ export function BoardModal({
           </button>
         ))}
       </div>
-      {tab === 'notes' && <Notes house={house} />}
+      {tab === 'notes' && <Notes house={house} members={members} />}
       {tab === 'wb' && <Whiteboard house={house} />}
       {tab === 'dg' && <DrawGuess house={house} />}
       {tab === 'files' && <FilesPane house={house} />}

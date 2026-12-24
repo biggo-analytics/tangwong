@@ -3546,6 +3546,7 @@ function HouseShell({ view }: { view: HouseView }) {
           open={modal.value === 'board' || modal.value === 'drawguess'}
           initial={modal.value === 'drawguess' ? 'dg' : 'notes'}
           house={house}
+          members={members.value}
           onClose={() => (modal.value = null)}
         />
       </TableContext.Provider>

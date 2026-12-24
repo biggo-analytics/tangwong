@@ -1,0 +1,98 @@
+import { render } from 'preact';
+import { act } from 'preact/test-utils';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { HouseSession } from '../src/lib/house';
+import { me, toasts } from '../src/lib/store';
+import { Notes } from '../src/ui/Board';
+
+const host = document.createElement('div');
+let house: HouseSession;
+const note = (id: number, o: object = {}) => ({ id, uid: 'u1', name: 'ฉัน', text: `โน้ต ${id}`, color: 0, at: 1, ...o });
+const set = (list: object[]) =>
+  act(() => {
+    house.notes.value = list as never;
+  });
+const ids = () => [...host.querySelectorAll('.bc')].map((c) => c.querySelector('.bc-text')?.textContent);
+const chip = (name: string) =>
+  [...host.querySelectorAll<HTMLButtonElement>('.bc-filters button')].find((b) => b.textContent === name)!;
+const sent = () => vi.mocked(house.send).mock.calls.map(([m]) => m);
+
+beforeEach(() => {
+  document.body.append(host);
+  me.value = { uid: 'u1', name: 'ฉัน', look: { skin: 2, hair: 1, style: 'short', shirt: 7, pattern: 'none' } } as never;
+  toasts.value = [];
+  house = new HouseSession('home', 'u1');
+  house.status.value = 'open';
+  vi.spyOn(house, 'send').mockImplementation(() => {});
+  act(() => render(<Notes house={house} />, host));
+});
+afterEach(() => {
+  act(() => render(null, host));
+  house.close();
+  host.remove();
+});
+
+it('shows pinned notes first with a label, then the newest', () => {
+  set([note(1), note(2, { pinned: true, uid: 'u2' }), note(3)]);
+  expect(ids()).toEqual(['โน้ต 2', 'โน้ต 3', 'โน้ต 1']);
+  expect(host.querySelectorAll('.bc-pin')).toHaveLength(1);
+  expect(host.querySelector('.bc-pin')?.textContent).toContain('ปักหมุด');
+});
+
+it('filters by pin, pictures, links and writer', () => {
+  set([
+    note(1, { pinned: true }),
+    note(2, { pics: ['fabcdefghijklmno'] }),
+    note(3, { text: 'ดู https://example.com/a' }),
+    note(4, { uid: 'u2' }),
+  ]);
+  for (const [name, want] of [
+    ['ปักหมุด', ['โน้ต 1']],
+    ['มีรูป', ['โน้ต 2']],
+    ['ของฉัน', ['โน้ต 1', 'โน้ต 2']],
+  ] as const) {
+    act(() => chip(name).click());
+    expect(ids().filter((t) => t?.startsWith('โน้ต'))).toEqual(want);
+  }
+  act(() => chip('มีลิงก์').click());
+  expect(host.querySelectorAll('.bc')).toHaveLength(1);
+  expect(host.querySelector('.bc-link b')?.textContent).toBe('example.com');
+  act(() => chip('ทั้งหมด').click());
+  expect(host.querySelectorAll('.bc')).toHaveLength(4);
+});
+
+it('draws "- " and "• " lines as a list and only https links as cards', () => {
+  set([note(1, { text: 'ซื้อ\n- นม\n• ไข่\nhttp://plain.test https://example.com/x' })]);
+  expect([...host.querySelectorAll('.bc-text li')].map((l) => l.textContent)).toEqual(['นม', 'ไข่']);
+  expect(host.querySelectorAll('.bc-link')).toHaveLength(1);
+  expect(host.querySelector('.bc-link')?.getAttribute('href')).toBe('https://example.com/x');
+});
+
+it('lets the writer or staff pin and delete, and nobody else', () => {
+  set([note(1, { uid: 'u2' })]);
+  expect(host.querySelector('.bc-acts')).toBeNull();
+  vi.spyOn(house, 'can').mockReturnValue(true);
+  act(() => render(<Notes house={house} />, host));
+  set([note(1, { uid: 'u2' })]);
+  act(() => host.querySelector<HTMLButtonElement>('.bc-acts button[aria-label="ปักหมุดโน้ต"]')!.click());
+  expect(sent().at(-1)).toEqual({ t: 'note.pin', id: 1, on: true });
+});
+
+it('keeps at most three pictures in the composer', () => {
+  const file = (n: string) => new File(['x'], n, { type: 'image/png' });
+  const input = host.querySelector<HTMLInputElement>('input[type=file]')!;
+  const pick = (files: File[]) =>
+    act(() => {
+      Object.defineProperty(input, 'files', { value: files, configurable: true });
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  globalThis.URL.createObjectURL = vi.fn(() => 'blob:x');
+  globalThis.URL.revokeObjectURL = vi.fn();
+  pick([file('a.png'), file('b.png')]);
+  expect(host.querySelectorAll('.bc-drafts li')).toHaveLength(2);
+  pick([file('c.png'), file('d.png')]);
+  expect(host.querySelectorAll('.bc-drafts li')).toHaveLength(3);
+  expect(toasts.value.map((t) => t.text).join()).toContain('ไม่เกิน 3 รูป');
+  act(() => host.querySelector<HTMLButtonElement>('.bc-drafts button')!.click());
+  expect(host.querySelectorAll('.bc-drafts li')).toHaveLength(2);
+});
