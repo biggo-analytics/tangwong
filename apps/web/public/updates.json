@@ -62,6 +62,19 @@
     ]
   },
   {
+    "id": "video-resume",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ลองเล่นวิดีโอต่อเมื่อกลับมาที่แท็บ",
+      "หากภาพกล้องหรือจอที่แชร์หยุดเล่นเมื่อสลับแท็บ ตั้งวงจะลองเล่นภาพเดิมต่อเมื่อกลับมาหรือเมื่อมีสัญญาณภาพอีกครั้ง โดยไม่เปิดกล้องหรือไมค์เพิ่ม"
+    ],
+    "en": [
+      "Resume video when returning to a tab",
+      "If a camera or shared screen pauses while you switch tabs, TangWong tries to resume the existing video when you return or the signal comes back. Your camera and microphone settings stay the same."
+    ]
+  },
+  {
     "id": "game-reset",
     "day": null,
     "kind": "new",
