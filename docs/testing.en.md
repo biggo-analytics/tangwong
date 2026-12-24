@@ -37,7 +37,7 @@ Install [rustup](https://rustup.rs/). The [Worker toolchain file](../apps/worker
 
 When calling Vitest directly, build first to pick up the latest Rust changes. This comparison against the TypeScript
 reference needs no art. See the [backend guide](rust-wasm.en.md) and [ADR 0034](adr/0034-rust-wasm.en.md).
-Worker coverage measures TypeScript. Read native Rust test results in the separate `Rust, Wasm and real-time parity` job.
+Worker coverage measures TypeScript. Native Rust results for the public Worker appear in `Rust, Wasm and real-time parity`. Private speech checks run in `check`.
 
 ```bash
 pnpm run wasm:build
@@ -54,11 +54,32 @@ The [`kernels` job](../.github/workflows/ci.yml) runs the two Vitest commands in
 
 ### Reading the Node benchmarks
 
-[The Node configuration](../apps/worker/scripts/benchmark.config.ts) runs `scripts/benchmark.test.ts` and `scripts/*.benchmark.test.ts` one file at a time. The timings include the Worker adapters and data copies for the release Wasm module. The cases cover the checkers bot, movement codecs, game rules and views, layout checks, report calculations, vote counts, music queue shuffling and ledger validation.
+[The Node configuration](../apps/worker/scripts/benchmark.config.ts) runs `scripts/benchmark.test.ts`, `scripts/*.benchmark.test.ts` and `scripts/*.benchmark.test.mjs` one file at a time. The timings include the Worker adapters and data copies for the release Wasm module. The cases cover the checkers bot, movement codecs, game rules and views, layout checks, report calculations, vote counts, music queue shuffling and ledger validation.
+
+[Meetings](../apps/worker/scripts/meeting.benchmark.test.ts) compare the same room sessions, updates, bookings and per-member ballot views. [Task order](../apps/worker/scripts/task-order.benchmark.test.mjs) and [dashboard counters](../apps/worker/scripts/analytics.benchmark.test.mjs) include in-memory SQLite queries on Node. The baseline runs the previous SQL. Results include changes to query and batching strategies. Use workerd for Durable Object compatibility and Node for timings.
 
 [Audience benchmarks](../apps/worker/scripts/audience.benchmark.test.ts) use synthetic groups of 10, 20, 30 and 50 people for near chat, pen strokes and SFU routing. Here the `TS` baseline is the TypeScript loop calling Wasm for each peer. The second path batches decisions. Both exclude socket I/O and media. The [separate load scenarios](load-test.en.md) send movement and whole-house chat over WebSockets.
 
 [The timing helper](../apps/worker/scripts/compare.ts) alternates execution order and checks the sum of the values returned by each pair of runs. It discards two warm-up pairs and reports the median time per operation across seven measured pairs. A `TS/Worker` ratio above 1 means the second path took less time for that input on that runner. CI has no speed threshold for these comparisons. Cloudflare CPU use and call quality require separate measurements.
+
+### Private speech container
+
+Run the [`check` job’s speech steps](../.github/workflows/ci.yml) from the repository root with Docker running. The image build downloads the pinned Paxa SDK and verifies the model weights. The two container runs use one CPU, 2 GiB of memory and no external network. Use synthetic data only.
+
+```bash
+node apps/speech/build-pcm.mjs --check
+node --test apps/speech/*.test.mjs
+docker build --target benchmark -t tangwong-speech-ci apps/speech
+docker run --rm --network none --memory 2g --cpus 1 tangwong-speech-ci node main.mjs --smoke
+docker run --rm --network none --memory 2g --cpus 1 tangwong-speech-ci node benchmark.mjs
+pnpm --filter @tangwong/worker exec wrangler deploy --config ../speech/wrangler.jsonc --dry-run --containers-rollout none
+```
+
+[The build script](../apps/speech/build-pcm.mjs) uses the pinned Rust toolchain to produce `apps/speech/dist/pcm.wasm` independently of the public Worker. It rejects host imports. With `--check` it also checks formatting, runs Clippy and executes native Rust tests. [Node tests](../apps/speech/pcm.test.mjs) compare all 65,536 PCM16 values with the original JavaScript decoder, check size limits and verify clip isolation.
+
+The smoke test exercises the HTTP server and the real offline model. [The benchmark](../apps/speech/benchmark.mjs) alternates the two decoders on synthetic 100 ms, 1 s and 10 s clips and discards two warm-up pairs per case. It reports median milliseconds per operation for seven conversion pairs including copies and buffer clearing, then three pairs of loopback HTTP requests including inference. Each request pair must return identical text. The default production image excludes the benchmark and reference decoder.
+
+Timings exclude model startup. There is no speed threshold. Synthetic inputs can yield empty text, so these comparisons establish output parity only for the fixtures. Thai recognition accuracy and live meeting latency need separate evaluation.
 
 ## Lint and type checks
 

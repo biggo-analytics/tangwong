@@ -34,6 +34,16 @@ The [TypeScript packages](../packages) remain the source of shared contracts, br
 
 The Worker keeps the short path in TypeScript when copying data costs more than calculating the result. It batches anonymous polls from 160 ballot–option pairs, shuffled queues from 64 tracks and 32 played IDs including the current track, and ledger entries from 32 legs. The monitor checks isolated slow windows directly and batches the history once the number of candidates exceeds one per 16 windows. These thresholds affect execution only.
 
+## Phase 3 boundaries
+
+- **Voice.** [PCM conversion](adr/0035-private-pcm.en.md) is a second Rust module inside the private transcription container. It converts signed, little-endian 16 kHz samples to Float32, then clears both scratch regions. Paxa receives an independent array. The microphone, WebRTC transport and model are unchanged. Build the private module separately with `node apps/speech/build-pcm.mjs` before building the container.
+- **Meetings and summaries.** [Meeting calculations](../apps/worker/rust/src/meeting.rs) select one tab per member in session order, apply the original shuffle draws and preferences, round turn times, choose the latest update per member and order blockers by capture time. [Task order](../apps/worker/rust/src/task_order.rs) sorts by owner rank, most recent edit and original SQL id order. Names, IDs and text stay on the host. Lists above 4,096 updates or tasks use the shared reducer or original SQL. The standup preview remains private.
+- **Rooms, furniture, walls and doors.** [Geometry checks](../apps/worker/rust/src/layout/checks.rs) cover plot coverage, room overlap, moves, resizing, corridors, occupied tiles and wall placement. The [adapter](../apps/worker/src/layout-rust.ts) uses the cut result to validate wall removal, matches desk furniture in batches and checks [doorways and orphaned doors](../apps/worker/rust/src/layout/doors.rs). The shared package retains the final check for a small item on a desk and a single plot join.
+- **Games.** [Chess and Makruk](../apps/worker/rust/src/games/board.rs) calculate the next position, replies and position facts together. Only position facts and moves are reused for other viewers. [Dummy](../apps/worker/rust/src/games/dummy.rs) validates melds and layoffs and calculates scores. [Pok Deng](../apps/worker/rust/src/games/pok.rs) evaluates hands, compares results and calculates points. The host preserves turn validation, Thai messages, hidden hands and escrow.
+- **Votes, office and analytics.** [Social views](../packages/protocol/src/social.ts) share choice totals across recipients within one broadcast. Personal selections and restricted data are projected per member. [Bookings](../apps/worker/rust/src/office.rs) check overlap before capacity and insert in stable start-time order. Adjacent times are allowed. [Analytics](../apps/worker/src/metrics.ts) derive totals from the chart cursor, falling back to the original SQL on overflow or unsafe integer sums.
+
+Use [CI comparisons](testing.en.md) to distinguish algorithm changes, fewer queries and fewer cross-language calls from the time spent in Rust. Worker and private speech releases have separate rollback targets.
+
 ## Build and maintain
 
 Use Node 22+, the repository’s pnpm and [rustup](https://rustup.rs/). The [toolchain file](../apps/worker/rust/rust-toolchain.toml) selects Rust 1.99.0 and `wasm32-unknown-unknown`. The first setup may download the toolchain. The [build](../apps/worker/scripts/build-wasm.mjs) uses Cargo with the lockfile and offline dependency resolution.
@@ -54,3 +64,27 @@ pnpm run wasm:build
 The module adds a build step, code to maintain in two languages and data copies at the interface. A faster calculation alone cannot predict end-to-end latency, audio quality or Cloudflare costs. Browser tests use simulated media. See [physical device checks](mobile-qa.en.md) for live audio.
 
 [Release](DEPLOY.en.md) uses the existing Worker. No new binding, secret, Durable Object or database migration is required. For a backend regression follow [manual Worker recovery](adr/0034-rust-wasm.en.md#manual-worker-rollback), verify the restored version and reconnect to an existing house.
+
+## Phase 3 measurements on 24 December 2026
+
+Median reference time divided by the new time, including adapters. Both runs use the same backend. The commits differ only in a camera test. Ratios above 1 mean less time spent on that calculation. These are synthetic workloads. Gains include fewer queries and less repeated work. They do not predict live call quality, request time or Cloudflare cost.
+
+| Workload                                               | [d5ed837](https://github.com/biggo-analytics/tangwong/actions/runs/51543053692) | [45c972b](https://github.com/biggo-analytics/tangwong/actions/runs/51547367924) |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------: | ------------------------------------------------------------------------------: |
+| PCM conversion at 0.1, 1 and 10 seconds                |                                                             1.50×, 2.34×, 2.38× |                                                             1.69×, 2.18×, 1.47× |
+| Loopback HTTP and Paxa at 0.1, 1 and 10 seconds        |                                                             1.25×, 0.91×, 1.08× |                                                             1.33×, 0.97×, 1.07× |
+| Roster and speaker order, 8 and 50 people              |                                                                      1.33–1.69× |                                                                      1.45–1.77× |
+| Latest updates, 8 and 50 people                        |                                                                    1.00×, 1.08× |                                                                    1.09×, 1.08× |
+| Closing summary, 8 and 50 people                       |                                                                    1.40×, 1.28× |                                                                    1.19×, 1.31× |
+| Task order including SQLite, 20 and 150 tasks          |                                                                    1.20×, 1.19× |                                                                    1.18×, 1.18× |
+| Add, move and resize a room                            |                                                            14.38×, 9.05×, 7.01× |                                                           17.35×, 10.95×, 8.78× |
+| Find a loose item and check its placement              |                                                                           2.09× |                                                                           2.13× |
+| Corridor, wall addition, wall removal and door toggle  |                                                   2.67×, 25.55×, 2.16×, 101.54× |                                                   2.73×, 24.65×, 2.21×, 102.32× |
+| Chess and Makruk special move, replies and three views |                                                                    3.00×, 1.54× |                                                                    4.02×, 2.74× |
+| Dummy meld, layoff and knock                           |                                                             1.30×, 1.14×, 1.50× |                                                             1.39×, 1.22×, 1.63× |
+| Pok Deng with seven private or revealed views          |                                                                    1.38×, 1.14× |                                                                    1.50×, 1.20× |
+| Vote broadcast to 10–50 recipients                     |                                                                      2.77–5.69× |                                                                      2.38–4.69× |
+| Insert into 4, 32 or 59 bookings                       |                                                             1.05×, 0.99×, 1.00× |                                                             1.33×, 1.04×, 1.07× |
+| Dashboard including SQLite, 1, 24 and 168 hours        |                                                             1.34×, 1.55×, 1.63× |                                                             0.89×, 1.54×, 1.62× |
+
+Booking insertion was close to even on the larger lists. The one-hour dashboard varied and rose from 0.246 to 0.275 ms in the second run. The door toggle on a floor with 40 walls and 20 doors fell from 0.961 to 0.009 ms. Loopback HTTP and Paxa inference varied across three measured pairs per input. In the second run the 1-second clip increased from 100.7 to 104.0 ms while the 10-second clip decreased from 791.2 to 736.8 ms. Synthetic clip equality checks cannot establish real-world transcription accuracy.

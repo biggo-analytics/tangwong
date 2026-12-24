@@ -411,9 +411,173 @@ pub extern "C" fn game_dummy(
     })
 }
 
+// Ordered by ordinal then suit. An ace is high, so there is no wraparound.
+fn valid_group(cards: &[u8]) -> bool {
+    (3..=13).contains(&cards.len())
+        && ((cards.len() <= 4
+            && cards[0] / 4 == cards[cards.len() - 1] / 4
+            && cards.windows(2).all(|w| w[0] != w[1]))
+            || cards.windows(2).all(|w| w[1] == w[0] + 4))
+}
+
+// Input is hand, cards above the pickup, requested cards, fixed cards.
+// Keep missing cards and bad melds distinct. The host chooses the original
+// action-specific error, including the keep-one rule for a normal layoff.
+#[no_mangle]
+pub extern "C" fn game_dummy_place(hand: u32, above: u32, add: u32, fixed: u32) -> u32 {
+    if hand > 52 || above > 52 || hand + above > 52 || add > 13 || fixed > 13 {
+        return 0;
+    }
+    with_buffer(|buf| {
+        let available = (hand + above) as usize;
+        let group_size = (add + fixed) as usize;
+        let n = available + group_size;
+        if !buf[..n].iter().all(|c| (8..60).contains(c)) {
+            buf[..n].fill(0);
+            return 0;
+        }
+        let (pool, group) = buf[..n].split_at_mut(available);
+        let mut used = 0u64;
+        let mut present = true;
+        let mut contributed = false;
+        for card in &group[..add as usize] {
+            let found = pool
+                .iter()
+                .enumerate()
+                .position(|(i, c)| c == card && used & (1u64 << i) == 0);
+            if let Some(i) = found {
+                used |= 1u64 << i;
+                contributed |= i < hand as usize;
+            } else {
+                present = false;
+            }
+        }
+        group.sort_unstable();
+        let valid = valid_group(group);
+        let mut len = 0;
+        for i in 0..available {
+            if used & (1u64 << i) == 0 {
+                pool[len] = pool[i];
+                len += 1;
+            }
+        }
+        // Low byte is remaining length, or 255 if some cards were absent.
+        // Next is the valid meld length. The high bit marks a valid payload.
+        (if present { len as u32 } else { 255 })
+            | ((u32::from(valid) * group_size as u32) << 8)
+            | (u32::from(contributed) << 16)
+            | (1 << 17)
+    })
+}
+
+// Four 9-byte rows (status flags, penalty count as f64), followed by pairs
+// of seat tag (bit 2 means unplayed) and encoded card. Retain per-card
+// attribution, including points for laying off on another player's group.
+#[no_mangle]
+pub extern "C" fn game_dummy_score(
+    n: u32,
+    knocker: i32,
+    last: u32,
+    head_bonus: u32,
+    knock_bonus: u32,
+    penalty: u32,
+) -> u32 {
+    if n > 52
+        || !(-1..4).contains(&knocker)
+        || last > 59
+        || head_bonus > 200
+        || knock_bonus > 200
+        || penalty > 200
+    {
+        return 0;
+    }
+    with_buffer(|buf| {
+        let mut table = [0u16; 4];
+        let mut dead = [0u16; 4];
+        let mut suits = 0u8;
+        let end = 36 + n as usize * 2;
+        for &[tag, c] in buf[36..end].as_chunks::<2>().0 {
+            if tag >= 8 || !(8..60).contains(&c) {
+                return 0;
+            }
+            let seat = (tag & 3) as usize;
+            if tag & 4 != 0 {
+                dead[seat] += points(c) as u16;
+            } else {
+                table[seat] += points(c) as u16;
+                if seat as i32 == knocker {
+                    suits |= 1 << (c & 3);
+                }
+            }
+        }
+        let dark = knocker >= 0 && buf[knocker as usize * 9] & 4 != 0;
+        let suit = suits.is_power_of_two();
+        let mult = (if dark { 2 } else { 1 }) * (if suit { 2 } else { 1 });
+        // Iterate backwards so output (14 bytes/seat) never overwrites unread flags.
+        for i in (0..4).rev() {
+            let flags = buf[i * 9];
+            let pen = f64::from_le_bytes(buf[i * 9 + 1..i * 9 + 9].try_into().unwrap());
+            let bonus = if flags & 2 != 0 { head_bonus as u16 } else { 0 };
+            let base = f64::from(table[i] + bonus);
+            let cost = pen * f64::from(penalty);
+            let score = if knocker == i as i32 {
+                let speto = if matches!(last, 11 | 48) { 50. } else { 0. };
+                (base + f64::from(knock_bonus) + speto) * f64::from(mult) - cost
+            } else {
+                let factor = if knocker >= 0 && flags & 1 == 0 {
+                    2.
+                } else {
+                    1.
+                };
+                base - cost - f64::from(dead[i]) * factor
+            };
+            let row = &mut buf[i * 14..i * 14 + 14];
+            row[..2].copy_from_slice(&table[i].to_le_bytes());
+            row[2..4].copy_from_slice(&bonus.to_le_bytes());
+            row[4..6].copy_from_slice(&dead[i].to_le_bytes());
+            row[6..14].copy_from_slice(&score.to_le_bytes());
+        }
+        if end > 56 {
+            buf[56..end].fill(0);
+        }
+        mult | (u32::from(dark) << 3) | (u32::from(suit) << 4)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn sorted_placement_and_exact_hand_removal() {
+        with_buffer(|b| b[..6].copy_from_slice(&[40, 12, 8, 8, 12, 16]));
+        assert_eq!(game_dummy_place(2, 1, 2, 1), 0x30301);
+        with_buffer(|b| assert_eq!(&b[..6], &[40, 12, 8, 8, 12, 16]));
+        with_buffer(|b| b[..6].copy_from_slice(&[40, 12, 8, 8, 8, 16]));
+        assert_eq!(game_dummy_place(2, 1, 2, 1), 0x200ff);
+        assert_eq!(game_dummy_place(u32::MAX, 2, 0, 0), 0);
+        assert!(valid_group(&[48, 52, 56]));
+        assert!(valid_group(&[8, 9, 10, 11]));
+        assert!(!valid_group(&[8, 12, 56]));
+        assert!(!valid_group(&[8, 8, 9]));
+    }
+
+    #[test]
+    fn knock_scores_are_attributed_individually() {
+        with_buffer(|b| {
+            b[..36].fill(0);
+            b[0] = 7;
+            b[10..18].copy_from_slice(&1f64.to_le_bytes());
+            b[36..44].copy_from_slice(&[0, 8, 0, 12, 1, 16, 5, 56]);
+        });
+        assert_eq!(game_dummy_score(4, 0, 11, 30, 50, 20), 28);
+        with_buffer(|b| {
+            assert_eq!(f64::from_le_bytes(b[6..14].try_into().unwrap()), 560.);
+            assert_eq!(f64::from_le_bytes(b[20..28].try_into().unwrap()), -45.);
+        });
+        assert_eq!(game_dummy_score(53, 0, 0, 0, 0, 0), 0);
+        assert_eq!(game_dummy_score(0, 4, 0, 0, 0, 0), 0);
+    }
+
     #[test]
     fn discard_matches_all_melds() {
         for c in 8..60 {

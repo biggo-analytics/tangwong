@@ -32,7 +32,7 @@ turbo อาจใช้ผลจาก cache เมื่อไม่มีไ�
 
 หากเรียก Vitest โดยตรง ให้สร้าง Wasm ก่อนเพื่อให้ใช้โค้ดที่แก้ล่าสุด ตัวอย่างนี้เปรียบเทียบผลกับ TypeScript โดยไม่ต้องมีภาพ ดูขอบเขตงานใน [คู่มือ backend](rust-wasm.md) และ [ADR 0034](adr/0034-rust-wasm.md)
 
-ค่า coverage ของ Worker วัดเฉพาะ TypeScript ส่วนผลเทสต์ Rust แบบ native อยู่ในงาน `Rust, Wasm and real-time parity`
+ค่า coverage ของ Worker วัดเฉพาะ TypeScript ส่วนผลเทสต์ Rust แบบ native ของ Worker หลักอยู่ในงาน `Rust, Wasm and real-time parity` บริการถอดเสียงส่วนตัวทดสอบในงาน `check`
 
 ```bash
 pnpm run wasm:build
@@ -49,11 +49,32 @@ pnpm run wasm:test
 
 ### วิธีอ่านผลจับเวลาใน Node
 
-[การตั้งค่า Node](../apps/worker/scripts/benchmark.config.ts) ให้รัน `scripts/benchmark.test.ts` และ `scripts/*.benchmark.test.ts` ทีละไฟล์ เวลาที่วัดรวมการเรียกผ่านโค้ดเชื่อมต่อของ Worker และการคัดลอกข้อมูลสำหรับ Wasm รุ่น release ชุดทดสอบครอบคลุมบอตหมากฮอส การแปลงเฟรมตำแหน่ง กติกาและมุมมองเกม การตรวจผังบ้าน การคำนวณรายงาน การนับคะแนนโหวต การสุ่มคิวเพลง และการตรวจรายการบัญชี
+[การตั้งค่า Node](../apps/worker/scripts/benchmark.config.ts) ให้รัน `scripts/benchmark.test.ts`, `scripts/*.benchmark.test.ts` และ `scripts/*.benchmark.test.mjs` ทีละไฟล์ เวลาที่วัดรวมการเรียกผ่านโค้ดเชื่อมต่อของ Worker และการคัดลอกข้อมูลสำหรับ Wasm รุ่น release ชุดทดสอบครอบคลุมบอตหมากฮอส การแปลงเฟรมตำแหน่ง กติกาและมุมมองเกม การตรวจผังบ้าน การคำนวณรายงาน การนับคะแนนโหวต การสุ่มคิวเพลง และการตรวจรายการบัญชี
+
+[ชุดประชุม](../apps/worker/scripts/meeting.benchmark.test.ts) ใช้ข้อมูลการเข้าห้อง อัปเดต การจอง และมุมมองโหวตชุดเดียวกันทั้งสองฝั่ง [ชุดเรียงงาน](../apps/worker/scripts/task-order.benchmark.test.mjs) และ[ชุดสถิติระบบ](../apps/worker/scripts/analytics.benchmark.test.mjs) รวมเวลาคิวรี SQLite ในหน่วยความจำบน Node โดยเทียบกับ SQL เดิม ผลที่วัดจึงรวมผลจากการปรับคิวรีและการรวมงาน ตรวจความเข้ากันได้กับ Durable Object ใน workerd แยกจากการจับเวลาใน Node
 
 [ชุดจับเวลาการเลือกผู้รับ](../apps/worker/scripts/audience.benchmark.test.ts) ใช้ข้อมูลจำลอง 10, 20, 30 และ 50 คน เพื่อวัดการเลือกผู้รับแชทระยะใกล้ เส้นปากกา และการตัดสินใจใช้ SFU ในชุดนี้ค่า `TS` มาจากลูป TypeScript ที่เรียก Wasm ทีละคน เทียบกับการตัดสินใจหลายคนในครั้งเดียว ทั้งสองแบบไม่รวมการรับส่งผ่านซ็อกเก็ตหรือการส่งสื่อ ส่วน[ชุดทดสอบโหลด](load-test.md) ส่งตำแหน่งและแชททั้งบ้านผ่าน WebSocket แยกต่างหาก
 
 [ตัวช่วยจับเวลา](../apps/worker/scripts/compare.ts) สลับลำดับการรันและตรวจว่าผลรวมของค่าที่ได้ในแต่ละคู่ตรงกัน ตัดสองคู่แรกที่ใช้อุ่นเครื่องออก แล้วรายงานค่ามัธยฐานของเวลาต่อครั้งจากเจ็ดคู่ที่เหลือ หาก `TS/Worker` มากกว่า 1 แสดงว่าวิธีที่สองใช้เวลาน้อยกว่าสำหรับข้อมูลและเครื่องที่ใช้รอบนั้น CI ไม่กำหนดเกณฑ์ความเร็วสำหรับการเปรียบเทียบนี้ การใช้ CPU บน Cloudflare และคุณภาพการสนทนาต้องวัดแยกกัน
+
+### คอนเทนเนอร์ถอดเสียงส่วนตัว
+
+เปิด Docker แล้วรันคำสั่งตาม[ขั้นตอนตรวจบริการถอดเสียงของงาน `check`](../.github/workflows/ci.yml) ที่รากโครงการ ขั้นสร้างอิมเมจดาวน์โหลด Paxa SDK รุ่นที่กำหนดและตรวจสอบไฟล์น้ำหนักโมเดล การรันคอนเทนเนอร์ทั้งสองครั้งใช้ CPU 1 ตัว หน่วยความจำ 2 GiB และปิดเครือข่ายภายนอก ใช้เฉพาะข้อมูลสังเคราะห์
+
+```bash
+node apps/speech/build-pcm.mjs --check
+node --test apps/speech/*.test.mjs
+docker build --target benchmark -t tangwong-speech-ci apps/speech
+docker run --rm --network none --memory 2g --cpus 1 tangwong-speech-ci node main.mjs --smoke
+docker run --rm --network none --memory 2g --cpus 1 tangwong-speech-ci node benchmark.mjs
+pnpm --filter @tangwong/worker exec wrangler deploy --config ../speech/wrangler.jsonc --dry-run --containers-rollout none
+```
+
+[สคริปต์สร้างโมดูล](../apps/speech/build-pcm.mjs) ใช้ Rust รุ่นที่โครงการกำหนด สร้าง `apps/speech/dist/pcm.wasm` แยกจาก Worker หลัก และปฏิเสธโมดูลที่นำเข้าฟังก์ชันจากโฮสต์ เมื่อใส่ `--check` จะตรวจรูปแบบโค้ด รัน Clippy และทดสอบ Rust แบบ native ด้วย [ชุดทดสอบใน Node](../apps/speech/pcm.test.mjs) เทียบค่า PCM16 ครบ 65,536 ค่ากับตัวแปลง JavaScript เดิม ตรวจขอบเขตขนาดและการแยกข้อมูลแต่ละคลิป
+
+Smoke test ตรวจเซิร์ฟเวอร์ HTTP และโมเดลจริงแบบออฟไลน์ [ชุดจับเวลา](../apps/speech/benchmark.mjs) สลับลำดับตัวแปลงทั้งสองแบบกับคลิปสังเคราะห์ยาว 100 มิลลิวินาที 1 วินาที และ 10 วินาที ตัดสองคู่แรกที่ใช้อุ่นเครื่องออกในแต่ละกรณี แล้วรายงานค่ามัธยฐานเป็นมิลลิวินาทีต่อครั้ง โดยวัดการแปลงรวมการคัดลอกและล้างบัฟเฟอร์ 7 คู่ และวัดคำขอ HTTP ภายในเครื่องรวมการถอดเสียง 3 คู่ ข้อความที่ได้ในแต่ละคู่ต้องตรงกัน อิมเมจ production ปกติจะไม่มีชุดจับเวลาและตัวแปลงอ้างอิง
+
+เวลาที่วัดไม่รวมการเริ่มโมเดล และไม่มีเกณฑ์ตัดสินความเร็ว ข้อมูลสังเคราะห์อาจให้ข้อความว่าง การเปรียบเทียบนี้จึงยืนยันความตรงกันเฉพาะข้อมูลทดสอบ ความแม่นยำในการถอดเสียงภาษาไทยและความหน่วงขณะประชุมจริงต้องประเมินแยกต่างหาก
 
 ## Lint และการตรวจ type
 

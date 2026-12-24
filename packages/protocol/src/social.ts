@@ -7,6 +7,7 @@ import {
   applyVote,
   eraseVotes,
   nextVoteAlarm,
+  prepareVotes,
   tickVotes,
   type Vote,
   VoteActionSchemas,
@@ -146,6 +147,17 @@ export function tickSocial(s: SocialState, now: number): SocialState {
 
 export function viewSocial(state: SocialState, uid: string, now: number, tally?: AnonymousTally): SocialView {
   const s = tickSocial(state, now);
+  return socialFor(s, uid, now, viewVotes(s.votes ?? [], uid, tally));
+}
+
+/** Compute expiry and poll totals once. Each projection still filters private gifts and capsules. */
+export function prepareSocialViews(state: SocialState, now: number, tally?: AnonymousTally) {
+  const s = tickSocial(state, now);
+  const votes = prepareVotes(s.votes ?? [], tally);
+  return (uid: string) => socialFor(s, uid, now, votes(uid));
+}
+
+function socialFor(s: SocialState, uid: string, now: number, votes: VoteView[]): SocialView {
   const reward = (mission: Mission) => ({ progress: s.contributions[mission].length, goal: REWARD_GOAL });
   return {
     invites: s.invites,
@@ -153,7 +165,7 @@ export function viewSocial(state: SocialState, uid: string, now: number, tally?:
       ...p,
       slots: slots.map((t) => ({ time: t.time, count: t.voters.length, voted: t.voters.includes(uid) })),
     })),
-    votes: viewVotes(s.votes ?? [], uid, tally),
+    votes,
     camera: s.camera,
     album: s.album,
     gifts: s.gifts.filter((g) => g.uid === uid || g.to === uid),

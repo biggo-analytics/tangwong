@@ -123,7 +123,21 @@ export function officeOverlap(bookings: OfficeBooking[], zone: string, start: nu
   return bookings.some((b) => b.zone === zone && start < b.end && end > b.start);
 }
 
-export function applyOffice(state: OfficeState, action: OfficeAction, ctx: ActivityContext): OfficeState | string {
+/** Ordered snapshot on success, or a reason in validation order. */
+export type BookingPlan = (bookings: OfficeBooking[], booking: OfficeBooking) => OfficeBooking[] | 'overlap' | 'limit';
+
+export const planBooking: BookingPlan = (bookings, booking) => {
+  if (officeOverlap(bookings, booking.zone, booking.start, booking.end)) return 'overlap';
+  if (bookings.length >= 60 || bookings.filter((b) => b.uid === booking.uid).length >= 12) return 'limit';
+  return [...bookings, booking].sort((a, b) => a.start - b.start);
+};
+
+export function applyOffice(
+  state: OfficeState,
+  action: OfficeAction,
+  ctx: ActivityContext,
+  plan: BookingPlan = planBooking,
+): OfficeState | string {
   const { uid, name, now, zone, staff, meetingZones } = ctx;
   const by = { uid, name };
   const s = currentOffice(state, now);
@@ -169,10 +183,10 @@ export function applyOffice(state: OfficeState, action: OfficeAction, ctx: Activ
       if (!meetingZones.includes(room)) return 'ไม่พบห้องประชุม';
       if (start < now || start > now + 180 * 24 * 60 * MINUTE) return 'เลือกเวลาในอนาคตไม่เกิน 180 วัน';
       if (end - start < 15 * MINUTE || end - start > 240 * MINUTE) return 'จองห้องได้ตั้งแต่ 15 นาทีถึง 4 ชั่วโมง';
-      if (officeOverlap(bookings, room, start, end)) return 'ห้องนี้มีคนจองแล้ว กรุณาเลือกเวลาอื่น';
-      if (bookings.length >= 60 || bookings.filter((b) => b.uid === uid).length >= 12) return 'ตารางจองเต็มแล้ว';
-      const booking = { ...by, id: seq, zone: room, title, start, end, attendees: [uid] };
-      return { ...s, seq, bookings: [...bookings, booking].sort((a, b) => a.start - b.start) };
+      const planned = plan(bookings, { ...by, id: seq, zone: room, title, start, end, attendees: [uid] });
+      if (planned === 'overlap') return 'ห้องนี้มีคนจองแล้ว กรุณาเลือกเวลาอื่น';
+      if (planned === 'limit') return 'ตารางจองเต็มแล้ว';
+      return { ...s, seq, bookings: planned };
     }
     case 'cancel':
     case 'attend': {

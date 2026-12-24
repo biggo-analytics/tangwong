@@ -219,8 +219,9 @@ function play(
   legal: MakrukMove[],
   moves: typeof makrukMoves,
   inspect: typeof makrukFacts,
+  make: typeof makrukMake,
 ): MakrukState {
-  const pos = makrukMake(s.pos, m);
+  const pos = make(s.pos, m);
   const replies = moves(pos);
   const facts = inspect(pos);
   const san = makrukSan(s.pos, m, legal, replies, facts.check >= 0);
@@ -266,6 +267,7 @@ export function applyMakruk(
   ctx: GameCtx,
   moves = makrukMoves,
   inspect = makrukFacts,
+  make = makrukMake,
 ): Result<MakrukState> {
   switch (a.t) {
     case 'sit': {
@@ -325,7 +327,7 @@ export function applyMakruk(
       // the table moves for a player who ran out of time: the first legal move
       const legal = moves(s.pos);
       const first = legal[0];
-      return first ? accept(play(s, first, ctx.now, legal, moves, inspect)) : reject('bad_move', 'เดินไม่ได้');
+      return first ? accept(play(s, first, ctx.now, legal, moves, inspect, make)) : reject('bad_move', 'เดินไม่ได้');
     }
     case 'move': {
       const me = player(s, a.id);
@@ -334,7 +336,7 @@ export function applyMakruk(
       const legal = moves(s.pos);
       const m = legal.find((x) => x.from === a.from && x.to === a.to);
       if (!m) return reject('bad_move', 'เดินแบบนี้ไม่ได้');
-      return accept(play(s, m, ctx.now, legal, moves, inspect));
+      return accept(play(s, m, ctx.now, legal, moves, inspect, make));
     }
     case 'count': {
       const me = player(s, a.id);

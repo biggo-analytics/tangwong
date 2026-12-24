@@ -25,6 +25,8 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 
 ### Changed
 
+- Extend the Worker’s Rust calculations to standups, office bookings, layout edits, furniture, game rules and monitor totals. Share poll counts within a broadcast and keep selections private. Convert microphone samples in the isolated speech container with a separate Rust module.
+
 - Batch house audience checks, room geometry, board rules, standup ranking and anonymous vote counts in the existing [Rust module](docs/rust-wasm.en.md). Keep v1 clients, stored houses and games compatible. CI compares adapters and exercises 10 to 50 participants.
 
 - General is now the default for mic, camera and screen sharing reminders in browsers without a saved preference. It reminds after 15 minutes of inactivity and leaves the devices on. Continuing a screen share outside a meeting requires confirmation. Saved choices are preserved.
@@ -53,6 +55,7 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 
 ### Fixed
 
+- Keep the same message in view when older chat history arrives during a resize, including on WebKit.
 - The report category and send button keep a touch target of at least 44 pixels after rotating a phone.
 - Layered character portraits show the face instead of cropping it at the eyes. Member lists stay usable on small screens when the keyboard opens, and keyboard users can move between dialog tabs with the arrow keys.
 - The production deploy check and the hourly production monitor no longer fail on Cloudflare's Bot Fight Mode, which answers GitHub's runners with a challenge (HTTP 403). They check the same Worker at its workers.dev address and only ask `tangwong.biggo-analytics.dev` to answer, so the automatic rollback works again. Files that a new build adds are asked again for up to a minute while the deploy reaches every location.

@@ -1,0 +1,12 @@
+*
+!Dockerfile
+!http.mjs
+!pcm.mjs
+!server.mjs
+!model.mjs
+!main.mjs
+!reference.mjs
+!benchmark.mjs
+!dist/
+dist/*
+!dist/pcm.wasm

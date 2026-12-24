@@ -340,7 +340,34 @@ export function pickOptions(s: DummyState, seat: number, at: number): string[][]
   return out;
 }
 
-function doPick(t: Turn, at: number, withCodes: string[], forKnock: boolean): Result<DummyState> {
+/** The reducer owns rejection precedence and attribution, even for atomic
+ * knocks. A null result means a malformed card code. A missing card and an
+ * invalid group are separate facts: different actions check them in different orders. */
+function placement(hand: string[], list: string[], fixed: string[], above: string[]) {
+  const added = parseAll(list);
+  if (!added) return null;
+  const pool = cards([...hand, ...above]);
+  const rest = without(pool, added);
+  const group = [...cards(fixed), ...added];
+  return {
+    fromHand: list.some((c) => hand.includes(c)),
+    rest: rest && codes(rest),
+    sorted: meldKind(group) ? codes(sortMeld(group)) : null,
+  };
+}
+
+export interface DummyCalculations {
+  placement: typeof placement;
+  score: typeof scoreHand;
+}
+
+function doPick(
+  t: Turn,
+  at: number,
+  withCodes: string[],
+  forKnock: boolean,
+  calc: DummyCalculations,
+): Result<DummyState> {
   let { s } = t;
   const { me, seat } = t;
   if (s.step !== 'take' && !(s.step === 'last' && forKnock))
@@ -349,28 +376,24 @@ function doPick(t: Turn, at: number, withCodes: string[], forKnock: boolean): Re
       s.step === 'last' ? 'กองจั่วหมดแล้ว เก็บได้เฉพาะเพื่อน็อค' : 'จั่วหรือเก็บไปแล้วในตานี้',
     );
   if (!Number.isInteger(at) || at < 0 || at >= s.pile.length) return reject('bad_pick', 'ไม่มีไพ่ใบนี้ในกองกลาง');
-  const withCards = parseAll(withCodes);
-  if (!withCards || withCards.length < 2) return reject('bad_pick', 'ต้องเลือกไพ่ในมืออย่างน้อย 2 ใบมาเกิดกับใบที่เก็บ');
-  const hand = cards(seat.hand);
   const taken = s.pile.slice(at);
-  const target = parseCode(taken[0]!.c);
-  const above = taken.slice(1).map((p) => parseCode(p.c));
-  const pool = [...hand, ...above];
-  const rest = without(pool, withCards);
+  const placed = calc.placement(
+    seat.hand,
+    withCodes,
+    [taken[0]!.c],
+    taken.slice(1).map((p) => p.c),
+  );
+  if (!placed || withCodes.length < 2) return reject('bad_pick', 'ต้องเลือกไพ่ในมืออย่างน้อย 2 ใบมาเกิดกับใบที่เก็บ');
+  const { rest, sorted, fromHand } = placed;
   if (!rest) return reject('bad_pick', 'ไพ่ที่เลือกไม่อยู่ในมือ');
-  if (!withCards.some((c) => hand.some((h) => h.r === c.r && h.s === c.s)))
-    return reject('bad_pick', 'ต้องใช้ไพ่ในมืออย่างน้อย 1 ใบ');
-  const meld = [target, ...withCards];
-  if (!meldKind(meld)) return reject('bad_meld', 'ไพ่ที่เลือกเกิดกับใบนี้ไม่ได้');
+  if (!fromHand) return reject('bad_pick', 'ต้องใช้ไพ่ในมืออย่างน้อย 1 ใบ');
+  if (!sorted) return reject('bad_meld', 'ไพ่ที่เลือกเกิดกับใบนี้ไม่ได้');
   if (!forKnock && rest.length < 1) return reject('keep_one', 'ต้องเหลือไพ่ไว้ทิ้งอย่างน้อย 1 ใบ');
 
   // Penalties for discarders whose cards fed this meld (their windows must still be open).
-  const fromPile = [{ idx: at, c: target }];
-  for (const c of withCards) {
-    const k = taken.findIndex((p, i) => i > 0 && p.c === code(c));
-    if (k > 0) fromPile.push({ idx: at + k, c });
-  }
-  fromPile.sort((a, b) => a.idx - b.idx);
+  const fromPile = taken.flatMap((p, i) =>
+    i === 0 || withCodes.includes(p.c) ? [{ idx: at + i, c: parseCode(p.c) }] : [],
+  );
   const isHead = (idx: number) => idx === 0 && s.pile[0]?.by === -1;
   const special = fromPile.find((p) => isHead(p.idx) || isSpeto(p.c));
   if (special && fromPile.length >= 2)
@@ -381,10 +404,9 @@ function doPick(t: Turn, at: number, withCodes: string[], forKnock: boolean): Re
   const te = s.pile[at]!;
   if (te.mi && te.open && te.by >= 0) s = penalize(s, te.by, 'ทิ้งมี่');
 
-  const sorted = sortMeld(meld);
   const x = s.seats[me]!;
   s = setSeat(s, me, {
-    hand: codes(rest),
+    hand: rest,
     born: true,
     bornTurn: x.born ? x.bornTurn : s.turnNo,
     gotHead: x.gotHead || isHead(at),
@@ -394,7 +416,7 @@ function doPick(t: Turn, at: number, withCodes: string[], forKnock: boolean): Re
     state: {
       ...s,
       pile: s.pile.slice(0, at),
-      melds: [...s.melds, { owner: me, cards: codes(sorted), by: sorted.map(() => me) }],
+      melds: [...s.melds, { owner: me, cards: sorted, by: sorted.map(() => me) }],
       step: 'play',
       took: { at, count: taken.length, from: taken.length === 1 ? te.by : -1 },
       log: log(s, { k: 'pick', seat: me, c: te.c, n: taken.length, label: isHead(at) ? 'เก็บหัว' : undefined }),
@@ -402,46 +424,59 @@ function doPick(t: Turn, at: number, withCodes: string[], forKnock: boolean): Re
   };
 }
 
-function doMeld(s: DummyState, me: number, list: string[], forKnock: boolean): Result<DummyState> {
+function doMeld(
+  s: DummyState,
+  me: number,
+  list: string[],
+  forKnock: boolean,
+  calc: DummyCalculations,
+): Result<DummyState> {
   const x = s.seats[me]!;
   if (!x.born && !forKnock && !s.rules.meldBeforeBorn) return reject('not_born', 'ต้องเกิดก่อน (เก็บไพ่จากกองกลางมาเกิด)');
-  const m = parseAll(list);
-  if (!m || !meldKind(m)) return reject('bad_meld', 'ไพ่ชุดนี้เกิดไม่ได้');
-  const rest = without(cards(x.hand), m);
+  const placed = calc.placement(x.hand, list, [], []);
+  const sorted = placed?.sorted;
+  if (!placed || !sorted) return reject('bad_meld', 'ไพ่ชุดนี้เกิดไม่ได้');
+  const rest = placed.rest;
   if (!rest) return reject('not_in_hand', 'ไพ่ไม่อยู่ในมือ');
   if (!forKnock && rest.length < 1) return reject('keep_one', 'ต้องเหลือไพ่ไว้ทิ้งอย่างน้อย 1 ใบ');
-  const sorted = sortMeld(m);
   return {
     ok: true,
     state: {
-      ...setSeat(s, me, { hand: codes(rest), born: true, bornTurn: x.born ? x.bornTurn : s.turnNo }),
-      melds: [...s.melds, { owner: me, cards: codes(sorted), by: sorted.map(() => me) }],
-      log: log(s, { k: 'meld', seat: me, c: codes(sorted).join(' ') }),
+      ...setSeat(s, me, { hand: rest, born: true, bornTurn: x.born ? x.bornTurn : s.turnNo }),
+      melds: [...s.melds, { owner: me, cards: sorted, by: sorted.map(() => me) }],
+      log: log(s, { k: 'meld', seat: me, c: sorted.join(' ') }),
     },
   };
 }
 
-function doLayoff(s: DummyState, me: number, idx: number, list: string[], forKnock: boolean): Result<DummyState> {
+function doLayoff(
+  s: DummyState,
+  me: number,
+  idx: number,
+  list: string[],
+  forKnock: boolean,
+  calc: DummyCalculations,
+): Result<DummyState> {
   const x = s.seats[me]!;
   if (!x.born && !forKnock) return reject('not_born', 'ต้องเกิดก่อนถึงจะฝากได้');
   const meld = s.melds[idx];
   if (!meld) return reject('no_meld', 'ไม่มีชุดนี้บนโต๊ะ');
-  const add = parseAll(list);
-  if (!add || add.length === 0) return reject('bad_layoff', 'เลือกไพ่ที่จะฝาก');
-  const rest = without(cards(x.hand), add);
+  const placed = calc.placement(x.hand, list, meld.cards, []);
+  if (!placed || list.length === 0) return reject('bad_layoff', 'เลือกไพ่ที่จะฝาก');
+  const { rest, sorted } = placed;
   if (!rest) return reject('not_in_hand', 'ไพ่ไม่อยู่ในมือ');
   if (!forKnock && rest.length < 1) return reject('keep_one', 'ต้องเหลือไพ่ไว้ทิ้งอย่างน้อย 1 ใบ');
-  const placed = [...cards(meld.cards).map((c, i) => ({ c, by: meld.by[i]! })), ...add.map((c) => ({ c, by: me }))];
-  if (!meldKind(placed.map((p) => p.c))) return reject('bad_layoff', 'ฝากใบนี้กับชุดนี้ไม่ได้');
-  const order = sortMeld(placed.map((p) => p.c)).map((c) => placed.find((p) => p.c.r === c.r && p.c.s === c.s)!);
+  if (!sorted) return reject('bad_layoff', 'ฝากใบนี้กับชุดนี้ไม่ได้');
+  const by = sorted.map((c) => {
+    const i = meld.cards.indexOf(c);
+    return i < 0 ? me : meld.by[i]!;
+  });
   let next: DummyState = {
-    ...setSeat(s, me, { hand: codes(rest) }),
-    melds: s.melds.map((m, i) =>
-      i === idx ? { ...m, cards: codes(order.map((p) => p.c)), by: order.map((p) => p.by) } : m,
-    ),
-    log: log(s, { k: 'layoff', seat: me, c: codes(add).join(' '), n: idx }),
+    ...setSeat(s, me, { hand: rest }),
+    melds: s.melds.map((m, i) => (i === idx ? { ...m, cards: sorted, by } : m)),
+    log: log(s, { k: 'layoff', seat: me, c: list.join(' '), n: idx }),
   };
-  for (const c of add) if (isSpeto(c) && meld.owner !== me) next = penalize(next, meld.owner, 'ถูกฝากสเปโต');
+  for (const c of list) if (isSpeto(parseCode(c)) && meld.owner !== me) next = penalize(next, meld.owner, 'ถูกฝากสเปโต');
   return { ok: true, state: next };
 }
 
@@ -452,14 +487,20 @@ function discardFlags(s: DummyState, c: Card) {
   return { full, mi };
 }
 
-function discard(t: Turn, card: string, now: number, inspect: typeof discardFlags): Result<DummyState> {
+function discard(
+  t: Turn,
+  card: string,
+  now: number,
+  inspect: typeof discardFlags,
+  calc: DummyCalculations,
+): Result<DummyState> {
   let { s } = t;
   const { me, seat } = t;
   if (s.step !== 'play') return reject('take_first', 'ต้องจั่วหรือเก็บก่อนทิ้ง');
   const c = parseAll([card])?.[0];
   const rest = c && without(cards(seat.hand), [c]);
   if (!c || !rest) return reject('not_in_hand', 'ไพ่ไม่อยู่ในมือ');
-  if (rest.length === 0) return knockOut(s, me, card, now);
+  if (rest.length === 0) return knockOut(s, me, card, calc);
   // ทิ้งเต็ม: the discard makes a meld with two or more cards already in the pile.
   const { full, mi } = inspect(s, c);
   if (full) s = penalize(s, me, 'ทิ้งเต็ม');
@@ -472,30 +513,20 @@ function discard(t: Turn, card: string, now: number, inspect: typeof discardFlag
 }
 
 /** The last card goes face down: knock (น็อค). */
-function knockOut(s0: DummyState, me: number, last: string, now: number): Result<DummyState> {
+function knockOut(s0: DummyState, me: number, last: string, calc: DummyCalculations): Result<DummyState> {
   let s = s0;
   if (s.took && s.took.count === 1 && s.took.from >= 0) s = penalize(s, s.took.from, 'ทิ้งโง่ (ให้เก็บน็อค)');
-  const x = s.seats[me]!;
-  const dark = x.bornTurn === s.turnNo;
-  const mine = s.melds.flatMap((m) => m.cards.filter((_, i) => m.by[i] === me)).map(parseCode);
-  const suit = mine.length > 0 && mine.every((c) => c.s === mine[0]!.s);
-  const mult = (dark ? 2 : 1) * (suit ? 2 : 1);
-  const label = dark && suit ? 'น็อคมืดสี' : dark ? 'น็อคมืด' : suit ? 'น็อคสี' : 'น็อค';
-  s = { ...setSeat(s, me, { hand: [] }), log: log(s, { k: 'knock', seat: me, c: last, label, n: mult }) };
-  return { ok: true, state: settle(s, 'knock', me, mult, label, last, now) };
+  return { ok: true, state: settle(setSeat(s, me, { hand: [] }), me, last, calc) };
 }
 
-function settle(
-  s: DummyState,
-  how: 'knock' | 'stock',
-  knocker: number | null,
-  mult: number,
-  label: string,
-  last: string | null,
-  _now: number,
-): DummyState {
+function scoreHand(s: DummyState, knocker: number | null, last: string | null) {
+  const dark = knocker !== null && s.seats[knocker]!.bornTurn === s.turnNo;
+  const mine =
+    knocker === null ? [] : s.melds.flatMap((m) => m.cards.filter((_, i) => m.by[i] === knocker)).map(parseCode);
+  const suit = mine.length > 0 && mine.every((c) => c.s === mine[0]!.s);
+  const mult = (dark ? 2 : 1) * (suit ? 2 : 1);
   const r = s.rules;
-  const rows: DResultRow[] = [];
+  const rows: Pick<DResultRow, 'seat' | 'table' | 'bonus' | 'deadwood' | 'score'>[] = [];
   for (const i of seated(s)) {
     const x = s.seats[i]!;
     const table = s.melds.reduce(
@@ -510,11 +541,25 @@ function settle(
       score = (table + bonus + r.knockBonus + lastBonus) * mult - x.pen * r.penalty;
     } else {
       // ตกตึก: never born when someone knocks doubles what is left in hand.
-      const factor = how === 'knock' && !x.born ? 2 : 1;
+      const factor = knocker !== null && !x.born ? 2 : 1;
       score = table + bonus - x.pen * r.penalty - deadwood * factor;
     }
-    rows.push({
-      seat: i,
+    rows.push({ seat: i, table, bonus, deadwood, score });
+  }
+  return { mult, dark, suit, rows };
+}
+
+const shared: DummyCalculations = { placement, score: scoreHand };
+
+function settle(s: DummyState, knocker: number | null, last: string | null, calc: DummyCalculations): DummyState {
+  const r = s.rules;
+  const how = knocker === null ? 'stock' : 'knock';
+  const { mult, dark, suit, rows: scores } = calc.score(s, knocker, last);
+  const label = knocker === null ? 'กองจั่วหมด' : dark && suit ? 'น็อคมืดสี' : dark ? 'น็อคมืด' : suit ? 'น็อคสี' : 'น็อค';
+  const rows: DResultRow[] = scores.map(({ seat, table, bonus, deadwood, score }) => {
+    const x = s.seats[seat]!;
+    return {
+      seat,
       id: x.id,
       name: x.name,
       table,
@@ -524,8 +569,8 @@ function settle(
       score,
       total: x.total + score,
       hand: x.hand,
-    });
-  }
+    };
+  });
   const order = [s.starter];
   for (let i = nextSeat(s, s.starter); i !== s.starter; i = nextSeat(s, i)) order.push(i);
   const best = (key: (row: DResultRow) => number) =>
@@ -547,7 +592,10 @@ function settle(
     result: { hand: s.hand, how, knocker, label, mult, last, rows, winner },
     winner: over ? best((x) => x.total) : null,
     reveal: { hand: s.hand, commit: s.commit, preDeck: s.preDeck, salt: s.salt, cut: 0, dealt: s.preDeck },
-    log: how === 'stock' ? log(s, { k: 'stock', label: 'กองจั่วหมด' }) : s.log,
+    log:
+      knocker === null
+        ? log(s, { k: 'stock', label })
+        : log(s, { k: 'knock', seat: knocker, c: last!, label, n: mult }),
   });
 }
 
@@ -588,28 +636,28 @@ function useRules(s: DummyState, rules: DummyRules): DummyState {
 }
 
 /** Atomic knock: optional pick, then melds, then lay-offs, leaving exactly the face-down card. */
-function knock(t: Turn, a: Extract<DummyAction, { t: 'knock' }>, now: number): Result<DummyState> {
+function knock(t: Turn, a: Extract<DummyAction, { t: 'knock' }>, calc: DummyCalculations): Result<DummyState> {
   let s = t.s;
   const me = t.me;
   if (a.pick) {
-    const r = doPick({ s, me, seat: s.seats[me]! }, a.pick.at, a.pick.with, true);
+    const r = doPick({ s, me, seat: s.seats[me]! }, a.pick.at, a.pick.with, true, calc);
     if (!r.ok) return r;
     s = r.state;
   } else if (s.step !== 'play') return reject('take_first', 'ต้องจั่วหรือเก็บก่อน');
   for (const m of a.melds) {
-    const r = doMeld(s, me, m, true);
+    const r = doMeld(s, me, m, true, calc);
     if (!r.ok) return r;
     s = r.state;
   }
   for (const l of a.layoffs) {
-    const r = doLayoff(s, me, l.meld, l.cards, true);
+    const r = doLayoff(s, me, l.meld, l.cards, true, calc);
     if (!r.ok) return r;
     s = r.state;
   }
   const x = s.seats[me]!;
   if (x.hand.length !== 1 || x.hand[0] !== a.last) return reject('cannot_knock', 'ยังน็อคไม่ได้ ต้องเหลือไพ่ใบเดียว');
   if (!x.born) s = setSeat(s, me, { born: true, bornTurn: s.turnNo });
-  return knockOut(s, me, a.last, now);
+  return knockOut(s, me, a.last, calc);
 }
 
 /** A sensible discard for timeouts and simple bots: high deadwood that is safe and not part of a near-meld. */
@@ -706,6 +754,7 @@ export function applyDummy(
   ctx: GameCtx,
   chooseDiscard = autoDiscard,
   inspect = discardFlags,
+  calc = shared,
 ): Result<DummyState> {
   switch (a.t) {
     case 'sit': {
@@ -747,9 +796,9 @@ export function applyDummy(
         return reject('not_due', 'ยังไม่หมดเวลา');
       const x = s.seats[s.turn]!;
       const auto = { ...s, log: log(s, { k: 'auto', seat: s.turn }) };
-      if (s.step === 'last') return applyDummy(auto, { t: 'end', id: x.id }, ctx, chooseDiscard, inspect);
+      if (s.step === 'last') return applyDummy(auto, { t: 'end', id: x.id }, ctx, chooseDiscard, inspect, calc);
       if (s.step === 'take') {
-        const r = applyDummy(auto, { t: 'draw', id: x.id }, ctx, chooseDiscard, inspect);
+        const r = applyDummy(auto, { t: 'draw', id: x.id }, ctx, chooseDiscard, inspect, calc);
         if (!r.ok) return r;
         return applyDummy(
           r.state,
@@ -757,9 +806,17 @@ export function applyDummy(
           ctx,
           chooseDiscard,
           inspect,
+          calc,
         );
       }
-      return applyDummy(auto, { t: 'discard', id: x.id, card: chooseDiscard(s, s.turn) }, ctx, chooseDiscard, inspect);
+      return applyDummy(
+        auto,
+        { t: 'discard', id: x.id, card: chooseDiscard(s, s.turn) },
+        ctx,
+        chooseDiscard,
+        inspect,
+        calc,
+      );
     }
     default: {
       const t = myTurn(s, a.id);
@@ -780,20 +837,20 @@ export function applyDummy(
           };
         }
         case 'pick':
-          return doPick(t, a.at, a.with, false);
+          return doPick(t, a.at, a.with, false, calc);
         case 'meld':
           if (s.step !== 'play') return reject('take_first', 'ต้องจั่วหรือเก็บก่อน');
-          return doMeld(s, t.me, a.cards, false);
+          return doMeld(s, t.me, a.cards, false, calc);
         case 'layoff':
           if (s.step !== 'play') return reject('take_first', 'ต้องจั่วหรือเก็บก่อน');
-          return doLayoff(s, t.me, a.meld, a.cards, false);
+          return doLayoff(s, t.me, a.meld, a.cards, false, calc);
         case 'discard':
-          return discard(t, a.card, ctx.now, inspect);
+          return discard(t, a.card, ctx.now, inspect, calc);
         case 'knock':
-          return knock(t, a, ctx.now);
+          return knock(t, a, calc);
         case 'end':
           if (s.step !== 'last') return reject('not_stock_out', 'ยังมีไพ่ในกองจั่ว');
-          return { ok: true, state: settle(s, 'stock', null, 1, 'กองจั่วหมด', null, ctx.now) };
+          return { ok: true, state: settle(s, null, null, calc) };
         default:
           return reject('unknown_action', 'ไม่รู้จักคำสั่งนี้');
       }

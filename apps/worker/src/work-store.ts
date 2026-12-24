@@ -1,6 +1,7 @@
 import { applyWork, forgetWork, MEET_ZONE, type WorkEvent, type WorkItem, type WorkPerson } from '@tangwong/meeting';
 import { roomZone, UNDO_MS, type WorkAction } from '@tangwong/protocol';
 import { periodEnd } from './bangkok';
+import { orderTasks } from './task-order';
 import { wasm } from './wasm';
 
 /** Independent, idempotent additions to the house schema. A NULL room is the original v1 room.
@@ -80,14 +81,23 @@ export function dailyItems(sql: SqlStorage, zone: string, day: string): WorkItem
   const room = zone === MEET_ZONE ? null : Number(zone.slice(2));
   const start = Date.parse(`${day}T00:00:00+07:00`);
   if (!Number.isFinite(start) || (room !== null && (!Number.isSafeInteger(room) || roomZone(room) !== zone))) return [];
+  const range = `FROM work_items INDEXED BY work_closed
+       WHERE room IS ? AND (closed_at IS NULL OR (closed_at >= ? AND closed_at < ?))`;
+  const end = start + 86_400_000;
+  // A plain ORDER BY allows SQLite to use its sorter instead of maintaining
+  // a top-N index over full task bodies. Stop reading at the Wasm batch limit.
+  const rows = sql.exec<Body & { updated_at: number }>(`SELECT body,updated_at ${range} ORDER BY id`, room, start, end);
+  const ordered = orderTasks(rows);
+  if (ordered) return ordered;
+  rows.close();
+  // Preserve the full query and SQLite's own JSON collation on overflow
+  // or unsupported owner metadata. Never return a truncated meeting.
   return sql
     .exec<Body>(
-      `SELECT body FROM work_items INDEXED BY work_closed
-       WHERE room IS ? AND (closed_at IS NULL OR (closed_at >= ? AND closed_at < ?))
-       ORDER BY json_extract(body,'$.owner.name'), json_extract(body,'$.owner.uid'), updated_at DESC, id`,
+      `SELECT body ${range} ORDER BY json_extract(body,'$.owner.name'), json_extract(body,'$.owner.uid'), updated_at DESC, id`,
       room,
       start,
-      start + 86_400_000,
+      end,
     )
     .toArray()
     .map(itemOf);
