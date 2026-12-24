@@ -99,6 +99,17 @@ rm art_deploy_key art_deploy_key.pub
 - ต้องตั้งเป็น Dependabot secret ด้วย เพราะ PR ของ Dependabot อ่านเฉพาะ Dependabot secret ไม่อ่าน Actions secret
 - เมื่อเปลี่ยนคีย์ ให้ลบ deploy key เก่าใน tangwong-art → Settings → Deploy keys
 
+#### Slack CI alerts
+
+[Slack CI alerts](../.github/workflows/ci-slack.yml) ทำงานแยกเมื่อ `CI`, `Production monitoring` หรือ `Apple` จบการทำงาน (`workflow_run`) ไม่เพิ่ม required check และไม่ขวางการ deploy
+
+1. สร้าง Slack Incoming Webhook ใหม่สำหรับช่อง **#tangwong-ci-cd** โดยเฉพาะ ใน repository บน GitHub เปิด **Settings → Secrets and variables → Actions → New repository secret** เก็บ URL ในชื่อ `TANGWONG_CI_SLACK_WEBHOOK` ห้ามใช้ token หรือ webhook ของสแตนด์อัปร่วมกัน ห้ามใส่ URL ในโค้ด คำสั่ง log หรือแชท หากรั่วไหลให้เพิกถอนแล้วเปลี่ยนค่า secret
+2. เมื่อ workflow อยู่บน `main` แล้ว เปิด **Actions → Slack CI alerts → Run workflow** เลือก `main` แล้วสั่งรัน ตรวจใน **#tangwong-ci-cd** ว่าได้รับข้อความที่ระบุว่าเป็นการทดสอบ คำสั่งนี้ส่งข้อความอย่างเดียว ส่วน **CI → Run workflow** บน `main` อาจ deploy ขึ้น production
+
+ระบบแจ้งผล deploy บน `main` รวมถึงเมื่อเกิดข้อผิดพลาด ย้อนรุ่น หรือข้ามการ deploy แจ้งเมื่อ CI ของ PR จาก repository เดียวกันหรือคิว merge ล้มเหลว เมื่อ Apple บน `main` ล้มเหลว และเมื่อการตรวจ production ล้มเหลวหรือกลับมาผ่าน ระบบงดแจ้งซ้ำเมื่องานตามเวลาล้มเหลวต่อเนื่อง รวมถึงงดแจ้ง PR ที่ผ่านและรอบตรวจ PR ที่ถูกยกเลิก
+
+หากไม่ได้รับข้อความ ให้ตรวจว่างานต้นทางเข้าเกณฑ์ข้างต้น แล้วเปิด **Actions → Slack CI alerts** หากไม่มี webhook จะมีคำเตือน ตรวจชื่อ repository secret และดูว่า webhook ยังใช้งานได้และผูกกับช่องที่ถูกต้อง จากนั้นส่งข้อความทดสอบอีกครั้ง
+
 ### 3. Secret ของ preview
 
 preview ไม่ได้รับ secret จาก production ต้องตั้ง `SESSION_SECRET` ของ preview แยก (ใช้ค่าใหม่ ห้ามใช้ค่าเดียวกับ production) **ก่อน** มี PR แรก เพราะค่าใน base config มีผลกับ preview ที่สร้างหลังจากตั้งค่าเท่านั้น
