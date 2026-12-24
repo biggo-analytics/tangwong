@@ -272,7 +272,23 @@ export function Video({
     const v = ref.current;
     if (!v) return;
     if (v.srcObject !== stream) v.srcObject = stream;
-    if (stream) void v.play().catch(() => undefined);
+    if (!stream) return;
+    const play = () => void v.play().catch(() => undefined);
+    play();
+
+    // WebKit may pause autoplay while the tab is hidden or the first camera frame is still pending.
+    const doc = v.ownerDocument;
+    const tracks = stream.getVideoTracks();
+    const resume = () => {
+      if (doc.visibilityState !== 'visible' || !v.isConnected || v.srcObject !== stream) return;
+      if (v.autoplay && v.muted && v.paused && stream.active) play();
+    };
+    doc.addEventListener('visibilitychange', resume);
+    for (const track of tracks) track.addEventListener('unmute', resume);
+    return () => {
+      doc.removeEventListener('visibilitychange', resume);
+      for (const track of tracks) track.removeEventListener('unmute', resume);
+    };
   }, [stream]);
   return <video ref={ref} class={cls} muted={muted} playsInline autoPlay />;
 }
