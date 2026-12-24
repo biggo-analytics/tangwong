@@ -157,6 +157,7 @@ export class PixelContext {
   lineTo() {}
   arc() {}
   rect() {}
+  clip() {}
   fill() {}
   stroke() {}
   measureText() {

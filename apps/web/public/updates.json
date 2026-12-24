@@ -1,5 +1,18 @@
 [
   {
+    "id": "room-wall-halves",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ผนังด้านบนของห้องที่อยู่ติดกันไม่ยื่นเข้าไปในห้องข้างๆ แล้ว",
+      "ห้องที่ใช้ผนังร่วมกันและมีสีผนังต่างกัน ผนังด้านบนเคยเป็นสีของห้องเดียวเต็มช่องตรงรอยต่อ ตอนนี้แบ่งครึ่งช่องตามสีของแต่ละห้อง"
+    ],
+    "en": [
+      "Top walls of neighbouring rooms no longer run into the next room",
+      "For rooms that share a wall but have different wall colours, the top wall used to take one room's colour for the whole tile at the seam. It now splits the tile by each room's colour."
+    ]
+  },
+  {
     "id": "room-edges-builder",
     "day": null,
     "kind": "fixed",
