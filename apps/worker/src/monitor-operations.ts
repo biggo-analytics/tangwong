@@ -41,26 +41,31 @@ const LOOKBACK = HOUR / WINDOW;
 /** Unique five-minute bins, newest first. The query includes a preceding hour. */
 export function incidentHistory(bins: Map<number, Counters>, start: number, states: States) {
   const out: MonitorIncident[] = [];
-  // Most histories have very few latency candidates. Do not copy every
-  // counter for them. Once candidates recur, batch the remaining rows,
-  // starting with the first candidate that exceeded the scalar budget.
   const lookup = baselineLookup(bins);
-  const limit = Math.min(8, Math.floor(bins.size / 16));
+  // Keep short histories on the single-window flags + adaptive latency path.
+  // For a full scratch batch or more, wait for repeated latency candidates
+  // before paying the cost of packing eight counters per window.
+  // A late burst with less than half a batch left stays on the short path.
+  const lastBatchStart = bins.size >= 1024 ? bins.size - 512 : -1;
   let candidates = 0;
   let processed = 0;
-  for (const [at, c] of bins) {
-    if (at < start) return out;
+  const entries = bins.entries();
+  for (const [at, c] of entries) {
+    if (at < start) break;
     const { http = 0, http5xx = 0, httpMs = 0, voice = 0, jitterHigh = 0, leave = 0, abnormal = 0 } = c;
     const flags = wasm.incident_flags(http, http5xx, httpMs, voice, jitterHigh, leave, abnormal);
-    if (flags & 2 && bins.size >= 64 && ++candidates > limit) break;
-    appendIncident(out, states, at, c, flags, flags & 2 ? lookup(at, httpMs / http) : undefined);
+    if (flags & 2 && ++candidates > 8 && processed <= lastBatchStart) {
+      return batchedIncidents([[at, c], ...entries], start, states, out);
+    }
+    if (flags || c.full) appendIncident(out, states, at, c, flags, flags & 2 ? lookup(at, httpMs / http) : undefined);
     processed++;
   }
-  if (processed === bins.size) return out;
+  return out;
+}
 
-  const rows = Array.from(bins);
+function batchedIncidents(rows: [number, Counters][], start: number, states: States, out: MonitorIncident[]) {
   const capacity = scratchView().byteLength / ROW_BYTES;
-  for (let base = processed; base < rows.length; base += capacity - LOOKBACK) {
+  for (let base = 0; base < rows.length; base += capacity - LOOKBACK) {
     if (rows[base]![0] < start) break;
     const count = Math.min(capacity, rows.length - base);
     const report = Math.min(count, capacity - LOOKBACK);
@@ -83,7 +88,8 @@ export function incidentHistory(bins: Map<number, Counters>, start: number, stat
       const [at, c] = rows[base + i]!;
       if (at < start) break;
       const flags = result.getUint8(i * ROW_BYTES);
-      appendIncident(out, states, at, c, flags, flags & 2 ? result.getFloat64(i * ROW_BYTES + 8, true) : undefined);
+      if (flags || c.full)
+        appendIncident(out, states, at, c, flags, flags & 2 ? result.getFloat64(i * ROW_BYTES + 8, true) : undefined);
     }
   }
   return out;

@@ -111,7 +111,16 @@ it('bounds scratch and result sizes and does not truncate distinct meeting names
 });
 
 it('groups changed SFU scopes by exact name, preserving per-socket order and private state', () => {
-  for (const size of [0, 1, 9, 18, 50, 254]) {
+  for (const [size, count] of [
+    [0, 0],
+    [1, 2],
+    [9, 6],
+    [17, 6],
+    [18, 6],
+    [50, 5],
+    [50, 6],
+    [254, 508],
+  ] as const) {
     const all = Array.from({ length: size }, (_, i) => ({
       p: {
         sid: 65535 - i,
@@ -129,7 +138,14 @@ it('groups changed SFU scopes by exact name, preserving per-socket order and pri
               },
       },
     }));
-    const changed = new Set(['rm01', 'rm1', 'gone', 'meet'].slice(0, Math.min(4, 2 * size)));
+    // Cover both a low and a high slot. Leave 'call' unchanged.
+    const names = Array.from({ length: count }, (_, i) => String(i));
+    if (count >= 5) {
+      names[0] = 'rm01';
+      names[2] = 'rm1';
+      names[count - 1] = 'meet';
+    }
+    const changed = new Set(names);
     const groups = sfuAnnouncements(all, changed);
     bytes().fill(255);
     const expected = Array.from(changed).flatMap((scope) => {

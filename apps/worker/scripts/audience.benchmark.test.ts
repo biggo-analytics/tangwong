@@ -82,10 +82,17 @@ it('compares scalar and batched Wasm decisions through the Worker adapters', () 
 
 // Compare grouping alone. Both sides already have the same one-time roster
 // snapshot. This excludes savings from avoiding extra attachment reads.
-for (const size of [20, 30, 50]) {
-  it(`compares ready/joining announcements at ${size} participants`, () => {
+for (const [size, removed] of [
+  [20, 0],
+  [30, 0],
+  [50, 0],
+  [50, 1],
+  [50, 3],
+  [50, 5],
+] as const) {
+  it(`compares ready/joining announcements at ${size} participants and ${removed} closed rooms`, () => {
     const scopes = Array.from({ length: size / 10 }, (_, i) => `rm${i}`);
-    const changed = new Set(scopes);
+    const changed = new Set([...scopes, ...Array.from({ length: removed }, (_, i) => `gone${i}`)]);
     const rows = Array.from({ length: size }, (_, i) => ({
       p: {
         sid: i + 1,
@@ -99,8 +106,9 @@ for (const size of [20, 30, 50]) {
         },
       },
     }));
-    const reference = () =>
-      scopes.map((scope) => {
+    const reference = () => {
+      const groups = [];
+      for (const scope of changed) {
         const recipients = rows.filter(({ p }) => p.sfu.scope === scope);
         const members: SfuMember[] = [],
           joining: number[] = [];
@@ -109,8 +117,10 @@ for (const size of [20, 30, 50]) {
           if (s.ready) members.push({ sid: p.sid, rev: s.rev, kinds: s.kinds, trackRevs: s.trackRevs });
           else joining.push(p.sid);
         }
-        return { scope, recipients, members, joining };
-      });
+        if (recipients.length) groups.push({ scope, recipients, members, joining });
+      }
+      return groups;
+    };
     const total = (groups: ReturnType<typeof reference>) =>
       groups.reduce(
         (sum, g, i) =>
@@ -118,7 +128,7 @@ for (const size of [20, 30, 50]) {
         0,
       );
     compare(
-      `SFU announcements ${size}, ${scopes.length} scopes`,
+      `SFU announcements ${size}, ${changed.size} scopes`,
       Math.floor(100000 / size),
       () => total(reference()),
       () => total(sfuAnnouncements(rows, changed)),

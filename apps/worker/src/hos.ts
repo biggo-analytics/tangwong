@@ -23,13 +23,40 @@ function generate(board: readonly Piece[], seat: 0 | 1, level = 0) {
   return wasm.hos_generate(seat, level);
 }
 
+// Copy directly into owned arrays. Most paths consist of a single hop,
+// and a quiet move has no captured squares.
+function readSquares(buf: Uint8Array, offset: number, length: number): number[] {
+  if (length === 0) return [];
+  if (length === 2) return [buf[offset]!, buf[offset + 1]!];
+  const squares = new Array<number>(length);
+  for (let i = 0; i < length; i++) squares[i] = buf[offset + i]!;
+  return squares;
+}
+
 function readMove(buf: Uint8Array, offset: number): Move {
-  const path = offset + 2;
-  const caps = offset + 11;
   return {
-    path: Array.from(buf.subarray(path, path + buf[offset]!)),
-    caps: Array.from(buf.subarray(caps, caps + buf[offset + 1]!)),
+    path: readSquares(buf, offset + 2, buf[offset]!),
+    caps: readSquares(buf, offset + 11, buf[offset + 1]!),
   };
+}
+
+function readMoves(buf: Uint8Array, count: number, start: number, stride: number): Move[] {
+  const moves = new Array<Move>(count);
+  for (let i = 0; i < count; i++) moves[i] = readMove(buf, start + i * stride);
+  return moves;
+}
+
+// Do not let truncation to u8 turn an invalid move into a legal one.
+// Length zero lets Rust distinguish an invalid path from a missed capture.
+function writePath(buf: Uint8Array, path: number[] | null): number {
+  if (path === null) return -1;
+  if (path.length > 9) return 0;
+  for (let i = 0; i < path.length; i++) {
+    const square = path[i]!;
+    if (!Number.isInteger(square) || square < 0 || square >= 64) return 0;
+    buf[64 + i] = square;
+  }
+  return path.length;
 }
 
 // A reducer always replaces its board. Cache public replies by board identity
@@ -40,25 +67,18 @@ const PATH_ROW = 19;
 const engine: HosEngine = {
   legalMoves(board, seat) {
     const saved = replies.get(board);
-    if (saved?.seat === seat) return Array.from({ length: saved.count }, (_, i) => readMove(saved.rows, i * PATH_ROW));
+    if (saved?.seat === seat) return readMoves(saved.rows, saved.count, 0, PATH_ROW);
     const count = generate(board, seat);
-    const buf = bytes();
-    return Array.from({ length: count }, (_, i) => readMove(buf, 4 + i * ROW));
+    return readMoves(bytes(), count, 4, ROW);
   },
   advance(board, seat, path) {
     if (board.length !== 64) return 'illegal';
     const buf = bytes();
     buf.set(board);
-    // Do not let truncation to u8 turn an invalid move into a legal one.
-    let length = -1;
-    if (path !== null) {
-      length = path.length <= 9 && path.every((q) => Number.isInteger(q) && q >= 0 && q < 64) ? path.length : 0;
-      if (length) buf.set(path, 64);
-    }
-    const count = wasm.hos_advance(seat, length);
+    const count = wasm.hos_advance(seat, writePath(buf, path));
     if (count < 0) return count === -1 ? 'forced' : 'illegal';
     const out = bytes();
-    const next = Array.from(out.subarray(0, 64)) as Piece[];
+    const next = readSquares(out, 0, 64) as Piece[];
     const start = 65 + PATH_ROW;
     if (count) replies.set(next, { seat: 1 - seat, count, rows: out.slice(start, start + count * PATH_ROW) });
     return { board: next, move: readMove(out, 65), wiped: !!out[64], blocked: count === 0 };
@@ -78,14 +98,14 @@ function step(s: HosState, ctx: GameCtx): HosAction | null {
   if (!count) return null;
   // Keep the game SDK's injected RNG, including exact bounds, order, and the
   // no-draw shortcut when a stronger bot has only one possible move.
-  const buf = bytes().slice(0, 4 + count * ROW);
-  const bound = buf[0]!;
-  if (bound) {
-    for (let i = 0; i < count; i++) buf[4 + i * ROW + 19] = ctx.rng.int(bound);
-    bytes().set(buf);
-  }
-  const best = wasm.hos_pick(count);
-  return { t: 'move', id: seat.id, path: readMove(buf, 4 + best * ROW).path };
+  const rows = bytes();
+  const bound = rows[0]!;
+  if (!bound) return { t: 'move', id: seat.id, path: readSquares(rows, 6, rows[4]!) };
+  const buf = rows.slice(0, 4 + count * ROW);
+  for (let i = 0; i < count; i++) buf[4 + i * ROW + 19] = ctx.rng.int(bound);
+  bytes().set(buf);
+  const offset = 4 + wasm.hos_pick(count) * ROW;
+  return { t: 'move', id: seat.id, path: readSquares(buf, offset + 2, buf[offset]!) };
 }
 
 export const hosWasm = {

@@ -105,7 +105,13 @@ pub extern "C" fn standup_order(count: usize, start: f64, end: f64) -> i32 {
                 order.push((at, id, i as u16));
             }
         }
-        order.sort_unstable_by(|a, b| a.partial_cmp(b).unwrap());
+        // Late clips commonly arrive in ordered runs. The stable sort can
+        // merge these runs and preserves input order for equal (at, id).
+        order.sort_by(|a, b| {
+            a.0.partial_cmp(&b.0)
+                .unwrap()
+                .then_with(|| a.1.partial_cmp(&b.1).unwrap())
+        });
         for (dest, (_, _, index)) in buf.as_chunks_mut::<2>().0.iter_mut().zip(&order) {
             *dest = index.to_le_bytes();
         }

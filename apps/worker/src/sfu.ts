@@ -101,13 +101,36 @@ export function planSfuScopes(
   return scopes;
 }
 
+type Participant = { p: Pick<Peer, 'sid' | 'sfu'> };
+
+// The scope has already been decided in Rust. For small changes, build
+// the outgoing messages directly from the same socket snapshot.
+function projectScope<T extends Participant>(all: readonly T[], scope: string) {
+  const members: SfuMember[] = [];
+  const joining: number[] = [];
+  const recipients: T[] = [];
+  for (const socket of all) {
+    const s = socket.p.sfu;
+    if (s?.scope !== scope) continue;
+    recipients.push(socket);
+    if (s.ready) members.push(member(socket));
+    else joining.push(socket.p.sid);
+  }
+  return { scope, members, joining, recipients };
+}
+
 // Each socket has at most one previous and one new scope. A changed scope
 // may be empty. Partition on local indices, never on provider credentials.
-export function sfuAnnouncements<T extends { p: Pick<Peer, 'sid' | 'sfu'> }>(
-  all: readonly T[],
-  changed: ReadonlySet<string>,
-) {
+export function sfuAnnouncements<T extends Participant>(all: readonly T[], changed: ReadonlySet<string>) {
   if (all.length > 254 || changed.size > 2 * all.length) throw new RangeError('Invalid SFU changes');
+  const groups: ReturnType<typeof projectScope<T>>[] = [];
+  if (changed.size <= 5 || all.length < 2 * SFU_MIN) {
+    for (const scope of changed) {
+      const group = projectScope(all, scope);
+      if (group.recipients.length) groups.push(group);
+    }
+    return groups;
+  }
   const slots = new Map<string, number>();
   for (const scope of changed) slots.set(scope, slots.size + 1);
   const view = scratchView();
@@ -120,8 +143,6 @@ export function sfuAnnouncements<T extends { p: Pick<Peer, 'sid' | 'sfu'> }>(
   const data = bytes();
   const base = all.length * 2;
   let pos = base + 2 * slots.size;
-  const next = () => all[data[pos++]!]!;
-  const groups = [];
   let header = base;
   for (const scope of changed) {
     const pending = data[header++]!,
@@ -130,9 +151,9 @@ export function sfuAnnouncements<T extends { p: Pick<Peer, 'sid' | 'sfu'> }>(
     const members = new Array<SfuMember>(ready);
     const joining = new Array<number>(pending);
     const recipients = new Array<T>(ready + pending);
-    for (let i = 0; i < ready; i++) members[i] = member(next());
-    for (let i = 0; i < pending; i++) joining[i] = next().p.sid;
-    for (let i = 0; i < recipients.length; i++) recipients[i] = next();
+    for (let i = 0; i < ready; i++) members[i] = member(all[data[pos++]!]!);
+    for (let i = 0; i < pending; i++) joining[i] = all[data[pos++]!]!.p.sid;
+    for (let i = 0; i < recipients.length; i++) recipients[i] = all[data[pos++]!]!;
     groups.push({ scope, members, joining, recipients });
   }
   return groups;
@@ -225,28 +246,15 @@ export class SfuRooms {
     }
     // No await has intervened. The current snapshot includes all changes
     // above. Never reuse it across a provider request or hibernation.
-    if (changed.size < 2 || all.length < 2 * SFU_MIN) {
-      for (const scope of changed) this.announceFrom(scope, all);
-      return;
-    }
+    if (!changed.size) return;
     for (const group of sfuAnnouncements(all, changed)) {
       this.broadcast(group.scope, group.recipients, group.members, group.joining);
     }
   }
 
   announce(scope: string) {
-    this.announceFrom(scope, this.sockets());
-  }
-
-  private announceFrom(scope: string, snapshot: Socket[]) {
-    const members: SfuMember[] = [];
-    const joining: number[] = [];
-    const all = snapshot.filter(({ p }) => p.sfu?.scope === scope);
-    for (const socket of all) {
-      if (socket.p.sfu!.ready) members.push(member(socket));
-      else joining.push(socket.p.sid);
-    }
-    this.broadcast(scope, all, members, joining);
+    const { recipients, members, joining } = projectScope(this.sockets(), scope);
+    this.broadcast(scope, recipients, members, joining);
   }
 
   private broadcast(scope: string, all: Socket[], members: SfuMember[], joining: number[]) {

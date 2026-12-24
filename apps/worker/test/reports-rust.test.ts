@@ -96,6 +96,11 @@ it('reuses ordered SQL clips and keeps the same half-open interval and stable ID
     expect(actual).toEqual(expected);
     expect(input[0]).toBe(clips[size - 1]);
   }
+  // Late arrivals form a second sorted stream. On identical keys, keep
+  // the original arrival order even when the two runs overlap.
+  const rows = clips.slice(0, 3000);
+  const late = [...rows.filter((_, i) => i % 2), ...rows.filter((_, i) => i % 2 === 0)];
+  expect(clipsInRound(late, 10, 1000)).toEqual([...late].sort((a, b) => a.at - b.at || a.id - b.id));
   expect(clipsInRound(clips.slice(0, 12), 11, 11)).toEqual([]);
   expect(wasm.standup_order(3001, 0, 1)).toBe(-1);
 });

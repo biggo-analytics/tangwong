@@ -86,7 +86,7 @@ it('falls back for oversized membership rows, unknown key counts and unsafe coun
 
 it('preserves the previous-hour baseline, status and all thresholds across 64 KiB windows', () => {
   const states = new Map<number, MonitorIncident['state']>();
-  for (const n of [0, 1, 12, 63, 64, 65, 300, 1012, 1013, 1024, 2028]) {
+  for (const n of [0, 1, 12, 63, 64, 65, 300, 1023, 1024, 1025, 2028]) {
     for (const gap of [1, 5]) {
       const bins = new Map<number, Counters>();
       for (let i = 0; i < n; i++) {
@@ -114,6 +114,37 @@ it('preserves the previous-hour baseline, status and all thresholds across 64 Ki
   }
   expect(wasm.incident_windows(1025, 1, WINDOW)).toBe(-1);
   expect(wasm.incident_windows(10, 11, WINDOW)).toBe(-1);
+});
+
+it('keeps the first eight latency candidates and projects each acknowledgement exactly once after switching', () => {
+  for (const n of [1023, 1024, 1025]) {
+    for (const count of [8, 9]) {
+      const bins = new Map<number, Counters>();
+      const states = new Map<number, MonitorIncident['state']>();
+      for (let i = 0; i < n; i++) {
+        const at = (n - i) * WINDOW;
+        const candidate = i % 20 === 0 && i / 20 < count;
+        bins.set(at, { http: 50, httpMs: candidate ? 30000 : 5000, full: i === n - 1 ? 1 : 0 });
+        if (candidate) states.set(at, i === 160 ? 'resolved' : 'acknowledged');
+      }
+      const actual = incidentHistory(bins, 0, states);
+      expect(actual).toEqual(referenceIncidents(bins, 0, states));
+      expect(actual.filter((item) => item.slow)).toHaveLength(count);
+      expect(actual.at(-1)?.full).toBe(1);
+    }
+  }
+});
+
+it('keeps an inclusive previous hour for a late burst with 511, 512 or 513 rows remaining', () => {
+  for (const left of [511, 512, 513]) {
+    const bins = new Map<number, Counters>();
+    for (let t = 1024; t > 0; t--) bins.set(t * WINDOW, { http: 50, httpMs: t > 1016 || t === left ? 30000 : 5000 });
+    const at = left * WINDOW;
+    const states = new Map<number, MonitorIncident['state']>([[at, 'resolved']]);
+    const result = incidentHistory(bins, at, states);
+    expect(result).toEqual(referenceIncidents(bins, at, states));
+    expect(result.at(-1)).toEqual({ at, state: 'resolved', slow: { ms: 600, baseline: 100 } });
+  }
 });
 
 it('counts a baseline exactly 12 windows behind a candidate at either side of a chunk boundary', () => {

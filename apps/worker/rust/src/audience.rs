@@ -99,7 +99,8 @@ pub extern "C" fn sfu_announcements(count: usize, groups: usize) -> i32 {
     with_buffer(|buf| {
         let (input, out) = buf.split_at_mut(2 * count);
         let rows = input.as_chunks::<2>().0;
-        let mut counts = [0u8; 2 * MAX_CHANGED];
+        let (counts, indices) = out.split_at_mut(2 * groups);
+        counts.fill(0);
         for &row in rows {
             let key = u16::from_le_bytes(row) as usize;
             if key == 0 {
@@ -112,8 +113,7 @@ pub extern "C" fn sfu_announcements(count: usize, groups: usize) -> i32 {
         }
         let mut cursor = [0u16; 2 * MAX_CHANGED];
         let mut order = [0u16; MAX_CHANGED];
-        let mut offset = 2 * groups;
-        out[..offset].copy_from_slice(&counts[..offset]);
+        let mut offset = 0;
         for i in 0..groups {
             let ready = counts[2 * i + 1] as usize;
             let total = ready + counts[2 * i] as usize;
@@ -128,13 +128,13 @@ pub extern "C" fn sfu_announcements(count: usize, groups: usize) -> i32 {
                 continue;
             }
             let slot = &mut cursor[key - 2];
-            out[*slot as usize] = index as u8;
+            indices[*slot as usize] = index as u8;
             *slot += 1;
             let position = &mut order[(key - 2) / 2];
-            out[*position as usize] = index as u8;
+            indices[*position as usize] = index as u8;
             *position += 1;
         }
-        offset as i32
+        (2 * groups + offset) as i32
     })
 }
 
