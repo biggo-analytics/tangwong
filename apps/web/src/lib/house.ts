@@ -1553,9 +1553,11 @@ export class HouseSession {
         return;
       }
       case 'note.notice':
+        // the bell keeps the name with the person's id, so it goes when they erase their data
         this.notify(
           m.kind === 'reply' ? `${m.name} ตอบความคิดเห็นของคุณบนบอร์ด` : `${m.name} แสดงความคิดเห็นในโน้ตของคุณ`,
-          'info',
+          'reply',
+          { who: m.name, uid: m.uid },
         );
         return;
       case 'event': {

@@ -1551,7 +1551,7 @@ export type SpaceServerMsg =
   | { v: 1; t: 'note.comment'; c: NoteComment }
   | { v: 1; t: 'note.comment.del'; note: number; id: number; gone?: boolean }
   /** Someone commented on your note or replied to your comment. */
-  | { v: 1; t: 'note.notice'; kind: 'comment' | 'reply'; note: number; name: string }
+  | { v: 1; t: 'note.notice'; kind: 'comment' | 'reply'; note: number; name: string; uid?: string }
   /** A room was made, renamed or its members changed: sent to whoever can see it. */
   | { v: 1; t: 'ch'; channel: Channel }
   /** A room was deleted, or this person may no longer see it. */

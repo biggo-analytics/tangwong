@@ -7469,7 +7469,7 @@ export class SpaceDO extends DurableObject<Env> {
       const member = this.memberRow(uid);
       if (!member || member.banned) return;
       told.add(uid);
-      this.tellUser(uid, () => ({ v: 1, t: 'note.notice', kind, note: m.id, name: me.name }));
+      this.tellUser(uid, () => ({ v: 1, t: 'note.notice', kind, note: m.id, name: me.name, uid: me.uid }));
     };
     if (parent && !parent.gone) tell(parent.uid, 'reply');
     tell(note.uid, 'comment');
