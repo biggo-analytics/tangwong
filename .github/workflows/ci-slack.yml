@@ -1,0 +1,43 @@
+name: Slack CI alerts
+
+on:
+  workflow_run:
+    workflows: [CI, Production monitoring, Apple]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  notify:
+    if: >-
+      github.repository == 'biggo-analytics/tangwong' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+        (github.event.workflow_run.head_repository.full_name == github.repository &&
+          (github.event.workflow_run.head_branch == 'main' ||
+            (github.event.workflow_run.name == 'CI' &&
+              (github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'merge_group') &&
+              github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.conclusion != 'cancelled'))))
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      # workflow_run uses the default branch SHA. Never execute the triggering
+      # branch, restore its cache, download its artifacts or evaluate its text.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/ci-slack.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Notify Slack of important outcomes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TANGWONG_CI_SLACK_WEBHOOK: ${{ secrets.TANGWONG_CI_SLACK_WEBHOOK }}
+        run: node scripts/ci-slack.mjs

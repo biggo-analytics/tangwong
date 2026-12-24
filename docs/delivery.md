@@ -32,6 +32,12 @@ CI สร้าง `apps/worker/.wrangler/staging.json` จาก `wrangler.json
 - **Actions → Production monitoring** ตรวจ production ทุกชั่วโมงที่นาที 17 ผ่าน GET โดยไม่ใช้ token ตรวจหน้าเว็บ ไฟล์หลัก PWA นโยบายความปลอดภัยและ API สาธารณะ ที่ Worker บน workers.dev เพราะ Bot Fight Mode ของโซนตอบเครื่องของ GitHub ด้วย challenge ส่วนที่อยู่สาธารณะต้องตอบได้ (`--edge`) ถ้าล้มเหลวจะรอ 30 วินาทีแล้วตรวจอีกครั้ง หากยังผิดปกติ workflow จะแสดงข้อผิดพลาด งานตามเวลาไม่มีสิทธิ์ deploy และไม่สั่ง rollback
 - เปิดรับแจ้งเตือน GitHub Actions สำหรับ workflow ที่ล้มเหลวใน **Settings → Notifications → Actions** ของผู้ใช้ GitHub จะส่งการแจ้งเตือนงานตามเวลาให้ผู้ที่แก้ตารางล่าสุดตามการตั้งค่าแต่ละบัญชี ตารางของ GitHub อาจล่าช้าได้ ตรวจซ้ำได้ด้วย **Run workflow** บน main หรือ `pnpm smoke https://tangwong.biggo-analytics-tech.workers.dev --edge https://tangwong.biggo-analytics.dev`
 
+### การแจ้งผลใน Slack
+
+[Slack CI alerts](../.github/workflows/ci-slack.yml) ส่งผล deploy บน `main` ไปที่ **#tangwong-ci-cd** รวมทั้งเมื่อ deploy ล้มเหลว ย้อนรุ่น หรือข้ามขั้นตอนนี้ และแจ้งเมื่อ CI ของ PR จาก repository เดียวกันหรือคิว merge ล้มเหลว เมื่อ Apple บน `main` ล้มเหลว และเมื่อ Production monitoring ล้มเหลวหรือกลับมาผ่าน ระบบงดแจ้ง PR ที่ผ่าน รอบตรวจ PR ที่ยกเลิก และความล้มเหลวซ้ำของงานตามเวลา
+
+ตั้ง `TANGWONG_CI_SLACK_WEBHOOK` เป็น repository secret แยกจากสแตนด์อัป แล้วส่งข้อความทดสอบจาก **Actions → Slack CI alerts → Run workflow** บน `main` หากไม่ได้รับ ให้ดูคำเตือนในงานแจ้งเตือนและตรวจช่องที่ผูกกับ webhook ตาม[คู่มือ](MAINTAINING.md#slack-ci-alerts) ([English](MAINTAINING.en.md#slack-ci-alerts)) การขาด webhook ไม่ขวางการ deploy หรือเพิ่ม required check
+
 ## เมื่อ production deploy ล้มเหลว
 
 ดู **CI → deploy → Summary** และเช็ก `/api/health` กับ Cloudflare Deployments ก่อนสั่ง deploy ซ้ำ หากไม่มี token งานจะแจ้งเตือนและข้ามการ deploy ให้ตรวจ GitHub secrets ตาม [คู่มือผู้ดูแล](MAINTAINING.md)
