@@ -102,3 +102,18 @@ it('goes back to ปกติ with a toast when the model cannot load, and the m
   expect(Ctx.made.find((c) => c.sampleRate === 48000)?.closed).toBe(true);
   m.stopAll();
 });
+
+it('a mute pressed while the model is still loading leaves the mic closed', async () => {
+  let ready!: (n: ReturnType<typeof node>) => void;
+  create.mockReturnValue(new Promise((r) => (ready = r)));
+  const m = new LocalMedia();
+  await m.setNoiseLevel('strong');
+  const opening = m.setMic(true);
+  await vi.waitFor(() => expect(create).toHaveBeenCalled());
+  const muting = m.setMic(false);
+  ready(node());
+  await Promise.all([opening, muting]);
+  expect(m.rawTrack?.enabled ?? false).toBe(false);
+  expect(m.micTrack?.enabled ?? false).toBe(false);
+  m.stopAll();
+});

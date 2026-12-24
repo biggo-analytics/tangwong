@@ -254,15 +254,17 @@ export class LocalMedia {
       if (!track || track.readyState === 'ended') throw new DOMException('No live mic', 'NotReadableError');
       this.rawTrack?.stop();
       this.rawTrack = track;
-      const on = this.wantMic;
-      this.setLive('mic', on);
+      const gate = () => this.wantMic && (!this.pushToTalk.value || this.pttDown.value);
+      this.setLive('mic', this.wantMic);
+      // closed until the (possibly slow) strong model is ready; the gate is read again after it, never reused
+      track.enabled = gate();
       this.startMeter(stream);
       await this.prepareStrong();
       if (lease !== this.micLease) {
         track.stop();
         return false;
       }
-      this.applyFx(on && (!this.pushToTalk.value || this.pttDown.value));
+      this.applyFx(gate());
       this.watchMic();
       this.recovering.value = false;
       this.micTries = 0;
