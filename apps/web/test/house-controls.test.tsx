@@ -89,6 +89,7 @@ it('attaches up to three shrunk pictures, lets one go, and says when one could n
     .mockRejectedValueOnce(new ApiError(429, 'report_limit'));
   await act(() => render(<Support />, host));
   await click('button');
+  const pickButton = () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'เลือกรูปจากเครื่อง');
   const choose = async (n: number) => {
     const input = host.querySelector<HTMLInputElement>('input[type=file]')!;
     const files = Array.from({ length: n }, (_, i) => new File(['x'], `${i}.png`, { type: 'image/png' }));
@@ -110,10 +111,10 @@ it('attaches up to three shrunk pictures, lets one go, and says when one could n
   // five picked, three taken; the picker goes away when it is full
   expect(shrunk).toHaveBeenCalledTimes(3);
   expect(host.querySelectorAll('.support-shots li')).toHaveLength(3);
-  expect(host.querySelector('input[type=file]')).toBeNull();
+  expect(pickButton()).toBeUndefined();
   await click('.support-shots li button');
   expect(host.querySelectorAll('.support-shots li')).toHaveLength(2);
-  expect(host.querySelector('input[type=file]')).not.toBeNull();
+  expect(pickButton()).toBeDefined();
   // a file the browser cannot read is refused with a message and adds nothing
   shrunk.mockRejectedValueOnce(new Error('bad'));
   await choose(1);
