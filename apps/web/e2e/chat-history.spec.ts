@@ -6,29 +6,43 @@ test.afterEach(closePeople);
 /** Post `n` house messages over a socket (paced under the server's rate limit); returns their ids. */
 async function post(page: Page, n: number, text: (i: number) => string): Promise<number[]> {
   return page.evaluate(
-    ([count, texts]) =>
+    (texts) =>
       new Promise<number[]>((resolve, reject) => {
         const id = location.pathname.split('/')[2];
         const ws = new WebSocket(`${location.origin.replace('http', 'ws')}/api/houses/${id}/ws`);
         const ids: number[] = [];
+        let sent = 0;
+        let timer: number | undefined;
+        const sendBatch = () => {
+          // Leave headroom below 20 frames/second. A stalled WebKit tab must never catch up in a burst.
+          const end = Math.min(sent + 9, texts.length);
+          while (sent < end) ws.send(JSON.stringify({ v: 1, t: 'chat', text: texts[sent++], scope: 'all' }));
+        };
         ws.onmessage = (e) => {
-          const m = JSON.parse(e.data as string);
-          if (m.t === 'welcome') {
-            // bursts of 10 with a pause: well under the server's 20 messages a second, even on a slow machine
-            let i = 0;
-            const timer = setInterval(() => {
-              for (let k = 0; k < 10 && i < (count as number); k++)
-                ws.send(JSON.stringify({ v: 1, t: 'chat', text: (texts as string[])[i++], scope: 'all' }));
-              if (i >= (count as number)) clearInterval(timer);
-            }, 700);
-          } else if (m.t === 'chat' && m.msg.text.startsWith('ข้อความที่') && ids.push(m.msg.id) >= (count as number)) {
+          if (typeof e.data !== 'string') return;
+          const m = JSON.parse(e.data);
+          if (m.t === 'welcome') sendBatch();
+          if (m.t === 'error') {
+            reject(new Error(`History setup rejected after ${ids.length} messages: ${m.code}`));
             ws.close();
+          }
+          if (m.t !== 'chat' || m.msg.text !== texts[ids.length]) return;
+          ids.push(m.msg.id);
+          if (ids.length === texts.length) {
             resolve(ids);
+            ws.close();
+          } else if (ids.length === sent) {
+            // Schedule only after the previous batch has been echoed by the real Worker.
+            timer = window.setTimeout(sendBatch, 550);
           }
         };
-        ws.onerror = () => reject(new Error('socket'));
+        ws.onclose = () => {
+          clearTimeout(timer);
+          if (ids.length !== texts.length) reject(new Error(`History socket closed at ${ids.length}/${texts.length}`));
+        };
+        ws.onerror = () => reject(new Error('History socket failed'));
       }),
-    [n, Array.from({ length: n }, (_, i) => text(i + 1))] as const,
+    Array.from({ length: n }, (_, i) => text(i + 1)),
   );
 }
 
