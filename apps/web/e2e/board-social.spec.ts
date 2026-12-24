@@ -30,7 +30,10 @@ test('hearts, comments, a reply and deleting on a board note', async ({ browser 
   await expect(cardA.locator('.bs-c', { hasText: 'ว่างครับ' })).toBeVisible();
   await cardA.getByRole('button', { name: 'ตอบกลับ' }).click();
   await cardA.getByRole('textbox', { name: 'ตอบกลับ' }).fill('งั้นสองทุ่ม');
-  await cardA.getByRole('button', { name: 'ส่ง' }).click();
+  await cardA
+    .locator('form', { has: a.getByRole('textbox', { name: 'ตอบกลับ' }) })
+    .getByRole('button', { name: 'ส่ง' })
+    .click();
   await expect(cardB.locator('.bs-c.re', { hasText: 'งั้นสองทุ่ม' })).toBeVisible();
 
   // B deletes the comment that has a reply: it stays as "deleted"

@@ -31,7 +31,9 @@ it('hearts a note once per person and takes it back', async () => {
   const both = await ca.next('note', (m) => m.note.hearts?.length === 2);
   expect([...(both.note.hearts ?? [])].sort()).toEqual([a.uid, c.uid].sort());
   ca.send({ t: 'note.heart', id: note.id, on: false });
-  expect((await cc.next('note', (m) => m.note.hearts?.length === 1)).note.hearts).toEqual([c.uid]);
+  // earlier broadcasts are still queued, so wait for the one that leaves only the other person's heart
+  const left = await cc.next('note', (m) => m.note.hearts?.length === 1 && m.note.hearts[0] === c.uid);
+  expect(left.note.hearts).toEqual([c.uid]);
   ca.send({ t: 'note.heart', id: 999_999, on: true });
   expect((await ca.next('error')).code).toBe('no_note');
   // the hearts come with the next welcome
@@ -77,13 +79,15 @@ it('deletes a comment: writer, note writer or staff; one with replies stays as d
   const one = (await ca.next('note.comment')).c;
   ca.send({ t: 'note.comment.add', id: note.id, text: 'ตอบหนึ่ง', replyTo: one.id });
   const re = (await cc.next('note.comment', (m) => m.c.text === 'ตอบหนึ่ง')).c;
-  // a stranger to both cannot, the comment's writer can; it has a reply so it stays as "deleted"
+  // the comment's writer can delete it; with no reply it is simply gone
   cb.send({ t: 'note.comment.add', id: note.id, text: 'สอง' });
   const two = (await cc.next('note.comment', (m) => m.c.text === 'สอง')).c;
-  cc.send({ t: 'note.comment.del', id: two.id });
-  expect(await cc.next('note.comment.del')).toMatchObject({ id: two.id, gone: undefined });
+  cb.send({ t: 'note.comment.del', id: two.id });
+  expect((await cc.next('note.comment.del', (m) => m.id === two.id)).gone).toBeUndefined();
+  // a comment with a reply stays as "deleted"
   cc.send({ t: 'note.comment.del', id: one.id });
-  expect(await ca.next('note.comment.del', (m) => m.id === one.id)).toMatchObject({ gone: true });
+  expect((await ca.next('note.comment.del', (m) => m.id === one.id)).gone).toBe(true);
+  expect((await cb.next('note.comment.del', (m) => m.id === one.id)).gone).toBe(true);
   cc.send({ t: 'note.comments', id: note.id });
   const gone = (await cc.next('note.thread')).items.find((x) => x.id === one.id);
   expect(gone).toMatchObject({ gone: true, text: '', uid: '', name: '' });
